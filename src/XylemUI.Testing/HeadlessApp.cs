@@ -657,6 +657,21 @@ public sealed class HeadlessApp : IAsyncDisposable
     }
 
     /// <summary>
+    /// Changes how long the app sees the OS as showing a notification, as a change of Windows' "Dismiss notifications after this
+    /// amount of time" does while a desktop window is open (design §6.0, "OS settings"): the window's tree takes the value when it
+    /// differs, and a toast shown after it uses it (design §13.1, "Toast"); then the work that queued runs.
+    /// </summary>
+    /// <param name="value">The time.</param>
+    /// <exception cref="ObjectDisposedException">The app is disposed.</exception>
+    [UiThreadOnly]
+    internal void SetMessageDuration(TimeSpan value)
+    {
+        VerifyRunning();
+        _settings.SetMessageDuration(value);
+        _ = DrainQueue();
+    }
+
+    /// <summary>
     /// Changes whether the app sees the OS as hiding the scroll bars, as turning "Always show scrollbars" on or off in Windows'
     /// accessibility settings does while a desktop window is open (design §13.1, "The scroll group"): the window's tree takes the
     /// value when it differs; then the work that queued runs.

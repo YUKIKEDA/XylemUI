@@ -95,6 +95,8 @@
 //   menubar                    a 5-item menu bar over the todo sample: the frames that select it, move in it, open a menu, and switch menus (row P02d3)
 //   dialog                     a confirm dialog over 1,000 buttons: the frame that opens it, its steady, Tab, and motion frames, and ConfirmAsync (row B7)
 //   dialog --count <form> [n]  n rounds of the awaited or the declared dialog, for a trace that counts their objects (row B7)
+//   show-motion                the draw stage of 1,000 Shows, a popup of 1,000 boxes, and 500 stacks on their way in or out under
+//                              each motion (fade, slide, scale, by size), and their bytes (row B7, ShowMotionCost.cs)
 //   prompt                     PromptAsync and an about dialog over 1,000 buttons: the frames that open them, the steady, Tab, and
 //                              typing frames, and the rounds of PromptAsync and ConfirmAsync (row B7, PromptCost.cs)
 //   prompt --count <form> [n]  n rounds of PromptAsync, ConfirmAsync, or the about dialog, for a trace that counts their objects (row B7)
@@ -118,6 +120,8 @@
 //   tooltip                    a tooltip over the todo sample: the frame that shows it, and a move with it shown (row P02d2)
 //   popup-kinds                1,000 buttons with a standard popup and one that takes no focus of 10 nodes: the frames that open and
 //                              close each, hover and Tab with it open, and Tab, Esc, and F6 into and out of it (row PP1, PopupKindCost.cs)
+//   toast                      1,000 buttons and a toast host: the frames that show and close a toast, by stage, with their bytes,
+//                              and a hover frame with a toast shown and with none (row B6, ToastCost.cs)
 //   progress-ring              1,000 buttons with and without an indeterminate ring that turns each frame: the steady frame's time,
 //                              bytes, and list builds (row B6, ProgressRingCost.cs)
 //   candidates                 a field with a candidate list of 1,000 and one without: a keystroke's frame, the keys that move the
@@ -139,9 +143,12 @@
 //                              and of a key, the bytes per frame, and the layouts (row B2a)
 //   scrollbar                  no window: a drag of the Fluent scroll bar's thumb over 10,000 rows of VirtualFor: the input, layout,
 //                              and frame stages, the bytes per frame, and the frames that lay the bar out (row B10, ScrollBarCost.cs)
+//   table-scroll               no window: 10,000 rows of VirtualFor with 100 virtualized columns (VirtualCells) set 3 px a frame
+//                              across, then down: the input, layout, and frame stages, the bytes per frame, the cells made, and the
+//                              frames laid out again (row B4, TableScrollCost.cs)
 //   annotated-bar              no window: an annotated scroll bar with 50 labels and 10,000 marks: the layouts and bytes of wheel
 //                              frames and of the detail label's moves, the time to join the marks again, and the frame stage beside
-//                              a plain bar's (row B10, AnnotatedBarCost.cs)
+//                              a plain bar's (row B10, AnnotatedBarCost.cs); `annotated-bar fluent` with the Fluent looks
 //   selection                  no window: row B2a's Fluent parts over the todo sample: the input, layout, and frame stages of
 //                              drags and keys, the bytes per frame with a drag's press and move frames apart, and the layouts
 //   card-hover                 no window: 20 selectable Fluent cards over the todo sample: the input, layout, and frame stages
@@ -379,6 +386,7 @@ return scenario switch
     "tooltip" => TooltipCost.Run(),
     "hovercard" => HoverCardCost.Run(),
     "popup-kinds" => PopupKindCost.Run(),
+    "toast" => ToastCost.Run(),
     "progress-ring" => ProgressRingCost.Run(ringFirst: args.Contains("--ring-first")),
     "candidates" => CandidateCost.Run(),
     "button-press" => ButtonPressCost.Run(),
@@ -391,7 +399,8 @@ return scenario switch
     "page-stack" => PageStackCost.Run(),
     "slider" => SliderCost.Run(),
     "scrollbar" => ScrollBarCost.Run(),
-    "annotated-bar" => AnnotatedBarCost.Run(),
+    "table-scroll" => TableScrollCost.Run(),
+    "annotated-bar" => AnnotatedBarCost.Run(args.Length > 1 && args[1] == "fluent"),
     "selection" => SelectionCost.Run(),
     "card-hover" => CardHoverCost.Run(),
     "viewbox" => ViewboxCost.Run(),
@@ -405,6 +414,7 @@ return scenario switch
         : NavigationCost.Run(args.Length > 1 && args[1] == "nosize-first"),
     "overflow" => OverflowCost.Run(),
     "animations" => AnimationCost.Run(),
+    "show-motion" => ShowMotionCost.Run(),
     "frames-heavy" => Frames.Run(Number(2, 120), heavy: Number(1, 20_000), warp: false),
     "event-latency" => EventLatency.Run(Number(1, 100), External.Option(args, "--presentmon")),
     "resize-text" => CoreCosts.ResizeText(Number(1, 51)),

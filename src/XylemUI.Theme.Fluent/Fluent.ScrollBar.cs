@@ -50,10 +50,15 @@ public static partial class Fluent
         new()
         {
             Visibility = visibility,
-            Track = look => new ScrollBarPiece(ScrollBarPieceKind.Track, look, style).Element,
-            Thumb = look => new ScrollBarPiece(ScrollBarPieceKind.Thumb, look, style).Element,
+            Track = look => new ScrollBarPiece(ScrollBarPieceKind.Track, look, style, annotated: false).Element,
+            Thumb = look => new ScrollBarPiece(ScrollBarPieceKind.Thumb, look, style, annotated: false).Element,
             Arrow = (arrow, look) =>
-                new ScrollBarPiece(arrow == ScrollBarArrow.Start ? ScrollBarPieceKind.Start : ScrollBarPieceKind.End, look, style).Element,
+                new ScrollBarPiece(
+                    arrow == ScrollBarArrow.Start ? ScrollBarPieceKind.Start : ScrollBarPieceKind.End,
+                    look,
+                    style,
+                    annotated: false
+                ).Element,
         };
 
     private enum ScrollBarPieceKind : byte
@@ -62,14 +67,19 @@ public static partial class Fluent
         Thumb,
         Start,
         End,
+
+        // An annotated bar's ghost of the thumb, drawn as the expanded thumb.
+        Ghost,
     }
 
     // One piece of a bar: a box whose draw function paints it from the bar's state, the animations, and the theme. An effect turns
     // the state into the animations' targets, and another draws the piece again when the theme or an animation's value changes, by
-    // giving the box the other of two draw functions (the slider's way, SliderDress).
+    // giving the box the other of two draw functions (the slider's way, SliderDress). A piece of an annotated bar takes that bar's
+    // colors and arrows (Fluent.AnnotatedScrollBar.cs).
     private sealed class ScrollBarPiece
     {
         private readonly ScrollBarPieceKind _kind;
+        private readonly bool _annotated;
         private readonly bool _vertical;
         private readonly ScrollBarStyle? _style;
         private readonly IReadOnlySignal<FluentTheme> _theme;
@@ -84,15 +94,16 @@ public static partial class Fluent
         private bool _flip;
         private bool _started;
 
-        public ScrollBarPiece(ScrollBarPieceKind kind, ScrollBarLook look, ScrollBarStyle? style)
+        public ScrollBarPiece(ScrollBarPieceKind kind, ScrollBarLook look, ScrollBarStyle? style, bool annotated)
         {
             _kind = kind;
+            _annotated = annotated;
             _vertical = look.Orientation == SemanticsOrientation.Vertical;
             _style = style;
             _theme = FluentTheme.UseForControl();
             _state = look.State;
             _fade = Animation.Create(ScrollBarFadeTime);
-            if (kind == ScrollBarPieceKind.Thumb)
+            if (kind is ScrollBarPieceKind.Thumb or ScrollBarPieceKind.Ghost)
             {
                 _expand = Animation.Create(ScrollBarExpandTime, Curve.DecelerateMid);
             }
@@ -126,7 +137,8 @@ public static partial class Fluent
 
             if (kind is ScrollBarPieceKind.Start or ScrollBarPieceKind.End)
             {
-                _ = _vertical ? Element.Height(ScrollBarArrowLength) : Element.Width(ScrollBarArrowLength);
+                float length = annotated ? AnnotatedArrowLength : ScrollBarArrowLength;
+                _ = _vertical ? Element.Height(length) : Element.Width(length);
             }
 
             _ = Effect.Create(Follow);
@@ -151,7 +163,9 @@ public static partial class Fluent
         private void Follow()
         {
             ScrollBarState state = _state.Get();
-            float shown = _kind == ScrollBarPieceKind.Thumb ? (state == ScrollBarState.Hidden ? 0 : 1) : (state == ScrollBarState.Expanded ? 1 : 0);
+            float shown = _kind is ScrollBarPieceKind.Thumb or ScrollBarPieceKind.Ghost
+                ? (state == ScrollBarState.Hidden ? 0 : 1)
+                : (state == ScrollBarState.Expanded ? 1 : 0);
             float expanded = state == ScrollBarState.Expanded ? 1 : 0;
             if (!_started)
             {
@@ -161,7 +175,7 @@ public static partial class Fluent
                 return;
             }
 
-            if (_kind == ScrollBarPieceKind.Thumb && shown == 1)
+            if (_kind is ScrollBarPieceKind.Thumb or ScrollBarPieceKind.Ghost && shown == 1)
             {
                 _fade.Set(1);
             }
@@ -193,6 +207,7 @@ public static partial class Fluent
                     context.FillRect(box.X, box.Y, box.Width, box.Height, Fade(TrackColor(looks, states), opacity), default);
                     break;
                 case ScrollBarPieceKind.Thumb:
+                case ScrollBarPieceKind.Ghost:
                     PaintThumb(context, box, looks, states, opacity);
                     break;
                 default:
@@ -220,14 +235,22 @@ public static partial class Fluent
             }
 
             Color color =
-                (states & PartStates.Disabled) != 0
-                    ? _style?.ThumbDisabled ?? looks.ThumbDisabled
-                    : _style?.Thumb
-                        ?? (
-                            (states & PartStates.Pressed) != 0 ? looks.ThumbPressed
-                            : (states & PartStates.Hovered) != 0 ? looks.ThumbHovered
-                            : looks.Thumb
-                        );
+                _kind == ScrollBarPieceKind.Ghost ? looks.Ghost
+                : (states & PartStates.Disabled) != 0 ? _style?.ThumbDisabled ?? looks.ThumbDisabled
+                : _style?.Thumb
+                    ?? (
+                        _annotated ? looks.AccentThumb
+                        : (states & PartStates.Pressed) != 0 ? looks.ThumbPressed
+                        : (states & PartStates.Hovered) != 0 ? looks.ThumbHovered
+                        : looks.Thumb
+                    );
+
+            // High contrast has no ghost: its Window color would cover the marks under it.
+            if (_kind == ScrollBarPieceKind.Ghost && color.A == 0)
+            {
+                return;
+            }
+
             float radius = Math.Min(ScrollBarCorner, width / 2);
             var radii = new CornerRadii(radius, radius, radius, radius);
             Color fill = Fade(color, opacity);
@@ -255,12 +278,13 @@ public static partial class Fluent
                     ? new CornerRadii(corner, 0, 0, corner)
                     : new CornerRadii(0, corner, corner, 0);
             context.FillRect(box.X, box.Y, box.Width, box.Height, Fade(TrackColor(looks, states), opacity), radii);
+            ArrowColors arrows = _annotated ? looks.AnnotatedArrows : looks.Arrows;
             Color color =
-                (states & PartStates.Disabled) != 0 ? _style?.ArrowDisabled ?? looks.ArrowDisabled
+                (states & PartStates.Disabled) != 0 ? _style?.ArrowDisabled ?? arrows.Disabled
                 : _style?.Arrow is { } own ? own
-                : (states & PartStates.Pressed) != 0 ? looks.ArrowPressed
-                : (states & PartStates.Hovered) != 0 ? looks.ArrowHovered
-                : looks.Arrow;
+                : (states & PartStates.Pressed) != 0 ? arrows.Pressed
+                : (states & PartStates.Hovered) != 0 ? arrows.Hovered
+                : arrows.Rest;
             GlyphText glyph = (states & PartStates.Pressed) != 0 ? _pressedGlyph! : _glyph!;
             float x = box.X;
             float y = box.Y;
@@ -296,6 +320,14 @@ public static partial class Fluent
     // (controls/dev/Materials/Acrylic/AcrylicBrush_themeresources.xaml lines 44 and 96), as in-app acrylic waits for v1.x (design
     // §13.2). High contrast (lines 60 to 115, through dxaml/xcp/dxaml/themes/generic.xaml lines 2011 to 2093): the thumb and the
     // arrows ButtonText, Highlight under the pointer and pressed, GrayText disabled; the track Window.
+    //
+    // An annotated bar's (controls/dev/AnnotatedScrollBar/AnnotatedScrollBar_themeresources.xaml): the thumb
+    // AccentFillColorDefault in every state (lines 11, 21, and 31), as colorCompoundBrandBackground, which is Highlight in high
+    // contrast; disabled, the plain bar's, as WinUI's annotated bar has no disabled thumb. The arrows TextFillColorPrimary,
+    // Secondary under the pointer, Tertiary pressed, and Disabled (lines 6 to 9 and 16 to 19; Common_themeresources_any.xaml lines
+    // 5 to 8 dark, 215 to 218 light), and in high contrast ButtonText, Highlight, Highlight, and GrayText (lines 26 to 29). The ghost
+    // AccentFillColorDisabled (AnnotatedScrollBar.xaml line 81; Common_themeresources_any.xaml lines 38 and 248). In high contrast
+    // WinUI's is Window (line 468), the window's own color, which shows nothing but covers the marks under it; the theme draws none.
     private sealed class ScrollBarLooks
     {
         private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<FluentTheme, ScrollBarLooks> _made = new();
@@ -303,6 +335,7 @@ public static partial class Fluent
         private ScrollBarLooks(FluentTheme theme)
         {
             FluentColors c = theme.Colors;
+            AccentThumb = c.ColorCompoundBrandBackground;
             switch (theme.Variant)
             {
                 case ThemeVariant.HighContrast:
@@ -311,23 +344,41 @@ public static partial class Fluent
                     ThumbHovered = c.ColorCompoundBrandForeground1;
                     ThumbPressed = c.ColorCompoundBrandForeground1;
                     ThumbDisabled = c.ColorNeutralForegroundDisabled;
-                    Arrow = c.ColorNeutralForegroundOnBrand;
-                    ArrowHovered = c.ColorCompoundBrandForeground1;
-                    ArrowPressed = c.ColorCompoundBrandForeground1;
-                    ArrowDisabled = c.ColorNeutralForegroundDisabled;
+                    Arrows = new ArrowColors(
+                        c.ColorNeutralForegroundOnBrand,
+                        c.ColorCompoundBrandForeground1,
+                        c.ColorCompoundBrandForeground1,
+                        c.ColorNeutralForegroundDisabled
+                    );
+                    AnnotatedArrows = Arrows;
                     Track = c.ColorNeutralBackground1;
+                    Ghost = default;
                     break;
                 case ThemeVariant.Dark:
-                    Thumb = ThumbHovered = ThumbPressed = Arrow = new Color(0xFF, 0xFF, 0xFF, 0x8B);
-                    ArrowHovered = ArrowPressed = new Color(0xFF, 0xFF, 0xFF, 0xC5);
-                    ThumbDisabled = ArrowDisabled = new Color(0xFF, 0xFF, 0xFF, 0x3F);
+                    Thumb = ThumbHovered = ThumbPressed = new Color(0xFF, 0xFF, 0xFF, 0x8B);
+                    ThumbDisabled = new Color(0xFF, 0xFF, 0xFF, 0x3F);
+                    Arrows = new ArrowColors(Thumb, new Color(0xFF, 0xFF, 0xFF, 0xC5), new Color(0xFF, 0xFF, 0xFF, 0xC5), ThumbDisabled);
+                    AnnotatedArrows = new ArrowColors(
+                        new Color(0xFF, 0xFF, 0xFF, 0xFF),
+                        new Color(0xFF, 0xFF, 0xFF, 0xC5),
+                        new Color(0xFF, 0xFF, 0xFF, 0x87),
+                        new Color(0xFF, 0xFF, 0xFF, 0x5D)
+                    );
                     Track = Color.FromRgb(0x2C2C2C);
+                    Ghost = new Color(0xFF, 0xFF, 0xFF, 0x28);
                     break;
                 default:
-                    Thumb = ThumbHovered = ThumbPressed = Arrow = new Color(0, 0, 0, 0x72);
-                    ArrowHovered = ArrowPressed = new Color(0, 0, 0, 0x9E);
-                    ThumbDisabled = ArrowDisabled = new Color(0, 0, 0, 0x51);
+                    Thumb = ThumbHovered = ThumbPressed = new Color(0, 0, 0, 0x72);
+                    ThumbDisabled = new Color(0, 0, 0, 0x51);
+                    Arrows = new ArrowColors(Thumb, new Color(0, 0, 0, 0x9E), new Color(0, 0, 0, 0x9E), ThumbDisabled);
+                    AnnotatedArrows = new ArrowColors(
+                        new Color(0, 0, 0, 0xE4),
+                        new Color(0, 0, 0, 0x9E),
+                        new Color(0, 0, 0, 0x72),
+                        new Color(0, 0, 0, 0x5C)
+                    );
                     Track = Color.FromRgb(0xF9F9F9);
+                    Ghost = new Color(0, 0, 0, 0x37);
                     break;
             }
         }
@@ -340,13 +391,13 @@ public static partial class Fluent
 
         public Color ThumbDisabled { get; }
 
-        public Color Arrow { get; }
+        public Color AccentThumb { get; }
 
-        public Color ArrowHovered { get; }
+        public Color Ghost { get; }
 
-        public Color ArrowPressed { get; }
+        public ArrowColors Arrows { get; }
 
-        public Color ArrowDisabled { get; }
+        public ArrowColors AnnotatedArrows { get; }
 
         public Color Track { get; }
 
@@ -360,5 +411,17 @@ public static partial class Fluent
 
             return made;
         }
+    }
+
+    // The colors of a bar's arrows in their states.
+    private readonly struct ArrowColors(Color rest, Color hovered, Color pressed, Color disabled)
+    {
+        public Color Rest { get; } = rest;
+
+        public Color Hovered { get; } = hovered;
+
+        public Color Pressed { get; } = pressed;
+
+        public Color Disabled { get; } = disabled;
     }
 }

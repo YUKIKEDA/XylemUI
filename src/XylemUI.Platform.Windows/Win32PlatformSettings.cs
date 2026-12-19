@@ -4,12 +4,13 @@ using static TerraFX.Interop.Windows.Windows;
 namespace XylemUI.Platform.Windows;
 
 /// <summary>
-/// The OS's settings of the Windows host (design §6.0, "OS settings"): one object of the app tier. It reads whether Windows asks for
-/// less motion, the settings a text field draws with, the user's preferred UI languages, whether the short time format is in 24-hour
-/// form, the OS's appearance, and the key repeat when it is made, and again on each <c>WM_SETTINGCHANGE</c>, <c>WM_SYSCOLORCHANGE</c>, or
-/// <c>WM_DWMCOLORIZATIONCOLORCHANGED</c> a window of the host receives (<see cref="ReadAgain"/>). Windows sends no such message when
-/// "Always show scrollbars" changes (the owner's check on PR #1314), so the settings also read again when <c>UISettings</c>' event
-/// <c>AutoHideScrollBarsChanged</c> comes (<see cref="Win32AutoHideScrollBarsWatch"/>), until they are disposed.
+/// The OS's settings of the Windows host (design §6.0, "OS settings"): one object of the app tier. It reads whether Windows asks
+/// for less motion, the settings a text field draws with, the user's preferred UI languages, whether the short time format is in
+/// 24-hour form, the OS's appearance, the key repeat, and how long a notification shows when it is made, and again on each
+/// <c>WM_SETTINGCHANGE</c>, <c>WM_SYSCOLORCHANGE</c>, or <c>WM_DWMCOLORIZATIONCOLORCHANGED</c> a window of the host receives (<see
+/// cref="ReadAgain"/>). Windows sends no such message when "Always show scrollbars" changes (the owner's check on PR #1314), so the
+/// settings also read again when <c>UISettings</c>' event <c>AutoHideScrollBarsChanged</c> comes (<see
+/// cref="Win32AutoHideScrollBarsWatch"/>), until they are disposed.
 /// </summary>
 /// <remarks>
 /// The loop's message-only windows cannot receive these messages: a message-only window receives no broadcast message (Microsoft's
@@ -51,6 +52,7 @@ internal sealed unsafe class Win32PlatformSettings : IPlatformSettings, IDisposa
         Use24HourFormat = Use24HourFormatReader(false);
         Appearance = AppearanceReader(default);
         KeyboardRepeat = KeyboardRepeatReader(KeyboardRepeat.Default);
+        MessageDuration = MessageDurationReader(IPlatformSettings.DefaultMessageDuration);
         AutoHideScrollBars = AutoHideScrollBarsReader(true);
         _id = NativeHandleTable.Register(this);
         try
@@ -105,6 +107,13 @@ internal sealed unsafe class Win32PlatformSettings : IPlatformSettings, IDisposa
 
     /// <inheritdoc/>
     /// <remarks>
+    /// <c>SPI_GETMESSAGEDURATION</c>, in seconds; a read that fails, or gives 0, keeps the value before,
+    /// <see cref="IPlatformSettings.DefaultMessageDuration"/> at the start.
+    /// </remarks>
+    public TimeSpan MessageDuration { get; private set; }
+
+    /// <inheritdoc/>
+    /// <remarks>
     /// Read by <see cref="Win32ScrollBars.ReadAutoHide"/>; a read that fails keeps the value before, <see langword="true"/> at the
     /// start.
     /// </remarks>
@@ -144,6 +153,12 @@ internal sealed unsafe class Win32PlatformSettings : IPlatformSettings, IDisposa
     /// setting of Windows.
     /// </summary>
     internal static Func<KeyboardRepeat, KeyboardRepeat> KeyboardRepeatReader { get; set; } = Win32KeyboardRepeat.Read;
+
+    /// <summary>
+    /// Gets or sets what reads <see cref="MessageDuration"/> from the value before it, for the tests of the change without changing
+    /// a setting of Windows.
+    /// </summary>
+    internal static Func<TimeSpan, TimeSpan> MessageDurationReader { get; set; } = ReadMessageDuration;
 
     /// <summary>
     /// Gets or sets what reads <see cref="AutoHideScrollBars"/> from the value before it, for the tests of the change without
@@ -189,6 +204,7 @@ internal sealed unsafe class Win32PlatformSettings : IPlatformSettings, IDisposa
         bool use24HourFormat = Use24HourFormatReader(Use24HourFormat);
         SystemAppearance appearance = AppearanceReader(Appearance);
         KeyboardRepeat keyboardRepeat = KeyboardRepeatReader(KeyboardRepeat);
+        TimeSpan messageDuration = MessageDurationReader(MessageDuration);
         bool autoHideScrollBars = AutoHideScrollBarsReader(AutoHideScrollBars);
 
         PlatformSettingsChanges changes = PlatformSettingsChanges.None;
@@ -226,6 +242,12 @@ internal sealed unsafe class Win32PlatformSettings : IPlatformSettings, IDisposa
         {
             KeyboardRepeat = keyboardRepeat;
             changes |= PlatformSettingsChanges.KeyboardRepeat;
+        }
+
+        if (messageDuration != MessageDuration)
+        {
+            MessageDuration = messageDuration;
+            changes |= PlatformSettingsChanges.MessageDuration;
         }
 
         if (autoHideScrollBars != AutoHideScrollBars)
@@ -267,6 +289,26 @@ internal sealed unsafe class Win32PlatformSettings : IPlatformSettings, IDisposa
     {
         BOOL animates;
         return SystemParametersInfoW(SPI.SPI_GETCLIENTAREAANIMATION, 0, &animates, 0) == BOOL.FALSE ? before : animates == BOOL.FALSE;
+    }
+
+    /// <summary>
+    /// Gives how long a notification shows from what <c>SPI_GETMESSAGEDURATION</c> gave (design §13.1, "Toast"): a call that failed
+    /// keeps the value before, and so does 0, which would close a toast as it shows (decided on PR #1418's question 5).
+    /// </summary>
+    /// <param name="read">Whether the call succeeded.</param>
+    /// <param name="seconds">The seconds it gave.</param>
+    /// <param name="before">The value before.</param>
+    /// <returns>The time.</returns>
+    internal static TimeSpan MessageDurationOf(bool read, uint seconds, TimeSpan before) =>
+        !read || seconds == 0 ? before : TimeSpan.FromSeconds(seconds);
+
+    // How long a notification shows, in seconds (SPI_GETMESSAGEDURATION), as WinUI's tooltip reads it (microsoft-ui-xaml 3f2cbed9,
+    // dxaml/xcp/dxaml/lib/ToolTipService_Partial.cpp, lines 449 to 458).
+    private static TimeSpan ReadMessageDuration(TimeSpan before)
+    {
+        uint seconds;
+        bool read = SystemParametersInfoW(SPI.SPI_GETMESSAGEDURATION, 0, &seconds, 0) != BOOL.FALSE;
+        return MessageDurationOf(read, seconds, before);
     }
 
     // The settings from Windows: the caret's blink (GetCaretBlinkTime, INFINITE for none) and width (SPI_GETCARETWIDTH), the

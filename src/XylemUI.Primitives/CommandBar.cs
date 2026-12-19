@@ -450,9 +450,9 @@ public static partial class Primitive
                         continue;
                     }
 
-                    bool shown = _hidden[index].IsHidden.Get();
-                    SetHidden(tree, node, !shown);
-                    if (shown)
+                    bool inMenu = _hidden[index].IsHidden.Get();
+                    SetHidden(tree, node, !inMenu);
+                    if (inMenu)
                     {
                         if (pending >= 0)
                         {

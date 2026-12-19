@@ -3,6 +3,7 @@ using System.Numerics;
 using XylemUI.Platform.Windows;
 using XylemUI.Primitives;
 using XylemUI.Text;
+using XylemUI.Theme.Fluent;
 using static XylemUI.Elements;
 using static XylemUI.Primitives.Primitive;
 using NodeHandle = XylemUI.Handle<XylemUI.UiNode>;
@@ -25,6 +26,10 @@ namespace XylemUI.E2E;
 //    by turns every 60 frames, so that they alternate in one process: the annotated bar, the plain bar, the annotated bar with no
 //    marks, and with no labels (which tell what the difference is made of). The two frames after a change, which lay out, are left
 //    out.
+// `annotated-bar fluent` (the seventh PR, design §13.1, "Theme.Fluent's look of the annotated scroll bar") makes both bars with the
+// Fluent options, dark, under the theme: the annotated bar with Fluent.AnnotatedScrollBarOptions (the marks Danger in column 0 and
+// Success in column 1, a label a letter of body1 text, and the detail a box in Fluent's tooltip), and the plain bar with
+// Fluent.ScrollBarOptions, both with arrows; the same measures, so that 4 shows what the Fluent annotated bar adds to the Fluent bar.
 internal static class AnnotatedBarCost
 {
     private const int Frames = 1_000;
@@ -33,12 +38,12 @@ internal static class AnnotatedBarCost
     private const float Width = 400;
     private const float Height = 600;
 
-    public static int Run()
+    public static int Run(bool fluent)
     {
         UiThread.Initialize();
         _ = Stopwatch.GetTimestamp();
-        using var report = new Report("annotated-bar");
-        using var scene = new AnnotatedBarScene();
+        using var report = new Report(fluent ? "annotated-bar-fluent" : "annotated-bar");
+        using var scene = new AnnotatedBarScene(fluent);
         scene.Write(report);
         return 0;
     }
@@ -68,11 +73,13 @@ internal static class AnnotatedBarCost
         private readonly Signal<IReadOnlyList<ScrollLabel>> _labels;
         private readonly NodeHandle _annotated;
         private readonly NodeHandle _plain;
+        private readonly bool _fluent;
         private int _layouts;
         private int _made;
 
-        public AnnotatedBarScene()
+        public AnnotatedBarScene(bool fluent)
         {
+            _fluent = fluent;
             _tree = new UiTree(new TextContext(_fonts));
             NodeHandle root = _tree.CreateNode(new LayoutStyle());
             _frames = new WindowFrames(_tree, root, new NoTarget(), _atlas, new NoScheduler(), default, time: _time);
@@ -90,7 +97,10 @@ internal static class AnnotatedBarCost
             }
 
             _marks = Signal.Create<IReadOnlyList<ScrollMark>>(_markLists[0]);
-            _labelList = [.. Enumerable.Range(0, Labels).Select(static i => new ScrollLabel(i * 320.0, string.Empty))];
+            _labelList =
+            [
+                .. Enumerable.Range(0, Labels).Select(i => new ScrollLabel(i * 320.0, fluent ? ((char)('A' + (i % 26))).ToString() : string.Empty)),
+            ];
             _labels = Signal.Create<IReadOnlyList<ScrollLabel>>(_labelList);
             var bar = new ScrollBarOptions
             {
@@ -98,20 +108,32 @@ internal static class AnnotatedBarCost
                 Track = static _ => Box().Background(new Paint(Track)),
                 Thumb = static _ => Box().Background(new Paint(Thumb)),
             };
-            var options = new AnnotatedScrollBarOptions
+            Element Detail(IReadOnlySignal<double> at)
             {
-                Bar = bar,
-                Marks = _marks,
-                Mark = static kind => new ScrollMarkLook(kind == 0 ? Color.FromRgb(0xCC3333) : Color.FromRgb(0x33AA66), kind * 6, 6, 2),
-                Labels = _labels,
-                Label = static _ => Box().Width(30).Height(12).Background(new Paint(Thumb)),
-                Ghost = static _ => Box().Background(new Paint(Track)),
-                Detail = _ =>
+                _made++;
+                return Box().Width(60).Height(20).Background(new Paint(Thumb));
+            }
+
+            AnnotatedScrollBarOptions options = fluent
+                ? Fluent.AnnotatedScrollBarOptions(
+                    marks: [new FluentScrollMark(ScrollMarkColor.Danger, 0), new FluentScrollMark(ScrollMarkColor.Success, 1)],
+                    detail: Detail
+                ) with
                 {
-                    _made++;
-                    return Box().Width(60).Height(20).Background(new Paint(Thumb));
-                },
-            };
+                    Marks = _marks,
+                    Labels = _labels,
+                }
+                : new AnnotatedScrollBarOptions
+                {
+                    Bar = bar,
+                    Marks = _marks,
+                    Mark = static kind => new ScrollMarkLook(kind == 0 ? Color.FromRgb(0xCC3333) : Color.FromRgb(0x33AA66), kind * 6, 6, 2),
+                    Labels = _labels,
+                    Label = static _ => Box().Width(30).Height(12).Background(new Paint(Thumb)),
+                    Ghost = static _ => Box().Background(new Paint(Track)),
+                    Detail = Detail,
+                };
+            ScrollBarOptions plainBar = fluent ? Fluent.ScrollBarOptions(ScrollBarVisibility.Always) : bar;
             Element annotated = default;
             Element plain = default;
             UiTree.Current = _tree;
@@ -131,15 +153,17 @@ internal static class AnnotatedBarCost
 
                         Element view = ScrollView(content, _scroll).Width(340).Height(Height);
                         annotated = AnnotatedScrollBar(_scroll, SemanticsOrientation.Vertical, options);
-                        plain = ScrollBar(_scroll, SemanticsOrientation.Vertical, bar);
+                        plain = ScrollBar(_scroll, SemanticsOrientation.Vertical, plainBar);
                         Element cell = Box().Width(60).Height(Height);
                         _tree.AppendChild(cell.Node, Over(annotated).Node);
                         _tree.AppendChild(cell.Node, Over(plain).Node);
                         return Row(view, cell);
                     }
 
-                    // The English strings, which the bars read for their names.
-                    _tree.AppendChild(root, Localization.Provide(Signal.Create(CldrLocales.En), Body).Node);
+                    // The English strings, which the bars read for their names; the Fluent theme, dark, for the Fluent bars.
+                    Signal<FluentTheme> theme = Signal.Create(FluentTheme.Create(ThemeVariant.Dark, Density.Standard, null));
+                    Element Themed() => fluent ? FluentTheme.Current.Provide(theme, Body) : Body();
+                    _tree.AppendChild(root, Localization.Provide(Signal.Create(CldrLocales.En), Themed).Node);
                 });
             }
             finally
@@ -194,10 +218,16 @@ internal static class AnnotatedBarCost
             return bar;
         }
 
-        // The rectangles the marks' node draws: the track's next sibling in the annotated bar's area.
+        // The rectangles the marks' node draws: the track's next sibling in the annotated bar's area, in the bar's middle (after the
+        // upper arrow's cell, with the Fluent arrows).
         private int MarksDrawn()
         {
             NodeHandle middle = _tree.Nodes.GetRef(_annotated).FirstChild;
+            if (_fluent)
+            {
+                middle = _tree.Nodes.GetRef(middle).NextSibling;
+            }
+
             NodeHandle area = _tree.Nodes.GetRef(_tree.Nodes.GetRef(middle).FirstChild).NextSibling;
             NodeHandle marks = _tree.Nodes.GetRef(_tree.Nodes.GetRef(area).FirstChild).NextSibling;
             var list = new DisplayList();

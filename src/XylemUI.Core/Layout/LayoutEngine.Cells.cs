@@ -57,7 +57,8 @@ internal static partial class LayoutEngine
         float innerWidth = width - inset.Width;
         float innerHeight = height - inset.Height;
 
-        // The k-th cell's measure is noted at k, as the k-th cell is the column Start + k; a hidden cell notes not a number.
+        // The k-th cell's measure is noted at k, as the k-th cell is the column Start + k. A hidden cell measures 0, as a hidden
+        // element's desired size is (the owner's decision of Issue #1095); a cell past the last column notes not a number.
         int cell = 0;
         int at = host.Start;
         for (NodeHandle child = firstChild; !child.IsNone; child = tree.Nodes.GetRef(child).NextSibling, at++)
@@ -66,7 +67,7 @@ internal static partial class LayoutEngine
             if (s.Hidden || at >= columns.CountValue)
             {
                 HideSubtree(tree, child);
-                host.Measured(cell++, float.NaN);
+                host.Measured(cell++, s.Hidden && at < columns.CountValue ? 0 : float.NaN);
                 continue;
             }
 

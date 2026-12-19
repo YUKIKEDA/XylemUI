@@ -6,8 +6,8 @@ using static XylemUI.Primitives.Primitive;
 
 namespace XylemUI.Desktop.Tests;
 
-// What row B6's progress, meter, and info bar write for Windows (design §13.1, "The status and notification group", "Progress",
-// "Meter", and "InfoBar"), as a real UIA client reads it.
+// What row B6's progress, meter, info bar, and toast write for Windows (design §13.1, "The status and notification group",
+// "Progress", "Meter", "InfoBar", and "Toast"), as a real UIA client reads it.
 public sealed partial class UiaTests
 {
     private static readonly string[] StatusNames = ["Busy Copy", "Paused Move", "Disk"];
@@ -94,8 +94,7 @@ public sealed partial class UiaTests
     /// <remarks>
     /// Preconditions:
     /// - A hidden window "UIA info bar" with an open informational info bar "Saved" with the message "All files are on the disk.",
-    ///   and a closed one with an error "Offline" with the message "Check the cable."; a client listening for LiveRegionChanged
-    ///   (20024), which the managed client must know by its id.
+    ///   and a closed one with an error "Offline" with the message "Check the cable."; a client listening for LiveRegionChanged.
     ///
     /// Steps:
     /// - On the client's thread, read the control type and the LiveSetting of the first; open the second, run the accessibility
@@ -103,17 +102,11 @@ public sealed partial class UiaTests
     ///
     /// Expected:
     /// - The first a status bar, Polite (1); an event; the second a text (UIA's type for an alert), Assertive (2). The control types
-    ///   are recorded in the test's output, for the words of the Narrator check. Skipped, naming the reason, when the managed client
-    ///   does not know the event's id.
+    ///   are recorded in the test's output, for the words of the Narrator check.
     /// </remarks>
     [Fact]
     public void InfoBar_IsReadByUia_AndOpeningRaisesLiveRegionChanged()
     {
-        if (AutomationEvent.LookupById(LiveRegionChangedEventId) is null)
-        {
-            Assert.Skip("UIAutomationClient's managed classes do not know LiveRegionChanged (20024); a screen reader checks the event.");
-        }
-
         const string Saved = "Saved All files are on the disk.";
         const string Offline = "Offline Check the cable.";
         ITestOutputHelper? output = TestContext.Current.TestOutputHelper;
@@ -148,7 +141,7 @@ public sealed partial class UiaTests
                         }
                     );
                     Automation.AddAutomationEventHandler(
-                        AutomationEvent.LookupById(LiveRegionChangedEventId),
+                        AutomationElementIdentifiers.LiveRegionChangedEvent,
                         AutomationElement.FromHandle((nint)hwnd),
                         TreeScope.Subtree,
                         handler
@@ -167,6 +160,110 @@ public sealed partial class UiaTests
             Assert.Equal(("ControlType.StatusBar", (object?)1), first);
             Assert.True(changed is true);
             Assert.Equal(("ControlType.Text", (object?)2), second);
+        });
+    }
+
+    /// <summary>
+    /// UIA reads an informational toast as a polite status and an error toast as an assertive one, each named by its title and
+    /// message; showing a toast raises LiveRegionChanged (design §13.1, "Toast"; PR #1303's questions 8 and 9; §4.4.1, "Live
+    /// regions").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A hidden window "UIA toast" whose locale is English whatever the user's languages are, with a toast host, and a UIA client
+    ///   on a thread of its own that listens for LiveRegionChanged in the window's subtree. Each toast has an action, so that it does
+    ///   not close by itself.
+    ///
+    /// Steps:
+    /// - Show "Saved" with the message "All files are on the disk."; read its control type and live setting. Close it, and show
+    ///   "Offline" with the message "Check the cable." and the severity Error while the client listens; read the same.
+    ///
+    /// Expected:
+    /// - "Saved All files are on the disk." a status bar, LiveSetting 1 (Polite); the client got LiveRegionChanged;
+    ///   "Offline Check the cable." a text, LiveSetting 2 (Assertive), as the info bar's alert. The values are recorded in the test's
+    ///   output, for the words of the Narrator check.
+    /// </remarks>
+    [Fact]
+    public void Toast_IsReadByUia_AndShowingRaisesLiveRegionChanged()
+    {
+        const string Saved = "Saved All files are on the disk.";
+        const string Offline = "Offline Check the cable.";
+        ITestOutputHelper? output = TestContext.Current.TestOutputHelper;
+        ui.Invoke(() =>
+        {
+            // A toast posts to the UI thread's context when it leaves; the fixture's thread may have none.
+            SynchronizationContext? before = SynchronizationContext.Current;
+            if (before is null)
+            {
+                SynchronizationContext.SetSynchronizationContext(new SynchronizationContext());
+            }
+
+            try
+            {
+                ToastHost? host = null;
+                using var window = new TestWindow(
+                    () =>
+                    {
+                        host = Toasts.Use();
+                        return Box();
+                    },
+                    new WindowOptions("UIA toast", 300, 200)
+                    {
+                        SupportedLocales = [CldrLocales.En],
+                        ResolveLocale = static (_, supported) => supported[0],
+                    },
+                    useWarp: true
+                );
+                HWND hwnd = window.Window.Hwnd;
+                var keep = new ToastAction("Undo", static () => { });
+                ToastHandle saved = host!.Show(new ToastRequest("Saved") { Message = "All files are on the disk.", Action = keep });
+                RunAccessibilityStage(window);
+                (string Type, object? Live) first = ReadInfoBar(hwnd, Saved);
+                saved.Close();
+
+                object? changed = ListenByUia(
+                    done =>
+                    {
+                        bool got = false;
+                        var handler = new AutomationEventHandler(
+                            (_, _) =>
+                            {
+                                got = true;
+                                done.Set();
+                            }
+                        );
+                        Automation.AddAutomationEventHandler(
+                            AutomationElementIdentifiers.LiveRegionChangedEvent,
+                            AutomationElement.FromHandle((nint)hwnd),
+                            TreeScope.Subtree,
+                            handler
+                        );
+                        return (handler, () => got);
+                    },
+                    () =>
+                    {
+                        _ = host.Show(
+                            new ToastRequest("Offline")
+                            {
+                                Message = "Check the cable.",
+                                Severity = InfoSeverity.Error,
+                                Action = keep,
+                            }
+                        );
+                        RunAccessibilityStage(window);
+                    }
+                );
+                (string Type, object? Live) second = ReadInfoBar(hwnd, Offline);
+                output?.WriteLine($"{Saved}: {first}; {Offline}: {second}");
+
+                Assert.Equal(("ControlType.StatusBar", (object?)1), first);
+                Assert.True(changed is true);
+                Assert.Equal(("ControlType.Text", (object?)2), second);
+            }
+            finally
+            {
+                SynchronizationContext.SetSynchronizationContext(before);
+            }
         });
     }
 

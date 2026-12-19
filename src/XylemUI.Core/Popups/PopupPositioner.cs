@@ -9,17 +9,20 @@ namespace XylemUI;
 internal static class PopupPositioner
 {
     /// <summary>
-    /// Returns the popup's rectangle.
+    /// Returns the popup's rectangle, and the axes it was flipped on to the other side of its anchor point (design §2.14, "Extending
+    /// ShowMotion": a popup's motion slides in from the side it went to).
     /// </summary>
     /// <param name="placement">The anchor point, the gravity, the offset, and the adjustments.</param>
     /// <param name="anchor">The anchor rectangle, in the bounds' coordinates.</param>
     /// <param name="size">The popup's size.</param>
     /// <param name="bounds">The rectangle the popup is kept in: the window's client area.</param>
+    /// <param name="flippedX">Whether it was flipped horizontally.</param>
+    /// <param name="flippedY">Whether it was flipped vertically.</param>
     /// <returns>The popup's rectangle: its position, and its size cut to the bounds when it is resized.</returns>
-    public static Rect Place(in PopupPlacement placement, Rect anchor, Size size, Rect bounds)
+    public static Rect Place(in PopupPlacement placement, Rect anchor, Size size, Rect bounds, out bool flippedX, out bool flippedY)
     {
         PopupAdjustment adjust = placement.Adjustment;
-        (float x, float width) = Axis(
+        (float x, float width, flippedX) = Axis(
             horizontal: true,
             placement,
             anchor.X,
@@ -31,7 +34,7 @@ internal static class PopupPositioner
             (adjust & PopupAdjustment.SlideX) != 0,
             (adjust & PopupAdjustment.ResizeX) != 0
         );
-        (float y, float height) = Axis(
+        (float y, float height, flippedY) = Axis(
             horizontal: false,
             placement,
             anchor.Y,
@@ -47,7 +50,7 @@ internal static class PopupPositioner
     }
 
     // One axis: the unconstrained position, then the flip when it fits, the slide, and the resize (Avalonia's order).
-    private static (float Start, float Length) Axis(
+    private static (float Start, float Length, bool Flipped) Axis(
         bool horizontal,
         in PopupPlacement placement,
         float anchorStart,
@@ -65,13 +68,15 @@ internal static class PopupPositioner
         float offset = horizontal ? placement.Offset.X : placement.Offset.Y;
         float boundsEnd = boundsStart + boundsLength;
         float start = Unconstrained(point, grow, offset, anchorStart, anchorLength, length);
+        bool flipped = false;
         if (flip && !Fits(start, length, boundsStart, boundsEnd))
         {
             // The xdg positioner inverts the offset with the flip.
-            float flipped = Unconstrained(-point, -grow, -offset, anchorStart, anchorLength, length);
-            if (Fits(flipped, length, boundsStart, boundsEnd))
+            float other = Unconstrained(-point, -grow, -offset, anchorStart, anchorLength, length);
+            if (Fits(other, length, boundsStart, boundsEnd))
             {
-                start = flipped;
+                start = other;
+                flipped = true;
             }
         }
 
@@ -94,7 +99,7 @@ internal static class PopupPositioner
             }
         }
 
-        return (start, length);
+        return (start, length, flipped);
     }
 
     // The start on an axis of a popup whose gravity side is at the anchor's point, moved by the offset.

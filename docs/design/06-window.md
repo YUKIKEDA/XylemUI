@@ -138,8 +138,8 @@ internal enum PlatformSettingsChanges : byte
 {
     None = 0, ReducesMotion = 1, TextEditing = 2, UiLanguages = 4, Use24HourFormat = 8, Appearance = 16,   // 今のコード
     KeyboardRepeat = 32,   // 行 B1 で足す。名前と値 32 は PR #997 の問い 8 で決定。16 は Appearance が使う
-    MessageDuration = 64,  // 行 B6 で足す。決定（[行 B6 の問い 1](https://github.com/YUKIKEDA/XylemUI/issues/1302#issuecomment-7654148744)）。今のコードの値は 0〜32 で、64 は空いている
-    AutoHideScrollBars = 128,   // 行 B10 で足す。名前と値は行 B10 の設計の PR の問い 16 で決定。64 は行 B6 の MessageDuration が使う。128 で byte の最後のビットになり、次の設定は型を ushort に広げる
+    MessageDuration = 64,  // 行 B6 で足した（実装の PR #1418）。決定（[行 B6 の問い 1](https://github.com/YUKIKEDA/XylemUI/issues/1302#issuecomment-7654148744)）。64 は MessageDuration が使う
+    AutoHideScrollBars = 128,   // 行 B10 で足した。名前と値は行 B10 の設計の PR の問い 16 で決定。64 は行 B6 の MessageDuration が使う。128 で byte の最後のビットになり、次の設定は型を ushort に広げる
 }
 
 // ウィンドウの段: 窓ごとに 1 つ。大きさは物理画素（§6.1.1）
