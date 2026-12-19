@@ -3441,3 +3441,15 @@ Rejected:
   - 矢印をパスで描く（同梱のアイコンの字形で足りる。問い 5）
   - 測ることの 2 の超過（+5.3 µs、6.6 %）を消すため、矢印を角を丸めた三角の図形で描く（問い 5 の決定と、矢印を字形で描く WinUI の `ScrollBar_themeresources.xaml` 186・258 行目から外れる。問い 6。2026-12-13 にオーナーが (a) の「字形のまま、超過は説明した値とし、行 R12 に分ける」に決定、[Issue #1310 のコメント 7671918619](https://github.com/YUKIKEDA/XylemUI/issues/1310#issuecomment-7671918619)）
   - 字形を 1 度だけ並べ、毎フレームは `DrawingContext.GlyphRun` で描く形に `GlyphText` を変える（減るのは約 1 µs の見込みで 5 % を下回るか分からず、チェックボックスと評価の golden がずれるおそれがある。同じ決定）
+
+## 表の列の幅をキーボードで変える（行 B4 の実装の 7）
+
+Decision（実装の 7 つ目の問い 10・12。2026-12-19 にオーナーが推奨の案を選んで決定。https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7861582584 と https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7861616183 ）:
+  表の見出しは、列のメニューの「列の幅を変更」のモードに加えて、Alt+左右で列の幅を `KeyboardStep` ずつ変える。Alt+Shift+左右と、モードの中の Shift+左右は `KeyboardStep` の 4 倍で変える（設計書 §13.1「表」）。
+
+Reason:
+  2 巡目の 6 を決めた時、設計書は「比べた 4 つはどれもキーボードで幅を変えられない」と書いた。WinUI の TableView（microsoft-ui-xaml `3f2cbed9`）は、見出しの Alt+左右で幅を変える（`TableView_Keyboard.cpp` 224・257 行目）ので、この文は誤りだった。メニューだけでは、幅を 1 歩変えるのにメニューを開いて項目を選び、モードに入る手間が要る。WinUI の 4 倍の歩幅は `ResizeGripper.cpp` 20 行目の定数である。
+
+Rejected:
+  - 列のメニューのモードだけで幅を変える（2 巡目の 6 の形。上流の WinUI にある近道を持たない。問い 10）
+  - Shift の版を置かない（広い列を変えるのに、同じキーを何度も押すことになる。WinUI は 4 倍の版を持つ。問い 12）
