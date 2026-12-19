@@ -118,7 +118,11 @@ internal static partial class NvdaRun
         // A failed test writes the lines of NVDA's log that belong to the sample here; NVDA's own log stays in the temporary folder,
         // which goes when the run ends, since it holds what NVDA read of other windows and the keys typed in them.
         string kept = Path.Combine(AppContext.BaseDirectory, "NvdaLogs", test + ".log");
-        File.Delete(kept);
+        if (File.Exists(kept))
+        {
+            File.Delete(kept);
+        }
+
         string config = Path.Combine(Path.GetTempPath(), "xylem-nvda-" + Guid.NewGuid().ToString("N"));
         string log = Path.Combine(config, "nvda.log");
         Directory.CreateDirectory(config);
