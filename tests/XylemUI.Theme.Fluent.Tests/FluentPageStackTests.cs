@@ -1,4 +1,3 @@
-using System.Numerics;
 using XylemUI.Primitives;
 using XylemUI.Testing.D3D11;
 using XylemUI.Testing.XUnit;
@@ -7,82 +6,98 @@ using static XylemUI.Theme.Fluent.Tests.FluentHeadless;
 
 namespace XylemUI.Theme.Fluent.Tests;
 
-// The Fluent page stack and back button (row NS1's fourth PR, design §13.1, "ページの積み重ね", "Fluent の見た目と動き"): the motions
-// copied from WinUI's page transition, the back button drawn as Fluent v9's hamburger button, the link between them, and the goldens.
+// The Fluent page stack and back button (row NS1's fourth and fifth PRs, design §13.1, "ページの積み重ね", "Fluent の見た目と動き"):
+// the motions copied from WinUI's page transition, the back button drawn as Fluent v9's hamburger button, the ways it goes back, and
+// the goldens.
 public sealed class FluentPageStackTests
 {
     private static readonly string[] A = ["a"];
     private static readonly string[] Ab = ["a", "b"];
 
     /// <summary>
-    /// Going on, the page shown leaves first, sliding 140 down as it fades out, and the new page then slides 140 up as it fades in,
-    /// each over 300 ms along curveDecelerateMax (an exit runs the curve backward). Going back, the page taken off is gone at once
-    /// and the page below fades in over 300 ms, with no slide.
+    /// Going on, the page shown slides down and fades out over 150 ms along WinUI's (0.7, 0, 1, 0.5), and the new page then slides
+    /// 140 up as it fades in over 300 ms along curveDecelerateMax. Going back, the page taken off is gone at once, and the page below
+    /// waits 150 ms, unseen, and then fades in over 300 ms with no slide. Each page is drawn where its presence puts it: 140 times
+    /// what it lacks of 1 below its place, or at its place with no slide.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A Fluent page stack of the pages "a", each a 50 × 20 box.
+    /// - A wrapped app of 100 × 200 with WARP, light, of a Fluent page stack of the pages "a", each a 50 × 20 box of red at the
+    ///   top left.
     ///
     /// Steps:
-    /// - Push "b"; pump a frame, then 60 ms; read "a"'s presence and offset. Pump 240 ms and a frame that makes "b", then 60 ms;
-    ///   read "b"'s presence and offset. Settle; write the pages "a"; pump a frame, then 60 ms; read "a"'s presence and offset.
-    ///   Pump 240 ms; read "a"'s presence.
+    /// - Push "b"; pump a frame, then 75 ms; read "a"'s presence and the top of what is drawn under x = 25. Pump 75 ms, then 90 ms;
+    ///   read "b"'s the same. Settle; write the pages "a"; pump a frame, then 75 ms; read "a"'s the same. Pump 165 ms; read "a"'s
+    ///   the same.
     ///
     /// Expected:
-    /// - "a" at curveDecelerateMax(0.8) toward (0, 140); "b" at curveDecelerateMax(0.2) from (0, 140); "a" at
-    ///   curveDecelerateMax(0.2) from (0, 0); "a" at 1.
+    /// - "a" at 1 − c(0.5), c the leaving curve, drawn 140 × c(0.5) down; "b" at d(0.3), d curveDecelerateMax, drawn
+    ///   140 × (1 − d(0.3)) down; "a" at 0, not drawn; "a" at d(0.3), drawn at the top. Each top within a pixel.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
-    public async Task Motions_GoOnSlidingUp_AndGoBackFading()
+    public async Task Motions_GoOnSlidingUp_AndGoBackFadingAfterAWait()
     {
         Signal<IReadOnlyList<string>> pages = Signal.Create<IReadOnlyList<string>>(A);
         var boxes = new Dictionary<string, Element>();
         await using HeadlessApp app = await HeadlessApp.StartAsync(
-            () => Column(Fluent.PageStack(pages, s => s, page => boxes[page.Get()] = Box().Width(50).Height(20))),
-            Options(Light)
+            () =>
+                Column(
+                    Fluent.PageStack(
+                        pages,
+                        s => s,
+                        page => boxes[page.Get()] = Box().Width(50).Height(20).Background(new Paint(new Color(255, 0, 0)))
+                    )
+                ),
+            Options(Light) with
+            {
+                Width = 100,
+                Height = 200,
+                Renderer = () => new WarpRenderer(),
+            }
         );
         _ = app.PumpAndSettle();
-        Curve curve = FluentMotion.CurveDecelerateMax;
+        Curve leave = Curve.CubicBezier(0.7f, 0, 1, 0.5f);
+        Curve enter = FluentMotion.CurveDecelerateMax;
 
         pages.Set(Ab);
         app.Pump(TimeSpan.Zero);
-        app.Pump(TimeSpan.FromMilliseconds(60));
-        (float Presence, Vector2 Offset) leaving = (Presence(app, boxes["a"]), Offset(app, boxes["a"]));
-        app.Pump(TimeSpan.FromMilliseconds(240));
-        app.Pump(TimeSpan.Zero);
-        app.Pump(TimeSpan.FromMilliseconds(60));
-        (float Presence, Vector2 Offset) entering = (Presence(app, boxes["b"]), Offset(app, boxes["b"]));
+        app.Pump(TimeSpan.FromMilliseconds(75));
+        (float Presence, int Top) leaving = (Presence(app, boxes["a"]), DrawnTop(app));
+        app.Pump(TimeSpan.FromMilliseconds(75));
+        app.Pump(TimeSpan.FromMilliseconds(90));
+        (float Presence, int Top) entering = (Presence(app, boxes["b"]), DrawnTop(app));
         _ = app.PumpAndSettle();
         pages.Set(A);
         app.Pump(TimeSpan.Zero);
-        app.Pump(TimeSpan.FromMilliseconds(60));
-        (float Presence, Vector2 Offset) back = (Presence(app, boxes["a"]), Offset(app, boxes["a"]));
-        app.Pump(TimeSpan.FromMilliseconds(240));
-        float backEnd = Presence(app, boxes["a"]);
+        app.Pump(TimeSpan.FromMilliseconds(75));
+        (float Presence, int Top) waiting = (Presence(app, boxes["a"]), DrawnTop(app));
+        app.Pump(TimeSpan.FromMilliseconds(165));
+        (float Presence, int Top) back = (Presence(app, boxes["a"]), DrawnTop(app));
         _ = app.PumpAndSettle();
 
-        Assert.Equal(curve.Transform(0.8f), leaving.Presence, 0.01f);
-        Assert.Equal(new Vector2(0, 140), leaving.Offset);
-        Assert.Equal(curve.Transform(0.2f), entering.Presence, 0.01f);
-        Assert.Equal(new Vector2(0, 140), entering.Offset);
-        Assert.Equal(curve.Transform(0.2f), back.Presence, 0.01f);
-        Assert.Equal(Vector2.Zero, back.Offset);
-        Assert.Equal(1f, backEnd);
+        Assert.Equal(1 - leave.Transform(0.5f), leaving.Presence, 0.01f);
+        Assert.InRange(leaving.Top, (140 * leave.Transform(0.5f)) - 1, (140 * leave.Transform(0.5f)) + 1);
+        Assert.Equal(enter.Transform(0.3f), entering.Presence, 0.01f);
+        Assert.InRange(entering.Top, (140 * (1 - enter.Transform(0.3f))) - 1, (140 * (1 - enter.Transform(0.3f))) + 1);
+        Assert.Equal((0f, -1), waiting);
+        Assert.Equal(enter.Transform(0.3f), back.Presence, 0.01f);
+        Assert.Equal(0, back.Top);
     }
 
     /// <summary>
-    /// When the OS asks for less motion, a page shows at once.
+    /// When the OS asks for less motion, a page shows at once, going on and going back, with no wait.
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - A Fluent page stack of the pages "a", each a 50 × 20 box, in an app that reduces motion.
     ///
     /// Steps:
-    /// - Push "b"; pump one frame of 1/60 s; read "b"'s presence and whether "a" is hidden.
+    /// - Push "b"; pump one frame of 1/60 s; read "b"'s presence and whether "a" is hidden. Write the pages "a"; pump one frame of
+    ///   1/60 s; read "a"'s presence.
     ///
     /// Expected:
-    /// - 1, hidden.
+    /// - 1, hidden; 1.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -101,8 +116,12 @@ public sealed class FluentPageStackTests
 
         pages.Set(Ab);
         app.Pump(TimeSpan.FromSeconds(1.0 / 60));
+        (float, bool) on = (Presence(app, boxes["b"]), app.Tree.Nodes.GetRef(Panel(app, boxes["a"])).Layout.Style.Hidden);
+        pages.Set(A);
+        app.Pump(TimeSpan.FromSeconds(1.0 / 60));
 
-        Assert.Equal((1f, true), (Presence(app, boxes["b"]), app.Tree.Nodes.GetRef(Panel(app, boxes["a"])).Layout.Style.Hidden));
+        Assert.Equal((1f, true), on);
+        Assert.Equal(1f, Presence(app, boxes["a"]));
     }
 
     /// <summary>
@@ -149,6 +168,41 @@ public sealed class FluentPageStackTests
         Assert.Equal((0xF15B, 20f), Glyph(app, back));
         Assert.Equal(Looks(app, icon), Looks(app, back));
         Assert.Equal((SemanticsRole.Button, "Back"), (app.AccessibilityOf(back).Role, app.AccessibilityOf(back).Name));
+    }
+
+    /// <summary>
+    /// A back button in a page, with no link, goes back in the Fluent page stack whose page it is in.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A Fluent page stack of the pages "a" and "b", each page a Fluent back button with no link.
+    ///
+    /// Steps:
+    /// - Click the back button of "b", then move the pointer off it before time passes; settle; read the pages.
+    ///
+    /// Expected:
+    /// - "a".
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task BackButtonInAPage_GoesBackInItsStack()
+    {
+        Signal<IReadOnlyList<string>> pages = Signal.Create<IReadOnlyList<string>>(Ab);
+        var buttons = new Dictionary<string, Element>();
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () => Column(Fluent.PageStack(pages, s => s, page => buttons[page.Get()] = Fluent.BackButton())).AlignItems(AlignItems.FlexStart),
+            Options(Light)
+        );
+        _ = app.PumpAndSettle();
+
+        app.Pointer.Click(buttons["b"]);
+
+        // Off the button before any time passes, so that its tooltip never shows: the tooltip's text needs HarfBuzz, which this
+        // project does not load on Linux and macOS.
+        app.Pointer.Move(700, 500);
+        _ = app.PumpAndSettle();
+
+        Assert.Equal("a", string.Join(' ', pages.Get()));
     }
 
     /// <summary>
@@ -273,13 +327,27 @@ public sealed class FluentPageStackTests
         _ = app.PumpAndSettle();
     }
 
+    // The first row of the frame drawn last whose pixel at x = 25 is not the window's background (its bottom right pixel), or -1.
+    private static int DrawnTop(HeadlessApp app)
+    {
+        Color[] frame = app.Capture(out int width, out int height);
+        Color background = frame[(height * width) - 1];
+        for (int y = 0; y < height; y++)
+        {
+            Color pixel = frame[(y * width) + 25];
+            if (Math.Abs(pixel.R - background.R) + Math.Abs(pixel.G - background.G) + Math.Abs(pixel.B - background.B) > 6)
+            {
+                return y;
+            }
+        }
+
+        return -1;
+    }
+
     // A page's panel: the parent of the page's content, whose presence and offset the stack's motion moves.
     private static Handle<UiNode> Panel(HeadlessApp app, Element content) => app.Tree.Nodes.GetRef(content.Node).Parent;
 
     private static float Presence(HeadlessApp app, Element content) => app.Tree.Nodes.GetRef(Panel(app, content)).Visual?.Presence ?? 1;
-
-    private static Vector2 Offset(HeadlessApp app, Element content) =>
-        app.Tree.Nodes.GetRef(Panel(app, content)).Visual?.PresenceOffset ?? Vector2.Zero;
 
     // A button's background, border, and text at rest, hovered, pressed, and disabled.
     private static object?[] Looks(HeadlessApp app, Element button)

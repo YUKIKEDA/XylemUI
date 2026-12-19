@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+
 namespace XylemUI.Testing.Tests;
 
 // The Zero-Alloc gate (design §11.3): 10 measured windows after one that is not, the failure's list, and the retry of a window that
@@ -14,6 +16,55 @@ public sealed class PerformanceAssertTests : IDisposable
     {
         PerformanceAssert.BackgroundGcCount = _count;
         PerformanceAssert.Settle = _settle;
+    }
+
+    /// <summary>
+    /// <see cref="PerformanceAssert.EndBackgroundGc"/> waits for a background GC in progress as
+    /// <see cref="PerformanceAssert.DoesNotAllocate(int, Action{int})"/> does before its first window: by its blocking collection
+    /// of generation 2, which a background GC in progress ends before.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The wait replaced by a count of its calls, as a background GC cannot be made to be in progress on demand.
+    ///
+    /// Steps:
+    /// - End the background GC; read the count.
+    ///
+    /// Expected:
+    /// - The wait ran once.
+    /// </remarks>
+    [Fact]
+    public void EndBackgroundGc_TakesTheWaitOfDoesNotAllocate()
+    {
+        int settled = 0;
+        PerformanceAssert.Settle = () => settled++;
+        PerformanceAssert.EndBackgroundGc();
+
+        Assert.Equal(1, settled);
+    }
+
+    /// <summary>
+    /// The finalizers of the objects a collection found dead have run when <see cref="PerformanceAssert.EndBackgroundGc"/> returns,
+    /// so that none runs in the counted span after it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An object with a finalizer that records it ran, made and dropped in a method that is not inlined.
+    ///
+    /// Steps:
+    /// - Make and drop the object; end the background GC; read whether the finalizer ran.
+    ///
+    /// Expected:
+    /// - It ran.
+    /// </remarks>
+    [Fact]
+    public void EndBackgroundGc_ObjectsDeadBeforeIt_HaveBeenFinalized()
+    {
+        var ran = new StrongBox<bool>();
+        MakeAndDrop(ran);
+        PerformanceAssert.EndBackgroundGc();
+
+        Assert.True(Volatile.Read(ref ran.Value));
     }
 
     /// <summary>
@@ -270,5 +321,15 @@ public sealed class PerformanceAssertTests : IDisposable
     {
         _ = Assert.Throws<ArgumentOutOfRangeException>(() => PerformanceAssert.DoesNotAllocate(15, _ => { }));
         _ = Assert.Throws<ArgumentOutOfRangeException>(() => PerformanceAssert.DoesNotAllocate(0, _ => { }));
+    }
+
+    // Made here so that no local of the test keeps it alive.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void MakeAndDrop(StrongBox<bool> ran) => _ = new Finalized(ran);
+
+    // Records that its finalizer ran.
+    private sealed class Finalized(StrongBox<bool> ran)
+    {
+        ~Finalized() => Volatile.Write(ref ran.Value, true);
     }
 }

@@ -244,6 +244,43 @@ public sealed class WindowInputTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// The window's capture of the mouse is taken once: a second button pressed after the node gave the capture up, while the window
+    /// still holds it, does not take it again, and the release of every button gives it back once (design §7).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A box (10, 10, 50 x 50) whose down handler releases the capture; the window is 200 x 100.
+    ///
+    /// Steps:
+    /// - Press the left button at (20, 20); press the right button there with the left still down; read the platform's captures
+    ///   and releases. Release the right button with the left still down; read the releases. Release the left button.
+    ///
+    /// Expected:
+    /// - After the two presses, the platform captured once and released none; after the right button's release, still none.
+    /// - After the left button's release, it released once.
+    /// </remarks>
+    [Fact]
+    public void Capture_ASecondPressAfterItsNodeGaveItUp_TakesNothingAgain() =>
+        ui.Invoke(() =>
+        {
+            var scene = new Scene();
+            NodeHandle box = scene.Place(scene.Root, 10, 10, 50, 50);
+            scene.Tree.AddPointerHandler(box, PointerEventKind.Down, EventPhase.Bubble, (in PointerEvent e) => e.Capture(null));
+            scene.Draw();
+
+            scene.Press(20, 20);
+            scene.Send(PointerInputKind.Down, 20, 20, PointerButton.Right, PointerButtons.Left | PointerButtons.Right);
+            (int, int) pressed = (scene.Platform.Captures, scene.Platform.Releases);
+            scene.Send(PointerInputKind.Up, 20, 20, PointerButton.Right, PointerButtons.Left);
+            int rightUp = scene.Platform.Releases;
+            scene.Release(20, 20);
+
+            Assert.Equal((1, 0), pressed);
+            Assert.Equal(0, rightUp);
+            Assert.Equal(1, scene.Platform.Releases);
+        });
+
+    /// <summary>
     /// The window's capture of the mouse is released once: an up or a capture lost that comes after the release gives nothing back
     /// again (design §7).
     /// </summary>
@@ -770,6 +807,7 @@ public sealed class WindowInputTests(UiThreadFixture ui)
     ///   and read what each allocated.
     /// - The bytes are counted with GC.GetAllocatedBytesForCurrentThread, not PerformanceAssert: each count is the size of one
     ///   object made once, not a steady state that allocates nothing.
+    /// - Before each object is allocated, end a background GC in progress (<see cref="PerformanceAssert.EndBackgroundGc"/>).
     ///
     /// Expected:
     /// - The node is at most 592 bytes, a style at most 104, a box look at most 200 (192 before the cut-out's reference, row R11),
