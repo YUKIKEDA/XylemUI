@@ -13,6 +13,7 @@ public sealed class VirtualColumns
 {
     private readonly VirtualListState _list;
     private readonly Signal<IndexRange> _range = Signal.Create(default(IndexRange));
+    private readonly Signal<float> _rowsStart = Signal.Create(0f);
 
     // Written when a width changes, so that the readers of the positions run again; and when the widest content of a column changes.
     private readonly Signal<int> _widthVersion = Signal.Create(0);
@@ -63,7 +64,8 @@ public sealed class VirtualColumns
 
     /// <summary>
     /// Gets the columns whose cells the rows make: those that show in the list's viewport across, and those within the list's
-    /// <see cref="VirtualOptions.CacheExtent"/> before and after it. A position across that keeps the same columns writes nothing.
+    /// <see cref="VirtualOptions.CacheExtent"/> before and after it. The position counts from the list's content box, where its rows
+    /// start (its left padding is taken off). A position across that keeps the same columns writes nothing.
     /// </summary>
     public IReadOnlySignal<IndexRange> Range => _range;
 
@@ -184,7 +186,7 @@ public sealed class VirtualColumns
     /// <summary>
     /// Returns the widest content of the cells made in a column, margins included, as the last layout measured them with their
     /// content's width: a column whose width fits its content measures only the cells made, which a virtualized table has (design
-    /// §13.1, "列の仮想化"). A reader runs again when the value changes.
+    /// §13.1, "列の仮想化"). A hidden cell measures 0. A reader runs again when the value changes.
     /// </summary>
     /// <param name="index">The column's index.</param>
     /// <returns>The width, in logical pixels; not a number (<see cref="float.NaN"/>) when no cell of the column is made.</returns>
@@ -247,6 +249,18 @@ public sealed class VirtualColumns
     internal void Measured() => _measureStale = true;
 
     /// <summary>
+    /// Writes where the list's last layout put its rows across, in the batch after the layout pass, when it changed.
+    /// </summary>
+    internal void PublishRowsStart()
+    {
+        float start = _list.Scroll.RowsStartX;
+        if (start != _rowsStart.Peek())
+        {
+            _rowsStart.Set(start);
+        }
+    }
+
+    /// <summary>
     /// Writes the widest content of each column, in the batch after the layout pass (design §3.4.1, "layout が出す値を Signal に書く時"),
     /// when a row measured its cells or left.
     /// </summary>
@@ -271,11 +285,12 @@ public sealed class VirtualColumns
         }
     }
 
-    // The columns from the list's position across, less the cache, to the end of its viewport, plus the cache.
+    // The columns from the list's position across, less the cache, to the end of its viewport, plus the cache; the position counted
+    // from the content box's start, where the rows start (the owner's decision of Issue #1095).
     private void FindRange()
     {
         _ = _widthVersion.Get();
-        float offset = _list.Scroll.Offset.Get().X;
+        float offset = _list.Scroll.Offset.Get().X - _rowsStart.Get();
         float viewport = _list.Scroll.Viewport.Get().Width;
         float cache = _list.CacheExtent.Get();
         IndexRange range = _count == 0 ? default : new IndexRange(IndexAt(offset - cache), IndexAt(offset + viewport + cache) + 1);

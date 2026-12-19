@@ -52,6 +52,12 @@ internal sealed class HeadlessSettings(HeadlessOptions options) : IPlatformSetti
 
     /// <inheritdoc/>
     /// <remarks>
+    /// <see cref="HeadlessOptions.MessageDuration"/> at the start.
+    /// </remarks>
+    public TimeSpan MessageDuration { get; private set; } = options.MessageDuration;
+
+    /// <inheritdoc/>
+    /// <remarks>
     /// <see cref="HeadlessOptions.AutoHideScrollBars"/> at the start.
     /// </remarks>
     public bool AutoHideScrollBars { get; private set; } = options.AutoHideScrollBars;
@@ -109,6 +115,19 @@ internal sealed class HeadlessSettings(HeadlessOptions options) : IPlatformSetti
         {
             KeyboardRepeat = value;
             Changed?.Invoke(PlatformSettingsChanges.KeyboardRepeat);
+        }
+    }
+
+    /// <summary>
+    /// Sets how long the OS shows a notification; tells the change when the value differs from the one before.
+    /// </summary>
+    /// <param name="value">The time.</param>
+    public void SetMessageDuration(TimeSpan value)
+    {
+        if (value != MessageDuration)
+        {
+            MessageDuration = value;
+            Changed?.Invoke(PlatformSettingsChanges.MessageDuration);
         }
     }
 

@@ -2105,7 +2105,7 @@ public static partial class ElementExtensions
         UiTree tree = element.TreeOrThrow();
         NodeHandle start = tree.Focus.KeyTarget;
         tree.Actions.TrackAvailability(start);
-        return tree.Actions.IsAvailable(start, typeof(TAction));
+        return tree.Actions.IsAvailable<TAction>(start);
     }
 
     /// <summary>

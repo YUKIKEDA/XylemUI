@@ -307,33 +307,78 @@ public sealed partial class VirtualListTests
     }
 
     /// <summary>
-    /// A hidden cell measures nothing for its column, and the cells after it measure for their own columns.
+    /// A hidden cell measures 0 for its column, as a hidden element's desired size is, and the cells after it measure for their own
+    /// columns; a column whose cells are all hidden measures 0, not "no cell made" (the owner's decision of Issue #1095).
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - The table of <see cref="Columns_MeasuredWidth_IsTheWidestCellMade"/> with rows 0 to 2 only, row 2 the last row made; the cell
-    ///   of row 2 and column 2 a box 180 wide.
+    /// - The table of <see cref="Columns_MeasuredWidth_IsTheWidestCellMade"/> with no header and rows 0 to 2 only, row 2 the last row
+    ///   made; the cell of row 2 and column 2 a box 180 wide.
     ///
     /// Steps:
-    /// - Settle; hide the cell of row 2 and column 1; settle; read columns 1 and 2.
+    /// - Settle; hide the cell of row 2 and column 1; settle; read columns 1 and 2. Hide the cells of rows 0 and 1 in column 1;
+    ///   settle; read column 1.
     ///
     /// Expected:
-    /// - 50, from rows 0 and 1; 180, from row 2.
+    /// - 50, from rows 0 and 1; 180, from row 2. Then 0.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
-    public async Task Columns_HiddenCell_MeasuresNothing()
+    public async Task Columns_HiddenCell_MeasuresZero()
     {
-        var table = new TableScene(Signal.Create(180f));
+        var table = new TableScene(Signal.Create(180f), header: false);
         await using HeadlessApp app = await HeadlessApp.StartAsync(table.Build);
         table.KeepRows(3);
         _ = app.PumpAndSettle();
-        NodeHandle hidden = app.Find("c2_1").Node;
 
-        app.Tree.SetStyle(hidden, app.Tree.Nodes.GetRef(hidden).Layout.Style with { Hidden = true });
+        Hide(app, "c2_1");
+        _ = app.PumpAndSettle();
+        (float, float) some = (table.Columns.MeasuredWidth(1), table.Columns.MeasuredWidth(2));
+        Hide(app, "c0_1");
+        Hide(app, "c1_1");
         _ = app.PumpAndSettle();
 
-        Assert.Equal((50f, 180f), (table.Columns.MeasuredWidth(1), table.Columns.MeasuredWidth(2)));
+        Assert.Equal((50f, 180f), some);
+        Assert.Equal(0, table.Columns.MeasuredWidth(1));
+    }
+
+    /// <summary>
+    /// The columns' range counts the list's position from its content box, where the rows start: the list's left padding is taken
+    /// off (the owner's decision of Issue #1095), and a new padding finds the range again.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The table of <see cref="Columns_RowsMakeTheCellsOfTheRange_AtTheirColumns"/>, the list with a left padding of 300.
+    ///
+    /// Steps:
+    /// - Settle; read the range, the cells of row 0, and the box of row 0's cell of column 0. Scroll to 1,000 across; settle; read
+    ///   the range. Set the padding to 0; settle; read the range.
+    ///
+    /// Expected:
+    /// - Columns 0 to 3 (to 350: the viewport's 400 and the cache's 250, less the padding), 4 cells, the cell at x 300. Then
+    ///   columns 4 to 13 (from 450 to 1,350). Then columns 7 to 16 (from 750 to 1,650).
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Columns_Range_CountsFromTheContentBox()
+    {
+        Signal<float> padding = Signal.Create(300f);
+        var table = new TableScene(padding: padding);
+        await using HeadlessApp app = await HeadlessApp.StartAsync(table.Build);
+        _ = app.PumpAndSettle();
+        IndexRange first = table.Columns.Range.Get();
+        int cells = CellsOf(app, "row0");
+        float cellX = RectOf(app, "c0_0").X;
+
+        table.State.Scroll.ScrollTo(new Vector2(1_000, 0));
+        _ = app.PumpAndSettle();
+        IndexRange second = table.Columns.Range.Get();
+        padding.Set(0);
+        _ = app.PumpAndSettle();
+
+        Assert.Equal((new IndexRange(0, 4), 4, 300f), (first, cells, cellX));
+        Assert.Equal(new IndexRange(4, 14), second);
+        Assert.Equal(new IndexRange(7, 17), table.Columns.Range.Get());
     }
 
     /// <summary>
@@ -369,6 +414,12 @@ public sealed partial class VirtualListTests
         Scope.Dispose(scope);
     }
 
+    private static void Hide(HeadlessApp app, string id)
+    {
+        NodeHandle node = app.Find(id).Node;
+        app.Tree.SetStyle(node, app.Tree.Nodes.GetRef(node).Layout.Style with { Hidden = true });
+    }
+
     private static Rect RectOf(HeadlessApp app, string id) => app.Frames.WindowBox(app.Find(id).Node);
 
     private static int CellsOf(HeadlessApp app, string id) => ChildrenOf(app, app.Find(id).Node);
@@ -387,9 +438,10 @@ public sealed partial class VirtualListTests
         return count;
     }
 
-    // A header as tall as its cells' boxes (24) and 1,000 rows 20 high (the list's cache extent 250 unless given), each with a cell for each of 100 columns 100 wide, the rows in
+    // A header as tall as its cells' boxes (24), unless left out, and 1,000 rows 20 high (the list's cache extent 250 and its left
+    // padding 0 unless given), each with a cell for each of 100 columns 100 wide, the rows in
     // a box 400 x 300 that scrolls along both axes. A cell of row r and column c has the test ID "c{r}_{c}", the header's "h{c}"; the cells made are counted.
-    private sealed class TableScene(Signal<float>? wide = null, float cache = 250)
+    private sealed class TableScene(Signal<float>? wide = null, float cache = 250, Signal<float>? padding = null, bool header = true)
     {
         private readonly Signal<IReadOnlyList<int>> _columns = Signal.Create<IReadOnlyList<int>>([.. Enumerable.Range(0, 100)]);
         private readonly Signal<IReadOnlyList<int>> _rows = Signal.Create<IReadOnlyList<int>>([.. Enumerable.Range(0, 1_000)]);
@@ -406,7 +458,7 @@ public sealed partial class VirtualListTests
         {
             Columns = new VirtualColumns(State);
             Columns.SetWidths([.. Enumerable.Repeat(100f, 100)]);
-            Element header = Box().TestId("header").VirtualCells(Columns, _columns, static c => c, column => HeaderCell($"h{column.Get()}"));
+            Element headerRow = Box().TestId("header").VirtualCells(Columns, _columns, static c => c, column => HeaderCell($"h{column.Get()}"));
             Element list = Box()
                 .Width(400)
                 .Height(300)
@@ -430,7 +482,12 @@ public sealed partial class VirtualListTests
                     State,
                     new VirtualOptions { Axis = ScrollAxis.Vertical, CacheExtent = cache }
                 );
-            return Column(header, list);
+            if (padding is not null)
+            {
+                _ = Effect.Create(() => list.Padding(padding.Get(), 0, 0, 0));
+            }
+
+            return header ? Column(headerRow, list) : Column(list);
         }
 
         // A header's cell holds a box 24 high, which the header's height comes from.
