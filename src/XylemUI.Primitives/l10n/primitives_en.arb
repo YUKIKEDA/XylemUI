@@ -202,5 +202,13 @@
   "avatarActiveLabel": "active",
   "@avatarActiveLabel": {"description": "What assistive technology reads after the name of an avatar that shows the person is active (design §13.1, \"そのほかの組\", \"文言\"); Fluent v9's Avatar text, useAvatar.tsx lines 12 to 15."},
   "avatarInactiveLabel": "inactive",
-  "@avatarInactiveLabel": {"description": "What assistive technology reads after the name of an avatar that shows the person is inactive (design §13.1, \"そのほかの組\", \"文言\"); Fluent v9's Avatar text, useAvatar.tsx lines 12 to 15."}
+  "@avatarInactiveLabel": {"description": "What assistive technology reads after the name of an avatar that shows the person is inactive (design §13.1, \"そのほかの組\", \"文言\"); Fluent v9's Avatar text, useAvatar.tsx lines 12 to 15."},
+  "overflowListLabel": "Overflow",
+  "@overflowListLabel": {"description": "The name assistive technology reads for the box of an overflow list, the flyout that holds the items a row of parts did not show, such as the people behind an avatar group's \"+N\" (design §13.1, \"そのほかの組\", \"「+N」の一覧\"); Fluent v9's AvatarGroupPopover surface, useAvatarGroupPopover.tsx line 137."},
+  "avatarGroupMoreLabel": "{count, plural, one {View # more person} other {View # more people}}",
+  "@avatarGroupMoreLabel": {"description": "The name and the tooltip of an avatar group's \"+N\" button, which opens the list of the people the group does not show: the number of those people (design §13.1, \"そのほかの組\", \"文言\"); Fluent v9's \"View more people.\", useAvatarGroupPopover.tsx line 144, with the number put in.", "placeholders": {"count": {"type": "int"}}},
+  "avatarGroupCountLabel": "+{count}",
+  "@avatarGroupCountLabel": {"description": "The text of an avatar group's \"+N\" button: the number of the people the group does not show, up to 99 (design §13.1, \"そのほかの組\", \"「+N」の一覧\"); Fluent v9's AvatarGroupPopover, useAvatarGroupPopover.tsx line 93.", "placeholders": {"count": {"type": "int"}}},
+  "avatarGroupCountOverLabel": "{count}+",
+  "@avatarGroupCountOverLabel": {"description": "The text of an avatar group's \"+N\" button when more than 99 people are not shown, with the number 99 (design §13.1, \"そのほかの組\", \"「+N」の一覧\"); Fluent v9's \"99+\", useAvatarGroupPopover.tsx line 93.", "placeholders": {"count": {"type": "int"}}}
 }

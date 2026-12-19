@@ -149,5 +149,9 @@
   "presenceBlockedLabel": "ブロック中",
   "presenceUnknownLabel": "状態不明",
   "avatarActiveLabel": "アクティブ",
-  "avatarInactiveLabel": "非アクティブ"
+  "avatarInactiveLabel": "非アクティブ",
+  "overflowListLabel": "残りの項目",
+  "avatarGroupMoreLabel": "{count, plural, other {さらに # 人を表示}}",
+  "avatarGroupCountLabel": "+{count}",
+  "avatarGroupCountOverLabel": "{count}+"
 }
