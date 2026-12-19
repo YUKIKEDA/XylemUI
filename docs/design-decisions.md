@@ -2269,6 +2269,19 @@ Rejected:
   - `Panel` が null の時に、縦に積むなど WinUI のテンプレートと違う並びにする（問い 3）
   - WinUI と同じく、閉じた時に訳した知らせ（「InfoBar dismissed」）を読ませる（WinUI は UIA の通知のイベントで出す。`InfoBar.cpp` 208〜212 行目、`InfoBarAutomationPeer.cpp` 33〜43 行目、`Strings/en-us/Resources.resw` 128〜130 行目。XylemUI にはその口が無い。行 AX5 で決め直す。問い 4 の (a)）
 
+
+Decision（実装の PR #1418 の問い 1〜5。2026-12-19 にオーナーが 5 つとも推奨のとおりに決定、https://github.com/YUKIKEDA/XylemUI/issues/1302#issuecomment-7860172134 ）:
+  `ToastHost.CloseAll` は窓の待ち行列の全部を閉じる。`ToastHandle.Closed` は、通知が消える動きを終えて消えた時に終わる。操作のボタンは、先に操作を走らせてから通知を閉じる。次の通知は、前の通知が消える動きを終えた後に出す。`SPI_GETMESSAGEDURATION` が 0 秒を返した時は、読めなかった時と同じく前の値（初めは 5 秒）を使う。設計書 §13.1「通知（Toast）」。
+
+Reason:
+  Flutter 3.47.8、Fluent v9（`f9720c35`）、Avalonia 12.1.4 のどれと揃うかで選んだ。待ち行列を持つ単位で全部を閉じるのは 3 つとも同じ（`material/scaffold.dart` 463〜472 行目、`react-toast/library/src/state/vanilla/createToaster.ts` 96〜99 行目、`Notifications/WindowNotificationManager.cs` 190〜194 行目）。閉じた知らせを消える動きの後に出すのは Flutter（`scaffold.dart` 440 行目）と Avalonia（`WindowNotificationManager.cs` 148〜152 行目、`NotificationCard.cs` 160〜167 行目）。先に操作を走らせるのは 3 つとも同じ（`material/snack_bar.dart` 153〜154 行目、`components/ToastTrigger/useToastTrigger.ts` 31〜33 行目、`WindowNotificationManager.cs` 154〜158 行目）。前の通知が消えてから次を出すのは Flutter（`scaffold.dart` 396〜406 行目）と Fluent v9（`components/ToastContainer/useToastContainer.ts` 131〜135 行目）。0 秒は、通知に OS の値を使う上流が無く、0 秒で消える通知は WCAG 2.2 の 2.2.1 に反する。
+
+Rejected:
+  - `CloseAll` が、その `ToastHost` が出した通知だけを閉じる（窓の待ち行列を空にする口が無くなる。上流の 3 つと違う。問い 1 の (b)）
+  - `Closed` を、通知が閉じ始めた時に終える（行 B7 の `DialogHost` の `Task` と同じ形だが、Flutter と Avalonia と違う。Fluent v9 は閉じ始めにも知らせる、`createToaster.ts` 112〜121 行目。問い 2 の (a)）
+  - 操作のボタンで、先に通知を閉じてから操作を走らせる（行 B7 の Popconfirm の順だが、上流の 3 つと逆。問い 3 の (a)）
+  - 前の通知が閉じ始めたらすぐ次を出す（2 つが重なって見える時間がある。Flutter と Fluent v9 と違う。問い 4 の (b)）
+  - 0 秒をそのまま使う（WinUI の ToolTip の扱い、`dxaml/xcp/dxaml/lib/ToolTipService_Partial.cpp` 449〜458 行目。出た通知がすぐ消える）、または 0 を「自動で閉じない」とみなす（Avalonia の `Expiration` の Zero、`Notifications/Notification.cs` 26 行目。ただしアプリが渡す値で、OS の値ではない）（問い 5 の退けた 2 つの案）
 ---
 
 ## タッチとペン

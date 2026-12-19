@@ -21,6 +21,9 @@ public sealed class ToastTests
     private static readonly TimeSpan Ms = TimeSpan.FromMilliseconds(1);
     private static readonly TimeSpan Second = TimeSpan.FromSeconds(1);
 
+    // The motion of the tests whose toasts leave over time.
+    private static readonly ShowMotion Fade = ShowMotion.Fade(TimeSpan.FromMilliseconds(100));
+
     /// <summary>
     /// A window shows one toast at a time, in the order they were shown, whichever host showed them; the next shows once the one
     /// before has left (design §13.1, "Toast"; decided in the 11th round).
@@ -104,29 +107,33 @@ public sealed class ToastTests
     }
 
     /// <summary>
-    /// A toast with an action does not close by itself, even with a time of its own; its button closes it, then runs the action
-    /// (design §13.1, "Toast"; decided in the 11th round, WCAG 2.2's 2.2.1).
+    /// A toast with an action does not close by itself, even with a time of its own; its button runs the action, then closes the
+    /// toast (design §13.1, "Toast"; decided in the 11th round, WCAG 2.2's 2.2.1, and on PR #1418's question 3).
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - A panel that puts the action after the title.
     ///
     /// Steps:
-    /// - Show "Deleted" with a time of 1 second and an action "Undo" that records whether the toast's task had ended; pump an hour
-    ///   and read; click "Undo"; settle and read.
+    /// - Show "Deleted" with a time of 1 second and an action "Undo" that records whether the toast still showed and whether its
+    ///   task had ended; pump an hour and read; click "Undo"; settle and read.
     ///
     /// Expected:
-    /// - "Deleted" after an hour; after the click, none, the action ran once, and the task had ended when it ran.
+    /// - "Deleted" after an hour; the action ran once, while "Deleted" showed and its task had not ended; after the click, none.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
-    public async Task Action_KeepsTheToast_AndItsButtonClosesItThenRuns()
+    public async Task Action_KeepsTheToast_AndItsButtonRunsItThenCloses()
     {
         await using Scene scene = await Scene.StartAsync(new ToastHostOptions { Panel = Scene.PanelWithAction });
-        var ran = new List<bool>();
+        var ran = new List<(string Shown, bool Ended)>();
         ToastHandle? handle = null;
         handle = scene.Host.Show(
-            new ToastRequest("Deleted") { Duration = Second, Action = new ToastAction("Undo", () => ran.Add(handle!.Closed.IsCompleted)) }
+            new ToastRequest("Deleted")
+            {
+                Duration = Second,
+                Action = new ToastAction("Undo", () => ran.Add((scene.Shown(), handle!.Closed.IsCompleted))),
+            }
         );
         scene.Settle();
 
@@ -136,8 +143,53 @@ public sealed class ToastTests
         scene.Settle();
 
         Assert.Equal("Deleted", afterHour);
+        Assert.Equal([("Deleted", false)], ran);
         Assert.Equal(None, scene.Shown());
-        Assert.Equal([true], ran);
+    }
+
+    /// <summary>
+    /// A toast that closes leaves with its motion: its task ends once it has left, the next toast shows only after that, and while
+    /// it leaves, its key shows a new toast (design §13.1, "Toast"; decided on PR #1418's questions 2 and 4, and PR #1303's
+    /// question 7, "shows or waits").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A host whose toasts fade in and out in 100 ms.
+    ///
+    /// Steps:
+    /// - Show "A" with the key "a", then "B"; run 200 ms of frames and read the toasts in the window. Close "A"; run 50 ms; read the
+    ///   toasts and "A"'s task; show "A2" with the key "a". Run 100 ms; read the toasts and "A"'s task. Close "B"; run 200 ms; read.
+    ///
+    /// Expected:
+    /// - "A" alone; while it leaves, "A" alone, and its task has not ended; "A2"'s handle is not "A"'s; after the motion, "B" alone,
+    ///   and "A"'s task has ended; then "A2".
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Leaving_EndsTheTaskAfterItsMotion_AndTheNextWaitsForIt()
+    {
+        await using Scene scene = await Scene.StartAsync(new ToastHostOptions { Panel = Scene.Panel, Motion = Fade });
+        var seen = new List<string>();
+
+        ToastHandle a = scene.Host.Show(new ToastRequest("A") { Key = "a" });
+        ToastHandle b = scene.Host.Show(new ToastRequest("B"));
+        scene.Frames(200 * Ms);
+        seen.Add(scene.InWindow());
+        a.Close();
+        scene.Frames(50 * Ms);
+        seen.Add(scene.InWindow());
+        bool endedWhileLeaving = a.Closed.IsCompleted;
+        ToastHandle a2 = scene.Host.Show(new ToastRequest("A2") { Key = "a" });
+        scene.Frames(100 * Ms);
+        seen.Add(scene.InWindow());
+        bool endedAfter = a.Closed.IsCompleted;
+        b.Close();
+        scene.Frames(200 * Ms);
+        seen.Add(scene.InWindow());
+
+        Assert.Equal(["A", "A", "B", "A2"], seen);
+        Assert.Equal((false, true), (endedWhileLeaving, endedAfter));
+        Assert.NotSame(a, a2);
     }
 
     /// <summary>
@@ -505,6 +557,41 @@ public sealed class ToastTests
     }
 
     /// <summary>
+    /// The disposal of a host's scope ends the tasks of its toasts at once, the one that shows and the ones that wait, with no motion
+    /// to wait for (design §13.1, "Toast").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A second host, in a scope of its own under the root's, whose toasts fade in and out in 100 ms.
+    ///
+    /// Steps:
+    /// - Show "A" and "B" from the second host; run 200 ms of frames; dispose the second's scope; settle; read the tasks and the
+    ///   toasts.
+    ///
+    /// Expected:
+    /// - Both tasks have ended, and no toast is in the window.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task OwnerDisposed_EndsTheTasksAtOnce()
+    {
+        ToastHost? second = null;
+        ScopeHandle scope = default;
+        await using Scene scene = await Scene.StartAsync(extra: () =>
+            scope = Scope.Create(() => second = Toasts.Use(new ToastHostOptions { Panel = Scene.Panel, Motion = Fade }), "Second")
+        );
+        ToastHandle a = second!.Show(new ToastRequest("A"));
+        ToastHandle b = second.Show(new ToastRequest("B"));
+        scene.Frames(200 * Ms);
+
+        Scope.Dispose(scope);
+        scene.Settle();
+
+        Assert.True(a.Closed.IsCompleted && b.Closed.IsCompleted);
+        Assert.Equal(None, scene.InWindow());
+    }
+
+    /// <summary>
     /// An informational and a successful toast are statuses, read politely; a warning and an error are alerts, read at once; each is
     /// named by its title and its message, its close button is named Close, and it takes no focus (design §13.1, PR #1303's
     /// questions 8 and 9).
@@ -668,6 +755,8 @@ public sealed class ToastTests
 
     private sealed class Scene : IAsyncDisposable
     {
+        private static readonly TimeSpan Step = TimeSpan.FromMilliseconds(10);
+
         private readonly List<Element> _panels;
 
         private Scene(HeadlessApp app, ToastHost host, Element outside, List<Element> panels) =>
@@ -723,6 +812,18 @@ public sealed class ToastTests
             return None;
         }
 
+        // The names of the toasts in the window, those that leave too, joined by commas; or None.
+        public string InWindow()
+        {
+            var names = new List<string>();
+            foreach (Element box in App.FindByRole(SemanticsRole.Status).Concat(App.FindByRole(SemanticsRole.Alert)))
+            {
+                names.Add(App.AccessibilityOf(box).Name ?? None);
+            }
+
+            return names.Count == 0 ? None : string.Join(",", names);
+        }
+
         public void MoveOverToast()
         {
             (int x, int y) = App.CenterOf(LastPanel);
@@ -734,6 +835,15 @@ public sealed class ToastTests
         {
             IReadOnlyList<Element> popups = App.Popups;
             return popups.Count == 2 && IsUnder(LastPanel, popups[0]);
+        }
+
+        // Moves the clock in frames of 10 ms: a motion counts from its first frame, and a pump of a longer time runs one frame.
+        public void Frames(TimeSpan time)
+        {
+            for (TimeSpan done = TimeSpan.Zero; done < time; done += Step)
+            {
+                App.Pump(Step);
+            }
         }
 
         // Runs the work that is due without moving the clock: settling would fire the toasts' timers.
