@@ -349,6 +349,7 @@ public sealed class ImageRenderTests(UiThreadFixture ui)
     /// - The bytes are counted with GC.GetAllocatedBytesForCurrentThread over the frames after 20 frames of warm-up.
     ///
     /// Steps:
+    /// - After the warm-up, end a background GC in progress (<see cref="PerformanceAssert.EndBackgroundGc"/>).
     /// - 100 times: reset the list; draw the two images, then both again in an opacity group of 0.5 where they overlap, then one in
     ///   a rotation; draw the list.
     ///

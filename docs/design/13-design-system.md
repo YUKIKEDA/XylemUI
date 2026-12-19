@@ -1851,7 +1851,7 @@ public static Element LayoutSize(this Element element, LayoutSizeState state);  
 public enum OverflowFrom : byte { End, Start }   // 末尾から隠す（CommandBar、NavigationView の上の形）、先頭から隠す（BreadcrumbBar）
 public sealed class OverflowState
 {
-    public IReadOnlySignal<int> HiddenCount { get; }   // 隠した子の数。layout の後に書く。メニューの中身はこの数から作る（行 B8 の問い 1 の優先の値が入ると、どの子を隠したかを読む口を足す）
+    public IReadOnlySignal<int> HiddenCount { get; }   // 隠した子の数（「その他」のボタンと区切りは数えない）。layout の後に書く。メニューの中身はこの数から作る（行 B8 の問い 1 の優先の値が入ると、どの子を隠したかを読む口を足す）
 }
 public static Element OverflowItems(this Element row, OverflowState state, OverflowFrom from = OverflowFrom.End);
 public static Element OverflowButton(this Element button);                     // 「その他」「…」のボタンの印。隠した子がある時だけ見せる

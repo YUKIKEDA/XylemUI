@@ -14,7 +14,7 @@ public sealed class OverflowState
     private readonly Signal<int> _hiddenCount = Signal.Create(0);
 
     /// <summary>
-    /// Gets the number of children the last layout hid, the button not counted: 0 while every child fits. With no
+    /// Gets the number of children the last layout hid, the button and the separators not counted: 0 while every item fits. With no
     /// <see cref="ElementExtensions.OverflowPriority"/> set, the hidden children are the last ones of the box for
     /// <see cref="OverflowFrom.End"/> and the first ones for <see cref="OverflowFrom.Start"/>, in their order, leaving out the children
     /// kept with <see cref="ElementExtensions.OverflowKeep"/>; with priorities, they need not follow each other, and an
