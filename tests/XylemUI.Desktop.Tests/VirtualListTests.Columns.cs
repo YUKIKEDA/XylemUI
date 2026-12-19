@@ -268,6 +268,75 @@ public sealed partial class VirtualListTests
     }
 
     /// <summary>
+    /// The columns' range uses the list's cache extent (the owner's answer 4 of PR #1393), which the list writes after the columns
+    /// are made, and follows a new length the list writes with no other change.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The table of <see cref="Columns_RowsMakeTheCellsOfTheRange_AtTheirColumns"/> with a cache extent of 600, the columns made
+    ///   before the list.
+    ///
+    /// Steps:
+    /// - Settle; read the range and the cells of row 0. Scroll to 1,000 across; settle; read the range. Write a cache extent of 0 to
+    ///   the list's state, as a list bound again with other options does; settle; read the range.
+    ///
+    /// Expected:
+    /// - Columns 0 to 10 (to 1,000, the viewport's 400 and the cache's 600) and 11 cells; then columns 4 to 20 (from 400 to 2,000);
+    ///   then columns 10 to 14 (from 1,000 to 1,400).
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Columns_Range_UsesTheListsCacheExtent()
+    {
+        var table = new TableScene(cache: 600);
+        await using HeadlessApp app = await HeadlessApp.StartAsync(table.Build);
+        _ = app.PumpAndSettle();
+        IndexRange first = table.Columns.Range.Get();
+        int cells = CellsOf(app, "row0");
+
+        table.State.Scroll.ScrollTo(new Vector2(1_000, 0));
+        _ = app.PumpAndSettle();
+
+        IndexRange second = table.Columns.Range.Get();
+        table.State.SetCacheExtent(0);
+        _ = app.PumpAndSettle();
+
+        Assert.Equal((new IndexRange(0, 11), 11), (first, cells));
+        Assert.Equal(new IndexRange(4, 21), second);
+        Assert.Equal(new IndexRange(10, 15), table.Columns.Range.Get());
+    }
+
+    /// <summary>
+    /// A hidden cell measures nothing for its column, and the cells after it measure for their own columns.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The table of <see cref="Columns_MeasuredWidth_IsTheWidestCellMade"/> with rows 0 to 2 only, row 2 the last row made; the cell
+    ///   of row 2 and column 2 a box 180 wide.
+    ///
+    /// Steps:
+    /// - Settle; hide the cell of row 2 and column 1; settle; read columns 1 and 2.
+    ///
+    /// Expected:
+    /// - 50, from rows 0 and 1; 180, from row 2.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Columns_HiddenCell_MeasuresNothing()
+    {
+        var table = new TableScene(Signal.Create(180f));
+        await using HeadlessApp app = await HeadlessApp.StartAsync(table.Build);
+        table.KeepRows(3);
+        _ = app.PumpAndSettle();
+        NodeHandle hidden = app.Find("c2_1").Node;
+
+        app.Tree.SetStyle(hidden, app.Tree.Nodes.GetRef(hidden).Layout.Style with { Hidden = true });
+        _ = app.PumpAndSettle();
+
+        Assert.Equal((50f, 180f), (table.Columns.MeasuredWidth(1), table.Columns.MeasuredWidth(2)));
+    }
+
+    /// <summary>
     /// The columns check their arguments, and are made in a scope only.
     /// </summary>
     /// <remarks>
@@ -318,9 +387,9 @@ public sealed partial class VirtualListTests
         return count;
     }
 
-    // A header as tall as its cells' boxes (24) and 1,000 rows 20 high, each with a cell for each of 100 columns 100 wide, the rows in
+    // A header as tall as its cells' boxes (24) and 1,000 rows 20 high (the list's cache extent 250 unless given), each with a cell for each of 100 columns 100 wide, the rows in
     // a box 400 x 300 that scrolls along both axes. A cell of row r and column c has the test ID "c{r}_{c}", the header's "h{c}"; the cells made are counted.
-    private sealed class TableScene(Signal<float>? wide = null)
+    private sealed class TableScene(Signal<float>? wide = null, float cache = 250)
     {
         private readonly Signal<IReadOnlyList<int>> _columns = Signal.Create<IReadOnlyList<int>>([.. Enumerable.Range(0, 100)]);
         private readonly Signal<IReadOnlyList<int>> _rows = Signal.Create<IReadOnlyList<int>>([.. Enumerable.Range(0, 1_000)]);
@@ -359,7 +428,7 @@ public sealed partial class VirtualListTests
                             );
                     },
                     State,
-                    new VirtualOptions { Axis = ScrollAxis.Vertical }
+                    new VirtualOptions { Axis = ScrollAxis.Vertical, CacheExtent = cache }
                 );
             return Column(header, list);
         }

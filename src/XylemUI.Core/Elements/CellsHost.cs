@@ -88,7 +88,7 @@ internal sealed class CellsHost
             Array.Resize(ref _measured, Math.Max(8, (cell + 1) * 2));
         }
 
-        if (cell >= _measuredCount || _measured[cell] != width)
+        if (cell >= _measuredCount || !_measured[cell].Equals(width))
         {
             _measured[cell] = width;
             Columns.Measured();
@@ -123,7 +123,7 @@ internal sealed class CellsHost
         for (int k = 0; k < _measuredCount; k++)
         {
             int column = Start + k;
-            if (column < count && !(widest[column] >= _measured[k]))
+            if (column < count && !float.IsNaN(_measured[k]) && !(widest[column] >= _measured[k]))
             {
                 widest[column] = _measured[k];
             }
