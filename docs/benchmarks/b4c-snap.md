@@ -29,6 +29,8 @@ pwsh -NoProfile -File benchmarks/XylemUI.E2E/scene-runs.ps1 -Exe <dir>\XylemUI.E
 
 時間は µs の中央値で、3 回の最小〜最大を書いた。ほかの値（フレーム数、バイト、作ったページ）は 3 回とも同じだった。
 
+`0c938953` の後にこのブランチが足したのはテスト（`AnnotatedScrollBarTests`）と記録だけで、測った道（`SnapPoints`、`ElementExtensions.Snap`、`WindowInput` のホイール・離す時・流すフレーム、場面の `FlipViewCost` と `InputCost`）は変わっていない。main から取り込んだ変更のうちこの道に触れるのは、キーの動作を配る時の型の判定（Issue #1406、`ActionDispatch`）、縦の一覧だけが書く `RowsStartX`、マウスのキャプチャを 2 回取らない判定（`TakeOsCapture`）の 3 つで、どれもスナップを見る分ではない。
+
 | 歩 | 動き 1 回のフレーム | 入力 | フレーム | 静かなフレーム | 静かなフレームのバイト | ページを作るフレーム（1 回あたり） | そのフレームのバイト |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | 速いスワイプで次へ（左） | 45 | 0.6 | 0.9 | 6,600 | 0 | 1 | 656 |
