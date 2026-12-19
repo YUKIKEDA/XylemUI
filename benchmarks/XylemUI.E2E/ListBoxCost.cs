@@ -626,29 +626,9 @@ internal static class ListBoxCost
             UiTree.Current = _tree;
             try
             {
-                _scope = Scope.Create(() =>
-                {
-                    var options = new ListBoxOptions<int, int>
-                    {
-                        TextOf = i => _texts[i],
-                        RubberBandLook = Band,
-                        StickyGroupHeaders = sticky,
-                        OnMove = moves ? Moved : null,
-                        MovePreview = moves ? static _ => Box().Width(40).Height(RowHeight) : null,
-                    };
-                    Signal<IReadOnlyList<int>> list = Signal.Create<IReadOnlyList<int>>(items);
-                    _list = list;
-                    _box = (
-                        spliced ? ListBox(Signal.CreateList<int, int>(items, static i => i), _selection, MakeRow, options)
-                        : groupItems > 0 ? ListBox(list, static i => i, _selection, MakeRow, i => i / groupItems, MakeHeader, options)
-                        : ListBox(list, static i => i, _selection, MakeRow, options)
-                    )
-                        .Width(320)
-                        .Height(400)
-                        .Padding(0, 0, 20, 0);
-                    _checkRow = CheckRow(_checked, Box().Width(320).Height(RowHeight));
-                    _tree.AppendChild(root, (moves ? Column(_box, _checkRow) : Column(_box)).Node);
-                });
+                // The English strings, which the list's scroll bar reads for its name (PR #1377 gave the list box the bar): without
+                // them the list box throws while it is made.
+                _scope = Scope.Create(() => _tree.AppendChild(root, Localization.Provide(Signal.Create(CldrLocales.En), View).Node));
             }
             finally
             {
@@ -666,6 +646,30 @@ internal static class ListBoxCost
             }
 
             Settle();
+
+            Element View()
+            {
+                var options = new ListBoxOptions<int, int>
+                {
+                    TextOf = i => _texts[i],
+                    RubberBandLook = Band,
+                    StickyGroupHeaders = sticky,
+                    OnMove = moves ? Moved : null,
+                    MovePreview = moves ? static _ => Box().Width(40).Height(RowHeight) : null,
+                };
+                Signal<IReadOnlyList<int>> list = Signal.Create<IReadOnlyList<int>>(items);
+                _list = list;
+                _box = (
+                    spliced ? ListBox(Signal.CreateList<int, int>(items, static i => i), _selection, MakeRow, options)
+                    : groupItems > 0 ? ListBox(list, static i => i, _selection, MakeRow, i => i / groupItems, MakeHeader, options)
+                    : ListBox(list, static i => i, _selection, MakeRow, options)
+                )
+                    .Width(320)
+                    .Height(400)
+                    .Padding(0, 0, 20, 0);
+                _checkRow = CheckRow(_checked, Box().Width(320).Height(RowHeight));
+                return moves ? Column(_box, _checkRow) : Column(_box);
+            }
         }
 
         public int StickyCount => _tree.VirtualHostOf(_box.Node)?.StickyCount ?? 0;
