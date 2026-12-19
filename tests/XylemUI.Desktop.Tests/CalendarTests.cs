@@ -727,6 +727,7 @@ public sealed class CalendarTests
             _ = scene.App.Keyboard.Press(back);
             _ = scene.App.PumpAndSettle();
 
+            PerformanceAssert.EndBackgroundGc();
             long before = GC.GetAllocatedBytesForCurrentThread();
             for (int i = 0; i < 50; i++)
             {

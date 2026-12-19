@@ -1069,6 +1069,219 @@ public sealed class ScrollBarTests
         Assert.Equal((new Vector2(0, 260), ScrollSource.ScrollBar), (scrollable.Offset.Get(), scrollable.LastSource));
     }
 
+    /// <summary>
+    /// The bars of a virtualized list's box stay its children while the list makes and drops rows, are laid out at its edge, and a
+    /// drag of the thumb scrolls the list (design §13.1, "The scroll group", "The virtualized list").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A box of 200 × 200 that scrolls vertically over 1,000 rows 20 high made with VirtualFor (largest position 19,800), with the
+    ///   bars that always show: the thumb is 30 long (its least) and moves in 170.
+    ///
+    /// Steps:
+    /// - Press the thumb at (194, 15); move to (194, 100), 85 down, frame by frame; release; settle. Read the position, the box's
+    ///   last child, and the bar's box.
+    ///
+    /// Expected:
+    /// - The position 9,900, half the largest; the last child is the pinned bar, at (188, 0) and 12 × 200.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task VirtualList_KeepsItsBar_AndTheThumbScrollsIt()
+    {
+        IReadOnlySignal<IReadOnlyList<int>> items = Signal.Create<IReadOnlyList<int>>([.. Enumerable.Range(0, 1_000)]);
+        var state = new VirtualListState();
+        Element box = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Row(
+                box = Box()
+                    .Width(200)
+                    .Height(200)
+                    .Overflow(Overflow.Visible, Overflow.Scroll)
+                    .VirtualFor(items, static i => i, static _ => Box().Height(20), state)
+                    .ScrollBars(Always)
+            )
+        );
+        _ = app.PumpAndSettle();
+
+        app.Pointer.Move(BarX, 15);
+        app.Pointer.Down();
+        for (int y = 15; y <= 100; y += 5)
+        {
+            app.Pointer.Move(BarX, y);
+            app.Pump(Frame);
+        }
+
+        app.Pointer.Up();
+        _ = app.PumpAndSettle();
+        NodeHandle last = app.Tree.Nodes.GetRef(box.Node).LastChild;
+        Rect bar = app.Tree.GetRect(last);
+
+        Assert.Equal(9_900, state.Scroll.Offset.Get().Y, 0.5f);
+        Assert.True(app.Tree.Nodes.GetRef(last).Layout.Style.Pinned);
+        Assert.Equal(new Rect(188, 0, 12, 200), bar);
+    }
+
+    /// <summary>
+    /// A row whose template pins it is linked once, as a row: the box keeps its bar after the rows, and no row twice, while the list
+    /// makes and drops rows.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The box of <see cref="VirtualList_KeepsItsBar_AndTheThumbScrollsIt"/> whose rows' template is pinned (<c>.Pinned()</c>).
+    ///
+    /// Steps:
+    /// - Scroll to 4,000 by the scroll state; settle; walk the box's children.
+    ///
+    /// Expected:
+    /// - 36 children that are rows, each once (the 10 the viewport shows and 13 on each side for the cache extent of 250), then the
+    ///   bar, the box's last child and its only child that is not a row.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task VirtualList_PinnedRows_AreLinkedOnce()
+    {
+        IReadOnlySignal<IReadOnlyList<int>> items = Signal.Create<IReadOnlyList<int>>([.. Enumerable.Range(0, 1_000)]);
+        var state = new VirtualListState();
+        Element box = default;
+        var rows = new HashSet<NodeHandle>();
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Row(
+                box = Box()
+                    .Width(200)
+                    .Height(200)
+                    .Overflow(Overflow.Visible, Overflow.Scroll)
+                    .VirtualFor(
+                        items,
+                        static i => i,
+                        item =>
+                        {
+                            Element row = Box().Height(20).Pinned();
+                            _ = rows.Add(row.Node);
+                            return row;
+                        },
+                        state
+                    )
+                    .ScrollBars(Always)
+            )
+        );
+        _ = app.PumpAndSettle();
+
+        state.Scroll.ScrollTo(new Vector2(0, 4_000));
+        _ = app.PumpAndSettle();
+        var linked = new List<NodeHandle>();
+        for (NodeHandle child = app.Tree.Nodes.GetRef(box.Node).FirstChild; !child.IsNone; child = app.Tree.Nodes.GetRef(child).NextSibling)
+        {
+            linked.Add(child);
+        }
+
+        NodeHandle bar = linked[^1];
+
+        Assert.Equal((36, 36), (linked.Count(rows.Contains), linked.Where(rows.Contains).Distinct().Count()));
+        Assert.Equal(
+            (false, true, bar),
+            (rows.Contains(bar), app.Tree.Nodes.GetRef(bar).Layout.Style.Pinned, app.Tree.Nodes.GetRef(box.Node).LastChild)
+        );
+        Assert.Equal(37, linked.Count);
+    }
+
+    /// <summary>
+    /// A node the list holds over its rows (<c>SetOverlay</c>) goes before the box's bar, where the list puts it back when it links
+    /// its rows again: the bar draws and hits over it before the first relink and after it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The box of <see cref="VirtualList_KeepsItsBar_AndTheThumbScrollsIt"/>, settled; then a node set as its overlay.
+    ///
+    /// Steps:
+    /// - Read the box's last two children. Scroll to 4,000 by the scroll state; settle; read them again.
+    ///
+    /// Expected:
+    /// - The overlay, then the bar, both times.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task VirtualList_Overlay_StaysUnderTheBar_AfterARelink()
+    {
+        IReadOnlySignal<IReadOnlyList<int>> items = Signal.Create<IReadOnlyList<int>>([.. Enumerable.Range(0, 1_000)]);
+        var state = new VirtualListState();
+        Element box = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Row(
+                box = Box()
+                    .Width(200)
+                    .Height(200)
+                    .Overflow(Overflow.Visible, Overflow.Scroll)
+                    .VirtualFor(items, static i => i, static _ => Box().Height(20), state)
+                    .ScrollBars(Always)
+            )
+        );
+        _ = app.PumpAndSettle();
+        NodeHandle bar = app.Tree.Nodes.GetRef(box.Node).LastChild;
+        NodeHandle overlay = app.Tree.CreateNode(new LayoutStyle());
+        app.Tree.VirtualHostOf(box.Node)!.SetOverlay(overlay);
+        (NodeHandle, NodeHandle) LastTwo()
+        {
+            NodeHandle before = default;
+            NodeHandle child = app.Tree.Nodes.GetRef(box.Node).FirstChild;
+            for (; !app.Tree.Nodes.GetRef(child).NextSibling.IsNone; child = app.Tree.Nodes.GetRef(child).NextSibling)
+            {
+                before = child;
+            }
+
+            return (before, child);
+        }
+
+        (NodeHandle, NodeHandle) first = LastTwo();
+        state.Scroll.ScrollTo(new Vector2(0, 4_000));
+        _ = app.PumpAndSettle();
+        (NodeHandle, NodeHandle) relinked = LastTwo();
+
+        Assert.Equal((overlay, bar), first);
+        Assert.Equal((overlay, bar), relinked);
+    }
+
+    /// <summary>
+    /// A pinned child of a virtualized list's box that is hidden from the layout gets an empty box, and so does its subtree.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The box of <see cref="VirtualList_KeepsItsBar_AndTheThumbScrollsIt"/>, settled, its bar at (188, 0) and 12 × 200.
+    ///
+    /// Steps:
+    /// - Hide the bar from the layout (its style's Hidden); settle; read the bar's box and the box of its first child, the track.
+    ///
+    /// Expected:
+    /// - Both empty.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task VirtualList_HiddenPinnedChild_GetsAnEmptyBox()
+    {
+        IReadOnlySignal<IReadOnlyList<int>> items = Signal.Create<IReadOnlyList<int>>([.. Enumerable.Range(0, 1_000)]);
+        Element box = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Row(
+                box = Box()
+                    .Width(200)
+                    .Height(200)
+                    .Overflow(Overflow.Visible, Overflow.Scroll)
+                    .VirtualFor(items, static i => i, static _ => Box().Height(20), new VirtualListState())
+                    .ScrollBars(Always)
+            )
+        );
+        _ = app.PumpAndSettle();
+        NodeHandle bar = app.Tree.Nodes.GetRef(box.Node).LastChild;
+        NodeHandle track = app.Tree.Nodes.GetRef(bar).FirstChild;
+        Rect shown = app.Tree.GetRect(track);
+
+        app.Tree.SetStyle(bar, app.Tree.Nodes.GetRef(bar).Layout.Style with { Hidden = true });
+        _ = app.PumpAndSettle();
+
+        Assert.NotEqual(default, shown);
+        Assert.Equal((default(Rect), default(Rect)), (app.Tree.GetRect(bar), app.Tree.GetRect(track)));
+    }
+
     // Runs frames 10 ms apart for a time, as a window's refresh moves it.
     private static void Frames(HeadlessApp app, TimeSpan duration)
     {
@@ -1079,6 +1292,164 @@ public sealed class ScrollBarTests
     }
 
     // A scroll view of 200 × 200 at the top left with its bars, and a focusable box below it.
+    /// <summary>
+    /// The vertical bar of ScrollBars is at the container's right where the locale's text runs left to right and at its left where
+    /// it runs right to left, as Flutter's (design §13.1, "The parts that take scroll bars", question 17); the horizontal bar stays
+    /// at the bottom, short of the corner of the two bars, which is at the bottom right or the bottom left.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A scroll view of 200 × 200 that scrolls on both axes over a box of 400 × 800, with bars that hide (they take no room), in a
+    ///   provided locale: "en", "ar", or "he".
+    ///
+    /// Steps:
+    /// - Read the boxes of the vertical and the horizontal bar in the container.
+    ///
+    /// Expected:
+    /// - "en": the vertical bar (188, 0, 12, 188), the horizontal one (0, 188, 188, 12). "ar" and "he": the vertical bar
+    ///   (0, 0, 12, 188), the horizontal one (12, 188, 188, 12).
+    /// </remarks>
+    /// <param name="tag">The locale's tag.</param>
+    /// <param name="rightToLeft">Whether its text runs right to left.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData("en", false)]
+    [InlineData("ar", true)]
+    [InlineData("he", true)]
+    public async Task Bars_TakeTheSideOfTheTextsDirection(string tag, bool rightToLeft)
+    {
+        await using Sides sides = await Sides.StartAsync(tag);
+
+        (Rect vertical, Rect horizontal) = sides.Bars();
+
+        Assert.Equal(rightToLeft ? new Rect(0, 0, 12, 188) : new Rect(188, 0, 12, 188), vertical);
+        Assert.Equal(rightToLeft ? new Rect(12, 188, 188, 12) : new Rect(0, 188, 188, 12), horizontal);
+    }
+
+    /// <summary>
+    /// The bars move to the other side when the locale changes to one whose text runs the other way.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The scene of the test above in the locale "en", whose signal the test changes.
+    ///
+    /// Steps:
+    /// - Set the locale to "ar" and settle; read the bars' boxes. Set it back to "en" and settle; read them.
+    ///
+    /// Expected:
+    /// - After "ar": the vertical bar (0, 0, 12, 188), the horizontal one (12, 188, 188, 12). After "en": (188, 0, 12, 188) and
+    ///   (0, 188, 188, 12).
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Bars_FollowTheLocale_WhenItChanges()
+    {
+        await using Sides sides = await Sides.StartAsync("en");
+
+        sides.Locale.Set(Locale.Parse("ar"));
+        _ = sides.App.PumpAndSettle();
+        (Rect, Rect) rightToLeft = sides.Bars();
+        sides.Locale.Set(Locale.Parse("en"));
+        _ = sides.App.PumpAndSettle();
+        (Rect, Rect) leftToRight = sides.Bars();
+
+        Assert.Equal((new Rect(0, 0, 12, 188), new Rect(12, 188, 188, 12)), rightToLeft);
+        Assert.Equal((new Rect(188, 0, 12, 188), new Rect(0, 188, 188, 12)), leftToRight);
+    }
+
+    /// <summary>
+    /// A vertical bar that does not hide keeps its room at the side it is on: at the left where the text runs right to left, so the
+    /// content starts after the bar and the bar covers none of it; the range the content scrolls and the place a focused node is
+    /// brought to leave that room out (design §13.1, "The side of the bars in right-to-left text", question 18).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A scroll view of 200 × 200 that scrolls on both axes over a focusable box of 400 × 800, with bars that always show (each
+    ///   keeps 12 of room), in the locale "en" or "ar".
+    ///
+    /// Steps:
+    /// - Read the boxes of the content and the vertical bar, and the scroll range. Scroll to the range's end; read the content's
+    ///   box. Focus the content and settle; read the position.
+    ///
+    /// Expected:
+    /// - "en": the content at (0, 0, 400, 800), the vertical bar at (188, 0, 12, 188). "ar": the content at (12, 0, 400, 800), right
+    ///   of the bar at (0, 0, 12, 188). Both: the range (212, 612), which is the content less the viewport of 188 × 188; at the end,
+    ///   the content's right edge at the viewport's end, 188 for "en" and 200 for "ar". Focused, the content, larger than the
+    ///   viewport, starts at the viewport's start: the position (0, 0).
+    /// </remarks>
+    /// <param name="tag">The locale's tag.</param>
+    /// <param name="rightToLeft">Whether its text runs right to left.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData("en", false)]
+    [InlineData("ar", true)]
+    public async Task AlwaysShownBar_KeepsItsRoomAtItsSide(string tag, bool rightToLeft)
+    {
+        await using Sides sides = await Sides.StartAsync(tag, Always);
+        HeadlessApp app = sides.App;
+        NodeHandle view = sides.View.Node;
+
+        Rect content = app.Tree.GetRect(sides.Content.Node);
+        Rect vertical = sides.Bars().Vertical;
+        Vector2 range = app.Tree.ScrollRangeOf(view);
+        app.Tree.ScrollStateOf(view)!.ScrollTo(range);
+        _ = app.PumpAndSettle();
+        Rect end = app.Tree.GetRect(sides.Content.Node);
+        _ = app.Focus(sides.Content);
+        _ = app.PumpAndSettle();
+
+        Assert.Equal(rightToLeft ? new Rect(12, 0, 400, 800) : new Rect(0, 0, 400, 800), content);
+        Assert.Equal(rightToLeft ? new Rect(0, 0, 12, 188) : new Rect(188, 0, 12, 188), vertical);
+        Assert.Equal(new Vector2(212, 612), range);
+        Assert.Equal(rightToLeft ? 200 : 188, end.X + end.Width - range.X, 0.01f);
+        Assert.Equal(Vector2.Zero, app.Tree.ScrollOffsetOf(view));
+    }
+
+    // A scroll view of 200 × 200 that scrolls on both axes over a focusable box of 400 × 800, with bars (that hide unless the test
+    // says), in a locale the test sets.
+    private sealed class Sides : IAsyncDisposable
+    {
+        private Sides(HeadlessApp app, Signal<Locale> locale, Element view, Element content) =>
+            (App, Locale, View, Content) = (app, locale, view, content);
+
+        public HeadlessApp App { get; }
+
+        public Signal<Locale> Locale { get; }
+
+        public Element View { get; }
+
+        public Element Content { get; }
+
+        public static async Task<Sides> StartAsync(string tag, ScrollBarOptions? options = null)
+        {
+            Signal<Locale> locale = Signal.Create(XylemUI.Locale.Parse(tag));
+            Element view = default;
+            Element content = default;
+            HeadlessApp app = await HeadlessApp.StartAsync(() =>
+                Localization.Locale.Provide(locale, () =>
+                    view = ScrollView(content = Box().Width(400).Height(800).Focusable())
+                        .Width(200)
+                        .Height(200)
+                        .Overflow(Overflow.Scroll, Overflow.Scroll)
+                        .ScrollBars(options ?? AutoHide)
+                )
+            );
+            _ = app.PumpAndSettle();
+            return new Sides(app, locale, view, content);
+        }
+
+        // The boxes of the vertical bar and the horizontal one, in the container.
+        public (Rect Vertical, Rect Horizontal) Bars()
+        {
+            IReadOnlyList<Element> bars = App.FindByRole(SemanticsRole.ScrollBar);
+            Element vertical = bars.Single(b => App.AccessibilityOf(b).Orientation == SemanticsOrientation.Vertical);
+            Element horizontal = bars.Single(b => App.AccessibilityOf(b).Orientation == SemanticsOrientation.Horizontal);
+            return (App.Tree.GetRect(vertical.Node), App.Tree.GetRect(horizontal.Node));
+        }
+
+        public ValueTask DisposeAsync() => App.DisposeAsync();
+    }
+
     private sealed class Scene : IAsyncDisposable
     {
         private ScrollBarLook _look;

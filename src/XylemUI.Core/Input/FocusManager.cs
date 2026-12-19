@@ -444,7 +444,7 @@ internal sealed class FocusManager
             // A pinned child does not move with its container's content: the container is not scrolled for it (design §13.1).
             if ((x >= Overflow.Hidden || y >= Overflow.Hidden) && !Tree.Nodes.GetRef(below).Layout.Style.Pinned)
             {
-                var edge = new Vector2(layout.Border.Left, layout.Border.Top);
+                var edge = new Vector2(layout.Border.Left + layout.Style.ScrollbarGutterLeft, layout.Border.Top);
                 Size viewport = Tree.ViewportOf(parent);
                 Vector2 offset = Tree.ScrollOffsetOf(parent);
                 var next = new Vector2(

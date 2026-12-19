@@ -1870,6 +1870,9 @@ Decision（設計の PR #1067 の問い 1〜11、2026-12-05 にオーナーが�
 Decision（実装の 2 つ目の PR #1137 の問い 1〜4、2026-12-07 にオーナーがすべて推奨のとおりに決定。https://github.com/YUKIKEDA/XylemUI/pull/1137#issuecomment-7474055367）:
   問い 1: `Transient` の Flyout は押下を届け、アンカーへの押下で閉じた時は、同じクリックの間の `isOpen = true` で開き直さない（WinUI の `Button_SuppressFlyoutOpening`）。問い 2: Popconfirm のボタンは `DialogPresenter.Current.Button` で作る。問い 3: `FlyoutOptions.ShowMode` は実装の 4 つ目で `Transient` と一緒に足す。問い 4: 並びを持つ Flyout も、Esc で並びの中身に関わらず閉じる。
 
+Decision（設計の PR #1396 の問い 1〜3（スパイク S4 の残り）、2026-12-19 にオーナーがすべて推奨のとおりに決定。https://github.com/YUKIKEDA/XylemUI/pull/1396#issuecomment-7845773448）:
+  問い 1: Fluent のテーマは、壊す印（`IsDestructive`）のボタンの色を変えない。壊す印のボタンも、既定なら `Primary`、ほかは `Standard` で、壊す印が働くのは最初のフォーカスだけである。問い 2: `Fluent.Flyout` の面の大きさは Fluent v9 の既定の medium（余白 16 px）の 1 つで、大きさの引数を持たない。問い 3: Flyout とホバーカードの面は、Fluent v9 のとおり出の動きを持たず、閉じたらすぐ消える。
+
 Reason:
   ボタンの値を型で受ければ、3 つより多いボタンも、アプリの列挙の値もそのまま返せる。閉じたことは利用者の正しい操作で、例外にすると `ConfirmAsync` を呼ぶたびに try が要る。窓の中のモーダルは、Flutter と GPUI が安定版で出荷している形で、WinUI の `ContentDialog` の既定でもある。モーダルが遮るのは持ち主の窓の中身なので、フォーカスの閉じ込め（設計書 §7.2）と a11y の木が 1 つの木に収まる。キーマップはキーのハンドラより先に試すので（設計書 §7「キーと文字の入力の順」）、A1 の除外が無いと、ダイアログの Enter の行が、フォーカスしたボタンより先に既定のボタンを押す。WinUI（`ContentDialog_Partial.cpp` 1772〜1789 行目）と Avalonia（`Button.cs` 307・699 行目）は、フォーカスしたボタンが自分の Enter を受ける。
 
@@ -1918,6 +1921,10 @@ Rejected:
   - Popconfirm のボタンの見た目を `PopconfirmOptions.Button` で受ける、または Primitives ではいつも `Primitive.Button` で作る（前者は PR #1067 の問い 9 の options の形を変え、後者はテーマを使わないアプリの Popconfirm と `await` のダイアログでボタンの出どころが分かれる。PR #1137 の問い 2）
   - 実装の 2 つ目で `FlyoutOptions.ShowMode` を `Transient` まで入れる（`Transient` の形が問い 1 の答えで決まる前に出すことになる。PR #1137 の問い 3）
   - 並びを持つ Flyout の Esc で、ダイアログと同じく取り消しのボタンを押す（取り消しの無い並びの Flyout が Esc で閉じなくなり、「閉じ方」の表の Flyout の行と食い違う。PR #1137 の問い 4）
+  - 壊す印のボタンを、Fluent v9 のトークン `colorStatusDangerBackground3` で赤く塗る（PR #1396 の問い 1 の (b)）（Fluent v9 の Button の `appearance` は secondary・primary・outline・subtle・transparent の 5 つだけで（microsoft/fluentui `1f59fc2` の `packages/react-components/react-button/library/src/components/Button/Button.types.ts` 32 行目）、`react-button`・`react-dialog`・`react-popover` の `library/src` に `danger`・`destructive` の語が無い。WinUI の `ContentDialog` も既定のボタンを `AccentButtonStyle` にするだけである（microsoft-ui-xaml `3f2cbed9` の `dxaml/xcp/dxaml/themes/generic.xaml` 8517〜8533 行目）。出典の無い見た目と、そのハイコントラストの上書きを作ることになる）
+  - 壊す印のボタンを、既定であっても `Primary` にしない（PR #1396 の問い 1 の (c)）（Fluent v9 にも WinUI にも無い規則である。壊す確認で一番害の少ないボタンに最初のフォーカスを置く規則（APG）は、色とは別に働く）
+  - `Fluent.Flyout`・`Fluent.HoverCard`・`Fluent.Popconfirm` に大きさ（Fluent v9 の small 12・medium 16・large 20 の余白、`react-popover/library/src/components/PopoverSurface/usePopoverSurfaceStyles.styles.ts` 53〜57 行目）の引数を足す（PR #1396 の問い 2 の (b)）（§13.1 の署名に無い引数を、使うアプリの無いまま持つことになる。余白を変えたいアプリは `content` に書ける）
+  - Flyout とホバーカードの面に、入りを逆にした出の動きを足す（PR #1396 の問い 3 の (b)）（Fluent v9 の `PopoverSurfaceMotion` は `exit: []` で、すぐ消す（`react-popover/library/src/components/Popover/PopoverSurfaceMotion.ts` 21〜41 行目）。出典の無い時間と曲線を決めることになる）
 
 ---
 
@@ -2572,6 +2579,53 @@ Reason:
 Rejected:
   - 横向きの Card を Grid のままにし、実行ファイルの増えを受け入れる（Card を使うどのアプリにも Grid のコードが残る。アプリが項目を伸ばす口も無いまま。問い Q3 の b）
 
+Decision（Avatar の変わる状態、行 B11 の実装の 3 つ目の PR #1392 の問い 1、2026-12-19 にオーナーが推奨のとおりに決定。https://github.com/YUKIKEDA/XylemUI/pull/1392#issuecomment-7845353154 ）:
+  `AvatarOptions` の `Activity`・`Presence`・`OutOfOffice`（と `PersonaOptions`・`PresenceBadgeOptions` の同じ欄）は、値でなくシグナルで受ける。
+
+Reason:
+  値では状態が変わるたびに Avatar を作り直すので、輪と縮みの `Transition`（§13.1「動き」）が働かない。前例は §13.1 の `ProgressOptions.State`。
+
+Rejected:
+  - 値で受ける（設計の提案の形。状態の切り替えが動かない。問い 1）
+
+Decision（Active の輪の広がり、行 B11 の実装の 3 つ目の PR #1392 の問い 2、2026-12-19 にオーナーが決め直した。https://github.com/YUKIKEDA/XylemUI/pull/1392#issuecomment-7845801543 。前の記録 https://github.com/YUKIKEDA/XylemUI/pull/1392#issuecomment-7845353154 の (c) を置き換える）:
+  輪と影は、`Animation` の値を読む描画の関数で描く。描画の関数は、顔の箱から外へ、今の余白の所に影と太さ ringWidth の輪を描き（余白の幅も同じ ringWidth から出す。PR #1392 のレビューの O2）、値かテーマが変わると描画の関数を差し替えて描き直す（`Fluent.ScrollBar` の形）。動きは 500 ms（`durationUltraSlow`）で、Active へは `curveEasyEaseMax`、ほかへは `curveDecelerateMin`。不透明度は今の `Transition` のまま。動きを減らす OS の設定では終わりに飛ぶ。
+
+Reason:
+  Fluent v9 の輪は、太さ ringWidth の枠の円である（fluentui `1f59fc2` の `packages/react-components/react-avatar/library/src/components/Avatar/useAvatarStyles.styles.ts` 54〜57 行目）。広がる間も線の太さは変わらず、動くのは疑似要素の `margin` だけである（同 45〜49 行目、500 ms）。前の決定は「輪は塗りの円なので、拡大と見た目は同じ」という誤った前提の上にあった。描画の関数は Fluent と同じ見た目で、layout は走らない。`Animation`（`src/XylemUI.Core/Animation/Animation.cs` 76・109 行目）と描画の関数の差し替え（`src/XylemUI.Theme.Fluent/Fluent.ScrollBar.cs` 94〜97 行目）は、Core に足すものが無い。
+
+Rejected:
+  - (b) 輪の節の `Absolute` を毎フレーム書き直す（見た目は同じだが、動きの間は layout が走る。問い 2）
+  - (c) 拡大の `Transform` で動かす（PR #1392 の最初の形。動き始めの線が細い。大きさ 32 で 1.6 px、96 で約 3.43 px。問い 2）
+  - Core の `Transition` に余白を足す行を立てる（Core に足さずに同じ見た目にできる）
+
+Decision（名前も頭文字も無い Avatar の a11y の名前、行 B11 の実装の 3 つ目の PR #1392 の問い 3、2026-12-19 にオーナーが推奨のとおりに決定。https://github.com/YUKIKEDA/XylemUI/pull/1392#issuecomment-7845353154 ）:
+  名前も頭文字も無い Avatar は、在席と活動の文だけを名前にする（無ければ空）。
+
+Reason:
+  Fluent v9 はこの場合 `aria-label` を付けない。在席と活動は絵からしか読めない（§13.1「a11y」の理由）。
+
+Rejected:
+  - 名前を空のままにする（在席の状態が支援技術に届かない。問い 3）
+
+Decision（頭文字の大文字、行 B11 の実装の 3 つ目の PR #1392 の問い 4、2026-12-19 にオーナーが推奨のとおりに決定。https://github.com/YUKIKEDA/XylemUI/pull/1392#issuecomment-7845353154 ）:
+  頭文字は `ToUpperInvariant` で大文字にし、1 字が 2 字になる対応（ß を SS にするなど）は持たない。
+
+Reason:
+  1 字が 2 字になると、頭文字が 3 字以上になりうる。
+
+Rejected:
+  - 特殊な対応表を足して JavaScript の `toUpperCase` と同じにする（問い 4）
+
+Decision（Persona と Avatar の大きさ、行 B11 の実装の 3 つ目の PR #1392 の問い 5、2026-12-19 にオーナーが推奨のとおりに決定。https://github.com/YUKIKEDA/XylemUI/pull/1392#issuecomment-7845353154 ）:
+  `AvatarOptions.Size` は `int?` にする。null は「渡していない」で、Avatar だけなら 32、Persona の中なら Persona の `Size` の大きさになる。アプリが Avatar に大きさを渡した時は、Persona の `Size` に勝つ。
+
+Reason:
+  Fluent v9 の Persona は、自分の大きさを Avatar の `defaultProps` として渡すだけで、Avatar の slot に渡した size が勝つ（`packages/react-components/react-persona/library/src/components/Persona/usePersona.ts` 43〜52 行目）。名前と在席も同じ順にする。作りやすさは理由にしない。
+
+Rejected:
+  - Persona の `Size` がいつも勝つ（PR #1392 の最初の形。`int` の既定 32 では渡したかどうかを区別できなかった。問い 5）
+
 Decision（チャートの置き場、行 CH1。Grill の 13 巡目、Issue #931）:
   チャートは、ほかの部品と同じく Primitives とテーマに置く。ゲージは行 B6 の Meter の見た目、スパークラインは行 B6 の「数値の強調」と同じくテーマだけの部品にする。
 
@@ -3120,6 +3174,30 @@ Rejected:
   - Primitives の部品は棒を付けず、テーマの部品だけが付ける（WinUI のテンプレートの形。Primitives だけを使うアプリに a11y の節とドラッグが出ない。問い 15）
   - OS の設定を `ScrollBarSettings` の record にまとめる（今読む値は 1 つで、ほかの設定と同じく bool で足りる。問い 16）
 
+Decision（右から左の棒の側。目盛り付きの ScrollBar の Grill の 2 巡目の問い 17。2026-12-13 にオーナーが推奨の (a) を選んで決定。記録は [Issue #1310 のコメント 7673089905](https://github.com/YUKIKEDA/XylemUI/issues/1310#issuecomment-7673089905)）:
+  `ScrollBars` は棒を作る所のロケールの書字の向きを読み、右から左なら縦の棒を箱の左に置く。横の棒は下のままで、2 本の角は左下になる（設計書 §13.1「右から左の棒の側」）。
+Reason:
+  Flutter 3.47.8 は、縦の棒を書字の向きで左右に置く（`widgets/scrollbar.dart` 492〜498 行目の `_resolvedOrientation`）。右から左の画面では、行の始まりが右にあり、棒が右にあると始まりの文字と重なる。
+Rejected:
+  - 今のまま、向きに関わらず縦の棒を右に置き、反転は行 P03b に任せる（行 P03b まで、右から左の画面で棒が行の始まりの側に残る。問い 17）
+
+Decision（右から左の溝の側。実装の 5 つ目の PR の問い 18。2026-12-13 にオーナーが推奨の (a) を選んで決定。記録は [Issue #1310 のコメント 7673511035](https://github.com/YUKIKEDA/XylemUI/issues/1310#issuecomment-7673511035)）:
+  常に見える縦の棒の溝（`ScrollbarWidth`）も棒と同じ側に取る。Core の `LayoutStyle` の内部の印 `ScrollbarGutterAtStart` を `ScrollBars` が書字の向きから書き、Flex・Block・Grid の layout、スクロールの範囲、フォーカスを見せる位置、仮想化した一覧の重ねる子が読む（設計書 §13.1「右から左の棒の側」、§3.4.1「スクロールバーの幅」）。
+Reason:
+  Taffy 0.15.1 は、右から左の箱では溝を左に取る（`src/compute/block.rs` 505〜507 行目、`src/compute/flexbox.rs` 530〜531 行目、`src/compute/grid/mod.rs` 676 行目）。棒だけを左に移すと、常に見える棒が中身を覆う。
+Rejected:
+  - 溝は行 P03b まで右に残す（右から左の画面で、左の棒と右の空いた溝が並び、左の棒が中身を覆う。問い 18 の (b)）
+  - 右から左では、常に見える棒も中身に重ねる（常に見える棒は中身を覆わないという問い 5 の決まりを、右から左でだけ破る。問い 18 の (c)）
+
+Decision（実装の 5 つ目の PR の問い 1〜3、既にある部品に棒を付けること。2026-12-13 にオーナーが 3 問とも推奨の (a) を選んで決定。記録は [Issue #1310 のコメント 7672277094](https://github.com/YUKIKEDA/XylemUI/issues/1310#issuecomment-7672277094)）:
+  部品の options は `ScrollBarOptions? ScrollBars` を持つ。軸が `Scroll` の箱を持つ Primitive は、ダイアログの本文と列の表示の横の軸を含め、どれも棒を付ける。複数行の TextField は縦の軸を `Scroll` にして棒を付ける。
+Reason:
+  XylemUI の棒の見た目は `ScrollBarOptions` の関数で渡すので、見せ方だけを受ける口では Fluent もほかのテーマも見た目を付けられない。Flutter 3.47.8 はデスクトップでスクロールする箱すべてに棒を付け（`widgets/scroll_configuration.dart` 160〜168 行目）、棒が無いとホイールの無いポインタでは本文の下に届かない。複数行の欄は、Avalonia 12.1.4 の TextBox と Flutter の複数行の欄と同じく、ホイールでも動くべきである。
+Rejected:
+  - 部品の options に `ScrollBarVisibility` だけを足し、見た目は Theme.Fluent が internal の口で入れる（Fluent 以外のテーマとアプリが見た目を付けられない。問い 1）
+  - 棒を付ける部品を問い 15 の一覧に限る（ダイアログの本文と列の表示の横の軸に棒が無く、ホイールの無いポインタで届かない。WinUI の ContentDialog は本文の棒を Disabled にする、`controls/dev/CommonStyles/ContentDialog_themeresources.xaml` 232 行目。問い 2）
+  - 複数行の TextField の縦の軸を `Hidden` のままにし、`ScrollBars` が `Hidden` の軸にも棒を付ける（棒では動くがホイールでは動かない。WinUI の TextBox は既定で棒を隠す、`controls/dev/CommonStyles/TextBox_themeresources.xaml` 189〜190 行目。問い 3）
+
 Decision（目盛り付きの ScrollBar の Grill の 1〜3 巡目。2026-12-13 にオーナーがどの問いも推奨の案を選んで決定。記録は [Issue #1310 のコメント 7672947851](https://github.com/YUKIKEDA/XylemUI/issues/1310#issuecomment-7672947851)（1 巡目）、[コメント 7673089905](https://github.com/YUKIKEDA/XylemUI/issues/1310#issuecomment-7673089905)（2 巡目）、[コメント 7673511035](https://github.com/YUKIKEDA/XylemUI/issues/1310#issuecomment-7673511035)（3 巡目））:
   目盛り付きの ScrollBar は、既定で常に見え、いつも広がった形で、つまみは見える大きさに比例する。溝を押すとつまみの上端がポインタに来る位置へ飛び、離すまでドラッグを続ける。ラベルは WinUI の重なりの規則で layout の時に隠し、印は種類ごとの見た目で 1 つのノードにまとめて描く。詳しいラベルは Slider の値の吹き出しと同じ一時のポップアップで、すぐ出してポインタに付ける。矢印は見える大きさの 1/8 で、位置を書く前にアプリが取り消せる。Theme.Fluent は WinUI の `AnnotatedScrollBar` の値（Accent のつまみ、ツールチップの寸法、影の色）を写す（設計書 §13.1「スクロールの組」の「目盛り付きの ScrollBar の形」と、それに続く 3 つの項）。
 Reason:
@@ -3182,3 +3260,19 @@ Reason:
 Rejected（理由は作者の整理。2 つの記録にあるのは退けた案だけで、理由は無い）:
   - 詳しいラベルと影を溝に入った時だけ出し、溝から出たら隠す（1 巡目の問い 6 の文言のまま。ラベルを押すとその位置へ飛ぶのに、ラベルの上では行き先の影と詳しいラベルが出ない。WinUI の範囲とも違う。PR #1378 のオーナーの判断）
   - はみ出す最後のラベルを溝の中へずらして残す（ずらしたラベルは、そのラベルの位置を指さなくなる。WinUI ははみ出すラベルを最後でも隠す。PR #1379 の O1 のオーナーの判断）
+
+Decision（実装の 4 つ目の PR の問い 1〜5、Theme.Fluent の棒の見た目。2026-12-13 にオーナーが 5 問とも推奨の (a) を選んで決定。記録は [Issue #1310 のコメント 7669714737](https://github.com/YUKIKEDA/XylemUI/issues/1310#issuecomment-7669714737)）:
+  `Fluent.ScrollBarOptions(visibility, style)` が溝・つまみ・矢印を埋めた `ScrollBarOptions` を返す。つまみは WinUI の `ControlStrongFillColorDefault`、溝は in-app Acrylic の FallbackColor、つまみの太さは縁を引いた見える太さ（細い時 2 画素、広がった時 6 画素）、矢印は同梱の Fluent System Icons の Caret の Filled 12 を 8 画素で描く（設計書 §13.1「スクロールの組」の「Theme.Fluent の見た目」）。
+Reason:
+  fluentui `1f59fc2` の Fluent v9 には ScrollBar の部品も棒の token も無い。Windows のアプリの棒に合わせるため、WinUI `3f2cbed9` の `ScrollBar_themeresources.xaml` の値を写した。入口を Primitives の 2 つのままにすると、Fluent の部品が自分の箱に棒を付ける時も同じ口を使える。
+Rejected:
+  - `Fluent.ScrollBars` と `Fluent.ScrollBar` の 2 つの入口を足す（Primitives の入口と同じことをする口が 2 つ増える。問い 1）
+  - FluentRoot が Context で棒の既定の見た目を配る（Primitives に、テーマの既定を受ける新しい口が要る。問い 1）
+  - つまみを Fluent v9 の `colorNeutralStrokeAccessible` で塗る（不透明で、Windows の棒より濃い。問い 2）
+  - 広がった時の溝を Fluent v9 の `colorNeutralBackground1` で塗る（WinUI の溝の色と違う。問い 3）
+  - 広がった時も溝を塗らない（WinUI は広がった時に溝を塗る。問い 3）
+  - つまみを XAML の幅のまま 8 と 12 で塗る（WinUI は透明な縁 6 を引くので、見える太さは 2 と 6 である。問い 4）
+  - 矢印を Segoe Fluent Icons で描き、無い OS では Fluent System Icons にする（OS によって形が変わる。問い 5）
+  - 矢印をパスで描く（同梱のアイコンの字形で足りる。問い 5）
+  - 測ることの 2 の超過（+5.3 µs、6.6 %）を消すため、矢印を角を丸めた三角の図形で描く（問い 5 の決定と、矢印を字形で描く WinUI の `ScrollBar_themeresources.xaml` 186・258 行目から外れる。問い 6。2026-12-13 にオーナーが (a) の「字形のまま、超過は説明した値とし、行 R12 に分ける」に決定、[Issue #1310 のコメント 7671918619](https://github.com/YUKIKEDA/XylemUI/issues/1310#issuecomment-7671918619)）
+  - 字形を 1 度だけ並べ、毎フレームは `DrawingContext.GlyphRun` で描く形に `GlyphText` を変える（減るのは約 1 µs の見込みで 5 % を下回るか分からず、チェックボックスと評価の golden がずれるおそれがある。同じ決定）

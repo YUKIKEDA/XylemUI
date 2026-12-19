@@ -217,6 +217,7 @@ public static partial class Primitive
                     TextOf = textOf,
                     OnInvoke = options.OnInvoke,
                     RubberBand = false,
+                    ScrollBars = options.ScrollBars,
                 }
             )
         {

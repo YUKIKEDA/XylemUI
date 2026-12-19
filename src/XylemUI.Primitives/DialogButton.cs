@@ -31,7 +31,7 @@ public readonly record struct DialogButton<T>(string Label, T Value, DialogButto
 
     /// <summary>
     /// Gets a value indicating whether the button destroys something: the first focus goes to the least harmful button instead
-    /// (design §13.1, "The first focus"), and a theme paints it apart.
+    /// (design §13.1, "The first focus").
     /// </summary>
     public bool IsDestructive { get; init; }
 
