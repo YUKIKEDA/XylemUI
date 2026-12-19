@@ -442,6 +442,59 @@ public sealed class TooltipTests
         Assert.Empty(app.Popups);
     }
 
+    /// <summary>
+    /// A tooltip shows its content in the frame provided under <see cref="Primitive.TooltipFrame"/> where it was declared, and as it
+    /// is where none is provided (design §13.1, "Tooltip", "テーマの見た目"; Issue #1302's answer on the parts' tooltips).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A column of two anchors: one at (0, 0) with a tooltip, with no frame provided; and one at (0, 30) with a tooltip, declared
+    ///   inside a frame that puts the content in a box with a padding of 4 and counts its calls.
+    ///
+    /// Steps:
+    /// - Show the first tooltip; read its content's parent and the frame's calls. Move away and wait 1 s; show the second; read its
+    ///   content's parent, that parent's parent, and the frame's calls.
+    ///
+    /// Expected:
+    /// - The first content's parent is the tooltip's box (role ToolTip), and the frame was not called. The second content's parent
+    ///   is the frame's box, whose parent is the tooltip's box, and the frame was called once.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Tooltip_ShowsTheContentInTheProvidedFrame_AndAsItIsWithoutOne()
+    {
+        Element plain = default;
+        Element framed = default;
+        Element frame = default;
+        int calls = 0;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Column(
+                Box().Width(100).Height(30).Tooltip(() => plain = Box().Width(80).Height(20)),
+                TooltipFrame.Provide(
+                    content =>
+                    {
+                        calls++;
+                        return frame = Box(content).Padding(4);
+                    },
+                    () => Box().Width(100).Height(30).Tooltip(() => framed = Box().Width(80).Height(20))
+                )
+            )
+        );
+
+        await Shown(app, 50, 15);
+        SemanticsRole plainRole = RoleOf(app, app.Tree.Nodes.GetRef(plain.Node).Parent);
+        int plainCalls = calls;
+        app.Pointer.Move(300, 300);
+        app.Pump(TimeSpan.FromSeconds(1));
+        await Shown(app, 50, 45);
+        NodeHandle framedParent = app.Tree.Nodes.GetRef(framed.Node).Parent;
+        SemanticsRole frameRole = RoleOf(app, app.Tree.Nodes.GetRef(frame.Node).Parent);
+
+        Assert.Equal((SemanticsRole.ToolTip, 0), (plainRole, plainCalls));
+        Assert.Equal(frame.Node, framedParent);
+        Assert.Equal((SemanticsRole.ToolTip, 1), (frameRole, calls));
+    }
+
     // Moves the pointer to a point over an anchor and waits the delay, so that its tooltip shows.
     private static Task Shown(HeadlessApp app, int x, int y)
     {
@@ -452,6 +505,8 @@ public sealed class TooltipTests
         Assert.Single(app.Popups);
         return Task.CompletedTask;
     }
+
+    private static SemanticsRole RoleOf(HeadlessApp app, NodeHandle node) => app.AccessibilityOf(new Element(app.Tree, node)).Role;
 
     // An input of a kind and a pointer type the headless pointer does not send (a touch, a wheel), at a point.
     private static void Send(HeadlessApp app, PointerInputKind kind, int x, int y, PointerType type)

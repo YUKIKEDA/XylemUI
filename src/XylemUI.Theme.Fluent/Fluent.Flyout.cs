@@ -3,7 +3,9 @@ using XylemUI.Primitives;
 namespace XylemUI.Theme.Fluent;
 
 // The Fluent flyout, popconfirm, and hover card (row B7, design §13.1, "The dialog and flyout group", "Theme"): Fluent v9's
-// react-popover values at 1f59fc2.
+// react-popover values at 1f59fc2. They are called as Fluent.Flyout(anchor, ...), not on the anchor: an extension of the same name
+// beside the primitive's would make anchor.Flyout(...) ambiguous where both namespaces are imported (CS0121; the owner's decision,
+// Issue #1065).
 public static partial class Fluent
 {
     // The surface's padding at Fluent v9's default size, medium (usePopoverSurfaceStyles.styles.ts lines 53 to 57; usePopover.ts line
@@ -22,12 +24,12 @@ public static partial class Fluent
     /// <param name="isOpen">Whether the flyout is open.</param>
     /// <param name="content">The flyout's content: what the surface holds.</param>
     /// <param name="options">How it shows and where; its motion, where it is <see langword="null"/>, is the theme's.</param>
-    /// <returns>The same node, for the next call of the chain.</returns>
+    /// <returns>The anchor.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="isOpen"/> or <paramref name="content"/> is <see langword="null"/>.</exception>
     /// <exception cref="InvalidOperationException">No theme is provided here; or no window's root function is running, or there is
     /// no current scope.</exception>
     [UiThreadOnly]
-    public static Element Flyout(this Element anchor, Signal<bool> isOpen, Func<Element> content, FlyoutOptions? options = null)
+    public static Element Flyout(Element anchor, Signal<bool> isOpen, Func<Element> content, FlyoutOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(isOpen);
         ArgumentNullException.ThrowIfNull(content);
@@ -55,14 +57,14 @@ public static partial class Fluent
     /// <param name="buttons">The buttons.</param>
     /// <param name="onChoose">What choosing a button runs, with its value.</param>
     /// <param name="options">Where it shows; its motion, where it is <see langword="null"/>, is the theme's.</param>
-    /// <returns>The same node, for the next call of the chain.</returns>
+    /// <returns>The anchor.</returns>
     /// <exception cref="ArgumentNullException">An argument but <paramref name="options"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException">The buttons are not a row a dialog can have (<see cref="Primitive.DialogButtons{T}"/>).</exception>
     /// <exception cref="InvalidOperationException">No theme is provided here; or no window's root function is running, or there is
     /// no current scope.</exception>
     [UiThreadOnly]
     public static Element Popconfirm(
-        this Element anchor,
+        Element anchor,
         Signal<bool> isOpen,
         Func<Element> content,
         IReadOnlyList<DialogButton<bool>> buttons,
@@ -84,6 +86,8 @@ public static partial class Fluent
             },
             (above, row) =>
             {
+                // Fluent v9 has no popconfirm: the 8 between the content and the buttons is the dialog's DIALOG_GAP (react-dialog's
+                // contexts/constants.ts line 4), as between a dialog's body and its actions (the owner's decision, Issue #1065).
                 DressDialogButtons(row, null);
                 return PopoverSurface(theme, Elements.Column(above, row).Gap(DialogGap));
             }
@@ -97,12 +101,12 @@ public static partial class Fluent
     /// <param name="anchor">The node the popup is placed against.</param>
     /// <param name="content">The card's content: what the surface holds.</param>
     /// <param name="options">When it opens and closes, and where; its motion, where it is <see langword="null"/>, is the theme's.</param>
-    /// <returns>The same node, for the next call of the chain.</returns>
+    /// <returns>The anchor.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="content"/> is <see langword="null"/>.</exception>
     /// <exception cref="InvalidOperationException">No theme is provided here; or no window's root function is running, or there is
     /// no current scope.</exception>
     [UiThreadOnly]
-    public static Element HoverCard(this Element anchor, Func<Element> content, HoverCardOptions? options = null)
+    public static Element HoverCard(Element anchor, Func<Element> content, HoverCardOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(content);
         IReadOnlySignal<FluentTheme> theme = FluentTheme.UseForControl();

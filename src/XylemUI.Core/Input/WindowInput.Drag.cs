@@ -11,6 +11,11 @@ internal sealed partial class WindowInput
     private const double MinFlingVelocity = 50;
     private const double MaxFlingVelocity = 8_000;
 
+    // Flutter's default spring of a scroll's ballistics, which a snapping container's release moves by (design §3.4.1, "スナップ",
+    // question 54): mass 0.5, stiffness 100, and a damping ratio of 1.1 (widgets/scroll_physics.dart lines 411 to 415), whose damping
+    // is ratio × 2√(mass × stiffness) (physics/spring_simulation.dart lines 40 to 44).
+    private static readonly Spring SnapSpring = new(100, 1.1f * 2 * MathF.Sqrt(0.5f * 100), 0.5f);
+
     // The drags and flings running, few at a time, and the ones that ended, kept to be used again.
     private readonly List<ScrollDrag> _drags = new(4);
     private readonly Stack<ScrollDrag> _spareDrags = new(4);
@@ -43,6 +48,7 @@ internal sealed partial class WindowInput
             {
                 drag.Started = true;
                 drag.Start = frameTime;
+                drag.Last = frameTime;
             }
 
             double t = (frameTime - drag.Start).TotalSeconds;
@@ -50,12 +56,18 @@ internal sealed partial class WindowInput
             Vector2 current = state.OffsetValue;
             Vector2 max = state.MaxOffsetValue;
             Vector2 next = current;
-            if (drag.FlingX)
+            if (drag.Snapping)
+            {
+                double seconds = (frameTime - drag.Last).TotalSeconds;
+                drag.Last = frameTime;
+                next = Settle(drag, max, seconds);
+            }
+            else if (drag.FlingX)
             {
                 next.X = Step(ref drag.FlingX, drag.X, t, max.X);
             }
 
-            if (drag.FlingY)
+            if (!drag.Snapping && drag.FlingY)
             {
                 next.Y = Step(ref drag.FlingY, drag.Y, t, max.Y);
             }
@@ -91,6 +103,39 @@ internal sealed partial class WindowInput
         }
 
         return (float)kept;
+    }
+
+    // One frame of a snapping container's springs: each axis that runs moves toward its border, kept in the range, and stops on it
+    // once it is within 1/s logical pixels and slower than 1/(0.05 s) a second, s the window's scale (Flutter's toleranceFor,
+    // widgets/scroll_physics.dart lines 439 to 444, and ScrollSpringSimulation, physics/spring_simulation.dart lines 259 to 262 and
+    // 280). Returns the position.
+    private Vector2 Settle(ScrollDrag drag, Vector2 max, double seconds)
+    {
+        float distance = 1 / _frames.Scale;
+        float speed = 1 / (0.050f * _frames.Scale);
+        Vector2 position = drag.SnapPosition;
+        if (drag.FlingX)
+        {
+            drag.SnapTarget.X = Math.Min(drag.SnapTarget.X, max.X);
+            SnapSpring.Step(ref position.X, ref drag.SnapVelocity.X, drag.SnapTarget.X, seconds);
+            if (MathF.Abs(position.X - drag.SnapTarget.X) < distance && MathF.Abs(drag.SnapVelocity.X) < speed)
+            {
+                (position.X, drag.FlingX) = (drag.SnapTarget.X, false);
+            }
+        }
+
+        if (drag.FlingY)
+        {
+            drag.SnapTarget.Y = Math.Min(drag.SnapTarget.Y, max.Y);
+            SnapSpring.Step(ref position.Y, ref drag.SnapVelocity.Y, drag.SnapTarget.Y, seconds);
+            if (MathF.Abs(position.Y - drag.SnapTarget.Y) < distance && MathF.Abs(drag.SnapVelocity.Y) < speed)
+            {
+                (position.Y, drag.FlingY) = (drag.SnapTarget.Y, false);
+            }
+        }
+
+        drag.SnapPosition = position;
+        return Vector2.Clamp(position, Vector2.Zero, max);
     }
 
     // A pointer's move: its position and hover, the tap's slop, the velocity's position, the route, and, for the finger that
@@ -312,7 +357,16 @@ internal sealed partial class WindowInput
             return;
         }
 
-        if (fling && pointer.Tracker is { } tracker && StartFling(drag, tracker.Estimate(input.Timestamp)))
+        if (_tree.SnapOf(drag.Container) is { } snap)
+        {
+            (double, double, double, double) estimate = fling && pointer.Tracker is { } snapTracker ? snapTracker.Estimate(input.Timestamp) : default;
+            if (StartSnap(drag, snap, estimate))
+            {
+                _frames.RequestFrame();
+                return;
+            }
+        }
+        else if (fling && pointer.Tracker is { } tracker && StartFling(drag, tracker.Estimate(input.Timestamp)))
         {
             _frames.RequestFrame();
             return;
@@ -321,11 +375,50 @@ internal sealed partial class WindowInput
         Release(drag);
     }
 
-    // Whether the release's estimate flings the drag's container (design §7, "Touch and pen"): for one axis, its velocity past 50
-    // and its offset past the slop, the velocity cut to 8,000 (monodrag.dart lines 942 to 960); for both axes, the same of their
-    // lengths (PanGestureRecognizer, lines 1063 to 1077). Each axis then flings unless its velocity is under the tolerance or it is
-    // at the end it moves to (ClampingScrollPhysics, scroll_physics.dart lines 442 and 914 to 922).
-    private bool StartFling(ScrollDrag drag, (double VelocityX, double VelocityY, double OffsetX, double OffsetY) estimate)
+    // The release of a snapping container's drag (design §3.4.1, "スナップ", questions 54 and 55): each axis of the drag moves at most
+    // one page, to the next border in the velocity's direction when the release passes the conditions of a fling, otherwise to the
+    // nearer border, by Flutter's default spring from the position and the velocity of the release (PageScrollPhysics,
+    // widgets/page_view.dart lines 590 to 620, whose tolerance is the fling's conditions here). Returns whether an axis moves.
+    private bool StartSnap(ScrollDrag drag, SnapPoints snap, (double VelocityX, double VelocityY, double OffsetX, double OffsetY) estimate)
+    {
+        (double vx, double vy, bool flings) = ReleaseVelocity(drag, estimate);
+        ScrollState state = _tree.ScrollStateFor(drag.Container);
+        Vector2 offset = state.OffsetValue;
+        Vector2 max = state.MaxOffsetValue;
+        Size viewport = _tree.ViewportOf(drag.Container);
+
+        // The position moves against the finger.
+        var velocity = new Vector2((float)-vx, (float)-vy);
+        Vector2 target = snap.NearestOf(offset, drag.Horizontal, drag.Vertical, max, viewport);
+        if (flings)
+        {
+            Vector2 next = snap.Step(offset, velocity, max, viewport, SnapPoints.SlackFor(_frames.Scale));
+            target = new Vector2(drag.Horizontal && velocity.X != 0 ? next.X : target.X, drag.Vertical && velocity.Y != 0 ? next.Y : target.Y);
+        }
+
+        drag.FlingX = drag.Horizontal && target.X != offset.X;
+        drag.FlingY = drag.Vertical && target.Y != offset.Y;
+        if (!drag.FlingX && !drag.FlingY)
+        {
+            return false;
+        }
+
+        drag.Snapping = true;
+        drag.SnapPosition = offset;
+        drag.SnapTarget = target;
+        drag.SnapVelocity = new Vector2(drag.FlingX ? velocity.X : 0, drag.FlingY ? velocity.Y : 0);
+        drag.Flinging = true;
+        drag.Started = false;
+        return true;
+    }
+
+    // The release's velocity on the drag's axes, cut as a fling cuts it, and whether it passes the conditions of a fling (design §7,
+    // "Touch and pen"): for one axis, its velocity past 50 and its offset past the slop, the velocity cut to 8,000 (monodrag.dart
+    // lines 942 to 960); for both axes, the same of their lengths (PanGestureRecognizer, lines 1063 to 1077).
+    private static (double VelocityX, double VelocityY, bool Flings) ReleaseVelocity(
+        ScrollDrag drag,
+        (double VelocityX, double VelocityY, double OffsetX, double OffsetY) estimate
+    )
     {
         (double vx, double vy, double ox, double oy) = estimate;
         if (!drag.Horizontal)
@@ -339,11 +432,7 @@ internal sealed partial class WindowInput
         }
 
         double speed = Math.Sqrt((vx * vx) + (vy * vy));
-        if (speed <= MinFlingVelocity || Math.Sqrt((ox * ox) + (oy * oy)) <= TouchSlop)
-        {
-            return false;
-        }
-
+        bool flings = speed > MinFlingVelocity && Math.Sqrt((ox * ox) + (oy * oy)) > TouchSlop;
         if (drag.Horizontal && drag.Vertical)
         {
             if (speed > MaxFlingVelocity)
@@ -355,6 +444,21 @@ internal sealed partial class WindowInput
         {
             vx = Math.Clamp(vx, -MaxFlingVelocity, MaxFlingVelocity);
             vy = Math.Clamp(vy, -MaxFlingVelocity, MaxFlingVelocity);
+        }
+
+        return (vx, vy, flings);
+    }
+
+    // Whether the release's estimate flings the drag's container (design §7, "Touch and pen"): for one axis, its velocity past 50
+    // and its offset past the slop, the velocity cut to 8,000 (monodrag.dart lines 942 to 960); for both axes, the same of their
+    // lengths (PanGestureRecognizer, lines 1063 to 1077). Each axis then flings unless its velocity is under the tolerance or it is
+    // at the end it moves to (ClampingScrollPhysics, scroll_physics.dart lines 442 and 914 to 922).
+    private bool StartFling(ScrollDrag drag, (double VelocityX, double VelocityY, double OffsetX, double OffsetY) estimate)
+    {
+        (double vx, double vy, bool flings) = ReleaseVelocity(drag, estimate);
+        if (!flings)
+        {
+            return false;
         }
 
         // The position moves against the finger.
@@ -370,6 +474,7 @@ internal sealed partial class WindowInput
 
         drag.X = drag.FlingX ? new ClampingFling(offset.X, -vx) : default;
         drag.Y = drag.FlingY ? new ClampingFling(offset.Y, -vy) : default;
+        drag.Snapping = false;
         drag.Flinging = true;
         drag.Started = false;
         return true;
@@ -437,6 +542,14 @@ internal sealed partial class WindowInput
         public ClampingFling X;
         public ClampingFling Y;
 
+        // A snapping container's springs in place of the fling (design §3.4.1, "スナップ"): FlingX and FlingY say which axes run, and
+        // the position is kept apart from the state's, which the range cuts. The time of the last frame that moved them.
+        public bool Snapping;
+        public Vector2 SnapPosition;
+        public Vector2 SnapTarget;
+        public Vector2 SnapVelocity;
+        public TimeSpan Last;
+
         public int Count { get; private set; }
 
         public int First => _pointers[0];
@@ -449,6 +562,7 @@ internal sealed partial class WindowInput
             FromTouchpad = false;
             Count = 0;
             Flinging = false;
+            Snapping = false;
             Add(pointer);
             Active = pointer;
         }

@@ -1,7 +1,7 @@
 namespace XylemUI.Tests;
 
 // The window's surface (row TH1, design §13.2, "根の箱" and "題名の棒"): what the root wrapper tells the host of the color behind
-// the tree and of the title bar. Its key has no default.
+// the tree, of the title bar, and of the popups' text. Its key has no default.
 [Collection(UiThreadGroup.Name)]
 public sealed class WindowSurfaceTests(UiThreadFixture ui)
 {
@@ -98,7 +98,7 @@ public sealed class WindowSurfaceTests(UiThreadFixture ui)
             var surface = new WindowSurface();
             var backdrops = new List<Color>();
             var titleBars = new List<bool>();
-            surface.Bind(PaintBackdrop, PaintTitleBar, usesMica: false);
+            surface.Bind(PaintBackdrop, PaintTitleBar, null, usesMica: false);
             Color dark = Color.FromRgb(0x292929);
 
             _ = Assert.Throws<InvalidOperationException>(() => surface.SetDarkTitleBar(true));
@@ -133,6 +133,42 @@ public sealed class WindowSurfaceTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// The surface tells its paint the popups' color of text only when it differs from the last one, and keeps the last one; it has
+    /// none before the first (design §13.1, "ツールチップ"; Issue #1302's answer to question 3).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A new surface bound to a paint of the popups' text that records each color it is given.
+    ///
+    /// Steps:
+    /// - Read the color. Set #242424, #242424 again, and #FFFFFF; read the color after each.
+    ///
+    /// Expected:
+    /// - None, then #242424 twice, then #FFFFFF; the paint was given #242424 and #FFFFFF, once each.
+    /// </remarks>
+    [Fact]
+    public void SetForeground_PaintsOnlyAChange_AndKeepsTheLastColor() =>
+        ui.Invoke(() =>
+        {
+            var surface = new WindowSurface();
+            var painted = new List<Color>();
+            surface.Bind(null, null, painted.Add, usesMica: false);
+            Color dark = Color.FromRgb(0x242424);
+            Color white = Color.FromRgb(0xFFFFFF);
+            var seen = new List<Color?> { surface.Foreground };
+
+            surface.SetForeground(dark);
+            seen.Add(surface.Foreground);
+            surface.SetForeground(dark);
+            seen.Add(surface.Foreground);
+            surface.SetForeground(white);
+            seen.Add(surface.Foreground);
+
+            Assert.Equal([null, dark, dark, white], seen);
+            Assert.Equal([dark, white], painted);
+        });
+
+    /// <summary>
     /// The surface belongs to the UI thread: a call from another thread throws and changes nothing.
     /// </summary>
     /// <remarks>
@@ -140,14 +176,14 @@ public sealed class WindowSurfaceTests(UiThreadFixture ui)
     /// - A new surface; the UI thread is the fixture's.
     ///
     /// Steps:
-    /// - Set the backdrop and the title bar from a thread of the pool.
+    /// - Set the backdrop, the title bar, and the popups' color of text from a thread of the pool.
     ///
     /// Expected:
-    /// - Both throw <see cref="InvalidOperationException"/>; the surface still has no value.
+    /// - All three throw <see cref="InvalidOperationException"/>; the surface still has no value.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [Fact]
-    public async Task SetBackdropAndSetDarkTitleBar_OffTheUiThread_Throw()
+    public async Task SetBackdropSetDarkTitleBarAndSetForeground_OffTheUiThread_Throw()
     {
         ui.Invoke(static () => Assert.True(UiThread.CheckAccess()));
         var surface = new WindowSurface();
@@ -156,11 +192,14 @@ public sealed class WindowSurfaceTests(UiThreadFixture ui)
         // Method groups, not lambdas: the calls are what is tested off the UI thread (XYLEM100 reports a lambda).
         _ = await Assert.ThrowsAsync<InvalidOperationException>(() => Task.Run(SetBackdrop, cancel));
         _ = await Assert.ThrowsAsync<InvalidOperationException>(() => Task.Run(SetDarkTitleBar, cancel));
+        _ = await Assert.ThrowsAsync<InvalidOperationException>(() => Task.Run(SetForeground, cancel));
 
         Assert.Null(surface.Backdrop);
         Assert.Null(surface.DarkTitleBar);
+        Assert.Null(surface.Foreground);
 
         void SetBackdrop() => surface.SetBackdrop(Color.FromRgb(0x000000));
         void SetDarkTitleBar() => surface.SetDarkTitleBar(true);
+        void SetForeground() => surface.SetForeground(Color.FromRgb(0xFFFFFF));
     }
 }

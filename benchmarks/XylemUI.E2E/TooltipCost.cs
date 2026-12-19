@@ -3,6 +3,7 @@ using Todo;
 using XylemUI.Platform.Windows;
 using XylemUI.Primitives;
 using XylemUI.Text;
+using XylemUI.Theme.Fluent;
 using static XylemUI.Elements;
 using static XylemUI.Primitives.Primitive;
 using NodeHandle = XylemUI.Handle<XylemUI.UiNode>;
@@ -14,29 +15,37 @@ namespace XylemUI.E2E;
 // in the same frame with no timer, and the move away hides it. The frame that shows it is timed whole, input and frame; the move away
 // after it is not. With it shown, a frame of the pointer moved inside the box is timed, with the bytes 1,000 such frames allocate;
 // and, to compare, the same frame inside a box of the same size beside it with no tooltip (PR #564's review).
+// `tooltip fluent` (row B6, design §13.1, "Fluent のツールチップ") makes the same scene under the Fluent theme, dark, and the
+// tooltip with Fluent.Tooltip, so that the content shows on Fluent's board (Primitive.TooltipFrame, as FluentRoot provides it); the
+// text has no padding of its own there, since the board has one. The bytes of each show, input and frame, are counted as well.
 internal static class TooltipCost
 {
     private const int Samples = 31;
     private const int Frames = 1_000;
 
-    public static int Run()
+    public static int Run(bool fluent)
     {
         UiThread.Initialize();
-        using var report = new Report("tooltip");
-        using var scene = new TooltipScene();
+        using var report = new Report(fluent ? "tooltip-fluent" : "tooltip");
+        using var scene = new TooltipScene(fluent);
 
         var show = new double[Samples];
+        var showBytes = new double[Samples];
         for (int i = -3; i < Samples; i++)
         {
+            long before = GC.GetAllocatedBytesForCurrentThread();
             double us = scene.TimeShow();
+            long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
             scene.Away();
             if (i >= 0)
             {
                 show[i] = us;
+                showBytes[i] = bytes;
             }
         }
 
         report.Number("show_frame_us_p50", Median(show));
+        report.Number("show_bytes_p50", Median(showBytes));
         (double moveUs, long moveBytes) = scene.TimeMoves();
         report.Number("move_frame_us_p50", moveUs);
         report.Number("move_bytes_per_frame", (double)moveBytes / Frames);
@@ -59,7 +68,7 @@ internal static class TooltipCost
         private readonly WindowInput _input;
         private readonly ScopeHandle _scope;
 
-        public TooltipScene()
+        public TooltipScene(bool fluent)
         {
             _tree = new UiTree(new TextContext(_fonts));
             NodeHandle root = _tree.CreateNode(new LayoutStyle());
@@ -77,11 +86,16 @@ internal static class TooltipCost
                         _ = model.Add($"Item {i + 1}");
                     }
 
-                    Element anchor = Box().Width(100).Height(30).Tooltip(() => Elements.Text("Saves the file").Padding(6, 3), options);
+                    Element Anchor() =>
+                        fluent
+                            ? Fluent.Tooltip(Box().Width(100).Height(30), "Saves the file", options)
+                            : Box().Width(100).Height(30).Tooltip(() => Elements.Text("Saves the file").Padding(6, 3), options);
 
                     // The Todo sample has a dialog, which reads the primitives' strings of the locale.
-                    Func<Element> window = () => Column(Row(anchor, Box().Width(100).Height(30)), TodoApp.Todo(model));
-                    _tree.AppendChild(root, Localization.Provide(Signal.Create(CldrLocales.En), window).Node);
+                    Element Window() => Column(Row(Anchor(), Box().Width(100).Height(30)), TodoApp.Todo(model));
+                    Signal<FluentTheme> theme = Signal.Create(FluentTheme.Create(ThemeVariant.Dark, Density.Standard, null));
+                    Element Themed() => fluent ? FluentTheme.Current.Provide(theme, Window) : Window();
+                    _tree.AppendChild(root, Localization.Provide(Signal.Create(CldrLocales.En), Themed).Node);
                 });
             }
             finally
