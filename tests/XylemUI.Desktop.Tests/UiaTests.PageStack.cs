@@ -30,9 +30,10 @@ public sealed partial class UiaTests
     ///   UIA first reports the window, which takes the system's focus.
     /// - Invoke Next; take the first focus change after it, and those of the next 500 ms, while the page 1 goes out; read the
     ///   back button's enabled state.
-    /// - Focus the back button by UIA and wait for its focus change: UIA's Invoke on a button without the focus can give it the
-    ///   focus first (AccessKit's focus action reached the window before the click, and UIA reported that focus change in 1 of
-    ///   12 runs).
+    /// - Focus the back button by UIA and wait for its focus change: UIA's Invoke reached the window as AccessKit's focus action
+    ///   and then its click. AccessKit sends the focus action only for a provider's SetFocus, so the client sets the focus before
+    ///   it invokes; on the back button without the focus, UIA reported that focus change before the one of going back in 1 of
+    ///   12 runs.
     /// - Invoke the back button and take the first focus change after it.
     /// - Write the lines with each element's localized control type to the test's output, for the words of the Narrator check.
     ///
