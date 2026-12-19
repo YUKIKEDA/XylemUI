@@ -150,6 +150,7 @@ public sealed class PngDecoderTests
         var decoder = new PngDecoder();
         _ = decoder.TryDecode(TestPng.Valid(), 64, out _, out _);
 
+        PerformanceAssert.EndBackgroundGc();
         long before = GC.GetAllocatedBytesForCurrentThread();
         bool read = decoder.TryDecode(png, 64, out int width, out int height);
         long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
@@ -189,10 +190,12 @@ public sealed class PngDecoderTests
         byte[] rows = new byte[1100 * 1101];
         byte[] gray = TestPng.File(TestPng.Header(1100, 1100, 8, 0), TestPng.Data(rows), TestPng.End());
 
+        PerformanceAssert.EndBackgroundGc();
         long before = GC.GetAllocatedBytesForCurrentThread();
         bool read = decoder.TryDecode(large, 4096, out _, out _);
         long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
         Assert.True(decoder.TryDecode(gray, 4096, out int width, out _));
+        PerformanceAssert.EndBackgroundGc();
         long afterLarge = GC.GetAllocatedBytesForCurrentThread();
         Assert.True(decoder.TryDecode(TestPng.Valid(), 64, out _, out _));
         long small = GC.GetAllocatedBytesForCurrentThread() - afterLarge;

@@ -39,6 +39,10 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
     private readonly Dictionary<NodeHandle, Row> _rowOf = [];
     private readonly List<Row> _order = [];
     private readonly List<Row> _dropped = [];
+
+    // The box's pinned children (LayoutStyle.Pinned), such as its scroll bars, which Relink puts back after the rows; kept here
+    // between its detach and its links, so that a relink allocates nothing.
+    private readonly List<NodeHandle> _pinned = [];
     private ScopeRef _rowsOwner;
 
     // The lengths a list signal's splices removed in the batch, by key (question 17).
@@ -526,7 +530,20 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
         _overlay = node;
         ref UiNode n = ref _tree.Nodes.GetRef(node);
         _tree.SetStyle(node, n.Layout.Style with { Position = Position.Absolute, Hidden = true });
-        _tree.InsertAfter(_box, _tree.Nodes.GetRef(_box).LastChild, node);
+
+        // Before the box's pinned children, where Relink puts it, so that the order of drawing and of hits is the same before the
+        // first relink and after it: the bars over the overlay.
+        NodeHandle previous = default;
+        for (
+            NodeHandle child = _tree.Nodes.GetRef(_box).FirstChild;
+            !child.IsNone && !IsPinnedChild(child);
+            child = _tree.Nodes.GetRef(child).NextSibling
+        )
+        {
+            previous = child;
+        }
+
+        _tree.InsertAfter(_box, previous, node);
     }
 
     /// <inheritdoc/>
@@ -554,7 +571,7 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
             // resolves against the width of the box's parent, as the layout resolves it.
             ref UiNode box = ref _tree.Nodes.GetRef(_box);
             float basis = box.Parent.IsNone ? 0 : _tree.Nodes.GetRef(box.Parent).Layout.Rect.Width;
-            float left = r.X - box.Layout.Style.Border.Left.ResolveOrZero(basis);
+            float left = r.X - box.Layout.Style.Border.Left.ResolveOrZero(basis) - box.Layout.Style.ScrollbarGutterLeft;
             float top = r.Y - box.Layout.Style.Border.Top.ResolveOrZero(basis);
             placed = style with
             {
@@ -1334,6 +1351,14 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
         ReactiveRuntime.EnterBatch();
         try
         {
+            for (NodeHandle child = _tree.Nodes.GetRef(_box).FirstChild; !child.IsNone; child = _tree.Nodes.GetRef(child).NextSibling)
+            {
+                if (IsPinnedChild(child))
+                {
+                    _pinned.Add(child);
+                }
+            }
+
             _tree.DetachChildren(_box);
             foreach (Row row in _dropped)
             {
@@ -1354,12 +1379,41 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
             if (!_overlay.IsNone && _tree.Nodes.IsAlive(_overlay))
             {
                 _tree.InsertAfter(_box, previous, _overlay);
+                previous = _overlay;
+            }
+
+            // The pinned children last, in their order, so that they draw and hit over the rows (design §13.1, "The scroll group").
+            foreach (NodeHandle pinned in _pinned)
+            {
+                _tree.InsertAfter(_box, previous, pinned);
+                previous = pinned;
             }
         }
         finally
         {
+            _pinned.Clear();
             ReactiveRuntime.ExitBatch();
         }
+    }
+
+    // Whether a child of the box is one of its pinned children (LayoutStyle.Pinned), such as its scroll bars: not a row, made or
+    // dropped, whose template may pin it too, and not the overlay.
+    private bool IsPinnedChild(NodeHandle child)
+    {
+        if (child == _overlay || !_tree.Nodes.GetRef(child).Layout.Style.Pinned || _rowOf.ContainsKey(child))
+        {
+            return false;
+        }
+
+        foreach (Row row in _dropped)
+        {
+            if (row.Node == child)
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     // The lengths by index from the lengths kept by key, and the trees over them.

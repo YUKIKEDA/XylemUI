@@ -961,12 +961,13 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
             AccessKit.NodeSetExpanded(made, (states & AccessibilityStates.Expanded) != 0 ? (byte)1 : (byte)0);
         }
 
-        // An item of a list or a tree is selected or not; another role only when it says it is selected.
+        // An item of a list, a tree, or a tab strip is selected or not, so that UIA gives it SelectionItem while it is not selected
+        // too (WinUI's TabViewItemAutomationPeer.cpp lines 20 to 28); another role only when it says it is selected.
         if ((states & AccessibilityStates.Selected) != 0)
         {
             AccessKit.NodeSetSelected(made, 1);
         }
-        else if (node.Role is SemanticsRole.ListItem or SemanticsRole.ListBoxItem or SemanticsRole.TreeItem)
+        else if (node.Role is SemanticsRole.ListItem or SemanticsRole.ListBoxItem or SemanticsRole.TreeItem or SemanticsRole.TabItem)
         {
             AccessKit.NodeSetSelected(made, 0);
         }

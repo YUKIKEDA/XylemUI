@@ -251,7 +251,7 @@ public sealed class ColumnViewTests
     /// - The path b, b5; b5 focused; 50 steps of Down and Up run first.
     ///
     /// Steps:
-    /// - Press Down and Up 1,000 times in turn, reading the bytes the thread allocated.
+    /// - End a background GC in progress; press Down and Up 1,000 times in turn, reading the bytes the thread allocated.
     ///
     /// Expected:
     /// - 40 bytes a step: an array of two string references.
@@ -272,6 +272,7 @@ public sealed class ColumnViewTests
             Step(i);
         }
 
+        PerformanceAssert.EndBackgroundGc();
         long before = GC.GetAllocatedBytesForCurrentThread();
         for (int i = 0; i < 1_000; i++)
         {

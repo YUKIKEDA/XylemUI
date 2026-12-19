@@ -115,6 +115,11 @@ internal static partial class LayoutEngine
             LayOutOverlay(tree, overlay, size, in style, parent.Width);
         }
 
+        if (style.IsScrollContainer)
+        {
+            LayOutPinned(tree, host, firstChild, size, in style, parent.Width);
+        }
+
         // The box's scrollable overflow is its list's end, written where the range's walk reads it: the memo, and for a box with no
         // row, which the walk takes for a leaf, the leaf's content edges.
         float end = host.ScrollableEnd();
@@ -146,6 +151,34 @@ internal static partial class LayoutEngine
         var x = new StaticPosition(new StaticArea(border.Left, border.Left), StaticEdge.Start, Safe: false);
         var y = new StaticPosition(new StaticArea(border.Top, border.Top), StaticEdge.Start, Safe: false);
         LayOutAbsoluteChild(tree, overlay, in s, size, border, x, y);
+    }
+
+    // The box's pinned children (LayoutStyle.Pinned), such as its scroll bars: positioned absolutely against the inner border edge,
+    // as a block's are (LayoutEngine.Positioned.cs), since the rows' layout skips every child that is not a row. A hidden one and its
+    // subtree get empty rectangles. Out of ComputeVirtual, which every list runs.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void LayOutPinned(UiTree tree, IVirtualHost host, NodeHandle firstChild, Size size, in LayoutStyle style, float parentWidth)
+    {
+        Edges frame = EdgeInsets.ResolveOrZero(style.Border, parentWidth);
+        for (NodeHandle child = firstChild; !child.IsNone; )
+        {
+            ref UiNode c = ref tree.Nodes.GetRef(child);
+            NodeHandle next = c.NextSibling;
+            ref readonly LayoutStyle s = ref c.Layout.Style;
+            if (s.Pinned && s.Position == Position.Absolute && !host.LaysOut(child, out _))
+            {
+                if (s.Hidden)
+                {
+                    HideSubtree(tree, child);
+                }
+                else
+                {
+                    LayOutAbsoluteChild(tree, child, in s, size, frame, PinnedStatic(frame.Left), PinnedStatic(frame.Top));
+                }
+            }
+
+            child = next;
+        }
     }
 
     // What a row is given: its size across, fixed, and along the axis that scrolls the fixed extent's or its content's.

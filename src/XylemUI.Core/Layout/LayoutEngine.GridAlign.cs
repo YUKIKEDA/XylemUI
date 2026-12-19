@@ -277,8 +277,8 @@ internal static partial class LayoutEngine
         in GridAxisLines rowLines
     )
     {
-        // The padding box, which an end without a line takes.
-        var paddingX = new StaticArea(c.Border.Left, containerSize.Width - c.Border.Right - c.Gutter.Width);
+        // The padding box without the scrollbars' room, which an end without a line takes.
+        var paddingX = new StaticArea(c.Border.Left + c.GutterLeft, containerSize.Width - c.Border.Right - c.Gutter.Width + c.GutterLeft);
         var paddingY = new StaticArea(c.Border.Top, containerSize.Height - c.Border.Bottom - c.Gutter.Height);
         for (NodeHandle child = firstChild; !child.IsNone; )
         {

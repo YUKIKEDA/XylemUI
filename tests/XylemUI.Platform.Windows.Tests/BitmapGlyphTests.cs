@@ -169,6 +169,7 @@ public sealed class BitmapGlyphTests
         _ = Draw(rasterizer, new GlyphKey(font, GlyphH, 20, 0, GlyphCoverage.Color));
         var atlas = new GlyphAtlas(rasterizer);
 
+        PerformanceAssert.EndBackgroundGc();
         long before = GC.GetAllocatedBytesForCurrentThread();
         bool fits = atlas.TryGet(new GlyphKey(font, GlyphH, 5000, 0), out _);
         long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
