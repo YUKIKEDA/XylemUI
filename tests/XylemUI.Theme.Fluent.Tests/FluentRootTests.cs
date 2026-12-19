@@ -288,7 +288,7 @@ public sealed class FluentRootTests
     public async Task Wrap_InAMicaWindow_PaintsNoBackground()
     {
         var mica = new WindowSurface();
-        mica.Bind(null, null, usesMica: true);
+        mica.Bind(null, null, null, usesMica: true);
         await using HeadlessApp app = await HeadlessApp.StartAsync(
             Box,
             new HeadlessOptions { RootWrapper = root => WindowSurface.Current.Provide(mica, () => FluentRoot.Wrap(root)), SystemAppearance = Dark }

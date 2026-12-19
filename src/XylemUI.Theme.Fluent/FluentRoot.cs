@@ -65,7 +65,8 @@ public static class FluentRoot
     }
 
     // The box that fills the window, and its one effect, which follows the theme as a part does (design §13.2, "根の箱" and "題名の
-    // 棒"). The background and the color of text are those of Fluent's provider (useFluentProviderStyles.styles.ts lines 15 and 16).
+    // 棒"). The background and the color of text are those of Fluent's provider (useFluentProviderStyles.styles.ts lines 15 and 16);
+    // the popups' text starts from the same color, as Fluent v9's portal takes the provider's class (usePortalMountNode.ts line 255).
     private static Element RootBox(Element content, Computed<FluentTheme> theme, WindowSurface surface)
     {
         Element box = Elements.Box(content).WidthFraction(1).HeightFraction(1);
@@ -79,6 +80,7 @@ public static class FluentRoot
             _ = box.Background(behind).Foreground(value.Colors.ColorNeutralForeground1);
             bool dark = value.Variant == ThemeVariant.Dark || (value.Variant == ThemeVariant.HighContrast && IsDark(background));
             surface.SetBackdrop(behind);
+            surface.SetForeground(value.Colors.ColorNeutralForeground1);
             surface.SetDarkTitleBar(dark);
         });
         return box;

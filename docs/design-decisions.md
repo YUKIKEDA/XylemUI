@@ -2282,6 +2282,18 @@ Rejected:
   - 操作のボタンで、先に通知を閉じてから操作を走らせる（行 B7 の Popconfirm の順だが、上流の 3 つと逆。問い 3 の (a)）
   - 前の通知が閉じ始めたらすぐ次を出す（2 つが重なって見える時間がある。Flutter と Fluent v9 と違う。問い 4 の (b)）
   - 0 秒をそのまま使う（WinUI の ToolTip の扱い、`dxaml/xcp/dxaml/lib/ToolTipService_Partial.cpp` 449〜458 行目。出た通知がすぐ消える）、または 0 を「自動で閉じない」とみなす（Avalonia の `Expiration` の Zero、`Notifications/Notification.cs` 26 行目。ただしアプリが渡す値で、OS の値ではない）（問い 5 の退けた 2 つの案）
+
+Decision（Fluent のツールチップ。2026-12-19 にオーナーが問い 1〜3 と Q1〜Q3 をすべて推奨のとおりに決定。記録は [Issue #1302 のコメント 7862706560](https://github.com/YUKIKEDA/XylemUI/issues/1302#issuecomment-7862706560) と [7862769005](https://github.com/YUKIKEDA/XylemUI/issues/1302#issuecomment-7862769005)）:
+  Fluent v9 のツールチップの板を、行 B6 の実装の 6 つ目を待たずに別の PR で入れる。Slider の値の吹き出しと AnnotatedScrollBar の説明の板を 1 つにまとめ、IconButton と CommandBar のツールチップをそれで包む。公開の口は静的な `Fluent.Tooltip(Element anchor, Func<Element> content, TooltipOptions?)` と `Fluent.Tooltip(Element anchor, string text, TooltipOptions?)` である。ポップアップの根の文字は、`FluentRoot` が `SetBackdrop` と同じ所で渡す `WindowSurface.SetForeground(Color)` の色から始める。`inverted` の見た目は持たない（設計書 §13.1 の行 B6「Fluent のツールチップ」、§5.0「文字の色」）。
+Reason:
+  PR #1432 の PageStack の見本で、戻るボタンのツールチップが板なしの暗い文字で出た。IconButton が板の無い文字を Primitives の `Tooltip` に渡し、ポップアップの根が黒から始まるためである。WinUI の ToolTip と Fluent v9 の Tooltip（`react-tooltip/library/src/components/Tooltip/useTooltipStyles.styles.ts` 18〜37 行目）は、アプリの中身をテーマの板で包み、中身に文字も要素も受ける（`Tooltip.types.ts` 11〜13 行目）。Fluent v9 のポータルの土台はプロバイダーのクラスを持ち（`react-portal/library/src/components/Portal/usePortalMountNode.ts` 248・255 行目）、ポップアップの文字はテーマの色になる。色を窓に 1 つにするのは、背景の色（`SetBackdrop`）と同じ形で、Core に足す口が 1 つで済むためである。
+Rejected:
+  - 板を行 B6 の実装の 6 つ目まで待つ（その間、IconButton と CommandBar と PageStack のツールチップが読めない。問い 1）
+  - アプリに板を付ける公開の口を持たない（アプリのツールチップだけがテーマの見た目にならない。WinUI と Fluent v9 は持つ。問い 2）
+  - ポップアップの土台に文字の色を付けない（アプリの中身が色を持たない時、暗いテーマで黒い文字になる。Fluent v9 のポータルと違う。問い 3）
+  - ポップアップの文字の色を、アンカーの解決した文字の色から引き継ぐ（塗りのボタンのツールチップが白い文字になる。Q1）
+  - 板だけを返す `Fluent.TooltipFrame` を公開し、アプリが Primitives の `Tooltip` に渡す（呼ぶたびに 2 つを組み合わせる手間が残る）、または拡張の `x.FluentTooltip`（拡張の `Tooltip` は Primitives の名前とぶつかり、別の名前は WinUI と Fluent v9 の名前から外れる）（Q2）
+  - Fluent v9 の `inverted` の見た目を `TooltipAppearance` で持つ（WinUI の ToolTip には無い。Q3）
 ---
 
 ## タッチとペン

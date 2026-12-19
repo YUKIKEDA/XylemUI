@@ -166,7 +166,7 @@ internal sealed class WindowCore : IDisposable
         _settings.Changed += _onSettingsChanged;
 
         // The root wrapper tells the surface its values from Mount on (design §13.2, "根の箱" and "題名の棒").
-        Surface.Bind(Frames.SetClearColor, window.SetDarkTitleBar, window.UsesMica);
+        Surface.Bind(Frames.SetClearColor, window.SetDarkTitleBar, Frames.SetPopupText, window.UsesMica);
     }
 
     /// <summary>
@@ -358,7 +358,7 @@ internal sealed class WindowCore : IDisposable
         _settings.Changed -= _onSettingsChanged;
 
         // An app may keep the surface and the controls past its window: what they are told then reaches no window that closed.
-        Surface.Bind(null, null, Surface.UsesMica);
+        Surface.Bind(null, null, null, Surface.UsesMica);
         Controls?.Unbind();
         if (!_rootScope.IsNone && Scope.IsAlive(_rootScope))
         {
