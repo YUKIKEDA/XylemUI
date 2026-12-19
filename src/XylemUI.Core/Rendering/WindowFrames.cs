@@ -382,6 +382,7 @@ internal sealed partial class WindowFrames
         }
 
         _scale = scale;
+        _tree.Scale = scale;
         Invalidation.NotifyWindowResized(_tree, _root, size);
         _tree.Popups.ResizeAll(size);
         RunFrame();

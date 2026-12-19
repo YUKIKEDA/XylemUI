@@ -1563,6 +1563,28 @@ Rejected:
   - TreeDataGrid の `SetColumnWidth(int, GridLength)` と `ActualWidth`（`IColumns.cs` 60 行目、`IColumn.cs` 16・34 行目）。`ActualWidth` は比率などを解いた後の幅で、画素の幅だけを持つ Core には当たるものがない
   - Avalonia と WinUI の DesiredSize に揃えた `DesiredWidth`
 
+Decision（行 B4 の実装の 3 つ目（Core のスナップ）の問い 52〜58。2026-12-19 にオーナーがすべて推奨のとおりに決定。記録は Issue #1095 のコメント https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7857471337 。記録に無かった細部は、2026-12-19 に PR #1420 の (a)〜(e) でオーナーがすべて推奨のとおりに決定。記録は https://github.com/YUKIKEDA/XylemUI/pull/1420#issuecomment-7861889727 ）:
+  `ScrollSnap` の箱は、スクロールするすべての軸で、間隔の倍数と範囲の端に止まる（問い 58）。ホイールの 1 ノッチはその向きの次の境目へアニメーションなしで跳び（問い 52）、同じ向きのホイールは前のホイールから 200 ms 以内なら動かさずに受け取る（問い 53）。タッチとタッチパッドで離した時は、多くても 1 ページを、§7 の流す条件で向きを決めて、Flutter の既定のばねで動く（問い 54・55）。キーの 1 行と 1 ページは次の境目へ跳び、スクロールバーのつまみは離した時に近い方の境目へ跳ぶ。アプリと BringIntoView は揃えない（問い 56）。間隔が null の軸は、見える大きさが変わってもページの番号を保つ（問い 57）。形は §3.4.1「スナップ」にある。
+  PR #1420 の (a)〜(e): 支援技術の 1 行と 1 ページ、スクロールバーの矢印と溝の 1 歩も次の境目へ跳び、支援技術の SetScrollOffset とドラッグ中の端の自動スクロールは揃えない。ばねは、ホイール、キー、押下、BringIntoView で止まり、押下はばねを捕まえ、`CaptureLost` では近い方の境目へ動く。次の境目は今の位置から物理の 1 画素（$1/s$ 論理画素。ばねが止まる距離と同じ）より先の境目にする。見える大きさが 0 の間は、ページの番号を覚えておく（Flutter の `_cachedPage`）。§13.1「測ること」の 9 では、ページを作るフレームに `VirtualFor` の 1 ページ分だけの割り当てを認め、スナップが足す割り当ては 0 にする。
+
+Reason:
+  FlipView のページは、ホイールでもタッチでも 1 枚ずつめくれる。WinUI の FlipView はホイールの 1 回で 1 ページめくり（microsoft-ui-xaml 3f2cbed9 の `dxaml/xcp/dxaml/lib/FlipView_Partial.cpp` 717〜728 行目）、ScrollPresenter はホイールのような impulse の慣性で今の点を飛ばして隣へ進む（`controls/dev/ScrollPresenter/SnapPoint.cpp` 624〜676 行目）。Avalonia 12.1.4 もホイールを向きの次の点へ送る（`src/Avalonia.Controls/Presenters/ScrollContentPresenter.cs` 791・1055〜1056・1078〜1079 行目）。離した時の形は Flutter 3.47.8 の `PageScrollPhysics`（`packages/flutter/lib/src/widgets/page_view.dart` 590〜620 行目）と WinUI の `MandatorySingle`（`controls/dev/CommonStyles/FlipView_themeresources.xaml` 94・297 行目）で、閾値は Core がもう持つ流す条件にそろえ、閾値を 2 つ持たない。
+
+Rejected（問い 52〜58）:
+  - ホイールの量だけ動かしてから近い境目に丸める（Flutter の形。`widgets/scroll_position_with_single_context.dart` 210〜236 行目の `pointerScroll` が `goBallistic(0)` を呼び、`page_view.dart` 590〜598 行目が丸める）（1 ノッチの 100 論理画素は、幅が 200 を超えるページで元のページへ戻り、ホイールでめくれない。問い 52 (B)）
+  - ホイールのたびに次の境目へ動く（Avalonia の形、`ScrollContentPresenter.cs` 791 行目）（ホイールのメッセージで来るタッチパッドのひと払いが、何十ページも飛ぶ。問い 53 (B)）
+  - ホイールの量を溜め、半ページを越えたら動く（比べた中に無い形で、マウスの 1 ノッチが幅の広いページをめくれない。問い 53 (C)）
+  - 慣性の止まる位置に近い境目へ動き、何ページも飛べる（Avalonia の形、`ScrollContentPresenter.cs` 655〜671・699〜731 行目。指を離した時は 693 行目でアニメーションなしで跳ぶ）（FlipView の 1 枚ずつめくる動きにならない。問い 54 (B)）
+  - 閾値を Flutter の許容 $1/(0.05 \cdot s)$ か Avalonia の 800 にする（Core の流す条件と別の閾値ができ、流れる箱とスナップの箱で同じ払いの扱いが変わる。問い 55 (B)・(C)）
+  - ホイールとパンだけを揃える（キーの PageDown（見える大きさの 0.8 倍）とスクロールバーで、境目の途中に止まる。問い 56 (B)）。すべての動きを揃える（WinUI の `ScrollTo` の既定、`controls/dev/ScrollPresenter/ScrollingScrollOptions.h` 22 行目）（アプリの `ScrollTo` と、フォーカスの見せる動きで、頼んだ位置へ行かない。問い 56 (C)）
+  - 見える大きさが変わっても位置を保つ（窓の大きさを変えると、次のスクロールまでページの境目の途中に止まる。Flutter は `_PagePosition.applyViewportDimension`（`page_view.dart` 468〜493 行目）でページを保つ。問い 57 (B)）
+  - 軸ごとに揃えるかを選ぶ（Avalonia の `HorizontalSnapPointsType`・`VerticalSnapPointsType`、`ScrollContentPresenter.cs` 56〜63 行目）（3 巡目の 13 で決めた口 `ScrollSnap(float? interval)` は軸を受けない。問い 58）
+  - 支援技術の 1 歩とスクロールバーの矢印と溝を揃えない（WinUI の ScrollPresenter の支援技術、`controls/dev/ScrollPresenter/ScrollPresenter.cpp` 146〜154 行目の `SnapPointsMode::Ignore`。Avalonia は `SnapOffset` をジェスチャとホイールからだけ呼ぶ、`ScrollContentPresenter.cs` 693・731・791 行目）（スクリーンリーダーとスクロールバーの 1 歩が、ページの途中で止まる。PR #1420 の (a)）。歩いた後に近い境目へ丸める（Flutter の形、`widgets/scrollbar.dart` 1883〜1887 行目、`widgets/page_view.dart` 590〜598 行目）（矢印の 50 論理画素が、幅 100 を超えるページで元のページへ戻る。PR #1420 の (a)）
+  - 押した瞬間に近い境目へアニメーションなしで跳んでからドラッグに入る（Avalonia の形、`Avalonia.Base/Input/GestureRecognizers/ScrollGestureRecognizer.cs` 157〜167・243〜260 行目と `ScrollContentPresenter.cs` 688〜693 行目）（指の下のページが、置いた時に跳ぶ。§7 の流す動きの受け止め方と規則が 2 つになる。PR #1420 の (b)）
+  - 境目にいるとみなす余裕を 0.5 論理画素に固定する、または持たない（Avalonia は持たず、WinUI は 0.00001、`SnapPoint.h` 117 行目）（固定の値は倍率で物理の画素との関係が変わり、ばねの止まる距離と 2 つの許容値になる。持たないと、float の誤差で境目のわずか手前に残った箱が、1 ノッチでわずかしか動かない。PR #1420 の (c)）
+  - 見える大きさが 0 の間はページを覚えない（窓の最小化やパネルを畳んだ後に、ページの途中で戻る。Flutter の `_cachedPage`、`page_view.dart` 478〜488 行目、WinUI の FlipView の `SetOffsetToSelectedIndex`、Avalonia の Carousel の `SelectedIndex` は、どれもページを保つ。PR #1420 の (d)）
+  - 測ること 9 で、ページを作るフレームの割り当てに上限を決めない、または例外を設けず 0 にする（上限が無いと、スナップが足す割り当てが 0 だと確かめられない。ページを作る費用は `VirtualFor` 自身のもので、スナップの行の受け入れではない。PR #1420 の (e)）
+
 ---
 
 ## 編集できる表（行 DG1）
