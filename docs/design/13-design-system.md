@@ -1434,7 +1434,7 @@ public sealed class VirtualListState
 public static Element ScrollSnap(this Element box, float? interval = null);   // null は見える大きさ（3 巡目の 13 で決定）
 
 // 列の仮想化（PR #1393）。型と作り方、Range、PositionOf、TotalWidth、VirtualCells は問い 1〜5 で決定。ScrollAxis の名前と値は問い 6 で決定。
-// Count、SetWidths、SetWidth、WidthOf、MeasuredWidth の名前と、NaN の扱いは提案（オーナーの確認待ち）
+// Count、SetWidths、SetWidth、WidthOf、MeasuredWidth の名前と NaN の扱いは、マージの後にオーナーが決定（Issue #1095 のコメント 7859062223）
 public sealed class VirtualColumns
 {
     public VirtualColumns(VirtualListState list);          // 縦の一覧の状態。今の Scope の Effect で範囲を引く
@@ -1455,11 +1455,11 @@ public static Element VirtualCells<TColumn, TColumnKey>(this Element row, Virtua
 
 - 列の仮想化の Core の形は、表が持つ列の範囲を各行のセルの入れ物が読む TreeDataGrid の形である（3 巡目の 11 で決定、[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7457329843)）。型は実装の 2 つ目（PR #1393）が問い、2026-12-19 にオーナーが 6 つの問いすべてを推奨の (A) に決めた（[PR #1393 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1393#issuecomment-7845408190)。下のコードの塊と、`docs/design-decisions.md`「一覧とデータの組の細部（行 B4）」）
   - **列の範囲（問い 1）:** Core の公開の型 `VirtualColumns` が持つ。表が作り、`VirtualFor` の箱の `ScrollState` の横の位置と見える幅を読む Effect を 1 つ持つ。列の幅は Fenwick 木に持ち、範囲は表で 1 回だけ引く。範囲が変わらない横のスクロールでは何も書かず、行の Effect も layout も走らない
-  - **セルの入れ物（問い 2）:** `row.VirtualCells(columns, items, key, render)` である。行の中は `For` と同じく列のキーでセルを見分け、項目の並びのうち範囲の中の列だけを渡す。範囲が動くと、入ってきた列のセルだけを作り、出た列のセルを捨て、残る列のセルはそのまま残す。行の layout（`LayoutAlgorithm.Cells`）は、k 番目のセルを範囲の始めから k 番目の列の始めに、列の幅で置き、セルの高さは行の内容の高さにする。行の幅は全部の列の幅の和、高さは最も高いセルである。layout の置き方と、行の幅と高さの決め方は提案である（オーナーの確認待ち）
-  - **幅と「中身に合わせる」（問い 3）:** Core は画素の幅だけを受ける。layout はセルを置いた後、各セルを内容の大きさで測り、layout の後の batch で、列ごとの最大を書く。値が変わった時だけ読み手が走る。次は提案である（オーナーの確認待ち）: 口の名前（`SetWidths`・`SetWidth`・`WidthOf`・`Count`・`MeasuredWidth`）、測る幅にセルの余白を含めること、作ったセルが無い列を NaN にすること、隠れたセルは測らないこと
+  - **セルの入れ物（問い 2）:** `row.VirtualCells(columns, items, key, render)` である。行の中は `For` と同じく列のキーでセルを見分け、項目の並びのうち範囲の中の列だけを渡す。範囲が動くと、入ってきた列のセルだけを作り、出た列のセルを捨て、残る列のセルはそのまま残す。行の layout（`LayoutAlgorithm.Cells`）は、k 番目のセルを範囲の始めから k 番目の列の始めに、列の幅で置き、セルの高さは行の内容の高さにする。行の幅は全部の列の幅の和に行の padding を足した値、高さは最も高いセルである。layout の置き方と、行の幅と高さの決め方は、#1393 のマージの後にオーナーが決定（[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7859062223)。Flutter の表と TreeDataGrid に揃える）
+  - **幅と「中身に合わせる」（問い 3）:** Core は画素の幅だけを受ける。layout はセルを置いた後、各セルを内容の大きさで測り、layout の後の batch で、列ごとの最大を書く。値が変わった時だけ読み手が走る。#1393 のマージの後にオーナーが決定したこと（[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7859062223)）: 口の名前は `SetWidths`・`SetWidth`・`WidthOf`・`Count`・`MeasuredWidth` にする。測る幅にセルの margin を含める（Avalonia と WinUI の DesiredSize に揃える）。作ったセルが無い列は NaN にする（TreeDataGrid の測る前の列の幅に揃える）。隠れたセルは幅 0 を測ったことにし、全部のセルが隠れた列は 0 になる（Avalonia の見えない要素の DesiredSize と、Flutter の Offstage に揃える）
   - **前後に作る長さ（問い 4）:** 箱の `VirtualOptions.CacheExtent` を使う
   - **見出しの行（問い 5）:** 箱の外の見出しの行も、同じ `VirtualColumns` で `VirtualCells` を使い、本体と同じ範囲の列だけを作る
-  - 範囲は、箱の padding の箱の始めからの横の位置で引く。行が padding の分だけ右にずれても、ずれは `CacheExtent` の中に収まる。これは提案である（オーナーの確認待ち）
+  - 範囲は、箱の内容の箱の始め（行が始まる位置。箱の左の padding を引いた位置）からの横の位置で引く。表で 1 回だけ引く形のまま、TreeDataGrid が各 presenter の箱で切った viewport から引くのと同じく、padding の分のずれを持たない。#1393 のマージの後にオーナーが決定（[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7859062223)）
   - 行 V2D は、この行の実装の 2 つ目が入れる交差軸のスクロールと列の仮想化の上に、編集できる表（行 DG1）と予定表（行 SC1）に要る残り（作る範囲の外のセルへのフォーカス、列の固定の区画）を足す行にする。2 つの形の比べは、この行の実装の 7 つ目（10 万行 × 100 列）が測る（3 巡目の 22 で決定）
 
 ```csharp

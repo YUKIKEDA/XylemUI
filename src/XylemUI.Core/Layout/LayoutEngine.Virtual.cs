@@ -101,6 +101,13 @@ internal static partial class LayoutEngine
         }
 
         float startMain = horizontal ? border.Left + padding.Left : border.Top + padding.Top;
+
+        // The columns of the rows count their positions from the content box's start (the owner's decision of Issue #1095).
+        if (!horizontal && tree.ScrollStateOf(handle) is { } scroll)
+        {
+            scroll.RowsStartX = padding.Left;
+        }
+
         float startCross = horizontal ? content.Top : content.Left;
         for (NodeHandle child = firstChild; !child.IsNone; child = tree.Nodes.GetRef(child).NextSibling)
         {
