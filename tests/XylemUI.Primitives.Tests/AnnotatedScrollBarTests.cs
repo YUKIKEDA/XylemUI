@@ -522,6 +522,58 @@ public sealed class AnnotatedScrollBarTests
     }
 
     /// <summary>
+    /// On a container that snaps (design §3.4.1, "スナップ", question 56), the bar asks Scrolling for the border an arrow goes to,
+    /// and a refusal keeps the position.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The scene with arrows 12 high, its view given a snap of no interval (borders every 200; largest position 600), and a
+    ///   Scrolling that refuses until it is told.
+    ///
+    /// Steps:
+    /// - Press and release the end arrow; read what was asked and the position. Let Scrolling accept; press and release it again;
+    ///   read the same.
+    ///
+    /// Expected:
+    /// - Asked (200, ArrowEnd), not the arrow's 25, and the position 0. Then (200, ArrowEnd) again, and the position 200.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Scrolling_OnASnappingView_IsAskedForTheBorder()
+    {
+        var asked = new List<(double, AnnotatedScrollBarScrollKind)>();
+        bool accept = false;
+        await using Scene scene = await Scene.StartAsync(
+            new()
+            {
+                Bar = Arrows(),
+                Scrolling = (at, kind) =>
+                {
+                    asked.Add((at, kind));
+                    return accept;
+                },
+            },
+            snap: true
+        );
+
+        scene.App.Pointer.Move(250, 194);
+        scene.App.Pointer.Down();
+        scene.App.Pointer.Up();
+        _ = scene.App.PumpAndSettle();
+        (double, AnnotatedScrollBarScrollKind)[] refused = [.. asked];
+        float kept = scene.Position;
+        accept = true;
+        scene.App.Pointer.Down();
+        scene.App.Pointer.Up();
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal([(200, AnnotatedScrollBarScrollKind.ArrowEnd)], refused);
+        Assert.Equal(0, kept);
+        Assert.Equal((200, AnnotatedScrollBarScrollKind.ArrowEnd), asked[^1]);
+        Assert.Equal(200, scene.Position);
+    }
+
+    /// <summary>
     /// After a press or a drag the options refused, the ghost does not show until the pointer leaves the bar or presses again
     /// (design §13.1, "The shape of the annotated scroll bar", items 7 and 12).
     /// </summary>
@@ -1161,7 +1213,12 @@ public sealed class AnnotatedScrollBarTests
             }
         }
 
-        public static async Task<Scene> StartAsync(AnnotatedScrollBarOptions options, bool horizontal = false, string locale = "en-US")
+        public static async Task<Scene> StartAsync(
+            AnnotatedScrollBarOptions options,
+            bool horizontal = false,
+            string locale = "en-US",
+            bool snap = false
+        )
         {
             var scene = new Scene { Horizontal = horizontal, Locale = Signal.Create(XylemUI.Locale.Parse(locale)) };
             bool looked = false;
@@ -1195,6 +1252,11 @@ public sealed class AnnotatedScrollBarTests
                     }
 
                     Element content = ScrollView(Box().Height(800), scene.State).Width(200).Height(200);
+                    if (snap)
+                    {
+                        _ = content.ScrollSnap();
+                    }
+
                     return scene.Root = Row(content, scene.Bar = AnnotatedScrollBar(scene.State, orientation, made)).Height(200);
                 }));
             _ = scene.App.PumpAndSettle();

@@ -91,6 +91,8 @@
 //   columnview                 no window: a column view of 100 roots, 10,000 children, and 100,000 leaves: the arrows' steps in a
 //                              column, with and without a column made again, Right and Left across columns, and the scroll across,
 //                              timed by stage, with their bytes (row B4, ColumnViewCost.cs)
+//   flipview                   no window: a box of 1,000 pages that snaps: each frame of a swipe's spring to the next page and
+//                              back, and of a wheel's notch, timed, with their bytes and the pages made (row B4, FlipViewCost.cs)
 //   menu                       a 10-item menu over the todo sample: the frame that opens it, and its key and hover frames (row P02d)
 //   menubar                    a 5-item menu bar over the todo sample: the frames that select it, move in it, open a menu, and switch menus (row P02d3)
 //   dialog                     a confirm dialog over 1,000 buttons: the frame that opens it, its steady, Tab, and motion frames, and ConfirmAsync (row B7)
@@ -117,7 +119,8 @@
 //                              the keystrokes' accessibility stage in a hidden window's tree; with --a11y-tree, in the tree alone
 //   dragdrop                   a drag over the todo sample's rows: the frame of each move that changes the drop target (row DD1)
 //   hovercard                  a hover card over the todo sample: a move over its anchor and over it, with it open (row B7)
-//   tooltip                    a tooltip over the todo sample: the frame that shows it, and a move with it shown (row P02d2)
+//   tooltip [fluent]           a tooltip over the todo sample: the frame that shows it, with its bytes, and a move with it shown
+//                              (row P02d2); with fluent, Fluent's tooltip on its board under the theme (row B6, TooltipCost.cs)
 //   popup-kinds                1,000 buttons with a standard popup and one that takes no focus of 10 nodes: the frames that open and
 //                              close each, hover and Tab with it open, and Tab, Esc, and F6 into and out of it (row PP1, PopupKindCost.cs)
 //   toast                      1,000 buttons and a toast host: the frames that show and close a toast, by stage, with their bytes,
@@ -372,6 +375,7 @@ return SceneErrors.Finish(
         "listbox" => ListBoxCost.Run(accessibility: args.Contains("--a11y")),
         "tree" => args.Length > 1 ? TreeCost.Run(args[1], Number(2, 1)) : TreeCost.Run(),
         "columnview" => ColumnViewCost.Run(),
+        "flipview" => FlipViewCost.Run(),
         "dialog" => args.Length > 2 && args[1] == "--count" ? DialogCost.Count(args[2], Number(3, 1_000)) : DialogCost.Run(),
         "prompt" => args.Length > 2 && args[1] == "--count" ? PromptCost.Count(args[2], Number(3, 1_000)) : PromptCost.Run(),
         "datepicker" => args.Length > 1 && args[1] == "--close-parts" ? DatePickerCost.CloseParts(Number(2, 1_000))
@@ -387,7 +391,7 @@ return SceneErrors.Finish(
         "readers" => ReaderCost.Run(),
         "menubar" => MenuBarCost.Run(),
         "dragdrop" => DragDropCost.Run(),
-        "tooltip" => TooltipCost.Run(),
+        "tooltip" => TooltipCost.Run(args.Length > 1 && args[1] == "fluent"),
         "hovercard" => HoverCardCost.Run(),
         "popup-kinds" => PopupKindCost.Run(),
         "toast" => ToastCost.Run(),

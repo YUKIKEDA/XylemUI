@@ -2,8 +2,9 @@ namespace XylemUI;
 
 /// <summary>
 /// What a window's root wrapper tells the host about the window itself (design §13.2, "根の箱" and "題名の棒"): the color the host
-/// paints behind the tree, and whether the title bar is dark. Each window has one, which it provides at its root under
-/// <see cref="Current"/>; a part of the tree that provides another theme does not reach it.
+/// paints behind the tree, whether the title bar is dark, and the color the text of the popups starts from. Each window has one,
+/// which it provides at its root under <see cref="Current"/>; a part of the tree that provides another theme does not reach it, so
+/// the popups opened from such a part start from the window's color of text, not that part's.
 /// </summary>
 /// <remarks>
 /// The window core paints a value that differs from the last one: the color behind the tree from the next frame on, and the title
@@ -15,6 +16,7 @@ public sealed class WindowSurface
 {
     private Action<Color>? _paintBackdrop;
     private Action<bool>? _paintTitleBar;
+    private Action<Color>? _paintForeground;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="WindowSurface"/> class, which has been given no value and paints nothing.
@@ -36,6 +38,11 @@ public sealed class WindowSurface
     /// Gets the value set last with <see cref="SetDarkTitleBar"/> whose call returned; <see langword="null"/> before the first.
     /// </summary>
     internal bool? DarkTitleBar { get; private set; }
+
+    /// <summary>
+    /// Gets the color set last with <see cref="SetForeground"/> whose call returned; <see langword="null"/> before the first.
+    /// </summary>
+    internal Color? Foreground { get; private set; }
 
     /// <summary>
     /// Gets a value indicating whether the window shows the OS's Mica material behind its tree (design §6.0.2, "テーマに知らせる"): the window was
@@ -78,16 +85,37 @@ public sealed class WindowSurface
     }
 
     /// <summary>
+    /// Tells the host the color the text of each popup starts from (design §7.3, "Display lists"; §13.2, "根の箱"): the theme's color
+    /// of text, which the root box gives the window's tree, so that a popup's content that sets none is drawn in it, as Fluent v9's
+    /// portal takes the provider's class (react-portal, usePortalMountNode.ts, line 255). Before the first call, a popup's text
+    /// starts from black.
+    /// </summary>
+    /// <param name="color">The color.</param>
+    /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
+    [UiThreadOnly]
+    public void SetForeground(Color color)
+    {
+        UiThread.VerifyAccess();
+        if (Foreground != color)
+        {
+            _paintForeground?.Invoke(color);
+            Foreground = color;
+        }
+    }
+
+    /// <summary>
     /// Sets what paints a value that differs from the last one: the window core binds its frames and its window when it connects,
     /// and takes them back when its root is disposed.
     /// </summary>
     /// <param name="paintBackdrop">What paints the color behind the tree; <see langword="null"/> for nothing.</param>
     /// <param name="paintTitleBar">What makes the title bar dark or light; <see langword="null"/> for nothing.</param>
+    /// <param name="paintForeground">What gives the popups the color their text starts from; <see langword="null"/> for nothing.</param>
     /// <param name="usesMica">Whether the window shows the OS's Mica material behind its tree.</param>
-    internal void Bind(Action<Color>? paintBackdrop, Action<bool>? paintTitleBar, bool usesMica)
+    internal void Bind(Action<Color>? paintBackdrop, Action<bool>? paintTitleBar, Action<Color>? paintForeground, bool usesMica)
     {
         _paintBackdrop = paintBackdrop;
         _paintTitleBar = paintTitleBar;
+        _paintForeground = paintForeground;
         UsesMica = usesMica;
     }
 }

@@ -44,7 +44,7 @@ public sealed class FluentFlyoutTests
             () =>
             {
                 theme = FluentTheme.UseForControl();
-                return Box().Width(100).Height(30).Flyout(open, () => content = Box().Width(80).Height(40));
+                return Fluent.Flyout(Box().Width(100).Height(30), open, () => content = Box().Width(80).Height(40));
             },
             Options(variant == ThemeVariant.Light ? Light : HighContrast)
         );
@@ -129,7 +129,7 @@ public sealed class FluentFlyoutTests
         await using HeadlessApp app = await HeadlessApp.StartAsync(
             () =>
             {
-                Element anchor = Box().Width(100).Height(30).Flyout(open, () => content = Box().Width(80).Height(40));
+                Element anchor = Fluent.Flyout(Box().Width(100).Height(30), open, () => content = Box().Width(80).Height(40));
                 return atBottom ? Column(Box().Height(170), anchor) : anchor;
             },
             Options(Light) with
@@ -182,15 +182,13 @@ public sealed class FluentFlyoutTests
         Element content = default;
         await using HeadlessApp app = await HeadlessApp.StartAsync(
             () =>
-                Box()
-                    .Width(100)
-                    .Height(30)
-                    .Popconfirm(
-                        open,
-                        () => content = Box().Width(160).Height(20),
-                        [new DialogButton<bool>("Delete", true) { IsDefault = true }, new("Cancel", false, DialogButtonKind.Cancel)],
-                        _ => { }
-                    ),
+                Fluent.Popconfirm(
+                    Box().Width(100).Height(30),
+                    open,
+                    () => content = Box().Width(160).Height(20),
+                    [new DialogButton<bool>("Delete", true) { IsDefault = true }, new("Cancel", false, DialogButtonKind.Cancel)],
+                    _ => { }
+                ),
             Options(Light)
         );
         open.Set(true);
@@ -237,7 +235,7 @@ public sealed class FluentFlyoutTests
     {
         Element content = default;
         await using HeadlessApp app = await HeadlessApp.StartAsync(
-            () => Box().Width(100).Height(30).HoverCard(() => content = Box().Width(80).Height(40)),
+            () => Fluent.HoverCard(Box().Width(100).Height(30), () => content = Box().Width(80).Height(40)),
             Options(Light)
         );
         _ = app.PumpAndSettle();
@@ -298,9 +296,9 @@ public sealed class FluentFlyoutTests
         await using HeadlessApp app = await HeadlessApp.StartAsync(
             () =>
                 Column(
-                    Box().Width(120).Height(32).Flyout(open, () => Elements.Text("Saved to OneDrive")),
+                    Fluent.Flyout(Box().Width(120).Height(32), open, () => Elements.Text("Saved to OneDrive")),
                     Box().Height(60),
-                    Box().Width(120).Height(32).HoverCard(() => Elements.Text("Ada Lovelace"))
+                    Fluent.HoverCard(Box().Width(120).Height(32), () => Elements.Text("Ada Lovelace"))
                 ),
             Options(os) with
             {
