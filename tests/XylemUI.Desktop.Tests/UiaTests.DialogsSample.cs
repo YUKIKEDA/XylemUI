@@ -1,5 +1,6 @@
 using System.Windows.Automation;
 using TerraFX.Interop.Windows;
+using XylemUI.Platform.Windows;
 using XylemUI.Primitives;
 using XylemUI.Theme.Fluent;
 using static XylemUI.Elements;
@@ -24,8 +25,10 @@ public sealed partial class UiaTests
     ///   of "Ada Lovelace".
     ///
     /// Steps:
-    /// - Open the part (the hover card, without its open delay, by the keyboard's focus on its anchor, WCAG 2.2's 1.4.13, and running the loop until it opens); on the client's
-    ///   thread, read the window's tree as Narrator walks it, and each Window under it: its name, FullDescription, and IsModal.
+    /// - Make the window under the loop's context, as XylemApp.Run makes the sample's. Open the part (the hover card by the keyboard's
+    ///   focus on its anchor, WCAG 2.2's 1.4.13, running the loop until its open delay of 400 ms has passed and it opens); on the
+    ///   client's thread, read the window's tree as Narrator walks it, each Window under it (its name, FullDescription, and
+    ///   IsModal), and the names of the texts in it.
     ///
     /// Expected:
     /// - The dialog: a modal Window "Rename the file" described "The file report.txt gets the new name.", with the buttons "Rename"
@@ -34,7 +37,7 @@ public sealed partial class UiaTests
     ///   message: described "The file report.txt is saved.", with "OK". The prompt: a modal Window "Rename" with no description, an
     ///   edit box named by its message, "OK", and "キャンセル". The drawer: a modal Window "Settings" with the button "Close". The
     ///   flyout: "Open folder". The popconfirm: "Remove" and "Cancel". The about dialog: a modal Window named "Dialogs について"
-    ///   with "閉じる". The hover card: "Mathematician". Every line is recorded in the test's output, for the words of the check.
+    ///   with "閉じる". The hover card: the text "Mathematician". Every line is recorded in the test's output, for the words of the check.
     /// </remarks>
     /// <param name="part">The part to open.</param>
     [Theory]
@@ -55,6 +58,11 @@ public sealed partial class UiaTests
         ui.Invoke(() =>
         {
             TestRootWrapper.Inner = FluentRoot.Wrap;
+
+            // The window is made under the loop's context, as XylemApp.Run makes the sample's (Win32PlatformApp): the hover card's
+            // open delay posts its end to the context it was made under, and the loop runs only its own.
+            SynchronizationContext? session = SynchronizationContext.Current;
+            SynchronizationContext.SetSynchronizationContext(Win32MessageLoop.Dispatcher.SynchronizationContext);
             try
             {
                 var sample = new DialogsSampleTree(part);
@@ -70,7 +78,7 @@ public sealed partial class UiaTests
                 sample.Open(window);
                 RunAccessibilityStage(window);
                 HWND hwnd = window.Window.Hwnd;
-                (string[] read, string[] windows) = ReadByUia(() =>
+                (string[] read, string[] windows, string[] texts) = ReadByUia(() =>
                 {
                     using var client = new UiaComClient((nint)hwnd);
                     AutomationElement root = AutomationElement.FromHandle((nint)hwnd);
@@ -89,7 +97,19 @@ public sealed partial class UiaTests
                         found.Add($"{name} | {client.ReadByName(name, FullDescriptionId)} | modal:{modal} ({dialog.Current.LocalizedControlType})");
                     }
 
-                    return (lines.Zip(kinds, static (line, kind) => $"{line}  ({kind})").ToArray(), found.ToArray());
+                    // The walk leaves out texts that hold nothing; Narrator reads them as it reads through the window.
+                    var words = new List<string>();
+                    foreach (
+                        AutomationElement text in root.FindAll(
+                            TreeScope.Descendants,
+                            new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Text)
+                        )
+                    )
+                    {
+                        words.Add(text.Current.Name);
+                    }
+
+                    return (lines.Zip(kinds, static (line, kind) => $"{line}  ({kind})").ToArray(), found.ToArray(), words.ToArray());
                 });
                 foreach (string line in read)
                 {
@@ -99,6 +119,11 @@ public sealed partial class UiaTests
                 foreach (string line in windows)
                 {
                     output?.WriteLine("Window: " + line);
+                }
+
+                foreach (string line in texts)
+                {
+                    output?.WriteLine("Text: " + line);
                 }
 
                 bool Has(string line) => read.Any(l => l.TrimStart().StartsWith(line + "  (", StringComparison.Ordinal));
@@ -144,12 +169,13 @@ public sealed partial class UiaTests
                         Assert.True(Has("Button 閉じる"));
                         break;
                     default:
-                        Assert.Contains(read, l => l.Contains("Mathematician", StringComparison.Ordinal));
+                        Assert.Contains("Mathematician", texts);
                         break;
                 }
             }
             finally
             {
+                SynchronizationContext.SetSynchronizationContext(session);
                 TestRootWrapper.Inner = null;
             }
         });
@@ -171,12 +197,8 @@ public sealed partial class UiaTests
         {
             _host = Dialogs.Use();
 
-            // The sample's card, opened without its delay: the delay's timer posts to the context the card was made under, which
-            // the window's loop does not run.
-            _card = Fluent.HoverCard(
-                Fluent.Button(Elements.Text("Ada Lovelace"), static () => { }),
-                () => Column(Elements.Text("Ada Lovelace"), Elements.Text("Mathematician")).Gap(4),
-                new HoverCardOptions { OpenDelay = TimeSpan.Zero }
+            _card = Fluent.HoverCard(Fluent.Button(Elements.Text("Ada Lovelace"), static () => { }), () =>
+                Column(Elements.Text("Ada Lovelace"), Elements.Text("Mathematician")).Gap(4)
             );
             return Column(
                     Elements.Text(() => "Last: " + _last.Get()),
