@@ -1,6 +1,8 @@
 using System.Diagnostics;
 using System.Windows.Automation;
+using XylemUI.Primitives;
 using XylemUI.Theme.Fluent;
+using static XylemUI.Elements;
 
 namespace XylemUI.Desktop.Tests;
 
@@ -16,13 +18,14 @@ public sealed partial class UiaTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A hidden window "UIA navigation" on WARP whose locale is Japanese, under the Fluent theme, of samples/Navigation's root:
-    ///   the back button over a page stack of the page 1.
+    /// - A hidden window "UIA navigation" on WARP whose locale is Japanese, under the Fluent theme, of the parts of
+    ///   samples/Navigation as its root makes them: the back button over a page stack of the page 1.
     ///
     /// Steps:
     /// - On the client's thread, read the back button's control type, name, and whether it is enabled, and the control types and
-    ///   names of the buttons; focus Next and invoke it; wait until the focus is on another element, and read its name and the back
-    ///   button's enabled state; invoke the back button; wait until the focus moves again, and read its name. Write the lines with
+    ///   names of the buttons; focus Next and invoke it; wait until the focus is on another element than Next and the window (on
+    ///   which UIA puts it while the page leaves), and read its name and the back button's enabled state; invoke the back button;
+    ///   wait until the focus moves again the same way, and read its name. Write the lines with
     ///   each element's localized control type to the test's output, for the words of the Narrator check.
     ///
     /// Expected:
@@ -40,7 +43,7 @@ public sealed partial class UiaTests
             try
             {
                 using var window = new TestWindow(
-                    global::Navigation.NavigationApp.Root,
+                    NavigationTree,
                     new WindowOptions("UIA navigation", 480, 360)
                     {
                         SupportedLocales = [CldrLocales.En, CldrLocales.Ja],
@@ -63,18 +66,21 @@ public sealed partial class UiaTests
                                 return $"{element.Current.ControlType.ProgrammaticName["ControlType.".Length..]} {name} | Enabled:{element.Current.IsEnabled}  ({element.Current.LocalizedControlType})";
                             }),
                         ];
+
+                    // The name of the element the focus lands on next, other than the one before it and the window: while the page
+                    // shown leaves, its node has given up the focus, and UIA reports the window.
                     string FocusAfter(string before)
                     {
                         var clock = Stopwatch.StartNew();
                         while (clock.Elapsed < TimeSpan.FromSeconds(10))
                         {
                             string name = AutomationElement.FocusedElement.Current.Name;
-                            if (name != before)
+                            if (name != before && name != "UIA navigation")
                             {
                                 return name;
                             }
 
-                            Thread.Sleep(50);
+                            Thread.Sleep(20);
                         }
 
                         return before;
@@ -107,5 +113,32 @@ public sealed partial class UiaTests
                 TestRootWrapper.Inner = null;
             }
         });
+    }
+
+    // The parts of samples/Navigation, as its root makes them: the sample's assembly is not loaded, as its module initializer sets
+    // the windows' root wrapper once in a process.
+    private static Element NavigationTree()
+    {
+        var pages = Signal.Create<IReadOnlyList<int>>([1]);
+        var link = new PageStackLink();
+        return Column(
+                Row(Fluent.BackButton(link), Elements.Text(() => $"Page {pages.Get()[^1]} of 3")).Gap(8).AlignItems(AlignItems.Center),
+                Fluent.PageStack(pages, static n => n, page => NavigationPage(page.Get(), pages), link)
+            )
+            .Gap(12)
+            .Padding(16);
+    }
+
+    private static Element NavigationPage(int number, Signal<IReadOnlyList<int>> pages)
+    {
+        Element own = Fluent.Button(Elements.Text($"Button of page {number}"), static () => { });
+        if (number == 3)
+        {
+            return Column(Elements.Text($"Page {number}"), own, Elements.Text("This is the last page.")).Gap(8).AlignItems(AlignItems.FlexStart);
+        }
+
+        return Column(Elements.Text($"Page {number}"), own, Fluent.Button(Elements.Text("Next"), () => pages.Set([.. pages.Get(), number + 1])))
+            .Gap(8)
+            .AlignItems(AlignItems.FlexStart);
     }
 }
