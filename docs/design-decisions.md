@@ -1563,6 +1563,28 @@ Rejected:
   - TreeDataGrid の `SetColumnWidth(int, GridLength)` と `ActualWidth`（`IColumns.cs` 60 行目、`IColumn.cs` 16・34 行目）。`ActualWidth` は比率などを解いた後の幅で、画素の幅だけを持つ Core には当たるものがない
   - Avalonia と WinUI の DesiredSize に揃えた `DesiredWidth`
 
+Decision（行 B4 の実装の 3 つ目（Core のスナップ）の問い 52〜58。2026-12-19 にオーナーがすべて推奨のとおりに決定。記録は Issue #1095 のコメント https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7857471337 。記録に無かった細部は、2026-12-19 に PR #1420 の (a)〜(e) でオーナーがすべて推奨のとおりに決定。記録は https://github.com/YUKIKEDA/XylemUI/pull/1420#issuecomment-7861889727 ）:
+  `ScrollSnap` の箱は、スクロールするすべての軸で、間隔の倍数と範囲の端に止まる（問い 58）。ホイールの 1 ノッチはその向きの次の境目へアニメーションなしで跳び（問い 52）、同じ向きのホイールは前のホイールから 200 ms 以内なら動かさずに受け取る（問い 53）。タッチとタッチパッドで離した時は、多くても 1 ページを、§7 の流す条件で向きを決めて、Flutter の既定のばねで動く（問い 54・55）。キーの 1 行と 1 ページは次の境目へ跳び、スクロールバーのつまみは離した時に近い方の境目へ跳ぶ。アプリと BringIntoView は揃えない（問い 56）。間隔が null の軸は、見える大きさが変わってもページの番号を保つ（問い 57）。形は §3.4.1「スナップ」にある。
+  PR #1420 の (a)〜(e): 支援技術の 1 行と 1 ページ、スクロールバーの矢印と溝の 1 歩も次の境目へ跳び、支援技術の SetScrollOffset とドラッグ中の端の自動スクロールは揃えない。ばねは、ホイール、キー、押下、BringIntoView で止まり、押下はばねを捕まえ、`CaptureLost` では近い方の境目へ動く。次の境目は今の位置から物理の 1 画素（$1/s$ 論理画素。ばねが止まる距離と同じ）より先の境目にする。見える大きさが 0 の間は、ページの番号を覚えておく（Flutter の `_cachedPage`）。§13.1「測ること」の 9 では、ページを作るフレームに `VirtualFor` の 1 ページ分だけの割り当てを認め、スナップが足す割り当ては 0 にする。
+
+Reason:
+  FlipView のページは、ホイールでもタッチでも 1 枚ずつめくれる。WinUI の FlipView はホイールの 1 回で 1 ページめくり（microsoft-ui-xaml 3f2cbed9 の `dxaml/xcp/dxaml/lib/FlipView_Partial.cpp` 717〜728 行目）、ScrollPresenter はホイールのような impulse の慣性で今の点を飛ばして隣へ進む（`controls/dev/ScrollPresenter/SnapPoint.cpp` 624〜676 行目）。Avalonia 12.1.4 もホイールを向きの次の点へ送る（`src/Avalonia.Controls/Presenters/ScrollContentPresenter.cs` 791・1055〜1056・1078〜1079 行目）。離した時の形は Flutter 3.47.8 の `PageScrollPhysics`（`packages/flutter/lib/src/widgets/page_view.dart` 590〜620 行目）と WinUI の `MandatorySingle`（`controls/dev/CommonStyles/FlipView_themeresources.xaml` 94・297 行目）で、閾値は Core がもう持つ流す条件にそろえ、閾値を 2 つ持たない。
+
+Rejected（問い 52〜58）:
+  - ホイールの量だけ動かしてから近い境目に丸める（Flutter の形。`widgets/scroll_position_with_single_context.dart` 210〜236 行目の `pointerScroll` が `goBallistic(0)` を呼び、`page_view.dart` 590〜598 行目が丸める）（1 ノッチの 100 論理画素は、幅が 200 を超えるページで元のページへ戻り、ホイールでめくれない。問い 52 (B)）
+  - ホイールのたびに次の境目へ動く（Avalonia の形、`ScrollContentPresenter.cs` 791 行目）（ホイールのメッセージで来るタッチパッドのひと払いが、何十ページも飛ぶ。問い 53 (B)）
+  - ホイールの量を溜め、半ページを越えたら動く（比べた中に無い形で、マウスの 1 ノッチが幅の広いページをめくれない。問い 53 (C)）
+  - 慣性の止まる位置に近い境目へ動き、何ページも飛べる（Avalonia の形、`ScrollContentPresenter.cs` 655〜671・699〜731 行目。指を離した時は 693 行目でアニメーションなしで跳ぶ）（FlipView の 1 枚ずつめくる動きにならない。問い 54 (B)）
+  - 閾値を Flutter の許容 $1/(0.05 \cdot s)$ か Avalonia の 800 にする（Core の流す条件と別の閾値ができ、流れる箱とスナップの箱で同じ払いの扱いが変わる。問い 55 (B)・(C)）
+  - ホイールとパンだけを揃える（キーの PageDown（見える大きさの 0.8 倍）とスクロールバーで、境目の途中に止まる。問い 56 (B)）。すべての動きを揃える（WinUI の `ScrollTo` の既定、`controls/dev/ScrollPresenter/ScrollingScrollOptions.h` 22 行目）（アプリの `ScrollTo` と、フォーカスの見せる動きで、頼んだ位置へ行かない。問い 56 (C)）
+  - 見える大きさが変わっても位置を保つ（窓の大きさを変えると、次のスクロールまでページの境目の途中に止まる。Flutter は `_PagePosition.applyViewportDimension`（`page_view.dart` 468〜493 行目）でページを保つ。問い 57 (B)）
+  - 軸ごとに揃えるかを選ぶ（Avalonia の `HorizontalSnapPointsType`・`VerticalSnapPointsType`、`ScrollContentPresenter.cs` 56〜63 行目）（3 巡目の 13 で決めた口 `ScrollSnap(float? interval)` は軸を受けない。問い 58）
+  - 支援技術の 1 歩とスクロールバーの矢印と溝を揃えない（WinUI の ScrollPresenter の支援技術、`controls/dev/ScrollPresenter/ScrollPresenter.cpp` 146〜154 行目の `SnapPointsMode::Ignore`。Avalonia は `SnapOffset` をジェスチャとホイールからだけ呼ぶ、`ScrollContentPresenter.cs` 693・731・791 行目）（スクリーンリーダーとスクロールバーの 1 歩が、ページの途中で止まる。PR #1420 の (a)）。歩いた後に近い境目へ丸める（Flutter の形、`widgets/scrollbar.dart` 1883〜1887 行目、`widgets/page_view.dart` 590〜598 行目）（矢印の 50 論理画素が、幅 100 を超えるページで元のページへ戻る。PR #1420 の (a)）
+  - 押した瞬間に近い境目へアニメーションなしで跳んでからドラッグに入る（Avalonia の形、`Avalonia.Base/Input/GestureRecognizers/ScrollGestureRecognizer.cs` 157〜167・243〜260 行目と `ScrollContentPresenter.cs` 688〜693 行目）（指の下のページが、置いた時に跳ぶ。§7 の流す動きの受け止め方と規則が 2 つになる。PR #1420 の (b)）
+  - 境目にいるとみなす余裕を 0.5 論理画素に固定する、または持たない（Avalonia は持たず、WinUI は 0.00001、`SnapPoint.h` 117 行目）（固定の値は倍率で物理の画素との関係が変わり、ばねの止まる距離と 2 つの許容値になる。持たないと、float の誤差で境目のわずか手前に残った箱が、1 ノッチでわずかしか動かない。PR #1420 の (c)）
+  - 見える大きさが 0 の間はページを覚えない（窓の最小化やパネルを畳んだ後に、ページの途中で戻る。Flutter の `_cachedPage`、`page_view.dart` 478〜488 行目、WinUI の FlipView の `SetOffsetToSelectedIndex`、Avalonia の Carousel の `SelectedIndex` は、どれもページを保つ。PR #1420 の (d)）
+  - 測ること 9 で、ページを作るフレームの割り当てに上限を決めない、または例外を設けず 0 にする（上限が無いと、スナップが足す割り当てが 0 だと確かめられない。ページを作る費用は `VirtualFor` 自身のもので、スナップの行の受け入れではない。PR #1420 の (e)）
+
 ---
 
 ## 編集できる表（行 DG1）
@@ -2017,6 +2039,9 @@ Rejected:
   - 壊す印のボタンを、既定であっても `Primary` にしない（PR #1396 の問い 1 の (c)）（Fluent v9 にも WinUI にも無い規則である。壊す確認で一番害の少ないボタンに最初のフォーカスを置く規則（APG）は、色とは別に働く）
   - `Fluent.Flyout`・`Fluent.HoverCard`・`Fluent.Popconfirm` に大きさ（Fluent v9 の small 12・medium 16・large 20 の余白、`react-popover/library/src/components/PopoverSurface/usePopoverSurfaceStyles.styles.ts` 53〜57 行目）の引数を足す（PR #1396 の問い 2 の (b)）（§13.1 の署名に無い引数を、使うアプリの無いまま持つことになる。余白を変えたいアプリは `content` に書ける）
   - Flyout とホバーカードの面に、入りを逆にした出の動きを足す（PR #1396 の問い 3 の (b)）（Fluent v9 の `PopoverSurfaceMotion` は `exit: []` で、すぐ消す（`react-popover/library/src/components/Popover/PopoverSurfaceMotion.ts` 21〜41 行目）。出典の無い時間と曲線を決めることになる）
+  - Fluent の Popconfirm の本文とボタンの並びの間を置かず、アプリが `content` の中で決める（#1429 のマージ後の問いの (b)、https://github.com/YUKIKEDA/XylemUI/issues/1065#issuecomment-7862942406）（Primitives の Popconfirm の形を使うアプリごとに間が変わり、Fluent のダイアログの本文と並びの間 `DIALOG_GAP` 8 px と揃わない）
+  - Fluent の Popconfirm の本文とボタンの並びの間の出典を、Ant Design の popconfirm の message の `marginXS` 8 px にする（同じ問いの (c)）（値は同じだが、Fluent のテーマの値の出典を Fluent v9 の外に取ることになる。Fluent v9 の中の `react-dialog/library/src/contexts/constants.ts` 4 行目の `DIALOG_GAP` で足りる）
+  - `Fluent.Flyout`・`Fluent.Popconfirm`・`Fluent.HoverCard` を拡張メソッドのままにし、静的な呼び方をドキュメントで案内する、または名前を変える（#1429 のマージ後の問いの (c)・(b)）（前者は Primitives と両方の名前空間を using したファイルで `anchor.Flyout(…)` が CS0121 で曖昧になり、後者は §13.1 の部品の名前が Primitives とテーマで食い違う）
 
 ---
 
@@ -2295,6 +2320,26 @@ Rejected:
   - 操作のボタンで、先に通知を閉じてから操作を走らせる（行 B7 の Popconfirm の順だが、上流の 3 つと逆。問い 3 の (a)）
   - 前の通知が閉じ始めたらすぐ次を出す（2 つが重なって見える時間がある。Flutter と Fluent v9 と違う。問い 4 の (b)）
   - 0 秒をそのまま使う（WinUI の ToolTip の扱い、`dxaml/xcp/dxaml/lib/ToolTipService_Partial.cpp` 449〜458 行目。出た通知がすぐ消える）、または 0 を「自動で閉じない」とみなす（Avalonia の `Expiration` の Zero、`Notifications/Notification.cs` 26 行目。ただしアプリが渡す値で、OS の値ではない）（問い 5 の退けた 2 つの案）
+
+Decision（Fluent のツールチップ。2026-12-19 にオーナーが問い 1〜3 と Q1〜Q3 をすべて推奨のとおりに決定。記録は [Issue #1302 のコメント 7862706560](https://github.com/YUKIKEDA/XylemUI/issues/1302#issuecomment-7862706560) と [7862769005](https://github.com/YUKIKEDA/XylemUI/issues/1302#issuecomment-7862769005)）:
+  Fluent v9 のツールチップの板を、行 B6 の実装の 6 つ目を待たずに別の PR で入れる。Slider の値の吹き出しと AnnotatedScrollBar の説明の板を 1 つにまとめ、IconButton と CommandBar のツールチップをそれで包む。公開の口は静的な `Fluent.Tooltip(Element anchor, Func<Element> content, TooltipOptions?)` と `Fluent.Tooltip(Element anchor, string text, TooltipOptions?)` である。ポップアップの根の文字は、`FluentRoot` が `SetBackdrop` と同じ所で渡す `WindowSurface.SetForeground(Color)` の色から始める。`inverted` の見た目は持たない（設計書 §13.1 の行 B6「Fluent のツールチップ」、§5.0「文字の色」）。
+Reason:
+  PR #1432 の PageStack の見本で、戻るボタンのツールチップが板なしの暗い文字で出た。IconButton が板の無い文字を Primitives の `Tooltip` に渡し、ポップアップの根が黒から始まるためである。WinUI の ToolTip と Fluent v9 の Tooltip（`react-tooltip/library/src/components/Tooltip/useTooltipStyles.styles.ts` 18〜37 行目）は、アプリの中身をテーマの板で包み、中身に文字も要素も受ける（`Tooltip.types.ts` 11〜13 行目）。Fluent v9 のポータルの土台はプロバイダーのクラスを持ち（`react-portal/library/src/components/Portal/usePortalMountNode.ts` 248・255 行目）、ポップアップの文字はテーマの色になる。色を窓に 1 つにするのは、背景の色（`SetBackdrop`）と同じ形で、Core に足す口が 1 つで済むためである。
+Rejected:
+  - 板を行 B6 の実装の 6 つ目まで待つ（その間、IconButton と CommandBar と PageStack のツールチップが読めない。問い 1）
+  - アプリに板を付ける公開の口を持たない（アプリのツールチップだけがテーマの見た目にならない。WinUI と Fluent v9 は持つ。問い 2）
+  - ポップアップの土台に文字の色を付けない（アプリの中身が色を持たない時、暗いテーマで黒い文字になる。Fluent v9 のポータルと違う。問い 3）
+  - ポップアップの文字の色を、アンカーの解決した文字の色から引き継ぐ（塗りのボタンのツールチップが白い文字になる。Q1）
+  - 板だけを返す `Fluent.TooltipFrame` を公開し、アプリが Primitives の `Tooltip` に渡す（呼ぶたびに 2 つを組み合わせる手間が残る）、または拡張の `x.FluentTooltip`（拡張の `Tooltip` は Primitives の名前とぶつかり、別の名前は WinUI と Fluent v9 の名前から外れる）（Q2）
+  - Fluent v9 の `inverted` の見た目を `TooltipAppearance` で持つ（WinUI の ToolTip には無い。Q3）
+
+Decision（Primitives が作るツールチップの板。2026-12-19 にオーナーが (a) に決定。記録は [Issue #1302 のコメント 7863042019](https://github.com/YUKIKEDA/XylemUI/issues/1302#issuecomment-7863042019)）:
+  Primitives に `Primitive.TooltipFrame`（中身を包む関数の Context、既定は null）を足し、`Tooltip` は呼んだ所の値で中身を包む。`FluentRoot.Wrap` が Fluent の板を配る。戻るボタン・コマンドバーの「その他」・タブの帯の閉じるボタンとスクロールのボタンのツールチップも、同じ PR で板に載る（設計書 §13.1「Tooltip・Select・メニューのアクセスキー」の「テーマの見た目」）。
+Reason:
+  Primitives には、板の無い文字で自分のツールチップを作る所が 4 つあり（`PageStack.cs` 115 行目、`CommandBar.cs` 367 行目、`TabStrip.cs` 838・893 行目）、Theme.Fluent からは包めない。WinUI は、ToolTip でない中身をいつもテーマの ToolTip で包む（`dxaml/xcp/dxaml/lib/ToolTipService_Partial.cpp` 537〜571 行目の `ConvertToToolTip`）。
+Rejected:
+  - 部品ごとの options に、ツールチップの中身の口を足す（口が 4 つ増え、アプリが Primitives の `Tooltip` で作るツールチップには効かない。(b)）
+  - この PR では扱わず、行に分ける（症状の元の戻るボタンが直らず、半分の修正になる。(c)）
 ---
 
 ## タッチとペン

@@ -58,6 +58,11 @@ public sealed class ScrollState : IScrollable
     internal NodeHandle Node { get; private set; }
 
     /// <summary>
+    /// Gets a value indicating whether a layout wrote the state's range since it was attached.
+    /// </summary>
+    internal bool HasRange => _hasRange;
+
+    /// <summary>
     /// Gets the scroll position without reading it as a signal, for the layout and the draw stage.
     /// </summary>
     internal Vector2 OffsetValue => _offset.Peek();
@@ -108,6 +113,48 @@ public sealed class ScrollState : IScrollable
         {
             YieldReveal();
         }
+    }
+
+    /// <summary>
+    /// Finds where a scroll bar's arrow or track step takes a snapping container: the next border in the step's direction on each
+    /// axis it moves on (design §3.4.1, "スナップ", question 56). The bar writes the position itself, so that an annotated bar can
+    /// still refuse it.
+    /// </summary>
+    /// <param name="delta">The step.</param>
+    /// <param name="target">The position, when the container snaps.</param>
+    /// <returns><see langword="true"/> when the container snaps; <see langword="false"/> for one that does not, which the caller
+    /// moves by the step itself.</returns>
+    [UiThreadOnly]
+    internal bool TrySnapStep(Vector2 delta, out Vector2 target)
+    {
+        if (Tree?.SnapOf(Node) is not { } snap)
+        {
+            target = default;
+            return false;
+        }
+
+        target = snap.Step(_offset.Peek(), delta, _maxOffset.Peek(), _viewport.Peek(), SnapPoints.SlackFor(Tree.Scale));
+        return true;
+    }
+
+    /// <summary>
+    /// Finds the nearer border on an axis of a snapping container, where a scroll bar goes when its thumb is released (design
+    /// §3.4.1, "スナップ", question 56). The bar writes the position itself, so that an annotated bar can still refuse it.
+    /// </summary>
+    /// <param name="vertical">Whether the axis is the vertical one.</param>
+    /// <param name="target">The position, when the container snaps.</param>
+    /// <returns><see langword="true"/> when the container snaps; otherwise <see langword="false"/>.</returns>
+    [UiThreadOnly]
+    internal bool TrySnapNearest(bool vertical, out Vector2 target)
+    {
+        if (Tree?.SnapOf(Node) is not { } snap)
+        {
+            target = default;
+            return false;
+        }
+
+        target = snap.NearestOf(_offset.Peek(), !vertical, vertical, _maxOffset.Peek(), _viewport.Peek());
+        return true;
     }
 
     /// <summary>

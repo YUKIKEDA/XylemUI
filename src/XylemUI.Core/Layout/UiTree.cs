@@ -176,6 +176,12 @@ internal sealed partial class UiTree
     internal KeyboardRepeat KeyboardRepeat { get; set; } = KeyboardRepeat.Default;
 
     /// <summary>
+    /// Gets or sets the window's scale, from logical to physical pixels, which the window's frames set at each resize; 1 before. A
+    /// scroll bar's step on a snapping container reads it for the snap's slack of one physical pixel (design §3.4.1, "スナップ").
+    /// </summary>
+    internal float Scale { get; set; } = 1;
+
+    /// <summary>
     /// Gets or sets how long the OS shows a notification, which a toast reads when it shows (design §13.1, "Toast"): the window core
     /// sets it when it connects and when the OS's settings change it; <see cref="IPlatformSettings.DefaultMessageDuration"/> before.
     /// </summary>
@@ -238,6 +244,10 @@ internal sealed partial class UiTree
 
     // The scroll states attached to nodes (design §3.4.1): few nodes scroll, so they are kept apart from UiNode.
     private readonly Dictionary<NodeHandle, ScrollState> _scrollStates = [];
+
+    // The snaps of scroll containers (design §3.4.1, "スナップ", row B4): few containers snap, so they are kept apart from UiNode, and
+    // a scroll state attached later leaves them as they are.
+    private readonly Dictionary<NodeHandle, SnapPoints> _snaps = [];
 
     // The layout size states attached to nodes (design §3.4.1, row B5): few nodes have one, so they are kept apart from UiNode too.
     private readonly Dictionary<NodeHandle, LayoutSizeState> _layoutSizeStates = [];
@@ -886,6 +896,32 @@ internal sealed partial class UiTree
         _layoutSizeStates.Count > 0 && _layoutSizeStates.TryGetValue(node, out LayoutSizeState? state) ? state : null;
 
     /// <summary>
+    /// Gives a scroll container a snap, or changes its interval (design §3.4.1, "スナップ").
+    /// </summary>
+    /// <param name="node">The container.</param>
+    /// <param name="interval">The interval in logical pixels, or 0 for the viewport's size on each axis.</param>
+    internal void SetScrollSnap(NodeHandle node, float interval)
+    {
+        UiThread.VerifyAccess();
+        _ = Nodes.GetRef(node);
+        if (_snaps.TryGetValue(node, out SnapPoints? snap))
+        {
+            snap.Interval = interval;
+        }
+        else
+        {
+            _snaps[node] = new SnapPoints(interval);
+        }
+    }
+
+    /// <summary>
+    /// Returns the snap of a scroll container, or <see langword="null"/> for one that does not snap.
+    /// </summary>
+    /// <param name="node">The container.</param>
+    /// <returns>The snap.</returns>
+    internal SnapPoints? SnapOf(NodeHandle node) => _snaps.Count > 0 && _snaps.TryGetValue(node, out SnapPoints? snap) ? snap : null;
+
+    /// <summary>
     /// Returns a node's scroll position, in logical pixels: its state's, or none.
     /// </summary>
     /// <param name="node">The node.</param>
@@ -945,6 +981,13 @@ internal sealed partial class UiTree
         ReactiveRuntime.EnterBatch();
         try
         {
+            // A snapping container whose interval is its viewport keeps its page when the viewport changes, before a virtualized
+            // list writes the position its anchor gives on its own axis (design §3.4.1, "スナップ", question 57).
+            if (_snaps.Count > 0)
+            {
+                KeepSnappedPages();
+            }
+
             // A virtualized list writes the position its anchor gives first, and notes the one its range kept (design §3.4).
             foreach (KeyValuePair<NodeHandle, IVirtualHost> pair in _virtualHosts)
             {
@@ -996,6 +1039,30 @@ internal sealed partial class UiTree
     /// </summary>
     /// <param name="columns">The columns.</param>
     internal void RemoveColumns(VirtualColumns columns) => _ = _columns.Remove(columns);
+
+    // The positions of the snapping containers whose viewport the layout changed, kept on their pages.
+    private void KeepSnappedPages()
+    {
+        foreach (KeyValuePair<NodeHandle, SnapPoints> pair in _snaps)
+        {
+            if (
+                pair.Value.Interval > 0
+                || !Nodes.IsAlive(pair.Key)
+                || !Nodes.GetRef(pair.Key).Layout.WasLaidOut
+                || ScrollStateOf(pair.Key) is not { HasRange: true } state
+            )
+            {
+                continue;
+            }
+
+            Vector2 offset = state.OffsetValue;
+            Vector2 kept = pair.Value.Resized(offset, state.ViewportValue, ViewportOf(pair.Key));
+            if (kept != offset)
+            {
+                _ = state.SetOffset(kept);
+            }
+        }
+    }
 
     // Writes the size of a laid-out node's border box to its state.
     private void PublishLayoutSize(NodeHandle node, LayoutSizeState state)
@@ -3388,6 +3455,11 @@ internal sealed partial class UiTree
         if (_scrollStates.Count > 0 && _scrollStates.Remove(node, out ScrollState? state))
         {
             state.Detach();
+        }
+
+        if (_snaps.Count > 0)
+        {
+            _ = _snaps.Remove(node);
         }
 
         if (_layoutSizeStates.Count > 0 && _layoutSizeStates.Remove(node, out LayoutSizeState? sizeState))

@@ -58,6 +58,9 @@ internal sealed partial class WindowFrames
     private TextRenderingParameters _textRendering;
     private bool _resizing;
 
+    // The color the text of the popups' roots starts from: the theme's (WindowSurface.SetForeground), black until it is told.
+    private Color _popupText = RootText;
+
     // Whether the window is neither hidden nor minimized, and whether a frame was asked for while it was (design §2.11, "Frames of
     // hidden and minimized windows").
     private bool _visible = true;
@@ -379,6 +382,7 @@ internal sealed partial class WindowFrames
         }
 
         _scale = scale;
+        _tree.Scale = scale;
         Invalidation.NotifyWindowResized(_tree, _root, size);
         _tree.Popups.ResizeAll(size);
         RunFrame();
@@ -412,6 +416,20 @@ internal sealed partial class WindowFrames
         if (color != ClearColor)
         {
             ClearColor = color;
+            Invalidation.Invalidate(_tree, _root, ChangeKind.Color);
+        }
+    }
+
+    /// <summary>
+    /// Sets the color the text of each popup's root starts from (<see cref="WindowSurface.SetForeground"/>); another marks the
+    /// window's root to be drawn again, which builds every popup's list with it.
+    /// </summary>
+    /// <param name="color">The color.</param>
+    public void SetPopupText(Color color)
+    {
+        if (color != _popupText)
+        {
+            _popupText = color;
             Invalidation.Invalidate(_tree, _root, ChangeKind.Color);
         }
     }
@@ -462,7 +480,7 @@ internal sealed partial class WindowFrames
         if (main)
         {
             _atlas.BeginFrame();
-            BuildList(_list, _root);
+            BuildList(_list, _root, RootText);
             MainBuilds++;
             built = true;
         }
@@ -474,7 +492,7 @@ internal sealed partial class WindowFrames
             if (main || popup.NeedsBuild)
             {
                 popup.NeedsBuild = false;
-                BuildList(popup.List, popup.Root);
+                BuildList(popup.List, popup.Root, _popupText);
                 built = true;
             }
 
@@ -499,7 +517,7 @@ internal sealed partial class WindowFrames
         return true;
     }
 
-    private void BuildList(DisplayList list, NodeHandle root)
+    private void BuildList(DisplayList list, NodeHandle root, Color text)
     {
         list.Reset(_scale);
         list.Build = ++Builds;
@@ -507,7 +525,7 @@ internal sealed partial class WindowFrames
         IsBuilding = true;
         try
         {
-            DrawNode(root, 0, 0, RootText, hitsOnly: false);
+            DrawNode(root, 0, 0, text, hitsOnly: false);
         }
         finally
         {

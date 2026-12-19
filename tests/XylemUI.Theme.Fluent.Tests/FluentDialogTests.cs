@@ -158,6 +158,61 @@ public sealed class FluentDialogTests
     }
 
     /// <summary>
+    /// A Fluent dialog's button row that turns between a row and a stack as the window crosses 480 allocates nothing, as a resize
+    /// that does not cross (design §13.1, "The dialog and flyout group", "Theme"; zero allocation on the frame path).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app, light, of 800 × 400, with an open Fluent dialog of a box and a Fluent button row of "Save" (the default)
+    ///   and "Cancel"; settled; the window resized across 480 and back once.
+    ///
+    /// Steps:
+    /// - 20 times: resize the window from 490 to 470, then from 470 to 490, settling after each, and count the bytes; resize it
+    ///   from 490 to 495 and from 495 to 490 the same way, and count the bytes.
+    ///
+    /// Expected:
+    /// - The fewest bytes of both are 0; the last crossing left the row in a row.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Dialog_CrossingTheNarrowWindow_AllocatesNothing()
+    {
+        var open = Signal.Create(true);
+        Element row = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () => Fluent.Dialog(open, () => Column(Box().Width(100).Height(40), row = Fluent.DialogButtons(Buttons, _ => { }))),
+            Options(Light) with
+            {
+                Width = 800,
+                Height = 400,
+            }
+        );
+        _ = app.PumpAndSettle();
+        _ = Twice(470, 490);
+
+        long crossing = long.MaxValue;
+        long staying = long.MaxValue;
+        for (int i = 0; i < 20; i++)
+        {
+            crossing = Math.Min(crossing, Twice(470, 490));
+            staying = Math.Min(staying, Twice(495, 490));
+        }
+
+        Assert.Equal((0L, 0L), (staying, crossing));
+        AssertButtonRow(app, row.Node, stacked: false);
+
+        long Twice(float first, float then)
+        {
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            app.Resize(first, 400);
+            _ = app.PumpAndSettle();
+            app.Resize(then, 400);
+            _ = app.PumpAndSettle();
+            return GC.GetAllocatedBytesForCurrentThread() - before;
+        }
+    }
+
+    /// <summary>
     /// Fluent's about dialog draws its surfaces and buttons with the Fluent dialog presenter, whatever presenter is provided where it
     /// is declared, and its backdrop with the theme's color at the time it opens.
     /// </summary>

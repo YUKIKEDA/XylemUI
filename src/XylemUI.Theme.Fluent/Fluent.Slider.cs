@@ -284,10 +284,7 @@ public static partial class Fluent
             return disc;
         }
 
-        // The value tip, Fluent's tooltip (useTooltipStyles.styles.ts): Caption1 on colorNeutralBackground1 with
-        // colorNeutralForeground1, a border of 1 in colorTransparentStroke, the padding 4, 11, 6, and 11, the corners
-        // borderRadiusMedium, and shadow8's two shadows (lines 33 to 36). A node holds one shadow, so the tip is wrapped in a box of
-        // its size that casts the ambient one, under the tip's key one (PR #1143's question 6).
+        // The value tip, on Fluent's tooltip board (TooltipBoard) in Caption1.
         private Element MakeTip(SliderThumb thumb)
         {
             var text = new TipText(_options, _locale, () =>
@@ -295,26 +292,7 @@ public static partial class Fluent
                 : thumb == SliderThumb.End ? _range!().End
                 : _range!().Start
             );
-            Element label = Elements.Text(text.Write);
-            Element tip = Elements.Box(label).Padding(11, 4, 11, 6).Border(1, default(Color));
-            Element wrap = Elements.Box(tip);
-            _ = Effect.Create(() =>
-            {
-                FluentTheme theme = _theme.Get();
-                FluentColors c = theme.Colors;
-                FluentTextStyle caption = theme.Typography.Caption1;
-                float radius = theme.Radii.BorderRadiusMedium;
-                _ = wrap.CornerRadius(radius).Shadow(theme.Shadows.Shadow8.Ambient);
-                _ = tip.Background(c.ColorNeutralBackground1)
-                    .Foreground(c.ColorNeutralForeground1)
-                    .BorderPaint(c.ColorTransparentStroke)
-                    .CornerRadius(radius)
-                    .Shadow(theme.Shadows.Shadow8.Key)
-                    .FontWeight(caption.Weight)
-                    .FontSize(caption.FontSize)
-                    .LineHeight(caption.LineHeight);
-            });
-            return wrap;
+            return TooltipBoard(_theme, Elements.Box(Elements.Text(text.Write)), static theme => theme.Typography.Caption1);
         }
 
         private void Draw(DrawingContext context, Rect box) => Paint(context, box);

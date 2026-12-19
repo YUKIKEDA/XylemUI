@@ -127,7 +127,7 @@ public static partial class Fluent
         ButtonDress.Dress(theme, node, look, ButtonAppearance.Subtle, null, ButtonSize.Medium, ButtonShape.Rounded, kind, checks, joinable: false);
         if (kind == ButtonKind.IconOnly)
         {
-            _ = node.Tooltip(() => Elements.Text(label));
+            _ = Tooltip(node, () => Elements.Text(label));
         }
     }
 
