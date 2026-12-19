@@ -1870,6 +1870,9 @@ Decision（設計の PR #1067 の問い 1〜11、2026-12-05 にオーナーが�
 Decision（実装の 2 つ目の PR #1137 の問い 1〜4、2026-12-07 にオーナーがすべて推奨のとおりに決定。https://github.com/YUKIKEDA/XylemUI/pull/1137#issuecomment-7474055367）:
   問い 1: `Transient` の Flyout は押下を届け、アンカーへの押下で閉じた時は、同じクリックの間の `isOpen = true` で開き直さない（WinUI の `Button_SuppressFlyoutOpening`）。問い 2: Popconfirm のボタンは `DialogPresenter.Current.Button` で作る。問い 3: `FlyoutOptions.ShowMode` は実装の 4 つ目で `Transient` と一緒に足す。問い 4: 並びを持つ Flyout も、Esc で並びの中身に関わらず閉じる。
 
+Decision（設計の PR #1396 の問い 1〜3（スパイク S4 の残り）、2026-12-19 にオーナーがすべて推奨のとおりに決定。https://github.com/YUKIKEDA/XylemUI/pull/1396#issuecomment-7845773448）:
+  問い 1: Fluent のテーマは、壊す印（`IsDestructive`）のボタンの色を変えない。壊す印のボタンも、既定なら `Primary`、ほかは `Standard` で、壊す印が働くのは最初のフォーカスだけである。問い 2: `Fluent.Flyout` の面の大きさは Fluent v9 の既定の medium（余白 16 px）の 1 つで、大きさの引数を持たない。問い 3: Flyout とホバーカードの面は、Fluent v9 のとおり出の動きを持たず、閉じたらすぐ消える。
+
 Reason:
   ボタンの値を型で受ければ、3 つより多いボタンも、アプリの列挙の値もそのまま返せる。閉じたことは利用者の正しい操作で、例外にすると `ConfirmAsync` を呼ぶたびに try が要る。窓の中のモーダルは、Flutter と GPUI が安定版で出荷している形で、WinUI の `ContentDialog` の既定でもある。モーダルが遮るのは持ち主の窓の中身なので、フォーカスの閉じ込め（設計書 §7.2）と a11y の木が 1 つの木に収まる。キーマップはキーのハンドラより先に試すので（設計書 §7「キーと文字の入力の順」）、A1 の除外が無いと、ダイアログの Enter の行が、フォーカスしたボタンより先に既定のボタンを押す。WinUI（`ContentDialog_Partial.cpp` 1772〜1789 行目）と Avalonia（`Button.cs` 307・699 行目）は、フォーカスしたボタンが自分の Enter を受ける。
 
@@ -1918,6 +1921,10 @@ Rejected:
   - Popconfirm のボタンの見た目を `PopconfirmOptions.Button` で受ける、または Primitives ではいつも `Primitive.Button` で作る（前者は PR #1067 の問い 9 の options の形を変え、後者はテーマを使わないアプリの Popconfirm と `await` のダイアログでボタンの出どころが分かれる。PR #1137 の問い 2）
   - 実装の 2 つ目で `FlyoutOptions.ShowMode` を `Transient` まで入れる（`Transient` の形が問い 1 の答えで決まる前に出すことになる。PR #1137 の問い 3）
   - 並びを持つ Flyout の Esc で、ダイアログと同じく取り消しのボタンを押す（取り消しの無い並びの Flyout が Esc で閉じなくなり、「閉じ方」の表の Flyout の行と食い違う。PR #1137 の問い 4）
+  - 壊す印のボタンを、Fluent v9 のトークン `colorStatusDangerBackground3` で赤く塗る（PR #1396 の問い 1 の (b)）（Fluent v9 の Button の `appearance` は secondary・primary・outline・subtle・transparent の 5 つだけで（microsoft/fluentui `1f59fc2` の `packages/react-components/react-button/library/src/components/Button/Button.types.ts` 32 行目）、`react-button`・`react-dialog`・`react-popover` の `library/src` に `danger`・`destructive` の語が無い。WinUI の `ContentDialog` も既定のボタンを `AccentButtonStyle` にするだけである（microsoft-ui-xaml `3f2cbed9` の `dxaml/xcp/dxaml/themes/generic.xaml` 8517〜8533 行目）。出典の無い見た目と、そのハイコントラストの上書きを作ることになる）
+  - 壊す印のボタンを、既定であっても `Primary` にしない（PR #1396 の問い 1 の (c)）（Fluent v9 にも WinUI にも無い規則である。壊す確認で一番害の少ないボタンに最初のフォーカスを置く規則（APG）は、色とは別に働く）
+  - `Fluent.Flyout`・`Fluent.HoverCard`・`Fluent.Popconfirm` に大きさ（Fluent v9 の small 12・medium 16・large 20 の余白、`react-popover/library/src/components/PopoverSurface/usePopoverSurfaceStyles.styles.ts` 53〜57 行目）の引数を足す（PR #1396 の問い 2 の (b)）（§13.1 の署名に無い引数を、使うアプリの無いまま持つことになる。余白を変えたいアプリは `content` に書ける）
+  - Flyout とホバーカードの面に、入りを逆にした出の動きを足す（PR #1396 の問い 3 の (b)）（Fluent v9 の `PopoverSurfaceMotion` は `exit: []` で、すぐ消す（`react-popover/library/src/components/Popover/PopoverSurfaceMotion.ts` 21〜41 行目）。出典の無い時間と曲線を決めることになる）
 
 ---
 
