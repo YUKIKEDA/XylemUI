@@ -690,6 +690,7 @@ public sealed class CalendarTests
     /// Steps:
     /// - For each pair, press its first key, read the grid's name, and press its second. Count the bytes this thread allocates over
     ///   100 presses of Right and Left in turn, of Page Down and Page Up in turn, and, from 2000-01-31, of Right and Left in turn.
+    /// - End a background GC in progress (<see cref="PerformanceAssert.EndBackgroundGc"/>) before each count of 100 presses.
     ///
     /// Expected:
     /// - 0 bytes for the arrows inside the month, which show January; for the pages and for the arrows over the month's end, which

@@ -160,10 +160,16 @@ public static class PerformanceAssert
     /// waits for it to end. <c>ColumnViewTests.SteadyState_ArrowInAColumn_AllocatesThePathAlone</c> counted 43.9 bytes a step for
     /// 40 in a gate that ran the test projects at the same time; with a background GC started just before its span, it counted
     /// 42,952 to 47,352 bytes for 40,000 in 19 of 20 runs, and 40,000 in 20 of 20 after this call (Issue #1387).
+    /// <para>
+    /// It ends only the collection in progress when it is called. A span of many frames counted after one call can still take the
+    /// bytes of a background GC that the tests beside it start during the span and that ends in one of its frames; a call before
+    /// each frame would close that gap at the price of a full collection a frame.
+    /// </para>
     /// </remarks>
     public static void EndBackgroundGc()
     {
-        GC.Collect(2, GCCollectionMode.Forced, blocking: true);
+        // The wait DoesNotAllocate takes before its first window: a blocking collection waits for a background one in progress.
+        Settle();
         GC.WaitForPendingFinalizers();
     }
 
@@ -174,9 +180,10 @@ public static class PerformanceAssert
     internal static Func<long> BackgroundGcCount { get; set; } = static () => GC.GetGCMemoryInfo(GCKind.Background).Index;
 
     /// <summary>
-    /// Gets or sets what waits for a background GC in progress to end, before the first window and after each one: a blocking
-    /// collection of generation 2 by default. The tests of the retry set it to move their count of background GCs, as a background
-    /// GC that ends during the wait cannot be made on demand.
+    /// Gets or sets what waits for a background GC in progress to end, before the first window and after each one, and in
+    /// <see cref="EndBackgroundGc"/>: a blocking collection of generation 2 by default. The tests of the retry set it to move their
+    /// count of background GCs, as a background GC that ends during the wait cannot be made on demand; the test of
+    /// <see cref="EndBackgroundGc"/> sets it to count its calls.
     /// </summary>
     internal static Action Settle { get; set; } = static () => GC.Collect(2, GCCollectionMode.Forced, blocking: true);
 

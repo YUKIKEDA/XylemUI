@@ -258,7 +258,8 @@ internal sealed class Toast
     }
 
     /// <summary>
-    /// Closes the toast: one that waits leaves the queue; one that shows starts to leave, with its motion.
+    /// Closes the toast: one that waits leaves the queue, and its handle's task ends; one that shows starts to leave, with its
+    /// motion, and its handle's task ends once it has left (design §13.1, "Toast": decided on PR #1418's question 2).
     /// </summary>
     public void Close()
     {
@@ -272,7 +273,6 @@ internal sealed class Toast
             case State.Showing:
                 _state = State.Leaving;
                 StopCounting();
-                Handle.End();
                 _open.Set(false);
                 break;
         }
@@ -356,11 +356,12 @@ internal sealed class Toast
         return Row(row[..count]);
     }
 
-    // The action's button: the toast starts to leave, then the action runs (design §13.1, "Toast": running the action closes it).
+    // The action's button: the action runs, then the toast starts to leave (design §13.1, "Toast": decided on PR #1418's question 3),
+    // as with Flutter's SnackBarAction (material/snack_bar.dart, lines 153 to 154), Fluent v9's ToastTrigger, and Avalonia's cards.
     private void Run(Action onInvoke)
     {
-        Close();
         onInvoke();
+        Close();
     }
 
     private void PointerEnter(in PointerEvent e)

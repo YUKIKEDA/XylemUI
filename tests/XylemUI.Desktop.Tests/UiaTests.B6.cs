@@ -94,8 +94,7 @@ public sealed partial class UiaTests
     /// <remarks>
     /// Preconditions:
     /// - A hidden window "UIA info bar" with an open informational info bar "Saved" with the message "All files are on the disk.",
-    ///   and a closed one with an error "Offline" with the message "Check the cable."; a client listening for LiveRegionChanged
-    ///   (20024), which the managed client must know by its id.
+    ///   and a closed one with an error "Offline" with the message "Check the cable."; a client listening for LiveRegionChanged.
     ///
     /// Steps:
     /// - On the client's thread, read the control type and the LiveSetting of the first; open the second, run the accessibility
@@ -103,17 +102,11 @@ public sealed partial class UiaTests
     ///
     /// Expected:
     /// - The first a status bar, Polite (1); an event; the second a text (UIA's type for an alert), Assertive (2). The control types
-    ///   are recorded in the test's output, for the words of the Narrator check. Skipped, naming the reason, when the managed client
-    ///   does not know the event's id.
+    ///   are recorded in the test's output, for the words of the Narrator check.
     /// </remarks>
     [Fact]
     public void InfoBar_IsReadByUia_AndOpeningRaisesLiveRegionChanged()
     {
-        if (AutomationEvent.LookupById(LiveRegionChangedEventId) is null)
-        {
-            Assert.Skip("UIAutomationClient's managed classes do not know LiveRegionChanged (20024); a screen reader checks the event.");
-        }
-
         const string Saved = "Saved All files are on the disk.";
         const string Offline = "Offline Check the cable.";
         ITestOutputHelper? output = TestContext.Current.TestOutputHelper;
@@ -148,7 +141,7 @@ public sealed partial class UiaTests
                         }
                     );
                     Automation.AddAutomationEventHandler(
-                        AutomationEvent.LookupById(LiveRegionChangedEventId),
+                        AutomationElementIdentifiers.LiveRegionChangedEvent,
                         AutomationElement.FromHandle((nint)hwnd),
                         TreeScope.Subtree,
                         handler
@@ -193,11 +186,6 @@ public sealed partial class UiaTests
     [Fact]
     public void Toast_IsReadByUia_AndShowingRaisesLiveRegionChanged()
     {
-        if (AutomationEvent.LookupById(LiveRegionChangedEventId) is null)
-        {
-            Assert.Skip("UIAutomationClient's managed classes do not know LiveRegionChanged (20024); a screen reader checks the event.");
-        }
-
         const string Saved = "Saved All files are on the disk.";
         const string Offline = "Offline Check the cable.";
         ITestOutputHelper? output = TestContext.Current.TestOutputHelper;
@@ -245,7 +233,7 @@ public sealed partial class UiaTests
                             }
                         );
                         Automation.AddAutomationEventHandler(
-                            AutomationEvent.LookupById(LiveRegionChangedEventId),
+                            AutomationElementIdentifiers.LiveRegionChangedEvent,
                             AutomationElement.FromHandle((nint)hwnd),
                             TreeScope.Subtree,
                             handler
