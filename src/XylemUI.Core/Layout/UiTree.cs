@@ -173,6 +173,12 @@ internal sealed partial class UiTree
     internal KeyboardRepeat KeyboardRepeat { get; set; } = KeyboardRepeat.Default;
 
     /// <summary>
+    /// Gets or sets how long the OS shows a notification, which a toast reads when it shows (design §13.1, "Toast"): the window core
+    /// sets it when it connects and when the OS's settings change it; <see cref="IPlatformSettings.DefaultMessageDuration"/> before.
+    /// </summary>
+    internal TimeSpan MessageDuration { get; set; } = IPlatformSettings.DefaultMessageDuration;
+
+    /// <summary>
     /// Gets whether the OS hides the scroll bars (design §13.1, "The scroll group"), which a scroll bar that follows the OS reads:
     /// the window core sets it when it connects and when the OS's settings change it; <see langword="true"/> before.
     /// </summary>
