@@ -23,7 +23,9 @@ public sealed partial class UiaTests
     ///
     /// Steps:
     /// - On the client's thread, read the back button's control type, name, and whether it is enabled, and the control types and
-    ///   names of the buttons, and listen to UIA's focus changes.
+    ///   names of the buttons, and listen to UIA's focus events. A focus change is an event for another element than the one
+    ///   UIA reported the focus on last: AccessKit raises the focus again for the same element when the window takes the
+    ///   keyboard focus (a WM_KILLFOCUS and a WM_SETFOCUS on the window after Next had the focus gave a second event for Next).
     /// - Focus Next by UIA and wait for its focus change: UIA's SetFocus returns before the window's thread moves the focus, and
     ///   UIA first reports the window, which takes the system's focus.
     /// - Invoke Next; take the first focus change after it, and those of the next 500 ms, while the page 1 goes out; read the
@@ -65,14 +67,34 @@ public sealed partial class UiaTests
                     ?? throw new InvalidOperationException("UIA found no " + name + ".");
                 void Invoke(string name) => ((InvokePattern)Find(name).GetCurrentPattern(InvokePattern.Pattern)).Invoke();
 
-                // Every focus change UIA reports, in order: a focus on the window while a page leaves would be one too.
-                using var changes = new BlockingCollection<string>();
+                // Every focus event UIA reports, in order, with its element's runtime ID: a focus on the window while a page leaves
+                // would be one too.
+                using var events = new BlockingCollection<(string Name, string Id)>();
                 var onFocus = new AutomationFocusChangedEventHandler(
-                    (sender, _) => changes.Add(sender is AutomationElement element ? element.Current.Name : "?")
+                    (sender, _) =>
+                        events.Add(
+                            sender is AutomationElement element ? (element.Current.Name, string.Join(".", element.GetRuntimeId())) : ("?", "?")
+                        )
                 );
 
-                // The first focus change after a step; none within 4 s, as each read has 5 s of its loop's watchdog.
-                string FirstChange() => changes.TryTake(out string? name, TimeSpan.FromSeconds(4)) ? name : "no focus change";
+                // The element UIA reported the focus on last, and the first focus change from it after a step; none within 4 s, as
+                // each read has 5 s of its loop's watchdog. An event for the element that has the focus is no change: AccessKit
+                // raises the focus again when the window takes the keyboard focus (a WM_KILLFOCUS and a WM_SETFOCUS on the window
+                // raised a second event for Next, of the same runtime ID, with no update of the tree).
+                string focusedId = string.Empty;
+                string FirstChange()
+                {
+                    while (events.TryTake(out (string Name, string Id) focus, TimeSpan.FromSeconds(4)))
+                    {
+                        if (focus.Id != focusedId)
+                        {
+                            focusedId = focus.Id;
+                            return focus.Name;
+                        }
+                    }
+
+                    return "no focus change";
+                }
 
                 // Focuses a button by UIA and waits for its focus change. UIA's SetFocus returns before the window's thread moves the
                 // focus, and on the first one the window takes the system's focus and UIA reports it before the button.
@@ -110,9 +132,12 @@ public sealed partial class UiaTests
 
                         // The page 1 takes 150 ms and more to go out; the focus stays where it landed.
                         var later = new List<string>();
-                        while (changes.TryTake(out string? name, TimeSpan.FromMilliseconds(500)))
+                        while (events.TryTake(out (string Name, string Id) focus, TimeSpan.FromMilliseconds(500)))
                         {
-                            later.Add(name);
+                            if (focus.Id != focusedId)
+                            {
+                                later.Add(focus.Name);
+                            }
                         }
 
                         return (Landed: landed, Later: string.Join(", ", later), BackEnabled: Find("戻る").Current.IsEnabled);
