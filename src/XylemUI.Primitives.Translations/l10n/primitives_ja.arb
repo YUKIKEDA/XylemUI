@@ -155,5 +155,9 @@
   "avatarActiveLabel": "アクティブ",
   "avatarInactiveLabel": "非アクティブ",
   "drawerLabel": "ナビゲーション メニュー",
-  "@drawerLabel": {"x-xylem-flutter": "material"}
+  "@drawerLabel": {"x-xylem-flutter": "material"},
+  "overflowListLabel": "残りの項目",
+  "avatarGroupMoreLabel": "{count, plural, other {さらに # 人を表示}}",
+  "avatarGroupCountLabel": "+{count}",
+  "avatarGroupCountOverLabel": "{count}+"
 }

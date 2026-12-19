@@ -123,6 +123,10 @@ public sealed class PrimitiveStringsArbTests
         "presenceUnknownLabel",
         "avatarActiveLabel",
         "avatarInactiveLabel",
+        "overflowListLabel",
+        "avatarGroupMoreLabel",
+        "avatarGroupCountLabel",
+        "avatarGroupCountOverLabel",
     ];
 
     /// <summary>

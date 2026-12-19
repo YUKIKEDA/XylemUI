@@ -3806,7 +3806,7 @@ public sealed record AvatarOptions
     public ImageSource? Image { get; init; }            // 読む間と読めない時は、頭文字かアイコンを見せる
     public int? Size { get; init; }                     // Fluent の 14 段（16〜128）のどれか。ほかは ArgumentOutOfRangeException。null は 32（Persona の中では Persona の大きさ）
     public AvatarShape Shape { get; init; }             // Circular（既定）・Square
-    public AvatarColor Color { get; init; }             // Neutral（既定）・Brand・Colorful・30 の名前の色
+    public AvatarColor? Color { get; init; }            // Neutral・Brand・Colorful・30 の名前の色。null は単独で Neutral、重ねたアバターの中で Colorful（PR 4 の問い 3）
     public string? IdForColor { get; init; }            // Colorful の色を Name でなくこの文字から選ぶ
     public IReadOnlySignal<AvatarActivity>? Activity { get; init; }   // null は Unset。Unset（既定）・Active・Inactive
     public AvatarActiveAppearance ActiveAppearance { get; init; }   // Ring（既定）・Shadow・RingShadow
@@ -3818,6 +3818,13 @@ public sealed record PresenceBadgeOptions
 {
     public PresenceBadgeSize Size { get; init; } = PresenceBadgeSize.Medium;   // Tiny・ExtraSmall・Small・Medium・Large・ExtraLarge
     public IReadOnlySignal<bool>? OutOfOffice { get; init; }
+}
+
+public sealed record AvatarGroupOptions
+{
+    public AvatarGroupLayout Layout { get; init; }      // Spread（既定）・Stack・Pie
+    public int Size { get; init; } = 32;                // Fluent の 14 段のどれか。全員と「+N」のボタンの大きさ
+    public int MaxInline { get; init; } = 5;            // 1 以上。spread と stack で並べる数の上限（ボタンを 1 つに数える）
 }
 
 public sealed record PersonaOptions
@@ -3858,13 +3865,27 @@ public sealed record PersonaOptions
 - **並べ方（問い 11 で決定）:** Fluent v9 の 3 つの形、spread（間を空ける）・stack（負の余白で重ねる）・pie（円の中に 3 人まで切り分ける）を持つ（`AvatarGroup.types.ts` 16 行目、既定は spread で `useAvatarGroup.tsx` 41 行目）。stack は各項目の周りに `colorNeutralBackground2` の輪を描く（`useAvatarGroupItemStyles.styles.ts` 58〜67 行目、`box-shadow` の広げ）。pie は項目を絶対の位置に重ね、矩形の切り抜きで切り分ける（同 88〜151 行目）。pie を除く形は採らない
 - **溢れる人の数え方（問い 9 で決定）:** Fluent v9 は、数で分ける。`MaxInline`（既定 5）を超えたら、最後の `MaxInline - 1` 人を並べ、前の人たちを「+N」の一覧に入れる（`utils/partitionAvatarGroupItems.ts` 32〜38 行目）。pie は前の 3 人を描き、全員を一覧に入れる（同 25〜30 行目）。Core の `OverflowItems`（§13.1「収まらない項目」、`src/XylemUI.Core/Elements/ElementExtensions.Overflow.cs` 34 行目）は、幅で分ける。決定は Fluent の数で分ける形である。幅で分ける形と両方を持つ形は、窓の幅を変えるたびに「+N」の数が変わるので採らない
 - **a11y:** 並びの根は役 Group（Fluent の `useAvatarGroup.tsx` 45 行目の `role: 'group'`）。各 Avatar は上の Avatar の節である
+- **各人の設定（実装の PR 4 の問い 3 で決定、[Issue #1309 のコメント 7857631308](https://github.com/YUKIKEDA/XylemUI/issues/1309#issuecomment-7857631308)）:** Fluent v9 の群れの項目は、大きさと形を受けず（`AvatarGroupItem/AvatarGroupItem.types.ts` 23 行目の `Omit<…, 'size' | 'shape'>`）、大きさは群れのもの、色の既定は colorful である（`useAvatarGroupItem.ts` 30〜31・42 行目）。`AvatarOptions.Color` を `AvatarColor?` にし、null は単独で Neutral、群れの中で Colorful にする。群れに渡した人の設定が `Size` を持つか `Shape = Square` なら、`ArgumentException` を投げる。渡されたまま使う形（群れの既定が灰色になる）と、群れでは Neutral を Colorful に読み替える形（群れの中で Neutral を書けない）は採らない
+- **見た目（Fluent v9 の値のまま。実装の PR 4）:** spread の間と stack の重なりは大きさの段で選ぶ（`useAvatarGroupItemStyles.styles.ts` 58〜83・245〜263 行目。spread は 20 未満で `spacingHorizontalS`、32 未満で `MNudge`、64 未満で `L`、ほかは `XL`。stack は 24 未満で `XXS`、48 未満で `XS`、96 未満で `S`、ほかは `L` だけ重ねる）。stack の輪と pie の切れ目の幅は、56 未満で `strokeWidthThick`、72 未満で `Thicker`、ほかは `Thickest`（同 155〜157・236〜243 行目）。stack の輪は、外側の影（§5.0「影」。形の内側には描かない）の広げで描く。後ろの人ほど前の人の上に重なる（CSS の後の兄弟が上に描かれるのと同じ）。pie は大きさの円（`colorTransparentStroke` の上で、切れ目にこの色が見える）を角丸の切り抜きで切り、1 人なら全体、2 人なら左右の半分、3 人なら左の半分と、右の上下の 4 分の 1 に半分の大きさ（中心まわりの `Transform` の 0.5 倍）で置く。各切れは矩形の切り抜きで、切れ目の幅だけ離す（同 88〜127 行目）。pie の顔は角の無い四角である（同 41 行目）。右から左の向きの pie の切れ（同 128〜154 行目の `rtlSlices`）と、spread・stack の並びの反転は、余白と inset の反転と一緒に行 P03b が持つ（Issue #1309 の Out of scope）
+- **「+N」のボタンの見た目（Fluent v9 の値のまま。実装の PR 4）:** 大きさの円で、`colorNeutralBackground1` の上に `colorNeutralForeground1`、枠は `colorNeutralStroke1` で、太さは 36 未満で `strokeWidthThin`、ほかは上の輪と同じ段である。文字の型は 24 以下で caption2Strong、28 以下で caption1Strong、40 以下で body1Strong、56 以下で subtitle2、96 以下で subtitle1、ほかは title3。ホバー・押下・開いている間は `…Hover`・`…Pressed`・`…Selected` の色で、フォーカスは `colorStrokeFocus2` の太さ `strokeWidthThick` の輪である（`useAvatarGroupPopoverStyles.styles.ts` 48〜184 行目）。pie のボタンは透明で中身を持たず、円の全体を覆う（`useAvatarGroupPopover.tsx` 36〜42 行目）。ボタンには名前と同じ文のツールチップを付ける（実装の PR 4 の問い 4 で決定、[Issue #1309 のコメント 7857631308](https://github.com/YUKIKEDA/XylemUI/issues/1309#issuecomment-7857631308)。`useAvatarGroupPopover.tsx` 142〜147 行目、`renderAvatarGroupPopover.tsx` 23〜25 行目）。ツールチップを出さない形は採らない
+- **一覧の見た目（Fluent v9 の値のまま。実装の PR 4）:** 各人は大きさ 24 の Avatar（`useAvatarGroupPopoverContextValues.ts` 13 行目）と、その 8（`spacingHorizontalS`）後ろの body1 の名前で、周りに 4（`spacingHorizontalXS`・`spacingVerticalXS`）を置く。名前は a11y の木から外す（Avatar の名前で読むので。`useAvatarGroupItem.ts` 95〜102 行目）。一覧は Popover の面で、幅 220、高さ 80〜220 の内容の箱（CSS の既定の content-box）に 8 の余白と 1 の `colorTransparentStroke` の枠、`borderRadiusMedium`、`colorNeutralBackground1`、shadow16 の 2 つの影で、高さを超えると縦に送る（`useAvatarGroupPopoverStyles.styles.ts` 22〜43 行目、`react-popover` の `usePopoverSurfaceStyles.styles.ts` 25〜34 行目）。一覧はボタンの上に、ボタンの中央に揃えて開く（`OverflowListOptions.Placement` に `new PopupPlacement(PopupAnchor.Top, PopupAnchor.Top)` を渡す）。Fluent v9 の Popover の既定が上・中央で（`react-popover/library/src/components/Popover/usePopover.ts` 267・268 行目）、`AvatarGroupPopover` は自分の置き場所を渡さない（`useAvatarGroupPopover.tsx` 109〜120 行目）。入らない時は `PopupAdjustment.All` で下へ反転する。面の入りの動き（下の「Flyout とホバーカードの面の動き」）は、行 B7 の Fluent の Flyout の実装が入れ、そのとき一覧もそれを使う
 
 **「+N」の一覧（Primitives。13 巡目。形は問い 10・19 で決定）**
 
 ```csharp
-// XylemUI.Primitives の Primitive。問い 19 で決定（重ねたアバター専用の AvatarGroupOverflow にはしない）。OverflowListOptions の欄は提案
+// XylemUI.Primitives の Primitive。問い 19 で決定（重ねたアバター専用の AvatarGroupOverflow にはしない）。欄は実装の PR 4 の問い 2 で決定
 public static Element OverflowList(this Element button, Signal<bool> isOpen, Func<Element> items, OverflowListOptions? options = null);
+
+public sealed record OverflowListOptions
+{
+    public string? Name { get; init; }                  // ボタンの名前。null はボタンの中身で名付ける
+    public PopupPlacement Placement { get; init; } = PopupPlacement.Below;
+    public ShowMotion? Motion { get; init; }
+}
 ```
+
+- **ボタンにすること（実装の PR 4 の問い 1 で決定、[Issue #1309 のコメント 7857631308](https://github.com/YUKIKEDA/XylemUI/issues/1309#issuecomment-7857631308)）:** `OverflowList` は渡された要素をボタンにする。フォーカスを取り、押下・Enter・Space・アクセスキーで一覧を開き、開いている時は閉じる。役 Button で、開閉の状態を持つ（`DropDownButton` が中身からボタンを作るのと同じ。Fluent v9 の引き金も素の `<button>` で、`PopoverTrigger` が押下で開閉を切り替え `aria-expanded` を付ける。`react-popover/library/src/components/PopoverTrigger/usePopoverTrigger.ts` 45〜49・74 行目）。アプリが `Primitive.Button` を作って渡し、Primitive は Flyout と a11y だけを付ける形は、押す口と役が分かれ、開閉の状態も読ませられないので採らない
+- **欄と人の文（実装の PR 4 の問い 2 で決定、同じコメント）:** 欄は `Name`・`Placement`・`Motion` で、数を持たない。「さらに N 人を表示」と「+N」の文字は、テーマの `Fluent.AvatarGroup` が `PrimitiveStrings` から作る（Fluent でも、この文は人専用の `AvatarGroupPopover` が持つ。`useAvatarGroupPopover.tsx` 135〜147 行目）。`Fluent.AvatarGroup` は、窓のロケールに付いていくように、名前を `Name` でなく自分の a11y の情報（`Accessible` の `Computed`）で付ける。Primitive が付けるのは、面の名前「Overflow」と、役 List・ListItem である。`items` が作る節が役 List で、作った時のその子のうち、自分の役を持たないもの（テーマが一覧に置いたスクロールバーは除く）が役 ListItem になる。`Count` の欄を持ち Primitive が人の文を作る形は、汎用の Primitive が「人」を知ることになるので採らない
 
 - **振る舞い:** `button` は押すと、行 B7 の `Flyout` で一覧を開く。開いている間はフォーカスを一覧の中に閉じ込め（提案。問い 10 は一覧の中で止まる所を問うた。Fluent v9 の `useAvatarGroupPopover.tsx` 114 行目の `trapFocus`）、Esc と外の押下で閉じてフォーカスをボタンに戻す（行 B7 の Flyout のまま）
 - **a11y:** ボタンは役 Button で、名前は「さらに N 人を表示」（Fluent のツールチップの文が名前、`useAvatarGroupPopover.tsx` 142〜147 行目の `relationship: 'label'`）。一覧の面は名前「Overflow」の節で（同 135〜140 行目）、中身は役 List、各人は役 ListItem（同 128〜133 行目、`AvatarGroupItem` の `li`）
@@ -3901,7 +3922,7 @@ public static Element OverflowList(this Element button, Signal<bool> isOpen, Fun
 
 - 在席の 8 つの状態と「不在（out of office）」（Fluent v9 の `usePresenceBadge.tsx` 46〜55 行目）
 - `Active`・`Inactive` の文（`useAvatar.tsx` 12〜15 行目）
-- 「+N」のボタンの名前「さらに {count} 人を表示」（Fluent の文は "View more people."、`useAvatarGroupPopover.tsx` 144 行目。数を入れる形にする）と、ボタンの文字「+{count}」、一覧の面の名前（"Overflow"、同 137 行目）
+- 「+N」のボタンの名前「さらに {count} 人を表示」（Fluent の文は "View more people."、`useAvatarGroupPopover.tsx` 144 行目。数を入れる形にする）と、ボタンの文字「+{count}」、一覧の面の名前（"Overflow"、同 137 行目）。実装の PR 4 で、`avatarGroupMoreLabel`（英語は ICU の plural で "View # more person"・"View # more people"、日本語は「さらに # 人を表示」）、`avatarGroupCountLabel`（「+{count}」）、99 を超えた時の `avatarGroupCountOverLabel`（「{count}+」に 99 を入れる）、`overflowListLabel`（"Overflow"、日本語は「残りの項目」）の 4 つを足した
 - 英語は Fluent の文、日本語は手で書く（§4.11「部品の文言」の、Flutter に対応する文が無いメッセージと同じ扱い）
 
 **確かめ方（提案）**
@@ -3911,15 +3932,15 @@ public static Element OverflowList(this Element button, Signal<bool> isOpen, Fun
 - `XylemUI.Primitives.Tests`: `OverflowList` の開閉、フォーカスの閉じ込めと戻り、役と名前
 - `XylemUI.Theme.Fluent.Tests`: 頭文字の規則の表（Fluent の `getInitials` のテストの例）、`Colorful` の色が Fluent と同じ値になること、在席の印の大きさと字形の表、各部品の a11y の名前、テーマの切り替えで色が付いていくこと
 - golden: Avatar（画像・頭文字・アイコン、在席の印、Active の輪）、重ねたアバターの 3 つの形と「+N」、Persona の 3 つの置き場所、区切り線、Card の 4 つの見た目、Chip の 3 つの見た目、キーの表記を、明・暗・ハイコントラストで撮る
-- 費用: 見た目だけの部品は、作る時と描く時のほかにフレームの経路を持たない。重ねたアバターの stack の輪（広げの影）と pie の切り抜きは、描く命令の数を golden の表示リストで確かめる
+- 費用: 見た目だけの部品は、作る時と描く時のほかにフレームの経路を持たない。重ねたアバターの stack の輪（広げの影）と pie の切り抜きは、描く命令の数を golden の表示リストで確かめる。実装の PR 4 の `Layouts_DrawCommands_RingsAndCuts` で、3 人の spread に比べ、stack は影が 3 つ（1 人に 1 つ）増えるだけで、pie は形が 2 つ（円の `colorTransparentStroke` とボタンの `colorTransparentBackground`）、状態が 6 つ（3 つの切れ、円の切り抜き、半分に縮めた 2 つの顔の変形）増えることを固定した
 
 **実装の PR（問い 18 で決定）**
 
 1. 人の色の組（PR #1315。決まったことだけを入れた）
-2. Core の公開の要素のメソッド（問い 1〜5 の答え）
-3. Avatar・在席の印・Persona（問い 6〜8。行 R11 の後）
-4. 重ねたアバターと「+N」の Primitive（問い 9〜11・19）
-5. 区切り線・Card・Chip・キーの表記（問い 12〜17）
+2. Core の公開の要素のメソッド（問い 1〜5 の答え。PR #1321）
+3. Avatar・在席の印・Persona（問い 6〜8。行 R11 の後。PR #1392）
+4. 重ねたアバターと「+N」の Primitive（問い 9〜11・19。PR #1424。実装の PR 4 の問い 1〜4 は[Issue #1309 のコメント 7857631308](https://github.com/YUKIKEDA/XylemUI/issues/1309#issuecomment-7857631308)）
+5. 区切り線・Card・Chip・キーの表記（問い 12〜17。PR #1326）
 
 各 PR は、その部品の文言を行 LC4 の辞書に足す。
 
