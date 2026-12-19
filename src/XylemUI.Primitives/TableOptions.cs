@@ -1,0 +1,84 @@
+using XylemUI.RecordTextSwitches.Primitives;
+
+namespace XylemUI.Primitives;
+
+/// <summary>
+/// How a table's columns change width, its column menu, how its rows are found by typing, what invokes them, and how it makes them
+/// (design §13.1, "Table").
+/// </summary>
+/// <typeparam name="T">The type of a row's item.</typeparam>
+/// <typeparam name="TKey">The type of a row's key.</typeparam>
+/// <typeparam name="TColumnKey">The type of a column's key.</typeparam>
+public sealed record TableOptions<T, TKey, TColumnKey>
+    where TKey : notnull
+    where TColumnKey : notnull
+{
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "TableOptions";
+        }
+
+        var text = RecordText.Begin("TableOptions");
+        return RecordText.End(text, PrintMembers(text));
+    }
+
+    /// <summary>
+    /// Gets what a change of a column's width does to the other columns; <see cref="ColumnResizeMode.Grow"/> by default.
+    /// </summary>
+    public ColumnResizeMode ResizeMode { get; init; }
+
+    /// <summary>
+    /// Gets how much a column's width changes at each key, in logical pixels, 10 by default (design §13.1, round 2's question 6): Alt
+    /// and the left or the right arrow on a focused header, and the left or the right arrow while the header changes the width. With
+    /// Shift, the step is four times as much, as WinUI's resize gripper's is (<c>ResizeGripper.cpp</c> line 20).
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is 0, negative, or not a finite number.</exception>
+    public float KeyboardStep
+    {
+        get;
+        init =>
+            field =
+                float.IsFinite(value) && value > 0
+                    ? value
+                    : throw new ArgumentOutOfRangeException(nameof(KeyboardStep), value, "A table's keyboard step is a finite number above 0.");
+    } = 10;
+
+    /// <summary>
+    /// Gets what makes a column's menu, the panel of a <see cref="Primitive.Menu"/> made each time the menu opens, from the column's
+    /// key: Shift+F10 and the application key open it below a focused header, and the up of the right button over a header at the
+    /// pointer. Its items name the table's actions (<see cref="Primitive.MenuItem(IAction, Func{Computed{KeyBinding}, Element})"/>
+    /// with <see cref="TableActions.ResizeColumn"/> and <see cref="TableActions.FitColumn"/>, whose words are
+    /// <see cref="PrimitiveStrings"/>' <c>ResizeColumnLabel</c> and <c>FitColumnLabel</c>), which the header the menu opened from
+    /// takes. <see langword="null"/>, the default, for no menu: Alt and the arrows and a drag of the header's edge still change the
+    /// width.
+    /// </summary>
+    public Func<TColumnKey, Element>? ColumnMenu { get; init; }
+
+    /// <summary>
+    /// Gets the text a row is found by when the user types its first letters, as a list box finds an item; <see langword="null"/>,
+    /// the default, finds none.
+    /// </summary>
+    public Func<T, string>? TextOf { get; init; }
+
+    /// <summary>
+    /// Gets what invokes a row: Enter, a double click, and assistive technology's click on a row; <see langword="null"/>, the default,
+    /// for nothing.
+    /// </summary>
+    public Action<TKey>? OnInvoke { get; init; }
+
+    /// <summary>
+    /// Gets how the table makes its rows; <see langword="null"/> for the defaults. The rows run down whatever the options'
+    /// <see cref="VirtualOptions.Axis"/> says, and the box scrolls across too; the columns are made within the options'
+    /// <see cref="VirtualOptions.CacheExtent"/> before and after the viewport across.
+    /// </summary>
+    public VirtualOptions? Virtual { get; init; }
+
+    /// <summary>
+    /// Gets when the scroll bars of the table's box show, how thick they are, and what draws them (design §13.1, "The parts that take
+    /// scroll bars"); <see langword="null"/> for the defaults.
+    /// </summary>
+    public ScrollBarOptions? ScrollBars { get; init; }
+}

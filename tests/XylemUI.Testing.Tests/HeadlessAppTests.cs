@@ -453,6 +453,35 @@ public sealed class HeadlessAppTests
     }
 
     /// <summary>
+    /// A click goes to the center of the node's drawn box: the drawn size a scroll bar's thumb has (design §5.0, "描く大きさ")
+    /// changes the box, not the layout's.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An app of a column of one box of 100 x 20, "thumb", counting its clicks, given a drawn height of 80.
+    ///
+    /// Steps:
+    /// - Pump; click "thumb".
+    ///
+    /// Expected:
+    /// - The pointer is at (50, 40), the center of the drawn box (0, 0, 100, 80), not (50, 10) of the layout's; "thumb" counted 1.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Click_GoesToTheCenterOfTheDrawnBox()
+    {
+        int clicks = 0;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() => Column(Box().Width(100).Height(20).TestId("thumb").OnClick(() => clicks++)));
+
+        Element thumb = app.Find("thumb");
+        thumb.TreeOrThrow().SetDrawnSize(thumb.Node, float.NaN, 80);
+        _ = app.PumpAndSettle();
+        app.Pointer.Click(thumb);
+        Assert.Equal(((50, 40), 1), (app.Pointer.Position, clicks));
+        _ = app.PumpAndSettle();
+    }
+
+    /// <summary>
     /// The center of a node in a scrolled container is moved by the scroll position, so a click reaches the node that shows there.
     /// </summary>
     /// <remarks>

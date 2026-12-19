@@ -159,5 +159,7 @@
   "overflowListLabel": "残りの項目",
   "avatarGroupMoreLabel": "{count, plural, other {さらに # 人を表示}}",
   "avatarGroupCountLabel": "+{count}",
-  "avatarGroupCountOverLabel": "{count}+"
+  "avatarGroupCountOverLabel": "{count}+",
+  "resizeColumnLabel": "列の幅を変更",
+  "fitColumnLabel": "列の幅を内容に合わせる"
 }

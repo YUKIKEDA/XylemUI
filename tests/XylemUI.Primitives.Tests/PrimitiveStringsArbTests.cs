@@ -127,6 +127,8 @@ public sealed class PrimitiveStringsArbTests
         "avatarGroupMoreLabel",
         "avatarGroupCountLabel",
         "avatarGroupCountOverLabel",
+        "resizeColumnLabel",
+        "fitColumnLabel",
     ];
 
     /// <summary>

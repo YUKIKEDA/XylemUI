@@ -84,6 +84,13 @@ internal sealed class NodeVisual
     internal bool Scoped { get; private set; }
 
     /// <summary>
+    /// Gets or sets the width and the height the draw stage reads as the node's own box in place of its layout's, from the same top
+    /// left (design §5.0, "The drawn size", row R14); <see langword="null"/> for none. The layout, and the children's places in it,
+    /// do not change.
+    /// </summary>
+    public NodeDrawnSize? DrawnSize { get; internal set; }
+
+    /// <summary>
     /// Gets or sets the looks of the node's pseudo-states; <see langword="null"/> for none.
     /// </summary>
     public PseudoStyles? States { get; internal set; }
@@ -142,6 +149,31 @@ internal sealed class NodeClipOut(Rect box, CornerRadii radii)
     /// Gets the radius of each corner.
     /// </summary>
     public CornerRadii Radii { get; } = radii;
+}
+
+/// <summary>
+/// The width and the height a node is drawn, hit, and given to assistive technology at in place of its layout's (design §5.0, "The
+/// drawn size", row R14). An axis that is NaN keeps the layout's; the other is 0 or more and finite. The tree makes one at a node's
+/// first drawn size and writes it again after, so that a change allocates nothing.
+/// </summary>
+internal sealed class NodeDrawnSize
+{
+    /// <summary>
+    /// Gets or sets the width; NaN for the layout's.
+    /// </summary>
+    public float Width { get; internal set; } = float.NaN;
+
+    /// <summary>
+    /// Gets or sets the height; NaN for the layout's.
+    /// </summary>
+    public float Height { get; internal set; } = float.NaN;
+
+    /// <summary>
+    /// Returns a box with this size on each axis that has one, at the box's top left.
+    /// </summary>
+    /// <param name="box">The node's box as the layout gave it.</param>
+    /// <returns>The box the node is drawn at.</returns>
+    public Rect Apply(Rect box) => new(box.X, box.Y, float.IsNaN(Width) ? box.Width : Width, float.IsNaN(Height) ? box.Height : Height);
 }
 
 /// <summary>

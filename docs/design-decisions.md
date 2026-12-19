@@ -2149,6 +2149,16 @@ Rejected:
   - 帯の子の Flyout を項目そのものに付ける（Flyout の基点は Flyout が開いている間だけ開いていると読まれ、開いたペインで子を開いた項目が閉じていると読まれる。問い 9）
   - Flyout の面の見た目の口と、ペインの状態を `NavigationItemLook` に入れることを、この PR で決める（Fluent の見た目を作る前に、どの状態が要るか分からない。問い 10）
 
+Decision（Issue #1451。2026-12-19 にオーナーが (a) に決定、記録は https://github.com/YUKIKEDA/XylemUI/issues/1451#issuecomment-7867191304 ）:
+  NavigationView の項目は、今のまま SelectionItem と AriaProperties の `current=page` を出し、NVDA 2026.3.2 が「現在のページ」と読まないことを受け入れる。
+
+Reason:
+  WinUI 3f2cbed9 は選択だけを出し（`controls/dev/NavigationView/NavigationViewItemAutomationPeer.cpp` 47〜80 行目）、Fluent v9 は `aria-current` を出す（`react-nav/library/src/components/NavItem/useNavItem.ts` 66 行目）。XylemUI は両方を出している。NVDA 2026.3.2 が AriaProperties の `current` を読むのは Edge と Chromium の要素だけで（`source/NVDAObjects/UIA/web.py` 395〜408 行目、`source/NVDAObjects/UIA/__init__.py` 1293〜1345 行目）、XylemUI でも WinUI でも「選択」とだけ読む（設計書 §13.1「ナビゲーションの組」の a11y の「NVDA の読み上げ」）。
+
+Rejected:
+  - 名前か ItemStatus に「現在のページ」を足す（WinUI も Fluent v9 も足さない。`current` を読む読み上げソフトでは二重に読まれ、名前に状態が混ざる。Issue #1451 の (b)）
+  - FrameworkId などを Chrome に見せかけて、NVDA の `UIAWeb` の道に乗せる（偽りの値で、NVDA のほかの扱いも変わる。Issue #1451 の (c)）
+
 ---
 
 ## メニューとツールバーの組の細部（行 B8）
@@ -3540,3 +3550,15 @@ Reason:
 Rejected:
   - 描く箱を読むのを、描く・ヒットテスト・a11y の矩形だけにし、変換の中心と 2 つの切り抜きは layout の箱のままにする（中心で拡大するつまみや角丸で切るつまみが、描く長さと違う箱で崩れる。(f)）
   - 長さの軸だけを渡す口 `SetDrawnLength(axis, length)` と、外す口 `ClearDrawnSize` に分ける。両方の軸を必ず渡し、外すのは別の口にする（後者は、横の太さが layout で変わるたびに棒が書き直す。どちらも軸ごとの「置かない」を表す慣習から外れる。(g)）
+
+## 表の列の幅をキーボードで変える（行 B4 の実装の 7）
+
+Decision（実装の 7 つ目の問い 10・12。2026-12-19 にオーナーが推奨の案を選んで決定。https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7861582584 と https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7861616183 ）:
+  表の見出しは、列のメニューの「列の幅を変更」のモードに加えて、Alt+左右で列の幅を `KeyboardStep` ずつ変える。Alt+Shift+左右と、モードの中の Shift+左右は `KeyboardStep` の 4 倍で変える（設計書 §13.1「表」）。
+
+Reason:
+  2 巡目の 6 を決めた時、設計書は「比べた 4 つはどれもキーボードで幅を変えられない」と書いた。WinUI の TableView（microsoft-ui-xaml `3f2cbed9`）は、見出しの Alt+左右で幅を変える（`TableView_Keyboard.cpp` 224・257 行目）ので、この文は誤りだった。メニューだけでは、幅を 1 歩変えるのにメニューを開いて項目を選び、モードに入る手間が要る。WinUI の 4 倍の歩幅は `ResizeGripper.cpp` 20 行目の定数である。
+
+Rejected:
+  - 列のメニューのモードだけで幅を変える（2 巡目の 6 の形。上流の WinUI にある近道を持たない。問い 10）
+  - Shift の版を置かない（広い列を変えるのに、同じキーを何度も押すことになる。WinUI は 4 倍の版を持つ。問い 12）
