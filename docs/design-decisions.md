@@ -3037,6 +3037,10 @@ Rejected:
 Decision:
   宣言の形は、値の変化に追う遷移（描画の値だけ）と、値をシグナルとして出す外から動かすアニメーション（バネの `Fling` を含む）の 2 つ。UI スレッドだけで動かし、ウィンドウの一覧が空でない間だけフレームを予約する。時刻はフレームの時刻。カーブは 3 次ベジェで、Fluent のトークンはテーマに置く。OS の「動きを減らす」設定に従う。`Show` の登場と退場は、包むノードの不透明度と位置を `Show` が動かす（D7 の Grill、Issue #166、設計書 §2.14）。
 
+
+Decision（`ShowMotion` を広げる形、設計の PR #1409 の問い 1〜6、2026-12-19 にオーナーがすべて推奨のとおりに決定。https://github.com/YUKIKEDA/XylemUI/pull/1409#issuecomment-7858047461 ）:
+  `ShowMotion` は `sealed class` のまま、元を変えずに新しい動きを返す `Scale(outScale)`・`Exit(duration, curve)`・`WithoutExit()` と、作り方 `FadeSlideBySize` を足す。途中で向きが変わった時は、端に着くまで走っている曲線のまま戻す。Drawer のずれは自分の大きさの割合で持つ。ポップアップの動きのずれは、置き場所が反対側に回した軸で、いつも符号を反す（API は足さない）。入りの遅れは足さず、行 NS1 の PR で足す。Drawer の影は別に動かさず、不透明度と一緒に現れて消える。
+
 Reason:
   Flutter 3.47.8・Avalonia 12.1.4・GPUI（zed v1.25.3）は、どれも UI スレッドで動かす仕組みを主に持ち、フレームは動いている間だけ予約し、時刻はフレームの時刻である。要件 7 の「ジェスチャー追従」には、値を外から動かす形が要る。疑似状態は描画の値しか変えない（Invariant 14）。Fluent 2 のカーブはどれも 3 次ベジェで、Fluent の部品は 1 区間の動きしか使わない。
 
@@ -3047,6 +3051,12 @@ Rejected:
   - 途中で目標が変わったとき、残りの距離に応じて長さを縮める（Flutter の `animateTo` の形。implicit の遷移は、Flutter も Avalonia も長さを初めからにする）
   - `Show` の退場で、子の Effect に動きを書かせる（退場の間は子の購読を切る §2.7 の決まりと合わない）
   - `Show` の部分を包むノードを足して、その不透明度と位置を動かす（D7 の文言。V3 で `Show` は箱を木に足さないと決め、足すと layout が変わる。AN1 で、部分の根のノードに使う人の値とは別の「出ている度合い」を持たせる形にした、Issue #475）
+  - `ShowMotion` を `sealed record` にして、`OutScale`・`ExitDuration`・`ExitCurve`・`HasExit` を `init` の欄で受ける（PR #1409 の問い 1 の (b)）（型を class から record に変え、等しさの意味も変わる。今の `ShowMotion` と `Curve` は作り方だけを公開する）
+  - 途中で向きが変わった時に新しい向きの曲線へ替え、曲線の逆関数で度合いを置き直す（問い 2 の (b)）（逆関数が要る。Flutter 3.47.8 の `CurvedAnimation` は、端に着くまで曲線を替えずに値の跳びを避ける、`packages/flutter/lib/src/animation/animations.dart` 400〜434 行目）
+  - Drawer のずれを窓の大きさの割合で持つ（問い 3 の (b)）（small の Drawer が窓の幅だけ遠くから入る。Fluent v9 は Drawer 自身の大きさの分だけ動かす、microsoft/fluentui `1f59fc2` の `packages/react-components/react-drawer/library/src/shared/drawerMotions.ts` 24〜45 行目）
+  - 置いた側に合わせて向きを反すのを、`ShowMotion` の印を付けた動きだけにする（問い 4 の (b)）（反対側に回ったのに元の向きから滑り込むのは、どの部品でも誤りである。Fluent v9 の Popover はいつも置いた結果から向きを作る、`react-popover/library/src/components/Popover/PopoverSurfaceMotion.ts` 4〜6・28〜34 行目）
+  - 入りの遅れ（Fluent v9 の presence の `delay`）を、行 B7 で足す（問い 5 の (a)）（行 B7 に使い手が無い。行 NS1 の PR が、WinUI のページの遷移を写す時に足す）
+  - `ShowMotion` に影の度合いを足し、Drawer の影を 0 から `shadow64` へ動かす（問い 6 の (b)。Fluent v9 の `drawerMotions.ts` 86〜101 行目）（描く値を 1 つ増やす。違いは動きの間の影の濃さだけである）
 
 ---
 
