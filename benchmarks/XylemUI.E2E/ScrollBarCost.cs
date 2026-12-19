@@ -206,7 +206,8 @@ internal static class ScrollBarCost
             }
         }
 
-        private float ThumbLength() => _tree.Nodes.GetRef(_thumb).Layout.Rect.Height;
+        // The thumb's length is its drawn size, not its layout box (design §5.0, "描く大きさ").
+        private float ThumbLength() => _tree.DrawnRectOf(_thumb).Height;
 
         // One frame of the drag: a move of 3 px down the track and back up, over 540 px from 15 px into the thumb at the top (the
         // arrow is 12 long); the materialization with its layout passes, as RunFrame runs them; and the frame.
