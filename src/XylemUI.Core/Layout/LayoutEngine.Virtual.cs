@@ -102,7 +102,8 @@ internal static partial class LayoutEngine
 
         float startMain = horizontal ? border.Left + padding.Left : border.Top + padding.Top;
 
-        // The columns of the rows count their positions from the content box's start (the owner's decision of Issue #1095).
+        // The columns of the rows count their positions from the content box's start (the owner's decision of Issue #1095). A box
+        // that becomes a horizontal list keeps the last value: only the columns of a vertical list read it.
         if (!horizontal && tree.ScrollStateOf(handle) is { } scroll)
         {
             scroll.RowsStartX = padding.Left;

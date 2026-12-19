@@ -147,7 +147,8 @@ public static partial class Primitive
                 item => Page(item, content),
                 options: null,
                 motionOf: options is null ? null : MotionOf,
-                focusOnEveryShow: true
+                focusOnEveryShow: true,
+                delayOf: options is null || options.PopDelay == TimeSpan.Zero ? null : DelayOf
             );
             return stack
                 .Element.PartKeyContext(PrimitiveKeyBindings.PageStackContext)
@@ -181,6 +182,10 @@ public static partial class Primitive
 
             return Has(after, key(before[^1])) ? null : options!.PopMotion;
         }
+
+        // The page below waits as the page taken off would leave, going back only (PageStackOptions.PopDelay).
+        private TimeSpan DelayOf(IReadOnlyList<T>? before, IReadOnlyList<T> after) =>
+            before is not null && after.Count > 0 && Has(before, key(after[^1])) && !Has(after, key(before[^1])) ? options!.PopDelay : TimeSpan.Zero;
 
         private bool Has(IReadOnlyList<T> list, TKey k)
         {

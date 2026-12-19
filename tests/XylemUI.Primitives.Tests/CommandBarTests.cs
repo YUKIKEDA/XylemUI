@@ -322,6 +322,91 @@ public sealed class CommandBarTests
         _ = Assert.IsType<ArgumentException>(thrown);
     }
 
+    /// <summary>
+    /// A vertical bar hides along its height: the buttons that do not fit under one another are hidden and shown in the menu.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Five buttons "a" to "e"; the bar vertical, in a column 70 high: each button 20 high, "More" 20 high.
+    ///
+    /// Steps:
+    /// - Read the hidden bar items; open the menu and read its items shown.
+    ///
+    /// Expected:
+    /// - "a" and "b" fit above "More"; "c", "d", and "e" are hidden, and the menu shows them.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Vertical_HidesTheItemsThatDoNotFitItsHeight()
+    {
+        await using Scene scene = await Scene.StartAsync([.. Buttons("abcde")], [], width: 300, vertical: true, height: 70);
+        string hidden = scene.HiddenInBar();
+        string menu = await scene.MenuShown();
+
+        Assert.Equal(("cde", "cde"), (hidden, menu));
+    }
+
+    /// <summary>
+    /// The separators among the secondary items show in the menu only between two items: not first, not last, and once where two
+    /// follow each other.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A button "a"; the secondary items a separator, "s", two separators, "t", and a separator. The bar 300 wide.
+    ///
+    /// Steps:
+    /// - Open the menu and read its items shown.
+    ///
+    /// Expected:
+    /// - "s", one separator, "t"; no line before them, as the bar hides no item.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task SecondarySeparators_ShowOnlyBetweenTwoItemsInTheMenu()
+    {
+        CommandBarItem[] secondary =
+        [
+            new CommandBarSeparator(),
+            Button("s"),
+            new CommandBarSeparator(),
+            new CommandBarSeparator(),
+            Button("t"),
+            new CommandBarSeparator(),
+        ];
+        await using Scene scene = await Scene.StartAsync([Button("a")], secondary, width: 300);
+
+        Assert.Equal("s|t", await scene.MenuShown());
+    }
+
+    /// <summary>
+    /// A content stays in the bar: the bar hides it as an item when it does not fit, and the menu has no entry for it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Buttons "a", "b", "c", then a content, a box of 50 × 20. The bar 150 wide.
+    ///
+    /// Steps:
+    /// - Read whether the bar hides the content and which bar items it hides; open the menu and read its items shown, and the
+    ///   number of its entries.
+    ///
+    /// Expected:
+    /// - "a" and "b" fit beside "More"; "c" and the content are hidden. The menu shows "c" alone, and has four entries: "a", "b",
+    ///   "c", and the line, none for the content.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Content_StaysInTheBar_AndHasNoMenuEntry()
+    {
+        CommandBarItem[] items = [Button("a"), Button("b"), Button("c"), new CommandBarContent(() => Box().Width(50).Height(20))];
+        await using Scene scene = await Scene.StartAsync(items, [], width: 150);
+        bool contentHidden = scene.App.Tree.Nodes.GetRef(scene.Items[3].Node).HidesSubtree;
+        string hidden = scene.HiddenInBar();
+        string menu = await scene.MenuShown();
+
+        Assert.True(contentHidden);
+        Assert.Equal(("c|", "c", 4), (hidden, menu, scene.MenuEntries));
+    }
+
     private static CommandBarButton Button(string name) => new(() => name, () => { });
 
     private static IEnumerable<CommandBarItem> Buttons(string names) => names.Select(c => (CommandBarItem)Button(c.ToString()));
@@ -354,16 +439,20 @@ public sealed class CommandBarTests
         // The menu's nodes of the buttons and the toggles, made each time it opens.
         public List<Element> MenuItems { get; } = [];
 
+        // The number of entries the menu's panel was given when it opened last: the items and the line.
+        public int MenuEntries { get; private set; }
+
         public static async Task<Scene> StartAsync(
             IReadOnlyList<CommandBarItem> primary,
             IReadOnlyList<CommandBarItem> secondary,
             float width,
             Action? editorAction = null,
-            bool vertical = false
+            bool vertical = false,
+            float? height = null
         )
         {
             var scene = new Scene(width);
-            scene.App = await HeadlessApp.StartAsync(() => scene.Build(primary, secondary, editorAction, vertical));
+            scene.App = await HeadlessApp.StartAsync(() => scene.Build(primary, secondary, editorAction, vertical, height));
             return scene;
         }
 
@@ -426,7 +515,13 @@ public sealed class CommandBarTests
             return false;
         }
 
-        private Element Build(IReadOnlyList<CommandBarItem> primary, IReadOnlyList<CommandBarItem> secondary, Action? editorAction, bool vertical)
+        private Element Build(
+            IReadOnlyList<CommandBarItem> primary,
+            IReadOnlyList<CommandBarItem> secondary,
+            Action? editorAction,
+            bool vertical,
+            float? height
+        )
         {
             Editor = Box().Width(60).Height(20).Focusable();
             if (editorAction is not null)
@@ -446,6 +541,7 @@ public sealed class CommandBarTests
                 {
                     _menuNodes.Clear();
                     _menuNodes.AddRange(entries.Select(e => e.Node));
+                    MenuEntries = entries.Length;
                     return Column(entries);
                 },
             };
@@ -469,8 +565,14 @@ public sealed class CommandBarTests
                 }
             }
 
-            Element holder = Box(bar);
+            // A vertical bar is held in a column, so that the holder's height bounds it along its own axis as the width bounds a row.
+            Element holder = vertical ? Column(bar) : Box(bar);
             _ = Effect.Create(() => holder.Width(Width.Get()));
+            if (height is { } h)
+            {
+                _ = holder.Height(h);
+            }
+
             return Column(Editor, holder, Other);
         }
     }

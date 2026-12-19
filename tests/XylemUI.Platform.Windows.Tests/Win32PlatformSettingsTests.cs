@@ -343,6 +343,30 @@ public sealed unsafe class Win32PlatformSettingsTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// What <c>SPI_GETMESSAGEDURATION</c> gave becomes the time: its seconds; the value before when the call failed, and when it gave
+    /// 0, which would close a toast as it shows (design §13.1, "Toast"; decided on PR #1418's question 5).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A value before of 9 seconds.
+    ///
+    /// Steps:
+    /// - Give a call that succeeded with 7 seconds, one that succeeded with 0, and one that failed.
+    ///
+    /// Expected:
+    /// - 7 seconds; 9 seconds; 9 seconds.
+    /// </remarks>
+    [Fact]
+    public void MessageDurationOf_KeepsTheValueBefore_WhenTheCallFailsOrGivesZero()
+    {
+        TimeSpan before = TimeSpan.FromSeconds(9);
+
+        Assert.Equal(TimeSpan.FromSeconds(7), Win32PlatformSettings.MessageDurationOf(read: true, 7, before));
+        Assert.Equal(before, Win32PlatformSettings.MessageDurationOf(read: true, 0, before));
+        Assert.Equal(before, Win32PlatformSettings.MessageDurationOf(read: false, 7, before));
+    }
+
+    /// <summary>
     /// Windows' own time is read as WinUI reads it: <c>SPI_GETMESSAGEDURATION</c>'s seconds, which no other value of the machine
     /// gives.
     /// </summary>
