@@ -58,9 +58,12 @@ public static partial class Primitive
         // button while the list is open is taken by the flyout, which closes, so the click here only opens it.
         _ = button.Focusable().OnClick(() => isOpen.Set(!isOpen.Peek()));
         RegisterHost(tree, node, ButtonHost.Instance);
+
+        // Fluent v9 names the surface itself, not by its trigger (useAvatarGroupPopover.tsx line 137, aria-label "Overflow").
         _ = OpenFlyout(
             tree,
             node,
+            default,
             isOpen,
             () => MarkOverflowList(tree, items()),
             settings.Placement,
