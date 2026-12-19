@@ -99,5 +99,7 @@
   "invalidDateRangeLabel": "തെറ്റായ ശ്രേണി.",
   "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
   "backButtonTooltip": "മടങ്ങുക",
-  "@backButtonTooltip": {"x-xylem-flutter": "material"}
+  "@backButtonTooltip": {"x-xylem-flutter": "material"},
+  "drawerLabel": "നാവിഗേഷൻ മെനു",
+  "@drawerLabel": {"x-xylem-flutter": "material"}
 }

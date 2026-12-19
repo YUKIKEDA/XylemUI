@@ -99,5 +99,7 @@
   "invalidDateRangeLabel": "Sobimatu vahemik.",
   "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
   "backButtonTooltip": "Tagasi",
-  "@backButtonTooltip": {"x-xylem-flutter": "material"}
+  "@backButtonTooltip": {"x-xylem-flutter": "material"},
+  "drawerLabel": "Navigeerimismenüü",
+  "@drawerLabel": {"x-xylem-flutter": "material"}
 }

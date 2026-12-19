@@ -99,5 +99,7 @@
   "invalidDateRangeLabel": "Invalid ang hanay.",
   "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
   "backButtonTooltip": "Bumalik",
-  "@backButtonTooltip": {"x-xylem-flutter": "material"}
+  "@backButtonTooltip": {"x-xylem-flutter": "material"},
+  "drawerLabel": "Menu ng navigation",
+  "@drawerLabel": {"x-xylem-flutter": "material"}
 }

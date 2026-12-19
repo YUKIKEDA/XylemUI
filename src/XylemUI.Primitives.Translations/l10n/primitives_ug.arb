@@ -99,5 +99,7 @@
   "invalidDateRangeLabel": "دائىرە ئىناۋەتسىز.",
   "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
   "backButtonTooltip": "قايتىش",
-  "@backButtonTooltip": {"x-xylem-flutter": "material"}
+  "@backButtonTooltip": {"x-xylem-flutter": "material"},
+  "drawerLabel": "يېتەگلىگۈچى تىزىملىكى",
+  "@drawerLabel": {"x-xylem-flutter": "material"}
 }

@@ -99,5 +99,7 @@
   "invalidDateRangeLabel": "Plage non valide.",
   "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
   "backButtonTooltip": "Retour",
-  "@backButtonTooltip": {"x-xylem-flutter": "material"}
+  "@backButtonTooltip": {"x-xylem-flutter": "material"},
+  "drawerLabel": "Menu de navigation",
+  "@drawerLabel": {"x-xylem-flutter": "material"}
 }

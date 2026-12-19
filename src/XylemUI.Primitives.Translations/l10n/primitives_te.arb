@@ -99,5 +99,7 @@
   "invalidDateRangeLabel": "పరిధి చెల్లదు.",
   "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
   "backButtonTooltip": "వెనుకకు",
-  "@backButtonTooltip": {"x-xylem-flutter": "material"}
+  "@backButtonTooltip": {"x-xylem-flutter": "material"},
+  "drawerLabel": "నావిగేషన్ మెనూ",
+  "@drawerLabel": {"x-xylem-flutter": "material"}
 }

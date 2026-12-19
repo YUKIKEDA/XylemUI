@@ -99,5 +99,7 @@
   "invalidDateRangeLabel": "النطاق غير صالح.",
   "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
   "backButtonTooltip": "رجوع",
-  "@backButtonTooltip": {"x-xylem-flutter": "material"}
+  "@backButtonTooltip": {"x-xylem-flutter": "material"},
+  "drawerLabel": "قائمة تنقل",
+  "@drawerLabel": {"x-xylem-flutter": "material"}
 }

@@ -99,5 +99,7 @@
   "invalidDateRangeLabel": "Julat tidak sah.",
   "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
   "backButtonTooltip": "Kembali",
-  "@backButtonTooltip": {"x-xylem-flutter": "material"}
+  "@backButtonTooltip": {"x-xylem-flutter": "material"},
+  "drawerLabel": "Menu navigasi",
+  "@drawerLabel": {"x-xylem-flutter": "material"}
 }

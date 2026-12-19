@@ -99,5 +99,7 @@
   "invalidDateRangeLabel": "তারিখ সঠিক নয়।",
   "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
   "backButtonTooltip": "ফিরে যান",
-  "@backButtonTooltip": {"x-xylem-flutter": "material"}
+  "@backButtonTooltip": {"x-xylem-flutter": "material"},
+  "drawerLabel": "নেভিগেশান মেনু",
+  "@drawerLabel": {"x-xylem-flutter": "material"}
 }

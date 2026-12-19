@@ -99,5 +99,7 @@
   "invalidDateRangeLabel": "अवैध दायरा।",
   "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
   "backButtonTooltip": "पछाडि जानुहोस्",
-  "@backButtonTooltip": {"x-xylem-flutter": "material"}
+  "@backButtonTooltip": {"x-xylem-flutter": "material"},
+  "drawerLabel": "नेभिगेसन मेनु",
+  "@drawerLabel": {"x-xylem-flutter": "material"}
 }

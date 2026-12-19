@@ -99,5 +99,7 @@
   "invalidDateRangeLabel": "Ауқым жарамсыз.",
   "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
   "backButtonTooltip": "Артқа",
-  "@backButtonTooltip": {"x-xylem-flutter": "material"}
+  "@backButtonTooltip": {"x-xylem-flutter": "material"},
+  "drawerLabel": "Навигация мәзірі",
+  "@drawerLabel": {"x-xylem-flutter": "material"}
 }

@@ -29,5 +29,7 @@
   "timePickerDialHelpText": "SELECT TIME",
   "@timePickerDialHelpText": {"x-xylem-flutter": "material"},
   "backButtonTooltip": "شاته",
-  "@backButtonTooltip": {"x-xylem-flutter": "material"}
+  "@backButtonTooltip": {"x-xylem-flutter": "material"},
+  "drawerLabel": "د نیویگیشن مینو",
+  "@drawerLabel": {"x-xylem-flutter": "material"}
 }

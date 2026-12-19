@@ -616,6 +616,7 @@ internal sealed class FocusManager
 | `Tabs` | `ctrl-tab`・`ctrl-pagedown` / `ctrl-shift-tab`・`ctrl-pageup` / `ctrl-shift-pageup` / `ctrl-shift-pagedown` / `ctrl-f4` | `tabs::SelectNext` / `tabs::SelectPrevious` / `tabs::MovePrevious` / `tabs::MoveNext` / `tabs::Close`（行 B3） |
 | `Splitter && horizontal` / `Splitter && !horizontal` | `left` / `right`、`up` / `down` | `splitter::MoveBackward` / `splitter::MoveForward`（区切りの向きに沿った 2 つの矢印。もう一方の 2 つは束縛が無く、祖先へ渡る。§13.1「入れ物の組」の「キー」。行 B3） |
 | `Splitter` | `home` / `end` / `enter` / `escape` | `splitter::ToMinimum` / `splitter::ToMaximum` / `splitter::ToggleCollapse`（たためる区画が無ければ受けずに祖先へ渡す） / `splitter::CancelDrag`（ドラッグ中だけ受ける。行 B3） |
+| `NavigationView` | `up` / `down` / `home` / `end` / `enter`・`space` | `navigationview::FocusPrevious` / `navigationview::FocusNext` / `navigationview::FocusFirst` / `navigationview::FocusLast` / `navigationview::Invoke`（矢印と Home・End はフォーカスだけを動かし、表示中の項目の端で止まって祖先へ渡す。§13.1「ナビゲーションの組」の「キー」。行 B5） |
 
 - 表のキーと動きは、今のコードのもの（§4.9 の欄のキーの表、§13.1 の Menu・Select・MenuBar のキー、上のスクロールのキー）と同じで、変えない。zed と同じ意味のメニューの動作は、同じ綴りにした（`menu::SelectNext`・`SelectPrevious`・`SelectFirst`・`SelectLast`・`Confirm`、`assets/keymaps/default-windows.json` 5〜21 行目）。
 - Alt 単独と F10（メニューバーを選ぶ）、Alt+文字（アクセスキー）は、キーマップの後の既定のまま残す（上の「Alt とメニューのキー」）。Alt 単独は、押下と解放の組で決まるので、動作にしない。

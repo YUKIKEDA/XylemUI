@@ -99,5 +99,7 @@
   "invalidDateRangeLabel": "Ugyldig periode.",
   "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
   "backButtonTooltip": "Tilbake",
-  "@backButtonTooltip": {"x-xylem-flutter": "material"}
+  "@backButtonTooltip": {"x-xylem-flutter": "material"},
+  "drawerLabel": "Navigasjonsmeny",
+  "@drawerLabel": {"x-xylem-flutter": "material"}
 }

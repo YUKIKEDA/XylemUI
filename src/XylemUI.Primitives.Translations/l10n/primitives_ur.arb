@@ -99,5 +99,7 @@
   "invalidDateRangeLabel": "غلط رینج۔",
   "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
   "backButtonTooltip": "پیچھے",
-  "@backButtonTooltip": {"x-xylem-flutter": "material"}
+  "@backButtonTooltip": {"x-xylem-flutter": "material"},
+  "drawerLabel": "نیویگیشن مینیو",
+  "@drawerLabel": {"x-xylem-flutter": "material"}
 }

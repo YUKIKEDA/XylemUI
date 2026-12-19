@@ -99,5 +99,7 @@
   "invalidDateRangeLabel": "Μη έγκυρο εύρος.",
   "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
   "backButtonTooltip": "Πίσω",
-  "@backButtonTooltip": {"x-xylem-flutter": "material"}
+  "@backButtonTooltip": {"x-xylem-flutter": "material"},
+  "drawerLabel": "Μενού πλοήγησης",
+  "@drawerLabel": {"x-xylem-flutter": "material"}
 }

@@ -99,5 +99,7 @@
   "invalidDateRangeLabel": "ልክ ያልኾነ ክልል።",
   "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
   "backButtonTooltip": "ተመለስ",
-  "@backButtonTooltip": {"x-xylem-flutter": "material"}
+  "@backButtonTooltip": {"x-xylem-flutter": "material"},
+  "drawerLabel": "የዳሰሳ ምናሌ",
+  "@drawerLabel": {"x-xylem-flutter": "material"}
 }

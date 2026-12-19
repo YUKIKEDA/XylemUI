@@ -99,5 +99,7 @@
   "invalidDateRangeLabel": "Kipindi si sahihi.",
   "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
   "backButtonTooltip": "Rudi Nyuma",
-  "@backButtonTooltip": {"x-xylem-flutter": "material"}
+  "@backButtonTooltip": {"x-xylem-flutter": "material"},
+  "drawerLabel": "Menyu ya kusogeza",
+  "@drawerLabel": {"x-xylem-flutter": "material"}
 }

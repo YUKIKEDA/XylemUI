@@ -99,5 +99,7 @@
   "invalidDateRangeLabel": "Ystod annilys.",
   "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
   "backButtonTooltip": "Nôl",
-  "@backButtonTooltip": {"x-xylem-flutter": "material"}
+  "@backButtonTooltip": {"x-xylem-flutter": "material"},
+  "drawerLabel": "Dewislen llywio",
+  "@drawerLabel": {"x-xylem-flutter": "material"}
 }

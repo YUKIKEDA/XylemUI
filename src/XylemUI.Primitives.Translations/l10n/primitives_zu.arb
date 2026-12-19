@@ -99,5 +99,7 @@
   "invalidDateRangeLabel": "Ibanga elingavumelekile.",
   "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
   "backButtonTooltip": "Emuva",
-  "@backButtonTooltip": {"x-xylem-flutter": "material"}
+  "@backButtonTooltip": {"x-xylem-flutter": "material"},
+  "drawerLabel": "Imenyu yokuzulazula",
+  "@drawerLabel": {"x-xylem-flutter": "material"}
 }

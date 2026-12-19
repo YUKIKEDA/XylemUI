@@ -99,5 +99,7 @@
   "invalidDateRangeLabel": "Невалиден период от време.",
   "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
   "backButtonTooltip": "Назад",
-  "@backButtonTooltip": {"x-xylem-flutter": "material"}
+  "@backButtonTooltip": {"x-xylem-flutter": "material"},
+  "drawerLabel": "Меню за навигация",
+  "@drawerLabel": {"x-xylem-flutter": "material"}
 }

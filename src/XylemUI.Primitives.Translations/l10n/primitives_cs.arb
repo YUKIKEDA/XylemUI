@@ -99,5 +99,7 @@
   "invalidDateRangeLabel": "Neplatný rozsah.",
   "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
   "backButtonTooltip": "Zpět",
-  "@backButtonTooltip": {"x-xylem-flutter": "material"}
+  "@backButtonTooltip": {"x-xylem-flutter": "material"},
+  "drawerLabel": "Navigační nabídka",
+  "@drawerLabel": {"x-xylem-flutter": "material"}
 }

@@ -45,5 +45,7 @@
   "invalidDateRangeLabel": "Period je nevažeći.",
   "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
   "backButtonTooltip": "Nazad",
-  "@backButtonTooltip": {"x-xylem-flutter": "material"}
+  "@backButtonTooltip": {"x-xylem-flutter": "material"},
+  "drawerLabel": "Meni za navigaciju",
+  "@drawerLabel": {"x-xylem-flutter": "material"}
 }

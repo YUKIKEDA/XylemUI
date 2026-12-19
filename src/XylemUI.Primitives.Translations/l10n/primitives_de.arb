@@ -99,5 +99,7 @@
   "invalidDateRangeLabel": "Ungültiger Zeitraum.",
   "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
   "backButtonTooltip": "Zurück",
-  "@backButtonTooltip": {"x-xylem-flutter": "material"}
+  "@backButtonTooltip": {"x-xylem-flutter": "material"},
+  "drawerLabel": "Navigationsmenü",
+  "@drawerLabel": {"x-xylem-flutter": "material"}
 }

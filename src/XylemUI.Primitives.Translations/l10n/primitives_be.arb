@@ -99,5 +99,7 @@
   "invalidDateRangeLabel": "Няправільны дыяпазон.",
   "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
   "backButtonTooltip": "Назад",
-  "@backButtonTooltip": {"x-xylem-flutter": "material"}
+  "@backButtonTooltip": {"x-xylem-flutter": "material"},
+  "drawerLabel": "Меню навігацыі",
+  "@drawerLabel": {"x-xylem-flutter": "material"}
 }

@@ -99,5 +99,7 @@
   "invalidDateRangeLabel": "ཁྱབ་ཚོད་ནོར་འཁྲུལ།",
   "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
   "backButtonTooltip": "ཕྱིར་ལོག",
-  "@backButtonTooltip": {"x-xylem-flutter": "material"}
+  "@backButtonTooltip": {"x-xylem-flutter": "material"},
+  "drawerLabel": "ཕྱོགས་སྟོན་ཐོ་གཞུང་།",
+  "@drawerLabel": {"x-xylem-flutter": "material"}
 }

@@ -99,5 +99,7 @@
   "invalidDateRangeLabel": "Жараксыз диапазон.",
   "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
   "backButtonTooltip": "Артка",
-  "@backButtonTooltip": {"x-xylem-flutter": "material"}
+  "@backButtonTooltip": {"x-xylem-flutter": "material"},
+  "drawerLabel": "Чабыттоо менюсу",
+  "@drawerLabel": {"x-xylem-flutter": "material"}
 }

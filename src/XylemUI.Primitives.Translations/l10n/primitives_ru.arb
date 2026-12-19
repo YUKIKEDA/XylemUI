@@ -99,5 +99,7 @@
   "invalidDateRangeLabel": "Недопустимый диапазон.",
   "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
   "backButtonTooltip": "Назад",
-  "@backButtonTooltip": {"x-xylem-flutter": "material"}
+  "@backButtonTooltip": {"x-xylem-flutter": "material"},
+  "drawerLabel": "Меню навигации",
+  "@drawerLabel": {"x-xylem-flutter": "material"}
 }

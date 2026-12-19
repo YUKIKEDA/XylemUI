@@ -99,5 +99,7 @@
   "invalidDateRangeLabel": "অমান্য পৰিসৰ।",
   "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
   "backButtonTooltip": "উভতি যাওক",
-  "@backButtonTooltip": {"x-xylem-flutter": "material"}
+  "@backButtonTooltip": {"x-xylem-flutter": "material"},
+  "drawerLabel": "নেভিগেশ্বন মেনু",
+  "@drawerLabel": {"x-xylem-flutter": "material"}
 }

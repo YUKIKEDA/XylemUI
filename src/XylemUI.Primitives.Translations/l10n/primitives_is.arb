@@ -99,5 +99,7 @@
   "invalidDateRangeLabel": "Ógilt svið.",
   "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
   "backButtonTooltip": "Til baka",
-  "@backButtonTooltip": {"x-xylem-flutter": "material"}
+  "@backButtonTooltip": {"x-xylem-flutter": "material"},
+  "drawerLabel": "Yfirlitsvalmynd",
+  "@drawerLabel": {"x-xylem-flutter": "material"}
 }

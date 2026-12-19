@@ -99,5 +99,7 @@
   "invalidDateRangeLabel": "Ogiltigt intervall.",
   "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
   "backButtonTooltip": "Tillbaka",
-  "@backButtonTooltip": {"x-xylem-flutter": "material"}
+  "@backButtonTooltip": {"x-xylem-flutter": "material"},
+  "drawerLabel": "Navigeringsmeny",
+  "@drawerLabel": {"x-xylem-flutter": "material"}
 }

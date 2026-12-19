@@ -99,5 +99,7 @@
   "invalidDateRangeLabel": "Nederīgs diapazons.",
   "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
   "backButtonTooltip": "Atpakaļ",
-  "@backButtonTooltip": {"x-xylem-flutter": "material"}
+  "@backButtonTooltip": {"x-xylem-flutter": "material"},
+  "drawerLabel": "Navigācijas izvēlne",
+  "@drawerLabel": {"x-xylem-flutter": "material"}
 }

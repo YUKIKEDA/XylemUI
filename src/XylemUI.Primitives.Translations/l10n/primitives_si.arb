@@ -99,5 +99,7 @@
   "invalidDateRangeLabel": "අවලංගු පරාසයකි.",
   "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
   "backButtonTooltip": "ආපසු",
-  "@backButtonTooltip": {"x-xylem-flutter": "material"}
+  "@backButtonTooltip": {"x-xylem-flutter": "material"},
+  "drawerLabel": "සංචාලන මෙනුව",
+  "@drawerLabel": {"x-xylem-flutter": "material"}
 }

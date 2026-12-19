@@ -99,5 +99,7 @@
   "invalidDateRangeLabel": "தவறான வரம்பு.",
   "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
   "backButtonTooltip": "முந்தைய பக்கம்",
-  "@backButtonTooltip": {"x-xylem-flutter": "material"}
+  "@backButtonTooltip": {"x-xylem-flutter": "material"},
+  "drawerLabel": "வழிசெலுத்தல் மெனு",
+  "@drawerLabel": {"x-xylem-flutter": "material"}
 }

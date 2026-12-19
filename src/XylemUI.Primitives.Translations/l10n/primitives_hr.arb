@@ -99,5 +99,7 @@
   "invalidDateRangeLabel": "Raspon nije važeći.",
   "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
   "backButtonTooltip": "Natrag",
-  "@backButtonTooltip": {"x-xylem-flutter": "material"}
+  "@backButtonTooltip": {"x-xylem-flutter": "material"},
+  "drawerLabel": "Navigacijski izbornik",
+  "@drawerLabel": {"x-xylem-flutter": "material"}
 }

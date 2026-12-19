@@ -99,5 +99,7 @@
   "invalidDateRangeLabel": "Érvénytelen tartomány.",
   "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
   "backButtonTooltip": "Vissza",
-  "@backButtonTooltip": {"x-xylem-flutter": "material"}
+  "@backButtonTooltip": {"x-xylem-flutter": "material"},
+  "drawerLabel": "Navigációs menü",
+  "@drawerLabel": {"x-xylem-flutter": "material"}
 }

@@ -349,6 +349,18 @@ internal static class Roles
     public static AccessibilityInfo Meter { get; } = new() { Role = SemanticsRole.Meter };
 
     /// <summary>
+    /// Gets the information of an informational or successful info bar, read when the person is idle (design §13.1, "The status and
+    /// notification group", "InfoBar").
+    /// </summary>
+    public static AccessibilityInfo Status { get; } = new() { Role = SemanticsRole.Status };
+
+    /// <summary>
+    /// Gets the information of an info bar with a warning or an error, read at once (design §13.1, "The status and notification
+    /// group", "InfoBar").
+    /// </summary>
+    public static AccessibilityInfo Alert { get; } = new() { Role = SemanticsRole.Alert };
+
+    /// <summary>
     /// Gets a row of a grid, such as a week of a calendar.
     /// </summary>
     public static AccessibilityInfo Row { get; } = new() { Role = SemanticsRole.Row };

@@ -99,5 +99,7 @@
   "invalidDateRangeLabel": "L''interval no és vàlid.",
   "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
   "backButtonTooltip": "Enrere",
-  "@backButtonTooltip": {"x-xylem-flutter": "material"}
+  "@backButtonTooltip": {"x-xylem-flutter": "material"},
+  "drawerLabel": "Menú de navegació",
+  "@drawerLabel": {"x-xylem-flutter": "material"}
 }

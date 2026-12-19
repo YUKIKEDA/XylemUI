@@ -99,5 +99,7 @@
   "invalidDateRangeLabel": "Yaroqsiz oraliq.",
   "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
   "backButtonTooltip": "Orqaga",
-  "@backButtonTooltip": {"x-xylem-flutter": "material"}
+  "@backButtonTooltip": {"x-xylem-flutter": "material"},
+  "drawerLabel": "Navigatsiya menyusi",
+  "@drawerLabel": {"x-xylem-flutter": "material"}
 }

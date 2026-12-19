@@ -99,5 +99,7 @@
   "invalidDateRangeLabel": "Gamë e pavlefshme.",
   "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
   "backButtonTooltip": "Prapa",
-  "@backButtonTooltip": {"x-xylem-flutter": "material"}
+  "@backButtonTooltip": {"x-xylem-flutter": "material"},
+  "drawerLabel": "Menyja e navigimit",
+  "@drawerLabel": {"x-xylem-flutter": "material"}
 }

@@ -99,5 +99,7 @@
   "invalidDateRangeLabel": "טווח לא תקף.",
   "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
   "backButtonTooltip": "הקודם",
-  "@backButtonTooltip": {"x-xylem-flutter": "material"}
+  "@backButtonTooltip": {"x-xylem-flutter": "material"},
+  "drawerLabel": "תפריט ניווט",
+  "@drawerLabel": {"x-xylem-flutter": "material"}
 }

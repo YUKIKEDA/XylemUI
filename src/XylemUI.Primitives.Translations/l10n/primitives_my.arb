@@ -99,5 +99,7 @@
   "invalidDateRangeLabel": "အပိုင်းအခြား မမှန်ပါ။",
   "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
   "backButtonTooltip": "နောက်သို့",
-  "@backButtonTooltip": {"x-xylem-flutter": "material"}
+  "@backButtonTooltip": {"x-xylem-flutter": "material"},
+  "drawerLabel": "လမ်းညွှန် မီနူး",
+  "@drawerLabel": {"x-xylem-flutter": "material"}
 }

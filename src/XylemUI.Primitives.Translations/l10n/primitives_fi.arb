@@ -99,5 +99,7 @@
   "invalidDateRangeLabel": "Virheellinen päivämääräväli",
   "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
   "backButtonTooltip": "Takaisin",
-  "@backButtonTooltip": {"x-xylem-flutter": "material"}
+  "@backButtonTooltip": {"x-xylem-flutter": "material"},
+  "drawerLabel": "Navigointivalikko",
+  "@drawerLabel": {"x-xylem-flutter": "material"}
 }

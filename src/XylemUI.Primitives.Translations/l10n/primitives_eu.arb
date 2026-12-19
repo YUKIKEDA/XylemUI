@@ -99,5 +99,7 @@
   "invalidDateRangeLabel": "Tarteak ez du balio.",
   "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
   "backButtonTooltip": "Atzera",
-  "@backButtonTooltip": {"x-xylem-flutter": "material"}
+  "@backButtonTooltip": {"x-xylem-flutter": "material"},
+  "drawerLabel": "Nabigazio-menua",
+  "@drawerLabel": {"x-xylem-flutter": "material"}
 }

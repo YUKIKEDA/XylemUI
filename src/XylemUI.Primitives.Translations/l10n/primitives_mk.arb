@@ -99,5 +99,7 @@
   "invalidDateRangeLabel": "Погрешен опсег.",
   "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
   "backButtonTooltip": "Назад",
-  "@backButtonTooltip": {"x-xylem-flutter": "material"}
+  "@backButtonTooltip": {"x-xylem-flutter": "material"},
+  "drawerLabel": "Мени за навигација",
+  "@drawerLabel": {"x-xylem-flutter": "material"}
 }

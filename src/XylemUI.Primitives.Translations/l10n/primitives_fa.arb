@@ -99,5 +99,7 @@
   "invalidDateRangeLabel": "محدوده نامعتبر است.",
   "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
   "backButtonTooltip": "برگشتن",
-  "@backButtonTooltip": {"x-xylem-flutter": "material"}
+  "@backButtonTooltip": {"x-xylem-flutter": "material"},
+  "drawerLabel": "منو پیمایش",
+  "@drawerLabel": {"x-xylem-flutter": "material"}
 }
