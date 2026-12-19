@@ -1210,7 +1210,7 @@ public static Element Viewbox(Element content, ImageFit fit = ImageFit.Contain);
         Func<IReadOnlySignal<T>, Element> content, SplitViewOptions? options = null) where TKey : notnull;
     ```
 
-    - Expander・Accordion・GroupBox の API は、実装の 7b の最初のコミットで書く
+    - Expander・Accordion・GroupBox の API は、下の「実装の 7b の公開 API」に書いた
   - **Tabs の帯の 2 つの形（Q1 で決定）:** 下線の形と文書のタブは別の関数にする。下線の形は react-tabs の `appearance` の 4 種（`TabList.types.ts` 41〜51 行目）と `size` の 3 種（91〜96 行目）を受け、文書のタブは TabView の幅の 3 つの形（`TabView.idl` 6〜11 行目）を受ける
   - **選んだ印の動き（Q2 で決定）:** 下線の形の選んだ印は、前に選ばれていたタブの位置と長さから、新しいタブの位置と長さへ滑る。長さは `durationSlow`（300 ms）、曲線は `curveDecelerateMax`（0.1, 0.9, 0.2, 1）で、動きを減らす設定では一度に移る（`useTabAnimatedIndicator.styles.ts` 23〜34 行目）。円の形（`SubtleCircular`・`FilledCircular`）は印を持たない（`useTabStyles.styles.ts` 630 行目）。Theme.Fluent に動きのトークン（react-motion の `motionTokens.ts` 8〜24 行目）を足す
   - **区切りの当たり（Q8 で決定）:** 当たりの幅は 8（線の両側に 4）にする。Fluent の `TableResizeHandle` の 16（`useTableResizeHandleStyles.styles.ts` 23〜24 行目）は両側の区画に 8 ずつ重なり、区画の端のスクロールバーの当たりを奪う。zed の 4（`pane_group.rs` 22 行目）はマウスでつかみにくい
@@ -1267,6 +1267,61 @@ public static Element Viewbox(Element content, ImageFit fit = ImageFit.Contain);
   - **親の状態に従う子の色（D3 で決定）:** 選ばれたタブのアイコンのホバーと押下の色（`useTabStyles.styles.ts` 158〜177 行目）と、ハイコントラストの文書のタブで、タブにポインタが乗った時と押された時の閉じるボタンの色（WinUI の `TabView.xaml` 320・330 行目）は、親の疑似状態で子の見た目を変える Core の口が要る。口は行 P02d5（Issue #1360）で足し、この 2 つの差はそこで写す。7a は子を休みの時の色のままにする
   - **下線のタブのアイコンの大きさ（D4 で決定）:** 目印で見つけたアイコンに、テーマが small と medium で 20、large で 24 を書く（`useTabStyles.styles.ts` 540〜554 行目）
   - 使えないタブの閉じるボタン（作者の判断）: 隠さずに使えない色で見せ、押しても閉じない。WinUI の閉じるボタンも、使えないタブで字を使えない色にして残す（`TabView.xaml` 401〜403 行目）
+- **実装の 7b の公開 API（Q0 の決定のとおり、7b の最初のコミットで書いた）:**
+
+  ```csharp
+  // XylemUI.Theme.Fluent に足す
+  public enum AccordionSize : byte { Small, Medium, Large, ExtraLarge }   // 既定 Medium（AccordionHeader.types.ts 5 行目）
+  public enum ExpandIconPosition : byte { Start, End }                    // 既定 Start（同じ 6 行目）
+
+  // Expander（WinUI の Expander）。見出しの右に開閉の印のボタンを描き、中身を余白と枠の付いた箱に入れる
+  public static Element Expander(Signal<bool> isExpanded, Element header, Func<Element> content, ExpanderOptions? options = null);
+
+  // Accordion（react-accordion）。3 つの多重定義は Primitives と同じで、大きさと印の位置を足す
+  public static Element Accordion<T, TKey>(IReadOnlySignal<IReadOnlyList<T>> items, Func<T, TKey> key, Signal<TKey?> expanded,
+      Func<T, Element> header, Func<IReadOnlySignal<T>, Element> content, AccordionOptions? options = null,
+      AccordionSize size = AccordionSize.Medium, ExpandIconPosition expandIconPosition = ExpandIconPosition.Start) where TKey : struct;
+  public static Element Accordion<T, TKey>(/* 同じ */ Signal<TKey?> expanded, /* 同じ */) where TKey : class;
+  public static Element Accordion<T, TKey>(/* 同じ */ Signal<IReadOnlySet<TKey>> expanded, /* 同じ */) where TKey : notnull;
+
+  // GroupBox（Card の outline の形の枠、Q6）
+  public static Element GroupBox(Element header, Element content);
+  ```
+
+  - options の `Motion` が null なら、テーマの動きを入れる（Expander は WinUI の値、Accordion は Q4 の値）。アプリが渡した動きはそのまま使う。区切りの `Splitter` と同じ扱いである
+- **Expander の色（Q10 の対応表で置き換えた値。`ER` と `EX` は上の Expander の表と同じ）:**
+
+  | 値 | 値の中身 | 元 |
+  | --- | --- | --- |
+  | 見出しの背景、文字、枠 | `colorNeutralCardBackground`、`colorNeutralForeground1`、`colorNeutralStroke2`。ホバーと押下でも変えない。使えない時は文字と印が `colorNeutralForegroundDisabled` | ER 5〜13・18〜20 行目 |
+  | 印のボタンの背景 | 透明。見出しのホバーで `colorSubtleBackgroundHover`、押下で `colorSubtleBackgroundPressed`。枠は無い | ER 15〜17・21〜24 行目 |
+  | 中身の背景と枠 | `colorNeutralBackground2` と `colorNeutralStroke2`。枠は見出しの側を除く 3 辺で、角丸は見出しの側を除く 2 つの角 | ER 25〜26・86〜88 行目、EX 114 行目 |
+  | 開閉の印の字 | `ChevronDown12Regular`（`Up` では `ChevronUp12Regular`）を 12 で描く。WinUI の E70D と E70E の代わりである | ER 82〜85・284 行目 |
+  | 見出しのフォーカスの輪 | 下線のタブと同じ（`strokeWidthThick` の `colorStrokeFocus2`）。WinUI は既定のフォーカスの輪を描く | EX 111 行目 |
+
+  - ハイコントラスト（ER 53〜74 行目）: 見出しは `ButtonFace` の上に `ButtonText` の文字と太さ 2 の枠、ホバーと押下で文字と枠が `Highlight`、使えない時は文字と枠が `GrayText`。印のボタンは `ButtonFace` の背景に太さ 2 の `ButtonText` の枠で、見出しのホバーと押下で背景が透明、枠が `Highlight` になる。中身は `Window` の背景に `WindowText` の枠である
+  - 見出しの角丸は、シグナルが開いた時に中身の側の 2 つを四角にし、閉じた時に戻す（EX 33〜35・62〜64 行目の `ExpandUp`・`ExpandDown` の状態は、開け閉めの動きの始まりで切り替わる）
+  - 印のボタンの背景と枠は、見出しのノードの描く関数が印の箱の位置に描く（7a の下線のタブの印と同じく、見出しのノードの疑似状態を読む。印の箱のホバーではなく、見出しのホバーで変わる）
+  - Expander は見出しと中身の最小の高さを 48 にする。WinUI の `MinWidth`（`FlyoutThemeMinWidth`）と左寄せ（EX 19・24 行目）は写さず、幅は親の配置に従う。ほかの部品と同じく、幅はアプリが決める
+- **Accordion の値（Q3・Q4 の決定。`H` は上の Accordion の表と同じ）:**
+  - 見出しは、背景が透明で、ホバーと押下でも変えない（H 31〜36 行目。疑似状態の規則が無い）。フォーカスの輪は下線のタブと同じで、角丸は `borderRadiusMedium`（H 30・35 行目）
+  - 開閉の印は `ChevronRight20Regular` を 20 で描く（`useAccordionHeader.tsx` 13・42〜48 行目）。印が始まりの側なら、閉じて 0 度、開いて 90 度。終わりの側なら、閉じて 90 度、開いて -90 度に回す（同じ 32〜40 行目）。右から左の配置で閉じた印を 180 度にすること（同じ 39 行目）は、アイコンの左右の反転を持つ行 P03b で入れる。今の Core には書字の向きが無い
+  - 印は、Expander の印と違って中身の動きとは別に、`durationNormal`（200 ms）と CSS の `ease-out`（0, 0, 0.58, 1）で回る（同じ 47 行目の `transition`）。動きを減らす設定では一度に回る
+  - 中身の開け閉めは、高さだけを `durationNormal`・`curveEasyEaseMax`（0.8, 0, 0.2, 1）で動かす（Q4。`Collapse.ts` 30〜43 行目の既定）
+  - 閉じない形（`Collapsible = false`）で開いた区画の見出しは、Primitives が使えない状態にするが、文字の色は変えない。Fluent v9 も、この見出しには `disabledFocusable` だけを付け、`rootDisabled` の色は付けない（`useAccordionHeader.tsx` 74 行目、H 115 行目）
+- **GroupBox の値（Q6 の決定から組んだ値。`C` は `react-card/library/src/components/Card/useCardStyles.styles.ts`）:**
+
+  | 値 | 値の中身 | 元 |
+  | --- | --- | --- |
+  | 枠 | `strokeWidthThin` の `colorNeutralStroke1`、角丸 `borderRadiusMedium`、背景 `colorTransparentBackground` | C 62・165・257〜262 行目（Card の outline と medium） |
+  | 余白と、見出しと中身の間 | 12（Card の medium の `--fui-Card--size`）。枠の太さは余白から引く（Fluent の枠は `::after` で場所を取らない。`Fluent.Card` と同じ） | C 43〜44・164 行目 |
+  | 見出しの文字 | body1Strong（`react-label` の medium と semibold の組） | `react-label/library/src/components/Label/useLabelStyles.styles.ts` 39〜52 行目 |
+  | 文字の色 | `colorNeutralForeground1`。使えない時は文字が `colorNeutralForegroundDisabled`、枠が `colorNeutralStrokeDisabled`（Card の使えない時の色） | C 49・72〜75 行目 |
+
+  - ハイコントラストは、トークンが持つ 8 色のままにする（Card の選べない形と同じ）
+- **実装の 7b の作り（作者の判断。internal の口の名前と置き場で、オーナーの決定ではない）:**
+  - テーマが見出しのノードに届く口として、Primitives に internal の欄を足した。`ExpanderOptions.Frame` と `AccordionOptions.Frame`（`DisclosureParts` を受けて、押せる見出しのノードの中に置く枠を返す。枠の中の `DisclosureParts.Header` にアプリの見出しが入る。`DisclosureParts` は、押せる見出し、開いているかのシグナル、閉じない形で開いているかのシグナル、倍率が変わるたびに呼ばれる `Moved` を持つ）と、`Primitive.GroupBox` の見出しの箱を返す internal の多重定義である。Primitives の公開の API は増やしていない。`Frame` が null の時の木は、前と同じである
+  - Expander の印の回る角度は、`Moved` が渡す倍率に 180 度を掛けたもので、中身の高さと同じ動き（途中で向きが変わった時の P1 の形も含む）になる（Q5）
 - **見た目の口:** Primitives の部品は見た目を持たない（§13.1）。アプリが見た目を渡す所は、`TabStrip` と Tabs の `tab`、`TabStripOptions.Leading`・`Trailing`・`ScrollButton`、Stepper の `step`、Expander と Accordion の `header`、GroupBox の `header`、各部品の `content` である。区切りの線は `SplitViewOptions.Splitter`、当たりの幅は `SplitViewOptions.HitThickness` で受ける（4 巡目の 5 で決定）
 - **options の record の `ToString`:** 上の options の record と見え方の record struct は、§0.1「record の文字」の形の `ToString` を書く（行 TH3）
 - **スレッド:** 部品の関数は、ほかの `Element` を作る関数と同じく UI スレッドで呼ぶ（§2.12）
@@ -1304,8 +1359,8 @@ public static Element Viewbox(Element content, ImageFit fit = ImageFit.Contain);
   5. 区切りのキー（`splitview`）: 矢印と Enter（たたむ・戻す）のフレームの割り当て 0。「画素で保つ」区画を含む 3 つの区画で、窓の大きさを変えるフレームの割り当て 0 と段ごとの時間（記録は `docs/benchmarks/b3-splitview.md`）
   6. Accordion の切り替え（`expander`。1 つだけ開く形で 20 の区画）: 1 つが閉じて 1 つが開く、2 つの動きが重なるフレームの割り当て 0
   7. Viewbox（`viewbox`。中身は 1,000 ノード）: 窓の大きさを変えるフレームで、中身の `layout` が走らず変形だけが変わることと、割り当て 0
-  8. 1,000 個の Fluent の部品を作る費用（`theme-follow` を広げる）: 閉じた `Fluent.Expander` と `Fluent.GroupBox` を 1,000 個ずつ作る時間と割り当てと、生きている Scope
-  9. NativeAOT の実行ファイルの増分（B3 の部品を使う sample の前後。ILC の map で内訳）
+  8. 1,000 個の Fluent の部品を作る費用（`theme-follow` を広げる）: 閉じた `Fluent.Expander` と `Fluent.GroupBox` を 1,000 個ずつ作る時間と割り当てと、生きている Scope（記録は `docs/benchmarks/b3-theme-7b.md`）
+  9. NativeAOT の実行ファイルの増分（B3 の部品を使う sample の前後。ILC の map で内訳。記録は `docs/benchmarks/b3-theme-7b.md`）
   10. タブの並べ替えのキー（`tabs`。20 タブ × 2,000 ノード。実装の 3 つ目の問い 9 で決定）: Ctrl+Shift+PageDown・PageUp のフレームの段ごとの時間と割り当て。アプリが作る一覧は分けて書き、部品の割り当ては 0
   11. タブを閉じる Delete（同じ場面。同じ問い）: 1 フレームの段ごとの時間と割り当ての値（閉じたタブの Scope を捨てるので 0 にはならない。アプリの一覧は除く）
   12. タブのドラッグ（同じ場面。同じ問い）: タブの上を動かすフレームの時間と割り当て 0
@@ -2024,7 +2079,8 @@ public sealed record TabOverviewOptions<T>
   | 部品 | 役 | 状態・関係 | 決めた所 |
   | --- | --- | --- | --- |
   | NavigationView のペインの根（上の形は帯の根） | Navigation | 名前は行 LC4 の `drawerLabel`（PR の問い 1 で決定） | Q9 |
-  | 項目の一覧（主と下） | List（上の形は Tab） | — | Q9（PR の問い 1 で決定: 上の形の帯を役 Tab にする） |
+  | 項目の一覧（主と下） | List（上の形は Tab） | 最初の見出しより前の項目の数（`SizeOfSet`） | Q9（PR の問い 1 で決定: 上の形の帯を役 Tab にする） |
+  | 見出しとその後の項目の組 | Group | `SizeOfSet`（組の項目の数。項目の `PositionInSet` は組ごとに 1 から） | 実装の 4 つ目の PR #1394 の問い 5（下の「見出しごとの組」） |
   | 項目（左の形） | ListItem | SelectionItem、子がある時だけ `Expandable`・`Expanded`、選んだ項目と、選んだ子を含む閉じた祖先に `Current` = Page、Disabled | Q7・Q9 |
   | 項目（上の形） | TabItem | 左の形と同じ | Q9 |
   | 見出し | Heading（`Level` 3。PR の問い 1 で決定） | — | Q5（PR の問い 1 で決定: Fluent v9 の `NavSectionHeader` の `h3`、`react-nav/library/src/components/NavSectionHeader/useNavSectionHeader.ts` 20〜27 行目。WinUI は見出しの部品を `Raw` にし（`NavigationView/NavigationView.xaml` 509 行目）、中の文字だけが Text として出る） |
@@ -2047,6 +2103,18 @@ public sealed record TabOverviewOptions<T>
 
   - WinUI の項目の役は、左の形で ListItem、上の形で TabItem で（`NavigationView/NavigationViewItemAutomationPeer.cpp` 67〜80 行目）、パターンは SelectionItem と、子がある時だけ ExpandCollapse で、Invoke を持たない（同 47〜57 行目）。開閉のボタンと上の形の項目の入れ物に LandmarkType Navigation を付ける（`NavigationView.xaml` 197・232 行目）。Fluent v9 は根を役 navigation（`react-nav/library/src/components/NavDrawer/useNavDrawer.ts` 38〜39 行目）、項目を button にして `aria-current` を page と false で書く（`NavItem/useNavItem.ts` 66 行目）。Flutter の各行き先は `selected` と「Tab i of n」を持つ（`material/navigation_rail.dart` 533〜536 行目）。Tree と TreeItem にして左右で開け閉めする形は、WinUI が ListItem のまま（78 行目の TODO が TreeItem を検討している）で、Windows の利用者の慣れた読み方と変わる。Navigation と Button に `aria-current` だけを付ける形（Fluent v9）は、SelectionItem が無く UIA で選択を読めない（Q9）
   - `aria-current` は、accesskit_windows が UIA の AriaProperties の `current=page` などとして出す（§4.4.1「行の例外」）。Narrator が読み上げるかを、この行の実装の PR でオーナーが Narrator で確かめる。NVDA は行 Q27 である
+  - **見出しごとの組（実装の 4 つ目の PR #1394 の問い 5。2026-12-19 にオーナーが決定、[PR #1394 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1394#issuecomment-7845527189)）:** 項目の `PositionInSet` と数は、見出しごとに 1 から数え直す。WinUI の peer は、同じ一覧の中で見出しに当たると数を 0 に戻す（`NavigationView/NavigationViewItemAutomationPeer.cpp` 279〜310 行目）。AccessKit は数を項目ではなく入れ物から読む（accesskit `ce8164b` の `accesskit_consumer/src/node.rs` 629〜641 行目）ので、見出しの後の項目は、見出しと一緒に役 Group の箱に入れ、その箱に `SizeOfSet` を書く。最初の見出しより前の項目は、一覧（List、子の一覧は Group）が数を持つ。区切りは組を分けず、数にも入らない。行 B4 の見出しのある一覧が項目を Group に入れ子にする形（§4.4.1）と同じである
+  - **実装の 4 つ目の細部（PR #1394 の問い 1〜4・6〜9。同じ日にオーナーが推奨のとおりに決定、同じコメント）:**
+    1. 最小の形へ移ると、いつもペインを閉じる（WinUI の `UpdateAdaptiveLayout`、`NavigationView.cpp` 1698〜1701 行目）。Q21 の 3 つの規則に足す
+    2. 初めの形が細い形か最小の形なら、閉じて始める（同 1679〜1684 行目）。アプリが初めに `PaneOpen` に false を渡すと「利用者が閉じた」の印が付く（`OnIsPaneOpenChanged`、同 4882〜4904 行目）
+    3. Drawer で子を持たない項目を押すと、`SelectsOnInvoked` が false でも Drawer を閉じる（`ClosePaneIfNeccessaryAfterItemIsClicked`、同 5390〜5396 行目）。子の Flyout は、選んだ時だけ閉じる（P14）。`SelectsOnInvoked` が false の項目を押しても Flyout は開いたままである。WinUI も、Flyout を閉じる `CloseFlyoutIfRequired` を、選択を書いた時だけ呼ぶ（同 1127〜1130 行目。PR #1394 のレビューの O2）
+    4. 上下の矢印が表示中の項目の端で止まった時は、キーを祖先へ渡す
+    5. 選択が一覧にあるかは、木全体を先に読んで確かめる（WinUI の `SearchEntireTreeForIndexPath`）。`children` はキーごとに 1 度だけ呼ぶ
+    6. `Resizable` の区切りの最小は `CompactPaneLength` で、最大は無い。ペインの区画をたためる区画（`SplitPane.Collapsible`）にするので、区切りはペインの幅を読み、Home はペインを最小にし、Enter（`splitter::ToggleCollapse`）はペインを帯に閉じる
+    7. 最小の形の開閉のボタンは、中身の左上に重ねて置く。`PaneSearch` はいつもペインの中に置く
+    8. 帯の子の Flyout は、項目を包む役の無い箱に付ける。Flyout の基点は、Flyout が開いている間だけ開いていると読まれるので、項目に付けると、開いたペインで子を開いても閉じていると読まれる
+    - Flyout の面の見た目の口と、`NavigationItemLook` に入れるペインの状態（PR #1394 の問い 10）は、実装の 9 つ目（Fluent の見た目）で決める
+  - **同じキーの項目（PR #1394 のレビューの O1）:** 同じキーが木の中に 2 回出た時は、後から出た項目をその下の項目ごと、選択を探す表からも描く一覧からも除き、変更ごとに `ErrorReporting` へ 1 回知らせる。行 B4 の Tree の同じキーの節（問い 42）と同じ扱いである。WinUI の NavigationView はキーを持たず、項目のオブジェクトで見分けるので、前例は無い
 
 - **キー（決定。置き場所は KM2 の規則。新しいキーは修飾キーの無いものだけを受ける（行 B1 の問い 13））:**
 
@@ -2123,6 +2191,7 @@ public sealed record TabOverviewOptions<T>
   11. **TabOverview（Q29〜Q32）:** 20 タブと 50 タブ、100・150・200 %。開いてから全部の絵を描き終えるまでの各フレームの段ごとの時間（隠したタブの layout、表示リストを作る、枠に描く、GPU）と、その中の絵を描く時間が、問い G の規則のとおり、和が約 4 ms に達した枚で止まること（約 4 ms に最後の 1 枚を足した長さを超えないこと。Q30・問い G）。描き終えた後の一覧のフレームの時間と割り当て 0（Q32。#1259 は CPU 3〜5 µs、GPU 0.06〜0.18 ms）と、選んだタブを描き直すフレームの時間と割り当て 0（問い A）。開いている間に窓の大きさを変えた後、描き直し終えるまでの各フレームの時間（問い E）。一覧を閉じた後に、GPU のメモリとプライベートメモリが開く前に戻ること（Q29）
   - 1・2 は、Grill（Q1・Q19）が「設計の PR で測る」とした。この設計の PR は文書だけなので、設計の 3 つ目の PR で使い捨ての試作で測ってオーナーに出し（Q26 と同じ PR）、Core の実装の PR（下の 1）で同じ場面を本物のコードで測り直す（PR の問い 7 で決定）
   - 実装の 1 つ目（PR #1283）が、設計の 3 つ目の PR より先に、本物のコードで 1〜3 を測った（`docs/benchmarks/b5-layout-size.md`。`XylemUI.E2E` の `navigation`）。区分の中のフレームで大きさを書く費用は値の batch の 0.1〜0.3 µs、割り当て 0 B。区分をまたぐフレームはどれも 2 回の pass で、いちばん長い `cross_left` 上で 0.69〜0.77 ms（§11.3 の layout の予算 2.0 ms の中）、割り当ては新しいペインを作る分の 336〜20,888 B である。設計の 3 つ目の PR は試作で測り直さず、この数を Q1・Q19 の答えにした（設計の 3 つ目の PR #1352 の問い 1 で決定、2026-12-13）。上の 1 つ前の項の「設計の 3 つ目の PR で使い捨ての試作で測る」（#1262 の問い 7 の (a) の決定）は、この問い 1 の答え（https://github.com/YUKIKEDA/XylemUI/pull/1352#issuecomment-7668842122 ）で変えた
+  - 実装の 4 つ目（PR #1394）が、`XylemUI.E2E` の `navigation` を本物の `NavigationView` に替え、1〜3 と 6 を測り直した（`docs/benchmarks/b5-navigation.md`。PR #1394 の問い 5 と同じ日のオーナーの指示）。区分の中のフレームで大きさを書く費用は値の batch の 0.2 µs、割り当て 0 B。区分をまたぐフレームはどれも 2 回の pass で、p50 は 0.65〜0.70 ms（§11.3 の layout の予算 2.0 ms の中）、割り当ては左と細い形の間が 0 B（同じペインの幅と開閉を書くだけ）、最小の形へは中身の上のボタンを作る 2,344 B、戻る時はその片付けの 128 B である。繰り返しの上限のフレームは 1.58〜1.64 ms。初めて選ぶ項目は、1,001 ノードの中身を作る入力が 0.70〜0.81 ms、layout が 1.16〜1.32 ms、割り当てが 509,304 B（約 7,800 個。中身のノードと 100 個の文字の葉の組み）である
 - **確かめ方:** 入力は §12.4 のキーとポインタの注入で入れる
   - `XylemUI.Core.Tests`: `LayoutSizeState` の書く時と等しい値を書かないこと、付け替え、同じフレームの layout の繰り返しと上限、木を変える Effect が読む `ScrollState` の範囲と `VisibleRange` も同じフレームで繰り返されること（PR の問い 4）、Overflow の両方の向きと `OverflowKeep`、隠した子が描かれず当たらず Tab で止まらず a11y の木に無いこと、`SemanticsCurrent` の 7 つの値が節に書かれること、`Current`・`Live`・`Orientation` の名前の無い値が `ArgumentOutOfRangeException` になること
   - `XylemUI.Testing.Tests`: `AccessibilityOf` が `Current` を返すこと
@@ -2344,6 +2413,8 @@ public sealed record ProgressDialogOptions
   - 役とライブリージョン: 重さが情報なら役 Status（既定 Polite）、誤りなら役 Alert（既定 Assertive）にする（決定（11 巡目））。名前は題と本文をたたんだ文字で、開いた時に節が足され、LiveRegionChanged が出る（§4.4.1「ライブリージョン」）
   - 決定（[問い 9](https://github.com/YUKIKEDA/XylemUI/issues/1302#issuecomment-7654148744)）: 警告は Alert、成功は Status にする。WinUI の InfoBar は、開いた時の通知のイベントを、誤りと警告では `ImportantAll`、情報と成功では `CurrentThenMostRecent` で出す（`controls/dev/InfoBar/InfoBarAutomationPeer.cpp` 45〜56 行目）。Fluent v9 の MessageBar は情報だけを polite にし（`react-message-bar/library/src/components/MessageBar/useMessageBar.ts` 22〜23 行目）、Toast は情報だけを polite、成功・警告・誤りを assertive にする（`react-toast/library/src/components/ToastContainer/useToastContainer.ts` 14〜19 行目）
   - 閉じるボタンの名前は行 LC4 の文言「閉じる」である
+  - 決定（[実装の PR #1391 の問い 1〜3](https://github.com/YUKIKEDA/XylemUI/pull/1391#issuecomment-7845185406)）: 題・本文・操作・閉じるボタンは、部品を作る時に 1 回だけ作り、閉じている間も残す。閉じると根のノードを layout から外し（`Hidden`）、a11y の木からも外れる。WinUI の InfoBar も、閉じた時にテンプレートを残したまま見えなくし、a11y の木から外す（`controls/dev/InfoBar/InfoBar.cpp` 215〜216 行目）。閉じるボタンは中身の無いボタンで、字形は `Panel` が描く。`Panel` が null の時は、題・本文・操作・閉じるボタンを、WinUI のテンプレートの順（`InfoBar.xaml` 113〜115・127 行目）に、塗りの無い行に並べる
+  - 決定（[実装の PR #1391 の問い 4](https://github.com/YUKIKEDA/XylemUI/pull/1391#issuecomment-7845185406)）: 閉じた時は節を黙って外し、読み上げない。WinUI は閉じる前に UIA の通知のイベントで「InfoBar dismissed」を出す（`controls/dev/InfoBar/InfoBar.cpp` 208〜212 行目、`InfoBarAutomationPeer.cpp` 33〜43 行目、`Strings/en-us/Resources.resw` 128〜130 行目）が、XylemUI には命令で読ませる口も通知のイベントも無い（§4.4.1「ライブリージョン」）。Fluent v9 の MessageBar も、出た時にだけ読ませる（`react-message-bar/library/src/components/MessageBar/useMessageBar.ts` 36〜42 行目）。閉じた時の読み上げは、行 AX5 で命令で読ませる口を決める時に決め直す
 - **通知（Toast）:** 窓の中の通知である。窓の外の OS の通知は扱わない
   - 1 つずつ出し、ほかは待ち行列で待たせる（決定（11 巡目））。Flutter の SnackBar は待ち行列で 1 つずつ出す（`material/scaffold.dart` 198〜199 行目）。zed の `ToastLayer` は 1 つだけを持ち、新しいものが前のものを置き換える（`crates/workspace/src/toast_layer.rs` 141〜153 行目）。Avalonia は既定で 5 つまで重ねる（`Notifications/WindowNotificationManager.cs` 45〜46 行目）
   - 操作のある通知は自動で消さない。ホバーかフォーカスの間は時間を止める（決定（11 巡目）。WCAG 2.2 の 2.2.1）。Flutter も、操作のある SnackBar の既定を消えないもの（`persist`）にする（`material/snack_bar.dart` 303 行目）。zed はホバーの間に時間を止め（`toast_layer.rs` 246〜253 行目）、再開した時の残りを 800 ms 以上にする（16・175〜186 行目）
@@ -2380,7 +2451,7 @@ public sealed record ProgressDialogOptions
   - `TeachingTipOptions` の 3 つの項目（`IsLightDismissEnabled` の既定 false は §7.3 の種類 1 の既定、`Placement` の既定 `Below`、`Motion`）と、対象の無い形が `Placement` を読まないこと
 - **テーマだけの部品:** InfoBadge、Skeleton、空の状態、結果の画面、数値の強調、時系列、キーと値の一覧は、Theme.Fluent に置き、Primitive を持たない。Skeleton の上を流れる光（shimmer）の動きは、不定の進み具合と同じく、動きを減らす設定の間は止める。Fluent v9 も止める（`react-skeleton/library/src/components/SkeletonItem/useSkeletonItemStyles.styles.ts` 46 行目）
 - **文言（行 LC4 に足す）:** 閉じる（InfoBar・通知・TeachingTip の閉じるボタン）、キャンセル（進み具合のダイアログ）、不定・一時停止・エラー（進み具合の名前の前、問い 11・12）。Flutter の訳がある鍵は、行 LC4 の取り込みの道具で Flutter の訳を使う
-- **確かめ方:** 第 1 層（`XylemUI.Primitives.Tests`）で、進み具合の値の丸めと NaN、不定の時の `Range` の無いこと、動きを減らす設定で `Phase` が止まりフレームを予約しないこと、Meter の区分、InfoBar の重さごとの役とライブの値、通知の待ち行列・時間・ホバーとフォーカスで止めること・`Key`・閉じ方、TeachingTip の種類 1 の閉じ方とフォーカス、進み具合のダイアログの取り消しと閉じ方。時間は `TestTime` で進める（§12）。費用（`XylemUI.E2E`）は、不定の輪を 1 つ置いた定常のフレームの時間と割り当て 0、通知を開くフレームと閉じるフレームの段ごとの時間と割り当てである
+- **確かめ方:** 第 1 層（`XylemUI.Primitives.Tests`）で、進み具合の値の丸めと NaN、不定の時の `Range` の無いこと、動きを減らす設定で `Phase` が止まりフレームを予約しないこと、Meter の区分、InfoBar の重さごとの役とライブの値、通知の待ち行列・時間・ホバーとフォーカスで止めること・`Key`・閉じ方、TeachingTip の種類 1 の閉じ方とフォーカス、進み具合のダイアログの取り消しと閉じ方。時間は `TestTime` で進める（§12）。InfoBar は題が文字の葉で、文字の葉は HarfBuzz を要る（行 P04・P06 までは Windows だけ）ので、そのテストは CI が Linux と macOS でも走らせる `XylemUI.Primitives.Tests` でなく、`XylemUI.Desktop.Tests` の headless の窓に置く（行 B9 の `FieldTests` と同じ）。費用（`XylemUI.E2E`）は、不定の輪を 1 つ置いた定常のフレームの時間と割り当て 0、通知を開くフレームと閉じるフレームの段ごとの時間と割り当てである
 - **実装の PR の分け方（決定（[問い 18](https://github.com/YUKIKEDA/XylemUI/issues/1302#issuecomment-7654148744)））:** どの PR も、入れる部品のキーと a11y を同じ PR に持ち、半分だけの機能を出さない（`scope` の規則）
   1. Core と Primitives: `Progress`（値、不定の動き、動きを減らす設定、a11y、`ProgressState`）と `Meter`
   2. Primitives: `InfoBar`
@@ -2427,7 +2498,7 @@ public enum DialogButtonOrder : byte { Platform, Windows, MacOS, Gnome, Kde }   
 public readonly record struct DialogButton<T>(string Label, T Value, DialogButtonKind Kind = DialogButtonKind.Affirmative)
 {
     public bool IsDefault { get; init; }                  // Enter で働く（下の「キー」）
-    public bool IsDestructive { get; init; }              // 壊す操作。最初のフォーカスを避け、テーマが色を変える
+    public bool IsDestructive { get; init; }              // 壊す操作。最初のフォーカスを避ける（Fluent のテーマは色を変えない。PR #1396 の問い 1）
     public IReadOnlySignal<bool>? Enabled { get; init; }  // null はいつも使える
 }
 
@@ -2677,10 +2748,20 @@ public readonly record struct DialogSurface(Element? Title, Element? Message, El
   | 背景の色 | `colorBackgroundOverlay` | `useDialogSurfaceStyles.styles.ts` 65 行目 |
   | Drawer の大きさ | small 320 px、medium 592 px、large 940 px、full は窓全体。どの大きさも窓を上限にする（`maxWidth` 100vw、`maxHeight` 100vh） | `react-drawer/library/src/shared/useDrawerBaseStyles.styles.ts` 22・24・57〜66 行目 |
   | Drawer の動き | 時間は大きさごとに small 250 ms、medium 300 ms、large 400 ms、full 500 ms。面は位置の移動・不透明度・影を、入りは `curveDecelerateMid`、出は `curveAccelerateMin` で動かす。背景は `curveLinear` | `react-drawer/library/src/shared/drawerMotions.ts` 14〜19・85〜129 行目 |
+  | Flyout とホバーカードの面の色 | 背景 `colorNeutralBackground1`、文字 `colorNeutralForeground1`、枠 1 px の `colorTransparentStroke`、文字の型 `body1`。`appearance` の brand・inverted は持たない（Fluent v9 の既定は無指定の見た目） | `react-popover/library/src/components/PopoverSurface/usePopoverSurfaceStyles.styles.ts` 25〜29・43〜51 行目、`react-popover/library/src/components/Popover/Popover.types.ts` 34〜37 行目 |
+  | Flyout とホバーカードの面の角丸と影 | `borderRadiusMedium`。影は `drop-shadow(0 0 2px colorNeutralShadowAmbient)` と `drop-shadow(0 8px 16px colorNeutralShadowKey)` で、`shadow16` と同じ値である（行 B8 の Fluent のメニューと同じ `Shadows.Shadow16`） | `usePopoverSurfaceStyles.styles.ts` 27・32〜34 行目 |
+  | Flyout とホバーカードの面の余白 | 16 px（Fluent v9 の既定の大きさ `medium`。small は 12、large は 20） | `usePopoverSurfaceStyles.styles.ts` 53〜57 行目、`react-popover/library/src/components/Popover/usePopover.ts` 46 行目、`Popover.types.ts` 120〜124 行目 |
+  | Flyout とホバーカードの矢印 | 持たない（Fluent v9 の `withArrow` の既定は false） | `Popover.types.ts` 73〜76 行目 |
+  | Flyout とホバーカードの面の動き | 入りだけ。不透明度を 0 から 1 へ、置いた向きから 10 px の移動を 0 へ、どちらも 400 ms（`durationSlower`）と `curveDecelerateMid` で動かす。出の動きは無く、すぐ消える | `react-popover/library/src/components/Popover/PopoverSurfaceMotion.ts` 9〜10・21〜41 行目、`motionTokens.ts` 11・22 行目 |
+  | ボタンの並びの間 | 8 px（`DIALOG_GAP`）。並び自身はボタンの見た目を決めない | `react-dialog/library/src/components/DialogActions/useDialogActionsStyles.styles.ts` 15〜26 行目 |
+  | ボタンの並びの見た目の種類 | `IsDefault` のボタンは `ButtonAppearance.Primary`、ほかは `Standard`（Fluent v9 の例は主のボタンに `appearance="primary"` を付ける。WinUI の `ContentDialog` も既定のボタンだけを `AccentButtonStyle` にする） | `react-dialog/stories/src/Dialog/DialogAlert.stories.tsx` 29 行目、`DialogActions.stories.tsx` 43 行目。microsoft-ui-xaml `3f2cbed9` の `dxaml/xcp/dxaml/themes/generic.xaml` 8517〜8533 行目 |
 
   - 最小の大きさは持たない（Fluent v9 も持たない）。WinUI の `ContentDialog` の最小 320×184・最大 548×756（`ContentDialog_themeresources.xaml` 12〜15 行目）は採らない（`docs/design-decisions.md`）
   - 窓との余白の既定は、面の余白と同じ 24 px にする（決定（[PR #1067 の問い 4](https://github.com/YUKIKEDA/XylemUI/issues/1065#issuecomment-7437587461)）。Flutter の既定は横 40・縦 24（`material/dialog.dart` 32 行目）、Fluent v9 は窓の幅が 480 px 以下で面を窓の幅に広げる）
-  - Flyout とホバーカードの面の値と、ボタンの並びでの `Fluent.Button` の見た目の種類（既定のボタンは `Primary`、壊す印のボタンの色）は、Fluent v9 の `react-popover` と `react-dialog` の styles を、実装の 6 つ目の前に読んで、ここに表で足す。表の値は、どれも Fluent v9 のコミット `1f59fc2` で読んだ（スパイク S4）
+  - Flyout とホバーカードの面の値と、ボタンの並びでの `Fluent.Button` の見た目の種類は、Fluent v9 の `react-popover` と `react-dialog` の styles を読んで、上の表に足した（スパイク S4）。表の値は、どれも Fluent v9 のコミット `1f59fc2` で読んだ。次の 3 つは、決定（[PR #1396 の問い 1〜3](https://github.com/YUKIKEDA/XylemUI/pull/1396#issuecomment-7845773448)、2026-12-19、オーナーが推奨のとおりに決定）である。退けた案は `docs/design-decisions.md`「ダイアログとフライアウト（行 B7）」にある
+    - 壊す印のボタンの色（問い 1）: Fluent のテーマは色を変えず、壊す印のボタンも上の表の見た目の種類のとおりにする（既定なら `Primary`、ほかは `Standard`）。壊す印が働くのは最初のフォーカスだけである（上の「最初のフォーカス」）。Fluent v9 の Button は壊す操作の見た目を持たない（`appearance` は 5 つだけ、`react-button/library/src/components/Button/Button.types.ts` 32 行目。`react-button`・`react-dialog`・`react-popover` の `library/src` に `danger`・`destructive` の語が無い）。WinUI の `ContentDialog` も、既定のボタンを `AccentButtonStyle` にするだけで（microsoft-ui-xaml `3f2cbed9` の `dxaml/xcp/dxaml/themes/generic.xaml` 8517〜8533 行目）、壊す操作の見た目を持たない
+    - Flyout の面の大きさ（問い 2）: Fluent v9 の既定の `medium`（余白 16 px）の 1 つにし、大きさの引数を `Fluent.Flyout`・`Fluent.HoverCard`・`Fluent.Popconfirm` に足さない。余白を変えたいアプリは `content` に書く
+    - Flyout とホバーカードの出の動き（問い 3）: Fluent v9 のとおり出の動きを持たず、閉じたらすぐ消す
   - `await` の API の Fluent の面は、題を `DialogTitle`、本文を `DialogDescription` で包む
 - **見た目の口:** Primitives の部品は見た目を持たない（§13.1）。アプリが見た目を渡す所は、`Dialog`・`Flyout`・`Drawer`・`HoverCard`・`Popconfirm` の `content`（返した要素がそのまま面になる）、`DialogButtonsOptions.Button`、`DialogPresenter` の 2 つのメソッドである。テーマの無いアプリの `await` の API は、`DialogPresenter.Current` の既定値（見た目の無い presenter。題、本文と中身を入れたスクロールの箱、並びを縦に並べる。上の「実装の 5 つ目で決めた細部」の問い 4）で出る
 - **options の record の `ToString`:** 上の options の record と `DialogButton<T>`・`DialogButtonLook`・`DialogSurface`・`AboutInfo`・`LicenseEntry`・`DialogRequest<T>` は、§0.1「record の文字」の形の `ToString` を書く（行 TH3）
@@ -2720,8 +2801,9 @@ public readonly record struct DialogSurface(Element? Title, Element? Message, El
     - 結果: 指針が書く所は、どれも上の「順」と食い違わない。Windows の指針は肯定、否定、取り消しの順に右へ寄せる（MicrosoftDocs/win32 のコミット `5d77221` の `desktop-src/uxguide/win-dialog-box.md` 483・491〜496 行目）。Apple の HIG の「Alerts」は既定のボタンを後ろ（右）に、取り消しを前（左）に置く。GNOME の HIG は取り消しを肯定の前に置く（developer.gnome.org-hig のコミット `97028ea` の `source/patterns/feedback/dialogs.rst` 63 行目）。Apple と GNOME の指針は否定のボタンの位置を書かず、KDE の HIG（コミット `d211c6b`、古い版の `8565e75` も）はボタンの順を書かない
     - 指針が書かない所（Apple と GNOME の否定の位置、KDE の順）は Qt の表に従う。2026-12-06 にオーナーが推奨のとおりに決定（[Issue #1065 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1065#issuecomment-7453032989)）
   - S3（済み）: Win32 の `MessageBox` の Esc の規則は、上の「キー」の Esc の行と同じだった（上の「キー」の `MessageBox` の項）
-  - S4（styles と動きは済み。残りは実装の 6 つ目の前）: Fluent v9 の `react-dialog` と `react-drawer` の styles と動きを読み、上の「テーマ」の表に背景の色と動き、面の不透明度、Drawer の上限と動きを足した。残りは、Flyout とホバーカードの面の値と、ボタンの並びでの `Fluent.Button` の見た目の種類である。合格の条件: 上の「テーマ」の表に、出典の行の付いた値として入っている
-  - S5（実装の 6 つ目の前）: 行 B1 の実装の 5 つ目（`Fluent.Button`）が入った後に、ボタンの並びの golden を明・暗・ハイコントラストで撮れるかを確かめる。合格の条件: WARP で 3 回撮って、3 つの見た目とも画素が同じ
+  - S4（済み、合格）: Fluent v9 の `react-dialog` と `react-drawer` の styles と動きを読み、上の「テーマ」の表に背景の色と動き、面の不透明度、Drawer の上限と動きを足した。続けて `react-popover` と `react-dialog` の `DialogActions` を読み、Flyout とホバーカードの面の値と、ボタンの並びでの `Fluent.Button` の見た目の種類を足した（PR #1396）。合格の条件: 上の「テーマ」の表に、出典の行の付いた値として入っている。壊す印のボタンの色、Flyout の面の大きさ、出の動きは、Fluent v9 に値が無いか、選べる値があるので、[PR #1396 の問い 1〜3](https://github.com/YUKIKEDA/XylemUI/pull/1396#issuecomment-7845773448) でオーナーが決めた（「テーマ」の表の下の項）
+  - S5（済み、合格）: 行 B1 の実装の 5 つ目（`Fluent.Button`）が入った後に、ボタンの並びの golden を明・暗・ハイコントラストで撮れるかを確かめる。合格の条件: WARP で 3 回撮って、3 つの見た目とも画素が同じ
+    - 結果: `Primitive.DialogButtons` の `DialogButtonsOptions.Button` に `Fluent.Button` を渡した並び（Windows の順で、既定の肯定「Save」を `Primary`、使えない否定「Don't save」と取り消し「Cancel」を `Standard`）を、360×72 の WARP の窓で、3 つの見た目ごとに別々のテストのプロセスで 3 回撮った。3 つの見た目とも、3 回の PNG のバイトが同じだった（PR #1396 の Verification に SHA-256 を書いた）。撮るテストは作業用で、golden は実装の 6 つ目が足す
 - **確かめ方:**
   - `XylemUI.Primitives.Tests`（ボタンの名札とダイアログの題は文字で、文字には HarfBuzz が要るので、行 P04・P06 までは Windows だけで走る `XylemUI.Desktop.Tests` に置く。実装の 1 つ目の CI で、Linux の実行が `DllNotFoundException` で落ちた）: キーの表の各行（フォーカスしたボタンの Enter が既定のボタンでなく自分を押すこと、`OnSubmit` の無い 1 行の欄の Enter が既定を押すこと、複数行の欄の Enter が改行を入れること、Esc の 3 つの場合）、OS ごとの順の 5 つ（`DialogButtonOrder` の上書きで）、最初のフォーカスの 4 つの場合、`await` の値（押したボタン、Esc、背景、持ち主の Scope の破棄、`CancellationToken`）、重ねたダイアログの Esc、Flyout の 2 つの形のフォーカスと閉じ方の表の各行、ホバーカードの時間（`TestTime`）、`PromptAsync` の検証、a11y の木（役、`Modal`、labelled-by・described-by、題の無い時の名前）
   - `XylemUI.Theme.Fluent.Tests`: 表の値、ハイコントラストの上書き、`DialogPresenter` が根に置かれること
@@ -3413,7 +3495,7 @@ public enum NumberBoxButton : byte { Increase, Decrease }
      - 結果（設計の PR #1212 で測った。NativeAOT の Release、`input` の場面を交互に 3 回ずつ）: 1 打の割り当ては、main（`192fea98` にバイトを数える行だけを足した `d78534b9`）の formatter なしが 2,128 バイト、口を足した試作（`f052c985`）の formatter なしが 2,128 バイト、そのまま返す formatter ありが 2,128 バイトで、3 回とも同じだった。口が足す割り当ては 0 で、合格である。2,128 バイトのうち 2,024 バイトは、1 打で作る 1,001 字の新しい文字列である（.NET の文字列は 22 バイトに 1 字 2 バイトを足した大きさ）。残りの 104 バイトは、口を足す前からある分で、両側で同じだった。1 打の時間の中央値の最良は、main 128.5 µs、試作の formatter なし 127.8 µs、formatter あり 128.6 µs だった。試作の formatter の列は、`IReadOnlyList<TextFormatter>` を `foreach` でなく添字で回す（`foreach` は、インターフェースで受けた列の列挙子を箱に入れて割り当てる）。実装の 2 つ目も、この形で回す
      - 実装の 2 つ目の結果（NativeAOT の Release、場面 `text-edit` を main と交互に 3 回ずつ、`docs/benchmarks/b9-editing.md`）: 1,000 字の欄の 1 打の割り当ては、formatter なし・そのまま返す formatter ありのどちらも、main と同じ 2,128 B だった（合格）。最初の測定では 2,184 B で、取り消しの記録が範囲の参照を 2 つ増やし、打った文字を写していた。範囲を消した文字と入れた文字に持たせ、打った文字をそのまま持つように直した
   2. フォームの枠の費用: 100 個の `Field` と `FieldValidation` を持つ `Form` の組み立ての時間と割り当て、1 打で検証し直す欄の 1 打の割り当て（規則の返す文字のほかは 0）、`FormState.Validate()` 1 回の時間
-     - 結果（実装の 1 つ目で測った。NativeAOT の Release、場面 `form` を 3 回、`docs/benchmarks/b9-form.md`）: 100 行の組み立ては 504.0 µs・925,048 B で、`Field` の無い同じ行（416.5 µs・625,040 B）より 1 行 3,000 B 多い。検証し直す 1 打の割り当ては、`Field` の無い行と同じバイト数で、枠が足す割り当ては 0 だった（合格）。a11y の木がある時、誤りが出る 1 打は、文字の変わる葉の a11y の名前と `Field` の節の説明の文字列（32 B ずつ）を作る。`FormState.Validate()` 1 回は 68.1 µs・824 B（木の順に並べる写しの配列）。a11y の木がある時、誤りが出る・消える 1 打の a11y の段は、木だけで約 24 µs かかる。知らせの葉の文字が変わると、役の無い祖先の owner（この場面では窓の根）の下を全部辿り直すためで、`Field` を使わずに文字だけを変える行にも同じだけ出る。直すのは行 Q23 である
+     - 結果（実装の 1 つ目で測った。NativeAOT の Release、場面 `form` を 3 回、`docs/benchmarks/b9-form.md`）: 100 行の組み立ては 504.0 µs・925,048 B で、`Field` の無い同じ行（416.5 µs・625,040 B）より 1 行 3,000 B 多い。検証し直す 1 打の割り当ては、`Field` の無い行と同じバイト数で、枠が足す割り当ては 0 だった（合格）。a11y の木がある時、誤りが出る 1 打は、文字の変わる葉の a11y の名前と `Field` の節の説明の文字列（32 B ずつ）を作った（説明の 32 B は行 Q23 で無くした）。`FormState.Validate()` 1 回は 68.1 µs・824 B（木の順に並べる写しの配列）。a11y の木がある時、誤りが出る・消える 1 打の a11y の段は、木だけで約 24 µs かかった。知らせの葉の文字が変わると、役の無い祖先の owner（この場面では窓の根）の下を全部辿り直すためで、`Field` を使わずに文字だけを変える行にも同じだけ出た。行 Q23 で約 3 µs に直した（`docs/benchmarks/q23-a11y-part.md`）
   3. 式の解析（問い 17）: `AcceptsExpression` を使うサンプルと使わないサンプルの NativeAOT の実行ファイルの大きさの差（ILC の map で）。重すぎれば問い 17 を問い直す
   4. 正規表現（問い 34）: `System.Text.RegularExpressions` を使う formatter を足した時の NativeAOT の実行ファイルの増分。正規表現の形は、この値を持ってオーナーに問い直す
      - 結果（実装の 2 つ目で測った。`samples/Todo` の欄に数字だけを通す formatter を付け、NativeAOT の Release（win-x64）で発行した。警告はどれも 0）: formatter なしは 6,276,096 B である。文字ごとの述語（`'0'`〜`'9'`）の `Allow` は +4,608 B だった。述語の中で実行時の `new Regex("[0-9]")` を使うと +397,824 B（述語より +393,216 B）、同じ正規表現を `[GeneratedRegex]` で作ると +15,872 B（述語より +11,264 B）だった。この値を持ってオーナーに問い直し、正規表現の多重定義は足さないと決まった（上の「組み込みの formatter」の「正規表現の形」）

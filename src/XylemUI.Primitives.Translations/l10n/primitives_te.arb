@@ -99,5 +99,7 @@
   "invalidDateFormatLabel": "ఫార్మాట్ చెల్లదు.",
   "@invalidDateFormatLabel": {"x-xylem-flutter": "material"},
   "invalidDateRangeLabel": "పరిధి చెల్లదు.",
-  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"}
+  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
+  "drawerLabel": "నావిగేషన్ మెనూ",
+  "@drawerLabel": {"x-xylem-flutter": "material"}
 }

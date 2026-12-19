@@ -842,6 +842,11 @@ public sealed partial class VirtualListTests
             NodeHandle first = tree.Nodes.GetRef(list.Node).FirstChild;
             NodeHandle last = tree.Nodes.GetRef(list.Node).LastChild;
             AccessibilityNode? before = accessibility.Find((i & 1) == 0 ? last : first);
+            if (i == 0)
+            {
+                PerformanceAssert.EndBackgroundGc();
+            }
+
             long start = GC.GetAllocatedBytesForCurrentThread();
             tree.UpdateAccessibility();
             long end = GC.GetAllocatedBytesForCurrentThread();

@@ -99,5 +99,7 @@
   "invalidDateFormatLabel": "غلط فارمیٹ۔",
   "@invalidDateFormatLabel": {"x-xylem-flutter": "material"},
   "invalidDateRangeLabel": "غلط رینج۔",
-  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"}
+  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
+  "drawerLabel": "نیویگیشن مینیو",
+  "@drawerLabel": {"x-xylem-flutter": "material"}
 }

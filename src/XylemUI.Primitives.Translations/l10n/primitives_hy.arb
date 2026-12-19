@@ -99,5 +99,7 @@
   "invalidDateFormatLabel": "Ձևաչափն անվավեր է։",
   "@invalidDateFormatLabel": {"x-xylem-flutter": "material"},
   "invalidDateRangeLabel": "Ժամանակահատվածն անվավեր է:",
-  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"}
+  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
+  "drawerLabel": "Նավիգացիայի ընտրացանկ",
+  "@drawerLabel": {"x-xylem-flutter": "material"}
 }

@@ -99,5 +99,7 @@
   "invalidDateFormatLabel": "ຮູບແບບບໍ່ຖືກຕ້ອງ.",
   "@invalidDateFormatLabel": {"x-xylem-flutter": "material"},
   "invalidDateRangeLabel": "ໄລຍະບໍ່ຖືກຕ້ອງ.",
-  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"}
+  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
+  "drawerLabel": "ເມນູນຳທາງ",
+  "@drawerLabel": {"x-xylem-flutter": "material"}
 }

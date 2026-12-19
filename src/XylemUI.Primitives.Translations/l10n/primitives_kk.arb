@@ -99,5 +99,7 @@
   "invalidDateFormatLabel": "Формат жарамсыз.",
   "@invalidDateFormatLabel": {"x-xylem-flutter": "material"},
   "invalidDateRangeLabel": "Ауқым жарамсыз.",
-  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"}
+  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
+  "drawerLabel": "Навигация мәзірі",
+  "@drawerLabel": {"x-xylem-flutter": "material"}
 }

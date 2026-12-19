@@ -99,5 +99,7 @@
   "invalidDateFormatLabel": "തെറ്റായ ഫോർമാറ്റ്.",
   "@invalidDateFormatLabel": {"x-xylem-flutter": "material"},
   "invalidDateRangeLabel": "തെറ്റായ ശ്രേണി.",
-  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"}
+  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
+  "drawerLabel": "നാവിഗേഷൻ മെനു",
+  "@drawerLabel": {"x-xylem-flutter": "material"}
 }

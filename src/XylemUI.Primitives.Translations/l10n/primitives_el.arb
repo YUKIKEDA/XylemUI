@@ -99,5 +99,7 @@
   "invalidDateFormatLabel": "Μη έγκυρη μορφή.",
   "@invalidDateFormatLabel": {"x-xylem-flutter": "material"},
   "invalidDateRangeLabel": "Μη έγκυρο εύρος.",
-  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"}
+  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
+  "drawerLabel": "Μενού πλοήγησης",
+  "@drawerLabel": {"x-xylem-flutter": "material"}
 }

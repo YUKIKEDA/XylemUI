@@ -99,5 +99,7 @@
   "invalidDateFormatLabel": "Nevažeći format.",
   "@invalidDateFormatLabel": {"x-xylem-flutter": "material"},
   "invalidDateRangeLabel": "Nevažeći raspon.",
-  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"}
+  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
+  "drawerLabel": "Meni za navigaciju",
+  "@drawerLabel": {"x-xylem-flutter": "material"}
 }

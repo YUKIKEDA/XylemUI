@@ -99,5 +99,7 @@
   "invalidDateFormatLabel": "Neplatný formát.",
   "@invalidDateFormatLabel": {"x-xylem-flutter": "material"},
   "invalidDateRangeLabel": "Neplatný rozsah.",
-  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"}
+  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
+  "drawerLabel": "Navigační nabídka",
+  "@drawerLabel": {"x-xylem-flutter": "material"}
 }

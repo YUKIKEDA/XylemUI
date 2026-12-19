@@ -99,5 +99,7 @@
   "invalidDateFormatLabel": "Sobimatu vorming.",
   "@invalidDateFormatLabel": {"x-xylem-flutter": "material"},
   "invalidDateRangeLabel": "Sobimatu vahemik.",
-  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"}
+  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
+  "drawerLabel": "Navigeerimismenüü",
+  "@drawerLabel": {"x-xylem-flutter": "material"}
 }

@@ -1870,6 +1870,9 @@ Decision（設計の PR #1067 の問い 1〜11、2026-12-05 にオーナーが�
 Decision（実装の 2 つ目の PR #1137 の問い 1〜4、2026-12-07 にオーナーがすべて推奨のとおりに決定。https://github.com/YUKIKEDA/XylemUI/pull/1137#issuecomment-7474055367）:
   問い 1: `Transient` の Flyout は押下を届け、アンカーへの押下で閉じた時は、同じクリックの間の `isOpen = true` で開き直さない（WinUI の `Button_SuppressFlyoutOpening`）。問い 2: Popconfirm のボタンは `DialogPresenter.Current.Button` で作る。問い 3: `FlyoutOptions.ShowMode` は実装の 4 つ目で `Transient` と一緒に足す。問い 4: 並びを持つ Flyout も、Esc で並びの中身に関わらず閉じる。
 
+Decision（設計の PR #1396 の問い 1〜3（スパイク S4 の残り）、2026-12-19 にオーナーがすべて推奨のとおりに決定。https://github.com/YUKIKEDA/XylemUI/pull/1396#issuecomment-7845773448）:
+  問い 1: Fluent のテーマは、壊す印（`IsDestructive`）のボタンの色を変えない。壊す印のボタンも、既定なら `Primary`、ほかは `Standard` で、壊す印が働くのは最初のフォーカスだけである。問い 2: `Fluent.Flyout` の面の大きさは Fluent v9 の既定の medium（余白 16 px）の 1 つで、大きさの引数を持たない。問い 3: Flyout とホバーカードの面は、Fluent v9 のとおり出の動きを持たず、閉じたらすぐ消える。
+
 Reason:
   ボタンの値を型で受ければ、3 つより多いボタンも、アプリの列挙の値もそのまま返せる。閉じたことは利用者の正しい操作で、例外にすると `ConfirmAsync` を呼ぶたびに try が要る。窓の中のモーダルは、Flutter と GPUI が安定版で出荷している形で、WinUI の `ContentDialog` の既定でもある。モーダルが遮るのは持ち主の窓の中身なので、フォーカスの閉じ込め（設計書 §7.2）と a11y の木が 1 つの木に収まる。キーマップはキーのハンドラより先に試すので（設計書 §7「キーと文字の入力の順」）、A1 の除外が無いと、ダイアログの Enter の行が、フォーカスしたボタンより先に既定のボタンを押す。WinUI（`ContentDialog_Partial.cpp` 1772〜1789 行目）と Avalonia（`Button.cs` 307・699 行目）は、フォーカスしたボタンが自分の Enter を受ける。
 
@@ -1918,6 +1921,10 @@ Rejected:
   - Popconfirm のボタンの見た目を `PopconfirmOptions.Button` で受ける、または Primitives ではいつも `Primitive.Button` で作る（前者は PR #1067 の問い 9 の options の形を変え、後者はテーマを使わないアプリの Popconfirm と `await` のダイアログでボタンの出どころが分かれる。PR #1137 の問い 2）
   - 実装の 2 つ目で `FlyoutOptions.ShowMode` を `Transient` まで入れる（`Transient` の形が問い 1 の答えで決まる前に出すことになる。PR #1137 の問い 3）
   - 並びを持つ Flyout の Esc で、ダイアログと同じく取り消しのボタンを押す（取り消しの無い並びの Flyout が Esc で閉じなくなり、「閉じ方」の表の Flyout の行と食い違う。PR #1137 の問い 4）
+  - 壊す印のボタンを、Fluent v9 のトークン `colorStatusDangerBackground3` で赤く塗る（PR #1396 の問い 1 の (b)）（Fluent v9 の Button の `appearance` は secondary・primary・outline・subtle・transparent の 5 つだけで（microsoft/fluentui `1f59fc2` の `packages/react-components/react-button/library/src/components/Button/Button.types.ts` 32 行目）、`react-button`・`react-dialog`・`react-popover` の `library/src` に `danger`・`destructive` の語が無い。WinUI の `ContentDialog` も既定のボタンを `AccentButtonStyle` にするだけである（microsoft-ui-xaml `3f2cbed9` の `dxaml/xcp/dxaml/themes/generic.xaml` 8517〜8533 行目）。出典の無い見た目と、そのハイコントラストの上書きを作ることになる）
+  - 壊す印のボタンを、既定であっても `Primary` にしない（PR #1396 の問い 1 の (c)）（Fluent v9 にも WinUI にも無い規則である。壊す確認で一番害の少ないボタンに最初のフォーカスを置く規則（APG）は、色とは別に働く）
+  - `Fluent.Flyout`・`Fluent.HoverCard`・`Fluent.Popconfirm` に大きさ（Fluent v9 の small 12・medium 16・large 20 の余白、`react-popover/library/src/components/PopoverSurface/usePopoverSurfaceStyles.styles.ts` 53〜57 行目）の引数を足す（PR #1396 の問い 2 の (b)）（§13.1 の署名に無い引数を、使うアプリの無いまま持つことになる。余白を変えたいアプリは `content` に書ける）
+  - Flyout とホバーカードの面に、入りを逆にした出の動きを足す（PR #1396 の問い 3 の (b)）（Fluent v9 の `PopoverSurfaceMotion` は `exit: []` で、すぐ消す（`react-popover/library/src/components/Popover/PopoverSurfaceMotion.ts` 21〜41 行目）。出典の無い時間と曲線を決めることになる）
 
 ---
 
@@ -2018,6 +2025,25 @@ Rejected:
 
 Known inconsistency（PR #1262 のレビュー、2026-12-12）:
   BreadcrumbBar の左右（PR の問い 5）と、NavigationView の左の形の上下（P20、PR の問い 1）は、端で回らない。WinUI に合わせた形である（`controls/dev/Breadcrumb/BreadcrumbBar.cpp` 441 行目のループは端で終わり、`NavigationView/NavigationView.cpp` 3282〜3287 行目の `FocusNextDownItem`・`FocusNextUpItem` も端で止まる）。ほかの組は端で回る。行 B1 の RadioGroup（設計書 §13.1 の 362 行目、問い 13）、行 B3 の Tabs・Stepper・SegmentedButton（665・1013・1017・1020 行目）である。Fluent v9 の `NavDrawerBody` と `Breadcrumb` の矢印も回る（`react-nav/library/src/components/NavDrawerBody/useNavDrawerBody.ts` 23〜25 行目、`react-breadcrumb/library/src/components/Breadcrumb/useBreadcrumb.ts` 74〜75 行目の `circular: true`）。問い 5 を聞いた時、(b) の欠点に「行 B3 の帯と同じにならない」と書いたが、B3 の帯は回るので、この理由は誤りだった。決定は WinUI の行に基づく。この訂正を添えて問い直し、2026-12-12 にオーナーが「(a) 回らないままにする」と答えた（https://github.com/YUKIKEDA/XylemUI/pull/1262#issuecomment-7647630891 ）。B1・B3 と Fluent v9 にそろえて回す形（問い直しの (b)）は退けた
+
+Decision（実装の 4 つ目の PR #1394 の問い 1〜10。2026-12-19 にオーナーがすべて推奨のとおりに決定、記録は https://github.com/YUKIKEDA/XylemUI/pull/1394#issuecomment-7845527189 。問い 5 は PR の初めの形を直した）:
+  NavigationView の項目の位置と数は、見出しごとの組で数え直す。見出しとその後の項目を役 Group の箱に入れ、箱が数を持つ。最小の形へ移るといつも閉じ、初めの形が細い形か最小の形なら閉じて始め、アプリの初めの false は「利用者が閉じた」に数える。Drawer の子を持たない項目は、`SelectsOnInvoked` が false でも Drawer を閉じる。矢印は端で止まって祖先へ渡す。選択の有無は木全体を先に読んで決める。`Resizable` の区切りはペインをたためる区画にして、ペインの幅を読ませる。帯の子の Flyout は項目を包む役の無い箱に付ける。Flyout の面の見た目の口とペインの状態を look に入れるかは、実装の 9 つ目で決める。`docs/design/13-design-system.md` §13.1「ナビゲーションの組」の「見出しごとの組」と「実装の 4 つ目の細部」に書いた。
+
+Reason:
+  WinUI `3f2cbed9` の動きに合わせ、Windows の読み上げとペインの開閉を WinUI の利用者が慣れた形にする。数を入れ物に書くのは、AccessKit が数を入れ物から読むため（accesskit `ce8164b` の `accesskit_consumer/src/node.rs` 629〜641 行目）である。
+
+Rejected:
+  - 見出しをまたいで、一覧の全部の項目を 1 つの組として数える（PR #1394 の初めの形）（WinUI の peer は見出しで数を 0 に戻す（`controls/dev/NavigationView/NavigationViewItemAutomationPeer.cpp` 279〜310 行目）。問い 5）
+  - 見出しの組の数を、入れ物ではなく各項目の `SizeOfSet` に書く（§4.4.1 は数を入れ物に書き、AccessKit も入れ物から読むので、項目に書いた数は UIA に届かない。問い 5）
+  - 最小の形へ移る時、開閉に触らない（最小の形で開いたままだと、幅が狭まった瞬間に Drawer が中身に重なる。WinUI の `UpdateAdaptiveLayout` は最小の形で必ず閉じる、`NavigationView.cpp` 1698〜1701 行目。問い 1）
+  - 初めの形が細い形か最小の形でも、`PaneOpen` の初めの値のまま始める（起動した直後に Drawer が開いて中身を覆う。WinUI は初めの非強制の更新で閉じる、同 1679〜1684 行目。問い 2）
+  - Drawer の子を持たない項目を、選んだ時だけ閉じる（`SelectsOnInvoked` が false の項目は押しても Drawer が残り、利用者が Esc を押すことになる。WinUI は選択によらず閉じる、同 5390〜5396 行目。問い 3）
+  - 端で止まった矢印のキーを、部品が受けて捨てる（祖先のスクロールや外側の部品のキーが働かない。問い 4）
+  - 選択の有無を、作った項目だけで決める（閉じた節の中の選択が、節を開くまで「無い」になり、選択が null に書き換わる。WinUI は `SearchEntireTreeForIndexPath` で木全体を探す。問い 6）
+  - 区切りの区画を、たためない区画のままにする（区切りが後ろの区画（中身）を主にし、範囲が中身の幅になり、Home が中身を最小にしてペインを最大に広げる。問い 7）
+  - 最小の形の開閉のボタンを、中身の上の帯に置く（中身の高さが減り、ペインの無い最小の形で帯だけが残る。WinUI は中身の左上に重ねる。問い 8）
+  - 帯の子の Flyout を項目そのものに付ける（Flyout の基点は Flyout が開いている間だけ開いていると読まれ、開いたペインで子を開いた項目が閉じていると読まれる。問い 9）
+  - Flyout の面の見た目の口と、ペインの状態を `NavigationItemLook` に入れることを、この PR で決める（Fluent の見た目を作る前に、どの状態が要るか分からない。問い 10）
 
 ---
 
@@ -2127,6 +2153,18 @@ Rejected:
   - 取り消しを押すとすぐ閉じ、作業は裏で終わらせる（作業が終わる前に窓を操作できる。問い 20 の (b)）
   - 作業の例外を飲み込み、結果の値（終わった・取り消した・失敗した）を返す（例外の中身を失う。問い 21 の (b)）
   - 型の細部を項ごとに問う、または決めずに実装の PR で問う（方針から外れる項が無く、実装の PR が細部を待たずに進める。問い 22 の (b)・(c)）
+
+Decision（実装の PR #1391 の問い 1〜4。2026-12-19 にオーナーが 4 つとも推奨のとおりに決定、https://github.com/YUKIKEDA/XylemUI/pull/1391#issuecomment-7845185406 ）:
+  InfoBar の部品（題・本文・操作・閉じるボタン）は、作る時に 1 回だけ作り、閉じている間も残して根を `Hidden` にする。閉じるボタンは中身の無いボタンで、字形はテーマの `Panel` が描く。`Panel` が null の時は、WinUI のテンプレートの順に、塗りの無い 1 行に並べる。閉じた時は節を黙って外し、読み上げない。閉じた時の読み上げは、行 AX5 で命令で読ませる口を決める時に決め直す。設計書 §13.1「状態と知らせの組」の「InfoBar」。
+
+Reason:
+  WinUI（`3f2cbed9`）の InfoBar は、テンプレートを残したまま閉じる時に a11y の木から外し（`controls/dev/InfoBar/InfoBar.cpp` 215〜216 行目）、題・本文・操作・閉じるボタンをこの順に置く（`controls/dev/InfoBar/InfoBar.xaml` 113〜115・127 行目）。返す要素がいつも同じノードなので、アプリが付けた `.Margin` などが開閉で消えない。Primitives は字形のフォントを持たない。XylemUI には命令で読ませる口も UIA の通知のイベントも無く（AccessKit の Windows の adapter が出さない。§4.4.1「ライブリージョン」）、節を外しても読み上げのイベントは出ない。Fluent v9（`1f59fc2`）の MessageBar も、出た時にだけ読ませる（`react-message-bar/library/src/components/MessageBar/useMessageBar.ts` 36〜42 行目）。
+
+Rejected:
+  - 開くたびに部品を作る（返す要素が開閉で替わり、アプリが付けた設定が残らない。WinUI もテンプレートを残す。問い 1）
+  - 閉じるボタンの字形を Primitives が描く（Primitives は字形のフォントを持たない。問い 2）
+  - `Panel` が null の時に、縦に積むなど WinUI のテンプレートと違う並びにする（問い 3）
+  - WinUI と同じく、閉じた時に訳した知らせ（「InfoBar dismissed」）を読ませる（WinUI は UIA の通知のイベントで出す。`InfoBar.cpp` 208〜212 行目、`InfoBarAutomationPeer.cpp` 33〜43 行目、`Strings/en-us/Resources.resw` 128〜130 行目。XylemUI にはその口が無い。行 AX5 で決め直す。問い 4 の (a)）
 
 ---
 

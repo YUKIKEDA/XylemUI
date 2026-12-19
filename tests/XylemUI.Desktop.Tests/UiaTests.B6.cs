@@ -6,8 +6,8 @@ using static XylemUI.Primitives.Primitive;
 
 namespace XylemUI.Desktop.Tests;
 
-// What row B6's progress and meter write for Windows (design §13.1, "The status and notification group", "Progress" and "Meter"), as a
-// real UIA client reads it.
+// What row B6's progress, meter, and info bar write for Windows (design §13.1, "The status and notification group", "Progress",
+// "Meter", and "InfoBar"), as a real UIA client reads it.
 public sealed partial class UiaTests
 {
     private static readonly string[] StatusNames = ["Busy Copy", "Paused Move", "Disk"];
@@ -86,4 +86,100 @@ public sealed partial class UiaTests
             Assert.Equal((40.0, true, 0.0, 100.0), read[2].Range);
         });
     }
+
+    /// <summary>
+    /// UIA reads an informational info bar as a status bar, polite, and one with an error as an alert, assertive, each named by its
+    /// title and message; opening a closed one raises LiveRegionChanged (design §13.1, "InfoBar"; §4.4.1, "Live regions").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A hidden window "UIA info bar" with an open informational info bar "Saved" with the message "All files are on the disk.",
+    ///   and a closed one with an error "Offline" with the message "Check the cable."; a client listening for LiveRegionChanged
+    ///   (20024), which the managed client must know by its id.
+    ///
+    /// Steps:
+    /// - On the client's thread, read the control type and the LiveSetting of the first; open the second, run the accessibility
+    ///   stage, and run the loop until the client got an event; read the second's control type and LiveSetting.
+    ///
+    /// Expected:
+    /// - The first a status bar, Polite (1); an event; the second a text (UIA's type for an alert), Assertive (2). The control types
+    ///   are recorded in the test's output, for the words of the Narrator check. Skipped, naming the reason, when the managed client
+    ///   does not know the event's id.
+    /// </remarks>
+    [Fact]
+    public void InfoBar_IsReadByUia_AndOpeningRaisesLiveRegionChanged()
+    {
+        if (AutomationEvent.LookupById(LiveRegionChangedEventId) is null)
+        {
+            Assert.Skip("UIAutomationClient's managed classes do not know LiveRegionChanged (20024); a screen reader checks the event.");
+        }
+
+        const string Saved = "Saved All files are on the disk.";
+        const string Offline = "Offline Check the cable.";
+        ITestOutputHelper? output = TestContext.Current.TestOutputHelper;
+        ui.Invoke(() =>
+        {
+            Signal<bool> offline = Signal.Create(false);
+            using var window = new TestWindow(
+                () =>
+                    Column(
+                        InfoBar(Signal.Create(true), new InfoBarContent("Saved") { Message = "All files are on the disk." }),
+                        InfoBar(offline, new InfoBarContent("Offline") { Message = "Check the cable.", Severity = InfoSeverity.Error })
+                    ),
+                new WindowOptions("UIA info bar", 300, 200)
+                {
+                    SupportedLocales = [CldrLocales.En],
+                    ResolveLocale = static (_, supported) => supported[0],
+                },
+                useWarp: true
+            );
+            HWND hwnd = window.Window.Hwnd;
+            (string Type, object? Live) first = ReadInfoBar(hwnd, Saved);
+
+            object? changed = ListenByUia(
+                done =>
+                {
+                    bool got = false;
+                    var handler = new AutomationEventHandler(
+                        (_, _) =>
+                        {
+                            got = true;
+                            done.Set();
+                        }
+                    );
+                    Automation.AddAutomationEventHandler(
+                        AutomationEvent.LookupById(LiveRegionChangedEventId),
+                        AutomationElement.FromHandle((nint)hwnd),
+                        TreeScope.Subtree,
+                        handler
+                    );
+                    return (handler, () => got);
+                },
+                () =>
+                {
+                    offline.Set(true);
+                    RunAccessibilityStage(window);
+                }
+            );
+            (string Type, object? Live) second = ReadInfoBar(hwnd, Offline);
+            output?.WriteLine($"{Saved}: {first}; {Offline}: {second}");
+
+            Assert.Equal(("ControlType.StatusBar", (object?)1), first);
+            Assert.True(changed is true);
+            Assert.Equal(("ControlType.Text", (object?)2), second);
+        });
+    }
+
+    // The control type of the node of a name, and its LiveSetting, which the managed client does not support and the COM client reads
+    // by its id.
+    private static (string Type, object? Live) ReadInfoBar(HWND hwnd, string name) =>
+        ReadByUia(() =>
+        {
+            AutomationElement element = AutomationElement
+                .FromHandle((nint)hwnd)
+                .FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.NameProperty, name))
+                ?? throw new InvalidOperationException("UIA found no " + name + ".");
+            using var client = new UiaComClient((nint)hwnd);
+            return (element.Current.ControlType.ProgrammaticName, client.ReadByName(name, LiveSettingId));
+        });
 }

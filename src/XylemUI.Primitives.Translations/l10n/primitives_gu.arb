@@ -99,5 +99,7 @@
   "invalidDateFormatLabel": "અમાન્ય ફોર્મેટ.",
   "@invalidDateFormatLabel": {"x-xylem-flutter": "material"},
   "invalidDateRangeLabel": "અમાન્ય રેંજ.",
-  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"}
+  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
+  "drawerLabel": "નૅવિગેશન મેનૂ",
+  "@drawerLabel": {"x-xylem-flutter": "material"}
 }

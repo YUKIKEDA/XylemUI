@@ -164,10 +164,11 @@
 //   fluent-step                no window: row B3's Fluent stepper and splitter over the todo sample: the input, layout, and frame
 //                              stages and the bytes of a splitter's press and release and of a step's selection (FluentStepCost.cs);
 //                              `fluent-step primitive` makes the stepper without the theme's look
-//   navigation                 no window: a row that reads its own size and changes its pane at two widths, over 1,000 nodes of
-//                              rows of text and boxes: the stages and bytes of a resize inside a band, with and without the size,
-//                              of one that crosses a band, and of an effect that changes the tree after every layout (row B5);
-//                              `navigation nosize-first` runs the tree with no size first
+//   navigation                 no window: Primitive.NavigationView in the automatic form over contents of 1,000 nodes of rows of
+//                              text and boxes: the stages and bytes of a resize inside a band, against the fixed left form, of one
+//                              that crosses a band, of an effect that changes the tree after every layout, and of an item's first
+//                              selection (row B5, NavigationCost.cs); `navigation nosize-first` runs the fixed form first
+//   navigation --count <n>     n items, each selected for the first time, for a trace that counts their objects (row B5)
 //   overflow                   no window: a toolbar of 20 commands that hides those that do not fit, in the Core mechanism (a) and in
 //                              the trial that writes the first that does not fit to a signal and lays out again (b): the input,
 //                              layout, second layout, and frame stages of resizes that hide and show commands and that keep them,
@@ -399,7 +400,9 @@ return scenario switch
     "fluent-tabs" => FluentTabsCost.Run(args.Length > 1 && args[1] is "plain" or "bold" ? args[1] : string.Empty),
     "splitview" => SplitViewCost.Run(),
     "fluent-step" => FluentStepCost.Run(args.Length > 1 && args[1] == "primitive"),
-    "navigation" => NavigationCost.Run(args.Length > 1 && args[1] == "nosize-first"),
+    "navigation" => args.Length > 2 && args[1] == "--count"
+        ? NavigationCost.Count(Number(2, 21))
+        : NavigationCost.Run(args.Length > 1 && args[1] == "nosize-first"),
     "overflow" => OverflowCost.Run(),
     "animations" => AnimationCost.Run(),
     "frames-heavy" => Frames.Run(Number(2, 120), heavy: Number(1, 20_000), warp: false),

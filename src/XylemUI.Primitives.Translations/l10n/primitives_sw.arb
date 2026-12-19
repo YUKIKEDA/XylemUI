@@ -99,5 +99,7 @@
   "invalidDateFormatLabel": "Muundo si sahihi.",
   "@invalidDateFormatLabel": {"x-xylem-flutter": "material"},
   "invalidDateRangeLabel": "Kipindi si sahihi.",
-  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"}
+  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
+  "drawerLabel": "Menyu ya kusogeza",
+  "@drawerLabel": {"x-xylem-flutter": "material"}
 }

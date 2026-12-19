@@ -99,5 +99,7 @@
   "invalidDateFormatLabel": "Ongeldige indeling.",
   "@invalidDateFormatLabel": {"x-xylem-flutter": "material"},
   "invalidDateRangeLabel": "Ongeldige periode.",
-  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"}
+  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
+  "drawerLabel": "Navigatiemenu",
+  "@drawerLabel": {"x-xylem-flutter": "material"}
 }

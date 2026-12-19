@@ -99,5 +99,7 @@
   "invalidDateFormatLabel": "སྒྲོམ་གཞི་ནོར་འཁྲུལ།",
   "@invalidDateFormatLabel": {"x-xylem-flutter": "material"},
   "invalidDateRangeLabel": "ཁྱབ་ཚོད་ནོར་འཁྲུལ།",
-  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"}
+  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
+  "drawerLabel": "ཕྱོགས་སྟོན་ཐོ་གཞུང་།",
+  "@drawerLabel": {"x-xylem-flutter": "material"}
 }
