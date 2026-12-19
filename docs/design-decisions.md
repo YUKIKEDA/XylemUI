@@ -1484,6 +1484,44 @@ Rejected（行 B13）:
   - 行ごとに選ばれた時と選ばれていない時の記録を持つ（TabStrip の形）（小さいグループでも、行を作るたびに 256 B 増える。問い 1 (C)）
   - 件数を Group の節へ移すのを別の Issue にする（記録の形が数の書き場所を決めるので、同じ所を 2 回書き直す。問い 2 (b)）
 
+Decision（行 B4 の実装の 2 つ目（PR #1393）の列の仮想化の問い 1。2026-12-19 にオーナーが推奨の (A) に決定。記録は PR #1393 のコメント https://github.com/YUKIKEDA/XylemUI/pull/1393#issuecomment-7845408190 ）:
+  列の範囲は、Core の公開の型 `VirtualColumns` が持つ。表が作り、`VirtualFor` の箱の `ScrollState` の横の位置と見える幅を読む。列の幅は Fenwick 木に持ち、`Range`（見える列と前後の `CacheExtent` の列）、`PositionOf`、全体の幅を出す。範囲は表で 1 回だけ引き、範囲が変わらない横のスクロールでは何も書かない。設計書 §13.1「列の仮想化」。
+
+Reason:
+  3 巡目の 11 で「表が持つ列の範囲を各行が読む」形に決めた。範囲を 1 回だけ引けば、行の数によらず横のスクロールの費用が決まる。Avalonia の TreeDataGrid は、各行の `TreeDataGridCellsPresenter` が、表が共有する列から自分で範囲を引き（Avalonia.Controls.TreeDataGrid 914572f の `src/Avalonia.Controls.TreeDataGrid/Primitives/TreeDataGridColumnarPresenterBase.cs` 31 行目）、その引き方は列を頭から順にたどる（`Models/TreeDataGrid/ColumnList.cs` 30〜46 行目）。
+
+Rejected（列の仮想化の問い 1）:
+  - `VirtualOptions.Columns` に置き、`VirtualFor` が行へ配る（行の `render` が列を受け取る口が要り、箱の外の見出しの行は同じ口を使えない。(B)）
+  - 各行が共有の幅から自分で範囲を引く（TreeDataGrid の形）（3 巡目の 11 の「表が持つ範囲」に反し、横のスクロールの費用が作った行の数に比例する。(C)）
+
+Decision（同じ PR の問い 2。同じコメント）:
+  行のセルの入れ物は `row.VirtualCells<TColumn, TColumnKey>(columns, items, key, render)` である。セルは列のキーで見分け、それぞれ自分の Scope で作る。横にスクロールしても、残る列のセルは作り直さない。
+
+Reason:
+  §3.4 は行の同一性を番号でなくキーで持つ。列の並びを替えた時と、範囲が動いた時に、残る列のセルの状態とフォーカスが残る。
+
+Rejected（問い 2）:
+  - 番号で受ける `Func<int, Element>`（範囲が動くと同じ列のセルが別の番号になり、§3.4 のキーで見分ける決まりに合わない）
+
+Decision（同じ PR の問い 3。同じコメント）:
+  Core は列の幅を画素で受ける。固定・比率・中身に合わせるの 3 つの種類は、Primitives の表が画素に解く。layout の後、作ったセルの内容の最大幅を、列ごとに `VirtualColumns` から読めるようにする。値が変わった時だけ、読み手が走り直す。口の名前（`SetWidths`・`SetWidth`・`WidthOf`・`Count`・`MeasuredWidth`）、測る幅に margin を含めること、作ったセルが無い列を NaN にすることは、決定に含まない提案である（§13.1）。
+
+Reason:
+  「中身に合わせる」の列は作ったセルだけを測る（9 巡目）。測るのは layout なので、Core が測って渡せば測る経路は 1 つで済む。TreeDataGrid も、セルの測った幅を列に返す（`Models/TreeDataGrid/ColumnList.cs` 23〜28 行目の `CellMeasured`）。幅は `CommitActualWidths` で確定する（`Primitives/TreeDataGridColumnarPresenterBase.cs` 40 行目）。
+
+Rejected（問い 3）:
+  - Primitives が自分でセルを測る（Core の layout の結果を部品が読み直すことになり、測る経路が 2 つになる）
+
+Decision（同じ PR の問い 4・5・6。同じコメント）:
+  列の前後に作る長さは、箱の `VirtualOptions.CacheExtent` を使う（問い 4）。箱の外の見出しの行も、同じ `VirtualColumns` で `VirtualCells` を使い、本体と同じ範囲の列だけを作る（問い 5）。`ScrollAxis` の名前と値は、提案のまま `ScrollAxis { Vertical, Horizontal }` にする（問い 6）。
+
+Reason:
+  設計書の「前後の `CacheExtent` の列」の文言どおりで、行と列の作る範囲の決まりが 1 つになる。TreeDataGrid の見出しも、セルと同じ列の基底で仮想化する（`TreeDataGridColumnarPresenterBase` はセルと見出しの基底である）。
+
+Rejected（問い 4・5）:
+  - 列だけの値を別に持つ（同じ箱に、行と列で別の長さの設定が 2 つできる。問い 4）
+  - 見出しは全部の列を作る（100 列の表で見出しだけが全部の列のノードと layout を持つ。問い 5）
+
 ---
 
 ## 編集できる表（行 DG1）
@@ -2111,6 +2149,13 @@ Rejected:
   - 空の一覧を誤りとして報告する（Flutter の `navigator.dart` 3807 行目）（行 B3 の `Stack` は選んだキーが無ければ何も見せず、NavigationView の中身を空にする場面で落ちない。問 21）
   - 戻るキーの割り当てを 0 にするため、使い回す一覧のビューの型を足す（アプリが持つ古い一覧の中身が変わり、一覧を値として持つ約束が崩れる。オーナーが推奨の (a) を選んだ。https://github.com/YUKIKEDA/XylemUI/issues/1325#issuecomment-7665903039 。例外は Issue #1343）
   - ページの変化をライブリージョンで読ませる（フォーカスの移動で新しいページが読まれ、2 回読まれる。理由はこの PR で足した推論で、上流では確かめていない。問 12）
+
+Decision（実装の PR #1395 の問い 1・2、2026-12-19。オーナーがどちらも推奨のとおりに決定。記録は https://github.com/YUKIKEDA/XylemUI/pull/1395#issuecomment-7845527976 ）:
+  1 つの `PageStackLink` を持つ PageStack が同時に 2 つ以上ある時は、最後に作ったものが持ち、それが捨てられると、残りのうち最後に作ったものが持ち直す。戻るボタンは文言 `backButtonTooltip`（"Back"／「戻る」）をツールチップに出す（§13.1「ページの積み重ね」の「戻るボタン」）。
+
+Rejected:
+  - 1 つのリンクを持つ 2 つ目の PageStack を例外にする（Flutter 3.47.8 の GlobalKey の重複、`packages/flutter/lib/src/widgets/framework.dart` 3248〜3254 行目）（`Show` と行 B3 の `Stack` は新しい部分を作ってから古い部分を捨てる、`src/XylemUI.Core/Elements/ShowBlock.cs` の `Build`。差し替えるだけで例外になる。問い 1）
+  - 戻るボタンにツールチップを出さず、名前だけにする（WinUI は `controls/dev/NavigationView/Strings/en-us/Resources.resw` 144〜146 行目の `NavigationBackButtonToolTip` を、Flutter は `packages/flutter/lib/src/material/action_buttons.dart` 54 行目の `tooltip` を出す。問い 2）
 
 ---
 

@@ -7,8 +7,8 @@ namespace XylemUI.Primitives.Tests;
 public sealed class PrimitiveStringsArbTests
 {
     // The keys that take Flutter's material messages, part by part as the design names them (§4.11, "部品の文言"; §13.1): the keys'
-    // names, the dialogs' words, the title bar's close button, the date and time parts', the split button's, the navigation view's,
-    // and the command bar's.
+    // names, the dialogs' words, the title bar's close button, the date and time parts', the split button's, the page stack's back
+    // button, the navigation view's, and the command bar's.
     private static readonly string[] FlutterKeys =
     [
         "keyboardKeyControl",
@@ -60,6 +60,7 @@ public sealed class PrimitiveStringsArbTests
         "invalidDateFormatLabel",
         "invalidDateRangeLabel",
         "showMenuTooltip",
+        "backButtonTooltip",
         "drawerLabel",
         "moreButtonTooltip",
     ];

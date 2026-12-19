@@ -176,6 +176,27 @@ internal abstract record LayoutAlgorithm
     }
 
     /// <summary>
+    /// Places the cells a row of a table made each in its column (design §13.1, "列の仮想化"): the k-th child at the start of column
+    /// <see cref="CellsHost.Start"/> + k and as wide as the column, all as tall as the row, which is as tall as its tallest cell and
+    /// as wide as all the columns.
+    /// </summary>
+    /// <param name="Host">The row's cells and the table's columns.</param>
+    public sealed record Cells(CellsHost Host) : LayoutAlgorithm
+    {
+        /// <inheritdoc/>
+        public override string ToString()
+        {
+            if (!RecordText.IsEnabled)
+            {
+                return "Cells";
+            }
+
+            var text = RecordText.Begin("Cells");
+            return RecordText.End(text, PrintMembers(text));
+        }
+    }
+
+    /// <summary>
     /// Fits its one child into its content box by a scale (design §13.1, "The container group", Viewbox): the child is laid out
     /// at its max-content size whatever the box's size, centered in the content box, and scaled about its center as the fit asks.
     /// The box sizes as a leaf whose content is the child's size times the scale that fits it into the space given (Avalonia's

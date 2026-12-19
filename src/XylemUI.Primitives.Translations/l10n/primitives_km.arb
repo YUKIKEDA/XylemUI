@@ -100,6 +100,8 @@
   "@invalidDateFormatLabel": {"x-xylem-flutter": "material"},
   "invalidDateRangeLabel": "ចន្លោះ​មិនត្រឹមត្រូវទេ។",
   "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
+  "backButtonTooltip": "ថយក្រោយ",
+  "@backButtonTooltip": {"x-xylem-flutter": "material"},
   "drawerLabel": "ម៉ឺនុយរុករក",
   "@drawerLabel": {"x-xylem-flutter": "material"}
 }

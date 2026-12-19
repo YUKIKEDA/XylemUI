@@ -100,6 +100,8 @@
   "@invalidDateFormatLabel": {"x-xylem-flutter": "material"},
   "invalidDateRangeLabel": "范围无效。",
   "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
+  "backButtonTooltip": "返回",
+  "@backButtonTooltip": {"x-xylem-flutter": "material"},
   "drawerLabel": "导航菜单",
   "@drawerLabel": {"x-xylem-flutter": "material"}
 }

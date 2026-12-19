@@ -100,6 +100,8 @@
   "@invalidDateFormatLabel": {"x-xylem-flutter": "material"},
   "invalidDateRangeLabel": "Interval nevalid.",
   "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
+  "backButtonTooltip": "Înapoi",
+  "@backButtonTooltip": {"x-xylem-flutter": "material"},
   "drawerLabel": "Meniu de navigare",
   "@drawerLabel": {"x-xylem-flutter": "material"}
 }

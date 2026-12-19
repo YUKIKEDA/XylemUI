@@ -137,7 +137,9 @@ public readonly struct PointerEvent
     /// <summary>
     /// Gets how far a <see cref="PointerEventKind.Wheel"/> scrolls, in logical pixels: positive moves the scroll position down and
     /// to the right. One notch of a mouse's wheel is the lines Windows sets times 100/3 (design §3.4.1); a touchpad gives less. Zero
-    /// for the other kinds.
+    /// for the other kinds. A handler of the bubble phase gets what the scroll containers inside its node left: an axis a container
+    /// moved along is zero, and the wheel goes no further once both are (design §3.4.1, "軸ごとに渡す"). A handler of the capture
+    /// phase gets the whole amount.
     /// </summary>
     public Vector2 WheelDelta => Kind == PointerEventKind.Wheel ? _delta : default;
 
