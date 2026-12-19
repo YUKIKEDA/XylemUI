@@ -517,26 +517,32 @@ internal static class TreeCost
             {
                 _scope = Scope.Create(() =>
                 {
-                    var options = new TreeOptions<int, int>
+                    // The English strings, which the primitives' scroll bars read for their names (PR #1377): without them a part that
+                    // puts a bar on its box throws while it is made.
+                    Func<Element> view = () =>
                     {
-                        Checked = _checked,
-                        LinkChecks = linked,
-                        StickyAncestors = sticky,
+                        var options = new TreeOptions<int, int>
+                        {
+                            Checked = _checked,
+                            LinkChecks = linked,
+                            StickyAncestors = sticky,
+                        };
+                        _box = Tree(
+                                Signal.Create<IReadOnlyList<int>>(roots),
+                                static k => k,
+                                k => _children.TryGetValue(k, out IReadOnlySignal<IReadOnlyList<int>>? list) ? list : NoChildren,
+                                children.ContainsKey,
+                                _expanded,
+                                _selection,
+                                static _ => "node",
+                                MakeRow,
+                                options
+                            )
+                            .Width(320)
+                            .Height(400);
+                        return Column(_box);
                     };
-                    _box = Tree(
-                            Signal.Create<IReadOnlyList<int>>(roots),
-                            static k => k,
-                            k => _children.TryGetValue(k, out IReadOnlySignal<IReadOnlyList<int>>? list) ? list : NoChildren,
-                            children.ContainsKey,
-                            _expanded,
-                            _selection,
-                            static _ => "node",
-                            MakeRow,
-                            options
-                        )
-                        .Width(320)
-                        .Height(400);
-                    _tree.AppendChild(root, Column(_box).Node);
+                    _tree.AppendChild(root, Localization.Provide(Signal.Create(CldrLocales.En), view).Node);
                 });
             }
             finally
