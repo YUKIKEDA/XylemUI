@@ -123,6 +123,8 @@ public sealed class PrimitiveStringsArbTests
         "presenceUnknownLabel",
         "avatarActiveLabel",
         "avatarInactiveLabel",
+        "resizeColumnLabel",
+        "fitColumnLabel",
     ];
 
     /// <summary>
