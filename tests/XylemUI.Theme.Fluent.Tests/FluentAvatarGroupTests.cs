@@ -347,19 +347,23 @@ public sealed class FluentAvatarGroupTests
     /// The button opens the list of the people the group does not show, first to last: each an avatar of 24 and the name 8 after it,
     /// 4 around both, the name left out for assistive technology; the list is 220 wide inside its padding of 8 and border of 1, on
     /// colorNeutralBackground1 with the key shadow of shadow16, its box casting the ambient one; it is a List in a dialog named
-    /// "Overflow", and the button is expanded while it is open.
+    /// "Overflow", and the button is expanded while it is open. The list opens above the button, centered on it (Fluent's Popover
+    /// places its surface above and centered, react-popover's usePopover.ts lines 267 and 268, and AvatarGroupPopover gives no
+    /// positioning of its own, useAvatarGroupPopover.tsx lines 109 to 120).
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A wrapped app, light, of a spread group of the seven names.
+    /// - A wrapped app, light, of a spread group of the seven names, 200 below the window's top.
     ///
     /// Steps:
-    /// - Pump; click the button; settle; read the list, its rows, the first row's parts, the dialog, and the button.
+    /// - Pump; click the button; settle; read the list, its rows, the first row's parts, the dialog, and the button, and the centers
+    ///   of the list and the button.
     ///
     /// Expected:
     /// - A List of three ListItems; the list 238 wide, its first row at (9, 9) inside the padding 8 and the border 1 of
     ///   colorTransparentStroke, corners 4, the key shadow, its parent the ambient shadow; the first row's avatar 24 x 24 at (4, 4),
-    ///   named "Kat Larrson", its name "Kat Larrson" at x 36, left out; the dialog named "Overflow"; the button expanded.
+    ///   named "Kat Larrson", its name "Kat Larrson" at x 36, left out; the dialog named "Overflow"; the button expanded; the
+    ///   list's center on the button's x, its bottom at the button's top, within a pixel of the rounding.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -367,7 +371,10 @@ public sealed class FluentAvatarGroupTests
     {
         FluentTheme light = FluentTheme.Create(ThemeVariant.Light, Density.Standard, null);
         Element group = default;
-        await using HeadlessApp app = await HeadlessApp.StartAsync(() => Column(group = Fluent.AvatarGroup(People(7))), Options(Light));
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () => Column(Box().Height(200), group = Fluent.AvatarGroup(People(7))),
+            Options(Light)
+        );
         _ = app.PumpAndSettle();
         Element button = Assert.Single(app.FindByRole(SemanticsRole.Button));
         app.Pointer.Click(button);
@@ -391,6 +398,11 @@ public sealed class FluentAvatarGroupTests
         Assert.Equal("Overflow", app.AccessibilityOf(Assert.Single(app.FindByRole(SemanticsRole.Dialog))).Name);
         Assert.True(app.AccessibilityOf(button).IsExpanded);
         _ = Assert.Single(app.FindByRole(SemanticsRole.Image, "Kat Larrson"));
+
+        (int listX, int listY) = app.CenterOf(list);
+        (int buttonX, int buttonY) = app.CenterOf(button);
+        Assert.Equal(buttonX, listX);
+        Assert.InRange(listY + (app.Tree.GetRect(list.Node).Height / 2) - (buttonY - 16), -1f, 1f);
     }
 
     /// <summary>

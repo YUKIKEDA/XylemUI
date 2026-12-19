@@ -18,6 +18,10 @@ public static partial class Fluent
     // The most a "+N" button counts before it reads "99+" (useAvatarGroupPopover.tsx line 93).
     private const int MostCounted = 99;
 
+    // Where the list opens: above the button, centered on it, as Fluent's Popover places its surface (react-popover's usePopover.ts
+    // lines 267 and 268); AvatarGroupPopover gives no positioning of its own (useAvatarGroupPopover.tsx lines 109 to 120).
+    private static readonly OverflowListOptions ListOptions = new() { Placement = new PopupPlacement(PopupAnchor.Top, PopupAnchor.Top) };
+
     /// <summary>
     /// Makes an avatar group drawn as Fluent v9's (design §13.1, "重ねたアバター"): the people's avatars (<see cref="Avatar"/>) at the
     /// group's size, colorful unless a person's settings give a color, spread in a row, stacked each over the one before it with a
@@ -255,7 +259,7 @@ public static partial class Fluent
             }
 
             _ = button
-                .OverflowList(Signal.Create(false), List, options: null, dress: Dress)
+                .OverflowList(Signal.Create(false), List, ListOptions, dress: Dress)
                 .Accessible(Computed.Create(() => new AccessibilityInfo { Name = strings.Get().AvatarGroupMoreLabel(count) }))
                 .Tooltip(() => Elements.Text(() => strings.Get().AvatarGroupMoreLabel(count)));
             _ = Effect.Create(() =>
