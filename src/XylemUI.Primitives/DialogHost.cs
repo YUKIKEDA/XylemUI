@@ -229,10 +229,7 @@ public sealed class DialogHost
                                 tree.Root,
                                 _open,
                                 Content,
-                                options with
-                                {
-                                    Kind = request.Kind,
-                                },
+                                () => options with { Kind = request.Kind },
                                 ofWindow: true
                             );
                             block.Closed = Gone;
