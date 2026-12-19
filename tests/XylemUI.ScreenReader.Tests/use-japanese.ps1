@@ -29,6 +29,15 @@ public static class Mui {
 }
 
 Write-Host "Before: $(Get-PreferredLanguages)"
+
+# GetUserPreferredUILanguages lists only the UI languages that are installed, and the runner has English alone: on 2026-12-19 the
+# list stayed en-US after both changes below. The language pack comes from Windows Update.
+if (-not (Get-InstalledLanguage -Language ja-JP -ErrorAction SilentlyContinue)) {
+    $watch = [Diagnostics.Stopwatch]::StartNew()
+    Install-Language -Language ja-JP -ExcludeFeatures | Out-Null
+    Write-Host "Install-Language ja-JP: $([int]$watch.Elapsed.TotalSeconds) s"
+}
+
 $list = New-WinUserLanguageList ja-JP
 $list.Add("en-US")
 Set-WinUserLanguageList -LanguageList $list -Force
