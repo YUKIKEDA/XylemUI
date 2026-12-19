@@ -23,8 +23,9 @@ public static class FluentRoot
     /// the app asked for with <see cref="FluentTheme.RequestForWindow"/>, or else the one made from the OS's appearance
     /// (<see cref="SystemAppearance.Current"/>): high contrast with the OS's colors while it is on, else dark or light, with the
     /// OS's accent color and <see cref="Density.Standard"/>. The box takes the theme's background and color of text, and the
-    /// window's surface (<see cref="WindowSurface.Current"/>) is told the background and whether the title bar is dark, each time
-    /// the theme changes.
+    /// window's surface (<see cref="WindowSurface.Current"/>) is told the background, whether the title bar is dark, and the color the
+    /// popups' text starts from, each time the theme changes. Each tooltip in the window shows its content on Fluent's board
+    /// (<see cref="Primitive.TooltipFrame"/>, design §13.1, "Fluent のツールチップ").
     /// </summary>
     /// <param name="root">The function that runs the window's root function; it is called once.</param>
     /// <returns>The box.</returns>
@@ -46,12 +47,17 @@ public static class FluentRoot
         Computed<FluentTheme> theme = Computed.Create(() => request.Get() is { } asked ? asked.Get() : fromSystem.Get());
 
         // The root box's laid-out size is the window's client area: a dialog's button row reads it to stack its buttons in a narrow
-        // window. The Fluent dialog presenter is provided for the awaited dialogs (design §13.1, "Theme").
+        // window. The Fluent dialog presenter is provided for the awaited dialogs (design §13.1, "Theme"), and Fluent's board for
+        // each tooltip's content (design §13.1, "Fluent のツールチップ").
         var size = new LayoutSizeState();
         var presenter = new FluentDialogPresenter(theme, size.Size);
         return Request.Provide(request, () =>
             FluentTheme.Current.Provide(theme, () =>
-                Size.Provide(size.Size, () => DialogPresenter.Current.Provide(presenter, () => RootBox(root(), theme, surface, size)))
+                Size.Provide(size.Size, () =>
+                    DialogPresenter.Current.Provide(presenter, () =>
+                        Primitive.TooltipFrame.Provide(Fluent.TooltipFrame, () => RootBox(root(), theme, surface, size))
+                    )
+                )
             )
         );
     }
@@ -85,7 +91,8 @@ public static class FluentRoot
     }
 
     // The box that fills the window, and its one effect, which follows the theme as a part does (design §13.2, "根の箱" and "題名の
-    // 棒"). The background and the color of text are those of Fluent's provider (useFluentProviderStyles.styles.ts lines 15 and 16).
+    // 棒"). The background and the color of text are those of Fluent's provider (useFluentProviderStyles.styles.ts lines 15 and 16);
+    // the popups' text starts from the same color, as Fluent v9's portal takes the provider's class (usePortalMountNode.ts line 255).
     private static Element RootBox(Element content, Computed<FluentTheme> theme, WindowSurface surface, LayoutSizeState size)
     {
         Element box = Elements.Box(content).WidthFraction(1).HeightFraction(1).LayoutSize(size);
@@ -99,6 +106,7 @@ public static class FluentRoot
             _ = box.Background(behind).Foreground(value.Colors.ColorNeutralForeground1);
             bool dark = value.Variant == ThemeVariant.Dark || (value.Variant == ThemeVariant.HighContrast && IsDark(background));
             surface.SetBackdrop(behind);
+            surface.SetForeground(value.Colors.ColorNeutralForeground1);
             surface.SetDarkTitleBar(dark);
         });
         return box;

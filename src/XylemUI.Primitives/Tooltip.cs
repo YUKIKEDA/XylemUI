@@ -59,11 +59,22 @@ public static partial class Primitive
     private static readonly ConditionalWeakTable<UiTree, TooltipWindow> Tooltips = [];
 
     /// <summary>
+    /// Gets the key of the frame a theme puts each tooltip's content in (design §13.1, "Tooltip", "テーマの見た目"): a function that
+    /// takes the content made when the tooltip shows and returns the node shown, which holds it. <see cref="Tooltip"/> reads the
+    /// one provided where it is called; the default, <see langword="null"/>, shows the content as it is. WinUI's ToolTipService
+    /// does the same: content that is not a ToolTip goes into a ToolTip of the theme's style (ToolTipService_Partial.cpp,
+    /// ConvertToToolTip). The parts that make their own tooltips (the back button, the command bar's "More" button, and the tab
+    /// strip's close and scroll buttons) take it too.
+    /// </summary>
+    public static Context<Func<Element, Element>?> TooltipFrame { get; } = new(null);
+
+    /// <summary>
     /// Shows a tooltip for the node (design §13.1, "Tooltip"): after the pointer stays over it for <see cref="TooltipOptions.ShowDelay"/>,
     /// or at once when another tooltip closed shortly before, and at once on a long press of a touch or a pen. One tooltip shows in a
     /// window at a time. The pointer can move into it; it hides <see cref="TooltipOptions.HideDelay"/> after the pointer left both the
     /// node and the tooltip, on any press, on a wheel over either, on Esc, and when another popup opens. The content is made each
-    /// time it shows. A disabled node shows none, and the focus shows none.
+    /// time it shows, in the frame provided under <see cref="TooltipFrame"/> where this is called, if one is. A disabled node shows
+    /// none, and the focus shows none.
     /// </summary>
     /// <param name="anchor">The node the tooltip is for.</param>
     /// <param name="content">The tooltip's content: its look, made each time it shows.</param>
@@ -75,7 +86,7 @@ public static partial class Primitive
         ArgumentNullException.ThrowIfNull(content);
         UiTree tree = anchor.TreeOrThrow();
         RequireScope(nameof(Tooltip));
-        var tooltip = new TooltipState(tree, anchor.Node, content, options ?? new TooltipOptions());
+        var tooltip = new TooltipState(tree, anchor.Node, content, TooltipFrame.Use(), options ?? new TooltipOptions());
 
         // The handlers only watch the anchor: a title's text with a tooltip in a title bar the tree draws still moves the window
         // (design §6.0.2, "Tooltip", decided in PR #1012's question 4).
@@ -116,6 +127,7 @@ public static partial class Primitive
         private readonly UiTree _tree;
         private readonly NodeHandle _anchor;
         private readonly Func<Element> _content;
+        private readonly Func<Element, Element>? _frame;
         private readonly TooltipOptions _options;
         private readonly Signal<bool> _open = Signal.Create(false);
         private readonly PopupBlock _block;
@@ -130,11 +142,12 @@ public static partial class Primitive
         private Vector2 _pointer;
         private Vector2 _pressedAt;
 
-        public TooltipState(UiTree tree, NodeHandle anchor, Func<Element> content, TooltipOptions options)
+        public TooltipState(UiTree tree, NodeHandle anchor, Func<Element> content, Func<Element, Element>? frame, TooltipOptions options)
         {
             _tree = tree;
             _anchor = anchor;
             _content = content;
+            _frame = frame;
             _options = options;
             _window = Tooltips.GetValue(tree, static _ => new TooltipWindow());
             _block = PopupBlock.Create(tree, anchor, _open, Render, new PopupOptions { IsTooltip = true, Motion = options.Motion });
@@ -260,10 +273,12 @@ public static partial class Primitive
 
         public void Wheel(in PointerEvent e) => Hide();
 
-        // The tooltip's content, in a box that follows the pointer over it; the box is a tooltip by default, under the app's information.
+        // The tooltip's content, in the theme's frame if one was provided, in a box that follows the pointer over it; the box is a
+        // tooltip by default, under the app's information.
         private Element Render()
         {
-            Element box = Box(_content())
+            Element content = _content();
+            Element box = Box(_frame is null ? content : _frame(content))
                 .On(PointerEventKind.Enter, EventPhase.Bubble, TipEnter)
                 .On(PointerEventKind.Leave, EventPhase.Bubble, TipLeave)
                 .On(PointerEventKind.Down, EventPhase.Bubble, TipDown)

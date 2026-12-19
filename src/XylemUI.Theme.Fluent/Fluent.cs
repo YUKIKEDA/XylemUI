@@ -94,7 +94,7 @@ public static partial class Fluent
         Element row = Centered(Primitive.Icon(icon, IconSizeOf(size), style?.IconColor));
         Element button = Primitive.Button(row, onClick).Accessible(new AccessibilityInfo { Name = label });
         ButtonDress.Dress(theme, button, default, appearance, style, size, shape, ButtonKind.IconOnly);
-        return button.Tooltip(() => Elements.Text(label));
+        return Tooltip(button, label);
     }
 
     /// <summary>
