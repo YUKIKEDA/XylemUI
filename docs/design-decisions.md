@@ -1563,8 +1563,9 @@ Rejected:
   - TreeDataGrid の `SetColumnWidth(int, GridLength)` と `ActualWidth`（`IColumns.cs` 60 行目、`IColumn.cs` 16・34 行目）。`ActualWidth` は比率などを解いた後の幅で、画素の幅だけを持つ Core には当たるものがない
   - Avalonia と WinUI の DesiredSize に揃えた `DesiredWidth`
 
-Decision（行 B4 の実装の 3 つ目（Core のスナップ）の問い 52〜58。2026-12-19 にオーナーがすべて推奨のとおりに決定。記録は Issue #1095 のコメント https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7857471337 ）:
-  `ScrollSnap` の箱は、スクロールするすべての軸で、間隔の倍数と範囲の端に止まる（問い 58）。ホイールの 1 ノッチはその向きの次の境目へアニメーションなしで跳び（問い 52）、同じ向きのホイールは前のホイールから 200 ms 以内なら動かさずに受け取る（問い 53）。タッチとタッチパッドで離した時は、多くても 1 ページを、§7 の流す条件で向きを決めて、Flutter の既定のばねで動く（問い 54・55）。キーと支援技術の 1 行と 1 ページ、スクロールバーの矢印と溝は次の境目へ跳び、スクロールバーのつまみは離した時に近い方の境目へ跳ぶ。アプリと BringIntoView は揃えない（問い 56）。間隔が null の軸は、見える大きさが変わってもページの番号を保つ（問い 57）。形は §3.4.1「スナップ」にある。
+Decision（行 B4 の実装の 3 つ目（Core のスナップ）の問い 52〜58。2026-12-19 にオーナーがすべて推奨のとおりに決定。記録は Issue #1095 のコメント https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7857471337 。決定は記録の表の回答の範囲で、下の「提案（オーナーの確認待ち）」は作者の選んだ形である）:
+  `ScrollSnap` の箱は、スクロールするすべての軸で、間隔の倍数と範囲の端に止まる（問い 58）。ホイールの 1 ノッチはその向きの次の境目へアニメーションなしで跳び（問い 52）、同じ向きのホイールは前のホイールから 200 ms 以内なら動かさずに受け取る（問い 53）。タッチとタッチパッドで離した時は、多くても 1 ページを、§7 の流す条件で向きを決めて、Flutter の既定のばねで動く（問い 54・55）。キーの 1 行と 1 ページは次の境目へ跳び、スクロールバーのつまみは離した時に近い方の境目へ跳ぶ。アプリと BringIntoView は揃えない（問い 56）。間隔が null の軸は、見える大きさが変わってもページの番号を保つ（問い 57）。形は §3.4.1「スナップ」にある。
+  提案（オーナーの確認待ち）: 支援技術の 1 行と 1 ページ、スクロールバーの矢印と溝の 1 歩も次の境目へ跳び、支援技術の SetScrollOffset とドラッグ中の端の自動スクロールは揃えない。ばねは、ホイール、キー、押下、BringIntoView で止まり、押下はばねを捕まえ、`CaptureLost` では近い方の境目へ動く。次の境目は今の位置から 0.5 論理画素（`Slack`）より先の境目にする。見える大きさが 0 の間は、ページの番号を覚えておく（Flutter の `_cachedPage`）。§13.1「測ること」の 9 の括弧書き（ページを作るフレームは `VirtualFor` の 1 ページ分だけを割り当てる）。オーナーが答えたら、この段落を決定に移す。
 
 Reason:
   FlipView のページは、ホイールでもタッチでも 1 枚ずつめくれる。WinUI の FlipView はホイールの 1 回で 1 ページめくり（microsoft-ui-xaml 3f2cbed9 の `dxaml/xcp/dxaml/lib/FlipView_Partial.cpp` 717〜728 行目）、ScrollPresenter はホイールのような impulse の慣性で今の点を飛ばして隣へ進む（`controls/dev/ScrollPresenter/SnapPoint.cpp` 624〜676 行目）。Avalonia 12.1.4 もホイールを向きの次の点へ送る（`src/Avalonia.Controls/Presenters/ScrollContentPresenter.cs` 791・1055〜1056・1078〜1079 行目）。離した時の形は Flutter 3.47.8 の `PageScrollPhysics`（`packages/flutter/lib/src/widgets/page_view.dart` 590〜620 行目）と WinUI の `MandatorySingle`（`controls/dev/CommonStyles/FlipView_themeresources.xaml` 94・297 行目）で、閾値は Core がもう持つ流す条件にそろえ、閾値を 2 つ持たない。
