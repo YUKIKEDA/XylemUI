@@ -387,6 +387,7 @@ public sealed class ImageRenderTests(UiThreadFixture ui)
                 Frame();
             }
 
+            PerformanceAssert.EndBackgroundGc();
             long before = GC.GetAllocatedBytesForCurrentThread();
             for (int i = 0; i < 100; i++)
             {
