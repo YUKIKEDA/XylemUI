@@ -104,6 +104,18 @@ internal sealed class NodeVisual
     /// </summary>
     internal Vector2 PresenceOffset { get; set; }
 
+    /// <summary>
+    /// Gets or sets a value indicating whether <see cref="PresenceOffset"/> is in parts of the node's laid-out size rather than in
+    /// logical pixels (<see cref="ShowMotion.FadeSlideBySize"/>).
+    /// </summary>
+    internal bool PresenceBySize { get; set; }
+
+    /// <summary>
+    /// Gets or sets the node's scale when the part is wholly out (<see cref="ShowMotion.OutScale"/>): the node is scaled about its
+    /// center by it, moved toward 1 by <see cref="Presence"/>.
+    /// </summary>
+    internal float PresenceScale { get; set; } = 1;
+
     private void SetScope(float opacity, Matrix3x2? transform, NodeClipOut? clipOut)
     {
         _opacity = opacity;

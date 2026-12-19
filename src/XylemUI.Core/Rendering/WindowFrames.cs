@@ -607,7 +607,15 @@ internal sealed partial class WindowFrames
             }
 
             ref LayoutState frame = ref _tree.Nodes.GetRef(popup.Frame).Layout;
-            Rect placed = PopupPositioner.Place(placement, anchor, new Size(frame.Rect.Width, frame.Rect.Height), bounds);
+            Rect placed = PopupPositioner.Place(
+                placement,
+                anchor,
+                new Size(frame.Rect.Width, frame.Rect.Height),
+                bounds,
+                out bool flippedX,
+                out bool flippedY
+            );
+            popup.Block.Placed(flippedX, flippedY);
             if (placed.X != frame.Rect.X || placed.Y != frame.Rect.Y)
             {
                 frame.Rect = frame.Rect with { X = placed.X, Y = placed.Y };
@@ -1132,12 +1140,25 @@ internal sealed partial class WindowFrames
         BoxShadow? shadow = visual.Shadow;
         visual.Transitions?.Apply(FrameTime, ref background, ref borderPaint, ref foreground, ref opacity, ref transform, ref radii, ref shadow);
 
-        // A Show's part on its way in or out: its own opacity times how far in it is, and moved toward where it is when out.
+        // A Show's part on its way in or out: its own opacity times how far in it is, scaled about its center toward its scale when
+        // out, and moved toward where it is when out, by its own size for an offset in parts of it (design §2.14, "Extending
+        // ShowMotion").
         if (visual.Presence < 1)
         {
             float presence = visual.Presence;
             opacity *= presence;
+            float scale = visual.PresenceScale + ((1 - visual.PresenceScale) * presence);
+            if (scale != 1)
+            {
+                transform = Matrix3x2.CreateScale(scale) * (transform ?? Matrix3x2.Identity);
+            }
+
             Vector2 offset = visual.PresenceOffset * (1 - presence);
+            if (visual.PresenceBySize)
+            {
+                offset *= new Vector2(box.Width, box.Height);
+            }
+
             if (offset != Vector2.Zero)
             {
                 transform = (transform ?? Matrix3x2.Identity) * Matrix3x2.CreateTranslation(offset);

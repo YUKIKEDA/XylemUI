@@ -1,3 +1,4 @@
+using System.Numerics;
 using XylemUI.Text;
 using static XylemUI.Elements;
 using static XylemUI.Tests.FrameDoubles;
@@ -8,7 +9,7 @@ namespace XylemUI.Tests;
 // moves, the frames asked for only while something runs, reduced motion, and the transitions of paint values. A frame here is run by
 // hand at a time the test sets, as the window's frame clock runs it.
 [Collection(UiThreadGroup.Name)]
-public sealed class AnimationTests(UiThreadFixture ui)
+public sealed partial class AnimationTests(UiThreadFixture ui)
 {
     private static readonly Color Red = Color.FromRgb(0xFF0000);
     private static readonly Color Blue = Color.FromRgb(0x0000FF);
@@ -857,19 +858,25 @@ public sealed class AnimationTests(UiThreadFixture ui)
         }
 
         // The colors of the rectangles the last frame drew.
-        public List<Color> Fills()
+        public List<Color> Fills() => FillRects().ConvertAll(fill => fill.Color);
+
+        // The rectangles the last frame drew, as written: moved by a transform that only moves.
+        public List<FillRectCommand> FillRects()
         {
-            var fills = new List<Color>();
+            var fills = new List<FillRectCommand>();
             DisplayListReader reader = Frames.List.GetReader();
             while (reader.TryNext(out CommandTag tag))
             {
                 switch (tag)
                 {
                     case CommandTag.FillRect:
-                        fills.Add(reader.ReadFillRect().Color);
+                        fills.Add(reader.ReadFillRect());
                         break;
                     case CommandTag.PushOpacity:
                         _ = reader.ReadGroup();
+                        break;
+                    case CommandTag.PushState:
+                        _ = reader.ReadState(out _);
                         break;
                     case CommandTag.Pop:
                         reader.ReadPop();
@@ -897,6 +904,9 @@ public sealed class AnimationTests(UiThreadFixture ui)
                     case CommandTag.PushOpacity:
                         alphas.Add(reader.ReadGroup().Alpha);
                         break;
+                    case CommandTag.PushState:
+                        _ = reader.ReadState(out _);
+                        break;
                     case CommandTag.Pop:
                         reader.ReadPop();
                         break;
@@ -906,6 +916,35 @@ public sealed class AnimationTests(UiThreadFixture ui)
             }
 
             return alphas;
+        }
+
+        // The transforms of the states the last frame pushed, in order.
+        public List<Matrix3x2> Transforms()
+        {
+            var transforms = new List<Matrix3x2>();
+            DisplayListReader reader = Frames.List.GetReader();
+            while (reader.TryNext(out CommandTag tag))
+            {
+                switch (tag)
+                {
+                    case CommandTag.FillRect:
+                        _ = reader.ReadFillRect();
+                        break;
+                    case CommandTag.PushOpacity:
+                        _ = reader.ReadGroup();
+                        break;
+                    case CommandTag.PushState:
+                        transforms.Add(reader.ReadState(out _).Transform);
+                        break;
+                    case CommandTag.Pop:
+                        reader.ReadPop();
+                        break;
+                    default:
+                        throw new InvalidOperationException($"The test reads no {tag}.");
+                }
+            }
+
+            return transforms;
         }
 
         public void Move(int x, int y) =>

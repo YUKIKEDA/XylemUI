@@ -3068,19 +3068,25 @@ internal sealed partial class UiTree
     private NodeVisual VisualOf(NodeHandle node) => Nodes.GetRef(node).Visual ??= new NodeVisual();
 
     /// <summary>
-    /// Sets how far a <c>Show</c>'s part is in, and where it is when wholly out (design §2.14); a change marks the node to be drawn
-    /// again, with no layout.
+    /// Sets how far a <c>Show</c>'s part is in, and where and how large it is when wholly out (design §2.14, "Extending
+    /// ShowMotion"); a change marks the node to be drawn again, with no layout.
     /// </summary>
     /// <param name="node">The part's root node.</param>
     /// <param name="presence">How far it is in, 0 to 1.</param>
-    /// <param name="offset">Where it is when wholly out, in logical pixels.</param>
-    internal void SetPresence(NodeHandle node, float presence, Vector2 offset)
+    /// <param name="motion">The motion that moves it, for its offset and its scale; <see langword="null"/> for neither.</param>
+    /// <param name="flip">The signs the offset is multiplied by on each axis: -1 on an axis a popup's placement flipped.</param>
+    internal void SetPresence(NodeHandle node, float presence, ShowMotion? motion, Vector2 flip)
     {
         NodeVisual visual = VisualOf(node);
-        if (visual.Presence != presence || visual.PresenceOffset != offset)
+        Vector2 offset = motion is null ? Vector2.Zero : motion.Offset * flip;
+        bool bySize = motion is { OffsetBySize: true };
+        float scale = motion?.OutScale ?? 1;
+        if (visual.Presence != presence || visual.PresenceOffset != offset || visual.PresenceBySize != bySize || visual.PresenceScale != scale)
         {
             visual.Presence = presence;
             visual.PresenceOffset = offset;
+            visual.PresenceBySize = bySize;
+            visual.PresenceScale = scale;
             Invalidation.Invalidate(this, node, ChangeKind.Color);
         }
     }
