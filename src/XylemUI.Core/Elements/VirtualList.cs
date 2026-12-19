@@ -174,6 +174,7 @@ public readonly record struct IndexRange(int Start, int End)
 public sealed class VirtualListState
 {
     private readonly Signal<IndexRange> _visibleRange = Signal.Create(default(IndexRange));
+    private readonly Signal<float> _cacheExtent = Signal.Create(250f);
 
     /// <summary>
     /// Initializes a new instance of the <see cref="VirtualListState"/> class, with a scroll state of its own.
@@ -280,10 +281,23 @@ public sealed class VirtualListState
     internal IVirtualHost? Host { get; set; }
 
     /// <summary>
-    /// Gets or sets the length before and after the viewport whose rows the list makes (<see cref="VirtualOptions.CacheExtent"/>),
-    /// which the columns of its rows use across (<see cref="VirtualColumns"/>).
+    /// Gets the length before and after the viewport whose rows the list makes (<see cref="VirtualOptions.CacheExtent"/>), which
+    /// the columns of its rows use across (<see cref="VirtualColumns"/>). A signal, so that columns made before the list is bound
+    /// find their range again when the list writes its own.
     /// </summary>
-    internal float CacheExtent { get; set; } = 250;
+    internal IReadOnlySignal<float> CacheExtent => _cacheExtent;
+
+    /// <summary>
+    /// Writes the length the list's options give, when it changed.
+    /// </summary>
+    /// <param name="length">The length.</param>
+    internal void SetCacheExtent(float length)
+    {
+        if (length != _cacheExtent.Peek())
+        {
+            _cacheExtent.Set(length);
+        }
+    }
 
     /// <summary>
     /// Writes the rows that show, when they changed.

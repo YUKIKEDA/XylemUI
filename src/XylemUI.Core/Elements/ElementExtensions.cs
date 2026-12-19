@@ -1804,7 +1804,7 @@ public static partial class ElementExtensions
             tree.SetScrollState(container.Node, state.Scroll);
         }
 
-        state.CacheExtent = options.CacheExtent;
+        state.SetCacheExtent(options.CacheExtent);
         horizontal = alongX;
         return tree;
     }

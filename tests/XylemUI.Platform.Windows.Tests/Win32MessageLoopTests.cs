@@ -444,6 +444,7 @@ public sealed unsafe class Win32MessageLoopTests(UiThreadFixture ui)
                 frames++;
                 if (frames == 10)
                 {
+                    PerformanceAssert.EndBackgroundGc();
                     atFrame10 = GC.GetAllocatedBytesForCurrentThread();
                 }
 

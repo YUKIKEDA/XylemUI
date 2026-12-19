@@ -110,42 +110,45 @@ public sealed class ScrollState : IScrollable
     }
 
     /// <summary>
-    /// Moves a snapping container by a scroll bar's arrow or track step: to the next border in the step's direction on each axis it
-    /// moves on (design §3.4.1, "スナップ", question 56). Does nothing to a container that does not snap.
+    /// Finds where a scroll bar's arrow or track step takes a snapping container: the next border in the step's direction on each
+    /// axis it moves on (design §3.4.1, "スナップ", question 56). The bar writes the position itself, so that an annotated bar can
+    /// still refuse it.
     /// </summary>
     /// <param name="delta">The step.</param>
-    /// <param name="source">What moved it.</param>
-    /// <returns><see langword="true"/> when the container snaps, moved or not; <see langword="false"/> for one that does not, which
-    /// the caller moves by the step itself.</returns>
+    /// <param name="target">The position, when the container snaps.</param>
+    /// <returns><see langword="true"/> when the container snaps; <see langword="false"/> for one that does not, which the caller
+    /// moves by the step itself.</returns>
     [UiThreadOnly]
-    internal bool TrySnapStep(Vector2 delta, ScrollSource source)
+    internal bool TrySnapStep(Vector2 delta, out Vector2 target)
     {
         if (Tree?.SnapOf(Node) is not { } snap)
         {
+            target = default;
             return false;
         }
 
-        Vector2 offset = _offset.Peek();
-        MoveTo(snap.Step(offset, delta, _maxOffset.Peek(), _viewport.Peek()), source);
+        target = snap.Step(_offset.Peek(), delta, _maxOffset.Peek(), _viewport.Peek());
         return true;
     }
 
     /// <summary>
-    /// Moves a snapping container to the nearer border on an axis, as a scroll bar does when its thumb is released (design §3.4.1,
-    /// "スナップ", question 56). Does nothing to a container that does not snap.
+    /// Finds the nearer border on an axis of a snapping container, where a scroll bar goes when its thumb is released (design
+    /// §3.4.1, "スナップ", question 56). The bar writes the position itself, so that an annotated bar can still refuse it.
     /// </summary>
     /// <param name="vertical">Whether the axis is the vertical one.</param>
-    /// <param name="source">What moved it.</param>
+    /// <param name="target">The position, when the container snaps.</param>
+    /// <returns><see langword="true"/> when the container snaps; otherwise <see langword="false"/>.</returns>
     [UiThreadOnly]
-    internal void SnapNearest(bool vertical, ScrollSource source)
+    internal bool TrySnapNearest(bool vertical, out Vector2 target)
     {
         if (Tree?.SnapOf(Node) is not { } snap)
         {
-            return;
+            target = default;
+            return false;
         }
 
-        Vector2 offset = _offset.Peek();
-        MoveTo(snap.NearestOf(offset, !vertical, vertical, _maxOffset.Peek(), _viewport.Peek()), source);
+        target = snap.NearestOf(_offset.Peek(), !vertical, vertical, _maxOffset.Peek(), _viewport.Peek());
+        return true;
     }
 
     /// <summary>

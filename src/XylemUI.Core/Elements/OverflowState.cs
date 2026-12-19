@@ -2,7 +2,7 @@ namespace XylemUI;
 
 /// <summary>
 /// What the layout of a box that hides the children that do not fit (<see cref="ElementExtensions.OverflowItems"/>) tells the app:
-/// how many children it hid, from which a menu of the hidden children is made (design §13.1, "The overflow").
+/// how many children it hid (design §13.1, "The overflow").
 /// </summary>
 /// <remarks>
 /// It belongs to the UI thread, as signals do. It is attached to one box at a time; <see cref="HiddenCount"/> is written after each
@@ -14,9 +14,11 @@ public sealed class OverflowState
     private readonly Signal<int> _hiddenCount = Signal.Create(0);
 
     /// <summary>
-    /// Gets the number of children the last layout hid, the button not counted: 0 while every child fits. The hidden children are the
-    /// last ones of the box for <see cref="OverflowFrom.End"/> and the first ones for <see cref="OverflowFrom.Start"/>, in their order,
-    /// leaving out the children kept with <see cref="ElementExtensions.OverflowKeep"/>.
+    /// Gets the number of children the last layout hid, the button not counted: 0 while every child fits. With no
+    /// <see cref="ElementExtensions.OverflowPriority"/> set, the hidden children are the last ones of the box for
+    /// <see cref="OverflowFrom.End"/> and the first ones for <see cref="OverflowFrom.Start"/>, in their order, leaving out the children
+    /// kept with <see cref="ElementExtensions.OverflowKeep"/>; with priorities, they need not follow each other, and an
+    /// <see cref="OverflowItemState"/> on each item tells which it is.
     /// </summary>
     public IReadOnlySignal<int> HiddenCount => _hiddenCount;
 

@@ -18,6 +18,9 @@ public sealed unsafe partial class UiaTests
     private static readonly string[] StepIds = ["s0", "s1", "s2"];
     private static readonly string[] MovedStepIds = ["s1", "s2"];
 
+    // The items NavigationView_SelectedItem_IsReadByUiaAsTheCurrentPage reads.
+    private static readonly string[] NavigationIds = ["home", "music"];
+
     /// <summary>
     /// The provider writes AccessKit's aria-current from each value of <see cref="SemanticsCurrent"/>, and nothing for None.
     /// </summary>
@@ -196,6 +199,61 @@ public sealed unsafe partial class UiaTests
             Assert.DoesNotContain("current", before[2], StringComparison.Ordinal);
             Assert.DoesNotContain("current", after[0], StringComparison.Ordinal);
             Assert.Contains("current=step", after[1], StringComparison.Ordinal);
+        });
+
+    /// <summary>
+    /// A real UIA client reads a navigation view's selected item as the current page, <c>current=page</c> in its AriaProperties, and
+    /// the other items with no current item; the mark moves with the selection (design §13.1, "NavigationView", the table of roles).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A hidden window "UIA current page" of 1,100 × 300 with a navigation view of the items "home" and "music", "home" selected.
+    ///
+    /// Steps:
+    /// - On the client's thread, read each item's AriaProperties by its automation id. Select "music"; run the accessibility stage;
+    ///   read both again.
+    ///
+    /// Expected:
+    /// - "current=page" in "home"'s only. Then in "music"'s only.
+    /// </remarks>
+    [Fact]
+    public void NavigationView_SelectedItem_IsReadByUiaAsTheCurrentPage() =>
+        ui.Invoke(() =>
+        {
+            var items = Signal.Create<IReadOnlyList<string>>(NavigationIds);
+            var selected = Signal.Create<string?>("home");
+            using var window = new TestWindow(
+                () =>
+                    NavigationView(
+                        items,
+                        s => s,
+                        _ => Signal.Create<IReadOnlyList<string>>([]),
+                        _ => false,
+                        selected,
+                        look => Box().Width(200).Height(40).TestId(look.Item.Get()),
+                        _ => Box().Width(50).Height(20)
+                    ),
+                new WindowOptions("UIA current page", 1100, 300),
+                useWarp: true
+            );
+            HWND hwnd = window.Window.Hwnd;
+
+            string[] Read() =>
+                ReadByUia(() =>
+                {
+                    using var client = new UiaComClient((nint)hwnd);
+                    return NavigationIds.Select(id => client.ReadById(id, AriaPropertiesId) as string ?? string.Empty).ToArray();
+                });
+
+            string[] before = Read();
+            selected.Set("music");
+            RunAccessibilityStage(window);
+            string[] after = Read();
+
+            Assert.Contains("current=page", before[0], StringComparison.Ordinal);
+            Assert.DoesNotContain("current", before[1], StringComparison.Ordinal);
+            Assert.DoesNotContain("current", after[0], StringComparison.Ordinal);
+            Assert.Contains("current=page", after[1], StringComparison.Ordinal);
         });
 
     // A box 10 high of the role ListItem, a name, and a current item.

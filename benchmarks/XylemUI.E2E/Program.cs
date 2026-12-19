@@ -25,6 +25,8 @@
 //                              the line of text out; --hover keeps its boxes still and changes the hover each frame, row V1c;
 //                              --scroll keeps them still in a scroll container and changes its scroll position each frame, row V2;
 //                              --bars puts the Fluent scroll bars that always show on the scroll container or the list, row B10;
+//                              --avatars N draws N Fluent avatars whose ring moves, alternating with the same avatars
+//                              without it every 60 frames, row B11;
 //                              --resizes N presents N frames on the synchronous resize path first, as a resize drag does, row R3;
 //                              --resizes-late N presents N of them after frame 300 while a frame waits for its late start)
 //                              (with --tree the window is the Windows host's and the tree its window core's, on a thread in COM's
@@ -139,6 +141,9 @@
 //                              and of a key, the bytes per frame, and the layouts (row B2a)
 //   scrollbar                  no window: a drag of the Fluent scroll bar's thumb over 10,000 rows of VirtualFor: the input, layout,
 //                              and frame stages, the bytes per frame, and the frames that lay the bar out (row B10, ScrollBarCost.cs)
+//   annotated-bar              no window: an annotated scroll bar with 50 labels and 10,000 marks: the layouts and bytes of wheel
+//                              frames and of the detail label's moves, the time to join the marks again, and the frame stage beside
+//                              a plain bar's (row B10, AnnotatedBarCost.cs)
 //   selection                  no window: row B2a's Fluent parts over the todo sample: the input, layout, and frame stages of
 //                              drags and keys, the bytes per frame with a drag's press and move frames apart, and the layouts
 //   card-hover                 no window: 20 selectable Fluent cards over the todo sample: the input, layout, and frame stages
@@ -161,14 +166,16 @@
 //   fluent-step                no window: row B3's Fluent stepper and splitter over the todo sample: the input, layout, and frame
 //                              stages and the bytes of a splitter's press and release and of a step's selection (FluentStepCost.cs);
 //                              `fluent-step primitive` makes the stepper without the theme's look
-//   navigation                 no window: a row that reads its own size and changes its pane at two widths, over 1,000 nodes of
-//                              rows of text and boxes: the stages and bytes of a resize inside a band, with and without the size,
-//                              of one that crosses a band, and of an effect that changes the tree after every layout (row B5);
-//                              `navigation nosize-first` runs the tree with no size first
+//   navigation                 no window: Primitive.NavigationView in the automatic form over contents of 1,000 nodes of rows of
+//                              text and boxes: the stages and bytes of a resize inside a band, against the fixed left form, of one
+//                              that crosses a band, of an effect that changes the tree after every layout, and of an item's first
+//                              selection (row B5, NavigationCost.cs); `navigation nosize-first` runs the fixed form first
+//   navigation --count <n>     n items, each selected for the first time, for a trace that counts their objects (row B5)
 //   overflow                   no window: a toolbar of 20 commands that hides those that do not fit, in the Core mechanism (a) and in
 //                              the trial that writes the first that does not fit to a signal and lays out again (b): the input,
 //                              layout, second layout, and frame stages of resizes that hide and show commands and that keep them,
-//                              their bytes, and the layouts (row B5, OverflowCost.cs)
+//                              their bytes, and the layouts (row B5, OverflowCost.cs); and the same with priorities (p) and as
+//                              Primitive.CommandBar without and with them (bar, barp), with a frame of Right in the bar (row B8)
 //   touchpad                   a frame's poll of a hidden window's DirectManipulation viewport with no contact (row I1c)
 //   segment                    grapheme clusters and line break opportunities of a screen of text, per character (row T1)
 //   record-text                no window: the text of a record of each kind, the type's name in a NativeAOT publish and the
@@ -293,6 +300,7 @@ int RunFrames(bool wmSize)
             hover: args.Contains("--hover"),
             scroll: args.Contains("--scroll"),
             bars: args.Contains("--bars"),
+            avatars: Option("--avatars", 0),
             list: Array.IndexOf(args, "--list") is int listAt and >= 0 && listAt + 1 < args.Length ? args[listAt + 1] : string.Empty,
             resizes: resizes,
             resizesLate: resizesLate,
@@ -386,6 +394,7 @@ return scenario switch
     "page-stack" => PageStackCost.Run(),
     "slider" => SliderCost.Run(),
     "scrollbar" => ScrollBarCost.Run(),
+    "annotated-bar" => AnnotatedBarCost.Run(),
     "selection" => SelectionCost.Run(),
     "card-hover" => CardHoverCost.Run(),
     "viewbox" => ViewboxCost.Run(),
@@ -394,7 +403,9 @@ return scenario switch
     "fluent-tabs" => FluentTabsCost.Run(args.Length > 1 && args[1] is "plain" or "bold" ? args[1] : string.Empty),
     "splitview" => SplitViewCost.Run(),
     "fluent-step" => FluentStepCost.Run(args.Length > 1 && args[1] == "primitive"),
-    "navigation" => NavigationCost.Run(args.Length > 1 && args[1] == "nosize-first"),
+    "navigation" => args.Length > 2 && args[1] == "--count"
+        ? NavigationCost.Count(Number(2, 21))
+        : NavigationCost.Run(args.Length > 1 && args[1] == "nosize-first"),
     "overflow" => OverflowCost.Run(),
     "animations" => AnimationCost.Run(),
     "frames-heavy" => Frames.Run(Number(2, 120), heavy: Number(1, 20_000), warp: false),

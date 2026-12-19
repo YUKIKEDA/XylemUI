@@ -44,12 +44,17 @@ internal sealed class TreeScene : IDisposable
     private readonly ScopeHandle _listScope;
     private readonly ScopeHandle _barScope;
     private readonly NodeHandle _bar;
+    private readonly ScopeHandle _avatarScope;
+    private readonly NodeHandle _halos;
+    private readonly NodeHandle _faces;
+    private readonly Signal<AvatarActivity> _activity = Signal.Create(AvatarActivity.Active);
     private readonly bool _list;
     private readonly int[] _targets = [-1, -1];
     private int _barsToggled;
+    private int _avatarsToggled;
     private int _sinceToggle;
 
-    public TreeScene(Scene scene, bool noText, bool hover = false, bool scroll = false, string list = "", bool bars = false)
+    public TreeScene(Scene scene, bool noText, bool hover = false, bool scroll = false, string list = "", bool bars = false, int avatars = 0)
     {
         if (bars && !scroll && list.Length == 0)
         {
@@ -63,6 +68,16 @@ internal sealed class TreeScene : IDisposable
         _root = _core.RootNode;
         _marker = Absolute(_root, 0, 0, 40, 40);
         _tree.SetBackground(_marker, new Paint(Scene.Marker));
+        if (avatars > 0)
+        {
+            float s = scene.Window.ScaleFactor;
+            (_avatarScope, _halos, _faces) = MountAvatars(avatars, scene.Renderer.Width / s, scene.Renderer.Height / s);
+            _hidden = _tree.CreateNode(new LayoutStyle { Hidden = true });
+            _tree.AppendChild(_root, _hidden);
+            FirstFrame();
+            return;
+        }
+
         if (list.Length > 0)
         {
             _list = true;
@@ -186,6 +201,15 @@ internal sealed class TreeScene : IDisposable
     public double Update(int frame)
     {
         ToggleBars(frame);
+        if (!_halos.IsNone)
+        {
+            ToggleAvatars(frame);
+            _tree.SetBackground(_hidden, new Paint((frame & 1) == 0 ? Color.FromRgb(0x000000) : Color.FromRgb(0xFFFFFF)));
+            long avatarStart = Stopwatch.GetTimestamp();
+            LayoutEngine.RunLayoutPass(_tree);
+            return Stopwatch.GetElapsedTime(avatarStart).TotalMilliseconds;
+        }
+
         if (_list && _scroll is not null)
         {
             float range = Math.Max(1, _scroll.MaxOffsetValue.Y);
@@ -343,6 +367,11 @@ internal sealed class TreeScene : IDisposable
         {
             Scope.Dispose(_barScope);
         }
+
+        if (!_avatarScope.IsNone)
+        {
+            Scope.Dispose(_avatarScope);
+        }
     }
 
     // With --bars, whether this frame drew the bars: 1 drawn, 2 hidden (the bar's root hidden from the layout, so that the draw
@@ -371,6 +400,83 @@ internal sealed class TreeScene : IDisposable
         _sinceToggle = 0;
         LayoutStyle style = _tree.Nodes.GetRef(_bar).Layout.Style;
         _tree.SetStyle(_bar, style with { Hidden = (_barsToggled & 1) != 0 });
+    }
+
+    // With --avatars, whether this frame drew the avatars with their halos: 1 with them, 2 the same avatars with no activity and
+    // so no halo, 0 for the two frames after a change, which the comparison leaves out, and for a scene with no avatars.
+    public int AvatarPhase =>
+        _halos.IsNone || _sinceToggle < 2 ? 0
+        : (_avatarsToggled & 1) == 0 ? 1
+        : 2;
+
+    // Every 60 frames hides the avatars with halos and shows the ones without, or back (design §13.1, "そのほかの組"): the two
+    // forms alternate in one process against the same layout of memory, as --bars does. Every 30 frames the activity changes
+    // between Active and Unset, so that the halos move all the time: their margin over durationUltraSlow (500 ms, 30 frames at
+    // 60 Hz) and their opacity over durationSlower. Unset, not Inactive, keeps the root's scale and opacity still, so that the
+    // difference is the halo's alone.
+    private void ToggleAvatars(int frame)
+    {
+        _sinceToggle++;
+        if (frame == 0)
+        {
+            return;
+        }
+
+        if (frame % 30 == 0)
+        {
+            _activity.Set(_activity.Get() == AvatarActivity.Active ? AvatarActivity.Unset : AvatarActivity.Active);
+        }
+
+        if (frame % 60 != 0)
+        {
+            return;
+        }
+
+        _avatarsToggled++;
+        _sinceToggle = 0;
+        bool plain = (_avatarsToggled & 1) != 0;
+        _tree.SetStyle(_halos, _tree.Nodes.GetRef(_halos).Layout.Style with { Hidden = plain });
+        _tree.SetStyle(_faces, _tree.Nodes.GetRef(_faces).Layout.Style with { Hidden = !plain });
+    }
+
+    // The avatars of --avatars, in a scope of their own under the root: `count` Fluent avatars of size 32 with initials and a
+    // presence badge at row R11's places (Scene.BuildAvatars, docs/benchmarks/r11-clip-out.md), standing still, twice: once with
+    // the activity and the ring (the halos) and once with no activity, hidden. Dark Fluent and English, as the bars.
+    private (ScopeHandle Scope, NodeHandle Halos, NodeHandle Faces) MountAvatars(int count, float width, float height)
+    {
+        NodeHandle halos = Group(hidden: false);
+        NodeHandle faces = Group(hidden: true);
+        ScopeHandle scope = InScope(() =>
+            _ = Themed(() =>
+            {
+                for (int i = 0; i < count; i++)
+                {
+                    float x = (i * 37) % Math.Max(1, width - 40);
+                    float y = 50 + ((i * 11) % Math.Max(1, height - 90));
+                    var plain = new AvatarOptions { Name = "Anna Bell", Presence = Signal.Create(PresenceStatus.Available) };
+                    _tree.AppendChild(halos, Elements.Box(Fluent.Avatar(plain with { Activity = _activity })).Absolute(x, y).Node);
+                    _tree.AppendChild(faces, Elements.Box(Fluent.Avatar(plain)).Absolute(x, y).Node);
+                }
+
+                return default;
+            })
+        );
+        return (scope, halos, faces);
+    }
+
+    private NodeHandle Group(bool hidden)
+    {
+        var all = LengthPercentageAuto.Px(0);
+        NodeHandle group = _tree.CreateNode(
+            new LayoutStyle
+            {
+                Position = Position.Absolute,
+                Inset = new EdgeInsets<LengthPercentageAuto>(all, all, all, all),
+                Hidden = hidden,
+            }
+        );
+        _tree.AppendChild(_root, group);
+        return group;
     }
 
     // The Fluent bars that always show: expanded, with the track and the arrows, which every frame draws.

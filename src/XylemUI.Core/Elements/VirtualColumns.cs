@@ -277,7 +277,7 @@ public sealed class VirtualColumns
         _ = _widthVersion.Get();
         float offset = _list.Scroll.Offset.Get().X;
         float viewport = _list.Scroll.Viewport.Get().Width;
-        float cache = _list.CacheExtent;
+        float cache = _list.CacheExtent.Get();
         IndexRange range = _count == 0 ? default : new IndexRange(IndexAt(offset - cache), IndexAt(offset + viewport + cache) + 1);
         if (range != _range.Peek())
         {

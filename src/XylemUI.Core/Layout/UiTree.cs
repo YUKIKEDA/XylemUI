@@ -3397,6 +3397,11 @@ internal sealed partial class UiTree
         ref UiNode n = ref Nodes.GetRef(node);
         n.Parent = default;
         n.NextSibling = default;
+        if (n.OverflowHidden && n.HasOverflowEntry)
+        {
+            NoteOverflowItemLeft(node);
+        }
+
         n.OverflowHidden = false;
         Actions.LinkChanged(node);
     }

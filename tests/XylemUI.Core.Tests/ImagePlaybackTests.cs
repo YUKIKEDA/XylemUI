@@ -677,6 +677,7 @@ public sealed class ImagePlaybackTests(UiThreadFixture ui)
                     for (int i = 0; i < 60; i++)
                     {
                         posts.Settle();
+                        PerformanceAssert.EndBackgroundGc();
                         long before = GC.GetAllocatedBytesForCurrentThread();
                         scene.Time.Advance(TimeSpan.FromMilliseconds(100));
                         scene.Frames.RunFrame();

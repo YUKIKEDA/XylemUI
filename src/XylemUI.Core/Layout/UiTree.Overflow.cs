@@ -104,6 +104,91 @@ internal sealed partial class UiTree
     }
 
     /// <summary>
+    /// Sets the order in which the box above a node hides it; the box is laid out again when it changes.
+    /// </summary>
+    /// <param name="node">The node.</param>
+    /// <param name="priority">The priority: a lower one is hidden first.</param>
+    internal void SetOverflowPriority(NodeHandle node, int priority)
+    {
+        OverflowEntry? entry = OverflowEntryOf(node);
+        if ((entry?.Priority ?? 0) == priority)
+        {
+            return;
+        }
+
+        EntryFor(node).Priority = priority;
+        MarkParentLayout(node);
+    }
+
+    /// <summary>
+    /// Marks a node as a separator between the items of the box above it: the layout hides it at the ends of the items it shows, and
+    /// after another separator it shows, so that it is shown only between two items shown (design §13.1, "The menu and toolbar group",
+    /// "CommandBar"; Avalonia's <c>TrimOrphanedSeparatorsFromVisibleCommands</c>). It takes room only while it is shown.
+    /// </summary>
+    /// <param name="node">The node.</param>
+    internal void SetOverflowSeparator(NodeHandle node)
+    {
+        OverflowEntry entry = EntryFor(node);
+        if (entry.Separator)
+        {
+            return;
+        }
+
+        entry.Separator = true;
+        MarkParentLayout(node);
+    }
+
+    /// <summary>
+    /// Attaches the state that tells whether the box above a node hid it, and writes the node's current value to it; a state attached
+    /// to another node is moved to this one, and the state the node had is detached.
+    /// </summary>
+    /// <param name="node">The node.</param>
+    /// <param name="state">The state.</param>
+    internal void SetOverflowItemState(NodeHandle node, OverflowItemState state)
+    {
+        if (state.Tree is { } previousTree && (previousTree != this || state.Node != node))
+        {
+            previousTree.ClearOverflowItemState(state.Node, state);
+        }
+
+        OverflowEntry entry = EntryFor(node);
+        if (entry.State is { } replaced && replaced != state)
+        {
+            replaced.Detach();
+        }
+
+        entry.State = state;
+        state.Attach(this, node);
+        state.Publish(Nodes.GetRef(node).OverflowHidden);
+    }
+
+    /// <summary>
+    /// Returns the priority of a node in the box above it: 0 for a node that set none.
+    /// </summary>
+    /// <param name="node">The node.</param>
+    /// <returns>The priority.</returns>
+    internal int OverflowPriorityOf(NodeHandle node) => OverflowEntryOf(node)?.Priority ?? 0;
+
+    /// <summary>
+    /// Returns whether a node is a separator of the box above it (<see cref="SetOverflowSeparator"/>).
+    /// </summary>
+    /// <param name="node">The node.</param>
+    /// <returns>Whether it is.</returns>
+    internal bool IsOverflowSeparator(NodeHandle node) => OverflowEntryOf(node)?.Separator ?? false;
+
+    /// <summary>
+    /// Notes that a node the box above it hid left the box, which shows it again: its state is written in the next batch.
+    /// </summary>
+    /// <param name="node">The node.</param>
+    internal void NoteOverflowItemLeft(NodeHandle node)
+    {
+        if (OverflowEntryOf(node)?.State is { } state)
+        {
+            _overflowRows.Left.Add(state);
+        }
+    }
+
+    /// <summary>
     /// Notes what the layout of a box that hides its children gave it, for <see cref="PublishOverflow"/>: the number of hidden
     /// children, and whether a child was hidden or shown. Called by the layout pass, which writes no signal.
     /// </summary>
@@ -134,7 +219,8 @@ internal sealed partial class UiTree
     internal void PublishOverflow()
     {
         List<NodeHandle> laid = _overflowRows.Laid;
-        if (laid.Count == 0)
+        List<OverflowItemState> left = _overflowRows.Left;
+        if (laid.Count == 0 && left.Count == 0)
         {
             return;
         }
@@ -156,6 +242,7 @@ internal sealed partial class UiTree
                 {
                     state.ChildrenChanged = false;
                     orderChanged = true;
+                    PublishItems(node);
                     MoveFocusOutOfHidden(node);
                 }
 
@@ -163,6 +250,13 @@ internal sealed partial class UiTree
             }
 
             laid.Clear();
+            for (int i = 0; i < left.Count; i++)
+            {
+                OverflowItemState state = left[i];
+                state.Publish(state.Tree == this && Nodes.IsAlive(state.Node) && Nodes.GetRef(state.Node).OverflowHidden);
+            }
+
+            left.Clear();
             if (orderChanged)
             {
                 Actions.OrderChanged();
@@ -172,6 +266,59 @@ internal sealed partial class UiTree
         {
             ReactiveRuntime.ExitBatch();
         }
+    }
+
+    // Writes to the states of a box's children whether its last layout hid them.
+    private void PublishItems(NodeHandle row)
+    {
+        for (NodeHandle c = Nodes.GetRef(row).FirstChild; !c.IsNone; c = Nodes.GetRef(c).NextSibling)
+        {
+            ref UiNode child = ref Nodes.GetRef(c);
+            if (child.HasOverflowEntry && OverflowEntryOf(c)?.State is { } state)
+            {
+                state.Publish(child.OverflowHidden);
+            }
+        }
+    }
+
+    // The entry of a node in the table of overflow items, or null for a node with none.
+    private OverflowEntry? OverflowEntryOf(NodeHandle node) =>
+        Nodes.GetRef(node).HasOverflowEntry && _overflowRows.Items.TryGetValue(node, out OverflowEntry? entry) ? entry : null;
+
+    // The entry of a node, made when it has none.
+    private OverflowEntry EntryFor(NodeHandle node)
+    {
+        ref UiNode n = ref Nodes.GetRef(node);
+        if (n.HasOverflowEntry && _overflowRows.Items.TryGetValue(node, out OverflowEntry? entry))
+        {
+            return entry;
+        }
+
+        entry = new OverflowEntry();
+        _overflowRows.Items[node] = entry;
+        n.HasOverflowEntry = true;
+        return entry;
+    }
+
+    // Lays out again the box above a node whose mark changed.
+    private void MarkParentLayout(NodeHandle node)
+    {
+        NodeHandle parent = Nodes.GetRef(node).Parent;
+        if (!parent.IsNone)
+        {
+            Invalidation.MarkStages(this, parent, DirtyFlags.Layout);
+        }
+    }
+
+    // Takes a state away from the node it was attached to, when it moves to another node.
+    private void ClearOverflowItemState(NodeHandle node, OverflowItemState state)
+    {
+        if (Nodes.IsAlive(node) && OverflowEntryOf(node) is { } entry && entry.State == state)
+        {
+            entry.State = null;
+        }
+
+        state.Detach();
     }
 
     // A focused node inside an item the box hid gives the focus to the box's button; a focused button the box hid gives it to the item
@@ -264,7 +411,13 @@ internal sealed partial class UiTree
         n.IsOverflowRow = false;
         for (NodeHandle child = n.FirstChild; !child.IsNone; child = Nodes.GetRef(child).NextSibling)
         {
-            Nodes.GetRef(child).OverflowHidden = false;
+            ref UiNode c = ref Nodes.GetRef(child);
+            if (c.OverflowHidden && c.HasOverflowEntry)
+            {
+                NoteOverflowItemLeft(child);
+            }
+
+            c.OverflowHidden = false;
         }
 
         if (AccessibilityActive)
@@ -282,6 +435,16 @@ internal sealed partial class UiTree
         {
             state.Detach();
         }
+
+        ref UiNode n = ref Nodes.GetRef(node);
+        if (n.HasOverflowEntry)
+        {
+            n.HasOverflowEntry = false;
+            if (_overflowRows.Items.Remove(node, out OverflowEntry? entry) && entry.State is { } itemState)
+            {
+                itemState.Detach();
+            }
+        }
     }
 
     private sealed class OverflowRows
@@ -289,5 +452,21 @@ internal sealed partial class UiTree
         public Dictionary<NodeHandle, OverflowState> States { get; } = [];
 
         public List<NodeHandle> Laid { get; } = [];
+
+        // The entries of the nodes that set a priority, a state, or the mark of a separator (UiNode.HasOverflowEntry).
+        public Dictionary<NodeHandle, OverflowEntry> Items { get; } = [];
+
+        // The states of the nodes that left a box while it hid them, written in the next batch.
+        public List<OverflowItemState> Left { get; } = [];
+    }
+
+    // What a node set for the box above it beside the marks of its flags.
+    private sealed class OverflowEntry
+    {
+        public int Priority { get; set; }
+
+        public bool Separator { get; set; }
+
+        public OverflowItemState? State { get; set; }
     }
 }

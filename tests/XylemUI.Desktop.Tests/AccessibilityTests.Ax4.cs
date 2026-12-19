@@ -624,6 +624,11 @@ public sealed partial class AccessibilityTests
                 LayoutEngine.RunLayoutPass(tree);
             }
 
+            if (i == 0)
+            {
+                PerformanceAssert.EndBackgroundGc();
+            }
+
             long before = GC.GetAllocatedBytesForCurrentThread();
             tree.UpdateAccessibility();
             long after = GC.GetAllocatedBytesForCurrentThread();

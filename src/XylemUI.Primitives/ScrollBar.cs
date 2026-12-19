@@ -150,8 +150,9 @@ public static partial class Primitive
         });
     }
 
-    // One scroll bar: its pieces, its state and the clock that moves it, and a press.
-    private sealed class ScrollBarDriver : Ticking, INodeWatcher, IAccessibilityRange
+    // One scroll bar: its pieces, its state and the clock that moves it, and a press. An annotated bar is one with the parts of
+    // AnnotatedScrollBar.cs besides.
+    private sealed partial class ScrollBarDriver : Ticking, INodeWatcher, IAccessibilityRange
     {
         // An arrow moves as the arrow keys do, and a page is the keys' Page Down (design §7, "Scrolling with the keys").
         private const float ArrowStep = 50;
@@ -171,6 +172,7 @@ public static partial class Primitive
         private readonly UiTree _tree;
         private readonly NodeHandle _root;
         private readonly NodeHandle _area;
+        private readonly NodeHandle _middle;
         private readonly NodeHandle _thumb;
         private readonly NodeHandle _start;
         private readonly NodeHandle _end;
@@ -210,27 +212,40 @@ public static partial class Primitive
         private TimeSpan _due;
         private TimeSpan _last;
 
-        public ScrollBarDriver(IScrollable scrollable, bool vertical, ScrollBarOptions options)
+        public ScrollBarDriver(
+            IScrollable scrollable,
+            bool vertical,
+            ScrollBarOptions options,
+            AnnotatedScrollBarOptions? annotated = null,
+            VirtualListState? list = null
+        )
         {
-            (_scrollable, _vertical, _options) = (scrollable, vertical, options);
+            (_scrollable, _vertical, _options, _annotated, _list) = (scrollable, vertical, options, annotated, list);
             var look = new ScrollBarLook(vertical ? SemanticsOrientation.Vertical : SemanticsOrientation.Horizontal, _state);
             Element track = options.Track?.Invoke(look) ?? Box();
             Element thumb = options.Thumb?.Invoke(look) ?? Box();
-            Element area = Column(track, thumb);
+            Element area = annotated is null ? Column(track, thumb) : AnnotatedArea(track, thumb, look);
+            Element middle = annotated is null ? area : AnnotatedMiddle(area);
             Element root;
             if (options.Arrow is { } arrow)
             {
                 Element start = arrow(ScrollBarArrow.Start, look);
                 Element end = arrow(ScrollBarArrow.End, look);
-                root = vertical ? Column(start, area, end) : Row(start, area, end);
+                if (annotated is not null)
+                {
+                    // Each arrow in a cell as thick as the bar, at the bar's side (Annotate).
+                    (start, end) = (Box(start), Box(end));
+                }
+
+                root = vertical ? Column(start, middle, end) : Row(start, middle, end);
                 (_start, _end) = (start.Node, end.Node);
             }
             else
             {
-                root = vertical ? Column(area) : Row(area);
+                root = vertical ? Column(middle) : Row(middle);
             }
 
-            (_tree, _root, _area, _thumb) = (root.Tree!, root.Node, area.Node, thumb.Node);
+            (_tree, _root, _area, _middle, _thumb) = (root.Tree!, root.Node, area.Node, middle.Node, thumb.Node);
             Build(track.Node);
             _scrolled = Scrolled;
             scrollable.Scrolled += _scrolled;
@@ -255,6 +270,10 @@ public static partial class Primitive
             _ = Effect.Create(() => SetName(strings.Get()));
             _ = Effect.Create(Show);
             _ = Effect.Create(Follow);
+            if (annotated is not null)
+            {
+                Annotate();
+            }
         }
 
         // What the clock of the states waits for.
@@ -371,20 +390,36 @@ public static partial class Primitive
         }
 
         /// <inheritdoc/>
-        public void AfterLayout() => Place();
+        public void AfterLayout()
+        {
+            Place();
+            if (_annotated is not null)
+            {
+                AnnotatedAfterLayout();
+            }
+        }
 
         /// <inheritdoc/>
         public void DisabledChanged()
         {
             // A press ends when the bar is disabled, as at the release.
-            if (_press != Press.None && _tree.Nodes.IsAlive(_root) && (_tree.Nodes.GetRef(_root).Pseudo & PseudoState.Disabled) != 0)
+            if (_press != Press.None && Disabled())
             {
                 WindowInput? input = _input;
                 int pointer = _pointerId;
                 EndPress();
                 input?.CapturePointer(pointer, default);
             }
+
+            // An annotated bar shows no ghost and no detail label while it is disabled (WinUI's AnnotatedScrollBar.cpp lines 151 to
+            // 171).
+            if (_annotated is not null)
+            {
+                Hover();
+            }
         }
+
+        private bool Disabled() => _tree.Nodes.IsAlive(_root) && (_tree.Nodes.GetRef(_root).Pseudo & PseudoState.Disabled) != 0;
 
         // A frame while a press on the track or an arrow repeats: a step when one is due. A press that no longer repeats here (the
         // pointer left the piece, or the thumb reached it) stops until the pointer comes back.
@@ -414,10 +449,28 @@ public static partial class Primitive
         private void Build(NodeHandle track)
         {
             LengthPercentageAuto zero = LengthPercentageAuto.Px(0);
-            LengthPercentageAuto auto = LengthPercentageAuto.Auto;
             LayoutStyle style = _tree.Nodes.GetRef(track).Layout.Style;
             _tree.SetStyle(track, style with { Position = Position.Absolute, Inset = new(zero, zero, zero, zero) });
-            style = _tree.Nodes.GetRef(_thumb).Layout.Style;
+            PlaceAtStart(_thumb);
+            style = _tree.Nodes.GetRef(_middle).Layout.Style;
+            _tree.SetStyle(_middle, style with { FlexGrow = 1 });
+
+            // The bar's thickness: an annotated bar's track has it, and the labels beside take their own.
+            NodeHandle across = _annotated is null ? _root : _area;
+            style = _tree.Nodes.GetRef(across).Layout.Style;
+            Length thickness = Length.Px(_options.Thickness);
+            style = _vertical ? style with { Width = thickness } : style with { Height = thickness };
+            _tree.SetStyle(across, _annotated is null ? style : style with { FlexShrink = 0 });
+            _tree.SetNodeWatcher(_area, this);
+            _tree.SetAccessibilityRange(_root, this);
+        }
+
+        // Puts the thumb, or an annotated bar's ghost, at the track's start, across the whole track, with the thumb's smallest length.
+        private void PlaceAtStart(NodeHandle node)
+        {
+            LengthPercentageAuto zero = LengthPercentageAuto.Px(0);
+            LengthPercentageAuto auto = LengthPercentageAuto.Auto;
+            LayoutStyle style = _tree.Nodes.GetRef(node).Layout.Style;
             Length min = Length.Px(_options.MinThumbLength);
             style = _vertical
                 ? style with
@@ -432,14 +485,7 @@ public static partial class Primitive
                     Inset = new(zero, zero, auto, zero),
                     MinWidth = min,
                 };
-            _tree.SetStyle(_thumb, style);
-            style = _tree.Nodes.GetRef(_area).Layout.Style;
-            _tree.SetStyle(_area, style with { FlexGrow = 1 });
-            style = _tree.Nodes.GetRef(_root).Layout.Style;
-            Length thickness = Length.Px(_options.Thickness);
-            _tree.SetStyle(_root, _vertical ? style with { Width = thickness } : style with { Height = thickness });
-            _tree.SetNodeWatcher(_area, this);
-            _tree.SetAccessibilityRange(_root, this);
+            _tree.SetStyle(node, style);
         }
 
         // The role, the orientation, and the name in the window's locale (WinUI's ScrollBarAutomationPeer_Partial.cpp lines 154 to
@@ -479,12 +525,22 @@ public static partial class Primitive
             if (share != _share)
             {
                 _share = share;
-                LayoutStyle style = _tree.Nodes.GetRef(_thumb).Layout.Style;
-                _tree.SetStyle(_thumb, _vertical ? style with { Height = Length.Percent(share) } : style with { Width = Length.Percent(share) });
+                SizeLikeThumb(_thumb, share);
+                if (!_ghost.IsNone)
+                {
+                    SizeLikeThumb(_ghost, share);
+                }
             }
 
             Place();
             _tree.MarkAccessibilitySelf(_root);
+        }
+
+        // The length of the thumb, and of an annotated bar's ghost: the share of the track.
+        private void SizeLikeThumb(NodeHandle node, float share)
+        {
+            LayoutStyle style = _tree.Nodes.GetRef(node).Layout.Style;
+            _tree.SetStyle(node, _vertical ? style with { Height = Length.Percent(share) } : style with { Width = Length.Percent(share) });
         }
 
         // Follows the visibility: a bar that hides starts hidden, or thin under the pointer; one that never shows is hidden; one that
@@ -543,8 +599,21 @@ public static partial class Primitive
         // The pointer's place along the axis in the area, from its place in the bar's box.
         private float AlongArea(Vector2 at)
         {
-            Rect area = _tree.Nodes.GetRef(_area).Layout.Rect;
+            Rect area = BoxInBar(_area);
             return _vertical ? at.Y - area.Y : at.X - area.X;
+        }
+
+        // A piece's box in the bar's box: an annotated bar's track and arrows are inside boxes of their own.
+        private Rect BoxInBar(NodeHandle piece)
+        {
+            Rect box = _tree.Nodes.GetRef(piece).Layout.Rect;
+            for (NodeHandle at = _tree.Nodes.GetRef(piece).Parent; !at.IsNone && at != _root; at = _tree.Nodes.GetRef(at).Parent)
+            {
+                Rect parent = _tree.Nodes.GetRef(at).Layout.Rect;
+                box = box with { X = box.X + parent.X, Y = box.Y + parent.Y };
+            }
+
+            return box;
         }
 
         private bool Contains(NodeHandle piece, Vector2 at)
@@ -554,11 +623,12 @@ public static partial class Primitive
                 return false;
             }
 
-            Rect box = _tree.Nodes.GetRef(piece).Layout.Rect;
+            Rect box = BoxInBar(piece);
             return at.X >= box.X && at.Y >= box.Y && at.X < box.X + box.Width && at.Y < box.Y + box.Height;
         }
 
-        // A press: an arrow and the track move at once and repeat while held; the thumb drags from where it is held.
+        // A press: an arrow and the track move at once and repeat while held; the thumb drags from where it is held. On an annotated
+        // bar, a press beside the arrows does nothing, and one on the track or the labels jumps there and drags.
         private void Down(in PointerEvent e)
         {
             if (e.Button != PointerButton.Left || _press != Press.None)
@@ -566,10 +636,19 @@ public static partial class Primitive
                 return;
             }
 
+            Vector2 at = e.LocalPosition;
+            if (_annotated is not null && !Contains(_start, at) && !Contains(_end, at) && !Contains(_middle, at))
+            {
+                return;
+            }
+
+            // A new press may put the ghost back after a refused one (Refused).
+            _refused = false;
+
             // The capture first: it sends the node the press captured before a cancel, which ends no press yet.
             e.Capture(Element);
             e.StopPropagation();
-            (_pointerId, _input, _at) = (e.PointerId, e.Input, e.LocalPosition);
+            (_pointerId, _input, _at) = (e.PointerId, e.Input, at);
 
             // The piece is found from the boxes, not from the node hit: a piece the theme made with no hit region of its own is hit
             // as the bar.
@@ -583,6 +662,10 @@ public static partial class Primitive
             {
                 _press = Press.End;
             }
+            else if (_annotated is not null)
+            {
+                (_press, _grab) = (Press.Thumb, 0);
+            }
             else if (along >= start && along < start + ThumbLength())
             {
                 _press = Press.Thumb;
@@ -595,6 +678,16 @@ public static partial class Primitive
             }
 
             Hold(held: true);
+            if (_annotated is not null)
+            {
+                Hover(in e);
+                if (_press == Press.Thumb)
+                {
+                    Drag(AnnotatedScrollBarScrollKind.Press);
+                    return;
+                }
+            }
+
             if (_press != Press.Thumb)
             {
                 if (Repeats())
@@ -608,6 +701,11 @@ public static partial class Primitive
 
         private void Move(in PointerEvent e)
         {
+            if (_annotated is not null && (_press == Press.None || e.PointerId == _pointerId))
+            {
+                Hover(in e);
+            }
+
             if (_press == Press.None || e.PointerId != _pointerId)
             {
                 return;
@@ -617,7 +715,7 @@ public static partial class Primitive
             _at = e.LocalPosition;
             if (_press == Press.Thumb)
             {
-                Drag();
+                Drag(AnnotatedScrollBarScrollKind.Drag);
                 return;
             }
 
@@ -640,6 +738,10 @@ public static partial class Primitive
             {
                 e.StopPropagation();
                 EndPress();
+                if (_annotated is not null)
+                {
+                    Released(in e);
+                }
             }
         }
 
@@ -649,15 +751,19 @@ public static partial class Primitive
             if (_press != Press.None && e.PointerId == _pointerId)
             {
                 EndPress();
+                if (_annotated is not null)
+                {
+                    Released(in e);
+                }
             }
         }
 
         private void EndPress()
         {
             // A snapping container's thumb goes to the nearer border when it is let go (design §3.4.1, "スナップ").
-            if (_press == Press.Thumb && _scrollable is ScrollState state)
+            if (_press == Press.Thumb && _scrollable is ScrollState state && state.TrySnapNearest(_vertical, out Vector2 nearest))
             {
-                state.SnapNearest(_vertical, ScrollSource.ScrollBar);
+                Write(Along(nearest), AnnotatedScrollBarScrollKind.Drag);
             }
 
             (_press, _input) = (Press.None, null);
@@ -694,40 +800,48 @@ public static partial class Primitive
             }
         }
 
-        // One step of a held arrow or track: 50 logical pixels, or a page.
+        // One step of a held arrow or track: 50 logical pixels, or an annotated bar's small change, or a page.
         private void Step()
         {
+            float arrow = _annotated is null ? ArrowStep : SmallChange();
             float step = _press switch
             {
-                Press.Start => -ArrowStep,
-                Press.End => ArrowStep,
+                Press.Start => -arrow,
+                Press.End => arrow,
                 _ => _toward * PageShare * Along(_scrollable.Viewport.Get()),
             };
 
             // A snapping container goes to its next border instead (design §3.4.1, "スナップ").
-            if (
-                _scrollable is ScrollState state
-                && state.TrySnapStep(_vertical ? new Vector2(0, step) : new Vector2(step, 0), ScrollSource.ScrollBar)
-            )
-            {
-                return;
-            }
-
-            Write(Along(_scrollable.Offset.Get()) + step);
+            float along =
+                _scrollable is ScrollState state && state.TrySnapStep(_vertical ? new Vector2(0, step) : new Vector2(step, 0), out Vector2 border)
+                    ? Along(border)
+                    : Along(_scrollable.Offset.Get()) + step;
+            Write(along, _press == Press.Start ? AnnotatedScrollBarScrollKind.ArrowStart : AnnotatedScrollBarScrollKind.ArrowEnd);
         }
 
         // The thumb dragged: the start of the thumb under the point held, as a share of the room it moves in, times the largest
         // position now, so that a range that changes during the drag (a virtualized list's estimate) keeps the thumb under the
-        // pointer (zed's compute_click_offset, scrollbar.rs lines 1121 to 1152).
-        private void Drag()
+        // pointer (zed's compute_click_offset, scrollbar.rs lines 1121 to 1152). An annotated bar holds the thumb at its start.
+        private void Drag(AnnotatedScrollBarScrollKind kind)
         {
             float room = Room();
             float share = room > 0 ? Math.Clamp((AlongArea(_at) - _grab) / room, 0, 1) : 0;
-            Write(share * Along(_scrollable.MaxOffset.Get()));
+            Write(share * Along(_scrollable.MaxOffset.Get()), kind);
         }
 
-        private void Write(float along)
+        // Writes a position the bar moves to; an annotated bar asks its options first, with the position kept in the range.
+        private void Write(float along, AnnotatedScrollBarScrollKind kind)
         {
+            if (_annotated?.Scrolling is { } ask)
+            {
+                along = Math.Clamp(along, 0, Math.Max(0, Along(_scrollable.MaxOffset.Get())));
+                if (!ask(along, kind))
+                {
+                    Refused();
+                    return;
+                }
+            }
+
             Vector2 offset = _scrollable.Offset.Get();
             _scrollable.ScrollTo(_vertical ? new Vector2(offset.X, along) : new Vector2(along, offset.Y), ScrollSource.ScrollBar);
         }
@@ -748,6 +862,10 @@ public static partial class Primitive
             _over = true;
             _enteredAt = Now;
             Schedule();
+            if (_annotated is not null)
+            {
+                Hover(in e);
+            }
         }
 
         private void Leave(in PointerEvent e)
@@ -755,6 +873,10 @@ public static partial class Primitive
             _over = false;
             _leftAt = _activeAt = Now;
             Schedule();
+            if (_annotated is not null)
+            {
+                Left();
+            }
         }
 
         private void Hold(bool held)
@@ -768,11 +890,22 @@ public static partial class Primitive
             Schedule();
         }
 
+        // An annotated bar is expanded whenever it shows (design §13.1, "The shape of the annotated scroll bar", item 2): where a
+        // bar would be thin, it is expanded, and its marks, labels, ghost, and detail label hide with it.
         private void SetState(ScrollBarState state)
         {
+            if (_annotated is not null && state == ScrollBarState.Thin)
+            {
+                state = ScrollBarState.Expanded;
+            }
+
             if (_state.Peek() != state)
             {
                 _state.Set(state);
+                if (_annotated is not null)
+                {
+                    ShowAnnotations(state != ScrollBarState.Hidden);
+                }
             }
 
             // A hidden bar takes no pointer: a press on the content under it reaches the content.
@@ -782,7 +915,8 @@ public static partial class Primitive
             }
         }
 
-        // What the clock waits for next: under the pointer, to expand; held, nothing; expanded, to go back to thin; thin, to hide.
+        // What the clock waits for next: under the pointer, to expand; held, nothing; expanded, to go back to thin; thin, to hide. An
+        // annotated bar, expanded wherever another is thin, only hides.
         private void Schedule()
         {
             ScrollBarState state = _state.Peek();
@@ -795,7 +929,7 @@ public static partial class Primitive
             {
                 Wait(Waiting.Expand, _enteredAt + ExpandDelay - now);
             }
-            else if (state == ScrollBarState.Expanded)
+            else if (state == ScrollBarState.Expanded && _annotated is null)
             {
                 Wait(Waiting.Contract, _leftAt + ContractDelay - now);
             }

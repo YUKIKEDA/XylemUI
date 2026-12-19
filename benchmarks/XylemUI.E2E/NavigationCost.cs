@@ -1,37 +1,41 @@
 using System.Diagnostics;
 using XylemUI.Platform.Windows;
+using XylemUI.Primitives;
 using XylemUI.Text;
 using static XylemUI.Elements;
+using static XylemUI.Primitives.Primitive;
 using NodeHandle = XylemUI.Handle<XylemUI.UiNode>;
 
 namespace XylemUI.E2E;
 
-// The cost of a part that reads its own size and changes its tree when the size crosses a threshold (row B5, design §13.1, "ナビゲーション
-// の組", "測ること" 1 to 3; §3.4.1, "layout が出す値を Signal に書く時"), in a window of 1,200 x 800 with text and no GPU. Row B5's
-// NavigationView is not built yet (its fourth implementation PR); the scene stands in for it with the Core alone, in the shape its
-// design gives: a row with a LayoutSizeState, a Computed that turns the row's width into three bands at 1,008 and 641 (the left pane, the
-// compact strip, the minimal form; 0 counts as the compact form), and a Show of each band's pane before the content. The left pane is
-// a column of 10 items 260 wide, each a text and a box; the compact strip a column of 10 boxes 48 wide; the minimal form one box
-// 48 x 48. The content is a column of 100 rows, each a text of one word and 8 boxes of 8 x 8 (1,000 nodes).
+// The costs of a navigation view (row B5, design §13.1, "ナビゲーションの組", "測ること" 1 to 3 and 6; §3.4.1, "layout が出す値を
+// Signal に書く時"), in a window of 1,200 x 800 with text and no GPU. The view is Primitive.NavigationView in the automatic form: its
+// row reads its own width (a LayoutSizeState) and turns it into the left form from 1,008, the compact form from 641 (and at 0), and
+// the minimal form below. Its main list holds 10 items, each a row of an 8 x 8 box and a text; the first is selected. Each content
+// is a column of 100 rows, each a text of one word and 8 boxes of 8 x 8 (1,001 nodes), made the first time its item is selected.
 //
 // 1. Frames inside a band: the window's width 1,200 and 1,220 in turn. Timed in three stages: the input (the new size marked on the
 //    root), the layout pass (with the layouts it runs counted), and the batch that writes the size (the Computed runs and gives the
 //    same band); then whole frames, whose median less the stages' is the draw stage (a frame after a layout run apart draws
-//    nothing). Its bytes over 1,000 whole frames. Then the same tree with no LayoutSizeState and the band fixed: the difference is
+//    nothing). Its bytes over 1,000 whole frames. Then the same view in the fixed left form, which reads no size: the difference is
 //    the cost of writing and comparing the size.
-// 2. Frames that cross a band: 1,100 and 900 in turn (the left pane and the compact strip), and 700 and 600 (the strip and the minimal
-//    form), each direction apart. Timed in five stages: the input, the first layout pass, the batch (the Show disposes one pane and
-//    makes the other), the second layout pass, and the rest of the frame, with the layouts of each pass counted. Then whole frames,
-//    each checked to run two layout passes, with their bytes.
-// 3. An effect that changes the tree after every layout: it reads the left pane's size (a second LayoutSizeState) and writes the
-//    pane's width, 260 or 261, the other one each time, so that every layout makes a new request. A frame stops at 10 layout passes;
-//    its time, and the passes, checked.
+// 2. Frames that cross a band: 1,100 and 900 in turn (the left form and the compact one: the pane closes and narrows to the strip,
+//    and opens and widens back), and 700 and 600 (the compact form and the minimal one: the pane is hidden, and the button over the
+//    content made, and back), each direction apart. Timed in five stages: the input, the first layout pass, the batch (the form, the
+//    open state, and the pane's width or hide written), the second layout pass, and the rest of the frame, with the layouts of each
+//    pass counted. Then whole frames, each checked to run two layout passes, with their bytes.
+// 3. An effect that changes the tree after every layout: the view is Resizable, and the effect reads the open pane's size (a second
+//    LayoutSizeState, on the pane through NavigationViewOptions.Pane) and writes the pane's length, 260 or 261, the other one each
+//    time, so that every layout makes a new request. A frame stops at 10 layout passes; its time, and the passes, checked.
+// 6. The first selection of an item, which makes its content: a view of 32 items whose first is made, items 2 to 32 selected in
+//    turn, each timed in three stages: the input (the selection written: the Stack makes the content and shows it, the old one
+//    hidden), the layout pass, and the rest of the frame; and the bytes of each, as the median of 31.
 internal static class NavigationCost
 {
     private const int Samples = 31;
     private const int Frames = 1_000;
 
-    // With noSizeFirst, the tree with no size runs its frames inside a band first: the frames of the scene that runs first are longer
+    // With noSizeFirst, the fixed form runs its frames inside a band first: the frames of the scene that runs first are longer
     // whichever tree it is (docs/benchmarks/b5-layout-size.md, "場面の順").
     public static int Run(bool noSizeFirst)
     {
@@ -43,7 +47,7 @@ internal static class NavigationCost
             InsideNoSize(report);
         }
 
-        using (var scene = new NavigationScene(withSize: true, endless: false))
+        using (var scene = new NavigationScene(NavigationViewMode.Auto, endless: false, items: 10))
         {
             report.Number("content_nodes", scene.ContentNodes);
             scene.Inside(report, "inside");
@@ -56,21 +60,47 @@ internal static class NavigationCost
             InsideNoSize(report);
         }
 
-        using (var scene = new NavigationScene(withSize: true, endless: true))
+        using (var scene = new NavigationScene(NavigationViewMode.Auto, endless: true, items: 10))
         {
             scene.Endless(report);
+        }
+
+        using (var scene = new NavigationScene(NavigationViewMode.Auto, endless: false, items: Samples + 1))
+        {
+            scene.First(report);
         }
 
         return 0;
     }
 
+    // A view of a number of items, the first made, whose other items are selected for the first time in turn, for a trace that
+    // counts their objects (design §13.1, "測ること" 6). The count of a first selection is the difference of the objects of two runs
+    // over the difference of their selections, so that the start of the app is taken out.
+    public static int Count(int items)
+    {
+        if (items < 2)
+        {
+            throw new ArgumentOutOfRangeException(nameof(items), items, "A count needs two items or more.");
+        }
+
+        UiThread.Initialize();
+        using var scene = new NavigationScene(NavigationViewMode.Auto, endless: false, items);
+        for (int i = 2; i <= items; i++)
+        {
+            _ = scene.Select(i);
+        }
+
+        scene.CheckMade(items);
+        return 0;
+    }
+
     private static void InsideNoSize(Report report)
     {
-        using var scene = new NavigationScene(withSize: false, endless: false);
+        using var scene = new NavigationScene(NavigationViewMode.Left, endless: false, items: 10);
         scene.Inside(report, "inside_nosize");
     }
 
-    private static double Median(double[] values)
+    private static double Median(IEnumerable<double> values)
     {
         double[] sorted = [.. values];
         Array.Sort(sorted);
@@ -85,18 +115,26 @@ internal static class NavigationCost
         private readonly WindowFrames _frames;
         private readonly ScopeHandle _scope;
         private readonly NodeHandle _root;
-        private readonly LayoutSizeState _size = new();
         private readonly LayoutSizeState _paneSize = new();
-        private readonly Signal<float> _paneWidth = Signal.Create(260f);
-        private readonly bool _endless;
-        private int _band = -1;
-        private int _bandChanges;
+        private readonly Signal<double> _paneLength = Signal.Create(260d);
+        private readonly Signal<string?> _selected = Signal.Create<string?>("Item1");
+        private readonly string[] _names;
+        private IReadOnlySignal<NavigationViewMode>? _mode;
+        private int _made;
         private int _writes;
         private int _runs;
 
-        public NavigationScene(bool withSize, bool endless)
+        public NavigationScene(NavigationViewMode mode, bool endless, int items)
         {
-            _endless = endless;
+            _names = [.. Enumerable.Range(1, items).Select(i => $"Item{i}")];
+            var roots = Signal.Create<IReadOnlyList<string>>(_names);
+            var noChildren = Signal.Create<IReadOnlyList<string>>([]);
+            var options = new NavigationViewOptions<string, string> { Mode = mode };
+            if (endless)
+            {
+                options = options with { Resizable = true, PaneLength = _paneLength, Pane = (_, pane) => pane.LayoutSize(_paneSize) };
+            }
+
             _tree = new UiTree(new TextContext(_fonts));
             NodeHandle root = _root = _tree.CreateNode(new LayoutStyle());
             _frames = new WindowFrames(_tree, root, new NoTarget(), _atlas, new NoScheduler(), default);
@@ -105,45 +143,28 @@ internal static class NavigationCost
             {
                 _scope = Scope.Create(() =>
                 {
-                    // 0 is the width before the first layout: the compact form, as the design makes it.
-                    Computed<int> band = Computed.Create(() => withSize ? Band(_size.Size.Get().Width) : 2);
-                    _ = Effect.Create(() =>
+                    // The window's locale, as a window gives it at its root: the view's strings come from it.
+                    Element Window()
                     {
-                        _band = band.Get();
-                        _bandChanges++;
-                    });
-                    Computed<bool> left = Computed.Create(() => band.Get() == 2);
-                    Computed<bool> compact = Computed.Create(() => band.Get() == 1);
-                    Element pane = Show(left, LeftPane, () => Show(compact, CompactStrip, MinimalForm));
-                    var rows = new Element[100];
-                    for (int i = 0; i < rows.Length; i++)
-                    {
-                        rows[i] = Row(Elements.Text($"Row{i + 1}"), Dot(), Dot(), Dot(), Dot(), Dot(), Dot(), Dot(), Dot());
-                    }
-
-                    Element content = Column(rows);
-                    ContentNodes = Count(content.Node);
-                    _tree.SetStyle(content.Node, _tree.Nodes.GetRef(content.Node).Layout.Style with { FlexGrow = 1, FlexShrink = 1 });
-                    Element navigation = Row(pane, content);
-                    if (withSize)
-                    {
-                        _ = navigation.LayoutSize(_size);
-                    }
-
-                    if (endless)
-                    {
-                        _ = Effect.Create(() =>
+                        Element view = NavigationView(roots, static s => s, _ => noChildren, static _ => false, _selected, Item, Content, options);
+                        if (endless)
                         {
-                            float width = _paneSize.Size.Get().Width;
-                            if (width > 0)
+                            _ = Effect.Create(() =>
                             {
-                                _writes++;
-                                _paneWidth.Set(width == 260 ? 261 : 260);
-                            }
-                        });
+                                float width = _paneSize.Size.Get().Width;
+                                if (width > 0)
+                                {
+                                    _writes++;
+                                    _paneLength.Set(width == 260 ? 261 : 260);
+                                }
+                            });
+                        }
+
+                        _tree.SetStyle(view.Node, _tree.Nodes.GetRef(view.Node).Layout.Style with { FlexGrow = 1, FlexShrink = 1 });
+                        return view;
                     }
 
-                    _tree.AppendChild(root, navigation.Node);
+                    _tree.AppendChild(root, Localization.Provide(Signal.Create(CldrLocales.En), Window).Node);
                 });
             }
             finally
@@ -154,9 +175,10 @@ internal static class NavigationCost
             _frames.Resize(new Size(1_200, 800), 1);
             _frames.RunFrame();
             _tree.LayoutRunHook = _ => _runs++;
+            CheckMade(1);
         }
 
-        public int ContentNodes { get; private set; }
+        public int ContentNodes { get; } = 1 + (100 * 10);
 
         // Frames inside the left band (1,200 and 1,220): the stages over the samples, then the bytes of 1,000 whole frames.
         public void Inside(Report report, string name)
@@ -188,7 +210,7 @@ internal static class NavigationCost
                 input[i] = Stopwatch.GetElapsedTime(start, changed).TotalMicroseconds;
                 layout[i] = Stopwatch.GetElapsedTime(changed, laidOut).TotalMicroseconds;
                 publish[i] = Stopwatch.GetElapsedTime(laidOut, written).TotalMicroseconds;
-                Check(band: 2, passes: 0);
+                Check(NavigationViewMode.Left, passes: 0);
             }
 
             Write(report, name, ("input", input), ("layout", layout), ("publish", publish));
@@ -203,12 +225,11 @@ internal static class NavigationCost
                 long start = Stopwatch.GetTimestamp();
                 Frame(width);
                 whole[i] = Stopwatch.GetElapsedTime(start).TotalMicroseconds;
-                Check(band: 2, passes: 1);
+                Check(NavigationViewMode.Left, passes: 1);
             }
 
             report.Number($"{name}_frame_us_p50", Median(whole));
             report.Number($"{name}_frame_us_max", whole.Max());
-            int changes = _bandChanges;
             long before = GC.GetAllocatedBytesForCurrentThread();
             for (int i = 0; i < Frames; i++)
             {
@@ -217,12 +238,7 @@ internal static class NavigationCost
             }
 
             long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
-            Check(band: 2, passes: 1);
-            if (_bandChanges != changes || _size.Size.Get().Width != (_size.Tree is null ? 0 : width))
-            {
-                throw new InvalidOperationException($"The band changed or the size is not the window's ({_size.Size.Get()}).");
-            }
-
+            Check(NavigationViewMode.Left, passes: 1);
             report.Number($"{name}_bytes_per_frame", (double)bytes / Frames);
         }
 
@@ -230,8 +246,8 @@ internal static class NavigationCost
         // pass apart; then the whole frames, each checked to run two passes, and the median of their bytes.
         public void Cross(Report report, string name, int from, int to)
         {
-            int high = Band(from);
-            int low = Band(to);
+            NavigationViewMode high = ModeOf(from);
+            NavigationViewMode low = ModeOf(to);
             int width = from;
             Frame(width);
             for (int i = 0; i < 20; i++)
@@ -272,7 +288,7 @@ internal static class NavigationCost
                 publish[d].Add(Stopwatch.GetElapsedTime(laidOut, written).TotalMicroseconds);
                 second[d].Add(Stopwatch.GetElapsedTime(written, again).TotalMicroseconds);
                 draw[d].Add(Stopwatch.GetElapsedTime(again, drawn).TotalMicroseconds);
-                Check(band: width == from ? high : low, passes: 0);
+                Check(width == from ? high : low, passes: 0);
             }
 
             var whole = new List<double>[] { [], [] };
@@ -287,7 +303,7 @@ internal static class NavigationCost
                 long end = Stopwatch.GetTimestamp();
                 bytes[d].Add(GC.GetAllocatedBytesForCurrentThread() - before);
                 whole[d].Add(Stopwatch.GetElapsedTime(start, end).TotalMicroseconds);
-                Check(band: width == from ? high : low, passes: 2);
+                Check(width == from ? high : low, passes: 2);
             }
 
             for (int d = 0; d < 2; d++)
@@ -303,9 +319,9 @@ internal static class NavigationCost
                     ("draw_stage", [.. draw[d]]),
                     ("frame", [.. whole[d]])
                 );
-                report.Number($"{side}_layout_runs_p50", Median([.. firstRuns[d]]));
-                report.Number($"{side}_second_layout_runs_p50", Median([.. secondRuns[d]]));
-                report.Number($"{side}_bytes_p50", Median([.. bytes[d]]));
+                report.Number($"{side}_layout_runs_p50", Median(firstRuns[d]));
+                report.Number($"{side}_second_layout_runs_p50", Median(secondRuns[d]));
+                report.Number($"{side}_bytes_p50", Median(bytes[d]));
                 report.Number($"{side}_bytes_min", bytes[d].Min());
                 report.Number($"{side}_bytes_max", bytes[d].Max());
             }
@@ -329,7 +345,7 @@ internal static class NavigationCost
                 long start = Stopwatch.GetTimestamp();
                 Frame(width);
                 whole[i] = Stopwatch.GetElapsedTime(start).TotalMicroseconds;
-                Check(band: 2, passes: 10);
+                Check(NavigationViewMode.Left, passes: 10);
                 if (_writes - writes != 10 || _tree.LayoutRoots.Count == 0)
                 {
                     throw new InvalidOperationException($"The effect wrote {_writes - writes} times, with {_tree.LayoutRoots.Count} requests left.");
@@ -341,6 +357,71 @@ internal static class NavigationCost
             report.Number("endless_passes", _frames.LayoutPasses);
         }
 
+        // Items 2 to the last selected for the first time in turn: the median of each stage and of the bytes, and their extremes.
+        public void First(Report report)
+        {
+            var input = new List<double>();
+            var layout = new List<double>();
+            var draw = new List<double>();
+            var bytes = new List<double>();
+            for (int i = 2; i <= _names.Length; i++)
+            {
+                (double inputUs, double layoutUs, double drawUs, long frameBytes) = Select(i);
+                input.Add(inputUs);
+                layout.Add(layoutUs);
+                draw.Add(drawUs);
+                bytes.Add(frameBytes);
+            }
+
+            CheckMade(_names.Length);
+            report.Number("first_count", input.Count);
+            report.Number("first_input_us_p50", Median(input));
+            report.Number("first_input_us_max", input.Max());
+            report.Number("first_layout_us_p50", Median(layout));
+            report.Number("first_layout_us_max", layout.Max());
+            report.Number("first_draw_stage_us_p50", Median(draw));
+            report.Number("first_draw_stage_us_max", draw.Max());
+            report.Number("first_bytes_p50", Median(bytes));
+            report.Number("first_bytes_min", bytes.Min());
+            report.Number("first_bytes_max", bytes.Max());
+        }
+
+        // Selects an item (from 1) for the first time: the input, the layout pass, the rest of the frame, and the bytes of all three.
+        public (double Input, double Layout, double Draw, long Bytes) Select(int item)
+        {
+            string name = _names[item - 1];
+            int made = _made;
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            long start = Stopwatch.GetTimestamp();
+            _selected.Set(name);
+            long changed = Stopwatch.GetTimestamp();
+            LayoutEngine.RunLayoutPass(_tree);
+            long laidOut = Stopwatch.GetTimestamp();
+            _frames.RunFrame();
+            long drawn = Stopwatch.GetTimestamp();
+            long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+            if (_made != made + 1)
+            {
+                throw new InvalidOperationException($"Selecting {name} made {_made - made} contents, not one.");
+            }
+
+            return (
+                Stopwatch.GetElapsedTime(start, changed).TotalMicroseconds,
+                Stopwatch.GetElapsedTime(changed, laidOut).TotalMicroseconds,
+                Stopwatch.GetElapsedTime(laidOut, drawn).TotalMicroseconds,
+                bytes
+            );
+        }
+
+        // Every content of the count made, once each.
+        public void CheckMade(int count)
+        {
+            if (_made != count)
+            {
+                throw new InvalidOperationException($"{_made} contents are made, not {count}.");
+            }
+        }
+
         public void Dispose()
         {
             Scope.Dispose(_scope);
@@ -348,12 +429,11 @@ internal static class NavigationCost
             _fonts.Dispose();
         }
 
-        // The band of a width: 2 for the left pane, 1 for the compact strip (0, before the first layout, included), 0 for the minimal
-        // form.
-        private static int Band(float width) =>
-            width >= 1_008 ? 2
-            : width >= 641 || width == 0 ? 1
-            : 0;
+        // The form of a width, as the automatic view gives it.
+        private static NavigationViewMode ModeOf(int width) =>
+            width >= 1_008 ? NavigationViewMode.Left
+            : width >= 641 ? NavigationViewMode.LeftCompact
+            : NavigationViewMode.LeftMinimal;
 
         private static void Write(Report report, string name, params (string Stage, double[] Values)[] stages)
         {
@@ -366,58 +446,31 @@ internal static class NavigationCost
 
         private static Element Dot() => Box().Width(8).Height(8).Background(Color.FromRgb(0x0078D4));
 
-        private Element LeftPane()
+        private Element Item(NavigationItemLook<string> look)
         {
-            var items = new Element[10];
-            for (int i = 0; i < items.Length; i++)
-            {
-                items[i] = Row(Dot(), Elements.Text($"Item{i + 1}"));
-            }
-
-            Element pane = Column(items);
-            if (_endless)
-            {
-                _ = Effect.Create(() => _ = pane.Width(_paneWidth.Get()));
-                _ = pane.LayoutSize(_paneSize);
-            }
-            else
-            {
-                _ = pane.Width(260);
-            }
-
-            return pane;
+            _mode ??= look.Mode;
+            return Row(Dot(), Elements.Text(() => look.Item.Get())).Height(40);
         }
 
-        private static Element CompactStrip()
+        private Element Content(IReadOnlySignal<string> item)
         {
-            var items = new Element[10];
-            for (int i = 0; i < items.Length; i++)
+            _made++;
+            var rows = new Element[100];
+            for (int i = 0; i < rows.Length; i++)
             {
-                items[i] = Dot();
+                rows[i] = Row(Elements.Text($"Row{i + 1}"), Dot(), Dot(), Dot(), Dot(), Dot(), Dot(), Dot(), Dot());
             }
 
-            return Column(items).Width(48);
+            return Column(rows);
         }
 
-        private static Element MinimalForm() => Box().Width(48).Height(48);
-
-        private int Count(NodeHandle node)
+        // The form the view applied, and the layout passes of the last whole frame, as expected.
+        private void Check(NavigationViewMode mode, int passes)
         {
-            int count = 1;
-            for (NodeHandle child = _tree.Nodes.GetRef(node).FirstChild; !child.IsNone; child = _tree.Nodes.GetRef(child).NextSibling)
+            NavigationViewMode now = _mode!.Get();
+            if (now != mode || (passes > 0 && _frames.LayoutPasses != passes))
             {
-                count += Count(child);
-            }
-
-            return count;
-        }
-
-        // The band the effect saw, and the layout passes of the last whole frame, as expected.
-        private void Check(int band, int passes)
-        {
-            if (_band != band || (passes > 0 && _frames.LayoutPasses != passes))
-            {
-                throw new InvalidOperationException($"Band {_band} and {_frames.LayoutPasses} passes, where {band} and {passes} were expected.");
+                throw new InvalidOperationException($"{now} and {_frames.LayoutPasses} passes, where {mode} and {passes} were expected.");
             }
         }
 
