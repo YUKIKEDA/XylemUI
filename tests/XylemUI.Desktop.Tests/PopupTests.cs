@@ -298,6 +298,62 @@ public sealed partial class PopupTests
     }
 
     /// <summary>
+    /// A popup that passes the pointer writes no hit region, frame or content: a move and a click over it reach the node under it,
+    /// as WinUI's tooltip takes no hit test (design §7.3, "Passing the pointer"). Without the mark, the popup takes them.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A column: a 100 × 30 anchor with an open popup of a 200 × 100 box that counts moves and clicks, placed below the anchor
+    ///   (y 30 to 130), and a 300 × 200 box under it (y 30 to 230) that counts the same; the popup passes the pointer or not.
+    ///
+    /// Steps:
+    /// - Move the pointer to (50, 80) and (60, 80); click there (the click moves the pointer there first); read the counts and the
+    ///   popups.
+    ///
+    /// Expected:
+    /// - Passing: the box under it counts 3 moves and the click; the popup none. Not passing: the popup counts them, the box none.
+    ///   One popup open either way after the moves.
+    /// </remarks>
+    /// <param name="passes">Whether the popup passes the pointer.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task PassesPointer_LetsTheMoveAndTheClickThroughToTheNodeUnder(bool passes)
+    {
+        var open = Signal.Create(true);
+        (int Moves, int Clicks) popup = (0, 0);
+        (int Moves, int Clicks) under = (0, 0);
+        var options = new PopupOptions { PassesPointer = passes, DismissOnOutsidePress = false };
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+        {
+            Element content = Box()
+                .Width(200)
+                .Height(100)
+                .On(PointerEventKind.Move, EventPhase.Bubble, (in PointerEvent _) => popup.Moves++)
+                .OnClick(() => popup.Clicks++);
+            Element anchor = Box().Width(100).Height(30).Popup(open, () => content, options);
+            Element below = Box()
+                .Width(300)
+                .Height(200)
+                .On(PointerEventKind.Move, EventPhase.Bubble, (in PointerEvent _) => under.Moves++)
+                .OnClick(() => under.Clicks++);
+            return Column(anchor, below);
+        });
+        _ = app.PumpAndSettle();
+
+        app.Pointer.Move(50, 80);
+        app.Pointer.Move(60, 80);
+        int popups = app.Popups.Count;
+        app.Pointer.Click(60, 80);
+        _ = app.PumpAndSettle();
+
+        Assert.Equal(1, popups);
+        Assert.Equal(passes ? (0, 0) : (3, 1), popup);
+        Assert.Equal(passes ? (3, 1) : (0, 0), under);
+    }
+
+    /// <summary>
     /// A popup opened from a popup is its child: a press in the child does not close the parent, opening a sibling closes the
     /// other, and closing the parent closes its child.
     /// </summary>

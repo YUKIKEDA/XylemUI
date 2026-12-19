@@ -84,6 +84,20 @@ public sealed record PopupOptions
     internal bool IsDragImage { get; init; }
 
     /// <summary>
+    /// Gets a value indicating whether the popup lets the pointer through to what is under it: neither its frame nor its content
+    /// writes a hit region (design §7.3, "Passing the pointer"). An annotated scroll bar's detail label sets it, as WinUI's tooltip
+    /// takes no hit test (<c>ToolTip_Partial.cpp</c> line 129), so that the pointer that moves under the label it follows stays
+    /// over the bar.
+    /// </summary>
+    internal bool PassesPointer { get; init; }
+
+    /// <summary>
+    /// Gets a value indicating whether the popup takes no pointer: one that lets it through, or a drag's preview, whose drop targets
+    /// are under it.
+    /// </summary>
+    internal bool TakesNoPointer => PassesPointer || IsDragImage;
+
+    /// <summary>
     /// Gets a value indicating whether the popup takes no focus when it opens and stays open when others open: a
     /// <see cref="PopupShowMode.Transient"/> popup that is neither a tooltip's nor a drag's preview (design §7.3, "The three kinds of
     /// popup").
