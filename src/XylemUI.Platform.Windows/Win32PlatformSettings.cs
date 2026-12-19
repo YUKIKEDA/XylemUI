@@ -291,15 +291,24 @@ internal sealed unsafe class Win32PlatformSettings : IPlatformSettings, IDisposa
         return SystemParametersInfoW(SPI.SPI_GETCLIENTAREAANIMATION, 0, &animates, 0) == BOOL.FALSE ? before : animates == BOOL.FALSE;
     }
 
+    /// <summary>
+    /// Gives how long a notification shows from what <c>SPI_GETMESSAGEDURATION</c> gave (design §13.1, "Toast"): a call that failed
+    /// keeps the value before, and so does 0, which would close a toast as it shows (decided on PR #1418's question 5).
+    /// </summary>
+    /// <param name="read">Whether the call succeeded.</param>
+    /// <param name="seconds">The seconds it gave.</param>
+    /// <param name="before">The value before.</param>
+    /// <returns>The time.</returns>
+    internal static TimeSpan MessageDurationOf(bool read, uint seconds, TimeSpan before) =>
+        !read || seconds == 0 ? before : TimeSpan.FromSeconds(seconds);
+
     // How long a notification shows, in seconds (SPI_GETMESSAGEDURATION), as WinUI's tooltip reads it (microsoft-ui-xaml 3f2cbed9,
-    // dxaml/xcp/dxaml/lib/ToolTipService_Partial.cpp, lines 449 to 459); a call that fails keeps the value before, and so does 0,
-    // which would close a toast as it shows.
+    // dxaml/xcp/dxaml/lib/ToolTipService_Partial.cpp, lines 449 to 458).
     private static TimeSpan ReadMessageDuration(TimeSpan before)
     {
         uint seconds;
-        return SystemParametersInfoW(SPI.SPI_GETMESSAGEDURATION, 0, &seconds, 0) == BOOL.FALSE || seconds == 0
-            ? before
-            : TimeSpan.FromSeconds(seconds);
+        bool read = SystemParametersInfoW(SPI.SPI_GETMESSAGEDURATION, 0, &seconds, 0) != BOOL.FALSE;
+        return MessageDurationOf(read, seconds, before);
     }
 
     // The settings from Windows: the caret's blink (GetCaretBlinkTime, INFINITE for none) and width (SPI_GETCARETWIDTH), the
