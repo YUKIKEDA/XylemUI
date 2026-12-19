@@ -27,6 +27,20 @@ public sealed record PageStackOptions
     /// </summary>
     public ShowMotion? PopMotion { get; init; }
 
+    /// <summary>
+    /// Gets how long the page below waits, wholly out, before it enters with <see cref="PopMotion"/> when the last page is taken off:
+    /// the time the page taken off would take to leave, which it does not, as it is gone at once (design §13.1, "The page stack",
+    /// "Fluent's look and motion"; WinUI's page transition waits so). <see cref="TimeSpan.Zero"/>, the default, enters at once. It
+    /// has no effect without a <see cref="PopMotion"/>, or when the OS asks for less motion.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is below zero.</exception>
+    public TimeSpan PopDelay
+    {
+        get;
+        init =>
+            field = value >= TimeSpan.Zero ? value : throw new ArgumentOutOfRangeException(nameof(PopDelay), value, "The wait is not below zero.");
+    }
+
     /// <inheritdoc/>
     public override string ToString()
     {
