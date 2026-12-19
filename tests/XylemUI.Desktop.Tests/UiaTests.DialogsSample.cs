@@ -3,6 +3,7 @@ using TerraFX.Interop.Windows;
 using XylemUI.Platform.Windows;
 using XylemUI.Primitives;
 using XylemUI.Theme.Fluent;
+using static TerraFX.Interop.Windows.Windows;
 using static XylemUI.Elements;
 
 namespace XylemUI.Desktop.Tests;
@@ -22,22 +23,29 @@ public sealed partial class UiaTests
     /// - A hidden window of the sample's size, wrapped by FluentRoot, whose locale is Japanese, for each part: the dialog "Rename the
     ///   file", the destructive confirmation "Delete the file?", the confirmation "Save the changes?", the message "Saved", the
     ///   prompt "Rename", the drawer "Settings", the flyout, the popconfirm "Remove the item?", the about dialog, and the hover card
-    ///   of "Ada Lovelace".
+    ///   of "Ada Lovelace" (twice: opened by the focus and by the pointer).
     ///
     /// Steps:
     /// - Make the window under the loop's context, as XylemApp.Run makes the sample's. Open the part (the hover card by the keyboard's
-    ///   focus on its anchor, WCAG 2.2's 1.4.13, running the loop until its open delay of 400 ms has passed and it opens); on the
-    ///   client's thread, read the window's tree as Narrator walks it, each Window under it (its name, FullDescription, and
-    ///   IsModal), and the names of the texts in it.
+    ///   focus on its anchor, WCAG 2.2's 1.4.13, or by a move of the mouse to its anchor's center, running the loop until its open
+    ///   delay of 400 ms has passed and it opens); on the client's thread, read the window's tree as Narrator walks it, each Window
+    ///   under it (its name, FullDescription, and IsModal), and the names of the texts in it.
     ///
     /// Expected:
     /// - The dialog: a modal Window "Rename the file" described "The file report.txt gets the new name.", with the buttons "Rename"
     ///   and "Cancel". The destructive confirmation: a modal Window "Delete the file?" described "It cannot be undone.", with
     ///   "Delete" and "キャンセル". The confirmation: described "The file report.txt is changed.", with "OK" and "キャンセル". The
     ///   message: described "The file report.txt is saved.", with "OK". The prompt: a modal Window "Rename" with no description, an
-    ///   edit box named by its message, "OK", and "キャンセル". The drawer: a modal Window "Settings" with the button "Close". The
-    ///   flyout: "Open folder". The popconfirm: "Remove" and "Cancel". The about dialog: a modal Window named "Dialogs について"
-    ///   with "閉じる". The hover card: the text "Mathematician". Every line is recorded in the test's output, for the words of the check.
+    ///   edit box named by its message, "OK", and "キャンセル". The drawer: a modal Window "Settings" with the button "Close" and
+    ///   with the text "The settings of the sample.". The flyout: a Window that is not modal, named by its anchor "Flyout" (it has
+    ///   no title; the owner's decision on PR #1443) and with no description, its anchor "Flyout" Expanded, the button "Open
+    ///   folder", and the text "Saved to the cloud.". The popconfirm: a Window that is not modal, named by its anchor "Remove",
+    ///   its anchor "Remove" Expanded, the buttons "Remove" and "Cancel", and the text "Remove the item?". The about dialog: a modal Window "Dialogs について" described "1.0 The sample of row B7.", with
+    ///   "ライセンスを表示" and "閉じる", and the text "The sample of row B7.". The hover card, by the focus and by the pointer: a
+    ///   Group with no name and the text "Mathematician".
+    /// - Every line is recorded in the test's output, for the words of the check, each with the localized control type UIA gives
+    ///   in the OS's language ("ボタン", "警告ダイアログ", "編集" on a Japanese Windows). The test does not assert those words, which
+    ///   CI's English Windows gives in English.
     /// </remarks>
     /// <param name="part">The part to open.</param>
     [Theory]
@@ -51,6 +59,7 @@ public sealed partial class UiaTests
     [InlineData("popconfirm")]
     [InlineData("about")]
     [InlineData("hovercard")]
+    [InlineData("hovercard-pointer")]
     public void DialogsSample_InJapanese_IsReadByUiaAsNarratorGetsThem(string part)
     {
         // TestContext.Current does not flow to the fixture's UI thread; read it here.
@@ -156,19 +165,25 @@ public sealed partial class UiaTests
                     case "drawer":
                         Assert.Contains("Settings |  | modal:True", windows[0], StringComparison.Ordinal);
                         Assert.True(Has("Button Close"));
+                        Assert.Contains("The settings of the sample.", texts);
                         break;
                     case "flyout":
-                        Assert.True(Has("Button Open folder"));
+                        Assert.StartsWith("Flyout |  | modal:False", windows[0], StringComparison.Ordinal);
+                        Assert.True(Has("Button Flyout | Expand:Expanded") && Has("Button Open folder"));
+                        Assert.Contains("Saved to the cloud.", texts);
                         break;
                     case "popconfirm":
-                        Assert.True(Has("Button Remove") && Has("Button Cancel"));
+                        Assert.StartsWith("Remove |  | modal:False", windows[0], StringComparison.Ordinal);
+                        Assert.True(Has("Button Remove | Expand:Expanded") && Has("Button Remove") && Has("Button Cancel"));
+                        Assert.Contains("Remove the item?", texts);
                         break;
                     case "about":
-                        Assert.Contains("Dialogs について", windows[0], StringComparison.Ordinal);
-                        Assert.Contains("modal:True", windows[0], StringComparison.Ordinal);
-                        Assert.True(Has("Button 閉じる"));
+                        Assert.Contains("Dialogs について | 1.0 The sample of row B7. | modal:True", windows[0], StringComparison.Ordinal);
+                        Assert.True(Has("Button ライセンスを表示") && Has("Button 閉じる"));
+                        Assert.Contains("The sample of row B7.", texts);
                         break;
                     default:
+                        Assert.True(Has("Group "));
                         Assert.Contains("Mathematician", texts);
                         break;
                 }
@@ -181,7 +196,109 @@ public sealed partial class UiaTests
         });
     }
 
-    // A copy of samples/Dialogs' root with one part to open.
+    /// <summary>
+    /// Tab and Shift+Tab in the open modal dialog of samples/Dialogs keep the focus that UIA reports inside the dialog: the focus
+    /// goes round its buttons and never reaches the window's buttons behind it (design §13.1, "ダイアログとフライアウトの組").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A hidden window of the sample's size, wrapped by FluentRoot, whose locale is Japanese, with the dialog "Rename the file"
+    ///   open; the window active, the last input the keyboard; UIA has read the tree, and the window was sent WM_SETFOCUS, so that
+    ///   AccessKit reports the focus.
+    ///
+    /// Steps:
+    /// - Press Tab 4 times, then Shift+Tab 2 times; after each, run the accessibility stage and, on the client's thread, read the
+    ///   element that has the keyboard focus and the first Window above it.
+    ///
+    /// Expected:
+    /// - Each of the 6 is a button in the Window "Rename the file", and both "Rename" and "Cancel" had the focus.
+    /// </remarks>
+    [Fact]
+    public void DialogsSample_TabInTheModalDialog_StaysInsideIt()
+    {
+        ITestOutputHelper? output = TestContext.Current.TestOutputHelper;
+        ui.Invoke(() =>
+        {
+            TestRootWrapper.Inner = FluentRoot.Wrap;
+            try
+            {
+                var sample = new DialogsSampleTree("dialog");
+                using var window = new TestWindow(
+                    sample.Root,
+                    new WindowOptions("UIA dialogs tab", 760, 560)
+                    {
+                        SupportedLocales = [CldrLocales.En, CldrLocales.Ja],
+                        ResolveLocale = static (_, supported) => supported[1],
+                    },
+                    useWarp: true
+                );
+                HWND hwnd = window.Window.Hwnd;
+                window.Input.SetActive(true);
+                window.Tree.Focus.SetLastInputWasKeyboard(true);
+                RunAccessibilityStage(window);
+                _ = ReadByUia(() => AutomationElement.FromHandle((nint)hwnd).Current.Name);
+                _ = SendMessageW(hwnd, WM.WM_SETFOCUS, 0, 0);
+                var seen = new List<string>();
+                try
+                {
+                    for (int i = 0; i < 6; i++)
+                    {
+                        KeyModifiers modifiers = i < 4 ? KeyModifiers.None : KeyModifiers.Shift;
+                        _ = window.Input.Handle(new KeyInput(KeyEventKind.Down, Key.Tab, PhysicalKey.Tab, default, modifiers, false, TimeSpan.Zero));
+                        RunAccessibilityStage(window);
+                        seen.Add(ReadByUia(() => FocusedAndItsWindow(AutomationElement.FromHandle((nint)hwnd))));
+                    }
+                }
+                finally
+                {
+                    _ = SendMessageW(hwnd, WM.WM_KILLFOCUS, 0, 0);
+                }
+
+                foreach (string line in seen)
+                {
+                    output?.WriteLine(line);
+                }
+
+                Assert.All(seen, static line => Assert.Matches("^Button .+ in Rename the file$", line));
+                Assert.Contains("Button Rename in Rename the file", seen);
+                Assert.Contains("Button Cancel in Rename the file", seen);
+            }
+            finally
+            {
+                TestRootWrapper.Inner = null;
+            }
+        });
+    }
+
+    // The element under the root that has the keyboard focus, as "<control type> <name> in <the first Window above it>".
+    private static string FocusedAndItsWindow(AutomationElement root)
+    {
+        AutomationElement? focused = root.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.HasKeyboardFocusProperty, true));
+        if (focused is null)
+        {
+            return "nothing";
+        }
+
+        string window = "no window";
+        for (
+            AutomationElement? at = System.Windows.Automation.TreeWalker.ControlViewWalker.GetParent(focused);
+            at is not null;
+            at = System.Windows.Automation.TreeWalker.ControlViewWalker.GetParent(at)
+        )
+        {
+            if (at.Current.ControlType == ControlType.Window)
+            {
+                window = at.Current.Name;
+                break;
+            }
+        }
+
+        return $"{focused.Current.ControlType.ProgrammaticName["ControlType.".Length..]} {focused.Current.Name} in {window}";
+    }
+
+    // A copy of samples/Dialogs' root with one part to open. Keep it the same as DialogsApp.Root and the content methods beside it
+    // in samples/Dialogs/DialogsApp.cs: the sample is not called, since loading its assembly would run its module initializer,
+    // which sets the windows' root wrapper once in a process.
     private sealed class DialogsSampleTree(string part)
     {
         private readonly Signal<bool> _dialog = Signal.Create(part == "dialog");
@@ -260,7 +377,8 @@ public sealed partial class UiaTests
                 .Padding(16);
         }
 
-        // Opens an awaited dialog through the host, or the hover card by the pointer; the others opened with the window.
+        // Opens an awaited dialog through the host, or the hover card by the keyboard's focus on its anchor or by the pointer over
+        // it; the others opened with the window.
         public void Open(TestWindow window)
         {
             DialogHost host = _host!;
@@ -293,7 +411,46 @@ public sealed partial class UiaTests
                     }
 
                     break;
+                case "hovercard-pointer":
+                    (int x, int y) = CenterOf(window, _card.Node);
+                    window.Input.Handle(
+                        new PointerInput(
+                            PointerInputKind.Move,
+                            x,
+                            y,
+                            PointerButton.None,
+                            PointerButtons.None,
+                            KeyModifiers.None,
+                            0,
+                            TimeSpan.Zero,
+                            PointerType.Mouse
+                        )
+                    );
+                    using (var watchdog = new LoopWatchdog())
+                    {
+                        LoopTestHelpers.RunLoop(watchdog, () => window.Tree.Popups.Count > 0, static () => { });
+                        Assert.False(watchdog.Expired);
+                    }
+
+                    break;
             }
+        }
+
+        // The center of a node's box in the window's physical pixels (nothing in the sample scrolls).
+        private static (int X, int Y) CenterOf(TestWindow window, NodeHandle node)
+        {
+            Rect box = window.Tree.GetRect(node);
+            float x = box.X + (box.Width / 2);
+            float y = box.Y + (box.Height / 2);
+            for (NodeHandle at = window.Tree.Nodes.GetRef(node).Parent; !at.IsNone; at = window.Tree.Nodes.GetRef(at).Parent)
+            {
+                Rect parent = window.Tree.GetRect(at);
+                x += parent.X;
+                y += parent.Y;
+            }
+
+            float scale = window.Window.ScaleFactor;
+            return ((int)MathF.Round(x * scale), (int)MathF.Round(y * scale));
         }
     }
 }

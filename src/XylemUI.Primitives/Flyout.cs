@@ -53,6 +53,12 @@ public sealed record FlyoutOptions
     /// Gets how the flyout comes in and leaves; <see langword="null"/> for at once.
     /// </summary>
     public ShowMotion? Motion { get; init; }
+
+    /// <summary>
+    /// Gets the node that names the flyout while it has no title, when it is not the anchor: a part whose anchor is a box around
+    /// the node assistive technology reads, such as a navigation item's; none for the anchor.
+    /// </summary>
+    internal NodeHandle NamedBy { get; init; }
 }
 
 /// <summary>
@@ -95,7 +101,8 @@ public static partial class Primitive
     /// deactivation, and a scroll of a container its anchor is in close it and write false to the signal; the press outside goes no
     /// further, so that a press on the button that opened it only closes it. The app opens it by writing true to the signal.
     /// Assistive technology reads a dialog that is not modal, named by its <see cref="DialogTitle"/> and described by its
-    /// <see cref="DialogDescription"/>; with no title, by the primitives' "Dialog" in the window's locale. With a
+    /// <see cref="DialogDescription"/>; with no title, by its anchor (labelled-by, so in the anchor's words), and with no name
+    /// there either, by the primitives' "Dialog" in the window's locale. With a
     /// <see cref="DialogButtons{T}"/> row in it, Enter presses its default button as in a <see cref="Dialog"/>, and Esc still closes
     /// the flyout rather than pressing a button. The flyout has no look: the content's node is its look.
     /// <para>
@@ -118,16 +125,17 @@ public static partial class Primitive
         UiTree tree = anchor.TreeOrThrow();
         RequireScope(nameof(Flyout));
         FlyoutOptions flyout = options ?? new FlyoutOptions();
+        NodeHandle namedBy = flyout.NamedBy.IsNone ? anchor.Node : flyout.NamedBy;
         if (flyout.ShowMode == FlyoutShowMode.Standard)
         {
-            _ = OpenFlyout(tree, anchor.Node, isOpen, content, flyout.Placement, flyout.Motion);
+            _ = OpenFlyout(tree, anchor.Node, namedBy, isOpen, content, flyout.Placement, flyout.Motion);
             return anchor;
         }
 
         // The popup's own signal stands between the app's and the popup, so that an opening the anchor's press asks for is
         // refused before the popup sees it (PR #1137's question 1).
         var shown = Signal.Create(false);
-        PopupBlock block = OpenFlyout(tree, anchor.Node, shown, content, flyout.Placement, flyout.Motion, transient: true);
+        PopupBlock block = OpenFlyout(tree, anchor.Node, namedBy, shown, content, flyout.Placement, flyout.Motion, transient: true);
         var gate = new TransientGate(isOpen, shown, block);
         _ = Effect.Create(gate.FromApp);
         _ = Effect.Create(gate.FromPopup);
@@ -138,7 +146,8 @@ public static partial class Primitive
 
     /// <summary>
     /// Opens a popconfirm against the node while the signal is true (design §13.1, "The dialog and flyout group", "Popconfirm"): a
-    /// <see cref="Flyout"/> that holds the content above a <see cref="DialogButtons{T}"/> row of the buttons. A press on a button
+    /// <see cref="Flyout"/> that holds the content above a <see cref="DialogButtons{T}"/> row of the buttons, named as a flyout is (by
+    /// its <see cref="DialogTitle"/>, else by its anchor). A press on a button
     /// closes it and then calls <paramref name="onChoose"/> with the button's value. Closing it otherwise, by a press outside it, Esc,
     /// the window's deactivation, a scroll of a container its anchor is in, or false written to the signal, calls
     /// <paramref name="onChoose"/> with <see langword="false"/>; a popconfirm whose scope is disposed while it is open calls
@@ -204,6 +213,7 @@ public static partial class Primitive
         _ = OpenFlyout(
             tree,
             anchor.Node,
+            anchor.Node,
             isOpen,
             () =>
             {
@@ -217,14 +227,15 @@ public static partial class Primitive
         return anchor;
     }
 
-    // A flyout's popup: the content in a box that is the dialog's root (its role, its title and description, its row's Enter), in a
-    // popup that takes the press outside it (design §13.1, "Closing": Avalonia's flyout passes no press on, Popup.cs line 101). Esc
-    // closes it whatever its row holds, as the table of "Closing" says. With no title, the box is named by the label's string of the
-    // window's locale, the primitives' "Dialog" when there is no label; the dress, when given, takes the box once it is made, for a
-    // theme's look (an overflow list's surface).
+    // A flyout's popup: the content in a box that is the dialog's root (its role, its name from its title or else from namedBy, its
+    // description, its row's Enter), in a popup that takes the press outside it (design §13.1, "Closing": Avalonia's flyout passes
+    // no press on, Popup.cs line 101). Esc closes it whatever its row holds, as the table of "Closing" says. With no title and no
+    // name in namedBy, the box is named by the label's string of the window's locale, the primitives' "Dialog" when there is no
+    // label; the dress, when given, takes the box once it is made, for a theme's look (an overflow list's surface).
     private static PopupBlock OpenFlyout(
         UiTree tree,
         NodeHandle anchor,
+        NodeHandle namedBy,
         Signal<bool> isOpen,
         Func<Element> content,
         PopupPlacement placement,
@@ -257,7 +268,7 @@ public static partial class Primitive
             isOpen,
             () =>
             {
-                var root = new DialogRoot(tree) { EscDismisses = true };
+                var root = new DialogRoot(tree) { EscDismisses = true, NamedBy = namedBy };
                 Element surface = Box(DialogRoot.Key.Provide(root, content)).OnActionsOf<DialogAction>(root.Handle, root.Can);
                 root.Attach(surface.Node);
                 NodeHandle node = surface.Node;

@@ -2029,6 +2029,8 @@ Rejected:
   - Fluent の Popconfirm の本文とボタンの並びの間を置かず、アプリが `content` の中で決める（#1429 のマージ後の問いの (b)、https://github.com/YUKIKEDA/XylemUI/issues/1065#issuecomment-7862942406）（Primitives の Popconfirm の形を使うアプリごとに間が変わり、Fluent のダイアログの本文と並びの間 `DIALOG_GAP` 8 px と揃わない）
   - Fluent の Popconfirm の本文とボタンの並びの間の出典を、Ant Design の popconfirm の message の `marginXS` 8 px にする（同じ問いの (c)）（値は同じだが、Fluent のテーマの値の出典を Fluent v9 の外に取ることになる。Fluent v9 の中の `react-dialog/library/src/contexts/constants.ts` 4 行目の `DIALOG_GAP` で足りる）
   - `Fluent.Flyout`・`Fluent.Popconfirm`・`Fluent.HoverCard` を拡張メソッドのままにし、静的な呼び方をドキュメントで案内する、または名前を変える（#1429 のマージ後の問いの (c)・(b)）（前者は Primitives と両方の名前空間を using したファイルで `anchor.Flyout(…)` が CS0121 で曖昧になり、後者は §13.1 の部品の名前が Primitives とテーマで食い違う）
+  - 題の無い Flyout と Popconfirm を、今までどおり既定の「Dialog」（`dialogLabel`）で呼ぶ（https://github.com/YUKIKEDA/XylemUI/pull/1443#issuecomment-7866329251）（NVDA が役と同じ言葉を続けて読み（「ダイアログ ダイアログ Saved to the cloud.」）、どの Flyout が開いたかを伝えない）
+  - 題の無い Flyout と Popconfirm に名前を付けない（Fluent v9 の popover の面は役だけを付ける、microsoft/fluentui `1f59fc2` の `react-popover/library/src/components/PopoverSurface/usePopoverSurface.ts` 57〜58 行目）（同じコメント）（ARIA 1.2 は役 dialog に名前を求め（「Accessible Name Required」）、読み上げは「ダイアログ Saved to the cloud.」でどの Flyout かを伝えない）
 
 ---
 
