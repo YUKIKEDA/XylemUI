@@ -450,6 +450,78 @@ public sealed class DefaultKeysTests
         Assert.Equal(["Circle", "Square", "Round", "parent"], log);
     }
 
+    /// <summary>
+    /// A handler added for an interface and its derived types is called for no class that implements the interface: only a class
+    /// has derived types.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A focused box with a handler added for <c>IShaped</c> and its derived types, which records the action's type.
+    ///   <c>Shaped</c> implements <c>IShaped</c>.
+    ///
+    /// Steps:
+    /// - Dispatch a <c>Shaped</c> from the box. Ask whether a <c>Shaped</c> and an <c>IShaped</c> can be dispatched.
+    ///
+    /// Expected:
+    /// - The <c>Shaped</c> is not handled and the handler records nothing. A <c>Shaped</c> cannot be dispatched; an
+    ///   <c>IShaped</c>, the handler's own type, can.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task OnActionsOf_AnInterface_TakesNoClassThatImplementsIt()
+    {
+        var log = new List<string>();
+        Element box = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+        {
+            box = Box().Width(10).Height(10).Focusable().OnActionsOf((in ActionEvent<IShaped> e) => log.Add(e.Action.GetType().Name));
+            return Column(box);
+        });
+        Assert.True(app.Focus(box));
+
+        Assert.False(box.Dispatch(new Shaped()));
+        Assert.False(box.CanDispatch<Shaped>());
+        Assert.True(box.CanDispatch<IShaped>());
+        Assert.Empty(log);
+        _ = app.PumpAndSettle();
+    }
+
+    /// <summary>
+    /// An action of the tree's own can be dispatched from a node with no handler for it; the base type of those actions and an
+    /// action of another type cannot.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A focused box with no action handler.
+    ///
+    /// Steps:
+    /// - Ask whether a <c>focus::Next</c>, a <c>CoreAction</c>, and an <c>Other</c> can be dispatched from the box.
+    ///
+    /// Expected:
+    /// - A <c>focus::Next</c> can; a <c>CoreAction</c> and an <c>Other</c> cannot.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task CanDispatch_AnActionOfTheTree_IsAvailableWithNoHandler()
+    {
+        Element box = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+        {
+            box = Box().Width(10).Height(10).Focusable();
+            return Column(box);
+        });
+        Assert.True(app.Focus(box));
+
+        Assert.True(box.CanDispatch<FocusActions.Next>());
+        Assert.False(box.CanDispatch<CoreAction>());
+        Assert.False(box.CanDispatch<Other>());
+        _ = app.PumpAndSettle();
+    }
+
+    private interface IShaped : IAction;
+
+    private sealed class Shaped : IShaped;
+
     private sealed class Other : IAction;
 
     private class Shape : IAction;

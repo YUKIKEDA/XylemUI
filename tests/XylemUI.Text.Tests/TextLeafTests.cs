@@ -389,6 +389,7 @@ public sealed class TextLeafTests(UiThreadFixture ui) : IDisposable
     /// - Measure the bytes allocated while a second leaf of "日本語のテキスト" is created, given its text, appended, and laid out.
     /// - The bytes are counted with GC.GetAllocatedBytesForCurrentThread, not PerformanceAssert: the check is what a first
     ///   measurement allocates against a formula, not a steady state that allocates nothing.
+    /// - End a background GC in progress (<see cref="PerformanceAssert.EndBackgroundGc"/>) before the bytes are measured.
     ///
     /// Expected:
     /// - n = g = 8 and r = L = e = 1 (the formula's terms, read from the leaf); the bytes are at most the formula for its
@@ -418,6 +419,7 @@ public sealed class TextLeafTests(UiThreadFixture ui) : IDisposable
             LayOut(tree, root, 400);
             LayOut(tree, root, 400);
 
+            PerformanceAssert.EndBackgroundGc();
             long before = GC.GetAllocatedBytesForCurrentThread();
             NodeHandle leaf = AddLeaf(tree, row, Text);
             LayoutEngine.RunLayoutPass(tree);

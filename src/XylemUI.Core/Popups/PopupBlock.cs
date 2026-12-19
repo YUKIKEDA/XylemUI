@@ -1,3 +1,5 @@
+using System.Numerics;
+
 namespace XylemUI;
 
 /// <summary>
@@ -25,6 +27,9 @@ internal sealed class PopupBlock
     private ScopeHandle _part;
     private PopupHandle? _popup;
     private PopupOptions _options;
+
+    // The signs of the motions' offsets: -1 on an axis the placement flipped to the other side (Placed).
+    private Vector2 _flip = Vector2.One;
 
     private PopupBlock(
         UiTree tree,
@@ -192,6 +197,27 @@ internal sealed class PopupBlock
     /// <param name="motion">How it enters and leaves.</param>
     internal void Animate(NodeHandle node, ShowMotion motion) => _presences.Add(new Presence(this, motion) { Node = node });
 
+    /// <summary>
+    /// Takes the axes the placement flipped the popup on (design §2.14, "Extending ShowMotion"): the motions' offsets turn on them,
+    /// so that a popup that went to the other side of its anchor slides in from that side. A change writes the presences again.
+    /// </summary>
+    /// <param name="flippedX">Whether the popup went to the other side horizontally.</param>
+    /// <param name="flippedY">Whether the popup went to the other side vertically.</param>
+    internal void Placed(bool flippedX, bool flippedY)
+    {
+        var flip = new Vector2(flippedX ? -1 : 1, flippedY ? -1 : 1);
+        if (flip == _flip)
+        {
+            return;
+        }
+
+        _flip = flip;
+        foreach (Presence presence in _presences)
+        {
+            presence.Write();
+        }
+    }
+
     private void Change(bool open)
     {
         if (open)
@@ -248,6 +274,7 @@ internal sealed class PopupBlock
         }
 
         _presences.Clear();
+        _flip = Vector2.One;
         Surface = default;
         KeepsOpen = null;
         (NodeHandle content, ScopeHandle part) = Build();
@@ -267,9 +294,14 @@ internal sealed class PopupBlock
         _tree.AppendChild(root, frame);
 
         // The content's box takes the pointer, so that a press on it does not reach the window behind and close it (design §7.3,
-        // "Hit testing"); a modal popup's root takes it everywhere. A drag's preview takes none: the drag's hit tests find the targets
-        // under it (design §7.3, "The drag's preview root", PR #599's review).
-        if (!fills && !_options.IsDragImage)
+        // "Hit testing"); a modal popup's root takes it everywhere. A drag's preview, and a popup that lets the pointer through, take
+        // none, frame or content: the drag's hit tests find the targets under it (design §7.3, "The drag's preview root", PR #599's
+        // review), and an annotated bar's detail label leaves the pointer over the bar (design §7.3, "Passing the pointer").
+        if (_options.TakesNoPointer)
+        {
+            _tree.SetHitTestVisible(root, false);
+        }
+        else if (!fills)
         {
             _tree.SetBlocksPointer(frame, true);
         }
@@ -444,9 +476,7 @@ internal sealed class PopupBlock
     // Show's, or that of a node the content asked to move (Animate).
     private sealed class Presence(PopupBlock block, ShowMotion motion) : Ticking
     {
-        private float _value = 1;
-        private float _from;
-        private float _to = 1;
+        private PresenceCourse _course = new();
         private bool _started;
         private TimeSpan _start;
 
@@ -454,22 +484,19 @@ internal sealed class PopupBlock
         public NodeHandle Node { get; set; }
 
         // Whether it is at 0 and not moving: it has left.
-        public bool Out => _value == 0 && Slot < 0;
+        public bool Out => _course.Value == 0 && Slot < 0;
 
         public void Start(float value)
         {
-            _value = value;
+            _course.Set(value);
             Write();
         }
 
         public void Run(float to)
         {
-            _from = _value;
-            _to = to;
-            if (block._tree.Animations.ReduceMotion || _value == to)
+            if (!_course.Begin(to, motion, block._tree.Animations.ReduceMotion))
             {
                 Stop();
-                _value = to;
                 Write();
                 Arrived();
                 return;
@@ -489,17 +516,16 @@ internal sealed class PopupBlock
                 _start = now;
             }
 
-            TimeSpan length = motion.Duration * Math.Abs(_to - _from);
+            TimeSpan length = _course.Length(motion);
             double progress = length <= TimeSpan.Zero ? 1 : (now - _start) / length;
             if (progress < 1)
             {
-                float p = (float)progress;
-                _value = _to > _from ? _from + ((_to - _from) * motion.Curve.Transform(p)) : _to + ((_from - _to) * motion.Curve.Transform(1 - p));
+                _course.At(motion, (float)progress);
                 Write();
                 return true;
             }
 
-            _value = _to;
+            _ = _course.End();
             Write();
 
             // Out of the clock's list before Arrived, so that Out reads that it has left; the clock's own removal then finds it gone.
@@ -508,19 +534,20 @@ internal sealed class PopupBlock
             return false;
         }
 
-        private void Arrived()
-        {
-            if (_to == 0)
-            {
-                block.Left();
-            }
-        }
-
-        private void Write()
+        // Writes the presence again, with the signs of the axes the placement flipped (Placed).
+        public void Write()
         {
             if (block._tree.Nodes.IsAlive(Node))
             {
-                block._tree.SetPresence(Node, _value, motion.Offset);
+                block._tree.SetPresence(Node, _course.Value, motion, block._flip);
+            }
+        }
+
+        private void Arrived()
+        {
+            if (_course.Value == 0)
+            {
+                block.Left();
             }
         }
     }

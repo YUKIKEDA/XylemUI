@@ -9,7 +9,7 @@ namespace XylemUI.Platform.Windows.Tests;
 // (row TH1) is read again on the three messages of a change of Windows' appearance, and told once; the key repeat (row B1) is told
 // only when it changes. No test changes a setting of Windows: the readers stand for them.
 [Collection(UiThreadGroup.Name)]
-public sealed class Win32PlatformSettingsTests(UiThreadFixture ui)
+public sealed unsafe class Win32PlatformSettingsTests(UiThreadFixture ui)
 {
     /// <summary>
     /// One <c>WM_SETTINGCHANGE</c> that changes every value is told once, marked with every value; the same message to a second
@@ -287,6 +287,109 @@ public sealed class Win32PlatformSettingsTests(UiThreadFixture ui)
             {
                 Win32PlatformSettings.KeyboardRepeatReader = previous;
             }
+        });
+
+    /// <summary>
+    /// How long a notification shows is read when the settings are made and told only when a reading finds another value, marked as
+    /// the time only (design §13.1, "Toast").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A reader set by the test, put back after it, that records the value before it is given and returns 7 seconds. Settings
+    ///   made with it, and a handler that records the settings' notices.
+    ///
+    /// Steps:
+    /// - Read the settings' time. Read again. Make the reader return 30 seconds, and read again twice.
+    ///
+    /// Expected:
+    /// - The first read was given 5 seconds (the value of a host that cannot read it); the settings held 7 seconds. One notice,
+    ///   marked with the time only, after the reading that found the new value; the settings hold 30 seconds.
+    /// </remarks>
+    [Fact]
+    public void ReadAgain_TheSameMessageDuration_TellsNothing_AnotherTellsOnce() =>
+        ui.Invoke(() =>
+        {
+            Func<TimeSpan, TimeSpan> previous = Win32PlatformSettings.MessageDurationReader;
+            try
+            {
+                var befores = new List<TimeSpan>();
+                TimeSpan current = TimeSpan.FromSeconds(7);
+                Win32PlatformSettings.MessageDurationReader = before =>
+                {
+                    befores.Add(before);
+                    return current;
+                };
+                using var settings = new Win32PlatformSettings();
+                var notices = new List<PlatformSettingsChanges>();
+                settings.Changed += notices.Add;
+
+                TimeSpan atStart = settings.MessageDuration;
+                settings.ReadAgain();
+                int afterSame = notices.Count;
+                current = TimeSpan.FromSeconds(30);
+                settings.ReadAgain();
+                settings.ReadAgain();
+
+                Assert.Equal(TimeSpan.FromSeconds(5), befores[0]);
+                Assert.Equal(TimeSpan.FromSeconds(7), atStart);
+                Assert.Equal(0, afterSame);
+                Assert.Equal([PlatformSettingsChanges.MessageDuration], notices);
+                Assert.Equal(TimeSpan.FromSeconds(30), settings.MessageDuration);
+            }
+            finally
+            {
+                Win32PlatformSettings.MessageDurationReader = previous;
+            }
+        });
+
+    /// <summary>
+    /// What <c>SPI_GETMESSAGEDURATION</c> gave becomes the time: its seconds; the value before when the call failed, and when it gave
+    /// 0, which would close a toast as it shows (design §13.1, "Toast"; decided on PR #1418's question 5).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A value before of 9 seconds.
+    ///
+    /// Steps:
+    /// - Give a call that succeeded with 7 seconds, one that succeeded with 0, and one that failed.
+    ///
+    /// Expected:
+    /// - 7 seconds; 9 seconds; 9 seconds.
+    /// </remarks>
+    [Fact]
+    public void MessageDurationOf_KeepsTheValueBefore_WhenTheCallFailsOrGivesZero()
+    {
+        TimeSpan before = TimeSpan.FromSeconds(9);
+
+        Assert.Equal(TimeSpan.FromSeconds(7), Win32PlatformSettings.MessageDurationOf(read: true, 7, before));
+        Assert.Equal(before, Win32PlatformSettings.MessageDurationOf(read: true, 0, before));
+        Assert.Equal(before, Win32PlatformSettings.MessageDurationOf(read: false, 7, before));
+    }
+
+    /// <summary>
+    /// Windows' own time is read as WinUI reads it: <c>SPI_GETMESSAGEDURATION</c>'s seconds, which no other value of the machine
+    /// gives.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Windows' setting, read by the test with <c>SystemParametersInfoW</c>.
+    ///
+    /// Steps:
+    /// - Make settings with the reader that reads Windows.
+    ///
+    /// Expected:
+    /// - The settings hold the seconds the test read; when the call fails or gives 0, 5 seconds.
+    /// </remarks>
+    [Fact]
+    public void MessageDuration_IsWindowsSeconds() =>
+        ui.Invoke(() =>
+        {
+            uint seconds;
+            bool read = SystemParametersInfoW(SPI.SPI_GETMESSAGEDURATION, 0, &seconds, 0) != BOOL.FALSE && seconds != 0;
+
+            using var settings = new Win32PlatformSettings();
+
+            Assert.Equal(read ? TimeSpan.FromSeconds(seconds) : TimeSpan.FromSeconds(5), settings.MessageDuration);
         });
 
     /// <summary>

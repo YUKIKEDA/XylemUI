@@ -1,5 +1,5 @@
 {
-  "@@x-xylem-untranslated": ["keyboardKeyEnter", "keyboardKeyTab", "keyboardKeyArrowLeft", "keyboardKeyArrowRight", "keyboardKeyArrowUp", "keyboardKeyArrowDown", "keyboardKeyContextMenu", "ratingValueLabel", "ratingCommunityValueLabel", "ratingUnsetLabel", "ratingRoleDescription", "switchRoleDescription", "splitButtonRoleDescription", "minimizeButtonLabel", "maximizeButtonLabel", "restoreButtonLabel", "tabScrollBackwardTooltip", "tabScrollForwardTooltip", "stepCompletedDescription", "stepErrorDescription", "calendarPreviousYearLabel", "calendarNextYearLabel", "calendarPreviousDecadeLabel", "calendarNextDecadeLabel", "calendarDayLabel", "calendarWeekNumberLabel", "openCalendarLabel", "dateFieldYearHint", "dateFieldMonthHint", "dateFieldDayHint", "dateTimeYearLabel", "dateTimeMonthLabel", "dateTimeDayLabel", "dateTimeSecondLabel", "dateTimeDayPeriodLabel", "dateOutOfRangeError", "dateDisabledError", "fieldRequiredError", "showPasswordLabel", "numberBoxIncreaseLabel", "numberBoxDecreaseLabel", "numberUnreadableError", "numberOutOfRangeError", "numberBelowMinError", "numberAboveMaxError", "progressIndeterminateLabel", "progressPausedLabel", "progressErrorLabel", "scrollBarVerticalLabel", "scrollBarHorizontalLabel"],
+  "@@x-xylem-untranslated": ["keyboardKeyEnter", "keyboardKeyTab", "keyboardKeyArrowLeft", "keyboardKeyArrowRight", "keyboardKeyArrowUp", "keyboardKeyArrowDown", "keyboardKeyContextMenu", "ratingValueLabel", "ratingCommunityValueLabel", "ratingUnsetLabel", "ratingRoleDescription", "switchRoleDescription", "splitButtonRoleDescription", "minimizeButtonLabel", "maximizeButtonLabel", "restoreButtonLabel", "tabScrollBackwardTooltip", "tabScrollForwardTooltip", "stepCompletedDescription", "stepErrorDescription", "calendarPreviousYearLabel", "calendarNextYearLabel", "calendarPreviousDecadeLabel", "calendarNextDecadeLabel", "calendarDayLabel", "calendarWeekNumberLabel", "openCalendarLabel", "dateFieldYearHint", "dateFieldMonthHint", "dateFieldDayHint", "dateTimeYearLabel", "dateTimeMonthLabel", "dateTimeDayLabel", "dateTimeSecondLabel", "dateTimeDayPeriodLabel", "dateOutOfRangeError", "dateDisabledError", "fieldRequiredError", "showPasswordLabel", "numberBoxIncreaseLabel", "numberBoxDecreaseLabel", "numberUnreadableError", "numberOutOfRangeError", "numberBelowMinError", "numberAboveMaxError", "progressIndeterminateLabel", "progressPausedLabel", "progressErrorLabel", "scrollBarVerticalLabel", "scrollBarHorizontalLabel", "presenceAvailableLabel", "presenceAwayLabel", "presenceBusyLabel", "presenceDoNotDisturbLabel", "presenceOfflineLabel", "presenceOutOfOfficeLabel", "presenceBlockedLabel", "presenceUnknownLabel", "avatarActiveLabel", "avatarInactiveLabel"],
   "keyboardKeyControl": "Ctrl",
   "@keyboardKeyControl": {"x-xylem-flutter": "material"},
   "keyboardKeyAlt": "Alt",
@@ -72,6 +72,8 @@
   "@licensesPageTitle": {"x-xylem-flutter": "material"},
   "showMenuTooltip": "Tampilkan menu",
   "@showMenuTooltip": {"x-xylem-flutter": "material"},
+  "moreButtonTooltip": "Lainnya",
+  "@moreButtonTooltip": {"x-xylem-flutter": "material"},
   "closeButtonLabel": "Tutup",
   "@closeButtonLabel": {"x-xylem-flutter": "material"},
   "previousMonthTooltip": "Bulan sebelumnya",
@@ -97,5 +99,9 @@
   "invalidDateFormatLabel": "Format tidak valid.",
   "@invalidDateFormatLabel": {"x-xylem-flutter": "material"},
   "invalidDateRangeLabel": "Rentang tidak valid.",
-  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"}
+  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
+  "backButtonTooltip": "Kembali",
+  "@backButtonTooltip": {"x-xylem-flutter": "material"},
+  "drawerLabel": "Menu navigasi",
+  "@drawerLabel": {"x-xylem-flutter": "material"}
 }

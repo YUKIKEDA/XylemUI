@@ -586,6 +586,8 @@ public sealed partial class AccessibilityTests
     ///   78, or the other way round; materialize the rows and run the layout pass as a frame does; then count the bytes this thread
     ///   allocates in the accessibility stage, and read whether the list's last child is another node and its row index.
     /// - Count what one node allocates when made.
+    /// - End a background GC in progress (<see cref="PerformanceAssert.EndBackgroundGc"/>) before the first counted frame, and before the count of
+    ///   what one node allocates.
     ///
     /// Expected:
     /// - In each of the 1,000 measured frames the list's last child is another node, with the index of row 78 or 77 (from 0), and the
@@ -622,6 +624,11 @@ public sealed partial class AccessibilityTests
             for (int round = 1; round <= 8 && tree.Materialize(round); round++)
             {
                 LayoutEngine.RunLayoutPass(tree);
+            }
+
+            if (i == 0)
+            {
+                PerformanceAssert.EndBackgroundGc();
             }
 
             long before = GC.GetAllocatedBytesForCurrentThread();

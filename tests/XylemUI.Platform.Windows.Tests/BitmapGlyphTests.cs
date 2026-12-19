@@ -155,6 +155,7 @@ public sealed class BitmapGlyphTests
     ///   key.
     /// - The bytes are counted with GC.GetAllocatedBytesForCurrentThread, not PerformanceAssert: the check is a bound on what one
     ///   call allocates, not a steady state that allocates nothing.
+    /// - End a background GC in progress (<see cref="PerformanceAssert.EndBackgroundGc"/>) before the bytes of "H" at 5,000 px are counted.
     ///
     /// Expected:
     /// - The atlas refuses it (larger than a plot) and less than 1 MB is allocated (at 5,000 px the 64 ppem strike, 51 pixels, is
@@ -169,6 +170,7 @@ public sealed class BitmapGlyphTests
         _ = Draw(rasterizer, new GlyphKey(font, GlyphH, 20, 0, GlyphCoverage.Color));
         var atlas = new GlyphAtlas(rasterizer);
 
+        PerformanceAssert.EndBackgroundGc();
         long before = GC.GetAllocatedBytesForCurrentThread();
         bool fits = atlas.TryGet(new GlyphKey(font, GlyphH, 5000, 0), out _);
         long allocated = GC.GetAllocatedBytesForCurrentThread() - before;

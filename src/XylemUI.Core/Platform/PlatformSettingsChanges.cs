@@ -42,7 +42,12 @@ internal enum PlatformSettingsChanges : ushort
     KeyboardRepeat = 32,
 
     /// <summary>
-    /// <see cref="IPlatformSettings.AutoHideScrollBars"/> changed. 64 is left to row B6's <c>MessageDuration</c> (design §6.0).
+    /// <see cref="IPlatformSettings.MessageDuration"/> changed.
+    /// </summary>
+    MessageDuration = 64,
+
+    /// <summary>
+    /// <see cref="IPlatformSettings.AutoHideScrollBars"/> changed.
     /// </summary>
     AutoHideScrollBars = 128,
 

@@ -136,6 +136,13 @@ public sealed record HeadlessOptions
     internal KeyboardRepeat KeyboardRepeat { get; init; } = KeyboardRepeat.Default;
 
     /// <summary>
+    /// Gets how long the app sees the OS as showing a notification (design §6.0, "OS settings"), the default time of a toast:
+    /// <see cref="IPlatformSettings.DefaultMessageDuration"/> (5 seconds) by default, so that a test does not depend on the machine it
+    /// runs on.
+    /// </summary>
+    internal TimeSpan MessageDuration { get; init; } = IPlatformSettings.DefaultMessageDuration;
+
+    /// <summary>
     /// Gets a value indicating whether the app sees the OS as hiding the scroll bars (design §13.1, "The scroll group"):
     /// <see langword="true"/>, Windows' default, so that a test does not depend on the machine it runs on.
     /// </summary>

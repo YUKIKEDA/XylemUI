@@ -1,3 +1,4 @@
+using System.Numerics;
 using XylemUI.Testing;
 using XylemUI.Testing.XUnit;
 using static XylemUI.Elements;
@@ -251,7 +252,7 @@ public sealed class ColumnViewTests
     /// - The path b, b5; b5 focused; 50 steps of Down and Up run first.
     ///
     /// Steps:
-    /// - Press Down and Up 1,000 times in turn, reading the bytes the thread allocated.
+    /// - End a background GC in progress; press Down and Up 1,000 times in turn, reading the bytes the thread allocated.
     ///
     /// Expected:
     /// - 40 bytes a step: an array of two string references.
@@ -272,6 +273,7 @@ public sealed class ColumnViewTests
             Step(i);
         }
 
+        PerformanceAssert.EndBackgroundGc();
         long before = GC.GetAllocatedBytesForCurrentThread();
         for (int i = 0; i < 1_000; i++)
         {
@@ -457,6 +459,186 @@ public sealed class ColumnViewTests
     }
 
     /// <summary>
+    /// The view puts a horizontal bar over its box that scrolls across, and passes its options' bars to each column's list box for
+    /// its vertical bar (design §13.1, "The parts that take scroll bars"): by the OS's setting by default, never with
+    /// <see cref="ScrollBarVisibility.Never"/>, and always with <see cref="ScrollBarVisibility.Always"/>, each keeping its room; the
+    /// box scrolls across with no bar too.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The OS's setting hiding scroll bars: with the default options' bars, with bars that never show, and with bars that always
+    ///   show. The roots a, b, c, and r0 to r19 (460 high, past the first column); a's children a1 to a20 (400 high, past the
+    ///   second column); the path a, a1: three columns, 600 across in the view of 400, scrolled to 200 to show the third. Only those
+    ///   three overflow: a bar is in the accessibility tree while its box overflows.
+    ///
+    /// Steps:
+    /// - Read the scroll bars in the accessibility tree, each with its orientation and its parent; read the box of the row a.
+    /// - Turn the wheel 50 back across (to the left) over the view; settle; read the box's position.
+    ///
+    /// Expected:
+    /// - Default: a horizontal bar, a child of the view's box, and a vertical one in each of the first two columns, a child of the
+    ///   column's list; the row 194 × 20 (the hidden bars lie over the content; the column's grip takes 6). Never: no bar; the row
+    ///   the same. Always: the same bars; the row 182 wide (the vertical bar's 12 kept at the column's right).
+    /// - In each case the box at 150: with no bar too, the box scrolls across.
+    /// </remarks>
+    /// <param name="visibility">The visibility the options give, or <see langword="null"/> for the default bars.</param>
+    /// <param name="bars">Whether bars are expected in the accessibility tree.</param>
+    /// <param name="rowWidth">The row a's width expected.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(null, true, 194f)]
+    [InlineData(ScrollBarVisibility.Never, false, 194f)]
+    [InlineData(ScrollBarVisibility.Always, true, 182f)]
+    public async Task ScrollBars_AcrossOnTheBox_AndDownInEachColumn_AsTheOptionsSay(ScrollBarVisibility? visibility, bool bars, float rowWidth)
+    {
+        var options = new ColumnViewOptions<string>
+        {
+            ColumnWidth = 200,
+            ScrollBars = visibility is { } v ? new ScrollBarOptions { Visibility = v } : null,
+        };
+        await using Scene scene = await Scene.StartAsync(["a", "a1"], options: options);
+        scene.Roots.Set(["a", "b", "c", .. Enumerable.Range(0, 20).Select(i => $"r{i}")]);
+        scene.Children["a"].Set([.. Enumerable.Range(1, 20).Select(i => $"a{i}")]);
+        _ = scene.App.PumpAndSettle();
+
+        (SemanticsOrientation, NodeHandle)[] found =
+        [
+            .. scene.App.FindByRole(SemanticsRole.ScrollBar).Select(b => (scene.App.AccessibilityOf(b).Orientation, Parent(b))),
+        ];
+        float width = scene.App.Tree.GetRect(scene.Row("a").Node).Width;
+        Rect view = scene.App.Frames.WindowBox(scene.Box.Node);
+        scene.App.Input.Handle(
+            new PointerInput(
+                PointerInputKind.Wheel,
+                (int)view.X + 100,
+                (int)view.Y + 50,
+                PointerButton.None,
+                PointerButtons.None,
+                KeyModifiers.None,
+                0,
+                scene.App.Time.Elapsed,
+                PointerType.Mouse,
+                Delta: new Vector2(-50, 0)
+            )
+        );
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal(
+            bars
+                ?
+                [
+                    (SemanticsOrientation.Horizontal, scene.Box.Node),
+                    (SemanticsOrientation.Vertical, Parent(scene.Row("a"))),
+                    (SemanticsOrientation.Vertical, Parent(scene.Row("a1"))),
+                ]
+                : [],
+            found.OrderBy(f => f.Item1)
+        );
+        Assert.Equal(rowWidth, width);
+        Assert.Equal(150, scene.App.Tree.ScrollOffsetOf(scene.Box.Node).X);
+
+        NodeHandle Parent(Element e) => scene.App.Tree.Nodes.GetRef(e.Node).Parent;
+    }
+
+    /// <summary>
+    /// The horizontal bar keeps its room at the bottom of the view's box when it always shows, and a press on its track scrolls the
+    /// columns across by a page of 0.8 times the view's width, held at the start.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Bars that always show; the path a, a1: three columns of 200, 600 in all, in the view of 400, scrolled to 200 to show the
+    ///   third (the thumb at the track's right two thirds).
+    ///
+    /// Steps:
+    /// - Read the first column's height. Press the track at the view's left, 6 above its bottom, and release it; settle.
+    ///
+    /// Expected:
+    /// - The column 188 high (the bar's 12 kept below); the position 0 (200 less a page of 320, held at 0).
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task ScrollBars_PressOnTheTrackAcross_ScrollsThePage()
+    {
+        var options = new ColumnViewOptions<string>
+        {
+            ColumnWidth = 200,
+            ScrollBars = new ScrollBarOptions { Visibility = ScrollBarVisibility.Always },
+        };
+        await using Scene scene = await Scene.StartAsync(["a", "a1"], options: options);
+        Rect view = scene.App.Frames.WindowBox(scene.Box.Node);
+        (float before, float height) = (scene.App.Tree.ScrollOffsetOf(scene.Box.Node).X, scene.ColumnOf("a").Height);
+
+        scene.App.Pointer.Move((int)view.X + 20, (int)(view.Y + view.Height) - 6);
+        scene.App.Pointer.Down();
+        scene.App.Pointer.Up();
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal((200, 188), (before, height));
+        Assert.Equal(0, scene.App.Tree.ScrollOffsetOf(scene.Box.Node).X);
+    }
+
+    /// <summary>
+    /// A wheel across the view with its bars allocates nothing in the steady state, with the accessibility tree made: the horizontal
+    /// bar's thumb moves and its range is read again on each frame.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Bars that always show; the path a, a1 (600 across in the view of 400), scrolled to 100; the accessibility tree is made.
+    ///
+    /// Steps:
+    /// - Warm up 100 steps; then 1,000 steps in the measuring helper: a wheel of 7 right or left over the rows by the step's index, a
+    ///   settle, and the accessibility tree brought up to date. Read the position.
+    ///
+    /// Expected:
+    /// - No allocation; the position is 100 or 107.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task SteadyState_WheelAcrossWithTheBars_AllocatesNothing()
+    {
+        var options = new ColumnViewOptions<string>
+        {
+            ColumnWidth = 200,
+            ScrollBars = new ScrollBarOptions { Visibility = ScrollBarVisibility.Always },
+        };
+        await using Scene scene = await Scene.StartAsync(["a", "a1"], options: options);
+        HeadlessApp app = scene.App;
+        app.Tree.ScrollStateOf(scene.Box.Node)!.ScrollTo(new Vector2(100, 0));
+        _ = app.PumpAndSettle();
+        _ = app.AccessibilityTree();
+        Rect view = app.Frames.WindowBox(scene.Box.Node);
+
+        void Step(int i)
+        {
+            app.Input.Handle(
+                new PointerInput(
+                    PointerInputKind.Wheel,
+                    (int)view.X + 100,
+                    (int)view.Y + 50,
+                    PointerButton.None,
+                    PointerButtons.None,
+                    KeyModifiers.None,
+                    0,
+                    app.Time.Elapsed,
+                    PointerType.Mouse,
+                    Delta: new Vector2((i & 1) == 0 ? 7 : -7, 0)
+                )
+            );
+            _ = app.PumpAndSettle();
+            _ = app.AccessibilityTree();
+        }
+
+        for (int i = 0; i < 100; i++)
+        {
+            Step(i);
+        }
+
+        _ = PerformanceAssert.DoesNotAllocate(1_000, Step);
+
+        Assert.InRange(app.Tree.ScrollOffsetOf(scene.Box.Node).X, 100, 107);
+    }
+
+    /// <summary>
     /// The options' width must be a finite number above 0, and their text names the width.
     /// </summary>
     /// <remarks>
@@ -567,12 +749,14 @@ public sealed class ColumnViewTests
             _ = App.PumpAndSettle();
         }
 
+        // Types each character one frame after the one before, within the time typing finds by: a settle would run the hide timer
+        // of a scroll bar shown when the path changed the columns, and the 2 s it waits would end the typed text.
         public void Type(string text)
         {
             foreach (char c in text)
             {
                 _ = App.Input.Handle(new TextInput(c.ToString(), App.Time.Elapsed));
-                _ = App.PumpAndSettle();
+                App.Pump(TimeSpan.FromMilliseconds(16));
             }
         }
 

@@ -19,6 +19,11 @@
     <ProjectReference Include="..\..\samples\Selection\Selection.csproj" />
     <ProjectReference Include="..\..\samples\Status\Status.csproj" />
     <ProjectReference Include="..\..\samples\TextInput\TextInput.csproj" />
+    <ProjectReference Include="..\..\samples\Containers\Containers.csproj" />
+    <ProjectReference Include="..\..\samples\Commands\Commands.csproj" />
+    <ProjectReference Include="..\..\samples\Columns\Columns.csproj" />
+    <ProjectReference Include="..\..\samples\Navigation\Navigation.csproj" />
+    <ProjectReference Include="..\..\samples\PageStack\PageStack.csproj" />
     <!-- The app tests run headless, as [UiFact] tests (design §12, row P02a). -->
     <ProjectReference Include="..\..\src\XylemUI.Testing.XUnit\XylemUI.Testing.XUnit.csproj" />
     <!-- The pixels and the goldens are drawn headless on WARP (design §12.3, row P02a2). -->
@@ -56,4 +61,6 @@
     <!-- build.ps1 dumps the process and names the tests running when the run hangs (row Q5). -->
     <PackageReference Include="Microsoft.Testing.Extensions.HangDump" />
   </ItemGroup>
+  <!-- The tests that read the Fluent parts through UIA draw icons, and keep the glyphs they use as an app does (design §12.5). -->
+  <Import Project="..\..\src\XylemUI.Theme.Fluent\XylemUI.Theme.Fluent.targets" />
 </Project>

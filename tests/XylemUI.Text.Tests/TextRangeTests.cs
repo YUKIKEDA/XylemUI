@@ -271,6 +271,7 @@ public sealed class TextRangeTests(UiThreadFixture ui) : IDisposable
     ///   each of a size and a color of its own.
     /// - The bytes are counted with GC.GetAllocatedBytesForCurrentThread, not PerformanceAssert: the check is what the ranges
     ///   allocate against a formula, not a steady state that allocates nothing.
+    /// - End a background GC in progress (<see cref="PerformanceAssert.EndBackgroundGc"/>) before the bytes are measured.
     ///
     /// Expected:
     /// - The sizes are as above; the arrays are 8, 8, 4, and 4 long, and the bytes are the formula for them, to the 8 bytes each
@@ -293,6 +294,7 @@ public sealed class TextRangeTests(UiThreadFixture ui) : IDisposable
         var link = new TextLink(click, null, null, default);
         _ = new TextRanges();
 
+        PerformanceAssert.EndBackgroundGc();
         long before = GC.GetAllocatedBytesForCurrentThread();
         var ranges = new TextRanges();
         for (int i = 0; i < 3; i++)

@@ -1,7 +1,7 @@
 ## 7. 入力 / インタラクション
 
 - **イベントディスパッチ**: DOM方式（capture+bubble）を採用。モーダルのフォーカストラップとグローバル/ローカルショートカットの共存に伝播の概念が必須で、WPF/Avaloniaも同じ理由でTunneling+Bubblingを採用している。Fine-grained reactive（§2）の各ノードが自スコープでハンドラを登録する設計とも整合する。メッセージキュー方式(Elm)は中央集権的でノード単位に閉じる設計思想と衝突するため却下。
-- **ヒットテスト**: v1 の正本は DisplayList 構築と同時に作るフラットな `HitTestList` である。`HitTestList` は、表示リストの中のヒット領域の一覧（`DisplayList.HitEntries`、R4e）を指す呼び名で、その名前の型は無い（PR #319 のレビュー）。入力は直近完成リストを末尾（最前面）から走査する。ポップアップ（P02d、§7.3）があれば、描画ルートごとのリストを手前のルートから順に走査し、最後に主のリストを走査する。祖先への木登りはしない。空間索引は持たない。将来 Canvas 等で O(N) がボトルネックになった場合に備え `IHitTester` で差し替え可能にしておく。木探索実装は将来の `TreeHitTester` 用であり、v1 の入力経路では使わない。ヒット領域は矩形と角丸の矩形で、任意のパスの当たり判定は行 R5 で入れる（§5.0「描く語彙とオフスクリーンの層」、D10 の Grill）。項目は表示リストの状態の番号を通して角丸のクリップを判定し、描画と同じ距離の式で角まで判定する（§5.0「層・クリップ・変換・`DrawingContext` の API」、R4c の Grill。`HitTestList` は行 R4e で作る）。
+- **ヒットテスト**: v1 の正本は DisplayList 構築と同時に作るフラットな `HitTestList` である。`HitTestList` は、表示リストの中のヒット領域の一覧（`DisplayList.HitEntries`、R4e）を指す呼び名で、その名前の型は無い（PR #319 のレビュー）。入力は直近完成リストを末尾（最前面）から走査する。ポップアップ（P02d、§7.3）があれば、描画ルートごとのリストを手前のルートから順に走査し、最後に主のリストを走査する。祖先への木登りはしない。空間索引は持たない。将来 Canvas 等で O(N) がボトルネックになった場合に備え `IHitTester` で差し替え可能にしておく。木探索実装は将来の `TreeHitTester` 用であり、v1 の入力経路では使わない。ヒット領域は矩形と角丸の矩形で（描く大きさを持つノードの矩形はその大きさ。§5.0「描く大きさ」、行 R14）、任意のパスの当たり判定は行 R5 で入れる（§5.0「描く語彙とオフスクリーンの層」、D10 の Grill）。項目は表示リストの状態の番号を通して角丸のクリップを判定し、描画と同じ距離の式で角まで判定する（§5.0「層・クリップ・変換・`DrawingContext` の API」、R4c の Grill。`HitTestList` は行 R4e で作る）。
   - 自前のタイトルバーの窓（行 TB1）では、OS の当たり判定の問い（`WM_NCHITTEST`）にも、同じ一覧と同じ当たりの規則で答える。当たったノードから根へ歩き、領域の印（`WindowControlArea`）を探す（§6.0.2「当たり判定」）
 
 **Transform とクリップ:** 項目は表示リストの状態の番号を持ち、変換とクリップを写さない（R4e の Grill）。判定は、点を状態の変換の逆（`Matrix3x2.Invert`。逆行列が無い変換の中では何も当たらない）でノードの座標に移し、ノードの角丸と、状態のまとめた矩形と角丸のクリップを、描画と同じ距離の式で試す。クリップの層の中の項目は、層を重ねる状態も試す。
@@ -616,6 +616,7 @@ internal sealed class FocusManager
 | `Tabs` | `ctrl-tab`・`ctrl-pagedown` / `ctrl-shift-tab`・`ctrl-pageup` / `ctrl-shift-pageup` / `ctrl-shift-pagedown` / `ctrl-f4` | `tabs::SelectNext` / `tabs::SelectPrevious` / `tabs::MovePrevious` / `tabs::MoveNext` / `tabs::Close`（行 B3） |
 | `Splitter && horizontal` / `Splitter && !horizontal` | `left` / `right`、`up` / `down` | `splitter::MoveBackward` / `splitter::MoveForward`（区切りの向きに沿った 2 つの矢印。もう一方の 2 つは束縛が無く、祖先へ渡る。§13.1「入れ物の組」の「キー」。行 B3） |
 | `Splitter` | `home` / `end` / `enter` / `escape` | `splitter::ToMinimum` / `splitter::ToMaximum` / `splitter::ToggleCollapse`（たためる区画が無ければ受けずに祖先へ渡す） / `splitter::CancelDrag`（ドラッグ中だけ受ける。行 B3） |
+| `NavigationView` | `up` / `down` / `home` / `end` / `enter`・`space` | `navigationview::FocusPrevious` / `navigationview::FocusNext` / `navigationview::FocusFirst` / `navigationview::FocusLast` / `navigationview::Invoke`（矢印と Home・End はフォーカスだけを動かし、表示中の項目の端で止まって祖先へ渡す。§13.1「ナビゲーションの組」の「キー」。行 B5） |
 
 - 表のキーと動きは、今のコードのもの（§4.9 の欄のキーの表、§13.1 の Menu・Select・MenuBar のキー、上のスクロールのキー）と同じで、変えない。zed と同じ意味のメニューの動作は、同じ綴りにした（`menu::SelectNext`・`SelectPrevious`・`SelectFirst`・`SelectLast`・`Confirm`、`assets/keymaps/default-windows.json` 5〜21 行目）。
 - Alt 単独と F10（メニューバーを選ぶ）、Alt+文字（アクセスキー）は、キーマップの後の既定のまま残す（上の「Alt とメニューのキー」）。Alt 単独は、押下と解放の組で決まるので、動作にしない。
@@ -790,6 +791,7 @@ XylemUI の規則:
   - 行 PP1 の 2 つの種類は、ここの規則と違う閉じ方を持つ。フォーカスを取らない種類は light dismiss のスイッチがオンの時だけ、上の 4 つの時機で閉じる。候補の一覧の種類は、欄の押下では閉じず、欄がフォーカスを失った時に閉じる（下の「ポップアップの 3 つの種類」の「閉じ方」）
   - モーダルを開いたとき、後ろのノードがポインタをキャプチャしていれば外す（CaptureLost）。モーダルの中のノードのキャプチャは、§7「ポインタキャプチャとモーダル境界の優先順位」のとおり、外へ出ても続く
 - **後ろへ通す印（Q5）:** `.HitTestVisible(false)` を付けたノードの部分木は、どのノードもヒット領域を書かない（描く関数が書く `DrawingContext.HitRegion` も捨てる）。ポインタは後ろのノードに当たる。Avalonia の `IsHitTestVisible`（`Avalonia.Base/Input/InputExtensions.cs` 82 行目。部分木ごと外す、`Rendering/Composition/CompositionTarget.cs` 118〜126 行目）、Flutter の `IgnorePointer`（`rendering/proxy_box.dart` 3797 行目）と同じである
+- **ポインタを通すポップアップ（行 B10）:** internal の印 `PopupOptions.PassesPointer` を持つポップアップは、根に `HitTestVisible(false)` を付け、枠も中身もヒット領域を書かない。ポインタはその下のノードに当たる。ドラッグの像（下の「ドラッグの像の根」）も同じ道を通る（`PopupOptions.TakesNoPointer`）。使うのは、注釈付きの ScrollBar の詳しいラベル（§13.1「目盛り付きの ScrollBar の形」の 9）である。ラベルはポインタのすぐ上に付いて動く。ラベルがポインタを受けると、上へ動いたポインタが前の位置のラベルに入ってバーから出たことになり、ラベルが閉じては開き直す。WinUI の ToolTip も当たり判定を持たない（microsoft-ui-xaml 3f2cbed9 の `dxaml/xcp/dxaml/lib/ToolTip_Partial.cpp` 128〜129 行目）。決定の記録は Issue #1310 のコメントにある
   - 使う場面は、ハンドラを持つノードの部分木を、一時的に当たらなくするときである（閉じる動きの間のポップアップ、操作させない間のカード）。飾りのノードは、もともとヒット領域を書かない（§5.0「ヒット領域と `DrawingContext`」）
   - Flutter の `translucent`（自分も受け、後ろも試す、`rendering/proxy_box.dart` 183〜195 行目）は採らない。`HitTest` は最前面の 1 項目だけを返し、押したときの暗黙のキャプチャ（§7）も 1 つのノードに付く。1 回の押下に当たり先が 2 つあると、どちらがキャプチャするかが決まらない
 - **入れ子（Q10）:** サブメニューは、親のポップアップの中のノードを開いた側とする、子のポップアップである。ポップアップは開いた側のポップアップを覚えておき、親を閉じると子も閉じる。兄弟を開くと、前の兄弟は閉じる（Flutter の `widgets/raw_menu_anchor.dart` 746〜747 行目）。ただし、一時のポップアップ（`PopupOptions.IsTooltip`、下の `PopupOptions`。Tooltip のもの）は、開くときに兄弟を閉じない。逆に、ほかのポップアップが開くと、親によらず、出ている一時のポップアップはすべて閉じる（行 P02d2、PR #560 のレビュー）。「外を押した」かは、親子の組のどれかの中なら内側として判定する（Flutter の `TapRegion` の groupId、`widgets/tap_region.dart` 319〜400 行目）。GPUI も、フォーカスがサブメニューにある間は親を閉じない（`ui/src/components/context_menu.rs` 307〜328 行目）
@@ -827,6 +829,7 @@ public sealed record PopupOptions
     public IReadOnlySignal<TextSelection?>? AnchorRange { get; init; }   // null はアンカーの箱。アンカーの欄の文字の範囲（UTF-16）に置く
     internal bool IsTooltip { get; init; }           // P02d2。一時のポップアップ（Tooltip）。フォーカスのスコープを積まず（§7.2）、兄弟を閉じない。行 PP1 の実装の 1 つ目で IsTransient から改めた（行 PP1 の 2 巡目の問い 1 で決定）
     internal bool IsDragImage { get; init; }         // DD1。ドラッグの像（§7「ドラッグ＆ドロップ」）。下の「ドラッグの像の根」の 6 つの例外を持つ
+    internal bool PassesPointer { get; init; }       // B10。枠も中身もヒット領域を書かない（上の「ポインタを通すポップアップ」）
 }
 
 public enum PopupShowMode : byte { Standard, Transient, Attached }   // 行 PP1。Transient は種類 1、Attached は種類 2。名前は行 PP1 の 2 巡目の問い 1 で決定。実装の 1 つ目（PR #1120）は Standard と Transient を入れ、実装の 2 つ目（PR #1146）が Attached と AnchorRange を入れた

@@ -399,6 +399,156 @@ public sealed class ScrollTests(UiThreadFixture ui)
     }
 
     /// <summary>
+    /// A diagonal wheel reaches each container by axis (design §3.4.1, "軸ごとに渡す"): a container that scrolls down uses the
+    /// vertical amount, and the horizontal amount goes on to the container outside that scrolls across. A handler outside sees what is
+    /// left in the bubble phase and the whole amount in the capture phase.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An outer box of 100 x 100 that scrolls across (overflow Scroll and Visible), holding a row 200 wide of an inner box of
+    ///   100 x 100 that scrolls down (overflow Visible and Scroll, a column of four boxes 50 high) and a box 100 wide. The outer box
+    ///   has a handler of the wheel in each phase that records the amount it reads.
+    ///
+    /// Steps:
+    /// - Send a wheel of (20, 30) at (10, 10), over the inner box. Send a wheel of (0, 200) there, then one of (20, 30).
+    ///
+    /// Expected:
+    /// - After the first: the inner box at (0, 30), the outer at (20, 0); the capture handler read (20, 30), the bubble handler
+    ///   (20, 0). After the second, the inner box at its end (0, 100), and the outer has not moved down. After the third, the inner
+    ///   box at its end, the outer at (40, 0), and the bubble handler read (20, 30): the inner box moved along no axis.
+    /// </remarks>
+    [Fact]
+    public void Wheel_Diagonal_GoesOnByAxis()
+    {
+        ui.Invoke(() =>
+        {
+            var scene = new Scene();
+            var outer = new ScrollState();
+            var inner = new ScrollState();
+            Vector2 captured = default;
+            Vector2 bubbled = default;
+            scene.Mount(() =>
+            {
+                Element innerBox = Box(Column(Boxes(4))).Overflow(Overflow.Visible, Overflow.Scroll).ScrollState(inner).Width(100).Height(100);
+                return Box(Row(innerBox, Box().Width(100).Height(50)).Width(200))
+                    .Overflow(Overflow.Scroll, Overflow.Visible)
+                    .ScrollState(outer)
+                    .Width(100)
+                    .Height(100)
+                    .On(PointerEventKind.Wheel, EventPhase.Capture, (in PointerEvent e) => captured = e.WheelDelta)
+                    .On(PointerEventKind.Wheel, EventPhase.Bubble, (in PointerEvent e) => bubbled = e.WheelDelta);
+            });
+
+            scene.Wheel(10, 10, new Vector2(20, 30));
+            Assert.Equal((new Vector2(0, 30), new Vector2(20, 0)), (inner.Offset.Get(), outer.Offset.Get()));
+            Assert.Equal((new Vector2(20, 30), new Vector2(20, 0)), (captured, bubbled));
+
+            scene.Wheel(10, 10, new Vector2(0, 200));
+            Assert.Equal((new Vector2(0, 100), new Vector2(20, 0)), (inner.Offset.Get(), outer.Offset.Get()));
+
+            scene.Wheel(10, 10, new Vector2(20, 30));
+            Assert.Equal((new Vector2(0, 100), new Vector2(40, 0)), (inner.Offset.Get(), outer.Offset.Get()));
+            Assert.Equal(new Vector2(20, 30), bubbled);
+            scene.Dispose();
+        });
+    }
+
+    /// <summary>
+    /// A container that moves along both axes uses the whole wheel: the container outside does not move, and its handler of the
+    /// bubble phase is not called. A mouse's vertical wheel with Shift held that an inner container moves across with is used up.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An outer box of 100 x 100 that scrolls along both axes, holding a box 200 x 200 of an inner box of 100 x 100 that scrolls
+    ///   along both axes (its content 200 x 200) and boxes after it. The outer box counts its bubble handler's calls.
+    ///
+    /// Steps:
+    /// - Send a wheel of (20, 30) at (10, 10). Send a mouse's wheel of (0, 40) with Shift there.
+    ///
+    /// Expected:
+    /// - The inner box at (20, 30), the outer at (0, 0), and no call. Then the inner box at (60, 30), the outer at (0, 0), and no
+    ///   call.
+    /// </remarks>
+    [Fact]
+    public void Wheel_BothAxesMoved_StopsThere()
+    {
+        ui.Invoke(() =>
+        {
+            var scene = new Scene();
+            var outer = new ScrollState();
+            var inner = new ScrollState();
+            int calls = 0;
+            scene.Mount(() =>
+            {
+                Element innerBox = Box(Box().Width(200).Height(200))
+                    .Overflow(Overflow.Scroll, Overflow.Scroll)
+                    .ScrollState(inner)
+                    .Width(100)
+                    .Height(100);
+                return Box(Box(innerBox).Width(200).Height(200))
+                    .Overflow(Overflow.Scroll, Overflow.Scroll)
+                    .ScrollState(outer)
+                    .Width(100)
+                    .Height(100)
+                    .On(PointerEventKind.Wheel, EventPhase.Bubble, (in PointerEvent _) => calls++);
+            });
+
+            scene.Wheel(10, 10, new Vector2(20, 30));
+            Assert.Equal((new Vector2(20, 30), Vector2.Zero, 0), (inner.Offset.Get(), outer.Offset.Get(), calls));
+
+            scene.Wheel(10, 10, new Vector2(0, 40), KeyModifiers.Shift);
+            Assert.Equal((new Vector2(60, 30), Vector2.Zero, 0), (inner.Offset.Get(), outer.Offset.Get(), calls));
+            scene.Dispose();
+        });
+    }
+
+    /// <summary>
+    /// A mouse's vertical wheel with Shift held that an inner container at its end across cannot use goes on to the container
+    /// outside, which moves across with it; while the inner container moves across, the outer one does not.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An outer box of 100 x 100 that scrolls across (overflow Scroll and Visible), holding a row 200 wide of an inner box of
+    ///   100 x 100 that scrolls across (its content 200 wide) and a box 100 wide.
+    ///
+    /// Steps:
+    /// - Send a mouse's wheel of (0, 200) with Shift at (10, 10), over the inner box. Send a mouse's wheel of (0, 40) with Shift there.
+    ///
+    /// Expected:
+    /// - The inner box at its end (100, 0), the outer at (0, 0). Then the inner box at (100, 0) and the outer at (40, 0).
+    /// </remarks>
+    [Fact]
+    public void Wheel_ShiftAtTheInnerEnd_GoesOutward()
+    {
+        ui.Invoke(() =>
+        {
+            var scene = new Scene();
+            var outer = new ScrollState();
+            var inner = new ScrollState();
+            scene.Mount(() =>
+            {
+                Element innerBox = Box(Box().Width(200).Height(50))
+                    .Overflow(Overflow.Scroll, Overflow.Visible)
+                    .ScrollState(inner)
+                    .Width(100)
+                    .Height(100);
+                return Box(Row(innerBox, Box().Width(100).Height(50)).Width(200))
+                    .Overflow(Overflow.Scroll, Overflow.Visible)
+                    .ScrollState(outer)
+                    .Width(100)
+                    .Height(100);
+            });
+
+            scene.Wheel(10, 10, new Vector2(0, 200), KeyModifiers.Shift);
+            Assert.Equal((new Vector2(100, 0), Vector2.Zero), (inner.Offset.Get(), outer.Offset.Get()));
+
+            scene.Wheel(10, 10, new Vector2(0, 40), KeyModifiers.Shift);
+            Assert.Equal((new Vector2(100, 0), new Vector2(40, 0)), (inner.Offset.Get(), outer.Offset.Get()));
+            scene.Dispose();
+        });
+    }
+
+    /// <summary>
     /// A scroll state follows the node it is attached to: attached to another node it leaves the first, and a node taken out of
     /// the tree leaves its state.
     /// </summary>

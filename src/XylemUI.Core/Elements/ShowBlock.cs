@@ -1,3 +1,5 @@
+using System.Numerics;
+
 namespace XylemUI;
 
 /// <summary>
@@ -248,29 +250,24 @@ internal sealed class ShowBlock
     // §2.14): its root node's presence, which the frame multiplies into its opacity and its offset.
     private sealed class Presence(ShowBlock block) : Ticking
     {
-        private float _value = 1;
-        private float _from;
-        private float _to = 1;
+        private PresenceCourse _course = new();
         private bool _started;
         private TimeSpan _start;
 
         // Sets where the part is now, with no move.
         public void Start(float value)
         {
-            _value = value;
+            _course.Set(value);
             Write();
         }
 
-        // Moves the part to an end: in the motion's duration times the distance left, so that a turned exit takes as long back as
-        // it went. Less motion, or a part already there, arrives at once.
+        // Moves the part to an end: in the motion's duration of that way times the distance left, so that a turned exit takes as
+        // long back as it went. Less motion, a part already there, or an exit the motion does not move arrives at once.
         public void Run(float to)
         {
-            _from = _value;
-            _to = to;
-            if (block._tree.Animations.ReduceMotion || _value == to)
+            if (!_course.Begin(to, block._motion, block._tree.Animations.ReduceMotion))
             {
                 Stop();
-                _value = to;
                 Write();
                 block.Arrived(to);
                 return;
@@ -291,22 +288,22 @@ internal sealed class ShowBlock
             }
 
             ShowMotion motion = block._motion!;
-            TimeSpan length = motion.Duration * Math.Abs(_to - _from);
+            TimeSpan length = _course.Length(motion);
             double progress = length <= TimeSpan.Zero ? 1 : (now - _start) / length;
             if (progress < 1)
             {
-                // The curve runs forward on the way in, and backward on the way out (Flutter's reverse of a curved animation).
-                float p = (float)progress;
-                _value = _to > _from ? _from + ((_to - _from) * motion.Curve.Transform(p)) : _to + ((_from - _to) * motion.Curve.Transform(1 - p));
+                // The curve runs forward on the way in, and backward on the way out (Flutter's reverse of a curved animation), or the
+                // exit's own curve.
+                _course.At(motion, (float)progress);
                 Write();
                 return true;
             }
 
-            _value = _to;
+            float to = _course.End();
             Write();
 
             // A part that left gives way here, and the part that enters runs this again (Run): it stays in the list then.
-            block.Arrived(_to);
+            block.Arrived(to);
             if (!_started && Slot >= 0)
             {
                 // The part that entered starts at this frame's time: the frame that ended the exit.
@@ -322,7 +319,7 @@ internal sealed class ShowBlock
         {
             if (block._tree.Nodes.IsAlive(block.Node) && block.Node != block._placeholder)
             {
-                block._tree.SetPresence(block.Node, _value, block._motion!.Offset);
+                block._tree.SetPresence(block.Node, _course.Value, block._motion, Vector2.One);
             }
         }
     }

@@ -13,6 +13,7 @@ public sealed partial class KeyFocusTests
     ///
     /// Steps:
     /// - Read the thread's allocated bytes; mark the second box inert; read them again.
+    /// - End a background GC in progress (<see cref="PerformanceAssert.EndBackgroundGc"/>) before the first read.
     ///
     /// Expected:
     /// - 0 bytes; the second box has no input part, and it is inert.
@@ -28,6 +29,7 @@ public sealed partial class KeyFocusTests
             scene.Tree.SetInert(warm, inert: true);
             scene.Tree.SetInert(warm, inert: false);
 
+            PerformanceAssert.EndBackgroundGc();
             long before = GC.GetAllocatedBytesForCurrentThread();
             scene.Tree.SetInert(box, inert: true);
             long bytes = GC.GetAllocatedBytesForCurrentThread() - before;

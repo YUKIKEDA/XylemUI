@@ -15,6 +15,9 @@ namespace XylemUI.Desktop.Tests;
 [Collection(UiThreadGroup.Name)]
 public sealed unsafe partial class UiaTests(UiThreadFixture ui)
 {
+    // Whether LoadUiaClient has run in this process. Only the UI thread reads and writes it.
+    private static bool _uiaClientLoaded;
+
     /// <summary>
     /// UIA reads the window's tree: the window, and each node's control type, name, automation ID, state, value, and box on the
     /// screen, in physical pixels at the window's scale.
@@ -619,6 +622,7 @@ public sealed unsafe partial class UiaTests(UiThreadFixture ui)
     // client got.
     private static object? ListenByUia(Func<ManualResetEventSlim, (Delegate Handler, Func<object?> Got)> listen, Action change)
     {
+        LoadUiaClient();
         Func<object?>? got = null;
         Exception? error = null;
         using var ready = new ManualResetEventSlim();
@@ -672,9 +676,47 @@ public sealed unsafe partial class UiaTests(UiThreadFixture ui)
         return got?.Invoke();
     }
 
+    // Loads UIAutomationClient once per process, before the first helper starts its watchdog. A process's first element of a window
+    // loads, after the window's provider has answered, the client-side providers and the WPF assemblies under them
+    // (UIAutomationClientSideProviders, WindowsBase, PresentationCore, DirectWriteForwarder). On the Windows runner, whose disk had
+    // not read them yet, the first read of a process took 478 to 1,455 ms in seven processes, most of it in that load, and
+    // over 5 s in the six failed runs of Issue #1399, all in a process's first UIA test; the watchdog then ended a read that takes
+    // 63 to 86 ms once they are loaded. The desktop window's element loads the same assemblies, and another process owns that
+    // window, so the UI thread's loop need not run. The bound is not the watchdog's: in two failed runs the next test's read ran
+    // into its watchdog too, waiting on the same load, which then took over 11 s.
+    private static void LoadUiaClient()
+    {
+        if (_uiaClientLoaded)
+        {
+            return;
+        }
+
+        Exception? error = null;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                _ = AutomationElement.FromHandle((nint)GetDesktopWindow()).Current.ControlType;
+            }
+            catch (Exception exception)
+            {
+                error = exception;
+            }
+        })
+        {
+            IsBackground = true,
+        };
+        thread.SetApartmentState(ApartmentState.MTA);
+        thread.Start();
+        Assert.True(thread.Join(TimeSpan.FromSeconds(60)), "UIAutomationClient did not load within 60 s.");
+        Assert.Null(error);
+        _uiaClientLoaded = true;
+    }
+
     // Runs the read on a thread of its own while the UI thread runs the loop, which answers the client's messages.
     private static T ReadByUia<T>(Func<T> read)
     {
+        LoadUiaClient();
         T? result = default;
         Exception? error = null;
         using var done = new ManualResetEventSlim();

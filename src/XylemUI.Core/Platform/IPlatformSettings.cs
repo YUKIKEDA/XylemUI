@@ -55,6 +55,14 @@ internal interface IPlatformSettings
     KeyboardRepeat KeyboardRepeat { get; }
 
     /// <summary>
+    /// Gets how long the OS shows a notification (design §13.1, "The status and notification group", "Toast"): the default time of a
+    /// toast in a window. Windows' "Dismiss notifications after this amount of time" (<c>SPI_GETMESSAGEDURATION</c>). A host that
+    /// cannot read it gives <see cref="DefaultMessageDuration"/>. A toast reads it when it shows, so a change applies from the next
+    /// toast.
+    /// </summary>
+    TimeSpan MessageDuration { get; }
+
+    /// <summary>
     /// Gets a value indicating whether the OS hides the scroll bars until the content scrolls or the pointer moves over it, where
     /// it would otherwise show them always (design §13.1, "The scroll group"): Windows' <c>UISettings.AutoHideScrollBars</c>, false
     /// while "Always show scrollbars" is on. A host that cannot read it gives <see langword="true"/>, Windows' default.
@@ -67,4 +75,10 @@ internal interface IPlatformSettings
     /// <see langword="false"/>.
     /// </summary>
     bool PasswordRevealDisabled { get; }
+
+    /// <summary>
+    /// Gets the time a host that cannot read <see cref="MessageDuration"/> gives: 5 seconds, WinUI's when Windows' value cannot be
+    /// read (microsoft-ui-xaml <c>3f2cbed9</c>, <c>dxaml/xcp/dxaml/lib/ToolTipService_Partial.h</c>, line 19).
+    /// </summary>
+    static TimeSpan DefaultMessageDuration => TimeSpan.FromSeconds(5);
 }

@@ -221,6 +221,48 @@ public sealed partial class ElementsTests
         });
 
     /// <summary>
+    /// <c>Absolute</c> called again by an effect after the first frame moves the node at the next frame: the effect's write marks
+    /// the node and its parent for layout as a call in the root function does (Issue #1405, the first form of the Fluent avatar's
+    /// halo, whose theme effect set the sides from the theme's ring width).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A scene of a column of 100 x 80 with a padding of 10, holding a box of 32 x 32 and a halo whose effect reads a signal of
+    ///   the outset, 4, and calls <c>Absolute</c> with minus the outset on every side.
+    ///
+    /// Steps:
+    /// - Mount; read the halo's rectangle. Set the outset to 6; run a frame; read it again.
+    ///
+    /// Expected:
+    /// - (-4, -4), 108 x 88 at first; (-6, -6), 112 x 92 after the frame.
+    /// </remarks>
+    [Fact]
+    public void Absolute_SetAgainByAnEffect_MovesTheNodeAtTheNextFrame() =>
+        ui.Invoke(() =>
+        {
+            var scene = new Scene();
+            Signal<float> outset = Signal.Create(4f);
+            Element halo = default;
+            scene.Mount(() =>
+            {
+                halo = Box();
+                _ = Effect.Create(() =>
+                {
+                    float o = outset.Get();
+                    _ = halo.Absolute(-o, -o, -o, -o);
+                });
+                return Column(halo, Box().Width(32).Height(32)).Width(100).Height(80).Padding(10);
+            });
+            Rect first = scene.Tree.GetRect(halo.Node);
+
+            outset.Set(6);
+            scene.Frames.RunFrame();
+
+            Assert.Equal((new Rect(-4, -4, 108, 88), new Rect(-6, -6, 112, 92)), (first, scene.Tree.GetRect(halo.Node)));
+            scene.Dispose();
+        });
+
+    /// <summary>
     /// A side of <c>Absolute</c> that is not a finite number throws, naming the side, and leaves the node in its parent's layout.
     /// </summary>
     /// <remarks>

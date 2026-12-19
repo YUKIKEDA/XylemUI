@@ -138,6 +138,7 @@ public sealed class PngDecoderTests
     /// - Read it, measuring the bytes allocated on this thread.
     /// - The bytes are counted with GC.GetAllocatedBytesForCurrentThread, not PerformanceAssert: the check is a bound on what one
     ///   call allocates, not a steady state that allocates nothing.
+    /// - End a background GC in progress (<see cref="PerformanceAssert.EndBackgroundGc"/>) before the read is measured.
     ///
     /// Expected:
     /// - It reads, with the pixels of the image, and allocates less than 1 MB (inflating the 64 MB would need a buffer of it).
@@ -150,6 +151,7 @@ public sealed class PngDecoderTests
         var decoder = new PngDecoder();
         _ = decoder.TryDecode(TestPng.Valid(), 64, out _, out _);
 
+        PerformanceAssert.EndBackgroundGc();
         long before = GC.GetAllocatedBytesForCurrentThread();
         bool read = decoder.TryDecode(png, 64, out int width, out int height);
         long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
@@ -174,6 +176,7 @@ public sealed class PngDecoderTests
     ///   gray image of zeros (1.2 MB of rows, 4.8 MB of pixels) and the 2 x 1 image, measuring the bytes allocated by the last.
     /// - The bytes are counted with GC.GetAllocatedBytesForCurrentThread, not PerformanceAssert: the check is a bound on what one
     ///   call allocates, not a steady state that allocates nothing.
+    /// - End a background GC in progress (<see cref="PerformanceAssert.EndBackgroundGc"/>) before each read that is measured.
     ///
     /// Expected:
     /// - The large header returns <see langword="false"/> and allocates less than 1 MB.
@@ -189,10 +192,12 @@ public sealed class PngDecoderTests
         byte[] rows = new byte[1100 * 1101];
         byte[] gray = TestPng.File(TestPng.Header(1100, 1100, 8, 0), TestPng.Data(rows), TestPng.End());
 
+        PerformanceAssert.EndBackgroundGc();
         long before = GC.GetAllocatedBytesForCurrentThread();
         bool read = decoder.TryDecode(large, 4096, out _, out _);
         long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
         Assert.True(decoder.TryDecode(gray, 4096, out int width, out _));
+        PerformanceAssert.EndBackgroundGc();
         long afterLarge = GC.GetAllocatedBytesForCurrentThread();
         Assert.True(decoder.TryDecode(TestPng.Valid(), 64, out _, out _));
         long small = GC.GetAllocatedBytesForCurrentThread() - afterLarge;

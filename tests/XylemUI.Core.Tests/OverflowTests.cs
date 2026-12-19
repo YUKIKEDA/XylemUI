@@ -901,6 +901,366 @@ public sealed class OverflowTests(UiThreadFixture ui)
             Assert.Equal(2, state.HiddenCountValue);
         });
 
+    /// <summary>
+    /// Items of a lower priority are hidden first, and items of the same priority from the end, so the hidden items need not follow
+    /// each other (design §13.1, "The menu and toolbar group", "CommandBar"; question 1'b of PR #1327).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A window 200 wide; a row hiding from the end of 5 items of 50 and a button of 30; item 1 of priority -1, items 3 and 4 of
+    ///   priority 5, the others 0.
+    ///
+    /// Steps:
+    /// - Mount it; make the window 250 wide; then 230 wide.
+    ///
+    /// Expected:
+    /// - At 200, items 3 and 4 are placed first and then item 0; item 2 does not fit, so items 1 and 2 are hidden and the count is
+    ///   2. At 250 every item fits and the button is hidden. At 230 items 3, 4, 0, and 2 fit beside the button and only item 1,
+    ///   the lowest, is hidden.
+    /// </remarks>
+    [Fact]
+    public void Priority_HidesTheLowestFirst_AndTheEndAmongEqualOnes() =>
+        ui.Invoke(() =>
+        {
+            using var scene = new Scene();
+            var state = new OverflowState();
+            Element[] items = scene.MountRow(state, OverflowFrom.End, out Element button, wrap: (tree, row, made) =>
+            {
+                _ = made[1].OverflowPriority(-1);
+                _ = made[3].OverflowPriority(5);
+                _ = made[4].OverflowPriority(5);
+                return row;
+            });
+
+            Assert.Equal([1, 2], Hidden(scene, items, hidden: true));
+            Assert.Equal(2, state.HiddenCountValue);
+            float[] x = [scene.Tree.GetRect(items[0].Node).X, scene.Tree.GetRect(items[3].Node).X, scene.Tree.GetRect(items[4].Node).X];
+            Assert.Equal([0f, 50, 100], x);
+            Assert.Equal(150, scene.Tree.GetRect(button.Node).X);
+
+            scene.ResizeTo(250);
+            Assert.Empty(Hidden(scene, items, hidden: true));
+            Assert.True(scene.Tree.Nodes.GetRef(button.Node).HidesSubtree);
+
+            scene.ResizeTo(230);
+            Assert.Equal([1], Hidden(scene, items, hidden: true));
+            Assert.Equal(1, state.HiddenCountValue);
+        });
+
+    /// <summary>
+    /// A row that hides from the start places the items of the same priority from its end: the hidden ones are the first of the
+    /// lowest priorities (design §13.1, "The menu and toolbar group", "CommandBar").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A window 200 wide; a row hiding from the start of a button of 30 and 5 items of 50; item 1 of priority -1, items 3 and 4 of
+    ///   priority 5, the others 0.
+    ///
+    /// Steps:
+    /// - Mount it; read the items hidden and the count.
+    ///
+    /// Expected:
+    /// - Items 4 and 3 are placed first, then item 2, the last of priority 0; item 0 does not fit; items 0 and 1 are hidden, and the
+    ///   count is 2.
+    /// </remarks>
+    [Fact]
+    public void Priority_FromTheStart_PlacesEqualOnesFromTheEnd() =>
+        ui.Invoke(() =>
+        {
+            using var scene = new Scene();
+            var state = new OverflowState();
+            Element[] items = scene.MountRow(state, OverflowFrom.Start, out _, wrap: (tree, row, made) =>
+            {
+                _ = made[1].OverflowPriority(-1);
+                _ = made[3].OverflowPriority(5);
+                _ = made[4].OverflowPriority(5);
+                return row;
+            });
+
+            Assert.Equal([0, 1], Hidden(scene, items, hidden: true));
+            Assert.Equal(2, state.HiddenCountValue);
+        });
+
+    /// <summary>
+    /// A priority set after the first layout lays the row out again in the next frame (design §13.1, "The menu and toolbar group",
+    /// "CommandBar": the value stays with the node, and the box lays out again when it changes).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A window 200 wide; a row hiding from the end of 5 items of 50 and a button of 30, with no priority.
+    ///
+    /// Steps:
+    /// - Mount it; read the items hidden. Set item 0's priority to -1 and run the frame; read them again. Set it back to 0 and run
+    ///   the frame; read them.
+    ///
+    /// Expected:
+    /// - Items 3 and 4; then items 0 and 4, item 0 the lowest; then items 3 and 4 again.
+    /// </remarks>
+    [Fact]
+    public void Priority_SetAfterTheLayout_LaysTheRowOutAgain() =>
+        ui.Invoke(() =>
+        {
+            using var scene = new Scene();
+            var state = new OverflowState();
+            Element[] items = scene.MountRow(state, OverflowFrom.End, out _);
+            int[] first = Hidden(scene, items, hidden: true);
+
+            scene.Tree.SetOverflowPriority(items[0].Node, -1);
+            scene.Frame();
+            int[] lowered = Hidden(scene, items, hidden: true);
+            scene.Tree.SetOverflowPriority(items[0].Node, 0);
+            scene.Frame();
+
+            Assert.Equal([3, 4], first);
+            Assert.Equal([0, 4], lowered);
+            Assert.Equal([3, 4], Hidden(scene, items, hidden: true));
+        });
+
+    /// <summary>
+    /// An item's state moved to another node reads that node's value and no longer the first's; a state whose node is removed reads
+    /// shown (design §13.1, "The menu and toolbar group", "CommandBar"; the state is written after the node leaves its box).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A window 200 wide; a row hiding from the end of 5 items of 50 and a button of 30; a state on item 4, another on item 3.
+    ///
+    /// Steps:
+    /// - Mount it; attach item 4's state to item 0; make the window 300 wide, then 200; read it. Remove item 3 and run the frame;
+    ///   read the second state.
+    ///
+    /// Expected:
+    /// - Item 4's state reads hidden at first, shown once moved to item 0, and still shown at 200, where item 4 is hidden. The second
+    ///   reads hidden, then shown after item 3 is removed.
+    /// </remarks>
+    [Fact]
+    public void ItemState_MovedToAnotherNode_OrWhoseNodeIsRemoved_ReadsShown() =>
+        ui.Invoke(() =>
+        {
+            using var scene = new Scene();
+            var state = new OverflowState();
+            var moved = new OverflowItemState();
+            var removed = new OverflowItemState();
+            Element[] items = scene.MountRow(state, OverflowFrom.End, out _, wrap: (tree, row, made) =>
+            {
+                _ = made[4].OverflowItem(moved);
+                _ = made[3].OverflowItem(removed);
+                return row;
+            });
+            bool before = moved.IsHidden.Get();
+            bool removedBefore = removed.IsHidden.Get();
+
+            UiTree tree = scene.Tree;
+            UiTree.Current = tree;
+            try
+            {
+                _ = items[0].OverflowItem(moved);
+            }
+            finally
+            {
+                UiTree.Current = null;
+            }
+
+            bool afterMove = moved.IsHidden.Get();
+            scene.ResizeTo(300);
+            scene.ResizeTo(200);
+            bool fourthHidden = tree.Nodes.GetRef(items[4].Node).HidesSubtree;
+
+            tree.Remove(items[3].Node);
+            scene.Frame();
+
+            Assert.Equal((true, false, false, true), (before, afterMove, moved.IsHidden.Get(), fourthHidden));
+            Assert.Equal((true, false), (removedBefore, removed.IsHidden.Get()));
+        });
+
+    /// <summary>
+    /// A button kept with OverflowKeep stays shown while every item fits, and takes its room first when they do not (design §13.1,
+    /// "The menu and toolbar group", "CommandBar": the "More" button of a bar with secondary items).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A window 300 wide; a row hiding from the end of 5 items of 50 and a button of 30, the button kept.
+    ///
+    /// Steps:
+    /// - Mount it; make the window 250 wide.
+    ///
+    /// Expected:
+    /// - At 300 every item and the button are shown, the button at 250, and the count is 0. At 250 the button takes 30, items 1 to 4
+    ///   fit beside it, and item 5 is hidden.
+    /// </remarks>
+    [Fact]
+    public void KeptButton_StaysShown_WhileEveryItemFits() =>
+        ui.Invoke(() =>
+        {
+            using var scene = new Scene(300);
+            var state = new OverflowState();
+            Element[] items = scene.MountRow(state, OverflowFrom.End, out Element button);
+            scene.Tree.SetOverflowKeep(button.Node, true);
+            scene.Frames.RunFrame();
+
+            Assert.Empty(Hidden(scene, items, hidden: true));
+            Assert.Equal(250, scene.Tree.GetRect(button.Node).X);
+            Assert.Equal(0, state.HiddenCountValue);
+
+            scene.ResizeTo(250);
+            Assert.Equal([4], Hidden(scene, items, hidden: true));
+            Assert.False(scene.Tree.Nodes.GetRef(button.Node).HidesSubtree);
+        });
+
+    /// <summary>
+    /// A separator shows only between two items shown, and takes room only then, and the hidden count leaves the separators out
+    /// (design §13.1, "The menu and toolbar group", "CommandBar": a separator is hidden with the items beside it, and at the ends).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A window 300 wide; a row hiding from the end of 5 items of 50 and a button of 30, item 2 a separator and item 0 one too.
+    ///
+    /// Steps:
+    /// - Mount it; make the window 180 wide; then 130 wide.
+    ///
+    /// Expected:
+    /// - At 300, item 0, at the start, is hidden, and the others are shown; the count is 0, as a separator is not counted. At 180
+    ///   the items do not all fit: item 1, the separator, and item 3 take 150 beside the button's 30, and item 4 does not fit; items
+    ///   0 and 4 are hidden, and the count is 1. At 130 only item 1 fits beside the button, and the separator after it, with no item
+    ///   after it shown, is hidden too; the count is 2.
+    /// </remarks>
+    [Fact]
+    public void Separator_ShowsOnlyBetweenTwoItemsShown() =>
+        ui.Invoke(() =>
+        {
+            using var scene = new Scene(300);
+            var state = new OverflowState();
+            Element[] items = scene.MountRow(state, OverflowFrom.End, out _);
+            scene.Tree.SetOverflowSeparator(items[0].Node);
+            scene.Tree.SetOverflowSeparator(items[2].Node);
+            scene.Frames.RunFrame();
+            Assert.Equal([0], Hidden(scene, items, hidden: true));
+            Assert.Equal(0, state.HiddenCountValue);
+
+            scene.ResizeTo(180);
+            Assert.Equal([0, 4], Hidden(scene, items, hidden: true));
+            Assert.Equal(1, state.HiddenCountValue);
+
+            scene.ResizeTo(130);
+            Assert.Equal([0, 2, 3, 4], Hidden(scene, items, hidden: true));
+            Assert.Equal(2, state.HiddenCountValue);
+        });
+
+    /// <summary>
+    /// An item's state says whether the layout hid it: written after the layout that hid or showed it, when it is attached, and
+    /// after the item leaves the box (design §13.1, "The menu and toolbar group", "CommandBar").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A window 200 wide; a row hiding from the end of 5 items of 50 and a button of 30, a state on items 3 and 4, an effect that
+    ///   counts the writes it reads of item 4's.
+    ///
+    /// Steps:
+    /// - Mount it; attach a third state to item 0; make the window 300 wide; then 200 wide; then 210 wide; then move item 4 out of the
+    ///   row while it is hidden and run a frame.
+    ///
+    /// Expected:
+    /// - At 200, the two states read hidden, and the third, attached to a shown item, reads shown. At 300 both read shown, and at 200
+    ///   hidden again; at 210 nothing changes and the effect does not run. Moved out, item 4's state reads shown.
+    /// </remarks>
+    [Fact]
+    public void ItemState_TellsWhetherTheLayoutHidTheItem() =>
+        ui.Invoke(() =>
+        {
+            using var scene = new Scene();
+            var state = new OverflowState();
+            var third = new OverflowItemState();
+            var fourth = new OverflowItemState();
+            var first = new OverflowItemState();
+            int runs = 0;
+            Element[] items = scene.MountRow(
+                state,
+                OverflowFrom.End,
+                out _,
+                watch: () =>
+                    Effect.Create(() =>
+                    {
+                        _ = fourth.IsHidden.Get();
+                        runs++;
+                    }),
+                wrap: (tree, row, made) =>
+                {
+                    _ = made[3].OverflowItem(third);
+                    _ = made[4].OverflowItem(fourth);
+                    return row;
+                }
+            );
+            Assert.True(third.IsHidden.Get());
+            Assert.True(fourth.IsHidden.Get());
+
+            UiTree tree = scene.Tree;
+            UiTree.Current = tree;
+            try
+            {
+                _ = items[0].OverflowItem(first);
+            }
+            finally
+            {
+                UiTree.Current = null;
+            }
+
+            Assert.False(first.IsHidden.Get());
+
+            scene.ResizeTo(300);
+            Assert.False(third.IsHidden.Get());
+            Assert.False(fourth.IsHidden.Get());
+            scene.ResizeTo(200);
+            Assert.True(fourth.IsHidden.Get());
+            int before = runs;
+            scene.ResizeTo(210);
+            Assert.Equal(before, runs);
+
+            NodeHandle row = tree.Nodes.GetRef(items[4].Node).Parent;
+            tree.DetachAfter(row, items[3].Node, items[4].Node);
+            tree.AppendChild(scene.Root, items[4].Node);
+            scene.Frame();
+            Assert.False(fourth.IsHidden.Get());
+        });
+
+    /// <summary>
+    /// With priorities and separators, a frame that hides or shows items allocates nothing (design §13.1, "The menu and toolbar
+    /// group", "CommandBar": the items to hide are chosen in the layout's pass with a fixed working space).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A window 200 wide; a row hiding from the end of 5 items of 50 and a button of 30, item 2 a separator, item 1 of priority -1,
+    ///   a state on each item; warmed up with 20 resizes.
+    ///
+    /// Steps:
+    /// - 1,000 iterations in the windows of <c>PerformanceAssert.DoesNotAllocate</c>: make the window 200 or 300 wide in turn.
+    ///
+    /// Expected:
+    /// - 0 bytes in every window.
+    /// </remarks>
+    [Fact]
+    public void Priority_Resize_AllocatesNothing() =>
+        ui.Invoke(() =>
+        {
+            using var scene = new Scene();
+            var state = new OverflowState();
+            Element[] items = scene.MountRow(state, OverflowFrom.End, out _, wrap: (tree, row, made) =>
+            {
+                _ = made[1].OverflowPriority(-1);
+                for (int i = 0; i < made.Length; i++)
+                {
+                    _ = made[i].OverflowItem(new OverflowItemState());
+                }
+
+                return row;
+            });
+            scene.Tree.SetOverflowSeparator(items[2].Node);
+            for (int i = 0; i < 20; i++)
+            {
+                scene.ResizeTo(200 + ((i & 1) * 100));
+            }
+
+            _ = PerformanceAssert.DoesNotAllocate(1_000, i => scene.ResizeTo(200 + ((i & 1) * 100)));
+        });
+
     // The indices of the items whose subtree is hidden, or shown.
     private static int[] Hidden(Scene scene, Element[] items, bool hidden) =>
         [.. Enumerable.Range(0, items.Length).Where(i => scene.Tree.Nodes.GetRef(items[i].Node).HidesSubtree == hidden)];

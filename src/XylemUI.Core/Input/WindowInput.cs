@@ -724,10 +724,12 @@ internal sealed partial class WindowInput
     }
 
     // Takes the window's capture for the mouse, which a release gives back (ReleaseOsCapture). Win32 captures a touch and a pen in
-    // contact to the window by itself; only the mouse asks.
+    // contact to the window by itself; only the mouse asks. A press that comes while the window still holds the capture asks
+    // nothing again: its node gave the capture up (PointerEvent.Capture(null)) with a button still down, and the window's capture
+    // is taken once and released once.
     private void TakeOsCapture(PointerState pointer)
     {
-        if (pointer.Type == PointerType.Mouse)
+        if (pointer.Type == PointerType.Mouse && !pointer.OsCaptured)
         {
             _platform.Capture();
             pointer.OsCaptured = true;
@@ -1077,15 +1079,15 @@ internal sealed partial class WindowInput
                 }
             }
 
+            if (kind == PointerEventKind.Wheel)
+            {
+                BubbleWheel(target, start, end, input);
+                return;
+            }
+
             for (int i = start; i < end && !_stopped; i++)
             {
                 Invoke(kind, EventPhase.Bubble, target, _route[i], input, fromKey);
-
-                // After the node's own handlers, which can stop the wheel before it scrolls anything.
-                if (kind == PointerEventKind.Wheel && !_stopped && Scroll(_route[i], input))
-                {
-                    _stopped = true;
-                }
 
                 // A touch's or a pen's drag turns into a scroll the same way, after the container's handlers (row I1b), and so does a
                 // touchpad's pan (row I1c).
@@ -1103,6 +1105,36 @@ internal sealed partial class WindowInput
         {
             _routeCount = start;
             _stopped = stopped;
+        }
+    }
+
+    // The bubble phase of a wheel (design §3.4.1, "軸ごとに渡す"): after a node's own handlers, which can stop the wheel before it
+    // scrolls anything, a scroll container on the route uses the amount of each axis it moved along, and the wheel goes on outward
+    // with the rest, which the handlers outside read as their WheelDelta; it stops once no amount is left. The input is a copy, so
+    // that the route's other kinds do not copy theirs.
+    private void BubbleWheel(NodeHandle target, int start, int end, PointerInput input)
+    {
+        for (int i = start; i < end && !_stopped; i++)
+        {
+            Invoke(PointerEventKind.Wheel, EventPhase.Bubble, target, _route[i], input);
+            if (_stopped)
+            {
+                return;
+            }
+
+            Vector2 left = Scroll(_route[i], input);
+            if (left == input.Delta)
+            {
+                continue;
+            }
+
+            if (left == Vector2.Zero)
+            {
+                _stopped = true;
+                return;
+            }
+
+            input = input with { Delta = left };
         }
     }
 
@@ -1369,13 +1401,16 @@ internal sealed partial class WindowInput
 
     // A wheel's scrolling of a scroll container on the route (design §3.4.1): the axes whose overflow is Scroll take the amount, a
     // mouse's vertical wheel with Shift held going across (Flutter's and Avalonia's scrollers); the position is kept in the range
-    // the last layout gave. Returns whether the position changed: then the wheel stops here; otherwise it goes on to the scroll
-    // containers outside (scroll chaining). A container without a state gets one the first time it scrolls.
-    private bool Scroll(NodeHandle node, in PointerInput input)
+    // the last layout gave. Returns the amount the container leaves: the input's, with the axes it moved along used up (row B4's
+    // round 2, question 8). An axis at its end, or one the container does not scroll along, goes on to the scroll containers
+    // outside (scroll chaining), as WinUI's ScrollPresenter chains each axis on its own. A container without a state gets one the
+    // first time it scrolls.
+    private Vector2 Scroll(NodeHandle node, in PointerInput input)
     {
+        Vector2 delta = input.Delta;
         if (!_tree.Nodes.IsAlive(node))
         {
-            return false;
+            return delta;
         }
 
         ref readonly LayoutStyle style = ref _tree.Nodes.GetRef(node).Layout.Style;
@@ -1383,19 +1418,18 @@ internal sealed partial class WindowInput
         bool vertical = style.OverflowY == Overflow.Scroll;
         if (!horizontal && !vertical)
         {
-            return false;
+            return delta;
         }
 
         // A fling of the container stops first, as Flutter's pointerScroll goes idle (row I1b).
         StopFling(node);
 
-        Vector2 delta = input.Delta;
-        if (input.PointerType == PointerType.Mouse && (input.Modifiers & KeyModifiers.Shift) != 0 && delta.X == 0)
-        {
-            delta = new Vector2(delta.Y, 0);
-        }
+        bool across = input.PointerType == PointerType.Mouse && (input.Modifiers & KeyModifiers.Shift) != 0 && delta.X == 0;
+        Vector2 asked = across ? new Vector2(delta.Y, 0) : delta;
+        Vector2 moved = MoveBy(node, new Vector2(horizontal ? asked.X : 0, vertical ? asked.Y : 0), ScrollSource.Wheel);
 
-        return ScrollBy(node, new Vector2(horizontal ? delta.X : 0, vertical ? delta.Y : 0), ScrollSource.Wheel);
+        // Across, the vertical amount is the one the horizontal move used.
+        return across ? new Vector2(delta.X, moved.X != 0 ? 0 : delta.Y) : new Vector2(moved.X != 0 ? 0 : delta.X, moved.Y != 0 ? 0 : delta.Y);
     }
 
     /// <summary>
@@ -1553,7 +1587,10 @@ internal sealed partial class WindowInput
     // Moves a container's position by delta, kept in the range the last layout gave; a container without a state gets one the
     // first time it scrolls, and the state tells what moved it. Returns whether the position changed. The state is looked up once:
     // looking it up for the position, the range, and the write each made a wheel 0.02 µs longer than main's (PR for Issue #359).
-    private bool ScrollBy(NodeHandle node, Vector2 delta, ScrollSource source)
+    private bool ScrollBy(NodeHandle node, Vector2 delta, ScrollSource source) => MoveBy(node, delta, source) != Vector2.Zero;
+
+    // Moves a container's position as ScrollBy does, and returns how far it moved on each axis.
+    private Vector2 MoveBy(NodeHandle node, Vector2 delta, ScrollSource source)
     {
         ScrollState? state = _tree.ScrollStateOf(node);
         Vector2 current = state?.OffsetValue ?? Vector2.Zero;
@@ -1561,12 +1598,12 @@ internal sealed partial class WindowInput
         Vector2 next = Vector2.Clamp(current + delta, Vector2.Zero, max);
         if (next == current)
         {
-            return false;
+            return Vector2.Zero;
         }
 
         // A pending reveal inside the container yields to the scroll that moves it (design §7, "Bring into view").
         _tree.Focus.YieldReveal(node);
-        return (state ?? _tree.ScrollStateFor(node)).SetOffset(next, source);
+        return (state ?? _tree.ScrollStateFor(node)).SetOffset(next, source) ? next - current : Vector2.Zero;
     }
 
     // The node the last display list puts at the position, or its nearest ancestor that is not disabled: a disabled node still takes

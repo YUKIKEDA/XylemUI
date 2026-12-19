@@ -152,8 +152,9 @@ public static partial class Fluent
 
         public TabStripOptions<T> Options { get; }
 
-        // The root clips the backdrop along the strip.
-        public static Element Clip(Element root) => root.Overflow(Overflow.Hidden, Overflow.Visible);
+        // The root clips the backdrop along the strip. It clips and does not scroll (Overflow.Clip), so that it is no scroll viewer in
+        // the accessibility tree; its least width of 0 is the one a box that scrolls would have.
+        public static Element Clip(Element root) => root.Overflow(Overflow.Clip, Overflow.Visible).MinWidth(0);
 
         // A tab: the label beside its close button, over the selected tab's outline and curves, its piece of the strip's line, and
         // its separator.
@@ -161,7 +162,9 @@ public static partial class Fluent
         {
             TKey k = _key(look.Item.Get());
             Element label = _label(look);
-            Element content = Row(label).AlignItems(AlignItems.Center).Overflow(Overflow.Hidden, Overflow.Visible);
+
+            // The label's box clips and does not scroll, so that it is no scroll viewer and the tab takes its name from the label.
+            Element content = Row(label).AlignItems(AlignItems.Center).Overflow(Overflow.Clip, Overflow.Visible).MinWidth(0);
             Element outline = Box().Absolute(0, 0, 0, DocumentTabSizes.Foot + 1).HitTestVisible(false);
             DocumentTabFoot start = FootPart(true);
             DocumentTabFoot end = FootPart(false);
@@ -218,7 +221,7 @@ public static partial class Fluent
             Element stroke = Box().Absolute(center - Size, -Size).Width(2 * Size).Height(2 * Size).CornerRadius(Size);
             _ = fill.Border(Fill, default(Color));
             _ = stroke.Border(1, default(Color));
-            Element foot = Row(fill, stroke).Width(Size).Height(Size).Overflow(Overflow.Hidden, Overflow.Hidden).HitTestVisible(false);
+            Element foot = Row(fill, stroke).Width(Size).Height(Size).Overflow(Overflow.Clip, Overflow.Clip).HitTestVisible(false);
             _ = start ? foot.Absolute(-DocumentTabSizes.Foot, null, null, 0) : foot.Absolute(null, null, -DocumentTabSizes.Foot, 0);
             return new DocumentTabFoot(foot, fill, stroke);
         }

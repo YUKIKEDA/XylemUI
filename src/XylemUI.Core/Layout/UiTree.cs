@@ -15,6 +15,9 @@ internal sealed partial class UiTree
 {
     private readonly Comparison<LayoutRequest> _shallowestFirst;
     private readonly List<LayoutRequest> _deferred = [];
+
+    // The columns of the tables whose cells are in the tree (VirtualColumns), in the order they came.
+    private readonly List<VirtualColumns> _columns = [];
     private List<LayoutRequest> _layoutRoots = [];
     private List<LayoutRequest> _layoutRootsSpare = [];
     private List<NodeHandle> _paintUpdates = [];
@@ -171,6 +174,12 @@ internal sealed partial class UiTree
     /// core sets it when it connects and when the OS's settings change it; <see cref="XylemUI.KeyboardRepeat.Default"/> before.
     /// </summary>
     internal KeyboardRepeat KeyboardRepeat { get; set; } = KeyboardRepeat.Default;
+
+    /// <summary>
+    /// Gets or sets how long the OS shows a notification, which a toast reads when it shows (design §13.1, "Toast"): the window core
+    /// sets it when it connects and when the OS's settings change it; <see cref="IPlatformSettings.DefaultMessageDuration"/> before.
+    /// </summary>
+    internal TimeSpan MessageDuration { get; set; } = IPlatformSettings.DefaultMessageDuration;
 
     /// <summary>
     /// Gets whether the OS hides the scroll bars (design §13.1, "The scroll group"), which a scroll bar that follows the OS reads:
@@ -928,7 +937,7 @@ internal sealed partial class UiTree
     /// </summary>
     internal void PublishLayoutValues()
     {
-        if (_scrollStates.Count == 0 && _layoutSizeStates.Count == 0)
+        if (_scrollStates.Count == 0 && _layoutSizeStates.Count == 0 && _columns.Count == 0)
         {
             return;
         }
@@ -962,12 +971,31 @@ internal sealed partial class UiTree
             {
                 pair.Value.NotePosition();
             }
+
+            // The widest content of the columns of a table's rows (design §13.1, "列の仮想化").
+            foreach (VirtualColumns columns in _columns)
+            {
+                columns.PublishRowsStart();
+                columns.PublishMeasured();
+            }
         }
         finally
         {
             ReactiveRuntime.ExitBatch();
         }
     }
+
+    /// <summary>
+    /// Takes in the columns of a table whose cells are in the tree, whose widest content is written after each layout.
+    /// </summary>
+    /// <param name="columns">The columns.</param>
+    internal void AddColumns(VirtualColumns columns) => _columns.Add(columns);
+
+    /// <summary>
+    /// Lets go of the columns of a table whose scope ended.
+    /// </summary>
+    /// <param name="columns">The columns.</param>
+    internal void RemoveColumns(VirtualColumns columns) => _ = _columns.Remove(columns);
 
     // Writes the size of a laid-out node's border box to its state.
     private void PublishLayoutSize(NodeHandle node, LayoutSizeState state)
@@ -3063,19 +3091,25 @@ internal sealed partial class UiTree
     private NodeVisual VisualOf(NodeHandle node) => Nodes.GetRef(node).Visual ??= new NodeVisual();
 
     /// <summary>
-    /// Sets how far a <c>Show</c>'s part is in, and where it is when wholly out (design §2.14); a change marks the node to be drawn
-    /// again, with no layout.
+    /// Sets how far a <c>Show</c>'s part is in, and where and how large it is when wholly out (design §2.14, "Extending
+    /// ShowMotion"); a change marks the node to be drawn again, with no layout.
     /// </summary>
     /// <param name="node">The part's root node.</param>
     /// <param name="presence">How far it is in, 0 to 1.</param>
-    /// <param name="offset">Where it is when wholly out, in logical pixels.</param>
-    internal void SetPresence(NodeHandle node, float presence, Vector2 offset)
+    /// <param name="motion">The motion that moves it, for its offset and its scale; <see langword="null"/> for neither.</param>
+    /// <param name="flip">The signs the offset is multiplied by on each axis: -1 on an axis a popup's placement flipped.</param>
+    internal void SetPresence(NodeHandle node, float presence, ShowMotion? motion, Vector2 flip)
     {
         NodeVisual visual = VisualOf(node);
-        if (visual.Presence != presence || visual.PresenceOffset != offset)
+        Vector2 offset = motion is null ? Vector2.Zero : motion.Offset * flip;
+        bool bySize = motion is { OffsetBySize: true };
+        float scale = motion?.OutScale ?? 1;
+        if (visual.Presence != presence || visual.PresenceOffset != offset || visual.PresenceBySize != bySize || visual.PresenceScale != scale)
         {
             visual.Presence = presence;
             visual.PresenceOffset = offset;
+            visual.PresenceBySize = bySize;
+            visual.PresenceScale = scale;
             Invalidation.Invalidate(this, node, ChangeKind.Color);
         }
     }
@@ -3331,6 +3365,11 @@ internal sealed partial class UiTree
         ref UiNode n = ref Nodes.GetRef(node);
         n.Parent = default;
         n.NextSibling = default;
+        if (n.OverflowHidden && n.HasOverflowEntry)
+        {
+            NoteOverflowItemLeft(node);
+        }
+
         n.OverflowHidden = false;
         Actions.LinkChanged(node);
     }
