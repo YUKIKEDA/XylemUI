@@ -23,9 +23,12 @@ public sealed partial class UiaTests
     ///
     /// Steps:
     /// - On the client's thread, read the back button's control type, name, and whether it is enabled, and the control types and
-    ///   names of the buttons, and listen to UIA's focus events. A focus change is an event for another element than the one
-    ///   UIA reported the focus on last: AccessKit raises the focus again for the same element when the window takes the
-    ///   keyboard focus (a WM_KILLFOCUS and a WM_SETFOCUS on the window after Next had the focus gave a second event for Next).
+    ///   names of the buttons, and listen to UIA's focus events. A focus change is an event of the window's provider (framework
+    ///   XylemUI) for another element than the one UIA reported the focus on last. AccessKit raises the focus again for the
+    ///   same element when the window takes the keyboard focus (a WM_KILLFOCUS and a WM_SETFOCUS on the window after Next had
+    ///   the focus gave a second event for Next). On CI's Windows runner, UIA also reported Next once more after the invoke on an
+    ///   element of no framework, not of the window's provider (the comment at FirstChange). The handler hears every window,
+    ///   so an event of another window is no change either.
     /// - Focus Next by UIA and wait for its focus change: UIA's SetFocus returns before the window's thread moves the focus, and
     ///   UIA first reports the window, which takes the system's focus.
     /// - Invoke Next; take the first focus change after it, and those of the next 500 ms, while the page 1 goes out; read the
@@ -70,7 +73,7 @@ public sealed partial class UiaTests
 
                 // Every focus event UIA reports, in order, with its element's runtime ID: a focus on the window while a page leaves
                 // would be one too.
-                using var events = new BlockingCollection<(string Name, string Id)>();
+                using var events = new BlockingCollection<(string Name, string Id, string Framework)>();
 
                 // What UIA reported, for the message of a failure: each event's element and the steps, in ms from the start.
                 var log = new ConcurrentQueue<string>();
@@ -79,13 +82,17 @@ public sealed partial class UiaTests
                 var onFocus = new AutomationFocusChangedEventHandler(
                     (sender, _) =>
                     {
-                        (string Name, string Id) focus = ("?", "?");
+                        (string Name, string Id, string Framework) focus = ("?", "?", "?");
                         if (sender is AutomationElement element)
                         {
-                            AutomationElement.AutomationElementInformation current = element.Current;
-                            focus = (current.Name, string.Join(".", element.GetRuntimeId()));
+                            AutomationElement.AutomationElementInformation cached = element.Cached;
+                            focus = (
+                                cached.Name,
+                                string.Join(".", (int[])element.GetCachedPropertyValue(AutomationElement.RuntimeIdProperty)),
+                                cached.FrameworkId
+                            );
                             Note(
-                                $"focus event: {focus.Name} | id {focus.Id} | {current.ControlType.ProgrammaticName} | framework {current.FrameworkId} | class {current.ClassName} | hwnd {current.NativeWindowHandle}"
+                                $"focus event: {focus.Name} | id {focus.Id} | {cached.ControlType.ProgrammaticName} | framework {cached.FrameworkId}"
                             );
                         }
                         else
@@ -98,15 +105,27 @@ public sealed partial class UiaTests
                 );
 
                 // The element UIA reported the focus on last, and the first focus change from it after a step; none within 4 s, as
-                // each read has 5 s of its loop's watchdog. An event for the element that has the focus is no change: AccessKit
-                // raises the focus again when the window takes the keyboard focus (a WM_KILLFOCUS and a WM_SETFOCUS on the window
-                // raised a second event for Next, of the same runtime ID, with no update of the tree).
+                // each read has 5 s of its loop's watchdog. Two kinds of event are no change:
+                // - One for the element that has the focus: AccessKit raises the focus again when the window takes the keyboard
+                //   focus (a WM_KILLFOCUS and a WM_SETFOCUS on the window raised a second event for Next, of the same runtime ID,
+                //   with no update of the tree).
+                // - One of an element that the window's provider does not make, whose framework is not XylemUI's. On the Windows
+                //   runner of CI (run 50476723979), UIA reported Next once more 18 ms after the invoke, before page 2's button, on
+                //   an element of runtime ID 42.<hwnd>.4.4 with no framework, not AccessKit's 42.<hwnd>.4.0.6.0.0 of framework
+                //   XylemUI. Its likely source is Windows' bridge to MSAA clients: AccessKit answers WM_GETOBJECT for OBJID_CLIENT
+                //   with UiaReturnRawElementProvider, which shows the tree to MSAA clients and raises a WinEvent for each focus
+                //   event. It was not seen in local runs.
+                // - One of another window: the handler hears the whole desktop, and the windows of other processes' tests too (a
+                //   test of persons in another process gave the focus to "Available" and "Away" during a local run).
+                string windowId = "42." + hwnd.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                bool Ours((string Name, string Id, string Framework) focus) =>
+                    focus.Framework == "XylemUI" && (focus.Id == windowId || focus.Id.StartsWith(windowId + ".", StringComparison.Ordinal));
                 string focusedId = string.Empty;
                 string FirstChange()
                 {
-                    while (events.TryTake(out (string Name, string Id) focus, TimeSpan.FromSeconds(4)))
+                    while (events.TryTake(out (string Name, string Id, string Framework) focus, TimeSpan.FromSeconds(4)))
                     {
-                        if (focus.Id != focusedId)
+                        if (Ours(focus) && focus.Id != focusedId)
                         {
                             Note($"taken as a change from {focusedId}: {focus.Name}");
                             focusedId = focus.Id;
@@ -141,7 +160,19 @@ public sealed partial class UiaTests
                     }
 
                     string[] described = [Describe("戻る"), Describe("Button of page 1"), Describe("Next")];
-                    Automation.AddAutomationFocusChangedEventHandler(onFocus);
+
+                    // The event brings the properties read, so that the handler calls nothing back while the handler is taken
+                    // away: a handler that read them from the element made the removal outrun its loop's watchdog in 3 of 30 runs.
+                    var cache = new CacheRequest();
+                    cache.Add(AutomationElement.NameProperty);
+                    cache.Add(AutomationElement.ControlTypeProperty);
+                    cache.Add(AutomationElement.FrameworkIdProperty);
+                    cache.Add(AutomationElement.RuntimeIdProperty);
+                    using (cache.Activate())
+                    {
+                        Automation.AddAutomationFocusChangedEventHandler(onFocus);
+                    }
+
                     return described;
                 });
                 try
@@ -155,9 +186,9 @@ public sealed partial class UiaTests
 
                         // The page 1 takes 150 ms and more to go out; the focus stays where it landed.
                         var later = new List<string>();
-                        while (events.TryTake(out (string Name, string Id) focus, TimeSpan.FromMilliseconds(500)))
+                        while (events.TryTake(out (string Name, string Id, string Framework) focus, TimeSpan.FromMilliseconds(500)))
                         {
-                            if (focus.Id != focusedId)
+                            if (Ours(focus) && focus.Id != focusedId)
                             {
                                 later.Add(focus.Name);
                             }
@@ -192,11 +223,32 @@ public sealed partial class UiaTests
                 }
                 finally
                 {
-                    _ = ReadByUia(() =>
+                    // UIA's removal of a handler waits for the events it is handing out: it outran one loop's watchdog of 5 s in 1
+                    // of 30 local runs while other processes' tests ran windows. The loop runs, one watchdog after another, for up
+                    // to 30 s, until the client's thread has taken the handler away.
+                    var removed = new ManualResetEventSlim();
+                    var removal = new Thread(() =>
                     {
                         Automation.RemoveAutomationFocusChangedEventHandler(onFocus);
-                        return true;
-                    });
+                        removed.Set();
+                        XylemUI.Platform.Windows.Win32MessageLoop.Wake();
+                    })
+                    {
+                        IsBackground = true,
+                    };
+                    removal.SetApartmentState(ApartmentState.MTA);
+                    var removing = System.Diagnostics.Stopwatch.StartNew();
+                    removal.Start();
+                    for (int i = 0; i < 6 && !removed.IsSet; i++)
+                    {
+                        using var watchdog = new LoopWatchdog();
+                        LoopTestHelpers.RunLoop(watchdog, () => removed.IsSet, () => { });
+                    }
+
+                    output?.WriteLine($"the handler taken away in {removing.ElapsedMilliseconds} ms");
+                    Assert.True(removed.IsSet, "UIA did not take the focus handler away within 30 s.");
+                    removal.Join();
+                    removed.Dispose();
                 }
             }
             finally
