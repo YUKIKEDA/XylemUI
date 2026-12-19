@@ -52,6 +52,11 @@ public sealed class ScrollState : IScrollable
     internal NodeHandle Node { get; private set; }
 
     /// <summary>
+    /// Gets a value indicating whether a layout wrote the state's range since it was attached.
+    /// </summary>
+    internal bool HasRange => _hasRange;
+
+    /// <summary>
     /// Gets the scroll position without reading it as a signal, for the layout and the draw stage.
     /// </summary>
     internal Vector2 OffsetValue => _offset.Peek();
@@ -102,6 +107,45 @@ public sealed class ScrollState : IScrollable
         {
             YieldReveal();
         }
+    }
+
+    /// <summary>
+    /// Moves a snapping container by a scroll bar's arrow or track step: to the next border in the step's direction on each axis it
+    /// moves on (design §3.4.1, "スナップ", question 56). Does nothing to a container that does not snap.
+    /// </summary>
+    /// <param name="delta">The step.</param>
+    /// <param name="source">What moved it.</param>
+    /// <returns><see langword="true"/> when the container snaps, moved or not; <see langword="false"/> for one that does not, which
+    /// the caller moves by the step itself.</returns>
+    [UiThreadOnly]
+    internal bool TrySnapStep(Vector2 delta, ScrollSource source)
+    {
+        if (Tree?.SnapOf(Node) is not { } snap)
+        {
+            return false;
+        }
+
+        Vector2 offset = _offset.Peek();
+        MoveTo(snap.Step(offset, delta, _maxOffset.Peek(), _viewport.Peek()), source);
+        return true;
+    }
+
+    /// <summary>
+    /// Moves a snapping container to the nearer border on an axis, as a scroll bar does when its thumb is released (design §3.4.1,
+    /// "スナップ", question 56). Does nothing to a container that does not snap.
+    /// </summary>
+    /// <param name="vertical">Whether the axis is the vertical one.</param>
+    /// <param name="source">What moved it.</param>
+    [UiThreadOnly]
+    internal void SnapNearest(bool vertical, ScrollSource source)
+    {
+        if (Tree?.SnapOf(Node) is not { } snap)
+        {
+            return;
+        }
+
+        Vector2 offset = _offset.Peek();
+        MoveTo(snap.NearestOf(offset, !vertical, vertical, _maxOffset.Peek(), _viewport.Peek()), source);
     }
 
     /// <summary>

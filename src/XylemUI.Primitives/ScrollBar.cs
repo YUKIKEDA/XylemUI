@@ -654,6 +654,12 @@ public static partial class Primitive
 
         private void EndPress()
         {
+            // A snapping container's thumb goes to the nearer border when it is let go (design §3.4.1, "スナップ").
+            if (_press == Press.Thumb && _scrollable is ScrollState state)
+            {
+                state.SnapNearest(_vertical, ScrollSource.ScrollBar);
+            }
+
             (_press, _input) = (Press.None, null);
             if (_ticking)
             {
@@ -697,6 +703,16 @@ public static partial class Primitive
                 Press.End => ArrowStep,
                 _ => _toward * PageShare * Along(_scrollable.Viewport.Get()),
             };
+
+            // A snapping container goes to its next border instead (design §3.4.1, "スナップ").
+            if (
+                _scrollable is ScrollState state
+                && state.TrySnapStep(_vertical ? new Vector2(0, step) : new Vector2(step, 0), ScrollSource.ScrollBar)
+            )
+            {
+                return;
+            }
+
             Write(Along(_scrollable.Offset.Get()) + step);
         }
 

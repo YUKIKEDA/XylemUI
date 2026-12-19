@@ -1424,10 +1424,33 @@ internal sealed partial class WindowInput
 
         bool across = input.PointerType == PointerType.Mouse && (input.Modifiers & KeyModifiers.Shift) != 0 && delta.X == 0;
         Vector2 asked = across ? new Vector2(delta.Y, 0) : delta;
-        Vector2 moved = MoveBy(node, new Vector2(horizontal ? asked.X : 0, vertical ? asked.Y : 0), ScrollSource.Wheel);
+        asked = new Vector2(horizontal ? asked.X : 0, vertical ? asked.Y : 0);
+        if (_tree.SnapOf(node) is { } snap)
+        {
+            (bool usedX, bool usedY) = SnapWheel(node, snap, asked, input.Timestamp);
+            return across ? new Vector2(delta.X, usedX ? 0 : delta.Y) : new Vector2(usedX ? 0 : delta.X, usedY ? 0 : delta.Y);
+        }
+
+        Vector2 moved = MoveBy(node, asked, ScrollSource.Wheel);
 
         // Across, the vertical amount is the one the horizontal move used.
         return across ? new Vector2(delta.X, moved.X != 0 ? 0 : delta.Y) : new Vector2(moved.X != 0 ? 0 : delta.X, moved.Y != 0 ? 0 : delta.Y);
+    }
+
+    // A wheel on a snapping container (design §3.4.1, "スナップ", questions 52 and 53): each axis with an amount goes to its next
+    // border, or is held by the pause after a wheel the same way. Returns the axes the wheel used up.
+    private (bool X, bool Y) SnapWheel(NodeHandle node, SnapPoints snap, Vector2 asked, TimeSpan time)
+    {
+        ScrollState? state = _tree.ScrollStateOf(node);
+        Vector2 current = state?.OffsetValue ?? Vector2.Zero;
+        Vector2 max = state?.MaxOffsetValue ?? _tree.ScrollRangeOf(node);
+        Vector2 target = snap.Wheel(current, asked, max, _tree.ViewportOf(node), time, out (bool X, bool Y) used);
+        if (target != current)
+        {
+            _ = MoveBy(node, target - current, ScrollSource.Wheel);
+        }
+
+        return used;
     }
 
     /// <summary>
@@ -1495,7 +1518,22 @@ internal sealed partial class WindowInput
 
         // A fling of the container stops first, as Flutter's pointerScroll goes idle (row I1b).
         StopFling(node);
-        return delta != default && ScrollBy(node, delta, ScrollSource.Key);
+        return delta != default && ScrollBy(node, SnapStep(node, step, delta), ScrollSource.Key);
+    }
+
+    // A line's or a page's step on a snapping container goes to the next border instead (design §3.4.1, "スナップ", question 56); the
+    // start and the end are borders already.
+    private Vector2 SnapStep(NodeHandle node, ScrollStep step, Vector2 delta)
+    {
+        if (step is ScrollStep.ToStart or ScrollStep.ToEnd || _tree.SnapOf(node) is not { } snap)
+        {
+            return delta;
+        }
+
+        ScrollState? state = _tree.ScrollStateOf(node);
+        Vector2 current = state?.OffsetValue ?? Vector2.Zero;
+        Vector2 max = state?.MaxOffsetValue ?? _tree.ScrollRangeOf(node);
+        return snap.Step(current, delta, max, _tree.ViewportOf(node)) - current;
     }
 
     // Whether ScrollByStep would move the container. A container with a state is read through the state's signals, so that a
