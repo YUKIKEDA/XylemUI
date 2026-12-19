@@ -1484,6 +1484,85 @@ Rejected（行 B13）:
   - 行ごとに選ばれた時と選ばれていない時の記録を持つ（TabStrip の形）（小さいグループでも、行を作るたびに 256 B 増える。問い 1 (C)）
   - 件数を Group の節へ移すのを別の Issue にする（記録の形が数の書き場所を決めるので、同じ所を 2 回書き直す。問い 2 (b)）
 
+Decision（行 B4 の実装の 2 つ目（PR #1393）の列の仮想化の問い 1。2026-12-19 にオーナーが推奨の (A) に決定。記録は PR #1393 のコメント https://github.com/YUKIKEDA/XylemUI/pull/1393#issuecomment-7845408190 ）:
+  列の範囲は、Core の公開の型 `VirtualColumns` が持つ。表が作り、`VirtualFor` の箱の `ScrollState` の横の位置と見える幅を読む。列の幅は Fenwick 木に持ち、`Range`（見える列と前後の `CacheExtent` の列）、`PositionOf`、全体の幅を出す。範囲は表で 1 回だけ引き、範囲が変わらない横のスクロールでは何も書かない。設計書 §13.1「列の仮想化」。
+
+Reason:
+  3 巡目の 11 で「表が持つ列の範囲を各行が読む」形に決めた。範囲を 1 回だけ引けば、行の数によらず横のスクロールの費用が決まる。Avalonia の TreeDataGrid は、各行の `TreeDataGridCellsPresenter` が、表が共有する列から自分で範囲を引き（Avalonia.Controls.TreeDataGrid 914572f の `src/Avalonia.Controls.TreeDataGrid/Primitives/TreeDataGridColumnarPresenterBase.cs` 31 行目）、その引き方は列を頭から順にたどる（`Models/TreeDataGrid/ColumnList.cs` 30〜46 行目）。
+
+Rejected（列の仮想化の問い 1）:
+  - `VirtualOptions.Columns` に置き、`VirtualFor` が行へ配る（行の `render` が列を受け取る口が要り、箱の外の見出しの行は同じ口を使えない。(B)）
+  - 各行が共有の幅から自分で範囲を引く（TreeDataGrid の形）（3 巡目の 11 の「表が持つ範囲」に反し、横のスクロールの費用が作った行の数に比例する。(C)）
+
+Decision（同じ PR の問い 2。同じコメント）:
+  行のセルの入れ物は `row.VirtualCells<TColumn, TColumnKey>(columns, items, key, render)` である。セルは列のキーで見分け、それぞれ自分の Scope で作る。横にスクロールしても、残る列のセルは作り直さない。
+
+Reason:
+  §3.4 は行の同一性を番号でなくキーで持つ。列の並びを替えた時と、範囲が動いた時に、残る列のセルの状態とフォーカスが残る。
+
+Rejected（問い 2）:
+  - 番号で受ける `Func<int, Element>`（範囲が動くと同じ列のセルが別の番号になり、§3.4 のキーで見分ける決まりに合わない）
+
+Decision（同じ PR の問い 3。同じコメント）:
+  Core は列の幅を画素で受ける。固定・比率・中身に合わせるの 3 つの種類は、Primitives の表が画素に解く。layout の後、作ったセルの内容の最大幅を、列ごとに `VirtualColumns` から読めるようにする。値が変わった時だけ、読み手が走り直す。口の名前と、測る幅の細部は、下の「列の仮想化の細部」で決めた。
+
+Reason:
+  「中身に合わせる」の列は作ったセルだけを測る（9 巡目）。測るのは layout なので、Core が測って渡せば測る経路は 1 つで済む。TreeDataGrid も、セルの測った幅を列に返す（`Models/TreeDataGrid/ColumnList.cs` 23〜28 行目の `CellMeasured`）。幅は `CommitActualWidths` で確定する（`Primitives/TreeDataGridColumnarPresenterBase.cs` 40 行目）。
+
+Rejected（問い 3）:
+  - Primitives が自分でセルを測る（Core の layout の結果を部品が読み直すことになり、測る経路が 2 つになる）
+
+Decision（同じ PR の問い 4・5・6。同じコメント）:
+  列の前後に作る長さは、箱の `VirtualOptions.CacheExtent` を使う（問い 4）。箱の外の見出しの行も、同じ `VirtualColumns` で `VirtualCells` を使い、本体と同じ範囲の列だけを作る（問い 5）。`ScrollAxis` の名前と値は、提案のまま `ScrollAxis { Vertical, Horizontal }` にする（問い 6）。
+
+Reason:
+  設計書の「前後の `CacheExtent` の列」の文言どおりで、行と列の作る範囲の決まりが 1 つになる。TreeDataGrid の見出しも、セルと同じ列の基底で仮想化する（`TreeDataGridColumnarPresenterBase` はセルと見出しの基底である）。
+
+Rejected（問い 4・5）:
+  - 列だけの値を別に持つ（同じ箱に、行と列で別の長さの設定が 2 つできる。問い 4）
+  - 見出しは全部の列を作る（100 列の表で見出しだけが全部の列のノードと layout を持つ。問い 5）
+
+Decision（列の仮想化の細部。#1393 のマージの後、オーナーが推奨どおりに決定、[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7859062223)）:
+  列の範囲は、箱の内容の箱の始め（箱の左の padding を引いた位置）からの横の位置で引く。表で 1 回だけ引く形は変えない。
+
+Reason:
+  行は箱の padding の内側から始まる。TreeDataGrid は、各 presenter が自分の箱で切った effective viewport から範囲を引き、padding の分のずれを持たない（Avalonia.Controls.TreeDataGrid 914572f の `src/Avalonia.Controls.TreeDataGrid/Primitives/TreeDataGridPresenterBase.cs` 450〜452 行目）。
+
+Rejected:
+  - 箱の padding の箱の始めから引く（#1393 の実装。範囲が padding の分だけずれ、ずれを `CacheExtent` で吸う）
+  - 行ごとに自分の位置から引く（表で 1 回だけ引く、という問い 1 の決定に反する）
+
+Decision（同じコメント）:
+  隠れたセルは幅 0 を測ったことにする。全部のセルが隠れた列は 0 になる。
+
+Reason:
+  Avalonia の見えない要素の DesiredSize は 0 で（Avalonia 12.1.4 の `src/Avalonia.Base/Layout/Layoutable.cs` 546・620〜623 行目）、TreeDataGrid はその DesiredSize をそのまま列に返す（`Primitives/TreeDataGridCellsPresenter.cs` 71〜75 行目）。Flutter の Offstage も、最大の固有の幅を 0 にする（`packages/flutter/lib/src/rendering/proxy_box.dart` 3864〜3867 行目）。
+
+Rejected:
+  - 隠れたセルを測らず、全部隠れた列を NaN にする（#1393 の O1 の直しの形。上流のどれとも違い、「測って 0」と「作っていない」を混ぜる）
+
+Decision（同じコメント）:
+  次の 4 つは #1393 の形のまま決めた。測る幅にセルの margin を含める。作ったセルが無い列は NaN にする。行の幅は列の幅の和に行の padding を足した値にする。行の高さは最も高いセルにする。
+
+Reason:
+  Avalonia と WinUI の DesiredSize は margin を含む（`Layoutable.cs` 605〜606 行目、microsoft-ui-xaml の `dxaml/xcp/core/core/elements/framework.cpp` 1788〜1789 行目）。TreeDataGrid の列の幅は、測るまで NaN である（`Models/TreeDataGrid/IColumn.cs` 14〜16 行目）。Flutter の表の幅は列の幅の和で（`packages/flutter/lib/src/rendering/table.dart` 1295 行目）、行の高さは最も高いセルである（同 1298〜1318 行目）。
+
+Rejected:
+  - margin を含めず、内容の箱の幅だけを測る
+  - 作ったセルが無い列を 0 にする（「測って 0」と「まだ測っていない」を見分けられない）
+  - 比率の列で見える幅まで行を広げる（Core は画素の幅だけを受ける。比率を解くのは Primitives の表である。問い 3）
+  - 一覧が決める同じ高さに行をそろえる
+
+Decision（同じコメント）:
+  口の名前は `Count`・`SetWidths`・`SetWidth`・`WidthOf`・`MeasuredWidth` にする。
+
+Reason:
+  TreeDataGrid の列の集まりも `IReadOnlyList` の `Count` を持ち、測った幅を返す口は `CellMeasured` である（`Models/TreeDataGrid/IColumns.cs` 29 行目）。`SetWidth`・`WidthOf` は、問い 1 で決めた `PositionOf` と、`VirtualListState` の `PositionOf`・`IndexAt` の並びに合わせる。
+
+Rejected:
+  - TreeDataGrid の `SetColumnWidth(int, GridLength)` と `ActualWidth`（`IColumns.cs` 60 行目、`IColumn.cs` 16・34 行目）。`ActualWidth` は比率などを解いた後の幅で、画素の幅だけを持つ Core には当たるものがない
+  - Avalonia と WinUI の DesiredSize に揃えた `DesiredWidth`
+
 ---
 
 ## 編集できる表（行 DG1）
@@ -2075,6 +2154,9 @@ Rejected:
   - 窓の中のメニューと OS のメニューを別の型で持つ（Flutter 3.47.8 の `PlatformMenuBar`、`packages/flutter/lib/src/widgets/platform_menu_bar.dart` 453 行目。Avalonia 12.1.4 の `NativeMenu`、`src/Avalonia.Controls/NativeMenu.cs` 10 行目）（アプリが同じメニューを 2 回書く。zed v1.25.3 は 1 つのデータから両方を作る（`crates/gpui/src/platform/app_menu.rs` 4〜12・76〜107 行目、`crates/title_bar/src/application_menu.rs` 55・126〜147 行目）。問い 11）
   - 実装の PR を 4 つにまとめる（待つ行がそれぞれ違い、まとめると一番遅い行まで出せない。問い 12）
   - Theme.Fluent のメニューの項目の押下を、ハイコントラストでも明・暗と同じトークン `colorNeutralBackground1Pressed` にする（Fluent v9 `1f59fc2` は forced colors の中で `:hover` だけを Highlight にし（`packages/react-components/react-menu/library/src/components/MenuItem/useMenuItemStyles.styles.ts` 72〜83 行目）、`:hover:active` の色を forced colors で書いていない（同 62〜69 行目）ので、押している間もホバーの Highlight が続くと読む。押下は Highlight と HighlightText にすると、2026-12-13 に PR #1354 でオーナーが決定。採った形は、押下の色もハイコントラストの色の組（Highlight と HighlightText）の中に収まり、利用者が選んだ強制色から外れない。退けた形は、押している間だけトークンの色が出て、強制色から外れる。https://github.com/YUKIKEDA/XylemUI/pull/1354#issuecomment-7668980799 ）
+  - CommandBar の「その他」のメニューの幅を WinUI の 160〜480 にする（microsoft-ui-xaml `3f2cbed9` の `controls/dev/CommonStyles/CommandBar_themeresources.xaml` 5・7 行目。タッチの最小 240 と高さの上限 198 も付く）（Theme.Fluent の写す元は Fluent v9 で、ほかのメニューの面（138〜300）と幅がそろわなくなる。行 B8 の実装の 3 つ目の問い A。2026-12-19 にオーナーが推奨の a（Fluent v9 の 138〜300）を選んだ。記録は https://github.com/YUKIKEDA/XylemUI/issues/1324#issuecomment-7847659965 ）
+  - どの項目を隠したかを、`OverflowState` に「何番目の子を隠したか」を読む口（`IsHidden(int)`）を足して読む（隠す数が変わらないまま隠す子が入れ替わると、`HiddenCount` が変わらず知らせが来ない。知らせるには版の番号が別に要る。採った子ごとの `IReadOnlySignal<bool>` は、WinUI の `ICommandBarElement.IsInOverflow`（`dxaml/xcp/dxaml/idl/winrt/controls/microsoft.ui.xaml.controls.controls2.idl` 633 行目）と Fluent v9 の `useIsOverflowItemVisible` と同じ形である。採った形の欠点は、子ごとに状態の型を 1 つ作ることである。同じ問い B-1）
+  - 優先の値をシグナルで受ける（値を変える用途が WinUI の `DynamicOverflowOrder`（同 634 行目）にも Fluent v9 の `priority` にも無く、layout が読む印へ写す Effect が項目ごとに要る。同じ問い B-2）
 
 Known inconsistency（PR #1327 のレビューの B4、2026-12-13）:
   CommandBar の帯の左右（問い 3）は端で回り、行 B5 の BreadcrumbBar の左右と NavigationView の左の形の上下は端で回らない（上の「Known inconsistency（PR #1262 のレビュー）」）。CommandBar は役 Toolbar で、同じ役の行 B1 の SegmentedButton と Fluent v9 の Toolbar に合わせた。問い 3 を聞いた時、推奨は行 B5 の前例を引いていなかった。b（WinUI に合わせて止める）を採れば行 B5 と同じになるが、同じ役 Toolbar の SegmentedButton と食い違う。CommandBarFlyout の左右は WinUI と同じく端で止め、上下は回す（提案。WinUI の `CommandBarFlyout/CommandBarFlyoutCommandBar.cpp` 1215〜1219 行目）。
@@ -2108,6 +2190,22 @@ Rejected:
   - 空の一覧を誤りとして報告する（Flutter の `navigator.dart` 3807 行目）（行 B3 の `Stack` は選んだキーが無ければ何も見せず、NavigationView の中身を空にする場面で落ちない。問 21）
   - 戻るキーの割り当てを 0 にするため、使い回す一覧のビューの型を足す（アプリが持つ古い一覧の中身が変わり、一覧を値として持つ約束が崩れる。オーナーが推奨の (a) を選んだ。https://github.com/YUKIKEDA/XylemUI/issues/1325#issuecomment-7665903039 。例外は Issue #1343）
   - ページの変化をライブリージョンで読ませる（フォーカスの移動で新しいページが読まれ、2 回読まれる。理由はこの PR で足した推論で、上流では確かめていない。問 12）
+
+Decision（実装の PR #1395 の問い 1・2、2026-12-19。オーナーがどちらも推奨のとおりに決定。記録は https://github.com/YUKIKEDA/XylemUI/pull/1395#issuecomment-7845527976 ）:
+  1 つの `PageStackLink` を持つ PageStack が同時に 2 つ以上ある時は、最後に作ったものが持ち、それが捨てられると、残りのうち最後に作ったものが持ち直す。戻るボタンは文言 `backButtonTooltip`（"Back"／「戻る」）をツールチップに出す（§13.1「ページの積み重ね」の「戻るボタン」）。
+
+Rejected:
+  - 1 つのリンクを持つ 2 つ目の PageStack を例外にする（Flutter 3.47.8 の GlobalKey の重複、`packages/flutter/lib/src/widgets/framework.dart` 3248〜3254 行目）（`Show` と行 B3 の `Stack` は新しい部分を作ってから古い部分を捨てる、`src/XylemUI.Core/Elements/ShowBlock.cs` の `Build`。差し替えるだけで例外になる。問い 1）
+  - 戻るボタンにツールチップを出さず、名前だけにする（WinUI は `controls/dev/NavigationView/Strings/en-us/Resources.resw` 144〜146 行目の `NavigationBackButtonToolTip` を、Flutter は `packages/flutter/lib/src/material/action_buttons.dart` 54 行目の `tooltip` を出す。問い 2）
+
+Decision（行 NS1 の 4 つ目の PR（Theme.Fluent）の問い 1〜3、2026-12-19。オーナーがすべて推奨の (a) に決定。記録は https://github.com/YUKIKEDA/XylemUI/issues/1325#issuecomment-7857330288 ）:
+  戻るボタンは Fluent v9 の `Hamburger` の形（透明、アイコンだけ、Medium の 32 × 32、`ArrowLeft20Filled`）にする。動きは、進む時が `ShowMotion.FadeSlide(0, 140, durationSlow, curveDecelerateMax)`、戻る時が `ShowMotion.Fade(durationSlow, curveDecelerateMax)` で、WinUI の 150 ms の出る動きと待ちは写さない。入口は `Fluent.PageStack` と `Fluent.BackButton` である（§13.1「ページの積み重ね」の「Fluent の見た目と動き」）。
+
+Rejected:
+  - 戻るボタンを subtle の見た目と `ArrowLeft20Regular` にする（Fluent v9 のナビゲーションの部品の戻る形は `Hamburger` で、`react-nav/library/src/components/Hamburger/useHamburger.tsx` 18 行目が transparent で 20 の filled のアイコンだけを渡す。問い 1 の (b)）
+  - 戻るボタンを WinUI の `NavigationBackButton` の形（40 × 36、グリフ 16）にする（`controls/dev/NavigationView/NavigationBackButton.xaml` 6〜18 行目、`NavigationBackButton_themeresources.xaml` 5・14・15 行目）（Fluent のアイコンに `ArrowLeft16` が無く、テーマのほかのボタンの大きさとも合わない。問い 1 の (c)）
+  - Core の `ShowMotion` に待ちと出る時の値を足し、WinUI の出るページの 150 ms と入るページの待ちを写す（`dxaml/phone/lib/ThemeTransitions.cpp` 3179〜3186 行目）（Core の設計の PR が先に要り、行 NS1 の中で終わらない。問い 2 の (b)。後に設計の PR #1409 の問い 5 で、出の時間は §2.14「`ShowMotion` を広げる」（行 B7）で Core に足し、入りの遅れは行 NS1 の PR で足して、150 ms を行 NS1 の次の PR で写すと決まった。https://github.com/YUKIKEDA/XylemUI/pull/1409#issuecomment-7858047461 ）
+  - 動きの値だけを `FluentMotions` に出し、アプリが `PageStackOptions` を組む（アプリごとに組み方がずれ、テーマの部品の入口がほかの部品と揃わない。問い 3 の (b)）
 
 ---
 
@@ -3037,6 +3135,10 @@ Rejected:
 Decision:
   宣言の形は、値の変化に追う遷移（描画の値だけ）と、値をシグナルとして出す外から動かすアニメーション（バネの `Fling` を含む）の 2 つ。UI スレッドだけで動かし、ウィンドウの一覧が空でない間だけフレームを予約する。時刻はフレームの時刻。カーブは 3 次ベジェで、Fluent のトークンはテーマに置く。OS の「動きを減らす」設定に従う。`Show` の登場と退場は、包むノードの不透明度と位置を `Show` が動かす（D7 の Grill、Issue #166、設計書 §2.14）。
 
+
+Decision（`ShowMotion` を広げる形、設計の PR #1409 の問い 1〜6、2026-12-19 にオーナーがすべて推奨のとおりに決定。https://github.com/YUKIKEDA/XylemUI/pull/1409#issuecomment-7858047461 ）:
+  `ShowMotion` は `sealed class` のまま、元を変えずに新しい動きを返す `Scale(outScale)`・`Exit(duration, curve)`・`WithoutExit()` と、作り方 `FadeSlideBySize` を足す。途中で向きが変わった時は、端に着くまで走っている曲線のまま戻す。Drawer のずれは自分の大きさの割合で持つ。ポップアップの動きのずれは、置き場所が反対側に回した軸で、いつも符号を反す（API は足さない）。入りの遅れは足さず、行 NS1 の PR で足す。Drawer の影は別に動かさず、不透明度と一緒に現れて消える。
+
 Reason:
   Flutter 3.47.8・Avalonia 12.1.4・GPUI（zed v1.25.3）は、どれも UI スレッドで動かす仕組みを主に持ち、フレームは動いている間だけ予約し、時刻はフレームの時刻である。要件 7 の「ジェスチャー追従」には、値を外から動かす形が要る。疑似状態は描画の値しか変えない（Invariant 14）。Fluent 2 のカーブはどれも 3 次ベジェで、Fluent の部品は 1 区間の動きしか使わない。
 
@@ -3047,6 +3149,12 @@ Rejected:
   - 途中で目標が変わったとき、残りの距離に応じて長さを縮める（Flutter の `animateTo` の形。implicit の遷移は、Flutter も Avalonia も長さを初めからにする）
   - `Show` の退場で、子の Effect に動きを書かせる（退場の間は子の購読を切る §2.7 の決まりと合わない）
   - `Show` の部分を包むノードを足して、その不透明度と位置を動かす（D7 の文言。V3 で `Show` は箱を木に足さないと決め、足すと layout が変わる。AN1 で、部分の根のノードに使う人の値とは別の「出ている度合い」を持たせる形にした、Issue #475）
+  - `ShowMotion` を `sealed record` にして、`OutScale`・`ExitDuration`・`ExitCurve`・`HasExit` を `init` の欄で受ける（PR #1409 の問い 1 の (b)）（型を class から record に変え、等しさの意味も変わる。今の `ShowMotion` と `Curve` は作り方だけを公開する）
+  - 途中で向きが変わった時に新しい向きの曲線へ替え、曲線の逆関数で度合いを置き直す（問い 2 の (b)）（逆関数が要る。Flutter 3.47.8 の `CurvedAnimation` は、端に着くまで曲線を替えずに値の跳びを避ける、`packages/flutter/lib/src/animation/animations.dart` 400〜434 行目）
+  - Drawer のずれを窓の大きさの割合で持つ（問い 3 の (b)）（small の Drawer が窓の幅だけ遠くから入る。Fluent v9 は Drawer 自身の大きさの分だけ動かす、microsoft/fluentui `1f59fc2` の `packages/react-components/react-drawer/library/src/shared/drawerMotions.ts` 24〜45 行目）
+  - 置いた側に合わせて向きを反すのを、`ShowMotion` の印を付けた動きだけにする（問い 4 の (b)）（反対側に回ったのに元の向きから滑り込むのは、どの部品でも誤りである。Fluent v9 の Popover はいつも置いた結果から向きを作る、`react-popover/library/src/components/Popover/PopoverSurfaceMotion.ts` 4〜6・28〜34 行目）
+  - 入りの遅れ（Fluent v9 の presence の `delay`）を、行 B7 で足す（問い 5 の (a)）（行 B7 に使い手が無い。行 NS1 の PR が、WinUI のページの遷移を写す時に足す）
+  - `ShowMotion` に影の度合いを足し、Drawer の影を 0 から `shadow64` へ動かす（問い 6 の (b)。Fluent v9 の `drawerMotions.ts` 86〜101 行目）（描く値を 1 つ増やす。違いは動きの間の影の濃さだけである）
 
 ---
 
@@ -3276,6 +3384,18 @@ Rejected（理由は作者の整理。記録 7673785515 にあるのは退けた
   - 横の棒の詳しいラベルの横の位置を溝に中心で合わせる（横の棒ではポインタが溝に沿って動くので、ラベルがポインタから離れる。PR #1378 の問い 3）
   - 仮想化した一覧の多重定義で、詳しいラベルにも中身の位置を渡す（印とラベルは行の番号で受けるので、アプリが位置を行に直す手間が残り、測っていない行の位置は見積もりでずれる。PR #1378 の問い 4）
   - Fluent の入口の `marks` を `Func<int, FluentScrollMark>` にし、列の数を別の引数で渡す（3 巡目の問い 9 の 4 つの引数から外れ、関数からは列の最大が分からない。PR #1378 の問い 5）
+
+Decision（行 B10 の実装の 7 つ目の PR の問い 1〜5、目盛り付きの ScrollBar の Fluent の見た目の細部。2026-12-19 にオーナーが 5 問とも推奨の (a) を選んで決定。記録は [Issue #1310 のコメント 7857658424](https://github.com/YUKIKEDA/XylemUI/issues/1310#issuecomment-7857658424)）:
+  矢印の片は軸の向きに 16、交わる向きは溝の太さ（12）で、普通の Fluent の棒の片と同じく溝の色で塗って端を丸め、押すと字形を 0.875 倍にする。詳しいラベルの字は `body1Strong`（14、semibold）。印の名前付きの色は Fluent v9 の Badge の ghost の文字の色で、Neutral は `colorNeutralForeground1`。つまみの Accent は `colorCompoundBrandBackground`（設計書 §13.1「目盛り付きの ScrollBar の Theme.Fluent の見た目」の 2・3・5・7）。
+Reason:
+  WinUI `3f2cbed9` の矢印の最小 16 × 16（`controls/dev/AnnotatedScrollBar/AnnotatedScrollBar_themeresources.xaml` 43〜44 行目）は、44 以上ある格子に置く RepeatButton の大きさで、XylemUI の片は Primitives が棒の太さにする溝の列にある。片の描き方は、3 巡目の問い 7 の「いつも広がった形」を普通の Fluent の棒の広がった形として読む。詳しいラベルの字は WinUI の `BaseTextBlockStyle`（`AnnotatedScrollBar.xaml` 63 行目、`controls/dev/CommonStyles/TextBlock_themeresources.xaml` 10〜13 行目）である。Badge の ghost の文字の色は、中立の地の上で読める色の組である（fluentui `f9720c35` の `react-badge/library/src/components/Badge/useBadgeStyles.styles.ts` 148〜172 行目）。`colorCompoundBrandBackground` は Fluent v9 の Slider と Switch がブランドの色の塗りに使うトークンで、ハイコントラストでは WinUI と同じ Highlight になる（`useSliderStyles.styles.ts` 74〜75 行目、`useSwitchStyles.styles.ts` 160 行目）。
+Rejected（理由は作者の整理。記録にあるのは退けた案だけで、理由は無い）:
+  - 片を 16 × 16 にし、Primitives のセルを溝より 4 広げてラベルの側へはみ出させる（矢印が溝の列から外れ、普通の Fluent の棒の広がった形とそろわない。問い 1 の (b)）
+  - この棒だけ `Thickness` を 16 にする（広がったつまみの見える太さが 10 になり、2 巡目の問い 11 の 6 から外れる。問い 1 の (c)）
+  - 片の地を WinUI のとおり透明にし、押しても縮まない（溝の両端が四角く残り、普通の Fluent の棒の広がった形とそろわない。`_themeresources.xaml` 5 行目、72〜78 行目。問い 2 の (b)）
+  - 詳しいラベルの字を 12 の semibold（`caption1Strong`）にする（WinUI の字は 14 で、2 巡目の問い 13 で退けた案 (b) も字 12 だった。問い 3 の (b)）
+  - 印の名前付きの色を Badge の filled の地の色にする（`useBadgeStyles.styles.ts` 111〜141 行目。Informative の `colorNeutralBackground5` は明で #EBEBEB で、明るい溝 #F9F9F9 との WCAG の対比は 1.13 しかない。問い 4 の (b)）
+  - 暗のつまみに、WinUI の AccentLight2 に近いブランドの段を内部の色として選ぶ（その段を使う意味のトークンが Fluent v9 に無い。問い 5 の (b)）
 
 Decision（目盛り付きの ScrollBar の 2 つの細部。2026-12-18 にオーナーがどちらも推奨の (a) を選んで決定。記録は [PR #1378 のコメント 7842416354](https://github.com/YUKIKEDA/XylemUI/pull/1378#issuecomment-7842416354) と [PR #1379 のコメント 7842415540](https://github.com/YUKIKEDA/XylemUI/pull/1379#issuecomment-7842415540)）:
   詳しいラベルと影は、溝とラベルの列を合わせた範囲に入ると出し、その範囲から出ると隠す。ラベルの列はラベルが無くても作るので、範囲はラベルの有無で変わらない（PR #1379 の問い 1、[PR #1379 のコメント 7674977574](https://github.com/YUKIKEDA/XylemUI/pull/1379#issuecomment-7674977574)）。隠すラベルは、溝の長さの範囲からのはみ出しを先に見て、はみ出すラベルは最後のラベルでも隠す。「最後のラベルを残す」は重なった時だけの規則である（設計書 §13.1「目盛り付きの ScrollBar の形」の 6・7・9）。

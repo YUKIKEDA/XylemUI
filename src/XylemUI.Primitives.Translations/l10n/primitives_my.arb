@@ -72,6 +72,8 @@
   "@licensesPageTitle": {"x-xylem-flutter": "material"},
   "showMenuTooltip": "မီနူး ပြရန်",
   "@showMenuTooltip": {"x-xylem-flutter": "material"},
+  "moreButtonTooltip": "နောက်ထပ်",
+  "@moreButtonTooltip": {"x-xylem-flutter": "material"},
   "closeButtonLabel": "ပိတ်ရန်",
   "@closeButtonLabel": {"x-xylem-flutter": "material"},
   "previousMonthTooltip": "ယခင်လ",
@@ -98,6 +100,8 @@
   "@invalidDateFormatLabel": {"x-xylem-flutter": "material"},
   "invalidDateRangeLabel": "အပိုင်းအခြား မမှန်ပါ။",
   "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
+  "backButtonTooltip": "နောက်သို့",
+  "@backButtonTooltip": {"x-xylem-flutter": "material"},
   "drawerLabel": "လမ်းညွှန် မီနူး",
   "@drawerLabel": {"x-xylem-flutter": "material"}
 }

@@ -72,6 +72,8 @@
   "@licensesPageTitle": {"x-xylem-flutter": "material"},
   "showMenuTooltip": "ಮೆನು ತೋರಿಸಿ",
   "@showMenuTooltip": {"x-xylem-flutter": "material"},
+  "moreButtonTooltip": "ಇನ್ನಷ್ಟು",
+  "@moreButtonTooltip": {"x-xylem-flutter": "material"},
   "closeButtonLabel": "ಮುಚ್ಚಿರಿ",
   "@closeButtonLabel": {"x-xylem-flutter": "material"},
   "previousMonthTooltip": "ಹಿಂದಿನ ತಿಂಗಳು",
@@ -98,6 +100,8 @@
   "@invalidDateFormatLabel": {"x-xylem-flutter": "material"},
   "invalidDateRangeLabel": "ಅಮಾನ್ಯ ಶ್ರೇಣಿ.",
   "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
+  "backButtonTooltip": "ಹಿಂತಿರುಗಿ",
+  "@backButtonTooltip": {"x-xylem-flutter": "material"},
   "drawerLabel": "ನ್ಯಾವಿಗೇಶನ್‌ ಮೆನು",
   "@drawerLabel": {"x-xylem-flutter": "material"}
 }

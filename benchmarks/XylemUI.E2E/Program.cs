@@ -118,6 +118,8 @@
 //   tooltip                    a tooltip over the todo sample: the frame that shows it, and a move with it shown (row P02d2)
 //   popup-kinds                1,000 buttons with a standard popup and one that takes no focus of 10 nodes: the frames that open and
 //                              close each, hover and Tab with it open, and Tab, Esc, and F6 into and out of it (row PP1, PopupKindCost.cs)
+//   toast                      1,000 buttons and a toast host: the frames that show and close a toast, by stage, with their bytes,
+//                              and a hover frame with a toast shown and with none (row B6, ToastCost.cs)
 //   progress-ring              1,000 buttons with and without an indeterminate ring that turns each frame: the steady frame's time,
 //                              bytes, and list builds (row B6, ProgressRingCost.cs)
 //   candidates                 a field with a candidate list of 1,000 and one without: a keystroke's frame, the keys that move the
@@ -141,7 +143,7 @@
 //                              and frame stages, the bytes per frame, and the frames that lay the bar out (row B10, ScrollBarCost.cs)
 //   annotated-bar              no window: an annotated scroll bar with 50 labels and 10,000 marks: the layouts and bytes of wheel
 //                              frames and of the detail label's moves, the time to join the marks again, and the frame stage beside
-//                              a plain bar's (row B10, AnnotatedBarCost.cs)
+//                              a plain bar's (row B10, AnnotatedBarCost.cs); `annotated-bar fluent` with the Fluent looks
 //   selection                  no window: row B2a's Fluent parts over the todo sample: the input, layout, and frame stages of
 //                              drags and keys, the bytes per frame with a drag's press and move frames apart, and the layouts
 //   card-hover                 no window: 20 selectable Fluent cards over the todo sample: the input, layout, and frame stages
@@ -172,7 +174,8 @@
 //   overflow                   no window: a toolbar of 20 commands that hides those that do not fit, in the Core mechanism (a) and in
 //                              the trial that writes the first that does not fit to a signal and lays out again (b): the input,
 //                              layout, second layout, and frame stages of resizes that hide and show commands and that keep them,
-//                              their bytes, and the layouts (row B5, OverflowCost.cs)
+//                              their bytes, and the layouts (row B5, OverflowCost.cs); and the same with priorities (p) and as
+//                              Primitive.CommandBar without and with them (bar, barp), with a frame of Right in the bar (row B8)
 //   touchpad                   a frame's poll of a hidden window's DirectManipulation viewport with no contact (row I1c)
 //   segment                    grapheme clusters and line break opportunities of a screen of text, per character (row T1)
 //   record-text                no window: the text of a record of each kind, the type's name in a NativeAOT publish and the
@@ -380,6 +383,7 @@ return SceneErrors.Finish(
         "tooltip" => TooltipCost.Run(),
         "hovercard" => HoverCardCost.Run(),
         "popup-kinds" => PopupKindCost.Run(),
+        "toast" => ToastCost.Run(),
         "progress-ring" => ProgressRingCost.Run(ringFirst: args.Contains("--ring-first")),
         "candidates" => CandidateCost.Run(),
         "button-press" => ButtonPressCost.Run(),
@@ -392,7 +396,7 @@ return SceneErrors.Finish(
         "page-stack" => PageStackCost.Run(),
         "slider" => SliderCost.Run(),
         "scrollbar" => ScrollBarCost.Run(),
-        "annotated-bar" => AnnotatedBarCost.Run(),
+        "annotated-bar" => AnnotatedBarCost.Run(args.Length > 1 && args[1] == "fluent"),
         "selection" => SelectionCost.Run(),
         "card-hover" => CardHoverCost.Run(),
         "viewbox" => ViewboxCost.Run(),

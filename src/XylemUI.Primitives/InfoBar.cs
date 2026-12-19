@@ -40,7 +40,7 @@ public static partial class Primitive
         Element title = Elements.Text(content.Title);
         Element? message = content.Message is { } text ? Elements.Text(text) : null;
         Element? action = content.Action?.Invoke();
-        Element? close = content.IsClosable ? InfoBarCloseButton(isOpen) : null;
+        Element? close = content.IsClosable ? CloseButton(() => isOpen.Set(false), PrimitiveStrings.Use()) : null;
         var parts = new InfoBarParts(title, message, action, close, content.Severity);
         Element bar = Box(given.Panel is { } panel ? panel(parts) : InfoBarRow(parts));
         UiTree tree = bar.Tree!;
@@ -63,12 +63,16 @@ public static partial class Primitive
         return bar;
     }
 
-    // The close button: empty, for the panel to give its glyph, named Close in the window's language (design §13.1, "InfoBar"; WinUI's
-    // InfoBarCloseButtonName); it closes the bar.
-    private static Element InfoBarCloseButton(Signal<bool> isOpen)
+    /// <summary>
+    /// Makes the close button of an info bar and of a toast (design §13.1, "InfoBar" and "Toast"): empty, for the panel to give its
+    /// glyph, and named Close in the window's language (WinUI's <c>InfoBarCloseButtonName</c>).
+    /// </summary>
+    /// <param name="close">What a press runs.</param>
+    /// <param name="strings">The primitives' strings of the window's locale.</param>
+    /// <returns>The button.</returns>
+    internal static Element CloseButton(Action close, IReadOnlySignal<PrimitiveStrings> strings)
     {
-        IReadOnlySignal<PrimitiveStrings> strings = PrimitiveStrings.Use();
-        Element button = Button(Box(), () => isOpen.Set(false));
+        Element button = Button(Box(), close);
         UiTree tree = button.Tree!;
         NodeHandle node = button.Node;
         _ = Effect.Create(() =>

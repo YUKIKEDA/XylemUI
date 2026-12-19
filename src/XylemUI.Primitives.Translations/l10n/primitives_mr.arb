@@ -72,6 +72,8 @@
   "@licensesPageTitle": {"x-xylem-flutter": "material"},
   "showMenuTooltip": "मेनू दाखवा",
   "@showMenuTooltip": {"x-xylem-flutter": "material"},
+  "moreButtonTooltip": "आणखी",
+  "@moreButtonTooltip": {"x-xylem-flutter": "material"},
   "closeButtonLabel": "बंद करा",
   "@closeButtonLabel": {"x-xylem-flutter": "material"},
   "previousMonthTooltip": "मागील महिना",
@@ -98,6 +100,8 @@
   "@invalidDateFormatLabel": {"x-xylem-flutter": "material"},
   "invalidDateRangeLabel": "श्रेणी चुकीची आहे.",
   "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
+  "backButtonTooltip": "मागे",
+  "@backButtonTooltip": {"x-xylem-flutter": "material"},
   "drawerLabel": "नेव्हिगेशन मेनू",
   "@drawerLabel": {"x-xylem-flutter": "material"}
 }

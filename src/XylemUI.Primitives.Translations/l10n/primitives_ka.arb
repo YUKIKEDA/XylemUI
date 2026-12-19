@@ -72,6 +72,8 @@
   "@licensesPageTitle": {"x-xylem-flutter": "material"},
   "showMenuTooltip": "მენიუს ჩვენება",
   "@showMenuTooltip": {"x-xylem-flutter": "material"},
+  "moreButtonTooltip": "მეტი",
+  "@moreButtonTooltip": {"x-xylem-flutter": "material"},
   "closeButtonLabel": "დახურვა",
   "@closeButtonLabel": {"x-xylem-flutter": "material"},
   "previousMonthTooltip": "წინა თვე",
@@ -98,6 +100,8 @@
   "@invalidDateFormatLabel": {"x-xylem-flutter": "material"},
   "invalidDateRangeLabel": "დიაპაზონი არასწორია.",
   "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
+  "backButtonTooltip": "უკან",
+  "@backButtonTooltip": {"x-xylem-flutter": "material"},
   "drawerLabel": "ნავიგაციის მენიუ",
   "@drawerLabel": {"x-xylem-flutter": "material"}
 }

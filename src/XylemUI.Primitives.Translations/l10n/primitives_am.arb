@@ -72,6 +72,8 @@
   "@licensesPageTitle": {"x-xylem-flutter": "material"},
   "showMenuTooltip": "ምናሌን አሳይ",
   "@showMenuTooltip": {"x-xylem-flutter": "material"},
+  "moreButtonTooltip": "ተጨማሪ",
+  "@moreButtonTooltip": {"x-xylem-flutter": "material"},
   "closeButtonLabel": "ዝጋ",
   "@closeButtonLabel": {"x-xylem-flutter": "material"},
   "previousMonthTooltip": "ቀዳሚ ወር",
@@ -98,6 +100,8 @@
   "@invalidDateFormatLabel": {"x-xylem-flutter": "material"},
   "invalidDateRangeLabel": "ልክ ያልኾነ ክልል።",
   "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
+  "backButtonTooltip": "ተመለስ",
+  "@backButtonTooltip": {"x-xylem-flutter": "material"},
   "drawerLabel": "የዳሰሳ ምናሌ",
   "@drawerLabel": {"x-xylem-flutter": "material"}
 }

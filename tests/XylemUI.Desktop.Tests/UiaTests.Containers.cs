@@ -31,9 +31,10 @@ public sealed partial class UiaTests
     ///   localized control types are the OS's words in its own language, so they are written and not checked.
     ///
     /// Expected:
-    /// - The tabs are a Tab of TabItems, "Home" selected; the document tabs hold two Buttons "閉じる"; the steps are TabItems,
-    ///   "Account" described "完了" and "Review" "エラー"; the splitter is a Separator named "Right", the pane it acts on, with a
-    ///   RangeValue.
+    /// - The tabs are a Tab of the TabItems "Home", "Files", and "Settings", in order, each with its SelectionItem state: "Home"
+    ///   selected, the other two not; the document tabs are a Tab of the TabItems "Readme" (selected) and "Notes" (not), each
+    ///   holding a Button "閉じる"; the steps are TabItems with their SelectionItem states, "Profile" selected, "Account" described
+    ///   "完了" and "Review" "エラー"; the splitter is a Separator named "Right", the pane it acts on, with a RangeValue.
     /// - "Advanced options" is a Button Collapsed; "General" a Button Expanded and "Privacy" Collapsed, each the only element of a
     ///   heading, a Text with no name (the level UIA gives is row AX2's); none of the three holds an element, so the theme's
     ///   chevrons and frames add nothing to the tree.
@@ -78,10 +79,20 @@ public sealed partial class UiaTests
                 int home = At("TabItem Home | Selected:True");
                 Assert.True(home > 0);
                 Assert.Equal("Tab ", read[home - 1].TrimStart());
-                Assert.True(At("TabItem Files") > home);
-                Assert.Equal(2, read.Count(l => l.TrimStart() == "Button 閉じる"));
-                Assert.True(At("TabItem Account | 完了") > 0);
-                Assert.True(At("TabItem Review | エラー") > 0);
+                Assert.Equal("TabItem Files | Selected:False", read[home + 1].TrimStart());
+                Assert.Equal("TabItem Settings | Selected:False", read[home + 2].TrimStart());
+                int readme = At("TabItem Readme | Selected:True");
+                Assert.True(readme > 0);
+                Assert.Equal("Tab ", read[readme - 1].TrimStart());
+                Assert.Equal("Button 閉じる", read[readme + 1].TrimStart());
+                Assert.Equal(Depth(readme) + 2, Depth(readme + 1));
+                Assert.Equal("TabItem Notes | Selected:False", read[readme + 2].TrimStart());
+                Assert.Equal(Depth(readme), Depth(readme + 2));
+                Assert.Equal("Button 閉じる", read[readme + 3].TrimStart());
+                Assert.Equal(Depth(readme) + 2, Depth(readme + 3));
+                Assert.True(At("TabItem Account | Selected:False | 完了") > 0);
+                Assert.True(At("TabItem Profile | Selected:True") > 0);
+                Assert.True(At("TabItem Review | Selected:False | エラー") > 0);
                 Assert.Contains(read, l => l.TrimStart().StartsWith("Separator Right | Range:", StringComparison.Ordinal));
                 int advanced = At("Button Advanced options | Expand:Collapsed");
                 int general = At("Button General | Expand:Expanded");

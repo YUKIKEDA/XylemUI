@@ -496,9 +496,7 @@ public static partial class Primitive
         // the panel's presence, which the frame multiplies into its opacity and its offset.
         private sealed class Presence(StackState<T, TKey> stack) : Ticking
         {
-            private float _value = 1;
-            private float _from;
-            private float _to = 1;
+            private PresenceCourse _course = new();
             private bool _started;
             private TimeSpan _start;
 
@@ -506,19 +504,17 @@ public static partial class Primitive
             public void Start(float value)
             {
                 Stop();
-                _value = value;
+                _course.Set(value);
                 Write();
             }
 
-            // Moves the panel to an end, in the motion's duration times the distance left; less motion arrives at once.
+            // Moves the panel to an end, in the motion's duration of that way times the distance left; less motion, or an exit the
+            // motion does not move, arrives at once.
             public void Run(float to)
             {
-                _from = _value;
-                _to = to;
-                if (stack._tree.Animations.ReduceMotion || _value == to)
+                if (!_course.Begin(to, stack._motion, stack._tree.Animations.ReduceMotion))
                 {
                     Stop();
-                    _value = to;
                     Write();
                     stack.Arrived(to);
                     return;
@@ -540,20 +536,18 @@ public static partial class Primitive
 
                 // A move in a change with no motion (MotionOf) ends at its first tick.
                 ShowMotion? motion = stack._motion;
-                TimeSpan length = motion is null ? TimeSpan.Zero : motion.Duration * Math.Abs(_to - _from);
+                TimeSpan length = _course.Length(motion);
                 double progress = length <= TimeSpan.Zero ? 1 : (now - _start) / length;
                 if (progress < 1 && motion is not null)
                 {
-                    float p = (float)progress;
-                    _value =
-                        _to > _from ? _from + ((_to - _from) * motion.Curve.Transform(p)) : _to + ((_from - _to) * motion.Curve.Transform(1 - p));
+                    _course.At(motion, (float)progress);
                     Write();
                     return true;
                 }
 
-                _value = _to;
+                float to = _course.End();
                 Write();
-                stack.Arrived(_to);
+                stack.Arrived(to);
                 if (!_started && Slot >= 0)
                 {
                     // The panel that entered starts at this frame's time: the frame that ended the exit.
@@ -569,7 +563,7 @@ public static partial class Primitive
             {
                 if (stack._shown is { } shown && stack._tree.Nodes.IsAlive(shown.Panel))
                 {
-                    stack._tree.SetPresence(shown.Panel, _value, stack._motion?.Offset ?? Vector2.Zero);
+                    stack._tree.SetPresence(shown.Panel, _course.Value, stack._motion, Vector2.One);
                 }
             }
         }

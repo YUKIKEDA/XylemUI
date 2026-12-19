@@ -72,6 +72,8 @@
   "@licensesPageTitle": {"x-xylem-flutter": "material"},
   "showMenuTooltip": "显示菜单",
   "@showMenuTooltip": {"x-xylem-flutter": "material"},
+  "moreButtonTooltip": "更多",
+  "@moreButtonTooltip": {"x-xylem-flutter": "material"},
   "closeButtonLabel": "关闭",
   "@closeButtonLabel": {"x-xylem-flutter": "material"},
   "previousMonthTooltip": "上个月",
@@ -98,6 +100,8 @@
   "@invalidDateFormatLabel": {"x-xylem-flutter": "material"},
   "invalidDateRangeLabel": "范围无效。",
   "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
+  "backButtonTooltip": "返回",
+  "@backButtonTooltip": {"x-xylem-flutter": "material"},
   "drawerLabel": "导航菜单",
   "@drawerLabel": {"x-xylem-flutter": "material"}
 }
