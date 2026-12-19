@@ -161,6 +161,7 @@ internal sealed class WindowCore : IDisposable
         Tree.Animations.ReduceMotion = _settings.ReducesMotion;
         Tree.SetTextEditing(_settings.TextEditing);
         Tree.KeyboardRepeat = _settings.KeyboardRepeat;
+        Tree.MessageDuration = _settings.MessageDuration;
         Tree.SetAutoHideScrollBars(_settings.AutoHideScrollBars);
         _settings.Changed += _onSettingsChanged;
 
@@ -514,6 +515,18 @@ internal sealed class WindowCore : IDisposable
             catch (Exception repeatError)
             {
                 (errors ??= []).Add(repeatError);
+            }
+        }
+
+        if ((changes & PlatformSettingsChanges.MessageDuration) != 0)
+        {
+            try
+            {
+                Tree.MessageDuration = _settings.MessageDuration;
+            }
+            catch (Exception durationError)
+            {
+                (errors ??= []).Add(durationError);
             }
         }
 

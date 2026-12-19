@@ -772,6 +772,40 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// The tree takes how long a notification shows when the core connects, and again on a notice marked with it only (design §13.1,
+    /// "Toast").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Settings whose notifications show 7 seconds. A connected core with them.
+    ///
+    /// Steps:
+    /// - Read the tree's time. Make the settings give 30 seconds. Tell a notice that marks less motion only, read the tree's time,
+    ///   then tell one that marks the time.
+    ///
+    /// Expected:
+    /// - 7 seconds after connecting and after the other notice; 30 seconds after the notice marked with the time.
+    /// </remarks>
+    [Fact]
+    public void SettingsChanged_MessageDuration_ChangesTheTreeOnItsMarkOnly() =>
+        ui.Invoke(() =>
+        {
+            using var atlas = new GlyphAtlas(new NoGlyphs());
+            var settings = new FakeSettings { MessageDuration = TimeSpan.FromSeconds(7) };
+            (WindowCore core, _) = Connected(atlas, settings, [CldrLocales.En]);
+            TimeSpan afterConnect = core.Tree.MessageDuration;
+            settings.MessageDuration = TimeSpan.FromSeconds(30);
+
+            settings.Tell(PlatformSettingsChanges.ReducesMotion);
+            TimeSpan afterOther = core.Tree.MessageDuration;
+            settings.Tell(PlatformSettingsChanges.MessageDuration);
+
+            Assert.Equal(TimeSpan.FromSeconds(7), afterConnect);
+            Assert.Equal(TimeSpan.FromSeconds(7), afterOther);
+            Assert.Equal(TimeSpan.FromSeconds(30), core.Tree.MessageDuration);
+        });
+
+    /// <summary>
     /// A marked value whose giving throws does not stop the others: every marked value is given, and the notice then throws that
     /// exception itself.
     /// </summary>
@@ -1729,6 +1763,8 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
         public SystemAppearance Appearance { get; set; }
 
         public KeyboardRepeat KeyboardRepeat { get; set; } = KeyboardRepeat.Default;
+
+        public TimeSpan MessageDuration { get; set; } = IPlatformSettings.DefaultMessageDuration;
 
         public bool AutoHideScrollBars { get; set; } = true;
 
