@@ -5,7 +5,7 @@ namespace XylemUI.Tests;
 
 // The extended motions of a Show's part and a popup (design §2.14, "Extending ShowMotion"): the scale it grows from, an exit of its
 // own, no exit, an offset by its own size, a turn halfway that keeps the curve it ran, reduced motion, the side a popup's placement
-// flipped it to, and no allocation while one runs.
+// flipped it to, a popup with no exit, and no allocation while one runs.
 public sealed partial class AnimationTests
 {
     /// <summary>
@@ -88,15 +88,15 @@ public sealed partial class AnimationTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A Show of a red box with a fade of 100 ms (linear) whose exit takes 100 ms along ease-in; no fallback.
+    /// - A Show of a red box with a fade of 200 ms (linear) whose exit takes 100 ms along ease-in; no fallback.
     ///
     /// Steps:
     /// - Make the condition false; frames at +0 and +50. Make it true; frames at +0 and +20.
     ///
     /// Expected:
     /// - At +50 of the exit the opacity is v = 1 − ease-in(0.5). At +0 of the way back it is still v. At +20 it is
-    ///   v + (1 − v)(1 − ease-in(1 − p)) with p = 20 / (100 (1 − v)), the entry taking 100 ms times the distance left, which differs
-    ///   from the linear v + (1 − v) p.
+    ///   v + (1 − v)(1 − ease-in(1 − p)) with p = 20 / (200 (1 − v)), the entry taking its 200 ms (not the exit's 100) times the
+    ///   distance left, which differs from the linear v + (1 − v) p.
     /// </remarks>
     [Fact]
     public void ShowMotion_ATurnHalfwayThroughAnExit_KeepsTheExitsCurve() =>
@@ -104,7 +104,7 @@ public sealed partial class AnimationTests
         {
             using var scene = new Scene();
             var shown = Signal.Create(true);
-            ShowMotion motion = ShowMotion.Fade(TimeSpan.FromMilliseconds(100), Curve.Linear).Exit(TimeSpan.FromMilliseconds(100), Curve.EaseIn);
+            ShowMotion motion = ShowMotion.Fade(TimeSpan.FromMilliseconds(200), Curve.Linear).Exit(TimeSpan.FromMilliseconds(100), Curve.EaseIn);
             scene.Mount(() => Column(Show(shown, () => Box().Width(10).Height(10).Background(new Paint(Red)), motion: motion)));
 
             shown.Set(false);
@@ -117,11 +117,77 @@ public sealed partial class AnimationTests
             scene.Frame(0);
             Assert.Equal(turned, scene.Opacities()[0], 0.001f);
             scene.Frame(20);
-            float p = 20 / (100 * (1 - turned));
+            float p = 20 / (200 * (1 - turned));
             float expected = turned + ((1 - turned) * (1 - Curve.EaseIn.Transform(1 - p)));
             Assert.Equal(expected, scene.Opacities()[0], 0.001f);
             Assert.NotEqual(turned + ((1 - turned) * p), scene.Opacities()[0], 0.01f);
         });
+
+    /// <summary>
+    /// A part that leaves halfway through its entry goes back along the entry's curve, run backward, from where it is: an exit of
+    /// its own curve is not taken until the next run that starts at an end (design §2.14, "Extending ShowMotion").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A Show of a red box, its condition false, with a fade of 200 ms along ease-out whose exit takes 100 ms, linear.
+    ///
+    /// Steps:
+    /// - Make the condition true; frames at +0 and +100. Make it false; frames at +0 and +20.
+    ///
+    /// Expected:
+    /// - At +100 of the entry the opacity is v = ease-out(0.5). At +20 of the way out it is v · ease-out(1 − p) with
+    ///   p = 20 / (100 v), the exit taking its 100 ms times the distance left, which differs from the exit's linear v − v · p.
+    /// </remarks>
+    [Fact]
+    public void ShowMotion_ATurnHalfwayThroughAnEntry_KeepsTheEntrysCurve() =>
+        ui.Invoke(() =>
+        {
+            using var scene = new Scene();
+            var shown = Signal.Create(false);
+            ShowMotion motion = ShowMotion.Fade(TimeSpan.FromMilliseconds(200), Curve.EaseOut).Exit(TimeSpan.FromMilliseconds(100), Curve.Linear);
+            scene.Mount(() => Column(Show(shown, () => Box().Width(10).Height(10).Background(new Paint(Red)), motion: motion)));
+
+            shown.Set(true);
+            scene.Frame(0);
+            scene.Frame(100);
+            float turned = Curve.EaseOut.Transform(0.5f);
+            Assert.Equal(turned, scene.Opacities()[0], 0.001f);
+
+            shown.Set(false);
+            scene.Frame(0);
+            scene.Frame(20);
+            float p = 20 / (100 * turned);
+            Assert.Equal(turned * Curve.EaseOut.Transform(1 - p), scene.Opacities()[0], 0.001f);
+            Assert.NotEqual(turned - (turned * p), scene.Opacities()[0], 0.01f);
+        });
+
+    /// <summary>
+    /// A run keeps the curve chosen when it started, though the motion changes before it ends (design §2.14, "Extending
+    /// ShowMotion"): a stack can change its motion between two changes of the items.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A course wholly in; a fade of 100 ms whose exit takes 100 ms along ease-in, and a fade of 100 ms, linear, with no exit of its
+    ///   own.
+    ///
+    /// Steps:
+    /// - Begin a run out with the first; move it to a progress of 0.5 with the second.
+    ///
+    /// Expected:
+    /// - The presence is 1 − ease-in(0.5), the first's exit curve, not the second's linear 0.5.
+    /// </remarks>
+    [Fact]
+    public void PresenceCourse_MotionChangedDuringARun_KeepsTheCurveItBeganWith()
+    {
+        var course = new PresenceCourse();
+        ShowMotion exiting = ShowMotion.Fade(TimeSpan.FromMilliseconds(100), Curve.Linear).Exit(TimeSpan.FromMilliseconds(100), Curve.EaseIn);
+        ShowMotion plain = ShowMotion.Fade(TimeSpan.FromMilliseconds(100), Curve.Linear);
+
+        Assert.True(course.Begin(0, exiting, reduceMotion: false));
+        course.At(plain, 0.5f);
+
+        Assert.Equal(1 - Curve.EaseIn.Transform(0.5f), course.Value, 0.001f);
+    }
 
     /// <summary>
     /// A motion without an exit takes the part out at once, and still moves it in.
@@ -277,6 +343,84 @@ public sealed partial class AnimationTests
             NodeVisual visual = scene.Tree.Nodes.GetRef(popup.Frame).Visual!;
             Assert.Equal(low ? 40f : 10f, frame.Y);
             Assert.Equal(new Vector2(0, low ? 8 : -8), visual.PresenceOffset);
+        });
+
+    /// <summary>
+    /// A popup whose motion has no exit is gone at the frame that closes it (design §2.14, "Extending ShowMotion"; Fluent's popover
+    /// surface, <c>PopoverSurfaceMotion.ts</c> line 40): its presence arrives at 0 at once and the popup leaves.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A 10 × 10 anchor with a popup below it, 40 × 40, with a fade of 100 ms (linear) without an exit; opened, and frames at +0
+    ///   and +200 run so that it is in.
+    ///
+    /// Steps:
+    /// - Close it; run the frame asked for.
+    ///
+    /// Expected:
+    /// - No popup is open after that frame, and no frame is asked for.
+    /// </remarks>
+    [Fact]
+    public void PopupMotion_WithoutAnExit_IsGoneAtTheFrameThatClosesIt() =>
+        ui.Invoke(() =>
+        {
+            using var scene = new Scene();
+            var open = Signal.Create(false);
+            var options = new PopupOptions { Motion = ShowMotion.Fade(TimeSpan.FromMilliseconds(100), Curve.Linear).WithoutExit() };
+            scene.Mount(() => Column(Box().Width(10).Height(10).Popup(open, () => Box().Width(40).Height(40), options)));
+            open.Set(true);
+            scene.Frame(0);
+            scene.Frame(200);
+            _ = Assert.Single(scene.Tree.Popups.Opened);
+
+            open.Set(false);
+            scene.Frame(16);
+
+            Assert.Empty(scene.Tree.Popups.Opened);
+            Assert.False(scene.Scheduler.Pending);
+        });
+
+    /// <summary>
+    /// A popup flipped to the left of its anchor slides in from the right, for an offset in logical pixels and one in parts of its
+    /// size alike (design §2.14, "Extending ShowMotion").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A window of 200 × 100. A 10 × 10 anchor after a spacer of 160, so that it is at 160 to 170; its popup to its right (with
+    ///   the flips allowed), 40 × 40, with a fade and slide of (-8, 0), or a slide by size of (-1, 0), over 100 ms.
+    ///
+    /// Steps:
+    /// - Open the popup; run frames at +0 and +16.
+    ///
+    /// Expected:
+    /// - The popup does not fit to the right and is flipped to the left (at 120). The offset when out is (8, 0), or (1, 0) in parts
+    ///   of its size, so that it slides in from the anchor's side.
+    /// </remarks>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void PopupMotion_FlippedToTheLeft_SlidesInFromTheRight(bool bySize) =>
+        ui.Invoke(() =>
+        {
+            using var scene = new Scene();
+            var open = Signal.Create(false);
+            var options = new PopupOptions
+            {
+                Placement = PopupPlacement.Right,
+                Motion = bySize
+                    ? ShowMotion.FadeSlideBySize(-1, 0, TimeSpan.FromMilliseconds(100), Curve.Linear)
+                    : ShowMotion.FadeSlide(-8, 0, TimeSpan.FromMilliseconds(100), Curve.Linear),
+            };
+            scene.Mount(() => Row(Box().Width(160).Height(10), Box().Width(10).Height(10).Popup(open, () => Box().Width(40).Height(40), options)));
+
+            open.Set(true);
+            scene.Frame(0);
+            scene.Frame(16);
+            PopupHandle popup = Assert.Single(scene.Tree.Popups.Opened);
+            Rect frame = scene.Tree.GetRect(popup.Frame);
+            NodeVisual visual = scene.Tree.Nodes.GetRef(popup.Frame).Visual!;
+            Assert.Equal(120f, frame.X);
+            Assert.Equal((new Vector2(bySize ? 1 : 8, 0), bySize), (visual.PresenceOffset, visual.PresenceBySize));
         });
 
     /// <summary>

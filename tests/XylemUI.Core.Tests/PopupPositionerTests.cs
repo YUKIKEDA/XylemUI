@@ -20,21 +20,31 @@ public sealed class PopupPositionerTests
     /// - Place below from the left edge, with an offset of (5, 2); to the right from the top; at a point (300, 300).
     ///
     /// Expected:
-    /// - (105, 132), (200, 100), and (300, 300), each 200 × 100.
+    /// - (105, 132), (200, 100), and (300, 300), each 200 × 100, flipped on neither axis.
     /// </remarks>
     [Fact]
     public void Place_WhereItFits_PutsTheGravitySideAtTheAnchorPoint()
     {
         var anchor = new Rect(100, 100, 100, 30);
 
-        Rect below = PopupPositioner.Place(PopupPlacement.Below with { Offset = new Vector2(5, 2) }, anchor, Popup, Window);
-        Rect right = PopupPositioner.Place(PopupPlacement.Right, anchor, Popup, Window);
+        Rect below = PopupPositioner.Place(
+            PopupPlacement.Below with
+            {
+                Offset = new Vector2(5, 2),
+            },
+            anchor,
+            Popup,
+            Window,
+            out bool belowX,
+            out bool belowY
+        );
+        Rect right = PopupPositioner.Place(PopupPlacement.Right, anchor, Popup, Window, out bool rightX, out bool rightY);
         PopupPlacement point = PopupPlacement.AtPoint(new Vector2(300, 300));
-        Rect atPoint = PopupPositioner.Place(point, point.AnchorRect!.Value, Popup, Window);
+        Rect atPoint = PopupPositioner.Place(point, point.AnchorRect!.Value, Popup, Window, out bool pointX, out bool pointY);
 
-        Assert.Equal(new Rect(105, 132, 200, 100), below);
-        Assert.Equal(new Rect(200, 100, 200, 100), right);
-        Assert.Equal(new Rect(300, 300, 200, 100), atPoint);
+        Assert.Equal((new Rect(105, 132, 200, 100), false, false), (below, belowX, belowY));
+        Assert.Equal((new Rect(200, 100, 200, 100), false, false), (right, rightX, rightY));
+        Assert.Equal((new Rect(300, 300, 200, 100), false, false), (atPoint, pointX, pointY));
     }
 
     /// <summary>
@@ -52,21 +62,22 @@ public sealed class PopupPositionerTests
     /// Expected:
     /// - The bottom flips above: (0, 460). The right edge cannot flip, as to the left of the anchor's right edge (850) it would
     ///   span 650 to 850, past 800, so it slides: (600, 130). The top left flips down and to the right on both axes: (100, 40). The
-    ///   last flips on neither axis and slides on both: (600, 500).
+    ///   last flips on neither axis and slides on both: (600, 500). Each tells the axes it flipped on: the bottom Y, the top left X
+    ///   and Y, the others none.
     /// </remarks>
     [Fact]
     public void Place_AtTheEdges_FlipsWhereItFits_AndSlidesWhereItDoesNot()
     {
-        Rect bottom = PopupPositioner.Place(PopupPlacement.Below, new Rect(0, 560, 100, 30), Popup, Window);
-        Rect right = PopupPositioner.Place(PopupPlacement.Below, new Rect(750, 100, 100, 30), Popup, Window);
+        Rect bottom = PopupPositioner.Place(PopupPlacement.Below, new Rect(0, 560, 100, 30), Popup, Window, out bool bottomX, out bool bottomY);
+        Rect right = PopupPositioner.Place(PopupPlacement.Below, new Rect(750, 100, 100, 30), Popup, Window, out bool rightX, out bool rightY);
         var upLeft = new PopupPlacement(PopupAnchor.TopLeft, PopupAnchor.TopLeft);
-        Rect topLeft = PopupPositioner.Place(upLeft, new Rect(0, 10, 100, 30), Popup, Window);
-        Rect nowhere = PopupPositioner.Place(PopupPlacement.Below, new Rect(750, 5, 100, 590), Popup, Window);
+        Rect topLeft = PopupPositioner.Place(upLeft, new Rect(0, 10, 100, 30), Popup, Window, out bool topLeftX, out bool topLeftY);
+        Rect nowhere = PopupPositioner.Place(PopupPlacement.Below, new Rect(750, 5, 100, 590), Popup, Window, out bool nowhereX, out bool nowhereY);
 
-        Assert.Equal(new Rect(0, 460, 200, 100), bottom);
-        Assert.Equal(new Rect(600, 130, 200, 100), right);
-        Assert.Equal(new Rect(100, 40, 200, 100), topLeft);
-        Assert.Equal(new Rect(600, 500, 200, 100), nowhere);
+        Assert.Equal((new Rect(0, 460, 200, 100), false, true), (bottom, bottomX, bottomY));
+        Assert.Equal((new Rect(600, 130, 200, 100), false, false), (right, rightX, rightY));
+        Assert.Equal((new Rect(100, 40, 200, 100), true, true), (topLeft, topLeftX, topLeftY));
+        Assert.Equal((new Rect(600, 500, 200, 100), false, false), (nowhere, nowhereX, nowhereY));
     }
 
     /// <summary>
@@ -88,12 +99,12 @@ public sealed class PopupPositionerTests
         var anchor = new Rect(100, 100, 100, 30);
         var large = new Size(1_000, 700);
 
-        Rect cut = PopupPositioner.Place(PopupPlacement.Below, anchor, large, Window);
+        Rect cut = PopupPositioner.Place(PopupPlacement.Below, anchor, large, Window, out _, out _);
         PopupPlacement noResize = PopupPlacement.Below with
         {
             Adjustment = PopupAdjustment.All & ~(PopupAdjustment.ResizeX | PopupAdjustment.ResizeY),
         };
-        Rect slid = PopupPositioner.Place(noResize, anchor, large, Window);
+        Rect slid = PopupPositioner.Place(noResize, anchor, large, Window, out _, out _);
 
         Assert.Equal(new Rect(0, 0, 800, 600), cut);
         Assert.Equal(new Rect(-200, -100, 1_000, 700), slid);

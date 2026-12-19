@@ -95,6 +95,8 @@
 //   menubar                    a 5-item menu bar over the todo sample: the frames that select it, move in it, open a menu, and switch menus (row P02d3)
 //   dialog                     a confirm dialog over 1,000 buttons: the frame that opens it, its steady, Tab, and motion frames, and ConfirmAsync (row B7)
 //   dialog --count <form> [n]  n rounds of the awaited or the declared dialog, for a trace that counts their objects (row B7)
+//   show-motion                the draw stage of 1,000 Shows, a popup of 1,000 boxes, and 500 stacks on their way in or out under
+//                              each motion (fade, slide, scale, by size), and their bytes (row B7, ShowMotionCost.cs)
 //   prompt                     PromptAsync and an about dialog over 1,000 buttons: the frames that open them, the steady, Tab, and
 //                              typing frames, and the rounds of PromptAsync and ConfirmAsync (row B7, PromptCost.cs)
 //   prompt --count <form> [n]  n rounds of PromptAsync, ConfirmAsync, or the about dialog, for a trace that counts their objects (row B7)
@@ -408,6 +410,7 @@ return scenario switch
         : NavigationCost.Run(args.Length > 1 && args[1] == "nosize-first"),
     "overflow" => OverflowCost.Run(),
     "animations" => AnimationCost.Run(),
+    "show-motion" => ShowMotionCost.Run(),
     "frames-heavy" => Frames.Run(Number(2, 120), heavy: Number(1, 20_000), warp: false),
     "event-latency" => EventLatency.Run(Number(1, 100), External.Option(args, "--presentmon")),
     "resize-text" => CoreCosts.ResizeText(Number(1, 51)),
