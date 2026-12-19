@@ -7,7 +7,7 @@ namespace XylemUI.Desktop.Tests;
 
 /// <summary>
 /// The samples a person checks with a screen reader on a Japanese system (docs/conventions.md: samples/Buttons,
-/// samples/Selection, samples/Status, and samples/Containers) declare Japanese, so that their windows give UIA the parts' words in Japanese.
+/// samples/Selection, samples/Status, samples/Containers, samples/Commands, samples/Columns, and samples/Navigation) declare Japanese, so that their windows give UIA the parts' words in Japanese.
 /// </summary>
 public sealed class NarratorSampleTests
 {
@@ -17,7 +17,7 @@ public sealed class NarratorSampleTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - Buttons.dll, Selection.dll, Status.dll, and Containers.dll beside the tests, read as files: loading them would run their module initializers, which
+    /// - Buttons.dll, Selection.dll, Status.dll, Containers.dll, Commands.dll, Columns.dll, and Navigation.dll beside the tests, read as files: loading them would run their module initializers, which
     ///   set the windows' root wrapper once in a process.
     ///
     /// Steps:
@@ -32,6 +32,9 @@ public sealed class NarratorSampleTests
     [InlineData("Selection.dll")]
     [InlineData("Status.dll")]
     [InlineData("Containers.dll")]
+    [InlineData("Commands.dll")]
+    [InlineData("Columns.dll")]
+    [InlineData("Navigation.dll")]
     public void NarratorSample_DeclaresJapanese(string sample)
     {
         using var file = File.OpenRead(Path.Combine(AppContext.BaseDirectory, sample));
@@ -72,7 +75,7 @@ public sealed class NarratorSampleTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - Buttons.dll, Selection.dll, Status.dll, and Containers.dll beside the tests, read as files, as above.
+    /// - Buttons.dll, Selection.dll, Status.dll, Containers.dll, Commands.dll, Columns.dll, and Navigation.dll beside the tests, read as files, as above.
     ///
     /// Steps:
     /// - In each method body of the assembly, find the call of <c>CldrLocales.get_Ja</c> and of <c>WindowOptions.set_SupportedLocales</c>
@@ -88,6 +91,9 @@ public sealed class NarratorSampleTests
     [InlineData("Selection.dll")]
     [InlineData("Status.dll")]
     [InlineData("Containers.dll")]
+    [InlineData("Commands.dll")]
+    [InlineData("Columns.dll")]
+    [InlineData("Navigation.dll")]
     public void NarratorSample_SupportsJapanese(string sample)
     {
         using var file = File.OpenRead(Path.Combine(AppContext.BaseDirectory, sample));
