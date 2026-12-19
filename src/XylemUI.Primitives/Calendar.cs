@@ -13,7 +13,7 @@ public static partial class Primitive
     /// goes up to the year and the decade view, then the buttons that show the period before and after, over a grid of six weeks of
     /// the month. A press, Enter, and Space choose a day; the arrows, Home, End, Page Up, and Page Down move
     /// the focus over the days and the months and choose nothing. Tab stops once in the grid. To assistive technology the grid is a
-    /// grid of rows of cells, the day chosen selected.
+    /// grid whose cells stand right under it, with no node for a row, the day chosen selected.
     /// </summary>
     /// <param name="selected">The day chosen, <see langword="null"/> for none, written both ways.</param>
     /// <param name="options">The dates that can be chosen, the month shown, the weeks, and the looks; the defaults when
@@ -415,13 +415,11 @@ public static partial class Primitive
             return Column(heading, grid);
         }
 
-        // A row of a grid: its cells in columns of one width, so that the columns of the rows line up.
-        private Element CalendarRow(Element[] cells)
-        {
-            Element row = Grid([Track.Repeat(cells.Length, Track.Fr(1))], [], cells);
-            _tree.SetPartAccessibility(row.Node, Roles.Row);
-            return row;
-        }
+        // A row of a grid: its cells in columns of one width, so that the columns of the rows line up. The row has no role, so its
+        // cells stand right under the grid in the accessibility tree: a row of the role Row with no name was read as an empty data
+        // item each time the focus moved into a week, and WinUI's, Flutter's, and Avalonia's calendars have no node for a row
+        // (design §13.1, "Calendar", a11y; Issue #1459).
+        private static Element CalendarRow(Element[] cells) => Grid([Track.Repeat(cells.Length, Track.Fr(1))], [], cells);
 
         // A day's cell: it takes the focus while it is a day of the month shown, keeps it while disabled, and chooses its day.
         private Element DayCell(int index)

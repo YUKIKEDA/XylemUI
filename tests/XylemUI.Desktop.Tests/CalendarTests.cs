@@ -17,19 +17,20 @@ public sealed class CalendarTests
 
     /// <summary>
     /// The month view shows six weeks from the locale's first weekday, the days of the months around as disabled cells that take no
-    /// focus; assistive technology reads a grid named by the month, a polite live region, rows of cells, the weekdays' wide names as
-    /// heads, and each day's number before its whole date, with today's name after it.
+    /// focus; assistive technology reads a grid named by the month, a polite live region, its heads and cells right under it with no
+    /// row between, the weekdays' wide names as heads, and each day's number before its whole date, with today's name after it.
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - A calendar of one day, none chosen, in January 2000 ("en": the weeks start on Sunday).
     ///
     /// Steps:
-    /// - Read the grid's role, name, live setting, and rows; the heads' roles and names; the cells of 1999-12-26, 2000-01-01, and
-    ///   2000-02-05.
+    /// - Read the grid's role, name, live setting, and number of children; the heads' roles and names; the cells of 1999-12-26,
+    ///   2000-01-01, and 2000-02-05.
     ///
     /// Expected:
-    /// - A grid "January 2000", polite, of 7 rows; 7 column heads, "Sunday" first; 42 cells from 1999-12-26 to 2000-02-05; the
+    /// - A grid "January 2000", polite, of 49 children (the 7 heads and the 42 cells, design §13.1, "Calendar", a11y); 7 column
+    ///   heads, "Sunday" first; 42 cells from 1999-12-26 to 2000-02-05; the
     ///   first and the last disabled and not focusable; 2000-01-01 named "1, Saturday, January 1, 2000, Today", enabled and
     ///   focusable.
     /// </remarks>
@@ -47,7 +48,7 @@ public sealed class CalendarTests
         AccessibilityNodeInfo today = scene.App.AccessibilityOf(scene.Day(Today));
         AccessibilityNodeInfo last = scene.App.AccessibilityOf(scene.Day(new DateOnly(2000, 2, 5)));
 
-        Assert.Equal((SemanticsRole.Grid, "January 2000", SemanticsLive.Polite, 7), (grid.Role, grid.Name, grid.Live, grid.ChildCount));
+        Assert.Equal((SemanticsRole.Grid, "January 2000", SemanticsLive.Polite, 49), (grid.Role, grid.Name, grid.Live, grid.ChildCount));
         Assert.Equal(7, heads.Count);
         Assert.Equal("Sunday", scene.App.AccessibilityOf(heads[0]).Name);
         Assert.Equal(42, cells.Count);

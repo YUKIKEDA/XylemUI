@@ -371,7 +371,7 @@ AccessKit の Windows の adapter がどう決めるか（下の表のもと）:
 | TreeGrid | `TreeGrid`（421） | DataGrid（208） | — | Selection。Grid のパターンは行 AX2 |
 | Table | `Table`（316） | Table（98） | — | Table のパターンは行 AX2 |
 | Grid | `Grid`（367） | DataGrid（146） | — | Selection は付くが、選ばれた項目は常に空（下の「行 AX2 まで待つもの」） |
-| Row | `Row`（289） | DataItem（68） | — | — |
+| Row | `Row`（289） | DataItem（68） | — | Calendar は使わない。名前の無い Row は名前の無い DataItem として読まれるので、Calendar の格子は行を出さない（§13.1「Calendar」の a11y、Issue #1459） |
 | Cell | `Cell`（285） | DataItem（64） | たたむ | — |
 | GridCell | `GridCell`（368） | DataItem（64） | たたむ | SelectionItem が常に付く（`node.rs` 664 行目） |
 | ColumnHeader | `ColumnHeader`（313） | DataItem（95） | たたむ | — |
@@ -547,6 +547,7 @@ public static Element ActiveDescendant(this Element element, IReadOnlySignal<int
 **行 AX2 まで待つもの:** 次は、AccessKit の Windows の adapter に無く、上流の変更と同梱する版の更新が要る（行 AX2、Grill の 5 巡目でオーナーが決定、Issue #872）。上流は外の人のプルリクエストを受けないので、オーナーが書く issue とコメントで、見出し、ランドマーク、フォームと関係のプロパティ、表、スクロールの順に進め、今はフォークしない（Grill の 7 巡目でオーナーが決定、Issue #912）。XylemUI が上流を待たずに木に書けるもの（表の番号・数・広がり・並び、ショートカットとアクセスキー、スクロールの操作）は行 AX4 で書き（上の「AX4 で足す形」）、Windows で読まれるのは下の上流の変更が入ってからである。同梱の macOS と Linux の adapter も読まない（同じ所の「前提の訂正」）。通知のイベントは行 AX5、独自の操作は行 P06 と P04、埋め込みの fragment root は行 D12 に移した（同じ決定）。
 
 - 表とグリッドのパターン（Grid・GridItem・Table・TableItem。`node.rs` 790〜804 行目に無く、650 行目に `TODO: tables (#29)`）。表の行と列の番号・数・広がり・並び（`RowIndex`・`ColumnIndex`・`RowCount`・`ColumnCount`・`RowSpan`・`ColumnSpan`・`SortDirection`）の公開の欄は、上流を待たずに行 AX4 で入れる（Grill の 7 巡目でオーナーが決定、Issue #912）。今の adapter は、並びを AriaProperties の `sort` にしか書かず（`node.rs` 514〜525 行目）、番号と数はどこにも出さない。上流には自分のパッチを出さず、上流の #10 と #29 の計画を支える（先頭の列の見出しの行は、#10 のコメントの計画どおり行の数に入れない。同じ決定）
+  - 申し送り（Issue #1459 の決定。[コメント](https://github.com/YUKIKEDA/XylemUI/issues/1459#issuecomment-7870379305)）: Calendar の格子は行の節を持たない（§13.1「Calendar」の a11y）。上流の表の写し方がセルの行と列の位置を役 Row の節から作るなら、ここで Calendar の行の扱いを見直す。そうでなければ、WinUI のように、セルの位置を計算で渡すかを決める（WinUI 3f2cbed9 の `CalendarViewDayItemAutomationPeer_Partial.cpp` 236〜282 行目の `get_ColumnImpl` は、日の番号と見えている最初の番号の差を列の数で割った余りを列にし、284〜332 行目の `get_RowImpl` は商を行にする）
 - Grid と TreeGrid の選ばれた項目。Selection の `GetSelection` は項目らしい子だけを数え（`node.rs` 1420〜1430 行目、consumer 1064〜1073 行目）、Row・Cell・GridCell は項目らしい役に入らない（consumer 920〜936 行目）ので、常に空である
 - UIA の LabeledBy・DescribedBy・IsDataValidForForm（上の「Windows での折り込み」の終わり）
 - Scroll のパターン（上の「スクロールする箱」）
