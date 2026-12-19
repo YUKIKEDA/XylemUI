@@ -93,7 +93,7 @@ internal sealed partial class WindowInput
             return true;
         }
 
-        Rect box = _tree.Nodes.GetRef(content).Layout.Rect;
+        Rect box = _tree.DrawnRectOf(content);
         float left = box.X;
         float top = box.Y;
         for (NodeHandle at = _tree.Nodes.GetRef(content).Parent; !at.IsNone && at != popup.Root; at = _tree.Nodes.GetRef(at).Parent)

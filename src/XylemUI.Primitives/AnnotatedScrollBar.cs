@@ -223,6 +223,16 @@ public static partial class Primitive
                 JoinMarks();
             });
 
+            // The labels, and the ghost on the thumb's room, are shares of the range too, and a change of the range lays nothing out:
+            // the thumb's length is drawn (row R14), so no layout after it places them again.
+            _ = Effect.Create(() =>
+            {
+                _ = _scrollable.MaxOffset.Get();
+                _ = _scrollable.Viewport.Get();
+                PlaceLabels();
+                Hover();
+            });
+
             if (options.Detail is { } detail)
             {
                 Signal<double> at = _detailAt = Signal.Create(0d);
@@ -301,12 +311,6 @@ public static partial class Primitive
 
             PlaceLabels();
             Hover();
-        }
-
-        private float TrackLength()
-        {
-            Rect area = _tree.Nodes.GetRef(_area).Layout.Rect;
-            return _vertical ? area.Height : area.Width;
         }
 
         // The content's whole length along the axis, which the marks and the labels are shares of.
