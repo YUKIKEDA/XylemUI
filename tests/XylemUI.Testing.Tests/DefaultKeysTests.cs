@@ -511,7 +511,7 @@ public sealed class DefaultKeysTests
         });
         Assert.True(app.Focus(box));
 
-        Assert.True(box.CanDispatch<CoreActions.Next>());
+        Assert.True(box.CanDispatch<FocusActions.Next>());
         Assert.False(box.CanDispatch<CoreAction>());
         Assert.False(box.CanDispatch<Other>());
     }
