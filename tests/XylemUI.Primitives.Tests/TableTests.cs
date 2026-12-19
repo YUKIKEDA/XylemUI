@@ -390,6 +390,202 @@ public sealed partial class TableTests
     }
 
     /// <summary>
+    /// A share above its maximum is held there and the other shares divide what is left by their weights.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A table of 4 columns 400 wide: fixed 100, a share of 1 with a maximum of 50, a share of 1, and a share of 2.
+    ///
+    /// Steps:
+    /// - Read the widths. Set column 0 to fixed 340; settle; read.
+    ///
+    /// Expected:
+    /// - 300 of room would give 75, 75, 150: column 1 is held at 50, and the 250 left goes 83.33 and 166.67. Then 60 of room: 15,
+    ///   15, 30, under the maximum, so nothing is held.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Ratio_HoldsAShareAtItsMaximum_AndTheOthersShareTheRest()
+    {
+        await using Scene scene = await Scene.StartAsync(
+            columns: 4,
+            width: i =>
+                i switch
+                {
+                    0 => ColumnWidth.Fixed(100),
+                    3 => ColumnWidth.Ratio(2),
+                    _ => ColumnWidth.Ratio(1),
+                },
+            edit: (i, column) => i == 1 ? column with { MaxWidth = 50 } : column
+        );
+
+        float[] first = [scene.WidthOf(0), scene.WidthOf(1), scene.WidthOf(2), scene.WidthOf(3)];
+        scene.Widths[0].Set(ColumnWidth.Fixed(340));
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal(100, first[0]);
+        Assert.Equal(50, first[1]);
+        Assert.Equal(250f / 3, first[2], 0.01f);
+        Assert.Equal(500f / 3, first[3], 0.01f);
+        Assert.Equal([340f, 15f, 15f, 30f], [scene.WidthOf(0), scene.WidthOf(1), scene.WidthOf(2), scene.WidthOf(3)]);
+    }
+
+    /// <summary>
+    /// A column whose width already fits its content is not measured again when the app writes Fit to it once more; written from
+    /// another kind of width, Fit is measured again from the cells made then.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The table, whose column 0 fits its content: its cells 30 wide, but r3's 250 wide, and its header 60 wide.
+    ///
+    /// Steps:
+    /// - Read column 0's width. Scroll to 1,000 down (r3 is let go); settle. Write Fit to the column; settle; read. Write fixed 100;
+    ///   settle; write Fit; settle; read.
+    ///
+    /// Expected:
+    /// - 250; 250 (the same value tells no reader); 60 (measured again: the header, wider than the cells made).
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Fit_WrittenAgain_MeasuresOnlyFromAnotherKind()
+    {
+        await using Scene scene = await Scene.StartAsync(
+            width: i => i == 0 ? ColumnWidth.Fit : ColumnWidth.Fixed(100),
+            contentWidth: (row, column) => column == 0 ? (row == "r3" ? 250 : 30) : 0,
+            headerWidth: column => column == 0 ? 60 : 0
+        );
+
+        float grown = scene.WidthOf(0);
+        scene.Scroll.ScrollTo(new Vector2(0, 1_000));
+        _ = scene.App.PumpAndSettle();
+        scene.Widths[0].Set(ColumnWidth.Fit);
+        _ = scene.App.PumpAndSettle();
+        float again = scene.WidthOf(0);
+        scene.Widths[0].Set(ColumnWidth.Fixed(100));
+        _ = scene.App.PumpAndSettle();
+        scene.Widths[0].Set(ColumnWidth.Fit);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal(250, grown);
+        Assert.Equal(250, again);
+        Assert.Equal(60, scene.WidthOf(0));
+    }
+
+    /// <summary>
+    /// The focus leaving the header whose width the keys change keeps the width and ends the change: back in the header, the arrows
+    /// move among the headers and Esc puts nothing back.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The table with a column menu of the resize item; the header of column 0 focused.
+    ///
+    /// Steps:
+    /// - Shift+F10; Enter; Right; focus the box before the table; settle; read the width. Focus column 0's header; Right; read the
+    ///   focus; Esc; read the width.
+    ///
+    /// Expected:
+    /// - Fixed 110; the header of column 1; fixed 110.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task ResizeMode_FocusLeaving_KeepsTheWidth_AndEndsTheMode()
+    {
+        await using Scene scene = await Scene.StartAsync(
+            options: new() { ColumnMenu = _ => Column(MenuItem(new TableActions.ResizeColumn(), _ => Box().Width(100).Height(20))) }
+        );
+        _ = scene.App.Focus(new Element(scene.App.Tree, scene.Header(0)));
+        _ = scene.App.PumpAndSettle();
+
+        scene.Press(Key.F10, KeyModifiers.Shift);
+        scene.Press(Key.Enter);
+        scene.Press(Key.Right);
+        _ = scene.App.Focus(scene.Before);
+        _ = scene.App.PumpAndSettle();
+        ColumnWidth kept = scene.Widths[0].Get();
+        _ = scene.App.Focus(new Element(scene.App.Tree, scene.Header(0)));
+        _ = scene.App.PumpAndSettle();
+        scene.Press(Key.Right);
+        string moved = scene.Focused();
+        scene.Press(Key.Escape);
+
+        Assert.Equal(ColumnWidth.Fixed(110), kept);
+        Assert.Equal("header 1", moved);
+        Assert.Equal(ColumnWidth.Fixed(110), scene.Widths[0].Get());
+    }
+
+    /// <summary>
+    /// Esc does not cancel a drag of a header's edge: the drag goes on, and the release keeps its width.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The table; the header of column 0 focused.
+    ///
+    /// Steps:
+    /// - Press at x 97 of the header; move to x 127; Esc; read the width; move to x 147; release; settle; read.
+    ///
+    /// Expected:
+    /// - Fixed 130; fixed 150.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Escape_DuringADrag_DoesNotCancelIt()
+    {
+        await using Scene scene = await Scene.StartAsync();
+        _ = scene.App.Focus(new Element(scene.App.Tree, scene.Header(0)));
+        _ = scene.App.PumpAndSettle();
+
+        scene.App.Pointer.Move(97, 30);
+        scene.App.Pointer.Down();
+        scene.App.Pointer.Move(127, 30);
+        _ = scene.App.PumpAndSettle();
+        scene.Press(Key.Escape);
+        ColumnWidth afterEscape = scene.Widths[0].Get();
+        scene.App.Pointer.Move(147, 30);
+        scene.App.Pointer.Up();
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal(ColumnWidth.Fixed(130), afterEscape);
+        Assert.Equal(ColumnWidth.Fixed(150), scene.Widths[0].Get());
+    }
+
+    /// <summary>
+    /// From right to left, the header and its grips are not mirrored: the first column's header is at the left, over the first
+    /// column's cells, and the band at each header's right edge drags its width.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The table in the locale "ar".
+    ///
+    /// Steps:
+    /// - Read the boxes of the headers of columns 0 and 1 and of row r0's cells of the same columns, in the window. Press at x 97 of
+    ///   the header (column 0's right edge); move to x 127; release; settle; read column 0's width.
+    ///
+    /// Expected:
+    /// - Column 0's header left of column 1's, each at its cells' left and as wide; fixed 130.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task RightToLeft_KeepsTheHeaderAndItsGrips_LeftToRight()
+    {
+        await using Scene scene = await Scene.StartAsync(locale: "ar");
+
+        Rect header0 = scene.App.Frames.WindowBox(scene.Header(0));
+        Rect header1 = scene.App.Frames.WindowBox(scene.Header(1));
+        Rect cell0 = scene.App.Frames.WindowBox(scene.Cell("r0", 0).Node);
+        Rect cell1 = scene.App.Frames.WindowBox(scene.Cell("r0", 1).Node);
+        scene.App.Pointer.Move((int)header0.X + 97, 30);
+        scene.App.Pointer.Down();
+        scene.App.Pointer.Move((int)header0.X + 127, 30);
+        scene.App.Pointer.Up();
+        _ = scene.App.PumpAndSettle();
+
+        Assert.True(header0.X < header1.X);
+        Assert.Equal((cell0.X, cell0.Width), (header0.X, header0.Width));
+        Assert.Equal((cell1.X, cell1.Width), (header1.X, header1.Width));
+        Assert.Equal(ColumnWidth.Fixed(130), scene.Widths[0].Get());
+    }
+
+    /// <summary>
     /// A drag of a header's right edge sets the column's width in pixels, within its bounds, in a table that grows; a second press of
     /// a double click there fits it to its content.
     /// </summary>
@@ -600,7 +796,8 @@ public sealed partial class TableTests
             TableOptions<string, string, int>? options = null,
             Func<string, int, float>? contentWidth = null,
             Func<int, float>? headerWidth = null,
-            bool spliced = false
+            bool spliced = false,
+            string? locale = null
         )
         {
             var scene = new Scene(new SelectionModel<string>(mode));
@@ -620,7 +817,7 @@ public sealed partial class TableTests
 
             Signal<IReadOnlyList<TableColumn<string, int>>> columnList = Signal.Create<IReadOnlyList<TableColumn<string, int>>>(list);
             string[] rows = [.. Enumerable.Range(0, spliced ? 10 : 100).Select(i => $"r{i}")];
-            scene.App = await HeadlessApp.StartAsync(() =>
+            Element View()
             {
                 scene.Before = Box().Width(50).Height(20).Focusable();
                 if (spliced)
@@ -638,7 +835,11 @@ public sealed partial class TableTests
 
                 _ = scene.Table.Width(400).Height(300);
                 return Column(scene.Before, scene.Table, Box().Width(50).Height(20).Focusable());
-            });
+            }
+
+            scene.App = await HeadlessApp.StartAsync(() =>
+                locale is null ? View() : Localization.Locale.Provide(Signal.Create(Locale.Parse(locale)), View)
+            );
             _ = scene.App.PumpAndSettle();
             return scene;
         }
