@@ -267,9 +267,14 @@ internal sealed class PopupBlock
         _tree.AppendChild(root, frame);
 
         // The content's box takes the pointer, so that a press on it does not reach the window behind and close it (design §7.3,
-        // "Hit testing"); a modal popup's root takes it everywhere. A drag's preview takes none: the drag's hit tests find the targets
-        // under it (design §7.3, "The drag's preview root", PR #599's review).
-        if (!fills && !_options.IsDragImage)
+        // "Hit testing"); a modal popup's root takes it everywhere. A drag's preview, and a popup that lets the pointer through, take
+        // none, frame or content: the drag's hit tests find the targets under it (design §7.3, "The drag's preview root", PR #599's
+        // review), and an annotated bar's detail label leaves the pointer over the bar (design §7.3, "Passing the pointer").
+        if (_options.TakesNoPointer)
+        {
+            _tree.SetHitTestVisible(root, false);
+        }
+        else if (!fills)
         {
             _tree.SetBlocksPointer(frame, true);
         }

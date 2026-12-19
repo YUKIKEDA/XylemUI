@@ -500,6 +500,9 @@ internal sealed partial class WindowInput
             pointer.Type = input.PointerType;
             pointer.Inside = false;
             pointer.Capture = default;
+
+            // Nothing to release: only the mouse takes the window's capture, and its slot, number 0, never ends.
+            pointer.OsCaptured = false;
             pointer.ClickOrigin = default;
             pointer.Hit = default;
             pointer.HoveredCount = 0;
@@ -559,12 +562,7 @@ internal sealed partial class WindowInput
         if (!captured && !target.IsNone)
         {
             pointer.Capture = target;
-
-            // Win32 captures a touch and a pen in contact to the window by itself; only the mouse asks.
-            if (pointer.Type == PointerType.Mouse)
-            {
-                _platform.Capture();
-            }
+            TakeOsCapture(pointer);
         }
 
         if (input.Button == PointerButton.Left && !target.IsNone)
@@ -616,16 +614,18 @@ internal sealed partial class WindowInput
             EndDrag(pointer, input, fling: true);
         }
 
-        if (input.Buttons == PointerButtons.None && !pointer.Capture.IsNone)
+        // The capture ends when every button is up (design §7), also when its node gave it up before (`PointerEvent.Capture(null)`,
+        // a control disabled mid-drag): the window's capture was taken at the press and is released here.
+        if (input.Buttons == PointerButtons.None)
         {
-            pointer.Capture = default;
-            if (pointer.Type == PointerType.Mouse)
+            ReleaseOsCapture(pointer);
+            if (!pointer.Capture.IsNone)
             {
-                _platform.ReleaseCapture();
-            }
+                pointer.Capture = default;
 
-            // The hover followed the capture until now.
-            UpdateHover(pointer, input);
+                // The hover followed the capture until now.
+                UpdateHover(pointer, input);
+            }
         }
     }
 
@@ -675,6 +675,9 @@ internal sealed partial class WindowInput
 
         NodeHandle captured = CapturedNode(pointer);
         pointer.Capture = default;
+
+        // The window no longer holds the capture: the OS took it, or the caller released it before.
+        pointer.OsCaptured = false;
         pointer.ClickOrigin = default;
         pointer.Pressing = false;
         pointer.PressedLink = -1;
@@ -714,13 +717,31 @@ internal sealed partial class WindowInput
         if (!pointer.Capture.IsNone && !_tree.Nodes.IsAlive(pointer.Capture))
         {
             pointer.Capture = default;
-            if (pointer.Type == PointerType.Mouse)
-            {
-                _platform.ReleaseCapture();
-            }
+            ReleaseOsCapture(pointer);
         }
 
         return pointer.Capture;
+    }
+
+    // Takes the window's capture for the mouse, which a release gives back (ReleaseOsCapture). Win32 captures a touch and a pen in
+    // contact to the window by itself; only the mouse asks.
+    private void TakeOsCapture(PointerState pointer)
+    {
+        if (pointer.Type == PointerType.Mouse)
+        {
+            _platform.Capture();
+            pointer.OsCaptured = true;
+        }
+    }
+
+    // Releases the window's capture of the mouse when the pointer's press took it, once.
+    private void ReleaseOsCapture(PointerState pointer)
+    {
+        if (pointer.OsCaptured)
+        {
+            pointer.OsCaptured = false;
+            _platform.ReleaseCapture();
+        }
     }
 
     // Tests the position, and changes the pointer's hover to the node hit and its ancestors; while captured, to the capture's node
@@ -1008,11 +1029,7 @@ internal sealed partial class WindowInput
                 NodeHandle captured = pointer.Live ? CapturedNode(pointer) : default;
                 if (!captured.IsNone && _tree.Popups.PopupContaining(captured)?.Root != modalRoot)
                 {
-                    if (pointer.Type == PointerType.Mouse)
-                    {
-                        _platform.ReleaseCapture();
-                    }
-
+                    ReleaseOsCapture(pointer);
                     CaptureLost(pointer, pointer.Last);
                 }
             }
@@ -1378,7 +1395,7 @@ internal sealed partial class WindowInput
             delta = new Vector2(delta.Y, 0);
         }
 
-        return ScrollBy(node, new Vector2(horizontal ? delta.X : 0, vertical ? delta.Y : 0));
+        return ScrollBy(node, new Vector2(horizontal ? delta.X : 0, vertical ? delta.Y : 0), ScrollSource.Wheel);
     }
 
     /// <summary>
@@ -1446,7 +1463,7 @@ internal sealed partial class WindowInput
 
         // A fling of the container stops first, as Flutter's pointerScroll goes idle (row I1b).
         StopFling(node);
-        return delta != default && ScrollBy(node, delta);
+        return delta != default && ScrollBy(node, delta, ScrollSource.Key);
     }
 
     // Whether ScrollByStep would move the container. A container with a state is read through the state's signals, so that a
@@ -1530,13 +1547,13 @@ internal sealed partial class WindowInput
             style.OverflowY == Overflow.Scroll ? offset.Y - current.Y : 0
         );
         StopFling(node);
-        return delta != default && ScrollBy(node, delta);
+        return delta != default && ScrollBy(node, delta, ScrollSource.App);
     }
 
     // Moves a container's position by delta, kept in the range the last layout gave; a container without a state gets one the
-    // first time it scrolls. Returns whether the position changed. The state is looked up once: looking it up for the position,
-    // the range, and the write each made a wheel 0.02 µs longer than main's (PR for Issue #359).
-    private bool ScrollBy(NodeHandle node, Vector2 delta)
+    // first time it scrolls, and the state tells what moved it. Returns whether the position changed. The state is looked up once:
+    // looking it up for the position, the range, and the write each made a wheel 0.02 µs longer than main's (PR for Issue #359).
+    private bool ScrollBy(NodeHandle node, Vector2 delta, ScrollSource source)
     {
         ScrollState? state = _tree.ScrollStateOf(node);
         Vector2 current = state?.OffsetValue ?? Vector2.Zero;
@@ -1549,7 +1566,7 @@ internal sealed partial class WindowInput
 
         // A pending reveal inside the container yields to the scroll that moves it (design §7, "Bring into view").
         _tree.Focus.YieldReveal(node);
-        return (state ?? _tree.ScrollStateFor(node)).SetOffset(next);
+        return (state ?? _tree.ScrollStateFor(node)).SetOffset(next, source);
     }
 
     // The node the last display list puts at the position, or its nearest ancestor that is not disabled: a disabled node still takes
@@ -1669,6 +1686,10 @@ internal sealed partial class WindowInput
         public PointerType Type;
         public bool Inside;
         public NodeHandle Capture;
+
+        // Whether the window holds the OS capture for this pointer (the mouse's press took it): it is released when every button is
+        // up, whether or not a node still holds the capture, and never twice.
+        public bool OsCaptured;
         public NodeHandle ClickOrigin;
         public NodeHandle Hit;
         public PointerInput Last;

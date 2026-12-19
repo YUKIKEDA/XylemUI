@@ -65,54 +65,83 @@ public static class KeyDisplayExtensions
         return text.ToString();
     }
 
+    /// <summary>
+    /// Adds the names of a step's keys in the order <see cref="ToDisplayString(Keystroke, PrimitiveStrings)"/> writes them: each
+    /// modifier in the order Ctrl, Alt, Win, Shift, then the key. A theme that shows each key on its own (design §13.1, "キーの表記")
+    /// takes them from here, so that its keys and the text never differ.
+    /// </summary>
+    /// <param name="step">The step.</param>
+    /// <param name="strings">The strings whose names the keys take.</param>
+    /// <param name="names">The list the names are added to.</param>
+    internal static void AddKeyNames(Keystroke step, PrimitiveStrings strings, List<string> names)
+    {
+        foreach (KeyModifiers modifier in ModifierOrder)
+        {
+            if ((step.Modifiers & modifier) != 0)
+            {
+                names.Add(ModifierName(modifier, strings));
+            }
+        }
+
+        names.Add(KeyName(step, strings));
+    }
+
     private static void Append(StringBuilder text, Keystroke step, PrimitiveStrings strings)
     {
-        Modifier(text, step, KeyModifiers.Control, strings.KeyboardKeyControl);
-        Modifier(text, step, KeyModifiers.Alt, strings.KeyboardKeyAlt);
-        Modifier(text, step, KeyModifiers.Meta, strings.KeyboardKeyMetaWindows);
-        Modifier(text, step, KeyModifiers.Shift, strings.KeyboardKeyShift);
+        foreach (KeyModifiers modifier in ModifierOrder)
+        {
+            if ((step.Modifiers & modifier) != 0)
+            {
+                _ = text.Append(ModifierName(modifier, strings)).Append('+');
+            }
+        }
 
+        _ = text.Append(KeyName(step, strings));
+    }
+
+    // The modifiers in the order they are written.
+    private static ReadOnlySpan<KeyModifiers> ModifierOrder => [KeyModifiers.Control, KeyModifiers.Alt, KeyModifiers.Meta, KeyModifiers.Shift];
+
+    private static string ModifierName(KeyModifiers modifier, PrimitiveStrings strings) =>
+        modifier switch
+        {
+            KeyModifiers.Control => strings.KeyboardKeyControl,
+            KeyModifiers.Alt => strings.KeyboardKeyAlt,
+            KeyModifiers.Meta => strings.KeyboardKeyMetaWindows,
+            _ => strings.KeyboardKeyShift,
+        };
+
+    // The name of a step's key, without its modifiers.
+    private static string KeyName(Keystroke step, PrimitiveStrings strings)
+    {
         // The default step is a character step with no character; it is written as Key.None's name below, not as U+0000.
         if (step.IsCharacter && step.Character.Value != 0)
         {
-            _ = text.Append(step.Character.ToString());
-            return;
+            return step.Character.ToString();
         }
 
         Key key = step.Key;
-        string? name = Name(key, strings);
-        if (name is not null)
+        if (Name(key, strings) is { } name)
         {
-            _ = text.Append(name);
+            return name;
         }
-        else if (key is >= Key.A and <= Key.Z)
-        {
-            _ = text.Append((char)('A' + (key - Key.A)));
-        }
-        else if (key is >= Key.D0 and <= Key.D9)
-        {
-            _ = text.Append((char)('0' + (key - Key.D0)));
-        }
-        else if (key is >= Key.F1 and <= Key.F24)
-        {
-            _ = text.Append('F').Append((key - Key.F1 + 1).ToString(CultureInfo.InvariantCulture));
-        }
-        else if (KeyCharacters.Of(key) is { Value: not 0 } character)
-        {
-            _ = text.Append(character.ToString());
-        }
-        else
-        {
-            _ = text.Append(key.ToString());
-        }
-    }
 
-    private static void Modifier(StringBuilder text, Keystroke step, KeyModifiers modifier, string name)
-    {
-        if ((step.Modifiers & modifier) != 0)
+        if (key is >= Key.A and <= Key.Z)
         {
-            _ = text.Append(name).Append('+');
+            return ((char)('A' + (key - Key.A))).ToString();
         }
+
+        if (key is >= Key.D0 and <= Key.D9)
+        {
+            return ((char)('0' + (key - Key.D0))).ToString();
+        }
+
+        if (key is >= Key.F1 and <= Key.F24)
+        {
+            return "F" + (key - Key.F1 + 1).ToString(CultureInfo.InvariantCulture);
+        }
+
+        return KeyCharacters.Of(key) is { Value: not 0 } character ? character.ToString() : key.ToString();
     }
 
     // The keys whose names are messages (design §7, "名前"): those Flutter's material strings name, the number pad's digits and

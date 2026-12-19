@@ -217,7 +217,7 @@ internal sealed partial class WindowInput : IExternalDropTarget
         if (drag.ScrolledAt is { } before && frameTime > before)
         {
             float seconds = (float)(frameTime - before).TotalSeconds;
-            if (!ScrollBy(drag.Scroll, new Vector2(dx, dy) * AutoScrollScalar * seconds))
+            if (!ScrollBy(drag.Scroll, new Vector2(dx, dy) * AutoScrollScalar * seconds, ScrollSource.App))
             {
                 drag.ScrolledAt = null;
                 return false;
@@ -375,7 +375,7 @@ internal sealed partial class WindowInput : IExternalDropTarget
             ReactiveRuntime.ExitBatch();
         }
 
-        _platform.ReleaseCapture();
+        ReleaseOsCapture(pointer);
         DragEffects effect = _platform.StartExternalDrag(data, drag.Entry.Options.Allowed);
         ReactiveRuntime.EnterBatch();
         try

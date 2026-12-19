@@ -34,7 +34,7 @@ public sealed partial class Win32PlatformWindowTests(UiThreadFixture ui)
     public void Open_SetsTheSwapChainAsTheClock_DisposeSetsTheTimerBack() =>
         ui.Invoke(() =>
         {
-            var settings = new Win32PlatformSettings();
+            using var settings = new Win32PlatformSettings();
             using var core = new WindowCore(null, settings, null, null, null, null);
             var window = new Win32PlatformWindow(core, settings, "clock", 200, 100, useWarp: true);
             HANDLE clock = (HANDLE)window.Renderer.FrameLatencyWaitableObject;
@@ -166,7 +166,8 @@ public sealed partial class Win32PlatformWindowTests(UiThreadFixture ui)
     public void Attach_BindsTheWindowsNoticesToTheCore() =>
         ui.Invoke(() =>
         {
-            (WindowCore core, Win32PlatformWindow window) = Open(Elements.Box);
+            (WindowCore core, Win32PlatformWindow window, Win32PlatformSettings hostSettings) = Open(Elements.Box);
+            using (hostSettings)
             using (core)
             {
                 Win32Window native = window.Window;
@@ -210,7 +211,8 @@ public sealed partial class Win32PlatformWindowTests(UiThreadFixture ui)
     public void SizeChange_ResizesTheRenderer_ThenRunsTheFrameAtTheLogicalSize() =>
         ui.Invoke(() =>
         {
-            (WindowCore core, Win32PlatformWindow window) = Open(Elements.Box);
+            (WindowCore core, Win32PlatformWindow window, Win32PlatformSettings hostSettings) = Open(Elements.Box);
+            using (hostSettings)
             using (core)
             {
                 int presents = core.Frames.PresentCount;
@@ -248,7 +250,8 @@ public sealed partial class Win32PlatformWindowTests(UiThreadFixture ui)
     public void SizeChange_WaitsForTheComposition_OnlyAfterAPresent() =>
         ui.Invoke(() =>
         {
-            (WindowCore core, Win32PlatformWindow window) = Open(Elements.Box);
+            (WindowCore core, Win32PlatformWindow window, Win32PlatformSettings hostSettings) = Open(Elements.Box);
+            using (hostSettings)
             using (core)
             {
                 int waits = 0;
@@ -297,11 +300,12 @@ public sealed partial class Win32PlatformWindowTests(UiThreadFixture ui)
     public unsafe void SizeChange_TakesTheSignalThePresentOwes_AfterTheComposition() =>
         ui.Invoke(() =>
         {
-            (WindowCore core, Win32PlatformWindow window) = Open(Elements.Box);
-            HANDLE clock = CreateSemaphoreW(null, 0, 10, null);
-            Assert.NotEqual(HANDLE.NULL, clock);
+            (WindowCore core, Win32PlatformWindow window, Win32PlatformSettings hostSettings) = Open(Elements.Box);
+            using (hostSettings)
             using (core)
             {
+                HANDLE clock = CreateSemaphoreW(null, 0, 10, null);
+                Assert.NotEqual(HANDLE.NULL, clock);
                 try
                 {
                     int waits = 0;
@@ -347,7 +351,8 @@ public sealed partial class Win32PlatformWindowTests(UiThreadFixture ui)
     public void SizeChange_ToAZeroSize_DoesNotWaitForTheComposition() =>
         ui.Invoke(() =>
         {
-            (WindowCore core, Win32PlatformWindow window) = Open(Elements.Box);
+            (WindowCore core, Win32PlatformWindow window, Win32PlatformSettings hostSettings) = Open(Elements.Box);
+            using (hostSettings)
             using (core)
             {
                 int waits = 0;
@@ -406,7 +411,7 @@ public sealed partial class Win32PlatformWindowTests(UiThreadFixture ui)
                 Win32PlatformSettings.Use24HourFormatReader = _ => use24HourForm;
                 var seen = new List<string>();
                 var forms = new List<bool>();
-                (WindowCore core, Win32PlatformWindow window) = Open(
+                (WindowCore core, Win32PlatformWindow window, Win32PlatformSettings hostSettings) = Open(
                     () =>
                     {
                         IReadOnlySignal<Locale> locale = Localization.Locale.Use();
@@ -417,6 +422,7 @@ public sealed partial class Win32PlatformWindowTests(UiThreadFixture ui)
                     },
                     [CldrLocales.En, CldrLocales.Ja]
                 );
+                using (hostSettings)
                 using (core)
                 {
                     bool reducedBefore = core.Tree.Animations.ReduceMotion;
@@ -526,7 +532,8 @@ public sealed partial class Win32PlatformWindowTests(UiThreadFixture ui)
     public void RequestClose_ClosesTheWindowWhenTheRequestIsHandled() =>
         ui.Invoke(() =>
         {
-            (WindowCore core, Win32PlatformWindow window) = Open(Elements.Box);
+            (WindowCore core, Win32PlatformWindow window, Win32PlatformSettings hostSettings) = Open(Elements.Box);
+            using (hostSettings)
             using (core)
             {
                 int closed = 0;
@@ -570,7 +577,7 @@ public sealed partial class Win32PlatformWindowTests(UiThreadFixture ui)
     public void Dispose_TakesTheNoticesBack_AndDestroysTheWindowAfterTheInputMethodAndTheProvider() =>
         ui.Invoke(() =>
         {
-            (WindowCore core, Win32PlatformWindow window) = Open(Elements.Box);
+            (WindowCore core, Win32PlatformWindow window, Win32PlatformSettings hostSettings) = Open(Elements.Box);
             Win32Window native = window.Window;
             HANDLE clock = (HANDLE)window.Renderer.FrameLatencyWaitableObject;
             int destroyed = 0;
@@ -588,6 +595,7 @@ public sealed partial class Win32PlatformWindowTests(UiThreadFixture ui)
             bool hadBoth = core.Tree.TextInput is not null && native.Accessibility is not null;
 
             core.Dispose();
+            hostSettings.Dispose();
 
             Assert.True(hadBoth);
             Assert.Equal(1, destroyed);
@@ -609,6 +617,49 @@ public sealed partial class Win32PlatformWindowTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// The callback given to the window runs once also when disposing its parts throws, and the exception reaches the caller: the
+    /// app counts the window as open until the callback runs (Win32PlatformApp.OpenWindow; PR #937's review).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A window core, not connected, and a hidden window on WARP for it with a callback that counts its calls; the disposal of
+    ///   the window's parts is wrapped so that it throws an <see cref="InvalidOperationException"/> after the parts are disposed.
+    ///
+    /// Steps:
+    /// - Dispose the window; dispose it again.
+    ///
+    /// Expected:
+    /// - The first disposal throws the wrapper's exception; the callback ran once and the window is not alive.
+    /// - The second disposal throws nothing and does not call the callback again.
+    /// </remarks>
+    [Fact]
+    public void Dispose_WhenThePartsThrow_StillCallsTheCallbackOnce() =>
+        ui.Invoke(() =>
+        {
+            using var settings = new Win32PlatformSettings();
+            using var core = new WindowCore(null, settings, null, null, null, null);
+            int disposed = 0;
+            var window = new Win32PlatformWindow(core, settings, "throwing parts", 200, 100, useWarp: true, onDisposed: () => disposed++);
+            var thrown = new InvalidOperationException("A part threw.");
+            Action parts = window.DisposeParts;
+            window.DisposeParts = () =>
+            {
+                parts();
+                throw thrown;
+            };
+
+            Exception? first = Record.Exception(window.Dispose);
+            int afterFirst = disposed;
+            Exception? second = Record.Exception(window.Dispose);
+
+            Assert.Same(thrown, first);
+            Assert.Equal(1, afterFirst);
+            Assert.False(window.Window.IsAlive);
+            Assert.Null(second);
+            Assert.Equal(1, disposed);
+        });
+
+    /// <summary>
     /// <c>SetDarkTitleBar</c> sets the window's <c>DWMWA_USE_IMMERSIVE_DARK_MODE</c> (design §13.2, "題名の棒"), which DWM gives
     /// back as it was set.
     /// </summary>
@@ -626,7 +677,8 @@ public sealed partial class Win32PlatformWindowTests(UiThreadFixture ui)
     public void SetDarkTitleBar_SetsTheImmersiveDarkModeAttribute() =>
         ui.Invoke(() =>
         {
-            (WindowCore core, Win32PlatformWindow window) = Open(Elements.Box);
+            (WindowCore core, Win32PlatformWindow window, Win32PlatformSettings hostSettings) = Open(Elements.Box);
+            using (hostSettings)
             using (core)
             {
                 window.SetDarkTitleBar(true);
@@ -668,7 +720,8 @@ public sealed partial class Win32PlatformWindowTests(UiThreadFixture ui)
                 Win32PlatformSettings.AppearanceReader = _ => current;
                 Color darkBackdrop = Color.FromRgb(0x292929);
                 Color lightBackdrop = Color.FromRgb(0xFAFAFA);
-                (WindowCore core, Win32PlatformWindow window) = Open(Elements.Box, wrapper: Wrap);
+                (WindowCore core, Win32PlatformWindow window, Win32PlatformSettings hostSettings) = Open(Elements.Box, wrapper: Wrap);
+                using (hostSettings)
                 using (core)
                 {
                     (Color Backdrop, (int Result, bool Dark) Bar) created = (core.Frames.ClearColor, ReadDarkTitleBar(window.Window));
@@ -709,8 +762,8 @@ public sealed partial class Win32PlatformWindowTests(UiThreadFixture ui)
 
     // Opens a core's window as XylemApp does (design §6.0, "The order of creation", steps 4 to 7): hidden, on WARP, with a tree that
     // holds no text, settings of its own, read now, and their appearance; the root function in the wrapper given, if any, and the
-    // title bar given. The core owns the window and the atlas; the caller disposes it.
-    private static (WindowCore Core, Win32PlatformWindow Window) Open(
+    // title bar given. The core owns the window and the atlas; the caller disposes the core, then the settings.
+    private static (WindowCore Core, Win32PlatformWindow Window, Win32PlatformSettings Settings) Open(
         Func<Element> root,
         IReadOnlyList<LocaleData>? supported = null,
         Func<Func<Element>, Element>? wrapper = null,
@@ -718,7 +771,17 @@ public sealed partial class Win32PlatformWindowTests(UiThreadFixture ui)
     )
     {
         var settings = new Win32PlatformSettings();
-        var core = new WindowCore(null, settings, null, null, supported, null);
+        WindowCore core;
+        try
+        {
+            core = new WindowCore(null, settings, null, null, supported, null);
+        }
+        catch
+        {
+            settings.Dispose();
+            throw;
+        }
+
         try
         {
             var window = new Win32PlatformWindow(core, settings, "host window", 200, 100, useWarp: true, titleBar: titleBar);
@@ -741,11 +804,12 @@ public sealed partial class Win32PlatformWindowTests(UiThreadFixture ui)
             var size = new Size(width / scale, height / scale);
             core.Mount(root, wrapper, settings.Appearance, "Win32PlatformWindowTests", size, scale);
             window.RootMounted();
-            return (core, window);
+            return (core, window, settings);
         }
         catch
         {
             core.Dispose();
+            settings.Dispose();
             throw;
         }
     }

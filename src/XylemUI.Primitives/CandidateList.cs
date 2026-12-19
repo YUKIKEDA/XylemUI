@@ -82,6 +82,13 @@ public sealed record CandidateListOptions<T>(TextEditing Editing)
     /// border, a padding); <see langword="null"/>, the default, shows the list with no look.
     /// </summary>
     public Func<Element, Element>? Panel { get; init; }
+
+    /// <summary>
+    /// Gets when the scroll bars of the list show, how thick they are, and what draws them (design §13.1, "The parts that take scroll
+    /// bars"); <see langword="null"/> for the defaults, which follow the OS and draw nothing. The list puts them over its rows with
+    /// <see cref="Primitive.ScrollBars"/>; a theme passes its own, such as Fluent's.
+    /// </summary>
+    public ScrollBarOptions? ScrollBars { get; init; }
 }
 
 /// <summary>
@@ -289,7 +296,10 @@ public static partial class Primitive
             _above = above.Node;
             _below = below.Node;
             _holder = holder.Node;
-            Element list = Box(Column(above, holder, below)).Overflow(XylemUI.Overflow.Visible, XylemUI.Overflow.Scroll).ScrollState(_scroll);
+            Element list = Box(Column(above, holder, below))
+                .Overflow(XylemUI.Overflow.Visible, XylemUI.Overflow.Scroll)
+                .ScrollState(_scroll)
+                .ScrollBars(options.ScrollBars);
             _list = list.Node;
             tree.SetPartAccessibility(_list, Roles.ListBox);
             tree.SetStyle(

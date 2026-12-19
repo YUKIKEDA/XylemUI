@@ -688,11 +688,13 @@ public sealed class CalendarTests
     /// - A calendar of one day with 2000-01-12 focused, the accessibility tree made; each pair of keys pressed 50 times to warm up.
     ///
     /// Steps:
-    /// - Count the bytes this thread allocates over 100 presses of Right and Left in turn, of Page Down and Page Up in turn, and,
-    ///   from 2000-01-31, of Right and Left in turn.
+    /// - For each pair, press its first key, read the grid's name, and press its second. Count the bytes this thread allocates over
+    ///   100 presses of Right and Left in turn, of Page Down and Page Up in turn, and, from 2000-01-31, of Right and Left in turn.
     ///
     /// Expected:
-    /// - 0 bytes for the arrows inside the month; more than 0 for the pages and for the arrows over the month's end.
+    /// - 0 bytes for the arrows inside the month, which show January; for the pages and for the arrows over the month's end, which
+    ///   show February after their first key, at least 150,000 bytes a press (S6 measured 191,885 B for a frame that changes the
+    ///   month).
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -703,7 +705,8 @@ public sealed class CalendarTests
         _ = scene.App.Focus(scene.Day(new DateOnly(2000, 1, 12)));
         _ = scene.App.AccessibilityTree();
 
-        long Bytes(Key forth, Key back)
+        // The grid's name after the first key of the pair, read once before the counted presses, so that the reading is not counted.
+        (long Bytes, string? Shown) Bytes(Key forth, Key back)
         {
             void Pair()
             {
@@ -718,23 +721,36 @@ public sealed class CalendarTests
                 Pair();
             }
 
+            _ = scene.App.Keyboard.Press(forth);
+            _ = scene.App.PumpAndSettle();
+            string? shown = scene.App.AccessibilityOf(scene.Grid()).Name;
+            _ = scene.App.Keyboard.Press(back);
+            _ = scene.App.PumpAndSettle();
+
+            PerformanceAssert.EndBackgroundGc();
             long before = GC.GetAllocatedBytesForCurrentThread();
             for (int i = 0; i < 50; i++)
             {
                 Pair();
             }
 
-            return GC.GetAllocatedBytesForCurrentThread() - before;
+            return (GC.GetAllocatedBytesForCurrentThread() - before, shown);
         }
 
-        long inside = Bytes(Key.Right, Key.Left);
-        long pages = Bytes(Key.PageDown, Key.PageUp);
+        (long inside, string? insideShown) = Bytes(Key.Right, Key.Left);
+        (long pages, string? pagesShown) = Bytes(Key.PageDown, Key.PageUp);
         _ = scene.App.Focus(scene.Day(new DateOnly(2000, 1, 31)));
-        long overTheEnd = Bytes(Key.Right, Key.Left);
+        (long overTheEnd, string? overTheEndShown) = Bytes(Key.Right, Key.Left);
 
-        Assert.Equal(0, inside);
-        Assert.True(pages > 0, $"Page Down and Page Up allocated {pages} bytes.");
-        Assert.True(overTheEnd > 0, $"The arrows over the month's end allocated {overTheEnd} bytes.");
+        Assert.Equal((0, "January 2000"), (inside, insideShown));
+        Assert.Equal("February 2000", pagesShown);
+        Assert.Equal("February 2000", overTheEndShown);
+
+        // Each of the 100 presses shows another month and makes the cells whose day changed again: S6 measured 191,885 B for one
+        // such frame (design §13.1, "Calendar"), and a Debug run of this test 194,688 B a press. The bound is 150,000 B a press, so
+        // that a key whose frame does not make the cells again fails.
+        Assert.True(pages >= 100 * 150_000, $"Page Down and Page Up allocated {pages} bytes.");
+        Assert.True(overTheEnd >= 100 * 150_000, $"The arrows over the month's end allocated {overTheEnd} bytes.");
         Assert.Equal(new DateOnly(2000, 1, 31), scene.FocusedDate());
     }
 
@@ -818,6 +834,318 @@ public sealed class CalendarTests
         Assert.Equal([Today], late);
         Assert.Equal([new DateOnly(2000, 1, 2)], next);
         Assert.Equal(0, scene.App.Time.PendingTimers);
+    }
+
+    /// <summary>
+    /// The rest of the year and the decade view's column of the table (design §13.1, "格子のキー"): Left and Right move a month or a
+    /// year; with Shift the arrows, Home, End, Page Up, Page Down, and Enter do what they do without it and change no range;
+    /// Control with Home or End is not handled and goes on to the ancestors, as in the month view.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A calendar of a range from 2000-01-10 to 2000-01-12 with 2000-01-15 focused.
+    ///
+    /// Steps:
+    /// - Press Ctrl+Home and Ctrl+End in the month view, reading whether each was handled. Press Ctrl+Up to the year view; press
+    ///   Left, Right, Right, Shift+Right, Shift+Left, Shift+Down, Shift+Home, Shift+End, Shift+Page Up, Shift+Page Down, reading the
+    ///   focus after each; press Ctrl+Home and Ctrl+End, reading whether each was handled and the focus. Press Ctrl+Up to the decade
+    ///   view and do the same with Left, Right, Right, Shift+Right, Shift+Left, Shift+Page Down, Shift+Page Up. Press Shift+Enter
+    ///   and read the period grid's name. Read the range.
+    ///
+    /// Expected:
+    /// - Neither Ctrl key handled in the month view.
+    /// - Year view: December 1999, January 2000, February 2000, March 2000, February 2000, June 2000, January 2000, December 2000,
+    ///   December 1999, December 2000; neither Ctrl key handled, December 2000 still focused.
+    /// - Decade view: 1999, 2000, 2001, 2002, 2001, 2011, 2001; neither Ctrl key handled, 2001 still focused.
+    /// - Shift+Enter goes down to the year view of 2001; the range is still 2000-01-10 to 2000-01-12.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task YearAndDecadeViews_TakeTheRestOfTheirKeys()
+    {
+        Signal<DateRange?> value = Signal.Create<DateRange?>(new DateRange(new DateOnly(2000, 1, 10), new DateOnly(2000, 1, 12)));
+        await using Scene scene = await Scene.StartAsync(() => Calendar(value));
+        _ = scene.App.Focus(scene.Day(new DateOnly(2000, 1, 15)));
+        List<string?> seen = [];
+        List<bool> handled = [];
+
+        void Press(Key key, KeyModifiers modifiers = KeyModifiers.None)
+        {
+            _ = scene.App.Keyboard.Press(key, modifiers);
+            _ = scene.App.PumpAndSettle();
+            seen.Add(scene.FocusedName());
+        }
+
+        void Unhandled()
+        {
+            handled.Add(scene.App.Keyboard.Press(Key.Home, KeyModifiers.Control));
+            handled.Add(scene.App.Keyboard.Press(Key.End, KeyModifiers.Control));
+            _ = scene.App.PumpAndSettle();
+        }
+
+        Unhandled();
+        _ = scene.App.Keyboard.Press(Key.Up, KeyModifiers.Control);
+        Press(Key.Left);
+        Press(Key.Right);
+        Press(Key.Right);
+        Press(Key.Right, KeyModifiers.Shift);
+        Press(Key.Left, KeyModifiers.Shift);
+        Press(Key.Down, KeyModifiers.Shift);
+        Press(Key.Home, KeyModifiers.Shift);
+        Press(Key.End, KeyModifiers.Shift);
+        Press(Key.PageUp, KeyModifiers.Shift);
+        Press(Key.PageDown, KeyModifiers.Shift);
+        Unhandled();
+        seen.Add(scene.FocusedName());
+        _ = scene.App.Keyboard.Press(Key.Up, KeyModifiers.Control);
+        Press(Key.Left);
+        Press(Key.Right);
+        Press(Key.Right);
+        Press(Key.Right, KeyModifiers.Shift);
+        Press(Key.Left, KeyModifiers.Shift);
+        Press(Key.PageDown, KeyModifiers.Shift);
+        Press(Key.PageUp, KeyModifiers.Shift);
+        Unhandled();
+        seen.Add(scene.FocusedName());
+        _ = scene.App.Keyboard.Press(Key.Enter, KeyModifiers.Shift);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal(
+            [
+                "December 1999",
+                "January 2000",
+                "February 2000",
+                "March 2000",
+                "February 2000",
+                "June 2000",
+                "January 2000",
+                "December 2000",
+                "December 1999",
+                "December 2000",
+                "December 2000",
+                "1999",
+                "2000",
+                "2001",
+                "2002",
+                "2001",
+                "2011",
+                "2001",
+                "2001",
+            ],
+            seen
+        );
+        Assert.Equal([false, false, false, false, false, false], handled);
+        Assert.Equal("2001", scene.App.AccessibilityOf(scene.PeriodGrid()).Name);
+        Assert.Equal(new DateRange(new DateOnly(2000, 1, 10), new DateOnly(2000, 1, 12)), value.Peek());
+    }
+
+    /// <summary>
+    /// Shift with an arrow onto a disabled day moves the focus there and leaves the range; the next Shift with an arrow reaches over
+    /// the disabled day, which is refused, so the day reached starts a new range (design §13.1, "範囲の作り方").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A calendar of a range whose 2000-01-11 is disabled; 2000-01-10 clicked, so the range is 01-10 alone.
+    ///
+    /// Steps:
+    /// - Press Shift+Right; read the focus and the range. Press Shift+Right; read them.
+    ///
+    /// Expected:
+    /// - 01-11 focused, the range 01-10 alone; 01-12 focused, the range 01-12 alone.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Range_ShiftArrowOntoADisabledDay_MovesOnlyTheFocus()
+    {
+        Signal<DateRange?> value = Signal.Create<DateRange?>(null);
+        var options = new CalendarOptions { DayDisabled = d => d == new DateOnly(2000, 1, 11) };
+        await using Scene scene = await Scene.StartAsync(() => Calendar(value, options));
+        scene.App.Pointer.Click(scene.Day(new DateOnly(2000, 1, 10)));
+        _ = scene.App.PumpAndSettle();
+
+        _ = scene.App.Keyboard.Press(Key.Right, KeyModifiers.Shift);
+        _ = scene.App.PumpAndSettle();
+        (DateOnly, DateRange?) onto = (scene.FocusedDate(), value.Peek());
+        _ = scene.App.Keyboard.Press(Key.Right, KeyModifiers.Shift);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal((new DateOnly(2000, 1, 11), (DateRange?)new DateRange(new DateOnly(2000, 1, 10), new DateOnly(2000, 1, 10))), onto);
+        Assert.Equal(
+            (new DateOnly(2000, 1, 12), (DateRange?)new DateRange(new DateOnly(2000, 1, 12), new DateOnly(2000, 1, 12))),
+            (scene.FocusedDate(), value.Peek())
+        );
+    }
+
+    /// <summary>
+    /// A range reached from a focused disabled day to an earlier day holds the disabled day as its end, and is refused: the check of
+    /// the range's days takes its last day too.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A calendar of a range, none chosen, whose 2000-01-12 is disabled and focused.
+    ///
+    /// Steps:
+    /// - Press Shift+Left; read the focus and the range.
+    ///
+    /// Expected:
+    /// - 01-11 focused; the range 01-11 alone, not 01-11 to 01-12.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Range_FromAFocusedDisabledDay_RefusesItAsTheEnd()
+    {
+        Signal<DateRange?> value = Signal.Create<DateRange?>(null);
+        var options = new CalendarOptions { DayDisabled = d => d == new DateOnly(2000, 1, 12) };
+        await using Scene scene = await Scene.StartAsync(() => Calendar(value, options));
+        _ = scene.App.Focus(scene.Day(new DateOnly(2000, 1, 12)));
+
+        _ = scene.App.Keyboard.Press(Key.Left, KeyModifiers.Shift);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal(new DateOnly(2000, 1, 11), scene.FocusedDate());
+        Assert.Equal(new DateRange(new DateOnly(2000, 1, 11), new DateOnly(2000, 1, 11)), value.Peek());
+    }
+
+    /// <summary>
+    /// Shift with Page Down from February 29 goes to the next year's last day of February, and Shift with Page Up from there to
+    /// February 28 of the leap year: the same day, or the month's last when the year has none (design §13.1, "格子のキー").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A calendar of one day with 2000-02-29 chosen and focused.
+    ///
+    /// Steps:
+    /// - Press Shift+Page Down; read the focus and the grid's name. Press Shift+Page Up; read them.
+    ///
+    /// Expected:
+    /// - 2001-02-28, "February 2001"; 2000-02-28, "February 2000"; the value still 2000-02-29.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task LeapDay_PlusAYear_GoesToTheMonthsLastDay()
+    {
+        Signal<DateOnly?> value = Signal.Create<DateOnly?>(new DateOnly(2000, 2, 29));
+        await using Scene scene = await Scene.StartAsync(() => Calendar(value));
+        _ = scene.App.Focus(scene.Day(new DateOnly(2000, 2, 29)));
+
+        _ = scene.App.Keyboard.Press(Key.PageDown, KeyModifiers.Shift);
+        _ = scene.App.PumpAndSettle();
+        (DateOnly, string?) next = (scene.FocusedDate(), scene.App.AccessibilityOf(scene.Grid()).Name);
+        _ = scene.App.Keyboard.Press(Key.PageUp, KeyModifiers.Shift);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal((new DateOnly(2001, 2, 28), "February 2001"), next);
+        Assert.Equal((new DateOnly(2000, 2, 28), "February 2000"), (scene.FocusedDate(), scene.App.AccessibilityOf(scene.Grid()).Name));
+        Assert.Equal(new DateOnly(2000, 2, 29), value.Peek());
+    }
+
+    /// <summary>
+    /// Today moves at the next local midnight also on a day whose daylight saving time ends before it: the wait is found in the
+    /// window clock's time zone (design §13.1, "今日", PR #1003's question 29).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The headless window's today timer on; its clock moved to 2000-03-04 11:00 UTC; the window's time provider replaced by one on
+    ///   the same clock in a time zone of UTC+0 whose daylight saving time (+1) runs from February 1 to March 5 00:00, when the
+    ///   clocks go back to March 4 23:00. Then a calendar of one day is shown, at 12:00 local; its Day records today.
+    ///
+    /// Steps:
+    /// - Read the day shown as today; pump 12.5 hours (23:30 local, after the clocks went back); read it; pump 1 hour (00:30 local on
+    ///   March 5); read it.
+    ///
+    /// Expected:
+    /// - 03-04 at 12:00 local; 03-04 at 23:30 local; 03-05.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Today_MovesAtMidnight_AfterDaylightSavingEnds()
+    {
+        Signal<DateOnly?> value = Signal.Create<DateOnly?>(null);
+        Dictionary<DateOnly, bool> today = [];
+        var options = new CalendarOptions
+        {
+            Day = (d, s) =>
+            {
+                today[d] = s.IsToday;
+                return Elements.Text("x");
+            },
+        };
+        Signal<bool> shown = Signal.Create(false);
+        await using Scene scene = await Scene.StartAsync(() => Show(shown, () => Calendar(value, options)), todayTimer: true);
+        scene.App.Pump(new DateTimeOffset(2000, 3, 4, 11, 0, 0, TimeSpan.Zero) - scene.App.Time.GetUtcNow());
+        var rule = TimeZoneInfo.AdjustmentRule.CreateAdjustmentRule(
+            new DateTime(2000, 1, 1),
+            new DateTime(2000, 12, 31),
+            TimeSpan.FromHours(1),
+            TimeZoneInfo.TransitionTime.CreateFixedDateRule(new DateTime(1, 1, 1, 0, 0, 0), 2, 1),
+            TimeZoneInfo.TransitionTime.CreateFixedDateRule(new DateTime(1, 1, 1, 0, 0, 0), 3, 5)
+        );
+        TimeZoneInfo zone = TimeZoneInfo.CreateCustomTimeZone("Test", TimeSpan.Zero, "Test", "Test", "Test Daylight", [rule]);
+        scene.App.Tree.Time = new ZonedTime(scene.App.Time, zone);
+        shown.Set(true);
+        scene.App.Pump(TimeSpan.Zero);
+
+        DateOnly[] Read() => [.. today.Where(p => p.Value).Select(p => p.Key)];
+
+        DateOnly[] noon = Read();
+        DateTime noonTime = scene.App.Tree.Time.GetLocalNow().DateTime;
+        scene.App.Pump(TimeSpan.FromMinutes(750));
+        DateOnly[] late = Read();
+        DateTime lateTime = scene.App.Tree.Time.GetLocalNow().DateTime;
+        scene.App.Pump(TimeSpan.FromHours(1));
+        DateOnly[] next = Read();
+
+        // The calendar's timer goes with it, so that the window settles.
+        shown.Set(false);
+
+        Assert.Equal((new DateTime(2000, 3, 4, 12, 0, 0), new DateTime(2000, 3, 4, 23, 30, 0)), (noonTime, lateTime));
+        Assert.Equal([new DateOnly(2000, 3, 4)], noon);
+        Assert.Equal([new DateOnly(2000, 3, 4)], late);
+        Assert.Equal([new DateOnly(2000, 3, 5)], next);
+    }
+
+    /// <summary>
+    /// Without the today timer, a calendar reads today again when its window becomes active (design §13.1, "今日").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A calendar of one day at 2000-01-01 00:00 UTC, with the headless window's today timer off; its Day records today.
+    ///
+    /// Steps:
+    /// - Read the day shown as today; pump 25 hours of the clock, read it; make the window inactive and active again, read it.
+    ///
+    /// Expected:
+    /// - 01-01; 01-01; 01-02.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Today_IsReadAgain_WhenTheWindowBecomesActive()
+    {
+        Signal<DateOnly?> value = Signal.Create<DateOnly?>(null);
+        Dictionary<DateOnly, bool> today = [];
+        var options = new CalendarOptions
+        {
+            Day = (d, s) =>
+            {
+                today[d] = s.IsToday;
+                return Elements.Text("x");
+            },
+        };
+        await using Scene scene = await Scene.StartAsync(() => Calendar(value, options));
+
+        DateOnly[] Read() => [.. today.Where(p => p.Value).Select(p => p.Key)];
+
+        DateOnly[] before = Read();
+        scene.App.Pump(TimeSpan.FromHours(25));
+        DateOnly[] late = Read();
+        scene.App.SetActive(false);
+        _ = scene.App.PumpAndSettle();
+        scene.App.SetActive(true);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal([Today], before);
+        Assert.Equal([Today], late);
+        Assert.Equal([new DateOnly(2000, 1, 2)], Read());
     }
 
     /// <summary>
@@ -1117,6 +1445,21 @@ public sealed class CalendarTests
         );
         Assert.True(range == new DateRange(new DateOnly(2000, 1, 1), new DateOnly(2000, 1, 3)));
         Assert.Equal(range.GetHashCode(), new DateRange(new DateOnly(2000, 1, 1), new DateOnly(2000, 1, 3)).GetHashCode());
+    }
+
+    // A clock that reads the headless window's virtual clock in another time zone, for a day whose daylight saving time changes.
+    private sealed class ZonedTime(TestTime time, TimeZoneInfo zone) : TimeProvider
+    {
+        public override TimeZoneInfo LocalTimeZone => zone;
+
+        public override long TimestampFrequency => time.TimestampFrequency;
+
+        public override DateTimeOffset GetUtcNow() => time.GetUtcNow();
+
+        public override long GetTimestamp() => time.GetTimestamp();
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period) =>
+            time.CreateTimer(callback, state, dueTime, period);
     }
 
     // A calendar between two focusable boxes, in a window of the "en" locale.

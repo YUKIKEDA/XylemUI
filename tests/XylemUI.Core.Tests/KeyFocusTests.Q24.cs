@@ -28,6 +28,7 @@ public sealed partial class KeyFocusTests
             scene.Tree.SetInert(warm, inert: true);
             scene.Tree.SetInert(warm, inert: false);
 
+            PerformanceAssert.EndBackgroundGc();
             long before = GC.GetAllocatedBytesForCurrentThread();
             scene.Tree.SetInert(box, inert: true);
             long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
@@ -80,6 +81,129 @@ public sealed partial class KeyFocusTests
             Assert.NotEqual(child, afterInertPress);
             Assert.Null(scene.Tree.Nodes.GetRef(box).Input);
             Assert.Equal(child, scene.Tree.Focus.Focused);
+        });
+
+    /// <summary>
+    /// An inert node that has an input part, with pointer handlers, takes no press whatever its own hit-test mark: the inert mark is
+    /// not the hit-test mark, and is read when the node has an input part too.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A started scene: a box at (0, 0, 100, 100) that counts the downs it gets (so it has an input part), marked inert and drawn.
+    ///
+    /// Steps:
+    /// - Press and release at (30, 30). Make the box invisible to hit tests and visible again; draw; press and release. Take the
+    ///   inert mark off; draw; press and release.
+    ///
+    /// Expected:
+    /// - No down while inert, before and after the hit-test mark went on and off; one down after the inert mark goes.
+    /// </remarks>
+    [Fact]
+    public void InertNode_WithAnInputPart_TakesNoPressWhateverItsHitTestMark() =>
+        ui.Invoke(() =>
+        {
+            var scene = new Scene();
+            NodeHandle box = scene.Place(scene.Root, 0, 0, 100, 100);
+            int downs = 0;
+            scene.Tree.AddPointerHandler(box, PointerEventKind.Down, EventPhase.Bubble, (in PointerEvent _) => downs++);
+            scene.Start();
+            scene.Tree.SetInert(box, inert: true);
+            scene.Draw();
+            bool hasInput = scene.Tree.Nodes.GetRef(box).Input is not null;
+
+            scene.Press(30, 30);
+            scene.Release(30, 30);
+            int first = downs;
+            scene.Tree.SetHitTestVisible(box, visible: false);
+            scene.Tree.SetHitTestVisible(box, visible: true);
+            scene.Draw();
+            scene.Press(30, 30);
+            scene.Release(30, 30);
+            int second = downs;
+            scene.Tree.SetInert(box, inert: false);
+            scene.Draw();
+            scene.Press(30, 30);
+            scene.Release(30, 30);
+
+            Assert.True(hasInput);
+            Assert.Equal((0, 0, 1), (first, second, downs));
+        });
+
+    /// <summary>
+    /// A popup that leaves with a motion goes through the overlay host's start of the close: its root, which has no input part, is
+    /// marked inert on the node and still has none, and the content takes neither the focus nor a press while it leaves.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A started scene with an anchor of 10 x 10 whose popup (a fade of 10 s) holds a focusable box of 50 x 20 that counts its downs;
+    ///   the popup opened at once (motion reduced) and drawn, and the reduction taken off.
+    ///
+    /// Steps:
+    /// - Read the popup's root (the top of the content's parents) and whether it has an input part. Close the popup; run the frame;
+    ///   focus the box; press and release at the box's place.
+    ///
+    /// Expected:
+    /// - The root has no input part before the close, and after it is inert with still none; the focus call fails, and the box gets
+    ///   no down.
+    /// </remarks>
+    [Fact]
+    public void LeavingPopup_RootWithNoInput_IsInertWithoutAnInputPart() =>
+        ui.Invoke(() =>
+        {
+            var scene = new Scene();
+            Signal<bool> open = Signal.Create(false);
+            Element content = default;
+            int downs = 0;
+
+            Element MakeContent()
+            {
+                content = Elements.Box().Width(50).Height(20).Focusable();
+                return content.On(PointerEventKind.Down, EventPhase.Bubble, (in PointerEvent _) => downs++);
+            }
+
+            UiTree.Current = scene.Tree;
+            ScopeHandle scope;
+            try
+            {
+                scope = Scope.Create(() =>
+                {
+                    var options = new PopupOptions { Motion = ShowMotion.Fade(TimeSpan.FromSeconds(10)) };
+                    Element anchor = Elements.Box().Width(10).Height(10).Popup(open, MakeContent, options);
+                    scene.Tree.AppendChild(scene.Root, anchor.Node);
+                });
+            }
+            finally
+            {
+                UiTree.Current = null;
+            }
+
+            // The popup arrives at once and leaves with the motion: the scene's clock is the real one, and a fade still coming in when
+            // the close starts would leave in the part of 10 s it came in.
+            scene.Start();
+            scene.Tree.Animations.ReduceMotion = true;
+            open.Set(true);
+            scene.Draw();
+            scene.Tree.Animations.ReduceMotion = false;
+            NodeHandle root = content.Node;
+            while (!scene.Tree.Nodes.GetRef(root).Parent.IsNone)
+            {
+                root = scene.Tree.Nodes.GetRef(root).Parent;
+            }
+
+            bool inputBefore = scene.Tree.Nodes.GetRef(root).Input is not null;
+            Rect place = scene.Frames.WindowBox(content.Node);
+            open.Set(false);
+            scene.Draw();
+            bool focused = scene.Tree.Focus.Focus(content.Node);
+            scene.Press((int)place.X + 5, (int)place.Y + 5);
+            scene.Release((int)place.X + 5, (int)place.Y + 5);
+
+            Assert.False(inputBefore);
+            Assert.True(scene.Tree.Nodes.GetRef(root).IsInert);
+            Assert.Null(scene.Tree.Nodes.GetRef(root).Input);
+            Assert.False(focused);
+            Assert.Equal(0, downs);
+            Scope.Dispose(scope);
         });
 
     /// <summary>

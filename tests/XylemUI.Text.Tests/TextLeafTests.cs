@@ -418,6 +418,7 @@ public sealed class TextLeafTests(UiThreadFixture ui) : IDisposable
             LayOut(tree, root, 400);
             LayOut(tree, root, 400);
 
+            PerformanceAssert.EndBackgroundGc();
             long before = GC.GetAllocatedBytesForCurrentThread();
             NodeHandle leaf = AddLeaf(tree, row, Text);
             LayoutEngine.RunLayoutPass(tree);

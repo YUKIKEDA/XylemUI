@@ -9,6 +9,14 @@ namespace XylemUI;
 /// </summary>
 internal readonly record struct LayoutStyle
 {
+    // Pinned is the high bit of the byte that holds Position, and ScrollbarGutterAtStart the next: a bool of its own took the struct
+    // over an 8-byte boundary and made every node 8 bytes larger (UiNode 592 to 600 bytes).
+    private const int PinnedBit = 0x80;
+    private const int GutterAtStartBit = 0x40;
+    private const int Flags = PinnedBit | GutterAtStartBit;
+
+    private readonly byte _position;
+
     /// <inheritdoc/>
     public override string ToString()
     {
@@ -36,7 +44,11 @@ internal readonly record struct LayoutStyle
     /// Gets whether the node takes part in its parent's layout or is placed by its <see cref="Inset"/> against the parent's
     /// padding box (row L2: the parent, not CSS's nearest positioned ancestor).
     /// </summary>
-    public Position Position { get; init; }
+    public Position Position
+    {
+        get => (Position)(_position & ~Flags);
+        init => _position = (byte)((_position & Flags) | (byte)value);
+    }
 
     /// <summary>
     /// Gets the distances of the left, top, right, and bottom sides: from the parent's padding box for an absolutely
@@ -57,6 +69,19 @@ internal readonly record struct LayoutStyle
     /// algorithm for when the node is shown again.
     /// </summary>
     public bool Hidden { get; init; }
+
+    /// <summary>
+    /// Gets a value indicating whether an absolutely positioned child of a scroll container stays in place while the content
+    /// scrolls (design §13.1, "The scroll group": a scroll bar, a button over a list). Its <see cref="Inset"/> places it against
+    /// the container's inner border edge, which holds the scrollbars' room as well as the padding box; it adds nothing to the
+    /// range the container scrolls; and it is drawn and hit over the content, with no scroll translation. On a parent that does
+    /// not scroll, layout and drawing both ignore it, and the child is an absolutely positioned child like any other.
+    /// </summary>
+    public bool Pinned
+    {
+        get => (_position & PinnedBit) != 0;
+        init => _position = (byte)(value ? _position | PinnedBit : _position & ~PinnedBit);
+    }
 
     /// <summary>
     /// Gets the factor the node's height is multiplied by (row L14, design §3.2, Flutter's <c>Align.heightFactor</c>), from 0 to
@@ -182,6 +207,30 @@ internal readonly record struct LayoutStyle
     /// <c>scrollbar-width</c>, Taffy's <c>scrollbar_width</c>). 0 by default: the scrollbars are drawn over the content.
     /// </summary>
     public float ScrollbarWidth { get; init; }
+
+    /// <summary>
+    /// Gets a value indicating whether the vertical scrollbar's room (<see cref="ScrollbarGutter"/>'s width) is at the left of the
+    /// padding box rather than at the right: the content box starts after it, and the viewport and the scroll range leave it out
+    /// at that side (design §13.1, "The side of the bars in right-to-left text", question 18 of the fifth PR of row B10). The
+    /// scroll bars of <c>ScrollBars</c> write it from the text's direction where they are made; the horizontal scrollbar's room
+    /// stays at the bottom. Taffy keeps the room at the start in a right-to-left box (0.15.1, block.rs lines 505 to 507). A container
+    /// reads it; a text leaf, which holds no bar, does not. Row P03b reads the side from the node's own direction.
+    /// </summary>
+    public bool ScrollbarGutterAtStart
+    {
+        get => (_position & GutterAtStartBit) != 0;
+        init => _position = (byte)(value ? _position | GutterAtStartBit : _position & ~GutterAtStartBit);
+    }
+
+    /// <summary>
+    /// Gets the room the vertical scrollbar takes at the left of the padding box: <see cref="ScrollbarGutter"/>'s width when
+    /// <see cref="ScrollbarGutterAtStart"/> is set, and 0 otherwise.
+    /// </summary>
+    public float ScrollbarGutterLeft
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        get => ScrollbarGutterAtStart ? ScrollbarGutter.Width : 0;
+    }
 
     /// <summary>
     /// Gets a value indicating whether the node is a scroll container: its overflow is <see cref="Overflow.Hidden"/> or

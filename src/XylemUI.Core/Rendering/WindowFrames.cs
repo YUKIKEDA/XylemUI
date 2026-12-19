@@ -673,16 +673,20 @@ internal sealed partial class WindowFrames
         }
     }
 
-    // The sum of the scroll positions of the scroll containers above a node, up to its render root.
+    // The sum of the scroll positions of the scroll containers above a node, up to its render root; a container does not move its
+    // pinned child (LayoutStyle.Pinned).
     private Vector2 ScrollAbove(NodeHandle node)
     {
         Vector2 sum = Vector2.Zero;
+        NodeHandle below = node;
         for (NodeHandle at = _tree.Nodes.GetRef(node).Parent; !at.IsNone; at = _tree.Nodes.GetRef(at).Parent)
         {
-            if (_tree.Nodes.GetRef(at).Layout.Style.IsScrollContainer)
+            if (_tree.Nodes.GetRef(at).Layout.Style.IsScrollContainer && !_tree.Nodes.GetRef(below).Layout.Style.Pinned)
             {
                 sum += _tree.ScrollOffsetOf(at);
             }
+
+            below = at;
         }
 
         return sum;
@@ -758,9 +762,9 @@ internal sealed partial class WindowFrames
     }
 
     // A node and its subtree, in tree order (design §5.0, "Opacity, transforms, and pseudo-states"): the look resolved with the
-    // node's pseudo-states, the transform and the opacity around the subtree, then the shadow, the background and border, the hit
-    // region, the draw function, the text, and the children. Under an opacity of 0 only the hit regions are written. The refs are
-    // taken again after each call that can run the user's code (design §2.5).
+    // node's pseudo-states, the transform, the cut-out, and the opacity around the subtree, then the shadow, the background and
+    // border, the hit region, the draw function, the text, and the children. Under an opacity of 0 only the hit regions are written.
+    // The refs are taken again after each call that can run the user's code (design §2.5).
     private void DrawNode(NodeHandle handle, float parentX, float parentY, Color inheritedText, bool hitsOnly)
     {
         ref UiNode node = ref _tree.Nodes.GetRef(handle);
@@ -863,19 +867,29 @@ internal sealed partial class WindowFrames
         // A virtualized list draws the rows in its viewport alone: the rows of the cache extent and the rows it keeps are laid out or
         // held, and neither drawn nor hit (design §3.4).
         IVirtualHost? list = !child.IsNone && container.Layout.Style.Algorithm is LayoutAlgorithm.Virtual ? _tree.VirtualHostOf(handle) : null;
-        while (!child.IsNone)
+
+        // A scroll container draws its children out of line, its pinned children after the others (DrawScrolled); every other
+        // node keeps this loop, which reads no child's style.
+        if (container.Layout.Style.IsScrollContainer)
         {
-            if (list is null || list.Draws(child))
+            rest = DrawScrolled(handle, child, list, box, text, hitsOnly, rest);
+        }
+        else
+        {
+            while (!child.IsNone)
             {
-                DrawNode(child, box.X, box.Y, text, hitsOnly);
+                if (list is null || list.Draws(child))
+                {
+                    DrawNode(child, box.X, box.Y, text, hitsOnly);
+                }
+
+                child = _tree.Nodes.GetRef(child).NextSibling;
             }
 
-            child = _tree.Nodes.GetRef(child).NextSibling;
-        }
-
-        if (list is not null && (list.StickyCount > 0 || !list.Overlay.IsNone))
-        {
-            DrawSticky(list, box, text, hitsOnly);
+            if (list is not null && (list.StickyCount > 0 || !list.Overlay.IsNone))
+            {
+                DrawSticky(list, box, text, hitsOnly);
+            }
         }
 
         for (int pop = rest >> 2; pop > 0; pop--)
@@ -923,6 +937,54 @@ internal sealed partial class WindowFrames
         {
             DrawNode(overlay, box.X, box.Y, text, hitsOnly);
         }
+    }
+
+    // Draws a scroll container's children, out of DrawNode, which every node calls (a check of each child there cost every node of
+    // a tree that does not scroll, docs/benchmarks/b10-pinned.md). The pinned children go after the others, the rows a virtualized
+    // list keeps at its start after its rows, and the pinned children outside the scroll translation (design §13.1, "The scroll
+    // group"): the translation, the last scope the children's scopes pushed, is popped first, and the clip stays. Returns what
+    // follows the children with the popped scope taken out.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private int DrawScrolled(NodeHandle handle, NodeHandle first, IVirtualHost? list, Rect box, Color text, bool hitsOnly, int rest)
+    {
+        bool pins = false;
+        for (NodeHandle child = first; !child.IsNone; child = _tree.Nodes.GetRef(child).NextSibling)
+        {
+            if (_tree.Nodes.GetRef(child).Layout.Style.Pinned)
+            {
+                pins = true;
+            }
+            else if (list is null || list.Draws(child))
+            {
+                DrawNode(child, box.X, box.Y, text, hitsOnly);
+            }
+        }
+
+        if (list is not null && (list.StickyCount > 0 || !list.Overlay.IsNone))
+        {
+            DrawSticky(list, box, text, hitsOnly);
+        }
+
+        if (!pins)
+        {
+            return rest;
+        }
+
+        if (rest >> 2 == 2)
+        {
+            _building.Pop();
+            rest -= 4;
+        }
+
+        for (NodeHandle child = _tree.Nodes.GetRef(handle).FirstChild; !child.IsNone; child = _tree.Nodes.GetRef(child).NextSibling)
+        {
+            if (_tree.Nodes.GetRef(child).Layout.Style.Pinned)
+            {
+                DrawNode(child, box.X, box.Y, text, hitsOnly);
+            }
+        }
+
+        return rest;
     }
 
     // Keeps a node whose ring is drawn after its children (DrawNode).
@@ -990,7 +1052,8 @@ internal sealed partial class WindowFrames
     }
 
     // A node with a look of its state or a scope: its values, with the hovered, the pressed, and the focus styles laid over them where
-    // the node is in that state; the transform and the opacity pushed around the subtree; then its box. Returns the scopes pushed.
+    // the node is in that state; the transform, the cut-out, and the opacity pushed around the subtree; then its box. Returns the
+    // scopes pushed.
     [MethodImpl(MethodImplOptions.NoInlining)]
     private int DrawResolved(NodeVisual visual, PseudoState state, Edges border, Rect box, ref Color text, ref bool hitsOnly)
     {
@@ -1088,6 +1151,16 @@ internal sealed partial class WindowFrames
             // About the box's center: moved there, transformed, and moved back (System.Numerics applies the left one first).
             var center = new Vector2(box.X + (box.Width * 0.5f), box.Y + (box.Height * 0.5f));
             _building.PushTransform(Matrix3x2.CreateTranslation(-center) * matrix * Matrix3x2.CreateTranslation(center));
+            pushed++;
+        }
+
+        // The cut-out goes inside the transform, which moves it with the node, and around the opacity's group, so that a layer of
+        // the group is cut once as it is composited rather than child by child (design §5.0, "The clip that cuts out"). It is pushed
+        // under an opacity of 0 too, for the hit regions.
+        if (visual.ClipOut is { } cut)
+        {
+            Rect at = cut.Box;
+            _building.PushClipOut(box.X + at.X, box.Y + at.Y, at.Width, at.Height, cut.Radii);
             pushed++;
         }
 
@@ -1217,8 +1290,9 @@ internal sealed partial class WindowFrames
         var edge = new Border(new BorderWidths(w, w, w, w), new Paint(inside.Color));
         _building.FillRect(box.X + border.Left, box.Y + border.Top, width, height, new Paint(default(Color)), inner, edge);
 
-        // The second color, a ring of the same width just inside the first, rounded by the radii less its width.
-        if (inside.Inside is { } second)
+        // The second color, a ring just inside the first (as wide unless its own width is given), rounded by the radii less the first
+        // ring's width.
+        if (inside.Inside is { } second && (inside.InsideWidth ?? w) is > 0 and float w2)
         {
             var within = new CornerRadii(
                 Math.Max(0, inner.TopLeft - w),
@@ -1226,7 +1300,7 @@ internal sealed partial class WindowFrames
                 Math.Max(0, inner.BottomRight - w),
                 Math.Max(0, inner.BottomLeft - w)
             );
-            var secondEdge = new Border(new BorderWidths(w, w, w, w), new Paint(second));
+            var secondEdge = new Border(new BorderWidths(w2, w2, w2, w2), new Paint(second));
             float x = box.X + border.Left + w;
             float y = box.Y + border.Top + w;
             _building.FillRect(x, y, Math.Max(0, width - (2 * w)), Math.Max(0, height - (2 * w)), new Paint(default(Color)), within, secondEdge);

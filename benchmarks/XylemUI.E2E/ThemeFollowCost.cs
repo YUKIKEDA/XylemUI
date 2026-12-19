@@ -55,6 +55,9 @@ namespace XylemUI.E2E;
 // - checkbox_ / slider_: row B2a's parts (design §13.1, "選ぶ組", "測ること" 4), measured as the toggle buttons: 1,000
 //   Fluent.Checkboxes (every other one checked, with the number as the label) and 1,000 Fluent.Sliders (96 wide, 0 to 100 at the
 //   index modulo 101, each with a signal of its own). Every tenth is disabled, as the buttons.
+// - expander_ / groupbox_: row B3's containers (design §13.1, "入れ物の組", "測ること" 8), measured as the toggle buttons: 1,000
+//   closed Fluent.Expanders (160 wide, the number as the header, a content that is never made) and 1,000 Fluent.GroupBoxes (160
+//   wide, the number as the header, an empty box as the content). Every tenth is disabled, as the buttons.
 internal static class ThemeFollowCost
 {
     private const int Samples = 31;
@@ -70,6 +73,17 @@ internal static class ThemeFollowCost
     private static readonly SystemAppearance OsLight = new(ColorScheme.Light, false, Accent, null);
     private static readonly SystemAppearance OsDark = new(ColorScheme.Dark, false, Accent, null);
     private static readonly string[] Labels = MakeLabels();
+
+    // The kinds built after the buttons: row B1's other buttons, row B2a's parts, and row B3's containers.
+    private static readonly ButtonKind[] Kinds =
+    [
+        ButtonKind.Toggle,
+        ButtonKind.Split,
+        ButtonKind.Checkbox,
+        ButtonKind.Slider,
+        ButtonKind.Expander,
+        ButtonKind.GroupBox,
+    ];
 
     public static int Run()
     {
@@ -166,8 +180,9 @@ internal static class ThemeFollowCost
         // buttons, in place of the buttons, after the staying build is disposed.
         scene.Clear();
 
-        // Row B2a's check boxes and sliders (design §13.1, "選ぶ組", "測ること" 4), the same way.
-        foreach (ButtonKind kind in (ReadOnlySpan<ButtonKind>)[ButtonKind.Toggle, ButtonKind.Split, ButtonKind.Checkbox, ButtonKind.Slider])
+        // Row B2a's check boxes and sliders (design §13.1, "選ぶ組", "測ること" 4), and row B3's closed expanders and group boxes
+        // (design §13.1, "入れ物の組", "測ること" 8), the same way.
+        foreach (ButtonKind kind in Kinds)
         {
             scene.Kind = kind;
             BuildKind(
@@ -178,7 +193,9 @@ internal static class ThemeFollowCost
                     ButtonKind.Toggle => "toggle_",
                     ButtonKind.Split => "split_",
                     ButtonKind.Checkbox => "checkbox_",
-                    _ => "slider_",
+                    ButtonKind.Slider => "slider_",
+                    ButtonKind.Expander => "expander_",
+                    _ => "groupbox_",
                 }
             );
         }
@@ -702,6 +719,8 @@ internal static class ThemeFollowCost
                 ButtonKind.Split => Fluent.SplitButton(label, static () => { }, Signal.Create(false), _popup, appearance: appearance),
                 ButtonKind.Checkbox => Fluent.Checkbox(label, Signal.Create(index % 2 == 0)),
                 ButtonKind.Slider => Fluent.Slider(Signal.Create((double)(index % 101))).Width(96),
+                ButtonKind.Expander => Fluent.Expander(Signal.Create(false), label, static () => Elements.Text("Content")).Width(160),
+                ButtonKind.GroupBox => Fluent.GroupBox(label, Elements.Box()).Width(160),
                 _ => Fluent.Button(label, static () => { }, appearance),
             };
             if (index % 10 == 9)
@@ -847,6 +866,8 @@ internal static class ThemeFollowCost
 
         public KeyboardRepeat KeyboardRepeat => KeyboardRepeat.Default;
 
+        public bool AutoHideScrollBars => true;
+
         public void SetAppearance(SystemAppearance value)
         {
             if (value != Appearance)
@@ -877,7 +898,8 @@ internal static class ThemeFollowCost
 
     // The parts a build makes: Fluent.Button, Fluent.ToggleButton (every other one on), Fluent.SplitButton (with an empty popup that
     // is never opened), Fluent.Checkbox (every other one checked, over the same label), or Fluent.Slider (0 to 100 at the index
-    // modulo 101, 96 wide, with no label).
+    // modulo 101, 96 wide, with no label), a closed Fluent.Expander (160 wide, the label as the header), or a Fluent.GroupBox (160
+    // wide, the label as the header, an empty box as the content).
     private enum ButtonKind
     {
         Button,
@@ -885,5 +907,7 @@ internal static class ThemeFollowCost
         Split,
         Checkbox,
         Slider,
+        Expander,
+        GroupBox,
     }
 }

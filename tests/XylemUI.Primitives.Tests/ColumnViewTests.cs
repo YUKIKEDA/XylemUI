@@ -1,0 +1,632 @@
+using XylemUI.Testing;
+using XylemUI.Testing.XUnit;
+using static XylemUI.Elements;
+using static XylemUI.Primitives.Primitive;
+
+namespace XylemUI.Primitives.Tests;
+
+// The column view (row B4, implementation PR 9, design §13.1, "The list and data group", "Column view") over a headless window of
+// 800 × 600: the columns the path shows, the keys across the columns, the path a gone key cuts, Tab, typing, and the roles. The roots
+// are a, b, and c; a has a1, a2, and a3, a1 has a1x and a1y, b has b0 to b29, and c has none. Each row is a 200 × 20 box with no text,
+// and each column is 200 wide in a view of 400 × 200, between two focusable 50 × 20 boxes.
+public sealed class ColumnViewTests
+{
+    /// <summary>
+    /// The first column holds the roots, and each node of the path with children shows them in the next column; a shorter path shows
+    /// fewer columns.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The path a, a1.
+    ///
+    /// Steps:
+    /// - Read the columns; write the path b; read them again; write the path c; read them again.
+    ///
+    /// Expected:
+    /// - a b c | a1 a2 a3 | a1x a1y; then a b c | b0 ... (the rows made); then a b c alone, since c has no children.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Columns_FollowThePath_AChildlessNodeShowsNone()
+    {
+        await using Scene scene = await Scene.StartAsync(["a", "a1"]);
+
+        string first = scene.ColumnsText();
+        scene.Path.Set(["b"]);
+        _ = scene.App.PumpAndSettle();
+        string second = scene.ColumnsText();
+        scene.Path.Set(["c"]);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal("a b c | a1 a2 a3 | a1x a1y", first);
+        Assert.StartsWith("a b c | b0 b1 b2", second, StringComparison.Ordinal);
+        Assert.Equal("a b c", scene.ColumnsText());
+    }
+
+    /// <summary>
+    /// The arrows along a column select the node reached and show its children after it; the right arrow moves to the first child and
+    /// adds it to the path; the left arrow moves to the parent and takes the child off the path; the right arrow on a node with no
+    /// children does nothing (the answer to question 44 asked on Issue #1323, (a)).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An empty path, a focused.
+    ///
+    /// Steps:
+    /// - Down, Right, Down, Left, Left, End, Right; read the focused row and the path after each.
+    ///
+    /// Expected:
+    /// - b [b]; b0 [b b0]; b1 [b b1]; b [b]; b [b]; c [c]; c [c].
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Arrows_MoveAlongAndAcrossColumns_ThePathFollows()
+    {
+        await using Scene scene = await Scene.StartAsync([], focus: "a");
+
+        string[] seen = scene.Keys(Key.Down, Key.Right, Key.Down, Key.Left, Key.Left, Key.End, Key.Right);
+
+        Assert.Equal(["b [b]", "b0 [b b0]", "b1 [b b1]", "b [b]", "b [b]", "c [c]", "c [c]"], seen);
+    }
+
+    /// <summary>
+    /// A path with a key after a node with no children is cut after the node, where no column follows to cut it (question 47 (a)).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The path c, z: c has no children.
+    ///
+    /// Steps:
+    /// - Read the path.
+    ///
+    /// Expected:
+    /// - c.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Path_KeyAfterAChildlessNode_IsCut()
+    {
+        await using Scene scene = await Scene.StartAsync(["c", "z"]);
+
+        Assert.Equal(["c"], scene.Path.Peek());
+    }
+
+    /// <summary>
+    /// When the app writes a shorter path, a column past it lets its node go: no row there stays selected.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The path a, a1.
+    ///
+    /// Steps:
+    /// - Write the path a; read a1's information.
+    ///
+    /// Expected:
+    /// - a1 is not selected, and the path stays a.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Path_WrittenShorter_LetsTheColumnsNodeGo()
+    {
+        await using Scene scene = await Scene.StartAsync(["a", "a1"]);
+
+        scene.Path.Set(["a"]);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal(SemanticsStates.None, scene.App.AccessibilityOf(scene.Row("a1")).States & SemanticsStates.Selected);
+        Assert.Equal(["a"], scene.Path.Peek());
+    }
+
+    /// <summary>
+    /// A path whose key is not a child of the node before it is cut there and written back; so is a path whose node goes from its
+    /// parent's children (the answer to question 47 asked on Issue #1323, (a)).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The path a, a1, a1x.
+    ///
+    /// Steps:
+    /// - Write the path a, zz, a1x; read it; write a, a1, a1x; take a1 out of a's children; read the path and the columns.
+    ///
+    /// Expected:
+    /// - [a]; then [a] and the columns a b c | a2 a3.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Path_KeyNotAChild_IsCutAndWrittenBack()
+    {
+        await using Scene scene = await Scene.StartAsync(["a", "a1", "a1x"]);
+
+        scene.Path.Set(["a", "zz", "a1x"]);
+        _ = scene.App.PumpAndSettle();
+        string cut = scene.PathText();
+        scene.Path.Set(["a", "a1", "a1x"]);
+        _ = scene.App.PumpAndSettle();
+        scene.Children["a"].Set(["a2", "a3"]);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal("[a]", cut);
+        Assert.Equal("[a]", scene.PathText());
+        Assert.Equal("a b c | a2 a3", scene.ColumnsText());
+    }
+
+    /// <summary>
+    /// Tab stops once in the view: at the path's last node when no row was focused, and at the row focused last after; Shift+Tab comes
+    /// back to it (the answer to question 49 asked on Issue #1323, (a)).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The path a, a1; the box before the view focused.
+    ///
+    /// Steps:
+    /// - Tab, Tab; Shift+Tab; Left; Tab, Shift+Tab.
+    ///
+    /// Expected:
+    /// - a1, the box after, a1; a; the box after, a.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Tab_StopsOnceInTheView_AtTheRowFocusedLast()
+    {
+        await using Scene scene = await Scene.StartAsync(["a", "a1"]);
+        _ = scene.App.Focus(scene.Before);
+        _ = scene.App.PumpAndSettle();
+
+        string[] seen = scene.Keys(
+            (Key.Tab, KeyModifiers.None),
+            (Key.Tab, KeyModifiers.None),
+            (Key.Tab, KeyModifiers.Shift),
+            (Key.Left, KeyModifiers.None),
+            (Key.Tab, KeyModifiers.None),
+            (Key.Tab, KeyModifiers.Shift)
+        );
+
+        Assert.Equal(["a1 [a a1]", "after [a a1]", "a1 [a a1]", "a [a]", "after [a]", "a [a]"], seen);
+    }
+
+    /// <summary>
+    /// Once a row was focused, Tab stops in its column also after the app writes a longer path (question 49 (a): the column focused
+    /// last comes before the path's last node).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The path a; a focused, in the first column.
+    ///
+    /// Steps:
+    /// - Focus the box before the view; write the path a, a1; Tab.
+    ///
+    /// Expected:
+    /// - a, in the first column, not a1.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Tab_AfterTheAppWritesThePath_StopsInTheColumnFocusedLast()
+    {
+        await using Scene scene = await Scene.StartAsync(["a"], focus: "a");
+        _ = scene.App.Focus(scene.Before);
+        _ = scene.App.PumpAndSettle();
+        scene.Path.Set(["a", "a1"]);
+        _ = scene.App.PumpAndSettle();
+
+        string[] seen = scene.Keys(Key.Tab);
+
+        Assert.Equal(["a [a a1]"], seen);
+    }
+
+    /// <summary>
+    /// Before any row was focused, Tab stops in the column of the path's last node, also after the app writes the path anew (the review
+    /// of PR #1341, B4; question 49 (a)).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An empty path; the box before the view focused.
+    ///
+    /// Steps:
+    /// - Write the path a, a1; Tab.
+    ///
+    /// Expected:
+    /// - a1, in the second column.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Tab_NoRowFocusedYet_StopsAtThePathsLastNode()
+    {
+        await using Scene scene = await Scene.StartAsync([]);
+        _ = scene.App.Focus(scene.Before);
+        _ = scene.App.PumpAndSettle();
+        scene.Path.Set(["a", "a1"]);
+        _ = scene.App.PumpAndSettle();
+
+        string[] seen = scene.Keys(Key.Tab);
+
+        Assert.Equal(["a1 [a a1]"], seen);
+    }
+
+    /// <summary>
+    /// An arrow along a column of nodes with no children allocates the new path's array alone (question 51 (a), the exception Issue
+    /// #1323 records).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The path b, b5; b5 focused; 50 steps of Down and Up run first.
+    ///
+    /// Steps:
+    /// - End a background GC in progress; press Down and Up 1,000 times in turn, reading the bytes the thread allocated.
+    ///
+    /// Expected:
+    /// - 40 bytes a step: an array of two string references.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task SteadyState_ArrowInAColumn_AllocatesThePathAlone()
+    {
+        await using Scene scene = await Scene.StartAsync(["b", "b5"], focus: "b5");
+        void Step(int i)
+        {
+            _ = scene.App.Keyboard.Press(i % 2 == 0 ? Key.Down : Key.Up, KeyModifiers.None);
+            _ = scene.App.PumpAndSettle();
+        }
+
+        for (int i = 0; i < 50; i++)
+        {
+            Step(i);
+        }
+
+        PerformanceAssert.EndBackgroundGc();
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 1_000; i++)
+        {
+            Step(i);
+        }
+
+        long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.Equal(40.0, bytes / 1_000.0, 1.0);
+    }
+
+    /// <summary>
+    /// Typing finds a node in the focused column only, and selects it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The path a, a1; a1 focused.
+    ///
+    /// Steps:
+    /// - Type "a3"; wait 2 s; type "b".
+    ///
+    /// Expected:
+    /// - a3 [a a3]; then a3 [a a3]: b is in the first column, not the focused one.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Typing_FindsInTheFocusedColumn()
+    {
+        await using Scene scene = await Scene.StartAsync(["a", "a1"], focus: "a1");
+
+        scene.Type("a3");
+        string first = scene.State();
+        scene.App.Time.Advance(TimeSpan.FromSeconds(2));
+        scene.Type("b");
+
+        Assert.Equal("a3 [a a3]", first);
+        Assert.Equal("a3 [a a3]", scene.State());
+    }
+
+    /// <summary>
+    /// Assistive technology reads a tree whose rows are its items, with their level (the column's number), their place and count
+    /// among their siblings, whether they are on the path, and whether they open and are open.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The path a, a1.
+    ///
+    /// Steps:
+    /// - Read the view's role, and a's, a2's, a1's, a1y's, and b's information.
+    ///
+    /// Expected:
+    /// - Tree; a: level 1, 1 of 3, selected, open; a2: level 2, 2 of 3, not selected, closed (no children: not expandable); a1:
+    ///   level 2, selected, open; a1y: level 3, 2 of 2; b: expandable, closed.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Accessibility_TreeItems_LevelPlaceCountAndOpenState()
+    {
+        await using Scene scene = await Scene.StartAsync(["a", "a1"]);
+
+        AccessibilityTree tree = scene.App.AccessibilityTree();
+        AccessibilityNode box = tree.Find(scene.Box.Node)!;
+        AccessibilityNodeInfo a = scene.App.AccessibilityOf(scene.Row("a"));
+        AccessibilityNodeInfo a2 = scene.App.AccessibilityOf(scene.Row("a2"));
+        AccessibilityNodeInfo a1 = scene.App.AccessibilityOf(scene.Row("a1"));
+        AccessibilityNodeInfo a1y = scene.App.AccessibilityOf(scene.Row("a1y"));
+        AccessibilityNodeInfo b = scene.App.AccessibilityOf(scene.Row("b"));
+
+        Assert.Equal(SemanticsRole.Tree, box.Role);
+        Assert.Equal(
+            (SemanticsRole.TreeItem, 1, 1, SemanticsStates.Selected, (bool?)true),
+            (a.Role, a.Level, a.PositionInSet, a.States & SemanticsStates.Selected, a.IsExpanded)
+        );
+        Assert.Equal((2, 2, SemanticsStates.None, (bool?)null), (a2.Level, a2.PositionInSet, a2.States & SemanticsStates.Selected, a2.IsExpanded));
+        Assert.Equal((2, SemanticsStates.Selected, (bool?)true), (a1.Level, a1.States & SemanticsStates.Selected, a1.IsExpanded));
+        Assert.Equal((3, 2), (a1y.Level, a1y.PositionInSet));
+        Assert.Equal((bool?)false, b.IsExpanded);
+    }
+
+    /// <summary>
+    /// A column that comes after the last one the view shows is scrolled into view.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The path a (two columns fill the view of 400).
+    ///
+    /// Steps:
+    /// - Write the path a, a1; read the third column's box.
+    ///
+    /// Expected:
+    /// - The view scrolled by 200: the third column's left edge is at the view's 200.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task NewColumn_PastTheView_IsScrolledIntoView()
+    {
+        await using Scene scene = await Scene.StartAsync(["a"]);
+
+        scene.Path.Set(["a", "a1"]);
+        _ = scene.App.PumpAndSettle();
+
+        Rect view = scene.App.Frames.WindowBox(scene.Box.Node);
+        Rect third = scene.App.Frames.WindowBox(scene.Row("a1x").Node);
+        Assert.Equal(view.X + 200, third.X, 0.5f);
+    }
+
+    /// <summary>
+    /// A node with no children at the end of the path shows the preview after it, made from its item, and the preview's item follows
+    /// the path; a node with children, or one before the path's end, shows none (the answer to question 45 asked on Issue #1323).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A view with a preview that records its item's value; the path c.
+    ///
+    /// Steps:
+    /// - Read the previews made and the value shown; write the path a, a2; read them; write the path a; read the previews alive.
+    ///
+    /// Expected:
+    /// - One preview of c, at the second column's place; then one more of a2, the first gone; then none alive.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Preview_AfterAChildlessNodeEndingThePath_FollowsIt()
+    {
+        List<(IReadOnlySignal<string> Item, Element Box)> previews = [];
+        var options = new ColumnViewOptions<string>
+        {
+            ColumnWidth = 200,
+            Preview = item =>
+            {
+                Element box = Box().Width(50).Height(20);
+                previews.Add((item, box));
+                return box;
+            },
+        };
+        await using Scene scene = await Scene.StartAsync(["c"], options: options);
+
+        Rect view = scene.App.Frames.WindowBox(scene.Box.Node);
+        (int count, string first, float x) = (previews.Count, previews[0].Item.Get(), scene.App.Frames.WindowBox(previews[0].Box.Node).X);
+        scene.Path.Set(["a", "a2"]);
+        _ = scene.App.PumpAndSettle();
+        (int second, string shown) = (previews.Count, previews[^1].Item.Get());
+        scene.Path.Set(["a"]);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal((1, "c", view.X + 200), (count, first, x));
+        Assert.Equal((2, "a2"), (second, shown));
+        Assert.DoesNotContain(previews, p => scene.App.Tree.Nodes.IsAlive(p.Box.Node));
+    }
+
+    /// <summary>
+    /// A drag of a column's grip, at its right edge, sets the column's width, 100 at least, with no scroll of the view, and a column
+    /// made again at that depth keeps it (the answer to question 48 asked on Issue #1323).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The path a; two columns of 200 fill the view.
+    ///
+    /// Steps:
+    /// - Drag the first column's grip 40 to the right; drag it 300 to the left; drag the second column's grip 40 to the right; write
+    ///   the path b, which makes the second column again for b's children.
+    ///
+    /// Expected:
+    /// - The first column 240 wide with the view not scrolled, then 100; the second column, made again, 240.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Grip_DragSetsTheWidth_AtLeast100_KeptByDepth()
+    {
+        await using Scene scene = await Scene.StartAsync(["a"]);
+        float left = scene.App.Frames.WindowBox(scene.Box.Node).X;
+
+        scene.Drag((int)left + 197, 100, 40);
+        (float wider, float x) = (scene.ColumnOf("a").Width, scene.ColumnOf("a").X - left);
+        scene.Drag((int)left + 237, 100, -300);
+        float narrowest = scene.ColumnOf("a").Width;
+        scene.Drag((int)left + 297, 100, 40);
+        scene.Path.Set(["b"]);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal((240, 0), (wider, x));
+        Assert.Equal(100, narrowest);
+        Assert.Equal((100, 240), (scene.ColumnOf("b").Width, scene.ColumnOf("b0").Width));
+    }
+
+    /// <summary>
+    /// The options' width must be a finite number above 0, and their text names the width.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - None.
+    ///
+    /// Steps:
+    /// - Make options with 0, NaN, and infinity; read the text of the defaults.
+    ///
+    /// Expected:
+    /// - Each throws ArgumentOutOfRangeException; the text holds 220.
+    /// </remarks>
+    [Fact]
+    public void Options_WidthNotAboveZeroOrNotFinite_Throws()
+    {
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => new ColumnViewOptions<string> { ColumnWidth = 0 });
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => new ColumnViewOptions<string> { ColumnWidth = float.NaN });
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => new ColumnViewOptions<string> { ColumnWidth = float.PositiveInfinity });
+        Assert.Equal(220, new ColumnViewOptions<string>().ColumnWidth);
+    }
+
+    private sealed class Scene : IAsyncDisposable
+    {
+        private readonly Dictionary<string, Element> _rows = [];
+        private readonly Dictionary<NodeHandle, string> _names = [];
+
+        public HeadlessApp App { get; private set; } = null!;
+
+        public Signal<IReadOnlyList<string>> Roots { get; } = Signal.Create<IReadOnlyList<string>>(["a", "b", "c"]);
+
+        public Dictionary<string, Signal<IReadOnlyList<string>>> Children { get; } = [];
+
+        public Signal<IReadOnlyList<string>> Path { get; } = Signal.Create<IReadOnlyList<string>>([]);
+
+        public Element Box { get; private set; }
+
+        public Element Before { get; private set; }
+
+        public Element After { get; private set; }
+
+        public static async Task<Scene> StartAsync(string[] path, string? focus = null, ColumnViewOptions<string>? options = null)
+        {
+            var scene = new Scene();
+            scene.Children["a"] = Signal.Create<IReadOnlyList<string>>(["a1", "a2", "a3"]);
+            scene.Children["a1"] = Signal.Create<IReadOnlyList<string>>(["a1x", "a1y"]);
+            scene.Children["b"] = Signal.Create<IReadOnlyList<string>>([.. Enumerable.Range(0, 30).Select(i => $"b{i}")]);
+            scene.Path.Set(path);
+            scene.App = await HeadlessApp.StartAsync(() =>
+            {
+                scene.Before = Box().Width(50).Height(20).Focusable();
+                scene.Box = ColumnView(
+                        scene.Roots,
+                        s => s,
+                        s => scene.Children.TryGetValue(s, out Signal<IReadOnlyList<string>>? kids) ? kids : Signal.Create<IReadOnlyList<string>>([]),
+                        scene.Children.ContainsKey,
+                        scene.Path,
+                        s => s,
+                        scene.MakeRow,
+                        options ?? new ColumnViewOptions<string> { ColumnWidth = 200 }
+                    )
+                    .Width(400)
+                    .Height(200);
+                scene.After = Box().Width(50).Height(20).Focusable();
+                return Column(scene.Before, scene.Box, scene.After);
+            });
+            _ = scene.App.PumpAndSettle();
+            if (focus is not null)
+            {
+                _ = scene.App.Focus(scene.Row(focus));
+                _ = scene.App.PumpAndSettle();
+            }
+
+            return scene;
+        }
+
+        public string[] Keys(params Key[] keys) => Keys([.. keys.Select(k => (k, KeyModifiers.None))]);
+
+        // The focused row and the path after each key.
+        public string[] Keys(params (Key Key, KeyModifiers Modifiers)[] keys)
+        {
+            var seen = new string[keys.Length];
+            for (int i = 0; i < keys.Length; i++)
+            {
+                _ = App.Keyboard.Press(keys[i].Key, keys[i].Modifiers);
+                _ = App.PumpAndSettle();
+                seen[i] = State();
+            }
+
+            return seen;
+        }
+
+        // The box of the column of a node's row (the row's list, then the column with its grip).
+        public Rect ColumnOf(string node)
+        {
+            NodeHandle list = App.Tree.Nodes.GetRef(Row(node).Node).Parent;
+            return App.Frames.WindowBox(App.Tree.Nodes.GetRef(list).Parent);
+        }
+
+        // A press of the left button at a point, a move by a distance across, and the release.
+        public void Drag(int x, int y, int by)
+        {
+            App.Pointer.Move(x, y);
+            App.Pointer.Down();
+            _ = App.PumpAndSettle();
+            App.Pointer.Move(x + by, y);
+            _ = App.PumpAndSettle();
+            App.Pointer.Up();
+            _ = App.PumpAndSettle();
+        }
+
+        public void Type(string text)
+        {
+            foreach (char c in text)
+            {
+                _ = App.Input.Handle(new TextInput(c.ToString(), App.Time.Elapsed));
+                _ = App.PumpAndSettle();
+            }
+        }
+
+        public string State() => $"{FocusedText()} {PathText()}";
+
+        public string FocusedText()
+        {
+            NodeHandle focused = App.Tree.Focus.Focused;
+            return focused == After.Node ? "after"
+                : focused == Before.Node ? "before"
+                : _names.TryGetValue(focused, out string? name) ? name
+                : "other";
+        }
+
+        public string PathText() => "[" + string.Join(' ', Path.Get()) + "]";
+
+        // The rows made, column by column from the left, each in the order of its positions.
+        public string ColumnsText() =>
+            string.Join(
+                " | ",
+                _rows
+                    .Where(r => App.Tree.Nodes.IsAlive(r.Value.Node) && Visible(r.Value))
+                    .GroupBy(r => App.Frames.WindowBox(r.Value.Node).X)
+                    .OrderBy(g => g.Key)
+                    .Select(g => string.Join(' ', g.OrderBy(r => App.Frames.WindowBox(r.Value.Node).Y).Select(r => r.Key)))
+            );
+
+        public Element Row(string item) => _rows[item];
+
+        public ValueTask DisposeAsync() => App.DisposeAsync();
+
+        // A row is in a column the view shows while its node is below the view's box.
+        private bool Visible(Element row)
+        {
+            for (NodeHandle at = row.Node; !at.IsNone; at = App.Tree.Nodes.GetRef(at).Parent)
+            {
+                if (at == Box.Node)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        // No text: a text needs HarfBuzz, which the headless tests on Linux and macOS do not load.
+        private Element MakeRow(TreeRowLook<string> look)
+        {
+            string name = look.Item.Get();
+            Element row = Box().Width(200).Height(20);
+            _rows[name] = row;
+            _names[row.Node] = name;
+            return row;
+        }
+    }
+}

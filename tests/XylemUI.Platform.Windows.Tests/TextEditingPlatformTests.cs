@@ -135,6 +135,123 @@ public sealed unsafe class TextEditingPlatformTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// Off the UI thread, the clipboard makes no owner window, and keeps none; a later call on the UI thread makes it (design §6.0,
+    /// "The clipboard"; PR #937's review).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The UI thread exists. A slot of the test's own with no window, and a function that counts its calls and gives a handle
+    ///   value of the test's own (no window is made).
+    ///
+    /// Steps:
+    /// - Ask for the owner window from the test's thread, which is not the UI thread. Ask again on the UI thread.
+    ///
+    /// Expected:
+    /// - Off the UI thread: no window, the function was not called, and the slot stays empty.
+    /// - On the UI thread: the function's handle, made once and kept in the slot.
+    /// </remarks>
+    [Fact]
+    public void ClipboardOwner_OffTheUiThread_IsNotMade()
+    {
+        ui.Invoke(static () => { });
+        nint[] slot = [0];
+        int made = 0;
+        Func<HWND> create = () =>
+        {
+            made++;
+            return (HWND)0x1234;
+        };
+
+        HWND offThread = Win32Clipboard.OwnerIn(ref slot[0], create);
+        int madeOffThread = made;
+        nint keptOffThread = slot[0];
+        HWND onThread = default;
+        ui.Invoke(() => onThread = Win32Clipboard.OwnerIn(ref slot[0], create));
+
+        Assert.Equal(HWND.NULL, offThread);
+        Assert.Equal(0, madeOffThread);
+        Assert.Equal(0, keptOffThread);
+        Assert.Equal((HWND)0x1234, onThread);
+        Assert.Equal(1, made);
+        Assert.Equal(0x1234, slot[0]);
+    }
+
+    /// <summary>
+    /// An owner window that could not be made is not kept: the next call on the UI thread tries again, and the window made then is
+    /// kept (design §6.0, "The clipboard"; PR #937's review).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A slot of the test's own with no window, and a function that counts its calls, gives no window at the first, and a handle
+    ///   value of the test's own after (no window is made).
+    ///
+    /// Steps:
+    /// - On the UI thread, ask for the owner window three times.
+    ///
+    /// Expected:
+    /// - No window, then the function's handle twice; the function was called twice, and the slot keeps the handle.
+    /// </remarks>
+    [Fact]
+    public void ClipboardOwner_NotMade_IsMadeAgainByTheNextCall() =>
+        ui.Invoke(() =>
+        {
+            nint[] slot = [0];
+            int made = 0;
+            Func<HWND> create = () => ++made == 1 ? HWND.NULL : (HWND)0x1234;
+
+            HWND first = Win32Clipboard.OwnerIn(ref slot[0], create);
+            HWND second = Win32Clipboard.OwnerIn(ref slot[0], create);
+            HWND third = Win32Clipboard.OwnerIn(ref slot[0], create);
+
+            Assert.Equal(HWND.NULL, first);
+            Assert.Equal((HWND)0x1234, second);
+            Assert.Equal((HWND)0x1234, third);
+            Assert.Equal(2, made);
+            Assert.Equal(0x1234, slot[0]);
+        });
+
+    /// <summary>
+    /// A clipboard with no owner window, as when its window could not be made, does not set its text, returns false, and leaves the
+    /// clipboard as it was: it does not open and empty the clipboard with no owner (design §6.0, "The clipboard"; PR #937's review).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The clipboard of the app tier, holding "kept" after a set; the text the clipboard held before is kept and put back after
+    ///   the test. A second clipboard whose owner comes from a slot of the test's own and a function that makes no window.
+    ///
+    /// Steps:
+    /// - Set "lost" through the second clipboard; read the clipboard through the first.
+    ///
+    /// Expected:
+    /// - The set returns false; the clipboard still holds "kept".
+    /// </remarks>
+    [Fact]
+    public void Clipboard_SetWithNoOwner_ReturnsFalseAndLeavesTheClipboard() =>
+        ui.Invoke(() =>
+        {
+            var clipboard = new Win32Clipboard();
+            string? before = Before(clipboard);
+            try
+            {
+                nint[] slot = [0];
+                var noOwner = new Win32Clipboard(() => Win32Clipboard.OwnerIn(ref slot[0], static () => HWND.NULL));
+                Assert.True(Eventually(() => clipboard.SetText("kept")));
+
+                bool set = noOwner.SetText("lost");
+
+                Assert.False(set);
+                Assert.Equal("kept", Read(clipboard));
+            }
+            finally
+            {
+                if (before is not null)
+                {
+                    _ = Eventually(() => clipboard.SetText(before));
+                }
+            }
+        });
+
+    /// <summary>
     /// New settings of the app tier read the caret's blink and width, the selection's colors, whether access keys are always
     /// underlined, and how far a press moves before a drag starts from Windows.
     /// </summary>
@@ -155,7 +272,7 @@ public sealed unsafe class TextEditingPlatformTests(UiThreadFixture ui)
     public void TextEditing_NewSettings_IsWindowsSettings() =>
         ui.Invoke(() =>
         {
-            var settings = new Win32PlatformSettings();
+            using var settings = new Win32PlatformSettings();
             uint blink = GetCaretBlinkTime();
             uint width;
             Assert.NotEqual(BOOL.FALSE, SystemParametersInfoW(SPI.SPI_GETCARETWIDTH, 0, &width, 0));
@@ -201,7 +318,7 @@ public sealed unsafe class TextEditingPlatformTests(UiThreadFixture ui)
             try
             {
                 Win32PlatformSettings.TextEditingReader = static before => before;
-                var settings = new Win32PlatformSettings();
+                using var settings = new Win32PlatformSettings();
                 using var first = new Win32Window("settings 1", 200, 100) { SettingsMessageReceived = settings.ReadAgain };
                 using var second = new Win32Window("settings 2", 200, 100) { SettingsMessageReceived = settings.ReadAgain };
                 var notices = new List<PlatformSettingsChanges>();

@@ -218,6 +218,7 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
 
             Assert.Same(clipboard, core.Tree.Clipboard);
             Assert.Equal("settings", thrown.ParamName);
+            core.Dispose();
         });
 
     /// <summary>
@@ -473,6 +474,101 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// A core is connected once (PR #948's review): a second call throws, takes neither its window nor its atlas, and leaves the
+    /// first window's frames and one handler of the settings, so that disposing the root stops following them and disposing the core
+    /// disposes the first window and atlas alone.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A core connected to a window and an atlas that record their disposal in one list; a second window and atlas that record
+    ///   theirs in another.
+    ///
+    /// Steps:
+    /// - Connect the core to the second window and atlas. Dispose the root; read whether the settings have a handler. Dispose the
+    ///   core, then the second atlas.
+    ///
+    /// Expected:
+    /// - The second call throws <see cref="InvalidOperationException"/>, and the core's frames are those of before it. After the
+    ///   root is disposed, the settings have no handler. The first list is "window", "atlas"; the second is "atlas" alone, from the
+    ///   test's own disposal of the second atlas.
+    /// </remarks>
+    [Fact]
+    public void Connect_Twice_ThrowsAndKeepsTheFirstWindow() =>
+        ui.Invoke(() =>
+        {
+            var first = new List<string>();
+            var second = new List<string>();
+            var settings = new FakeSettings();
+            var core = new WindowCore(null, settings, null, null, null, null);
+            core.Connect(new FakeWindow(first), new GlyphAtlas(() => new DisposalGlyphs(first), threads: 1), Gray);
+            WindowFrames frames = core.Frames;
+            var secondAtlas = new GlyphAtlas(() => new DisposalGlyphs(second), threads: 1);
+
+            _ = Assert.Throws<InvalidOperationException>(() => core.Connect(new FakeWindow(second), secondAtlas, Gray));
+            WindowFrames framesAfter = core.Frames;
+            core.DisposeRoot();
+            bool followed = settings.HasHandlers;
+            core.Dispose();
+            secondAtlas.Dispose();
+
+            Assert.Same(frames, framesAfter);
+            Assert.False(followed);
+            Assert.Equal(["window", "atlas"], first);
+            Assert.Equal(["atlas"], second);
+        });
+
+    /// <summary>
+    /// A core is mounted once, after it was connected: a call before Connect, a second call, and a second call after a first that
+    /// threw once it had begun, throw and run no root function, and the first mount's root scope stays (PR #948's review, the same
+    /// gap as a second Connect).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A core that is not connected; a connected core mounted with a box; a connected core whose mount threw a
+    ///   <see cref="FormatException"/> from its wrapper.
+    ///
+    /// Steps:
+    /// - Mount the first with a root function that counts its runs. Mount the second and the third again with the same function.
+    ///
+    /// Expected:
+    /// - All three throw <see cref="InvalidOperationException"/>; the function never ran; the second core's root scope is the one of
+    ///   its first mount and is alive; the third core's root scope is none.
+    /// </remarks>
+    [Fact]
+    public void Mount_BeforeConnectOrTwice_Throws() =>
+        ui.Invoke(() =>
+        {
+            using var atlas = new GlyphAtlas(new NoGlyphs());
+            int runs = 0;
+            Func<Element> counting = () =>
+            {
+                runs++;
+                return Box();
+            };
+            var unconnected = new WindowCore(null, new FakeSettings(), null, null, null, null);
+            (WindowCore core, _) = Connected(atlas);
+            core.Mount(Box, null, default, "WindowCoreTests", new Size(200, 100), 1);
+            ScopeHandle root = core.RootScope;
+            using var failedAtlas = new GlyphAtlas(new NoGlyphs());
+            (WindowCore failed, _) = Connected(failedAtlas);
+            _ = Assert.Throws<FormatException>(() =>
+                failed.Mount(Box, _ => throw new FormatException("The wrapper throws."), default, "WindowCoreTests", new Size(200, 100), 1)
+            );
+
+            _ = Assert.Throws<InvalidOperationException>(() => unconnected.Mount(counting, null, default, "WindowCoreTests", new Size(200, 100), 1));
+            _ = Assert.Throws<InvalidOperationException>(() => core.Mount(counting, null, default, "WindowCoreTests", new Size(200, 100), 1));
+            _ = Assert.Throws<InvalidOperationException>(() => failed.Mount(counting, null, default, "WindowCoreTests", new Size(200, 100), 1));
+
+            Assert.Equal(0, runs);
+            Assert.Equal(root, core.RootScope);
+            Assert.True(Scope.IsAlive(core.RootScope));
+            Assert.True(failed.RootScope.IsNone);
+            core.DisposeRoot();
+            failed.DisposeRoot();
+            unconnected.Dispose();
+        });
+
+    /// <summary>
     /// Disposing the root disposes the root scope and what it made, and stops the tree from asking for frames, but leaves a frame
     /// already asked for to the host; a second call does nothing.
     /// </summary>
@@ -626,6 +722,53 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
             Assert.Equal(3f, core.Tree.TextEditing.CaretWidth);
             Assert.Equal(["ja", "en"], locales);
             Assert.Equal([false, true], forms);
+        });
+
+    /// <summary>
+    /// The tree takes whether the OS hides the scroll bars when the core connects, and again on a notice marked with it only
+    /// (design §13.1, "The scroll group"); an effect that reads it runs once per change.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Settings that do not hide the scroll bars. A connected core with them, mounted with a root function whose effect records
+    ///   the tree's value.
+    ///
+    /// Steps:
+    /// - Make the settings hide the scroll bars. Tell a notice that marks less motion only, then one that marks the scroll bars.
+    ///
+    /// Expected:
+    /// - The effect recorded false, then true once, after the second notice only.
+    /// </remarks>
+    [Fact]
+    public void SettingsChanged_AutoHideScrollBars_ChangesTheTreeOnItsMarkOnly() =>
+        ui.Invoke(() =>
+        {
+            using var atlas = new GlyphAtlas(new NoGlyphs());
+            var settings = new FakeSettings { AutoHideScrollBars = false };
+            (WindowCore core, _) = Connected(atlas, settings, [CldrLocales.En]);
+            var seen = new List<bool>();
+            IReadOnlySignal<bool> autoHide = core.Tree.AutoHideScrollBars;
+            core.Mount(
+                () =>
+                {
+                    _ = Effect.Create(() => seen.Add(autoHide.Get()));
+                    return Box();
+                },
+                null,
+                default,
+                "WindowCoreTests",
+                new Size(200, 100),
+                1
+            );
+            settings.AutoHideScrollBars = true;
+
+            settings.Tell(PlatformSettingsChanges.ReducesMotion);
+            bool[] afterOther = [.. seen];
+            settings.Tell(PlatformSettingsChanges.AutoHideScrollBars);
+            core.DisposeRoot();
+
+            Assert.Equal([false], afterOther);
+            Assert.Equal([false, true], seen);
         });
 
     /// <summary>
@@ -936,6 +1079,7 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
             _ = Assert.Throws<InvalidOperationException>(() => core.Mount(Box, wrapper, default, "WindowCoreTests", new Size(200, 100), 1));
 
             Assert.True(core.RootScope.IsNone);
+            core.DisposeRoot();
         });
 
     /// <summary>
@@ -1000,6 +1144,7 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
             Assert.Same(before, UiTree.Current);
             Assert.Equal(afterRoot, !box.IsNone);
             Assert.True(box.IsNone || !core.Tree.Nodes.IsAlive(box.Node));
+            core.DisposeRoot();
         });
 
     /// <summary>
@@ -1057,6 +1202,7 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
             Assert.True(core.RootScope.IsNone);
             Assert.Same(before, UiTree.Current);
             Assert.Equal(nodes, core.Tree.Nodes.Count);
+            core.DisposeRoot();
         });
 
     /// <summary>
@@ -1583,6 +1729,8 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
         public SystemAppearance Appearance { get; set; }
 
         public KeyboardRepeat KeyboardRepeat { get; set; } = KeyboardRepeat.Default;
+
+        public bool AutoHideScrollBars { get; set; } = true;
 
         public Exception? TextEditingError { get; set; }
 

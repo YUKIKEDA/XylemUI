@@ -451,7 +451,7 @@ public readonly record struct TrackedScope(int Id, string Owner, bool IsEffect, 
 **ChangeKind→DirtyFlags依存関係マトリクス**: `DirtyFlags`を呼び出し側が直接操作するAPIにはしない。「何が変わったか(`ChangeKind`)」から「何を再計算すべきか」を機械的に導出する依存関係マトリクスを用意する。
 
 ```csharp
-public enum ChangeKind { TextContent, Font, Size, Color, TransformProp, A11yLabel }
+public enum ChangeKind { TextContent, Font, Size, Color, TransformProp, A11yLabel, Clip }   // Clip は行 R11（§5.0「抜く切り抜き」）
 
 [Flags]
 internal enum DirtyFlags : ushort
@@ -474,6 +474,7 @@ internal static DirtyFlags FlagsFor(ChangeKind kind) => kind switch
     ChangeKind.Color         => DirtyFlags.Paint,
     ChangeKind.TransformProp => DirtyFlags.Transform | DirtyFlags.Paint | DirtyFlags.HitTest,
     ChangeKind.A11yLabel     => DirtyFlags.Semantics,
+    ChangeKind.Clip          => DirtyFlags.Paint | DirtyFlags.HitTest,
     _ => throw new UnreachableException(),
 };
 
@@ -1755,8 +1756,16 @@ public static class ElementExtensions
     public static Element HeightFraction(this Element e, float fraction);   // 親の内容の箱の高さの割合（行 TH1）
     public static Element MinWidth(this Element e, float width);            // 枠の箱の最小の幅（行 TH1）
     public static Element MinHeight(this Element e, float height);          // 枠の箱の最小の高さ（行 B2a）
+    public static Element MaxWidth(this Element e, float width);            // 枠の箱の最大の幅（行 B11、§13.1「そのほかの組」）
+    public static Element MaxHeight(this Element e, float height);          // 枠の箱の最大の高さ（行 B11）
     public static Element Padding(this Element e, float all);
     public static Element Padding(this Element e, float horizontal, float vertical);
+    public static Element Padding(this Element e, float left, float top, float right, float bottom);   // 行 B1（下の「辺ごとの枠と余白」）
+    public static Element Margin(this Element e, float all);                // 枠の箱の外の余白。負の値を許す（行 B11）
+    public static Element Margin(this Element e, float horizontal, float vertical);
+    public static Element Margin(this Element e, float left, float top, float right, float bottom);
+    public static Element Absolute(this Element e, float? left = null, float? top = null, float? right = null, float? bottom = null);   // 行 B11。親の並びから外し、与えた辺に置く。null の辺は auto
+    public static Element Reverse(this Element e);                          // 行 B11。Row と Column の並びを逆にする。ほかの要素では投げる
     public static Element Gap(this Element e, float gap);
     public static Element JustifyContent(this Element e, JustifyContent value);   // P02h1。Flex と Grid の容器だけ（下の「容器の揃え」）
     public static Element AlignItems(this Element e, AlignItems value);           // P02h1。Flex と Grid の容器だけ
@@ -1779,6 +1788,8 @@ public static class ElementExtensions
     public static Element Foreground(this Element e, IReadOnlySignal<Color> color);
     public static Element Opacity(this Element e, float opacity);
     public static Element Transform(this Element e, Matrix3x2 transform);
+    // R11。border box の左上から角丸の矩形（円を含む）を抜く。自分と部分木を切り、当たりも切る（ChangeKind.Clip、§5.0「抜く切り抜き」）
+    public static Element ClipOut(this Element e, float x, float y, float width, float height, CornerRadii radii);
     public static Element Hovered(this Element e, PaintStyle style);
     public static Element Pressed(this Element e, PaintStyle style);
     public static Element Focused(this Element e, PaintStyle style);        // K1（§7「キーの入力とフォーカス」）
@@ -1963,10 +1974,11 @@ public readonly record struct PaintStyle  // レイアウトに影響するプ�
     public InnerRing? InnerRing { get; init; }  // 行 B1。枠の内側の輪（色と幅）。子の上に描き、レイアウトを変えない
 }
 
-public readonly record struct InnerRing(Color Color, float Width, Color? Inside = null);   // 行 B1。Inside は行 B1 の 5 本目
+public readonly record struct InnerRing(Color Color, float Width, Color? Inside = null, float? InsideWidth = null);   // 行 B1。Inside は行 B1 の 5 本目、InsideWidth は行 B3 の 7a
 ```
 
 - **内側の輪（行 B1、PR #997 の問い 19 で決定）:** `InnerRing` は、枠の内側（内容と余白の箱の縁）に沿って、枠の内側の角丸で、幅 `Width` の線を描く。Fluent の focus-visible の inset の 1 px の影に当たる。子の後に、子の切り抜きの外で、ノードの変換と不透明度の中で描く。子が箱いっぱいに背景を塗る部品（SplitButton の 2 つの部分）でも、根のフォーカスの輪が見えるようにするためである。重ね方は他の欄と同じで、値のある状態の輪が下の輪を置き換える。疑似状態の見た目を持つノードだけが輪を探すので、持たないノードの描く段の費用は変わらない。`Inside` に色があれば、同じ幅の 2 本目の輪を 1 本目のすぐ内側に、1 本目の角丸から幅を引いた角丸で描く（行 B1 の 5 本目の問い 8。2026-12-05 にオーナーが推奨のとおりに決定、https://github.com/YUKIKEDA/XylemUI/pull/1072#issuecomment-7439858559）。WinUI のフォーカスの表示の 2 つのブラシ（`FocusVisualPrimaryBrush` と `FocusVisualSecondaryBrush`）と同じく、どの面の上でもどちらかの色が見えるようにするためである。`PaintStyle` は欄の並びの余りに 2 つ目の色を入れ、96 バイトのまま（上限 104）
+  - 2 本目の輪の幅（行 B3 の 7a。オーナーが D2 で決定、[Issue #1089 のコメント 7669766915](https://github.com/YUKIKEDA/XylemUI/issues/1089#issuecomment-7669766915)）: `InsideWidth` に値があれば、2 本目の輪をその幅で描き、角丸は 1 本目の角丸から 1 本目の幅を引いたものにする。`null` は 1 本目と同じ幅である。Fluent の円の形のタブは、外に 2 の輪、内に 1 の輪を描く（react-tabs の `useTabStyles.styles.ts` 327〜341 行目）。`PaintStyle` は幅を `Half` の欄と印 1 つで持ち、基本の型の欄は 21 バイトで 24 にそろったままなので、大きさは変わらない
 - **`PaintStyle` の詰め方（行 B1）:** 欄を足すと `PaintStyle` は 104 バイトに、`PseudoStyles` は上限 344 を超える 368 バイトになった。文字の色と輪の色を `uint` に、不透明度を `float` に、輪の幅を `Half` にして、値があるかを 1 バイトの印に持つ形にし、`PaintStyle` を 96 バイトに戻した（`PseudoStyles` は 344 のまま。測った値は `docs/benchmarks/b1-fluent.md`）。公開のプロパティの型は変わらない。輪の幅は `Half` で持つので、2048 までの整数と、1 より小さい値の 11 ビットの精度で丸める。行 B1 の 5 本目で輪の 2 つ目の色（`uint`）を足すと、また 104 バイトになった。実行時は値の型の欄より先に基本の型の欄を並べ、8 バイトにそろえる。基本の型の欄が 19 バイトになって 24 にそろい、`Matrix3x2?`（28 バイト）と合わせて 104 になった。変換も `Matrix3x2`（24 バイト）と印の 1 ビットで持つ形にし、96 バイトに戻した
 
 フラグの更新はポインタの入力の処理（§7「ポインタの入力」）が、直近に完成した表示リストのヒット領域を元に行い、その状態の `PaintStyle` を持つノードだけを Paint dirty にする。Hovered は当たったノードとその祖先に、Pressed は左ボタンで押したノードとその祖先に立つ。DisplayList 構築時に、基本のスタイルに Hovered、その上に Pressed の `PaintStyle` を重ねて解決する。その上に P02d4 の Open、DD1 の DragOver の順に重ね、K1 の 4 つは、さらにその上に FocusWithin、Focused、FocusVisible、Disabled の順で重ねる（後ほど強い。Disabled のノードは押せもフォーカスもしないので、Disabled の見た目が最後に勝つ）。Open を Pressed の上、フォーカスの 3 つの下に置くのは、開いている見た目の上に、フォーカスの輪がまだ出るようにするためである（P02d4 の Grill、Issue #588）。フラグの立て方は §7「キーの入力とフォーカス」に書く。値のある欄は下の値を置き換え、`null` の欄は下の値のまま残す（§5.0「不透明度・変換・擬似状態」、V1c の Grill）。V1c の前は `Background` と `BorderColor` が `Color?` だったが、`NodeVisual` の背景と枠線（`Paint?`）にグラデーションも重ねられるように同じ型にした。

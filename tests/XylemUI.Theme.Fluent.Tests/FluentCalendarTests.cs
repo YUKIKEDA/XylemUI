@@ -8,7 +8,7 @@ namespace XylemUI.Theme.Fluent.Tests;
 
 // The calendar of row B12 in the Fluent theme (design §13.1, "The date and time group", "テーマ"): WinUI's sizes
 // (CalendarView_themeresources.xaml at microsoft/microsoft-ui-xaml 3f2cbed) and the colors of Fluent v9's calendar
-// (react-calendar-compat's useCalendarDayGridStyles.styles.ts and useCalendarPickerStyles.styles.ts at microsoft/fluentui f9720c3),
+// (react-calendar-compat's useCalendarDayGridStyles.styles.ts and useCalendarPickerStyles.styles.ts at microsoft/fluentui 1f59fc2),
 // read through the theme's tokens. The headless clock starts on Saturday 2000-01-01, which is today.
 public sealed class FluentCalendarTests
 {
@@ -294,6 +294,306 @@ public sealed class FluentCalendarTests
         Assert.Equal(new CornerRadii(2), plain.Radii);
     }
 
+    /// <summary>
+    /// With the theme's own looks, a range's two ends are chosen days with the stroke and the days between lie in the same
+    /// background without it; each day of several chosen is a chosen day with the stroke.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app, light, in "en", of a calendar of a range from 2000-01-10 to 2000-01-12 and one of several days with 2000-01-05
+    ///   and 2000-01-07 chosen, side by side.
+    ///
+    /// Steps:
+    /// - Pump; read the content of 01-10, 01-11, and 01-12 in the first, and of 01-05, 01-06, and 01-07 in the second.
+    ///
+    /// Expected:
+    /// - 01-10 and 01-12: colorBrandBackgroundInvertedSelected, colorBrandStroke1, colorNeutralForeground1Static; 01-11: the same
+    ///   background and text with a transparent stroke.
+    /// - 01-05 and 01-07: as 01-10; 01-06: transparent.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task RangeAndSeveralDays_TakeTheThemesLooks()
+    {
+        FluentColors c = FluentTheme.Create(ThemeVariant.Light, Density.Standard, null).Colors;
+        Signal<DateRange?> range = Signal.Create<DateRange?>(new DateRange(new DateOnly(2000, 1, 10), new DateOnly(2000, 1, 12)));
+        Signal<IReadOnlySet<DateOnly>> several = Signal.Create<IReadOnlySet<DateOnly>>(new HashSet<DateOnly> { new(2000, 1, 5), new(2000, 1, 7) });
+        Element first = default;
+        Element second = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () => Row(first = Fluent.Calendar(range), second = Fluent.Calendar(several)),
+            English(Light) with
+            {
+                Width = 900,
+            }
+        );
+        _ = app.PumpAndSettle();
+
+        (Paint?, Paint?, Color?) Look(Element calendar, int day)
+        {
+            NodeVisual visual = app.Tree.Nodes.GetRef(app.Tree.Nodes.GetRef(DayIn(app, calendar, new DateOnly(2000, 1, day))).FirstChild).Visual!;
+            return (visual.Background, visual.BorderPaint, visual.Foreground);
+        }
+
+        (Paint?, Paint?, Color?) chosen = (c.ColorBrandBackgroundInvertedSelected, c.ColorBrandStroke1, c.ColorNeutralForeground1Static);
+        Assert.Equal(chosen, Look(first, 10));
+        Assert.Equal(
+            ((Paint?)c.ColorBrandBackgroundInvertedSelected, (Paint?)c.ColorTransparentStroke, (Color?)c.ColorNeutralForeground1Static),
+            Look(first, 11)
+        );
+        Assert.Equal(chosen, Look(first, 12));
+        Assert.Equal(chosen, Look(second, 5));
+        Assert.Equal((Paint?)c.ColorTransparentBackground, Look(second, 6).Item1);
+        Assert.Equal(chosen, Look(second, 7));
+    }
+
+    /// <summary>
+    /// The heads of the weekdays take Caption1Strong in a cell of a day's size, and the week numbers Fluent v9's look: Caption1 in
+    /// colorNeutralForeground4 with a stroke of colorNeutralStroke2 on the right.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app, light, in "en", of a calendar of one day with the week numbers shown, none chosen.
+    ///
+    /// Steps:
+    /// - Pump; read Sunday's column head's rectangle and text style; read the first row head's rectangle, look, and text style.
+    ///
+    /// Expected:
+    /// - 42 by 42 with Caption1Strong's size and weight; 42 by 42, colorNeutralForeground4, a border paint of colorNeutralStroke2,
+    ///   Caption1's size.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task WeekdaysAndWeekNumbers_TakeTheirTokens()
+    {
+        FluentTheme theme = FluentTheme.Create(ThemeVariant.Light, Density.Standard, null);
+        Signal<DateOnly?> value = Signal.Create<DateOnly?>(null);
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () => Fluent.Calendar(value, new CalendarOptions { ShowWeekNumbers = true }),
+            English(Light)
+        );
+        _ = app.PumpAndSettle();
+
+        // The first column head is the head of the weeks' numbers; Sunday's is the first weekday's.
+        Handle<UiNode> weekday = app.FindByRole(SemanticsRole.ColumnHeader, "Sunday")[0].Node;
+        Handle<UiNode> week = app.FindByRole(SemanticsRole.RowHeader)[0].Node;
+        Rect weekdayRect = app.Tree.GetRect(weekday);
+        Rect weekRect = app.Tree.GetRect(week);
+        TextStyle weekdayText = app.Tree.TextStyleOf(Leaf(app, weekday));
+        TextStyle weekText = app.Tree.TextStyleOf(Leaf(app, week));
+        NodeVisual weekLook = app.Tree.Nodes.GetRef(week).Visual!;
+
+        Assert.Equal((42f, 42f), (weekdayRect.Width, weekdayRect.Height));
+        Assert.Equal((theme.Typography.Caption1Strong.FontSize, theme.Typography.Caption1Strong.Weight), (weekdayText.Size, weekdayText.Font.Weight));
+        Assert.Equal((42f, 42f), (weekRect.Width, weekRect.Height));
+        Assert.Equal(
+            ((Color?)theme.Colors.ColorNeutralForeground4, (Paint?)theme.Colors.ColorNeutralStroke2),
+            (weekLook.Foreground, weekLook.BorderPaint)
+        );
+        Assert.Equal(theme.Typography.Caption1.FontSize, weekText.Size);
+    }
+
+    /// <summary>
+    /// The head's button of the month before is disabled in the least date's month, and the one after in the greatest's, each
+    /// taking the theme's disabled look.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app, light, in "en", of a calendar of one day from 2000-01-10 to 2000-02-20, none chosen.
+    ///
+    /// Steps:
+    /// - Pump; read whether the two buttons are disabled and the look of their disabled state; click the button after, pump, and
+    ///   read whether they are disabled.
+    ///
+    /// Expected:
+    /// - The button before disabled and the one after not; both have a disabled look of a transparent background and
+    ///   colorNeutralForegroundDisabled; after the click, the reverse.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task MinAndMax_DisableTheHeadButtons()
+    {
+        FluentColors c = FluentTheme.Create(ThemeVariant.Light, Density.Standard, null).Colors;
+        Signal<DateOnly?> value = Signal.Create<DateOnly?>(null);
+        var options = new CalendarOptions { Min = new DateOnly(2000, 1, 10), Max = new DateOnly(2000, 2, 20) };
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() => Fluent.Calendar(value, options), English(Light));
+        _ = app.PumpAndSettle();
+        Element previous = app.FindByRole(SemanticsRole.Button, "Previous month")[0];
+        Element next = app.FindByRole(SemanticsRole.Button, "Next month")[0];
+
+        (bool, bool) january = (app.AccessibilityOf(previous).IsDisabled, app.AccessibilityOf(next).IsDisabled);
+        PaintStyle? disabled = app.Tree.Nodes.GetRef(previous.Node).Visual!.States!.Disabled;
+        PaintStyle? nextDisabled = app.Tree.Nodes.GetRef(next.Node).Visual!.States!.Disabled;
+        app.Pointer.Click(next);
+        _ = app.PumpAndSettle();
+
+        var look = new PaintStyle { Background = c.ColorTransparentBackground, Foreground = c.ColorNeutralForegroundDisabled };
+        Assert.Equal((true, false), january);
+        Assert.Equal((look, look), (disabled, nextDisabled));
+        Assert.Equal((false, true), (app.AccessibilityOf(previous).IsDisabled, app.AccessibilityOf(next).IsDisabled));
+    }
+
+    /// <summary>
+    /// The pointer over a cell and its press set the hovered and the pressed states, which take the app's looks of CalendarStyle: the
+    /// hover and the press on a plain day only, neither on a day chosen nor on today (CalendarStyle's remarks).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app, light, in "en", of a calendar of one day with 2000-01-12 chosen, whose style sets Hovered's background to red
+    ///   and Pressed's to blue.
+    ///
+    /// Steps:
+    /// - For 01-12 (chosen), then 01-01 (today), then 01-13 (plain): move the pointer to the cell's center, pump, read the content's
+    ///   hovered state and its hover look; press the button down, pump, read the pressed state and the press look; release it.
+    ///
+    /// Expected:
+    /// - Each content hovered and then pressed.
+    /// - 01-12 and 01-01: neither look; 01-13: the red hover and the blue press.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Pointer_HoversAndPresses_WithTheAppsLooks()
+    {
+        Color blue = Color.FromRgb(0x0000FF);
+        Signal<DateOnly?> value = Signal.Create<DateOnly?>(new DateOnly(2000, 1, 12));
+        var style = new CalendarStyle
+        {
+            Hovered = new PaintStyle { Background = Red },
+            Pressed = new PaintStyle { Background = blue },
+        };
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() => Fluent.Calendar(value, style: style), English(Light));
+        _ = app.PumpAndSettle();
+        List<(bool Hovered, PaintStyle? HoverLook, bool Pressed, PaintStyle? PressLook)> seen = [];
+
+        foreach (int day in (int[])[12, 1, 13])
+        {
+            Handle<UiNode> content = app.Tree.Nodes.GetRef(Day(app, new DateOnly(2000, 1, day))).FirstChild;
+            (int x, int y) = app.CenterOf(new Element(app.Tree, content));
+            app.Pointer.Move(x, y);
+            _ = app.PumpAndSettle();
+            bool hovered = (app.Tree.Nodes.GetRef(content).Pseudo & PseudoState.Hovered) != 0;
+            PaintStyle? hoverLook = app.Tree.Nodes.GetRef(content).Visual!.States!.Hovered;
+            app.Pointer.Down();
+            _ = app.PumpAndSettle();
+            bool pressed = (app.Tree.Nodes.GetRef(content).Pseudo & PseudoState.Pressed) != 0;
+            PaintStyle? pressLook = app.Tree.Nodes.GetRef(content).Visual!.States!.Pressed;
+            app.Pointer.Up();
+            _ = app.PumpAndSettle();
+            seen.Add((hovered, hoverLook, pressed, pressLook));
+        }
+
+        PaintStyle red = new() { Background = Red };
+        PaintStyle press = new() { Background = blue };
+        Assert.Equal((true, default(PaintStyle), true, default(PaintStyle)), seen[0]);
+        Assert.Equal((true, default(PaintStyle), true, default(PaintStyle)), seen[1]);
+        Assert.Equal((true, red, true, press), seen[2]);
+    }
+
+    /// <summary>
+    /// A press on a day chosen leaves it in colorBrandBackgroundInvertedSelected, as Fluent v9's, while a press on a plain day lays
+    /// colorBrandBackgroundInvertedPressed over it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app, light, in "en", of a calendar of one day with 2000-01-12 chosen, with the theme's looks.
+    ///
+    /// Steps:
+    /// - For 01-12 (chosen), then 01-13 (plain): move the pointer to the cell's center, press the button down, pump, read the
+    ///   content's pressed state, its press look, its background, and its text color; release it.
+    ///
+    /// Expected:
+    /// - 01-12 pressed, no press look, colorBrandBackgroundInvertedSelected with colorNeutralForeground1Static.
+    /// - 01-13 pressed, the press look colorBrandBackgroundInvertedPressed with colorNeutralForeground1Static.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Press_LeavesADayChosenInItsColor()
+    {
+        FluentColors c = FluentTheme.Create(ThemeVariant.Light, Density.Standard, null).Colors;
+        Signal<DateOnly?> value = Signal.Create<DateOnly?>(new DateOnly(2000, 1, 12));
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() => Fluent.Calendar(value), English(Light));
+        _ = app.PumpAndSettle();
+        List<(bool Pressed, PaintStyle? PressLook, Paint? Background, Color? Foreground)> seen = [];
+
+        foreach (int day in (int[])[12, 13])
+        {
+            Handle<UiNode> content = app.Tree.Nodes.GetRef(Day(app, new DateOnly(2000, 1, day))).FirstChild;
+            (int x, int y) = app.CenterOf(new Element(app.Tree, content));
+            app.Pointer.Move(x, y);
+            app.Pointer.Down();
+            _ = app.PumpAndSettle();
+            ref UiNode node = ref app.Tree.Nodes.GetRef(content);
+            seen.Add(((node.Pseudo & PseudoState.Pressed) != 0, node.Visual!.States!.Pressed, node.Visual!.Background, node.Visual!.Foreground));
+            app.Pointer.Up();
+            _ = app.PumpAndSettle();
+        }
+
+        Assert.Equal((true, default(PaintStyle), (Paint?)c.ColorBrandBackgroundInvertedSelected, (Color?)c.ColorNeutralForeground1Static), seen[0]);
+        Assert.Equal(
+            (true, new PaintStyle { Background = c.ColorBrandBackgroundInvertedPressed, Foreground = c.ColorNeutralForeground1Static }),
+            (seen[1].Pressed, seen[1].PressLook)
+        );
+    }
+
+    /// <summary>
+    /// A press on a day between a range's ends and on one of several days chosen leaves the day in
+    /// colorBrandBackgroundInvertedSelected, as Fluent v9's chosen cell; a press on a day of several not chosen lays
+    /// colorBrandBackgroundInvertedPressed over it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app, light, in "en", of a calendar of a range from 2000-01-10 to 2000-01-12 and one of several days with 2000-01-05
+    ///   chosen, side by side, with the theme's looks.
+    ///
+    /// Steps:
+    /// - For 01-11 in the first, then 01-05 and 01-06 in the second: move the pointer to the content's center, press the button down,
+    ///   pump, read the content's pressed state, its press look, and its background; release it.
+    ///
+    /// Expected:
+    /// - 01-11 and 01-05 pressed, no press look, colorBrandBackgroundInvertedSelected.
+    /// - 01-06 pressed, the press look colorBrandBackgroundInvertedPressed with colorNeutralForeground1Static.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Press_LeavesARangesMiddleAndSeveralDaysInTheirColor()
+    {
+        FluentColors c = FluentTheme.Create(ThemeVariant.Light, Density.Standard, null).Colors;
+        Signal<DateRange?> range = Signal.Create<DateRange?>(new DateRange(new DateOnly(2000, 1, 10), new DateOnly(2000, 1, 12)));
+        Signal<IReadOnlySet<DateOnly>> several = Signal.Create<IReadOnlySet<DateOnly>>(new HashSet<DateOnly> { new(2000, 1, 5) });
+        Element first = default;
+        Element second = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () => Row(first = Fluent.Calendar(range), second = Fluent.Calendar(several)),
+            English(Light) with
+            {
+                Width = 900,
+            }
+        );
+        _ = app.PumpAndSettle();
+        List<(bool Pressed, PaintStyle? PressLook, Paint? Background)> seen = [];
+
+        foreach ((Element calendar, int day) in (ReadOnlySpan<(Element, int)>)[(first, 11), (second, 5), (second, 6)])
+        {
+            Handle<UiNode> content = app.Tree.Nodes.GetRef(DayIn(app, calendar, new DateOnly(2000, 1, day))).FirstChild;
+            (int x, int y) = app.CenterOf(new Element(app.Tree, content));
+            app.Pointer.Move(x, y);
+            app.Pointer.Down();
+            _ = app.PumpAndSettle();
+            ref UiNode node = ref app.Tree.Nodes.GetRef(content);
+            seen.Add(((node.Pseudo & PseudoState.Pressed) != 0, node.Visual!.States!.Pressed, node.Visual!.Background));
+            app.Pointer.Up();
+            _ = app.PumpAndSettle();
+        }
+
+        (bool, PaintStyle?, Paint?) still = (true, default(PaintStyle), c.ColorBrandBackgroundInvertedSelected);
+        Assert.Equal(still, seen[0]);
+        Assert.Equal(still, seen[1]);
+        Assert.Equal(
+            (true, new PaintStyle { Background = c.ColorBrandBackgroundInvertedPressed, Foreground = c.ColorNeutralForeground1Static }),
+            (seen[2].Pressed, seen[2].PressLook)
+        );
+    }
+
     private static HeadlessOptions English(SystemAppearance appearance) => Options(appearance) with { SupportedLocales = [CldrLocales.En] };
 
     // The cell of a day: the focusable cell whose name holds its whole date, else the first that does.
@@ -305,6 +605,40 @@ public sealed class FluentCalendarTests
             .OrderBy(c => app.AccessibilityOf(c).IsFocusable ? 0 : 1)
             .First()
             .Node;
+    }
+
+    // The cell of a day in one of several calendars: the focusable cell under the calendar whose name holds its whole date.
+    private static Handle<UiNode> DayIn(HeadlessApp app, Element calendar, DateOnly date)
+    {
+        string whole = date.ToString("MMMM d, yyyy", CultureInfo.InvariantCulture);
+        return app.FindByRole(SemanticsRole.GridCell)
+            .Where(c => app.AccessibilityOf(c).Name!.Contains(whole, StringComparison.Ordinal) && app.AccessibilityOf(c).IsFocusable)
+            .First(c => Within(app, c.Node, calendar.Node))
+            .Node;
+    }
+
+    private static bool Within(HeadlessApp app, Handle<UiNode> node, Handle<UiNode> ancestor)
+    {
+        for (Handle<UiNode> at = node; !at.IsNone; at = app.Tree.Nodes.GetRef(at).Parent)
+        {
+            if (at == ancestor)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // The text leaf under a node: the first child's, down to a node with no child.
+    private static Handle<UiNode> Leaf(HeadlessApp app, Handle<UiNode> node)
+    {
+        while (!app.Tree.Nodes.GetRef(node).FirstChild.IsNone)
+        {
+            node = app.Tree.Nodes.GetRef(node).FirstChild;
+        }
+
+        return node;
     }
 
     // The look of a day's content: the one child of its cell.

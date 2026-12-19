@@ -47,15 +47,16 @@ public static partial class Primitive
         return Button(Elements.Text(label), onClick);
     }
 
-    // A node's origin in the window's logical pixels: its layout box, moved by the scroll of the boxes it is in.
+    // A node's origin in the window's logical pixels: its layout box, moved by the scroll of the boxes it is in, as the frame draws
+    // it (UiTree.StuckShiftOf: a pinned child does not move with its container's scroll).
     private static Vector2 WindowOrigin(UiTree tree, NodeHandle node)
     {
         Rect rect = tree.Nodes.GetRef(node).Layout.Rect;
-        var point = new Vector2(rect.X, rect.Y);
+        var point = new Vector2(rect.X, rect.Y) + tree.StuckShiftOf(node);
         for (NodeHandle parent = tree.Nodes.GetRef(node).Parent; !parent.IsNone; parent = tree.Nodes.GetRef(parent).Parent)
         {
             Rect box = tree.Nodes.GetRef(parent).Layout.Rect;
-            point += new Vector2(box.X, box.Y) - tree.ScrollOffsetOf(parent);
+            point += new Vector2(box.X, box.Y) - tree.ScrollOffsetOf(parent) + tree.StuckShiftOf(parent);
         }
 
         return point;
@@ -173,6 +174,17 @@ internal static class Roles
     public static AccessibilityInfo Button { get; } = new() { Role = SemanticsRole.Button };
 
     /// <summary>
+    /// Gets the information of an expander's header, or an accordion section's, whose content is open.
+    /// </summary>
+    public static AccessibilityInfo DisclosureOpen { get; } =
+        new() { Role = SemanticsRole.Disclosure, States = SemanticsStates.Expandable | SemanticsStates.Expanded };
+
+    /// <summary>
+    /// Gets the information of an expander's header, or an accordion section's, whose content is closed.
+    /// </summary>
+    public static AccessibilityInfo DisclosureClosed { get; } = new() { Role = SemanticsRole.Disclosure, States = SemanticsStates.Expandable };
+
+    /// <summary>
     /// Gets the information of a menu's panel.
     /// </summary>
     public static AccessibilityInfo Menu { get; } = new() { Role = SemanticsRole.Menu };
@@ -188,7 +200,8 @@ internal static class Roles
     public static AccessibilityInfo MenuItem { get; } = new() { Role = SemanticsRole.MenuItem };
 
     /// <summary>
-    /// Gets the information of a menu's check item that is not checked, which its role writes unchecked.
+    /// Gets the information of a menu's check item that is not checked. It has no Checked state, and
+    /// the role alone makes assistive technology report the item as unchecked.
     /// </summary>
     public static AccessibilityInfo MenuItemCheckBox { get; } = new() { Role = SemanticsRole.MenuItemCheckBox };
 
@@ -199,7 +212,8 @@ internal static class Roles
         new() { Role = SemanticsRole.MenuItemCheckBox, States = SemanticsStates.Checked };
 
     /// <summary>
-    /// Gets the information of a menu's radio item that is not chosen, which its role writes unchecked.
+    /// Gets the information of a menu's radio item that is not chosen. It has no Checked state, and
+    /// the role alone makes assistive technology report the item as unchecked.
     /// </summary>
     public static AccessibilityInfo MenuItemRadio { get; } = new() { Role = SemanticsRole.MenuItemRadio };
 
@@ -244,7 +258,7 @@ internal static class Roles
     public static AccessibilityInfo MultiselectableTree { get; } = new() { Role = SemanticsRole.Tree, States = SemanticsStates.Multiselectable };
 
     /// <summary>
-    /// Gets the information of a group of a list box with groups, named by its header (design §13.1, "Group headers").
+    /// Gets the information of a group of a list box with groups or a group box, named by its header (design §13.1, "Group headers", "GroupBox").
     /// </summary>
     public static AccessibilityInfo Group { get; } = new() { Role = SemanticsRole.Group };
 
@@ -264,8 +278,8 @@ internal static class Roles
     public static AccessibilityInfo Dialog { get; } = new() { Role = SemanticsRole.Dialog };
 
     /// <summary>
-    /// Gets the information of a toggle button that is not checked: a button that can be checked, which Windows writes unchecked
-    /// (design §13.1, "The button group", "The checkable state").
+    /// Gets the information of a toggle button that is not checked: a button that can be checked but is not.
+    /// Windows reports it as unchecked (design §13.1, "The button group", "The checkable state").
     /// </summary>
     public static AccessibilityInfo ToggleButton { get; } = new() { Role = SemanticsRole.Button, States = SemanticsStates.Checkable };
 
@@ -276,7 +290,8 @@ internal static class Roles
         new() { Role = SemanticsRole.Button, States = SemanticsStates.Checkable | SemanticsStates.Checked };
 
     /// <summary>
-    /// Gets the information of a switch that is off, which its role writes unchecked.
+    /// Gets the information of a switch that is off. It has no Checked state, and
+    /// the role alone makes assistive technology report the switch as off.
     /// </summary>
     public static AccessibilityInfo Switch { get; } = new() { Role = SemanticsRole.Switch };
 
@@ -291,7 +306,8 @@ internal static class Roles
     public static AccessibilityInfo Hyperlink { get; } = new() { Role = SemanticsRole.Hyperlink };
 
     /// <summary>
-    /// Gets the information of a check box that is not checked, which its role writes unchecked.
+    /// Gets the information of a check box that is not checked. It has no Checked state, and
+    /// the role alone makes assistive technology report the box as unchecked.
     /// </summary>
     public static AccessibilityInfo CheckBox { get; } = new() { Role = SemanticsRole.CheckBox };
 
@@ -306,7 +322,8 @@ internal static class Roles
     public static AccessibilityInfo MixedCheckBox { get; } = new() { Role = SemanticsRole.CheckBox, States = SemanticsStates.Mixed };
 
     /// <summary>
-    /// Gets the information of a radio button that is not chosen, which its role writes unchecked.
+    /// Gets the information of a radio button that is not chosen. It has no Checked state, and
+    /// the role alone makes assistive technology report the button as unchecked.
     /// </summary>
     public static AccessibilityInfo RadioButton { get; } = new() { Role = SemanticsRole.RadioButton };
 

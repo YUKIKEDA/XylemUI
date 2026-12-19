@@ -271,13 +271,14 @@ internal static partial class LayoutEngine
         UiTree tree,
         NodeHandle firstChild,
         Size containerSize,
+        bool scrolls,
         in GridConstants c,
         in GridAxisLines columnLines,
         in GridAxisLines rowLines
     )
     {
-        // The padding box, which an end without a line takes.
-        var paddingX = new StaticArea(c.Border.Left, containerSize.Width - c.Border.Right - c.Gutter.Width);
+        // The padding box without the scrollbars' room, which an end without a line takes.
+        var paddingX = new StaticArea(c.Border.Left + c.GutterLeft, containerSize.Width - c.Border.Right - c.Gutter.Width + c.GutterLeft);
         var paddingY = new StaticArea(c.Border.Top, containerSize.Height - c.Border.Bottom - c.Gutter.Height);
         for (NodeHandle child = firstChild; !child.IsNone; )
         {
@@ -287,6 +288,11 @@ internal static partial class LayoutEngine
             if (s.Hidden)
             {
                 HideSubtree(tree, child);
+            }
+            else if (s.Position == Position.Absolute && s.Pinned && scrolls)
+            {
+                // A pinned child is placed against the inner border edge, not the grid's lines (design §13.1, "The scroll group").
+                LayOutAbsoluteChild(tree, child, in s, containerSize, c.Border, PinnedStatic(c.Border.Left), PinnedStatic(c.Border.Top));
             }
             else if (s.Position == Position.Absolute)
             {

@@ -154,6 +154,40 @@ public sealed class TouchScrollTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// A mouse press that a container another finger drags takes asks the window for the capture, and its release gives it back
+    /// (design §7).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The box of 200 x 100 whose height scrolls, at position 0.
+    ///
+    /// Steps:
+    /// - Touch down at (50, 90); move to (50, 60) and to (50, 50), so that the drag starts and moves the box. Press the mouse at
+    ///   (50, 50); release it there.
+    ///
+    /// Expected:
+    /// - The box took the press: the position stays where the touch left it. The platform captured once and released once.
+    /// </remarks>
+    [Fact]
+    public void Drag_AMousePressTheBoxTakes_ReleasesTheWindowsCapture() =>
+        ui.Invoke(() =>
+        {
+            var scene = new Scene();
+            scene.Draw();
+
+            scene.Touch(PointerInputKind.Down, 1, 50, 90, 0);
+            scene.Touch(PointerInputKind.Move, 1, 50, 60, 10);
+            scene.Touch(PointerInputKind.Move, 1, 50, 50, 20);
+            float dragged = scene.Offset.Y;
+            scene.Mouse(PointerInputKind.Down, 50, 50, 30);
+            scene.Mouse(PointerInputKind.Up, 50, 50, 40);
+
+            Assert.True(dragged > 0);
+            Assert.Equal(dragged, scene.Offset.Y);
+            Assert.Equal((1, 1), (scene.Platform.Captures, scene.Platform.Releases));
+        });
+
+    /// <summary>
     /// The innermost container with the drag's axis takes it: a vertical drag over a container that scrolls across moves the
     /// container outside it that scrolls down.
     /// </summary>
@@ -618,6 +652,47 @@ public sealed class TouchScrollTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// A reveal of a node inside an inner box that scrolls stops the fling of the outer box it moves: the reveal goes on from the inner
+    /// box to the outer one, and each box it moves stops its fling (the owner's decision on PR #1222).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The box whose height scrolls, its column 10,000 high, holding at y = 3,000 an inner box of 200 x 50 whose height scrolls,
+    ///   with a column 500 high and a focusable leaf (20 x 20) at y = 300 of it. Drawn once.
+    ///
+    /// Steps:
+    /// - Fling the outer box at 1,000; run two frames; focus the leaf; run a frame; run three more.
+    ///
+    /// Expected:
+    /// - The frame after the focus puts the inner box at 270 (the leaf's bottom at its viewport's bottom) and the outer box at 2,950
+    ///   (the inner box's leaf, at 3,030, with its bottom at the viewport's bottom); the outer box stays there with no frame asked
+    ///   for. Without the stop, the fling's next frame would put the outer box back on its course.
+    /// </remarks>
+    [Fact]
+    public void Fling_ARevealThroughAnInnerBox_StopsTheOuterFling() =>
+        ui.Invoke(() =>
+        {
+            var scene = new Scene(contentHeight: 10_000);
+            NodeHandle inner = Box(scene.Tree, scene.Content, Scene.At(0, 3_000, 200, 50) with { OverflowY = Overflow.Scroll });
+            NodeHandle column = Box(scene.Tree, inner, new LayoutStyle { Width = Length.Px(200), Height = Length.Px(500) });
+            NodeHandle leaf = Box(scene.Tree, column, Scene.At(0, 300, 20, 20));
+            scene.Tree.SetFocusable(leaf, true);
+            scene.Draw();
+
+            scene.Swipe(fromY: 90, steps: 10, step: -10, milliseconds: 10);
+            scene.Frames(2);
+            bool flinging = scene.Scheduler.Pending;
+            Assert.True(scene.Tree.Focus.Focus(leaf));
+            scene.Frames(1);
+            (float Inner, float Outer) revealed = (scene.Tree.ScrollOffsetOf(inner).Y, scene.Offset.Y);
+            scene.Frames(3);
+
+            Assert.True(flinging);
+            Assert.Equal((270f, 2_950f), revealed);
+            Assert.Equal((2_950f, false), (scene.Offset.Y, scene.Scheduler.Pending));
+        });
+
+    /// <summary>
     /// A touch drag that moves the container after a move of the focus and before the next frame drops the pending reveal of the
     /// focused node inside it: the next frame keeps the position the drag set (Issue #1218).
     /// </summary>
@@ -651,6 +726,69 @@ public sealed class TouchScrollTests(UiThreadFixture ui)
             Assert.Equal(dragged, scene.Offset.Y);
         });
 
+    /// <summary>
+    /// A touch pan and the fling after it tell Scrolled with the pan as the source, once for each move of the position (row B10,
+    /// design §13.1, "The scroll group").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The box of 200 x 100 whose height scrolls, drawn; its state records each notice with the position it was told at.
+    ///
+    /// Steps:
+    /// - Touch down at (50, 90); three moves of 10 up, 1 ms apart, that make it a drag; ten moves of 10 up, 10 ms apart, 100 ms
+    ///   later; the release with the last; then frames until none is asked for. After each input and each frame, the position is
+    ///   read, and each new position is kept.
+    ///
+    /// Expected:
+    /// - The moves and the fling kept more than ten positions, and the notices are a pan at each of them, in order: one notice for
+    ///   each change of the position, and none for an input or a frame that changed nothing.
+    /// </remarks>
+    [Fact]
+    public void Scrolled_ByAPanAndItsFling_TellsThePanOncePerMove() =>
+        ui.Invoke(() =>
+        {
+            var scene = new Scene();
+            scene.Draw();
+            ScrollState state = scene.Tree.ScrollStateFor(scene.Container);
+            var told = new List<(ScrollSource Source, float Y)>();
+            state.Scrolled += source => told.Add((source, state.OffsetValue.Y));
+            var moves = new List<(ScrollSource Source, float Y)>();
+            void Note()
+            {
+                float y = scene.Offset.Y;
+                if (y != (moves.Count > 0 ? moves[^1].Y : 0))
+                {
+                    moves.Add((ScrollSource.Pan, y));
+                }
+            }
+
+            double now = 0;
+            int at = 90;
+            scene.Touch(PointerInputKind.Down, 1, 50, at, now);
+            for (int i = 0; i < 13; i++)
+            {
+                now +=
+                    i < 3 ? 1
+                    : i == 3 ? 110
+                    : 10;
+                at -= 10;
+                scene.Touch(PointerInputKind.Move, 1, 50, at, now);
+                Note();
+            }
+
+            scene.Time.Advance(TimeSpan.FromMilliseconds(now) - scene.Time.Elapsed);
+            scene.Touch(PointerInputKind.Up, 1, 50, at, now);
+            Note();
+            for (int i = 0; i < 1_000 && scene.Scheduler.Pending; i++)
+            {
+                scene.Frames(1);
+                Note();
+            }
+
+            Assert.True(moves.Count > 10, $"{moves.Count} positions");
+            Assert.Equal(moves, told);
+        });
+
     // A window of 200 x 100 logical pixels: a box of the window's size whose height scrolls, holding a column of the height given,
     // with an item 200 x 50 at its top; the frames run on a clock the test moves.
     private sealed class Scene
@@ -665,11 +803,13 @@ public sealed class TouchScrollTests(UiThreadFixture ui)
             Content = Box(Tree, Container, new LayoutStyle { Width = Length.Px(200), Height = Length.Px(contentHeight) });
             Item = Box(Tree, Content, At(0, 0, 200, 50));
             FrameRunner = new WindowFrames(Tree, Root, Target, new GlyphAtlas(new NoGlyphs()), Scheduler, Gray, time: Time);
-            Input = new WindowInput(Tree, FrameRunner, new NoPlatform());
+            Input = new WindowInput(Tree, FrameRunner, Platform);
             FrameRunner.Input = Input;
         }
 
         public UiTree Tree { get; } = new();
+
+        public FakePlatform Platform { get; } = new();
 
         public NodeHandle Root { get; }
 
@@ -801,11 +941,16 @@ public sealed class TouchScrollTests(UiThreadFixture ui)
         }
     }
 
-    private sealed class NoPlatform : IPointerPlatform
+    // Counts the window's captures and releases.
+    private sealed class FakePlatform : IPointerPlatform
     {
-        public void Capture() { }
+        public int Captures { get; private set; }
 
-        public void ReleaseCapture() { }
+        public int Releases { get; private set; }
+
+        public void Capture() => Captures++;
+
+        public void ReleaseCapture() => Releases++;
 
         public void SetCursor(CursorKind cursor) { }
     }

@@ -97,8 +97,10 @@ public sealed record ListBoxOptions<T, TKey>
     /// meanwhile the rows between move aside by the dragged row's length and the dragged row shows at the place, by a transform the
     /// list writes on the rows (a look's own transform on a row is replaced while it moves); released outside the list, nothing
     /// moves. Alt and the up or the down arrow (the left or the right arrow in a horizontal list) move them one place past the row
-    /// before or after them; a move that would leave the order as it is asks nothing. The list of keys is the list's own, read during
-    /// the call: copy it to keep it. A list made with groups does not move its rows.
+    /// before or after them; a move that would leave the order as it is asks nothing. After a move by the keys, the focused row is
+    /// brought into view only when the app writes the items inside the call; items written later (after a confirmation, or from a
+    /// task) move the rows without bringing the focused one into view. The list of keys is the list's own, read during the call:
+    /// copy it to keep it. A list made with groups does not move its rows.
     /// </summary>
     public Action<IReadOnlyList<TKey>, MoveTarget<TKey>>? OnMove { get; init; }
 
@@ -138,6 +140,13 @@ public sealed record ListBoxOptions<T, TKey>
     /// <see cref="VirtualOptions.AccessibleCount"/> itself, in place of these.
     /// </summary>
     public VirtualOptions? Virtual { get; init; }
+
+    /// <summary>
+    /// Gets when the list's scroll bars show, how thick they are, and what draws them (design §13.1, "The parts that take scroll
+    /// bars"); <see langword="null"/> for the defaults, which follow the OS and draw nothing. The list puts them over its box with
+    /// <see cref="Primitive.ScrollBars"/>; a theme passes its own, such as Fluent's.
+    /// </summary>
+    public ScrollBarOptions? ScrollBars { get; init; }
 }
 
 /// <content>
@@ -244,6 +253,7 @@ public static partial class Primitive
         private NodeHandle _box;
         private IReadOnlyList<T> _items = [];
         private ulong _seenVersion;
+        private ulong _seenItemsVersion;
         private int _typedLength;
         private long _typedAt;
 
@@ -272,6 +282,12 @@ public static partial class Primitive
 
         protected VirtualListState List => _list;
 
+        // The items the list read last.
+        protected IReadOnlyList<T> ItemsRead => _items;
+
+        // Whether the list holds the stop of Tab; a column view's columns hold it one at a time.
+        protected virtual bool TakesTab => true;
+
         // The context of the list's keys; a tree adds its own name.
         protected virtual string KeyContext =>
             _settings.Orientation == SemanticsOrientation.Horizontal
@@ -299,6 +315,7 @@ public static partial class Primitive
             (_tree, _box) = (box.Tree!, box.Node);
             _ = Effect.Create(ItemsChanged);
             Fill(box, _list);
+            _ = box.ScrollBars(_settings.ScrollBars);
             _ = Effect.Create(RevealMoved);
             MakeBand();
             _ = Effect.Create(SelectionChanged);
@@ -399,7 +416,7 @@ public static partial class Primitive
                 _tree.SetPseudoState(node, PseudoState.Selected, on);
                 _tree.SetPartAccessibility(node, RowInfo(row.Key, on));
             });
-            _tree.SetTabStop(node, _hasStop && Keys.Equals(_stop, row.Key));
+            _tree.SetTabStop(node, TakesTab && _hasStop && Keys.Equals(_stop, row.Key));
             ShowContainerStop();
             if (CanMove)
             {
@@ -439,6 +456,7 @@ public static partial class Primitive
             IReadOnlyList<T> list = items.Get();
             TakeItems(list);
             _items = list;
+            _seenItemsVersion = ItemsVersion();
             if (!KeepsIndex)
             {
                 // A list signal keeps the index of each key; the keys its splices removed in the batch, and did not put back, leave
@@ -527,7 +545,18 @@ public static partial class Primitive
             (_stop, _hasStop) = (stop, has);
             if (has && _rowOf.TryGetValue(stop, out Row? row))
             {
-                _tree.SetTabStop(row.Node, true);
+                _tree.SetTabStop(row.Node, TakesTab);
+            }
+
+            ShowContainerStop();
+        }
+
+        // Writes the stops of Tab again after TakesTab changed.
+        protected void ShowStops()
+        {
+            if (_hasStop && _rowOf.TryGetValue(_stop, out Row? row))
+            {
+                _tree.SetTabStop(row.Node, TakesTab);
             }
 
             ShowContainerStop();
@@ -538,7 +567,7 @@ public static partial class Primitive
         {
             if (_tree.Nodes.IsAlive(_box))
             {
-                _tree.SetTabStop(_box, !(_hasStop && _rowOf.ContainsKey(_stop)));
+                _tree.SetTabStop(_box, TakesTab && !(_hasStop && _rowOf.ContainsKey(_stop)));
             }
         }
 
@@ -1037,8 +1066,15 @@ public static partial class Primitive
 
         private bool HasKey(TKey k) => TryIndexOf(k, out _);
 
-        // Whether the items are the ones the list read last: the version of a list signal, which stays the same object.
-        private bool ItemsUnchanged() => _spliced is { } spliced ? spliced.Version == _seenVersion : ReferenceEquals(items.Get(), _items);
+        // Whether the items are the ones the list read last: the version of a list signal, which stays the same object; else the same
+        // list at the same version of the signal, since a signal with a comparer that lets it notify can be set again with the list it
+        // holds, changed in place.
+        private bool ItemsUnchanged() =>
+            _spliced is { } spliced ? spliced.Version == _seenVersion : ReferenceEquals(items.Get(), _items) && ItemsVersion() == _seenItemsVersion;
+
+        // The version of the items' signal (ReactiveNode.Version), or 0 for a signal of the app's own type, which only the list it
+        // gives tells apart.
+        private ulong ItemsVersion() => items is ReactiveNode node ? node.Version : 0;
 
         /// <inheritdoc/>
         void IListSpliceListener.Removing(int start, int count)

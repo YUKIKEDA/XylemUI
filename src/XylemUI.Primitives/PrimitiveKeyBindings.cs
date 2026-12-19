@@ -147,6 +147,12 @@ public static class PrimitiveKeyBindings
     public const string TreeContext = "tree";
 
     /// <summary>
+    /// The name a column view's columns add to <see cref="ListBoxContext"/>: their rows take the list's keys, and the left and the right
+    /// arrows move to the column before and after.
+    /// </summary>
+    public const string ColumnViewContext = "columnview";
+
+    /// <summary>
     /// The context of a tab strip's node, which holds its tabs; a strip whose tabs run across also has <see cref="HorizontalContext"/>,
     /// and one that selects by hand <see cref="ManualContext"/>.
     /// </summary>
@@ -162,6 +168,11 @@ public static class PrimitiveKeyBindings
     /// The context of the root of a set of tabs (<see cref="Primitive.Tabs"/>), which holds its strip and its content.
     /// </summary>
     public const string TabsContext = "Tabs";
+
+    /// <summary>
+    /// The context of a page stack's box (<see cref="Primitive.PageStack"/>), which holds its pages.
+    /// </summary>
+    public const string PageStackContext = "PageStack";
 
     /// <summary>
     /// The context of a split view's splitter; a splitter between panes side by side also has <see cref="HorizontalContext"/>, so
@@ -226,6 +237,15 @@ public static class PrimitiveKeyBindings
         AddListBox(keymap);
         AddTabs(keymap);
         AddSplitter(keymap);
+        AddPageStack(keymap);
+    }
+
+    // The rows of a page stack (design §13.1, "The page stack", "Keys"): Alt+Left and the browser's back key go back, as zed's pane
+    // does (assets/keymaps/default-windows.json lines 516 and 518) and Avalonia's NavigationPage (Page/NavigationPage.cs line 2163).
+    private static void AddPageStack(Keymap keymap)
+    {
+        _ = keymap.Bind("alt-left", new PageStackActions.GoBack(), PageStackContext);
+        _ = keymap.Bind("back", new PageStackActions.GoBack(), PageStackContext);
     }
 
     // The rows of a split view's splitter (design §13.1, "The container group", "Keys"): the two arrows along its move, the other
@@ -410,6 +430,12 @@ public static class PrimitiveKeyBindings
         _ = keymap.Bind("right", new TreeActions.Expand(), Tree);
         _ = keymap.Bind("left", new TreeActions.Collapse(), Tree);
         _ = keymap.Bind("*", new TreeActions.ExpandSiblings(), Tree);
+
+        // A column view's columns (design §13.1, "Keys"; the answer to question 44 asked on Issue #1323): the arrows across move to
+        // the parent and the first child.
+        const string Columns = ListBoxContext + " && " + ColumnViewContext;
+        _ = keymap.Bind("left", new ColumnViewActions.Parent(), Columns);
+        _ = keymap.Bind("right", new ColumnViewActions.Child(), Columns);
     }
 
     // The rows of a rating (design §13.1, "The selection group", "Keys"): the arrows and the ends, with the slider's actions, as a

@@ -29,7 +29,10 @@ public sealed unsafe partial class UiaTests
     ///   are recorded in the test's output.
     /// </remarks>
     [Fact]
-    public void Dialog_IsReadByUia_AsAModalWindow_NamedAndDescribed() =>
+    public void Dialog_IsReadByUia_AsAModalWindow_NamedAndDescribed()
+    {
+        // TestContext.Current does not flow to the fixture's UI thread; read it here.
+        ITestOutputHelper? output = TestContext.Current.TestOutputHelper;
         ui.Invoke(() =>
         {
             (string Name, object? Description, string Type, bool Modal) titled = ReadDialog(
@@ -47,12 +50,13 @@ public sealed unsafe partial class UiaTests
                 () => DialogButtons<int>([new("OK", 0)], static _ => { }),
                 DialogKind.Alert
             );
-            TestContext.Current.TestOutputHelper?.WriteLine($"Dialog: {titled}; alert: {alert}.");
+            output?.WriteLine($"Dialog: {titled}; alert: {alert}.");
 
             Assert.Equal(("Remove the item?", (object?)"It cannot be brought back.", true), (titled.Name, titled.Description, titled.Modal));
             Assert.Equal(("Alert", true), (alert.Name, alert.Modal));
             Assert.True(string.IsNullOrEmpty(alert.Description as string));
         });
+    }
 
     // Opens a dialog of the kind in a hidden window and reads the UIA element of its surface.
     private static (string Name, object? Description, string Type, bool Modal) ReadDialog(string title, Func<Element> content, DialogKind kind)

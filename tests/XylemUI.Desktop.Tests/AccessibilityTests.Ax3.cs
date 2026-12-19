@@ -452,6 +452,11 @@ public sealed partial class AccessibilityTests
                 LayoutEngine.RunLayoutPass(tree);
             }
 
+            if (i == 0)
+            {
+                PerformanceAssert.EndBackgroundGc();
+            }
+
             long before = GC.GetAllocatedBytesForCurrentThread();
             tree.UpdateAccessibility();
             long after = GC.GetAllocatedBytesForCurrentThread();
@@ -538,6 +543,7 @@ public sealed partial class AccessibilityTests
     private static long Allocated(Func<object> make)
     {
         _ = make();
+        PerformanceAssert.EndBackgroundGc();
         long before = GC.GetAllocatedBytesForCurrentThread();
         object made = make();
         long bytes = GC.GetAllocatedBytesForCurrentThread() - before;

@@ -172,6 +172,21 @@ internal sealed partial class UiTree
     /// </summary>
     internal KeyboardRepeat KeyboardRepeat { get; set; } = KeyboardRepeat.Default;
 
+    /// <summary>
+    /// Gets whether the OS hides the scroll bars (design §13.1, "The scroll group"), which a scroll bar that follows the OS reads:
+    /// the window core sets it when it connects and when the OS's settings change it; <see langword="true"/> before.
+    /// </summary>
+    internal IReadOnlySignal<bool> AutoHideScrollBars => _autoHideScrollBars;
+
+    // Written only by SetAutoHideScrollBars, so that a part cannot change the OS's value.
+    private readonly Signal<bool> _autoHideScrollBars = Signal.Create(true);
+
+    /// <summary>
+    /// Sets whether the OS hides the scroll bars; the window core calls it from the OS's settings.
+    /// </summary>
+    /// <param name="value">Whether the scroll bars hide.</param>
+    internal void SetAutoHideScrollBars(bool value) => _autoHideScrollBars.Set(value);
+
     // Whether the access keys are underlined (design §13.1); _altCues and _menuCues below say why.
     private readonly Signal<bool> _accessKeyCues = Signal.Create(false);
 
@@ -988,7 +1003,8 @@ internal sealed partial class UiTree
 
     /// <summary>
     /// Returns the largest scroll position of a node from its last committed layout, in logical pixels: the reachable end of its
-    /// scrollable overflow less its padding box, without the scrollbars' room, and at least 0 (Taffy main's
+    /// scrollable overflow less its padding box, without the scrollbars' room, and at least 0. A vertical scrollbar's room at the left
+    /// is already before the content, in the overflow's right edge (Taffy main's
     /// <c>Layout.scroll_width</c> and <c>scroll_height</c>, design §3.4.1).
     /// </summary>
     /// <param name="node">The node.</param>
@@ -1000,8 +1016,9 @@ internal sealed partial class UiTree
         Size gutter = layout.Style.ScrollbarGutter;
         Rect rect = layout.Rect;
         Edges border = layout.Border;
+        float trailing = gutter.Width - layout.Style.ScrollbarGutterLeft;
         return new Size(
-            Math.Max(0, right + Math.Min(gutter.Width, rect.Width) - rect.Width + border.Left + border.Right),
+            Math.Max(0, right + Math.Min(trailing, rect.Width) - rect.Width + border.Left + border.Right),
             Math.Max(0, bottom + Math.Min(gutter.Height, rect.Height) - rect.Height + border.Top + border.Bottom)
         );
     }
@@ -1117,13 +1134,21 @@ internal sealed partial class UiTree
 
     /// <summary>
     /// Returns how far the draw stage moves a node from its place in its parent: a virtualized list's row that stays at the viewport's
-    /// start (<see cref="IVirtualHost.StuckShift"/>) is moved along the list's axis; any other node is not.
+    /// start (<see cref="IVirtualHost.StuckShift"/>) is moved along the list's axis; a pinned child of a scroll container
+    /// (<see cref="LayoutStyle.Pinned"/>) by the container's scroll position, which cancels the translation of the container's
+    /// children; any other node is not.
     /// </summary>
     /// <param name="node">A live node.</param>
     /// <returns>The distance, in logical pixels.</returns>
     internal Vector2 StuckShiftOf(NodeHandle node)
     {
-        NodeHandle parent = Nodes.GetRef(node).Parent;
+        ref UiNode n = ref Nodes.GetRef(node);
+        NodeHandle parent = n.Parent;
+        if (n.Layout.Style.Pinned && !parent.IsNone && Nodes.GetRef(parent).Layout.Style.IsScrollContainer)
+        {
+            return ScrollOffsetOf(parent);
+        }
+
         if (parent.IsNone || VirtualHostOf(parent) is not { StickyCount: > 0 } host)
         {
             return Vector2.Zero;
@@ -1678,6 +1703,28 @@ internal sealed partial class UiTree
             // The node's box and its subtree's move for assistive technology too, as a layout that moves the node marks it.
             MarkAccessibility(node);
         }
+    }
+
+    /// <summary>
+    /// Sets the rounded rectangle cut out of a node and its subtree, from the node's border box (design §5.0, "The clip that cuts
+    /// out", row R11), in place of the one there; a width or a height of 0 cuts out nothing. Equal to the one there, nothing
+    /// changes. Another marks the node to be drawn and hit tested again, with no layout (<see cref="ChangeKind.Clip"/>).
+    /// </summary>
+    /// <param name="node">The node.</param>
+    /// <param name="box">The rectangle, in logical pixels from the top left of the node's border box.</param>
+    /// <param name="radii">The radius of each corner.</param>
+    public void SetClipOut(NodeHandle node, Rect box, CornerRadii radii)
+    {
+        // A node with no look and no cut-out is given no look for a cut-out of nothing.
+        NodeClipOut? old = Nodes.GetRef(node).Visual?.ClipOut;
+        bool empty = box.Width == 0 || box.Height == 0;
+        if (empty ? old is null : old is not null && old.Box == box && old.Radii == radii)
+        {
+            return;
+        }
+
+        VisualOf(node).ClipOut = empty ? null : new NodeClipOut(box, radii);
+        Invalidation.Invalidate(this, node, ChangeKind.Clip);
     }
 
     /// <summary>
@@ -2828,9 +2875,18 @@ internal sealed partial class UiTree
     /// </summary>
     /// <param name="node">The node.</param>
     /// <param name="style">The layout style.</param>
+    /// <exception cref="ArgumentException">
+    /// The node hides the children that do not fit (<see cref="ElementExtensions.OverflowItems"/>), and the style is not a flex
+    /// container, or it wraps its children.
+    /// </exception>
     public void SetStyle(NodeHandle node, LayoutStyle style)
     {
         ref UiNode n = ref Nodes.GetRef(node);
+        if (n.IsOverflowRow)
+        {
+            CheckOverflowRowStyle(in style, nameof(style));
+        }
+
         if (!n.Parent.IsNone && n.Layout.Style.IsInFlow != style.IsInFlow)
         {
             Nodes.GetRef(n.Parent).Layout.OutOfFlowChildren += style.IsInFlow ? -1 : 1;
@@ -2838,11 +2894,7 @@ internal sealed partial class UiTree
 
         ref UiNode changed = ref Nodes.GetRef(node);
         bool hides = style.Hidden && !changed.Layout.Style.Hidden;
-        if (style.Hidden != changed.Layout.Style.Hidden)
-        {
-            Actions.OrderChanged();
-        }
-
+        bool orderChanges = style.Hidden != changed.Layout.Style.Hidden;
         changed.Layout.Style = style;
         changed.Layout.UsesPercentOfParentWidth = style.UsesPercentOfParentWidth;
         changed.Layout.UsesPercentOfParentHeight = style.UsesPercentOfParentHeight;
@@ -2867,6 +2919,13 @@ internal sealed partial class UiTree
         if (hides)
         {
             Focus.Lose(node);
+        }
+
+        // A move of the focus has a node more or fewer to go to (FocusActions). It is told once the style is in place: a part's effect
+        // that tracks the order runs at once and reads whether the node is hidden (the stop of Tab in a radio group, for one).
+        if (orderChanges)
+        {
+            Actions.OrderChanged();
         }
     }
 

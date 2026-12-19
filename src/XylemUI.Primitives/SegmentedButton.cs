@@ -213,7 +213,10 @@ public static partial class Primitive
             }
 
             int preferred = _options.MultiSelect ? last : first;
-            int stop = preferred >= 0 && IsEnabledByMarks(tree, _items[preferred]) ? preferred : FirstEnabled(byMarks: true);
+            int stop =
+                preferred >= 0 && IsEnabledByMarks(tree, _items[preferred]) && IsShown(tree, _items[preferred])
+                    ? preferred
+                    : FirstEnabled(byMarks: true);
             if (stop < 0)
             {
                 stop = preferred >= 0 && OwnEnabled(preferred) ? preferred : FirstEnabled(byMarks: false);
@@ -229,7 +232,7 @@ public static partial class Primitive
         {
             for (int i = 0; i < _items.Length; i++)
             {
-                if (byMarks ? IsEnabledByMarks(_tree, _items[i]) : OwnEnabled(i))
+                if (byMarks ? IsEnabledByMarks(_tree, _items[i]) && IsShown(_tree, _items[i]) : OwnEnabled(i))
                 {
                     return i;
                 }

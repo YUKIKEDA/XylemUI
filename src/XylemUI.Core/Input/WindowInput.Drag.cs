@@ -62,7 +62,7 @@ internal sealed partial class WindowInput
 
             if (next != current)
             {
-                _ = state.SetOffset(next);
+                _ = state.SetOffset(next, ScrollSource.Pan);
             }
 
             if (drag.FlingX || drag.FlingY)
@@ -120,7 +120,7 @@ internal sealed partial class WindowInput
         if (driving && pointer.Drag is { } drag && drag.Active == input.PointerId)
         {
             Vector2 moved = new Vector2(input.X - previousX, input.Y - previousY) / _frames.Scale;
-            _ = ScrollBy(drag.Container, new Vector2(drag.Horizontal ? -moved.X : 0, drag.Vertical ? -moved.Y : 0));
+            _ = ScrollBy(drag.Container, new Vector2(drag.Horizontal ? -moved.X : 0, drag.Vertical ? -moved.Y : 0), ScrollSource.Pan);
         }
     }
 
@@ -194,10 +194,7 @@ internal sealed partial class WindowInput
         if (CapturedNode(pointer).IsNone)
         {
             pointer.Capture = holder;
-            if (pointer.Type == PointerType.Mouse)
-            {
-                _platform.Capture();
-            }
+            TakeOsCapture(pointer);
         }
 
         pointer.ClickOrigin = default;

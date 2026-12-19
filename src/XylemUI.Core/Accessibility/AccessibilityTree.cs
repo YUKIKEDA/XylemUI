@@ -2567,23 +2567,20 @@ internal sealed class AccessibilityTree(UiTree tree)
     private void CollectBelow(NodeHandle parent, bool folding)
     {
         // A virtualized list's rows in the tree are those it lays out, and a row it keeps outside its range while the row holds
-        // the focus; a row kept for the pointer's capture, a drag, or KeepAlive is not (design §4.4.1, "Virtualized lists").
+        // the focus; a row kept for the pointer's capture, a drag, or KeepAlive is not (design §4.4.1, "Virtualized lists"). A list
+        // that nests its rows places their nodes itself (SyncOutline), after its children. The list's pinned children, such as its
+        // scroll bars (design §13.1, "The scroll group"), are no rows: they are its children either way.
         IVirtualHost? rows = tree.VirtualHostOf(parent);
-
-        // A list that nests its rows places their nodes itself (SyncOutline).
-        if (rows is { HasOutline: true })
-        {
-            return;
-        }
-
+        bool outline = rows is { HasOutline: true };
         for (NodeHandle child = tree.Nodes.GetRef(parent).FirstChild; !child.IsNone; child = tree.Nodes.GetRef(child).NextSibling)
         {
-            if (tree.Nodes.GetRef(child).HidesSubtree || IsExcluded(child))
+            ref readonly UiNode node = ref tree.Nodes.GetRef(child);
+            if (node.HidesSubtree || IsExcluded(child))
             {
                 continue;
             }
 
-            if (rows is not null && !rows.InRange(child, out _) && !HoldsFocus(child))
+            if (rows is not null && !node.Layout.Style.Pinned && (outline || (!rows.InRange(child, out _) && !HoldsFocus(child))))
             {
                 continue;
             }

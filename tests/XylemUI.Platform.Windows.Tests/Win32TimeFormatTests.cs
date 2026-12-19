@@ -171,7 +171,7 @@ public sealed partial class Win32TimeFormatTests(UiThreadFixture ui)
             {
                 bool use24HourForm = false;
                 Win32PlatformSettings.Use24HourFormatReader = _ => use24HourForm;
-                var settings = new Win32PlatformSettings();
+                using var settings = new Win32PlatformSettings();
                 using var first = new Win32Window("time format 1", 200, 100) { SettingsMessageReceived = settings.ReadAgain };
                 using var second = new Win32Window("time format 2", 200, 100) { SettingsMessageReceived = settings.ReadAgain };
                 bool start = settings.Use24HourFormat;
@@ -225,7 +225,7 @@ public sealed partial class Win32TimeFormatTests(UiThreadFixture ui)
             try
             {
                 Win32PlatformSettings.Use24HourFormatReader = static _ => true;
-                var settings = new Win32PlatformSettings();
+                using var settings = new Win32PlatformSettings();
                 using var window = new Win32Window("time format kept", 200, 100) { SettingsMessageReceived = settings.ReadAgain };
                 int raised = 0;
                 settings.Changed += _ => raised++;

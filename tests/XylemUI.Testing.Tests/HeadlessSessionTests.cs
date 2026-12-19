@@ -49,9 +49,12 @@ public sealed class HeadlessSessionTests
     public async Task Run_AwaitInTheBody_ComesBackToTheUiThread()
     {
         bool onUiThread = false;
+
+        // TestContext.Current does not flow to the UI thread; read it here.
+        CancellationToken cancel = TestContext.Current.CancellationToken;
         await HeadlessSession.Run(async () =>
         {
-            await Task.Run(() => { }, TestContext.Current.CancellationToken);
+            await Task.Run(() => { }, cancel);
             onUiThread = UiThread.CheckAccess();
         });
         Assert.True(onUiThread);
