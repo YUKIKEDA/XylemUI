@@ -2207,6 +2207,14 @@ Rejected:
   - Core の `ShowMotion` に待ちと出る時の値を足し、WinUI の出るページの 150 ms と入るページの待ちを写す（`dxaml/phone/lib/ThemeTransitions.cpp` 3179〜3186 行目）（Core の設計の PR が先に要り、行 NS1 の中で終わらない。問い 2 の (b)。後に設計の PR #1409 の問い 5 で、出の時間は §2.14「`ShowMotion` を広げる」（行 B7）で Core に足し、入りの遅れは行 NS1 の PR で足して、150 ms を行 NS1 の次の PR で写すと決まった。https://github.com/YUKIKEDA/XylemUI/pull/1409#issuecomment-7858047461 ）
   - 動きの値だけを `FluentMotions` に出し、アプリが `PageStackOptions` を組む（アプリごとに組み方がずれ、テーマの部品の入口がほかの部品と揃わない。問い 3 の (b)）
 
+Decision（行 NS1 の 5 つ目の PR の問い 1〜3、2026-12-19。オーナーがすべて推奨のとおりに決定。記録は https://github.com/YUKIKEDA/XylemUI/issues/1325#issuecomment-7859996020 。前の 4 つ目の PR の問い 2 の (a)（150 ms を写さない）は、設計の PR #1409 の問い 5（https://github.com/YUKIKEDA/XylemUI/pull/1409#issuecomment-7858047461 ）で置き換わった）:
+  WinUI の 150 ms を写す。進む時は `PushMotion` に `.Exit(durationFast, (0.7, 0, 1, 0.5))` を付け、見えていたページが 150 ms で出てから新しいページが入る。戻る時は、下のページが `PageStackOptions.PopDelay`（Fluent では durationFast）だけ待ってから入る。不透明度とずれを別々に動かす口は足さず、WinUI との違いを設計に書く。戻る時の去るページの 150 ms の滑りは写さない（§13.1「ページの積み重ね」の「Fluent の見た目と動き」）。
+
+Rejected:
+  - 入りの遅れを行 B3 の `StackOptions` に一般の口として足す（Stack はタブやステッパーとも共有していて、広げる範囲が大きい。問い 1）
+  - 不透明度とずれに別々の時間と曲線を持つ口を足し、進む時の去るページを不透明度だけで消し、入るページの不透明度を 150 ms で跳ばす WinUI の形まで写す（`dxaml/phone/lib/ThemeTransitions.cpp` 3193〜3207 行目）（口が 1 つの部品のために増える。問い 2）
+  - 戻る時に、取り除いたページを出る間だけ残し、WinUI の 150 ms の滑り（同じファイルの 3208〜3216 行目）を写す（取り除いたページの Scope をすぐ捨てる問 17 を変えることになる。問い 3）
+
 ---
 
 ## 状態と知らせの組の細部（行 B6）
