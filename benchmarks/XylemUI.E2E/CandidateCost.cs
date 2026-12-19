@@ -248,27 +248,33 @@ internal static class CandidateCost
             {
                 _scope = Scope.Create(() =>
                 {
-                    field = Primitive.TextField(_text, new TextFieldOptions { Editing = _editing }).Width(300);
-                    if (_open is { } open)
+                    // The English strings, which the primitives' scroll bars read for their names (PR #1377): without them a part that
+                    // puts a bar on its box throws while it is made.
+                    Func<Element> view = () =>
                     {
-                        field = field.CandidateList(
-                            source,
-                            static c => Box(Elements.Text(() => c.Get())).Height(20).Selected(Look),
-                            static _ => { },
-                            new CandidateListOptions<string>(_editing)
-                            {
-                                Filter = static (typed, c) => c.StartsWith(typed, StringComparison.Ordinal),
-                                IsOpen = open,
-                                AnchorRange = _range,
-                            }
-                        );
-                    }
+                        field = Primitive.TextField(_text, new TextFieldOptions { Editing = _editing }).Width(300);
+                        if (_open is { } open)
+                        {
+                            field = field.CandidateList(
+                                source,
+                                static c => Box(Elements.Text(() => c.Get())).Height(20).Selected(Look),
+                                static _ => { },
+                                new CandidateListOptions<string>(_editing)
+                                {
+                                    Filter = static (typed, c) => c.StartsWith(typed, StringComparison.Ordinal),
+                                    IsOpen = open,
+                                    AnchorRange = _range,
+                                }
+                            );
+                        }
 
-                    Element outer = Box(Column(field, Box().Height(2_000)))
-                        .Overflow(Overflow.Visible, Overflow.Scroll)
-                        .ScrollState(_outer)
-                        .Height(600);
-                    _tree.AppendChild(root, outer.Node);
+                        Element outer = Box(Column(field, Box().Height(2_000)))
+                            .Overflow(Overflow.Visible, Overflow.Scroll)
+                            .ScrollState(_outer)
+                            .Height(600);
+                        return outer;
+                    };
+                    _tree.AppendChild(root, Localization.Provide(Signal.Create(CldrLocales.En), view).Node);
                 });
             }
             finally

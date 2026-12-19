@@ -2207,6 +2207,14 @@ Rejected:
   - Core の `ShowMotion` に待ちと出る時の値を足し、WinUI の出るページの 150 ms と入るページの待ちを写す（`dxaml/phone/lib/ThemeTransitions.cpp` 3179〜3186 行目）（Core の設計の PR が先に要り、行 NS1 の中で終わらない。問い 2 の (b)。後に設計の PR #1409 の問い 5 で、出の時間は §2.14「`ShowMotion` を広げる」（行 B7）で Core に足し、入りの遅れは行 NS1 の PR で足して、150 ms を行 NS1 の次の PR で写すと決まった。https://github.com/YUKIKEDA/XylemUI/pull/1409#issuecomment-7858047461 ）
   - 動きの値だけを `FluentMotions` に出し、アプリが `PageStackOptions` を組む（アプリごとに組み方がずれ、テーマの部品の入口がほかの部品と揃わない。問い 3 の (b)）
 
+Decision（行 NS1 の 5 つ目の PR の問い 1〜3、2026-12-19。オーナーがすべて推奨のとおりに決定。記録は https://github.com/YUKIKEDA/XylemUI/issues/1325#issuecomment-7859996020 。前の 4 つ目の PR の問い 2 の (a)（150 ms を写さない）は、設計の PR #1409 の問い 5（https://github.com/YUKIKEDA/XylemUI/pull/1409#issuecomment-7858047461 ）で置き換わった）:
+  WinUI の 150 ms を写す。進む時は `PushMotion` に `.Exit(durationFast, (0.7, 0, 1, 0.5))` を付け、見えていたページが 150 ms で出てから新しいページが入る。戻る時は、下のページが `PageStackOptions.PopDelay`（Fluent では durationFast）だけ待ってから入る。不透明度とずれを別々に動かす口は足さず、WinUI との違いを設計に書く。戻る時の去るページの 150 ms の滑りは写さない（§13.1「ページの積み重ね」の「Fluent の見た目と動き」）。
+
+Rejected:
+  - 入りの遅れを行 B3 の `StackOptions` に一般の口として足す（Stack はタブやステッパーとも共有していて、広げる範囲が大きい。問い 1）
+  - 不透明度とずれに別々の時間と曲線を持つ口を足し、進む時の去るページを不透明度だけで消し、入るページの不透明度を 150 ms で跳ばす WinUI の形まで写す（`dxaml/phone/lib/ThemeTransitions.cpp` 3193〜3207 行目）（口が 1 つの部品のために増える。問い 2）
+  - 戻る時に、取り除いたページを出る間だけ残し、WinUI の 150 ms の滑り（同じファイルの 3208〜3216 行目）を写す（取り除いたページの Scope をすぐ捨てる問 17 を変えることになる。問い 3）
+
 ---
 
 ## 状態と知らせの組の細部（行 B6）
@@ -2261,6 +2269,19 @@ Rejected:
   - `Panel` が null の時に、縦に積むなど WinUI のテンプレートと違う並びにする（問い 3）
   - WinUI と同じく、閉じた時に訳した知らせ（「InfoBar dismissed」）を読ませる（WinUI は UIA の通知のイベントで出す。`InfoBar.cpp` 208〜212 行目、`InfoBarAutomationPeer.cpp` 33〜43 行目、`Strings/en-us/Resources.resw` 128〜130 行目。XylemUI にはその口が無い。行 AX5 で決め直す。問い 4 の (a)）
 
+
+Decision（実装の PR #1418 の問い 1〜5。2026-12-19 にオーナーが 5 つとも推奨のとおりに決定、https://github.com/YUKIKEDA/XylemUI/issues/1302#issuecomment-7860172134 ）:
+  `ToastHost.CloseAll` は窓の待ち行列の全部を閉じる。`ToastHandle.Closed` は、通知が消える動きを終えて消えた時に終わる。操作のボタンは、先に操作を走らせてから通知を閉じる。次の通知は、前の通知が消える動きを終えた後に出す。`SPI_GETMESSAGEDURATION` が 0 秒を返した時は、読めなかった時と同じく前の値（初めは 5 秒）を使う。設計書 §13.1「通知（Toast）」。
+
+Reason:
+  Flutter 3.47.8、Fluent v9（`f9720c35`）、Avalonia 12.1.4 のどれと揃うかで選んだ。待ち行列を持つ単位で全部を閉じるのは 3 つとも同じ（`material/scaffold.dart` 463〜472 行目、`react-toast/library/src/state/vanilla/createToaster.ts` 96〜99 行目、`Notifications/WindowNotificationManager.cs` 190〜194 行目）。閉じた知らせを消える動きの後に出すのは Flutter（`scaffold.dart` 440 行目）と Avalonia（`WindowNotificationManager.cs` 148〜152 行目、`NotificationCard.cs` 160〜167 行目）。先に操作を走らせるのは 3 つとも同じ（`material/snack_bar.dart` 153〜154 行目、`components/ToastTrigger/useToastTrigger.ts` 31〜33 行目、`WindowNotificationManager.cs` 154〜158 行目）。前の通知が消えてから次を出すのは Flutter（`scaffold.dart` 396〜406 行目）と Fluent v9（`components/ToastContainer/useToastContainer.ts` 131〜135 行目）。0 秒は、通知に OS の値を使う上流が無く、0 秒で消える通知は WCAG 2.2 の 2.2.1 に反する。
+
+Rejected:
+  - `CloseAll` が、その `ToastHost` が出した通知だけを閉じる（窓の待ち行列を空にする口が無くなる。上流の 3 つと違う。問い 1 の (b)）
+  - `Closed` を、通知が閉じ始めた時に終える（行 B7 の `DialogHost` の `Task` と同じ形だが、Flutter と Avalonia と違う。Fluent v9 は閉じ始めにも知らせる、`createToaster.ts` 112〜121 行目。問い 2 の (a)）
+  - 操作のボタンで、先に通知を閉じてから操作を走らせる（行 B7 の Popconfirm の順だが、上流の 3 つと逆。問い 3 の (a)）
+  - 前の通知が閉じ始めたらすぐ次を出す（2 つが重なって見える時間がある。Flutter と Fluent v9 と違う。問い 4 の (b)）
+  - 0 秒をそのまま使う（WinUI の ToolTip の扱い、`dxaml/xcp/dxaml/lib/ToolTipService_Partial.cpp` 449〜458 行目。出た通知がすぐ消える）、または 0 を「自動で閉じない」とみなす（Avalonia の `Expiration` の Zero、`Notifications/Notification.cs` 26 行目。ただしアプリが渡す値で、OS の値ではない）（問い 5 の退けた 2 つの案）
 ---
 
 ## タッチとペン
@@ -3420,3 +3441,20 @@ Rejected:
   - 矢印をパスで描く（同梱のアイコンの字形で足りる。問い 5）
   - 測ることの 2 の超過（+5.3 µs、6.6 %）を消すため、矢印を角を丸めた三角の図形で描く（問い 5 の決定と、矢印を字形で描く WinUI の `ScrollBar_themeresources.xaml` 186・258 行目から外れる。問い 6。2026-12-13 にオーナーが (a) の「字形のまま、超過は説明した値とし、行 R12 に分ける」に決定、[Issue #1310 のコメント 7671918619](https://github.com/YUKIKEDA/XylemUI/issues/1310#issuecomment-7671918619)）
   - 字形を 1 度だけ並べ、毎フレームは `DrawingContext.GlyphRun` で描く形に `GlyphText` を変える（減るのは約 1 µs の見込みで 5 % を下回るか分からず、チェックボックスと評価の golden がずれるおそれがある。同じ決定）
+
+Decision（行 R14、つまみの長さを描く段の値にする。2026-12-19 にオーナーが問い 1・2 とも推奨の案を選んで決定。記録は [Issue #1419 のコメント 7860085322](https://github.com/YUKIKEDA/XylemUI/issues/1419#issuecomment-7860085322)）:
+  つまみの長さは layout で決めない。Core に internal の口 `UiTree.SetDrawnSize` を足し、ノードの描く大きさを置く。描く段・ヒットテスト・a11y の矩形がそれを使い、書き込みは描画とヒットテストの印だけを付ける（問い 1 の (a)）。つまみの子は layout の長さで並ぶ。棒は、範囲が変わった時と溝の長さが変わった時にだけ長さを計算して書く（問い 2 の (i)）（設計書 §13.1「スクロールの組」の「つまみは変形で動かす」、§5.0「描く大きさ」）
+Reason:
+  範囲が変わる歩で `SetStyle` がつまみの割合を書き直し、layout の pass が走っていた。行 B4 の `columnview` の場面では、残りの段が約 2 µs 長い（NativeAOT、`SizeLikeThumb` を空にした版と交互に 3 回ずつ。Issue #1419）。Flutter 3.47.8 は、範囲が変わると描き直すだけで、`paint` の中でつまみの長さを決める（`packages/flutter/lib/src/widgets/scrollbar.dart` 523〜540・653・669 行目、`_setThumbExtent` は 430〜468 行目）。押下の判定もその矩形で行う（790〜818 行目）。WinUI `3f2cbed9`（`dxaml/xcp/dxaml/lib/ScrollBar_Partial.cpp` 1496・1520 行目）と Avalonia 12.1.4（`src/Avalonia.Controls/Primitives/Track.cs` 212〜227・369〜389 行目）は layout で決める。(a) は (b) と同じく layout の pass を 0 回にし、テーマとアプリがつまみを要素で渡す形と、その疑似状態を保つ
+Rejected:
+  - Flutter の形で、棒が自分の描く関数でつまみを描き、`ScrollBarOptions.Thumb` を描く関数の型にする（公開の API が変わり、テーマはつまみを要素と疑似状態で作れない。§13.1 の headless な部品の契約から外れる。問い 1 の (b)）
+  - スタイルの書き込みを残し、つまみの部分木だけを lay out する（受け入れの「範囲が変わるフレームで棒の layout の pass が走らない」を満たさない。問い 1 の (c)）
+  - 描くたびに長さを計算する（Flutter の形。位置だけが動くフレームでも計算し、Core の描く段から部品を呼ぶ口が要る。問い 2 の (ii)）
+
+Decision（行 R14 の細部。2026-12-19 にオーナーが (f)・(g) とも推奨のとおりに決定。記録は [PR #1421 のコメント 7861890404](https://github.com/YUKIKEDA/XylemUI/pull/1421#issuecomment-7861890404)）:
+  描く大きさを置いたノードでは、ノード自身の箱を読む所がすべて描く箱を読む。影・背景と枠線・描く関数に渡す箱・変換の中心・ノードの中身の切り抜き・抜く切り抜き・ヒット領域・a11y の節の矩形である（(f)）。`SetDrawnSize` の NaN の軸は layout のままで、両方 NaN で外す（(g)）（設計書 §5.0「描く大きさ」）
+Reason:
+  比べた 3 つとも、1 つのノードの箱は 1 つである。Flutter 3.47.8 のつまみは 1 つの `_thumbRect` で描き、押下を判定する（`packages/flutter/lib/src/widgets/scrollbar.dart` 619・648・790〜818 行目）。Avalonia 12.1.4 は、合成の大きさ・`ClipToBounds`・変換の原点を `Bounds` から取る（`src/Avalonia.Base/Visual.Composition.cs` 137〜141・164 行目）。NaN を「layout が決める」とするのは、WinUI（`3f2cbed9` `dxaml/xcp/core/core/elements/framework.cpp` 30〜31 行目）と Avalonia（`src/Avalonia.Base/Layout/Layoutable.cs` 79〜86 行目）の Width・Height と同じ慣習で、Flutter の `SizedBox` も軸ごとに null を受ける（`packages/flutter/lib/src/widgets/basic.dart` 2777・2798 行目）
+Rejected:
+  - 描く箱を読むのを、描く・ヒットテスト・a11y の矩形だけにし、変換の中心と 2 つの切り抜きは layout の箱のままにする（中心で拡大するつまみや角丸で切るつまみが、描く長さと違う箱で崩れる。(f)）
+  - 長さの軸だけを渡す口 `SetDrawnLength(axis, length)` と、外す口 `ClearDrawnSize` に分ける。両方の軸を必ず渡し、外すのは別の口にする（後者は、横の太さが layout で変わるたびに棒が書き直す。どちらも軸ごとの「置かない」を表す慣習から外れる。(g)）

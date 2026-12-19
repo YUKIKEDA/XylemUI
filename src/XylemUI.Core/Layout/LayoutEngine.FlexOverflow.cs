@@ -89,8 +89,8 @@ internal static partial class LayoutEngine
         }
     }
 
-    // Marks the items to hide and returns how many, the button not counted. Items that set a priority or are separators take the
-    // way that orders them (DecideByPriority); the others keep the order of the children, which costs one walk.
+    // Marks the items to hide and returns how many, the button and the separators not counted. Items that set a priority or are
+    // separators take the way that orders them (DecideByPriority); the others keep the order of the children, which costs one walk.
     private static int DecideOverflow(UiTree tree, Span<FlexItem> items, Span<bool> hide, float room, float gap, bool fromStart)
     {
         foreach (ref FlexItem item in items)
@@ -304,13 +304,14 @@ internal static partial class LayoutEngine
         return used;
     }
 
-    // The number of hidden children, the button not counted.
+    // The number of hidden children, the button and the separators not counted: a separator the layout hides is no item for the
+    // "More" menu (design §13.1, "The menu and toolbar group", "CommandBar").
     private static int CountHidden(Span<bool> hide, Span<int> kind)
     {
         int hidden = 0;
         for (int i = 0; i < hide.Length; i++)
         {
-            if (hide[i] && kind[i] != ItemButton)
+            if (hide[i] && kind[i] is not (ItemButton or ItemSeparator))
             {
                 hidden++;
             }

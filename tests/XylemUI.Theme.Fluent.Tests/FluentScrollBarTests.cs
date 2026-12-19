@@ -188,7 +188,8 @@ public sealed class FluentScrollBarTests
     /// - A disabled scroll view 200 x 200 over a box 800 high with the Fluent bars that always show (expanded, with the track and
     ///   the arrows). Three apps: whose style sets only the enabled colors (the thumb and the arrows red, the track blue), in
     ///   Windows' black high-contrast theme and light; and, in high contrast, whose style also sets the disabled colors (the thumb
-    ///   and the arrows green, the track cyan), and whose style sets only the thumb's disabled color (green) of them.
+    ///   and the arrows green, the track cyan), and whose style sets only one disabled color of them: the thumb's (green), the
+    ///   track's (cyan), or the arrows' (green).
     ///
     /// Steps:
     /// - Pump 100 ms; read the thumb (194, 30), the track below it (194, 150), and the pixels of the lower arrow's room (x 188 to
@@ -201,6 +202,10 @@ public sealed class FluentScrollBarTests
     ///   track's rounded end over the window), green among them.
     /// - The thumb's alone set: the thumb green; the track Window and the arrow's pixels gray with GrayText among them, the theme's
     ///   for the fields left null.
+    /// - The track's alone set: the thumb GrayText, the track cyan, and the arrow's pixels with no red and no green above blue
+    ///   (GrayText over cyan, and the track's rounded end over the window), GrayText among them.
+    /// - The arrows' alone set: the thumb GrayText, the track Window, and the arrow's pixels with no red and no blue (green over
+    ///   Window), green among them.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -250,6 +255,38 @@ public sealed class FluentScrollBarTests
             thumbOnly = ReadDisabled(app);
         }
 
+        (Color Thumb, Color Track, Color[] Arrow) trackOnly;
+        await using (
+            HeadlessApp app = await StartBarAsync(
+                contrastOs,
+                style: style with
+                {
+                    TrackDisabled = cyan,
+                },
+                visibility: ScrollBarVisibility.Always,
+                disabled: true
+            )
+        )
+        {
+            trackOnly = ReadDisabled(app);
+        }
+
+        (Color Thumb, Color Track, Color[] Arrow) arrowOnly;
+        await using (
+            HeadlessApp app = await StartBarAsync(
+                contrastOs,
+                style: style with
+                {
+                    ArrowDisabled = green,
+                },
+                visibility: ScrollBarVisibility.Always,
+                disabled: true
+            )
+        )
+        {
+            arrowOnly = ReadDisabled(app);
+        }
+
         Assert.Equal((Black.GrayText, Black.Window), (contrast.Thumb, contrast.Track));
         Assert.Contains(Black.GrayText, contrast.Arrow);
         Assert.All(contrast.Arrow, static pixel => Assert.Equal((pixel.R, pixel.R), (pixel.G, pixel.B)));
@@ -262,6 +299,12 @@ public sealed class FluentScrollBarTests
         Assert.Equal((green, Black.Window), (thumbOnly.Thumb, thumbOnly.Track));
         Assert.Contains(Black.GrayText, thumbOnly.Arrow);
         Assert.All(thumbOnly.Arrow, static pixel => Assert.Equal((pixel.R, pixel.R), (pixel.G, pixel.B)));
+        Assert.Equal((Black.GrayText, cyan), (trackOnly.Thumb, trackOnly.Track));
+        Assert.Contains(Black.GrayText, trackOnly.Arrow);
+        Assert.All(trackOnly.Arrow, static pixel => Assert.True(pixel.G == pixel.B && pixel.R <= pixel.G, pixel.ToString()));
+        Assert.Equal((Black.GrayText, Black.Window), (arrowOnly.Thumb, arrowOnly.Track));
+        Assert.Contains(green, arrowOnly.Arrow);
+        Assert.All(arrowOnly.Arrow, static pixel => Assert.Equal(0, pixel.R + pixel.B));
     }
 
     /// <summary>

@@ -97,17 +97,21 @@ internal static class SelectCost
                         _ = model.Add($"Item {i + 1}");
                     }
 
-                    Element select = Select(
-                            _value,
-                            Options,
-                            option => Elements.Text(option).Padding(8, 4).Hovered(look).Focused(look),
-                            new SelectOptions<string> { Panel = list => list.Padding(4).Background(Color.FromRgb(0x2B3245)) }
-                        )
-                        .Width(160);
-                    _box = select.Node;
-
-                    // The Todo sample has a dialog, which reads the primitives' strings of the locale.
-                    Func<Element> window = () => Column(select, TodoApp.Todo(model));
+                    // The Todo sample has a dialog, and the select's list a scroll bar (PR #1377), which read the primitives'
+                    // strings of the locale: the select is made inside it too, so that the list it opens is made in the locale's
+                    // scope.
+                    Func<Element> window = () =>
+                    {
+                        Element select = Select(
+                                _value,
+                                Options,
+                                option => Elements.Text(option).Padding(8, 4).Hovered(look).Focused(look),
+                                new SelectOptions<string> { Panel = list => list.Padding(4).Background(Color.FromRgb(0x2B3245)) }
+                            )
+                            .Width(160);
+                        _box = select.Node;
+                        return Column(select, TodoApp.Todo(model));
+                    };
                     _tree.AppendChild(root, Localization.Provide(Signal.Create(CldrLocales.En), window).Node);
                 });
             }

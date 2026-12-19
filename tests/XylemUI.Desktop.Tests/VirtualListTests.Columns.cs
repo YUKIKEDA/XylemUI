@@ -414,6 +414,148 @@ public sealed partial class VirtualListTests
         Scope.Dispose(scope);
     }
 
+    /// <summary>
+    /// With a left border and a left padding, the columns' range takes off the padding only: the list's position and viewport start
+    /// at the padding box, inside the border.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The table of <see cref="Columns_Range_CountsFromTheContentBox"/> with no cache extent, the list with a left border of 50 and
+    ///   a left padding of 300; its viewport 350 wide.
+    ///
+    /// Steps:
+    /// - Settle; read row 0's x in the list. Scroll to 1,000 across; settle; read the range.
+    ///
+    /// Expected:
+    /// - 350, the border and the padding. Columns 7 to 10 (from 700 to 1,050: the position less the padding, and the viewport).
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Columns_Range_WithABorder_TakesOffThePaddingOnly()
+    {
+        var table = new TableScene(cache: 0, padding: Signal.Create(300f), borderLeft: 50);
+        await using HeadlessApp app = await HeadlessApp.StartAsync(table.Build);
+        _ = app.PumpAndSettle();
+        float rowX = app.Tree.Nodes.GetRef(app.Find("row0").Node).Layout.Rect.X;
+
+        table.State.Scroll.ScrollTo(new Vector2(1_000, 0));
+        _ = app.PumpAndSettle();
+
+        Assert.Equal((350f, 350f), (rowX, table.State.Scroll.Viewport.Get().Width));
+        Assert.Equal(new IndexRange(7, 11), table.Columns.Range.Get());
+    }
+
+    /// <summary>
+    /// A scroll across that only drops a column (the range's end comes back while its start stays at 0) makes no cell and allocates
+    /// nothing: the rows' windows of the range are not made anew.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The table of <see cref="Columns_RowsMakeTheCellsOfTheRange_AtTheirColumns"/>, settled at 160 across (columns 0 to 8); the
+    ///   cells made counted.
+    ///
+    /// Steps:
+    /// - Scroll to 140; settle; read the range and the cells made. Then 1,000 iterations in the windows of
+    ///   <c>PerformanceAssert.DoesNotAllocate</c>, each prepared by a scroll to 160 and a settle (which makes the cells of column 8):
+    ///   scroll to 140, and settle.
+    ///
+    /// Expected:
+    /// - Columns 0 to 7 and no cell made; 0 bytes in every window.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Columns_ScrollThatOnlyDropsAColumn_AllocatesNothing()
+    {
+        var table = new TableScene();
+        await using HeadlessApp app = await HeadlessApp.StartAsync(table.Build);
+        table.State.Scroll.ScrollTo(new Vector2(160, 0));
+        _ = app.PumpAndSettle();
+        int made = table.Made;
+        void Back(int index)
+        {
+            table.State.Scroll.ScrollTo(new Vector2(140, 0));
+            _ = app.PumpAndSettle();
+        }
+
+        void Forth(int index)
+        {
+            table.State.Scroll.ScrollTo(new Vector2(160, 0));
+            _ = app.PumpAndSettle();
+        }
+
+        Back(0);
+
+        Assert.Equal(new IndexRange(0, 8), table.Columns.Range.Get());
+        Assert.Equal(made, table.Made);
+        for (int i = 0; i < 20; i++)
+        {
+            Forth(i);
+            Back(i);
+        }
+
+        PerformanceAssert.DoesNotAllocate(1_000, Forth, Back);
+    }
+
+    /// <summary>
+    /// A frame whose layout keeps the list's padding writes the same start of the rows: no second layout pass, no new range, and no
+    /// allocation, though the list's layout runs and notes the padding each time.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The table of <see cref="Columns_Range_CountsFromTheContentBox"/>, the list's left padding 300, settled; the cells made
+    ///   counted; an effect counts its reads of the range.
+    ///
+    /// Steps:
+    /// - Set column 0's width to 120, then 130, settling each time, which lays the rows and the list out and keeps the range; read the
+    ///   layout passes of each frame. Then 1,000 iterations in the windows of <c>PerformanceAssert.DoesNotAllocate</c>: set the
+    ///   width to 120 or 130 by the iteration's number, and settle.
+    ///
+    /// Expected:
+    /// - One layout pass in each frame; columns 0 to 3; no cell made; no new read of the range; 0 bytes in every window.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Columns_LayoutWithTheSamePadding_RunsOnePassAndAllocatesNothing()
+    {
+        var table = new TableScene(padding: Signal.Create(300f));
+        int reads = 0;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+        {
+            Element built = table.Build();
+            _ = Effect.Create(() =>
+            {
+                _ = table.Columns.Range.Get();
+                reads++;
+            });
+            return built;
+        });
+        _ = app.PumpAndSettle();
+        int made = table.Made;
+        int readsBefore = reads;
+        int passes = 0;
+        void Step(int index)
+        {
+            table.Columns.SetWidth(0, index % 2 == 0 ? 120 : 130);
+            _ = app.PumpAndSettle();
+        }
+
+        Step(0);
+        passes = Math.Max(passes, app.Frames.LayoutPasses);
+        Step(1);
+        passes = Math.Max(passes, app.Frames.LayoutPasses);
+
+        Assert.Equal(1, passes);
+        Assert.Equal(new IndexRange(0, 4), table.Columns.Range.Get());
+        Assert.Equal(made, table.Made);
+        Assert.Equal(readsBefore, reads);
+        for (int i = 0; i < 20; i++)
+        {
+            Step(i);
+        }
+
+        PerformanceAssert.DoesNotAllocate(1_000, Step);
+    }
+
     private static void Hide(HeadlessApp app, string id)
     {
         NodeHandle node = app.Find(id).Node;
@@ -438,10 +580,16 @@ public sealed partial class VirtualListTests
         return count;
     }
 
-    // A header as tall as its cells' boxes (24), unless left out, and 1,000 rows 20 high (the list's cache extent 250 and its left
-    // padding 0 unless given), each with a cell for each of 100 columns 100 wide, the rows in
+    // A header as tall as its cells' boxes (24), unless left out, and 1,000 rows 20 high (the list's cache extent 250, its left
+    // padding 0, and its left border 0 unless given), each with a cell for each of 100 columns 100 wide, the rows in
     // a box 400 x 300 that scrolls along both axes. A cell of row r and column c has the test ID "c{r}_{c}", the header's "h{c}"; the cells made are counted.
-    private sealed class TableScene(Signal<float>? wide = null, float cache = 250, Signal<float>? padding = null, bool header = true)
+    private sealed class TableScene(
+        Signal<float>? wide = null,
+        float cache = 250,
+        Signal<float>? padding = null,
+        bool header = true,
+        float borderLeft = 0
+    )
     {
         private readonly Signal<IReadOnlyList<int>> _columns = Signal.Create<IReadOnlyList<int>>([.. Enumerable.Range(0, 100)]);
         private readonly Signal<IReadOnlyList<int>> _rows = Signal.Create<IReadOnlyList<int>>([.. Enumerable.Range(0, 1_000)]);
@@ -485,6 +633,11 @@ public sealed partial class VirtualListTests
             if (padding is not null)
             {
                 _ = Effect.Create(() => list.Padding(padding.Get(), 0, 0, 0));
+            }
+
+            if (borderLeft > 0)
+            {
+                _ = list.Border(new BorderWidths(borderLeft, 0, 0, 0), new Paint(Color.FromRgb(0x808080)));
             }
 
             return header ? Column(headerRow, list) : Column(list);
