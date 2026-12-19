@@ -347,6 +347,62 @@ public sealed class ScrollBarTests
     }
 
     /// <summary>
+    /// On a container that snaps (design §3.4.1, "スナップ", question 56), the thumb goes to the nearer border when it is released,
+    /// and an arrow's and the track's step go to the next border; each move is the scroll bar's.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The scene, with a bar that always shows and arrows 12 long at both ends, its box given a snap of no interval (borders every
+    ///   200, the viewport's height; largest position 600); the sources of Scrolled are recorded.
+    ///
+    /// Steps:
+    /// - Press the thumb 13 below its start (y = 25) and move to y = 100; read the position; release; read it. Put the position at 0;
+    ///   press the end arrow and release it at once; read. Put it at 0; press the track at y = 150 and release at once; read.
+    ///
+    /// Expected:
+    /// - The drag puts the position between borders (340.9: the thumb's start at 75 of its room of 132, 176 of track less the 44 of the thumb, times 600) and the release
+    ///   at 400. The arrow puts it at 200, not 50; the track at 200, not 160. Every notice is the scroll bar's or the app's.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Snap_TheThumbsReleaseAndTheSteps_GoToBorders()
+    {
+        await using Scene scene = await Scene.StartAsync(Always with { Arrow = static (_, _) => Box().Height(12) }, view: static box =>
+            box.ScrollSnap()
+        );
+        var sources = new List<ScrollSource>();
+        scene.State.Scrolled += sources.Add;
+
+        scene.App.Pointer.Move(BarX, 25);
+        scene.App.Pointer.Down();
+        scene.App.Pointer.Move(BarX, 100);
+        float dragged = scene.State.Offset.Get().Y;
+        scene.App.Pointer.Up();
+        float released = scene.State.Offset.Get().Y;
+
+        scene.State.ScrollTo(Vector2.Zero);
+        _ = scene.App.PumpAndSettle();
+        scene.App.Pointer.Move(BarX, 194);
+        scene.App.Pointer.Down();
+        scene.App.Pointer.Up();
+        float arrow = scene.State.Offset.Get().Y;
+
+        scene.State.ScrollTo(Vector2.Zero);
+        _ = scene.App.PumpAndSettle();
+        scene.App.Pointer.Move(BarX, 150);
+        scene.App.Pointer.Down();
+        scene.App.Pointer.Up();
+        float track = scene.State.Offset.Get().Y;
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal(340.9f, dragged, 0.1f);
+        Assert.Equal(400, released);
+        Assert.Equal(200, arrow);
+        Assert.Equal(200, track);
+        Assert.All(sources, source => Assert.Contains(source, new[] { ScrollSource.ScrollBar, ScrollSource.App }));
+    }
+
+    /// <summary>
     /// Each visibility shows the bar as it says: a bar that hides starts hidden, lies over the content, and stays in the accessibility
     /// tree; one that always shows is expanded and keeps its room; Never shows none, keeps no room, and is not in the tree. System
     /// follows the OS, whose headless default hides the bars.

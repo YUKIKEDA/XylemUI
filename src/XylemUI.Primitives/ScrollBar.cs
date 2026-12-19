@@ -786,6 +786,12 @@ public static partial class Primitive
 
         private void EndPress()
         {
+            // A snapping container's thumb goes to the nearer border when it is let go (design §3.4.1, "スナップ").
+            if (_press == Press.Thumb && _scrollable is ScrollState state && state.TrySnapNearest(_vertical, out Vector2 nearest))
+            {
+                Write(Along(nearest), AnnotatedScrollBarScrollKind.Drag);
+            }
+
             (_press, _input) = (Press.None, null);
             if (_ticking)
             {
@@ -830,10 +836,13 @@ public static partial class Primitive
                 Press.End => arrow,
                 _ => _toward * PageShare * Along(_scrollable.Viewport.Get()),
             };
-            Write(
-                Along(_scrollable.Offset.Get()) + step,
-                _press == Press.Start ? AnnotatedScrollBarScrollKind.ArrowStart : AnnotatedScrollBarScrollKind.ArrowEnd
-            );
+
+            // A snapping container goes to its next border instead (design §3.4.1, "スナップ").
+            float along =
+                _scrollable is ScrollState state && state.TrySnapStep(_vertical ? new Vector2(0, step) : new Vector2(step, 0), out Vector2 border)
+                    ? Along(border)
+                    : Along(_scrollable.Offset.Get()) + step;
+            Write(along, _press == Press.Start ? AnnotatedScrollBarScrollKind.ArrowStart : AnnotatedScrollBarScrollKind.ArrowEnd);
         }
 
         // The thumb dragged: the start of the thumb under the point held, as a share of the room it moves in, times the largest

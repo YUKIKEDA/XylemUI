@@ -23,6 +23,7 @@
     <ProjectReference Include="..\..\samples\Columns\Columns.csproj" />
     <ProjectReference Include="..\..\samples\Navigation\Navigation.csproj" />
     <ProjectReference Include="..\..\samples\PageStack\PageStack.csproj" />
+    <ProjectReference Include="..\..\samples\Dialogs\Dialogs.csproj" />
     <!-- The app tests run headless, as [UiFact] tests (design §12, row P02a). -->
     <ProjectReference Include="..\..\src\XylemUI.Testing.XUnit\XylemUI.Testing.XUnit.csproj" />
     <!-- The pixels and the goldens are drawn headless on WARP (design §12.3, row P02a2). -->

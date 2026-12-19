@@ -184,8 +184,10 @@ public static partial class Fluent
             return;
         }
 
-        // The row is laid out again only when the window crosses 480, not at each change of its size.
+        // The row is laid out again only when the window crosses 480, not at each change of its size; the two layouts are made here,
+        // so a crossing allocates nothing.
+        var stack = new ThemeLayout.RowStack(row);
         Computed<bool> narrow = Computed.Create(() => windowSize.Get().Width is > 0 and <= NarrowWindow);
-        _ = Effect.Create(() => ThemeLayout.StackRow(row, narrow.Get()));
+        _ = Effect.Create(() => stack.Set(narrow.Get()));
     }
 }

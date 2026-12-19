@@ -79,27 +79,47 @@ internal static class ThemeLayout
     /// Lays a row of buttons out at the end of the row, or stacked and stretched across (Fluent v9's dialog actions in a narrow
     /// window).
     /// </summary>
-    /// <param name="row">The row.</param>
-    /// <param name="stacked">Whether the buttons stack.</param>
-    /// <remarks>The row keeps its gap and its other flex values.</remarks>
-    public static void StackRow(Element row, bool stacked)
+    /// <remarks>
+    /// The row keeps the gap and the other flex values it has when the stack is made. Both layouts are made then, so a change
+    /// between them allocates nothing.
+    /// </remarks>
+    internal sealed class RowStack
     {
-        UiTree tree = row.Tree!;
-        LayoutStyle style = tree.Nodes.GetRef(row.Node).Layout.Style;
-        FlexProps props = style.Algorithm is LayoutAlgorithm.Flex flex ? flex.Props : new FlexProps { Direction = FlexDirection.Row };
-        tree.SetStyle(
-            row.Node,
-            style with
-            {
-                Algorithm = new LayoutAlgorithm.Flex(
-                    props with
-                    {
-                        Direction = stacked ? FlexDirection.Column : FlexDirection.Row,
-                        JustifyContent = new ContentAlignment(AlignContentKeyword.FlexEnd),
-                        AlignItems = new ItemAlignment(stacked ? AlignItemsKeyword.Stretch : AlignItemsKeyword.Center),
-                    }
-                ),
-            }
-        );
+        private readonly Element _row;
+        private readonly LayoutAlgorithm.Flex _across;
+        private readonly LayoutAlgorithm.Flex _stacked;
+
+        /// <summary>Initializes a new instance of the <see cref="RowStack"/> class for the row, from its flex values now.</summary>
+        /// <param name="row">The row.</param>
+        public RowStack(Element row)
+        {
+            _row = row;
+            LayoutStyle style = row.Tree!.Nodes.GetRef(row.Node).Layout.Style;
+            FlexProps props = style.Algorithm is LayoutAlgorithm.Flex flex ? flex.Props : new FlexProps { Direction = FlexDirection.Row };
+            props = props with { JustifyContent = new ContentAlignment(AlignContentKeyword.FlexEnd) };
+            _across = new LayoutAlgorithm.Flex(
+                props with
+                {
+                    Direction = FlexDirection.Row,
+                    AlignItems = new ItemAlignment(AlignItemsKeyword.Center),
+                }
+            );
+            _stacked = new LayoutAlgorithm.Flex(
+                props with
+                {
+                    Direction = FlexDirection.Column,
+                    AlignItems = new ItemAlignment(AlignItemsKeyword.Stretch),
+                }
+            );
+        }
+
+        /// <summary>Lays the row out stacked or across.</summary>
+        /// <param name="stacked">Whether the buttons stack.</param>
+        public void Set(bool stacked)
+        {
+            UiTree tree = _row.Tree!;
+            LayoutStyle style = tree.Nodes.GetRef(_row.Node).Layout.Style;
+            tree.SetStyle(_row.Node, style with { Algorithm = stacked ? _stacked : _across });
+        }
     }
 }
