@@ -739,6 +739,23 @@ public sealed class HeadlessApp : IAsyncDisposable
     }
 
     /// <summary>
+    /// Gives the window a new size, as the OS does when the user drags its edge: the window lays out again at the next frame, and
+    /// the renderer, if there is one, draws at the new size. Then the work that queued runs.
+    /// </summary>
+    /// <param name="width">The width, in logical pixels.</param>
+    /// <param name="height">The height, in logical pixels.</param>
+    /// <exception cref="InvalidOperationException">The app is not running.</exception>
+    [UiThreadOnly]
+    internal void Resize(float width, float height)
+    {
+        VerifyRunning();
+        float scale = _options.Scale;
+        _renderer?.Resize((int)MathF.Ceiling(width * scale), (int)MathF.Ceiling(height * scale));
+        _core.Resize(new Size(width, height), scale);
+        _ = DrainQueue();
+    }
+
+    /// <summary>
     /// Hides the window or shows it again, as the OS does when a window is hidden or minimized and when it is back (design §2.11,
     /// "Frames of hidden and minimized windows"); it shows from the start. A hidden window runs no frame: its transitions do not
     /// advance and <see cref="PumpAndSettle"/> settles, and the first frame after it shows again advances them to that time.
