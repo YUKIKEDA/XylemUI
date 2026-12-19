@@ -1464,7 +1464,7 @@ internal sealed class AccessibilityTree(UiTree tree)
         Vector2 childOffset = n.Layout.Style.IsScrollContainer ? -tree.ScrollOffsetOf(handle) : Vector2.Zero;
         Size scrollRange = n.Layout.Style.IsScrollContainer ? tree.MaxScrollOffsetOf(handle) : default;
         Rect bounds =
-            node.Parent is null ? n.Layout.Rect
+            node.Parent is null ? tree.DrawnRectOf(handle)
             : node.InOutline ? node.Bounds
             : BoundsOf(node);
         string? automationId = tree.TestIdOf(handle);
@@ -1986,7 +1986,7 @@ internal sealed class AccessibilityTree(UiTree tree)
             _childWatches[owner.Node] = watch;
         }
 
-        Rect box = tree.Nodes.GetRef(owner.Node).Layout.Rect;
+        Rect box = tree.DrawnRectOf(owner.Node);
         _drawn.Clear();
         _building = build;
         _buildBounds = new Rect(0, 0, box.Width, box.Height);
@@ -2225,12 +2225,13 @@ internal sealed class AccessibilityTree(UiTree tree)
             _ => SemanticsLive.Inherit,
         };
 
-    // The node's border box from its parent's: the boxes of the nodes of the UI tree between them, which have no role, add up, and
-    // the transforms of the node and of those nodes move it (a slider's thumb, design §13.1), as the frame draws them (each about the
-    // center of its border box, WindowFrames.WindowBox); a transform that turns or skews takes the box around the four corners. The
-    // parent's own transform is not applied: the box is in the parent's coordinates, and the parent's box, in its own parent's,
-    // carries the parent's transform (its translation; a parent that turns or scales gives its children boxes in its untransformed
-    // space, as XylemUI gives AccessKit no transform of a node). A popup's root has no parent, and its box is in the window's
+    // The node's border box from its parent's, at its drawn size where it has one (design §5.0, "The drawn size"): the boxes of
+    // the nodes of the UI tree between them, which have no role, add up, and the transforms of the node and of those nodes move
+    // it (a slider's thumb, design §13.1), as the frame draws them (each about the center of its border box,
+    // WindowFrames.WindowBox); a transform that turns or skews takes the box around the four corners. The parent's own
+    // transform is not applied: the box is in the parent's coordinates, and the parent's box, in its own parent's, carries the
+    // parent's transform (its translation; a parent that turns or scales gives its children boxes in its untransformed space,
+    // as XylemUI gives AccessKit no transform of a node). A popup's root has no parent, and its box is in the window's
     // coordinates.
     private Rect BoundsOf(AccessibilityNode node) => BoundsIn(node.Node, node.Parent?.Node ?? default);
 
@@ -2238,7 +2239,7 @@ internal sealed class AccessibilityTree(UiTree tree)
     private Rect BoundsIn(NodeHandle handle, NodeHandle stop)
     {
         ref UiNode n = ref tree.Nodes.GetRef(handle);
-        Rect rect = n.Layout.Rect;
+        Rect rect = tree.DrawnRectOf(handle);
         if (!HasTransformBelow(handle, stop))
         {
             Vector2 at = new Vector2(rect.X, rect.Y) + tree.StuckShiftOf(handle);
@@ -2255,7 +2256,7 @@ internal sealed class AccessibilityTree(UiTree tree)
         for (NodeHandle at = handle; !at.IsNone && at != stop; at = tree.Nodes.GetRef(at).Parent)
         {
             ref UiNode u = ref tree.Nodes.GetRef(at);
-            Rect box = u.Layout.Rect;
+            Rect box = tree.DrawnRectOf(at);
             var origin = new Vector2(box.X, box.Y) + tree.StuckShiftOf(at);
             Matrix3x2? transform = u.Visual?.Transform;
             var center = new Vector2(box.X + (box.Width * 0.5f), box.Y + (box.Height * 0.5f));

@@ -162,5 +162,7 @@
   "avatarActiveLabel": "アクティブ",
   "avatarInactiveLabel": "非アクティブ",
   "drawerLabel": "ナビゲーション メニュー",
-  "@drawerLabel": {"x-xylem-flutter": "material"}
+  "@drawerLabel": {"x-xylem-flutter": "material"},
+  "resizeColumnLabel": "列の幅を変更",
+  "fitColumnLabel": "列の幅を内容に合わせる"
 }

@@ -163,6 +163,25 @@ public static class PrimitiveKeyBindings
     public const string ColumnViewContext = "columnview";
 
     /// <summary>
+    /// The context of a table's root, which holds its header and its rows (design §13.1, "Table"); the rows' box has
+    /// <see cref="ListBoxContext"/>, and takes the list's keys.
+    /// </summary>
+    public const string TableContext = "Table";
+
+    /// <summary>
+    /// The context of a table's header row, whose cells take the focus: the left and the right arrows, Home, and End move among them,
+    /// and Alt and the arrows change the focused column's width. While a header changes a width from the keyboard, the row also has
+    /// <see cref="ResizingContext"/>.
+    /// </summary>
+    public const string TableHeaderContext = "TableHeader";
+
+    /// <summary>
+    /// The name a table's header row adds to <see cref="TableHeaderContext"/> while it changes a column's width from the keyboard: the
+    /// arrows change the width, Enter keeps it, and Esc puts it back.
+    /// </summary>
+    public const string ResizingContext = "resizing";
+
+    /// <summary>
     /// The context of a tab strip's node, which holds its tabs; a strip whose tabs run across also has <see cref="HorizontalContext"/>,
     /// and one that selects by hand <see cref="ManualContext"/>.
     /// </summary>
@@ -265,6 +284,7 @@ public static class PrimitiveKeyBindings
         AddRollingPicker(keymap);
         AddDateTimeField(keymap);
         AddListBox(keymap);
+        AddTable(keymap);
         AddTabs(keymap);
         AddSplitter(keymap);
         AddPageStack(keymap);
@@ -482,6 +502,30 @@ public static class PrimitiveKeyBindings
         const string Columns = ListBoxContext + " && " + ColumnViewContext;
         _ = keymap.Bind("left", new ColumnViewActions.Parent(), Columns);
         _ = keymap.Bind("right", new ColumnViewActions.Child(), Columns);
+    }
+
+    // A table's header (design §13.1, "Table", "Keys"; round 2's question 6, and the answers to questions 10 and 12 of row B4's
+    // seventh PR): the arrows across, Home, and End move among the column headers; Alt and the arrows across change the focused
+    // column's width, as WinUI's table view does, and four times as much with Shift; while the header changes a width from the
+    // keyboard, the arrows change it, Enter keeps it, and Esc puts it back.
+    private static void AddTable(Keymap keymap)
+    {
+        const string Header = TableHeaderContext + " && !" + ResizingContext;
+        const string Resizing = TableHeaderContext + " && " + ResizingContext;
+        _ = keymap.Bind("left", new TableActions.PreviousColumn(), Header);
+        _ = keymap.Bind("right", new TableActions.NextColumn(), Header);
+        _ = keymap.Bind("home", new TableActions.FirstColumn(), Header);
+        _ = keymap.Bind("end", new TableActions.LastColumn(), Header);
+        _ = keymap.Bind("alt-left", new TableActions.NarrowColumn(), Header);
+        _ = keymap.Bind("alt-right", new TableActions.WidenColumn(), Header);
+        _ = keymap.Bind("alt-shift-left", new TableActions.NarrowColumn { Large = true }, Header);
+        _ = keymap.Bind("alt-shift-right", new TableActions.WidenColumn { Large = true }, Header);
+        _ = keymap.Bind("left", new TableActions.NarrowColumn(), Resizing);
+        _ = keymap.Bind("right", new TableActions.WidenColumn(), Resizing);
+        _ = keymap.Bind("shift-left", new TableActions.NarrowColumn { Large = true }, Resizing);
+        _ = keymap.Bind("shift-right", new TableActions.WidenColumn { Large = true }, Resizing);
+        _ = keymap.Bind("enter", new TableActions.CommitResize(), Resizing);
+        _ = keymap.Bind("escape", new TableActions.CancelResize(), Resizing);
     }
 
     // The rows of a rating (design §13.1, "The selection group", "Keys"): the arrows and the ends, with the slider's actions, as a

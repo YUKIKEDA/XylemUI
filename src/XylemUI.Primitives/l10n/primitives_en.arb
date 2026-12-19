@@ -222,5 +222,9 @@
   "avatarInactiveLabel": "inactive",
   "@avatarInactiveLabel": {"description": "What assistive technology reads after the name of an avatar that shows the person is inactive (design §13.1, \"そのほかの組\", \"文言\"); Fluent v9's Avatar text, useAvatar.tsx lines 12 to 15."},
   "drawerLabel": "Navigation menu",
-  "@drawerLabel": {"description": "The name of a navigation view's pane and of the button that opens and closes it, which assistive technology reads (design §13.1, \"ナビゲーションの組\", \"文言\"); the button's state, not its name, tells whether the pane is open.", "x-xylem-flutter": "material"}
+  "@drawerLabel": {"description": "The name of a navigation view's pane and of the button that opens and closes it, which assistive technology reads (design §13.1, \"ナビゲーションの組\", \"文言\"); the button's state, not its name, tells whether the pane is open.", "x-xylem-flutter": "material"},
+  "resizeColumnLabel": "Resize column",
+  "@resizeColumnLabel": {"description": "The item of a table's column menu that starts changing the column's width from the keyboard (design §13.1, \"一覧とデータの組\", \"文言\"); English and Japanese only, as Flutter's material_en.arb has no word for resizing."},
+  "fitColumnLabel": "Fit column to contents",
+  "@fitColumnLabel": {"description": "The item of a table's column menu that fits the column's width to the content of the cells made (design §13.1, \"一覧とデータの組\", \"文言\"); English and Japanese only."}
 }

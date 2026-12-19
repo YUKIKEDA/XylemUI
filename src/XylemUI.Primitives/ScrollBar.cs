@@ -13,8 +13,9 @@ public static partial class Primitive
 
     /// <summary>
     /// Makes a scroll bar (design §13.1, "The scroll group") over what <paramref name="scrollable"/> scrolls: a track, a thumb that
-    /// the bar sizes to the share of the content the viewport shows and moves to the position with a transform, so that a scroll runs
-    /// no layout, and the arrows the options make. Dragging the thumb keeps the point pressed in it and moves the position to the
+    /// the bar draws at the share of the content the viewport shows and moves to the position with a transform, so that neither a
+    /// scroll nor a change of the range runs a layout, and the arrows the options make. The thumb is laid out at its smallest length,
+    /// which its children are placed in. Dragging the thumb keeps the point pressed in it and moves the position to the
     /// pointer's share of the track times the largest position of that moment. A press on the track moves the position a page, 0.8
     /// times the viewport, toward the pointer, and an arrow moves it 50 logical pixels; both repeat while held, first after the OS's
     /// key repeat delay and then every 50 ms, and the track stops when the thumb reaches the pointer. A press takes the pointer, keeps
@@ -197,8 +198,10 @@ public static partial class Primitive
         private float _corner;
         private bool _rtl;
 
-        // The thumb's length as a share of the track, last written to its style.
+        // The thumb's length as a share of the track, the track's length it was drawn for, and the drawn length last written.
         private float _share = float.NaN;
+        private float _track = float.NaN;
+        private float _length = float.NaN;
 
         // A press: what it holds, its pointer, where the pointer is in the bar's box, where it holds the thumb from the thumb's start,
         // the way a press on the track moves, and the repeats on the window's frames.
@@ -392,6 +395,14 @@ public static partial class Primitive
         /// <inheritdoc/>
         public void AfterLayout()
         {
+            // The track's length changed: the thumb's drawn length follows it before the thumb is placed by it.
+            float track = TrackLength();
+            if (track != _track)
+            {
+                _track = track;
+                SizeThumb();
+            }
+
             Place();
             if (_annotated is not null)
             {
@@ -525,22 +536,40 @@ public static partial class Primitive
             if (share != _share)
             {
                 _share = share;
-                SizeLikeThumb(_thumb, share);
-                if (!_ghost.IsNone)
-                {
-                    SizeLikeThumb(_ghost, share);
-                }
+                SizeThumb();
             }
 
             Place();
             _tree.MarkAccessibilitySelf(_root);
         }
 
-        // The length of the thumb, and of an annotated bar's ghost: the share of the track.
-        private void SizeLikeThumb(NodeHandle node, float share)
+        // The drawn length of the thumb, and of an annotated bar's ghost: the share of the track, and at least the smallest length
+        // (design §13.1, "The scroll group", row R14). It is written as the drawn size, which runs no layout; the thumb's layout
+        // keeps the smallest length, and its children are laid out in that. Called only when the share or the track's length
+        // changes: a frame that only moves the thumb computes nothing (Flutter computes it at each paint, _setThumbExtent in
+        // widgets/scrollbar.dart lines 430 to 468).
+        private void SizeThumb()
         {
-            LayoutStyle style = _tree.Nodes.GetRef(node).Layout.Style;
-            _tree.SetStyle(node, _vertical ? style with { Height = Length.Percent(share) } : style with { Width = Length.Percent(share) });
+            float length = Math.Max(_options.MinThumbLength, _share * TrackLength());
+            if (float.IsNaN(length) || length == _length || !_tree.Nodes.IsAlive(_thumb))
+            {
+                return;
+            }
+
+            _length = length;
+            (float width, float height) = _vertical ? (float.NaN, length) : (length, float.NaN);
+            _tree.SetDrawnSize(_thumb, width, height);
+            if (!_ghost.IsNone && _tree.Nodes.IsAlive(_ghost))
+            {
+                _tree.SetDrawnSize(_ghost, width, height);
+            }
+        }
+
+        // The track's length: the area's, which the thumb lies over.
+        private float TrackLength()
+        {
+            Rect area = _tree.Nodes.GetRef(_area).Layout.Rect;
+            return _vertical ? area.Height : area.Width;
         }
 
         // Follows the visibility: a bar that hides starts hidden, or thin under the pointer; one that never shows is hidden; one that
@@ -583,18 +612,15 @@ public static partial class Primitive
             return max > 0 ? Math.Clamp(Along(_scrollable.Offset.Get()) / max, 0, 1) * Room() : 0;
         }
 
+        // The thumb's length as it is drawn and hit.
         private float ThumbLength()
         {
-            Rect thumb = _tree.Nodes.GetRef(_thumb).Layout.Rect;
+            Rect thumb = _tree.DrawnRectOf(_thumb);
             return _vertical ? thumb.Height : thumb.Width;
         }
 
         // How far the thumb moves: the area's length less the thumb's.
-        private float Room()
-        {
-            Rect area = _tree.Nodes.GetRef(_area).Layout.Rect;
-            return Math.Max(0, (_vertical ? area.Height : area.Width) - ThumbLength());
-        }
+        private float Room() => Math.Max(0, TrackLength() - ThumbLength());
 
         // The pointer's place along the axis in the area, from its place in the bar's box.
         private float AlongArea(Vector2 at)
