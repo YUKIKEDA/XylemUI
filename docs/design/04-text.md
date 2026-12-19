@@ -275,7 +275,7 @@ public delegate void AccessibleChildrenFunc(AccessibleChildren children, Rect bo
 public static Element AccessibleChildren(this Element element, AccessibleChildrenFunc build);
 ```
 
-`Rect Bounds` と `Focusable` と操作の一覧は持たない。矩形は layout から、フォーカスできるかは `.Focusable()` から、操作はハンドラと部品から求める（下の「P02g で入れる形」と「AX1 で足す形」）。
+`Rect Bounds` と `Focusable` と操作の一覧は持たない。矩形は layout から（描く大きさを持つノードはその大きさから。§5.0「描く大きさ」、行 R14）、フォーカスできるかは `.Focusable()` から、操作はハンドラと部品から求める（下の「P02g で入れる形」と「AX1 で足す形」）。
 
 **v1 の契約:** `AccessibilityInfo` は、付けたノードだけを持つ `UiTree` の表（`NodeHandle` から `AccessibilityInfo` へ、ノードを消すと消える）に置く。`UiNode` は 576 バイトで上限なので、欄を足さない。部品の既定の役は部品が同じ表に書き、アプリの `.Accessible` がその上に重なる（P02g の Grill、Issue #620）。対応する基本 control は Button / Text / TextField / Checkbox / Slider / List（Active のみ、§3.4.2）/ Dialog。merged semantics・decorative node・virtualized item semantics は、ノードの上の情報から作る別の a11y の木が扱う（§11.4）。テキストのノードのリンクの範囲（§4.8）は例外で、行 P02g の a11y の木が、テキストのノードの節の子の節（役は Hyperlink）として出す。範囲ごとの子の節は、1 つの UiNode から作る（D9 の Grill。UIA は AccessKit が出す、P02g の Grill と S10）。
 
