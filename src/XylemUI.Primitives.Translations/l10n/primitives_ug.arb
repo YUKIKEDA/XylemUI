@@ -72,6 +72,8 @@
   "@licensesPageTitle": {"x-xylem-flutter": "material"},
   "showMenuTooltip": "تىزىملىكنى كۆرسىتىش",
   "@showMenuTooltip": {"x-xylem-flutter": "material"},
+  "moreButtonTooltip": "تېخىمۇ كۆپ",
+  "@moreButtonTooltip": {"x-xylem-flutter": "material"},
   "closeButtonLabel": "يېپىش",
   "@closeButtonLabel": {"x-xylem-flutter": "material"},
   "previousMonthTooltip": "ئالدىنقى ئاي",

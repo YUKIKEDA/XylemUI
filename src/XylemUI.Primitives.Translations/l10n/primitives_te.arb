@@ -72,6 +72,8 @@
   "@licensesPageTitle": {"x-xylem-flutter": "material"},
   "showMenuTooltip": "మెనూను చూపు",
   "@showMenuTooltip": {"x-xylem-flutter": "material"},
+  "moreButtonTooltip": "మరిన్ని",
+  "@moreButtonTooltip": {"x-xylem-flutter": "material"},
   "closeButtonLabel": "మూసివేయండి",
   "@closeButtonLabel": {"x-xylem-flutter": "material"},
   "previousMonthTooltip": "మునుపటి నెల",

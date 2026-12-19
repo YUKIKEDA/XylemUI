@@ -33,7 +33,8 @@ internal struct UiNode
 
     // IsAttached, RouteWatched, and IsInert in one byte (bits 0 to 2), so that Pseudo takes two bytes and the four fields after Depth
     // still fill its eight (row B1, design §13.1, "The pseudo-state Checked"): two bools and a ushort made the node 600 bytes, past
-    // 592. The four marks of the overflow take bits 3 to 6 (row B5, design §13.1, "The overflow").
+    // 592. The four marks of the overflow take bits 3 to 6 (row B5, design §13.1, "The overflow"), and bit 7 says that the node has
+    // an entry of its own in the overflow's table (row B8).
     private byte _flags;
 
     // The node's text style bits in one byte beside the other bytes above (Issue #960): the two TextStyleMarks in bits 0 and 1, and a
@@ -116,6 +117,17 @@ internal struct UiNode
     {
         readonly get => (_flags & 64) != 0;
         set => _flags = (byte)(value ? _flags | 64 : _flags & ~64);
+    }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the node has an entry in the tree's table of overflow items: an order in which its
+    /// box hides it (<see cref="ElementExtensions.OverflowPriority"/>), a state its box writes whether it hid the node to
+    /// (<see cref="ElementExtensions.OverflowItem"/>), or the mark of a separator. The layout looks the entry up only for such a node.
+    /// </summary>
+    public bool HasOverflowEntry
+    {
+        readonly get => (_flags & 128) != 0;
+        set => _flags = (byte)(value ? _flags | 128 : _flags & ~128);
     }
 
     /// <summary>

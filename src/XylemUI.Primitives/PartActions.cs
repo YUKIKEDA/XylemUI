@@ -594,6 +594,51 @@ public static class SegmentedButtonActions
 }
 
 /// <summary>
+/// An action of a command bar (design §7, "The default keys and actions"): the base type of the part's actions, so that the part has
+/// one handler for them all.
+/// </summary>
+public abstract class CommandBarAction : IAction
+{
+    /// <summary>
+    /// Initializes a new instance of the <see cref="CommandBarAction"/> class.
+    /// </summary>
+    private protected CommandBarAction() { }
+
+    /// <summary>
+    /// Gets a value indicating whether the action moves to the item after; otherwise to the one before.
+    /// </summary>
+    internal abstract bool Forward { get; }
+}
+
+/// <summary>
+/// The actions of a command bar (design §13.1, "The menu and toolbar group", "CommandBar"; §7, "The default keys and actions"). The
+/// command bar whose item has the focus handles them. The items go in the bar's order, past those that are hidden, disabled, or
+/// separators, with the "More" button last, and round the ends.
+/// </summary>
+public static class CommandBarActions
+{
+    /// <summary>
+    /// Moves the focus to the item before; the default of the left arrow in a command bar, and of the up arrow in a vertical one.
+    /// </summary>
+    [Action("commandbar::Previous")]
+    public sealed class Previous : CommandBarAction
+    {
+        /// <inheritdoc/>
+        internal override bool Forward => false;
+    }
+
+    /// <summary>
+    /// Moves the focus to the item after; the default of the right arrow in a command bar, and of the down arrow in a vertical one.
+    /// </summary>
+    [Action("commandbar::Next")]
+    public sealed class Next : CommandBarAction
+    {
+        /// <inheritdoc/>
+        internal override bool Forward => true;
+    }
+}
+
+/// <summary>
 /// An action of a slider's thumb (design §7, "The default keys and actions"): the base type of the part's actions, so that the part
 /// has one handler for them all.
 /// </summary>

@@ -383,10 +383,16 @@ internal static class Roles
 
     /// <summary>
     /// Gets the information of a toolbar whose items lie in a row: a segmented button whose segments are checked and not chosen
-    /// one at a time (design §13.1, "The a11y roles and states").
+    /// one at a time (design §13.1, "The a11y roles and states"), and a command bar.
     /// </summary>
     public static AccessibilityInfo HorizontalToolbar { get; } =
         new() { Role = SemanticsRole.Toolbar, Orientation = SemanticsOrientation.Horizontal };
+
+    /// <summary>
+    /// Gets the information of a toolbar whose items lie in a column: a vertical command bar (design §13.1, "The menu and toolbar
+    /// group", "CommandBar").
+    /// </summary>
+    public static AccessibilityInfo VerticalToolbar { get; } = new() { Role = SemanticsRole.Toolbar, Orientation = SemanticsOrientation.Vertical };
 
     /// <summary>
     /// Returns the information of a radio group whose items lie in an orientation.

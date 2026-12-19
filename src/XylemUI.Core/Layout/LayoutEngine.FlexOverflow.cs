@@ -7,9 +7,21 @@ internal static partial class LayoutEngine
     // hypothetical sizes, in another order; without it, the rounding of the two sums could hide the last item of a box that fits.
     private const float OverflowTolerance = 0.01f;
 
+    // The kinds of item DecideByPriority tells apart: a plain item not placed yet, a kept one, a separator, the button, and a plain
+    // item placed.
+    private const int ItemPlain = 0;
+    private const int ItemKept = 1;
+    private const int ItemSeparator = 2;
+    private const int ItemButton = 3;
+    private const int ItemPlaced = 4;
+
     // Which children each run of a box that hides its children hides, one stack for the thread as the items (ComputeFlex).
     [ThreadStatic]
     private static ScratchStack<bool>? _overflowScratch;
+
+    // The kinds and the priorities of the items of a box whose items set a priority or a separator, one stack for the thread.
+    [ThreadStatic]
+    private static ScratchStack<int>? _overflowOrderScratch;
 
     // The step of a box that hides the children that do not fit (design §13.1, "The overflow"), after the hypothetical main sizes
     // (9.2.3) and before the lines: it decides which items to hide in this run, as Flutter's text selection toolbar finds the first
@@ -77,16 +89,32 @@ internal static partial class LayoutEngine
         }
     }
 
-    // Marks the items to hide and returns how many, the button not counted. When every item fits, only the button is hidden.
-    // Otherwise the button and the kept items take their room first, and the others follow from the end opposite the hidden one
-    // while they fit; from the first that does not, the rest are hidden.
+    // Marks the items to hide and returns how many, the button not counted. Items that set a priority or are separators take the
+    // way that orders them (DecideByPriority); the others keep the order of the children, which costs one walk.
     private static int DecideOverflow(UiTree tree, Span<FlexItem> items, Span<bool> hide, float room, float gap, bool fromStart)
+    {
+        foreach (ref FlexItem item in items)
+        {
+            if (tree.Nodes.GetRef(item.Node).HasOverflowEntry)
+            {
+                return DecideByPriority(tree, items, hide, room, gap, fromStart);
+            }
+        }
+
+        return DecideInOrder(tree, items, hide, room, gap, fromStart);
+    }
+
+    // When every item fits, only the button is hidden, unless it is kept. Otherwise the button and the kept items take their room
+    // first, and the others follow from the end opposite the hidden one while they fit; from the first that does not, the rest are
+    // hidden.
+    private static int DecideInOrder(UiTree tree, Span<FlexItem> items, Span<bool> hide, float room, float gap, bool fromStart)
     {
         float all = 0;
         int count = 0;
         foreach (ref FlexItem item in items)
         {
-            if (!tree.Nodes.GetRef(item.Node).IsOverflowButton)
+            ref UiNode node = ref tree.Nodes.GetRef(item.Node);
+            if (!node.IsOverflowButton || node.OverflowKeep)
             {
                 all += item.HypotheticalOuterMain + (count > 0 ? gap : 0);
                 count++;
@@ -97,7 +125,8 @@ internal static partial class LayoutEngine
         {
             for (int i = 0; i < items.Length; i++)
             {
-                hide[i] = tree.Nodes.GetRef(items[i].Node).IsOverflowButton;
+                ref UiNode node = ref tree.Nodes.GetRef(items[i].Node);
+                hide[i] = node.IsOverflowButton && !node.OverflowKeep;
             }
 
             return 0;
@@ -142,6 +171,149 @@ internal static partial class LayoutEngine
 
             hide[i] = true;
             hidden++;
+        }
+
+        return hidden;
+    }
+
+    // The way of a box whose items set a priority (design §13.1, "The menu and toolbar group", "CommandBar"; Fluent v9's
+    // priority-overflow hides the lowest priority first, priority-overflow/src/types.ts lines 25 to 28) or are separators. When
+    // every item fits, only the button is hidden, unless it is kept. Otherwise the button and the kept items take their room first,
+    // and the plain items are placed one at a time while they fit, the highest priority first and, among equal ones, from the end
+    // opposite the hidden one; from the first that does not fit, the rest are hidden. A separator is shown only between two items
+    // shown, and takes room only then. It walks the items once for each item placed: a toolbar has a few dozen.
+    private static int DecideByPriority(UiTree tree, Span<FlexItem> items, Span<bool> hide, float room, float gap, bool fromStart)
+    {
+        ScratchStack<int> scratch = _overflowOrderScratch ??= new ScratchStack<int>();
+        int top = scratch.Top;
+        try
+        {
+            int n = items.Length;
+            Span<int> kind = scratch.Push(n);
+            Span<int> priority = scratch.Push(n);
+            for (int i = 0; i < n; i++)
+            {
+                ref UiNode node = ref tree.Nodes.GetRef(items[i].Node);
+                kind[i] =
+                    node.IsOverflowButton ? ItemButton
+                    : node.OverflowKeep ? ItemKept
+                    : node.HasOverflowEntry && tree.IsOverflowSeparator(items[i].Node) ? ItemSeparator
+                    : ItemPlain;
+                priority[i] = node.HasOverflowEntry ? tree.OverflowPriorityOf(items[i].Node) : 0;
+                hide[i] = kind[i] == ItemButton && !node.OverflowKeep;
+            }
+
+            TrimSeparators(items, hide, kind);
+            if (ShownMain(items, hide, gap) <= room + OverflowTolerance)
+            {
+                return CountHidden(hide, kind);
+            }
+
+            for (int i = 0; i < n; i++)
+            {
+                hide[i] = kind[i] is ItemPlain or ItemSeparator;
+            }
+
+            while (true)
+            {
+                int next = -1;
+                for (int k = 0; k < n; k++)
+                {
+                    int i = fromStart ? n - 1 - k : k;
+                    if (kind[i] == ItemPlain && (next < 0 || priority[i] > priority[next]))
+                    {
+                        next = i;
+                    }
+                }
+
+                if (next < 0)
+                {
+                    break;
+                }
+
+                kind[next] = ItemPlaced;
+                hide[next] = false;
+                TrimSeparators(items, hide, kind);
+                if (ShownMain(items, hide, gap) > room + OverflowTolerance)
+                {
+                    hide[next] = true;
+                    TrimSeparators(items, hide, kind);
+                    break;
+                }
+            }
+
+            return CountHidden(hide, kind);
+        }
+        finally
+        {
+            scratch.PopTo(top);
+        }
+    }
+
+    // Shows each separator that has an item shown before it, with no separator shown since, and an item shown after it; hides the
+    // others. The button is no item here.
+    private static void TrimSeparators(Span<FlexItem> items, Span<bool> hide, Span<int> kind)
+    {
+        int pending = -1;
+        bool afterItem = false;
+        for (int i = 0; i < items.Length; i++)
+        {
+            switch (kind[i])
+            {
+                case ItemButton:
+                    break;
+                case ItemSeparator:
+                    hide[i] = true;
+                    if (afterItem && pending < 0)
+                    {
+                        pending = i;
+                    }
+
+                    break;
+                default:
+                    if (!hide[i])
+                    {
+                        if (pending >= 0)
+                        {
+                            hide[pending] = false;
+                            pending = -1;
+                        }
+
+                        afterItem = true;
+                    }
+
+                    break;
+            }
+        }
+    }
+
+    // The main size the shown items take, with the gaps between them.
+    private static float ShownMain(Span<FlexItem> items, Span<bool> hide, float gap)
+    {
+        float used = 0;
+        int shown = 0;
+        for (int i = 0; i < items.Length; i++)
+        {
+            if (!hide[i])
+            {
+                used += items[i].HypotheticalOuterMain + (shown > 0 ? gap : 0);
+                shown++;
+            }
+        }
+
+        return used;
+    }
+
+    // The number of hidden children, the button not counted.
+    private static int CountHidden(Span<bool> hide, Span<int> kind)
+    {
+        int hidden = 0;
+        for (int i = 0; i < hide.Length; i++)
+        {
+            if (hide[i] && kind[i] != ItemButton)
+            {
+                hidden++;
+            }
         }
 
         return hidden;

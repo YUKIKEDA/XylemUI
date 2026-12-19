@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using XylemUI.Platform.Windows;
+using XylemUI.Primitives;
 using XylemUI.Text;
 using static XylemUI.Elements;
 using NodeHandle = XylemUI.Handle<XylemUI.UiNode>;
@@ -18,6 +19,13 @@ namespace XylemUI.E2E;
 // layout pass, the step after it (a: the count written; b: the signal, the effect, and the second layout pass), and the rest of the
 // frame (the draw stage); with the median and the largest of each. Over 1,000 such frames it counts the bytes and the layouts the algorithm
 // runs. Each frame checks that the number of hidden commands is the one its width gives.
+//
+// Row B8's command bar (design §13.1, "The menu and toolbar group", "CommandBar", "Cost") adds three forms of the same 20 commands:
+// - p, the mechanism of Core with priorities: form a, each command with a priority (0 to 4, mixed along the row) and an
+//   OverflowItemState, so that the layout hides the lowest first and writes each command's state after it.
+// - bar, Primitive.CommandBar: the 20 commands as CommandBarButtons with the same icon and label, its "More" button last.
+// - barp, the same bar with the priorities of p.
+// For bar and barp it also times a frame of Right, the focus to the next item of the bar, round at the end, with its bytes.
 internal static class OverflowCost
 {
     private const int Samples = 31;
@@ -29,21 +37,38 @@ internal static class OverflowCost
         UiThread.Initialize();
         _ = Stopwatch.GetTimestamp();
         using var report = new Report("overflow");
-        foreach (bool trial in (bool[])[false, true])
+        foreach (Form form in (Form[])[Form.A, Form.B, Form.P, Form.Bar, Form.BarP])
         {
-            using var scene = new OverflowScene(trial);
+            using var scene = new OverflowScene(form);
             scene.Write(report, "change", 900, 1_200);
             scene.Write(report, "keep", 900, 910);
+            if (form is Form.Bar or Form.BarP)
+            {
+                scene.WriteArrow(report);
+            }
         }
 
         return 0;
     }
+
+    // The priority of the command at an index in p and barp: 0 to 4, mixed along the row, so that the hidden commands are not the
+    // ones at one end.
+    private static int Priority(int index) => (index * 7) % 5;
 
     private static double Median(double[] values)
     {
         double[] sorted = [.. values];
         Array.Sort(sorted);
         return sorted[sorted.Length / 2];
+    }
+
+    private enum Form
+    {
+        A,
+        B,
+        P,
+        Bar,
+        BarP,
     }
 
     private sealed class OverflowScene : IDisposable
@@ -54,39 +79,80 @@ internal static class OverflowCost
         private readonly WindowFrames _frames;
         private readonly ScopeHandle _scope;
         private readonly NodeHandle _root;
+        private readonly Form _form;
         private readonly bool _trial;
         private readonly string _name;
+        private readonly WindowInput _input;
         private readonly OverflowState _state = new();
+        private readonly OverflowItemState[] _states = new OverflowItemState[Commands];
         private readonly Signal<int> _fit = Signal.Create(Commands);
-        private readonly Element[] _commands = new Element[Commands];
+        private readonly NodeHandle[] _commands = new NodeHandle[Commands];
         private readonly float[] _widths = new float[Commands];
+        private readonly int[] _order = new int[Commands];
         private Element _row;
         private Element _button;
+        private float _buttonWidth = 32;
         private int _layouts;
 
-        public OverflowScene(bool trial)
+        public OverflowScene(Form form)
         {
-            _trial = trial;
-            _name = trial ? "b" : "a";
+            _form = form;
+            _trial = form == Form.B;
+            _name = form switch
+            {
+                Form.A => "a",
+                Form.B => "b",
+                Form.P => "p",
+                Form.Bar => "bar",
+                _ => "barp",
+            };
             _tree = new UiTree(new TextContext(_fonts));
             NodeHandle root = _root = _tree.CreateNode(new LayoutStyle());
             _frames = new WindowFrames(_tree, root, new NoTarget(), _atlas, new NoScheduler(), default);
+            _input = new WindowInput(_tree, _frames, new NoPlatform());
+            bool priorities = form is Form.P or Form.BarP;
+            for (int i = 0; i < Commands; i++)
+            {
+                _order[i] = i;
+            }
+
+            // The order the commands are placed in: the highest priority first, the first in the row first among equal ones.
+            if (priorities)
+            {
+                Array.Sort(_order, static (x, y) => Priority(x) != Priority(y) ? Priority(y).CompareTo(Priority(x)) : x.CompareTo(y));
+            }
+
             UiTree.Current = _tree;
             try
             {
                 _scope = Scope.Create(() =>
                 {
+                    if (form is Form.Bar or Form.BarP)
+                    {
+                        // The window's locale, as a window gives it at its root: the "More" button's name comes from it.
+                        _tree.AppendChild(root, Localization.Provide(Signal.Create(CldrLocales.En), () => MakeBar(priorities)).Node);
+                        return;
+                    }
+
+                    var commands = new Element[Commands];
                     for (int i = 0; i < Commands; i++)
                     {
-                        _commands[i] = Row(Box().Width(16).Height(16).Background(Color.FromRgb(0x0078D4)), Elements.Text($"Command {i + 1}"))
+                        commands[i] = Row(Box().Width(16).Height(16).Background(Color.FromRgb(0x0078D4)), Elements.Text($"Command {i + 1}"))
                             .Gap(8)
                             .Padding(8, 8, 8, 8)
                             .Focusable();
+                        if (priorities)
+                        {
+                            _states[i] = new OverflowItemState();
+                            commands[i] = commands[i].OverflowPriority(Priority(i)).OverflowItem(_states[i]);
+                        }
+
+                        _commands[i] = commands[i].Node;
                     }
 
                     _button = Box().Width(32).Height(32).Focusable();
-                    _row = Row([.. _commands, _button]);
-                    if (trial)
+                    _row = Row([.. commands, _button]);
+                    if (_trial)
                     {
                         // b: the effect hides the commands from the first that does not fit, and shows the button only then.
                         _ = Effect.Create(() =>
@@ -94,7 +160,7 @@ internal static class OverflowCost
                             int fit = _fit.Get();
                             for (int i = 0; i < Commands; i++)
                             {
-                                SetHidden(_commands[i].Node, i >= fit);
+                                SetHidden(_commands[i], i >= fit);
                             }
 
                             SetHidden(_button.Node, fit >= Commands);
@@ -119,7 +185,15 @@ internal static class OverflowCost
             _frames.RunFrame();
             for (int i = 0; i < Commands; i++)
             {
-                _widths[i] = _tree.GetRect(_commands[i].Node).Width;
+                _widths[i] = _tree.GetRect(_commands[i]).Width;
+            }
+
+            // The bar's "More" button, from a window that shows it.
+            if (form is Form.Bar or Form.BarP)
+            {
+                _frames.Resize(new Size(300, 600), 1);
+                _frames.RunFrame();
+                _buttonWidth = _tree.GetRect(_button.Node).Width;
             }
 
             _tree.LayoutRunHook = _ => _layouts++;
@@ -201,6 +275,50 @@ internal static class OverflowCost
             report.Number(prefix + "layouts_per_frame", (double)(_layouts - layouts) / Frames);
         }
 
+        // A frame of Right in the bar at 900, the focus moved to the next item shown, round at the end: its median time, input and
+        // frame, over the samples; then its bytes over 1,000 frames.
+        public void WriteArrow(Report report)
+        {
+            Frame(900);
+            _input.SetActive(true);
+            NodeHandle first = Array.Find(_commands, node => !_tree.Nodes.GetRef(node).HidesSubtree);
+            if (!_tree.Focus.Focus(first))
+            {
+                throw new InvalidOperationException($"{_name}: the first command takes no focus.");
+            }
+
+            _frames.RunFrame();
+            for (int i = 0; i < 200; i++)
+            {
+                Right();
+            }
+
+            var times = new double[Samples];
+            for (int i = 0; i < Samples; i++)
+            {
+                NodeHandle before = _tree.Focus.Focused;
+                long start = Stopwatch.GetTimestamp();
+                Right();
+                times[i] = Stopwatch.GetElapsedTime(start).TotalMicroseconds;
+                if (_tree.Focus.Focused == before)
+                {
+                    throw new InvalidOperationException($"{_name}: Right did not move the focus.");
+                }
+            }
+
+            report.Number(_name + "_arrow_us_p50", Median(times));
+            report.Number(_name + "_arrow_us_max", times.Max());
+            long bytes = GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < Frames; i++)
+            {
+                Right();
+            }
+
+            // Read before the key is made, whose string would count.
+            bytes = GC.GetAllocatedBytesForCurrentThread() - bytes;
+            report.Number(_name + "_arrow_bytes_per_frame", (double)bytes / Frames);
+        }
+
         public void Dispose()
         {
             Scope.Dispose(_scope);
@@ -208,7 +326,8 @@ internal static class OverflowCost
             _fonts.Dispose();
         }
 
-        // The number of commands a row of the width hides: none when all fit; else the ones after those that fit beside the button.
+        // The number of commands a row of the width hides: none when all fit; else the ones after those that fit beside the button, in
+        // the order of placing (the row's order, or the highest priority first).
         private int Hidden(float width)
         {
             float all = _widths.Sum();
@@ -217,10 +336,10 @@ internal static class OverflowCost
                 return 0;
             }
 
-            float used = 32;
+            float used = _buttonWidth;
             for (int i = 0; i < Commands; i++)
             {
-                used += _widths[i];
+                used += _widths[_order[i]];
                 if (used > width)
                 {
                     return Commands - i;
@@ -236,15 +355,25 @@ internal static class OverflowCost
             int hidden = 0;
             for (int i = 0; i < Commands; i++)
             {
-                hidden += _tree.Nodes.GetRef(_commands[i].Node).HidesSubtree ? 1 : 0;
+                bool hides = _tree.Nodes.GetRef(_commands[i]).HidesSubtree;
+                hidden += hides ? 1 : 0;
+
+                // p's states tell what the layout hid; and the hidden ones are the last in the order of placing.
+                if ((_form == Form.P && _states[i].IsHidden.Get() != hides) || (hides && !HiddenAt(i, width)))
+                {
+                    throw new InvalidOperationException($"{_name}: at {width} command {i + 1} is hidden {hides}, against its state or order.");
+                }
             }
 
             int expected = Hidden(width);
-            if (hidden != expected || (!_trial && _state.HiddenCountValue != expected))
+            if (hidden != expected || (_form is Form.A or Form.P && _state.HiddenCountValue != expected))
             {
                 throw new InvalidOperationException($"{_name}: at {width} the row hid {hidden} commands, not {expected}.");
             }
         }
+
+        // Whether the command at an index is one a row of the width hides: among the last Hidden(width) in the order of placing.
+        private bool HiddenAt(int index, float width) => Array.IndexOf(_order, index) >= Commands - Hidden(width);
 
         // b's step after the layout pass: the first command that does not fit, written to the signal, whose effect hides the commands
         // from it; then the second layout pass, when the effect changed a style.
@@ -261,6 +390,43 @@ internal static class OverflowCost
             {
                 _tree.SetStyle(node, style with { Hidden = hidden });
             }
+        }
+
+        // bar and barp: the command bar of the 20 commands, the priorities of p on barp's; its buttons are the commands, the "More"
+        // button is the button.
+        private Element MakeBar(bool priorities)
+        {
+            var items = new CommandBarItem[Commands];
+            for (int i = 0; i < Commands; i++)
+            {
+                string label = $"Command {i + 1}";
+                items[i] = new CommandBarButton(
+                    () => label,
+                    static () => { },
+                    static () => Box().Width(16).Height(16).Background(Color.FromRgb(0x0078D4))
+                )
+                {
+                    OverflowPriority = priorities ? Priority(i) : 0,
+                };
+            }
+
+            Element bar = Primitive.CommandBar(items);
+            _row = bar;
+            NodeHandle child = _tree.Nodes.GetRef(bar.Node).FirstChild;
+            for (int i = 0; i < Commands; i++)
+            {
+                _commands[i] = child;
+                child = _tree.Nodes.GetRef(child).NextSibling;
+            }
+
+            _button = new Element(_tree, child);
+            return bar;
+        }
+
+        private void Right()
+        {
+            _ = _input.Handle(new KeyInput(KeyEventKind.Down, Key.Right, PhysicalKey.None, default, KeyModifiers.None, false, TimeSpan.Zero));
+            _frames.RunFrame();
         }
 
         // A new width of the window's root, which asks for a layout.
@@ -294,5 +460,16 @@ internal static class OverflowCost
         public void RequestFrame(Action callback) { }
 
         public void CancelFrame() { }
+    }
+
+    private sealed class NoPlatform : IPointerPlatform
+    {
+        public void Capture() { }
+
+        public void ReleaseCapture() { }
+
+        public void SetCursor(CursorKind cursor) { }
+
+        public int ReadHistory(int pointerId, Span<PointerHistoryPoint> destination) => 0;
     }
 }
