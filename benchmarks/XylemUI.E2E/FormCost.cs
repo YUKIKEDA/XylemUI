@@ -44,7 +44,11 @@ namespace XylemUI.E2E;
 //   tree's own work from AccessKit's. *_type_refreshed and *_erase_refreshed are the nodes the last such stage made again, and
 //   *_holders_written the nodes it wrote again for their relations, changed or not;
 //   form_validate_a11y_us_p50 is the stage after FormState.Validate finds an error in every field (100 nodes related to their
-//   messages again), with an untimed FormState.ClearErrors and frame after each. No UIA client listens, so AccessKit raises no event.
+//   messages again), with an untimed FormState.ClearErrors and frame after each; *_resize_a11y_us_p50 is the stage after the window's
+//   width changes by one pixel, which moves the box of each node that stretches with it (*_resize_moved of them) and so marks each,
+//   and *_resize_refreshed the nodes the last such stage made again; *_relayout_* the same after the first row's height changes by
+//   one pixel, which moves the rows after it and the column of the rows, not the window (row Q23's review). No UIA client listens,
+//   so AccessKit raises no event.
 // - validate (form_ only): FormState.Validate over the 100 fields, each "ab" so each finds "Short", and the focus on the first;
 //   an untimed FormState.ClearErrors after each. The median of 400 after 20, and the bytes of one.
 internal static class FormCost
@@ -145,6 +149,17 @@ internal static class FormCost
             else if (form)
             {
                 Validate(report, scene);
+            }
+
+            // After the other figures: the relayout leaves the first row 80 high.
+            if (accessKit)
+            {
+                report.Number(prefix + "resize_a11y_us_p50", Median(scene.ResizeStage(out int moved)));
+                report.Number(prefix + "resize_moved", moved);
+                report.Number(prefix + "resize_refreshed", scene.LastRefreshed);
+                report.Number(prefix + "relayout_a11y_us_p50", Median(scene.RelayoutStage(out moved)));
+                report.Number(prefix + "relayout_moved", moved);
+                report.Number(prefix + "relayout_refreshed", scene.LastRefreshed);
             }
         }
 
@@ -743,6 +758,86 @@ internal static class FormCost
             }
 
             return stage;
+        }
+
+        // The microseconds of the accessibility stage after the window's width changes by one pixel (799 and 800 in turn), which
+        // moves the box of each node that stretches with the window and so marks each (row Q23's review); its frame after it,
+        // untimed. moved is the number of nodes whose box one such change moved; each change is checked to move the first row's.
+        public List<double> ResizeStage(out int moved)
+        {
+            NodeHandle row = _tree.Nodes.GetRef(_column).FirstChild;
+            return MoveStage(
+                i => Invalidation.NotifyWindowResized(_tree, _root, new Size((i & 1) == 0 ? 799 : 800, 600)),
+                () => _tree.Nodes.GetRef(row).Layout.Rect,
+                out moved
+            );
+        }
+
+        // The microseconds of the accessibility stage after the first row's height changes by one pixel (81 and 80 in turn), which
+        // moves the box of each row after it and of the column of the rows, but not the window's (row Q23's review); its frame after
+        // it, untimed. moved is the number of nodes whose box one such change moved; each change is checked to move the second row's.
+        public List<double> RelayoutStage(out int moved)
+        {
+            NodeHandle row = _tree.Nodes.GetRef(_column).FirstChild;
+            NodeHandle second = _tree.Nodes.GetRef(row).NextSibling;
+            return MoveStage(
+                i => _tree.SetStyle(row, _tree.Nodes.GetRef(row).Layout.Style with { Height = Length.Px((i & 1) == 0 ? 81 : 80) }),
+                () => _tree.Nodes.GetRef(second).Layout.Rect,
+                out moved
+            );
+        }
+
+        // Times the accessibility stage after each change, its frame after it untimed; checks that each change moved a box.
+        private List<double> MoveStage(Action<int> change, Func<Rect> box, out int moved)
+        {
+            var stage = new List<double>(Samples);
+            var before = new Dictionary<NodeHandle, Rect>();
+            moved = 0;
+            for (int i = 0; i < Warm + Samples; i++)
+            {
+                if (i == 0)
+                {
+                    Boxes(_root, before);
+                }
+
+                Rect was = box();
+                change(i);
+                LayoutEngine.RunLayoutPass(_tree);
+                if (box() == was)
+                {
+                    throw new InvalidOperationException("The change did not move the box it is checked by.");
+                }
+
+                if (i == 0)
+                {
+                    foreach ((NodeHandle node, Rect rect) in before)
+                    {
+                        moved += _tree.Nodes.GetRef(node).Layout.Rect != rect ? 1 : 0;
+                    }
+                }
+
+                long start = Stopwatch.GetTimestamp();
+                _tree.Accessibility.Update();
+                double us = Stopwatch.GetElapsedTime(start).TotalMicroseconds;
+                LastRefreshed = _tree.Accessibility.LastRefreshed;
+                _frames.RunFrame();
+                if (i >= Warm)
+                {
+                    stage.Add(us);
+                }
+            }
+
+            return stage;
+        }
+
+        // The boxes of a node and the nodes below it.
+        private void Boxes(NodeHandle node, Dictionary<NodeHandle, Rect> boxes)
+        {
+            boxes[node] = _tree.Nodes.GetRef(node).Layout.Rect;
+            for (NodeHandle child = _tree.Nodes.GetRef(node).FirstChild; !child.IsNone; child = _tree.Nodes.GetRef(child).NextSibling)
+            {
+                Boxes(child, boxes);
+            }
         }
 
         // Each run of a delivery timed in its three stages, after the unmeasured ones; then the bytes of 1,000 runs, each counted

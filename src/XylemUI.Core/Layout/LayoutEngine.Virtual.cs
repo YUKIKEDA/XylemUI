@@ -6,8 +6,9 @@ internal static partial class LayoutEngine
 {
     // A virtualized list's box (design §3.4, "The shape of P02e", the layout `LayoutAlgorithm.Virtual`): its size as a block's, with
     // an automatic length along the axis that scrolls taken from all the rows, measured or estimated; its rows laid out across the
-    // content box, each as long as its content, and placed at the position its index has, after the gaps of the rows before it. Only
-    // the rows the list lays out are laid out; a row it keeps outside the range keeps its last box. Flutter's SliverList gives its
+    // content box (or as long across as their content asks, when that is longer and the box also scrolls across), each as long as its
+    // content, and placed at the position its index has, after the gaps of the rows before it. Only the rows the list lays out are
+    // laid out; a row it keeps outside the range keeps its last box. Flutter's SliverList gives its
     // children the cross axis as a tight constraint (rendering/sliver_list.dart line 56, sliver.dart lines 492 to 500).
     private static Size ComputeVirtual(
         UiTree tree,
@@ -71,6 +72,11 @@ internal static partial class LayoutEngine
 
         // The rows first, so that the lengths the positions add up are this layout's; then each at its position.
         float? fixedExtent = host.FixedExtent;
+
+        // A box that also scrolls across gives each row its content's length across when it is longer than the content box's, and
+        // scrolls across as far as the widest row laid out (design §3.4, "行 B4 で広げること", row B4's round 1, question 15).
+        bool crossScrolls = (horizontal ? style.OverflowY : style.OverflowX) >= Overflow.Hidden;
+        float widest = 0;
         for (NodeHandle child = firstChild; !child.IsNone; child = tree.Nodes.GetRef(child).NextSibling)
         {
             if (!host.LaysOut(child, out int index))
@@ -83,6 +89,12 @@ internal static partial class LayoutEngine
             float marginMain = horizontal ? margin.Horizontal : margin.Vertical;
             float rowCross = Math.Max(0, innerCross - marginCross);
             float rowMain = fixedExtent is { } length ? Math.Max(0, length - marginMain) : float.NaN;
+            if (crossScrolls)
+            {
+                rowCross = Math.Max(rowCross, WantedCross(tree, child, horizontal, rowMain));
+                widest = Math.Max(widest, rowCross + marginCross);
+            }
+
             LayoutInput rowInput = RowInput(horizontal, rowCross, rowMain, innerCross);
             Size laid = LayoutChild(tree, child, in rowInput, commit: true);
             host.Measured(index, (horizontal ? laid.Width : laid.Height) + marginMain);
@@ -115,10 +127,16 @@ internal static partial class LayoutEngine
             LayOutOverlay(tree, overlay, size, in style, parent.Width);
         }
 
+        if (style.IsScrollContainer)
+        {
+            LayOutPinned(tree, host, firstChild, size, in style, parent.Width);
+        }
+
         // The box's scrollable overflow is its list's end, written where the range's walk reads it: the memo, and for a box with no
         // row, which the walk takes for a leaf, the leaf's content edges.
         float end = host.ScrollableEnd();
-        (float right, float bottom) = horizontal ? (end, 0f) : (0f, end);
+        float crossEnd = crossScrolls ? (horizontal ? padding.Top + widest + padding.Bottom : padding.Left + widest + padding.Right) : 0;
+        (float right, float bottom) = horizontal ? (end, crossEnd) : (crossEnd, end);
         ref OverflowMemo memo = ref tree.OverflowOf(handle);
         memo.Right = right;
         memo.Bottom = bottom;
@@ -148,6 +166,34 @@ internal static partial class LayoutEngine
         LayOutAbsoluteChild(tree, overlay, in s, size, border, x, y);
     }
 
+    // The box's pinned children (LayoutStyle.Pinned), such as its scroll bars: positioned absolutely against the inner border edge,
+    // as a block's are (LayoutEngine.Positioned.cs), since the rows' layout skips every child that is not a row. A hidden one and its
+    // subtree get empty rectangles. Out of ComputeVirtual, which every list runs.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void LayOutPinned(UiTree tree, IVirtualHost host, NodeHandle firstChild, Size size, in LayoutStyle style, float parentWidth)
+    {
+        Edges frame = EdgeInsets.ResolveOrZero(style.Border, parentWidth);
+        for (NodeHandle child = firstChild; !child.IsNone; )
+        {
+            ref UiNode c = ref tree.Nodes.GetRef(child);
+            NodeHandle next = c.NextSibling;
+            ref readonly LayoutStyle s = ref c.Layout.Style;
+            if (s.Pinned && s.Position == Position.Absolute && !host.LaysOut(child, out _))
+            {
+                if (s.Hidden)
+                {
+                    HideSubtree(tree, child);
+                }
+                else
+                {
+                    LayOutAbsoluteChild(tree, child, in s, size, frame, PinnedStatic(frame.Left), PinnedStatic(frame.Top));
+                }
+            }
+
+            child = next;
+        }
+    }
+
     // What a row is given: its size across, fixed, and along the axis that scrolls the fixed extent's or its content's.
     private static LayoutInput RowInput(bool horizontal, float cross, float main, float innerCross)
     {
@@ -171,6 +217,24 @@ internal static partial class LayoutEngine
                 SizingMode.InherentSize,
                 RequestedAxis.Both
             );
+    }
+
+    // The length across a row's content asks for, its border box's with no margin: what the row measures to with its content's
+    // size across, and along the axis the fixed extent, when the list has one. The layout's cache keeps the measure, so that a row
+    // that did not change is not measured again.
+    private static float WantedCross(UiTree tree, NodeHandle row, bool horizontal, float main)
+    {
+        var measure = new LayoutInput(
+            horizontal ? new OptionalSize(main, float.NaN) : new OptionalSize(float.NaN, main),
+            KnownWidthIsDefinite: horizontal && !float.IsNaN(main),
+            KnownHeightIsDefinite: !horizontal && !float.IsNaN(main),
+            OptionalSize.None,
+            AvailableSize.MaxContent,
+            SizingMode.InherentSize,
+            horizontal ? RequestedAxis.Vertical : RequestedAxis.Horizontal
+        );
+        Size measured = LayoutChild(tree, row, in measure, commit: false);
+        return horizontal ? measured.Height : measured.Width;
     }
 
     // The widest of the rows laid out, measured with their content's size, margins included: the size across of a box that is given

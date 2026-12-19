@@ -15,6 +15,9 @@ internal sealed partial class UiTree
 {
     private readonly Comparison<LayoutRequest> _shallowestFirst;
     private readonly List<LayoutRequest> _deferred = [];
+
+    // The columns of the tables whose cells are in the tree (VirtualColumns), in the order they came.
+    private readonly List<VirtualColumns> _columns = [];
     private List<LayoutRequest> _layoutRoots = [];
     private List<LayoutRequest> _layoutRootsSpare = [];
     private List<NodeHandle> _paintUpdates = [];
@@ -918,7 +921,7 @@ internal sealed partial class UiTree
     /// </summary>
     internal void PublishLayoutValues()
     {
-        if (_scrollStates.Count == 0 && _layoutSizeStates.Count == 0)
+        if (_scrollStates.Count == 0 && _layoutSizeStates.Count == 0 && _columns.Count == 0)
         {
             return;
         }
@@ -952,12 +955,30 @@ internal sealed partial class UiTree
             {
                 pair.Value.NotePosition();
             }
+
+            // The widest content of the columns of a table's rows (design §13.1, "列の仮想化").
+            foreach (VirtualColumns columns in _columns)
+            {
+                columns.PublishMeasured();
+            }
         }
         finally
         {
             ReactiveRuntime.ExitBatch();
         }
     }
+
+    /// <summary>
+    /// Takes in the columns of a table whose cells are in the tree, whose widest content is written after each layout.
+    /// </summary>
+    /// <param name="columns">The columns.</param>
+    internal void AddColumns(VirtualColumns columns) => _columns.Add(columns);
+
+    /// <summary>
+    /// Lets go of the columns of a table whose scope ended.
+    /// </summary>
+    /// <param name="columns">The columns.</param>
+    internal void RemoveColumns(VirtualColumns columns) => _ = _columns.Remove(columns);
 
     // Writes the size of a laid-out node's border box to its state.
     private void PublishLayoutSize(NodeHandle node, LayoutSizeState state)
@@ -1009,7 +1030,8 @@ internal sealed partial class UiTree
 
     /// <summary>
     /// Returns the largest scroll position of a node from its last committed layout, in logical pixels: the reachable end of its
-    /// scrollable overflow less its padding box, without the scrollbars' room, and at least 0 (Taffy main's
+    /// scrollable overflow less its padding box, without the scrollbars' room, and at least 0. A vertical scrollbar's room at the left
+    /// is already before the content, in the overflow's right edge (Taffy main's
     /// <c>Layout.scroll_width</c> and <c>scroll_height</c>, design §3.4.1).
     /// </summary>
     /// <param name="node">The node.</param>
@@ -1021,8 +1043,9 @@ internal sealed partial class UiTree
         Size gutter = layout.Style.ScrollbarGutter;
         Rect rect = layout.Rect;
         Edges border = layout.Border;
+        float trailing = gutter.Width - layout.Style.ScrollbarGutterLeft;
         return new Size(
-            Math.Max(0, right + Math.Min(gutter.Width, rect.Width) - rect.Width + border.Left + border.Right),
+            Math.Max(0, right + Math.Min(trailing, rect.Width) - rect.Width + border.Left + border.Right),
             Math.Max(0, bottom + Math.Min(gutter.Height, rect.Height) - rect.Height + border.Top + border.Bottom)
         );
     }
@@ -3319,6 +3342,11 @@ internal sealed partial class UiTree
         ref UiNode n = ref Nodes.GetRef(node);
         n.Parent = default;
         n.NextSibling = default;
+        if (n.OverflowHidden && n.HasOverflowEntry)
+        {
+            NoteOverflowItemLeft(node);
+        }
+
         n.OverflowHidden = false;
         Actions.LinkChanged(node);
     }

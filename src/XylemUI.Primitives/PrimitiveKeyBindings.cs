@@ -75,6 +75,16 @@ public static class PrimitiveKeyBindings
     public const string SegmentedButtonContext = "SegmentedButton";
 
     /// <summary>
+    /// The context of a command bar's node, which holds its items in a row.
+    /// </summary>
+    public const string CommandBarContext = "CommandBar";
+
+    /// <summary>
+    /// The context of a vertical command bar's node, which holds its items in a column.
+    /// </summary>
+    public const string VerticalCommandBarContext = "VerticalCommandBar";
+
+    /// <summary>
     /// The context of a slider's node.
     /// </summary>
     public const string SliderContext = "Slider";
@@ -181,6 +191,12 @@ public static class PrimitiveKeyBindings
     public const string SplitterContext = "Splitter";
 
     /// <summary>
+    /// The context of a navigation view's list of items: the main list, the list at the pane's foot, and the list of a flyout of
+    /// children (design §13.1, "The navigation group", "Keys").
+    /// </summary>
+    public const string NavigationViewContext = "NavigationView";
+
+    /// <summary>
     /// Adds the default rows of the parts.
     /// </summary>
     /// <param name="keymap">The keymap.</param>
@@ -238,6 +254,22 @@ public static class PrimitiveKeyBindings
         AddTabs(keymap);
         AddSplitter(keymap);
         AddPageStack(keymap);
+        AddNavigationView(keymap);
+    }
+
+    // The rows of a navigation view's list (design §13.1, "The navigation group", "Keys"): up and down move the focus alone and stop
+    // at the ends (WinUI's FocusNextDownItem and FocusNextUpItem, NavigationView.cpp lines 3282 to 3287), Home and End go to the ends
+    // (lines 3274 to 3281), and Enter and Space invoke the item (lines 3260 to 3272). Alt+Space and the keys with Shift have no row:
+    // they go on to the ancestors.
+    private static void AddNavigationView(Keymap keymap)
+    {
+        const string List = NavigationViewContext;
+        _ = keymap.Bind("up", new NavigationViewActions.FocusPrevious(), List);
+        _ = keymap.Bind("down", new NavigationViewActions.FocusNext(), List);
+        _ = keymap.Bind("home", new NavigationViewActions.FocusFirst(), List);
+        _ = keymap.Bind("end", new NavigationViewActions.FocusLast(), List);
+        _ = keymap.Bind("enter", new NavigationViewActions.Invoke(), List);
+        _ = keymap.Bind("space", new NavigationViewActions.Invoke(), List);
     }
 
     // The rows of a page stack (design §13.1, "The page stack", "Keys"): Alt+Left and the browser's back key go back, as zed's pane
@@ -508,6 +540,10 @@ public static class PrimitiveKeyBindings
         _ = keymap.Bind("up", new SegmentedButtonActions.Previous(), SegmentedButtonContext);
         _ = keymap.Bind("right", new SegmentedButtonActions.Next(), SegmentedButtonContext);
         _ = keymap.Bind("down", new SegmentedButtonActions.Next(), SegmentedButtonContext);
+        _ = keymap.Bind("left", new CommandBarActions.Previous(), CommandBarContext);
+        _ = keymap.Bind("right", new CommandBarActions.Next(), CommandBarContext);
+        _ = keymap.Bind("up", new CommandBarActions.Previous(), VerticalCommandBarContext);
+        _ = keymap.Bind("down", new CommandBarActions.Next(), VerticalCommandBarContext);
     }
 
     // The rows of design §7's table for the text field (design §4.9, the table of the field's keys).

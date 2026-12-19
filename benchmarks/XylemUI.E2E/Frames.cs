@@ -20,7 +20,15 @@ namespace XylemUI.E2E;
 // draws them moved with no layout (layout_ms is the pass that finds nothing to do).
 // --list virtual and --list for (with --tree, row P02e) put a box over 10,000 rows 20 high in place of the boxes, made with
 // VirtualFor or with For, and scroll it 7 px each frame: layout_ms is the materialization stage with its layout passes. --list sticky
-// (row B4) is the virtualized list in groups of 100 whose headers stay at the viewport's start.
+// (row B4) is the virtualized list in groups of 100 whose headers stay at the viewport's start. --bars (row B10, design §13.1, "The
+// scroll group", "Measures" 2) puts the Fluent scroll bars that always show, expanded with the track and the arrows, on the scroll
+// container of --scroll or on the list's box, dark: the frame draws them and moves the thumb with the position. Every 60 frames the
+// scene hides the bars from the layout or shows them again, and build_ms_bars and build_ms_no_bars split the draw stage's frames
+// by it, the two frames after each change left out: the two forms alternate in one process. --avatars N (with --tree, row B11,
+// design §13.1, "そのほかの組") draws N Fluent avatars of size 32 at row R11's places, standing still, whose ring moves all the
+// time (the activity changes between Active and Unset every 30 frames); every 60 frames the scene shows the same avatars with no
+// activity and so no ring in their place, or back, and build_ms_halos, build_ms_no_halos, cpu_frame_ms_halos, and
+// cpu_frame_ms_no_halos split the frames by it, the two frames after each change left out (TreeScene.ToggleAvatars).
 // With --tree the scene draws in a window of the Windows host, through its window core (row PL1, Scene's `hosted`), on a thread in
 // COM's single-threaded apartment (StaThread); the frames stay run by this callback. Its report adds host, presents (the target's
 // presents, the first frame's and the resizes' included), frames_not_presented (frames, the warm ones included, whose RunFrame
@@ -54,6 +62,8 @@ internal static class Frames
         bool noText = false,
         bool hover = false,
         bool scroll = false,
+        bool bars = false,
+        int avatars = 0,
         string list = "",
         int resizes = 0,
         int resizesLate = 0,
@@ -75,9 +85,11 @@ internal static class Frames
             Win32MessageLoop.SetFrameClock(scene.Renderer.FrameLatencyWaitableObject, scene.Renderer.TryReadLastRefresh, scene.Renderer.RefreshRate);
         }
 
-        using TreeScene? treeScene = tree ? new TreeScene(scene, noText, hover, scroll, list) : null;
+        using TreeScene? treeScene = tree ? new TreeScene(scene, noText, hover, scroll, list, bars, avatars) : null;
         HostResize? hostResize = wmSize && treeScene is not null ? new HostResize(scene, treeScene.Target, resizes + resizesLate) : null;
         var layout = new List<double>(frames);
+        var barsPhase = new List<int>(frames);
+        var avatarPhase = new List<int>(frames);
         var input = new List<double>(frames);
         var accessibility = new List<double>(frames);
         scene.Renderer.StartMeasuringFrames();
@@ -154,6 +166,8 @@ internal static class Frames
             if (treeScene is not null)
             {
                 layout.Add(treeScene.Update(frame));
+                barsPhase.Add(treeScene.BarsPhase);
+                avatarPhase.Add(treeScene.AvatarPhase);
                 input.Add(treeScene.InputMilliseconds);
 
                 // The accessibility stage, timed apart and before t0: build_ms and cpu_frame_ms keep what they timed on main's
@@ -283,7 +297,9 @@ internal static class Frames
         report.Text("text", noText ? "no" : "yes");
         report.Text("hover", hover ? "yes" : "no");
         report.Text("scroll", scroll ? "yes" : "no");
+        report.Text("bars", bars ? "yes" : "no");
         report.Text("list", list.Length > 0 ? list : "none");
+        report.Number("avatars", avatars);
         report.Number("nested", nested);
         report.Number("layers", scene.Renderer.LayerCount);
         report.Number("layer_bytes", scene.Renderer.LayerBytes);
@@ -298,6 +314,20 @@ internal static class Frames
         }
 
         report.Series("build_ms", [.. build.Skip(Warm)]);
+        if (bars)
+        {
+            report.Series("build_ms_bars", [.. build.Where((_, i) => i >= Warm && barsPhase[i] == 1)]);
+            report.Series("build_ms_no_bars", [.. build.Where((_, i) => i >= Warm && barsPhase[i] == 2)]);
+        }
+
+        if (avatars > 0)
+        {
+            report.Series("build_ms_halos", [.. build.Where((_, i) => i >= Warm && avatarPhase[i] == 1)]);
+            report.Series("build_ms_no_halos", [.. build.Where((_, i) => i >= Warm && avatarPhase[i] == 2)]);
+            report.Series("cpu_frame_ms_halos", [.. cpu.Where((_, i) => i >= Warm && avatarPhase[i] == 1)]);
+            report.Series("cpu_frame_ms_no_halos", [.. cpu.Where((_, i) => i >= Warm && avatarPhase[i] == 2)]);
+        }
+
         if (tree)
         {
             report.Series("layout_ms", [.. layout.Skip(Warm)]);

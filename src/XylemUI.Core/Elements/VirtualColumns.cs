@@ -1,0 +1,358 @@
+namespace XylemUI;
+
+/// <summary>
+/// The columns of a table whose rows a vertical virtualized list makes (design §13.1, "The list and data group", decided in the
+/// owner's answers to the questions of PR #1393): the table writes each column's width in logical pixels, and the columns find
+/// once, from the list's position across and its viewport, the range of columns each row makes cells for, the visible ones and
+/// those within the list's <see cref="VirtualOptions.CacheExtent"/> before and after them. Each row's cells (<see
+/// cref="ElementExtensions.VirtualCells"/>), and a header row outside the list's box, read that range, as the cells of Avalonia's
+/// TreeDataGrid read the table's columns. After each layout the columns also give, for each column, the widest content of the cells
+/// made in it, for a width that fits its content.
+/// </summary>
+public sealed class VirtualColumns
+{
+    private readonly VirtualListState _list;
+    private readonly Signal<IndexRange> _range = Signal.Create(default(IndexRange));
+
+    // Written when a width changes, so that the readers of the positions run again; and when the widest content of a column changes.
+    private readonly Signal<int> _widthVersion = Signal.Create(0);
+    private readonly Signal<int> _measureVersion = Signal.Create(0);
+    private readonly List<CellsHost> _hosts = [];
+    private float[] _widths = [];
+
+    // The widths' cumulative sums, a Fenwick tree from index 1, in doubles so that the changes of one width add up with no drift that
+    // shows.
+    private double[] _sums = [0];
+    private float[] _measured = [];
+    private float[] _measuring = [];
+    private int _count;
+    private bool _measureStale;
+    private UiTree? _tree;
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="VirtualColumns"/> class with no column, for the rows of a list. The range follows
+    /// the list's scroll state in an effect of the current scope; the columns stop with the scope.
+    /// </summary>
+    /// <param name="list">The state of the vertical list whose box scrolls across the rows (<see cref="VirtualOptions.Axis"/>).</param>
+    /// <exception cref="InvalidOperationException">There is no current scope.</exception>
+    [UiThreadOnly]
+    public VirtualColumns(VirtualListState list)
+    {
+        ArgumentNullException.ThrowIfNull(list);
+        if (Scope.CurrentRef.IsNone)
+        {
+            throw new InvalidOperationException("Columns are made inside a scope, which owns them; there is no current scope.");
+        }
+
+        _list = list;
+        _ = Effect.Create(FindRange);
+        Scope.OnCleanup(Detach);
+    }
+
+    /// <summary>
+    /// Gets the number of columns.
+    /// </summary>
+    public int Count
+    {
+        get
+        {
+            _ = _widthVersion.Get();
+            return _count;
+        }
+    }
+
+    /// <summary>
+    /// Gets the columns whose cells the rows make: those that show in the list's viewport across, and those within the list's
+    /// <see cref="VirtualOptions.CacheExtent"/> before and after it. A position across that keeps the same columns writes nothing.
+    /// </summary>
+    public IReadOnlySignal<IndexRange> Range => _range;
+
+    /// <summary>
+    /// Gets the sum of the widths: the width a row of cells asks for.
+    /// </summary>
+    public float TotalWidth
+    {
+        get
+        {
+            _ = _widthVersion.Get();
+            return TotalValue;
+        }
+    }
+
+    /// <summary>
+    /// Gets the number of columns, read by the layout, which tracks no signal.
+    /// </summary>
+    internal int CountValue => _count;
+
+    /// <summary>
+    /// Gets the sum of the widths, read by the layout, which tracks no signal.
+    /// </summary>
+    internal float TotalValue => _count == 0 ? 0 : (float)Prefix(_count);
+
+    /// <summary>
+    /// Replaces every column with one of each width given.
+    /// </summary>
+    /// <param name="widths">The widths, in logical pixels.</param>
+    /// <exception cref="ArgumentOutOfRangeException">A width is negative or not a finite number.</exception>
+    [UiThreadOnly]
+    public void SetWidths(ReadOnlySpan<float> widths)
+    {
+        foreach (float width in widths)
+        {
+            CheckWidth(width);
+        }
+
+        if (_widths.Length < widths.Length)
+        {
+            _widths = new float[widths.Length];
+            _sums = new double[widths.Length + 1];
+            _measured = new float[widths.Length];
+            _measuring = new float[widths.Length];
+        }
+
+        _count = widths.Length;
+        widths.CopyTo(_widths);
+        Array.Clear(_sums);
+        for (int i = 1; i <= _count; i++)
+        {
+            _sums[i] += _widths[i - 1];
+            int parent = i + (i & -i);
+            if (parent <= _count)
+            {
+                _sums[parent] += _sums[i];
+            }
+        }
+
+        Array.Fill(_measured, float.NaN, 0, _count);
+        _measureStale = true;
+        WidthsChanged();
+    }
+
+    /// <summary>
+    /// Sets the width of one column: a drag of its header's edge, one call a frame.
+    /// </summary>
+    /// <param name="index">The column's index.</param>
+    /// <param name="width">The width, in logical pixels.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="index"/> is not a column's index, or the width is negative or not a
+    /// finite number.</exception>
+    [UiThreadOnly]
+    public void SetWidth(int index, float width)
+    {
+        CheckIndex(index, _count - 1);
+        CheckWidth(width);
+        double delta = (double)width - _widths[index];
+        if (delta == 0)
+        {
+            return;
+        }
+
+        _widths[index] = width;
+        for (int i = index + 1; i <= _count; i += i & -i)
+        {
+            _sums[i] += delta;
+        }
+
+        WidthsChanged();
+    }
+
+    /// <summary>
+    /// Returns the width of a column.
+    /// </summary>
+    /// <param name="index">The column's index.</param>
+    /// <returns>The width, in logical pixels.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="index"/> is not a column's index.</exception>
+    public float WidthOf(int index)
+    {
+        _ = _widthVersion.Get();
+        CheckIndex(index, _count - 1);
+        return _widths[index];
+    }
+
+    /// <summary>
+    /// Returns where a column starts in a row: the sum of the widths of the columns before it.
+    /// </summary>
+    /// <param name="index">The column's index, from 0 to the number of columns; the number gives the end of the last column.</param>
+    /// <returns>The position, in logical pixels.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="index"/> is out of that range.</exception>
+    public float PositionOf(int index)
+    {
+        _ = _widthVersion.Get();
+        CheckIndex(index, _count);
+        return (float)Prefix(index);
+    }
+
+    /// <summary>
+    /// Returns the widest content of the cells made in a column, margins included, as the last layout measured them with their
+    /// content's width: a column whose width fits its content measures only the cells made, which a virtualized table has (design
+    /// §13.1, "列の仮想化"). A reader runs again when the value changes.
+    /// </summary>
+    /// <param name="index">The column's index.</param>
+    /// <returns>The width, in logical pixels; not a number (<see cref="float.NaN"/>) when no cell of the column is made.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="index"/> is not a column's index.</exception>
+    public float MeasuredWidth(int index)
+    {
+        _ = _measureVersion.Get();
+        _ = _widthVersion.Get();
+        CheckIndex(index, _count - 1);
+        return _measured[index];
+    }
+
+    /// <summary>
+    /// Returns the width of a column, read by the layout.
+    /// </summary>
+    /// <param name="index">The column's index.</param>
+    /// <returns>The width.</returns>
+    internal float WidthValue(int index) => _widths[index];
+
+    /// <summary>
+    /// Returns where a column starts, read by the layout.
+    /// </summary>
+    /// <param name="index">The column's index, from 0 to the number of columns.</param>
+    /// <returns>The position.</returns>
+    internal float PositionValue(int index) => (float)Prefix(index);
+
+    /// <summary>
+    /// Takes in the cells of a row, whose layout reads the widths and whose cells' content the columns measure.
+    /// </summary>
+    /// <param name="host">The row's cells.</param>
+    /// <exception cref="InvalidOperationException">The columns' cells are in another tree.</exception>
+    internal void Add(CellsHost host)
+    {
+        if (_tree is null)
+        {
+            _tree = host.Tree;
+            _tree.AddColumns(this);
+        }
+        else if (_tree != host.Tree)
+        {
+            throw new InvalidOperationException("The cells of the columns are in the tree of their first row.");
+        }
+
+        _hosts.Add(host);
+    }
+
+    /// <summary>
+    /// Lets go of the cells of a row whose scope ended.
+    /// </summary>
+    /// <param name="host">The row's cells.</param>
+    internal void Remove(CellsHost host)
+    {
+        _ = _hosts.Remove(host);
+        _measureStale = true;
+    }
+
+    /// <summary>
+    /// Notes that a row measured its cells again.
+    /// </summary>
+    internal void Measured() => _measureStale = true;
+
+    /// <summary>
+    /// Writes the widest content of each column, in the batch after the layout pass (design §3.4.1, "layout が出す値を Signal に書く時"),
+    /// when a row measured its cells or left.
+    /// </summary>
+    internal void PublishMeasured()
+    {
+        if (!_measureStale)
+        {
+            return;
+        }
+
+        _measureStale = false;
+        Array.Fill(_measuring, float.NaN, 0, _count);
+        foreach (CellsHost host in _hosts)
+        {
+            host.AddMeasured(_measuring, _count);
+        }
+
+        if (!_measuring.AsSpan(0, _count).SequenceEqual(_measured.AsSpan(0, _count)))
+        {
+            (_measured, _measuring) = (_measuring, _measured);
+            _measureVersion.Set(_measureVersion.Peek() + 1);
+        }
+    }
+
+    // The columns from the list's position across, less the cache, to the end of its viewport, plus the cache.
+    private void FindRange()
+    {
+        _ = _widthVersion.Get();
+        float offset = _list.Scroll.Offset.Get().X;
+        float viewport = _list.Scroll.Viewport.Get().Width;
+        float cache = _list.CacheExtent.Get();
+        IndexRange range = _count == 0 ? default : new IndexRange(IndexAt(offset - cache), IndexAt(offset + viewport + cache) + 1);
+        if (range != _range.Peek())
+        {
+            _range.Set(range);
+        }
+    }
+
+    // The last column that starts at or before the position, from 0 to the last; the Fenwick tree's descent.
+    private int IndexAt(float position)
+    {
+        int index = 0;
+        double left = position;
+        for (int step = HighestBit(_count); step > 0; step >>= 1)
+        {
+            int next = index + step;
+            if (next <= _count && _sums[next] <= left)
+            {
+                index = next;
+                left -= _sums[next];
+            }
+        }
+
+        return Math.Clamp(index, 0, _count - 1);
+    }
+
+    private double Prefix(int index)
+    {
+        double sum = 0;
+        for (int i = index; i > 0; i -= i & -i)
+        {
+            sum += _sums[i];
+        }
+
+        return sum;
+    }
+
+    // The rows lay their cells out again with the new widths, and the range follows them.
+    private void WidthsChanged()
+    {
+        ReactiveRuntime.EnterBatch();
+        try
+        {
+            _widthVersion.Set(_widthVersion.Peek() + 1);
+            foreach (CellsHost host in _hosts)
+            {
+                host.WidthsChanged();
+            }
+        }
+        finally
+        {
+            ReactiveRuntime.ExitBatch();
+        }
+    }
+
+    private void Detach()
+    {
+        _tree?.RemoveColumns(this);
+        _tree = null;
+    }
+
+    private static int HighestBit(int value) => value == 0 ? 0 : 1 << System.Numerics.BitOperations.Log2((uint)value);
+
+    private static void CheckIndex(int index, int last)
+    {
+        if ((uint)index > (uint)last)
+        {
+            throw new ArgumentOutOfRangeException(nameof(index), index, $"The index is from 0 to {last}.");
+        }
+    }
+
+    private static void CheckWidth(float width)
+    {
+        if (!float.IsFinite(width) || width < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(width), width, "A width is a finite number at or above 0.");
+        }
+    }
+}

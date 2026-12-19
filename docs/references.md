@@ -59,7 +59,7 @@
 | Leptos の graph         | [leptos `reactive`](https://github.com/leptos-rs/leptos/tree/main/reactive)                                                                 |
 | macOS の Obj-C 呼び出し | [Avalonia `Avalonia.Native`](https://github.com/AvaloniaUI/Avalonia/tree/master/native/Avalonia.Native)（ネイティブ側の境界の切り方の参考） |
 | Fluent 2 のトークン（TH1） | [fluentui `packages/tokens/src`](https://github.com/microsoft/fluentui/tree/1f59fc2121f828b57713915f6aa035b4e77c7d47/packages/tokens/src)（コミット `1f59fc2`、2026-10-30。`global/`・`alias/`・`utils/`。設計書 §13.2「トークンの元」） |
-| Fluent v9 の部品の style（行 B3 のテーマ） | [fluentui `packages/react-components`](https://github.com/microsoft/fluentui/tree/f9720c35ba893c9630f4c0389d07dc6d6fd6068d/packages/react-components)（コミット `f9720c3`、2026-11-12。`react-tabs`・`react-accordion`・`react-card`・`react-divider`・`react-table` の `TableResizeHandle`・`react-motion-components-preview` の `Collapse`。トークンは上の `1f59fc2` で読む） |
+| Fluent v9 の部品の style（行 B3 のテーマ） | [fluentui `packages/react-components`](https://github.com/microsoft/fluentui/tree/f9720c35ba893c9630f4c0389d07dc6d6fd6068d/packages/react-components)（コミット `f9720c3`、2026-11-12。`react-tabs`・`react-accordion`・`react-card`・`react-label`・`react-divider`・`react-table` の `TableResizeHandle`・`react-motion-components-preview` の `Collapse`。トークンは上の `1f59fc2` で読む） |
 
 ## ローカル clone（任意）
 

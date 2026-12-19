@@ -418,7 +418,7 @@ public sealed partial class AccessibilityTests
     ///
     /// Expected:
     /// - The list's last child is another node in each of the 1,000 measured frames, and each stage allocates exactly one node and
-    ///   its name: 280 + 40 = 320 bytes.
+    ///   its name: 288 + 40 = 328 bytes (the node holds the update's QueuedWhole and PartHead, row Q23).
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -452,6 +452,11 @@ public sealed partial class AccessibilityTests
                 LayoutEngine.RunLayoutPass(tree);
             }
 
+            if (i == 0)
+            {
+                PerformanceAssert.EndBackgroundGc();
+            }
+
             long before = GC.GetAllocatedBytesForCurrentThread();
             tree.UpdateAccessibility();
             long after = GC.GetAllocatedBytesForCurrentThread();
@@ -467,7 +472,7 @@ public sealed partial class AccessibilityTests
         var folded = new StringBuilder("row 37");
         long name = Allocated(folded.ToString);
 
-        Assert.Equal((1_000, 280L, 40L, 320L, 320L), (swaps, node, name, bytes.Min(), bytes.Max()));
+        Assert.Equal((1_000, 288L, 40L, 328L, 328L), (swaps, node, name, bytes.Min(), bytes.Max()));
     }
 
     /// <summary>
@@ -538,6 +543,7 @@ public sealed partial class AccessibilityTests
     private static long Allocated(Func<object> make)
     {
         _ = make();
+        PerformanceAssert.EndBackgroundGc();
         long before = GC.GetAllocatedBytesForCurrentThread();
         object made = make();
         long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
