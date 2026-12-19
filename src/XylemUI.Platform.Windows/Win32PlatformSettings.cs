@@ -4,12 +4,13 @@ using static TerraFX.Interop.Windows.Windows;
 namespace XylemUI.Platform.Windows;
 
 /// <summary>
-/// The OS's settings of the Windows host (design §6.0, "OS settings"): one object of the app tier. It reads whether Windows asks for
-/// less motion, the settings a text field draws with, the user's preferred UI languages, whether the short time format is in 24-hour
-/// form, the OS's appearance, the key repeat, and how long a notification shows when it is made, and again on each <c>WM_SETTINGCHANGE</c>, <c>WM_SYSCOLORCHANGE</c>, or
-/// <c>WM_DWMCOLORIZATIONCOLORCHANGED</c> a window of the host receives (<see cref="ReadAgain"/>). Windows sends no such message when
-/// "Always show scrollbars" changes (the owner's check on PR #1314), so the settings also read again when <c>UISettings</c>' event
-/// <c>AutoHideScrollBarsChanged</c> comes (<see cref="Win32AutoHideScrollBarsWatch"/>), until they are disposed.
+/// The OS's settings of the Windows host (design §6.0, "OS settings"): one object of the app tier. It reads whether Windows asks
+/// for less motion, the settings a text field draws with, the user's preferred UI languages, whether the short time format is in
+/// 24-hour form, the OS's appearance, the key repeat, and how long a notification shows when it is made, and again on each
+/// <c>WM_SETTINGCHANGE</c>, <c>WM_SYSCOLORCHANGE</c>, or <c>WM_DWMCOLORIZATIONCOLORCHANGED</c> a window of the host receives (<see
+/// cref="ReadAgain"/>). Windows sends no such message when "Always show scrollbars" changes (the owner's check on PR #1314), so the
+/// settings also read again when <c>UISettings</c>' event <c>AutoHideScrollBarsChanged</c> comes (<see
+/// cref="Win32AutoHideScrollBarsWatch"/>), until they are disposed.
 /// </summary>
 /// <remarks>
 /// The loop's message-only windows cannot receive these messages: a message-only window receives no broadcast message (Microsoft's
