@@ -71,11 +71,30 @@ public sealed partial class UiaTests
                 // Every focus event UIA reports, in order, with its element's runtime ID: a focus on the window while a page leaves
                 // would be one too.
                 using var events = new BlockingCollection<(string Name, string Id)>();
+
+                // What UIA reported, for the message of a failure: each event's element and the steps, in ms from the start.
+                var log = new ConcurrentQueue<string>();
+                var clock = System.Diagnostics.Stopwatch.StartNew();
+                void Note(string line) => log.Enqueue($"{clock.Elapsed.TotalMilliseconds:F1} ms {line}");
                 var onFocus = new AutomationFocusChangedEventHandler(
                     (sender, _) =>
-                        events.Add(
-                            sender is AutomationElement element ? (element.Current.Name, string.Join(".", element.GetRuntimeId())) : ("?", "?")
-                        )
+                    {
+                        (string Name, string Id) focus = ("?", "?");
+                        if (sender is AutomationElement element)
+                        {
+                            AutomationElement.AutomationElementInformation current = element.Current;
+                            focus = (current.Name, string.Join(".", element.GetRuntimeId()));
+                            Note(
+                                $"focus event: {focus.Name} | id {focus.Id} | {current.ControlType.ProgrammaticName} | framework {current.FrameworkId} | class {current.ClassName} | hwnd {current.NativeWindowHandle}"
+                            );
+                        }
+                        else
+                        {
+                            Note("focus event on no element");
+                        }
+
+                        events.Add(focus);
+                    }
                 );
 
                 // The element UIA reported the focus on last, and the first focus change from it after a step; none within 4 s, as
@@ -89,6 +108,7 @@ public sealed partial class UiaTests
                     {
                         if (focus.Id != focusedId)
                         {
+                            Note($"taken as a change from {focusedId}: {focus.Name}");
                             focusedId = focus.Id;
                             return focus.Name;
                         }
@@ -101,6 +121,7 @@ public sealed partial class UiaTests
                 // focus, and on the first one the window takes the system's focus and UIA reports it before the button.
                 string FocusByUia(string name)
                 {
+                    Note("SetFocus " + name);
                     Find(name).SetFocus();
                     string landed = FirstChange();
                     while (landed == "UIA page stack")
@@ -128,6 +149,7 @@ public sealed partial class UiaTests
                     string onNext = ReadByUia(() => FocusByUia("Next"));
                     var pushed = ReadByUia(() =>
                     {
+                        Note("Invoke Next");
                         Invoke("Next");
                         string landed = FirstChange();
 
@@ -146,6 +168,7 @@ public sealed partial class UiaTests
                     string onBackButton = ReadByUia(() => FocusByUia("戻る"));
                     string onBack = ReadByUia(() =>
                     {
+                        Note("Invoke 戻る");
                         Invoke("戻る");
                         return FirstChange();
                     });
@@ -161,9 +184,10 @@ public sealed partial class UiaTests
                     Assert.StartsWith("Button 戻る | Enabled:False", first[0], StringComparison.Ordinal);
                     Assert.StartsWith("Button Button of page 1 | Enabled:True", first[1], StringComparison.Ordinal);
                     Assert.StartsWith("Button Next | Enabled:True", first[2], StringComparison.Ordinal);
-                    Assert.Equal(
-                        ("Next", "Button of page 2", string.Empty, true, "戻る", "Next"),
-                        (onNext, pushed.Landed, pushed.Later, pushed.BackEnabled, onBackButton, onBack)
+                    var read = (onNext, pushed.Landed, pushed.Later, pushed.BackEnabled, onBackButton, onBack);
+                    Assert.True(
+                        read == ("Next", "Button of page 2", string.Empty, true, "戻る", "Next"),
+                        $"Read {read}; what UIA reported:{Environment.NewLine}{string.Join(Environment.NewLine, log)}"
                     );
                 }
                 finally
