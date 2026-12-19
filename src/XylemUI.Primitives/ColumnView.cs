@@ -45,6 +45,14 @@ public sealed record ColumnViewOptions<T>
     /// path's nodes.
     /// </summary>
     public Func<IReadOnlySignal<T>, Element>? Preview { get; init; }
+
+    /// <summary>
+    /// Gets when the view's scroll bars show, how thick they are, and what draws them (design §13.1, "The parts that take scroll
+    /// bars"); <see langword="null"/> for the defaults, which follow the OS and draw nothing. The view puts a horizontal bar over its
+    /// box that scrolls across, and passes the same options to each column's list box for its vertical bar; a theme passes its own,
+    /// such as Fluent's.
+    /// </summary>
+    public ScrollBarOptions? ScrollBars { get; init; }
 }
 
 /// <content>
@@ -59,7 +67,8 @@ public static partial class Primitive
     /// (<see cref="ListBox{T, TKey}(IReadOnlySignal{IReadOnlyList{T}}, Func{T, TKey}, SelectionModel{TKey}, Func{ListRowLook{T}, Element}, ListBoxOptions{T, TKey}?)"/>)
     /// whose selected row is the path's node: moving in a column selects the node reached and shows
     /// its children after it, the left arrow moves to the parent in the column before and the right arrow to the first child in the
-    /// column after (<see cref="ColumnViewActions"/>). Typing finds a node in the focused column. Tab stops once in the view, in the
+    /// column after (<see cref="ColumnViewActions"/>). The box that scrolls across has a horizontal scroll bar, and each column a
+    /// vertical one, as <see cref="ColumnViewOptions{T}.ScrollBars"/> says. Typing finds a node in the focused column. Tab stops once in the view, in the
     /// column focused last, or, with none, in the column of the path's last node. Assistive technology reads a tree whose items have
     /// their level, their place and count among their siblings, and whether they are open. The view has no look of its own.
     /// </summary>
@@ -75,7 +84,7 @@ public static partial class Primitive
     /// <param name="textOf">The text of an item, which typing finds it by; it returns a text the item keeps.</param>
     /// <param name="row">Makes the look of a row: its level is its column's number from 1, and it is open while its node is on the
     /// path and has children. The row is the node it returns, which the view makes take the focus.</param>
-    /// <param name="options">The width of the columns; the defaults when <see langword="null"/>.</param>
+    /// <param name="options">The width of the columns, the preview, and the scroll bars; the defaults when <see langword="null"/>.</param>
     /// <returns>The view's box.</returns>
     /// <exception cref="InvalidOperationException">No window's root function is running, or there is no current scope.</exception>
     public static Element ColumnView<T, TKey>(
@@ -156,6 +165,9 @@ public static partial class Primitive
         private int _focusedColumn = -1;
         private bool _reveal;
 
+        // The scroll bars of the view's box and of each column.
+        private ScrollBarOptions? Bars => options.ScrollBars;
+
         public Element Build()
         {
             _ = Effect.Create(Follow);
@@ -163,6 +175,7 @@ public static partial class Primitive
                 .Overflow(Overflow.Scroll, Overflow.Visible)
                 .ScrollState(_scroll)
                 .For(_columns, static c => c.Id, MakeColumn)
+                .ScrollBars(options.ScrollBars)
                 .OnActionsOf<ColumnViewAction>(Act);
             box.Tree!.SetPartAccessibility(box.Node, Roles.Tree);
             _ = Effect.Create(Reveal);
@@ -551,7 +564,12 @@ public static partial class Primitive
                     view._key,
                     new SelectionModel<TKey>(SelectionMode.Single),
                     static _ => default,
-                    new ListBoxOptions<T, TKey> { TextOf = view._textOf, RubberBand = false }
+                    new ListBoxOptions<T, TKey>
+                    {
+                        TextOf = view._textOf,
+                        RubberBand = false,
+                        ScrollBars = view.Bars,
+                    }
                 )
             {
                 _view = view;
