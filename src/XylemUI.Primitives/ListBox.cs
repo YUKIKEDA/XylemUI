@@ -310,8 +310,7 @@ public static partial class Primitive
 
         public Element Build()
         {
-            bool horizontal = _settings.Orientation == SemanticsOrientation.Horizontal;
-            Element box = horizontal ? Box().Overflow(Overflow.Scroll, Overflow.Visible) : Box().Overflow(Overflow.Visible, Overflow.Scroll);
+            Element box = MakeBox();
             (_tree, _box) = (box.Tree!, box.Node);
             _ = Effect.Create(ItemsChanged);
             Fill(box, _list);
@@ -338,6 +337,12 @@ public static partial class Primitive
                 .On(PointerEventKind.Click, EventPhase.Bubble, Click)
                 .OnTextInput(EventPhase.Bubble, Typed);
         }
+
+        // The box of the rows, which scrolls along the list; a table's scrolls across too.
+        protected virtual Element MakeBox() =>
+            _settings.Orientation == SemanticsOrientation.Horizontal
+                ? Box().Overflow(Overflow.Scroll, Overflow.Visible)
+                : Box().Overflow(Overflow.Visible, Overflow.Scroll);
 
         // The list's role: a list box that tells whether many items or one at least are selected, or, for a list that selects
         // nothing, a list (design §13.1, the table of the roles).

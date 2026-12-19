@@ -28,19 +28,22 @@ public sealed record AvatarOptions
     /// <summary>
     /// Gets the width and the height, one of Fluent's 14 sizes: 16, 20, 24, 28, 32, 36, 40, 48, 56, 64, 72, 96, 120, and 128;
     /// <see langword="null"/> for not given: 32 alone, the persona's size's in <see cref="Fluent.Persona"/>. A size given here wins
-    /// over the persona's, as Fluent's avatar props win over the default props its persona gives (usePersona.ts lines 43 to 52).
+    /// over the persona's, as Fluent's avatar props win over the default props its persona gives (usePersona.ts lines 43 to 52). In
+    /// <see cref="Fluent.AvatarGroup"/> it is not given: the group's size is every person's.
     /// </summary>
     public int? Size { get; init; }
 
     /// <summary>
-    /// Gets the shape.
+    /// Gets the shape; in <see cref="Fluent.AvatarGroup"/>, always <see cref="AvatarShape.Circular"/>.
     /// </summary>
     public AvatarShape Shape { get; init; }
 
     /// <summary>
-    /// Gets the color of the initials or the icon and of the face behind them.
+    /// Gets the color of the initials or the icon and of the face behind them; <see langword="null"/> for not given:
+    /// <see cref="AvatarColor.Neutral"/> alone, <see cref="AvatarColor.Colorful"/> in <see cref="Fluent.AvatarGroup"/>, as Fluent's
+    /// group items default to colorful (useAvatarGroupItem.ts line 42).
     /// </summary>
-    public AvatarColor Color { get; init; }
+    public AvatarColor? Color { get; init; }
 
     /// <summary>
     /// Gets the text <see cref="AvatarColor.Colorful"/> chooses its color from in place of <see cref="Name"/>, such as an ID that

@@ -16,6 +16,7 @@
     <Project Path="samples/PageStack/PageStack.csproj" />
     <Project Path="samples/Status/Status.csproj" />
     <Project Path="samples/Containers/Containers.csproj" />
+    <Project Path="samples/People/People.csproj" />
     <Project Path="samples/Commands/Commands.csproj" />
     <Project Path="samples/Columns/Columns.csproj" />
     <Project Path="samples/Navigation/Navigation.csproj" />

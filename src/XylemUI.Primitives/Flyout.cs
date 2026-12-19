@@ -229,7 +229,9 @@ public static partial class Primitive
 
     // A flyout's popup: the content in a box that is the dialog's root (its role, its name from its title or else from namedBy, its
     // description, its row's Enter), in a popup that takes the press outside it (design §13.1, "Closing": Avalonia's flyout passes
-    // no press on, Popup.cs line 101). Esc closes it whatever its row holds, as the table of "Closing" says.
+    // no press on, Popup.cs line 101). Esc closes it whatever its row holds, as the table of "Closing" says. With no title and no
+    // name in namedBy, the box is named by the label's string of the window's locale, the primitives' "Dialog" when there is no
+    // label; the dress, when given, takes the box once it is made, for a theme's look (an overflow list's surface).
     private static PopupBlock OpenFlyout(
         UiTree tree,
         NodeHandle anchor,
@@ -238,7 +240,9 @@ public static partial class Primitive
         Func<Element> content,
         PopupPlacement placement,
         ShowMotion? motion,
-        bool transient = false
+        bool transient = false,
+        Func<PrimitiveStrings, string>? label = null,
+        Action<Element>? dress = null
     )
     {
         // The strings of the window's locale, read where the flyout is declared (design §2.13).
@@ -269,8 +273,14 @@ public static partial class Primitive
                 root.Attach(surface.Node);
                 NodeHandle node = surface.Node;
                 _ = Effect.Create(() =>
-                    tree.SetPartAccessibility(node, new AccessibilityInfo { Role = SemanticsRole.Dialog, Name = strings.Get().DialogLabel })
-                );
+                {
+                    PrimitiveStrings text = strings.Get();
+                    tree.SetPartAccessibility(
+                        node,
+                        new AccessibilityInfo { Role = SemanticsRole.Dialog, Name = label is null ? text.DialogLabel : label(text) }
+                    );
+                });
+                dress?.Invoke(surface);
                 made = root;
                 return surface;
             },

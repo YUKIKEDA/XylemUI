@@ -1837,6 +1837,67 @@ internal sealed partial class UiTree
     }
 
     /// <summary>
+    /// Sets the width and the height the draw stage reads as a node's own box in place of its layout's (design §5.0, "The drawn
+    /// size", row R14): its shadow, background, and border, the box its draw function takes, the center of its transform, the clip of
+    /// its content, its cut-out, its hit region, and its box for assistive technology. The box keeps the layout's top left, and the
+    /// layout, the children's places in it, and the scroll range do not change. An axis given NaN keeps the layout's; NaN on both
+    /// removes the drawn size. Equal to the one there, nothing changes. Another marks the node to be drawn and hit tested again, and
+    /// its box for assistive technology, with no layout.
+    /// </summary>
+    /// <param name="node">The node.</param>
+    /// <param name="width">The width in logical pixels, or NaN for the layout's.</param>
+    /// <param name="height">The height in logical pixels, or NaN for the layout's.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="width"/> or <paramref name="height"/> is negative or
+    /// infinite.</exception>
+    internal void SetDrawnSize(NodeHandle node, float width, float height)
+    {
+        CheckDrawnLength(width, nameof(width));
+        CheckDrawnLength(height, nameof(height));
+        NodeDrawnSize? old = Nodes.GetRef(node).Visual?.DrawnSize;
+        bool none = float.IsNaN(width) && float.IsNaN(height);
+        if (none ? old is null : old is not null && old.Width.Equals(width) && old.Height.Equals(height))
+        {
+            return;
+        }
+
+        NodeVisual visual = VisualOf(node);
+        if (none)
+        {
+            visual.DrawnSize = null;
+        }
+        else
+        {
+            NodeDrawnSize drawn = visual.DrawnSize ??= new NodeDrawnSize();
+            (drawn.Width, drawn.Height) = (width, height);
+        }
+
+        Invalidation.Invalidate(this, node, ChangeKind.Clip);
+
+        // The node's box changes for assistive technology too, as a layout that resizes the node marks it.
+        MarkAccessibility(node);
+    }
+
+    /// <summary>
+    /// Returns a node's own box as the draw stage reads it: its layout's box, with its drawn size on each axis that has one
+    /// (<see cref="SetDrawnSize"/>).
+    /// </summary>
+    /// <param name="node">A live node.</param>
+    /// <returns>The box, in its parent's coordinates.</returns>
+    internal Rect DrawnRectOf(NodeHandle node)
+    {
+        ref UiNode n = ref Nodes.GetRef(node);
+        return n.Visual?.DrawnSize is { } drawn ? drawn.Apply(n.Layout.Rect) : n.Layout.Rect;
+    }
+
+    private static void CheckDrawnLength(float length, string name)
+    {
+        if (length < 0 || float.IsInfinity(length))
+        {
+            throw new ArgumentOutOfRangeException(name, length, "A drawn length is NaN, or a finite number of 0 or more.");
+        }
+    }
+
+    /// <summary>
     /// Sets what the hovered state lays over a node's look, or <see langword="null"/> for nothing; equal to the one there, nothing
     /// changes. Another marks the node to be drawn again, with no layout.
     /// </summary>
