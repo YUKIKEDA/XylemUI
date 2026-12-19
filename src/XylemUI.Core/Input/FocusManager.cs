@@ -435,7 +435,7 @@ internal sealed class FocusManager
             return;
         }
 
-        Rect rect = Tree.Nodes.GetRef(node).Layout.Rect;
+        Rect rect = Tree.DrawnRectOf(node);
         var start = new Vector2(rect.X, rect.Y);
         var size = new Vector2(rect.Width, rect.Height);
         NodeHandle below = node;

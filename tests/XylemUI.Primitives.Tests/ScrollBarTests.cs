@@ -20,29 +20,31 @@ public sealed class ScrollBarTests
     private static readonly ScrollBarOptions AutoHide = new() { Visibility = ScrollBarVisibility.AutoHide };
 
     /// <summary>
-    /// The thumb's length is the viewport's share of the content, and its place the position's share of the room it moves in; a
-    /// scroll moves it with a transform and asks for no layout, from the app and from the wheel.
+    /// The thumb's drawn length is the viewport's share of the content, and its place the position's share of the room it moves in; a
+    /// scroll moves it with a transform and asks for no layout, from the app and from the wheel. The thumb is laid out at its
+    /// smallest length (row R14).
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - The scene, with a bar that always shows.
     ///
     /// Steps:
-    /// - Read the thumb's box and place. Scroll to (0, 300); read whether a layout is asked for and the thumb's place. Run the frame.
-    ///   Send a wheel of (0, 100) over the content; read the same; settle. Make the box 1,000 high (largest position 800), the
-    ///   position kept at 400; settle; read the thumb's length and place.
+    /// - Read the thumb's drawn box, its layout's box, and its place. Scroll to (0, 300); read whether a layout is asked for and the
+    ///   thumb's place. Run the frame. Send a wheel of (0, 100) over the content; read the same; settle. Make the box 1,000 high
+    ///   (largest position 800), the position kept at 400; settle; read the thumb's drawn length, its layout's length, and its place.
     ///
     /// Expected:
-    /// - The thumb is (0, 0, 12, 50) in the track, at 0. After the scroll, no layout is asked for and the thumb is at 75; after the
-    ///   wheel, none either and it is at 100. After the range changed, the thumb is 40 long (a fifth) and at 80 (400 of 800 of the
-    ///   room of 160), laid out again with no change of the position.
+    /// - The thumb is drawn at (0, 0, 12, 50) in the track and laid out at (0, 0, 12, 30), at 0. After the scroll, no layout is asked
+    ///   for and the thumb is at 75; after the wheel, none either and it is at 100. After the range changed, the thumb is drawn 40
+    ///   long (a fifth), still laid out 30 long, and at 80 (400 of 800 of the room of 160), with no change of the position.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
     public async Task Thumb_SharesTheRange_AndMovesWithNoLayout()
     {
         await using Scene scene = await Scene.StartAsync(Always);
-        Rect box = scene.Rect(scene.Thumb);
+        Rect box = scene.Drawn(scene.Thumb);
+        Rect laid = scene.Rect(scene.Thumb);
         float first = scene.ThumbAt();
 
         scene.State.ScrollTo(new Vector2(0, 300));
@@ -57,12 +59,66 @@ public sealed class ScrollBarTests
         _ = scene.App.PumpAndSettle();
 
         Assert.Equal(new Rect(0, 0, 12, 50), box);
+        Assert.Equal(new Rect(0, 0, 12, 30), laid);
         Assert.Equal(0, first);
         Assert.False(layoutAfterScroll);
         Assert.Equal(75, afterScroll);
         Assert.False(layoutAfterWheel);
         Assert.Equal(100, afterWheel);
-        Assert.Equal((40f, 80f), (scene.Rect(scene.Thumb).Height, scene.ThumbAt()));
+        Assert.Equal((40f, 30f, 80f), (scene.Drawn(scene.Thumb).Height, scene.Rect(scene.Thumb).Height, scene.ThumbAt()));
+    }
+
+    /// <summary>
+    /// A change of the range lays out no node of the bar: the thumb's length is written as its drawn size, which marks the paint and
+    /// the hit test alone (row R14), and the track's new length after a layout writes it too.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The scene, with a bar that always shows, settled; a record of the nodes whose layout runs, and of the bar's nodes (the bar
+    ///   and its descendants).
+    ///
+    /// Steps:
+    /// - Make the box 1,000 high; settle; read the thumb's drawn length and the bar's nodes the layout ran. Then make the scroll box
+    ///   300 high; settle; read the thumb's drawn length.
+    ///
+    /// Expected:
+    /// - The layout ran for the box and ran for no node of the bar; the thumb is drawn 40 long, a fifth of the track of 200. After the
+    ///   scroll box grew, the thumb is drawn 90 long, 0.3 of the track of 300.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task RangeChange_LaysOutNoNodeOfTheBar()
+    {
+        await using Scene scene = await Scene.StartAsync(Always);
+        UiTree tree = scene.App.Tree;
+        NodeHandle bar = tree.Nodes.GetRef(tree.Nodes.GetRef(scene.Thumb.Node).Parent).Parent;
+        var barNodes = new HashSet<NodeHandle>();
+        Collect(tree, bar, barNodes);
+        var ran = new List<NodeHandle>();
+        tree.LayoutRunHook = ran.Add;
+
+        _ = scene.Content.Height(1000);
+        _ = scene.App.PumpAndSettle();
+        float shorter = scene.Drawn(scene.Thumb).Height;
+        bool contentRan = ran.Contains(scene.Content.Node);
+        List<NodeHandle> barRan = [.. ran.Where(barNodes.Contains)];
+        tree.LayoutRunHook = null;
+        _ = scene.Scroll.Height(300);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.True(contentRan);
+        Assert.Empty(barRan);
+        Assert.Equal(40, shorter);
+        Assert.Equal(90, scene.Drawn(scene.Thumb).Height);
+    }
+
+    private static void Collect(UiTree tree, NodeHandle node, HashSet<NodeHandle> into)
+    {
+        _ = into.Add(node);
+        for (NodeHandle child = tree.Nodes.GetRef(node).FirstChild; !child.IsNone; child = tree.Nodes.GetRef(child).NextSibling)
+        {
+            Collect(tree, child, into);
+        }
     }
 
     /// <summary>
@@ -86,13 +142,13 @@ public sealed class ScrollBarTests
         float defaulted;
         await using (Scene scene = await Scene.StartAsync(Always, contentHeight: 100_000))
         {
-            defaulted = scene.Rect(scene.Thumb).Height;
+            defaulted = scene.Drawn(scene.Thumb).Height;
         }
 
         await using Scene given = await Scene.StartAsync(Always with { MinThumbLength = 10 }, contentHeight: 100_000);
 
         Assert.Equal(30, defaulted);
-        Assert.Equal(10, given.Rect(given.Thumb).Height);
+        Assert.Equal(10, given.Drawn(given.Thumb).Height);
     }
 
     /// <summary>
@@ -1462,6 +1518,8 @@ public sealed class ScrollBarTests
 
         public Element Content { get; private set; }
 
+        public Element Scroll { get; private set; }
+
         public Element Thumb { get; private set; }
 
         public Element Outside { get; private set; }
@@ -1513,6 +1571,7 @@ public sealed class ScrollBarTests
 
                     scene.Content = content?.Invoke(box) ?? box;
                     Element scroll = ScrollView(scene.Content, scene.State).Width(200).Height(200);
+                    scene.Scroll = scroll;
                     view?.Invoke(scroll);
                     if (contentWidth > 0)
                     {
@@ -1532,6 +1591,9 @@ public sealed class ScrollBarTests
         public float ThumbAt() => App.Tree.Nodes.GetRef(Thumb.Node).Visual?.Transform?.M32 ?? 0;
 
         public Rect Rect(Element element) => App.Tree.Nodes.GetRef(element.Node).Layout.Rect;
+
+        // The box the element is drawn and hit at: its layout's, at its drawn size (row R14).
+        public Rect Drawn(Element element) => App.Tree.DrawnRectOf(element.Node);
 
         public void Wheel(int x, int y, float delta) =>
             App.Input.Handle(

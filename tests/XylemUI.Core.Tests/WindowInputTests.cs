@@ -810,7 +810,8 @@ public sealed class WindowInputTests(UiThreadFixture ui)
     /// - Before each object is allocated, end a background GC in progress (<see cref="PerformanceAssert.EndBackgroundGc"/>).
     ///
     /// Expected:
-    /// - The node is at most 592 bytes, a style at most 104, a box look at most 200 (192 before the cut-out's reference, row R11),
+    /// - The node is at most 592 bytes, a style at most 104, a box look at most 208 (192 before the cut-out's reference, row R11, and
+    ///   200 before the drawn size's, row R14),
     ///   the state looks at most 344 (with the disabled look, row K1b, and the reference to the open look, row P02d4), and the focus
     ///   looks at most 328. The rare looks are at
     ///   most 432 (with the checked look, row B1: 224 before; with the selected look's 104 bytes, row B4, design §2.13: 328
@@ -825,7 +826,7 @@ public sealed class WindowInputTests(UiThreadFixture ui)
         Assert.InRange(System.Runtime.CompilerServices.Unsafe.SizeOf<PaintStyle>(), 0, 104);
         Assert.InRange(System.Runtime.CompilerServices.Unsafe.SizeOf<PointerInput>(), 0, 64);
         Assert.InRange(System.Runtime.CompilerServices.Unsafe.SizeOf<HandlerEntry>(), 0, 32);
-        Assert.InRange(Allocated(static () => new NodeVisual()), 0, 200);
+        Assert.InRange(Allocated(static () => new NodeVisual()), 0, 208);
         Assert.InRange(Allocated(static () => new PseudoStyles()), 0, 344);
         Assert.InRange(Allocated(static () => new FocusStyles()), 0, 328);
 
