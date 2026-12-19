@@ -66,8 +66,8 @@ public sealed class FlyoutTests
     }
 
     /// <summary>
-    /// A flyout with no title is named by its anchor, in the anchor's words as they change, until a title made in its content names
-    /// it in the anchor's place; a popconfirm with no title is named by its anchor too (design §13.1, "題と本文", the owner's
+    /// A flyout with no title is named by its anchor, in the anchor's words as they change, while no title made in its content names
+    /// it in the anchor's place, and by the anchor again when the title goes; a popconfirm with no title is named by its anchor too (design §13.1, "題と本文", the owner's
     /// decision on PR #1443).
     /// </summary>
     /// <remarks>
@@ -78,10 +78,11 @@ public sealed class FlyoutTests
     ///
     /// Steps:
     /// - Open the flyout and settle; read the node of role Dialog. Name the anchor "フライアウト" and settle; read. Show the title
-    ///   and settle; read. Close it, open the popconfirm, and settle; read its node of role Dialog.
+    ///   and settle; read. Hide the title and settle; read. Close it, open the popconfirm, and settle; read its node of role Dialog.
     ///
     /// Expected:
-    /// - The flyout named "Flyout", labelled by the anchor; then "フライアウト"; then "Title", labelled by the title alone. The
+    /// - The flyout named "Flyout", labelled by the anchor; then "フライアウト"; then "Title", labelled by the title alone; then
+    ///   "フライアウト" again, labelled by the anchor alone. The
     ///   popconfirm named "Remove", labelled by its anchor.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
@@ -127,6 +128,9 @@ public sealed class FlyoutTests
         titled.Set(true);
         _ = app.PumpAndSettle();
         AccessibilityNodeInfo byTitle = Read();
+        titled.Set(false);
+        _ = app.PumpAndSettle();
+        AccessibilityNodeInfo untitled = Read();
         flyout.Set(false);
         popconfirm.Set(true);
         _ = app.PumpAndSettle();
@@ -137,6 +141,8 @@ public sealed class FlyoutTests
         Assert.Equal("フライアウト", renamed);
         Assert.Equal("Title", byTitle.Name);
         Assert.Equal([title], byTitle.LabelledBy);
+        Assert.Equal("フライアウト", untitled.Name);
+        Assert.Equal([flyoutAnchor], untitled.LabelledBy);
         Assert.Equal("Remove", asked.Name);
         Assert.Equal([popconfirmAnchor], asked.LabelledBy);
     }

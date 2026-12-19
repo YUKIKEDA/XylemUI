@@ -1645,7 +1645,8 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
     /// <summary>
     /// The frames' color of the popups' text (<see cref="WindowFrames.SetPopupText"/>, which the surface's foreground calls) builds
     /// every open popup's list again when it changes, through one frame; the color the popups start from, or the same color again,
-    /// asks for no frame (design §13.1, row B6's "Fluent のツールチップ", "ポップアップの文字の色").
+    /// asks for no frame (design §13.1, row B6's "Fluent のツールチップ", "ポップアップの文字の色"). The test confirms what PR #1438
+    /// built: it passes on the code before PR #1443 too, and was added for the review's finding that no test without a GPU held it.
     /// </summary>
     /// <remarks>
     /// Preconditions:
