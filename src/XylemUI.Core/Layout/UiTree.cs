@@ -953,6 +953,7 @@ internal sealed partial class UiTree
             // The widest content of the columns of a table's rows (design §13.1, "列の仮想化").
             foreach (VirtualColumns columns in _columns)
             {
+                columns.PublishRowsStart();
                 columns.PublishMeasured();
             }
         }
