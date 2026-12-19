@@ -3912,7 +3912,7 @@ public sealed record OverflowListOptions
 1. 人の色の組（PR #1315。決まったことだけを入れた）
 2. Core の公開の要素のメソッド（問い 1〜5 の答え。PR #1321）
 3. Avatar・在席の印・Persona（問い 6〜8。行 R11 の後。PR #1392）
-4. 重ねたアバターと「+N」の Primitive（問い 9〜11・19。実装の PR 4 の問い 1〜4 は[Issue #1309 のコメント 7857631308](https://github.com/YUKIKEDA/XylemUI/issues/1309#issuecomment-7857631308)）
+4. 重ねたアバターと「+N」の Primitive（問い 9〜11・19。PR #1424。実装の PR 4 の問い 1〜4 は[Issue #1309 のコメント 7857631308](https://github.com/YUKIKEDA/XylemUI/issues/1309#issuecomment-7857631308)）
 5. 区切り線・Card・Chip・キーの表記（問い 12〜17。PR #1326）
 
 各 PR は、その部品の文言を行 LC4 の辞書に足す。
