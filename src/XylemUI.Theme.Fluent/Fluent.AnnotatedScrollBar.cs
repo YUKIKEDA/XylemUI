@@ -146,38 +146,13 @@ public static partial class Fluent
         return box;
     }
 
-    // The detail label's frame, Fluent's tooltip as the slider's value tip draws it (Fluent.Slider.cs, useTooltipStyles.styles.ts):
-    // colorNeutralBackground1, a border of 1 in colorTransparentStroke, the padding 4, 11, 6, and 11, the corners
-    // borderRadiusMedium, and shadow8, at most 360 wide and at least 40 high with the content in the middle (WinUI's ToolTip,
-    // AnnotatedScrollBar.xaml lines 48 to 54); the text body1Strong (WinUI's BaseTextBlockStyle, line 63, Issue #1310, question 3
-    // of the seventh PR).
-    private static Element DetailFrame(Element content)
-    {
-        IReadOnlySignal<FluentTheme> theme = FluentTheme.UseForControl();
-        Element tip = Elements
-            .Column(content)
-            .JustifyContent(JustifyContent.Center)
-            .Padding(11, 4, 11, 6)
-            .Border(1, default(Color))
-            .MaxWidth(DetailMaxWidth)
-            .MinHeight(DetailMinHeight);
-        Element wrap = Elements.Box(tip);
-        _ = Effect.Create(() =>
-        {
-            FluentTheme current = theme.Get();
-            FluentColors c = current.Colors;
-            FluentTextStyle text = current.Typography.Body1Strong;
-            float radius = current.Radii.BorderRadiusMedium;
-            _ = wrap.CornerRadius(radius).Shadow(current.Shadows.Shadow8.Ambient);
-            _ = tip.Background(c.ColorNeutralBackground1)
-                .Foreground(c.ColorNeutralForeground1)
-                .BorderPaint(c.ColorTransparentStroke)
-                .CornerRadius(radius)
-                .Shadow(current.Shadows.Shadow8.Key)
-                .FontWeight(text.Weight)
-                .FontSize(text.FontSize)
-                .LineHeight(text.LineHeight);
-        });
-        return wrap;
-    }
+    // The detail label's frame: Fluent's tooltip board (TooltipBoard), at most 360 wide and at least 40 high with the content in the
+    // middle (WinUI's ToolTip, AnnotatedScrollBar.xaml lines 48 to 54); the text body1Strong (WinUI's BaseTextBlockStyle, line 63,
+    // Issue #1310, question 3 of the seventh PR).
+    private static Element DetailFrame(Element content) =>
+        TooltipBoard(
+            FluentTheme.UseForControl(),
+            Elements.Column(content).JustifyContent(JustifyContent.Center).MaxWidth(DetailMaxWidth).MinHeight(DetailMinHeight),
+            static theme => theme.Typography.Body1Strong
+        );
 }
