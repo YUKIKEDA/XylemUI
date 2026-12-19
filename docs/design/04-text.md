@@ -580,7 +580,7 @@ public static Element ActiveDescendant(this Element element, IReadOnlySignal<int
 - Platform（本物の UIA のクライアント、`UiaTests`）
   - 役の表の全部の役の制御の種類を、1 回の木の読みで確かめる（`Tree_IsReadByUia_WithRolesNamesStatesAndBoxes` と同じ形）
   - Switch と MenuItemCheckBox に Toggle が付き、オフで Off になる。RadioGroup の中の RadioButton と MenuItemRadio に SelectionItem が付く
-  - ListBox・Tree・RadioGroup に Selection が付き、CanSelectMultiple は `Multiselectable`、IsSelectionRequired は `Required` に従う。複数選択の入れ物では AddedToSelection のイベントが出る
+  - ListBox・Tree・RadioGroup に Selection が付き、CanSelectMultiple は `Multiselectable` に従う。`Required` は欄の必須（UIA の IsRequiredForForm）で、AccessKit の Windows の adapter は同じ 1 つの値を IsSelectionRequired にも出す（`adapters/windows/src/node.rs` 1323・1418 行目、AccessKit の main の ce8164b で読んだ）。そのため、選択の入れ物（タブの帯、`SelectionRequired` の ListBox）は `Required` を付けず、IsSelectionRequired は false になる（Issue #1447 の決定。付けると NVDA が「タブコントロール 必須」と読んだ）。試験は、`Required` の入れ物の IsRequiredForForm と IsSelectionRequired がどちらも true になる上流の形を固定し、行 AX2 で AccessKit が 2 つを分けた時に書き直す。複数選択の入れ物では AddedToSelection のイベントが出る
   - TreeItem の Expand が `OnExpand` を呼ぶ。`Expandable` の無い TreeItem は LeafNode
   - RangeValue の SmallChange と LargeChange がステップに従い、`LargeStep` が 0 なら LargeChange はステップになる。SetValue(42) が `OnSetRangeValue` に 42 で届き、Disabled では拒まれる。ハンドラの無いノード、Meter、ScrollBar は IsReadOnly が true
   - LiveSetting を id で読む（`VirtualListRows_GiveTheirPlaceAndCount` と同じ読み方）。Status の文字を変えると LiveRegionChanged のイベントが届く
