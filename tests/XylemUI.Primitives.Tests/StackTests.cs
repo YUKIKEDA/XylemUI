@@ -218,19 +218,22 @@ public sealed class StackTests
     }
 
     /// <summary>
-    /// With a motion, the child shown leaves first and the next one enters after it; a key that comes back while its child leaves
-    /// brings it in again from where it is, and the child of a key selected meanwhile is never made. The first child shows at once.
+    /// With a motion, the child shown leaves first and the next one enters after it. The next one is made at once and waits wholly
+    /// out while the other leaves (Issue #1428); a key selected meanwhile hides the child waiting as a child shown is hidden, and a
+    /// key that comes back while its child leaves brings it in again from where it is. The first child shows at once.
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - Children "a" to "c", "a" selected, a linear fade of 100 ms.
     ///
     /// Steps:
-    /// - Read "a"'s presence. Select "b"; 3 frames of 1/60 s; read "a"'s presence and whether "b" is made. Settle; read the
-    ///   presences and whether "a" is hidden. Select "c"; 3 frames; select "b"; settle; read.
+    /// - Read "a"'s presence. Select "b"; 3 frames of 1/60 s; read "a"'s and "b"'s presences and whether "b" is hidden. Settle;
+    ///   read "b"'s presence and whether "a" is hidden. Select "c"; 3 frames; select "b"; 3 frames; read whether "c" is hidden.
+    ///   Settle; read "b"'s presence and whether "c" is hidden.
     ///
     /// Expected:
-    /// - 1. "a" half out, "b" not made. "b" at 1, "a" hidden. "b" at 1 again, "c" never made.
+    /// - 1. "a" half out, "b" made at 0 and not hidden. "b" at 1, "a" hidden. "c" hidden while "b" leaves again and comes back;
+    ///   "b" at 1, "c" hidden.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -244,19 +247,66 @@ public sealed class StackTests
 
         scene.Selected.Set("b");
         scene.Frames(3);
-        (float A, bool BMade) leaving = (scene.PresenceOf("a"), scene.Contents.ContainsKey("b"));
+        (float A, float B, bool BHidden) leaving = (scene.PresenceOf("a"), scene.PresenceOf("b"), scene.IsHidden(scene.PanelOf("b")));
         _ = scene.App.PumpAndSettle();
         (float B, bool AHidden) entered = (scene.PresenceOf("b"), scene.IsHidden(scene.PanelOf("a")));
         scene.Selected.Set("c");
         scene.Frames(3);
         scene.Selected.Set("b");
+        scene.Frames(3);
+        bool cHiddenWhileBack = scene.IsHidden(scene.PanelOf("c"));
         _ = scene.App.PumpAndSettle();
 
         Assert.Equal(1f, start);
         Assert.InRange(leaving.A, 0.3f, 0.7f);
-        Assert.False(leaving.BMade);
+        Assert.Equal((0f, false), (leaving.B, leaving.BHidden));
         Assert.Equal((1f, true), entered);
-        Assert.Equal((1f, false), (scene.PresenceOf("b"), scene.Contents.ContainsKey("c")));
+        Assert.True(cHiddenWhileBack);
+        Assert.Equal((1f, true), (scene.PresenceOf("b"), scene.IsHidden(scene.PanelOf("c"))));
+    }
+
+    /// <summary>
+    /// While a child leaves, the stack keeps its size, the child waiting is out of the layout at the stack's top, and the child that
+    /// leaves takes neither the pointer nor the focus and is out of the accessibility tree; when it has left, the stack takes the
+    /// size of the next child, which is in the layout, and the one that left gives back what it had (Issue #1428).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Children "a" to "c", "a" selected, a linear fade of 100 ms.
+    ///
+    /// Steps:
+    /// - Select "b"; 3 frames of 1/60 s; read the stack's size, "b"'s place and whether it is placed out of the layout, and whether
+    ///   "a"'s panel is inert and left out of the accessibility tree. Settle; read the same.
+    ///
+    /// Expected:
+    /// - 40 × 20; "b" at the stack's top left across its width (40 × 60), out of the layout; "a" inert and left out. 80 × 60; "b" in the layout; "a" neither.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Motion_NextChildWaits_OutOfTheLayout_WhileTheOtherLeaves()
+    {
+        await using Scene scene = await Scene.StartAsync(
+            "a",
+            new StackOptions { Motion = ShowMotion.Fade(TimeSpan.FromMilliseconds(100), Curve.Linear) }
+        );
+        UiTree tree = scene.App.Tree;
+        NodeHandle a = scene.PanelOf("a").Node;
+
+        scene.Selected.Set("b");
+        scene.Frames(3);
+        NodeHandle b = scene.PanelOf("b").Node;
+        var during = (
+            scene.Size(),
+            tree.Nodes.GetRef(b).Layout.Rect,
+            tree.Nodes.GetRef(b).Layout.Style.Position,
+            tree.Nodes.GetRef(a).IsInert,
+            tree.IsAccessibilityExcluded(a)
+        );
+        _ = scene.App.PumpAndSettle();
+        var after = (scene.Size(), tree.Nodes.GetRef(b).Layout.Style.Position, tree.Nodes.GetRef(a).IsInert, tree.IsAccessibilityExcluded(a));
+
+        Assert.Equal((new Size(40, 20), new Rect(0, 0, 40, 60), Position.Absolute, true, true), during);
+        Assert.Equal((new Size(80, 60), Position.Relative, false, false), after);
     }
 
     /// <summary>
