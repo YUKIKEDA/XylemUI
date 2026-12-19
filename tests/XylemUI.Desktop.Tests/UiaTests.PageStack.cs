@@ -1,4 +1,4 @@
-using System.Diagnostics;
+using System.Collections.Concurrent;
 using System.Windows.Automation;
 using XylemUI.Primitives;
 using XylemUI.Theme.Fluent;
@@ -23,15 +23,22 @@ public sealed partial class UiaTests
     ///
     /// Steps:
     /// - On the client's thread, read the back button's control type, name, and whether it is enabled, and the control types and
-    ///   names of the buttons; focus Next and invoke it; wait until the focus leaves Next, and read the name of the element it
-    ///   lands on first and the back button's enabled state; invoke the back button; wait until the focus leaves that element, and
-    ///   read the name of the element it lands on first. Write the lines with each element's localized control type to the test's
-    ///   output, for the words of the Narrator check.
+    ///   names of the buttons, and listen to UIA's focus changes.
+    /// - Focus Next by UIA and wait for its focus change: UIA's SetFocus returns before the window's thread moves the focus, and
+    ///   UIA first reports the window, which takes the system's focus.
+    /// - Invoke Next; take the first focus change after it, and those of the next 500 ms, while the page 1 goes out; read the
+    ///   back button's enabled state.
+    /// - Focus the back button by UIA and wait for its focus change: UIA's Invoke on a button without the focus can give it the
+    ///   focus first (AccessKit's focus action reached the window before the click, and UIA reported that focus change in 1 of
+    ///   12 runs).
+    /// - Invoke the back button and take the first focus change after it.
+    /// - Write the lines with each element's localized control type to the test's output, for the words of the Narrator check.
     ///
     /// Expected:
-    /// - The back button a Button "戻る", disabled; the buttons "Button of page 1" and "Next"; after Next, the focus at once on
-    ///   "Button of page 2", not on the window while the page leaves, and the back button enabled; after going back, the focus at
-    ///   once on "Next".
+    /// - The back button a Button "戻る", disabled; the buttons "Button of page 1" and "Next"; the focus on Next; the first focus
+    ///   change after Next on "Button of page 2", not on the window while the page leaves, and no focus change after it while
+    ///   the page goes out; the back button enabled; the focus on the back button; the first focus change after going back on
+    ///   "Next", not on the window.
     /// </remarks>
     [Fact]
     public void PageStack_InJapanese_IsReadByUiaAsNarratorGetsIt()
@@ -53,61 +60,94 @@ public sealed partial class UiaTests
                     useWarp: true
                 );
                 nint hwnd = (nint)window.Window.Hwnd;
-                var read = ReadByUia(() =>
+                AutomationElement Find(string name) =>
+                    AutomationElement.FromHandle(hwnd).FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.NameProperty, name))
+                    ?? throw new InvalidOperationException("UIA found no " + name + ".");
+                void Invoke(string name) => ((InvokePattern)Find(name).GetCurrentPattern(InvokePattern.Pattern)).Invoke();
+
+                // Every focus change UIA reports, in order: a focus on the window while a page leaves would be one too.
+                using var changes = new BlockingCollection<string>();
+                var onFocus = new AutomationFocusChangedEventHandler(
+                    (sender, _) => changes.Add(sender is AutomationElement element ? element.Current.Name : "?")
+                );
+
+                // The first focus change after a step; none within 4 s, as each read has 5 s of its loop's watchdog.
+                string FirstChange() => changes.TryTake(out string? name, TimeSpan.FromSeconds(4)) ? name : "no focus change";
+
+                // Focuses a button by UIA and waits for its focus change. UIA's SetFocus returns before the window's thread moves the
+                // focus, and on the first one the window takes the system's focus and UIA reports it before the button.
+                string FocusByUia(string name)
                 {
-                    AutomationElement root = AutomationElement.FromHandle(hwnd);
-                    AutomationElement Find(string name) =>
-                        root.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.NameProperty, name))
-                        ?? throw new InvalidOperationException("UIA found no " + name + ".");
-                    string[] Describe(params string[] names) =>
-                        [
-                            .. names.Select(name =>
-                            {
-                                AutomationElement element = Find(name);
-                                return $"{element.Current.ControlType.ProgrammaticName["ControlType.".Length..]} {name} | Enabled:{element.Current.IsEnabled}  ({element.Current.LocalizedControlType})";
-                            }),
-                        ];
-
-                    // The name of the first element the focus lands on after the one before it: the invoke runs on the window's
-                    // thread after it returns, so the focus is read until it moves.
-                    string FocusAfter(string before)
+                    Find(name).SetFocus();
+                    string landed = FirstChange();
+                    while (landed == "UIA page stack")
                     {
-                        var clock = Stopwatch.StartNew();
-                        while (clock.Elapsed < TimeSpan.FromSeconds(10))
-                        {
-                            string name = AutomationElement.FocusedElement.Current.Name;
-                            if (name != before)
-                            {
-                                return name;
-                            }
-
-                            Thread.Sleep(20);
-                        }
-
-                        return before;
+                        landed = FirstChange();
                     }
 
-                    string[] first = Describe("戻る", "Button of page 1", "Next");
-                    AutomationElement next = Find("Next");
-                    next.SetFocus();
-                    ((InvokePattern)next.GetCurrentPattern(InvokePattern.Pattern)).Invoke();
-                    string onPushed = FocusAfter("Next");
-                    bool backEnabled = Find("戻る").Current.IsEnabled;
-                    ((InvokePattern)Find("戻る").GetCurrentPattern(InvokePattern.Pattern)).Invoke();
-                    string onBack = FocusAfter(onPushed);
-                    return (First: first, OnPushed: onPushed, BackEnabled: backEnabled, OnBack: onBack);
-                });
-                foreach (string line in read.First)
-                {
-                    output?.WriteLine(line);
+                    return landed;
                 }
 
-                output?.WriteLine($"focus after Next: {read.OnPushed}; back enabled: {read.BackEnabled}; focus after going back: {read.OnBack}");
+                string[] first = ReadByUia(() =>
+                {
+                    string Describe(string name)
+                    {
+                        AutomationElement element = Find(name);
+                        return $"{element.Current.ControlType.ProgrammaticName["ControlType.".Length..]} {name} | Enabled:{element.Current.IsEnabled}  ({element.Current.LocalizedControlType})";
+                    }
 
-                Assert.StartsWith("Button 戻る | Enabled:False", read.First[0], StringComparison.Ordinal);
-                Assert.StartsWith("Button Button of page 1 | Enabled:True", read.First[1], StringComparison.Ordinal);
-                Assert.StartsWith("Button Next | Enabled:True", read.First[2], StringComparison.Ordinal);
-                Assert.Equal(("Button of page 2", true, "Next"), (read.OnPushed, read.BackEnabled, read.OnBack));
+                    string[] described = [Describe("戻る"), Describe("Button of page 1"), Describe("Next")];
+                    Automation.AddAutomationFocusChangedEventHandler(onFocus);
+                    return described;
+                });
+                try
+                {
+                    string onNext = ReadByUia(() => FocusByUia("Next"));
+                    var pushed = ReadByUia(() =>
+                    {
+                        Invoke("Next");
+                        string landed = FirstChange();
+
+                        // The page 1 takes 150 ms and more to go out; the focus stays where it landed.
+                        var later = new List<string>();
+                        while (changes.TryTake(out string? name, TimeSpan.FromMilliseconds(500)))
+                        {
+                            later.Add(name);
+                        }
+
+                        return (Landed: landed, Later: string.Join(", ", later), BackEnabled: Find("戻る").Current.IsEnabled);
+                    });
+                    string onBackButton = ReadByUia(() => FocusByUia("戻る"));
+                    string onBack = ReadByUia(() =>
+                    {
+                        Invoke("戻る");
+                        return FirstChange();
+                    });
+                    foreach (string line in first)
+                    {
+                        output?.WriteLine(line);
+                    }
+
+                    output?.WriteLine(
+                        $"focus after Next: {pushed.Landed}; later changes: [{pushed.Later}]; back enabled: {pushed.BackEnabled}; focus after going back: {onBack}"
+                    );
+
+                    Assert.StartsWith("Button 戻る | Enabled:False", first[0], StringComparison.Ordinal);
+                    Assert.StartsWith("Button Button of page 1 | Enabled:True", first[1], StringComparison.Ordinal);
+                    Assert.StartsWith("Button Next | Enabled:True", first[2], StringComparison.Ordinal);
+                    Assert.Equal(
+                        ("Next", "Button of page 2", string.Empty, true, "戻る", "Next"),
+                        (onNext, pushed.Landed, pushed.Later, pushed.BackEnabled, onBackButton, onBack)
+                    );
+                }
+                finally
+                {
+                    _ = ReadByUia(() =>
+                    {
+                        Automation.RemoveAutomationFocusChangedEventHandler(onFocus);
+                        return true;
+                    });
+                }
             }
             finally
             {
