@@ -406,6 +406,36 @@ public sealed class FluentAvatarGroupTests
     }
 
     /// <summary>
+    /// An overflow list's button with no name of its own is named by its text content, as a button is (design §13.1, "「+N」の一覧";
+    /// here and not in the primitives' tests, which shape no text, as HarfBuzz is built on Windows alone).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app, light, of Primitive.OverflowList on a box holding the text "+2", with no options, closed.
+    ///
+    /// Steps:
+    /// - Pump; read the box.
+    ///
+    /// Expected:
+    /// - A Button named "+2", collapsed.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task OverflowList_TextContent_NamesTheButton()
+    {
+        Element button = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+                Column(button = Elements.Box(Elements.Text("+2")).OverflowList(Signal.Create(false), static () => Column(Elements.Box().Height(20)))),
+            Options(Light)
+        );
+        _ = app.PumpAndSettle();
+
+        AccessibilityNodeInfo info = app.AccessibilityOf(button);
+        Assert.Equal((SemanticsRole.Button, "+2", false), (info.Role, info.Name, info.IsExpanded));
+    }
+
+    /// <summary>
     /// The button's tooltip shows its name (useAvatarGroupPopover.tsx lines 142 to 147, the tooltip whose text labels the button).
     /// </summary>
     /// <remarks>

@@ -59,21 +59,22 @@ public sealed class OverflowListTests
     }
 
     /// <summary>
-    /// Assistive technology reads the button as a button that opens and closes, named by the options or else by its content; the
-    /// list's box as a dialog named "Overflow"; the list as a list; and its children as its items, but for a child that has a role
-    /// of its own.
+    /// Assistive technology reads the button as a button that opens and closes, named by the options; the list's box as a dialog
+    /// named "Overflow"; the list as a list; and its children as its items, but for a child that has a role of its own. (A button
+    /// named by its text content is FluentAvatarGroupTests' OverflowList_TextContent_NamesTheButton: the primitives' tests shape no
+    /// text, as HarfBuzz is built on Windows alone.)
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - Two closed overflow lists on box buttons: one named "View 3 more people" by its options, of three boxes; one with no name
-    ///   around a text "+2", of two boxes and a box with the role Button.
+    /// - Two closed overflow lists on box buttons: one named "View 3 more people" by its options, of three boxes; one with no name,
+    ///   of two boxes and a box with the role Button.
     ///
     /// Steps:
     /// - Read both buttons. Open the first; settle; read the dialog, the list, and its items. Close it; open the second; settle;
     ///   read the list's children.
     ///
     /// Expected:
-    /// - The first button a Button, collapsed, named "View 3 more people", then expanded; the second named "+2". The dialog named
+    /// - The first button a Button, collapsed, named "View 3 more people", then expanded; the second a Button. The dialog named
     ///   "Overflow" holding the List, whose three children are ListItems. The second list: two ListItems and the Button.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
@@ -89,7 +90,7 @@ public sealed class OverflowListTests
         await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
             Column(
                 named = Box().Width(40).Height(30).OverflowList(first, () => list = Items(), new OverflowListOptions { Name = "View 3 more people" }),
-                unnamed = Box(Elements.Text("+2")).OverflowList(second, () => other = Others())
+                unnamed = Box().Width(40).Height(30).OverflowList(second, () => other = Others())
             )
         );
         _ = app.PumpAndSettle();
@@ -109,7 +110,7 @@ public sealed class OverflowListTests
         AccessibilityNodeInfo otherList = app.AccessibilityOf(other);
 
         Assert.Equal((SemanticsRole.Button, "View 3 more people", false), (closed.Role, closed.Name, closed.IsExpanded));
-        Assert.Equal((SemanticsRole.Button, "+2"), (plain.Role, plain.Name));
+        Assert.Equal(SemanticsRole.Button, plain.Role);
         Assert.True(opened.IsExpanded);
         Assert.Equal((SemanticsRole.Dialog, "Overflow"), (dialog.Role, dialog.Name));
         Assert.Equal((SemanticsRole.List, 3), (listInfo.Role, listInfo.ChildCount));
