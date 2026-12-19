@@ -2824,6 +2824,43 @@ Reason:
 Rejected:
   - Persona の `Size` がいつも勝つ（PR #1392 の最初の形。`int` の既定 32 では渡したかどうかを区別できなかった。問い 5）
 
+Decision（「+N」のボタン、行 B11 の実装の 4 つ目の PR の問い 1、2026-12-19 にオーナーが推奨のとおりに決定。https://github.com/YUKIKEDA/XylemUI/issues/1309#issuecomment-7857631308 ）:
+  `Primitive.OverflowList` は渡された要素をボタンにする。フォーカスを取り、押下・Enter・Space で一覧を開閉し、役 Button で開閉の状態を持つ。
+
+Reason:
+  `DropDownButton` が中身からボタンを作るのと同じ形で、Fluent v9 の引き金も素の `<button>` に `PopoverTrigger` が開閉と `aria-expanded` を付ける（`packages/react-components/react-popover/library/src/components/PopoverTrigger/usePopoverTrigger.ts` 45〜49・74 行目）。
+
+Rejected:
+  - アプリが `Primitive.Button` を作って渡し、`OverflowList` は Flyout と a11y だけを付ける（押す口と役が分かれ、開閉の状態を読ませられない。問い 1 の b）
+
+Decision（`OverflowListOptions` の欄、行 B11 の実装の 4 つ目の PR の問い 2、2026-12-19 にオーナーが推奨のとおりに決定。https://github.com/YUKIKEDA/XylemUI/issues/1309#issuecomment-7857631308 ）:
+  欄は `Name`・`Placement`・`Motion` で、数を持たない。「さらに N 人を表示」と「+N」の文字は、テーマの `Fluent.AvatarGroup` が `PrimitiveStrings` から作る。
+
+Reason:
+  Fluent v9 でも、この文は人専用の `AvatarGroupPopover` が持つ（`packages/react-components/react-avatar/library/src/components/AvatarGroupPopover/useAvatarGroupPopover.tsx` 135〜147 行目）。汎用の Primitive は「人」を知らない。
+
+Rejected:
+  - `Count` の欄を持ち、Primitive が人の文を作る（問い 2 の b）
+
+Decision（重ねたアバターの中の各人の設定、行 B11 の実装の 4 つ目の PR の問い 3、2026-12-19 にオーナーが推奨のとおりに決定。https://github.com/YUKIKEDA/XylemUI/issues/1309#issuecomment-7857631308 ）:
+  `AvatarOptions.Color` を `AvatarColor?` にし、null は単独で Neutral、重ねたアバターの中で Colorful にする。重ねたアバターに渡した人の設定が `Size` を持つか `Shape = Square` なら `ArgumentException` を投げる。
+
+Reason:
+  Fluent v9 の群れの項目は大きさと形を受けず、色の既定は colorful である（`react-avatar/library/src/components/AvatarGroupItem/AvatarGroupItem.types.ts` 23 行目、`useAvatarGroupItem.ts` 30〜31・42 行目）。
+
+Rejected:
+  - 渡されたまま使う（群れの既定が灰色になり、Fluent と違う。問い 3 の b）
+  - 群れでは Neutral を Colorful に読み替える（群れの中で Neutral を書けない。問い 3 の c）
+
+Decision（「+N」のツールチップ、行 B11 の実装の 4 つ目の PR の問い 4、2026-12-19 にオーナーが推奨のとおりに決定。https://github.com/YUKIKEDA/XylemUI/issues/1309#issuecomment-7857631308 ）:
+  テーマは「+N」のボタンに、名前と同じ文の `Primitive.Tooltip` を付ける。
+
+Reason:
+  Fluent v9 の `AvatarGroupPopover` は、引き金を同じ文のツールチップで包む（`useAvatarGroupPopover.tsx` 142〜147 行目、`renderAvatarGroupPopover.tsx` 23〜25 行目）。
+
+Rejected:
+  - ツールチップを出さない（問い 4 の b）
+
 Decision（チャートの置き場、行 CH1。Grill の 13 巡目、Issue #931）:
   チャートは、ほかの部品と同じく Primitives とテーマに置く。ゲージは行 B6 の Meter の見た目、スパークラインは行 B6 の「数値の強調」と同じくテーマだけの部品にする。
 
