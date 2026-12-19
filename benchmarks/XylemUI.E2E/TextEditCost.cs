@@ -180,9 +180,16 @@ internal static class TextEditCost
             {
                 _scope = Scope.Create(() =>
                 {
-                    Element made = Primitive.TextField(_text, options).Width(400);
-                    field = (ownHeight ? made.Height(300) : made).Node;
-                    Tree.AppendChild(root, field);
+                    // The English strings, which the multiline field's scroll bar reads for its name (PR #1377 gave the field the
+                    // bar): without them the field throws while it is made.
+                    Func<Element> view = () =>
+                    {
+                        Element made = Primitive.TextField(_text, options).Width(400);
+                        made = ownHeight ? made.Height(300) : made;
+                        field = made.Node;
+                        return made;
+                    };
+                    Tree.AppendChild(root, Localization.Provide(Signal.Create(CldrLocales.En), view).Node);
                 });
             }
             finally
