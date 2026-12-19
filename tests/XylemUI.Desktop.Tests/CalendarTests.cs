@@ -170,6 +170,103 @@ public sealed class CalendarTests
     }
 
     /// <summary>
+    /// A change of the period shown is read out once, by the grid's new name: the cells and the heads it renames are not live
+    /// regions, so the screen reader then reads only the day the focus moves to (Issue #1449; WinUI's CalendarView raises no event
+    /// for its items' names).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A calendar of one day with week numbers, 2000-01-15 focused (January 2000).
+    ///
+    /// Steps:
+    /// - Press Page Down; list the nodes whose name the frame changed and whose live setting, inherited from the nodes above, is not
+    ///   off: each is a live region change AccessKit raises (accesskit_windows 0.35.1, adapter.rs lines 313 to 324). Read the focused
+    ///   name. Press Control and Up (the year view) and Page Down, and list them again after Page Down.
+    ///
+    /// Expected:
+    /// - Only "February 2000", the grid; the focus on "15, Tuesday, February 15, 2000"; then only "2001", the period grid.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task PageChange_ReadsOutTheGridsNameAlone()
+    {
+        Signal<DateOnly?> value = Signal.Create<DateOnly?>(null);
+        await using Scene scene = await Scene.StartAsync(() => Calendar(value, new CalendarOptions { ShowWeekNumbers = true }));
+        _ = scene.App.Focus(scene.Day(new DateOnly(2000, 1, 15)));
+        _ = scene.App.PumpAndSettle();
+
+        List<string?> month = Announced(scene, () => _ = scene.App.Keyboard.Press(Key.PageDown));
+        string? focused = scene.FocusedName();
+        _ = scene.App.Keyboard.Press(Key.Up, KeyModifiers.Control);
+        _ = scene.App.PumpAndSettle();
+        List<string?> year = Announced(scene, () => _ = scene.App.Keyboard.Press(Key.PageDown));
+
+        Assert.Equal(["February 2000"], month);
+        Assert.Equal("15, Tuesday, February 15, 2000", focused);
+        Assert.Equal(["2001"], year);
+    }
+
+    /// <summary>
+    /// A change of the window's language, which renames every cell and head of the grid, is read out once too, by the grid's new
+    /// name.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A calendar of one day with week numbers in a window of "en" and "ja", resolved to "en" (January 2000).
+    ///
+    /// Steps:
+    /// - Give the OS's languages as "ja-JP"; list the live nodes the frames renamed, as in the test above; read the first weekday
+    ///   head's name.
+    ///
+    /// Expected:
+    /// - Only "2000年1月", the grid; the head renamed to "日曜日" all the same.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task LanguageChange_ReadsOutTheGridsNameAlone()
+    {
+        Signal<DateOnly?> value = Signal.Create<DateOnly?>(null);
+        await using Scene scene = await Scene.StartAsync(() => Calendar(value, new CalendarOptions { ShowWeekNumbers = true }), also: CldrLocales.Ja);
+
+        List<string?> announced = Announced(scene, () => scene.App.SetSystemLocales(["ja-JP"]));
+
+        Assert.Equal(["2000年1月"], announced);
+        Assert.Equal("日曜日", scene.App.AccessibilityOf(scene.App.FindByRole(SemanticsRole.ColumnHeader)[1]).Name);
+    }
+
+    // Runs a change and returns the names of the live nodes whose name the frames after it changed, or that they added with a name.
+    private static List<string?> Announced(Scene scene, Action change)
+    {
+        SemanticsRole[] roles = [SemanticsRole.Grid, SemanticsRole.Row, SemanticsRole.ColumnHeader, SemanticsRole.RowHeader, SemanticsRole.GridCell];
+        Dictionary<NodeHandle, string?> before = [];
+        foreach (SemanticsRole role in roles)
+        {
+            foreach (Element node in scene.App.FindByRole(role))
+            {
+                before[node.Node] = scene.App.AccessibilityOf(node).Name;
+            }
+        }
+
+        change();
+        _ = scene.App.PumpAndSettle();
+        List<string?> announced = [];
+        foreach (SemanticsRole role in roles)
+        {
+            foreach (Element node in scene.App.FindByRole(role))
+            {
+                AccessibilityNodeInfo info = scene.App.AccessibilityOf(node);
+                bool renamed = !before.TryGetValue(node.Node, out string? old) || old != info.Name;
+                if (renamed && info.Name is not null && info.Live != SemanticsLive.Off)
+                {
+                    announced.Add(info.Name);
+                }
+            }
+        }
+
+        return announced;
+    }
+
+    /// <summary>
     /// The focus does not go past the least and the greatest date: a key whose day is outside stops at the end, and the button of
     /// the month before is disabled in the least date's month, the one after in the greatest's. The days outside are disabled.
     /// </summary>
@@ -1477,7 +1574,12 @@ public sealed class CalendarTests
 
         public Element After { get; }
 
-        public static async Task<Scene> StartAsync(Func<Element> calendar, bool todayTimer = false, LocaleData? locale = null)
+        public static async Task<Scene> StartAsync(
+            Func<Element> calendar,
+            bool todayTimer = false,
+            LocaleData? locale = null,
+            LocaleData? also = null
+        )
         {
             Element before = default;
             Element made = default;
@@ -1492,7 +1594,7 @@ public sealed class CalendarTests
                 },
                 new HeadlessOptions
                 {
-                    SupportedLocales = [locale ?? CldrLocales.En],
+                    SupportedLocales = also is null ? [locale ?? CldrLocales.En] : [locale ?? CldrLocales.En, also],
                     Width = 900,
                     TodayTimer = todayTimer,
                 }
