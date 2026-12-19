@@ -26,18 +26,20 @@ public sealed partial class UiaTests
     ///
     /// Steps:
     /// - On the client's thread, read for the fields "Quantity", "Ratio", and "Password" (each named by its label, a text of the same
-    ///   name, which the reads pass over) the name, the control type, the localized control type, whether it is a password, its Value, and
+    ///   name, which the reads pass over) the name, the control type, whether it is a password, its Value, and
     ///   its RangeValue's minimum, maximum, and value when it has one; and the names of the buttons.
     /// - Press Tab (to "Quantity"), Control+A, type "150", and press Tab (to "Ratio"); read the full description of the first spinner, "Quantity".
-    /// - Press Tab (to "Password") and type "pw"; read the control type, the localized control type, and the toggle state of the
+    /// - Press Tab (to "Password") and type "pw"; read the control type and the toggle state of the
     ///   element named "パスワードを表示".
     ///
     /// Expected:
-    /// - "Quantity": a spinner (スピン ボタン), 0 to 100 at 5, its Value "5". "Ratio": a spinner at 0.5 with no range given, its Value
-    ///   "50%". "Password": an edit (編集) that is a password, with no Value pattern. The buttons are the title bar's three, then
+    /// - "Quantity": a spinner, 0 to 100 at 5, its Value "5". "Ratio": a spinner at 0.5 with no range given, its Value
+    ///   "50%". "Password": an edit that is a password, with no Value pattern. The buttons are the title bar's three, then
     ///   "増加", "減少", "増加", "減少".
     /// - "Quantity" is described as 「150 は範囲（0〜100）の外です。」.
-    /// - "パスワードを表示" is a button (ボタン), toggled off. Every value read is in the test's output, for the words of the Narrator check.
+    /// - "パスワードを表示" is a button, toggled off. Every value read, with the localized control types, which the OS's language gives
+    ///   (スピン ボタン, 編集, and ボタン on a Japanese Windows, English on CI's runners), is in the test's output, for the words of the
+    ///   screen reader check.
     /// </remarks>
     [Fact]
     public void TextInputSample_InJapanese_IsReadByUiaAsNarratorGetsIt()
@@ -59,11 +61,14 @@ public sealed partial class UiaTests
             window.Input.SetActive(true);
             RunAccessibilityStage(window);
 
-            string[] fields = ReadByUia(() =>
+            // The localized control types come from the OS's language, not the app's (English on CI's runners): they go to the output
+            // only, for the words of the screen reader check.
+            (string Line, string Kind)[] read = ReadByUia(() =>
             {
                 AutomationElement root = AutomationElement.FromHandle((nint)hwnd);
                 return TextInputNames.Select(name => DescribeField(Control(root, name))).ToArray();
             });
+            string[] fields = [.. read.Select(field => field.Line)];
             string[] buttons = ReadByUia(() =>
                 AutomationElement
                     .FromHandle((nint)hwnd)
@@ -87,31 +92,41 @@ public sealed partial class UiaTests
             Press(window, Key.Tab, PhysicalKey.Tab, KeyModifiers.None);
             _ = window.Input.Handle(new TextInput("pw", TimeSpan.Zero));
             RunAccessibilityStage(window);
-            string reveal = ReadByUia(() =>
+            (string reveal, string revealKind) = ReadByUia(() =>
             {
                 AutomationElement button = Named(AutomationElement.FromHandle((nint)hwnd), "パスワードを表示");
                 var toggle = (TogglePattern)button.GetCurrentPattern(TogglePattern.Pattern);
-                return $"{button.Current.ControlType.ProgrammaticName} [{button.Current.LocalizedControlType}] {toggle.Current.ToggleState}";
+                return ($"{button.Current.ControlType.ProgrammaticName} {toggle.Current.ToggleState}", button.Current.LocalizedControlType);
             });
-            output?.WriteLine(string.Join(Environment.NewLine, [.. fields, string.Join(", ", buttons), $"problem {problem}", reveal]));
+            output?.WriteLine(
+                string.Join(
+                    Environment.NewLine,
+                    [
+                        .. read.Select(field => $"{field.Line} [{field.Kind}]"),
+                        string.Join(", ", buttons),
+                        $"problem {problem}",
+                        $"{reveal} [{revealKind}]",
+                    ]
+                )
+            );
 
             Assert.Equal(
                 [
-                    "Quantity: ControlType.Spinner [スピン ボタン] password False, value \"5\", range 0 to 100 at 5",
-                    "Ratio: ControlType.Spinner [スピン ボタン] password False, value \"50%\", range -1.7976931348623157E+308 to 1.7976931348623157E+308 at 0.5",
-                    "Password: ControlType.Edit [編集] password True, value \"none\"",
+                    "Quantity: ControlType.Spinner password False, value \"5\", range 0 to 100 at 5",
+                    "Ratio: ControlType.Spinner password False, value \"50%\", range -1.7976931348623157E+308 to 1.7976931348623157E+308 at 0.5",
+                    "Password: ControlType.Edit password True, value \"none\"",
                 ],
                 fields
             );
             Assert.Equal(["Minimize", "Maximize", "Close", "増加", "減少", "増加", "減少"], buttons);
             Assert.Equal("150 は範囲（0〜100）の外です。", problem);
-            Assert.Equal("ControlType.Button [ボタン] Off", reveal);
+            Assert.Equal("ControlType.Button Off", reveal);
         });
     }
 
-    // The control type, the localized control type, whether it is a password, the Value, and the RangeValue of an element, in one
-    // line.
-    private static string DescribeField(AutomationElement element)
+    // The name, the control type, whether it is a password, the Value, and the RangeValue of an element, in one line; and its
+    // localized control type, which the OS's language gives.
+    private static (string Line, string Kind) DescribeField(AutomationElement element)
     {
         string value = element.TryGetCurrentPattern(ValuePattern.Pattern, out object? text) ? ((ValuePattern)text).Current.Value : "none";
         string range = element.TryGetCurrentPattern(RangeValuePattern.Pattern, out object? pattern)
@@ -119,7 +134,10 @@ public sealed partial class UiaTests
                 + $"{((RangeValuePattern)pattern).Current.Maximum.ToString(System.Globalization.CultureInfo.InvariantCulture)} at "
                 + ((RangeValuePattern)pattern).Current.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)
             : string.Empty;
-        return $"{element.Current.Name}: {element.Current.ControlType.ProgrammaticName} [{element.Current.LocalizedControlType}] password {element.Current.IsPassword}, value \"{value}\"{range}";
+        return (
+            $"{element.Current.Name}: {element.Current.ControlType.ProgrammaticName} password {element.Current.IsPassword}, value \"{value}\"{range}",
+            element.Current.LocalizedControlType
+        );
     }
 
     // The first element of a name that is not a text: a field named by its label passes over the label.
