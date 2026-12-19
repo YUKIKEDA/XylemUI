@@ -406,6 +406,7 @@ return SceneErrors.Finish(
         : TabsCost.Run(),
         "page-stack" => PageStackCost.Run(),
         "slider" => SliderCost.Run(),
+        "number-box" => NumberBoxCost.Run(),
         "scrollbar" => ScrollBarCost.Run(),
         "table-scroll" => TableScrollCost.Run(),
         "annotated-bar" => AnnotatedBarCost.Run(args.Length > 1 && args[1] == "fluent"),
