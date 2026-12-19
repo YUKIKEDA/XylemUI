@@ -372,7 +372,7 @@ public sealed class FluentAvatarGroupTests
         FluentTheme light = FluentTheme.Create(ThemeVariant.Light, Density.Standard, null);
         Element group = default;
         await using HeadlessApp app = await HeadlessApp.StartAsync(
-            () => Column(Box().Height(200), group = Fluent.AvatarGroup(People(7))),
+            () => Column(Elements.Box().Height(200), group = Fluent.AvatarGroup(People(7))),
             Options(Light)
         );
         _ = app.PumpAndSettle();

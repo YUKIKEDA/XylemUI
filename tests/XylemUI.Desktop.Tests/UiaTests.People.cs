@@ -108,6 +108,7 @@ public sealed partial class UiaTests
                 int list = Array.FindIndex(open, dialog, l => l.TrimStart().StartsWith("List ", StringComparison.Ordinal));
                 Assert.True(list > dialog);
                 string[] items = [.. open.Skip(list + 1).Select(l => l.TrimStart())];
+
                 // A list item is given a selection state whether it can be selected or not (Win32Accessibility, WinUI's
                 // TabViewItemAutomationPeer.cpp lines 20 to 28).
                 const string item = "ListItem  | Selected:False";
