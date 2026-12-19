@@ -93,12 +93,30 @@ jobs:
           path: vendor/.cache/flutter-l10n-*
           key: flutter-l10n-${{ hashFiles('tools/FlutterArbImport/flutter-l10n.lock') }}
 
+      # The portable NVDA of the screen-reader tests (tests/XylemUI.ScreenReader.Tests/get-nvda.ps1, Issue #1444): the lock pins the
+      # installer, so its hash and the script's are the key. A run with no cache downloads it in the gate, and a download that
+      # fails fails the gate.
+      - uses: actions/cache@v6
+        if: runner.os == 'Windows'
+        with:
+          path: |
+            vendor/.cache/nvda_*.exe
+            vendor/.cache/nvda-*
+          key: nvda-${{ hashFiles('tests/XylemUI.ScreenReader.Tests/nvda.lock', 'tests/XylemUI.ScreenReader.Tests/get-nvda.ps1') }}
+
+      # The samples NVDA reads choose their words from the user's languages (GetUserPreferredUILanguages); the runner's are
+      # English, and the tests expect the Japanese words a Japanese system gets. The step stops the job when ja-JP is not first.
+      - name: Japanese first among the user's languages
+        if: runner.os == 'Windows'
+        run: ./tests/XylemUI.ScreenReader.Tests/use-japanese.ps1
+
       # A gate that hangs is stopped after 45 minutes, with or without the cache. On 2026-12-05 the
       # Windows gate took 16 to 30 minutes when it passed (29.7 in two runs), and a 30-minute limit
-      # stopped PR #1056's run while its last test project was passing.
+      # stopped PR #1056's run while its last test project was passing. -ScreenReader runs the NVDA
+      # tests, which a local gate leaves out while the owner uses the desktop (Issue #1444).
       - name: Gate
         timeout-minutes: 45
-        run: ./build.ps1
+        run: ./build.ps1 -ScreenReader
 
       # The dump that build.ps1 writes when the Desktop tests hang (row Q5).
       - uses: actions/upload-artifact@v7
@@ -106,6 +124,15 @@ jobs:
         with:
           name: hangdump-${{ github.run_attempt }}
           path: artifacts/hangdump
+          if-no-files-found: ignore
+          retention-days: 14
+
+      # What NVDA spoke in each run of the screen-reader tests, and its log.
+      - uses: actions/upload-artifact@v7
+        if: failure() && runner.os == 'Windows'
+        with:
+          name: nvda-logs-${{ github.run_attempt }}
+          path: tests/XylemUI.ScreenReader.Tests/bin/*/*/NvdaLogs
           if-no-files-found: ignore
           retention-days: 14
 
