@@ -1504,7 +1504,7 @@ Rejected（問い 2）:
   - 番号で受ける `Func<int, Element>`（範囲が動くと同じ列のセルが別の番号になり、§3.4 のキーで見分ける決まりに合わない）
 
 Decision（同じ PR の問い 3。同じコメント）:
-  Core は列の幅を画素で受ける（`SetWidths`・`SetWidth`）。固定・比率・中身に合わせるの 3 つの種類は、Primitives の表が画素に解く。layout の後、作ったセルの内容の最大幅（内容の大きさで測った幅。margin を含む）を、列ごとに `VirtualColumns.MeasuredWidth` で読めるようにする。値が変わった時だけ、読み手が走り直す。
+  Core は列の幅を画素で受ける。固定・比率・中身に合わせるの 3 つの種類は、Primitives の表が画素に解く。layout の後、作ったセルの内容の最大幅を、列ごとに `VirtualColumns` から読めるようにする。値が変わった時だけ、読み手が走り直す。口の名前（`SetWidths`・`SetWidth`・`WidthOf`・`Count`・`MeasuredWidth`）、測る幅に margin を含めること、作ったセルが無い列を NaN にすることは、決定に含まない提案である（§13.1）。
 
 Reason:
   「中身に合わせる」の列は作ったセルだけを測る（9 巡目）。測るのは layout なので、Core が測って渡せば測る経路は 1 つで済む。TreeDataGrid も、セルの測った幅を列に返す（`Models/TreeDataGrid/ColumnList.cs` 23〜28 行目の `CellMeasured`）。幅は `CommitActualWidths` で確定する（`Primitives/TreeDataGridColumnarPresenterBase.cs` 40 行目）。
