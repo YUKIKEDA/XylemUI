@@ -84,6 +84,12 @@ internal sealed class FocusManager
     public bool LastInputWasKeyboard { get; private set; }
 
     /// <summary>
+    /// Gets the node the focus was on before the last move, which may have gone since: a part that the focus enters reads where it came
+    /// from (a command bar dispatches its actions there, design §13.1, "The menu and toolbar group", "CommandBar").
+    /// </summary>
+    internal NodeHandle PreviousFocused { get; private set; }
+
+    /// <summary>
     /// Gets the node the keys and the actions are routed from: the focused node while the window is active; otherwise the node the
     /// window's root function returned (<see cref="UiTree.KeyRoot"/>), or the root when there is none.
     /// </summary>
@@ -444,7 +450,7 @@ internal sealed class FocusManager
             // A pinned child does not move with its container's content: the container is not scrolled for it (design §13.1).
             if ((x >= Overflow.Hidden || y >= Overflow.Hidden) && !Tree.Nodes.GetRef(below).Layout.Style.Pinned)
             {
-                var edge = new Vector2(layout.Border.Left, layout.Border.Top);
+                var edge = new Vector2(layout.Border.Left + layout.Style.ScrollbarGutterLeft, layout.Border.Top);
                 Size viewport = Tree.ViewportOf(parent);
                 Vector2 offset = Tree.ScrollOffsetOf(parent);
                 var next = new Vector2(
@@ -1050,6 +1056,7 @@ internal sealed class FocusManager
             return;
         }
 
+        PreviousFocused = previous;
         Focused = node;
         Tree.Actions.FocusChanged();
         SyncTransientScopes(node, previous);

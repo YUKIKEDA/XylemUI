@@ -290,6 +290,66 @@ public sealed class PinnedScrollTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// With the vertical scrollbar's room at the start (<c>ScrollbarGutterAtStart</c>, design §13.1, "The side of the bars in
+    /// right-to-left text"), a flex container, a block, and a grid put the room at the left: the content starts after it, an absolutely
+    /// positioned child's containing block leaves it out at the left and not at the right, a pinned child is still placed against the
+    /// border, and the range the content scrolls is the one with the room at the right.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - In a root of 400 x 400, two boxes of 200 x 100 of the algorithm given whose height scrolls, each with a border of 3, padding
+    ///   of 5, and a scrollbar's room 10 wide, holding a child 150 x 300 in the flow that does not shrink, an absolutely positioned
+    ///   child 10 x 10 with top 0 and right 0, and a pinned child 20 x 20 with no inset. The first box has its room at the start.
+    ///
+    /// Steps:
+    /// - Lay out.
+    ///
+    /// Expected:
+    /// - In the first box: the child in the flow at (18, 8), past the border, the room, and the padding; the absolutely positioned
+    ///   child at (187, 3), against the border at the right; the pinned child at (3, 3), in the room. In the second: (8, 8);
+    ///   (177, 3), before the room; and (3, 3).
+    /// - The two boxes' largest positions are the same.
+    /// </remarks>
+    /// <param name="algorithm">The algorithm of the box: "flex", "block", or "grid".</param>
+    [Theory]
+    [InlineData("flex")]
+    [InlineData("block")]
+    [InlineData("grid")]
+    public void GutterAtStart_PutsTheRoomAtTheLeft_InEachAlgorithm(string algorithm) =>
+        ui.Invoke(() =>
+        {
+            var tree = new UiTree();
+            NodeHandle root = tree.CreateNode(new LayoutStyle());
+            LayoutStyle box = Fixed(200, 100) with
+            {
+                Algorithm = AlgorithmOf(algorithm),
+                OverflowY = Overflow.Scroll,
+                ScrollbarWidth = 10,
+                Border = EdgeInsets.All(3),
+                Padding = EdgeInsets.All(5),
+            };
+            NodeHandle start = Box(tree, root, box with { ScrollbarGutterAtStart = true });
+            NodeHandle end = Box(tree, root, box);
+            var placed = new List<Vector2>();
+            foreach (NodeHandle parent in new[] { start, end })
+            {
+                NodeHandle flow = Box(tree, parent, Fixed(150, 300) with { FlexShrink = 0 });
+                NodeHandle absolute = Box(tree, parent, Fixed(10, 10) with { Position = Position.Absolute, Inset = TopRight });
+                NodeHandle pinned = Box(tree, parent, Fixed(20, 20) with { Position = Position.Absolute, Pinned = true });
+                LayOut(tree, root, 400, 400);
+                foreach (NodeHandle child in new[] { flow, absolute, pinned })
+                {
+                    Rect rect = tree.Nodes.GetRef(child).Layout.Rect;
+                    placed.Add(new Vector2(rect.X, rect.Y));
+                }
+            }
+
+            Assert.Equal([new(18, 8), new(187, 3), new(3, 3), new(8, 8), new(177, 3), new(3, 3)], placed);
+            Assert.True(tree.MaxScrollOffsetOf(end).Height > 0);
+            Assert.Equal(tree.MaxScrollOffsetOf(end), tree.MaxScrollOffsetOf(start));
+        });
+
+    /// <summary>
     /// On a parent that does not scroll, the mark does nothing: the child is placed, counted in the parent's overflow, and drawn in
     /// its order as an absolutely positioned child that is not pinned.
     /// </summary>

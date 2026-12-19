@@ -32,7 +32,7 @@ public sealed record ConfirmOptions
 
     /// <summary>
     /// Gets a value indicating whether what is confirmed destroys something: the cancel button takes the first focus (design §13.1,
-    /// "The first focus"), and a theme paints the button that confirms apart.
+    /// "The first focus").
     /// </summary>
     public bool IsDestructive { get; init; }
 

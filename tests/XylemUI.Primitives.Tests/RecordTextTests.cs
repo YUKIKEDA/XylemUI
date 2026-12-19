@@ -41,6 +41,8 @@ public sealed class RecordTextTests
                 typeof(TabLook<int>),
                 typeof(TreeRowLook<int>),
                 typeof(TreeOptions<int, int>),
+                typeof(NavigationItemLook<int>),
+                typeof(NavigationViewOptions<int, int>),
                 typeof(ColumnViewOptions<int>),
                 typeof(StepperOptions<int>),
                 typeof(StepLook<int>),
