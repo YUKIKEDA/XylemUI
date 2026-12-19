@@ -262,7 +262,7 @@ public sealed class PrimitiveTranslationsTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - This test app, which declares ps; Flutter 3.47.8's material_ps.arb has the English for 31 of the keys the template
+    /// - This test app, which declares ps; Flutter 3.47.8's material_ps.arb has the English for the other keys the template
     ///   takes from it, no text for selectYearSemanticsLabel, and Pashto for closeButtonLabel, the four words of the dialogs (OK,
     ///   Cancel, Dialog, Alert), the about dialog's title and its two words of the licenses, the calendar's previousMonthTooltip and
     ///   nextMonthTooltip, showMenuTooltip, drawerLabel, and backButtonTooltip; its currentDateLabel is "Date of today", not the
@@ -273,9 +273,10 @@ public sealed class PrimitiveTranslationsTests
     /// - Read the untranslated keys of ps.
     ///
     /// Expected:
-    /// - Every key of the template, primitives_en.arb, in its order, but the sixteen translated keys: 89 keys (Flutter's Pashto has
-    ///   the English for the segmented field's hour and minute, the date fields' errors of a format and of a range, and the "More"
-    ///   button's moreButtonTooltip too).
+    /// - Every key of the template, primitives_en.arb, in its order, but the keys it translates, each of which is a key of
+    ///   the template (Flutter's Pashto has the English for the segmented field's hour and minute, the date fields' errors of a
+    ///   format and of a range, and the "More" button's moreButtonTooltip too). The keys are compared, not counted, so that two
+    ///   pull requests that add keys do not change the same number.
     /// </remarks>
     [Fact]
     public void Pashto_ListsTheCopiesOfTheEnglishAsUntranslated()
@@ -301,14 +302,12 @@ public sealed class PrimitiveTranslationsTests
             "backButtonTooltip",
             "drawerLabel",
         ];
-        string[] expected =
-        [
-            .. file.RootElement.EnumerateObject().Select(static p => p.Name).Where(name => !name.StartsWith('@') && !translated.Contains(name)),
-        ];
+        string[] all = [.. file.RootElement.EnumerateObject().Select(static p => p.Name).Where(static name => !name.StartsWith('@'))];
+        string[] expected = [.. all.Where(name => !translated.Contains(name))];
 
         IReadOnlyList<string> keys = PrimitiveStrings.UntranslatedFor(Locale.Parse("ps"));
 
-        Assert.Equal(89, expected.Length);
+        Assert.All(translated, name => Assert.Contains(name, all));
         Assert.Equal(expected, keys);
     }
 

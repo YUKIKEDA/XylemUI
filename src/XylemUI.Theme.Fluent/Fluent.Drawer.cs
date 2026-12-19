@@ -36,10 +36,10 @@ public static partial class Fluent
         IReadOnlySignal<FluentTheme> theme = FluentTheme.UseForControl();
         DrawerOptions given = options ?? new DrawerOptions();
         DrawerSide side = given.Side;
-        IReadOnlySignal<Size>? window = FluentRoot.WindowSize();
+        IReadOnlySignal<Size>? windowSize = FluentRoot.WindowSize();
         return Primitive.ThemedDrawer(
             isOpen,
-            () => DrawerSurfaceBox(theme, window, content(), size, side),
+            () => DrawerSurfaceBox(theme, windowSize, content(), size, side),
             () => DrawerLook(theme.Get(), given, size)
         );
     }
@@ -82,10 +82,12 @@ public static partial class Fluent
     // The drawer's surface (useDrawerBaseStyles.styles.ts lines 18 to 85; useOverlayDrawerStyles.styles.ts lines 21 to 37): the box
     // around it is the size and casts shadow64's ambient shadow, and the surface fills it and casts the key one, as the dialog's
     // does. Every size is at most the window's (maxWidth 100vw, maxHeight 100vh), and full is the window's: the length follows the
-    // window's size where FluentRoot.Wrap gives it, and is the room the drawer is in where it does not.
+    // window's size where FluentRoot.Wrap gives it, and is the room the drawer is in where it does not. The border of strokeWidthThin
+    // in colorTransparentStroke is on the edge toward the window's middle: the right one at the start and the left one at the end,
+    // and none at the bottom (useDrawerBaseStyles.styles.ts lines 39 to 54).
     private static Element DrawerSurfaceBox(
         IReadOnlySignal<FluentTheme> theme,
-        IReadOnlySignal<Size>? window,
+        IReadOnlySignal<Size>? windowSize,
         Element content,
         DrawerSize size,
         DrawerSide side
@@ -110,12 +112,12 @@ public static partial class Fluent
             .Border(border, default(Color))
             .Overflow(Overflow.Hidden, Overflow.Hidden);
         Element wrap = ThemeLayout.DrawerSurface(Elements.Box(surface), length, bottom);
-        if (window is not null)
+        if (windowSize is not null)
         {
             // The surface is laid out again only when its length changes, not at each change of the window's size.
             Computed<float?> fitted = Computed.Create(() =>
             {
-                Size at = window.Get();
+                Size at = windowSize.Get();
                 float room = bottom ? at.Height : at.Width;
                 return room <= 0 ? length : MathF.Min(length ?? room, room);
             });

@@ -133,8 +133,18 @@ internal static partial class TextFieldCost
             {
                 _scope = Scope.Create(() =>
                 {
-                    field = Primitive.TextField(Text, new TextFieldOptions { Multiline = true, Selection = Selection }).Width(400).Height(300).Node;
-                    _tree.AppendChild(root, field);
+                    // The English strings, which the multiline field's scroll bar reads for its name (PR #1377 gave the field the
+                    // bar): without them the field throws while it is made.
+                    Element view = Localization.Provide(Signal.Create(CldrLocales.En), () =>
+                    {
+                        Element made = Primitive
+                            .TextField(Text, new TextFieldOptions { Multiline = true, Selection = Selection })
+                            .Width(400)
+                            .Height(300);
+                        field = made.Node;
+                        return made;
+                    });
+                    _tree.AppendChild(root, view.Node);
                 });
             }
             finally
@@ -343,25 +353,32 @@ internal static partial class TextFieldCost
 
         public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
         {
-            var timer = new Timer(this, callback, state);
+            var timer = new Timer(this, callback, state, period != Timeout.InfiniteTimeSpan);
             _timers.Add(timer);
             return timer;
         }
 
-        // Ticks every timer once; returns how many ticked.
+        // Ticks every timer that repeats once, as the caret's does; returns how many ticked. A timer that fires once, as the hide
+        // delay of the field's scroll bar (PR #1377), is left alone.
         public int Fire()
         {
-            int count = _timers.Count;
-            for (int i = 0; i < count; i++)
+            int count = 0;
+            for (int i = 0; i < _timers.Count; i++)
             {
-                _timers[i].Tick();
+                if (_timers[i].Repeats)
+                {
+                    _timers[i].Tick();
+                    count++;
+                }
             }
 
             return count;
         }
 
-        private sealed class Timer(ManualTime time, TimerCallback callback, object? state) : ITimer
+        private sealed class Timer(ManualTime time, TimerCallback callback, object? state, bool repeats) : ITimer
         {
+            public bool Repeats => repeats;
+
             public void Tick() => callback(state);
 
             public bool Change(TimeSpan dueTime, TimeSpan period) => true;

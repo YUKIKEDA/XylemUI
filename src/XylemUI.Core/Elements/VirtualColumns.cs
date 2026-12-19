@@ -286,7 +286,8 @@ public sealed class VirtualColumns
     }
 
     // The columns from the list's position across, less the cache, to the end of its viewport, plus the cache; the position counted
-    // from the content box's start, where the rows start (the owner's decision of Issue #1095).
+    // from the content box's start, where the rows start (the owner's decision of Issue #1095). Before the list's first layout the
+    // start is 0, and the batch after that layout writes the padding and finds the range again; the cache extent covers the shift.
     private void FindRange()
     {
         _ = _widthVersion.Get();

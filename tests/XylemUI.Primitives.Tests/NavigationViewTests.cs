@@ -662,6 +662,61 @@ public sealed class NavigationViewTests
     }
 
     /// <summary>
+    /// A later item of a key given twice is left out with the items under it, also when the first item of its key has none; the
+    /// selection and the content belong to the first item of the key; a key of the main list given again in the foot's list leaves
+    /// the foot's item out (design §13.1, "NavigationView").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The view at 1,100 whose key is an item's text up to "~". The main list holds home, music, home~again, and music~kids, which
+    ///   has the child m1 while music has none; the foot's list holds settings and home~foot; music is open; home is selected.
+    ///
+    /// Steps:
+    /// - Read the reports, the items read as list items, the two lists' counts, whether the item home is selected, and the contents
+    ///   made and shown.
+    ///
+    /// Expected:
+    /// - One report; home, music, and settings once each, and no m1; the counts 2 and 1; home selected; the content of home made
+    ///   once, from the item home, and shown.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Key_GivenTwice_LeavesTheLatersDescendantsOut_AndSelectsTheFirst()
+    {
+        bool? debug = ErrorReporting.DebugMode;
+        ErrorReporting.DebugMode = false;
+        try
+        {
+            await using Scene scene = await Scene.StartAsync(
+                select: "home",
+                open: ["music"],
+                key: static s => s.Split('~')[0],
+                roots: ["home", "music", "home~again", "music~kids"],
+                footer: ["settings", "home~foot"],
+                children: new() { ["music~kids"] = Signal.Create<IReadOnlyList<string>>(["m1"]) }
+            );
+            HeadlessApp app = scene.App;
+
+            int reports = app.TakeExceptions().Count;
+            string[] items = [.. app.FindByRole(SemanticsRole.ListItem).Select(e => scene.KeyOf(e)).Order(StringComparer.Ordinal)];
+            int[] counts = [.. app.FindByRole(SemanticsRole.List).Select(l => app.AccessibilityOf(l).SizeOfSet)];
+            SemanticsStates home = app.AccessibilityOf(scene.Item("home")).States;
+            string made = string.Join(' ', scene.ContentMade.Select(p => $"{p.Key}:{p.Value}"));
+
+            Assert.Equal(1, reports);
+            Assert.Equal(["home", "music", "settings"], items);
+            Assert.Equal([2, 1], counts);
+            Assert.Equal(SemanticsStates.Selected, home & SemanticsStates.Selected);
+            Assert.Equal("home:1", made);
+            Assert.Equal("home", scene.ShownContent());
+        }
+        finally
+        {
+            ErrorReporting.DebugMode = debug;
+        }
+    }
+
+    /// <summary>
     /// With Resizable, a splitter between the open pane and the content of the left form changes the pane's width, no narrower than
     /// the strip; the closed pane has none.
     /// </summary>
@@ -817,10 +872,29 @@ public sealed class NavigationViewTests
             NavigationViewOptions<string, string>? options = null,
             float width = 1100,
             string? select = null,
-            string[]? open = null
+            string[]? open = null,
+            Func<string, string>? key = null,
+            string[]? roots = null,
+            string[]? footer = null,
+            Dictionary<string, Signal<IReadOnlyList<string>>>? children = null
         )
         {
             var scene = new Scene();
+            if (roots is not null)
+            {
+                scene.Roots.Set(roots);
+            }
+
+            if (footer is not null)
+            {
+                scene.Footer.Set(footer);
+            }
+
+            foreach ((string item, Signal<IReadOnlyList<string>> list) in children ?? [])
+            {
+                scene.Children[item] = list;
+            }
+
             scene.Selected.Set(select);
             scene.Expanded.Set(new HashSet<string>(open ?? []));
             options = (options ?? new NavigationViewOptions<string, string>()) with
@@ -839,7 +913,7 @@ public sealed class NavigationViewTests
                     scene.Before = Box().Width(50).Height(20).Focusable();
                     Element view = NavigationView(
                         scene.Roots,
-                        static s => s,
+                        key ?? (static s => s),
                         s => scene.Children[s],
                         scene.Children.ContainsKey,
                         scene.Selected,
@@ -875,10 +949,10 @@ public sealed class NavigationViewTests
             _ = App.PumpAndSettle();
         }
 
-        // The pane's button made last: the drawer's over the pane's and the minimal form's.
         // The key of the item a node is, among the items made.
         public string KeyOf(Element element) => _items.Last(i => i.Node.Node == element.Node).Key;
 
+        // The pane's button made last: the drawer's over the pane's and the minimal form's.
         public Element Toggle() => App.FindByRole(SemanticsRole.Button, Menu)[^1];
 
         public void PressToggle()

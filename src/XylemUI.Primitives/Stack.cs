@@ -66,6 +66,7 @@ public static partial class Primitive
         private readonly List<Child> _gone = [];
         private readonly string? _maker;
         private ShowMotion? _motion;
+        private TimeSpan _delay;
         private Presence? _presence;
         private UiTree _tree = null!;
         private ScopeRef _owner;
@@ -127,6 +128,13 @@ public static partial class Primitive
         public Func<IReadOnlyList<T>?, IReadOnlyList<T>, ShowMotion?>? MotionOf { get; private init; }
 
         /// <summary>
+        /// Gets what gives, with <see cref="MotionOf"/>, how long the child shown next waits before it enters, wholly out, in each
+        /// change of the items: a page stack's page below waits as the page taken off would leave (design §13.1, "The page stack",
+        /// "Fluent's look and motion"). <see langword="null"/> enters at once.
+        /// </summary>
+        public Func<IReadOnlyList<T>?, IReadOnlyList<T>, TimeSpan>? DelayOf { get; private init; }
+
+        /// <summary>
         /// Gets a value indicating whether every child shown takes the focus, as <see cref="FocusOnNextShow"/> makes the next one: a
         /// page stack's page (design §13.1, "The page stack", question 9). The first child shows while the stack is made, before it
         /// is in a window, where no node can take the focus.
@@ -149,6 +157,8 @@ public static partial class Primitive
         /// next.</param>
         /// <param name="motionOf">What gives the motion of each change of the items; <see langword="null"/> for the options'.</param>
         /// <param name="focusOnEveryShow">Whether every child shown takes the focus.</param>
+        /// <param name="delayOf">What gives the wait before the child shown next enters, in each change of the items that
+        /// <paramref name="motionOf"/> gives a motion of; <see langword="null"/> for none.</param>
         /// <returns>The stack.</returns>
         public static StackState<T, TKey> Create(
             IReadOnlySignal<IReadOnlyList<T>> items,
@@ -160,7 +170,8 @@ public static partial class Primitive
             Action? focusFallback = null,
             bool focusFollowsSelection = false,
             Func<IReadOnlyList<T>?, IReadOnlyList<T>, ShowMotion?>? motionOf = null,
-            bool focusOnEveryShow = false
+            bool focusOnEveryShow = false,
+            Func<IReadOnlyList<T>?, IReadOnlyList<T>, TimeSpan>? delayOf = null
         )
         {
             var stack = new StackState<T, TKey>(items, key, selected, content, options)
@@ -170,6 +181,7 @@ public static partial class Primitive
                 FocusFollowsSelection = focusFollowsSelection,
                 MotionOf = motionOf,
                 FocusOnEveryShow = focusOnEveryShow,
+                DelayOf = delayOf,
             };
             Element box = Box();
             stack._tree = box.Tree!;
@@ -216,6 +228,7 @@ public static partial class Primitive
                 if (MotionOf is not null && (_shown is null || !Keys.Equals(target, _target)))
                 {
                     _motion = MotionOf(_list, list);
+                    _delay = DelayOf?.Invoke(_list, list) ?? TimeSpan.Zero;
                 }
 
                 ItemsChanged(list);
@@ -351,11 +364,12 @@ public static partial class Primitive
             _shown = next;
             if (_presence is not null)
             {
-                // A first child shows at once; a later one enters from nothing, at the first tick in a change with no motion.
+                // A first child shows at once; a later one enters from nothing, after the change's wait (DelayOf), at the first tick
+                // in a change with no motion.
                 _presence.Start(_shownBefore ? 0 : 1);
                 if (_shownBefore)
                 {
-                    _presence.Run(1);
+                    _presence.Run(1, _motion is null ? TimeSpan.Zero : _delay);
                 }
             }
 
@@ -500,6 +514,9 @@ public static partial class Primitive
             private bool _started;
             private TimeSpan _start;
 
+            // How long the run waits, wholly where it starts, before it moves.
+            private TimeSpan _delay;
+
             // Sets where the panel is now, with no move.
             public void Start(float value)
             {
@@ -508,10 +525,11 @@ public static partial class Primitive
                 Write();
             }
 
-            // Moves the panel to an end, in the motion's duration of that way times the distance left; less motion, or an exit the
-            // motion does not move, arrives at once.
-            public void Run(float to)
+            // Moves the panel to an end, after a wait, in the motion's duration of that way times the distance left; less motion, or
+            // an exit the motion does not move, arrives at once, with no wait.
+            public void Run(float to, TimeSpan delay = default)
             {
+                _delay = delay;
                 if (!_course.Begin(to, stack._motion, stack._tree.Animations.ReduceMotion))
                 {
                     Stop();
@@ -536,8 +554,14 @@ public static partial class Primitive
 
                 // A move in a change with no motion (MotionOf) ends at its first tick.
                 ShowMotion? motion = stack._motion;
+                TimeSpan elapsed = now - _start - _delay;
+                if (elapsed < TimeSpan.Zero)
+                {
+                    return true;
+                }
+
                 TimeSpan length = _course.Length(motion);
-                double progress = length <= TimeSpan.Zero ? 1 : (now - _start) / length;
+                double progress = length <= TimeSpan.Zero ? 1 : elapsed / length;
                 if (progress < 1 && motion is not null)
                 {
                     _course.At(motion, (float)progress);

@@ -205,19 +205,9 @@ internal static class ColumnViewCost
             {
                 _scope = Scope.Create(() =>
                 {
-                    _box = ColumnView(
-                            Signal.Create<IReadOnlyList<int>>([.. Enumerable.Range(0, Roots)]),
-                            static k => k,
-                            ChildrenOf,
-                            static k => k < 100_000,
-                            _path,
-                            static _ => "node",
-                            MakeRow,
-                            new ColumnViewOptions<int> { ColumnWidth = 220 }
-                        )
-                        .Width(400)
-                        .Height(400);
-                    _tree.AppendChild(root, Column(_box).Node);
+                    // The English strings, which the scroll bars of the view and of its columns read for their names: without them
+                    // each column's list box throws while it is made, and the view shows error nodes in its place.
+                    _tree.AppendChild(root, Localization.Provide(Signal.Create(CldrLocales.En), View).Node);
                 });
             }
             finally
@@ -230,6 +220,27 @@ internal static class ColumnViewCost
             Frame();
             _scroll = _tree.ScrollStateOf(_box.Node) ?? throw new InvalidOperationException("The column view has no scroll state.");
             Settle();
+            if (_made == 0)
+            {
+                throw new InvalidOperationException("The column view made no row.");
+            }
+
+            Element View()
+            {
+                _box = ColumnView(
+                        Signal.Create<IReadOnlyList<int>>([.. Enumerable.Range(0, Roots)]),
+                        static k => k,
+                        ChildrenOf,
+                        static k => k < 100_000,
+                        _path,
+                        static _ => "node",
+                        MakeRow,
+                        new ColumnViewOptions<int> { ColumnWidth = 220 }
+                    )
+                    .Width(400)
+                    .Height(400);
+                return Column(_box);
+            }
         }
 
         public float Offset => _scroll!.OffsetValue.X;

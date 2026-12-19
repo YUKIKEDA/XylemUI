@@ -8,9 +8,9 @@ namespace XylemUI.Theme.Fluent;
 /// dialog, as Fluent v9's dialog surface and body. <see cref="FluentRoot.Wrap"/> provides it as <see cref="DialogPresenter.Current"/>.
 /// </summary>
 /// <param name="theme">The theme the surfaces follow.</param>
-/// <param name="width">The window's size, which the button row reads to stack its buttons in a narrow window; <see langword="null"/>
+/// <param name="windowSize">The window's size, which the button row reads to stack its buttons in a narrow window; <see langword="null"/>
 /// for a row that never stacks.</param>
-internal sealed class FluentDialogPresenter(IReadOnlySignal<FluentTheme> theme, IReadOnlySignal<Size>? width) : DialogPresenter
+internal sealed class FluentDialogPresenter(IReadOnlySignal<FluentTheme> theme, IReadOnlySignal<Size>? windowSize) : DialogPresenter
 {
     /// <summary>
     /// Gets the theme's options of a dialog: its backdrop with the theme's color at the time it is read, its motions, and its
@@ -46,7 +46,7 @@ internal sealed class FluentDialogPresenter(IReadOnlySignal<FluentTheme> theme, 
         }
 
         Element buttons = surface.Buttons;
-        DressButtons(buttons);
+        Fluent.DressDialogButtons(buttons, windowSize);
         parts[count++] = buttons;
         return Fluent.DialogSurfaceBox(theme, ThemeLayout.ShrinkingColumn(Column(parts[..count]).Gap(8)));
     }
@@ -83,7 +83,4 @@ internal sealed class FluentDialogPresenter(IReadOnlySignal<FluentTheme> theme, 
         _ = Effect.Create(() => box.Focusable(state.MaxOffset.Get().Y > 0));
         return box;
     }
-
-    // The row of the awaited dialog: the Fluent row's gap, and its buttons stacked in a narrow window.
-    private void DressButtons(Element row) => Fluent.DressDialogButtons(row, width);
 }

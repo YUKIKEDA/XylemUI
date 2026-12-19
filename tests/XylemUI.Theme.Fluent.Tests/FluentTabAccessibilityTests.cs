@@ -56,7 +56,7 @@ public sealed class FluentTabAccessibilityTests
 
     /// <summary>
     /// A Fluent step's name is its label in every state: the number the circle shows is left out of the tree, as the check mark
-    /// and the exclamation mark are.
+    /// and the exclamation mark are, and the step's place reaches assistive technology as its place in the set instead.
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -64,10 +64,11 @@ public sealed class FluentTabAccessibilityTests
     ///   each label a text of the item, not in order.
     ///
     /// Steps:
-    /// - Pump; read the names of the tree's tab items and of the tab panel.
+    /// - Pump; read the names and the places in the set of the tree's tab items, and the name of the tab panel.
     ///
     /// Expected:
     /// - The tab items are named "Account", "Profile", "Review", and "Finish", with no number, and the tab panel "Profile".
+    /// - The tab items' places are 1, 2, 3, and 4, in every state.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -101,6 +102,7 @@ public sealed class FluentTabAccessibilityTests
         _ = app.PumpAndSettle();
 
         Assert.Equal(["Account", "Profile", "Review", "Finish"], app.FindByRole(SemanticsRole.TabItem).Select(e => app.AccessibilityOf(e).Name));
+        Assert.Equal([1, 2, 3, 4], app.FindByRole(SemanticsRole.TabItem).Select(e => app.AccessibilityOf(e).PositionInSet));
         Assert.Equal("Profile", app.AccessibilityOf(Assert.Single(app.FindByRole(SemanticsRole.TabPanel))).Name);
     }
 }
