@@ -10,8 +10,8 @@ public static partial class Primitive
 {
     /// <summary>
     /// Makes a number box (design §13.1, "文字の入力の組", "NumberBox"): a text field of one line that reads a number. Enter and the
-    /// focus leaving the field read the text: a number in the range becomes the value, and the text then shows it in the box's
-    /// format; empty text clears the value. Text that is no number, or a number outside the range, stays as typed, the value does not
+    /// focus leaving the field read the text the user changed: a number in the range becomes the value, and the text then shows it
+    /// in the box's format; empty text clears the value. Text left as the value's is not read, so the app's value stays as written. Text that is no number, or a number outside the range, stays as typed, the value does not
     /// change, and the problem marks the field invalid and goes to the form field around it. Up and Down move the value by
     /// <see cref="NumberBoxOptions.Step"/>, Page Up and Page Down by <see cref="NumberBoxOptions.LargeStep"/>, and Home and End to the
     /// ends of the range when they are given; a notch of the wheel moves it while the field has the focus. A move writes the value at
@@ -43,9 +43,9 @@ public static partial class Primitive
         private readonly Signal<string> _text = Signal.Create(string.Empty);
         private readonly Signal<NumberProblem?> _problem = Signal.Create<NumberProblem?>(null);
 
-        // The fraction digits of the step, which the default format shows and a move rounds to (design §13.1, "解析と書式"; Fluent
-        // v9's precision from step, useSpinButton.tsx lines 83 to 85).
-        private readonly int _digits = DigitsOf(options.Step);
+        // The fraction digits of the step, or of the large step when it has more, which the default format shows and a move rounds
+        // to (design §13.1, "解析と書式"; Fluent v9's precision from step, useSpinButton.tsx lines 83 to 85).
+        private readonly int _digits = Math.Max(DigitsOf(options.Step), options.LargeStep is { } large ? DigitsOf(large) : 0);
         private UiTree _tree = null!;
         private IReadOnlySignal<LocaleData> _locale = null!;
         private IReadOnlySignal<PrimitiveStrings> _strings = null!;
@@ -228,9 +228,18 @@ public static partial class Primitive
         }
 
         // Reads the text (design §13.1, "値と確定"): empty clears the value; a number in the range becomes it; anything else stays.
+        // Text the user has not changed from the value's is not read, so that an app's value with more digits than the format
+        // shows, or outside the range, stays as the app wrote it, as Fluent v9 commits at a blur only text typed since
+        // (useSpinButton.tsx lines 154 to 157 and 240 to 245). An empty required box is still reported.
         private void Read()
         {
             string text = _text.Peek();
+            if (text == _written)
+            {
+                Report(Required && text.Length == 0 ? new NumberProblem(NumberError.Empty, 0) : null);
+                return;
+            }
+
             if (string.IsNullOrWhiteSpace(text))
             {
                 Write(null);
@@ -466,6 +475,12 @@ public static partial class Primitive
         // The fraction digits of a step: 1 for 0.1, 2 for 0.25, 0 for 5 (16 for one that has more than 15, which is not rounded to).
         private static int DigitsOf(double step)
         {
+            // From 2^52 on, every double is a whole number, and decimal would overflow from about 7.9e28.
+            if (step >= 4503599627370496d)
+            {
+                return 0;
+            }
+
             decimal exact = (decimal)step;
             int digits = 0;
             while (exact != decimal.Truncate(exact) && digits <= 15)

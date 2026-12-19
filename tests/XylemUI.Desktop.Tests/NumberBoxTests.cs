@@ -666,6 +666,89 @@ public sealed class NumberBoxTests
     }
 
     /// <summary>
+    /// Leaving or entering in text the user has not changed reads nothing: an app's value with more digits than the format shows, or
+    /// outside the range, stays as written and is not reported. An empty required box is still reported.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A number box holding 3.14159 with the default options; one from 0 to 100 holding 150; a required one with no value.
+    ///
+    /// Steps:
+    /// - Focus the first and press Tab; read its value and text. Focus the second, press Tab, then focus it again and press Enter;
+    ///   read its value, text, states, and problem. Focus the third and press Tab; read its states.
+    ///
+    /// Expected:
+    /// - 3.14159 and "3"; 150, "150", not invalid, no problem; required and invalid.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Read_TextLeftAsTheValues_KeepsTheAppsValue()
+    {
+        Signal<double?> pi = Signal.Create<double?>(3.14159);
+        Signal<double?> over = Signal.Create<double?>(150);
+        Signal<double?> empty = Signal.Create<double?>(null);
+        await using Scene scene = await Scene.StartAsync(() =>
+            Column(
+                NumberBox(pi),
+                NumberBox(over, new NumberBoxOptions { Min = 0, Max = 100 }),
+                NumberBox(empty, new NumberBoxOptions { Required = true })
+            )
+        );
+        _ = scene.App.Focus(scene.Field());
+        _ = scene.App.Keyboard.Press(Key.Tab);
+        (double?, string?) first = (pi.Peek(), scene.Text());
+        _ = scene.App.Focus(scene.Field(1));
+        _ = scene.App.Keyboard.Press(Key.Tab);
+        _ = scene.App.Focus(scene.Field(1));
+        _ = scene.App.Keyboard.Press(Key.Enter);
+        (double?, string?, SemanticsStates, string?) second = (over.Peek(), scene.Text(1), scene.States(1), scene.Problem(1));
+        _ = scene.App.Focus(scene.Field(2));
+        _ = scene.App.Keyboard.Press(Key.Tab);
+
+        Assert.Equal((3.14159, "3"), first);
+        Assert.Equal((150, "150", SemanticsStates.None, null), second);
+        Assert.Equal(SemanticsStates.Required | SemanticsStates.Invalid, scene.States(2));
+    }
+
+    /// <summary>
+    /// A large step with more fraction digits than the step sets the digits the format shows and a move rounds to; a step too large
+    /// for <see langword="decimal"/> makes a box with no fraction digits.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A number box with Step 1 and LargeStep 0.5 holding 0; one with Step 1e30 holding 0.
+    ///
+    /// Steps:
+    /// - In the first, press Page Up twice and Up; read the value and the text after each. In the second, press Up; read the value.
+    ///
+    /// Expected:
+    /// - 0.5 and "0.5", 1 and "1.0", 2 and "2.0"; 1e30.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Digits_FollowTheLargeStep_AndAHugeStepHasNone()
+    {
+        Signal<double?> half = Signal.Create<double?>(0);
+        Signal<double?> huge = Signal.Create<double?>(0);
+        await using Scene scene = await Scene.StartAsync(() =>
+            Column(NumberBox(half, new NumberBoxOptions { Step = 1, LargeStep = 0.5 }), NumberBox(huge, new NumberBoxOptions { Step = 1e30 }))
+        );
+        var seen = new List<(double?, string?)>();
+        _ = scene.App.Focus(scene.Field());
+        foreach (Key key in new[] { Key.PageUp, Key.PageUp, Key.Up })
+        {
+            _ = scene.App.Keyboard.Press(key);
+            seen.Add((half.Peek(), scene.Text()));
+        }
+
+        _ = scene.App.Focus(scene.Field(1));
+        _ = scene.App.Keyboard.Press(Key.Up);
+
+        Assert.Equal([(0.5, "0.5"), (1, "1.0"), (2, "2.0")], seen);
+        Assert.Equal(1e30, huge.Peek());
+    }
+
+    /// <summary>
     /// The options refuse a step or a large step that is not above 0 and finite, and the part a Min above Max.
     /// </summary>
     /// <remarks>

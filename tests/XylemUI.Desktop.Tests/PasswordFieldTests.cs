@@ -60,6 +60,41 @@ public sealed class PasswordFieldTests
     }
 
     /// <summary>
+    /// A user's edit that leaves the text as it was does not make the app's next write count as the user's: that write hides the
+    /// button.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An empty password field.
+    ///
+    /// Steps:
+    /// - Focus the field and type "ab"; count the buttons. Select the "b" with Shift+Left and type "b"; count. Write "new" to the
+    ///   text from the app; count.
+    ///
+    /// Expected:
+    /// - 1, 1, 0.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Button_AnEditToTheSameText_LeavesTheAppsWriteTheApps()
+    {
+        Signal<string> text = Signal.Create(string.Empty);
+        await using Scene scene = await Scene.StartAsync(() => PasswordField(text));
+        var seen = new List<int>();
+        _ = scene.App.Focus(scene.Field());
+        _ = scene.App.Keyboard.Type("ab");
+        seen.Add(scene.Buttons());
+        _ = scene.App.Keyboard.Press(Key.Left, KeyModifiers.Shift);
+        _ = scene.App.Keyboard.Type("b");
+        seen.Add(scene.Buttons());
+        text.Set("new");
+        _ = scene.App.PumpAndSettle();
+        seen.Add(scene.Buttons());
+
+        Assert.Equal([1, 1, 0], seen);
+    }
+
+    /// <summary>
     /// The button shows the text and hides it again; shown, the text is not copied or cut and assistive technology reads no value;
     /// the button is a toggle named "Show password" whatever its state, takes no focus, and keeps the focus in the field. The text
     /// hides again when the focus leaves.

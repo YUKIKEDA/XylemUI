@@ -18,18 +18,31 @@ internal static unsafe class Win32PasswordReveal
     /// </summary>
     /// <param name="before">The value before the read.</param>
     /// <returns>Whether showing a password is forbidden.</returns>
-    public static bool ReadDisabled(bool before)
+    public static bool ReadDisabled(bool before) =>
+        ReadDisabledUnder(before, HKEY.HKEY_LOCAL_MACHINE, HKEY.HKEY_CURRENT_USER, @"SOFTWARE\Policies\Microsoft\Windows\CredUI");
+
+    /// <summary>
+    /// Returns whether the policy's key under <paramref name="path"/> forbids showing a password, read from <paramref name="machine"/>
+    /// when the key opens there, else from <paramref name="user"/>, as <see cref="ReadDisabled"/> reads the real roots; tests pass
+    /// keys of their own.
+    /// </summary>
+    /// <param name="before">The value before the read.</param>
+    /// <param name="machine">The root read first.</param>
+    /// <param name="user">The root read when the key does not open under <paramref name="machine"/>.</param>
+    /// <param name="path">The key's path under each root.</param>
+    /// <returns>Whether showing a password is forbidden.</returns>
+    internal static bool ReadDisabledUnder(bool before, HKEY machine, HKEY user, string path)
     {
         bool disabled = before;
-        return Read(HKEY.HKEY_LOCAL_MACHINE, ref disabled) || Read(HKEY.HKEY_CURRENT_USER, ref disabled) ? disabled : false;
+        return Read(machine, path, ref disabled) || Read(user, path, ref disabled) ? disabled : false;
     }
 
     // Opens the policy's key under a root: false when it does not open. Else the value: false when there is none, and unchanged when
     // it cannot be read.
-    private static bool Read(HKEY root, ref bool disabled)
+    private static bool Read(HKEY root, string keyPath, ref bool disabled)
     {
         HKEY key;
-        fixed (char* path = @"SOFTWARE\Policies\Microsoft\Windows\CredUI")
+        fixed (char* path = keyPath)
         {
             if (RegOpenKeyExW(root, path, 0, KEY.KEY_READ, &key) != TerraFX.Interop.Windows.ERROR.ERROR_SUCCESS)
             {

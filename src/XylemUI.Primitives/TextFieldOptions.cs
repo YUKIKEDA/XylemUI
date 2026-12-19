@@ -90,7 +90,7 @@ public sealed record TextFieldOptions
 
     /// <summary>
     /// Gets what a part built on the field runs at a user's edit of the text, before the text's signal takes it; an app's write of
-    /// the signal runs nothing. <see langword="null"/> for none.
+    /// the signal, and an edit that leaves the committed text as it was, run nothing. <see langword="null"/> for none.
     /// </summary>
     internal Action? UserEdited { get; init; }
 

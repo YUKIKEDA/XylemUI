@@ -735,10 +735,12 @@ public static partial class Primitive
                 }
             }
 
-            // A part built on the field hears of a user's edit before the text signal takes it (design §13.1, "見せるボタンを出す条件").
-            if (!selectionOnly && !_appWrite)
+            // A part built on the field hears of a user's edit before the text signal takes it (design §13.1, "見せるボタンを出す条件"):
+            // only of one the signal takes, so that an edit to the same text, which the signal does not tell, is not taken for the
+            // app's next write (PR #1403's review, O3).
+            if (options.UserEdited is { } userEdited && !selectionOnly && !_appWrite && _composition is null && _editor.Text != text.Peek())
             {
-                options.UserEdited?.Invoke();
+                userEdited();
             }
 
             // The signals take committed text only: the text being composed is the field's until its commit (as Avalonia keeps it

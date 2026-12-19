@@ -50,8 +50,9 @@ public sealed record NumberBoxOptions
     }
 
     /// <summary>
-    /// Gets how far Up, Down, a notch of the wheel, and the buttons move the value; 1 by default. Its fraction digits are those the
-    /// default format shows, and a value read or moved is rounded to them (Fluent v9's precision).
+    /// Gets how far Up, Down, a notch of the wheel, and the buttons move the value; 1 by default. Its fraction digits, or those of
+    /// <see cref="LargeStep"/> when it has more, are those the default format shows, and a value read or moved is rounded to them
+    /// (Fluent v9's precision).
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is not above 0 or not finite.</exception>
     public double Step
@@ -61,7 +62,8 @@ public sealed record NumberBoxOptions
     } = 1;
 
     /// <summary>
-    /// Gets how far Page Up and Page Down move the value; <see langword="null"/>, the default, for 10 times <see cref="Step"/>.
+    /// Gets how far Page Up and Page Down move the value; <see langword="null"/>, the default, for 10 times <see cref="Step"/>. With
+    /// more fraction digits than <see cref="Step"/>, its digits are the ones the default format shows and values are rounded to.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is not above 0 or not finite.</exception>
     public double? LargeStep
@@ -94,7 +96,7 @@ public sealed record NumberBoxOptions
 
     /// <summary>
     /// Gets the format the box writes and reads the value with: a decimal, a percent, or a currency format;
-    /// <see langword="null"/>, the default, for the window locale's decimal format with the fraction digits of <see cref="Step"/>.
+    /// <see langword="null"/>, the default, for the window locale's decimal format with the fraction digits of <see cref="Step"/> (or of <see cref="LargeStep"/>).
     /// </summary>
     public NumberFormatter? Formatter { get; init; }
 
