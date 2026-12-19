@@ -225,14 +225,6 @@ internal sealed partial class SpeechLog
             }
         }
 
-        // A key that the test sent, while the sample held the foreground: what NVDA speaks for it is the sample's until another
-        // process's event comes. Object navigation moves through the sample with no event; on 2026-12-20 its speech counted as the
-        // last event's, of another window.
-        if (entry.StartsWith("Input: ", StringComparison.Ordinal))
-        {
-            _sampleEvent = true;
-        }
-
         bool sample = _sampleEvent != false;
         int step = -1;
         foreach ((DateTime at, int number) in marks)

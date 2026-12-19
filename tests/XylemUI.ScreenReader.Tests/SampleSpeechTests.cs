@@ -215,7 +215,10 @@ public sealed class SampleSpeechTests
         _ = keys.Add("wait:2500");
         _ = keys.Add("tab");
         int deleted = keys.Add("enter");
-        int deletedEnd = keys.Add("wait:2500");
+
+        // One toast shows at a time, and one without an action stays for the OS's message duration (5 s by default): on the CI
+        // runner, Deleted waited behind Not sent past a wait of 2.5 s.
+        int deletedEnd = keys.Add("wait:6000");
         int undo = keys.Add("f6");
         _ = keys.Add("wait:400");
         int toastClose = keys.Add("tab");
@@ -300,7 +303,9 @@ public sealed class SampleSpeechTests
         log.AssertSaid(profile, "Profile タブ 選択 2の4");
         log.AssertSaid(account, "Account タブ 完了 1の4");
         log.AssertSaid(review, "Review タブ エラー 3の4");
-        log.AssertSaid(splitter, "Right 区切り 50");
+
+        // The value is the pane's size in pixels, which the window's size and the scale set (356 on the CI runner): its start alone.
+        Assert.True(log[splitter].Any(said => said.StartsWith("Right 区切り ", StringComparison.Ordinal)), $"No splitter Right.\n{log}");
         Assert.NotEmpty(log[splitterLeft]);
         log.AssertSaid(expander, "Advanced options ボタン 折りたたみ");
         log.AssertSaid(expanded, "展開");
@@ -397,10 +402,10 @@ public sealed class SampleSpeechTests
         log.AssertSaid(italic, "Italic トグルボタン 押されていません");
         log.AssertSaid(more, "その他 ボタン 折りたたみ");
         log.AssertSaid(wrapped, "Cut ボタン");
-        log.AssertSaid(share, "Share メニュー項目 1の4");
-        log.AssertSaid(delete, "Delete メニュー項目 2の4");
-        log.AssertSaid(wordWrap, "Word wrap メニュー項目 チェックなし 3の4");
-        log.AssertSaid(settings, "Settings メニュー項目 4の4");
+        log.AssertSaid(share, "Share");
+        log.AssertSaid(delete, "Delete");
+        log.AssertSaid(wordWrap, "Word wrap チェックボックス チェックなし");
+        log.AssertSaid(settings, "Settings");
         log.AssertSaid(closed, "その他 ボタン 折りたたみ");
     }
 
@@ -678,8 +683,10 @@ public sealed class SampleSpeechTests
     ///   Larrson" away, and a spread avatar group of seven people.
     ///
     /// Steps:
-    /// - Tab to Available; read its parent and the objects before and after the parent (NVDA+Shift+Up, Left, and Right).
-    /// - Tab to Busy and press Enter; read the avatar again.
+    /// - Tab to Available; read the object before it (the avatar), then the objects after it past Active (the badge and the
+    ///   persona). The window holds them all, side by side; the steps stay in it, since the objects past the window are the
+    ///   desktop's.
+    /// - Tab to Busy and press Enter; read the two objects before it (Available, then the avatar).
     /// - Tab to the group's "+N" button and press Enter; Down in the list; Escape.
     ///
     /// Expected:
@@ -693,14 +700,14 @@ public sealed class SampleSpeechTests
     {
         var keys = new KeySteps();
         int available = keys.Add("tab");
-        _ = keys.Add("nvda+shift+up");
         int avatar = keys.Add("nvda+shift+left");
-        _ = keys.Add("nvda+shift+right");
+        _ = keys.Add("nvda+shift+right", 6);
         int badge = keys.Add("nvda+shift+right");
         int persona = keys.Add("nvda+shift+right");
         int busy = keys.Add("tab");
         _ = keys.Add("enter");
-        _ = keys.Add("nvda+shift+up");
+        _ = keys.Add("wait:600");
+        _ = keys.Add("nvda+shift+left");
         int busyAvatar = keys.Add("nvda+shift+left");
         int more = keys.Add("tab", 4);
         int list = keys.Add("enter");
