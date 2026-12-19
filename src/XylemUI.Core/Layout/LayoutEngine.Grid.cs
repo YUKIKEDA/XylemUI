@@ -182,7 +182,8 @@ internal static partial class LayoutEngine
             );
 
             // 8. The alignment of the tracks.
-            AlignTracks(contentBox.Width, c.Padding.Left + c.Border.Left, columns, c.JustifyContent);
+            // The columns start after a vertical scrollbar's room at the left (Taffy 0.15.1's grid/mod.rs line 676).
+            AlignTracks(contentBox.Width, c.Padding.Left + c.Border.Left + c.GutterLeft, columns, c.JustifyContent);
             AlignTracks(contentBox.Height, c.Padding.Top + c.Border.Top, rows, c.AlignContent);
 
             // 9. The size, alignment, and place of each item in its grid area.
@@ -243,6 +244,7 @@ internal static partial class LayoutEngine
             Max = max,
             PreferredSize = preferred,
             Gutter = gutter,
+            GutterLeft = style.ScrollbarGutterLeft,
             ContentInset = contentInset,
 
             // `normal` behaves as `stretch` for the tracks of a grid (Taffy's grid_align_content).
@@ -1044,6 +1046,9 @@ internal static partial class LayoutEngine
 
         // The room the scrollbars take: the width of the vertical one, the height of the horizontal one.
         public Size Gutter;
+
+        // The vertical scrollbar's room where it is at the left (LayoutStyle.ScrollbarGutterAtStart), and 0 where it is at the right.
+        public float GutterLeft;
 
         // The padding, the border, and the scrollbars' room.
         public Edges ContentInset;

@@ -429,6 +429,70 @@ public sealed class CandidateListTests
     }
 
     /// <summary>
+    /// The list puts a vertical bar over its rows, as its options say; a press on the bar scrolls the rows and leaves the focus in
+    /// the field and the list open.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A field with a candidate list of 100 items "item 0" to "item 99" with no filter, rows 20 high in the most height of 200
+    ///   (largest position 1,800), open after typing "x": with no bar options, with a bar that never shows, and with one that always
+    ///   shows.
+    ///
+    /// Steps:
+    /// - Read the scroll bars in the accessibility tree, and whether the first is a child of the list. With the bar that always
+    ///   shows, press the track 10 above the bar's bottom (below the thumb, which is 30 long at the top), release it, and settle;
+    ///   read the list's position, the focus, and the popups.
+    ///
+    /// Expected:
+    /// - No options: one bar, a child of the list. Never: none. Always: one bar; after the press the position is 160 (a page of 0.8
+    ///   times the 200 viewport), the field has the focus, and the list is open.
+    /// </remarks>
+    /// <param name="visibility">The visibility the options give, or <see langword="null"/> for no options.</param>
+    /// <param name="bars">The scroll bars expected in the accessibility tree.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(null, 1)]
+    [InlineData(ScrollBarVisibility.Never, 0)]
+    [InlineData(ScrollBarVisibility.Always, 1)]
+    public async Task ScrollBars_OverTheRows_AsTheOptionsSay(ScrollBarVisibility? visibility, int bars)
+    {
+        string[] many = new string[100];
+        for (int i = 0; i < many.Length; i++)
+        {
+            many[i] = "item " + i;
+        }
+
+        ScrollBarOptions? options = visibility is { } v ? new ScrollBarOptions { Visibility = v } : null;
+        await using Candidates list = await Candidates.StartAsync(items: many, filter: false, bars: options);
+        _ = list.App.Keyboard.Type("x");
+        _ = list.App.PumpAndSettle();
+        IReadOnlyList<Element> found = list.App.FindByRole(SemanticsRole.ScrollBar);
+        Element box = list.App.FindByRole(SemanticsRole.ListBox)[0];
+
+        Assert.Equal(bars, found.Count);
+        if (bars == 0)
+        {
+            return;
+        }
+
+        Assert.Equal(box.Node, list.App.Tree.Nodes.GetRef(found[0].Node).Parent);
+        if (visibility != ScrollBarVisibility.Always)
+        {
+            return;
+        }
+
+        Rect bar = list.App.AccessibilityOf(found[0]).Bounds;
+        list.App.Pointer.Move((int)(bar.X + (bar.Width / 2)), (int)(bar.Y + bar.Height - 10));
+        list.App.Pointer.Down();
+        list.App.Pointer.Up();
+        _ = list.App.PumpAndSettle();
+
+        Assert.Equal(160, list.App.Tree.ScrollOffsetOf(box.Node).Y);
+        Assert.Equal(list.Field.Node, list.App.Tree.Focus.Focused);
+        Assert.Single(list.App.Popups);
+    }
+
+    /// <summary>
     /// With no candidate left, Esc is not the list's: it reaches the popup the field is in, which closes with the list.
     /// </summary>
     /// <remarks>
@@ -962,7 +1026,8 @@ public sealed class CandidateListTests
             Func<Element, Element>? panel = null,
             float top = 0,
             IReadOnlySignal<IReadOnlyList<string>>? source = null,
-            Signal<bool>? sibling = null
+            Signal<bool>? sibling = null,
+            ScrollBarOptions? bars = null
         )
         {
             var value = Signal.Create(text);
@@ -999,6 +1064,7 @@ public sealed class CandidateListTests
                                 AnchorRange = range,
                                 IsOpen = isOpen,
                                 Panel = panel,
+                                ScrollBars = bars,
                             }
                         );
                     other = Box().Width(20).Height(20).Focusable();

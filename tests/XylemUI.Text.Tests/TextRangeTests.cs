@@ -293,6 +293,7 @@ public sealed class TextRangeTests(UiThreadFixture ui) : IDisposable
         var link = new TextLink(click, null, null, default);
         _ = new TextRanges();
 
+        PerformanceAssert.EndBackgroundGc();
         long before = GC.GetAllocatedBytesForCurrentThread();
         var ranges = new TextRanges();
         for (int i = 0; i < 3; i++)

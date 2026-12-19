@@ -791,6 +791,7 @@ XylemUI の規則:
   - 行 PP1 の 2 つの種類は、ここの規則と違う閉じ方を持つ。フォーカスを取らない種類は light dismiss のスイッチがオンの時だけ、上の 4 つの時機で閉じる。候補の一覧の種類は、欄の押下では閉じず、欄がフォーカスを失った時に閉じる（下の「ポップアップの 3 つの種類」の「閉じ方」）
   - モーダルを開いたとき、後ろのノードがポインタをキャプチャしていれば外す（CaptureLost）。モーダルの中のノードのキャプチャは、§7「ポインタキャプチャとモーダル境界の優先順位」のとおり、外へ出ても続く
 - **後ろへ通す印（Q5）:** `.HitTestVisible(false)` を付けたノードの部分木は、どのノードもヒット領域を書かない（描く関数が書く `DrawingContext.HitRegion` も捨てる）。ポインタは後ろのノードに当たる。Avalonia の `IsHitTestVisible`（`Avalonia.Base/Input/InputExtensions.cs` 82 行目。部分木ごと外す、`Rendering/Composition/CompositionTarget.cs` 118〜126 行目）、Flutter の `IgnorePointer`（`rendering/proxy_box.dart` 3797 行目）と同じである
+- **ポインタを通すポップアップ（行 B10）:** internal の印 `PopupOptions.PassesPointer` を持つポップアップは、根に `HitTestVisible(false)` を付け、枠も中身もヒット領域を書かない。ポインタはその下のノードに当たる。ドラッグの像（下の「ドラッグの像の根」）も同じ道を通る（`PopupOptions.TakesNoPointer`）。使うのは、注釈付きの ScrollBar の詳しいラベル（§13.1「目盛り付きの ScrollBar の形」の 9）である。ラベルはポインタのすぐ上に付いて動く。ラベルがポインタを受けると、上へ動いたポインタが前の位置のラベルに入ってバーから出たことになり、ラベルが閉じては開き直す。WinUI の ToolTip も当たり判定を持たない（microsoft-ui-xaml 3f2cbed9 の `dxaml/xcp/dxaml/lib/ToolTip_Partial.cpp` 128〜129 行目）。決定の記録は Issue #1310 のコメントにある
   - 使う場面は、ハンドラを持つノードの部分木を、一時的に当たらなくするときである（閉じる動きの間のポップアップ、操作させない間のカード）。飾りのノードは、もともとヒット領域を書かない（§5.0「ヒット領域と `DrawingContext`」）
   - Flutter の `translucent`（自分も受け、後ろも試す、`rendering/proxy_box.dart` 183〜195 行目）は採らない。`HitTest` は最前面の 1 項目だけを返し、押したときの暗黙のキャプチャ（§7）も 1 つのノードに付く。1 回の押下に当たり先が 2 つあると、どちらがキャプチャするかが決まらない
 - **入れ子（Q10）:** サブメニューは、親のポップアップの中のノードを開いた側とする、子のポップアップである。ポップアップは開いた側のポップアップを覚えておき、親を閉じると子も閉じる。兄弟を開くと、前の兄弟は閉じる（Flutter の `widgets/raw_menu_anchor.dart` 746〜747 行目）。ただし、一時のポップアップ（`PopupOptions.IsTooltip`、下の `PopupOptions`。Tooltip のもの）は、開くときに兄弟を閉じない。逆に、ほかのポップアップが開くと、親によらず、出ている一時のポップアップはすべて閉じる（行 P02d2、PR #560 のレビュー）。「外を押した」かは、親子の組のどれかの中なら内側として判定する（Flutter の `TapRegion` の groupId、`widgets/tap_region.dart` 319〜400 行目）。GPUI も、フォーカスがサブメニューにある間は親を閉じない（`ui/src/components/context_menu.rs` 307〜328 行目）
@@ -828,6 +829,7 @@ public sealed record PopupOptions
     public IReadOnlySignal<TextSelection?>? AnchorRange { get; init; }   // null はアンカーの箱。アンカーの欄の文字の範囲（UTF-16）に置く
     internal bool IsTooltip { get; init; }           // P02d2。一時のポップアップ（Tooltip）。フォーカスのスコープを積まず（§7.2）、兄弟を閉じない。行 PP1 の実装の 1 つ目で IsTransient から改めた（行 PP1 の 2 巡目の問い 1 で決定）
     internal bool IsDragImage { get; init; }         // DD1。ドラッグの像（§7「ドラッグ＆ドロップ」）。下の「ドラッグの像の根」の 6 つの例外を持つ
+    internal bool PassesPointer { get; init; }       // B10。枠も中身もヒット領域を書かない（上の「ポインタを通すポップアップ」）
 }
 
 public enum PopupShowMode : byte { Standard, Transient, Attached }   // 行 PP1。Transient は種類 1、Attached は種類 2。名前は行 PP1 の 2 巡目の問い 1 で決定。実装の 1 つ目（PR #1120）は Standard と Transient を入れ、実装の 2 つ目（PR #1146）が Attached と AnchorRange を入れた

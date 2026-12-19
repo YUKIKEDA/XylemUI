@@ -34,6 +34,13 @@ public sealed record ExpanderOptions
     /// </summary>
     public ExpandMotion? Motion { get; init; }
 
+    /// <summary>
+    /// Gets the function that makes the frame of the header of an expander, inside the node that takes the focus and the press, around
+    /// <see cref="DisclosureParts.Header"/>; <see langword="null"/>, the default, puts the header there alone. A theme sets it
+    /// (design §13.1, "実装の 7b の作り").
+    /// </summary>
+    internal Func<DisclosureParts, Element>? Frame { get; init; }
+
     /// <inheritdoc/>
     public override string ToString()
     {
