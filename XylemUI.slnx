@@ -14,6 +14,7 @@
     <Project Path="samples/Buttons/Buttons.csproj" />
     <Project Path="samples/Selection/Selection.csproj" />
     <Project Path="samples/Status/Status.csproj" />
+    <Project Path="samples/TextInput/TextInput.csproj" />
     <Project Path="samples/Calendar/Calendar.csproj" />
     <Project Path="samples/TreeList/TreeList.csproj" />
     <Project Path="samples/TitleBar/TitleBar.csproj" />
