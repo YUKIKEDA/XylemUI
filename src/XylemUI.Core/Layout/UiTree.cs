@@ -362,6 +362,20 @@ internal sealed partial class UiTree
     }
 
     /// <summary>
+    /// Takes away the accessibility information a part gave a node, as if it had given none: a stack's panel that leaves gives back
+    /// its own (design §13.1, "Stack").
+    /// </summary>
+    /// <param name="node">The node.</param>
+    internal void ClearPartAccessibility(NodeHandle node)
+    {
+        if (_a11y.Part.Remove(node))
+        {
+            _ = _a11y.ExcludedByPart.Remove(node);
+            MarkAccessibility(node);
+        }
+    }
+
+    /// <summary>
     /// Returns a value indicating whether a node is left out of the accessibility tree with its subtree (design §4.4.1, "Excluded
     /// nodes"): read from sets of the excluded nodes, so that a tree with none looks up nothing for each node it walks.
     /// </summary>

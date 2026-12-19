@@ -450,18 +450,18 @@ public sealed class StepperTests
     }
 
     /// <summary>
-    /// The focus follows the selection into the new content when the content changes with a motion too: the content that leaves
-    /// gives the focus up at once, and the content that enters takes it when it shows.
+    /// The focus follows the selection into the new content when the content changes with a motion too: at once, while the content
+    /// that leaves goes out and the new content waits wholly out (Issue #1428), and it stays there when the new content has entered.
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - Steps "a" to "e", not in order, a fade of 100 ms between contents, "a" selected.
     ///
     /// Steps:
-    /// - Focus a.x; the app selects "b"; settle (the fade out and in); read the focus.
+    /// - Focus a.x; the app selects "b"; 1 frame of 1/60 s; read the focus. Settle (the fade out and in); read the focus.
     ///
     /// Expected:
-    /// - b.x.
+    /// - b.x, then b.x.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -474,14 +474,16 @@ public sealed class StepperTests
         _ = scene.App.Focus(scene.X["a"]);
 
         scene.Selected.Set("b");
+        scene.App.Pump(TimeSpan.FromSeconds(1.0 / 60));
+        string leaving = scene.Focused();
         _ = scene.App.PumpAndSettle();
 
-        Assert.Equal("b.x", scene.Focused());
+        Assert.Equal(("b.x", "b.x"), (leaving, scene.Focused()));
     }
 
     /// <summary>
-    /// When the selection comes back to a content while it leaves, the content enters again and takes back the focus it gave up
-    /// when it began to leave, on the node that had it last (design §13.1, "Stepper", question 5, the owner's answer in PR #1266).
+    /// When the selection comes back to a content while it leaves, the content enters again and takes back the focus it gave to
+    /// the content selected when it began to leave, on the node that had it last (design §13.1, "Stepper", question 5, the owner's answer in PR #1266).
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -492,7 +494,7 @@ public sealed class StepperTests
     ///   the content shown.
     ///
     /// Expected:
-    /// - Not in "a" while it leaves; a.y, and "a" shown, at the end.
+    /// - b.x while "a" leaves; a.y, and "a" shown, at the end.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -514,7 +516,7 @@ public sealed class StepperTests
         scene.Selected.Set("a");
         _ = scene.App.PumpAndSettle();
 
-        Assert.NotEqual("a.y", leaving);
+        Assert.Equal("b.x", leaving);
         Assert.Equal("a/a.y/a", scene.State());
     }
 
