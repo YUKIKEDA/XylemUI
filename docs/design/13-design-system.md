@@ -2225,7 +2225,8 @@ public sealed record TabOverviewOptions<T>
 ```csharp
 // XylemUI.Primitives の Primitive に足す。形（一覧を Signal で受けて Stack の上に作る）は問 1、PageStackLink でつなぐことは問 15 で決定。
 // 名前は問 20 で決定。PageStack・PageStackOptions の動き・PageStackActions・PageStackContext は、実装の作業用のブランチ
-// （feat/1325-ns1-page-stack）で実装してコンパイルした。GuardBack・BackButton・PageStackLink・Link は、仮の本体を置いて型の検査だけを通した
+// （feat/1325-ns1-page-stack）で実装してコンパイルした。GuardBack・BackButton・PageStackLink・Link は、仮の本体を置いて型の検査だけを通した。
+// 実装は、PageStack と GuardBack が PR #1340・#1358、BackButton・PageStackLink・Link が行 NS1 の 3 つ目の PR である
 public static Element PageStack<T, TKey>(Signal<IReadOnlyList<T>> pages, Func<T, TKey> key,
     Func<IReadOnlySignal<T>, Element> content, PageStackOptions? options = null) where TKey : notnull;
 public static void GuardBack(IReadOnlySignal<bool> canGoBack, Action blocked);   // 問 7 の口
@@ -2266,6 +2267,9 @@ public static class PrimitiveKeyBindings { public const string PageStackContext 
   - Alt+← と `Key.BrowserBack` の文字の形（問 20 で決定）: キーマップの行は `alt-left` と `back` と書く。`back` は zed の Windows のキーマップの名前である（`default-windows.json` 516 行目）。`Keystroke` の名前の表に `back`（`Key.BrowserBack`）を足す
 - **戻るボタン（問 5・6・14・15 で決定）:** PageStack とは別の部品 `BackButton` にし、アプリが置く（NavigationView の `PaneHeader` か中身の側）。最も近い PageStack を Context で探す。Flutter の `BackButton` も最も近い Navigator に `maybePop` する（`material/action_buttons.dart` 189・196 行目）。戻れない時は、見せたまま使えない状態にする。WinUI の NavigationView の `IsBackEnabled`（`NavigationView/NavigationView.idl` 246 行目）と同じで、周りの位置が動かない
   - PageStack は、Context を自分のページの中に置く。ページの外（NavigationView の `PaneHeader`）に置く戻るボタンには、アプリが `PageStackLink` を作り、`PageStackOptions.Link` と `BackButton` の `link` に同じものを渡す（問 15）。`link` を省くと Context で探す。WinUI でも、アプリが NavigationView の `BackRequested` で Frame を戻し、ボタンとスタックをアプリがつなぐ
+  - 1 つの `PageStackLink` を持つ PageStack が同時に 2 つ以上ある時は、最後に作ったものがリンクを持つ（実装の PR #1395 の問い 1 で、オーナーが決定。[記録](https://github.com/YUKIKEDA/XylemUI/pull/1395#issuecomment-7845527976)）。それが捨てられると、残りのうち最後に作ったものが持ち直し、1 つも無ければ戻るボタンは使えない状態になる。行 B3 の `Stack` や `Show` は、新しい部分を作ってから古い部分を捨てる（`src/XylemUI.Core/Elements/ShowBlock.cs` の `Build`）ので、2 つ目を誤りにすると、PageStack を差し替えるだけで例外になる。退けた案は、Flutter の `GlobalKey` の重複と同じく 2 つ目を誤りにする形（`widgets/framework.dart` 3248〜3254 行目）である
+  - ツールチップ（PR #1395 の問い 2 で、オーナーが決定。[記録](https://github.com/YUKIKEDA/XylemUI/pull/1395#issuecomment-7845527976)）: 戻るボタンは、上の文言（`backButtonTooltip`）をツールチップに出す。行 B3 のタブの閉じるボタンが「閉じる」を出すのと同じ形である。Flutter の `BackButton` は文言を `IconButton` の `tooltip` に渡し（`material/action_buttons.dart` 54 行目）、WinUI の NavigationView は `NavigationBackButtonToolTip` を持つ（`NavigationView/Strings/en-us/Resources.resw` 144〜146 行目）。退けた案は、名前だけにして出さない形
+  - `link` を省いて、ページの外で `BackButton` を作ると、`InvalidOperationException` を投げる（`GuardBack` と同じ）。Flutter の `BackButton` も、押した時の `Navigator.maybePop` が、外に Navigator が無いと誤りになる（`widgets/navigator.dart` 2757・2958〜2963 行目）
   - 問 7 の口が止めている間も、戻るボタンは使える状態のままで、押すと止めた口の関数を呼ぶ（問 14）。Flutter の `BackButton` も、押すと `maybePop` するだけで、`PopScope` が止めていても使える（`material/action_buttons.dart` 189・196 行目）。使えない状態にするのは、戻れるページが無い時だけである（問 6）
 - **戻るのを止める口（問 7 で決定）:** ページが「今戻ってよいか」のシグナルと、止めた時に呼ぶ関数を登録する。Flutter の `PopScope`（`widgets/pop_scope.dart` 125・165 行目）の形である
   - 登録（Flutter の `PopScope` に合わせた）: ページの中身の Scope の中で `GuardBack(canGoBack, blocked)` を呼ぶ。登録は、呼んだ Scope が捨てられると外れる。1 つのページに複数あれば、すべてが true の時だけ戻る（Flutter の `PopScope` の `canPop` と同じ、`widgets/pop_scope.dart` 158〜160 行目）。ページの外で呼ぶと `InvalidOperationException` を投げる
@@ -2277,7 +2281,7 @@ public static class PrimitiveKeyBindings { public const string PageStackContext 
   - 最初に見せるページは、フォーカスを取らない（問 18 で決定）。PageStack を作る時に見せるページは、まだ窓に無く、フォーカスを取れない。窓を開いた時のフォーカスは、アプリが決める
 - **動き（問 11 で決定）:** Primitives は既定で動かさず、行 B3 の `StackOptions.Motion` と同じ口を、進むと戻るで別々に受ける。値は Fluent のテーマの PR で、WinUI のページの遷移から写す。値を決めるのはこの行の 3 つ目以降の PR で、行 NS1 の中で終わる
   - 進むか戻るか（問 17 で決定）: Flutter の `DefaultTransitionDelegate` と同じに見分ける（`widgets/navigator.dart` 1228〜1229・1261〜1262 行目）。新しい最後のページが前の一覧に無ければ進む（`PushMotion`）。前の最後のページが一覧から消え、新しい最後のページが前の一覧にあれば戻る（`PopMotion`）。どちらでもない時（前の最後のページが一覧に残ったまま、別のページが最後へ動いただけの時）は、動かずにすぐ切り替える（Flutter の `markForAdd`）。一覧から取り除いたページは、Scope をすぐ捨てるので、戻る時に動くのは、下から出てくるページだけである
-- **a11y（問 12 で決定）:** PageStack は役を持たない（行 B3 の Stack と同じ）。隠したページは a11y の木から外れる。ページの変化は、フォーカスの移動で読まれる。戻るボタンは役 Button、名前は上の文言である
+- **a11y（問 12 で決定）:** PageStack は役を持たない（行 B3 の Stack と同じ）。隠したページは a11y の木から外れる。ページの変化は、フォーカスの移動で読まれる。戻るボタンは役 Button、名前は上の文言で、同じ文言をツールチップに出す（上の「戻るボタン」）
 - **測ること:** 1,000 ノードのページを 10 枚積んだ時の、進むと戻るのフレームの時間と割り当て（隠したページは layout も描画もしない）。戻るキーの割り当ては、新しい一覧の配列 1 つだけ（n−1 個の参照）である。これは、フレームの経路は割り当てないという決まり（`.cursor/rules/perf.mdc` の「割り当て」）の例外で、[Issue #1343](https://github.com/YUKIKEDA/XylemUI/issues/1343) に記録した（オーナーの決定は [Issue #1325 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1325#issuecomment-7665903039)）。一覧はアプリの値で、行 B3 の `Stack` は新しい一覧を参照の違いで見分ける。配列を使い回すと、アプリが持つ古い一覧の中身が変わる。取り除いたページを捨てる費用は、行 B3 の Tabs が閉じたタブの中身を捨てる時と同じ Core の費用で、別に数える（`docs/benchmarks/b3-close.md`「閉じる 1 回の割り当ての内訳」）
 - **実装の PR の分け方（問 19 で決定。PR #1328 のレビューの O4 で見直した）:**
   1. Primitives: PageStack、`PageStackOptions`（動き）、フォーカス、戻るキーのキーマップの行と XButton1（問 1〜4・9〜12）

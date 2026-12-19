@@ -100,6 +100,8 @@
   "@invalidDateFormatLabel": {"x-xylem-flutter": "material"},
   "invalidDateRangeLabel": "श्रेणी चुकीची आहे.",
   "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
+  "backButtonTooltip": "मागे",
+  "@backButtonTooltip": {"x-xylem-flutter": "material"},
   "drawerLabel": "नेव्हिगेशन मेनू",
   "@drawerLabel": {"x-xylem-flutter": "material"}
 }
