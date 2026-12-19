@@ -2026,6 +2026,9 @@ Rejected:
   - 壊す印のボタンを、既定であっても `Primary` にしない（PR #1396 の問い 1 の (c)）（Fluent v9 にも WinUI にも無い規則である。壊す確認で一番害の少ないボタンに最初のフォーカスを置く規則（APG）は、色とは別に働く）
   - `Fluent.Flyout`・`Fluent.HoverCard`・`Fluent.Popconfirm` に大きさ（Fluent v9 の small 12・medium 16・large 20 の余白、`react-popover/library/src/components/PopoverSurface/usePopoverSurfaceStyles.styles.ts` 53〜57 行目）の引数を足す（PR #1396 の問い 2 の (b)）（§13.1 の署名に無い引数を、使うアプリの無いまま持つことになる。余白を変えたいアプリは `content` に書ける）
   - Flyout とホバーカードの面に、入りを逆にした出の動きを足す（PR #1396 の問い 3 の (b)）（Fluent v9 の `PopoverSurfaceMotion` は `exit: []` で、すぐ消す（`react-popover/library/src/components/Popover/PopoverSurfaceMotion.ts` 21〜41 行目）。出典の無い時間と曲線を決めることになる）
+  - Fluent の Popconfirm の本文とボタンの並びの間を置かず、アプリが `content` の中で決める（#1429 のマージ後の問いの (b)、https://github.com/YUKIKEDA/XylemUI/issues/1065#issuecomment-7862942406）（Primitives の Popconfirm の形を使うアプリごとに間が変わり、Fluent のダイアログの本文と並びの間 `DIALOG_GAP` 8 px と揃わない）
+  - Fluent の Popconfirm の本文とボタンの並びの間の出典を、Ant Design の popconfirm の message の `marginXS` 8 px にする（同じ問いの (c)）（値は同じだが、Fluent のテーマの値の出典を Fluent v9 の外に取ることになる。Fluent v9 の中の `react-dialog/library/src/contexts/constants.ts` 4 行目の `DIALOG_GAP` で足りる）
+  - `Fluent.Flyout`・`Fluent.Popconfirm`・`Fluent.HoverCard` を拡張メソッドのままにし、静的な呼び方をドキュメントで案内する、または名前を変える（#1429 のマージ後の問いの (c)・(b)）（前者は Primitives と両方の名前空間を using したファイルで `anchor.Flyout(…)` が CS0121 で曖昧になり、後者は §13.1 の部品の名前が Primitives とテーマで食い違う）
 
 ---
 
