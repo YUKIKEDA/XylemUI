@@ -6,10 +6,10 @@ using static XylemUI.Elements;
 namespace Status;
 
 /// <summary>
-/// The app of the real-machine checks of row B6's first and second implementation PRs (design §13.1, "状態と知らせの組"): a progress,
-/// a meter, and buttons that change the progress's value and state and the meter's value, with a line of text that says each; then
-/// an informational info bar and one with an error, each with a button that opens it, so that what a screen reader reads can be
-/// compared. The looks are plain boxes until the Fluent looks of row B6's sixth PR.
+/// The app of the real-machine checks of row B6's first, second, and third implementation PRs (design §13.1, "状態と知らせの組"): a
+/// progress, a meter, and buttons that change the progress's value and state and the meter's value, with a line of text that says
+/// each; then an informational info bar and one with an error, each with a button that opens it; then buttons that show toasts, so
+/// that what a screen reader reads can be compared. The looks are plain boxes until the Fluent looks of row B6's sixth PR.
 /// </summary>
 public static class StatusApp
 {
@@ -18,8 +18,8 @@ public static class StatusApp
     private static readonly Color[] Regions = [Color.FromRgb(0x107C10), Color.FromRgb(0xF7630C), Color.FromRgb(0xC50F1F)];
 
     /// <summary>
-    /// Makes the root: the line of the values, the progress and its buttons, the meter and its buttons, then the info bars and the
-    /// buttons that open them.
+    /// Makes the root: the line of the values, the progress and its buttons, the meter and its buttons, the info bars and the
+    /// buttons that open them, then the buttons that show toasts at the window's bottom right.
     /// </summary>
     /// <returns>The column.</returns>
     public static Element Root()
@@ -29,6 +29,7 @@ public static class StatusApp
         var disk = Signal.Create(40.0);
         var saved = Signal.Create(false);
         var offline = Signal.Create(false);
+        ToastHost toasts = Toasts.Use(new ToastHostOptions { Panel = ToastLook });
 
         return Column(
                 Text(
@@ -83,7 +84,19 @@ public static class StatusApp
                     offline,
                     new InfoBarContent("Offline") { Message = "Check the cable.", Severity = InfoSeverity.Error },
                     new InfoBarOptions { Panel = InfoBarLook }
-                )
+                ),
+                Row(
+                        Fluent.Button(Text("Toast"), () => toasts.Show(new ToastRequest("Copied") { Message = "The link is on the clipboard." })),
+                        Fluent.Button(Text("Error toast"), () =>
+                            toasts.Show(new ToastRequest("Not sent") { Message = "The server did not answer.", Severity = InfoSeverity.Error })
+                        ),
+                        Fluent.Button(Text("Toast with action"), () =>
+                            toasts.Show(
+                                new ToastRequest("Deleted") { Message = "3 files were deleted.", Action = new ToastAction("Undo", static () => { }) }
+                            )
+                        )
+                    )
+                    .Gap(8)
             )
             .Padding(24)
             .Gap(12)
@@ -124,6 +137,10 @@ public static class StatusApp
             .AlignItems(AlignItems.Center)
             .Draw((context, box) => context.FillRect(box.X, box.Y, box.Width, box.Height, back));
     }
+
+    // A toast as the info bar's row: the parts are the same but for the close button, which a toast always has.
+    private static Element ToastLook(ToastParts parts) =>
+        InfoBarLook(new InfoBarParts(parts.Title, parts.Message, parts.Action, parts.CloseButton, parts.Severity)).Margin(16);
 
     // A bar of 240 × 6: the value's share filled, or a third of the bar that slides with the phase while indeterminate. An effect reads
     // the view and swaps the bar's draw function between two made once, so that the bar is drawn again (a signal read inside a draw
