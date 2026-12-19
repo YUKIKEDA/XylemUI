@@ -1,3 +1,4 @@
+using System.Windows.Automation;
 using XylemUI.Primitives;
 using XylemUI.Theme.Fluent;
 using static XylemUI.Elements;
@@ -21,13 +22,17 @@ public sealed partial class UiaTests
     ///
     /// Steps:
     /// - On the client's thread, walk UIA's control view below the window and describe each element (control type, name, patterns'
-    ///   states, and a list item's aria properties); write the lines with each element's localized control type to the test's
-    ///   output. The localized control types are the OS's words in its own language, so they are written and not checked.
+    ///   states, and a list item's UIA Level and aria properties); write the lines with each element's localized control type to
+    ///   the test's output. The localized control types are the OS's words in its own language, so they are written and not
+    ///   checked. Find the element named "Media" and read its control type.
     ///
     /// Expected:
     /// - The pane is a Group "ナビゲーション メニュー" (the role Navigation, whose localized control type the output shows), and its
     ///   toggle a Button of the same name, Expanded; the ListItem "Home" is selected and gives "current=page",
-    ///   "Documents" is Collapsed and gives no current item, "Music" gives none either; "Settings" is a ListItem.
+    ///   "Documents" is Collapsed and gives no current item, "Music" gives none either; "Settings" is a ListItem. UIA reads each
+    ///   of the four at Level 1, as WinUI gives an item at the top (NavigationViewItemAutomationPeer.cpp, GetLevelCore). The
+    ///   ListItems are "Home", "Documents", "Music", "Videos", and "Settings", in that order, and "Settings", the pane's foot, is
+    ///   the last element read; "Media", the heading, is no ListItem but a Text (UIA's control type of a heading).
     /// </remarks>
     [Fact]
     public void Navigation_InJapanese_IsReadByUiaAsNarratorGetsIt()
@@ -48,7 +53,16 @@ public sealed partial class UiaTests
                     },
                     useWarp: true
                 );
-                string[] read = ReadTreeForNarrator((nint)window.Window.Hwnd, output, "The navigation view:");
+                nint hwnd = (nint)window.Window.Hwnd;
+                string[] read = ReadTreeForNarrator(hwnd, output, "The navigation view:");
+                string media = ReadByUia(() =>
+                    AutomationElement
+                        .FromHandle(hwnd)
+                        .FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.NameProperty, "Media"))
+                        ?.Current.ControlType.ProgrammaticName
+                    ?? "(none)"
+                );
+                output?.WriteLine($"Media: {media}");
 
                 string Line(string start) =>
                     Array.Find(read, l => l.TrimStart().StartsWith(start, StringComparison.Ordinal))?.TrimStart() ?? $"(no {start})";
@@ -56,10 +70,19 @@ public sealed partial class UiaTests
                 Assert.Equal("Button ナビゲーション メニュー | Expand:Expanded", Line("Button ナビゲーション"));
                 Assert.Contains("current=page", Line("ListItem Home"), StringComparison.Ordinal);
                 Assert.Contains("Selected:True", Line("ListItem Home"), StringComparison.Ordinal);
+                Assert.All(["Home", "Documents", "Music", "Settings"], name =>
+                    Assert.Contains(" | Level:1", Line("ListItem " + name), StringComparison.Ordinal)
+                );
                 Assert.Contains("Expand:Collapsed", Line("ListItem Documents"), StringComparison.Ordinal);
                 Assert.DoesNotContain("current", Line("ListItem Documents"), StringComparison.Ordinal);
                 Assert.DoesNotContain("current", Line("ListItem Music"), StringComparison.Ordinal);
-                Assert.StartsWith("ListItem Settings", Line("ListItem Settings"), StringComparison.Ordinal);
+                string[] items = [.. read.Select(l => l.TrimStart()).Where(l => l.StartsWith("ListItem ", StringComparison.Ordinal))];
+                Assert.Equal(
+                    ["Home", "Documents", "Music", "Videos", "Settings"],
+                    items.Select(l => l["ListItem ".Length..l.IndexOf(" |", StringComparison.Ordinal)])
+                );
+                Assert.StartsWith("ListItem Settings", read[^1].TrimStart(), StringComparison.Ordinal);
+                Assert.Equal("ControlType.Text", media);
             }
             finally
             {
@@ -68,7 +91,9 @@ public sealed partial class UiaTests
         });
     }
 
-    // The navigation view of samples/Navigation, as its root makes it.
+    // The navigation view of samples/Navigation, as its root makes it. Keep it the same as NavigationApp.View in
+    // samples/Navigation/NavigationApp.cs: the sample is not called, since loading its assembly would run its module initializer,
+    // which sets the windows' root wrapper once in a process.
     private static Element NavigationTree() =>
         Primitive
             .NavigationView(

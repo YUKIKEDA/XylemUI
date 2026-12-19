@@ -10,9 +10,11 @@ public sealed partial class UiaTests
 {
     // Each element of the control view below the window but the OS's title bar and the texts that hold nothing, indented by its
     // level: "<control type> <name>", then " | Selected:", " Expand:", " Toggle:", " Range:<value>", and " Orientation:" for the
-    // patterns and the orientation it has, then " | <aria properties>" for a list item or a tree item that gives some (the COM
-    // client reads them by the first element of the name, so the names of such items differ). Beside each line, the localized
-    // control type, which the OS words in its own language: for the output only. An item with no name has no such read.
+    // patterns and the orientation it has, then, for a list item or a tree item, " | Level:<n>" with UIA's Level and the aria
+    // properties it gives but "level" (AccessKit's adapter writes AccessKit's level, counted from 0, there, one less than UIA's
+    // Level: design §4.4.1, "見出し", row AX2). The COM client reads both by the first element of the name, so the names of such
+    // items differ, and an item with no name has no such read. Beside each line, the localized control type, which the OS words
+    // in its own language: for the output only.
     private static (string[] Lines, string[] Kinds) DescribeTree(AutomationElement root, UiaComClient client)
     {
         var lines = new List<string>();
@@ -66,13 +68,18 @@ public sealed partial class UiaTests
                     text += " |" + patterns;
                 }
 
-                string aria =
-                    (control == ControlType.ListItem || control == ControlType.TreeItem) && child.Current.Name.Length > 0
-                        ? client.ReadByName(child.Current.Name, AriaPropertiesId) as string ?? string.Empty
-                        : string.Empty;
-                if (aria.Length > 0)
+                if ((control == ControlType.ListItem || control == ControlType.TreeItem) && child.Current.Name.Length > 0)
                 {
-                    text += " | " + aria;
+                    string aria = client.ReadByName(child.Current.Name, AriaPropertiesId) as string ?? string.Empty;
+                    string[] kept =
+                    [
+                        .. aria.Split(';', StringSplitOptions.RemoveEmptyEntries).Where(p => !p.StartsWith("level=", StringComparison.Ordinal)),
+                    ];
+                    text += $" | Level:{client.ReadByName(child.Current.Name, LevelId)}";
+                    if (kept.Length > 0)
+                    {
+                        text += " | " + string.Join(';', kept);
+                    }
                 }
 
                 lines.Add(text);

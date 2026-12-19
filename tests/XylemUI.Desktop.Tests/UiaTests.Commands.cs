@@ -90,7 +90,9 @@ public sealed partial class UiaTests
         });
     }
 
-    // The bar of samples/Commands, as its root makes it.
+    // The bar of samples/Commands, as its root makes it. Keep it the same as CommandsApp.Root in samples/Commands/CommandsApp.cs:
+    // the sample is not called, since loading its assembly would run its module initializer, which sets the windows' root wrapper
+    // once in a process.
     private static Element CommandsTree()
     {
         static CommandBarButton Command(string label, IconGlyph icon) => new(() => label, static () => { }, () => Primitive.Icon(icon, 20));

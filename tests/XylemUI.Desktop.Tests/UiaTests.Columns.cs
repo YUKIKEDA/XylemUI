@@ -36,7 +36,8 @@ public sealed partial class UiaTests
     ///   control types are the OS's words in its own language, so they are written and not checked.
     ///
     /// Expected:
-    /// - A Tree holds the TreeItems "Reports" and "2026" (Selected, Expanded) and "March" (a leaf); its last child, after every
+    /// - A Tree holds the TreeItems "Reports" (UIA Level 3) and "2026" (Level 4), each Selected and Expanded, and "March" (a leaf,
+    ///   Level 5); its last child, after every
     ///   TreeItem, is the ScrollBar "水平" (the app's Japanese word for a horizontal bar) with the orientation Horizontal.
     /// </remarks>
     [Fact]
@@ -71,9 +72,9 @@ public sealed partial class UiaTests
                         .Where(i => Depth(i) == Depth(tree) + 2),
                 ];
                 string[] items = [.. children.Select(i => read[i].TrimStart())];
-                Assert.Contains("TreeItem Reports | Selected:True Expand:Expanded | level=2", items);
-                Assert.Contains("TreeItem 2026 | Selected:True Expand:Expanded | level=3", items);
-                Assert.Contains("TreeItem March | Selected:False Expand:LeafNode | level=4", items);
+                Assert.Contains("TreeItem Reports | Selected:True Expand:Expanded | Level:3", items);
+                Assert.Contains("TreeItem 2026 | Selected:True Expand:Expanded | Level:4", items);
+                Assert.Contains("TreeItem March | Selected:False Expand:LeafNode | Level:5", items);
                 Assert.StartsWith("ScrollBar 水平 | Range:", items[^1], StringComparison.Ordinal);
                 Assert.EndsWith(" Orientation:Horizontal", items[^1], StringComparison.Ordinal);
                 Assert.All(items[..^1], item => Assert.StartsWith("TreeItem ", item, StringComparison.Ordinal));
@@ -85,7 +86,9 @@ public sealed partial class UiaTests
         });
     }
 
-    // The column view of samples/Columns, as its root makes it.
+    // The column view of samples/Columns, as its root makes it. Keep it the same as ColumnsApp.Tree and ColumnsApp.Folders in
+    // samples/Columns/ColumnsApp.cs: the sample is not called, since loading its assembly would run its module initializer, which
+    // sets the windows' root wrapper once in a process.
     private static Element ColumnsTree() =>
         Primitive
             .ColumnView(
