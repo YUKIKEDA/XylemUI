@@ -46,7 +46,8 @@ public static partial class Primitive
             () => isExpanded.Set(true),
             () => isExpanded.Set(false)
         );
-        var expansion = new Expansion(button.Tree!, content, options?.Motion, nameof(Expander));
+        DisclosureParts? parts = options?.Frame is { } frame ? Framed(button, isExpanded, null, frame) : null;
+        var expansion = new Expansion(button.Tree!, content, options?.Motion, nameof(Expander), parts);
         Element top = InHeading(button, level);
         Element expander = direction == ExpandDirection.Up ? Column(expansion.Clip, top) : Column(top, expansion.Clip);
         UiTree tree = button.Tree!;
@@ -86,6 +87,31 @@ public static partial class Primitive
         return WithButtonKeys(button, acceptsEnter: true);
     }
 
+    // Puts a theme's frame between a header's button and the box that holds its content (design §13.1, "実装の 7b の作り"): the
+    // content moves into a new box, which the frame holds, and the frame becomes the button's only child.
+    private static DisclosureParts Framed(
+        Element button,
+        IReadOnlySignal<bool> isOpen,
+        IReadOnlySignal<bool>? stays,
+        Func<DisclosureParts, Element> frame
+    )
+    {
+        UiTree tree = button.Tree!;
+        Element holder = Box();
+        NodeHandle child = tree.Nodes.GetRef(button.Node).FirstChild;
+        if (!child.IsNone)
+        {
+            tree.DetachChildren(button.Node);
+            tree.AppendChild(holder.Node, child);
+        }
+
+        var parts = new DisclosureParts(button, holder, isOpen, stays);
+        Element made = frame(parts);
+        ErrorNode.Verify(tree, made, "The frame of a header must return a node of the same tree with no parent.");
+        tree.AppendChild(button.Node, made.Node);
+        return parts;
+    }
+
     // Puts a header inside a heading of a level, or leaves it alone with none (design §13.1, "a11y").
     private static Element InHeading(Element button, int level)
     {
@@ -113,6 +139,7 @@ public static partial class Primitive
         private readonly ExpandMotion? _motion;
         private readonly string _part;
         private readonly string? _maker;
+        private readonly DisclosureParts? _parts;
         private ScopeRef _owner;
         private ScopeHandle _scope;
 
@@ -135,9 +162,11 @@ public static partial class Primitive
         /// <param name="content">Makes the content.</param>
         /// <param name="motion">The motion; <see langword="null"/> for none.</param>
         /// <param name="part">The part's name, for what is reported.</param>
-        public Expansion(UiTree tree, Func<Element> content, ExpandMotion? motion, string part)
+        /// <param name="parts">The header's parts a theme dressed, told of each change of the factor; <see langword="null"/> for
+        /// none.</param>
+        public Expansion(UiTree tree, Func<Element> content, ExpandMotion? motion, string part, DisclosureParts? parts = null)
         {
-            (_tree, _content, _motion, _part) = (tree, content, motion, part);
+            (_tree, _content, _motion, _part, _parts) = (tree, content, motion, part, parts);
             _maker = Scope.NameOf(Scope.CurrentRef);
             Clip = Column();
             ref readonly LayoutStyle style = ref tree.Nodes.GetRef(Clip.Node).Layout.Style;
@@ -194,7 +223,7 @@ public static partial class Primitive
             {
                 Stop();
                 _value = to;
-                _tree.SetHeightFactor(Clip.Node, to);
+                Move(to);
                 Arrived();
                 return;
             }
@@ -220,17 +249,24 @@ public static partial class Primitive
             {
                 Curve curve = opening ? motion.ExpandCurve : motion.CollapseCurve;
                 _value = _from + ((_to - _from) * curve.Transform((float)progress));
-                _tree.SetHeightFactor(Clip.Node, Math.Clamp(_value, 0, 1));
+                Move(Math.Clamp(_value, 0, 1));
                 return true;
             }
 
             _value = _to;
-            _tree.SetHeightFactor(Clip.Node, _to);
+            Move(_to);
             Arrived();
             return false;
         }
 
         private void Stop() => _tree.Animations.Remove(this);
+
+        // Writes the factor, and tells the theme's frame of it.
+        private void Move(float factor)
+        {
+            _tree.SetHeightFactor(Clip.Node, factor);
+            _parts?.Moved?.Invoke(factor);
+        }
 
         // A content that has closed hides, which takes the focus out of it, and its scope pauses.
         private void Arrived()

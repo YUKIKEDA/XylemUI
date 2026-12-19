@@ -19,10 +19,20 @@ public static partial class Primitive
     /// <returns>The group box.</returns>
     /// <exception cref="InvalidOperationException">No window's root function is running, or there is no current scope.</exception>
     /// <exception cref="ArgumentException">The header or the content is no node, is of another tree, or has a parent.</exception>
-    public static Element GroupBox(Element header, Element content)
+    public static Element GroupBox(Element header, Element content) => GroupBox(header, content, out _);
+
+    /// <summary>
+    /// Makes a group box as <see cref="GroupBox(Element, Element)"/> does, and gives the box that holds its header, which a theme
+    /// dresses (design §13.1, "実装の 7b の作り").
+    /// </summary>
+    /// <param name="header">The header: a node of the current tree with no parent.</param>
+    /// <param name="content">The content: a node of the current tree with no parent.</param>
+    /// <param name="title">The box that holds the header.</param>
+    /// <returns>The group box.</returns>
+    internal static Element GroupBox(Element header, Element content, out Element title)
     {
         RequireScope(nameof(GroupBox));
-        Element title = Box(header);
+        title = Box(header);
         Element body = Box(content);
         Element group = Column(title, body).LabelledBy(header);
         UiTree tree = group.Tree!;

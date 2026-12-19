@@ -246,6 +246,7 @@ public static partial class Primitive
         private readonly Func<T, Element> _header;
         private readonly Func<IReadOnlySignal<T>, Element> _content;
         private readonly ExpandMotion? _motion;
+        private readonly Func<DisclosureParts, Element>? _frame;
         private readonly int _level;
         private readonly string? _maker;
         private readonly Dictionary<TKey, Section> _sections = [];
@@ -267,6 +268,7 @@ public static partial class Primitive
         {
             (_items, _key, _open, _header, _content) = (items, key, open, header, content);
             _motion = options?.Motion;
+            _frame = options?.Frame;
             _level = HeadingLevelOf(options?.HeadingLevel, nameof(options));
             _maker = Scope.NameOf(Scope.CurrentRef);
         }
@@ -420,15 +422,17 @@ public static partial class Primitive
                     Element button = DisclosureButton(Box(), () => Toggle(k), () => _open.Set(k, open: true), () => _open.Set(k, open: false))
                         .FocusableWhenDisabled();
                     section.Button = button.Node;
+                    Computed<bool> isOpen = Computed.Create(() => _open.IsOpen(k));
+                    Computed<bool> stays = Computed.Create(() => _open.Stays(k));
+                    DisclosureParts? parts = _frame is null ? null : Framed(button, isOpen, stays, _frame);
+                    section.HeaderBox = parts?.Header.Node ?? button.Node;
                     MakeHeader(section, item);
-                    var expansion = new Expansion(_tree, () => _content(section.Item), _motion, nameof(Accordion));
+                    var expansion = new Expansion(_tree, () => _content(section.Item), _motion, nameof(Accordion), parts);
                     expansion.Attach();
                     Element root = Column(InHeading(button, _level), expansion.Clip);
                     section.Root = root.Node;
                     UiTree tree = _tree;
                     NodeHandle node = button.Node;
-                    Computed<bool> isOpen = Computed.Create(() => _open.IsOpen(k));
-                    Computed<bool> stays = Computed.Create(() => _open.Stays(k));
                     _ = Effect.Create(() =>
                     {
                         bool open = isOpen.Get();
@@ -445,7 +449,7 @@ public static partial class Primitive
         private void Toggle(TKey k) => _open.Set(k, !_open.IsOpenNow(k));
 
         // Makes a section's header from its item, in a scope of its own under the section's, in place of the one made before. The
-        // header's last cleanup takes it out of the button first, so that its removal frees only what the header's scope owns.
+        // header's last cleanup takes it out of its box first, so that its removal frees only what the header's scope owns.
         private void MakeHeader(Section section, T item)
         {
             if (section.HeaderMade)
@@ -454,7 +458,7 @@ public static partial class Primitive
             }
 
             section.HeaderMade = true;
-            NodeHandle button = section.Button;
+            NodeHandle box = section.HeaderBox;
             section.HeaderScope = InScope(
                 section.Owner,
                 () =>
@@ -470,13 +474,13 @@ public static partial class Primitive
                         element = ErrorNode.Create(_tree, exception, _maker);
                     }
 
-                    _tree.AppendChild(button, element.Node);
+                    _tree.AppendChild(box, element.Node);
                     UiTree tree = _tree;
                     Scope.OnCleanup(() =>
                     {
-                        if (tree.Nodes.IsAlive(button))
+                        if (tree.Nodes.IsAlive(box))
                         {
-                            tree.DetachChildren(button);
+                            tree.DetachChildren(box);
                         }
                     });
                 },
@@ -522,6 +526,9 @@ public static partial class Primitive
             public NodeHandle Root { get; set; }
 
             public NodeHandle Button { get; set; }
+
+            // The box the header goes in: the button, or the box a theme's frame holds.
+            public NodeHandle HeaderBox { get; set; }
 
             public ScopeHandle HeaderScope { get; set; }
 
