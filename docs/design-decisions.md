@@ -3357,3 +3357,11 @@ Rejected:
   - Flutter の形で、棒が自分の描く関数でつまみを描き、`ScrollBarOptions.Thumb` を描く関数の型にする（公開の API が変わり、テーマはつまみを要素と疑似状態で作れない。§13.1 の headless な部品の契約から外れる。問い 1 の (b)）
   - スタイルの書き込みを残し、つまみの部分木だけを lay out する（受け入れの「範囲が変わるフレームで棒の layout の pass が走らない」を満たさない。問い 1 の (c)）
   - 描くたびに長さを計算する（Flutter の形。位置だけが動くフレームでも計算し、Core の描く段から部品を呼ぶ口が要る。問い 2 の (ii)）
+
+Decision（行 R14 の細部。2026-12-19 にオーナーが (f)・(g) とも推奨のとおりに決定。記録は [PR #1421 のコメント 7861890404](https://github.com/YUKIKEDA/XylemUI/pull/1421#issuecomment-7861890404)）:
+  描く大きさを置いたノードでは、ノード自身の箱を読む所がすべて描く箱を読む。影・背景と枠線・描く関数に渡す箱・変換の中心・ノードの中身の切り抜き・抜く切り抜き・ヒット領域・a11y の節の矩形である（(f)）。`SetDrawnSize` の NaN の軸は layout のままで、両方 NaN で外す（(g)）（設計書 §5.0「描く大きさ」）
+Reason:
+  比べた 3 つとも、1 つのノードの箱は 1 つである。Flutter 3.47.8 のつまみは 1 つの `_thumbRect` で描き、押下を判定する（`packages/flutter/lib/src/widgets/scrollbar.dart` 619・648・790〜818 行目）。Avalonia 12.1.4 は、合成の大きさ・`ClipToBounds`・変換の原点を `Bounds` から取る（`src/Avalonia.Base/Visual.Composition.cs` 137〜141・164 行目）。NaN を「layout が決める」とするのは、WinUI（`3f2cbed9` `dxaml/xcp/core/core/elements/framework.cpp` 30〜31 行目）と Avalonia（`src/Avalonia.Base/Layout/Layoutable.cs` 79〜86 行目）の Width・Height と同じ慣習で、Flutter の `SizedBox` も軸ごとに null を受ける（`packages/flutter/lib/src/widgets/basic.dart` 2777・2798 行目）
+Rejected:
+  - 描く箱を読むのを、描く・ヒットテスト・a11y の矩形だけにし、変換の中心と 2 つの切り抜きは layout の箱のままにする（中心で拡大するつまみや角丸で切るつまみが、描く長さと違う箱で崩れる。(f)）
+  - 長さの軸だけを渡す口 `SetDrawnLength(axis, length)` と、外す口 `ClearDrawnSize` に分ける。両方の軸を必ず渡し、外すのは別の口にする（後者は、横の太さが layout で変わるたびに棒が書き直す。どちらも軸ごとの「置かない」を表す慣習から外れる。(g)）
