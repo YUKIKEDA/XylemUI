@@ -3,7 +3,7 @@ using XylemUI.Primitives;
 using XylemUI.Theme.Fluent;
 using static XylemUI.Elements;
 
-namespace Navigation;
+namespace PageStack;
 
 /// <summary>
 /// The app of the real-machine check of row NS1 (design §13.1, "ページの積み重ね"): a Fluent back button above a Fluent page stack of
@@ -11,7 +11,7 @@ namespace Navigation;
 /// page. The first page cannot go back, so the back button is disabled there; Alt+Left, the browser's back key, and the mouse's back
 /// button go back as the back button does.
 /// </summary>
-public static class NavigationApp
+public static class PageStackApp
 {
     /// <summary>
     /// Makes the root: the back button and the page's title in a row, then the page stack.

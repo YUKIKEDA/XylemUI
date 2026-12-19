@@ -9,12 +9,12 @@ using XylemUI.Theme.Fluent;
 // tooltip in Japanese (PrimitiveStrings, design §4.11).
 [assembly: MessageLocales("ja")]
 
-namespace Navigation;
+namespace PageStack;
 
 internal static class Program
 {
     // XylemApp.Run needs the UI thread in COM's single-threaded apartment (design §7, "Touch and pen", I1c).
     [STAThread]
     private static int Main() =>
-        XylemApp.Run(NavigationApp.Root, new WindowOptions("Navigation", 480, 360) { SupportedLocales = [CldrLocales.En, CldrLocales.Ja] });
+        XylemApp.Run(PageStackApp.Root, new WindowOptions("Page stack", 480, 360) { SupportedLocales = [CldrLocales.En, CldrLocales.Ja] });
 }

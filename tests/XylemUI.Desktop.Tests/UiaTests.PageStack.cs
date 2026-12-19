@@ -12,14 +12,14 @@ namespace XylemUI.Desktop.Tests;
 public sealed partial class UiaTests
 {
     /// <summary>
-    /// UIA reads samples/Navigation as Narrator gets it (design §13.1, "ページの積み重ね"): the back button is a Button named 戻る,
+    /// UIA reads samples/PageStack as Narrator gets it (design §13.1, "ページの積み重ね"): the back button is a Button named 戻る,
     /// disabled on the first page; going on with Next moves the focus to the new page's first node and enables the back button;
     /// going back with it moves the focus back to Next.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A hidden window "UIA navigation" on WARP whose locale is Japanese, under the Fluent theme, of the parts of
-    ///   samples/Navigation as its root makes them: the back button over a page stack of the page 1.
+    /// - A hidden window "UIA page stack" on WARP whose locale is Japanese, under the Fluent theme, of the parts of
+    ///   samples/PageStack as its root makes them: the back button over a page stack of the page 1.
     ///
     /// Steps:
     /// - On the client's thread, read the back button's control type, name, and whether it is enabled, and the control types and
@@ -33,7 +33,7 @@ public sealed partial class UiaTests
     ///   page 2" and the back button enabled; after going back, the focus on "Next".
     /// </remarks>
     [Fact]
-    public void Navigation_InJapanese_IsReadByUiaAsNarratorGetsIt()
+    public void PageStack_InJapanese_IsReadByUiaAsNarratorGetsIt()
     {
         // TestContext.Current does not flow to the fixture's UI thread; read it here.
         ITestOutputHelper? output = TestContext.Current.TestOutputHelper;
@@ -43,8 +43,8 @@ public sealed partial class UiaTests
             try
             {
                 using var window = new TestWindow(
-                    NavigationTree,
-                    new WindowOptions("UIA navigation", 480, 360)
+                    PageStackTree,
+                    new WindowOptions("UIA page stack", 480, 360)
                     {
                         SupportedLocales = [CldrLocales.En, CldrLocales.Ja],
                         ResolveLocale = static (_, supported) => supported[1],
@@ -75,7 +75,7 @@ public sealed partial class UiaTests
                         while (clock.Elapsed < TimeSpan.FromSeconds(10))
                         {
                             string name = AutomationElement.FocusedElement.Current.Name;
-                            if (name != before && name != "UIA navigation")
+                            if (name != before && name != "UIA page stack")
                             {
                                 return name;
                             }
@@ -115,21 +115,21 @@ public sealed partial class UiaTests
         });
     }
 
-    // The parts of samples/Navigation, as its root makes them: the sample's assembly is not loaded, as its module initializer sets
+    // The parts of samples/PageStack, as its root makes them: the sample's assembly is not loaded, as its module initializer sets
     // the windows' root wrapper once in a process.
-    private static Element NavigationTree()
+    private static Element PageStackTree()
     {
         var pages = Signal.Create<IReadOnlyList<int>>([1]);
         var link = new PageStackLink();
         return Column(
                 Row(Fluent.BackButton(link), Elements.Text(() => $"Page {pages.Get()[^1]} of 3")).Gap(8).AlignItems(AlignItems.Center),
-                Fluent.PageStack(pages, static n => n, page => NavigationPage(page.Get(), pages), link)
+                Fluent.PageStack(pages, static n => n, page => PageStackPage(page.Get(), pages), link)
             )
             .Gap(12)
             .Padding(16);
     }
 
-    private static Element NavigationPage(int number, Signal<IReadOnlyList<int>> pages)
+    private static Element PageStackPage(int number, Signal<IReadOnlyList<int>> pages)
     {
         Element own = Fluent.Button(Elements.Text($"Button of page {number}"), static () => { });
         if (number == 3)

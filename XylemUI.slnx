@@ -13,7 +13,7 @@
     <Project Path="samples/ThemeFollow/ThemeFollow.csproj" />
     <Project Path="samples/Buttons/Buttons.csproj" />
     <Project Path="samples/Selection/Selection.csproj" />
-    <Project Path="samples/Navigation/Navigation.csproj" />
+    <Project Path="samples/PageStack/PageStack.csproj" />
     <Project Path="samples/Status/Status.csproj" />
     <Project Path="samples/Containers/Containers.csproj" />
     <Project Path="samples/Calendar/Calendar.csproj" />
