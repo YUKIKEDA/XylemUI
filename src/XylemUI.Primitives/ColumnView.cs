@@ -65,12 +65,12 @@ public static partial class Primitive
     /// roots in the first column, and after each node of the path the node's children in a column of their own, side by side in a box
     /// that scrolls across and shows a column as it comes. Each column is a list box of <see cref="SelectionMode.Single"/>
     /// (<see cref="ListBox{T, TKey}(IReadOnlySignal{IReadOnlyList{T}}, Func{T, TKey}, SelectionModel{TKey}, Func{ListRowLook{T}, Element}, ListBoxOptions{T, TKey}?)"/>)
-    /// whose selected row is the path's node: moving in a column selects the node reached and shows
-    /// its children after it, the left arrow moves to the parent in the column before and the right arrow to the first child in the
-    /// column after (<see cref="ColumnViewActions"/>). The box that scrolls across has a horizontal scroll bar, and each column a
-    /// vertical one, as <see cref="ColumnViewOptions{T}.ScrollBars"/> says. Typing finds a node in the focused column. Tab stops once in the view, in the
-    /// column focused last, or, with none, in the column of the path's last node. Assistive technology reads a tree whose items have
-    /// their level, their place and count among their siblings, and whether they are open. The view has no look of its own.
+    /// whose selected row is the path's node: moving in a column selects the node reached and shows its children after it, the left
+    /// arrow moves to the parent in the column before and the right arrow to the first child in the column after
+    /// (<see cref="ColumnViewActions"/>). The box that scrolls across has a horizontal scroll bar, and each column a vertical one, as
+    /// <see cref="ColumnViewOptions{T}.ScrollBars"/> says. Typing finds a node in the focused column. Tab stops once in the view, in
+    /// the column focused last, or, with none, in the column of the path's last node. Assistive technology reads a tree whose items
+    /// have their level, their place and count among their siblings, and whether they are open. The view has no look of its own.
     /// </summary>
     /// <typeparam name="T">The type of an item.</typeparam>
     /// <typeparam name="TKey">The type of an item's key; the keys of a node's children differ.</typeparam>
@@ -165,7 +165,8 @@ public static partial class Primitive
         private int _focusedColumn = -1;
         private bool _reveal;
 
-        // The scroll bars of the view's box and of each column.
+        // The scroll bars of the view's box and of each column; the columns read them here, as a primary constructor's parameter is
+        // not a member of the view.
         private ScrollBarOptions? Bars => options.ScrollBars;
 
         public Element Build()
@@ -175,7 +176,7 @@ public static partial class Primitive
                 .Overflow(Overflow.Scroll, Overflow.Visible)
                 .ScrollState(_scroll)
                 .For(_columns, static c => c.Id, MakeColumn)
-                .ScrollBars(options.ScrollBars)
+                .ScrollBars(Bars)
                 .OnActionsOf<ColumnViewAction>(Act);
             box.Tree!.SetPartAccessibility(box.Node, Roles.Tree);
             _ = Effect.Create(Reveal);

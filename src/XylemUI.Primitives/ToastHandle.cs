@@ -23,8 +23,8 @@ public sealed class ToastHandle
     }
 
     /// <summary>
-    /// Gets the task that ends when the toast closes: when it starts to leave, or when it leaves the queue without showing. It says
-    /// nothing of why it closed.
+    /// Gets the task that ends when the toast closes: once it has left, after its motion, or when it leaves the queue without
+    /// showing (design §13.1, "Toast"). It says nothing of why it closed.
     /// </summary>
     public Task Closed => _closed.Task;
 

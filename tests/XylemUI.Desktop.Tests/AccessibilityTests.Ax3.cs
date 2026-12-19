@@ -415,6 +415,8 @@ public sealed partial class AccessibilityTests
     ///   allocates, folded from the row's text into a builder and copied out ("row 37" and "row 78" have the same length).
     /// - The bytes are counted with GC.GetAllocatedBytesForCurrentThread, not PerformanceAssert: the steady state allocates the new
     ///   node in each frame.
+    /// - End a background GC in progress (<see cref="PerformanceAssert.EndBackgroundGc"/>) before the first counted frame, and before each count of
+    ///   what one node or its name allocates.
     ///
     /// Expected:
     /// - The list's last child is another node in each of the 1,000 measured frames, and each stage allocates exactly one node and

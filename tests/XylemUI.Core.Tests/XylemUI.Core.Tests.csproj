@@ -5,7 +5,8 @@
     <!--
       The allocation tests measure GC.GetAllocatedBytesForCurrentThread under JIT. With tiered compilation on, the macOS runner
       reported a one-off 248 to 7,112 bytes in the measured window in 2 of 3 runs (S6a, PR #26). The one-off bytes that stayed
-      came from background GCs, which tests/Directory.Build.props turns off (Issue #332, row Q1).
+      came from background GCs: PerformanceAssert runs again a window that one overlapped (Issue #332, row Q1), and a test that
+      counts bytes on its own ends the one in progress first (PerformanceAssert.EndBackgroundGc, Issue #1387).
     -->
     <TieredCompilation>false</TieredCompilation>
   </PropertyGroup>

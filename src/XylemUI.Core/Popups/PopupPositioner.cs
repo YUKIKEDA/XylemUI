@@ -9,17 +9,6 @@ namespace XylemUI;
 internal static class PopupPositioner
 {
     /// <summary>
-    /// Returns the popup's rectangle.
-    /// </summary>
-    /// <param name="placement">The anchor point, the gravity, the offset, and the adjustments.</param>
-    /// <param name="anchor">The anchor rectangle, in the bounds' coordinates.</param>
-    /// <param name="size">The popup's size.</param>
-    /// <param name="bounds">The rectangle the popup is kept in: the window's client area.</param>
-    /// <returns>The popup's rectangle: its position, and its size cut to the bounds when it is resized.</returns>
-    public static Rect Place(in PopupPlacement placement, Rect anchor, Size size, Rect bounds) =>
-        Place(placement, anchor, size, bounds, out _, out _);
-
-    /// <summary>
     /// Returns the popup's rectangle, and the axes it was flipped on to the other side of its anchor point (design §2.14, "Extending
     /// ShowMotion": a popup's motion slides in from the side it went to).
     /// </summary>

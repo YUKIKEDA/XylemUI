@@ -1851,7 +1851,7 @@ public static Element LayoutSize(this Element element, LayoutSizeState state);  
 public enum OverflowFrom : byte { End, Start }   // 末尾から隠す（CommandBar、NavigationView の上の形）、先頭から隠す（BreadcrumbBar）
 public sealed class OverflowState
 {
-    public IReadOnlySignal<int> HiddenCount { get; }   // 隠した子の数。layout の後に書く。メニューの中身はこの数から作る（行 B8 の問い 1 の優先の値が入ると、どの子を隠したかを読む口を足す）
+    public IReadOnlySignal<int> HiddenCount { get; }   // 隠した子の数（「その他」のボタンと区切りは数えない）。layout の後に書く。メニューの中身はこの数から作る（行 B8 の問い 1 の優先の値が入ると、どの子を隠したかを読む口を足す）
 }
 public static Element OverflowItems(this Element row, OverflowState state, OverflowFrom from = OverflowFrom.End);
 public static Element OverflowButton(this Element button);                     // 「その他」「…」のボタンの印。隠した子がある時だけ見せる
@@ -2265,6 +2265,7 @@ public sealed record PageStackOptions   // 問 11・15
     public PageStackLink? Link { get; init; }      // ページの外の BackButton とつなぐ。null は Context だけで探す
     public ShowMotion? PushMotion { get; init; }   // 新しいページへ進む時。null は動かさない
     public ShowMotion? PopMotion { get; init; }    // 一覧にあったページへ戻る時。null は動かさない
+    public TimeSpan PopDelay { get; init; }        // 戻る時、下のページが入る前に待つ時間。既定は 0。負は ArgumentOutOfRangeException（行 NS1 の 5 つ目の PR）
 }
 
 public static class PageStackActions   // 問 3・20
@@ -2310,7 +2311,14 @@ public static class PrimitiveKeyBindings { public const string PageStackContext 
 - **Fluent の見た目と動き（行 NS1 の 4 つ目の PR の問い 1〜3。2026-12-19 にオーナーがすべて推奨の (a) に決めた。[記録](https://github.com/YUKIKEDA/XylemUI/issues/1325#issuecomment-7857330288)）:**
   - 入口（問い 3）: Theme.Fluent の `Fluent.PageStack<T, TKey>(pages, key, content, PageStackLink? link = null)` と `Fluent.BackButton(PageStackLink? link = null)` である。`Fluent.PageStack` は下の動きの値を入れた `PageStackOptions` で `Primitive.PageStack` を作り、自分の見た目は持たない。`Fluent.BackButton` は下の矢印を `Primitive.BackButton` の `content` に渡す。退けた案は、動きの値だけを `FluentMotions` に出してアプリが `PageStackOptions` を組む形
   - 戻るボタン（問い 1）: Fluent v9 の `Hamburger` と同じ形である（`react-nav/library/src/components/Hamburger/useHamburger.tsx` 18 行目。`appearance: 'transparent'` と `Navigation20Filled` の `icon` だけを渡し、大きさは既定の medium）。透明（Transparent）で、アイコンだけの中の大きさ（Medium）のボタンで、32 × 32、アイコンは 20 px の `ArrowLeft20Filled` である。色と状態（ホバー・押下・使えない）は `Fluent.IconButton` の Transparent と同じ。退けた案は、subtle の見た目と `ArrowLeft20Regular`、WinUI の `NavigationBackButton`（`NavigationView/NavigationBackButton.xaml` 6〜18 行目、`NavigationBackButton_themeresources.xaml` 5・14・15 行目。40 × 36、グリフ 16。Fluent のアイコンに `ArrowLeft16` が無い）
-  - 動き（問い 2）: 進む動き（`PushMotion`）は `ShowMotion.FadeSlide(0, 140, durationSlow, curveDecelerateMax)`、戻る動き（`PopMotion`）は `ShowMotion.Fade(durationSlow, curveDecelerateMax)` である。WinUI の Frame の既定の `EntranceNavigationTransitionInfo` の、入るページの値（下から 140 上がり、300 ms、(0.1, 0.9, 0.2, 1)、`dxaml/phone/lib/ThemeTransitions.cpp` 3179〜3186 行目。既定に選ぶのは 231〜233 行目）を、Fluent 2 の `durationSlow` と `curveDecelerateMax` として写した。WinUI の、出るページの 150 ms と、入るページの 150 ms の待ちは写さない。`ShowMotion` は時間を 1 つしか持たないので、進む時は行 B3 の `Stack` のとおり、見えていたページが同じ動きを逆にたどって 300 ms で出てから、新しいページが 300 ms で入る。戻る時は、取り除いたページがすぐ消え（上の「動き」）、下のページが 300 ms でフェードして出てくる。OS が動きを減らすよう求める時は、Core の `ShowMotion` のとおりすぐ切り替える。WinUI の 150 ms の出る動きと入りの待ちは、後に設計の PR #1409 の問い 5 で、行 NS1 の次の PR で写すと決まった（[記録](https://github.com/YUKIKEDA/XylemUI/pull/1409#issuecomment-7858047461)）。出の時間は §2.14「`ShowMotion` を広げる」（行 B7）で Core に足し、入りの遅れは行 NS1 の PR で足す。この PR の値は、それまでの形である
+  - 動き（問い 2。行 NS1 の 5 つ目の PR で、下の決定に置き換えた）: 4 つ目の PR では、進む動きを `ShowMotion.FadeSlide(0, 140, durationSlow, curveDecelerateMax)`、戻る動きを `ShowMotion.Fade(durationSlow, curveDecelerateMax)` とし、WinUI の出るページの 150 ms と、入るページの 150 ms の待ちは写さなかった（`ShowMotion` が時間を 1 つしか持たなかったため）。その後、設計の PR #1409 の問い 5 で、出の時間は §2.14「`ShowMotion` を広げる」（行 B7）で Core に足し、入りの遅れは行 NS1 の PR で足して、150 ms を写すと決まった（[記録](https://github.com/YUKIKEDA/XylemUI/pull/1409#issuecomment-7858047461)）。これが問い 2 の (a) の「150 ms を写さない」を置き換える
+  - 今の動き（行 NS1 の 5 つ目の PR の問い 1〜3。2026-12-19 にオーナーがすべて推奨のとおりに決めた。[記録](https://github.com/YUKIKEDA/XylemUI/issues/1325#issuecomment-7859996020)）: WinUI の Frame の既定の `EntranceNavigationTransitionInfo`（`dxaml/phone/lib/ThemeTransitions.cpp` 3179〜3222 行目。既定に選ぶのは 231〜233 行目）を写す
+    - 進む時（`PushMotion`）: `ShowMotion.FadeSlide(0, 140, durationSlow, curveDecelerateMax).Exit(durationFast, (0.7, 0, 1, 0.5))` である。行 B3 の `Stack` のとおり、見えていたページが 150 ms で出てから、新しいページが 300 ms で入る。WinUI の去るページの 150 ms と、入るページの 150 ms の待ちが、この順でそのまま出る。150 ms と 300 ms と (0.1, 0.9, 0.2, 1) は Fluent 2 の `durationFast`・`durationSlow`・`curveDecelerateMax` で、出の曲線 (0.7, 0, 1, 0.5) は WinUI の値（Fluent 2 に同じ曲線は無い）である
+    - 戻る時（`PopMotion` と `PopDelay`）: `ShowMotion.Fade(durationSlow, curveDecelerateMax)` と、`PopDelay` の `durationFast`（150 ms）である。取り除いたページはすぐ消え（上の「動き」、問 17）、下のページは 150 ms 見えないまま待ってから、300 ms でフェードして出てくる。遅れの口は `PageStackOptions.PopDelay` に置き、行 B3 の `StackOptions` は広げない（問い 1）。中では `Stack` の内部の口で、そのページの入りだけを遅らせる
+    - WinUI との違い（問い 2。口を足さずに今の `ShowMotion` の形で近づけた）: `ShowMotion` は不透明度とずれを同じ度合いで動かす。なので、進む時の去るページは、WinUI では不透明度だけが消えるのに対し、140 下へ滑りながら消える。入るページは、WinUI では 150 ms の時点で不透明度が 1 に跳ぶのに対し、滑りながらフェードして入る
+    - 戻る時の去るページ（問い 3）: WinUI は 150 ms で 140 下へ滑ってから消える（同じファイルの 3208〜3216 行目）が、写さない。取り除いたページは Scope をすぐ捨てる（問 17）ので、出る間だけ残す形にはしない
+    - OS が動きを減らすよう求める時は、Core の `ShowMotion` のとおりすぐ切り替え、`PopDelay` も待たない
+    - 退けた案: 遅れを行 B3 の `StackOptions` に一般の入りの遅れとして足す形（Stack はほかの部品と共有していて、広げる範囲が大きい。問い 1）。不透明度とずれに別々の曲線を持つ口を足して、WinUI の違いまで写す形（問い 2）。取り除いたページを出る間だけ残して、戻る時の去る滑りを写す形（問 17 を変えることになる。問い 3）
 - **a11y（問 12 で決定）:** PageStack は役を持たない（行 B3 の Stack と同じ）。隠したページは a11y の木から外れる。ページの変化は、フォーカスの移動で読まれる。戻るボタンは役 Button、名前は上の文言で、同じ文言をツールチップに出す（上の「戻るボタン」）
 - **測ること:** 1,000 ノードのページを 10 枚積んだ時の、進むと戻るのフレームの時間と割り当て（隠したページは layout も描画もしない）。戻るキーの割り当ては、新しい一覧の配列 1 つだけ（n−1 個の参照）である。これは、フレームの経路は割り当てないという決まり（`.cursor/rules/perf.mdc` の「割り当て」）の例外で、[Issue #1343](https://github.com/YUKIKEDA/XylemUI/issues/1343) に記録した（オーナーの決定は [Issue #1325 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1325#issuecomment-7665903039)）。一覧はアプリの値で、行 B3 の `Stack` は新しい一覧を参照の違いで見分ける。配列を使い回すと、アプリが持つ古い一覧の中身が変わる。取り除いたページを捨てる費用は、行 B3 の Tabs が閉じたタブの中身を捨てる時と同じ Core の費用で、別に数える（`docs/benchmarks/b3-close.md`「閉じる 1 回の割り当ての内訳」）
 - **実装の PR の分け方（問 19 で決定。PR #1328 のレビューの O4 で見直した）:**
@@ -2318,6 +2326,7 @@ public static class PrimitiveKeyBindings { public const string PageStackContext 
   2. Primitives: `GuardBack`（問 7・13）
   3. Primitives: BackButton、`PageStackLink`、文言（問 5・6・14・15）。行 LC4 の辞書に `backButtonTooltip` を足す
   4. Theme.Fluent: 戻るボタンの見た目、動きの値、golden、Narrator での実機の確認
+  5. Primitives と Theme.Fluent: 戻る時の入りの遅れ（`PageStackOptions.PopDelay`）と、WinUI の 150 ms の出る動きと待ちを写す値（設計の PR #1409 の問い 5 で足した。上の「Fluent の見た目と動き」）。4 つ目の PR（#1415）のレビューの任意の指摘 O1〜O3（この分け方、描いた位置での動きの確かめ、既定の経路の戻るボタンのテスト、Desktop.Tests でのツールチップの文字の確かめ）
 - **範囲の外:** NavigationView そのものは行 B5。右から左での矢印の向きと Alt+→ の入れ替えは行 P03b
 
 **状態と知らせの組（行 B6。Grill は 6・11・13 巡目（Issue #910・#918・#931）と、行 B7 の Grill の 1 巡目の 16（Issue #1065）、行 PP1 の 2 巡目の問い 12（Issue #1094）。Issue #1302）:** §13.1「出す部品の範囲」の組 B6 の部品である。下で「決定（11 巡目）」などと書く項は、ロードマップの行 B6 の本文と上の Issue が記録したオーナーの決定である。設計の PR #1303 の問い 1〜18 は、2026-12-13 にオーナーがすべて推奨の (a) に決めた（[Issue #1302 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1302#issuecomment-7654148744)）。その項に「決定（問い N）」と書く。
@@ -2422,7 +2431,7 @@ public readonly record struct ToastAction(string Label, Action OnInvoke);
 public sealed class ToastHandle
 {
     public void Close();
-    public Task Closed { get; }   // 閉じた時に終わる。閉じた理由は持たない
+    public Task Closed { get; }   // 消える動きを終えて消えた時に終わる。閉じた理由は持たない
 }
 
 // 進み具合のダイアログ（決定（問い 16））。既にある DialogHost のメンバーなので、この節では注にした。
@@ -2465,11 +2474,11 @@ public sealed record ProgressDialogOptions
   - 決定（[問い 10](https://github.com/YUKIKEDA/XylemUI/issues/1302#issuecomment-7654148744)）: 通知の操作を走らせる既定のキーは足さない。中へは §7.3 の Tab と F6 で入る。zed は `shift-alt-enter` を `toast::RunAction` にする（`assets/keymaps/default-windows.json` 654 行目、`toast_layer.rs` 20〜40 行目）
   - 閉じるボタンの名前は行 LC4 の文言「閉じる」である
   - 実装（行 B6 の実装の 3 つ目、実装の PR #1418）: 待ち行列は窓の木ごとに 1 つで、`ToastHost` は自分の Scope と置き場所・見た目・動きを持ち、窓の待ち行列に足す。通知は、その通知を出した `ToastHost` の置き場所・見た目・動きで出る。時間は窓の時計（`UiTree.Time`）のタイマーで数え、UI スレッドへ送る（行 B7 のホバーカードと同じ）。待つ間はフレームを走らせない。止めるのは、ポインタが上にある間、フォーカスが中にある間（中の節の間を動く間も止めたまま）、窓が非アクティブの間（`WindowControls.IsActive`）、モーダルが前にある間（`OverlayPopupHost.IsBehindModal`。ポップアップが開くか閉じ始めるたびに読み直す）である。`ToastHost.Show` は UI スレッドの同期コンテキストを要る（無ければ `InvalidOperationException`。行 B7 の `DialogHost` の取り消しのトークンと同じ）。`Duration` が 0 以下なら `ArgumentOutOfRangeException` にする。閉じるボタンは InfoBar と同じ中身の無いボタンで、作る関数を共有する。確かめ方は `XylemUI.Desktop.Tests` の `ToastTests` と `UiaTests.B6` で、HarfBuzz を要る文字の葉を置くので、InfoBar と同じく Windows のテストのプロジェクトに置く。出すフレームと閉じるフレームの費用は `XylemUI.E2E` の `toast` で測った（`docs/benchmarks/b6-toast.md`）。出すフレームの割り当ては中身を作る 9,472 バイト、閉じるフレームは 0 バイトで、通知を出したままのフレームは通知の無い時と同じ時間で割り当て 0 である
-  - 提案（[実装の PR #1418 の問い 1](https://github.com/YUKIKEDA/XylemUI/pull/1418)。オーナーの答えを待つ）: `ToastHost.CloseAll` は、窓の待ち行列の全部（ほかの `ToastHost` が出したものも）を閉じる。Flutter の `ScaffoldMessengerState.clearSnackBars` も、誰が出したかによらず待ち行列を空にする（`material/scaffold.dart` 463〜472 行目）
-  - 提案（[問い 2](https://github.com/YUKIKEDA/XylemUI/pull/1418)）: `ToastHandle.Closed` は、通知が閉じ始めた時（待ち行列から外れた時も）に終わる。行 B7 の `DialogHost` の `Task` が、押したボタンで、ダイアログが消える動きの前に終わるのと同じ形である。Flutter の `hideCurrentSnackBar` は、消える動きの後に終える（`material/scaffold.dart` 441〜458 行目）
-  - 提案（[問い 3](https://github.com/YUKIKEDA/XylemUI/pull/1418)）: 操作のボタンは、先に通知を閉じ、その後で操作を走らせる（行 B7 の Popconfirm と同じ順）。Flutter の `SnackBarAction` は、先に `onPressed` を走らせてから閉じる（`material/snack_bar.dart` 153〜154 行目）
-  - 提案（[問い 4](https://github.com/YUKIKEDA/XylemUI/pull/1418)）: 次の通知は、前の通知が消える動きを終えて消えた後に出す。Flutter も、前の SnackBar の動きが終わってから次を出す（`material/scaffold.dart` 398〜405 行目）。消えた時に、次を出す仕事を UI スレッドの待ち行列に送る。窓や Scope を捨てている途中で、別の通知のポップアップを開かないためである
-  - 提案（[問い 5](https://github.com/YUKIKEDA/XylemUI/pull/1418)）: `SPI_GETMESSAGEDURATION` が 0 秒を返した時は、読めなかった時と同じく前の値（初めは 5 秒）を使う。0 秒では、出た通知がすぐに閉じる。WinUI の ToolTip は 0 もそのまま使う（`dxaml/xcp/dxaml/lib/ToolTipService_Partial.cpp` 449〜459 行目）。
+  - 決定（[実装の PR #1418 の問い 1](https://github.com/YUKIKEDA/XylemUI/issues/1302#issuecomment-7860172134)）: `ToastHost.CloseAll` は、窓の待ち行列の全部（ほかの `ToastHost` が出したものも）を閉じる。Flutter の `ScaffoldMessengerState.clearSnackBars`（`material/scaffold.dart` 463〜472 行目）、Fluent v9 の `dismissAllToasts`（`react-toast/library/src/state/vanilla/createToaster.ts` 96〜99 行目、Toaster ごと）、Avalonia の `WindowNotificationManager.CloseAll`（`Notifications/WindowNotificationManager.cs` 190〜194 行目、窓ごと）も、誰が出したかによらず、待ち行列を持つ単位で全部を閉じる
+  - 決定（[問い 2](https://github.com/YUKIKEDA/XylemUI/issues/1302#issuecomment-7860172134)）: `ToastHandle.Closed` は、通知が消える動きを終えて消えた時に終わる。出ないまま待ち行列から外れた時と、`ToastHost` を取った Scope が破棄された時は、すぐに終わる。Flutter の `hideCurrentSnackBar` は消える動きの後に終え（`material/scaffold.dart` 440 行目）、Avalonia も消える動きの後に `onClose` を呼ぶ（`WindowNotificationManager.cs` 148〜152 行目、`NotificationCard.cs` 160〜167 行目、`Avalonia.Themes.Fluent/Controls/NotificationCard.xaml` 80 行目）。Fluent v9 は閉じ始めと消えた後の両方を知らせる（`createToaster.ts` 112〜121 行目、`components/ToastContainer/useToastContainer.ts` 111 行目）。行 B7 の `DialogHost` の `Task`（閉じ始めに終わる）とは揃わない
+  - 決定（[問い 3](https://github.com/YUKIKEDA/XylemUI/issues/1302#issuecomment-7860172134)）: 操作のボタンは、先に操作を走らせ、その後で通知を閉じる。Flutter の `SnackBarAction`（`material/snack_bar.dart` 153〜154 行目）、Fluent v9 の `ToastTrigger`（`components/ToastTrigger/useToastTrigger.ts` 31〜33 行目）、Avalonia の通知（`WindowNotificationManager.cs` 154〜158 行目）も、この順である
+  - 決定（[問い 4](https://github.com/YUKIKEDA/XylemUI/issues/1302#issuecomment-7860172134)）: 次の通知は、前の通知が消える動きを終えて消えた後に出す。Flutter（`material/scaffold.dart` 396〜406 行目）と Fluent v9（`useToastContainer.ts` 131〜135 行目、`createToaster.ts` 123〜138 行目）も、前の通知の動きが終わってから次を出す。消えた時に、次を出す仕事を UI スレッドの待ち行列に送る。窓や Scope を捨てている途中で、別の通知のポップアップを開かないためである。消える動きの間の通知は「出ている」に入らず、同じ `Key` の `Show` は新しい通知を足す
+  - 決定（[問い 5](https://github.com/YUKIKEDA/XylemUI/issues/1302#issuecomment-7860172134)）: `SPI_GETMESSAGEDURATION` が 0 秒を返した時は、読めなかった時と同じく前の値（初めは 5 秒）を使う。0 秒で消える通知は読めず、WCAG 2.2 の 2.2.1 に反する。WinUI の ToolTip は 0 もそのまま使う（`dxaml/xcp/dxaml/lib/ToolTipService_Partial.cpp` 449〜458 行目）
 - **TeachingTip:** 行 B7 の `Transient` の Flyout と、行 PP1 の種類 1 の上に作る（決定（11 巡目））。light dismiss の既定はオフで、閉じるのは閉じるボタンか `isOpen` だけである（§7.3「閉じ方」）。WinUI の TeachingTip も `IsLightDismissEnabled` を持ち、既定は false である（`controls/dev/TeachingTip/TeachingTip.idl` 122〜123 行目）
   - 決定（[問い 14](https://github.com/YUKIKEDA/XylemUI/issues/1302#issuecomment-7654148744)）: 対象の無い形を持ち、窓の主の根をアンカーにして、窓の下の端の終わりの側に置く。WinUI の `Target` は省ける（`TeachingTip.idl` 104 行目）
   - 決定（[問い 22](https://github.com/YUKIKEDA/XylemUI/issues/1302#issuecomment-7655075840)）: 対象の無い形は `TeachingTipOptions.Placement` を読まず、いつも窓の下の端の終わりの側に置く。`Placement` は対象のある形だけが使う

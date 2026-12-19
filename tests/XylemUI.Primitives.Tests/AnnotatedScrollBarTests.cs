@@ -573,6 +573,117 @@ public sealed class AnnotatedScrollBarTests
     }
 
     /// <summary>
+    /// A drag and an arrow's press the options refused hide the ghost as a refused press on the track does: it does not show until
+    /// the pointer leaves the bar (design §13.1, "The shape of the annotated scroll bar", items 7 and 12).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The scene with a ghost. Drag: a <see cref="AnnotatedScrollBarOptions.Scrolling"/> that lets the press through and refuses
+    ///   every drag. Arrow: arrows 12 high (the track at y = 12 to 188) and a Scrolling that refuses every move.
+    ///
+    /// Steps:
+    /// - Drag: move the mouse to (250, 100); press; move to (250, 120); release; move to (250, 130). Arrow: move the mouse to the
+    ///   end arrow (250, 194); press; release; move to (250, 100), over the track. Read whether the ghost shows and what was
+    ///   refused. Move out to (50, 100) and back to (250, 100); read whether the ghost shows.
+    ///
+    /// Expected:
+    /// - Drag: hidden, a drag refused. Arrow: hidden, an end arrow refused. Then shown (it left and came back).
+    /// </remarks>
+    /// <param name="arrow">Whether the move refused is an arrow's rather than a drag.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Ghost_StaysHiddenAfterARefusedDragOrArrow_UntilThePointerLeaves(bool arrow)
+    {
+        var refused = new List<AnnotatedScrollBarScrollKind>();
+        var options = new AnnotatedScrollBarOptions
+        {
+            Ghost = static _ => Box(),
+            Scrolling = (_, kind) =>
+            {
+                if (!arrow && kind == AnnotatedScrollBarScrollKind.Press)
+                {
+                    return true;
+                }
+
+                refused.Add(kind);
+                return false;
+            },
+        };
+        await using Scene scene = await Scene.StartAsync(arrow ? options with { Bar = Arrows() } : options);
+
+        if (arrow)
+        {
+            scene.App.Pointer.Move(250, 194);
+            scene.App.Pointer.Down();
+            scene.App.Pointer.Up();
+            scene.App.Pointer.Move(250, 100);
+        }
+        else
+        {
+            scene.App.Pointer.Move(250, 100);
+            scene.App.Pointer.Down();
+            scene.App.Pointer.Move(250, 120);
+            scene.App.Pointer.Up();
+            scene.App.Pointer.Move(250, 130);
+        }
+
+        _ = scene.App.PumpAndSettle();
+        bool afterRefusal = !scene.Hidden(scene.Ghost.Node);
+        scene.App.Pointer.Move(50, 100);
+        scene.App.Pointer.Move(250, 100);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.False(afterRefusal);
+        Assert.Equal(arrow ? AnnotatedScrollBarScrollKind.ArrowEnd : AnnotatedScrollBarScrollKind.Drag, refused[0]);
+        Assert.False(scene.Hidden(scene.Ghost.Node));
+    }
+
+    /// <summary>
+    /// A touch that lifts after a refused press leaves the bar with its finger, and its leaving ends the refusal: the mouse that
+    /// comes over the track next shows the ghost (design §13.1, "The shape of the annotated scroll bar", items 7 and 12).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The scene with a ghost and a <see cref="AnnotatedScrollBarOptions.Scrolling"/> that refuses every move.
+    ///
+    /// Steps:
+    /// - A touch presses at (250, 100) and lifts there; read how many moves were asked. Move the mouse to (250, 120); read whether
+    ///   the ghost shows.
+    ///
+    /// Expected:
+    /// - One move asked (the touch's press, refused); the ghost shows.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Ghost_ShowsForTheMouse_AfterATouchsRefusedPressLifts()
+    {
+        int asked = 0;
+        await using Scene scene = await Scene.StartAsync(
+            new()
+            {
+                Ghost = static _ => Box(),
+                Scrolling = (_, _) =>
+                {
+                    asked++;
+                    return false;
+                },
+            }
+        );
+
+        scene.Send(PointerInputKind.Down, 250, 100, PointerType.Touch, contact: true);
+        scene.Send(PointerInputKind.Up, 250, 100, PointerType.Touch, contact: false);
+        _ = scene.App.PumpAndSettle();
+        int touched = asked;
+        scene.App.Pointer.Move(250, 120);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal(1, touched);
+        Assert.False(scene.Hidden(scene.Ghost.Node));
+    }
+
+    /// <summary>
     /// While the pointer is over the track or the labels' column, empty or not, or holds the bar, the detail label follows it in a
     /// popup, given the position of the content under it; it is made once an opening, and closes when the pointer leaves or lets go
     /// outside.

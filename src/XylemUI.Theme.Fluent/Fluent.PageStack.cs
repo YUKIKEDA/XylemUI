@@ -7,20 +7,32 @@ namespace XylemUI.Theme.Fluent;
 public static partial class Fluent
 {
     // WinUI's EntranceNavigationTransitionInfo, the Frame's default (microsoft-ui-xaml 3f2cbed9, dxaml/phone/lib/ThemeTransitions.cpp
-    // lines 3179 to 3186): the page that enters slides 140 up over 300 ms along (0.1, 0.9, 0.2, 1) going on, and fades in over the
-    // same going back; these are Fluent 2's durationSlow and curveDecelerateMax. Its 150 ms of the leaving page and of the entering
-    // page's wait are not copied yet: a ShowMotion has one duration, so the page shown leaves along the same motion run backward
-    // before the new page enters, and a page taken off leaves at once (question 17). Row NS1's next PR copies them (PR #1409,
-    // question 5).
-    private static readonly ShowMotion PushMotion = ShowMotion.FadeSlide(0, 140, FluentMotion.DurationSlow, FluentMotion.CurveDecelerateMax);
+    // lines 3179 to 3222). Going on, the page shown fades out over 150 ms along (0.7, 0, 1, 0.5), and the new page then slides 140 up
+    // over 300 ms along (0.1, 0.9, 0.2, 1); going back, the page below waits 150 ms and fades in over 300 ms along the same curve.
+    // 150 and 300 ms and (0.1, 0.9, 0.2, 1) are Fluent 2's durationFast, durationSlow, and curveDecelerateMax; (0.7, 0, 1, 0.5) is
+    // WinUI's own. A ShowMotion moves the opacity and the offset together, so the page shown also slides 140 down as it fades out,
+    // and the new page fades in as it slides, where WinUI's shows at once; and the page taken off is gone at once (question 17), so
+    // its 150 ms slide down is not copied (PR #1409's question 5 and Issue #1325, comment 7859996020).
+    private static readonly Curve LeaveCurve = Curve.CubicBezier(0.7f, 0, 1, 0.5f);
+
+    private static readonly ShowMotion PushMotion = ShowMotion
+        .FadeSlide(0, 140, FluentMotion.DurationSlow, FluentMotion.CurveDecelerateMax)
+        .Exit(FluentMotion.DurationFast, LeaveCurve);
+
     private static readonly ShowMotion PopMotion = ShowMotion.Fade(FluentMotion.DurationSlow, FluentMotion.CurveDecelerateMax);
-    private static readonly PageStackOptions Motions = new() { PushMotion = PushMotion, PopMotion = PopMotion };
+
+    private static readonly PageStackOptions Motions = new()
+    {
+        PushMotion = PushMotion,
+        PopMotion = PopMotion,
+        PopDelay = FluentMotion.DurationFast,
+    };
 
     /// <summary>
     /// Makes a page stack (<see cref="Primitive.PageStack{T, TKey}"/>) that moves as WinUI's page transition (design §13.1,
-    /// "ページの積み重ね"): going on, the page shown slides 140 down as it fades out and the new page then slides 140 up as it fades in;
-    /// going back, the page taken off is gone at once and the page below fades in. Each move takes 300 ms (durationSlow,
-    /// curveDecelerateMax), unless the OS asks for less motion. The stack has no look of its own.
+    /// "ページの積み重ね"): going on, the page shown slides 140 down as it fades out over 150 ms, and the new page then slides 140 up as it fades in over
+    /// 300 ms (durationSlow, curveDecelerateMax); going back, the page taken off is gone at once, and the page below waits 150 ms and
+    /// fades in over 300 ms. The OS asking for less motion shows a page at once. The stack has no look of its own.
     /// </summary>
     /// <typeparam name="T">The type of a page.</typeparam>
     /// <typeparam name="TKey">The type of a page's key, which tells the pages apart.</typeparam>

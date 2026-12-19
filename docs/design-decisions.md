@@ -2207,6 +2207,14 @@ Rejected:
   - Core の `ShowMotion` に待ちと出る時の値を足し、WinUI の出るページの 150 ms と入るページの待ちを写す（`dxaml/phone/lib/ThemeTransitions.cpp` 3179〜3186 行目）（Core の設計の PR が先に要り、行 NS1 の中で終わらない。問い 2 の (b)。後に設計の PR #1409 の問い 5 で、出の時間は §2.14「`ShowMotion` を広げる」（行 B7）で Core に足し、入りの遅れは行 NS1 の PR で足して、150 ms を行 NS1 の次の PR で写すと決まった。https://github.com/YUKIKEDA/XylemUI/pull/1409#issuecomment-7858047461 ）
   - 動きの値だけを `FluentMotions` に出し、アプリが `PageStackOptions` を組む（アプリごとに組み方がずれ、テーマの部品の入口がほかの部品と揃わない。問い 3 の (b)）
 
+Decision（行 NS1 の 5 つ目の PR の問い 1〜3、2026-12-19。オーナーがすべて推奨のとおりに決定。記録は https://github.com/YUKIKEDA/XylemUI/issues/1325#issuecomment-7859996020 。前の 4 つ目の PR の問い 2 の (a)（150 ms を写さない）は、設計の PR #1409 の問い 5（https://github.com/YUKIKEDA/XylemUI/pull/1409#issuecomment-7858047461 ）で置き換わった）:
+  WinUI の 150 ms を写す。進む時は `PushMotion` に `.Exit(durationFast, (0.7, 0, 1, 0.5))` を付け、見えていたページが 150 ms で出てから新しいページが入る。戻る時は、下のページが `PageStackOptions.PopDelay`（Fluent では durationFast）だけ待ってから入る。不透明度とずれを別々に動かす口は足さず、WinUI との違いを設計に書く。戻る時の去るページの 150 ms の滑りは写さない（§13.1「ページの積み重ね」の「Fluent の見た目と動き」）。
+
+Rejected:
+  - 入りの遅れを行 B3 の `StackOptions` に一般の口として足す（Stack はタブやステッパーとも共有していて、広げる範囲が大きい。問い 1）
+  - 不透明度とずれに別々の時間と曲線を持つ口を足し、進む時の去るページを不透明度だけで消し、入るページの不透明度を 150 ms で跳ばす WinUI の形まで写す（`dxaml/phone/lib/ThemeTransitions.cpp` 3193〜3207 行目）（口が 1 つの部品のために増える。問い 2）
+  - 戻る時に、取り除いたページを出る間だけ残し、WinUI の 150 ms の滑り（同じファイルの 3208〜3216 行目）を写す（取り除いたページの Scope をすぐ捨てる問 17 を変えることになる。問い 3）
+
 ---
 
 ## 状態と知らせの組の細部（行 B6）
@@ -2261,6 +2269,19 @@ Rejected:
   - `Panel` が null の時に、縦に積むなど WinUI のテンプレートと違う並びにする（問い 3）
   - WinUI と同じく、閉じた時に訳した知らせ（「InfoBar dismissed」）を読ませる（WinUI は UIA の通知のイベントで出す。`InfoBar.cpp` 208〜212 行目、`InfoBarAutomationPeer.cpp` 33〜43 行目、`Strings/en-us/Resources.resw` 128〜130 行目。XylemUI にはその口が無い。行 AX5 で決め直す。問い 4 の (a)）
 
+
+Decision（実装の PR #1418 の問い 1〜5。2026-12-19 にオーナーが 5 つとも推奨のとおりに決定、https://github.com/YUKIKEDA/XylemUI/issues/1302#issuecomment-7860172134 ）:
+  `ToastHost.CloseAll` は窓の待ち行列の全部を閉じる。`ToastHandle.Closed` は、通知が消える動きを終えて消えた時に終わる。操作のボタンは、先に操作を走らせてから通知を閉じる。次の通知は、前の通知が消える動きを終えた後に出す。`SPI_GETMESSAGEDURATION` が 0 秒を返した時は、読めなかった時と同じく前の値（初めは 5 秒）を使う。設計書 §13.1「通知（Toast）」。
+
+Reason:
+  Flutter 3.47.8、Fluent v9（`f9720c35`）、Avalonia 12.1.4 のどれと揃うかで選んだ。待ち行列を持つ単位で全部を閉じるのは 3 つとも同じ（`material/scaffold.dart` 463〜472 行目、`react-toast/library/src/state/vanilla/createToaster.ts` 96〜99 行目、`Notifications/WindowNotificationManager.cs` 190〜194 行目）。閉じた知らせを消える動きの後に出すのは Flutter（`scaffold.dart` 440 行目）と Avalonia（`WindowNotificationManager.cs` 148〜152 行目、`NotificationCard.cs` 160〜167 行目）。先に操作を走らせるのは 3 つとも同じ（`material/snack_bar.dart` 153〜154 行目、`components/ToastTrigger/useToastTrigger.ts` 31〜33 行目、`WindowNotificationManager.cs` 154〜158 行目）。前の通知が消えてから次を出すのは Flutter（`scaffold.dart` 396〜406 行目）と Fluent v9（`components/ToastContainer/useToastContainer.ts` 131〜135 行目）。0 秒は、通知に OS の値を使う上流が無く、0 秒で消える通知は WCAG 2.2 の 2.2.1 に反する。
+
+Rejected:
+  - `CloseAll` が、その `ToastHost` が出した通知だけを閉じる（窓の待ち行列を空にする口が無くなる。上流の 3 つと違う。問い 1 の (b)）
+  - `Closed` を、通知が閉じ始めた時に終える（行 B7 の `DialogHost` の `Task` と同じ形だが、Flutter と Avalonia と違う。Fluent v9 は閉じ始めにも知らせる、`createToaster.ts` 112〜121 行目。問い 2 の (a)）
+  - 操作のボタンで、先に通知を閉じてから操作を走らせる（行 B7 の Popconfirm の順だが、上流の 3 つと逆。問い 3 の (a)）
+  - 前の通知が閉じ始めたらすぐ次を出す（2 つが重なって見える時間がある。Flutter と Fluent v9 と違う。問い 4 の (b)）
+  - 0 秒をそのまま使う（WinUI の ToolTip の扱い、`dxaml/xcp/dxaml/lib/ToolTipService_Partial.cpp` 449〜458 行目。出た通知がすぐ消える）、または 0 を「自動で閉じない」とみなす（Avalonia の `Expiration` の Zero、`Notifications/Notification.cs` 26 行目。ただしアプリが渡す値で、OS の値ではない）（問い 5 の退けた 2 つの案）
 ---
 
 ## タッチとペン

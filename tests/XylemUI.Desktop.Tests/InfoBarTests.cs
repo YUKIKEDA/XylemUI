@@ -246,6 +246,157 @@ public sealed class InfoBarTests
         _ = Assert.Throws<InvalidOperationException>(() => InfoBar(Signal.Create(true), new InfoBarContent("Title")));
     }
 
+    /// <summary>
+    /// The parts are made once, when the bar is made, and stay while it is closed, as WinUI's InfoBar keeps its template (design
+    /// §13.1, "InfoBar", the owner's decision 1, which turned down making them at each opening): closing and opening the bar calls
+    /// neither the action's function nor the panel again, and keeps the same nodes.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An open info bar "Saved" with an action "Undo", whose functions for the action and the panel count their calls.
+    ///
+    /// Steps:
+    /// - Read the calls and the action's node; close and open the bar twice, settling after each; read the calls and whether the
+    ///   action's node and the close button are the ones made first and alive.
+    ///
+    /// Expected:
+    /// - One call of each before and after; the same nodes, alive.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Parts_AreMadeOnce_AndStayWhileClosed()
+    {
+        Signal<bool> isOpen = Signal.Create(true);
+        int actions = 0;
+        int panels = 0;
+        await using Scene scene = await Scene.StartAsync(
+            isOpen,
+            new InfoBarContent("Saved")
+            {
+                Action = () =>
+                {
+                    actions++;
+                    return Button("Undo", static () => { });
+                },
+            },
+            new InfoBarOptions
+            {
+                Panel = parts =>
+                {
+                    panels++;
+                    return Row(parts.Title, parts.Action!.Value, parts.CloseButton!.Value);
+                },
+            }
+        );
+        (int, int) first = (actions, panels);
+        Element action = scene.Parts.Action!.Value;
+        Element close = scene.Parts.CloseButton!.Value;
+
+        for (int i = 0; i < 2; i++)
+        {
+            isOpen.Set(false);
+            _ = scene.App.PumpAndSettle();
+            isOpen.Set(true);
+            _ = scene.App.PumpAndSettle();
+        }
+
+        Assert.Equal((1, 1), first);
+        Assert.Equal((1, 1), (actions, panels));
+        Assert.Equal(action.Node, scene.App.FindByRole(SemanticsRole.Button, "Undo").Single().Node);
+        Assert.Equal(close.Node, scene.App.FindByRole(SemanticsRole.Button, "Close").Single().Node);
+    }
+
+    /// <summary>
+    /// While the bar is closed, its action and its close button are not in the accessibility tree, and Tab passes them by to the next
+    /// stop; open, Tab stops at them (design §13.1, "InfoBar").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An open info bar "Saved" with an action "Undo" and the default panel, followed by a button "Next"; nothing focused.
+    ///
+    /// Steps:
+    /// - Press Tab; read the focus. Close the bar, which empties the focus; read the buttons "Undo" and "Close" in the accessibility
+    ///   tree; press Tab and read the focus.
+    ///
+    /// Expected:
+    /// - Open: the focus on "Undo". Closed: no "Undo" and no "Close"; the focus on "Next".
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Closed_LeavesItsButtonsOutOfTheTreeAndOfTab()
+    {
+        Signal<bool> isOpen = Signal.Create(true);
+        Element undo = default;
+        Element next = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+        {
+            Element bar = InfoBar(isOpen, new InfoBarContent("Saved") { Action = () => undo = Button("Undo", static () => { }) });
+            next = Button("Next", static () => { });
+            return Column(bar, next);
+        });
+        _ = app.PumpAndSettle();
+
+        _ = app.Keyboard.Press(Key.Tab);
+        _ = app.PumpAndSettle();
+        bool openStop = app.Tree.Focus.Focused == undo.Node;
+
+        isOpen.Set(false);
+        _ = app.PumpAndSettle();
+        int buttons = app.FindByRole(SemanticsRole.Button, "Undo").Count + app.FindByRole(SemanticsRole.Button, "Close").Count;
+        _ = app.Keyboard.Press(Key.Tab);
+        _ = app.PumpAndSettle();
+
+        Assert.True(openStop);
+        Assert.Equal(0, buttons);
+        Assert.Equal(next.Node, app.Tree.Focus.Focused);
+    }
+
+    /// <summary>
+    /// An element of the action or of the panel that is no node, is of another tree, or has a parent is refused with an
+    /// <see cref="ArgumentException"/>, as the documentation of <c>Primitive.InfoBar</c> says.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A first headless window whose root's box is kept; a second whose root function makes the info bars.
+    ///
+    /// Steps:
+    /// - In the second root function, make an info bar with the default panel whose action is default, the first window's box, and a
+    ///   button already in a box; then one whose panel returns each of the three.
+    ///
+    /// Expected:
+    /// - ArgumentException six times.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Parts_NoNodeOfAnotherTreeOrWithAParent_AreRefused()
+    {
+        Element foreign = default;
+        await using HeadlessApp first = await HeadlessApp.StartAsync(() => foreign = Box());
+        List<Exception?> thrown = [];
+        await using HeadlessApp second = await HeadlessApp.StartAsync(() =>
+        {
+            Element Held()
+            {
+                Element button = Button("Undo", static () => { });
+                _ = Box(button);
+                return button;
+            }
+
+            foreach (Func<Element> bad in new Func<Element>[] { static () => default, () => foreign, Held })
+            {
+                thrown.Add(Record.Exception(() => InfoBar(Signal.Create(true), new InfoBarContent("Title") { Action = bad })));
+                thrown.Add(
+                    Record.Exception(() => InfoBar(Signal.Create(true), new InfoBarContent("Title"), new InfoBarOptions { Panel = _ => bad() }))
+                );
+            }
+
+            return Box();
+        });
+
+        Assert.Equal(6, thrown.Count);
+        Assert.All(thrown, static e => Assert.IsType<ArgumentException>(e));
+    }
+
     private sealed class Scene : IAsyncDisposable
     {
         private Scene(HeadlessApp app, Element bar, Element after, InfoBarParts parts) => (App, Bar, After, Parts) = (app, bar, after, parts);
