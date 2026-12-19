@@ -97,5 +97,7 @@
   "invalidDateFormatLabel": "فورمات ئىناۋەتسىز.",
   "@invalidDateFormatLabel": {"x-xylem-flutter": "material"},
   "invalidDateRangeLabel": "دائىرە ئىناۋەتسىز.",
-  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"}
+  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
+  "drawerLabel": "يېتەگلىگۈچى تىزىملىكى",
+  "@drawerLabel": {"x-xylem-flutter": "material"}
 }

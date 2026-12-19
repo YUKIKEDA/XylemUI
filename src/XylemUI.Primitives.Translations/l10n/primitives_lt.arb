@@ -97,5 +97,7 @@
   "invalidDateFormatLabel": "Netinkamas formatas.",
   "@invalidDateFormatLabel": {"x-xylem-flutter": "material"},
   "invalidDateRangeLabel": "Netinkamas diapazonas.",
-  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"}
+  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
+  "drawerLabel": "Naršymo meniu",
+  "@drawerLabel": {"x-xylem-flutter": "material"}
 }

@@ -97,5 +97,7 @@
   "invalidDateFormatLabel": "형식이 잘못되었습니다.",
   "@invalidDateFormatLabel": {"x-xylem-flutter": "material"},
   "invalidDateRangeLabel": "날짜 범위가 잘못되었습니다.",
-  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"}
+  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
+  "drawerLabel": "탐색 메뉴",
+  "@drawerLabel": {"x-xylem-flutter": "material"}
 }

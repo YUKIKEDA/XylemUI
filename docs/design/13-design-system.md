@@ -2079,7 +2079,8 @@ public sealed record TabOverviewOptions<T>
   | 部品 | 役 | 状態・関係 | 決めた所 |
   | --- | --- | --- | --- |
   | NavigationView のペインの根（上の形は帯の根） | Navigation | 名前は行 LC4 の `drawerLabel`（PR の問い 1 で決定） | Q9 |
-  | 項目の一覧（主と下） | List（上の形は Tab） | — | Q9（PR の問い 1 で決定: 上の形の帯を役 Tab にする） |
+  | 項目の一覧（主と下） | List（上の形は Tab） | 最初の見出しより前の項目の数（`SizeOfSet`） | Q9（PR の問い 1 で決定: 上の形の帯を役 Tab にする） |
+  | 見出しとその後の項目の組 | Group | `SizeOfSet`（組の項目の数。項目の `PositionInSet` は組ごとに 1 から） | 実装の 4 つ目の PR #1394 の問い 5（下の「見出しごとの組」） |
   | 項目（左の形） | ListItem | SelectionItem、子がある時だけ `Expandable`・`Expanded`、選んだ項目と、選んだ子を含む閉じた祖先に `Current` = Page、Disabled | Q7・Q9 |
   | 項目（上の形） | TabItem | 左の形と同じ | Q9 |
   | 見出し | Heading（`Level` 3。PR の問い 1 で決定） | — | Q5（PR の問い 1 で決定: Fluent v9 の `NavSectionHeader` の `h3`、`react-nav/library/src/components/NavSectionHeader/useNavSectionHeader.ts` 20〜27 行目。WinUI は見出しの部品を `Raw` にし（`NavigationView/NavigationView.xaml` 509 行目）、中の文字だけが Text として出る） |
@@ -2102,6 +2103,18 @@ public sealed record TabOverviewOptions<T>
 
   - WinUI の項目の役は、左の形で ListItem、上の形で TabItem で（`NavigationView/NavigationViewItemAutomationPeer.cpp` 67〜80 行目）、パターンは SelectionItem と、子がある時だけ ExpandCollapse で、Invoke を持たない（同 47〜57 行目）。開閉のボタンと上の形の項目の入れ物に LandmarkType Navigation を付ける（`NavigationView.xaml` 197・232 行目）。Fluent v9 は根を役 navigation（`react-nav/library/src/components/NavDrawer/useNavDrawer.ts` 38〜39 行目）、項目を button にして `aria-current` を page と false で書く（`NavItem/useNavItem.ts` 66 行目）。Flutter の各行き先は `selected` と「Tab i of n」を持つ（`material/navigation_rail.dart` 533〜536 行目）。Tree と TreeItem にして左右で開け閉めする形は、WinUI が ListItem のまま（78 行目の TODO が TreeItem を検討している）で、Windows の利用者の慣れた読み方と変わる。Navigation と Button に `aria-current` だけを付ける形（Fluent v9）は、SelectionItem が無く UIA で選択を読めない（Q9）
   - `aria-current` は、accesskit_windows が UIA の AriaProperties の `current=page` などとして出す（§4.4.1「行の例外」）。Narrator が読み上げるかを、この行の実装の PR でオーナーが Narrator で確かめる。NVDA は行 Q27 である
+  - **見出しごとの組（実装の 4 つ目の PR #1394 の問い 5。2026-12-19 にオーナーが決定、[PR #1394 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1394#issuecomment-7845527189)）:** 項目の `PositionInSet` と数は、見出しごとに 1 から数え直す。WinUI の peer は、同じ一覧の中で見出しに当たると数を 0 に戻す（`NavigationView/NavigationViewItemAutomationPeer.cpp` 279〜310 行目）。AccessKit は数を項目ではなく入れ物から読む（accesskit `ce8164b` の `accesskit_consumer/src/node.rs` 629〜641 行目）ので、見出しの後の項目は、見出しと一緒に役 Group の箱に入れ、その箱に `SizeOfSet` を書く。最初の見出しより前の項目は、一覧（List、子の一覧は Group）が数を持つ。区切りは組を分けず、数にも入らない。行 B4 の見出しのある一覧が項目を Group に入れ子にする形（§4.4.1）と同じである
+  - **実装の 4 つ目の細部（PR #1394 の問い 1〜4・6〜9。同じ日にオーナーが推奨のとおりに決定、同じコメント）:**
+    1. 最小の形へ移ると、いつもペインを閉じる（WinUI の `UpdateAdaptiveLayout`、`NavigationView.cpp` 1698〜1701 行目）。Q21 の 3 つの規則に足す
+    2. 初めの形が細い形か最小の形なら、閉じて始める（同 1679〜1684 行目）。アプリが初めに `PaneOpen` に false を渡すと「利用者が閉じた」の印が付く（`OnIsPaneOpenChanged`、同 4882〜4904 行目）
+    3. Drawer で子を持たない項目を押すと、`SelectsOnInvoked` が false でも Drawer を閉じる（`ClosePaneIfNeccessaryAfterItemIsClicked`、同 5390〜5396 行目）。子の Flyout は、選んだ時だけ閉じる（P14）。`SelectsOnInvoked` が false の項目を押しても Flyout は開いたままである。WinUI も、Flyout を閉じる `CloseFlyoutIfRequired` を、選択を書いた時だけ呼ぶ（同 1127〜1130 行目。PR #1394 のレビューの O2）
+    4. 上下の矢印が表示中の項目の端で止まった時は、キーを祖先へ渡す
+    5. 選択が一覧にあるかは、木全体を先に読んで確かめる（WinUI の `SearchEntireTreeForIndexPath`）。`children` はキーごとに 1 度だけ呼ぶ
+    6. `Resizable` の区切りの最小は `CompactPaneLength` で、最大は無い。ペインの区画をたためる区画（`SplitPane.Collapsible`）にするので、区切りはペインの幅を読み、Home はペインを最小にし、Enter（`splitter::ToggleCollapse`）はペインを帯に閉じる
+    7. 最小の形の開閉のボタンは、中身の左上に重ねて置く。`PaneSearch` はいつもペインの中に置く
+    8. 帯の子の Flyout は、項目を包む役の無い箱に付ける。Flyout の基点は、Flyout が開いている間だけ開いていると読まれるので、項目に付けると、開いたペインで子を開いても閉じていると読まれる
+    - Flyout の面の見た目の口と、`NavigationItemLook` に入れるペインの状態（PR #1394 の問い 10）は、実装の 9 つ目（Fluent の見た目）で決める
+  - **同じキーの項目（PR #1394 のレビューの O1）:** 同じキーが木の中に 2 回出た時は、後から出た項目をその下の項目ごと、選択を探す表からも描く一覧からも除き、変更ごとに `ErrorReporting` へ 1 回知らせる。行 B4 の Tree の同じキーの節（問い 42）と同じ扱いである。WinUI の NavigationView はキーを持たず、項目のオブジェクトで見分けるので、前例は無い
 
 - **キー（決定。置き場所は KM2 の規則。新しいキーは修飾キーの無いものだけを受ける（行 B1 の問い 13））:**
 
@@ -2178,6 +2191,7 @@ public sealed record TabOverviewOptions<T>
   11. **TabOverview（Q29〜Q32）:** 20 タブと 50 タブ、100・150・200 %。開いてから全部の絵を描き終えるまでの各フレームの段ごとの時間（隠したタブの layout、表示リストを作る、枠に描く、GPU）と、その中の絵を描く時間が、問い G の規則のとおり、和が約 4 ms に達した枚で止まること（約 4 ms に最後の 1 枚を足した長さを超えないこと。Q30・問い G）。描き終えた後の一覧のフレームの時間と割り当て 0（Q32。#1259 は CPU 3〜5 µs、GPU 0.06〜0.18 ms）と、選んだタブを描き直すフレームの時間と割り当て 0（問い A）。開いている間に窓の大きさを変えた後、描き直し終えるまでの各フレームの時間（問い E）。一覧を閉じた後に、GPU のメモリとプライベートメモリが開く前に戻ること（Q29）
   - 1・2 は、Grill（Q1・Q19）が「設計の PR で測る」とした。この設計の PR は文書だけなので、設計の 3 つ目の PR で使い捨ての試作で測ってオーナーに出し（Q26 と同じ PR）、Core の実装の PR（下の 1）で同じ場面を本物のコードで測り直す（PR の問い 7 で決定）
   - 実装の 1 つ目（PR #1283）が、設計の 3 つ目の PR より先に、本物のコードで 1〜3 を測った（`docs/benchmarks/b5-layout-size.md`。`XylemUI.E2E` の `navigation`）。区分の中のフレームで大きさを書く費用は値の batch の 0.1〜0.3 µs、割り当て 0 B。区分をまたぐフレームはどれも 2 回の pass で、いちばん長い `cross_left` 上で 0.69〜0.77 ms（§11.3 の layout の予算 2.0 ms の中）、割り当ては新しいペインを作る分の 336〜20,888 B である。設計の 3 つ目の PR は試作で測り直さず、この数を Q1・Q19 の答えにした（設計の 3 つ目の PR #1352 の問い 1 で決定、2026-12-13）。上の 1 つ前の項の「設計の 3 つ目の PR で使い捨ての試作で測る」（#1262 の問い 7 の (a) の決定）は、この問い 1 の答え（https://github.com/YUKIKEDA/XylemUI/pull/1352#issuecomment-7668842122 ）で変えた
+  - 実装の 4 つ目（PR #1394）が、`XylemUI.E2E` の `navigation` を本物の `NavigationView` に替え、1〜3 と 6 を測り直した（`docs/benchmarks/b5-navigation.md`。PR #1394 の問い 5 と同じ日のオーナーの指示）。区分の中のフレームで大きさを書く費用は値の batch の 0.2 µs、割り当て 0 B。区分をまたぐフレームはどれも 2 回の pass で、p50 は 0.65〜0.70 ms（§11.3 の layout の予算 2.0 ms の中）、割り当ては左と細い形の間が 0 B（同じペインの幅と開閉を書くだけ）、最小の形へは中身の上のボタンを作る 2,344 B、戻る時はその片付けの 128 B である。繰り返しの上限のフレームは 1.58〜1.64 ms。初めて選ぶ項目は、1,001 ノードの中身を作る入力が 0.70〜0.81 ms、layout が 1.16〜1.32 ms、割り当てが 509,304 B（約 7,800 個。中身のノードと 100 個の文字の葉の組み）である
 - **確かめ方:** 入力は §12.4 のキーとポインタの注入で入れる
   - `XylemUI.Core.Tests`: `LayoutSizeState` の書く時と等しい値を書かないこと、付け替え、同じフレームの layout の繰り返しと上限、木を変える Effect が読む `ScrollState` の範囲と `VisibleRange` も同じフレームで繰り返されること（PR の問い 4）、Overflow の両方の向きと `OverflowKeep`、隠した子が描かれず当たらず Tab で止まらず a11y の木に無いこと、`SemanticsCurrent` の 7 つの値が節に書かれること、`Current`・`Live`・`Orientation` の名前の無い値が `ArgumentOutOfRangeException` になること
   - `XylemUI.Testing.Tests`: `AccessibilityOf` が `Current` を返すこと

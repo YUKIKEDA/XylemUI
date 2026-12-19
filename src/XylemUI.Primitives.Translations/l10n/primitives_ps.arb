@@ -27,5 +27,7 @@
   "datePickerHelpText": "SELECT DATE",
   "@datePickerHelpText": {"x-xylem-flutter": "material"},
   "timePickerDialHelpText": "SELECT TIME",
-  "@timePickerDialHelpText": {"x-xylem-flutter": "material"}
+  "@timePickerDialHelpText": {"x-xylem-flutter": "material"},
+  "drawerLabel": "د نیویگیشن مینو",
+  "@drawerLabel": {"x-xylem-flutter": "material"}
 }

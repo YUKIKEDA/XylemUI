@@ -202,5 +202,7 @@
   "avatarActiveLabel": "active",
   "@avatarActiveLabel": {"description": "What assistive technology reads after the name of an avatar that shows the person is active (design §13.1, \"そのほかの組\", \"文言\"); Fluent v9's Avatar text, useAvatar.tsx lines 12 to 15."},
   "avatarInactiveLabel": "inactive",
-  "@avatarInactiveLabel": {"description": "What assistive technology reads after the name of an avatar that shows the person is inactive (design §13.1, \"そのほかの組\", \"文言\"); Fluent v9's Avatar text, useAvatar.tsx lines 12 to 15."}
+  "@avatarInactiveLabel": {"description": "What assistive technology reads after the name of an avatar that shows the person is inactive (design §13.1, \"そのほかの組\", \"文言\"); Fluent v9's Avatar text, useAvatar.tsx lines 12 to 15."},
+  "drawerLabel": "Navigation menu",
+  "@drawerLabel": {"description": "The name of a navigation view's pane and of the button that opens and closes it, which assistive technology reads (design §13.1, \"ナビゲーションの組\", \"文言\"); the button's state, not its name, tells whether the pane is open.", "x-xylem-flutter": "material"}
 }

@@ -97,5 +97,7 @@
   "invalidDateFormatLabel": "التنسيق غير صالح.",
   "@invalidDateFormatLabel": {"x-xylem-flutter": "material"},
   "invalidDateRangeLabel": "النطاق غير صالح.",
-  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"}
+  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
+  "drawerLabel": "قائمة تنقل",
+  "@drawerLabel": {"x-xylem-flutter": "material"}
 }
