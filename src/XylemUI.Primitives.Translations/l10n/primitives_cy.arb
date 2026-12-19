@@ -72,6 +72,8 @@
   "@licensesPageTitle": {"x-xylem-flutter": "material"},
   "showMenuTooltip": "Dangos y ddewislen",
   "@showMenuTooltip": {"x-xylem-flutter": "material"},
+  "moreButtonTooltip": "Rhagor",
+  "@moreButtonTooltip": {"x-xylem-flutter": "material"},
   "closeButtonLabel": "Cau",
   "@closeButtonLabel": {"x-xylem-flutter": "material"},
   "previousMonthTooltip": "Mis blaenorol",

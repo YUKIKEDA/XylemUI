@@ -72,6 +72,8 @@
   "@licensesPageTitle": {"x-xylem-flutter": "material"},
   "showMenuTooltip": "نمایش منو",
   "@showMenuTooltip": {"x-xylem-flutter": "material"},
+  "moreButtonTooltip": "بیشتر",
+  "@moreButtonTooltip": {"x-xylem-flutter": "material"},
   "closeButtonLabel": "بستن",
   "@closeButtonLabel": {"x-xylem-flutter": "material"},
   "previousMonthTooltip": "ماه قبل",

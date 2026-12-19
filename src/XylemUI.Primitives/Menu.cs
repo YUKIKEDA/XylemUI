@@ -194,7 +194,8 @@ public static partial class Primitive
         Func<Element> panel,
         PopupOptions options,
         Action<NodeHandle>? opened,
-        bool contextMenu = false
+        bool contextMenu = false,
+        Func<NodeHandle>? context = null
     )
     {
         // A submenu is made in its menu's panel and has that menu's context; a menu made elsewhere finds its own each time it opens.
@@ -211,7 +212,12 @@ public static partial class Primitive
             {
                 cues = new MenuCues(tree);
                 Scope.OnCleanup(cues.Release);
-                Element menuPanel = MenuContext.Provide(inherits ? inherited : ContextNode(tree, anchor, contextMenu), panel);
+                Element menuPanel = MenuContext.Provide(
+                    inherits ? inherited
+                        : context is not null ? context()
+                        : ContextNode(tree, anchor, contextMenu),
+                    panel
+                );
                 tree.SetPartAccessibility(menuPanel.Node, Roles.Menu);
                 return menuPanel
                     .PartKeyContext(PrimitiveKeyBindings.MenuContext)

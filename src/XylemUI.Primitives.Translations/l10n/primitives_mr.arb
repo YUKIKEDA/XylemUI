@@ -72,6 +72,8 @@
   "@licensesPageTitle": {"x-xylem-flutter": "material"},
   "showMenuTooltip": "मेनू दाखवा",
   "@showMenuTooltip": {"x-xylem-flutter": "material"},
+  "moreButtonTooltip": "आणखी",
+  "@moreButtonTooltip": {"x-xylem-flutter": "material"},
   "closeButtonLabel": "बंद करा",
   "@closeButtonLabel": {"x-xylem-flutter": "material"},
   "previousMonthTooltip": "मागील महिना",

@@ -172,7 +172,8 @@
 //   overflow                   no window: a toolbar of 20 commands that hides those that do not fit, in the Core mechanism (a) and in
 //                              the trial that writes the first that does not fit to a signal and lays out again (b): the input,
 //                              layout, second layout, and frame stages of resizes that hide and show commands and that keep them,
-//                              their bytes, and the layouts (row B5, OverflowCost.cs)
+//                              their bytes, and the layouts (row B5, OverflowCost.cs); and the same with priorities (p) and as
+//                              Primitive.CommandBar without and with them (bar, barp), with a frame of Right in the bar (row B8)
 //   touchpad                   a frame's poll of a hidden window's DirectManipulation viewport with no contact (row I1c)
 //   segment                    grapheme clusters and line break opportunities of a screen of text, per character (row T1)
 //   record-text                no window: the text of a record of each kind, the type's name in a NativeAOT publish and the
