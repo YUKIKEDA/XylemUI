@@ -392,7 +392,7 @@ internal sealed partial class WindowInput
         Vector2 target = snap.NearestOf(offset, drag.Horizontal, drag.Vertical, max, viewport);
         if (flings)
         {
-            Vector2 next = snap.Step(offset, velocity, max, viewport);
+            Vector2 next = snap.Step(offset, velocity, max, viewport, SnapPoints.SlackFor(_frames.Scale));
             target = new Vector2(drag.Horizontal && velocity.X != 0 ? next.X : target.X, drag.Vertical && velocity.Y != 0 ? next.Y : target.Y);
         }
 

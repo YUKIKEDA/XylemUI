@@ -12,12 +12,6 @@ namespace XylemUI;
 internal sealed class SnapPoints
 {
     /// <summary>
-    /// How far past the position a point must be to be the next one along a direction, in logical pixels: a container that stopped a
-    /// little short of a point still moves a page.
-    /// </summary>
-    internal const float Slack = 0.5f;
-
-    /// <summary>
     /// How long after a wheel's input a wheel in the same direction on the same axis does not move the container: WinUI's FlipView
     /// (microsoft-ui-xaml 3f2cbed9, <c>dxaml/xcp/dxaml/lib/FlipView_Partial.h</c> line 10, <c>FLIP_VIEW_DISTINCT_SCROLL_WHEEL_DELAY_MS</c>).
     /// </summary>
@@ -33,6 +27,16 @@ internal sealed class SnapPoints
     // (Flutter's _cachedPage, widgets/page_view.dart lines 478 to 488); -1 for none.
     private float _pageX = -1;
     private float _pageY = -1;
+
+    /// <summary>
+    /// Returns how far past the position a point must be to be the next one along a direction (design §3.4.1, "スナップ", the owner's
+    /// answer (c) on PR #1420): one physical pixel, 1/s logical pixels for a window's scale s, the distance the spring stops within
+    /// (Flutter's <c>toleranceFor</c>, <c>widgets/scroll_physics.dart</c> lines 439 to 444). A container that stopped less than a
+    /// physical pixel short of a point still moves a page.
+    /// </summary>
+    /// <param name="scale">The window's scale, from logical to physical pixels.</param>
+    /// <returns>The slack in logical pixels.</returns>
+    public static float SlackFor(float scale) => 1 / scale;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="SnapPoints"/> class.
@@ -70,17 +74,18 @@ internal sealed class SnapPoints
 
     /// <summary>
     /// Returns the next point from a position along a direction: the first multiple of the interval, or the end of the range, more
-    /// than <see cref="Slack"/> past the position; the position's own end of the range when there is none.
+    /// than <paramref name="slack"/> past the position; the position's own end of the range when there is none.
     /// </summary>
     /// <param name="position">The position.</param>
     /// <param name="direction">The direction: above 0 toward the end, below 0 toward 0.</param>
     /// <param name="interval">The interval, above 0.</param>
     /// <param name="max">The end of the range.</param>
+    /// <param name="slack">How far past the position the point must be, <see cref="SlackFor"/>.</param>
     /// <returns>The point.</returns>
-    public static float Next(float position, int direction, float interval, float max) =>
+    public static float Next(float position, int direction, float interval, float max, float slack) =>
         direction > 0
-            ? Math.Clamp((MathF.Floor((position + Slack) / interval) + 1) * interval, 0, max)
-            : Math.Clamp((MathF.Ceiling((position - Slack) / interval) - 1) * interval, 0, max);
+            ? Math.Clamp((MathF.Floor((position + slack) / interval) + 1) * interval, 0, max)
+            : Math.Clamp((MathF.Ceiling((position - slack) / interval) - 1) * interval, 0, max);
 
     /// <summary>
     /// Returns where a wheel moves the container (design §3.4.1, "スナップ", questions 52 and 53): on each axis with an amount, the
@@ -93,20 +98,41 @@ internal sealed class SnapPoints
     /// <param name="max">The end of the range.</param>
     /// <param name="viewport">The viewport.</param>
     /// <param name="time">The wheel's time.</param>
+    /// <param name="slack">How far past the position the next point must be, <see cref="SlackFor"/>.</param>
     /// <param name="used">The axes the wheel used up.</param>
     /// <returns>The position to move to.</returns>
-    public Vector2 Wheel(Vector2 offset, Vector2 amount, Vector2 max, Size viewport, TimeSpan time, out (bool X, bool Y) used)
+    public Vector2 Wheel(Vector2 offset, Vector2 amount, Vector2 max, Size viewport, TimeSpan time, float slack, out (bool X, bool Y) used)
     {
         Vector2 target = offset;
         used = (false, false);
         if (amount.X != 0)
         {
-            target.X = WheelAxis(offset.X, amount.X, max.X, IntervalOf(viewport, vertical: false), time, ref _wheelX, ref _directionX, out used.X);
+            target.X = WheelAxis(
+                offset.X,
+                amount.X,
+                max.X,
+                IntervalOf(viewport, vertical: false),
+                time,
+                slack,
+                ref _wheelX,
+                ref _directionX,
+                out used.X
+            );
         }
 
         if (amount.Y != 0)
         {
-            target.Y = WheelAxis(offset.Y, amount.Y, max.Y, IntervalOf(viewport, vertical: true), time, ref _wheelY, ref _directionY, out used.Y);
+            target.Y = WheelAxis(
+                offset.Y,
+                amount.Y,
+                max.Y,
+                IntervalOf(viewport, vertical: true),
+                time,
+                slack,
+                ref _wheelY,
+                ref _directionY,
+                out used.Y
+            );
         }
 
         return target;
@@ -120,20 +146,21 @@ internal sealed class SnapPoints
     /// <param name="delta">The step.</param>
     /// <param name="max">The end of the range.</param>
     /// <param name="viewport">The viewport.</param>
+    /// <param name="slack">How far past the position the next point must be, <see cref="SlackFor"/>.</param>
     /// <returns>The position to move to.</returns>
-    public Vector2 Step(Vector2 offset, Vector2 delta, Vector2 max, Size viewport)
+    public Vector2 Step(Vector2 offset, Vector2 delta, Vector2 max, Size viewport, float slack)
     {
         Vector2 target = offset;
         float x = IntervalOf(viewport, vertical: false);
         float y = IntervalOf(viewport, vertical: true);
         if (delta.X != 0 && x > 0)
         {
-            target.X = Next(offset.X, Math.Sign(delta.X), x, max.X);
+            target.X = Next(offset.X, Math.Sign(delta.X), x, max.X, slack);
         }
 
         if (delta.Y != 0 && y > 0)
         {
-            target.Y = Next(offset.Y, Math.Sign(delta.Y), y, max.Y);
+            target.Y = Next(offset.Y, Math.Sign(delta.Y), y, max.Y, slack);
         }
 
         return target;
@@ -194,6 +221,7 @@ internal sealed class SnapPoints
         float max,
         float interval,
         TimeSpan time,
+        float slack,
         ref TimeSpan last,
         ref int lastDirection,
         out bool used
@@ -214,7 +242,7 @@ internal sealed class SnapPoints
             return offset;
         }
 
-        float target = Next(offset, direction, interval, max);
+        float target = Next(offset, direction, interval, max, slack);
         used = target != offset;
         if (used)
         {

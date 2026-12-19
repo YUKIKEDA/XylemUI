@@ -176,6 +176,12 @@ internal sealed partial class UiTree
     internal KeyboardRepeat KeyboardRepeat { get; set; } = KeyboardRepeat.Default;
 
     /// <summary>
+    /// Gets or sets the window's scale, from logical to physical pixels, which the window's frames set at each resize; 1 before. A
+    /// scroll bar's step on a snapping container reads it for the snap's slack of one physical pixel (design §3.4.1, "スナップ").
+    /// </summary>
+    internal float Scale { get; set; } = 1;
+
+    /// <summary>
     /// Gets or sets how long the OS shows a notification, which a toast reads when it shows (design §13.1, "Toast"): the window core
     /// sets it when it connects and when the OS's settings change it; <see cref="IPlatformSettings.DefaultMessageDuration"/> before.
     /// </summary>

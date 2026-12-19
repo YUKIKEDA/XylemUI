@@ -14,33 +14,78 @@ public sealed class ScrollSnapTests(UiThreadFixture ui)
 {
     private static readonly Color Gray = Color.FromRgb(0x808080);
 
-    private static readonly float[] Forward = [0f, 99.6f, 99.4f, 120f, 800f, 850f];
-    private static readonly float[] Backward = [100f, 100.4f, 100.6f, 850f, 0f];
+    private static readonly float[] Forward = [0f, 99.6f, 99.4f, 98.9f, 120f, 800f, 850f];
+    private static readonly float[] Backward = [100f, 100.4f, 100.6f, 101.1f, 850f, 0f];
     private static readonly float[] Near = [0f, 49f, 51f, 810f, 840f];
     private static readonly float[] Heights = [50f, 0f, 100f];
+    private static readonly float[] FromZero = [0f, 80f, 100f];
+    private static readonly float[] Scales = [1f, 2f];
 
     /// <summary>
     /// The borders are the multiples of the interval from 0 and the end of the range: the next one along a direction is the first
-    /// more than half a logical pixel past the position, and the nearest one may be the end when the end is no multiple.
+    /// more than one physical pixel (1/s logical pixels) past the position, and the nearest one may be the end when the end is no
+    /// multiple (PR #1420's answer (c)).
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - An interval of 100 and a range that ends at 850.
+    /// - An interval of 100 and a range that ends at 850; the slack of a scale of 1 (1 logical pixel) and of 2 (0.5).
     ///
     /// Steps:
-    /// - Ask for the next border from 0, 99.6, 99.4, 120, 800, and 850 toward the end, and from 100, 100.4, 100.6, 850, and 0 toward
-    ///   0; ask for the nearest border to 0, 49, 51, 810, and 840.
+    /// - With each slack, ask for the next border from 0, 99.6, 99.4, 98.9, 120, 800, and 850 toward the end, and from 100, 100.4,
+    ///   100.6, 101.1, 850, and 0 toward 0; ask for the nearest border to 0, 49, 51, 810, and 840.
     ///
     /// Expected:
-    /// - Toward the end: 100, 200, 100, 200, 850, 850. Toward 0: 0, 0, 100, 800, 0. Nearest: 0, 0, 100, 800, 850.
+    /// - Scale 1, toward the end: 100, 200, 200, 100, 200, 850, 850; toward 0: 0, 0, 0, 100, 800, 0.
+    /// - Scale 2, toward the end: 100, 200, 100, 100, 200, 850, 850; toward 0: 0, 0, 100, 100, 800, 0.
+    /// - Nearest: 0, 0, 100, 800, 850.
     /// </remarks>
     [Fact]
     public void Borders_AreTheIntervalsMultiplesAndTheRangesEnd()
     {
-        Assert.Equal([100f, 200f, 100f, 200f, 850f, 850f], Forward.Select(p => SnapPoints.Next(p, 1, 100, 850)));
-        Assert.Equal([0f, 0f, 100f, 800f, 0f], Backward.Select(p => SnapPoints.Next(p, -1, 100, 850)));
+        float one = SnapPoints.SlackFor(1);
+        float two = SnapPoints.SlackFor(2);
+
+        Assert.Equal(1f, one);
+        Assert.Equal(0.5f, two);
+        Assert.Equal([100f, 200f, 200f, 100f, 200f, 850f, 850f], Forward.Select(p => SnapPoints.Next(p, 1, 100, 850, one)));
+        Assert.Equal([0f, 0f, 0f, 100f, 800f, 0f], Backward.Select(p => SnapPoints.Next(p, -1, 100, 850, one)));
+        Assert.Equal([100f, 200f, 100f, 100f, 200f, 850f, 850f], Forward.Select(p => SnapPoints.Next(p, 1, 100, 850, two)));
+        Assert.Equal([0f, 0f, 100f, 100f, 800f, 0f], Backward.Select(p => SnapPoints.Next(p, -1, 100, 850, two)));
         Assert.Equal([0f, 0f, 100f, 800f, 850f], Near.Select(p => SnapPoints.Nearest(p, 100, 850)));
     }
+
+    /// <summary>
+    /// A wheel's next border takes the window's scale: a container that stopped less than one physical pixel short of a border
+    /// counts as on it (PR #1420's answer (c)).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The box whose height scrolls, 100 high, its column 1,000 high, with a snap of no interval; one scene at a scale of 1 and
+    ///   one at 2. Each drawn once.
+    ///
+    /// Steps:
+    /// - In each, put the position at 99.3 (0.7 logical pixels short of 100); run a frame; turn the wheel 1 down.
+    ///
+    /// Expected:
+    /// - At a scale of 1 (0.7 physical pixels short) the position is 200; at 2 (1.4 physical pixels short) it is 100.
+    /// </remarks>
+    [Fact]
+    public void Wheel_LessThanAPhysicalPixelShortOfABorder_MovesPastIt() =>
+        ui.Invoke(() =>
+        {
+            var positions = new List<float>();
+            foreach (float scale in Scales)
+            {
+                var scene = new Scene(scale: scale, interval: 0);
+                scene.Draw();
+                scene.ScrollTo(new Vector2(0, 99.3f));
+                scene.Frames(1);
+                scene.Wheel(1, scene.Milliseconds);
+                positions.Add(scene.Offset.Y);
+            }
+
+            Assert.Equal([200f, 100f], positions);
+        });
 
     /// <summary>
     /// The interval is a finite number above 0, or none for the viewport's size; a later call changes it, and the snap stays when the
@@ -523,6 +568,160 @@ public sealed class ScrollSnapTests(UiThreadFixture ui)
             positions.Add(scene.Offset.Y);
 
             Assert.Equal([150f, 150f, 300f, 300f], positions);
+        });
+
+    /// <summary>
+    /// Assistive technology's item and page scroll go to the next border in their direction, as the keys' line and page do (PR
+    /// #1420's answer (a)).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The box whose height scrolls, 100 high, its column 1,000 high, with a snap of no interval. Drawn once; the accessibility
+    ///   tree started and up to date.
+    ///
+    /// Steps:
+    /// - On the box's node: an item down, a page down, an item up, a page up; put the position at 250 and run a frame; an item down.
+    ///
+    /// Expected:
+    /// - 100, 200, 100, 0; then 300.
+    /// </remarks>
+    [Fact]
+    public void Assistive_ItemAndPage_GoToTheNextBorder() =>
+        ui.Invoke(() =>
+        {
+            var scene = new Scene(interval: 0);
+            scene.Draw();
+            AccessibilityTree accessibility = scene.Tree.Accessibility;
+            accessibility.Start();
+            accessibility.Update();
+            AccessibilityNode node = accessibility.Find(scene.Container)!;
+            var positions = new List<float>();
+            void Scroll(ScrollStep line, SemanticsScrollUnit unit)
+            {
+                accessibility.Scroll(node, line, unit, scene.Input);
+                positions.Add(scene.Offset.Y);
+            }
+
+            Scroll(ScrollStep.LineDown, SemanticsScrollUnit.Item);
+            Scroll(ScrollStep.LineDown, SemanticsScrollUnit.Page);
+            Scroll(ScrollStep.LineUp, SemanticsScrollUnit.Item);
+            Scroll(ScrollStep.LineUp, SemanticsScrollUnit.Page);
+            scene.ScrollTo(new Vector2(0, 250));
+            scene.Frames(1);
+            Scroll(ScrollStep.LineDown, SemanticsScrollUnit.Item);
+
+            Assert.Equal([100f, 200f, 100f, 0f, 300f], positions);
+        });
+
+    /// <summary>
+    /// A press on the container catches its spring where it is, and the drag goes on from there: a slow release then goes to the
+    /// border nearer the dragged position, not to the spring's border (PR #1420's answer (b), Flutter's hold).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The box whose height scrolls, 100 high, its column 1,000 high, with a snap of no interval. Drawn once.
+    ///
+    /// Steps:
+    /// - A fast release at 30 as in the fling's test; run two frames. A touch of number 2 goes down at (50, 10); run three frames.
+    ///   It moves to y = 40 (past the slop, which starts the drag), then 10 down five times, 400 ms apart (25 a second); it is
+    ///   released 400 ms after the last move; run the frames until none is asked for.
+    ///
+    /// Expected:
+    /// - The three frames after the press keep the position the spring had reached (between 30 and 100). The drag moves it 50
+    ///   toward 0 from there, kept at 0 or above, and the release ends at 0.
+    /// </remarks>
+    [Fact]
+    public void Press_CatchesTheSpring_AndTheDragGoesOn() =>
+        ui.Invoke(() =>
+        {
+            var scene = new Scene(interval: 0);
+            scene.Draw();
+            _ = scene.Swipe(fromY: 90, steps: 5, step: -10, milliseconds: 10);
+            scene.Frames(2);
+            float caught = scene.Offset.Y;
+            double now = scene.Milliseconds;
+            scene.Touch(PointerInputKind.Down, 2, 50, 10, now);
+            scene.Frames(3);
+            float held = scene.Offset.Y;
+
+            now = scene.Milliseconds;
+            scene.Touch(PointerInputKind.Move, 2, 50, 40, now);
+            for (int i = 1; i <= 5; i++)
+            {
+                scene.Touch(PointerInputKind.Move, 2, 50, 40 + (i * 10), now + (i * 400));
+            }
+
+            float dragged = scene.Offset.Y;
+            scene.Time.Advance(TimeSpan.FromMilliseconds(now + 2_400) - scene.Time.Elapsed);
+            scene.Touch(PointerInputKind.Up, 2, 50, 90, now + 2_400);
+            scene.Settle();
+
+            Assert.InRange(caught, 30.5f, 99.5f);
+            Assert.Equal(caught, held);
+            Assert.Equal(Math.Max(0, caught - 50), dragged, 0.01f);
+            Assert.Equal(0f, scene.Offset.Y);
+        });
+
+    /// <summary>
+    /// A spring whose border leaves the range, the content shrinking under it, stops at the end of the range: the axis is at its
+    /// end while the spring still runs, and the spring ends there.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The box whose height scrolls, 100 high, its column 1,000 high, with a snap of no interval. Drawn once.
+    ///
+    /// Steps:
+    /// - A fast release at 30 as in the fling's test (toward 100); run two frames; make the column 150 high (the range ends at 50);
+    ///   run the frames until none is asked for.
+    ///
+    /// Expected:
+    /// - The position is 50 and no frame is asked for.
+    /// </remarks>
+    [Fact]
+    public void Spring_WhoseBorderLeavesTheRange_StopsAtTheEnd() =>
+        ui.Invoke(() =>
+        {
+            var scene = new Scene(interval: 0);
+            scene.Draw();
+            _ = scene.Swipe(fromY: 90, steps: 5, step: -10, milliseconds: 10);
+            scene.Frames(2);
+            scene.Tree.SetStyle(scene.Content, scene.Tree.Nodes.GetRef(scene.Content).Layout.Style with { Height = Length.Px(150) });
+            scene.Settle();
+
+            Assert.Equal((50f, false), (scene.Offset.Y, scene.Scheduler.Pending));
+        });
+
+    /// <summary>
+    /// A viewport that grows from 0 to another size goes back to the page it had before it became 0, at the new size; the page is
+    /// then forgotten, and the next change keeps the page of the new position (PR #1420's answer (d), Flutter's _cachedPage).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The box whose height scrolls, its column 1,000 high, with a snap of no interval, at 300 with a height of 100. Drawn once.
+    ///
+    /// Steps:
+    /// - Make the box 0 high, run a frame; 80 high, run a frame; 100 high, run a frame.
+    ///
+    /// Expected:
+    /// - 300 (kept); 240 (page 3 at 80); 300 (page 3 at 100).
+    /// </remarks>
+    [Fact]
+    public void Viewport_GrowingFromZero_GoesBackToTheRememberedPage() =>
+        ui.Invoke(() =>
+        {
+            var scene = new Scene(interval: 0);
+            scene.Draw();
+            scene.ScrollTo(new Vector2(0, 300));
+            scene.Frames(1);
+
+            var positions = new List<float>();
+            foreach (float height in FromZero)
+            {
+                scene.Height(height);
+                positions.Add(scene.Offset.Y);
+            }
+
+            Assert.Equal([300f, 240f, 300f], positions);
         });
 
     /// <summary>

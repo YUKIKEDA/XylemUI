@@ -1446,7 +1446,7 @@ internal sealed partial class WindowInput
         ScrollState? state = _tree.ScrollStateOf(node);
         Vector2 current = state?.OffsetValue ?? Vector2.Zero;
         Vector2 max = state?.MaxOffsetValue ?? _tree.ScrollRangeOf(node);
-        Vector2 target = snap.Wheel(current, asked, max, _tree.ViewportOf(node), time, out (bool X, bool Y) used);
+        Vector2 target = snap.Wheel(current, asked, max, _tree.ViewportOf(node), time, SnapPoints.SlackFor(_frames.Scale), out (bool X, bool Y) used);
         if (target != current)
         {
             _ = MoveBy(node, target - current, ScrollSource.Wheel);
@@ -1535,7 +1535,7 @@ internal sealed partial class WindowInput
         ScrollState? state = _tree.ScrollStateOf(node);
         Vector2 current = state?.OffsetValue ?? Vector2.Zero;
         Vector2 max = state?.MaxOffsetValue ?? _tree.ScrollRangeOf(node);
-        return snap.Step(current, delta, max, _tree.ViewportOf(node)) - current;
+        return snap.Step(current, delta, max, _tree.ViewportOf(node), SnapPoints.SlackFor(_frames.Scale)) - current;
     }
 
     // Whether ScrollByStep would move the container. A container with a state is read through the state's signals, so that a
