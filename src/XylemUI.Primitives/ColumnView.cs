@@ -638,32 +638,25 @@ public static partial class Primitive
                 Computed<bool> open = Computed.Create(() => isSelected.Get() && has(item.Get()));
 
                 // Assistive technology's expand chooses the node, and its collapse cuts the path before it.
-                Element row = _view
+                return _view
                     ._look(new TreeRowLook<T>(item, _depth + 1, isSelected, open, null))
                     .OnExpand(() => _view.Chose(_depth, k, has: true))
                     .OnCollapse(() => _view.Cut(_depth));
+            }
 
-                // The selected row is the path's node, which owns the next column's items.
+            // The selected row is the path's node, which owns the next column's items; a row deselected or gone owns them no more.
+            protected override void RowSelectionChanged(Handle<UiNode> node, bool selected)
+            {
                 Signal<Element> pathRow = _view.PathRowAt(_depth);
-                _ = Effect.Create(() =>
+                var row = new Element(Tree, node);
+                if (selected)
                 {
-                    if (isSelected.Get())
-                    {
-                        pathRow.Set(row);
-                    }
-                    else if (pathRow.Peek().Equals(row))
-                    {
-                        pathRow.Set(default);
-                    }
-                });
-                Scope.OnCleanup(() =>
+                    pathRow.Set(row);
+                }
+                else if (pathRow.Peek().Equals(row))
                 {
-                    if (pathRow.Peek().Equals(row))
-                    {
-                        pathRow.Set(default);
-                    }
-                });
-                return row;
+                    pathRow.Set(default);
+                }
             }
 
             // A row's information: a tree's item with its level, whether it is on the path, and whether it opens and is open.
