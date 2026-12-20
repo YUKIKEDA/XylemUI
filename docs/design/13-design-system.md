@@ -1855,7 +1855,7 @@ public sealed record CheckRowOptions
   7. Primitives: 表（列の定義、列の幅の 3 つの種類、見出しの行、ドラッグとキーボードでの幅の変更）。行 AX4 と 2 の後
   8. Primitives: 列のあるツリー。6 と 7 の後
   9. Primitives: 列で階層を見せる一覧。6 の後
-  10. Primitives: FlipView。3 の後
+  10. Primitives: FlipView。3 の後。PR #1493
   11. Primitives: PropertyGrid と設定の行。4 の後
   12. Primitives: GridView。行 P02e2 と 4 の後
   13. Theme.Fluent: 全部の部品の見た目と golden、Narrator での実機の確認
