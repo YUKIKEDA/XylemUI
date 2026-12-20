@@ -3,8 +3,8 @@ using XylemUI.RecordTextSwitches.Primitives;
 namespace XylemUI.Primitives;
 
 /// <summary>
-/// How a table's columns change width, its column menu, how its rows are found by typing, what invokes them, and how it makes them
-/// (design §13.1, "Table").
+/// How the columns of a table or a tree table change width, its column menu, how its rows are found by typing, what invokes them, and
+/// how it makes them (design §13.1, "Table" and "The tree with columns").
 /// </summary>
 /// <typeparam name="T">The type of a row's item.</typeparam>
 /// <typeparam name="TKey">The type of a row's key.</typeparam>
@@ -29,6 +29,22 @@ public sealed record TableOptions<T, TKey, TColumnKey>
     /// Gets what a change of a column's width does to the other columns; <see cref="ColumnResizeMode.Grow"/> by default.
     /// </summary>
     public ColumnResizeMode ResizeMode { get; init; }
+
+    /// <summary>
+    /// Gets the column of a tree table whose cells hold the disclosure and the indent of their row (design §13.1, "The tree with
+    /// columns"): none chosen, the default, or a key that no column has, for the first column. A table has no disclosure and does not
+    /// read it.
+    /// </summary>
+    public ColumnChoice<TColumnKey> ExpanderColumn { get; init; }
+
+    /// <summary>
+    /// Gets what makes, for each row of a tree table, the part of the expander column's cell before the column's own content: the
+    /// indent of the row's level and the disclosure, a node of it marked with <see cref="Primitive.TreeDisclosure"/>, as a tree's row
+    /// look marks its own (design §13.1, "The tree with columns"). The row's look has no check: a tree table has none.
+    /// <see langword="null"/>, the default, for nothing before the content, as a tree table with no look of its own; the keys and
+    /// assistive technology still open and close the nodes. A table has no disclosure and does not read it.
+    /// </summary>
+    public Func<TreeRowLook<T>, Element>? Expander { get; init; }
 
     /// <summary>
     /// Gets how much a column's width changes at each key, in logical pixels, 10 by default (design §13.1, round 2's question 6): Alt
@@ -59,7 +75,7 @@ public sealed record TableOptions<T, TKey, TColumnKey>
 
     /// <summary>
     /// Gets the text a row is found by when the user types its first letters, as a list box finds an item; <see langword="null"/>,
-    /// the default, finds none.
+    /// the default, finds none. A tree table takes the text from its own <c>textOf</c>, which it requires, and refuses this one.
     /// </summary>
     public Func<T, string>? TextOf { get; init; }
 
