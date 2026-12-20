@@ -228,6 +228,13 @@ public static class PrimitiveKeyBindings
     public const string NavigationViewContext = "NavigationView";
 
     /// <summary>
+    /// The context of an overflow list's list of items
+    /// (<see cref="Primitive.OverflowList(Element, Signal{bool}, Func{Element}, OverflowListOptions?)"/>; design §13.1, "そのほかの組",
+    /// "「+N」の一覧").
+    /// </summary>
+    public const string OverflowListContext = "OverflowList";
+
+    /// <summary>
     /// Adds the default rows of the parts.
     /// </summary>
     /// <param name="keymap">The keymap.</param>
@@ -289,6 +296,19 @@ public static class PrimitiveKeyBindings
         AddSplitter(keymap);
         AddPageStack(keymap);
         AddNavigationView(keymap);
+        AddOverflowList(keymap);
+    }
+
+    // The items of an overflow list (design §13.1, "そのほかの組", "「+N」の一覧"; Issue #1462): up and down move the focus and stop
+    // at the ends, as WinUI's ListView does (ListViewBase_Partial_Interaction.cpp lines 809 to 820 and 3385 to 3389), and Home and
+    // End go to the ends.
+    private static void AddOverflowList(Keymap keymap)
+    {
+        const string List = OverflowListContext;
+        _ = keymap.Bind("up", new OverflowListActions.FocusPrevious(), List);
+        _ = keymap.Bind("down", new OverflowListActions.FocusNext(), List);
+        _ = keymap.Bind("home", new OverflowListActions.FocusFirst(), List);
+        _ = keymap.Bind("end", new OverflowListActions.FocusLast(), List);
     }
 
     // The rows of a navigation view's list (design §13.1, "The navigation group", "Keys"): up and down move the focus alone and stop
