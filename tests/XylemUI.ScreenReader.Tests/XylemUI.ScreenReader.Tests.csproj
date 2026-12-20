@@ -10,6 +10,7 @@
        so its assembly is not referenced: the references build it first, and make a change to it reach these tests (-Affected). -->
   <ItemGroup>
     <ProjectReference Include="..\..\samples\Buttons\Buttons.csproj" ReferenceOutputAssembly="false" Private="false" />
+    <ProjectReference Include="..\..\samples\Calendar\Calendar.csproj" ReferenceOutputAssembly="false" Private="false" />
     <ProjectReference Include="..\..\samples\Selection\Selection.csproj" ReferenceOutputAssembly="false" Private="false" />
     <ProjectReference Include="..\..\samples\Status\Status.csproj" ReferenceOutputAssembly="false" Private="false" />
     <ProjectReference Include="..\..\samples\People\People.csproj" ReferenceOutputAssembly="false" Private="false" />
