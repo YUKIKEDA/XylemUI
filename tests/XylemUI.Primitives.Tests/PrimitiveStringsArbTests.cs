@@ -8,7 +8,7 @@ public sealed class PrimitiveStringsArbTests
 {
     // The keys that take Flutter's material messages, part by part as the design names them (§4.11, "部品の文言"; §13.1): the keys'
     // names, the dialogs' words, the title bar's close button, the date and time parts', the split button's, the page stack's back
-    // button, the navigation view's, and the command bar's.
+    // button, the navigation view's, the command bar's, and the search field's clear button.
     private static readonly string[] FlutterKeys =
     [
         "keyboardKeyControl",
@@ -63,6 +63,7 @@ public sealed class PrimitiveStringsArbTests
         "backButtonTooltip",
         "drawerLabel",
         "moreButtonTooltip",
+        "clearButtonTooltip",
     ];
 
     // The keys of the primitives' own, part by part as the design names them (§13.1): the keys' names, the rating's, the kinds of a

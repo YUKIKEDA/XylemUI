@@ -144,13 +144,19 @@ public static partial class Primitive
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(options.Editing, nameof(options));
         RequireScope(nameof(CandidateList));
-        new CandidateListState<T>(field.TreeOrThrow(), field.Node, items, item, onChoose, options).Build();
+
+        // A field with frames before or after its text (TextFieldOptions.Leading, Trailing) is given as the row that holds them: the
+        // list is placed against the row and as wide as it, and the keys and the accessibility go to the edit in it.
+        UiTree tree = field.TreeOrThrow();
+        NodeHandle edit = tree.Nodes.IsAlive(options.Editing.Field) ? options.Editing.Field : field.Node;
+        new CandidateListState<T>(tree, field.Node, edit, items, item, onChoose, options).Build();
         return field;
     }
 
     // One candidate list: its popup, the indices of the candidates the filter keeps, the selected one, and the rows it shows.
     private sealed class CandidateListState<T>(
         UiTree tree,
+        NodeHandle anchor,
         NodeHandle field,
         IReadOnlySignal<IReadOnlyList<T>> items,
         Func<IReadOnlySignal<T>, Element> item,
@@ -213,6 +219,7 @@ public static partial class Primitive
                     ShowMode = PopupShowMode.Attached,
                     Placement = options.Placement,
                     AnchorRange = options.AnchorRange,
+                    PlacementTarget = anchor == field ? default : anchor,
                 },
                 Opened
             );
@@ -263,6 +270,11 @@ public static partial class Primitive
                 }
             });
 
+            // A field with a list is a combo box the user types in (design §13.1, "文字の入力の組", "候補の一覧を付けた欄の役"): its text
+            // stays its value, and its name, placeholder, and states stay its own.
+            AccessibilityInfo own = tree.PartAccessibilityOf(field) ?? Roles.Edit;
+            tree.SetPartAccessibility(field, own with { Role = SemanticsRole.ComboBox, PartStates = own.PartStates | AccessibilityStates.Editable });
+
             _ = new Element(tree, field)
                 .OnActionsOf<MenuAction>(MenuAct, _ => _shown)
                 .OnActionsOf<SelectAction>(SelectAct, _ => _shown)
@@ -306,7 +318,7 @@ public static partial class Primitive
                 _list,
                 tree.Nodes.GetRef(_list).Layout.Style with
                 {
-                    MinWidth = Length.Px(tree.Nodes.GetRef(field).Layout.Rect.Width),
+                    MinWidth = Length.Px(tree.Nodes.GetRef(anchor).Layout.Rect.Width),
                     MaxHeight = Length.Px(options.MaxDropDownHeight),
                 }
             );
@@ -622,6 +634,9 @@ public static partial class Primitive
             }
 
             onChoose(chosen);
+
+            // A search field sends the text the choice left (design §13.1, "文字の入力の組", "候補を選んだ時").
+            options.Editing.Chosen?.Invoke();
         }
 
         private static void Untracked(Action body)

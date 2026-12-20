@@ -100,6 +100,8 @@
   "@invalidDateFormatLabel": {"x-xylem-flutter": "material"},
   "invalidDateRangeLabel": "Ógilt svið.",
   "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
+  "clearButtonTooltip": "Hreinsa texta",
+  "@clearButtonTooltip": {"x-xylem-flutter": "material"},
   "backButtonTooltip": "Til baka",
   "@backButtonTooltip": {"x-xylem-flutter": "material"},
   "drawerLabel": "Yfirlitsvalmynd",

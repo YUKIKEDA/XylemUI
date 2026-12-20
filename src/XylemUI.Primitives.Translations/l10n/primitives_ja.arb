@@ -138,6 +138,8 @@
   "dateDisabledError": "この日付は選べません。",
   "fieldRequiredError": "この項目は必須です。",
   "showPasswordLabel": "パスワードを表示",
+  "clearButtonTooltip": "テキストを消去",
+  "@clearButtonTooltip": {"x-xylem-flutter": "material"},
   "numberBoxIncreaseLabel": "増加",
   "numberBoxDecreaseLabel": "減少",
   "numberUnreadableError": "数値を入力してください。",

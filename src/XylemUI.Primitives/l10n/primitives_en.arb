@@ -177,6 +177,8 @@
   "@fieldRequiredError": {"description": "The error a field's validation finds in an empty value of a field that needs one, which the field shows and assistive technology reads (design §13.1, \"文字の入力の組\", \"必須\")."},
   "showPasswordLabel": "Show password",
   "@showPasswordLabel": {"description": "The name of a password field's button that shows its text, which assistive technology reads with the button's pressed state; it does not change with the state (design §13.1, \"文字の入力の組\", \"見せるボタンの名前\")."},
+  "clearButtonTooltip": "Clear text",
+  "@clearButtonTooltip": {"description": "The name of a search field's button that clears its text, which assistive technology reads (design §13.1, \"文字の入力の組\", \"検索の欄\"); Flutter's tooltip of the search view's clear button.", "x-xylem-flutter": "material"},
   "numberBoxIncreaseLabel": "Increase",
   "@numberBoxIncreaseLabel": {"description": "The name of a number box's button that increases its value, which assistive technology reads (design §13.1, \"文字の入力の組\", \"NumberBox\"); WinUI's NumberBoxUpSpinButtonName."},
   "numberBoxDecreaseLabel": "Decrease",

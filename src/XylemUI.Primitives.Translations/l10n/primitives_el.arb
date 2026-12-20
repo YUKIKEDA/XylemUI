@@ -100,6 +100,8 @@
   "@invalidDateFormatLabel": {"x-xylem-flutter": "material"},
   "invalidDateRangeLabel": "Μη έγκυρο εύρος.",
   "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
+  "clearButtonTooltip": "Διαγραφή κειμένου",
+  "@clearButtonTooltip": {"x-xylem-flutter": "material"},
   "backButtonTooltip": "Πίσω",
   "@backButtonTooltip": {"x-xylem-flutter": "material"},
   "drawerLabel": "Μενού πλοήγησης",

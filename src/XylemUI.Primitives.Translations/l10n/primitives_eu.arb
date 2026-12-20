@@ -100,6 +100,8 @@
   "@invalidDateFormatLabel": {"x-xylem-flutter": "material"},
   "invalidDateRangeLabel": "Tarteak ez du balio.",
   "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
+  "clearButtonTooltip": "Garbitu testua",
+  "@clearButtonTooltip": {"x-xylem-flutter": "material"},
   "backButtonTooltip": "Atzera",
   "@backButtonTooltip": {"x-xylem-flutter": "material"},
   "drawerLabel": "Nabigazio-menua",

@@ -100,6 +100,8 @@
   "@invalidDateFormatLabel": {"x-xylem-flutter": "material"},
   "invalidDateRangeLabel": "ಅಮಾನ್ಯ ಶ್ರೇಣಿ.",
   "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
+  "clearButtonTooltip": "ಪಠ್ಯ ತೆರವುಗೊಳಿಸಿ",
+  "@clearButtonTooltip": {"x-xylem-flutter": "material"},
   "backButtonTooltip": "ಹಿಂತಿರುಗಿ",
   "@backButtonTooltip": {"x-xylem-flutter": "material"},
   "drawerLabel": "ನ್ಯಾವಿಗೇಶನ್‌ ಮೆನು",

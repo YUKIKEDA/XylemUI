@@ -100,6 +100,8 @@
   "@invalidDateFormatLabel": {"x-xylem-flutter": "material"},
   "invalidDateRangeLabel": "তারিখ সঠিক নয়।",
   "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
+  "clearButtonTooltip": "টেক্সট মুছুন",
+  "@clearButtonTooltip": {"x-xylem-flutter": "material"},
   "backButtonTooltip": "ফিরে যান",
   "@backButtonTooltip": {"x-xylem-flutter": "material"},
   "drawerLabel": "নেভিগেশান মেনু",

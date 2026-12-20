@@ -100,6 +100,8 @@
   "@invalidDateFormatLabel": {"x-xylem-flutter": "material"},
   "invalidDateRangeLabel": "අවලංගු පරාසයකි.",
   "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
+  "clearButtonTooltip": "පෙළ හිස් කරන්න",
+  "@clearButtonTooltip": {"x-xylem-flutter": "material"},
   "backButtonTooltip": "ආපසු",
   "@backButtonTooltip": {"x-xylem-flutter": "material"},
   "drawerLabel": "සංචාලන මෙනුව",

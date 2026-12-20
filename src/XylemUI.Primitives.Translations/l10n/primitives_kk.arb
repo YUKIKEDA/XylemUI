@@ -100,6 +100,8 @@
   "@invalidDateFormatLabel": {"x-xylem-flutter": "material"},
   "invalidDateRangeLabel": "Ауқым жарамсыз.",
   "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
+  "clearButtonTooltip": "Мәтінді тазалау",
+  "@clearButtonTooltip": {"x-xylem-flutter": "material"},
   "backButtonTooltip": "Артқа",
   "@backButtonTooltip": {"x-xylem-flutter": "material"},
   "drawerLabel": "Навигация мәзірі",
