@@ -30,7 +30,7 @@ public static partial class Fluent
     /// them that counts the others, "99+" above 99, and shows an ellipsis icon below the size 24; the pie shows the first three and
     /// is itself the button, with every person in its list. The button opens the list of those people in a flyout
     /// (<see cref="Primitive.OverflowList(Element, Signal{bool}, Func{Element}, OverflowListOptions?)"/>), each an avatar of 24 and
-    /// the name, and is named, with a tooltip of the same text, "View N more people" in the window's language. To assistive
+    /// the name that takes the focus and shows it with the button's ring, and is named, with a tooltip of the same text, "View N more people" in the window's language. To assistive
     /// technology the group is a group of the avatars' images and the button, and each item of the list is named by its avatar.
     /// </summary>
     /// <param name="people">The people, in the order they are listed.</param>
@@ -327,6 +327,9 @@ public static partial class Fluent
         // The row, the list's item, is named by its avatar: AccessKit names a node by its label and the nodes that label it only
         // (accesskit_consumer's node.rs, write_label), and a list item takes the text of its content, which here is left out; WinUI
         // names an item with no name by its content (ItemAutomationPeer_Partial.cpp lines 578 to 581).
+        // Each row takes the focus (Primitive.OverflowList), and shows it with the "+N" button's ring, colorStrokeFocus2 of
+        // strokeWidthThick inside it: Fluent's items take no focus and have no look of it (design §13.1, "「+N」の一覧", Issue #1462's
+        // question 2).
         // The list is the popover's surface: colorNeutralForeground1 on colorNeutralBackground1 in a border of 1 colorTransparentStroke,
         // corners borderRadiusMedium, the key shadow of shadow16, 8 inside, scrolling down past its height.
         private Element List()
@@ -371,9 +374,10 @@ public static partial class Fluent
                     .FontSize(body.FontSize)
                     .LineHeight(body.LineHeight)
                     .FontWeight(body.Weight);
+                var focused = new PaintStyle { InnerRing = ButtonLooks.FocusRing(current, current.Sizes.StrokeWidths.StrokeWidthThick) };
                 for (int i = 0; i < rows.Length; i++)
                 {
-                    _ = rows[i].Padding(s.SpacingHorizontalXS, s.SpacingVerticalXS);
+                    _ = rows[i].Padding(s.SpacingHorizontalXS, s.SpacingVerticalXS).FocusVisible(focused);
                     if (names[i] is { } name)
                     {
                         _ = name.Margin(s.SpacingHorizontalS, 0, 0, 0);

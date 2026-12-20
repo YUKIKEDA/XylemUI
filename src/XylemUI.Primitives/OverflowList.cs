@@ -11,11 +11,14 @@ public static partial class Primitive
     /// Makes the node a button that opens a list in a <see cref="Flyout"/> while the signal is true (design §13.1, "そのほかの組",
     /// "「+N」の一覧"): the items that a row of parts did not show, such as the people behind an avatar group's "+N". The node takes
     /// the focus; a press, Enter, Space, and its access text's key open the list, and close it when it is open. The list is the
-    /// flyout's: it takes the focus when it opens, its box itself when nothing in it takes the focus, keeps Tab in it, and Esc, a
-    /// press outside it, and the window's deactivation close it and give the focus back to the button. Assistive technology reads the
+    /// flyout's: it keeps Tab in it, and Esc, a press outside it, and the window's deactivation close it and give the focus back to
+    /// the button. Each item takes the focus, the first when the list opens, or the list's box itself when it has no item; the up and
+    /// the down arrows, Home, and End move the focus among the items and stop at the ends, and Tab stops at one item, the last that
+    /// had the focus (<see cref="OverflowListActions"/>, <see cref="PrimitiveKeyBindings.OverflowListContext"/>). Assistive technology reads the
     /// button as a button that opens and closes, named by <see cref="OverflowListOptions.Name"/> or else by its content; the list's
     /// box as a dialog named "Overflow" in the window's language; the node <paramref name="items"/> makes as a list; and each of that
-    /// node's children it has when made, and has given no role of its own, as an item of the list. It has no look.
+    /// node's children it has when made, and has given no role of its own, as an item of the list. The items are found once, when
+    /// the list is made: a child added to the list later is no item, takes no place, and is not reached by the keys. It has no look.
     /// </summary>
     /// <param name="button">The node that becomes the button.</param>
     /// <param name="isOpen">Whether the list is open, written both ways.</param>
@@ -75,19 +78,69 @@ public static partial class Primitive
     }
 
     // The list and its items (useAvatarGroupPopover.tsx lines 128 to 133, the content's role list; AvatarGroupItem's li): a child that
-    // has a role of its own, such as a scroll bar the theme put in the list, keeps it.
+    // has a role of its own, the app's or a part's, such as a scroll bar the theme put in the list, keeps it. The items carry their places and the list their
+    // count, which a browser counts for Fluent's li and AccessKit reads on the container (PR #1453). Each item takes the focus: the flyout focuses
+    // the first when it opens, and from then on the item with the focus is the list's one Tab stop (design §13.1, "「+N」の一覧",
+    // Issue #1462's question 1).
     private static Element MarkOverflowList(UiTree tree, Element list)
     {
         NodeHandle node = list.Node;
-        tree.SetPartAccessibility(node, new AccessibilityInfo { Role = SemanticsRole.List });
+        var items = new List<NodeHandle>();
         for (NodeHandle child = tree.Nodes.GetRef(node).FirstChild; !child.IsNone; child = tree.Nodes.GetRef(child).NextSibling)
         {
-            if (tree.PartAccessibilityOf(child) is null)
+            if (tree.AccessibilityInfoOf(child)?.Role is null)
             {
-                tree.SetPartAccessibility(child, Roles.ListItem);
+                items.Add(child);
+                tree.SetPartAccessibility(child, Roles.ListItem with { PositionInSet = items.Count });
+                _ = new Element(tree, child).Focusable();
             }
         }
 
-        return list;
+        tree.SetPartAccessibility(node, new AccessibilityInfo { Role = SemanticsRole.List, SizeOfSet = items.Count });
+        var keys = new OverflowListKeys(tree, [.. items]);
+        return list.PartKeyContext(PrimitiveKeyBindings.OverflowListContext)
+            .OnActionsOf<OverflowListAction>(keys.Act)
+            .On(FocusEventKind.FocusIn, EventPhase.Bubble, keys.FocusIn);
+    }
+
+    // The keys of one list's items: the arrows, Home, and End move the focus among them and stop at the ends, where the key goes on to
+    // the ancestors (Issue #1462's question 3; WinUI's ListView, ListViewBase_Partial_Interaction.cpp lines 3385 to 3389). The Tab
+    // stop follows the focus, so that the list stays one stop and Tab comes back to the item that had the focus.
+    private sealed class OverflowListKeys(UiTree tree, NodeHandle[] items)
+    {
+        public void Act(in ActionEvent<OverflowListAction> e)
+        {
+            int at = Array.IndexOf(items, tree.Focus.Focused);
+            int to =
+                at < 0
+                    ? -1
+                    : e.Action.Step switch
+                    {
+                        OverflowListStep.Previous => at - 1,
+                        OverflowListStep.Next => at + 1,
+                        OverflowListStep.First => 0,
+                        _ => items.Length - 1,
+                    };
+            if (to < 0 || to >= items.Length)
+            {
+                e.Propagate();
+                return;
+            }
+
+            _ = tree.Focus.Focus(items[to]);
+        }
+
+        public void FocusIn(in FocusEvent e)
+        {
+            if (Array.IndexOf(items, e.TargetNode) < 0)
+            {
+                return;
+            }
+
+            foreach (NodeHandle item in items)
+            {
+                tree.SetTabStop(item, item == e.TargetNode);
+            }
+        }
     }
 }

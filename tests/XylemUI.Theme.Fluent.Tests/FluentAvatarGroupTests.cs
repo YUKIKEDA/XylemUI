@@ -362,7 +362,8 @@ public sealed class FluentAvatarGroupTests
     /// Expected:
     /// - A List of three ListItems named by their avatars, "Kat Larrson", "Ada Lovelace", and "Grace Hopper"; the list 238 wide, its first row at (9, 9) inside the padding 8 and the border 1 of
     ///   colorTransparentStroke, corners 4, the key shadow, its parent the ambient shadow; the first row's avatar 24 x 24 at (4, 4),
-    ///   named "Kat Larrson", its name "Kat Larrson" at x 36, left out; the dialog named "Overflow"; the button expanded; the
+    ///   named "Kat Larrson", its name "Kat Larrson" at x 36, left out; each row's focus shown by the "+N" button's ring,
+    ///   colorStrokeFocus2 of strokeWidthThick inside it (Issue #1462's question 2); the dialog named "Overflow"; the button expanded; the
     ///   list's center on the button's x, its bottom at the button's top, within a pixel of the rounding.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
@@ -397,6 +398,8 @@ public sealed class FluentAvatarGroupTests
         Assert.Equal((4f, 4f, 24f, 24f), Box(app, parts[0]));
         Assert.Equal("Kat Larrson", TextOf(app, parts[1]));
         Assert.Equal(36f, app.Tree.GetRect(parts[1]).X);
+        var ring = new PaintStyle { InnerRing = new InnerRing(light.Colors.ColorStrokeFocus2, light.Sizes.StrokeWidths.StrokeWidthThick) };
+        Assert.All(app.FindByRole(SemanticsRole.ListItem), item => Assert.Equal(ring, VisualOf(app, item.Node).States!.Focus!.FocusVisible));
         Assert.Contains(app.FindByRole(SemanticsRole.Image), image => app.AccessibilityOf(image).Name == "Kat Larrson");
         Assert.Equal("Overflow", app.AccessibilityOf(Assert.Single(app.FindByRole(SemanticsRole.Dialog))).Name);
         Assert.True(app.AccessibilityOf(button).IsExpanded);
