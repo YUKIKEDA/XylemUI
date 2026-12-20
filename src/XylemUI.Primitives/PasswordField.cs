@@ -57,6 +57,7 @@ public static partial class Primitive
                 FieldMade = Made,
                 UserEdited = () => _userEdit = true,
                 Trailing = Button,
+                Dress = options.Dress,
             };
             Element field = TextField(text, settings);
 
@@ -106,7 +107,7 @@ public static partial class Primitive
         // (design §13.1, "見せるボタンの名前"), hidden while it may not show.
         private Element Button()
         {
-            Element button = Box(Elements.Text("◉")).KeepsFocusOnPress().OnClick(Toggle);
+            Element button = Box(options.RevealContent?.Invoke(_revealed) ?? Elements.Text("◉")).KeepsFocusOnPress().OnClick(Toggle);
             NodeHandle node = button.Node;
             UiTree tree = button.Tree!;
             _ = Effect.Create(() =>

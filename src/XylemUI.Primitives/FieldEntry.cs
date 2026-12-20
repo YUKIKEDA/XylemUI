@@ -126,7 +126,8 @@ internal sealed class FieldEntry
             Scope.OnCleanup(() => form.Unregister(this));
         }
 
-        var parts = new FieldParts(label.IsNone ? null : label, made, message, _options.Help, kind, _options.Required);
+        Computed<bool>? showing = message is null ? null : Computed.Create(() => shown.Get().Text is not null);
+        var parts = new FieldParts(label.IsNone ? null : label, made, message, _options.Help, kind, _options.Required) { Showing = showing };
         return _options.Layout is { } layout ? layout(parts) : Stacked(parts);
     }
 
@@ -241,6 +242,7 @@ internal sealed class FieldEntry
         }
 
         bool error = shown.Kind == FieldMessageKind.Error;
+        _context.ShowError(error);
         SemanticsStates states = _options.Required ? SemanticsStates.Required : SemanticsStates.None;
         Tree.SetAddedAccessibilityStates(Target, error ? states | SemanticsStates.Invalid : states);
         if (_message.IsNone)

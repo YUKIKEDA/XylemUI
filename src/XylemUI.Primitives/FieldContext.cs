@@ -8,6 +8,7 @@ namespace XylemUI.Primitives;
 public sealed class FieldContext
 {
     private readonly bool _required;
+    private readonly Signal<bool> _showsError = Signal.Create(false);
     private List<IReadOnlySignal<string?>>? _problems;
     private Element _target;
     private bool _built;
@@ -29,6 +30,12 @@ public sealed class FieldContext
     /// value itself reads it with its own option of the same name, either of which makes it check (design §13.1, "必須").
     /// </summary>
     public bool Required => _required;
+
+    /// <summary>
+    /// Gets whether the message the field shows is an error, which a theme's look of the control reads (design §13.1, "テーマ");
+    /// <see langword="false"/> until the field is made.
+    /// </summary>
+    internal IReadOnlySignal<bool> ShowsError => _showsError;
 
     /// <summary>
     /// Gets the node a part attached, or none.
@@ -86,6 +93,12 @@ public sealed class FieldContext
         VerifyBuilding();
         (_problems ??= []).Add(problem);
     }
+
+    /// <summary>
+    /// Writes whether the message the field shows is an error.
+    /// </summary>
+    /// <param name="error">Whether it is.</param>
+    internal void ShowError(bool error) => _showsError.Set(error);
 
     /// <summary>
     /// Tells the field that a field of one line inside it sends its text with Enter, before the field's own handler runs.
