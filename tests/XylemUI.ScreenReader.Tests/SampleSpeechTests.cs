@@ -739,6 +739,7 @@ public sealed class SampleSpeechTests
         {
             log.AssertNotSaid(step, "選択なし");
         }
+
         log.AssertSaid(closed, "さらに 3 人を表示 ボタン 折りたたみ");
     }
 }
