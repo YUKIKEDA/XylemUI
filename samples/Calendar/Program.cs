@@ -13,7 +13,16 @@ namespace Calendar;
 
 internal static class Program
 {
-    // XylemApp.Run needs the UI thread in COM's single-threaded apartment (design §7, "Touch and pen", I1c).
+    // XylemApp.Run needs the UI thread in COM's single-threaded apartment (design §7, "Touch and pen", I1c). "--locale <tag>" fixes
+    // the window's locale whatever the user's languages are: the NVDA tests pass "--locale ja" (Issue #1444), since a CI runner has
+    // English alone.
     [STAThread]
-    private static int Main() => XylemApp.Run(CalendarApp.Root, CalendarApp.Options);
+    private static int Main(string[] args) =>
+        XylemApp.Run(
+            CalendarApp.Root,
+            CalendarApp.Options with
+            {
+                ResolveLocale = args is ["--locale", string tag] ? (_, _) => Locale.Parse(tag) : null,
+            }
+        );
 }
