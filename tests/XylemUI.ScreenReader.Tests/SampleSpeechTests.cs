@@ -689,13 +689,15 @@ public sealed class SampleSpeechTests
     ///   persona). The window holds them all, side by side; the steps stay in it, since the objects past the window are the
     ///   desktop's.
     /// - Tab to Busy and press Enter; read the two objects before it (Available, then the avatar).
-    /// - Tab to the group's "+N" button and press Enter, then Escape.
+    /// - Tab to the group's "+N" button and press Enter; press Down twice, then Escape.
     ///
     /// Expected:
     /// - The avatar is the image "Mona Kane 連絡可能 アクティブ"; after Active come the images "応答不可" (the badge) and "Kat Larrson
     ///   退席中" (the persona); after Busy, the avatar is read "Mona Kane 取り込み中 アクティブ".
-    /// - The "+N" button is "さらに 3 人を表示", collapsed; Enter opens the dialog "残りの項目"; Escape gives the collapsed button back.
-    ///   NVDA on the CI runner read no item of the dialog's list, at Enter or at Down: the items are left out until that is known.
+    /// - The "+N" button is "さらに 3 人を表示", collapsed; Enter opens the dialog "残りの項目" and its list with the focus on the
+    ///   first person, "Kat Larrson", 1 of 3; Down reads "Ada Lovelace", 2 of 3, then "Grace Hopper", 3 of 3 (Issue #1462); Escape
+    ///   gives the collapsed button back. Each person is read "選択なし" (not selected): the Windows adapter gives every list item a
+    ///   selected state (Win32Accessibility's SetStates), as CI's NVDA spoke on PR #1467's first head.
     /// </remarks>
     [Fact]
     public void People_WalkedWithTheKeys_ReadsTheAvatarsAndTheGroup()
@@ -712,7 +714,9 @@ public sealed class SampleSpeechTests
         int busyAvatar = keys.Add("nvda+shift+left");
         int more = keys.Add("tab", 4);
         int list = keys.Add("enter");
-        _ = keys.Add("wait:600");
+        int opened = keys.Add("wait:600");
+        int second = keys.Add("down");
+        int third = keys.Add("down");
         int closed = keys.Add("escape");
         _ = keys.Add("wait:600");
 
@@ -726,7 +730,11 @@ public sealed class SampleSpeechTests
         log.AssertSaid(busy, "Busy ボタン");
         log.AssertSaid(busyAvatar, "Mona Kane 取り込み中 アクティブ 画像");
         log.AssertSaid(more, "さらに 3 人を表示 ボタン 折りたたみ");
-        log.AssertSaid(list, "残りの項目 ダイアログ");
+        log.AssertSaid(list, opened, "残りの項目 ダイアログ");
+        log.AssertSaid(list, opened, "リスト");
+        log.AssertSaid(list, opened, "Kat Larrson 選択なし 1の3");
+        log.AssertSaid(second, "Ada Lovelace 選択なし 2の3");
+        log.AssertSaid(third, "Grace Hopper 選択なし 3の3");
         log.AssertSaid(closed, "さらに 3 人を表示 ボタン 折りたたみ");
     }
 
@@ -777,6 +785,89 @@ public sealed class SampleSpeechTests
         {
             log.AssertNotSaidAlone(step, "データ項目");
         }
+    }
+
+    /// <summary>
+    /// Row B9's number boxes and password field (PR #1403's checklist) are read with their values, their problem, and the button
+    /// that shows the password, whose state Alt+F8 turns, and the password itself is never read.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/TextInput: the number box "Quantity" from 0 to 100 at 5, the number box "Ratio" in the percent format at 0.5, and
+    ///   the empty password field "Password".
+    ///
+    /// Steps:
+    /// - Tab to Quantity and press Up; read the two objects after it (NVDA+Shift+Right), and come back. Tab to Ratio and press Up.
+    /// - Shift+Tab to Quantity, Control+A, type 150, Tab to Ratio, and Shift+Tab back to Quantity.
+    /// - Tab twice to Password and type "pw"; read the object after it, press Alt+F8, and read it again; read the focus (NVDA+Tab).
+    ///
+    /// Expected:
+    /// - Quantity is a spin button at 5, and Up reads 6; the objects after it are the buttons "増加" and "減少", which Tab passes
+    ///   over to Ratio, a spin button at "50%" that Up reads "51%".
+    /// - Tab away from 150 reads its problem "150 は範囲（0〜100）の外です。", and back on Quantity it is read after the value: the
+    ///   problem is the description. The invalid state gives no word: Windows gets none until row AX2 (design §4.4.1, "invalid").
+    /// - Password is a protected edit (保護付き); each typed letter is read as "アスタリスク", and the password is never read, before or
+    ///   after Alt+F8. Typing shows the toggle button "パスワードを表示", not pressed, and pressed after Alt+F8; NVDA says nothing
+    ///   at Alt+F8 itself, since the focus stays in the field.
+    /// </remarks>
+    [Fact]
+    public void TextInput_WalkedWithTheKeys_ReadsTheValuesTheProblemAndTheRevealButton()
+    {
+        var keys = new KeySteps();
+        int quantity = keys.Add("tab");
+        int quantityUp = keys.Add("up");
+        int increase = keys.Add("nvda+shift+right");
+        int decrease = keys.Add("nvda+shift+right");
+        _ = keys.Add("nvda+shift+left", 2);
+        int ratio = keys.Add("tab");
+        int ratioUp = keys.Add("up");
+        _ = keys.Add("shift+tab");
+        _ = keys.Add("ctrl+a");
+        _ = keys.Add("1");
+        _ = keys.Add("5");
+        _ = keys.Add("0");
+        int left = keys.Add("tab");
+        int problem = keys.Add("shift+tab");
+        _ = keys.Add("tab");
+        int password = keys.Add("tab");
+        int p = keys.Add("p");
+        int w = keys.Add("w");
+        _ = keys.Add("wait:400");
+        int reveal = keys.Add("nvda+shift+right");
+        _ = keys.Add("nvda+shift+left");
+        _ = keys.Add("alt+f8");
+        _ = keys.Add("wait:400");
+        int revealed = keys.Add("nvda+shift+right");
+        _ = keys.Add("nvda+shift+left");
+        int focus = keys.Add("nvda+tab");
+
+        SpeechLog log = NvdaRun.Run("TextInput", keys.Text);
+
+        log.AssertSaid(quantity, "Quantity スピンボタン 5");
+        log.AssertSaid(quantityUp, "6");
+        log.AssertSaid(increase, "増加 ボタン");
+        log.AssertSaid(decrease, "減少 ボタン");
+        log.AssertSaid(ratio, "Ratio スピンボタン 50%");
+        log.AssertSaid(ratioUp, "51%");
+        log.AssertSaid(left, "150 は範囲（0〜100）の外です。");
+        log.AssertSaid(left, "Ratio スピンボタン 51%");
+        log.AssertSaid(problem, "Quantity スピンボタン 150 150 は範囲（0〜100）の外です。");
+        log.AssertSaid(password, "Password エディット 保護付き");
+
+        // NVDA says the field's language before the first letter ("Japanese (サポートされていません)" with the silent synthesizer).
+        Assert.True(log[p].Any(said => said.EndsWith("アスタリスク", StringComparison.Ordinal)), $"No asterisk.\n{log}");
+        log.AssertSaid(w, "アスタリスク");
+        log.AssertSaid(reveal, "パスワードを表示 トグルボタン 押されていません");
+        for (int step = p; step <= focus; step++)
+        {
+            if (log[step].Any(said => said is "p" or "w" || said.Contains("pw", StringComparison.Ordinal)))
+            {
+                log.Fail($"NVDA read the password after step {step}.");
+            }
+        }
+
+        log.AssertSaid(revealed, "パスワードを表示 トグルボタン 押されています");
+        log.AssertSaid(focus, "Password エディット フォーカス 保護付き");
     }
 
     // The test project runs in globalization-invariant mode, which has no ja-JP culture: the long date is CLDR's ja pattern
