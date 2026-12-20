@@ -202,6 +202,25 @@ public static partial class ElementExtensions
     }
 
     /// <summary>
+    /// Sets the signal of the node that owns this one in the accessibility tree (ARIA's <c>aria-owns</c>, written on the node owned):
+    /// this node's node, or, for a node with no role, the nodes of its subtree, go under the owner's node, after the owner's own
+    /// children, in place of under the nearest node above this one (design §13.1, "列をまたぐ a11y の入れ子", question 46). A column
+    /// view nests each column's items under the item chosen in the column before. The owner holds the count of the items of a
+    /// virtualized list it owns when it gives none of its own. <c>default</c>, an element of another tree, a node gone, a node inside
+    /// this one, and an owner that is not in the accessibility tree or whose role holds no children own nothing, and the nodes stay
+    /// under the node above. It replaces what was set before.
+    /// </summary>
+    /// <param name="element">The node that is owned, such as a column's list.</param>
+    /// <param name="owner">The signal of the owner.</param>
+    /// <returns>The same node, for the next call of the chain.</returns>
+    public static Element AccessibleOwner(this Element element, IReadOnlySignal<Element> owner)
+    {
+        ArgumentNullException.ThrowIfNull(owner);
+        element.TreeOrThrow().SetAccessibleOwner(element.Node, owner);
+        return element;
+    }
+
+    /// <summary>
     /// Sets the function that adds the nodes of the accessibility tree a node drawn by a draw function holds (design §4.4.1, "The
     /// nodes of a draw function"), after its children. It is called only while assistive technology reads the window. A node with no
     /// role is a <see cref="SemanticsRole.Group"/>; a role whose node holds no children (one whose content is its value, such as
