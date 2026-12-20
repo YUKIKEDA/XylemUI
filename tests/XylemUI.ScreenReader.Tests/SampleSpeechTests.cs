@@ -454,8 +454,8 @@ public sealed class SampleSpeechTests
     ///
     /// Expected:
     /// - The focus is the expanded item 2026 at level 4, 2 of 2, in a tree view.
-    /// - Its parents are Reports (level 3, 1 of 3), Work (level 2, 1 of 3), and Documents (level 1, 1 of 3), each expanded, then the
-    ///   tree view.
+    /// - Its parents are Reports (level 3, 1 of 3), Work (level 2, 1 of 3), and Documents (level 1, 1 of 3), each expanded and read
+    ///   with its new level first, then the tree view.
     /// - The tree view's children are Documents, Music and Pictures (not selected, collapsed, 2 and 3 of 3), then the horizontal
     ///   scroll bar (水平, Horizontal), which is the last.
     /// </remarks>
@@ -480,9 +480,9 @@ public sealed class SampleSpeechTests
 
         log.AssertSaid(focus, "ツリービュー", "tree view");
         log.AssertSaid(focus, "レベル4 2026 展開 2の2", "level 4 2026 expanded 2 of 2");
-        log.AssertSaid(reports, "Reports 展開 1の3 レベル3", "Reports expanded 1 of 3 level 3");
-        log.AssertSaid(work, "Work 展開 1の3 レベル2", "Work expanded 1 of 3 level 2");
-        log.AssertSaid(documents, "Documents 展開 1の3 レベル1", "Documents expanded 1 of 3 level 1");
+        log.AssertSaid(reports, "レベル3 Reports 展開 1の3", "level 3 Reports expanded 1 of 3");
+        log.AssertSaid(work, "レベル2 Work 展開 1の3", "level 2 Work expanded 1 of 3");
+        log.AssertSaid(documents, "レベル1 Documents 展開 1の3", "level 1 Documents expanded 1 of 3");
         log.AssertSaid(tree, "ツリービュー", "tree view");
         log.AssertSaid(first, "Documents 展開 1の3 レベル1", "Documents expanded 1 of 3 level 1");
         log.AssertSaid(music, "Music 選択なし 折りたたみ 2の3 レベル1", "Music not selected collapsed 2 of 3 level 1");
