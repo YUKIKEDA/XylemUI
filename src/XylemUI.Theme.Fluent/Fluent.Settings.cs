@@ -108,7 +108,7 @@ public static partial class Fluent
         return Primitive.Expander(isExpanded, body, () => SettingsItems(theme, items), expander);
     }
 
-    // The rows below a settings expander (SE lines 17 to 45 and 270 to 275): no padding around them, at least 16 high, in the
+    // The rows below a settings expander (SE lines 25 to 42, 133, and 270 to 272): no padding around them, at least 16 high, in the
     // expander's content's fill and border, the rows in a column. Each row, made under the context, takes the item's look.
     private static Element SettingsItems(IReadOnlySignal<FluentTheme> theme, Func<IReadOnlyList<Element>> items)
     {
@@ -132,34 +132,34 @@ public static partial class Fluent
         return description.IsNone ? button : button.DescribedBy(description);
     }
 
-    // SettingsCard's sizes (SC lines 102 to 117) and SettingsExpander's (SE lines 15 to 19 and 30).
+    // SettingsCard's sizes (SC lines 98 to 110) and SettingsExpander's (SE lines 15 to 19 and 30).
     private static class SettingsSizes
     {
-        // SC line 103: SettingsCardPadding.
+        // SC line 99: SettingsCardPadding.
         public const float Padding = 16;
 
-        // SC lines 104 and 105: SettingsCardMinWidth and SettingsCardMinHeight.
+        // SC lines 100 and 101: SettingsCardMinWidth and SettingsCardMinHeight.
         public const float MinWidth = 148;
 
         public const float MinHeight = 68;
 
-        // SC line 102: SettingsCardBorderThickness, and ControlCornerRadius (SC line 125).
+        // SC line 98: SettingsCardBorderThickness, and ControlCornerRadius (SC line 124).
         public const float BorderWidth = 1;
 
         public const float Radius = 4;
 
-        // SC template's HeaderPanel: a margin of 24 after the title and the description.
+        // SC line 411, the HeaderPanel's margin: 24 after the title and the description.
         public const float HeaderAfter = 24;
 
-        // SC line 111 and the action icon's holder: SettingsCardActionIconMargin and SettingsCardActionIconMaxSize.
+        // SC lines 107 and 108: SettingsCardActionIconMargin and SettingsCardActionIconMaxSize.
         public const float ActionBefore = 14;
 
         public const float ActionSize = 13;
 
-        // SC line 113: SettingsCardVerticalHeaderContentSpacing, between the title and a part wrapped below it.
+        // SC line 109: SettingsCardVerticalHeaderContentSpacing, between the title and a part wrapped below it.
         public const float WrappedSpacing = 8;
 
-        // SC line 114: SettingsCardWrapThreshold.
+        // SC line 110: SettingsCardWrapThreshold.
         public const float WrapThreshold = 476;
 
         // SE line 15: SettingsExpanderHeaderPadding, 16, 16, 4, 16, inside the expander's header padding of 16 before it.
@@ -219,7 +219,7 @@ public static partial class Fluent
         }
 
         // The row's box: its padding, sizes, and corners, and its colors as the theme changes. A row among a settings expander's
-        // rows has a border above it alone, square corners, and the item's padding and least height (SE lines 17 to 45).
+        // rows has a border above it alone, square corners, and the item's padding and least height (SE lines 25 to 42).
         public void Frame(Element row, bool clickable, bool item)
         {
             _ = item
@@ -249,7 +249,7 @@ public static partial class Fluent
         private static Element Text(Element header, Element? description) => description is { } help ? Column(header, help) : Column(header);
 
         // The text and the part in a row, the part at the end; the part wraps below the text while the row is narrower than the
-        // threshold (SC lines 289 to 304: the RightWrapped state).
+        // threshold (SC lines 313 to 326: the RightWrapped state).
         private Element Lay(Element text, Element control)
         {
             if (control.IsNone)
@@ -284,7 +284,7 @@ public static partial class Fluent
             return row;
         }
 
-        // The title's and the description's text styles and colors (SC lines 405 to 420).
+        // The title's and the description's text styles and colors (SC lines 409 to 450).
         private void Apply(FluentTheme theme)
         {
             FluentTypography type = theme.Typography;
@@ -306,11 +306,11 @@ public static partial class Fluent
         }
     }
 
-    // The colors of a settings row: SettingsCard's resources (SC lines 10 to 98) mapped to Fluent 2's tokens, as the expander's are
+    // The colors of a settings row: SettingsCard's resources (SC lines 10 to 96) mapped to Fluent 2's tokens, as the expander's are
     // (CardBackgroundFillColorDefault is colorNeutralCardBackground, CardStrokeColorDefault colorNeutralStroke2, TextFillColorPrimary
     // colorNeutralForeground1). Its fill under the pointer and pressed, ControlFillColorSecondary and Tertiary, are the card's
     // hover and pressed backgrounds, colorNeutralCardBackgroundHover and Pressed, and TextFillColorSecondary is
-    // colorNeutralForeground2. In high contrast (SC lines 64 to 96), ButtonFace, ButtonText, Highlight, and HighlightText, read from
+    // colorNeutralForeground2. In high contrast (SC lines 68 to 96), ButtonFace, ButtonText, Highlight, and HighlightText, read from
     // the tokens that hold the OS's colors as the expander's are. They are made once for each theme.
     private sealed class SettingsLooks
     {
