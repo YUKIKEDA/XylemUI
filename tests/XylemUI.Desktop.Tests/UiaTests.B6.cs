@@ -283,17 +283,19 @@ public sealed partial class UiaTests
     ///   client got its first event; read the control type, the modal state, and the LiveSetting of "Try saving", and the LiveSetting of the text and of "Close".
     ///
     /// Expected:
-    /// - Every element that raised the event the window "Try saving", none in it. "Try saving" a window, not modal, LiveSetting 1 (Polite); the text and
+    /// - The elements that raised the event: the window "Try saving" alone, once. "Try saving" a window, not modal, LiveSetting 1 (Polite); the text and
     ///   "Close" LiveSetting 0 (Off). The values are recorded in the test's output, for the words of the Narrator check.
     /// </remarks>
     [Fact]
-    public void TeachingTip_IsReadByUia_AndOnlyItRaisesLiveRegionChanged()
+    public void TeachingTip_IsReadByUia_AndOpeningRaisesLiveRegionChangedOnce()
     {
         const string Title = "Try saving";
         const string Body = "Your work stays on the disk.";
         ITestOutputHelper? output = TestContext.Current.TestOutputHelper;
         ui.Invoke(() =>
         {
+            var sent = new List<string>();
+            BridgeTee? tee = null;
             var open = Signal.Create(false);
             using var window = new TestWindow(
                 () =>
@@ -330,7 +332,7 @@ public sealed partial class UiaTests
                                 AutomationProperty? live = AutomationProperty.LookupById(LiveSettingId);
                                 object? setting = live is null ? null : element.GetCurrentPropertyValue(live);
                                 diagnosis.Add(
-                                    $"{element.Current.ControlType.ProgrammaticName} '{element.Current.Name}' id '{element.Current.AutomationId}' "
+                                    $"at {Environment.TickCount64} {element.Current.ControlType.ProgrammaticName} '{element.Current.Name}' id '{element.Current.AutomationId}' "
                                         + $"runtime [{string.Join(",", element.GetRuntimeId())}] live {setting ?? "?"}"
                                 );
                                 grace ??= new Timer(static state => ((ManualResetEventSlim)state!).Set(), done, 1000, Timeout.Infinite);
@@ -355,10 +357,13 @@ public sealed partial class UiaTests
                 },
                 () =>
                 {
+                    tee = new BridgeTee(window.Tree.Accessibility, sent);
                     open.Set(true);
                     RunAccessibilityStage(window);
                 }
             );
+            tee?.Restore();
+            output?.WriteLine("Sent: " + string.Join(" / ", sent));
             (string Type, bool Modal, object? Live, object? BodyLive, object? CloseLive) read = ReadByUia(() =>
             {
                 AutomationElement tip = AutomationElement
@@ -377,9 +382,7 @@ public sealed partial class UiaTests
             });
             output?.WriteLine($"Raised by: {raised}; {Title}: {read}");
 
-            // AccessKit may raise the event more than once for the teaching tip as it joins the tree; what is checked is that no node
-            // in it raises one.
-            Assert.All(((string)raised!).Split('|'), sender => Assert.Equal("ControlType.Window " + Title, sender));
+            Assert.Equal("ControlType.Window " + Title, raised);
             Assert.Equal(("ControlType.Window", false, (object?)1, (object?)0, (object?)0), read);
         });
     }
@@ -396,4 +399,39 @@ public sealed partial class UiaTests
             using var client = new UiaComClient((nint)hwnd);
             return (element.Current.ControlType.ProgrammaticName, client.ReadByName(name, LiveSettingId));
         });
+
+    // Diagnostic: hands the bridge's changes on and records, for each update, the time and what each node sent holds.
+    private sealed class BridgeTee : IAccessibilityBridge
+    {
+        private readonly AccessibilityTree _tree;
+        private readonly IAccessibilityBridge? _inner;
+        private readonly List<string> _sent;
+
+        public BridgeTee(AccessibilityTree tree, List<string> sent)
+        {
+            _tree = tree;
+            _inner = tree.Bridge;
+            _sent = sent;
+            tree.Bridge = this;
+        }
+
+        public void NodesChanged(ReadOnlySpan<AccessibilityChange> changes)
+        {
+            var update = new List<string>();
+            foreach (AccessibilityChange change in changes)
+            {
+                AccessibilityNode? node = _tree.Find(change.Id);
+                update.Add($"{change.Kind} {change.Id.Value} {node?.Role} '{node?.Name}' {node?.Live} {node?.States} {node?.Bounds}");
+            }
+
+            lock (_sent)
+            {
+                _sent.Add($"at {Environment.TickCount64} bridge {_inner?.GetType().Name}: " + string.Join("; ", update));
+            }
+
+            _inner?.NodesChanged(changes);
+        }
+
+        public void Restore() => _tree.Bridge = _inner;
+    }
 }
