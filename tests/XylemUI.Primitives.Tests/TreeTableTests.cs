@@ -275,6 +275,54 @@ public sealed class TreeTableTests
     }
 
     /// <summary>
+    /// A row is named as a table's row (design §13.1, "Table", "A row's name"): by <c>TableOptions.RowName</c> when it gives a name,
+    /// through the row's opening and closing, else by the names of its made cells joined in the columns' order with ", ".
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A single tree table with a open; then one whose options name a row "name " and its item.
+    ///
+    /// Steps:
+    /// - In the first, name a1's made cells after the expander column's "a1." and the column; read a1's name. In the second, read
+    ///   a's name; press a's disclosure; read a's name and whether it is open.
+    ///
+    /// Expected:
+    /// - The cells' names joined with ", " from column 1; then "name a", and "name a" again, closed.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task RowName_TheOptionsName_ElseTheCellsNamesJoined()
+    {
+        string joined;
+        string expected;
+        await using (Scene scene = await Scene.StartAsync(open: ["a"], focusFirst: false))
+        {
+            int[] named = [.. scene.MadeColumns("a1").Where(column => column > 0)];
+            foreach (int column in named)
+            {
+                _ = new Element(scene.App.Tree, scene.CellNode("a1", column)).Accessible(new AccessibilityInfo { Name = $"a1.{column}" });
+            }
+
+            _ = scene.App.PumpAndSettle();
+            joined = scene.App.AccessibilityTree().Find(scene.RowOf("a1"))!.Name!;
+            expected = string.Join(", ", named.Select(column => $"a1.{column}"));
+        }
+
+        await using Scene namedScene = await Scene.StartAsync(
+            open: ["a"],
+            focusFirst: false,
+            options: new() { RowName = static item => $"name {item}" }
+        );
+        string? open = namedScene.App.AccessibilityTree().Find(namedScene.RowOf("a"))!.Name;
+        namedScene.Click(namedScene.Expanders["a"].Part.Node);
+        AccessibilityNodeInfo closed = namedScene.App.AccessibilityOf(new Element(namedScene.App.Tree, namedScene.RowOf("a")));
+
+        Assert.StartsWith("a1.1, a1.2", expected, StringComparison.Ordinal);
+        Assert.Equal(expected, joined);
+        Assert.Equal(("name a", "name a", (bool?)false), (open, closed.Name, closed.IsExpanded));
+    }
+
+    /// <summary>
     /// Tab stops once in the header and once in the rows, as in a table; a drag of a header's edge changes the width of the column's
     /// cells in the rows, and the header follows the box across.
     /// </summary>

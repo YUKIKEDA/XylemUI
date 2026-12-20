@@ -142,7 +142,10 @@ public static partial class Primitive
         // A row holds the cells of the columns' range; the expander column's cell is told apart from the same column's cell made while
         // another column was the expander, so that a change of the expander column makes the two columns' cells again.
         protected override Element MakeTreeRow(RowState state, TreeRowLook<T> look) =>
-            Box().VirtualCells(_grid.Cells, _columns, CellKeyOf, column => MakeCell(column, state, look));
+            _grid.NameRow(Box().VirtualCells(_grid.Cells, _columns, CellKeyOf, column => MakeCell(column, state, look)), state.Key, look.Item);
+
+        // A row is the tree's row with the name TableOptions.RowName gives it, as a table's row (TableGrid.NameRow).
+        protected override AccessibilityInfo RowInfo(TKey k, bool selected) => _grid.NamedInfo(k, base.RowInfo(k, selected));
 
         private CellKey CellKeyOf(TableColumn<T, TColumnKey> column) => new(column.Key, _expander is not null && IsExpander(column.Key));
 

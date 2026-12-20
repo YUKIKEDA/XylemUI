@@ -30,6 +30,9 @@ public static partial class Primitive
         private readonly List<AccessibilityInfo> _cellInfo = [];
         private readonly List<AccessibilityInfo> _headerInfo = [];
 
+        // The made rows that TableOptions.RowName names, by key.
+        private readonly Dictionary<TKey, NamedRow> _namedOf = [];
+
         // The list of columns whose keys _indexOf holds.
         private IReadOnlyList<TableColumn<T, TColumnKey>>? _indexed;
 
@@ -38,6 +41,7 @@ public static partial class Primitive
 
         private ListBoxState<T, TKey> _rows = null!;
         private VirtualColumns _cells = null!;
+        private IReadOnlySignal<PrimitiveStrings> _strings = null!;
         private NodeHandle _root;
         private NodeHandle _body;
 
@@ -55,6 +59,7 @@ public static partial class Primitive
         {
             _rows = rows;
             _cells = new VirtualColumns(rows.List);
+            _strings = PrimitiveStrings.Use();
             _ = Effect.Create(() => _columnList = _columns.Get());
             Element body = makeBody();
             _body = body.Node;
@@ -71,8 +76,38 @@ public static partial class Primitive
         // The rows' box scrolls down and across; the rows run down.
         public static Element MakeBox() => Box().Overflow(Overflow.Scroll, Overflow.Scroll);
 
-        // A row of the table: the cells of the columns' range, which it tells apart by the columns' keys.
-        public Element MakeRow(IReadOnlySignal<T> item) => Box().VirtualCells(_cells, _columns, ColumnKey, column => MakeCell(column, item));
+        // A row of the table: the cells of the columns' range, which it tells apart by the columns' keys, with its name (NameRow).
+        public Element MakeRow(TKey k, IReadOnlySignal<T> item) =>
+            NameRow(Box().VirtualCells(_cells, _columns, ColumnKey, column => MakeCell(column, item)), k, item);
+
+        // Names a made row of a table or a tree table in the row's scope. Its name, when nothing else names it (TableOptions.RowName,
+        // then the app's), joins its cells' names in their order with the separator of the window's language, as WinUI's TableView
+        // names its rows (design §13.1, "Table", Issue #1460; TableViewRowAutomationPeer.cpp lines 492 to 573): without one, assistive
+        // technology reads a nameless data item at each row the focus moves to. The row's information takes the name of
+        // TableOptions.RowName through NamedInfo.
+        public Element NameRow(Element row, TKey k, IReadOnlySignal<T> item)
+        {
+            if (_options.RowName is { } rowName)
+            {
+                var named = new NamedRow(Computed.Create(() => rowName(item.Get())));
+                _namedOf[k] = named;
+                Scope.OnCleanup(() =>
+                {
+                    if (_namedOf.TryGetValue(k, out NamedRow? kept) && kept == named)
+                    {
+                        _ = _namedOf.Remove(k);
+                    }
+                });
+            }
+
+            NodeHandle node = row.Node;
+            _ = Effect.Create(() => Tree.SetAccessibilityNameSeparator(node, _strings.Get().TableCellSeparator));
+            return row;
+        }
+
+        // A made row's information with the name TableOptions.RowName gives it; the information as it is when the options give none.
+        public AccessibilityInfo NamedInfo(TKey k, AccessibilityInfo info) =>
+            _namedOf.TryGetValue(k, out NamedRow? named) && named.InfoOf(info) is { } withName ? withName : info;
 
         // A column's cell from the row's item, a cell of its column for assistive technology.
         public Element MakeCell(IReadOnlySignal<TableColumn<T, TColumnKey>> column, IReadOnlySignal<T> item) =>
@@ -131,6 +166,46 @@ public static partial class Primitive
             }
 
             return _indexOf.TryGetValue(columnKey, out int index) ? index : -1;
+        }
+
+        // The name TableOptions.RowName gives a made row, and the row's information with it, made again only when the name changes or
+        // the information without it is neither of the last two: a table's row switches between two (selected and not), a tree
+        // table's between two at a level until it opens or closes.
+        private sealed class NamedRow(Computed<string?> name)
+        {
+            private string? _named;
+            private (AccessibilityInfo From, AccessibilityInfo To)? _last;
+            private (AccessibilityInfo From, AccessibilityInfo To)? _before;
+
+            // The row's information with its name; null when the function gives none, for the name the cells' names make.
+            public AccessibilityInfo? InfoOf(AccessibilityInfo info)
+            {
+                string? now = name.Get();
+                if (string.IsNullOrEmpty(now))
+                {
+                    return null;
+                }
+
+                if (now != _named)
+                {
+                    (_named, _last, _before) = (now, null, null);
+                }
+
+                if (_last is { } last && ReferenceEquals(last.From, info))
+                {
+                    return last.To;
+                }
+
+                if (_before is { } before && ReferenceEquals(before.From, info))
+                {
+                    (_last, _before) = (before, _last);
+                    return before.To;
+                }
+
+                AccessibilityInfo made = info with { Name = now };
+                (_last, _before) = ((info, made), _last);
+                return made;
+            }
         }
     }
 }

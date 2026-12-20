@@ -18,6 +18,8 @@ public static partial class Primitive
         // How many times the keyboard step a key with Shift changes a width: WinUI's resize gripper's (ResizeGripper.cpp line 20).
         private const float LargeSteps = 4;
 
+        private static readonly AccessibilityInfo NoHeaderNode = new() { Role = SemanticsRole.None };
+
         private readonly Dictionary<TColumnKey, HeaderCell> _headerOf = [];
         private readonly Dictionary<NodeHandle, HeaderCell> _headerAt = [];
         private readonly Dictionary<NodeHandle, HeaderCell> _gripAt = [];
@@ -43,13 +45,16 @@ public static partial class Primitive
         private IReadOnlyList<TableColumn<T, TColumnKey>>? _beforeList;
 
         // Makes the header: a row of the cells of the columns' range, in a box that cuts it at the table's width; the row follows the
-        // box of the rows across.
+        // box of the rows across. The row is no node of the accessibility tree, so that the column headers sit in the table itself:
+        // as a row, AccessKit gives UIA a nameless data item, which NVDA read on entering the table (design §13.1, "Table", "The
+        // header row"; the owner's decision on PR #1475). WinUI's TableView has a peer for each column header and none for their row
+        // (TableViewColumnHeaderAutomationPeer.cpp).
         private Element MakeHeader()
         {
             Element row = Box().VirtualCells(_cells, _columns, ColumnKey, MakeHeaderCell);
             _header = row.Node;
             Tree.SetStyle(_header, Tree.Nodes.GetRef(_header).Layout.Style with { FlexShrink = 0 });
-            Tree.SetPartAccessibility(_header, Roles.Row);
+            Tree.SetPartAccessibility(_header, NoHeaderNode);
             _ = row.Focusable()
                 .PartKeyContext(PrimitiveKeyBindings.TableHeaderContext)
                 .OnActionsOf<TableAction>(Act)

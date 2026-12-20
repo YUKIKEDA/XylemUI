@@ -119,15 +119,20 @@ public static partial class Primitive
         // The box of the rows has no role: the table's root is the table, which holds the header and the rows.
         protected override AccessibilityInfo ListInfo() => NoInfo;
 
-        // A row is a row of the table, selected or not when the table selects, with no selected state when it selects nothing; the
-        // virtualized list writes its index.
-        protected override AccessibilityInfo RowInfo(TKey k, bool selected) =>
-            Mode == SelectionMode.None ? Roles.Row
-            : selected ? SelectedRowInfo
-            : SelectableRowInfo;
+        // A row is a row of the table, selected or not when the table selects, with no selected state when it selects nothing, and
+        // with the name the options give it from its item when they give one; the virtualized list writes its index.
+        protected override AccessibilityInfo RowInfo(TKey k, bool selected)
+        {
+            AccessibilityInfo info =
+                Mode == SelectionMode.None ? Roles.Row
+                : selected ? SelectedRowInfo
+                : SelectableRowInfo;
+            return _grid.NamedInfo(k, info);
+        }
 
-        // A row holds the cells of the columns' range, which it tells apart by the columns' keys.
-        protected override Element MakeLook(IReadOnlySignal<T> item, TKey k, IReadOnlySignal<bool> isSelected) => _grid.MakeRow(item);
+        // A row holds the cells of the columns' range, which it tells apart by the columns' keys, and has the name of
+        // TableOptions.RowName or of its cells (TableGrid.NameRow).
+        protected override Element MakeLook(IReadOnlySignal<T> item, TKey k, IReadOnlySignal<bool> isSelected) => _grid.MakeRow(k, item);
 
         // The table's settings as a list box's: the rows run down, and the box takes the table's scroll bars.
         private static ListBoxOptions<T, TKey> ListOptions(TableOptions<T, TKey, TColumnKey> options) =>

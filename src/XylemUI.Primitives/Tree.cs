@@ -1488,7 +1488,7 @@ public static partial class Primitive
         {
             public T Item { get; } = item;
 
-            public TKey Key { get; } = key;
+            public TKey Key => key;
 
             public int Level { get; } = level;
 
@@ -1507,7 +1507,7 @@ public static partial class Primitive
         // pair (a value tuple), taking a list of 11,000 rows again took about 2.5 times as long (docs/benchmarks/b4f-tree.md).
         private readonly struct RowKey(TKey key, int level) : IEquatable<RowKey>
         {
-            public TKey Key { get; } = key;
+            public TKey Key => key;
 
             public int Level { get; } = level;
 
@@ -1518,7 +1518,7 @@ public static partial class Primitive
             public override int GetHashCode() => EqualityComparer<TKey>.Default.GetHashCode(Key);
         }
 
-        // A made row's state: its level, whether it is open, its check, and the parts its look marked.
+        // A made row's state: its key, its level, whether it is open, its check, and the parts its look marked.
         protected sealed class RowState(
             TreeState<T, TKey> owner,
             TKey key,
@@ -1530,6 +1530,8 @@ public static partial class Primitive
         {
             private AccessibilityInfo?[]? _checkInfos;
             private string? _checkName;
+
+            public TKey Key => key;
 
             public int Level { get; } = level;
 
