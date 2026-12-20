@@ -1064,6 +1064,12 @@ public static partial class Primitive
             private readonly Dictionary<NavigationKey<TKey>, OverflowItemState> _hidden = [];
             private readonly Signal<int> _hiddenStates = Signal.Create(0);
             private Computed<IReadOnlyList<BandEntry>> _entries = null!;
+
+            // The places of the band's entries in its set of tabs, counted once for the whole band each time an entry is hidden,
+            // shown, comes, or goes (the last slot holds the number of items shown); and the count, which changes each time.
+            private int[] _places = [];
+            private Computed<int> _counted = null!;
+            private int _counts;
             private bool _withMore;
 
             private NavigationViewState<T, TKey> Owner => pane.Owner;
@@ -1103,11 +1109,12 @@ public static partial class Primitive
                 NavigationViewState<T, TKey> owner = Owner;
                 _withMore = withMore;
                 _entries = Computed.Create<IReadOnlyList<BandEntry>>(() => Entries(items.Get(), withMore));
+                _counted = Computed.Create(CountPlaces);
                 Element box = Row().For(_entries, static e => e.Key, RenderEntry);
                 Box = box.Node;
                 UiTree tree = box.Tree!;
                 NodeHandle node = box.Node;
-                _ = Effect.Create(() => tree.SetPartAccessibility(node, owner.BandInfo(ShownBefore(_entries.Get(), int.MaxValue))));
+                _ = Effect.Create(() => tree.SetPartAccessibility(node, owner.BandInfo(PlaceOf(int.MaxValue))));
                 if (withMore)
                 {
                     // The box takes what the band leaves it and may shrink below its entries, which it then hides.
@@ -1177,7 +1184,7 @@ public static partial class Primitive
                 }
 
                 NavigationKey<TKey> key = first.Key;
-                Element element = Render(Computed.Create(() => entry.Get().Item), Computed.Create(() => ShownBefore(_entries.Get(), place.Get())));
+                Element element = Render(Computed.Create(() => entry.Get().Item), Computed.Create(() => PlaceOf(place.Get())));
                 if (!_withMore)
                 {
                     return element;
@@ -1201,24 +1208,42 @@ public static partial class Primitive
             // Whether the box hid an entry, as the last layout wrote it.
             private bool IsHidden(BandEntry entry) => _hidden.TryGetValue(entry.Key, out OverflowItemState? state) && state.IsHidden.Get();
 
-            // The number of the items among the entries before a place, and the one at it, that the box shows: an item's place in
-            // the set of tabs, or, past the end, their number. A heading does not start the count again (AccessKit reads the number
-            // from the set's node, accesskit_consumer/src/node.rs lines 629 to 641, and the band's entries are the box's children).
-            private int ShownBefore(IReadOnlyList<BandEntry> entries, int place)
+            // Counts, for each entry, the number of the items among the entries before it, and it, that the box shows: an item's
+            // place in the set of tabs; and, in the last slot, the number of items shown. A heading does not start the count again
+            // (AccessKit reads the number from the set's node, accesskit_consumer/src/node.rs lines 629 to 641, and the band's
+            // entries are the box's children). One count serves the whole band, so that a frame that hides or shows entries counts
+            // once, not once for each item; the array is made again only when the number of entries changes.
+            private int CountPlaces()
             {
                 NavigationViewState<T, TKey> owner = Owner;
+                IReadOnlyList<BandEntry> entries = _entries.Get();
                 _ = _hiddenStates.Get();
+                if (_places.Length != entries.Count + 1)
+                {
+                    _places = new int[entries.Count + 1];
+                }
+
                 int count = 0;
-                for (int i = 0; i < entries.Count && i <= place; i++)
+                for (int i = 0; i < entries.Count; i++)
                 {
                     BandEntry entry = entries[i];
-                    if (!entry.IsMore && owner.KindOf(entry.Item) == NavigationItemKind.Item && (i == place || !IsHidden(entry)))
+                    bool item = !entry.IsMore && owner.KindOf(entry.Item) == NavigationItemKind.Item;
+                    _places[i] = item ? count + 1 : count;
+                    if (item && !IsHidden(entry))
                     {
                         count++;
                     }
                 }
 
-                return count;
+                _places[^1] = count;
+                return ++_counts;
+            }
+
+            // An entry's place in the set of tabs, from the band's count; past the end, the number of items shown.
+            private int PlaceOf(int place)
+            {
+                _ = _counted.Get();
+                return _places[Math.Min(place, _places.Length - 1)];
             }
 
             // The runs of a list's items, split at each heading; a run before the first heading only when it holds an item. An item
