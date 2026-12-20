@@ -781,6 +781,5 @@ public sealed class SampleSpeechTests
 
     // The test project runs in globalization-invariant mode, which has no ja-JP culture: the long date is CLDR's ja pattern
     // "y年M月d日EEEE", written out here.
-    private static string JapaneseDate(DateOnly date) =>
-        $"{date.Year}年{date.Month}月{date.Day}日{"日月火水木金土"[(int)date.DayOfWeek]}曜日";
+    private static string JapaneseDate(DateOnly date) => $"{date.Year}年{date.Month}月{date.Day}日{"日月火水木金土"[(int)date.DayOfWeek]}曜日";
 }
