@@ -357,6 +357,48 @@ public sealed class AutoCompleteTests
         Assert.Equal([0, 1, 0, 0], popups);
     }
 
+    /// <summary>
+    /// When the typed text leaves no candidate, the list is open and hidden, and the first press of the open button or of Alt+Down
+    /// shows every candidate rather than closing the hidden list: Flutter's dropdown menu shows all its entries when its button opens
+    /// it (material/dropdown_menu.dart, lines 1098 to 1112), WinUI's editable combo box opens on Alt+Down while it shows no list
+    /// (ComboBox_Partial.cpp, lines 3098 to 3123), and Fluent v9's expand icon opens the listbox (useCombobox.tsx, lines 145 to 186).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An editable combo box of four fruits filtered by their start, with the focus.
+    ///
+    /// Steps:
+    /// - Type "zz"; read the shown rows. Press Alt+Down; read the shown rows. Press Alt+Up; read the popups. Type "z"; click the
+    ///   open button; read the shown rows.
+    ///
+    /// Expected:
+    /// - None; all four fruits; none; all four fruits.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task NoCandidateLeft_TheFirstPressShowsEveryCandidate()
+    {
+        await using Scene scene = await Scene.StartAsync(new AutoCompleteOptions<string> { Filter = ByStart, DropDownButton = true });
+        _ = scene.App.Keyboard.Type("zz");
+        _ = scene.App.PumpAndSettle();
+        string[] typed = scene.Shown();
+        _ = scene.App.Keyboard.Press(Key.Down, KeyModifiers.Alt);
+        _ = scene.App.PumpAndSettle();
+        string[] byKey = scene.Shown();
+        _ = scene.App.Keyboard.Press(Key.Up, KeyModifiers.Alt);
+        _ = scene.App.PumpAndSettle();
+        int closed = scene.App.Popups.Count;
+        _ = scene.App.Keyboard.Type("z");
+        _ = scene.App.PumpAndSettle();
+        scene.App.Pointer.Click(scene.App.FindByRole(SemanticsRole.Button)[0]);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Empty(typed);
+        Assert.Equal(Fruits, byKey);
+        Assert.Equal(0, closed);
+        Assert.Equal(Fruits, scene.Shown());
+    }
+
     private static Element Row(IReadOnlySignal<string> c) => Box(Elements.Text(() => c.Get())).Height(20);
 
     // An auto-complete field 300 wide with the focus, a focusable box after it, and a column that counts the Esc that reaches it.

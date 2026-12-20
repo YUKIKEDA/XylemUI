@@ -236,11 +236,12 @@ public static partial class Primitive
 
         private void ToggleKey(in ActionEvent<SelectActions.Toggle> e) => Toggle();
 
-        // Closes the open list; opens a closed one with every candidate, the focus moved to the field first, as Fluent's expand icon
-        // does (useCombobox.tsx, lines 145 to 186).
+        // Closes the list that shows candidates; opens a closed one, or one open and hidden with no candidate left, with every
+        // candidate, the focus moved to the field first, as Fluent's expand icon does (useCombobox.tsx, lines 145 to 186). The field
+        // has the pseudo-state Open while the list shows candidates.
         private void Toggle()
         {
-            if (_open.Peek())
+            if (_open.Peek() && (_tree.Nodes.GetRef(_field).Pseudo & PseudoState.Open) != 0)
             {
                 _open.Set(false);
                 return;
