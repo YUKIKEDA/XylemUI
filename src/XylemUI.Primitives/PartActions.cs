@@ -639,6 +639,51 @@ public static class CommandBarActions
 }
 
 /// <summary>
+/// An action of a command bar flyout (design §7, "The default keys and actions"): the base type of the part's actions, so that the
+/// part has one handler for them all.
+/// </summary>
+public abstract class CommandBarFlyoutAction : IAction
+{
+    /// <summary>
+    /// Initializes a new instance of the <see cref="CommandBarFlyoutAction"/> class.
+    /// </summary>
+    private protected CommandBarFlyoutAction() { }
+
+    /// <summary>
+    /// Gets a value indicating whether the action moves to the item after; otherwise to the one before.
+    /// </summary>
+    internal abstract bool Forward { get; }
+}
+
+/// <summary>
+/// The actions of a command bar flyout (design §13.1, "The menu and toolbar group", "CommandBarFlyout"; §7, "The default keys and
+/// actions"). The flyout whose bar has the focus handles them. The items go through the bar, its "More" button, and the list of the
+/// secondary items, which opens when the focus goes to it, past those that are disabled or separators, and round the ends.
+/// </summary>
+public static class CommandBarFlyoutActions
+{
+    /// <summary>
+    /// Moves the focus to the item before, through the bar and the list; the default of the up arrow in a command bar flyout.
+    /// </summary>
+    [Action("commandbarflyout::Previous")]
+    public sealed class Previous : CommandBarFlyoutAction
+    {
+        /// <inheritdoc/>
+        internal override bool Forward => false;
+    }
+
+    /// <summary>
+    /// Moves the focus to the item after, through the bar and the list; the default of the down arrow in a command bar flyout.
+    /// </summary>
+    [Action("commandbarflyout::Next")]
+    public sealed class Next : CommandBarFlyoutAction
+    {
+        /// <inheritdoc/>
+        internal override bool Forward => true;
+    }
+}
+
+/// <summary>
 /// An action of a slider's thumb (design §7, "The default keys and actions"): the base type of the part's actions, so that the part
 /// has one handler for them all.
 /// </summary>
