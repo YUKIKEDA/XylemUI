@@ -105,5 +105,9 @@
   "backButtonTooltip": "Bumalik",
   "@backButtonTooltip": {"x-xylem-flutter": "material"},
   "drawerLabel": "Menu ng navigation",
-  "@drawerLabel": {"x-xylem-flutter": "material"}
+  "@drawerLabel": {"x-xylem-flutter": "material"},
+  "previousPageTooltip": "Nakaraang page",
+  "@previousPageTooltip": {"x-xylem-flutter": "material"},
+  "nextPageTooltip": "Susunod na page",
+  "@nextPageTooltip": {"x-xylem-flutter": "material"}
 }

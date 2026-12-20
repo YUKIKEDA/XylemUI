@@ -105,5 +105,9 @@
   "backButtonTooltip": "뒤로",
   "@backButtonTooltip": {"x-xylem-flutter": "material"},
   "drawerLabel": "탐색 메뉴",
-  "@drawerLabel": {"x-xylem-flutter": "material"}
+  "@drawerLabel": {"x-xylem-flutter": "material"},
+  "previousPageTooltip": "이전 페이지",
+  "@previousPageTooltip": {"x-xylem-flutter": "material"},
+  "nextPageTooltip": "다음 페이지",
+  "@nextPageTooltip": {"x-xylem-flutter": "material"}
 }

@@ -105,5 +105,9 @@
   "backButtonTooltip": "Tagasi",
   "@backButtonTooltip": {"x-xylem-flutter": "material"},
   "drawerLabel": "Navigeerimismenüü",
-  "@drawerLabel": {"x-xylem-flutter": "material"}
+  "@drawerLabel": {"x-xylem-flutter": "material"},
+  "previousPageTooltip": "Eelmine leht",
+  "@previousPageTooltip": {"x-xylem-flutter": "material"},
+  "nextPageTooltip": "Järgmine leht",
+  "@nextPageTooltip": {"x-xylem-flutter": "material"}
 }

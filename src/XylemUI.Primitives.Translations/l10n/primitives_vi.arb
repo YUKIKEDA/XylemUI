@@ -105,5 +105,9 @@
   "backButtonTooltip": "Quay lại",
   "@backButtonTooltip": {"x-xylem-flutter": "material"},
   "drawerLabel": "Menu di chuyển",
-  "@drawerLabel": {"x-xylem-flutter": "material"}
+  "@drawerLabel": {"x-xylem-flutter": "material"},
+  "previousPageTooltip": "Trang trước",
+  "@previousPageTooltip": {"x-xylem-flutter": "material"},
+  "nextPageTooltip": "Trang tiếp theo",
+  "@nextPageTooltip": {"x-xylem-flutter": "material"}
 }

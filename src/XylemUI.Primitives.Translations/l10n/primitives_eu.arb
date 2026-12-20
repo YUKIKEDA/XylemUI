@@ -105,5 +105,9 @@
   "backButtonTooltip": "Atzera",
   "@backButtonTooltip": {"x-xylem-flutter": "material"},
   "drawerLabel": "Nabigazio-menua",
-  "@drawerLabel": {"x-xylem-flutter": "material"}
+  "@drawerLabel": {"x-xylem-flutter": "material"},
+  "previousPageTooltip": "Aurreko orria",
+  "@previousPageTooltip": {"x-xylem-flutter": "material"},
+  "nextPageTooltip": "Hurrengo orria",
+  "@nextPageTooltip": {"x-xylem-flutter": "material"}
 }

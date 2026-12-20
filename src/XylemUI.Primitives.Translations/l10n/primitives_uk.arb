@@ -105,5 +105,9 @@
   "backButtonTooltip": "Назад",
   "@backButtonTooltip": {"x-xylem-flutter": "material"},
   "drawerLabel": "Меню навігації",
-  "@drawerLabel": {"x-xylem-flutter": "material"}
+  "@drawerLabel": {"x-xylem-flutter": "material"},
+  "previousPageTooltip": "Попередня сторінка",
+  "@previousPageTooltip": {"x-xylem-flutter": "material"},
+  "nextPageTooltip": "Наступна сторінка",
+  "@nextPageTooltip": {"x-xylem-flutter": "material"}
 }

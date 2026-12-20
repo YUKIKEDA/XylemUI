@@ -105,5 +105,9 @@
   "backButtonTooltip": "Natrag",
   "@backButtonTooltip": {"x-xylem-flutter": "material"},
   "drawerLabel": "Navigacijski izbornik",
-  "@drawerLabel": {"x-xylem-flutter": "material"}
+  "@drawerLabel": {"x-xylem-flutter": "material"},
+  "previousPageTooltip": "Prethodna stranica",
+  "@previousPageTooltip": {"x-xylem-flutter": "material"},
+  "nextPageTooltip": "Sljedeća stranica",
+  "@nextPageTooltip": {"x-xylem-flutter": "material"}
 }

@@ -105,5 +105,9 @@
   "backButtonTooltip": "ថយក្រោយ",
   "@backButtonTooltip": {"x-xylem-flutter": "material"},
   "drawerLabel": "ម៉ឺនុយរុករក",
-  "@drawerLabel": {"x-xylem-flutter": "material"}
+  "@drawerLabel": {"x-xylem-flutter": "material"},
+  "previousPageTooltip": "ទំព័រមុន",
+  "@previousPageTooltip": {"x-xylem-flutter": "material"},
+  "nextPageTooltip": "ទំព័របន្ទាប់",
+  "@nextPageTooltip": {"x-xylem-flutter": "material"}
 }

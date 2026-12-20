@@ -21,5 +21,7 @@
   "timePickerDialHelpText": "Selecionar hora",
   "@timePickerDialHelpText": {"x-xylem-flutter": "material"},
   "dateRangeEndLabel": "Data de fim",
-  "@dateRangeEndLabel": {"x-xylem-flutter": "material"}
+  "@dateRangeEndLabel": {"x-xylem-flutter": "material"},
+  "nextPageTooltip": "Página seguinte",
+  "@nextPageTooltip": {"x-xylem-flutter": "material"}
 }

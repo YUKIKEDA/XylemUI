@@ -105,5 +105,9 @@
   "backButtonTooltip": "返回",
   "@backButtonTooltip": {"x-xylem-flutter": "material"},
   "drawerLabel": "导航菜单",
-  "@drawerLabel": {"x-xylem-flutter": "material"}
+  "@drawerLabel": {"x-xylem-flutter": "material"},
+  "previousPageTooltip": "上一页",
+  "@previousPageTooltip": {"x-xylem-flutter": "material"},
+  "nextPageTooltip": "下一页",
+  "@nextPageTooltip": {"x-xylem-flutter": "material"}
 }

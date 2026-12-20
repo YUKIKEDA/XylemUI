@@ -105,5 +105,9 @@
   "backButtonTooltip": "قايتىش",
   "@backButtonTooltip": {"x-xylem-flutter": "material"},
   "drawerLabel": "يېتەگلىگۈچى تىزىملىكى",
-  "@drawerLabel": {"x-xylem-flutter": "material"}
+  "@drawerLabel": {"x-xylem-flutter": "material"},
+  "previousPageTooltip": "ئالدىنقى بەت",
+  "@previousPageTooltip": {"x-xylem-flutter": "material"},
+  "nextPageTooltip": "كېيىنكى بەت",
+  "@nextPageTooltip": {"x-xylem-flutter": "material"}
 }

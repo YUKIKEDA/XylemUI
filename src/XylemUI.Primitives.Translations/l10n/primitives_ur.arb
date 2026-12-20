@@ -105,5 +105,9 @@
   "backButtonTooltip": "پیچھے",
   "@backButtonTooltip": {"x-xylem-flutter": "material"},
   "drawerLabel": "نیویگیشن مینیو",
-  "@drawerLabel": {"x-xylem-flutter": "material"}
+  "@drawerLabel": {"x-xylem-flutter": "material"},
+  "previousPageTooltip": "گزشتہ صفحہ",
+  "@previousPageTooltip": {"x-xylem-flutter": "material"},
+  "nextPageTooltip": "اگلا صفحہ",
+  "@nextPageTooltip": {"x-xylem-flutter": "material"}
 }

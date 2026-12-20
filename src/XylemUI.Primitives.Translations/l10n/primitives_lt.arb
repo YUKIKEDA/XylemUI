@@ -105,5 +105,9 @@
   "backButtonTooltip": "Atgal",
   "@backButtonTooltip": {"x-xylem-flutter": "material"},
   "drawerLabel": "Naršymo meniu",
-  "@drawerLabel": {"x-xylem-flutter": "material"}
+  "@drawerLabel": {"x-xylem-flutter": "material"},
+  "previousPageTooltip": "Ankstesnis puslapis",
+  "@previousPageTooltip": {"x-xylem-flutter": "material"},
+  "nextPageTooltip": "Kitas puslapis",
+  "@nextPageTooltip": {"x-xylem-flutter": "material"}
 }

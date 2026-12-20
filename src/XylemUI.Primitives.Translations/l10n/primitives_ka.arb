@@ -105,5 +105,9 @@
   "backButtonTooltip": "უკან",
   "@backButtonTooltip": {"x-xylem-flutter": "material"},
   "drawerLabel": "ნავიგაციის მენიუ",
-  "@drawerLabel": {"x-xylem-flutter": "material"}
+  "@drawerLabel": {"x-xylem-flutter": "material"},
+  "previousPageTooltip": "წინა გვერდი",
+  "@previousPageTooltip": {"x-xylem-flutter": "material"},
+  "nextPageTooltip": "შემდეგი გვერდი",
+  "@nextPageTooltip": {"x-xylem-flutter": "material"}
 }

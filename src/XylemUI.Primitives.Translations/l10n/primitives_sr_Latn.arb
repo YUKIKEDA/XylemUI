@@ -51,5 +51,9 @@
   "backButtonTooltip": "Nazad",
   "@backButtonTooltip": {"x-xylem-flutter": "material"},
   "drawerLabel": "Meni za navigaciju",
-  "@drawerLabel": {"x-xylem-flutter": "material"}
+  "@drawerLabel": {"x-xylem-flutter": "material"},
+  "previousPageTooltip": "Prethodna stranica",
+  "@previousPageTooltip": {"x-xylem-flutter": "material"},
+  "nextPageTooltip": "Sledeća stranica",
+  "@nextPageTooltip": {"x-xylem-flutter": "material"}
 }

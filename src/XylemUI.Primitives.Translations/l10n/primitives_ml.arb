@@ -105,5 +105,9 @@
   "backButtonTooltip": "മടങ്ങുക",
   "@backButtonTooltip": {"x-xylem-flutter": "material"},
   "drawerLabel": "നാവിഗേഷൻ മെനു",
-  "@drawerLabel": {"x-xylem-flutter": "material"}
+  "@drawerLabel": {"x-xylem-flutter": "material"},
+  "previousPageTooltip": "മുമ്പത്തെ പേജ്",
+  "@previousPageTooltip": {"x-xylem-flutter": "material"},
+  "nextPageTooltip": "അടുത്ത പേജ്",
+  "@nextPageTooltip": {"x-xylem-flutter": "material"}
 }

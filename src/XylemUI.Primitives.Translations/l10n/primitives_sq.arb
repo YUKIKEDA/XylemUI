@@ -105,5 +105,9 @@
   "backButtonTooltip": "Prapa",
   "@backButtonTooltip": {"x-xylem-flutter": "material"},
   "drawerLabel": "Menyja e navigimit",
-  "@drawerLabel": {"x-xylem-flutter": "material"}
+  "@drawerLabel": {"x-xylem-flutter": "material"},
+  "previousPageTooltip": "Faqja e mëparshme",
+  "@previousPageTooltip": {"x-xylem-flutter": "material"},
+  "nextPageTooltip": "Faqja tjetër",
+  "@nextPageTooltip": {"x-xylem-flutter": "material"}
 }

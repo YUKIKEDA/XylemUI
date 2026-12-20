@@ -105,5 +105,9 @@
   "backButtonTooltip": "Nazaj",
   "@backButtonTooltip": {"x-xylem-flutter": "material"},
   "drawerLabel": "Meni za krmarjenje",
-  "@drawerLabel": {"x-xylem-flutter": "material"}
+  "@drawerLabel": {"x-xylem-flutter": "material"},
+  "previousPageTooltip": "Prejšnja stran",
+  "@previousPageTooltip": {"x-xylem-flutter": "material"},
+  "nextPageTooltip": "Naslednja stran",
+  "@nextPageTooltip": {"x-xylem-flutter": "material"}
 }

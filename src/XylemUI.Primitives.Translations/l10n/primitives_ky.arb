@@ -105,5 +105,9 @@
   "backButtonTooltip": "Артка",
   "@backButtonTooltip": {"x-xylem-flutter": "material"},
   "drawerLabel": "Чабыттоо менюсу",
-  "@drawerLabel": {"x-xylem-flutter": "material"}
+  "@drawerLabel": {"x-xylem-flutter": "material"},
+  "previousPageTooltip": "Мурунку бет",
+  "@previousPageTooltip": {"x-xylem-flutter": "material"},
+  "nextPageTooltip": "Кийинки бет",
+  "@nextPageTooltip": {"x-xylem-flutter": "material"}
 }

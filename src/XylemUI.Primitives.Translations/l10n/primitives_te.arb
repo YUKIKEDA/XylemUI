@@ -105,5 +105,9 @@
   "backButtonTooltip": "వెనుకకు",
   "@backButtonTooltip": {"x-xylem-flutter": "material"},
   "drawerLabel": "నావిగేషన్ మెనూ",
-  "@drawerLabel": {"x-xylem-flutter": "material"}
+  "@drawerLabel": {"x-xylem-flutter": "material"},
+  "previousPageTooltip": "మునుపటి పేజీ",
+  "@previousPageTooltip": {"x-xylem-flutter": "material"},
+  "nextPageTooltip": "తర్వాత పేజీ",
+  "@nextPageTooltip": {"x-xylem-flutter": "material"}
 }

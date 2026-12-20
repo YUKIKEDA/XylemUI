@@ -105,5 +105,9 @@
   "backButtonTooltip": "Atpakaļ",
   "@backButtonTooltip": {"x-xylem-flutter": "material"},
   "drawerLabel": "Navigācijas izvēlne",
-  "@drawerLabel": {"x-xylem-flutter": "material"}
+  "@drawerLabel": {"x-xylem-flutter": "material"},
+  "previousPageTooltip": "Iepriekšējā lapa",
+  "@previousPageTooltip": {"x-xylem-flutter": "material"},
+  "nextPageTooltip": "Nākamā lapa",
+  "@nextPageTooltip": {"x-xylem-flutter": "material"}
 }

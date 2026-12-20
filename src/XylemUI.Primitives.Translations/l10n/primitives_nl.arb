@@ -105,5 +105,9 @@
   "backButtonTooltip": "Terug",
   "@backButtonTooltip": {"x-xylem-flutter": "material"},
   "drawerLabel": "Navigatiemenu",
-  "@drawerLabel": {"x-xylem-flutter": "material"}
+  "@drawerLabel": {"x-xylem-flutter": "material"},
+  "previousPageTooltip": "Vorige pagina",
+  "@previousPageTooltip": {"x-xylem-flutter": "material"},
+  "nextPageTooltip": "Volgende pagina",
+  "@nextPageTooltip": {"x-xylem-flutter": "material"}
 }

@@ -105,5 +105,9 @@
   "backButtonTooltip": "ተመለስ",
   "@backButtonTooltip": {"x-xylem-flutter": "material"},
   "drawerLabel": "የዳሰሳ ምናሌ",
-  "@drawerLabel": {"x-xylem-flutter": "material"}
+  "@drawerLabel": {"x-xylem-flutter": "material"},
+  "previousPageTooltip": "ቀዳሚ ገፅ",
+  "@previousPageTooltip": {"x-xylem-flutter": "material"},
+  "nextPageTooltip": "ቀጣይ ገፅ",
+  "@nextPageTooltip": {"x-xylem-flutter": "material"}
 }

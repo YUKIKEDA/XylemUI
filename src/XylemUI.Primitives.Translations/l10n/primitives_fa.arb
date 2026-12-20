@@ -105,5 +105,9 @@
   "backButtonTooltip": "برگشتن",
   "@backButtonTooltip": {"x-xylem-flutter": "material"},
   "drawerLabel": "منو پیمایش",
-  "@drawerLabel": {"x-xylem-flutter": "material"}
+  "@drawerLabel": {"x-xylem-flutter": "material"},
+  "previousPageTooltip": "صفحه قبل",
+  "@previousPageTooltip": {"x-xylem-flutter": "material"},
+  "nextPageTooltip": "صفحه بعد",
+  "@nextPageTooltip": {"x-xylem-flutter": "material"}
 }

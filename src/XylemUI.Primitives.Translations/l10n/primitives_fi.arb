@@ -105,5 +105,9 @@
   "backButtonTooltip": "Takaisin",
   "@backButtonTooltip": {"x-xylem-flutter": "material"},
   "drawerLabel": "Navigointivalikko",
-  "@drawerLabel": {"x-xylem-flutter": "material"}
+  "@drawerLabel": {"x-xylem-flutter": "material"},
+  "previousPageTooltip": "Edellinen sivu",
+  "@previousPageTooltip": {"x-xylem-flutter": "material"},
+  "nextPageTooltip": "Seuraava sivu",
+  "@nextPageTooltip": {"x-xylem-flutter": "material"}
 }

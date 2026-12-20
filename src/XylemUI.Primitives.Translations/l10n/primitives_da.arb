@@ -105,5 +105,9 @@
   "backButtonTooltip": "Tilbage",
   "@backButtonTooltip": {"x-xylem-flutter": "material"},
   "drawerLabel": "Navigationsmenu",
-  "@drawerLabel": {"x-xylem-flutter": "material"}
+  "@drawerLabel": {"x-xylem-flutter": "material"},
+  "previousPageTooltip": "Forrige side",
+  "@previousPageTooltip": {"x-xylem-flutter": "material"},
+  "nextPageTooltip": "Næste side",
+  "@nextPageTooltip": {"x-xylem-flutter": "material"}
 }

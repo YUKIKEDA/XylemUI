@@ -105,5 +105,9 @@
   "backButtonTooltip": "முந்தைய பக்கம்",
   "@backButtonTooltip": {"x-xylem-flutter": "material"},
   "drawerLabel": "வழிசெலுத்தல் மெனு",
-  "@drawerLabel": {"x-xylem-flutter": "material"}
+  "@drawerLabel": {"x-xylem-flutter": "material"},
+  "previousPageTooltip": "முந்தைய பக்கம்",
+  "@previousPageTooltip": {"x-xylem-flutter": "material"},
+  "nextPageTooltip": "அடுத்த பக்கம்",
+  "@nextPageTooltip": {"x-xylem-flutter": "material"}
 }

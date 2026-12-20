@@ -105,5 +105,9 @@
   "backButtonTooltip": "Vissza",
   "@backButtonTooltip": {"x-xylem-flutter": "material"},
   "drawerLabel": "Navigációs menü",
-  "@drawerLabel": {"x-xylem-flutter": "material"}
+  "@drawerLabel": {"x-xylem-flutter": "material"},
+  "previousPageTooltip": "Előző oldal",
+  "@previousPageTooltip": {"x-xylem-flutter": "material"},
+  "nextPageTooltip": "Következő oldal",
+  "@nextPageTooltip": {"x-xylem-flutter": "material"}
 }

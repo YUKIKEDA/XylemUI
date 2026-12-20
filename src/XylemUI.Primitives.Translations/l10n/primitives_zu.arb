@@ -105,5 +105,9 @@
   "backButtonTooltip": "Emuva",
   "@backButtonTooltip": {"x-xylem-flutter": "material"},
   "drawerLabel": "Imenyu yokuzulazula",
-  "@drawerLabel": {"x-xylem-flutter": "material"}
+  "@drawerLabel": {"x-xylem-flutter": "material"},
+  "previousPageTooltip": "Ikhasi elidlule",
+  "@previousPageTooltip": {"x-xylem-flutter": "material"},
+  "nextPageTooltip": "Ikhasi elilandelayo",
+  "@nextPageTooltip": {"x-xylem-flutter": "material"}
 }

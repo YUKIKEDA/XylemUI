@@ -105,5 +105,9 @@
   "backButtonTooltip": "Kembali",
   "@backButtonTooltip": {"x-xylem-flutter": "material"},
   "drawerLabel": "Menu navigasi",
-  "@drawerLabel": {"x-xylem-flutter": "material"}
+  "@drawerLabel": {"x-xylem-flutter": "material"},
+  "previousPageTooltip": "Halaman sebelumnya",
+  "@previousPageTooltip": {"x-xylem-flutter": "material"},
+  "nextPageTooltip": "Halaman seterusnya",
+  "@nextPageTooltip": {"x-xylem-flutter": "material"}
 }

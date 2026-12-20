@@ -105,5 +105,9 @@
   "backButtonTooltip": "Артқа",
   "@backButtonTooltip": {"x-xylem-flutter": "material"},
   "drawerLabel": "Навигация мәзірі",
-  "@drawerLabel": {"x-xylem-flutter": "material"}
+  "@drawerLabel": {"x-xylem-flutter": "material"},
+  "previousPageTooltip": "Алдыңғы бет",
+  "@previousPageTooltip": {"x-xylem-flutter": "material"},
+  "nextPageTooltip": "Келесі бет",
+  "@nextPageTooltip": {"x-xylem-flutter": "material"}
 }

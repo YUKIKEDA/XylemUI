@@ -105,5 +105,9 @@
   "backButtonTooltip": "ফিরে যান",
   "@backButtonTooltip": {"x-xylem-flutter": "material"},
   "drawerLabel": "নেভিগেশান মেনু",
-  "@drawerLabel": {"x-xylem-flutter": "material"}
+  "@drawerLabel": {"x-xylem-flutter": "material"},
+  "previousPageTooltip": "আগের পৃষ্ঠা",
+  "@previousPageTooltip": {"x-xylem-flutter": "material"},
+  "nextPageTooltip": "পরের পৃষ্ঠা",
+  "@nextPageTooltip": {"x-xylem-flutter": "material"}
 }

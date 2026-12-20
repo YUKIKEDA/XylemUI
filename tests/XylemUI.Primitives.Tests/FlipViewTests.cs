@@ -1,0 +1,506 @@
+using System.Numerics;
+using XylemUI.Testing;
+using XylemUI.Testing.XUnit;
+using static XylemUI.Elements;
+using static XylemUI.Primitives.Primitive;
+
+namespace XylemUI.Primitives.Tests;
+
+// The flip view (row B4, implementation PR 10, design §13.1, "FlipView") over a headless window of 800 × 600: the pages and the roles,
+// the keys, the key the app writes and a key that is gone, a swipe and a wheel, the buttons and when they show, a change of the box's
+// width, typing, and the frames of a drag. The items are p0 to p9, each page a box with no text; the flip view is 300 × 200 between
+// two focusable boxes of 50 × 20, and its buttons are boxes of 20 × 20.
+public sealed class FlipViewTests
+{
+    /// <summary>
+    /// Each page is as large as the box, the current page is the selected item of a horizontal list box, and the others are items that
+    /// are not selected.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The current key p0.
+    ///
+    /// Steps:
+    /// - Read the boxes of p0 and p1 and the roles of the flip view, p0, and p1.
+    ///
+    /// Expected:
+    /// - p0 is 300 × 200 at the flip view's top left, p1 starts 300 after it. The flip view is a horizontal list box; p0 a selected list
+    ///   box item, p1 one not selected.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Pages_FillTheBox_TheCurrentIsTheSelectedItem()
+    {
+        await using Scene scene = await Scene.StartAsync();
+
+        Rect view = scene.App.Frames.WindowBox(scene.View.Node);
+        Rect first = scene.App.Frames.WindowBox(scene.Page("p0"));
+        Rect second = scene.App.Frames.WindowBox(scene.Page("p1"));
+        AccessibilityNodeInfo list = scene.App.AccessibilityOf(scene.View);
+        AccessibilityNodeInfo current = scene.App.AccessibilityOf(new Element(scene.App.Tree, scene.Page("p0")));
+        AccessibilityNodeInfo other = scene.App.AccessibilityOf(new Element(scene.App.Tree, scene.Page("p1")));
+
+        Assert.Equal(new Rect(view.X, view.Y, 300, 200), first);
+        Assert.Equal(view.X + 300, second.X);
+        Assert.Equal((SemanticsRole.ListBox, SemanticsOrientation.Horizontal), (list.Role, list.Orientation));
+        Assert.Equal(SemanticsRole.ListBoxItem, current.Role);
+        Assert.Equal(SemanticsStates.Selected, current.States & SemanticsStates.Selected);
+        Assert.Equal(SemanticsStates.None, other.States & SemanticsStates.Selected);
+    }
+
+    /// <summary>
+    /// Tab stops at the current page; the right and the down arrows and Page Down show the page after, the left and the up arrows and
+    /// Page Up the page before, Home and End the first and the last, each without an animation and with the focus; at the ends nothing
+    /// moves.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The current key p0, the focus on the box before the flip view.
+    ///
+    /// Steps:
+    /// - Tab; then Right, Down, Page Down, Left, Up, Page Up, Page Up, End, Right, Home; read the focused page, the current key, and
+    ///   the position after each, with no frame in between but the one the key asks for.
+    ///
+    /// Expected:
+    /// - p0 p0 0; p1 p1 300; p2 p2 600; p3 p3 900; p2 p2 600; p1 p1 300; p0 p0 0; p0 p0 0; p9 p9 2700; p9 p9 2700; p0 p0 0.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Keys_ShowThePages_AndStopAtTheEnds()
+    {
+        await using Scene scene = await Scene.StartAsync();
+        _ = scene.App.Focus(scene.Before);
+        _ = scene.App.PumpAndSettle();
+
+        string[] seen = scene.Keys(
+            Key.Tab,
+            Key.Right,
+            Key.Down,
+            Key.PageDown,
+            Key.Left,
+            Key.Up,
+            Key.PageUp,
+            Key.PageUp,
+            Key.End,
+            Key.Right,
+            Key.Home
+        );
+
+        Assert.Equal(
+            ["p0 p0 0", "p1 p1 300", "p2 p2 600", "p3 p3 900", "p2 p2 600", "p1 p1 300", "p0 p0 0", "p0 p0 0", "p9 p9 2700", "p9 p9 2700", "p0 p0 0"],
+            seen
+        );
+    }
+
+    /// <summary>
+    /// A key the app writes shows its page at once, without moving the focus from outside the flip view; when the current item leaves
+    /// the items, the page at the box's position, the item after it, becomes the current one.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The current key p0, the focus on the box before the flip view.
+    ///
+    /// Steps:
+    /// - Write p5; settle; read the position, the current page's selection, and the focus. Take p5 out of the items; settle; read the
+    ///   current key and the position.
+    ///
+    /// Expected:
+    /// - 1,500; p5 selected; the focus stays on the box before. Then the current key is p6, now at index 5, and the position stays
+    ///   1,500.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task AppWritesTheKey_ItsPageShows_AGoneKeyGivesWayToThePageAtThePosition()
+    {
+        await using Scene scene = await Scene.StartAsync();
+        _ = scene.App.Focus(scene.Before);
+
+        scene.Current.Set("p5");
+        _ = scene.App.PumpAndSettle();
+        float shown = scene.Offset;
+        SemanticsStates states = scene.App.AccessibilityOf(new Element(scene.App.Tree, scene.Page("p5"))).States;
+        string focused = scene.FocusedText();
+        scene.Items.Set([.. scene.Items.Peek().Where(static s => s != "p5")]);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal(1_500, shown);
+        Assert.Equal(SemanticsStates.Selected, states & SemanticsStates.Selected);
+        Assert.Equal("before", focused);
+        Assert.Equal("p6", scene.Current.Peek());
+        Assert.Equal(1_500, scene.Offset);
+    }
+
+    /// <summary>
+    /// A touch's swipe moves one page and makes it the current one once it comes to rest, with the focus when the focus is in the flip
+    /// view; a horizontal wheel goes to the next page at once.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The current key p0, the focus on p0.
+    ///
+    /// Steps:
+    /// - A touch moves 150 to the left over the flip view in 10 steps of 16 ms and is released; read the current key at the release;
+    ///   settle; read the current key, the focus, and the position. Turn a horizontal wheel one notch to the right; read the current key
+    ///   and the position.
+    ///
+    /// Expected:
+    /// - p0 at the release; then p1 p1 300. After the wheel p2 at 600.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task SwipeAndWheel_ShowTheNextPage_ItBecomesTheCurrent()
+    {
+        await using Scene scene = await Scene.StartAsync();
+        _ = scene.App.Focus(new Element(scene.App.Tree, scene.Page("p0")));
+        _ = scene.App.PumpAndSettle();
+
+        scene.Swipe(250, 10, -15);
+        string released = scene.Current.Peek();
+        _ = scene.App.PumpAndSettle();
+        string rested = scene.State();
+        scene.Wheel(new Vector2(120, 0));
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal("p0", released);
+        Assert.Equal("p1 p1 300", rested);
+        Assert.Equal(("p2", 600f), (scene.Current.Peek(), scene.Offset));
+    }
+
+    /// <summary>
+    /// A key while the release's spring runs ends the spring: the page the key shows stays, and the spring does not pull the box back.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The current key p2 (position 600), the focus on p2.
+    ///
+    /// Steps:
+    /// - A touch moves 150 to the left in 10 steps of 16 ms and is released; after 2 frames press Home; settle.
+    ///
+    /// Expected:
+    /// - p0 p0 0.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task KeyDuringTheSpring_EndsIt()
+    {
+        await using Scene scene = await Scene.StartAsync(current: "p2");
+        _ = scene.App.Focus(new Element(scene.App.Tree, scene.Page("p2")));
+        _ = scene.App.PumpAndSettle();
+
+        scene.Swipe(250, 10, -15);
+        scene.App.Pump(TimeSpan.FromMilliseconds(32));
+        _ = scene.App.Keyboard.Press(Key.Home);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal("p0 p0 0", scene.State());
+    }
+
+    /// <summary>
+    /// The buttons show while a mouse is over the flip view and while the keyboard's focus is in it, and are left out of the
+    /// accessibility tree otherwise; each is named, the button before is disabled on the first page, a click shows the page after and
+    /// keeps the focus where it is, and a touch does not show them.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The current key p0, the focus on the box before the flip view.
+    ///
+    /// Steps:
+    /// - Read the buttons; a touch down and up on the flip view, read them; focus the box before; move the mouse over the flip view,
+    ///   read them; click the
+    ///   button after; read the current key and the focus; move the mouse out, read the buttons; Tab into the flip view, read them;
+    ///   Tab out, read them.
+    ///
+    /// Expected:
+    /// - None; none after the touch; "Previous page" disabled and "Next page" enabled over the flip view; after the click p1, the focus
+    ///   on the box before, and both enabled; none after the mouse left; both after Tab; none after Tab out.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Buttons_ShowOnHoverAndKeyboardFocus_NamedAndDisabledAtTheEnd()
+    {
+        await using Scene scene = await Scene.StartAsync(buttons: true);
+        _ = scene.App.Focus(scene.Before);
+        _ = scene.App.PumpAndSettle();
+        Rect view = scene.App.Frames.WindowBox(scene.View.Node);
+        int x = (int)(view.X + 150);
+        int y = (int)(view.Y + 100);
+
+        string start = scene.ButtonsText();
+        scene.Touch(PointerInputKind.Down, x, y);
+        scene.Touch(PointerInputKind.Up, x, y);
+        _ = scene.App.PumpAndSettle();
+        string touched = scene.ButtonsText();
+        _ = scene.App.Focus(scene.Before);
+        scene.App.Pointer.Move(x, y);
+        _ = scene.App.PumpAndSettle();
+        string hovered = scene.ButtonsText();
+        scene.App.Pointer.Click(scene.App.FindByRole(SemanticsRole.Button, "Next page")[0]);
+        _ = scene.App.PumpAndSettle();
+        string clicked = scene.Current.Peek() + " " + scene.FocusedText() + " " + scene.ButtonsText();
+        scene.App.Pointer.Move(700, 500);
+        _ = scene.App.PumpAndSettle();
+        string left = scene.ButtonsText();
+        _ = scene.App.Keyboard.Press(Key.Tab);
+        _ = scene.App.PumpAndSettle();
+        string focused = scene.ButtonsText();
+        _ = scene.App.Keyboard.Press(Key.Tab);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal(string.Empty, start);
+        Assert.Equal(string.Empty, touched);
+        Assert.Equal("Previous page (disabled), Next page", hovered);
+        Assert.Equal("p1 before Previous page, Next page", clicked);
+        Assert.Equal(string.Empty, left);
+        Assert.Equal("Previous page, Next page", focused);
+        Assert.Equal(string.Empty, scene.ButtonsText());
+    }
+
+    /// <summary>
+    /// A change of the box's width keeps the page shown, each page as wide as the box.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The current key p2 (position 600).
+    ///
+    /// Steps:
+    /// - Make the flip view 400 wide; settle; read the position, the current key, and p2's width.
+    ///
+    /// Expected:
+    /// - 800, p2, 400.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task WidthChange_KeepsThePage()
+    {
+        await using Scene scene = await Scene.StartAsync(current: "p2");
+
+        scene.Width.Set(400);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal((800f, "p2", 400f), (scene.Offset, scene.Current.Peek(), scene.App.Frames.WindowBox(scene.Page("p2")).Width));
+    }
+
+    /// <summary>
+    /// With a text for the items, typing shows the next page whose text starts with what was typed, as a select finds an option.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The items' texts "page 0" to "page 9" except p7's "seven"; the current key p0, the focus on p0.
+    ///
+    /// Steps:
+    /// - Type "s"; read the current key and the focus.
+    ///
+    /// Expected:
+    /// - p7 p7 2100.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Typing_ShowsTheNextPageWhoseTextMatches()
+    {
+        await using Scene scene = await Scene.StartAsync(textOf: static s => s == "p7" ? "seven" : "page " + s[1..]);
+        _ = scene.App.Focus(new Element(scene.App.Tree, scene.Page("p0")));
+        _ = scene.App.PumpAndSettle();
+
+        _ = scene.App.Input.Handle(new TextInput("s", scene.App.Time.Elapsed));
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal("p7 p7 2100", scene.State());
+    }
+
+    /// <summary>
+    /// The frames of a touch's drag within a page allocate nothing once warm: the layout of the pages, the snap, and the flip view's
+    /// reading of the position.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The current key p0, the buttons shown by the mouse over the flip view, a touch down on it and moved past its slop.
+    ///
+    /// Steps:
+    /// - 100 times, move the touch 10 to the left or back and run a frame; then measure 1,000 more of them.
+    ///
+    /// Expected:
+    /// - No allocation.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task DragFrames_DoNotAllocate()
+    {
+        await using Scene scene = await Scene.StartAsync(buttons: true);
+        Rect view = scene.App.Frames.WindowBox(scene.View.Node);
+        int x = (int)(view.X + 150);
+        int y = (int)(view.Y + 100);
+        scene.App.Pointer.Move(x, y);
+        scene.Touch(PointerInputKind.Down, x, y);
+        scene.Touch(PointerInputKind.Move, x - 30, y);
+        scene.Touch(PointerInputKind.Move, x - 40, y);
+        _ = scene.App.PumpAndSettle();
+
+        void Step(int i)
+        {
+            scene.Touch(PointerInputKind.Move, x - 40 - (i % 2 == 0 ? 10 : 0), y);
+            scene.App.Pump(TimeSpan.FromMilliseconds(16));
+        }
+
+        for (int i = 0; i < 100; i++)
+        {
+            Step(i);
+        }
+
+        _ = PerformanceAssert.DoesNotAllocate(1_000, Step);
+
+        Assert.Equal("p0", scene.Current.Peek());
+    }
+
+    private sealed class Scene : IAsyncDisposable
+    {
+        private readonly Dictionary<string, NodeHandle> _pages = [];
+        private readonly Dictionary<NodeHandle, string> _names = [];
+
+        public HeadlessApp App { get; private set; } = null!;
+
+        public Signal<IReadOnlyList<string>> Items { get; } =
+            Signal.Create<IReadOnlyList<string>>([.. Enumerable.Range(0, 10).Select(static i => $"p{i}")]);
+
+        public Signal<string> Current { get; } = Signal.Create("p0");
+
+        public Signal<float> Width { get; } = Signal.Create(300f);
+
+        public Element View { get; private set; }
+
+        public Element Before { get; private set; }
+
+        public Element After { get; private set; }
+
+        public float Offset => App.Tree.ScrollOffsetOf(View.Node).X;
+
+        public static async Task<Scene> StartAsync(string current = "p0", bool buttons = false, Func<string, string>? textOf = null)
+        {
+            var scene = new Scene();
+            scene.Current.Set(current);
+            scene.App = await HeadlessApp.StartAsync(() =>
+            {
+                scene.Before = Box().Width(50).Height(20).Focusable();
+                scene.View = FlipView(
+                    scene.Items,
+                    static s => s,
+                    scene.Current,
+                    scene.MakePage,
+                    new FlipViewOptions<string> { Button = buttons ? static _ => Box().Width(20).Height(20) : null, TextOf = textOf }
+                );
+                _ = Effect.Create(() => scene.View.Width(scene.Width.Get()));
+                _ = scene.View.Height(200);
+                scene.After = Box().Width(50).Height(20).Focusable();
+                return Column(scene.Before, scene.View, scene.After);
+            });
+            _ = scene.App.PumpAndSettle();
+            return scene;
+        }
+
+        public NodeHandle Page(string name) => _pages[name];
+
+        // The focused page, the current key, and the position after each key.
+        public string[] Keys(params Key[] keys)
+        {
+            var seen = new string[keys.Length];
+            for (int i = 0; i < keys.Length; i++)
+            {
+                _ = App.Keyboard.Press(keys[i]);
+                App.Pump(TimeSpan.FromMilliseconds(16));
+                seen[i] = State();
+            }
+
+            return seen;
+        }
+
+        public string State() => $"{FocusedText()} {Current.Peek()} {Offset}";
+
+        public string FocusedText()
+        {
+            NodeHandle focused = App.Tree.Focus.Focused;
+            return focused == After.Node ? "after"
+                : focused == Before.Node ? "before"
+                : _names.TryGetValue(focused, out string? name) ? name
+                : "other";
+        }
+
+        // The buttons in the accessibility tree, by name, with "(disabled)" after a disabled one.
+        public string ButtonsText() =>
+            string.Join(
+                ", ",
+                App.FindByRole(SemanticsRole.Button)
+                    .Select(b => App.AccessibilityOf(b))
+                    .Select(static info => info.IsDisabled ? info.Name + " (disabled)" : info.Name)
+            );
+
+        // A touch of number 1 at a point; down and moves hold the left button.
+        public void Touch(PointerInputKind kind, int x, int y)
+        {
+            bool contact = kind is PointerInputKind.Down or PointerInputKind.Move;
+            App.Input.Handle(
+                new PointerInput(
+                    kind,
+                    x,
+                    y,
+                    kind is PointerInputKind.Down or PointerInputKind.Up ? PointerButton.Left : PointerButton.None,
+                    contact ? PointerButtons.Left : PointerButtons.None,
+                    KeyModifiers.None,
+                    kind is PointerInputKind.Down or PointerInputKind.Up ? 1 : 0,
+                    App.Time.Elapsed,
+                    PointerType.Touch,
+                    PointerId: 1,
+                    IsPrimary: true,
+                    Pressure: contact ? 0.5f : 0
+                )
+            );
+        }
+
+        // A touch down at (fromX, the flip view's middle), moved `step` logical pixels on x `steps` times, one every 16 ms, and
+        // released with the last move.
+        public void Swipe(int fromX, int steps, int step)
+        {
+            Rect view = App.Frames.WindowBox(View.Node);
+            int x = (int)view.X + fromX;
+            int y = (int)(view.Y + 100);
+            Touch(PointerInputKind.Down, x, y);
+            for (int i = 0; i < steps; i++)
+            {
+                App.Time.Advance(TimeSpan.FromMilliseconds(16));
+                x += step;
+                Touch(PointerInputKind.Move, x, y);
+            }
+
+            Touch(PointerInputKind.Up, x, y);
+        }
+
+        // A mouse's wheel over the flip view's middle.
+        public void Wheel(Vector2 delta)
+        {
+            Rect view = App.Frames.WindowBox(View.Node);
+            App.Input.Handle(
+                new PointerInput(
+                    PointerInputKind.Wheel,
+                    (int)(view.X + 150),
+                    (int)(view.Y + 100),
+                    PointerButton.None,
+                    PointerButtons.None,
+                    KeyModifiers.None,
+                    0,
+                    App.Time.Elapsed,
+                    PointerType.Mouse,
+                    Delta: delta
+                )
+            );
+        }
+
+        public ValueTask DisposeAsync() => App.DisposeAsync();
+
+        private Element MakePage(IReadOnlySignal<string> item)
+        {
+            string name = item.Get();
+            Element page = Box();
+            _pages[name] = page.Node;
+            _names[page.Node] = name;
+            return page;
+        }
+    }
+}

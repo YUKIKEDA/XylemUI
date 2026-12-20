@@ -105,5 +105,9 @@
   "backButtonTooltip": "Zpět",
   "@backButtonTooltip": {"x-xylem-flutter": "material"},
   "drawerLabel": "Navigační nabídka",
-  "@drawerLabel": {"x-xylem-flutter": "material"}
+  "@drawerLabel": {"x-xylem-flutter": "material"},
+  "previousPageTooltip": "Předchozí stránka",
+  "@previousPageTooltip": {"x-xylem-flutter": "material"},
+  "nextPageTooltip": "Další stránka",
+  "@nextPageTooltip": {"x-xylem-flutter": "material"}
 }

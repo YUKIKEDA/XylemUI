@@ -105,5 +105,9 @@
   "backButtonTooltip": "ཕྱིར་ལོག",
   "@backButtonTooltip": {"x-xylem-flutter": "material"},
   "drawerLabel": "ཕྱོགས་སྟོན་ཐོ་གཞུང་།",
-  "@drawerLabel": {"x-xylem-flutter": "material"}
+  "@drawerLabel": {"x-xylem-flutter": "material"},
+  "previousPageTooltip": "ཤོག་ངོ་སྔོན་མ།",
+  "@previousPageTooltip": {"x-xylem-flutter": "material"},
+  "nextPageTooltip": "ཤོག་ངོ་རྗེས་མ།",
+  "@nextPageTooltip": {"x-xylem-flutter": "material"}
 }

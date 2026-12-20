@@ -105,5 +105,9 @@
   "backButtonTooltip": "Til baka",
   "@backButtonTooltip": {"x-xylem-flutter": "material"},
   "drawerLabel": "Yfirlitsvalmynd",
-  "@drawerLabel": {"x-xylem-flutter": "material"}
+  "@drawerLabel": {"x-xylem-flutter": "material"},
+  "previousPageTooltip": "Fyrri síða",
+  "@previousPageTooltip": {"x-xylem-flutter": "material"},
+  "nextPageTooltip": "Næsta síða",
+  "@nextPageTooltip": {"x-xylem-flutter": "material"}
 }

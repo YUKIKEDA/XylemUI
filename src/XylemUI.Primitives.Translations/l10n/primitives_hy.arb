@@ -105,5 +105,9 @@
   "backButtonTooltip": "Հետ",
   "@backButtonTooltip": {"x-xylem-flutter": "material"},
   "drawerLabel": "Նավիգացիայի ընտրացանկ",
-  "@drawerLabel": {"x-xylem-flutter": "material"}
+  "@drawerLabel": {"x-xylem-flutter": "material"},
+  "previousPageTooltip": "Նախորդ էջ",
+  "@previousPageTooltip": {"x-xylem-flutter": "material"},
+  "nextPageTooltip": "Հաջորդ էջ",
+  "@nextPageTooltip": {"x-xylem-flutter": "material"}
 }

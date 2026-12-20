@@ -105,5 +105,9 @@
   "backButtonTooltip": "Geri",
   "@backButtonTooltip": {"x-xylem-flutter": "material"},
   "drawerLabel": "Naviqasiya menyusu",
-  "@drawerLabel": {"x-xylem-flutter": "material"}
+  "@drawerLabel": {"x-xylem-flutter": "material"},
+  "previousPageTooltip": "Əvvəlki səhifə",
+  "@previousPageTooltip": {"x-xylem-flutter": "material"},
+  "nextPageTooltip": "Növbəti səhifə",
+  "@nextPageTooltip": {"x-xylem-flutter": "material"}
 }

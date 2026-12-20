@@ -105,5 +105,9 @@
   "backButtonTooltip": "Nôl",
   "@backButtonTooltip": {"x-xylem-flutter": "material"},
   "drawerLabel": "Dewislen llywio",
-  "@drawerLabel": {"x-xylem-flutter": "material"}
+  "@drawerLabel": {"x-xylem-flutter": "material"},
+  "previousPageTooltip": "Tudalen flaenorol",
+  "@previousPageTooltip": {"x-xylem-flutter": "material"},
+  "nextPageTooltip": "Tudalen nesaf",
+  "@nextPageTooltip": {"x-xylem-flutter": "material"}
 }

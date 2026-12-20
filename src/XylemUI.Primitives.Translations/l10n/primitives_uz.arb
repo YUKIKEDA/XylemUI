@@ -105,5 +105,9 @@
   "backButtonTooltip": "Orqaga",
   "@backButtonTooltip": {"x-xylem-flutter": "material"},
   "drawerLabel": "Navigatsiya menyusi",
-  "@drawerLabel": {"x-xylem-flutter": "material"}
+  "@drawerLabel": {"x-xylem-flutter": "material"},
+  "previousPageTooltip": "Avvalgi sahifa",
+  "@previousPageTooltip": {"x-xylem-flutter": "material"},
+  "nextPageTooltip": "Keyingi sahifa",
+  "@nextPageTooltip": {"x-xylem-flutter": "material"}
 }

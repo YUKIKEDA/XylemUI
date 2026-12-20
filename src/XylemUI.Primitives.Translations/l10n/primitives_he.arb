@@ -105,5 +105,9 @@
   "backButtonTooltip": "הקודם",
   "@backButtonTooltip": {"x-xylem-flutter": "material"},
   "drawerLabel": "תפריט ניווט",
-  "@drawerLabel": {"x-xylem-flutter": "material"}
+  "@drawerLabel": {"x-xylem-flutter": "material"},
+  "previousPageTooltip": "הדף הקודם",
+  "@previousPageTooltip": {"x-xylem-flutter": "material"},
+  "nextPageTooltip": "הדף הבא",
+  "@nextPageTooltip": {"x-xylem-flutter": "material"}
 }

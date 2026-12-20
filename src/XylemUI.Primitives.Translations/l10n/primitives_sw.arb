@@ -105,5 +105,9 @@
   "backButtonTooltip": "Rudi Nyuma",
   "@backButtonTooltip": {"x-xylem-flutter": "material"},
   "drawerLabel": "Menyu ya kusogeza",
-  "@drawerLabel": {"x-xylem-flutter": "material"}
+  "@drawerLabel": {"x-xylem-flutter": "material"},
+  "previousPageTooltip": "Ukurasa uliotangulia",
+  "@previousPageTooltip": {"x-xylem-flutter": "material"},
+  "nextPageTooltip": "Ukurasa unaofuata",
+  "@nextPageTooltip": {"x-xylem-flutter": "material"}
 }
