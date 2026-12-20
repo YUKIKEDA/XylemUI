@@ -15,7 +15,8 @@ namespace XylemUI.E2E;
 //
 // 1. The frame that opens it, standard (the list open, the focus on the first item of the bar) and transient (the bar alone, the
 //    focus left at the anchor), timed in three parts over 31 rounds: the change (the signal set, whose effect makes the popup and
-//    its content), the layout pass, and the rest of the frame; and the bytes of the frames of the motion after it, with their count.
+//    its content), the layout pass, and the rest of the frame, checked to build the popup's list alone; and the bytes of the frames
+//    of the motion after it, with their count.
 // 2. With the standard flyout open, the frames of a key, each timed whole (input and frame) over 31 frames, then their bytes over
 //    1,000 frames: Down (through the bar, "More", and the list, round the ends); Right and Left in turn (in the bar); and Enter on
 //    "More" (which closes and opens the list in turn, a layout of the list each time).
@@ -43,7 +44,7 @@ internal static class CommandBarFlyoutCost
             (int Frames, long Bytes) motion = default;
             for (int i = -3; i < Samples; i++)
             {
-                (double c, double l, double d) = scene.TimeOpen();
+                (double c, double l, double d) = scene.TimeOpen(check: i >= 0);
                 (int frames, long bytes) = scene.Settle();
                 scene.Close();
                 _ = scene.Settle();
@@ -128,8 +129,9 @@ internal static class CommandBarFlyoutCost
             }
         }
 
-        // The microseconds of the signal set, of the layout pass after it, and of the rest of the frame.
-        public (double Change, double Layout, double Draw) TimeOpen()
+        // The microseconds of the signal set, of the layout pass after it, and of the rest of the frame; checked, when asked, to build
+        // the popup's list alone.
+        public (double Change, double Layout, double Draw) TimeOpen(bool check)
         {
             Step();
             long start = Stopwatch.GetTimestamp();
@@ -137,8 +139,17 @@ internal static class CommandBarFlyoutCost
             long changed = Stopwatch.GetTimestamp();
             LayoutEngine.RunLayoutPass(_tree);
             long laidOut = Stopwatch.GetTimestamp();
+            int builds = _core.Frames.MainBuilds;
             _core.Frames.RunFrame();
             long drawn = Stopwatch.GetTimestamp();
+
+            // Opening a popup builds its list alone; a node left out of the tree would build the window's list of 1,000 buttons too.
+            // The warm-up rounds are not checked.
+            if (check && _core.Frames.MainBuilds != builds)
+            {
+                throw new InvalidOperationException("The frame that opened the flyout built the window's list.");
+            }
+
             bool inside = _tree.Popups.PopupContaining(_tree.Focus.Focused) is not null;
             if (_tree.Popups.Count != 1 || inside != (_mode == FlyoutShowMode.Standard))
             {
