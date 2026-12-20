@@ -107,6 +107,43 @@ public sealed class ToastTests
     }
 
     /// <summary>
+    /// A timer that fires before the toast's time has passed by the timestamp is set again for the time left: the system's timer
+    /// counts on a coarser clock than the timestamp and can fire up to one of its ticks early (15.6 ms on Windows). On the CI runner a
+    /// toast whose timer fired early stayed until it was closed, and the toast after it waited (Status's error toast, PR #1472).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The window's clock fires each timer it makes 16 ms before the due time the timer is made with; a time set again by
+    ///   <see cref="ITimer.Change"/> is not early.
+    ///
+    /// Steps:
+    /// - Show "A" of 1 second and "B" of 1 second; pump 984 ms (the timer fires) and read; pump 15 ms and read; pump 1 ms and read.
+    ///
+    /// Expected:
+    /// - "A" at 984 ms and at 999 ms; none of "A" at 1 second: "B" shows next.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task EarlyTimer_IsSetAgainForTheTimeLeft()
+    {
+        await using Scene scene = await Scene.StartAsync();
+        scene.App.Tree.Time = new EarlyTime(scene.App.Time, 16 * Ms);
+        var seen = new List<string>();
+
+        _ = scene.Host.Show(new ToastRequest("A") { Duration = Second });
+        _ = scene.Host.Show(new ToastRequest("B") { Duration = Second });
+        scene.Settle();
+        scene.App.Pump(984 * Ms);
+        seen.Add(scene.Shown());
+        scene.App.Pump(15 * Ms);
+        seen.Add(scene.Shown());
+        scene.App.Pump(Ms);
+        seen.Add(scene.Shown());
+
+        Assert.Equal(["A", "A", "B"], seen);
+    }
+
+    /// <summary>
     /// A toast with an action does not close by itself, even with a time of its own; its button runs the action, then closes the
     /// toast (design §13.1, "Toast"; decided in the 11th round, WCAG 2.2's 2.2.1, and on PR #1418's question 3).
     /// </summary>
@@ -751,6 +788,17 @@ public sealed class ToastTests
         await using Scene scene = await Scene.StartAsync();
 
         _ = Assert.Throws<InvalidOperationException>(() => Toasts.Use());
+    }
+
+    // The test clock, whose timers fire early by a given time at their first due time, as the system's timer can.
+    private sealed class EarlyTime(TestTime time, TimeSpan early) : TimeProvider
+    {
+        public override long TimestampFrequency => time.TimestampFrequency;
+
+        public override long GetTimestamp() => time.GetTimestamp();
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period) =>
+            time.CreateTimer(callback, state, dueTime > early ? dueTime - early : dueTime, period);
     }
 
     private sealed class Scene : IAsyncDisposable

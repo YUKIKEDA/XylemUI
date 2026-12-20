@@ -218,8 +218,8 @@ public sealed class SampleSpeechTests
         int deleted = keys.Add("enter");
 
         // One toast shows at a time, and one without an action stays for the OS's message duration (5 s by default): Deleted waits
-        // behind Copied and Not sent, and shows about 5 s after its Enter. On the CI runner it missed a wait of 2.5 s, then twice a
-        // wait of 6 s (PRs #1403 and #1471); 9 s leaves 4 s.
+        // behind Copied and Not sent, and shows about 5 s after its Enter; 9 s leaves 4 s. The misses of 6 s and 9 s on the CI
+        // runner were Not sent's timer firing early, which the toast did not set again (PR #1472).
         int deletedEnd = keys.Add("wait:9000");
         int undo = keys.Add("f6");
         _ = keys.Add("wait:400");
