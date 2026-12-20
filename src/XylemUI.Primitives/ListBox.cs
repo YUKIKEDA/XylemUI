@@ -372,6 +372,9 @@ public static partial class Primitive
 
         // A row's accessibility information, one of three the roles keep: the list writes the place and the count in the set, from the
         // rows' indices, and the list with groups those in the group, from its functions (VirtualOptions.AccessiblePlace).
+        // A made row's selection changed, or the row went (not selected): a column view's selected row owns the next column's items.
+        protected virtual void RowSelectionChanged(NodeHandle node, bool selected) { }
+
         protected virtual AccessibilityInfo RowInfo(TKey k, bool selected) =>
             _mode == SelectionMode.None ? Roles.ListItem
             : selected ? Roles.SelectedListBoxItem
@@ -413,6 +416,7 @@ public static partial class Primitive
                 bool on = isSelected.Get();
                 _tree.SetPseudoState(node, PseudoState.Selected, on);
                 _tree.SetPartAccessibility(node, RowInfo(row.Key, on));
+                RowSelectionChanged(node, on);
             });
             _tree.SetTabStop(node, TakesTab && _hasStop && Keys.Equals(_stop, row.Key));
             ShowContainerStop();
@@ -430,6 +434,7 @@ public static partial class Primitive
                 }
 
                 _ = _rowAt.Remove(node);
+                RowSelectionChanged(node, selected: false);
                 if (_pending == row)
                 {
                     _pending = null;

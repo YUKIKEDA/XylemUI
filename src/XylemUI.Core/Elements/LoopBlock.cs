@@ -155,6 +155,10 @@ internal sealed class LoopBlock : IVirtualHost
     public bool InRange(NodeHandle row, out int index) => IndexOf(row, out index);
 
     /// <inheritdoc/>
+    /// <remarks>A list that loops lays out every row it makes, so it keeps none outside its range.</remarks>
+    public bool Keeps(NodeHandle row) => false;
+
+    /// <inheritdoc/>
     public void Measured(int index, float extent)
     {
         // The first row laid out gives every row its length.
