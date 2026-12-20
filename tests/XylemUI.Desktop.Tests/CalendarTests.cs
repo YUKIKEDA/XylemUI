@@ -17,19 +17,20 @@ public sealed class CalendarTests
 
     /// <summary>
     /// The month view shows six weeks from the locale's first weekday, the days of the months around as disabled cells that take no
-    /// focus; assistive technology reads a grid named by the month, a polite live region, rows of cells, the weekdays' wide names as
-    /// heads, and each day's number before its whole date, with today's name after it.
+    /// focus; assistive technology reads a grid named by the month, a polite live region, its heads and cells right under it with no
+    /// row between, the weekdays' wide names as heads, and each day's number before its whole date, with today's name after it.
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - A calendar of one day, none chosen, in January 2000 ("en": the weeks start on Sunday).
     ///
     /// Steps:
-    /// - Read the grid's role, name, live setting, and rows; the heads' roles and names; the cells of 1999-12-26, 2000-01-01, and
-    ///   2000-02-05.
+    /// - Read the grid's role, name, live setting, and number of children; the heads' roles and names; the cells of 1999-12-26,
+    ///   2000-01-01, and 2000-02-05.
     ///
     /// Expected:
-    /// - A grid "January 2000", polite, of 7 rows; 7 column heads, "Sunday" first; 42 cells from 1999-12-26 to 2000-02-05; the
+    /// - A grid "January 2000", polite, of 49 children (the 7 heads and the 42 cells, design §13.1, "Calendar", a11y); 7 column
+    ///   heads, "Sunday" first; 42 cells from 1999-12-26 to 2000-02-05; the
     ///   first and the last disabled and not focusable; 2000-01-01 named "1, Saturday, January 1, 2000, Today", enabled and
     ///   focusable.
     /// </remarks>
@@ -47,13 +48,108 @@ public sealed class CalendarTests
         AccessibilityNodeInfo today = scene.App.AccessibilityOf(scene.Day(Today));
         AccessibilityNodeInfo last = scene.App.AccessibilityOf(scene.Day(new DateOnly(2000, 2, 5)));
 
-        Assert.Equal((SemanticsRole.Grid, "January 2000", SemanticsLive.Polite, 7), (grid.Role, grid.Name, grid.Live, grid.ChildCount));
+        Assert.Equal((SemanticsRole.Grid, "January 2000", SemanticsLive.Polite, 49), (grid.Role, grid.Name, grid.Live, grid.ChildCount));
         Assert.Equal(7, heads.Count);
         Assert.Equal("Sunday", scene.App.AccessibilityOf(heads[0]).Name);
         Assert.Equal(42, cells.Count);
         Assert.Equal((true, false), (first.IsDisabled, first.IsFocusable));
         Assert.Equal((true, false), (last.IsDisabled, last.IsFocusable));
         Assert.Equal(("1, Saturday, January 1, 2000, Today", false, true), (today.Name, today.IsDisabled, today.IsFocusable));
+    }
+
+    /// <summary>
+    /// The month, the year, and the decade view put no row between a grid and its cells (design §13.1, "Calendar", a11y; Issue
+    /// #1459): the heads and the cells stand right under the grid in their order, keep their names, and take the focus as before.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A calendar in January 2000 with ShowWeekNumbers and Monday as the first weekday, so that the month's grid has a row head
+    ///   before each week.
+    ///
+    /// Steps:
+    /// - Month view: read the role and the name of each child of the grid in the accessibility tree and look for a node of the role
+    ///   Row; focus 2000-01-15 and press Down; read the focused cell's parent in the accessibility tree.
+    /// - Press Control and Up for the year view, then again for the decade view; in each, read the period grid's children and look
+    ///   for a Row; press Down and read the focused cell's parent.
+    ///
+    /// Expected:
+    /// - Month view: no Row; 56 children, the column heads "Week" and "Monday" to "Sunday", then for each of the 6 weeks its row
+    ///   head, named by the locale's week, and its 7 day cells from 1999-12-27 on, each named by its day's number and its whole date,
+    ///   today's with "Today" after it; after Down, 2000-01-22 has the focus and its parent is the grid.
+    /// - Year view: no Row; 12 cells "January 2000" to "December 2000"; after Down from January, "May 2000" has the focus, a child
+    ///   of the grid.
+    /// - Decade view: no Row; 12 cells "1999" to "2010"; after Down from 2000, "2004" has the focus, a child of the grid.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Grids_PutNoRowBetweenTheGridAndItsCells()
+    {
+        var options = new CalendarOptions { ShowWeekNumbers = true, FirstDayOfWeek = DayOfWeek.Monday };
+        await using Scene scene = await Scene.StartAsync(() => Calendar(options: options));
+
+        Element grid = scene.Grid();
+        (SemanticsRole, string?)[] month = Children(grid);
+        Assert.Empty(scene.App.FindByRole(SemanticsRole.Row));
+        var expected = new List<(SemanticsRole, string?)> { (SemanticsRole.ColumnHeader, "Week") };
+        expected.AddRange(Enumerable.Range(0, 7).Select(d => (SemanticsRole.ColumnHeader, (string?)((DayOfWeek)((d + 1) % 7)).ToString())));
+        for (int week = 0; week < 6; week++)
+        {
+            DateOnly monday = new DateOnly(1999, 12, 27).AddDays(week * 7);
+            DateOnly sunday = monday.AddDays(6);
+            string number = CldrLocales.En.WeekOfYear(sunday, out _).ToString(CultureInfo.InvariantCulture);
+            expected.Add((SemanticsRole.RowHeader, number));
+            for (int day = 0; day < 7; day++)
+            {
+                DateOnly date = monday.AddDays(day);
+                expected.Add((SemanticsRole.GridCell, DayName(date)));
+            }
+        }
+
+        Assert.Equal(expected, month);
+        _ = scene.App.Focus(scene.Day(new DateOnly(2000, 1, 15)));
+        _ = scene.App.Keyboard.Press(Key.Down);
+        Assert.Equal((new DateOnly(2000, 1, 22), grid.Node), (scene.FocusedDate(), FocusedParent()));
+
+        _ = scene.App.Keyboard.Press(Key.Up, KeyModifiers.Control);
+        _ = scene.App.PumpAndSettle();
+        Element periods = scene.PeriodGrid();
+        (SemanticsRole, string?)[] year = Children(periods);
+        Assert.Empty(scene.App.FindByRole(SemanticsRole.Row));
+        string[] months = [.. Enumerable.Range(1, 12).Select(m => new DateOnly(2000, m, 1).ToString("MMMM yyyy", CultureInfo.InvariantCulture))];
+        Assert.Equal([.. months.Select(m => (SemanticsRole.GridCell, (string?)m))], year);
+        _ = scene.App.Focus(scene.App.FindByRole(SemanticsRole.GridCell, "January 2000")[0]);
+        _ = scene.App.Keyboard.Press(Key.Down);
+        Assert.Equal(("May 2000", periods.Node), (scene.FocusedName(), FocusedParent()));
+
+        _ = scene.App.Keyboard.Press(Key.Up, KeyModifiers.Control);
+        _ = scene.App.PumpAndSettle();
+        (SemanticsRole, string?)[] decade = Children(periods);
+        Assert.Empty(scene.App.FindByRole(SemanticsRole.Row));
+        Assert.Equal(
+            [.. Enumerable.Range(1999, 12).Select(y => (SemanticsRole.GridCell, (string?)y.ToString(CultureInfo.InvariantCulture)))],
+            decade
+        );
+        _ = scene.App.Focus(scene.App.FindByRole(SemanticsRole.GridCell, "2000")[0]);
+        _ = scene.App.Keyboard.Press(Key.Down);
+        Assert.Equal(("2004", periods.Node), (scene.FocusedName(), FocusedParent()));
+
+        // The role and the name of each child of a node in the accessibility tree, in order.
+        (SemanticsRole, string?)[] Children(Element parent) =>
+            [
+                .. scene
+                    .App.AccessibilityTree()
+                    .Find(parent.Node)!
+                    .Children.Select(c => (c.Role, scene.App.AccessibilityOf(new Element(scene.App.Tree, c.Node)).Name)),
+            ];
+
+        // The node of the focused cell's parent in the accessibility tree.
+        NodeHandle FocusedParent() => scene.App.AccessibilityTree().Find(scene.App.Tree.Focus.Focused)!.Parent!.Node;
+
+        static string DayName(DateOnly date) =>
+            date.Day.ToString(CultureInfo.InvariantCulture)
+            + ", "
+            + date.ToString("dddd, MMMM d, yyyy", CultureInfo.InvariantCulture)
+            + (date == Today ? ", Today" : string.Empty);
     }
 
     /// <summary>
