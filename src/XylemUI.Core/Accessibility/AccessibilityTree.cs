@@ -2971,7 +2971,8 @@ internal sealed class AccessibilityTree(UiTree tree)
 
         NodeHandle owner = owned.Read;
         SemanticsRole role = RoleOf(owner, folding: false);
-        if (role == SemanticsRole.None || HasNoChildren(role) || !Shown(node, node, follow: false))
+        AccessibilityStates states = _nodes.TryGetValue(owner, out AccessibilityNode? made) ? made.States : AccessibilityStates.None;
+        if (role == SemanticsRole.None || HasNoChildren(role, states) || !Shown(node, node, follow: false))
         {
             return default;
         }
