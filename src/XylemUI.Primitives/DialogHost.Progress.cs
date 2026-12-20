@@ -10,8 +10,9 @@ public sealed partial class DialogHost
     /// task ends (design §13.1, "The status and notification group", "The progress dialog"). The dialog opens at once, with no wait
     /// before it, and is modal while the work runs. The work reports a value from 0 to 1, or <see langword="null"/> for
     /// indeterminate, on any thread; the progress shows the last one, and is indeterminate until the first. The cancel button, and
-    /// Esc, cancel the work's token and disable the button; the dialog stays open until the work ends. A press on the backdrop does
-    /// not close it. When the owner's scope is disposed, the dialog goes and the token is cancelled.
+    /// Esc, cancel the work's token and disable the button; the dialog stays open until the work ends. Neither a press on the backdrop
+    /// nor Esc with the focus outside the dialog closes it. When the owner's scope is disposed, the dialog goes and the token is
+    /// cancelled. The progress's look is the provided presenter's <see cref="DialogPresenter.Progress"/>.
     /// </summary>
     /// <param name="title">The title, which names the dialog.</param>
     /// <param name="work">The work: it takes what reports its progress and the token the cancel button cancels, and returns its
@@ -68,12 +69,13 @@ public sealed partial class DialogHost
             var request = new DialogRequest<bool>(title, buttons)
             {
                 Message = options?.Message,
-                Content = () => Primitive.Progress(_value),
+                Content = () =>
+                    Primitive.Progress(_value, DialogPresenter.Current.Use().Progress is { } look ? new ProgressOptions { Indicator = look } : null),
                 Dialog = options?.Dialog,
             };
 
             // The cancel button and Esc cancel the work and keep the dialog open; the dialog closes only when the work ends.
-            Task<bool> dialog = host.Show(request, Cancel, _close.Token, keepsBackdrop: true);
+            Task<bool> dialog = host.Show(request, Cancel, _close.Token, keepsOpen: true);
 
             Task task;
             try
@@ -85,11 +87,15 @@ public sealed partial class DialogHost
                 task = Task.FromException(exception);
             }
 
-            // The dialog gone before the work ends, as when its owner's scope is disposed, cancels the work.
-            if (await Task.WhenAny(task, dialog).ConfigureAwait(true) != task)
-            {
-                CancelWork();
-            }
+            // The dialog gone before the work ends, as when its owner's scope is disposed, cancels the work, on the UI thread: the
+            // continuation is posted to its context when the dialog ends, with no hop through the thread pool (Task.WhenAny's).
+            _ = dialog.ContinueWith(
+                static (_, state) => ((ProgressRun)state!).CancelWork(),
+                this,
+                CancellationToken.None,
+                TaskContinuationOptions.None,
+                TaskScheduler.FromCurrentSynchronizationContext()
+            );
 
             try
             {
@@ -105,9 +111,16 @@ public sealed partial class DialogHost
                 _ended = true;
             }
 
-            _close.Cancel();
-            _ = await dialog.ConfigureAwait(true);
-            Dispose();
+            try
+            {
+                _close.Cancel();
+                _ = await dialog.ConfigureAwait(true);
+            }
+            finally
+            {
+                Dispose();
+            }
+
             await task.ConfigureAwait(true);
         }
 

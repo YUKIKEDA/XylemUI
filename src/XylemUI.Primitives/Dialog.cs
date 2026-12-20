@@ -129,6 +129,8 @@ public static partial class Primitive
     /// <param name="options">Gives the dialog's options: read when the block is made, for how it closes, and each time it opens.</param>
     /// <param name="ofWindow">Whether the anchor is the window's root (<see cref="PopupOptions.OfWindow"/>).</param>
     /// <param name="side">The edge a drawer's surface sits at (<see cref="Drawer"/>); <see langword="null"/> centers a dialog's.</param>
+    /// <param name="keepsOpen">Whether the dialog stays open at a press on its backdrop and at Core's Esc whatever its options and its
+    /// cancel button say (<see cref="PopupBlock.KeepsOpen"/>): the progress dialog's, which closes only when its work ends.</param>
     /// <returns>The popup's block.</returns>
     internal static PopupBlock OpenDialog(
         UiTree tree,
@@ -137,7 +139,8 @@ public static partial class Primitive
         Func<Element> content,
         Func<DialogOptions> options,
         bool ofWindow,
-        DrawerSide? side = null
+        DrawerSide? side = null,
+        bool keepsOpen = false
     )
     {
         // The strings of the window's locale, read where the dialog is declared (design §2.13).
@@ -154,7 +157,7 @@ public static partial class Primitive
             tree,
             anchor,
             isOpen,
-            () => Backdrop(tree, isOpen, content, options(), strings, side, out made),
+            () => Backdrop(tree, isOpen, content, options(), strings, side, keepsOpen, out made),
             popup,
             _ => made?.FocusFirst()
         );
@@ -170,6 +173,7 @@ public static partial class Primitive
         DialogOptions dialog,
         IReadOnlySignal<PrimitiveStrings> strings,
         DrawerSide? side,
+        bool keepsOpen,
         out DialogRoot made
     )
     {
@@ -237,7 +241,7 @@ public static partial class Primitive
         // Outside the surface is the backdrop, where the window's title bar still works (design §6.0.2, "モーダルのポップアップ").
         PopupBlock block = PopupBlock.Building!;
         block.Surface = surface.Node;
-        block.KeepsOpen = root.CancelDisabled;
+        block.KeepsOpen = keepsOpen ? static () => true : root.CancelDisabled;
         if (dialog.Motion is { } motion)
         {
             block.Animate(surface.Node, motion);

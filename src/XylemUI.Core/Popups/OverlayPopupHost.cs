@@ -538,9 +538,9 @@ internal sealed class OverlayPopupHost(UiTree tree) : IPopupHost
             return true;
         }
 
-        // A dialog whose cancel button is disabled stays open, as at a press on its backdrop: its row takes Esc while the focus is in
-        // it, and this takes it while the focus is nowhere, as after the focused cancel button was disabled (design §13.1, "The dialog
-        // and flyout group").
+        // A dialog whose cancel button is disabled, or a progress dialog while its work runs, stays open, as at a press on its
+        // backdrop: its row takes Esc while the focus is in it, and this takes it while the focus is not, as after the focused cancel
+        // button was disabled (design §13.1, "The dialog and flyout group").
         if (front.Block.KeepsOpen?.Invoke() == true)
         {
             return true;
