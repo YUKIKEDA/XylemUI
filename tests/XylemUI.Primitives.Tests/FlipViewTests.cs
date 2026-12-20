@@ -351,6 +351,84 @@ public sealed class FlipViewTests
         Assert.Equal("p0", scene.Current.Peek());
     }
 
+    /// <summary>
+    /// The frames of the keys, the wheel, and the spring of a release allocate nothing once warm, when they make no page: the two
+    /// pages are both made at either page, so the moves between them make none (a frame that makes a page costs what the list's page
+    /// costs, docs/benchmarks/b4j-flipview.md).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The items p0 and p1 (the cache extent of 250 holds both at either page), the buttons shown by the mouse over the flip view,
+    ///   the focus on p0.
+    ///
+    /// Steps:
+    /// - Measure 100 runs of: Right, 3 frames, Left, 3 frames. Then 100 runs of: 300 ms, a horizontal wheel's notch to the right,
+    ///   3 frames, 300 ms, a notch to the left, 3 frames. Then 100 runs of: a touch's slow drag of 30 to the left from page 0 and
+    ///   its release, which springs back to the page, and 60 frames.
+    ///
+    /// Expected:
+    /// - No allocation in any of the three; each run ends on p0.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task KeyWheelAndSpringFrames_DoNotAllocate()
+    {
+        await using Scene scene = await Scene.StartAsync(buttons: true, count: 2);
+        Rect view = scene.App.Frames.WindowBox(scene.View.Node);
+        int x = (int)(view.X + 150);
+        int y = (int)(view.Y + 100);
+        scene.App.Pointer.Move(x, y);
+        _ = scene.App.Focus(new Element(scene.App.Tree, scene.Page("p0")));
+        _ = scene.App.PumpAndSettle();
+
+        void Frames(int count)
+        {
+            for (int i = 0; i < count; i++)
+            {
+                scene.App.Pump(TimeSpan.FromMilliseconds(16));
+            }
+        }
+
+        void Keys(int i)
+        {
+            _ = scene.App.Keyboard.Press(Key.Right);
+            Frames(3);
+            _ = scene.App.Keyboard.Press(Key.Left);
+            Frames(3);
+        }
+
+        void Wheels(int i)
+        {
+            scene.App.Pump(TimeSpan.FromMilliseconds(300));
+            scene.Wheel(new Vector2(120, 0));
+            Frames(3);
+            scene.App.Pump(TimeSpan.FromMilliseconds(300));
+            scene.Wheel(new Vector2(-120, 0));
+            Frames(3);
+        }
+
+        void Spring(int i)
+        {
+            scene.Touch(PointerInputKind.Down, x, y);
+            for (int step = 1; step <= 3; step++)
+            {
+                scene.App.Pump(TimeSpan.FromMilliseconds(200));
+                scene.Touch(PointerInputKind.Move, x - (step * 10), y);
+            }
+
+            scene.Touch(PointerInputKind.Up, x - 30, y);
+            Frames(60);
+        }
+
+        _ = PerformanceAssert.DoesNotAllocate(100, Keys);
+        string keys = scene.Current.Peek();
+        _ = PerformanceAssert.DoesNotAllocate(100, Wheels);
+        string wheels = scene.Current.Peek();
+        _ = PerformanceAssert.DoesNotAllocate(100, Spring);
+
+        Assert.Equal(("p0", "p0", "p0", 0f), (keys, wheels, scene.Current.Peek(), scene.Offset));
+    }
+
     private sealed class Scene : IAsyncDisposable
     {
         private readonly Dictionary<string, NodeHandle> _pages = [];
@@ -373,10 +451,11 @@ public sealed class FlipViewTests
 
         public float Offset => App.Tree.ScrollOffsetOf(View.Node).X;
 
-        public static async Task<Scene> StartAsync(string current = "p0", bool buttons = false, Func<string, string>? textOf = null)
+        public static async Task<Scene> StartAsync(string current = "p0", bool buttons = false, Func<string, string>? textOf = null, int count = 10)
         {
             var scene = new Scene();
             scene.Current.Set(current);
+            scene.Items.Set([.. Enumerable.Range(0, count).Select(static i => $"p{i}")]);
             scene.App = await HeadlessApp.StartAsync(() =>
             {
                 scene.Before = Box().Width(50).Height(20).Focusable();

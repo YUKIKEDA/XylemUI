@@ -80,6 +80,71 @@ public sealed class VirtualFillTests(UiThreadFixture ui)
             Assert.Equal(1_000, scene.Offset.X);
         });
 
+    /// <summary>
+    /// A move by index while a fling runs, in a list that does not snap, ends the fling: the inertia does not carry the position on
+    /// from where the move put it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A horizontal list of 10 rows 40 wide that does not snap, drawn once.
+    ///
+    /// Steps:
+    /// - A touch moves 150 to the left in 10 steps of 16 ms and is released, which flings; after 2 frames, move to index 2 at the
+    ///   start; run frames until none is asked for.
+    ///
+    /// Expected:
+    /// - Just before the move the position changed since the release; after the move and the frames it is 80.
+    /// </remarks>
+    [Fact]
+    public void MoveByIndex_DuringAFling_EndsTheFling() =>
+        ui.Invoke(() =>
+        {
+            using var scene = new Scene(new VirtualOptions { FixedExtent = 40, CacheExtent = 0 }, snap: false);
+
+            scene.Swipe(190, 10, -15, 16);
+            float released = scene.Offset.X;
+            scene.Frames(2);
+            float running = scene.Offset.X;
+            scene.List.ScrollToIndex(2, ScrollAlign.Top);
+            scene.Settle();
+
+            Assert.NotEqual(released, running);
+            Assert.Equal(80, scene.Offset.X);
+        });
+
+    /// <summary>
+    /// A move by index while a fling runs ends it in a list whose rows loop too, the list a date or a time picker's columns are made
+    /// of, whose arrows move by index: the fling's end centers the middle row, which the move put there already.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A horizontal list of 10 rows 40 wide that loops, drawn once.
+    ///
+    /// Steps:
+    /// - A touch moves 150 to the left in 10 steps of 16 ms and is released, which flings; after 2 frames, move to index 25 at the
+    ///   center and read the position; run frames until none is asked for.
+    ///
+    /// Expected:
+    /// - Just before the move the position changed since the release; the position after the frames is the one the move gave.
+    /// </remarks>
+    [Fact]
+    public void MoveByIndex_DuringAFlingOfALoop_EndsTheFling() =>
+        ui.Invoke(() =>
+        {
+            using var scene = new Scene(new VirtualOptions { FixedExtent = 40, Loop = true }, snap: false);
+
+            scene.Swipe(190, 10, -15, 16);
+            float released = scene.Offset.X;
+            scene.Frames(2);
+            float running = scene.Offset.X;
+            scene.List.ScrollToIndex(25, ScrollAlign.Center);
+            float moved = scene.Offset.X;
+            scene.Settle();
+
+            Assert.NotEqual(released, running);
+            Assert.Equal(moved, scene.Offset.X);
+        });
+
     private sealed class Scene : IDisposable
     {
         private static readonly Color Gray = Color.FromRgb(0x808080);
@@ -90,7 +155,7 @@ public sealed class VirtualFillTests(UiThreadFixture ui)
         private readonly NodeHandle _root;
         private Element _box;
 
-        public Scene()
+        public Scene(VirtualOptions? options = null, bool snap = true)
         {
             _root = Tree.CreateNode(new LayoutStyle());
             FrameRunner = new WindowFrames(Tree, _root, Target, _atlas, Scheduler, Gray, time: Time);
@@ -102,7 +167,7 @@ public sealed class VirtualFillTests(UiThreadFixture ui)
             {
                 _scope = Scope.Create(() =>
                 {
-                    _box = Box()
+                    Element box = Box()
                         .Overflow(Overflow.Scroll, Overflow.Visible)
                         .Width(200)
                         .Height(100)
@@ -117,9 +182,9 @@ public sealed class VirtualFillTests(UiThreadFixture ui)
                                 return row;
                             },
                             List,
-                            new VirtualOptions { FillsViewport = true, CacheExtent = 0 }
-                        )
-                        .ScrollSnap();
+                            options ?? new VirtualOptions { FillsViewport = true, CacheExtent = 0 }
+                        );
+                    _box = snap ? box.ScrollSnap() : box;
                     Tree.AppendChild(_root, Column(_box).Node);
                 });
             }
