@@ -835,7 +835,7 @@ public sealed class SampleSpeechTests
         int reports = keys.Add("down");
         int song = keys.Add("down");
 
-        SpeechLog log = NvdaRun.Run("Table", keys.Text);
+        SpeechLog log = NvdaRun.Run("Table", "ja", keys.Text);
 
         log.AssertSaid(header, "テーブル");
         log.AssertSaid(header, "Name データ項目");
@@ -883,7 +883,7 @@ public sealed class SampleSpeechTests
         int decades = keys.Add("ctrl+up");
         _ = keys.Add("wait:400");
 
-        SpeechLog log = NvdaRun.Run("Calendar", keys.Text);
+        SpeechLog log = NvdaRun.Run("Calendar", "ja", keys.Text);
 
         log.AssertSaid(grid, $"{today.Year}年{today.Month}月 データグリッド");
         log.AssertSaid(grid, $"{today.Day}日、{JapaneseDate(today)}、今日 データ項目");
