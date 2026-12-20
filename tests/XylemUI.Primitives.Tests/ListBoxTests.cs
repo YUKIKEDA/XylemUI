@@ -490,8 +490,9 @@ public sealed partial class ListBoxTests
     /// - Read the roles and states of each list and of its rows i0 and i1, the pseudo-state of the rows, and the orientation.
     ///
     /// Expected:
-    /// - Extended: ListBox, Multiselectable, Vertical; i1 ListBoxItem Selected with the pseudo-state, i0 neither. Single with SelectionRequired: no state.
-    ///   None: List; ListItem.
+    /// - Extended: ListBox, Multiselectable, Vertical; i1 ListBoxItem Selectable and Selected with the pseudo-state, i0 Selectable and
+    ///   neither. Single with SelectionRequired: no state. None: List; ListItem with no state, not Selectable (design §4.4.1, "The
+    ///   state that can be selected").
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -507,8 +508,8 @@ public sealed partial class ListBoxTests
             Assert.True(list.States.HasFlag(SemanticsStates.Multiselectable));
             Assert.Equal(SemanticsOrientation.Vertical, list.Orientation);
             Assert.Equal(SemanticsRole.ListBoxItem, selected.Role);
-            Assert.True(selected.States.HasFlag(SemanticsStates.Selected));
-            Assert.False(other.States.HasFlag(SemanticsStates.Selected));
+            Assert.Equal(SemanticsStates.Selectable | SemanticsStates.Selected, selected.States);
+            Assert.Equal(SemanticsStates.Selectable, other.States);
             Assert.NotEqual(PseudoState.None, scene.App.Tree.Nodes.GetRef(scene.Row("i1").Node).Pseudo & PseudoState.Selected);
             Assert.Equal(PseudoState.None, scene.App.Tree.Nodes.GetRef(scene.Row("i0").Node).Pseudo & PseudoState.Selected);
         }
@@ -527,7 +528,10 @@ public sealed partial class ListBoxTests
         await using (Scene scene = await Scene.StartAsync(SelectionMode.None, focusFirst: false))
         {
             Assert.Equal(SemanticsRole.List, scene.App.AccessibilityOf(scene.Box).Role);
-            Assert.Equal(SemanticsRole.ListItem, scene.App.AccessibilityOf(scene.Row("i0")).Role);
+            Assert.Equal(
+                (SemanticsRole.ListItem, SemanticsStates.None),
+                (scene.App.AccessibilityOf(scene.Row("i0")).Role, scene.App.AccessibilityOf(scene.Row("i0")).States)
+            );
         }
     }
 

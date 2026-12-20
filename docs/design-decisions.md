@@ -3631,3 +3631,15 @@ Reason:
 Rejected:
   - Windows で AccessKit の UIA の要素をすべて COM で包み、選択の入れ物の IsRequiredForForm だけを false に書き換える（WinUI と同じ値になるが、ナビゲーションが返す要素も包むので、UIA の呼び出しごとに中継が 1 段増え、包むオブジェクトの割り当ても出る。案 B）
   - AccessKit が 2 つを分けるまで `Required` を付けたままにする（それまで支援技術の利用者が、どのタブの帯でも「必須」と誤って聞く。案 C）
+
+## 選択できる状態（Issue #1473）
+
+Decision（2026-12-20 にオーナーが推奨の「『選べる』状態を足す」を選んで決定。記録は [Issue #1473 のコメント 7881522345](https://github.com/YUKIKEDA/XylemUI/issues/1473#issuecomment-7881522345)）:
+  公開の `SemanticsStates.Selectable` を足す。部品が選択のモードから付け、Windows は `Selectable` か `Selected` を持つ節にだけ選択の値を書く（設計書 §4.4.1「選択できる状態」）。
+
+Reason:
+  選べない一覧（OverflowList、モードが None の ListBox とツリー）の項目にも選択の値の false が書かれ、NVDA が「選択なし」と読んでいた。WinUI はモードが None なら SelectionItem を出さない（microsoft-ui-xaml `3f2cbed` の `ListViewBase_Partial_Selection.cpp` 599〜607 行目、`SelectorItemAutomationPeer_Partial.cpp` 76〜94 行目）。Fluent v9 も選択のモードがある時だけ `aria-selected` を書く（fluentui `f9720c3` の `react-list/library/src/components/ListItem/useListItem.tsx` 163・262〜265 行目）。
+
+Rejected:
+  - 役だけで決める（ListItem には選択の値を書かない）。NavigationView の項目は選べるのに役が ListItem なので選択の値が消え、モードが None のツリーは TreeItem のままなので「選択なし」が残る
+  - 役で決める今の形のまま（Avalonia 12 の `ListItemAutomationPeer.cs` 8〜16 行目と同じく、いつも SelectionItem を出す）。選べない項目が「選択なし」と読まれ続ける

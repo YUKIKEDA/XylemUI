@@ -161,12 +161,16 @@ public static partial class Primitive
         // The box of the rows has no role: the table's root is the table, which holds the header and the rows.
         protected override AccessibilityInfo ListInfo() => NoInfo;
 
-        // A row is a row of the table, selected or not, with the name the options give it from its item when they give one; the
-        // virtualized list writes its index.
-        protected override AccessibilityInfo RowInfo(TKey k, bool selected) =>
-            _namedOf.TryGetValue(k, out NamedRow? named) && named.InfoOf(selected) is { } info ? info
-            : selected ? SelectedRowInfo
-            : Roles.Row;
+        // A row is a row of the table, selected or not when the table selects, with no selected state when it selects nothing, and
+        // with the name the options give it from its item when they give one; the virtualized list writes its index.
+        protected override AccessibilityInfo RowInfo(TKey k, bool selected)
+        {
+            AccessibilityInfo info =
+                Mode == SelectionMode.None ? Roles.Row
+                : selected ? SelectedRowInfo
+                : SelectableRowInfo;
+            return _namedOf.TryGetValue(k, out NamedRow? named) && named.InfoOf(info) is { } withName ? withName : info;
+        }
 
         // A row holds the cells of the columns' range, which it tells apart by the columns' keys. Its name, when nothing else names
         // it (TableOptions.RowName, then the app's), joins its cells' names in their order with the separator of the window's
@@ -258,9 +262,16 @@ public static partial class Primitive
 
         private static readonly AccessibilityInfo NoInfo = new();
 
-        private static readonly AccessibilityInfo SelectedRowInfo = new() { Role = SemanticsRole.Row, States = SemanticsStates.Selected };
+        private static readonly AccessibilityInfo SelectableRowInfo = new() { Role = SemanticsRole.Row, States = SemanticsStates.Selectable };
 
-        // The name TableOptions.RowName gives a made row, and the row's information with it, made again only when the name changes.
+        private static readonly AccessibilityInfo SelectedRowInfo = new()
+        {
+            Role = SemanticsRole.Row,
+            States = SemanticsStates.Selectable | SemanticsStates.Selected,
+        };
+
+        // The name TableOptions.RowName gives a made row, and the row's information with it, selected and not, made again only when
+        // the name changes: a row's information without it is one of the three above, and the one when it is not selected stays.
         private sealed class NamedRow(Computed<string?> name)
         {
             private string? _named;
@@ -268,7 +279,7 @@ public static partial class Primitive
             private AccessibilityInfo? _selected;
 
             // The row's information with its name; null when the function gives none, for the name the cells' names make.
-            public AccessibilityInfo? InfoOf(bool selected)
+            public AccessibilityInfo? InfoOf(AccessibilityInfo info)
             {
                 string? now = name.Get();
                 if (string.IsNullOrEmpty(now))
@@ -281,7 +292,7 @@ public static partial class Primitive
                     (_named, _plain, _selected) = (now, null, null);
                 }
 
-                return selected ? _selected ??= SelectedRowInfo with { Name = now } : _plain ??= Roles.Row with { Name = now };
+                return ReferenceEquals(info, SelectedRowInfo) ? _selected ??= info with { Name = now } : _plain ??= info with { Name = now };
             }
         }
     }

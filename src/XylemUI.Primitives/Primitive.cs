@@ -240,12 +240,13 @@ internal static class Roles
     /// <summary>
     /// Gets the information of a choice of a select, and of a row of a list box that is not selected.
     /// </summary>
-    public static AccessibilityInfo ListBoxItem { get; } = new() { Role = SemanticsRole.ListBoxItem };
+    public static AccessibilityInfo ListBoxItem { get; } = new() { Role = SemanticsRole.ListBoxItem, States = SemanticsStates.Selectable };
 
     /// <summary>
     /// Gets the information of the choice a select shows, and of a selected row of a list box.
     /// </summary>
-    public static AccessibilityInfo SelectedListBoxItem { get; } = new() { Role = SemanticsRole.ListBoxItem, States = SemanticsStates.Selected };
+    public static AccessibilityInfo SelectedListBoxItem { get; } =
+        new() { Role = SemanticsRole.ListBoxItem, States = SemanticsStates.Selectable | SemanticsStates.Selected };
 
     /// <summary>
     /// Gets the information of a tree that selects one node or none (design §13.1, "Tree").
@@ -263,7 +264,8 @@ internal static class Roles
     public static AccessibilityInfo Group { get; } = new() { Role = SemanticsRole.Group };
 
     /// <summary>
-    /// Gets the information of an item of a list that selects nothing (design §13.1, "The list and data group").
+    /// Gets the information of an item of a list that selects nothing (design §13.1, "The list and data group"): it is not
+    /// <see cref="SemanticsStates.Selectable"/>, so it has no selected state.
     /// </summary>
     public static AccessibilityInfo ListItem { get; } = new() { Role = SemanticsRole.ListItem };
 

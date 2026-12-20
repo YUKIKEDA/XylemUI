@@ -688,7 +688,7 @@ public static partial class Primitive
                 {
                     Role = SemanticsRole.GridCell,
                     Name = name,
-                    States = state.IsSelected ? SemanticsStates.Selected : SemanticsStates.None,
+                    States = state.IsSelected ? SemanticsStates.Selectable | SemanticsStates.Selected : SemanticsStates.Selectable,
                     Live = SemanticsLive.Off,
                 }
             );
@@ -835,7 +835,7 @@ public static partial class Primitive
                 {
                     Role = SemanticsRole.GridCell,
                     Name = Format(locale, view == CalendarView.Year ? "yMMMM" : "y", first),
-                    States = state.IsSelected ? SemanticsStates.Selected : SemanticsStates.None,
+                    States = state.IsSelected ? SemanticsStates.Selectable | SemanticsStates.Selected : SemanticsStates.Selectable,
                     Live = SemanticsLive.Off,
                 }
             );
