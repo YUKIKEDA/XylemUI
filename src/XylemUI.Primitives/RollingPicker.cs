@@ -343,9 +343,10 @@ public static partial class Primitive
                 {
                     Role = SemanticsRole.ListBoxItem,
                     Name = labels[i],
+                    States = SemanticsStates.Selectable,
                     PositionInSet = i + 1,
                 };
-                _chosen[i] = _plain[i] with { States = SemanticsStates.Selected };
+                _chosen[i] = _plain[i] with { States = SemanticsStates.Selectable | SemanticsStates.Selected };
             }
         }
 

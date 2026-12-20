@@ -41,7 +41,7 @@ public sealed partial class UiaTests
     /// Expected:
     /// - The Images "Mona Kane 連絡可能 アクティブ", "応答不可", and "Kat Larrson 退席中"; a Group whose elements are the Images "Mona
     ///   Kane", "Alan Turing", "Edsger Dijkstra", and "Barbara Liskov", in order, and the Button "さらに 3 人を表示" collapsed.
-    /// - Once open: the button expanded; a Window named "残りの項目" that holds a List of three ListItems, not selected, each named
+    /// - Once open: the button expanded; a Window named "残りの項目" that holds a List of three ListItems with no SelectionItem, each named
     ///   by and holding the Image of "Kat Larrson", "Ada Lovelace", and "Grace Hopper".
     /// </remarks>
     [Fact]
@@ -109,15 +109,15 @@ public sealed partial class UiaTests
                 Assert.True(list > dialog);
                 string[] items = [.. open.Skip(list + 1).Select(l => l.TrimStart())];
 
-                // A list item is given a selection state whether it can be selected or not (Win32Accessibility, WinUI's
-                // TabViewItemAutomationPeer.cpp lines 20 to 28).
+                // The overflow list selects nothing, so its items have no SelectionItem (design §4.4.1, "The state that can be
+                // selected"; Issue #1473: NVDA read each as not selected).
                 Assert.Equal(
                     [
-                        "ListItem Kat Larrson | Selected:False",
+                        "ListItem Kat Larrson",
                         "Image Kat Larrson",
-                        "ListItem Ada Lovelace | Selected:False",
+                        "ListItem Ada Lovelace",
                         "Image Ada Lovelace",
-                        "ListItem Grace Hopper | Selected:False",
+                        "ListItem Grace Hopper",
                         "Image Grace Hopper",
                     ],
                     items.Take(6)

@@ -390,8 +390,16 @@ public sealed class TabStripTests
         string[] after = [Read("b"), Read("d")];
 
         Assert.Equal((SemanticsRole.Tab, SemanticsStates.None, SemanticsOrientation.Vertical), (list.Role, list.States, list.Orientation));
-        Assert.Equal(["a TabItem None 1/4 own 0", "b TabItem Selected 2/4 own 0", "c TabItem None 3/4 own 0", "d TabItem None 4/4 own 0"], before);
-        Assert.Equal(["b TabItem Selected 1/3 own 0", "d TabItem None 3/3 own 0"], after);
+        Assert.Equal(
+            [
+                "a TabItem Selectable 1/4 own 0",
+                "b TabItem Selected, Selectable 2/4 own 0",
+                "c TabItem Selectable 3/4 own 0",
+                "d TabItem Selectable 4/4 own 0",
+            ],
+            before
+        );
+        Assert.Equal(["b TabItem Selected, Selectable 1/3 own 0", "d TabItem Selectable 3/3 own 0"], after);
         Assert.All(current, static value => Assert.Equal(SemanticsCurrent.None, value));
     }
 

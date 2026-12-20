@@ -156,8 +156,12 @@ public static partial class Primitive
         // The box of the rows has no role: the table's root is the table, which holds the header and the rows.
         protected override AccessibilityInfo ListInfo() => NoInfo;
 
-        // A row is a row of the table, selected or not; the virtualized list writes its index.
-        protected override AccessibilityInfo RowInfo(TKey k, bool selected) => selected ? SelectedRowInfo : Roles.Row;
+        // A row is a row of the table, selected or not when the table selects, with no selected state when it selects nothing; the
+        // virtualized list writes its index.
+        protected override AccessibilityInfo RowInfo(TKey k, bool selected) =>
+            Mode == SelectionMode.None ? Roles.Row
+            : selected ? SelectedRowInfo
+            : SelectableRowInfo;
 
         // A row holds the cells of the columns' range, which it tells apart by the columns' keys.
         protected override Element MakeLook(IReadOnlySignal<T> item, TKey k, IReadOnlySignal<bool> isSelected) =>
@@ -228,6 +232,12 @@ public static partial class Primitive
 
         private static readonly AccessibilityInfo NoInfo = new();
 
-        private static readonly AccessibilityInfo SelectedRowInfo = new() { Role = SemanticsRole.Row, States = SemanticsStates.Selected };
+        private static readonly AccessibilityInfo SelectableRowInfo = new() { Role = SemanticsRole.Row, States = SemanticsStates.Selectable };
+
+        private static readonly AccessibilityInfo SelectedRowInfo = new()
+        {
+            Role = SemanticsRole.Row,
+            States = SemanticsStates.Selectable | SemanticsStates.Selected,
+        };
     }
 }

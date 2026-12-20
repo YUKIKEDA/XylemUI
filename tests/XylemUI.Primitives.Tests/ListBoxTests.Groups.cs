@@ -146,7 +146,7 @@ public sealed partial class ListBoxTests
         Assert.Equal((SemanticsRole.ListBoxItem, 4, 0), (third.Role, third.PositionInSet, third.SizeOfSet));
         Assert.Equal((3, 0), (twelfth.PositionInSet, twelfth.SizeOfSet));
         Assert.Equal(("g0", 10), top);
-        Assert.Equal((SemanticsStates.Selected, 4, 0), (selected.States, selected.PositionInSet, selected.SizeOfSet));
+        Assert.Equal((SemanticsStates.Selectable | SemanticsStates.Selected, 4, 0), (selected.States, selected.PositionInSet, selected.SizeOfSet));
         Assert.Equal((SemanticsRole.Group, null, true, 10), (unmade.Role, unmade.Name, unmade.ChildKey is not null, unmade.SizeOfSet));
         Assert.Equal((SemanticsRole.Group, "g4", 10), (next.Role, next.Name, next.SizeOfSet));
     }
@@ -335,8 +335,8 @@ public sealed partial class ListBoxTests
         AccessibilityNode group = tree.Find(scene.Row("i2999").Node)!.Parent!;
         AccessibilityNode list = tree.Find(scene.Box.Node)!;
 
-        Assert.Equal((SemanticsStates.Selected, 1_500, 0), (last.States, last.PositionInSet, last.SizeOfSet));
-        Assert.Equal((SemanticsStates.None, 1_499, 0), (before.States, before.PositionInSet, before.SizeOfSet));
+        Assert.Equal((SemanticsStates.Selectable | SemanticsStates.Selected, 1_500, 0), (last.States, last.PositionInSet, last.SizeOfSet));
+        Assert.Equal((SemanticsStates.Selectable, 1_499, 0), (before.States, before.PositionInSet, before.SizeOfSet));
         Assert.Equal((SemanticsRole.Group, 1_500), (group.Role, group.SizeOfSet));
         Assert.Equal(-1, list.SizeOfSet);
     }

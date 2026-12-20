@@ -490,8 +490,8 @@ public sealed class TreeTests
     ///
     /// Expected:
     /// - Tree, multiselectable, 3 roots, a and b and c in its outline. a: level 1, place 1, open, 3 children (a1 a2 a3 in its outline).
-    ///   a1: level 2, place 1, open, 2 children (a1x a1y). a1y: level 3, place 2, selected. a2 (no children): level 2, place 2, no
-    ///   open state. b: level 1, place 2, closed, no count (its children are not shown). c: level 1, place 3, no open state.
+    ///   a1: level 2, place 1, open, 2 children (a1x a1y). a1y: level 3, place 2, selectable and selected. a2 (no children): level 2,
+    ///   place 2, selectable, no open state. b: level 1, place 2, closed, no count (its children are not shown). c: level 1, place 3, no open state.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -521,8 +521,11 @@ public sealed class TreeTests
         Assert.Equal(["a1", "a2", "a3"], a.Outline.Select(scene.NameOf));
         Assert.Equal(["a1x", "a1y"], a1.Outline.Select(scene.NameOf));
         Assert.Equal((2, 1, 2, (bool?)true), (a1Info.Level, a1Info.PositionInSet, a1.SizeOfSet, a1Info.IsExpanded));
-        Assert.Equal((3, 2, SemanticsStates.Selected, (bool?)null), (a1y.Level, a1y.PositionInSet, a1y.States, a1y.IsExpanded));
-        Assert.Equal((2, 2, SemanticsStates.None, (bool?)null), (a2.Level, a2.PositionInSet, a2.States, a2.IsExpanded));
+        Assert.Equal(
+            (3, 2, SemanticsStates.Selectable | SemanticsStates.Selected, (bool?)null),
+            (a1y.Level, a1y.PositionInSet, a1y.States, a1y.IsExpanded)
+        );
+        Assert.Equal((2, 2, SemanticsStates.Selectable, (bool?)null), (a2.Level, a2.PositionInSet, a2.States, a2.IsExpanded));
         Assert.Equal((1, 2, (bool?)false, -1), (b.Level, b.PositionInSet, b.IsExpanded, tree.Find(scene.Row("b").Node)!.SizeOfSet));
         Assert.Equal((1, 3, (bool?)null), (c.Level, c.PositionInSet, c.IsExpanded));
     }
@@ -570,6 +573,43 @@ public sealed class TreeTests
             AccessibilityStates.Expandable | AccessibilityStates.Expanded | AccessibilityStates.Selected,
             ancestor.States & (AccessibilityStates.Expandable | AccessibilityStates.Expanded | AccessibilityStates.Selected)
         );
+    }
+
+    /// <summary>
+    /// A tree's items can be selected, and are Selectable, only when the tree has a selection mode: the items of a tree that selects
+    /// nothing have no selected state, a made row and an ancestor written from its text alike (design §4.4.1, "The state that can be
+    /// selected"; WinUI's ListViewBase_Partial_Selection.cpp lines 599 to 607).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A single tree, then a tree that selects nothing, each with b (30 children) and its first child b0 (30 children) open.
+    ///
+    /// Steps:
+    /// - Read row a's states; scroll to 400 (b's row is far above the rows made); read the first outline node's states.
+    ///
+    /// Expected:
+    /// - Single: a Selectable; b's node Selectable. None: neither has Selectable or Selected.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Accessibility_ItemsAreSelectable_OnlyWhenTheTreeSelects()
+    {
+        var read = new List<(SemanticsStates Row, AccessibilityStates Ancestor)>();
+        foreach (SelectionMode mode in new[] { SelectionMode.Single, SelectionMode.None })
+        {
+            await using Scene scene = await Scene.StartAsync(
+                mode,
+                open: ["b", "b0"],
+                focusFirst: false,
+                more: [("b0", [.. Enumerable.Range(0, 30).Select(i => $"b0-{i}")])]
+            );
+            SemanticsStates row = scene.App.AccessibilityOf(scene.Row("a")).States;
+            scene.ScrollTo(400);
+            AccessibilityNode ancestor = scene.App.AccessibilityTree().Find(scene.Box.Node)!.Outline[0];
+            read.Add((row, ancestor.States & (AccessibilityStates.Selectable | AccessibilityStates.Selected)));
+        }
+
+        Assert.Equal([(SemanticsStates.Selectable, AccessibilityStates.Selectable), (SemanticsStates.None, AccessibilityStates.None)], read);
     }
 
     /// <summary>
