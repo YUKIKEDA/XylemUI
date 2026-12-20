@@ -210,10 +210,29 @@ public static class PrimitiveKeyBindings
     public const string SplitterContext = "Splitter";
 
     /// <summary>
+    /// The name a number box adds to its field's <see cref="TextFieldContext"/>, whose keys move the value (design §13.1,
+    /// "NumberBox", "キー").
+    /// </summary>
+    public const string NumberBoxContext = "NumberBox";
+
+    /// <summary>
+    /// The name a password field adds to its field's <see cref="TextFieldContext"/>, whose key shows the text (design §13.1,
+    /// "パスワードの欄").
+    /// </summary>
+    public const string PasswordFieldContext = "PasswordField";
+
+    /// <summary>
     /// The context of a navigation view's list of items: the main list, the list at the pane's foot, and the list of a flyout of
     /// children (design §13.1, "The navigation group", "Keys").
     /// </summary>
     public const string NavigationViewContext = "NavigationView";
+
+    /// <summary>
+    /// The context of an overflow list's list of items
+    /// (<see cref="Primitive.OverflowList(Element, Signal{bool}, Func{Element}, OverflowListOptions?)"/>; design §13.1, "そのほかの組",
+    /// "「+N」の一覧").
+    /// </summary>
+    public const string OverflowListContext = "OverflowList";
 
     /// <summary>
     /// Adds the default rows of the parts.
@@ -223,6 +242,8 @@ public static class PrimitiveKeyBindings
     {
         ArgumentNullException.ThrowIfNull(keymap);
         AddTextField(keymap);
+        AddNumberBox(keymap);
+        _ = keymap.Bind("alt-f8", new PasswordFieldActions.ToggleReveal(), PasswordFieldContext);
         _ = keymap.Bind("ctrl-a", new TextActions.SelectAll(), SelectionAreaContext);
         _ = keymap.Bind("ctrl-insert", new TextActions.Copy(), SelectionAreaContext);
         _ = keymap.Bind("ctrl-c", new TextActions.Copy(), SelectionAreaContext);
@@ -275,6 +296,19 @@ public static class PrimitiveKeyBindings
         AddSplitter(keymap);
         AddPageStack(keymap);
         AddNavigationView(keymap);
+        AddOverflowList(keymap);
+    }
+
+    // The items of an overflow list (design §13.1, "そのほかの組", "「+N」の一覧"; Issue #1462): up and down move the focus and stop
+    // at the ends, as WinUI's ListView does (ListViewBase_Partial_Interaction.cpp lines 809 to 820 and 3385 to 3389), and Home and
+    // End go to the ends.
+    private static void AddOverflowList(Keymap keymap)
+    {
+        const string List = OverflowListContext;
+        _ = keymap.Bind("up", new OverflowListActions.FocusPrevious(), List);
+        _ = keymap.Bind("down", new OverflowListActions.FocusNext(), List);
+        _ = keymap.Bind("home", new OverflowListActions.FocusFirst(), List);
+        _ = keymap.Bind("end", new OverflowListActions.FocusLast(), List);
     }
 
     // The rows of a navigation view's list (design §13.1, "The navigation group", "Keys"): up and down move the focus alone and stop
@@ -588,6 +622,25 @@ public static class PrimitiveKeyBindings
         _ = keymap.Bind("right", new CommandBarActions.Next(), CommandBarContext);
         _ = keymap.Bind("up", new CommandBarActions.Previous(), VerticalCommandBarContext);
         _ = keymap.Bind("down", new CommandBarActions.Next(), VerticalCommandBarContext);
+    }
+
+    // The rows of a number box's field (design §13.1, "NumberBox", the table of the keys), after the field's, so that they win over
+    // its rows of the same keys: the arrows and the page keys move the value whatever the modifiers (PR #1212's question 12), Home
+    // and End with no Shift go to an end there is (or on to the field's rows), and Esc puts the value's text back.
+    private static void AddNumberBox(Keymap keymap)
+    {
+        const string Box = NumberBoxContext;
+        foreach (string modifiers in (string[])[string.Empty, "shift-", "ctrl-", "alt-", "ctrl-shift-", "alt-shift-", "ctrl-alt-", "ctrl-alt-shift-"])
+        {
+            _ = keymap.Bind(modifiers + "up", new SliderActions.Increase(), Box);
+            _ = keymap.Bind(modifiers + "down", new SliderActions.Decrease(), Box);
+            _ = keymap.Bind(modifiers + "pageup", new SliderActions.IncreaseLarge(), Box);
+            _ = keymap.Bind(modifiers + "pagedown", new SliderActions.DecreaseLarge(), Box);
+        }
+
+        _ = keymap.Bind("home", new SliderActions.ToMinimum(), Box);
+        _ = keymap.Bind("end", new SliderActions.ToMaximum(), Box);
+        _ = keymap.Bind("escape", new NumberBoxActions.Revert(), Box);
     }
 
     // The rows of design §7's table for the text field (design §4.9, the table of the field's keys).
