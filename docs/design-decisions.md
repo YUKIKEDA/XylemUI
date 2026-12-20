@@ -1910,7 +1910,7 @@ Rejected:
 ## 日付と時刻の部品（行 B12）
 
 Decision（Grill の 13 巡目、Issue #931）:
-  値の型は、日付が `DateOnly`、時刻が `TimeOnly`、日付と時刻の欄が `Kind` の `Unspecified` な `DateTime`（壁時計の時刻）、範囲が `DateRange`（両端を含む）である。月の格子は常に 6 週を出す。Calendar は月・年・10 年の 3 つの表示と、1 日・範囲・飛び飛びの複数の日・なしの選択のモードを持つ。格子の矢印はフォーカスだけを動かし、a11y は役 Grid・Row・GridCell・ColumnHeader で出す。DatePicker と TimePicker はポップアップの中の回る列にし、書式は行 LC2 のスケルトンで書く。打った日付は Enter とフォーカスが離れた時に解析し、解けない日・範囲の外の日・使えない日を Invalid にする。
+  値の型は、日付が `DateOnly`、時刻が `TimeOnly`、日付と時刻の欄が `Kind` の `Unspecified` な `DateTime`（壁時計の時刻）、範囲が `DateRange`（両端を含む）である。月の格子は常に 6 週を出す。Calendar は月・年・10 年の 3 つの表示と、1 日・範囲・飛び飛びの複数の日・なしの選択のモードを持つ。格子の矢印はフォーカスだけを動かし、a11y は役 Grid・GridCell・ColumnHeader で出す（週の行の役 Row は、下の Issue #1459 の決定で外した）。DatePicker と TimePicker はポップアップの中の回る列にし、書式は行 LC2 のスケルトンで書く。打った日付は Enter とフォーカスが離れた時に解析し、解けない日・範囲の外の日・使えない日を Invalid にする。
 
 Decision（行 B12 の Grill の 1 巡目、Issue #1002）:
   Calendar は選択のモードごとの関数の組（`Calendar(Signal<DateOnly?>)`・`Calendar(Signal<DateRange?>)`・`Calendar(Signal<IReadOnlySet<DateOnly>>)`・`Calendar()`）にする。CalendarDatePicker を開くと格子にフォーカスを移し、Esc で欄に戻す。最小と最大の既定は今日の ±100 年で、使えない日は述語で受ける。誤りは 4 つの種類の列挙で出し、範囲の外の文は読んだ日を 4 桁の年で入れる。暦はグレゴリオ暦だけにする（設計書 §13.1「日付と時刻の組」）。
@@ -1964,6 +1964,15 @@ Rejected:
   - カレンダーで始まりの日を押して終わりを待つ間も、終わりの欄に始まりの日を出す（始まりだけを打って開いた道と見え方が違い、Flutter 3.47.8 は始まりを押すと終わりを null にする、`material/date_picker.dart` 2087〜2100 行目。2026-12-13 にオーナーが「待つ間は空、閉じたら書く」に決めた、[Issue #1002 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1002#issuecomment-7668805612)）
   - 終わりを待つ間も、Esc で閉じた後も、終わりの欄を空にする（値は `DateRange(d, d)` なのに欄が空になり、次にフォーカスが出た時の読みで終わりの欄が Invalid になる。同じ決定）
   - Fluent の Calendar で、選んだ日を押した時に押した見た目（`colorBrandBackgroundInvertedPressed`）を出す（選んだ日の押下も働くので受けたことは見えるが、Fluent v9 は選んだ日の `:hover`・hover の印・pressed の印を `colorBrandBackgroundInvertedSelected` のままにする、fluentui `1f59fc2` の `useCalendarDayGridStyles.styles.ts` 119〜126 行目。2026-12-13 にオーナーが (a) の「Fluent v9 に合わせる」に決めた、[PR #1359 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1359#issuecomment-7669518637)）
+
+Decision（Issue #1459 の問い 1。オーナーが推奨の (a) を選んだ。https://github.com/YUKIKEDA/XylemUI/issues/1459#issuecomment-7870379305 ）:
+  月・年・10 年の 3 つの格子で、行を a11y の木に出さない（役 None）。見出しとセルは格子の直下に並ぶ（設計書 §13.1「Calendar」の a11y）。
+
+Reason:
+  名前の無い役 Row は UIA の名前の無い DataItem になり、NVDA が週を移るたびに読んだ。WinUI 3f2cbed9・Flutter 3.47.8・Avalonia 12.1.4 のカレンダーはどれも行の節を持たない。同梱の AccessKit には Grid・GridItem・Table のパターンが無く、行を外しても UIA に出ている位置の情報は減らない。
+
+Rejected:
+  - 週の行に名前（週の番号や「n 週目」）を付けて Row のまま出す（比べ先に例が無く、週を移るたびに日の前に行の名前が読まれる。同じ決定の案 (b)）
 
 ---
 

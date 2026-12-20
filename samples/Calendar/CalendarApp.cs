@@ -13,6 +13,12 @@ namespace Calendar;
 public static class CalendarApp
 {
     /// <summary>
+    /// Gets the options of the sample's window: its title and size, and the locales it supports, English and Japanese. Without a
+    /// supported locale the window formats dates with CLDR's root tables, which name the months M01 to M12 (design §4.11, "表の無い時").
+    /// </summary>
+    public static WindowOptions Options { get; } = new("Calendar", 980, 760) { SupportedLocales = [CldrLocales.En, CldrLocales.Ja] };
+
+    /// <summary>
     /// Makes the root: the line of the values, a calendar of one day with week numbers, a calendar of a range of two months whose
     /// Sundays are disabled, and a calendar of days apart.
     /// </summary>
