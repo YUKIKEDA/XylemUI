@@ -85,6 +85,11 @@ public static class PrimitiveKeyBindings
     public const string VerticalCommandBarContext = "VerticalCommandBar";
 
     /// <summary>
+    /// The context of a command bar flyout's content, which holds its bar and the list of its secondary items.
+    /// </summary>
+    public const string CommandBarFlyoutContext = "CommandBarFlyout";
+
+    /// <summary>
     /// The context of a slider's node.
     /// </summary>
     public const string SliderContext = "Slider";
@@ -641,6 +646,8 @@ public static class PrimitiveKeyBindings
         _ = keymap.Bind("right", new CommandBarActions.Next(), CommandBarContext);
         _ = keymap.Bind("up", new CommandBarActions.Previous(), VerticalCommandBarContext);
         _ = keymap.Bind("down", new CommandBarActions.Next(), VerticalCommandBarContext);
+        _ = keymap.Bind("up", new CommandBarFlyoutActions.Previous(), CommandBarFlyoutContext);
+        _ = keymap.Bind("down", new CommandBarFlyoutActions.Next(), CommandBarFlyoutContext);
     }
 
     // The rows of a number box's field (design §13.1, "NumberBox", the table of the keys), after the field's, so that they win over

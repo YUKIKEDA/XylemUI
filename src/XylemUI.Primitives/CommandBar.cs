@@ -86,6 +86,20 @@ public static partial class Primitive
         CommandBarDress? dress
     )
     {
+        IReadOnlyList<CommandBarItem> second = CheckCommandBarItems(primary, secondary);
+        CommandBarOptions settings = options ?? new CommandBarOptions();
+        if ((uint)settings.From > (uint)OverflowFrom.Start)
+        {
+            throw new ArgumentOutOfRangeException(nameof(options), settings.From, "The end is a value of OverflowFrom.");
+        }
+
+        RequireScope(nameof(CommandBar));
+        return new CommandBarState(primary, second, settings, dress).Build();
+    }
+
+    // Checks the items of a command bar or a command bar flyout; returns the secondary ones, none for null.
+    private static IReadOnlyList<CommandBarItem> CheckCommandBarItems(IReadOnlyList<CommandBarItem> primary, IReadOnlyList<CommandBarItem>? secondary)
+    {
         ArgumentNullException.ThrowIfNull(primary);
         IReadOnlyList<CommandBarItem> second = secondary ?? [];
         for (int i = 0; i < primary.Count; i++)
@@ -104,14 +118,7 @@ public static partial class Primitive
             }
         }
 
-        CommandBarOptions settings = options ?? new CommandBarOptions();
-        if ((uint)settings.From > (uint)OverflowFrom.Start)
-        {
-            throw new ArgumentOutOfRangeException(nameof(options), settings.From, "The end is a value of OverflowFrom.");
-        }
-
-        RequireScope(nameof(CommandBar));
-        return new CommandBarState(primary, second, settings, dress).Build();
+        return second;
     }
 
     // The look of an item when the options give none: the icon, when it has one, and the label, in a row.
@@ -147,14 +154,18 @@ public static partial class Primitive
         return false;
     }
 
-    // One command bar: its nodes, the stops of its arrows, the node its actions start from, and its "More" menu.
-    private sealed class CommandBarState
+    // One command bar: its nodes, the stops of its arrows, the node its actions start from, and its "More" menu; or the bar and the
+    // list of one opening of a command bar flyout (CommandBarFlyout.cs).
+    private sealed partial class CommandBarState
     {
         private readonly IReadOnlyList<CommandBarItem> _primary;
         private readonly IReadOnlyList<CommandBarItem> _secondary;
         private readonly CommandBarOptions _options;
         private readonly CommandBarDress? _dress;
         private readonly OverflowItemState[] _hidden;
+
+        // The parts of a command bar flyout's opening; null for a command bar.
+        private readonly FlyoutParts? _flyout;
 
         // The buttons and the toggles of the bar, in its order, and the "More" button last: the stops of the arrows.
         private readonly List<NodeHandle> _stops = [];
@@ -179,18 +190,30 @@ public static partial class Primitive
             IReadOnlyList<CommandBarItem> primary,
             IReadOnlyList<CommandBarItem> secondary,
             CommandBarOptions options,
-            CommandBarDress? dress
+            CommandBarDress? dress,
+            FlyoutParts? flyout = null
         )
         {
-            (_primary, _secondary, _options, _dress) = (primary, secondary, options, dress);
-            _hidden = new OverflowItemState[primary.Count];
+            (_primary, _secondary, _options, _dress, _flyout) = (primary, secondary, options, dress, flyout);
+            _hidden = flyout is null ? new OverflowItemState[primary.Count] : [];
         }
+
+        // Where a button of the bar is made.
+        private CommandBarPlace BarPlace => _flyout is null ? CommandBarPlace.Bar : CommandBarPlace.FlyoutBar;
 
         public Element Build()
         {
             // The tree first: the items that name an action read their context while they are made.
             _tree = UiTree.Current
                 ?? throw new InvalidOperationException("CommandBar is made while a window's root function runs; no tree is current.");
+
+            // A flyout's items start their actions from the node focused when it opens, which a standard flyout takes the focus from
+            // only once its content is made; the items read it while they are made.
+            if (_flyout is not null)
+            {
+                _context = _tree.Focus.Focused;
+            }
+
             var children = new Element[_primary.Count + 1];
             for (int i = 0; i < _primary.Count; i++)
             {
@@ -203,11 +226,16 @@ public static partial class Primitive
                     CommandBarContent content => Box(content.Content()),
                     _ => throw new ArgumentException("The item is not one of the four kinds of CommandBarItem.", nameof(item)),
                 };
-                _hidden[i] = new OverflowItemState();
-                node = node.OverflowPriority(item.OverflowPriority).OverflowItem(_hidden[i]);
-                if (item.OverflowKeep is { } keep)
+
+                // A flyout's bar shows every primary item (design §13.1, "CommandBarFlyout", "Items").
+                if (_flyout is null)
                 {
-                    node = node.OverflowKeep(keep);
+                    _hidden[i] = new OverflowItemState();
+                    node = node.OverflowPriority(item.OverflowPriority).OverflowItem(_hidden[i]);
+                    if (item.OverflowKeep is { } keep)
+                    {
+                        node = node.OverflowKeep(keep);
+                    }
                 }
 
                 if (item is not (CommandBarSeparator or CommandBarContent))
@@ -218,19 +246,31 @@ public static partial class Primitive
                 children[i] = node;
             }
 
+            if (_flyout is not null)
+            {
+                children[^1] = FlyoutMoreButton();
+                return FlyoutContent(Row(children));
+            }
+
             children[^1] = MoreButton();
             Element bar = (_options.Vertical ? Column(children) : Row(children)).OverflowItems(new OverflowState(), _options.From);
             _bar = bar.Node;
             _tree.SetPartAccessibility(_bar, _options.Vertical ? Roles.VerticalToolbar : Roles.HorizontalToolbar);
-            _ = Effect.Create(ShowStops);
+            _ = Effect.Create(() => ShowStops(_stops, _lastFocused));
             return bar.PartKeyContext(_options.Vertical ? PrimitiveKeyBindings.VerticalCommandBarContext : PrimitiveKeyBindings.CommandBarContext)
                 .OnActionsOf<CommandBarAction>(Act)
                 .On(FocusEventKind.FocusIn, EventPhase.Bubble, FocusIn);
         }
 
-        // The node an item's action starts from: the focused node, or, while the focus is in the bar, the node it came from.
+        // The node an item's action starts from: the focused node, or, while the focus is in the bar, the node it came from; in a
+        // flyout, the node the focus was on when it opened.
         private NodeHandle Context()
         {
+            if (_flyout is not null)
+            {
+                return _tree.Nodes.IsAlive(_context) ? _context : _tree.Focus.NoFocusTarget;
+            }
+
             NodeHandle focused = _tree.Focus.Focused;
             if (!_tree.Nodes.IsAlive(focused) || !IsWithin(_tree, focused, _bar))
             {
@@ -243,7 +283,7 @@ public static partial class Primitive
         // A button of the bar: it takes the focus from the keys only, and runs or dispatches on a click.
         private Element BarButton(CommandBarButton item)
         {
-            _look = (_options.Button ?? PlainLook)(new CommandBarView(CommandBarPlace.Bar, item.Label, item.Icon, null, null));
+            _look = (_options.Button ?? PlainLook)(new CommandBarView(BarPlace, item.Label, item.Icon, null, null));
             Element button = Box(_look);
             UiTree tree = button.Tree!;
             if (item.Action is { } action)
@@ -269,7 +309,7 @@ public static partial class Primitive
         // A toggle of the bar: a click turns its value over or dispatches its action; it has the checked pseudo-state while on.
         private Element BarToggle(CommandBarToggle item)
         {
-            var view = new CommandBarView(CommandBarPlace.Bar, item.Label, item.Icon, null, item.IsChecked);
+            var view = new CommandBarView(BarPlace, item.Label, item.Icon, null, item.IsChecked);
             _look = (_options.Button ?? PlainLook)(view);
             Element button = Box(_look);
             UiTree tree = button.Tree!;
@@ -323,10 +363,14 @@ public static partial class Primitive
 
         private Element BarSeparator()
         {
-            Element separator = _options.Separator?.Invoke(CommandBarPlace.Bar) ?? Box();
+            Element separator = _options.Separator?.Invoke(BarPlace) ?? Box();
             UiTree tree = separator.TreeOrThrow();
             tree.SetPartAccessibility(separator.Node, Roles.Separator);
-            tree.SetOverflowSeparator(separator.Node);
+            if (_flyout is null)
+            {
+                tree.SetOverflowSeparator(separator.Node);
+            }
+
             return separator;
         }
 
@@ -566,25 +610,25 @@ public static partial class Primitive
             _context = previous;
         }
 
-        // The stop Tab reaches: the one focused last while it is shown and enabled; else the first such. It runs again when the nodes
-        // that can take the focus change, the bar's hidden items among them.
-        private void ShowStops()
+        // The stop Tab reaches among some stops: the one focused last while it is shown and enabled; else the first such. It runs
+        // again when the nodes that can take the focus change, the bar's hidden items among them.
+        private void ShowStops(List<NodeHandle> stops, Signal<int> lastFocused)
         {
-            int last = _lastFocused.Get();
+            int last = lastFocused.Get();
             UiTree tree = _tree;
             tree.Actions.TrackOrder();
-            int stop = last >= 0 && IsStop(_stops[last]) ? last : -1;
-            for (int i = 0; stop < 0 && i < _stops.Count; i++)
+            int stop = last >= 0 && IsStop(stops[last]) ? last : -1;
+            for (int i = 0; stop < 0 && i < stops.Count; i++)
             {
-                if (IsStop(_stops[i]))
+                if (IsStop(stops[i]))
                 {
                     stop = i;
                 }
             }
 
-            for (int i = 0; i < _stops.Count; i++)
+            for (int i = 0; i < stops.Count; i++)
             {
-                tree.SetTabStop(_stops[i], i == stop || stop < 0);
+                tree.SetTabStop(stops[i], i == stop || stop < 0);
             }
         }
 
@@ -602,6 +646,23 @@ public static partial class Primitive
 
             int count = _stops.Count;
             int by = e.Action.Forward ? 1 : -1;
+
+            // A flyout's bar stops at its ends: its up and down arrows go round through the bar and the list (design §13.1,
+            // "CommandBarFlyout", "Keys"; WinUI's CommandBarFlyoutCommandBar.cpp line 1219).
+            if (_flyout is not null)
+            {
+                for (int next = at + by; next >= 0 && next < count; next += by)
+                {
+                    if (_tree.Focus.CanFocus(_stops[next]))
+                    {
+                        _ = _tree.Focus.Focus(_stops[next]);
+                        return;
+                    }
+                }
+
+                return;
+            }
+
             for (int step = 1; step < count; step++)
             {
                 NodeHandle next = _stops[(((at + (by * step)) % count) + count) % count];
@@ -620,7 +681,7 @@ public static partial class Primitive
             public bool Unavailable()
             {
                 NodeHandle start = bar.Context();
-                bar._tree.Actions.TrackAvailability(start, atFocus: true);
+                bar._tree.Actions.TrackAvailability(start, atFocus: bar._flyout is null);
                 return !bar._tree.Actions.IsAvailable(start, action);
             }
 
