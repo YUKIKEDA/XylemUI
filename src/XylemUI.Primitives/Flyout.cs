@@ -130,8 +130,17 @@ public static partial class Primitive
     /// <param name="content">The flyout's content, made each time it opens.</param>
     /// <param name="options">Where the flyout goes and how it moves.</param>
     /// <param name="owner">What made the popup (<see cref="PopupBlock.Owner"/>); <see langword="null"/> for none.</param>
+    /// <param name="focus">Focuses a node of a standard flyout's content once it opens and returns whether it did; when it did not, or
+    /// for <see langword="null"/>, the first node of the content that takes the focus takes it, as a flyout's does.</param>
     /// <returns>The same node, for the next call of the chain.</returns>
-    internal static Element OwnedFlyout(Element anchor, Signal<bool> isOpen, Func<Element> content, FlyoutOptions? options, object? owner)
+    internal static Element OwnedFlyout(
+        Element anchor,
+        Signal<bool> isOpen,
+        Func<Element> content,
+        FlyoutOptions? options,
+        object? owner,
+        Func<bool>? focus = null
+    )
     {
         ArgumentNullException.ThrowIfNull(isOpen);
         ArgumentNullException.ThrowIfNull(content);
@@ -141,7 +150,7 @@ public static partial class Primitive
         NodeHandle namedBy = flyout.NamedBy.IsNone ? anchor.Node : flyout.NamedBy;
         if (flyout.ShowMode == FlyoutShowMode.Standard)
         {
-            _ = OpenFlyout(tree, anchor.Node, namedBy, isOpen, content, flyout.Placement, flyout.Motion, owner: owner);
+            _ = OpenFlyout(tree, anchor.Node, namedBy, isOpen, content, flyout.Placement, flyout.Motion, owner: owner, focus: focus);
             return anchor;
         }
 
@@ -245,7 +254,8 @@ public static partial class Primitive
     // no press on, Popup.cs line 101). Esc closes it whatever its row holds, as the table of "Closing" says. With no title and no
     // name in namedBy, the box is named by the label's string of the window's locale, the primitives' "Dialog" when there is no
     // label; the dress, when given, takes the box once it is made, for a theme's look (an overflow list's surface); the owner marks
-    // the popup as a primitive's own (a command bar flyout's, as a menu's).
+    // the popup as a primitive's own (a command bar flyout's, as a menu's); focus, when given, picks the node a standard flyout
+    // focuses first.
     private static PopupBlock OpenFlyout(
         UiTree tree,
         NodeHandle anchor,
@@ -257,7 +267,8 @@ public static partial class Primitive
         bool transient = false,
         Func<PrimitiveStrings, string>? label = null,
         Action<Element>? dress = null,
-        object? owner = null
+        object? owner = null,
+        Func<bool>? focus = null
     )
     {
         // The strings of the window's locale, read where the flyout is declared (design §2.13).
@@ -300,9 +311,18 @@ public static partial class Primitive
                 return surface;
             },
             popup,
-            transient ? null : _ => made?.FocusFirst(surfaceLast: true),
+            transient ? null : _ => FocusOpened(made, focus),
             owner
         );
+    }
+
+    // A standard flyout's first focus: the node focus picks, else the first node of the content that takes it, else the surface.
+    private static void FocusOpened(DialogRoot? made, Func<bool>? focus)
+    {
+        if (focus?.Invoke() != true)
+        {
+            made?.FocusFirst(surfaceLast: true);
+        }
     }
 
     // Between the app's signal of a transient flyout and its popup's (design §13.1, "Flyout", PR #1137's question 1): the app's true

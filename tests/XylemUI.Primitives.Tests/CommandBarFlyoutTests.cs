@@ -79,6 +79,77 @@ public sealed class CommandBarFlyoutTests
     }
 
     /// <summary>
+    /// A standard flyout with no primary item focuses the list's first enabled item, as WinUI focuses the first secondary command
+    /// when there is no primary one; with primary items none of which is enabled, the bar's tab stop, the "More" button, takes it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - No primary item; secondary buttons "s" (disabled) and "t". Then buttons "a" and "b", both disabled; secondary button "u".
+    ///
+    /// Steps:
+    /// - Open each standard; read the focus.
+    ///
+    /// Expected:
+    /// - The first: "t" focused, the list shown. The second: "More" focused.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Open_StandardWithNoUsablePrimary_FocusesTheListOrMore()
+    {
+        await using Scene empty = await Scene.StartAsync([], [Disabled("s"), Button("t")]);
+        empty.Open();
+        (string, bool) noPrimary = (empty.FocusedName(), empty.ListShown());
+
+        await using Scene disabled = await Scene.StartAsync([Disabled("a"), Disabled("b")], [Button("u")]);
+        disabled.Open();
+
+        Assert.Equal(("t", true), noPrimary);
+        Assert.Equal("More", disabled.FocusedName());
+    }
+
+    /// <summary>
+    /// Assistive technology's Expand and Collapse on the "More" button open and close the list; a flyout that is always expanded
+    /// shows assistive technology no "More" button to collapse, and its list stays open.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Button "a"; secondary button "s"; transient. Then the same, always expanded.
+    ///
+    /// Steps:
+    /// - Open the first; Expand the "More" button through the accessibility tree and pump; read the list and its expanded state;
+    ///   Collapse it and read the same. Open the second; look for the "More" button in the accessibility tree; read the list.
+    ///
+    /// Expected:
+    /// - After Expand: the list shown, "More" expanded. After Collapse: the list hidden, "More" collapsed. The second: no node for
+    ///   "More", the list shown.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task ExpandAndCollapse_FromAssistiveTechnology_OpenAndCloseTheList()
+    {
+        await using Scene scene = await Scene.StartAsync([Button("a")], [Button("s")], FlyoutShowMode.Transient);
+        scene.Open();
+        _ = scene.App.AccessibilityOf(scene.More);
+        AccessibilityTree tree = scene.App.Tree.Accessibility;
+        tree.SetExpanded(tree.Find(scene.More.Node)!, open: true);
+        _ = scene.App.PumpAndSettle();
+        (bool, bool?) expanded = (scene.ListShown(), scene.MoreExpanded());
+        tree.SetExpanded(tree.Find(scene.More.Node)!, open: false);
+        _ = scene.App.PumpAndSettle();
+        (bool, bool?) collapsed = (scene.ListShown(), scene.MoreExpanded());
+
+        await using Scene always = await Scene.StartAsync([Button("a")], [Button("s")], alwaysExpanded: true);
+        always.Open();
+        _ = always.App.AccessibilityOf(always.Editor);
+        AccessibilityNode? alwaysMore = always.App.Tree.Accessibility.Find(always.More.Node);
+
+        Assert.Equal((true, (bool?)true), expanded);
+        Assert.Equal((false, (bool?)false), collapsed);
+        Assert.Null(alwaysMore);
+        Assert.True(always.ListShown());
+    }
+
+    /// <summary>
     /// A click on the "More" button opens the list and closes it again, keeping the focus where it was; a list closed with the focus
     /// in it gives the focus to the "More" button.
     /// </summary>

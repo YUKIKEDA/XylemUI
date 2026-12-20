@@ -87,14 +87,18 @@ public static partial class Primitive
         // An always expanded flyout opens as a standard one (WinUI's CommandBarFlyout.cpp lines 173 to 177); a standard flyout opens
         // with its list open (lines 194 to 197).
         bool standard = settings.AlwaysExpanded || settings.ShowMode == FlyoutShowMode.Standard;
-        Element Content() =>
-            new CommandBarState(
+        CommandBarState? made = null;
+        Element Content()
+        {
+            made = new CommandBarState(
                 primary,
                 second,
                 looks,
                 dress,
                 new CommandBarState.FlyoutParts(standard, settings.AlwaysExpanded, settings.List, settings.Panel)
-            ).Build();
+            );
+            return made.Build();
+        }
 
         var flyout = new FlyoutOptions
         {
@@ -105,7 +109,7 @@ public static partial class Primitive
 
         // The flyout's popup is a menu's: a chosen item of its list closes it (MenuItem's CloseMenus), as WinUI closes the flyout on
         // a click of a secondary button and a check of a secondary toggle (CommandBarFlyout.cpp lines 398 to 422).
-        return OwnedFlyout(anchor, isOpen, Content, flyout, MenuMark);
+        return OwnedFlyout(anchor, isOpen, Content, flyout, MenuMark, () => made?.FocusOpened() == true);
     }
 
     private sealed partial class CommandBarState
@@ -266,6 +270,12 @@ public static partial class Primitive
             SetExpanded(true);
             return FocusListEnd(last: false);
         }
+
+        // The first focus of a standard flyout with no primary item: the list's first item that takes it, as WinUI focuses the first
+        // secondary command when there is no primary one (CommandBarFlyoutCommandBar.cpp lines 32 to 35). With primary items, the
+        // flyout focuses the bar's tab stop: the first enabled item, or "More" when none is (WinUI's FocusCommand, lines 1380 to 1414,
+        // focuses none of them and leaves the focus to the flyout).
+        public bool FocusOpened() => _primary.Count == 0 && FocusListEnd(last: false);
 
         // Whether the list has an item that can take the focus once it is open.
         private bool HasListStop()

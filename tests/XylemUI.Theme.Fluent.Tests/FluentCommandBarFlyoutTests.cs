@@ -129,6 +129,76 @@ public sealed class FluentCommandBarFlyoutTests
         await app.MatchesGoldenAsync(golden);
     }
 
+    /// <summary>
+    /// A bar whose buttons show the icon alone leaves no node out of the tree: neither Fluent.CommandBar nor Fluent.CommandBarFlyout
+    /// with the labels collapsed makes a label it does not show, and opening the flyout builds its popup's list alone, not the
+    /// window's.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app, light: Fluent.CommandBar of "Cut" and "Copy" with icons and the labels collapsed, and a standard
+    ///   Fluent.CommandBarFlyout of the primary and secondary items of the goldens against an anchor. The flyout opened and closed
+    ///   once.
+    ///
+    /// Steps:
+    /// - Count the live nodes with no parent that are neither the window's root nor an open popup's root; read the window's list
+    ///   builds; open the flyout and pump; read the builds and count the same nodes again.
+    ///
+    /// Expected:
+    /// - No such node before or after opening; the window's list is not built again.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task IconAloneBars_LeaveNoNodeOutOfTheTree()
+    {
+        Signal<bool> open = Signal.Create(false);
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+                Column(
+                    Fluent.CommandBar(
+                        [Button("Cut", FluentIcons.Cut20Regular), Button("Copy", FluentIcons.Copy20Regular)],
+                        labelPosition: CommandBarLabelPosition.Collapsed
+                    ),
+                    Fluent.CommandBarFlyout(Box().Width(100).Height(32), open, Primary(), Secondary())
+                ),
+            Options(Light)
+        );
+        _ = app.PumpAndSettle();
+        open.Set(true);
+        _ = app.PumpAndSettle();
+        open.Set(false);
+        _ = app.PumpAndSettle();
+        int before = OutOfTheTree(app);
+        int builds = app.Frames.MainBuilds;
+
+        open.Set(true);
+        _ = app.PumpAndSettle();
+
+        Assert.Equal((0, 0, 1), (before, app.Frames.MainBuilds - builds, app.Tree.Popups.Count));
+        Assert.Equal(0, OutOfTheTree(app));
+    }
+
+    // The live nodes with no parent that are neither the window's root nor an open popup's.
+    private static int OutOfTheTree(HeadlessApp app)
+    {
+        var roots = new HashSet<NodeHandle> { app.Tree.Root };
+        foreach (PopupHandle popup in app.Tree.Popups.Opened)
+        {
+            _ = roots.Add(popup.Root);
+        }
+
+        int count = 0;
+        for (int i = 0; i < app.Tree.Nodes.SlotCount; i++)
+        {
+            if (app.Tree.Nodes.TryGetHandleAt(i, out NodeHandle node) && app.Tree.Nodes.GetRef(node).Parent.IsNone && !roots.Contains(node))
+            {
+                count++;
+            }
+        }
+
+        return count;
+    }
+
     private static CommandBarItem[] Primary() =>
         [Button("Cut", FluentIcons.Cut20Regular), Button("Copy", FluentIcons.Copy20Regular), Button("Paste", FluentIcons.ClipboardPaste20Regular)];
 
