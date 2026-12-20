@@ -35,13 +35,18 @@ public sealed partial class UiaTests
                         ? Column(Primitive.Button("Save", static () => { }).TeachingTip(open, () => Elements.Text("Body")))
                         : Column(
                             Primitive.Button("Save", static () => { }),
-                            Show(
-                                open,
-                                () =>
-                                    Box()
-                                        .Width(100)
-                                        .Height(30)
-                                        .Accessible(new AccessibilityInfo { Role = role, Name = "Probe", Live = SemanticsLive.Polite })
+                            Show(open, () =>
+                                Box()
+                                    .Width(100)
+                                    .Height(30)
+                                    .Accessible(
+                                        new AccessibilityInfo
+                                        {
+                                            Role = role,
+                                            Name = "Probe",
+                                            Live = SemanticsLive.Polite,
+                                        }
+                                    )
                             )
                         ),
                 new WindowOptions("UIA probe", 400, 300)
