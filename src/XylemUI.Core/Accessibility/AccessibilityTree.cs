@@ -42,6 +42,10 @@ internal sealed class AccessibilityTree(UiTree tree)
     private readonly List<NodeHandle> _renewed = [];
     private readonly List<AccessibilityNode> _work = [];
 
+    // The nodes whose names join their children's (AccessibilityNode.JoinsNames) that the update in progress wrote, or one of whose
+    // children it wrote: their names are joined once the children are written (JoinNames).
+    private readonly List<AccessibilityNode> _joins = [];
+
     // The parts of their children that the nodes of the work take again (row Q23): each a node of the UI tree, listed from the last
     // one of its owner (AccessibilityNode.PartHead) back. A node made again whole (AccessibilityNode.QueuedWhole) takes none.
     private readonly List<Part> _parts = [];
@@ -182,7 +186,9 @@ internal sealed class AccessibilityTree(UiTree tree)
 
         SnapshotPopupRoots();
         Root = Make(tree.Root, parent: null);
+        JoinNames();
         RefreshHolders();
+        JoinLater();
         Send();
     }
 
@@ -644,8 +650,73 @@ internal sealed class AccessibilityTree(UiTree tree)
         _work.Clear();
         LastPartsQueued = _parts.Count;
         _parts.Clear();
+        JoinNames();
         RefreshHolders();
+        JoinLater();
         Send();
+    }
+
+    // Joins the names of the children of each node queued in _joins into its name, with the node's separator, leaving out the
+    // children with no name (design §4.4.1, "A row's name"): after the work, so that every child the update made or wrote has its
+    // name. The name joined is the one there was when it is the same, so that an update that changes no name makes no string. A node
+    // renamed queues the holders of its relations before they are written (RefreshHolders), as Write does.
+    private void JoinNames()
+    {
+        foreach (AccessibilityNode node in CollectionsMarshal.AsSpan(_joins))
+        {
+            node.JoinQueued = false;
+            if (!node.JoinsNames || !_byId.ContainsKey(node.Id.Value) || tree.AccessibilityNameSeparatorOf(node.Node) is not { } separator)
+            {
+                continue;
+            }
+
+            _name.Clear();
+            foreach (AccessibilityNode child in CollectionsMarshal.AsSpan(node.Children))
+            {
+                if (child.Name is { Length: > 0 } part)
+                {
+                    if (_name.Length > 0)
+                    {
+                        _ = _name.Append(separator);
+                    }
+
+                    _ = _name.Append(part);
+                }
+            }
+
+            string? name = _name.Length == 0 ? null : Kept(_name, node.Name);
+            if (!string.Equals(node.Name, name, StringComparison.Ordinal))
+            {
+                node.Name = name;
+                QueueHolders(node.Node);
+                Changed(node);
+            }
+        }
+
+        _joins.Clear();
+    }
+
+    // A holder that RefreshHolders wrote may be a child of a node whose name joins its children's: that node is written again in the
+    // next update, as a holder renamed again after its turn is (RefreshHolders), so that a cycle of names ends.
+    private void JoinLater()
+    {
+        foreach (AccessibilityNode node in CollectionsMarshal.AsSpan(_joins))
+        {
+            node.JoinQueued = false;
+            MarkSelf(node.Node);
+        }
+
+        _joins.Clear();
+    }
+
+    // Queues a node whose name joins its children's to be joined once in this update.
+    private void QueueJoin(AccessibilityNode node)
+    {
+        if (!node.JoinQueued)
+        {
+            node.JoinQueued = true;
+            _joins.Add(node);
+        }
     }
 
     // Makes the nodes asked for by Renew again under new ids, each in its place among its parent's children, before the marks are
@@ -823,6 +894,10 @@ internal sealed class AccessibilityTree(UiTree tree)
                             if (existing.Parent is { } previous)
                             {
                                 Changed(previous);
+                                if (previous.JoinsNames)
+                                {
+                                    QueueJoin(previous);
+                                }
                             }
 
                             existing.Parent = node;
@@ -1503,6 +1578,21 @@ internal sealed class AccessibilityTree(UiTree tree)
             {
                 name = name is null ? prefix : string.Concat(prefix, " ", name);
             }
+        }
+
+        // A node given a separator and no name joins its children's names once they are written (JoinNames): until then it keeps
+        // the name it has. A node's write may change its name, so the node above that joins its children's joins them again.
+        bool joins = name is null && tree.AccessibilityNameSeparatorOf(handle) is not null;
+        node.JoinsNames = joins;
+        if (joins)
+        {
+            name = node.Name;
+            QueueJoin(node);
+        }
+
+        if (node.Parent is { JoinsNames: true } joining)
+        {
+            QueueJoin(joining);
         }
 
         string? value = info?.Value ?? source?.ValueText ?? tree.AccessibilityValueOf(handle);

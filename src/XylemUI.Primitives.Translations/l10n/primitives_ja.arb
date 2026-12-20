@@ -170,5 +170,6 @@
   "avatarGroupCountLabel": "+{count}",
   "avatarGroupCountOverLabel": "{count}+",
   "resizeColumnLabel": "列の幅を変更",
-  "fitColumnLabel": "列の幅を内容に合わせる"
+  "fitColumnLabel": "列の幅を内容に合わせる",
+  "tableCellSeparator": "、"
 }
