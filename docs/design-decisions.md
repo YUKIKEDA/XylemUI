@@ -949,8 +949,12 @@ Decision（PR #1061 の問い 1〜5、オーナーが決定。https://github.com
 Decision（PR #1061 の 2 回目の問い 1・2、オーナーが決定。https://github.com/YUKIKEDA/XylemUI/pull/1061#issuecomment-7436323946 ）:
   1 つだけ選ぶ SegmentedButton で、アプリが複数の値の集合を書いた時、選ばれた区画の押下はその区画だけの集合を書く。SplitButton と ToggleSplitButton のルートの名前は、主の部分を `LabelledBy` で指して取る。ToggleSplitButton の疑似状態 Checked は、ルートと 2 つの部分の 3 つに付ける（設計書 §13.1「ボタンの組」と「トグルの状態」）。
 
+Decision（Issue #1450、PR #1454 のオーナーの決定、https://github.com/YUKIKEDA/XylemUI/pull/1454#issuecomment-7868348619 ）:
+  ToggleSplitButton では、フォーカスを持つ親の節も中の主の部分も、トグルの状態を持つ（Fluent v8 の形、fluentui `f9720c35` の `packages/react/src/components/Button/BaseButton.tsx` 251・633 行目）。親は Toggle と ExpandCollapse の両方を出す（設計書 §13.1「SplitButton と ToggleSplitButton の a11y」）。
+
 Reason:
   動作を今受けられるかを、Flutter（`Action.isEnabled`、3.47.8 の `packages/flutter/lib/src/widgets/actions.dart` 267 行目）と Avalonia（`ICommand.CanExecute`、12.1.4 の `src/Avalonia.Controls/Button.cs` 205・371 行目が読む）は、どのパッケージの部品にも公開する。B1 の部品だけが内部の口を使うと、ほかのパッケージの部品は同じ部品を同じ費用で作れない。
+  ToggleSplitButton の親にもトグルの状態を持たせるのは、スクリーンリーダーがフォーカスのある親を読むからである。子だけが状態を持っていた時、NVDA 2026.3.2 は Space で変わった状態を読まなかった（Issue #1450）。WinUI の `ToggleSplitButtonAutomationPeer` も、フォーカスを持つ 1 つの節に Toggle と ExpandCollapse を出す（microsoft-ui-xaml `3f2cbed9` の `controls/dev/SplitButton/ToggleSplitButtonAutomationPeer.cpp` 19〜28 行目）。
 
 Rejected:
   - `OnActionsOf<T>` を内部のままにする（案 a）（ほかのパッケージの部品は動作の型ごとに `OnAction<T>` を付けるしかなく、KM2b で測った費用を払う。文字の欄 1 個の割り当てが 5.3 KB から 19.9 KB になり、メニューバーのメニューを開くフレームが約 11 µs 延びた（設計書 §7「部品のキー」、`docs/benchmarks/km2b-part-keys.md` 86 行目）。「今受けられるか」も答えられない。Grill の 7 巡目、Issue #912）
@@ -999,6 +1003,7 @@ Rejected:
   - 同じく、外側に輪郭（`outline`）を描く（外の輪郭を描かないことは PR #997 の問い 19 で決まっている。行 B1 の 5 本目の問い 8 の案 (b)、2026-12-05、https://github.com/YUKIKEDA/XylemUI/pull/1072#issuecomment-7439858559）
   - フレームの時計で動く RepeatButton を、時機を過ぎた最初のフレームで呼ぶ（早めの許しを置かない。WinUI と Avalonia の「早く呼ばない」形）（フレームの時刻は vblank の揺れで時機のわずか手前に来ることがあり、60 Hz で 33 ms の間隔が 3 フレーム後の 50 ms に揺れる。オーナーが引っかかりとして見た揺れが戻る。WinUI と Avalonia はタイマーで数えるので、この揺れを持たない。PR #1122 の問 15、2026-12-07 にオーナーが (a) に決めた。[PR #1122 のコメント 7468163567](https://github.com/YUKIKEDA/XylemUI/pull/1122#issuecomment-7468163567)）
   - 同じく、次の時機を前の時機に間隔を足して決める（`_due += interval`）（平均の速さは間隔どおりになるが、フレームが落ちた後に遅れを取り戻そうとして続けて呼ぶ。WinUI は刻みの後に SetTimer を掛け直し（microsoft-ui-xaml `63a885f` の `dxaml/xcp/dxaml/lib/TimelineTimer.cpp` 86〜107 行目）、Avalonia は `DueTimeInMs = Now + interval` とする（`src/Avalonia.Base/Threading/DispatcherTimer.cs` 288〜312 行目）。どちらも遅れを取り戻さない。同じ問 15）
+  - ToggleSplitButton を、WinUI と同じく中の主の部分を読み上げの対象から外し、1 つの節にする（WinUI の `SplitButton.xaml` 227 行目の `AccessibilityView="Raw"`）。外すと、名前を主の部分から `LabelledBy` で取る今の仕組みと、SplitButton との組み立ての対称が変わる。Fluent v8 は外側と中の両方に `aria-pressed` を付けるので、今の 2 つの節のまま親にも状態を持たせれば足りる。Issue #1450、PR #1454 のオーナーの決定、https://github.com/YUKIKEDA/XylemUI/pull/1454#issuecomment-7868348619 ）
 
 ---
 
@@ -1891,6 +1896,19 @@ Rejected:
   - 飾りを layout が文字を求めた時に計算する（文字の葉の仕組み（§2.13）を変える。問い 11）
   - `TextEditor` の参照 4 つを、設定された時だけ作る 1 つの物にまとめる（編集のたびに参照を 1 つ多くたどり、減るのは 24 B。問い 12）
   - 行の上下限を `UiTree` の横の表に置く（すべての葉が layout のたびに表を引く。問い 12）
+
+Decision（行 B9 の実装の 3 つ目の問い 1〜5、2026-12-19 にオーナーがすべて推奨のとおりに決定。Issue #1151 のコメント https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7845529503 ）:
+  `PasswordFieldOptions` は `Placeholder`・`OnSubmit`・`MaxLength` と見せるボタンの見た目の口 `RevealButton`（`Func<Element, Element>?`）を持つ（問い 1）。NumberBox の誤りの文は、読めない時が「Enter a number.」（「数値を入力してください。」）、範囲の外が `dateOutOfRangeError` と同じ並びの 3 つの文（両端、最小だけ、最大だけ）である（問い 2）。既定の書式の小数の桁は `Step` の桁で、読んだ値と動かした値をその桁に丸める（問い 3）。値が無く文字も読めない時の増減は `Min ?? 0` から動かす（問い 4）。`Wrap` で回らない時、端のボタンを Disabled にする（問い 5）。
+
+Reason:
+  Fluent v9 の SpinButton は step から precision を求めて確定と増減で丸め（`useSpinButton.tsx` 83〜85・249・255〜256 行目）、null から `min ?? 0` で始め（126〜131 行目）、端でボタンを無効にする（312〜336 行目）。WinUI も端で無効にする（`NumberBox.cpp` 680〜708 行目）。丸めないと 0.1 を足し続けた浮動小数の誤差が値に残り、既定の書式が見せる値と食い違う。`PasswordFieldOptions` を `SearchFieldOptions` と同じ形にすると、アプリが `Password` や `Trailing` を上書きして部品を壊せない。日付の「Invalid format.」は形式の誤りで、数の欄の誤りと意味が違う。
+
+Rejected:
+  - `TextFieldOptions` をそのまま渡し、`RevealButton` だけを足す（Avalonia・Flutter の形。問い 1）
+  - 読めない時に Flutter の `invalidDateFormatLabel` を使い回す（問い 2）
+  - 小数の最小だけを `Step` の桁にし、値を丸めない（WinUI の既定の formatter、`NumberBox.cpp` 105〜113 行目。問い 3）
+  - 値が無い時の増減で何もしない（WinUI の `StepValue`、`NumberBox.cpp` 599〜606 行目。問い 4）
+  - 端でもボタンを使えるままにする（問い 5）
 
 ---
 

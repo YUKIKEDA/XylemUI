@@ -44,8 +44,8 @@ public sealed unsafe partial class UiaTests
     /// Expected:
     /// - "Wrap": Button, Toggle Off, no Invoke. "Wi-Fi": Button, Toggle On. "More" and "Erase": Button, Invoke. "Help": Hyperlink,
     ///   Invoke. "Sort": Button, Collapsed, no Invoke.
-    /// - "Save": Button, Collapsed, no Invoke, with one child: Button "Save", Invoke. "Bold": Button, Collapsed, with one child:
-    ///   Button "Bold", Toggle Off, no Invoke. No element named "v" or "w".
+    /// - "Save": Button, Collapsed, no Invoke, with one child: Button "Save", Invoke. "Bold": Button, Toggle Off, Collapsed, no
+    ///   Invoke, with one child: Button "Bold", Toggle Off, no Invoke. No element named "v" or "w".
     /// - Group holding RadioButtons "Day" (not selected) and "Week" (selected), as AccessKit gives a radio button SelectionItem and
     ///   no Toggle. ToolBar holding Buttons "Left" Toggle Off and "Right" Toggle On.
     /// - "Wi-Fi" has the window's text of "Toggle Switch", and "Save" and "Bold" its text of "Split Button" (PrimitiveStrings);
@@ -93,7 +93,7 @@ public sealed unsafe partial class UiaTests
                     "Button Sort Expand:Collapsed",
                     "Button Save Expand:Collapsed",
                     "  Button Save Invoke",
-                    "Button Bold Expand:Collapsed",
+                    "Button Bold Toggle:Off Expand:Collapsed",
                     "  Button Bold Toggle:Off",
                     "Group ",
                     "  RadioButton Day Selected:False",
@@ -110,8 +110,9 @@ public sealed unsafe partial class UiaTests
 
     /// <summary>
     /// What assistive technology sends to the split buttons through UIA reaches the parts (design §13.1, "SplitButton and
-    /// ToggleSplitButton's a11y"): Invoke on the primary part runs it, Toggle on a toggle split button's primary part turns its value,
-    /// and Expand and Collapse on the parent open and close the popup; UIA then reads the new states.
+    /// ToggleSplitButton's a11y"): Invoke on the primary part runs it, Toggle on a toggle split button's primary part and on its
+    /// parent, which takes the focus, turns its value, and Expand and Collapse on the parent open and close the popup; UIA then reads
+    /// the new states.
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -119,11 +120,12 @@ public sealed unsafe partial class UiaTests
     ///   "Bold", off and closed; each popup holds a box 20 x 20.
     ///
     /// Steps (on the client's thread, running the loop until each step's change):
-    /// - Invoke the inner "Save". Toggle the inner "Bold", then read its toggle state.
+    /// - Invoke the inner "Save". Toggle the inner "Bold", then read the toggle state of the inner and the outer one. Toggle the outer
+    ///   "Bold", then read both again.
     /// - For "Save" and then "Bold": expand the outer one; read its expand state; collapse it; read its expand state.
     ///
     /// Expected:
-    /// - "Save" ran once; "Bold" is on, and UIA read it On.
+    /// - "Save" ran once; "Bold" turned on and UIA read both On; it turned off and UIA read both Off.
     /// - Each popup opened on Expand and closed on Collapse, and UIA read Expanded and then Collapsed for each.
     /// </remarks>
     [Fact]
@@ -155,7 +157,18 @@ public sealed unsafe partial class UiaTests
 
             Act(root => Pattern<InvokePattern>(Split(root, "Save").Primary, InvokePattern.Pattern).Invoke(), () => saved == 1);
             Act(root => Pattern<TogglePattern>(Split(root, "Bold").Primary, TogglePattern.Pattern).Toggle(), () => bold.Get());
-            Act(root => read.Add($"{Pattern<TogglePattern>(Split(root, "Bold").Primary, TogglePattern.Pattern).Current.ToggleState}"), () => true);
+            void ReadBold() =>
+                Act(
+                    root =>
+                        read.Add(
+                            $"{Pattern<TogglePattern>(Split(root, "Bold").Primary, TogglePattern.Pattern).Current.ToggleState} "
+                                + $"{Pattern<TogglePattern>(Split(root, "Bold").Parent, TogglePattern.Pattern).Current.ToggleState}"
+                        ),
+                    () => true
+                );
+            ReadBold();
+            Act(root => Pattern<TogglePattern>(Split(root, "Bold").Parent, TogglePattern.Pattern).Toggle(), () => !bold.Get());
+            ReadBold();
             foreach ((string name, Signal<bool> open) in new[] { ("Save", saveOpen), ("Bold", boldOpen) })
             {
                 Act(root => ExpandOf(root, name).Expand(), () => open.Get());
@@ -164,8 +177,8 @@ public sealed unsafe partial class UiaTests
                 Act(root => read.Add($"{name} {ExpandOf(root, name).Current.ExpandCollapseState}"), () => true);
             }
 
-            Assert.Equal((1, true), (saved, bold.Get()));
-            Assert.Equal(["On", "Save Expanded", "Save Collapsed", "Bold Expanded", "Bold Collapsed"], read);
+            Assert.Equal((1, false), (saved, bold.Get()));
+            Assert.Equal(["On On", "Off Off", "Save Expanded", "Save Collapsed", "Bold Expanded", "Bold Collapsed"], read);
         });
 
     /// <summary>
@@ -353,6 +366,117 @@ public sealed unsafe partial class UiaTests
 
             Assert.Equal(["focus Save as", "Save Expanded"], opened);
             Assert.Equal(["focus Save", "Save Collapsed"], closed);
+        });
+
+    /// <summary>
+    /// Space on a focused toggle split button raises the change of its toggle state on the element that has the focus, the parent,
+    /// so that a screen reader reads it, as WinUI's ToggleSplitButton raises it on its peer (design §13.1, "SplitButton and
+    /// ToggleSplitButton's a11y"; Issue #1450).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A hidden window "UIA toggle split" on WARP, active: a toggle split button "Bold", off, closed, and focused, and a button
+    ///   "Mark 0"; a UIA client listening for the toggle state of the outer "Bold" alone and for the name of the mark.
+    ///
+    /// Steps:
+    /// - Write the next mark; once the client heard the mark's new name, so that its events arrive, press and release Space; run the
+    ///   loop until the client heard the toggle state On, or the watchdog ends it.
+    ///
+    /// Expected:
+    /// - The value is on, and the client heard the outer "Bold" change to On.
+    /// </remarks>
+    [Fact]
+    public void ToggleSplitButton_Space_RaisesTheToggleStateOnTheFocusedElement() =>
+        ui.Invoke(() =>
+        {
+            var bold = Signal.Create(false);
+            var mark = Signal.Create(0);
+            Element split = default;
+            using var window = new TestWindow(
+                () =>
+                    Column(
+                        split = ToggleSplitButton("Bold", bold, Signal.Create(false), static () => Box().Width(20).Height(20)),
+                        Button(
+                            Elements.Text(
+                                (ref NodeTextWriter text) =>
+                                {
+                                    text.Write("Mark ");
+                                    text.Write(mark.Get());
+                                }
+                            ),
+                            static () => { }
+                        )
+                    ),
+                new WindowOptions("UIA toggle split", 300, 300),
+                useWarp: true
+            );
+            HWND hwnd = window.Window.Hwnd;
+            window.Input.SetActive(true);
+            Assert.True(window.Tree.Focus.Focus(split.Node));
+            RunAccessibilityStage(window);
+            _ = ReadByUia(() => AutomationElement.FromHandle((nint)hwnd).Current.Name);
+            _ = SendMessageW(hwnd, WM.WM_SETFOCUS, 0, 0);
+            SynchronizationContext loop = Win32MessageLoop.Dispatcher.SynchronizationContext;
+            var down = new KeyInput(KeyEventKind.Down, Key.Space, PhysicalKey.Space, default, KeyModifiers.None, false, TimeSpan.Zero);
+            var up = new KeyInput(KeyEventKind.Up, Key.Space, PhysicalKey.Space, default, KeyModifiers.None, false, TimeSpan.Zero);
+            object? got = ListenByUia(
+                done =>
+                {
+                    var heard = new List<string>();
+                    bool primed = false;
+                    AutomationElement root = AutomationElement.FromHandle((nint)hwnd);
+                    AutomationElement parent = Split(root, "Bold").Parent;
+                    AutomationElement marker = root.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.NameProperty, "Mark 0"))
+                        ?? throw new InvalidOperationException("UIA reads no \"Mark 0\" below the window.");
+                    var marked = new AutomationPropertyChangedEventHandler(
+                        (_, _) =>
+                        {
+                            lock (heard)
+                            {
+                                if (!primed)
+                                {
+                                    primed = true;
+                                    loop.Post(
+                                        _ =>
+                                        {
+                                            window.Input.Handle(down);
+                                            window.Input.Handle(up);
+                                        },
+                                        null
+                                    );
+                                }
+                            }
+                        }
+                    );
+                    var toggled = new AutomationPropertyChangedEventHandler(
+                        (sender, e) =>
+                        {
+                            lock (heard)
+                            {
+                                heard.Add($"{((AutomationElement)sender).Current.Name} {(ToggleState)(int)e.NewValue}");
+                                if ((ToggleState)(int)e.NewValue == ToggleState.On)
+                                {
+                                    done.Set();
+                                }
+                            }
+                        }
+                    );
+                    Automation.AddAutomationPropertyChangedEventHandler(parent, TreeScope.Element, toggled, TogglePattern.ToggleStateProperty);
+                    Automation.AddAutomationPropertyChangedEventHandler(marker, TreeScope.Element, marked, AutomationElement.NameProperty);
+                    return (toggled, () =>
+                    {
+                        lock (heard)
+                        {
+                            return heard.ToArray();
+                        }
+                    });
+                },
+                () => mark.Set(1)
+            );
+            _ = SendMessageW(hwnd, WM.WM_KILLFOCUS, 0, 0);
+
+            Assert.True(bold.Peek());
+            Assert.Contains("Bold On", (string[])got!);
         });
 
     /// <summary>

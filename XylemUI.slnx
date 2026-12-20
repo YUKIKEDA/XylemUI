@@ -15,6 +15,7 @@
     <Project Path="samples/Selection/Selection.csproj" />
     <Project Path="samples/PageStack/PageStack.csproj" />
     <Project Path="samples/Status/Status.csproj" />
+    <Project Path="samples/TextInput/TextInput.csproj" />
     <Project Path="samples/Containers/Containers.csproj" />
     <Project Path="samples/People/People.csproj" />
     <Project Path="samples/Commands/Commands.csproj" />
