@@ -112,8 +112,9 @@ public static partial class Primitive
     }
 
     // A list box with groups: its virtualized rows are the headers and the items in one flat list, each group's header before its
-    // items. The list keeps the items' indices as a list without groups does, and maps them to the rows' indices.
-    private sealed class GroupedListBoxState<T, TKey, TGroupKey>(
+    // items. The list keeps the items' indices as a list without groups does, and maps them to the rows' indices. A property grid's
+    // list is one whose rows take no focus.
+    private class GroupedListBoxState<T, TKey, TGroupKey>(
         IReadOnlySignal<IReadOnlyList<T>> items,
         Func<T, TKey> key,
         SelectionModel<TKey> selection,

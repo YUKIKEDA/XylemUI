@@ -68,6 +68,7 @@ public static partial class Primitive
                 .On(FocusEventKind.FocusIn, EventPhase.Bubble, FocusIn)
                 .On(FocusEventKind.FocusOut, EventPhase.Bubble, FocusOut)
                 .OnAction<SearchFieldActions.Clear>(ClearKey);
+            options.FieldMade?.Invoke(field);
 
             // A candidate chosen from a list attached to the field sends the text it left (design §13.1, "候補を選んだ時").
             if (options.Editing is { } editing && options.OnSubmit is not null)
