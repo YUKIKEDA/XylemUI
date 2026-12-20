@@ -843,7 +843,7 @@ public sealed class SampleSpeechTests
         int decades = keys.Add("ctrl+up");
         _ = keys.Add("wait:400");
 
-        SpeechLog log = NvdaRun.Run("Calendar", keys.Text);
+        SpeechLog log = NvdaRun.Run("Calendar", "ja", keys.Text);
 
         log.AssertSaid(grid, $"{today.Year}年{today.Month}月 データグリッド");
         log.AssertSaid(grid, $"{today.Day}日、{JapaneseDate(today)}、今日 データ項目");
