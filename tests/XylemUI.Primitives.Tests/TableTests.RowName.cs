@@ -5,23 +5,24 @@ using static XylemUI.Elements;
 namespace XylemUI.Primitives.Tests;
 
 // The name of a table's row (design §13.1, "Table", Issue #1460): WinUI's TableView's rule. A name given to the row wins; else the
-// names of the row's made cells, in their columns' order, joined with PrimitiveStrings.TableCellSeparator, the empty ones left out;
-// the header row has none. The cells here are named by the app's information, read from signals.
+// names of the row's made cells, in their columns' order, joined with PrimitiveStrings.TableCellSeparator, the empty ones left out.
+// The header row is no node (the owner's decision on PR #1475), so it joins none. The cells here are named by the app's
+// information, read from signals.
 public sealed partial class TableTests
 {
     /// <summary>
-    /// A row's name joins the names of its made cells in their columns' order with ", ", and the header row has no name.
+    /// A row's name joins the names of its made cells in their columns' order with ", ", and the header row has no node to name.
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - The table, each cell named "row.column", each header named "Hn".
     ///
     /// Steps:
-    /// - Read the names of r1 and of the header row. Scroll to 450 across; settle; read r1's name again.
+    /// - Read r1's name and the header row's node. Scroll to 450 across; settle; read r1's name again.
     ///
     /// Expected:
-    /// - r1's name is the names of its made cells, from column 0, joined with ", "; the header row has none. After the scroll, the
-    ///   names of the cells made then.
+    /// - r1's name is the names of its made cells, from column 0, joined with ", "; the header row has no node. After the scroll,
+    ///   the names of the cells made then.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -37,7 +38,7 @@ public sealed partial class TableTests
         _ = scene.App.PumpAndSettle();
 
         string? first = tree.Find(scene.RowOf("r1"))!.Name;
-        string? header = tree.Find(scene.HeaderRow)!.Name;
+        AccessibilityNode? header = tree.Find(scene.HeaderRow);
         string expected = Joined(scene, "r1", ", ");
         scene.Scroll.ScrollTo(new System.Numerics.Vector2(450, 0));
         _ = scene.App.PumpAndSettle();
@@ -164,6 +165,52 @@ public sealed partial class TableTests
         Assert.True((tree.Find(scene.RowOf("r1"))!.States & AccessibilityStates.Selected) != 0);
         Assert.Equal("First", named);
         Assert.Equal("r1.0, r1.1, r1.2", tree.Find(scene.RowOf("r1"))!.Name);
+    }
+
+    /// <summary>
+    /// The options' RowName names a row from its item and wins over its cells' names, selected or not, and follows a signal it
+    /// reads; a row it gives no name or an empty name joins its cells' names.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A single table with three columns, each cell named "row.column"; the options' RowName gives r2 an empty name, r3 none, and
+    ///   the others the word of a signal, "Row", and the item.
+    ///
+    /// Steps:
+    /// - Read the names of r1, r2, and r3. Select r1; read its name. Set the word to "Line"; read r1's name.
+    ///
+    /// Expected:
+    /// - "Row r1", "r2.0, r2.1, r2.2", "r3.0, r3.1, r3.2"; "Row r1", selected; "Line r1".
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task RowName_TheOptionsNameWinsOverTheCells()
+    {
+        Signal<string> word = Signal.Create("Row");
+        await using Scene scene = await Scene.StartAsync(
+            columns: 3,
+            cellName: static (row, column) => Signal.Create<string?>($"{row}.{column}"),
+            options: new()
+            {
+                RowName = item =>
+                    item == "r2" ? string.Empty
+                    : item == "r3" ? null
+                    : $"{word.Get()} {item}",
+            }
+        );
+        AccessibilityTree tree = scene.App.AccessibilityTree();
+        string?[] first = [tree.Find(scene.RowOf("r1"))!.Name, tree.Find(scene.RowOf("r2"))!.Name, tree.Find(scene.RowOf("r3"))!.Name];
+
+        scene.Selection.Select("r1");
+        _ = scene.App.PumpAndSettle();
+        AccessibilityNode selected = tree.Find(scene.RowOf("r1"))!;
+        (string?, bool) afterSelect = (selected.Name, (selected.States & AccessibilityStates.Selected) != 0);
+        word.Set("Line");
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal(["Row r1", "r2.0, r2.1, r2.2", "r3.0, r3.1, r3.2"], first);
+        Assert.Equal(("Row r1", true), afterSelect);
+        Assert.Equal("Line r1", tree.Find(scene.RowOf("r1"))!.Name);
     }
 
     /// <summary>

@@ -52,9 +52,9 @@ public sealed partial class TableTests
     }
 
     /// <summary>
-    /// The table is a table of the rows' count and the columns' count, with the selection's many; the header is a row with no index,
-    /// each header a column header and each cell a cell, both with their column's index from 1; each row a row with its item's index
-    /// from 1, selected or not.
+    /// The table is a table of the rows' count and the columns' count, with the selection's many; the header row is no node, so that
+    /// each header is a column header in the table itself; each cell a cell, both with their column's index from 1; each row a row
+    /// with its item's index from 1, selected or not.
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -64,7 +64,8 @@ public sealed partial class TableTests
     /// - Read the information of the table, the header row, the header of column 2, r1, and r1's cell of column 3.
     ///
     /// Expected:
-    /// - Table, multiselectable, 100 rows, 20 columns. Row, no row index. ColumnHeader, column 3. Row, row 2, selected. Cell, column 4.
+    /// - Table, multiselectable, 100 rows, 20 columns. No node for the header row. ColumnHeader, column 3, in the table. Row, row 2,
+    ///   selected. Cell, column 4.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -76,7 +77,7 @@ public sealed partial class TableTests
         AccessibilityTree tree = scene.App.AccessibilityTree();
 
         AccessibilityNode table = tree.Find(scene.Table.Node)!;
-        AccessibilityNode headerRow = tree.Find(scene.HeaderRow)!;
+        AccessibilityNode? headerRow = tree.Find(scene.HeaderRow);
         AccessibilityNode header = tree.Find(scene.Header(2))!;
         AccessibilityNode row = tree.Find(scene.RowOf("r1"))!;
         AccessibilityNode cell = tree.Find(scene.Cell("r1", 3).Node)!;
@@ -85,8 +86,9 @@ public sealed partial class TableTests
             (SemanticsRole.Table, AccessibilityStates.Multiselectable, 100, 20),
             (table.Role, table.States & AccessibilityStates.Multiselectable, table.RowCount, table.ColumnCount)
         );
-        Assert.Equal((SemanticsRole.Row, -1), (headerRow.Role, headerRow.RowIndex));
+        Assert.Null(headerRow);
         Assert.Equal((SemanticsRole.ColumnHeader, 2), (header.Role, header.ColumnIndex));
+        Assert.Same(table, header.Parent);
         Assert.Equal((SemanticsRole.Row, 1, AccessibilityStates.Selected), (row.Role, row.RowIndex, row.States & AccessibilityStates.Selected));
         Assert.Equal((SemanticsRole.Cell, 3), (cell.Role, cell.ColumnIndex));
     }

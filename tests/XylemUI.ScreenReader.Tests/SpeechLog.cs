@@ -107,6 +107,19 @@ internal sealed partial class SpeechLog
     }
 
     /// <summary>
+    /// Fails when an utterance after the step is the text and nothing else: for a role that NVDA speaks without a name.
+    /// </summary>
+    /// <param name="step">The step's number, from 1; 0 for the start.</param>
+    /// <param name="text">The text.</param>
+    public void AssertNotSaidAlone(int step, string text)
+    {
+        if (_speech[step].Contains(text))
+        {
+            Fail($"After step {step} ({StepName(step)}) of {_sample}, NVDA said \"{text}\" alone.");
+        }
+    }
+
+    /// <summary>
     /// Writes the lines of NVDA's log that belong to the sample to the kept log (ci.yml uploads NvdaLogs when the gate fails), and
     /// fails with the message and the speech by step.
     /// </summary>

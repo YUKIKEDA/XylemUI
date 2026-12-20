@@ -107,6 +107,9 @@ public static partial class Primitive
         private readonly List<AccessibilityInfo> _cellInfo = [];
         private readonly List<AccessibilityInfo> _headerInfo = [];
 
+        // The made rows that TableOptions.RowName names, by key.
+        private readonly Dictionary<TKey, NamedRow> _namedOf = [];
+
         // The list of columns whose keys _indexOf holds.
         private IReadOnlyList<TableColumn<T, TColumnKey>>? _indexed;
 
@@ -158,15 +161,32 @@ public static partial class Primitive
         // The box of the rows has no role: the table's root is the table, which holds the header and the rows.
         protected override AccessibilityInfo ListInfo() => NoInfo;
 
-        // A row is a row of the table, selected or not; the virtualized list writes its index.
-        protected override AccessibilityInfo RowInfo(TKey k, bool selected) => selected ? SelectedRowInfo : Roles.Row;
+        // A row is a row of the table, selected or not, with the name the options give it from its item when they give one; the
+        // virtualized list writes its index.
+        protected override AccessibilityInfo RowInfo(TKey k, bool selected) =>
+            _namedOf.TryGetValue(k, out NamedRow? named) && named.InfoOf(selected) is { } info ? info
+            : selected ? SelectedRowInfo
+            : Roles.Row;
 
         // A row holds the cells of the columns' range, which it tells apart by the columns' keys. Its name, when nothing else names
-        // it, joins its cells' names in their order with the separator of the window's language, as WinUI's TableView names its
-        // rows (design §13.1, "Table", Issue #1460; TableViewRowAutomationPeer.cpp lines 492 to 573): without one, assistive
-        // technology reads a nameless data item at each row the focus moves to. The header row joins none.
+        // it (TableOptions.RowName, then the app's), joins its cells' names in their order with the separator of the window's
+        // language, as WinUI's TableView names its rows (design §13.1, "Table", Issue #1460; TableViewRowAutomationPeer.cpp lines
+        // 492 to 573): without one, assistive technology reads a nameless data item at each row the focus moves to.
         protected override Element MakeLook(IReadOnlySignal<T> item, TKey k, IReadOnlySignal<bool> isSelected)
         {
+            if (_options.RowName is { } rowName)
+            {
+                var named = new NamedRow(Computed.Create(() => rowName(item.Get())));
+                _namedOf[k] = named;
+                Scope.OnCleanup(() =>
+                {
+                    if (_namedOf.TryGetValue(k, out NamedRow? kept) && kept == named)
+                    {
+                        _ = _namedOf.Remove(k);
+                    }
+                });
+            }
+
             Element row = Box().VirtualCells(_cells, _columns, ColumnKey, column => MakeCell(column, item));
             NodeHandle node = row.Node;
             _ = Effect.Create(() => Tree.SetAccessibilityNameSeparator(node, _strings.Get().TableCellSeparator));
@@ -239,5 +259,30 @@ public static partial class Primitive
         private static readonly AccessibilityInfo NoInfo = new();
 
         private static readonly AccessibilityInfo SelectedRowInfo = new() { Role = SemanticsRole.Row, States = SemanticsStates.Selected };
+
+        // The name TableOptions.RowName gives a made row, and the row's information with it, made again only when the name changes.
+        private sealed class NamedRow(Computed<string?> name)
+        {
+            private string? _named;
+            private AccessibilityInfo? _plain;
+            private AccessibilityInfo? _selected;
+
+            // The row's information with its name; null when the function gives none, for the name the cells' names make.
+            public AccessibilityInfo? InfoOf(bool selected)
+            {
+                string? now = name.Get();
+                if (string.IsNullOrEmpty(now))
+                {
+                    return null;
+                }
+
+                if (now != _named)
+                {
+                    (_named, _plain, _selected) = (now, null, null);
+                }
+
+                return selected ? _selected ??= SelectedRowInfo with { Name = now } : _plain ??= Roles.Row with { Name = now };
+            }
+        }
     }
 }
