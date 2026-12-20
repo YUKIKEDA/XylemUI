@@ -3298,10 +3298,11 @@ public ref struct TextDecorationWriter
 }
 
 // 部品。形と名前はPR #1212 の問い 3〜7・9 で決定
+// AutoComplete・MentionField・TokenField の item は、行 PP1 の CandidateList と同じく値の Signal を受ける（決定（[実装の 5 つ目の問い 1](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7886665752)）。PR #1212 の `Func<T, Element>` から直した。行を割り当てずに使い回すため。PR #1146 の問い 1）
 public static Element SearchField(Signal<string> text, SearchFieldOptions? options = null);           // 問い 4
 public static Element PasswordField(Signal<string> text, PasswordFieldOptions? options = null);       // 問い 18〜20・39・40
 public static Element NumberBox(Signal<double?> value, NumberBoxOptions? options = null);            // 12 巡目、問い 13〜17・35〜38
-public static Element AutoComplete<T>(Signal<string> text, IReadOnlySignal<IReadOnlyList<T>> items, Func<T, Element> item,
+public static Element AutoComplete<T>(Signal<string> text, IReadOnlySignal<IReadOnlyList<T>> items, Func<IReadOnlySignal<T>, Element> item,
     Func<T, string> textOf, AutoCompleteOptions<T>? options = null);                                    // 問い 3・33
 public static Element InfoLabel(Element label, Func<Element> info, InfoLabelOptions? options = null); // 問い 21
 public static Element EditableLabel(Signal<string> text, EditableLabelOptions? options = null);      // 問い 22
@@ -3309,9 +3310,9 @@ public static Element EditableLabel(Signal<string> text, EditableLabelOptions? o
 // 3 巡目の部品。関数と options の名前、引数の並びは PR #1212 の問い 16 で決定。中の設定は問い 44・50・51・54〜56
 public static Element MaskedTextBox(string mask, Signal<string> raw, MaskedTextBoxOptions? options = null);  // 12 巡目、問い 41・42・55〜58
 public static Element OtpField(Signal<string> text, int length, OtpFieldOptions options);                    // 12 巡目、問い 51〜54
-public static Element MentionField<T>(Signal<string> text, IReadOnlySignal<IReadOnlyList<T>> items, Func<T, Element> item,
+public static Element MentionField<T>(Signal<string> text, IReadOnlySignal<IReadOnlyList<T>> items, Func<IReadOnlySignal<T>, Element> item,
     Func<T, string> textOf, MentionFieldOptions<T>? options = null);                                        // 10 巡目、問い 43〜47
-public static Element TokenField<T>(Signal<IReadOnlyList<T>> values, IReadOnlySignal<IReadOnlyList<T>> items, Func<T, Element> item,
+public static Element TokenField<T>(Signal<IReadOnlyList<T>> values, IReadOnlySignal<IReadOnlyList<T>> items, Func<IReadOnlySignal<T>, Element> item,
     Func<T, string> textOf, TokenFieldOptions<T> options);                                                 // 13 巡目、問い 48〜50・68〜70
 
 public sealed record MaskedTextBoxOptions
@@ -3620,7 +3621,10 @@ public enum NumberBoxButton : byte { Increase, Decrease }
   2. 編集の通り道: formatter と組み込みの 4 つ、formatter の順、飾りの口、`TextEditing` の不可分の範囲と 1 つの編集の順、範囲の取り消しとやり直し・アプリが文字を書いた時・コピーと貼り付け、`MinLines`・`MaxLines`、`Leading`・`Trailing`（問い 1・2・7・34・45〜47・53・71〜73）。問い 71〜73 は、範囲の API を公開するこの PR に入れる（決定（[実装の 2 つ目の問い 1](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7646393623)）。範囲の API だけを先に出すと、取り消しで範囲が戻らない半分の機能になる）
   3. パスワードの欄と NumberBox（12 巡目、問い 13〜20・35〜40）。通貨の `TryParse`（問い 16）もここで足す。行 B1 の RepeatButton の後
   4. MaskedTextBox と OTP の欄（問い 41・42・51〜58・75〜77）
-  5. 検索の欄・AutoComplete と打てる ComboBox・`@` の欄・トークンの欄（問い 3〜6・31〜33・43・44・48〜50・68〜70）。行 PP1 の実装の 2 つ目の後
+  5. 検索の欄・AutoComplete と打てる ComboBox・`@` の欄・トークンの欄（問い 3〜6・31〜33・43・44・48〜50・68〜70）。行 PP1 の実装の 2 つ目の後。次の 3 つの PR に分ける（決定（[実装の 5 つ目の問い 4](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7886665752)）。1 つの PR では大きすぎる）
+     - 5a. 検索の欄と、`Trailing` のある欄への候補の一覧・一覧を付けた欄の役・選んだ時の送信（問い 4〜6・31・32。PR #1482）
+     - 5b. AutoComplete と打てる ComboBox（問い 3・33）
+     - 5c. `@` の欄とトークンの欄（問い 43・44・48〜50・68〜70）
   6. 情報ボタン付きのラベルとその場で編集できるラベル（問い 21・22）。行 B7 の実装の 2 つ目の後
   7. Theme.Fluent（問い 60〜67・74・78〜80。行 B1 の実装の 5 つ目の後）
 
