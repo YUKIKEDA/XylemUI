@@ -1,10 +1,11 @@
 using System.Globalization;
+using XylemUI.Primitives;
 using XylemUI.Testing;
 using XylemUI.Testing.XUnit;
 using static XylemUI.Elements;
 using static XylemUI.Primitives.Primitive;
 
-namespace XylemUI.Primitives.Tests;
+namespace XylemUI.Desktop.Tests;
 
 /// <summary>
 /// The property grid (row B4, design §13.1, "The list and data group", "PropertyGrid"): by default the items "p0" to "p49" in the
