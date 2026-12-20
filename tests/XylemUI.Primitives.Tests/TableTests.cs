@@ -52,9 +52,9 @@ public sealed partial class TableTests
     }
 
     /// <summary>
-    /// The table is a table of the rows' count and the columns' count, with the selection's many; the header is a row with no index,
-    /// each header a column header and each cell a cell, both with their column's index from 1; each row a row with its item's index
-    /// from 1, selected or not.
+    /// The table is a table of the rows' count and the columns' count, with the selection's many; the header row is no node, so that
+    /// each header is a column header in the table itself; each cell a cell, both with their column's index from 1; each row a row
+    /// with its item's index from 1, selected or not.
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -64,7 +64,8 @@ public sealed partial class TableTests
     /// - Read the information of the table, the header row, the header of column 2, r1, and r1's cell of column 3.
     ///
     /// Expected:
-    /// - Table, multiselectable, 100 rows, 20 columns. Row, no row index. ColumnHeader, column 3. Row, row 2, selected. Cell, column 4.
+    /// - Table, multiselectable, 100 rows, 20 columns. No node for the header row. ColumnHeader, column 3, in the table. Row, row 2,
+    ///   selected. Cell, column 4.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -76,7 +77,7 @@ public sealed partial class TableTests
         AccessibilityTree tree = scene.App.AccessibilityTree();
 
         AccessibilityNode table = tree.Find(scene.Table.Node)!;
-        AccessibilityNode headerRow = tree.Find(scene.HeaderRow)!;
+        AccessibilityNode? headerRow = tree.Find(scene.HeaderRow);
         AccessibilityNode header = tree.Find(scene.Header(2))!;
         AccessibilityNode row = tree.Find(scene.RowOf("r1"))!;
         AccessibilityNode cell = tree.Find(scene.Cell("r1", 3).Node)!;
@@ -85,8 +86,9 @@ public sealed partial class TableTests
             (SemanticsRole.Table, AccessibilityStates.Multiselectable, 100, 20),
             (table.Role, table.States & AccessibilityStates.Multiselectable, table.RowCount, table.ColumnCount)
         );
-        Assert.Equal((SemanticsRole.Row, -1), (headerRow.Role, headerRow.RowIndex));
+        Assert.Null(headerRow);
         Assert.Equal((SemanticsRole.ColumnHeader, 2), (header.Role, header.ColumnIndex));
+        Assert.Same(table, header.Parent);
         Assert.Equal((SemanticsRole.Row, 1, AccessibilityStates.Selected), (row.Role, row.RowIndex, row.States & AccessibilityStates.Selected));
         Assert.Equal((SemanticsRole.Cell, 3), (cell.Role, cell.ColumnIndex));
     }
@@ -784,6 +786,8 @@ public sealed partial class TableTests
 
         public Element Before { get; private set; }
 
+        public Signal<IReadOnlyList<TableColumn<string, int>>> Columns { get; private set; } = null!;
+
         public ScrollState Scroll => App.Tree.ScrollStateOf(App.Tree.Nodes.GetRef(RowOf("r0")).Parent)!;
 
         public NodeHandle HeaderRow => App.Tree.Nodes.GetRef(App.Tree.Nodes.GetRef(Table.Node).FirstChild).FirstChild;
@@ -797,7 +801,9 @@ public sealed partial class TableTests
             Func<string, int, float>? contentWidth = null,
             Func<int, float>? headerWidth = null,
             bool spliced = false,
-            string? locale = null
+            string? locale = null,
+            Func<string, int, IReadOnlySignal<string?>>? cellName = null,
+            Func<LocaleData, PrimitiveStrings?>? strings = null
         )
         {
             var scene = new Scene(new SelectionModel<string>(mode));
@@ -809,13 +815,14 @@ public sealed partial class TableTests
                 var made1 = new TableColumn<string, int>(
                     column,
                     () => scene.MakeHeader(column, headerWidth?.Invoke(column) ?? 0),
-                    item => scene.MakeCell(item.Get(), column, contentWidth?.Invoke(item.Get(), column) ?? 0),
+                    item => scene.MakeCell(item.Get(), column, contentWidth?.Invoke(item.Get(), column) ?? 0, cellName),
                     scene.Widths[i]
                 );
                 list[i] = edit?.Invoke(i, made1) ?? made1;
             }
 
             Signal<IReadOnlyList<TableColumn<string, int>>> columnList = Signal.Create<IReadOnlyList<TableColumn<string, int>>>(list);
+            scene.Columns = columnList;
             string[] rows = [.. Enumerable.Range(0, spliced ? 10 : 100).Select(i => $"r{i}")];
             Element View()
             {
@@ -837,8 +844,10 @@ public sealed partial class TableTests
                 return Column(scene.Before, scene.Table, Box().Width(50).Height(20).Focusable());
             }
 
+            Element Root() => strings is null ? View() : PrimitiveStrings.Override.Provide(strings, View);
+
             scene.App = await HeadlessApp.StartAsync(() =>
-                locale is null ? View() : Localization.Locale.Provide(Signal.Create(Locale.Parse(locale)), View)
+                locale is null ? Root() : Localization.Locale.Provide(Signal.Create(Locale.Parse(locale)), Root)
             );
             _ = scene.App.PumpAndSettle();
             return scene;
@@ -916,9 +925,14 @@ public sealed partial class TableTests
             return header;
         }
 
-        private Element MakeCell(string row, int column, float width)
+        private Element MakeCell(string row, int column, float width, Func<string, int, IReadOnlySignal<string?>>? name)
         {
             Element cell = Box().Width(width).Height(20);
+            if (name?.Invoke(row, column) is { } text)
+            {
+                _ = cell.Accessible(Computed.Create(() => new AccessibilityInfo { Name = text.Get() }));
+            }
+
             _cells[(row, column)] = cell;
             return cell;
         }
