@@ -619,6 +619,7 @@ internal sealed class FocusManager
 | `Splitter` | `home` / `end` / `enter` / `escape` | `splitter::ToMinimum` / `splitter::ToMaximum` / `splitter::ToggleCollapse`（たためる区画が無ければ受けずに祖先へ渡す） / `splitter::CancelDrag`（ドラッグ中だけ受ける。行 B3） |
 | `NavigationView` | `up` / `down` / `home` / `end` / `enter`・`space` | `navigationview::FocusPrevious` / `navigationview::FocusNext` / `navigationview::FocusFirst` / `navigationview::FocusLast` / `navigationview::Invoke`（矢印と Home・End はフォーカスだけを動かし、表示中の項目の端で止まって祖先へ渡す。§13.1「ナビゲーションの組」の「キー」。行 B5） |
 | `OverflowList` | `up` / `down` / `home` / `end` | `overflowlist::FocusPrevious` / `overflowlist::FocusNext` / `overflowlist::FocusFirst` / `overflowlist::FocusLast`（動作と文脈の名前は提案。「+N」の一覧の各人の間でフォーカスだけを動かし、端で止まって祖先へ渡す。§13.1「そのほかの組」の「「+N」の一覧」。Issue #1462） |
+| `BreadcrumbBar` | `left` / `right` | `breadcrumbbar::FocusPrevious` / `breadcrumbbar::FocusNext`（動作と文脈の名前は提案。帯の「…」と見えている項目の間でフォーカスだけを動かし、端で止まって祖先へ渡す。右から左の向きでの入れ替えは行 P03b。§13.1「BreadcrumbBar」。Issue #1258） |
 
 - 表のキーと動きは、今のコードのもの（§4.9 の欄のキーの表、§13.1 の Menu・Select・MenuBar のキー、上のスクロールのキー）と同じで、変えない。zed と同じ意味のメニューの動作は、同じ綴りにした（`menu::SelectNext`・`SelectPrevious`・`SelectFirst`・`SelectLast`・`Confirm`、`assets/keymaps/default-windows.json` 5〜21 行目）。
 - Alt 単独と F10（メニューバーを選ぶ）、Alt+文字（アクセスキー）は、キーマップの後の既定のまま残す（上の「Alt とメニューのキー」）。Alt 単独は、押下と解放の組で決まるので、動作にしない。

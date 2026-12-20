@@ -387,6 +387,48 @@ internal sealed class FocusManager
     }
 
     /// <summary>
+    /// Gives the focus to the first node of a subtree in the order of the tree that can take it, the subtree's root included, Tab
+    /// stop or not (design §7.1, ".TabStop(false)"): a part of a group that keeps one Tab stop, when the part that had the stop is gone.
+    /// </summary>
+    /// <param name="root">The subtree's root.</param>
+    /// <returns>Whether a node took the focus; with none that can, nothing changes.</returns>
+    internal bool FocusAnyIn(NodeHandle root)
+    {
+        if (!Tree.Nodes.IsAlive(root))
+        {
+            return false;
+        }
+
+        NodeHandle node = root;
+        while (true)
+        {
+            if (Focus(node))
+            {
+                return true;
+            }
+
+            ref UiNode n = ref Tree.Nodes.GetRef(node);
+            if (!n.FirstChild.IsNone && !n.HidesSubtree)
+            {
+                node = n.FirstChild;
+                continue;
+            }
+
+            while (node != root && Tree.Nodes.GetRef(node).NextSibling.IsNone)
+            {
+                node = Tree.Nodes.GetRef(node).Parent;
+            }
+
+            if (node == root)
+            {
+                return false;
+            }
+
+            node = Tree.Nodes.GetRef(node).NextSibling;
+        }
+    }
+
+    /// <summary>
     /// Returns the first node of a subtree in the order of Tab, the subtree's root included, that <see cref="FocusFirstIn"/> would
     /// give the focus to: the node a group box's access key focuses (design §13.1, "GroupBox").
     /// </summary>
