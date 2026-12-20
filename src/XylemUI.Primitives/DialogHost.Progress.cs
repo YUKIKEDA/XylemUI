@@ -88,7 +88,8 @@ public sealed partial class DialogHost
             }
 
             // The dialog gone before the work ends, as when its owner's scope is disposed, cancels the work, on the UI thread: the
-            // continuation is posted to its context when the dialog ends, with no hop through the thread pool (Task.WhenAny's).
+            // continuation, which runs however the dialog's task ended, is posted to its context when the dialog ends, with no hop
+            // through the thread pool (Task.WhenAny's), so that the cancel is not left behind a settled queue.
             _ = dialog.ContinueWith(
                 static (_, state) => ((ProgressRun)state!).CancelWork(),
                 this,
