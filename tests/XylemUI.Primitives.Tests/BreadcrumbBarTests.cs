@@ -56,7 +56,7 @@ public sealed class BreadcrumbBarTests
     ///   lies against the button. Click the list's "a"; settle; read the clicks and whether the list is open.
     ///
     /// Expected:
-    /// - "b", "a", "r", list items, none current; the list's top at the button's bottom and its left at the button's left. The
+    /// - "b", "a", "r", list items, none current; the list's top at or below the button's bottom. The
     ///   click ("a", 1), and the list closed.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
@@ -80,9 +80,47 @@ public sealed class BreadcrumbBarTests
         Assert.Equal("bar", names);
         Assert.False(anyCurrent);
         Assert.All(roles, role => Assert.Equal(SemanticsRole.ListItem, role));
-        Assert.True(first.Y >= anchor.Y + button.Height && first.X >= anchor.X, $"The list at {first}, the button at {anchor}.");
+        Assert.True(first.Y >= anchor.Y + button.Height, $"The list at {first}, the button at {anchor}.");
         Assert.Equal([("a", 1)], scene.Clicks);
         Assert.False(scene.App.AccessibilityOf(scene.Ellipsis).IsExpanded);
+    }
+
+    /// <summary>
+    /// The "…" button's list lies below it, centered on it (WinUI's FlyoutPlacementMode::Bottom, BreadcrumbBarItem.cpp line 522; the
+    /// owner's answer to question C5 on PR #1494); a list with no room on the left slides into the window.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The five items; the bar 200 wide, so "r", "a", and "b" are hidden; the "…" button 30 wide and the list's items 50 wide.
+    ///   Then the same with a box 100 wide left of the bar.
+    ///
+    /// Steps:
+    /// - In each, click the "…" button; settle; read where the list's first item lies against the button.
+    ///
+    /// Expected:
+    /// - With the box, the item's top at the button's bottom and its middle at the button's middle. Without it, the item's top at
+    ///   the button's bottom and its left at the window's left edge.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task EllipsisList_IsCenteredBelowTheButton_AndSlidesIntoTheWindow()
+    {
+        (Rect Item, Rect Button) centered = await ReadList(indent: 100);
+        (Rect Item, Rect Button) edge = await ReadList(indent: 0);
+
+        Assert.Equal(centered.Button.Y + centered.Button.Height, centered.Item.Y, 0.5);
+        Assert.Equal(centered.Button.X + (centered.Button.Width / 2), centered.Item.X + (centered.Item.Width / 2), 0.5);
+        Assert.Equal(edge.Button.Y + edge.Button.Height, edge.Item.Y, 0.5);
+        Assert.Equal(0, edge.Item.X, 0.5);
+
+        static async Task<(Rect Item, Rect Button)> ReadList(float indent)
+        {
+            await using Scene scene = await Scene.StartAsync(width: 200, indent: indent);
+            scene.Made.Clear();
+            scene.App.Pointer.Click(scene.Ellipsis);
+            _ = scene.App.PumpAndSettle();
+            return (scene.App.AccessibilityOf(scene.Made[0].Node).Bounds, scene.App.AccessibilityOf(scene.Ellipsis).Bounds);
+        }
     }
 
     /// <summary>
@@ -465,9 +503,10 @@ public sealed class BreadcrumbBarTests
     private sealed class Scene : IAsyncDisposable
     {
         private readonly bool _fillWindow;
+        private readonly float _indent;
 
-        private Scene(float width, IReadOnlyList<string> items, bool fillWindow) =>
-            (Width, Items, _fillWindow) = (Signal.Create(width), Signal.Create(items), fillWindow);
+        private Scene(float width, IReadOnlyList<string> items, bool fillWindow, float indent) =>
+            (Width, Items, _fillWindow, _indent) = (Signal.Create(width), Signal.Create(items), fillWindow, indent);
 
         public HeadlessApp App { get; private set; } = null!;
 
@@ -497,10 +536,16 @@ public sealed class BreadcrumbBarTests
         // The keys that reached the box around the bar.
         public List<Key> Keys { get; } = [];
 
-        // With fillWindow, the bar is as wide as the window, which starts as wide as the width, 100 high.
-        public static async Task<Scene> StartAsync(float width, IReadOnlyList<string>? items = null, bool fillWindow = false)
+        // With fillWindow, the bar is as wide as the window, which starts as wide as the width, 100 high. With an indent, a box that
+        // wide is left of the bar.
+        public static async Task<Scene> StartAsync(
+            float width,
+            IReadOnlyList<string>? items = null,
+            bool fillWindow = false,
+            float indent = 0
+        )
         {
-            var scene = new Scene(width, items ?? ["r", "a", "b", "c", "d"], fillWindow);
+            var scene = new Scene(width, items ?? ["r", "a", "b", "c", "d"], fillWindow, indent);
             scene.App = await HeadlessApp.StartAsync(scene.Build, fillWindow ? new HeadlessOptions { Width = width, Height = 100 } : null);
             _ = scene.App.PumpAndSettle();
             return scene;
@@ -617,7 +662,7 @@ public sealed class BreadcrumbBarTests
                 _ = Effect.Create(() => holder.Width(Width.Get()));
             }
 
-            return Column(Editor, holder, Other);
+            return Column(Editor, _indent > 0 ? Row(Box().Width(_indent).Height(20), holder) : holder, Other);
         }
     }
 }

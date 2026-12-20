@@ -79,8 +79,13 @@ public static partial class Primitive
         // (react-breadcrumb's useBreadcrumbDivider.tsx, the root li).
         private static readonly AccessibilityInfo SeparatorInfo = new() { Excluded = true };
 
-        // The "…" button's list below it, from its left edge (WinUI's flyout at the bottom, BreadcrumbBarItem.cpp line 522).
-        private static readonly OverflowListOptions ListOptions = new() { Placement = PopupPlacement.Below };
+        // The "…" button's list below it, centered on it (WinUI's flyout at FlyoutPlacementMode::Bottom, BreadcrumbBarItem.cpp line
+        // 522; the owner's answer to question C5 on PR #1494). Without room below it flips above, and it slides into the window
+        // sideways, as WinUI's popup falls back from Bottom to Top and shifts into the window.
+        private static readonly OverflowListOptions ListOptions = new()
+        {
+            Placement = new PopupPlacement(PopupAnchor.Bottom, PopupAnchor.Bottom),
+        };
 
         private readonly OverflowState _overflow = new();
 
