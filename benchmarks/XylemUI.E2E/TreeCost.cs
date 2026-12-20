@@ -39,6 +39,14 @@ namespace XylemUI.E2E;
 //      the deepest rows are at level 11 under 10 ancestors, which all stay): the tree scrolled back and forth by 10 across the start
 //      of the second of the two, which changes the deepest row that stays (sticky_change), and back and forth by 10 inside its
 //      children, which changes none (sticky_same).
+//   5. The bytes a node holds (row P02e3, design §13.1, "子の並びと根の並びの変化（問い 7）"): the managed heap kept after the first
+//      open of a root with 10,000 or 100,000 children below the viewport (an open set given with the root in it), less the heap
+//      before it, for each child, once with the root open and once closed again (nodes_*). The children are closed (made), or open
+//      with empty lists, so that each is read and has the effect that reads its list (read), or open with empty list signals, whose
+//      splices the node also listens to (spliced). Beside them, the parts on their own: an effect like a node's on a signal of its
+//      own (effect_*), an entry of the tree's key table (hash_N_entry_bytes), the bytes a row takes in the rows' list and in their
+//      length tree and what each keeps after the rows are taken out (rows_N_*, lengths_N_*), and the size of a scope's slot in the
+//      arena (scope_slot_bytes).
 internal static class TreeCost
 {
     private const int Warm = 200;
@@ -118,6 +126,11 @@ internal static class TreeCost
         if (Part("chain"))
         {
             ChainPart(report);
+        }
+
+        if (Part("nodes"))
+        {
+            NodesPart(report);
         }
 
         return 0;
@@ -215,6 +228,217 @@ internal static class TreeCost
         chain[10] = [.. Enumerable.Range(200_000, 1_000)];
         using var scene = new TreeScene([0], chain, open: [.. Enumerable.Range(0, 11)], sticky: true);
         Sticky(report, scene, MakeRowBytes(report, scene, "chain_"));
+    }
+
+    // The heap a node keeps, by kind and number of children. The first run of a kind grows the scopes' arena, which keeps its slots
+    // (Arena<ScopeData> never shrinks): it runs once, not counted, before the counted runs, so that the counted ones reuse its slots, and
+    // the slot's size is reported apart.
+    private static void NodesPart(Report report)
+    {
+        _ = NodeBytes(100_000, "spliced");
+        foreach (int children in (int[])[10_000, 100_000])
+        {
+            foreach (string kind in (string[])["made", "read", "spliced"])
+            {
+                (double open, double closed) = NodeBytes(children, kind);
+                string name = "nodes_" + kind + "_" + children.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                report.Number(name + "_open_bytes_per_node", open);
+                report.Number(name + "_closed_bytes_per_node", closed);
+            }
+        }
+
+        EffectBytes(report, 100_000);
+        foreach (int count in (int[])[10_000, 100_000])
+        {
+            HashEntryBytes(report, count);
+            LengthsBytes(report, count);
+            RowsBytes(report, count);
+        }
+
+        report.Number("scope_data_bytes", System.Runtime.CompilerServices.Unsafe.SizeOf<ScopeData>());
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        var small = new Arena<ScopeData>(1);
+        long middle = GC.GetAllocatedBytesForCurrentThread();
+        var large = new Arena<ScopeData>(1_025);
+        long after = GC.GetAllocatedBytesForCurrentThread();
+        report.Number("scope_slot_bytes", ((after - middle) - (middle - before)) / 1_024.0);
+        GC.KeepAlive(small);
+        GC.KeepAlive(large);
+    }
+
+    // 40 roots with no children, then root 0 with the given children, below the viewport, so that its children's rows are made
+    // only when scrolled to. The open set holds as many keys as root 0 has children: its children's keys when they are read, others
+    // when not. The heap is read before and after the open set with root 0 in it is given, and after the set before is given back;
+    // both sets were made before the first count.
+    private static (double Open, double Closed) NodeBytes(int children, string kind)
+    {
+        int[] keys = [.. Enumerable.Range(1_000_000, children)];
+        var lists = new Dictionary<int, int[]> { [0] = keys };
+        var spliced = new Dictionary<int, ListSignal<int, int>>();
+        foreach (int k in keys)
+        {
+            lists[k] = [];
+            if (kind == "spliced")
+            {
+                spliced[k] = Signal.CreateList<int, int>([], static item => item);
+            }
+        }
+
+        int[] openKeys = kind == "made" ? [.. Enumerable.Range(5_000_000, children)] : keys;
+        int[] roots = [.. Enumerable.Range(10, 40), 0];
+        using var scene = new TreeScene(roots, lists, openKeys, listOf: k => spliced.GetValueOrDefault(k));
+        IReadOnlySet<int> shut = scene.OpenSet;
+        var open = new HashSet<int>(shut) { 0 };
+        scene.CheckRows(41);
+        int made = scene.Made;
+        long before = GC.GetTotalMemory(forceFullCollection: true);
+        scene.SetOpen(open);
+        scene.Settle();
+        long opened = GC.GetTotalMemory(forceFullCollection: true);
+        scene.CheckRows(41 + children);
+        scene.SetOpen(shut);
+        scene.Settle();
+        long closed = GC.GetTotalMemory(forceFullCollection: true);
+        scene.CheckRows(41);
+        if (scene.Made != made)
+        {
+            throw new InvalidOperationException($"The open and the close made {scene.Made - made} rows, not none.");
+        }
+
+        // Each read child has the effect that reads its list: a child added to the first child's list is a row once root 0 is open
+        // again, and not one when the children were not read.
+        scene.SetOpen(open);
+        scene.Settle();
+        if (kind == "spliced")
+        {
+            spliced[keys[0]].Splice(0, 0, [3_000_000]);
+        }
+        else
+        {
+            scene.SetChildren(keys[0], [3_000_000]);
+        }
+
+        scene.Settle();
+        scene.CheckRows(41 + children + (kind == "made" ? 0 : 1));
+        return ((opened - before) / (double)children, (closed - before) / (double)children);
+    }
+
+    // An effect like a node's: made in a scope, its closure holding two references, it reads a signal of its own once. The scopes'
+    // arena is grown by a first round of the same effects, disposed, so that the count holds the effects' objects alone.
+    private static void EffectBytes(Report report, int count)
+    {
+        var signals = new Signal<int>[count];
+        for (int i = 0; i < count; i++)
+        {
+            signals[i] = Signal.Create(i);
+        }
+
+        var holder = new EffectHolder();
+        Scope.Dispose(Scope.Create(() => MakeEffects(holder, signals)));
+        long before = GC.GetTotalMemory(forceFullCollection: true);
+        long allocated = GC.GetAllocatedBytesForCurrentThread();
+        ScopeHandle scope = Scope.Create(() => MakeEffects(holder, signals));
+        long made = GC.GetAllocatedBytesForCurrentThread() - allocated;
+        long after = GC.GetTotalMemory(forceFullCollection: true);
+        report.Number("effect_bytes_per_effect", (after - before) / (double)count);
+        report.Number("effect_allocated_bytes_per_effect", made / (double)count);
+        if (holder.Sum != 2L * count * (count - 1) / 2)
+        {
+            throw new InvalidOperationException($"The effects read {holder.Sum}, not each signal once a round.");
+        }
+
+        Scope.Dispose(scope);
+        GC.KeepAlive(signals);
+    }
+
+    private static void MakeEffects(EffectHolder holder, Signal<int>[] signals)
+    {
+        foreach (Signal<int> signal in signals)
+        {
+            Watch(holder, signal);
+        }
+    }
+
+    private static void Watch(EffectHolder holder, Signal<int> signal) => _ = Effect.Create(() => holder.Sum += signal.Get());
+
+    // An entry of the tree's key table (SegmentedHashMap<TKey, TreeNode>, here with an object for the node): the heap of a map of
+    // the 41 roots' keys and that many more, less the map of the roots' keys alone.
+    private static void HashEntryBytes(Report report, int count)
+    {
+        var node = new object();
+        var map = new SegmentedHashMap<int, object>();
+        foreach (int root in (int[])[.. Enumerable.Range(10, 40), 0])
+        {
+            _ = map.TryAdd(root, node);
+        }
+
+        long before = GC.GetTotalMemory(forceFullCollection: true);
+        for (int i = 0; i < count; i++)
+        {
+            _ = map.TryAdd(1_000_000 + i, node);
+        }
+
+        long after = GC.GetTotalMemory(forceFullCollection: true);
+        report.Number("hash_" + count.ToString(System.Globalization.CultureInfo.InvariantCulture) + "_entry_bytes", (after - before) / (double)count);
+        GC.KeepAlive(map);
+    }
+
+    // The rows' length tree (LengthTree, which the list part keeps for the measured lengths) with that many rows put in after 41, and
+    // what it keeps when they are taken out again: the lists it builds its new leaves in keep their room.
+    private static void LengthsBytes(Report report, int count)
+    {
+        string name = "lengths_" + count.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var lengths = new LengthTree();
+        lengths.Reset(41);
+        long before = GC.GetTotalMemory(forceFullCollection: true);
+        lengths.Insert(41, count);
+        long with = GC.GetTotalMemory(forceFullCollection: true);
+        lengths.Remove(41, count);
+        long after = GC.GetTotalMemory(forceFullCollection: true);
+        report.Number(name + "_bytes_per_row", (with - before) / (double)count);
+        report.Number(name + "_kept_bytes", after - before);
+        GC.KeepAlive(lengths);
+    }
+
+    // The tree's rows (a ListSignal in the slot mode, whose items are 24 bytes with a key of 8, as the tree's Entry and RowKey) with
+    // that many rows spliced in after 41, and what it keeps when they are taken out again. The same splices run once before the count,
+    // so that the list's shared staging room is the same as in the tree's run.
+    private static void RowsBytes(Report report, int count)
+    {
+        string name = "rows_" + count.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        ProbeRow[] first = [.. Enumerable.Range(0, 41).Select(static i => new ProbeRow(i, i, 1, new ListSlot()))];
+        ProbeRow[] more = [.. Enumerable.Range(0, count).Select(static i => new ProbeRow(i, 1_000_000 + i, 2, new ListSlot()))];
+        var warm = new ListSignal<ProbeRow, long>(static r => r.Key, static r => r.Slot, static _ => -1);
+        warm.Splice(0, 0, first);
+        warm.Splice(41, 0, more);
+        warm.Splice(41, count, []);
+        var rows = new ListSignal<ProbeRow, long>(static r => r.Key, static r => r.Slot, static _ => -1);
+        rows.Splice(0, 0, [.. Enumerable.Range(0, 41).Select(static i => new ProbeRow(i, i, 1, new ListSlot()))]);
+        long before = GC.GetTotalMemory(forceFullCollection: true);
+        rows.Splice(41, 0, more);
+        long with = GC.GetTotalMemory(forceFullCollection: true);
+        rows.Splice(41, count, []);
+        long after = GC.GetTotalMemory(forceFullCollection: true);
+        if (rows.Count != 41)
+        {
+            throw new InvalidOperationException($"The rows' list holds {rows.Count} rows, not 41.");
+        }
+
+        report.Number(name + "_bytes_per_row", (with - before) / (double)count);
+        report.Number(name + "_kept_bytes", after - before);
+        GC.KeepAlive(rows);
+        GC.KeepAlive(warm);
+    }
+
+    // A row of the probe: an item, a key, and a level of 4 bytes each, and the node's slot; its key is the key and the level.
+    private readonly record struct ProbeRow(int Item, int Id, int Level, ListSlot Slot)
+    {
+        public long Key => ((long)Id << 32) | (uint)Level;
+    }
+
+    private sealed class EffectHolder
+    {
+        public long Sum;
     }
 
     // Down 40 times from Home, run after run.
@@ -500,11 +724,19 @@ internal static class TreeCost
         private ScrollState? _scroll;
         private int _made;
 
-        public TreeScene(int[] roots, Dictionary<int, int[]> children, int[] open, bool checks = false, bool linked = true, bool sticky = false)
+        public TreeScene(
+            int[] roots,
+            Dictionary<int, int[]> children,
+            int[] open,
+            bool checks = false,
+            bool linked = true,
+            bool sticky = false,
+            Func<int, IReadOnlySignal<IReadOnlyList<int>>?>? listOf = null
+        )
         {
             foreach ((int k, int[] list) in children)
             {
-                _children[k] = Signal.Create<IReadOnlyList<int>>(list);
+                _children[k] = listOf?.Invoke(k) ?? Signal.Create<IReadOnlyList<int>>(list);
             }
 
             _expanded = Signal.Create<IReadOnlySet<int>>(new HashSet<int>(open));
@@ -640,6 +872,26 @@ internal static class TreeCost
                 );
             }
         }
+
+        // The tree shows that many rows.
+        public void CheckRows(int count)
+        {
+            int rows = _tree.VirtualHostOf(_box.Node)!.Count;
+            if (rows != count)
+            {
+                throw new InvalidOperationException($"The tree shows {rows} rows, not {count}.");
+            }
+        }
+
+        public IReadOnlySet<int> OpenSet => _expanded.Peek();
+
+        public int Made => _made;
+
+        // Gives the tree another open set, as an app that writes its own does.
+        public void SetOpen(IReadOnlySet<int> set) => _expanded.Set(set);
+
+        // Sets a node's children, which the scene made as a signal of its own.
+        public void SetChildren(int key, int[] list) => ((Signal<IReadOnlyList<int>>)_children[key]).Set(list);
 
         // That many nodes are open.
         public void CheckOpen(int count)
