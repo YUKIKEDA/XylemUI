@@ -314,21 +314,23 @@ public sealed class BreadcrumbBarTests
     }
 
     /// <summary>
-    /// With no options, the "…" button holds the text "…" and no item has a separator.
+    /// With no separator in the options, no item has one. (The "…" text with no icon is read by
+    /// UiaTests.BreadcrumbBar_IsReadByUiaAsAGroupOfButtons: a text needs HarfBuzz, which this project does not load on Linux and
+    /// macOS.)
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A bar of the items "r" and "a" with no options, 30 wide, so that "r" is hidden.
+    /// - A bar of the items "r" and "a" with an icon for the "…" button and no separator, 30 wide, so that "r" is hidden.
     ///
     /// Steps:
-    /// - Read the "…" button's text, and the children of the box that holds "r".
+    /// - Read the children of the box that holds "r".
     ///
     /// Expected:
-    /// - "…"; one child, "r"'s look.
+    /// - One child, "r"'s look; the box hidden.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
-    public async Task NoOptions_ShowAnEllipsisText_AndNoSeparator()
+    public async Task NoSeparator_LeavesEachItemAlone()
     {
         Element bar = default;
         Element root = default;
@@ -346,18 +348,16 @@ public sealed class BreadcrumbBarTests
 
                             return made;
                         },
-                        static (_, _) => { }
+                        static (_, _) => { },
+                        new BreadcrumbBarOptions { EllipsisIcon = static () => Box().Width(10).Height(20) }
                     )
                 )
                 .Width(30)
         );
         _ = app.PumpAndSettle();
         UiTree tree = app.Tree;
-        NodeHandle ellipsisSlot = tree.Nodes.GetRef(bar.Node).FirstChild;
-        NodeHandle ellipsis = tree.Nodes.GetRef(ellipsisSlot).FirstChild;
         NodeHandle rootSlot = tree.Nodes.GetRef(root.Node).Parent;
 
-        Assert.Equal("…", tree.Nodes.GetRef(tree.Nodes.GetRef(ellipsis).FirstChild).Text!.Text.ToString());
         Assert.Equal(1, Children(tree, rootSlot));
         Assert.True(tree.Nodes.GetRef(rootSlot).HidesSubtree);
     }

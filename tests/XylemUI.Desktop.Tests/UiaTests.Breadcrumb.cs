@@ -30,11 +30,11 @@ public sealed unsafe partial class UiaTests
     ///   so that "r" is hidden and the "…" button shows.
     ///
     /// Steps:
-    /// - On the client's thread, read the bar's control type, "More"'s, and "a"'s and "b"'s control types and
+    /// - Read the "…" button's text. On the client's thread, read the bar's control type, "More"'s, and "a"'s and "b"'s control types and
     ///   AriaProperties. Make the items "r" and "a"; run the accessibility stage; read "a"'s AriaProperties again.
     ///
     /// Expected:
-    /// - The bar a group; "More", "a", and "b" buttons; "current=page" in "b"'s AriaProperties and no "current" in
+    /// - The "…" button's text "…". The bar a group; "More", "a", and "b" buttons; "current=page" in "b"'s AriaProperties and no "current" in
     ///   "a"'s. Then "current=page" in "a"'s.
     /// </remarks>
     [Fact]
@@ -42,12 +42,22 @@ public sealed unsafe partial class UiaTests
         ui.Invoke(() =>
         {
             var items = Signal.Create<IReadOnlyList<string>>(CrumbIds);
+            Element crumbs = default;
             using var window = new TestWindow(
-                () => Column(BreadcrumbBar(items, look => Box().Width(60).Height(20).TestId(look.Item.Get()), static (_, _) => { }).TestId("crumbs")),
+                () =>
+                    Column(
+                        crumbs = BreadcrumbBar(items, look => Box().Width(60).Height(20).TestId(look.Item.Get()), static (_, _) => { })
+                            .TestId("crumbs")
+                    ),
                 new WindowOptions("UIA breadcrumb", 160, 100),
                 useWarp: true
             );
             HWND hwnd = window.Window.Hwnd;
+
+            // The "…" button with no icon holds the text "…": the bar's first slot's button's child.
+            UiTree tree = window.Tree;
+            NodeHandle ellipsis = tree.Nodes.GetRef(tree.Nodes.GetRef(crumbs.Node).FirstChild).FirstChild;
+            string? ellipsisText = tree.Nodes.GetRef(tree.Nodes.GetRef(ellipsis).FirstChild).Text?.Text.ToString();
 
             (object? Bar, object? More, object? AType, object? BType, string A, string B) before = ReadByUia(() =>
             {
@@ -69,6 +79,7 @@ public sealed unsafe partial class UiaTests
                 return client.ReadById("a", AriaPropertiesId) as string ?? string.Empty;
             });
 
+            Assert.Equal("…", ellipsisText);
             Assert.Equal(GroupControlType, before.Bar);
             Assert.Equal(ButtonControlType, before.More);
             Assert.Equal(ButtonControlType, before.AType);
