@@ -269,35 +269,37 @@ public sealed partial class UiaTests
 
     /// <summary>
     /// UIA reads an open teaching tip as a window that is not modal, named by its title, whose LiveSetting is Polite; opening it raises
-    /// LiveRegionChanged from the teaching tip alone, not from the text and the button in it, which are Off (design §13.1,
-    /// "TeachingTip"; PR #1303's question 15; §4.4.1, "Live regions").
+    /// LiveRegionChanged, and only from the teaching tip, not from the text and the button in it, which are Off (design §13.1,
+    /// "TeachingTip"; PR #1303's question 15; §4.4.1, "Live regions"). The number of events is not checked: opening it hands
+    /// AccessKit one update, and AccessKit raises the event once for it (accesskit's adapters/windows/src/adapter.rs, lines 256 to
+    /// 263), but both the managed client and a COM client (IUIAutomation::AddAutomationEventHandler) got it twice, from the same
+    /// element; a polite node that joins the tree as a dialog, a group, or a status (an info bar's or a toast's role) did too (PR
+    /// #1484, the CI runs of 2026-12-20). That NVDA speaks the teaching tip once is SampleSpeechTests'
+    /// TeachingTip_OpenedByItsButton_IsAnnouncedOnce (the owner's decision on PR #1484).
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - A hidden window "UIA teaching tip" whose locale is English whatever the user's languages are, with a button "Save" and a
     ///   closed teaching tip on it whose content is the title "Try saving" and the text "Your work stays on the disk.", and a UIA
-    ///   client on a thread of its own that takes the names of the elements that raise LiveRegionChanged in the window's subtree.
+    ///   client on a thread of its own that takes the elements that raise LiveRegionChanged in the window's subtree.
     ///
     /// Steps:
     /// - Open the teaching tip while the client listens, run the accessibility stage, and run the loop until a second after the
-    ///   client got its first event; read the control type, the modal state, and the LiveSetting of "Try saving", and the LiveSetting of the text and of "Close".
+    ///   client got its first event; read the control type, the modal state, and the LiveSetting of "Try saving", and the
+    ///   LiveSetting of the text and of "Close".
     ///
     /// Expected:
-    /// - The elements that raised the event: the window "Try saving" alone, once. "Try saving" a window, not modal, LiveSetting 1 (Polite); the text and
-    ///   "Close" LiveSetting 0 (Off). The values are recorded in the test's output, for the words of the Narrator check.
+    /// - At least one event, each raised by the window "Try saving". "Try saving" a window, not modal, LiveSetting 1 (Polite); the
+    ///   text and "Close" LiveSetting 0 (Off). The values are recorded in the test's output, for the words of the Narrator check.
     /// </remarks>
-    [Fact(
-        Skip = "Diagnostic run, to be undone: the expectation stands, and the theory Probe_LiveRegionChangedCount counts the events while NVDA's test runs after this project."
-    )]
-    public void TeachingTip_IsReadByUia_AndOpeningRaisesLiveRegionChangedOnce()
+    [Fact]
+    public void TeachingTip_IsReadByUia_AndOnlyItRaisesLiveRegionChanged()
     {
         const string Title = "Try saving";
         const string Body = "Your work stays on the disk.";
         ITestOutputHelper? output = TestContext.Current.TestOutputHelper;
         ui.Invoke(() =>
         {
-            var sent = new List<string>();
-            BridgeTee? tee = null;
             var open = Signal.Create(false);
             using var window = new TestWindow(
                 () =>
@@ -316,14 +318,12 @@ public sealed partial class UiaTests
             HWND hwnd = window.Window.Hwnd;
             RunAccessibilityStage(window);
 
-            using UiaComEventCount com = UiaComEventCount.Start((nint)hwnd, 20024);
             object? raised = ListenByUia(
                 done =>
                 {
                     // The events of one update come one after another: the wait ends a second after the first, so that an
                     // event of a node in the teaching tip, if any, is taken too.
                     var names = new List<string>();
-                    var diagnosis = new List<string>();
                     Timer? grace = null;
                     var handler = new AutomationEventHandler(
                         (sender, _) =>
@@ -332,12 +332,6 @@ public sealed partial class UiaTests
                             {
                                 var element = (AutomationElement)sender;
                                 names.Add(element.Current.ControlType.ProgrammaticName + " " + element.Current.Name);
-                                AutomationProperty? live = AutomationProperty.LookupById(LiveSettingId);
-                                object? setting = live is null ? null : element.GetCurrentPropertyValue(live);
-                                diagnosis.Add(
-                                    $"at {Environment.TickCount64} {element.Current.ControlType.ProgrammaticName} '{element.Current.Name}' id '{element.Current.AutomationId}' "
-                                        + $"runtime [{string.Join(",", element.GetRuntimeId())}] live {setting ?? "?"}"
-                                );
                                 grace ??= new Timer(static state => ((ManualResetEventSlim)state!).Set(), done, 1000, Timeout.Infinite);
                             }
                         }
@@ -353,21 +347,16 @@ public sealed partial class UiaTests
                         lock (names)
                         {
                             grace?.Dispose();
-                            output?.WriteLine("LiveRegionChanged from: " + string.Join("; ", diagnosis));
-                            return string.Join("|", names);
+                            return names.ToArray();
                         }
                     });
                 },
                 () =>
                 {
-                    tee = new BridgeTee(window.Tree.Accessibility, sent);
                     open.Set(true);
                     RunAccessibilityStage(window);
                 }
             );
-            output?.WriteLine("COM client: " + com.Stop());
-            tee?.Restore();
-            output?.WriteLine("Sent: " + string.Join(" / ", sent));
             (string Type, bool Modal, object? Live, object? BodyLive, object? CloseLive) read = ReadByUia(() =>
             {
                 AutomationElement tip = AutomationElement
@@ -384,9 +373,11 @@ public sealed partial class UiaTests
                     client.ReadByName("Close", LiveSettingId)
                 );
             });
-            output?.WriteLine($"Raised by: {raised}; {Title}: {read}");
+            string[] senders = Assert.IsType<string[]>(raised);
+            output?.WriteLine($"Raised by: {string.Join("|", senders)}; {Title}: {read}");
 
-            Assert.Equal("ControlType.Window " + Title, raised);
+            Assert.NotEmpty(senders);
+            Assert.All(senders, sender => Assert.Equal("ControlType.Window " + Title, sender));
             Assert.Equal(("ControlType.Window", false, (object?)1, (object?)0, (object?)0), read);
         });
     }
@@ -403,39 +394,4 @@ public sealed partial class UiaTests
             using var client = new UiaComClient((nint)hwnd);
             return (element.Current.ControlType.ProgrammaticName, client.ReadByName(name, LiveSettingId));
         });
-
-    // Diagnostic: hands the bridge's changes on and records, for each update, the time and what each node sent holds.
-    private sealed class BridgeTee : IAccessibilityBridge
-    {
-        private readonly AccessibilityTree _tree;
-        private readonly IAccessibilityBridge? _inner;
-        private readonly List<string> _sent;
-
-        public BridgeTee(AccessibilityTree tree, List<string> sent)
-        {
-            _tree = tree;
-            _inner = tree.Bridge;
-            _sent = sent;
-            tree.Bridge = this;
-        }
-
-        public void NodesChanged(ReadOnlySpan<AccessibilityChange> changes)
-        {
-            var update = new List<string>();
-            foreach (AccessibilityChange change in changes)
-            {
-                AccessibilityNode? node = _tree.Find(change.Id);
-                update.Add($"{change.Kind} {change.Id.Value} {node?.Role} '{node?.Name}' {node?.Live} {node?.States} {node?.Bounds}");
-            }
-
-            lock (_sent)
-            {
-                _sent.Add($"at {Environment.TickCount64} bridge {_inner?.GetType().Name}: " + string.Join("; ", update));
-            }
-
-            _inner?.NodesChanged(changes);
-        }
-
-        public void Restore() => _tree.Bridge = _inner;
-    }
 }
