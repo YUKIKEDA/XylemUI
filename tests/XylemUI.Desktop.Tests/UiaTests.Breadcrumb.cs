@@ -5,22 +5,21 @@ using static XylemUI.Primitives.Primitive;
 
 namespace XylemUI.Desktop.Tests;
 
-// What a breadcrumb bar gives a real UIA client (design §13.1, "BreadcrumbBar", and the table of roles, Q14): a navigation landmark
-// of buttons, the last the current page, and the "…" button named "More".
+// What a breadcrumb bar gives a real UIA client (design §13.1, "BreadcrumbBar", and the table of roles, Q14): a group of buttons,
+// the last the current page, and the "…" button named "More". The bar's role Navigation reaches UIA as a Group; its LandmarkType
+// waits for row AX2 (design §4.4.1, the table of roles), so the client reads none yet.
 public sealed unsafe partial class UiaTests
 {
-    // UIA_ControlTypePropertyId, UIA_LandmarkTypePropertyId, UIA_ButtonControlTypeId, and UIA_NavigationLandmarkTypeId
-    // (UIAutomationClient.h).
+    // UIA_ControlTypePropertyId, UIA_ButtonControlTypeId, and UIA_GroupControlTypeId (UIAutomationClient.h).
     private const int CrumbControlTypeId = 30003;
-    private const int CrumbLandmarkTypeId = 30157;
     private const int ButtonControlType = 50000;
-    private const int NavigationLandmarkType = 80004;
+    private const int GroupControlType = 50026;
 
-    // The items BreadcrumbBar_IsReadByUiaAsANavigationOfButtons reads, in order.
+    // The items BreadcrumbBar_IsReadByUiaAsAGroupOfButtons reads, in order.
     private static readonly string[] CrumbIds = ["r", "a", "b"];
 
     /// <summary>
-    /// A real UIA client reads a breadcrumb bar as a navigation landmark, its items and the "…" button as buttons, the "…" button
+    /// A real UIA client reads a breadcrumb bar as a group, its items and the "…" button as buttons, the "…" button
     /// named "More", and the last item as the current page, <c>current=page</c> in its AriaProperties; the mark moves to the new last
     /// item when the items change (design §13.1, "BreadcrumbBar", the table of roles, Q14; WinUI's BreadcrumbBar.xaml line 329, and
     /// its BreadcrumbBarItemAutomationPeer, a Button).
@@ -31,15 +30,15 @@ public sealed unsafe partial class UiaTests
     ///   so that "r" is hidden and the "…" button shows.
     ///
     /// Steps:
-    /// - On the client's thread, read the bar's landmark type, "More"'s control type, and "a"'s and "b"'s control types and
+    /// - On the client's thread, read the bar's control type, "More"'s, and "a"'s and "b"'s control types and
     ///   AriaProperties. Make the items "r" and "a"; run the accessibility stage; read "a"'s AriaProperties again.
     ///
     /// Expected:
-    /// - The bar a navigation landmark; "More", "a", and "b" buttons; "current=page" in "b"'s AriaProperties and no "current" in
+    /// - The bar a group; "More", "a", and "b" buttons; "current=page" in "b"'s AriaProperties and no "current" in
     ///   "a"'s. Then "current=page" in "a"'s.
     /// </remarks>
     [Fact]
-    public void BreadcrumbBar_IsReadByUiaAsANavigationOfButtons() =>
+    public void BreadcrumbBar_IsReadByUiaAsAGroupOfButtons() =>
         ui.Invoke(() =>
         {
             var items = Signal.Create<IReadOnlyList<string>>(CrumbIds);
@@ -50,11 +49,11 @@ public sealed unsafe partial class UiaTests
             );
             HWND hwnd = window.Window.Hwnd;
 
-            (object? Landmark, object? More, object? AType, object? BType, string A, string B) before = ReadByUia(() =>
+            (object? Bar, object? More, object? AType, object? BType, string A, string B) before = ReadByUia(() =>
             {
                 using var client = new UiaComClient((nint)hwnd);
                 return (
-                    client.ReadById("crumbs", CrumbLandmarkTypeId),
+                    client.ReadById("crumbs", CrumbControlTypeId),
                     client.ReadByName("More", CrumbControlTypeId),
                     client.ReadById("a", CrumbControlTypeId),
                     client.ReadById("b", CrumbControlTypeId),
@@ -70,7 +69,7 @@ public sealed unsafe partial class UiaTests
                 return client.ReadById("a", AriaPropertiesId) as string ?? string.Empty;
             });
 
-            Assert.Equal(NavigationLandmarkType, before.Landmark);
+            Assert.Equal(GroupControlType, before.Bar);
             Assert.Equal(ButtonControlType, before.More);
             Assert.Equal(ButtonControlType, before.AType);
             Assert.Equal(ButtonControlType, before.BType);
