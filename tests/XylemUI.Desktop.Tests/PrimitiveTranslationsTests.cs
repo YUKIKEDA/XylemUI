@@ -53,6 +53,62 @@ public sealed class PrimitiveTranslationsTests
     }
 
     /// <summary>
+    /// An app that declares ja names a table's row with its cells' names joined by the Japanese written by hand, the ideographic
+    /// comma (design §13.1, "Table", Issue #1460).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - This test app, which declares ja; a headless app in ja with a table of one row and two columns, whose cells the app names
+    ///   "Ann" and "42".
+    ///
+    /// Steps:
+    /// - Read the row's name and the strings' TableCellSeparator.
+    ///
+    /// Expected:
+    /// - Ann、42; 、.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task ADeclaredLocale_JoinsATableRowsCellsInItsTranslation()
+    {
+        Element cell = default;
+        PrimitiveStrings strings = null!;
+        TableColumn<string, int> Named(int key, string name) =>
+            new(
+                key,
+                static () => Box(),
+                _ =>
+                {
+                    Element made = Box().Width(100).Height(20).Accessible(new AccessibilityInfo { Name = name });
+                    cell = key == 0 ? made : cell;
+                    return made;
+                },
+                Signal.Create(ColumnWidth.Fixed(100))
+            );
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+            {
+                strings = PrimitiveStrings.Use().Get();
+                return Primitive
+                    .Table(
+                        Signal.Create<IReadOnlyList<string>>(["Ann"]),
+                        static s => s,
+                        Signal.Create<IReadOnlyList<TableColumn<string, int>>>([Named(0, "Ann"), Named(1, "42")]),
+                        new SelectionModel<string>(SelectionMode.Single)
+                    )
+                    .Width(400)
+                    .Height(200);
+            },
+            new HeadlessOptions { SupportedLocales = [CldrLocales.Ja] }
+        );
+        _ = app.PumpAndSettle();
+
+        NodeHandle row = app.Tree.Nodes.GetRef(cell.Node).Parent;
+
+        Assert.Equal(("Ann、42", "、"), (app.AccessibilityTree().Find(row)!.Name, strings.TableCellSeparator));
+    }
+
+    /// <summary>
     /// An app that declares ja reads the rating's strings in the Japanese written by hand (design §13.1, "Rating"; row LC4): the
     /// value, the unset value, and the text of what kind of part it is.
     /// </summary>
