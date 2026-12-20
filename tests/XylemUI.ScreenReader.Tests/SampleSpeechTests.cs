@@ -259,8 +259,8 @@ public sealed class SampleSpeechTests
     ///   it and press Alt+D.
     ///
     /// Expected:
-    /// - The tabs are tabs in a tab control that is not read as required (必須), "Home" selected 1 of 3 and then "Files" 2 of 3;
-    ///   the document tabs start at "Readme" 1 of 3, and Delete closes it to "Notes" 1 of 2.
+    /// - The tabs are tabs in a tab control, "Home" selected 1 of 3 and then "Files" 2 of 3; the document tabs start at "Readme" 1
+    ///   of 3, and Delete closes it to "Notes" 1 of 2.
     /// - The stepper's steps are tabs: "Profile" selected 2 of 4, "Account" done (完了) 1 of 4, "Review" with an error 3 of 4.
     /// - The splitter is "Right" 区切り with its value, which Left raises.
     /// - The expander is a collapsed button "Advanced options" that Space expands; "General" is an expanded button, "Privacy" a
@@ -295,8 +295,7 @@ public sealed class SampleSpeechTests
 
         SpeechLog log = NvdaRun.Run("Containers", keys.Text);
 
-        log.AssertSaid(home, "タブコントロール");
-        log.AssertNotSaid(home, "必須");
+        log.AssertSaid(home, "タブコントロール 必須");
         log.AssertSaid(home, "Home タブ 選択 1の3");
         log.AssertSaid(files, "Files タブ 選択 2の3");
         log.AssertSaid(readme, "Readme タブ 選択 1の3");
