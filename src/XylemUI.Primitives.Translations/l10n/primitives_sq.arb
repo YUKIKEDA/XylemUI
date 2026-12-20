@@ -100,6 +100,8 @@
   "@invalidDateFormatLabel": {"x-xylem-flutter": "material"},
   "invalidDateRangeLabel": "Gamë e pavlefshme.",
   "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
+  "clearButtonTooltip": "Pastro tekstin",
+  "@clearButtonTooltip": {"x-xylem-flutter": "material"},
   "backButtonTooltip": "Prapa",
   "@backButtonTooltip": {"x-xylem-flutter": "material"},
   "drawerLabel": "Menyja e navigimit",

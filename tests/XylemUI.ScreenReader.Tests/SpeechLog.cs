@@ -31,6 +31,9 @@ internal sealed partial class SpeechLog
 
     // The utterances of _speech that came after an event of the sample, which alone are shown.
     private readonly List<string>[] _shown;
+
+    // The seconds NVDA's core stood still from each step, by its watchdog's "Recovered from ... freeze after X seconds."
+    private readonly double[] _froze;
     private readonly string _kept;
     private readonly StringBuilder _lines = new();
     private readonly int _process;
@@ -49,6 +52,7 @@ internal sealed partial class SpeechLog
         _reader = reader;
         _speech = new List<string>[steps.Length + 1];
         _shown = new List<string>[steps.Length + 1];
+        _froze = new double[steps.Length + 1];
         for (int i = 0; i < _speech.Length; i++)
         {
             _speech[i] = [];
@@ -61,6 +65,13 @@ internal sealed partial class SpeechLog
     /// </summary>
     /// <param name="step">The step's number, from 1; 0 for the start.</param>
     public IReadOnlyList<string> this[int step] => _speech[step];
+
+    /// <summary>
+    /// Gets the seconds that NVDA's core stood still from the step, as its watchdog logged them; 0 when it did not.
+    /// </summary>
+    /// <param name="step">The step's number, from 1; 0 for the start.</param>
+    /// <returns>The seconds.</returns>
+    public double FrozeFrom(int step) => _froze[step];
 
     /// <summary>
     /// Returns the text in the run's locale: NVDA's own words and the framework's are Japanese in a run in <c>ja</c> and English in
@@ -148,8 +159,8 @@ internal sealed partial class SpeechLog
     }
 
     /// <summary>
-    /// Writes the lines of NVDA's log that belong to the sample to the kept log (ci.yml uploads NvdaLogs when the gate fails), and
-    /// fails with the message and the speech by step.
+    /// Writes the lines of NVDA's log that belong to the sample, and its watchdog's, to the kept log (ci.yml uploads NvdaLogs when
+    /// the gate fails), and fails with the message and the speech by step.
     /// </summary>
     /// <param name="message">What went wrong.</param>
     [DoesNotReturn]
@@ -171,7 +182,18 @@ internal sealed partial class SpeechLog
         for (int i = 0; i < _speech.Length; i++)
         {
             int others = _speech[i].Count - _shown[i].Count;
-            _ = text.Append(CultureInfo.InvariantCulture, $"[{i} {StepName(i)}]{(others > 0 ? $" ({others} of other windows)" : string.Empty)}\n");
+            _ = text.Append(CultureInfo.InvariantCulture, $"[{i} {StepName(i)}]");
+            if (_froze[i] > 0)
+            {
+                _ = text.Append(CultureInfo.InvariantCulture, $" (NVDA froze {_froze[i]:0.0} s)");
+            }
+
+            if (others > 0)
+            {
+                _ = text.Append(CultureInfo.InvariantCulture, $" ({others} of other windows)");
+            }
+
+            _ = text.Append('\n');
             foreach (string said in _shown[i])
             {
                 _ = text.Append(CultureInfo.InvariantCulture, $"  {said}\n");
@@ -269,22 +291,35 @@ internal sealed partial class SpeechLog
         }
 
         bool sample = _sampleEvent != false;
-        int step = -1;
-        foreach ((DateTime at, int number) in marks)
-        {
-            if (at <= time)
-            {
-                step = number;
-            }
-        }
+        int step = StepAt(marks, time);
 
         if (step < 0)
         {
             return;
         }
 
-        // The kept log has the sample's events, the keys sent, and the speech: NVDA's other entries name other processes and their
-        // windows (on 2026-12-19, a kept Status log named seven), whichever event came last.
+        // NVDA's watchdog logs a stall of its core of more than 0.5 s, and the stacks of its threads when it starts to recover (its
+        // watchdog.py): fixed words, numbers, and NVDA's own code, never a window's text. The kept log has them whoever's event came
+        // last, and the transcript marks the step the stall began in: on 2026-12-20 the core stood still for 3.4 and 3.7 s after a
+        // Tab (run 50609726486), NVDA spoke none of the sample's events of that time, and the log did not say why.
+        if (source?.StartsWith("watchdog.", StringComparison.Ordinal) == true)
+        {
+            _ = _lines.Append(header).Append('\n').Append(entry);
+            if (Recovered().Match(entry) is { Success: true } recovered)
+            {
+                double seconds = double.Parse(recovered.Groups[1].Value, CultureInfo.InvariantCulture);
+                int from = StepAt(marks, time - TimeSpan.FromSeconds(seconds));
+                if (from >= 0)
+                {
+                    _froze[from] += seconds;
+                }
+            }
+
+            return;
+        }
+
+        // Of the rest, the kept log has the sample's events, the keys sent, and the speech: NVDA's other entries name other processes
+        // and their windows (on 2026-12-19, a kept Status log named seven), whichever event came last.
         bool isSpeech = entry.StartsWith("Speaking [", StringComparison.Ordinal);
         if (sample && ((_sampleEvent == true && IsEvent(source)) || isSpeech || entry.StartsWith("Input: ", StringComparison.Ordinal)))
         {
@@ -318,6 +353,21 @@ internal sealed partial class SpeechLog
         }
     }
 
+    // The step whose mark came last at the time; -1 before the first mark and in a time that a mark of -1 starts.
+    private static int StepAt(List<(DateTime Time, int Step)> marks, DateTime time)
+    {
+        int step = -1;
+        foreach ((DateTime at, int number) in marks)
+        {
+            if (at <= time)
+            {
+                step = number;
+            }
+        }
+
+        return step;
+    }
+
     private static bool IsEvent(string? source) =>
         source == "IAccessibleHandler.winEventToNVDAEvent"
         || source?.StartsWith("UIAHandler.UIAHandler.IUIAutomation", StringComparison.Ordinal) == true;
@@ -335,6 +385,10 @@ internal sealed partial class SpeechLog
     // "handlePropertyChangeEvent called with property ..., value 1 for element ... and frameworkID XylemUI" ([debugLog] UIA).
     [GeneratedRegex(@"\band frameworkID (\S+)\s*$")]
     private static partial Regex UiaEvent();
+
+    // "Recovered from freeze after 3.71 seconds." and "Recovered from potential freeze after 0.62 seconds." (watchdog.py).
+    [GeneratedRegex(@"^Recovered from (?:potential )?freeze after (\d+(?:\.\d+)?) seconds\.")]
+    private static partial Regex Recovered();
 
     // LangChangeCommand ('ja'), CancellableSpeech (still valid), and the other commands NVDA puts between the strings.
     [GeneratedRegex(@"\b[A-Za-z]+(Command|Speech)\s*\((?:[^()]|\([^()]*\))*\)")]

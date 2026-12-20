@@ -364,6 +364,7 @@ AccessKit の Windows の adapter がどう決めるか（下の表のもと）:
 | RadioGroup | `RadioGroup`（393） | Group（171） | — | Selection（consumer 949 行目）。中の RadioButton は Toggle でなく SelectionItem になる（`node.rs` 576〜578・654〜656 行目） |
 | SpinButton | `SpinButton`（405） | Spinner（192） | 子なし | RangeValue は書ける（consumer 579 行目で文字の入力に数え、861〜863 行目で読み取り専用を持てる） |
 | SearchBox | `SearchInput`（323） | Edit（81） | 子なし | Value。Edit と同じく SetValue を受ける |
+| ComboBox と状態 `Editable` | `EditableComboBox`（accesskit-c 0.23.2 の `accesskit.h` で `COMBO_BOX` の次の 57） | ComboBox（`node.rs` 122 行目で ComboBox と同じ） | 子なし。たたまない（文字は値で、名前にしない） | Value。consumer は文字の入力に数え（`node.rs` 578 行目）、Edit と同じく SetValue を受ける。候補の一覧を付けた欄（§13.1「文字の入力の組」の「候補の一覧を付けた欄の役」、行 B9）。状態 `Editable` は内部の `AccessibilityStates` で、公開の `SemanticsRole` は増やさない |
 | ScrollBar | `ScrollBar`（398） | ScrollBar（185） | 子なし | RangeValue は常に読み取り専用（consumer 861〜879 行目に無い）。UIA から値を動かせない |
 | MenuItemCheckBox | `MenuItemCheckBox`（385） | CheckBox（163） | たたむ | Toggle。オフでも `Toggled::False` を書く |
 | MenuItemRadio | `MenuItemRadio`（386） | RadioButton（164） | たたむ | SelectionItem（`node.rs` 654〜656 行目）。オフでも `Toggled::False` を書く |

@@ -61,6 +61,9 @@ internal static unsafe partial class AccessKit
     /// <summary><c>ACCESSKIT_ROLE_COMBO_BOX</c>.</summary>
     public const byte RoleComboBox = 56;
 
+    /// <summary><c>ACCESSKIT_ROLE_EDITABLE_COMBO_BOX</c>.</summary>
+    public const byte RoleEditableComboBox = 57;
+
     /// <summary><c>ACCESSKIT_ROLE_DIALOG</c>.</summary>
     public const byte RoleDialog = 66;
 

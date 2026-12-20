@@ -65,6 +65,12 @@ public sealed class TextEditing
     internal Action? UserEdited { get; set; }
 
     /// <summary>
+    /// Gets or sets what the field's part runs after a candidate list attached to the field chose a candidate and called its
+    /// <c>onChoose</c>: a search field sends the text then (design §13.1, "文字の入力の組", "候補を選んだ時").
+    /// </summary>
+    internal Action? Chosen { get; set; }
+
+    /// <summary>
     /// Gets the ranges the field changes.
     /// </summary>
     internal List<AtomicRange> Ranges => _ranges;
