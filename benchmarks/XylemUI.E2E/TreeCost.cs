@@ -39,14 +39,13 @@ namespace XylemUI.E2E;
 //      the deepest rows are at level 11 under 10 ancestors, which all stay): the tree scrolled back and forth by 10 across the start
 //      of the second of the two, which changes the deepest row that stays (sticky_change), and back and forth by 10 inside its
 //      children, which changes none (sticky_same).
-//   5. The bytes a node holds (row P02e3, design §13.1, "子の並びと根の並びの変化（問い 7）"): the managed heap kept after the first
-//      open of a root with 10,000 or 100,000 children below the viewport (an open set given with the root in it), less the heap
-//      before it, for each child, once with the root open and once closed again (nodes_*). The children are closed (made), or open
-//      with empty lists, so that each is read and has the effect that reads its list (read), or open with empty list signals, whose
+//   5. The bytes a node holds (row P02e3, design §13.1, "子の並びと根の並びの変化（問い 7）"): the managed heap kept by each child
+//      after the first open of a root with 10,000 or 100,000 children below the viewport (an open set given with the root in it) and
+//      its close (the set before given back), less the heap before the open (nodes_*). The children are closed (made), or open with
+//      empty lists, so that each is read and has the effect that reads its list (read), or open with empty list signals, whose
 //      splices the node also listens to (spliced). Beside them, the parts on their own: an effect like a node's on a signal of its
-//      own (effect_*), an entry of the tree's key table (hash_N_entry_bytes), the bytes a row takes in the rows' list and in their
-//      length tree and what each keeps after the rows are taken out (rows_N_*, lengths_N_*), and the size of a scope's slot in the
-//      arena (scope_slot_bytes).
+//      own (effect_*), an entry of the tree's key table (hash_N_entry_bytes), what the rows' length tree keeps after the rows are
+//      taken out (lengths_N_kept_bytes), and the size of a scope's slot in the arena (scope_slot_bytes).
 internal static class TreeCost
 {
     private const int Warm = 200;
@@ -240,10 +239,8 @@ internal static class TreeCost
         {
             foreach (string kind in (string[])["made", "read", "spliced"])
             {
-                (double open, double closed) = NodeBytes(children, kind);
                 string name = "nodes_" + kind + "_" + children.ToString(System.Globalization.CultureInfo.InvariantCulture);
-                report.Number(name + "_open_bytes_per_node", open);
-                report.Number(name + "_closed_bytes_per_node", closed);
+                report.Number(name + "_bytes_per_node", NodeBytes(children, kind));
             }
         }
 
@@ -251,8 +248,7 @@ internal static class TreeCost
         foreach (int count in (int[])[10_000, 100_000])
         {
             HashEntryBytes(report, count);
-            LengthsBytes(report, count);
-            RowsBytes(report, count);
+            LengthsKeptBytes(report, count);
         }
 
         report.Number("scope_data_bytes", System.Runtime.CompilerServices.Unsafe.SizeOf<ScopeData>());
@@ -268,9 +264,9 @@ internal static class TreeCost
 
     // 40 roots with no children, then root 0 with the given children, below the viewport, so that its children's rows are made
     // only when scrolled to. The open set holds as many keys as root 0 has children: its children's keys when they are read, others
-    // when not. The heap is read before and after the open set with root 0 in it is given, and after the set before is given back;
-    // both sets were made before the first count.
-    private static (double Open, double Closed) NodeBytes(int children, string kind)
+    // when not. The heap is read before the open set with root 0 in it is given, and after the set before is given back, which
+    // closes root 0 and leaves its children's nodes without rows; both sets were made before the count.
+    private static double NodeBytes(int children, string kind)
     {
         int[] keys = [.. Enumerable.Range(1_000_000, children)];
         var lists = new Dictionary<int, int[]> { [0] = keys };
@@ -294,7 +290,6 @@ internal static class TreeCost
         long before = GC.GetTotalMemory(forceFullCollection: true);
         scene.SetOpen(open);
         scene.Settle();
-        long opened = GC.GetTotalMemory(forceFullCollection: true);
         scene.CheckRows(41 + children);
         scene.SetOpen(shut);
         scene.Settle();
@@ -320,7 +315,7 @@ internal static class TreeCost
 
         scene.Settle();
         scene.CheckRows(41 + children + (kind == "made" ? 0 : 1));
-        return ((opened - before) / (double)children, (closed - before) / (double)children);
+        return (closed - before) / (double)children;
     }
 
     // An effect like a node's: made in a scope, its closure holding two references, it reads a signal of its own once. The scopes'
@@ -383,57 +378,18 @@ internal static class TreeCost
         GC.KeepAlive(map);
     }
 
-    // The rows' length tree (LengthTree, which the list part keeps for the measured lengths) with that many rows put in after 41, and
-    // what it keeps when they are taken out again: the lists it builds its new leaves in keep their room.
-    private static void LengthsBytes(Report report, int count)
+    // What the rows' length tree (LengthTree, which the list part keeps for the measured lengths) keeps after that many rows were
+    // put in after 41 and taken out again: the lists it builds its new leaves in keep their room.
+    private static void LengthsKeptBytes(Report report, int count)
     {
-        string name = "lengths_" + count.ToString(System.Globalization.CultureInfo.InvariantCulture);
         var lengths = new LengthTree();
         lengths.Reset(41);
         long before = GC.GetTotalMemory(forceFullCollection: true);
         lengths.Insert(41, count);
-        long with = GC.GetTotalMemory(forceFullCollection: true);
         lengths.Remove(41, count);
         long after = GC.GetTotalMemory(forceFullCollection: true);
-        report.Number(name + "_bytes_per_row", (with - before) / (double)count);
-        report.Number(name + "_kept_bytes", after - before);
+        report.Number("lengths_" + count.ToString(System.Globalization.CultureInfo.InvariantCulture) + "_kept_bytes", after - before);
         GC.KeepAlive(lengths);
-    }
-
-    // The tree's rows (a ListSignal in the slot mode, whose items are 24 bytes with a key of 8, as the tree's Entry and RowKey) with
-    // that many rows spliced in after 41, and what it keeps when they are taken out again. The same splices run once before the count,
-    // so that the list's shared staging room is the same as in the tree's run.
-    private static void RowsBytes(Report report, int count)
-    {
-        string name = "rows_" + count.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        ProbeRow[] first = [.. Enumerable.Range(0, 41).Select(static i => new ProbeRow(i, i, 1, new ListSlot()))];
-        ProbeRow[] more = [.. Enumerable.Range(0, count).Select(static i => new ProbeRow(i, 1_000_000 + i, 2, new ListSlot()))];
-        var warm = new ListSignal<ProbeRow, long>(static r => r.Key, static r => r.Slot, static _ => -1);
-        warm.Splice(0, 0, first);
-        warm.Splice(41, 0, more);
-        warm.Splice(41, count, []);
-        var rows = new ListSignal<ProbeRow, long>(static r => r.Key, static r => r.Slot, static _ => -1);
-        rows.Splice(0, 0, [.. Enumerable.Range(0, 41).Select(static i => new ProbeRow(i, i, 1, new ListSlot()))]);
-        long before = GC.GetTotalMemory(forceFullCollection: true);
-        rows.Splice(41, 0, more);
-        long with = GC.GetTotalMemory(forceFullCollection: true);
-        rows.Splice(41, count, []);
-        long after = GC.GetTotalMemory(forceFullCollection: true);
-        if (rows.Count != 41)
-        {
-            throw new InvalidOperationException($"The rows' list holds {rows.Count} rows, not 41.");
-        }
-
-        report.Number(name + "_bytes_per_row", (with - before) / (double)count);
-        report.Number(name + "_kept_bytes", after - before);
-        GC.KeepAlive(rows);
-        GC.KeepAlive(warm);
-    }
-
-    // A row of the probe: an item, a key, and a level of 4 bytes each, and the node's slot; its key is the key and the level.
-    private readonly record struct ProbeRow(int Item, int Id, int Level, ListSlot Slot)
-    {
-        public long Key => ((long)Id << 32) | (uint)Level;
     }
 
     private sealed class EffectHolder
