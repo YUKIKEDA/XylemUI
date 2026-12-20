@@ -227,9 +227,10 @@ public sealed class SampleSpeechTests
         _ = keys.Add("tab");
         int deleted = keys.Add("enter");
 
-        // One toast shows at a time, and one without an action stays for the OS's message duration (5 s by default): on the CI
-        // runner, Deleted waited behind Not sent past a wait of 2.5 s.
-        int deletedEnd = keys.Add("wait:6000");
+        // One toast shows at a time, and one without an action stays for the OS's message duration (5 s by default): Deleted waits
+        // behind Copied and Not sent, and shows about 5 s after its Enter. On the CI runner it missed a wait of 2.5 s, then twice a
+        // wait of 6 s (PRs #1403 and #1471); 9 s leaves 4 s.
+        int deletedEnd = keys.Add("wait:9000");
         int undo = keys.Add("f6");
         _ = keys.Add("wait:400");
         int toastClose = keys.Add("tab");
@@ -271,9 +272,10 @@ public sealed class SampleSpeechTests
     ///   it and press Alt+D.
     ///
     /// Expected:
-    /// - The tabs are tabs in a tab control that is not read as required (必須), "Home" selected 1 of 3 and then "Files" 2 of 3;
-    ///   the document tabs start at "Readme" 1 of 3, and Delete closes it to "Notes" 1 of 2.
-    /// - The stepper's steps are tabs: "Profile" selected 2 of 4, "Account" done (完了, Completed) 1 of 4, "Review" with an error 3 of 4.
+    /// - The tabs are tabs in a tab control that is not read as required (必須, required), "Home" selected 1 of 3 and then "Files"
+    ///   2 of 3; the document tabs start at "Readme" 1 of 3, and Delete closes it to "Notes" 1 of 2.
+    /// - The stepper's steps are tabs: "Profile" selected 2 of 4, "Account" done (完了, Completed) 1 of 4, "Review" with an error 3
+    ///   of 4.
     /// - The splitter is "Right", a separator, with its value, which Left raises.
     /// - The expander is a collapsed button "Advanced options" that Space expands; "General" is an expanded button, "Privacy" a
     ///   collapsed one that Space expands; the group box is the group "Display" around the check box "Wrap lines", which Alt+D
