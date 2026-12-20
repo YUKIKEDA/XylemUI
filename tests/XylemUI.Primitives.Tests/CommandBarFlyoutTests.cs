@@ -236,6 +236,69 @@ public sealed class CommandBarFlyoutTests
     }
 
     /// <summary>
+    /// The bar hides the primary items that do not fit from its end, and the list shows them first, a line, and then the secondary
+    /// items; the arrows go from the bar's last item shown to "More" and on to the list's items.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Buttons "a" to "e"; secondary button "s"; standard, the surface at most 150 wide: "More" and three items fit.
+    ///
+    /// Steps:
+    /// - Open it; read whether the bar hides "c" and "d", and the list's entries shown. Right three times, Down three times.
+    ///
+    /// Expected:
+    /// - "c" shown, "d" hidden; "de|s". "b", "c", "More", "d", "e", "s".
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Overflow_MovesTheBarsLastItemsIntoTheList()
+    {
+        CommandBarItem[] primary = [Button("a"), Button("b"), Button("c"), Button("d"), Button("e")];
+        await using Scene scene = await Scene.StartAsync(primary, [Button("s")], maxWidth: 150);
+        scene.Open();
+        (bool, bool, string) shown = (scene.Hides(scene.Node("c")), scene.Hides(scene.Node("d")), scene.ListEntriesShown());
+
+        List<string> seen = scene.Presses(Key.Right, Key.Right, Key.Right, Key.Down, Key.Down, Key.Down);
+
+        Assert.Equal((false, true, "de|s"), shown);
+        Assert.Equal(["b", "c", "More", "d", "e", "s"], seen);
+    }
+
+    /// <summary>
+    /// With no secondary item, "More" shows only while the bar hides an item, and opens the list of the hidden ones.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Buttons "a" to "e", no secondary item, transient; the surface at most 150 wide. Then the same with no limit.
+    ///
+    /// Steps:
+    /// - Open it; read whether "More" and the list show. Click "More"; read the list's entries shown. Open the second; read whether
+    ///   "More" shows.
+    ///
+    /// Expected:
+    /// - "More" shown, the list hidden; "de". The second: "More" hidden.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Overflow_WithNoSecondary_ShowsMoreWhileItHides()
+    {
+        CommandBarItem[] primary = [Button("a"), Button("b"), Button("c"), Button("d"), Button("e")];
+        await using Scene scene = await Scene.StartAsync(primary, [], FlyoutShowMode.Transient, maxWidth: 150);
+        scene.Open();
+        (bool, bool) opened = (scene.Hides(scene.More), scene.ListShown());
+        scene.App.Pointer.Click(scene.More);
+        _ = scene.App.PumpAndSettle();
+        string entries = scene.ListEntriesShown();
+
+        await using Scene wide = await Scene.StartAsync(primary, [], FlyoutShowMode.Transient);
+        wide.Open();
+
+        Assert.Equal((false, false), opened);
+        Assert.Equal("de", entries);
+        Assert.True(wide.Hides(wide.More));
+    }
+
+    /// <summary>
     /// Left and Right move along the bar and its "More" button, past the disabled items and the separators, and stop at the ends;
     /// in the list they do nothing.
     /// </summary>
@@ -608,6 +671,7 @@ public sealed class CommandBarFlyoutTests
         private readonly Dictionary<string, NodeHandle> _nodes = [];
         private readonly List<NodeHandle> _listEntries = [];
         private readonly Signal<bool> _open = Signal.Create(false);
+        private IReadOnlyList<CommandBarItem> _primary = [];
 
         public HeadlessApp App { get; private set; } = null!;
 
@@ -627,11 +691,12 @@ public sealed class CommandBarFlyoutTests
             IReadOnlyList<CommandBarItem> secondary,
             FlyoutShowMode mode = FlyoutShowMode.Standard,
             bool alwaysExpanded = false,
-            Action? editorAction = null
+            Action? editorAction = null,
+            float? maxWidth = null
         )
         {
             var scene = new Scene();
-            scene.App = await HeadlessApp.StartAsync(() => scene.Build(primary, secondary, mode, alwaysExpanded, editorAction));
+            scene.App = await HeadlessApp.StartAsync(() => scene.Build(primary, secondary, mode, alwaysExpanded, editorAction, maxWidth));
             _ = scene.App.Focus(scene.Editor);
             _ = scene.App.PumpAndSettle();
             return scene;
@@ -701,11 +766,15 @@ public sealed class CommandBarFlyoutTests
                 _ => "|",
             };
 
-        private void Name(Element node, CommandBarItem item)
+        // Names a node; Node finds a primary item's node of the bar, not its entry of the list.
+        private void Name(Element node, CommandBarItem item, bool inList = false)
         {
             string name = Label(item);
             _names[node.Node] = name;
-            _nodes[name] = node.Node;
+            if (!inList || !_primary.Contains(item))
+            {
+                _nodes[name] = node.Node;
+            }
         }
 
         private Element Build(
@@ -713,7 +782,8 @@ public sealed class CommandBarFlyoutTests
             IReadOnlyList<CommandBarItem> secondary,
             FlyoutShowMode mode,
             bool alwaysExpanded,
-            Action? editorAction
+            Action? editorAction,
+            float? maxWidth
         )
         {
             Editor = Box().Width(60).Height(20).Focusable();
@@ -740,10 +810,15 @@ public sealed class CommandBarFlyoutTests
                 Panel = column =>
                 {
                     Bar = new Element(column.Tree!, column.Tree!.Nodes.GetRef(column.Node).FirstChild);
-                    return column;
+                    return maxWidth is { } width ? column.MaxWidth(width) : column;
                 },
             };
-            var dress = new CommandBarDress((node, _, item) => Name(node, item), (node, _, item) => Name(node, item), (more, _) => More = more);
+            _primary = primary;
+            var dress = new CommandBarDress(
+                (node, _, item) => Name(node, item),
+                (node, _, item) => Name(node, item, inList: true),
+                (more, _) => More = more
+            );
             _ = CommandBarFlyout(Editor, _open, primary, secondary, options, dress);
             return Column(Editor, Other);
         }
