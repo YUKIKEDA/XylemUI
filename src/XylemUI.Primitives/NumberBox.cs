@@ -106,6 +106,7 @@ public static partial class Primitive
                 KeyContext = PrimitiveKeyBindings.NumberBoxContext,
                 FieldMade = Made,
                 Trailing = options.SpinButtons ? Buttons : null,
+                Dress = options.Dress,
             };
             Element box = FieldContext.Current.Provide(null, () => TextField(_text, settings));
             if (_field is { } field)
@@ -151,17 +152,15 @@ public static partial class Primitive
         // useSpinButton.tsx lines 312 to 336).
         private Element Buttons()
         {
-            Element up = Button(NumberBoxButton.Increase, "▴", options.Step, () => !Wraps && options.Max is { } max && value.Get() >= max);
-            Element down = Button(NumberBoxButton.Decrease, "▾", -options.Step, () => !Wraps && options.Min is { } min && value.Get() <= min);
+            Element up = Button(NumberBoxButton.Increase, options.Step, () => !Wraps && options.Max is { } max && value.Get() >= max);
+            Element down = Button(NumberBoxButton.Decrease, -options.Step, () => !Wraps && options.Min is { } min && value.Get() <= min);
             return Column(up, down);
         }
 
-        private Element Button(NumberBoxButton which, string glyph, double step, Func<bool> atEnd)
+        private Element Button(NumberBoxButton which, double step, Func<bool> atEnd)
         {
-            Element button = RepeatButton(Elements.Text(glyph), () => Move(step))
-                .Focusable(false)
-                .KeepsFocusOnPress()
-                .Disabled(Computed.Create(atEnd));
+            Element content = options.ButtonContent?.Invoke(which) ?? Elements.Text(which == NumberBoxButton.Increase ? "▴" : "▾");
+            Element button = RepeatButton(content, () => Move(step)).Focusable(false).KeepsFocusOnPress().Disabled(Computed.Create(atEnd));
             UiTree tree = button.Tree!;
             NodeHandle node = button.Node;
             _ = Effect.Create(() =>
@@ -427,6 +426,7 @@ public static partial class Primitive
             }
 
             _invalid = problem is not null;
+            options.Invalid?.Set(_invalid);
             MarkField();
         }
 

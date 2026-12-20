@@ -58,6 +58,9 @@ public static partial class Primitive
         private NodeHandle _content;
         private NodeHandle _caret;
         private NodeHandle _placeholder;
+
+        // The placeholder's text, which a theme's look colors; none for a field with no placeholder.
+        private Element _placeholderText;
         private ITimer? _timer;
         private SynchronizationContext? _ui;
         private bool _caretShown = true;
@@ -322,11 +325,19 @@ public static partial class Primitive
 
             Scope.OnCleanup(StopBlink);
             options.FieldMade?.Invoke(field);
-            return options.Leading is null && options.Trailing is null ? field : Framed(field);
+            if (options.Leading is null && options.Trailing is null && options.Dress is null)
+            {
+                return field;
+            }
+
+            Element frame = Framed(field);
+            options.Dress?.Invoke(frame, field, _placeholderText);
+            return frame;
         }
 
         // The field with its frames before and after the text, in a row that is the field's box (design §13.1, "欄の前後の付属物"),
-        // as Avalonia's InnerLeftContent and InnerRightContent sit in the TextBox's border. The row takes no focus from a press: a
+        // as Avalonia's InnerLeftContent and InnerRightContent sit in the TextBox's border; a field a theme dresses is in the row also
+        // with neither, so that the theme draws its box on the row in every case. The row takes no focus from a press: a
         // press on a frame gives the field the focus, unless it falls on a node there that takes the focus itself. A field around
         // this one relates to the edit, not to the row.
         private Element Framed(Element field)
@@ -337,7 +348,8 @@ public static partial class Primitive
             Element box =
                 before is { } leading && after is { } trailing ? Row(leading, field, trailing)
                 : before is { } only ? Row(only, field)
-                : Row(field, after!.Value);
+                : after is { } end ? Row(field, end)
+                : Row(field);
             if (_wrapping is { CanAttach: true } wrapping)
             {
                 wrapping.Attach(field);
@@ -410,6 +422,7 @@ public static partial class Primitive
         {
             Element shown = text.Opacity(0.5f);
             _placeholder = shown.Node;
+            _placeholderText = shown;
             _tree.SetStyle(_placeholder, Layer() with { Hidden = _editor.Text.Length > 0 });
             return shown;
         }
