@@ -1,5 +1,6 @@
 using System.Numerics;
 using XylemUI.Primitives;
+using XylemUI.RecordTextSwitches.ThemeFluent;
 
 namespace XylemUI.Theme.Fluent;
 
@@ -460,7 +461,19 @@ internal sealed class InputDress
     }
 
     // The room on the four sides of a box.
-    private readonly record struct EdgeRoom(float Left, float Top, float Right, float Bottom);
+    private readonly record struct EdgeRoom(float Left, float Top, float Right, float Bottom)
+    {
+        public override string ToString()
+        {
+            if (!RecordText.IsEnabled)
+            {
+                return "EdgeRoom";
+            }
+
+            var text = RecordText.Begin("EdgeRoom");
+            return RecordText.End(text, PrintMembers(text));
+        }
+    }
 
     // The look of one button of a number box: its size, its corner, its colors by state, and its chevron.
     private sealed class SpinDress
