@@ -1131,7 +1131,9 @@ public static partial class Primitive
                     }
 
                     // The signal's text, which an app's write in the same batch has changed before the field takes it: a candidate
-                    // the search field's list chose sends its text (design §13.1, "文字の入力の組", "候補を選んだ時").
+                    // the search field's list chose sends its text (design §13.1, "文字の入力の組", "候補を選んだ時"). It is the text the
+                    // field shows otherwise: a user's edit passes the formatters and MaxLength before the field writes the signal, and
+                    // an app's write passes none of them (design §13.1, "formatter"); only the text being composed is not in it.
                     _wrapping?.Submitted();
                     submit(text.Peek());
                     return true;
