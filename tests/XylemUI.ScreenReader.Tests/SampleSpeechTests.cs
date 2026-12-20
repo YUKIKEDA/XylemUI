@@ -727,4 +727,26 @@ public sealed class SampleSpeechTests
         log.AssertSaid(list, "残りの項目 ダイアログ");
         log.AssertSaid(closed, "さらに 3 人を表示 ボタン 折りたたみ");
     }
+
+    [Fact]
+    public void CalendarProbe()
+    {
+        var keys = new KeySteps();
+        for (int i = 0; i < 8; i++)
+        {
+            _ = keys.Add("tab");
+        }
+
+        _ = keys.Add("down");
+        _ = keys.Add("down");
+        _ = keys.Add("right");
+        _ = keys.Add("ctrl+up");
+        _ = keys.Add("wait:400");
+        _ = keys.Add("down");
+        _ = keys.Add("ctrl+up");
+        _ = keys.Add("wait:400");
+        _ = keys.Add("down");
+        SpeechLog log = NvdaRun.Run("Calendar", keys.Text);
+        log.Fail("probe");
+    }
 }
