@@ -947,9 +947,19 @@ public static partial class Primitive
         }
 
         // An entry of a band of the top form, by its key: an item, a heading, or a line, or, with no key, the "More" button.
-        private readonly record struct BandEntry(NavigationKey<TKey> Key, T Item)
+        private readonly struct BandEntry(NavigationKey<TKey> key, T item) : IEquatable<BandEntry>
         {
+            public NavigationKey<TKey> Key { get; } = key;
+
+            public T Item { get; } = item;
+
             public bool IsMore => !Key.Has;
+
+            public bool Equals(BandEntry other) => Key.Equals(other.Key) && EqualityComparer<T>.Default.Equals(Item, other.Item);
+
+            public override bool Equals(object? obj) => obj is BandEntry other && Equals(other);
+
+            public override int GetHashCode() => HashCode.Combine(Key, Item);
         }
 
         // One pane the view shows (the pane in the view, the drawer's, a flyout's list of children, the top form's band, or its menu): its items by node and by key,
