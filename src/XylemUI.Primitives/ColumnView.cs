@@ -609,7 +609,8 @@ public static partial class Primitive
                     Role = SemanticsRole.TreeItem,
                     Level = _depth + 1,
                     States =
-                        (selected ? SemanticsStates.Selected : SemanticsStates.None)
+                        SemanticsStates.Selectable
+                        | (selected ? SemanticsStates.Selected : SemanticsStates.None)
                         | (expandable ? SemanticsStates.Expandable : SemanticsStates.None)
                         | (expandable && selected ? SemanticsStates.Expanded : SemanticsStates.None),
                 };

@@ -23,8 +23,9 @@ public sealed class SampleSpeechTests
     /// Expected:
     /// - Wrap is a toggle button that is off, Wi-Fi one that is on; More and Erase are buttons, Help a link, Sort a collapsed button
     ///   with a menu.
-    /// - Save and Bold are collapsed buttons with a menu; Alt+Down moves into their menu (Save as, Strong) and Escape comes back
-    ///   collapsed; Bold's toggle part is off, and on after Space.
+    /// - Save is a collapsed button with a menu, Bold a toggle button that is off, collapsed, with a menu; Alt+Down moves into
+    ///   their menu (Save as, Strong) and Escape comes back collapsed;
+    ///   Bold's toggle part is off, and on after Space.
     /// - Day, Week, Month are radio buttons with Week checked, and Right moves the check to Month; Left, Center, Right are toggle
     ///   buttons in a tool bar, Right pressed.
     /// </remarks>
@@ -72,7 +73,7 @@ public sealed class SampleSpeechTests
         log.AssertSaid(help, "Help リンク");
         log.AssertSaid(sort, "Sort ボタン 折りたたみ メニューを表示");
         log.AssertSaid(save, "Save ボタン 折りたたみ メニューを表示");
-        log.AssertSaid(bold, "Bold ボタン 折りたたみ メニューを表示");
+        log.AssertSaid(bold, "Bold トグルボタン 押されていません 折りたたみ メニューを表示");
         log.AssertSaid(week, "Week ラジオボタン チェック");
         log.AssertSaid(left, "ツールバー");
         log.AssertSaid(left, "Left トグルボタン 押されていません");
@@ -80,7 +81,7 @@ public sealed class SampleSpeechTests
         log.AssertSaid(right, "Right トグルボタン 押されています");
         log.AssertSaid(month, "Month ラジオボタン チェック");
         log.AssertSaid(strong, "Strong ボタン");
-        log.AssertSaid(boldClosed, "Bold ボタン 折りたたみ メニューを表示");
+        log.AssertSaid(boldClosed, "Bold トグルボタン 押されていません 折りたたみ メニューを表示");
         log.AssertSaid(boldOff, "Bold トグルボタン 押されていません");
         log.AssertSaid(boldOn, "Bold トグルボタン 押されています");
         log.AssertSaid(saveAs, "Save as ボタン");
@@ -217,8 +218,8 @@ public sealed class SampleSpeechTests
         int deleted = keys.Add("enter");
 
         // One toast shows at a time, and one without an action stays for the OS's message duration (5 s by default): Deleted waits
-        // behind Copied and Not sent, and shows about 5 s after its Enter. On the CI runner it missed a wait of 2.5 s, then twice a
-        // wait of 6 s (PRs #1403 and #1471); 9 s leaves 4 s.
+        // behind Copied and Not sent, and shows about 5 s after its Enter; 9 s leaves 4 s. The misses of 6 s and 9 s on the CI
+        // runner were Not sent's timer firing early, which the toast did not set again (PR #1472).
         int deletedEnd = keys.Add("wait:9000");
         int undo = keys.Add("f6");
         _ = keys.Add("wait:400");
@@ -696,8 +697,8 @@ public sealed class SampleSpeechTests
     ///   退席中" (the persona); after Busy, the avatar is read "Mona Kane 取り込み中 アクティブ".
     /// - The "+N" button is "さらに 3 人を表示", collapsed; Enter opens the dialog "残りの項目" and its list with the focus on the
     ///   first person, "Kat Larrson", 1 of 3; Down reads "Ada Lovelace", 2 of 3, then "Grace Hopper", 3 of 3 (Issue #1462); Escape
-    ///   gives the collapsed button back. Each person is read "選択なし" (not selected): the Windows adapter gives every list item a
-    ///   selected state (Win32Accessibility's SetStates), as CI's NVDA spoke on PR #1467's first head.
+    ///   gives the collapsed button back. No person is read "選択なし" (not selected): the list selects nothing, so its items have no
+    ///   selected state (design §4.4.1, "The state that can be selected"; Issue #1473, where CI's NVDA read each so before).
     /// </remarks>
     [Fact]
     public void People_WalkedWithTheKeys_ReadsTheAvatarsAndTheGroup()
@@ -732,9 +733,14 @@ public sealed class SampleSpeechTests
         log.AssertSaid(more, "さらに 3 人を表示 ボタン 折りたたみ");
         log.AssertSaid(list, opened, "残りの項目 ダイアログ");
         log.AssertSaid(list, opened, "リスト");
-        log.AssertSaid(list, opened, "Kat Larrson 選択なし 1の3");
-        log.AssertSaid(second, "Ada Lovelace 選択なし 2の3");
-        log.AssertSaid(third, "Grace Hopper 選択なし 3の3");
+        log.AssertSaid(list, opened, "Kat Larrson 1の3");
+        log.AssertSaid(second, "Ada Lovelace 2の3");
+        log.AssertSaid(third, "Grace Hopper 3の3");
+        foreach (int step in new[] { list, opened, second, third })
+        {
+            log.AssertNotSaid(step, "選択なし");
+        }
+
         log.AssertSaid(closed, "さらに 3 人を表示 ボタン 折りたたみ");
     }
 

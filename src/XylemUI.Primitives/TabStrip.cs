@@ -784,7 +784,7 @@ public static partial class Primitive
             return infos[slot] ??= new AccessibilityInfo
             {
                 Role = SemanticsRole.TabItem,
-                States = on ? SemanticsStates.Selected : SemanticsStates.None,
+                States = on ? SemanticsStates.Selectable | SemanticsStates.Selected : SemanticsStates.Selectable,
                 PositionInSet = place,
                 Current = on && IsStepper ? SemanticsCurrent.Step : SemanticsCurrent.None,
                 Description = state switch

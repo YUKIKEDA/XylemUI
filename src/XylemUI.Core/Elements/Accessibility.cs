@@ -265,6 +265,14 @@ public enum SemanticsStates : ushort
     /// Checkable.
     /// </summary>
     Checkable = 2048,
+
+    /// <summary>
+    /// The node is an item that its list, tree, or tab strip can select, and <see cref="Selected"/> says whether it is: without
+    /// <see cref="Selected"/>, it is not selected, not an item with no selected state (design §4.4.1, "The state that can be
+    /// selected"). An item of a list that selects nothing has neither, and assistive technology does not read it as not selected.
+    /// A node that is <see cref="Selected"/> without Selectable is still selected; the primitives give their items both.
+    /// </summary>
+    Selectable = 4096,
 }
 
 /// <summary>

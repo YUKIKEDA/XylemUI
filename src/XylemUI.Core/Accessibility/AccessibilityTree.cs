@@ -3010,6 +3010,11 @@ internal sealed class AccessibilityTree(UiTree tree)
             states |= AccessibilityStates.Checkable;
         }
 
+        if ((own & SemanticsStates.Selectable) != 0)
+        {
+            states |= AccessibilityStates.Selectable;
+        }
+
         return states;
     }
 
