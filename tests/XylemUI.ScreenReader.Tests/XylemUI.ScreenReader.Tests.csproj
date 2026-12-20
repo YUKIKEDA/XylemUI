@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows10.0.22000.0</TargetFramework>
+    <RootNamespace>XylemUI.ScreenReader.Tests</RootNamespace>
+    <!-- The keys go to the sample's window through SendInput, with TerraFX's pointers. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <!-- The samples NVDA reads (docs/conventions.md). Each runs as its own process from its own output folder, as a person starts it,
+       so its assembly is not referenced: the references build it first, and make a change to it reach these tests (-Affected). -->
+  <ItemGroup>
+    <ProjectReference Include="..\..\samples\Buttons\Buttons.csproj" ReferenceOutputAssembly="false" Private="false" />
+    <ProjectReference Include="..\..\samples\Selection\Selection.csproj" ReferenceOutputAssembly="false" Private="false" />
+    <ProjectReference Include="..\..\samples\Status\Status.csproj" ReferenceOutputAssembly="false" Private="false" />
+    <ProjectReference Include="..\..\samples\People\People.csproj" ReferenceOutputAssembly="false" Private="false" />
+    <ProjectReference Include="..\..\samples\Containers\Containers.csproj" ReferenceOutputAssembly="false" Private="false" />
+    <ProjectReference Include="..\..\samples\PageStack\PageStack.csproj" ReferenceOutputAssembly="false" Private="false" />
+    <ProjectReference Include="..\..\samples\Commands\Commands.csproj" ReferenceOutputAssembly="false" Private="false" />
+    <ProjectReference Include="..\..\samples\Columns\Columns.csproj" ReferenceOutputAssembly="false" Private="false" />
+    <ProjectReference Include="..\..\samples\Navigation\Navigation.csproj" ReferenceOutputAssembly="false" Private="false" />
+    <ProjectReference Include="..\..\samples\Dialogs\Dialogs.csproj" ReferenceOutputAssembly="false" Private="false" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- NVDA's settings for a run: Japanese, the silent synthesizer, no dialog, no update check (NvdaRun). -->
+    <None Include="nvda.ini" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="TerraFX.Interop.Windows" />
+    <PackageReference Include="xunit.v3" />
+  </ItemGroup>
+</Project>

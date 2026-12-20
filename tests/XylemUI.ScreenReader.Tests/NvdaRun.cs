@@ -1,0 +1,457 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.Runtime.CompilerServices;
+using System.Text;
+using System.Text.RegularExpressions;
+using TerraFX.Interop.Windows;
+using static TerraFX.Interop.Windows.Windows;
+
+namespace XylemUI.ScreenReader.Tests;
+
+/// <summary>
+/// Runs a sample under the portable NVDA that <c>get-nvda.ps1</c> makes, sends it key steps, and reads what NVDA spoke after each
+/// step from NVDA's log (its <c>Speaking [...]</c> entries). The synthesizer is NVDA's silent one, so nothing is heard.
+/// </summary>
+/// <remarks>
+/// The sample is started first and given the foreground, then NVDA: NVDA started first dropped the sample's foreground event
+/// ("Foreground took too long to change") and went on reading the window before it. NVDA starts with <c>--no-sr-flag</c>, so the
+/// system's screen reader flag stays as it was, and with its own copy of <c>nvda.ini</c> in a new folder. A run needs the desktop to
+/// itself: a window that takes the foreground stops it (build.ps1 runs this project alone, and a local run holds the exclusive gate).
+/// So the tests run only when asked (<c>XYLEM_NVDA_TESTS=1</c>, which <c>build.ps1 -ScreenReader</c> sets), on an idle desktop, and
+/// keep only what NVDA logged while the sample held the foreground, after an event of the sample's process (<see cref="SpeechLog"/>).
+/// </remarks>
+internal static partial class NvdaRun
+{
+    // The wait after the window is read at the start, and after each key: NVDA speaks a focus change in about 20 ms on this machine;
+    // the margin covers a slow runner.
+    private const int StartupSettleMs = 2500;
+    private const int SettleMs = 600;
+
+    // The runs a test makes when another window takes the foreground.
+    private const int Attempts = 3;
+
+    // The environment variable that lets the tests run; build.ps1 -ScreenReader sets it, and CI passes that switch.
+    private const string OptIn = "XYLEM_NVDA_TESTS";
+
+    // The time NVDA and a sample get to start, and to stop before they are killed.
+    private static readonly TimeSpan StartLimit = TimeSpan.FromSeconds(60);
+    private static readonly TimeSpan StopLimit = TimeSpan.FromSeconds(15);
+
+    private static readonly Dictionary<string, ushort> Keys = new(StringComparer.Ordinal)
+    {
+        ["tab"] = 0x09,
+        ["enter"] = 0x0D,
+        ["space"] = 0x20,
+        ["escape"] = 0x1B,
+        ["backspace"] = 0x08,
+        ["up"] = 0x26,
+        ["down"] = 0x28,
+        ["left"] = 0x25,
+        ["right"] = 0x27,
+        ["home"] = 0x24,
+        ["end"] = 0x23,
+        ["pageup"] = 0x21,
+        ["pagedown"] = 0x22,
+        ["delete"] = 0x2E,
+        ["shift"] = 0x10,
+        ["ctrl"] = 0x11,
+        ["alt"] = 0x12,
+
+        // NVDA's modifier: Insert, in the desktop and the laptop layouts.
+        ["nvda"] = 0x2D,
+    };
+
+    /// <summary>
+    /// Runs the sample, sends the steps, and returns what NVDA spoke at the start and after each step.
+    /// </summary>
+    /// <param name="sample">The sample's name: its folder under <c>samples/</c> and its executable.</param>
+    /// <param name="steps">
+    /// The steps, comma-separated: a key chord (<c>tab</c>, <c>shift+tab</c>, <c>alt+down</c>, <c>f6</c>, a letter, a digit, or
+    /// <c>nvda+&lt;key&gt;</c> with NVDA's modifier: <c>nvda+tab</c> reads the focus), or <c>wait:&lt;ms&gt;</c>.
+    /// </param>
+    /// <param name="test">The test's name, which names the log and the speech file in NvdaLogs.</param>
+    /// <returns>The speech, by step.</returns>
+    public static SpeechLog Run(string sample, string steps, [CallerMemberName] string test = "")
+    {
+        // Opt-in: a run takes the keyboard and the foreground, and a person at the desktop stops it and is logged by NVDA.
+        if (Environment.GetEnvironmentVariable(OptIn) != "1")
+        {
+            Assert.Skip($"The NVDA tests run with {OptIn}=1 (build.ps1 -ScreenReader), on an idle desktop.");
+        }
+
+        string[] parsed = [.. steps.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)];
+        foreach (string step in parsed)
+        {
+            if (!step.StartsWith("wait:", StringComparison.Ordinal))
+            {
+                _ = ToChord(step);
+            }
+        }
+
+        // A window of a person at the machine can take the foreground; such a run reads nothing about the sample, and runs again.
+        for (int attempt = 1; ; attempt++)
+        {
+            SpeechLog speech = RunOnce(sample, parsed, test, out string? lost);
+            if (lost is null)
+            {
+                return speech;
+            }
+
+            if (attempt == Attempts)
+            {
+                speech.Fail($"{lost} (attempt {attempt} of {Attempts})");
+            }
+
+            Thread.Sleep(StartupSettleMs);
+        }
+    }
+
+    private static SpeechLog RunOnce(string sample, string[] parsed, string test, out string? lost)
+    {
+        lost = null;
+        string root = RepositoryRoot();
+        string nvda = Path.Combine(PortableFolder(root), "nvda.exe");
+        string exe = Path.Combine(root, "samples", sample, "bin", Configuration, "net10.0-windows10.0.22000.0", sample + ".exe");
+        Assert.True(File.Exists(exe), $"{exe} is not built.");
+        Assert.False(IsNvdaRunning(nvda), "An NVDA is running already; a run quits only the NVDA it starts.");
+
+        // A failed test writes the lines of NVDA's log that belong to the sample here; NVDA's own log stays in the temporary folder,
+        // which goes when the run ends, since it holds what NVDA read of other windows and the keys typed in them.
+        string kept = Path.Combine(AppContext.BaseDirectory, "NvdaLogs", test + ".log");
+        if (File.Exists(kept))
+        {
+            File.Delete(kept);
+        }
+
+        string config = Path.Combine(Path.GetTempPath(), "xylem-nvda-" + Guid.NewGuid().ToString("N"));
+        string log = Path.Combine(config, "nvda.log");
+        Directory.CreateDirectory(config);
+        try
+        {
+            File.Copy(Path.Combine(AppContext.BaseDirectory, "nvda.ini"), Path.Combine(config, "nvda.ini"));
+            Exception? failed = Drive(
+                sample,
+                parsed,
+                exe,
+                nvda,
+                config,
+                log,
+                out List<(DateTime Time, int Step)> marks,
+                out (int Sample, int Reader) process,
+                out lost
+            );
+            SpeechLog speech = SpeechLog.Read(sample, parsed, log, kept, marks, process.Sample, process.Reader);
+            if (failed is not null)
+            {
+                speech.Fail(failed.Message);
+            }
+
+            return speech;
+        }
+        finally
+        {
+            Directory.Delete(config, recursive: true);
+        }
+    }
+
+    // Starts the sample and NVDA, sends the steps, and stops both. A step's mark turns to -1 when the sample did not hold the
+    // foreground to its end: what NVDA logged then may be another window's.
+    private static Exception? Drive(
+        string sample,
+        string[] parsed,
+        string exe,
+        string nvda,
+        string config,
+        string log,
+        out List<(DateTime Time, int Step)> marks,
+        out (int Sample, int Reader) process,
+        out string? lost
+    )
+    {
+        lost = null;
+        marks = [];
+        process = (0, 0);
+        Exception? failed = null;
+        Process? app = null;
+        Process? reader = null;
+        try
+        {
+            // The checklists' words are Japanese; the sample takes its locale from the argument, not from the user's languages,
+            // which are English alone on a CI runner (Windows has no Japanese UI language there without a 28-minute install).
+            app = Process.Start(
+                new ProcessStartInfo(exe, ["--locale", "ja"]) { UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(exe) }
+            )!;
+            process.Sample = app.Id;
+            HWND window = MainWindow(app);
+            BringToFront(window, (uint)app.Id);
+
+            // The pointer goes to the screen's corner: a toast pauses its time under the pointer, and on the CI runner Status's error
+            // toast stayed open past 9 seconds in one run of two, its following toast waiting behind it.
+            _ = SetCursorPos(0, 0);
+
+            marks.Add((DateTime.Now, 0));
+            var start = new ProcessStartInfo(nvda) { UseShellExecute = false };
+            foreach (string argument in (string[])["-m", "--no-sr-flag", "--config-path=" + config, "--log-file=" + log, "--log-level=10"])
+            {
+                start.ArgumentList.Add(argument);
+            }
+
+            reader = Process.Start(start)!;
+            process.Reader = reader.Id;
+            WaitForLog(reader, log, "NVDA initialized");
+            Thread.Sleep(StartupSettleMs);
+
+            for (int i = 0; i < parsed.Length; i++)
+            {
+                if (ForegroundProcess() != (uint)app.Id)
+                {
+                    lost = $"{sample} lost the foreground before step {i + 1} ({parsed[i]}) to another window.";
+                    break;
+                }
+
+                marks.Add((DateTime.Now, i + 1));
+                if (parsed[i].StartsWith("wait:", StringComparison.Ordinal))
+                {
+                    Thread.Sleep(int.Parse(parsed[i].AsSpan(5), CultureInfo.InvariantCulture));
+                    continue;
+                }
+
+                SendChord(ToChord(parsed[i]));
+                Thread.Sleep(SettleMs);
+            }
+
+            if (lost is null && ForegroundProcess() != (uint)app.Id)
+            {
+                lost = $"{sample} lost the foreground to another window after the last step.";
+            }
+        }
+        catch (Exception exception)
+        {
+            // The speech up to the failure goes with it, as the speech of a failed assertion does.
+            failed = exception;
+        }
+        finally
+        {
+            if (marks.Count > 0)
+            {
+                if (lost is not null || app is null || ForegroundProcess() != (uint)app.Id)
+                {
+                    marks[^1] = (marks[^1].Time, -1);
+                }
+
+                marks.Add((DateTime.Now, -1));
+            }
+
+            if (app is not null)
+            {
+                Stop(app, () => app.CloseMainWindow());
+                app.Dispose();
+            }
+
+            if (reader is not null)
+            {
+                Stop(reader, () => Quit(nvda));
+                reader.Dispose();
+            }
+        }
+
+        return failed;
+    }
+
+    private static string Configuration =>
+#if DEBUG
+        "Debug";
+#else
+        "Release";
+#endif
+
+    private static string RepositoryRoot()
+    {
+        for (DirectoryInfo? at = new(AppContext.BaseDirectory); at is not null; at = at.Parent)
+        {
+            if (File.Exists(Path.Combine(at.FullName, "XylemUI.slnx")))
+            {
+                return at.FullName;
+            }
+        }
+
+        throw new InvalidOperationException("No XylemUI.slnx above " + AppContext.BaseDirectory + ".");
+    }
+
+    // vendor/.cache/nvda-<version>, which get-nvda.ps1 makes from nvda.lock; a test fails without it, it does not skip.
+    private static string PortableFolder(string root)
+    {
+        string script = Path.Combine(root, "tests", "XylemUI.ScreenReader.Tests", "get-nvda.ps1");
+        string? version = null;
+        foreach (string line in File.ReadLines(Path.Combine(root, "tests", "XylemUI.ScreenReader.Tests", "nvda.lock")))
+        {
+            if (line.StartsWith("version ", StringComparison.Ordinal))
+            {
+                version = line["version ".Length..].Trim();
+            }
+        }
+
+        Assert.NotNull(version);
+        string folder = Path.Combine(root, "vendor", ".cache", "nvda-" + version);
+        Assert.True(File.Exists(Path.Combine(folder, "nvda.exe")), $"No NVDA in {folder}: run pwsh -File {script} (build.ps1 runs it).");
+        return folder;
+    }
+
+    private static bool IsNvdaRunning(string nvda)
+    {
+        // nvda.exe -k exits with 0 while an NVDA runs.
+        using Process check = Process.Start(new ProcessStartInfo(nvda, "-k") { UseShellExecute = false })!;
+        Assert.True(check.WaitForExit(StopLimit), "nvda.exe -k did not end.");
+        return check.ExitCode == 0;
+    }
+
+    private static HWND MainWindow(Process app)
+    {
+        var watch = Stopwatch.StartNew();
+        while (true)
+        {
+            app.Refresh();
+            if (app.MainWindowHandle != 0)
+            {
+                return (HWND)app.MainWindowHandle;
+            }
+
+            Assert.False(app.HasExited, $"The sample exited at start with code {(app.HasExited ? app.ExitCode : 0)}.");
+            Assert.True(watch.Elapsed < StartLimit, "The sample showed no window.");
+            Thread.Sleep(100);
+        }
+    }
+
+    private static void WaitForLog(Process reader, string log, string text)
+    {
+        var watch = Stopwatch.StartNew();
+        while (!(File.Exists(log) && ReadShared(log).Contains(text, StringComparison.Ordinal)))
+        {
+            Assert.False(reader.HasExited, $"NVDA exited at start with code {(reader.HasExited ? reader.ExitCode : 0)}.");
+            Assert.True(watch.Elapsed < StartLimit, $"NVDA logged no \"{text}\".");
+            Thread.Sleep(100);
+        }
+    }
+
+    internal static string ReadShared(string path)
+    {
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        using var text = new StreamReader(stream, Encoding.UTF8);
+        return text.ReadToEnd();
+    }
+
+    private static void Stop(Process process, Action ask)
+    {
+        if (!process.HasExited)
+        {
+            ask();
+            if (!process.WaitForExit(StopLimit))
+            {
+                process.Kill(entireProcessTree: true);
+                process.WaitForExit();
+            }
+        }
+    }
+
+    // nvda.exe -q asks the running NVDA to quit.
+    private static void Quit(string nvda)
+    {
+        using Process? quit = Process.Start(new ProcessStartInfo(nvda, "-q") { UseShellExecute = false });
+        _ = quit?.WaitForExit(StopLimit);
+    }
+
+    private static ushort[] ToChord(string chord)
+    {
+        string[] parts = chord.ToLowerInvariant().Split('+');
+        var codes = new ushort[parts.Length];
+        for (int i = 0; i < parts.Length; i++)
+        {
+            string part = parts[i];
+            if (Keys.TryGetValue(part, out ushort code))
+            {
+                codes[i] = code;
+            }
+            else if (FunctionKey().Match(part) is { Success: true } function)
+            {
+                codes[i] = (ushort)(0x6F + int.Parse(function.Groups[1].Value, CultureInfo.InvariantCulture));
+            }
+            else if (part.Length == 1 && char.IsAsciiLetterOrDigit(part[0]))
+            {
+                codes[i] = char.ToUpperInvariant(part[0]);
+            }
+            else
+            {
+                throw new ArgumentException($"Unknown key '{part}' in the step '{chord}'.", nameof(chord));
+            }
+        }
+
+        return codes;
+    }
+
+    [GeneratedRegex("^f([1-9]|1[0-2])$")]
+    private static partial Regex FunctionKey();
+
+    // Arrows, Insert, Delete, Home, End, Page Up, and Page Down are extended keys.
+    private static bool IsExtended(ushort key) => key is (>= 0x21 and <= 0x28) or 0x2D or 0x2E;
+
+    private static unsafe void SendChord(ushort[] keys)
+    {
+        var inputs = new INPUT[keys.Length * 2];
+        for (int i = 0; i < keys.Length; i++)
+        {
+            inputs[i] = Key(keys[i], up: false);
+            inputs[inputs.Length - 1 - i] = Key(keys[i], up: true);
+        }
+
+        fixed (INPUT* first = inputs)
+        {
+            uint sent = SendInput((uint)inputs.Length, first, sizeof(INPUT));
+            Assert.Equal((uint)inputs.Length, sent);
+        }
+    }
+
+    private static INPUT Key(ushort key, bool up)
+    {
+        var input = new INPUT { type = INPUT.INPUT_KEYBOARD };
+        input.ki.wVk = key;
+        input.ki.wScan = (ushort)MapVirtualKeyW(key, MAPVK_VK_TO_VSC);
+        input.ki.dwFlags = (up ? KEYEVENTF_KEYUP : 0u) | (IsExtended(key) ? KEYEVENTF_EXTENDEDKEY : 0u);
+        return input;
+    }
+
+    private static unsafe uint ForegroundProcess()
+    {
+        uint process = 0;
+        _ = GetWindowThreadProcessId(GetForegroundWindow(), &process);
+        return process;
+    }
+
+    // SetForegroundWindow works for the thread that the foreground lock lets through: this one joins the input of the foreground
+    // window's thread first.
+    private static unsafe void BringToFront(HWND window, uint process)
+    {
+        for (int i = 0; i < 20 && ForegroundProcess() != process; i++)
+        {
+            uint foreground = GetWindowThreadProcessId(GetForegroundWindow(), null);
+            uint self = GetCurrentThreadId();
+            bool attached = foreground != 0 && foreground != self && AttachThreadInput(self, foreground, true);
+            try
+            {
+                _ = ShowWindow(window, SW.SW_RESTORE);
+                _ = BringWindowToTop(window);
+                _ = SetForegroundWindow(window);
+            }
+            finally
+            {
+                if (attached)
+                {
+                    _ = AttachThreadInput(self, foreground, false);
+                }
+            }
+
+            Thread.Sleep(250);
+        }
+
+        Assert.True(ForegroundProcess() == process, "The sample could not be brought to the foreground.");
+    }
+}

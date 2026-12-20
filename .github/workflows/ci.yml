@@ -42,7 +42,7 @@ jobs:
         os: [windows-latest, ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     # The sum of the limits of the two long steps below, with 5 minutes for the rest.
-    timeout-minutes: 75
+    timeout-minutes: 90
     defaults:
       run:
         shell: pwsh
@@ -93,12 +93,27 @@ jobs:
           path: vendor/.cache/flutter-l10n-*
           key: flutter-l10n-${{ hashFiles('tools/FlutterArbImport/flutter-l10n.lock') }}
 
-      # A gate that hangs is stopped after 45 minutes, with or without the cache. On 2026-12-05 the
+      # The portable NVDA of the screen-reader tests (tests/XylemUI.ScreenReader.Tests/get-nvda.ps1, Issue #1444): the lock pins the
+      # installer, so its hash and the script's are the key. A run with no cache downloads it in the gate, and a download that
+      # fails fails the gate.
+      - uses: actions/cache@v6
+        if: runner.os == 'Windows'
+        with:
+          path: |
+            vendor/.cache/nvda_*.exe
+            vendor/.cache/nvda-*
+          key: nvda-${{ hashFiles('tests/XylemUI.ScreenReader.Tests/nvda.lock', 'tests/XylemUI.ScreenReader.Tests/get-nvda.ps1') }}
+
+      # A gate that hangs is stopped after 60 minutes, with or without the cache. On 2026-12-05 the
       # Windows gate took 16 to 30 minutes when it passed (29.7 in two runs), and a 30-minute limit
-      # stopped PR #1056's run while its last test project was passing.
+      # stopped PR #1056's run while its last test project was passing. -ScreenReader runs the NVDA
+      # tests (Issue #1444), about 4.5 minutes, which a local gate leaves out while the owner uses
+      # the desktop. On 2026-12-19 the gate with them took 39 minutes in one run (50500151766), and a
+      # 45-minute limit stopped another (50517813717) in Debug's last test project, its NVDA tests
+      # passed.
       - name: Gate
-        timeout-minutes: 45
-        run: ./build.ps1
+        timeout-minutes: 60
+        run: ./build.ps1 -ScreenReader
 
       # The dump that build.ps1 writes when the Desktop tests hang (row Q5).
       - uses: actions/upload-artifact@v7
@@ -106,6 +121,15 @@ jobs:
         with:
           name: hangdump-${{ github.run_attempt }}
           path: artifacts/hangdump
+          if-no-files-found: ignore
+          retention-days: 14
+
+      # What NVDA spoke in each run of the screen-reader tests, and its log.
+      - uses: actions/upload-artifact@v7
+        if: failure() && runner.os == 'Windows'
+        with:
+          name: nvda-logs-${{ github.run_attempt }}
+          path: tests/XylemUI.ScreenReader.Tests/bin/*/*/NvdaLogs
           if-no-files-found: ignore
           retention-days: 14
 
