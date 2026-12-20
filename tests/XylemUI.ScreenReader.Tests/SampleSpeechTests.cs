@@ -745,9 +745,11 @@ public sealed class SampleSpeechTests
     /// Expected:
     /// - Quantity is a spin button at 5, and Up reads 6; the objects after it are the buttons "増加" and "減少", which Tab passes
     ///   over to Ratio, a spin button at "50%" that Up reads "51%".
-    /// - Back on Quantity after 150, its problem "150 は範囲（0〜100）の外です。" is read.
-    /// - Password is a protected edit; what is typed in it is not read, before or after Alt+F8. Typing shows the toggle button
-    ///   "パスワードを表示", not pressed, and pressed after Alt+F8.
+    /// - Tab away from 150 reads its problem "150 は範囲（0〜100）の外です。", and back on Quantity it is read after the value: the
+    ///   problem is the description. The invalid state gives no word: Windows gets none until row AX2 (design §4.4.1, "invalid").
+    /// - Password is a protected edit (保護付き); each typed letter is read as "アスタリスク", and the password is never read, before or
+    ///   after Alt+F8. Typing shows the toggle button "パスワードを表示", not pressed, and pressed after Alt+F8; NVDA says nothing
+    ///   at Alt+F8 itself, since the focus stays in the field.
     /// </remarks>
     [Fact]
     public void TextInput_WalkedWithTheKeys_ReadsTheValuesTheProblemAndTheRevealButton()
@@ -765,12 +767,12 @@ public sealed class SampleSpeechTests
         _ = keys.Add("1");
         _ = keys.Add("5");
         _ = keys.Add("0");
-        _ = keys.Add("tab");
+        int left = keys.Add("tab");
         int problem = keys.Add("shift+tab");
         _ = keys.Add("tab");
         int password = keys.Add("tab");
         int p = keys.Add("p");
-        _ = keys.Add("w");
+        int w = keys.Add("w");
         _ = keys.Add("wait:400");
         int reveal = keys.Add("nvda+shift+right");
         _ = keys.Add("nvda+shift+left");
@@ -788,8 +790,14 @@ public sealed class SampleSpeechTests
         log.AssertSaid(decrease, "減少 ボタン");
         log.AssertSaid(ratio, "Ratio スピンボタン 50%");
         log.AssertSaid(ratioUp, "51%");
-        log.AssertSaid(problem, "Quantity スピンボタン 無効な入力 150 150 は範囲（0〜100）の外です。");
-        log.AssertSaid(password, "Password エディット 保護");
+        log.AssertSaid(left, "150 は範囲（0〜100）の外です。");
+        log.AssertSaid(left, "Ratio スピンボタン 51%");
+        log.AssertSaid(problem, "Quantity スピンボタン 150 150 は範囲（0〜100）の外です。");
+        log.AssertSaid(password, "Password エディット 保護付き");
+
+        // NVDA says the field's language before the first letter ("Japanese (サポートされていません)" with the silent synthesizer).
+        Assert.True(log[p].Any(said => said.EndsWith("アスタリスク", StringComparison.Ordinal)), $"No asterisk.\n{log}");
+        log.AssertSaid(w, "アスタリスク");
         log.AssertSaid(reveal, "パスワードを表示 トグルボタン 押されていません");
         for (int step = p; step <= focus; step++)
         {
@@ -800,6 +808,6 @@ public sealed class SampleSpeechTests
         }
 
         log.AssertSaid(revealed, "パスワードを表示 トグルボタン 押されています");
-        log.AssertSaid(focus, "Password エディット 保護");
+        log.AssertSaid(focus, "Password エディット フォーカス 保護付き");
     }
 }
