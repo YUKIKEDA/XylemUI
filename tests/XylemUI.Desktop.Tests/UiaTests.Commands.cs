@@ -24,8 +24,9 @@ public sealed partial class UiaTests
     /// Steps:
     /// - On the client's thread, walk UIA's control view below the window and describe each element (control type, name, patterns'
     ///   states); write the lines with each element's localized control type to the test's output. Expand the "More" button through
-    ///   UIA; walk again once a menu item is there, and write the lines too. The localized control types are the OS's words in its
-    ///   own language, so they are written and not checked.
+    ///   UIA, and run the loop until the window's tree has the menu's popup open; run the frame's accessibility stage, so that the
+    ///   provider has the menu; walk again, and write the lines too. The localized control types are the OS's words in its own
+    ///   language, so they are written and not checked.
     ///
     /// Expected:
     /// - A ToolBar holds the Buttons "Cut", "Copy", and "Paste", a Separator, the Buttons "Bold" (Toggle On) and "Italic" (Toggle
@@ -56,12 +57,15 @@ public sealed partial class UiaTests
                 nint hwnd = (nint)window.Window.Hwnd;
                 string[] bar = ReadTreeForNarrator(hwnd, output, "The bar:");
 
+                // The wait is on the tree, not on a menu item that UIA finds: the window's title bar holds the system menu's item,
+                // which UIA finds before the menu opens, and the walk then read the bar before the frame that gave the provider
+                // the menu (Issue #1465).
                 ActByUia(
                     window,
                     root => ((ExpandCollapsePattern)Named(root, "その他").GetCurrentPattern(ExpandCollapsePattern.Pattern)).Expand(),
-                    () => true
+                    () => window.Tree.Popups.Count > 0
                 );
-                WaitForByUia(hwnd, ControlType.MenuItem);
+                RunAccessibilityStage(window);
                 string[] menu = ReadTreeForNarrator(hwnd, output, "The menu:");
 
                 int At(string[] read, string line) => Array.FindIndex(read, l => l.TrimStart() == line);
@@ -114,28 +118,5 @@ public sealed partial class UiaTests
                 )
             )
             .Padding(24);
-    }
-
-    // Waits on the client's thread, while the UI thread runs the loop, until UIA finds an element of the control type below the
-    // window, or 3 s pass.
-    private static void WaitForByUia(nint hwnd, ControlType type)
-    {
-        bool found = ReadByUia(() =>
-        {
-            var condition = new PropertyCondition(AutomationElement.ControlTypeProperty, type);
-            DateTime end = DateTime.UtcNow.AddSeconds(3);
-            while (DateTime.UtcNow < end)
-            {
-                if (AutomationElement.FromHandle(hwnd).FindFirst(TreeScope.Descendants, condition) is not null)
-                {
-                    return true;
-                }
-
-                Thread.Sleep(50);
-            }
-
-            return false;
-        });
-        Assert.True(found, $"UIA found no {type.ProgrammaticName} within 3 s.");
     }
 }
