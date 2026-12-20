@@ -314,6 +314,7 @@ public sealed partial class UiaTests
             HWND hwnd = window.Window.Hwnd;
             RunAccessibilityStage(window);
 
+            using UiaComEventCount com = UiaComEventCount.Start((nint)hwnd, 20024);
             object? raised = ListenByUia(
                 done =>
                 {
@@ -362,6 +363,7 @@ public sealed partial class UiaTests
                     RunAccessibilityStage(window);
                 }
             );
+            output?.WriteLine("COM client: " + com.Stop());
             tee?.Restore();
             output?.WriteLine("Sent: " + string.Join(" / ", sent));
             (string Type, bool Modal, object? Live, object? BodyLive, object? CloseLive) read = ReadByUia(() =>

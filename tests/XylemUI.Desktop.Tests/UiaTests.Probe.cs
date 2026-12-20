@@ -58,6 +58,7 @@ public sealed partial class UiaTests
             );
             HWND hwnd = window.Window.Hwnd;
             RunAccessibilityStage(window);
+            using UiaComEventCount com = UiaComEventCount.Start((nint)hwnd, 20024);
             object? raised = ListenByUia(
                 done =>
                 {
@@ -98,6 +99,7 @@ public sealed partial class UiaTests
                     RunAccessibilityStage(window);
                 }
             );
+            output?.WriteLine("COM client: " + com.Stop());
             output?.WriteLine($"Probe {kind}: {raised}");
         });
     }

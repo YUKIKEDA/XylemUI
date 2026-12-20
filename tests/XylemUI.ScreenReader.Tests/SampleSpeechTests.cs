@@ -279,6 +279,49 @@ public sealed class SampleSpeechTests
     }
 
     /// <summary>
+    /// Row B6's teaching tip (PR #1484) is announced once, with its title, when its button opens it: the teaching tip is a polite
+    /// live region and the nodes in it are not (design §13.1, "TeachingTip"; PR #1303's question 15).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/Status, whose last button "Show tip" opens and closes a teaching tip whose content is the title "Try saving" and
+    ///   the text "Your work stays on the disk.".
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Tab to Show tip, press Enter, and wait 2.5 seconds.
+    ///
+    /// Expected:
+    /// - "Show tip" is read as a button; after Enter, NVDA speaks one utterance that holds "Try saving". NVDA's speech is written to
+    ///   the test's output.
+    /// </remarks>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void TeachingTip_OpenedByItsButton_IsAnnouncedOnce(string locale)
+    {
+        var keys = new KeySteps();
+        int showTip = keys.Add("tab", 13);
+        int open = keys.Add("enter");
+        int openEnd = keys.Add("wait:2500");
+
+        SpeechLog log = NvdaRun.Run("Status", locale, keys.Text);
+        TestContext.Current.TestOutputHelper?.WriteLine(log.ToString());
+
+        log.AssertSaid(showTip, "Show tip ボタン", "Show tip button");
+        int said = 0;
+        for (int step = open; step <= openEnd; step++)
+        {
+            said += log[step].Count(utterance => utterance.Contains("Try saving", StringComparison.Ordinal));
+        }
+
+        if (said != 1)
+        {
+            log.Fail($"After Enter on Show tip, NVDA spoke {said} utterances that hold \"Try saving\", not one.");
+        }
+    }
+
+    /// <summary>
     /// Row B3's containers (PR #1398's checklist) are read with their roles, states, positions, and values.
     /// </summary>
     /// <remarks>
