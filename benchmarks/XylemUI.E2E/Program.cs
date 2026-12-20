@@ -91,8 +91,9 @@
 //   columnview                 no window: a column view of 100 roots, 10,000 children, and 100,000 leaves: the arrows' steps in a
 //                              column, with and without a column made again, Right and Left across columns, and the scroll across,
 //                              timed by stage, with their bytes (row B4, ColumnViewCost.cs)
-//   flipview                   no window: a box of 1,000 pages that snaps: each frame of a swipe's spring to the next page and
-//                              back, and of a wheel's notch, timed, with their bytes and the pages made (row B4, FlipViewCost.cs)
+//   flipview                   no window: a flip view of 1,000 pages: each frame of a swipe's spring to the next page and back,
+//                              of a wheel's notch, of the app's key, and of the arrows, timed, with their bytes and the pages made
+//                              (row B4, FlipViewCost.cs)
 //   menu                       a 10-item menu over the todo sample: the frame that opens it, and its key and hover frames (row P02d)
 //   menubar                    a 5-item menu bar over the todo sample: the frames that select it, move in it, open a menu, and switch menus (row P02d3)
 //   dialog                     a confirm dialog over 1,000 buttons: the frame that opens it, its steady, Tab, and motion frames, and ConfirmAsync (row B7)

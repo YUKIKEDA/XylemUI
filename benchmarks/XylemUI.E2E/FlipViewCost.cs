@@ -1,25 +1,30 @@
 using System.Diagnostics;
 using System.Numerics;
+using XylemUI.Primitives;
 using XylemUI.Text;
 using static XylemUI.Elements;
+using static XylemUI.Primitives.Primitive;
 using NodeHandle = XylemUI.Handle<XylemUI.UiNode>;
 
 namespace XylemUI.E2E;
 
-// The costs of a snapping box of pages (row B4's third implementation PR, design §13.1, "The list and data group", "What the
-// implementation PRs measure", 9, and §3.4.1, "スナップ"), with no window and no GPU: a horizontal VirtualFor of 1,000 pages, each as
-// wide as the box (FixedExtent 400), in a box of 400 x 300 that snaps with no interval, in a window of 420 x 320. A page is a box with
-// a background. The clock is the scene's own and moves 16 ms a frame. Row B4's FlipView (its tenth implementation PR) builds on this
-// box and measures the scene again.
+// The costs of a flip view (row B4's tenth implementation PR, design §13.1, "The list and data group", "FlipView", and "What the
+// implementation PRs measure", 9; §3.4.1, "スナップ"), with no window and no GPU: Primitive.FlipView of 1,000 pages in a box of
+// 400 x 300, with its buttons, in a window of 420 x 320. A page is a box with a background. The clock is the scene's own and moves
+// 16 ms a frame. Row B4's third implementation PR measured the same steps on a bare VirtualFor that snaps (FixedExtent 400); this
+// scene measures them again on the flip view, whose box is that list with rows that fill the viewport, and adds its keys.
 //
 //   1. A touch's fast swipe of 60 logical pixels in 60 ms, to the left from page 500 and to the right from page 501, by turns
-//      (release_next, release_back_next): each release flings, and its spring moves to the next page. The release's input is timed
-//      with its bytes, and so is every frame from the release's to the spring's last, with the pages it made.
+//      (release_next, release_back_next): each release flings, and its spring moves to the next page, which becomes the current
+//      one. The release's input is timed with its bytes, and so is every frame from the release's to the spring's last, with the
+//      pages it made.
 //   2. A slow drag of 60 to the left from page 500, 10 every 200 ms, and its release, which goes back to the page (release_back).
 //   3. A wheel's notch down and up by turns with Shift held, which turns it across, 300 ms apart, between pages 500 and 501
 //      (wheel_next, wheel_back): the input and the frame it asks for.
-//   4. For comparison, the app's ScrollTo, which does not snap, to page 501 and back to 500 by turns (app_next, app_back): the
-//      write and the frames it asks for. Its pages cost what the moves above make, so that what a page costs is the list's.
+//   4. The app's write of the current key, to page 501 and back to 500 by turns (app_next, app_back): the write and the frames it
+//      asks for. Its pages cost what the moves above make, so that what a page costs is the list's.
+//   5. The right and the left arrows by turns, with the focus on the current page, between pages 500 and 501 (key_next, key_back):
+//      the key, which moves the focus to the page it shows, and the frames it asks for.
 internal static class FlipViewCost
 {
     private const int Pages = 1_000;
@@ -42,6 +47,8 @@ internal static class FlipViewCost
         Wheels(report, scene);
         scene.Go(500);
         Apps(report, scene);
+        scene.Go(500);
+        Keys(report, scene);
         return 0;
     }
 
@@ -92,7 +99,7 @@ internal static class FlipViewCost
         back.Write(report, "wheel_back");
     }
 
-    // The app's ScrollTo to page 501 and back by turns, which does not snap.
+    // The app's write of the current key, to page 501 and back by turns.
     private static void Apps(Report report, PageScene scene)
     {
         var next = new Figures();
@@ -106,6 +113,23 @@ internal static class FlipViewCost
 
         next.Write(report, "app_next");
         back.Write(report, "app_back");
+    }
+
+    // The right and the left arrows by turns, with the focus on the current page.
+    private static void Keys(Report report, PageScene scene)
+    {
+        scene.FocusCurrent();
+        var next = new Figures();
+        var back = new Figures();
+        for (int i = -Warm; i < Swipes; i++)
+        {
+            bool forward = (i & 1) == 0;
+            scene.Key(forward ? XylemUI.Key.Right : XylemUI.Key.Left, i >= 0 ? (forward ? next : back) : null);
+            scene.Check(forward ? 501 * Width : 500 * Width);
+        }
+
+        next.Write(report, "key_next");
+        back.Write(report, "key_back");
     }
 
     // The frames of a move: each frame's time and bytes, and the pages made; the frames a move took.
@@ -186,7 +210,7 @@ internal static class FlipViewCost
         }
     }
 
-    // The window with the box of pages, its input, and its clock.
+    // The window with the flip view, its input, and its clock.
     private sealed class PageScene : IDisposable
     {
         private readonly GlyphAtlas _atlas = new(new NoGlyphs());
@@ -196,7 +220,9 @@ internal static class FlipViewCost
         private readonly WindowFrames _frames;
         private readonly WindowInput _input;
         private readonly ScopeHandle _scope;
-        private readonly ScrollState _scroll = new();
+        private readonly Signal<int> _current = Signal.Create(0);
+        private readonly Dictionary<int, NodeHandle> _pages = [];
+        private readonly ScrollState _scroll;
         private int _made;
 
         public PageScene()
@@ -211,19 +237,18 @@ internal static class FlipViewCost
             {
                 _scope = Scope.Create(() =>
                 {
-                    Element box = Box()
-                        .Width(Width)
-                        .Height(300)
-                        .Overflow(Overflow.Scroll, Overflow.Visible)
-                        .ScrollState(_scroll)
-                        .VirtualFor(
-                            Signal.Create<IReadOnlyList<int>>(pages),
-                            static k => k,
-                            MakePage,
-                            options: new VirtualOptions { FixedExtent = Width }
-                        )
-                        .ScrollSnap();
-                    _tree.AppendChild(root, Column(box).Node);
+                    // The English strings, which the flip view's buttons read for their names.
+                    Element View() =>
+                        FlipView(
+                                Signal.Create<IReadOnlyList<int>>(pages),
+                                static k => k,
+                                _current,
+                                MakePage,
+                                new FlipViewOptions<int> { Button = static _ => Box().Width(24).Height(24) }
+                            )
+                            .Width(Width)
+                            .Height(300);
+                    _tree.AppendChild(root, Column(Localization.Provide(Signal.Create(CldrLocales.En), View)).Node);
                 });
             }
             finally
@@ -234,13 +259,34 @@ internal static class FlipViewCost
             _input.SetActive(true);
             _frames.Resize(new Size(420, 320), 1);
             Settle();
+            _scroll = _tree.ScrollStateOf(_tree.Nodes.GetRef(_pages[0]).Parent)
+                ?? throw new InvalidOperationException("The flip view has no scroll state.");
         }
 
-        // Puts the box on a page.
+        // Shows a page.
         public void Go(int page)
         {
-            _scroll.ScrollTo(new Vector2(page * Width, 0));
+            _current.Set(page);
             Settle();
+        }
+
+        // Focuses the current page.
+        public void FocusCurrent()
+        {
+            _ = _tree.Focus.Focus(_pages[_current.Peek()]);
+            Settle();
+        }
+
+        // A key's down and up, with the frames it asks for.
+        public void Key(Key key, Figures? figures)
+        {
+            _time.Advance(TimeSpan.FromMilliseconds(300));
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            long start = Stopwatch.GetTimestamp();
+            _ = _input.Handle(new KeyInput(KeyEventKind.Down, key, PhysicalKey.None, default, KeyModifiers.None, false, _time.GetElapsedTime(0)));
+            _ = _input.Handle(new KeyInput(KeyEventKind.Up, key, PhysicalKey.None, default, KeyModifiers.None, false, _time.GetElapsedTime(0)));
+            figures?.Input(Stopwatch.GetElapsedTime(start).TotalMicroseconds, GC.GetAllocatedBytesForCurrentThread() - before);
+            Run(figures);
         }
 
         // A touch down at (200, 150), moved `steps` times by an even share of `distance` across, one every `milliseconds`, and released
@@ -290,23 +336,23 @@ internal static class FlipViewCost
             Run(figures);
         }
 
-        // The app's ScrollTo to a page, with the frames it asks for.
+        // The app's write of the current key, with the frames it asks for.
         public void App(int page, Figures? figures)
         {
             _time.Advance(TimeSpan.FromMilliseconds(300));
             long before = GC.GetAllocatedBytesForCurrentThread();
             long start = Stopwatch.GetTimestamp();
-            _scroll.ScrollTo(new Vector2(page * Width, 0));
+            _current.Set(page);
             figures?.Input(Stopwatch.GetElapsedTime(start).TotalMicroseconds, GC.GetAllocatedBytesForCurrentThread() - before);
             Run(figures);
         }
 
-        // The box is at the position.
+        // The box is at the position, and its page is the current one.
         public void Check(float position)
         {
-            if (_scroll.OffsetValue.X != position)
+            if (_scroll.OffsetValue.X != position || _current.Peek() != (int)(position / Width))
             {
-                throw new InvalidOperationException($"The box is at {_scroll.OffsetValue.X}, not {position}.");
+                throw new InvalidOperationException($"The box is at {_scroll.OffsetValue.X} on page {_current.Peek()}, not at {position}.");
             }
         }
 
@@ -370,7 +416,9 @@ internal static class FlipViewCost
         private Element MakePage(IReadOnlySignal<int> page)
         {
             _made++;
-            return Box().Width(Width).Height(300).Background(new Paint(Color.FromRgb(0x2B3245)));
+            Element made = Box().Background(new Paint(Color.FromRgb(0x2B3245)));
+            _pages[page.Get()] = made.Node;
+            return made;
         }
     }
 
