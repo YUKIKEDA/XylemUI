@@ -81,7 +81,8 @@ internal static class ThemeLayout
     /// </summary>
     /// <remarks>
     /// The row keeps the gap and the other flex values it has when the stack is made. Both layouts are made then, so a change
-    /// between them allocates nothing.
+    /// between them allocates nothing. They are copies: a gap or another flex value set on the row later is lost at the next
+    /// change between them, which puts back the values copied when the stack was made.
     /// </remarks>
     internal sealed class RowStack
     {

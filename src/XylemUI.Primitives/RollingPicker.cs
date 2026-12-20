@@ -337,13 +337,13 @@ public static partial class Primitive
             _chosen = new AccessibilityInfo[labels.Length];
             for (int i = 0; i < labels.Length; i++)
             {
-                // The place and the count are those of one cycle, not of the positions the loop repeats (PR #1003's question 26).
+                // The place is that of one cycle, not of the positions the loop repeats (PR #1003's question 26); the count is the
+                // column's (Build).
                 _plain[i] = new AccessibilityInfo
                 {
                     Role = SemanticsRole.ListBoxItem,
                     Name = labels[i],
                     PositionInSet = i + 1,
-                    SizeOfSet = labels.Length,
                 };
                 _chosen[i] = _plain[i] with { States = SemanticsStates.Selected };
             }
@@ -376,7 +376,18 @@ public static partial class Primitive
                 new VirtualOptions { Loop = _loop, ViewportRows = PickerRows }
             );
             _list.ScrollToIndex(_middle, ScrollAlign.Center);
-            _tree.SetPartAccessibility(Node, new AccessibilityInfo { Role = SemanticsRole.ListBox, Name = _name });
+
+            // The count of one cycle goes on the column, which assistive technology reads as each row's count (design §4.4.1,
+            // "数は入れ物に"): with none, the column's node holds the list's count, every position the loop repeats.
+            _tree.SetPartAccessibility(
+                Node,
+                new AccessibilityInfo
+                {
+                    Role = SemanticsRole.ListBox,
+                    Name = _name,
+                    SizeOfSet = _labels.Length,
+                }
+            );
 
             // The row in the middle is the value; the chosen look follows it.
             _ = Effect.Create(() =>

@@ -1643,6 +1643,62 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// The frames' color of the popups' text (<see cref="WindowFrames.SetPopupText"/>, which the surface's foreground calls) builds
+    /// every open popup's list again when it changes, through one frame; the color the popups start from, or the same color again,
+    /// asks for no frame (design §13.1, row B6's "Fluent のツールチップ", "ポップアップの文字の色"). The test confirms what PR #1438
+    /// built: it passes on the code before PR #1443 too, and was added for the review's finding that no test without a GPU held it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A core connected to a window with a counting target and scheduler, mounted with a root whose anchor has an open popup of a
+    ///   box; the frames asked for run until none is pending.
+    ///
+    /// Steps:
+    /// - Read the popup's list's build and the presents. Set black, the color the popups start from, and read whether a frame is
+    ///   pending. Set white; read whether a frame is pending; run it; read the build and the presents. Set white again and read
+    ///   whether a frame is pending.
+    ///
+    /// Expected:
+    /// - Black asks for no frame. White asks for one, which builds the popup's list again and presents once. White again asks for
+    ///   none.
+    /// </remarks>
+    [Fact]
+    public void SetPopupText_ANewColor_BuildsTheOpenPopupsAgain_TheSameAsksForNoFrame() =>
+        ui.Invoke(() =>
+        {
+            // The color a list is built with reaches only text, which a Core test does not shape (CI runs these tests where
+            // HarfBuzz is not built); FluentTooltipTests reads it from the pixels on WARP.
+            using var atlas = new GlyphAtlas(new NoGlyphs());
+            (WindowCore core, FakeWindow window) = Connected(atlas);
+            core.Mount(
+                static () =>
+                    Box(Box().Width(20).Height(20).Popup(Signal.Create(true), static () => Box().Width(60).Height(20))).Width(200).Height(100),
+                null,
+                default,
+                "WindowCoreTests",
+                new Size(200, 100),
+                1
+            );
+            RunFrames(window);
+            PopupHandle popup = Assert.Single(core.Tree.Popups.Opened);
+            (int Build, int Presents) before = (popup.List.Build, window.Target.Presents);
+
+            core.Frames.SetPopupText(Color.FromRgb(0x000000));
+            bool pendingAfterBlack = window.Scheduler.Pending;
+            core.Frames.SetPopupText(Color.FromRgb(0xFFFFFF));
+            bool pendingAfterWhite = window.Scheduler.Pending;
+            window.Scheduler.Run();
+            (int Build, int Presents) after = (popup.List.Build, window.Target.Presents);
+            core.Frames.SetPopupText(Color.FromRgb(0xFFFFFF));
+            bool pendingAfterSame = window.Scheduler.Pending;
+
+            Assert.Equal((false, true, false), (pendingAfterBlack, pendingAfterWhite, pendingAfterSame));
+            Assert.True(after.Build > before.Build);
+            Assert.Equal(before.Presents + 1, after.Presents);
+            core.DisposeRoot();
+        });
+
+    /// <summary>
     /// A notice of the settings marked with the OS's appearance gives the tree the settings' appearance, and its readers run again
     /// only when it changed; a notice that does not mark it changes nothing of it (design §13.2, "置き方").
     /// </summary>

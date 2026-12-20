@@ -65,8 +65,8 @@ public sealed record ListBoxOptions<T, TKey>
     /// <summary>
     /// Gets a value indicating whether a list of <see cref="SelectionMode.Single"/> always has an item selected while it has items
     /// (design §13.1, round 1's question 5): Control does not take the selected row out, the first item that can be chosen is
-    /// selected when none is, and the list tells assistive technology that a selection is required. <see langword="false"/> by
-    /// default.
+    /// selected when none is. The list does not tell assistive technology that a selection is required: AccessKit would also make
+    /// it a field that a form requires (design §13.1, Issue #1447). <see langword="false"/> by default.
     /// </summary>
     public bool SelectionRequired { get; init; }
 
@@ -310,8 +310,7 @@ public static partial class Primitive
 
         public Element Build()
         {
-            bool horizontal = _settings.Orientation == SemanticsOrientation.Horizontal;
-            Element box = horizontal ? Box().Overflow(Overflow.Scroll, Overflow.Visible) : Box().Overflow(Overflow.Visible, Overflow.Scroll);
+            Element box = MakeBox();
             (_tree, _box) = (box.Tree!, box.Node);
             _ = Effect.Create(ItemsChanged);
             Fill(box, _list);
@@ -339,23 +338,22 @@ public static partial class Primitive
                 .OnTextInput(EventPhase.Bubble, Typed);
         }
 
-        // The list's role: a list box that tells whether many items or one at least are selected, or, for a list that selects
-        // nothing, a list (design §13.1, the table of the roles).
-        protected virtual AccessibilityInfo ListInfo()
-        {
-            SemanticsStates states = _mode switch
-            {
-                SelectionMode.Multiple or SelectionMode.Extended => SemanticsStates.Multiselectable,
-                _ when Required => SemanticsStates.Required,
-                _ => SemanticsStates.None,
-            };
-            return new AccessibilityInfo
+        // The box of the rows, which scrolls along the list; a table's scrolls across too.
+        protected virtual Element MakeBox() =>
+            _settings.Orientation == SemanticsOrientation.Horizontal
+                ? Box().Overflow(Overflow.Scroll, Overflow.Visible)
+                : Box().Overflow(Overflow.Visible, Overflow.Scroll);
+
+        // The list's role: a list box that tells whether many items can be selected, or, for a list that selects nothing, a list
+        // (design §13.1, the table of the roles). A list that needs a selection writes no Required: AccessKit would also tell it as
+        // a field that a form requires (Issue #1447).
+        protected virtual AccessibilityInfo ListInfo() =>
+            new()
             {
                 Role = _mode == SelectionMode.None ? SemanticsRole.List : SemanticsRole.ListBox,
-                States = states,
+                States = _mode is SelectionMode.Multiple or SelectionMode.Extended ? SemanticsStates.Multiselectable : SemanticsStates.None,
                 Orientation = _settings.Orientation,
             };
-        }
 
         // Fills the box with the virtualized rows: from the list signal's splices, or from the whole list on each change.
         protected virtual void Fill(Element box, VirtualListState list) =>

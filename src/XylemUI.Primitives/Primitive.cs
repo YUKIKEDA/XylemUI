@@ -361,7 +361,8 @@ internal static class Roles
     public static AccessibilityInfo Alert { get; } = new() { Role = SemanticsRole.Alert };
 
     /// <summary>
-    /// Gets a row of a grid, such as a week of a calendar.
+    /// Gets a row of a table or a grid, such as a row of a table's items. A calendar's week is no row: its cells stand right under
+    /// the grid (design §13.1, "Calendar").
     /// </summary>
     public static AccessibilityInfo Row { get; } = new() { Role = SemanticsRole.Row };
 
@@ -369,6 +370,11 @@ internal static class Roles
     /// Gets the head of a column of a grid, such as a weekday of a calendar.
     /// </summary>
     public static AccessibilityInfo ColumnHeader { get; } = new() { Role = SemanticsRole.ColumnHeader };
+
+    /// <summary>
+    /// Gets a cell of a table whose column is not known.
+    /// </summary>
+    public static AccessibilityInfo Cell { get; } = new() { Role = SemanticsRole.Cell };
 
     /// <summary>
     /// Gets the head of a row of a grid, such as the number of a calendar's week.

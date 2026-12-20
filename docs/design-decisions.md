@@ -1902,7 +1902,7 @@ Rejected:
 ## 日付と時刻の部品（行 B12）
 
 Decision（Grill の 13 巡目、Issue #931）:
-  値の型は、日付が `DateOnly`、時刻が `TimeOnly`、日付と時刻の欄が `Kind` の `Unspecified` な `DateTime`（壁時計の時刻）、範囲が `DateRange`（両端を含む）である。月の格子は常に 6 週を出す。Calendar は月・年・10 年の 3 つの表示と、1 日・範囲・飛び飛びの複数の日・なしの選択のモードを持つ。格子の矢印はフォーカスだけを動かし、a11y は役 Grid・Row・GridCell・ColumnHeader で出す。DatePicker と TimePicker はポップアップの中の回る列にし、書式は行 LC2 のスケルトンで書く。打った日付は Enter とフォーカスが離れた時に解析し、解けない日・範囲の外の日・使えない日を Invalid にする。
+  値の型は、日付が `DateOnly`、時刻が `TimeOnly`、日付と時刻の欄が `Kind` の `Unspecified` な `DateTime`（壁時計の時刻）、範囲が `DateRange`（両端を含む）である。月の格子は常に 6 週を出す。Calendar は月・年・10 年の 3 つの表示と、1 日・範囲・飛び飛びの複数の日・なしの選択のモードを持つ。格子の矢印はフォーカスだけを動かし、a11y は役 Grid・GridCell・ColumnHeader で出す（週の行の役 Row は、下の Issue #1459 の決定で外した）。DatePicker と TimePicker はポップアップの中の回る列にし、書式は行 LC2 のスケルトンで書く。打った日付は Enter とフォーカスが離れた時に解析し、解けない日・範囲の外の日・使えない日を Invalid にする。
 
 Decision（行 B12 の Grill の 1 巡目、Issue #1002）:
   Calendar は選択のモードごとの関数の組（`Calendar(Signal<DateOnly?>)`・`Calendar(Signal<DateRange?>)`・`Calendar(Signal<IReadOnlySet<DateOnly>>)`・`Calendar()`）にする。CalendarDatePicker を開くと格子にフォーカスを移し、Esc で欄に戻す。最小と最大の既定は今日の ±100 年で、使えない日は述語で受ける。誤りは 4 つの種類の列挙で出し、範囲の外の文は読んだ日を 4 桁の年で入れる。暦はグレゴリオ暦だけにする（設計書 §13.1「日付と時刻の組」）。
@@ -1956,6 +1956,15 @@ Rejected:
   - カレンダーで始まりの日を押して終わりを待つ間も、終わりの欄に始まりの日を出す（始まりだけを打って開いた道と見え方が違い、Flutter 3.47.8 は始まりを押すと終わりを null にする、`material/date_picker.dart` 2087〜2100 行目。2026-12-13 にオーナーが「待つ間は空、閉じたら書く」に決めた、[Issue #1002 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1002#issuecomment-7668805612)）
   - 終わりを待つ間も、Esc で閉じた後も、終わりの欄を空にする（値は `DateRange(d, d)` なのに欄が空になり、次にフォーカスが出た時の読みで終わりの欄が Invalid になる。同じ決定）
   - Fluent の Calendar で、選んだ日を押した時に押した見た目（`colorBrandBackgroundInvertedPressed`）を出す（選んだ日の押下も働くので受けたことは見えるが、Fluent v9 は選んだ日の `:hover`・hover の印・pressed の印を `colorBrandBackgroundInvertedSelected` のままにする、fluentui `1f59fc2` の `useCalendarDayGridStyles.styles.ts` 119〜126 行目。2026-12-13 にオーナーが (a) の「Fluent v9 に合わせる」に決めた、[PR #1359 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1359#issuecomment-7669518637)）
+
+Decision（Issue #1459 の問い 1。オーナーが推奨の (a) を選んだ。https://github.com/YUKIKEDA/XylemUI/issues/1459#issuecomment-7870379305 ）:
+  月・年・10 年の 3 つの格子で、行を a11y の木に出さない（役 None）。見出しとセルは格子の直下に並ぶ（設計書 §13.1「Calendar」の a11y）。
+
+Reason:
+  名前の無い役 Row は UIA の名前の無い DataItem になり、NVDA が週を移るたびに読んだ。WinUI 3f2cbed9・Flutter 3.47.8・Avalonia 12.1.4 のカレンダーはどれも行の節を持たない。同梱の AccessKit には Grid・GridItem・Table のパターンが無く、行を外しても UIA に出ている位置の情報は減らない。
+
+Rejected:
+  - 週の行に名前（週の番号や「n 週目」）を付けて Row のまま出す（比べ先に例が無く、週を移るたびに日の前に行の名前が読まれる。同じ決定の案 (b)）
 
 ---
 
@@ -2034,6 +2043,8 @@ Rejected:
   - Fluent の Popconfirm の本文とボタンの並びの間を置かず、アプリが `content` の中で決める（#1429 のマージ後の問いの (b)、https://github.com/YUKIKEDA/XylemUI/issues/1065#issuecomment-7862942406）（Primitives の Popconfirm の形を使うアプリごとに間が変わり、Fluent のダイアログの本文と並びの間 `DIALOG_GAP` 8 px と揃わない）
   - Fluent の Popconfirm の本文とボタンの並びの間の出典を、Ant Design の popconfirm の message の `marginXS` 8 px にする（同じ問いの (c)）（値は同じだが、Fluent のテーマの値の出典を Fluent v9 の外に取ることになる。Fluent v9 の中の `react-dialog/library/src/contexts/constants.ts` 4 行目の `DIALOG_GAP` で足りる）
   - `Fluent.Flyout`・`Fluent.Popconfirm`・`Fluent.HoverCard` を拡張メソッドのままにし、静的な呼び方をドキュメントで案内する、または名前を変える（#1429 のマージ後の問いの (c)・(b)）（前者は Primitives と両方の名前空間を using したファイルで `anchor.Flyout(…)` が CS0121 で曖昧になり、後者は §13.1 の部品の名前が Primitives とテーマで食い違う）
+  - 題の無い Flyout と Popconfirm を、今までどおり既定の「Dialog」（`dialogLabel`）で呼ぶ（https://github.com/YUKIKEDA/XylemUI/pull/1443#issuecomment-7866329251）（NVDA が役と同じ言葉を続けて読み（「ダイアログ ダイアログ Saved to the cloud.」）、どの Flyout が開いたかを伝えない）
+  - 題の無い Flyout と Popconfirm に名前を付けない（Fluent v9 の popover の面は役だけを付ける、microsoft/fluentui `1f59fc2` の `react-popover/library/src/components/PopoverSurface/usePopoverSurface.ts` 57〜58 行目）（同じコメント）（ARIA 1.2 は役 dialog に名前を求め（「Accessible Name Required」）、読み上げは「ダイアログ Saved to the cloud.」でどの Flyout かを伝えない）
 
 ---
 
@@ -2153,6 +2164,16 @@ Rejected:
   - 最小の形の開閉のボタンを、中身の上の帯に置く（中身の高さが減り、ペインの無い最小の形で帯だけが残る。WinUI は中身の左上に重ねる。問い 8）
   - 帯の子の Flyout を項目そのものに付ける（Flyout の基点は Flyout が開いている間だけ開いていると読まれ、開いたペインで子を開いた項目が閉じていると読まれる。問い 9）
   - Flyout の面の見た目の口と、ペインの状態を `NavigationItemLook` に入れることを、この PR で決める（Fluent の見た目を作る前に、どの状態が要るか分からない。問い 10）
+
+Decision（Issue #1451。2026-12-19 にオーナーが (a) に決定、記録は https://github.com/YUKIKEDA/XylemUI/issues/1451#issuecomment-7867191304 ）:
+  NavigationView の項目は、今のまま SelectionItem と AriaProperties の `current=page` を出し、NVDA 2026.3.2 が「現在のページ」と読まないことを受け入れる。
+
+Reason:
+  WinUI 3f2cbed9 は選択だけを出し（`controls/dev/NavigationView/NavigationViewItemAutomationPeer.cpp` 47〜80 行目）、Fluent v9 は `aria-current` を出す（`react-nav/library/src/components/NavItem/useNavItem.ts` 66 行目）。XylemUI は両方を出している。NVDA 2026.3.2 が AriaProperties の `current` を読むのは Edge と Chromium の要素だけで（`source/NVDAObjects/UIA/web.py` 395〜408 行目、`source/NVDAObjects/UIA/__init__.py` 1293〜1345 行目）、XylemUI でも WinUI でも「選択」とだけ読む（設計書 §13.1「ナビゲーションの組」の a11y の「NVDA の読み上げ」）。
+
+Rejected:
+  - 名前か ItemStatus に「現在のページ」を足す（WinUI も Fluent v9 も足さない。`current` を読む読み上げソフトでは二重に読まれ、名前に状態が混ざる。Issue #1451 の (b)）
+  - FrameworkId などを Chrome に見せかけて、NVDA の `UIAWeb` の道に乗せる（偽りの値で、NVDA のほかの扱いも変わる。Issue #1451 の (c)）
 
 ---
 
@@ -2818,6 +2839,43 @@ Reason:
 
 Rejected:
   - Persona の `Size` がいつも勝つ（PR #1392 の最初の形。`int` の既定 32 では渡したかどうかを区別できなかった。問い 5）
+
+Decision（「+N」のボタン、行 B11 の実装の 4 つ目の PR の問い 1、2026-12-19 にオーナーが推奨のとおりに決定。https://github.com/YUKIKEDA/XylemUI/issues/1309#issuecomment-7857631308 ）:
+  `Primitive.OverflowList` は渡された要素をボタンにする。フォーカスを取り、押下・Enter・Space で一覧を開閉し、役 Button で開閉の状態を持つ。
+
+Reason:
+  `DropDownButton` が中身からボタンを作るのと同じ形で、Fluent v9 の引き金も素の `<button>` に `PopoverTrigger` が開閉と `aria-expanded` を付ける（`packages/react-components/react-popover/library/src/components/PopoverTrigger/usePopoverTrigger.ts` 45〜49・74 行目）。
+
+Rejected:
+  - アプリが `Primitive.Button` を作って渡し、`OverflowList` は Flyout と a11y だけを付ける（押す口と役が分かれ、開閉の状態を読ませられない。問い 1 の b）
+
+Decision（`OverflowListOptions` の欄、行 B11 の実装の 4 つ目の PR の問い 2、2026-12-19 にオーナーが推奨のとおりに決定。https://github.com/YUKIKEDA/XylemUI/issues/1309#issuecomment-7857631308 ）:
+  欄は `Name`・`Placement`・`Motion` で、数を持たない。「さらに N 人を表示」と「+N」の文字は、テーマの `Fluent.AvatarGroup` が `PrimitiveStrings` から作る。
+
+Reason:
+  Fluent v9 でも、この文は人専用の `AvatarGroupPopover` が持つ（`packages/react-components/react-avatar/library/src/components/AvatarGroupPopover/useAvatarGroupPopover.tsx` 135〜147 行目）。汎用の Primitive は「人」を知らない。
+
+Rejected:
+  - `Count` の欄を持ち、Primitive が人の文を作る（問い 2 の b）
+
+Decision（重ねたアバターの中の各人の設定、行 B11 の実装の 4 つ目の PR の問い 3、2026-12-19 にオーナーが推奨のとおりに決定。https://github.com/YUKIKEDA/XylemUI/issues/1309#issuecomment-7857631308 ）:
+  `AvatarOptions.Color` を `AvatarColor?` にし、null は単独で Neutral、重ねたアバターの中で Colorful にする。重ねたアバターに渡した人の設定が `Size` を持つか `Shape = Square` なら `ArgumentException` を投げる。
+
+Reason:
+  Fluent v9 の群れの項目は大きさと形を受けず、色の既定は colorful である（`react-avatar/library/src/components/AvatarGroupItem/AvatarGroupItem.types.ts` 23 行目、`useAvatarGroupItem.ts` 30〜31・42 行目）。
+
+Rejected:
+  - 渡されたまま使う（群れの既定が灰色になり、Fluent と違う。問い 3 の b）
+  - 群れでは Neutral を Colorful に読み替える（群れの中で Neutral を書けない。問い 3 の c）
+
+Decision（「+N」のツールチップ、行 B11 の実装の 4 つ目の PR の問い 4、2026-12-19 にオーナーが推奨のとおりに決定。https://github.com/YUKIKEDA/XylemUI/issues/1309#issuecomment-7857631308 ）:
+  テーマは「+N」のボタンに、名前と同じ文の `Primitive.Tooltip` を付ける。
+
+Reason:
+  Fluent v9 の `AvatarGroupPopover` は、引き金を同じ文のツールチップで包む（`useAvatarGroupPopover.tsx` 142〜147 行目、`renderAvatarGroupPopover.tsx` 23〜25 行目）。
+
+Rejected:
+  - ツールチップを出さない（問い 4 の b）
 
 Decision（チャートの置き場、行 CH1。Grill の 13 巡目、Issue #931）:
   チャートは、ほかの部品と同じく Primitives とテーマに置く。ゲージは行 B6 の Meter の見た目、スパークラインは行 B6 の「数値の強調」と同じくテーマだけの部品にする。
@@ -3508,3 +3566,27 @@ Reason:
 Rejected:
   - 描く箱を読むのを、描く・ヒットテスト・a11y の矩形だけにし、変換の中心と 2 つの切り抜きは layout の箱のままにする（中心で拡大するつまみや角丸で切るつまみが、描く長さと違う箱で崩れる。(f)）
   - 長さの軸だけを渡す口 `SetDrawnLength(axis, length)` と、外す口 `ClearDrawnSize` に分ける。両方の軸を必ず渡し、外すのは別の口にする（後者は、横の太さが layout で変わるたびに棒が書き直す。どちらも軸ごとの「置かない」を表す慣習から外れる。(g)）
+
+## 表の列の幅をキーボードで変える（行 B4 の実装の 7）
+
+Decision（実装の 7 つ目の問い 10・12。2026-12-19 にオーナーが推奨の案を選んで決定。https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7861582584 と https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7861616183 ）:
+  表の見出しは、列のメニューの「列の幅を変更」のモードに加えて、Alt+左右で列の幅を `KeyboardStep` ずつ変える。Alt+Shift+左右と、モードの中の Shift+左右は `KeyboardStep` の 4 倍で変える（設計書 §13.1「表」）。
+
+Reason:
+  2 巡目の 6 を決めた時、設計書は「比べた 4 つはどれもキーボードで幅を変えられない」と書いた。WinUI の TableView（microsoft-ui-xaml `3f2cbed9`）は、見出しの Alt+左右で幅を変える（`TableView_Keyboard.cpp` 224・257 行目）ので、この文は誤りだった。メニューだけでは、幅を 1 歩変えるのにメニューを開いて項目を選び、モードに入る手間が要る。WinUI の 4 倍の歩幅は `ResizeGripper.cpp` 20 行目の定数である。
+
+Rejected:
+  - 列のメニューのモードだけで幅を変える（2 巡目の 6 の形。上流の WinUI にある近道を持たない。問い 10）
+  - Shift の版を置かない（広い列を変えるのに、同じキーを何度も押すことになる。WinUI は 4 倍の版を持つ。問い 12）
+
+## 選択の入れ物の必須（Issue #1447）
+
+Decision（2026-12-19 にオーナーが推奨の A を選んで決定。記録は [Issue #1447 のコメント 7867190879](https://github.com/YUKIKEDA/XylemUI/issues/1447#issuecomment-7867190879)）:
+  タブの帯（Tabs と Stepper の帯）と、`SelectionRequired` の ListBox は、a11y に `SemanticsStates.Required` を付けない。`Required` は欄の必須（UIA の IsRequiredForForm）だけに使う。UIA の IsSelectionRequired は当面 false になり、それを別の値として持たせる提案を AccessKit に出すことを行 AX2 に加える。部品が選んだ項目を外さない動き（Tabs の選び直し、`SelectionRequired`）は変えない（設計書 §4.4.1 の UIA の試験の項、§13.1 の a11y の表）。
+
+Reason:
+  AccessKit の Windows の adapter は、1 つの `is_required` を IsRequiredForForm（`adapters/windows/src/node.rs` 1323 行目）と IsSelectionRequired（同 1418 行目）の両方に出す（AccessKit の main の ce8164b で読んだ）。そのため帯にフォームの必須が付き、NVDA 2026.3.2 は Containers の 3 つの帯を「タブコントロール 必須」と読んだ。AT-SPI でも同じ値は STATE_REQUIRED になる（`adapters/atspi-common/src/node.rs` 323 行目）。Fluent v9 の TabList が付けるのは role と `aria-orientation` だけで（`react-tabs/library/src/components/TabList/useTabList.ts` 127〜128 行目）、この形と同じになる。WinUI の TabView は IsSelectionRequired を true にし（`controls/dev/TabView/TabViewAutomationPeer.cpp` 43〜46 行目）、IsRequiredForForm は既定の false である。AccessKit 0.23.2 では、この組を書けない。上の行 B4 の決定が「必須の設定を持たない」を退けた理由（必須かどうかを IsSelectionRequired に出せない）は、行 AX2 まで a11y では満たせないが、外せない選択の動きのために `SelectionRequired` は残す。
+
+Rejected:
+  - Windows で AccessKit の UIA の要素をすべて COM で包み、選択の入れ物の IsRequiredForForm だけを false に書き換える（WinUI と同じ値になるが、ナビゲーションが返す要素も包むので、UIA の呼び出しごとに中継が 1 段増え、包むオブジェクトの割り当ても出る。案 B）
+  - AccessKit が 2 つを分けるまで `Required` を付けたままにする（それまで支援技術の利用者が、どのタブの帯でも「必須」と誤って聞く。案 C）

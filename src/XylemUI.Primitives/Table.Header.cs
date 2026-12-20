@@ -1,0 +1,484 @@
+using System.Numerics;
+using static XylemUI.Elements;
+using NodeHandle = XylemUI.Handle<XylemUI.UiNode>;
+
+namespace XylemUI.Primitives;
+
+/// <content>
+/// The header of a table (design §13.1, "Table", "The header row"; the answers to questions 5, 7, 10 to 12 of row B4's seventh PR).
+/// </content>
+public static partial class Primitive
+{
+    private sealed partial class TableState<T, TKey, TColumnKey>
+    {
+        // The band at a header's right edge that a press drags the column's width from, in logical pixels: a split view's band's
+        // default thickness (SplitViewOptions.HitThickness).
+        private const float GripWidth = 8;
+
+        // How many times the keyboard step a key with Shift changes a width: WinUI's resize gripper's (ResizeGripper.cpp line 20).
+        private const float LargeSteps = 4;
+
+        private readonly Dictionary<TColumnKey, HeaderCell> _headerOf = [];
+        private readonly Dictionary<NodeHandle, HeaderCell> _headerAt = [];
+        private readonly Dictionary<NodeHandle, HeaderCell> _gripAt = [];
+        private NodeHandle _header;
+
+        // The header Tab stops at: the one focused last, else the first column's.
+        private TColumnKey _headerStop = default!;
+        private bool _hasHeaderStop;
+        private NodeHandle _stopNode;
+
+        // The column whose header takes the focus once the range makes it (FocusColumn).
+        private TColumnKey _focusLater = default!;
+        private bool _hasFocusLater;
+
+        // A drag of a header's edge.
+        private HeaderCell? _dragged;
+        private int _pointerId;
+        private float _pressedAt;
+
+        // The column whose width the keys change (design §13.1, round 2's question 6), and the widths from before.
+        private HeaderCell? _resizing;
+        private ColumnWidth[] _before = [];
+        private IReadOnlyList<TableColumn<T, TColumnKey>>? _beforeList;
+
+        // Makes the header: a row of the cells of the columns' range, in a box that cuts it at the table's width; the row follows the
+        // box of the rows across.
+        private Element MakeHeader()
+        {
+            Element row = Box().VirtualCells(_cells, _columns, ColumnKey, MakeHeaderCell);
+            _header = row.Node;
+            Tree.SetStyle(_header, Tree.Nodes.GetRef(_header).Layout.Style with { FlexShrink = 0 });
+            Tree.SetPartAccessibility(_header, Roles.Row);
+            _ = row.Focusable()
+                .PartKeyContext(PrimitiveKeyBindings.TableHeaderContext)
+                .OnActionsOf<TableAction>(Act)
+                .On(FocusEventKind.FocusIn, EventPhase.Bubble, HeaderFocusIn)
+                .On(FocusEventKind.FocusOut, EventPhase.Bubble, HeaderFocusOut)
+                .On(PointerEventKind.Down, EventPhase.Bubble, GripDown)
+                .On(PointerEventKind.Move, EventPhase.Bubble, GripMoved)
+                .On(PointerEventKind.Up, EventPhase.Bubble, GripUp)
+                .On(PointerEventKind.Cancel, EventPhase.Bubble, GripCancel);
+            _ = Effect.Create(() => Tree.SetTransform(_header, Matrix3x2.CreateTranslation(-List.Scroll.Offset.Get().X, 0)));
+            _ = Effect.Create(ChooseHeaderStop);
+
+            // The range's readers make the headers of a column scrolled into view in the flush that follows the scroll. This effect
+            // reads the range through two computed values, so that it is deeper than the header row's cells, and runs after them in
+            // the same cycle of the flush: the header takes the focus in the frame of the key, before the layout (question 7).
+            Computed<IndexRange> range = Computed.Create(() =>
+            {
+                _ = _columns.Get();
+                return _cells.Range.Get();
+            });
+            Computed<IndexRange> made = Computed.Create(range.Get);
+            _ = Effect.Create(() =>
+            {
+                _ = made.Get();
+                FocusLater();
+            });
+            return Box(row).Overflow(Overflow.Clip, Overflow.Visible);
+        }
+
+        private Element MakeHeaderCell(IReadOnlySignal<TableColumn<T, TColumnKey>> column)
+        {
+            TableColumn<T, TColumnKey> made = column.Get();
+            Element content = made.Header();
+            ErrorNode.Verify(Tree, content, "The header of a table's column must be a node of the same tree with no parent.");
+            Element grip = Box();
+            Tree.SetStyle(
+                grip.Node,
+                Tree.Nodes.GetRef(grip.Node).Layout.Style with
+                {
+                    Position = Position.Absolute,
+                    Inset = new EdgeInsets<LengthPercentageAuto>(
+                        LengthPercentageAuto.Auto,
+                        LengthPercentageAuto.Px(0),
+                        LengthPercentageAuto.Px(0),
+                        LengthPercentageAuto.Px(0)
+                    ),
+                    Width = Length.Px(GripWidth),
+                }
+            );
+            _ = Effect.Create(() => grip.Cursor(column.Get().IsResizable ? CursorKind.ResizeEW : CursorKind.Arrow));
+            Element cell = Row(content, grip).Focusable();
+            var header = new HeaderCell(made.Key, cell.Node, grip.Node);
+            _headerOf[made.Key] = header;
+            _headerAt[cell.Node] = header;
+            _gripAt[grip.Node] = header;
+            TColumnKey columnKey = made.Key;
+            NodeHandle node = cell.Node;
+            _ = Effect.Create(() =>
+                Tree.SetPartAccessibility(node, InfoOf(_headerInfo, SemanticsRole.ColumnHeader, IndexOfColumn(columnKey, _columns.Get())))
+            );
+            if (_options.ColumnMenu is { } menu)
+            {
+                _ = cell.ContextMenu(() => menu(columnKey));
+            }
+
+            Tree.SetTabStop(node, false);
+            Scope.OnCleanup(() =>
+            {
+                if (_headerOf.TryGetValue(columnKey, out HeaderCell? kept) && kept == header)
+                {
+                    _ = _headerOf.Remove(columnKey);
+                }
+
+                _ = _headerAt.Remove(node);
+                _ = _gripAt.Remove(header.Grip);
+                if (_stopNode == node)
+                {
+                    _stopNode = default;
+                }
+
+                if (_resizing == header)
+                {
+                    EndResizing(keep: true);
+                }
+
+                ShowHeaderStop();
+            });
+            ShowHeaderStop();
+            return cell;
+        }
+
+        // The header Tab stops at: the one focused last while its column is there, else the first column's.
+        private void ChooseHeaderStop()
+        {
+            IReadOnlyList<TableColumn<T, TColumnKey>> list = _columns.Get();
+            if (_hasHeaderStop && IndexOfColumn(_headerStop, list) < 0)
+            {
+                (_headerStop, _hasHeaderStop) = (default!, false);
+            }
+
+            ShowHeaderStop();
+        }
+
+        private bool TryHeaderStop(out TColumnKey columnKey)
+        {
+            if (_hasHeaderStop)
+            {
+                columnKey = _headerStop;
+                return true;
+            }
+
+            IReadOnlyList<TableColumn<T, TColumnKey>> list = _columnList;
+            columnKey = list.Count > 0 ? list[0].Key : default!;
+            return list.Count > 0;
+        }
+
+        // Marks the stop: its header when it is made, else the header row, whose focus goes on to it (HeaderFocusIn).
+        private void ShowHeaderStop()
+        {
+            NodeHandle stop =
+                TryHeaderStop(out TColumnKey columnKey) && _headerOf.TryGetValue(columnKey, out HeaderCell? header) ? header.Node : default;
+            if (stop != _stopNode)
+            {
+                if (Tree.Nodes.IsAlive(_stopNode))
+                {
+                    Tree.SetTabStop(_stopNode, false);
+                }
+
+                _stopNode = stop;
+                if (!stop.IsNone)
+                {
+                    Tree.SetTabStop(stop, true);
+                }
+            }
+
+            if (Tree.Nodes.IsAlive(_header))
+            {
+                Tree.SetTabStop(_header, stop.IsNone && _columnList.Count > 0);
+            }
+        }
+
+        private void HeaderFocusIn(in FocusEvent e)
+        {
+            if (e.TargetNode == _header)
+            {
+                // Tab while the stop's header is not made: the focus goes on to it, which the box scrolls into view.
+                if (TryHeaderStop(out TColumnKey stop) && IndexOfColumn(stop, _columnList) is int index and >= 0)
+                {
+                    FocusColumn(index);
+                }
+
+                return;
+            }
+
+            if (HeaderOf(e.TargetNode) is { } header)
+            {
+                (_headerStop, _hasHeaderStop) = (header.Key, true);
+                ShowHeaderStop();
+                if (IndexOfColumn(header.Key, _columnList) is int at and >= 0)
+                {
+                    RevealColumn(at);
+                }
+            }
+        }
+
+        // The focus leaving the header whose width the keys change keeps the width.
+        private void HeaderFocusOut(in FocusEvent e)
+        {
+            if (_resizing is { } resizing && e.TargetNode == resizing.Node)
+            {
+                EndResizing(keep: true);
+            }
+        }
+
+        // Focuses a column's header, scrolling the box of the rows so that the column shows: the range then makes the header at once.
+        private void FocusColumn(int index)
+        {
+            IReadOnlyList<TableColumn<T, TColumnKey>> list = _columnList;
+            RevealColumn(index);
+            if (_headerOf.TryGetValue(list[index].Key, out HeaderCell? header))
+            {
+                _hasFocusLater = false;
+                _ = Tree.Focus.Focus(header.Node);
+            }
+            else
+            {
+                (_focusLater, _hasFocusLater) = (list[index].Key, true);
+            }
+        }
+
+        // Focuses the header FocusColumn asked for, now that the range made it; a column the range did not make loses the ask.
+        private void FocusLater()
+        {
+            if (!_hasFocusLater)
+            {
+                return;
+            }
+
+            _hasFocusLater = false;
+            if (_headerOf.TryGetValue(_focusLater, out HeaderCell? header))
+            {
+                _ = Tree.Focus.Focus(header.Node);
+            }
+
+            _focusLater = default!;
+        }
+
+        // Scrolls the box across as little as shows the whole column, its start when it is wider than the viewport.
+        private void RevealColumn(int index)
+        {
+            if (index >= _cells.CountValue)
+            {
+                return;
+            }
+
+            float start = RowsStart() + _cells.PositionValue(index);
+            float end = start + _cells.WidthValue(index);
+            Vector2 offset = List.Scroll.OffsetValue;
+            float width = List.Scroll.ViewportValue.Width;
+            float x = offset.X;
+            if (end - width > x)
+            {
+                x = end - width;
+            }
+
+            if (start < x)
+            {
+                x = start;
+            }
+
+            if (x != offset.X)
+            {
+                List.Scroll.ScrollTo(new Vector2(x, offset.Y));
+            }
+        }
+
+        private HeaderCell? HeaderOf(NodeHandle node)
+        {
+            for (NodeHandle at = node; !at.IsNone && at != _header; at = Tree.Nodes.GetRef(at).Parent)
+            {
+                if (_headerAt.TryGetValue(at, out HeaderCell? header))
+                {
+                    return header;
+                }
+            }
+
+            return null;
+        }
+
+        // An action of the header, from the focused header or the header the column menu opened from.
+        private void Act(in ActionEvent<TableAction> e)
+        {
+            IReadOnlyList<TableColumn<T, TColumnKey>> list = _columnList;
+            if (HeaderOf(e.TargetNode) is not { } header || IndexOfColumn(header.Key, list) is not (int index and >= 0))
+            {
+                e.Propagate();
+                return;
+            }
+
+            TableColumn<T, TColumnKey> column = list[index];
+            TableAction action = e.Action;
+            float step = _options.KeyboardStep * (action.Large ? LargeSteps : 1);
+            switch (action.Step)
+            {
+                case TableStep.Previous:
+                    FocusColumn(Math.Max(0, index - 1));
+                    break;
+                case TableStep.Next:
+                    FocusColumn(Math.Min(list.Count - 1, index + 1));
+                    break;
+                case TableStep.First:
+                    FocusColumn(0);
+                    break;
+                case TableStep.Last:
+                    FocusColumn(list.Count - 1);
+                    break;
+                case TableStep.Narrow or TableStep.Widen when column.IsResizable:
+                    Step(list, index, action.Step == TableStep.Narrow ? -step : step);
+                    break;
+                case TableStep.Resize when column.IsResizable:
+                    StartResizing(header, list);
+                    break;
+                case TableStep.Fit when column.IsResizable:
+                    Fit(column);
+                    break;
+                case TableStep.Commit when _resizing is not null:
+                    EndResizing(keep: true);
+                    break;
+                case TableStep.Cancel when _resizing is not null:
+                    EndResizing(keep: false);
+                    break;
+                default:
+                    e.Propagate();
+                    break;
+            }
+        }
+
+        // Changes a column's width by one step of the keys.
+        private void Step(IReadOnlyList<TableColumn<T, TColumnKey>> list, int index, float delta)
+        {
+            if (BeginChange(list))
+            {
+                ChangeBy(index, delta);
+                EndChange();
+            }
+        }
+
+        // Starts changing a column's width from the keys: the header's row takes the keys of the change until Enter, Esc, or the
+        // focus leaving the header.
+        private void StartResizing(HeaderCell header, IReadOnlyList<TableColumn<T, TColumnKey>> list)
+        {
+            EndResizing(keep: true);
+            if (_before.Length < list.Count)
+            {
+                _before = new ColumnWidth[list.Count];
+            }
+
+            for (int i = 0; i < list.Count; i++)
+            {
+                _before[i] = list[i].Width.Get();
+            }
+
+            (_resizing, _beforeList) = (header, list);
+            Tree.SetKeyContext(_header, PrimitiveKeyBindings.TableHeaderContext + " " + PrimitiveKeyBindings.ResizingContext, part: true);
+            if (Tree.Focus.Focused != header.Node)
+            {
+                _ = Tree.Focus.Focus(header.Node);
+            }
+        }
+
+        // Ends the change from the keys, keeping its widths or putting back those from before.
+        private void EndResizing(bool keep)
+        {
+            if (_resizing is null)
+            {
+                return;
+            }
+
+            if (!keep && _beforeList is { } list && ReferenceEquals(list, _columnList))
+            {
+                for (int i = 0; i < list.Count; i++)
+                {
+                    list[i].Width.Set(_before[i]);
+                }
+            }
+
+            (_resizing, _beforeList) = (null, null);
+            if (Tree.Nodes.IsAlive(_header))
+            {
+                Tree.SetKeyContext(_header, PrimitiveKeyBindings.TableHeaderContext, part: true);
+            }
+        }
+
+        // A press on a header's edge drags the column's width; a second press of a double click fits it to the cells made.
+        private void GripDown(in PointerEvent e)
+        {
+            if (e.Button != PointerButton.Left || _dragged is not null || GripOf(e.TargetNode) is not { } header)
+            {
+                return;
+            }
+
+            IReadOnlyList<TableColumn<T, TColumnKey>> list = _columnList;
+            if (IndexOfColumn(header.Key, list) is not (int index and >= 0) || !list[index].IsResizable)
+            {
+                return;
+            }
+
+            e.StopPropagation();
+            if (e.ClickCount == 2)
+            {
+                Fit(list[index]);
+                return;
+            }
+
+            if (BeginChange(list))
+            {
+                e.Capture(new Element(Tree, header.Grip));
+                (_dragged, _pointerId, _pressedAt) = (header, e.PointerId, e.Position.X);
+            }
+        }
+
+        private void GripMoved(in PointerEvent e)
+        {
+            if (_dragged is not { } header || e.PointerId != _pointerId)
+            {
+                return;
+            }
+
+            e.StopPropagation();
+            if (_changing is { } list && IndexOfColumn(header.Key, list) is int index and >= 0)
+            {
+                ChangeBy(index, e.Position.X - _pressedAt);
+            }
+        }
+
+        private void GripUp(in PointerEvent e)
+        {
+            if (_dragged is not null && e.PointerId == _pointerId && e.Button == PointerButton.Left)
+            {
+                e.StopPropagation();
+                EndDrag();
+            }
+        }
+
+        // A lost capture ends the drag as a release does.
+        private void GripCancel(in PointerEvent e)
+        {
+            if (_dragged is not null && e.PointerId == _pointerId)
+            {
+                EndDrag();
+            }
+        }
+
+        private void EndDrag()
+        {
+            _dragged = null;
+            EndChange();
+        }
+
+        private HeaderCell? GripOf(NodeHandle node) => _gripAt.TryGetValue(node, out HeaderCell? header) ? header : null;
+
+        // A header the table made: its column's key, its node, and the band at its edge.
+        private sealed class HeaderCell(TColumnKey key, NodeHandle node, NodeHandle grip)
+        {
+            public TColumnKey Key { get; } = key;
+
+            public NodeHandle Node { get; } = node;
+
+            public NodeHandle Grip { get; } = grip;
+        }
+    }
+}
