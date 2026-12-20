@@ -3,8 +3,8 @@ using XylemUI.RecordTextSwitches.Primitives;
 namespace XylemUI.Primitives;
 
 /// <summary>
-/// How a table's columns change width, its column menu, how its rows are found by typing, what invokes them, and how it makes them
-/// (design §13.1, "Table").
+/// How a table's columns change width, its column menu, how its rows are found by typing, what names and invokes them, and how it
+/// makes them (design §13.1, "Table").
 /// </summary>
 /// <typeparam name="T">The type of a row's item.</typeparam>
 /// <typeparam name="TKey">The type of a row's key.</typeparam>
@@ -62,6 +62,15 @@ public sealed record TableOptions<T, TKey, TColumnKey>
     /// the default, finds none.
     /// </summary>
     public Func<T, string>? TextOf { get; init; }
+
+    /// <summary>
+    /// Gets the name assistive technology reads for a row, from its item; <see langword="null"/>, the default, or a function that
+    /// returns <see langword="null"/> or an empty string, for the names of the row's made cells joined in the columns' order with
+    /// <see cref="PrimitiveStrings"/>' <c>TableCellSeparator</c> (design §13.1, "Table", "A row's name"). The function runs each
+    /// time the row's item changes, and again when a signal it reads changes. A name given here wins over the cells' as WinUI's
+    /// <c>AutomationProperties.Name</c> on a TableView's row does (<c>TableViewRowAutomationPeer.cpp</c> lines 504 to 508).
+    /// </summary>
+    public Func<T, string?>? RowName { get; init; }
 
     /// <summary>
     /// Gets what invokes a row: Enter, a double click, and assistive technology's click on a row; <see langword="null"/>, the default,
