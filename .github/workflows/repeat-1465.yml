@@ -1,0 +1,48 @@
+# Temporary (Issue #1465): runs the command bar's UIA test 30 times on Windows, each in a process of its own. Removed before the PR
+# is ready.
+name: Repeat 1465
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  repeat:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - uses: actions/cache/restore@v6
+        with:
+          path: |
+            vendor/.cache
+            vendor/out
+          key: vendor-${{ runner.os }}-${{ hashFiles('vendor/versions.lock', 'vendor/build.ps1') }}
+          fail-on-cache-miss: true
+
+      - name: Repeat
+        timeout-minutes: 30
+        run: |
+          dotnet build tests/XylemUI.Desktop.Tests -c Release
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          $exe = 'tests/XylemUI.Desktop.Tests/bin/Release/net10.0-windows10.0.22000.0/XylemUI.Desktop.Tests.exe'
+          $passed = 0
+          for ($i = 1; $i -le 30; $i++) {
+            $out = & $exe -method 'XylemUI.Desktop.Tests.UiaTests.Commands_InJapanese_AreReadByUiaAsNarratorGetsThem' 2>&1 | Out-String
+            $code = $LASTEXITCODE
+            $ok = $code -eq 0 -and $out -match 'Total: 1, Errors: 0, Failed: 0, Skipped: 0, Not Run: 0'
+            if ($ok) { $passed++ } else { Write-Output $out }
+            Write-Output "run $i exit=$code ok=$ok"
+          }
+          Write-Output "REPEAT1465 passed $passed of 30"
+          if ($passed -ne 30) { exit 1 }

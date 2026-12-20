@@ -111,26 +111,7 @@ jobs:
       # the desktop. On 2026-12-19 the gate with them took 39 minutes in one run (50500151766), and a
       # 45-minute limit stopped another (50517813717) in Debug's last test project, its NVDA tests
       # passed.
-      # Temporary (Issue #1465): run the command bar's UIA test 30 times, each in a process of its own. Removed before the PR is ready.
-      - name: Repeat 1465
-        if: runner.os == 'Windows'
-        timeout-minutes: 30
-        run: |
-          dotnet build tests/XylemUI.Desktop.Tests -c Release
-          if ($LASTEXITCODE -ne 0) { exit 1 }
-          $exe = 'tests/XylemUI.Desktop.Tests/bin/Release/net10.0-windows10.0.22000.0/XylemUI.Desktop.Tests.exe'
-          $passed = 0
-          for ($i = 1; $i -le 30; $i++) {
-            $out = & $exe -method 'XylemUI.Desktop.Tests.UiaTests.Commands_InJapanese_AreReadByUiaAsNarratorGetsThem' 2>&1 | Out-String
-            $ok = $LASTEXITCODE -eq 0 -and $out -match 'Total: 1, Errors: 0, Failed: 0, Skipped: 0, Not Run: 0'
-            if ($ok) { $passed++ } else { Write-Output $out }
-            Write-Output "run $i exit=$LASTEXITCODE ok=$ok"
-          }
-          Write-Output "REPEAT1465 passed $passed of 30"
-          if ($passed -ne 30) { exit 1 }
-
       - name: Gate
-        if: runner.os != 'Windows'
         timeout-minutes: 60
         run: ./build.ps1 -ScreenReader
 
