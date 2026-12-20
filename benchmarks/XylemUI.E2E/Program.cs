@@ -159,7 +159,8 @@
 //                              also makes a string of N characters in each cell frame's window
 //   tree-table                 no window: Primitive.TreeTable over 100 open roots of 1,000 children and 100 columns set 3 px a
 //                              frame across, then down, then root 0 closed and opened each frame: the input, layout, and frame
-//                              stages, the bytes per frame, the cells made, and the frames laid out again (row B4, TreeTableCost.cs)
+//                              stages, the bytes per frame, the cells made, and the frames laid out again (row B4, TreeTableCost.cs);
+//                              `tree-table --roots N --children M` changes the tree
 //   annotated-bar              no window: an annotated scroll bar with 50 labels and 10,000 marks: the layouts and bytes of wheel
 //                              frames and of the detail label's moves, the time to join the marks again, and the frame stage beside
 //                              a plain bar's (row B10, AnnotatedBarCost.cs); `annotated-bar fluent` with the Fluent looks
@@ -421,7 +422,7 @@ return SceneErrors.Finish(
         "scrollbar" => ScrollBarCost.Run(),
         "table-scroll" => TableScrollCost.Run(),
         "table" => TableCost.Run(),
-        "tree-table" => TreeTableCost.Run(),
+        "tree-table" => TreeTableCost.Run(Option("--roots", 100), Option("--children", 1_000)),
         "table-a11y" => TableA11yCost.Run(args.Length > 2 && args[1] == "--pad" ? Number(2, 32) : 0),
         "annotated-bar" => AnnotatedBarCost.Run(args.Length > 1 && args[1] == "fluent"),
         "selection" => SelectionCost.Run(),

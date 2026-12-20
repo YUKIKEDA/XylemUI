@@ -1574,15 +1574,15 @@ public static Element TreeTable<T, TKey, TColumnKey>(IReadOnlySignal<IReadOnlyLi
 public sealed record TableOptions<T, TKey, TColumnKey> where TKey : notnull where TColumnKey : notnull
 {
     public ColumnResizeMode ResizeMode { get; init; }
-    public ColumnChoice<TColumnKey> ExpanderColumn { get; init; }   // 列のあるツリーの開閉の印と字下げを置く列。選んでいない時と、どの列も持たないキーの時は最初の列（1 巡目の 14、実装の 8 つ目の提案）
-    public Func<TreeRowLook<T>, Element>? Expander { get; init; }   // 列のあるツリーの行ごとに、ExpanderColumn のセルの中身の前に置く部分（字下げと、TreeDisclosure で印を付けた開閉の印）。null なら何も置かない（実装の 8 つ目の提案）
+    public ColumnChoice<TColumnKey> ExpanderColumn { get; init; }   // 列のあるツリーの開閉の印と字下げを置く列。選んでいない時と、どの列も持たないキーの時は最初の列（1 巡目の 14、実装の 8 つ目の問い 2 で決定）
+    public Func<TreeRowLook<T>, Element>? Expander { get; init; }   // 列のあるツリーの行ごとに、ExpanderColumn のセルの中身の前に置く部分（字下げと、TreeDisclosure で印を付けた開閉の印）。null なら何も置かない（実装の 8 つ目の問い 3 で決定）
     public double KeyboardStep { get; init; } = 10;     // 「列の幅を変える」のモードの矢印 1 回（2 巡目の 6）
     public Func<T, string>? TextOf { get; init; }
     public Action<TKey>? OnInvoke { get; init; }
     public VirtualOptions? Virtual { get; init; }
 }
 
-public readonly record struct ColumnChoice<TColumnKey> where TColumnKey : notnull   // 実装の 8 つ目の提案。値の型のキーで「選んでいない」を持つ（MoveTarget と同じ理由）
+public readonly record struct ColumnChoice<TColumnKey> where TColumnKey : notnull   // 実装の 8 つ目の問い 2 で決定。値の型のキーで「選んでいない」を持つ（MoveTarget と同じ理由）
 {
     public ColumnChoice(TColumnKey key);   // IsChosen が真になる。既定の値は選んでいない
     public TColumnKey Key { get; }
@@ -1693,17 +1693,17 @@ public sealed record CheckRowOptions
     - **見出しの境目のダブルクリック（問い 5）:** その列を Fit にする。WPF の `DataGridColumnHeader.cs` 349〜358 行目と TreeDataGrid の `TreeDataGridColumnHeader.cs` 97〜99 行目と同じである
     - **Redistribute のドラッグ（問い 6）:** zed の形にする。広げる列は後ろの列から順に、それぞれの最小まで幅を取る。狭める列が最小に当たると、前の列が順に狭まる。表の幅は変わらず、動いた列は比率の幅になる（`redistributable_columns.rs` 406〜460 行目、305 行目）
     - **Tab の順（問い 7）:** 見出しの止まりは行の止まりの前である（WinUI の `TableView_Keyboard.cpp` 478 行目）。止まる見出しは最後にフォーカスのあった列の見出しで、無ければ最初の列の見出しである。範囲の外にあって作っていない列の見出しに動く時は、箱を横にスクロールしてその列を見せ、同じキーのフレームで、作った見出しにフォーカスを渡す（Core の口は足さない）
-    - **`ExpanderColumn` の形（問い 8）:** 印つきの値の型にし、実装の 8 つ目で足す。8 つ目で書いた形（提案）は `ColumnChoice<TColumnKey>` で、`IsChosen` が偽の既定と、どの列も持たないキーは最初の列になる（下の「列のあるツリー」）
+    - **`ExpanderColumn` の形（問い 8）:** 印つきの値の型にし、実装の 8 つ目で足す。8 つ目の問い 2 で決めた形（2026-12-20 にオーナーが決定）は `ColumnChoice<TColumnKey>` で、`IsChosen` が偽の既定と、どの列も持たないキーは最初の列になる（下の「列のあるツリー」）
     - **キーボードで幅を変える（問い 10・12）:** 上の「見出しの行」に書いた。Alt+左右と Alt+Shift+左右は見出しの文脈で受け、幅を変えるモードの中では左右と Shift+左右で受ける
     - **列のメニュー（問い 11）:** アプリかテーマが `TableOptions.ColumnMenu`（`Func<TColumnKey, Element>?`）で、列のキーから板を作って渡す。項目は操作 `table::ResizeColumn` と `table::FitColumn` を指し、文言は `PrimitiveStrings` に足す（下の文言の表）。null ならメニューは出ないが、Alt+左右とドラッグで幅を変えられる。Fluent の既定の板は実装の 13 で渡す（TextField の `ContextMenu` と同じ形。WinUI の `TableView.idl` 132 行目の `HeaderContextFlyout`）
   - **実装の 7 つ目で書いた形（提案。オーナーの決定ではない）:** (1) 見出しの右の端のつまみは幅 8 論理画素で、SplitView の `HitThickness` の既定と同じにした。見た目を持たず、a11y の節にしない。(2) `ColumnWidth` は `Value`・`IsFixed`・`IsRatio`・`IsFit` を公開で読める。(3) 幅を変えるモードで見出しからフォーカスが離れると、その幅に決める。(4) Esc はポインタのドラッグを取り消さない。(5) 行が変わっても Fit の列の測った幅は戻さない（伸びるだけの決まりのまま）。(6) 右から左の向きでも、見出しとつまみを鏡に写さない。(7) 比率の列の幅は装置の画素に丸めない。(8) `TableOptions` は `ListBoxOptions` と同じく `TextOf`・`OnInvoke`・`Virtual`・`ScrollBars` を持ち、`Virtual` の軸は縦に決める。(9) 見出しのキーの文脈は `TableHeader`、幅を変えるモードは `TableHeader resizing` である。(10) `IsResizable` が false の列は、ドラッグ、ダブルクリック、Alt+左右、メニューの 2 つの操作のどれでも幅を変えない。(11) `MaxWidth` が `MinWidth` より小さい列は、最小を採る。(12) 測り直すのは、Fit でない幅から Fit に書いた時と、メニューの「列の幅を内容に合わせる」と、境目のダブルクリックである。すでに Fit の列に Fit を書いても、シグナルは同じ値を知らせない（`Signal.Set`）ので、測り直さない
   - **a11y の行と列の番号（1 巡目の 20）:** 行 AX4 を表の実装の PR より前に入れ、表は最初から行と列の番号と数（`RowIndex`・`ColumnIndex`・`RowCount`・`ColumnCount`）を書く。仮想化した表では a11y の木に Active の行しか載らないので、何行目かは番号の欄でしか伝わらない。WinUI の DataGrid の peer は行と列の数を出す（`Automation/DataGridAutomationPeer.cs` 25〜30・252〜268 行目）
 - **列のあるツリー（1 巡目の 14、2 巡目の 5 で決定）:** 表の行の元として、ツリーの子を返す関数と開いた節の集合を受ける。最初の列（か `ExpanderColumn`）に開閉の印と字下げを置く。`ExpanderColumn` の `TColumnKey?` は、`TColumnKey` が値の型（列挙のキー）の時に「指定なし」を持てない（`where TColumnKey : notnull` の型の引数に付けた `?` は、値の型では null を持てない。3 巡目の 21 の `TKey?` と同じ欠陥）。形は表の実装の PR（7 つ目）で問う。a11y は TreeGrid・Row・Cell・ColumnHeader で、行に Level と Expanded を書く。Avalonia TreeDataGrid の `HierarchicalExpanderColumn`（`Models/TreeDataGrid/HierarchicalExpanderColumn.cs` 22〜23・43〜44 行目）と同じ形である。左右はツリーと同じ動き（下のキーの表）で、TreeDataGrid の行の選択と同じである（`Selection/TreeDataGridRowSelectionModel.cs` 90・98〜112・478〜502 行目）
-  - **実装の 8 つ目で書いた形（提案。オーナー未確認）:** 表の列の仕組み（見出しの行、列の幅、セルの仮想化、行の名前）を表と列のあるツリーで分け合い、行と開け閉めとキーはツリーのものを使う。
+  - **実装の 8 つ目で決めた形（実装の 8 つ目の問い 1〜5。2026-12-20 にオーナーが決定、PR #1483）:** 表の列の仕組み（見出しの行、列の幅、セルの仮想化、行の名前）を表と列のあるツリーで分け合い、行と開け閉めとキーはツリーのものを使う。
     1. 開閉の印と字下げは `TableOptions.Expander`（`Func<TreeRowLook<T>, Element>?`）が作り、部品は `ExpanderColumn` のセルの中身の前に置く。ツリーの見た目の関数と同じく、印には `.TreeDisclosure()` を付ける。null なら何も置かない。Primitives は見た目を持たないので、字下げの幅はアプリかテーマが決める（TreeDataGrid はテーマのテンプレートで 1 段 20 px。`Converters/IndentConverter.cs` 15 行目、`Themes/Generic.axaml` 224〜247 行目）
     2. `ExpanderColumn` が別の列に移ると、2 つの列のセルを作り直す（セルを列のキーと「開閉の列か」で見分ける）
     3. 打って探すのは `textOf` の文字で、`TableOptions.TextOf` を渡すと `ArgumentException` にする（ツリーと同じく、文字は節から読む）
-    4. a11y: 行は Row で、ツリーの項目と同じ Level・Expanded・兄弟の組の位置と数を持ち、子の行は親の行の下に入れ子にする（2 巡目の 11）。行の名前は表の行と同じで、`TableOptions.RowName`、無ければセルの名前をつなぐ（上の「行の名前」）。作っていない祖先の行は `textOf` の文字で書く。行の箱は役を書かない（表と同じ）ので、AccessKit では List の節として TreeGrid と行の間に残る。根の数はこの節に書く。役を None にすると箱が木から外れ、根の行の入れ子が切れる
+    4. a11y: 行は Row で、ツリーの項目と同じ Level・Expanded・兄弟の組の位置と数を持ち、子の行は親の行の下に入れ子にする（2 巡目の 11）。行の名前は表の行と同じで、`TableOptions.RowName`、無ければセルの名前をつなぐ（上の「行の名前」）。作っていない祖先の行は `textOf` の文字で書く。行の箱は役を書かない（表と同じ）ので、AccessKit では List の節として TreeGrid と行の間に残る。根の数はこの節に書く。役を None にすると箱が木から外れ、根の行の入れ子が切れる。Core に RowGroup の役を足して箱をその役にするかは、行 AX9 で決める（問い 5）
     5. 列のあるツリーには、チェック、上に残る祖先の行、使えない行が無い（`TableOptions` が持たない）
 
 - **FlipView（1 巡目の 18、2 巡目の 12 で決定）:** 横の `VirtualFor`（`FixedExtent` を見える幅にする）の上に作り、Core のスナップでページの境目に止める。ボタンと矢印は `ScrollToIndex` で動かす。WinUI の FlipView は ScrollViewer に `MandatorySingle` を置き（`controls/dev/CommonStyles/FlipView_themeresources.xaml` 94・297 行目）、Flutter の `PageView` は `PageScrollPhysics` を使う（`widgets/page_view.dart` 567 行目）
@@ -1759,7 +1759,7 @@ public sealed record CheckRowOptions
 
   | 部品 | キー | 文脈 | すること | 決めた所 |
   | --- | --- | --- | --- | --- |
-  | ツリー、列のあるツリー | 右（閉じた節） | `ListBox tree`（ツリー。列のあるツリーの行も同じ文脈で、根は `Table`、見出しは `TableHeader` の文脈。実装の 8 つ目の提案） | 開く（`tree::Expand`） | 2 巡目の 4・5、実装の 6 つ目の問い 40 |
+  | ツリー、列のあるツリー | 右（閉じた節） | `ListBox tree`（ツリー。列のあるツリーの行も同じ文脈で、根は `Table`、見出しは `TableHeader` の文脈。実装の 8 つ目の問い 1 で決定） | 開く（`tree::Expand`） | 2 巡目の 4・5、実装の 6 つ目の問い 40 |
   | 同じ | 右（開いた節） | 同じ | 最初の子へ動く（`tree::Expand`） | 同じ |
   | 同じ | 左（開いた節） | 同じ | 閉じる（`tree::Collapse`） | 同じ |
   | 同じ | 左（それ以外） | 同じ | 親へ動く（`tree::Collapse`） | 同じ |

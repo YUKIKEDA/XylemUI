@@ -376,7 +376,7 @@ public sealed class TreeTableTests
     /// - Type "a2"; read the focus. Start another tree table with TableOptions.TextOf.
     ///
     /// Expected:
-    /// - a2 focused; an ArgumentException naming the options.
+    /// - a2 focused; an ArgumentException naming the options, whose message says that the rows are found by textOf.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -414,7 +414,10 @@ public sealed class TreeTableTests
             }
         });
 
-        Assert.Equal("options", refused?.ParamName);
+        Assert.Equal(
+            ("options", true),
+            (refused?.ParamName, refused?.Message.StartsWith("A tree table finds its rows by the text of textOf", StringComparison.Ordinal))
+        );
     }
 
     /// <summary>
@@ -450,7 +453,9 @@ public sealed class TreeTableTests
 
     /// <summary>
     /// Moving with the arrows among the rows made, the right arrow to an open node's first child and the left arrow back to its parent,
-    /// and a scroll across within the range allocate nothing in the steady state.
+    /// and a scroll across within the range allocate nothing in the steady state. Opening and closing a node are left out: an opening
+    /// makes the rows of the children and the leaves of the rows' lists (64 rows a leaf), and a closing drops them, so both allocate by
+    /// design; the E2E scene <c>tree-table</c> measures them (docs/benchmarks/b4h-tree-table.md).
     /// </summary>
     /// <remarks>
     /// Preconditions:

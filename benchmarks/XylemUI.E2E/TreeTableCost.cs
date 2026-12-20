@@ -24,8 +24,6 @@ internal static class TreeTableCost
 {
     private const int Samples = 31;
     private const int Frames = 1_000;
-    private const int Roots = 100;
-    private const int Children = 1_000;
     private const int Columns = 100;
     private const float Width = 400;
     private const float Height = 600;
@@ -38,11 +36,19 @@ internal static class TreeTableCost
         Toggle,
     }
 
-    public static int Run()
+    // The roots and the children of each root; `tree-table --roots N --children M` changes them, so that the bytes of an opening
+    // and a closing can be told apart into the part that follows the rows and the part that follows the open set.
+    private static int Roots = 100;
+    private static int Children = 1_000;
+
+    public static int Run(int roots, int children)
     {
+        (Roots, Children) = (roots, children);
         UiThread.Initialize();
         _ = Stopwatch.GetTimestamp();
         using var report = new Report("tree-table");
+        report.Number("roots", Roots);
+        report.Number("children", Children);
         report.Number("rows", Roots + (Roots * Children));
         report.Number("columns", Columns);
         using var scene = new TreeTableScene();
@@ -73,6 +79,7 @@ internal static class TreeTableCost
         private readonly IReadOnlySet<int> _firstClosed;
         private int _step;
         private int _made;
+        private bool _closing;
 
         public TreeTableScene()
         {
@@ -141,11 +148,15 @@ internal static class TreeTableCost
             int quiet = 0;
             long quietBytes = 0;
             var bytes = default(StageBytes);
+            long closeInput = 0;
+            long openInput = 0;
             for (int i = 0; i < Frames; i++)
             {
                 int before = _made;
                 StageBytes step = Step(motion, out _, out _, out _);
                 bytes = new StageBytes(bytes.Input + step.Input, bytes.Layout + step.Layout, bytes.Frame + step.Frame, false);
+                closeInput += _closing ? step.Input : 0;
+                openInput += _closing ? 0 : step.Input;
                 extraPasses += step.LaidOutAgain ? 1 : 0;
                 if (_made == before)
                 {
@@ -155,6 +166,13 @@ internal static class TreeTableCost
             }
 
             report.Number(name + "_input_bytes_per_frame", (double)bytes.Input / Frames);
+            if (motion == Motion.Toggle)
+            {
+                // Half the frames close root 0 and half open it.
+                report.Number(name + "_close_input_bytes_per_frame", (double)closeInput / (Frames / 2));
+                report.Number(name + "_open_input_bytes_per_frame", (double)openInput / (Frames / 2));
+            }
+
             report.Number(name + "_layout_bytes_per_frame", (double)bytes.Layout / Frames);
             report.Number(name + "_frame_bytes_per_frame", (double)bytes.Frame / Frames);
             report.Number(name + "_cells_made", _made - made);
@@ -243,7 +261,8 @@ internal static class TreeTableCost
                     _ = _scroll.SetOffset(new Vector2(0, at));
                     break;
                 default:
-                    _expanded.Set((t & 1) == 0 ? _firstClosed : _allOpen);
+                    _closing = (t & 1) == 0;
+                    _expanded.Set(_closing ? _firstClosed : _allOpen);
                     break;
             }
 
