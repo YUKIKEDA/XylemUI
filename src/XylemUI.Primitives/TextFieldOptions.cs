@@ -71,6 +71,30 @@ public sealed record TextFieldOptions
     public bool Password { get; init; }
 
     /// <summary>
+    /// Gets whether a password field shows its text, which its part writes (design §13.1, "パスワードの欄"); <see langword="null"/>
+    /// for a field that always hides it. Only a field with <see cref="Password"/> reads it.
+    /// </summary>
+    internal IReadOnlySignal<bool>? Revealed { get; init; }
+
+    /// <summary>
+    /// Gets the name of the key context a part built on the field adds to the field's (design §13.1, "NumberBox", "キー"), whose
+    /// rows win over the field's; <see langword="null"/> for none.
+    /// </summary>
+    internal string? KeyContext { get; init; }
+
+    /// <summary>
+    /// Gets what a part built on the field runs with the field's focusable element when it is made, before its frame; the part
+    /// reads its keys, its focus, and its accessibility there. <see langword="null"/> for none.
+    /// </summary>
+    internal Action<Element>? FieldMade { get; init; }
+
+    /// <summary>
+    /// Gets what a part built on the field runs at a user's edit of the text, before the text's signal takes it; an app's write of
+    /// the signal, and an edit that leaves the committed text as it was, run nothing. <see langword="null"/> for none.
+    /// </summary>
+    internal Action? UserEdited { get; init; }
+
+    /// <summary>
     /// Gets the kind of text the field takes, which the input method and the touch keyboard read (design §4.7, "The kinds of
     /// input"): a URL, an email address, a number, or a telephone number lay out their keys for it. <see cref="TextInputKind.Text"/>
     /// by default. A field with <see cref="Password"/> is a password field whatever this says.
