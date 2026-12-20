@@ -34,12 +34,33 @@ env:
 
 jobs:
   gate:
-    name: build.ps1 (${{ matrix.os }})
+    name: build.ps1 (${{ matrix.os }}${{ matrix.part && format(', {0}', matrix.part) || '' }})
     strategy:
       fail-fast: false
       matrix:
         # Windows is the merge gate. Linux and macOS run the same script for the layers that do not need a GPU (design §12.1).
-        os: [windows-latest, ubuntu-latest, macos-latest]
+        #
+        # On Windows the gate is split into three jobs on runners of their own, which together run every step of build.ps1: the
+        # test projects without windows in both configurations, the window test projects and NVDA in Release, and the window test
+        # projects in Debug. The window tests and NVDA take the foreground, so on one runner they run one after the other; on
+        # separate runners they do not meet. In one job the gate took 51.3 minutes on a06f2ab8 (run 50522735839): 24.9 of window
+        # tests, 4.8 of NVDA, 10.8 of the other tests, and 6.8 of the two builds (Issue #1463).
+        include:
+          - os: windows-latest
+            part: no windows
+            # Names the job's artifacts, which must not meet those of the other Windows jobs.
+            id: no-windows
+            args: -WindowTests Exclude
+          - os: windows-latest
+            part: windows and NVDA, Release
+            id: windows-release
+            args: -WindowTests Only -Configuration Release -ScreenReader
+          - os: windows-latest
+            part: windows, Debug
+            id: windows-debug
+            args: -WindowTests Only -Configuration Debug
+          - os: ubuntu-latest
+          - os: macos-latest
     runs-on: ${{ matrix.os }}
     # The sum of the limits of the two long steps below, with 5 minutes for the rest.
     timeout-minutes: 90
@@ -97,7 +118,7 @@ jobs:
       # installer, so its hash and the script's are the key. A run with no cache downloads it in the gate, and a download that
       # fails fails the gate.
       - uses: actions/cache@v6
-        if: runner.os == 'Windows'
+        if: contains(matrix.args, '-ScreenReader')
         with:
           path: |
             vendor/.cache/nvda_*.exe
@@ -110,25 +131,26 @@ jobs:
       # tests (Issue #1444), about 4.5 minutes, which a local gate leaves out while the owner uses
       # the desktop. On 2026-12-19 the gate with them took 39 minutes in one run (50500151766), and a
       # 45-minute limit stopped another (50517813717) in Debug's last test project, its NVDA tests
-      # passed.
+      # passed. The limits stay while the gate is split into three Windows jobs (the owner's decision,
+      # #1457 issuecomment-7879793320).
       - name: Gate
         timeout-minutes: 60
-        run: ./build.ps1 -ScreenReader
+        run: ./build.ps1 ${{ matrix.args }}
 
       # The dump that build.ps1 writes when the Desktop tests hang (row Q5).
       - uses: actions/upload-artifact@v7
         if: failure() && runner.os == 'Windows'
         with:
-          name: hangdump-${{ github.run_attempt }}
+          name: hangdump-${{ matrix.id }}-${{ github.run_attempt }}
           path: artifacts/hangdump
           if-no-files-found: ignore
           retention-days: 14
 
       # What NVDA spoke in each run of the screen-reader tests, and its log.
       - uses: actions/upload-artifact@v7
-        if: failure() && runner.os == 'Windows'
+        if: failure() && contains(matrix.args, '-ScreenReader')
         with:
-          name: nvda-logs-${{ github.run_attempt }}
+          name: nvda-logs-${{ matrix.id }}-${{ github.run_attempt }}
           path: tests/XylemUI.ScreenReader.Tests/bin/*/*/NvdaLogs
           if-no-files-found: ignore
           retention-days: 14
@@ -137,7 +159,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: failure() && runner.os == 'Windows'
         with:
-          name: golden-failures-${{ github.run_attempt }}
+          name: golden-failures-${{ matrix.id }}-${{ github.run_attempt }}
           path: tests/*/bin/*/*/GoldenFailures
           if-no-files-found: ignore
           retention-days: 14

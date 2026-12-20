@@ -5,6 +5,7 @@
 #        ./build.ps1 -WindowTests Exclude|Only  leave out, or keep only, the test projects that open windows or send keys
 #                   (the shared part and the locked part of a local gate, .cursor/rules/workflow.mdc)
 #        ./build.ps1 -ScreenReader  also run the NVDA tests (CI passes it; a local run needs an idle desktop)
+#        ./build.ps1 -Configuration Release|Debug  build and test one configuration only (CI's Windows jobs split the gate so)
 # Exits non-zero on the first failure.
 
 param(
@@ -23,7 +24,12 @@ param(
     # Run the NVDA tests too (tests/XylemUI.ScreenReader.Tests). CI passes it. A local run takes the keyboard and the foreground
     # for minutes, and NVDA logs what a person at the desktop does, so it is asked for only while nobody uses the desktop (the
     # owner's decision: https://github.com/YUKIKEDA/XylemUI/issues/1444#issuecomment-7869208945).
-    [switch] $ScreenReader
+    [switch] $ScreenReader,
+
+    # Release or Debug: build and test that configuration alone; All: both, Release first. CI's Windows jobs each run a part of
+    # the gate on a runner of their own, and together they run every step (Issue #1463).
+    [ValidateSet("All", "Release", "Debug")]
+    [string] $Configuration = "All"
 )
 
 # The test projects whose tests open windows or send keys: they take the focus from one another's windows.
@@ -212,8 +218,8 @@ if ($IsWindows -and ($testProjects | Where-Object BaseName -eq $screenReaderProj
 }
 
 # Release is what ships. Debug runs the checks that only exist there (Invariant.Fail throws instead of ending the process).
-foreach ($configuration in "Release", "Debug") {
-    Invoke-Step "Build $configuration (warnings are errors)" { dotnet build $solution --no-restore -c $configuration }
+foreach ($config in @("Release", "Debug") | Where-Object { $Configuration -eq "All" -or $_ -eq $Configuration }) {
+    Invoke-Step "Build $config (warnings are errors)" { dotnet build $solution --no-restore -c $config }
 
     # With -Parallel: what each project's run is given, started together after the loop.
     $runs = @()
@@ -225,7 +231,7 @@ foreach ($configuration in "Release", "Debug") {
         }
 
         if ($project.BaseName -eq $screenReaderProject) {
-            if ($configuration -eq "Debug") {
+            if ($config -eq "Debug") {
                 Write-Host "==> Skip $($project.BaseName) (Debug: it runs in Release only)"
                 continue
             }
@@ -253,20 +259,20 @@ foreach ($configuration in "Release", "Debug") {
             continue
         }
 
-        Invoke-Step "Test $($project.BaseName) ($configuration)" { dotnet test --project $project.FullName --no-build -c $configuration @output }
+        Invoke-Step "Test $($project.BaseName) ($config)" { dotnet test --project $project.FullName --no-build -c $config @output }
     }
 
     if ($runs.Count -gt 0) {
         # All at once: the longest project is the time of the whole (XylemUI.Rendering.D3D11.Tests, three minutes of the five
         # that the ten take one after the other; Issue #822). Each run's output goes to a file, and a failed one's is printed.
-        Write-Host "==> Test $($runs.Count) projects at the same time ($configuration)"
+        Write-Host "==> Test $($runs.Count) projects at the same time ($config)"
         $logs = Join-Path $PSScriptRoot 'artifacts' 'gate'
         [void] (New-Item -ItemType Directory -Force $logs)
         $jobs = foreach ($run in $runs) {
-            Start-ThreadJob -ThrottleLimit 16 -ArgumentList $run[0].FullName, $configuration, $run[1], (Join-Path $logs "$($run[0].BaseName).$configuration.txt") -ScriptBlock {
-                param($path, $configuration, $output, $log)
+            Start-ThreadJob -ThrottleLimit 16 -ArgumentList $run[0].FullName, $config, $run[1], (Join-Path $logs "$($run[0].BaseName).$config.txt") -ScriptBlock {
+                param($path, $config, $output, $log)
                 $watch = [System.Diagnostics.Stopwatch]::StartNew()
-                dotnet test --project $path --no-build -c $configuration @output *> $log
+                dotnet test --project $path --no-build -c $config @output *> $log
                 [pscustomobject]@{ Name = [System.IO.Path]::GetFileNameWithoutExtension($path); Exit = $LASTEXITCODE; Seconds = [int] $watch.Elapsed.TotalSeconds; Log = $log }
             }
         }
@@ -280,18 +286,18 @@ foreach ($configuration in "Release", "Debug") {
         }
 
         foreach ($result in $failed) {
-            Write-Host "==> $($result.Name) ($configuration): the end of $($result.Log)"
+            Write-Host "==> $($result.Name) ($config): the end of $($result.Log)"
             Get-Content $result.Log -Tail 60 | Write-Host
         }
 
         if ($failed.Count -gt 0) {
-            Write-Error "Test $(($failed | ForEach-Object Name) -join ', ') ($configuration) failed."
+            Write-Error "Test $(($failed | ForEach-Object Name) -join ', ') ($config) failed."
             exit 1
         }
     }
 
     foreach ($project in $alone) {
-        Invoke-Step "Test $($project.BaseName) ($configuration, alone)" { dotnet test --project $project.FullName --no-build -c $configuration --output Detailed }
+        Invoke-Step "Test $($project.BaseName) ($config, alone)" { dotnet test --project $project.FullName --no-build -c $config --output Detailed }
     }
 }
 
