@@ -95,6 +95,12 @@ public sealed record TextFieldOptions
     internal Action? UserEdited { get; init; }
 
     /// <summary>
+    /// Gets what a theme runs to give the field its look; <see langword="null"/> for none. With one, the field is always in its frame
+    /// row, which the theme draws as the field's box.
+    /// </summary>
+    internal TextFieldDress? Dress { get; init; }
+
+    /// <summary>
     /// Gets the kind of text the field takes, which the input method and the touch keyboard read (design §4.7, "The kinds of
     /// input"): a URL, an email address, a number, or a telephone number lay out their keys for it. <see cref="TextInputKind.Text"/>
     /// by default. A field with <see cref="Password"/> is a password field whatever this says.

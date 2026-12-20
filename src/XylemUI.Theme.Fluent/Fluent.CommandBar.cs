@@ -86,19 +86,23 @@ public static partial class Fluent
     // The look of a button of the bar: the icon and the label in a row, the label under the icon, or the icon alone, centered
     // (useToolbarButtonStyles.styles.ts lines 7 to 15: the vertical button is a column with no margin at its icon; its icon of 24
     // is not applied, the icon being the item's own).
+    // The label's node is made only where it shows: a node made and left out of the tree is a root of its own, whose layout builds
+    // the window's list again (an icon alone opened the command bar flyout with the window's 1,000 buttons drawn again).
     private static Element BarLook(CommandBarView view, CommandBarLabelPosition position)
     {
-        Element label = Elements.Text(view.Label);
         if (view.Icon is not { } icon)
         {
-            return Centered(label);
+            return Centered(Elements.Text(view.Label));
         }
 
         return position switch
         {
-            CommandBarLabelPosition.Bottom => Elements.Column(icon(), label).JustifyContent(JustifyContent.Center).AlignItems(AlignItems.Center),
+            CommandBarLabelPosition.Bottom => Elements
+                .Column(icon(), Elements.Text(view.Label))
+                .JustifyContent(JustifyContent.Center)
+                .AlignItems(AlignItems.Center),
             CommandBarLabelPosition.Collapsed => Centered(icon()),
-            _ => Centered(icon(), label),
+            _ => Centered(icon(), Elements.Text(view.Label)),
         };
     }
 

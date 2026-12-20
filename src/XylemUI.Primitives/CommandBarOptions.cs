@@ -14,9 +14,14 @@ public enum CommandBarPlace : byte
     Bar,
 
     /// <summary>
-    /// An item of the bar's "More" menu.
+    /// An item of the bar's "More" menu, or of a command bar flyout's list of secondary items.
     /// </summary>
     Menu,
+
+    /// <summary>
+    /// A button of a command bar flyout's bar.
+    /// </summary>
+    FlyoutBar,
 }
 
 /// <summary>
