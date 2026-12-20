@@ -28,7 +28,7 @@ public sealed unsafe partial class UiaTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A hidden window "UIA buttons" on WARP: a toggle button "Wrap" off; a switch "Wi-Fi" on; a repeat button "More"; a hold
+    /// - A hidden window "UIA buttons" on WARP, in the case's language (en or ja, of the two the window supports): a toggle button "Wrap" off; a switch "Wi-Fi" on; a repeat button "More"; a hold
     ///   button "Erase"; a hyperlink button "Help"; a drop-down button "Sort", closed; a split button "Save" whose part that opens
     ///   holds a text "v", closed; a toggle split button "Bold" off, closed, its part that opens holding a text "w"; a segmented
     ///   button of "Day" and "Week" with "Week" chosen, one at a time; a segmented button of "Left" and "Right" with "Right" chosen,
@@ -48,21 +48,28 @@ public sealed unsafe partial class UiaTests
     ///   Invoke, with one child: Button "Bold", Toggle Off, no Invoke. No element named "v" or "w".
     /// - Group holding RadioButtons "Day" (not selected) and "Week" (selected), as AccessKit gives a radio button SelectionItem and
     ///   no Toggle. ToolBar holding Buttons "Left" Toggle Off and "Right" Toggle On.
-    /// - "Wi-Fi" has the window's text of "Toggle Switch", and "Save" and "Bold" its text of "Split Button" (PrimitiveStrings);
-    ///   "Wrap" has neither, as its button's own.
+    /// - The localized control type, which Narrator speaks as the kind of part and NVDA does not read: in en, "Toggle Switch" for
+    ///   "Wi-Fi" and "Split Button" for "Save" and "Bold"; in ja, "トグル スイッチ" and "分割ボタン" (primitives_en.arb and
+    ///   primitives_ja.arb, design §13.1 "種類の名前"). "Wrap" has neither, as its button's own. The owner closed row B1's Narrator
+    ///   check of these words on this test (Issue #996, 2026-12-20).
     /// </remarks>
-    [Fact]
-    public void ButtonGroup_IsReadByUia_WithTheDesignsRolesNamesAndPatterns() =>
+    /// <param name="locale">The window's language: en or ja.</param>
+    /// <param name="switchKind">The kind UIA gives the switch in that language.</param>
+    /// <param name="splitKind">The kind UIA gives each split button's parent in that language.</param>
+    [Theory]
+    [InlineData("en", "Toggle Switch", "Split Button")]
+    [InlineData("ja", "トグル スイッチ", "分割ボタン")]
+    public void ButtonGroup_IsReadByUia_WithTheDesignsRolesNamesAndPatterns(string locale, string switchKind, string splitKind) =>
         ui.Invoke(() =>
         {
-            PrimitiveStrings? strings = null;
+            int chosen = locale == "ja" ? 1 : 0;
             using var window = new TestWindow(
-                () =>
+                ButtonGroup,
+                new WindowOptions("UIA buttons " + locale, 400, 600)
                 {
-                    strings = PrimitiveStrings.Use().Get();
-                    return ButtonGroup();
+                    SupportedLocales = [CldrLocales.En, CldrLocales.Ja],
+                    ResolveLocale = (_, supported) => supported[chosen],
                 },
-                new WindowOptions("UIA buttons", 400, 600),
                 useWarp: true
             );
 
@@ -104,7 +111,7 @@ public sealed unsafe partial class UiaTests
                 ],
                 read
             );
-            Assert.Equal([strings!.SwitchRoleDescription, strings.SplitButtonRoleDescription, strings.SplitButtonRoleDescription], kinds[1..]);
+            Assert.Equal([switchKind, splitKind, splitKind], kinds[1..]);
             Assert.DoesNotContain(kinds[0], kinds[1..]);
         });
 

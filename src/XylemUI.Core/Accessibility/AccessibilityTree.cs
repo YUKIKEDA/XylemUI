@@ -787,7 +787,7 @@ internal sealed class AccessibilityTree(UiTree tree)
             return;
         }
 
-        if (TakesNameFromContent(owner.Role) || HasNoChildren(owner.Role))
+        if (TakesNameFromContent(owner.Role, owner.States) || HasNoChildren(owner.Role, owner.States))
         {
             AddWork(owner);
             return;
@@ -1555,7 +1555,7 @@ internal sealed class AccessibilityTree(UiTree tree)
     private bool Write(AccessibilityNode node)
     {
         NodeHandle handle = node.Node;
-        bool folding = node.Parent is not null && TakesNameFromContent(node.Parent.Role);
+        bool folding = node.Parent is not null && TakesNameFromContent(node.Parent.Role, node.Parent.States);
         SemanticsRole role = RoleOf(handle, folding);
 
         // The app's and the part's information are read once each: the name reads them apart (NameOf).
@@ -1850,7 +1850,9 @@ internal sealed class AccessibilityTree(UiTree tree)
             return partName;
         }
 
-        return TakesNameFromContent(role) ? FoldName(handle, before) : null;
+        return TakesNameFromContent(role, (app?.PartStates ?? AccessibilityStates.None) | (part?.PartStates ?? AccessibilityStates.None))
+            ? FoldName(handle, before)
+            : null;
     }
 
     // A node's description with its relations: while the node is invalid, the text of its error message first, then the app's
@@ -2090,7 +2092,7 @@ internal sealed class AccessibilityTree(UiTree tree)
             return false;
         }
 
-        if (HasNoChildren(owner.Role))
+        if (HasNoChildren(owner.Role, owner.States))
         {
 #if DEBUG
             if (build is not null)
@@ -2434,7 +2436,7 @@ internal sealed class AccessibilityTree(UiTree tree)
     private bool SyncOutline(AccessibilityNode list)
     {
         IVirtualHost? host = list.ChildKey is null ? tree.VirtualHostOf(list.Node) : null;
-        if (host is not { HasOutline: true } || HasNoChildren(list.Role))
+        if (host is not { HasOutline: true } || HasNoChildren(list.Role, list.States))
         {
             if (list.OutlineCount == 0 || list.InOutline)
             {
@@ -2679,12 +2681,12 @@ internal sealed class AccessibilityTree(UiTree tree)
     // content is its value (a field, an image) has none.
     private void Collect(AccessibilityNode node)
     {
-        if (HasNoChildren(node.Role))
+        if (HasNoChildren(node.Role, node.States))
         {
             return;
         }
 
-        bool folding = TakesNameFromContent(node.Role);
+        bool folding = TakesNameFromContent(node.Role, node.States);
         CollectBelow(node.Node, folding);
         if (node.Node == tree.Root)
         {
@@ -3111,35 +3113,39 @@ internal sealed class AccessibilityTree(UiTree tree)
     // The roles that take their name from the text of their content, whose text leaves are not nodes of their own (Flutter merges a
     // button's children, Avalonia names a button by its content).
     // The roles row AX1 added take their name from their content as the table of roles says (design §4.4.1, "The shape AX1 adds").
-    private static bool TakesNameFromContent(SemanticsRole role) =>
-        role
-            is SemanticsRole.Button
-                or SemanticsRole.CheckBox
-                or SemanticsRole.RadioButton
-                or SemanticsRole.ComboBox
-                or SemanticsRole.Hyperlink
-                or SemanticsRole.ListItem
-                or SemanticsRole.MenuItem
-                or SemanticsRole.TabItem
-                or SemanticsRole.ToolTip
-                or SemanticsRole.Text
-                or SemanticsRole.Status
-                or SemanticsRole.Alert
-                or SemanticsRole.Switch
-                or SemanticsRole.MenuItemCheckBox
-                or SemanticsRole.MenuItemRadio
-                or SemanticsRole.ListBoxItem
-                or SemanticsRole.TreeItem
-                or SemanticsRole.Cell
-                or SemanticsRole.GridCell
-                or SemanticsRole.ColumnHeader
-                or SemanticsRole.RowHeader
-                or SemanticsRole.Heading
-                or SemanticsRole.Disclosure;
+    // A combo box the user types in is a text field: its text is its value, not its name.
+    private static bool TakesNameFromContent(SemanticsRole role, AccessibilityStates states) =>
+        IsEditableComboBox(role, states)
+            ? false
+            : role
+                is SemanticsRole.Button
+                    or SemanticsRole.CheckBox
+                    or SemanticsRole.RadioButton
+                    or SemanticsRole.ComboBox
+                    or SemanticsRole.Hyperlink
+                    or SemanticsRole.ListItem
+                    or SemanticsRole.MenuItem
+                    or SemanticsRole.TabItem
+                    or SemanticsRole.ToolTip
+                    or SemanticsRole.Text
+                    or SemanticsRole.Status
+                    or SemanticsRole.Alert
+                    or SemanticsRole.Switch
+                    or SemanticsRole.MenuItemCheckBox
+                    or SemanticsRole.MenuItemRadio
+                    or SemanticsRole.ListBoxItem
+                    or SemanticsRole.TreeItem
+                    or SemanticsRole.Cell
+                    or SemanticsRole.GridCell
+                    or SemanticsRole.ColumnHeader
+                    or SemanticsRole.RowHeader
+                    or SemanticsRole.Heading
+                    or SemanticsRole.Disclosure;
 
-    // The roles whose content is their value, with no children in the tree.
-    private static bool HasNoChildren(SemanticsRole role) =>
-        role
+    // The roles whose content is their value, with no children in the tree, and a combo box the user types in.
+    private static bool HasNoChildren(SemanticsRole role, AccessibilityStates states) =>
+        IsEditableComboBox(role, states)
+        || role
             is SemanticsRole.Edit
                 or SemanticsRole.Image
                 or SemanticsRole.Slider
@@ -3152,6 +3158,10 @@ internal sealed class AccessibilityTree(UiTree tree)
                 or SemanticsRole.DateInput
                 or SemanticsRole.TimeInput
                 or SemanticsRole.DateTimeInput;
+
+    // A text field with a list of candidates (design §13.1, "文字の入力の組", "候補の一覧を付けた欄の役").
+    private static bool IsEditableComboBox(SemanticsRole role, AccessibilityStates states) =>
+        role == SemanticsRole.ComboBox && (states & AccessibilityStates.Editable) != 0;
 
     private bool PopupRootsChanged()
     {
