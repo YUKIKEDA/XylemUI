@@ -446,6 +446,33 @@ internal sealed partial class UiTree
     }
 
     /// <summary>
+    /// Sets the text that joins the names of a node's children into the node's name when the app, a relation, and the part give it
+    /// none: a table's row, named by its cells (design §4.4.1, "A row's name"; §13.1, "Table"). Children with no name are left out.
+    /// Freeing the node takes it away.
+    /// </summary>
+    /// <param name="node">The node.</param>
+    /// <param name="separator">The text between two names, in the window's language.</param>
+    internal void SetAccessibilityNameSeparator(NodeHandle node, string separator)
+    {
+        if (_a11y.NameSeparators.TryGetValue(node, out string? was) && string.Equals(was, separator, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        _a11y.NameSeparators[node] = separator;
+        MarkAccessibilitySelf(node);
+    }
+
+    /// <summary>
+    /// Returns the text that joins the names of a node's children (<see cref="SetAccessibilityNameSeparator"/>), or
+    /// <see langword="null"/> for a node whose name does not join them.
+    /// </summary>
+    /// <param name="node">The node.</param>
+    /// <returns>The text.</returns>
+    internal string? AccessibilityNameSeparatorOf(NodeHandle node) =>
+        _a11y.NameSeparators.Count > 0 && _a11y.NameSeparators.TryGetValue(node, out string? separator) ? separator : null;
+
+    /// <summary>
     /// Sets the states a part that wraps the node's own part adds to it, in place of those it added before, apart from the app's and
     /// the part's information, whose states it joins: a field's Invalid and Required on the node it relates to (design §13.1, "文字の入力の
     /// 組", "フォームの枠"). Freeing the node takes them away.
@@ -3577,6 +3604,11 @@ internal sealed partial class UiTree
             _ = _a11y.RoleDescriptions.Remove(node);
         }
 
+        if (_a11y.NameSeparators.Count > 0)
+        {
+            _ = _a11y.NameSeparators.Remove(node);
+        }
+
         if (_a11y.Added.Count > 0)
         {
             _ = _a11y.Added.Remove(node);
@@ -3788,6 +3820,9 @@ internal sealed partial class UiTree
 
         // The texts of what kind of part the nodes are (a rating's).
         public Dictionary<NodeHandle, string> RoleDescriptions { get; } = [];
+
+        // The texts that join the names of the nodes' children into their names (a table's row).
+        public Dictionary<NodeHandle, string> NameSeparators { get; } = [];
 
         // The states a part that wraps the nodes' parts adds to them (a field's Invalid and Required).
         public Dictionary<NodeHandle, SemanticsStates> Added { get; } = [];

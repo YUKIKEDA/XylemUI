@@ -784,6 +784,8 @@ public sealed partial class TableTests
 
         public Element Before { get; private set; }
 
+        public Signal<IReadOnlyList<TableColumn<string, int>>> Columns { get; private set; } = null!;
+
         public ScrollState Scroll => App.Tree.ScrollStateOf(App.Tree.Nodes.GetRef(RowOf("r0")).Parent)!;
 
         public NodeHandle HeaderRow => App.Tree.Nodes.GetRef(App.Tree.Nodes.GetRef(Table.Node).FirstChild).FirstChild;
@@ -797,7 +799,9 @@ public sealed partial class TableTests
             Func<string, int, float>? contentWidth = null,
             Func<int, float>? headerWidth = null,
             bool spliced = false,
-            string? locale = null
+            string? locale = null,
+            Func<string, int, IReadOnlySignal<string?>>? cellName = null,
+            Func<LocaleData, PrimitiveStrings?>? strings = null
         )
         {
             var scene = new Scene(new SelectionModel<string>(mode));
@@ -809,13 +813,14 @@ public sealed partial class TableTests
                 var made1 = new TableColumn<string, int>(
                     column,
                     () => scene.MakeHeader(column, headerWidth?.Invoke(column) ?? 0),
-                    item => scene.MakeCell(item.Get(), column, contentWidth?.Invoke(item.Get(), column) ?? 0),
+                    item => scene.MakeCell(item.Get(), column, contentWidth?.Invoke(item.Get(), column) ?? 0, cellName),
                     scene.Widths[i]
                 );
                 list[i] = edit?.Invoke(i, made1) ?? made1;
             }
 
             Signal<IReadOnlyList<TableColumn<string, int>>> columnList = Signal.Create<IReadOnlyList<TableColumn<string, int>>>(list);
+            scene.Columns = columnList;
             string[] rows = [.. Enumerable.Range(0, spliced ? 10 : 100).Select(i => $"r{i}")];
             Element View()
             {
@@ -837,8 +842,10 @@ public sealed partial class TableTests
                 return Column(scene.Before, scene.Table, Box().Width(50).Height(20).Focusable());
             }
 
+            Element Root() => strings is null ? View() : PrimitiveStrings.Override.Provide(strings, View);
+
             scene.App = await HeadlessApp.StartAsync(() =>
-                locale is null ? View() : Localization.Locale.Provide(Signal.Create(Locale.Parse(locale)), View)
+                locale is null ? Root() : Localization.Locale.Provide(Signal.Create(Locale.Parse(locale)), Root)
             );
             _ = scene.App.PumpAndSettle();
             return scene;
@@ -916,9 +923,14 @@ public sealed partial class TableTests
             return header;
         }
 
-        private Element MakeCell(string row, int column, float width)
+        private Element MakeCell(string row, int column, float width, Func<string, int, IReadOnlySignal<string?>>? name)
         {
             Element cell = Box().Width(width).Height(20);
+            if (name?.Invoke(row, column) is { } text)
+            {
+                _ = cell.Accessible(Computed.Create(() => new AccessibilityInfo { Name = text.Get() }));
+            }
+
             _cells[(row, column)] = cell;
             return cell;
         }

@@ -114,6 +114,7 @@ public static partial class Primitive
         private IReadOnlyList<TableColumn<T, TColumnKey>> _columnList = [];
 
         private VirtualColumns _cells = null!;
+        private IReadOnlySignal<PrimitiveStrings> _strings = null!;
         private NodeHandle _root;
         private NodeHandle _body;
 
@@ -134,6 +135,7 @@ public static partial class Primitive
         public Element BuildTable()
         {
             _cells = new VirtualColumns(List);
+            _strings = PrimitiveStrings.Use();
             _ = Effect.Create(() => _columnList = _columns.Get());
             Element body = Build();
             _body = body.Node;
@@ -159,9 +161,17 @@ public static partial class Primitive
         // A row is a row of the table, selected or not; the virtualized list writes its index.
         protected override AccessibilityInfo RowInfo(TKey k, bool selected) => selected ? SelectedRowInfo : Roles.Row;
 
-        // A row holds the cells of the columns' range, which it tells apart by the columns' keys.
-        protected override Element MakeLook(IReadOnlySignal<T> item, TKey k, IReadOnlySignal<bool> isSelected) =>
-            Box().VirtualCells(_cells, _columns, ColumnKey, column => MakeCell(column, item));
+        // A row holds the cells of the columns' range, which it tells apart by the columns' keys. Its name, when nothing else names
+        // it, joins its cells' names in their order with the separator of the window's language, as WinUI's TableView names its
+        // rows (design §13.1, "Table", Issue #1460; TableViewRowAutomationPeer.cpp lines 492 to 573): without one, assistive
+        // technology reads a nameless data item at each row the focus moves to. The header row joins none.
+        protected override Element MakeLook(IReadOnlySignal<T> item, TKey k, IReadOnlySignal<bool> isSelected)
+        {
+            Element row = Box().VirtualCells(_cells, _columns, ColumnKey, column => MakeCell(column, item));
+            NodeHandle node = row.Node;
+            _ = Effect.Create(() => Tree.SetAccessibilityNameSeparator(node, _strings.Get().TableCellSeparator));
+            return row;
+        }
 
         private Element MakeCell(IReadOnlySignal<TableColumn<T, TColumnKey>> column, IReadOnlySignal<T> item)
         {

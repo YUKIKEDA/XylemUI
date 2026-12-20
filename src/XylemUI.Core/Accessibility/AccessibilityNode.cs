@@ -522,6 +522,17 @@ internal sealed class AccessibilityNode(AccessibilityNodeId id, NodeHandle node)
     internal int PartHead { get; set; } = -1;
 
     /// <summary>
+    /// Gets or sets a value indicating whether the node's name joins its children's names: a node given a separator
+    /// (<see cref="UiTree.SetAccessibilityNameSeparator"/>) and no name of its own, as a table's row (design §4.4.1, "A row's name").
+    /// </summary>
+    internal bool JoinsNames { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the update in progress joins the node's children's names again.
+    /// </summary>
+    internal bool JoinQueued { get; set; }
+
+    /// <summary>
     /// Gets a value indicating whether the node ever held the ids of a relation, so that a node that never did skips writing them.
     /// </summary>
     internal bool HadRelations =>
