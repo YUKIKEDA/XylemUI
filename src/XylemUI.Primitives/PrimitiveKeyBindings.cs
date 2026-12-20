@@ -85,6 +85,11 @@ public static class PrimitiveKeyBindings
     public const string VerticalCommandBarContext = "VerticalCommandBar";
 
     /// <summary>
+    /// The context of a command bar flyout's content, which holds its bar and the list of its secondary items.
+    /// </summary>
+    public const string CommandBarFlyoutContext = "CommandBarFlyout";
+
+    /// <summary>
     /// The context of a slider's node.
     /// </summary>
     public const string SliderContext = "Slider";
@@ -228,6 +233,12 @@ public static class PrimitiveKeyBindings
     public const string SearchFieldContext = "SearchField";
 
     /// <summary>
+    /// The name an auto-complete field with its open button adds to its field's <see cref="TextFieldContext"/>, whose keys open and
+    /// close its list (design §13.1, "文字の入力の組", "打てる ComboBox").
+    /// </summary>
+    public const string EditableComboBoxContext = "EditableComboBox";
+
+    /// <summary>
     /// The context of a navigation view's list of items: the main list, the list at the pane's foot, and the list of a flyout of
     /// children (design §13.1, "The navigation group", "Keys").
     /// </summary>
@@ -259,6 +270,9 @@ public static class PrimitiveKeyBindings
         AddTextField(keymap);
         AddNumberBox(keymap);
         _ = keymap.Bind("alt-f8", new PasswordFieldActions.ToggleReveal(), PasswordFieldContext);
+        _ = keymap.Bind("alt-up", new SelectActions.Toggle(), EditableComboBoxContext);
+        _ = keymap.Bind("alt-down", new SelectActions.Toggle(), EditableComboBoxContext);
+        _ = keymap.Bind("f4", new SelectActions.Toggle(), EditableComboBoxContext);
         _ = keymap.Bind("ctrl-a", new TextActions.SelectAll(), SelectionAreaContext);
         _ = keymap.Bind("ctrl-insert", new TextActions.Copy(), SelectionAreaContext);
         _ = keymap.Bind("ctrl-c", new TextActions.Copy(), SelectionAreaContext);
@@ -648,6 +662,8 @@ public static class PrimitiveKeyBindings
         _ = keymap.Bind("right", new CommandBarActions.Next(), CommandBarContext);
         _ = keymap.Bind("up", new CommandBarActions.Previous(), VerticalCommandBarContext);
         _ = keymap.Bind("down", new CommandBarActions.Next(), VerticalCommandBarContext);
+        _ = keymap.Bind("up", new CommandBarFlyoutActions.Previous(), CommandBarFlyoutContext);
+        _ = keymap.Bind("down", new CommandBarFlyoutActions.Next(), CommandBarFlyoutContext);
     }
 
     // The rows of a number box's field (design §13.1, "NumberBox", the table of the keys), after the field's, so that they win over

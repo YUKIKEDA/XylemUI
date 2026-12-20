@@ -1,0 +1,87 @@
+using XylemUI.RecordTextSwitches.Primitives;
+
+namespace XylemUI.Primitives;
+
+/// <summary>
+/// The placeholder, the filter, the open button, and the list's place and look of an auto-complete field (design §13.1, "文字の入力の組",
+/// "打てる ComboBox").
+/// </summary>
+/// <typeparam name="T">The type of a candidate.</typeparam>
+public sealed record AutoCompleteOptions<T>
+{
+    private readonly float _maxDropDownHeight = 200;
+
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "AutoCompleteOptions";
+        }
+
+        var text = RecordText.Begin("AutoCompleteOptions");
+        return RecordText.End(text, PrintMembers(text));
+    }
+
+    /// <summary>
+    /// Gets the text shown while the field is empty; <see langword="null"/> for none.
+    /// </summary>
+    public string? Placeholder { get; init; }
+
+    /// <summary>
+    /// Gets whether a candidate stays in the list for the text the field shows, the text being composed included;
+    /// <see langword="null"/>, the default, keeps every candidate (<see cref="CandidateListOptions{T}.Filter"/>).
+    /// </summary>
+    public Func<string, T, bool>? Filter { get; init; }
+
+    /// <summary>
+    /// Gets a value indicating whether the field has a button after its text that opens the list with every candidate, which makes
+    /// it an editable combo box; <see langword="false"/> by default. The button takes no focus, and Alt+Down, Alt+Up, and F4 open
+    /// and close the list too, as they do a select's.
+    /// </summary>
+    public bool DropDownButton { get; init; }
+
+    /// <summary>
+    /// Gets where the list is placed against the field; <see cref="PopupPlacement.Below"/> by default, which goes above when it does
+    /// not fit below.
+    /// </summary>
+    public PopupPlacement Placement { get; init; } = PopupPlacement.Below;
+
+    /// <summary>
+    /// Gets the most height of the list, in logical pixels, past which it scrolls; 200 by default.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The height is not positive, or is not a number.</exception>
+    public float MaxDropDownHeight
+    {
+        get => _maxDropDownHeight;
+        init => _maxDropDownHeight = Positive(value);
+    }
+
+    // The most height, when it is a positive, finite number.
+    private static float Positive(float value) =>
+        value > 0 && !float.IsPositiveInfinity(value)
+            ? value
+            : throw new ArgumentOutOfRangeException(
+                nameof(value),
+                value,
+                "The most height of a candidate list is a positive, finite number of pixels."
+            );
+
+    /// <summary>
+    /// Gets the look of the list: given the list, it returns a node that holds it, or the list itself with a look;
+    /// <see langword="null"/>, the default, shows the list with no look (<see cref="CandidateListOptions{T}.Panel"/>).
+    /// </summary>
+    public Func<Element, Element>? Panel { get; init; }
+
+    /// <summary>
+    /// Gets when the scroll bars of the list show, how thick they are, and what draws them; <see langword="null"/> for the defaults
+    /// (<see cref="CandidateListOptions{T}.ScrollBars"/>).
+    /// </summary>
+    public ScrollBarOptions? ScrollBars { get; init; }
+
+    /// <summary>
+    /// Gets the look of the open button: it takes the button and returns what shows it; <see langword="null"/>, the default, shows
+    /// the button as it is. Read only while <see cref="DropDownButton"/> is <see langword="true"/>.
+    /// </summary>
+    public Func<Element, Element>? DropDownButtonLook { get; init; }
+}
