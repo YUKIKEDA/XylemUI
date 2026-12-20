@@ -201,14 +201,14 @@ public static partial class Primitive
 
             // The number of tabs is on the strip's node, where assistive technology reads each tab's count (design §4.4.1, "The count
             // on the container"; the owner's decision, https://github.com/YUKIKEDA/XylemUI/pull/1238#issuecomment-7645138225); it changes only
-            // with the items.
+            // with the items. The strip writes no Required, though a tab is always selected: AccessKit would also tell it as a field that
+            // a form requires (design §13.1, Issue #1447).
             _ = Effect.Create(() =>
                 _tree.SetPartAccessibility(
                     List,
                     new AccessibilityInfo
                     {
                         Role = SemanticsRole.Tab,
-                        States = SemanticsStates.Required,
                         Orientation = settings.Orientation,
                         SizeOfSet = _count.Get(),
                     }
