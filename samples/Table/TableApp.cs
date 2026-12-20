@@ -36,15 +36,15 @@ public static class TableApp
             Signal.Create<IReadOnlyList<FileRow>>(Rows),
             static file => file.Name,
             Signal.Create<IReadOnlyList<TableColumn<FileRow, string>>>([
-                Column("Name", static file => file.Name),
-                Column("Kind", static file => file.Kind),
-                Column("Size", static file => file.Size),
+                TextColumn("Name", static file => file.Name),
+                TextColumn("Kind", static file => file.Kind),
+                TextColumn("Size", static file => file.Size),
             ]),
             selection
         );
 
     // A column of text from a file, under a header of the column's key.
-    private static TableColumn<FileRow, string> Column(string key, Func<FileRow, string> text) =>
+    private static TableColumn<FileRow, string> TextColumn(string key, Func<FileRow, string> text) =>
         new(key, () => Box(Text(key)).Padding(8, 4), item => Box(Text(() => text(item.Get()))).Padding(8, 4), Signal.Create(ColumnWidth.Fixed(140)));
 
     /// <summary>
