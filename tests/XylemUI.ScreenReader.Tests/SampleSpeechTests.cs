@@ -75,9 +75,9 @@ public sealed class SampleSpeechTests
         log.AssertSaid(more, "More ボタン", "More button");
         log.AssertSaid(erase, "Erase ボタン", "Erase button");
         log.AssertSaid(help, "Help リンク", "Help link");
-        log.AssertSaid(sort, "Sort ボタン 折りたたみ メニューを表示", "Sort button collapsed subMenu");
-        log.AssertSaid(save, "Save ボタン 折りたたみ メニューを表示", "Save button collapsed subMenu");
-        log.AssertSaid(bold, "Bold ボタン 折りたたみ メニューを表示", "Bold button collapsed subMenu");
+        log.AssertSaid(sort, "Sort ボタン 折りたたみ メニューを表示", "Sort button collapsed Show menu");
+        log.AssertSaid(save, "Save ボタン 折りたたみ メニューを表示", "Save button collapsed Show menu");
+        log.AssertSaid(bold, "Bold ボタン 折りたたみ メニューを表示", "Bold button collapsed Show menu");
         log.AssertSaid(week, "Week ラジオボタン チェック", "Week radio button checked");
         log.AssertSaid(left, "ツールバー", "tool bar");
         log.AssertSaid(left, "Left トグルボタン 押されていません", "Left toggle button not pressed");
@@ -85,11 +85,11 @@ public sealed class SampleSpeechTests
         log.AssertSaid(right, "Right トグルボタン 押されています", "Right toggle button pressed");
         log.AssertSaid(month, "Month ラジオボタン チェック", "Month radio button checked");
         log.AssertSaid(strong, "Strong ボタン", "Strong button");
-        log.AssertSaid(boldClosed, "Bold ボタン 折りたたみ メニューを表示", "Bold button collapsed subMenu");
+        log.AssertSaid(boldClosed, "Bold ボタン 折りたたみ メニューを表示", "Bold button collapsed Show menu");
         log.AssertSaid(boldOff, "Bold トグルボタン 押されていません", "Bold toggle button not pressed");
         log.AssertSaid(boldOn, "Bold トグルボタン 押されています", "Bold toggle button pressed");
         log.AssertSaid(saveAs, "Save as ボタン", "Save as button");
-        log.AssertSaid(saveClosed, "Save ボタン 折りたたみ メニューを表示", "Save button collapsed subMenu");
+        log.AssertSaid(saveClosed, "Save ボタン 折りたたみ メニューを表示", "Save button collapsed Show menu");
     }
 
     /// <summary>
@@ -271,8 +271,8 @@ public sealed class SampleSpeechTests
     ///   it and press Alt+D.
     ///
     /// Expected:
-    /// - The tabs are tabs in a tab control, "Home" selected 1 of 3 and then "Files" 2 of 3; the document tabs start at "Readme" 1
-    ///   of 3, and Delete closes it to "Notes" 1 of 2.
+    /// - The tabs are tabs in a tab control that is not read as required (必須), "Home" selected 1 of 3 and then "Files" 2 of 3;
+    ///   the document tabs start at "Readme" 1 of 3, and Delete closes it to "Notes" 1 of 2.
     /// - The stepper's steps are tabs: "Profile" selected 2 of 4, "Account" done (完了, Completed) 1 of 4, "Review" with an error 3 of 4.
     /// - The splitter is "Right", a separator, with its value, which Left raises.
     /// - The expander is a collapsed button "Advanced options" that Space expands; "General" is an expanded button, "Privacy" a
@@ -309,7 +309,8 @@ public sealed class SampleSpeechTests
 
         SpeechLog log = NvdaRun.Run("Containers", locale, keys.Text);
 
-        log.AssertSaid(home, "タブコントロール 必須", "tab control required");
+        log.AssertSaid(home, "タブコントロール", "tab control");
+        log.AssertNotSaid(home, log.InLocale("必須", "required"));
         log.AssertSaid(home, "Home タブ 選択 1の3", "Home tab selected 1 of 3");
         log.AssertSaid(files, "Files タブ 選択 2の3", "Files tab selected 2 of 3");
         log.AssertSaid(readme, "Readme タブ 選択 1の3", "Readme tab selected 1 of 3");

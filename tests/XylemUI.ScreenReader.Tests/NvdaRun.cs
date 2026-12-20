@@ -16,10 +16,10 @@ namespace XylemUI.ScreenReader.Tests;
 /// The sample is started first and given the foreground, then NVDA: NVDA started first dropped the sample's foreground event
 /// ("Foreground took too long to change") and went on reading the window before it. NVDA starts with <c>--no-sr-flag</c>, so the
 /// system's screen reader flag stays as it was, and with its own copy of <c>nvda.ini</c> in a new folder, whose language is the run's
-/// locale. A run needs the desktop to
-/// itself: a window that takes the foreground stops it (build.ps1 runs this project alone, and a local run holds the exclusive gate).
-/// So the tests run only when asked (<c>XYLEM_NVDA_TESTS=1</c>, which <c>build.ps1 -ScreenReader</c> sets), on an idle desktop, and
-/// keep only what NVDA logged while the sample held the foreground, after an event of the sample's process (<see cref="SpeechLog"/>).
+/// locale. A run needs the desktop to itself: a window that takes the foreground stops it (build.ps1 runs this project alone, and a
+/// local run holds the exclusive gate). So the tests run only when asked (<c>XYLEM_NVDA_TESTS=1</c>, which <c>build.ps1
+/// -ScreenReader</c> sets), on an idle desktop, and keep only what NVDA logged while the sample held the foreground, after an event of
+/// the sample's process (<see cref="SpeechLog"/>).
 /// </remarks>
 internal static partial class NvdaRun
 {
