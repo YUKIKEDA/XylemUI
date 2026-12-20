@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace XylemUI.ScreenReader.Tests;
 
 /// <summary>
@@ -728,25 +730,53 @@ public sealed class SampleSpeechTests
         log.AssertSaid(closed, "さらに 3 人を表示 ボタン 折りたたみ");
     }
 
+    /// <summary>
+    /// Row B12's calendar (Issue #1459) is read cell by cell: a row of the grid is not an object of its own, so NVDA speaks no
+    /// unnamed data item between the grid and its days, and the year and decade grids read the same way.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/Calendar, on today's date: its first calendar shows the month of today, with nothing chosen. The test reads the
+    ///   date once before the run, so a run across midnight fails.
+    ///
+    /// Steps:
+    /// - Tab past the year button and the previous and next buttons into the first calendar's grid; press Down.
+    /// - Press Ctrl+Up to the year grid, and Ctrl+Up again to the decade grid.
+    ///
+    /// Expected:
+    /// - The grid is a data grid named for the month, entered at today's day, "{day}日、{date}、今日"; Down reads the day a week
+    ///   later.
+    /// - Ctrl+Up reads the year grid at that day's month, then the decade grid at its year.
+    /// - No step says "データ項目" alone, the unnamed row that #1459 removed.
+    /// </remarks>
     [Fact]
-    public void CalendarProbe()
+    public void Calendar_WalkedWithTheKeys_ReadsTheDaysWithoutTheRows()
     {
+        var ja = CultureInfo.GetCultureInfo("ja-JP");
+        DateOnly today = DateOnly.FromDateTime(DateTime.Now);
+        DateOnly week = today.AddDays(7);
+        int decade = week.Year / 10 * 10;
         var keys = new KeySteps();
-        for (int i = 0; i < 8; i++)
-        {
-            _ = keys.Add("tab");
-        }
+        _ = keys.Add("tab", 3);
+        int grid = keys.Add("tab");
+        int down = keys.Add("down");
+        int year = keys.Add("ctrl+up");
+        _ = keys.Add("wait:400");
+        int decades = keys.Add("ctrl+up");
+        _ = keys.Add("wait:400");
 
-        _ = keys.Add("down");
-        _ = keys.Add("down");
-        _ = keys.Add("right");
-        _ = keys.Add("ctrl+up");
-        _ = keys.Add("wait:400");
-        _ = keys.Add("down");
-        _ = keys.Add("ctrl+up");
-        _ = keys.Add("wait:400");
-        _ = keys.Add("down");
         SpeechLog log = NvdaRun.Run("Calendar", keys.Text);
-        log.Fail("probe");
+
+        log.AssertSaid(grid, $"{today.Year}年{today.Month}月 データグリッド");
+        log.AssertSaid(grid, $"{today.Day}日、{today.ToString("yyyy年M月d日dddd", ja)}、今日 データ項目");
+        log.AssertSaid(down, $"{week.Day}日、{week.ToString("yyyy年M月d日dddd", ja)} データ項目");
+        log.AssertSaid(year, $"{week.Year}年 データグリッド");
+        log.AssertSaid(year, $"{week.Year}年{week.Month}月 データ項目");
+        log.AssertSaid(decades, $"{decade}年～{decade + 9}年");
+        log.AssertSaid(decades, $"{week.Year}年 データ項目");
+        for (int step = 1; step <= decades; step++)
+        {
+            log.AssertNotSaidAlone(step, "データ項目");
+        }
     }
 }
