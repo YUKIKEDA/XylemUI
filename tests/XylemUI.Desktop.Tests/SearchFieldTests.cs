@@ -221,6 +221,103 @@ public sealed class SearchFieldTests
     }
 
     /// <summary>
+    /// A read-only field shows no clear button, and Esc leaves its text and goes on to its ancestors.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A read-only search field holding "pear".
+    ///
+    /// Steps:
+    /// - Focus the field; count the buttons. Press Esc; read the text and the Esc the column saw.
+    ///
+    /// Expected:
+    /// - No button; "pear" and one.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task ReadOnly_ShowsNoButton_AndEscapeGoesOn()
+    {
+        Signal<string> text = Signal.Create("pear");
+        await using Scene scene = await Scene.StartAsync(() => SearchField(text, new SearchFieldOptions { ReadOnly = true }));
+        _ = scene.App.Focus(scene.Field());
+        int buttons = scene.Buttons();
+        _ = scene.App.Keyboard.Press(Key.Escape);
+
+        Assert.Equal(0, buttons);
+        Assert.Equal(("pear", 1), (text.Peek(), scene.Escapes));
+    }
+
+    /// <summary>
+    /// While text is being composed, the clear button hides and Esc leaves the text to the field and its input method, which take the
+    /// key; the commit shows the button again.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A search field holding "pear" with the focus.
+    ///
+    /// Steps:
+    /// - Count the buttons. Compose "と"; count. Press Esc; read the text and the Esc the column saw. Commit "と"; count.
+    ///
+    /// Expected:
+    /// - 1; 0; "pear" and none; 1.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Composing_HidesTheButton_AndEscapeLeavesTheText()
+    {
+        Signal<string> text = Signal.Create("pear");
+        await using Scene scene = await Scene.StartAsync(() => SearchField(text));
+        _ = scene.App.Focus(scene.Field());
+        int before = scene.Buttons();
+        _ = scene.App.Ime.Compose("と", cursor: 1);
+        int composing = scene.Buttons();
+        _ = scene.App.Keyboard.Press(Key.Escape);
+        (string, int) escaped = (text.Peek(), scene.Escapes);
+        _ = scene.App.Ime.Commit("と");
+        int committed = scene.Buttons();
+
+        Assert.Equal((1, 0, 1), (before, composing, committed));
+        Assert.Equal(("pear", 0), escaped);
+    }
+
+    /// <summary>
+    /// The text Enter sends is the text the field shows: a user's edit is cut by MaxLength before the signal takes it, and an app's
+    /// write in the same batch as the submit, which no formatter cuts, is sent and shown whole.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A text field with MaxLength 3 and a submit that records its text, with the focus.
+    ///
+    /// Steps:
+    /// - Type "abcd" and press Enter. In one batch, write "uvwxyz" to the text and dispatch Submit to the field; settle; read the
+    ///   field's value.
+    ///
+    /// Expected:
+    /// - "abc" then "uvwxyz" sent; the value "uvwxyz".
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Submit_SendsTheTextTheFieldShows()
+    {
+        var sent = new List<string>();
+        Signal<string> text = Signal.Create(string.Empty);
+        await using Scene scene = await Scene.StartAsync(() => TextField(text, new TextFieldOptions { MaxLength = 3, OnSubmit = sent.Add }));
+        Element field = scene.App.FindByRole(SemanticsRole.Edit)[0];
+        _ = scene.App.Focus(field);
+        _ = scene.App.Keyboard.Type("abcd");
+        _ = scene.App.Keyboard.Press(Key.Enter);
+        ReactiveRuntime.Batch(() =>
+        {
+            text.Set("uvwxyz");
+            _ = field.Dispatch(new TextActions.Submit());
+        });
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal(["abc", "uvwxyz"], sent);
+        Assert.Equal("uvwxyz", scene.App.AccessibilityOf(field).Value);
+    }
+
+    /// <summary>
     /// Enter runs the submit with the text and stops; with no submit, it goes on to the field's ancestors.
     /// </summary>
     /// <remarks>
