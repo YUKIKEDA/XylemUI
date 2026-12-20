@@ -388,6 +388,19 @@ internal sealed partial class UiTree
     }
 
     /// <summary>
+    /// Makes a node's node of the accessibility tree again under a new id at the next update (<see cref="AccessibilityTree.Renew"/>),
+    /// once the tree is made: a part's node that stands for another thing now, as a calendar's cell that shows another day.
+    /// </summary>
+    /// <param name="node">The node.</param>
+    internal void RenewAccessibility(NodeHandle node)
+    {
+        if (_a11y.Tree is { IsActive: true } accessibility)
+        {
+            accessibility.Renew(node);
+        }
+    }
+
+    /// <summary>
     /// Takes away the accessibility information a part gave a node, as if it had given none: a stack's panel that leaves gives back
     /// its own (design §13.1, "Stack").
     /// </summary>

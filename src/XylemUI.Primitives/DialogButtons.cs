@@ -24,7 +24,13 @@ public static partial class Primitive
     public static Element DialogTitle(Element content)
     {
         DialogRoot? root = NearestDialog(content);
-        root?.AddTitle(content.Node);
+        if (root is not null)
+        {
+            NodeHandle node = content.Node;
+            root.AddTitle(node);
+            Scope.OnCleanup(() => root.RemoveTitle(node));
+        }
+
         return content;
     }
 
@@ -436,6 +442,12 @@ public static partial class Primitive
         private List<NodeHandle>? _descriptions;
         private NodeHandle _node;
 
+        // Whether the surface is labelled by NamedBy now: while no title names it.
+        private bool _namedByAnchor;
+
+        // The titles made and not yet gone, before the surface and after it.
+        private int _titleCount;
+
         /// <summary>
         /// Gets the key the content of a dialog finds its root by.
         /// </summary>
@@ -452,6 +464,15 @@ public static partial class Primitive
         public bool EscDismisses { get; init; }
 
         /// <summary>
+        /// Gets the node that names the dialog while its content has no title: a flyout's and a popconfirm's anchor, or the item a
+        /// navigation view's flyout opens from (design §13.1, "題と本文", the owner's decision on PR #1443), so that it is read in
+        /// the anchor's words and language. A title, made before the surface or after it, takes its place while it is there, and
+        /// the node names the dialog again when the last title goes; with no name in that node either, the part's name is read.
+        /// None for a dialog.
+        /// </summary>
+        public NodeHandle NamedBy { get; init; }
+
+        /// <summary>
         /// Gets the row of buttons the keys use: the one made last of those in the content, or <see langword="null"/>. A row that
         /// replaces another (a <c>Show</c> that swaps them makes the new one before the old one goes) takes over at once, and
         /// when the last one goes, the one made before it takes the keys again.
@@ -462,7 +483,36 @@ public static partial class Primitive
         /// Adds a node whose text names the dialog.
         /// </summary>
         /// <param name="node">The node.</param>
-        public void AddTitle(NodeHandle node) => Relate(ref _titles, node, title: true);
+        public void AddTitle(NodeHandle node)
+        {
+            _titleCount++;
+            Relate(ref _titles, node, title: true);
+        }
+
+        /// <summary>
+        /// Removes a title whose scope is gone: with no title left, the dialog is named by <see cref="NamedBy"/> again.
+        /// </summary>
+        /// <param name="node">The title's node.</param>
+        public void RemoveTitle(NodeHandle node)
+        {
+            _titleCount--;
+            if (_node.IsNone)
+            {
+                _ = _titles?.Remove(node);
+                return;
+            }
+
+            if (!tree.Nodes.IsAlive(_node))
+            {
+                return;
+            }
+
+            tree.RemoveAccessibilityRelation(_node, AccessibilityRelation.LabelledBy, node);
+            if (_titleCount == 0)
+            {
+                NameByAnchor();
+            }
+        }
 
         /// <summary>
         /// Adds a node whose text describes the dialog.
@@ -512,6 +562,11 @@ public static partial class Primitive
             foreach (NodeHandle title in _titles ?? [])
             {
                 _ = surface.LabelledBy(new Element(tree, title));
+            }
+
+            if (_titleCount == 0)
+            {
+                NameByAnchor();
             }
 
             foreach (NodeHandle description in _descriptions ?? [])
@@ -668,12 +723,30 @@ public static partial class Primitive
 
         private static bool IsEnabled(DialogRowButton button) => button.Look.Enabled?.Get() ?? true;
 
+        // Labels the surface by NamedBy, while it and the surface are there.
+        private void NameByAnchor()
+        {
+            if (_namedByAnchor || NamedBy.IsNone || !tree.Nodes.IsAlive(NamedBy))
+            {
+                return;
+            }
+
+            tree.AddAccessibilityRelation(_node, AccessibilityRelation.LabelledBy, NamedBy);
+            _namedByAnchor = true;
+        }
+
         private void Relate(ref List<NodeHandle>? nodes, NodeHandle node, bool title)
         {
             if (_node.IsNone)
             {
                 (nodes ??= []).Add(node);
                 return;
+            }
+
+            if (title && _namedByAnchor)
+            {
+                tree.RemoveAccessibilityRelation(_node, AccessibilityRelation.LabelledBy, NamedBy);
+                _namedByAnchor = false;
             }
 
             var surface = new Element(tree, _node);

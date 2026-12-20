@@ -2522,7 +2522,8 @@ public sealed record ProgressDialogOptions
   - `FluentRoot.Wrap` は、`Primitive.TooltipFrame` に Fluent の板（`caption1`、幅は 240 まで）を配る（[答え (a)](https://github.com/YUKIKEDA/XylemUI/issues/1302#issuecomment-7863042019)。上の「Tooltip・Select・メニューのアクセスキー」の「テーマの見た目」）。そのため、窓の中のどの `Tooltip` も板に載る。Primitives が自分で作るツールチップ（`PageStack.cs` の戻るボタン、`CommandBar.cs` の「その他」、`TabStrip.cs` の閉じるボタンとスクロールのボタン）も同じである。PR #1432 で板なしで出た戻るボタンの「戻る」は、Primitives の `PageStack.cs` が作るツールチップだった。`Fluent.Tooltip` は、自分の中で同じ板を配ってから Primitives の `Tooltip` を呼ぶ。そのため、`FluentRoot` の外でも Fluent のテーマがあれば板に載り、板が 2 重にはならない
   - Fluent v9 の `appearance` の `inverted`（`Tooltip.types.ts` 54〜60 行目、`useTooltipStyles.styles.ts` 48〜51 行目）は持たない。WinUI の ToolTip には無い（Q3）
   - ポップアップの文字の色: ポップアップの根は窓の根の箱の子ではないので、文字の色を受け継がず、黒から始まっていた（§5.0「文字の色」）。`FluentRoot.Wrap` の Effect は、`WindowSurface.SetBackdrop` と同じ所で `WindowSurface.SetForeground(colorNeutralForeground1)` を呼び、窓はどのポップアップの根の文字もこの色から始める。Fluent v9 も、ポータルの土台にプロバイダーのクラスを付け（`react-portal/library/src/components/Portal/usePortalMountNode.ts` 248・255 行目）、プロバイダーの文字の色（`useFluentProviderStyles.styles.ts` 15〜16 行目）がポップアップに届く。色は窓に 1 つで、背景の色と同じ制約がある: 部分木で別のテーマ（§13.2「部分木の明暗」）を置いても、その中から開いたポップアップの文字は窓のテーマの色から始まる。アンカーの色を受け継ぐ形は採らない（塗りのボタンのツールチップが白い文字になる。Q1）
-  - 確かめ方（`XylemUI.Theme.Fluent.Tests` の `FluentTooltipTests`）: 板の色・枠・影・余白・`caption1`、240 の幅、2 つの口と null を拒むこと、IconButton と CommandBar のツールチップの板、FluentRoot の下で Primitives の `Tooltip` とコマンドバーの「その他」のツールチップが板に載ること、色を持たないポップアップの文字が暗いテーマで白・明るいテーマで `colorNeutralForeground1` になること（WARP の画素）、ツールチップを出したままテーマを切り替えるフレームの割り当て 0、明・暗・ハイコントラストの golden（`fluent-tooltip-*.png`）。`XylemUI.Core.Tests` の `WindowSurfaceTests` で、`SetForeground` が違う値だけを知らせて最後の値を持つことと、UI スレッドの外で投げること。`XylemUI.Primitives.Tests` の `TooltipTests` で、配った関数が中身を包み、配らなければ中身をそのまま出すこと
+  - 確かめ方（`XylemUI.Theme.Fluent.Tests` の `FluentTooltipTests`）: 板の色・枠・影・余白・`caption1`、240 の幅、2 つの口と null を拒むこと、IconButton と CommandBar のツールチップの板、FluentRoot の下で Primitives の `Tooltip` とコマンドバーの「その他」のツールチップが板に載ること、色を持たないポップアップの文字が暗いテーマで白・明るいテーマで `colorNeutralForeground1` になること（WARP の画素）、ツールチップを出したままテーマを切り替えるフレームの割り当て 0、明・暗・ハイコントラストの golden（`fluent-tooltip-*.png`）。`XylemUI.Core.Tests` の `WindowSurfaceTests` で、`SetForeground` が違う値だけを知らせて最後の値を持つことと、UI スレッドの外で投げること。`XylemUI.Primitives.Tests` の `TooltipTests` で、配った関数が中身を包み、配らなければ中身をそのまま出すこと。`XylemUI.Core.Tests` の `WindowCoreTests.SetPopupText_ANewColor_BuildsTheOpenPopupsAgain_TheSameAsksForNoFrame` で、窓の `SetPopupText` の違う色が開いているポップアップの表示リストを 1 つのフレームで作り直し、始めの色（黒）と同じ色はフレームを求めないこと。色そのものは文字にしか届かず、Core のテストは文字を形にしないので、色は上の WARP の画素で確かめる
+  - 費用（PR #1438 の `XylemUI.E2E tooltip fluent`、NativeAOT）: Fluent の板を出すフレームは、板の無い文字より 4.7 µs と 1,136 B 多い（14.4 → 19.1 µs、3,728 → 4,864 B）。段ごとには分けていない。ツールチップを出すフレームでだけ払う費用で、定常のフレームではないためである（出す時の割り当ては、中身を作るので前から 0 ではない。行 B2a の値の吹き出しと同じく、出すごとの割り当てとして認められている。PR #1152 の問い 11）。出したまま動かすフレームは板があっても 1.5 µs、割り当て 0 B で、板の無い時と同じである
 - **テーマだけの部品:** InfoBadge、Skeleton、空の状態、結果の画面、数値の強調、時系列、キーと値の一覧は、Theme.Fluent に置き、Primitive を持たない。Skeleton の上を流れる光（shimmer）の動きは、不定の進み具合と同じく、動きを減らす設定の間は止める。Fluent v9 も止める（`react-skeleton/library/src/components/SkeletonItem/useSkeletonItemStyles.styles.ts` 46 行目）
 - **文言（行 LC4 に足す）:** 閉じる（InfoBar・通知・TeachingTip の閉じるボタン）、キャンセル（進み具合のダイアログ）、不定・一時停止・エラー（進み具合の名前の前、問い 11・12）。Flutter の訳がある鍵は、行 LC4 の取り込みの道具で Flutter の訳を使う
 - **確かめ方:** 第 1 層（`XylemUI.Primitives.Tests`）で、進み具合の値の丸めと NaN、不定の時の `Range` の無いこと、動きを減らす設定で `Phase` が止まりフレームを予約しないこと、Meter の区分、InfoBar の重さごとの役とライブの値、通知の待ち行列・時間・ホバーとフォーカスで止めること・`Key`・閉じ方、TeachingTip の種類 1 の閉じ方とフォーカス、進み具合のダイアログの取り消しと閉じ方。時間は `TestTime` で進める（§12）。InfoBar と通知は題が文字の葉で、文字の葉は HarfBuzz を要る（行 P04・P06 までは Windows だけ）ので、そのテストは CI が Linux と macOS でも走らせる `XylemUI.Primitives.Tests` でなく、`XylemUI.Desktop.Tests` の headless の窓に置く（行 B9 の `FieldTests` と同じ）。費用（`XylemUI.E2E`）は、不定の輪を 1 つ置いた定常のフレームの時間と割り当て 0、通知を開くフレームと閉じるフレームの段ごとの時間と割り当てである
@@ -2700,6 +2701,7 @@ public readonly record struct DialogSurface(Element? Title, Element? Message, El
 - **窓の中のモーダル（1 巡目の 5 で決定）:** ダイアログ、Drawer、`await` の API のダイアログは、どれも窓の中のモーダル（§7.3 の `IsModal`、`PopupPlacement.Fill`）である。行 P10 で別ウィンドウのポップアップを既定にしても、この組のモーダルはその既定に含めない（§7.3「別ウィンドウは P10」）。持ち主を使えなくする持ち主のある窓は、行 MW1 の実装の 3 つ目が `OwnedWindowOptions.IsModal` として足す（§6.0.1「モーダルの持ち主のある窓」）。Flyout とホバーカードは、ほかのポップアップと同じく行 P10 で別ウィンドウに出せる
 - **題と本文（決定（A2、[Issue #1065 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1065#issuecomment-7437500290)））:** `DialogTitle(content)` と `DialogDescription(content)` は、中身をそのまま返し、近いダイアログの根（Dialog・Flyout・Drawer・Popconfirm の内容の箱）に、中身を labelled-by・described-by の相手として付ける（§4.4.1「関係」の `LabelledBy`・`DescribedBy`）。ダイアログの根は自分のノードを Context で渡し、2 つはそれを引く。Radix の `Dialog.Title`・`Dialog.Description`、WinUI の `ContentDialog.Title`、Flutter の `AlertDialog` の `title`・`content` に当たる
   - 題が無いダイアログの名前は、行 LC4 の「Dialog」（`dialogLabel`）か「Alert」（`alertDialogLabel`）である。Flutter も Windows で題の無い時にこの 2 つを名前にする（`dialog.dart` 779・1294 行目）
+  - 題が無い Flyout と Popconfirm は、開いたアンカーから labelled-by で名前を取る。Dialogs の見本の Flyout は「Flyout ダイアログ Saved to the cloud.」、Popconfirm は「Remove ダイアログ Remove the item?」と読まれる。アンカーの言葉と言語で読まれ、アンカーの名前が変われば Flyout の名前も変わる。アンカーに名前が無ければ、行 LC4 の「Dialog」を名前にする。NavigationView の帯で子を出す Flyout は、アンカーにする役の無い箱でなく、その中の項目から名前を取る。この Flyout のアンカーの箱は役も名前も持たないため、そのままでは「Dialog」に戻る。押したのはその項目なので、開いたボタンの名前で呼ぶ決定の趣旨どおりである（決定（[PR #1443 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1443#issuecomment-7868348011)、2026-12-19、オーナーが推奨のとおりに決定））。内容の中の `DialogTitle` は、面より先に作られても後から作られても、アンカーに代わって名前になり、2 つを並べて読みはしない。題がすべて消えれば（`Show` が題を外した時など）、アンカーの名前に戻る。前は題が無ければいつも「Dialog」で、NVDA は役と同じ言葉を 2 回読んだ（「ダイアログ ダイアログ Saved to the cloud.」）。決定（[PR #1443 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1443#issuecomment-7866329251)、2026-12-19、オーナーが推奨のとおりに決定）。Fluent v9 の popover の面は役だけを付け、名前を付けない（microsoft/fluentui `1f59fc2` の `react-popover/library/src/components/PopoverSurface/usePopoverSurface.ts` 57〜58 行目）。退けた案は `docs/design-decisions.md`「ダイアログとフライアウト（行 B7）」にある
   - 近いダイアログの根が無い所で呼ぶと、中身をそのまま返すだけで、関係を付けない
 - **ボタンの並び（Grill の 11 巡目、Issue #918。種類と順は 1 巡目の 8 で決定）:** `DialogButtons` は、ボタンの種類で OS ごとの順に並べ、`IsDefault` のボタンを Enter で、`Cancel` のボタンを Esc で働かせる（下の「キー」）。並びのノードは部品の文脈 `DialogButtons` を名乗る。押されたら `onChoose(value)` を呼ぶ。閉じるのはアプリ（宣言の形）か `DialogHost`（`await` の形）である
   - 見た目は `DialogButtonsOptions.Button` で受ける。関数は、ボタンの見え方と押した時の動作を受けて、ボタンの要素を返す（テーマは `Fluent.Button` を返す）。部品は、返った要素の中で最初にフォーカスできるノードを、そのボタンのノードとして覚える（最初のフォーカスと、下の A1 の表に使う）。A1 の表はボタンごとに 1 つのノードを要るので、 `Button` の関数は、ボタンのノードが最初にフォーカスできるノードになる要素（`Primitive.Button` か、それを包むだけの要素）を返す。ボタンの前に別のフォーカスできるノードを置くと、最初のフォーカスと A1 の表がそのノードを指す
@@ -2770,7 +2772,7 @@ public readonly record struct DialogSurface(Element? Title, Element? Message, El
   | --- | --- | --- |
   | `Dialog`（`Kind` が `Dialog`）、Drawer、About、`PromptAsync`、`ShowAsync` の既定（`DialogRequest.Kind` の既定 `Dialog`） | Dialog | `Modal`。名前は `DialogTitle` から、説明は `DialogDescription` から |
   | `Dialog`（`Kind` が `Alert`）、`MessageAsync`・`ConfirmAsync` | AlertDialog | 同じ |
-  | Flyout、Popconfirm | Dialog | `Modal` は付けない（行 B12 の決定と同じ。フォーカスを後ろの窓へ移せば後ろも使えるため。外の押下は閉じるだけで後ろには届かない、`Flyout.cs` の `ConsumeOutsidePress = true`） |
+  | Flyout、Popconfirm | Dialog | `Modal` は付けない（行 B12 の決定と同じ。フォーカスを後ろの窓へ移せば後ろも使えるため。外の押下は閉じるだけで後ろには届かない、`Flyout.cs` の `ConsumeOutsidePress = true`）。名前は `DialogTitle` から、題が無ければアンカーから（上の「題と本文」） |
   | ホバーカード | Group（決定（[PR #1067 の問い 5](https://github.com/YUKIKEDA/XylemUI/issues/1065#issuecomment-7437587461)）） | 中にフォーカスが入っても役は変えない |
   | ボタンの並び | 付けない（決定（[PR #1067 の問い 6](https://github.com/YUKIKEDA/XylemUI/issues/1065#issuecomment-7437587461)）） | 子は Button |
 
@@ -3827,7 +3829,7 @@ public sealed record AvatarOptions
     public ImageSource? Image { get; init; }            // 読む間と読めない時は、頭文字かアイコンを見せる
     public int? Size { get; init; }                     // Fluent の 14 段（16〜128）のどれか。ほかは ArgumentOutOfRangeException。null は 32（Persona の中では Persona の大きさ）
     public AvatarShape Shape { get; init; }             // Circular（既定）・Square
-    public AvatarColor Color { get; init; }             // Neutral（既定）・Brand・Colorful・30 の名前の色
+    public AvatarColor? Color { get; init; }            // Neutral・Brand・Colorful・30 の名前の色。null は単独で Neutral、重ねたアバターの中で Colorful（PR 4 の問い 3）
     public string? IdForColor { get; init; }            // Colorful の色を Name でなくこの文字から選ぶ
     public IReadOnlySignal<AvatarActivity>? Activity { get; init; }   // null は Unset。Unset（既定）・Active・Inactive
     public AvatarActiveAppearance ActiveAppearance { get; init; }   // Ring（既定）・Shadow・RingShadow
@@ -3839,6 +3841,13 @@ public sealed record PresenceBadgeOptions
 {
     public PresenceBadgeSize Size { get; init; } = PresenceBadgeSize.Medium;   // Tiny・ExtraSmall・Small・Medium・Large・ExtraLarge
     public IReadOnlySignal<bool>? OutOfOffice { get; init; }
+}
+
+public sealed record AvatarGroupOptions
+{
+    public AvatarGroupLayout Layout { get; init; }      // Spread（既定）・Stack・Pie
+    public int Size { get; init; } = 32;                // Fluent の 14 段のどれか。全員と「+N」のボタンの大きさ
+    public int MaxInline { get; init; } = 5;            // 1 以上。spread と stack で並べる数の上限（ボタンを 1 つに数える）
 }
 
 public sealed record PersonaOptions
@@ -3879,13 +3888,27 @@ public sealed record PersonaOptions
 - **並べ方（問い 11 で決定）:** Fluent v9 の 3 つの形、spread（間を空ける）・stack（負の余白で重ねる）・pie（円の中に 3 人まで切り分ける）を持つ（`AvatarGroup.types.ts` 16 行目、既定は spread で `useAvatarGroup.tsx` 41 行目）。stack は各項目の周りに `colorNeutralBackground2` の輪を描く（`useAvatarGroupItemStyles.styles.ts` 58〜67 行目、`box-shadow` の広げ）。pie は項目を絶対の位置に重ね、矩形の切り抜きで切り分ける（同 88〜151 行目）。pie を除く形は採らない
 - **溢れる人の数え方（問い 9 で決定）:** Fluent v9 は、数で分ける。`MaxInline`（既定 5）を超えたら、最後の `MaxInline - 1` 人を並べ、前の人たちを「+N」の一覧に入れる（`utils/partitionAvatarGroupItems.ts` 32〜38 行目）。pie は前の 3 人を描き、全員を一覧に入れる（同 25〜30 行目）。Core の `OverflowItems`（§13.1「収まらない項目」、`src/XylemUI.Core/Elements/ElementExtensions.Overflow.cs` 34 行目）は、幅で分ける。決定は Fluent の数で分ける形である。幅で分ける形と両方を持つ形は、窓の幅を変えるたびに「+N」の数が変わるので採らない
 - **a11y:** 並びの根は役 Group（Fluent の `useAvatarGroup.tsx` 45 行目の `role: 'group'`）。各 Avatar は上の Avatar の節である
+- **各人の設定（実装の PR 4 の問い 3 で決定、[Issue #1309 のコメント 7857631308](https://github.com/YUKIKEDA/XylemUI/issues/1309#issuecomment-7857631308)）:** Fluent v9 の群れの項目は、大きさと形を受けず（`AvatarGroupItem/AvatarGroupItem.types.ts` 23 行目の `Omit<…, 'size' | 'shape'>`）、大きさは群れのもの、色の既定は colorful である（`useAvatarGroupItem.ts` 30〜31・42 行目）。`AvatarOptions.Color` を `AvatarColor?` にし、null は単独で Neutral、群れの中で Colorful にする。群れに渡した人の設定が `Size` を持つか `Shape = Square` なら、`ArgumentException` を投げる。渡されたまま使う形（群れの既定が灰色になる）と、群れでは Neutral を Colorful に読み替える形（群れの中で Neutral を書けない）は採らない
+- **見た目（Fluent v9 の値のまま。実装の PR 4）:** spread の間と stack の重なりは大きさの段で選ぶ（`useAvatarGroupItemStyles.styles.ts` 58〜83・245〜263 行目。spread は 20 未満で `spacingHorizontalS`、32 未満で `MNudge`、64 未満で `L`、ほかは `XL`。stack は 24 未満で `XXS`、48 未満で `XS`、96 未満で `S`、ほかは `L` だけ重ねる）。stack の輪と pie の切れ目の幅は、56 未満で `strokeWidthThick`、72 未満で `Thicker`、ほかは `Thickest`（同 155〜157・236〜243 行目）。stack の輪は、外側の影（§5.0「影」。形の内側には描かない）の広げで描く。後ろの人ほど前の人の上に重なる（CSS の後の兄弟が上に描かれるのと同じ）。pie は大きさの円（`colorTransparentStroke` の上で、切れ目にこの色が見える）を角丸の切り抜きで切り、1 人なら全体、2 人なら左右の半分、3 人なら左の半分と、右の上下の 4 分の 1 に半分の大きさ（中心まわりの `Transform` の 0.5 倍）で置く。各切れは矩形の切り抜きで、切れ目の幅だけ離す（同 88〜127 行目）。pie の顔は角の無い四角である（同 41 行目）。右から左の向きの pie の切れ（同 128〜154 行目の `rtlSlices`）と、spread・stack の並びの反転は、余白と inset の反転と一緒に行 P03b が持つ（Issue #1309 の Out of scope）
+- **「+N」のボタンの見た目（Fluent v9 の値のまま。実装の PR 4）:** 大きさの円で、`colorNeutralBackground1` の上に `colorNeutralForeground1`、枠は `colorNeutralStroke1` で、太さは 36 未満で `strokeWidthThin`、ほかは上の輪と同じ段である。文字の型は 24 以下で caption2Strong、28 以下で caption1Strong、40 以下で body1Strong、56 以下で subtitle2、96 以下で subtitle1、ほかは title3。ホバー・押下・開いている間は `…Hover`・`…Pressed`・`…Selected` の色で、フォーカスは `colorStrokeFocus2` の太さ `strokeWidthThick` の輪である（`useAvatarGroupPopoverStyles.styles.ts` 48〜184 行目）。pie のボタンは透明で中身を持たず、円の全体を覆う（`useAvatarGroupPopover.tsx` 36〜42 行目）。ボタンには名前と同じ文のツールチップを付ける（実装の PR 4 の問い 4 で決定、[Issue #1309 のコメント 7857631308](https://github.com/YUKIKEDA/XylemUI/issues/1309#issuecomment-7857631308)。`useAvatarGroupPopover.tsx` 142〜147 行目、`renderAvatarGroupPopover.tsx` 23〜25 行目）。ツールチップを出さない形は採らない
+- **一覧の見た目（Fluent v9 の値のまま。実装の PR 4）:** 各人は大きさ 24 の Avatar（`useAvatarGroupPopoverContextValues.ts` 13 行目）と、その 8（`spacingHorizontalS`）後ろの body1 の名前で、周りに 4（`spacingHorizontalXS`・`spacingVerticalXS`）を置く。名前は a11y の木から外す（Avatar の名前で読むので。`useAvatarGroupItem.ts` 95〜102 行目）。一覧は Popover の面で、幅 220、高さ 80〜220 の内容の箱（CSS の既定の content-box）に 8 の余白と 1 の `colorTransparentStroke` の枠、`borderRadiusMedium`、`colorNeutralBackground1`、shadow16 の 2 つの影で、高さを超えると縦に送る（`useAvatarGroupPopoverStyles.styles.ts` 22〜43 行目、`react-popover` の `usePopoverSurfaceStyles.styles.ts` 25〜34 行目）。一覧はボタンの上に、ボタンの中央に揃えて開く（`OverflowListOptions.Placement` に `new PopupPlacement(PopupAnchor.Top, PopupAnchor.Top)` を渡す）。Fluent v9 の Popover の既定が上・中央で（`react-popover/library/src/components/Popover/usePopover.ts` 267・268 行目）、`AvatarGroupPopover` は自分の置き場所を渡さない（`useAvatarGroupPopover.tsx` 109〜120 行目）。入らない時は `PopupAdjustment.All` で下へ反転する。面の入りの動き（下の「Flyout とホバーカードの面の動き」）は、行 B7 の Fluent の Flyout の実装が入れ、そのとき一覧もそれを使う
 
 **「+N」の一覧（Primitives。13 巡目。形は問い 10・19 で決定）**
 
 ```csharp
-// XylemUI.Primitives の Primitive。問い 19 で決定（重ねたアバター専用の AvatarGroupOverflow にはしない）。OverflowListOptions の欄は提案
+// XylemUI.Primitives の Primitive。問い 19 で決定（重ねたアバター専用の AvatarGroupOverflow にはしない）。欄は実装の PR 4 の問い 2 で決定
 public static Element OverflowList(this Element button, Signal<bool> isOpen, Func<Element> items, OverflowListOptions? options = null);
+
+public sealed record OverflowListOptions
+{
+    public string? Name { get; init; }                  // ボタンの名前。null はボタンの中身で名付ける
+    public PopupPlacement Placement { get; init; } = PopupPlacement.Below;
+    public ShowMotion? Motion { get; init; }
+}
 ```
+
+- **ボタンにすること（実装の PR 4 の問い 1 で決定、[Issue #1309 のコメント 7857631308](https://github.com/YUKIKEDA/XylemUI/issues/1309#issuecomment-7857631308)）:** `OverflowList` は渡された要素をボタンにする。フォーカスを取り、押下・Enter・Space・アクセスキーで一覧を開き、開いている時は閉じる。役 Button で、開閉の状態を持つ（`DropDownButton` が中身からボタンを作るのと同じ。Fluent v9 の引き金も素の `<button>` で、`PopoverTrigger` が押下で開閉を切り替え `aria-expanded` を付ける。`react-popover/library/src/components/PopoverTrigger/usePopoverTrigger.ts` 45〜49・74 行目）。アプリが `Primitive.Button` を作って渡し、Primitive は Flyout と a11y だけを付ける形は、押す口と役が分かれ、開閉の状態も読ませられないので採らない
+- **欄と人の文（実装の PR 4 の問い 2 で決定、同じコメント）:** 欄は `Name`・`Placement`・`Motion` で、数を持たない。「さらに N 人を表示」と「+N」の文字は、テーマの `Fluent.AvatarGroup` が `PrimitiveStrings` から作る（Fluent でも、この文は人専用の `AvatarGroupPopover` が持つ。`useAvatarGroupPopover.tsx` 135〜147 行目）。`Fluent.AvatarGroup` は、窓のロケールに付いていくように、名前を `Name` でなく自分の a11y の情報（`Accessible` の `Computed`）で付ける。Primitive が付けるのは、面の名前「Overflow」と、役 List・ListItem である。`items` が作る節が役 List で、作った時のその子のうち、自分の役を持たないもの（テーマが一覧に置いたスクロールバーは除く）が役 ListItem になる。`Count` の欄を持ち Primitive が人の文を作る形は、汎用の Primitive が「人」を知ることになるので採らない
 
 - **振る舞い:** `button` は押すと、行 B7 の `Flyout` で一覧を開く。開いている間はフォーカスを一覧の中に閉じ込め（提案。問い 10 は一覧の中で止まる所を問うた。Fluent v9 の `useAvatarGroupPopover.tsx` 114 行目の `trapFocus`）、Esc と外の押下で閉じてフォーカスをボタンに戻す（行 B7 の Flyout のまま）
 - **a11y:** ボタンは役 Button で、名前は「さらに N 人を表示」（Fluent のツールチップの文が名前、`useAvatarGroupPopover.tsx` 142〜147 行目の `relationship: 'label'`）。一覧の面は名前「Overflow」の節で（同 135〜140 行目）、中身は役 List、各人は役 ListItem（同 128〜133 行目、`AvatarGroupItem` の `li`）
@@ -3922,7 +3945,7 @@ public static Element OverflowList(this Element button, Signal<bool> isOpen, Fun
 
 - 在席の 8 つの状態と「不在（out of office）」（Fluent v9 の `usePresenceBadge.tsx` 46〜55 行目）
 - `Active`・`Inactive` の文（`useAvatar.tsx` 12〜15 行目）
-- 「+N」のボタンの名前「さらに {count} 人を表示」（Fluent の文は "View more people."、`useAvatarGroupPopover.tsx` 144 行目。数を入れる形にする）と、ボタンの文字「+{count}」、一覧の面の名前（"Overflow"、同 137 行目）
+- 「+N」のボタンの名前「さらに {count} 人を表示」（Fluent の文は "View more people."、`useAvatarGroupPopover.tsx` 144 行目。数を入れる形にする）と、ボタンの文字「+{count}」、一覧の面の名前（"Overflow"、同 137 行目）。実装の PR 4 で、`avatarGroupMoreLabel`（英語は ICU の plural で "View # more person"・"View # more people"、日本語は「さらに # 人を表示」）、`avatarGroupCountLabel`（「+{count}」）、99 を超えた時の `avatarGroupCountOverLabel`（「{count}+」に 99 を入れる）、`overflowListLabel`（"Overflow"、日本語は「残りの項目」）の 4 つを足した
 - 英語は Fluent の文、日本語は手で書く（§4.11「部品の文言」の、Flutter に対応する文が無いメッセージと同じ扱い）
 
 **確かめ方（提案）**
@@ -3932,15 +3955,15 @@ public static Element OverflowList(this Element button, Signal<bool> isOpen, Fun
 - `XylemUI.Primitives.Tests`: `OverflowList` の開閉、フォーカスの閉じ込めと戻り、役と名前
 - `XylemUI.Theme.Fluent.Tests`: 頭文字の規則の表（Fluent の `getInitials` のテストの例）、`Colorful` の色が Fluent と同じ値になること、在席の印の大きさと字形の表、各部品の a11y の名前、テーマの切り替えで色が付いていくこと
 - golden: Avatar（画像・頭文字・アイコン、在席の印、Active の輪）、重ねたアバターの 3 つの形と「+N」、Persona の 3 つの置き場所、区切り線、Card の 4 つの見た目、Chip の 3 つの見た目、キーの表記を、明・暗・ハイコントラストで撮る
-- 費用: 見た目だけの部品は、作る時と描く時のほかにフレームの経路を持たない。重ねたアバターの stack の輪（広げの影）と pie の切り抜きは、描く命令の数を golden の表示リストで確かめる
+- 費用: 見た目だけの部品は、作る時と描く時のほかにフレームの経路を持たない。重ねたアバターの stack の輪（広げの影）と pie の切り抜きは、描く命令の数を golden の表示リストで確かめる。実装の PR 4 の `Layouts_DrawCommands_RingsAndCuts` で、3 人の spread に比べ、stack は影が 3 つ（1 人に 1 つ）増えるだけで、pie は形が 2 つ（円の `colorTransparentStroke` とボタンの `colorTransparentBackground`）、状態が 6 つ（3 つの切れ、円の切り抜き、半分に縮めた 2 つの顔の変形）増えることを固定した
 
 **実装の PR（問い 18 で決定）**
 
 1. 人の色の組（PR #1315。決まったことだけを入れた）
-2. Core の公開の要素のメソッド（問い 1〜5 の答え）
-3. Avatar・在席の印・Persona（問い 6〜8。行 R11 の後）
-4. 重ねたアバターと「+N」の Primitive（問い 9〜11・19）
-5. 区切り線・Card・Chip・キーの表記（問い 12〜17）
+2. Core の公開の要素のメソッド（問い 1〜5 の答え。PR #1321）
+3. Avatar・在席の印・Persona（問い 6〜8。行 R11 の後。PR #1392）
+4. 重ねたアバターと「+N」の Primitive（問い 9〜11・19。PR #1424。実装の PR 4 の問い 1〜4 は[Issue #1309 のコメント 7857631308](https://github.com/YUKIKEDA/XylemUI/issues/1309#issuecomment-7857631308)）
+5. 区切り線・Card・Chip・キーの表記（問い 12〜17。PR #1326）
 
 各 PR は、その部品の文言を行 LC4 の辞書に足す。
 
@@ -4138,8 +4161,8 @@ public sealed record DateTimeFieldOptions
   - 格子のキーの動作は `CalendarActions`（`calendar::Previous`・`Next`・`Up`・`Down`・`First`・`Last`・`PreviousPage`・`NextPage`・`PreviousYear`・`NextYear`・`UpperView`・`LowerView`・`Choose`）で、Shift つきは同じ動作の `Extend = true` である。文脈は `PrimitiveKeyBindings.CalendarContext`（`"Calendar"`）
   - 前と次のボタンの名前は、10 年の表示では「前の 10 年」「次の 10 年」、年の表示では「前の年」「次の年」（問い 5 で決定。行 LC4 の文言に足した。上の「文言」の一覧には無かった）。見出しのボタンの名前は、月と年の表示で「年を選ぶ」（Flutter の `selectYearSemanticsLabel`）。10 年の表示では上の表示が無いので、見出しのボタンを Disabled にし、見出しの文字を名前にする（問い 5 で決定。Avalonia 12.1.4 の `CalendarItem.cs` 778〜784 行目も、10 年の表示の見出しのボタンを使えなくする）
   - 今日の名前の後ろの「今日」は、日のセルの名前と同じつなぎの文言（`calendarDayLabel`）でつなぐ。週の番号の列の見出しは役 ColumnHeader、各週の番号は役 RowHeader である
-  - 格子の役 Grid の節を polite のライブリージョンにし、その名前（見せる月の見出しの文字）が変わった時に読ませる（上の問い 10 の「月の見出しの節」を、格子の節の名前で兼ねた。S4 で確かめる）
-  - 格子の 42 のセルのノードは作ったまま残し、日か状態が変わったセルだけ、その中身（`Day` の要素）を作り直す。S6 で測ると（Issue #1002 の「Result」の「S1・S6」）、月を替える 1 フレームは中央値 1,866 µs・p90 2,977 µs、割り当ては 191,885 B、月の中の矢印は 10.5 µs で割り当て 0 だった。決定（問い 2）: この形を採り、`Day` は値を受けるままにする。割り当ての境（月の中の矢印は 0、月を替えるキーは割り当てあり）はテスト `Allocation_StartsWhereTheMonthChanges` が示す
+  - 格子の役 Grid の節を polite のライブリージョンにし、その名前（見せる月の見出しの文字）が変わった時に読ませる（上の問い 10 の「月の見出しの節」を、格子の節の名前で兼ねた。S4 で確かめる）。格子の中のセルと見出し（日、週の番号、曜日、年と 10 年の表示のセル）は、ライブの設定を off にする。AccessKit は設定の無い節に親の設定を当てる（`accesskit_consumer` の `node.rs` 906〜910 行目）ので、off にしないと、月を替えた時に名前の変わった約 50 のセルがそれぞれ読まれ、新しい月の見出しが埋もれた（Issue #1449、NVDA 2026.3.2）。WinUI の CalendarView も、項目の名前の変化には何も知らせない（microsoft-ui-xaml の `dxaml/xcp/dxaml/lib/CalendarView_Partial.cpp` 1338〜1368 行目は、前と次のボタンを押した時に見出しの名前を通知の事象で 1 回知らせるだけで、`CalendarView*.cpp` に名前の変化の事象もライブの設定も無い）
+  - 格子の 42 のセルのノードは作ったまま残し、日か状態が変わったセルだけ、その中身（`Day` の要素）を作り直す。S6 で測ると（Issue #1002 の「Result」の「S1・S6」）、月を替える 1 フレームは中央値 1,866 µs・p90 2,977 µs、割り当ては 191,885 B、月の中の矢印は 10.5 µs で割り当て 0 だった。決定（問い 2）: この形を採り、`Day` は値を受けるままにする。割り当ての境（月の中の矢印は 0、月を替えるキーは割り当てあり）はテスト `Allocation_StartsWhereTheMonthChanges` が示す。日か期間が変わったセルは、a11y の節を新しい id で作り直す（§4.4.1「別のものを指すようになった節」）。名前を変えるだけでは、月を替えた時に、フォーカスのあったセルが新しい月の別の日として先に読まれた（PR #1456、NVDA 2026.3.2）。WinUI の項目は日付ごとに作られ（`CalendarViewGeneratorHost.cpp` 240〜253・292 行目）、Flutter は月と日を日付のキーで持つ（`calendar_date_picker.dart` 873〜876・1150〜1153 行目）。決定（[PR #1456 のオーナーのコメント](https://github.com/YUKIKEDA/XylemUI/pull/1456#issuecomment-7869643677)、案 A）: 42 のセルの UI ノードは残し、節だけを作り直す。S6 と同じ測り方で、月を替える 1 フレームの割り当ては 194,688 B から 213,168 B に増えた（作り直すセル 1 つにつき 440 B）。時間は、段階的なコンパイルを止めて測ると、中央値 789 µs から 839 µs だった（PR #1456 の本文）
   - 決定（問い 1）: 使えない日は述語 `DayDisabled` だけで受け、範囲の集まり（Avalonia の `BlackoutDates`）は受けない。S1 で、±100 年の 73,050 日に述語を呼ぶ時間は中央値 155.8 µs だった
   - 決定（問い 3）: 格子の節のライブリージョンと名前の後ろの「今日」が読まれるか（S4）は、オーナーが Narrator で聞く。サンプルを足す Fluent のテーマの PR で行う
   - `DateOnly` の端（0001-01-01 と 9999-12-31）: 格子は日の番号（`DayNumber`）で数え、0001-01-01 より前と 9999-12-31 より後に当たるセルは、10 年の表示の年 0 と年 10000 のセルと同じく、何も見せずフォーカスも取らない。その週の行がすべて端の外なら、週の番号のセルも隠す。前と次のボタン、キー、見せる月の丸めは、端で止まる

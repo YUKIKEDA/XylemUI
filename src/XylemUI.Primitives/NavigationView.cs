@@ -1063,7 +1063,9 @@ public static partial class Primitive
                     // NavigationViewItem.cpp lines 1080 to 1083), which closes when the pane opens. A box around the item anchors it:
                     // an anchor reads open only while its popup is, and the item reads its flyout's state in the strip and its list's
                     // in the open pane, from its handlers; the box has no role and reads as nothing.
-                    element = Box(element).Flyout(flyout, () => FlyoutList(view), new FlyoutOptions { Placement = PopupPlacement.Right });
+                    // The flyout is named by the item, as a flyout with no title is named by what opened it (PR #1443).
+                    element = Box(element)
+                        .Flyout(flyout, () => FlyoutList(view), new FlyoutOptions { Placement = PopupPlacement.Right, NamedBy = node });
                     _ = Effect.Create(() =>
                     {
                         if (!pane.ClosedCompact.Get())

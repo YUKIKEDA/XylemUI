@@ -1,0 +1,9 @@
+# The NVDA that the screen-reader tests run (Issue #1444). NVDA is GPL-2.0, so it is not in the repository: get-nvda.ps1
+# downloads the installer from NV Access's site, checks its SHA-256 and its Authenticode signature (valid, signed by the
+# subject below), and makes a portable copy of it in vendor/.cache/nvda-<version>. One key and its value per line.
+# A new version is taken once it has been out for two weeks (.cursor/rules/dependencies.mdc); the tests' expected words are NVDA's
+# own, so a new version may change them.
+version  2026.3.2
+sha256  daf2abfe6f94ba4cb842d39f1a65224a6c6954ad1cb965332d554b70169bd13e
+url  https://download.nvaccess.org/releases/2026.3.2/nvda_2026.3.2.exe
+signer  CN=NV Access Limited, O=NV Access Limited, L=Camp Mountain, S=Queensland, C=AU

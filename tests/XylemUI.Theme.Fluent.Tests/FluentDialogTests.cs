@@ -168,10 +168,12 @@ public sealed class FluentDialogTests
     ///
     /// Steps:
     /// - 20 times: resize the window from 490 to 470, then from 470 to 490, settling after each, and count the bytes; resize it
-    ///   from 490 to 495 and from 495 to 490 the same way, and count the bytes.
+    ///   from 490 to 495 and from 495 to 490 the same way, and count the bytes. After each first resize, note whether the second
+    ///   button sits below the first (read from the layout, which allocates nothing).
     ///
     /// Expected:
-    /// - The fewest bytes of both are 0; the last crossing left the row in a row.
+    /// - The fewest bytes of both are 0. The buttons were stacked after each of the 21 resizes to 470 (the one before the loop
+    ///   included) and after none of the 20 to 495; the last crossing left the row in a row.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -188,6 +190,7 @@ public sealed class FluentDialogTests
             }
         );
         _ = app.PumpAndSettle();
+        int stacked = 0;
         _ = Twice(470, 490);
 
         long crossing = long.MaxValue;
@@ -198,7 +201,7 @@ public sealed class FluentDialogTests
             staying = Math.Min(staying, Twice(495, 490));
         }
 
-        Assert.Equal((0L, 0L), (staying, crossing));
+        Assert.Equal((0L, 0L, 21), (staying, crossing, stacked));
         AssertButtonRow(app, row.Node, stacked: false);
 
         long Twice(float first, float then)
@@ -206,6 +209,12 @@ public sealed class FluentDialogTests
             long before = GC.GetAllocatedBytesForCurrentThread();
             app.Resize(first, 400);
             _ = app.PumpAndSettle();
+            NodeHandle a = app.Tree.Nodes.GetRef(row.Node).FirstChild;
+            if (app.Tree.GetRect(app.Tree.Nodes.GetRef(a).NextSibling).Y > app.Tree.GetRect(a).Y)
+            {
+                stacked++;
+            }
+
             app.Resize(then, 400);
             _ = app.PumpAndSettle();
             return GC.GetAllocatedBytesForCurrentThread() - before;
