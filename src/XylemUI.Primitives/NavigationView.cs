@@ -713,7 +713,7 @@ public static partial class Primitive
             long id = (uint)place | ((long)level << 32) | ((long)flags << 48);
             if (!_itemInfos.TryGetValue(id, out AccessibilityInfo? info))
             {
-                SemanticsStates states = selected ? SemanticsStates.Selected : SemanticsStates.None;
+                SemanticsStates states = selected ? SemanticsStates.Selectable | SemanticsStates.Selected : SemanticsStates.Selectable;
                 if (expandable)
                 {
                     states |= expanded ? SemanticsStates.Expandable | SemanticsStates.Expanded : SemanticsStates.Expandable;

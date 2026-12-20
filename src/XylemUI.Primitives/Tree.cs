@@ -986,7 +986,8 @@ public static partial class Primitive
                 Role = SemanticsRole.TreeItem,
                 Level = state.Level,
                 States =
-                    ((index & 1) != 0 ? SemanticsStates.Selected : SemanticsStates.None)
+                    (Mode != SelectionMode.None ? SemanticsStates.Selectable : SemanticsStates.None)
+                    | ((index & 1) != 0 ? SemanticsStates.Selected : SemanticsStates.None)
                     | ((index & 2) != 0 ? SemanticsStates.Expandable : SemanticsStates.None)
                     | ((index & 4) != 0 ? SemanticsStates.Expanded : SemanticsStates.None),
             };
@@ -1335,7 +1336,11 @@ public static partial class Primitive
                 Role = SemanticsRole.TreeItem,
                 Name = name,
                 Level = level,
-                States = SemanticsStates.Expandable | SemanticsStates.Expanded | (selected ? SemanticsStates.Selected : SemanticsStates.None),
+                States =
+                    SemanticsStates.Expandable
+                    | SemanticsStates.Expanded
+                    | (Mode != SelectionMode.None ? SemanticsStates.Selectable : SemanticsStates.None)
+                    | (selected ? SemanticsStates.Selected : SemanticsStates.None),
             };
         }
 

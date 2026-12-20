@@ -322,18 +322,18 @@ public sealed class StepperTests
         );
         Assert.Equal(
             [
-                "TabItem 1 None False Completed",
-                "TabItem 2 Selected False Error",
-                "TabItem 3 None False -",
-                "TabItem 4 None True -",
-                "TabItem 5 None True -",
+                "TabItem 1 Selectable False Completed",
+                "TabItem 2 Selected, Selectable False Error",
+                "TabItem 3 Selectable False -",
+                "TabItem 4 Selectable True -",
+                "TabItem 5 Selectable True -",
             ],
             steps
         );
         Assert.Equal(SemanticsRole.TabPanel, panelInfo.Role);
         Assert.Equal(scene.Steps["b"].Node, Assert.Single(panelInfo.LabelledBy).Node);
         Assert.Equal(panel.Node, Assert.Single(b.Controls).Node);
-        Assert.Equal(["TabItem 1 None False -", "TabItem 3 None False Completed"], [Step("a"), Step("c")]);
+        Assert.Equal(["TabItem 1 Selectable False -", "TabItem 3 Selectable False Completed"], [Step("a"), Step("c")]);
     }
 
     /// <summary>

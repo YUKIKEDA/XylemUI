@@ -127,7 +127,7 @@ public sealed unsafe partial class UiaTests
     /// - A window "AccessKit node" and its provider; a node of the role Slider named "Volume", described "Loudness", holding a child
     ///   of id 15, with the states ReadOnly, Invalid, Multiselectable, Busy, Modal, Expandable, and Expanded, the range 0 to 10 at 4 with the steps 1 and 5, the live setting Assertive, the orientation Vertical,
     ///   the level 1 and the place 2 (from 0), the count 7, labelled by 3 and 4, described by 5, controlling 6 and 7, the error message
-    ///   9, and the active descendant 10; a node of the role Switch, off, with none of them; a ListBoxItem and a TreeItem not selected;
+    ///   9, and the active descendant 10; a node of the role Switch, off, with none of them; a ListBoxItem and a TreeItem, Selectable and not selected;
     ///   a node of the role Status with no live setting of its own.
     ///
     /// Steps:
@@ -136,7 +136,7 @@ public sealed unsafe partial class UiaTests
     /// Expected:
     /// - The first node's role, name, description, read-only state, children, and values as given, its live setting 2 and orientation
     ///   1; the second's role Switch, toggled false, not read-only, with no name and no children, and nothing else set; the
-    ///   items selected false; the status's live setting 1 (polite).
+    ///   items selected false (design §4.4.1, "The state that can be selected"); the status's live setting 1 (polite).
     /// </remarks>
     [Fact]
     public void MakeNode_WritesStatesStepsRelationsLiveLevelPlaceCountAndOrientation() =>
@@ -173,8 +173,18 @@ public sealed unsafe partial class UiaTests
             _ = full.SetRelation(AccessibilityRelation.Controls, [new AccessibilityNodeId(6), new AccessibilityNodeId(7)]);
             full.Children.Add(new AccessibilityNode(new AccessibilityNodeId(15), default) { Parent = full, Role = SemanticsRole.Text });
             var bare = new AccessibilityNode(new AccessibilityNodeId(11), default) { Parent = parent, Role = SemanticsRole.Switch };
-            var option = new AccessibilityNode(new AccessibilityNodeId(12), default) { Parent = parent, Role = SemanticsRole.ListBoxItem };
-            var item = new AccessibilityNode(new AccessibilityNodeId(13), default) { Parent = parent, Role = SemanticsRole.TreeItem };
+            var option = new AccessibilityNode(new AccessibilityNodeId(12), default)
+            {
+                Parent = parent,
+                Role = SemanticsRole.ListBoxItem,
+                States = AccessibilityStates.Selectable,
+            };
+            var item = new AccessibilityNode(new AccessibilityNodeId(13), default)
+            {
+                Parent = parent,
+                Role = SemanticsRole.TreeItem,
+                States = AccessibilityStates.Selectable,
+            };
             var status = new AccessibilityNode(new AccessibilityNodeId(14), default)
             {
                 Parent = parent,

@@ -29,7 +29,7 @@ public sealed partial class UiaTests
     /// Expected:
     /// - The pane is a Group "ナビゲーション メニュー" (the role Navigation, whose localized control type the output shows), and its
     ///   toggle a Button of the same name, Expanded; the ListItem "Home" is selected and gives "current=page",
-    ///   "Documents" is Collapsed and gives no current item, "Music" gives none either; "Settings" is a ListItem. UIA reads each
+    ///   "Documents" is Collapsed and gives no current item, "Music" gives none either and is not selected (it keeps SelectionItem); "Settings" is a ListItem. UIA reads each
     ///   of the four at Level 1, as WinUI gives an item at the top (NavigationViewItemAutomationPeer.cpp, GetLevelCore). The
     ///   ListItems are "Home", "Documents", "Music", "Videos", and "Settings", in that order, and "Settings", the pane's foot, is
     ///   the last element read; "Media", the heading, is no ListItem but a Text (UIA's control type of a heading).
@@ -70,6 +70,10 @@ public sealed partial class UiaTests
                 Assert.Equal("Button ナビゲーション メニュー | Expand:Expanded", Line("Button ナビゲーション"));
                 Assert.Contains("current=page", Line("ListItem Home"), StringComparison.Ordinal);
                 Assert.Contains("Selected:True", Line("ListItem Home"), StringComparison.Ordinal);
+
+                // An item of the role ListItem that can be selected keeps SelectionItem while it is not (design §4.4.1, "The state
+                // that can be selected").
+                Assert.Contains("Selected:False", Line("ListItem Music"), StringComparison.Ordinal);
                 Assert.All(["Home", "Documents", "Music", "Settings"], name =>
                     Assert.Contains(" | Level:1", Line("ListItem " + name), StringComparison.Ordinal)
                 );

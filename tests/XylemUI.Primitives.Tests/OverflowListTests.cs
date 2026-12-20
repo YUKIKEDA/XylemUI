@@ -75,7 +75,8 @@ public sealed class OverflowListTests
     ///
     /// Expected:
     /// - The first button a Button, collapsed, named "View 3 more people", then expanded; the second a Button. The dialog named
-    ///   "Overflow" holding the List, whose three children are ListItems. The second list: two ListItems and the Button.
+    ///   "Overflow" holding the List, whose three children are ListItems with no state: the list selects nothing, so they are not
+    ///   Selectable (design §4.4.1, "The state that can be selected"). The second list: two ListItems and the Button.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -102,7 +103,7 @@ public sealed class OverflowListTests
         AccessibilityNodeInfo opened = app.AccessibilityOf(named);
         AccessibilityNodeInfo dialog = app.AccessibilityOf(Assert.Single(app.FindByRole(SemanticsRole.Dialog)));
         AccessibilityNodeInfo listInfo = app.AccessibilityOf(list);
-        int items = app.FindByRole(SemanticsRole.ListItem).Count;
+        SemanticsStates[] items = [.. app.FindByRole(SemanticsRole.ListItem).Select(item => app.AccessibilityOf(item).States)];
         first.Set(false);
         second.Set(true);
         _ = app.PumpAndSettle();
@@ -114,7 +115,7 @@ public sealed class OverflowListTests
         Assert.True(opened.IsExpanded);
         Assert.Equal((SemanticsRole.Dialog, "Overflow"), (dialog.Role, dialog.Name));
         Assert.Equal((SemanticsRole.List, 3), (listInfo.Role, listInfo.ChildCount));
-        Assert.Equal(3, items);
+        Assert.Equal([SemanticsStates.None, SemanticsStates.None, SemanticsStates.None], items);
         Assert.Equal((SemanticsRole.List, 3, 2), (otherList.Role, otherList.ChildCount, otherItems));
     }
 

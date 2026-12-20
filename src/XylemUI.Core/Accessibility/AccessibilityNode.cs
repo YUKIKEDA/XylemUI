@@ -156,6 +156,9 @@ internal enum AccessibilityStates : uint
 
     /// <summary>The node takes SetScrollOffset: a scroll container with room to scroll, or a node with a handler.</summary>
     SetsScrollOffset = 134217728,
+
+    /// <summary>The node is an item that can be selected, whether it is or not (<see cref="SemanticsStates.Selectable"/>).</summary>
+    Selectable = 268435456,
 }
 
 /// <summary>
