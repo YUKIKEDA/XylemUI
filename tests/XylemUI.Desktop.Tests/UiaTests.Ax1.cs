@@ -488,8 +488,9 @@ public sealed unsafe partial class UiaTests
         });
 
     /// <summary>
-    /// A list box, a tree, and a radio group have UIA's Selection, which can select many with Multiselectable and needs a selection
-    /// with Required; a container that selects many raises AddedToSelection when an item is selected.
+    /// A list box, a tree, and a radio group have UIA's Selection, which can select many with Multiselectable; Required makes a
+    /// container both required for a form and in need of a selection, AccessKit's one flag that row AX2 asks to split (design
+    /// §4.4.1); a container that selects many raises AddedToSelection when an item is selected.
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -500,8 +501,8 @@ public sealed unsafe partial class UiaTests
     /// - Read each container's Selection. Listen for AddedToSelection on the list; select "Pear".
     ///
     /// Expected:
-    /// - Selection on all three; CanSelectMultiple true for "Fruit", false for "Size"; IsSelectionRequired true for "Files"; an
-    ///   event of "Pear".
+    /// - Selection on all three; CanSelectMultiple true for "Fruit", false for "Size"; IsSelectionRequired and IsRequiredForForm
+    ///   true for "Files", IsRequiredForForm false for "Fruit"; an event of "Pear".
     /// </remarks>
     [Fact]
     public void SelectionContainers_HaveSelection_AndAddedToSelectionIsRaised() =>
@@ -533,13 +534,19 @@ public sealed unsafe partial class UiaTests
             );
             HWND hwnd = window.Window.Hwnd;
 
-            (bool, bool, bool) multiple = ReadByUia(() =>
+            (bool, bool, bool, bool, bool) multiple = ReadByUia(() =>
             {
                 AutomationElement root = AutomationElement.FromHandle((nint)hwnd);
                 SelectionPattern fruit = (SelectionPattern)Named(root, "Fruit").GetCurrentPattern(SelectionPattern.Pattern);
                 SelectionPattern files = (SelectionPattern)Named(root, "Files").GetCurrentPattern(SelectionPattern.Pattern);
                 SelectionPattern size = (SelectionPattern)Named(root, "Size").GetCurrentPattern(SelectionPattern.Pattern);
-                return (fruit.Current.CanSelectMultiple, files.Current.IsSelectionRequired, size.Current.CanSelectMultiple);
+                return (
+                    fruit.Current.CanSelectMultiple,
+                    files.Current.IsSelectionRequired,
+                    Named(root, "Files").Current.IsRequiredForForm,
+                    Named(root, "Fruit").Current.IsRequiredForForm,
+                    size.Current.CanSelectMultiple
+                );
             });
             object? added = ListenByUia(
                 done =>
@@ -567,7 +574,7 @@ public sealed unsafe partial class UiaTests
                 }
             );
 
-            Assert.Equal((true, true, false), multiple);
+            Assert.Equal((true, true, true, false, false), multiple);
             Assert.Equal("Pear", added);
         });
 

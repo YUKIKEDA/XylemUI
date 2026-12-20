@@ -479,7 +479,7 @@ public sealed partial class ListBoxTests
 
     /// <summary>
     /// The roles (design §13.1, the table of the roles): a list that selects is a list box, multiselectable in the multiple and the
-    /// extended modes and required with SelectionRequired, whose rows are list box items that tell whether they are selected and
+    /// extended modes and with no state in the single mode, SelectionRequired included (design §13.1), whose rows are list box items that tell whether they are selected and
     /// have the pseudo-state Selected; a list of None is a list of list items.
     /// </summary>
     /// <remarks>
@@ -490,7 +490,7 @@ public sealed partial class ListBoxTests
     /// - Read the roles and states of each list and of its rows i0 and i1, the pseudo-state of the rows, and the orientation.
     ///
     /// Expected:
-    /// - Extended: ListBox, Multiselectable, Vertical; i1 ListBoxItem Selected with the pseudo-state, i0 neither. Single: Required.
+    /// - Extended: ListBox, Multiselectable, Vertical; i1 ListBoxItem Selected with the pseudo-state, i0 neither. Single with SelectionRequired: no state.
     ///   None: List; ListItem.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
@@ -521,7 +521,7 @@ public sealed partial class ListBoxTests
             )
         )
         {
-            Assert.True(scene.App.AccessibilityOf(scene.Box).States.HasFlag(SemanticsStates.Required));
+            Assert.Equal(SemanticsStates.None, scene.App.AccessibilityOf(scene.Box).States);
         }
 
         await using (Scene scene = await Scene.StartAsync(SelectionMode.None, focusFirst: false))

@@ -1897,7 +1897,7 @@ Rejected:
 ## 日付と時刻の部品（行 B12）
 
 Decision（Grill の 13 巡目、Issue #931）:
-  値の型は、日付が `DateOnly`、時刻が `TimeOnly`、日付と時刻の欄が `Kind` の `Unspecified` な `DateTime`（壁時計の時刻）、範囲が `DateRange`（両端を含む）である。月の格子は常に 6 週を出す。Calendar は月・年・10 年の 3 つの表示と、1 日・範囲・飛び飛びの複数の日・なしの選択のモードを持つ。格子の矢印はフォーカスだけを動かし、a11y は役 Grid・Row・GridCell・ColumnHeader で出す。DatePicker と TimePicker はポップアップの中の回る列にし、書式は行 LC2 のスケルトンで書く。打った日付は Enter とフォーカスが離れた時に解析し、解けない日・範囲の外の日・使えない日を Invalid にする。
+  値の型は、日付が `DateOnly`、時刻が `TimeOnly`、日付と時刻の欄が `Kind` の `Unspecified` な `DateTime`（壁時計の時刻）、範囲が `DateRange`（両端を含む）である。月の格子は常に 6 週を出す。Calendar は月・年・10 年の 3 つの表示と、1 日・範囲・飛び飛びの複数の日・なしの選択のモードを持つ。格子の矢印はフォーカスだけを動かし、a11y は役 Grid・GridCell・ColumnHeader で出す（週の行の役 Row は、下の Issue #1459 の決定で外した）。DatePicker と TimePicker はポップアップの中の回る列にし、書式は行 LC2 のスケルトンで書く。打った日付は Enter とフォーカスが離れた時に解析し、解けない日・範囲の外の日・使えない日を Invalid にする。
 
 Decision（行 B12 の Grill の 1 巡目、Issue #1002）:
   Calendar は選択のモードごとの関数の組（`Calendar(Signal<DateOnly?>)`・`Calendar(Signal<DateRange?>)`・`Calendar(Signal<IReadOnlySet<DateOnly>>)`・`Calendar()`）にする。CalendarDatePicker を開くと格子にフォーカスを移し、Esc で欄に戻す。最小と最大の既定は今日の ±100 年で、使えない日は述語で受ける。誤りは 4 つの種類の列挙で出し、範囲の外の文は読んだ日を 4 桁の年で入れる。暦はグレゴリオ暦だけにする（設計書 §13.1「日付と時刻の組」）。
@@ -1951,6 +1951,15 @@ Rejected:
   - カレンダーで始まりの日を押して終わりを待つ間も、終わりの欄に始まりの日を出す（始まりだけを打って開いた道と見え方が違い、Flutter 3.47.8 は始まりを押すと終わりを null にする、`material/date_picker.dart` 2087〜2100 行目。2026-12-13 にオーナーが「待つ間は空、閉じたら書く」に決めた、[Issue #1002 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1002#issuecomment-7668805612)）
   - 終わりを待つ間も、Esc で閉じた後も、終わりの欄を空にする（値は `DateRange(d, d)` なのに欄が空になり、次にフォーカスが出た時の読みで終わりの欄が Invalid になる。同じ決定）
   - Fluent の Calendar で、選んだ日を押した時に押した見た目（`colorBrandBackgroundInvertedPressed`）を出す（選んだ日の押下も働くので受けたことは見えるが、Fluent v9 は選んだ日の `:hover`・hover の印・pressed の印を `colorBrandBackgroundInvertedSelected` のままにする、fluentui `1f59fc2` の `useCalendarDayGridStyles.styles.ts` 119〜126 行目。2026-12-13 にオーナーが (a) の「Fluent v9 に合わせる」に決めた、[PR #1359 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1359#issuecomment-7669518637)）
+
+Decision（Issue #1459 の問い 1。オーナーが推奨の (a) を選んだ。https://github.com/YUKIKEDA/XylemUI/issues/1459#issuecomment-7870379305 ）:
+  月・年・10 年の 3 つの格子で、行を a11y の木に出さない（役 None）。見出しとセルは格子の直下に並ぶ（設計書 §13.1「Calendar」の a11y）。
+
+Reason:
+  名前の無い役 Row は UIA の名前の無い DataItem になり、NVDA が週を移るたびに読んだ。WinUI 3f2cbed9・Flutter 3.47.8・Avalonia 12.1.4 のカレンダーはどれも行の節を持たない。同梱の AccessKit には Grid・GridItem・Table のパターンが無く、行を外しても UIA に出ている位置の情報は減らない。
+
+Rejected:
+  - 週の行に名前（週の番号や「n 週目」）を付けて Row のまま出す（比べ先に例が無く、週を移るたびに日の前に行の名前が読まれる。同じ決定の案 (b)）
 
 ---
 
@@ -3576,3 +3585,15 @@ Reason:
 Rejected:
   - 列のメニューのモードだけで幅を変える（2 巡目の 6 の形。上流の WinUI にある近道を持たない。問い 10）
   - Shift の版を置かない（広い列を変えるのに、同じキーを何度も押すことになる。WinUI は 4 倍の版を持つ。問い 12）
+
+## 選択の入れ物の必須（Issue #1447）
+
+Decision（2026-12-19 にオーナーが推奨の A を選んで決定。記録は [Issue #1447 のコメント 7867190879](https://github.com/YUKIKEDA/XylemUI/issues/1447#issuecomment-7867190879)）:
+  タブの帯（Tabs と Stepper の帯）と、`SelectionRequired` の ListBox は、a11y に `SemanticsStates.Required` を付けない。`Required` は欄の必須（UIA の IsRequiredForForm）だけに使う。UIA の IsSelectionRequired は当面 false になり、それを別の値として持たせる提案を AccessKit に出すことを行 AX2 に加える。部品が選んだ項目を外さない動き（Tabs の選び直し、`SelectionRequired`）は変えない（設計書 §4.4.1 の UIA の試験の項、§13.1 の a11y の表）。
+
+Reason:
+  AccessKit の Windows の adapter は、1 つの `is_required` を IsRequiredForForm（`adapters/windows/src/node.rs` 1323 行目）と IsSelectionRequired（同 1418 行目）の両方に出す（AccessKit の main の ce8164b で読んだ）。そのため帯にフォームの必須が付き、NVDA 2026.3.2 は Containers の 3 つの帯を「タブコントロール 必須」と読んだ。AT-SPI でも同じ値は STATE_REQUIRED になる（`adapters/atspi-common/src/node.rs` 323 行目）。Fluent v9 の TabList が付けるのは role と `aria-orientation` だけで（`react-tabs/library/src/components/TabList/useTabList.ts` 127〜128 行目）、この形と同じになる。WinUI の TabView は IsSelectionRequired を true にし（`controls/dev/TabView/TabViewAutomationPeer.cpp` 43〜46 行目）、IsRequiredForForm は既定の false である。AccessKit 0.23.2 では、この組を書けない。上の行 B4 の決定が「必須の設定を持たない」を退けた理由（必須かどうかを IsSelectionRequired に出せない）は、行 AX2 まで a11y では満たせないが、外せない選択の動きのために `SelectionRequired` は残す。
+
+Rejected:
+  - Windows で AccessKit の UIA の要素をすべて COM で包み、選択の入れ物の IsRequiredForForm だけを false に書き換える（WinUI と同じ値になるが、ナビゲーションが返す要素も包むので、UIA の呼び出しごとに中継が 1 段増え、包むオブジェクトの割り当ても出る。案 B）
+  - AccessKit が 2 つを分けるまで `Required` を付けたままにする（それまで支援技術の利用者が、どのタブの帯でも「必須」と誤って聞く。案 C）
