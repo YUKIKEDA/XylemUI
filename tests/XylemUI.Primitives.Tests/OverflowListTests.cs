@@ -177,6 +177,63 @@ public sealed class OverflowListTests
     }
 
     /// <summary>
+    /// The item the keys focus scrolls into view in a list shorter than its items (design §13.1, "「+N」の一覧"; §7, "見える所まで動かす
+    /// (K1b)").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The button, focused, and a closed overflow list 40 high that scrolls down, of five boxes 20 high that do not shrink.
+    ///
+    /// Steps:
+    /// - Enter; settle; read the list's offset down. End; settle; read the focused item and the offset. Home; settle; read both.
+    ///
+    /// Expected:
+    /// - The offset 0 when the list opens; the last item focused at the offset 60, which shows it at the list's bottom; the first
+    ///   item focused at the offset 0.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task OverflowList_Keys_ScrollTheFocusedItemIntoView()
+    {
+        var open = Signal.Create(false);
+        Element button = default;
+        Element list = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Column(
+                button = Box()
+                    .Width(40)
+                    .Height(30)
+                    .OverflowList(open, () =>
+                        list = Column(
+                                Box().Width(50).Height(20).MinHeight(20),
+                                Box().Width(50).Height(20).MinHeight(20),
+                                Box().Width(50).Height(20).MinHeight(20),
+                                Box().Width(50).Height(20).MinHeight(20),
+                                Box().Width(50).Height(20).MinHeight(20)
+                            )
+                            .Height(40)
+                            .Overflow(Overflow.Clip, Overflow.Scroll)
+                    )
+            )
+        );
+        _ = app.PumpAndSettle();
+        Assert.True(app.Focus(button));
+        var seen = new List<(int Item, float Offset)>();
+        void Step(Key key)
+        {
+            _ = app.Keyboard.Press(key);
+            _ = app.PumpAndSettle();
+            seen.Add((IndexOfFocused(app, app.FindByRole(SemanticsRole.ListItem)), app.Tree.ScrollOffsetOf(list.Node).Y));
+        }
+
+        Step(Key.Enter);
+        Step(Key.End);
+        Step(Key.Home);
+
+        Assert.Equal([(0, 0f), (4, 60f), (0, 0f)], seen);
+    }
+
+    /// <summary>
     /// A node of the list that is not an item and takes the focus, such as a theme's scroll bar, keeps the item the list's Tab stop,
     /// and the list's keys go on from it to the ancestors.
     /// </summary>

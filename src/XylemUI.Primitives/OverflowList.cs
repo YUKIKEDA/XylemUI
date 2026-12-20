@@ -17,7 +17,8 @@ public static partial class Primitive
     /// had the focus (<see cref="OverflowListActions"/>, <see cref="PrimitiveKeyBindings.OverflowListContext"/>). Assistive technology reads the
     /// button as a button that opens and closes, named by <see cref="OverflowListOptions.Name"/> or else by its content; the list's
     /// box as a dialog named "Overflow" in the window's language; the node <paramref name="items"/> makes as a list; and each of that
-    /// node's children it has when made, and has given no role of its own, as an item of the list. It has no look.
+    /// node's children it has when made, and has given no role of its own, as an item of the list. The items are found once, when
+    /// the list is made: a child added to the list later is no item, takes no place, and is not reached by the keys. It has no look.
     /// </summary>
     /// <param name="button">The node that becomes the button.</param>
     /// <param name="isOpen">Whether the list is open, written both ways.</param>
