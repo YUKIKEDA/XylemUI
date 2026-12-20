@@ -114,10 +114,7 @@ internal static class FluentInputsCost
                         return Column(_swatch, Column(rows).Gap(8)).Padding(20);
                     }
 
-                    Element made = Localization.Provide(
-                        Signal.Create(CldrLocales.En),
-                        () => FluentTheme.Current.Provide(theme, Form)
-                    );
+                    Element made = Localization.Provide(Signal.Create(CldrLocales.En), () => FluentTheme.Current.Provide(theme, Form));
                     _tree.AppendChild(_root, made.Node);
                 });
             }
