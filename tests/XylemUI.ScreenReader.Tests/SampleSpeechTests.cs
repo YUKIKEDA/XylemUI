@@ -727,4 +727,79 @@ public sealed class SampleSpeechTests
         log.AssertSaid(list, "残りの項目 ダイアログ");
         log.AssertSaid(closed, "さらに 3 人を表示 ボタン 折りたたみ");
     }
+
+    /// <summary>
+    /// Row B9's number boxes and password field (PR #1403's checklist) are read with their values, their problem, and the button
+    /// that shows the password, whose state Alt+F8 turns, and the password itself is never read.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/TextInput: the number box "Quantity" from 0 to 100 at 5, the number box "Ratio" in the percent format at 0.5, and
+    ///   the empty password field "Password".
+    ///
+    /// Steps:
+    /// - Tab to Quantity and press Up; read the two objects after it (NVDA+Shift+Right), and come back. Tab to Ratio and press Up.
+    /// - Shift+Tab to Quantity, Control+A, type 150, Tab to Ratio, and Shift+Tab back to Quantity.
+    /// - Tab twice to Password and type "pw"; read the object after it, press Alt+F8, and read it again; read the focus (NVDA+Tab).
+    ///
+    /// Expected:
+    /// - Quantity is a spin button at 5, and Up reads 6; the objects after it are the buttons "増加" and "減少", which Tab passes
+    ///   over to Ratio, a spin button at "50%" that Up reads "51%".
+    /// - Back on Quantity after 150, its problem "150 は範囲（0〜100）の外です。" is read.
+    /// - Password is a protected edit; what is typed in it is not read, before or after Alt+F8. Typing shows the toggle button
+    ///   "パスワードを表示", not pressed, and pressed after Alt+F8.
+    /// </remarks>
+    [Fact]
+    public void TextInput_WalkedWithTheKeys_ReadsTheValuesTheProblemAndTheRevealButton()
+    {
+        var keys = new KeySteps();
+        int quantity = keys.Add("tab");
+        int quantityUp = keys.Add("up");
+        int increase = keys.Add("nvda+shift+right");
+        int decrease = keys.Add("nvda+shift+right");
+        _ = keys.Add("nvda+shift+left", 2);
+        int ratio = keys.Add("tab");
+        int ratioUp = keys.Add("up");
+        _ = keys.Add("shift+tab");
+        _ = keys.Add("ctrl+a");
+        _ = keys.Add("1");
+        _ = keys.Add("5");
+        _ = keys.Add("0");
+        _ = keys.Add("tab");
+        int problem = keys.Add("shift+tab");
+        _ = keys.Add("tab");
+        int password = keys.Add("tab");
+        int p = keys.Add("p");
+        _ = keys.Add("w");
+        _ = keys.Add("wait:400");
+        int reveal = keys.Add("nvda+shift+right");
+        _ = keys.Add("nvda+shift+left");
+        _ = keys.Add("alt+f8");
+        _ = keys.Add("wait:400");
+        int revealed = keys.Add("nvda+shift+right");
+        _ = keys.Add("nvda+shift+left");
+        int focus = keys.Add("nvda+tab");
+
+        SpeechLog log = NvdaRun.Run("TextInput", keys.Text);
+
+        log.AssertSaid(quantity, "Quantity スピンボタン 5");
+        log.AssertSaid(quantityUp, "6");
+        log.AssertSaid(increase, "増加 ボタン");
+        log.AssertSaid(decrease, "減少 ボタン");
+        log.AssertSaid(ratio, "Ratio スピンボタン 50%");
+        log.AssertSaid(ratioUp, "51%");
+        log.AssertSaid(problem, "Quantity スピンボタン 無効な入力 150 150 は範囲（0〜100）の外です。");
+        log.AssertSaid(password, "Password エディット 保護");
+        log.AssertSaid(reveal, "パスワードを表示 トグルボタン 押されていません");
+        for (int step = p; step <= focus; step++)
+        {
+            if (log[step].Any(said => said is "p" or "w" || said.Contains("pw", StringComparison.Ordinal)))
+            {
+                log.Fail($"NVDA read the password after step {step}.");
+            }
+        }
+
+        log.AssertSaid(revealed, "パスワードを表示 トグルボタン 押されています");
+        log.AssertSaid(focus, "Password エディット 保護");
+    }
 }
