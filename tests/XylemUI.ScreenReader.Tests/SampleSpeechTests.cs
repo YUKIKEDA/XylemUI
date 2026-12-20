@@ -23,8 +23,9 @@ public sealed class SampleSpeechTests
     /// Expected:
     /// - Wrap is a toggle button that is off, Wi-Fi one that is on; More and Erase are buttons, Help a link, Sort a collapsed button
     ///   with a menu.
-    /// - Save and Bold are collapsed buttons with a menu; Alt+Down moves into their menu (Save as, Strong) and Escape comes back
-    ///   collapsed; Bold's toggle part is off, and on after Space.
+    /// - Save is a collapsed button with a menu, Bold a toggle button that is off, collapsed, with a menu; Alt+Down moves into
+    ///   their menu (Save as, Strong) and Escape comes back collapsed;
+    ///   Bold's toggle part is off, and on after Space.
     /// - Day, Week, Month are radio buttons with Week checked, and Right moves the check to Month; Left, Center, Right are toggle
     ///   buttons in a tool bar, Right pressed.
     /// </remarks>
@@ -72,7 +73,7 @@ public sealed class SampleSpeechTests
         log.AssertSaid(help, "Help リンク");
         log.AssertSaid(sort, "Sort ボタン 折りたたみ メニューを表示");
         log.AssertSaid(save, "Save ボタン 折りたたみ メニューを表示");
-        log.AssertSaid(bold, "Bold ボタン 折りたたみ メニューを表示");
+        log.AssertSaid(bold, "Bold トグルボタン 押されていません 折りたたみ メニューを表示");
         log.AssertSaid(week, "Week ラジオボタン チェック");
         log.AssertSaid(left, "ツールバー");
         log.AssertSaid(left, "Left トグルボタン 押されていません");
@@ -80,7 +81,7 @@ public sealed class SampleSpeechTests
         log.AssertSaid(right, "Right トグルボタン 押されています");
         log.AssertSaid(month, "Month ラジオボタン チェック");
         log.AssertSaid(strong, "Strong ボタン");
-        log.AssertSaid(boldClosed, "Bold ボタン 折りたたみ メニューを表示");
+        log.AssertSaid(boldClosed, "Bold トグルボタン 押されていません 折りたたみ メニューを表示");
         log.AssertSaid(boldOff, "Bold トグルボタン 押されていません");
         log.AssertSaid(boldOn, "Bold トグルボタン 押されています");
         log.AssertSaid(saveAs, "Save as ボタン");

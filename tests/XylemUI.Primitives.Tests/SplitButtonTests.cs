@@ -383,6 +383,102 @@ public sealed class SplitButtonTests
     }
 
     /// <summary>
+    /// The toggle split button's node that takes the focus carries the toggle state and follows the value, so that a screen reader
+    /// reads its change (design §13.1, "The a11y of SplitButton and ToggleSplitButton"; WinUI's ToggleSplitButtonAutomationPeer, Issue
+    /// #1450), and assistive technology's Toggle on that node turns the value once; the keys and a press on the primary part turn it
+    /// once too.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A toggle split button at false, focused, with a padding of 4 around its parts, so that (2, 15) is on the button and on
+    ///   neither part.
+    ///
+    /// Steps:
+    /// - Read the button's accessibility states. Press Space; read. Click the button itself from assistive technology (a click with
+    ///   no count on its node); read. Click (50, 15); read. Click (2, 15); read. Click the primary part from assistive technology;
+    ///   read. Write true to the value; read. Press F4; read.
+    ///
+    /// Expected:
+    /// - The value and the button's states: false, checkable and clickable; true, checked; false, checkable; true, checked; true,
+    ///   checked (the pointer's click on the button's own box turns nothing); false, checkable; true, checked; true, checked and
+    ///   expanded. The button is clickable and expandable throughout.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task ToggleSplitButton_FocusedButton_CarriesTheToggleStateAndTakesToggle()
+    {
+        await using Scene scene = await Scene.StartAsync(toggle: true, padding: 4);
+        HeadlessApp app = scene.App;
+        Assert.True(app.Focus(scene.Button));
+        _ = app.AccessibilityOf(scene.Button);
+        var seen = new List<string>();
+        void Read()
+        {
+            _ = app.PumpAndSettle();
+            seen.Add($"{scene.IsChecked.Peek()} {StatesOf(app, scene.Button.Node)}");
+        }
+
+        Read();
+        _ = app.Keyboard.Press(Key.Space);
+        Read();
+        app.Input.ClickFromKey(scene.Button.Node, app.Time.Elapsed);
+        Read();
+        app.Pointer.Click(50, 15);
+        Read();
+        app.Pointer.Click(2, 15);
+        Read();
+        app.Input.ClickFromKey(scene.Primary, app.Time.Elapsed);
+        Read();
+        scene.IsChecked.Set(true);
+        Read();
+        _ = app.Keyboard.Press(Key.F4);
+        Read();
+
+        Assert.Equal(
+            [
+                "False checkable clickable expandable",
+                "True checked clickable expandable",
+                "False checkable clickable expandable",
+                "True checked clickable expandable",
+                "True checked clickable expandable",
+                "False checkable clickable expandable",
+                "True checked clickable expandable",
+                "True checked clickable expanded",
+            ],
+            seen
+        );
+    }
+
+    /// <summary>
+    /// A split button's node that takes the focus is neither checkable nor clickable: only the toggle split button's carries a toggle
+    /// state (design §13.1, "The a11y of SplitButton and ToggleSplitButton").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A split button, closed.
+    ///
+    /// Steps:
+    /// - Read the button's accessibility states; click the button itself from assistive technology; read them and the primary part's
+    ///   runs.
+    ///
+    /// Expected:
+    /// - Expandable, not checkable, not clickable, both times; no run.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task SplitButton_FocusedButton_CarriesNoToggleState()
+    {
+        await using Scene scene = await Scene.StartAsync(toggle: false);
+        HeadlessApp app = scene.App;
+        _ = app.AccessibilityOf(scene.Button);
+        string before = StatesOf(app, scene.Button.Node);
+        app.Input.ClickFromKey(scene.Button.Node, app.Time.Elapsed);
+        _ = app.PumpAndSettle();
+
+        Assert.Equal(("none expandable", "none expandable", 0), (before, StatesOf(app, scene.Button.Node), scene.Runs));
+    }
+
+    /// <summary>
     /// The split buttons refuse null arguments (design §13.1, question 24).
     /// </summary>
     /// <remarks>
@@ -486,6 +582,23 @@ public sealed class SplitButtonTests
 
     private static bool Checked(HeadlessApp app, NodeHandle node) => (app.Tree.Nodes.GetRef(node).Pseudo & PseudoState.Checked) != 0;
 
+    // A node's toggle, click, and expand states in the accessibility tree: "checked", "checkable", or "none"; then "clickable" when
+    // it is; then "expanded", "expandable", or nothing.
+    private static string StatesOf(HeadlessApp app, NodeHandle node)
+    {
+        AccessibilityStates s = app.Tree.Accessibility.Find(node)!.States;
+        string toggle =
+            (s & AccessibilityStates.Checked) != 0 ? "checked"
+            : (s & AccessibilityStates.Checkable) != 0 ? "checkable"
+            : "none";
+        string click = (s & AccessibilityStates.Clickable) != 0 ? " clickable" : string.Empty;
+        string expand =
+            (s & AccessibilityStates.Expanded) != 0 ? " expanded"
+            : (s & AccessibilityStates.Expandable) != 0 ? " expandable"
+            : string.Empty;
+        return toggle + click + expand;
+    }
+
     private sealed class Scene : IAsyncDisposable
     {
         private NodeHandle _first;
@@ -507,7 +620,7 @@ public sealed class SplitButtonTests
 
         public int Runs { get; private set; }
 
-        public static async Task<Scene> StartAsync(bool toggle, PopupOptions? options = null)
+        public static async Task<Scene> StartAsync(bool toggle, PopupOptions? options = null, float padding = 0)
         {
             var scene = new Scene();
             scene.App = await HeadlessApp.StartAsync(() =>
@@ -517,6 +630,7 @@ public sealed class SplitButtonTests
                 Element button = toggle
                     ? ToggleSplitButton(content, scene.IsChecked, scene.IsOpen, scene.Popup, options, arrow)
                     : SplitButton(content, () => scene.Runs++, scene.IsOpen, scene.Popup, options, arrow);
+                button = padding > 0 ? button.Padding(padding) : button;
                 scene.Button = button;
                 scene.After = Box().Width(50).Height(20).Focusable();
                 return Column(Row(button), scene.After);
