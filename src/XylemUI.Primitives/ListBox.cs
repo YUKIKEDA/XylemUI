@@ -278,9 +278,10 @@ public static partial class Primitive
 
         protected SelectionMode Mode => _mode;
 
-        protected UiTree Tree => _tree;
+        // The tree and the rows' list state, which a table's columns read too (TableGrid).
+        public UiTree Tree => _tree;
 
-        protected VirtualListState List => _list;
+        public VirtualListState List => _list;
 
         // The items the list read last.
         protected IReadOnlyList<T> ItemsRead => _items;
