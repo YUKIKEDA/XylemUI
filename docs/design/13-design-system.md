@@ -1390,7 +1390,7 @@ public static Element Viewbox(Element content, ImageFit fit = ImageFit.Contain);
   6. Primitives: SplitView
   7. Theme.Fluent: 全部の部品の見た目と golden、Narrator での実機の確認。2026-12-13 にオーナーが 2 つの PR に分けた（[Issue #1089 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1089#issuecomment-7668457130)）
      - 7a: Tabs の帯の 2 つの形（下線の形と文書のタブ）、Stepper、区切りの見た目と golden
-     - 7b: Expander、Accordion、GroupBox の見た目と golden、測ること 8・9、Narrator での実機の確認。行を閉じる
+     - 7b: Expander、Accordion、GroupBox の見た目と golden、測ること 8・9、Narrator での実機の確認。行を閉じる。7b（PR #1398）はマージされ、行は閉じた。Narrator での実機の確認は、オーナーの指示（[PR #1424 のコメント 7865865367](https://github.com/YUKIKEDA/XylemUI/pull/1424#issuecomment-7865865367)）で、NVDA のテスト `tests/XylemUI.ScreenReader.Tests` の `Containers_WalkedWithTheKeys_ReadsTheRolesStatesAndPositions` が #1398 のチェックリストを確かめる形に替わった（Issue #1444）。UIA で見つかった 3 つの不具合は PR #1401 で直した
   - 1・2・5・6 は互いにファイルが重ならないので、別々の worktree で並べて進める。3 と 4 は 2 の後、5 は行 L14 の後である
   - 行 LC4 は済んでいるので、文言を持つ PR は待たない（2 巡目の前提の事実）
 
@@ -2347,7 +2347,7 @@ public static class PrimitiveKeyBindings { public const string PageStackContext 
   1. Primitives: PageStack、`PageStackOptions`（動き）、フォーカス、戻るキーのキーマップの行と XButton1（問 1〜4・9〜12）
   2. Primitives: `GuardBack`（問 7・13）
   3. Primitives: BackButton、`PageStackLink`、文言（問 5・6・14・15）。行 LC4 の辞書に `backButtonTooltip` を足す
-  4. Theme.Fluent: 戻るボタンの見た目、動きの値、golden、Narrator での実機の確認
+  4. Theme.Fluent: 戻るボタンの見た目、動きの値、golden、Narrator での実機の確認（見本 `samples/PageStack` で、2026-12-19 にオーナーが確かめて合格した。[Issue #1325 のコメント 7862604779](https://github.com/YUKIKEDA/XylemUI/issues/1325#issuecomment-7862604779)。そのとき見えたツールチップの見た目は PR #1438 で、進んだ直後にフォーカスが窓に置かれる件は PR #1436 で直した）
   5. Primitives と Theme.Fluent: 戻る時の入りの遅れ（`PageStackOptions.PopDelay`）と、WinUI の 150 ms の出る動きと待ちを写す値（設計の PR #1409 の問い 5 で足した。上の「Fluent の見た目と動き」）。4 つ目の PR（#1415）のレビューの任意の指摘 O1〜O3（この分け方、描いた位置での動きの確かめ、既定の経路の戻るボタンのテスト、Desktop.Tests でのツールチップの文字の確かめ）
 - **範囲の外:** NavigationView そのものは行 B5。右から左での矢印の向きと Alt+→ の入れ替えは行 P03b
 
