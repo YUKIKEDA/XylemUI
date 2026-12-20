@@ -740,8 +740,9 @@ public sealed class SampleSpeechTests
     /// - Tab to the header and Tab to the rows; Down three times.
     ///
     /// Expected:
-    /// - The header is read by its column header Name; the rows are read as notes.txt、Text、4 KB, photo.png、Image、2 MB,
-    ///   Reports、Folder, and song.mp3、Audio、5 MB.
+    /// - Tab into the header reads the table, the header row as a data item with no name, and the column header Name as a data
+    ///   item (AccessKit gives UIA's DataItem to both roles); the rows are read as data items named notes.txt、Text、4 KB,
+    ///   photo.png、Image、2 MB, Reports、Folder, and song.mp3、Audio、5 MB, 1 to 4 of 4.
     /// </remarks>
     [Fact]
     public void Table_MovingAmongTheRows_ReadsEachRowByItsCells()
@@ -755,10 +756,12 @@ public sealed class SampleSpeechTests
 
         SpeechLog log = NvdaRun.Run("Table", keys.Text);
 
-        log.AssertSaid(header, "Name 列見出し");
-        log.AssertSaid(notes, "notes.txt、Text、4 KB データ項目");
-        log.AssertSaid(photo, "photo.png、Image、2 MB データ項目");
-        log.AssertSaid(reports, "Reports、Folder データ項目");
-        log.AssertSaid(song, "song.mp3、Audio、5 MB データ項目");
+        log.AssertSaid(header, "テーブル");
+        log.AssertSaid(header, "データ項目");
+        log.AssertSaid(header, "Name データ項目");
+        log.AssertSaid(notes, "notes.txt、Text、4 KB データ項目 1の4");
+        log.AssertSaid(photo, "photo.png、Image、2 MB データ項目 2の4");
+        log.AssertSaid(reports, "Reports、Folder データ項目 3の4");
+        log.AssertSaid(song, "song.mp3、Audio、5 MB データ項目 4の4");
     }
 }
