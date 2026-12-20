@@ -1,5 +1,3 @@
-using System.Globalization;
-
 namespace XylemUI.ScreenReader.Tests;
 
 /// <summary>
@@ -754,7 +752,6 @@ public sealed class SampleSpeechTests
     [Fact]
     public void Calendar_WalkedWithTheKeys_ReadsTheDaysWithoutTheRows()
     {
-        var ja = CultureInfo.GetCultureInfo("ja-JP");
         DateOnly today = DateOnly.FromDateTime(DateTime.Now);
         DateOnly week = today.AddDays(7);
         int decade = week.Year / 10 * 10;
@@ -770,8 +767,8 @@ public sealed class SampleSpeechTests
         SpeechLog log = NvdaRun.Run("Calendar", keys.Text);
 
         log.AssertSaid(grid, $"{today.Year}年{today.Month}月 データグリッド");
-        log.AssertSaid(grid, $"{today.Day}日、{today.ToString("yyyy年M月d日dddd", ja)}、今日 データ項目");
-        log.AssertSaid(down, $"{week.Day}日、{week.ToString("yyyy年M月d日dddd", ja)} データ項目");
+        log.AssertSaid(grid, $"{today.Day}日、{JapaneseDate(today)}、今日 データ項目");
+        log.AssertSaid(down, $"{week.Day}日、{JapaneseDate(week)} データ項目");
         log.AssertSaid(year, $"{week.Year}年 データグリッド");
         log.AssertSaid(year, $"{week.Year}年{week.Month}月 データ項目");
         log.AssertSaid(decades, $"{decade}年～{decade + 9}年");
@@ -781,4 +778,9 @@ public sealed class SampleSpeechTests
             log.AssertNotSaidAlone(step, "データ項目");
         }
     }
+
+    // The test project runs in globalization-invariant mode, which has no ja-JP culture: the long date is CLDR's ja pattern
+    // "y年M月d日EEEE", written out here.
+    private static string JapaneseDate(DateOnly date) =>
+        $"{date.Year}年{date.Month}月{date.Day}日{"日月火水木金土"[(int)date.DayOfWeek]}曜日";
 }
