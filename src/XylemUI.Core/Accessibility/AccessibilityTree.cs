@@ -37,6 +37,9 @@ internal sealed class AccessibilityTree(UiTree tree)
     private readonly HashSet<NodeHandle> _marked = [];
     private readonly HashSet<NodeHandle> _markedChildren = [];
     private readonly HashSet<NodeHandle> _markedSelf = [];
+
+    // The nodes of the UI tree whose node the next update makes under a new id (Renew).
+    private readonly List<NodeHandle> _renewed = [];
     private readonly List<AccessibilityNode> _work = [];
 
     // The parts of their children that the nodes of the work take again (row Q23): each a node of the UI tree, listed from the last
@@ -151,9 +154,9 @@ internal sealed class AccessibilityTree(UiTree tree)
     internal int ChildrenScratchTaken => _children.Top;
 
     /// <summary>
-    /// Gets the number of nodes of the UI tree marked since the last update, for the tests.
+    /// Gets the number of nodes of the UI tree marked or asked to be made again (Renew) since the last update, for the tests.
     /// </summary>
-    internal int MarkedCount => _marked.Count + _markedChildren.Count + _markedSelf.Count;
+    internal int MarkedCount => _marked.Count + _markedChildren.Count + _markedSelf.Count + _renewed.Count;
 
     /// <summary>
     /// Gets the number of times the map of the targets below each ancestor was made, for the tests.
@@ -449,6 +452,20 @@ internal sealed class AccessibilityTree(UiTree tree)
     }
 
     /// <summary>
+    /// Asks that the next update make a node's node again under a new id, with its subtree, in the same place among its parent's
+    /// children: the node stands for another thing now, as a calendar's cell that shows another day (design §4.4.1, "How it changes").
+    /// Assistive technology then reads the change as a node that went away and another that came, not as a rename of the one it
+    /// knows. A node with no node of its own, or one in a list that nests its rows, keeps its node. Its callers ask only once the tree
+    /// is made.
+    /// </summary>
+    /// <param name="node">The node.</param>
+    public void Renew(NodeHandle node)
+    {
+        _renewed.Add(node);
+        tree.NoteWork();
+    }
+
+    /// <summary>
     /// Notes that a node was put under a parent, once the tree is made: when the node is one that relations name, or holds one below
     /// it, the map of the targets below each ancestor is made again at its next use. Taking a node out needs nothing: the map then
     /// holds a target below a node it left, which only queues the target's holders for nothing, until the map is made again.
@@ -530,12 +547,13 @@ internal sealed class AccessibilityTree(UiTree tree)
             _ = _marked.Add(tree.Root);
         }
 
-        if (_marked.Count == 0 && _markedChildren.Count == 0 && _markedSelf.Count == 0)
+        if (_marked.Count == 0 && _markedChildren.Count == 0 && _markedSelf.Count == 0 && _renewed.Count == 0)
         {
             return;
         }
 
         _stamp++;
+        RenewNodes();
         foreach (NodeHandle node in _marked)
         {
             if (!tree.Nodes.IsAlive(node))
@@ -628,6 +646,38 @@ internal sealed class AccessibilityTree(UiTree tree)
         _parts.Clear();
         RefreshHolders();
         Send();
+    }
+
+    // Makes the nodes asked for by Renew again under new ids, each in its place among its parent's children, before the marks are
+    // read: a mark of the same node then finds the new node, which is written already, and the old one is not in the work. A node
+    // asked for twice is made once: the second time, the node found was made in this update.
+    private void RenewNodes()
+    {
+        foreach (NodeHandle handle in CollectionsMarshal.AsSpan(_renewed))
+        {
+            if (
+                !tree.Nodes.IsAlive(handle)
+                || !_nodes.TryGetValue(handle, out AccessibilityNode? old)
+                || old.InOutline
+                || old.Parent is not { } parent
+                || old.Stamp == _stamp
+            )
+            {
+                continue;
+            }
+
+            int at = IndexOf(parent.Children, old);
+            if (at < 0)
+            {
+                continue;
+            }
+
+            RemoveTree(old);
+            parent.Children[at] = Make(handle, parent);
+            Changed(parent);
+        }
+
+        _renewed.Clear();
     }
 
     // The nearest node of the tree at or above a node of the UI tree: the window's at the latest.
