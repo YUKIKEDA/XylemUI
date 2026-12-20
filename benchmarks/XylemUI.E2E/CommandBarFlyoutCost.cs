@@ -17,9 +17,10 @@ namespace XylemUI.E2E;
 //    focus left at the anchor), timed in three parts over 31 rounds: the change (the signal set, whose effect makes the popup and
 //    its content), the layout pass, and the rest of the frame, checked to build the popup's list alone; and the bytes of the frames
 //    of the motion after it, with their count.
-// 2. With the standard flyout open, the frames of a key, each timed whole (input and frame) over 31 frames, then their bytes over
-//    1,000 frames: Down (through the bar, "More", and the list, round the ends); Right and Left in turn (in the bar); and Enter on
-//    "More" (which closes and opens the list in turn, a layout of the list each time).
+// 2. With the standard flyout open, the frames of a key, each timed whole (input and frame) over 31 frames of each kind, then their
+//    bytes over 1,000 frames: Down (through the bar, "More", and the list, round the ends); Right and Left in turn (in the bar),
+//    timed apart; and Enter on "More" (which closes and opens the list in turn, a layout of the list each time), the closing and
+//    the opening frames timed apart.
 internal static class CommandBarFlyoutCost
 {
     private const int Samples = 31;
@@ -196,7 +197,7 @@ internal static class CommandBarFlyoutCost
             }
 
             _core.Frames.RunFrame();
-            WriteKey(report, "right_left_", static i => i % 2 == 0 ? Key.Right : Key.Left, () => true);
+            WriteKey(report, "right_left_", static i => i % 2 == 0 ? Key.Right : Key.Left, () => true, "right", "left");
             if (!_tree.Focus.Focus(more))
             {
                 throw new InvalidOperationException("The \"More\" button takes no focus.");
@@ -214,7 +215,9 @@ internal static class CommandBarFlyoutCost
                     bool turned = now != shown;
                     shown = now;
                     return turned;
-                }
+                },
+                "close",
+                "open"
             );
         }
 
@@ -225,9 +228,10 @@ internal static class CommandBarFlyoutCost
             _fonts.Dispose();
         }
 
-        // The frames of a key, each checked to move the focus (or, for "More", to pass the check): their median and greatest time
-        // over the samples, after 100 uncounted; then their bytes over 1,000 frames.
-        private void WriteKey(Report report, string prefix, Func<int, Key> key, Func<bool> changed)
+        // The frames of a key, each checked to move the focus (or, for "More", to pass the check), after 100 uncounted: with two
+        // names, the frames in turn are two kinds (an even count of frames before them, so the first name is the first kind), each
+        // timed over the samples; with one, all are; their median and greatest time; then their bytes over 1,000 frames.
+        private void WriteKey(Report report, string prefix, Func<int, Key> key, Func<bool> changed, params string[] kinds)
         {
             int n = 0;
             for (int i = 0; i < 100; i++)
@@ -235,12 +239,18 @@ internal static class CommandBarFlyoutCost
                 Press(key(n++), changed);
             }
 
-            var times = new double[Samples];
-            for (int i = 0; i < Samples; i++)
+            int count = Math.Max(1, kinds.Length);
+            var times = new double[count][];
+            for (int k = 0; k < count; k++)
+            {
+                times[k] = new double[Samples];
+            }
+
+            for (int i = 0; i < Samples * count; i++)
             {
                 long start = Stopwatch.GetTimestamp();
                 Press(key(n++), changed);
-                times[i] = Stopwatch.GetElapsedTime(start).TotalMicroseconds;
+                times[i % count][i / count] = Stopwatch.GetElapsedTime(start).TotalMicroseconds;
             }
 
             long before = GC.GetAllocatedBytesForCurrentThread();
@@ -250,8 +260,13 @@ internal static class CommandBarFlyoutCost
             }
 
             long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
-            report.Number(prefix + "frame_us_p50", Median(times));
-            report.Number(prefix + "frame_us_max", times.Max());
+            for (int k = 0; k < count; k++)
+            {
+                string name = kinds.Length == 0 ? prefix : prefix + kinds[k] + "_";
+                report.Number(name + "frame_us_p50", Median(times[k]));
+                report.Number(name + "frame_us_max", times[k].Max());
+            }
+
             report.Number(prefix + "bytes_per_frame", (double)bytes / Frames);
         }
 
