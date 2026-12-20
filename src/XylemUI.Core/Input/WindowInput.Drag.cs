@@ -38,7 +38,8 @@ internal sealed partial class WindowInput
                 continue;
             }
 
-            if (!_tree.Nodes.IsAlive(drag.Container))
+            // A move by index after the fling started ends it (ScrollState.IndexMoves).
+            if (!_tree.Nodes.IsAlive(drag.Container) || (_tree.ScrollStateOf(drag.Container) is { } moved && moved.IndexMoves != drag.IndexMoves))
             {
                 Release(drag);
                 continue;
@@ -409,6 +410,7 @@ internal sealed partial class WindowInput
         drag.SnapVelocity = new Vector2(drag.FlingX ? velocity.X : 0, drag.FlingY ? velocity.Y : 0);
         drag.Flinging = true;
         drag.Started = false;
+        drag.IndexMoves = _tree.ScrollStateOf(drag.Container)?.IndexMoves ?? 0;
         return true;
     }
 
@@ -477,6 +479,7 @@ internal sealed partial class WindowInput
         drag.Snapping = false;
         drag.Flinging = true;
         drag.Started = false;
+        drag.IndexMoves = _tree.ScrollStateOf(drag.Container)?.IndexMoves ?? 0;
         return true;
     }
 
@@ -536,6 +539,9 @@ internal sealed partial class WindowInput
         public int Active;
         public bool Flinging;
         public bool Started;
+
+        // The container's count of moves by index when the fling started (ScrollState.IndexMoves).
+        public uint IndexMoves;
         public TimeSpan Start;
         public bool FlingX;
         public bool FlingY;

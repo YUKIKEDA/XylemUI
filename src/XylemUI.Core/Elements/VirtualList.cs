@@ -59,6 +59,13 @@ public sealed record VirtualOptions
     internal int ViewportRows { get; init; }
 
     /// <summary>
+    /// Gets or initializes a value indicating whether every row takes the box's content box's length along the axis, as a page of
+    /// a FlipView does (design §13.1, "FlipView"): the rows follow the box's length when it changes, are not measured, and until a
+    /// layout gave the length the list makes the anchor's row alone. It takes the place of <see cref="FixedExtent"/>.
+    /// </summary>
+    internal bool FillsViewport { get; init; }
+
+    /// <summary>
     /// Gets the length of every row along the axis that scrolls, margins included, when the rows all have one: the rows are given
     /// it and are not measured, and a position is found by a division. With <see langword="null"/>, the default, each row takes its
     /// content's length, which is measured.

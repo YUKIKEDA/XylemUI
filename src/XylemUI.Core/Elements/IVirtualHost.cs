@@ -56,12 +56,14 @@ internal interface IVirtualHost : IVirtualizedFocusHost
     void Measured(int index, float extent);
 
     /// <summary>
-    /// Begins a layout of the box: the gap between rows and the padding before and after them, resolved for this layout.
+    /// Begins a layout of the box: the gap between rows, the padding before and after them, and the content box's length along the
+    /// axis, resolved for this layout.
     /// </summary>
     /// <param name="gap">The gap.</param>
     /// <param name="start">The padding and border before the first row.</param>
     /// <param name="end">The padding after the last row, which counts in the scroll range.</param>
-    void BeginLayout(float gap, float start, float end);
+    /// <param name="content">The content box's length along the axis, or NaN when this layout does not know it.</param>
+    void BeginLayout(float gap, float start, float end, float content);
 
     /// <summary>
     /// Returns the position of a row's start along the axis that scrolls, from the start of the content: the lengths of the rows

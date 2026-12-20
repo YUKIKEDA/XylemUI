@@ -165,7 +165,7 @@ internal sealed class LoopBlock : IVirtualHost
     }
 
     /// <inheritdoc/>
-    public void BeginLayout(float gap, float start, float end)
+    public void BeginLayout(float gap, float start, float end, float content)
     {
         _gap = gap;
         _paddingStart = start;
@@ -338,6 +338,8 @@ internal sealed class LoopBlock : IVirtualHost
         {
             throw new ArgumentOutOfRangeException(nameof(index), index, "The index is an index of the list's positions.");
         }
+
+        _state.Scroll.NoteIndexMove();
 
         // Before the rows' length and the box's are known, the move waits for them.
         if (Stride <= 0 || (_viewportRows > 0 && !_sized) || !_tree.Nodes.IsAlive(_box) || !_tree.Nodes.GetRef(_box).Layout.WasLaidOut)

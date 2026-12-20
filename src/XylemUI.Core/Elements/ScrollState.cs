@@ -41,6 +41,19 @@ public sealed class ScrollState : IScrollable
     internal float RowsStartX { get; set; }
 
     /// <summary>
+    /// Gets how many moves by index a virtualized list in the container made (<see cref="VirtualListState.ScrollToIndex"/>): a
+    /// fling or a snapping spring that started before the last of them stops at its next frame, as Flutter's <c>jumpTo</c> ends the
+    /// running activity (<c>scroll_position_with_single_context.dart</c> lines 197 to 206), so that a key or a button that moves by
+    /// index is not pulled back.
+    /// </summary>
+    internal uint IndexMoves { get; private set; }
+
+    /// <summary>
+    /// Counts a move by index (<see cref="IndexMoves"/>).
+    /// </summary>
+    internal void NoteIndexMove() => IndexMoves++;
+
+    /// <summary>
     /// Occurs after an input or the app moved the position, with what moved it (design §13.1, "The scroll group"); a scroll bar that
     /// hides shows itself on it. It is not raised when the position did not change, nor when a layout kept the position in a range
     /// that shrank. Raising it allocates nothing.
