@@ -25,6 +25,7 @@ namespace XylemUI.ScreenReader.Tests;
 internal sealed partial class SpeechLog
 {
     private readonly string _sample;
+    private readonly string _locale;
     private readonly string[] _steps;
     private readonly List<string>[] _speech;
 
@@ -38,9 +39,10 @@ internal sealed partial class SpeechLog
     // Whether the last event that NVDA logged was the sample's; null before the first.
     private bool? _sampleEvent;
 
-    private SpeechLog(string sample, string[] steps, string kept, int process, int reader)
+    private SpeechLog(string sample, string locale, string[] steps, string kept, int process, int reader)
     {
         _sample = sample;
+        _locale = locale;
         _steps = steps;
         _kept = kept;
         _process = process;
@@ -59,6 +61,32 @@ internal sealed partial class SpeechLog
     /// </summary>
     /// <param name="step">The step's number, from 1; 0 for the start.</param>
     public IReadOnlyList<string> this[int step] => _speech[step];
+
+    /// <summary>
+    /// Returns the text in the run's locale: NVDA's own words and the framework's are Japanese in a run in <c>ja</c> and English in
+    /// a run in <c>en</c>, around the sample's names, which are English in both.
+    /// </summary>
+    /// <param name="ja">The text in a run in <c>ja</c>.</param>
+    /// <param name="en">The text in a run in <c>en</c>.</param>
+    /// <returns>The text of the run's locale.</returns>
+    public string InLocale(string ja, string en) => _locale == "ja" ? ja : en;
+
+    /// <summary>
+    /// Fails unless NVDA spoke the utterance of the run's locale, whole, after the step.
+    /// </summary>
+    /// <param name="step">The step's number, from 1; 0 for the start.</param>
+    /// <param name="ja">The utterance in a run in <c>ja</c>.</param>
+    /// <param name="en">The utterance in a run in <c>en</c>.</param>
+    public void AssertSaid(int step, string ja, string en) => AssertSaid(step, InLocale(ja, en));
+
+    /// <summary>
+    /// Fails unless NVDA spoke the utterance of the run's locale, whole, after one of the steps from the first to the last.
+    /// </summary>
+    /// <param name="first">The first step's number.</param>
+    /// <param name="last">The last step's number.</param>
+    /// <param name="ja">The utterance in a run in <c>ja</c>.</param>
+    /// <param name="en">The utterance in a run in <c>en</c>.</param>
+    public void AssertSaid(int first, int last, string ja, string en) => AssertSaid(first, last, InLocale(ja, en));
 
     /// <summary>
     /// Fails unless NVDA spoke the utterance, whole, after the step.
@@ -139,7 +167,7 @@ internal sealed partial class SpeechLog
     public override string ToString()
     {
         var text = new StringBuilder();
-        _ = text.Append(CultureInfo.InvariantCulture, $"NVDA's speech (the sample's lines of its log: {_kept}):\n");
+        _ = text.Append(CultureInfo.InvariantCulture, $"NVDA's speech in {_locale} (the sample's lines of its log: {_kept}):\n");
         for (int i = 0; i < _speech.Length; i++)
         {
             int others = _speech[i].Count - _shown[i].Count;
@@ -157,6 +185,7 @@ internal sealed partial class SpeechLog
     /// Reads the speech entries of NVDA's log and gives each to the step whose mark came last before it.
     /// </summary>
     /// <param name="sample">The sample's name.</param>
+    /// <param name="locale">The run's locale, <c>ja</c> or <c>en</c>.</param>
     /// <param name="steps">The steps.</param>
     /// <param name="log">NVDA's log.</param>
     /// <param name="kept">Where <see cref="Fail"/> writes the lines of the log that belong to the sample.</param>
@@ -169,6 +198,7 @@ internal sealed partial class SpeechLog
     /// <returns>The speech, by step.</returns>
     public static SpeechLog Read(
         string sample,
+        string locale,
         string[] steps,
         string log,
         string kept,
@@ -177,7 +207,7 @@ internal sealed partial class SpeechLog
         int reader
     )
     {
-        var read = new SpeechLog(sample, steps, kept, process, reader);
+        var read = new SpeechLog(sample, locale, steps, kept, process, reader);
         if (marks.Count == 0 || !File.Exists(log))
         {
             return read;

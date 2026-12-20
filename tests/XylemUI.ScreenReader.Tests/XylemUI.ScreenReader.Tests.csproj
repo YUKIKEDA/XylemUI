@@ -24,7 +24,7 @@
     <ProjectReference Include="..\..\samples\TextInput\TextInput.csproj" ReferenceOutputAssembly="false" Private="false" />
   </ItemGroup>
   <ItemGroup>
-    <!-- NVDA's settings for a run: Japanese, the silent synthesizer, no dialog, no update check (NvdaRun). -->
+    <!-- NVDA's settings for a run: the silent synthesizer, no dialog, no update check; NvdaRun adds the language of the run. -->
     <None Include="nvda.ini" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
