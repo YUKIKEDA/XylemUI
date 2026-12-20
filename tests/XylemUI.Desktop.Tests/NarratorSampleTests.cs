@@ -8,8 +8,8 @@ namespace XylemUI.Desktop.Tests;
 /// <summary>
 /// The samples a person checks with a screen reader on a Japanese system (docs/conventions.md: samples/Buttons,
 /// samples/Selection, samples/Status, samples/Containers, samples/PageStack, samples/Commands, samples/Columns,
-/// samples/Navigation, samples/Dialogs, samples/People, samples/Calendar, and samples/TitleBar), and samples/Todo, whose menu
-/// names keys in the window's words, declare Japanese, so that their windows give UIA the parts' words and the dates in Japanese.
+/// samples/Navigation, samples/Dialogs, samples/People, samples/Calendar, samples/TitleBar, and samples/Todo) declare Japanese,
+/// so that their windows give UIA the parts' words and the dates in Japanese.
 /// </summary>
 public sealed class NarratorSampleTests
 {
