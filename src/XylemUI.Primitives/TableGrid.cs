@@ -76,9 +76,16 @@ public static partial class Primitive
         // The rows' box scrolls down and across; the rows run down.
         public static Element MakeBox() => Box().Overflow(Overflow.Scroll, Overflow.Scroll);
 
-        // A row of the table: the cells of the columns' range, which it tells apart by the columns' keys, with its name (NameRow).
-        public Element MakeRow(TKey k, IReadOnlySignal<T> item) =>
-            NameRow(Box().VirtualCells(_cells, _columns, ColumnKey, column => MakeCell(column, item)), k, item);
+        // A row of the table: the cells of the columns' range, which it tells apart by the columns' keys, with its name (NameRow). The
+        // cells' function and the separator's effect share one closure, as one row of the table made them before the tree table.
+        public Element MakeRow(TKey k, IReadOnlySignal<T> item)
+        {
+            Element row = Box().VirtualCells(_cells, _columns, ColumnKey, column => MakeCell(column, item));
+            NodeHandle node = row.Node;
+            _ = Effect.Create(() => Tree.SetAccessibilityNameSeparator(node, _strings.Get().TableCellSeparator));
+            NameByOptions(k, item);
+            return row;
+        }
 
         // Names a made row of a table or a tree table in the row's scope. Its name, when nothing else names it (TableOptions.RowName,
         // then the app's), joins its cells' names in their order with the separator of the window's language, as WinUI's TableView
@@ -87,22 +94,33 @@ public static partial class Primitive
         // TableOptions.RowName through NamedInfo.
         public Element NameRow(Element row, TKey k, IReadOnlySignal<T> item)
         {
-            if (_options.RowName is { } rowName)
-            {
-                var named = new NamedRow(Computed.Create(() => rowName(item.Get())));
-                _namedOf[k] = named;
-                Scope.OnCleanup(() =>
-                {
-                    if (_namedOf.TryGetValue(k, out NamedRow? kept) && kept == named)
-                    {
-                        _ = _namedOf.Remove(k);
-                    }
-                });
-            }
-
             NodeHandle node = row.Node;
             _ = Effect.Create(() => Tree.SetAccessibilityNameSeparator(node, _strings.Get().TableCellSeparator));
+            NameByOptions(k, item);
             return row;
+        }
+
+        // Keeps the name TableOptions.RowName gives a made row while the row lives. The closures are in KeepName, which only a row
+        // with such a function calls, so that a row without one allocates none of them.
+        private void NameByOptions(TKey k, IReadOnlySignal<T> item)
+        {
+            if (_options.RowName is { } rowName)
+            {
+                KeepName(rowName, k, item);
+            }
+        }
+
+        private void KeepName(Func<T, string?> rowName, TKey k, IReadOnlySignal<T> item)
+        {
+            var named = new NamedRow(Computed.Create(() => rowName(item.Get())));
+            _namedOf[k] = named;
+            Scope.OnCleanup(() =>
+            {
+                if (_namedOf.TryGetValue(k, out NamedRow? kept) && kept == named)
+                {
+                    _ = _namedOf.Remove(k);
+                }
+            });
         }
 
         // A made row's information with the name TableOptions.RowName gives it; the information as it is when the options give none.
