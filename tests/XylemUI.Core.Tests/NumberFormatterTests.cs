@@ -1082,31 +1082,150 @@ public sealed class NumberFormatterTests
     }
 
     /// <summary>
-    /// Text of 256 characters or more is read too (in a rented buffer), and a currency or a compact format does not parse.
+    /// Text of 256 characters or more is read too (in a rented buffer), and a compact format does not parse.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - en's decimal, USD, and compact formats; 299 zeros and a 7.
+    /// - en's decimal and compact formats; 299 zeros and a 7.
     ///
     /// Steps:
-    /// - Read the long text; read 42 with the currency and the compact formats, as a decimal and as a double.
+    /// - Read the long text; read 42 with the compact format, as a decimal and as a double.
     ///
     /// Expected:
-    /// - 7; InvalidOperationException for each of the four.
+    /// - 7; InvalidOperationException for each of the two.
     /// </remarks>
     [Fact]
     public void TryParse_LongTextAndOtherFormats_ReadOrThrow()
     {
         LocaleData en = CldrLocales.En;
-        NumberFormatter currency = NumberFormatter.Currency(en, "USD");
         NumberFormatter compact = NumberFormatter.Compact(en, CompactStyle.Short);
 
         Assert.True(en.DecimalFormat.TryParse(new string('0', 299) + "7", out decimal value));
         Assert.Equal(7m, value);
-        Assert.Throws<InvalidOperationException>(() => currency.TryParse("42", out decimal _));
-        Assert.Throws<InvalidOperationException>(() => currency.TryParse("42", out double _));
         Assert.Throws<InvalidOperationException>(() => compact.TryParse("42", out decimal _));
         Assert.Throws<InvalidOperationException>(() => compact.TryParse("42", out double _));
+    }
+
+    /// <summary>
+    /// A currency format reads the currency's standard symbol, its narrow symbol, or its ISO code before or after the digits, or none,
+    /// with the sign before the symbol or after one before the digits, and its own separators (design §4.11, "Parsing", "通貨の解析";
+    /// PR #1212's question 10).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - en USD ($, narrow $, USD); ja JPY (￥, JPY) and en JPY (¥); de EUR (€, comma decimal, dot groups); en EUR (€) and en CAD (CA$,
+    ///   narrow $), whose standard and narrow symbols differ.
+    ///
+    /// Steps:
+    /// - Read each text as a decimal and as a double.
+    ///
+    /// Expected:
+    /// - The number of each case, not rounded to the currency's digits.
+    /// </remarks>
+    /// <param name="tag">The locale.</param>
+    /// <param name="code">The currency.</param>
+    /// <param name="text">The text, with the marks of the class comment.</param>
+    /// <param name="expected">The number, in invariant text.</param>
+    [Theory]
+    [InlineData("en", "USD", "$1,234.50", "1234.5")]
+    [InlineData("en", "USD", "1,234.50", "1234.5")]
+    [InlineData("en", "USD", "1234.567", "1234.567")]
+    [InlineData("en", "USD", "USD 5", "5")]
+    [InlineData("en", "USD", "5 USD", "5")]
+    [InlineData("en", "USD", "5$", "5")]
+    [InlineData("en", "USD", " $ 5 ", "5")]
+    [InlineData("en", "USD", "-$5", "-5")]
+    [InlineData("en", "USD", "$-5", "-5")]
+    [InlineData("en", "USD", "-5 USD", "-5")]
+    [InlineData("en", "USD", "+$5", "5")]
+    [InlineData("ja", "JPY", "￥1,234", "1234")]
+    [InlineData("en", "JPY", "¥1,234", "1234")]
+    [InlineData("ja", "JPY", "JPY1234", "1234")]
+    [InlineData("de", "EUR", "1.234,50_€", "1234.5")]
+    [InlineData("de", "EUR", "€5", "5")]
+    [InlineData("de", "EUR", "-5 €", "-5")]
+    [InlineData("en", "CAD", "CA$5", "5")]
+    [InlineData("en", "CAD", "$5", "5")]
+    [InlineData("en", "CAD", "CAD 5", "5")]
+    public void TryParse_Currency_ReadsTheSymbolsOnEitherSide(string tag, string code, string text, string expected)
+    {
+        NumberFormatter format = NumberFormatter.Currency(ByTag[tag], code);
+
+        Assert.True(format.TryParse(Marked(text), out decimal value));
+        Assert.Equal(decimal.Parse(expected, CultureInfo.InvariantCulture), value);
+        Assert.True(format.TryParse(Marked(text), out double number));
+        Assert.Equal(double.Parse(expected, CultureInfo.InvariantCulture), number);
+    }
+
+    /// <summary>
+    /// A currency format reads no other symbol, no symbol on both sides, and no sign after the digits or before a symbol after them.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - en USD, whose symbols are $ and USD, not US$; ja JPY.
+    ///
+    /// Steps:
+    /// - Read each text.
+    ///
+    /// Expected:
+    /// - False, and 0.
+    /// </remarks>
+    /// <param name="tag">The locale.</param>
+    /// <param name="code">The currency.</param>
+    /// <param name="text">The text.</param>
+    [Theory]
+    [InlineData("en", "USD", "US$5")]
+    [InlineData("en", "USD", "$5$")]
+    [InlineData("en", "USD", "$$5")]
+    [InlineData("en", "USD", "€5")]
+    [InlineData("en", "USD", "5-")]
+    [InlineData("en", "USD", "5 -$")]
+    [InlineData("en", "USD", "-$-5")]
+    [InlineData("en", "USD", "$")]
+    [InlineData("en", "USD", "5%")]
+    [InlineData("ja", "JPY", "$5")]
+    public void TryParse_Currency_OtherText_IsFalse(string tag, string code, string text)
+    {
+        NumberFormatter format = NumberFormatter.Currency(ByTag[tag], code);
+
+        Assert.False(format.TryParse(text, out decimal value));
+        Assert.Equal(0m, value);
+    }
+
+    /// <summary>
+    /// A currency format reads back what it writes, in every locale, the negative amounts included: the symbol on either side, the
+    /// locale's spacing, and the sign where the locale's pattern puts it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Every generated locale; USD, EUR, and JPY, each with the standard and the narrow symbol.
+    ///
+    /// Steps:
+    /// - Write 1,234.5 and -1,234.5, rounded to the currency's digits, and read the text back.
+    ///
+    /// Expected:
+    /// - The rounded number.
+    /// </remarks>
+    [Fact]
+    public void TryParse_Currency_ReadsBackWhatItWrites()
+    {
+        foreach (LocaleData data in CldrLocales.All)
+        {
+            foreach (string code in (string[])["USD", "EUR", "JPY"])
+            {
+                foreach (bool narrow in (bool[])[false, true])
+                {
+                    NumberFormatter format = NumberFormatter.Currency(data, code, new NumberOptions { NarrowCurrencySymbol = narrow });
+                    foreach (decimal value in (decimal[])[1234.5m, -1234.5m])
+                    {
+                        string text = format.Format(value);
+                        decimal rounded = code == "JPY" ? decimal.Round(value, 0, MidpointRounding.ToEven) : value;
+                        Assert.True(format.TryParse(text, out decimal read), $"{data.Locale} {code} {narrow}: {text}");
+                        Assert.Equal(rounded, read);
+                    }
+                }
+            }
+        }
     }
 
     /// <summary>

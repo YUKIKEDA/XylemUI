@@ -688,6 +688,21 @@ public sealed class HeadlessApp : IAsyncDisposable
     }
 
     /// <summary>
+    /// Changes whether the app sees the OS as forbidding showing a password, as a change of Windows' group policy
+    /// <c>DisablePasswordReveal</c> does while a desktop window is open (design §13.1, "文字の入力の組"): the window's tree takes the
+    /// value when it differs; then the work that queued runs.
+    /// </summary>
+    /// <param name="value">Whether showing a password is forbidden.</param>
+    /// <exception cref="ObjectDisposedException">The app is disposed.</exception>
+    [UiThreadOnly]
+    internal void SetPasswordRevealDisabled(bool value)
+    {
+        VerifyRunning();
+        _settings.SetPasswordRevealDisabled(value);
+        _ = DrainQueue();
+    }
+
+    /// <summary>
     /// Makes the window active or inactive, as the OS does when another window takes the keyboard (design §7, "Keys and the
     /// focus"): the input takes it, and <see cref="WindowControls.IsActive"/> changes when it differs; it is active from the start.
     /// </summary>
