@@ -7,7 +7,7 @@ namespace XylemUI.Primitives;
 /// </content>
 public static partial class Primitive
 {
-    private sealed partial class TableState<T, TKey, TColumnKey>
+    private sealed partial class TableGrid<T, TKey, TColumnKey>
     {
         // The width of a column that fits its content before any of its cells is measured: WinUI's table view's
         // (TableViewColumn.h line 20; the answer to question 4).

@@ -9,7 +9,7 @@ namespace XylemUI.Primitives;
 /// </content>
 public static partial class Primitive
 {
-    private sealed partial class TableState<T, TKey, TColumnKey>
+    private sealed partial class TableGrid<T, TKey, TColumnKey>
     {
         // The band at a header's right edge that a press drags the column's width from, in logical pixels: a split view's band's
         // default thickness (SplitViewOptions.HitThickness).

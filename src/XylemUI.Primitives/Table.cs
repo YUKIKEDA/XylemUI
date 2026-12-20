@@ -1,6 +1,4 @@
 using System.Diagnostics;
-using static XylemUI.Elements;
-using NodeHandle = XylemUI.Handle<XylemUI.UiNode>;
 
 namespace XylemUI.Primitives;
 
@@ -83,8 +81,8 @@ public static partial class Primitive
         return state.BuildTable();
     }
 
-    // One table: a list box whose rows hold the cells of the columns' range, the header above it, and the columns' widths.
-    private sealed partial class TableState<T, TKey, TColumnKey>(
+    // One table: a list box whose rows hold the cells of the columns' range, with the columns (TableGrid) around its box.
+    private sealed class TableState<T, TKey, TColumnKey>(
         IReadOnlySignal<IReadOnlyList<T>> items,
         Func<T, TKey> key,
         IReadOnlySignal<IReadOnlyList<TableColumn<T, TColumnKey>>> columns,
@@ -94,32 +92,7 @@ public static partial class Primitive
         where TKey : notnull
         where TColumnKey : notnull
     {
-        private static readonly Func<TableColumn<T, TColumnKey>, TColumnKey> ColumnKey = static column => column.Key;
-
-        private readonly IReadOnlySignal<IReadOnlyList<TableColumn<T, TColumnKey>>> _columns = columns;
-        private readonly TableOptions<T, TKey, TColumnKey> _options = options;
-
-        // The index of each column's key in the list of columns read last (IndexOfColumn).
-        private readonly Dictionary<TColumnKey, int> _indexOf = [];
-
-        // The information of a cell and of a header in each column, by the column's index: one record for the column, shared by its
-        // cells in every row.
-        private readonly List<AccessibilityInfo> _cellInfo = [];
-        private readonly List<AccessibilityInfo> _headerInfo = [];
-
-        // The made rows that TableOptions.RowName names, by key.
-        private readonly Dictionary<TKey, NamedRow> _namedOf = [];
-
-        // The list of columns whose keys _indexOf holds.
-        private IReadOnlyList<TableColumn<T, TColumnKey>>? _indexed;
-
-        // The columns read last, for the handlers and the made headers, which read no signal.
-        private IReadOnlyList<TableColumn<T, TColumnKey>> _columnList = [];
-
-        private VirtualColumns _cells = null!;
-        private IReadOnlySignal<PrimitiveStrings> _strings = null!;
-        private NodeHandle _root;
-        private NodeHandle _body;
+        private readonly TableGrid<T, TKey, TColumnKey> _grid = new(columns, options);
 
         // The table's role, and how many rows and columns it has.
         private AccessibilityInfo TableInfo(int rows, int count)
@@ -135,28 +108,13 @@ public static partial class Primitive
             };
         }
 
-        public Element BuildTable()
-        {
-            _cells = new VirtualColumns(List);
-            _strings = PrimitiveStrings.Use();
-            _ = Effect.Create(() => _columnList = _columns.Get());
-            Element body = Build();
-            _body = body.Node;
-            _ = Effect.Create(TrackFit);
-            _ = Effect.Create(ResolveWidths);
-            Tree.SetStyle(_body, Tree.Nodes.GetRef(_body).Layout.Style with { FlexGrow = 1, MinHeight = Length.Px(0), MinWidth = Length.Px(0) });
-            Element header = MakeHeader();
-            Element root = Column(header, body).PartKeyContext(PrimitiveKeyBindings.TableContext);
-            _root = root.Node;
-            _ = Effect.Create(() => Tree.SetPartAccessibility(_root, TableInfo(ItemCount(), _columns.Get().Count)));
-            return root;
-        }
+        public Element BuildTable() => _grid.Build(this, Build, TableInfo, ItemCount);
 
         // The number of rows: the items' (a list signal's count is read as its list).
         private int ItemCount() => Items.Get().Count;
 
         // The rows' box scrolls down and across; the rows run down.
-        protected override Element MakeBox() => Box().Overflow(Overflow.Scroll, Overflow.Scroll);
+        protected override Element MakeBox() => TableGrid<T, TKey, TColumnKey>.MakeBox();
 
         // The box of the rows has no role: the table's root is the table, which holds the header and the rows.
         protected override AccessibilityInfo ListInfo() => NoInfo;
@@ -169,83 +127,12 @@ public static partial class Primitive
                 Mode == SelectionMode.None ? Roles.Row
                 : selected ? SelectedRowInfo
                 : SelectableRowInfo;
-            return _namedOf.TryGetValue(k, out NamedRow? named) && named.InfoOf(info) is { } withName ? withName : info;
+            return _grid.NamedInfo(k, info);
         }
 
-        // A row holds the cells of the columns' range, which it tells apart by the columns' keys. Its name, when nothing else names
-        // it (TableOptions.RowName, then the app's), joins its cells' names in their order with the separator of the window's
-        // language, as WinUI's TableView names its rows (design §13.1, "Table", Issue #1460; TableViewRowAutomationPeer.cpp lines
-        // 492 to 573): without one, assistive technology reads a nameless data item at each row the focus moves to.
-        protected override Element MakeLook(IReadOnlySignal<T> item, TKey k, IReadOnlySignal<bool> isSelected)
-        {
-            if (_options.RowName is { } rowName)
-            {
-                var named = new NamedRow(Computed.Create(() => rowName(item.Get())));
-                _namedOf[k] = named;
-                Scope.OnCleanup(() =>
-                {
-                    if (_namedOf.TryGetValue(k, out NamedRow? kept) && kept == named)
-                    {
-                        _ = _namedOf.Remove(k);
-                    }
-                });
-            }
-
-            Element row = Box().VirtualCells(_cells, _columns, ColumnKey, column => MakeCell(column, item));
-            NodeHandle node = row.Node;
-            _ = Effect.Create(() => Tree.SetAccessibilityNameSeparator(node, _strings.Get().TableCellSeparator));
-            return row;
-        }
-
-        private Element MakeCell(IReadOnlySignal<TableColumn<T, TColumnKey>> column, IReadOnlySignal<T> item)
-        {
-            TableColumn<T, TColumnKey> made = column.Get();
-            Element cell = made.Cell(item);
-            ErrorNode.Verify(Tree, cell, "The cell of a table's column must be a node of the same tree with no parent.");
-            NodeHandle node = cell.Node;
-            TColumnKey columnKey = made.Key;
-            _ = Effect.Create(() => Tree.SetPartAccessibility(node, InfoOf(_cellInfo, SemanticsRole.Cell, IndexOfColumn(columnKey, _columns.Get()))));
-            return cell;
-        }
-
-        // The information of a cell or a header in a column, made once for each index.
-        private static AccessibilityInfo InfoOf(List<AccessibilityInfo> made, SemanticsRole role, int index)
-        {
-            if (index < 0)
-            {
-                return role == SemanticsRole.Cell ? Roles.Cell : Roles.ColumnHeader;
-            }
-
-            while (made.Count <= index)
-            {
-                made.Add(
-                    new AccessibilityInfo
-                    {
-                        Role = role,
-                        Table = new SemanticsTable { ColumnIndex = made.Count + 1 },
-                    }
-                );
-            }
-
-            return made[index];
-        }
-
-        // The index of a column's key in the list of columns; -1 when it is not there.
-        private int IndexOfColumn(TColumnKey columnKey, IReadOnlyList<TableColumn<T, TColumnKey>> list)
-        {
-            if (!ReferenceEquals(_indexed, list))
-            {
-                _indexOf.Clear();
-                for (int i = 0; i < list.Count; i++)
-                {
-                    _indexOf[list[i].Key] = i;
-                }
-
-                _indexed = list;
-            }
-
-            return _indexOf.TryGetValue(columnKey, out int index) ? index : -1;
-        }
+        // A row holds the cells of the columns' range, which it tells apart by the columns' keys, and has the name of
+        // TableOptions.RowName or of its cells (TableGrid.NameRow).
+        protected override Element MakeLook(IReadOnlySignal<T> item, TKey k, IReadOnlySignal<bool> isSelected) => _grid.MakeRow(k, item);
 
         // The table's settings as a list box's: the rows run down, and the box takes the table's scroll bars.
         private static ListBoxOptions<T, TKey> ListOptions(TableOptions<T, TKey, TColumnKey> options) =>
@@ -269,31 +156,5 @@ public static partial class Primitive
             Role = SemanticsRole.Row,
             States = SemanticsStates.Selectable | SemanticsStates.Selected,
         };
-
-        // The name TableOptions.RowName gives a made row, and the row's information with it, selected and not, made again only when
-        // the name changes: a row's information without it is one of the three above, and the one when it is not selected stays.
-        private sealed class NamedRow(Computed<string?> name)
-        {
-            private string? _named;
-            private AccessibilityInfo? _plain;
-            private AccessibilityInfo? _selected;
-
-            // The row's information with its name; null when the function gives none, for the name the cells' names make.
-            public AccessibilityInfo? InfoOf(AccessibilityInfo info)
-            {
-                string? now = name.Get();
-                if (string.IsNullOrEmpty(now))
-                {
-                    return null;
-                }
-
-                if (now != _named)
-                {
-                    (_named, _plain, _selected) = (now, null, null);
-                }
-
-                return ReferenceEquals(info, SelectedRowInfo) ? _selected ??= info with { Name = now } : _plain ??= info with { Name = now };
-            }
-        }
     }
 }
