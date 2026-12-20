@@ -727,4 +727,38 @@ public sealed class SampleSpeechTests
         log.AssertSaid(list, "残りの項目 ダイアログ");
         log.AssertSaid(closed, "さらに 3 人を表示 ボタン 折りたたみ");
     }
+
+    /// <summary>
+    /// Row B4's table reads each row the focus moves to by its cells' text, joined by the ideographic comma, the empty cell left
+    /// out (design §13.1, "Table", Issue #1460).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/Table: four files with the columns Name, Kind, and Size; the folder Reports has no size.
+    ///
+    /// Steps:
+    /// - Tab to the header and Tab to the rows; Down three times.
+    ///
+    /// Expected:
+    /// - The header is read by its column header Name; the rows are read as notes.txt、Text、4 KB, photo.png、Image、2 MB,
+    ///   Reports、Folder, and song.mp3、Audio、5 MB.
+    /// </remarks>
+    [Fact]
+    public void Table_MovingAmongTheRows_ReadsEachRowByItsCells()
+    {
+        var keys = new KeySteps();
+        int header = keys.Add("tab");
+        int notes = keys.Add("tab");
+        int photo = keys.Add("down");
+        int reports = keys.Add("down");
+        int song = keys.Add("down");
+
+        SpeechLog log = NvdaRun.Run("Table", keys.Text);
+
+        log.AssertSaid(header, "Name 列見出し");
+        log.AssertSaid(notes, "notes.txt、Text、4 KB データ項目");
+        log.AssertSaid(photo, "photo.png、Image、2 MB データ項目");
+        log.AssertSaid(reports, "Reports、Folder データ項目");
+        log.AssertSaid(song, "song.mp3、Audio、5 MB データ項目");
+    }
 }
