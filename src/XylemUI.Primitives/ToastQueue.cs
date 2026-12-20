@@ -453,13 +453,25 @@ internal sealed class Toast
         Elapsed();
     }
 
-    // A tick posted before the time stopped, or before it started again, finds time left, and the timer that is set fires later.
+    // A tick that finds time left is set again for it: the system's timer counts on a coarser clock than the timestamp and can fire
+    // up to one of its ticks early (15.6 ms on Windows), and a toast whose timer was not set again stayed until it was closed (on
+    // the CI runner, Status's error toast past 9 seconds, the toast after it waiting). A tick posted before the time stopped, or
+    // before it started again, sets the timer to what Update set.
     private void Elapsed()
     {
-        if (_counting && Host.Tree.Time.GetElapsedTime(_since) >= _left)
+        if (!_counting || _left is not { } left)
+        {
+            return;
+        }
+
+        TimeSpan counted = Host.Tree.Time.GetElapsedTime(_since);
+        if (counted >= left)
         {
             Close();
+            return;
         }
+
+        _ = _timer?.Change(left - counted, Timeout.InfiniteTimeSpan);
     }
 
     // The toast's scope is disposed: its popup has left, or the host's scope went, or the window's.

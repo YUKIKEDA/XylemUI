@@ -574,11 +574,11 @@ public sealed class NavigationViewTests
         Assert.Equal(3, app.AccessibilityOf(heading).Level);
         Assert.Empty(app.FindByRole(SemanticsRole.Separator));
         Assert.Equal(
-            (1, 2, SemanticsStates.None, (bool?)true, SemanticsCurrent.None),
+            (1, 2, SemanticsStates.Selectable, (bool?)true, SemanticsCurrent.None),
             (docs.Level, docs.PositionInSet, docs.States, docs.IsExpanded, docs.Current)
         );
         Assert.Equal(
-            (2, 1, SemanticsStates.Selected, (bool?)null, SemanticsCurrent.Page),
+            (2, 1, SemanticsStates.Selectable | SemanticsStates.Selected, (bool?)null, SemanticsCurrent.Page),
             (d1.Level, d1.PositionInSet, d1.States, d1.IsExpanded, d1.Current)
         );
         Assert.Equal((2, 2, (bool?)false), (d2.Level, d2.PositionInSet, d2.IsExpanded));

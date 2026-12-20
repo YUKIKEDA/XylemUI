@@ -58,6 +58,10 @@ public sealed class NumberFormatter
     private readonly string _parsePlus;
     private readonly string _parsePercent;
 
+    // The currency's symbols that parsing reads, without their bidi marks: the standard symbol, the narrow one, and the ISO code;
+    // empty for another format.
+    private readonly string[] _parseCurrency;
+
     private NumberFormatter(
         NumberKind kind,
         NumberSymbols symbols,
@@ -66,7 +70,8 @@ public sealed class NumberFormatter
         int minimumFractionDigits,
         int maximumFractionDigits,
         CompactPattern[] compact,
-        PluralRules? plurals
+        PluralRules? plurals,
+        string[]? currencySymbols = null
     )
     {
         Check(options);
@@ -92,6 +97,7 @@ public sealed class NumberFormatter
         _parseMinus = ParseText.WithoutBidiMarks(symbols.Minus);
         _parsePlus = ParseText.WithoutBidiMarks(symbols.Plus);
         _parsePercent = ParseText.WithoutBidiMarks(symbols.Percent);
+        _parseCurrency = currencySymbols ?? [];
     }
 
     private enum NumberKind : byte
@@ -189,7 +195,11 @@ public sealed class NumberFormatter
 
         options ??= DefaultOptions;
         NumberSymbols symbols = locale.Numbers;
-        (string symbol, bool lastIsLetter, bool firstIsLetter) = CurrencySymbol(locale.CurrencyTable, isoCode, options.NarrowCurrencySymbol);
+        (string symbol, bool lastIsLetter, bool firstIsLetter, string standard, string narrow) = CurrencySymbol(
+            locale.CurrencyTable,
+            isoCode,
+            options.NarrowCurrencySymbol
+        );
 
         // The pattern for a symbol whose grapheme cluster next to the digits starts with a letter (CHF) is the locale's
         // alphaNextToNumber one; currencySpacing applies only where the locale has none (Issue #906). The cluster is the symbol's
@@ -199,7 +209,8 @@ public sealed class NumberFormatter
         string text = !spacing && letter ? symbols.CurrencyAlphaPattern : symbols.CurrencyPattern;
         NumberPattern pattern = NumberPattern.Parse(text, symbols, symbol, spacing);
         int digits = CurrencyDigits(isoCode);
-        return new NumberFormatter(NumberKind.Currency, symbols, pattern, options, digits, digits, [], null);
+        string[] parsed = [ParseText.WithoutBidiMarks(standard), ParseText.WithoutBidiMarks(narrow), isoCode];
+        return new NumberFormatter(NumberKind.Currency, symbols, pattern, options, digits, digits, [], null, parsed);
     }
 
     /// <summary>
@@ -407,23 +418,26 @@ public sealed class NumberFormatter
     }
 
     /// <summary>
-    /// Reads a number a decimal or a percent format writes: the locale's digits, ASCII digits, and full-width digits (U+FF10 to
-    /// U+FF19); the locale's decimal separator; its group separator between integer digits, where it is skipped and its place is not
-    /// checked, so that German reads <c>3.14</c> as 314 (and, where the separator is U+00A0 or U+202F, U+0020 and the other of the
-    /// two are read as it too); its minus or plus sign first (and an ASCII hyphen-minus where its minus sign is U+2212); and, for a
-    /// percent format, its percent sign before or after the digits, which is optional. White space at either end and the bidi marks
-    /// U+200E, U+200F, and U+061C anywhere are skipped. A percent format divides the number by 100, with or without its sign.
-    /// Allocates nothing for text of up to 255 characters.
+    /// Reads a number a decimal, a percent, or a currency format writes: the locale's digits, ASCII digits, and full-width digits
+    /// (U+FF10 to U+FF19); the locale's decimal separator (a currency format's own); its group separator between integer digits,
+    /// where it is skipped and its place is not checked, so that German reads <c>3.14</c> as 314 (and, where the separator is U+00A0
+    /// or U+202F, U+0020 and the other of the two are read as it too); its minus or plus sign first (and an ASCII hyphen-minus where
+    /// its minus sign is U+2212); for a percent format, its percent sign before or after the digits, which is optional; and, for a
+    /// currency format, the currency's standard symbol, its narrow symbol, or its ISO code before or after the digits, which is
+    /// optional, with the sign before or after a symbol before the digits (design §4.11, "Parsing"). White space at either end and
+    /// between a symbol and the digits, and the bidi marks U+200E, U+200F, and U+061C anywhere, are skipped. A percent format divides
+    /// the number by 100, with or without its sign; a currency format does not round it to the currency's digits. Allocates nothing
+    /// for text of up to 255 characters.
     /// </summary>
     /// <param name="text">The text.</param>
     /// <param name="value">The number; 0 when the text is not read.</param>
     /// <returns><see langword="false"/> when the text has another character, no digit, or a number outside the range of
     /// <see cref="decimal"/>.</returns>
-    /// <exception cref="InvalidOperationException">The format is a currency or a compact format.</exception>
+    /// <exception cref="InvalidOperationException">The format is a compact format.</exception>
     public bool TryParse(ReadOnlySpan<char> text, out decimal value) => TryParseNumber(text, out value);
 
     /// <summary>
-    /// Reads a number a decimal or a percent format writes, as <see cref="TryParse(ReadOnlySpan{char}, out decimal)"/> does, into a
+    /// Reads a number a decimal, a percent, or a currency format writes, as <see cref="TryParse(ReadOnlySpan{char}, out decimal)"/> does, into a
     /// double. Not a number and the infinities are not read, and neither are digits past the range of <see cref="double"/>.
     /// Allocates nothing for text of up to 255 characters.
     /// </summary>
@@ -431,7 +445,7 @@ public sealed class NumberFormatter
     /// <param name="value">The number; 0 when the text is not read.</param>
     /// <returns><see langword="false"/> when the text has another character, no digit, or a number past the range of
     /// <see cref="double"/>.</returns>
-    /// <exception cref="InvalidOperationException">The format is a currency or a compact format.</exception>
+    /// <exception cref="InvalidOperationException">The format is a compact format.</exception>
     public bool TryParse(ReadOnlySpan<char> text, out double value) => TryParseNumber(text, out value);
 
     private static void Check(NumberOptions options)
@@ -475,8 +489,13 @@ public sealed class NumberFormatter
 
     // The currency's symbol in the locale's table, and whether its last and its first grapheme clusters start with a letter:
     // entries of a code and two symbols, the standard one (empty when it is the code) and the narrow one (empty when it is the
-    // standard one). A currency the table does not list shows its code, whose clusters are ASCII letters.
-    private static (string Symbol, bool LastIsLetter, bool FirstIsLetter) CurrencySymbol(ReadOnlySpan<byte> table, string isoCode, bool narrow)
+    // standard one). A currency the table does not list shows its code, whose clusters are ASCII letters. The standard and the narrow
+    // symbols come too, each the one before it where the table has none, for parsing.
+    private static (string Symbol, bool LastIsLetter, bool FirstIsLetter, string Standard, string Narrow) CurrencySymbol(
+        ReadOnlySpan<byte> table,
+        string isoCode,
+        bool narrow
+    )
     {
         var reader = new CldrTableReader(table);
         while (!reader.End)
@@ -490,12 +509,16 @@ public sealed class NumberFormatter
 
             (string Symbol, bool LastIsLetter, bool FirstIsLetter) standard = reader.ReadCurrencySymbol();
             (string Symbol, bool LastIsLetter, bool FirstIsLetter) narrowSymbol = reader.ReadCurrencySymbol();
-            return narrow && narrowSymbol.Symbol.Length > 0 ? narrowSymbol
+            string standardText = standard.Symbol.Length > 0 ? standard.Symbol : isoCode;
+            string narrowText = narrowSymbol.Symbol.Length > 0 ? narrowSymbol.Symbol : standardText;
+            (string Symbol, bool LastIsLetter, bool FirstIsLetter) shown =
+                narrow && narrowSymbol.Symbol.Length > 0 ? narrowSymbol
                 : standard.Symbol.Length > 0 ? standard
                 : (isoCode, true, true);
+            return (shown.Symbol, shown.LastIsLetter, shown.FirstIsLetter, standardText, narrowText);
         }
 
-        return (isoCode, true, true);
+        return (isoCode, true, true, isoCode, isoCode);
     }
 
     // The currency's fraction digits in CLDR's currencyData: entries of a code and its digits, for the currencies whose digits are
@@ -842,7 +865,7 @@ public sealed class NumberFormatter
     private bool TryParseNumber<T>(ReadOnlySpan<char> text, out T value)
         where T : INumberBase<T>
     {
-        if (_kind is NumberKind.Currency or NumberKind.Compact)
+        if (_kind == NumberKind.Compact)
         {
             ThrowHelper.ThrowNumberParseNotSupported();
         }
@@ -897,24 +920,22 @@ public sealed class NumberFormatter
     {
         length = 0;
         text = text.Trim();
-        int at = 0;
-        int minus = MinusLength(text);
-        if (minus > 0)
-        {
-            ascii[length++] = '-';
-            at += minus;
-        }
-        else if (StartsWith(text, at, _parsePlus))
-        {
-            at += _parsePlus.Length;
-        }
+        int at = ReadSign(text, 0, ascii, ref length, out bool signed);
 
+        // A percent's or a currency's symbol: before the digits, after the sign (a currency's sign may also come after it, as Dutch
+        // writes "€ -1,00"), or after them.
         bool percent = _kind == NumberKind.Percent;
+        bool affixed = percent || _kind == NumberKind.Currency;
         bool percentRead = false;
-        if (percent && StartsWith(text, at, _parsePercent))
+        int symbol = affixed ? AffixLength(text, at) : 0;
+        if (symbol > 0)
         {
             percentRead = true;
-            at = SkipWhiteSpace(text, at + _parsePercent.Length);
+            at = SkipWhiteSpace(text, at + symbol);
+            if (!percent && !signed)
+            {
+                at = ReadSign(text, at, ascii, ref length, out _);
+            }
         }
 
         bool anyDigit = false;
@@ -948,28 +969,69 @@ public sealed class NumberFormatter
             break;
         }
 
-        if (percent && !percentRead && anyDigit)
+        if (affixed && !percentRead && anyDigit)
         {
             int after = SkipWhiteSpace(text, at);
-            if (StartsWith(text, after, _parsePercent))
+            int symbolLength = AffixLength(text, after);
+            if (symbolLength > 0)
             {
-                at = after + _parsePercent.Length;
+                at = after + symbolLength;
             }
         }
 
         return anyDigit && at == text.Length;
     }
 
-    // The length of the minus sign at the start: the locale's, without its bidi marks, or an ASCII hyphen-minus where the locale's
-    // is U+2212, which a user types as a hyphen-minus (Issue #906).
-    private int MinusLength(ReadOnlySpan<char> text)
+    // The length of the percent sign at a position, or of the longest of the currency's symbols there; 0 for none.
+    private int AffixLength(ReadOnlySpan<char> text, int at)
     {
-        if (StartsWith(text, 0, _parseMinus))
+        if (_kind == NumberKind.Percent)
+        {
+            return StartsWith(text, at, _parsePercent) ? _parsePercent.Length : 0;
+        }
+
+        int longest = 0;
+        foreach (string currency in _parseCurrency)
+        {
+            if (currency.Length > longest && StartsWith(text, at, currency))
+            {
+                longest = currency.Length;
+            }
+        }
+
+        return longest;
+    }
+
+    // Reads the minus or the plus sign at a position, writing a minus to the invariant text; returns the position after it.
+    private int ReadSign(ReadOnlySpan<char> text, int at, Span<char> ascii, ref int length, out bool signed)
+    {
+        int minus = MinusLength(text, at);
+        signed = true;
+        if (minus > 0)
+        {
+            ascii[length++] = '-';
+            return at + minus;
+        }
+
+        if (StartsWith(text, at, _parsePlus))
+        {
+            return at + _parsePlus.Length;
+        }
+
+        signed = false;
+        return at;
+    }
+
+    // The length of the minus sign at a position: the locale's, without its bidi marks, or an ASCII hyphen-minus where the locale's
+    // is U+2212, which a user types as a hyphen-minus (Issue #906).
+    private int MinusLength(ReadOnlySpan<char> text, int at)
+    {
+        if (StartsWith(text, at, _parseMinus))
         {
             return _parseMinus.Length;
         }
 
-        return _parseMinus is [MinusSign] && text.Length > 0 && text[0] == '-' ? 1 : 0;
+        return _parseMinus is [MinusSign] && at < text.Length && text[at] == '-' ? 1 : 0;
     }
 
     // The value of a locale's digit, an ASCII digit, or a full-width digit (U+FF10 to U+FF19); -1 for another character.

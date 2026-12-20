@@ -34,7 +34,7 @@ public static partial class Primitive
         UiTree tree = button.Tree!;
         NodeHandle node = button.Node;
         var state = new PopupButtonState(tree, node, isOpen, popup, options);
-        DescribeOpener(button);
+        DescribeOpener(button, isChecked: null);
 
         // An access text in the content opens the popup as Enter does (design §13.1, "Access keys").
         RegisterHost(tree, node, ButtonHost.Instance);
@@ -124,7 +124,7 @@ public static partial class Primitive
         Element opener = Opener(arrow);
         Element primary = Box(content).OnClick(onClick);
         primary.Tree!.SetPartAccessibility(primary.Node, Roles.Button);
-        Element split = MakeSplit(primary, opener, isOpen, popup, options);
+        Element split = MakeSplit(primary, opener, isOpen, popup, options, isChecked: null);
         parts?.Invoke(primary, opener);
         return split;
     }
@@ -161,7 +161,8 @@ public static partial class Primitive
     /// <see cref="SplitButton(Element, Action, Signal{bool}, Func{Element}, PopupOptions?, Element?)"/> whose primary part turns
     /// <paramref name="isChecked"/>, from a press, Enter, Space, its access text's key, and assistive technology. While the value is
     /// <see langword="true"/>, the button and both its parts have the checked pseudo-state (<see cref="ElementExtensions.Checked"/>),
-    /// and assistive technology reads the primary part as a button that can be checked, checked or not.
+    /// and assistive technology reads the button, which takes the focus, and its primary part as buttons that can be checked, checked
+    /// or not; the button's Toggle turns the value as the primary part's does.
     /// </summary>
     /// <param name="content">The primary part's content: a node of the current tree with no parent.</param>
     /// <param name="isChecked">Whether it is checked, written both ways.</param>
@@ -213,8 +214,20 @@ public static partial class Primitive
         UiTree tree = primary.Tree!;
         NodeHandle primaryNode = primary.Node;
         NodeHandle opener = openerPart.Node;
-        Element split = MakeSplit(primary, openerPart, isOpen, popup, options);
+        Element split = MakeSplit(primary, openerPart, isOpen, popup, options, isChecked);
         NodeHandle splitNode = split.Node;
+
+        // The button takes the focus, so assistive technology's Toggle reaches it, as a click with no count on the button itself
+        // (microsoft-ui-xaml `3f2cbed9`, `controls/dev/SplitButton/ToggleSplitButtonAutomationPeer.cpp`, lines 100 to 106): it turns
+        // the value as the primary part's click does. The keys and a press click a part; a click of the pointer on the button's own
+        // box does nothing.
+        _ = split.On(PointerEventKind.Click, EventPhase.Bubble, (in PointerEvent e) =>
+        {
+            if (e.TargetNode == splitNode && e.ClickCount == 0)
+            {
+                isChecked.Set(!isChecked.Peek());
+            }
+        });
         _ = Effect.Create(() =>
         {
             bool on = isChecked.Get();
@@ -256,15 +269,23 @@ public static partial class Primitive
 
     // A split button around its primary part (design §13.1, "The a11y of SplitButton and ToggleSplitButton"): the row takes the focus,
     // the keys, and the popup, and is the node that opens and closes to assistive technology; the primary part is a button inside
-    // it that names it; the part that opens is left out, as WinUI's template shows it in UIA's raw view only.
-    private static Element MakeSplit(Element primary, Element opener, Signal<bool> isOpen, Func<Element> popup, PopupOptions? options)
+    // it that names it; the part that opens is left out, as WinUI's template shows it in UIA's raw view only. A toggle split
+    // button's row is checkable too and follows isChecked, as the focused node a screen reader reads.
+    private static Element MakeSplit(
+        Element primary,
+        Element opener,
+        Signal<bool> isOpen,
+        Func<Element> popup,
+        PopupOptions? options,
+        IReadOnlySignal<bool>? isChecked
+    )
     {
         Element split = Row(primary, opener).Focusable();
         UiTree tree = split.Tree!;
         var state = new PopupButtonState(tree, split.Node, isOpen, popup, options);
         _ = opener.On(PointerEventKind.Click, EventPhase.Bubble, state.Click);
         tree.SetPartAccessibility(opener.Node, Roles.Excluded);
-        DescribeOpener(split);
+        DescribeOpener(split, isChecked);
         DescribeRole(split, static strings => strings.SplitButtonRoleDescription);
         _ = split.LabelledBy(primary);
 
@@ -275,8 +296,12 @@ public static partial class Primitive
     }
 
     // Makes a node a button whose description says that it opens the popup, in the window's language (design §13.1, "組み込みの文言"):
-    // a drop-down button's node, and a split button's parent, which stands for its part that opens. The app's description wins.
-    private static void DescribeOpener(Element part)
+    // a drop-down button's node, and a split button's parent, which stands for its part that opens. The app's description wins. A
+    // toggle split button's parent is a toggle button checked while isChecked is, so that the node with the focus has UIA's Toggle
+    // beside ExpandCollapse and raises its toggle state's change, as WinUI's peer does (microsoft-ui-xaml `3f2cbed9`,
+    // `controls/dev/SplitButton/ToggleSplitButtonAutomationPeer.cpp`, lines 19 to 28, and `ToggleSplitButton.cpp`, lines 35 to 51);
+    // null for the others.
+    private static void DescribeOpener(Element part, IReadOnlySignal<bool>? isChecked)
     {
         IReadOnlySignal<PrimitiveStrings> strings = PrimitiveStrings.Use();
         UiTree tree = part.Tree!;
@@ -285,7 +310,11 @@ public static partial class Primitive
         // The effect goes with the scope that made the node, which frees it: it never runs for a freed node.
         _ = Effect.Create(() =>
         {
-            tree.SetPartAccessibility(node, Roles.Button with { Description = strings.Get().ShowMenuTooltip });
+            AccessibilityInfo role =
+                isChecked is null ? Roles.Button
+                : isChecked.Get() ? Roles.CheckedToggleButton
+                : Roles.ToggleButton;
+            tree.SetPartAccessibility(node, role with { Description = strings.Get().ShowMenuTooltip });
         });
     }
 

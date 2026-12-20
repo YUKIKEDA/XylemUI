@@ -149,6 +149,12 @@ public sealed record HeadlessOptions
     internal bool AutoHideScrollBars { get; init; } = true;
 
     /// <summary>
+    /// Gets a value indicating whether the app sees the OS as forbidding showing a password (design §13.1, "文字の入力の組",
+    /// "見せるボタンのキーとポリシー"): <see langword="false"/>, Windows' default, so that a test does not depend on the machine it runs on.
+    /// </summary>
+    internal bool PasswordRevealDisabled { get; init; }
+
+    /// <summary>
     /// Gets the theme's function that wraps the app's root function, as the one an app's <c>[assembly: WindowTheme]</c> sets for
     /// its desktop windows (design §13.2, "ヘッドレスとテスト"), such as <c>FluentRoot.Wrap</c>: it runs inside the locale and the
     /// OS's appearance, is given a function that runs the root function, calls it exactly once, and returns the window's node; a

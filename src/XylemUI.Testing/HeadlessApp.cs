@@ -466,7 +466,8 @@ public sealed class HeadlessApp : IAsyncDisposable
         | ((states & AccessibilityStates.Multiselectable) != 0 ? SemanticsStates.Multiselectable : SemanticsStates.None)
         | ((states & AccessibilityStates.Busy) != 0 ? SemanticsStates.Busy : SemanticsStates.None)
         | ((states & AccessibilityStates.Modal) != 0 ? SemanticsStates.Modal : SemanticsStates.None)
-        | ((states & AccessibilityStates.Checkable) != 0 ? SemanticsStates.Checkable : SemanticsStates.None);
+        | ((states & AccessibilityStates.Checkable) != 0 ? SemanticsStates.Checkable : SemanticsStates.None)
+        | ((states & AccessibilityStates.Selectable) != 0 ? SemanticsStates.Selectable : SemanticsStates.None);
 
     // The setting that reads out a change of the node's name, with Inherit taken from the nodes above: Off when none gives one.
     private static SemanticsLive LiveOf(AccessibilityNode node)
@@ -683,6 +684,21 @@ public sealed class HeadlessApp : IAsyncDisposable
     {
         VerifyRunning();
         _settings.SetAutoHideScrollBars(value);
+        _ = DrainQueue();
+    }
+
+    /// <summary>
+    /// Changes whether the app sees the OS as forbidding showing a password, as a change of Windows' group policy
+    /// <c>DisablePasswordReveal</c> does while a desktop window is open (design §13.1, "文字の入力の組"): the window's tree takes the
+    /// value when it differs; then the work that queued runs.
+    /// </summary>
+    /// <param name="value">Whether showing a password is forbidden.</param>
+    /// <exception cref="ObjectDisposedException">The app is disposed.</exception>
+    [UiThreadOnly]
+    internal void SetPasswordRevealDisabled(bool value)
+    {
+        VerifyRunning();
+        _settings.SetPasswordRevealDisabled(value);
         _ = DrainQueue();
     }
 

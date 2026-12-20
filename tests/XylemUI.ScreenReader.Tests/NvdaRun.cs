@@ -197,8 +197,7 @@ internal static partial class NvdaRun
             HWND window = MainWindow(app);
             BringToFront(window, (uint)app.Id);
 
-            // The pointer goes to the screen's corner: a toast pauses its time under the pointer, and on the CI runner Status's error
-            // toast stayed open past 9 seconds in one run of two, its following toast waiting behind it.
+            // The pointer goes to the screen's corner: a toast pauses its time under the pointer, which a runner can leave anywhere.
             _ = SetCursorPos(0, 0);
 
             marks.Add((DateTime.Now, 0));

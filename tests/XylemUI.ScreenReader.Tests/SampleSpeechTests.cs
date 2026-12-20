@@ -26,8 +26,8 @@ public sealed class SampleSpeechTests
     /// Expected:
     /// - Wrap is a toggle button that is off, Wi-Fi one that is on; More and Erase are buttons, Help a link, Sort a collapsed button
     ///   with a menu.
-    /// - Save and Bold are collapsed buttons with a menu; Alt+Down moves into their menu (Save as, Strong) and Escape comes back
-    ///   collapsed; Bold's toggle part is off, and on after Space.
+    /// - Save is a collapsed button with a menu, Bold a toggle button that is off, collapsed, with a menu; Alt+Down moves into
+    ///   their menu (Save as, Strong) and Escape comes back collapsed; Bold's toggle part is off, and on after Space.
     /// - Day, Week, Month are radio buttons with Week checked, and Right moves the check to Month; Left, Center, Right are toggle
     ///   buttons in a tool bar, Right pressed.
     /// </remarks>
@@ -77,7 +77,7 @@ public sealed class SampleSpeechTests
         log.AssertSaid(help, "Help リンク", "Help link");
         log.AssertSaid(sort, "Sort ボタン 折りたたみ メニューを表示", "Sort button collapsed Show menu");
         log.AssertSaid(save, "Save ボタン 折りたたみ メニューを表示", "Save button collapsed Show menu");
-        log.AssertSaid(bold, "Bold ボタン 折りたたみ メニューを表示", "Bold button collapsed Show menu");
+        log.AssertSaid(bold, "Bold トグルボタン 押されていません 折りたたみ メニューを表示", "Bold toggle button not pressed collapsed Show menu");
         log.AssertSaid(week, "Week ラジオボタン チェック", "Week radio button checked");
         log.AssertSaid(left, "ツールバー", "tool bar");
         log.AssertSaid(left, "Left トグルボタン 押されていません", "Left toggle button not pressed");
@@ -85,7 +85,11 @@ public sealed class SampleSpeechTests
         log.AssertSaid(right, "Right トグルボタン 押されています", "Right toggle button pressed");
         log.AssertSaid(month, "Month ラジオボタン チェック", "Month radio button checked");
         log.AssertSaid(strong, "Strong ボタン", "Strong button");
-        log.AssertSaid(boldClosed, "Bold ボタン 折りたたみ メニューを表示", "Bold button collapsed Show menu");
+        log.AssertSaid(
+            boldClosed,
+            "Bold トグルボタン 押されていません 折りたたみ メニューを表示",
+            "Bold toggle button not pressed collapsed Show menu"
+        );
         log.AssertSaid(boldOff, "Bold トグルボタン 押されていません", "Bold toggle button not pressed");
         log.AssertSaid(boldOn, "Bold トグルボタン 押されています", "Bold toggle button pressed");
         log.AssertSaid(saveAs, "Save as ボタン", "Save as button");
@@ -228,8 +232,8 @@ public sealed class SampleSpeechTests
         int deleted = keys.Add("enter");
 
         // One toast shows at a time, and one without an action stays for the OS's message duration (5 s by default): Deleted waits
-        // behind Copied and Not sent, and shows about 5 s after its Enter. On the CI runner it missed a wait of 2.5 s, then twice a
-        // wait of 6 s (PRs #1403 and #1471); 9 s leaves 4 s.
+        // behind Copied and Not sent, and shows about 5 s after its Enter; 9 s leaves 4 s. The misses of 6 s and 9 s on the CI
+        // runner were Not sent's timer firing early, which the toast did not set again (PR #1472).
         int deletedEnd = keys.Add("wait:9000");
         int undo = keys.Add("f6");
         _ = keys.Add("wait:400");
@@ -754,9 +758,9 @@ public sealed class SampleSpeechTests
     ///   is read "Mona Kane 取り込み中 アクティブ" ("Mona Kane busy active").
     /// - The "+N" button is "さらに 3 人を表示" ("View 3 more people"), collapsed; Enter opens the dialog "残りの項目" ("Overflow")
     ///   and its list with the focus on the first person, "Kat Larrson", 1 of 3; Down reads "Ada Lovelace", 2 of 3, then "Grace
-    ///   Hopper", 3 of 3 (Issue #1462); Escape gives the collapsed button back. Each person is read "選択なし" ("not selected"): the
-    ///   Windows adapter gives every list item a selected state (Win32Accessibility's SetStates), as CI's NVDA spoke on PR #1467's
-    ///   first head.
+    ///   Hopper", 3 of 3 (Issue #1462); Escape gives the collapsed button back. No person is read "選択なし" ("not selected"): the
+    ///   list selects nothing, so its items have no selected state (design §4.4.1, "The state that can be selected"; Issue #1473,
+    ///   where CI's NVDA read each so before).
     /// </remarks>
     [Theory]
     [InlineData("ja")]
@@ -793,9 +797,108 @@ public sealed class SampleSpeechTests
         log.AssertSaid(more, "さらに 3 人を表示 ボタン 折りたたみ", "View 3 more people button collapsed");
         log.AssertSaid(list, opened, "残りの項目 ダイアログ", "Overflow dialog");
         log.AssertSaid(list, opened, "リスト", "list");
-        log.AssertSaid(list, opened, "Kat Larrson 選択なし 1の3", "Kat Larrson not selected 1 of 3");
-        log.AssertSaid(second, "Ada Lovelace 選択なし 2の3", "Ada Lovelace not selected 2 of 3");
-        log.AssertSaid(third, "Grace Hopper 選択なし 3の3", "Grace Hopper not selected 3 of 3");
+        log.AssertSaid(list, opened, "Kat Larrson 1の3", "Kat Larrson 1 of 3");
+        log.AssertSaid(second, "Ada Lovelace 2の3", "Ada Lovelace 2 of 3");
+        log.AssertSaid(third, "Grace Hopper 3の3", "Grace Hopper 3 of 3");
+        string notSelected = log.InLocale("選択なし", "not selected");
+        foreach (int step in new[] { list, opened, second, third })
+        {
+            log.AssertNotSaid(step, notSelected);
+        }
+
         log.AssertSaid(closed, "さらに 3 人を表示 ボタン 折りたたみ", "View 3 more people button collapsed");
+    }
+
+    /// <summary>
+    /// Row B9's number boxes and password field (PR #1403's checklist) are read with their values, their problem, and the button
+    /// that shows the password, whose state Alt+F8 turns, and the password itself is never read.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/TextInput: the number box "Quantity" from 0 to 100 at 5, the number box "Ratio" in the percent format at 0.5, and
+    ///   the empty password field "Password".
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Tab to Quantity and press Up; read the two objects after it (NVDA+Shift+Right), and come back. Tab to Ratio and press Up.
+    /// - Shift+Tab to Quantity, Control+A, type 150, Tab to Ratio, and Shift+Tab back to Quantity.
+    /// - Tab twice to Password and type "pw"; read the object after it, press Alt+F8, and read it again; read the focus (NVDA+Tab).
+    ///
+    /// Expected:
+    /// - Quantity is a spin button at 5, and Up reads 6; the objects after it are the buttons "増加" and "減少" ("Increase" and
+    ///   "Decrease" in en), which Tab passes over to Ratio, a spin button at "50%" that Up reads "51%".
+    /// - Tab away from 150 reads its problem "150 は範囲（0〜100）の外です。" ("150 is outside the range 0 to 100."), and back on
+    ///   Quantity it is read after the value: the problem is the description. The invalid state gives no word: Windows gets none
+    ///   until row AX2 (design §4.4.1, "invalid").
+    /// - Password is a protected edit (保護付き, protected); each typed letter is read as "アスタリスク" ("star" in en), and the
+    ///   password is never read, before or after Alt+F8. Typing shows the toggle button "パスワードを表示" ("Show password"), not
+    ///   pressed, and pressed after Alt+F8; NVDA says nothing at Alt+F8 itself, since the focus stays in the field.
+    /// </remarks>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void TextInput_WalkedWithTheKeys_ReadsTheValuesTheProblemAndTheRevealButton(string locale)
+    {
+        var keys = new KeySteps();
+        int quantity = keys.Add("tab");
+        int quantityUp = keys.Add("up");
+        int increase = keys.Add("nvda+shift+right");
+        int decrease = keys.Add("nvda+shift+right");
+        _ = keys.Add("nvda+shift+left", 2);
+        int ratio = keys.Add("tab");
+        int ratioUp = keys.Add("up");
+        _ = keys.Add("shift+tab");
+        _ = keys.Add("ctrl+a");
+        _ = keys.Add("1");
+        _ = keys.Add("5");
+        _ = keys.Add("0");
+        int left = keys.Add("tab");
+        int problem = keys.Add("shift+tab");
+        _ = keys.Add("tab");
+        int password = keys.Add("tab");
+        int p = keys.Add("p");
+        int w = keys.Add("w");
+        _ = keys.Add("wait:400");
+        int reveal = keys.Add("nvda+shift+right");
+        _ = keys.Add("nvda+shift+left");
+        _ = keys.Add("alt+f8");
+        _ = keys.Add("wait:400");
+        int revealed = keys.Add("nvda+shift+right");
+        _ = keys.Add("nvda+shift+left");
+        int focus = keys.Add("nvda+tab");
+
+        SpeechLog log = NvdaRun.Run("TextInput", locale, keys.Text);
+
+        log.AssertSaid(quantity, "Quantity スピンボタン 5", "Quantity spin button 5");
+        log.AssertSaid(quantityUp, "6");
+        log.AssertSaid(increase, "増加 ボタン", "Increase button");
+        log.AssertSaid(decrease, "減少 ボタン", "Decrease button");
+        log.AssertSaid(ratio, "Ratio スピンボタン 50%", "Ratio spin button 50%");
+        log.AssertSaid(ratioUp, "51%");
+        log.AssertSaid(left, "150 は範囲（0〜100）の外です。", "150 is outside the range 0 to 100.");
+        log.AssertSaid(left, "Ratio スピンボタン 51%", "Ratio spin button 51%");
+        log.AssertSaid(
+            problem,
+            "Quantity スピンボタン 150 150 は範囲（0〜100）の外です。",
+            "Quantity spin button 150 150 is outside the range 0 to 100."
+        );
+        log.AssertSaid(password, "Password エディット 保護付き", "Password edit protected");
+
+        // NVDA says the field's language before the first letter ("Japanese (サポートされていません)" with the silent synthesizer), and
+        // names the asterisk from its symbol table (locale/<language>/symbols.dic).
+        string asterisk = log.InLocale("アスタリスク", "star");
+        Assert.True(log[p].Any(said => said.EndsWith(asterisk, StringComparison.Ordinal)), $"No asterisk.\n{log}");
+        log.AssertSaid(w, asterisk);
+        log.AssertSaid(reveal, "パスワードを表示 トグルボタン 押されていません", "Show password toggle button not pressed");
+        for (int step = p; step <= focus; step++)
+        {
+            if (log[step].Any(said => said is "p" or "w" || said.Contains("pw", StringComparison.Ordinal)))
+            {
+                log.Fail($"NVDA read the password after step {step}.");
+            }
+        }
+
+        log.AssertSaid(revealed, "パスワードを表示 トグルボタン 押されています", "Show password toggle button pressed");
+        log.AssertSaid(focus, "Password エディット フォーカス 保護付き", "Password edit focused protected");
     }
 }

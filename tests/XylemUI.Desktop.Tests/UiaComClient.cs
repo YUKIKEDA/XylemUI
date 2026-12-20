@@ -26,12 +26,14 @@ internal sealed unsafe partial class UiaComClient : IDisposable
     private const int QueryInterfaceSlot = 0;
     private const int ReleaseSlot = 2;
 
-    // TreeScope_Descendants, CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, UIA_NamePropertyId, UIA_AutomationIdPropertyId.
+    // TreeScope_Descendants, CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, UIA_NamePropertyId, UIA_AutomationIdPropertyId,
+    // UIA_ControlTypePropertyId.
     private const int TreeScopeDescendants = 4;
     private const uint ClsctxInprocServer = 1;
     private const uint CoinitMultithreaded = 0;
     private const int NamePropertyId = 30005;
     private const int AutomationIdPropertyId = 30011;
+    private const int ControlTypePropertyId = 30003;
 
     // The VARIANT types the client reads (wtypes.h).
     private const ushort VtEmpty = 0;
@@ -87,6 +89,21 @@ internal sealed unsafe partial class UiaComClient : IDisposable
     public object? ReadById(string automationId, int propertyId) => Read(AutomationIdPropertyId, automationId, propertyId);
 
     /// <summary>
+    /// Reads a property of the first descendant of a control type, by the property's id: for an element whose name a label of the same
+    /// name, found first, shares.
+    /// </summary>
+    /// <param name="controlTypeId">The control type's id (UIAutomationClient.h, UIA_SpinnerControlTypeId for one).</param>
+    /// <param name="propertyId">The property's id.</param>
+    /// <returns>The value, as <see cref="ReadByName"/> gives it.</returns>
+    public object? ReadByControlType(int controlTypeId, int propertyId) =>
+        Read(
+            ControlTypePropertyId,
+            new Variant { Vt = VtI4, Int = controlTypeId },
+            controlTypeId.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            propertyId
+        );
+
+    /// <summary>
     /// Releases the elements and the client.
     /// </summary>
     public void Dispose()
@@ -103,7 +120,20 @@ internal sealed unsafe partial class UiaComClient : IDisposable
 
     private object? Read(int keyId, string key, int propertyId)
     {
-        void* element = Find(keyId, key);
+        var match = new Variant { Vt = VtBstr, Pointer = Marshal.StringToBSTR(key) };
+        try
+        {
+            return Read(keyId, match, key, propertyId);
+        }
+        finally
+        {
+            Marshal.FreeBSTR(match.Pointer);
+        }
+    }
+
+    private object? Read(int keyId, Variant match, string key, int propertyId)
+    {
+        void* element = Find(keyId, match, key);
         try
         {
             Variant value;
@@ -123,10 +153,9 @@ internal sealed unsafe partial class UiaComClient : IDisposable
         }
     }
 
-    // The first descendant of the window whose property of an id has a text.
-    private void* Find(int keyId, string key)
+    // The first descendant of the window whose property of an id has a value; the key is the value's text, for the message.
+    private void* Find(int keyId, Variant match, string key)
     {
-        var match = new Variant { Vt = VtBstr, Pointer = Marshal.StringToBSTR(key) };
         void* condition = null;
         try
         {
@@ -145,7 +174,6 @@ internal sealed unsafe partial class UiaComClient : IDisposable
         finally
         {
             Release(condition);
-            Marshal.FreeBSTR(match.Pointer);
         }
     }
 
