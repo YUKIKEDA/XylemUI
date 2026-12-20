@@ -15,7 +15,8 @@ namespace XylemUI.ScreenReader.Tests;
 /// <remarks>
 /// The sample is started first and given the foreground, then NVDA: NVDA started first dropped the sample's foreground event
 /// ("Foreground took too long to change") and went on reading the window before it. NVDA starts with <c>--no-sr-flag</c>, so the
-/// system's screen reader flag stays as it was, and with its own copy of <c>nvda.ini</c> in a new folder. A run needs the desktop to
+/// system's screen reader flag stays as it was, and with its own copy of <c>nvda.ini</c> in a new folder, whose language is the run's
+/// locale. A run needs the desktop to
 /// itself: a window that takes the foreground stops it (build.ps1 runs this project alone, and a local run holds the exclusive gate).
 /// So the tests run only when asked (<c>XYLEM_NVDA_TESTS=1</c>, which <c>build.ps1 -ScreenReader</c> sets), on an idle desktop, and
 /// keep only what NVDA logged while the sample held the foreground, after an event of the sample's process (<see cref="SpeechLog"/>).
@@ -65,14 +66,23 @@ internal static partial class NvdaRun
     /// Runs the sample, sends the steps, and returns what NVDA spoke at the start and after each step.
     /// </summary>
     /// <param name="sample">The sample's name: its folder under <c>samples/</c> and its executable.</param>
+    /// <param name="locale">
+    /// The run's locale, <c>ja</c> or <c>en</c>: the sample's (<c>--locale</c>), which sets the framework's words, and NVDA's
+    /// language, which sets its own words (roles, states, positions).
+    /// </param>
     /// <param name="steps">
     /// The steps, comma-separated: a key chord (<c>tab</c>, <c>shift+tab</c>, <c>alt+down</c>, <c>f6</c>, a letter, a digit, or
     /// <c>nvda+&lt;key&gt;</c> with NVDA's modifier: <c>nvda+tab</c> reads the focus), or <c>wait:&lt;ms&gt;</c>.
     /// </param>
-    /// <param name="test">The test's name, which names the log and the speech file in NvdaLogs.</param>
+    /// <param name="test">The test's name, which names the log in NvdaLogs with the locale.</param>
     /// <returns>The speech, by step.</returns>
-    public static SpeechLog Run(string sample, string steps, [CallerMemberName] string test = "")
+    public static SpeechLog Run(string sample, string locale, string steps, [CallerMemberName] string test = "")
     {
+        if (locale is not ("ja" or "en"))
+        {
+            throw new ArgumentException($"The locale '{locale}' is neither ja nor en.", nameof(locale));
+        }
+
         // Opt-in: a run takes the keyboard and the foreground, and a person at the desktop stops it and is logged by NVDA.
         if (Environment.GetEnvironmentVariable(OptIn) != "1")
         {
@@ -91,7 +101,7 @@ internal static partial class NvdaRun
         // A window of a person at the machine can take the foreground; such a run reads nothing about the sample, and runs again.
         for (int attempt = 1; ; attempt++)
         {
-            SpeechLog speech = RunOnce(sample, parsed, test, out string? lost);
+            SpeechLog speech = RunOnce(sample, locale, parsed, test, out string? lost);
             if (lost is null)
             {
                 return speech;
@@ -106,7 +116,7 @@ internal static partial class NvdaRun
         }
     }
 
-    private static SpeechLog RunOnce(string sample, string[] parsed, string test, out string? lost)
+    private static SpeechLog RunOnce(string sample, string locale, string[] parsed, string test, out string? lost)
     {
         lost = null;
         string root = RepositoryRoot();
@@ -117,7 +127,7 @@ internal static partial class NvdaRun
 
         // A failed test writes the lines of NVDA's log that belong to the sample here; NVDA's own log stays in the temporary folder,
         // which goes when the run ends, since it holds what NVDA read of other windows and the keys typed in them.
-        string kept = Path.Combine(AppContext.BaseDirectory, "NvdaLogs", test + ".log");
+        string kept = Path.Combine(AppContext.BaseDirectory, "NvdaLogs", test + "." + locale + ".log");
         if (File.Exists(kept))
         {
             File.Delete(kept);
@@ -128,9 +138,10 @@ internal static partial class NvdaRun
         Directory.CreateDirectory(config);
         try
         {
-            File.Copy(Path.Combine(AppContext.BaseDirectory, "nvda.ini"), Path.Combine(config, "nvda.ini"));
+            WriteSettings(config, locale);
             Exception? failed = Drive(
                 sample,
+                locale,
                 parsed,
                 exe,
                 nvda,
@@ -140,7 +151,7 @@ internal static partial class NvdaRun
                 out (int Sample, int Reader) process,
                 out lost
             );
-            SpeechLog speech = SpeechLog.Read(sample, parsed, log, kept, marks, process.Sample, process.Reader);
+            SpeechLog speech = SpeechLog.Read(sample, locale, parsed, log, kept, marks, process.Sample, process.Reader);
             if (failed is not null)
             {
                 speech.Fail(failed.Message);
@@ -158,6 +169,7 @@ internal static partial class NvdaRun
     // foreground to its end: what NVDA logged then may be another window's.
     private static Exception? Drive(
         string sample,
+        string locale,
         string[] parsed,
         string exe,
         string nvda,
@@ -176,10 +188,10 @@ internal static partial class NvdaRun
         Process? reader = null;
         try
         {
-            // The checklists' words are Japanese; the sample takes its locale from the argument, not from the user's languages,
-            // which are English alone on a CI runner (Windows has no Japanese UI language there without a 28-minute install).
+            // The sample takes its locale from the argument, not from the user's languages, which are English alone on a CI runner
+            // (Windows has no Japanese UI language there without a 28-minute install).
             app = Process.Start(
-                new ProcessStartInfo(exe, ["--locale", "ja"]) { UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(exe) }
+                new ProcessStartInfo(exe, ["--locale", locale]) { UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(exe) }
             )!;
             process.Sample = app.Id;
             HWND window = MainWindow(app);
@@ -256,6 +268,23 @@ internal static partial class NvdaRun
         }
 
         return failed;
+    }
+
+    // nvda.ini's settings, with [general]'s language set to the run's locale: NVDA speaks its own words in its language, not the
+    // sample's or the system's.
+    private static void WriteSettings(string config, string locale)
+    {
+        var text = new StringBuilder();
+        foreach (string line in File.ReadLines(Path.Combine(AppContext.BaseDirectory, "nvda.ini")))
+        {
+            _ = text.Append(line).Append('\n');
+            if (line.Trim() == "[general]")
+            {
+                _ = text.Append("\tlanguage = ").Append(locale).Append('\n');
+            }
+        }
+
+        File.WriteAllText(Path.Combine(config, "nvda.ini"), text.ToString());
     }
 
     private static string Configuration =>
