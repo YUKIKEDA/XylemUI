@@ -1011,7 +1011,7 @@ public static Element Viewbox(Element content, ImageFit fit = ImageFit.Contain);
 
   | 部品 | 役 | 状態・関係 |
   | --- | --- | --- |
-  | `TabStrip`（Tabs の帯、Stepper の帯を含む） | Tab（UIA の Tab、AccessKit の TabList） | `Required`（UIA の IsSelectionRequired。1 巡目の前提の事実）、向き、タブの数（`SizeOfSet`。§4.4.1「数は入れ物に」で帯の節に書く。行 B13 で直した） |
+  | `TabStrip`（Tabs の帯、Stepper の帯を含む） | Tab（UIA の Tab、AccessKit の TabList） | 向き（`Required` は付けない。AccessKit は同じ値を IsRequiredForForm にも出し、NVDA が「必須」と読む。IsSelectionRequired は行 AX2 まで false。Issue #1447 の決定、§4.4.1 の UIA の試験の項）、タブの数（`SizeOfSet`。§4.4.1「数は入れ物に」で帯の節に書く。行 B13 で直した） |
   | タブ | TabItem | 選択、Disabled、`PositionInSet`（2 巡目の 10。数は帯の節から読まれる）。`Controls` は Stack の中身 |
   | Stepper の段 | TabItem | 上に加えて、「済み」「誤り」を説明（`Description`、UIA の FullDescription）に書く（2 巡目の 9）。今の段に `Current` = Step（行 B5 の Grill の Q17。§4.4.1「行の例外」。入れるのは行 B5 の実装の PR） |
   | Stack の中身 | 帯（Tabs と Stepper）と組む時は TabPanel（UIA の Pane）。単独の Stack は役を付けない（4 巡目の 4 で決定。Flutter の `TabBarView` も各ページを `SemanticsRole.tabPanel` で包む、`material/tabs.dart` 2376 行目） | 名前は選ばれたタブから labelled-by |
@@ -1635,7 +1635,7 @@ public sealed record CheckRowOptions
 - **選択のモデル（10 巡目、1 巡目の 2・3・5 で決定）:** 選択はアプリが持つ `SelectionModel<TKey>` で、キーで持つ。中では、明示したキーの集合と、「全部、ただしこれを除く」の補集合の 2 つの形を持つ。「全部選ぶ」は補集合の形にし、除くキーが空なら O(1) である（1 巡目の 2。Avalonia の `Selection/SelectionModel.cs` 281 行目と WinUI の `controls/dev/Repeater/SelectionNode.cpp` 285〜294 行目は、番号の範囲 1 つで同じ費用を得る）。読む口を型のメソッドにしたので、測った結果で中の形を変えても API は変わらない
   - 設計の PR で、10 万件の「全部選ぶ」を `Signal<IReadOnlySet<TKey>>` と補集合の形の両方で測った（下の「設計の PR で測ったこと」の 1）。前例の形（SegmentedButton・Calendar の `Signal<IReadOnlySet<T>>`）は、この行では変えない
   - **消えたキー（1 巡目の 3）:** 部品は項目の変化を見て、消えたキーを選択から外す。範囲の起点が消えたら、起点を無くす。ツリーでは、子を返す関数がたどれる全体から消えた時に外し、閉じた節の中の選択は残す。Avalonia（`Selection/SelectionNodeBase.cs` 133〜135・336 行目）と WinUI（`controls/dev/Repeater/SelectionNode.cpp` 515〜541・633 行目）と同じく、選択には今の項目だけが入る。zed の project panel は外さず、読むたびに消えた項目を飛ばす（`project_panel/src/project_panel.rs` 4120〜4126 行目。2 巡目の前提の 1）
-  - **Single の必須（1 巡目の 5）:** 既定では、Single の選んだ行を Ctrl+押下と Ctrl+Space で外せる（WinUI の `controls/dev/ItemsView/SingleSelector.cpp` 32〜43 行目）。`SelectionRequired` を立てると外せず、項目があれば必ず 1 つ選ばれ、a11y に `Required` を書く（Avalonia の `SelectionMode.AlwaysSelected`、`SelectionMode.cs` 26〜29 行目）
+  - **Single の必須（1 巡目の 5）:** 既定では、Single の選んだ行を Ctrl+押下と Ctrl+Space で外せる（WinUI の `controls/dev/ItemsView/SingleSelector.cpp` 32〜43 行目）。`SelectionRequired` を立てると外せず、項目があれば必ず 1 つ選ばれる（Avalonia の `SelectionMode.AlwaysSelected`、`SelectionMode.cs` 26〜29 行目）。a11y に `Required` は書かない（欄の必須の IsRequiredForForm にもなるため。Issue #1447 の決定、§4.4.1 の UIA の試験の項）
   - **ポインタで選ぶ時機（1 巡目の 8）:** マウスでは押した時に選ぶ。ただし、選ばれた行を修飾キーなしで押した時は、離した時に（ドラッグにならなければ）その行だけに置き換える。タッチとペンは離した時に選ぶ。押した時に選ぶのは Avalonia（`Primitives/ItemSelectionEventTriggers.cs` 34〜35・42・45 行目）、選ばれた複数の行をまとめてドラッグできるのは WinUI の ListView（`dxaml/xcp/dxaml/lib/ListViewBase_Partial_Reorder.cpp` 624 行目）である
   - **右押し（1 巡目の 9）:** 選ばれていない行の右押しは、その行だけを選んでフォーカスする。選ばれた行の右押しは、選択を変えずにフォーカスだけを移す。Avalonia（`Primitives/SelectingItemsControl.cs` 822〜828 行目）と zed（`project_panel.rs` 6775〜6795 行目）と同じで、メニューが働く先と見えている選択が一致する
   - **囲んで選ぶ（1 巡目の 10）:** 何も無い所から押してドラッグすると、四角で囲んだ行を選ぶ。ListBox・GridView・表の Multiple と Extended で働き、`RubberBand` で切れる。囲みが端に来たら §7「ドラッグ＆ドロップ」の端のスクロールと同じく自動でスクロールする。作っていない行も、§3.4 の大きさのキャッシュ（位置の累積の和）で範囲に入れる。GTK 4 の `enable-rubberband` と Qt の `QListView.selectionRectVisible` が持つ（比べた 4 つには無い。§13.1 は比べた中に無いことで部品を絞らない、Issue #169）
@@ -1707,7 +1707,7 @@ public sealed record CheckRowOptions
 
   | 部品 | 役 | 状態・関係 |
   | --- | --- | --- |
-  | ListBox（モードが None 以外）、GridView | ListBox（UIA の List と Selection のパターン） | Multiselectable（Multiple と Extended）、`Required`（`SelectionRequired`）、向き。項目の数は並びの節（§4.4.1「仮想化した並び」） |
+  | ListBox（モードが None 以外）、GridView | ListBox（UIA の List と Selection のパターン） | Multiselectable（Multiple と Extended）、向き（`SelectionRequired` でも `Required` は付けない。Issue #1447 の決定）。項目の数は並びの節（§4.4.1「仮想化した並び」） |
   | ListBox の行 | ListBoxItem | 選択、Disabled、`PositionInSet`・`SizeOfSet` |
   | モードが None の一覧 | List・ListItem で、Selection のパターンを出さない（1 巡目の 6。WinUI の ItemsView も None の時だけ Selection を出さない、`controls/dev/ItemsView/ItemsViewAutomationPeer.cpp` 22・36〜38 行目） | 位置と数 |
   | グループ | Group（名前は見出しから labelled-by） | 中の項目の位置と数はグループの中で数える（2 巡目の 9）。件数は Group の節に、位置は項目の節に書く（行 B13） |

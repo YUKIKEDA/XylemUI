@@ -26,15 +26,17 @@ public sealed partial class UiaTests
     ///
     /// Steps:
     /// - On the client's thread, walk UIA's control view below the window, leaving out the OS's title bar and the texts that hold
-    ///   no other element, and describe each element: its control type, name, patterns' states, and full description; write the
+    ///   no other element, and describe each element: its control type, name, whether a form requires it, patterns' states, and
+    ///   full description; write the
     ///   lines with each element's localized control type to the test's output, for the words of the Narrator check. The
     ///   localized control types are the OS's words in its own language, so they are written and not checked.
     ///
     /// Expected:
     /// - The tabs are a Tab of the TabItems "Home", "Files", and "Settings", in order, each with its SelectionItem state: "Home"
     ///   selected, the other two not; the document tabs are a Tab of the TabItems "Readme" (selected) and "Notes" (not), each
-    ///   holding a Button "閉じる"; the steps are TabItems with their SelectionItem states, "Profile" selected, "Account" described
-    ///   "完了" and "Review" "エラー"; the splitter is a Separator named "Right", the pane it acts on, with a RangeValue.
+    ///   holding a Button "閉じる"; the steps are a Tab of TabItems with their SelectionItem states, "Profile" selected, "Account"
+    ///   described "完了" and "Review" "エラー". None of the three Tabs is required for a form, which NVDA reads as "必須"
+    ///   (design §13.1, Issue #1447). The splitter is a Separator named "Right", the pane it acts on, with a RangeValue.
     /// - "Advanced options" is a Button Collapsed; "General" a Button Expanded and "Privacy" Collapsed, each the only element of a
     ///   heading, a Text with no name (the level UIA gives is row AX2's); none of the three holds an element, so the theme's
     ///   chevrons and frames add nothing to the tree.
@@ -90,7 +92,9 @@ public sealed partial class UiaTests
                 Assert.Equal(Depth(readme), Depth(readme + 2));
                 Assert.Equal("Button 閉じる", read[readme + 3].TrimStart());
                 Assert.Equal(Depth(readme) + 2, Depth(readme + 3));
-                Assert.True(At("TabItem Account | Selected:False | 完了") > 0);
+                int account = At("TabItem Account | Selected:False | 完了");
+                Assert.True(account > 0);
+                Assert.Equal("Tab ", read[account - 1].TrimStart());
                 Assert.True(At("TabItem Profile | Selected:True") > 0);
                 Assert.True(At("TabItem Review | Selected:False | エラー") > 0);
                 Assert.Contains(read, l => l.TrimStart().StartsWith("Separator Right | Range:", StringComparison.Ordinal));
@@ -176,7 +180,7 @@ public sealed partial class UiaTests
     }
 
     // Each element of the control view below the window but the OS's title bar and the texts that hold nothing, indented by its
-    // level: "<control type> <name>", then " | Selected:", " Expand:", " Toggle:", and " Range:<value>" for the patterns it has,
+    // level: "<control type> <name>", then " | Required" when a form requires it, then " | Selected:", " Expand:", " Toggle:", and " Range:<value>" for the patterns it has,
     // then " | <full description>" when a tab item has one (the COM client reads it by the first element of the name). Beside each
     // line, the localized control type, which the OS words in its own language: for the output only.
     private static (string[] Lines, string[] Kinds) DescribeForNarrator(AutomationElement root, UiaComClient client)
@@ -205,6 +209,11 @@ public sealed partial class UiaTests
 
                 string type = child.Current.ControlType.ProgrammaticName["ControlType.".Length..];
                 string text = $"{new string(' ', depth * 2)}{type} {child.Current.Name}";
+                if (child.Current.IsRequiredForForm)
+                {
+                    text += " | Required";
+                }
+
                 string patterns = string.Empty;
                 if (child.TryGetCurrentPattern(SelectionItemPattern.Pattern, out object? item))
                 {

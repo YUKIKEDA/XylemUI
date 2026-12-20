@@ -17,21 +17,20 @@ public sealed class CalendarSampleTests
     ///   languages given as each case's tag: "en-US" and "ja-JP".
     ///
     /// Steps:
-    /// - Read the name of the first grid (the calendar of one day) and of today's cell, 2000-01-01, in it.
+    /// - Read the name of the first grid (the calendar of one day) and of its cell that takes the focus, today's.
     ///
     /// Expected:
     /// - en-US: "January 2000" and "1, Saturday, January 1, 2000, Today".
-    /// - ja-JP: "2000年1月" and today's name in Japanese, which holds "2000年1月1日土曜日" and the Japanese word for today, "今日".
+    /// - ja-JP: "2000年1月" and "1日、2000年1月1日土曜日、今日".
     /// </remarks>
     /// <param name="tag">The OS's language.</param>
     /// <param name="heading">The grid's name.</param>
-    /// <param name="date">The whole date in today's name.</param>
-    /// <param name="today">The word for today in its name.</param>
+    /// <param name="today">The name of today's cell.</param>
     /// <returns>A task that completes when the test ends.</returns>
     [UiTheory]
-    [InlineData("en-US", "January 2000", "Saturday, January 1, 2000", "Today")]
-    [InlineData("ja-JP", "2000年1月", "2000年1月1日土曜日", "今日")]
-    public async Task Sample_NamesTheMonthAndTheDays_InTheWindowsLanguage(string tag, string heading, string date, string today)
+    [InlineData("en-US", "January 2000", "1, Saturday, January 1, 2000, Today")]
+    [InlineData("ja-JP", "2000年1月", "1日、2000年1月1日土曜日、今日")]
+    public async Task Sample_NamesTheMonthAndTheDays_InTheWindowsLanguage(string tag, string heading, string today)
     {
         await using HeadlessApp app = await HeadlessApp.StartAsync(
             global::Calendar.CalendarApp.Root,
@@ -46,16 +45,9 @@ public sealed class CalendarSampleTests
         _ = app.PumpAndSettle();
 
         Element grid = app.FindByRole(SemanticsRole.Grid)[0];
-        string? name = app.FindByRole(SemanticsRole.GridCell)
-            .Select(cell => app.AccessibilityOf(cell))
-            .First(cell => cell.IsFocusable && cell.Name!.Contains(date, StringComparison.Ordinal))
-            .Name;
+        string? name = app.FindByRole(SemanticsRole.GridCell).Select(cell => app.AccessibilityOf(cell)).First(cell => cell.IsFocusable).Name;
 
         Assert.Equal(heading, app.AccessibilityOf(grid).Name);
-        Assert.Contains(today, name, StringComparison.Ordinal);
-        if (tag == "en-US")
-        {
-            Assert.Equal("1, Saturday, January 1, 2000, Today", name);
-        }
+        Assert.Equal(today, name);
     }
 }

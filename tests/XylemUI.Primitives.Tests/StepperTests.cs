@@ -280,7 +280,7 @@ public sealed class StepperTests
     /// - Read the strip, each step, and "b"'s panel. Set "c" to completed and "a" to no state; read "a" and "c".
     ///
     /// Expected:
-    /// - The strip: Tab, Required, Horizontal, 5 in the set. a: TabItem 1, "Completed"; b: TabItem 2, selected, "Error"; c:
+    /// - The strip: Tab, no state (no Required, design §13.1), Horizontal, 5 in the set. a: TabItem 1, "Completed"; b: TabItem 2, selected, "Error"; c:
     ///   TabItem 3, no description; d and e disabled. b's panel: a TabPanel named by b, which controls it. Then a: no description;
     ///   c: "Completed".
     /// </remarks>
@@ -317,8 +317,8 @@ public sealed class StepperTests
         _ = scene.App.PumpAndSettle();
 
         Assert.Equal(
-            (SemanticsRole.Tab, SemanticsStates.Required, SemanticsOrientation.Horizontal, 5),
-            (strip.Role, strip.States & SemanticsStates.Required, strip.Orientation, strip.SizeOfSet)
+            (SemanticsRole.Tab, SemanticsStates.None, SemanticsOrientation.Horizontal, 5),
+            (strip.Role, strip.States, strip.Orientation, strip.SizeOfSet)
         );
         Assert.Equal(
             [
