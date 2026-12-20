@@ -439,7 +439,9 @@ public sealed class SampleSpeechTests
     }
 
     /// <summary>
-    /// Row B10's column view (PR #1407's checklist) is a tree view whose items come before its horizontal scroll bar.
+    /// Row B10's column view (PR #1407's checklist) is a tree view whose items hold the items of the column they open, each read with
+    /// its level and its place among its siblings, and whose roots come before its horizontal scroll bar (design §13.1,
+    /// "列をまたぐ a11y の入れ子"; Issue #1445).
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -447,46 +449,47 @@ public sealed class SampleSpeechTests
     /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
     ///
     /// Steps:
-    /// - Tab into the column view; read the parent, its first child, and the objects after it to the end (NVDA+Shift+Right).
+    /// - Tab into the column view; read the parents up to the tree view (NVDA+Shift+Up), its first child (NVDA+Shift+Down), and the
+    ///   objects after it to the end (NVDA+Shift+Right).
     ///
     /// Expected:
-    /// - The focus is the expanded item 2026 in a tree view; the items are read before the horizontal scroll bar (水平, Horizontal),
-    ///   which is the last.
+    /// - The focus is the expanded item 2026 at level 4, 2 of 2, in a tree view.
+    /// - Its parents are Reports (level 3, 1 of 3), Work (level 2, 1 of 3), and Documents (level 1, 1 of 3), each expanded, then the
+    ///   tree view.
+    /// - The tree view's children are Documents, Music and Pictures (not selected, collapsed, 2 and 3 of 3), then the horizontal
+    ///   scroll bar (水平, Horizontal), which is the last.
     /// </remarks>
     [Theory]
     [InlineData("ja")]
     [InlineData("en")]
-    public void Columns_WalkedWithObjectNavigation_ReadsTheItemsThenTheScrollBar(string locale)
+    public void Columns_WalkedWithObjectNavigation_ReadsTheNestedItemsThenTheScrollBar(string locale)
     {
         var keys = new KeySteps();
         int focus = keys.Add("tab");
-        _ = keys.Add("nvda+shift+up");
+        int reports = keys.Add("nvda+shift+up");
+        int work = keys.Add("nvda+shift+up");
+        int documents = keys.Add("nvda+shift+up");
+        int tree = keys.Add("nvda+shift+up");
         int first = keys.Add("nvda+shift+down");
-        int last = keys.Add("nvda+shift+right", 14);
+        int music = keys.Add("nvda+shift+right");
+        int pictures = keys.Add("nvda+shift+right");
+        int bar = keys.Add("nvda+shift+right");
+        int end = keys.Add("nvda+shift+right");
 
         SpeechLog log = NvdaRun.Run("Columns", locale, keys.Text);
 
         log.AssertSaid(focus, "ツリービュー", "tree view");
-        log.AssertSaid(focus, "レベル1 2026 展開", "level 1 2026 expanded");
+        log.AssertSaid(focus, "レベル4 2026 展開 2の2", "level 4 2026 expanded 2 of 2");
+        log.AssertSaid(reports, "Reports 展開 1の3 レベル3", "Reports expanded 1 of 3 level 3");
+        log.AssertSaid(work, "Work 展開 1の3 レベル2", "Work expanded 1 of 3 level 2");
+        log.AssertSaid(documents, "Documents 展開 1の3 レベル1", "Documents expanded 1 of 3 level 1");
+        log.AssertSaid(tree, "ツリービュー", "tree view");
+        log.AssertSaid(first, "Documents 展開 1の3 レベル1", "Documents expanded 1 of 3 level 1");
+        log.AssertSaid(music, "Music 選択なし 折りたたみ 2の3 レベル1", "Music not selected collapsed 2 of 3 level 1");
+        log.AssertSaid(pictures, "Pictures 選択なし 折りたたみ 3の3 レベル1", "Pictures not selected collapsed 3 of 3 level 1");
         string barStart = log.InLocale("水平 スクロールバー", "Horizontal scroll bar");
-        string marchItem = log.InLocale("March 選択なし レベル1", "March not selected level 1");
-        int bar = -1;
-        int march = -1;
-        for (int step = first; step <= last; step++)
-        {
-            if (log[step].Any(said => said.StartsWith(barStart, StringComparison.Ordinal)))
-            {
-                bar = step;
-            }
-
-            if (log[step].Contains(marchItem))
-            {
-                march = step;
-            }
-        }
-
-        Assert.True(march > 0 && bar > march, $"The scroll bar is not read after the items.\n{log}");
-        log.AssertSaid(bar + 1, "次のオブジェクトがありません", "No next");
+        Assert.True(log[bar].Any(said => said.StartsWith(barStart, StringComparison.Ordinal)), $"The scroll bar is not read after the roots.\n{log}");
+        log.AssertSaid(end, "次のオブジェクトがありません", "No next");
     }
 
     /// <summary>

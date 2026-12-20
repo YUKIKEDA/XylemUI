@@ -671,6 +671,29 @@ internal sealed partial class UiTree
     }
 
     /// <summary>
+    /// Sets the signal of the node under whose node of the accessibility tree a node's node, or its children's when it has none, goes
+    /// in place of under the nearest node above it (design §13.1, "列をまたぐ a11y の入れ子", question 46; ARIA's <c>aria-owns</c>). It
+    /// replaces what was set before.
+    /// </summary>
+    /// <param name="node">The node that is owned.</param>
+    /// <param name="owner">The signal of the owner.</param>
+    internal void SetAccessibleOwner(NodeHandle node, IReadOnlySignal<Element> owner)
+    {
+        // A stale handle throws here, as the other setters' InputOf does.
+        _ = Nodes.GetRef(node);
+        _a11y.Owners[node] = owner;
+        if (_a11y.Tree is { IsActive: true } accessibility)
+        {
+            accessibility.NoteOwned(node, owner);
+        }
+    }
+
+    /// <summary>
+    /// Gets the signals of the owners of the nodes that have one (<see cref="SetAccessibleOwner"/>), by the node owned.
+    /// </summary>
+    internal IReadOnlyDictionary<NodeHandle, IReadOnlySignal<Element>> AccessibleOwners => _a11y.Owners;
+
+    /// <summary>
     /// Sets the function that adds the nodes of the accessibility tree a node drawn by a draw function holds (design §4.4.1, "The
     /// nodes of a draw function"). A node with no role becomes a Group with it, so a node that has no node of the accessibility tree
     /// yet takes the node's mark, which makes the node above it again, as <see cref="SetFocusable"/> does; a node that has one takes
@@ -3644,6 +3667,16 @@ internal sealed partial class UiTree
             _ = _a11y.Children.Remove(node);
         }
 
+        // A node owned, or an owner: the tree puts the owned nodes back under the nodes above them.
+        if (_a11y.Owners.Count > 0)
+        {
+            _ = _a11y.Owners.Remove(node);
+            if (_a11y.Tree is { IsActive: true } owners)
+            {
+                owners.ForgetOwnership(node);
+            }
+        }
+
         if (ForContainers.Count > 0)
         {
             _ = ForContainers.Remove(node);
@@ -3822,6 +3855,9 @@ internal sealed partial class UiTree
 
         // The functions that add the nodes a node's draw function holds (AccessibleChildren).
         public Dictionary<NodeHandle, AccessibleChildrenFunc> Children { get; } = [];
+
+        // The signals of the owners of the nodes that have one (AccessibleOwner), by the node owned.
+        public Dictionary<NodeHandle, IReadOnlySignal<Element>> Owners { get; } = [];
 
         // The accessibility tree, once read.
         public AccessibilityTree? Tree { get; set; }

@@ -19,9 +19,10 @@ public sealed partial class UiaTests
     };
 
     /// <summary>
-    /// UIA reads the column view of samples/Columns as a tree whose horizontal scroll bar, over the box that scrolls across, is the
-    /// tree's last child, after the items, named in the app's Japanese words (design §13.1, "棒を付ける部品"; PR #1407's Narrator
-    /// check).
+    /// UIA reads the column view of samples/Columns as a tree whose roots are its first column's items and whose items hold the items
+    /// of the column the item opens, with the horizontal scroll bar, over the box that scrolls across, as the tree's last child,
+    /// after the roots, named in the app's Japanese words (design §13.1, "棒を付ける部品" and "列をまたぐ a11y の入れ子"; PR #1407's
+    /// Narrator check).
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -36,9 +37,11 @@ public sealed partial class UiaTests
     ///   control types are the OS's words in its own language, so they are written and not checked.
     ///
     /// Expected:
-    /// - A Tree holds the TreeItems "Reports" (UIA Level 3) and "2026" (Level 4), each Selected and Expanded, and "March" (a leaf,
-    ///   Level 5); its last child, after every
-    ///   TreeItem, is the ScrollBar "水平" (the app's Japanese word for a horizontal bar) with the orientation Horizontal.
+    /// - A Tree's children are the TreeItems "Documents" (UIA Level 1, Selected and Expanded), "Music", and "Pictures" (Level 1,
+    ///   collapsed), then, last, the ScrollBar "水平" (the app's Japanese word for a horizontal bar) with the orientation Horizontal.
+    /// - Each item of the path holds the items of the column it opens: "Documents" holds "Work" (Level 2), "Home", and "Letters";
+    ///   "Work" holds "Reports" (Level 3); "Reports" holds "2025" and "2026" (Level 4); "2026" holds "January", "February", and
+    ///   "March" (leaves, Level 5). "Work", "Reports", and "2026" are Selected and Expanded; the items off the path hold none.
     /// </remarks>
     [Fact]
     public void Columns_InJapanese_AreReadByUiaAsNarratorGetsThem()
@@ -62,22 +65,62 @@ public sealed partial class UiaTests
                 string[] read = ReadTreeForNarrator((nint)window.Window.Hwnd, output, "The column view:");
 
                 int Depth(int index) => read[index].Length - read[index].TrimStart().Length;
+                string[] ChildrenOf(int parent) =>
+                    [
+                        .. Enumerable
+                            .Range(parent + 1, read.Length - parent - 1)
+                            .TakeWhile(i => Depth(i) > Depth(parent))
+                            .Where(i => Depth(i) == Depth(parent) + 2)
+                            .Select(i => read[i].TrimStart()),
+                    ];
+                int Under(int parent, string line) =>
+                    Enumerable
+                        .Range(parent + 1, read.Length - parent - 1)
+                        .TakeWhile(i => Depth(i) > Depth(parent))
+                        .Single(i => Depth(i) == Depth(parent) + 2 && read[i].TrimStart() == line);
+
                 int tree = Array.FindIndex(read, l => l.TrimStart().StartsWith("Tree ", StringComparison.Ordinal));
                 Assert.True(tree >= 0);
-                int[] children =
-                [
-                    .. Enumerable
-                        .Range(tree + 1, read.Length - tree - 1)
-                        .TakeWhile(i => Depth(i) > Depth(tree))
-                        .Where(i => Depth(i) == Depth(tree) + 2),
-                ];
-                string[] items = [.. children.Select(i => read[i].TrimStart())];
-                Assert.Contains("TreeItem Reports | Selected:True Expand:Expanded | Level:3", items);
-                Assert.Contains("TreeItem 2026 | Selected:True Expand:Expanded | Level:4", items);
-                Assert.Contains("TreeItem March | Selected:False Expand:LeafNode | Level:5", items);
-                Assert.StartsWith("ScrollBar 水平 | Range:", items[^1], StringComparison.Ordinal);
-                Assert.EndsWith(" Orientation:Horizontal", items[^1], StringComparison.Ordinal);
-                Assert.All(items[..^1], item => Assert.StartsWith("TreeItem ", item, StringComparison.Ordinal));
+                string[] roots = ChildrenOf(tree);
+                Assert.Equal(4, roots.Length);
+                Assert.Equal("TreeItem Documents | Selected:True Expand:Expanded | Level:1", roots[0]);
+                Assert.Equal("TreeItem Music | Selected:False Expand:Collapsed | Level:1", roots[1]);
+                Assert.Equal("TreeItem Pictures | Selected:False Expand:Collapsed | Level:1", roots[2]);
+                Assert.StartsWith("ScrollBar 水平 | Range:", roots[3], StringComparison.Ordinal);
+                Assert.EndsWith(" Orientation:Horizontal", roots[3], StringComparison.Ordinal);
+
+                int documents = Under(tree, roots[0]);
+                Assert.Equal(
+                    [
+                        "TreeItem Work | Selected:True Expand:Expanded | Level:2",
+                        "TreeItem Home | Selected:False Expand:LeafNode | Level:2",
+                        "TreeItem Letters | Selected:False Expand:LeafNode | Level:2",
+                    ],
+                    ChildrenOf(documents)
+                );
+                int work = Under(documents, "TreeItem Work | Selected:True Expand:Expanded | Level:2");
+                Assert.Equal(
+                    [
+                        "TreeItem Reports | Selected:True Expand:Expanded | Level:3",
+                        "TreeItem Slides | Selected:False Expand:LeafNode | Level:3",
+                        "TreeItem Notes | Selected:False Expand:LeafNode | Level:3",
+                    ],
+                    ChildrenOf(work)
+                );
+                int reports = Under(work, "TreeItem Reports | Selected:True Expand:Expanded | Level:3");
+                Assert.Equal(
+                    ["TreeItem 2025 | Selected:False Expand:LeafNode | Level:4", "TreeItem 2026 | Selected:True Expand:Expanded | Level:4"],
+                    ChildrenOf(reports)
+                );
+                int year = Under(reports, "TreeItem 2026 | Selected:True Expand:Expanded | Level:4");
+                Assert.Equal(
+                    [
+                        "TreeItem January | Selected:False Expand:LeafNode | Level:5",
+                        "TreeItem February | Selected:False Expand:LeafNode | Level:5",
+                        "TreeItem March | Selected:False Expand:LeafNode | Level:5",
+                    ],
+                    ChildrenOf(year)
+                );
             }
             finally
             {
