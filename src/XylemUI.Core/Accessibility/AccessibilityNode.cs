@@ -159,6 +159,12 @@ internal enum AccessibilityStates : uint
 
     /// <summary>The node is an item that can be selected, whether it is or not (<see cref="SemanticsStates.Selectable"/>).</summary>
     Selectable = 268435456,
+
+    /// <summary>
+    /// The node is a combo box the user types in (AccessKit's <c>EditableComboBox</c>): a text field with a list of candidates, whose
+    /// value is its text and whose content is no node of its own (design §13.1, "文字の入力の組", "候補の一覧を付けた欄の役").
+    /// </summary>
+    Editable = 536870912,
 }
 
 /// <summary>

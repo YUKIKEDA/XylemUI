@@ -222,6 +222,12 @@ public static class PrimitiveKeyBindings
     public const string PasswordFieldContext = "PasswordField";
 
     /// <summary>
+    /// The name a search field adds to its field's <see cref="TextFieldContext"/>, whose key empties the text (design §13.1,
+    /// "検索の欄").
+    /// </summary>
+    public const string SearchFieldContext = "SearchField";
+
+    /// <summary>
     /// The context of a navigation view's list of items: the main list, the list at the pane's foot, and the list of a flyout of
     /// children (design §13.1, "The navigation group", "Keys").
     /// </summary>
@@ -241,6 +247,10 @@ public static class PrimitiveKeyBindings
     public static void AddDefaults(Keymap keymap)
     {
         ArgumentNullException.ThrowIfNull(keymap);
+
+        // Before the field's rows, so that Esc closes a candidate list that shows candidates (its row comes later) and empties the
+        // text otherwise (design §13.1, "検索の欄", "Esc").
+        _ = keymap.Bind("escape", new SearchFieldActions.Clear(), SearchFieldContext);
         AddTextField(keymap);
         AddNumberBox(keymap);
         _ = keymap.Bind("alt-f8", new PasswordFieldActions.ToggleReveal(), PasswordFieldContext);

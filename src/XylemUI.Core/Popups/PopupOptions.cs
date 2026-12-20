@@ -139,6 +139,14 @@ public sealed record PopupOptions
     internal bool OfWindow { get; init; }
 
     /// <summary>
+    /// Gets the node whose box an <see cref="PopupShowMode.Attached"/> popup is placed against in place of its anchor's, as WinUI's
+    /// <c>Popup.PlacementTarget</c>: the row around a field with frames before or after its text, whose edit stays the anchor that
+    /// assistive technology finds expanded (design §13.1, "文字の入力の組", "候補の一覧を付けた欄の役"); none, the default, places it
+    /// against the anchor. A range of <see cref="AnchorRange"/> still comes first.
+    /// </summary>
+    internal NodeHandle PlacementTarget { get; init; }
+
+    /// <summary>
     /// Gets a value indicating whether a press outside the popup closes it, after the default is applied.
     /// </summary>
     internal bool DismissesOnOutsidePress => IsTransientShow ? IsLightDismissEnabled : !IsDragImage && (DismissOnOutsidePress ?? !IsModal);

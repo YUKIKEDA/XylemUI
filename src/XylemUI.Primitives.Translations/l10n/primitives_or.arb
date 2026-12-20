@@ -100,6 +100,8 @@
   "@invalidDateFormatLabel": {"x-xylem-flutter": "material"},
   "invalidDateRangeLabel": "ଅବୈଧ ରେଞ୍ଜ।",
   "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
+  "clearButtonTooltip": "ଟେକ୍ସଟ ଖାଲି କରନ୍ତୁ",
+  "@clearButtonTooltip": {"x-xylem-flutter": "material"},
   "backButtonTooltip": "ପଛକୁ ଫେରନ୍ତୁ",
   "@backButtonTooltip": {"x-xylem-flutter": "material"},
   "drawerLabel": "ନାଭିଗେସନ ମେନୁ",
