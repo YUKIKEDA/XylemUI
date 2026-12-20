@@ -23,6 +23,8 @@ namespace XylemUI.E2E;
 // - scroll (large only): the box scrolls down one row a frame and back, so that the list makes a row and drops one.
 // It also reports the nodes of the tree, the nodes the last cell frame wrote, and the first row's name. The scene builds on a
 // tree without the join (before Issue #1460) too, where the row has no name: the stage's times there are the base the join adds to.
+// With --pad N, each cell frame's timed window also makes a string of N characters, as the join's name is one: on the base, it
+// tells the cost of the join's allocation (the thread's allocation context running out more often) from that of its work.
 internal static class TableA11yCost
 {
     private const int Samples = 201;
@@ -32,19 +34,24 @@ internal static class TableA11yCost
     private static readonly string[] Kinds = ["Text", "Image", "Folder", "Audio"];
     private static readonly string[] Sizes = ["4 KB", "2 MB", string.Empty, "5 MB"];
 
-    public static int Run()
+    // The string --pad makes in a cell frame's window, kept where the compiler cannot drop it.
+    private static string? _padded;
+
+    public static int Run(int pad = 0)
     {
         UiThread.Initialize();
         _ = Stopwatch.GetTimestamp();
         using var report = new Report("table-a11y");
-        int failed = Measure(report, "sample", rows: 4, columns: 3, new Size(480, 320));
-        failed += Measure(report, "large", rows: 1_000, columns: 4, new Size(480, 600));
+        report.Number("pad", pad);
+        int failed = Measure(report, "sample", rows: 4, columns: 3, new Size(480, 320), pad);
+        failed += Measure(report, "large", rows: 1_000, columns: 4, new Size(480, 600), pad);
+        report.Number("pad_made", _padded?.Length ?? 0);
         return failed;
     }
 
     // Builds a table, makes its accessibility tree, and times the stage in each kind of frame; 1 when a frame did not do what the
     // scene is for.
-    private static int Measure(Report report, string name, int rows, int columns, Size size)
+    private static int Measure(Report report, string name, int rows, int columns, Size size, int pad)
     {
         using var fonts = new DirectWriteFontProvider();
         var tree = new UiTree(new TextContext(fonts));
@@ -104,7 +111,7 @@ internal static class TableA11yCost
             Keep(i, idle, idleBytes, us, bytes);
 
             tick.Set((i & 1) == 0 ? "odd" : "even");
-            (us, bytes) = Stage(tree);
+            (us, bytes) = Stage(tree, pad);
             Keep(i, cell, cellBytes, us, bytes);
             cellRefreshed = tree.Accessibility.LastRefreshed;
 
@@ -155,12 +162,17 @@ internal static class TableA11yCost
     }
 
     // A frame's materialization and layout, then the accessibility stage alone, timed, with the bytes it allocates.
-    private static (double Us, long Bytes) Stage(UiTree tree)
+    private static (double Us, long Bytes) Stage(UiTree tree, int pad = 0)
     {
         LayOutWithRows(tree);
         long allocated = GC.GetAllocatedBytesForCurrentThread();
         long t0 = Stopwatch.GetTimestamp();
         tree.Accessibility.Update();
+        if (pad > 0)
+        {
+            _padded = new string('x', pad);
+        }
+
         long t1 = Stopwatch.GetTimestamp();
         return (Stopwatch.GetElapsedTime(t0, t1).TotalMicroseconds, GC.GetAllocatedBytesForCurrentThread() - allocated);
     }
