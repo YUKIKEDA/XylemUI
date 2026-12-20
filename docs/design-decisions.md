@@ -3643,3 +3643,18 @@ Reason:
 Rejected:
   - 役だけで決める（ListItem には選択の値を書かない）。NavigationView の項目は選べるのに役が ListItem なので選択の値が消え、モードが None のツリーは TreeItem のままなので「選択なし」が残る
   - 役で決める今の形のまま（Avalonia 12 の `ListItemAutomationPeer.cs` 8〜16 行目と同じく、いつも SelectionItem を出す）。選べない項目が「選択なし」と読まれ続ける
+
+## 列のあるツリーの形（行 B4 の実装の 8）
+
+Decision（実装の 8 つ目の問い 1〜5。2026-12-20 にオーナーが推奨の案を選んで決定。記録は PR #1483 のコメント）:
+  列のあるツリーの行は、ツリーと同じキーの文脈 `ListBox tree` を使い、根は `Table`、見出しは `TableHeader` の文脈である（問い 1）。開閉の印を置く列は `TableOptions.ExpanderColumn`（`ColumnChoice<TColumnKey>`）で選び、選んでいない時と、どの列も持たないキーの時は最初の列にする（問い 2）。字下げと開閉の印はアプリかテーマが `TableOptions.Expander`（`Func<TreeRowLook<T>, Element>?`）で作る（問い 3）。`TableOptions.TextOf` を渡すと `ArgumentException` にする（問い 4）。行の箱は List の節のまま残し、RowGroup の役は行 AX9 で決める（問い 5。設計書 §13.1「列のあるツリー」）。
+
+Reason:
+  Avalonia の TreeDataGrid（`914572f`）は、行のキーをツリーの選択の型で受け（`Selection/TreeDataGridRowSelectionModel.cs` 478〜502 行目）、字下げと開閉の印をテーマのテンプレートで作る（`Themes/Generic.axaml` 224〜247 行目、`Converters/IndentConverter.cs` 15 行目）。Primitives は見た目を持たないので、字下げの幅は見た目の側が決める。`TColumnKey?` は値の型のキーで「選んでいない」を持てないので、`MoveTarget<TKey>` と同じく印つきの値にした。打って探す文字は節から読むので、2 つ目の入り口を黙って捨てない。
+
+Rejected:
+  - `TreeTable` という新しいキーの文脈（束ねるキーがツリーと同じになる。問い 1）
+  - 列を選ぶ述語 `Func<TableColumn<T, TColumnKey>, bool>`（行ごと、列ごとに呼び出しが要る。問い 2）
+  - `Indent` の幅を受けて部品が字下げの箱を作る（見た目の値を Primitives が持つことになる。問い 3）
+  - `TableOptions.TextOf` を黙って無視する（渡した関数が使われないことに気づけない。問い 4）
+  - 行の箱の役を None にする（箱が a11y の木から外れ、根の行の入れ子と根の数が切れる。試して確かめた。問い 5）

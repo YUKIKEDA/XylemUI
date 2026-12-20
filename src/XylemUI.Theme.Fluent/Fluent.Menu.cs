@@ -21,10 +21,20 @@ public static partial class Fluent
     {
         ArgumentNullException.ThrowIfNull(items);
         IReadOnlySignal<FluentTheme> theme = FluentTheme.UseForControl();
+        return MenuSurface(theme, Elements.Column(items).Gap(2), maxWidth: 300);
+    }
 
-        // Fluent's two shadows: a box of the surface's size casts the ambient one, and the surface the key one, as the slider's tip.
-        Element list = Elements.Column(items).Gap(2);
-        Element surface = Elements.Box(list).Padding(4).MinWidth(138).MaxWidth(300).Border(1, default(Color));
+    // The menu popover's surface around the content (useMenuPopoverStyles.styles.ts lines 14 to 23): at least 138 wide and at most
+    // maxWidth (300 for the menu, line 19) when it is a number. Fluent's two shadows: a box of the surface's size casts the ambient one, and the surface the key
+    // one, as the slider's tip.
+    private static Element MenuSurface(IReadOnlySignal<FluentTheme> theme, Element content, float? maxWidth)
+    {
+        Element surface = Elements.Box(content).Padding(4).MinWidth(138).Border(1, default(Color));
+        if (maxWidth is { } max)
+        {
+            _ = surface.MaxWidth(max);
+        }
+
         Element wrap = Elements.Box(surface);
         _ = Effect.Create(() =>
         {

@@ -1574,11 +1574,19 @@ public static Element TreeTable<T, TKey, TColumnKey>(IReadOnlySignal<IReadOnlyLi
 public sealed record TableOptions<T, TKey, TColumnKey> where TKey : notnull where TColumnKey : notnull
 {
     public ColumnResizeMode ResizeMode { get; init; }
-    public TColumnKey? ExpanderColumn { get; init; }   // 列のあるツリーの開閉の印と字下げを置く列。null は最初の列（1 巡目の 14）
+    public ColumnChoice<TColumnKey> ExpanderColumn { get; init; }   // 列のあるツリーの開閉の印と字下げを置く列。選んでいない時と、どの列も持たないキーの時は最初の列（1 巡目の 14、実装の 8 つ目の問い 2 で決定）
+    public Func<TreeRowLook<T>, Element>? Expander { get; init; }   // 列のあるツリーの行ごとに、ExpanderColumn のセルの中身の前に置く部分（字下げと、TreeDisclosure で印を付けた開閉の印）。null なら何も置かない（実装の 8 つ目の問い 3 で決定）
     public double KeyboardStep { get; init; } = 10;     // 「列の幅を変える」のモードの矢印 1 回（2 巡目の 6）
     public Func<T, string>? TextOf { get; init; }
     public Action<TKey>? OnInvoke { get; init; }
     public VirtualOptions? Virtual { get; init; }
+}
+
+public readonly record struct ColumnChoice<TColumnKey> where TColumnKey : notnull   // 実装の 8 つ目の問い 2 で決定。値の型のキーで「選んでいない」を持つ（MoveTarget と同じ理由）
+{
+    public ColumnChoice(TColumnKey key);   // IsChosen が真になる。既定の値は選んでいない
+    public TColumnKey Key { get; }
+    public bool IsChosen { get; }
 }
 
 public static Element FlipView<T, TKey>(IReadOnlySignal<IReadOnlyList<T>> items, Func<T, TKey> key, Signal<TKey> current,
@@ -1688,12 +1696,19 @@ public sealed record CheckRowOptions
     - **見出しの境目のダブルクリック（問い 5）:** その列を Fit にする。WPF の `DataGridColumnHeader.cs` 349〜358 行目と TreeDataGrid の `TreeDataGridColumnHeader.cs` 97〜99 行目と同じである
     - **Redistribute のドラッグ（問い 6）:** zed の形にする。広げる列は後ろの列から順に、それぞれの最小まで幅を取る。狭める列が最小に当たると、前の列が順に狭まる。表の幅は変わらず、動いた列は比率の幅になる（`redistributable_columns.rs` 406〜460 行目、305 行目）
     - **Tab の順（問い 7）:** 見出しの止まりは行の止まりの前である（WinUI の `TableView_Keyboard.cpp` 478 行目）。止まる見出しは最後にフォーカスのあった列の見出しで、無ければ最初の列の見出しである。範囲の外にあって作っていない列の見出しに動く時は、箱を横にスクロールしてその列を見せ、同じキーのフレームで、作った見出しにフォーカスを渡す（Core の口は足さない）
-    - **`ExpanderColumn` の形（問い 8）:** 印つきの値の型にし、実装の 8 つ目で足す
+    - **`ExpanderColumn` の形（問い 8）:** 印つきの値の型にし、実装の 8 つ目で足す。8 つ目の問い 2 で決めた形（2026-12-20 にオーナーが決定）は `ColumnChoice<TColumnKey>` で、`IsChosen` が偽の既定と、どの列も持たないキーは最初の列になる（下の「列のあるツリー」）
     - **キーボードで幅を変える（問い 10・12）:** 上の「見出しの行」に書いた。Alt+左右と Alt+Shift+左右は見出しの文脈で受け、幅を変えるモードの中では左右と Shift+左右で受ける
     - **列のメニュー（問い 11）:** アプリかテーマが `TableOptions.ColumnMenu`（`Func<TColumnKey, Element>?`）で、列のキーから板を作って渡す。項目は操作 `table::ResizeColumn` と `table::FitColumn` を指し、文言は `PrimitiveStrings` に足す（下の文言の表）。null ならメニューは出ないが、Alt+左右とドラッグで幅を変えられる。Fluent の既定の板は実装の 13 で渡す（TextField の `ContextMenu` と同じ形。WinUI の `TableView.idl` 132 行目の `HeaderContextFlyout`）
   - **実装の 7 つ目で書いた形（提案。オーナーの決定ではない）:** (1) 見出しの右の端のつまみは幅 8 論理画素で、SplitView の `HitThickness` の既定と同じにした。見た目を持たず、a11y の節にしない。(2) `ColumnWidth` は `Value`・`IsFixed`・`IsRatio`・`IsFit` を公開で読める。(3) 幅を変えるモードで見出しからフォーカスが離れると、その幅に決める。(4) Esc はポインタのドラッグを取り消さない。(5) 行が変わっても Fit の列の測った幅は戻さない（伸びるだけの決まりのまま）。(6) 右から左の向きでも、見出しとつまみを鏡に写さない。(7) 比率の列の幅は装置の画素に丸めない。(8) `TableOptions` は `ListBoxOptions` と同じく `TextOf`・`OnInvoke`・`Virtual`・`ScrollBars` を持ち、`Virtual` の軸は縦に決める。(9) 見出しのキーの文脈は `TableHeader`、幅を変えるモードは `TableHeader resizing` である。(10) `IsResizable` が false の列は、ドラッグ、ダブルクリック、Alt+左右、メニューの 2 つの操作のどれでも幅を変えない。(11) `MaxWidth` が `MinWidth` より小さい列は、最小を採る。(12) 測り直すのは、Fit でない幅から Fit に書いた時と、メニューの「列の幅を内容に合わせる」と、境目のダブルクリックである。すでに Fit の列に Fit を書いても、シグナルは同じ値を知らせない（`Signal.Set`）ので、測り直さない
   - **a11y の行と列の番号（1 巡目の 20）:** 行 AX4 を表の実装の PR より前に入れ、表は最初から行と列の番号と数（`RowIndex`・`ColumnIndex`・`RowCount`・`ColumnCount`）を書く。仮想化した表では a11y の木に Active の行しか載らないので、何行目かは番号の欄でしか伝わらない。WinUI の DataGrid の peer は行と列の数を出す（`Automation/DataGridAutomationPeer.cs` 25〜30・252〜268 行目）
 - **列のあるツリー（1 巡目の 14、2 巡目の 5 で決定）:** 表の行の元として、ツリーの子を返す関数と開いた節の集合を受ける。最初の列（か `ExpanderColumn`）に開閉の印と字下げを置く。`ExpanderColumn` の `TColumnKey?` は、`TColumnKey` が値の型（列挙のキー）の時に「指定なし」を持てない（`where TColumnKey : notnull` の型の引数に付けた `?` は、値の型では null を持てない。3 巡目の 21 の `TKey?` と同じ欠陥）。形は表の実装の PR（7 つ目）で問う。a11y は TreeGrid・Row・Cell・ColumnHeader で、行に Level と Expanded を書く。Avalonia TreeDataGrid の `HierarchicalExpanderColumn`（`Models/TreeDataGrid/HierarchicalExpanderColumn.cs` 22〜23・43〜44 行目）と同じ形である。左右はツリーと同じ動き（下のキーの表）で、TreeDataGrid の行の選択と同じである（`Selection/TreeDataGridRowSelectionModel.cs` 90・98〜112・478〜502 行目）
+  - **実装の 8 つ目で決めた形（実装の 8 つ目の問い 1〜5。2026-12-20 にオーナーが決定、PR #1483）:** 表の列の仕組み（見出しの行、列の幅、セルの仮想化、行の名前）を表と列のあるツリーで分け合い、行と開け閉めとキーはツリーのものを使う。
+    1. 開閉の印と字下げは `TableOptions.Expander`（`Func<TreeRowLook<T>, Element>?`）が作り、部品は `ExpanderColumn` のセルの中身の前に置く。ツリーの見た目の関数と同じく、印には `.TreeDisclosure()` を付ける。null なら何も置かない。Primitives は見た目を持たないので、字下げの幅はアプリかテーマが決める（TreeDataGrid はテーマのテンプレートで 1 段 20 px。`Converters/IndentConverter.cs` 15 行目、`Themes/Generic.axaml` 224〜247 行目）
+    2. `ExpanderColumn` が別の列に移ると、2 つの列のセルを作り直す（セルを列のキーと「開閉の列か」で見分ける）
+    3. 打って探すのは `textOf` の文字で、`TableOptions.TextOf` を渡すと `ArgumentException` にする（ツリーと同じく、文字は節から読む）
+    4. a11y: 行は Row で、ツリーの項目と同じ Level・Expanded・兄弟の組の位置と数を持ち、子の行は親の行の下に入れ子にする（2 巡目の 11）。行の名前は表の行と同じで、`TableOptions.RowName`、無ければセルの名前をつなぐ（上の「行の名前」）。作っていない祖先の行は `textOf` の文字で書く。行の箱は役を書かない（表と同じ）ので、AccessKit では List の節として TreeGrid と行の間に残る。根の数はこの節に書く。役を None にすると箱が木から外れ、根の行の入れ子が切れる。Core に RowGroup の役を足して箱をその役にするかは、行 AX9 で決める（問い 5）
+    5. 列のあるツリーには、チェック、上に残る祖先の行、使えない行が無い（`TableOptions` が持たない）
+
 - **FlipView（1 巡目の 18、2 巡目の 12 で決定）:** 横の `VirtualFor`（`FixedExtent` を見える幅にする。この括弧の所は、実装の 10 の問い 59 の提案 `FillsViewport` に替える）の上に作り、Core のスナップでページの境目に止める。ボタンと矢印は `ScrollToIndex` で動かす。WinUI の FlipView は ScrollViewer に `MandatorySingle` を置き（`controls/dev/CommonStyles/FlipView_themeresources.xaml` 94・297 行目）、Flutter の `PageView` は `PageScrollPhysics` を使う（`widgets/page_view.dart` 567 行目）
   - 前と次のボタンは、ポインタが上にある時かフォーカスがある時だけ見せ、見せる時だけ a11y の木に載せ、Tab では止めない（WinUI の `FlipView_themeresources.xaml` 300〜303 行目、`FlipView_Partial.cpp` 1242〜1277 行目）。a11y の役は ListBox で、今のページを選ばれた項目にする
   - **実装の 10 で入れた形（PR #1493）:** 次の問い 59〜68 は提案で、オーナーの答えを待つ。各項の最初の形が推奨で、PR はその形で入れた
@@ -1759,7 +1774,7 @@ public sealed record CheckRowOptions
 
   | 部品 | キー | 文脈 | すること | 決めた所 |
   | --- | --- | --- | --- | --- |
-  | ツリー、列のあるツリー | 右（閉じた節） | `ListBox tree`（ツリー。列のあるツリーの文脈は実装の 8 つ目で決める） | 開く（`tree::Expand`） | 2 巡目の 4・5、実装の 6 つ目の問い 40 |
+  | ツリー、列のあるツリー | 右（閉じた節） | `ListBox tree`（ツリー。列のあるツリーの行も同じ文脈で、根は `Table`、見出しは `TableHeader` の文脈。実装の 8 つ目の問い 1 で決定） | 開く（`tree::Expand`） | 2 巡目の 4・5、実装の 6 つ目の問い 40 |
   | 同じ | 右（開いた節） | 同じ | 最初の子へ動く（`tree::Expand`） | 同じ |
   | 同じ | 左（開いた節） | 同じ | 閉じる（`tree::Collapse`） | 同じ |
   | 同じ | 左（それ以外） | 同じ | 親へ動く（`tree::Collapse`） | 同じ |
@@ -2988,7 +3003,7 @@ public sealed record CommandBarToggle : CommandBarItem
 public sealed record CommandBarSeparator : CommandBarItem;
 public sealed record CommandBarContent(Func<Element> Content) : CommandBarItem;   // 帯にだけ出す中身
 
-public enum CommandBarPlace : byte { Bar, Menu }   // テーマの関数に、どこに作る項目かを渡す。FlyoutBar は実装の 4 つ目で足す
+public enum CommandBarPlace : byte { Bar, Menu, FlyoutBar }   // テーマの関数に、どこに作る項目かを渡す。FlyoutBar は CommandBarFlyout の帯（実装の 4 つ目で足した）。CommandBarFlyout の一覧は Menu
 
 public sealed record CommandBarView(CommandBarPlace Place, Func<string> Label, Func<Element>? Icon,
     Computed<KeyBinding?>? Keys, IReadOnlySignal<bool>? IsChecked);
@@ -3012,8 +3027,10 @@ public sealed record CommandBarFlyoutOptions
     public PopupPlacement Placement { get; init; } = PopupPlacement.Below;
     public Func<CommandBarView, Element>? Button { get; init; }
     public Func<CommandBarView, Element>? MenuItem { get; init; }
+    public Func<CommandBarPlace, Element>? Separator { get; init; }   // 実装の 4 つ目で足した（提案）。帯は FlyoutBar、一覧は Menu
     public Func<Element>? MoreButton { get; init; }
-    public Func<Element, Element>? Panel { get; init; }
+    public Func<Element[], Element>? List { get; init; }          // 実装の 4 つ目で足した（提案）。一覧の項目の並び。既定は縦の Column
+    public Func<Element, Element>? Panel { get; init; }           // 帯と一覧を縦に並べた Column を受け、面を付ける
     public ShowMotion? Motion { get; init; }
 }
 
@@ -3070,6 +3087,10 @@ public static Element Fluent.CommandBar(IReadOnlyList<CommandBarItem> primary, I
     ButtonSize size = ButtonSize.Medium);
 public static Element CommandBarFlyout(this Element anchor, Signal<bool> isOpen, IReadOnlyList<CommandBarItem> primary,
     IReadOnlyList<CommandBarItem>? secondary = null, CommandBarFlyoutOptions? options = null);
+// XylemUI.Theme.Fluent（実装の 4 つ目で入れた。提案）。Fluent.Flyout と同じく拡張メソッドにしない（CS0121）
+public static Element Fluent.CommandBarFlyout(Element anchor, Signal<bool> isOpen, IReadOnlyList<CommandBarItem> primary,
+    IReadOnlyList<CommandBarItem>? secondary = null, CommandBarLabelPosition labelPosition = CommandBarLabelPosition.Collapsed,
+    CommandBarFlyoutOptions? options = null);
 
 public static Element MenuCheckboxItem(Signal<bool> value, Element content, bool enabled = true);
 public static Element MenuCheckboxItem(IAction action, IReadOnlySignal<bool> isChecked, Func<Computed<KeyBinding?>, Element> content);
@@ -3098,7 +3119,7 @@ public static Element EmojiPicker(Action<string> onPick, EmojiPickerOptions? opt
   - **動作の項目の文脈:** 帯の動作の項目は、帯の外でフォーカスがあったノードを文脈にして `CanDispatch` と `Dispatch` を呼ぶ（§7「メニューの項目が動作を指す形」の「文脈のノード」。メニューの項目が開く前のフォーカスを文脈にするのと同じ）。帯の項目は押してもフォーカスを取らない（行 B1 の `KeepsFocusOnPress`）ので、文脈は押す前のフォーカスのままである。帯の中にフォーカスがある時は、帯へ入る前のノード（Core の `FocusManager` が持つ 1 つ前のフォーカス）を文脈にする。「その他」のメニューの項目も同じ文脈を使う
   - **キーマップ:** 文脈 `CommandBar` の `left`・`right` と、縦の帯の文脈 `VerticalCommandBar` の `up`・`down` に、`commandbar::Previous`・`commandbar::Next` を置く。「その他」のボタンは行 B1 の DropDownButton の文脈を使い、下キーは最初の項目、上キーは最後の項目にフォーカスを置いて開く
   - **a11y の役:** 帯は `HorizontalToolbar` か `VerticalToolbar`（役 Toolbar と向き）。トグルは行 B1 の ToggleButton と同じ役と `Checked` の疑似状態を持つ
-  - **テーマの関数の形:** `Separator` は置き場所（`CommandBarPlace`）を受け、帯の線とメニューの区切りを作り分ける。`Panel` は項目の並び（`Element[]`）を受け、Theme.Fluent の `MenuList` をそのまま渡せる。`CommandBarPlace.FlyoutBar` は CommandBarFlyout（実装の 4 つ目）で足す
+  - **テーマの関数の形:** `Separator` は置き場所（`CommandBarPlace`）を受け、帯の線とメニューの区切りを作り分ける。`Panel` は項目の並び（`Element[]`）を受け、Theme.Fluent の `MenuList` をそのまま渡せる。`CommandBarPlace.FlyoutBar` は CommandBarFlyout（実装の 4 つ目）で足した
   - **Theme.Fluent の「その他」のメニュー:** キーの表示は出さない（行 B11 のキーの表記で足す）。トグルのアイコンの色（Fluent v9 の `iconSelected`、`colorNeutralForeground2BrandSelected`、`useToolbarToggleButtonStyles.styles.ts` 15〜17 行目）は写さない。アイコンはアプリが作る要素で、テーマが色を付ける口を持たない
 - **費用（提案）:** 矢印で動くフレームの割り当ては 0。窓の大きさを変えて項目が隠れる・戻るフレームを、行 B5 の `docs/benchmarks/b5-overflow.md` の 20 項目の場面に CommandBar の項目を載せて測り、段ごとの時間を書く。問い 1 で項目ごとの順を持つので、順を持たない帯と持つ帯の両方を測る。実装の 3 つ目で測った（`docs/benchmarks/b8-commandbar.md`）。NativeAOT の Release で、20 項目の帯の隠す・戻すが毎フレーム起きる大きさの変更の layout は、CommandBar で 3.8〜6.0 µs、その後に状態を書く段は 0.6 µs、割り当ては 0 だった。優先の値を持つ箱は、並びの順に 1 回歩く箱より layout が約 1 µs 長い。CommandBar はすべての項目に状態を付けるので、優先の値の有無で費用は変わらない。右キーのフレームは 1.6〜1.7 µs で、割り当ては 0 である
 
@@ -3106,8 +3127,17 @@ public static Element EmojiPicker(Action<string> onPick, EmojiPickerOptions? opt
 
 - **形:** 主の項目を横に並べた帯と、副の項目を縦に並べた一覧を、行 B7 の Flyout の中に置く。WinUI の `CommandBarFlyout` と同じく、`Standard`（コンテキストメニューとして開く）では一覧を開いた形で出し、`Transient`（選択の近くに出す）では帯だけを出して一覧は閉じておく（`CommandBarFlyout/CommandBarFlyout.cpp` 173〜176・194〜197 行目）。`AlwaysExpanded` に当たる値（同 173〜176 行目）も持つ
 - **キー（提案）:** 上下キーは帯と一覧を通して動き、端で回る。左右キーは帯の中だけを動き、端で止まる。問い 3 の a（CommandBar の帯は回る）と違うのは、上下が帯と一覧をまたいで回る輪になり、左右まで回すと帯の端から一覧へ移る上下の動きと区別できないからである。WinUI も上下だけを回す（`CommandBarFlyout/CommandBarFlyoutCommandBar.cpp` 1215〜1219 行目の `shouldLoop = isUp || isDown`）。一覧が閉じている時の Tab は一覧を開いて最初の項目へ移り（同 1172〜1188 行目）、Esc は Flyout を閉じる（同 1190〜1197 行目）
-- **項目:** CommandBar と同じ `CommandBarItem` を受ける。帯の項目はあふれない（WinUI の CommandBarFlyout も主の項目の帯を広げる。行 B5 の仕組みは使わない）
-
+- **項目:** CommandBar と同じ `CommandBarItem` を受ける。副の項目に中身（`CommandBarContent`）は置けない。帯の項目はあふれない（提案。行 B5 の仕組みは使わない）。この節の前の版は「WinUI の CommandBarFlyout も主の項目の帯を広げる」と書いていたが、誤りだった。WinUI の帯の既定の style は `IsDynamicOverflowEnabled` が True で、幅は 440 までである（`CommandBarFlyout/CommandBarFlyout_themeresources.xaml` 639〜641 行目）。収まらない主の項目を一覧へ移すかは、オーナーに聞いている（実装の 4 つ目の PR の問い 1）
+- **細部（提案。実装の 4 つ目で入れた）:**
+  - **開き方:** `AlwaysExpanded` は `Standard` として開き、「その他」のボタンを出さず、一覧は閉じない（`CommandBarFlyout.cpp` 173〜177 行目）。`Standard` は、主の項目があれば帯の最初の使える項目に、主の項目が 1 つも無ければ一覧の最初の使える項目にフォーカスを置く（`CommandBarFlyoutCommandBar.cpp` 32〜35 行目）。主の項目があってどれも使えない時は、帯の Tab の止まる所である「その他」に置く（提案。WinUI の `FocusCommand`（同 1380〜1414 行目）はどれにもフォーカスを置かず、Flyout に任せる）。`Transient` はフォーカスを動かさない。WinUI は一覧を開いた時に `Transient` を `Standard` へ切り替える（`CommandBarFlyout.cpp` 345〜352 行目）が、XylemUI の popup は開いた時の設定を開いている間変えられないので、切り替えない（PR の問い 3）
+  - **閉じ方:** Flyout の popup にメニューの印を付け、一覧の項目を選ぶと `MenuItem` と同じく Flyout を閉じてから動く。帯の項目は閉じない。WinUI も副のボタンを押した時と副のトグルを切り替えた時だけ閉じる（`CommandBarFlyout.cpp` 398〜422 行目）
+  - **動作の文脈:** 動作を指す項目は、開いた時にフォーカスのあったノードで使えるかを読み、そこで動作を送る（CommandBar の「その他」のメニューと同じ）。`Standard` はフォーカスを Flyout の中へ動かすので、開いた後のフォーカスでは読まない
+  - **Tab の止まる所:** 帯（主の項目と「その他」）と一覧で 1 つずつ止まり、最後にフォーカスした項目に入る（WinUI の `EnsureTabStopUniqueness`、`CommandBarFlyoutCommandBar.cpp` 1420〜1466 行目）。Shift+Tab も一覧が閉じていれば一覧を開く（同 1172〜1188 行目は Tab と Shift+Tab を同じ枝で扱う）。一覧が開いていれば、Tab は Flyout の Tab の扱い（行 B7）に任せる
+  - **上下キーの輪:** 帯の止まる所（主の項目があるときだけ）と一覧の項目を、この順に回る（同 1108〜1157 行目）。一覧が閉じていて一覧の項目に着いた時は一覧を開く。動けない時もキーを消費する（同 1285〜1289 行目）。一覧の中の Home と End は一覧の端へ動く（メニューと同じ）。使えない項目と区切りは飛ばす
+  - **「その他」のボタン:** 一覧を開け閉めする（支援技術の Expand と Collapse でも）。`AlwaysExpanded` の時は隠し、支援技術にも出さないので、一覧を閉じる手は無い。副の項目が無い時も隠す。一覧を閉じる時にフォーカスが一覧の中にあれば、「その他」へ戻す
+  - **支援技術:** Flyout のダイアログ（行 B7）の中に、帯を役 Toolbar、一覧を役 Menu、「その他」を展開できるボタン（開いている間は Expanded。支援技術の Expand と Collapse でも開け閉めする）として出す。CommandBar と同じ役である。WinUI は帯全体を Menu、ボタンを "menu item" として読ませる（`Resources.resw` 124〜130 行目）。どちらにするかは PR の問い 2
+  - **キーマップ:** 帯は CommandBar の文脈 `CommandBar`（左右で `commandbar::Previous`・`Next`。帯では端で止まる）、帯と一覧を包む列は文脈 `CommandBarFlyout`（`up`・`down` に `commandbarflyout::Previous`・`commandbarflyout::Next`）、一覧はメニューの文脈を使う
+  - **費用:** 実装の 4 つ目で測った（`docs/benchmarks/b8-commandbar-flyout.md`）。NativeAOT の Release で、文字のボタン 1,000 個の窓の上に主 5・副 6 の項目の Fluent の Flyout を開くフレームは、Effect が中身を作る段が 97〜108 µs（`Transient` は 73〜80 µs）、layout が 111〜122 µs（同 38〜42 µs）、残りが 5 µs 以下で、開くフレームは popup のリストだけを作る。上下と左右のキーのフレームは 7〜8 µs、「その他」で一覧を開くフレームは 37〜41 µs で、どのフレームも割り当ては 0 である
 **メニューの項目の種類（形は問い 4 で決定。細部は提案）**
 
 - KM2c が「チェックの付く項目は、部品の組の行で扱う」とした項目である（§7「メニューの項目が動作を指す形」の「API」）。チェックの項目、ラジオの項目、区切り、見出しを足す
@@ -3179,6 +3209,9 @@ public static Element EmojiPicker(Action<string> onPick, EmojiPickerOptions? opt
   | 帯の区切りの線 | `strokeWidthThin` の `colorNeutralStroke2`、長さ 20 以上 | Fluent v9 の `ToolbarDivider/useToolbarDividerStyles.styles.ts` 9〜13 行目（`react-divider` の styles を使う） |
   | 「その他」のボタン | subtle のアイコンだけのボタン（32 × 32）に `MoreHorizontal20Filled` | Fluent v9 の `react-toolbar/stories/src/Toolbar/ToolbarOverflow.stories.tsx` 77 行目（名前は "More items" だが、XylemUI は上の `moreButtonTooltip` を使う） |
   | 「その他」のメニューの面と項目 | Theme.Fluent の `MenuList` と `MenuItem`（上の 2 行）。トグルは `MenuCheckboxItem` のチェックの印 | Fluent v9 の `ToolbarOverflow.stories.tsx` 80〜81 行目（`MenuPopover`・`MenuList`） |
+  | CommandBarFlyout の面 | メニューの面（上の「メニューの面」の行）。幅は 138 以上で上限なし（帯はあふれないので、300 で切らない）。帯と一覧は縦に 4 離す（提案） | Fluent v9 に CommandBarFlyout は無い。面は `useMenuPopoverStyles.styles.ts` 14〜23 行目。4 は面の余白と同じ値にした（提案） |
+  | CommandBarFlyout の帯 | 帯のボタン・トグル・区切り・「その他」（上の行）。ラベルの位置の既定は `Collapsed`（アイコンだけ。文字は名前と Tooltip） | WinUI の `CommandBarFlyout_themeresources.xaml` 639 行目（`DefaultLabelPosition` Collapsed） |
+  | CommandBarFlyout の一覧 | メニューの項目・チェックの印・区切り（上の行）、項目の間 2 | Fluent v9 の `MenuList` の並び（Theme.Fluent の `MenuList` と同じ） |
   | チェックとラジオの項目 | Fluent v9 の値 | `MenuItemCheckbox`・`MenuItemRadio` の styles（行は実装の 2 つ目の前にこの表へ書く） |
   | パレット、ショートカットの入力、絵文字の格子 | Fluent v9 に部品が無い | Fluent 2 のトークン（面、線、余白、文字の大きさ）から組み、どのトークンから作ったかを書く |
 
