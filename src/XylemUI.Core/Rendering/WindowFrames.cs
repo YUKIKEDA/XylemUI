@@ -615,7 +615,8 @@ internal sealed partial class WindowFrames
             Rect anchor;
             if (popup.Options.IsAttachedShow)
             {
-                Rect box = WindowBox(popup.Anchor);
+                NodeHandle target = popup.Options.PlacementTarget;
+                Rect box = WindowBox(!target.IsNone && _tree.Nodes.IsAlive(target) ? target : popup.Anchor);
                 HideOutOfView(popup, box);
                 anchor = placement.AnchorRect ?? AttachedAnchor(popup, box);
             }

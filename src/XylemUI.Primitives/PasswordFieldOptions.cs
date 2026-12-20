@@ -39,4 +39,15 @@ public sealed record PasswordFieldOptions
     /// default, shows the button as it is.
     /// </summary>
     public Func<Element, Element>? RevealButton { get; init; }
+
+    /// <summary>
+    /// Gets what a theme runs to give the field its look (<see cref="TextFieldOptions"/>); <see langword="null"/> for none.
+    /// </summary>
+    internal TextFieldDress? Dress { get; init; }
+
+    /// <summary>
+    /// Gets what makes the content of the button that shows the text, from whether the text shows; <see langword="null"/> for the
+    /// part's own mark. A theme gives its icons here.
+    /// </summary>
+    internal Func<IReadOnlySignal<bool>, Element>? RevealContent { get; init; }
 }

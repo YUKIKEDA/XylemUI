@@ -295,6 +295,7 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
             SemanticsRole.Button => AccessKit.RoleButton,
             SemanticsRole.CheckBox => AccessKit.RoleCheckBox,
             SemanticsRole.RadioButton => AccessKit.RoleRadioButton,
+            SemanticsRole.ComboBox when (node.States & AccessibilityStates.Editable) != 0 => AccessKit.RoleEditableComboBox,
             SemanticsRole.ComboBox => AccessKit.RoleComboBox,
             SemanticsRole.Edit when (node.States & AccessibilityStates.Password) != 0 => AccessKit.RolePasswordInput,
             SemanticsRole.Edit when (node.States & AccessibilityStates.Multiline) != 0 => AccessKit.RoleMultilineTextInput,
@@ -885,7 +886,7 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
                 accessibility.SetRangeValue(node, request->Data.Value.Value.Number);
                 break;
             case AccessKit.ActionSetValue when request->Data.HasValue != 0 && request->Data.Value.Tag == AccessKit.ActionDataValue:
-                if (TakesText(node.Role) && (node.States & (AccessibilityStates.ReadOnly | AccessibilityStates.Disabled)) == 0)
+                if (TakesText(node) && (node.States & (AccessibilityStates.ReadOnly | AccessibilityStates.Disabled)) == 0)
                 {
                     string value = Marshal.PtrToStringUTF8((nint)request->Data.Value.Value.Text) ?? string.Empty;
                     _ = _tree.SetAccessibilityValueFromOutside(handle, value);
@@ -999,9 +1000,20 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
         }
     }
 
-    // The roles whose value is text that SetValue replaces (design §4.4.1, "The SetValue action").
-    private static bool TakesText(SemanticsRole role) =>
-        role is SemanticsRole.Edit or SemanticsRole.SearchBox or SemanticsRole.DateInput or SemanticsRole.TimeInput or SemanticsRole.DateTimeInput;
+    /// <summary>
+    /// Whether the node's value is text that SetValue replaces: an edit, a search box, a date or time input, or a combo box the
+    /// user types in (design §4.4.1, "The SetValue action").
+    /// </summary>
+    /// <param name="node">The node.</param>
+    /// <returns>Whether SetValue writes its text.</returns>
+    internal static bool TakesText(AccessibilityNode node) =>
+        node.Role
+            is SemanticsRole.Edit
+                or SemanticsRole.SearchBox
+                or SemanticsRole.DateInput
+                or SemanticsRole.TimeInput
+                or SemanticsRole.DateTimeInput
+        || (node.Role == SemanticsRole.ComboBox && (node.States & AccessibilityStates.Editable) != 0);
 
     // The node's transform moves to its origin in its parent's coordinates, plus its children's offset (minus its scroll position),
     // which also moves its own bounds: the bounds take the offset back. The window's node scales by the window's DPI.

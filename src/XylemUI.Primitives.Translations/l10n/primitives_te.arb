@@ -100,6 +100,8 @@
   "@invalidDateFormatLabel": {"x-xylem-flutter": "material"},
   "invalidDateRangeLabel": "పరిధి చెల్లదు.",
   "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
+  "clearButtonTooltip": "టెక్స్ట్‌ను క్లియర్ చేయండి",
+  "@clearButtonTooltip": {"x-xylem-flutter": "material"},
   "backButtonTooltip": "వెనుకకు",
   "@backButtonTooltip": {"x-xylem-flutter": "material"},
   "drawerLabel": "నావిగేషన్ మెనూ",

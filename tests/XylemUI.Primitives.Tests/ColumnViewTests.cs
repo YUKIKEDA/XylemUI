@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Numerics;
 using XylemUI.Testing;
 using XylemUI.Testing.XUnit;
@@ -313,23 +314,29 @@ public sealed class ColumnViewTests
     }
 
     /// <summary>
-    /// Assistive technology reads a tree whose rows are its items, with their level (the column's number), their place and count
-    /// among their siblings, whether they are on the path, and whether they open and are open.
+    /// Assistive technology reads a tree whose rows are its items, with their level (the column's number), their place among their
+    /// siblings, whether they are on the path, and whether they open and are open; each column's items are the children of the node
+    /// chosen in the column before, which holds their count, and the roots are the tree's, which holds theirs (design §13.1,
+    /// "列をまたぐ a11y の入れ子", question 46; Issue #1445).
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - The path a, a1.
     ///
     /// Steps:
-    /// - Read the view's role, and a's, a2's, a1's, a1y's, and b's information.
+    /// - Read the view's role, count, and clipping, and a's, a2's, a1's, a1y's, and b's information and parents.
     ///
     /// Expected:
-    /// - Tree; a: level 1, 1 of 3, selected, open; a2: level 2, 2 of 3, not selected, closed (no children: not expandable); a1:
-    ///   level 2, selected, open; a1y: level 3, 2 of 2; b: expandable, closed.
+    /// - Tree, 3 items, not clipping its children, so that AccessKit keeps a column scrolled out with the columns it holds (design
+    ///   §4.4.1, Issue #1434); a: level 1, 1 of 3 under the tree, selected, open, holding 3; a2: level 2, 2 of 3 under a, not selected,
+    ///   closed (no children: not expandable); a1: level 2 under a, selected, open, holding 2; a1y: level 3, 2 of 2 under a1; b:
+    ///   under the tree, expandable, closed, holding none. Before the nesting, every item was the tree's child and no node held a
+    ///   count.
+    /// - The tree kept by the updates is the one made from scratch.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
-    public async Task Accessibility_TreeItems_LevelPlaceCountAndOpenState()
+    public async Task Accessibility_EachColumnsItems_AreTheChildrenOfThePathsNode()
     {
         await using Scene scene = await Scene.StartAsync(["a", "a1"]);
 
@@ -341,15 +348,207 @@ public sealed class ColumnViewTests
         AccessibilityNodeInfo a1y = scene.App.AccessibilityOf(scene.Row("a1y"));
         AccessibilityNodeInfo b = scene.App.AccessibilityOf(scene.Row("b"));
 
-        Assert.Equal(SemanticsRole.Tree, box.Role);
+        Assert.Equal((SemanticsRole.Tree, 3, AccessibilityStates.None), (box.Role, box.SizeOfSet, box.States & AccessibilityStates.ClipsChildren));
         Assert.Equal(
-            (SemanticsRole.TreeItem, 1, 1, SemanticsStates.Selected, (bool?)true),
-            (a.Role, a.Level, a.PositionInSet, a.States & SemanticsStates.Selected, a.IsExpanded)
+            (SemanticsRole.TreeItem, 1, 1, SemanticsStates.Selected, (bool?)true, 3, "box"),
+            (a.Role, a.Level, a.PositionInSet, a.States & SemanticsStates.Selected, a.IsExpanded, a.SizeOfSet, scene.ParentOf("a"))
         );
-        Assert.Equal((2, 2, SemanticsStates.None, (bool?)null), (a2.Level, a2.PositionInSet, a2.States & SemanticsStates.Selected, a2.IsExpanded));
-        Assert.Equal((2, SemanticsStates.Selected, (bool?)true), (a1.Level, a1.States & SemanticsStates.Selected, a1.IsExpanded));
-        Assert.Equal((3, 2), (a1y.Level, a1y.PositionInSet));
-        Assert.Equal((bool?)false, b.IsExpanded);
+        Assert.Equal(
+            (2, 2, SemanticsStates.None, (bool?)null, "a"),
+            (a2.Level, a2.PositionInSet, a2.States & SemanticsStates.Selected, a2.IsExpanded, scene.ParentOf("a2"))
+        );
+        Assert.Equal(
+            (2, SemanticsStates.Selected, (bool?)true, 2, "a"),
+            (a1.Level, a1.States & SemanticsStates.Selected, a1.IsExpanded, a1.SizeOfSet, scene.ParentOf("a1"))
+        );
+        Assert.Equal((3, 2, "a1"), (a1y.Level, a1y.PositionInSet, scene.ParentOf("a1y")));
+        Assert.Equal(((bool?)false, 0, "box"), (b.IsExpanded, b.SizeOfSet, scene.ParentOf("b")));
+        scene.AssertSameAsATreeMadeFromScratch();
+    }
+
+    /// <summary>
+    /// A new path moves the nesting: the next column's items go under the node chosen now, and the node chosen before holds none;
+    /// a shorter path leaves the last node with no children in the tree.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The path a, a1; the accessibility tree made.
+    ///
+    /// Steps:
+    /// - Write the path b; read b0's and b29's parents and the children's counts; write the path a; read again.
+    ///
+    /// Expected:
+    /// - b0 under b, 1 of 30, b holding 30; a holding nothing, closed; then a1 under a again, a holding 3, b holding nothing; each time
+    ///   the tree the same as one made from scratch.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Accessibility_ANewPath_MovesTheNesting()
+    {
+        await using Scene scene = await Scene.StartAsync(["a", "a1"]);
+        _ = scene.App.AccessibilityTree();
+
+        scene.Path.Set(["b"]);
+        _ = scene.App.PumpAndSettle();
+        _ = scene.App.AccessibilityTree();
+        (string, int, int, int, bool?) atB = (
+            scene.ParentOf("b0"),
+            scene.App.AccessibilityOf(scene.Row("b0")).PositionInSet,
+            scene.App.AccessibilityOf(scene.Row("b")).SizeOfSet,
+            scene.App.AccessibilityOf(scene.Row("a")).SizeOfSet,
+            scene.App.AccessibilityOf(scene.Row("a")).IsExpanded
+        );
+        scene.AssertSameAsATreeMadeFromScratch();
+        scene.Path.Set(["a"]);
+        _ = scene.App.PumpAndSettle();
+        _ = scene.App.AccessibilityTree();
+
+        Assert.Equal(("b", 1, 30, 0, (bool?)false), atB);
+        Assert.Equal(
+            ("a", 3, 0),
+            (scene.ParentOf("a1"), scene.App.AccessibilityOf(scene.Row("a")).SizeOfSet, scene.App.AccessibilityOf(scene.Row("b")).SizeOfSet)
+        );
+        scene.AssertSameAsATreeMadeFromScratch();
+    }
+
+    /// <summary>
+    /// The path's node keeps its row made outside its column's range, so that the next column's items have a node to go under: a row
+    /// the column never laid out is made for it, and the row does not go when the column scrolls away from it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The roots a, b, c, r0 to r29, and z, whose children are z1 and z2; the path z, its row 33 rows down a column 200 high, past
+    ///   the range of the rows the column makes (the view's 10 and 250 of cache after them).
+    ///
+    /// Steps:
+    /// - Read whether z's row is made and laid out, and z1's parent; write the path a; read whether z's row is still made; write the
+    ///   path z again; scroll the first column to its end and back to its start; read z's row and z1's parent.
+    ///
+    /// Expected:
+    /// - z's row made, not laid out, in the accessibility tree; z1 under z, z holding 2. With the path a, z's row is gone. After the
+    ///   scrolls, z's row is still made and z1 still under it; each time the tree the same as one made from scratch.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task PathsNode_OutsideItsColumnsRange_KeepsItsRowForTheNesting()
+    {
+        await using Scene scene = await Scene.StartAsync([]);
+        scene.Children["z"] = Signal.Create<IReadOnlyList<string>>(["z1", "z2"]);
+        scene.Roots.Set(["a", "b", "c", .. Enumerable.Range(0, 30).Select(i => $"r{i}"), "z"]);
+        scene.Path.Set(["z"]);
+        _ = scene.App.PumpAndSettle();
+        _ = scene.App.AccessibilityTree();
+
+        Element z = scene.Row("z");
+        (bool, bool, string, int) kept = (
+            scene.App.Tree.Nodes.IsAlive(z.Node),
+            scene.App.Tree.VirtualHostOf(scene.App.Tree.Nodes.GetRef(z.Node).Parent)!.LaysOut(z.Node, out _),
+            scene.ParentOf("z1"),
+            scene.App.AccessibilityOf(z).SizeOfSet
+        );
+        scene.AssertSameAsATreeMadeFromScratch();
+        scene.Path.Set(["a"]);
+        _ = scene.App.PumpAndSettle();
+        bool goneWithThePath = !scene.App.Tree.Nodes.IsAlive(z.Node);
+        scene.Path.Set(["z"]);
+        _ = scene.App.PumpAndSettle();
+        NodeHandle firstList = scene.App.Tree.Nodes.GetRef(scene.Row("a").Node).Parent;
+        scene.App.Tree.ScrollStateOf(firstList)!.ScrollTo(new Vector2(0, 10_000));
+        _ = scene.App.PumpAndSettle();
+        scene.App.Tree.ScrollStateOf(firstList)!.ScrollTo(Vector2.Zero);
+        _ = scene.App.PumpAndSettle();
+        _ = scene.App.AccessibilityTree();
+
+        Assert.Equal((true, false, "z", 2), kept);
+        Assert.True(goneWithThePath);
+        Assert.Equal(("z", 2), (scene.ParentOf("z1"), scene.App.AccessibilityOf(scene.Row("z")).SizeOfSet));
+        scene.AssertSameAsATreeMadeFromScratch();
+    }
+
+    /// <summary>
+    /// A column's items keep their place in the window under their owner: the box assistive technology reads, summed from the boxes
+    /// and offsets of the nodes above as AccessKit sums them, is where the row is drawn, also after a column and the view scroll.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The roots a, b, c, and r0 to r19; a's children a1 to a20; the path a, a1; the accessibility tree made.
+    ///
+    /// Steps:
+    /// - Read a's, a1's, a5's, and a1y's boxes as AccessKit places them; scroll the first and the second column down by 100 and the
+    ///   view across by 50; read them again.
+    ///
+    /// Expected:
+    /// - Each time, each box's place is the row's drawn place in the window, within half a pixel; the tree the same as one made from
+    ///   scratch. Before, a scrolled column's items were placed as if it had not scrolled, and a1y, whose owner a1 moved with its box
+    ///   the same under a, kept its old place.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Accessibility_OwnedItems_ArePlacedWhereTheirRowsAreDrawn()
+    {
+        await using Scene scene = await Scene.StartAsync(["a", "a1"]);
+        scene.Roots.Set(["a", "b", "c", .. Enumerable.Range(0, 20).Select(i => $"r{i}")]);
+        scene.Children["a"].Set(["a1", .. Enumerable.Range(2, 19).Select(i => $"a{i}")]);
+        _ = scene.App.PumpAndSettle();
+        _ = scene.App.AccessibilityTree();
+        string[] rows = ["a", "a1", "a5", "a1y"];
+        string[] before = [.. rows.Select(scene.PlaceText)];
+
+        HeadlessApp app = scene.App;
+        app.Tree.ScrollStateOf(app.Tree.Nodes.GetRef(scene.Row("a").Node).Parent)!.ScrollTo(new Vector2(0, 100));
+        app.Tree.ScrollStateOf(app.Tree.Nodes.GetRef(scene.Row("a1").Node).Parent)!.ScrollTo(new Vector2(0, 100));
+        _ = app.PumpAndSettle();
+        app.Tree.ScrollStateOf(scene.Box.Node)!.ScrollTo(new Vector2(50, 0));
+        _ = app.PumpAndSettle();
+        _ = app.AccessibilityTree();
+        string[] after = [.. rows.Select(scene.PlaceText)];
+
+        Assert.Equal([.. rows.Select(r => $"{r} at the drawn place")], before);
+        Assert.Equal([.. rows.Select(r => $"{r} at the drawn place")], after);
+        scene.AssertSameAsATreeMadeFromScratch();
+    }
+
+    /// <summary>
+    /// Moving in a column with assistive technology reading allocates the path's array alone, the nesting included.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The path b, b5; b5 focused; the accessibility tree made, read after each step.
+    ///
+    /// Steps:
+    /// - Warm up with 50 steps; end a background GC in progress; press Down and Up 1,000 times in turn, reading the accessibility
+    ///   tree after each, and the bytes the thread allocated.
+    ///
+    /// Expected:
+    /// - 40 bytes a step: an array of two string references, as with no accessibility tree.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task SteadyState_ArrowInAColumnWithTheTree_AllocatesThePathAlone()
+    {
+        await using Scene scene = await Scene.StartAsync(["b", "b5"], focus: "b5");
+        _ = scene.App.AccessibilityTree();
+        void Step(int i)
+        {
+            _ = scene.App.Keyboard.Press(i % 2 == 0 ? Key.Down : Key.Up, KeyModifiers.None);
+            _ = scene.App.PumpAndSettle();
+            _ = scene.App.AccessibilityTree();
+        }
+
+        for (int i = 0; i < 50; i++)
+        {
+            Step(i);
+        }
+
+        PerformanceAssert.EndBackgroundGc();
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 1_000; i++)
+        {
+            Step(i);
+        }
+
+        long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.Equal(40.0, bytes / 1_000.0, 1.0);
     }
 
     /// <summary>
@@ -477,7 +676,7 @@ public sealed class ColumnViewTests
     ///
     /// Expected:
     /// - Default: a horizontal bar, a child of the view's box, and a vertical one in each of the first two columns, a child of the
-    ///   column's list; the row 194 × 20 (the hidden bars lie over the content; the column's grip takes 6). Never: no bar; the row
+    ///   column's list (in the accessibility tree the second column's bar is under a, which owns the column); the row 194 × 20 (the hidden bars lie over the content; the column's grip takes 6). Never: no bar; the row
     ///   the same. Always: the same bars; the row 182 wide (the vertical bar's 12 kept at the column's right).
     /// - In each case the box at 150: with no bar too, the box scrolls across.
     /// </remarks>
@@ -528,11 +727,12 @@ public sealed class ColumnViewTests
                 ?
                 [
                     (SemanticsOrientation.Horizontal, scene.Box.Node),
-                    (SemanticsOrientation.Vertical, Parent(scene.Row("a"))),
-                    (SemanticsOrientation.Vertical, Parent(scene.Row("a1"))),
+                    .. new[] { Parent(scene.Row("a")), Parent(scene.Row("a1")) }
+                        .OrderBy(p => p.Index)
+                        .Select(p => (SemanticsOrientation.Vertical, p)),
                 ]
                 : [],
-            found.OrderBy(f => f.Item1)
+            found.OrderBy(f => f.Item1).ThenBy(f => f.Item2.Index)
         );
         Assert.Equal(rowWidth, width);
         Assert.Equal(150, scene.App.Tree.ScrollOffsetOf(scene.Box.Node).X);
@@ -785,6 +985,63 @@ public sealed class ColumnViewTests
             );
 
         public Element Row(string item) => _rows[item];
+
+        // The row whose node is the parent of a row's node in the accessibility tree, "box" for the view's, "none" for no node.
+        public string ParentOf(string item)
+        {
+            AccessibilityNode? parent = App.AccessibilityTree().Find(Row(item).Node)?.Parent;
+            return parent is null ? "none"
+                : parent.Node == Box.Node ? "box"
+                : _names.TryGetValue(parent.Node, out string? name) ? name
+                : "other";
+        }
+
+        // Whether a row's node is placed where the row is drawn: its box summed with the boxes and children's offsets of the nodes
+        // above, as AccessKit sums the transforms (Win32Accessibility.SetPlace), against the row's box in the window.
+        public string PlaceText(string item)
+        {
+            AccessibilityNode node = App.AccessibilityTree().Find(Row(item).Node)!;
+            var at = new Vector2(node.Bounds.X, node.Bounds.Y);
+            for (AccessibilityNode? above = node.Parent; above?.Parent is not null; above = above.Parent)
+            {
+                at += new Vector2(above.Bounds.X, above.Bounds.Y) + above.ChildOffset;
+            }
+
+            Rect drawn = App.Frames.WindowBox(Row(item).Node);
+            return Math.Abs(at.X - drawn.X) <= 0.5f && Math.Abs(at.Y - drawn.Y) <= 0.5f
+                ? $"{item} at the drawn place"
+                : $"{item} at {at}, drawn at {drawn}";
+        }
+
+        // The tree the updates kept is the tree made from scratch: the same nodes under the same parents, with the same values.
+        public void AssertSameAsATreeMadeFromScratch()
+        {
+            var made = new AccessibilityTree(App.Tree);
+            made.Start();
+            Assert.Equal(ShapeOf(made), ShapeOf(App.AccessibilityTree()));
+        }
+
+        private List<string> ShapeOf(AccessibilityTree tree)
+        {
+            var lines = new List<string>();
+            Add(tree.Root!, 0);
+            return lines;
+
+            void Add(AccessibilityNode node, int depth)
+            {
+                string name = _names.TryGetValue(node.Node, out string? n) ? n : node.Node.ToString();
+                lines.Add(
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"{new string(' ', depth * 2)}{name} {node.Role} states={node.States} bounds={node.Bounds} offset={node.ChildOffset} place={node.PositionInSet} count={node.SizeOfSet} level={node.Level}"
+                    )
+                );
+                foreach (AccessibilityNode child in node.Children)
+                {
+                    Add(child, depth + 1);
+                }
+            }
+        }
 
         public ValueTask DisposeAsync() => App.DisposeAsync();
 
