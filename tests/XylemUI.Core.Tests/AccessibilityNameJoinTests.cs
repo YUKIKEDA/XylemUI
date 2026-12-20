@@ -137,6 +137,56 @@ public sealed class AccessibilityNameJoinTests(UiThreadFixture ui)
             Assert.Equal(["A, A", "A, A, A", "A, A, A, A"], seen);
         });
 
+    /// <summary>
+    /// An update that writes a joining node and its children again with the same names allocates nothing: the join keeps the name
+    /// it had.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A row given the separator ", " with the groups "A", "B", and "C", whose app information is a signal of two records made
+    ///   before: the role Row, selected or not. The tree made; 20 rounds of the steps.
+    ///
+    /// Steps:
+    /// - 1,000 iterations in the windows of <c>PerformanceAssert.DoesNotAllocate</c>: set the signal to the record of the
+    ///   iteration's parity, and update the tree.
+    ///
+    /// Expected:
+    /// - 0 bytes in every window; the row's name is still "A, B, C", the same string as before.
+    /// </remarks>
+    [Fact]
+    public void ANodeWrittenWithTheSameNames_AllocatesNothing() =>
+        ui.Invoke(() =>
+        {
+            var plain = new AccessibilityInfo { Role = SemanticsRole.Row };
+            var selected = new AccessibilityInfo { Role = SemanticsRole.Row, States = SemanticsStates.Selected };
+            var info = Signal.Create(plain);
+            Element row = default;
+            using var scene = new Scene();
+            scene.Mount(() =>
+            {
+                row = Row(Named("A"), Named("B"), Named("C")).Accessible(info);
+                UiTree.Current!.SetAccessibilityNameSeparator(row.Node, ", ");
+                return row;
+            });
+            AccessibilityTree accessibility = scene.Start();
+            string? before = accessibility.Find(row.Node)!.Name;
+            void Step(int i)
+            {
+                info.Set(i % 2 == 0 ? selected : plain);
+                accessibility.Update();
+            }
+
+            for (int i = 0; i < 20; i++)
+            {
+                Step(i);
+            }
+
+            _ = PerformanceAssert.DoesNotAllocate(1_000, Step);
+
+            Assert.Equal("A, B, C", before);
+            Assert.Same(before, accessibility.Find(row.Node)!.Name);
+        });
+
     private static Element Named(string name) =>
         Box().Width(20).Height(5).Accessible(new AccessibilityInfo { Role = SemanticsRole.Group, Name = name });
 
