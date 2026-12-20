@@ -11,6 +11,8 @@
     <!-- The icons are drawn headless, as [UiFact] tests, and their pixels on WARP (design §12.3). -->
     <ProjectReference Include="..\..\src\XylemUI.Testing.XUnit\XylemUI.Testing.XUnit.csproj" />
     <ProjectReference Include="..\..\src\XylemUI.Testing.D3D11\XylemUI.Testing.D3D11.csproj" />
+    <!-- A test runs samples/Calendar's root function with the sample's own window options (issue #1448). -->
+    <ProjectReference Include="..\..\samples\Calendar\Calendar.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="xunit.v3" />
