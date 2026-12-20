@@ -7,7 +7,7 @@ XylemUI is in its design and spike phase. The design is `docs/design/` (Japanese
 1. If the design still branches, it is settled first (a Grill, then a `design` Issue that updates `docs/design/`).
 2. Every change starts from an Issue opened with a template in `.github/ISSUE_TEMPLATE/`. Blank issues are disabled.
 3. Branch from `main` as `type/<issue-number>-<slug>`.
-4. Run `./build.ps1` before opening a pull request. It checks formatting (CSharpier), builds with warnings as errors, and runs every test project.
+4. Run `./build.ps1` before opening a pull request. It checks formatting (CSharpier), builds with warnings as errors, and runs every test project but the NVDA tests (`tests/XylemUI.ScreenReader.Tests`). Those run with `./build.ps1 -ScreenReader`, as CI does; run them only while nobody uses the desktop, since they take the keyboard and the foreground for minutes and NVDA logs what is done at the desktop meanwhile ([the owner's decision](https://github.com/YUKIKEDA/XylemUI/issues/1444#issuecomment-7869208945)).
 5. Open the pull request with the template. Put `Closes #N` alone on a line under `## Related`.
 6. A maintainer reviews and squash-merges.
 

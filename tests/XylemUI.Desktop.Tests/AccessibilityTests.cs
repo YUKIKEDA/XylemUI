@@ -239,6 +239,60 @@ public sealed partial class AccessibilityTests
     }
 
     /// <summary>
+    /// A node asked to be made again (<see cref="UiTree.RenewAccessibility"/>) gets a new id in the same place among its parent's
+    /// children: the old one is removed, not updated, and a node asked for twice in a frame is made once (design §4.4.1, "A node that
+    /// stands for another thing"; PR #1456).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A column of three buttons; a bridge that records what it is handed; the tree made.
+    ///
+    /// Steps:
+    /// - Ask before the tree is made that the second button be made again, and read the marks. Make the tree, read the second
+    ///   button's id, clear the record; ask twice that it be made again; settle; read the record and the window's children.
+    ///
+    /// Expected:
+    /// - No mark before the tree. Then the old id removed, one node added for the second button, the window updated, and nothing
+    ///   else; the window's children the three buttons in their order, the second under the new id.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Renew_MakesTheNodeAgainUnderANewId()
+    {
+        Element second = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Column(Button("b0", () => { }), second = Button("b1", () => { }), Button("b2", () => { }))
+        );
+        _ = app.PumpAndSettle();
+        app.Tree.RenewAccessibility(second.Node);
+        bool workBefore = app.Tree.Accessibility.MarkedCount > 0;
+        var bridge = new Recorder();
+        app.Tree.Accessibility.Bridge = bridge;
+        _ = app.AccessibilityTree();
+        AccessibilityNodeId old = app.Tree.Accessibility.Find(second.Node)!.Id;
+        bridge.Changes.Clear();
+
+        app.Tree.RenewAccessibility(second.Node);
+        app.Tree.RenewAccessibility(second.Node);
+        _ = app.PumpAndSettle();
+        AccessibilityNode made = app.Tree.Accessibility.Find(second.Node)!;
+        AccessibilityNode root = app.Tree.Accessibility.Root!;
+
+        Assert.False(workBefore);
+        Assert.Equal(
+            [
+                new AccessibilityChange(old, AccessibilityChangeKind.Removed),
+                new AccessibilityChange(made.Id, AccessibilityChangeKind.Added),
+                new AccessibilityChange(root.Id, AccessibilityChangeKind.Updated),
+            ],
+            bridge.Changes
+        );
+        Assert.NotEqual(old, made.Id);
+        Assert.Equal(["b0", "b1", "b2"], root.Children.Select(static child => child.Name));
+        Assert.Same(made, root.Children[1]);
+    }
+
+    /// <summary>
     /// A scroll moves only the scroll viewer's offset for its children: the children's boxes in its coordinates stay, and the box
     /// assistive technology reads in the window moves.
     /// </summary>

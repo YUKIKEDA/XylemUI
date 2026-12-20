@@ -669,6 +669,7 @@ public static partial class Primitive
         // A day's cell after a change of its day or its state: its content again, its name and role, and whether it takes the focus.
         private void ShowDay(CalendarCell cell, DateOnly date, CalendarDayState.Flags bits, LocaleData locale, PrimitiveStrings strings)
         {
+            Renew(cell, date);
             (cell.Date, cell.Bits, cell.Locale, cell.Strings, cell.Key) = (date, bits, locale, strings, 0);
             var state = new CalendarDayState(bits);
             Func<DateOnly, CalendarDayState, Element>? day = _options.Day;
@@ -690,6 +691,7 @@ public static partial class Primitive
                     Role = SemanticsRole.GridCell,
                     Name = name,
                     States = state.IsSelected ? SemanticsStates.Selected : SemanticsStates.None,
+                    Live = SemanticsLive.Off,
                 }
             );
 
@@ -718,6 +720,7 @@ public static partial class Primitive
                 Roles.ColumnHeader with
                 {
                     Name = locale.Names.Weekday(weekday, DateNameWidth.Wide, standAlone: true),
+                    Live = SemanticsLive.Off,
                 }
             );
         }
@@ -733,7 +736,7 @@ public static partial class Primitive
             cell.Strings = strings;
             string text = strings.CalendarWeekNumberLabel;
             Fill(cell, () => Elements.Text(text));
-            _tree.SetPartAccessibility(cell.Node, Roles.ColumnHeader with { Name = text });
+            _tree.SetPartAccessibility(cell.Node, Roles.ColumnHeader with { Name = text, Live = SemanticsLive.Off });
         }
 
         private void ShowWeekNumber(CalendarCell cell, int week, LocaleData locale)
@@ -747,7 +750,7 @@ public static partial class Primitive
             Func<int, Element>? head = _options.WeekNumber;
             string text = locale.DecimalFormat.Format(week);
             Fill(cell, head is null ? () => Elements.Text(text) : () => head(week));
-            _tree.SetPartAccessibility(cell.Node, Roles.RowHeader with { Name = text });
+            _tree.SetPartAccessibility(cell.Node, Roles.RowHeader with { Name = text, Live = SemanticsLive.Off });
             _tree.SetVisibility(cell.Node, Visibility.Visible);
         }
 
@@ -821,6 +824,7 @@ public static partial class Primitive
 
         private void ShowPeriod(CalendarCell cell, DateOnly first, CalendarDayState.Flags bits, LocaleData locale, int key)
         {
+            Renew(cell, first);
             (cell.Date, cell.Bits, cell.Locale, cell.Key) = (first, bits, locale, key);
             CalendarView view = _view;
             var state = new CalendarDayState(bits);
@@ -834,11 +838,24 @@ public static partial class Primitive
                     Role = SemanticsRole.GridCell,
                     Name = Format(locale, view == CalendarView.Year ? "yMMMM" : "y", first),
                     States = state.IsSelected ? SemanticsStates.Selected : SemanticsStates.None,
+                    Live = SemanticsLive.Off,
                 }
             );
             _tree.SetVisibility(cell.Node, Visibility.Visible);
             _tree.SetFocusable(cell.Node, !state.IsOutsideMonth);
             _tree.SetDisabled(cell.Node, state.IsOutsideMonth || state.IsDisabled);
+        }
+
+        // A cell that shows another day or period gets a new node of the accessibility tree, as WinUI's items and Flutter's cells
+        // stand for one date each (CalendarViewGeneratorHost.cpp lines 240 to 253 and 292; calendar_date_picker.dart lines 1150 to
+        // 1153), so that assistive technology does not read the old focused cell's new name before the focus moves on (PR #1456,
+        // the owner's option A; design §4.4.1 and §13.1). A cell whose state or language alone changed keeps its node.
+        private void Renew(CalendarCell cell, DateOnly date)
+        {
+            if (cell.Date != date)
+            {
+                _tree.RenewAccessibility(cell.Node);
+            }
         }
 
         private void HidePeriod(CalendarCell cell)
@@ -893,7 +910,9 @@ public static partial class Primitive
             _tree.SetPartAccessibility(_title, Roles.Button with { Name = _view == CalendarView.Decade ? title : strings.SelectYearSemanticsLabel });
 
             // Each grid is named by its month's title, and its name is read as it changes (PR #1003's question 10): a polite live
-            // region, as APG's date picker's heading.
+            // region, as APG's date picker's heading. The cells and the heads under it set their own live setting off: a node without
+            // one takes its parent's in AccessKit (accesskit_consumer's Node.live), so each cell a new month renames was read too, and
+            // WinUI's CalendarView raises no event for its items' names either (Issue #1449).
             SemanticsStates many = _mode is CalendarMode.Range or CalendarMode.Multiple ? SemanticsStates.Multiselectable : SemanticsStates.None;
             for (int month = 0; month < _months; month++)
             {

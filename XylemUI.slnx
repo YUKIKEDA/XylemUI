@@ -61,6 +61,7 @@
     <Project Path="tests/XylemUI.Platform.Windows.Tests/XylemUI.Platform.Windows.Tests.csproj" />
     <Project Path="tests/XylemUI.Primitives.Tests/XylemUI.Primitives.Tests.csproj" />
     <Project Path="tests/XylemUI.Rendering.D3D11.Tests/XylemUI.Rendering.D3D11.Tests.csproj" />
+    <Project Path="tests/XylemUI.ScreenReader.Tests/XylemUI.ScreenReader.Tests.csproj" />
     <Project Path="tests/XylemUI.Testing.Tests/XylemUI.Testing.Tests.csproj" />
     <Project Path="tests/XylemUI.Text.Tests/XylemUI.Text.Tests.csproj" />
     <Project Path="tests/XylemUI.Theme.Fluent.Tests/XylemUI.Theme.Fluent.Tests.csproj" />

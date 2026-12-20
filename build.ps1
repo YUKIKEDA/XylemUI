@@ -4,6 +4,7 @@
 #        ./build.ps1 -Parallel  the test projects of a configuration at the same time (with or without -Affected)
 #        ./build.ps1 -WindowTests Exclude|Only  leave out, or keep only, the test projects that open windows or send keys
 #                   (the shared part and the locked part of a local gate, .cursor/rules/workflow.mdc)
+#        ./build.ps1 -ScreenReader  also run the NVDA tests (CI passes it; a local run needs an idle desktop)
 # Exits non-zero on the first failure.
 
 param(
@@ -17,11 +18,21 @@ param(
     # Exclude: leave out the test projects that open windows or send keys; Only: run those alone. A local gate runs the
     # rest beside other worktrees and these under .dev/gate.lock (.cursor/rules/workflow.mdc). CI runs All.
     [ValidateSet("All", "Exclude", "Only")]
-    [string] $WindowTests = "All"
+    [string] $WindowTests = "All",
+
+    # Run the NVDA tests too (tests/XylemUI.ScreenReader.Tests). CI passes it. A local run takes the keyboard and the foreground
+    # for minutes, and NVDA logs what a person at the desktop does, so it is asked for only while nobody uses the desktop (the
+    # owner's decision: https://github.com/YUKIKEDA/XylemUI/issues/1444#issuecomment-7869208945).
+    [switch] $ScreenReader
 )
 
 # The test projects whose tests open windows or send keys: they take the focus from one another's windows.
-$windowTestProjects = @("XylemUI.Desktop.Tests", "XylemUI.Platform.Windows.Tests", "XylemUI.Rendering.D3D11.Tests")
+$windowTestProjects = @("XylemUI.Desktop.Tests", "XylemUI.Platform.Windows.Tests", "XylemUI.Rendering.D3D11.Tests", "XylemUI.ScreenReader.Tests")
+
+# The tests that run the samples under NVDA (Issue #1444). NVDA reads the foreground window, so the project runs alone, after the
+# others of a parallel run, and in Release only: it checks what a sample gives the screen reader, which is what ships, and each
+# configuration's run starts NVDA once a sample.
+$screenReaderProject = "XylemUI.ScreenReader.Tests"
 
 $ErrorActionPreference = "Stop"
 Set-Location $PSScriptRoot
@@ -185,16 +196,44 @@ if ($WindowTests -ne "All") {
     Write-Host ("==> Test projects with -WindowTests ${WindowTests}: " + ($testProjects.Count -gt 0 ? (($testProjects | ForEach-Object BaseName) -join ', ') : 'none'))
 }
 
+if (-not $ScreenReader -and ($testProjects | Where-Object BaseName -eq $screenReaderProject)) {
+    Write-Host "==> Skip $screenReaderProject (it runs with -ScreenReader, on an idle desktop; CI passes it)"
+    $testProjects = @($testProjects | Where-Object BaseName -ne $screenReaderProject)
+}
+
+# The tests skip without this variable, so a dotnet test of the project alone does not take the desktop either.
+$env:XYLEM_NVDA_TESTS = $ScreenReader ? "1" : $null
+
+# The portable NVDA the screen-reader tests run, downloaded and checked once (tests/XylemUI.ScreenReader.Tests/get-nvda.ps1). A
+# download or a check that fails throws and stops the gate: a gate that cannot run the speech checks does not pass.
+if ($IsWindows -and ($testProjects | Where-Object BaseName -eq $screenReaderProject)) {
+    Write-Host "==> NVDA for $screenReaderProject (get-nvda.ps1)"
+    & ./tests/XylemUI.ScreenReader.Tests/get-nvda.ps1
+}
+
 # Release is what ships. Debug runs the checks that only exist there (Invariant.Fail throws instead of ending the process).
 foreach ($configuration in "Release", "Debug") {
     Invoke-Step "Build $configuration (warnings are errors)" { dotnet build $solution --no-restore -c $configuration }
 
     # With -Parallel: what each project's run is given, started together after the loop.
     $runs = @()
+    $alone = @()
     foreach ($project in $testProjects) {
         if (-not $IsWindows -and (Select-String -Path $project.FullName -Pattern '<TargetFramework>[^<]*-windows' -Quiet)) {
             Write-Host "==> Skip $($project.BaseName) (Windows only)"
             continue
+        }
+
+        if ($project.BaseName -eq $screenReaderProject) {
+            if ($configuration -eq "Debug") {
+                Write-Host "==> Skip $($project.BaseName) (Debug: it runs in Release only)"
+                continue
+            }
+
+            if ($Parallel) {
+                $alone += $project
+                continue
+            }
         }
 
         # Each test's name as it ends, so that a run that hangs shows which test never ended (PR #410: the Desktop tests stopped
@@ -249,6 +288,10 @@ foreach ($configuration in "Release", "Debug") {
             Write-Error "Test $(($failed | ForEach-Object Name) -join ', ') ($configuration) failed."
             exit 1
         }
+    }
+
+    foreach ($project in $alone) {
+        Invoke-Step "Test $($project.BaseName) ($configuration, alone)" { dotnet test --project $project.FullName --no-build -c $configuration --output Detailed }
     }
 }
 

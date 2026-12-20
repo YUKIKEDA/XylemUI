@@ -29,7 +29,7 @@ Write `#12` with none of those verbs before it.
 Part of #12. The NativeAOT check on #12 is still unmet.
 ```
 
-An item of the issue that the owner checks by hand (on the real machine) keeps the PR at `Part of #12` until the owner reports it; then write the result on the issue and change the line to `Closes #12`.
+An item of the issue that the owner checks by hand (on the real machine) keeps the PR at `Part of #12` until the owner reports it; then write the result on the issue and change the line to `Closes #12`. A screen-reader item is not one when the NVDA tests (`tests/XylemUI.ScreenReader.Tests`, Issue #1444) can check it: the PR adds the steps and the words to those tests, and their run on CI closes it. Only an item they cannot check (Narrator's own wording, the pointer, what is seen) waits for the owner.
 
 ## Before sending
 
