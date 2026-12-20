@@ -203,8 +203,8 @@ public sealed class CommandBarFlyoutTests
     ///
     /// Steps:
     /// - Open it; read whether its popup is of Transient, whether the focus has a scope for it, and the count of popups of Transient.
-    ///   Click "More"; read the same and the focus. Click "More" again; read the same. Close it with Esc, open it again; read the
-    ///   same.
+    ///   Expand "More" from assistive technology (no pointer rests on it, so no tooltip and its text show); read the same and the
+    ///   focus. Collapse it; read the same. Close it with Esc, open it again; read the same.
     ///
     /// Expected:
     /// - Opened: of Transient, no scope, one. After "More": not of Transient, a scope, none, the editor focused. After the second
@@ -217,12 +217,10 @@ public sealed class CommandBarFlyoutTests
         await using Scene scene = await Scene.StartAsync([Button("a")], [Button("s")], FlyoutShowMode.Transient);
         scene.Open();
         (bool, bool, int) opened = scene.ShowState();
-        scene.App.Pointer.Click(scene.More);
-        _ = scene.App.PumpAndSettle();
+        scene.ExpandMore(open: true);
         (bool, bool, int) expanded = scene.ShowState();
         string focused = scene.FocusedName();
-        scene.App.Pointer.Click(scene.More);
-        _ = scene.App.PumpAndSettle();
+        scene.ExpandMore(open: false);
         (bool, bool, int) collapsed = scene.ShowState();
         _ = scene.App.Keyboard.Press(Key.Escape);
         _ = scene.App.PumpAndSettle();
@@ -272,8 +270,8 @@ public sealed class CommandBarFlyoutTests
     /// - Buttons "a" to "e", no secondary item, transient; the surface at most 150 wide. Then the same with no limit.
     ///
     /// Steps:
-    /// - Open it; read whether "More" and the list show. Click "More"; read the list's entries shown. Open the second; read whether
-    ///   "More" shows.
+    /// - Open it; read whether "More" and the list show. Expand "More" from assistive technology; read the list's entries shown.
+    ///   Open the second; read whether "More" shows.
     ///
     /// Expected:
     /// - "More" shown, the list hidden; "de". The second: "More" hidden.
@@ -286,8 +284,7 @@ public sealed class CommandBarFlyoutTests
         await using Scene scene = await Scene.StartAsync(primary, [], FlyoutShowMode.Transient, maxWidth: 150);
         scene.Open();
         (bool, bool) opened = (scene.Hides(scene.More), scene.ListShown());
-        scene.App.Pointer.Click(scene.More);
-        _ = scene.App.PumpAndSettle();
+        scene.ExpandMore(open: true);
         string entries = scene.ListEntriesShown();
 
         await using Scene wide = await Scene.StartAsync(primary, [], FlyoutShowMode.Transient);
@@ -721,6 +718,15 @@ public sealed class CommandBarFlyoutTests
         public bool ListShown() => !Hides(List);
 
         public bool? MoreExpanded() => App.AccessibilityOf(More).IsExpanded;
+
+        // Expands or collapses "More" from assistive technology and settles.
+        public void ExpandMore(bool open)
+        {
+            _ = App.AccessibilityOf(More);
+            AccessibilityTree tree = App.Tree.Accessibility;
+            tree.SetExpanded(tree.Find(More.Node)!, open);
+            _ = App.PumpAndSettle();
+        }
 
         // Whether the flyout's popup is of Transient, whether the focus has a scope for it, and the count of popups of Transient.
         public (bool Transient, bool Scope, int Count) ShowState()
