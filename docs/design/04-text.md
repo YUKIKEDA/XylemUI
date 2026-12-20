@@ -373,7 +373,7 @@ AccessKit の Windows の adapter がどう決めるか（下の表のもと）:
 | TreeGrid | `TreeGrid`（421） | DataGrid（208） | — | Selection。Grid のパターンは行 AX2 |
 | Table | `Table`（316） | Table（98） | — | Table のパターンは行 AX2 |
 | Grid | `Grid`（367） | DataGrid（146） | — | Selection は付くが、選ばれた項目は常に空（下の「行 AX2 まで待つもの」） |
-| Row | `Row`（289） | DataItem（68） | 区切りを持つ時は子の名前をつなぐ（下の「行の名前」） | Calendar は使わない。名前の無い Row は名前の無い DataItem として読まれるので、Calendar の格子は行を出さず（§13.1「Calendar」の a11y、Issue #1459）、Table の行はセルの名前をつなぐ（§13.1「Table」の「行の名前」、Issue #1460） |
+| Row | `Row`（289） | DataItem（68） | 区切りを持つ時は子の名前をつなぐ（下の「行の名前」） | Calendar は使わない。名前の無い Row は名前の無い DataItem として読まれるので、Calendar の格子は行を出さず（§13.1「Calendar」の a11y、Issue #1459）、Table の行はセルの名前をつなぎ、見出しの行は出さない（§13.1「Table」の「行の名前」、Issue #1460） |
 | Cell | `Cell`（285） | DataItem（64） | たたむ | — |
 | GridCell | `GridCell`（368） | DataItem（64） | たたむ | SelectionItem が常に付く（`node.rs` 664 行目） |
 | ColumnHeader | `ColumnHeader`（313） | DataItem（95） | たたむ | — |

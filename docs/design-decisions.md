@@ -3589,7 +3589,7 @@ Rejected:
 ## 表の行の名前（Issue #1460）
 
 Decision（2026-12-20 にオーナーが推奨の「WinUI 式」と「訳文に足す、ja は「、」」を選んで決定。記録は [Issue #1460 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1460#issuecomment-7880767708)）:
-  表の行は、行に与えた名前（アプリの名前、labelled-by、部品の名前）があればそれを、無ければ作ったセルの名前を列の順に `PrimitiveStrings.TableCellSeparator`（英語 ", "、日本語「、」）でつなぎ、空のセルを飛ばしたものを名前にする。見出しの行は名前を持たない（設計書 §13.1「Table」の「行の名前」、§4.4.1「行の名前」）。
+  表の行は、行に与えた名前（アプリの名前、labelled-by、部品の名前）があればそれを、無ければ作ったセルの名前を列の順に `PrimitiveStrings.TableCellSeparator`（英語 ", "、日本語「、」）でつなぎ、空のセルを飛ばしたものを名前にする。アプリは `TableOptions.RowName`（項目から行の名前を返す関数。`null` か空ならセルをつなぐ）で行に名前を付けられる。見出しの行は a11y の木に節を持たず、列の見出しは表の直下に並ぶ（設計書 §13.1「Table」の「行の名前」、§4.4.1「行の名前」）。RowName と見出しの行の扱いは、2026-12-20 にオーナーが推奨の「オプションに足す」と「出さない」を選んで決めた（[PR #1475 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1475#issuecomment-7882562190)）。
 
 Reason:
   行にはフォーカスが止まるが、名前の無い役 Row は UIA の名前の無い DataItem になり、NVDA が行を移るたびに名前の無い「データ項目」を読む。WinUI の TableView（microsoft-ui-xaml `3f2cbed9` の `controls/dev/TableView/TableViewRowAutomationPeer.cpp` 492〜573 行目）も、行にフォーカスを置き、明示の名前を優先し、無ければ見える列のセルの文字をつなぐ。
@@ -3597,6 +3597,9 @@ Reason:
 Rejected:
   - 行に名前を付けない（Fluent v9 の DataGrid は既定でセルにフォーカスを置く。fluentui `1f59fc2` の `react-table/library/src/components/DataGrid/DataGrid.types.ts` 17・27〜31 行目。Flutter 3.47.8 の `packages/flutter/lib/src/rendering/table.dart` 708〜714 行目も行の節に label を付けない。XylemUI の表はセルでなく行にフォーカスを置くので、行を移るたびに名前の無い項目が読まれる）
   - 最初の列のセルの文字だけを名前にする（ほかの列の文字が行を移っても読まれない）
+  - 見出しの行を役 Row のまま出す（AccessKit が UIA の名前の無い DataItem にし、NVDA が表に入るたびに名前の無い「データ項目」を読む。WinUI の TableView は見出しの行の peer を持たず、列の見出しの `TableViewColumnHeaderAutomationPeer` だけを持つ）
+  - 見出しの行に名前を付ける（列の見出しの名前と同じ文字が、行と列の見出しで 2 回読まれる）
+  - 行に名前を付ける公開の口を置かない（設計の「与えた名前が勝つ」を、アプリが使えない。WinUI ではアプリの `AutomationProperties.Name` が勝つ。`TableViewRowAutomationPeer.cpp` 504〜508 行目）
   - 区切りを WinUI の日本語と同じ「,」にする（日本語の文の区切りは「、」で、`calendarDayLabel` の「{day}、{date}」とも合わない）
 
 ## 選択の入れ物の必須（Issue #1447）
