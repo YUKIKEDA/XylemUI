@@ -63,7 +63,7 @@ jobs:
           - os: macos-latest
     runs-on: ${{ matrix.os }}
     # The sum of the limits of the two long steps below, with 5 minutes for the rest.
-    timeout-minutes: 90
+    timeout-minutes: 75
     defaults:
       run:
         shell: pwsh
@@ -125,16 +125,17 @@ jobs:
             vendor/.cache/nvda-*
           key: nvda-${{ hashFiles('tests/XylemUI.ScreenReader.Tests/nvda.lock', 'tests/XylemUI.ScreenReader.Tests/get-nvda.ps1') }}
 
-      # A gate that hangs is stopped after 60 minutes, with or without the cache. On 2026-12-05 the
+      # A gate that hangs is stopped after 45 minutes, with or without the cache. On 2026-12-05 the
       # Windows gate took 16 to 30 minutes when it passed (29.7 in two runs), and a 30-minute limit
       # stopped PR #1056's run while its last test project was passing. -ScreenReader runs the NVDA
       # tests (Issue #1444), about 4.5 minutes, which a local gate leaves out while the owner uses
-      # the desktop. On 2026-12-19 the gate with them took 39 minutes in one run (50500151766), and a
-      # 45-minute limit stopped another (50517813717) in Debug's last test project, its NVDA tests
-      # passed. The limits stay while the gate is split into three Windows jobs (the owner's decision,
-      # #1457 issuecomment-7879793320).
+      # the desktop. In one Windows job the gate with them took 47.9 minutes (a06f2ab8, run
+      # 50522735839), and #1457 raised the limits to 60 and 90. Split into three jobs, the longest
+      # gate took 17.9 minutes on a slow runner (33d12c69, run 50577542450), about 22 on the slowest
+      # runner seen, so the limits are back at 45 and 75 (the owner's decision, PR #1464
+      # issuecomment-7880287803).
       - name: Gate
-        timeout-minutes: 60
+        timeout-minutes: 45
         run: ./build.ps1 ${{ matrix.args }}
 
       # The dump that build.ps1 writes when the Desktop tests hang (row Q5).
