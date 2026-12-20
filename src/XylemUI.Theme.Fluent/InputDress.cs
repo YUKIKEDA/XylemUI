@@ -1,0 +1,578 @@
+using System.Numerics;
+using XylemUI.Primitives;
+using XylemUI.RecordTextSwitches.ThemeFluent;
+
+namespace XylemUI.Theme.Fluent;
+
+// The look of a Fluent text field, password field, or number box (design §13.1, "文字の入力の組", "テーマ", questions 62 to 65 and
+// 80). The values are Fluent v9's at microsoft/fluentui 1f59fc2: I is react-input's Input/useInputStyles.styles.ts, T is
+// react-textarea's Textarea/useTextareaStyles.styles.ts, S is react-spinbutton's SpinButton/useSpinButtonStyles.styles.ts, and B is
+// react-search's SearchBox/useSearchBoxStyles.styles.ts.
+//
+// The field's frame row is the box (I's root): its background, its border, its height, its text, and the room of its frames; the
+// field's node inside it is I's input, with the room beside the text. The colors are written at each run, which allocates nothing;
+// the layout's values only when they change, as CheckDress does. Two things are drawn by the row's draw function, after its border
+// and under the text: the bottom edge of the outline appearance, whose color differs from the rest of the border (I lines 56 to 59;
+// a node has one border paint), and the line of the focus (I's ::after, lines 61 to 112).
+
+/// <summary>
+/// The look of a Fluent text field, password field, or number box: the box on the field's frame row and the room inside it.
+/// </summary>
+internal sealed class InputDress
+{
+    private readonly IReadOnlySignal<FluentTheme> _theme;
+    private readonly InputAppearance _appearance;
+    private readonly Shape _shape;
+    private readonly InputSize _size;
+    private readonly bool _leading;
+    private readonly bool _trailing;
+    private readonly FieldContext? _field;
+    private readonly IReadOnlySignal<bool>? _invalid;
+
+    // How far the line of the focus has grown, from 0 to 1 (I's scaleX of the ::after).
+    private readonly Animation _line = Animation.Create(FluentMotion.DurationNormal, Curve.Ease);
+    private readonly DrawFunc _one;
+    private readonly DrawFunc _other;
+    private Element _frame;
+    private Element _input;
+    private Element _placeholder;
+    private FluentTheme? _drawn;
+    private bool _flip;
+    private bool _focused;
+    private bool _showsError;
+
+    // The layout's values set last.
+    private bool _laid;
+    private float _laidHeight;
+    private float _laidStroke;
+    private float _laidRadius;
+    private float _laidGap;
+    private EdgeRoom _laidFrame;
+    private EdgeRoom _laidInput;
+    private FluentTextStyle _laidText;
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="InputDress"/> class.
+    /// </summary>
+    /// <param name="theme">The theme.</param>
+    /// <param name="appearance">The appearance.</param>
+    /// <param name="shape">The kind of field.</param>
+    /// <param name="size">The size.</param>
+    /// <param name="leading">Whether the field has a frame before its text.</param>
+    /// <param name="trailing">Whether the field has a frame after its text.</param>
+    /// <param name="field">The form field around it, whose error the box shows; <see langword="null"/> for none.</param>
+    /// <param name="invalid">Whether the part found a problem itself; <see langword="null"/> for a part that finds none.</param>
+    public InputDress(
+        IReadOnlySignal<FluentTheme> theme,
+        InputAppearance appearance,
+        Shape shape,
+        InputSize size,
+        bool leading,
+        bool trailing,
+        FieldContext? field,
+        IReadOnlySignal<bool>? invalid
+    )
+    {
+        (_theme, _appearance, _shape, _size, _leading, _trailing, _field, _invalid) = (
+            theme,
+            appearance,
+            shape,
+            size,
+            leading,
+            trailing,
+            field,
+            invalid
+        );
+        _one = Draw;
+        _other = DrawAgain;
+    }
+
+    /// <summary>
+    /// The kinds of field: a line (I), an area of many lines (T), and a number box (S).
+    /// </summary>
+    public enum Shape
+    {
+        /// <summary>A field of one line.</summary>
+        Line,
+
+        /// <summary>A field of many lines.</summary>
+        Area,
+
+        /// <summary>A number box.</summary>
+        Spin,
+    }
+
+    private bool Underline => _appearance == InputAppearance.Underline;
+
+    /// <summary>
+    /// Dresses the field once it is made: the frame row, the field's node, and its placeholder.
+    /// </summary>
+    /// <param name="frame">The frame row, the box.</param>
+    /// <param name="input">The field's focusable node.</param>
+    /// <param name="placeholder">The placeholder, or none.</param>
+    public void Dress(Element frame, Element input, Element placeholder)
+    {
+        (_frame, _input, _placeholder) = (frame, input, placeholder);
+        _ = ThemeLayout.StretchSelf(input);
+        _ = frame
+            .AlignItems(AlignItems.Center)
+            .Draw(_one)
+            .On(FocusEventKind.FocusIn, EventPhase.Bubble, FocusIn)
+            .On(FocusEventKind.FocusOut, EventPhase.Bubble, FocusOut);
+        if (_shape != Shape.Area)
+        {
+            _ = input.AlignItems(AlignItems.Center);
+        }
+
+        _ = Effect.Create(() => Apply(_theme.Get(), _field?.ShowsError.Get() == true || _invalid?.Get() == true));
+
+        // The line of the focus is drawn again at each step of its animation.
+        _ = Effect.Create(() =>
+        {
+            _ = _line.Value.Get();
+            Redraw();
+        });
+    }
+
+    /// <summary>
+    /// Dresses a password field's button (design §13.1, question 65): B's dismiss, an icon with no background in
+    /// colorNeutralForeground3 and colorNeutralForegroundDisabled while disabled, with the hand over it (B lines 86 to 110).
+    /// </summary>
+    /// <param name="button">The button.</param>
+    /// <returns>The same button.</returns>
+    public Element IconButton(Element button)
+    {
+        _ = button.Cursor(CursorKind.Hand);
+        _ = Effect.Create(() =>
+        {
+            FluentColors c = _theme.Get().Colors;
+            _ = button.Foreground(c.ColorNeutralForeground3).Disabled(new PaintStyle { Foreground = c.ColorNeutralForegroundDisabled });
+        });
+        return button;
+    }
+
+    /// <summary>
+    /// Dresses a number box's button (S lines 250 to 390, design §13.1, questions 64 and 80): 24 wide and 16 high (12 when small or
+    /// in Compact) at the box's end, of which the border covers the outer pixel as S's ::before does, with the chevron drawn where S's
+    /// padding puts it, in colorNeutralForeground3, and the appearance's subtle background under the pointer.
+    /// </summary>
+    /// <param name="which">Which button.</param>
+    /// <param name="button">The button.</param>
+    /// <returns>The same button.</returns>
+    public Element SpinButton(NumberBoxButton which, Element button) => new SpinDress(this, which, button).Button;
+
+    private void FocusIn(in FocusEvent e)
+    {
+        if (e.Target == _input && !_focused)
+        {
+            _focused = true;
+
+            // I's focus in: durationNormal (lines 97 to 108). I writes its curve, curveDecelerateMid, to transitionDelay, which takes no
+            // curve, so a browser drops it and eases the line with CSS's default ease.
+            _line.AnimateTo(1, FluentMotion.DurationNormal, Curve.Ease);
+        }
+    }
+
+    private void FocusOut(in FocusEvent e)
+    {
+        // The field keeps the focus, and its line, while its window is not active, as its pseudo-state focus within does.
+        if (e.Target == _input && _focused && !Primitive.HoldsFocus(_input))
+        {
+            _focused = false;
+
+            // I's focus out: durationUltraFast (lines 86 to 91), eased as above.
+            _line.AnimateTo(0, FluentMotion.DurationUltraFast, Curve.Ease);
+        }
+    }
+
+    private void Apply(FluentTheme theme, bool invalid)
+    {
+        FluentColors c = theme.Colors;
+        _showsError = invalid;
+        Color none = c.ColorTransparentBackground;
+
+        // The border's colors (I lines 56 to 59 and 131 to 217; S's ::before has the same, lines 136 to 213): the appearance's own,
+        // its hover and its press, its focus within; red while the field shows an error and has no focus, on hover too (I lines 181
+        // to 185); colorNeutralStrokeDisabled while disabled.
+        (Color rest, Color hover, Color press, Color within) = _appearance switch
+        {
+            InputAppearance.Outline => (
+                c.ColorNeutralStroke1,
+                c.ColorNeutralStroke1Hover,
+                c.ColorNeutralStroke1Pressed,
+                c.ColorNeutralStroke1Pressed
+            ),
+            InputAppearance.Underline => (
+                c.ColorNeutralStrokeAccessible,
+                c.ColorNeutralStrokeAccessibleHover,
+                c.ColorNeutralStrokeAccessiblePressed,
+                c.ColorNeutralStrokeAccessiblePressed
+            ),
+            _ => (
+                c.ColorTransparentStroke,
+                c.ColorTransparentStrokeInteractive,
+                c.ColorTransparentStrokeInteractive,
+                c.ColorTransparentStrokeInteractive
+            ),
+        };
+        if (invalid)
+        {
+            (rest, hover, press) = (c.ColorPaletteRedBorder2, c.ColorPaletteRedBorder2, c.ColorPaletteRedBorder2);
+        }
+
+        Color background = _appearance switch
+        {
+            InputAppearance.Outline or InputAppearance.FilledLighter => c.ColorNeutralBackground1,
+            InputAppearance.FilledDarker => c.ColorNeutralBackground3,
+            _ => none,
+        };
+
+        // The frames before and after the text: colorNeutralForeground3 (I lines 303 to 314); the text colorNeutralForeground1 and
+        // the placeholder colorNeutralForeground4 at full opacity (I lines 245 to 252); colorNeutralForegroundDisabled for all three
+        // while disabled (I lines 293 to 300 and 312 to 314).
+        var disabled = new PaintStyle { Foreground = c.ColorNeutralForegroundDisabled };
+        _ = _frame
+            .Background(background)
+            .BorderPaint(rest)
+            .Foreground(c.ColorNeutralForeground3)
+            .Hovered(new PaintStyle { BorderPaint = hover })
+            .Pressed(new PaintStyle { BorderPaint = press })
+            .FocusWithin(new PaintStyle { BorderPaint = within })
+            .Disabled(disabled with { Background = none, BorderPaint = c.ColorNeutralStrokeDisabled });
+        _ = _input.Foreground(c.ColorNeutralForeground1).Disabled(disabled);
+        if (!_placeholder.IsNone)
+        {
+            _ = _placeholder.Opacity(1).Foreground(c.ColorNeutralForeground4).Disabled(disabled);
+        }
+
+        Lay(theme, rest);
+        _drawn = theme;
+        Redraw();
+    }
+
+    // The layout's values, written when they change: the height, the text, the border and its corners, the gap between the frames
+    // and the text, and the room beside the text.
+    private void Lay(FluentTheme theme, Color border)
+    {
+        FluentSpacing s = theme.Spacing;
+        bool compact = theme.Density == Density.Compact;
+
+        // Compact makes each size 24 high with the small size's room and keeps the text (design §13.1, question 63; WinUI's
+        // DensityStyles/Compact.xaml lines 10 to 11).
+        InputSize room = compact ? InputSize.Small : _size;
+        FluentTypography type = theme.Typography;
+        FluentTextStyle text = _size switch
+        {
+            InputSize.Small => type.Caption1,
+            InputSize.Large => type.Body2,
+            _ => type.Body1,
+        };
+        float stroke = theme.Sizes.StrokeWidths.StrokeWidthThin;
+        float radius = Underline ? 0 : theme.Radii.BorderRadiusMedium;
+        float height;
+        float gap;
+        EdgeRoom frame;
+        EdgeRoom input;
+        switch (_shape)
+        {
+            case Shape.Area:
+                // T: the root has room for the line of the focus below the text (lines 21 to 22); the text area is at least 40, 52,
+                // or 64 high, with room of spacingVerticalXS, SNudge, or S above and below, and of spacingHorizontalSNudge, MNudge, or
+                // M with XXS beside (lines 179 to 198).
+                height = room switch
+                {
+                    InputSize.Small => 40,
+                    InputSize.Large => 64,
+                    _ => 52,
+                };
+                float side =
+                    s.SpacingHorizontalXXS
+                    + room switch
+                    {
+                        InputSize.Small => s.SpacingHorizontalSNudge,
+                        InputSize.Large => s.SpacingHorizontalM,
+                        _ => s.SpacingHorizontalMNudge,
+                    };
+                float above = room switch
+                {
+                    InputSize.Small => s.SpacingVerticalXS,
+                    InputSize.Large => s.SpacingVerticalS,
+                    _ => s.SpacingVerticalSNudge,
+                };
+                frame = new EdgeRoom(0, 0, 0, theme.Sizes.StrokeWidths.StrokeWidthThick);
+                input = new EdgeRoom(side, above, side, above);
+                gap = s.SpacingHorizontalXXS;
+                break;
+            case Shape.Spin:
+                // S: 32 high (24 when small), the text spacingHorizontalMNudge (S when small) from the box's edge, which the border
+                // takes 1 of here (S draws its border over its content); the buttons' column spacingHorizontalXS after it (lines 24 to
+                // 37 and 121 to 127). A box with no buttons keeps the room on both sides.
+                height = room == InputSize.Small ? 24 : 32;
+                float start = (room == InputSize.Small ? s.SpacingHorizontalS : s.SpacingHorizontalMNudge) - stroke;
+                frame = new EdgeRoom(start, 0, _trailing ? 0 : start, 0);
+                input = default;
+                gap = s.SpacingHorizontalXS;
+                break;
+            default:
+                // I: 24, 32, or 40 high (lines 16 to 20 and 118 to 130); the text spacingHorizontalS, M, or M with SNudge from the
+                // border, split at a frame between the box (SNudge, MNudge, M) and the text (XXS, XXS, SNudge) (lines 22 to 40 and
+                // 218 to 292); a gap of spacingHorizontalXXS between the frames and the text, SNudge when large (lines 46 and 129).
+                height = compact ? 24 : FieldHeight(_size);
+                (float box, float beside) = room switch
+                {
+                    InputSize.Small => (s.SpacingHorizontalSNudge, s.SpacingHorizontalXXS),
+                    InputSize.Large => (s.SpacingHorizontalM, s.SpacingHorizontalSNudge),
+                    _ => (s.SpacingHorizontalMNudge, s.SpacingHorizontalXXS),
+                };
+                frame = new EdgeRoom(_leading ? box : 0, 0, _trailing ? box : 0, 0);
+                input = new EdgeRoom(_leading ? beside : box + beside, 0, _trailing ? beside : box + beside, 0);
+                gap = room == InputSize.Large ? s.SpacingHorizontalSNudge : s.SpacingHorizontalXXS;
+                break;
+        }
+
+        if (!_laid || _laidText != text)
+        {
+            _ = _frame.FontSize(text.FontSize).LineHeight(text.LineHeight).FontWeight(text.Weight);
+        }
+
+        if (!_laid || _laidStroke != stroke || _laidRadius != radius)
+        {
+            // The underline appearance has the bottom border alone, and square corners (I lines 145 to 157).
+            _ = Underline ? _frame.Border(new BorderWidths(0, 0, 0, stroke), border) : _frame.Border(stroke, border);
+            _ = _frame.CornerRadius(radius);
+        }
+
+        if (!_laid || _laidHeight != height)
+        {
+            _ = _shape == Shape.Area ? _input.MinHeight(height) : _frame.MinHeight(height);
+        }
+
+        if (!_laid || _laidGap != gap)
+        {
+            _ = _frame.Gap(gap);
+        }
+
+        if (!_laid || _laidFrame != frame)
+        {
+            _ = _frame.Padding(frame.Left, frame.Top, frame.Right, frame.Bottom);
+        }
+
+        if (!_laid || _laidInput != input)
+        {
+            _ = _input.Padding(input.Left, input.Top, input.Right, input.Bottom);
+        }
+
+        (_laid, _laidHeight, _laidStroke, _laidRadius, _laidGap, _laidFrame, _laidInput, _laidText) = (
+            true,
+            height,
+            stroke,
+            radius,
+            gap,
+            frame,
+            input,
+            text
+        );
+    }
+
+    private static float FieldHeight(InputSize size) =>
+        size switch
+        {
+            InputSize.Small => 24,
+            InputSize.Large => 40,
+            _ => 32,
+        };
+
+    private void Redraw()
+    {
+        if (_frame.IsNone)
+        {
+            return;
+        }
+
+        _flip = !_flip;
+        _ = _frame.Draw(_flip ? _other : _one);
+    }
+
+    private void Draw(DrawingContext context, Rect box) => Paint(context, box);
+
+    private void DrawAgain(DrawingContext context, Rect box) => Paint(context, box);
+
+    // The bottom edge of the outline appearance and the line of the focus, over the border. A disabled field has neither: its border
+    // is colorNeutralStrokeDisabled all round, and it takes no focus (I lines 202 to 217).
+    private void Paint(DrawingContext context, Rect box)
+    {
+        if (_drawn is not { } theme)
+        {
+            return;
+        }
+
+        PartStates states = Primitive.StatesOf(_frame);
+        if ((states & PartStates.Disabled) != 0)
+        {
+            return;
+        }
+
+        FluentColors c = theme.Colors;
+        float stroke = theme.Sizes.StrokeWidths.StrokeWidthThin;
+        float radius = Underline ? 0 : theme.Radii.BorderRadiusMedium;
+        bool pressed = (states & PartStates.Pressed) != 0;
+
+        // The outline's bottom edge: colorNeutralStrokeAccessible, its hover, and its press or focus within (I lines 56 to 59 and 134
+        // to 144); a field of many lines takes colorCompoundBrandStroke while it holds the focus (T lines 136 to 139). An error with no
+        // focus makes the whole border red, the bottom edge included (I lines 181 to 185). The edge is the border's bottom with the
+        // curve of the bottom corners, as a box of the radius's height with a bottom border alone draws it.
+        if (_appearance == InputAppearance.Outline && !(_showsError && !_focused))
+        {
+            Color bottom =
+                _focused ? (_shape == Shape.Area ? c.ColorCompoundBrandStroke : c.ColorNeutralStrokeAccessiblePressed)
+                : pressed ? c.ColorNeutralStrokeAccessiblePressed
+                : (states & PartStates.Hovered) != 0 ? c.ColorNeutralStrokeAccessibleHover
+                : c.ColorNeutralStrokeAccessible;
+            float edge = Math.Max(radius, stroke);
+            context.FillRect(
+                box.X,
+                box.Y + box.Height - edge,
+                box.Width,
+                edge,
+                new Paint(c.ColorTransparentBackground),
+                new CornerRadii(0, 0, radius, radius),
+                new Border(new BorderWidths(0, 0, 0, stroke), new Paint(bottom))
+            );
+        }
+
+        // The line of the focus (I lines 61 to 112): 2 high (strokeWidthThick) across the whole box with the curve of the bottom
+        // corners, of a box max(2, radius) high clipped to its bottom 2, in colorCompoundBrandStroke, or its press while pressed again;
+        // it grows from the middle.
+        float grown = _line.Value.Get();
+        if (grown <= 0)
+        {
+            return;
+        }
+
+        float thick = theme.Sizes.StrokeWidths.StrokeWidthThick;
+        float high = Math.Max(thick, radius);
+        Color line = pressed && _focused ? c.ColorCompoundBrandStrokePressed : c.ColorCompoundBrandStroke;
+        float middle = box.X + (box.Width / 2);
+        using (context.PushTransform(Matrix3x2.CreateScale(grown, 1, new Vector2(middle, 0))))
+        using (context.PushClip(box.X, box.Y + box.Height - thick, box.Width, thick, default))
+        {
+            context.FillRect(box.X, box.Y + box.Height - high, box.Width, high, new Paint(line), new CornerRadii(0, 0, radius, radius));
+        }
+    }
+
+    // The room on the four sides of a box.
+    private readonly record struct EdgeRoom(float Left, float Top, float Right, float Bottom)
+    {
+        public override string ToString()
+        {
+            if (!RecordText.IsEnabled)
+            {
+                return "EdgeRoom";
+            }
+
+            var text = RecordText.Begin("EdgeRoom");
+            return RecordText.End(text, PrintMembers(text));
+        }
+    }
+
+    // The look of one button of a number box: its size, its corner, its colors by state, and its chevron.
+    private sealed class SpinDress
+    {
+        private readonly InputDress _box;
+        private readonly bool _up;
+        private readonly GlyphText _chevron;
+        private readonly DrawFunc _one;
+        private readonly DrawFunc _other;
+        private bool _flip;
+        private bool _laid;
+        private bool _laidSmall;
+        private float _laidRadius;
+
+        public SpinDress(InputDress box, NumberBoxButton which, Element button)
+        {
+            (_box, _up, Button) = (box, which == NumberBoxButton.Increase, button);
+            _chevron = new GlyphText(_up ? FluentIcons.ChevronUp16Regular : FluentIcons.ChevronDown16Regular, 16);
+            _one = Draw;
+            _other = DrawAgain;
+            _ = Effect.Create(() => Apply(box._theme.Get()));
+        }
+
+        public Element Button { get; }
+
+        private void Apply(FluentTheme theme)
+        {
+            FluentColors c = theme.Colors;
+            bool small = IsSmall(theme);
+
+            // The background under the pointer and pressed: colorSubtleBackgroundHover and Pressed for outline and underline, the
+            // background's own hover and press for the filled ones (S lines 270 to 287 and 329 to 389); the chevron's color by state is
+            // read by the draw function.
+            (Color hover, Color press) = _box._appearance switch
+            {
+                InputAppearance.FilledDarker => (c.ColorNeutralBackground3Hover, c.ColorNeutralBackground3Pressed),
+                InputAppearance.FilledLighter => (c.ColorNeutralBackground1Hover, c.ColorNeutralBackground1Pressed),
+                _ => (c.ColorSubtleBackgroundHover, c.ColorSubtleBackgroundPressed),
+            };
+            _ = Button
+                .Background(c.ColorTransparentBackground)
+                .Cursor(CursorKind.Hand)
+                .Hovered(new PaintStyle { Background = hover })
+                .Pressed(new PaintStyle { Background = press })
+                .Disabled(new PaintStyle { Background = c.ColorTransparentBackground });
+
+            // 24 wide and 16 high, 12 when small (S lines 250 to 268 and 315 to 323), less the outer pixel the border takes; the
+            // corner at the box's corner is borderRadiusMedium less the border (S lines 297 to 308).
+            float stroke = theme.Sizes.StrokeWidths.StrokeWidthThin;
+            float radius = Math.Max(0, (_box.Underline ? 0 : theme.Radii.BorderRadiusMedium) - stroke);
+            if (!_laid || _laidSmall != small || _laidRadius != radius)
+            {
+                _ = Button.Width(24 - stroke).Height((small ? 12 : 16) - stroke);
+                _ = Button.CornerRadius(_up ? new CornerRadii(0, radius, 0, 0) : new CornerRadii(0, 0, radius, 0));
+                (_laid, _laidSmall, _laidRadius) = (true, small, radius);
+            }
+
+            _flip = !_flip;
+            _ = Button.Draw(_flip ? _other : _one);
+        }
+
+        // Small in the small size and in Compact (design §13.1, question 80).
+        private bool IsSmall(FluentTheme theme) => _box._size == InputSize.Small || theme.Density == Density.Compact;
+
+        private void Draw(DrawingContext context, Rect box) => Paint(context, box);
+
+        private void DrawAgain(DrawingContext context, Rect box) => Paint(context, box);
+
+        // The chevron of 16, where S's padding centers it in the button's box: 5, 4, 5, 1 for the medium increase and 5, 1, 5, 4 for
+        // its decrease (S lines 268 and 296 to 308), 4, 3, 6, 0 and 4, 0, 6, 3 when small (S lines 315 to 323), in a button 24 by 16 or
+        // 12 whose outer pixel the border covers. Its color: colorNeutralForeground3, its hover, and its press; colorNeutralForegroundDisabled
+        // while disabled (S lines 263 to 293).
+        private void Paint(DrawingContext context, Rect box)
+        {
+            if (_box._drawn is not { } theme)
+            {
+                return;
+            }
+
+            FluentColors c = theme.Colors;
+            float stroke = theme.Sizes.StrokeWidths.StrokeWidthThin;
+            bool small = IsSmall(theme);
+            float high = small ? 12 : 16;
+            (float left, float top, float right, float bottom) =
+                small ? (_up ? (4f, 3f, 6f, 0f) : (4f, 0f, 6f, 3f))
+                : _up ? (5f, 4f, 5f, 1f)
+                : (5f, 1f, 5f, 4f);
+
+            // The button's box in S starts at the box's edge, under the border: its left edge is this box's, the increase's top is one
+            // pixel above this box's, and the decrease's top is where the increase's ends, which is this box's.
+            float x = box.X + left + ((24 - left - right - 16) / 2);
+            float y = box.Y - (_up ? stroke : 0) + top + ((high - top - bottom - 16) / 2);
+            PartStates states = Primitive.StatesOf(Button);
+            Color color =
+                (states & PartStates.Disabled) != 0 ? c.ColorNeutralForegroundDisabled
+                : (states & PartStates.Pressed) != 0 ? c.ColorNeutralForeground3Pressed
+                : (states & PartStates.Hovered) != 0 ? c.ColorNeutralForeground3Hover
+                : c.ColorNeutralForeground3;
+            _chevron.Draw(context, x, y, 16, 16, color);
+        }
+    }
+}

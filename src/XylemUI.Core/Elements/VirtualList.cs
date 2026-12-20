@@ -59,6 +59,15 @@ public sealed record VirtualOptions
     internal int ViewportRows { get; init; }
 
     /// <summary>
+    /// Gets the function that gives the index of the item whose row the list makes and keeps even outside its range, -1 for none
+    /// (design §13.1, "列をまたぐ a11y の入れ子", question 46): the row is neither laid out nor drawn there, and the accessibility tree
+    /// holds it as it holds the rows in the range, so that the nodes it owns (<see cref="ElementExtensions.AccessibleOwner"/>) have
+    /// a node to go under. A column view keeps the row of each column's node on the path. It is called in each materialization and
+    /// when the accessibility tree reads a row, so it reads an index the part keeps; a change of the index asks for a frame.
+    /// </summary>
+    internal Func<int>? KeptIndex { get; init; }
+
+    /// <summary>
     /// Gets the length of every row along the axis that scrolls, margins included, when the rows all have one: the rows are given
     /// it and are not measured, and a position is found by a division. With <see langword="null"/>, the default, each row takes its
     /// content's length, which is measured.

@@ -70,7 +70,9 @@ public static partial class Primitive
     /// (<see cref="ColumnViewActions"/>). The box that scrolls across has a horizontal scroll bar, and each column a vertical one, as
     /// <see cref="ColumnViewOptions{T}.ScrollBars"/> says. Typing finds a node in the focused column. Tab stops once in the view, in
     /// the column focused last, or, with none, in the column of the path's last node. Assistive technology reads a tree whose items
-    /// have their level, their place and count among their siblings, and whether they are open. The view has no look of its own.
+    /// have their level, their place and count among their siblings, and whether they are open: each column's items are the children
+    /// of the node chosen in the column before (<see cref="ElementExtensions.AccessibleOwner"/>), whose row stays made outside its
+    /// column's range. The view has no look of its own.
     /// </summary>
     /// <typeparam name="T">The type of an item.</typeparam>
     /// <typeparam name="TKey">The type of an item's key; the keys of a node's children differ.</typeparam>
@@ -146,6 +148,13 @@ public static partial class Primitive
         // The width of the column at each depth, which a drag of the column's grip sets (the answer to question 48 asked on Issue #1323).
         private readonly List<float> _widths = [];
 
+        // The row of the path's node at each depth, which owns the next column's items in the accessibility tree (design §13.1,
+        // "列をまたぐ a11y の入れ子", question 46); default while the row is not made.
+        private readonly List<Signal<Element>> _pathRows = [];
+
+        // The number of the roots the tree's node holds as its count.
+        private int _rootCount = -1;
+
         // The grip being dragged: the column's depth and node, where the drag started, and the width it started at.
         private int _dragDepth = -1;
         private Handle<UiNode> _dragColumn;
@@ -178,9 +187,41 @@ public static partial class Primitive
                 .For(_columns, static c => c.Id, MakeColumn)
                 .ScrollBars(Bars)
                 .OnActionsOf<ColumnViewAction>(Act);
-            box.Tree!.SetPartAccessibility(box.Node, Roles.Tree);
+            UiTree tree = box.Tree!;
+            Handle<UiNode> node = box.Node;
+            _ = Effect.Create(() => CountRoots(tree, node));
             _ = Effect.Create(Reveal);
             return box;
+        }
+
+        // The tree's node holds the count of the roots, the first column's items: the column itself is no node (design §4.4.1, "The
+        // count on the container"). The other columns' counts are on their owners' nodes.
+        private void CountRoots(UiTree tree, Handle<UiNode> node)
+        {
+            int count = roots.Get().Count;
+            if (count != _rootCount)
+            {
+                _rootCount = count;
+                tree.SetPartAccessibility(node, count > 0 ? new AccessibilityInfo { Role = SemanticsRole.Tree, SizeOfSet = count } : Roles.Tree);
+            }
+        }
+
+        // The signal of the row of the path's node at a depth.
+        private Signal<Element> PathRowAt(int depth)
+        {
+            while (_pathRows.Count <= depth)
+            {
+                _pathRows.Add(Signal.Create<Element>(default));
+            }
+
+            return _pathRows[depth];
+        }
+
+        // The index of the path's node in the column at a depth, whose row the column keeps made; -1 for none.
+        private int KeptIndexAt(int depth)
+        {
+            IReadOnlyList<TKey> keys = path.Peek();
+            return depth < Math.Min(_valid, keys.Count) && depth < _made.Count && _made[depth] is { } column ? column.IndexOfKey(keys[depth]) : -1;
         }
 
         // Reads the path from the roots down: the columns it shows, its length that its keys reach (written back when shorter), and
@@ -336,6 +377,11 @@ public static partial class Primitive
 
             var state = new ColumnState(this, depth, column.Items);
             Element list = state.Build();
+            if (depth > 0)
+            {
+                _ = list.AccessibleOwner(PathRowAt(depth - 1));
+            }
+
             UiTree tree = list.Tree!;
             tree.SetStyle(
                 list.Node,
@@ -570,6 +616,7 @@ public static partial class Primitive
                         TextOf = view._textOf,
                         RubberBand = false,
                         ScrollBars = view.Bars,
+                        Virtual = new VirtualOptions { KeptIndex = () => view.KeptIndexAt(depth) },
                     }
                 )
             {
@@ -597,6 +644,21 @@ public static partial class Primitive
                     .OnCollapse(() => _view.Cut(_depth));
             }
 
+            // The selected row is the path's node, which owns the next column's items; a row deselected or gone owns them no more.
+            protected override void RowSelectionChanged(Handle<UiNode> node, bool selected)
+            {
+                Signal<Element> pathRow = _view.PathRowAt(_depth);
+                var row = new Element(Tree, node);
+                if (selected)
+                {
+                    pathRow.Set(row);
+                }
+                else if (pathRow.Peek().Equals(row))
+                {
+                    pathRow.Set(default);
+                }
+            }
+
             // A row's information: a tree's item with its level, whether it is on the path, and whether it opens and is open.
             protected override AccessibilityInfo RowInfo(TKey k, bool selected)
             {
@@ -622,7 +684,9 @@ public static partial class Primitive
                 {
                     if (!Selection.PeekSelected(k))
                     {
+                        // The row the column keeps made is another one: the next frame's materialization makes it.
                         Selection.Select(k);
+                        Tree.NoteWork();
                     }
                 }
                 else if (Selection.PeekCount > 0)
@@ -637,6 +701,8 @@ public static partial class Primitive
             public void Watch() => _ = Effect.Create(Chosen);
 
             public bool HasFocus(Handle<UiNode> node) => TryRowKey(node, out _);
+
+            public int IndexOfKey(TKey k) => IndexOf(k);
 
             public void FocusFirst()
             {

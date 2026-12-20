@@ -117,6 +117,23 @@ public sealed record NumberBoxOptions
     /// </summary>
     public Func<NumberBoxButton, Element, Element>? SpinButton { get; init; }
 
+    /// <summary>
+    /// Gets what a theme runs to give the box's text field its look (<see cref="TextFieldOptions"/>); <see langword="null"/> for none.
+    /// </summary>
+    internal TextFieldDress? Dress { get; init; }
+
+    /// <summary>
+    /// Gets what makes the content of a button that increases or decreases the value; <see langword="null"/> for the part's own
+    /// marks. A theme gives its icons here.
+    /// </summary>
+    internal Func<NumberBoxButton, Element>? ButtonContent { get; init; }
+
+    /// <summary>
+    /// Gets the signal the box writes whether it found a problem in its text to, which a theme's look reads; <see langword="null"/>
+    /// for none.
+    /// </summary>
+    internal Signal<bool>? Invalid { get; init; }
+
     private static double CheckStep(double value, string name) =>
         value > 0 && double.IsFinite(value)
             ? value

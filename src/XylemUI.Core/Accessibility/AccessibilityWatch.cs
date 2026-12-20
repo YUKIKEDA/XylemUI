@@ -2,13 +2,16 @@ namespace XylemUI;
 
 /// <summary>
 /// Reads signals for the accessibility tree and marks a node when one of them changes (design §4.4.1, "Relations" and "The nodes of a
-/// draw function"): the active descendant's signal, and the signals a draw function of nodes reads. It runs only in the accessibility
-/// stage, so it reads nothing, and no signal knows of it, while no assistive technology reads the window.
+/// draw function"): the active descendant's signal, the signals a draw function of nodes reads, and the signal of a node's owner
+/// (<see cref="ElementExtensions.AccessibleOwner"/>). It runs only in the accessibility stage, so it reads nothing, and no signal
+/// knows of it, while no assistive technology reads the window.
 /// </summary>
 /// <param name="tree">The tree of the node.</param>
 /// <param name="node">The node it marks.</param>
 /// <param name="body">What it runs, whose reads it records.</param>
-internal sealed class AccessibilityWatch(UiTree tree, NodeHandle node, Action body) : Computation
+/// <param name="changed">What a change of a signal it reads calls, with the node, in place of the mark of the node's own node;
+/// <see langword="null"/> for that mark.</param>
+internal sealed class AccessibilityWatch(UiTree tree, NodeHandle node, Action body, Action<NodeHandle>? changed = null) : Computation
 {
     /// <inheritdoc />
     private protected override bool IsLive => !IsDisposed;
@@ -30,7 +33,16 @@ internal sealed class AccessibilityWatch(UiTree tree, NodeHandle node, Action bo
     /// <inheritdoc />
     internal override void MarkDirty()
     {
-        if (!IsDisposed)
+        if (IsDisposed)
+        {
+            return;
+        }
+
+        if (changed is not null)
+        {
+            changed(node);
+        }
+        else
         {
             tree.MarkAccessibilitySelf(node);
         }

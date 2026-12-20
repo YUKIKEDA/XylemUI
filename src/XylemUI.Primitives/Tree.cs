@@ -137,7 +137,7 @@ public static partial class Primitive
     // nodes as the rows of one list signal, which the list box's part and the virtualized rows both read (design §13.1, "ツリーの行",
     // questions 6, 7, 10, 19, 20, and 22). Opening a node inserts its shown descendants after its row, closing removes them, and a
     // change of a list of children replaces the rows of the children that changed: each costs in proportion to the rows it changes.
-    private sealed class TreeState<T, TKey> : ListBoxState<T, TKey>
+    private class TreeState<T, TKey> : ListBoxState<T, TKey>
         where TKey : notnull
     {
         private static readonly Comparison<TreeNode> ByDepth = static (a, b) => a.Depth.CompareTo(b.Depth);
@@ -951,23 +951,33 @@ public static partial class Primitive
                 }
             });
 
+            Element element = MakeTreeRow(state, new TreeRowLook<T>(item, _making, isSelected, isExpanded, check));
+            return element.OnExpand(() => SetOpen(k, true)).OnCollapse(() => SetOpen(k, false));
+        }
+
+        // Makes a row's look from what the row's look function sees; a tree table makes its cells instead.
+        protected virtual Element MakeTreeRow(RowState state, TreeRowLook<T> look) => MakeMarked(state, _look, look);
+
+        // Runs a function that makes a row's look, or a part of it, while the parts it marks are the row's.
+        protected static Element MakeMarked(RowState state, Func<TreeRowLook<T>, Element> make, TreeRowLook<T> look)
+        {
             ITreeRowParts? outer = _treeRow;
             _treeRow = state;
-            Element element;
             try
             {
-                element = _look(new TreeRowLook<T>(item, _making, isSelected, isExpanded, check));
+                return make(look);
             }
             finally
             {
                 _treeRow = outer;
             }
-
-            return element.OnExpand(() => SetOpen(k, true)).OnCollapse(() => SetOpen(k, false));
         }
 
-        // A row's information: a tree's item with its level, whether it is selected, and whether it opens and is open. The structure
-        // is read so that a node whose children come or go is written again.
+        // The role of a node's row: a tree's item, or a tree table's row.
+        protected virtual SemanticsRole ItemRole => SemanticsRole.TreeItem;
+
+        // A row's information: a tree's item (a tree table's row) with its level, whether it is selected, and whether it opens and is
+        // open. The structure is read so that a node whose children come or go is written again.
         protected override AccessibilityInfo RowInfo(TKey k, bool selected)
         {
             _ = _version.Get();
@@ -983,7 +993,7 @@ public static partial class Primitive
 
             return _rowInfos[index] ??= new AccessibilityInfo
             {
-                Role = SemanticsRole.TreeItem,
+                Role = ItemRole,
                 Level = state.Level,
                 States =
                     (Mode != SelectionMode.None ? SemanticsStates.Selectable : SemanticsStates.None)
@@ -1333,7 +1343,7 @@ public static partial class Primitive
 
             return node.Info = new AccessibilityInfo
             {
-                Role = SemanticsRole.TreeItem,
+                Role = ItemRole,
                 Name = name,
                 Level = level,
                 States =
@@ -1478,7 +1488,7 @@ public static partial class Primitive
         {
             public T Item { get; } = item;
 
-            public TKey Key { get; } = key;
+            public TKey Key => key;
 
             public int Level { get; } = level;
 
@@ -1497,7 +1507,7 @@ public static partial class Primitive
         // pair (a value tuple), taking a list of 11,000 rows again took about 2.5 times as long (docs/benchmarks/b4f-tree.md).
         private readonly struct RowKey(TKey key, int level) : IEquatable<RowKey>
         {
-            public TKey Key { get; } = key;
+            public TKey Key => key;
 
             public int Level { get; } = level;
 
@@ -1508,8 +1518,8 @@ public static partial class Primitive
             public override int GetHashCode() => EqualityComparer<TKey>.Default.GetHashCode(Key);
         }
 
-        // A made row's state: its level, whether it is open, its check, and the parts its look marked.
-        private sealed class RowState(
+        // A made row's state: its key, its level, whether it is open, its check, and the parts its look marked.
+        protected sealed class RowState(
             TreeState<T, TKey> owner,
             TKey key,
             int level,
@@ -1520,6 +1530,8 @@ public static partial class Primitive
         {
             private AccessibilityInfo?[]? _checkInfos;
             private string? _checkName;
+
+            public TKey Key => key;
 
             public int Level { get; } = level;
 

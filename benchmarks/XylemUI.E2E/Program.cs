@@ -160,6 +160,10 @@
 //                              rows of 4 columns): its time and bytes in frames that change nothing, a cell's text, the selection,
 //                              and the scroll, with the first row's name (Issue #1460, TableA11yCost.cs); `table-a11y --pad N`
 //                              also makes a string of N characters in each cell frame's window
+//   tree-table                 no window: Primitive.TreeTable over 100 open roots of 1,000 children and 100 columns set 3 px a
+//                              frame across, then down, then root 0 closed and opened each frame: the input, layout, and frame
+//                              stages, the bytes per frame, the cells made, and the frames laid out again (row B4, TreeTableCost.cs);
+//                              `tree-table --roots N --children M` changes the tree
 //   annotated-bar              no window: an annotated scroll bar with 50 labels and 10,000 marks: the layouts and bytes of wheel
 //                              frames and of the detail label's moves, the time to join the marks again, and the frame stage beside
 //                              a plain bar's (row B10, AnnotatedBarCost.cs); `annotated-bar fluent` with the Fluent looks
@@ -169,6 +173,9 @@
 //                              of the pointer moved onto and off a card, the bytes per frame, the layouts, and the shadow's changes (row B11)
 //   fluent-dialog              no window: the Fluent confirm dialog over 1,000 buttons: the stages of the frame that opens it, the
 //                              bytes of its motions, of open frames, and of resizes that do and do not cross 480 (row B7)
+//   commandbar-flyout          no window: Fluent.CommandBarFlyout of 5 primary and 6 secondary items over 1,000 buttons: the
+//                              stages of the frame that opens it standard and transient, the bytes of its motion, and the time and
+//                              bytes of Down, Right and Left, and Enter on "More" (row B8, CommandBarFlyoutCost.cs)
 //   viewbox                    a viewbox the window's width stretches, over 1,012 nodes of rows of text and boxes: the input,
 //                              layout, and frame stages of a resize, its bytes, and the layouts under the viewbox (row B3)
 //   height-factor [factor|height]  a settings screen of 3,122 nodes whose one section opens by its height factor through a signal
@@ -422,11 +429,13 @@ return SceneErrors.Finish(
         "scrollbar" => ScrollBarCost.Run(),
         "table-scroll" => TableScrollCost.Run(),
         "table" => TableCost.Run(),
+        "tree-table" => TreeTableCost.Run(Option("--roots", 100), Option("--children", 1_000)),
         "table-a11y" => TableA11yCost.Run(args.Length > 2 && args[1] == "--pad" ? Number(2, 32) : 0),
         "annotated-bar" => AnnotatedBarCost.Run(args.Length > 1 && args[1] == "fluent"),
         "selection" => SelectionCost.Run(),
         "card-hover" => CardHoverCost.Run(),
         "fluent-dialog" => FluentDialogCost.Run(),
+        "commandbar-flyout" => CommandBarFlyoutCost.Run(),
         "viewbox" => ViewboxCost.Run(),
         "height-factor" => HeightFactorCost.Run(args.Length > 1 ? args[1] : "factor"),
         "expander" => ExpanderCost.Run(),
