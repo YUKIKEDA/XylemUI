@@ -216,9 +216,10 @@ public sealed class SampleSpeechTests
         _ = keys.Add("tab");
         int deleted = keys.Add("enter");
 
-        // One toast shows at a time, and one without an action stays for the OS's message duration (5 s by default): on the CI
-        // runner, Deleted waited behind Not sent past a wait of 2.5 s.
-        int deletedEnd = keys.Add("wait:6000");
+        // One toast shows at a time, and one without an action stays for the OS's message duration (5 s by default): Deleted waits
+        // behind Copied and Not sent, and shows about 5 s after its Enter. On the CI runner it missed a wait of 2.5 s, then twice a
+        // wait of 6 s (PRs #1403 and #1471); 9 s leaves 4 s.
+        int deletedEnd = keys.Add("wait:9000");
         int undo = keys.Add("f6");
         _ = keys.Add("wait:400");
         int toastClose = keys.Add("tab");
@@ -259,8 +260,8 @@ public sealed class SampleSpeechTests
     ///   it and press Alt+D.
     ///
     /// Expected:
-    /// - The tabs are tabs in a tab control, "Home" selected 1 of 3 and then "Files" 2 of 3; the document tabs start at "Readme" 1
-    ///   of 3, and Delete closes it to "Notes" 1 of 2.
+    /// - The tabs are tabs in a tab control that is not read as required (必須), "Home" selected 1 of 3 and then "Files" 2 of 3;
+    ///   the document tabs start at "Readme" 1 of 3, and Delete closes it to "Notes" 1 of 2.
     /// - The stepper's steps are tabs: "Profile" selected 2 of 4, "Account" done (完了) 1 of 4, "Review" with an error 3 of 4.
     /// - The splitter is "Right" 区切り with its value, which Left raises.
     /// - The expander is a collapsed button "Advanced options" that Space expands; "General" is an expanded button, "Privacy" a
@@ -295,7 +296,8 @@ public sealed class SampleSpeechTests
 
         SpeechLog log = NvdaRun.Run("Containers", keys.Text);
 
-        log.AssertSaid(home, "タブコントロール 必須");
+        log.AssertSaid(home, "タブコントロール");
+        log.AssertNotSaid(home, "必須");
         log.AssertSaid(home, "Home タブ 選択 1の3");
         log.AssertSaid(files, "Files タブ 選択 2の3");
         log.AssertSaid(readme, "Readme タブ 選択 1の3");
@@ -687,13 +689,15 @@ public sealed class SampleSpeechTests
     ///   persona). The window holds them all, side by side; the steps stay in it, since the objects past the window are the
     ///   desktop's.
     /// - Tab to Busy and press Enter; read the two objects before it (Available, then the avatar).
-    /// - Tab to the group's "+N" button and press Enter, then Escape.
+    /// - Tab to the group's "+N" button and press Enter; press Down twice, then Escape.
     ///
     /// Expected:
     /// - The avatar is the image "Mona Kane 連絡可能 アクティブ"; after Active come the images "応答不可" (the badge) and "Kat Larrson
     ///   退席中" (the persona); after Busy, the avatar is read "Mona Kane 取り込み中 アクティブ".
-    /// - The "+N" button is "さらに 3 人を表示", collapsed; Enter opens the dialog "残りの項目"; Escape gives the collapsed button back.
-    ///   NVDA on the CI runner read no item of the dialog's list, at Enter or at Down: the items are left out until that is known.
+    /// - The "+N" button is "さらに 3 人を表示", collapsed; Enter opens the dialog "残りの項目" and its list with the focus on the
+    ///   first person, "Kat Larrson", 1 of 3; Down reads "Ada Lovelace", 2 of 3, then "Grace Hopper", 3 of 3 (Issue #1462); Escape
+    ///   gives the collapsed button back. Each person is read "選択なし" (not selected): the Windows adapter gives every list item a
+    ///   selected state (Win32Accessibility's SetStates), as CI's NVDA spoke on PR #1467's first head.
     /// </remarks>
     [Fact]
     public void People_WalkedWithTheKeys_ReadsTheAvatarsAndTheGroup()
@@ -710,7 +714,9 @@ public sealed class SampleSpeechTests
         int busyAvatar = keys.Add("nvda+shift+left");
         int more = keys.Add("tab", 4);
         int list = keys.Add("enter");
-        _ = keys.Add("wait:600");
+        int opened = keys.Add("wait:600");
+        int second = keys.Add("down");
+        int third = keys.Add("down");
         int closed = keys.Add("escape");
         _ = keys.Add("wait:600");
 
@@ -724,7 +730,11 @@ public sealed class SampleSpeechTests
         log.AssertSaid(busy, "Busy ボタン");
         log.AssertSaid(busyAvatar, "Mona Kane 取り込み中 アクティブ 画像");
         log.AssertSaid(more, "さらに 3 人を表示 ボタン 折りたたみ");
-        log.AssertSaid(list, "残りの項目 ダイアログ");
+        log.AssertSaid(list, opened, "残りの項目 ダイアログ");
+        log.AssertSaid(list, opened, "リスト");
+        log.AssertSaid(list, opened, "Kat Larrson 選択なし 1の3");
+        log.AssertSaid(second, "Ada Lovelace 選択なし 2の3");
+        log.AssertSaid(third, "Grace Hopper 選択なし 3の3");
         log.AssertSaid(closed, "さらに 3 人を表示 ボタン 折りたたみ");
     }
 }
