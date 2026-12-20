@@ -1095,3 +1095,17 @@ public static class PasswordFieldActions
     [Action("password::ToggleReveal")]
     public sealed class ToggleReveal : IAction;
 }
+
+/// <summary>
+/// The actions of a search field (design §13.1, "検索の欄"; §7, "The default keys and actions"). The search field whose field has the
+/// focus handles them.
+/// </summary>
+public static class SearchFieldActions
+{
+    /// <summary>
+    /// Empties the text, as the field's button does; with no text, the key goes on. The default of Esc while no candidate list
+    /// attached to the field shows candidates.
+    /// </summary>
+    [Action("search::Clear")]
+    public sealed class Clear : IAction;
+}
