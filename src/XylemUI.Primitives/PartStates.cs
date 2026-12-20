@@ -66,4 +66,13 @@ public static partial class Primitive
 
         return states;
     }
+
+    /// <summary>
+    /// Reads whether a node holds the focus of its tree, which it keeps while its window is not active: a theme's look that follows
+    /// the focus with an animation reads it when the focus leaves a node (design §13.1, "テーマ").
+    /// </summary>
+    /// <param name="element">The node; one no longer alive holds no focus.</param>
+    /// <returns>Whether it holds the focus.</returns>
+    internal static bool HoldsFocus(Element element) =>
+        element.Tree is { } tree && tree.Nodes.IsAlive(element.Node) && tree.Focus.Focused == element.Node;
 }

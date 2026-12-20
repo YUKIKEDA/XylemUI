@@ -1,8 +1,8 @@
 namespace XylemUI.Primitives;
 
 /// <summary>
-/// The layouts a theme's dialog parts set that the elements' methods do not (design §13.1, "Theme"): a surface as wide as the room
-/// up to a width, a drawer's surface, and a button row that stacks.
+/// The layouts a theme's parts set that the elements' methods do not (design §13.1, "Theme"): a surface as wide as the room up to a
+/// width, a drawer's surface, a button row that stacks, and an element taken out of the layout.
 /// </summary>
 internal static class ThemeLayout
 {
@@ -53,6 +53,38 @@ internal static class ThemeLayout
                 MinHeight = Length.Px(0),
             }
         );
+        return element;
+    }
+
+    /// <summary>
+    /// Takes an element out of the layout, or puts it back: a hidden element takes no room and is not drawn, as CSS's
+    /// <c>display: none</c> (a Fluent field's message while it has no text).
+    /// </summary>
+    /// <param name="element">The element.</param>
+    /// <param name="shown">Whether it is in the layout.</param>
+    /// <returns>The same element.</returns>
+    public static Element Show(Element element, bool shown)
+    {
+        UiTree tree = element.Tree!;
+        LayoutStyle style = tree.Nodes.GetRef(element.Node).Layout.Style;
+        if (style.Hidden != !shown)
+        {
+            tree.SetStyle(element.Node, style with { Hidden = !shown });
+        }
+
+        return element;
+    }
+
+    /// <summary>
+    /// Stretches an element across its row's height, whatever the row's alignment of its items (CSS's <c>align-self: stretch</c>): a
+    /// Fluent field's text in its box, whose frames are centered.
+    /// </summary>
+    /// <param name="element">The element.</param>
+    /// <returns>The same element.</returns>
+    public static Element StretchSelf(Element element)
+    {
+        UiTree tree = element.Tree!;
+        tree.SetStyle(element.Node, tree.Nodes.GetRef(element.Node).Layout.Style with { AlignSelf = new ItemAlignment(AlignItemsKeyword.Stretch) });
         return element;
     }
 

@@ -36,6 +36,14 @@ internal interface IVirtualHost : IVirtualizedFocusHost
     bool InRange(NodeHandle row, out int index);
 
     /// <summary>
+    /// Returns whether the list keeps a row outside its range for the accessibility tree (<see cref="VirtualOptions.KeptIndex"/>):
+    /// the tree holds it as it holds the rows in the range.
+    /// </summary>
+    /// <param name="row">A child of the list's box.</param>
+    /// <returns>Whether the list keeps it.</returns>
+    bool Keeps(NodeHandle row);
+
+    /// <summary>
     /// Gets the number of items.
     /// </summary>
     int Count { get; }

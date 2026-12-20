@@ -64,4 +64,10 @@ public readonly struct FieldParts
     /// Gets a value indicating whether the field needs a value (<see cref="FieldOptions.Required"/>).
     /// </summary>
     public bool Required { get; }
+
+    /// <summary>
+    /// Gets whether the field shows a message now, which a theme's layout reads to hide the message's row while it is empty;
+    /// <see langword="null"/> when <see cref="Message"/> is.
+    /// </summary>
+    internal IReadOnlySignal<bool>? Showing { get; init; }
 }
