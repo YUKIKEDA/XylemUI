@@ -75,9 +75,10 @@ internal sealed class PopupHandle
     public NodeHandle Frame { get; }
 
     /// <summary>
-    /// Gets how the popup is placed and closed.
+    /// Gets or sets how the popup is placed and closed: what it opened with, or the standard options it turned to while open
+    /// (<see cref="OverlayPopupHost.ShowStandard"/>).
     /// </summary>
-    public PopupOptions Options { get; }
+    public PopupOptions Options { get; internal set; }
 
     /// <summary>
     /// Gets the block that opened the popup, which closes it.
@@ -222,6 +223,38 @@ internal sealed class OverlayPopupHost(UiTree tree) : IPopupHost
 
         tree.NoteWork();
         return popup;
+    }
+
+    /// <summary>
+    /// Turns an open popup of <see cref="PopupShowMode.Transient"/> into a standard one (design §7.3, "The three kinds of popup"),
+    /// as WinUI's CommandBarFlyout turns to <c>FlyoutShowMode.Standard</c> once its overflow opens (CommandBarFlyout.cpp lines 345
+    /// to 352): from now on it closes and passes on the press outside it as the options say, and keeps a focus scope that gives the
+    /// focus back where it was when it closes. The scope the focus opened in it, if any, becomes that scope, giving the focus back
+    /// to the node it came from; otherwise a scope is pushed that gives it back to the node focused now. The focus does not move.
+    /// The next opening takes its block's options again.
+    /// </summary>
+    /// <param name="popup">The popup.</param>
+    /// <param name="options">The standard options: <see cref="PopupShowMode.Standard"/>, not modal, with the placement and the
+    /// motion the popup opened with, made once by the caller so that turning allocates nothing.</param>
+    /// <returns>Whether it turned: <see langword="false"/> for a popup that leaves or is not of Transient.</returns>
+    public bool ShowStandard(PopupHandle popup, PopupOptions options)
+    {
+        if (options.ShowMode != PopupShowMode.Standard || options.IsModal || options.IsTooltip || options.IsDragImage)
+        {
+            throw new ArgumentException("A popup turns into a standard one that is not modal.", nameof(options));
+        }
+
+        if (popup.Closing || !popup.Options.IsTransientShow || !_open.Contains(popup))
+        {
+            return false;
+        }
+
+        popup.Options = options;
+        TransientCount--;
+        tree.Focus.MakeScopeStandard(popup.Root);
+        tree.Actions.PopupsChanged();
+        tree.NoteWork();
+        return true;
     }
 
     /// <summary>

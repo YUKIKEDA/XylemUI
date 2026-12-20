@@ -13,9 +13,9 @@ public static partial class Primitive
     /// "CommandBarFlyout"; WinUI's <c>CommandBarFlyout</c>): a <see cref="Flyout"/> that holds a bar of the primary items, then a
     /// "More" button, and under it a list of the secondary items. Opened as <see cref="FlyoutShowMode.Standard"/>, a context menu, it
     /// shows the list open and focuses the bar's first enabled item; opened as <see cref="FlyoutShowMode.Transient"/>, beside a
-    /// selection, it shows the bar alone and leaves the focus where it is. The "More" button opens and closes the list, and shows while
-    /// there are secondary items and the list can close (<see cref="CommandBarFlyoutOptions.AlwaysExpanded"/>). The bar shows every
-    /// primary item. Tab stops at the bar once and at the list once, at the item focused last there, else at its first enabled one;
+    /// selection, it shows the bar alone and leaves the focus where it is, and turns standard once its list opens. The "More" button
+    /// opens and closes the list, and shows while there are secondary items and the list can close
+    /// (<see cref="CommandBarFlyoutOptions.AlwaysExpanded"/>). The bar shows every primary item. Tab stops at the bar once and at the list once, at the item focused last there, else at its first enabled one;
     /// Tab or Shift+Tab from the bar while the list is closed opens it and focuses its first item. Left and Right move along the bar
     /// and its "More" button and stop at the ends; Up and Down go through the bar, the "More" button, and the list, round the ends,
     /// and open the list when they reach it; Home and End in the list go to its first and last item. The items' actions are read and
@@ -88,6 +88,23 @@ public static partial class Primitive
         // with its list open (lines 194 to 197).
         bool standard = settings.AlwaysExpanded || settings.ShowMode == FlyoutShowMode.Standard;
         CommandBarState? made = null;
+
+        // A transient flyout turns standard when its list opens: the user means to work in it now (WinUI's CommandBarFlyout.cpp
+        // lines 345 to 352). It then takes the press outside it and gives the focus back when it closes, as a standard flyout does;
+        // the options are a standard flyout's (OpenFlyout), made once.
+        PopupBlock? block = null;
+        Action? turn = null;
+        if (!standard)
+        {
+            var turned = new PopupOptions
+            {
+                Placement = settings.Placement,
+                Motion = settings.Motion,
+                ConsumeOutsidePress = true,
+            };
+            turn = () => _ = block?.ShowStandard(turned);
+        }
+
         Element Content()
         {
             made = new CommandBarState(
@@ -95,7 +112,7 @@ public static partial class Primitive
                 second,
                 looks,
                 dress,
-                new CommandBarState.FlyoutParts(standard, settings.AlwaysExpanded, settings.List, settings.Panel)
+                new CommandBarState.FlyoutParts(standard, settings.AlwaysExpanded, settings.List, settings.Panel, turn)
             );
             return made.Build();
         }
@@ -109,7 +126,7 @@ public static partial class Primitive
 
         // The flyout's popup is a menu's: a chosen item of its list closes it (MenuItem's CloseMenus), as WinUI closes the flyout on
         // a click of a secondary button and a check of a secondary toggle (CommandBarFlyout.cpp lines 398 to 422).
-        return OwnedFlyout(anchor, isOpen, Content, flyout, MenuMark, () => made?.FocusOpened() == true);
+        return OwnedFlyout(anchor, isOpen, Content, flyout, MenuMark, () => made?.FocusOpened() == true, popup => block = popup);
     }
 
     private sealed partial class CommandBarState
@@ -240,6 +257,10 @@ public static partial class Primitive
 
             SetHidden(_tree, flyout.ListNode, !open);
             flyout.Expanded.Set(open);
+            if (open)
+            {
+                flyout.TurnStandard?.Invoke();
+            }
         }
 
         private void TabForward(in ActionEvent<FocusActions.Next> e)
@@ -388,10 +409,18 @@ public static partial class Primitive
             return true;
         }
 
-        // What one opening of a command bar flyout keeps: whether its list is open, the list's stops, and the looks of its list and
-        // surface.
-        public sealed class FlyoutParts(bool expanded, bool alwaysExpanded, Func<Element[], Element>? list, Func<Element, Element>? panel)
+        // What one opening of a command bar flyout keeps: whether its list is open, the list's stops, the looks of its list and
+        // surface, and what turns a transient flyout standard when its list opens.
+        public sealed class FlyoutParts(
+            bool expanded,
+            bool alwaysExpanded,
+            Func<Element[], Element>? list,
+            Func<Element, Element>? panel,
+            Action? turnStandard
+        )
         {
+            public Action? TurnStandard => turnStandard;
+
             public Signal<bool> Expanded { get; } = Signal.Create(expanded);
 
             public bool AlwaysExpanded => alwaysExpanded;

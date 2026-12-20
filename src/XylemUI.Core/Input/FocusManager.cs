@@ -159,6 +159,33 @@ internal sealed class FocusManager
         );
 
     /// <summary>
+    /// Makes the scope of a popup that turns standard while open (<see cref="OverlayPopupHost.ShowStandard"/>) a standard one: the
+    /// scope the focus opened in it, when there is one, stays with the node it gives the focus back to; otherwise a scope is pushed
+    /// that gives the focus back to the node focused now.
+    /// </summary>
+    /// <param name="owner">The popup's root.</param>
+    public void MakeScopeStandard(NodeHandle owner)
+    {
+        for (int i = _scopes.Count - 1; i >= 0; i--)
+        {
+            if (_scopes[i].Owner == owner)
+            {
+                if (_scopes[i].IsTransientShow)
+                {
+                    FocusScope scope = _scopes[i];
+                    scope.IsTransientShow = false;
+                    _scopes[i] = scope;
+                    _transientScopes--;
+                }
+
+                return;
+            }
+        }
+
+        PushScope(owner, modal: false);
+    }
+
+    /// <summary>
     /// Pops the scope of a popup that closes, and, when the focus is in it, gives the focus back (design §7.2): to the node focused
     /// when it was pushed, if it can take the focus; otherwise to the node the scope below had focused last; otherwise nowhere.
     /// </summary>

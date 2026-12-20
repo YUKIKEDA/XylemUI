@@ -194,6 +194,48 @@ public sealed class CommandBarFlyoutTests
     }
 
     /// <summary>
+    /// A transient flyout turns standard when its list opens (WinUI's CommandBarFlyout.cpp lines 345 to 352): it is no longer of
+    /// Transient, the focus keeps a scope for it, and it stays so while the list closes again; the next opening is transient again.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Button "a"; secondary button "s"; transient. The editor focused.
+    ///
+    /// Steps:
+    /// - Open it; read whether its popup is of Transient, whether the focus has a scope for it, and the count of popups of Transient.
+    ///   Click "More"; read the same and the focus. Click "More" again; read the same. Close it with Esc, open it again; read the
+    ///   same.
+    ///
+    /// Expected:
+    /// - Opened: of Transient, no scope, one. After "More": not of Transient, a scope, none, the editor focused. After the second
+    ///   click: the same. The next opening: of Transient, no scope, one.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Transient_TurnsStandard_WhenTheListOpens()
+    {
+        await using Scene scene = await Scene.StartAsync([Button("a")], [Button("s")], FlyoutShowMode.Transient);
+        scene.Open();
+        (bool, bool, int) opened = scene.ShowState();
+        scene.App.Pointer.Click(scene.More);
+        _ = scene.App.PumpAndSettle();
+        (bool, bool, int) expanded = scene.ShowState();
+        string focused = scene.FocusedName();
+        scene.App.Pointer.Click(scene.More);
+        _ = scene.App.PumpAndSettle();
+        (bool, bool, int) collapsed = scene.ShowState();
+        _ = scene.App.Keyboard.Press(Key.Escape);
+        _ = scene.App.PumpAndSettle();
+        scene.Open();
+
+        Assert.Equal((true, false, 1), opened);
+        Assert.Equal((false, true, 0), expanded);
+        Assert.Equal("editor", focused);
+        Assert.Equal((false, true, 0), collapsed);
+        Assert.Equal((true, false, 1), scene.ShowState());
+    }
+
+    /// <summary>
     /// Left and Right move along the bar and its "More" button, past the disabled items and the separators, and stop at the ends;
     /// in the list they do nothing.
     /// </summary>
@@ -614,6 +656,13 @@ public sealed class CommandBarFlyoutTests
         public bool ListShown() => !Hides(List);
 
         public bool? MoreExpanded() => App.AccessibilityOf(More).IsExpanded;
+
+        // Whether the flyout's popup is of Transient, whether the focus has a scope for it, and the count of popups of Transient.
+        public (bool Transient, bool Scope, int Count) ShowState()
+        {
+            PopupHandle popup = App.Tree.Popups.PopupContaining(More.Node)!;
+            return (popup.Options.IsTransientShow, App.Tree.Focus.HasScope(popup.Root), App.Tree.Popups.TransientCount);
+        }
 
         public bool IsDisabled(Element item) => App.Tree.Nodes.GetRef(item.Node).Input is { Disabled: true };
 
