@@ -7,7 +7,7 @@ namespace XylemUI.Primitives.Tests;
 
 // The overflow list (row B11's fourth implementation PR, design §13.1, "そのほかの組", "「+N」の一覧") in a headless window of 800 × 600:
 // a box of 40 × 30 at the top left becomes the button, and a box of 200 × 100 below it counts the presses that reach it. The list
-// holds boxes of 50 × 20 that take no focus, so that the tests need no shaping.
+// holds boxes of 50 × 20, which become its items, so that the tests need no shaping.
 public sealed class OverflowListTests
 {
     /// <summary>
@@ -60,7 +60,8 @@ public sealed class OverflowListTests
 
     /// <summary>
     /// Assistive technology reads the button as a button that opens and closes, named by the options; the list's box as a dialog
-    /// named "Overflow"; the list as a list; and its children as its items, but for a child that has a role of its own. (A button
+    /// named "Overflow"; the list as a list of as many items as it holds; and its children as its items, each at its place, but for
+    /// a child that has a role of its own, which the places skip. (A button
     /// named by its text content is FluentAvatarGroupTests' OverflowList_TextContent_NamesTheButton: the primitives' tests shape no
     /// text, as HarfBuzz is built on Windows alone.)
     /// </summary>
@@ -75,7 +76,8 @@ public sealed class OverflowListTests
     ///
     /// Expected:
     /// - The first button a Button, collapsed, named "View 3 more people", then expanded; the second a Button. The dialog named
-    ///   "Overflow" holding the List, whose three children are ListItems. The second list: two ListItems and the Button.
+    ///   "Overflow" holding the List of 3, whose three children are ListItems at 1, 2, and 3. The second list, of 2: two ListItems at
+    ///   1 and 2, and the Button.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -102,29 +104,145 @@ public sealed class OverflowListTests
         AccessibilityNodeInfo opened = app.AccessibilityOf(named);
         AccessibilityNodeInfo dialog = app.AccessibilityOf(Assert.Single(app.FindByRole(SemanticsRole.Dialog)));
         AccessibilityNodeInfo listInfo = app.AccessibilityOf(list);
-        int items = app.FindByRole(SemanticsRole.ListItem).Count;
+        int[] places = [.. app.FindByRole(SemanticsRole.ListItem).Select(item => app.AccessibilityOf(item).PositionInSet)];
         first.Set(false);
         second.Set(true);
         _ = app.PumpAndSettle();
-        int otherItems = app.FindByRole(SemanticsRole.ListItem).Count;
+        int[] otherPlaces = [.. app.FindByRole(SemanticsRole.ListItem).Select(item => app.AccessibilityOf(item).PositionInSet)];
         AccessibilityNodeInfo otherList = app.AccessibilityOf(other);
 
         Assert.Equal((SemanticsRole.Button, "View 3 more people", false), (closed.Role, closed.Name, closed.IsExpanded));
         Assert.Equal(SemanticsRole.Button, plain.Role);
         Assert.True(opened.IsExpanded);
         Assert.Equal((SemanticsRole.Dialog, "Overflow"), (dialog.Role, dialog.Name));
-        Assert.Equal((SemanticsRole.List, 3), (listInfo.Role, listInfo.ChildCount));
-        Assert.Equal(3, items);
-        Assert.Equal((SemanticsRole.List, 3, 2), (otherList.Role, otherList.ChildCount, otherItems));
+        Assert.Equal((SemanticsRole.List, 3, 3), (listInfo.Role, listInfo.ChildCount, listInfo.SizeOfSet));
+        Assert.Equal([1, 2, 3], places);
+        Assert.Equal((SemanticsRole.List, 3, 2), (otherList.Role, otherList.ChildCount, otherList.SizeOfSet));
+        Assert.Equal([1, 2], otherPlaces);
     }
 
     /// <summary>
-    /// With nothing focusable in the list, the list's box takes the focus when it opens and keeps it on Tab (PR #1309's question 10:
-    /// the surface alone takes the focus); Esc gives it back to the button.
+    /// The list's items take the focus, the first when the list opens; the up and the down arrows, Home, and End move it and stop at
+    /// the ends, where the key goes on to the list's ancestors; Tab and Shift+Tab stay on the item that has the focus, the list's one
+    /// stop; Esc gives the focus back to the button (design §13.1, "「+N」の一覧", Issue #1462's questions 1 and 3).
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - The button, focused, and a closed overflow list of three boxes that take no focus.
+    /// - The button, focused, and a closed overflow list of three boxes, whose flyout's box counts the list's actions that reach it.
+    ///
+    /// Steps:
+    /// - Enter, then Up, Down, Down, Down, Home, End, Up, Tab, Shift+Tab; settle and read the focused item after each. Esc; settle;
+    ///   read the focused node.
+    ///
+    /// Expected:
+    /// - The items 0, 0, 1, 2, 2, 0, 2, 1, 1, 1; the button after Esc. The box got the up arrow at the first item and the down arrow
+    ///   at the last, and no other action.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task OverflowList_Keys_MoveTheFocusAmongTheItems_AndStopAtTheEnds()
+    {
+        var open = Signal.Create(false);
+        var reached = new List<string>();
+        Element button = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Column(button = Box().Width(40).Height(30).OverflowList(open, Items, null, dress: box => Count(box, reached)))
+        );
+        _ = app.PumpAndSettle();
+        Assert.True(app.Focus(button));
+        var seen = new List<int>();
+        IReadOnlyList<Element> items = [];
+        void Step(Key key, KeyModifiers modifiers = KeyModifiers.None)
+        {
+            _ = app.Keyboard.Press(key, modifiers);
+            _ = app.PumpAndSettle();
+            items = app.FindByRole(SemanticsRole.ListItem);
+            seen.Add(IndexOfFocused(app, items));
+        }
+
+        Step(Key.Enter);
+        foreach (Key key in (Key[])[Key.Up, Key.Down, Key.Down, Key.Down, Key.Home, Key.End, Key.Up, Key.Tab])
+        {
+            Step(key);
+        }
+
+        Step(Key.Tab, KeyModifiers.Shift);
+        _ = app.Keyboard.Press(Key.Escape);
+        _ = app.PumpAndSettle();
+
+        Assert.Equal(3, items.Count);
+        Assert.Equal([0, 0, 1, 2, 2, 0, 2, 1, 1, 1], seen);
+        Assert.Equal(button.Node, app.Tree.Focus.Focused);
+        Assert.Equal(["FocusPrevious", "FocusNext"], reached);
+    }
+
+    /// <summary>
+    /// A node of the list that is not an item and takes the focus, such as a theme's scroll bar, keeps the item the list's Tab stop,
+    /// and the list's keys go on from it to the ancestors.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The button, focused, and a closed overflow list of two boxes and a box with the role Button that takes the focus, whose
+    ///   flyout's box counts the list's actions that reach it.
+    ///
+    /// Steps:
+    /// - Enter; Tab; Down; Shift+Tab; settle and read the focused node after each.
+    ///
+    /// Expected:
+    /// - The first item, the Button box, the Button box still, then the first item; the box got the down arrow alone.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task OverflowList_FocusOnANodeThatIsNoItem_LeavesTheItemsTabStop_AndPassesTheKeysOn()
+    {
+        var open = Signal.Create(false);
+        var reached = new List<string>();
+        Element button = default;
+        Element other = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Column(
+                button = Box()
+                    .Width(40)
+                    .Height(30)
+                    .OverflowList(
+                        open,
+                        () =>
+                            Column(
+                                Box().Width(50).Height(20),
+                                Box().Width(50).Height(20),
+                                other = Box().Width(50).Height(20).Accessible(new AccessibilityInfo { Role = SemanticsRole.Button }).Focusable()
+                            ),
+                        null,
+                        dress: box => Count(box, reached)
+                    )
+            )
+        );
+        _ = app.PumpAndSettle();
+        Assert.True(app.Focus(button));
+        var seen = new List<NodeHandle>();
+        void Step(Key key, KeyModifiers modifiers = KeyModifiers.None)
+        {
+            _ = app.Keyboard.Press(key, modifiers);
+            _ = app.PumpAndSettle();
+            seen.Add(app.Tree.Focus.Focused);
+        }
+
+        Step(Key.Enter);
+        Step(Key.Tab);
+        Step(Key.Down);
+        Step(Key.Tab, KeyModifiers.Shift);
+
+        NodeHandle first = app.FindByRole(SemanticsRole.ListItem)[0].Node;
+        Assert.Equal([first, other.Node, other.Node, first], seen);
+        Assert.Equal(["FocusNext"], reached);
+    }
+
+    /// <summary>
+    /// With no item in the list, the list's box takes the focus when it opens and keeps it on Tab; Esc gives it back to the button.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The button, focused, and a closed overflow list with no child.
     ///
     /// Steps:
     /// - Enter; settle; read the focused node; Tab; read it; Esc; settle; read it.
@@ -134,11 +252,13 @@ public sealed class OverflowListTests
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
-    public async Task OverflowList_Focus_OnTheBoxAlone_AndBackOnEsc()
+    public async Task OverflowList_NoItem_FocusesTheBox_AndBackOnEsc()
     {
         var open = Signal.Create(false);
         Element button = default;
-        await using HeadlessApp app = await HeadlessApp.StartAsync(() => Column(button = Box().Width(40).Height(30).OverflowList(open, Items)));
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Column(button = Box().Width(40).Height(30).OverflowList(open, static () => Column()))
+        );
         _ = app.PumpAndSettle();
         Assert.True(app.Focus(button));
 
@@ -194,6 +314,23 @@ public sealed class OverflowListTests
         });
 
         Assert.Equal([typeof(ArgumentNullException), typeof(ArgumentNullException)], thrown);
+    }
+
+    // Records the type names of the list's actions that reach the flyout's box.
+    private static void Count(Element box, List<string> reached) =>
+        _ = box.OnActionsOf<OverflowListAction>((in ActionEvent<OverflowListAction> e) => reached.Add(e.Action.GetType().Name));
+
+    private static int IndexOfFocused(HeadlessApp app, IReadOnlyList<Element> items)
+    {
+        for (int i = 0; i < items.Count; i++)
+        {
+            if (items[i].Node == app.Tree.Focus.Focused)
+            {
+                return i;
+            }
+        }
+
+        return -1;
     }
 
     private static Element Items() => Column(Box().Width(50).Height(20), Box().Width(50).Height(20), Box().Width(50).Height(20));

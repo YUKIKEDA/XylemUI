@@ -2722,7 +2722,7 @@ Rejected:
   - WinUI の頭文字の規則（最初と最後の語。テーマは Fluent v9 を写す。問い 7）
   - Avatar を役 Text にする（WinUI）か、節を作らない（Flutter）（在席の状態が絵からしか読めない。問い 8）
   - 幅で溢れを分ける、または両方を持つ（幅を変えるたびに「+N」の数が変わる。問い 9）
-  - 「+N」の一覧で各人がフォーカスを取る（押す口の無い所に止まる所が増える。問い 10）
+  - 「+N」の一覧で各人がフォーカスを取る（押す口の無い所に止まる所が増える。問い 10。Issue #1462 で覆した。下の「「+N」の一覧の中のフォーカス」）
   - pie を除く（Fluent v9 の部品がそろわない。問い 11）
   - 区切り線の節を作らない（Flutter、zed。中身のある区切り線が見出しの役を失う。問い 12）
   - 選べるカードを行 B4 の格子の一覧の選択だけで作る、または持たない（単独の選べるカードが作れない。問い 13）
@@ -2862,6 +2862,18 @@ Reason:
 
 Rejected:
   - ツールチップを出さない（問い 4 の b）
+
+Decision（「+N」の一覧の中のフォーカス、Issue #1462 の問い 1〜3、2026-12-20 にオーナーが推奨のとおりに決定。https://github.com/YUKIKEDA/XylemUI/issues/1462#issuecomment-7879907974 ）:
+  一覧の各人がフォーカスを取る。開くと最初の人にフォーカスが行き、上下の矢印と Home・End で動き、端では回らない。Tab で止まる所は一覧の中で 1 つのまま。フォーカスの見た目は「+N」のボタンと同じ `colorStrokeFocus2`・`strokeWidthThick` の内側の輪である。問い 10 の「各人がフォーカスを取る形は採らない」を覆す。
+
+Reason:
+  面だけがフォーカスを取ると、NVDA は面の名前だけを読み、役 List の子を飛ばす（NVDA release-2026.3.2 の `source/NVDAObjects/behaviors.py` 111〜122・137 行目）。UIA のアプリにはブラウズモードが無いので、矢印でも各人が読まれない。WinUI の ListView（`ListViewBase_Partial_Interaction.cpp` 809〜820・3385〜3389 行目）と Avalonia 12.1.4 の `ListBoxItem`（`ListBoxItem.cs` 31 行目）は、項目がフォーカスを取る。Tab で止まる所は増えないので、問い 10 の理由は守られる。
+
+Rejected:
+  - 一覧がフォーカスを持ち、ActiveDescendant を動かす（ARIA の listbox。WinUI と Avalonia に無く、要素に ActiveDescendant を付ける口が要る。問い 1 の B）
+  - 問い 10 のまま、面の説明に名前を並べる（矢印では読まれない。問い 1 の C）
+  - Fluent の一覧の Option の見た目にする（問い 2）
+  - 端で反対の端へ回る（問い 3）
 
 Decision（チャートの置き場、行 CH1。Grill の 13 巡目、Issue #931）:
   チャートは、ほかの部品と同じく Primitives とテーマに置く。ゲージは行 B6 の Meter の見た目、スパークラインは行 B6 の「数値の強調」と同じくテーマだけの部品にする。
