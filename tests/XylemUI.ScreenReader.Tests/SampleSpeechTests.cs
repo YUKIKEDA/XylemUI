@@ -745,6 +745,55 @@ public sealed class SampleSpeechTests
     }
 
     /// <summary>
+    /// Row B12's calendar (Issue #1459) is read cell by cell: a row of the grid is not an object of its own, so NVDA speaks no
+    /// unnamed data item between the grid and its days, and the year and decade grids read the same way.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/Calendar, on today's date: its first calendar shows the month of today, with nothing chosen. The test reads the
+    ///   date once before the run, so a run across midnight fails.
+    ///
+    /// Steps:
+    /// - Tab past the year button and the previous and next buttons into the first calendar's grid; press Down.
+    /// - Press Ctrl+Up to the year grid, and Ctrl+Up again to the decade grid.
+    ///
+    /// Expected:
+    /// - The grid is a data grid named for the month, entered at today's day, "{day}日、{date}、今日"; Down reads the day a week
+    ///   later.
+    /// - Ctrl+Up reads the year grid at that day's month, then the decade grid at its year.
+    /// - No step says "データ項目" alone, the unnamed row that #1459 removed.
+    /// </remarks>
+    [Fact]
+    public void Calendar_WalkedWithTheKeys_ReadsTheDaysWithoutTheRows()
+    {
+        DateOnly today = DateOnly.FromDateTime(DateTime.Now);
+        DateOnly week = today.AddDays(7);
+        int decade = week.Year / 10 * 10;
+        var keys = new KeySteps();
+        _ = keys.Add("tab", 3);
+        int grid = keys.Add("tab");
+        int down = keys.Add("down");
+        int year = keys.Add("ctrl+up");
+        _ = keys.Add("wait:400");
+        int decades = keys.Add("ctrl+up");
+        _ = keys.Add("wait:400");
+
+        SpeechLog log = NvdaRun.Run("Calendar", keys.Text);
+
+        log.AssertSaid(grid, $"{today.Year}年{today.Month}月 データグリッド");
+        log.AssertSaid(grid, $"{today.Day}日、{JapaneseDate(today)}、今日 データ項目");
+        log.AssertSaid(down, $"{week.Day}日、{JapaneseDate(week)} データ項目");
+        log.AssertSaid(year, $"{week.Year}年 データグリッド");
+        log.AssertSaid(year, $"{week.Year}年{week.Month}月 データ項目");
+        log.AssertSaid(decades, $"{decade}年～{decade + 9}年");
+        log.AssertSaid(decades, $"{week.Year}年 データ項目");
+        for (int step = 1; step <= decades; step++)
+        {
+            log.AssertNotSaidAlone(step, "データ項目");
+        }
+    }
+
+    /// <summary>
     /// Row B9's number boxes and password field (PR #1403's checklist) are read with their values, their problem, and the button
     /// that shows the password, whose state Alt+F8 turns, and the password itself is never read.
     /// </summary>
@@ -826,4 +875,8 @@ public sealed class SampleSpeechTests
         log.AssertSaid(revealed, "パスワードを表示 トグルボタン 押されています");
         log.AssertSaid(focus, "Password エディット フォーカス 保護付き");
     }
+
+    // The test project runs in globalization-invariant mode, which has no ja-JP culture: the long date is CLDR's ja pattern
+    // "y年M月d日EEEE", written out here.
+    private static string JapaneseDate(DateOnly date) => $"{date.Year}年{date.Month}月{date.Day}日{"日月火水木金土"[(int)date.DayOfWeek]}曜日";
 }
