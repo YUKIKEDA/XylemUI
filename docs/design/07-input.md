@@ -597,6 +597,7 @@ internal sealed class FocusManager
 | `TextField && multiline` | `enter` / `shift-enter` | `text::InsertNewline` |
 | `TextField && !multiline` | `enter` | `text::Submit`（`OnSubmit` が無ければ受けない） |
 | `TextField && candidates` | `up` / `down` / `ctrl-home` / `ctrl-end` / `pageup` / `pagedown` / `enter` / `escape` | `menu::SelectPrevious` / `SelectNext` / `SelectFirst` / `SelectLast` / `select::PageUp` / `select::PageDown` / `menu::Confirm` / `candidates::Close`（候補の一覧が見えている間だけ。§7.3「ポップアップの 3 つの種類」の「種類 2 のキー」、行 PP1。旗と動作の名前は決定（[行 PP1 の 2 巡目の問い 5](https://github.com/YUKIKEDA/XylemUI/issues/1094#issuecomment-7454795344)）） |
+| `SearchField` | `escape` | `search::Clear`（検索の欄の文字を消す。文字が空なら止めずに外へ通す。`TextField && candidates` の行より前に足すので、一覧が見えている間は `candidates::Close` が勝つ。§13.1「文字の入力の組」の「Esc」、行 B9） |
 | `Menu` | `up` / `down` / `home` / `end` | `menu::SelectPrevious` / `SelectNext` / `SelectFirst` / `SelectLast` |
 | `Menu` | `enter`・`space` / `right` / `left` | `menu::Confirm` / `menu::OpenSubmenu` / `menu::CloseSubmenu` |
 | `Window` | `shift-f10` | `menu::OpenContextMenu`（アプリケーションキーは、Up でキーのハンドラが開く） |

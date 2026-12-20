@@ -100,6 +100,8 @@
   "@invalidDateFormatLabel": {"x-xylem-flutter": "material"},
   "invalidDateRangeLabel": "Nederīgs diapazons.",
   "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
+  "clearButtonTooltip": "Notīrīt tekstu",
+  "@clearButtonTooltip": {"x-xylem-flutter": "material"},
   "backButtonTooltip": "Atpakaļ",
   "@backButtonTooltip": {"x-xylem-flutter": "material"},
   "drawerLabel": "Navigācijas izvēlne",

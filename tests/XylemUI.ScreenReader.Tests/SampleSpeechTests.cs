@@ -10,6 +10,23 @@ namespace XylemUI.ScreenReader.Tests;
 [Collection(NvdaGroup.Name)]
 public sealed class SampleSpeechTests
 {
+    // CLDR's wide month names of en, for EnglishDate and EnglishMonth.
+    private static readonly string[] Months =
+    [
+        "January",
+        "February",
+        "March",
+        "April",
+        "May",
+        "June",
+        "July",
+        "August",
+        "September",
+        "October",
+        "November",
+        "December",
+    ];
+
     /// <summary>
     /// Row B1's buttons (PR #1100's checklist) are read with their roles and states, and the split buttons open and close.
     /// </summary>
@@ -813,12 +830,14 @@ public sealed class SampleSpeechTests
     }
 
     /// <summary>
-    /// Row B4's table reads each row the focus moves to by its cells' text, joined by the ideographic comma, the empty cell left
-    /// out, and no nameless data item for the header row (design §13.1, "Table", Issue #1460 and the owner's decision on PR #1475).
+    /// Row B4's table reads each row the focus moves to by its cells' text, joined by the locale's separator (the ideographic comma
+    /// in ja, ", " in en), the empty cell left out, and no nameless data item for the header row (design §13.1, "Table", Issue
+    /// #1460 and the owner's decision on PR #1475).
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - samples/Table: four files with the columns Name, Kind, and Size; the folder Reports has no size.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
     ///
     /// Steps:
     /// - Tab to the header and Tab to the rows; Down three times.
@@ -826,10 +845,12 @@ public sealed class SampleSpeechTests
     /// Expected:
     /// - Tab into the header reads the table and the column header Name as a data item (AccessKit gives UIA's DataItem to the
     ///   role); the rows are read as data items named notes.txt、Text、4 KB, photo.png、Image、2 MB, Reports、Folder, and
-    ///   song.mp3、Audio、5 MB, 1 to 4 of 4. No step reads a data item with no name.
+    ///   song.mp3、Audio、5 MB ("notes.txt, Text, 4 KB" and so on in en), 1 to 4 of 4. No step reads a data item with no name.
     /// </remarks>
-    [Fact]
-    public void Table_MovingAmongTheRows_ReadsEachRowByItsCells()
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void Table_MovingAmongTheRows_ReadsEachRowByItsCells(string locale)
     {
         var keys = new KeySteps();
         int header = keys.Add("tab");
@@ -838,17 +859,18 @@ public sealed class SampleSpeechTests
         int reports = keys.Add("down");
         int song = keys.Add("down");
 
-        SpeechLog log = NvdaRun.Run("Table", "ja", keys.Text);
+        SpeechLog log = NvdaRun.Run("Table", locale, keys.Text);
 
-        log.AssertSaid(header, "テーブル");
-        log.AssertSaid(header, "Name データ項目");
-        log.AssertSaid(notes, "notes.txt、Text、4 KB データ項目 1の4");
-        log.AssertSaid(photo, "photo.png、Image、2 MB データ項目 2の4");
-        log.AssertSaid(reports, "Reports、Folder データ項目 3の4");
-        log.AssertSaid(song, "song.mp3、Audio、5 MB データ項目 4の4");
+        log.AssertSaid(header, "テーブル", "table");
+        log.AssertSaid(header, "Name データ項目", "Name data item");
+        log.AssertSaid(notes, "notes.txt、Text、4 KB データ項目 1の4", "notes.txt, Text, 4 KB data item 1 of 4");
+        log.AssertSaid(photo, "photo.png、Image、2 MB データ項目 2の4", "photo.png, Image, 2 MB data item 2 of 4");
+        log.AssertSaid(reports, "Reports、Folder データ項目 3の4", "Reports, Folder data item 3 of 4");
+        log.AssertSaid(song, "song.mp3、Audio、5 MB データ項目 4の4", "song.mp3, Audio, 5 MB data item 4 of 4");
+        string dataItem = log.InLocale("データ項目", "data item");
         for (int step = 1; step <= song; step++)
         {
-            log.AssertNotSaidAlone(step, "データ項目");
+            log.AssertNotSaidAlone(step, dataItem);
         }
     }
 
@@ -860,19 +882,22 @@ public sealed class SampleSpeechTests
     /// Preconditions:
     /// - samples/Calendar, on today's date: its first calendar shows the month of today, with nothing chosen. The test reads the
     ///   date once before the run, so a run across midnight fails.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
     ///
     /// Steps:
     /// - Tab past the year button and the previous and next buttons into the first calendar's grid; press Down.
     /// - Press Ctrl+Up to the year grid, and Ctrl+Up again to the decade grid.
     ///
     /// Expected:
-    /// - The grid is a data grid named for the month, entered at today's day, "{day}日、{date}、今日"; Down reads the day a week
-    ///   later.
-    /// - Ctrl+Up reads the year grid at that day's month, then the decade grid at its year.
-    /// - No step says "データ項目" alone, the unnamed row that #1459 removed.
+    /// - The grid is a data grid named for the month, entered at today's day, "{day}日、{date}、今日" ("{day}, {date}, Today" in
+    ///   en); Down reads the day a week later.
+    /// - Ctrl+Up reads the year grid at that day's month, then the decade grid at its year, named for the decade's range.
+    /// - No step says "データ項目" ("data item") alone, the unnamed row that #1459 removed.
     /// </remarks>
-    [Fact]
-    public void Calendar_WalkedWithTheKeys_ReadsTheDaysWithoutTheRows()
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void Calendar_WalkedWithTheKeys_ReadsTheDaysWithoutTheRows(string locale)
     {
         DateOnly today = DateOnly.FromDateTime(DateTime.Now);
         DateOnly week = today.AddDays(7);
@@ -886,18 +911,19 @@ public sealed class SampleSpeechTests
         int decades = keys.Add("ctrl+up");
         _ = keys.Add("wait:400");
 
-        SpeechLog log = NvdaRun.Run("Calendar", "ja", keys.Text);
+        SpeechLog log = NvdaRun.Run("Calendar", locale, keys.Text);
 
-        log.AssertSaid(grid, $"{today.Year}年{today.Month}月 データグリッド");
-        log.AssertSaid(grid, $"{today.Day}日、{JapaneseDate(today)}、今日 データ項目");
-        log.AssertSaid(down, $"{week.Day}日、{JapaneseDate(week)} データ項目");
-        log.AssertSaid(year, $"{week.Year}年 データグリッド");
-        log.AssertSaid(year, $"{week.Year}年{week.Month}月 データ項目");
-        log.AssertSaid(decades, $"{decade}年～{decade + 9}年");
-        log.AssertSaid(decades, $"{week.Year}年 データ項目");
+        log.AssertSaid(grid, $"{today.Year}年{today.Month}月 データグリッド", $"{EnglishMonth(today)} {today.Year} data grid");
+        log.AssertSaid(grid, $"{today.Day}日、{JapaneseDate(today)}、今日 データ項目", $"{today.Day}, {EnglishDate(today)}, Today data item");
+        log.AssertSaid(down, $"{week.Day}日、{JapaneseDate(week)} データ項目", $"{week.Day}, {EnglishDate(week)} data item");
+        log.AssertSaid(year, $"{week.Year}年 データグリッド", $"{week.Year} data grid");
+        log.AssertSaid(year, $"{week.Year}年{week.Month}月 データ項目", $"{EnglishMonth(week)} {week.Year} data item");
+        log.AssertSaid(decades, $"{decade}年～{decade + 9}年", $"{decade}\u2009–\u2009{decade + 9}");
+        log.AssertSaid(decades, $"{week.Year}年 データ項目", $"{week.Year} data item");
+        string dataItem = log.InLocale("データ項目", "data item");
         for (int step = 1; step <= decades; step++)
         {
-            log.AssertNotSaidAlone(step, "データ項目");
+            log.AssertNotSaidAlone(step, dataItem);
         }
     }
 
@@ -997,4 +1023,10 @@ public sealed class SampleSpeechTests
     // The test project runs in globalization-invariant mode, which has no ja-JP culture: the long date is CLDR's ja pattern
     // "y年M月d日EEEE", written out here.
     private static string JapaneseDate(DateOnly date) => $"{date.Year}年{date.Month}月{date.Day}日{"日月火水木金土"[(int)date.DayOfWeek]}曜日";
+
+    // The same for en: CLDR's en pattern of the skeleton yMMMMEEEEd, "EEEE, MMMM d, y", with the wide names. The enums' names are
+    // the English weekdays, not a culture's.
+    private static string EnglishDate(DateOnly date) => $"{date.DayOfWeek}, {EnglishMonth(date)} {date.Day}, {date.Year}";
+
+    private static string EnglishMonth(DateOnly date) => Months[date.Month - 1];
 }

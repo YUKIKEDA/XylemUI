@@ -1,0 +1,99 @@
+using Xunit.Sdk;
+
+namespace XylemUI.ScreenReader.Tests;
+
+/// <summary>
+/// How <see cref="SpeechLog"/> reads NVDA's watchdog entries, from a log written here in NVDA's format: no NVDA and no window run.
+/// </summary>
+public sealed class SpeechLogTests
+{
+    private const int Sample = 10;
+    private const int Reader = 20;
+
+    // A run of three steps, with a mark each second from 10:00:00 and the end at 10:00:06. In step 1 another process's event comes
+    // first, then the core stands still from 10:00:01.200 for 1.5 s (a recovery); in step 3 it stands still for 0.62 s, which the
+    // watchdog waits out without a recovery.
+    private const string Log = """
+        IO - speech.speech.speak (10:00:00.500) - MainThread (1):
+        Speaking [LangChangeCommand ('en'), 'Sample', 'window', CancellableSpeech (still valid)]
+        IO - inputCore.InputManager.executeGesture (10:00:01.010) - winInputHook (2):
+        Input: kb(laptop):tab
+        DEBUG - IAccessibleHandler.winEventToNVDAEvent (10:00:01.100) - MainThread (1):
+        Creating NVDA event from winEvent: EVENT_OBJECT_FOCUS, window 1 (Other), objectID 1, childID 0, process 99 (other), use cache False
+        IO - speech.speech.speak (10:00:01.150) - MainThread (1):
+        Speaking [LangChangeCommand ('en'), 'Other window', CancellableSpeech (still valid)]
+        DEBUG - watchdog._waitUntilNormalCoreAliveTimeout (10:00:01.700) - watchdog (3):
+        Potential freeze, waiting up to 10 seconds.
+        INFO - watchdog.waitForFreezeRecovery (10:00:02.300) - watchdog (3):
+        Starting freeze recovery after 1.1 seconds.
+        DEBUGWARNING - watchdog.waitForFreezeRecovery (10:00:02.300) - watchdog (3):
+        Listing stacks for Python threads:
+        Python stack for thread 1 (MainThread):
+          File "core.pyc", line 10, in main
+        INFO - watchdog.waitForFreezeRecovery (10:00:02.700) - watchdog (3):
+        Recovered from freeze after 1.5 seconds.
+        DEBUG - watchdog._waitUntilNormalCoreAliveTimeout (10:00:03.800) - watchdog (3):
+        Recovered from potential freeze after 0.62 seconds.
+        """;
+
+    private static readonly DateTime Day = new(2026, 12, 20, 0, 0, 0, DateTimeKind.Local);
+
+    /// <summary>
+    /// The kept log has the watchdog's entries after another process's event, and the stall goes to the step it began in.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A log in NVDA's format with another process's event and its speech in step 1, then the watchdog's entries of a stall that
+    ///   began in step 1 and lasted 1.5 s, logged in step 2, and of a 0.62-s stall in step 3.
+    ///
+    /// Steps:
+    /// - Read the log, and fail it to write the kept log and the transcript.
+    ///
+    /// Expected:
+    /// - Step 1 stood still 1.5 s, step 2 none, step 3 0.62 s; the transcript marks step 1 "NVDA froze 1.5 s" and step 3 "NVDA froze
+    ///   0.6 s", and step 2 not.
+    /// - The kept log has each watchdog entry, the stacks' lines too, and not the other window's speech.
+    /// </remarks>
+    [Fact]
+    public void Read_WatchdogEntries_KeepsThemAndMarksTheStepTheStallBeganIn()
+    {
+        string folder = Path.Combine(Path.GetTempPath(), "xylem-speechlog-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        try
+        {
+            string log = Path.Combine(folder, "nvda.log");
+            string kept = Path.Combine(folder, "kept.log");
+            File.WriteAllText(log, Log.ReplaceLineEndings("\n") + "\n");
+            List<(DateTime Time, int Step)> marks =
+            [
+                (Day.AddHours(10), 0),
+                (Day.AddHours(10).AddSeconds(1), 1),
+                (Day.AddHours(10).AddSeconds(2), 2),
+                (Day.AddHours(10).AddSeconds(3), 3),
+                (Day.AddHours(10).AddSeconds(6), -1),
+            ];
+
+            SpeechLog speech = SpeechLog.Read("Sample", "en", ["tab", "tab", "wait:600"], log, kept, marks, Sample, Reader);
+
+            Assert.Equal(1.5, speech.FrozeFrom(1), 3);
+            Assert.Equal(0, speech.FrozeFrom(2));
+            Assert.Equal(0.62, speech.FrozeFrom(3), 3);
+            FailException failure = Assert.Throws<FailException>(() => speech.Fail("Checked."));
+            Assert.Contains("[1 tab] (NVDA froze 1.5 s) (1 of other windows)\n", failure.Message, StringComparison.Ordinal);
+            Assert.Contains("[2 tab]\n", failure.Message, StringComparison.Ordinal);
+            Assert.Contains("[3 wait:600] (NVDA froze 0.6 s)\n", failure.Message, StringComparison.Ordinal);
+
+            string written = File.ReadAllText(kept);
+            Assert.Contains("Potential freeze, waiting up to 10 seconds.", written, StringComparison.Ordinal);
+            Assert.Contains("Starting freeze recovery after 1.1 seconds.", written, StringComparison.Ordinal);
+            Assert.Contains("  File \"core.pyc\", line 10, in main", written, StringComparison.Ordinal);
+            Assert.Contains("Recovered from freeze after 1.5 seconds.", written, StringComparison.Ordinal);
+            Assert.Contains("Recovered from potential freeze after 0.62 seconds.", written, StringComparison.Ordinal);
+            Assert.DoesNotContain("Other window", written, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+}

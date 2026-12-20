@@ -100,6 +100,8 @@
   "@invalidDateFormatLabel": {"x-xylem-flutter": "material"},
   "invalidDateRangeLabel": "ཁྱབ་ཚོད་ནོར་འཁྲུལ།",
   "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
+  "clearButtonTooltip": "ཡི་གེ་གཙང་བཟོ།",
+  "@clearButtonTooltip": {"x-xylem-flutter": "material"},
   "backButtonTooltip": "ཕྱིར་ལོག",
   "@backButtonTooltip": {"x-xylem-flutter": "material"},
   "drawerLabel": "ཕྱོགས་སྟོན་ཐོ་གཞུང་།",
