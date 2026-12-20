@@ -276,6 +276,9 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
     }
 
     /// <inheritdoc/>
+    public bool Keeps(NodeHandle row) => _options.KeptIndex is { } kept && _rowOf.TryGetValue(row, out Row? r) && r.Index >= 0 && r.Index == kept();
+
+    /// <inheritdoc/>
     public int StickyCount => _stickyCount;
 
     /// <inheritdoc/>
@@ -441,6 +444,13 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
             changed |= MakeSticky(first, last);
         }
 
+        // The row the list keeps for the accessibility tree (VirtualOptions.KeptIndex), made in or out of the range.
+        int kept = _options.KeptIndex?.Invoke() ?? -1;
+        if (kept >= _count)
+        {
+            kept = -1;
+        }
+
         // The rows outside the range go, unless something holds them (design §3.4, "The rows that leave the range"): they are taken
         // out of the box first, and their scopes disposed after, so that a cleanup sees the box without them.
         for (int i = _order.Count - 1; i >= 0; i--)
@@ -453,7 +463,7 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
             }
 
             bool wanted = row.Index >= first && row.Index <= last;
-            if (wanted || row.Sticky || Held(row))
+            if (wanted || row.Sticky || row.Index == kept || Held(row))
             {
                 changed |= row.Live != wanted;
                 row.Live = wanted;
@@ -471,6 +481,13 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
                 Make(index);
                 changed = true;
             }
+        }
+
+        if (kept >= 0 && !_rows.ContainsKey(KeyAt(kept)))
+        {
+            Make(kept);
+            _rows[KeyAt(kept)].Live = false;
+            changed = true;
         }
 
         _first = first;
