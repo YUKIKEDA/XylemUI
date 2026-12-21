@@ -73,7 +73,6 @@ public static partial class Primitive
         private PopupBlock _block = null!;
         private CalendarState? _calendar;
         private NodeHandle _popupRoot;
-        private NodeHandle _button;
         private NodeHandle _start;
         private NodeHandle _end;
 
@@ -136,8 +135,7 @@ public static partial class Primitive
 
             // The button takes no focus, as Avalonia's (CalendarDatePicker.xaml line 126 at 12.1.4): the keys open the calendar
             // from the field. Assistive technology's Expand and Collapse open and close it.
-            Element button = Box(Elements.Text("▾")).KeepsFocusOnPress().OnClick(Toggle).OnExpand(Open).OnCollapse(Close);
-            _button = button.Node;
+            Element button = FieldButton(Elements.Text("▾"), Toggle, ButtonAccessibility).OnExpand(Open).OnCollapse(Close);
             Element row = Row(fields, button);
             Element anchor = _options.Field?.Invoke(row) ?? row;
             _block = PopupBlock.Create(
@@ -168,22 +166,17 @@ public static partial class Primitive
                     _awaitFrom.Set(null);
                 }
             });
-            _ = Effect.Create(() =>
-            {
-                bool open = _open.Get();
-                string name = _strings.Get().OpenCalendarLabel;
-                _tree.SetPartAccessibility(
-                    _button,
-                    new AccessibilityInfo
-                    {
-                        Role = SemanticsRole.Button,
-                        Name = name,
-                        States = SemanticsStates.Expandable | (open ? SemanticsStates.Expanded : 0),
-                    }
-                );
-            });
             return anchor.PartKeyContext(PrimitiveKeyBindings.DatePickerContext).OnActionsOf<SelectAction>(FieldAction);
         }
+
+        // The button to assistive technology: a button named by the strings that expands, expanded while the popup is open.
+        private AccessibilityInfo ButtonAccessibility() =>
+            new()
+            {
+                Role = SemanticsRole.Button,
+                Name = _strings.Get().OpenCalendarLabel,
+                States = SemanticsStates.Expandable | (_open.Get() ? SemanticsStates.Expanded : 0),
+            };
 
         // The text fields: one, or the start and the end of a range that is typed, in a group that a form field relates to. They are
         // made once, so that a form field keeps the node it relates to; their hint and their names follow the locale.
