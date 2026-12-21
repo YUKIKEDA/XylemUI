@@ -526,9 +526,10 @@ internal sealed class OverlayPopupHost(UiTree tree) : IPopupHost
     /// <summary>
     /// Closes the front popup that is not leaving, Esc's default action after no handler stopped the key (design §7.3), or gives the
     /// focus back from it: a <see cref="PopupShowMode.Transient"/> popup without light dismiss keeps open and gives the focus in it
-    /// back, and one without the focus is passed over (design §7, "The actions of Core").
+    /// back, and one without the focus is passed over (design §7, "The actions of Core"); a dialog whose cancel button is disabled
+    /// keeps open, and the key is taken (<see cref="PopupBlock.KeepsOpen"/>).
     /// </summary>
-    /// <returns>Whether a popup was closed or gave the focus back.</returns>
+    /// <returns>Whether a popup was closed, gave the focus back, or was kept open.</returns>
     public bool CloseFront()
     {
         if (Front(track: false) is not { } front)
@@ -539,6 +540,14 @@ internal sealed class OverlayPopupHost(UiTree tree) : IPopupHost
         if (front.Options.IsTransientShow && !front.Options.IsLightDismissEnabled)
         {
             tree.Focus.PopScope(front.Root);
+            return true;
+        }
+
+        // A dialog whose cancel button is disabled stays open, as at a press on its backdrop: its row takes Esc while the focus is in
+        // it, and this takes it while the focus is nowhere, as after the focused cancel button was disabled (design §13.1, "The dialog
+        // and flyout group").
+        if (front.Block.KeepsOpen?.Invoke() == true)
+        {
             return true;
         }
 

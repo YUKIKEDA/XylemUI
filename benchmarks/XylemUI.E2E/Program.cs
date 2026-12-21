@@ -194,6 +194,9 @@
 //   fluent-step                no window: row B3's Fluent stepper and splitter over the todo sample: the input, layout, and frame
 //                              stages and the bytes of a splitter's press and release and of a step's selection (FluentStepCost.cs);
 //                              `fluent-step primitive` makes the stepper without the theme's look
+//   fluent-inputs              no window: row B9's form of 30 Fluent fields: the input, layout, and frame stages and the bytes of a
+//                              frame that builds the window's list, of a move of the focus, and of the frames of the line of the
+//                              focus (FluentInputsCost.cs); `fluent-inputs primitive` makes the form without the theme's look
 //   navigation                 no window: Primitive.NavigationView in the automatic form over contents of 1,000 nodes of rows of
 //                              text and boxes: the stages and bytes of a resize inside a band, against the fixed left form, of one
 //                              that crosses a band, of an effect that changes the tree after every layout, and of an item's first
@@ -202,8 +205,9 @@
 //   overflow                   no window: a toolbar of 20 commands that hides those that do not fit, in the Core mechanism (a) and in
 //                              the trial that writes the first that does not fit to a signal and lays out again (b): the input,
 //                              layout, second layout, and frame stages of resizes that hide and show commands and that keep them,
-//                              their bytes, and the layouts (row B5, OverflowCost.cs); and the same with priorities (p) and as
-//                              Primitive.CommandBar without and with them (bar, barp), with a frame of Right in the bar (row B8)
+//                              their bytes, and the layouts (row B5, OverflowCost.cs); and the same with priorities (p), as
+//                              Primitive.CommandBar without and with them (bar, barp), with a frame of Right in the bar (row B8),
+//                              and as Primitive.NavigationView in the top form (nav, row B5)
 //   touchpad                   a frame's poll of a hidden window's DirectManipulation viewport with no contact (row I1c)
 //   segment                    grapheme clusters and line break opportunities of a screen of text, per character (row T1)
 //   record-text                no window: the text of a record of each kind, the type's name in a NativeAOT publish and the
@@ -442,6 +446,7 @@ return SceneErrors.Finish(
         "fluent-tabs" => FluentTabsCost.Run(args.Length > 1 && args[1] is "plain" or "bold" ? args[1] : string.Empty),
         "splitview" => SplitViewCost.Run(),
         "fluent-step" => FluentStepCost.Run(args.Length > 1 && args[1] == "primitive"),
+        "fluent-inputs" => FluentInputsCost.Run(args.Length > 1 && args[1] == "primitive"),
         "navigation" => args.Length > 2 && args[1] == "--count"
             ? NavigationCost.Count(Number(2, 21))
             : NavigationCost.Run(args.Length > 1 && args[1] == "nosize-first"),
