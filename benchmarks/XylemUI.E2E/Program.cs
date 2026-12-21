@@ -219,6 +219,9 @@
 //                              against the same slots by hand in the Core mechanism (row): the input, layout, after, and frame stages
 //                              of resizes that hide and show crumbs and that keep them, their bytes, and the layouts; and a frame of
 //                              Right or Left in the bar (row B5, BreadcrumbCost.cs)
+//   pager                      no window: Primitive.PipsPager and Primitive.PagerControl of 20 pages, in ButtonPanel and in NumberBox:
+//                              frames of Right or Left and of a selection set from outside, their bytes and layouts; and 1,000 pips
+//                              pagers made, their time, bytes, and scopes (row B5, PagerCost.cs)
 //   touchpad                   a frame's poll of a hidden window's DirectManipulation viewport with no contact (row I1c)
 //   segment                    grapheme clusters and line break opportunities of a screen of text, per character (row T1)
 //   record-text                no window: the text of a record of each kind, the type's name in a NativeAOT publish and the
@@ -466,6 +469,7 @@ return SceneErrors.Finish(
             : NavigationCost.Run(args.Length > 1 && args[1] == "nosize-first"),
         "overflow" => OverflowCost.Run(),
         "breadcrumb" => BreadcrumbCost.Run(),
+        "pager" => PagerCost.Run(),
         "animations" => AnimationCost.Run(),
         "show-motion" => ShowMotionCost.Run(),
         "frames-heavy" => Frames.Run(Number(2, 120), heavy: Number(1, 20_000), warp: false),

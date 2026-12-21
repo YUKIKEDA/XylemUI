@@ -7,8 +7,9 @@ namespace XylemUI.Analyzers.Tests;
 
 // XYLEM140 (design §4.11, "書き手の版を上書きする時"): an override of one of the two forms of a message of a generated dictionary.
 // The dictionary is written here as the generator writes it: the base marked GeneratedCode("XylemUI.Generators", "1"), a message
-// without placeholders as a property, a message with them as a string form and a writer form, and a locale's class that overrides
-// both.
+// without placeholders as a property, a message with them as a string form and a writer form, one with an element placeholder
+// whose string form takes a string where the writer form takes the Element (design §4.11, "要素の差し込み"), and a locale's class
+// that overrides them all.
 public sealed class HalfOverrideAnalyzerTests
 {
     private const string Dictionary = """
@@ -28,6 +29,10 @@ public sealed class HalfOverrideAnalyzerTests
             public virtual string Count(int n, string unit) => n + " " + unit;
 
             public virtual void Count(ref NodeTextWriter writer, int n, string unit) { }
+
+            public virtual string PageOf(string page, long count) => "Page " + page + " of " + count;
+
+            public virtual void PageOf(ref NodeTextWriter writer, Element page, long count) { }
         }
 
         public class AppStringsJa : AppStrings
@@ -41,6 +46,10 @@ public sealed class HalfOverrideAnalyzerTests
             public override string Count(int n, string unit) => n + unit;
 
             public override void Count(ref NodeTextWriter writer, int n, string unit) { }
+
+            public override string PageOf(string page, long count) => page + " / " + count + " ページ";
+
+            public override void PageOf(ref NodeTextWriter writer, Element page, long count) { }
         }
 
         """;
@@ -54,7 +63,8 @@ public sealed class HalfOverrideAnalyzerTests
     /// Preconditions:
     /// - The dictionary above in the same source. Cases: the string form of Greeting in a class of AppStrings; the writer form of
     ///   Greeting; the string form of Count; the string form of Greeting in a class of AppStringsJa; the writer form of Count in a
-    ///   class of an app's class that overrides both forms of Count.
+    ///   class of an app's class that overrides both forms of Count; the string form and the writer form of PageOf, whose element
+    ///   placeholder is a string in one and an Element in the other.
     ///
     /// Steps:
     /// - Run the analyzer.
@@ -74,6 +84,14 @@ public sealed class HalfOverrideAnalyzerTests
     [InlineData("AppStrings", "public override string Count(int n, string unit) => unit;", "Count", "string form", "writer form")]
     [InlineData("AppStringsJa", "public override string Greeting(string name) => name;", "Greeting", "string form", "writer form")]
     [InlineData("Both", "public override void Count(ref NodeTextWriter writer, int n, string unit) { }", "Count", "writer form", "string form")]
+    [InlineData("AppStrings", "public override string PageOf(string page, long count) => page;", "PageOf", "string form", "writer form")]
+    [InlineData(
+        "AppStringsJa",
+        "public override void PageOf(ref NodeTextWriter writer, Element page, long count) { }",
+        "PageOf",
+        "writer form",
+        "string form"
+    )]
     public async Task OneForm_IsReported(string parent, string members, string name, string form, string other)
     {
         ImmutableArray<Diagnostic> diagnostics = await Harness.DiagnoseAsync(new HalfOverrideAnalyzer(), Dictionary + Override(parent, members));
@@ -180,7 +198,8 @@ public sealed class HalfOverrideAnalyzerTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - Cases: both forms of Greeting in a class of AppStrings, and in one of AppStringsJa; Title alone; ToString alone; a class of
+    /// - Cases: both forms of Greeting in a class of AppStrings, and in one of AppStringsJa; both forms of PageOf, whose element
+    ///   placeholder is a string in one and an Element in the other, in a class of AppStrings and in one of AppStringsJa; Title alone; ToString alone; a class of
     ///   the app's class that overrides both forms of Count, with no member; the string form of Greeting in a class of a copy of
     ///   AppStrings without the attribute, and in one of a copy whose attribute names another tool.
     ///
@@ -200,6 +219,14 @@ public sealed class HalfOverrideAnalyzerTests
     [InlineData(
         "AppStringsJa",
         "public override string Greeting(string name) => name; public override void Greeting(ref NodeTextWriter writer, string name) { }"
+    )]
+    [InlineData(
+        "AppStrings",
+        "public override string PageOf(string page, long count) => page; public override void PageOf(ref NodeTextWriter writer, Element page, long count) { }"
+    )]
+    [InlineData(
+        "AppStringsJa",
+        "public override string PageOf(string page, long count) => page; public override void PageOf(ref NodeTextWriter writer, Element page, long count) { }"
     )]
     [InlineData("AppStrings", "public override string Title => \"x\";")]
     [InlineData("AppStrings", "public override string ToString() => \"x\";")]

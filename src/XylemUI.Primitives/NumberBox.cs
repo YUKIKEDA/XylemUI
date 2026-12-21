@@ -24,6 +24,8 @@ public static partial class Primitive
     /// <exception cref="InvalidOperationException">No window's root function is running, or there is no current scope.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The options' <see cref="NumberBoxOptions.Min"/> is above their
     /// <see cref="NumberBoxOptions.Max"/>.</exception>
+    /// <exception cref="ArgumentException">The options give <see cref="NumberBoxOptions.Range"/> with
+    /// <see cref="NumberBoxOptions.Min"/> or <see cref="NumberBoxOptions.Max"/>.</exception>
     public static Element NumberBox(Signal<double?> value, NumberBoxOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(value);
@@ -31,6 +33,11 @@ public static partial class Primitive
         if (options is { Min: { } min, Max: { } max } && min > max)
         {
             throw new ArgumentOutOfRangeException(nameof(options), min, "The Min of a number box is not above its Max.");
+        }
+
+        if (options.Range is not null && (options.Min is not null || options.Max is not null))
+        {
+            throw new ArgumentException("A number box takes its range from Range or from Min and Max, not from both.", nameof(options));
         }
 
         RequireScope(nameof(NumberBox));
@@ -74,15 +81,24 @@ public static partial class Primitive
         private bool Required => options.Required || _field?.Required == true;
 
         // Whether a move past an end goes on from the other: only with both ends (design §13.1, "端で回る").
-        private bool Wraps => options.Wrap && options.Min is not null && options.Max is not null;
+        private bool Wraps => options.Wrap && Min is not null && Max is not null;
+
+        // The ends of the range now: the signal's when the options give one. They are read without following the signal, so that
+        // the accessibility tree reading the range in a computation makes no dependency; the buttons and the problem's text follow
+        // it through TrackedRange.
+        private double? Min => options.Range is { } range ? Untracked(range).Min : options.Min;
+
+        private double? Max => options.Range is { } range ? Untracked(range).Max : options.Max;
+
+        private NumberBoxRange TrackedRange() => options.Range is { } range ? range.Get() : new NumberBoxRange(options.Min, options.Max);
 
         public SemanticsRange? Range
         {
             get
             {
-                double min = options.Min ?? double.MinValue;
-                double max = options.Max ?? double.MaxValue;
-                double now = value.Peek() ?? options.Min ?? 0;
+                double min = Min ?? double.MinValue;
+                double max = Max ?? double.MaxValue;
+                double now = value.Peek() ?? Min ?? 0;
                 return new SemanticsRange(min, max, Math.Clamp(now, min, max), options.Step, LargeStep);
             }
         }
@@ -116,6 +132,27 @@ public static partial class Primitive
 
             // The value shown: the text follows the value and the locale, and a value written clears what was found wrong.
             _ = Effect.Create(ShowValue);
+
+            // A range that changes keeps the box and its text: the value is moved into it, and the accessibility tree reads the
+            // range again (WinUI's OnMinimumPropertyChanged and OnMaximumPropertyChanged, NumberBox.cpp lines 277 to 293, which
+            // coerce the value at lines 459 to 476).
+            if (options.Range is { } range)
+            {
+                _ = Effect.Create(() =>
+                {
+                    NumberBoxRange now = range.Get();
+                    if (
+                        value.Peek() is { } number
+                        && Math.Clamp(number, now.Min ?? double.MinValue, now.Max ?? double.MaxValue) is var clamped
+                        && clamped != number
+                    )
+                    {
+                        value.Set(clamped);
+                    }
+
+                    _tree.MarkAccessibilitySelf(_node);
+                });
+            }
 
             // The accessibility tree reads the value and the text again when they change.
             _ = Effect.Create(() =>
@@ -152,8 +189,8 @@ public static partial class Primitive
         // useSpinButton.tsx lines 312 to 336).
         private Element Buttons()
         {
-            Element up = Button(NumberBoxButton.Increase, options.Step, () => !Wraps && options.Max is { } max && value.Get() >= max);
-            Element down = Button(NumberBoxButton.Decrease, -options.Step, () => !Wraps && options.Min is { } min && value.Get() <= min);
+            Element up = Button(NumberBoxButton.Increase, options.Step, () => !Wraps && TrackedRange().Max is { } max && value.Get() >= max);
+            Element down = Button(NumberBoxButton.Decrease, -options.Step, () => !Wraps && TrackedRange().Min is { } min && value.Get() <= min);
             return Column(up, down);
         }
 
@@ -256,7 +293,7 @@ public static partial class Primitive
             // The value read is rounded to the step's digits, as Fluent v9 rounds it (useSpinButton.tsx line 249), so that it is what
             // the default format shows.
             double read = Round(parsed);
-            if (read < (options.Min ?? double.NegativeInfinity) || read > (options.Max ?? double.PositiveInfinity))
+            if (read < (Min ?? double.NegativeInfinity) || read > (Max ?? double.PositiveInfinity))
             {
                 Report(new NumberProblem(NumberError.OutOfRange, read));
                 return;
@@ -295,10 +332,10 @@ public static partial class Primitive
                 case SliderStep.DecreaseLarge:
                     Move(-LargeStep);
                     break;
-                case SliderStep.ToMinimum when options.Min is { } min:
+                case SliderStep.ToMinimum when Min is { } min:
                     Set(min);
                     break;
-                case SliderStep.ToMaximum when options.Max is { } max:
+                case SliderStep.ToMaximum when Max is { } max:
                     Set(max);
                     break;
                 default:
@@ -340,15 +377,15 @@ public static partial class Primitive
         private void Move(double by)
         {
             double? from = Parse(_text.Peek()) ?? value.Peek();
-            double moved = Round((from ?? options.Min ?? 0) + by);
+            double moved = Round((from ?? Min ?? 0) + by);
 
-            if (Wraps && moved > options.Max!.Value)
+            if (Wraps && moved > Max!.Value)
             {
-                moved = options.Min!.Value;
+                moved = Min!.Value;
             }
-            else if (Wraps && moved < options.Min!.Value)
+            else if (Wraps && moved < Min!.Value)
             {
-                moved = options.Max!.Value;
+                moved = Max!.Value;
             }
 
             Set(Clamp(moved));
@@ -367,7 +404,7 @@ public static partial class Primitive
             Report(null);
         }
 
-        private double Clamp(double number) => Math.Clamp(number, options.Min ?? double.MinValue, options.Max ?? double.MaxValue);
+        private double Clamp(double number) => Math.Clamp(number, Min ?? double.MinValue, Max ?? double.MaxValue);
 
         private double Round(double number) => _digits <= 15 ? Math.Round(number, _digits, MidpointRounding.AwayFromZero) : number;
 
@@ -458,11 +495,12 @@ public static partial class Primitive
 
             PrimitiveStrings strings = _strings.Get();
             LocaleData locale = _locale.Get();
+            NumberBoxRange range = TrackedRange();
             return problem.Kind switch
             {
                 NumberError.Empty => strings.FieldRequiredError,
                 NumberError.Unreadable => strings.NumberUnreadableError,
-                _ => (options.Min, options.Max) switch
+                _ => (range.Min, range.Max) switch
                 {
                     ({ } min, { } max) => strings.NumberOutOfRangeError(FormatOf(problem.Read, locale), FormatOf(min, locale), FormatOf(max, locale)),
                     ({ } min, null) => strings.NumberBelowMinError(FormatOf(problem.Read, locale), FormatOf(min, locale)),

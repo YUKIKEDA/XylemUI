@@ -9,7 +9,7 @@ public sealed class PrimitiveStringsArbTests
     // The keys that take Flutter's material messages, part by part as the design names them (§4.11, "部品の文言"; §13.1): the keys'
     // names, the dialogs' words, the title bar's close button, the date and time parts', the split button's, the page stack's back
     // button, the navigation view's, the command bar's, the search field's clear button, the property grid's search field, and the
-    // flip view's buttons.
+    // flip view's and the pagers' buttons.
     private static readonly string[] FlutterKeys =
     [
         "keyboardKeyControl",
@@ -66,8 +66,10 @@ public sealed class PrimitiveStringsArbTests
         "moreButtonTooltip",
         "clearButtonTooltip",
         "searchFieldLabel",
+        "firstPageTooltip",
         "previousPageTooltip",
         "nextPageTooltip",
+        "lastPageTooltip",
         "remainingTextFieldCharacterCount",
     ];
 
@@ -76,7 +78,7 @@ public sealed class PrimitiveStringsArbTests
 
     // The keys of the primitives' own, part by part as the design names them (§13.1): the keys' names, the rating's, the kinds of a
     // switch and a split button, the title bar's buttons, the containers', the date parts', the form's, the progress's, the scroll
-    // bar's, and the presence badge's and the avatar's.
+    // bar's, the presence badge's and the avatar's, and the pagers'.
     private static readonly string[] OwnKeys =
     [
         "keyboardKeyEnter",
@@ -149,6 +151,11 @@ public sealed class PrimitiveStringsArbTests
         "selectedItemsLabel",
         "tableCellSeparator",
         "resetToDefaultLabel",
+        "pagerLabel",
+        "pagerPipLabel",
+        "pagerPageOf",
+        "pagerPage",
+        "pagerPageLabel",
         "maskIncompleteError",
     ];
 

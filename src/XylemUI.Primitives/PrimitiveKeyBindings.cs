@@ -269,6 +269,21 @@ public static class PrimitiveKeyBindings
     public const string BreadcrumbBarContext = "BreadcrumbBar";
 
     /// <summary>
+    /// The context of a horizontal pips pager's row of pips (design §13.1, "The navigation group", "PipsPager", "Keys").
+    /// </summary>
+    public const string PipsPagerContext = "PipsPager";
+
+    /// <summary>
+    /// The context of a vertical pips pager's row of pips (design §13.1, "The navigation group", "PipsPager", Q28).
+    /// </summary>
+    public const string PipsPagerVerticalContext = "PipsPagerVertical";
+
+    /// <summary>
+    /// The context of a pager control's row of page buttons (design §13.1, "The navigation group", "PagerControl", "Keys").
+    /// </summary>
+    public const string PagerControlContext = "PagerControl";
+
+    /// <summary>
     /// The context of a flip view's box, which holds its pages (<see cref="Primitive.FlipView{T, TKey}(IReadOnlySignal{IReadOnlyList{T}}, Func{T, TKey}, Signal{TKey}, Func{IReadOnlySignal{T}, Element}, FlipViewOptions{T}?)"/>;
     /// design §13.1, "FlipView").
     /// </summary>
@@ -346,6 +361,7 @@ public static class PrimitiveKeyBindings
         AddNavigationView(keymap);
         AddOverflowList(keymap);
         AddBreadcrumbBar(keymap);
+        AddPagers(keymap);
         AddFlipView(keymap);
     }
 
@@ -357,6 +373,20 @@ public static class PrimitiveKeyBindings
     {
         _ = keymap.Bind("left", new BreadcrumbBarActions.FocusPrevious(), BreadcrumbBarContext);
         _ = keymap.Bind("right", new BreadcrumbBarActions.FocusNext(), BreadcrumbBarContext);
+    }
+
+    // The rows of a pips pager and of a pager control's page buttons (design §13.1, "The navigation group", the table of the keys, Q15,
+    // Q16, Q28): the arrows along the row move the focus to the pip or the button before and after, and stop at the ends, where the
+    // key goes on to the ancestors; the selection stays (WinUI's PipsPager::OnKeyDown, PipsPager.cpp lines 160 to 190, moves the
+    // focus only). A vertical pips pager takes up and down. Enter and Space are the pips' and the buttons' own button keys.
+    private static void AddPagers(Keymap keymap)
+    {
+        _ = keymap.Bind("left", new PagerActions.FocusPrevious(), PipsPagerContext);
+        _ = keymap.Bind("right", new PagerActions.FocusNext(), PipsPagerContext);
+        _ = keymap.Bind("up", new PagerActions.FocusPrevious(), PipsPagerVerticalContext);
+        _ = keymap.Bind("down", new PagerActions.FocusNext(), PipsPagerVerticalContext);
+        _ = keymap.Bind("left", new PagerActions.FocusPrevious(), PagerControlContext);
+        _ = keymap.Bind("right", new PagerActions.FocusNext(), PagerControlContext);
     }
 
     // A token field (design §13.1, "文字の入力の組", "チップの消し方", "チップのキーと a11y"): after the field's rows, so that Backspace
