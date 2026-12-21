@@ -1,6 +1,6 @@
 # P02d5: 親の状態に従う子の見た目（Core の口）
 
-行 P02d5 の実装の 1 本目（Issue #1360）で、`StateGroup` の鍵、`.StateGroup`、9 つの `.Group…` の見た目と、描く段の引き込みを Core に入れた（設計書 §2.13「親の状態に従う子の見た目」）。その正しさと費用を確かめた。どれも Windows 11 26300、Intel Core i5-13400F で、時間は NativeAOT の Release で測った。main は merge-base の 1325b55c、ブランチは 2ab1be42 である。
+行 P02d5 の実装の 1 本目（Issue #1360）で、`StateGroup` の鍵、`.StateGroup`、9 つの `.Group…` の見た目と、描く段の引き込みを Core に入れた（設計書 §2.13「親の状態に従う子の見た目」）。その正しさと費用を確かめた。どれも Windows 11 26300、Intel Core i5-13400F で、時間は NativeAOT の Release で測った。main は merge-base の 1325b55c、ブランチは 2ab1be42 である。PR #1521 の最後の head の e99ff404 と 2ab1be42 の違いは、規則（`.cursor/rules/testing.mdc`）、この記録と設計書、`StateGroupTests.cs` だけなので、測ったコードは e99ff404 と同じである。
 
 ## 再現
 
