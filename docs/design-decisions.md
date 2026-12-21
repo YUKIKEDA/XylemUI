@@ -3715,3 +3715,32 @@ Rejected:
   - 「既定に戻す」ボタンを編集の部品の後に置く（問い 6）
   - 項目が変わるたびに編集の部品を作り直す（入力の途中のフォーカスと状態が消える。問い 7）
   - `Reset` を持たない項目でもボタンを作って隠しておく（`Reset` を持たない項目の 1 行に 4,616 B。問い 13）
+
+## 親の状態に従う子の見た目（行 P02d5）
+
+Decision（1 巡目の問い 1〜11 と 2 巡目の問い 12・13。2026-12-21 にオーナーがすべて推奨の案を選んで決定。記録は [Issue #1360 のコメント 7905121129](https://github.com/YUKIKEDA/XylemUI/issues/1360#issuecomment-7905121129) と [7905178312](https://github.com/YUKIKEDA/XylemUI/issues/1360#issuecomment-7905178312)）:
+  親は `.StateGroup(StateGroup)` で印を付け、子は `.GroupHovered(StateGroup, PaintStyle)` など 9 つで「同じ鍵の一番近い祖先がその状態の間」の見た目を持つ。鍵は参照で比べ、Disabled を除く 9 つの状態を 1 つずつ持ち、どの深さでも読み、同じ状態の子自身の見た目のすぐ下に重ねる。描く段で、グループの見た目を持つ子だけが祖先をたどる（引き込み）。印の節は当たりを書く。公開の API である。Fluent のタブの 2 つの件と、Checkbox・Radio・Slider の根のホバーをこの口で写す（設計書 §2.13「親の状態に従う子の見た目」）。
+
+Reason:
+  GPUI の `group` と `group_hover`・`group_active`（zed v1.25.3 の `crates/gpui/src/elements/div.rs` 773〜776・852〜861・1570〜1582 行目）と同じ形で、見た目を持つ子だけが費用を払う。XylemUI は見た目を描く段で重ねて解くので、その形のまま入る。CSS（Fluent v9 の react-tabs `useTabStyles.styles.ts` 158〜177 行目）、Avalonia（12.1.4 の `TabItem.xaml` 64・69〜71 行目、`DescendentSelector.cs` 38〜70 行目）、GTK（4.18.6 の `_common.scss` 1486〜1491 行目）も、親のどの状態でも、どの深さの子でも変えられる。
+
+Rejected:
+  - 親の状態の見た目が、子の要素と見た目の組を持って書く（WinUI の `TabView.xaml` 315〜334 行目の `Setter Target`。木の付け外しのたびに相手を保つ。問い 1）
+  - 親の状態をシグナルで見せ、テーマの Effect が子の見た目を書き直す（Flutter の `button_style_button.dart` 324〜327・396〜402 行目の形。ホバーのたびに反応の流れと Effect が走り、描く段で済む話がフレームの外の仕事になる。問い 1）
+  - 文字の名前で名指す（GPUI の `SharedString`、CSS の class。フレームの経路で文字を比べ、部品どうしで名前がぶつかる。問い 2）
+  - 名前を持たず、一番近い印の祖先に決める（印を持つ部品が入れ子になると、近い方を取り違える。問い 2）
+  - Hovered と Pressed だけを伝える（GPUI の hover・active。Avalonia と GTK の `:selected`・`:checked` で子を変える形を写せない。問い 3）
+  - 状態の重ね（Avalonia の `^:selected:pointerover`）を持つ（テーマの Effect が選択に合わせて見た目を差し替えれば足りる。問い 3）
+  - 直の親だけを読む（GTK のテーマの `>`。タブのアイコンはタブから 2〜3 段下にある。問い 4）
+  - グループの見た目を、子自身の見た目の全部の下か、全部の上に置く（GPUI の `div.rs` 3438〜3456・3515〜3521 行目は同じ状態の自分の見た目のすぐ下。問い 5）
+  - 押し出し: グループが子の一覧を持ち、子の `PseudoState` に写しのビットを立てる（9 つの状態が空きの 6 ビットに入らない。子の一覧を付け外しのたびに保つ。問い 6）
+  - 描く段の歩みがグループの状態を積む（すべての節で分岐が 1 つ増える。問い 6）
+  - 印の節に当たりを書かせない（ハンドラの無い印の節は、子の無い余白でホバーにならない。GPUI の `div.rs` 2578〜2580 行目は group の hitbox を積む。問い 7）
+  - internal にし、Primitives の内部の口から使う（GPUI・Avalonia・CSS はアプリが書ける。Issue #907 は Theme.Fluent に Core の内部を見せない。問い 8）
+  - タブの描く関数が、アイコンと閉じるボタンの位置に描く（アイコンは字形の節で、閉じるボタンは自分の当たりとホバーを持つ部品である。問い 9）
+  - Todo の消すボタンも P02d5 で写し、`PaintStyle` に「見える」の欄を足す（見えない間は当たらない欄が要る。GPUI の `visible_on_hover` と `div.rs` 2535〜2537 行目。行 G1 に残した。問い 10）
+  - P02d5 はタブの 2 つだけにし、Checkbox と Slider は G1 が写す（形は 1 つの決定で、G1 に「決める」を残すと同じ口を 2 度決める。問い 10）
+  - golden だけで確かめる（深さ、一番近い祖先、順、数は golden で分からない。問い 11）
+  - 印を `.Group` と名付ける（a11y の役 `SemanticsRole.Group` と読み違える。問い 12）
+  - 状態の公開の enum を足し、1 つのメソッドで受ける（`.WhenGroup(StateGroup, GroupState.Hovered, PaintStyle)`。ほかの状態の口と形がそろわない。問い 12）
+  - Checkbox の箱と Slider のつまみの節だけを根に従わせ、描く関数で描く印と進みは自分の部分のホバーのままにする（Fluent では、ラベルの上で印・溝・つまみが一緒に変わる。`useCheckboxStyles.styles.ts` 39〜80 行目、`useSliderStyles.styles.ts` 72〜83 行目。問い 13）
