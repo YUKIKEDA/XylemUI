@@ -321,8 +321,8 @@ public sealed class PropertyGridTests
 
     /// <summary>
     /// The "Reset to default" button is made only while the item has a reset (the owner's decision on PR #1496's question 13): an
-    /// item with none has no button node, an item that gains a reset makes its button, and one that loses it disposes the button
-    /// and gives the focus the button had to the item's editor (question 6).
+    /// item with none has no button node, an item that gains a reset makes its button, and one that loses it, written again under
+    /// the same key, disposes the button and gives the focus the button had to the item's editor (question 6).
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -362,6 +362,54 @@ public sealed class PropertyGridTests
         Assert.Equal("Reset to default", name);
         Assert.Equal(0, lost);
         Assert.Equal("r2", scene.FocusedKey());
+    }
+
+    /// <summary>
+    /// A row with no "Reset to default" button lays out as one with a button that is hidden: the name at the start of its row and
+    /// the editor at the end, where the editor of a row with a button is; and Tab goes from the editor before it to its editor,
+    /// with no stop between.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Two items: r1 with a reset, r2 with none; the search field focused.
+    ///
+    /// Steps:
+    /// - Read r2's name's place in its row, the place of the node after the name, and the centers of both editors. Press Tab 4
+    ///   times, reading the node focused after each.
+    ///
+    /// Expected:
+    /// - The name at 0, the node after it 0 wide; the editors at the same x; r1's button (no test ID), r1, r2, then the box after
+    ///   the grid.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Reset_NoButton_KeepsThePlacesAndTheTabOrder()
+    {
+        PropertyItem r1 = Item("r1", "One", "Values", null) with { Reset = static () => { } };
+        PropertyItem r2 = Item("r2", "Two", "Values", null);
+        await using Scene scene = await Scene.StartAsync([r1, r2]);
+        _ = scene.App.Focus(scene.SearchBox);
+        _ = scene.App.PumpAndSettle();
+
+        UiTree tree = scene.App.Tree;
+        NodeHandle name = scene.App.Find("Two").Node;
+        float nameX = tree.Nodes.GetRef(name).Layout.Rect.X;
+        NodeHandle after = tree.Nodes.GetRef(name).NextSibling;
+        float afterWidth = tree.Nodes.GetRef(after).Layout.Rect.Width;
+        int r1X = scene.App.CenterOf(scene.Editor("r1")).X;
+        int r2X = scene.App.CenterOf(scene.Editor("r2")).X;
+        var focused = new List<string>();
+        for (int i = 0; i < 4; i++)
+        {
+            _ = scene.App.Keyboard.Press(Key.Tab);
+            _ = scene.App.PumpAndSettle();
+            focused.Add(scene.FocusedKey());
+        }
+
+        Assert.Equal(0, nameX);
+        Assert.Equal(0, afterWidth);
+        Assert.Equal(r1X, r2X);
+        Assert.Equal(["none", "r1", "r2", "after"], focused);
     }
 
     /// <summary>
