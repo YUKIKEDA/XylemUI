@@ -7,8 +7,9 @@ namespace XylemUI.Primitives.Tests;
 
 // The import tool of the primitives' translations, tools/FlutterArbImport (row LC4, design §4.11, "取り込みの道具"), run on Flutter
 // files that the tests make: it writes the keys the template marks from the marked group, turns $name into {name} and suffixed
-// plurals into ICU plurals, keeps the keys written by hand, writes @@x-xylem-untranslated with Pashto's copies of the English in it,
-// writes a region or a script only where it differs, and stops on a file whose SHA-256 is not the list's and on a key written by hand
+// plurals into ICU plurals, keeps the keys written by hand, writes the keys in the order of their names and no
+// @@x-xylem-untranslated (the generator finds the untranslated keys, design §4.11, "未翻訳の一覧を求める"), leaves out Pashto's copies
+// of the English, writes a region or a script only where it differs, and stops on a file whose SHA-256 is not the list's and on a key written by hand
 // that the template marks, unless the key says it replaces Flutter's text. The files it wrote from Flutter 3.47.8 are read by the generator in the build of
 // XylemUI.Primitives.Translations, and shown in PrimitiveTranslationsTests.
 public sealed class FlutterArbImportTests : IDisposable
@@ -75,42 +76,44 @@ public sealed class FlutterArbImportTests : IDisposable
     public void Dispose() => Directory.Delete(_root, true);
 
     /// <summary>
-    /// The tool writes each marked key from its group's file of the locale, in ICU's syntax, keeps the keys written by hand, and lists
-    /// in <c>@@x-xylem-untranslated</c> the keys that fall to English.
+    /// The tool writes each marked key from its group's file of the locale, in ICU's syntax, keeps the keys written by hand, writes
+    /// the keys in the ordinal order of their names, not the template's, and writes no <c>@@x-xylem-untranslated</c>, dropping the
+    /// list a file has.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - The Flutter files and the template of this class; primitives_ja.arb with keyboardKeyEnter written by hand (with its
-    ///   description) and oldKey, which an earlier run took from material.
+    /// - The Flutter files and the template of this class, whose keys are copyButtonLabel, rowCount, pageInfo, and keyboardKeyEnter in
+    ///   that order; primitives_ja.arb with an @@x-xylem-untranslated that an earlier run wrote, keyboardKeyEnter written by hand
+    ///   (with its description), and oldKey, which an earlier run took from material.
     ///
     /// Steps:
     /// - Run the tool.
     ///
     /// Expected:
-    /// - It ends with 0. primitives_ja.arb is, byte for byte: copyButtonLabel コピー, rowCount with ja's one category (other),
-    ///   pageInfo with $first and ${total} as {first} and {total}, an apostrophe doubled, the curly brackets quoted, # and a $ before
-    ///   no name as they are, each with x-xylem-flutter; then keyboardKeyEnter with its description; no oldKey, and no
-    ///   @@x-xylem-untranslated.
+    /// - It ends with 0. primitives_ja.arb is, byte for byte, in the order of the names: copyButtonLabel コピー with x-xylem-flutter,
+    ///   keyboardKeyEnter with its description, pageInfo with $first and ${total} as {first} and {total}, an apostrophe doubled, the
+    ///   curly brackets quoted, # and a $ before no name as they are, and rowCount with ja's one category (other), each with
+    ///   x-xylem-flutter; no oldKey, and no @@x-xylem-untranslated.
     /// - ru's rowCount has =1 for Flutter's One form, ru's categories one, few, many (with the Other form, which ru's file has no Many
-    ///   form for), and other, with # quoted; ru lists keyboardKeyEnter as untranslated.
+    ///   form for), and other, with # quoted; ru, which does not have keyboardKeyEnter, has no @@x-xylem-untranslated either.
     /// - LICENSE-Flutter.txt is Flutter's LICENSE.
     /// </remarks>
     [Fact]
     public void Tool_WritesTheMarkedKeysAndKeepsTheHandWrittenOnes()
     {
         string before =
-            "{\n  \"oldKey\": \"x\",\n  \"@oldKey\": {\"x-xylem-flutter\": \"material\"},\n  \"keyboardKeyEnter\": \"Enter\",\n"
+            "{\n  \"@@x-xylem-untranslated\": [\"rowCount\"],\n  \"oldKey\": \"x\",\n  \"@oldKey\": {\"x-xylem-flutter\": \"material\"},\n  \"keyboardKeyEnter\": \"Enter\",\n"
             + "  \"@keyboardKeyEnter\": {\"description\": \"By hand.\"}\n}\n";
         string expected =
             "{\n"
             + "  \"copyButtonLabel\": \"コピー\",\n"
             + "  \"@copyButtonLabel\": {\"x-xylem-flutter\": \"material\"},\n"
-            + "  \"rowCount\": \"{count, plural, other {{count} 行}}\",\n"
-            + "  \"@rowCount\": {\"x-xylem-flutter\": \"material\"},\n"
+            + "  \"keyboardKeyEnter\": \"Enter\",\n"
+            + "  \"@keyboardKeyEnter\": {\"description\": \"By hand.\"},\n"
             + "  \"pageInfo\": \"{first}/{total}件 ''x'' '{'y'}' # $ 5\",\n"
             + "  \"@pageInfo\": {\"x-xylem-flutter\": \"widgets\"},\n"
-            + "  \"keyboardKeyEnter\": \"Enter\",\n"
-            + "  \"@keyboardKeyEnter\": {\"description\": \"By hand.\"}\n"
+            + "  \"rowCount\": \"{count, plural, other {{count} 行}}\",\n"
+            + "  \"@rowCount\": {\"x-xylem-flutter\": \"material\"}\n"
             + "}\n";
         File.WriteAllText(Path.Combine(Translations, "l10n", "primitives_ja.arb"), before);
 
@@ -123,13 +126,13 @@ public sealed class FlutterArbImportTests : IDisposable
             "{count, plural, =1 {{count} строка} one {{count} строка} few {{count} строки} many {{count} строк '#'} other {{count} строк '#'}}",
             ru["rowCount"].GetString()
         );
-        Assert.Equal(["keyboardKeyEnter"], Untranslated(ru));
+        Assert.DoesNotContain("@@x-xylem-untranslated", ru.Keys);
         Assert.Equal(_flutter["LICENSE"], File.ReadAllText(Path.Combine(Translations, "LICENSE-Flutter.txt")));
     }
 
     /// <summary>
-    /// Pashto's values that are Flutter's English are no translation: the tool leaves them out and lists them as untranslated; its
-    /// other values are taken.
+    /// Pashto's values that are Flutter's English are no translation: the tool leaves them out, so that they fall back to the English
+    /// and the generator finds them untranslated; its other values are taken.
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -139,7 +142,7 @@ public sealed class FlutterArbImportTests : IDisposable
     /// - Run the tool.
     ///
     /// Expected:
-    /// - primitives_ps.arb has pageInfo alone, and lists copyButtonLabel, rowCount, and keyboardKeyEnter as untranslated.
+    /// - primitives_ps.arb has pageInfo alone, with no @@x-xylem-untranslated.
     /// </remarks>
     [Fact]
     public void Tool_OfPashto_LeavesOutTheCopiesOfTheEnglish()
@@ -148,15 +151,13 @@ public sealed class FlutterArbImportTests : IDisposable
 
         Assert.True(exitCode == 0, output);
         Dictionary<string, JsonElement> ps = Read("ps");
-        Assert.Equal(["@@x-xylem-untranslated", "pageInfo", "@pageInfo"], ps.Keys);
+        Assert.Equal(["pageInfo", "@pageInfo"], ps.Keys);
         Assert.Equal("{first} له {total}", ps["pageInfo"].GetString());
-        Assert.Equal(["copyButtonLabel", "rowCount", "keyboardKeyEnter"], Untranslated(ps));
     }
 
     /// <summary>
     /// A region or a script writes the values that differ from its language's, and is not written when it would find the same values
-    /// without its file; zh_Hant is made from the first region of Hant, as Flutter's tool makes it. A key falls to English only when
-    /// neither the file nor its language's has it, and never in a region of English.
+    /// without its file; zh_Hant is made from the first region of Hant, as Flutter's tool makes it. No file lists untranslated keys.
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -168,10 +169,11 @@ public sealed class FlutterArbImportTests : IDisposable
     ///
     /// Expected:
     /// - The files are those of en_GB, es, es_AR, ja, ps, ru, zh, zh_Hant, and zh_TW; primitives_es_MX.arb is deleted.
-    /// - es_AR has copyButtonLabel alone and lists keyboardKeyEnter; es's rowCount has es's categories one, many, and other.
-    /// - en_GB has pageInfo alone and no list.
+    /// - es_AR has copyButtonLabel alone; es's rowCount has es's categories one, many, and other.
+    /// - en_GB has pageInfo alone.
     /// - zh_Hant has zh_HK's copyButtonLabel and pageInfo; zh_TW has its copyButtonLabel (which differs from zh's, not from
-    ///   zh_Hant's) and its pageInfo; both list rowCount and keyboardKeyEnter.
+    ///   zh_Hant's) and its pageInfo.
+    /// - No file has @@x-xylem-untranslated.
     /// </remarks>
     [Fact]
     public void Tool_WritesARegionOnlyWhereItDiffers()
@@ -199,19 +201,19 @@ public sealed class FlutterArbImportTests : IDisposable
             Directory.EnumerateFiles(Path.Combine(Translations, "l10n")).Select(Path.GetFileName).Order(StringComparer.Ordinal)
         );
         Dictionary<string, JsonElement> esAr = Read("es_AR");
-        Assert.Equal(["@@x-xylem-untranslated", "copyButtonLabel", "@copyButtonLabel"], esAr.Keys);
-        Assert.Equal(["keyboardKeyEnter"], Untranslated(esAr));
+        Assert.Equal(["copyButtonLabel", "@copyButtonLabel"], esAr.Keys);
         Assert.Equal("{count, plural, =1 {1 fila} one {1 fila} many {{count} filas} other {{count} filas}}", Read("es")["rowCount"].GetString());
         Dictionary<string, JsonElement> enGb = Read("en_GB");
         Assert.Equal(["pageInfo", "@pageInfo"], enGb.Keys);
         Dictionary<string, JsonElement> hant = Read("zh_Hant");
         Assert.Equal("複製", hant["copyButtonLabel"].GetString());
         Assert.Equal("第 {first} 頁，共 {total} 頁", hant["pageInfo"].GetString());
-        Assert.Equal(["rowCount", "keyboardKeyEnter"], Untranslated(hant));
         Dictionary<string, JsonElement> tw = Read("zh_TW");
         Assert.Equal("複製", tw["copyButtonLabel"].GetString());
         Assert.Equal("第 {first} 頁/共 {total} 頁", tw["pageInfo"].GetString());
-        Assert.Equal(["rowCount", "keyboardKeyEnter"], Untranslated(tw));
+        Assert.All(Directory.EnumerateFiles(Path.Combine(Translations, "l10n")), file =>
+            Assert.DoesNotContain("@@x-xylem-untranslated", File.ReadAllText(file), StringComparison.Ordinal)
+        );
     }
 
     /// <summary>
@@ -315,21 +317,20 @@ public sealed class FlutterArbImportTests : IDisposable
     /// - Run the tool twice.
     ///
     /// Expected:
-    /// - Both end with 0. primitives_ja.arb is, byte for byte: @@x-xylem-untranslated with keyboardKeyEnter, copyButtonLabel 写す
-    ///   with its attribute as it was, then rowCount and pageInfo from Flutter; the second run writes the same bytes.
+    /// - Both end with 0. primitives_ja.arb is, byte for byte: copyButtonLabel 写す with its attribute as it was, then pageInfo and
+    ///   rowCount from Flutter, in the order of the names; the second run writes the same bytes.
     /// </remarks>
     [Fact]
     public void Tool_AHandWrittenKeyThatReplacesFlutter_IsKept()
     {
         string expected =
             "{\n"
-            + "  \"@@x-xylem-untranslated\": [\"keyboardKeyEnter\"],\n"
             + "  \"copyButtonLabel\": \"写す\",\n"
             + "  \"@copyButtonLabel\": {\"x-xylem-replaces-flutter\": \"Why.\"},\n"
-            + "  \"rowCount\": \"{count, plural, other {{count} 行}}\",\n"
-            + "  \"@rowCount\": {\"x-xylem-flutter\": \"material\"},\n"
             + "  \"pageInfo\": \"{first}/{total}件 ''x'' '{'y'}' # $ 5\",\n"
-            + "  \"@pageInfo\": {\"x-xylem-flutter\": \"widgets\"}\n"
+            + "  \"@pageInfo\": {\"x-xylem-flutter\": \"widgets\"},\n"
+            + "  \"rowCount\": \"{count, plural, other {{count} 行}}\",\n"
+            + "  \"@rowCount\": {\"x-xylem-flutter\": \"material\"}\n"
             + "}\n";
         string path = Path.Combine(Translations, "l10n", "primitives_ja.arb");
         File.WriteAllText(path, "{\n  \"copyButtonLabel\": \"写す\",\n  \"@copyButtonLabel\": {\"x-xylem-replaces-flutter\": \"Why.\"}\n}\n");
@@ -343,9 +344,6 @@ public sealed class FlutterArbImportTests : IDisposable
         Assert.Equal(expected, once);
         Assert.Equal(expected, File.ReadAllText(path));
     }
-
-    private static List<string> Untranslated(Dictionary<string, JsonElement> file) =>
-        file.TryGetValue("@@x-xylem-untranslated", out JsonElement list) ? [.. list.EnumerateArray().Select(item => item.GetString()!)] : [];
 
     private static (int ExitCode, string Output) Tool(params string[] arguments)
     {
