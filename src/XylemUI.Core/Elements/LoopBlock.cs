@@ -389,7 +389,7 @@ internal sealed class LoopBlock : IVirtualHost
         }
 
         NodeHandle row = _ring[Mod(index, _ring.Count)].Node;
-        return _tree.Nodes.IsAlive(row) && (_tree.Focus.Focus(row) || _tree.Focus.FocusFirstIn(row));
+        return _tree.Nodes.IsAlive(row) && (_tree.Focus.Focus(row) || _tree.Focus.FocusFirstIn(row) || _tree.Focus.FocusAnyIn(row));
     }
 
     /// <inheritdoc/>

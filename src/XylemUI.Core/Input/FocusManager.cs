@@ -403,7 +403,9 @@ internal sealed class FocusManager
 
     /// <summary>
     /// Gives the focus to the first node of a subtree in the order of Tab, the subtree's root included, as <see cref="Focus"/> does:
-    /// a virtualized list's <see cref="VirtualListState.FocusIndex"/>.
+    /// a virtualized list's <see cref="VirtualListState.FocusIndex"/>. A node that is no stop of Tab (design §7.1, ".TabStop(false)")
+    /// is not in that order, so a subtree whose nodes are all such takes no focus here: a caller that must focus the subtree then
+    /// calls <see cref="FocusAnyIn"/>, as <see cref="VirtualListState.FocusIndex"/> and the overflow of a row do.
     /// </summary>
     /// <param name="root">The subtree's root.</param>
     /// <returns>Whether a node took the focus; with none that can, nothing changes.</returns>
@@ -415,7 +417,8 @@ internal sealed class FocusManager
 
     /// <summary>
     /// Gives the focus to the first node of a subtree in the order of the tree that can take it, the subtree's root included, Tab
-    /// stop or not (design §7.1, ".TabStop(false)"): a part of a group that keeps one Tab stop, when the part that had the stop is gone.
+    /// stop or not (design §7.1, ".TabStop(false)"): a part of a group that keeps one Tab stop, when the part that had the stop is gone,
+    /// and a row of a virtualized list whose parts are all no stops of Tab.
     /// </summary>
     /// <param name="root">The subtree's root.</param>
     /// <returns>Whether a node took the focus; with none that can, nothing changes.</returns>

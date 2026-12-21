@@ -80,7 +80,7 @@ public static partial class Primitive
         Signal<TKey> current,
         Func<IReadOnlySignal<T>, Element> page,
         FlipViewOptions<T> settings
-    )
+    ) : IListSpliceListener
         where TKey : notnull
     {
         // A position within half a logical pixel of a page's start is at that page: the springs and the moves by a step stop on the
@@ -104,6 +104,10 @@ public static partial class Primitive
         private readonly bool _horizontal = settings.Orientation == SemanticsOrientation.Horizontal;
         private readonly char[] _typed = new char[64];
 
+        // While a change of a list signal is taken: the keys that the removals took after the current page, in their order, which
+        // come before _next.
+        private readonly List<TKey> _after = [];
+
         // The index of the page shown, and the number of the items, which the buttons read; -1 while there is no item.
         private readonly Signal<int> _shown = Signal.Create(-1);
         private readonly Signal<int> _count = Signal.Create(0);
@@ -121,6 +125,12 @@ public static partial class Primitive
         private int _typedLength;
         private long _typedAt;
 
+        // While a change of a list signal is taken: the key whose survival decides the page after the change (the current page's,
+        // then the key after each removal that takes it), and whether there is one.
+        private TKey _next = default!;
+        private bool _hasNext;
+        private bool _walking;
+
         public Element Build()
         {
             Element box = _horizontal ? Box().Overflow(Overflow.Scroll, Overflow.Visible) : Box().Overflow(Overflow.Visible, Overflow.Scroll);
@@ -135,6 +145,12 @@ public static partial class Primitive
             }
 
             _tree.SetPartAccessibility(_box, _horizontal ? HorizontalList : VerticalList);
+            if (spliced is { } signal)
+            {
+                signal.AddListener(this);
+                Scope.OnCleanup(() => signal.RemoveListener(this));
+            }
+
             _ = Effect.Create(Sync);
             ScrollState scroll = _list.Scroll;
             scroll.Scrolled += Scrolled;
@@ -176,12 +192,13 @@ public static partial class Primitive
             return element;
         }
 
-        // The items or the key changed: the page of the key is shown. A key that is no item's gives way to the page at the box's
-        // position, whose key is written (design §13.1, "FlipView").
+        // The items or the key changed: the page of the key is shown. A key that is no item's gives way to the page shown, or to
+        // the item after it when it is gone, whose key is written (design §13.1, "FlipView").
         private void Sync()
         {
             IReadOnlyList<T> list = items.Get();
             TKey want = current.Get();
+            IReadOnlyList<T> previous = _read;
             if (spliced is null && !ReferenceEquals(list, _read))
             {
                 _indexOf.Clear();
@@ -193,6 +210,7 @@ public static partial class Primitive
 
             _read = list;
             _count.Set(list.Count);
+            int after = Survivor(previous);
             if (list.Count == 0)
             {
                 _shown.Set(-1);
@@ -203,7 +221,7 @@ public static partial class Primitive
             int index = IndexOf(want);
             if (index < 0)
             {
-                index = Math.Clamp(_shown.Peek(), 0, list.Count - 1);
+                index = after >= 0 ? after : Math.Clamp(_shown.Peek(), 0, list.Count - 1);
                 Show(index, KeyAt(index));
                 return;
             }
@@ -474,6 +492,82 @@ public static partial class Primitive
         }
 
         private int IndexOf(TKey k) => spliced is { } list ? list.IndexOf(k) : _indexOf.GetValueOrDefault(k, -1);
+
+        // The index in the new items of the first item of the old ones, from the page shown on, that the new items still hold: the
+        // page shown when it stays, and else the item after it (design §13.1, "FlipView", question 62); -1 when none stays. The old
+        // items of a list signal are its items before the change, which the removals noted.
+        private int Survivor(IReadOnlyList<T> previous)
+        {
+            if (spliced is null)
+            {
+                for (int i = Math.Max(_shown.Peek(), 0); i < previous.Count; i++)
+                {
+                    int at = IndexOf(key(previous[i]));
+                    if (at >= 0)
+                    {
+                        return at;
+                    }
+                }
+
+                return -1;
+            }
+
+            int found = -1;
+            for (int i = 0; i < _after.Count && found < 0; i++)
+            {
+                found = IndexOf(_after[i]);
+            }
+
+            if (found < 0 && (_walking ? _hasNext : _hasMarked))
+            {
+                found = IndexOf(_walking ? _next : _marked);
+            }
+
+            _after.Clear();
+            (_next, _hasNext, _walking) = (default!, false, false);
+            return found;
+        }
+
+        /// <inheritdoc/>
+        void IListSpliceListener.Removing(int start, int count)
+        {
+            if (!_walking)
+            {
+                (_next, _hasNext) = (_marked, _hasMarked);
+            }
+
+            if (!_hasNext)
+            {
+                return;
+            }
+
+            // The removal costs in proportion to the items it takes: the keys it removes are read, not looked up, since the key table
+            // may already be without them.
+            ListSignal<T, TKey> list = spliced!;
+            ListSignal<T, TKey>.Reader keys = list.From(start);
+            int i = 0;
+            while (i < count && !Keys.Equals(keys.Next(out _), _next))
+            {
+                i++;
+            }
+
+            if (i == count)
+            {
+                return;
+            }
+
+            _walking = true;
+            for (i++; i < count; i++)
+            {
+                _after.Add(keys.Next(out _));
+            }
+
+            _hasNext = start + count < list.Count;
+            _next = _hasNext ? keys.Next(out _) : default!;
+        }
+
+        /// <inheritdoc/>
+        void IListSpliceListener.Inserted(int start, int count) { }
 
         private TKey KeyAt(int index) => key(_read[index]);
 

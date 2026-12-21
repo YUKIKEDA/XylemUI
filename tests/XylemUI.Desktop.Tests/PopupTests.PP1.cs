@@ -8,7 +8,8 @@ namespace XylemUI.Desktop.Tests;
 // The popups that take no focus (row PP1's first implementation PR, design §7.3, "The three kinds of popup"): PopupShowMode.Transient
 // closes nothing and is closed by no other popup, closes on the four light-dismiss occasions only with IsLightDismissEnabled, is passed
 // over by Esc without the focus, follows its anchor in the order of Tab, pushes its scope when the focus enters, is reached by F6,
-// goes behind the top modal popup when its anchor is outside it, and leaves its anchor without Open. The window is 800 × 600.
+// goes behind the top modal popup when its anchor is outside it, and leaves its anchor without Open. A popup of Attached keeps open on a
+// press in the node it is placed against. The window is 800 × 600.
 public sealed partial class PopupTests
 {
     private static readonly PopupOptions TransientBelow = new() { ShowMode = PopupShowMode.Transient };
@@ -1264,5 +1265,65 @@ public sealed partial class PopupTests
         Assert.Equal((true, true, 0, false, true), after);
         Assert.Equal((false, 0, true, false), closed);
         Assert.False(app.Tree.Focus.HasScope(next.Root));
+    }
+
+    /// <summary>
+    /// A press in the node an attached popup is placed against, outside its anchor, is inside the popup and leaves it open, as the
+    /// press of an editable combo box's button does (design §7.3, "Closing" of "The three kinds of popup"); with that node gone, or
+    /// with none given, the same press is outside and closes it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A row of a focusable 50 × 30 anchor and, beside it, a 50 × 30 box with a click handler that keeps the focus on a press and
+    ///   shows while a signal holds; the anchor's popup of Attached, of a 100 × 30 box below. Cases: the popup placed against the box beside the anchor
+    ///   ("live"), against that box after it is gone ("dead"), and against nothing ("none").
+    ///
+    /// Steps:
+    /// - Focus the anchor; open the popup and settle. For "dead", hide the box beside the anchor and settle, and read whether its node
+    ///   lives. Press and release at (75, 15), where that box is or was; settle; read whether the popup is open and the focus.
+    ///
+    /// Expected:
+    /// - "live": still open, one popup, the focus on the anchor. "dead" (the box's node no longer lives) and "none": closed, no
+    ///   popup.
+    /// </remarks>
+    /// <param name="target">Which node the popup is placed against.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData("live")]
+    [InlineData("dead")]
+    [InlineData("none")]
+    public async Task Attached_PressInThePlacementTarget_KeepsItOpen_OnlyWhileTheTargetLives(string target)
+    {
+        var open = Signal.Create(false);
+        var shows = Signal.Create(true);
+        Element anchor = default;
+        Element beside = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+        {
+            Element side = Show(shows, () => beside = Box().Width(50).Height(30).KeepsFocusOnPress().OnClick(static () => { }));
+            anchor = Box().Width(50).Height(30).Focusable();
+            var options = new PopupOptions { ShowMode = PopupShowMode.Attached, PlacementTarget = target == "none" ? default : beside.Node };
+            _ = anchor.Popup(open, () => Box().Width(100).Height(30), options);
+            return Row(anchor, side);
+        });
+        Assert.True(app.Focus(anchor));
+        open.Set(true);
+        _ = app.PumpAndSettle();
+        if (target == "dead")
+        {
+            shows.Set(false);
+            _ = app.PumpAndSettle();
+            Assert.False(app.Tree.Nodes.IsAlive(beside.Node));
+        }
+
+        app.Pointer.Click(75, 15);
+        _ = app.PumpAndSettle();
+
+        bool live = target == "live";
+        Assert.Equal((live, live ? 1 : 0), (open.Get(), app.Popups.Count));
+        if (live)
+        {
+            Assert.Equal(anchor.Node, app.Tree.Focus.Focused);
+        }
     }
 }
