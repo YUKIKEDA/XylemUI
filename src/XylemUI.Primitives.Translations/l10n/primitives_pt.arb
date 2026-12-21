@@ -1,5 +1,5 @@
 {
-  "@@x-xylem-untranslated": ["keyboardKeyEnter", "keyboardKeyTab", "keyboardKeyArrowLeft", "keyboardKeyArrowRight", "keyboardKeyArrowUp", "keyboardKeyArrowDown", "keyboardKeyContextMenu", "ratingValueLabel", "ratingCommunityValueLabel", "ratingUnsetLabel", "ratingRoleDescription", "switchRoleDescription", "splitButtonRoleDescription", "minimizeButtonLabel", "maximizeButtonLabel", "restoreButtonLabel", "tabScrollBackwardTooltip", "tabScrollForwardTooltip", "stepCompletedDescription", "stepErrorDescription", "calendarPreviousYearLabel", "calendarNextYearLabel", "calendarPreviousDecadeLabel", "calendarNextDecadeLabel", "calendarDayLabel", "calendarWeekNumberLabel", "openCalendarLabel", "dateFieldYearHint", "dateFieldMonthHint", "dateFieldDayHint", "dateTimeYearLabel", "dateTimeMonthLabel", "dateTimeDayLabel", "dateTimeSecondLabel", "dateTimeDayPeriodLabel", "dateOutOfRangeError", "dateDisabledError", "fieldRequiredError", "showPasswordLabel", "numberBoxIncreaseLabel", "numberBoxDecreaseLabel", "numberUnreadableError", "numberOutOfRangeError", "numberBelowMinError", "numberAboveMaxError", "progressIndeterminateLabel", "progressPausedLabel", "progressErrorLabel", "scrollBarVerticalLabel", "scrollBarHorizontalLabel", "presenceAvailableLabel", "presenceAwayLabel", "presenceBusyLabel", "presenceDoNotDisturbLabel", "presenceOfflineLabel", "presenceOutOfOfficeLabel", "presenceBlockedLabel", "presenceUnknownLabel", "avatarActiveLabel", "avatarInactiveLabel", "overflowListLabel", "avatarGroupMoreLabel", "avatarGroupCountLabel", "avatarGroupCountOverLabel", "resizeColumnLabel", "fitColumnLabel", "openButtonLabel", "tableCellSeparator", "resetToDefaultLabel"],
+  "@@x-xylem-untranslated": ["keyboardKeyEnter", "keyboardKeyTab", "keyboardKeyArrowLeft", "keyboardKeyArrowRight", "keyboardKeyArrowUp", "keyboardKeyArrowDown", "keyboardKeyContextMenu", "ratingValueLabel", "ratingCommunityValueLabel", "ratingUnsetLabel", "ratingRoleDescription", "switchRoleDescription", "splitButtonRoleDescription", "minimizeButtonLabel", "maximizeButtonLabel", "restoreButtonLabel", "tabScrollBackwardTooltip", "tabScrollForwardTooltip", "stepCompletedDescription", "stepErrorDescription", "calendarPreviousYearLabel", "calendarNextYearLabel", "calendarPreviousDecadeLabel", "calendarNextDecadeLabel", "calendarDayLabel", "calendarWeekNumberLabel", "openCalendarLabel", "dateFieldYearHint", "dateFieldMonthHint", "dateFieldDayHint", "dateTimeYearLabel", "dateTimeMonthLabel", "dateTimeDayLabel", "dateTimeSecondLabel", "dateTimeDayPeriodLabel", "dateOutOfRangeError", "dateDisabledError", "fieldRequiredError", "showPasswordLabel", "numberBoxIncreaseLabel", "numberBoxDecreaseLabel", "numberUnreadableError", "numberOutOfRangeError", "numberBelowMinError", "numberAboveMaxError", "progressIndeterminateLabel", "progressPausedLabel", "progressErrorLabel", "scrollBarVerticalLabel", "scrollBarHorizontalLabel", "presenceAvailableLabel", "presenceAwayLabel", "presenceBusyLabel", "presenceDoNotDisturbLabel", "presenceOfflineLabel", "presenceOutOfOfficeLabel", "presenceBlockedLabel", "presenceUnknownLabel", "avatarActiveLabel", "avatarInactiveLabel", "overflowListLabel", "avatarGroupMoreLabel", "avatarGroupCountLabel", "avatarGroupCountOverLabel", "resizeColumnLabel", "fitColumnLabel", "openButtonLabel", "tableCellSeparator", "resetToDefaultLabel", "pagerLabel", "pagerPipLabel", "pagerPageOf", "pagerPage", "pagerPageLabel"],
   "keyboardKeyControl": "Ctrl",
   "@keyboardKeyControl": {"x-xylem-flutter": "material"},
   "keyboardKeyAlt": "Alt",
@@ -109,5 +109,13 @@
   "searchFieldLabel": "Pesquisa",
   "@searchFieldLabel": {"x-xylem-flutter": "material"},
   "noResultsFound": "Nenhum resultado encontrado",
-  "@noResultsFound": {"x-xylem-flutter": "widgets"}
+  "@noResultsFound": {"x-xylem-flutter": "widgets"},
+  "firstPageTooltip": "Primeira página",
+  "@firstPageTooltip": {"x-xylem-flutter": "material"},
+  "previousPageTooltip": "Página anterior",
+  "@previousPageTooltip": {"x-xylem-flutter": "material"},
+  "nextPageTooltip": "Próxima página",
+  "@nextPageTooltip": {"x-xylem-flutter": "material"},
+  "lastPageTooltip": "Última página",
+  "@lastPageTooltip": {"x-xylem-flutter": "material"}
 }

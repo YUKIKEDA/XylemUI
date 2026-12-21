@@ -257,6 +257,21 @@ public static class PrimitiveKeyBindings
     public const string BreadcrumbBarContext = "BreadcrumbBar";
 
     /// <summary>
+    /// The context of a horizontal pips pager's row of pips (design §13.1, "The navigation group", "PipsPager", "Keys").
+    /// </summary>
+    public const string PipsPagerContext = "PipsPager";
+
+    /// <summary>
+    /// The context of a vertical pips pager's row of pips (design §13.1, "The navigation group", "PipsPager", Q28).
+    /// </summary>
+    public const string PipsPagerVerticalContext = "PipsPagerVertical";
+
+    /// <summary>
+    /// The context of a pager control's row of page buttons (design §13.1, "The navigation group", "PagerControl", "Keys").
+    /// </summary>
+    public const string PagerControlContext = "PagerControl";
+
+    /// <summary>
     /// Adds the default rows of the parts.
     /// </summary>
     /// <param name="keymap">The keymap.</param>
@@ -327,6 +342,7 @@ public static class PrimitiveKeyBindings
         AddNavigationView(keymap);
         AddOverflowList(keymap);
         AddBreadcrumbBar(keymap);
+        AddPagers(keymap);
     }
 
     // The bar of a breadcrumb (design §13.1, "The navigation group", "Keys"): left and right move the focus to the item before and
@@ -337,6 +353,20 @@ public static class PrimitiveKeyBindings
     {
         _ = keymap.Bind("left", new BreadcrumbBarActions.FocusPrevious(), BreadcrumbBarContext);
         _ = keymap.Bind("right", new BreadcrumbBarActions.FocusNext(), BreadcrumbBarContext);
+    }
+
+    // The rows of a pips pager and of a pager control's page buttons (design §13.1, "The navigation group", the table of the keys, Q15,
+    // Q16, Q28): the arrows along the row move the focus to the pip or the button before and after, and stop at the ends, where the
+    // key goes on to the ancestors; the selection stays (WinUI's PipsPager::OnKeyDown, PipsPager.cpp lines 160 to 190, moves the
+    // focus only). A vertical pips pager takes up and down. Enter and Space are the pips' and the buttons' own button keys.
+    private static void AddPagers(Keymap keymap)
+    {
+        _ = keymap.Bind("left", new PagerActions.FocusPrevious(), PipsPagerContext);
+        _ = keymap.Bind("right", new PagerActions.FocusNext(), PipsPagerContext);
+        _ = keymap.Bind("up", new PagerActions.FocusPrevious(), PipsPagerVerticalContext);
+        _ = keymap.Bind("down", new PagerActions.FocusNext(), PipsPagerVerticalContext);
+        _ = keymap.Bind("left", new PagerActions.FocusPrevious(), PagerControlContext);
+        _ = keymap.Bind("right", new PagerActions.FocusNext(), PagerControlContext);
     }
 
     // The items of an overflow list (design §13.1, "そのほかの組", "「+N」の一覧"; Issue #1462): up and down move the focus and stop

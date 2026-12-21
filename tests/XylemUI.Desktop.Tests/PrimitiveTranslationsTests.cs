@@ -370,9 +370,9 @@ public sealed class PrimitiveTranslationsTests
     /// - This test app, which declares ps; Flutter 3.47.8's material_ps.arb has the English for the other keys the template
     ///   takes from it, no text for selectYearSemanticsLabel, and Pashto for closeButtonLabel, the four words of the dialogs (OK,
     ///   Cancel, Dialog, Alert), the about dialog's title and its two words of the licenses, the calendar's previousMonthTooltip and
-    ///   nextMonthTooltip, showMenuTooltip, drawerLabel, and backButtonTooltip; its currentDateLabel is "Date of today", not the
-    ///   template's "Today", its datePickerHelpText "SELECT DATE", not "Select date", and its timePickerDialHelpText "SELECT TIME",
-    ///   not "Select time", so each is taken as a text of its own.
+    ///   nextMonthTooltip, showMenuTooltip, drawerLabel, backButtonTooltip, and the pager's previousPageTooltip and nextPageTooltip;
+    ///   its currentDateLabel is "Date of today", not the template's "Today", its datePickerHelpText "SELECT DATE", not "Select
+    ///   date", and its timePickerDialHelpText "SELECT TIME", not "Select time", so each is taken as a text of its own.
     ///
     /// Steps:
     /// - Read the untranslated keys of ps.
@@ -407,6 +407,8 @@ public sealed class PrimitiveTranslationsTests
             "backButtonTooltip",
             "drawerLabel",
             "searchFieldLabel",
+            "previousPageTooltip",
+            "nextPageTooltip",
         ];
         string[] all = [.. file.RootElement.EnumerateObject().Select(static p => p.Name).Where(static name => !name.StartsWith('@'))];
         string[] expected = [.. all.Where(name => !translated.Contains(name))];

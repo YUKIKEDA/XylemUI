@@ -622,6 +622,8 @@ internal sealed class FocusManager
 | `NavigationView` | `home` / `end` / `enter`・`space` | `navigationview::FocusFirst` / `navigationview::FocusLast` / `navigationview::Invoke`（行 B5） |
 | `OverflowList` | `up` / `down` / `home` / `end` | `overflowlist::FocusPrevious` / `overflowlist::FocusNext` / `overflowlist::FocusFirst` / `overflowlist::FocusLast`（動作と文脈の名前は提案。「+N」の一覧の各人の間でフォーカスだけを動かし、端で止まって祖先へ渡す。§13.1「そのほかの組」の「「+N」の一覧」。Issue #1462） |
 | `BreadcrumbBar` | `left` / `right` | `breadcrumbbar::FocusPrevious` / `breadcrumbbar::FocusNext`（動作と文脈の名前は提案。帯の「…」と見えている項目の間でフォーカスだけを動かし、端で止まって祖先へ渡す。右から左の向きでの入れ替えは行 P03b。§13.1「BreadcrumbBar」。Issue #1258） |
+| `PipsPager` | `left` / `right`（横）、`up` / `down`（縦） | `pager::FocusPrevious` / `pager::FocusNext`（動作と文脈 `PipsPager`・`PipsPagerVertical` の名前は提案。点の間でフォーカスだけを動かし、選択は変えない。端で止まって祖先へ渡す。横の帯は上下を、縦の帯は左右を取らない。右から左の向きでの入れ替えは行 P03b。§13.1「PipsPager」。Issue #1258） |
+| `PagerControl` | `left` / `right` | `pager::FocusPrevious` / `pager::FocusNext`（文脈 `PagerControl` の名前は提案。番号のボタンの帯で、「…」を飛ばしてフォーカスだけを動かし、端で止まって祖先へ渡す。右から左の向きでの入れ替えは行 P03b。§13.1「PagerControl」。Issue #1258） |
 
 - 表のキーと動きは、今のコードのもの（§4.9 の欄のキーの表、§13.1 の Menu・Select・MenuBar のキー、上のスクロールのキー）と同じで、変えない。zed と同じ意味のメニューの動作は、同じ綴りにした（`menu::SelectNext`・`SelectPrevious`・`SelectFirst`・`SelectLast`・`Confirm`、`assets/keymaps/default-windows.json` 5〜21 行目）。
 - Alt 単独と F10（メニューバーを選ぶ）、Alt+文字（アクセスキー）は、キーマップの後の既定のまま残す（上の「Alt とメニューのキー」）。Alt 単独は、押下と解放の組で決まるので、動作にしない。
