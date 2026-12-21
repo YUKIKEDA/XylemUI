@@ -284,8 +284,8 @@ public sealed class SampleSpeechTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - samples/Status, whose last button "Show tip" opens and closes a teaching tip whose content is the title "Try saving" and
-    ///   the text "Your work stays on the disk.".
+    /// - samples/Status, whose last button "Show tip", after "Progress dialog", opens and closes a teaching tip whose content is the
+    ///   title "Try saving" and the text "Your work stays on the disk.".
     /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
     ///
     /// Steps:
@@ -301,7 +301,7 @@ public sealed class SampleSpeechTests
     public void TeachingTip_OpenedByItsButton_IsAnnouncedOnce(string locale)
     {
         var keys = new KeySteps();
-        int showTip = keys.Add("tab", 13);
+        int showTip = keys.Add("tab", 14);
         int open = keys.Add("enter");
         int openEnd = keys.Add("wait:2500");
 

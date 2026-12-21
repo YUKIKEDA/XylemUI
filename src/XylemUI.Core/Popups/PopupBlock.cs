@@ -91,9 +91,9 @@ internal sealed class PopupBlock
     internal NodeHandle Surface { get; set; }
 
     /// <summary>
-    /// Gets or sets what tells that a press on the modal popup's backdrop does not close it now, though its options say it does: a
-    /// dialog whose cancel button is disabled (design §13.1, "The dialog and flyout group", PR #1107's question 2). Set while the
-    /// content is made, for that opening.
+    /// Gets or sets what tells that a press on the modal popup's backdrop does not close it now, though its options say it does, and
+    /// that <see cref="OverlayPopupHost.CloseFront"/> (Esc) does not either: a dialog whose cancel button is disabled (design §13.1,
+    /// "The dialog and flyout group", PR #1107's question 2). Set while the content is made, for that opening.
     /// </summary>
     internal Func<bool>? KeepsOpen { get; set; }
 
