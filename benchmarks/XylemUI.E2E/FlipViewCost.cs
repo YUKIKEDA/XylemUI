@@ -19,8 +19,9 @@ namespace XylemUI.E2E;
 //      one. The release's input is timed with its bytes, and so is every frame from the release's to the spring's last, with the
 //      pages it made.
 //   2. A slow drag of 60 to the left from page 500, 10 every 200 ms, and its release, which goes back to the page (release_back).
-//   3. A wheel's notch down and up by turns with Shift held, which turns it across, 300 ms apart, between pages 500 and 501
-//      (wheel_next, wheel_back): the input and the frame it asks for.
+//   3. A vertical wheel's notch down and up by turns, which the horizontal flip view takes across (design §13.1, question 66), 300 ms
+//      apart, between pages 500 and 501 (wheel_next, wheel_back): the input and the frame it asks for. The scene before the flip
+//      view held Shift, which turns a wheel across on any container; both go along the same path of the container's wheel.
 //   4. The app's write of the current key, to page 501 and back to 500 by turns (app_next, app_back): the write and the frames it
 //      asks for. Its pages cost what the moves above make, so that what a page costs is the list's.
 //   5. The right and the left arrows by turns, with the focus on the current page, between pages 500 and 501 (key_next, key_back):
@@ -312,7 +313,7 @@ internal static class FlipViewCost
             Run(figures);
         }
 
-        // A wheel's notch at (200, 150) with Shift held, which turns it across, with the frames it asks for.
+        // A vertical wheel's notch at (200, 150), which the flip view takes across, with the frames it asks for.
         public void Wheel(float amount, Figures? figures)
         {
             _time.Advance(TimeSpan.FromMilliseconds(300));
@@ -325,7 +326,7 @@ internal static class FlipViewCost
                     150,
                     PointerButton.None,
                     PointerButtons.None,
-                    KeyModifiers.Shift,
+                    KeyModifiers.None,
                     0,
                     _time.GetElapsedTime(0),
                     PointerType.Mouse,
