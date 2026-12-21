@@ -1,16 +1,17 @@
+using XylemUI.Primitives;
 using XylemUI.Testing;
 using XylemUI.Testing.XUnit;
 using static XylemUI.Elements;
 using static XylemUI.Primitives.Primitive;
 
-namespace XylemUI.Primitives.Tests;
+namespace XylemUI.Desktop.Tests;
 
 // The steady state of the candidate list and of the auto-complete field over a headless window of 400 × 300, while assistive
 // technology reads the window (design §11.3, "Zero-Alloc"; Issue #1535): each move of the selected row moves the field's active
 // descendant to another row, which the accessibility tree follows in its map of the nodes that relations name. The list's behaviour
-// is tested in XylemUI.Desktop.Tests (CandidateListTests, AutoCompleteTests). Each row is 20 high, so the six candidates fit in the
-// most height of 200, and no move scrolls.
-public sealed class CandidateListTests
+// is tested in CandidateListTests and AutoCompleteTests. The fields shape their text, so the tests run where the text library is
+// built, as those do. Each row is 20 high, so the six candidates fit in the most height of 200, and no move scrolls.
+public sealed class CandidateListAllocationTests
 {
     private static readonly IReadOnlyList<string> Fruits = ["apple", "apricot", "banana", "blueberry", "cherry", "grape"];
 
