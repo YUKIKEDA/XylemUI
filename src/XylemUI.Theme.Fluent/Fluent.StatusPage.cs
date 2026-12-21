@@ -36,7 +36,7 @@ public static partial class Fluent
     public static Element EmptyState(EmptyStateOptions options, params ReadOnlySpan<Element> actions)
     {
         ArgumentNullException.ThrowIfNull(options);
-        CheckTitle(options.Title, nameof(options));
+        CheckNotEmpty(options.Title, nameof(options), "The title is empty.");
         IReadOnlySignal<FluentTheme> theme = FluentTheme.UseForControl();
         Element? picture = null;
         if (options.Image is { } image)
@@ -96,7 +96,7 @@ public static partial class Fluent
     public static Element Result(ResultOptions options, params ReadOnlySpan<Element> actions)
     {
         ArgumentNullException.ThrowIfNull(options);
-        CheckTitle(options.Title, nameof(options));
+        CheckNotEmpty(options.Title, nameof(options), "The title is empty.");
         InfoSeverity severity = options.Severity;
         if (severity > InfoSeverity.Error)
         {
@@ -215,11 +215,12 @@ public static partial class Fluent
             _ => c.ColorNeutralForeground3,
         };
 
-    private static void CheckTitle(string title, string paramName)
+    // Throws when a title, a label, or a key the part shows is empty, with the message that names it.
+    private static void CheckNotEmpty(string text, string paramName, string message)
     {
-        if (string.IsNullOrEmpty(title))
+        if (string.IsNullOrEmpty(text))
         {
-            throw new ArgumentException("The title is not empty.", paramName);
+            throw new ArgumentException(message, paramName);
         }
     }
 }

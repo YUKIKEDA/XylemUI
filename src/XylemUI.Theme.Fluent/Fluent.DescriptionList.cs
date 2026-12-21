@@ -49,7 +49,7 @@ public static partial class Fluent
     public static Element DescriptionItem(string key, string value)
     {
         ArgumentNullException.ThrowIfNull(value);
-        CheckTitle(key, nameof(key));
+        CheckNotEmpty(key, nameof(key), "The key is empty.");
         return DescriptionItemOf(key, Elements.Text(value));
     }
 
@@ -69,7 +69,7 @@ public static partial class Fluent
     [UiThreadOnly]
     public static Element DescriptionItem(string key, Element value)
     {
-        CheckTitle(key, nameof(key));
+        CheckNotEmpty(key, nameof(key), "The key is empty.");
         return DescriptionItemOf(key, value);
     }
 

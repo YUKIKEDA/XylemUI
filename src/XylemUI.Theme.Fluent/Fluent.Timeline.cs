@@ -63,7 +63,7 @@ public static partial class Fluent
     public static Element TimelineItem(TimelineItemOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
-        CheckTitle(options.Title, nameof(options));
+        CheckNotEmpty(options.Title, nameof(options), "The title is empty.");
         if (options.Severity > InfoSeverity.Error || options.TimePosition > TimelineTimePosition.Opposite)
         {
             throw new ArgumentOutOfRangeException(nameof(options), "The severity and the time's position are values of their enums.");

@@ -257,8 +257,9 @@ public sealed class FluentStatusPageTests
     /// - Make each part with the wrong argument, on the UI thread.
     ///
     /// Expected:
-    /// - An empty title, key, or label throws ArgumentException; a value out of an enum ArgumentOutOfRangeException; a null signal
-    ///   or format ArgumentNullException.
+    /// - An empty title, key, or label throws ArgumentException whose message names it ("The title is empty.", "The label is
+    ///   empty.", "The key is empty."); a value out of an enum ArgumentOutOfRangeException; a null signal or format
+    ///   ArgumentNullException.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -267,20 +268,32 @@ public sealed class FluentStatusPageTests
         await using HeadlessApp app = await HeadlessApp.StartAsync(
             () =>
             {
-                _ = Assert.Throws<ArgumentException>(() => Fluent.EmptyState(new EmptyStateOptions(string.Empty)));
-                _ = Assert.Throws<ArgumentException>(() => Fluent.Result(new ResultOptions(string.Empty)));
+                Assert.StartsWith(
+                    "The title is empty.",
+                    Assert.Throws<ArgumentException>(() => Fluent.EmptyState(new EmptyStateOptions(string.Empty))).Message
+                );
+                Assert.StartsWith(
+                    "The title is empty.",
+                    Assert.Throws<ArgumentException>(() => Fluent.Result(new ResultOptions(string.Empty))).Message
+                );
                 _ = Assert.Throws<ArgumentOutOfRangeException>(() => Fluent.Result(new ResultOptions("T") { Severity = (InfoSeverity)9 }));
-                _ = Assert.Throws<ArgumentException>(() => Fluent.Statistic(string.Empty, Signal.Create("1")));
+                Assert.StartsWith(
+                    "The label is empty.",
+                    Assert.Throws<ArgumentException>(() => Fluent.Statistic(string.Empty, Signal.Create("1"))).Message
+                );
                 _ = Assert.Throws<ArgumentNullException>(() => Fluent.Statistic("L", (IReadOnlySignal<string>)null!));
                 _ = Assert.Throws<ArgumentNullException>(() => Fluent.Statistic("L", Signal.Create(1m), null!));
-                _ = Assert.Throws<ArgumentException>(() => Fluent.TimelineItem(new TimelineItemOptions(string.Empty)));
+                Assert.StartsWith(
+                    "The title is empty.",
+                    Assert.Throws<ArgumentException>(() => Fluent.TimelineItem(new TimelineItemOptions(string.Empty))).Message
+                );
                 _ = Assert.Throws<ArgumentOutOfRangeException>(() =>
                     Fluent.TimelineItem(new TimelineItemOptions("T") { Severity = (InfoSeverity)9 })
                 );
                 _ = Assert.Throws<ArgumentOutOfRangeException>(() =>
                     Fluent.TimelineItem(new TimelineItemOptions("T") { TimePosition = (TimelineTimePosition)2 })
                 );
-                _ = Assert.Throws<ArgumentException>(() => Fluent.DescriptionItem(string.Empty, "V"));
+                Assert.StartsWith("The key is empty.", Assert.Throws<ArgumentException>(() => Fluent.DescriptionItem(string.Empty, "V")).Message);
                 _ = Assert.Throws<ArgumentNullException>(() => Fluent.DescriptionItem("K", (string)null!));
                 return Column();
             },

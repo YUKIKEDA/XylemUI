@@ -26,7 +26,7 @@ public static partial class Fluent
     public static Element Statistic(string label, IReadOnlySignal<string> value, StatisticOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(value);
-        CheckTitle(label, nameof(label));
+        CheckNotEmpty(label, nameof(label), "The label is empty.");
         string? prefix = options?.Prefix;
         string? suffix = options?.Suffix;
         return StatisticOf(
@@ -69,7 +69,7 @@ public static partial class Fluent
     {
         ArgumentNullException.ThrowIfNull(value);
         ArgumentNullException.ThrowIfNull(format);
-        CheckTitle(label, nameof(label));
+        CheckNotEmpty(label, nameof(label), "The label is empty.");
         string? prefix = options?.Prefix;
         string? suffix = options?.Suffix;
         return StatisticOf(
