@@ -792,7 +792,7 @@ public sealed class MessagesGenerator : IIncrementalGenerator
                 var uses = new List<(string Name, PlaceholderUse Use)>();
                 Uses(parts, uses);
                 List<MessageParameter>? parameters = Parameters(message, uses, metadata, template);
-                if (parameters is not null)
+                if (parameters is not null && CheckElements(message, parts, template, parameters))
                 {
                     CheckCategories(message, parts, template, parameters);
                     messages.Add(new MessageDefinition(message.Key, member, metadata?.Description, message.Text, parameters, parts, uses));
@@ -1005,7 +1005,7 @@ public sealed class MessagesGenerator : IIncrementalGenerator
                     }
                 }
 
-                if (valid)
+                if (valid && CheckElements(message, parts, bundle, definition.Parameters))
                 {
                     CheckCategories(message, parts, bundle, definition.Parameters);
                     bundle.Translations.Add(message.Key, parts);
@@ -1145,6 +1145,75 @@ public sealed class MessagesGenerator : IIncrementalGenerator
 
             return valid;
         }
+
+        // Whether a locale's text, the template's or a translation's, writes each element placeholder exactly once, at its top level
+        // (design §4.11, "要素の差し込み"): the writer form puts the element there, which a write places once, and a translation that
+        // leaves it out loses the part. This is the exception to a translation that leaves a placeholder out.
+        private bool CheckElements(ArbMessage message, List<MessagePart> parts, Bundle bundle, List<MessageParameter> parameters)
+        {
+            bool valid = true;
+            foreach (MessageParameter parameter in parameters.Where(static p => p.Type == MessageType.Element))
+            {
+                string name = parameter.Name;
+                int count = parts.Count(part => part is ArgumentPart argument && argument.Name == name);
+                string? wrong;
+                if (Enclosing(parts, name) is { } inside)
+                {
+                    wrong = "writes the element placeholder '" + name + "' inside " + inside + "; an element is written only at the text's top level";
+                }
+                else if (count == 0)
+                {
+                    wrong = "does not write the element placeholder '" + name + "', which each locale's text writes once";
+                }
+                else if (count > 1)
+                {
+                    wrong =
+                        "writes the element placeholder '"
+                        + name
+                        + "' "
+                        + count.ToString(CultureInfo.InvariantCulture)
+                        + " times; an element is written once";
+                }
+                else
+                {
+                    continue;
+                }
+
+                Report(MessageDiagnostics.ElementPlace, message.Location.ToLocation(), message.Key, bundle.Locale.Tag, wrong);
+                valid = false;
+            }
+
+            return valid;
+        }
+
+        // The first select, plural, or selectordinal of a text whose messages write the placeholder as it is; null when none does.
+        private static string? Enclosing(List<MessagePart> parts, string name)
+        {
+            foreach (MessagePart part in parts)
+            {
+                switch (part)
+                {
+                    case SelectPart select when select.Cases.Any(c => Writes(c.Message, name)):
+                        return "a select";
+                    case PluralPart plural when plural.Cases.Any(c => Writes(c.Message, name)):
+                        return plural.Ordinal ? "a selectordinal" : "a plural";
+                }
+            }
+
+            return null;
+        }
+
+        // Whether a text writes the placeholder as it is, in a select's or a plural's messages too.
+        private static bool Writes(List<MessagePart> parts, string name) =>
+            parts.Any(part =>
+                part switch
+                {
+                    ArgumentPart argument => argument.Name == name,
+                    SelectPart select => select.Cases.Any(c => Writes(c.Message, name)),
+                    PluralPart plural => plural.Cases.Any(c => Writes(c.Message, name)),
+                    _ => false,
+                }
+            );
 
         // The placeholders a message's text uses, in its order, and how.
         private static void Uses(List<MessagePart> parts, List<(string Name, PlaceholderUse Use)> uses)

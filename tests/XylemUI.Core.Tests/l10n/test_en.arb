@@ -79,5 +79,7 @@
   "due": "Due {date}",
   "@due": { "placeholders": { "date": { "type": "DateOnly", "format": "yMMMd" } } },
   "since": "Since {when}",
-  "@since": { "placeholders": { "when": { "type": "DateTime", "format": "yMMMEd+Hm" } } }
+  "@since": { "placeholders": { "when": { "type": "DateTime", "format": "yMMMEd+Hm" } } },
+  "pageOf": "Page {page} of {count}",
+  "@pageOf": { "placeholders": { "page": { "type": "Element" }, "count": { "type": "int" } } }
 }
