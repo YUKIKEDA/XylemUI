@@ -103,7 +103,6 @@ public static partial class Fluent
             _field = FieldContext.Current.Use();
             _last = twoFields ? 1 : 0;
             CalendarDatePickerOptions given = options ?? new CalendarDatePickerOptions();
-            Func<Element, Element>? field = given.Field;
             Func<Element, Element>? panel = given.Panel;
             Options = given with
             {
@@ -111,11 +110,6 @@ public static partial class Fluent
                 ButtonContent = Icon,
                 Invalid = (_startInvalid, _endInvalid),
                 CalendarLook = Calendar,
-                Field = row =>
-                {
-                    Element fields = Fields(row, twoFields);
-                    return field?.Invoke(fields) ?? fields;
-                },
                 Panel = calendar =>
                 {
                     Element surface = Surface(calendar);
@@ -147,6 +141,13 @@ public static partial class Fluent
                 // The hand over the picker and its text, as P's root and its input (P lines 15 to 21).
                 _ = frame.Cursor(CursorKind.Hand);
                 _ = input.Cursor(CursorKind.Hand);
+
+                // A range's end field spacingHorizontalS after the start's, as Flutter's two fields of a range are 8 apart
+                // (date_picker.dart line 3472 at 3.47.8), and as the segmented range field's end box.
+                if (index == 1)
+                {
+                    _ = Effect.Create(() => _ = frame.Margin(_theme.Get().Spacing.SpacingHorizontalS, 0, 0, 0));
+                }
             };
         }
 
@@ -162,18 +163,6 @@ public static partial class Fluent
                     _ => 20,
                 }
             );
-
-        // The two fields of a range apart by spacingHorizontalS, as Flutter's two fields of a range are 8 apart (date_picker.dart line
-        // 3472 at 3.47.8).
-        private Element Fields(Element row, bool twoFields)
-        {
-            if (twoFields)
-            {
-                _ = Effect.Create(() => _ = row.Gap(_theme.Get().Spacing.SpacingHorizontalS));
-            }
-
-            return row;
-        }
 
         // The calendar of the popup: Fluent's calendar's cells, in the popup's surface.
         private (CalendarOptions? Options, Action<Element, CalendarPart> Part) Calendar(CalendarOptions? options)
