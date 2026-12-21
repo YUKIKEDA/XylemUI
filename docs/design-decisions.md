@@ -1687,6 +1687,10 @@ Rejected（設計の PR #1505 の提案 1〜13。2026-12-21 にオーナーが�
   - Alt と段をまたぐ矢印で、WinUI と同じく番号を 1 つだけ動かす（`ListViewBaseItem_Partial.cpp` 2095〜2129 行目。Alt+上と上で動く先が違う。提案 11）
   - GridView の設定を `GridViewOptions` として別に作る（選択・開く動作・並べ替え・囲みの見た目が ListBox と同じで、record が 2 つになる。提案 10）
 
+Rejected（段のキャッシュの作り、実装の PR #1510。2026-12-21 にオーナーが区間の B+ 木に決定）:
+  - 区間を Fenwick の配列に置く（番号と位置の行き来は O(log g) だが、見出しの差し入れと取り除きのたびに配列を作り直すので O(g) になり、見出しが多いと大きな配列が LOH に入る）
+  - `LengthTree` の作りを写した、区間のための別の B+ 木を書く（同じ木の作りが 2 つになる。要約を型の引数にした共通の木 `SummedTree` を、`LengthTree` と区間の木の両方が使う）
+
 Rejected（GridView）:
   - 役を Grid と GridCell にする（GTK の形、`gtkgridview.c` 1224 行目。同梱の AccessKit では UIA の DataGrid になって Grid のパターンが無く、選択も空になる。段の中の数が幅で変わるので、行と列の番号には意味が無い。G1）
   - 段の端で止まる（APG の格子の形。確かめていない。WinUI・GTK・Avalonia は次の段へ進む。G2）
@@ -2260,6 +2264,9 @@ Rejected:
   - CommandBar の「その他」のメニューの幅を WinUI の 160〜480 にする（microsoft-ui-xaml `3f2cbed9` の `controls/dev/CommonStyles/CommandBar_themeresources.xaml` 5・7 行目。タッチの最小 240 と高さの上限 198 も付く）（Theme.Fluent の写す元は Fluent v9 で、ほかのメニューの面（138〜300）と幅がそろわなくなる。行 B8 の実装の 3 つ目の問い A。2026-12-19 にオーナーが推奨の a（Fluent v9 の 138〜300）を選んだ。記録は https://github.com/YUKIKEDA/XylemUI/issues/1324#issuecomment-7847659965 ）
   - どの項目を隠したかを、`OverflowState` に「何番目の子を隠したか」を読む口（`IsHidden(int)`）を足して読む（隠す数が変わらないまま隠す子が入れ替わると、`HiddenCount` が変わらず知らせが来ない。知らせるには版の番号が別に要る。採った子ごとの `IReadOnlySignal<bool>` は、WinUI の `ICommandBarElement.IsInOverflow`（`dxaml/xcp/dxaml/idl/winrt/controls/microsoft.ui.xaml.controls.controls2.idl` 633 行目）と Fluent v9 の `useIsOverflowItemVisible` と同じ形である。採った形の欠点は、子ごとに状態の型を 1 つ作ることである。同じ問い B-1）
   - 優先の値をシグナルで受ける（値を変える用途が WinUI の `DynamicOverflowOrder`（同 634 行目）にも Fluent v9 の `priority` にも無く、layout が読む印へ写す Effect が項目ごとに要る。同じ問い B-2）
+  - 優先の値が同じ項目を、WinUI の形でまとめて隠す（microsoft-ui-xaml `3f2cbed9` の `dxaml/xcp/dxaml/lib/CommandBar_Partial.cpp` 2984〜3026 行目は、同じ値の項目を、収まった後も同じループで移し続ける。Learn の `AppBarButton.DynamicOverflowOrder` のページも「Elements with the same value move in and out of the overflow area at the same time.」と書く）（1 つずつ隠せば収まる幅でも、組の全部が隠れる。Fluent v9 `1f59fc2` の `packages/react-components/priority-overflow/src/overflowManager.ts` 93〜96 行目と Avalonia 12.1.4 の `src/Avalonia.Controls/CommandBar/CommandBar.cs` 719〜721 行目は、端から 1 つずつ隠す。採った形の欠点は、同じ値の組がいっしょに出入りすると書けないことである。B8 の残り 1 の問い 2。2026-12-21 にオーナーがセッションで推奨を選んだ。記録は https://github.com/YUKIKEDA/XylemUI/issues/1324#issuecomment-7905026486 ）
+  - 区切り（`CommandBarSeparator`）にも優先の値を効かせる（WinUI の `AppBarSeparator` は値を持ち（Learn の例は `appBarSeparator1.DynamicOverflowOrder = 2`）、動かす項目の前後の区切りも一緒に移す（`CommandBar_Partial.cpp` 3007〜3017 行目））（区切りを出すかが、両隣の項目と自分の値の 2 つの規則で決まる。Avalonia の `TrimOrphanedSeparatorsFromVisibleCommands`（`CommandBar.cs` 884 行目から）と Fluent v9 の divider（`overflowManager.ts` 139〜158 行目）は、両隣の項目だけで決める。採った形では、`CommandBarSeparator` が受け継ぐ `OverflowPriority` が効かず、そのことを XML doc に書く。同じ問い 3）
+  - 区切りに付けた `OverflowKeep` を効かせ、区切りを「隠さない」項目として扱う（行 B8 の実装の 3 つ目までの layout がそうしていた。`LayoutEngine.FlexOverflow.cs` の `DecideByPriority` は、区切りの印より先に「隠さない」の印を見ていた）（両隣の項目が隠れても区切りだけが残り、区切りが項目の幅を取る。問い 3 で決めた「両隣に見えている項目がある時だけ見せる」と食い違う。採った形の欠点は、区切りをいつも見せる書き方が無いことである。2026-12-21 にオーナーがセッションで推奨の「区切りでは効かせない」を選んだ。記録は https://github.com/YUKIKEDA/XylemUI/issues/1324#issuecomment-7906157425 ）
 
 Known inconsistency（PR #1327 のレビューの B4、2026-12-13）:
   CommandBar の帯の左右（問い 3）は端で回り、行 B5 の BreadcrumbBar の左右と NavigationView の左の形の上下は端で回らない（上の「Known inconsistency（PR #1262 のレビュー）」）。CommandBar は役 Toolbar で、同じ役の行 B1 の SegmentedButton と Fluent v9 の Toolbar に合わせた。問い 3 を聞いた時、推奨は行 B5 の前例を引いていなかった。b（WinUI に合わせて止める）を採れば行 B5 と同じになるが、同じ役 Toolbar の SegmentedButton と食い違う。CommandBarFlyout の左右は WinUI と同じく端で止め、上下は回す（提案。WinUI の `CommandBarFlyout/CommandBarFlyoutCommandBar.cpp` 1215〜1219 行目）。
@@ -3283,6 +3290,10 @@ Rejected:
   - 取り込みの道具が、Flutter の地域・文字体系のファイルを全文のまま写す（XylemUI の生成器はファイルにある鍵をすべて上書きするので、地域ごとに言語と同じ文の上書きが実行ファイルに残り、ARB を読んでも違いが分からない。Flutter の生成器は言語のクラスと違う値だけを上書きする。`MaterialLocalizationEnAu` は 26 個。決定（[Issue #1058 の実装の 2 つ目の問い 1〜3](https://github.com/YUKIKEDA/XylemUI/issues/1058#issuecomment-7438628511)）の問い 1）
   - 地域・文字体系のファイルの `@@x-xylem-untranslated` に、そのファイルに無い鍵をすべて挙げる（言語のファイルが訳した鍵まで英語に落ちると挙がり、`UntranslatedFor` が事実と食い違う。同じ決定の問い 2）
   - `zh_HK`・`zh_TW` だけを Flutter のファイル名どおりに写す（`zh-Hant` と `zh-MO` が、束を探す順で `zh` の簡体字に落ちる。Flutter は `localizations_utils.dart` 138〜185 行目で、最初の Hant の地域から `zh_Hant` を補う。同じ決定の問い 3）
+  - 未翻訳の一覧を、ビルドやテストの時だけ en との差で求め、生成したコードに入れない（`UntranslatedFor` は実行時に一覧を返すので、リフレクションを使わずに作るには生成したコードに要る。Issue #1518）
+  - `.gitattributes` のマージドライバーで一覧の衝突を解く（ドライバーはクローンごとに `git config` が要り、GitHub の PR のマージの判定と CI のマージでは動かない。`merge=union` は 1 行の JSON の配列を壊す。Issue #1518）
+  - 一覧を 1 鍵 1 行にして並べる（鍵は雛形の末尾に足されるので、末尾の行どうしで衝突が残る。Issue #1518）
+  - ビルドのたびに取り込みの道具を回し、一覧を `obj` に書く（生成器がすでに雛形と全訳を読んでいるのに、別のプロセスと MSBuild のターゲットが増える。Issue #1518）
 
 ---
 

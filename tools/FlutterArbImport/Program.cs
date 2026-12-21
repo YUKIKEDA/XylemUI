@@ -1,8 +1,8 @@
 // Writes the ARB files of the primitives' translations from Flutter's (design §4.11, "取り込みの道具"): reads the ARB files of
 // material, widgets, and cupertino of Flutter's flutter_localizations at the commit flutter-l10n.lock names, and writes, for each
 // locale, the keys that src/XylemUI.Primitives/l10n/primitives_en.arb marks with x-xylem-flutter into
-// src/XylemUI.Primitives.Translations/l10n/primitives_<locale>.arb, with @@x-xylem-untranslated; the keys written by hand stay as they
-// are. Copies Flutter's LICENSE to src/XylemUI.Primitives.Translations/LICENSE-Flutter.txt.
+// src/XylemUI.Primitives.Translations/l10n/primitives_<locale>.arb, in the order of the keys' names; the keys written by hand stay as
+// they are. The files list no untranslated keys, which the generator finds from them. Copies Flutter's LICENSE to src/XylemUI.Primitives.Translations/LICENSE-Flutter.txt.
 //
 //   dotnet run --project tools/FlutterArbImport -c Release
 //

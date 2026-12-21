@@ -36,4 +36,14 @@ public sealed class MessageTranslationsAttribute(Type dictionary) : Attribute
     /// <c>../MyLibrary/l10n</c>. It is needed.
     /// </summary>
     public string? TemplateDirectory { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether every message a locale's file does not have is meant to fall back (design §4.11,
+    /// "未翻訳の一覧を求める"): the generator then finds the keys <c>UntranslatedFor</c> gives from the files, as Flutter's gen-l10n
+    /// finds its untranslated messages, and reports none of them as untranslated. The keys are the template's that the file does not
+    /// have and, for a region or a script, that the file of its language does not have either; a locale of the template's language
+    /// has none. A file that still lists keys in <c>@@x-xylem-untranslated</c> is warned of (XYLEM032). The default is
+    /// <see langword="false"/>: the files list the keys they mean to leave in the template's text.
+    /// </summary>
+    public bool MissingKeysAreUntranslated { get; set; }
 }

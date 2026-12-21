@@ -36,3 +36,4 @@ XYLEM028 | XylemUI | Error | The attribute of the translations of a message dict
 XYLEM029 | XylemUI | Error | A locale an app declares is not a well-formed tag
 XYLEM030 | XylemUI | Error | Two assemblies give a message dictionary one locale
 XYLEM031 | XylemUI | Error | An element placeholder is not written once at a message's top level
+XYLEM032 | XylemUI | Warning | A translation lists untranslated keys that are found from the files

@@ -297,6 +297,10 @@
 //                              animated; with --static, PresentMon can count fewer presents than the keys shown
 //   fluent-status [--reverse]  1,000 buttons with nothing, an indeterminate Fluent ring, bar, or skeleton: the steady frame's time,
 //                              bytes, and list builds (row B6's sixth PR, FluentStatusCost.cs)
+//   tilegrid                   no window: a grid of 10,000 tiles, 4 a line or counted from their least length: scrolls inside
+//                              the rows made and down, a resize that changes the count in a line, and a far ScrollToIndex, timed
+//                              by stage, with their bytes; and the line cache of 1,000,000 tiles, with and without headers (row
+//                              P02e2, TileGridCost.cs); --min-first runs the counted form first
 using System.Globalization;
 using XylemUI.E2E;
 
@@ -535,6 +539,7 @@ return SceneErrors.Finish(
         "app-startup" => AppStartup.Run(args),
         "input-latency" => InputLatency.Run(args),
         "fluent-status" => FluentStatusCost.Run(reverse: args.Contains("--reverse")),
+        "tilegrid" => TileGridCost.Run(minFirst: args.Contains("--min-first")),
         _ => Unknown(scenario),
     }
 );

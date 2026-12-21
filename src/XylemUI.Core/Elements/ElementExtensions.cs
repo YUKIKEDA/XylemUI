@@ -268,6 +268,8 @@ public static partial class ElementExtensions
     /// <param name="gap">The gap, finite and at or above 0.</param>
     /// <returns>The same node, for the next call of the chain.</returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="gap"/> is negative or not a finite number.</exception>
+    /// <exception cref="ArgumentException">The node is a virtualized list that lays its items out as tiles: the tiles take their
+    /// spaces from <see cref="TileLayout"/>.</exception>
     /// <exception cref="InvalidOperationException">The node is not a column, a row, a grid, or a virtualized list.</exception>
     [UiThreadOnly]
     public static Element Gap(this Element element, float gap)
@@ -1798,7 +1800,12 @@ public static partial class ElementExtensions
     /// <exception cref="ArgumentException">The box has children, a <c>For</c> fills it already, or it scrolls along no axis; or it
     /// scrolls along both and the options name no <see cref="VirtualOptions.Axis"/>, or the options name an axis it does not scroll
     /// along; or the options loop the rows (<see cref="VirtualOptions.Loop"/>) with a <see cref="VirtualOptions.StickyParent"/>
-    /// or an <see cref="VirtualOptions.AccessibleParent"/>.</exception>
+    /// or an <see cref="VirtualOptions.AccessibleParent"/>; or the options lay the items out as tiles (<see cref="VirtualOptions.Tiles"/>)
+    /// with <see cref="VirtualOptions.Loop"/>, <see cref="VirtualOptions.FixedExtent"/>, <see cref="VirtualOptions.FillsViewport"/>, or
+    /// <see cref="VirtualOptions.ViewportRows"/>, with a gap on the box, or with a state that has <see cref="VirtualColumns"/>; or the
+    /// tiles set both or neither of <see cref="TileLayout.Columns"/> and <see cref="TileLayout.MinTileExtent"/>, both or neither of
+    /// <see cref="TileLayout.TileExtent"/> and <see cref="TileLayout.AspectRatio"/>, or <see cref="TileLayout.Columns"/> with
+    /// <see cref="TileStretch.None"/>.</exception>
     /// <exception cref="InvalidOperationException">There is no current scope. A change of the items that gives a key twice is reported
     /// to <see cref="ErrorReporting"/> with this type, and the list keeps the items before it.</exception>
     [UiThreadOnly]
@@ -1851,7 +1858,12 @@ public static partial class ElementExtensions
     /// <exception cref="ArgumentException">The box has children, a <c>For</c> fills it already, or it scrolls along no axis; or it
     /// scrolls along both and the options name no <see cref="VirtualOptions.Axis"/>, or the options name an axis it does not scroll
     /// along; or the options loop the rows (<see cref="VirtualOptions.Loop"/>) with a <see cref="VirtualOptions.StickyParent"/>
-    /// or an <see cref="VirtualOptions.AccessibleParent"/>.</exception>
+    /// or an <see cref="VirtualOptions.AccessibleParent"/>; or the options lay the items out as tiles (<see cref="VirtualOptions.Tiles"/>)
+    /// with <see cref="VirtualOptions.Loop"/>, <see cref="VirtualOptions.FixedExtent"/>, <see cref="VirtualOptions.FillsViewport"/>, or
+    /// <see cref="VirtualOptions.ViewportRows"/>, with a gap on the box, or with a state that has <see cref="VirtualColumns"/>; or the
+    /// tiles set both or neither of <see cref="TileLayout.Columns"/> and <see cref="TileLayout.MinTileExtent"/>, both or neither of
+    /// <see cref="TileLayout.TileExtent"/> and <see cref="TileLayout.AspectRatio"/>, or <see cref="TileLayout.Columns"/> with
+    /// <see cref="TileStretch.None"/>.</exception>
     /// <exception cref="InvalidOperationException">There is no current scope.</exception>
     [UiThreadOnly]
     public static Element VirtualFor<T, TKey>(
@@ -1959,14 +1971,32 @@ public static partial class ElementExtensions
             throw new ArgumentException("A virtualized list whose rows loop has no StickyParent or AccessibleParent.", nameof(options));
         }
 
-        StartFor(container, items, key);
         LengthPercentage gap = style.Algorithm switch
         {
             LayoutAlgorithm.Flex flex => alongX ? flex.Props.ColumnGap : flex.Props.RowGap,
             LayoutAlgorithm.Virtual list => list.Props.Gap,
             _ => default,
         };
-        tree.SetStyle(container.Node, style with { Algorithm = new LayoutAlgorithm.Virtual(new VirtualProps { Horizontal = alongX, Gap = gap }) });
+        if (options.Tiles is { } tiles)
+        {
+            CheckTiles(options, tiles, gap, state);
+        }
+
+        StartFor(container, items, key);
+        tree.SetStyle(
+            container.Node,
+            style with
+            {
+                Algorithm = new LayoutAlgorithm.Virtual(
+                    new VirtualProps
+                    {
+                        Horizontal = alongX,
+                        Gap = gap,
+                        Tiles = options.Tiles is not null,
+                    }
+                ),
+            }
+        );
         state ??= new VirtualListState(tree.ScrollStateFor(container.Node));
         if (state.Scroll.Tree != tree || state.Scroll.Node != container.Node)
         {
@@ -1976,6 +2006,47 @@ public static partial class ElementExtensions
         state.SetCacheExtent(options.CacheExtent);
         horizontal = alongX;
         return tree;
+    }
+
+    // The combinations a grid of tiles does not take (design §3.4, "タイルの格子", PR #1505's proposal 3): each length and space has one
+    // source.
+    private static void CheckTiles(VirtualOptions options, TileLayout tiles, LengthPercentage gap, VirtualListState? state)
+    {
+        if (options.Loop || options.FixedExtent is not null || options.FillsViewport || options.ViewportRows > 0)
+        {
+            throw new ArgumentException("A grid of tiles takes no Loop, FixedExtent, FillsViewport, or ViewportRows.", nameof(options));
+        }
+
+        if (tiles.Columns is null == tiles.MinTileExtent is null)
+        {
+            throw new ArgumentException("A grid of tiles takes exactly one of TileLayout.Columns and MinTileExtent.", nameof(options));
+        }
+
+        if (tiles.TileExtent is null == tiles.AspectRatio is null)
+        {
+            throw new ArgumentException("A grid of tiles takes exactly one of TileLayout.TileExtent and AspectRatio.", nameof(options));
+        }
+
+        if (tiles.Columns is not null && tiles.Stretch == TileStretch.None)
+        {
+            throw new ArgumentException(
+                "A grid of tiles with TileLayout.Columns stretches its tiles: TileStretch.None keeps MinTileExtent, which it has not.",
+                nameof(options)
+            );
+        }
+
+        if (gap.Value != 0)
+        {
+            throw new ArgumentException(
+                "The box of a grid of tiles takes no gap: TileLayout.MainSpacing and CrossSpacing give its spaces.",
+                nameof(options)
+            );
+        }
+
+        if (state is { HasColumns: true })
+        {
+            throw new ArgumentException("The rows of a grid of tiles take no VirtualColumns.", nameof(state));
+        }
     }
 
     /// <summary>

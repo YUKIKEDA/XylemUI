@@ -1188,6 +1188,42 @@ public sealed class OverflowTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// A separator's keep mark has no effect: a kept separator between two hidden items is hidden, and takes no room (design §13.1,
+    /// "The menu and toolbar group", "CommandBar": a separator shows only when an item shown is on each side).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A window 300 wide; a row hiding from the end of 5 items of 50 and a button of 30, item 2 a separator kept by a signal that
+    ///   is true.
+    ///
+    /// Steps:
+    /// - Mount it; make the window 80 wide.
+    ///
+    /// Expected:
+    /// - At 300 nothing is hidden. At 80 only item 0 fits beside the button: items 1, 3, and 4 are hidden, and so is the separator
+    ///   between items 1 and 3; the count is 3. Were the keep mark read, the separator would take the room of item 0 and show alone.
+    /// </remarks>
+    [Fact]
+    public void Separator_KeepHasNoEffect() =>
+        ui.Invoke(() =>
+        {
+            using var scene = new Scene(300);
+            var state = new OverflowState();
+            Element[] items = scene.MountRow(state, OverflowFrom.End, out _, wrap: (tree, row, made) =>
+            {
+                _ = made[2].OverflowKeep(Signal.Create(true));
+                return row;
+            });
+            scene.Tree.SetOverflowSeparator(items[2].Node);
+            scene.Frames.RunFrame();
+            Assert.Empty(Hidden(scene, items, hidden: true));
+
+            scene.ResizeTo(80);
+            Assert.Equal([1, 2, 3, 4], Hidden(scene, items, hidden: true));
+            Assert.Equal(3, state.HiddenCountValue);
+        });
+
+    /// <summary>
     /// An item's state says whether the layout hid it: written after the layout that hid or showed it, when it is attached, and
     /// after the item leaves the box (design §13.1, "The menu and toolbar group", "CommandBar").
     /// </summary>

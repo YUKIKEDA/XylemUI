@@ -50,6 +50,14 @@ public sealed record VirtualOptions
     public ScrollAxis? Axis { get; init; }
 
     /// <summary>
+    /// Gets how the items are laid out as a grid of tiles of one size (design §3.4, "タイルの格子"), or <see langword="null"/>, the
+    /// default, for a list of rows. A grid takes neither <see cref="Loop"/> nor <see cref="FixedExtent"/>, its box no gap
+    /// (<see cref="ElementExtensions.Gap"/>; <see cref="TileLayout"/> gives the spaces), and its rows no columns
+    /// (<see cref="VirtualColumns"/>). The indices of the list's state stay the items'.
+    /// </summary>
+    public TileLayout? Tiles { get; init; }
+
+    /// <summary>
     /// Gets or initializes the number of rows the box's length along the axis holds once the rows' length is known; 0, the default,
     /// leaves the box's length to its style. A list with it is made as one that loops is, with its rows made once and of one length,
     /// also when it does not loop: it then has half that many rows of room before its first row and after its last, so that either
@@ -298,6 +306,12 @@ public sealed class VirtualListState
     internal IVirtualHost? Host { get; set; }
 
     /// <summary>
+    /// Gets or sets a value indicating whether columns follow the state (<see cref="VirtualColumns"/>), which a grid of tiles does not
+    /// take.
+    /// </summary>
+    internal bool HasColumns { get; set; }
+
+    /// <summary>
     /// Gets the length before and after the viewport whose rows the list makes (<see cref="VirtualOptions.CacheExtent"/>), which
     /// the columns of its rows use across (<see cref="VirtualColumns"/>). A signal, so that columns made before the list is bound
     /// find their range again when the list writes its own.
@@ -315,6 +329,11 @@ public sealed class VirtualListState
             _cacheExtent.Set(length);
         }
     }
+
+    /// <summary>
+    /// Gets the rows that show, without tracking the signal.
+    /// </summary>
+    internal IndexRange ShownRange => _visibleRange.Peek();
 
     /// <summary>
     /// Writes the rows that show, when they changed.

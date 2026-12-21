@@ -172,7 +172,13 @@ internal abstract record LayoutAlgorithm
         }
 
         /// <inheritdoc/>
-        internal override LayoutAlgorithm WithGap(LengthPercentage gap) => new Virtual(Props with { Gap = gap });
+        internal override LayoutAlgorithm WithGap(LengthPercentage gap) =>
+            Props.Tiles
+                ? throw new ArgumentException(
+                    "The box of a grid of tiles takes no gap: TileLayout.MainSpacing and CrossSpacing give its spaces.",
+                    nameof(gap)
+                )
+                : new Virtual(Props with { Gap = gap });
     }
 
     /// <summary>
@@ -423,4 +429,10 @@ internal readonly record struct VirtualProps
     /// Gets the gap between two rows.
     /// </summary>
     public LengthPercentage Gap { get; init; }
+
+    /// <summary>
+    /// Gets a value indicating whether the list lays its items out as tiles (<see cref="VirtualOptions.Tiles"/>), whose box takes no
+    /// gap.
+    /// </summary>
+    public bool Tiles { get; init; }
 }

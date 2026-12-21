@@ -169,6 +169,9 @@ internal sealed class LoopBlock : IVirtualHost
     }
 
     /// <inheritdoc/>
+    public TileLines? Tiles => null;
+
+    /// <inheritdoc/>
     public void BeginLayout(float gap, float start, float end, float content)
     {
         _gap = gap;

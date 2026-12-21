@@ -84,6 +84,12 @@ internal sealed class Bundle(LocaleTag locale, ArbFile file, Location localeLoca
     public int Entry { get; set; } = -1;
 
     /// <summary>
+    /// Gets or sets the keys the generator found the locale leaves in the template's text, for translations declared with
+    /// <c>MissingKeysAreUntranslated</c>; <see langword="null"/> when the file's <c>@@x-xylem-untranslated</c> gives them.
+    /// </summary>
+    public List<string>? FoundUntranslated { get; set; }
+
+    /// <summary>
     /// Gets the messages the file translates: each key and the parts of its text.
     /// </summary>
     public Dictionary<string, List<MessagePart>> Translations { get; } = new(StringComparer.Ordinal);
@@ -101,6 +107,13 @@ internal sealed class Bundle(LocaleTag locale, ArbFile file, Location localeLoca
     /// <param name="placeholder">The placeholder's name.</param>
     /// <returns>The key.</returns>
     public static string FormatKey(string message, string placeholder) => message + "\n" + placeholder;
+
+    /// <summary>
+    /// Returns whether the file translates a message of the template: whether its locale's class writes the message.
+    /// </summary>
+    /// <param name="key">The message's key.</param>
+    /// <returns>Whether the file has the message.</returns>
+    public bool Translates(string key) => Translations.ContainsKey(key);
 }
 
 /// <summary>
