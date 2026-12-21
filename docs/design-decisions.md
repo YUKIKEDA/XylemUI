@@ -2022,6 +2022,15 @@ Reason:
 Rejected:
   - 週の行に名前（週の番号や「n 週目」）を付けて Row のまま出す（比べ先に例が無く、週を移るたびに日の前に行の名前が読まれる。同じ決定の案 (b)）
 
+Decision（PR #1544 の直し方。オーナーが推奨の案 A を選んだ。https://github.com/YUKIKEDA/XylemUI/pull/1544#issuecomment-7912458058 ）:
+  区切られた欄の区切りの間の文字は、葉に置く時だけ空白（U+0020）を U+00A0 に替える。Core の §4.1「折り返し」（行末の空白は幅に入れずぶら下げる）は変えない（設計書 §13.1「区切られた欄」の「形」）。
+
+Reason:
+  区切りの間の文字はそれぞれ 1 つの葉なので、終わりの空白はその葉の行末になり、幅に入らなかった（en の `, ` が `,` に、fr の日付と時刻の間の空白だけの葉が幅 0 に。Issue #1538）。U+00A0 は UAX #14 の GL で、ぶら下がらない。
+
+Rejected:
+  - 案 B: Core で、1 行の葉の行末の空白を幅に数える（Avalonia 12 の `TextBlock.MeasureOverride` が `WidthIncludingTrailingWhitespace` を返すのと同じ形、`src/Avalonia.Controls/TextBlock.cs` 855 行目）（§4.1 を変えることになり、ほかのすべての文字の葉の幅にも影響する。同じ決定）
+
 ---
 
 ## ダイアログとフライアウト（行 B7）
