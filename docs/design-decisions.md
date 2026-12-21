@@ -2517,7 +2517,7 @@ Rejected:
 
 ## ポップアップが置かれた辺を読む口（行 B6）
 
-Decision（Issue #1522、2026-12-21 にオーナーが 4 問とも推奨のとおりに決定）:
+Decision（Issue #1522、2026-12-21 にオーナーが 4 問とも推奨のとおりに決定。名前と細部は、設計の PR #1523 の提案 1〜6 を同じ日にオーナーが決定。https://github.com/YUKIKEDA/XylemUI/pull/1523#issuecomment-7910427009 ）:
   ポップアップの中身は、中身を作っている間に `PopupPlacedSide.Read()` でハンドルを取り、`Draw` の関数で `Side`（`PopupSide`）と `AnchorAt` を読む。値は置き場所を求める時に書き、同じフレームの表示リストに入る。角と角の置き方と、どちらの軸でも外にない置き方は `None` にする。
 
 Reason:
