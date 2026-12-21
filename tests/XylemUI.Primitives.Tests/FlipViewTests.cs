@@ -7,9 +7,9 @@ using static XylemUI.Primitives.Primitive;
 namespace XylemUI.Primitives.Tests;
 
 // The flip view (row B4, implementation PR 10, design §13.1, "FlipView") over a headless window of 800 × 600: the pages and the roles,
-// the keys, the key the app writes, a key that is gone and items that go with it (from a list or a list signal), a swipe and a wheel, the buttons and when they show, a change of the box's
-// width, typing, and the frames of a drag. The items are p0 to p9, each page a box with no text; the flip view is 300 × 200 between
-// two focusable boxes of 50 × 20, and its buttons are boxes of 20 × 20.
+// the keys, the key the app writes, a key that is gone and items that go with it (from a list or a list signal), a swipe and a wheel,
+// the buttons and when they show, a change of the box's width, typing, and the frames of a drag. The items are p0 to p9, each page a box
+// with no text; the flip view is 300 × 200 between two focusable boxes of 50 × 20, and its buttons are boxes of 20 × 20.
 public sealed class FlipViewTests
 {
     /// <summary>
