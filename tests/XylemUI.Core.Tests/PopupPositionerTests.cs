@@ -109,4 +109,74 @@ public sealed class PopupPositionerTests
         Assert.Equal(new Rect(0, 0, 800, 600), cut);
         Assert.Equal(new Rect(-200, -100, 1_000, 700), slid);
     }
+
+    /// <summary>
+    /// The side of a popup outside its anchor on one axis is the side that faces the anchor, after a flip too, and the anchor's
+    /// center along it is measured from the start of the popup's rectangle, unclamped (design §7.3, "The side it was placed on").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An anchor of 100 × 30 at (100, 100); the popup 200 × 100 in the 800 × 600 window.
+    ///
+    /// Steps:
+    /// - Place below, above (anchor top, gravity up), to the right (a submenu's), and to the left (anchor left, gravity left), and
+    ///   read the side of each; place below an anchor at (0, 560), which flips above; place below an anchor at (750, 100), which
+    ///   slides left.
+    ///
+    /// Expected:
+    /// - Below, Top at 50; above, Bottom at 50; to the right, Left at 15 (the anchor's vertical center 115, less the popup's top
+    ///   100); to the left, Right at 15. The flipped one is Bottom at 50; the slid one is Top at 200 (the center 800, less 600).
+    /// </remarks>
+    [Fact]
+    public void SideOf_OutsideOnOneAxis_IsTheSideThatFacesTheAnchor()
+    {
+        var anchor = new Rect(100, 100, 100, 30);
+        var above = new PopupPlacement(PopupAnchor.TopLeft, PopupAnchor.TopRight);
+        var left = new PopupPlacement(PopupAnchor.TopLeft, PopupAnchor.BottomLeft);
+
+        Assert.Equal((PopupSide.Top, 50f), Side(PopupPlacement.Below, anchor));
+        Assert.Equal((PopupSide.Bottom, 50f), Side(above, anchor));
+        Assert.Equal((PopupSide.Left, 15f), Side(PopupPlacement.Right, anchor));
+        Assert.Equal((PopupSide.Right, 15f), Side(left, new Rect(300, 100, 100, 30)));
+        Assert.Equal((PopupSide.Bottom, 50f), Side(PopupPlacement.Below, new Rect(0, 560, 100, 30)));
+        Assert.Equal((PopupSide.Top, 200f), Side(PopupPlacement.Below, new Rect(750, 100, 100, 30)));
+    }
+
+    /// <summary>
+    /// A popup with no one side toward its anchor has none: corner to corner, centered on it, at a corner inside it, filling the
+    /// window, and slid over it (design §7.3, "The side it was placed on"; Issue #1522's question 3).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The popup 200 × 100 in the 800 × 600 window.
+    ///
+    /// Steps:
+    /// - Place at the point (300, 300) (corner to corner); centered on a 100 × 30 anchor at (100, 100); at the bottom right inside
+    ///   the window's rectangle growing up and to the left, as a teaching tip with no target; with Fill; and below a 100 × 590
+    ///   anchor at (750, 5), which leaves room neither below nor above and slides over it.
+    ///
+    /// Expected:
+    /// - None for each, with the anchor's place 0.
+    /// </remarks>
+    [Fact]
+    public void SideOf_NoOneSideTowardTheAnchor_IsNone()
+    {
+        PopupPlacement point = PopupPlacement.AtPoint(new Vector2(300, 300));
+        var center = new PopupPlacement(PopupAnchor.Center, PopupAnchor.Center);
+        var inside = new PopupPlacement(PopupAnchor.BottomRight, PopupAnchor.TopLeft);
+
+        Assert.Equal((PopupSide.None, 0f), Side(point, point.AnchorRect!.Value));
+        Assert.Equal((PopupSide.None, 0f), Side(center, new Rect(100, 100, 100, 30)));
+        Assert.Equal((PopupSide.None, 0f), Side(inside, Window));
+        Assert.Equal((PopupSide.None, 0f), Side(PopupPlacement.Fill, Window));
+        Assert.Equal((PopupSide.None, 0f), Side(PopupPlacement.Below, new Rect(750, 5, 100, 590)));
+    }
+
+    // Places the popup against the anchor and returns the side and the anchor's place along it.
+    private static (PopupSide Side, float AnchorAt) Side(in PopupPlacement placement, Rect anchor)
+    {
+        Rect placed = PopupPositioner.Place(placement, anchor, Popup, Window, out bool flippedX, out bool flippedY);
+        PopupSide side = PopupPositioner.SideOf(placement, anchor, placed, flippedX, flippedY, out float anchorAt);
+        return (side, anchorAt);
+    }
 }
