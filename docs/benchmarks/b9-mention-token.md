@@ -99,6 +99,25 @@ pwsh -NoProfile -File benchmarks/XylemUI.E2E/scene-runs.ps1 -Exe <dir>\XylemUI.E
 - `token_add` の 27,448 B: 配送が 14,680 B で、チップの要素・ノード・名前の Effect・押下の関数と、11 個の値の新しいリストである。layout が 12,768 B で、新しいチップの 2 つの文字の葉（「kiwi」と「✕」）を初めて整形する分である。描く段は 0 B だった。layout の 202.1 µs は、新しいチップの最初の layout と、上の追い出しで 10 個のチップを測り直す分である。
 - `token_remove` の 160 B: どれも配送の段で、キーの Down を処理する `WindowInput.Handle` のバッチの中が 136 B、バッチを閉じるときに走る Effect が 24 B だった。136 B はチップの `Remove` の動作が作る 10 個の値の新しいリスト（`List<T>` の 32 B と、10 個の参照の配列 104 B）である。24 B は、`For` が消えたチップの行の `Scope` を破棄するときに走る後始末の中にある。チップは `On(FocusEventKind.FocusIn, ...)` でフォーカスの処理を 1 つ足していて、その後始末の `UiTree.RemoveFocusHandler` が `NodeInput.Removed` を呼ぶ。`Removed` は要素を 1 つ減らした配列を毎回 `new T[entries.Length - 1]` で作るので、ただ 1 つの処理を外すと長さ 0 の `FocusHandlerEntry[]` ができる。これが 64 ビットの配列の頭（オブジェクトの頭と型の 16 B と長さの 8 B）の 24 B である。`For` の差分の計算そのものは 0 B だった。確かめ方は、JIT の Release で `Handle` のバッチの中と `ExitBatch`、`For` の差分と行の破棄、`Scope` の後始末 1 つずつの前後に `GC.GetAllocatedBytesForCurrentThread` の差を数える行を一時的に足し、後始末の関数の型と名前を書き出したことである（数える行は外した）。
 
+
+## チップの位置を付けた後
+
+PR #1499 のオーナーの決定（[コメント 7900676753](https://github.com/YUKIKEDA/XylemUI/pull/1499#issuecomment-7900676753)）で、チップに並びの中の位置（`PositionInSet`）を、並びにチップの数（`SizeOfSet`）を付けた。チップの Effect は自分の位置のシグナルも読み、並びの数は名前と別の Effect が値のリストの数から付ける。同じ再現の手順で、付けた後の枝を NativeAOT の Release で 3 回走らせた。
+
+| 形 | 割り当て（前） | 割り当て（後） | 計（後、µs） |
+| --- | ---: | ---: | ---: |
+| `token_none_type` | 136 B | 136 B | 21.5 |
+| `token_type` | 136 B | 136 B | 82.2 |
+| `token_add` | 27,448 B | 27,688 B | 256.8 |
+| `token_remove` | 160 B | 312 B | 71.1 |
+
+（µs は 3 回の最良。割り当ては 3 回とも同じバイト数だった）
+
+- 1 打（`token_type`・`token_none_type`）の割り当ては変わらない。値のリストも位置も変わらないので、どちらの Effect も走らない。
+- `token_remove` の +152 B は、並びの数が変わって作り直す `AccessibilityInfo` の 1 つである。この record の大きさは、同じ欄を埋めた record を JIT で 1 つ作って 152 B と数えた。この場面は最後のチップを消すので、ほかのチップの位置は変わらない。前のチップを消すと、後ろのチップの数だけ、位置を付け直す `AccessibilityInfo` が足される。
+- `token_add` の +240 B は、並びの数の `AccessibilityInfo` の 152 B と、新しいチップの位置のシグナルの読み手の配列 88 B（`ReactiveNode` が最初に作る 4 つの `ObserverEdge`、16 B ずつと配列の頭 24 B）である。前は位置のシグナルをどの Effect も読んでいなかった（消すボタンの押下は、押した時に読むだけで、追わない）。
+- 時間は、同じ発行で `plain_type` も 21.8 µs（前の表は 19.8 µs）だった。前の表との差は、走らせた時の機械の状態の差が大きく、位置の分だけを取り出せていない。
+
 ## 使わない欄が変わらないこと
 
 `TextField` は、編集と動きのたびに `TextEditing.Selection` を書き、変換中でない動きで `Moved` を呼ぶ。`CandidateList` は、`Opens` と `Query` が `null` かを 1 打に 1 回ずつ見る。どちらも、`@` の欄を使わない欄では値を書くか `null` を見るだけである。
