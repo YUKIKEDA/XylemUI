@@ -144,8 +144,8 @@ internal interface IVirtualHost : IVirtualizedFocusHost
     void ScrollToIndex(int index, ScrollAlign align);
 
     /// <summary>
-    /// Makes an item's row at once, scrolls to it, and focuses its first node in the order of Tab
-    /// (<see cref="VirtualListState.FocusIndex"/>).
+    /// Makes an item's row at once, scrolls to it, and focuses its own node, its first node in the order of Tab, or its first node
+    /// that takes the focus (<see cref="VirtualListState.FocusIndex"/>).
     /// </summary>
     /// <param name="index">The item's index.</param>
     /// <param name="align">Where the row goes.</param>

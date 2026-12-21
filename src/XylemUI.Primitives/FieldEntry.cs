@@ -56,6 +56,7 @@ internal sealed class FieldEntry
     internal Element Build(Element label, Func<Element> control)
     {
         _form = FormState.Key.Use();
+        _context.Label = label;
         Element made = FieldContext.Current.Provide(_context, control);
         _context.Built();
         if (made.IsNone)

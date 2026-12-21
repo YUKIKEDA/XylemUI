@@ -274,12 +274,14 @@ internal sealed class TextEditor(bool multiline)
     /// <param name="start">The start of the range replaced.</param>
     /// <param name="end">Its end.</param>
     /// <param name="text">The text, not empty.</param>
+    /// <param name="after">Plain text put after the range in the same edit; empty for none.</param>
     /// <param name="tag">The range's tag.</param>
     /// <param name="now">The time of the request.</param>
-    public void InsertAtomic(int start, int end, string text, object? tag, TimeSpan now)
+    public void InsertAtomic(int start, int end, string text, string after, object? tag, TimeSpan now)
     {
         _groupOpen = false;
-        _ = Apply(start, end, text, now, joins: false, format: false, [new AtomicRange(start, text.Length, tag)]);
+        string put = after.Length == 0 ? text : string.Concat(text, after);
+        _ = Apply(start, end, put, now, joins: false, format: false, [new AtomicRange(start, text.Length, tag)]);
         _groupOpen = false;
     }
 

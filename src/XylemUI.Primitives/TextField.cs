@@ -380,7 +380,7 @@ public static partial class Primitive
 
         // The app's InsertAtomic (design §13.1, "不可分の範囲の API"): an app's edit, which no candidate list opens on, in a group of
         // undo of its own.
-        private void InsertAtomic(TextSelection range, string value, object? tag)
+        private void InsertAtomic(TextSelection range, string value, string after, object? tag)
         {
             CommitComposition();
             if (range.Start < 0 || range.End > _editor.Text.Length)
@@ -391,7 +391,7 @@ public static partial class Primitive
             _appWrite = true;
             try
             {
-                _editor.InsertAtomic(range.Start, range.End, value, tag, Now());
+                _editor.InsertAtomic(range.Start, range.End, value, after, tag, Now());
                 _preferredX = null;
                 Changed(selectionOnly: false);
             }
@@ -741,10 +741,15 @@ public static partial class Primitive
             // The text the field shows, the text being composed included, goes to the app's TextEditing; then a user's edit is told.
             if (options.Editing is { } editing)
             {
+                editing.Selection = _editor.Selection;
                 editing.Write(_editor.Text, _composition is { } shown ? new TextSelection(shown.Start, shown.End) : null);
                 if (!selectionOnly && !_appWrite)
                 {
                     editing.UserEdited?.Invoke();
+                }
+                else if (selectionOnly && _composition is null)
+                {
+                    editing.Moved?.Invoke();
                 }
             }
 

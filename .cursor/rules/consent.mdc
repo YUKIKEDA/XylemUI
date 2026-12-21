@@ -34,6 +34,8 @@ When the owner corrects a criterion, go back over the decisions made before the 
 
 A consequence written in a report is not a decision either. In L1b a report said that failures "will be run again"; the agent wrote that into `bench.mdc` as the owner's decision, and the review asked for the owner's word.
 
+An order that hands a check to an agent does not change a pass condition that is already decided. The owner handed the screen-reader checks to the agents ("ナレーターの確認を貴方が確認してください", PR #1424), and that order replaces the owner's hand check with an NVDA test that CI runs. It does not let an agent pass a spike whose recorded condition names a reader that was not run. If the evidence covers only part of the condition, ask the owner whether it is enough, and record the answer as their decision. For row B7's spike S1 the condition was that Narrator and NVDA both read the dialog's title and description. PR #1502 passed it on NVDA and UIA tests alone and cited that order as its basis, and the review held the merge until the owner accepted the pass when asked (PR #1502, comment 7900700436).
+
 "Go ahead" and "next" mean the current roadmap row only. They are not consent to add rows, file extra Issues, or widen an open design.
 
 An outward-facing action (creating a GitHub repository, publishing a package, posting outside this repository) needs an order that names it. The steps of the workflow in this repository are not such actions: creating the Issue for a row, pushing its branch, opening its PR, and recording results on the Issue are done without asking (`.cursor/rules/git.mdc`).

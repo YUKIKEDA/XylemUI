@@ -232,10 +232,19 @@ public sealed class Keymap
             return false;
         }
 
-        var removed = new KeyBinding[_bindings.Length - 1];
-        Array.Copy(_bindings, removed, index);
-        Array.Copy(_bindings, index + 1, removed, index, removed.Length - index);
-        _bindings = removed;
+        if (_bindings.Length == 1)
+        {
+            // The last row out leaves the shared empty array the keymap starts with, not a new one of length 0.
+            _bindings = [];
+        }
+        else
+        {
+            var removed = new KeyBinding[_bindings.Length - 1];
+            Array.Copy(_bindings, removed, index);
+            Array.Copy(_bindings, index + 1, removed, index, removed.Length - index);
+            _bindings = removed;
+        }
+
         Changed();
         return true;
     }

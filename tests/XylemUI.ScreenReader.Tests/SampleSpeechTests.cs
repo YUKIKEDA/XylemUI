@@ -1123,16 +1123,60 @@ public sealed class SampleSpeechTests
     }
 
     /// <summary>
+    /// Row B9's token field (PR #1499's question 13, in place of the owner's check by hand of Issue #1151's question 49): the chips
+    /// are a list named by "選んだ項目" ("Selected items" in en) and the field's label, and each chip is read as a selected item.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/TextInput: the token field "Fruits" after the password field, with the chips Apple and Banana.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Tab four times, past Quantity, Ratio, and the empty Password, to the chips; Right, then Left.
+    ///
+    /// Expected:
+    /// - Tab into the chips reads the list "選んだ項目 Fruits" ("Selected items Fruits") and the chip "Apple", 1 of 2; Right reads
+    ///   "Banana", 2 of 2, and Left "Apple", 1 of 2, again: each chip has its place among the chips (design §13.1, "チップのキーと
+    ///   a11y", the owner's decision on PR #1499).
+    /// - No chip is read "選択なし" ("not selected"). NVDA says nothing for the selected state of a selectable list item and says
+    ///   "not selected" for one that is not (NVDA's controlTypes/processAndLabelStates.py), so its silence is how a chip is read as
+    ///   selected; the chips' selected state itself is TokenFieldTests.Roles_AndNames'.
+    /// </remarks>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void TextInput_MovingAmongTheChips_ReadsTheListNameAndTheSelectedChips(string locale)
+    {
+        var keys = new KeySteps();
+        int apple = keys.Add("tab", 4);
+        int banana = keys.Add("right");
+        int back = keys.Add("left");
+
+        SpeechLog log = NvdaRun.Run("TextInput", locale, keys.Text);
+
+        log.AssertSaid(apple, "選んだ項目 Fruits リスト", "Selected items Fruits list");
+        log.AssertSaid(apple, "Apple 1の2", "Apple 1 of 2");
+        log.AssertSaid(banana, "Banana 2の2", "Banana 2 of 2");
+        log.AssertSaid(back, "Apple 1の2", "Apple 1 of 2");
+        string notSelected = log.InLocale("選択なし", "not selected");
+        foreach (int step in new[] { apple, banana, back })
+        {
+            log.AssertNotSaid(step, notSelected);
+        }
+    }
+
+    /// <summary>
     /// Row B9's one-time code field (PR #1507's question 76) is one edit named by its label, whose description is the count of the
     /// characters left to type, read when the focus comes and again after typing.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - samples/TextInput: after the password field, the empty one-time code field "Code" of 6 slots, the last stop of Tab.
+    /// - samples/TextInput: after the token field "Fruits", the empty one-time code field "Code" of 6 slots, the last stop of Tab.
     /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
     ///
     /// Steps:
-    /// - Tab four times, past Quantity, Ratio, and Password, to Code; type "1" and "2"; read the focus (NVDA+Tab).
+    /// - Tab six times, past Quantity, Ratio, the empty Password, the chips of Fruits (one stop), and its text, to Code; type "1"
+    ///   and "2"; read the focus (NVDA+Tab).
     ///
     /// Expected:
     /// - Code is read as an edit with the description "残り 6 文字（半角相当）" ("6 characters remaining" in en), and after the
@@ -1145,7 +1189,7 @@ public sealed class SampleSpeechTests
     public void TextInput_OneTimeCode_ReadsTheCharactersRemaining(string locale)
     {
         var keys = new KeySteps();
-        _ = keys.Add("tab", 3);
+        _ = keys.Add("tab", 5);
         int code = keys.Add("tab");
         _ = keys.Add("1");
         _ = keys.Add("2");

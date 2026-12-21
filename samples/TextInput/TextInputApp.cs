@@ -8,15 +8,18 @@ namespace TextInput;
 /// <summary>
 /// The app of the real-machine check of row B9's third implementation PR (design §13.1, "文字の入力の組"): a number box from 0 to 100
 /// in a form field, a number box in the percent format, and a password field, with a line of text that says the values, so that what
-/// a screen reader reads can be compared; after them, the one-time code field of the fourth PR, whose description is the count of
-/// the characters left (question 76). The fields are plain boxes: the parts have no look of their own.
+/// a screen reader reads can be compared; then the token field of the fifth (PR #1499), with the chips Apple and Banana, and the
+/// one-time code field of the fourth (PR #1507), whose description is the count of the characters left (question 76). The fields
+/// are plain boxes: the parts have no look of their own.
 /// </summary>
 public static class TextInputApp
 {
     private static readonly Color Edge = Color.FromRgb(0x8A8A8A);
 
+    private static readonly string[] FruitNames = ["Apple", "Banana", "Cherry"];
+
     /// <summary>
-    /// Makes the root: the line of the values, then the four fields, each with its label.
+    /// Makes the root: the line of the values, then the five fields, each with its label.
     /// </summary>
     /// <returns>The column.</returns>
     public static Element Root()
@@ -24,6 +27,8 @@ public static class TextInputApp
         var quantity = Signal.Create<double?>(5);
         var ratio = Signal.Create<double?>(0.5);
         var password = Signal.Create(string.Empty);
+        var fruits = Signal.Create<IReadOnlyList<string>>(["Apple", "Banana"]);
+        var candidates = Signal.Create<IReadOnlyList<string>>(FruitNames);
         var code = Signal.Create(string.Empty);
 
         return Column(
@@ -41,6 +46,17 @@ public static class TextInputApp
                     Framed(NumberBox(ratio, new NumberBoxOptions { Step = 0.01, Formatter = NumberFormatter.Percent(CldrLocales.En) }))
                 ),
                 Field(Text("Password"), () => Framed(PasswordField(password))),
+                Field(Text("Fruits"), () =>
+                    Framed(
+                        TokenField(
+                            fruits,
+                            candidates,
+                            static fruit => Text(fruit.Get),
+                            static fruit => fruit,
+                            new TokenFieldOptions<string> { NameOf = static fruit => fruit }
+                        )
+                    )
+                ),
                 Field(Text("Code"), () => OtpField(code, 6, new OtpFieldOptions { Slot = Slot }))
             )
             .Padding(24)
