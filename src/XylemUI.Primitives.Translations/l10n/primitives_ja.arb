@@ -182,5 +182,14 @@
   "previousPageTooltip": "前のページ",
   "@previousPageTooltip": {"x-xylem-flutter": "material"},
   "nextPageTooltip": "次のページ",
-  "@nextPageTooltip": {"x-xylem-flutter": "material"}
+  "@nextPageTooltip": {"x-xylem-flutter": "material"},
+  "firstPageTooltip": "最初のページ",
+  "@firstPageTooltip": {"x-xylem-flutter": "material"},
+  "lastPageTooltip": "最後のページ",
+  "@lastPageTooltip": {"x-xylem-flutter": "material"},
+  "pagerLabel": "ページ送り",
+  "pagerPipLabel": "{index} ページ",
+  "pagerPageOf": "{page} / {count} ページ",
+  "pagerPage": "{page} ページ",
+  "pagerPageLabel": "ページ"
 }

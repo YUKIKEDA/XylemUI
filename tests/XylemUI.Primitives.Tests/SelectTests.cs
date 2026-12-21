@@ -410,6 +410,84 @@ public sealed class SelectTests
         _ = PerformanceAssert.DoesNotAllocate(1_000, Step);
     }
 
+    /// <summary>
+    /// A select made with options as a signal keeps its box, its value, and its focus when they change: the closed box's keys use the
+    /// new options at once, and an open list keeps the options it opened with until it closes (design §13.1, "Select", question 20
+    /// of PR #1504; WinUI's PagerControl.cpp lines 419 to 440 change a ComboBox's items in place).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A select of "apple" and "banana" as a signal, its value "banana", focused.
+    ///
+    /// Steps:
+    /// - Down; read the value. Make the options the five fruits; read whether the box keeps the focus; Down; read the value. Enter
+    ///   to open; make the options "apple" alone; read the focused row; Down; Enter; read the value and the popups. Down; read the
+    ///   value.
+    ///
+    /// Expected:
+    /// - "banana" (the last); the focus kept; "cherry". Row 2; "date" chosen from the list it opened with, no popup; "apple" (the
+    ///   value is no option now, so Down goes to the first).
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task SignalOptions_ChangeInPlace_AndAnOpenListKeepsItsOwn()
+    {
+        Signal<string> value = Signal.Create("banana");
+        Signal<IReadOnlyList<string>> options = Signal.Create<IReadOnlyList<string>>(["apple", "banana"]);
+        Element select = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Column(select = Select(value, options, _ => Box().Width(60).Height(20)).Width(150))
+        );
+        _ = app.PumpAndSettle();
+        _ = app.Focus(select);
+        _ = app.Keyboard.Press(Key.Down);
+        string atEnd = value.Get();
+        options.Set(Fruits);
+        _ = app.PumpAndSettle();
+        bool kept = app.Tree.Focus.Focused == select.Node;
+        _ = app.Keyboard.Press(Key.Down);
+        string moved = value.Get();
+        _ = app.Keyboard.Press(Key.Enter);
+        _ = app.PumpAndSettle();
+        options.Set(["apple"]);
+        _ = app.PumpAndSettle();
+        int row = FocusedRowOf(app);
+        _ = app.Keyboard.Press(Key.Down);
+        _ = app.Keyboard.Press(Key.Enter);
+        _ = app.PumpAndSettle();
+        (string, int) chosen = (value.Get(), app.Popups.Count);
+        _ = app.Keyboard.Press(Key.Down);
+        _ = app.PumpAndSettle();
+
+        Assert.Equal(("banana", true, "cherry"), (atEnd, kept, moved));
+        Assert.Equal((2, ("date", 0)), (row, chosen));
+        Assert.Equal("apple", value.Get());
+    }
+
+    // The index of the focused row in the open list of the first popup, or -1.
+    private static int FocusedRowOf(HeadlessApp app)
+    {
+        if (app.Popups.Count == 0)
+        {
+            return -1;
+        }
+
+        UiTree tree = app.Tree;
+        NodeHandle list = tree.Nodes.GetRef(tree.Nodes.GetRef(app.Popups[0].Node).FirstChild).FirstChild;
+        int index = 0;
+        for (NodeHandle at = tree.Nodes.GetRef(tree.Nodes.GetRef(list).FirstChild).FirstChild; !at.IsNone; at = tree.Nodes.GetRef(at).NextSibling)
+        {
+            if (at == tree.Focus.Focused)
+            {
+                return index;
+            }
+
+            index++;
+        }
+
+        return -1;
+    }
+
     private static Vector2 TopLeft(UiTree tree, NodeHandle node)
     {
         Rect rect = tree.GetRect(node);
@@ -460,32 +538,7 @@ public sealed class SelectTests
         }
 
         // The index of the focused row in the open list, or -1.
-        public int FocusedRow()
-        {
-            if (App.Popups.Count == 0)
-            {
-                return -1;
-            }
-
-            UiTree tree = App.Tree;
-            NodeHandle list = tree.Nodes.GetRef(tree.Nodes.GetRef(App.Popups[0].Node).FirstChild).FirstChild;
-            int index = 0;
-            for (
-                NodeHandle row = tree.Nodes.GetRef(tree.Nodes.GetRef(list).FirstChild).FirstChild;
-                !row.IsNone;
-                row = tree.Nodes.GetRef(row).NextSibling
-            )
-            {
-                if (row == tree.Focus.Focused)
-                {
-                    return index;
-                }
-
-                index++;
-            }
-
-            return -1;
-        }
+        public int FocusedRow() => FocusedRowOf(App);
 
         public ValueTask DisposeAsync() => App.DisposeAsync();
 

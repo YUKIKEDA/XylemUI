@@ -781,6 +781,83 @@ public sealed class NumberBoxTests
         _ = Assert.IsType<ArgumentOutOfRangeException>(thrown);
     }
 
+    /// <summary>
+    /// A range given as a signal changes in place: the box keeps its field, its focus, and text typed and not read yet; the value is
+    /// moved into a smaller range; the buttons, the reading, and assistive technology use the new ends (design §13.1, "NumberBox",
+    /// question 20 of PR #1504; WinUI's NumberBox.cpp lines 277 to 293 and 459 to 476).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A number box holding 3 with a range from 0 to 10 as a signal, focused.
+    ///
+    /// Steps:
+    /// - Type 7 over the text without Enter. Make the range 0 to 20; read the focus, the text, and the range's top; press Enter and
+    ///   read the value. Make the range 0 to 5; read the value, the text, and whether Increase is disabled. Type 6 and press Enter;
+    ///   read the value and the states.
+    ///
+    /// Expected:
+    /// - The field focused, "7", 20; 7. 5, "5", disabled. 5, invalid.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Range_AsASignal_ChangesInPlace_AndKeepsTheEdit()
+    {
+        Signal<double?> value = Signal.Create<double?>(3);
+        Signal<NumberBoxRange> range = Signal.Create(new NumberBoxRange(0, 10));
+        await using Scene scene = await Scene.StartAsync(() => NumberBox(value, new NumberBoxOptions { Range = range }));
+        Element field = scene.Field();
+        _ = scene.App.Focus(field);
+        ReplaceText(scene, "7");
+        range.Set(new NumberBoxRange(0, 20));
+        _ = scene.App.PumpAndSettle();
+        (bool, string?, double) grown = (scene.Focused(field), scene.Text(), scene.App.AccessibilityOf(field).Range!.Value.Maximum);
+        _ = scene.App.Keyboard.Press(Key.Enter);
+        double? read = value.Peek();
+        range.Set(new NumberBoxRange(0, 5));
+        _ = scene.App.PumpAndSettle();
+        (double?, string?, bool) shrunk = (value.Peek(), scene.Text(), scene.Disabled(scene.App.FindByRole(SemanticsRole.Button, "Increase")[0]));
+        ReplaceText(scene, "6");
+        _ = scene.App.Keyboard.Press(Key.Enter);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal((true, "7", 20d), grown);
+        Assert.Equal(7, read);
+        Assert.Equal((5, "5", true), shrunk);
+        Assert.Equal((5, SemanticsStates.Invalid), (value.Peek(), scene.States()));
+    }
+
+    /// <summary>
+    /// A range refuses an end that is no number and a Min above its Max, and the part a range given both ways.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - None.
+    ///
+    /// Steps:
+    /// - Make a range with Min NaN, with Max NaN, and from 2 to 1; make a number box with a Range and a Min.
+    ///
+    /// Expected:
+    /// - ArgumentOutOfRangeException three times; ArgumentException.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Range_RefusesBadEnds_AndBothWays()
+    {
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => new NumberBoxRange(double.NaN, null));
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => new NumberBoxRange(null, double.NaN));
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => new NumberBoxRange(2, 1));
+        Exception? thrown = null;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+        {
+            thrown = Record.Exception(() =>
+                NumberBox(Signal.Create<double?>(null), new NumberBoxOptions { Range = Signal.Create(new NumberBoxRange(0, 1)), Min = 0 })
+            );
+            return Box();
+        });
+
+        _ = Assert.IsType<ArgumentException>(thrown);
+    }
+
     private static void ReplaceText(Scene scene, string text)
     {
         _ = scene.App.Keyboard.Press(Key.A, KeyModifiers.Control);

@@ -23,6 +23,7 @@ internal static class MessagesWriter
     private const string Rules = "global::XylemUI.PluralRules";
 
     private const string WriteCall = "global::XylemUI.NodeTextWriterExtensions.Write";
+    private const string InlineCall = "global::XylemUI.NodeTextWriterExtensions.Inline";
 
     /// <summary>
     /// Adds the files of a dictionary to the compilation.
@@ -587,11 +588,14 @@ internal static class MessagesWriter
         var used = new HashSet<string>(message.Parameters.Select(static p => p.Name), StringComparer.Ordinal);
         string builder = Unique("text", used);
         string writer = Unique("writer", used);
-        string parameters = string.Join(", ", message.Parameters.Select(static p => p.Type.Type + " " + Identifier(p.Name)));
+
+        // An element is a string in the string form and an element in the writer form (design §4.11, "要素の差し込み").
+        string parameters = string.Join(", ", message.Parameters.Select(static p => p.Type.StringType + " " + Identifier(p.Name)));
+        string writerParameters = string.Join(", ", message.Parameters.Select(static p => p.Type.Type + " " + Identifier(p.Name)));
         if (isBase)
         {
             Summary(text, message);
-            Parameters(text, message);
+            Parameters(text, message, isWriter: false);
             Line(text, 2, "/// <returns>The text.</returns>");
             Exception(text, overflows);
         }
@@ -613,15 +617,16 @@ internal static class MessagesWriter
         {
             Summary(text, message);
             Line(text, 2, "/// <param name=\"" + writer + "\">The writer of the text node.</param>");
-            Parameters(text, message);
+            Parameters(text, message, isWriter: true);
             Exception(text, overflows);
+            ElementExceptions(text, message);
         }
         else
         {
             Line(text, 2, "/// <inheritdoc/>");
         }
 
-        Line(text, 2, "public " + modifier + " void " + message.Member + "(ref " + Writer + " " + writer + ", " + parameters + ")");
+        Line(text, 2, "public " + modifier + " void " + message.Member + "(ref " + Writer + " " + writer + ", " + writerParameters + ")");
         Line(text, 2, "{");
         Statements(text, 3, parts, message, new Sink(writer, IsString: false, outside, formats));
         Line(text, 2, "}");
@@ -642,6 +647,13 @@ internal static class MessagesWriter
                 case ArgumentPart argument:
                     MessageParameter parameter = message.Parameters.First(p => p.Name == argument.Name);
                     string value = Identifier(parameter.Name);
+                    if (parameter.Type == MessageType.Element && !sink.IsString)
+                    {
+                        // The element is an inline object of the text node at this place (design §4.11, "要素の差し込み", §4.8).
+                        Line(text, depth, InlineCall + "(ref " + sink.Name + ", " + value + ");");
+                        break;
+                    }
+
                     if (sink.Formats.Of(message, parameter) is { } format)
                     {
                         // A number or a date in its format, a number with none in the locale's decimal format (design §4.11, "数値の書式",
@@ -901,12 +913,33 @@ internal static class MessagesWriter
         Line(text, 2, "/// </summary>");
     }
 
-    private static void Parameters(StringBuilder text, MessageDefinition message)
+    private static void Parameters(StringBuilder text, MessageDefinition message, bool isWriter)
     {
         foreach (MessageParameter parameter in message.Parameters)
         {
-            Line(text, 2, "/// <param name=\"" + parameter.Name + "\">The placeholder <c>" + parameter.Name + "</c>.</param>");
+            string name = "<c>" + parameter.Name + "</c>";
+            string description =
+                parameter.Type != MessageType.Element ? "The placeholder " + name + "."
+                : isWriter ? "The element the text shows at the placeholder " + name + ", as an inline object."
+                : "The text written at the placeholder " + name + ", in the element's place.";
+            Line(text, 2, "/// <param name=\"" + parameter.Name + "\">" + description + "</param>");
         }
+    }
+
+    // The exceptions of a writer form that places an element: those of NodeTextWriterExtensions.Inline.
+    private static void ElementExceptions(StringBuilder text, MessageDefinition message)
+    {
+        if (message.Parameters.All(static p => p.Type != MessageType.Element))
+        {
+            return;
+        }
+
+        Line(text, 2, "/// <exception cref=\"global::System.ArgumentException\">An element is not of the text node's tree.</exception>");
+        Line(
+            text,
+            2,
+            "/// <exception cref=\"global::System.InvalidOperationException\">An element was removed, has another parent, or this write placed it already.</exception>"
+        );
     }
 
     // The exception of a member whose text, the template's or a translation's, takes an offset from a decimal: the difference of a

@@ -27,5 +27,6 @@
   "visitors": "访客 {count}",
   "files": "{count, plural, other {{count} 个文件 (#)}}",
   "due": "到期 {date}",
-  "since": "自 {when}"
+  "since": "自 {when}",
+  "pageOf": "第 {page} 页，共 {count} 页"
 }

@@ -165,14 +165,15 @@ internal sealed class MessageType
     /// <summary>
     /// The names an ARB's <c>type</c> may give, for the messages that list them.
     /// </summary>
-    public const string Names = "int, long, double, num, decimal, String, string, DateTime, DateOnly, TimeOnly, and DateTimeOffset";
+    public const string Names = "int, long, double, num, decimal, String, string, DateTime, DateOnly, TimeOnly, DateTimeOffset, and Element";
 
-    private MessageType(string name, string type, bool isNumber, bool isDate)
+    private MessageType(string name, string type, bool isNumber, bool isDate, string? stringType = null)
     {
         Name = name;
         Type = type;
         IsNumber = isNumber;
         IsDate = isDate;
+        StringType = stringType ?? type;
     }
 
     /// <summary>
@@ -186,9 +187,14 @@ internal sealed class MessageType
     public string Name { get; }
 
     /// <summary>
-    /// Gets the type as the generated code names it.
+    /// Gets the type as the generated code names it: of the writer form's parameter, and of the string form's but for an element.
     /// </summary>
     public string Type { get; }
+
+    /// <summary>
+    /// Gets the type of the string form's parameter: a string for an element, else <see cref="Type"/>.
+    /// </summary>
+    public string StringType { get; }
 
     /// <summary>
     /// Gets a value indicating whether the type is a number, written with the locale's decimal format.
@@ -209,6 +215,12 @@ internal sealed class MessageType
     /// Gets the type of a decimal number, which a plural takes with its visible fraction digits.
     /// </summary>
     public static MessageType Decimal { get; } = new("decimal", "decimal", true, false);
+
+    /// <summary>
+    /// Gets the type of an element, which the writer form puts in the text as an inline object and the string form takes as a string
+    /// (design §4.11, "要素の差し込み").
+    /// </summary>
+    public static MessageType Element { get; } = new("Element", "global::XylemUI.Element", false, false, "string");
 
     private static MessageType Double { get; } = new("double", "double", true, false);
 
@@ -236,6 +248,7 @@ internal sealed class MessageType
             "DateOnly" => DateOnly,
             "TimeOnly" => TimeOnly,
             "DateTimeOffset" => DateTimeOffset,
+            "Element" => Element,
             _ => null,
         };
 }

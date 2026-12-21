@@ -9,8 +9,8 @@ namespace XylemUI.Tests;
 // writer form. The generator's diagnostics and its code are checked in XylemUI.Generators.Tests.
 //
 // The files: en (the template) with a title, a greeting of a string, a count of an int, a total of a num and a double, a reply with a
-// select of a gender and a string, a quoted text, and a version; en-GB with the title alone; ja with all but the version, which it
-// lists in @@x-xylem-untranslated; zh with all; zh-TW with the title and the version.
+// select of a gender and a string, a quoted text, a version, and a page of an element and an int; en-GB with the title alone; ja
+// with all but the version, which it lists in @@x-xylem-untranslated; zh with all; zh-TW with the title and the version.
 [Collection(UiThreadGroup.Name)]
 public sealed class MessagesTests(UiThreadFixture ui)
 {
@@ -553,6 +553,107 @@ public sealed class MessagesTests(UiThreadFixture ui)
         });
 
         Assert.Equal(runs, done);
+    }
+
+    /// <summary>
+    /// The writer form of a message with an element placeholder places the element as an inline object of the text node where each
+    /// locale's text puts it, and the string form writes the string it is given there (design §4.11, "要素の差し込み").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - pageOf: en's <c>Page {page} of {count}</c>, ja's <c>{page} / {count} ページ</c>, zh's <c>第 {page} 页，共 {count} 页</c>; a tree
+    ///   with a node the text is written for and a box the element is.
+    ///
+    /// Steps:
+    /// - Write pageOf with the box and 12 into a writer of a new range writer of that node, for the objects of en, ja, and zh; make
+    ///   the string form with "3" and 12.
+    ///
+    /// Expected:
+    /// - The texts <c>Page ￼ of 12</c>, <c>￼ / 12 ページ</c>, and <c>第 ￼ 页，共 12 页</c>, each with one inline object, the box at
+    ///   5, 0, and 2 on the baseline; the strings <c>Page 3 of 12</c>, <c>3 / 12 ページ</c>, and <c>第 3 页，共 12 页</c>.
+    /// </remarks>
+    [Fact]
+    public void Element_WriterFormPlacesIt_WhereEachLocalePutsIt()
+    {
+        TestStrings en = ObjectOf(CldrLocales.En);
+        TestStrings ja = ObjectOf(CldrLocales.Ja);
+        TestStrings zh = ObjectOf(CldrLocales.Zh);
+        ui.Invoke(() =>
+        {
+            var tree = new UiTree();
+            NodeHandle owner = tree.CreateNode(new LayoutStyle());
+            var box = new Element(tree, tree.CreateNode(new LayoutStyle()));
+            foreach (
+                (TestStrings strings, string text, int at) in new[]
+                {
+                    (en, "Page \uFFFC of 12", 5),
+                    (ja, "\uFFFC / 12 ページ", 0),
+                    (zh, "第 \uFFFC 页，共 12 页", 2),
+                }
+            )
+            {
+                var ranges = new TextRangeWriter { Tree = tree, Owner = owner };
+                var writer = new NodeTextWriter(new char[8], ranges);
+                strings.PageOf(ref writer, box, 12);
+
+                Assert.Equal(text, new string(writer.Buffer, 0, writer.Length));
+                InlineObject inline = Assert.Single(ranges.Ranges.Inlines.ToArray());
+                Assert.Equal((box.Node, at, PlaceholderAlignment.Baseline), (inline.Child, inline.Position, inline.Alignment));
+            }
+        });
+
+        Assert.Equal("Page 3 of 12", en.PageOf("3", 12));
+        Assert.Equal("3 / 12 ページ", ja.PageOf("3", 12));
+        Assert.Equal("第 3 页，共 12 页", zh.PageOf("3", 12));
+    }
+
+    /// <summary>
+    /// The writer form of a message with an element placeholder allocates nothing (design §4.11, "確保とスレッド", §11.3): the element
+    /// is not boxed and no string is made.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The objects of en, ja, and zh; a tree with a node the text is written for and a box; a range writer of that node and a
+    ///   writer's buffer, made before the measured runs.
+    ///
+    /// Steps:
+    /// - 1,000 times, in the windows of <c>PerformanceAssert.DoesNotAllocate</c>: for each object, start the range writer again and
+    ///   write pageOf with the box and the run's index into a new writer over the same buffer.
+    ///
+    /// Expected:
+    /// - No byte is allocated, and every write placed the box.
+    /// </remarks>
+    [Fact]
+    public void ElementWriterForm_AllocatesNothing()
+    {
+        TestStrings en = ObjectOf(CldrLocales.En);
+        TestStrings ja = ObjectOf(CldrLocales.Ja);
+        TestStrings zh = ObjectOf(CldrLocales.Zh);
+        ui.Invoke(() =>
+        {
+            var tree = new UiTree();
+            NodeHandle owner = tree.CreateNode(new LayoutStyle());
+            var box = new Element(tree, tree.CreateNode(new LayoutStyle()));
+            var ranges = new TextRangeWriter { Tree = tree, Owner = owner };
+            char[] buffer = new char[256];
+            int done = 0;
+
+            int runs = PerformanceAssert.DoesNotAllocate(1_000, i =>
+            {
+                foreach (TestStrings strings in (ReadOnlySpan<TestStrings>)[en, ja, zh])
+                {
+                    ranges.Reset();
+                    var writer = new NodeTextWriter(buffer, ranges);
+                    strings.PageOf(ref writer, box, i);
+                    if (ranges.Ranges.Inlines.Length == 1)
+                    {
+                        done++;
+                    }
+                }
+            });
+
+            Assert.Equal(runs * 3, done);
+        });
     }
 
     // The object Use() gives under the tables, read in a scope of its own.
