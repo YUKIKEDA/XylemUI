@@ -25,12 +25,13 @@ public sealed unsafe partial class UiaTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A hidden window "UIA pips" of 200 × 100 with a pips pager "pips" of 5 pages, page 2 (index 1) selected, its pips boxes 10
+    /// - A hidden window "UIA pips" of 200 × 100 with a pips pager of 5 pages, page 2 (index 1) selected, its pips boxes 10
     ///   × 10 with the test IDs "p0" to "p4".
     ///
     /// Steps:
-    /// - On the client's thread, read the pager's control type; "p1"'s and "p2"'s control type, IsSelected, and PositionInSet. Call
-    ///   "p3"'s SelectionItem's Select; run the loop until the selection changed. Read "p1"'s and "p3"'s IsSelected.
+    /// - On the client's thread, read the control type of the row named "Pager"; "p1"'s and "p2"'s control type, IsSelected, and
+    ///   PositionInSet. Call "p3"'s SelectionItem's Select; run the loop until the selection changed. Read "p1"'s and "p3"'s
+    ///   IsSelected.
     ///
     /// Expected:
     /// - A list; "p1" a list item, selected, at 2; "p2" a list item, not selected, at 3. Then the selection 3, "p1" not selected and
@@ -45,9 +46,8 @@ public sealed unsafe partial class UiaTests
                 () =>
                     Column(
                         PipsPager(Signal.Create(5), selected, static look =>
-                                Box().Width(10).Height(10).TestId("p" + look.Index.ToString(System.Globalization.CultureInfo.InvariantCulture))
-                            )
-                            .TestId("pips")
+                            Box().Width(10).Height(10).TestId("p" + look.Index.ToString(System.Globalization.CultureInfo.InvariantCulture))
+                        )
                     ),
                 new WindowOptions("UIA pips", 200, 100),
                 useWarp: true
@@ -57,7 +57,7 @@ public sealed unsafe partial class UiaTests
             {
                 using var client = new UiaComClient((nint)hwnd);
                 return (
-                    client.ReadById("pips", PipControlTypeId),
+                    client.ReadByName("Pager", PipControlTypeId),
                     client.ReadById("p1", PipControlTypeId),
                     client.ReadById("p1", PipIsSelectedId),
                     client.ReadById("p1", PositionInSetId),
