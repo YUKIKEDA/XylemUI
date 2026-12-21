@@ -601,7 +601,7 @@ internal sealed class FocusManager
 | `EditableComboBox` | `alt-down` / `alt-up` / `f4` | `select::Toggle`（開くボタンのある AutoComplete（打てる ComboBox）の一覧を、全部の候補で開くか閉じる。§13.1「文字の入力の組」の「打てる ComboBox」、行 B9、決定（[実装の 5 つ目の問い 3](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7886665752)）） |
 | `TextField && TokenField` | `backspace` / `left` | `tokenfield::FocusLastChip`（トークンの欄の文字の頭で選択が空の時、最後のチップへフォーカスを移す。それ以外は `text::DeleteBackward` / `text::MoveLeft` を送り直す。§13.1「文字の入力の組」の「チップの消し方」、行 B9、問い 48） |
 | `TextField && TokenField && !candidates` | `enter` | `tokenfield::Commit`（一覧が見えていない時、`FromText` が値を作ればチップにする。作らなければ `text::Submit` を送り直す。問い 70） |
-| `TokenChips` | `left`・`up` / `right`・`down` / `backspace`・`delete` | `tokenfield::FocusPrevious` / `FocusNext` / `Remove`（チップの間を動き、最初で止まり、最後の右は欄へ戻る。フォーカスのあるチップを消す。問い 48・49。上と下は作者の提案で、オーナー未確認） |
+| `TokenChips` | `left`・`up` / `right`・`down` / `backspace`・`delete` | `tokenfield::FocusPrevious` / `FocusNext` / `Remove`（チップの間を動き、最初で止まり、最後の右は欄へ戻る。フォーカスのあるチップを消す。問い 48・49。上と下は PR #1499 の問い 8 で決定） |
 | `Menu` | `up` / `down` / `home` / `end` | `menu::SelectPrevious` / `SelectNext` / `SelectFirst` / `SelectLast` |
 | `Menu` | `enter`・`space` / `right` / `left` | `menu::Confirm` / `menu::OpenSubmenu` / `menu::CloseSubmenu` |
 | `Window` | `shift-f10` | `menu::OpenContextMenu`（アプリケーションキーは、Up でキーのハンドラが開く） |
