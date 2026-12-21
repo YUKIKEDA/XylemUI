@@ -87,12 +87,13 @@ public readonly record struct GridProps
     public ItemAlignment AlignItems { get; init; }             // 子のセルの中の縦の揃え。値は JustifyItems と同じ
     public ContentAlignment JustifyContent { get; init; }      // トラック全体の横の揃え。Normal（既定。Stretch と同じで auto のトラックを伸ばす。Taffy 0.15.1 の `src/style/grid.rs` 270〜271 行目）| Start | End | Center | Stretch | SpaceBetween | SpaceAround | SpaceEvenly
     public ContentAlignment AlignContent { get; init; }        // トラック全体の縦の揃え。値は JustifyContent と同じ
-    public LengthPercentage ColumnGap { get; init; }           // 列と列の間。既定 0
-    public LengthPercentage RowGap { get; init; }              // 行と行の間。既定 0
+    public LengthPercentage? ColumnGap { get; init; }          // 列と列の間。null（既定）は normal: subgrid の列では親の間、ほかは 0（行 P02f2、§3.3「P02f2 で入れる形」）
+    public LengthPercentage? RowGap { get; init; }             // 行と行の間。null の意味は ColumnGap と同じ
 }
 
 // トラックの大きさ: Px | Percent | Fr | Auto | MinContent | MaxContent | FitContent(LengthPercentage) | MinMax(min, max)。
-// GridTrack は、トラック 1 本（TrackSize）、繰り返し（Repeat: 回数か AutoFill | AutoFit と、トラックの並び）、線の名前（Line）のどれか
+// GridTrack は、トラック 1 本（TrackSize）、繰り返し（Repeat: 回数か AutoFill | AutoFit と、トラックの並び）、線の名前（Line）、
+// 親のトラックを使う印（Subgrid: 線の名前の並びを持つ。行 P02f2）のどれか
 
 // 揃えの値には、あふれたときの揃え方を付けられる（CSS Box Alignment の safe / unsafe）。Safe は、はみ出すときに start に寄せる
 // （L1b の Grill で決定）。付けないときは unsafe と同じ。self-start / self-end は子自身の書字の向きによるので P03b
@@ -372,7 +373,7 @@ CSS Gridは、テキストシェーピングやGPUドライバ対応と異なり
 - 明示グリッド＋暗黙グリッドの自動配置アルゴリズム（行優先/列優先の`auto-flow`切り替えと `dense`）
 - `gap`（行間・列間の間隔指定）
 - 名前付きの線（トラックの並びの間に置く `[name]`）。子は名前の線に置ける。Taffy 0.15.1 の `grid_template_column_names`（`src/style/mod.rs` 860〜863 行目）で、XML テストが 10 件ある（P02f の Grill、Issue #645）
-- subgrid（行 P02f2。下の「subgrid」）
+- subgrid（行 P02f2。下の「subgrid」と「P02f2 で入れる形」）
 
 **採らないもの（P02f の Grill で決め直した、Issue #645）**
 - `grid-template-areas`: 領域の並びを `"header header" "side main"` のような文字列で書く形は、§1 の「スタイル文字列を持たない」に当たる。領域に名前を付けて使い回すことは、配置の値（`GridSpan`）を C# の変数や static なフィールドに持てば同じことができる。Taffy 0.15.1 は持つ（`src/style/mod.rs` 857 行目）が、Chrome の結果の XML テストは 0 件で、GPUI・Avalonia・Flutter はどれも名前付きの領域を持たない。前の版の理由は「パーサーの実装コストに見合わない」で、手間だけだった（#365）
@@ -381,7 +382,7 @@ CSS Gridは、テキストシェーピングやGPUドライバ対応と異なり
 
 この境界線はGPUI/Dioxus/Bevy UIが実際にTaffyを使って到達している実用範囲を含み、WPF / Avalonia の `Grid`（`*` 指定・`Auto`・行列の span。`SharedSizeGroup` の用途は subgrid）が提供する機能も包含する。「.NET の主要デスクトップUIフレームワーク（WPF / Avalonia）と同等以上」という目標水準に照らして過不足のない設定と判断する。
 
-**subgrid（行 P02f2）:** 採る。子のグリッドが親のトラックを使うので、兄弟のグリッドの列がそろう（設定のフォーム、一覧の行）。Avalonia は同じ用途を `SharedSizeGroup` で持つ。Taffy 0.15.1 は subgrid を実装していない（`src/compute/grid/types/named.rs` 212 行目のコメントだけ）ので、移植の元も Chrome の結果の XML テストも無い。P02f の受け入れ（Taffy の XML テスト）と基準を混ぜないよう、P02f の直後の行 P02f2 に置き、期待値は Taffy の `scripts/gentest` で Chrome から作る fixture にする。前の版の理由は「複雑」で、手間だけだった（#365、P02f の Grill で決め直した、Issue #645）
+**subgrid（行 P02f2）:** 採る。子のグリッドが親のトラックを使うので、兄弟のグリッドの列がそろう（設定のフォーム、一覧の行）。Avalonia は同じ用途を `SharedSizeGroup` で持つ。Taffy 0.15.1 は subgrid を実装していない（`src/compute/grid/types/named.rs` 212 行目のコメントだけ）ので、移植の元も Chrome の結果の XML テストも無い。P02f の受け入れ（Taffy の XML テスト）と基準を混ぜないよう、P02f の直後の行 P02f2 に置き、期待値は Taffy の `scripts/gentest` で Chrome から作る fixture にする。前の版の理由は「複雑」で、手間だけだった（#365、P02f の Grill で決め直した、Issue #645）。形は下の「P02f2 で入れる形」に書いた
 
 **P02f で入れる形（P02f の Grill で決定、Issue #645）**
 
@@ -408,6 +409,41 @@ Grid(
 - **PR の分け方:** 設計の PR と、実装の 2 つの PR に分ける。実装の 1 つ目はトラックの大きさの計算・明示と暗黙の配置・`gap`・揃え、実装の 2 つ目は `repeat()` の `auto-fill`/`auto-fit`・名前付きの線・`dense`・グリッドの中の絶対配置・Flex と Block との組み合わせ（`gridflex`・`blockgrid`）である。実装の PR は、どちらも自分が入れる機能の XML テストだけを取り込む。実装の 1 つ目では、グリッドの中の絶対配置の子は、内容の箱を静的位置の範囲にして置いた（Taffy でグリッドが包含ブロックでないときの形）。実装の 2 つ目で、下の「グリッドの中の絶対配置」の形にした
 - **グリッドの中の絶対配置:** 絶対配置の子は、子の線が決めるグリッドの領域を包含ブロックにする（CSS Grid §9.1、Taffy 0.15.1 の `resolve_absolute_grid_area`）。始まりの線は、その後のトラックの始まり、終わりの線は、その前のトラックの終わりになる。線が無い端と、グリッドの外の線の端は、パディングの箱の端になる。`auto-fit` で畳まれたトラックの並びの中の線は、始まりなら並びの後の最初のトラック、終わりなら並びの前の最後のトラックの端になる（畳まれたトラックの間の gap が重なるため）。insets が `auto` の軸は、子の線が決める領域の中で `justify-self`・`align-self` に従って揃える（静的位置、Taffy の `resolve_static_position_grid_area`）。名前付きの線は、流れの中の子と同じに引く。包含ブロックは、CSS と違い常に親である（§3.2、行 L2）
 - **入れないもの:** 列と行の間の区切り（Avalonia の `GridSplitter.cs`）は作らない。隣り合う領域の大きさを変えるのは行 B3 の SplitView で、入れ子にすれば行も列も分けられ、表の列の幅は行 B4 と行 DG1 の列の見出しが持つ（行 B3 の Grill の 1 巡目の 10 でオーナーが決定、§13.1「入れ物の組」）。タイル状の仮想化した格子（Flutter の `SliverGridDelegateWithFixedCrossAxisCount`・`...WithMaxCrossAxisExtent`、`rendering/sliver_grid.dart` 346・445 行目）は行 P02e2 に置く。どちらもグリッドの layout そのものではない
+
+**P02f2 で入れる形（行 P02f2 の設計、Issue #1528。問い 1〜11 は未決で、本文は推奨の形で書いた）**
+
+- **基準:** CSS Grid Layout Module Level 2（W3C の CRD、2025-03-26）の §9「Subgrids」と §12.1「Grid Sizing Algorithm」。移植の元は無い。Taffy 0.15.1 は subgrid を持たず（`src/compute/grid/types/named.rs` 212 行目のコメントだけ。`.repos/taffy` の main も同じ）、`.repos` の Flutter・Avalonia 12・zed（GPUI は Taffy 0.13.0、zed の `Cargo.toml` 874 行目）のクローンで `subgrid` を探しても 0 件だった。期待値は Chrome の結果で、仕様の文と Chrome が違う所は Chrome に合わせ、ここに書く（`.cursor/rules/testing.mdc`）
+- **使う所:** 兄弟のグリッドの列をそろえる。最初の利用者は行 B6 の DescriptionList の横に並べる形で、1 組（キーと値）を 1 つの subgrid にし、キーの列を一番長いキーの幅にそろえる（[PR #1525 のコメント 7909811619](https://github.com/YUKIKEDA/XylemUI/pull/1525#issuecomment-7909811619)）。Avalonia の `SharedSizeGroup` は、同じ用途を別の仕組みで持つ。各 Grid が自分で測り、layout の後の `LayoutUpdated` で共有の大きさを確かめ、違えば Grid の measure を無効にして、layout をもう一度走らせる（`src/Avalonia.Controls/DefinitionBase.cs` 568〜575・637〜699 行目）。subgrid では、親がトラックを 1 回測る時に子の項目を入れるので、2 回目の layout が要らない
+- **API（問い 1）:** `Track.Subgrid(params ReadOnlySpan<GridTrack> lineNames)` を、トラックの並びのただ 1 つの値として渡すと、その軸が親のトラックを使う（CSS の `grid-template-columns: subgrid [a] [b]`、CSS Grid 2 §7.2）。`lineNames` が取るのは、`Track.Line` と、名前だけを繰り返す `Track.Repeat`（問い 3）だけで、トラックの大きさを含むと `ArgumentException` を投げる。並びに `Track.Subgrid` とほかの値を一緒に置くと、`Grid` が `ArgumentException` を投げる。値を作るだけなので、`Track.Line` と同じく UI スレッドを確かめない
+
+```csharp
+// 行 B6 の DescriptionList の横に並べる形: 1 組が 2 列にまたがる subgrid。キーの列（auto）は、すべての組のキーで決まる
+Grid(
+    columns: [Track.Auto, Track.Fr(1)],
+    rows: [],
+    children: [
+        Grid(columns: [Track.Subgrid()], rows: [], children: [Text("名前"), Text(name)]).GridColumn(1, span: 2),
+        Grid(columns: [Track.Subgrid()], rows: [], children: [Text("いちばん長いキー"), Text(note)]).GridColumn(1, span: 2),
+    ])
+    .Gap(8);
+```
+
+- **軸（問い 2）:** 列にも行にも、両方にも置ける（CSS Grid 2 §3.4）。subgrid の軸では、親の中で自分がまたがるトラックが自分の明示のグリッドになり、その大きさは親が決める。subgrid でない軸は、普通のグリッドと同じに自分のトラックを持つ
+- **数と置き場所（問い 5）:** subgrid の軸の明示のトラックの数は、親の中の span の数である。subgrid 自身の span が自動（線も span も無い）なら、`lineNames` の線の数から 1 を引いた数（1 以上）を span にする（CSS Grid 2 §8 の「grid span」と §9）。subgrid の軸には暗黙のトラックが無い。子の置き場所は普通に決めてから、明示のグリッドの中に切り詰める（CSS Grid 2 §9。大きすぎるグリッドの切り詰めと同じ手順）。線の番号は subgrid の最初の線を 1 と数える。親も subgrid で、トラックの数が足りない時は、subgrid の span も同じ手順で切り詰める
+- **線の名前（問い 3）:** subgrid の軸の線は、親の対応する線の名前（`Track.Line` の名前）を受け継ぎ、`lineNames` の名前はそれに足される（CSS Grid 2 §9）。`lineNames` の名前は線 1 から 1 つずつ付き、明示のトラックの数より多い分は捨てる。名前だけの繰り返し（CSS の `<name-repeat>`、CSS Grid 2 §7.2.3.1）は、`Track.Repeat(count, Track.Line(...))` と `Track.Repeat(Repeat.AutoFill, Track.Line(...))` で書く。`AutoFill` は 1 つの並びに 1 回だけで、span を満たすまで繰り返す（CSS Grid 2 §7.2.3.2）。今の `Track.Repeat` は、トラックの無い繰り返しを作る時に `ArgumentException` を投げる。これを、名前だけの繰り返しを `Track.Subgrid` の外（普通のトラックの並び）に置いて `Grid` に渡した時に、`Grid` が投げる形に変える。`grid-template-areas` を採らないので、領域から生まれる名前（CSS Grid 2 §9 の implicitly-assigned line names）は無い
+- **gap（問い 4）:** subgrid の軸で gap を書かない（normal）時は、親の gap と同じになる。書いた時は、親の gap との差の半分を、辺に無い子の余白として足す（負にもなる。CSS Grid 2 §9）。そのため `GridProps.ColumnGap`・`RowGap` は、書かない状態（null）を持つ（§3.2）。subgrid でない軸の null は 0 である
+- **subgrid の margin・padding・枠（問い 6）:** subgrid の辺ごとの margin・padding・枠・スクロールバーの溝の和を、その辺にある子の余白として足してから、親のトラックを測る（CSS Grid 2 §9）。入れ子の subgrid では積み重なる。辺のトラックに子が無い時は、仮の子を足す。辺に一番近いトラックにまたがる子の span ごとに、一番大きい子の大きさに辺の和を足し、辺までの空のトラックの数だけ span を広げた子である（CSS Grid 2 §9 の hypothetical item）
+- **大きさと揃え:** subgrid は、subgrid の軸ではいつも伸び、`JustifySelf`・`AlignSelf` と幅・高さの指定は効かない。その軸の `JustifyContent`・`AlignContent` も効かない（CSS Grid 2 §9）。`overflow` と相対位置は、普通の子と同じに効く
+- **トラックの計算:** 親が列を測る時は、列が subgrid の子を空の子として扱い、その子の項目を、余白を足して親の項目に入れる。項目がさらに subgrid なら、同じことを繰り返す。行も同じである。片方の軸だけが subgrid の子は、もう片方の軸では 1 つの子として測る。その中の subgrid の軸のトラックは、親の計算のその時点の大きさを使う（CSS Grid 2 §12.1）
+- **baseline（問い 7）:** subgrid の項目は、親の項目と同じ組で baseline に揃う（CSS Grid 2 §11 の注）
+- **subgrid にならない時（問い 8）:** 親が Grid でない時（Flex・Block・仮想化した一覧・根）と、subgrid が絶対配置の時は、`Track.Subgrid` の軸は none（明示のトラックが無い並び）になり、`lineNames` も捨てる（CSS Grid 2 §7.2 の subgrid の値）。例外は投げない。§11.2 の縮退の表にも書いた
+- **layout の境界と測定のキャッシュ（問い 9）:** subgrid の結果は親のトラックの大きさで決まり、自分の入力の大きさだけでは決まらない。そこで、subgrid は layout の境界にならない（構造の境界にも、計算された境界にもならない。§2.4.1）。中の変更は、トラックを決める一番外の親まで伝わる。subgrid 自身の測定と layout の結果はキャッシュに持たず、親が走るたびに subgrid を layout し直す。subgrid の項目の測定のキャッシュは、普通に使う。親の結果のキャッシュは、subgrid を含む部分木の全体の結果である
+- **フレームの経路:** 親が子の表を作る時に、subgrid の項目を親の作業用の領域に足す。名前の表と余白の値も同じ領域に作り、定常状態で割り当てない（`.cursor/rules/perf.mdc`）。subgrid を子に持たないグリッドは今の経路のままで、子の表を作る時に印を 1 つ読むだけにする（`IsPlainGridItem` と同じく、スタイルを置く時に `LayoutState` に印を持つ）
+- **書字の向き:** subgrid は、自分の書字の向きで線を数える（CSS Grid 2 §9）。右から左は行 P03b で、縦書きと直交する流れ（CSS Grid 2 §12.1 の注）は行 P03c で入れる。どちらの行の本文にも書いた
+- **受け入れ:** Chrome から作った fixture（`tests/XylemUI.Core.Tests/Fixtures/XylemUI` の `subgrid_`）の期待値と、layout の結果が一致する。fixture は、上の項目（軸、span と切り詰め、線の名前、gap、余白と仮の子、揃え、入れ子、片方の軸だけ、baseline、subgrid にならない時）をそれぞれ 1 件以上確かめる。subgrid を使わない木の layout の時間が、main と見分けられない。フレームの経路で割り当てが 0、NativeAOT の publish で警告が 0
+- **fixture の作り方（問い 10）:** 今の `Generate.ps1` で、Chrome for Testing と Taffy の gentest から作る。gentest は `grid-template-columns`・`grid-template-rows` をインラインのスタイルの文字のまま書き出す（Taffy 0.15.1 の `scripts/gentest/test_helper.js` 273〜276 行目）ので、`subgrid [a]` が XML に残る。作った後に、XML の入力に `subgrid` が残ったかを読む（`.cursor/rules/testing.mdc`。Chrome が受け付けない値は落ちる）。テストの読み込み（`TaffyFixture.cs`）は `subgrid` と名前だけの `repeat()` を読めるようにする
+- **計測（問い 11）:** subgrid を使わない木の時間は、`layout-loop grid` の 3 つの値（最初の layout、1 か所の変更、幅の変更）を main と交互に測って比べる（`.cursor/rules/bench.mdc`、`docs/benchmarks/p02f.md` と同じ手順）。subgrid の場面（2 列の親に、250 組の subgrid を置く）の時間も、同じセルを 1 つの Grid に並べた場合と、Avalonia の `SharedSizeGroup` で 250 個の Grid の列をそろえた場合と並べて記録し、差を説明する（`.cursor/rules/open-ends.mdc`）
+- **PR の分け方:** 設計の PR と、実装の 1 つの PR に分ける
 
 ### 3.4 Materialization層
 
