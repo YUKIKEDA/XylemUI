@@ -511,10 +511,10 @@ internal static class MessagesWriter
     }
 
     // The bundle of a locale (MessageBundle): what an app adds to find the locale's class, and the keys the locale's file lists in
-    // @@x-xylem-untranslated, in a class of their own read through a virtual member, so that they stay in a NativeAOT binary only
-    // when UntranslatedFor is called. It is nested in the locale's class with a name no member has (a key's member starts with an
-    // upper-case letter), and hides the bundle of the class of the locale's language, which it derives from. Its types are written
-    // in full: a key may make a member named as a class.
+    // @@x-xylem-untranslated, or that the generator found for translations whose missing keys are untranslated, in a class of their
+    // own read through a virtual member, so that they stay in a NativeAOT binary only when UntranslatedFor is called. It is nested
+    // in the locale's class with a name no member has (a key's member starts with an upper-case letter), and hides the bundle of the
+    // class of the locale's language, which it derives from. Its types are written in full: a key may make a member named as a class.
     private static void BundleClass(StringBuilder text, MessageDictionary dictionary, Bundle bundle, bool hours, bool hides)
     {
         string baseClass = Qualified(dictionary, dictionary.Name);
@@ -532,7 +532,8 @@ internal static class MessagesWriter
         Line(text, 3, "/// <inheritdoc/>");
         string made = "new " + Qualified(dictionary, ClassOf(dictionary, bundle)) + (hours ? "(tables, use24HourFormat);" : "(tables);");
         Line(text, 3, "public override " + baseClass + " Create(" + LocaleData + " tables, bool use24HourFormat) => " + made);
-        if (bundle.File.Untranslated is { Values.Count: > 0 } list)
+        IEnumerable<string> untranslated = bundle.FoundUntranslated ?? (IEnumerable<string>?)bundle.File.Untranslated?.Values ?? [];
+        if (untranslated.Any())
         {
             Line(text, 0, string.Empty);
             Line(text, 3, "/// <inheritdoc/>");
@@ -540,7 +541,7 @@ internal static class MessagesWriter
             Line(text, 0, string.Empty);
             Line(text, 3, "private static class untranslatedKeys");
             Line(text, 3, "{");
-            string keys = string.Join(", ", list.Values.Select(Quote));
+            string keys = string.Join(", ", untranslated.Select(Quote));
             Line(
                 text,
                 4,

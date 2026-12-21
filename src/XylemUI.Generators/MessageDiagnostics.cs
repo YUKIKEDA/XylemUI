@@ -251,4 +251,18 @@ internal static class MessageDiagnostics
         DiagnosticSeverity.Error,
         isEnabledByDefault: true
     );
+
+    /// <summary>
+    /// The warning of a translation's file that lists keys in <c>@@x-xylem-untranslated</c> where the translations are declared with
+    /// <c>MissingKeysAreUntranslated</c>, which finds the keys from the files and does not read the list (design §4.11, "未翻訳の一覧を
+    /// 求める").
+    /// </summary>
+    public static readonly DiagnosticDescriptor ListNotRead = new(
+        "XYLEM032",
+        "The translation lists untranslated keys that are found from the files",
+        "The ARB file of the locale '{0}' lists keys in @@x-xylem-untranslated, which is not read: the translations are declared with MissingKeysAreUntranslated, so the untranslated keys are those the files do not have; remove the list",
+        Category,
+        DiagnosticSeverity.Warning,
+        isEnabledByDefault: true
+    );
 }
