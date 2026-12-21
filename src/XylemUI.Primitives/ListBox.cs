@@ -266,6 +266,12 @@ public static partial class Primitive
         // The selected row a press with no modifier went down on in an extended list, which the press's up selects alone.
         private Row? _pending;
 
+        // A grid view's tiles (design §13.1, "GridView"), or null for a list of rows; and the place in the line the moves across the
+        // lines remember (G5), with the key of the item they reached, -1 for none.
+        private TileLayout? _tiles;
+        private int _memory = -1;
+        private TKey _memoryKey = default!;
+
         // Whether the last press of the left button was the second of a double click, whose click invokes nothing more.
         private bool _afterDouble;
 
@@ -293,11 +299,32 @@ public static partial class Primitive
         // (design §13.1, "PropertyGrid").
         protected virtual bool RowsTakeFocus => true;
 
-        // The context of the list's keys; a tree adds its own name.
-        protected virtual string KeyContext =>
-            _settings.Orientation == SemanticsOrientation.Horizontal
-                ? PrimitiveKeyBindings.ListBoxContext + " " + PrimitiveKeyBindings.HorizontalContext
-                : PrimitiveKeyBindings.ListBoxContext;
+        // The context of the list's keys; a tree adds its own name, and a grid view has its own (design §13.1, "GridView", G7).
+        protected virtual string KeyContext
+        {
+            get
+            {
+                string context = _tiles is null ? PrimitiveKeyBindings.ListBoxContext : PrimitiveKeyBindings.GridViewContext;
+                return _settings.Orientation == SemanticsOrientation.Horizontal ? context + " " + PrimitiveKeyBindings.HorizontalContext : context;
+            }
+        }
+
+        // A grid view's tiles, or null for a list of rows.
+        protected TileLayout? Tiles => _tiles;
+
+        // The lines of a grid view's tiles, from its rows' list; null for a list of rows.
+        private TileLines? Lines => _tiles is null ? null : _tree.VirtualHostOf(_box)?.Tiles;
+
+        // Lays the rows out as a grid of tiles: before Build.
+        public ListBoxState<T, TKey> Tiled(TileLayout tiles)
+        {
+            _tiles = tiles;
+            return this;
+        }
+
+        // The options of the virtualized rows: the app's, with a grid view's tiles.
+        protected VirtualOptions? RowOptions =>
+            _tiles is { } tiles ? (_settings.Virtual ?? new VirtualOptions()) with { Tiles = tiles } : _settings.Virtual;
 
         private bool Required => _mode == SelectionMode.Single && _settings.SelectionRequired;
 
@@ -365,9 +392,7 @@ public static partial class Primitive
 
         // Fills the box with the virtualized rows: from the list signal's splices, or from the whole list on each change.
         protected virtual void Fill(Element box, VirtualListState list) =>
-            _ = _spliced is { } spliced
-                ? box.VirtualFor(spliced, MakeRow, list, _settings.Virtual)
-                : box.VirtualFor(items, key, MakeRow, list, _settings.Virtual);
+            _ = _spliced is { } spliced ? box.VirtualFor(spliced, MakeRow, list, RowOptions) : box.VirtualFor(items, key, MakeRow, list, RowOptions);
 
         // Takes the items in, before the list reads them (a list with groups makes its headers' rows).
         protected virtual void TakeItems(IReadOnlyList<T> list) { }
@@ -617,6 +642,7 @@ public static partial class Primitive
         private void Down(in PointerEvent e)
         {
             _pending = null;
+            _memory = -1;
             _afterDouble = e.Button == PointerButton.Left && e.ClickCount >= 2;
             if (RowOf(e.TargetNode) is not { } row)
             {
@@ -809,6 +835,50 @@ public static partial class Primitive
                 return;
             }
 
+            // A grid view's moves across the lines and by pages keep the place in the line they remember while they go on from the item
+            // they reached; every other move lets it go (design §13.1, "GridView", G5), and Space, Control+A, and Enter, which move
+            // nothing, keep it.
+            int memory = _memory >= 0 && Keys.Equals(_memoryKey, row.Key) ? _memory : -1;
+            if (action.Step is not (ListStep.SelectFocused or ListStep.SelectAll or ListStep.Invoke))
+            {
+                _memory = -1;
+            }
+
+            bool extends = !action.Extend || _mode is SelectionMode.Multiple or SelectionMode.Extended;
+            if (Lines is { } lines && _tree.VirtualHostOf(_box) is { } host)
+            {
+                switch (action.Step)
+                {
+                    case ListStep.Above or ListStep.Below or ListStep.PageUp or ListStep.PageDown when extends:
+                        int column = memory >= 0 ? memory : ColumnAt(lines, at);
+                        int step = action.Step is ListStep.Above or ListStep.PageUp ? -1 : 1;
+                        int target = action.Step is ListStep.Above or ListStep.Below
+                            ? Across(host, lines, at, step, column, enabledOnly: true)
+                            : GridPage(host, lines, at, step, column);
+                        if (target >= 0)
+                        {
+                            MoveTo(target, at, action.Extend, action.Keep);
+                            (_memory, _memoryKey) = (column, KeyAt(target));
+                        }
+                        else
+                        {
+                            _memory = memory;
+                        }
+
+                        return;
+                    case ListStep.MoveAbove or ListStep.MoveBelow when CanMove:
+                        int to = Across(host, lines, at, action.Step == ListStep.MoveBelow ? 1 : -1, ColumnAt(lines, at), enabledOnly: false);
+                        if (to >= 0)
+                        {
+                            MoveBy(row, to - at);
+                        }
+
+                        return;
+                    default:
+                        break;
+                }
+            }
+
             switch (action.Step)
             {
                 case ListStep.SelectAll when _mode is SelectionMode.Multiple or SelectionMode.Extended:
@@ -818,7 +888,7 @@ public static partial class Primitive
                     Invoke(row.Key);
                     break;
                 case ListStep.MovePrevious or ListStep.MoveNext when CanMove:
-                    MoveOnePlace(row, action.Step == ListStep.MoveNext);
+                    MoveBy(row, action.Step == ListStep.MoveNext ? 1 : -1);
                     break;
                 case ListStep.SelectFocused when _mode == SelectionMode.None && _settings.OnInvoke is not null && !action.Extend && !action.Keep:
                     Invoke(row.Key);
@@ -826,12 +896,7 @@ public static partial class Primitive
                 case ListStep.SelectFocused when _mode != SelectionMode.None && !(action.Extend && _mode == SelectionMode.Single):
                     SelectFocused(row, at, action);
                     break;
-                case ListStep.Previous
-                or ListStep.Next
-                or ListStep.First
-                or ListStep.Last
-                or ListStep.PageUp
-                or ListStep.PageDown when !action.Extend || _mode is SelectionMode.Multiple or SelectionMode.Extended:
+                case ListStep.Previous or ListStep.Next or ListStep.First or ListStep.Last or ListStep.PageUp or ListStep.PageDown when extends:
                     int to = Target(action.Step, at);
                     if (to >= 0)
                     {
@@ -943,6 +1008,87 @@ public static partial class Primitive
             return found == at ? -1 : found;
         }
 
+        // An item's place in its grid line, 0 for an item that takes a line.
+        private int ColumnAt(TileLines lines, int item) => Math.Max(lines.ColumnOf(RowIndex(item)), 0);
+
+        // The item a move across the lines reaches from an item (design §13.1, "GridView", G3, and the owner's answers to the GridView
+        // questions 1 and 2, Issue #1095's comment 7906488679): in the next line in the move's direction, the item whose place in the
+        // line is nearest the column, as WinUI's ItemsView finds it (ItemsViewInteractions.cpp lines 156 to 245); a short line's last
+        // item when the line has none at the column. With enabledOnly, only items that can be chosen count, and a line with none is
+        // passed for the line after it. A group's header is no line of items. -1 past the end.
+        private int Across(IVirtualHost host, TileLines lines, int at, int step, int column, bool enabledOnly)
+        {
+            IndexRange line = lines.LineOf(RowIndex(at));
+            return Nearest(host, lines, step > 0 ? line.End : line.Start - 1, step, column, enabledOnly);
+        }
+
+        // From the line of a row on in a direction, the first line's item nearest the column; -1 when no line has one. The items of a
+        // line are read in the move's direction, so that of two at the same distance the first read is taken, as WinUI takes it.
+        private int Nearest(IVirtualHost host, TileLines lines, int row, int step, int column, bool enabledOnly)
+        {
+            int rows = host.Count;
+            while (row >= 0 && row < rows)
+            {
+                IndexRange line = lines.LineOf(row);
+                int best = -1;
+                int nearest = int.MaxValue;
+                for (int k = 0; k < line.Count; k++)
+                {
+                    int r = step > 0 ? line.Start + k : line.End - 1 - k;
+                    if (IsHeaderRow(r))
+                    {
+                        continue;
+                    }
+
+                    int item = ItemIndex(r, 1);
+                    if (enabledOnly && !Enabled(item))
+                    {
+                        continue;
+                    }
+
+                    int place = lines.ColumnOf(r);
+                    int distance = place < 0 ? 0 : Math.Abs(place - column);
+                    if (distance < nearest)
+                    {
+                        (best, nearest) = (item, distance);
+                    }
+                }
+
+                if (best >= 0)
+                {
+                    return best;
+                }
+
+                row = step > 0 ? line.End : line.Start - 1;
+            }
+
+            return -1;
+        }
+
+        // PageUp and PageDown in a grid view (design §13.1, "GridView", G6): the line a viewport's length before or after the item's,
+        // at the column, as the moves across the lines find it; the next line when the page stays in the item's own; toward the move,
+        // and then back.
+        private int GridPage(IVirtualHost host, TileLines lines, int at, int step, int column)
+        {
+            Rect rect = _tree.Nodes.GetRef(_box).Layout.Rect;
+            float viewport = host.Horizontal ? rect.Width : rect.Height;
+            IndexRange own = lines.LineOf(RowIndex(at));
+            int row = host.IndexAt(host.PositionOf(own.Start) + (step * viewport));
+            int target =
+                lines.LineOf(row).Start == own.Start
+                    ? Across(host, lines, at, step, column, enabledOnly: true)
+                    : Nearest(host, lines, row, step, column, enabledOnly: true);
+            if (target < 0)
+            {
+                target = Nearest(host, lines, row, -step, column, enabledOnly: true);
+            }
+
+            return target == at ? -1 : target;
+        }
+
+        // Whether a virtualized row is a group's header, which is no item.
+        protected virtual bool IsHeaderRow(int row) => false;
+
         // Typing finds the next row whose text starts with what was typed in the last second, as a select finds an option (design
         // §13.1, round 10): the letters join in a buffer of the list's, and a match is compared without a string.
         private void Typed(in TextInputEvent e)
@@ -966,6 +1112,7 @@ public static partial class Primitive
 
             e.StopPropagation();
             _typedAt = now;
+            _memory = -1;
             foreach (char c in e.Text)
             {
                 if (_typedLength < _typed.Length)
