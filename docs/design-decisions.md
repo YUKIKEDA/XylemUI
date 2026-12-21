@@ -1681,6 +1681,11 @@ Rejected（P02e2）:
   - 間隔を箱の `.Gap()` の 1 つの値にする（P8。Flutter と WinUI は主軸と交差軸で別に持つ）
   - 段と段の中の位置という 2 次元の位置を公開の API に出す（P9）
   - 段の中の数が変わったら、作ったタイルを作り直す（P10）
+Rejected（設計の PR #1505 の提案 1〜13。2026-12-21 にオーナーがすべて推奨のとおりに決定、[PR #1505 のコメント 7900628109](https://github.com/YUKIKEDA/XylemUI/pull/1505#issuecomment-7900628109)）:
+  - `MaxColumns` の既定を 7 にする（GTK の `DEFAULT_MAX_COLUMNS`、`gtk/gtkgridview.c` 42 行目。上限は用途でアプリが決める。WinUI の既定は上限なしの -1。提案 2）
+  - 受けない組み合わせを黙ってどちらかで優先する（間隔や長さの元が 2 つになり、どちらが効くかがアプリから見えない。提案 3）
+  - Alt と段をまたぐ矢印で、WinUI と同じく番号を 1 つだけ動かす（`ListViewBaseItem_Partial.cpp` 2095〜2129 行目。Alt+上と上で動く先が違う。提案 11）
+  - GridView の設定を `GridViewOptions` として別に作る（選択・開く動作・並べ替え・囲みの見た目が ListBox と同じで、record が 2 つになる。提案 10）
 
 Rejected（GridView）:
   - 役を Grid と GridCell にする（GTK の形、`gtkgridview.c` 1224 行目。同梱の AccessKit では UIA の DataGrid になって Grid のパターンが無く、選択も空になる。段の中の数が幅で変わるので、行と列の番号には意味が無い。G1）
