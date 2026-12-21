@@ -82,12 +82,12 @@
   "@searchFieldLabel": {"x-xylem-flutter": "material"},
   "noResultsFound": "找不到結果",
   "@noResultsFound": {"x-xylem-flutter": "widgets"},
-  "firstPageTooltip": "第一頁",
-  "@firstPageTooltip": {"x-xylem-flutter": "material"},
   "previousPageTooltip": "上一頁",
   "@previousPageTooltip": {"x-xylem-flutter": "material"},
   "nextPageTooltip": "下一頁",
   "@nextPageTooltip": {"x-xylem-flutter": "material"},
+  "firstPageTooltip": "第一頁",
+  "@firstPageTooltip": {"x-xylem-flutter": "material"},
   "lastPageTooltip": "最後一頁",
   "@lastPageTooltip": {"x-xylem-flutter": "material"}
 }

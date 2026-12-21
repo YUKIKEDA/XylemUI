@@ -110,12 +110,12 @@
   "@searchFieldLabel": {"x-xylem-flutter": "material"},
   "noResultsFound": "검색 결과 없음",
   "@noResultsFound": {"x-xylem-flutter": "widgets"},
-  "firstPageTooltip": "첫 페이지",
-  "@firstPageTooltip": {"x-xylem-flutter": "material"},
   "previousPageTooltip": "이전 페이지",
   "@previousPageTooltip": {"x-xylem-flutter": "material"},
   "nextPageTooltip": "다음 페이지",
   "@nextPageTooltip": {"x-xylem-flutter": "material"},
+  "firstPageTooltip": "첫 페이지",
+  "@firstPageTooltip": {"x-xylem-flutter": "material"},
   "lastPageTooltip": "마지막 페이지",
   "@lastPageTooltip": {"x-xylem-flutter": "material"}
 }

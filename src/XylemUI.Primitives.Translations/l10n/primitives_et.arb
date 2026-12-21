@@ -110,12 +110,12 @@
   "@searchFieldLabel": {"x-xylem-flutter": "material"},
   "noResultsFound": "Tulemusi ei leitud",
   "@noResultsFound": {"x-xylem-flutter": "widgets"},
-  "firstPageTooltip": "Esimene leht",
-  "@firstPageTooltip": {"x-xylem-flutter": "material"},
   "previousPageTooltip": "Eelmine leht",
   "@previousPageTooltip": {"x-xylem-flutter": "material"},
   "nextPageTooltip": "Järgmine leht",
   "@nextPageTooltip": {"x-xylem-flutter": "material"},
+  "firstPageTooltip": "Esimene leht",
+  "@firstPageTooltip": {"x-xylem-flutter": "material"},
   "lastPageTooltip": "Viimane leht",
   "@lastPageTooltip": {"x-xylem-flutter": "material"}
 }

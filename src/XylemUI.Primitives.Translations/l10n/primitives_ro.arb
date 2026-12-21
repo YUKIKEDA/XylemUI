@@ -110,12 +110,12 @@
   "@searchFieldLabel": {"x-xylem-flutter": "material"},
   "noResultsFound": "Niciun rezultat",
   "@noResultsFound": {"x-xylem-flutter": "widgets"},
-  "firstPageTooltip": "Prima pagină",
-  "@firstPageTooltip": {"x-xylem-flutter": "material"},
   "previousPageTooltip": "Pagina anterioară",
   "@previousPageTooltip": {"x-xylem-flutter": "material"},
   "nextPageTooltip": "Pagina următoare",
   "@nextPageTooltip": {"x-xylem-flutter": "material"},
+  "firstPageTooltip": "Prima pagină",
+  "@firstPageTooltip": {"x-xylem-flutter": "material"},
   "lastPageTooltip": "Ultima pagină",
   "@lastPageTooltip": {"x-xylem-flutter": "material"}
 }

@@ -110,12 +110,12 @@
   "@searchFieldLabel": {"x-xylem-flutter": "material"},
   "noResultsFound": "Walang nakitang resulta",
   "@noResultsFound": {"x-xylem-flutter": "widgets"},
-  "firstPageTooltip": "Unang page",
-  "@firstPageTooltip": {"x-xylem-flutter": "material"},
   "previousPageTooltip": "Nakaraang page",
   "@previousPageTooltip": {"x-xylem-flutter": "material"},
   "nextPageTooltip": "Susunod na page",
   "@nextPageTooltip": {"x-xylem-flutter": "material"},
+  "firstPageTooltip": "Unang page",
+  "@firstPageTooltip": {"x-xylem-flutter": "material"},
   "lastPageTooltip": "Huling page",
   "@lastPageTooltip": {"x-xylem-flutter": "material"}
 }

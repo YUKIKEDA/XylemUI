@@ -110,12 +110,12 @@
   "@searchFieldLabel": {"x-xylem-flutter": "material"},
   "noResultsFound": "ບໍ່ພົບຜົນການຊອກຫາ",
   "@noResultsFound": {"x-xylem-flutter": "widgets"},
-  "firstPageTooltip": "ໜ້າທຳອິດ",
-  "@firstPageTooltip": {"x-xylem-flutter": "material"},
   "previousPageTooltip": "ໜ້າກ່ອນໜ້າ",
   "@previousPageTooltip": {"x-xylem-flutter": "material"},
   "nextPageTooltip": "ໜ້າຕໍ່ໄປ",
   "@nextPageTooltip": {"x-xylem-flutter": "material"},
+  "firstPageTooltip": "ໜ້າທຳອິດ",
+  "@firstPageTooltip": {"x-xylem-flutter": "material"},
   "lastPageTooltip": "ໜ້າສຸດທ້າຍ",
   "@lastPageTooltip": {"x-xylem-flutter": "material"}
 }

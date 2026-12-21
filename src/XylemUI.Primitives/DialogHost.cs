@@ -167,12 +167,13 @@ public sealed partial class DialogHost
     }
 
     // Opens a dialog; a press of a button that the choice refuses keeps it open, and the choice may give another value to end with.
-    // A dialog that keeps its backdrop does not close at a press on the backdrop, whatever its options say.
+    // A dialog that keeps open closes only through its token or a choice: neither a press on the backdrop, whatever its options say,
+    // nor Core's Esc closes it.
     private Task<T> Show<T>(
         DialogRequest<T> request,
         Func<T, (bool Accept, T Value)>? choose,
         CancellationToken cancellationToken,
-        bool keepsBackdrop = false
+        bool keepsOpen = false
     )
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -202,11 +203,11 @@ public sealed partial class DialogHost
             return Task.FromResult(dismissed);
         }
 
-        return new Shown<T>(this, request, dismissed, choose, keepsBackdrop).Start(cancellationToken);
+        return new Shown<T>(this, request, dismissed, choose, keepsOpen).Start(cancellationToken);
     }
 
     // One dialog opened: its signal, its scope, and the task it ends.
-    private sealed class Shown<T>(DialogHost host, DialogRequest<T> request, T dismissed, Func<T, (bool Accept, T Value)>? choose, bool keepsBackdrop)
+    private sealed class Shown<T>(DialogHost host, DialogRequest<T> request, T dismissed, Func<T, (bool Accept, T Value)>? choose, bool keepsOpen)
     {
         private readonly TaskCompletionSource<T> _done = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private readonly Signal<bool> _open = Signal.Create(true);
@@ -235,8 +236,9 @@ public sealed partial class DialogHost
                                 tree.Root,
                                 _open,
                                 Content,
-                                () => options with { Kind = request.Kind, DismissOnBackdropPress = options.DismissOnBackdropPress && !keepsBackdrop },
-                                ofWindow: true
+                                () => options with { Kind = request.Kind },
+                                ofWindow: true,
+                                keepsOpen: keepsOpen
                             );
                             block.Closed = Gone;
                         },

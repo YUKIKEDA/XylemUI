@@ -110,12 +110,12 @@
   "@searchFieldLabel": {"x-xylem-flutter": "material"},
   "noResultsFound": "Nəticə tapılmadı",
   "@noResultsFound": {"x-xylem-flutter": "widgets"},
-  "firstPageTooltip": "Birinci səhifə",
-  "@firstPageTooltip": {"x-xylem-flutter": "material"},
   "previousPageTooltip": "Əvvəlki səhifə",
   "@previousPageTooltip": {"x-xylem-flutter": "material"},
   "nextPageTooltip": "Növbəti səhifə",
   "@nextPageTooltip": {"x-xylem-flutter": "material"},
+  "firstPageTooltip": "Birinci səhifə",
+  "@firstPageTooltip": {"x-xylem-flutter": "material"},
   "lastPageTooltip": "Son səhifə",
   "@lastPageTooltip": {"x-xylem-flutter": "material"}
 }

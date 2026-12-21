@@ -110,12 +110,12 @@
   "@searchFieldLabel": {"x-xylem-flutter": "material"},
   "noResultsFound": "Nincs találat",
   "@noResultsFound": {"x-xylem-flutter": "widgets"},
-  "firstPageTooltip": "Első oldal",
-  "@firstPageTooltip": {"x-xylem-flutter": "material"},
   "previousPageTooltip": "Előző oldal",
   "@previousPageTooltip": {"x-xylem-flutter": "material"},
   "nextPageTooltip": "Következő oldal",
   "@nextPageTooltip": {"x-xylem-flutter": "material"},
+  "firstPageTooltip": "Első oldal",
+  "@firstPageTooltip": {"x-xylem-flutter": "material"},
   "lastPageTooltip": "Utolsó oldal",
   "@lastPageTooltip": {"x-xylem-flutter": "material"}
 }

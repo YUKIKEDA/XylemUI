@@ -110,12 +110,12 @@
   "@searchFieldLabel": {"x-xylem-flutter": "material"},
   "noResultsFound": "Ni chanfuwyd unrhyw ganlyniadau",
   "@noResultsFound": {"x-xylem-flutter": "widgets"},
-  "firstPageTooltip": "Tudalen gyntaf",
-  "@firstPageTooltip": {"x-xylem-flutter": "material"},
   "previousPageTooltip": "Tudalen flaenorol",
   "@previousPageTooltip": {"x-xylem-flutter": "material"},
   "nextPageTooltip": "Tudalen nesaf",
   "@nextPageTooltip": {"x-xylem-flutter": "material"},
+  "firstPageTooltip": "Tudalen gyntaf",
+  "@firstPageTooltip": {"x-xylem-flutter": "material"},
   "lastPageTooltip": "Tudalen olaf",
   "@lastPageTooltip": {"x-xylem-flutter": "material"}
 }

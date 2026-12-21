@@ -110,12 +110,12 @@
   "@searchFieldLabel": {"x-xylem-flutter": "material"},
   "noResultsFound": "Вынікі не знойдзены",
   "@noResultsFound": {"x-xylem-flutter": "widgets"},
-  "firstPageTooltip": "На першую старонку",
-  "@firstPageTooltip": {"x-xylem-flutter": "material"},
   "previousPageTooltip": "Папярэдняя старонка",
   "@previousPageTooltip": {"x-xylem-flutter": "material"},
   "nextPageTooltip": "Наступная старонка",
   "@nextPageTooltip": {"x-xylem-flutter": "material"},
+  "firstPageTooltip": "На першую старонку",
+  "@firstPageTooltip": {"x-xylem-flutter": "material"},
   "lastPageTooltip": "На апошнюю старонку",
   "@lastPageTooltip": {"x-xylem-flutter": "material"}
 }

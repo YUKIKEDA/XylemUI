@@ -110,12 +110,12 @@
   "@searchFieldLabel": {"x-xylem-flutter": "material"},
   "noResultsFound": "Ayikho imiphumela etholakele",
   "@noResultsFound": {"x-xylem-flutter": "widgets"},
-  "firstPageTooltip": "Ikhasi lokuqala",
-  "@firstPageTooltip": {"x-xylem-flutter": "material"},
   "previousPageTooltip": "Ikhasi elidlule",
   "@previousPageTooltip": {"x-xylem-flutter": "material"},
   "nextPageTooltip": "Ikhasi elilandelayo",
   "@nextPageTooltip": {"x-xylem-flutter": "material"},
+  "firstPageTooltip": "Ikhasi lokuqala",
+  "@firstPageTooltip": {"x-xylem-flutter": "material"},
   "lastPageTooltip": "Ikhasi lokugcina",
   "@lastPageTooltip": {"x-xylem-flutter": "material"}
 }

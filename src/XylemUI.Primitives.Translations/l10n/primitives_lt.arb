@@ -110,12 +110,12 @@
   "@searchFieldLabel": {"x-xylem-flutter": "material"},
   "noResultsFound": "Rezultatų nerasta",
   "@noResultsFound": {"x-xylem-flutter": "widgets"},
-  "firstPageTooltip": "Pirmas puslapis",
-  "@firstPageTooltip": {"x-xylem-flutter": "material"},
   "previousPageTooltip": "Ankstesnis puslapis",
   "@previousPageTooltip": {"x-xylem-flutter": "material"},
   "nextPageTooltip": "Kitas puslapis",
   "@nextPageTooltip": {"x-xylem-flutter": "material"},
+  "firstPageTooltip": "Pirmas puslapis",
+  "@firstPageTooltip": {"x-xylem-flutter": "material"},
   "lastPageTooltip": "Paskutinis puslapis",
   "@lastPageTooltip": {"x-xylem-flutter": "material"}
 }

@@ -110,12 +110,12 @@
   "@searchFieldLabel": {"x-xylem-flutter": "material"},
   "noResultsFound": "Nuk u gjet asnjë rezultat",
   "@noResultsFound": {"x-xylem-flutter": "widgets"},
-  "firstPageTooltip": "Faqja e parë",
-  "@firstPageTooltip": {"x-xylem-flutter": "material"},
   "previousPageTooltip": "Faqja e mëparshme",
   "@previousPageTooltip": {"x-xylem-flutter": "material"},
   "nextPageTooltip": "Faqja tjetër",
   "@nextPageTooltip": {"x-xylem-flutter": "material"},
+  "firstPageTooltip": "Faqja e parë",
+  "@firstPageTooltip": {"x-xylem-flutter": "material"},
   "lastPageTooltip": "Faqja e fundit",
   "@lastPageTooltip": {"x-xylem-flutter": "material"}
 }

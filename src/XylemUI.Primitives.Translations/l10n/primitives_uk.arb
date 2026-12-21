@@ -110,12 +110,12 @@
   "@searchFieldLabel": {"x-xylem-flutter": "material"},
   "noResultsFound": "Результатів не знайдено",
   "@noResultsFound": {"x-xylem-flutter": "widgets"},
-  "firstPageTooltip": "Перша сторінка",
-  "@firstPageTooltip": {"x-xylem-flutter": "material"},
   "previousPageTooltip": "Попередня сторінка",
   "@previousPageTooltip": {"x-xylem-flutter": "material"},
   "nextPageTooltip": "Наступна сторінка",
   "@nextPageTooltip": {"x-xylem-flutter": "material"},
+  "firstPageTooltip": "Перша сторінка",
+  "@firstPageTooltip": {"x-xylem-flutter": "material"},
   "lastPageTooltip": "Остання сторінка",
   "@lastPageTooltip": {"x-xylem-flutter": "material"}
 }

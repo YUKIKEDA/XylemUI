@@ -110,12 +110,12 @@
   "@searchFieldLabel": {"x-xylem-flutter": "material"},
   "noResultsFound": "Δεν βρέθηκαν αποτελέσματα",
   "@noResultsFound": {"x-xylem-flutter": "widgets"},
-  "firstPageTooltip": "Πρώτη σελίδα",
-  "@firstPageTooltip": {"x-xylem-flutter": "material"},
   "previousPageTooltip": "Προηγούμενη σελίδα",
   "@previousPageTooltip": {"x-xylem-flutter": "material"},
   "nextPageTooltip": "Επόμενη σελίδα",
   "@nextPageTooltip": {"x-xylem-flutter": "material"},
+  "firstPageTooltip": "Πρώτη σελίδα",
+  "@firstPageTooltip": {"x-xylem-flutter": "material"},
   "lastPageTooltip": "Τελευταία σελίδα",
   "@lastPageTooltip": {"x-xylem-flutter": "material"}
 }

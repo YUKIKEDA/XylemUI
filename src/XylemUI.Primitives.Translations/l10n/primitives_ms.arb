@@ -110,12 +110,12 @@
   "@searchFieldLabel": {"x-xylem-flutter": "material"},
   "noResultsFound": "Tiada hasil carian ditemukan",
   "@noResultsFound": {"x-xylem-flutter": "widgets"},
-  "firstPageTooltip": "Halaman pertama",
-  "@firstPageTooltip": {"x-xylem-flutter": "material"},
   "previousPageTooltip": "Halaman sebelumnya",
   "@previousPageTooltip": {"x-xylem-flutter": "material"},
   "nextPageTooltip": "Halaman seterusnya",
   "@nextPageTooltip": {"x-xylem-flutter": "material"},
+  "firstPageTooltip": "Halaman pertama",
+  "@firstPageTooltip": {"x-xylem-flutter": "material"},
   "lastPageTooltip": "Halaman terakhir",
   "@lastPageTooltip": {"x-xylem-flutter": "material"}
 }

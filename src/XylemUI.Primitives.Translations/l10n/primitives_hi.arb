@@ -110,12 +110,12 @@
   "@searchFieldLabel": {"x-xylem-flutter": "material"},
   "noResultsFound": "कोई नतीजा नहीं मिला",
   "@noResultsFound": {"x-xylem-flutter": "widgets"},
-  "firstPageTooltip": "पहला पेज",
-  "@firstPageTooltip": {"x-xylem-flutter": "material"},
   "previousPageTooltip": "पिछला पेज",
   "@previousPageTooltip": {"x-xylem-flutter": "material"},
   "nextPageTooltip": "अगला पेज",
   "@nextPageTooltip": {"x-xylem-flutter": "material"},
+  "firstPageTooltip": "पहला पेज",
+  "@firstPageTooltip": {"x-xylem-flutter": "material"},
   "lastPageTooltip": "आखिरी पेज",
   "@lastPageTooltip": {"x-xylem-flutter": "material"}
 }

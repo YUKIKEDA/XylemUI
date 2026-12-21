@@ -110,12 +110,12 @@
   "@searchFieldLabel": {"x-xylem-flutter": "material"},
   "noResultsFound": "ရလဒ်မတွေ့ပါ",
   "@noResultsFound": {"x-xylem-flutter": "widgets"},
-  "firstPageTooltip": "ပထမ စာမျက်နှာ",
-  "@firstPageTooltip": {"x-xylem-flutter": "material"},
   "previousPageTooltip": "ယခင်စာမျက်နှာ",
   "@previousPageTooltip": {"x-xylem-flutter": "material"},
   "nextPageTooltip": "နောက်စာမျက်နှာ",
   "@nextPageTooltip": {"x-xylem-flutter": "material"},
+  "firstPageTooltip": "ပထမ စာမျက်နှာ",
+  "@firstPageTooltip": {"x-xylem-flutter": "material"},
   "lastPageTooltip": "နောက်ဆုံး စာမျက်နှာ",
   "@lastPageTooltip": {"x-xylem-flutter": "material"}
 }

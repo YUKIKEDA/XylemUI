@@ -110,12 +110,12 @@
   "@searchFieldLabel": {"x-xylem-flutter": "material"},
   "noResultsFound": "ምንም ውጤቶች አልተገኙም",
   "@noResultsFound": {"x-xylem-flutter": "widgets"},
-  "firstPageTooltip": "የመጀመሪያው ገፅ",
-  "@firstPageTooltip": {"x-xylem-flutter": "material"},
   "previousPageTooltip": "ቀዳሚ ገፅ",
   "@previousPageTooltip": {"x-xylem-flutter": "material"},
   "nextPageTooltip": "ቀጣይ ገፅ",
   "@nextPageTooltip": {"x-xylem-flutter": "material"},
+  "firstPageTooltip": "የመጀመሪያው ገፅ",
+  "@firstPageTooltip": {"x-xylem-flutter": "material"},
   "lastPageTooltip": "የመጨረሻው ገፅ",
   "@lastPageTooltip": {"x-xylem-flutter": "material"}
 }

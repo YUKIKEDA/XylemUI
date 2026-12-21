@@ -110,12 +110,12 @@
   "@searchFieldLabel": {"x-xylem-flutter": "material"},
   "noResultsFound": "Ez da aurkitu emaitzarik",
   "@noResultsFound": {"x-xylem-flutter": "widgets"},
-  "firstPageTooltip": "Lehenengo orria",
-  "@firstPageTooltip": {"x-xylem-flutter": "material"},
   "previousPageTooltip": "Aurreko orria",
   "@previousPageTooltip": {"x-xylem-flutter": "material"},
   "nextPageTooltip": "Hurrengo orria",
   "@nextPageTooltip": {"x-xylem-flutter": "material"},
+  "firstPageTooltip": "Lehenengo orria",
+  "@firstPageTooltip": {"x-xylem-flutter": "material"},
   "lastPageTooltip": "Azken orria",
   "@lastPageTooltip": {"x-xylem-flutter": "material"}
 }

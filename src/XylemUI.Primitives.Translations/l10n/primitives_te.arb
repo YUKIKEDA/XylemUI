@@ -110,12 +110,12 @@
   "@searchFieldLabel": {"x-xylem-flutter": "material"},
   "noResultsFound": "ఫలితాలు ఏవీ కనుగొనబడలేదు",
   "@noResultsFound": {"x-xylem-flutter": "widgets"},
-  "firstPageTooltip": "మొదటి పేజీ",
-  "@firstPageTooltip": {"x-xylem-flutter": "material"},
   "previousPageTooltip": "మునుపటి పేజీ",
   "@previousPageTooltip": {"x-xylem-flutter": "material"},
   "nextPageTooltip": "తర్వాత పేజీ",
   "@nextPageTooltip": {"x-xylem-flutter": "material"},
+  "firstPageTooltip": "మొదటి పేజీ",
+  "@firstPageTooltip": {"x-xylem-flutter": "material"},
   "lastPageTooltip": "చివరి పేజీ",
   "@lastPageTooltip": {"x-xylem-flutter": "material"}
 }

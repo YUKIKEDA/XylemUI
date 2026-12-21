@@ -110,12 +110,12 @@
   "@searchFieldLabel": {"x-xylem-flutter": "material"},
   "noResultsFound": "შედეგები ვერ მოიძებნა",
   "@noResultsFound": {"x-xylem-flutter": "widgets"},
-  "firstPageTooltip": "პირველი გვერდი",
-  "@firstPageTooltip": {"x-xylem-flutter": "material"},
   "previousPageTooltip": "წინა გვერდი",
   "@previousPageTooltip": {"x-xylem-flutter": "material"},
   "nextPageTooltip": "შემდეგი გვერდი",
   "@nextPageTooltip": {"x-xylem-flutter": "material"},
+  "firstPageTooltip": "პირველი გვერდი",
+  "@firstPageTooltip": {"x-xylem-flutter": "material"},
   "lastPageTooltip": "ბოლო გვერდი",
   "@lastPageTooltip": {"x-xylem-flutter": "material"}
 }

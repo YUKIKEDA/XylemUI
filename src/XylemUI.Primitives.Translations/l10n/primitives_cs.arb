@@ -110,12 +110,12 @@
   "@searchFieldLabel": {"x-xylem-flutter": "material"},
   "noResultsFound": "Nebyly nalezeny žádné výsledky",
   "@noResultsFound": {"x-xylem-flutter": "widgets"},
-  "firstPageTooltip": "První stránka",
-  "@firstPageTooltip": {"x-xylem-flutter": "material"},
   "previousPageTooltip": "Předchozí stránka",
   "@previousPageTooltip": {"x-xylem-flutter": "material"},
   "nextPageTooltip": "Další stránka",
   "@nextPageTooltip": {"x-xylem-flutter": "material"},
+  "firstPageTooltip": "První stránka",
+  "@firstPageTooltip": {"x-xylem-flutter": "material"},
   "lastPageTooltip": "Poslední stránka",
   "@lastPageTooltip": {"x-xylem-flutter": "material"}
 }

@@ -1122,4 +1122,147 @@ public sealed partial class PopupTests
 
         return at;
     }
+
+    /// <summary>
+    /// An open popup of Transient that turns standard (as a command bar flyout does once its list opens) counts as standard from then
+    /// on: it holds a focus scope while the focus is outside it, and the press outside it that closes it no longer reaches the node
+    /// under it; one that stays Transient passes that press on. A popup that turned does not turn again, and its next opening is of
+    /// Transient again.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A column of a focusable node X, a 100 × 30 anchor with a popup of Transient with light dismiss of a 50 × 30 focusable box,
+    ///   placed to the right, and a 300 × 100 node that counts its clicks.
+    ///
+    /// Steps:
+    /// - Focus X; open the popup and settle; turn it standard with options placed to the right that consume the outside press; read whether it turned,
+    ///   whether it turns again, whether the focus has a scope for its root, and the count of popups of Transient; click the counting
+    ///   node and settle; read whether it is open and the clicks. Open it again and settle; read whether it is of Transient and has no
+    ///   scope; click the counting node; read the same.
+    ///
+    /// Expected:
+    /// - It turned, does not turn again, has a scope, and no popup of Transient is left; the click closes it and is not counted. The
+    ///   next opening is of Transient with no scope; the click closes it and is counted once.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Transient_TurnedStandardWhileOpen_TakesAScopeAndConsumesTheOutsidePress()
+    {
+        var open = Signal.Create(false);
+        var options = new PopupOptions
+        {
+            ShowMode = PopupShowMode.Transient,
+            IsLightDismissEnabled = true,
+            Placement = PopupPlacement.Right,
+        };
+        int clicks = 0;
+        Element x = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Column(
+                x = Box().Width(100).Height(30).Focusable(),
+                Box().Width(100).Height(30).Popup(open, () => Box().Width(50).Height(30).Focusable(), options),
+                Box().Width(300).Height(100).OnClick(() => clicks++)
+            )
+        );
+        app.SetActive(true);
+        Assert.True(app.Focus(x));
+        open.Set(true);
+        _ = app.PumpAndSettle();
+        PopupHandle popup = app.Tree.Popups.Opened[0];
+        var standard = new PopupOptions { Placement = PopupPlacement.Right, ConsumeOutsidePress = true };
+        bool turned = popup.Block.ShowStandard(standard);
+        bool again = popup.Block.ShowStandard(standard);
+        (bool, int) scope = (app.Tree.Focus.HasScope(popup.Root), app.Tree.Popups.TransientCount);
+        app.Pointer.Click(150, 110);
+        _ = app.PumpAndSettle();
+        (bool, int) afterTurned = (open.Get(), clicks);
+
+        open.Set(true);
+        _ = app.PumpAndSettle();
+        PopupHandle next = app.Tree.Popups.Opened[0];
+        (bool, bool) reopened = (next.Options.IsTransientShow, app.Tree.Focus.HasScope(next.Root));
+        app.Pointer.Click(150, 110);
+        _ = app.PumpAndSettle();
+
+        Assert.Equal((true, false), (turned, again));
+        Assert.Equal((true, 0), scope);
+        Assert.Equal((false, 0), afterTurned);
+        Assert.Equal((true, false), reopened);
+        Assert.Equal((false, 1), (open.Get(), clicks));
+    }
+
+    /// <summary>
+    /// A popup of Transient that the focus is in, turned standard while open (design §7.3, "From kind 1 to standard";
+    /// OverlayPopupHost.ShowStandard): the scope the focus opened in it becomes a standard one, F6 has no popup of Transient left
+    /// to go to, and closing it gives the focus back to the node it came from and leaves no scope of Transient counted.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A column of a focusable node X, a 100 × 30 anchor with a popup of Transient with light dismiss of a 50 × 30 focusable box
+    ///   B, placed to the right, and a 300 × 100 node that counts its clicks.
+    ///
+    /// Steps:
+    /// - Focus X; open the popup and settle; focus B; read whether F6 can move the focus. Turn it standard with options placed to
+    ///   the right that consume the outside press; read whether it turned, whether the focus has a scope for its root, the count of
+    ///   popups of Transient, whether F6 can move the focus, and the focus. Click the counting node and settle; read whether it is
+    ///   open, the clicks, the focus, and whether F6 can move the focus. Open it again and settle; focus B, then X; read whether the
+    ///   focus has a scope for its root (the count of scopes of Transient decides whether the focus that leaves pops it).
+    ///
+    /// Expected:
+    /// - Before: F6 can move it. After turning: turned, a scope, none of Transient, F6 cannot move it, B focused. After the click:
+    ///   closed, no click counted, X focused, F6 cannot move it. The next opening: no scope once the focus left it.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Transient_TurnedStandardWithTheFocusInside_KeepsItsScopeAndGivesTheFocusBack()
+    {
+        var open = Signal.Create(false);
+        var options = new PopupOptions
+        {
+            ShowMode = PopupShowMode.Transient,
+            IsLightDismissEnabled = true,
+            Placement = PopupPlacement.Right,
+        };
+        int clicks = 0;
+        Element x = default;
+        Element b = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Column(
+                x = Box().Width(100).Height(30).Focusable(),
+                Box().Width(100).Height(30).Popup(open, () => b = Box().Width(50).Height(30).Focusable(), options),
+                Box().Width(300).Height(100).OnClick(() => clicks++)
+            )
+        );
+        app.SetActive(true);
+        Assert.True(app.Focus(x));
+        open.Set(true);
+        _ = app.PumpAndSettle();
+        Assert.True(app.Focus(b));
+        _ = app.PumpAndSettle();
+        bool before = app.Tree.Focus.CanToggleTransientFocus();
+        PopupHandle popup = app.Tree.Popups.Opened[0];
+        bool turned = popup.Block.ShowStandard(new PopupOptions { Placement = PopupPlacement.Right, ConsumeOutsidePress = true });
+        (bool, bool, int, bool, bool) after = (
+            turned,
+            app.Tree.Focus.HasScope(popup.Root),
+            app.Tree.Popups.TransientCount,
+            app.Tree.Focus.CanToggleTransientFocus(),
+            app.Tree.Focus.Focused == b.Node
+        );
+        app.Pointer.Click(150, 110);
+        _ = app.PumpAndSettle();
+        (bool, int, bool, bool) closed = (open.Get(), clicks, app.Tree.Focus.Focused == x.Node, app.Tree.Focus.CanToggleTransientFocus());
+
+        open.Set(true);
+        _ = app.PumpAndSettle();
+        PopupHandle next = app.Tree.Popups.Opened[0];
+        Assert.True(app.Focus(b));
+        Assert.True(app.Focus(x));
+        _ = app.PumpAndSettle();
+
+        Assert.True(before);
+        Assert.Equal((true, true, 0, false, true), after);
+        Assert.Equal((false, 0, true, false), closed);
+        Assert.False(app.Tree.Focus.HasScope(next.Root));
+    }
 }

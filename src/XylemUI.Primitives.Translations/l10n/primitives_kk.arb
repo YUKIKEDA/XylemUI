@@ -110,12 +110,12 @@
   "@searchFieldLabel": {"x-xylem-flutter": "material"},
   "noResultsFound": "Ешбір нәтиже табылмады",
   "@noResultsFound": {"x-xylem-flutter": "widgets"},
-  "firstPageTooltip": "Бірінші бет",
-  "@firstPageTooltip": {"x-xylem-flutter": "material"},
   "previousPageTooltip": "Алдыңғы бет",
   "@previousPageTooltip": {"x-xylem-flutter": "material"},
   "nextPageTooltip": "Келесі бет",
   "@nextPageTooltip": {"x-xylem-flutter": "material"},
+  "firstPageTooltip": "Бірінші бет",
+  "@firstPageTooltip": {"x-xylem-flutter": "material"},
   "lastPageTooltip": "Соңғы бет",
   "@lastPageTooltip": {"x-xylem-flutter": "material"}
 }

@@ -110,12 +110,12 @@
   "@searchFieldLabel": {"x-xylem-flutter": "material"},
   "noResultsFound": "ഫലങ്ങളൊന്നും കണ്ടെത്തിയില്ല",
   "@noResultsFound": {"x-xylem-flutter": "widgets"},
-  "firstPageTooltip": "ആദ്യ പേജ്",
-  "@firstPageTooltip": {"x-xylem-flutter": "material"},
   "previousPageTooltip": "മുമ്പത്തെ പേജ്",
   "@previousPageTooltip": {"x-xylem-flutter": "material"},
   "nextPageTooltip": "അടുത്ത പേജ്",
   "@nextPageTooltip": {"x-xylem-flutter": "material"},
+  "firstPageTooltip": "ആദ്യ പേജ്",
+  "@firstPageTooltip": {"x-xylem-flutter": "material"},
   "lastPageTooltip": "അവസാന പേജ്",
   "@lastPageTooltip": {"x-xylem-flutter": "material"}
 }

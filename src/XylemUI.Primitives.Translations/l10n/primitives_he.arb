@@ -110,12 +110,12 @@
   "@searchFieldLabel": {"x-xylem-flutter": "material"},
   "noResultsFound": "לא נמצאו תוצאות",
   "@noResultsFound": {"x-xylem-flutter": "widgets"},
-  "firstPageTooltip": "לדף הראשון",
-  "@firstPageTooltip": {"x-xylem-flutter": "material"},
   "previousPageTooltip": "הדף הקודם",
   "@previousPageTooltip": {"x-xylem-flutter": "material"},
   "nextPageTooltip": "הדף הבא",
   "@nextPageTooltip": {"x-xylem-flutter": "material"},
+  "firstPageTooltip": "לדף הראשון",
+  "@firstPageTooltip": {"x-xylem-flutter": "material"},
   "lastPageTooltip": "לדף האחרון",
   "@lastPageTooltip": {"x-xylem-flutter": "material"}
 }

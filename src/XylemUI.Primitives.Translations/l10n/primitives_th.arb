@@ -110,12 +110,12 @@
   "@searchFieldLabel": {"x-xylem-flutter": "material"},
   "noResultsFound": "ไม่พบผลลัพธ์",
   "@noResultsFound": {"x-xylem-flutter": "widgets"},
-  "firstPageTooltip": "หน้าแรก",
-  "@firstPageTooltip": {"x-xylem-flutter": "material"},
   "previousPageTooltip": "หน้าก่อน",
   "@previousPageTooltip": {"x-xylem-flutter": "material"},
   "nextPageTooltip": "หน้าถัดไป",
   "@nextPageTooltip": {"x-xylem-flutter": "material"},
+  "firstPageTooltip": "หน้าแรก",
+  "@firstPageTooltip": {"x-xylem-flutter": "material"},
   "lastPageTooltip": "หน้าสุดท้าย",
   "@lastPageTooltip": {"x-xylem-flutter": "material"}
 }

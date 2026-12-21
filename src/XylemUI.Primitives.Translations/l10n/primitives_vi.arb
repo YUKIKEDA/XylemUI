@@ -110,12 +110,12 @@
   "@searchFieldLabel": {"x-xylem-flutter": "material"},
   "noResultsFound": "Không tìm thấy kết quả",
   "@noResultsFound": {"x-xylem-flutter": "widgets"},
-  "firstPageTooltip": "Trang đầu",
-  "@firstPageTooltip": {"x-xylem-flutter": "material"},
   "previousPageTooltip": "Trang trước",
   "@previousPageTooltip": {"x-xylem-flutter": "material"},
   "nextPageTooltip": "Trang tiếp theo",
   "@nextPageTooltip": {"x-xylem-flutter": "material"},
+  "firstPageTooltip": "Trang đầu",
+  "@firstPageTooltip": {"x-xylem-flutter": "material"},
   "lastPageTooltip": "Trang cuối",
   "@lastPageTooltip": {"x-xylem-flutter": "material"}
 }

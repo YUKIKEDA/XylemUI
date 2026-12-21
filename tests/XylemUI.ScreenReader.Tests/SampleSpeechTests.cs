@@ -279,6 +279,108 @@ public sealed class SampleSpeechTests
     }
 
     /// <summary>
+    /// Row B6's progress dialog (the check of PR #1492) is read with its title, its message, and Cancel when it opens, and with a
+    /// percentage after the work's first report; Cancel stops the work, and the dialog closes at once.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/Status, whose "Progress dialog" runs a work that waits 1 s, then reports ten steps of 400 ms, and stops when it is
+    ///   cancelled.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Tab to "Progress dialog" and press Enter; wait past the first report, read the object before the focus (NVDA+Shift+Left),
+    ///   and come back (NVDA+Shift+Right).
+    /// - Press Enter on Cancel, and wait.
+    ///
+    /// Expected:
+    /// - The opener is a button; the dialog is read as "Copying files", the word dialog (ダイアログ in ja), and "10 files to the
+    ///   backup folder.", with the focus on Cancel (キャンセル in ja).
+    /// - The object before Cancel is a progress bar with a percentage.
+    /// - After Cancel, the focus is back on "Progress dialog" within 1 s, well before the 5 s the work takes when it is not
+    ///   cancelled: the work stopped, and the dialog closed when it did.
+    /// </remarks>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void Status_ProgressDialog_ReadsTheTitleMessageAndPercent_AndClosesOnCancel(string locale)
+    {
+        var keys = new KeySteps();
+        int opener = keys.Add("tab", 13);
+        int open = keys.Add("enter");
+        _ = keys.Add("wait:1600");
+        int bar = keys.Add("nvda+shift+left");
+        _ = keys.Add("nvda+shift+right");
+        int cancel = keys.Add("enter");
+        int cancelEnd = keys.Add("wait:1000");
+
+        SpeechLog log = NvdaRun.Run("Status", locale, keys.Text);
+
+        log.AssertSaid(opener, "Progress dialog ボタン", "Progress dialog button");
+        log.AssertSaid(open, "Copying files ダイアログ 10 files to the backup folder.", "Copying files dialog 10 files to the backup folder.");
+        log.AssertSaid(open, "キャンセル ボタン", "Cancel button");
+
+        // The bar has no name; the percentage is the one the work last reported, which the runner's timing decides.
+        string barStart = log.InLocale("プログレスバー ", "progress bar ");
+        Assert.True(
+            log[bar]
+                .Any(said =>
+                    said.StartsWith(barStart, StringComparison.Ordinal)
+                    && said.EndsWith('%')
+                    && said[barStart.Length..^1] is { Length: > 0 } percent
+                    && percent.All(char.IsAsciiDigit)
+                ),
+            $"The progress bar is not read with a percentage.\n{log}"
+        );
+        log.AssertSaid(cancel, cancelEnd, "Progress dialog ボタン", "Progress dialog button");
+    }
+
+    /// <summary>
+    /// Row B6's teaching tip (PR #1484) is announced once, with its title, when its button opens it: the teaching tip is a polite
+    /// live region and the nodes in it are not (design §13.1, "TeachingTip"; PR #1303's question 15).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/Status, whose last button "Show tip", after "Progress dialog", opens and closes a teaching tip whose content is the
+    ///   title "Try saving" and the text "Your work stays on the disk.".
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Tab 14 times to Show tip, press Enter, and wait 2.5 seconds. The 14 are the nine buttons of the progress, the meter, and the
+    ///   info bars, the three toast buttons, Progress dialog (PR #1492 put it before Show tip), and Show tip; the closed info bars
+    ///   hold no stop.
+    ///
+    /// Expected:
+    /// - "Show tip" is read as a button; after Enter, NVDA speaks one utterance that holds "Try saving". NVDA's speech is written to
+    ///   the test's output.
+    /// </remarks>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void TeachingTip_OpenedByItsButton_IsAnnouncedOnce(string locale)
+    {
+        var keys = new KeySteps();
+        int showTip = keys.Add("tab", 14);
+        int open = keys.Add("enter");
+        int openEnd = keys.Add("wait:2500");
+
+        SpeechLog log = NvdaRun.Run("Status", locale, keys.Text);
+        TestContext.Current.TestOutputHelper?.WriteLine(log.ToString());
+
+        log.AssertSaid(showTip, "Show tip ボタン", "Show tip button");
+        int said = 0;
+        for (int step = open; step <= openEnd; step++)
+        {
+            said += log[step].Count(utterance => utterance.Contains("Try saving", StringComparison.Ordinal));
+        }
+
+        if (said != 1)
+        {
+            log.Fail($"After Enter on Show tip, NVDA spoke {said} utterances that hold \"Try saving\", not one.");
+        }
+    }
+
+    /// <summary>
     /// Row B3's containers (PR #1398's checklist) are read with their roles, states, positions, and values.
     /// </summary>
     /// <remarks>

@@ -110,12 +110,12 @@
   "@searchFieldLabel": {"x-xylem-flutter": "material"},
   "noResultsFound": "Не се најдени резултати",
   "@noResultsFound": {"x-xylem-flutter": "widgets"},
-  "firstPageTooltip": "Прва страница",
-  "@firstPageTooltip": {"x-xylem-flutter": "material"},
   "previousPageTooltip": "Претходна страница",
   "@previousPageTooltip": {"x-xylem-flutter": "material"},
   "nextPageTooltip": "Следна страница",
   "@nextPageTooltip": {"x-xylem-flutter": "material"},
+  "firstPageTooltip": "Прва страница",
+  "@firstPageTooltip": {"x-xylem-flutter": "material"},
   "lastPageTooltip": "Последна страница",
   "@lastPageTooltip": {"x-xylem-flutter": "material"}
 }

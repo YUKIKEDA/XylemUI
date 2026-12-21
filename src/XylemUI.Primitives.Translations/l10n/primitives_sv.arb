@@ -110,12 +110,12 @@
   "@searchFieldLabel": {"x-xylem-flutter": "material"},
   "noResultsFound": "Inga resultat hittades",
   "@noResultsFound": {"x-xylem-flutter": "widgets"},
-  "firstPageTooltip": "Första sidan",
-  "@firstPageTooltip": {"x-xylem-flutter": "material"},
   "previousPageTooltip": "Föregående sida",
   "@previousPageTooltip": {"x-xylem-flutter": "material"},
   "nextPageTooltip": "Nästa sida",
   "@nextPageTooltip": {"x-xylem-flutter": "material"},
+  "firstPageTooltip": "Första sidan",
+  "@firstPageTooltip": {"x-xylem-flutter": "material"},
   "lastPageTooltip": "Sista sidan",
   "@lastPageTooltip": {"x-xylem-flutter": "material"}
 }

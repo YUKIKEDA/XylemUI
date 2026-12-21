@@ -110,12 +110,12 @@
   "@searchFieldLabel": {"x-xylem-flutter": "material"},
   "noResultsFound": "ප්‍රතිඵල හමු නොවුණි",
   "@noResultsFound": {"x-xylem-flutter": "widgets"},
-  "firstPageTooltip": "පළමු පිටුව",
-  "@firstPageTooltip": {"x-xylem-flutter": "material"},
   "previousPageTooltip": "පෙර පිටුව",
   "@previousPageTooltip": {"x-xylem-flutter": "material"},
   "nextPageTooltip": "ඊළඟ පිටුව",
   "@nextPageTooltip": {"x-xylem-flutter": "material"},
+  "firstPageTooltip": "පළමු පිටුව",
+  "@firstPageTooltip": {"x-xylem-flutter": "material"},
   "lastPageTooltip": "අවසන් පිටුව",
   "@lastPageTooltip": {"x-xylem-flutter": "material"}
 }

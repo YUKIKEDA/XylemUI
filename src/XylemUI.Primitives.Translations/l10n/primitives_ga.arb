@@ -110,12 +110,12 @@
   "@searchFieldLabel": {"x-xylem-flutter": "material"},
   "noResultsFound": "Níor aimsíodh aon toradh",
   "@noResultsFound": {"x-xylem-flutter": "widgets"},
-  "firstPageTooltip": "An chéad leathanach",
-  "@firstPageTooltip": {"x-xylem-flutter": "material"},
   "previousPageTooltip": "An leathanach roimhe seo",
   "@previousPageTooltip": {"x-xylem-flutter": "material"},
   "nextPageTooltip": "An chéad leathanach eile",
   "@nextPageTooltip": {"x-xylem-flutter": "material"},
+  "firstPageTooltip": "An chéad leathanach",
+  "@firstPageTooltip": {"x-xylem-flutter": "material"},
   "lastPageTooltip": "An leathanach deiridh",
   "@lastPageTooltip": {"x-xylem-flutter": "material"}
 }

@@ -246,6 +246,107 @@ public sealed class ProgressDialogTests
     }
 
     /// <summary>
+    /// While the work runs, Esc with the focus outside the dialog does not close it, though its cancel button can be pressed: the
+    /// dialog closes only when the work ends (design §13.1, "The progress dialog", question 20).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A window whose root takes a host; a work that waits for a task the test ends.
+    ///
+    /// Steps:
+    /// - Start the work and settle; empty the focus; press Esc and settle; read the focus, the cancel button, the token, and the
+    ///   popups. End the work and settle.
+    ///
+    /// Expected:
+    /// - No focus, the button enabled, not cancelled, one popup; then the task ended successfully and no popup.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task EscWithNoFocus_WhileTheWorkRuns_KeepsTheDialogOpen()
+    {
+        DialogHost? host = null;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+            {
+                host = Dialogs.Use();
+                return Box();
+            },
+            LessMotion
+        );
+        var finish = new TaskCompletionSource();
+        CancellationToken token = default;
+        Task task = host!.ProgressAsync("Copying", (_, given) =>
+        {
+            token = given;
+            return finish.Task;
+        });
+        _ = app.PumpAndSettle();
+        app.Tree.Focus.Lose(app.Tree.Focus.Focused);
+        _ = app.Keyboard.Press(Key.Escape);
+        _ = app.PumpAndSettle();
+        Element cancel = Assert.Single(app.FindByRole(SemanticsRole.Button, "Cancel"));
+        (bool NoFocus, bool Disabled, bool Cancelled, int Popups) afterEsc = (
+            app.Tree.Focus.Focused.IsNone,
+            app.AccessibilityOf(cancel).IsDisabled,
+            token.IsCancellationRequested,
+            app.Popups.Count
+        );
+        finish.SetResult();
+        _ = app.PumpAndSettle();
+
+        Assert.Equal((true, false, false, 1), afterEsc);
+        Assert.True(task.IsCompletedSuccessfully);
+        Assert.Empty(app.Popups);
+    }
+
+    /// <summary>
+    /// The progress takes its look from the provided presenter's <see cref="DialogPresenter.Progress"/>, made once when the dialog
+    /// opens, and the look's view follows the reports; with the default presenter it has none.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A presenter of the default surface and buttons whose progress look is a 100 × 8 box that keeps its view, provided around the
+    ///   part that takes the host; a work that keeps what reports its progress.
+    ///
+    /// Steps:
+    /// - Start the work and settle; read how many looks were made and the view's value; report 0.6 and settle; read the view's value.
+    ///
+    /// Expected:
+    /// - One look; null (indeterminate), then 0.6. The progress bar's node has the look as its child.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Look_IsThePresentersProgress()
+    {
+        var presenter = new LookPresenter();
+        DialogHost? host = null;
+
+        Element Part()
+        {
+            host = Dialogs.Use();
+            return Box();
+        }
+
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() => DialogPresenter.Current.Provide(presenter, Part), LessMotion);
+        var never = new TaskCompletionSource();
+        IProgress<double?>? progress = null;
+        _ = host!.ProgressAsync("Copying", (reporter, _) =>
+        {
+            progress = reporter;
+            return never.Task;
+        });
+        _ = app.PumpAndSettle();
+        (int Looks, double? Value) first = (presenter.Looks, presenter.View.Value.Get());
+        progress!.Report(0.6);
+        _ = app.PumpAndSettle();
+        Element bar = Assert.Single(app.FindByRole(SemanticsRole.ProgressBar));
+
+        Assert.Equal((1, (double?)null), first);
+        Assert.Equal(0.6, presenter.View.Value.Get());
+        Assert.Equal(bar.Node, app.Tree.Nodes.GetRef(presenter.Look.Node).Parent);
+    }
+
+    /// <summary>
     /// An exception the work throws, in its task or before it returns one, goes on the task after the dialog has closed; a work that
     /// returns no task is refused the same way.
     /// </summary>
@@ -408,5 +509,27 @@ public sealed class ProgressDialogTests
         Assert.IsType<InvalidOperationException>(noContext);
         Assert.False(started);
         Assert.Empty(app.Popups);
+    }
+
+    // The default surface and buttons, with a progress look that keeps what it was given.
+    private sealed class LookPresenter : DialogPresenter
+    {
+        public int Looks { get; private set; }
+
+        public ProgressView View { get; private set; }
+
+        public Element Look { get; private set; }
+
+        public override Func<ProgressView, Element>? Progress =>
+            view =>
+            {
+                Looks++;
+                View = view;
+                return Look = Box().Width(100).Height(8);
+            };
+
+        public override Element Surface(DialogSurface surface) => Column(DialogTitle(surface.Title!.Value), surface.Content!.Value, surface.Buttons);
+
+        public override Element Button(DialogButtonLook button, Action onClick) => Primitive.Button(button.Label, onClick);
     }
 }

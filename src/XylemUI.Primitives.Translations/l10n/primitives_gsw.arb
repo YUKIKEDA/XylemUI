@@ -110,12 +110,12 @@
   "@searchFieldLabel": {"x-xylem-flutter": "material"},
   "noResultsFound": "Keine Ergebnisse gefunden",
   "@noResultsFound": {"x-xylem-flutter": "widgets"},
-  "firstPageTooltip": "Erste Seite",
-  "@firstPageTooltip": {"x-xylem-flutter": "material"},
   "previousPageTooltip": "Vorherige Seite",
   "@previousPageTooltip": {"x-xylem-flutter": "material"},
   "nextPageTooltip": "Nächste Seite",
   "@nextPageTooltip": {"x-xylem-flutter": "material"},
+  "firstPageTooltip": "Erste Seite",
+  "@firstPageTooltip": {"x-xylem-flutter": "material"},
   "lastPageTooltip": "Letzte Seite",
   "@lastPageTooltip": {"x-xylem-flutter": "material"}
 }

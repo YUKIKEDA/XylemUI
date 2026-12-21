@@ -110,12 +110,12 @@
   "@searchFieldLabel": {"x-xylem-flutter": "material"},
   "noResultsFound": "ಯಾವುದೇ ಫಲಿತಾಂಶಗಳು ಕಂಡುಬಂದಿಲ್ಲ",
   "@noResultsFound": {"x-xylem-flutter": "widgets"},
-  "firstPageTooltip": "ಮೊದಲ ಪುಟ",
-  "@firstPageTooltip": {"x-xylem-flutter": "material"},
   "previousPageTooltip": "ಹಿಂದಿನ ಪುಟ",
   "@previousPageTooltip": {"x-xylem-flutter": "material"},
   "nextPageTooltip": "ಮುಂದಿನ ಪುಟ",
   "@nextPageTooltip": {"x-xylem-flutter": "material"},
+  "firstPageTooltip": "ಮೊದಲ ಪುಟ",
+  "@firstPageTooltip": {"x-xylem-flutter": "material"},
   "lastPageTooltip": "ಕೊನೆಯ ಪುಟ",
   "@lastPageTooltip": {"x-xylem-flutter": "material"}
 }
