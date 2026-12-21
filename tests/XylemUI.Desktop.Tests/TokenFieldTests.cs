@@ -58,6 +58,39 @@ public sealed class TokenFieldTests
     }
 
     /// <summary>
+    /// Each chip has its place among the chips and the list their count (Fluent v9's tag picker group is a listbox of options,
+    /// useTagPickerGroup.ts line 42, whose places a browser counts); the places and the count follow a chip removed.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A token field of "apple", "banana", and "cherry".
+    ///
+    /// Steps:
+    /// - Read the chips' places and the list's count. Focus the first chip and press Backspace; read them again.
+    ///
+    /// Expected:
+    /// - 1, 2, 3 of 3; after the removal "banana" and "cherry" are 1 and 2 of 2.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Places_FollowARemovedChip()
+    {
+        await using Scene scene = await Scene.StartAsync(new TokenFieldOptions<string> { NameOf = static v => v }, ["apple", "banana", "cherry"]);
+        (string, int)[] before = scene.Places();
+        int countBefore = scene.Count();
+
+        Assert.True(scene.App.Focus(scene.Chips()[0]));
+        _ = scene.App.PumpAndSettle();
+        _ = scene.App.Keyboard.Press(Key.Back);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal([("apple", 1), ("banana", 2), ("cherry", 3)], before);
+        Assert.Equal(3, countBefore);
+        Assert.Equal([("banana", 1), ("cherry", 2)], scene.Places());
+        Assert.Equal(2, scene.Count());
+    }
+
+    /// <summary>
     /// The list opens as the user types and filters; Enter makes a chip of the selected candidate, empties the text, and closes the
     /// list; a candidate already in the values is not added again.
     /// </summary>
@@ -512,6 +545,12 @@ public sealed class TokenFieldTests
 
         // The chips, in order.
         public IReadOnlyList<Element> Chips() => App.FindByRole(SemanticsRole.ListBoxItem);
+
+        // The chips' names and places, in order.
+        public (string, int)[] Places() => [.. Chips().Select(App.AccessibilityOf).Select(static c => (c.Name ?? string.Empty, c.PositionInSet))];
+
+        // The list's count of chips.
+        public int Count() => App.AccessibilityOf(App.FindByRole(SemanticsRole.ListBox)[0]).SizeOfSet;
 
         // The field's text.
         public string TextOfField() => App.AccessibilityOf(Field).Value ?? string.Empty;

@@ -89,6 +89,7 @@ public static partial class Primitive
         private SearchValues<char>? _separators;
         private UiTree _tree = null!;
         private NodeHandle _chips;
+        private string _listName = string.Empty;
         private NodeHandle _field;
 
         public Element Build()
@@ -155,22 +156,19 @@ public static partial class Primitive
                 .OnAction<TokenFieldActions.FocusNext>(Next)
                 .OnAction<TokenFieldActions.Remove>(RemoveKey);
 
-            // The list's name: "Selected items" and the label of the field around it (design §13.1, "チップのキーと a11y").
+            // The list's name: "Selected items" and the label of the field around it (design §13.1, "チップのキーと a11y"). The name is
+            // kept, so that a chip added or removed gives the list its new count without making the name again.
             _ = Effect.Create(() =>
             {
                 string selected = _strings.Get().SelectedItemsLabel;
                 string? label = _label?.Text(_tree);
-                _tree.SetPartAccessibility(
-                    _chips,
-                    new AccessibilityInfo
-                    {
-                        Role = SemanticsRole.ListBox,
-                        States = SemanticsStates.Multiselectable,
-                        Orientation = SemanticsOrientation.Horizontal,
-                        Name = label is { Length: > 0 } ? selected + " " + label : selected,
-                    }
-                );
+                _listName = label is { Length: > 0 } ? selected + " " + label : selected;
+                MarkList(values.Peek().Count);
             });
+
+            // The list's count, which AccessKit reads on the container with each chip's place (Fluent v9's tag picker group is a
+            // listbox of options, useTagPickerGroup.ts line 42, whose places a browser counts).
+            _ = Effect.Create(() => MarkList(values.Get().Count));
 
             // The chip Tab stops at: the one focused last, else the first. It runs after the row's own effect has laid the chips.
             _ = Effect.Create(() =>
@@ -188,8 +186,22 @@ public static partial class Primitive
             return row;
         }
 
+        private void MarkList(int count) =>
+            _tree.SetPartAccessibility(
+                _chips,
+                new AccessibilityInfo
+                {
+                    Role = SemanticsRole.ListBox,
+                    States = SemanticsStates.Multiselectable,
+                    Orientation = SemanticsOrientation.Horizontal,
+                    Name = _listName,
+                    SizeOfSet = count,
+                }
+            );
+
         // A chip: the app's look of its value with the remove button, else a row of the value's look and the button; the node that
-        // takes the focus, a selected item named by NameOf.
+        // takes the focus, a selected item named by NameOf, with its place among the chips, which follows the chips added and
+        // removed before it.
         private Element Chip(IReadOnlySignal<T> value, IReadOnlySignal<int> place)
         {
             Element remove = Box(Elements.Text("✕")).KeepsFocusOnPress().OnClick(() => RemoveAt(place.Get()));
@@ -197,7 +209,16 @@ public static partial class Primitive
             tree.SetPartAccessibility(remove.Node, Roles.Excluded);
             Element chip = (options.Chip?.Invoke(value, remove) ?? Row(item(value), remove)).Focusable();
             NodeHandle node = chip.Node;
-            _ = Effect.Create(() => tree.SetPartAccessibility(node, Roles.SelectedListBoxItem with { Name = options.NameOf(value.Get()) }));
+            _ = Effect.Create(() =>
+                tree.SetPartAccessibility(
+                    node,
+                    Roles.SelectedListBoxItem with
+                    {
+                        Name = options.NameOf(value.Get()),
+                        PositionInSet = place.Get() + 1,
+                    }
+                )
+            );
             return chip.On(FocusEventKind.FocusIn, EventPhase.Bubble, (in FocusEvent e) =>
             {
                 if (e.TargetNode == node)
