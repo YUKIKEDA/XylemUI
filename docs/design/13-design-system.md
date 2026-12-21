@@ -2152,7 +2152,7 @@ public sealed record TabOverviewOptions<T>
   - 欄を差し込んだ文字の葉の a11y の名前は、U+FFFC を外し、役の無い差し込みの要素の文字をその位置に入れる（問い 15。Core の `AccessibilityTree` の名前のたたみ）。英語は「Page of 12」、日本語は「/ 12 ページ」になり、欄はその後ろの子の節として「Page」の名前で読まれる
   - 帯の Tab の止まりは、帯が作った項目と捨てた項目の数を読み直す。木のフォーカスの順（`ActionDispatch.TrackOrder`）を読むと、木のどこかで子がつながるたびに全部の帯が止まりを書き直し、1,000 個を作る時間が個数の 2 乗で増えた（JIT の実行で 1,000 個が 1.04〜2.02 秒、替えた後は 265 ms。100 個は替えた後 8.8 ms。問い 16。`docs/benchmarks/b5-pager-status.md`）。帯の項目は 1 つずつ使えなくなったり隠れたりしないので、止まりは使えるかを問わない
   - 総数が変わっても、Select と NumberBox の欄を残し、NumberBox の上限と Select の項目と、欄の周りの文「of N」をその場で替える（問い 20）。欄で打ちかけた文字と欄のフォーカスは残る。WinUI と同じ形である（`PagerControl.cpp` 281〜311 行目の `OnNumberOfPagesChanged`、299・307 行目の `Maximum` と、419〜440 行目の `FillComboBoxCollectionToSize`）。口は、上の「文字の入力の組」の `NumberBoxOptions.Range` と、シグナルの選択肢を受ける `Select` である。欄を作り直すのは、`Auto` で総数が 10 をまたぎ、Select と NumberBox が入れ替わる時だけである。WinUI もこの時は 2 つの欄の見える方を替える（`PagerControl.cpp` 267〜278 行目の `UpdateDisplayModeAutoState`）
-  - 総数が分からない時の Select は 100 ページを出し、選んだページが一覧の最後に届くたびに 100 ページを足す（問い 21）。一覧は縮めない。選んだページが外から一覧より後に書かれた時も、そのページが最後でなくなるまで足す。これは WinUI と違う。WinUI は 100 で止め、名前の `c_infiniteModeComboBoxItemsIncrement`（`PagerControl.cpp` 58 行目）に反して増やさない（405〜411 行目で 100 未満の時だけ 100 まで埋め、選んだページが 100 を越えた時は 330〜335 行目で ComboBox の選択を替えない）。足すのは選んだページで決め、開いた一覧のフォーカスが最後の行に来ただけでは足さない（作者の提案で、オーナー未確認。PR #1504 の問い 25）
+  - 総数が分からない時の Select は 100 ページを出し、選んだページが一覧の最後に届くたびに 100 ページを足す（問い 21）。一覧は縮めない。選んだページが外から一覧より後に書かれた時も、そのページが最後でなくなるまで足す。これは WinUI と違う。WinUI は 100 で止め、名前の `c_infiniteModeComboBoxItemsIncrement`（`PagerControl.cpp` 58 行目）に反して増やさない（405〜411 行目で 100 未満の時だけ 100 まで埋め、選んだページが 100 を越えた時は 330〜335 行目で ComboBox の選択を替えない）。足すのは選んだページで決め、開いた一覧のフォーカスが最後の行に来ただけでは足さない（PR #1504 の問い 25 で決定（[2026-12-21](https://github.com/YUKIKEDA/XylemUI/pull/1504#issuecomment-7903490745)）。WinUI は足さないので、足し方そのものが WinUI と違う）
   - 行 LC3 の `Element` の差し込みの細部（生成器の 6 つの選び方）は問い 17、欄の名前「Page」を欄のフォーカスを取るノード（Select の箱、NumberBox の中の文字の欄）に付けることは問い 18、ステータスバーが設定を持たず、中身を 1 つの箱に入れて役 Status を付けるだけであることは問い 19 である
 
 **ステータスバー（11 巡目）:** 役 Status（ライブリージョンの既定は Polite、§4.4.1 の役の表）を付けるだけの Primitive で、配置と中身はアプリに任せる。中の文字の変化は、Status の節の名前のたたみとライブリージョンで読まれる
@@ -3528,9 +3528,9 @@ public readonly record struct NumberBoxRange   // NaN の端と、Min が Max �
 }
 ```
 
-- **変わる範囲と変わる選択肢（行 B5 の実装の 7 つ目、PR #1504 の問い 20 で入れることを決定（[2026-12-21](https://github.com/YUKIKEDA/XylemUI/pull/1504#issuecomment-7901897284)）。下の形の細部は作者の提案で、オーナー未確認。PR #1504 の問い 22〜24）:** PagerControl が、総数が変わっても欄を残すために足した。WinUI の NumberBox の `Minimum`・`Maximum` と ComboBox の項目は、出した後に変えられる（`NumberBox.cpp` 277〜293 行目、`PagerControl.cpp` 419〜440 行目）。Avalonia の `NumericUpDown` の `Minimum`・`Maximum` と `ComboBox` の `ItemsSource` も同じである
-  - `NumberBoxOptions.Range` を渡すと、範囲の変化で、箱、文字の欄、打ちかけの文字、フォーカスは残る。値が新しい範囲の外なら範囲の中へ動かす（WinUI の `CoerceValue`、`NumberBox.cpp` 459〜476 行目）。増減のボタン、Home と End、読み取り、誤りの文、a11y の範囲は新しい端を使う。`Min`・`Max` と一緒に渡すと `ArgumentException` を投げる
-  - シグナルの選択肢を受ける `Select` は、選択肢の変化で、箱、値、フォーカスを残す。閉じた箱のキーと文字で探すことは、新しい選択肢をすぐ使う。開いている一覧は、開いた時の選択肢を閉じるまで保ち、行とその上のフォーカスを動かさない
+- **変わる範囲と変わる選択肢（行 B5 の実装の 7 つ目、PR #1504 の問い 20 で入れることを決定（[2026-12-21](https://github.com/YUKIKEDA/XylemUI/pull/1504#issuecomment-7901897284)）。下の形の細部は PR #1504 の問い 22〜24 で決定（[2026-12-21](https://github.com/YUKIKEDA/XylemUI/pull/1504#issuecomment-7903490745)））:** PagerControl が、総数が変わっても欄を残すために足した。WinUI の NumberBox の `Minimum`・`Maximum` と ComboBox の項目は、出した後に変えられる（`NumberBox.cpp` 277〜293 行目、`PagerControl.cpp` 419〜440 行目）。Avalonia の `NumericUpDown` の `Minimum`・`Maximum` と `ComboBox` の `ItemsSource` も同じである
+  - `NumberBoxOptions.Range` を渡すと、範囲の変化で、箱、文字の欄、打ちかけの文字、フォーカスは残る。値が新しい範囲の外なら範囲の中へ動かす（WinUI の `CoerceValue`、`NumberBox.cpp` 459〜476 行目）。`NumberBoxRange` は、NaN の端と、Min が Max より大きい範囲を、作る時に `ArgumentOutOfRangeException` で拒む（問い 23）。これは WinUI と違う。WinUI は Min と Max が逆になった時、片方をもう片方に寄せる（`NumberBox.cpp` 441〜457 行目の `CoerceMinimum`・`CoerceMaximum`）。XylemUI は、逆の範囲を作れないようにして、今の `Min`・`Max` の検査とそろえた。増減のボタン、Home と End、読み取り、誤りの文、a11y の範囲は新しい端を使う。`Min`・`Max` と一緒に渡すと `ArgumentException` を投げる
+  - シグナルの選択肢を受ける `Select` は、選択肢の変化で、箱、値、フォーカスを残す。閉じた箱のキーと文字で探すことは、新しい選択肢をすぐ使う。開いている一覧は、開いた時の選択肢を閉じるまで保ち、行とその上のフォーカスを動かさない（問い 24）。これは WinUI と違う。WinUI の ComboBox は、項目の変化を開いている一覧にもそのまま出す。選ぼうとしている行が手の下で動かないことを取った
 
 `SearchFieldOptions`・`PasswordFieldOptions`・`AutoCompleteOptions<T>`・`InfoLabelOptions`・`EditableLabelOptions` の欄は、下の各部品の項に書く。
 
