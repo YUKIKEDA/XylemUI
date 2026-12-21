@@ -176,6 +176,122 @@ public sealed class PopupPlacedSideTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// Each opening starts from no side and 0, before the popup is placed: the content made at a second opening reads None and 0, not
+    /// the side of the first (design §7.3, "The side it was placed on"; PR #1523's decision 5).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A 200 × 100 window; a 10 × 10 anchor whose popup, a 40 × 40 box, takes the reader while it is made, writes what the reader
+    ///   holds at that moment, and writes what it reads in its draw function.
+    ///
+    /// Steps:
+    /// - Open the popup and run the frame; close it and run the frame; open it again and run the frame.
+    ///
+    /// Expected:
+    /// - Made the first time: None at 0; drawn: Top at 5. Made the second time: None at 0, though the reader is the same; drawn: Top
+    ///   at 5 again.
+    /// </remarks>
+    [Fact]
+    public void Reopening_StartsFromNoSide() =>
+        ui.Invoke(() =>
+        {
+            using var scene = new Scene();
+            var open = Signal.Create(false);
+            var made = new List<(PopupSide, float)>();
+            var drawn = new List<(PopupSide, float)>();
+            scene.Mount(() =>
+                Column(
+                    Box()
+                        .Width(10)
+                        .Height(10)
+                        .Popup(open, () =>
+                        {
+                            PopupPlacedSide placed = PopupPlacedSide.Read();
+                            made.Add((placed.Side, placed.AnchorAt));
+                            return Box().Width(40).Height(40).Draw((_, _) => drawn.Add((placed.Side, placed.AnchorAt)));
+                        })
+                )
+            );
+
+            open.Set(true);
+            scene.Frame(16);
+            (PopupSide, float) first = drawn[^1];
+            open.Set(false);
+            scene.Frame(16);
+            open.Set(true);
+            scene.Frame(16);
+
+            Assert.Equal([(PopupSide.None, 0f), (PopupSide.None, 0f)], made);
+            Assert.Equal((PopupSide.Top, 5f), first);
+            Assert.Equal((PopupSide.Top, 5f), drawn[^1]);
+        });
+
+    /// <summary>
+    /// The frame's placement gives the content the sides of a popup to the right and to the left of its anchor, and no side for one
+    /// at a point (corner to corner) and one inside its anchor, as a teaching tip with no target is in the window's root (design
+    /// §7.3, "The side it was placed on").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A 200 × 100 window; a row of a spacer 80 × 10 and a 10 × 10 anchor at (80, 0), whose popup, a 40 × 40 box, writes what it
+    ///   reads in its draw function; placed to the right of the anchor (a submenu's), to its left (anchor top left, gravity down and
+    ///   to the left), at the point (100, 50), or inside it (anchor bottom right, gravity up and to the left).
+    ///
+    /// Steps:
+    /// - Open the popup and run the frame.
+    ///
+    /// Expected:
+    /// - Right: Left at 5 (the anchor's vertical center less the popup's top 0); left: Right at 5; at the point and inside: None at 0.
+    /// </remarks>
+    /// <param name="where">The placement: 0 right, 1 left, 2 at a point, 3 inside.</param>
+    /// <param name="side">The side read.</param>
+    /// <param name="at">The place along it.</param>
+    [Theory]
+    [InlineData(0, PopupSide.Left, 5f)]
+    [InlineData(1, PopupSide.Right, 5f)]
+    [InlineData(2, PopupSide.None, 0f)]
+    [InlineData(3, PopupSide.None, 0f)]
+    public void Draw_SideAndNone_ThroughTheFramesPlacement(int where, PopupSide side, float at) =>
+        ui.Invoke(() =>
+        {
+            using var scene = new Scene();
+            var open = Signal.Create(false);
+            var drawn = new List<(PopupSide, float)>();
+            var options = new PopupOptions
+            {
+                Placement = where switch
+                {
+                    0 => PopupPlacement.Right,
+                    1 => new PopupPlacement(PopupAnchor.TopLeft, PopupAnchor.BottomLeft),
+                    2 => PopupPlacement.AtPoint(new System.Numerics.Vector2(100, 50)),
+                    _ => new PopupPlacement(PopupAnchor.BottomRight, PopupAnchor.TopLeft),
+                },
+            };
+            scene.Mount(() =>
+                Row(
+                    Box().Width(80).Height(10),
+                    Box()
+                        .Width(10)
+                        .Height(10)
+                        .Popup(
+                            open,
+                            () =>
+                            {
+                                PopupPlacedSide placed = PopupPlacedSide.Read();
+                                return Box().Width(40).Height(40).Draw((_, _) => drawn.Add((placed.Side, placed.AnchorAt)));
+                            },
+                            options
+                        )
+                )
+            );
+
+            open.Set(true);
+            scene.Frame(16);
+
+            Assert.Equal((side, at), drawn[^1]);
+        });
+
+    /// <summary>
     /// Frames that flip the popup and its draw function's reads allocate nothing (design §7.3, "The side it was placed on": a float
     /// and an enum written and read).
     /// </summary>
