@@ -338,12 +338,17 @@ public static class PrimitiveKeyBindings
     // The rows of a navigation view's list (design §13.1, "The navigation group", "Keys"): up and down move the focus alone and stop
     // at the ends (WinUI's FocusNextDownItem and FocusNextUpItem, NavigationView.cpp lines 3282 to 3287), Home and End go to the ends
     // (lines 3274 to 3281), and Enter and Space invoke the item (lines 3260 to 3272). Alt+Space and the keys with Shift have no row:
-    // they go on to the ancestors.
+    // they go on to the ancestors. In the top form's band, whose items run across, the left and the right arrows move the focus
+    // instead (design §13.1, the table of the keys, PR #1262's question 1).
     private static void AddNavigationView(Keymap keymap)
     {
         const string List = NavigationViewContext;
-        _ = keymap.Bind("up", new NavigationViewActions.FocusPrevious(), List);
-        _ = keymap.Bind("down", new NavigationViewActions.FocusNext(), List);
+        const string Across = NavigationViewContext + " && " + HorizontalContext;
+        const string Down = NavigationViewContext + " && !" + HorizontalContext;
+        _ = keymap.Bind("up", new NavigationViewActions.FocusPrevious(), Down);
+        _ = keymap.Bind("down", new NavigationViewActions.FocusNext(), Down);
+        _ = keymap.Bind("left", new NavigationViewActions.FocusPrevious(), Across);
+        _ = keymap.Bind("right", new NavigationViewActions.FocusNext(), Across);
         _ = keymap.Bind("home", new NavigationViewActions.FocusFirst(), List);
         _ = keymap.Bind("end", new NavigationViewActions.FocusLast(), List);
         _ = keymap.Bind("enter", new NavigationViewActions.Invoke(), List);

@@ -26,6 +26,10 @@ namespace XylemUI.E2E;
 // - bar, Primitive.CommandBar: the 20 commands as CommandBarButtons with the same icon and label, its "More" button last.
 // - barp, the same bar with the priorities of p.
 // For bar and barp it also times a frame of Right, the focus to the next item of the bar, round at the end, with its bytes.
+//
+// Row B5's fifth PR adds the top form of a navigation view (design §13.1, "NavigationView", "上の形であふれた時"; "Measures" 5):
+// - nav, Primitive.NavigationView in the top form: the 20 commands as its items, each the same row of icon and label, nothing
+//   selected (the first item is the one it keeps), its "More" button of 32 x 32 last, and one box of 10 x 10 as each content.
 internal static class OverflowCost
 {
     private const int Samples = 31;
@@ -37,7 +41,7 @@ internal static class OverflowCost
         UiThread.Initialize();
         _ = Stopwatch.GetTimestamp();
         using var report = new Report("overflow");
-        foreach (Form form in (Form[])[Form.A, Form.B, Form.P, Form.Bar, Form.BarP])
+        foreach (Form form in (Form[])[Form.A, Form.B, Form.P, Form.Bar, Form.BarP, Form.Nav])
         {
             using var scene = new OverflowScene(form);
             scene.Write(report, "change", 900, 1_200);
@@ -69,6 +73,7 @@ internal static class OverflowCost
         P,
         Bar,
         BarP,
+        Nav,
     }
 
     private sealed class OverflowScene : IDisposable
@@ -104,7 +109,8 @@ internal static class OverflowCost
                 Form.B => "b",
                 Form.P => "p",
                 Form.Bar => "bar",
-                _ => "barp",
+                Form.BarP => "barp",
+                _ => "nav",
             };
             _tree = new UiTree(new TextContext(_fonts));
             NodeHandle root = _root = _tree.CreateNode(new LayoutStyle());
@@ -131,6 +137,12 @@ internal static class OverflowCost
                     {
                         // The window's locale, as a window gives it at its root: the "More" button's name comes from it.
                         _tree.AppendChild(root, Localization.Provide(Signal.Create(CldrLocales.En), () => MakeBar(priorities)).Node);
+                        return;
+                    }
+
+                    if (form == Form.Nav)
+                    {
+                        _tree.AppendChild(root, Localization.Provide(Signal.Create(CldrLocales.En), MakeNav).Node);
                         return;
                     }
 
@@ -189,7 +201,7 @@ internal static class OverflowCost
             }
 
             // The bar's "More" button, from a window that shows it.
-            if (form is Form.Bar or Form.BarP)
+            if (form is Form.Bar or Form.BarP or Form.Nav)
             {
                 _frames.Resize(new Size(300, 600), 1);
                 _frames.RunFrame();
@@ -421,6 +433,37 @@ internal static class OverflowCost
 
             _button = new Element(_tree, child);
             return bar;
+        }
+
+        // nav: the navigation view in the top form; its band's box of items is the row, whose children are the commands and the "More"
+        // button last.
+        private Element MakeNav()
+        {
+            string[] labels = [.. Enumerable.Range(1, Commands).Select(i => $"Command {i}")];
+            Element view = Primitive.NavigationView(
+                Signal.Create<IReadOnlyList<string>>(labels),
+                static s => s,
+                static _ => Signal.Create<IReadOnlyList<string>>([]),
+                static _ => false,
+                Signal.Create<string?>(null),
+                static look =>
+                    Row(Box().Width(16).Height(16).Background(Color.FromRgb(0x0078D4)), Elements.Text(() => look.Item.Get()))
+                        .Gap(8)
+                        .Padding(8, 8, 8, 8),
+                static _ => Box().Width(10).Height(10),
+                new NavigationViewOptions<string, string> { Mode = NavigationViewMode.Top, MoreIcon = static () => Box().Width(32).Height(32) }
+            );
+            NodeHandle band = _tree.Nodes.GetRef(view.Node).FirstChild;
+            NodeHandle child = _tree.Nodes.GetRef(_tree.Nodes.GetRef(band).FirstChild).FirstChild;
+            _row = new Element(_tree, _tree.Nodes.GetRef(child).Parent);
+            for (int i = 0; i < Commands; i++)
+            {
+                _commands[i] = child;
+                child = _tree.Nodes.GetRef(child).NextSibling;
+            }
+
+            _button = new Element(_tree, child);
+            return view;
         }
 
         private void Right()
