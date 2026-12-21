@@ -1590,15 +1590,18 @@ public readonly record struct ColumnChoice<TColumnKey> where TColumnKey : notnul
 }
 
 public static Element FlipView<T, TKey>(IReadOnlySignal<IReadOnlyList<T>> items, Func<T, TKey> key, Signal<TKey> current,
-    Func<IReadOnlySignal<T>, Element> page, FlipViewOptions? options = null) where TKey : notnull;   // 今のページの型は 3 巡目の 14 で決定
+    Func<IReadOnlySignal<T>, Element> page, FlipViewOptions<T>? options = null) where TKey : notnull;   // 今のページの型は 3 巡目の 14 で決定
+public static Element FlipView<T, TKey>(ListSignal<T, TKey> items, Signal<TKey> current,
+    Func<IReadOnlySignal<T>, Element> page, FlipViewOptions<T>? options = null) where TKey : notnull;   // P02e3 の問い 12
 
-public sealed record FlipViewOptions
+public sealed record FlipViewOptions<T>   // T は TextOf のため（3 巡目の 15 の (c)）
 {
     public SemanticsOrientation Orientation { get; init; } = SemanticsOrientation.Horizontal;
-    public Func<FlipButtonLook, Element>? Button { get; init; }   // 前と次のボタンの中身。ボタンは部品が作る（B3 の閉じるボタンと同じ形）
+    public Func<FlipButtonLook, Element>? Button { get; init; }   // 前と次のボタンの中身。ボタンは部品が作る（B3 の閉じるボタンと同じ形）。null ならボタンを作らない
+    public Func<T, string>? TextOf { get; init; }   // 打って探す文字。null なら探さない（ListBox と同じ）
 }
 
-public readonly record struct FlipButtonLook(ScrollDirection Direction, bool IsEnabled);
+public readonly record struct FlipButtonLook(ScrollDirection Direction, IReadOnlySignal<bool> IsEnabled);   // TabStrip の ScrollButtonLook と同じ形
 
 public static Element ColumnView<T, TKey>(IReadOnlySignal<IReadOnlyList<T>> roots, Func<T, TKey> key,
     Func<T, IReadOnlySignal<IReadOnlyList<T>>> children, Func<T, bool> hasChildren, Signal<IReadOnlyList<TKey>> path,
@@ -1627,9 +1630,23 @@ public sealed record PropertyItem(string Name, string Category, Func<Element> Ed
 public static Element PropertyGrid<TKey>(IReadOnlySignal<IReadOnlyList<PropertyItem>> items, Func<PropertyItem, TKey> key,
     PropertyGridOptions? options = null) where TKey : notnull;
 
+public static Element PropertyGrid<TKey>(ListSignal<PropertyItem, TKey> items, PropertyGridOptions? options = null)
+    where TKey : notnull;   // 問い 12。実装の 11 番目
+
 public sealed record PropertyGridOptions
 {
     public bool Search { get; init; } = true;   // 検索の欄（2 巡目の 13）
+}
+
+// 設定の行（Theme.Fluent だけ。実装の 11 番目。名前は PR #1496 の問い 9 でオーナーが決定）
+public static Element Fluent.SettingsCard(Element header, Func<Element>? content = null, SettingsCardOptions? options = null);
+public static Element Fluent.SettingsExpander(Signal<bool> isExpanded, Element header, Func<IReadOnlyList<Element>> items,
+    Func<Element>? content = null, SettingsCardOptions? options = null);   // OnClick を持つ options は ArgumentException
+
+public sealed record SettingsCardOptions
+{
+    public Element Description { get; init; }   // default は説明なし
+    public Action? OnClick { get; init; }       // 押せる行。null は押せない
 }
 
 // チェックや切り替えの付いた行（10 巡目。行そのものが部品で、Tab で 1 回、Space で切り替え）
@@ -1706,8 +1723,20 @@ public sealed record CheckRowOptions
     4. a11y: 行は Row で、ツリーの項目と同じ Level・Expanded・兄弟の組の位置と数を持ち、子の行は親の行の下に入れ子にする（2 巡目の 11）。行の名前は表の行と同じで、`TableOptions.RowName`、無ければセルの名前をつなぐ（上の「行の名前」）。作っていない祖先の行は `textOf` の文字で書く。行の箱は役を書かない（表と同じ）ので、AccessKit では List の節として TreeGrid と行の間に残る。根の数はこの節に書く。役を None にすると箱が木から外れ、根の行の入れ子が切れる。Core に RowGroup の役を足して箱をその役にするかは、行 AX9 で決める（問い 5）
     5. 列のあるツリーには、チェック、上に残る祖先の行、使えない行が無い（`TableOptions` が持たない）
 
-- **FlipView（1 巡目の 18、2 巡目の 12 で決定）:** 横の `VirtualFor`（`FixedExtent` を見える幅にする）の上に作り、Core のスナップでページの境目に止める。ボタンと矢印は `ScrollToIndex` で動かす。WinUI の FlipView は ScrollViewer に `MandatorySingle` を置き（`controls/dev/CommonStyles/FlipView_themeresources.xaml` 94・297 行目）、Flutter の `PageView` は `PageScrollPhysics` を使う（`widgets/page_view.dart` 567 行目）
+- **FlipView（1 巡目の 18、2 巡目の 12 で決定）:** 横の `VirtualFor`（行が箱の内容の長さを取る内部の `VirtualOptions.FillsViewport`。実装の 10 の問い 59 で `FixedExtent` から替えた）の上に作り、Core のスナップでページの境目に止める。ボタンと矢印は `ScrollToIndex` で動かす。WinUI の FlipView は ScrollViewer に `MandatorySingle` を置き（`controls/dev/CommonStyles/FlipView_themeresources.xaml` 94・297 行目）、Flutter の `PageView` は `PageScrollPhysics` を使う（`widgets/page_view.dart` 567 行目）
   - 前と次のボタンは、ポインタが上にある時かフォーカスがある時だけ見せ、見せる時だけ a11y の木に載せ、Tab では止めない（WinUI の `FlipView_themeresources.xaml` 300〜303 行目、`FlipView_Partial.cpp` 1242〜1277 行目）。a11y の役は ListBox で、今のページを選ばれた項目にする
+  - **実装の 10 で決めた形（問い 59〜68。2026-12-21 にオーナーがすべて推奨の (a) に決定、[PR #1493 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1493#issuecomment-7897211357)）:** 各項の (a) が決まった形で、残した (b)・(c) は退けた案である
+    - **問い 59（ページの長さ）:** (a) 内部の `VirtualOptions.FillsViewport` を Core に足し、行に箱の内容の箱の長さを取らせ、箱の大きさが変わると追わせる（Flutter の `SliverFillViewport`、`widgets/sliver_fill.dart`）。長さを知る前の一覧はアンカーの行だけを作る。(b) 決めた形のとおり `FixedExtent` を使う。`FixedExtent` は作る時に決まる 1 つの数で、窓の大きさが変わると FlipView を作り直すことになり、ページの状態が消える
+    - **問い 60（今のページのキーを書く時）:** (a) 箱の位置がページの始めにある時（誤差 0.5 論理画素の内）。WinUI がスクロールが止まった時だけ位置から選択を決める形である（`dxaml/xcp/dxaml/lib/FlipView_Partial.cpp` 441〜537 行目）。(b) 動いている間に半分を越えた時。Flutter の `PageView` の `onPageChanged` である（`widgets/page_view.dart` 1006〜1018 行目）
+    - **問い 61（ページが替わった時のフォーカス）:** (a) フォーカスが FlipView の中にあれば新しいページへ動かし、外にあれば動かさない（WinUI の `FlipView_Partial.cpp` 1625〜1729 行目）。(b) 動かさない
+    - **問い 62（今のキーが項目から消えた時）:** (a) 箱の位置のページ（消えた項目の次の項目）を今のページにしてキーを書く。項目が無い時はキーを変えない。TabStrip が選んだタブの項目が消えた時に次のタブを選ぶのと同じ向きである。(b) 最初のページにする
+    - **問い 63（端のキー）:** (a) 端でもキーを受けて動かない（WinUI の `FlipViewItem_Partial.cpp` 125〜236 行目は、端でも Handled にする）。(b) 端では受けずに祖先へ渡す（OverflowList の形）
+    - **問い 64（端のボタン）:** (a) 無効にして場所に残す（Fluent v9 の `react-carousel/library/src/components/CarouselButton/useCarouselButton.tsx` 114〜116 行目。決めた形の `FlipButtonLook.IsEnabled` も無効を前提にしている）。(b) WinUI のように畳む（`FlipView_Partial.cpp` 1220〜1300 行目）
+    - **問い 65（ボタンを見せる時）:** (a) マウスかペンが箱の上にある時と、キーボードでフォーカスが中に入った時。タッチでは見せない（WinUI の `FlipView_Partial.cpp` 752〜778 行目はタッチで隠し、1462〜1472 行目はキーボードのフォーカスで見せる）。WinUI の 3 秒で消える時計（`FlipView_Partial.h` 13 行目、`FlipView_Partial.cpp` 1834〜1928 行目）は入れない。消えるとボタンが a11y の木から消え、読み上げの利用者が届かなくなるからである。(b) どのフォーカスでも見せる。(c) WinUI の 3 秒の時計も入れる。ボタンは箱の中の向きの両端に、交差の向きの真ん中に置き（WinUI の `FlipView_themeresources.xaml` 300〜303 行目）、見せない時は `Visibility.Hidden` で場所を残す。名前と Tooltip は `previousPageTooltip`・`nextPageTooltip` である
+    - **問い 66（横の FlipView への縦のホイール）:** (a) WinUI のように、縦のホイールでもページをめくる（`FlipView_Partial.cpp` 651〜750 行目は `MouseWheelDelta` の向きだけを見て `MoveNext`・`MovePrevious` を呼び、FlipView の向きを見ない）。横のホイールの無いマウスでもめくれる。(b) 今の Core の規則のまま、横だけの箱には Shift か横のホイールだけが効く（Flutter の `Scrollable` も軸の量だけを使う、`widgets/scrollable.dart` の `_pointerSignalEventDelta`）。(a) に決まったので、PR #1493 で入れた。スナップする箱のうち横だけにスクロールする箱が、内部の `SnapPoints.WheelAcross` を立てると、横の量の無いホイールを横の量として受ける。次の境目へ動き、同じ向きの 200 ms の間は動かず、範囲の端では外の箱へ渡す（WinUI も端で動かなかったホイールを Handled にしない）。Shift を押した縦のホイールと同じ道である
+    - **問い 67（番号への移動が止める流す動き）:** (a) `ScrollToIndex` を通るすべての移動（アプリの呼び出し、`FocusIndex`、行を見せる `RevealRow`、回る一覧が待たせた移動のやり直し）で、その箱の流す動きとばねを止める（§3.4.1「スナップ」。Flutter の `jumpTo` は、どこから呼ばれても動いている動きを終える、`widgets/scroll_position_with_single_context.dart` 197〜206 行目）。(b) アプリの呼び出しだけで止める。(b) では FlipView のキーが `FocusIndex` を通るので、ばねの間のキーが引き戻される
+    - **問い 68（名前）:** 動作は `flipview::Previous`・`Next`・`First`・`Last`、キーの文脈は `FlipView` とする（§7 の表）
+    - 打って探す文字（`TextOf`）は、3 巡目の 15 の (c)（ListBox・表・FlipView では任意）のとおり options に置き、ListBox と同じ規則で探す。決めた形の API には書き落としていたので、ここで足した
 - **列で階層を見せる一覧（1 巡目の 19 で決定）:** ツリーと同じく子を返す関数と「子を持つか」の述語で受け、状態は選んだ道筋のキーの列（`Signal<IReadOnlyList<TKey>>`）である。列ごとに 1 つの `VirtualFor` を使い、列を横に並べ、新しい列が出たら横にスクロールして見せる。Left・Right で列を移る。a11y はツリー全体を Tree・TreeItem（Level 付き）にする。横にスクロールする箱は子を切り抜かず、左の外に出た列の項目も UIA に出る。外にあることは項目の「画面外」の状態で伝える（§4.4.1「列で階層を見せる一覧の箱も子を切り抜かない」、Issue #1434）。Qt の `QColumnView` の形である（比べた 4 つの本体には無い）。外が横、各列が縦の箱なので、斜めのホイールは軸ごとに渡す（2 巡目の 8）
   - **実装の 9 つ目が問うた 8 つ（問い 44〜51、Issue #1323）:** 2026-12-13 にオーナーがすべて推奨のとおりに決めた（[Issue #1323 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1323#issuecomment-7665942536)）。上流は Qt 6.8.0 の `src/widgets/itemviews/qcolumnview.cpp` と AccessKit v0.25.1 で読んだ
     - **列の間のキー（問い 44）:** Left は前の列の親へ動き、道筋の最後のキーを外す。Right は子を持つ節で次の列の最初の子へ動いて道筋に足し、子の無い節では何もしない。Qt の `moveCursor` は子の無い節の Right で次の兄弟へ動く（346〜355 行目）が、下矢印と同じことを別のキーに持たせるので退けた。列の中の上下・Home・End・PageUp・PageDown は動いて選び、道筋をその列までとその節にする
@@ -1721,7 +1750,21 @@ public sealed record CheckRowOptions
   - **実装の 9 つ目で書いた形（提案。オーナーの決定ではない）:** (1) 列は `SelectionMode.Single` の一覧で、選んだ行が道筋の節である。(2) 列の同一性は（深さ、親のキー）で、道筋が変わっても同じ親の列は作り直さない。プレビューの列は（深さ、節のキー）である。(3) 子の並びは、節が道筋にある間 `children` から受けたものを読み続ける。(4) 新しい列が箱の外に出たら、箱を横にスクロールして最後の列を見せる。(5) 支援技術の Expand はその節を選び、Collapse はその節から先の道筋を切る
 - **グループの見出し（2 巡目の 9 で決定）:** ListBox と GridView は、項目からグループのキーを返す関数と、見出しを描く関数を受ける。見出しは平らにした並びの中の、フォーカスを取らず選べない行で、キーの移動と選択と「全部選ぶ」は見出しを飛ばす。見出しはスクロールしても上に残ることを既定にし、`StickyGroupHeaders` で切れる（Core の上に残す口）。a11y では、グループを名前付きの Group にして中の項目を入れ子にし、項目の位置と数はグループの中で数える。位置は項目の節に、グループの件数は Group の節に書く（§4.4.1「数は入れ物に」。UIA は項目の数を、数を持つ最も近い祖先から読む）。位置と数は `AccessiblePlace`・`AccessibleCount` で渡し、一覧は位置の記録を作らない。そのため、どのグループの大きさでもキーの 1 歩は割り当てない（行 B13、Issue #1229）。WinUI の ListView は上に残すのが既定で（`AreStickyGroupHeadersEnabled`、`dxaml/xcp/components/DependencyObject/DependencyProperty.cpp` 368〜372 行目）、グループは UIA の Group になる（`GroupItemAutomationPeer_Partial.cpp` 182・188〜190 行目）。表の行のグループは行 DG1 である
 - **PropertyGrid（10 巡目、2 巡目の 13 で決定）:** アプリが渡す記述の一覧（名前、分類、説明、`Func<Element>` の編集の部品）で作り、リフレクションは使わない。分類ごとに見出しを出し（上のグループの見出しと同じ部品）、分類と項目の順はアプリが渡す順にする。上に検索の欄を置き、打った語を名前・説明・分類の語の前方一致で比べ（打って探すと同じ比べ方）、合わない項目と空になった分類を隠す。記述に `Reset` があれば、項目に「既定に戻す」ボタンを出す。zed の設定の画面と同じ 3 つの機能である（`settings_ui/src/settings_ui.rs` 1088・1202〜1203・2443〜2452・1440〜1448 行目）。名前の順への並べ替えと入れ子の項目は持たない
+  - 実装の 11 番目（PR #1496）で、下の 8 項を作者の提案で入れ、2026-12-21 にオーナーが PR の問い 1〜8 で推奨のとおりに決定した（[PR #1496 のコメント 7897228475](https://github.com/YUKIKEDA/XylemUI/pull/1496#issuecomment-7897228475)）。「既定に戻す」ボタンを作る条件は問い 13 で決めた（6 の後ろ）
+    1. フォーカスの形: 行はフォーカスを取らず、一覧は Tab の止まりを持たない。Tab は、編集の部品と「既定に戻す」ボタンを項目の順にたどり、作られていない行は Core が作る（§3.4.2）。一覧は矢印・Home・End・Space を受けず、祖先へ渡す。zed の設定の画面（`settings_ui.rs` 4033〜4118 行目。Tab で次の項目を作ってフォーカスを置く）と、Toolkit の SettingsCard（`SettingsCard.xaml` 129 行目の `IsTabStop` False）と同じである。行がフォーカスを取り矢印で動く WinForms の PropertyGrid の形は採らない。そのため、上の「測ること」の 1（矢印）は PropertyGrid には当たらず、4（上に残る見出し）だけが同じ経路である
+    2. a11y の役: 一覧は List、分類は見出しで名前を付けた Group、項目は ListItem で、位置と数は分類の中で数える（上のグループの一覧と同じ）。編集の部品は名前が名前（labelled-by）、説明が説明（described-by）である。検索の欄は SearchBox で、名前は `searchFieldLabel` である
+    3. 検索の比べ方: 打った文字列を空白で語に分け、どの語も、名前・説明・分類のどれかの語の先頭に合う項目を出す（Ordinal で大文字小文字を無視）。項目の語は、文字・数字・結合記号の続きである。zed の `settings_ui.rs` 2340〜2349 行目（全部の語が合う）と 2400〜2410 行目（`split_into_words`、英数字でない文字で分ける）の形である。空白で語を分けない日本語の文は 1 つの長い語になり、文の途中の語には合わない（「大きさ」は「フォントの大きさ」に合わない）。ロケールに合わせた比べ方は行 CL1 である
+    4. 検索の欄は名前だけを持ち、Placeholder を出さない（名前と Placeholder が同じ文で、読み上げが 2 度になるため）。Flutter の `SearchDelegate` は同じ文を `hintText` に出す（`material/search.dart` 649 行目）
+    5. 合う項目が無い間だけ、一覧の上に `noResultsFound` の文を出す。文は Polite の live の領域で、出た時に読み上げる。Flutter は同じ鍵を、Autocomplete の候補が無くなった時の読み上げに使う（`widgets_en.arb` 16 行目）。zed は「No Results」を出すが、読み上げの印は無い（`settings_ui.rs` 3568〜3578 行目）
+    6. 「既定に戻す」ボタンは名前の直後に置き（zed の `settings_ui.rs` 1430〜1448 行目）、Tab の順は編集の部品の前になる。名前と Tooltip は `resetToDefaultLabel` である。押して値が既定に戻りボタンが隠れる時、ボタンにあったフォーカスは同じ行の編集の部品へ移す。Primitives のボタンは見た目を持たず、印はテーマが付ける（実装の 13 番目。問い 12）。ボタンは項目が `Reset` を持つ間だけ作る（問い 13）。`Reset` を持たない項目の行にボタンのノードは無く、後から `Reset` を持った項目はその時に作り、`Reset` を失った項目はボタンを隠してフォーカスを編集の部品へ移してから捨てる。作って隠しておく形は、`Reset` を持たない項目の 1 行に 4,616 B 多かった（NativeAOT）（`docs/benchmarks/b4k-property-grid.md`）
+    7. 編集の部品は、行を作る時の項目の `Editor` で 1 度だけ作る。同じキーの項目が変わると、名前・説明・ボタンは新しい項目に従い、編集の部品は作り直さない（入力の途中のフォーカスと状態を保つ）
+    8. `ListSignal` を受ける overload を持つ（上の問い 12）。何も打っていない間の差し替えは、変わった行の数に比例する。検索で隠れた項目がある間は、項目の数に比例する。表示する項目は自分の `ListSignal` に持ち、検索の語が変わっても合う項目が同じなら何も書かない（割り当て 0）
 - **設定の行（10 巡目、2 巡目の 14 で決定）:** テーマだけに置く。題と説明を左、部品を右に置き、題が部品の名前になる（`Label` の相手）。行を名前付きの Group にしない（zed の `settings_ui.rs` 1408〜1428 行目）。行の幅がテーマの閾値（写す元の SettingsCard は 476 論理画素）より狭い時は、部品を題の下へ折り返す。押せる行（行そのものが Button で、名前は題、説明は説明。右に矢印の印）と、子の行を開く行（行 B3 の Expander の見出しに題と部品を置き、中に設定の行を並べる）もテーマに置く。Toolkit の SettingsCard（`SettingsCard/SettingsCard.xaml` 110〜111・313〜343 行目）と SettingsExpander（`SettingsExpander/SettingsExpander.xaml` 77〜113 行目）の形で、SettingsCard の Group の役は付けない
+  - 実装の 11 番目で、Theme.Fluent に `Fluent.SettingsCard` と `Fluent.SettingsExpander` を入れた。形は下の API のとおりで、名前は Toolkit の 2 つの部品の名前である（PR #1496 の問い 9 でオーナーが決定、[PR #1496 のコメント 7897228475](https://github.com/YUKIKEDA/XylemUI/pull/1496#issuecomment-7897228475)）。次の 4 項のうち、1 は問い 11、3 は問い 10 でオーナーが推奨のとおりに決めた。2 と 4 は、2026-12-21 にオーナーが Toolkit の値を写すと決めた（[PR #1496 のコメント 7898129145](https://github.com/YUKIKEDA/XylemUI/pull/1496#issuecomment-7898129145)）
+    1. 押せる行は `SettingsCardOptions.OnClick` を持つ行で、行そのものが Button（名前は題、説明は説明）になり、右に `ChevronRight12Regular` を 13 で出す（`SettingsCard.cs` 73 行目の E974、`SettingsCard.xaml` 107〜108 行目）。中の部品は自分の押下とキーを受ける。子の行を開く行の見出しも同じで、見出しの部品を押しても子の行は開かない
+    2. 大きさは SettingsCard と SettingsExpander の値を写す（`SettingsCard.xaml` 98〜110 行目と 124・411 行目: 余白 16、高さ 68 以上、幅 148 以上、枠 1、角 4、説明は Caption1、題の後ろ 24、折り返した部品は 8 下、閾値 476。`SettingsExpander.xaml` 15〜19・30 行目: 子の行は上だけの枠、余白 58・8・44・8（押せる子の行は右 16）、高さ 52 以上、子の行の箱は余白なしで高さ 16 以上）。見出しは行 B3 の Expander の見出しの形（左の余白 16、矢印のボタン 32）に、SettingsCard の右の余白 4 と上下の余白 16 を足す
+    3. 色は SettingsCard の WinUI の資源を、行 B3 の Expander と同じ対応で Fluent 2 のトークンへ写す: 地は `colorNeutralCardBackground`、ポインタの下は `colorNeutralCardBackgroundHover`（`ControlFillColorSecondary`）、押した時は `colorNeutralCardBackgroundPressed`（`ControlFillColorTertiary`）、枠は `colorNeutralStroke2`、題は `colorNeutralForeground1`（押した時は `colorNeutralForeground2`）、説明は `colorNeutralForeground2`（`TextFillColorSecondary`）。ハイコントラストは ButtonFace・ButtonText・Highlight・HighlightText（`SettingsCard.xaml` 68〜96 行目）を、Expander と同じトークンから読む。上の「テーマ」の値の表と golden は実装の 13 番目で書き、その時に見直す
+    4. 折り返しは行の幅（`LayoutSizeState`）で決め、476 未満（`SettingsCard.xaml` 110 行目の `SettingsCardWrapThreshold`）で部品を題の下の左に置く。Toolkit の 286 未満の段（111 行目の `SettingsCardWrapNoIconThreshold`、313〜342 行目の `RightWrappedNoIcon`）も部品を題の下に置いたまま、題の前の印を隠す段で、印を持たない XylemUI の行には無い
 - **a11y の役と状態:**
 
   | 部品 | 役 | 状態・関係 |
@@ -1735,7 +1778,9 @@ public sealed record CheckRowOptions
   | 列のあるツリー | TreeGrid・Row・Cell・ColumnHeader（1 巡目の 14） | 行に Level と Expanded |
   | FlipView | ListBox と ListBoxItem（2 巡目の 12） | 今のページが選ばれた項目。前と次のボタンは見せる時だけ Button |
   | チェックや切り替えの付いた行 | CheckBox か Switch（10 巡目） | Toggled |
+  | PropertyGrid | List・Group・ListItem（実装の 11 番目。PR #1496 の問い 2 でオーナーが決定） | 分類は見出しで名前を付けた Group、項目の位置と数は分類の中で数える。編集の部品の名前は項目の名前、説明は項目の説明。検索の欄は SearchBox |
   | 押せる設定の行 | Button（2 巡目の 14） | 名前は題、説明は説明 |
+  | 子の行を開く設定の行 | 行 B3 の Expander（実装の 11 番目。PR #1496 の問い 11 でオーナーが決定） | 見出しのボタンの名前は題、説明は説明。見出しの部品の名前も題 |
 
 - **キー（決定。置き場所は KM2 の規則。範囲を広げる版は明示した動作にし、動作の中で今の Shift を読まない（10 巡目））:**
 
@@ -1786,8 +1831,8 @@ public sealed record CheckRowOptions
   | `previousPageTooltip` | "Previous page" | 「前のページ」 | FlipView の前のボタンの名前と Tooltip | Flutter の `material_en.arb` 54 行目と `material_ja.arb` 11 行目（82 言語） |
   | `nextPageTooltip` | "Next page" | 「次のページ」 | FlipView の次のボタン | 同じ 59 行目と 12 行目 |
   | `searchFieldLabel` | "Search" | 「検索」 | PropertyGrid の検索の欄の名前 | Flutter の `material_en.arb` 437 行目（82 言語） |
-  | `noResultsFound` | "No results found" | 「結果が見つかりませんでした」 | PropertyGrid で合う項目が無い時 | Flutter の `widgets_en.arb` 16 行目（82 言語） |
-  | 既定に戻す | "Reset to default" | 「既定に戻す」 | PropertyGrid の項目のボタンの名前と Tooltip | 英語と日本語だけ（Flutter に同じ意味の文が無い） |
+  | `noResultsFound` | "No results found" | 「一致する検索結果はありません」 | PropertyGrid で合う項目が無い時 | Flutter の `widgets_en.arb` 16 行目（82 言語）。日本語は `widgets_ja.arb` の訳（実装の 11 番目で直した。前は「結果が見つかりませんでした」と書いていた） |
+  | `resetToDefaultLabel` | "Reset to default" | 「既定に戻す」 | PropertyGrid の項目のボタンの名前と Tooltip | 英語と日本語だけ（Flutter に同じ意味の文が無い） |
   | 列の幅を変更 | "Resize column" | 「列の幅を変更」 | 列のメニューの項目 | 英語と日本語だけ（`material_en.arb` に resize の語が無い） |
   | 列の幅を内容に合わせる | "Fit column to contents" | 「列の幅を内容に合わせる」 | 列のメニューの項目 | 英語と日本語だけ |
   | `tableCellSeparator` | ", " | 「、」 | 表の行の名前で、セルの文字の間に入れる文字（下の「行の名前」） | 英語と日本語だけ（Issue #1460 でオーナーが決定。Flutter の表は行に名前を付けない） |
@@ -1812,7 +1857,7 @@ public sealed record CheckRowOptions
   6. 祖先を上に残すスクロール（`tree`、深さ 10）: 割り当て 0
   7. 表のスクロール（`table`、10 万行 × 100 列）: 縦と横のスクロールのフレームの段ごとの時間と割り当てを、列を仮想化した形と全部の列を作る形で並べる。作るセルが変わらないフレームは割り当て 0。横のスクロールのフレームに `layout` が走らないこと
   8. 列の幅のドラッグ（`table`、100 列）: 1 フレームの時間と割り当て 0。比率の列が残りを分け直す時も含める
-  9. FlipView のスナップ（`flipview`、1,000 ページ）: 離してから境目に止まるまでの動きのフレームの割り当て 0（PR #1420 の (e) でオーナーが決定: ページを作るフレームは、スナップしないスクロールと同じ `VirtualFor` の 1 ページ分だけを割り当てる）。場面は実装の 3 つ目（Core のスナップ）が、見える幅のページ 1,000 枚の横の `VirtualFor` に `ScrollSnap` を付けて作り、測った値は `docs/benchmarks/b4c-snap.md` にある。FlipView の実装の PR（10）は、この場面を FlipView に替えて測り直す
+  9. FlipView のスナップ（`flipview`、1,000 ページ）: 離してから境目に止まるまでの動きのフレームの割り当て 0（PR #1420 の (e) でオーナーが決定: ページを作るフレームは、スナップしないスクロールと同じ `VirtualFor` の 1 ページ分だけを割り当てる）。場面は実装の 3 つ目（Core のスナップ）が、見える幅のページ 1,000 枚の横の `VirtualFor` に `ScrollSnap` を付けて作り、測った値は `docs/benchmarks/b4c-snap.md` にある。FlipView の実装の PR（10）が、この場面を FlipView に替えて、キーの歩を足して測り直した（`docs/benchmarks/b4j-flipview.md`）
   10. 入れ子にした a11y の木（`a11y` を広げる。1 万節のツリー、深さ 10）: AccessKit がつながった時の、スクロールのフレームの a11y の段の時間と割り当て
   11. 1,000 行の Fluent の部品を作る費用（`theme-follow` を広げる）: Fluent の ListBox の行と設定の行を 1,000 個ずつ作る時間と割り当てと、生きている Scope
   12. NativeAOT の実行ファイルの増分: B4 の部品を使う sample の前後で比べ、ILC の map で内訳を出す
@@ -1828,7 +1873,7 @@ public sealed record CheckRowOptions
     - **グループのある ListBox（問い 21 で決定）:** 見出し入りの行も 1 つの internal の B+ 木に持ち、その要約に項目の数（見出しを数えない）を足す。項目の番号と行の番号は、この要約から O(log n) で写す。行の木は項目のキーの表を持たない。項目のキーは、アプリの `ListSignal.IndexOf` で項目の番号にし、要約で行の番号へ写す。見出しのキー（グループのキーと何回目の続きか）だけを、グループの続きの数に比例する小さい表に持つ（キーの表が 2 つになるのを避ける。問い 10 と同じ理由）。項目の半開区間 [s, s + r) を k 個の項目で差し替えたら、行の半開区間「項目 s の行（その直前に見出しがあれば見出しから）から、前の項目 s + r の行の前まで」を、新しい項目の半開区間 [s, s + k) の行と、そのうち前の項目とグループのキーが違う項目の前に置く見出しで差し替える。項目 s + k（前の項目 s + r）の前の見出しも、新しい項目 s + k − 1 とのグループのキーで要るかを決め直す。見出しが要るかは隣の項目のグループのキーだけで決まる（問い 27 の「続きごとに別のグループ」）ので、費用は r + k に比例する。見出しの行のキーの「何回目の続きか」は、同じグループのキーの続きが前に増えたり減ったりした時だけ、後ろの同じキーの続きの見出しの数だけ作り直す。これは `ErrorReporting` に知らせる、離れて現れるグループのキーの場合だけに起きる。WinUI の `GroupedDataCollectionView` は、グループの中の変化を平らな番号に写す（`dxaml/xcp/dxaml/lib/GroupedDataCollectionView_Partial.cpp` 206〜251 行目）。グループの始めの番号は `GetBaseIndexOfGroup` が前のグループの大きさを足して求める（645〜679 行目）ので O(グループの数) で、見出しは項目の並びに入れず、グループの集まりに分けて持つ。要約で引くこの形は O(log n) である
     - **チェックの集合（問い 22 で決定）:** Space でのチェックの切り替え（`Tree.cs` の `ToggleCheck` が 841〜850 行目で呼ぶ `CopyOf`。チェックの集合を毎回まるごと写す）と、子が親のチェックを受け継ぐ時（`Flatten` の `_inherit`、314〜317 行目）も、チェックの集合を写す（チェックした節の数に比例）。この行で、開いた節の集合と同じ持続的な集合（HAMT）にする（問い 22 で決定）。名前のある別の行にする案は退けた
     - **まだ無い部品（問い 12）:** 表・列のあるツリー・列で階層を見せる一覧・FlipView・PropertyGrid・GridView は、それぞれの実装の PR で `ListSignal` を受ける overload を持つ。列のあるツリーと列で階層を見せる一覧の `roots` と `children` は、ツリーと同じく `ListSignal` の差し替えも受ける
-  - GridView は行 P02e2 の後の実装の 12 番目で、P02e2 の場面の上に測る。PropertyGrid と設定の行のスクロールは ListBox と同じ仮想化した並びで、1 と 4 が同じ経路を測る。検索の 1 打の時間は実装の 11 番目で測る（2 巡目の 16）
+  - GridView は行 P02e2 の後の実装の 12 番目で、P02e2 の場面の上に測る。PropertyGrid と設定の行のスクロールは ListBox と同じ仮想化した並びで、1 と 4 が同じ経路を測る。検索の 1 打の時間は実装の 11 番目で測る（2 巡目の 16）。実装の 11 番目で、場面 `propertygrid` に検索の 1 打、スクロール、Tab を測った（`docs/benchmarks/b4k-property-grid.md`）。一致の変わらない 1 打に PropertyGrid が足す割り当ては 0 B で、一致の変わる 1 打は作り直す行の分（`Reset` を持たない項目の 1 行 10,808 B）と、差し入れる項目の分を割り当てる
 - **確かめ方:** 入力は §12.4 のキーとポインタの注入で入れる
   - Core の口のテストは、P02e の仮想化のテストと同じく `XylemUI.Desktop.Tests` のヘッドレスのテストに置く（`HeadlessApp` は `XylemUI.Testing` にあり、`XylemUI.Core.Tests` は参照しない。実装の 1 つ目で分かった）
   - `XylemUI.Core.Tests`（上のとおり、ヘッドレスのテストに置く）: `FocusIndex` が作った範囲の外の行をそのフレームで作ってフォーカスすること、`PositionOf`・`IndexAt` が作っていない行の見積もりを返すこと、上に残す行が作る範囲の外でも作られること、交差軸のスクロールで行が箱の内容の幅か求める幅の大きい方になること、横のスクロールのフレームで `layout` が走らないこと、列の仮想化で残る列のセルが作り直されないこと、スナップがページの境目に止まること、ホイールの斜めの量が内側と外側の箱へ軸ごとに届くこと、入れ子にした a11y の木の位置と数と深さ
@@ -1859,7 +1904,7 @@ public sealed record CheckRowOptions
   7. Primitives: 表（列の定義、列の幅の 3 つの種類、見出しの行、ドラッグとキーボードでの幅の変更）。行 AX4 と 2 の後
   8. Primitives: 列のあるツリー。6 と 7 の後
   9. Primitives: 列で階層を見せる一覧。6 の後
-  10. Primitives: FlipView。3 の後
+  10. Primitives: FlipView。3 の後。PR #1493
   11. Primitives: PropertyGrid と設定の行。4 の後
   12. Primitives: GridView。行 P02e2 と 4 の後
   13. Theme.Fluent: 全部の部品の見た目と golden、Narrator での実機の確認
@@ -2062,6 +2107,14 @@ public sealed record TabOverviewOptions<T>
 - **役と最後の項目（Q14 で決定）:** 帯は役 Navigation、項目は役 Button である。最後の項目も押せて、ほかの項目と同じく `onItemClick` を呼ぶ。何をするかはアプリが決める。最後の項目に `aria-current=page`（`SemanticsCurrent.Page`）を付け、`IsCurrent` を見た目の関数へ渡す。WinUI は項目を Button にし（`Breadcrumb/BreadcrumbBarItemAutomationPeer.cpp` 37〜40 行目）、最後の項目にも同じクリックを付け（`BreadcrumbBarItem.cpp` 124〜131・190〜193 行目）、違いは見た目の状態「Current」だけである（402〜405 行目）。Fluent v9 は今の項目を `aria-current=page` と `aria-disabled` にする（`react-breadcrumb/library/src/components/BreadcrumbButton/useBreadcrumbButton.ts` 60〜61 行目）が、それではエクスプローラーのように最後を押して読み直す使い方ができない
 - **キー（Q14 で決定）:** 帯の Tab の止まりは 1 つで、外から入ると「…」（見えている時）か最初の見えている項目へ行く。左右で動く。WinUI も入る先を「…」か 1 番目にし（`Breadcrumb/BreadcrumbBar.cpp` 370〜391 行目）、左右で動く（514〜560 行目）。Fluent v9 の既定は項目ごとに Tab で止まる（`useBreadcrumb.ts` 19 行目の `focusMode = 'tab'`。`'arrow'` は 71〜80 行目）が、PipsPager などの 1 つの止まりとずれる
 - 端では回らない（PR の問い 5 で決定。ほかの組は回ることを添えて問い直し、オーナーは回らないままにした、[PR #1262 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1262#issuecomment-7647630891)。不整合は `docs/design-decisions.md` の B5 の節に書いた）。WinUI の `MoveFocusNext`（`BreadcrumbBar.cpp` 487〜505 行目）と `MoveFocusPrevious`（462〜485 行目）は `MoveFocus`（427〜460 行目）に任せ、`MoveFocus` のループ（441 行目）は先頭か末尾を越えると終わって false を返す
+- **実装の 6 つ目の細部（PR #1494 の問い C1〜C5。2026-12-21 にオーナーが決定、[PR #1494 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1494#issuecomment-7897114482)）:**
+  - 「…」の一覧は、隠した項目を今の場所に近い順に並べる（C1 で決定）。WinUI の `CloneEllipsisItemSource` は隠した項目を逆順に写す（`Breadcrumb/BreadcrumbBarItem.cpp` 279〜299 行目）。Fluent v9 の一覧は根からの順である
+  - 「…」の一覧は、「+N」の一覧（§13.1「そのほかの組」）の `OverflowList` をそのまま使う（C2 で決定）。一覧は名前「Overflow」の Dialog の中の List で、項目は ListItem、上下・Home・End で動いて端で止まる。項目を押すと一覧を閉じてから `onItemClick` を呼ぶ（WinUI の `OnClickEvent`、`BreadcrumbBarItem.cpp` 712〜734 行目）。WinUI は一覧の項目を Button にして PositionInSet を付ける
+  - `Separator` が null なら区切りを置かない。シェブロンは Fluent のテーマが渡す（C3 で決定）。区切りは支援技術から外し（WinUI の `BreadcrumbBar.xaml` 313〜314 行目の Raw、Fluent v9 の `aria-hidden`）、最後の項目の区切りは隠す（WinUI の LastItem の状態、90 行目）。`EllipsisIcon` が null なら「…」の文字を出す。「…」のボタンは役 Button で、名前とツールチップは辞書の `MoreButtonTooltip`（「More」。WinUI の `Resources.resw` 120〜121 行目）
+  - 帯の項目に PositionInSet と SizeOfSet を付けない（C4 で決定）。上の役の表のとおりで、新しい文言も足さない。WinUI は見えている項目に付ける（`ReIndexVisibleElementsForAccessibility`）
+  - 一覧は「…」のボタンの下に、中央をそろえて出す（`PopupPlacement` の `Anchor` と `Gravity` が `Bottom`。C5 で決定。作者の推奨の左の辺をそろえる形は採らなかった）。WinUI の Flyout も `FlyoutPlacementMode::Bottom` で中央にそろう（`BreadcrumbBarItem.cpp` 522 行目）。下に収まらなければ上へ返し、横は窓の中へずらす（§7.3「置き場所」の調整。WinUI の Popup も Bottom から Top へ代え、窓の中へずらす）
+  - Tab の止まりは、フォーカスが帯の中にある間はフォーカスのある項目に付き、帯を出ると「…」か最初の見えている項目に戻る。Shift+Tab で帯を出られるようにするためで、WinUI がフォーカスを受ける時に入る先を決め直す（370〜391 行目）のと同じ結果になる
+  - フォーカスのある項目を layout が隠すと、フォーカスは「…」へ移る。「…」は Tab の止まりでない時もあるので、Core の `OverflowItems` の箱は、移す先の子の中に Tab で止まるノードが無ければ、フォーカスを取れる最初のノードへ移す（`FocusManager.FocusAnyIn`）
 
 **PipsPager（11 巡目。形は Q15・Q28 で決定）:**
 
@@ -2527,15 +2580,21 @@ public sealed record ProgressDialogOptions
   - 決定（[問い 22](https://github.com/YUKIKEDA/XylemUI/issues/1302#issuecomment-7655075840)）: 対象の無い形は `TeachingTipOptions.Placement` を読まず、いつも窓の下の端の終わりの側に置く。`Placement` は対象のある形だけが使う
   - 種類 1 は Esc を出方に使うので、TeachingTip は Esc を自分の動作に割り当てない（§7.3「キーボードで入る」。通知と同じ）
   - 決定（[問い 15](https://github.com/YUKIKEDA/XylemUI/issues/1302#issuecomment-7654148744)）: 役は Dialog（`Modal` なし）で、名前は題である。行 B7 の Flyout と同じ役である。WinUI は、light dismiss がオンなら Window、オフなら Pane にし（`controls/dev/TeachingTip/TeachingTipAutomationPeer.cpp` 17〜26 行目）、開いた時に通知のイベントを出す（105〜119 行目）。命令で読ませる口は行 AX5 なので、この行は開いた時の読み上げをライブリージョン（Polite）で出す
+  - 実装（行 B6 の実装の 4 つ目）: 行 B7 の Flyout の作り（`Flyout.cs` の `OpenFlyout`）を `Transient` で使い、light dismiss のスイッチ（§7.3）に `TeachingTipOptions.IsLightDismissEnabled` を渡す。開いてもフォーカスを動かさないのは、light dismiss がオンの時も同じである（§7.3 の種類 1 の規則）。WinUI はオンの時に中の最初のノードへフォーカスを移す（`TeachingTip.cpp` 1349〜1355 行目）が、この行は種類 1 の上に作るので移さない。対象のある形は、Flyout の `Transient` と同じ門を通し、対象の押下で閉じた後のクリックで開き直さない（行 B7 の PR #1137 の問い 1）。Esc は Flyout と同じく行 B7 のダイアログのキーで取らず、窓の `popup::Dismiss` へ送る（§7.3 の表のとおり、オフなら中の Esc はフォーカスだけを戻す）
+  - 実装: 対象の無い形は、Dialog と同じ大きさの無い節（親の流れの外）を返し、ポップアップはその節でなく木の根に置く。窓の根の関数が走る間は木にまだ根が無い（根は関数が返った後の `NotifyWindowResized` で決まる）ので、Core の `PopupBlock` は、アンカーを渡されなければ開く時に `UiTree.Root` を読み、根がまだ無ければ次のフレームまで待つ（アンカーが根に入るのを待つのと同じ道）。置き場所は通知の `ToastPlacement.BottomEnd` と同じで、窓の中の右下の角から左上へ伸ばす
+  - 決定（[PR #1484 の問い 1](https://github.com/YUKIKEDA/XylemUI/pull/1484#issuecomment-7889710672)）: 閉じるボタンは、light dismiss がオフの時だけ中身の後に置き、オンの時は置かない。WinUI も、閉じるボタンの文言も操作のボタンも無い時、オフなら見出しの閉じるボタン（`AlternateCloseButton`）を出し、オンなら隠す（`TeachingTip.cpp` 751〜785 行目の `UpdateButtonsState`、`TeachingTip.xaml` 76〜85 行目）。Fluent v9 の `TeachingPopoverHeader` は、いつも閉じるボタンを出す（`react-teaching-popover/library/src/components/TeachingPopoverHeader/useTeachingPopoverHeader.tsx` 60〜68 行目）。閉じるボタンは InfoBar・通知と同じ中身の無いボタン（`CloseButton`）で、名前は行 LC4 の「閉じる」である。中身と閉じるボタンは塗りの無い行に並べ、見た目はテーマ（行 B6 の実装の 6 つ目）が渡す。WinUI の尾（`TailVisibility`、`TeachingTip.cpp` 301 行目）も、その見た目に入る
+  - 決定（[PR #1484 の問い 2](https://github.com/YUKIKEDA/XylemUI/pull/1484#issuecomment-7889710672)）: 役 Dialog の節に `Live` の Polite を書く。名前とライブの設定を持つ節が足されると LiveRegionChanged が出る（§4.4.1「ライブリージョン」）。中の節は、自分で書かなければ親の設定を継ぐ（accesskit_consumer の `node.rs` 906〜910 行目）。継いだままでは、題・本文・閉じるボタンも足された時にそれぞれ LiveRegionChanged を出す（accesskit_windows の `adapter.rs` 256〜263 行目は、足された節ごとに出す）。そこで、中身と閉じるボタンを、名前の無い役 Group の箱で包み、その箱に `Live` の Off を書いて、開いた時に出るのを TeachingTip の節の 1 つにする。役の無い節は a11y の木に入らず、書いた設定がどの節にも届かないので、Group にした
+  - 決定（[PR #1484 の B1](https://github.com/YUKIKEDA/XylemUI/pull/1484#issuecomment-7897086424)）: 開いた時に読まれるのが 1 回であることは、NVDA のテスト（`SampleSpeechTests.TeachingTip_OpenedByItsButton_IsAnnouncedOnce`、ja と en）で確かめる。UIA のテスト（`UiaTests.TeachingTip_IsReadByUia_AndOnlyItRaisesLiveRegionChanged`）は、LiveRegionChanged が 1 回以上届き、出したのがどれも TeachingTip の節であることを確かめ、回数は見ない。測った事実（PR #1484 の 2026-12-20 の CI）: 開いた時に Core が AccessKit へ渡す更新は 1 回で、AccessKit もその更新でイベントを 1 回出す（`adapters/windows/src/adapter.rs` 256〜263 行目）。それでも、managed のクライアント（`System.Windows.Automation`）と COM のクライアント（`IUIAutomation::AddAutomationEventHandler`）のどちらにも、同じ要素から 2 回届いた。役が Dialog・Group・Status（InfoBar と通知の役）の節を木に足した時も同じで、TeachingTip の作りにはよらない。NVDA は ja・en とも題を 1 回だけ読んだ
 - **進み具合のダイアログ:** 行 B7 の Dialog とこの行の `Progress` の上に作る（行 B7 の Grill の 1 巡目の 16）。役は Dialog と Modal で、中に役 ProgressBar の節を持つ。取り消しのボタンは行 B7 のボタンの並びの取り消し（`DialogButtonKind.Cancel`）で、Esc でも押される（§13.1「ダイアログとフライアウトの組」の「キー」）。文言は行 LC4 の「キャンセル」である
   - 決定（[問い 16](https://github.com/YUKIKEDA/XylemUI/issues/1302#issuecomment-7654148744)）: `DialogHost` に `ProgressAsync(string title, Func<IProgress<double?>, CancellationToken, Task> work, ProgressDialogOptions? options = null)` を足す。作業の `Task` が終わると閉じ、取り消しのボタンは `CancellationToken` を取り消す。`IProgress<double?>` の null は不定である。Qt の `QProgressDialog` は、既定で値が最大に届くと元に戻して閉じる（`autoReset` と `autoClose`、`qprogressdialog.cpp` 64〜65・558・661 行目）
   - 決定（[問い 19](https://github.com/YUKIKEDA/XylemUI/issues/1302#issuecomment-7655075840)）: `ProgressDialogOptions` は、本文 `Message`（null は無し）、取り消しのボタンの文言 `CancelLabel`（null は行 LC4 の「キャンセル」）、`Dialog`（`DialogOptions?`、行 B7 の `MessageOptions.Dialog` と同じ）を持つ
   - 決定（[問い 20](https://github.com/YUKIKEDA/XylemUI/issues/1302#issuecomment-7655075840)）: 取り消しのボタンを押すと、`CancellationToken` を取り消し、ボタンを使えなくし、作業の `Task` が終わるまでダイアログを開いたままにする。閉じるのは作業が終わった時だけで、問い 17 と同じく、作業の途中の窓に操作が届かない
   - 決定（[問い 21](https://github.com/YUKIKEDA/XylemUI/issues/1302#issuecomment-7655075840)）: 作業が投げた例外は、ダイアログを閉じてから、`ProgressAsync` の返す `Task` に載せる。取り消しで作業が `OperationCanceledException` を投げた時は、その `Task` を取り消し済みで終える
   - 決定（[問い 17](https://github.com/YUKIKEDA/XylemUI/issues/1302#issuecomment-7654148744)）: 開くまでの待ちを持たず、呼んだらすぐ開く。Qt は既定で 4,000 ms 待ち、早く終わる作業ではダイアログを出さない（`qprogressdialog.cpp` 32・710〜720 行目）。待つ間はモーダルが無いので、利用者は作業の途中の窓を操作できる
-  - 決まったことから出る細部（実装の 5 つ目で書いた）: 背景の押下では閉じず、`ProgressDialogOptions.Dialog` の `DismissOnBackdropPress` も読まない（問い 20 の「閉じるのは作業が終わった時だけ」。WinUI の ContentDialog も light dismiss を持たず、閉じるボタンの押下を遅らせる口は deferral である（`dxaml/xcp/dxaml/lib/ContentDialog_Partial.cpp` 840〜873 行目））。持ち主の scope が破棄されるとダイアログは消え、作業の `CancellationToken` を取り消す。返す `Task` は、その後も作業の終わりに従う（行 B7 の「持ち主が消えた時」）。作業が `Task` を返す前に投げた例外と、`null` を返したこと（`InvalidOperationException`）も、問い 21 のとおりダイアログを閉じてから `Task` に載せる。報告は、UI スレッドからならその場で、ほかのスレッドからなら UI スレッドの同期コンテキストに送って出す。UI スレッドが出すより速く来た報告は、最後の値だけを出す。作業が終わった後の報告は何も出さない。UI スレッドに同期コンテキストが無ければ `InvalidOperationException` を投げる（行 B7 の、token を持つダイアログと同じ）
-  - 提案（実装の 5 つ目の PR の問い。オーナーの答えを待つ）: 最初の報告までは不定にする。Fluent v9 の ProgressBar は値が無ければ不定で（`react-progress/library/src/components/ProgressBar/useProgressBar.tsx` 49〜51 行目）、Flutter も `value` が null なら不定である（`material/progress_indicator.dart` 78〜81 行目）。WinUI の ProgressBar と Qt の `QProgressDialog` は、値の 0（空の棒）から始まる
-  - 確かめ方: ダイアログの題は文字の葉なので、テストは `XylemUI.Desktop.Tests` の headless の窓に置く（`ProgressDialogTests`。上の「確かめ方」の InfoBar と通知と同じ）。UIA で読む形は `UiaTests.ProgressDialog_IsReadByUia_AsAModalWindowWithAProgressBar` である
+  - 決まったことから出る細部（実装の 5 つ目で書いた）: 背景の押下でも、フォーカスがダイアログの中に無い時の Esc（Core の `popup::Dismiss`）でも閉じない。作業の間は `PopupBlock.KeepsOpen` がいつも真で、`ProgressDialogOptions.Dialog` の `DismissOnBackdropPress` も閉じない（問い 20 の「閉じるのは作業が終わった時だけ」。WinUI の ContentDialog も light dismiss を持たず、閉じるボタンの押下を遅らせる口は deferral である（`dxaml/xcp/dxaml/lib/ContentDialog_Partial.cpp` 840〜873 行目））。持ち主の scope が破棄されるとダイアログは消え、作業の `CancellationToken` を取り消す。返す `Task` は、その後も作業の終わりに従う（行 B7 の「持ち主が消えた時」）。作業が `Task` を返す前に投げた例外と、`null` を返したこと（`InvalidOperationException`）も、問い 21 のとおりダイアログを閉じてから `Task` に載せる。報告は、UI スレッドからならその場で、ほかのスレッドからなら UI スレッドの同期コンテキストに送って出す。UI スレッドが出すより速く来た報告は、最後の値だけを出す。作業が終わった後の報告は何も出さない。UI スレッドに同期コンテキストが無ければ `InvalidOperationException` を投げる（行 B7 の、token を持つダイアログと同じ）
+  - 決定（[PR #1492 の問い 2](https://github.com/YUKIKEDA/XylemUI/pull/1492#issuecomment-7888848503)）: 最初の報告までは不定にする。Fluent v9 の ProgressBar は値が無ければ不定で（`react-progress/library/src/components/ProgressBar/useProgressBar.tsx` 49〜51 行目）、Flutter も `value` が null なら不定である（`material/progress_indicator.dart` 78〜81 行目）。WinUI の ProgressBar と Qt の `QProgressDialog` は、値の 0（空の棒）から始まる
+  - 決定（[PR #1492 の問い 1](https://github.com/YUKIKEDA/XylemUI/pull/1492#issuecomment-7888848503)）: 棒の見た目は `DialogPresenter.Progress`（`Func<ProgressView, Element>?`、既定の null は見た目なし）から取り、ダイアログの中の `Progress` の `Indicator` に渡す。`await` の API のダイアログの見た目が presenter の `Surface` と `Button` から来るのと同じ口である（PR #1137 の問い 2）。Fluent の presenter は、行 B6 の実装の 6 つ目で Fluent の棒を返す。退けた案は、`Indicator` の無いどの `Progress` にも効く文脈（`Primitive.TooltipFrame` の形）と、`ProgressDialogOptions.Indicator` である
+  - 確かめ方: ダイアログの題は文字の葉なので、テストは `XylemUI.Desktop.Tests` の headless の窓に置く（`ProgressDialogTests`。上の「確かめ方」の InfoBar と通知と同じ）。UIA で読む形は `UiaTests.ProgressDialog_IsReadByUia_AsAModalWindowWithAProgressBar` である。NVDA の読み上げは、`XylemUI.ScreenReader.Tests` の `SampleSpeechTests.Status_ProgressDialog_ReadsTheTitleMessageAndPercent_AndClosesOnCancel` が日本語と英語で確かめる（`samples/Status` の「Progress dialog」。開いた時の題・本文・キャンセル、最初の報告の後の百分率、キャンセルの後に開いたボタンへフォーカスが戻ること）。取り消しのボタンが使えなくなることは、サンプルの作業が取り消しですぐ止まり、読み上げに出る間が無いので、`ProgressDialogTests` で確かめる
 - **型の細部（決定（[問い 22](https://github.com/YUKIKEDA/XylemUI/issues/1302#issuecomment-7655075840)））:** 問い 1〜18 が決めたのは方針で、上のコードの次の細部は、設計の PR #1303 の問い 22 で決めた
   - `ToastHost.CloseAll()` と `ToastHandle.Closed`（`Task`、閉じた理由を持たない）
   - `ToastPlacement` の 6 つの値
@@ -2711,6 +2770,7 @@ public abstract class DialogPresenter
     public abstract Element Surface(DialogSurface surface);
     public abstract Element Button(DialogButtonLook button, Action onClick);
     public virtual DialogOptions? Dialog => null;   // 呼ぶ所が渡さない時の背景・動き・余白。null は無し。決定（PR #1107 の問い 8）
+    public virtual Func<ProgressView, Element>? Progress => null;   // 行 B6 の進み具合のダイアログの棒の見た目。null は見た目なし。決定（PR #1492 の問い 1）
 }
 
 public readonly record struct DialogSurface(Element? Title, Element? Message, Element? Content, Element Buttons, DialogKind Kind);
@@ -3117,21 +3177,28 @@ public static Element EmojiPicker(Action<string> onPick, EmojiPickerOptions? opt
   - **Theme.Fluent の「その他」のメニュー:** キーの表示は出さない（行 B11 のキーの表記で足す）。トグルのアイコンの色（Fluent v9 の `iconSelected`、`colorNeutralForeground2BrandSelected`、`useToolbarToggleButtonStyles.styles.ts` 15〜17 行目）は写さない。アイコンはアプリが作る要素で、テーマが色を付ける口を持たない
 - **費用（提案）:** 矢印で動くフレームの割り当ては 0。窓の大きさを変えて項目が隠れる・戻るフレームを、行 B5 の `docs/benchmarks/b5-overflow.md` の 20 項目の場面に CommandBar の項目を載せて測り、段ごとの時間を書く。問い 1 で項目ごとの順を持つので、順を持たない帯と持つ帯の両方を測る。実装の 3 つ目で測った（`docs/benchmarks/b8-commandbar.md`）。NativeAOT の Release で、20 項目の帯の隠す・戻すが毎フレーム起きる大きさの変更の layout は、CommandBar で 3.8〜6.0 µs、その後に状態を書く段は 0.6 µs、割り当ては 0 だった。優先の値を持つ箱は、並びの順に 1 回歩く箱より layout が約 1 µs 長い。CommandBar はすべての項目に状態を付けるので、優先の値の有無で費用は変わらない。右キーのフレームは 1.6〜1.7 µs で、割り当ては 0 である
 
-**CommandBarFlyout（提案。行 B7 の Flyout の上に作る）**
+**CommandBarFlyout（行 B7 の Flyout の上に作る。細部は実装の 4 つ目の PR #1489 の問い 1〜5 で決定と提案）**
+
+PR #1489 の問い 1〜5 は、2026-12-20 にオーナーが決めた（[PR #1489 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1489#issuecomment-7888660345)）。答えはオーナーがセッションで選び、エージェントが書き起こしたものである。問い 3 は作者の推奨（`Transient` のまま切り替えない）を採らず、WinUI に合わせた。問い 3 の切り替えと問い 1 のあふれは、PR #1489 のマージの後、続きの PR（Follow-up to #1489）で入れた。その項は「問い N で決定」と書く。
+
 
 - **形:** 主の項目を横に並べた帯と、副の項目を縦に並べた一覧を、行 B7 の Flyout の中に置く。WinUI の `CommandBarFlyout` と同じく、`Standard`（コンテキストメニューとして開く）では一覧を開いた形で出し、`Transient`（選択の近くに出す）では帯だけを出して一覧は閉じておく（`CommandBarFlyout/CommandBarFlyout.cpp` 173〜176・194〜197 行目）。`AlwaysExpanded` に当たる値（同 173〜176 行目）も持つ
 - **キー（提案）:** 上下キーは帯と一覧を通して動き、端で回る。左右キーは帯の中だけを動き、端で止まる。問い 3 の a（CommandBar の帯は回る）と違うのは、上下が帯と一覧をまたいで回る輪になり、左右まで回すと帯の端から一覧へ移る上下の動きと区別できないからである。WinUI も上下だけを回す（`CommandBarFlyout/CommandBarFlyoutCommandBar.cpp` 1215〜1219 行目の `shouldLoop = isUp || isDown`）。一覧が閉じている時の Tab は一覧を開いて最初の項目へ移り（同 1172〜1188 行目）、Esc は Flyout を閉じる（同 1190〜1197 行目）
-- **項目:** CommandBar と同じ `CommandBarItem` を受ける。副の項目に中身（`CommandBarContent`）は置けない。帯の項目はあふれない（提案。行 B5 の仕組みは使わない）。この節の前の版は「WinUI の CommandBarFlyout も主の項目の帯を広げる」と書いていたが、誤りだった。WinUI の帯の既定の style は `IsDynamicOverflowEnabled` が True で、幅は 440 までである（`CommandBarFlyout/CommandBarFlyout_themeresources.xaml` 639〜641 行目）。収まらない主の項目を一覧へ移すかは、オーナーに聞いている（実装の 4 つ目の PR の問い 1）
-- **細部（提案。実装の 4 つ目で入れた）:**
-  - **開き方:** `AlwaysExpanded` は `Standard` として開き、「その他」のボタンを出さず、一覧は閉じない（`CommandBarFlyout.cpp` 173〜177 行目）。`Standard` は、主の項目があれば帯の最初の使える項目に、主の項目が 1 つも無ければ一覧の最初の使える項目にフォーカスを置く（`CommandBarFlyoutCommandBar.cpp` 32〜35 行目）。主の項目があってどれも使えない時は、帯の Tab の止まる所である「その他」に置く（提案。WinUI の `FocusCommand`（同 1380〜1414 行目）はどれにもフォーカスを置かず、Flyout に任せる）。`Transient` はフォーカスを動かさない。WinUI は一覧を開いた時に `Transient` を `Standard` へ切り替える（`CommandBarFlyout.cpp` 345〜352 行目）が、XylemUI の popup は開いた時の設定を開いている間変えられないので、切り替えない（PR の問い 3）
+- **項目:** CommandBar と同じ `CommandBarItem` を受ける。副の項目に中身（`CommandBarContent`）は置けない
+- **あふれ（問い 1 で決定）:** 帯は行 B5 の仕組みで、面が帯に与える幅に収まらない主の項目を隠し、下の一覧の先頭に出す。WinUI の帯の既定の style は `IsDynamicOverflowEnabled` が True で、幅は 440 までである（`CommandBarFlyout/CommandBarFlyout_themeresources.xaml` 640〜641 行目）。隠す順は CommandBar と同じで、`OverflowPriority` の小さい項目から、同じ値の中では末尾から隠し、`OverflowKeep` の項目は隠さない（提案。CommandBarFlyout は隠す端を選ぶ値を持たない）。一覧の中の順も CommandBar の「その他」のメニューと同じく、隠した主の項目を帯の順に並べ、区切りを 1 つ置き、副の項目を続ける。帯だけの中身の項目は一覧に出さない。Primitives は幅の上限を持たず、面を作るテーマの `Panel` が上限を付ける。Theme.Fluent は 440 にする（下の表）
+- **細部（実装の 4 つ目で入れた。問い 1〜5 で決めた項の他は提案）:**
+  - **開き方:** `AlwaysExpanded` は `Standard` として開き、「その他」のボタンを出さず、一覧は閉じない（`CommandBarFlyout.cpp` 173〜177 行目）。`Standard` は、主の項目があれば帯の最初の使える項目に、主の項目が 1 つも無ければ一覧の最初の使える項目にフォーカスを置く（`CommandBarFlyoutCommandBar.cpp` 32〜35 行目）。主の項目があってどれも使えない時は、帯の Tab の止まる所である「その他」に置く（提案。WinUI の `FocusCommand`（同 1380〜1414 行目）はどれにもフォーカスを置かず、Flyout に任せる）。`Transient` はフォーカスを動かさない
+  - **一覧を開くと `Standard` へ切り替える（問い 3 で決定）:** `Transient` で開いた Flyout は、一覧を開いた時に `Standard` へ切り替わる。WinUI も一覧が開くと `ShowMode(Standard)` にする（`CommandBarFlyout.cpp` 345〜352 行目。利用者が中で操作すると分かったため）。切り替えた後は `Standard` の Flyout と同じく、外の押下を先へ渡さずに閉じ、閉じる時にフォーカスを戻す。一覧を閉じても `Transient` へは戻らず、次に開く時は `Transient` で開く。フォーカスは動かさない。このため Core に、開いている `Transient` の popup を `Standard` に変える口（`OverlayPopupHost.ShowStandard`、内部）を足した。中でフォーカスを持った時の `Transient` の範囲（§7.3）はそのまま `Standard` の範囲になり、フォーカスが外にあれば、今のフォーカスへ戻す範囲を足す。置き場所と動きは開いた時のものを使う
   - **閉じ方:** Flyout の popup にメニューの印を付け、一覧の項目を選ぶと `MenuItem` と同じく Flyout を閉じてから動く。帯の項目は閉じない。WinUI も副のボタンを押した時と副のトグルを切り替えた時だけ閉じる（`CommandBarFlyout.cpp` 398〜422 行目）
+  - **一覧へ移った主の項目も閉じる（PR #1497 の問いで決定、[PR #1497 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1497#issuecomment-7897086723)）:** 帯からあふれて一覧へ移った主の項目も、選ぶと Flyout を閉じる。一覧の中では、どの項目もメニューの項目として扱い、CommandBar の「その他」のメニューとそろえる。WinUI はここが違う。閉じるハンドラを副の項目にだけ付けるので（同 398〜422 行目）、一覧へ移った主の項目を押しても閉じない
   - **動作の文脈:** 動作を指す項目は、開いた時にフォーカスのあったノードで使えるかを読み、そこで動作を送る（CommandBar の「その他」のメニューと同じ）。`Standard` はフォーカスを Flyout の中へ動かすので、開いた後のフォーカスでは読まない
   - **Tab の止まる所:** 帯（主の項目と「その他」）と一覧で 1 つずつ止まり、最後にフォーカスした項目に入る（WinUI の `EnsureTabStopUniqueness`、`CommandBarFlyoutCommandBar.cpp` 1420〜1466 行目）。Shift+Tab も一覧が閉じていれば一覧を開く（同 1172〜1188 行目は Tab と Shift+Tab を同じ枝で扱う）。一覧が開いていれば、Tab は Flyout の Tab の扱い（行 B7）に任せる
   - **上下キーの輪:** 帯の止まる所（主の項目があるときだけ）と一覧の項目を、この順に回る（同 1108〜1157 行目）。一覧が閉じていて一覧の項目に着いた時は一覧を開く。動けない時もキーを消費する（同 1285〜1289 行目）。一覧の中の Home と End は一覧の端へ動く（メニューと同じ）。使えない項目と区切りは飛ばす
-  - **「その他」のボタン:** 一覧を開け閉めする（支援技術の Expand と Collapse でも）。`AlwaysExpanded` の時は隠し、支援技術にも出さないので、一覧を閉じる手は無い。副の項目が無い時も隠す。一覧を閉じる時にフォーカスが一覧の中にあれば、「その他」へ戻す
-  - **支援技術:** Flyout のダイアログ（行 B7）の中に、帯を役 Toolbar、一覧を役 Menu、「その他」を展開できるボタン（開いている間は Expanded。支援技術の Expand と Collapse でも開け閉めする）として出す。CommandBar と同じ役である。WinUI は帯全体を Menu、ボタンを "menu item" として読ませる（`Resources.resw` 124〜130 行目）。どちらにするかは PR の問い 2
+  - **「その他」のボタン:** 一覧を開け閉めする（支援技術の Expand と Collapse でも）。帯の `OverflowButton` で、副の項目がある時は `OverflowKeep` を付けていつも見せ、副の項目が無い時は帯が項目を隠している間だけ見せる（問い 1 の決定に合わせた。CommandBar と同じ）。`AlwaysExpanded` の時は隠し、支援技術にも出さないので、一覧を閉じる手は無い。一覧を閉じる時にフォーカスが一覧の中にあれば、「その他」へ戻す
+  - **支援技術:** Flyout のダイアログ（行 B7）の中に、帯を役 Toolbar、一覧を役 Menu、「その他」を展開できるボタン（開いている間は Expanded。支援技術の Expand と Collapse でも開け閉めする）として出す。CommandBar と同じ役である（問い 2 で決定）。WinUI は帯全体を Menu、ボタンを "menu item" として読ませる（`CommandBarFlyout/Strings/en-us/Resources.resw` 124〜130 行目）が、採らない
   - **キーマップ:** 帯は CommandBar の文脈 `CommandBar`（左右で `commandbar::Previous`・`Next`。帯では端で止まる）、帯と一覧を包む列は文脈 `CommandBarFlyout`（`up`・`down` に `commandbarflyout::Previous`・`commandbarflyout::Next`）、一覧はメニューの文脈を使う
-  - **費用:** 実装の 4 つ目で測った（`docs/benchmarks/b8-commandbar-flyout.md`）。NativeAOT の Release で、文字のボタン 1,000 個の窓の上に主 5・副 6 の項目の Fluent の Flyout を開くフレームは、Effect が中身を作る段が 97〜108 µs（`Transient` は 73〜80 µs）、layout が 111〜122 µs（同 38〜42 µs）、残りが 5 µs 以下で、開くフレームは popup のリストだけを作る。上下と左右のキーのフレームは 7〜8 µs、「その他」で一覧を開くフレームは 37〜41 µs で、どのフレームも割り当ては 0 である
+  - **TextCommandBarFlyout（問い 5 で決定）:** 文字の切り取り・コピー・貼り付けなどを持つ WinUI の `TextCommandBarFlyout` は、この行では作らない。行 B9（文字の入力の組）で、入力欄のコンテキストメニューとして作る。WinUI でも TextBox の標準のコンテキストメニューである
+  - **費用:** 実装の 4 つ目で測った（`docs/benchmarks/b8-commandbar-flyout.md`）。NativeAOT の Release で、文字のボタン 1,000 個の窓の上に主 5・副 6 の項目の Fluent の Flyout を開くフレームは、Effect が中身を作る段が 97〜108 µs（`Transient` は 73〜80 µs）、layout が 111〜122 µs（同 38〜42 µs）、残りが 5 µs 以下で、開くフレームは popup のリストだけを作る。上下と左右のキーのフレームは 7〜8 µs、「その他」で一覧を開くフレームは 37〜41 µs で、どのフレームも割り当ては 0 である。問い 1 と問い 3 を入れた続きの PR で測り直すと、一覧が主の項目を隠した形で作る分、中身を作る段が 131〜150 µs（`Transient` は 100〜115 µs）になった。`Transient` で一覧を開いて `Standard` へ切り替えるフレームは 90〜102 µs で、切り替えを呼ばない版との差は 1 µs 未満だった。このフレームの 12,848 B は、その開き方で初めて見せる一覧の最初の layout の割り当てで、切り替えを呼ばない版も同じである
 **メニューの項目の種類（形は問い 4 で決定。細部は提案）**
 
 - KM2c が「チェックの付く項目は、部品の組の行で扱う」とした項目である（§7「メニューの項目が動作を指す形」の「API」）。チェックの項目、ラジオの項目、区切り、見出しを足す
@@ -3203,7 +3270,7 @@ public static Element EmojiPicker(Action<string> onPick, EmojiPickerOptions? opt
   | 帯の区切りの線 | `strokeWidthThin` の `colorNeutralStroke2`、長さ 20 以上 | Fluent v9 の `ToolbarDivider/useToolbarDividerStyles.styles.ts` 9〜13 行目（`react-divider` の styles を使う） |
   | 「その他」のボタン | subtle のアイコンだけのボタン（32 × 32）に `MoreHorizontal20Filled` | Fluent v9 の `react-toolbar/stories/src/Toolbar/ToolbarOverflow.stories.tsx` 77 行目（名前は "More items" だが、XylemUI は上の `moreButtonTooltip` を使う） |
   | 「その他」のメニューの面と項目 | Theme.Fluent の `MenuList` と `MenuItem`（上の 2 行）。トグルは `MenuCheckboxItem` のチェックの印 | Fluent v9 の `ToolbarOverflow.stories.tsx` 80〜81 行目（`MenuPopover`・`MenuList`） |
-  | CommandBarFlyout の面 | メニューの面（上の「メニューの面」の行）。幅は 138 以上で上限なし（帯はあふれないので、300 で切らない）。帯と一覧は縦に 4 離す（提案） | Fluent v9 に CommandBarFlyout は無い。面は `useMenuPopoverStyles.styles.ts` 14〜23 行目。4 は面の余白と同じ値にした（提案） |
+  | CommandBarFlyout の面 | メニューの面（上の「メニューの面」の行）。幅は 138 以上 440 以下（問い 1 で決定。メニューの 300 ではなく WinUI の帯の値）。帯と一覧は縦に 4 離す（提案） | Fluent v9 に CommandBarFlyout は無いので、toolbar と menu の値を使う（問い 4 で決定）。面は `useMenuPopoverStyles.styles.ts` 14〜23 行目、440 は WinUI の `CommandBarFlyout_themeresources.xaml` 640 行目。4 は面の余白と同じ値にした（提案） |
   | CommandBarFlyout の帯 | 帯のボタン・トグル・区切り・「その他」（上の行）。ラベルの位置の既定は `Collapsed`（アイコンだけ。文字は名前と Tooltip） | WinUI の `CommandBarFlyout_themeresources.xaml` 639 行目（`DefaultLabelPosition` Collapsed） |
   | CommandBarFlyout の一覧 | メニューの項目・チェックの印・区切り（上の行）、項目の間 2 | Fluent v9 の `MenuList` の並び（Theme.Fluent の `MenuList` と同じ） |
   | チェックとラジオの項目 | Fluent v9 の値 | `MenuItemCheckbox`・`MenuItemRadio` の styles（行は実装の 2 つ目の前にこの表へ書く） |
@@ -3211,7 +3278,7 @@ public static Element EmojiPicker(Action<string> onPick, EmojiPickerOptions? opt
 
 **確かめ方（提案）**
 
-- `XylemUI.Primitives.Tests`: CommandBar のキーの各行（端、Tab の入る所、隠した項目と使えない項目を飛ばすこと）、隠した項目がメニューに帯の順で出ること、区切りの扱い、動作の項目が `CanDispatch` で使えなくなること、トグルの値。メニューのチェックとラジオの値と閉じ方、区切りと見出しを上下キーが飛ばすこと。パレットの絞り込み、題名、選んだ後の閉じる順とフォーカス、最近使った項目。ショートカットの入力の終わり方の 3 つ（止める動作、フォーカスが離れた時、300 ms で途中の並びを忘れること）
+- `XylemUI.Primitives.Tests`: CommandBar のキーの各行（端、Tab の入る所、隠した項目と使えない項目を飛ばすこと）、隠した項目がメニューに帯の順で出ること、区切りの扱い、動作の項目が `CanDispatch` で使えなくなること、トグルの値。CommandBarFlyout の帯が収まらない主の項目を一覧の先頭に出すこと、一覧へ移った主の項目を選ぶと Flyout が閉じること（PR #1497 の問い）、`Transient` の Flyout が一覧を開くと `Standard` に変わること（PR #1489 の問い 1・3）。切り替えの Core の口は、`XylemUI.Desktop.Tests` の `PopupTests` で、フォーカスが外にある時（積む）と中にある時（種類 1 のスコープが標準になり、閉じるとフォーカスを元へ戻し、種類 1 のスコープの数が残らない）の両方を確かめる。この 2 つのテストは「その他」を支援技術の Expand で開き、ポインタを「その他」に残さない。残すと Tooltip の文字が出て、HarfBuzz の無い Linux の CI で落ちる。メニューのチェックとラジオの値と閉じ方、区切りと見出しを上下キーが飛ばすこと。パレットの絞り込み、題名、選んだ後の閉じる順とフォーカス、最近使った項目。ショートカットの入力の終わり方の 3 つ（止める動作、フォーカスが離れた時、300 ms で途中の並びを忘れること）
 - golden: CommandBar（帯、隠れた項目のあるメニュー）、CommandBarFlyout の 2 つの形、チェックとラジオの項目、パレット、ショートカットの入力、絵文字の選択を、明・暗・ハイコントラストで撮る
 - 費用（`XylemUI.E2E`）: 上の CommandBar とパレットの「測ること」、絵文字の格子のスクロールのフレームの割り当て 0
 

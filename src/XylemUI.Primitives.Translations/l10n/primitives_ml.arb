@@ -1,5 +1,5 @@
 {
-  "@@x-xylem-untranslated": ["keyboardKeyEnter", "keyboardKeyTab", "keyboardKeyArrowLeft", "keyboardKeyArrowRight", "keyboardKeyArrowUp", "keyboardKeyArrowDown", "keyboardKeyContextMenu", "ratingValueLabel", "ratingCommunityValueLabel", "ratingUnsetLabel", "ratingRoleDescription", "switchRoleDescription", "splitButtonRoleDescription", "minimizeButtonLabel", "maximizeButtonLabel", "restoreButtonLabel", "tabScrollBackwardTooltip", "tabScrollForwardTooltip", "stepCompletedDescription", "stepErrorDescription", "calendarPreviousYearLabel", "calendarNextYearLabel", "calendarPreviousDecadeLabel", "calendarNextDecadeLabel", "calendarDayLabel", "calendarWeekNumberLabel", "openCalendarLabel", "dateFieldYearHint", "dateFieldMonthHint", "dateFieldDayHint", "dateTimeYearLabel", "dateTimeMonthLabel", "dateTimeDayLabel", "dateTimeSecondLabel", "dateTimeDayPeriodLabel", "dateOutOfRangeError", "dateDisabledError", "fieldRequiredError", "showPasswordLabel", "numberBoxIncreaseLabel", "numberBoxDecreaseLabel", "numberUnreadableError", "numberOutOfRangeError", "numberBelowMinError", "numberAboveMaxError", "progressIndeterminateLabel", "progressPausedLabel", "progressErrorLabel", "scrollBarVerticalLabel", "scrollBarHorizontalLabel", "presenceAvailableLabel", "presenceAwayLabel", "presenceBusyLabel", "presenceDoNotDisturbLabel", "presenceOfflineLabel", "presenceOutOfOfficeLabel", "presenceBlockedLabel", "presenceUnknownLabel", "avatarActiveLabel", "avatarInactiveLabel", "overflowListLabel", "avatarGroupMoreLabel", "avatarGroupCountLabel", "avatarGroupCountOverLabel", "resizeColumnLabel", "fitColumnLabel", "openButtonLabel", "tableCellSeparator", "maskIncompleteError"],
+  "@@x-xylem-untranslated": ["keyboardKeyEnter", "keyboardKeyTab", "keyboardKeyArrowLeft", "keyboardKeyArrowRight", "keyboardKeyArrowUp", "keyboardKeyArrowDown", "keyboardKeyContextMenu", "ratingValueLabel", "ratingCommunityValueLabel", "ratingUnsetLabel", "ratingRoleDescription", "switchRoleDescription", "splitButtonRoleDescription", "minimizeButtonLabel", "maximizeButtonLabel", "restoreButtonLabel", "tabScrollBackwardTooltip", "tabScrollForwardTooltip", "stepCompletedDescription", "stepErrorDescription", "calendarPreviousYearLabel", "calendarNextYearLabel", "calendarPreviousDecadeLabel", "calendarNextDecadeLabel", "calendarDayLabel", "calendarWeekNumberLabel", "openCalendarLabel", "dateFieldYearHint", "dateFieldMonthHint", "dateFieldDayHint", "dateTimeYearLabel", "dateTimeMonthLabel", "dateTimeDayLabel", "dateTimeSecondLabel", "dateTimeDayPeriodLabel", "dateOutOfRangeError", "dateDisabledError", "fieldRequiredError", "showPasswordLabel", "numberBoxIncreaseLabel", "numberBoxDecreaseLabel", "numberUnreadableError", "numberOutOfRangeError", "numberBelowMinError", "numberAboveMaxError", "progressIndeterminateLabel", "progressPausedLabel", "progressErrorLabel", "scrollBarVerticalLabel", "scrollBarHorizontalLabel", "presenceAvailableLabel", "presenceAwayLabel", "presenceBusyLabel", "presenceDoNotDisturbLabel", "presenceOfflineLabel", "presenceOutOfOfficeLabel", "presenceBlockedLabel", "presenceUnknownLabel", "avatarActiveLabel", "avatarInactiveLabel", "overflowListLabel", "avatarGroupMoreLabel", "avatarGroupCountLabel", "avatarGroupCountOverLabel", "resizeColumnLabel", "fitColumnLabel", "openButtonLabel", "tableCellSeparator", "resetToDefaultLabel", "maskIncompleteError"],
   "keyboardKeyControl": "Ctrl",
   "@keyboardKeyControl": {"x-xylem-flutter": "material"},
   "keyboardKeyAlt": "Alt",
@@ -106,6 +106,14 @@
   "@backButtonTooltip": {"x-xylem-flutter": "material"},
   "drawerLabel": "നാവിഗേഷൻ മെനു",
   "@drawerLabel": {"x-xylem-flutter": "material"},
+  "searchFieldLabel": "തിരയുക",
+  "@searchFieldLabel": {"x-xylem-flutter": "material"},
+  "noResultsFound": "ഫലങ്ങളൊന്നും കണ്ടെത്തിയില്ല",
+  "@noResultsFound": {"x-xylem-flutter": "widgets"},
+  "previousPageTooltip": "മുമ്പത്തെ പേജ്",
+  "@previousPageTooltip": {"x-xylem-flutter": "material"},
+  "nextPageTooltip": "അടുത്ത പേജ്",
+  "@nextPageTooltip": {"x-xylem-flutter": "material"},
   "remainingTextFieldCharacterCount": "{remainingCount, plural, =1 {ഒരു പ്രതീകം ശേഷിക്കുന്നു} one {ഒരു പ്രതീകം ശേഷിക്കുന്നു} other {{remainingCount} പ്രതീകങ്ങൾ ശേഷിക്കുന്നു}}",
   "@remainingTextFieldCharacterCount": {"x-xylem-flutter": "material"}
 }

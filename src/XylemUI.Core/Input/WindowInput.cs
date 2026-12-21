@@ -1400,7 +1400,8 @@ internal sealed partial class WindowInput
     }
 
     // A wheel's scrolling of a scroll container on the route (design §3.4.1): the axes whose overflow is Scroll take the amount, a
-    // mouse's vertical wheel with Shift held going across (Flutter's and Avalonia's scrollers); the position is kept in the range
+    // mouse's vertical wheel with Shift held going across (Flutter's and Avalonia's scrollers), and any vertical wheel on a snapping
+    // container that asked for it (SnapPoints.WheelAcross); the position is kept in the range
     // the last layout gave. Returns the amount the container leaves: the input's, with the axes it moved along used up (row B4's
     // round 2, question 8). An axis at its end, or one the container does not scroll along, goes on to the scroll containers
     // outside (scroll chaining), as WinUI's ScrollPresenter chains each axis on its own. A container without a state gets one the
@@ -1424,10 +1425,18 @@ internal sealed partial class WindowInput
         // A fling of the container stops first, as Flutter's pointerScroll goes idle (row I1b).
         StopFling(node);
 
-        bool across = input.PointerType == PointerType.Mouse && (input.Modifiers & KeyModifiers.Shift) != 0 && delta.X == 0;
+        // A container that snaps and scrolls only across can take a vertical wheel across too, as WinUI's FlipView does (row B4's
+        // implementation 10, question 66).
+        SnapPoints? snap = _tree.SnapOf(node);
+        bool across =
+            delta.X == 0
+            && (
+                (input.PointerType == PointerType.Mouse && (input.Modifiers & KeyModifiers.Shift) != 0)
+                || (snap is { WheelAcross: true } && horizontal && !vertical)
+            );
         Vector2 asked = across ? new Vector2(delta.Y, 0) : delta;
         asked = new Vector2(horizontal ? asked.X : 0, vertical ? asked.Y : 0);
-        if (_tree.SnapOf(node) is { } snap)
+        if (snap is not null)
         {
             (bool usedX, bool usedY) = SnapWheel(node, snap, asked, input.Timestamp);
             return across ? new Vector2(delta.X, usedX ? 0 : delta.Y) : new Vector2(usedX ? 0 : delta.X, usedY ? 0 : delta.Y);

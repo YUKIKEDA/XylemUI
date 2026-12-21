@@ -252,6 +252,17 @@ public static class PrimitiveKeyBindings
     public const string OverflowListContext = "OverflowList";
 
     /// <summary>
+    /// The context of a breadcrumb bar (design §13.1, "The navigation group", "BreadcrumbBar", "Keys").
+    /// </summary>
+    public const string BreadcrumbBarContext = "BreadcrumbBar";
+
+    /// <summary>
+    /// The context of a flip view's box, which holds its pages (<see cref="Primitive.FlipView{T, TKey}(IReadOnlySignal{IReadOnlyList{T}}, Func{T, TKey}, Signal{TKey}, Func{IReadOnlySignal{T}, Element}, FlipViewOptions{T}?)"/>;
+    /// design §13.1, "FlipView").
+    /// </summary>
+    public const string FlipViewContext = "FlipView";
+
+    /// <summary>
     /// Adds the default rows of the parts.
     /// </summary>
     /// <param name="keymap">The keymap.</param>
@@ -321,6 +332,34 @@ public static class PrimitiveKeyBindings
         AddPageStack(keymap);
         AddNavigationView(keymap);
         AddOverflowList(keymap);
+        AddBreadcrumbBar(keymap);
+        AddFlipView(keymap);
+    }
+
+    // The bar of a breadcrumb (design §13.1, "The navigation group", "Keys"): left and right move the focus to the item before and
+    // after that is shown and stop at the ends (WinUI's MoveFocusPrevious and MoveFocusNext, Breadcrumb/BreadcrumbBar.cpp lines
+    // 462 to 505, whose loop at line 441 ends past either end), where the key goes on to the ancestors. Enter and Space are the
+    // items' and the "…" button's own button keys.
+    private static void AddBreadcrumbBar(Keymap keymap)
+    {
+        _ = keymap.Bind("left", new BreadcrumbBarActions.FocusPrevious(), BreadcrumbBarContext);
+        _ = keymap.Bind("right", new BreadcrumbBarActions.FocusNext(), BreadcrumbBarContext);
+    }
+
+    // The pages of a flip view (design §13.1, "FlipView", "キー"): the left and the up arrows and Page Up show the page before, the
+    // right and the down arrows and Page Down the page after, in either orientation, and Home and End the first and the last. The
+    // flip view takes them at the ends too, as WinUI's FlipViewItem does (FlipViewItem_Partial.cpp lines 125 to 236).
+    private static void AddFlipView(Keymap keymap)
+    {
+        const string Pages = FlipViewContext;
+        _ = keymap.Bind("left", new FlipViewActions.Previous(), Pages);
+        _ = keymap.Bind("up", new FlipViewActions.Previous(), Pages);
+        _ = keymap.Bind("pageup", new FlipViewActions.Previous(), Pages);
+        _ = keymap.Bind("right", new FlipViewActions.Next(), Pages);
+        _ = keymap.Bind("down", new FlipViewActions.Next(), Pages);
+        _ = keymap.Bind("pagedown", new FlipViewActions.Next(), Pages);
+        _ = keymap.Bind("home", new FlipViewActions.First(), Pages);
+        _ = keymap.Bind("end", new FlipViewActions.Last(), Pages);
     }
 
     // The items of an overflow list (design §13.1, "そのほかの組", "「+N」の一覧"; Issue #1462): up and down move the focus and stop

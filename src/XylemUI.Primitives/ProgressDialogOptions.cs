@@ -33,7 +33,7 @@ public sealed record ProgressDialogOptions
     /// <summary>
     /// Gets the backdrop, the motions, and the margin of this dialog (design §13.1, "The dialog and flyout group", PR #1107's
     /// question 8); <see langword="null"/> for those of <see cref="DialogPresenter.Dialog"/>. Its <see cref="DialogOptions.Kind"/>
-    /// is not read, and neither is its <see cref="DialogOptions.DismissOnBackdropPress"/>: the dialog closes only when the work
+    /// is not read, and its <see cref="DialogOptions.DismissOnBackdropPress"/> closes nothing: the dialog closes only when the work
     /// ends.
     /// </summary>
     public DialogOptions? Dialog { get; init; }

@@ -6,11 +6,11 @@ using static XylemUI.Elements;
 namespace Status;
 
 /// <summary>
-/// The app of the real-machine checks of row B6's first, second, third, and fifth implementation PRs (design §13.1, "状態と知らせの組"):
-/// a progress, a meter, and buttons that change the progress's value and state and the meter's value, with a line of text that says
-/// each; then an informational info bar and one with an error, each with a button that opens it; then buttons that show toasts, and
-/// a button that opens a progress dialog, so that what a screen reader reads can be compared. The looks are plain boxes until the
-/// Fluent looks of row B6's sixth PR; the progress dialog's bar has none until then.
+/// The app of the real-machine checks of row B6's first to fifth implementation PRs (design §13.1, "状態と知らせの組"): a progress, a
+/// meter, and buttons that change the progress's value and state and the meter's value, with a line of text that says each; then an
+/// informational info bar and one with an error, each with a button that opens it; then buttons that show toasts, a button that
+/// opens a progress dialog, and a button with a teaching tip, so that what a screen reader reads can be compared. The looks are plain
+/// boxes until the Fluent looks of row B6's sixth PR; the progress dialog's bar has none until then.
 /// </summary>
 public static class StatusApp
 {
@@ -20,8 +20,9 @@ public static class StatusApp
 
     /// <summary>
     /// Makes the root: the line of the values, the progress and its buttons (a row for the value, a row for the state), the meter and
-    /// its buttons, the info bars and the buttons that open them, the buttons that show toasts at the window's bottom right, then the
-    /// button that opens the progress dialog. The five buttons of the progress in one row would be wider than the window of 560.
+    /// its buttons, the info bars and the buttons that open them, the buttons that show toasts at the window's bottom right, the
+    /// button that opens the progress dialog, then a button that opens and closes its teaching tip. The five buttons of the progress
+    /// in one row would be wider than the window of 560.
     /// </summary>
     /// <returns>The column.</returns>
     public static Element Root()
@@ -31,6 +32,7 @@ public static class StatusApp
         var disk = Signal.Create(40.0);
         var saved = Signal.Create(false);
         var offline = Signal.Create(false);
+        var tip = Signal.Create(false);
         ToastHost toasts = Toasts.Use(new ToastHostOptions { Panel = ToastLook });
         DialogHost dialogs = Dialogs.Use();
 
@@ -103,7 +105,10 @@ public static class StatusApp
                         )
                     )
                     .Gap(8),
-                Fluent.Button(Text("Progress dialog"), () => _ = CopyAsync(dialogs))
+                Fluent.Button(Text("Progress dialog"), () => _ = CopyAsync(dialogs)),
+                Fluent
+                    .Button(Text("Show tip"), () => tip.Set(!tip.Get()))
+                    .TeachingTip(tip, () => Column(Primitive.DialogTitle(Text("Try saving")), Text("Your work stays on the disk.")))
             )
             .Padding(24)
             .Gap(12)

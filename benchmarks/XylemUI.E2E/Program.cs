@@ -91,8 +91,9 @@
 //   columnview                 no window: a column view of 100 roots, 10,000 children, and 100,000 leaves: the arrows' steps in a
 //                              column, with and without a column made again, Right and Left across columns, and the scroll across,
 //                              timed by stage, with their bytes (row B4, ColumnViewCost.cs)
-//   flipview                   no window: a box of 1,000 pages that snaps: each frame of a swipe's spring to the next page and
-//                              back, and of a wheel's notch, timed, with their bytes and the pages made (row B4, FlipViewCost.cs)
+//   flipview                   no window: a flip view of 1,000 pages: each frame of a swipe's spring to the next page and back,
+//                              of a wheel's notch, of the app's key, and of the arrows, timed, with their bytes and the pages made
+//                              (row B4, FlipViewCost.cs)
 //   menu                       a 10-item menu over the todo sample: the frame that opens it, and its key and hover frames (row P02d)
 //   menubar                    a 5-item menu bar over the todo sample: the frames that select it, move in it, open a menu, and switch menus (row P02d3)
 //   dialog                     a confirm dialog over 1,000 buttons: the frame that opens it, its steady, Tab, and motion frames, and ConfirmAsync (row B7)
@@ -125,6 +126,9 @@
 //                              close each, hover and Tab with it open, and Tab, Esc, and F6 into and out of it (row PP1, PopupKindCost.cs)
 //   toast                      1,000 buttons and a toast host: the frames that show and close a toast, by stage, with their bytes,
 //                              and a hover frame with a toast shown and with none (row B6, ToastCost.cs)
+//   teaching-tip               1,000 buttons with a teaching tip on one and one with no target: the frames that open and close
+//                              each, by stage, with their bytes, and a hover frame with it open and with none (row B6,
+//                              TeachingTipCost.cs)
 //   progress-ring              1,000 buttons with and without an indeterminate ring that turns each frame: the steady frame's time,
 //                              bytes, and list builds (row B6, ProgressRingCost.cs)
 //   candidates                 a field with a candidate list of 1,000 and one without: a keystroke's frame, the keys that move the
@@ -153,6 +157,9 @@
 //                              beside the same rows with every column's cell made, and drags of a column's edge in a table of
 //                              shares that grows and in one that redistributes: the input, layout, and frame stages, the bytes
 //                              per frame, the cells made, and the frames laid out again (row B4, TableCost.cs)
+//   propertygrid               no window: Primitive.PropertyGrid of 1,000 items in 10 categories: a letter typed and Backspace in
+//                              its search field that keep the items and that filter them, the list's scroll, and Tab across its
+//                              editors: the input, layout, and frame stages and the bytes of each step (row B4, PropertyGridCost.cs)
 //   table-a11y                 no window: the accessibility stage over a table of text cells (samples/Table's 4 rows, and 1,000
 //                              rows of 4 columns): its time and bytes in frames that change nothing, a cell's text, the selection,
 //                              and the scroll, with the first row's name (Issue #1460, TableA11yCost.cs); `table-a11y --pad N`
@@ -205,6 +212,10 @@
 //                              their bytes, and the layouts (row B5, OverflowCost.cs); and the same with priorities (p), as
 //                              Primitive.CommandBar without and with them (bar, barp), with a frame of Right in the bar (row B8),
 //                              and as Primitive.NavigationView in the top form (nav, row B5)
+//   breadcrumb                 no window: Primitive.BreadcrumbBar of 20 crumbs that hides those that do not fit from the start,
+//                              against the same slots by hand in the Core mechanism (row): the input, layout, after, and frame stages
+//                              of resizes that hide and show crumbs and that keep them, their bytes, and the layouts; and a frame of
+//                              Right or Left in the bar (row B5, BreadcrumbCost.cs)
 //   touchpad                   a frame's poll of a hidden window's DirectManipulation viewport with no contact (row I1c)
 //   segment                    grapheme clusters and line break opportunities of a screen of text, per character (row T1)
 //   record-text                no window: the text of a record of each kind, the type's name in a NativeAOT publish and the
@@ -414,6 +425,7 @@ return SceneErrors.Finish(
         "hovercard" => HoverCardCost.Run(),
         "popup-kinds" => PopupKindCost.Run(),
         "toast" => ToastCost.Run(),
+        "teaching-tip" => TeachingTipCost.Run(),
         "progress-ring" => ProgressRingCost.Run(ringFirst: args.Contains("--ring-first")),
         "candidates" => CandidateCost.Run(),
         "button-press" => ButtonPressCost.Run(),
@@ -430,6 +442,7 @@ return SceneErrors.Finish(
         "scrollbar" => ScrollBarCost.Run(),
         "table-scroll" => TableScrollCost.Run(),
         "table" => TableCost.Run(),
+        "propertygrid" => PropertyGridCost.Run(),
         "tree-table" => TreeTableCost.Run(Option("--roots", 100), Option("--children", 1_000)),
         "table-a11y" => TableA11yCost.Run(args.Length > 2 && args[1] == "--pad" ? Number(2, 32) : 0),
         "annotated-bar" => AnnotatedBarCost.Run(args.Length > 1 && args[1] == "fluent"),
@@ -448,6 +461,7 @@ return SceneErrors.Finish(
             ? NavigationCost.Count(Number(2, 21))
             : NavigationCost.Run(args.Length > 1 && args[1] == "nosize-first"),
         "overflow" => OverflowCost.Run(),
+        "breadcrumb" => BreadcrumbCost.Run(),
         "animations" => AnimationCost.Run(),
         "show-motion" => ShowMotionCost.Run(),
         "frames-heavy" => Frames.Run(Number(2, 120), heavy: Number(1, 20_000), warp: false),

@@ -50,6 +50,14 @@ internal sealed class SnapPoints
     public float Interval { get; set; }
 
     /// <summary>
+    /// Gets or sets a value indicating whether a wheel with no horizontal amount moves a container that scrolls only across, as
+    /// WinUI's FlipView turns the page on any wheel whatever its orientation (microsoft-ui-xaml 3f2cbed9,
+    /// <c>dxaml/xcp/dxaml/lib/FlipView_Partial.cpp</c> lines 651 to 750; row B4's implementation 10, question 66). Off for
+    /// <see cref="ElementExtensions.ScrollSnap"/>.
+    /// </summary>
+    public bool WheelAcross { get; set; }
+
+    /// <summary>
     /// Returns the interval of an axis: <see cref="Interval"/>, or the viewport's size along the axis; 0 when the axis does not snap
     /// (its viewport is 0).
     /// </summary>

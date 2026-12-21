@@ -13,9 +13,12 @@ public static partial class Primitive
     /// "CommandBarFlyout"; WinUI's <c>CommandBarFlyout</c>): a <see cref="Flyout"/> that holds a bar of the primary items, then a
     /// "More" button, and under it a list of the secondary items. Opened as <see cref="FlyoutShowMode.Standard"/>, a context menu, it
     /// shows the list open and focuses the bar's first enabled item; opened as <see cref="FlyoutShowMode.Transient"/>, beside a
-    /// selection, it shows the bar alone and leaves the focus where it is. The "More" button opens and closes the list, and shows while
-    /// there are secondary items and the list can close (<see cref="CommandBarFlyoutOptions.AlwaysExpanded"/>). The bar shows every
-    /// primary item. Tab stops at the bar once and at the list once, at the item focused last there, else at its first enabled one;
+    /// selection, it shows the bar alone and leaves the focus where it is, and turns standard once its list opens. The primary items
+    /// that do not fit the width the surface gives the bar are hidden there, the lowest <see cref="CommandBarItem.OverflowPriority"/>
+    /// first and else from the end, and shown first in the list, a line between them and the secondary items. The "More" button
+    /// opens and closes the list, and shows while the list has an item and can close
+    /// (<see cref="CommandBarFlyoutOptions.AlwaysExpanded"/>). Tab stops at the bar once and at the list once, at the item focused
+    /// last there, else at its first enabled one;
     /// Tab or Shift+Tab from the bar while the list is closed opens it and focuses its first item. Left and Right move along the bar
     /// and its "More" button and stop at the ends; Up and Down go through the bar, the "More" button, and the list, round the ends,
     /// and open the list when they reach it; Home and End in the list go to its first and last item. The items' actions are read and
@@ -88,6 +91,23 @@ public static partial class Primitive
         // with its list open (lines 194 to 197).
         bool standard = settings.AlwaysExpanded || settings.ShowMode == FlyoutShowMode.Standard;
         CommandBarState? made = null;
+
+        // A transient flyout turns standard when its list opens: the user means to work in it now (WinUI's CommandBarFlyout.cpp
+        // lines 345 to 352). It then takes the press outside it and gives the focus back when it closes, as a standard flyout does;
+        // the options are a standard flyout's (OpenFlyout), made once.
+        PopupBlock? block = null;
+        Action? turn = null;
+        if (!standard)
+        {
+            var turned = new PopupOptions
+            {
+                Placement = settings.Placement,
+                Motion = settings.Motion,
+                ConsumeOutsidePress = true,
+            };
+            turn = () => _ = block?.ShowStandard(turned);
+        }
+
         Element Content()
         {
             made = new CommandBarState(
@@ -95,7 +115,7 @@ public static partial class Primitive
                 second,
                 looks,
                 dress,
-                new CommandBarState.FlyoutParts(standard, settings.AlwaysExpanded, settings.List, settings.Panel)
+                new CommandBarState.FlyoutParts(standard, settings.AlwaysExpanded, settings.List, settings.Panel, turn)
             );
             return made.Build();
         }
@@ -109,7 +129,7 @@ public static partial class Primitive
 
         // The flyout's popup is a menu's: a chosen item of its list closes it (MenuItem's CloseMenus), as WinUI closes the flyout on
         // a click of a secondary button and a check of a secondary toggle (CommandBarFlyout.cpp lines 398 to 422).
-        return OwnedFlyout(anchor, isOpen, Content, flyout, MenuMark, () => made?.FocusOpened() == true);
+        return OwnedFlyout(anchor, isOpen, Content, flyout, MenuMark, () => made?.FocusOpened() == true, popup => block = popup);
     }
 
     private sealed partial class CommandBarState
@@ -134,13 +154,19 @@ public static partial class Primitive
             return flyout.Panel?.Invoke(column) ?? column;
         }
 
-        // The "More" button of a flyout: it opens and closes the list, also for assistive technology's Expand and Collapse, and shows
-        // while there are secondary items and the list can close (WinUI's CommandBarFlyout.cpp lines 173 to 181, CommandBarOverflowButtonVisibility Auto and Collapsed).
+        // The "More" button of a flyout: it opens and closes the list, also for assistive technology's Expand and Collapse. It is the
+        // bar's overflow button, kept while there are secondary items, and hidden while the list cannot close (WinUI's
+        // CommandBarFlyout.cpp lines 173 to 181, CommandBarOverflowButtonVisibility Auto and Collapsed).
         private Element FlyoutMoreButton()
         {
             FlyoutParts flyout = _flyout!;
             Element look = _options.MoreButton?.Invoke() ?? Elements.Text("…");
-            Element more = Box(look);
+            Element more = Box(look).OverflowButton();
+            if (_secondary.Count > 0)
+            {
+                more = more.OverflowKeep(Signal.Create(true));
+            }
+
             _more = more.Node;
             UiTree tree = _tree;
             NodeHandle node = _more;
@@ -169,7 +195,7 @@ public static partial class Primitive
                 .OnCollapse(() => SetExpanded(false))
                 .Tooltip(() => Elements.Text(() => strings.Get().MoreButtonTooltip));
             _dress?.More?.Invoke(more, look);
-            if (_secondary.Count == 0 || flyout.AlwaysExpanded)
+            if (flyout.AlwaysExpanded)
             {
                 SetHidden(tree, node, true);
             }
@@ -177,25 +203,12 @@ public static partial class Primitive
             return more;
         }
 
-        // The list of the secondary items: a menu's items under the bar, the separators shown only between two items.
+        // The list under the bar: a menu's items, the primary ones the bar hides, a line, and the secondary ones, as the "More" menu
+        // of a command bar (MenuEntries).
         private Element List()
         {
             FlyoutParts flyout = _flyout!;
-            var entries = new Element[_secondary.Count];
-            var lines = new List<(NodeHandle Node, bool Separator)>(_secondary.Count);
-            for (int i = 0; i < _secondary.Count; i++)
-            {
-                Element entry = MenuEntry(_secondary[i]);
-                entries[i] = entry;
-                bool separator = _secondary[i] is CommandBarSeparator;
-                lines.Add((entry.Node, separator));
-                if (!separator)
-                {
-                    ListStop(entry);
-                }
-            }
-
-            _ = TrimSeparators(_tree, lines);
+            Element[] entries = [.. MenuEntries(ListStop)];
             _ = Effect.Create(() => ShowStops(flyout.ListStops, flyout.ListLast));
             Element list = flyout.List?.Invoke(entries) ?? Column(entries);
             _tree.SetPartAccessibility(list.Node, Roles.Menu);
@@ -240,6 +253,10 @@ public static partial class Primitive
 
             SetHidden(_tree, flyout.ListNode, !open);
             flyout.Expanded.Set(open);
+            if (open)
+            {
+                flyout.TurnStandard?.Invoke();
+            }
         }
 
         private void TabForward(in ActionEvent<FocusActions.Next> e)
@@ -282,7 +299,7 @@ public static partial class Primitive
         {
             foreach (NodeHandle stop in _flyout!.ListStops)
             {
-                if (IsEnabledByMarks(_tree, stop))
+                if (IsInList(stop))
                 {
                     return true;
                 }
@@ -290,6 +307,9 @@ public static partial class Primitive
 
             return false;
         }
+
+        // Whether an item of the list is enabled and shown in it: a primary item shows there only while the bar hides it.
+        private bool IsInList(NodeHandle stop) => IsEnabledByMarks(_tree, stop) && !_tree.Nodes.GetRef(stop).Layout.Style.Hidden;
 
         // Focuses the first or the last item of the list that can take the focus.
         private bool FocusListEnd(bool last)
@@ -370,7 +390,7 @@ public static partial class Primitive
                 NodeHandle next = i < bar ? _stops[i] : list[i - bar];
                 if (i >= bar && !flyout.Expanded.Peek())
                 {
-                    if (!IsEnabledByMarks(_tree, next))
+                    if (!IsInList(next))
                     {
                         continue;
                     }
@@ -388,10 +408,18 @@ public static partial class Primitive
             return true;
         }
 
-        // What one opening of a command bar flyout keeps: whether its list is open, the list's stops, and the looks of its list and
-        // surface.
-        public sealed class FlyoutParts(bool expanded, bool alwaysExpanded, Func<Element[], Element>? list, Func<Element, Element>? panel)
+        // What one opening of a command bar flyout keeps: whether its list is open, the list's stops, the looks of its list and
+        // surface, and what turns a transient flyout standard when its list opens.
+        public sealed class FlyoutParts(
+            bool expanded,
+            bool alwaysExpanded,
+            Func<Element[], Element>? list,
+            Func<Element, Element>? panel,
+            Action? turnStandard
+        )
         {
+            public Action? TurnStandard => turnStandard;
+
             public Signal<bool> Expanded { get; } = Signal.Create(expanded);
 
             public bool AlwaysExpanded => alwaysExpanded;

@@ -241,6 +241,55 @@ public sealed class PrimitiveTranslationsTests
     }
 
     /// <summary>
+    /// A property grid reads in the window's language (design §13.1, "PropertyGrid"): its search field's name and the text shown
+    /// while nothing matches are Flutter's Japanese, and its "Reset to default" button's name and tooltip the Japanese written by hand.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - This test app, which declares ja; a headless app in ja holding a property grid of one item that can be reset, whose value
+    ///   is not the default. The button has no look of its own: the test gives it a size of 20 × 20.
+    ///
+    /// Steps:
+    /// - Read the search field's name and the button's name; move the pointer onto the button, pump 1 s, read the tooltip's text, and
+    ///   move the pointer away. Type "zz" in the search field; read the text shown.
+    ///
+    /// Expected:
+    /// - 検索 (Flutter's material_ja.arb) and 既定に戻す; the tooltip 既定に戻す; 一致する検索結果はありません (Flutter's widgets_ja.arb).
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task PropertyGrid_ReadsInTheWindowsLanguage()
+    {
+        PropertyItem[] items = [new PropertyItem("Size", "Text", () => Box().Width(40).Height(20).Focusable()) { Reset = () => { } }];
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () => Primitive.PropertyGrid(Signal.Create<IReadOnlyList<PropertyItem>>(items), static p => p.Name).Width(400).Height(300),
+            new HeadlessOptions { SupportedLocales = [CldrLocales.Ja, CldrLocales.En], SystemLocales = ["ja"] }
+        );
+        _ = app.PumpAndSettle();
+        Element search = Assert.Single(app.FindByRole(SemanticsRole.SearchBox));
+        Element button = Assert.Single(app.FindByRole(SemanticsRole.Button));
+        app.Tree.SetStyle(button.Node, app.Tree.Nodes.GetRef(button.Node).Layout.Style with { Width = Length.Px(20), Height = Length.Px(20) });
+        _ = app.PumpAndSettle();
+
+        string? searchName = app.AccessibilityOf(search).Name;
+        string? buttonName = app.AccessibilityOf(button).Name;
+        (int x, int y) = app.CenterOf(button);
+        app.Pointer.Move(x, y);
+        app.Pump(TimeSpan.FromSeconds(1));
+        string tip = TextOf(app, Assert.Single(app.Popups).Node);
+        app.Pointer.Move(700, 500);
+        _ = app.PumpAndSettle();
+        _ = app.Focus(search);
+        _ = app.Keyboard.Type("zz");
+        _ = app.PumpAndSettle();
+        int empty = app.FindAll("一致する検索結果はありません").Count;
+
+        Assert.Equal(("検索", "既定に戻す"), (searchName, buttonName));
+        Assert.Equal("既定に戻す", tip);
+        Assert.Equal(1, empty);
+    }
+
+    /// <summary>
     /// A declared locale with a region finds its bundle by its likely script (design §4.11, "アセンブリをまたぐ辞書"): zh-HK and zh-MO
     /// the zh_Hant bundle, zh-TW its own, fr-CA its own over fr's.
     /// </summary>
@@ -321,7 +370,8 @@ public sealed class PrimitiveTranslationsTests
     /// - This test app, which declares ps; Flutter 3.47.8's material_ps.arb has the English for the other keys the template
     ///   takes from it, no text for selectYearSemanticsLabel, and Pashto for closeButtonLabel, the four words of the dialogs (OK,
     ///   Cancel, Dialog, Alert), the about dialog's title and its two words of the licenses, the calendar's previousMonthTooltip and
-    ///   nextMonthTooltip, showMenuTooltip, drawerLabel, and backButtonTooltip; its currentDateLabel is "Date of today", not the
+    ///   nextMonthTooltip, showMenuTooltip, drawerLabel, backButtonTooltip, and the flip view's previousPageTooltip and
+    ///   nextPageTooltip; its currentDateLabel is "Date of today", not the
     ///   template's "Today", its datePickerHelpText "SELECT DATE", not "Select date", and its timePickerDialHelpText "SELECT TIME",
     ///   not "Select time", so each is taken as a text of its own.
     ///
@@ -357,6 +407,9 @@ public sealed class PrimitiveTranslationsTests
             "showMenuTooltip",
             "backButtonTooltip",
             "drawerLabel",
+            "searchFieldLabel",
+            "previousPageTooltip",
+            "nextPageTooltip",
         ];
         string[] all = [.. file.RootElement.EnumerateObject().Select(static p => p.Name).Where(static name => !name.StartsWith('@'))];
         string[] expected = [.. all.Where(name => !translated.Contains(name))];

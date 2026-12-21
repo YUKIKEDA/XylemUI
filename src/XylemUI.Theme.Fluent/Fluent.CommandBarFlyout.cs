@@ -11,7 +11,7 @@ public static partial class Fluent
     /// Opens a command bar flyout against the anchor
     /// (<see cref="Primitive.CommandBarFlyout(Element, Signal{bool}, IReadOnlyList{CommandBarItem}, IReadOnlyList{CommandBarItem}?, CommandBarFlyoutOptions?)"/>)
     /// drawn with Fluent v9's toolbar and menu (design §13.1, "Theme"): the bar and the list in a column 4 apart on the menu's
-    /// surface (<see cref="MenuList"/>'s, at least 138 wide), the list's items 2 apart. The bar's buttons and toggles are those of
+    /// surface (<see cref="MenuList"/>'s, at least 138 wide and at most 440, WinUI's flyout bar's), the list's items 2 apart. The bar's buttons and toggles are those of
     /// <see cref="CommandBar"/>, the label placed by <paramref name="labelPosition"/>; its separators the toolbar's divider; its
     /// "More" button a subtle button holding MoreHorizontal20Filled. The list's items are those of <see cref="MenuItem"/>, the
     /// toggles with the checkmark of <see cref="MenuCheckboxItem(Signal{bool}, Element, bool)"/>, and its separators
@@ -48,7 +48,8 @@ public static partial class Fluent
         IReadOnlySignal<FluentTheme> theme = FluentTheme.UseForControl();
         CommandBarFlyoutOptions given = options ?? new CommandBarFlyoutOptions();
 
-        // WinUI's flyout bar shows the icons alone (CommandBarFlyout_themeresources.xaml line 639, DefaultLabelPosition Collapsed).
+        // WinUI's flyout bar shows the icons alone (CommandBarFlyout_themeresources.xaml line 639, DefaultLabelPosition Collapsed),
+        // and is at most 440 wide (line 640): the bar hides what does not fit.
         CommandBarFlyoutOptions settings = given with
         {
             Button = given.Button ?? (view => BarLook(view, labelPosition)),
@@ -56,7 +57,7 @@ public static partial class Fluent
             Separator = given.Separator ?? (place => ToolbarSeparator(theme, place, vertical: false)),
             MoreButton = given.MoreButton ?? (() => Centered(Primitive.Icon(FluentIcons.MoreHorizontal20Filled, 20))),
             List = given.List ?? (items => Elements.Column(items).Gap(2)),
-            Panel = given.Panel ?? (column => MenuSurface(theme, column.Gap(4), maxWidth: null)),
+            Panel = given.Panel ?? (column => MenuSurface(theme, column.Gap(4), maxWidth: 440)),
             Motion = given.Motion ?? PopoverMotion(given.Placement),
         };
         var dress = new CommandBarDress(

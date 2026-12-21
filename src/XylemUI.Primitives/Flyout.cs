@@ -132,6 +132,8 @@ public static partial class Primitive
     /// <param name="owner">What made the popup (<see cref="PopupBlock.Owner"/>); <see langword="null"/> for none.</param>
     /// <param name="focus">Focuses a node of a standard flyout's content once it opens and returns whether it did; when it did not, or
     /// for <see langword="null"/>, the first node of the content that takes the focus takes it, as a flyout's does.</param>
+    /// <param name="transient">Takes the block of a transient flyout's popup, which can turn it standard while it is open
+    /// (<see cref="PopupBlock.ShowStandard"/>); <see langword="null"/> for none.</param>
     /// <returns>The same node, for the next call of the chain.</returns>
     internal static Element OwnedFlyout(
         Element anchor,
@@ -139,7 +141,8 @@ public static partial class Primitive
         Func<Element> content,
         FlyoutOptions? options,
         object? owner,
-        Func<bool>? focus = null
+        Func<bool>? focus = null,
+        Action<PopupBlock>? transient = null
     )
     {
         ArgumentNullException.ThrowIfNull(isOpen);
@@ -158,6 +161,7 @@ public static partial class Primitive
         // refused before the popup sees it (PR #1137's question 1).
         var shown = Signal.Create(false);
         PopupBlock block = OpenFlyout(tree, anchor.Node, namedBy, shown, content, flyout.Placement, flyout.Motion, transient: true, owner: owner);
+        transient?.Invoke(block);
         var gate = new TransientGate(isOpen, shown, block);
         _ = Effect.Create(gate.FromApp);
         _ = Effect.Create(gate.FromPopup);
@@ -255,7 +259,9 @@ public static partial class Primitive
     // name in namedBy, the box is named by the label's string of the window's locale, the primitives' "Dialog" when there is no
     // label; the dress, when given, takes the box once it is made, for a theme's look (an overflow list's surface); the owner marks
     // the popup as a primitive's own (a command bar flyout's, as a menu's); focus, when given, picks the node a standard flyout
-    // focuses first.
+    // focuses first. A transient one closes on a press outside it, Esc, the window's deactivation, and a scroll unless lightDismiss
+    // is false (a teaching tip's default, design §7.3, "Closing"); live is how assistive technology reads the box when it opens (a
+    // teaching tip's Polite).
     private static PopupBlock OpenFlyout(
         UiTree tree,
         NodeHandle anchor,
@@ -268,7 +274,9 @@ public static partial class Primitive
         Func<PrimitiveStrings, string>? label = null,
         Action<Element>? dress = null,
         object? owner = null,
-        Func<bool>? focus = null
+        Func<bool>? focus = null,
+        bool lightDismiss = true,
+        SemanticsLive live = SemanticsLive.Inherit
     )
     {
         // The strings of the window's locale, read where the flyout is declared (design §2.13).
@@ -279,7 +287,7 @@ public static partial class Primitive
                 Placement = placement,
                 Motion = motion,
                 ShowMode = PopupShowMode.Transient,
-                IsLightDismissEnabled = true,
+                IsLightDismissEnabled = lightDismiss,
             }
             : new PopupOptions
             {
@@ -303,7 +311,12 @@ public static partial class Primitive
                     PrimitiveStrings text = strings.Get();
                     tree.SetPartAccessibility(
                         node,
-                        new AccessibilityInfo { Role = SemanticsRole.Dialog, Name = label is null ? text.DialogLabel : label(text) }
+                        new AccessibilityInfo
+                        {
+                            Role = SemanticsRole.Dialog,
+                            Name = label is null ? text.DialogLabel : label(text),
+                            Live = live,
+                        }
                     );
                 });
                 dress?.Invoke(surface);

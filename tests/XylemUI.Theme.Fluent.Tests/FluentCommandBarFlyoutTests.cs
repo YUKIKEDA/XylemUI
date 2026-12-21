@@ -21,7 +21,7 @@ public sealed class FluentCommandBarFlyoutTests
     ///   "Bold" at true, a separator, and "Settings".
     ///
     /// Steps:
-    /// - Open the flyout; pump; read the toolbar, its buttons, the menu, and its items.
+    /// - Open the flyout; pump; read the toolbar, its buttons, the menu, and its items shown.
     ///
     /// Expected:
     /// - The surface: at least 138 wide, its border of 1 and padding of 4 around the bar and the list, on colorNeutralBackground1
@@ -50,7 +50,7 @@ public sealed class FluentCommandBarFlyoutTests
         NodeHandle column = Parent(app, bar);
         NodeHandle surface = Parent(app, column);
         NodeHandle[] buttons = Children(app, bar);
-        NodeHandle[] items = Children(app, menu);
+        NodeHandle[] items = [.. Children(app, menu).Where(n => !app.Tree.Nodes.GetRef(n).HidesSubtree)];
         Rect barRect = app.Tree.GetRect(bar);
         Rect surfaceRect = app.Tree.GetRect(surface);
         Rect columnRect = app.Tree.GetRect(column);
@@ -74,6 +74,48 @@ public sealed class FluentCommandBarFlyoutTests
         Assert.InRange(firstItem.Height, 32f, 100f);
         Assert.Equal((Paint?)light.Colors.ColorNeutralBackground1, VisualOf(app, items[0]).Background);
         Assert.Equal(6f, secondItem.Y - (firstItem.Y + firstItem.Height));
+    }
+
+    /// <summary>
+    /// The flyout is at most 440 wide, as WinUI's flyout bar (CommandBarFlyout_themeresources.xaml line 640): a bar of more items hides
+    /// the ones that do not fit, and the list shows them.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app, light, 800 × 400: an anchor and a standard flyout of sixteen buttons "Cut" with an icon, 32 wide each, and
+    ///   the secondary "Settings".
+    ///
+    /// Steps:
+    /// - Open the flyout; pump; read the surface's width, the bar's items shown, and the menu's items shown.
+    ///
+    /// Expected:
+    /// - The surface 440 wide; fewer than sixteen buttons shown in the bar, and the menu shows the others, a line, and "Settings".
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task CommandBarFlyout_IsAtMost440Wide_AndOverflowsIntoTheList()
+    {
+        Signal<bool> open = Signal.Create(false);
+        CommandBarItem[] primary = [.. Enumerable.Range(0, 16).Select(_ => (CommandBarItem)Button("Cut", FluentIcons.Cut20Regular))];
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () => Fluent.CommandBarFlyout(Box().Width(100).Height(32), open, primary, [Button("Settings", FluentIcons.Settings20Regular)]),
+            Options(Light) with
+            {
+                Width = 800,
+                Height = 400,
+            }
+        );
+        open.Set(true);
+        _ = app.PumpAndSettle();
+        NodeHandle bar = app.FindByRole(SemanticsRole.Toolbar)[0].Node;
+        NodeHandle menu = app.FindByRole(SemanticsRole.Menu)[0].Node;
+        NodeHandle surface = Parent(app, Parent(app, bar));
+        int inBar = Children(app, bar).Count(n => !app.Tree.Nodes.GetRef(n).HidesSubtree) - 1;
+        int inMenu = Children(app, menu).Count(n => !app.Tree.Nodes.GetRef(n).HidesSubtree);
+
+        Assert.Equal(440f, app.Tree.GetRect(surface).Width);
+        Assert.InRange(inBar, 1, 15);
+        Assert.Equal(16 - inBar + 2, inMenu);
     }
 
     /// <summary>
