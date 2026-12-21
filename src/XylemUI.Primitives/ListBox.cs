@@ -837,7 +837,8 @@ public static partial class Primitive
 
             // A grid view's moves across the lines and by pages keep the place in the line they remember while they go on from the item
             // they reached; every other move lets it go (design §13.1, "GridView", G5), and Space, Control+A, and Enter, which move
-            // nothing, keep it.
+            // nothing, keep it. A move that comes in no action (typing, a press elsewhere) leaves the focus on another item, whose key
+            // no longer matches the one the place was kept with.
             int memory = _memory >= 0 && Keys.Equals(_memoryKey, row.Key) ? _memory : -1;
             if (action.Step is not (ListStep.SelectFocused or ListStep.SelectAll or ListStep.Invoke))
             {
@@ -1112,7 +1113,6 @@ public static partial class Primitive
 
             e.StopPropagation();
             _typedAt = now;
-            _memory = -1;
             foreach (char c in e.Text)
             {
                 if (_typedLength < _typed.Length)

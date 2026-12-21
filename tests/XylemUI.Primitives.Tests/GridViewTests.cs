@@ -104,25 +104,30 @@ public sealed class GridViewTests
     }
 
     /// <summary>
-    /// The place the moves across remember is let go by an arrow along a line, Home, End, and a press, and kept by Space (design
-    /// §13.1, "GridView", G5).
+    /// The place the moves across remember is let go by an arrow along a line, Home, End, a press, and typing, and kept by Space
+    /// (design §13.1, "GridView", G5).
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - An extended grid of 42 items, i39 focused.
+    /// - An extended grid of 42 items with TextOf, i39 focused.
     ///
     /// Steps:
     /// - Down (to i41), Left (to i40), Up; read the focus. Focus i39 again; Down, Home, End (i41), Up; read. Focus i39; Down; press
-    ///   i41; Up; read. Focus i39; Down; Space; Up; read.
+    ///   i41; Up; read. Focus i39; Down; Space; Up; read. Focus i39; Down; type "i40" (to i40); Up; read.
     ///
     /// Expected:
-    /// - i36 (i40's place); i37 (i41's place); i37; i39 (Space kept the place).
+    /// - i36 (i40's place); i37 (i41's place); i37; i39 (Space kept the place); i36 (i40's place, not i39's).
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
     public async Task RememberedPlace_LetGoByOtherMovesAndAPress_KeptBySpace()
     {
-        await using Scene scene = await Scene.StartAsync(SelectionMode.Extended, items: Items(42), focus: "i39");
+        await using Scene scene = await Scene.StartAsync(
+            SelectionMode.Extended,
+            new ListBoxOptions<string, string> { TextOf = s => s },
+            items: Items(42),
+            focus: "i39"
+        );
 
         string[] left = scene.Focused(Key.Down, Key.Left, Key.Up);
         scene.FocusItem("i39");
@@ -134,11 +139,19 @@ public sealed class GridViewTests
         string[] pressed = scene.Focused(Key.Up);
         scene.FocusItem("i39");
         string[] space = scene.Focused(Key.Down, Key.Space, Key.Up);
+        scene.FocusItem("i39");
+        _ = scene.Focused(Key.Down);
+        _ = scene.App.Keyboard.Type("i40");
+        _ = scene.App.PumpAndSettle();
+        string typed = scene.FocusedText();
+        string[] afterTyping = scene.Focused(Key.Up);
 
         Assert.Equal("i36", left[^1]);
         Assert.Equal(["i41", "i0", "i41", "i37"], ends);
         Assert.Equal(["i37"], pressed);
         Assert.Equal("i39", space[^1]);
+        Assert.Equal("i40", typed);
+        Assert.Equal(["i36"], afterTyping);
     }
 
     /// <summary>

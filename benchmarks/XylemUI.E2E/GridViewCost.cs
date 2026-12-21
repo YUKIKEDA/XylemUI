@@ -20,10 +20,12 @@ namespace XylemUI.E2E;
 // (RunFrame, which then finds no layout to do, and builds the display list, with any frame the step asked for after it). The bytes are
 // those of the whole step on the thread. A step that makes rows, because the range moved, is counted apart from one that makes none.
 //
-//   1. Right from Home (along a line), a run of 40: it stays inside the rows made for the first lines (right).
+//   1. Right from Home (along a line), a run of 40 (ten lines): the first steps move inside the rows made, the later ones scroll the
+//      grid a line when they wrap to a line past the viewport and make that line's tiles (right, right_making).
 //   2. Down from Home (across the lines), a run of 40: the first steps move inside the rows made, the later ones scroll the grid a line
 //      and make a line of tiles (down, down_making). Shift+Down runs the same way (shift_down, shift_down_making).
-//   3. PageDown from Home, a run of 20: each step moves six lines, scrolls, and makes the lines it brings (page_down_making).
+//   3. PageDown from Home, a run of 20: each step moves by the lines the viewport shows; a step that stays inside the rows made makes
+//      none (page_down), and one that scrolls makes the lines it brings (page_down_making).
 //   4. Down in the grid in groups, a run of 40 from Home: it crosses a header every three steps, through the groups' short lines
 //      (group_down, group_down_making).
 //   5. The band from the room beside the lines at the first line: moves between two points inside the viewport, over the fourth and
@@ -80,7 +82,7 @@ internal static class GridViewCost
                 steps.Add(stage);
             }
 
-            // A key whose steps never make rows (right), or always do (page_down), fills one tally only.
+            // A key whose steps never make rows, or always do, fills one tally only.
             if (i > 20 * Steps && (steps.Inside.Count == 0 || steps.Made.Count == 0))
             {
                 break;
@@ -126,8 +128,8 @@ internal static class GridViewCost
         scene.Settle();
     }
 
-    // The times of a step's stages, its bytes, and the rows it made.
-    private readonly record struct Stage(double Input, double Layout, double Rest, long Bytes, int Made);
+    // The times of a step's stages, its bytes, the rows it made, and the gen0 collections that ran in it.
+    private readonly record struct Stage(double Input, double Layout, double Rest, long Bytes, int Made, int Collections);
 
     // The steps of one kind, split by whether they made rows.
     private sealed class Tally(int steps)
@@ -139,7 +141,8 @@ internal static class GridViewCost
         public void Add(Stage stage) => (stage.Made > 0 ? Made : Inside).Add(stage);
     }
 
-    // At most a number of steps: the medians of their stages and of their whole, their bytes, and the rows they made.
+    // At most a number of steps: the medians of their stages and of their whole, their bytes, the rows they made, their gen0
+    // collections, and the slowest step with none.
     private sealed class Figures(int steps)
     {
         private readonly double[] _input = new double[steps];
@@ -149,6 +152,8 @@ internal static class GridViewCost
         private long _bytes;
         private long _bytesMax;
         private long _made;
+        private int _collections;
+        private double _maxQuiet;
 
         public int Count { get; private set; }
 
@@ -166,6 +171,12 @@ internal static class GridViewCost
             _bytes += stage.Bytes;
             _bytesMax = Math.Max(_bytesMax, stage.Bytes);
             _made += stage.Made;
+            _collections += stage.Collections;
+            if (stage.Collections == 0)
+            {
+                _maxQuiet = Math.Max(_maxQuiet, _total[Count]);
+            }
+
             Count++;
         }
 
@@ -180,6 +191,8 @@ internal static class GridViewCost
             report.Number(name + "_bytes_per_step", Count == 0 ? 0 : (double)_bytes / Count);
             report.Number(name + "_bytes_max", _bytesMax);
             report.Number(name + "_rows_per_step", Count == 0 ? 0 : (double)_made / Count);
+            report.Number(name + "_gen0", _collections);
+            report.Number(name + "_us_max_no_gc", _maxQuiet);
         }
 
         private double Median(double[] values)
@@ -262,6 +275,7 @@ internal static class GridViewCost
         {
             _time.Advance(TimeSpan.FromMilliseconds(16));
             int made = _made;
+            int collections = GC.CollectionCount(0);
             long before = GC.GetAllocatedBytesForCurrentThread();
             long t0 = Stopwatch.GetTimestamp();
             input();
@@ -290,7 +304,8 @@ internal static class GridViewCost
                 Stopwatch.GetElapsedTime(t1, t2).TotalMicroseconds,
                 Stopwatch.GetElapsedTime(t2, t3).TotalMicroseconds,
                 bytes,
-                _made - made
+                _made - made,
+                GC.CollectionCount(0) - collections
             );
         }
 
