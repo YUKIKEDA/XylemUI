@@ -109,5 +109,9 @@
   "searchFieldLabel": "Leit",
   "@searchFieldLabel": {"x-xylem-flutter": "material"},
   "noResultsFound": "Engar niðurstöður fundust",
-  "@noResultsFound": {"x-xylem-flutter": "widgets"}
+  "@noResultsFound": {"x-xylem-flutter": "widgets"},
+  "previousPageTooltip": "Fyrri síða",
+  "@previousPageTooltip": {"x-xylem-flutter": "material"},
+  "nextPageTooltip": "Næsta síða",
+  "@nextPageTooltip": {"x-xylem-flutter": "material"}
 }

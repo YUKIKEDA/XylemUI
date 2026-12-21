@@ -109,5 +109,9 @@
   "searchFieldLabel": "Cari",
   "@searchFieldLabel": {"x-xylem-flutter": "material"},
   "noResultsFound": "Tiada hasil carian ditemukan",
-  "@noResultsFound": {"x-xylem-flutter": "widgets"}
+  "@noResultsFound": {"x-xylem-flutter": "widgets"},
+  "previousPageTooltip": "Halaman sebelumnya",
+  "@previousPageTooltip": {"x-xylem-flutter": "material"},
+  "nextPageTooltip": "Halaman seterusnya",
+  "@nextPageTooltip": {"x-xylem-flutter": "material"}
 }

@@ -248,5 +248,9 @@
   "noResultsFound": "No results found",
   "@noResultsFound": {"description": "The text a property grid shows, and assistive technology reads politely, while no item matches what is typed in its search field (design §13.1, \"一覧とデータの組\", \"PropertyGrid\"); Flutter's announcement when an Autocomplete's results become unavailable.", "x-xylem-flutter": "widgets"},
   "resetToDefaultLabel": "Reset to default",
-  "@resetToDefaultLabel": {"description": "The name and the tooltip of a property grid item's button that puts its value back to the default (design §13.1, \"一覧とデータの組\", \"PropertyGrid\"); zed's settings name it \"Reset to Default\" (settings_ui.rs lines 1445 to 1446). English and Japanese only, as Flutter has no text of the same meaning."}
+  "@resetToDefaultLabel": {"description": "The name and the tooltip of a property grid item's button that puts its value back to the default (design §13.1, \"一覧とデータの組\", \"PropertyGrid\"); zed's settings name it \"Reset to Default\" (settings_ui.rs lines 1445 to 1446). English and Japanese only, as Flutter has no text of the same meaning."},
+  "previousPageTooltip": "Previous page",
+  "@previousPageTooltip": {"description": "The name and the tooltip of a flip view's button that shows the page before (design §13.1, \"一覧とデータの組\", \"FlipView\"); Flutter's tooltip of a paginated data table's button that shows the page before.", "x-xylem-flutter": "material"},
+  "nextPageTooltip": "Next page",
+  "@nextPageTooltip": {"description": "The name and the tooltip of a flip view's button that shows the page after (design §13.1, \"一覧とデータの組\", \"FlipView\"); Flutter's tooltip of a paginated data table's button that shows the page after.", "x-xylem-flutter": "material"}
 }

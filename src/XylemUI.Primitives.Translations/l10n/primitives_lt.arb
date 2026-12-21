@@ -109,5 +109,9 @@
   "searchFieldLabel": "Paieška",
   "@searchFieldLabel": {"x-xylem-flutter": "material"},
   "noResultsFound": "Rezultatų nerasta",
-  "@noResultsFound": {"x-xylem-flutter": "widgets"}
+  "@noResultsFound": {"x-xylem-flutter": "widgets"},
+  "previousPageTooltip": "Ankstesnis puslapis",
+  "@previousPageTooltip": {"x-xylem-flutter": "material"},
+  "nextPageTooltip": "Kitas puslapis",
+  "@nextPageTooltip": {"x-xylem-flutter": "material"}
 }

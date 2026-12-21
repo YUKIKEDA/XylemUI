@@ -109,5 +109,9 @@
   "searchFieldLabel": "ਖੋਜੋ",
   "@searchFieldLabel": {"x-xylem-flutter": "material"},
   "noResultsFound": "ਕੋਈ ਨਤੀਜਾ ਨਹੀਂ ਮਿਲਿਆ",
-  "@noResultsFound": {"x-xylem-flutter": "widgets"}
+  "@noResultsFound": {"x-xylem-flutter": "widgets"},
+  "previousPageTooltip": "ਪਿਛਲਾ ਪੰਨਾ",
+  "@previousPageTooltip": {"x-xylem-flutter": "material"},
+  "nextPageTooltip": "ਅਗਲਾ ਪੰਨਾ",
+  "@nextPageTooltip": {"x-xylem-flutter": "material"}
 }

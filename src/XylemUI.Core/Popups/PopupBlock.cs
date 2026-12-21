@@ -93,7 +93,8 @@ internal sealed class PopupBlock
     /// <summary>
     /// Gets or sets what tells that a press on the modal popup's backdrop does not close it now, though its options say it does, and
     /// that <see cref="OverlayPopupHost.CloseFront"/> (Esc) does not either: a dialog whose cancel button is disabled (design §13.1,
-    /// "The dialog and flyout group", PR #1107's question 2). Set while the content is made, for that opening.
+    /// "The dialog and flyout group", PR #1107's question 2), or a progress dialog while its work runs. Set while the content is made,
+    /// for that opening.
     /// </summary>
     internal Func<bool>? KeepsOpen { get; set; }
 
@@ -173,6 +174,14 @@ internal sealed class PopupBlock
     /// Opens the popup as the anchor's app opens it, by writing true to its signal: assistive technology's Expand (design §4.4.1).
     /// </summary>
     internal void Expand() => _isOpen.Set(true);
+
+    /// <summary>
+    /// Turns the open popup, of <see cref="PopupShowMode.Transient"/>, into a standard one (<see cref="OverlayPopupHost.ShowStandard"/>);
+    /// the next opening takes <see cref="Options"/> again.
+    /// </summary>
+    /// <param name="options">The standard options.</param>
+    /// <returns>Whether it turned.</returns>
+    internal bool ShowStandard(PopupOptions options) => _popup is { } popup && OverlayHost().ShowStandard(popup, Verified(options));
 
     /// <summary>
     /// Closes the popup as it closes itself, and writes false to its signal (design §7.3, "Closing").

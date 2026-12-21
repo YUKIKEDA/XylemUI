@@ -109,5 +109,9 @@
   "searchFieldLabel": "ئىزدەش",
   "@searchFieldLabel": {"x-xylem-flutter": "material"},
   "noResultsFound": "نەتىجە تېپىلمىدى",
-  "@noResultsFound": {"x-xylem-flutter": "widgets"}
+  "@noResultsFound": {"x-xylem-flutter": "widgets"},
+  "previousPageTooltip": "ئالدىنقى بەت",
+  "@previousPageTooltip": {"x-xylem-flutter": "material"},
+  "nextPageTooltip": "كېيىنكى بەت",
+  "@nextPageTooltip": {"x-xylem-flutter": "material"}
 }

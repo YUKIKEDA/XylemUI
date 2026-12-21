@@ -195,7 +195,7 @@ public static partial class Primitive
         )
         {
             (_primary, _secondary, _options, _dress, _flyout) = (primary, secondary, options, dress, flyout);
-            _hidden = flyout is null ? new OverflowItemState[primary.Count] : [];
+            _hidden = new OverflowItemState[primary.Count];
         }
 
         // Where a button of the bar is made.
@@ -227,15 +227,11 @@ public static partial class Primitive
                     _ => throw new ArgumentException("The item is not one of the four kinds of CommandBarItem.", nameof(item)),
                 };
 
-                // A flyout's bar shows every primary item (design §13.1, "CommandBarFlyout", "Items").
-                if (_flyout is null)
+                _hidden[i] = new OverflowItemState();
+                node = node.OverflowPriority(item.OverflowPriority).OverflowItem(_hidden[i]);
+                if (item.OverflowKeep is { } keep)
                 {
-                    _hidden[i] = new OverflowItemState();
-                    node = node.OverflowPriority(item.OverflowPriority).OverflowItem(_hidden[i]);
-                    if (item.OverflowKeep is { } keep)
-                    {
-                        node = node.OverflowKeep(keep);
-                    }
+                    node = node.OverflowKeep(keep);
                 }
 
                 if (item is not (CommandBarSeparator or CommandBarContent))
@@ -246,10 +242,12 @@ public static partial class Primitive
                 children[i] = node;
             }
 
+            // A flyout's bar hides the items that do not fit from its end and its list shows them, as WinUI's flyout bar overflows
+            // dynamically (CommandBarFlyout_themeresources.xaml line 641, IsDynamicOverflowEnabled True).
             if (_flyout is not null)
             {
                 children[^1] = FlyoutMoreButton();
-                return FlyoutContent(Row(children));
+                return FlyoutContent(Row(children).OverflowItems(new OverflowState(), OverflowFrom.End));
             }
 
             children[^1] = MoreButton();
@@ -366,11 +364,7 @@ public static partial class Primitive
             Element separator = _options.Separator?.Invoke(BarPlace) ?? Box();
             UiTree tree = separator.TreeOrThrow();
             tree.SetPartAccessibility(separator.Node, Roles.Separator);
-            if (_flyout is null)
-            {
-                tree.SetOverflowSeparator(separator.Node);
-            }
-
+            tree.SetOverflowSeparator(separator.Node);
             return separator;
         }
 
@@ -451,6 +445,14 @@ public static partial class Primitive
         // items. The separators show only between two items shown.
         private Element Panel()
         {
+            Element[] items = [.. MenuEntries(stop: null)];
+            return _options.Panel?.Invoke(items) ?? Column(items);
+        }
+
+        // The entries of the "More" menu or of a flyout's list: the primary items, shown while the bar hides them, a line, and the
+        // secondary items; the separators show only between two items shown. Each entry that is no separator goes to stop.
+        private List<Element> MenuEntries(Action<Element>? stop)
+        {
             var entries = new List<Element>(_primary.Count + _secondary.Count + 1);
             var primary = new List<(NodeHandle Node, int Index)>(_primary.Count);
             for (int i = 0; i < _primary.Count; i++)
@@ -460,6 +462,10 @@ public static partial class Primitive
                     Element entry = MenuEntry(_primary[i]);
                     entries.Add(entry);
                     primary.Add((entry.Node, i));
+                    if (_primary[i] is not CommandBarSeparator)
+                    {
+                        stop?.Invoke(entry);
+                    }
                 }
             }
 
@@ -471,7 +477,12 @@ public static partial class Primitive
             {
                 Element entry = MenuEntry(_secondary[i]);
                 entries.Add(entry);
-                secondary.Add((entry.Node, _secondary[i] is CommandBarSeparator));
+                bool separator = _secondary[i] is CommandBarSeparator;
+                secondary.Add((entry.Node, separator));
+                if (!separator)
+                {
+                    stop?.Invoke(entry);
+                }
             }
 
             UiTree tree = _tree;
@@ -511,9 +522,7 @@ public static partial class Primitive
                 bool anySecondary = TrimSeparators(tree, secondary);
                 SetHidden(tree, groupNode, !(any && anySecondary));
             });
-
-            Element[] items = [.. entries];
-            return _options.Panel?.Invoke(items) ?? Column(items);
+            return entries;
         }
 
         // Hides the secondary separators at the ends and after another one; returns whether there is a secondary item.

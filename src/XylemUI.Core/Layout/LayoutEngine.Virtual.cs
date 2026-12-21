@@ -51,7 +51,7 @@ internal static partial class LayoutEngine
         Edges padding = EdgeInsets.ResolveOrZero(style.Padding, parent.Width);
         Edges border = EdgeInsets.ResolveOrZero(style.Border, parent.Width);
         float gap = props.Gap.ResolveOrZero(Maybe.Or(innerMainBasis, 0));
-        host?.BeginLayout(gap, horizontal ? padding.Left : padding.Top, horizontal ? padding.Right : padding.Bottom);
+        host?.BeginLayout(gap, horizontal ? padding.Left : padding.Top, horizontal ? padding.Right : padding.Bottom, innerMainBasis);
 
         float mainInset = horizontal ? contentInset.Width : contentInset.Height;
         float main = horizontal ? known.Width : known.Height;

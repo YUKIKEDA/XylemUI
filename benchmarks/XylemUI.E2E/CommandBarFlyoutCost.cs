@@ -21,6 +21,9 @@ namespace XylemUI.E2E;
 //    bytes over 1,000 frames: Down (through the bar, "More", and the list, round the ends); Right and Left in turn (in the bar),
 //    timed apart; and Enter on "More" (which closes and opens the list in turn, a layout of the list each time), the closing and
 //    the opening frames timed apart.
+// 3. With the transient flyout open and the focus moved into its bar by Tab, the frame of Tab again, which opens the list, focuses
+//    its first item, and turns the flyout standard (design §13.1, "CommandBarFlyout", PR #1489's question 3), timed whole over the
+//    31 rounds of part 1, with the greatest bytes of one such frame.
 internal static class CommandBarFlyoutCost
 {
     private const int Samples = 31;
@@ -42,11 +45,23 @@ internal static class CommandBarFlyoutCost
             var change = new double[Samples];
             var layout = new double[Samples];
             var draw = new double[Samples];
+            var turn = new double[Samples];
+            long turnBytes = 0;
             (int Frames, long Bytes) motion = default;
             for (int i = -3; i < Samples; i++)
             {
                 (double c, double l, double d) = scene.TimeOpen(check: i >= 0);
                 (int frames, long bytes) = scene.Settle();
+                if (mode == FlyoutShowMode.Transient)
+                {
+                    (double t, long b) = scene.TimeTurn();
+                    if (i >= 0)
+                    {
+                        turn[i] = t;
+                        turnBytes = Math.Max(turnBytes, b);
+                    }
+                }
+
                 scene.Close();
                 _ = scene.Settle();
                 if (i >= 0)
@@ -70,6 +85,12 @@ internal static class CommandBarFlyoutCost
             if (mode == FlyoutShowMode.Standard)
             {
                 scene.WriteKeys(report);
+            }
+            else
+            {
+                report.Number("transient_turn_frame_us_p50", Median(turn));
+                report.Number("transient_turn_frame_us_max", turn.Max());
+                report.Number("transient_turn_bytes_max", turnBytes);
             }
         }
 
@@ -162,6 +183,39 @@ internal static class CommandBarFlyoutCost
                 Stopwatch.GetElapsedTime(changed, laidOut).TotalMicroseconds,
                 Stopwatch.GetElapsedTime(laidOut, drawn).TotalMicroseconds
             );
+        }
+
+        // With the transient flyout open: Tab into its bar, then the frame of Tab again, which opens the list and turns the flyout
+        // standard, timed whole with its bytes; checked to turn it.
+        public (double Micros, long Bytes) TimeTurn()
+        {
+            Step();
+            _ = _core.Input.Handle(new KeyInput(KeyEventKind.Down, Key.Tab, PhysicalKey.None, default, KeyModifiers.None, false, TimeSpan.Zero));
+            _core.Frames.RunFrame();
+            if (_tree.Popups.PopupContaining(_tree.Focus.Focused) is null)
+            {
+                throw new InvalidOperationException("Tab did not reach the flyout's bar.");
+            }
+
+            Step();
+            int builds = _core.Frames.MainBuilds;
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            long start = Stopwatch.GetTimestamp();
+            _ = _core.Input.Handle(new KeyInput(KeyEventKind.Down, Key.Tab, PhysicalKey.None, default, KeyModifiers.None, false, TimeSpan.Zero));
+            _core.Frames.RunFrame();
+            double micros = Stopwatch.GetElapsedTime(start).TotalMicroseconds;
+            long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+            if (_tree.Popups.TransientCount != 0 || _tree.Popups.Count != 1)
+            {
+                throw new InvalidOperationException("Tab did not turn the flyout standard.");
+            }
+
+            if (_core.Frames.MainBuilds != builds)
+            {
+                throw new InvalidOperationException("The frame that turned the flyout built the window's list.");
+            }
+
+            return (micros, bytes);
         }
 
         // Runs frames 16 ms apart until no motion is left: their count and bytes.

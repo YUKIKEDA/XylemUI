@@ -33,5 +33,9 @@
   "drawerLabel": "د نیویگیشن مینو",
   "@drawerLabel": {"x-xylem-flutter": "material"},
   "searchFieldLabel": "لټون",
-  "@searchFieldLabel": {"x-xylem-flutter": "material"}
+  "@searchFieldLabel": {"x-xylem-flutter": "material"},
+  "previousPageTooltip": "مخکینی مخ",
+  "@previousPageTooltip": {"x-xylem-flutter": "material"},
+  "nextPageTooltip": "بله پاڼه",
+  "@nextPageTooltip": {"x-xylem-flutter": "material"}
 }

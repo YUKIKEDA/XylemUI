@@ -109,5 +109,9 @@
   "searchFieldLabel": "Meklēt",
   "@searchFieldLabel": {"x-xylem-flutter": "material"},
   "noResultsFound": "Netika atrasts neviens rezultāts",
-  "@noResultsFound": {"x-xylem-flutter": "widgets"}
+  "@noResultsFound": {"x-xylem-flutter": "widgets"},
+  "previousPageTooltip": "Iepriekšējā lapa",
+  "@previousPageTooltip": {"x-xylem-flutter": "material"},
+  "nextPageTooltip": "Nākamā lapa",
+  "@nextPageTooltip": {"x-xylem-flutter": "material"}
 }

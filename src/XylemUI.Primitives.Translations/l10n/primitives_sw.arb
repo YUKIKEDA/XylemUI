@@ -109,5 +109,9 @@
   "searchFieldLabel": "Tafuta",
   "@searchFieldLabel": {"x-xylem-flutter": "material"},
   "noResultsFound": "Hakuna matokeo yaliyopatikana",
-  "@noResultsFound": {"x-xylem-flutter": "widgets"}
+  "@noResultsFound": {"x-xylem-flutter": "widgets"},
+  "previousPageTooltip": "Ukurasa uliotangulia",
+  "@previousPageTooltip": {"x-xylem-flutter": "material"},
+  "nextPageTooltip": "Ukurasa unaofuata",
+  "@nextPageTooltip": {"x-xylem-flutter": "material"}
 }

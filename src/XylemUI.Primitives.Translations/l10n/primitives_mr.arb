@@ -109,5 +109,9 @@
   "searchFieldLabel": "शोध",
   "@searchFieldLabel": {"x-xylem-flutter": "material"},
   "noResultsFound": "परिणाम आढळले नाहीत",
-  "@noResultsFound": {"x-xylem-flutter": "widgets"}
+  "@noResultsFound": {"x-xylem-flutter": "widgets"},
+  "previousPageTooltip": "मागील पेज",
+  "@previousPageTooltip": {"x-xylem-flutter": "material"},
+  "nextPageTooltip": "पुढील पेज",
+  "@nextPageTooltip": {"x-xylem-flutter": "material"}
 }

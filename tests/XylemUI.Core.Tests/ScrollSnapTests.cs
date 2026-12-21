@@ -199,6 +199,45 @@ public sealed class ScrollSnapTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// A vertical wheel passes over a container that snaps and scrolls only across; one that asked for the wheel across
+    /// (<see cref="SnapPoints.WheelAcross"/>, as the flip view does after WinUI's FlipView, row B4's implementation 10, question 66)
+    /// takes it as a horizontal one: the next border, the same pause, and at the end of the range the wheel goes on outward.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An outer box 200 x 100 whose height scrolls, holding a column 1,000 high; at its top an inner box 200 x 100 whose width
+    ///   only scrolls, holding a row 600 wide (range 400), with a snap of no interval. Drawn once.
+    ///
+    /// Steps:
+    /// - A vertical wheel of 100 down at 0 ms. Ask for the wheel across; wheels of 100 down at 1,000, 1,100, 1,400, and 1,700 ms.
+    ///
+    /// Expected:
+    /// - (inner x, outer y): (0, 100) before; then (200, 100), held (200, 100), (400, 100), and at the end (400, 200).
+    /// </remarks>
+    [Fact]
+    public void VerticalWheel_GoesAcrossOnlyWhenAsked() =>
+        ui.Invoke(() =>
+        {
+            var scene = new Scene(contentHeight: 1_000);
+            NodeHandle inner = Box(scene.Tree, scene.Content, Scene.At(0, 0, 200, 100) with { OverflowX = Overflow.Scroll });
+            _ = Box(scene.Tree, inner, new LayoutStyle { Width = Length.Px(600), Height = Length.Px(100) });
+            scene.Tree.SetScrollSnap(inner, 0);
+            scene.Draw();
+
+            var log = new List<(float Inner, float Outer)>();
+            scene.Wheel(100, 0);
+            log.Add((scene.Tree.ScrollOffsetOf(inner).X, scene.Offset.Y));
+            scene.Tree.SetSnapWheelAcross(inner);
+            foreach (double at in new[] { 1_000.0, 1_100, 1_400, 1_700 })
+            {
+                scene.Wheel(100, at);
+                log.Add((scene.Tree.ScrollOffsetOf(inner).X, scene.Offset.Y));
+            }
+
+            Assert.Equal([(0f, 100f), (200f, 100f), (200f, 100f), (400f, 100f), (400f, 200f)], log);
+        });
+
+    /// <summary>
     /// The end of the range is a border when it is no multiple, and a given interval sets the borders on each axis the container
     /// scrolls along; with none, each axis's interval is its viewport's size (question 58).
     /// </summary>

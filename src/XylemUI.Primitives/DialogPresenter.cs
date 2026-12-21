@@ -44,6 +44,13 @@ public abstract class DialogPresenter
     /// </summary>
     public virtual DialogOptions? Dialog => null;
 
+    /// <summary>
+    /// Gets what makes the look of the progress of <see cref="DialogHost.ProgressAsync"/>, a bar or a ring, as
+    /// <see cref="ProgressOptions.Indicator"/> takes it (design §13.1, "The status and notification group", "The progress dialog");
+    /// <see langword="null"/>, the default, for no look.
+    /// </summary>
+    public virtual Func<ProgressView, Element>? Progress => null;
+
     // The presenter with no look: the title, the message and the content in a box that scrolls, and the buttons, in a column (design
     // §13.1, "Size": the title and the buttons stay, and the rest scrolls).
     private sealed class PlainPresenter : DialogPresenter
