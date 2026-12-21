@@ -308,9 +308,9 @@ public sealed class FluentLabelsTests
             () =>
                 Row(
                         Column(
+                                Fluent.InfoLabel(Elements.Text("Email"), () => Elements.Text("We never share your address.")),
                                 Fluent.InfoLabel(Elements.Text("Small"), () => Elements.Text("Info."), size: InfoLabelSize.Small),
-                                Fluent.InfoLabel(Elements.Text("Large"), () => Elements.Text("Info."), size: InfoLabelSize.Large),
-                                Fluent.InfoLabel(Elements.Text("Email"), () => Elements.Text("We never share your address."))
+                                Fluent.InfoLabel(Elements.Text("Large"), () => Elements.Text("Info."), size: InfoLabelSize.Large)
                             )
                             .Gap(16)
                             .Padding(0, 120, 0, 0),
