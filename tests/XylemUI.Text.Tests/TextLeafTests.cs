@@ -395,7 +395,9 @@ public sealed class TextLeafTests(UiThreadFixture ui) : IDisposable
     /// - n = g = 8 and r = L = e = 1 (the formula's terms, read from the leaf); the bytes are at most the formula for its
     ///   counts (10n + 8 + 25g + 8b + 56r, 64L + 24g a width, 2n of text) plus 15 array headers, 7 object headers, and the leaf's
     ///   references to its selection (design §4.10) and to the locale it takes its default language from (design §4.11), 8 bytes
-    ///   each, and its two line limits (design §13.1, "内容で伸びる複数行の欄"), 4 bytes each.
+    ///   each, its two line limits (design §13.1, "内容で伸びる複数行の欄"), 4 bytes each, and the placement of its lines (design
+    ///   §4.12): the content width (4 bytes) and one byte of the alignment, the direction, and two marks, which take the object
+    ///   from 144 to 152 bytes.
     /// </remarks>
     [Fact]
     public void FirstMeasurement_AllocatesNoMoreThanTheFormula() =>
@@ -436,7 +438,7 @@ public sealed class TextLeafTests(UiThreadFixture ui) : IDisposable
             int e = cache.Count;
             Assert.Equal((8, 8, 1, 1, 1), (n, g, r, lines, e));
             long formula = (10 * n) + 8 + (25 * g) + (8 * b) + (56 * r) + (e * ((64 * lines) + (24 * g))) + (2 * n);
-            Assert.InRange(allocated, formula, formula + (15 * 32) + (7 * 64) + 8 + 8 + 4 + 4);
+            Assert.InRange(allocated, formula, formula + (15 * 32) + (7 * 64) + 8 + 8 + 4 + 4 + 8);
         });
 
     /// <summary>

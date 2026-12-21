@@ -1450,8 +1450,8 @@ internal sealed partial class WindowFrames
     /// <param name="color">The color of the text.</param>
     internal void DrawLaidText(TextLeaf text, float x, float y, Color color) => DrawText(text, x, y, color);
 
-    // The lines of the width the layout committed, from the content box's top left, each at its baseline.
-    private void DrawText(TextLeaf text, float x, float y, Color color)
+    // The lines of the width the layout committed, from the content box's top left, each at its baseline and its left edge.
+    private void DrawText(TextLeaf text, float left, float y, Color color)
     {
         ShapingResult? result = text.Shaped?.Result;
         LineBreakCache? cache = text.LineBreaks;
@@ -1467,6 +1467,9 @@ internal sealed partial class WindowFrames
         foreach (LaidLine line in layout.Lines)
         {
             (float height, float baseline) = LayoutEngine.TextLine(text, result, line.Span);
+
+            // Each line from its left edge, which the alignment places (design §4.12).
+            float x = left + text.LineLeft(line.Width);
 
             if (selection is not null && selection.Start < line.Span.End && selection.End > line.Span.Start)
             {
