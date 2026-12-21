@@ -795,6 +795,12 @@ XylemUI の規則:
   - GPUI は反転の後に 8 px の余白を残して寄せ（`gpui/src/elements/anchored.rs` 155〜205 行目）、Flutter のメニューは反転し、入らなければ寄せる（`material/menu_anchor.dart` 3478〜3530 行目）。XylemUI は余白を持たず、要るならずらしで付ける。この型の印は、Wayland の xdg_popup と Flutter の `widgets/_window_positioner.dart`（198〜261 行目）の印と同じなので、P10 の別ウィンドウにもそのまま渡せる
   - 座標は論理画素である。アンカーの矩形は、開いた側のノードの境界の箱を窓の座標にしたもの（変換を含む）である。含める変換はノードの見た目の `Transform` で、擬似状態の `PaintStyle`・`Transition`・`Show` の動きの変換は含めない（動いている間に置き場所を追わない）。右クリックのメニューは、ポインタの位置の 1×1 の矩形を使う（Avalonia の `PlacementMode.Pointer`、`PopupPositioning/IPopupPositioner.cs` 480〜546 行目）
   - 置き場所は、レイアウトの pass の後、レイアウトか描画の印があったフレームで求め、内容を入れる箱の位置に書く。スクロールは描画の印だけを付けるので、描画の印のフレームでも求める（下の「閉じ方」のスクロール）
+  - **置かれた辺（行 B6。[Issue #1522](https://github.com/YUKIKEDA/XylemUI/issues/1522) でオーナーが決定。名前と細部は設計の PR の提案）:** ポップアップの中身は、反転とずらしの後に実際に置かれた辺と、アンカーの中心がその辺のどこに当たるかを、描く時に読める。TeachingTip の指す三角（§13.1 の行 B6）のための口である。中身を作っている間（`render` の中）に `PopupPlacedSide.Read()` でハンドルを 1 つ取り、`Draw` の関数（§5.0）がフレームごとにその `Side` と `AnchorAt` を読む
+    - 辺（`PopupSide`）は、ポップアップの辺のうちアンカーに向いた辺である。下に置いたポップアップは `Top`、上は `Bottom`、右は `Left`、左は `Right` になる。軸ごとに、反転の後のアンカー（矩形の点）と重力が同じ向き（どちらも始まりか、どちらも終わり）なら、ポップアップはその軸でアンカーの外にある。外にある軸がちょうど 1 つなら、その軸の辺にする。角と角の置き方（`AtPoint` のように両方の軸で外）と、どちらの軸でも外にない置き方（`Center`、重なる置き方、`Fill`、窓の根の中に置く対象の無い TeachingTip）は `None` で、三角は描かない（Issue #1522 の問い 3）。WinUI も、対象の無い TeachingTip と置き方が Auto になった時は三角を出さない（microsoft-ui-xaml `3f2cbed9` の `controls/dev/TeachingTip/TeachingTip.cpp` 295〜304 行目）。外にある軸でも、ずらしと縮小の後の矩形がその軸でアンカーの矩形と重なる時は `None` にする（三角がアンカーの中に入るため。提案）
+    - `AnchorAt` は、アンカーの矩形の中心の、辺に沿った軸の座標から、置いたポップアップの枠の始まり（`Top`・`Bottom` は左の端、`Left`・`Right` は上の端）を引いた論理画素である。丸めないので、ずらしの後は 0 より小さくも、辺の長さより大きくもなる。角の丸みに合わせて丸めるのは、三角を描くテーマである（問い 2）。`None` の時は 0 である。Fluent v9 も、置いた側（`data-popper-placement`）と、arrow middleware が出す辺に沿った位置の両方で矢印を置く（`react-positioning/library/src/createPositionManager.ts` 125〜149 行目、`utils/writeArrowUpdates.ts` 12〜17 行目、`createArrowStyles.ts` 103〜119 行目。`1f59fc2`）
+    - 時機: 2 つの値は、上の置き場所を求める時（`WindowFrames.PlacePopups`）に書き、表示リストはその後に作るので、反転したフレームの `Draw` は同じフレームで新しい辺を読む（問い 1）。値だけが変わり枠の位置が変わらない時（ずらしで窓の端に止まったまま、アンカーが動いた時）も、そのポップアップの表示リストを作り直す。開いてから初めて置くまでは `None` と 0 で、開くたびにそこへ戻る。三角は layout に入らない。Fluent v9 の矢印も `position: absolute` で layout に関わらない（`createArrowStyles.ts` 73〜74 行目）
+    - 費用: ハンドルは、ポップアップ（`Popup` の呼び出し 1 つ）ごとに、初めて `Read` した時に 1 つ作り、開き直しても同じものを返す。フレームでは浮動小数 1 つと enum 1 つを書いて読むだけで、確保しない
+    - スレッド: `Read` は UI のスレッドで、中身を作っている間だけ呼べる。外で呼ぶと `InvalidOperationException` を投げる。`Side` と `AnchorAt` も UI のスレッド（`Draw` の中）で読む（§2.12）
 - **閉じ方（Q4）:**
   - **メニュー（モーダルでないポップアップ）:** 外を押したら閉じる。その押下は下のノードにも届く。Flutter の `MenuAnchor` の既定（`consumeOutsideTaps: false`、`material/menu_anchor.dart` 258 行目）、Avalonia の `ContextMenu`（`Avalonia.Controls/ContextMenu.cs` 314〜315 行目、`Primitives/Popup.cs` 902〜917 行目）、GPUI の `on_mouse_down_out`（`gpui/src/elements/div.rs` 263〜275 行目）と同じである。`PopupOptions.ConsumeOutsidePress` で、押下を消費する側にできる（Avalonia の flyout の既定）。届けるときは、閉じたポップアップを除いて同じ押下を当て直し、次のフレームを待たない
   - **モーダル:** 根が窓全体のヒット領域を書き（`BlocksPointer`、§7「遮る印」）、後ろへの押下・ホバー・ホイールをすべて遮る。Flutter の `ModalBarrier`（`HitTestBehavior.opaque`、`widgets/modal_barrier.dart` 441 行目）、GPUI の `ModalLayer` の背景（`occlude`、`workspace/src/modal_layer.rs` 288〜330 行目）と同じである。背景を押して閉じるかは `DialogOptions.DismissOnBackdropPress` で選び、既定は閉じない。`Popup` を `IsModal` で直接使うときは `PopupOptions.DismissOnOutsidePress` で選び、既定（null）はモーダルなら閉じず、モーダルでなければ閉じる。Avalonia の `ShowDialog` は持ち主の窓を OS の側で使えなくし（`Avalonia.Controls/Window.cs` 1195〜1207 行目）、外を押しても閉じない
@@ -859,6 +865,15 @@ public readonly record struct PopupPlacement(
 }
 
 public enum PopupAnchor : byte { Center, Top, Bottom, Left, Right, TopLeft, TopRight, BottomLeft, BottomRight }   // Gravity も同じ値
+
+// 行 B6。置かれた辺を描く時に読む（上の「置き場所」の「置かれた辺」。Issue #1522 で決定。名前は提案）
+public enum PopupSide : byte { None, Top, Bottom, Left, Right }   // ポップアップの、アンカーに向いた辺
+public sealed class PopupPlacedSide
+{
+    public static PopupPlacedSide Read();   // 中身を作っている間だけ。ポップアップごとに 1 つ
+    public PopupSide Side { get; }
+    public float AnchorAt { get; }          // アンカーの中心が辺のどこに当たるか。枠の始まりからの論理画素。丸めない
+}
 
 [Flags]
 public enum PopupAdjustment : byte
