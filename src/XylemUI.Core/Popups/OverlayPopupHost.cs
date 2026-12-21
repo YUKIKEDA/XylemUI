@@ -540,9 +540,6 @@ internal sealed class OverlayPopupHost(UiTree tree) : IPopupHost
     public bool IsAttachedRoot(NodeHandle root) => AttachedCount > 0 && PopupOf(root) is { Options.IsAttachedShow: true };
 
     // Whether a node is the anchor or one of its descendants, in the anchor's own root.
-    // Whether a node is in the subtree of the node an attached popup is placed against, when there is one that lives.
-    private bool InTarget(NodeHandle node, NodeHandle target) => !target.IsNone && tree.Nodes.IsAlive(target) && InSubtree(node, target);
-
     private bool InSubtree(NodeHandle node, NodeHandle anchor)
     {
         for (NodeHandle at = node; !at.IsNone; at = tree.Nodes.GetRef(at).Parent)
@@ -555,6 +552,9 @@ internal sealed class OverlayPopupHost(UiTree tree) : IPopupHost
 
         return false;
     }
+
+    // Whether a node is in the subtree of the node an attached popup is placed against, when there is one that lives.
+    private bool InTarget(NodeHandle node, NodeHandle target) => !target.IsNone && tree.Nodes.IsAlive(target) && InSubtree(node, target);
 
     /// <summary>
     /// Closes the front popup that is not leaving, Esc's default action after no handler stopped the key (design §7.3), or gives the
