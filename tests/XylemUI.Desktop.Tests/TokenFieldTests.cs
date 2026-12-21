@@ -235,6 +235,87 @@ public sealed class TokenFieldTests
     }
 
     /// <summary>
+    /// An edit that makes a chip forgets the undo, whether a chosen candidate, Enter, or a separator makes it: Ctrl+Z after it brings
+    /// back neither the text before it nor the chip's text, and a paste that makes chips does the same. An edit that makes no chip is
+    /// undone as any other (design §13.1, "区切りの字").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An empty token field of the fruits filtered by their start, with the separator "," and FromText taking all but "bad", with
+    ///   the focus.
+    ///
+    /// Steps:
+    /// - Type "ch", press Enter (the candidate "cherry"), press Ctrl+Z; read the values and the text. Type "fig", press Enter, press
+    ///   Ctrl+Z; read them. Type "lime", press End (which ends the group of undo), type ","; press Ctrl+Z; read the values and the text. Type "bad,",
+    ///   press Ctrl+Z; read the text. Type "zz", press Ctrl+A, paste "a,b,c"; read the values and the text; press Ctrl+Z; read them
+    ///   again.
+    ///
+    /// Expected:
+    /// - ["cherry"], ""; ["cherry", "fig"], ""; ["cherry", "fig", "lime"], ""; ""; ["cherry", "fig", "lime", "a", "b"], "c" before
+    ///   and after Ctrl+Z.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Separators_ThatMakeAChip_ForgetTheUndo()
+    {
+        await using Scene scene = await Scene.StartAsync(
+            new TokenFieldOptions<string>
+            {
+                NameOf = static v => v,
+                Filter = ByStart,
+                Separators = [','],
+                FromText = Make,
+            }
+        );
+        _ = scene.App.Keyboard.Type("ch");
+        _ = scene.App.PumpAndSettle();
+        _ = scene.App.Keyboard.Press(Key.Enter);
+        _ = scene.App.PumpAndSettle();
+        _ = scene.App.Keyboard.Press(Key.Z, KeyModifiers.Control);
+        _ = scene.App.PumpAndSettle();
+        (string, string) chosen = (string.Join(",", scene.Values.Peek()), scene.TextOfField());
+
+        _ = scene.App.Keyboard.Type("fig");
+        _ = scene.App.PumpAndSettle();
+        _ = scene.App.Keyboard.Press(Key.Enter);
+        _ = scene.App.PumpAndSettle();
+        _ = scene.App.Keyboard.Press(Key.Z, KeyModifiers.Control);
+        _ = scene.App.PumpAndSettle();
+        (string, string) entered = (string.Join(",", scene.Values.Peek()), scene.TextOfField());
+
+        _ = scene.App.Keyboard.Type("lime");
+        _ = scene.App.Keyboard.Press(Key.End);
+        _ = scene.App.Keyboard.Type(",");
+        _ = scene.App.PumpAndSettle();
+        _ = scene.App.Keyboard.Press(Key.Z, KeyModifiers.Control);
+        _ = scene.App.PumpAndSettle();
+        (string, string) typed = (string.Join(",", scene.Values.Peek()), scene.TextOfField());
+
+        _ = scene.App.Keyboard.Type("bad,");
+        _ = scene.App.PumpAndSettle();
+        _ = scene.App.Keyboard.Press(Key.Z, KeyModifiers.Control);
+        _ = scene.App.PumpAndSettle();
+        string kept = scene.TextOfField();
+
+        _ = scene.App.Keyboard.Type("zz");
+        _ = scene.App.Keyboard.Press(Key.A, KeyModifiers.Control);
+        scene.App.Clipboard.Text = "a,b,c";
+        _ = scene.App.Keyboard.Press(Key.V, KeyModifiers.Control);
+        _ = scene.App.PumpAndSettle();
+        (string, string) pasted = (string.Join(",", scene.Values.Peek()), scene.TextOfField());
+        _ = scene.App.Keyboard.Press(Key.Z, KeyModifiers.Control);
+        _ = scene.App.PumpAndSettle();
+        (string, string) undone = (string.Join(",", scene.Values.Peek()), scene.TextOfField());
+
+        Assert.Equal(("cherry", string.Empty), chosen);
+        Assert.Equal(("cherry,fig", string.Empty), entered);
+        Assert.Equal(("cherry,fig,lime", string.Empty), typed);
+        Assert.Equal(string.Empty, kept);
+        Assert.Equal(("cherry,fig,lime,a,b", "c"), pasted);
+        Assert.Equal(("cherry,fig,lime,a,b", "c"), undone);
+    }
+
+    /// <summary>
     /// Backspace or Left at the start of the text with no selection moves the focus to the last chip; elsewhere they edit and move
     /// the caret, and with no chip they do too.
     /// </summary>
