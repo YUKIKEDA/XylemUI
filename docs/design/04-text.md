@@ -2072,22 +2072,22 @@ public sealed class DateNames
 
 ### 4.12 行の揃え方（Issue #1527）
 
-オーナーの決定（Issue #1527、2026-12-21）: Core の文字の葉に、行の揃え方（始まり・中央・終わり）を足す。右から左の時は、始まりと終わりが入れ替わる。退けた案は `docs/design-decisions.md` の「行の揃え方（Issue #1527）」に書いた。下の「問い N」は、この設計の PR でオーナーに問うもので、決まるまでは推奨の案を書いておく。
+オーナーの決定（Issue #1527、2026-12-21）: Core の文字の葉に、行の揃え方（始まり・中央・終わり）を足す。右から左の時は、始まりと終わりが入れ替わる。退けた案は `docs/design-decisions.md` の「行の揃え方（Issue #1527）」に書いた。下の問い 1〜11 は、設計の PR #1530 でオーナーに問い、2026-12-21 にオーナーがセッションで 11 問すべて推奨の案を選んで決めた（[記録](https://github.com/YUKIKEDA/XylemUI/pull/1530#issuecomment-7910127187)）。
 
 - **目的:** 文字の葉の折り返した各行を、行ごとに、内容の箱の始まり・中央・終わりに置く。行 B6 の空の状態と結果の画面の題と説明（§13.1、PR #1525 の問い 7）は、中央揃えで折り返す。文字の箱を中央に置くだけでは、折り返した 2 行目から始まりに寄る。`Fluent.Persona` の中央揃えも、今はそうなっている
-- **値（問い 1・2）:**
+- **値（決定（[問い 1・2](https://github.com/YUKIKEDA/XylemUI/pull/1530#issuecomment-7910127187)））:**
 
 ```csharp
 // 名前空間 XylemUI
 public enum TextAlignment : byte { Start, Center, End }   // 既定は Start
 
-// ElementExtensions（問い 7）。どの要素にも呼べる。文字の葉には自分の値、ほかの要素には下の文字の葉の既定として書く
+// ElementExtensions（決定、問い 7）。どの要素にも呼べる。文字の葉には自分の値、ほかの要素には下の文字の葉の既定として書く
 public static Element TextAlignment(this Element e, TextAlignment value);   // 値の外は ArgumentOutOfRangeException。UI スレッドから呼ぶ
 ```
 
-  - Start は行を始まりの辺に、End は終わりの辺に寄せ、Center は内容の箱の中央に置く。左右で決まる値（Flutter の `left`・`right`）は持たない（問い 1）。両端揃え（Justify）は持たない（問い 2）
-- **書字の向き（問い 3）:** 左から右の葉では、Start が左で End が右である。右から左の葉では、Start が右で End が左になる。Center は向きによらない。葉の向きは、葉を作った所でいちばん近くに置かれたロケールの向き（§4.11「書字の向き」の `Localization.DirectionOf`）で、ロケールが変わればそれに従う。ロケールの無い所で作った葉は、左から右である。葉に言語を付けても（`.Language`）、向きは変わらない。行 P03b がノードの向き（`LayoutStyle.Direction`）を入れたら、葉はその値を読む
-- **基準の幅（問い 4）:** 行を置く幅は、layout が確定した葉の内容の箱の幅 $W$（border box の幅から padding と border を引いた幅）である。行 $i$ の幅を $w_i$（行末の空白を除いた幅、`LaidLine.Width`。問い 5）とすると、行の左端 $x_i$ は、内容の箱の左端から測って次のとおりになる。
+  - Start は行を始まりの辺に、End は終わりの辺に寄せ、Center は内容の箱の中央に置く。左右で決まる値（Flutter の `left`・`right`）は持たない（決定（[問い 1](https://github.com/YUKIKEDA/XylemUI/pull/1530#issuecomment-7910127187)））。両端揃え（Justify）は今は持たず、日本語の字の間も広げる両端揃えを行 T19 で決める（決定（[問い 2](https://github.com/YUKIKEDA/XylemUI/pull/1530#issuecomment-7910127187)））
+- **書字の向き（決定（[問い 3](https://github.com/YUKIKEDA/XylemUI/pull/1530#issuecomment-7910127187)））:** 左から右の葉では、Start が左で End が右である。右から左の葉では、Start が右で End が左になる。Center は向きによらない。葉の向きは、葉を作った所でいちばん近くに置かれたロケールの向き（§4.11「書字の向き」の `Localization.DirectionOf`）で、ロケールが変わればそれに従う。ロケールの無い所で作った葉は、左から右である。葉に言語を付けても（`.Language`）、向きは変わらない。行 P03b がノードの向き（`LayoutStyle.Direction`）を入れたら、葉はその値を読む
+- **基準の幅（決定（[問い 4](https://github.com/YUKIKEDA/XylemUI/pull/1530#issuecomment-7910127187)））:** 行を置く幅は、layout が確定した葉の内容の箱の幅 $W$（border box の幅から padding と border を引いた幅）である。行 $i$ の幅を $w_i$（行末の空白を除いた幅、`LaidLine.Width`。決定（[問い 5](https://github.com/YUKIKEDA/XylemUI/pull/1530#issuecomment-7910127187)））とすると、行の左端 $x_i$ は、内容の箱の左端から測って次のとおりになる。
 
 $$
 x_i = \begin{cases} 0 & \text{左に寄せる行（左から右の Start、右から左の End）} \\ (W - w_i)/2 & \text{Center} \\ W - w_i & \text{右に寄せる行（左から右の End、右から左の Start）} \end{cases}
@@ -2095,8 +2095,8 @@ $$
 
   - 揃え方は、計測も折り返しも変えない。葉の返す大きさ、内容の幅、`LineBreakCache` の鍵は今のままである。箱が行より広い時（親が伸ばした葉、幅を指定した葉）に、余った幅の中で行が動く。max-content で測った葉では $W$ が最も広い行の幅になるので、強制改行で分けた行どうしが揃う
   - 比べた上流: Avalonia は、計測では左に揃え（12.1.4 の `src/Avalonia.Controls/TextBlock.cs` 690 行目の `IsMeasureValid ? TextAlignment : TextAlignment.Left`）、配置で決まった大きさで揃え直す（同 858〜876 行目の `ArrangeOverride`）。Flutter の `TextPainter` は、行を幅の制約の中で揃えた後、内容の幅（制約の最小と最大の間に収めた幅、3.47.8 の `packages/flutter/lib/src/painting/text_painter.dart` 414〜418 行目）との差だけ全体をずらす（同 452〜461 行目）。`RenderParagraph` の大きさは、制約に収めた文字の大きさなので（`rendering/paragraph.dart` 970 行目）、固い制約では箱の幅で揃う。GTK 4.18.6 の `justify` は行どうしの揃え方で、箱の中の置き場所は別の `xalign` が決める（`gtk/gtklabel.c` 2480〜2491・1366〜1389 行目）
-- **箱より広い行（問い 6）:** $W - w_i < 0$ の行（1 つの書記素が行の幅より広い時）は始まりの辺に寄せ、終わりの辺の外へはみ出させる。左から右では $x_i = 0$、右から左では $x_i = W - w_i$（負の値）である
-- **行末の空白（問い 5）:** 行末の空白と強制改行の文字は、今と同じく幅に入れず、行の外へはみ出させる（§4.1「折り返し」）。揃え方もこの幅で決めるので、右に寄せた行の行末の空白は、内容の箱の外に出る。行末の空白の後のキャレットは、内容の箱の中（0 から $W$ まで）に収めて描く。SkParagraph も空白を除いた幅で揃え（`modules/skparagraph/src/TextLine.cpp` 336〜354 行目、`TextLine.h` 77〜80 行目）、Flutter はキャレットを内容の幅に収める（`text_painter.dart` 1468〜1478 行目）
+- **箱より広い行（決定（[問い 6](https://github.com/YUKIKEDA/XylemUI/pull/1530#issuecomment-7910127187)））:** $W - w_i < 0$ の行（1 つの書記素が行の幅より広い時）は始まりの辺に寄せ、終わりの辺の外へはみ出させる。左から右では $x_i = 0$、右から左では $x_i = W - w_i$（負の値）である
+- **行末の空白（決定（[問い 5](https://github.com/YUKIKEDA/XylemUI/pull/1530#issuecomment-7910127187)））:** 行末の空白と強制改行の文字は、今と同じく幅に入れず、行の外へはみ出させる（§4.1「折り返し」）。揃え方もこの幅で決めるので、右に寄せた行の行末の空白は、内容の箱の外に出る。行末の空白の後のキャレットは、内容の箱の中（0 から $W$ まで）に収めて描く。SkParagraph も空白を除いた幅で揃え（`modules/skparagraph/src/TextLine.cpp` 336〜354 行目、`TextLine.h` 77〜80 行目）、Flutter はキャレットを内容の幅に収める（`text_painter.dart` 1468〜1478 行目）
 - **行の左端を使う所:** 次のすべてが、同じ $x_i$ を足す
   - 描画: 字形、範囲の背景、装飾の線、選択の背景を、$x_i$ だけ右にずらして描く（§5.0 の文字の葉の描画、`WindowFrames.DrawText`）
   - キャレット（`TextCaret.CaretGeometry`、§4.3）: 行の中の位置に $x_i$ を足す。IME の位置の問い合わせ（§4.7 の `BoundsOf`）、TextField と選べる領域のキャレット、a11y のリンクの矩形（§4.4.1）は、どれもこの値を使うので、揃え方に従う
@@ -2104,12 +2104,12 @@ $$
   - 点の下の書記素（`TextCaret.ClusterAt`。リンクの当たり判定と選べる領域が使う）: 行の外の点（$x < x_i$、または $x \ge x_i + w_i$）では、どの書記素も返さない
   - インラインオブジェクト（§4.8）: 子を、$x_i$ に行の中の位置を足した所に置く（`LayoutEngine.PlaceInlines`）
 - **a11y:** 新しい値は出さない。読み上げの順と文字は変わらず、リンクの矩形（上のキャレット）だけが揃え方に従う。AccessKit は揃え方の値（`accesskit/src/lib.rs` 653〜658 行目の `TextAlign`）を持ち、Windows では文字の範囲の属性 `UIA_HorizontalTextAlignmentAttributeId` に出す（`adapters/windows/src/text.rs` 473 行目）。XylemUI の文字の葉は文字の範囲の口（Text パターン）を持たないので（`src` に属性を返す口は無い）、出す先が無い
-- **変えた時（問い 8）:** 揃え方が変わった葉には、layout の印を付ける（`ChangeKind.Layout`）。キャッシュの鍵は変わらないので、折り返しはやり直さずにキャッシュが当たり、確定の時にインラインオブジェクトを置き直す。等しい値なら何もしない
-- **受け継ぎ（問い 7）:** 揃え方は、行 TS1 の容器が渡す文字のスタイル（§2.13、§3.2「容器が渡す文字のスタイル」）と同じく受け継ぐ。葉が自分で付けた値、最も近い容器の値、それより遠い容器の値、既定（Start）の順に決まる。Flutter の `DefaultTextStyle.textAlign`（`packages/flutter/lib/src/widgets/text.dart` 66・128・757 行目）と、Avalonia の受け継ぐ添付プロパティ `TextBlock.TextAlignment`（`TextBlock.cs` 122〜126 行目の `inherits: true`）と同じである
-- **描く関数（問い 9）:** `TextLayout` に `SetAlignment(TextAlignment alignment, Direction direction)` を足す。基準の幅は、`LayoutText` が返す行の箱の幅（最も広い行の幅）で、行どうしを揃える。箱そのものは、描く関数が `DrawText` の位置で置く。GTK の `justify` と同じ分け方である
-- **TextField（問い 10）:** 欄の葉も、受け継いだ揃え方に従う。1 行の欄の葉は今、内容の幅で縮まない（`FlexShrink = 0`、`src/XylemUI.Primitives/TextField.cs` 162〜168 行目）ので、揃え方が Start でない欄は、葉を見える幅より狭くしない。文字が見える幅より広い時は、今のまま始まりから並べてスクロールする。プレースホルダーも同じ揃え方で置く。Avalonia の `TextBox.TextAlignment` も、`TextBlock` の受け継ぐプロパティを持ち直したものである（`TextBox.cs` 168〜169 行目）
+- **変えた時（決定（[問い 8](https://github.com/YUKIKEDA/XylemUI/pull/1530#issuecomment-7910127187)））:** 揃え方が変わった葉には、layout の印を付ける（`ChangeKind.Layout`）。キャッシュの鍵は変わらないので、折り返しはやり直さずにキャッシュが当たり、確定の時にインラインオブジェクトを置き直す。等しい値なら何もしない
+- **受け継ぎ（決定（[問い 7](https://github.com/YUKIKEDA/XylemUI/pull/1530#issuecomment-7910127187)））:** 揃え方は、行 TS1 の容器が渡す文字のスタイル（§2.13、§3.2「容器が渡す文字のスタイル」）と同じく受け継ぐ。葉が自分で付けた値、最も近い容器の値、それより遠い容器の値、既定（Start）の順に決まる。Flutter の `DefaultTextStyle.textAlign`（`packages/flutter/lib/src/widgets/text.dart` 66・128・757 行目）と、Avalonia の受け継ぐ添付プロパティ `TextBlock.TextAlignment`（`TextBlock.cs` 122〜126 行目の `inherits: true`）と同じである
+- **描く関数（決定（[問い 9](https://github.com/YUKIKEDA/XylemUI/pull/1530#issuecomment-7910127187)））:** `TextLayout` に `SetAlignment(TextAlignment alignment, Direction direction)` を足す。基準の幅は、`LayoutText` が返す行の箱の幅（最も広い行の幅）で、行どうしを揃える。箱そのものは、描く関数が `DrawText` の位置で置く。GTK の `justify` と同じ分け方である
+- **TextField（決定（[問い 10](https://github.com/YUKIKEDA/XylemUI/pull/1530#issuecomment-7910127187)））:** 欄の葉も、受け継いだ揃え方に従う。1 行の欄の葉は今、内容の幅で縮まない（`FlexShrink = 0`、`src/XylemUI.Primitives/TextField.cs` 162〜168 行目）ので、揃え方が Start でない欄は、葉を見える幅より狭くしない。文字が見える幅より広い時は、今のまま始まりから並べてスクロールする。プレースホルダーも同じ揃え方で置く。Avalonia の `TextBox.TextAlignment` も、`TextBlock` の受け継ぐプロパティを持ち直したものである（`TextBox.cs` 168〜169 行目）
 - **費用:** $x_i$ は、読む時に $W$ と $w_i$ から求め、行ごとの配列を持たない。葉は、揃え方と向きと、確定した内容の箱の幅を持つ。実装の PR が、葉の大きさの増え方を測って §3.2「メモリ」に書く。layout の時間は、§11.3 の 10,101 個の文字の葉のリサイズ（`resize-text`）を main と並べて測り、既定（Start）の葉で見分けられないことと、すべてを Center にした葉の値を報告する。描く段の時間も同じ場面で報告する。揃え方を変えた葉の layout、描画、キャレットと点からの位置は割り当て 0 である（割り当て 0 のテスト）
-- **確かめ方（第 2 層、Core）:** 同梱のフォントで、折り返した各行の $x_i$ を、3 つの値と 2 つの向きのそれぞれで確かめる（伸ばした箱、幅を指定した箱、max-content の葉、強制改行で分けた行、箱より広い行、行末の空白）。`CaretGeometry`・`HitTestText`・`ClusterAt` が同じ $x_i$ に従うこと、行末の空白の後のキャレットが箱に収まること、インラインオブジェクトの位置、受け継ぎの順、等しい値で印が付かないこと、変えた時に折り返しをやり直さないこと（キャッシュが当たる）、ロケールの向きが変わった時に Start と End が入れ替わることを確かめる。`TextLayout` と TextField（問い 9・10）も、同じ表で確かめる
+- **確かめ方（第 2 層、Core）:** 同梱のフォントで、折り返した各行の $x_i$ を、3 つの値と 2 つの向きのそれぞれで確かめる（伸ばした箱、幅を指定した箱、max-content の葉、強制改行で分けた行、箱より広い行、行末の空白）。`CaretGeometry`・`HitTestText`・`ClusterAt` が同じ $x_i$ に従うこと、行末の空白の後のキャレットが箱に収まること、インラインオブジェクトの位置、受け継ぎの順、等しい値で印が付かないこと、変えた時に折り返しをやり直さないこと（キャッシュが当たる）、ロケールの向きが変わった時に Start と End が入れ替わることを確かめる。`TextLayout` と TextField（決定（[問い 9・10](https://github.com/YUKIKEDA/XylemUI/pull/1530#issuecomment-7910127187)））も、同じ表で確かめる
 
 ---
 
