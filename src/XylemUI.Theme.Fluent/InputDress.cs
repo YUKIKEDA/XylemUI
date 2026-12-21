@@ -374,7 +374,12 @@ internal sealed class InputDress
         );
     }
 
-    private static float FieldHeight(InputSize size) =>
+    /// <summary>
+    /// The height of a field of one line of a size: 24, 32, or 40 (I lines 16 to 20 and 118 to 130).
+    /// </summary>
+    /// <param name="size">The size.</param>
+    /// <returns>The height.</returns>
+    internal static float FieldHeight(InputSize size) =>
         size switch
         {
             InputSize.Small => 24,

@@ -1167,6 +1167,54 @@ public sealed class SampleSpeechTests
         }
     }
 
+    /// <summary>
+    /// Row B9's one-time code field (PR #1507's question 76) is one edit named by its label, whose description is the count of the
+    /// characters left to type, read when the focus comes and again after typing.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/TextInput: after the token field "Fruits", the empty one-time code field "Code" of 6 slots, the last stop of Tab.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Tab six times, past Quantity, Ratio, the empty Password, the chips of Fruits (one stop), and its text, to Code; type "1"
+    ///   and "2"; read the focus (NVDA+Tab).
+    ///
+    /// Expected:
+    /// - Code is read as an edit with the description "残り 6 文字（半角相当）" ("6 characters remaining" in en), and after the
+    ///   two digits the focus is read with "残り 4 文字（半角相当）" ("4 characters remaining"). Flutter's text field counter gives
+    ///   the words (material_en.arb and material_ja.arb, remainingTextFieldCharacterCount).
+    /// </remarks>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void TextInput_OneTimeCode_ReadsTheCharactersRemaining(string locale)
+    {
+        var keys = new KeySteps();
+        _ = keys.Add("tab", 5);
+        int code = keys.Add("tab");
+        _ = keys.Add("1");
+        _ = keys.Add("2");
+        _ = keys.Add("wait:400");
+        int focus = keys.Add("nvda+tab");
+
+        SpeechLog log = NvdaRun.Run("TextInput", locale, keys.Text);
+
+        string edit = log.InLocale("Code エディット", "Code edit");
+        AssertSaidWith(log, code, edit, log.InLocale("残り 6 文字（半角相当）", "6 characters remaining"));
+        AssertSaidWith(log, focus, edit, log.InLocale("残り 4 文字（半角相当）", "4 characters remaining"));
+    }
+
+    // Fails unless one utterance after the step holds both parts: NVDA reads an edit's name, role, states, and description in one
+    // utterance, and the states between them (フォーカス, focused, on NVDA+Tab) depend on the key.
+    private static void AssertSaidWith(SpeechLog log, int step, string first, string second)
+    {
+        if (!log[step].Any(said => said.Contains(first, StringComparison.Ordinal) && said.Contains(second, StringComparison.Ordinal)))
+        {
+            log.Fail($"After step {step}, NVDA said nothing with \"{first}\" and \"{second}\".");
+        }
+    }
+
     // The test project runs in globalization-invariant mode, which has no ja-JP culture: the long date is CLDR's ja pattern
     // "y年M月d日EEEE", written out here.
     private static string JapaneseDate(DateOnly date) => $"{date.Year}年{date.Month}月{date.Day}日{"日月火水木金土"[(int)date.DayOfWeek]}曜日";

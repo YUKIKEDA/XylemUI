@@ -447,6 +447,7 @@ return SceneErrors.Finish(
         "page-stack" => PageStackCost.Run(),
         "slider" => SliderCost.Run(),
         "number-box" => NumberBoxCost.Run(),
+        "masked-otp" => MaskedOtpCost.Run(),
         "scrollbar" => ScrollBarCost.Run(),
         "table-scroll" => TableScrollCost.Run(),
         "table" => TableCost.Run(),

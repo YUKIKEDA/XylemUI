@@ -266,5 +266,9 @@
   "pagerPage": "Page {page}",
   "@pagerPage": {"description": "The text around a pager control's page field, the field put at {page}, while the number of pages is not known (design §13.1, \"ナビゲーションの組\", \"PagerControl\"; question 9 of PR #1352).", "placeholders": {"page": {"type": "Element"}}},
   "pagerPageLabel": "Page",
-  "@pagerPageLabel": {"description": "The name of a pager control's page field, a number box or a select, whose value is the page (design §13.1, \"ナビゲーションの組\", \"文言\"; question 10 of PR #1352); WinUI's PagerControlPageText, PagerControl/Strings/en-us/Resources.resw lines 132 to 135."}
+  "@pagerPageLabel": {"description": "The name of a pager control's page field, a number box or a select, whose value is the page (design §13.1, \"ナビゲーションの組\", \"文言\"; question 10 of PR #1352); WinUI's PagerControlPageText, PagerControl/Strings/en-us/Resources.resw lines 132 to 135."},
+  "maskIncompleteError": "Enter every required character.",
+  "@maskIncompleteError": {"description": "The error of a masked text box left with edit positions it requires empty, on Enter or as the focus leaves it, which the form field around it shows and assistive technology reads (design §13.1, \"文字の入力の組\", \"MaskedTextBox\", question 42); English and Japanese only, as Flutter has no masked field and WinForms' MaskedTextBox names no error."},
+  "remainingTextFieldCharacterCount": "{remainingCount, plural, =0 {No characters remaining} =1 {1 character remaining} one {1 character remaining} other {{remainingCount} characters remaining}}",
+  "@remainingTextFieldCharacterCount": {"description": "The description of a one-time code field: the characters left to type, which assistive technology reads with the field (design §13.1, \"文字の入力の組\", \"OTP の欄\", question 76); Flutter's text field's counter (material_en.arb lines 522 to 543).", "x-xylem-flutter": "material", "placeholders": {"remainingCount": {"type": "int"}}}
 }
