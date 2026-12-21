@@ -236,8 +236,8 @@ public sealed class TokenFieldTests
 
     /// <summary>
     /// An edit that makes a chip forgets the undo, whether a chosen candidate, Enter, or a separator makes it: Ctrl+Z after it brings
-    /// back neither the text before it nor the chip's text, and a paste that makes chips does the same. An edit that makes no chip is
-    /// undone as any other (design §13.1, "区切りの字").
+    /// back neither the text before it nor the chip's text, also when the value is in the list already and no chip is added, and a
+    /// paste that makes chips does the same. An edit that makes no chip is undone as any other (design §13.1, "区切りの字").
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -246,13 +246,13 @@ public sealed class TokenFieldTests
     ///
     /// Steps:
     /// - Type "ch", press Enter (the candidate "cherry"), press Ctrl+Z; read the values and the text. Type "fig", press Enter, press
-    ///   Ctrl+Z; read them. Type "lime", press End (which ends the group of undo), type ","; press Ctrl+Z; read the values and the text. Type "bad,",
-    ///   press Ctrl+Z; read the text. Type "zz", press Ctrl+A, paste "a,b,c"; read the values and the text; press Ctrl+Z; read them
-    ///   again.
+    ///   Ctrl+Z; read them. Type "lime", press End (which ends the group of undo), type ",", press Ctrl+Z; read them. Type "fig" (a
+    ///   value in the list already), press End, type ",", press Ctrl+Z; read them. Type "bad,", press Ctrl+Z; read the text. Type
+    ///   "zz", press Ctrl+A, paste "a,b,c"; read the values and the text; press Ctrl+Z; read them again.
     ///
     /// Expected:
-    /// - ["cherry"], ""; ["cherry", "fig"], ""; ["cherry", "fig", "lime"], ""; ""; ["cherry", "fig", "lime", "a", "b"], "c" before
-    ///   and after Ctrl+Z.
+    /// - ["cherry"], ""; ["cherry", "fig"], ""; ["cherry", "fig", "lime"], ""; the same; ""; ["cherry", "fig", "lime", "a", "b"], "c"
+    ///   before and after Ctrl+Z.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -291,6 +291,14 @@ public sealed class TokenFieldTests
         _ = scene.App.PumpAndSettle();
         (string, string) typed = (string.Join(",", scene.Values.Peek()), scene.TextOfField());
 
+        _ = scene.App.Keyboard.Type("fig");
+        _ = scene.App.Keyboard.Press(Key.End);
+        _ = scene.App.Keyboard.Type(",");
+        _ = scene.App.PumpAndSettle();
+        _ = scene.App.Keyboard.Press(Key.Z, KeyModifiers.Control);
+        _ = scene.App.PumpAndSettle();
+        (string, string) again = (string.Join(",", scene.Values.Peek()), scene.TextOfField());
+
         _ = scene.App.Keyboard.Type("bad,");
         _ = scene.App.PumpAndSettle();
         _ = scene.App.Keyboard.Press(Key.Z, KeyModifiers.Control);
@@ -310,6 +318,7 @@ public sealed class TokenFieldTests
         Assert.Equal(("cherry", string.Empty), chosen);
         Assert.Equal(("cherry,fig", string.Empty), entered);
         Assert.Equal(("cherry,fig,lime", string.Empty), typed);
+        Assert.Equal(("cherry,fig,lime", string.Empty), again);
         Assert.Equal(string.Empty, kept);
         Assert.Equal(("cherry,fig,lime,a,b", "c"), pasted);
         Assert.Equal(("cherry,fig,lime,a,b", "c"), undone);
