@@ -130,6 +130,9 @@
 //   candidates                 a field with a candidate list of 1,000 and one without: a keystroke's frame, the keys that move the
 //                              selected candidate, a composition's update, and the frames that open and close the list (row PP1,
 //                              CandidateCost.cs)
+//   mention-token              the @ field and the token field over 1,000 candidates: a keystroke with 10 atomic ranges, a word that
+//                              filters the list, a keystroke in the token field, and the frames that add and remove a chip (row B9,
+//                              MentionTokenCost.cs)
 //   button-press               a held repeat button and a held hold button over the todo sample: a repeat's frame and a progress
 //                              frame, their time and bytes (row B1, ButtonPressCost.cs)
 //   segmented-arrow            two segmented buttons over the todo sample, one chosen at a time and several: the frame of the
@@ -412,6 +415,7 @@ return SceneErrors.Finish(
         "toast" => ToastCost.Run(),
         "progress-ring" => ProgressRingCost.Run(ringFirst: args.Contains("--ring-first")),
         "candidates" => CandidateCost.Run(),
+        "mention-token" => MentionTokenCost.Run(),
         "button-press" => ButtonPressCost.Run(),
         "segmented-arrow" => SegmentedArrowCost.Run(),
         "icons" => IconCost.Run(),
