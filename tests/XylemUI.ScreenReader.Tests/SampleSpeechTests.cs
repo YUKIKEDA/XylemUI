@@ -289,7 +289,9 @@ public sealed class SampleSpeechTests
     /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
     ///
     /// Steps:
-    /// - Tab to Show tip, press Enter, and wait 2.5 seconds.
+    /// - Tab 14 times to Show tip, press Enter, and wait 2.5 seconds. The 14 are the nine buttons of the progress, the meter, and the
+    ///   info bars, the three toast buttons, Progress dialog (PR #1492 put it before Show tip), and Show tip; the closed info bars
+    ///   hold no stop.
     ///
     /// Expected:
     /// - "Show tip" is read as a button; after Enter, NVDA speaks one utterance that holds "Try saving". NVDA's speech is written to
