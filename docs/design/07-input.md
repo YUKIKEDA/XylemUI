@@ -618,7 +618,8 @@ internal sealed class FocusManager
 | `Tabs` | `ctrl-tab`・`ctrl-pagedown` / `ctrl-shift-tab`・`ctrl-pageup` / `ctrl-shift-pageup` / `ctrl-shift-pagedown` / `ctrl-f4` | `tabs::SelectNext` / `tabs::SelectPrevious` / `tabs::MovePrevious` / `tabs::MoveNext` / `tabs::Close`（行 B3） |
 | `Splitter && horizontal` / `Splitter && !horizontal` | `left` / `right`、`up` / `down` | `splitter::MoveBackward` / `splitter::MoveForward`（区切りの向きに沿った 2 つの矢印。もう一方の 2 つは束縛が無く、祖先へ渡る。§13.1「入れ物の組」の「キー」。行 B3） |
 | `Splitter` | `home` / `end` / `enter` / `escape` | `splitter::ToMinimum` / `splitter::ToMaximum` / `splitter::ToggleCollapse`（たためる区画が無ければ受けずに祖先へ渡す） / `splitter::CancelDrag`（ドラッグ中だけ受ける。行 B3） |
-| `NavigationView` | `up` / `down` / `home` / `end` / `enter`・`space` | `navigationview::FocusPrevious` / `navigationview::FocusNext` / `navigationview::FocusFirst` / `navigationview::FocusLast` / `navigationview::Invoke`（矢印と Home・End はフォーカスだけを動かし、表示中の項目の端で止まって祖先へ渡す。§13.1「ナビゲーションの組」の「キー」。行 B5） |
+| `NavigationView && !horizontal` / `NavigationView && horizontal` | `up` / `down`、`left` / `right` | `navigationview::FocusPrevious` / `navigationview::FocusNext`（左の形の一覧と Flyout と「その他」のメニューは上下、上の形の帯は左右。フォーカスだけを動かし、表示中の項目の端で止まって祖先へ渡す。§13.1「ナビゲーションの組」の「キー」。行 B5） |
+| `NavigationView` | `home` / `end` / `enter`・`space` | `navigationview::FocusFirst` / `navigationview::FocusLast` / `navigationview::Invoke`（行 B5） |
 | `OverflowList` | `up` / `down` / `home` / `end` | `overflowlist::FocusPrevious` / `overflowlist::FocusNext` / `overflowlist::FocusFirst` / `overflowlist::FocusLast`（動作と文脈の名前は提案。「+N」の一覧の各人の間でフォーカスだけを動かし、端で止まって祖先へ渡す。§13.1「そのほかの組」の「「+N」の一覧」。Issue #1462） |
 | `BreadcrumbBar` | `left` / `right` | `breadcrumbbar::FocusPrevious` / `breadcrumbbar::FocusNext`（動作と文脈の名前は提案。帯の「…」と見えている項目の間でフォーカスだけを動かし、端で止まって祖先へ渡す。右から左の向きでの入れ替えは行 P03b。§13.1「BreadcrumbBar」。Issue #1258） |
 

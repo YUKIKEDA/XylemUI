@@ -6,10 +6,11 @@ using static XylemUI.Elements;
 namespace Status;
 
 /// <summary>
-/// The app of the real-machine checks of row B6's first, second, and third implementation PRs (design §13.1, "状態と知らせの組"): a
-/// progress, a meter, and buttons that change the progress's value and state and the meter's value, with a line of text that says
-/// each; then an informational info bar and one with an error, each with a button that opens it; then buttons that show toasts, so
-/// that what a screen reader reads can be compared. The looks are plain boxes until the Fluent looks of row B6's sixth PR.
+/// The app of the real-machine checks of row B6's first, second, third, and fifth implementation PRs (design §13.1, "状態と知らせの組"):
+/// a progress, a meter, and buttons that change the progress's value and state and the meter's value, with a line of text that says
+/// each; then an informational info bar and one with an error, each with a button that opens it; then buttons that show toasts, and
+/// a button that opens a progress dialog, so that what a screen reader reads can be compared. The looks are plain boxes until the
+/// Fluent looks of row B6's sixth PR; the progress dialog's bar has none until then.
 /// </summary>
 public static class StatusApp
 {
@@ -19,8 +20,8 @@ public static class StatusApp
 
     /// <summary>
     /// Makes the root: the line of the values, the progress and its buttons (a row for the value, a row for the state), the meter and
-    /// its buttons, the info bars and the buttons that open them, then the buttons that show toasts at the window's bottom right. The
-    /// five buttons of the progress in one row would be wider than the window of 560.
+    /// its buttons, the info bars and the buttons that open them, the buttons that show toasts at the window's bottom right, then the
+    /// button that opens the progress dialog. The five buttons of the progress in one row would be wider than the window of 560.
     /// </summary>
     /// <returns>The column.</returns>
     public static Element Root()
@@ -31,6 +32,7 @@ public static class StatusApp
         var saved = Signal.Create(false);
         var offline = Signal.Create(false);
         ToastHost toasts = Toasts.Use(new ToastHostOptions { Panel = ToastLook });
+        DialogHost dialogs = Dialogs.Use();
 
         return Column(
                 Text(
@@ -100,11 +102,38 @@ public static class StatusApp
                             )
                         )
                     )
-                    .Gap(8)
+                    .Gap(8),
+                Fluent.Button(Text("Progress dialog"), () => _ = CopyAsync(dialogs))
             )
             .Padding(24)
             .Gap(12)
             .AlignItems(AlignItems.FlexStart);
+    }
+
+    // The progress dialog of row B6's fifth PR: indeterminate for a second, then ten steps of 400 ms; its cancel button stops the
+    // steps, and the dialog closes when they have stopped.
+    private static async Task CopyAsync(DialogHost dialogs)
+    {
+        try
+        {
+            await dialogs.ProgressAsync(
+                "Copying files",
+                static async (progress, token) =>
+                {
+                    await Task.Delay(1000, token);
+                    for (int step = 1; step <= 10; step++)
+                    {
+                        progress.Report(step / 10.0);
+                        await Task.Delay(400, token);
+                    }
+                },
+                new ProgressDialogOptions { Message = "10 files to the backup folder." }
+            );
+        }
+        catch (OperationCanceledException)
+        {
+            // Cancelled with its button or Esc.
+        }
     }
 
     private static Element ProgressLook(ProgressView view) => new ProgressBar(view).Element;

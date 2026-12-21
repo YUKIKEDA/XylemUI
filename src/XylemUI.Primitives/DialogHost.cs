@@ -10,7 +10,7 @@ namespace XylemUI.Primitives;
 /// its cancel button, else its <see cref="DialogRequest{T}.DismissValue"/>; a press on the backdrop closes it the same way only
 /// where its options say so (<see cref="DialogOptions.DismissOnBackdropPress"/>).
 /// </summary>
-public sealed class DialogHost
+public sealed partial class DialogHost
 {
     private readonly UiTree _tree;
     private readonly ScopeHandle _owner;
@@ -167,7 +167,13 @@ public sealed class DialogHost
     }
 
     // Opens a dialog; a press of a button that the choice refuses keeps it open, and the choice may give another value to end with.
-    private Task<T> Show<T>(DialogRequest<T> request, Func<T, (bool Accept, T Value)>? choose, CancellationToken cancellationToken)
+    // A dialog that keeps its backdrop does not close at a press on the backdrop, whatever its options say.
+    private Task<T> Show<T>(
+        DialogRequest<T> request,
+        Func<T, (bool Accept, T Value)>? choose,
+        CancellationToken cancellationToken,
+        bool keepsBackdrop = false
+    )
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(request.Title, nameof(request));
@@ -196,11 +202,11 @@ public sealed class DialogHost
             return Task.FromResult(dismissed);
         }
 
-        return new Shown<T>(this, request, dismissed, choose).Start(cancellationToken);
+        return new Shown<T>(this, request, dismissed, choose, keepsBackdrop).Start(cancellationToken);
     }
 
     // One dialog opened: its signal, its scope, and the task it ends.
-    private sealed class Shown<T>(DialogHost host, DialogRequest<T> request, T dismissed, Func<T, (bool Accept, T Value)>? choose)
+    private sealed class Shown<T>(DialogHost host, DialogRequest<T> request, T dismissed, Func<T, (bool Accept, T Value)>? choose, bool keepsBackdrop)
     {
         private readonly TaskCompletionSource<T> _done = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private readonly Signal<bool> _open = Signal.Create(true);
@@ -229,7 +235,7 @@ public sealed class DialogHost
                                 tree.Root,
                                 _open,
                                 Content,
-                                () => options with { Kind = request.Kind },
+                                () => options with { Kind = request.Kind, DismissOnBackdropPress = options.DismissOnBackdropPress && !keepsBackdrop },
                                 ofWindow: true
                             );
                             block.Closed = Gone;
