@@ -167,6 +167,44 @@ public sealed class FlipViewTests
     }
 
     /// <summary>
+    /// A mouse's vertical wheel turns the page of a horizontal flip view, as WinUI's FlipView turns it on any wheel
+    /// (FlipView_Partial.cpp lines 651 to 750; design §13.1, "FlipView", question 66): down shows the next page, up the one before, and
+    /// a wheel in the same direction less than 200 ms after the last one is taken without moving.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The current key p0 at position 0.
+    ///
+    /// Steps:
+    /// - Turn the vertical wheel one notch down; settle; read the current key and the position. 100 ms later, one notch down again;
+    ///   settle; read them. 300 ms later, one notch up; settle; read them.
+    ///
+    /// Expected:
+    /// - p1 at 300; still p1 at 300; p0 at 0.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task VerticalWheel_TurnsTheHorizontalPage()
+    {
+        await using Scene scene = await Scene.StartAsync();
+
+        scene.Wheel(new Vector2(0, 120));
+        _ = scene.App.PumpAndSettle();
+        (string, float) down = (scene.Current.Peek(), scene.Offset);
+        scene.App.Time.Advance(TimeSpan.FromMilliseconds(100));
+        scene.Wheel(new Vector2(0, 120));
+        _ = scene.App.PumpAndSettle();
+        (string, float) paused = (scene.Current.Peek(), scene.Offset);
+        scene.App.Time.Advance(TimeSpan.FromMilliseconds(300));
+        scene.Wheel(new Vector2(0, -120));
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal(("p1", 300f), down);
+        Assert.Equal(("p1", 300f), paused);
+        Assert.Equal(("p0", 0f), (scene.Current.Peek(), scene.Offset));
+    }
+
+    /// <summary>
     /// A key while the release's spring runs ends the spring: the page the key shows stays, and the spring does not pull the box back.
     /// </summary>
     /// <remarks>
@@ -363,7 +401,7 @@ public sealed class FlipViewTests
     ///
     /// Steps:
     /// - Measure 100 runs of: Right, 3 frames, Left, 3 frames. Then 100 runs of: 300 ms, a horizontal wheel's notch to the right,
-    ///   3 frames, 300 ms, a notch to the left, 3 frames. Then 100 runs of: a touch's slow drag of 30 to the left from page 0 and
+    ///   3 frames, 300 ms, a vertical wheel's notch up, 3 frames. Then 100 runs of: a touch's slow drag of 30 to the left from page 0 and
     ///   its release, which springs back to the page, and 60 frames.
     ///
     /// Expected:
@@ -403,7 +441,7 @@ public sealed class FlipViewTests
             scene.Wheel(new Vector2(120, 0));
             Frames(3);
             scene.App.Pump(TimeSpan.FromMilliseconds(300));
-            scene.Wheel(new Vector2(-120, 0));
+            scene.Wheel(new Vector2(0, -120));
             Frames(3);
         }
 

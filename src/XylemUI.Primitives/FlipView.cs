@@ -127,6 +127,13 @@ public static partial class Primitive
             (_tree, _box) = (box.Tree!, box.Node);
             _ = spliced is { } list ? box.VirtualFor(list, MakePage, _list, Pages) : box.VirtualFor(items, key, MakePage, _list, Pages);
             _ = box.ScrollSnap();
+            if (_horizontal)
+            {
+                // A vertical wheel turns the page too, as WinUI's FlipView does whatever its orientation (FlipView_Partial.cpp lines 651
+                // to 750; question 66).
+                _tree.SetSnapWheelAcross(_box);
+            }
+
             _tree.SetPartAccessibility(_box, _horizontal ? HorizontalList : VerticalList);
             _ = Effect.Create(Sync);
             ScrollState scroll = _list.Scroll;
