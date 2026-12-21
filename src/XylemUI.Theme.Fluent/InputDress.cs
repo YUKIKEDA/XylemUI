@@ -7,7 +7,8 @@ namespace XylemUI.Theme.Fluent;
 // The look of a Fluent text field, password field, or number box (design §13.1, "文字の入力の組", "テーマ", questions 62 to 65 and
 // 80). The values are Fluent v9's at microsoft/fluentui 1f59fc2: I is react-input's Input/useInputStyles.styles.ts, T is
 // react-textarea's Textarea/useTextareaStyles.styles.ts, S is react-spinbutton's SpinButton/useSpinButtonStyles.styles.ts, and B is
-// react-search's SearchBox/useSearchBoxStyles.styles.ts.
+// react-search's SearchBox/useSearchBoxStyles.styles.ts; P is react-tag-picker's TagPickerControl/useTagPickerControlStyles.styles.ts
+// and Q its TagPickerInput/useTagPickerInputStyles.styles.ts at f9720c35.
 //
 // The field's frame row is the box (I's root): its background, its border, its height, its text, and the room of its frames; the
 // field's node inside it is I's input, with the room beside the text. The colors are written at each run, which allocates nothing;
@@ -100,6 +101,9 @@ internal sealed class InputDress
 
         /// <summary>A number box.</summary>
         Spin,
+
+        /// <summary>A token field: the chips and the text in a row that wraps (P).</summary>
+        Tags,
     }
 
     private bool Underline => _appearance == InputAppearance.Underline;
@@ -301,6 +305,17 @@ internal sealed class InputDress
                 };
                 frame = new EdgeRoom(0, 0, 0, theme.Sizes.StrokeWidths.StrokeWidthThick);
                 input = new EdgeRoom(side, above, side, above);
+                gap = s.SpacingHorizontalXXS;
+                break;
+            case Shape.Tags:
+                // P: at least 32 or 40 high (lines 95 to 100), the content spacingHorizontalM from the border on both sides and
+                // spacingHorizontalXXS apart (lines 27 to 30); Q: the text in Body1 with spacingVerticalSNudge or MNudge above and below
+                // it (lines 41 to 49). The row of the chips takes its own room (TokenChips). The token field has no Compact look.
+                height = FieldHeight(_size);
+                text = type.Body1;
+                float across = _size == InputSize.Large ? s.SpacingVerticalMNudge : s.SpacingVerticalSNudge;
+                frame = new EdgeRoom(s.SpacingHorizontalM, 0, s.SpacingHorizontalM, 0);
+                input = new EdgeRoom(0, across, 0, across);
                 gap = s.SpacingHorizontalXXS;
                 break;
             case Shape.Spin:
