@@ -226,7 +226,7 @@ public static partial class Primitive
                 int segment = segments.SegmentOfItem(i);
                 if (segment < 0)
                 {
-                    pieces[i] = Elements.Text(items[i].Literal);
+                    pieces[i] = Elements.Text(Unbroken(items[i].Literal));
                     continue;
                 }
 
@@ -258,6 +258,12 @@ public static partial class Primitive
             DescribeRoot(side);
             return field;
         }
+
+        // A literal of the pattern with each space (U+0020) as a no-break space (U+00A0). Each literal is a leaf of its own, so a
+        // space at its end would be the end of a line, which hangs past it and takes no width (design §4.1, "折り返し"): en's ", "
+        // between the date and the time would show as "," and fr's " " as nothing (Issue #1538). A no-break space is no break
+        // opportunity (UAX #14's GL), so it keeps its width, and it draws as the same space.
+        private static string Unbroken(string literal) => literal.Replace(' ', ' ');
 
         private static DateTimeSegment PublicKind(SegmentKind kind) =>
             kind switch
