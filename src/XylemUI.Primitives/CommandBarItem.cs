@@ -16,7 +16,8 @@ public abstract record CommandBarItem
 
     /// <summary>
     /// Gets the order in which the bar moves a primary item to its "More" menu when the items do not fit: a lower priority goes first,
-    /// and items of the same priority go from the bar's end (<see cref="ElementExtensions.OverflowPriority"/>). 0 by default.
+    /// and items of the same priority go one at a time from the bar's end (<see cref="ElementExtensions.OverflowPriority"/>). 0 by
+    /// default. It has no effect on a <see cref="CommandBarSeparator"/>, which shows only between two items shown.
     /// </summary>
     public int OverflowPriority { get; init; }
 
@@ -193,7 +194,8 @@ public sealed record CommandBarToggle : CommandBarItem
 
 /// <summary>
 /// A line between the items of a command bar (design §13.1, "The menu and toolbar group", "CommandBar"): it shows only between two
-/// items shown, in the bar and in its "More" menu.
+/// items shown, in the bar and in its "More" menu. Whether it shows depends only on the items beside it, so the
+/// <see cref="CommandBarItem.OverflowPriority"/> it inherits has no effect on it.
 /// </summary>
 public sealed record CommandBarSeparator : CommandBarItem
 {
