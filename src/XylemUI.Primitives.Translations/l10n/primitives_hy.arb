@@ -109,5 +109,9 @@
   "searchFieldLabel": "Որոնել",
   "@searchFieldLabel": {"x-xylem-flutter": "material"},
   "noResultsFound": "Ոչինչ չի գտնվել",
-  "@noResultsFound": {"x-xylem-flutter": "widgets"}
+  "@noResultsFound": {"x-xylem-flutter": "widgets"},
+  "previousPageTooltip": "Նախորդ էջ",
+  "@previousPageTooltip": {"x-xylem-flutter": "material"},
+  "nextPageTooltip": "Հաջորդ էջ",
+  "@nextPageTooltip": {"x-xylem-flutter": "material"}
 }

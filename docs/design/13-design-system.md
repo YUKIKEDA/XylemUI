@@ -1590,15 +1590,18 @@ public readonly record struct ColumnChoice<TColumnKey> where TColumnKey : notnul
 }
 
 public static Element FlipView<T, TKey>(IReadOnlySignal<IReadOnlyList<T>> items, Func<T, TKey> key, Signal<TKey> current,
-    Func<IReadOnlySignal<T>, Element> page, FlipViewOptions? options = null) where TKey : notnull;   // 今のページの型は 3 巡目の 14 で決定
+    Func<IReadOnlySignal<T>, Element> page, FlipViewOptions<T>? options = null) where TKey : notnull;   // 今のページの型は 3 巡目の 14 で決定
+public static Element FlipView<T, TKey>(ListSignal<T, TKey> items, Signal<TKey> current,
+    Func<IReadOnlySignal<T>, Element> page, FlipViewOptions<T>? options = null) where TKey : notnull;   // P02e3 の問い 12
 
-public sealed record FlipViewOptions
+public sealed record FlipViewOptions<T>   // T は TextOf のため（3 巡目の 15 の (c)）
 {
     public SemanticsOrientation Orientation { get; init; } = SemanticsOrientation.Horizontal;
-    public Func<FlipButtonLook, Element>? Button { get; init; }   // 前と次のボタンの中身。ボタンは部品が作る（B3 の閉じるボタンと同じ形）
+    public Func<FlipButtonLook, Element>? Button { get; init; }   // 前と次のボタンの中身。ボタンは部品が作る（B3 の閉じるボタンと同じ形）。null ならボタンを作らない
+    public Func<T, string>? TextOf { get; init; }   // 打って探す文字。null なら探さない（ListBox と同じ）
 }
 
-public readonly record struct FlipButtonLook(ScrollDirection Direction, bool IsEnabled);
+public readonly record struct FlipButtonLook(ScrollDirection Direction, IReadOnlySignal<bool> IsEnabled);   // TabStrip の ScrollButtonLook と同じ形
 
 public static Element ColumnView<T, TKey>(IReadOnlySignal<IReadOnlyList<T>> roots, Func<T, TKey> key,
     Func<T, IReadOnlySignal<IReadOnlyList<T>>> children, Func<T, bool> hasChildren, Signal<IReadOnlyList<TKey>> path,
@@ -1720,8 +1723,20 @@ public sealed record CheckRowOptions
     4. a11y: 行は Row で、ツリーの項目と同じ Level・Expanded・兄弟の組の位置と数を持ち、子の行は親の行の下に入れ子にする（2 巡目の 11）。行の名前は表の行と同じで、`TableOptions.RowName`、無ければセルの名前をつなぐ（上の「行の名前」）。作っていない祖先の行は `textOf` の文字で書く。行の箱は役を書かない（表と同じ）ので、AccessKit では List の節として TreeGrid と行の間に残る。根の数はこの節に書く。役を None にすると箱が木から外れ、根の行の入れ子が切れる。Core に RowGroup の役を足して箱をその役にするかは、行 AX9 で決める（問い 5）
     5. 列のあるツリーには、チェック、上に残る祖先の行、使えない行が無い（`TableOptions` が持たない）
 
-- **FlipView（1 巡目の 18、2 巡目の 12 で決定）:** 横の `VirtualFor`（`FixedExtent` を見える幅にする）の上に作り、Core のスナップでページの境目に止める。ボタンと矢印は `ScrollToIndex` で動かす。WinUI の FlipView は ScrollViewer に `MandatorySingle` を置き（`controls/dev/CommonStyles/FlipView_themeresources.xaml` 94・297 行目）、Flutter の `PageView` は `PageScrollPhysics` を使う（`widgets/page_view.dart` 567 行目）
+- **FlipView（1 巡目の 18、2 巡目の 12 で決定）:** 横の `VirtualFor`（行が箱の内容の長さを取る内部の `VirtualOptions.FillsViewport`。実装の 10 の問い 59 で `FixedExtent` から替えた）の上に作り、Core のスナップでページの境目に止める。ボタンと矢印は `ScrollToIndex` で動かす。WinUI の FlipView は ScrollViewer に `MandatorySingle` を置き（`controls/dev/CommonStyles/FlipView_themeresources.xaml` 94・297 行目）、Flutter の `PageView` は `PageScrollPhysics` を使う（`widgets/page_view.dart` 567 行目）
   - 前と次のボタンは、ポインタが上にある時かフォーカスがある時だけ見せ、見せる時だけ a11y の木に載せ、Tab では止めない（WinUI の `FlipView_themeresources.xaml` 300〜303 行目、`FlipView_Partial.cpp` 1242〜1277 行目）。a11y の役は ListBox で、今のページを選ばれた項目にする
+  - **実装の 10 で決めた形（問い 59〜68。2026-12-21 にオーナーがすべて推奨の (a) に決定、[PR #1493 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1493#issuecomment-7897211357)）:** 各項の (a) が決まった形で、残した (b)・(c) は退けた案である
+    - **問い 59（ページの長さ）:** (a) 内部の `VirtualOptions.FillsViewport` を Core に足し、行に箱の内容の箱の長さを取らせ、箱の大きさが変わると追わせる（Flutter の `SliverFillViewport`、`widgets/sliver_fill.dart`）。長さを知る前の一覧はアンカーの行だけを作る。(b) 決めた形のとおり `FixedExtent` を使う。`FixedExtent` は作る時に決まる 1 つの数で、窓の大きさが変わると FlipView を作り直すことになり、ページの状態が消える
+    - **問い 60（今のページのキーを書く時）:** (a) 箱の位置がページの始めにある時（誤差 0.5 論理画素の内）。WinUI がスクロールが止まった時だけ位置から選択を決める形である（`dxaml/xcp/dxaml/lib/FlipView_Partial.cpp` 441〜537 行目）。(b) 動いている間に半分を越えた時。Flutter の `PageView` の `onPageChanged` である（`widgets/page_view.dart` 1006〜1018 行目）
+    - **問い 61（ページが替わった時のフォーカス）:** (a) フォーカスが FlipView の中にあれば新しいページへ動かし、外にあれば動かさない（WinUI の `FlipView_Partial.cpp` 1625〜1729 行目）。(b) 動かさない
+    - **問い 62（今のキーが項目から消えた時）:** (a) 箱の位置のページ（消えた項目の次の項目）を今のページにしてキーを書く。項目が無い時はキーを変えない。TabStrip が選んだタブの項目が消えた時に次のタブを選ぶのと同じ向きである。(b) 最初のページにする
+    - **問い 63（端のキー）:** (a) 端でもキーを受けて動かない（WinUI の `FlipViewItem_Partial.cpp` 125〜236 行目は、端でも Handled にする）。(b) 端では受けずに祖先へ渡す（OverflowList の形）
+    - **問い 64（端のボタン）:** (a) 無効にして場所に残す（Fluent v9 の `react-carousel/library/src/components/CarouselButton/useCarouselButton.tsx` 114〜116 行目。決めた形の `FlipButtonLook.IsEnabled` も無効を前提にしている）。(b) WinUI のように畳む（`FlipView_Partial.cpp` 1220〜1300 行目）
+    - **問い 65（ボタンを見せる時）:** (a) マウスかペンが箱の上にある時と、キーボードでフォーカスが中に入った時。タッチでは見せない（WinUI の `FlipView_Partial.cpp` 752〜778 行目はタッチで隠し、1462〜1472 行目はキーボードのフォーカスで見せる）。WinUI の 3 秒で消える時計（`FlipView_Partial.h` 13 行目、`FlipView_Partial.cpp` 1834〜1928 行目）は入れない。消えるとボタンが a11y の木から消え、読み上げの利用者が届かなくなるからである。(b) どのフォーカスでも見せる。(c) WinUI の 3 秒の時計も入れる。ボタンは箱の中の向きの両端に、交差の向きの真ん中に置き（WinUI の `FlipView_themeresources.xaml` 300〜303 行目）、見せない時は `Visibility.Hidden` で場所を残す。名前と Tooltip は `previousPageTooltip`・`nextPageTooltip` である
+    - **問い 66（横の FlipView への縦のホイール）:** (a) WinUI のように、縦のホイールでもページをめくる（`FlipView_Partial.cpp` 651〜750 行目は `MouseWheelDelta` の向きだけを見て `MoveNext`・`MovePrevious` を呼び、FlipView の向きを見ない）。横のホイールの無いマウスでもめくれる。(b) 今の Core の規則のまま、横だけの箱には Shift か横のホイールだけが効く（Flutter の `Scrollable` も軸の量だけを使う、`widgets/scrollable.dart` の `_pointerSignalEventDelta`）。(a) に決まったので、PR #1493 で入れた。スナップする箱のうち横だけにスクロールする箱が、内部の `SnapPoints.WheelAcross` を立てると、横の量の無いホイールを横の量として受ける。次の境目へ動き、同じ向きの 200 ms の間は動かず、範囲の端では外の箱へ渡す（WinUI も端で動かなかったホイールを Handled にしない）。Shift を押した縦のホイールと同じ道である
+    - **問い 67（番号への移動が止める流す動き）:** (a) `ScrollToIndex` を通るすべての移動（アプリの呼び出し、`FocusIndex`、行を見せる `RevealRow`、回る一覧が待たせた移動のやり直し）で、その箱の流す動きとばねを止める（§3.4.1「スナップ」。Flutter の `jumpTo` は、どこから呼ばれても動いている動きを終える、`widgets/scroll_position_with_single_context.dart` 197〜206 行目）。(b) アプリの呼び出しだけで止める。(b) では FlipView のキーが `FocusIndex` を通るので、ばねの間のキーが引き戻される
+    - **問い 68（名前）:** 動作は `flipview::Previous`・`Next`・`First`・`Last`、キーの文脈は `FlipView` とする（§7 の表）
+    - 打って探す文字（`TextOf`）は、3 巡目の 15 の (c)（ListBox・表・FlipView では任意）のとおり options に置き、ListBox と同じ規則で探す。決めた形の API には書き落としていたので、ここで足した
 - **列で階層を見せる一覧（1 巡目の 19 で決定）:** ツリーと同じく子を返す関数と「子を持つか」の述語で受け、状態は選んだ道筋のキーの列（`Signal<IReadOnlyList<TKey>>`）である。列ごとに 1 つの `VirtualFor` を使い、列を横に並べ、新しい列が出たら横にスクロールして見せる。Left・Right で列を移る。a11y はツリー全体を Tree・TreeItem（Level 付き）にする。横にスクロールする箱は子を切り抜かず、左の外に出た列の項目も UIA に出る。外にあることは項目の「画面外」の状態で伝える（§4.4.1「列で階層を見せる一覧の箱も子を切り抜かない」、Issue #1434）。Qt の `QColumnView` の形である（比べた 4 つの本体には無い）。外が横、各列が縦の箱なので、斜めのホイールは軸ごとに渡す（2 巡目の 8）
   - **実装の 9 つ目が問うた 8 つ（問い 44〜51、Issue #1323）:** 2026-12-13 にオーナーがすべて推奨のとおりに決めた（[Issue #1323 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1323#issuecomment-7665942536)）。上流は Qt 6.8.0 の `src/widgets/itemviews/qcolumnview.cpp` と AccessKit v0.25.1 で読んだ
     - **列の間のキー（問い 44）:** Left は前の列の親へ動き、道筋の最後のキーを外す。Right は子を持つ節で次の列の最初の子へ動いて道筋に足し、子の無い節では何もしない。Qt の `moveCursor` は子の無い節の Right で次の兄弟へ動く（346〜355 行目）が、下矢印と同じことを別のキーに持たせるので退けた。列の中の上下・Home・End・PageUp・PageDown は動いて選び、道筋をその列までとその節にする
@@ -1842,7 +1857,7 @@ public sealed record CheckRowOptions
   6. 祖先を上に残すスクロール（`tree`、深さ 10）: 割り当て 0
   7. 表のスクロール（`table`、10 万行 × 100 列）: 縦と横のスクロールのフレームの段ごとの時間と割り当てを、列を仮想化した形と全部の列を作る形で並べる。作るセルが変わらないフレームは割り当て 0。横のスクロールのフレームに `layout` が走らないこと
   8. 列の幅のドラッグ（`table`、100 列）: 1 フレームの時間と割り当て 0。比率の列が残りを分け直す時も含める
-  9. FlipView のスナップ（`flipview`、1,000 ページ）: 離してから境目に止まるまでの動きのフレームの割り当て 0（PR #1420 の (e) でオーナーが決定: ページを作るフレームは、スナップしないスクロールと同じ `VirtualFor` の 1 ページ分だけを割り当てる）。場面は実装の 3 つ目（Core のスナップ）が、見える幅のページ 1,000 枚の横の `VirtualFor` に `ScrollSnap` を付けて作り、測った値は `docs/benchmarks/b4c-snap.md` にある。FlipView の実装の PR（10）は、この場面を FlipView に替えて測り直す
+  9. FlipView のスナップ（`flipview`、1,000 ページ）: 離してから境目に止まるまでの動きのフレームの割り当て 0（PR #1420 の (e) でオーナーが決定: ページを作るフレームは、スナップしないスクロールと同じ `VirtualFor` の 1 ページ分だけを割り当てる）。場面は実装の 3 つ目（Core のスナップ）が、見える幅のページ 1,000 枚の横の `VirtualFor` に `ScrollSnap` を付けて作り、測った値は `docs/benchmarks/b4c-snap.md` にある。FlipView の実装の PR（10）が、この場面を FlipView に替えて、キーの歩を足して測り直した（`docs/benchmarks/b4j-flipview.md`）
   10. 入れ子にした a11y の木（`a11y` を広げる。1 万節のツリー、深さ 10）: AccessKit がつながった時の、スクロールのフレームの a11y の段の時間と割り当て
   11. 1,000 行の Fluent の部品を作る費用（`theme-follow` を広げる）: Fluent の ListBox の行と設定の行を 1,000 個ずつ作る時間と割り当てと、生きている Scope
   12. NativeAOT の実行ファイルの増分: B4 の部品を使う sample の前後で比べ、ILC の map で内訳を出す
@@ -1889,7 +1904,7 @@ public sealed record CheckRowOptions
   7. Primitives: 表（列の定義、列の幅の 3 つの種類、見出しの行、ドラッグとキーボードでの幅の変更）。行 AX4 と 2 の後
   8. Primitives: 列のあるツリー。6 と 7 の後
   9. Primitives: 列で階層を見せる一覧。6 の後
-  10. Primitives: FlipView。3 の後
+  10. Primitives: FlipView。3 の後。PR #1493
   11. Primitives: PropertyGrid と設定の行。4 の後
   12. Primitives: GridView。行 P02e2 と 4 の後
   13. Theme.Fluent: 全部の部品の見た目と golden、Narrator での実機の確認

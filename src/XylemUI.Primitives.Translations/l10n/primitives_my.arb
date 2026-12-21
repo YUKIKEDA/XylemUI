@@ -109,5 +109,9 @@
   "searchFieldLabel": "ရှာဖွေရန်",
   "@searchFieldLabel": {"x-xylem-flutter": "material"},
   "noResultsFound": "ရလဒ်မတွေ့ပါ",
-  "@noResultsFound": {"x-xylem-flutter": "widgets"}
+  "@noResultsFound": {"x-xylem-flutter": "widgets"},
+  "previousPageTooltip": "ယခင်စာမျက်နှာ",
+  "@previousPageTooltip": {"x-xylem-flutter": "material"},
+  "nextPageTooltip": "နောက်စာမျက်နှာ",
+  "@nextPageTooltip": {"x-xylem-flutter": "material"}
 }

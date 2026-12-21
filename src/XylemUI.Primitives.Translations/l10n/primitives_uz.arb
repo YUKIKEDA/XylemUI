@@ -109,5 +109,9 @@
   "searchFieldLabel": "Qidirish",
   "@searchFieldLabel": {"x-xylem-flutter": "material"},
   "noResultsFound": "Hech narsa topilmadi",
-  "@noResultsFound": {"x-xylem-flutter": "widgets"}
+  "@noResultsFound": {"x-xylem-flutter": "widgets"},
+  "previousPageTooltip": "Avvalgi sahifa",
+  "@previousPageTooltip": {"x-xylem-flutter": "material"},
+  "nextPageTooltip": "Keyingi sahifa",
+  "@nextPageTooltip": {"x-xylem-flutter": "material"}
 }

@@ -109,5 +109,9 @@
   "searchFieldLabel": "Haku",
   "@searchFieldLabel": {"x-xylem-flutter": "material"},
   "noResultsFound": "Ei tuloksia",
-  "@noResultsFound": {"x-xylem-flutter": "widgets"}
+  "@noResultsFound": {"x-xylem-flutter": "widgets"},
+  "previousPageTooltip": "Edellinen sivu",
+  "@previousPageTooltip": {"x-xylem-flutter": "material"},
+  "nextPageTooltip": "Seuraava sivu",
+  "@nextPageTooltip": {"x-xylem-flutter": "material"}
 }

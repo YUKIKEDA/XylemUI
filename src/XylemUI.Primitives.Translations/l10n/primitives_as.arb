@@ -109,5 +109,9 @@
   "searchFieldLabel": "সন্ধান কৰক",
   "@searchFieldLabel": {"x-xylem-flutter": "material"},
   "noResultsFound": "কোনো ফলাফল পোৱা নগ’ল",
-  "@noResultsFound": {"x-xylem-flutter": "widgets"}
+  "@noResultsFound": {"x-xylem-flutter": "widgets"},
+  "previousPageTooltip": "পূৰ্বৱৰ্তী পৃষ্ঠা",
+  "@previousPageTooltip": {"x-xylem-flutter": "material"},
+  "nextPageTooltip": "পৰৱৰ্তী পৃষ্ঠা",
+  "@nextPageTooltip": {"x-xylem-flutter": "material"}
 }

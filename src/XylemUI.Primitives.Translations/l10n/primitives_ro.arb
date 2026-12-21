@@ -109,5 +109,9 @@
   "searchFieldLabel": "Căutați",
   "@searchFieldLabel": {"x-xylem-flutter": "material"},
   "noResultsFound": "Niciun rezultat",
-  "@noResultsFound": {"x-xylem-flutter": "widgets"}
+  "@noResultsFound": {"x-xylem-flutter": "widgets"},
+  "previousPageTooltip": "Pagina anterioară",
+  "@previousPageTooltip": {"x-xylem-flutter": "material"},
+  "nextPageTooltip": "Pagina următoare",
+  "@nextPageTooltip": {"x-xylem-flutter": "material"}
 }

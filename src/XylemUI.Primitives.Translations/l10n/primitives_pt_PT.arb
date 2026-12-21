@@ -25,5 +25,7 @@
   "searchFieldLabel": "Pesquisar",
   "@searchFieldLabel": {"x-xylem-flutter": "material"},
   "noResultsFound": "Não foram encontrados resultados",
-  "@noResultsFound": {"x-xylem-flutter": "widgets"}
+  "@noResultsFound": {"x-xylem-flutter": "widgets"},
+  "nextPageTooltip": "Página seguinte",
+  "@nextPageTooltip": {"x-xylem-flutter": "material"}
 }

@@ -109,5 +109,9 @@
   "searchFieldLabel": "Tìm kiếm",
   "@searchFieldLabel": {"x-xylem-flutter": "material"},
   "noResultsFound": "Không tìm thấy kết quả",
-  "@noResultsFound": {"x-xylem-flutter": "widgets"}
+  "@noResultsFound": {"x-xylem-flutter": "widgets"},
+  "previousPageTooltip": "Trang trước",
+  "@previousPageTooltip": {"x-xylem-flutter": "material"},
+  "nextPageTooltip": "Trang tiếp theo",
+  "@nextPageTooltip": {"x-xylem-flutter": "material"}
 }

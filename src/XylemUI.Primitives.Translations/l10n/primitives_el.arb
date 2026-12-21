@@ -109,5 +109,9 @@
   "searchFieldLabel": "Αναζήτηση",
   "@searchFieldLabel": {"x-xylem-flutter": "material"},
   "noResultsFound": "Δεν βρέθηκαν αποτελέσματα",
-  "@noResultsFound": {"x-xylem-flutter": "widgets"}
+  "@noResultsFound": {"x-xylem-flutter": "widgets"},
+  "previousPageTooltip": "Προηγούμενη σελίδα",
+  "@previousPageTooltip": {"x-xylem-flutter": "material"},
+  "nextPageTooltip": "Επόμενη σελίδα",
+  "@nextPageTooltip": {"x-xylem-flutter": "material"}
 }

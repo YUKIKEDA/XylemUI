@@ -109,5 +109,9 @@
   "searchFieldLabel": "Търсене",
   "@searchFieldLabel": {"x-xylem-flutter": "material"},
   "noResultsFound": "Няма намерени резултати",
-  "@noResultsFound": {"x-xylem-flutter": "widgets"}
+  "@noResultsFound": {"x-xylem-flutter": "widgets"},
+  "previousPageTooltip": "Предишната страница",
+  "@previousPageTooltip": {"x-xylem-flutter": "material"},
+  "nextPageTooltip": "Следващата страница",
+  "@nextPageTooltip": {"x-xylem-flutter": "material"}
 }

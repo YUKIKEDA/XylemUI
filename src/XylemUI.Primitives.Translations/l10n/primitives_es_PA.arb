@@ -23,5 +23,7 @@
   "invalidDateRangeLabel": "El rango no es válido.",
   "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
   "noResultsFound": "No se encontraron resultados",
-  "@noResultsFound": {"x-xylem-flutter": "widgets"}
+  "@noResultsFound": {"x-xylem-flutter": "widgets"},
+  "nextPageTooltip": "Próxima página",
+  "@nextPageTooltip": {"x-xylem-flutter": "material"}
 }

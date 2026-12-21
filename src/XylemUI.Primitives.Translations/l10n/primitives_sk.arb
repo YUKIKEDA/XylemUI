@@ -109,5 +109,9 @@
   "searchFieldLabel": "Hľadať",
   "@searchFieldLabel": {"x-xylem-flutter": "material"},
   "noResultsFound": "Nenašli sa žiadne výsledky",
-  "@noResultsFound": {"x-xylem-flutter": "widgets"}
+  "@noResultsFound": {"x-xylem-flutter": "widgets"},
+  "previousPageTooltip": "Predchádzajúca stránka",
+  "@previousPageTooltip": {"x-xylem-flutter": "material"},
+  "nextPageTooltip": "Ďalšia strana",
+  "@nextPageTooltip": {"x-xylem-flutter": "material"}
 }

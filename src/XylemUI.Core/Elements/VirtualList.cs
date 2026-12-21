@@ -59,6 +59,13 @@ public sealed record VirtualOptions
     internal int ViewportRows { get; init; }
 
     /// <summary>
+    /// Gets or initializes a value indicating whether every row takes the box's content box's length along the axis, as a page of
+    /// a FlipView does (design §13.1, "FlipView"): the rows follow the box's length when it changes, are not measured, and until a
+    /// layout gave the length the list makes the anchor's row alone. It takes the place of <see cref="FixedExtent"/>.
+    /// </summary>
+    internal bool FillsViewport { get; init; }
+
+    /// <summary>
     /// Gets the function that gives the index of the item whose row the list makes and keeps even outside its range, -1 for none
     /// (design §13.1, "列をまたぐ a11y の入れ子", question 46): the row is neither laid out nor drawn there, and the accessibility tree
     /// holds it as it holds the rows in the range, so that the nodes it owns (<see cref="ElementExtensions.AccessibleOwner"/>) have

@@ -109,5 +109,9 @@
   "searchFieldLabel": "Пошук",
   "@searchFieldLabel": {"x-xylem-flutter": "material"},
   "noResultsFound": "Вынікі не знойдзены",
-  "@noResultsFound": {"x-xylem-flutter": "widgets"}
+  "@noResultsFound": {"x-xylem-flutter": "widgets"},
+  "previousPageTooltip": "Папярэдняя старонка",
+  "@previousPageTooltip": {"x-xylem-flutter": "material"},
+  "nextPageTooltip": "Наступная старонка",
+  "@nextPageTooltip": {"x-xylem-flutter": "material"}
 }

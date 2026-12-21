@@ -109,5 +109,9 @@
   "searchFieldLabel": "Хайх",
   "@searchFieldLabel": {"x-xylem-flutter": "material"},
   "noResultsFound": "Илэрц олдсонгүй",
-  "@noResultsFound": {"x-xylem-flutter": "widgets"}
+  "@noResultsFound": {"x-xylem-flutter": "widgets"},
+  "previousPageTooltip": "Өмнөх хуудас",
+  "@previousPageTooltip": {"x-xylem-flutter": "material"},
+  "nextPageTooltip": "Дараах хуудас",
+  "@nextPageTooltip": {"x-xylem-flutter": "material"}
 }

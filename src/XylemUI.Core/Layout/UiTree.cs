@@ -992,6 +992,22 @@ internal sealed partial class UiTree
     }
 
     /// <summary>
+    /// Makes a vertical wheel move a snapping container that scrolls only across (<see cref="SnapPoints.WheelAcross"/>).
+    /// </summary>
+    /// <param name="node">The container, given a snap by <see cref="SetScrollSnap"/>.</param>
+    /// <exception cref="InvalidOperationException">The container has no snap.</exception>
+    internal void SetSnapWheelAcross(NodeHandle node)
+    {
+        UiThread.VerifyAccess();
+        if (!_snaps.TryGetValue(node, out SnapPoints? snap))
+        {
+            throw new InvalidOperationException("The container has no snap.");
+        }
+
+        snap.WheelAcross = true;
+    }
+
+    /// <summary>
     /// Returns the snap of a scroll container, or <see langword="null"/> for one that does not snap.
     /// </summary>
     /// <param name="node">The container.</param>

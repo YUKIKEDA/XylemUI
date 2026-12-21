@@ -109,5 +109,9 @@
   "searchFieldLabel": "Maghanap",
   "@searchFieldLabel": {"x-xylem-flutter": "material"},
   "noResultsFound": "Walang nakitang resulta",
-  "@noResultsFound": {"x-xylem-flutter": "widgets"}
+  "@noResultsFound": {"x-xylem-flutter": "widgets"},
+  "previousPageTooltip": "Nakaraang page",
+  "@previousPageTooltip": {"x-xylem-flutter": "material"},
+  "nextPageTooltip": "Susunod na page",
+  "@nextPageTooltip": {"x-xylem-flutter": "material"}
 }

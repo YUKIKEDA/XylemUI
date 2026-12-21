@@ -109,5 +109,9 @@
   "searchFieldLabel": "تلاش",
   "@searchFieldLabel": {"x-xylem-flutter": "material"},
   "noResultsFound": "کوئی نتائج نہیں ملے",
-  "@noResultsFound": {"x-xylem-flutter": "widgets"}
+  "@noResultsFound": {"x-xylem-flutter": "widgets"},
+  "previousPageTooltip": "گزشتہ صفحہ",
+  "@previousPageTooltip": {"x-xylem-flutter": "material"},
+  "nextPageTooltip": "اگلا صفحہ",
+  "@nextPageTooltip": {"x-xylem-flutter": "material"}
 }

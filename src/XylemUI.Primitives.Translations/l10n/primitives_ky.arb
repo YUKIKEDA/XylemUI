@@ -109,5 +109,9 @@
   "searchFieldLabel": "Издөө",
   "@searchFieldLabel": {"x-xylem-flutter": "material"},
   "noResultsFound": "Эч нерсе табылган жок",
-  "@noResultsFound": {"x-xylem-flutter": "widgets"}
+  "@noResultsFound": {"x-xylem-flutter": "widgets"},
+  "previousPageTooltip": "Мурунку бет",
+  "@previousPageTooltip": {"x-xylem-flutter": "material"},
+  "nextPageTooltip": "Кийинки бет",
+  "@nextPageTooltip": {"x-xylem-flutter": "material"}
 }

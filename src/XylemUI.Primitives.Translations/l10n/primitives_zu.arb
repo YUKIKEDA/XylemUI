@@ -109,5 +109,9 @@
   "searchFieldLabel": "Sesha",
   "@searchFieldLabel": {"x-xylem-flutter": "material"},
   "noResultsFound": "Ayikho imiphumela etholakele",
-  "@noResultsFound": {"x-xylem-flutter": "widgets"}
+  "@noResultsFound": {"x-xylem-flutter": "widgets"},
+  "previousPageTooltip": "Ikhasi elidlule",
+  "@previousPageTooltip": {"x-xylem-flutter": "material"},
+  "nextPageTooltip": "Ikhasi elilandelayo",
+  "@nextPageTooltip": {"x-xylem-flutter": "material"}
 }

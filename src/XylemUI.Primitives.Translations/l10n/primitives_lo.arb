@@ -109,5 +109,9 @@
   "searchFieldLabel": "ຊອກຫາ",
   "@searchFieldLabel": {"x-xylem-flutter": "material"},
   "noResultsFound": "ບໍ່ພົບຜົນການຊອກຫາ",
-  "@noResultsFound": {"x-xylem-flutter": "widgets"}
+  "@noResultsFound": {"x-xylem-flutter": "widgets"},
+  "previousPageTooltip": "ໜ້າກ່ອນໜ້າ",
+  "@previousPageTooltip": {"x-xylem-flutter": "material"},
+  "nextPageTooltip": "ໜ້າຕໍ່ໄປ",
+  "@nextPageTooltip": {"x-xylem-flutter": "material"}
 }

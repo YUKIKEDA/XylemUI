@@ -76,6 +76,10 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
     private double _measuredTotal;
     private int _measuredRows;
     private float _gap;
+
+    // The content box's length along the axis the last layout that knew it gave, the rows' length in a list whose rows fill the
+    // viewport (VirtualOptions.FillsViewport); NaN before one has.
+    private float _fill = float.NaN;
     private float _paddingStart;
     private float _paddingEnd;
 
@@ -140,7 +144,7 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
     }
 
     /// <inheritdoc/>
-    public float? FixedExtent => _options.FixedExtent;
+    public float? FixedExtent => Extent;
 
     /// <inheritdoc/>
     public bool Horizontal => _horizontal;
@@ -148,8 +152,14 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
     // The length a row not measured yet takes: the option's, the mean of the rows measured, or 0 when neither is known yet.
     private float Estimate => _options.EstimatedExtent ?? (MeasuredRows > 0 ? (float)(MeasuredTotal / MeasuredRows) : 0);
 
-    // Whether a position can be found for an index other than the anchor's: a length is known for the rows not measured.
-    private bool EstimateKnown => _options.FixedExtent is not null || _options.EstimatedExtent is not null || MeasuredRows > 0;
+    // The length every row takes, when they all take one: the option's, or in a list whose rows fill the viewport the content box's
+    // length, 1 until a layout gave it, so that a move by index keeps its index (the next layout places the anchor again).
+    private float? Extent => _options.FillsViewport ? (_fill > 0 ? _fill : 1) : _options.FixedExtent;
+
+    // Whether a position can be found for an index other than the anchor's: a length is known for the rows not measured. A list whose
+    // rows fill the viewport knows it once a layout gave the content box's length; before, it makes the anchor's row alone.
+    private bool EstimateKnown =>
+        _options.FillsViewport ? _fill > 0 : _options.FixedExtent is not null || _options.EstimatedExtent is not null || MeasuredRows > 0;
 
     // The sum of the measured lengths, and the number of measured rows.
     private double MeasuredTotal => _list is null ? _measuredTotal : _spliceLengths.MeasuredLength;
@@ -353,7 +363,7 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
     /// <inheritdoc/>
     public void Measured(int index, float extent)
     {
-        if (_options.FixedExtent is not null || (uint)index >= (uint)_count)
+        if (Extent is not null || (uint)index >= (uint)_count)
         {
             return;
         }
@@ -390,17 +400,21 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
     }
 
     /// <inheritdoc/>
-    public void BeginLayout(float gap, float start, float end)
+    public void BeginLayout(float gap, float start, float end, float content)
     {
         _gap = gap;
         _paddingStart = start;
         _paddingEnd = end;
+        if (_options.FillsViewport && float.IsFinite(content) && content > 0)
+        {
+            _fill = content;
+        }
     }
 
     /// <inheritdoc/>
     public float PositionOf(int index)
     {
-        if (_options.FixedExtent is { } fixedExtent)
+        if (Extent is { } fixedExtent)
         {
             return index * (fixedExtent + _gap);
         }
@@ -632,6 +646,7 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
             throw new ArgumentOutOfRangeException(nameof(index), index, "The index is an index of the list's items.");
         }
 
+        _state.Scroll.NoteIndexMove();
         SyncAnchor();
         bool measured = _rows.TryGetValue(KeyAt(index), out Row? row) && row.Live;
         PlaceIndex(index, align);
@@ -903,7 +918,7 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
         ListSignal<T, TKey> list = _list!;
 
         // The measured lengths of the rows removed, kept by key until the batch ends (question 17).
-        if (_options.FixedExtent is null && _spliceLengths.MeasuredRows > 0)
+        if (Extent is null && _spliceLengths.MeasuredRows > 0)
         {
             LengthTree.Reader lengths = _spliceLengths.From(start);
             ListSignal<T, TKey>.Reader keys = list.From(start);
@@ -1144,7 +1159,7 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
             return 0;
         }
 
-        if (_options.FixedExtent is { } fixedExtent)
+        if (Extent is { } fixedExtent)
         {
             return Math.Clamp((int)(position / (fixedExtent + _gap)), 0, _count - 1);
         }
@@ -1209,7 +1224,7 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
     /// <inheritdoc/>
     public float LengthOf(int index)
     {
-        if (_options.FixedExtent is { } fixedExtent)
+        if (Extent is { } fixedExtent)
         {
             return fixedExtent;
         }
@@ -1448,7 +1463,7 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
         Array.Clear(_countTree, 0, _count + 1);
         _measuredTotal = 0;
         _measuredRows = 0;
-        if (_options.FixedExtent is not null)
+        if (Extent is not null)
         {
             return;
         }
