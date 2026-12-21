@@ -107,10 +107,11 @@ internal sealed class InputDress
     }
 
     /// <summary>
-    /// Gets a value indicating whether the text of a field of one line is spacingHorizontalM from its frame after it, as B's text is
-    /// from its dismiss while it has the focus (B lines 43 to 46 and 73 to 77, design §13.1, question 65); else the field's gap.
+    /// Gets a value indicating whether a field of one line, with a frame before and after its text, takes B's room instead of I's: the
+    /// root's padding, the text spacingHorizontalSNudge after the search icon and spacingHorizontalM before the dismiss (design
+    /// §13.1, question 65).
     /// </summary>
-    public bool DismissGap { get; init; }
+    public bool SearchBox { get; init; }
 
     private bool Underline => _appearance == InputAppearance.Underline;
 
@@ -345,10 +346,25 @@ internal sealed class InputDress
                     InputSize.Large => (s.SpacingHorizontalM, s.SpacingHorizontalSNudge),
                     _ => (s.SpacingHorizontalMNudge, s.SpacingHorizontalXXS),
                 };
-                frame = new EdgeRoom(_leading ? box : 0, 0, _trailing ? box : 0, 0);
                 gap = room == InputSize.Large ? s.SpacingHorizontalSNudge : s.SpacingHorizontalXXS;
-                float after = _trailing && DismissGap ? s.SpacingHorizontalM - gap : beside;
-                input = new EdgeRoom(_leading ? beside : box + beside, 0, _trailing ? after : box + beside, 0);
+                if (SearchBox)
+                {
+                    // B: the root spacingHorizontalSNudge, S, or MNudge from the border on both sides (lines 20 to 41); the text
+                    // spacingHorizontalSNudge after the search icon (lines 43 to 46), and spacingHorizontalM before the dismiss while
+                    // the field has the focus (lines 56 to 58 and 73 to 77).
+                    float root = room switch
+                    {
+                        InputSize.Small => s.SpacingHorizontalSNudge,
+                        InputSize.Large => s.SpacingHorizontalMNudge,
+                        _ => s.SpacingHorizontalS,
+                    };
+                    frame = new EdgeRoom(root, 0, root, 0);
+                    input = new EdgeRoom(s.SpacingHorizontalSNudge - gap, 0, s.SpacingHorizontalM - gap, 0);
+                    break;
+                }
+
+                frame = new EdgeRoom(_leading ? box : 0, 0, _trailing ? box : 0, 0);
+                input = new EdgeRoom(_leading ? beside : box + beside, 0, _trailing ? beside : box + beside, 0);
                 break;
         }
 
@@ -371,7 +387,8 @@ internal sealed class InputDress
 
         if (!_laid || _laidGap != gap)
         {
-            _ = _frame.Gap(gap);
+            // P puts spacingHorizontalXXS between the chips' group and the text, and nothing between the lines they wrap to (line 30).
+            _ = _shape == Shape.Tags ? ThemeLayout.ColumnGap(_frame, gap) : _frame.Gap(gap);
         }
 
         if (!_laid || _laidFrame != frame)

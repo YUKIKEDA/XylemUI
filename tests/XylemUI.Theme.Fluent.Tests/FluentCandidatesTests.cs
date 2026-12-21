@@ -39,11 +39,11 @@ public sealed class FluentCandidatesTests
     /// - A wrapped app, light, of a small, a medium, and a large search field, 600 wide.
     ///
     /// Steps:
-    /// - Read each box's width and its icon's width; focus the medium field and type "a"; read the dismiss's width and color, the
+    /// - Read each box's width, its icon's width, and its icon's start in the box; focus the medium field and type "a"; read the dismiss's width and color, the
     ///   box's color, and the room from the end of the text's content to the dismiss; click the dismiss and read the text.
     ///
     /// Expected:
-    /// - 468 each; icons of 16, 20, and 24; the dismiss 20 in colorNeutralForeground3, the box colorNeutralForeground3; 12; the
+    /// - 468 each; icons of 16, 20, and 24, at 7, 9, and 11 (the border of 1 and B's room of 6, 8, and 10); the dismiss 20 in colorNeutralForeground3, the box colorNeutralForeground3; 12 and 6; the
     ///   text "".
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
@@ -65,6 +65,7 @@ public sealed class FluentCandidatesTests
         _ = app.PumpAndSettle();
         float[] widths = [.. fields.Select(f => app.Tree.GetRect(f.Node).Width)];
         float[] icons = [.. fields.Select(f => app.Tree.GetRect(First(app, f.Node)).Width)];
+        float[] starts = [.. fields.Select(f => app.Tree.GetRect(First(app, f.Node)).X)];
 
         Element input = app.FindByRole(SemanticsRole.SearchBox)[1];
         _ = app.Focus(input);
@@ -74,13 +75,15 @@ public sealed class FluentCandidatesTests
         (float, Color?, Color?) shown = (app.Tree.GetRect(dismiss).Width, VisualOf(app, dismiss).Foreground, Visual(app, fields[1]).Foreground);
         Rect content = app.Tree.GetRect(input.Node);
         float room = app.Tree.GetRect(dismiss).X - (content.X + content.Width - PaddingOf(app, input.Node).Right);
+        float afterIcon = content.X + PaddingOf(app, input.Node).Left - (starts[1] + icons[1]);
         app.Pointer.Click(new Element(app.Tree, dismiss));
         _ = app.PumpAndSettle();
 
         Assert.Equal([468f, 468f, 468f], widths);
         Assert.Equal([16f, 20f, 24f], icons);
+        Assert.Equal([7f, 9f, 11f], starts);
         Assert.Equal((20f, (Color?)c.ColorNeutralForeground3, (Color?)c.ColorNeutralForeground3), shown);
-        Assert.Equal(12f, room);
+        Assert.Equal((12f, 6f), (room, afterIcon));
         Assert.Equal(string.Empty, text.Peek());
     }
 
@@ -331,7 +334,9 @@ public sealed class FluentCandidatesTests
     }
 
     /// <summary>
-    /// A token field is Fluent's tag picker: at least 32 or 40 high with room of 12 at both ends; its chips are filled tags of 20 or
+    /// A token field is Fluent's tag picker: 34 or 42 high (a least height of 32 or 40 with its border, which the input's room of 6 or
+    /// 10 and the border make 34 or 42, as Fluent's), with room of 12 at both ends, the chips' group 2 from the text across and none
+    /// down; its chips are filled tags of 20 or
     /// 24, 4 or 6 apart, with room of 6 or 8 above and below the row, the dismiss of 12 or 16, colorCompoundBrandForeground1Hover
     /// under the pointer, and the ring of the focus; in a filled-darker box, outline tags. A chip the app makes takes the dressed
     /// dismiss.
@@ -342,11 +347,11 @@ public sealed class FluentCandidatesTests
     ///   a medium one holding "apple" whose chip the app makes as a box keyed "chip" around the dismiss.
     ///
     /// Steps:
-    /// - Read each box's height and padding, the chips' heights, backgrounds, borders, and focus rings, the rows' padding and gap,
+    /// - Read each box's height, padding, and gaps across and down, the chips' heights, backgrounds, borders, and focus rings, the rows' padding and gap,
     ///   the dismisses' widths and hover colors, and the app's chip's dismiss.
     ///
     /// Expected:
-    /// - 32 and 40, 12 at both ends; 20 and 24; colorNeutralBackground3 with colorTransparentStroke, and colorSubtleBackground with
+    /// - 34 and 42, 12 at both ends, 2 across and 0 down; 20 and 24; colorNeutralBackground3 with colorTransparentStroke, and colorSubtleBackground with
     ///   colorNeutralStroke1; the ring of 2; 6 and 4, 8 and 6; 12 + 2 + 5 and 16 + 2 + 5, colorCompoundBrandForeground1Hover; the
     ///   app's chip holds a dressed dismiss.
     /// </remarks>
@@ -396,6 +401,7 @@ public sealed class FluentCandidatesTests
 
         Assert.Equal([34f, 42f], fields.Take(2).Select(f => app.Tree.GetRect(f.Node).Height));
         Assert.All(fields.Take(2), f => Assert.Equal((12f, 12f), (PaddingOf(app, f.Node).Left, PaddingOf(app, f.Node).Right)));
+        Assert.All(fields.Take(2), f => Assert.Equal((2f, 0f), GapsOf(app, f.Node)));
         Assert.Equal((20f, 24f), (app.Tree.GetRect(medium).Height, app.Tree.GetRect(large).Height));
         Assert.Equal(
             ((Paint?)c.ColorNeutralBackground3, (Paint?)c.ColorTransparentStroke),
@@ -757,6 +763,12 @@ public sealed class FluentCandidatesTests
     }
 
     private static Edges PaddingOf(HeadlessApp app, NodeHandle node) => EdgeInsets.ResolveOrZero(app.Tree.Nodes.GetRef(node).Layout.Style.Padding, 0);
+
+    private static (float Across, float Down) GapsOf(HeadlessApp app, NodeHandle node)
+    {
+        FlexProps props = ((LayoutAlgorithm.Flex)app.Tree.Nodes.GetRef(node).Layout.Style.Algorithm).Props;
+        return (props.ColumnGap.ResolveOrZero(0), props.RowGap.ResolveOrZero(0));
+    }
 
     private static NodeHandle First(HeadlessApp app, NodeHandle node) => app.Tree.Nodes.GetRef(node).FirstChild;
 

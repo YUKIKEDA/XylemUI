@@ -17,7 +17,7 @@ public static partial class Fluent
     /// the box of <see cref="TextField(Signal{string}, TextFieldOptions?, InputAppearance, InputSize?)"/>, at most 468 wide, with
     /// <see cref="FluentIcons.Search20Regular"/> before the text and a button that clears it after, an icon with no background,
     /// both in <see cref="FluentColors.ColorNeutralForeground3"/>, of 16, 20, or 24 for the small, medium, and large sizes. The
-    /// button clears with <see cref="FluentIcons.Dismiss20Regular"/>, 12 from the text.
+    /// button clears with <see cref="FluentIcons.Dismiss20Regular"/>. The icons are 6, 8, or 10 from the border, the text 6 after the search icon and 12 before the dismiss.
     /// </summary>
     /// <param name="text">The text, written both ways.</param>
     /// <param name="options">The placeholder, the submit, the text being composed, and the button's look; the defaults when
@@ -52,12 +52,12 @@ public static partial class Fluent
             invalid: null
         )
         {
-            DismissGap = true,
+            SearchBox = true,
         };
         Func<Element, Element>? app = options.ClearButton;
 
         // The search icon and the dismiss of B lines 86 to 110, and SearchRegular and DismissRegular of useSearchBox.tsx lines 36 to
-        // 42; the dismiss spacingHorizontalM from the text (B lines 43 to 46 and 73 to 77); the box at most 468 wide (B lines 20 to
+        // 42; the room of B (InputDress.SearchBox); the box at most 468 wide (B lines 20 to
         // 41).
         Element field = Primitive.SearchField(
             text,
@@ -445,8 +445,9 @@ public static partial class Fluent
             }
         };
 
-    // The row of a token field's chips (useTagPickerGroupStyles.styles.ts lines 24 to 35): spacingVerticalSNudge above and below and
-    // spacingHorizontalXS between the chips, or spacingVerticalS and spacingHorizontalSNudge when large.
+    // The row of a token field's chips, the tag picker's group (useTagPickerGroupStyles.styles.ts lines 24 to 35): spacingVerticalSNudge
+    // above and below and a gap of spacingHorizontalXS between the chips across and down, or spacingVerticalS and
+    // spacingHorizontalSNudge when large.
     private static void TokenChips(IReadOnlySignal<FluentTheme> theme, Element row, bool large) =>
         _ = Effect.Create(() =>
         {
