@@ -207,8 +207,8 @@ public sealed class CommandBarFlyoutTests
     ///   focus. Collapse it; read the same. Close it with Esc, open it again; read the same.
     ///
     /// Expected:
-    /// - Opened: of Transient, no scope, one. After "More": not of Transient, a scope, none, the editor focused. After the second
-    ///   click: the same. The next opening: of Transient, no scope, one.
+    /// - Opened: of Transient, no scope, one. After Expand: not of Transient, a scope, none, the editor focused. After Collapse: the
+    ///   same. The next opening: of Transient, no scope, one.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -260,6 +260,61 @@ public sealed class CommandBarFlyoutTests
 
         Assert.Equal((false, true, "de|s"), shown);
         Assert.Equal(["b", "c", "More", "d", "e", "s"], seen);
+    }
+
+    /// <summary>
+    /// A primary item that the bar hid and the list shows closes the flyout when chosen there, as the list's other items do (PR
+    /// #1497's question, the owner's decision; WinUI closes on the secondary items alone, CommandBarFlyout.cpp lines 398 to 422).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Buttons "a" to "c", the button "d" whose callback reads whether the flyout is open, and the toggle "e"; secondary button "s";
+    ///   standard, the surface at most 150 wide, so the bar hides "d" and "e".
+    ///
+    /// Steps:
+    /// - Open it; click the list's "d"; settle; read what the callback read and the count of popups. Open it again; focus the list's
+    ///   "e"; press Enter; settle; read the toggle's value and the count of popups.
+    ///
+    /// Expected:
+    /// - The callback ran once with the flyout closed; no popup. The toggle on; no popup.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Overflow_AMovedPrimaryItemChosenInTheList_ClosesTheFlyout()
+    {
+        int runs = 0;
+        bool? openWhenRun = null;
+        var on = Signal.Create(false);
+        Scene? holder = null;
+        CommandBarItem[] primary =
+        [
+            Button("a"),
+            Button("b"),
+            Button("c"),
+            new CommandBarButton(
+                () => "d",
+                () =>
+                {
+                    runs++;
+                    openWhenRun = holder!.IsOpen;
+                }
+            ),
+            new CommandBarToggle(on, () => "e"),
+        ];
+        await using Scene scene = await Scene.StartAsync(primary, [Button("s")], maxWidth: 150);
+        holder = scene;
+        scene.Open();
+        scene.App.Pointer.Click(scene.ListNode("d"));
+        _ = scene.App.PumpAndSettle();
+        (int, bool?, int) chosen = (runs, openWhenRun, scene.App.Popups.Count);
+
+        scene.Open();
+        _ = scene.App.Focus(scene.ListNode("e"));
+        _ = scene.App.Keyboard.Press(Key.Enter);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal((1, (bool?)false, 0), chosen);
+        Assert.Equal((true, 0), (on.Get(), scene.App.Popups.Count));
     }
 
     /// <summary>
@@ -666,6 +721,7 @@ public sealed class CommandBarFlyoutTests
     {
         private readonly Dictionary<NodeHandle, string> _names = [];
         private readonly Dictionary<string, NodeHandle> _nodes = [];
+        private readonly Dictionary<string, NodeHandle> _listNodes = [];
         private readonly List<NodeHandle> _listEntries = [];
         private readonly Signal<bool> _open = Signal.Create(false);
         private IReadOnlyList<CommandBarItem> _primary = [];
@@ -710,6 +766,9 @@ public sealed class CommandBarFlyoutTests
 
         // The node of the last opening with the name.
         public Element Node(string name) => new(App.Tree, _nodes[name]);
+
+        // The list's entry of the last opening with the name: a primary item's entry too.
+        public Element ListNode(string name) => new(App.Tree, _listNodes[name]);
 
         public bool IsOpen => _open.Peek();
 
@@ -777,6 +836,11 @@ public sealed class CommandBarFlyoutTests
         {
             string name = Label(item);
             _names[node.Node] = name;
+            if (inList)
+            {
+                _listNodes[name] = node.Node;
+            }
+
             if (!inList || !_primary.Contains(item))
             {
                 _nodes[name] = node.Node;
