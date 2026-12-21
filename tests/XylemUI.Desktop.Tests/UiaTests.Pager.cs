@@ -21,7 +21,7 @@ public sealed unsafe partial class UiaTests
     /// <summary>
     /// A real UIA client reads a pips pager as a list of pips, each a list item with UIA's SelectionItem at its place in the set, the
     /// selected one selected; SelectionItem's Select on a pip selects its page (design §13.1, "PipsPager", the table of roles; WinUI's
-    /// PipsPager.cpp lines 357 to 365, which give each pip its place).
+    /// PipsPager.cpp lines 348 to 357, which give each pip its place).
     /// </summary>
     /// <remarks>
     /// Preconditions:

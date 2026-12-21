@@ -211,7 +211,7 @@ public sealed class PipsPagerTests
     /// <summary>
     /// The buttons go to the page before and after; at an end they are disabled and keep their place with no opacity, unless Wrap
     /// goes round, when they go to the other end; with one page Wrap does not go round (design §13.1, Q15; WinUI's
-    /// OnPreviousButtonClicked and OnNextButtonClicked, PipsPager.cpp lines 521 to 563, and UpdateIndividualNavigationButtonVisualState,
+    /// OnPreviousButtonClicked and OnNextButtonClicked, PipsPager.cpp lines 522 to 565, and UpdateIndividualNavigationButtonVisualState,
     /// lines 192 to 220).
     /// </summary>
     /// <remarks>
@@ -324,7 +324,7 @@ public sealed class PipsPagerTests
 
     /// <summary>
     /// A selected page past the last goes back to the last, and one below 0 to 0; a number of pages below 0 counts as 0; the pips
-    /// are found by their pages, so a pip that stays keeps its node (WinUI's PipsPager.cpp lines 399 to 430; Avalonia's
+    /// are found by their pages, so a pip that stays keeps its node (WinUI's PipsPager.cpp lines 400 to 430; Avalonia's
     /// OnNumberOfPagesChanged, PipsPager.cs lines 361 to 368).
     /// </summary>
     /// <remarks>

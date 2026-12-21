@@ -223,7 +223,7 @@ public sealed class PagerControlTests
 
     /// <summary>
     /// A selected page past the last goes back to the last, and one below 0 to 0; while the number of pages is not known, no page is
-    /// past the last (WinUI's PagerControl.cpp lines 280 to 302).
+    /// past the last (WinUI's PagerControl.cpp lines 281 to 288 and 313 to 325).
     /// </summary>
     /// <remarks>
     /// Preconditions:

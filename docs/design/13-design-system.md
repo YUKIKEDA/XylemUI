@@ -2133,22 +2133,24 @@ public sealed record TabOverviewOptions<T>
 - 役は List で、番号の列のボタンは ListItem と SelectionItem にする（Q16 の答え。PipsPager と同じ）。WinUI は Menu と Selection（`PagerControlAutomationPeer.cpp` 21・51 行目）である
 - 「Page [欄] of N」は、1 つの文「Page {page} of {count}」を自前の鍵に置き、差し込みの位置で分けて、その間に NumberBox か Select を置く（Q24）。WinUI のように「Page」と「of」の 2 つの鍵に分けると（`PagerControl/Strings/en-us/Resources.resw` 133・137・145 行目）、語順の違う言語で正しい語順を作れない。WinUI の日本語の訳は「of」を「/」にしている（`ja-JP/Resources.resw` 145 行目）。行 LC3 の辞書には、差し込みの位置で文を分けて出す口が無い（§4.11 と `src/XylemUI.Core`・`src/XylemUI.Generators` を `Split`・`Segment`・`Parts`・`Interpolat` で探した。当たったのは数や日付の差し込み（`FormattedNumber` など）と、生成器の中の `MessagePart` で、生成した辞書の関数は文全体を 1 つの文字列か `NodeTextWriter` に書く（`src/XylemUI.Generators/MessagesWriter.cs` 560〜626 行目））ので、Q24 のとおり LC3 に口を足す（口の形を設計の 3 つ目の PR で書くことは PR の問い 9 で決定）。口の形は、この行の設計の 3 つ目の PR #1352 の問い 2・3 で決めた（2026-12-13）。ARB の差し込みの `type` に `Element` を足し、生成した書き手の版がその位置で欄を §4.8 のインラインの要素として文字の葉に置く（§4.11「差し込みの型」の「要素の差し込み」）。PagerControl は `Text((ref NodeTextWriter w) => strings.PagerPageOf(ref w, box, count))` のように、欄を先に作って 1 つの文字の葉に書く。総数が分からない時（-1）は、別の鍵「Page {page}」の文（下の「文言」）を使う（設計の 3 つ目の PR #1352 の問い 9 で決定）。WinUI も、総数が分からない時は後ろの文と総数を隠す（`PagerControl/PagerControl.xaml` 136〜140 行目）。1 つの鍵の中で総数が分かるかを `select` で分ける形（Flutter の `pageRowsInfoTitle`、`material/material_localizations.dart` 105・1162〜1165 行目）は、`Element` の差し込みを `select` の中に置けない（問い 3 で決定、XYLEM031）ので採れない。欄の a11y の名前は、WinUI と同じく変わらない「Page」にし、今の番号は欄の値（Value・RangeValue）で読ませる（設計の 3 つ目の PR #1352 の問い 10 で決定）。WinUI は欄に「Page」の名前を付ける（`PagerControl.cpp` 129・140 行目、`Strings/en-us/Resources.resw` 132〜135 行目）。今のページを入れた文（「Page 3 of 10」）を名前にすると、ページを替えるたびに名前が変わり、値と二重に読まれる
 
-- **実装の 7 つ目の細部（作者の提案で、オーナー未確認。実装の 7 つ目の PR の問い 1〜19。決まるまでは、この形で入れる）:**
+- **実装の 7 つ目の細部（作者の提案で、オーナー未確認。実装の 7 つ目の PR #1504 の問い 1〜21。決まるまでは、この形で入れる）:**
   - PipsPager の総数が 0 未満なら、点を 0 個にする（問い 1）。Avalonia は負の数を 0 にする（`Avalonia.Controls/PipsPager/PipsPager.cs` 361〜368 行目）。WinUI の既定 -1（`PipsPager.idl` の `NumberOfPages`）は「数が分からない」で、点を `MaxVisiblePips` だけ出し続ける
   - `MaxVisiblePips` が 1 未満なら `ArgumentOutOfRangeException` を投げる（問い 2）。WinUI は 0 で点を出さない
-  - 帯は点を 1 個の単位で動かし、選んだ点を中央に置き、端では端の点に寄せる（問い 3。Avalonia の `ScrollToSelectedPip`、`PipsPager.cs` 507〜539 行目と同じ単位）。フォーカスのある点が窓の外に出たら、その点が入るまで窓を動かす。WinUI は画素で中央に寄せる（`PipsPager.cpp` 237〜252 行目）
+  - 帯は点を 1 個の単位で動かし、選んだ点を中央に置き、端では端の点に寄せる（問い 3。Avalonia の `ScrollToSelectedPip`、`PipsPager.cs` 507〜539 行目と同じ単位）。WinUI は画素で中央に寄せる（`PipsPager.cpp` 240〜252 行目の `ScrollToCenterOfViewport`、呼ぶのは選択が変わった時の 268 行目とテンプレートを当てた時の 484 行目）。フォーカスのある点が窓の外に出たら、その点が入るまで窓を動かす。これは WinUI と違う。WinUI はフォーカスで起きる BringIntoView を止める（`PipsPager.cpp` 663〜676 行目の `OnPipsAreaBringIntoViewRequested` は、揃えの比が NaN の、自分で始めていない要求を Handled にする）ので、矢印で窓の外の点へ動いたフォーカスは、選ぶまで見えない
   - 前と次のボタンは、進めない時と、`VisibleOnPointerOver` でポインタもキーボードのフォーカスも無い時に、不透明度 0 で場所を保つ（問い 4。WinUI の Hidden の状態は Opacity 0、`PipsPager.xaml` 19〜47 行目）。ボタンはその間もフォーカスを取れる
-  - `Wrap` はボタンだけに効き、矢印は端で止まって祖先へ渡す（問い 5。WinUI の前と次のボタンの押下、`PipsPager.cpp` 521〜563 行目。矢印は 160〜190 行目で回らない）
+  - `Wrap` はボタンだけに効き、矢印は端で止まって祖先へ渡す（問い 5。WinUI の前と次のボタンの押下、`PipsPager.cpp` 522〜565 行目。矢印は 160〜190 行目で回らない）
   - 横の帯は上下の矢印を、縦の帯は左右の矢印を取らない（問い 6）。WinUI は向きによらず Left と Up を前、Right と Down を次にする（`PipsPager.cpp` 175〜187 行目）
   - PagerControl の 4 つのボタンの中身を `PagerControlOptions` の `FirstIcon`〜`LastIcon` で受け、null なら «・‹・›・» の文字を出す。PipsPager の前と次の既定の文字は、横で ‹・›、縦で ˄・˅ である（問い 7）
   - 総数が分からない時（-1）、最後のボタンを隠し、次のボタンは使えなくならない（問い 8。WinUI の `PagerControl.xaml` 136〜140 行目）。Select は 100 ページを出す（問い 9。`PagerControl.cpp` 58 行目）
-  - 番号の列の「…」は支援技術から外す。番号のボタンに部品は名前を付けず、PositionInSet にそのページの番号、帯の SizeOfSet に総数（分からない時は 0）を置く（問い 10。上の文言の表の「番号のボタンには文言を足さない」）。WinUI は「Page n」を名前にする（`PagerControl.cpp` 702〜718 行目）
+  - 番号の列の「…」は支援技術から外す。番号のボタンに部品は名前を付けず、PositionInSet にそのページの番号、帯の SizeOfSet に総数（分からない時は 0）を置く（問い 10。上の文言の表の「番号のボタンには文言を足さない」）。WinUI は「Page n」を名前にする（`PagerControl.cpp` 714〜731 行目）
   - 既定の番号のボタンの文字は、言語によらずラテンの数字で書く（問い 11）
-  - 選んだページが範囲の外なら、両方の部品とも `selected` へ範囲の中の値を書き戻す（問い 12。WinUI の `PipsPager.cpp` 399〜430 行目、`PagerControl.cpp` 280〜302 行目）
+  - 選んだページが範囲の外なら、両方の部品とも `selected` へ範囲の中の値を書き戻す（問い 12。WinUI の `PipsPager.cpp` 400〜430 行目、`PagerControl.cpp` 281〜288・313〜325 行目）
   - 番号の列の形が変わる選択（「1 2 3 4 5 … 20」から「1 … 10 11 12 … 20」へ）は、新しく出す番号のボタンを作り、消える分を捨てるので割り当てる（問い 13。`docs/benchmarks/b5-pager-status.md`）。形が変わらない選択と矢印は割り当てない
   - NumberBox の形の選択は、NumberBox が値の文字を文字列で作り直す 24 B を割り当てる（問い 14。行 B9 の NumberBox の形で、この部品は足していない）
   - 欄を差し込んだ文字の葉の a11y の名前は、U+FFFC を外し、役の無い差し込みの要素の文字をその位置に入れる（問い 15。Core の `AccessibilityTree` の名前のたたみ）。英語は「Page of 12」、日本語は「/ 12 ページ」になり、欄はその後ろの子の節として「Page」の名前で読まれる
-  - 帯の Tab の止まりは、帯が作った項目と捨てた項目の数を読み直す。木のフォーカスの順（`ActionDispatch.TrackOrder`）を読むと、木のどこかで子がつながるたびに全部の帯が止まりを書き直し、1,000 個を作る時間が個数の 2 乗で増えた（問い 16。`docs/benchmarks/b5-pager-status.md`）。帯の項目は 1 つずつ使えなくなったり隠れたりしないので、止まりは使えるかを問わない
+  - 帯の Tab の止まりは、帯が作った項目と捨てた項目の数を読み直す。木のフォーカスの順（`ActionDispatch.TrackOrder`）を読むと、木のどこかで子がつながるたびに全部の帯が止まりを書き直し、1,000 個を作る時間が個数の 2 乗で増えた（JIT の実行で 1,000 個が 1.04〜2.02 秒、替えた後は 265 ms。100 個は替えた後 8.8 ms。問い 16。`docs/benchmarks/b5-pager-status.md`）。帯の項目は 1 つずつ使えなくなったり隠れたりしないので、止まりは使えるかを問わない
+  - 総数が変わると、Select と NumberBox の欄を作り直す（問い 20）。欄で打ちかけた文字と欄のフォーカスはその時に消える。WinUI は欄を残し、NumberBox の `Maximum` と ComboBox の項目をその場で替える（`PagerControl.cpp` 281〜311 行目の `OnNumberOfPagesChanged`、299・307 行目と、419〜440 行目の `FillComboBoxCollectionToSize`）。その場で替えるには、行 B9 の NumberBox の上限と、行 P02d2 の Select の項目をシグナルで受ける口が要る
+  - 総数が分からない時の Select は 100 ページまでで、100 ページより後を選ぶと、欄の箱はその番号を出すが、一覧には無い（問い 21）。WinUI も 100 で止め、名前の `c_infiniteModeComboBoxItemsIncrement`（`PagerControl.cpp` 58 行目）に反して増やさない（405〜411 行目で 100 未満の時だけ 100 まで埋める）。選んだページが 100 を越えた時は、ComboBox の選択を替えない（330〜335 行目）
   - 行 LC3 の `Element` の差し込みの細部（生成器の 6 つの選び方）は問い 17、欄の名前「Page」を欄のフォーカスを取るノード（Select の箱、NumberBox の中の文字の欄）に付けることは問い 18、ステータスバーが設定を持たず、中身を 1 つの箱に入れて役 Status を付けるだけであることは問い 19 である
 
 **ステータスバー（11 巡目）:** 役 Status（ライブリージョンの既定は Polite、§4.4.1 の役の表）を付けるだけの Primitive で、配置と中身はアプリに任せる。中の文字の変化は、Status の節の名前のたたみとライブリージョンで読まれる

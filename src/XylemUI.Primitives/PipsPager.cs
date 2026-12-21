@@ -177,7 +177,7 @@ public static partial class Primitive
         }
 
         // The button before or after the row: it takes the focus, and a press, Enter, and Space go to the page before or after, round
-        // past the ends with Wrap (WinUI's OnPreviousButtonClicked and OnNextButtonClicked, PipsPager.cpp lines 521 to 563).
+        // past the ends with Wrap (WinUI's OnPreviousButtonClicked and OnNextButtonClicked, PipsPager.cpp lines 522 to 565).
         private Element StepButton(bool forward)
         {
             Func<Element>? icon = forward ? options.NextIcon : options.PreviousIcon;
@@ -252,7 +252,7 @@ public static partial class Primitive
         }
 
         // A selected page past the last goes back to the last, and one below 0 to 0 (WinUI's OnSelectedPageIndexChanged and
-        // OnNumberOfPagesChanged, PipsPager.cpp lines 399 to 430).
+        // OnNumberOfPagesChanged, PipsPager.cpp lines 400 to 430).
         private void KeepInRange()
         {
             int pages = _pages.Get();
@@ -383,7 +383,7 @@ public static partial class Primitive
         }
 
         // The values of a pip, made once for each page and state while the strings and the number of pages stay: a list item that can
-        // be selected, at its place, named "Page" and its number (WinUI's OnElementPrepared, PipsPager.cpp lines 357 to 365).
+        // be selected, at its place, named "Page" and its number (WinUI's OnElementPrepared, PipsPager.cpp lines 348 to 357).
         private AccessibilityInfo PipInfo(int index, bool on, int pages, PrimitiveStrings strings)
         {
             if (_infoOn.Length != pages || !ReferenceEquals(_infoStrings, strings))

@@ -205,7 +205,7 @@ public static partial class Primitive
         }
 
         // A selected page past the last goes back to the last, and one below 0 to 0 (WinUI's OnNumberOfPagesChanged and
-        // OnSelectedPageIndexChange, PagerControl.cpp lines 280 to 302).
+        // OnSelectedPageIndexChange, PagerControl.cpp lines 281 to 288 and 313 to 325).
         private void KeepInRange()
         {
             int pages = pageCount.Get();
@@ -472,7 +472,7 @@ public static partial class Primitive
         }
 
         // The values of a page button, made once for each page and state: a list item that can be selected, at its page's place
-        // (WinUI's AppendButtonToNumberPanelList, PagerControl.cpp lines 702 to 718, gives it the page's PositionInSet); its name is its
+        // (WinUI's AppendButtonToNumberPanelList, PagerControl.cpp lines 714 to 731, gives it the page's PositionInSet); its name is its
         // content's (design §13.1, "文言": no text is added to the page buttons).
         private AccessibilityInfo PageInfo(int page, bool on)
         {
