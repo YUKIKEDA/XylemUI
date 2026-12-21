@@ -353,7 +353,9 @@ internal static class TileGridCost
         private readonly WindowFrames _frames;
         private readonly ScopeHandle _scope;
         private readonly VirtualListState _state = new();
-        private readonly Dictionary<int, NodeHandle> _nodes = [];
+
+        // The node of each item's row, by the item: sized for every item, so that the steps do not count its growth.
+        private readonly Dictionary<int, NodeHandle> _nodes = new(Items);
         private Element _box;
         private int _made;
 
