@@ -6,13 +6,14 @@ namespace XylemUI.E2E;
 
 // The draw stage of a tree whose leaves have a state group's look (row P02d5, design §2.13, "親の状態に従う子の見た目"), with no window
 // and no GPU: a window of 800 x 600 whose root holds one box marked with a state group's key, and under it 1,000 leaves of 10 x 10
-// in rows of 40, each the end of a chain of boxes that puts it 1 or 10 levels below the mark. Three trees of each depth take turns:
-// "plain", whose leaves have a background alone; "group", whose leaves also have a group hovered look, with the mark not hovered, so
-// that each leaf walks its ancestors to the mark and finds it in no state; and "group_hovered", the same with the mark hovered, so
-// that each leaf also lays the look over its values. Each frame changes the background of a node of 1 x 1 at the root's end, so
-// that the frame draws the whole tree again as frames --tree does, and changes no layout. The draw stage is the time from the frame's
-// start to the target's Draw (the display list from the tree), in blocks of 60 frames for each tree in turn, after 480 unmeasured,
-// 4,800 frames for each depth.
+// in rows of 40, each the end of a chain of boxes that puts it 1 or 10 levels below the mark. Four trees of each depth take turns:
+// "plain", whose leaves have a background alone; "own_hovered", whose leaves also have a hovered look of their own and are hovered
+// themselves, so that each leaf is resolved apart (DrawResolved) with no walk, the control for the two that follow; "group", whose
+// leaves have a group hovered look instead, with the mark not hovered, so that each leaf walks its ancestors to the mark and finds
+// it in no state; and "group_hovered", the same with the mark hovered, so that each leaf also lays the look over its values. Each
+// frame changes the background of a node of 1 x 1 at the root's end, so that the frame draws the whole tree again as frames --tree
+// does, and changes no layout. The draw stage is the time from the frame's start to the target's Draw (the display list from the
+// tree), in blocks of 60 frames for each tree in turn, after 480 unmeasured, 6,400 frames for each depth.
 internal static class StateGroupDrawCost
 {
     private const int Leaves = 1_000;
@@ -21,14 +22,20 @@ internal static class StateGroupDrawCost
     {
         UiThread.Initialize();
         using var report = new Report("group-draw");
-        string[] names = ["plain", "group", "group_hovered"];
+        string[] names = ["plain", "own_hovered", "group", "group_hovered"];
         foreach (int depth in new[] { 1, 10 })
         {
-            Scene[] scenes = [new Scene(depth, group: false, hovered: false), new Scene(depth, true, false), new Scene(depth, true, true)];
+            Scene[] scenes =
+            [
+                new Scene(depth, Look.None, hovered: false),
+                new Scene(depth, Look.Own, hovered: true),
+                new Scene(depth, Look.Group, hovered: false),
+                new Scene(depth, Look.Group, hovered: true),
+            ];
             var times = names.Select(static _ => new List<double>()).ToArray();
-            for (int i = 0; i < 4_800; i++)
+            for (int i = 0; i < 6_400; i++)
             {
-                int side = (i / 60) % 3;
+                int side = (i / 60) % scenes.Length;
                 double us = scenes[side].Frame();
                 if (i >= 480 && i % 60 >= 2)
                 {
@@ -39,7 +46,6 @@ internal static class StateGroupDrawCost
             for (int side = 0; side < names.Length; side++)
             {
                 report.Series($"draw_us_depth_{depth}_{names[side]}", times[side]);
-                report.Number($"walks_per_frame_depth_{depth}_{names[side]}", scenes[side].WalksPerFrame);
             }
 
             foreach (Scene scene in scenes)
@@ -51,6 +57,13 @@ internal static class StateGroupDrawCost
         return 0;
     }
 
+    private enum Look
+    {
+        None,
+        Own,
+        Group,
+    }
+
     private sealed class Scene : IDisposable
     {
         private readonly GlyphAtlas _atlas = new(new NoGlyphs());
@@ -59,9 +72,8 @@ internal static class StateGroupDrawCost
         private readonly Target _target = new();
         private readonly NodeHandle _changed;
         private int _frameCount;
-        private long _walksBefore;
 
-        public Scene(int depth, bool group, bool hovered)
+        public Scene(int depth, Look kind, bool hovered)
         {
             NodeHandle root = _tree.CreateNode(new LayoutStyle { Width = Length.Px(800), Height = Length.Px(600) });
             NodeHandle mark = _tree.CreateNode(new LayoutStyle { Width = Length.Px(800), Height = Length.Px(600) });
@@ -95,15 +107,20 @@ internal static class StateGroupDrawCost
                 NodeHandle leaf = _tree.CreateNode(depth == 1 ? place : new LayoutStyle { Width = Length.Px(10), Height = Length.Px(10) });
                 _tree.AppendChild(parent, leaf);
                 _tree.SetBackground(leaf, fill);
-                if (group)
+                if (kind == Look.Group)
                 {
                     _tree.SetGroupStyle(leaf, key, PseudoState.Hovered, look);
+                }
+                else if (kind == Look.Own)
+                {
+                    _tree.SetHoveredStyle(leaf, look);
+                    _tree.SetPseudoState(leaf, PseudoState.Hovered, true);
                 }
             }
 
             _changed = _tree.CreateNode(new LayoutStyle { Width = Length.Px(1), Height = Length.Px(1) });
             _tree.AppendChild(root, _changed);
-            if (hovered)
+            if (hovered && kind == Look.Group)
             {
                 _tree.SetPseudoState(mark, PseudoState.Hovered, true);
             }
@@ -111,24 +128,16 @@ internal static class StateGroupDrawCost
             _frames = new WindowFrames(_tree, root, _target, _atlas, new NoScheduler(), default);
             _frames.Resize(new Size(800, 600), 1);
             _frames.RunFrame();
-            if (_tree.GroupLookNodes != (group ? Leaves : 0))
+            if (_tree.GroupLookNodes != (kind == Look.Group ? Leaves : 0))
             {
                 throw new InvalidOperationException("The tree does not count the leaves' group looks.");
             }
         }
 
-        // The walks of the leaves to their mark in each measured frame: the leaves of a group tree, 0 for the plain one.
-        public double WalksPerFrame => _frameCount == 0 ? 0 : (double)(_tree.GroupWalks - _walksBefore) / _frameCount;
-
         // The microseconds from the frame's start to the target's Draw.
         public double Frame()
         {
             _tree.SetBackground(_changed, new Paint(Color.FromRgb((_frameCount & 1) == 0 ? 0x000000u : 0xFFFFFFu)));
-            if (_frameCount == 0)
-            {
-                _walksBefore = _tree.GroupWalks;
-            }
-
             _frameCount++;
             long start = Stopwatch.GetTimestamp();
             _frames.RunFrame();
