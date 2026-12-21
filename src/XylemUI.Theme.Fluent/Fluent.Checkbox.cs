@@ -121,9 +121,10 @@ public static partial class Fluent
     // with the margin spacingVerticalS and spacingHorizontalS, the label's padding spacingVerticalS and spacingHorizontalS with
     // spacingHorizontalXS on the box's side, less half the label's line beyond the box on the top and the bottom (Fluent's negative
     // margin), and its text Body1. The colors are written at each run, which allocates nothing; the layout's values only when they
-    // change, as SwitchDress does. The mark is drawn by the box's draw function, which reads the box's own pseudo-states: the
-    // pointer's hover and press on the box change its border and the mark of mixed, as Fluent's do on the whole part; a look that
-    // follows the whole part's hover waits for the parent's state of row G1 (design §15, "疑似状態の見た目").
+    // change, as SwitchDress does. The box's hovered and pressed looks follow the whole part's hover and press, the label's too, as
+    // Fluent's root :hover and :active write them (useCheckboxStyles.styles.ts lines 39 to 80, useRadioStyles.styles.ts lines 61 to
+    // 110): the root is a state group's mark (design §2.13, "親の状態に従う子の見た目"). The mark is drawn by the box's draw function,
+    // which reads the root's pseudo-states.
     private sealed class CheckDress
     {
         private readonly Element _box;
@@ -137,6 +138,7 @@ public static partial class Fluent
         private readonly GlyphText _dash;
         private readonly DrawFunc _one;
         private readonly DrawFunc _other;
+        private readonly StateGroup _group = new();
         private Element _root;
         private bool _flip;
         private FluentTheme? _theme;
@@ -172,7 +174,7 @@ public static partial class Fluent
 
         public void Start(IReadOnlySignal<FluentTheme> theme, Element root, Func<bool?> value)
         {
-            _root = root;
+            _root = root.StateGroup(_group);
             _ = Effect.Create(() => Apply(theme.Get(), value()));
         }
 
@@ -204,8 +206,8 @@ public static partial class Fluent
             _ = _box.Background(background)
                 .BorderPaint(border)
                 .CornerRadius(_circular ? theme.Radii.BorderRadiusCircular : theme.Radii.BorderRadiusSmall)
-                .Hovered(style?.Hovered ?? Keep(looks.Hovered, appBackground, appBorder))
-                .Pressed(style?.Pressed ?? Keep(looks.Pressed, appBackground, appBorder))
+                .GroupHovered(_group, style?.Hovered ?? Keep(looks.Hovered, appBackground, appBorder))
+                .GroupPressed(_group, style?.Pressed ?? Keep(looks.Pressed, appBackground, appBorder))
                 .Disabled(style?.Disabled ?? looks.Disabled);
 
             float x = spacing.SpacingHorizontalS;
@@ -249,7 +251,7 @@ public static partial class Fluent
 
         private void DrawAgain(DrawingContext context, Rect box) => Mark(context, box);
 
-        // The mark in the color of the box's state: the check, the dash of mixed (a circle when circular), or the radio's dot of
+        // The mark in the color of the part's state: the check, the dash of mixed (a circle when circular), or the radio's dot of
         // 0.625 of the ring (useRadioStyles.styles.ts, the indicator's ::after).
         private void Mark(DrawingContext context, Rect box)
         {
@@ -258,7 +260,7 @@ public static partial class Fluent
                 return;
             }
 
-            PartStates states = Primitive.StatesOf(_box);
+            PartStates states = Primitive.StatesOf(_root) | Primitive.StatesOf(_box);
             CheckLooks looks = CheckLooks.Of(theme, _radio, _value);
             Color color =
                 (states & PartStates.Disabled) != 0 ? looks.DisabledMark

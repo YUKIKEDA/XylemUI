@@ -62,9 +62,13 @@ public static partial class Fluent
     // track for the value; the focus ring goes around the whole switch, as Fluent's outline on focus-within. The colors are written
     // at each run, which allocates nothing; the layout's values only when they change, as ButtonDress does: the padding and the
     // border's width go through a setter that takes a closure, and a change of the colors alone then lays nothing out (PR #1072's
-    // review, O1). A turn of the value writes the thumb's place, a layout value that changes with it.
+    // review, O1). A turn of the value writes the thumb's place, a layout value that changes with it. The track's hovered and
+    // pressed looks follow the whole switch's hover and press, the label's too (design §2.13, "親の状態に従う子の見た目"): Fluent's
+    // label points at the hidden input (useSwitch.tsx line 109), and HTML makes the control of a hovered or active label hovered or
+    // active too.
     private sealed class SwitchDress(Element root, Element place, Element track, Element row, Element label, ButtonStyle? style)
     {
+        private readonly StateGroup _group = new();
         private bool _laid;
         private bool _laidOn;
         private float _laidX;
@@ -79,7 +83,8 @@ public static partial class Fluent
             float stroke = theme.Sizes.StrokeWidths.StrokeWidthThin;
             FluentTextStyle text = theme.Typography.Body1;
             _ = row.FontWeight(text.Weight).FontSize(text.FontSize).LineHeight(text.LineHeight);
-            _ = root.Foreground(c.ColorNeutralForeground1)
+            _ = root.StateGroup(_group)
+                .Foreground(c.ColorNeutralForeground1)
                 .CornerRadius(theme.Radii.BorderRadiusMedium)
                 .FocusVisible(new PaintStyle { InnerRing = ButtonLooks.FocusRing(theme, stroke * 2) })
                 .Disabled(new PaintStyle { Foreground = c.ColorNeutralForegroundDisabled });
@@ -92,8 +97,8 @@ public static partial class Fluent
                 .BorderPaint(border)
                 .CornerRadius(theme.Radii.BorderRadiusCircular)
                 .Foreground(style?.IconColor ?? looks.Thumb)
-                .Hovered(style?.Hovered ?? looks.Hovered)
-                .Pressed(style?.Pressed ?? looks.Pressed)
+                .GroupHovered(_group, style?.Hovered ?? looks.Hovered)
+                .GroupPressed(_group, style?.Pressed ?? looks.Pressed)
                 .Disabled(style?.Disabled ?? looks.Disabled);
 
             float x = spacing.SpacingHorizontalS;
