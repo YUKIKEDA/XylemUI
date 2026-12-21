@@ -8,7 +8,7 @@ public sealed class PrimitiveStringsArbTests
 {
     // The keys that take Flutter's material messages, part by part as the design names them (§4.11, "部品の文言"; §13.1): the keys'
     // names, the dialogs' words, the title bar's close button, the date and time parts', the split button's, the page stack's back
-    // button, the navigation view's, the command bar's, and the search field's clear button.
+    // button, the navigation view's, the command bar's, the search field's clear button, and the property grid's search field.
     private static readonly string[] FlutterKeys =
     [
         "keyboardKeyControl",
@@ -64,7 +64,11 @@ public sealed class PrimitiveStringsArbTests
         "drawerLabel",
         "moreButtonTooltip",
         "clearButtonTooltip",
+        "searchFieldLabel",
     ];
+
+    // The keys that take Flutter's widgets messages (§13.1): the property grid's text while nothing matches.
+    private static readonly string[] WidgetsKeys = ["noResultsFound"];
 
     // The keys of the primitives' own, part by part as the design names them (§13.1): the keys' names, the rating's, the kinds of a
     // switch and a split button, the title bar's buttons, the containers', the date parts', the form's, the progress's, the scroll
@@ -139,11 +143,13 @@ public sealed class PrimitiveStringsArbTests
         "fitColumnLabel",
         "openButtonLabel",
         "tableCellSeparator",
+        "resetToDefaultLabel",
     ];
 
     /// <summary>
-    /// The template has the keys of the design, the two lists above: those that take Flutter's material messages, marked with
-    /// <c>"x-xylem-flutter": "material"</c>, and those of its own, unmarked; each key has an <c>@key</c> with a description, and no
+    /// The template has the keys of the design, the three lists above: those that take Flutter's material messages, marked with
+    /// <c>"x-xylem-flutter": "material"</c>, those that take its widgets messages, marked with <c>"widgets"</c>, and those of its own,
+    /// unmarked; each key has an <c>@key</c> with a description, and no
     /// <c>@key</c> is without its key. The lists are compared, not counted, so that two pull requests that add keys meet only where
     /// each adds its own.
     /// </summary>
@@ -152,10 +158,12 @@ public sealed class PrimitiveStringsArbTests
     /// - <c>src/XylemUI.Primitives/l10n/primitives_en.arb</c>, copied next to the tests.
     ///
     /// Steps:
-    /// - Read the file as JSON; collect the keys, the keys whose <c>@key</c> has <c>x-xylem-flutter</c>, and the descriptions.
+    /// - Read the file as JSON; collect the keys, the keys whose <c>@key</c> has <c>x-xylem-flutter</c> with its value, and the
+    ///   descriptions.
     ///
     /// Expected:
-    /// - The keys are those of the two lists; the marked keys are those of the first, each with the value "material"; every
+    /// - The keys are those of the three lists; the keys marked "material" are those of the first, and those marked "widgets" those of
+    ///   the second; every
     ///   <c>@key</c> belongs to a key and has a description that is not empty.
     /// </remarks>
     [Fact]
@@ -164,6 +172,7 @@ public sealed class PrimitiveStringsArbTests
         using JsonDocument arb = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "l10n", "primitives_en.arb")));
         var keys = new List<string>();
         var marked = new List<string>();
+        var widgets = new List<string>();
         var attributes = new List<string>();
         foreach (JsonProperty property in arb.RootElement.EnumerateObject())
         {
@@ -178,13 +187,15 @@ public sealed class PrimitiveStringsArbTests
             Assert.False(string.IsNullOrWhiteSpace(property.Value.GetProperty("description").GetString()), key);
             if (property.Value.TryGetProperty("x-xylem-flutter", out JsonElement flutter))
             {
-                Assert.Equal("material", flutter.GetString());
-                marked.Add(key);
+                string? group = flutter.GetString();
+                Assert.True(group is "material" or "widgets", key);
+                (group == "material" ? marked : widgets).Add(key);
             }
         }
 
-        Assert.Equal([.. FlutterKeys.Concat(OwnKeys).Order(StringComparer.Ordinal)], keys.Order(StringComparer.Ordinal));
+        Assert.Equal([.. FlutterKeys.Concat(WidgetsKeys).Concat(OwnKeys).Order(StringComparer.Ordinal)], keys.Order(StringComparer.Ordinal));
         Assert.Equal(FlutterKeys.Order(StringComparer.Ordinal), marked.Order(StringComparer.Ordinal));
+        Assert.Equal(WidgetsKeys.Order(StringComparer.Ordinal), widgets.Order(StringComparer.Ordinal));
         Assert.Equal(keys.Order(StringComparer.Ordinal), attributes.Order(StringComparer.Ordinal));
     }
 }

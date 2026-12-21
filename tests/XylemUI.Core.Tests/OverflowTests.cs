@@ -275,6 +275,48 @@ public sealed class OverflowTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// A focused item that the layout hides gives the focus to a button out of the order of Tab inside the button's child: a group
+    /// that keeps one Tab stop, as a breadcrumb bar does, has its other parts focusable but out of the order (row B5).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A window 300 wide; a row hiding from the start of 5 focusable items of 50 and, before them, a child whose button of 30 is
+    ///   focusable but out of the order of Tab; the window active.
+    ///
+    /// Steps:
+    /// - Focus item 1; make the window 200 wide.
+    ///
+    /// Expected:
+    /// - Item 1 is hidden, and the button inside the child has the focus.
+    /// </remarks>
+    [Fact]
+    public void FocusedItem_HiddenByTheLayout_GivesTheFocusToAButtonOutOfTheTabOrder() =>
+        ui.Invoke(() =>
+        {
+            using var scene = new Scene(300);
+            var state = new OverflowState();
+            var items = new Element[5];
+            Element inner = default;
+            scene.Mount(() =>
+            {
+                for (int i = 0; i < items.Length; i++)
+                {
+                    items[i] = Box().Width(50).Height(20).Focusable();
+                }
+
+                inner = Box().Width(30).Height(20).Focusable().TabStop(false);
+                return Row([Row(inner).OverflowButton(), .. items]).OverflowItems(state, OverflowFrom.Start);
+            });
+            scene.Input.SetActive(true);
+            Assert.True(scene.Tree.Focus.Focus(items[0].Node));
+            scene.Frame();
+
+            scene.ResizeTo(200);
+            Assert.True(scene.Tree.Nodes.GetRef(items[0].Node).HidesSubtree);
+            Assert.Equal(inner.Node, scene.Tree.Focus.Focused);
+        });
+
+    /// <summary>
     /// A focused child the layout hides loses the focus when no child can take it: a button that takes no focus, or items that take
     /// none.
     /// </summary>

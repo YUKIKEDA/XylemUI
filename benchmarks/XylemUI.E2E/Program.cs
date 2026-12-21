@@ -153,6 +153,9 @@
 //                              beside the same rows with every column's cell made, and drags of a column's edge in a table of
 //                              shares that grows and in one that redistributes: the input, layout, and frame stages, the bytes
 //                              per frame, the cells made, and the frames laid out again (row B4, TableCost.cs)
+//   propertygrid               no window: Primitive.PropertyGrid of 1,000 items in 10 categories: a letter typed and Backspace in
+//                              its search field that keep the items and that filter them, the list's scroll, and Tab across its
+//                              editors: the input, layout, and frame stages and the bytes of each step (row B4, PropertyGridCost.cs)
 //   table-a11y                 no window: the accessibility stage over a table of text cells (samples/Table's 4 rows, and 1,000
 //                              rows of 4 columns): its time and bytes in frames that change nothing, a cell's text, the selection,
 //                              and the scroll, with the first row's name (Issue #1460, TableA11yCost.cs); `table-a11y --pad N`
@@ -205,6 +208,10 @@
 //                              their bytes, and the layouts (row B5, OverflowCost.cs); and the same with priorities (p), as
 //                              Primitive.CommandBar without and with them (bar, barp), with a frame of Right in the bar (row B8),
 //                              and as Primitive.NavigationView in the top form (nav, row B5)
+//   breadcrumb                 no window: Primitive.BreadcrumbBar of 20 crumbs that hides those that do not fit from the start,
+//                              against the same slots by hand in the Core mechanism (row): the input, layout, after, and frame stages
+//                              of resizes that hide and show crumbs and that keep them, their bytes, and the layouts; and a frame of
+//                              Right or Left in the bar (row B5, BreadcrumbCost.cs)
 //   touchpad                   a frame's poll of a hidden window's DirectManipulation viewport with no contact (row I1c)
 //   segment                    grapheme clusters and line break opportunities of a screen of text, per character (row T1)
 //   record-text                no window: the text of a record of each kind, the type's name in a NativeAOT publish and the
@@ -429,6 +436,7 @@ return SceneErrors.Finish(
         "scrollbar" => ScrollBarCost.Run(),
         "table-scroll" => TableScrollCost.Run(),
         "table" => TableCost.Run(),
+        "propertygrid" => PropertyGridCost.Run(),
         "tree-table" => TreeTableCost.Run(Option("--roots", 100), Option("--children", 1_000)),
         "table-a11y" => TableA11yCost.Run(args.Length > 2 && args[1] == "--pad" ? Number(2, 32) : 0),
         "annotated-bar" => AnnotatedBarCost.Run(args.Length > 1 && args[1] == "fluent"),
@@ -447,6 +455,7 @@ return SceneErrors.Finish(
             ? NavigationCost.Count(Number(2, 21))
             : NavigationCost.Run(args.Length > 1 && args[1] == "nosize-first"),
         "overflow" => OverflowCost.Run(),
+        "breadcrumb" => BreadcrumbCost.Run(),
         "animations" => AnimationCost.Run(),
         "show-motion" => ShowMotionCost.Run(),
         "frames-heavy" => Frames.Run(Number(2, 120), heavy: Number(1, 20_000), warp: false),
