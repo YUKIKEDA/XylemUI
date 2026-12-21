@@ -32,6 +32,12 @@ public sealed record SearchFieldOptions
     public Action<string>? OnSubmit { get; init; }
 
     /// <summary>
+    /// Gets a value indicating whether the user cannot change the text; <see langword="false"/> by default. A read-only field shows no
+    /// clear button, and Esc goes on to its ancestors.
+    /// </summary>
+    public bool ReadOnly { get; init; }
+
+    /// <summary>
     /// Gets what the field writes the text it shows to, the text being composed included (design §4.7); <see langword="null"/> for
     /// none. A candidate list attached to the field with <c>CandidateList</c> takes it.
     /// </summary>

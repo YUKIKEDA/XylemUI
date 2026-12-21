@@ -171,6 +171,7 @@
   "avatarGroupCountOverLabel": "{count}+",
   "resizeColumnLabel": "列の幅を変更",
   "fitColumnLabel": "列の幅を内容に合わせる",
+  "openButtonLabel": "開く",
   "tableCellSeparator": "、",
   "searchFieldLabel": "検索",
   "@searchFieldLabel": {"x-xylem-flutter": "material"},

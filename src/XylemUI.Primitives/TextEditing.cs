@@ -71,6 +71,12 @@ public sealed class TextEditing
     internal Action? Chosen { get; set; }
 
     /// <summary>
+    /// Gets or sets what opens the candidate list attached to the field with every candidate, the filter left out until the user's
+    /// next edit: an editable combo box's open button and Alt+Down (design §13.1, "文字の入力の組", "打てる ComboBox").
+    /// </summary>
+    internal Action? OpenAll { get; set; }
+
+    /// <summary>
     /// Gets the ranges the field changes.
     /// </summary>
     internal List<AtomicRange> Ranges => _ranges;
