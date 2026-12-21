@@ -344,14 +344,32 @@ internal readonly record struct GridProps
     public ContentAlignment AlignContent { get; init; }
 
     /// <summary>
-    /// Gets the space between columns.
+    /// Gets the space between columns; <see langword="null"/> for <c>normal</c>, which is the parent's gap in an axis that is a
+    /// subgrid and 0 otherwise (design §3.3, "The shape of P02f2").
     /// </summary>
-    public LengthPercentage ColumnGap { get; init; }
+    public LengthPercentage? ColumnGap { get; init; }
 
     /// <summary>
-    /// Gets the space between rows.
+    /// Gets the space between rows; <see langword="null"/> for <c>normal</c>, as <see cref="ColumnGap"/>.
     /// </summary>
-    public LengthPercentage RowGap { get; init; }
+    public LengthPercentage? RowGap { get; init; }
+
+    /// <summary>
+    /// Gets a value indicating whether the columns use the parent grid's tracks (<see cref="Track.Subgrid"/>).
+    /// </summary>
+    public bool SubgridColumns => IsSubgrid(Columns);
+
+    /// <summary>
+    /// Gets a value indicating whether the rows use the parent grid's tracks (<see cref="Track.Subgrid"/>).
+    /// </summary>
+    public bool SubgridRows => IsSubgrid(Rows);
+
+    /// <summary>
+    /// Returns a value indicating whether a track list is a subgrid's.
+    /// </summary>
+    /// <param name="template">The track list.</param>
+    /// <returns><see langword="true"/> if its only entry is <see cref="Track.Subgrid"/>; otherwise, <see langword="false"/>.</returns>
+    public static bool IsSubgrid(ImmutableArray<GridTrack> template) => !template.IsDefault && template.Length == 1 && template[0].IsSubgrid;
 }
 
 /// <summary>

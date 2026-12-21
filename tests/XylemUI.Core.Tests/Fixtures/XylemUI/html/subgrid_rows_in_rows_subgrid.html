@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <script src="../../scripts/gentest/test_helper.js"></script>
+  <link rel="stylesheet" type="text/css" href="../../scripts/gentest/test_base_style.css">
+  <title>
+    A subgrid of rows inside a subgrid of rows: its items size the outer grid's rows at the widths of their own columns
+  </title>
+</head>
+<body>
+
+<div id="test-root" style="display: grid; grid-template-columns: 100px;">
+  <div style="display: grid; grid-row: 1 / span 2; grid-template-rows: subgrid; grid-template-columns: 50px 50px;">
+    <div style="display: grid; grid-row: 1 / span 2; grid-template-rows: subgrid;">
+      <div>HH​HH​HH</div>
+      <div>H</div>
+    </div>
+  </div>
+</div>
+
+</body>
+</html>

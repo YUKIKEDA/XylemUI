@@ -1,0 +1,763 @@
+using System.Collections.Immutable;
+using System.Runtime.CompilerServices;
+
+namespace XylemUI;
+
+// Subgrids (design §3.3, "P02f2 で入れる形"; CSS Grid 2 §9): a grid whose columns or rows are the tracks its area spans in its
+// parent grid. The parent places the subgrid, then hoists the subgrid's items into its own items for the axes they share, with
+// the subgrid's margin, border, and padding, and half the difference of the gaps, as extra margins; their contributions size
+// the parent's tracks. The parent then hands the sizes and places of the shared tracks to the subgrid through a frame, which the
+// subgrid reads when it is measured or laid out. A subgrid is never cached on its own: its layout depends on its parent's
+// tracks, which no input of its own holds (LayoutChild, Invalidation.IsLayoutBoundaryForInvalidation).
+internal static partial class LayoutEngine
+{
+    // The axes of an item, as bits.
+    private const byte ColumnAxis = 1;
+    private const byte RowAxis = 2;
+
+    [ThreadStatic]
+    private static SubgridStack? _subgrids;
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static byte AxisBit(bool inline) => inline ? ColumnAxis : RowAxis;
+
+    // The subgrid's effective gap in an axis: its own, else the parent's in a shared axis (`normal`, CSS Grid 2 §9), else 0.
+    private static float EffectiveGap(LengthPercentage? gap, in SubgridAxis shared, float basis)
+    {
+        if (gap is { } value)
+        {
+            return value.IsPercent ? value.Value * Maybe.Or(basis, 0) : value.Value;
+        }
+
+        return shared.IsShared ? shared.ParentGap : 0;
+    }
+
+    // The line name pairs of an axis: the template's, or a shared axis's own names and the ones its parent gives its lines.
+    private static Span<long> AxisNamePairs(
+        ScratchStack<long> scratch,
+        ImmutableArray<GridTrack> template,
+        int repetitions,
+        scoped in SubgridAxis shared,
+        SubgridStack? subgrids
+    )
+    {
+        if (!shared.IsShared)
+        {
+            Span<long> pairs = scratch.Push(LineNamePairs(template, repetitions, []));
+            return pairs[..LineNamePairs(template, repetitions, pairs)];
+        }
+
+        ImmutableArray<GridTrack> names = template[0].SubgridNames;
+        int own = SubgridNamePairs(names, shared.Span, []);
+        Span<long> all = scratch.Push(own + shared.NameCount);
+        SubgridNamePairs(names, shared.Span, all);
+        subgrids!.Names.AsSpan(shared.Names, shared.NameCount).CopyTo(all[own..]);
+        return all[..SortUnique(all)];
+    }
+
+    // The names of a subgrid's own lines (CSS Grid 2 §7.2.3.1), unsorted: a line entry names one line, a repetition of line
+    // entries names one line for each entry each time, and an automatic one repeats as many times as the lines left over fit.
+    // Names past the last line of the span are dropped. pairs is empty to count them only.
+    private static int SubgridNamePairs(ImmutableArray<GridTrack> names, int span, Span<long> pairs)
+    {
+        if (names.IsDefaultOrEmpty)
+        {
+            return 0;
+        }
+
+        int lastLine = span + 1;
+        int fixedLines = 0;
+        int autoLines = 0;
+        foreach (GridTrack entry in names)
+        {
+            if (entry.IsLine)
+            {
+                fixedLines++;
+            }
+            else if (entry.IsAutoRepeat)
+            {
+                autoLines = entry.RepeatedNames.Length;
+            }
+            else
+            {
+                fixedLines += entry.Count * entry.RepeatedNames.Length;
+            }
+        }
+
+        int autoTimes = autoLines == 0 ? 0 : Math.Max(lastLine - fixedLines, 0) / autoLines;
+        bool write = !pairs.IsEmpty;
+        int count = 0;
+        int line = 1;
+        foreach (GridTrack entry in names)
+        {
+            if (entry.IsLine)
+            {
+                count = AddNames(pairs, write, count, entry.LineNames, line++, lastLine);
+                continue;
+            }
+
+            int times = entry.IsAutoRepeat ? autoTimes : entry.Count;
+            for (int i = 0; i < times && line <= lastLine; i++)
+            {
+                foreach (ImmutableArray<int> lineNames in entry.RepeatedNames)
+                {
+                    count = AddNames(pairs, write, count, lineNames, line++, lastLine);
+                }
+            }
+        }
+
+        return count;
+
+        static int AddNames(Span<long> pairs, bool write, int count, ImmutableArray<int> lineNames, int line, int lastLine)
+        {
+            if (line > lastLine)
+            {
+                return count;
+            }
+
+            foreach (int name in lineNames)
+            {
+                if (write)
+                {
+                    pairs[count] = ((long)name << 32) | (uint)line;
+                }
+
+                count++;
+            }
+
+            return count;
+        }
+    }
+
+    // Sorts the pairs and keeps each once; returns how many are kept.
+    private static int SortUnique(Span<long> pairs)
+    {
+        pairs.Sort();
+        int unique = 0;
+        for (int i = 0; i < pairs.Length; i++)
+        {
+            if (i == 0 || pairs[i] != pairs[unique - 1])
+            {
+                pairs[unique++] = pairs[i];
+            }
+        }
+
+        return unique;
+    }
+
+    // A shared axis has no implicit tracks (CSS Grid 2 §9): an item's lines are clamped into its span before the placement, so
+    // that an item past the last line takes the last track and the auto-placement avoids it there, as Chrome does
+    // (Fixtures/XylemUI, subgrid_local_line_names); a span is at most the subgrid's.
+    private static void ClampSharedPlacements(Span<GridItemState> items, bool inline, int span)
+    {
+        foreach (ref GridItemState item in items)
+        {
+            ref OriginZeroPlacement placement = ref inline ? ref item.ColumnPlacement : ref item.RowPlacement;
+            if (placement.IsDefinite)
+            {
+                placement.ResolveDefinite(out int start, out int end);
+                start = Math.Clamp(start, 0, span - 1);
+                end = Math.Clamp(end, start + 1, span);
+                placement = new OriginZeroPlacement
+                {
+                    StartKind = GridLineKind.Line,
+                    Start = start,
+                    EndKind = GridLineKind.Line,
+                    End = end,
+                };
+            }
+            else if (placement.IndefiniteSpan > span)
+            {
+                placement = new OriginZeroPlacement { StartKind = GridLineKind.Span, Start = span };
+            }
+        }
+    }
+
+    // After the placement, the lines an auto-placement put past a shared axis's span are clamped into it too.
+    private static void ClampToSharedTracks(Span<GridItemState> items, bool inline, int span)
+    {
+        foreach (ref GridItemState item in items)
+        {
+            ref int start = ref inline ? ref item.ColumnStart : ref item.RowStart;
+            ref int end = ref inline ? ref item.ColumnEnd : ref item.RowEnd;
+            start = Math.Clamp(start, 0, span - 1);
+            end = Math.Clamp(end, start + 1, span);
+        }
+    }
+
+    // The tracks of a shared axis: fixed at the sizes of the parent's tracks and gutters, with the outer lines collapsed.
+    private static void InitializeSharedTracks(Span<GridTrackState> tracks, in SubgridAxis shared, SubgridStack subgrids)
+    {
+        ReadOnlySpan<float> sizes = subgrids.Floats.AsSpan(shared.Floats, shared.Entries);
+        for (int j = 0; j < tracks.Length; j++)
+        {
+            var size = new TrackFunction(TrackKind.Px, sizes[j]);
+            tracks[j] = j % 2 == 1 ? GridTrackState.Track(size, size) : GridTrackState.Gutter(size);
+        }
+
+        tracks[0].Collapse();
+        tracks[^1].Collapse();
+    }
+
+    // The places of a shared axis's tracks from the parent's, from the subgrid's border box.
+    private static void ApplySharedOffsets(Span<GridTrackState> tracks, in SubgridAxis shared, SubgridStack subgrids)
+    {
+        ReadOnlySpan<float> offsets = subgrids.Floats.AsSpan(shared.Floats + shared.Entries, shared.Entries);
+        for (int j = 0; j < tracks.Length; j++)
+        {
+            tracks[j].Offset = offsets[j] - shared.LeadIn;
+        }
+    }
+
+    // The size of a subgrid's border box in a shared axis: its area less its margins and the extra margins its parent gives it.
+    private static float SharedBorderBoxSize(in SubgridAxis shared, SubgridStack subgrids)
+    {
+        ReadOnlySpan<float> sizes = subgrids.Floats.AsSpan(shared.Floats, shared.Entries);
+        float sum = 0;
+        foreach (float size in sizes)
+        {
+            sum += size;
+        }
+
+        return sum - shared.LeadIn - shared.LeadOut;
+    }
+
+    // The extra margins of a subgrid's own items in a shared axis (CSS Grid 2 §9): at an edge of the subgrid, its margin,
+    // border, and padding and the extra margin its parent gives it; between two of its tracks, half the difference of its gap
+    // and the gap of the tracks it shares.
+    private static void ApplySharedExtras(Span<GridItemState> items, bool inline, in SubgridAxis shared, float insetStart, float insetEnd, float gap)
+    {
+        float inner = (gap - shared.BaseGap) / 2;
+        int span = shared.Span;
+        foreach (ref GridItemState item in items)
+        {
+            int start = inline ? item.ColumnStart : item.RowStart;
+            int end = inline ? item.ColumnEnd : item.RowEnd;
+            float before = start == 0 ? shared.LeadIn + insetStart : inner;
+            float after = end == span ? shared.LeadOut + insetEnd : inner;
+            item.Extra = inline ? item.Extra with { Left = before, Right = after } : item.Extra with { Top = before, Bottom = after };
+            item.Bare = false;
+        }
+    }
+
+    // What a grid knows of itself that its subgrids' frames take.
+    private readonly ref struct SubgridParent
+    {
+        public readonly TrackCounts ColumnCounts;
+        public readonly TrackCounts RowCounts;
+        public readonly ReadOnlySpan<long> ColumnNames;
+        public readonly ReadOnlySpan<long> RowNames;
+
+        // The grid's effective gaps, which a subgrid's `normal` takes, and the sizes of its gutters.
+        public readonly float ColumnGap;
+        public readonly float RowGap;
+        public readonly float ColumnBaseGap;
+        public readonly float RowBaseGap;
+
+        // What the margins of the subgrid items resolve against.
+        public readonly float MarginBasis;
+
+        public SubgridParent(
+            TrackCounts columnCounts,
+            TrackCounts rowCounts,
+            ReadOnlySpan<long> columnNames,
+            ReadOnlySpan<long> rowNames,
+            float columnGap,
+            float rowGap,
+            float columnBaseGap,
+            float rowBaseGap,
+            float marginBasis
+        )
+        {
+            ColumnCounts = columnCounts;
+            RowCounts = rowCounts;
+            ColumnNames = columnNames;
+            RowNames = rowNames;
+            ColumnGap = columnGap;
+            RowGap = rowGap;
+            ColumnBaseGap = columnBaseGap;
+            RowBaseGap = rowBaseGap;
+            MarginBasis = marginBasis;
+        }
+    }
+
+    // Hoists the items of the subgrid items into the grid's items (CSS Grid 2 §9): each subgrid gets a frame and gives the items
+    // of the axes it shares, with their lines in this grid. Returns the items with the hoisted ones after the grid's own; a
+    // hoisted subgrid gets a frame too, for its measurements here.
+    private static Span<GridItemState> HoistSubgridItems(
+        UiTree tree,
+        ScratchStack<GridItemState> itemScratch,
+        int itemTop,
+        Span<GridItemState> items,
+        SubgridStack subgrids,
+        scoped in SubgridParent parent,
+        OptionalSize innerNodeSize
+    )
+    {
+        int direct = items.Length;
+        int exportBase = subgrids.ExportCount;
+        var exportInput = new LayoutInput(
+            OptionalSize.None,
+            true,
+            true,
+            innerNodeSize,
+            new AvailableSize(AvailableSpace.MaxContent, AvailableSpace.MaxContent),
+            SizingMode.InherentSize,
+            RequestedAxis.Both
+        );
+        int hoisted = 0;
+        for (int i = 0; i < direct; i++)
+        {
+            if (items[i].SubgridAxes == 0)
+            {
+                continue;
+            }
+
+            items[i].Frame = PushSubgridFrame(tree, subgrids, in items[i], SubgridMode.Export, in parent);
+            int mark = subgrids.ExportCount;
+            tree.MeasuresOf(items[i].Node).Clear();
+            LayoutChild(tree, items[i].Node, in exportInput, commit: false);
+            tree.MeasuresOf(items[i].Node).Clear();
+            items[i].HoistStart = mark;
+            items[i].HoistCount = subgrids.ExportCount - mark;
+            hoisted += items[i].HoistCount;
+            subgrids.Frames[items[i].Frame].Mode = SubgridMode.Layout;
+        }
+
+        if (hoisted > 0)
+        {
+            // The scratch may have grown under the subgrids' runs: the items move into one span with room for the hoisted ones.
+            Span<GridItemState> own = items;
+            itemScratch.PopTo(itemTop);
+            items = itemScratch.Push(direct + hoisted);
+            own.CopyTo(items);
+            int next = direct;
+            for (int i = 0; i < direct; i++)
+            {
+                if (items[i].SubgridAxes == 0)
+                {
+                    continue;
+                }
+
+                int start = items[i].HoistStart;
+                items[i].HoistStart = next;
+                for (int k = 0; k < items[i].HoistCount; k++)
+                {
+                    items[next++] = Hoist(subgrids.Exports[start + k], in items[i]);
+                }
+            }
+
+            for (int i = direct; i < items.Length; i++)
+            {
+                if (items[i].SubgridAxes != 0)
+                {
+                    items[i].Frame = PushSubgridFrame(tree, subgrids, in items[i], SubgridMode.Layout, in parent);
+                }
+            }
+        }
+
+        subgrids.ExportCount = exportBase;
+        return items;
+    }
+
+    // An item a subgrid gave, with its lines in this grid in the axes the subgrid shares; in the others it takes the subgrid's
+    // area and does not size this grid's tracks.
+    private static GridItemState Hoist(in GridItemState entry, in GridItemState subgrid)
+    {
+        GridItemState item = entry;
+        byte shared = subgrid.SubgridAxes;
+        if ((shared & ColumnAxis) != 0)
+        {
+            item.ColumnStart += subgrid.ColumnStart;
+            item.ColumnEnd += subgrid.ColumnStart;
+        }
+        else
+        {
+            (item.ColumnStart, item.ColumnEnd) = (subgrid.ColumnStart, subgrid.ColumnEnd);
+            item.SkipAxes |= ColumnAxis;
+            if ((item.ForeignAxes & ColumnAxis) == 0)
+            {
+                item.ForeignAxes |= ColumnAxis;
+                item.ForeignArea = item.ForeignArea with { Width = float.NaN };
+            }
+        }
+
+        if ((shared & RowAxis) != 0)
+        {
+            item.RowStart += subgrid.RowStart;
+            item.RowEnd += subgrid.RowStart;
+        }
+        else
+        {
+            (item.RowStart, item.RowEnd) = (subgrid.RowStart, subgrid.RowEnd);
+            item.SkipAxes |= RowAxis;
+            if ((item.ForeignAxes & RowAxis) == 0)
+            {
+                item.ForeignAxes |= RowAxis;
+                item.ForeignArea = item.ForeignArea with { Height = float.NaN };
+            }
+        }
+
+        item.SubgridAxes &= shared;
+        item.Hoisted = true;
+        item.Bare = false;
+        item.HoistCount = 0;
+        item.Baseline = float.NaN;
+        item.BaselineShim = 0;
+        item.HasGridAreaSize = false;
+        item.HasKnownDimensions = false;
+        item.MinContentCache = OptionalSize.None;
+        item.MaxContentCache = OptionalSize.None;
+        item.MinimumCache = OptionalSize.None;
+        return item;
+    }
+
+    // Pushes the frame of a subgrid item: the span of each axis it shares, the room before and after it, the gaps, and, for an
+    // item of the grid's own, the names of the lines it spans.
+    private static int PushSubgridFrame(UiTree tree, SubgridStack subgrids, in GridItemState item, SubgridMode mode, scoped in SubgridParent parent)
+    {
+        Edges margin = EdgeInsets.ResolveOrZero(StyleOf(tree, in item).Margin, parent.MarginBasis);
+        int index = subgrids.PushFrame();
+        SubgridAxis columns = default;
+        SubgridAxis rows = default;
+        if ((item.SubgridAxes & ColumnAxis) != 0)
+        {
+            columns = SharedAxisOf(
+                subgrids,
+                item.ColumnStart,
+                item.ColumnEnd,
+                parent.ColumnCounts,
+                item.Hoisted ? [] : parent.ColumnNames,
+                margin.Left + item.Extra.Left,
+                margin.Right + item.Extra.Right,
+                parent.ColumnBaseGap,
+                item.Hoisted ? item.ParentGapColumns : parent.ColumnGap
+            );
+        }
+
+        if ((item.SubgridAxes & RowAxis) != 0)
+        {
+            rows = SharedAxisOf(
+                subgrids,
+                item.RowStart,
+                item.RowEnd,
+                parent.RowCounts,
+                item.Hoisted ? [] : parent.RowNames,
+                margin.Top + item.Extra.Top,
+                margin.Bottom + item.Extra.Bottom,
+                parent.RowBaseGap,
+                item.Hoisted ? item.ParentGapRows : parent.RowGap
+            );
+        }
+
+        subgrids.Frames[index] = new SubgridFrame
+        {
+            Node = item.Node,
+            Mode = mode,
+            Columns = columns,
+            Rows = rows,
+        };
+        return index;
+    }
+
+    private static SubgridAxis SharedAxisOf(
+        SubgridStack subgrids,
+        int start,
+        int end,
+        TrackCounts counts,
+        ReadOnlySpan<long> names,
+        float leadIn,
+        float leadOut,
+        float baseGap,
+        float parentGap
+    )
+    {
+        var axis = new SubgridAxis
+        {
+            Span = end - start,
+            TrackIndex = counts.LineToTrackListIndex(start),
+            LeadIn = leadIn,
+            LeadOut = leadOut,
+            BaseGap = baseGap,
+            ParentGap = parentGap,
+        };
+        axis.Floats = subgrids.PushFloats(2 * axis.Entries);
+
+        // The parent's names of the lines in the span, from 1 at the subgrid's first line.
+        int count = 0;
+        foreach (long pair in names)
+        {
+            int line = OriginZeroOf(pair);
+            count += line >= start && line <= end ? 1 : 0;
+        }
+
+        axis.Names = subgrids.PushNames(count);
+        axis.NameCount = count;
+        Span<long> local = subgrids.Names.AsSpan(axis.Names, count);
+        int next = 0;
+        foreach (long pair in names)
+        {
+            int line = OriginZeroOf(pair);
+            if (line >= start && line <= end)
+            {
+                local[next++] = (pair & ~0xFFFF_FFFFL) | (uint)(line - start + 1);
+            }
+        }
+
+        return axis;
+    }
+
+    // Copies the sizes and places of the tracks the subgrids share into their frames, from the start of each one's area, and
+    // drops the subgrids' measurements, which the tracks' old sizes gave.
+    private static void RefreshSubgridFrames(
+        UiTree tree,
+        SubgridStack subgrids,
+        int first,
+        int end,
+        Span<GridTrackState> columns,
+        Span<GridTrackState> rows
+    )
+    {
+        for (int f = first; f < end; f++)
+        {
+            tree.MeasuresOf(subgrids.Frames[f].Node).Clear();
+            Refresh(subgrids, in subgrids.Frames[f].Columns, columns);
+            Refresh(subgrids, in subgrids.Frames[f].Rows, rows);
+        }
+
+        static void Refresh(SubgridStack subgrids, in SubgridAxis axis, Span<GridTrackState> tracks)
+        {
+            if (!axis.IsShared)
+            {
+                return;
+            }
+
+            int entries = axis.Entries;
+            Span<float> floats = subgrids.Floats.AsSpan(axis.Floats, 2 * entries);
+            float origin = tracks[axis.TrackIndex + 1].Offset;
+            for (int j = 0; j < entries; j++)
+            {
+                ref GridTrackState track = ref tracks[axis.TrackIndex + j];
+                floats[j] = j == 0 || j == entries - 1 ? 0 : track.BaseSize;
+                floats[entries + j] = j == 0 ? 0 : track.Offset - origin;
+            }
+        }
+    }
+
+    // The widths of the items a subgrid that shares its rows and not its columns gave: the areas of its own columns, which the
+    // rows' sizing measures them in (CSS Grid 2 §12.1). The subgrid sizes its columns in the width its area gives it.
+    private static void ResolveForeignColumnAreas(
+        UiTree tree,
+        Span<GridItemState> items,
+        int direct,
+        SubgridStack subgrids,
+        Span<GridTrackState> columns,
+        Span<GridTrackState> rows,
+        OptionalSize innerNodeSize
+    )
+    {
+        for (int i = 0; i < direct; i++)
+        {
+            ref GridItemState item = ref items[i];
+            if (item.SubgridAxes != RowAxis || item.HoistCount == 0)
+            {
+                continue;
+            }
+
+            OptionalSize area = GridAreaSize(ref item, inline: false, rows, columns, innerNodeSize, estimateFromMax: false);
+            OptionalSize known = KnownDimensions(tree, in item, area);
+            float space = Maybe.Max(area.Width - MarginSums(tree, in item, area.Width).Width, 0);
+            var input = new LayoutInput(
+                known with
+                {
+                    Height = float.NaN,
+                },
+                true,
+                true,
+                area,
+                new AvailableSize(float.IsNaN(space) ? AvailableSpace.MaxContent : AvailableSpace.Definite(space), AvailableSpace.MaxContent),
+                SizingMode.InherentSize,
+                RequestedAxis.Horizontal
+            );
+            subgrids.Frames[item.Frame].Mode = SubgridMode.ExportForeign;
+            int mark = subgrids.ExportCount;
+            tree.MeasuresOf(item.Node).Clear();
+            LayoutChild(tree, item.Node, in input, commit: false);
+            tree.MeasuresOf(item.Node).Clear();
+            if (subgrids.ExportCount - mark == item.HoistCount)
+            {
+                for (int k = 0; k < item.HoistCount; k++)
+                {
+                    ref GridItemState hoisted = ref items[item.HoistStart + k];
+                    hoisted.ForeignArea = hoisted.ForeignArea with { Width = subgrids.Exports[mark + k].ForeignArea.Width };
+                    hoisted.HasGridAreaSize = false;
+                }
+            }
+
+            subgrids.ExportCount = mark;
+            subgrids.Frames[item.Frame].Mode = SubgridMode.Layout;
+        }
+    }
+
+    // A subgrid's items for its parent: those that size a track of an axis it shares, with their lines in its own grid. Under
+    // ExportForeign, each also takes the width of its area in the subgrid's columns.
+    private static void ExportSubgridItems(
+        SubgridStack subgrids,
+        Span<GridItemState> items,
+        byte sharedAxes,
+        float columnGap,
+        float rowGap,
+        Span<GridTrackState> columns,
+        bool foreign
+    )
+    {
+        foreach (ref GridItemState item in items)
+        {
+            if ((~item.SkipAxes & sharedAxes) == 0)
+            {
+                continue;
+            }
+
+            ref GridItemState entry = ref subgrids.PushExport();
+            entry = item;
+            if (!item.Hoisted)
+            {
+                entry.ParentGapColumns = columnGap;
+                entry.ParentGapRows = rowGap;
+            }
+
+            if (foreign && (entry.ForeignAxes & ColumnAxis) == 0)
+            {
+                float width = 0;
+                for (int i = item.ColumnIndexStart + 1; i < item.ColumnIndexEnd; i++)
+                {
+                    width += columns[i].BaseSize;
+                }
+
+                entry.ForeignArea = entry.ForeignArea with { Width = width };
+            }
+        }
+    }
+
+    // How a subgrid's run answers its parent: lays out or measures it, or gives its items.
+    private enum SubgridMode : byte
+    {
+        Layout,
+        Export,
+        ExportForeign,
+    }
+
+    // One axis of a subgrid's frame.
+    private struct SubgridAxis
+    {
+        // The number of tracks shared; 0 where the axis is not shared.
+        public int Span;
+
+        // The index in the parent's track list of the area's first line.
+        public int TrackIndex;
+
+        // The index in SubgridStack.Floats of the sizes of the shared track list's entries, then their places from the area's
+        // start.
+        public int Floats;
+
+        // The parent's names of the lines, from 1 at the subgrid's first line, in SubgridStack.Names.
+        public int Names;
+        public int NameCount;
+
+        // The subgrid's margins and the extra margins its parent gives it, at the start and the end.
+        public float LeadIn;
+        public float LeadOut;
+
+        // The size of a gutter between the shared tracks.
+        public float BaseGap;
+
+        // The parent's effective gap, which `normal` takes.
+        public float ParentGap;
+
+        public readonly bool IsShared => Span > 0;
+
+        // The number of entries of the shared track list: the tracks and the lines.
+        public readonly int Entries => (2 * Span) + 1;
+    }
+
+    private struct SubgridFrame
+    {
+        public NodeHandle Node;
+        public SubgridMode Mode;
+        public SubgridAxis Columns;
+        public SubgridAxis Rows;
+    }
+
+    // The frames of the subgrids being laid out on this thread and the items they give, last in, first out. Its arrays grow and
+    // are kept: every access goes through them, so a copy on growth loses nothing.
+    private sealed class SubgridStack
+    {
+        public SubgridFrame[] Frames = new SubgridFrame[4];
+        public int FrameCount;
+        public float[] Floats = new float[64];
+        public int FloatCount;
+        public long[] Names = new long[16];
+        public int NameCount;
+        public GridItemState[] Exports = new GridItemState[16];
+        public int ExportCount;
+
+        // The innermost frame of a subgrid, or -1.
+        public int Find(NodeHandle node)
+        {
+            for (int i = FrameCount - 1; i >= 0; i--)
+            {
+                if (Frames[i].Node == node)
+                {
+                    return i;
+                }
+            }
+
+            return -1;
+        }
+
+        public int PushFrame()
+        {
+            if (FrameCount == Frames.Length)
+            {
+                Array.Resize(ref Frames, FrameCount * 2);
+            }
+
+            return FrameCount++;
+        }
+
+        public int PushFloats(int count)
+        {
+            if (FloatCount + count > Floats.Length)
+            {
+                Array.Resize(ref Floats, Math.Max(Floats.Length * 2, FloatCount + count));
+            }
+
+            Floats.AsSpan(FloatCount, count).Clear();
+            int at = FloatCount;
+            FloatCount += count;
+            return at;
+        }
+
+        public int PushNames(int count)
+        {
+            if (NameCount + count > Names.Length)
+            {
+                Array.Resize(ref Names, Math.Max(Names.Length * 2, NameCount + count));
+            }
+
+            int at = NameCount;
+            NameCount += count;
+            return at;
+        }
+
+        public ref GridItemState PushExport()
+        {
+            if (ExportCount == Exports.Length)
+            {
+                Array.Resize(ref Exports, ExportCount * 2);
+            }
+
+            return ref Exports[ExportCount++];
+        }
+    }
+}

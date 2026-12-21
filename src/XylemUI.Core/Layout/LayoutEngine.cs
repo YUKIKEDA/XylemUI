@@ -306,9 +306,12 @@ internal static partial class LayoutEngine
             return new Size(LeafIntrinsicWidth(tree, handle, in input), 0);
         }
 
-        // A dirty node never reads its layout entry, which its next layout run replaces.
+        // A dirty node never reads its layout entry, which its next layout run replaces. A subgrid never reads it: its layout
+        // depends on its parent's tracks, which its input does not hold (design §3.3, "P02f2 で入れる形"). Its measurements hold
+        // within one run of its parent, which drops them whenever the tracks it shares change (RefreshSubgridFrames).
         if (
-            ((node.Dirty.SelfDirty | node.Dirty.SubtreeDirty) & DirtyFlags.Layout) == 0
+            !node.Layout.IsSubgrid
+            && ((node.Dirty.SelfDirty | node.Dirty.SubtreeDirty) & DirtyFlags.Layout) == 0
             && node.Layout.WasLaidOut
             && node.Layout.CachedKey.MatchesInput(in node, in input)
         )

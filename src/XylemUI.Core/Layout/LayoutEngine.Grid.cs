@@ -34,7 +34,45 @@ internal static partial class LayoutEngine
     {
         baselineItem = default;
         GridConstants c = GridConstantsOf(in style, props, in input);
-        if (!commit)
+
+        // A subgrid reads the tracks its parent shares from its frame (design §3.3, "P02f2 で入れる形"). Without one, its parent
+        // is not a grid or it is out of the flow: the axis has no explicit tracks (CSS Grid 2 §7.2).
+        SubgridStack? subgrids = null;
+        SubgridAxis sharedColumns = default;
+        SubgridAxis sharedRows = default;
+        SubgridMode mode = SubgridMode.Layout;
+        if (props.SubgridColumns || props.SubgridRows)
+        {
+            subgrids = _subgrids ??= new SubgridStack();
+            int frame = subgrids.Find(tree.Nodes.GetRef(firstChild).Parent);
+            if (frame >= 0)
+            {
+                ref SubgridFrame f = ref subgrids.Frames[frame];
+                mode = f.Mode;
+                sharedColumns = props.SubgridColumns ? f.Columns : default;
+                sharedRows = props.SubgridRows ? f.Rows : default;
+            }
+        }
+
+        if (sharedColumns.IsShared)
+        {
+            c.OuterNodeSize = c.OuterNodeSize with
+            {
+                Width = Maybe.Or(input.KnownDimensions.Width, Math.Max(SharedBorderBoxSize(in sharedColumns, subgrids!), c.PaddingBorder.Width)),
+            };
+            c.InnerNodeSize = c.InnerNodeSize with { Width = c.OuterNodeSize.Width - c.ContentInset.Horizontal };
+        }
+
+        if (sharedRows.IsShared)
+        {
+            c.OuterNodeSize = c.OuterNodeSize with
+            {
+                Height = Maybe.Or(input.KnownDimensions.Height, Math.Max(SharedBorderBoxSize(in sharedRows, subgrids!), c.PaddingBorder.Height)),
+            };
+            c.InnerNodeSize = c.InnerNodeSize with { Height = c.OuterNodeSize.Height - c.ContentInset.Vertical };
+        }
+
+        if (!commit && mode == SubgridMode.Layout)
         {
             if (c.OuterNodeSize.IsComplete)
             {
@@ -48,7 +86,8 @@ internal static partial class LayoutEngine
         }
 
         // 2. The explicit grid, with an automatic repetition filling the container's size, else its maximum size, else its
-        // minimum size: without overflowing the first two, overflowing a minimum alone (CSS Grid §7.2.3.2).
+        // minimum size: without overflowing the first two, overflowing a minimum alone (CSS Grid §7.2.3.2). A shared axis has
+        // the tracks of its span.
         OptionalSize fitSize = c.OuterNodeSize.Or(c.Max).Or(c.Min).Clamp(c.Min, c.Max);
         Size insetSum = c.ContentInset.Sum();
         fitSize = new OptionalSize(
@@ -56,8 +95,16 @@ internal static partial class LayoutEngine
             Maybe.Max(fitSize.Height, c.PaddingBorder.Height) - insetSum.Height
         );
         OptionalSize sizeOrMax = c.OuterNodeSize.Or(c.Max);
-        (int columnRepetitions, int explicitColumns) = ExplicitGridSize(props.Columns, fitSize.Width, !float.IsNaN(sizeOrMax.Width), props.ColumnGap);
-        (int rowRepetitions, int explicitRows) = ExplicitGridSize(props.Rows, fitSize.Height, !float.IsNaN(sizeOrMax.Height), props.RowGap);
+        (int columnRepetitions, int explicitColumns) =
+            sharedColumns.IsShared ? (0, sharedColumns.Span)
+            : props.SubgridColumns ? (0, 0)
+            : ExplicitGridSize(props.Columns, fitSize.Width, !float.IsNaN(sizeOrMax.Width), props.ColumnGap ?? default);
+        (int rowRepetitions, int explicitRows) =
+            sharedRows.IsShared ? (0, sharedRows.Span)
+            : props.SubgridRows ? (0, 0)
+            : ExplicitGridSize(props.Rows, fitSize.Height, !float.IsNaN(sizeOrMax.Height), props.RowGap ?? default);
+        float columnGap = EffectiveGap(props.ColumnGap, in sharedColumns, c.InnerNodeSize.Width);
+        float rowGap = EffectiveGap(props.RowGap, in sharedRows, c.InnerNodeSize.Height);
 
         // Where no child is hidden or absolutely positioned, the usual case, every child is an item and no child's style is read
         // to find them (LayoutState.OutOfFlowChildren).
@@ -74,20 +121,44 @@ internal static partial class LayoutEngine
         int itemTop = itemScratch.Top;
         int trackTop = trackScratch.Top;
         int nameTop = nameScratch.Top;
+        int frameTop = -1;
+        int floatTop = 0;
+        int subgridNameTop = 0;
         try
         {
             // The named lines of the explicit grid, for the placements by name. A track list that gives no track is ignored with
             // its names, as CSS drops the declaration (PR #658's review).
             ImmutableArray<GridTrack> columnTemplate = explicitColumns == 0 ? default : props.Columns;
             ImmutableArray<GridTrack> rowTemplate = explicitRows == 0 ? default : props.Rows;
-            Span<long> columnNames = nameScratch.Push(LineNamePairs(columnTemplate, columnRepetitions, []));
-            columnNames = columnNames[..LineNamePairs(columnTemplate, columnRepetitions, columnNames)];
-            Span<long> rowNames = nameScratch.Push(LineNamePairs(rowTemplate, rowRepetitions, []));
-            rowNames = rowNames[..LineNamePairs(rowTemplate, rowRepetitions, rowNames)];
+            Span<long> columnNames = AxisNamePairs(nameScratch, columnTemplate, columnRepetitions, in sharedColumns, subgrids);
+            Span<long> rowNames = AxisNamePairs(nameScratch, rowTemplate, rowRepetitions, in sharedRows, subgrids);
 
             // 3. The grid items, in document order, with their placements in lines from the explicit grid's start.
             Span<GridItemState> items = itemScratch.Push(count);
-            bool anyPlaced = GenerateGridItems(tree, firstChild, props, explicitColumns, explicitRows, columnNames, rowNames, items, anyOutOfFlow);
+            bool anyPlaced = GenerateGridItems(
+                tree,
+                firstChild,
+                props,
+                explicitColumns,
+                explicitRows,
+                columnNames,
+                rowNames,
+                items,
+                anyOutOfFlow,
+                out bool anySubgrid
+            );
+
+            if (sharedColumns.IsShared)
+            {
+                ClampSharedPlacements(items, inline: true, sharedColumns.Span);
+                anyPlaced = true;
+            }
+
+            if (sharedRows.IsShared)
+            {
+                ClampSharedPlacements(items, inline: false, sharedRows.Span);
+                anyPlaced = true;
+            }
 
             // 4 and 5. The placement of the items, which grows the implicit grid.
             GridOccupancy occupancy = _gridOccupancy ??= new GridOccupancy();
@@ -102,12 +173,74 @@ internal static partial class LayoutEngine
             );
             TrackCounts columnCounts = occupancy.Columns;
             TrackCounts rowCounts = occupancy.Rows;
+            if (sharedColumns.IsShared)
+            {
+                ClampToSharedTracks(items, inline: true, sharedColumns.Span);
+                columnCounts = new TrackCounts(0, sharedColumns.Span, 0);
+            }
 
-            // The tracks of both axes, with their sizing functions.
+            if (sharedRows.IsShared)
+            {
+                ClampToSharedTracks(items, inline: false, sharedRows.Span);
+                rowCounts = new TrackCounts(0, sharedRows.Span, 0);
+            }
+
+            // The tracks of both axes, with their sizing functions. Chrome ignores the implicit track sizes of an axis that
+            // fails to be a subgrid (Fixtures/XylemUI, subgrid_without_grid_parent_is_none).
             Span<GridTrackState> columns = trackScratch.Push((2 * columnCounts.Length) + 1);
             Span<GridTrackState> rows = trackScratch.Push((2 * rowCounts.Length) + 1);
-            InitializeGridTracks(columns, columnCounts, props.Columns, props.AutoColumns, props.ColumnGap, columnRepetitions, occupancy, true);
-            InitializeGridTracks(rows, rowCounts, props.Rows, props.AutoRows, props.RowGap, rowRepetitions, occupancy, false);
+            if (sharedColumns.IsShared)
+            {
+                InitializeSharedTracks(columns, in sharedColumns, subgrids!);
+                ApplySharedExtras(items, inline: true, in sharedColumns, c.ContentInset.Left, c.ContentInset.Right, columnGap);
+            }
+            else
+            {
+                ImmutableArray<TrackSize> autoColumns = props.SubgridColumns ? default : props.AutoColumns;
+                InitializeGridTracks(
+                    columns,
+                    columnCounts,
+                    props.Columns,
+                    autoColumns,
+                    props.ColumnGap ?? default,
+                    columnRepetitions,
+                    occupancy,
+                    true
+                );
+            }
+
+            if (sharedRows.IsShared)
+            {
+                InitializeSharedTracks(rows, in sharedRows, subgrids!);
+                ApplySharedExtras(items, inline: false, in sharedRows, c.ContentInset.Top, c.ContentInset.Bottom, rowGap);
+            }
+            else
+            {
+                ImmutableArray<TrackSize> autoRows = props.SubgridRows ? default : props.AutoRows;
+                InitializeGridTracks(rows, rowCounts, props.Rows, autoRows, props.RowGap ?? default, rowRepetitions, occupancy, false);
+            }
+
+            // The items of the subgrid items, hoisted into this grid's for the axes they share (CSS Grid 2 §9).
+            int direct = items.Length;
+            var parent = new SubgridParent(
+                columnCounts,
+                rowCounts,
+                columnNames,
+                rowNames,
+                columnGap,
+                rowGap,
+                sharedColumns.IsShared ? sharedColumns.BaseGap : columnGap,
+                sharedRows.IsShared ? sharedRows.BaseGap : rowGap,
+                Maybe.Or(c.InnerNodeSize.Width, 0)
+            );
+            if (anySubgrid)
+            {
+                subgrids ??= _subgrids ??= new SubgridStack();
+                frameTop = subgrids.FrameCount;
+                floatTop = subgrids.FloatCount;
+                subgridNameTop = subgrids.NameCount;
+                items = HoistSubgridItems(tree, itemScratch, itemTop, items, subgrids, in parent, c.InnerNodeSize);
+            }
 
             // 6. The sizes of the tracks, the columns first.
             foreach (ref GridItemState item in items)
@@ -116,10 +249,25 @@ internal static partial class LayoutEngine
                 item.ColumnIndexEnd = columnCounts.LineToTrackListIndex(item.ColumnEnd);
                 item.RowIndexStart = rowCounts.LineToTrackListIndex(item.RowStart);
                 item.RowIndexEnd = rowCounts.LineToTrackListIndex(item.RowEnd);
-                item.CrossesFlexibleColumn = AnySpanned(columns, item.ColumnIndexStart, item.ColumnIndexEnd, flexible: true);
-                item.CrossesIntrinsicColumn = AnySpanned(columns, item.ColumnIndexStart, item.ColumnIndexEnd, flexible: false);
-                item.CrossesFlexibleRow = AnySpanned(rows, item.RowIndexStart, item.RowIndexEnd, flexible: true);
-                item.CrossesIntrinsicRow = AnySpanned(rows, item.RowIndexStart, item.RowIndexEnd, flexible: false);
+                bool sizesColumns = (item.SkipAxes & ColumnAxis) == 0;
+                bool sizesRows = (item.SkipAxes & RowAxis) == 0;
+                item.CrossesFlexibleColumn = sizesColumns && AnySpanned(columns, item.ColumnIndexStart, item.ColumnIndexEnd, flexible: true);
+                item.CrossesIntrinsicColumn = sizesColumns && AnySpanned(columns, item.ColumnIndexStart, item.ColumnIndexEnd, flexible: false);
+                item.CrossesFlexibleRow = sizesRows && AnySpanned(rows, item.RowIndexStart, item.RowIndexEnd, flexible: true);
+                item.CrossesIntrinsicRow = sizesRows && AnySpanned(rows, item.RowIndexStart, item.RowIndexEnd, flexible: false);
+            }
+
+            int frameEnd = anySubgrid ? subgrids!.FrameCount : 0;
+            if (anySubgrid)
+            {
+                RefreshSubgridFrames(tree, subgrids!, frameTop, frameEnd, columns, rows);
+            }
+
+            byte sharedAxes = (byte)((sharedColumns.IsShared ? ColumnAxis : 0) | (sharedRows.IsShared ? RowAxis : 0));
+            if (mode == SubgridMode.Export)
+            {
+                ExportSubgridItems(subgrids!, items, sharedAxes, columnGap, rowGap, columns, foreign: false);
+                return default;
             }
 
             bool anyBaseline = false;
@@ -132,12 +280,23 @@ internal static partial class LayoutEngine
             TrackSizing(tree, inline: true, in c, innerNodeSize, columns, rows, items, estimateFromMax: true, anyBaseline);
             float initialColumnSum = SumBaseSizes(columns);
             innerNodeSize = innerNodeSize with { Width = Maybe.Or(innerNodeSize.Width, initialColumnSum) };
+            if (anySubgrid)
+            {
+                RefreshSubgridFrames(tree, subgrids!, frameTop, frameEnd, columns, rows);
+                ResolveForeignColumnAreas(tree, items, direct, subgrids!, columns, rows, innerNodeSize);
+            }
+
+            if (mode == SubgridMode.ExportForeign)
+            {
+                ExportSubgridItems(subgrids!, items, sharedAxes, columnGap, rowGap, columns, foreign: true);
+                return default;
+            }
 
             // Only the width was asked for: the rows need no sizing, which would measure the height of every item.
             if (!commit && input.Axis == RequestedAxis.Horizontal)
             {
                 float width = Math.Max(Maybe.Clamp(initialColumnSum + c.ContentInset.Horizontal, c.Min.Width, c.Max.Width), c.PaddingBorder.Width);
-                return new Size(width, 0);
+                return new Size(Maybe.Or(c.OuterNodeSize.Width, width), 0);
             }
 
             foreach (ref GridItemState item in items)
@@ -148,8 +307,10 @@ internal static partial class LayoutEngine
             TrackSizing(tree, inline: false, in c, innerNodeSize, rows, columns, items, estimateFromMax: false, anyBaseline: false);
             float initialRowSum = SumBaseSizes(rows);
 
-            // 6. The container's size.
-            OptionalSize styleSize = input.KnownDimensions.Or(c.PreferredSize);
+            // 6. The container's size; a shared axis's is its area's.
+            OptionalSize styleSize = input
+                .KnownDimensions.Or(c.PreferredSize)
+                .Or(SharedSize(c.OuterNodeSize, sharedColumns.IsShared, sharedRows.IsShared));
             Size borderBox = new(
                 Math.Max(
                     Maybe.Clamp(Maybe.Or(styleSize.Width, initialColumnSum + c.ContentInset.Horizontal), c.Min.Width, c.Max.Width),
@@ -160,6 +321,10 @@ internal static partial class LayoutEngine
                     c.PaddingBorder.Height
                 )
             );
+            borderBox = new Size(
+                sharedColumns.IsShared ? c.OuterNodeSize.Width : borderBox.Width,
+                sharedRows.IsShared ? c.OuterNodeSize.Height : borderBox.Height
+            );
             Size contentBox = new(Math.Max(0, borderBox.Width - c.ContentInset.Horizontal), Math.Max(0, borderBox.Height - c.ContentInset.Vertical));
             if (!commit)
             {
@@ -167,6 +332,11 @@ internal static partial class LayoutEngine
             }
 
             // Percentages now resolve against the content box when the tracks are sized again.
+            if (anySubgrid)
+            {
+                RefreshSubgridFrames(tree, subgrids!, frameTop, frameEnd, columns, rows);
+            }
+
             innerNodeSize = new OptionalSize(contentBox.Width, contentBox.Height);
             (borderBox, contentBox) = RerunTrackSizing(
                 tree,
@@ -181,15 +351,38 @@ internal static partial class LayoutEngine
                 contentBox
             );
 
-            // 8. The alignment of the tracks.
+            // 8. The alignment of the tracks; a shared axis's tracks are where the parent's are.
             // The columns start after a vertical scrollbar's room at the left (Taffy 0.15.1's grid/mod.rs line 676).
-            AlignTracks(contentBox.Width, c.Padding.Left + c.Border.Left + c.GutterLeft, columns, c.JustifyContent);
-            AlignTracks(contentBox.Height, c.Padding.Top + c.Border.Top, rows, c.AlignContent);
+            if (sharedColumns.IsShared)
+            {
+                ApplySharedOffsets(columns, in sharedColumns, subgrids!);
+            }
+            else
+            {
+                AlignTracks(contentBox.Width, c.Padding.Left + c.Border.Left + c.GutterLeft, columns, c.JustifyContent);
+            }
 
-            // 9. The size, alignment, and place of each item in its grid area.
+            if (sharedRows.IsShared)
+            {
+                ApplySharedOffsets(rows, in sharedRows, subgrids!);
+            }
+            else
+            {
+                AlignTracks(contentBox.Height, c.Padding.Top + c.Border.Top, rows, c.AlignContent);
+            }
+
+            if (anySubgrid)
+            {
+                RefreshSubgridFrames(tree, subgrids!, frameTop, frameEnd, columns, rows);
+            }
+
+            // 9. The size, alignment, and place of each item in its grid area; a hoisted item's subgrid places it.
             foreach (ref GridItemState item in items)
             {
-                PositionGridItem(tree, ref item, columns, rows, in c);
+                if (!item.Hoisted)
+                {
+                    PositionGridItem(tree, ref item, columns, rows, in c);
+                }
             }
 
             if (tree.Nodes.GetRef(tree.Nodes.GetRef(firstChild).Parent).Layout.OutOfFlowChildren > 0)
@@ -199,7 +392,7 @@ internal static partial class LayoutEngine
                 LayOutGridOutOfFlowChildren(tree, firstChild, borderBox, style.IsScrollContainer, in c, in columnLines, in rowLines);
             }
 
-            baselineItem = GridBaselineItem(items);
+            baselineItem = GridBaselineItem(items[..direct]);
             return borderBox;
         }
         finally
@@ -207,7 +400,16 @@ internal static partial class LayoutEngine
             itemScratch.PopTo(itemTop);
             trackScratch.PopTo(trackTop);
             nameScratch.PopTo(nameTop);
+            if (frameTop >= 0)
+            {
+                subgrids!.FrameCount = frameTop;
+                subgrids.FloatCount = floatTop;
+                subgrids.NameCount = subgridNameTop;
+            }
         }
+
+        static OptionalSize SharedSize(OptionalSize outer, bool columns, bool rows) =>
+            new(columns ? outer.Width : float.NaN, rows ? outer.Height : float.NaN);
     }
 
     // Step 1 of Taffy's compute_grid_layout: the container's box, its limits, and the space its tracks are sized in.
@@ -404,12 +606,14 @@ internal static partial class LayoutEngine
         ReadOnlySpan<long> columnNames,
         ReadOnlySpan<long> rowNames,
         Span<GridItemState> items,
-        bool anyOutOfFlow
+        bool anyOutOfFlow,
+        out bool anySubgrid
     )
     {
         int i = 0;
         int order = 0;
         bool anyPlaced = false;
+        anySubgrid = false;
         for (NodeHandle child = firstChild; !child.IsNone; child = tree.Nodes.GetRef(child).NextSibling, order++)
         {
             ref readonly LayoutStyle s = ref tree.Nodes.GetRef(child).Layout.Style;
@@ -448,6 +652,29 @@ internal static partial class LayoutEngine
             item.RowPlacement = OriginZeroPlacement.Of(s.GridRow, explicitRows, rowNames);
             item.AlignSelf = s.AlignSelf ?? props.AlignItems;
             item.JustifySelf = s.JustifySelf ?? props.JustifyItems;
+
+            // A subgrid item shares the axes it is a subgrid in: its items size those tracks, and it stretches there (CSS Grid
+            // 2 §9). Placed without a span there, it spans one track: Chrome does not take the span its names list
+            // (Fixtures/XylemUI, subgrid_auto_span_from_line_names).
+            if (tree.Nodes.GetRef(child).Layout.IsSubgrid && s.Algorithm is LayoutAlgorithm.Grid { Props: var subgrid })
+            {
+                anySubgrid = true;
+                anyPlaced = true;
+                item.Bare = false;
+                if (subgrid.SubgridColumns)
+                {
+                    item.SubgridAxes |= ColumnAxis;
+                    item.SkipAxes |= ColumnAxis;
+                    item.JustifySelf = new ItemAlignment(AlignItemsKeyword.Stretch);
+                }
+
+                if (subgrid.SubgridRows)
+                {
+                    item.SubgridAxes |= RowAxis;
+                    item.SkipAxes |= RowAxis;
+                    item.AlignSelf = new ItemAlignment(AlignItemsKeyword.Stretch);
+                }
+            }
         }
 
         return anyPlaced;
@@ -1310,6 +1537,30 @@ internal static partial class LayoutEngine
         public OptionalSize MaxContentCache;
         public OptionalSize MinimumCache;
 
+        // A subgrid item: the axes it shares with this grid (design §3.3, "P02f2 で入れる形"), its frame, and where its items
+        // are among the hoisted ones.
+        public byte SubgridAxes;
+        public int Frame;
+        public int HoistStart;
+        public int HoistCount;
+
+        // The axes whose tracks the item's contributions do not size: a subgrid's shared ones, which its items size, and a
+        // hoisted item's others.
+        public byte SkipAxes;
+
+        // An item a subgrid hoisted: the subgrid places it. In an axis the subgrid does not share, its area is ForeignArea, in
+        // the subgrid's own tracks (NaN when not known).
+        public bool Hoisted;
+        public byte ForeignAxes;
+        public OptionalSize ForeignArea;
+
+        // The extra margins a subgrid's edges and gaps give the item (CSS Grid 2 §9), added to its margins.
+        public Edges Extra;
+
+        // The effective gaps of the grid the item is a child of, for the frame of a hoisted subgrid.
+        public float ParentGapColumns;
+        public float ParentGapRows;
+
         public readonly bool HasAutoBlockMargin => AutoBlockMargin;
 
         // An item whose height is a percentage of rows that are sized by their content depends on itself through the rows
@@ -1317,7 +1568,7 @@ internal static partial class LayoutEngine
         public readonly bool HasCyclicBlockSizeDependency => PercentHeight && (CrossesIntrinsicRow || CrossesFlexibleRow);
 
         public readonly bool ParticipatesInBaselineAlignment =>
-            AlignSelf.Keyword == AlignItemsKeyword.Baseline && !HasAutoBlockMargin && !HasCyclicBlockSizeDependency;
+            AlignSelf.Keyword == AlignItemsKeyword.Baseline && !HasAutoBlockMargin && !HasCyclicBlockSizeDependency && (SkipAxes & RowAxis) == 0;
 
         public readonly int Span(bool inline) => inline ? ColumnEnd - ColumnStart : RowEnd - RowStart;
 

@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <script src="../../scripts/gentest/test_helper.js"></script>
+  <link rel="stylesheet" type="text/css" href="../../scripts/gentest/test_base_style.css">
+  <title>
+    A subgrid whose parent is not a grid has no explicit tracks in that axis
+  </title>
+</head>
+<body>
+
+<div id="test-root" style="display: flex; width: 100px;">
+  <div style="display: grid; grid-template-columns: subgrid [a] [b]; grid-auto-columns: 20px;">
+    <div style="height: 10px;"></div>
+    <div style="height: 10px;"></div>
+  </div>
+</div>
+
+</body>
+</html>

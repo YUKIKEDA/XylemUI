@@ -68,6 +68,19 @@ public sealed class LayoutGuardTests(UiThreadFixture ui)
         GridRow = new GridPlacement(GridLine.At(1), GridLine.Auto),
     };
 
+    // The keys and values of the subgrid scene (design §3.3, "P02f2 で入れる形"): a grid of an auto and a flexible column whose
+    // rows are subgrids of its columns, as a list of keys and values lays them out.
+    private static readonly LayoutStyle GridOfKeys = new()
+    {
+        Algorithm = new LayoutAlgorithm.Grid(new GridProps { Columns = [Track.Auto, Track.Fr(1)] }),
+    };
+
+    private static readonly LayoutStyle SubgridOfColumns = new()
+    {
+        Algorithm = new LayoutAlgorithm.Grid(new GridProps { Columns = [Track.Subgrid()] }),
+        GridColumn = new GridPlacement(GridLine.At(1), GridLine.Span(2)),
+    };
+
     private static readonly MeasureFunc TenByTen = static (_, _) => MeasureResult.Of(10, 10);
 
     private static readonly IntrinsicWidthsFunc TenWide = static _ => new IntrinsicWidths(10, 10, DependsOnHeight: false);
@@ -149,7 +162,7 @@ public sealed class LayoutGuardTests(UiThreadFixture ui)
     /// <summary>
     /// In a tree of about 10,000 nodes, laying out again after one leaf changes allocates nothing in steady state, with CSS's
     /// defaults (stretch, the automatic minimum size), with percentages, with wrapping rows, with children out of the flow, and
-    /// with minimums and maximums that are sizing keywords, and in grids, one of them with named lines.
+    /// with minimums and maximums that are sizing keywords, and in grids, one of them with named lines and one of subgrids.
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -162,7 +175,9 @@ public sealed class LayoutGuardTests(UiThreadFixture ui)
     ///   minmax(80px, 2fr)) whose rows the items add, and every seventh leaf spans two columns (row P02f). With grid-named,
     ///   each row is a grid of `[first] 120px repeat(auto-fill, [col] 40px) [last]` filled densely, every seventh leaf is
     ///   placed from the second line named col across two of them, and every eleventh is absolutely positioned from the line
-    ///   named first to the line named last (P02f's second implementation PR). Warmed up with 20 changes.
+    ///   named first to the line named last (P02f's second implementation PR). With subgrid, the root is a grid of an auto and
+    ///   a 1fr column and each row a subgrid of both columns (P02f2): the leaves are keys and values, and the changed leaf, a
+    ///   key, sets the auto column of every row. Warmed up with 20 changes.
     ///
     /// Steps:
     /// - 1,100 times: set one leaf's width to 10 or 20 in turn, and run the pass. Measure the bytes allocated on this thread in
@@ -179,11 +194,12 @@ public sealed class LayoutGuardTests(UiThreadFixture ui)
     [InlineData("keywords")]
     [InlineData("grid")]
     [InlineData("grid-named")]
+    [InlineData("subgrid")]
     public void SteadyState_RelayoutAfterOneChange_AllocatesNothing(string scene) =>
         ui.Invoke(() =>
         {
             var tree = new UiTree();
-            NodeHandle root = tree.CreateNode(Column());
+            NodeHandle root = tree.CreateNode(scene == "subgrid" ? GridOfKeys : Column());
             NodeHandle target = default;
             for (int r = 0; r < 100; r++)
             {
@@ -192,6 +208,7 @@ public sealed class LayoutGuardTests(UiThreadFixture ui)
                     "wrap" => Wrapping,
                     "grid" => GridOfFour,
                     "grid-named" => GridOfNames,
+                    "subgrid" => SubgridOfColumns,
                     _ => Row(),
                 };
                 NodeHandle row = Box(tree, root, rowStyle);

@@ -279,7 +279,8 @@ internal static partial class LayoutEngine
         try
         {
             Span<int> order = orderScratch.Push(items.Length);
-            int nonFlex = OrderForIntrinsicSizing(items, inline, order, orderScratch);
+            int nonFlex = OrderForIntrinsicSizing(items, inline, order, orderScratch, out int total);
+            order = order[..total];
             float axisInner = Get(sizer.InnerNodeSize, inline);
             for (int batchStart = 0; batchStart < order.Length; )
             {
@@ -328,14 +329,16 @@ internal static partial class LayoutEngine
     }
 
     // Writes the items' indexes in the order of the batches: those that cross no flexible track, stably by span, then those that
-    // do. Returns how many cross none.
-    private static int OrderForIntrinsicSizing(Span<GridItemState> items, bool inline, Span<int> order, ScratchStack<int> scratch)
+    // do; an item that does not size the axis's tracks (GridItemState.SkipAxes) is left out. Returns how many cross none, and in
+    // total how many are written.
+    private static int OrderForIntrinsicSizing(Span<GridItemState> items, bool inline, Span<int> order, ScratchStack<int> scratch, out int total)
     {
         int front = 0;
         int maxSpan = 1;
+        byte axis = AxisBit(inline);
         for (int i = 0; i < items.Length; i++)
         {
-            if (!items[i].CrossesFlexibleTrack(inline))
+            if (!items[i].CrossesFlexibleTrack(inline) && (items[i].SkipAxes & axis) == 0)
             {
                 order[front++] = i;
                 maxSpan = Math.Max(maxSpan, items[i].Span(inline));
@@ -350,6 +353,8 @@ internal static partial class LayoutEngine
                 order[back++] = i;
             }
         }
+
+        total = back;
 
         if (maxSpan == 1)
         {
@@ -1319,12 +1324,18 @@ internal static partial class LayoutEngine
             axisSize += axisTracks[i].BaseSize;
         }
 
+        // A hoisted item's area in an axis its subgrid does not share is in the subgrid's tracks.
         (start, end) = item.TrackRange(!inline);
         float otherBasis = Get(available, !inline);
         float otherSize = 0;
         for (int i = start; i < end; i++)
         {
             otherSize += TrackSizeEstimate(in otherTracks[i], otherBasis, estimateFromMax) + otherTracks[i].ContentAlignmentAdjustment;
+        }
+
+        if ((item.ForeignAxes & AxisBit(!inline)) != 0)
+        {
+            otherSize = Get(item.ForeignArea, !inline);
         }
 
         return inline ? new OptionalSize(axisSize, otherSize) : new OptionalSize(otherSize, axisSize);
@@ -1339,10 +1350,11 @@ internal static partial class LayoutEngine
             return new Size(0, item.BaselineShim);
         }
 
+        // A subgrid's extra margins add to the item's own (CSS Grid 2 §9).
         EdgeInsets<LengthPercentageAuto> margin = StyleOf(tree, in item).Margin;
         return new Size(
-            margin.Left.ResolveOrZero(0) + margin.Right.ResolveOrZero(0),
-            margin.Top.ResolveOrZero(width) + item.BaselineShim + margin.Bottom.ResolveOrZero(width)
+            margin.Left.ResolveOrZero(0) + margin.Right.ResolveOrZero(0) + item.Extra.Left + item.Extra.Right,
+            margin.Top.ResolveOrZero(width) + item.BaselineShim + margin.Bottom.ResolveOrZero(width) + item.Extra.Top + item.Extra.Bottom
         );
     }
 
@@ -1489,7 +1501,12 @@ internal static partial class LayoutEngine
             };
         }
 
-        return size.Clamp(min, max);
+        // A subgrid fills its area in an axis it shares, whatever its size, its limits, and its alignment (CSS Grid 2 §9).
+        size = size.Clamp(min, max);
+        return new OptionalSize(
+            (item.SubgridAxes & ColumnAxis) != 0 ? stretch.Width : size.Width,
+            (item.SubgridAxes & RowAxis) != 0 ? stretch.Height : size.Height
+        );
     }
 
     // The width of an item that its alignment does not stretch, where its area's width is known: its fit-content width there,
@@ -1529,8 +1546,8 @@ internal static partial class LayoutEngine
 
         Edges margin = EdgeInsets.ResolveOrZero(StyleOf(tree, in item).Margin, area.Width);
         return new OptionalSize(
-            Maybe.Max(available.Width - margin.Horizontal, 0),
-            Maybe.Max(available.Height - margin.Vertical - item.BaselineShim, 0)
+            Maybe.Max(available.Width - margin.Horizontal - item.Extra.Horizontal, 0),
+            Maybe.Max(available.Height - margin.Vertical - item.Extra.Vertical - item.BaselineShim, 0)
         );
     }
 

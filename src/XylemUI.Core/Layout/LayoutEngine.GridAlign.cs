@@ -46,10 +46,11 @@ internal static partial class LayoutEngine
         in GridConstants c
     )
     {
-        float left = columns[item.ColumnIndexStart + 1].Offset;
-        float right = columns[item.ColumnIndexEnd].Offset;
-        float top = rows[item.RowIndexStart + 1].Offset;
-        float bottom = rows[item.RowIndexEnd].Offset;
+        // A subgrid's extra margins (CSS Grid 2 §9) narrow the area the item aligns in, as margins would.
+        float left = columns[item.ColumnIndexStart + 1].Offset + item.Extra.Left;
+        float right = columns[item.ColumnIndexEnd].Offset - item.Extra.Right;
+        float top = rows[item.RowIndexStart + 1].Offset + item.Extra.Top;
+        float bottom = rows[item.RowIndexEnd].Offset - item.Extra.Bottom;
         var area = new Size(right - left, bottom - top);
         if (item.Bare && !tree.Nodes.GetRef(item.Node).Layout.HasInset)
         {
@@ -180,6 +181,18 @@ internal static partial class LayoutEngine
         }
 
         size = WithAspectRatio(size with { Height = height }, ratio).Clamp(min, max);
+
+        // A subgrid fills its area in an axis it shares, whatever its size, its limits, and its alignment (CSS Grid 2 §9).
+        bool sharesColumns = (item.SubgridAxes & ColumnAxis) != 0;
+        bool sharesRows = (item.SubgridAxes & RowAxis) != 0;
+        if (sharesColumns || sharesRows)
+        {
+            size = new OptionalSize(sharesColumns ? stretch.Width : size.Width, sharesRows ? stretch.Height : size.Height);
+            horizontal = sharesColumns ? new ItemAlignment(AlignItemsKeyword.Stretch) : horizontal;
+            vertical = sharesRows ? new ItemAlignment(AlignItemsKeyword.Stretch) : vertical;
+            min = new OptionalSize(sharesColumns ? float.NaN : min.Width, sharesRows ? float.NaN : min.Height);
+            max = new OptionalSize(sharesColumns ? float.NaN : max.Width, sharesRows ? float.NaN : max.Height);
+        }
 
         // Not stretched, and no height that gives it through the aspect ratio: the fit-content width in the area.
         if (float.IsNaN(size.Width) && !keywordWidth)
