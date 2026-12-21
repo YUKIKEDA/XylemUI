@@ -18,6 +18,13 @@ internal interface IVirtualHost : IVirtualizedFocusHost
     bool Horizontal { get; }
 
     /// <summary>
+    /// Gets the lines of a list that lays its items out as tiles (<see cref="VirtualOptions.Tiles"/>, design §3.4, "タイルの格子"), or
+    /// <see langword="null"/> for a list of rows: the layout reads the tiles' lengths and places from them, and a grid view reads an
+    /// item's place in its line, the items of its line, and the rectangle of an item it has not made (PR #1505's proposal 7).
+    /// </summary>
+    TileLines? Tiles { get; }
+
+    /// <summary>
     /// Returns whether a row is laid out (in view or in the cache extent), with its index; a row kept outside them is not.
     /// </summary>
     /// <param name="row">A child of the list's box.</param>

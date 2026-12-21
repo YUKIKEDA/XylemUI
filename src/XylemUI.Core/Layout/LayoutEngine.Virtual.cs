@@ -52,6 +52,8 @@ internal static partial class LayoutEngine
         Edges border = EdgeInsets.ResolveOrZero(style.Border, parent.Width);
         float gap = props.Gap.ResolveOrZero(Maybe.Or(innerMainBasis, 0));
         host?.BeginLayout(gap, horizontal ? padding.Left : padding.Top, horizontal ? padding.Right : padding.Bottom, innerMainBasis);
+        TileLines? tiles = host?.Tiles;
+        tiles?.Begin(innerCross);
 
         float mainInset = horizontal ? contentInset.Width : contentInset.Height;
         float main = horizontal ? known.Width : known.Height;
@@ -77,56 +79,22 @@ internal static partial class LayoutEngine
         // scrolls across as far as the widest row laid out (design §3.4, "行 B4 で広げること", row B4's round 1, question 15).
         bool crossScrolls = (horizontal ? style.OverflowY : style.OverflowX) >= Overflow.Hidden;
         float widest = 0;
-        for (NodeHandle child = firstChild; !child.IsNone; child = tree.Nodes.GetRef(child).NextSibling)
-        {
-            if (!host.LaysOut(child, out int index))
-            {
-                continue;
-            }
-
-            Edges margin = EdgeInsets.ResolveOrZero(tree.Nodes.GetRef(child).Layout.Style.Margin, innerCross);
-            float marginCross = horizontal ? margin.Vertical : margin.Horizontal;
-            float marginMain = horizontal ? margin.Horizontal : margin.Vertical;
-            float rowCross = Math.Max(0, innerCross - marginCross);
-            float rowMain = fixedExtent is { } length ? Math.Max(0, length - marginMain) : float.NaN;
-            if (crossScrolls)
-            {
-                rowCross = Math.Max(rowCross, WantedCross(tree, child, horizontal, rowMain));
-                widest = Math.Max(widest, rowCross + marginCross);
-            }
-
-            LayoutInput rowInput = RowInput(horizontal, rowCross, rowMain, innerCross);
-            Size laid = LayoutChild(tree, child, in rowInput, commit: true);
-            host.Measured(index, (horizontal ? laid.Width : laid.Height) + marginMain);
-        }
-
         float startMain = horizontal ? border.Left + padding.Left : border.Top + padding.Top;
+        float startCross = horizontal ? content.Top : content.Left;
+        if (tiles is not null)
+        {
+            widest = LayOutTiles(tree, host, tiles, firstChild, horizontal, innerCross, startMain, startCross);
+        }
+        else
+        {
+            LayOutRows(tree, host, firstChild, horizontal, innerCross, fixedExtent, crossScrolls, startMain, startCross, ref widest);
+        }
 
         // The columns of the rows count their positions from the content box's start (the owner's decision of Issue #1095). A box
         // that becomes a horizontal list keeps the last value: only the columns of a vertical list read it.
         if (!horizontal && tree.ScrollStateOf(handle) is { } scroll)
         {
             scroll.RowsStartX = padding.Left;
-        }
-
-        float startCross = horizontal ? content.Top : content.Left;
-        for (NodeHandle child = firstChild; !child.IsNone; child = tree.Nodes.GetRef(child).NextSibling)
-        {
-            if (!host.LaysOut(child, out int index))
-            {
-                continue;
-            }
-
-            Edges margin = EdgeInsets.ResolveOrZero(tree.Nodes.GetRef(child).Layout.Style.Margin, innerCross);
-            float position = startMain + host.PositionOf(index);
-            if (horizontal)
-            {
-                Place(tree, child, position + margin.Left, startCross + margin.Top);
-            }
-            else
-            {
-                Place(tree, child, startCross + margin.Left, position + margin.Top);
-            }
         }
 
         NodeHandle overlay = host.Overlay;
@@ -154,6 +122,125 @@ internal static partial class LayoutEngine
         cache.ContentBottom = bottom;
         tree.Nodes.GetRef(handle).Layout.ContentOverflows = true;
         return size;
+    }
+
+    // The rows of a list: each laid out across the content box (or as long as its content asks, in a box that also scrolls across)
+    // and measured along the axis, then placed at the position its index has.
+    private static void LayOutRows(
+        UiTree tree,
+        IVirtualHost host,
+        NodeHandle firstChild,
+        bool horizontal,
+        float innerCross,
+        float? fixedExtent,
+        bool crossScrolls,
+        float startMain,
+        float startCross,
+        ref float widest
+    )
+    {
+        for (NodeHandle child = firstChild; !child.IsNone; child = tree.Nodes.GetRef(child).NextSibling)
+        {
+            if (!host.LaysOut(child, out int index))
+            {
+                continue;
+            }
+
+            Edges margin = EdgeInsets.ResolveOrZero(tree.Nodes.GetRef(child).Layout.Style.Margin, innerCross);
+            float marginCross = horizontal ? margin.Vertical : margin.Horizontal;
+            float marginMain = horizontal ? margin.Horizontal : margin.Vertical;
+            float rowCross = Math.Max(0, innerCross - marginCross);
+            float rowMain = fixedExtent is { } length ? Math.Max(0, length - marginMain) : float.NaN;
+            if (crossScrolls)
+            {
+                rowCross = Math.Max(rowCross, WantedCross(tree, child, horizontal, rowMain));
+                widest = Math.Max(widest, rowCross + marginCross);
+            }
+
+            LayoutInput rowInput = RowInput(horizontal, rowCross, rowMain, innerCross);
+            Size laid = LayoutChild(tree, child, in rowInput, commit: true);
+            host.Measured(index, (horizontal ? laid.Width : laid.Height) + marginMain);
+        }
+
+        for (NodeHandle child = firstChild; !child.IsNone; child = tree.Nodes.GetRef(child).NextSibling)
+        {
+            if (!host.LaysOut(child, out int index))
+            {
+                continue;
+            }
+
+            Edges margin = EdgeInsets.ResolveOrZero(tree.Nodes.GetRef(child).Layout.Style.Margin, innerCross);
+            float position = startMain + host.PositionOf(index);
+            if (horizontal)
+            {
+                Place(tree, child, position + margin.Left, startCross + margin.Top);
+            }
+            else
+            {
+                Place(tree, child, startCross + margin.Left, position + margin.Top);
+            }
+        }
+    }
+
+    // The rows of a grid of tiles (design §3.4, "タイルの格子"): a tile laid out at the lengths the grid gives it, margins inside them,
+    // not measured; an item that takes a line laid out across the content box and measured along the axis, as a row of a list. Then
+    // each at its line's position and its place across. Returns the length across the lines take, for a box that also scrolls
+    // across. Out of ComputeVirtual, so that a list of rows keeps its code.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static float LayOutTiles(
+        UiTree tree,
+        IVirtualHost host,
+        TileLines tiles,
+        NodeHandle firstChild,
+        bool horizontal,
+        float innerCross,
+        float startMain,
+        float startCross
+    )
+    {
+        tiles.SetOrigin(startMain, startCross);
+        for (NodeHandle child = firstChild; !child.IsNone; child = tree.Nodes.GetRef(child).NextSibling)
+        {
+            if (!host.LaysOut(child, out int index))
+            {
+                continue;
+            }
+
+            Edges margin = EdgeInsets.ResolveOrZero(tree.Nodes.GetRef(child).Layout.Style.Margin, innerCross);
+            float marginCross = horizontal ? margin.Vertical : margin.Horizontal;
+            float marginMain = horizontal ? margin.Horizontal : margin.Vertical;
+            bool full = tiles.FullCount > 0 && tiles.IsFull(index);
+            float cross = full ? innerCross : tiles.TileCross;
+            float main = full ? float.NaN : Math.Max(0, tiles.TileMain - marginMain);
+            LayoutInput rowInput = RowInput(horizontal, Math.Max(0, cross - marginCross), main, innerCross);
+            Size laid = LayoutChild(tree, child, in rowInput, commit: true);
+            if (full)
+            {
+                host.Measured(index, (horizontal ? laid.Width : laid.Height) + marginMain);
+            }
+        }
+
+        for (NodeHandle child = firstChild; !child.IsNone; child = tree.Nodes.GetRef(child).NextSibling)
+        {
+            if (!host.LaysOut(child, out int index))
+            {
+                continue;
+            }
+
+            Edges margin = EdgeInsets.ResolveOrZero(tree.Nodes.GetRef(child).Layout.Style.Margin, innerCross);
+            float position = startMain + host.PositionOf(index);
+            float across = startCross + tiles.CrossOf(index, out _);
+            if (horizontal)
+            {
+                Place(tree, child, position + margin.Left, across + margin.Top);
+            }
+            else
+            {
+                Place(tree, child, across + margin.Left, position + margin.Top);
+            }
+        }
+
+        return Math.Max(innerCross, tiles.LineCross);
     }
 
     // The node the box holds over its rows (IVirtualHost.Overlay): positioned absolutely in the padding box, its static position at

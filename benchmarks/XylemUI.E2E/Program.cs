@@ -287,6 +287,10 @@
 //                              presents_seen (the app's presents PresentMon traced, all runs) and presents_per_second_min (the
 //                              lowest run's presents over its trace) show whether the app animated: about one a refresh when
 //                              animated; with --static, PresentMon can count fewer presents than the keys shown
+//   tilegrid                   no window: a grid of 10,000 tiles, 4 a line or counted from their least length: scrolls inside
+//                              the rows made and down, a resize that changes the count in a line, and a far ScrollToIndex, timed
+//                              by stage, with their bytes; and the line cache of 1,000,000 tiles, with and without headers (row
+//                              P02e2, TileGridCost.cs)
 using System.Globalization;
 using XylemUI.E2E;
 
@@ -520,6 +524,7 @@ return SceneErrors.Finish(
         "external" => External.Run(args),
         "app-startup" => AppStartup.Run(args),
         "input-latency" => InputLatency.Run(args),
+        "tilegrid" => TileGridCost.Run(),
         _ => Unknown(scenario),
     }
 );
