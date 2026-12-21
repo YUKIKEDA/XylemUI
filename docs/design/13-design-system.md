@@ -3478,6 +3478,15 @@ public sealed record MentionFieldOptions<T>
     public Func<string, int, TextSelection?>? FindWord { get; init; }          // 問い 44。文字とキャレットから語の範囲。null は既定の規則
     public Func<T, object?>? TagOf { get; init; }                               // 問い 46。範囲の tag（ID）
     public TextEditing? Editing { get; init; }                                  // 範囲を読む口（問い 45）
+    // ここから下は実装の 5 つ目（PR #1499）で足した。PR #1499 の問い 2 で決定（下の「`@` の欄とトークンの欄の実装で決めた形」）
+    public Func<string, T, bool>? Filter { get; init; }          // 引き金の字を含む語で絞る。null は絞らない
+    public string? Placeholder { get; init; }
+    public bool Multiline { get; init; }
+    public TextDecorator? Decorate { get; init; }                // 問い 46 の飾りの口。Theme.Fluent の既定はメンションの色（問い 74）
+    public PopupPlacement Placement { get; init; } = PopupPlacement.Below;
+    public float MaxDropDownHeight { get; init; } = 200;         // 正の数
+    public Func<Element, Element>? Panel { get; init; }
+    public ScrollBarOptions? ScrollBars { get; init; }
 }
 
 public sealed record TokenFieldOptions<T>
@@ -3485,6 +3494,14 @@ public sealed record TokenFieldOptions<T>
     public required Func<T, string> NameOf { get; init; }       // 問い 49。チップの a11y の名前
     public IReadOnlyList<char> Separators { get; init; } = [];  // 問い 50
     public TokenFromText<T>? FromText { get; init; }            // 問い 69、PR #1212 の問い 17。null は候補だけ
+    // ここから下は実装の 5 つ目（PR #1499）で足した。PR #1499 の問い 2 で決定（下の「`@` の欄とトークンの欄の実装で決めた形」）
+    public Func<string, T, bool>? Filter { get; init; }          // 欄の文字で絞る。null は絞らない
+    public string? Placeholder { get; init; }
+    public Func<IReadOnlySignal<T>, Element, Element>? Chip { get; init; }   // 値と消すボタンからチップの根。null は item と消すボタンの横の並び
+    public PopupPlacement Placement { get; init; } = PopupPlacement.Below;
+    public float MaxDropDownHeight { get; init; } = 200;
+    public Func<Element, Element>? Panel { get; init; }
+    public ScrollBarOptions? ScrollBars { get; init; }
 }
 
 public delegate bool TokenFromText<T>(string text, out T value);   // PR #1212 の問い 17。false はチップにしない
@@ -3682,6 +3699,19 @@ public enum NumberBoxButton : byte { Increase, Decrease }
 - **トークンの欄の値（問い 68 で決定、[4 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7624079148)）:** 値は、選んだ項目を並べた `Signal<IReadOnlyList<T>>` である。チップを足す時と消す時、部品は新しいリストを作って書く。並びは足した順で、既に入っている項目（`EqualityComparer<T>.Default` で等しいもの）はもう一度足さない。Fluent v9 の TagPicker は `selectedOptions` を選ぶたびにリスト全体で渡し（`react-tag-picker/library/src/components/TagPicker/TagPicker.types.ts` 24〜27・43・57 行目）、選んである項目をもう一度選んでもリストを変えない（`useTagPicker.ts` 90〜105 行目）。Flutter の例も `List<T> values` と `ValueChanged<List<T>> onChanged` を持つ（`input_chip.1.dart` 160・165 行目）。コールバックだけの形（CommunityToolkit のイベント、`components/TokenizingTextBox/src/TokenizingTextBox.Events.cs` 30〜45 行目）では、値を `FieldValidation<T>` と `Reset` に渡せない。SegmentedButton の `Signal<IReadOnlySet<T>>` と違って List にするのは、チップに順があるからである
 - **候補に無い文字（問い 69 で決定、[4 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7624079148)）:** `TokenFieldOptions<T>.FromText`（`TokenFromText<T>?`）を渡した時だけ、打った文字をチップにする。既定の `null` では、候補から選んだ項目だけがチップになる。部品は前後の空白を除いた文字を渡し、空の文字では呼ばない。関数が `false` を返したら、チップにせず文字を欄に残す。関数の形は `bool TokenFromText<T>(string text, out T value)` で、.NET の `int.TryParse` と同じ try の形である（決定（[PR #1212 の問い 17](https://github.com/YUKIKEDA/XylemUI/pull/1212#issuecomment-7625149800)））。4 巡目の問いの `Func<string, T?>` は、`T` が値の型（`int`、enum）の時に `T?` が `T` そのものになり、`s => null` が CS0037 でコンパイルできなかった（設計の PR で型をコンパイルして見つけた）。try の形なら、どの `T` でも同じ規則で書け、値のリストに `null` が入らない。問い 50 の `Separators` で分けた文字も、この関数を通る。CommunityToolkit は、打った文字を `TokenItemAddingEventArgs` で渡し、アプリが拒むか項目を作る（`TokenizingTextBox.cs` 502〜516 行目、`TokenItemAddingEventArgs.cs` 26・29〜31 行目）。Fluent v9 の TagPicker の欄は `freeform: false`（`useTagPickerInput.tsx` 111 行目）で、打った文字を足すのはアプリである。いつでもチップにする形は、`T` が ID を持つ型の欄で使えない
 - **一覧が開いている時の Enter（問い 70 で決定、[4 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7624079148)）:** 一覧が見えている間の Enter は、選んでいる候補をチップにし、欄の文字を空にして一覧を閉じる。一覧が見えていない時（閉じているか、0 件で隠れている時）の Enter は、`FromText` があれば打った文字をチップにする。どちらでもない時は止めずに外へ通す（問い 50、行 B7 の既定のボタン）。行 PP1 は、開いた時と絞り直した時に先頭の候補を選ぶ（§13.1「候補の一覧」の「選んでいる候補」）ので、打った文字を足したい人は Esc で一覧を閉じてから Enter を押す。Fluent v9 も、開いている時の Enter で選んでいる候補を選び（`react-combobox/library/src/utils/dropdownKeyActions.ts` 55〜57 行目、`useTriggerSlot.ts` 196〜201 行目）、TagPicker は欄の文字を空にして閉じる（`useTagPickerInput.tsx` 94〜103 行目）。CommunityToolkit は、選んだ候補があればそれを、無ければ打った文字を足す（`TokenizingTextBoxItem.AutoSuggestBox.cs` 144〜152 行目）が、一覧の見た目と違う結果を出す
+- **`@` の欄とトークンの欄の実装で決めた形（実装の 5 つ目の 3 つ目、PR #1499）:** 「決定（PR #1499 の問い N）」の項は、PR #1499 の問い 1〜12 を、2026-12-21 にオーナーが推奨のとおりに決めたものである（[PR #1499 のコメント 7898976185](https://github.com/YUKIKEDA/XylemUI/pull/1499#issuecomment-7898976185)）。印の無い 10 は作者の提案である。問い 12 で、Theme.Fluent の見た目（メンションの色、チップ、golden）は、この PR の後の Theme.Fluent の PR（実装の 7 つ目）で入れると決まった
+  1. 決定（PR #1499 の問い 1）: `MentionFieldOptions<T>.Filter` は、引き金の字を含む語（「@ya」）と候補を受ける。欄の文字の全体でなく語で絞るのは、語の外の文字が候補に関わらないためである。語の範囲は、行 PP1 の候補の一覧の `AnchorRange` にも渡し、一覧を語の下に置く
+  2. 決定（PR #1499 の問い 2）: 上の options の record の、決定の後に足した欄（`Placeholder`・`Multiline`・`Decorate`・`Placement`・`MaxDropDownHeight`・`Panel`・`ScrollBars`、トークンの欄の `Filter`・`Chip`）は、AutoComplete の options（実装の 5 つ目の 2 つ目）と同じ口を、同じ名前と既定で持たせたものである
+  3. 決定（PR #1499 の問い 3）: 候補を選ぶと、語を `textOf` の文字の不可分の範囲に置き換え、後ろが空白でなければ空白を 1 つ足し、キャレットを空白の後ろに置く。置き換えと空白は元に戻す 1 回分である。zed も選んだメンションの後に空白を足し（`agent_ui/src/completion_provider.rs` 566・583 行目の `format!("{} ", ...)`）、crease は空白を除いた長さにする
+  4. 決定（PR #1499 の問い 4）: 既定の規則の語は、引き金の字から次の空白か不可分の範囲の頭までで、キャレットの後ろの字も含む。キャレットから前へ空白か不可分の範囲の終わりまで見て、一番右の引き金の字を選ぶ。選択が空でない時は語が無い。`FindWord` が文字の外の範囲やキャレットを含まない範囲を返した時は、語が無いとみなす
+  5. 決定（PR #1499 の問い 5）: チップの役は `Roles.SelectedListBoxItem`（ListBoxItem、Selectable・Selected）で、並びは役 ListBox・Multiselectable・横向きである。Fluent v9 のタグは `role: 'option'` と `aria-selected`（`useTag.tsx` 57〜58・77〜78 行目）で、上の表の「ListItem（Selected）」をこの役で書いた
+  6. 決定（PR #1499 の問い 6）: 並びの名前は「選んだ項目」（`selectedItemsLabel`。Flutter に同じ意味の鍵が無いので英語と日本語だけ）と、`Field` のラベルの葉の文字を空白でつないだものである。ラベルの文字は、組み立てた時と文言が変わった時に読む。ラベルの文字だけが後で変わっても、並びの名前は追わない
+  7. 決定（PR #1499 の問い 7）: `Separators` は `FromText` がある時だけ働く。`FromText` が `false` を返した部分は区切りの字ごと欄に残り、最後の区切りの後ろの文字も残る。分けるのは formatter の道（§4.7）で、打鍵・貼り付け・IME の確定のどれも通る。一覧が見えていない時の Enter で `FromText` が無いか `false` を返した時は、`text::Submit` を欄に送り直し、`OnSubmit` が無ければ祖先へ通す
+  8. 決定（PR #1499 の問い 8）: 最後のチップの右は欄へ戻り、ほかのチップの右は次のチップへ動く。上と下も左と右と同じに動く（Fluent v9 の `useTagPickerGroup.ts` 36 行目の `axis: 'both'`）。ここは Fluent v9 と違う。Fluent v9 は、どのチップでも右で欄へ戻す（同じファイルの 49〜54 行目）。XylemUI は、Issue #1151 の問い 49 の「最後のチップで右を押すと欄へ戻る」と、並びの中を矢印で動く形に合わせ、最後のチップの時だけ欄へ戻す。`axis: 'both'` と `memorizeCurrent` は写す。Tab の止まりは、最後にフォーカスのあったチップ（無ければ最初のチップ）である（`memorizeCurrent`、同じファイルの 37 行目）
+  9. 決定（PR #1499 の問い 9）: 消すボタンの押下はフォーカスを動かさない。消したチップがフォーカスを持っていた時だけ、問い 48 の順でフォーカスを移す
+  10. キーの文脈は、トークンの欄の文字が `TextField && TokenField`、チップの並びが `TokenChips` である（§7「既定のキーと動作」）
+  11. 決定（PR #1499 の問い 10）: 並べ方。チップの並びと文字の欄は、折り返す 1 つの行に並ぶ。文字の欄は、チップの最後の行の残りを取り（最小 24 論理画素）、残りが足りなければチップの下の行に欄の幅で置く。文字の欄の幅は中身で変わらないので、1 打でチップを並べ直さない。Fluent v9 の TagPicker も、外側を `flexWrap: 'wrap'` にし（`TagPickerControl/useTagPickerControlStyles.styles.ts` 35 行目）、欄を幅 0・`minWidth: '24px'`・`flexGrow: 1` にする（`TagPickerInput/useTagPickerInputStyles.styles.ts` 31〜37 行目）。中身の幅で欄を置く形では、10 個のチップを持つ欄の 1 打の layout が 0 個の時より約 40 µs 長かった（`docs/benchmarks/b9-mention-token.md`）
+  12. 決定（PR #1499 の問い 11）: `MentionField` と `TokenField` には、AutoComplete の `Signal<T?> selected` の多重定義を置かない。`@` の欄の選んだ項目は範囲の `tag` に、トークンの欄の選んだ項目は値のリストにあるためである
 
 **情報ボタン付きのラベルとその場で編集できるラベル（実装の 6 つ目）**
 
@@ -3703,8 +3733,8 @@ public enum NumberBoxButton : byte { Increase, Decrease }
   | AutoComplete、打てる ComboBox、一覧を付けた検索の欄、`@` の欄 | ComboBox | Expanded・controls・active-descendant（問い 5、§7.3） |
   | NumberBox | SpinButton | 値・範囲・値の文字（問い 38） |
   | 増減・見せる・消す・開く・情報のボタン | Button（見せるボタンは Pressed） | |
-  | トークンの欄のチップの並び | ListBox | 名前は「選んだ項目」と `Field` のラベル（問い 49） |
-  | チップ | ListItem（Selected） | 名前は `NameOf`。消すボタンは木から外す（問い 49） |
+  | トークンの欄のチップの並び | ListBox | 名前は「選んだ項目」と `Field` のラベル（問い 49）。`SizeOfSet` はチップの数（2026-12-21 にオーナーが決定、[PR #1499 のコメント 7900676753](https://github.com/YUKIKEDA/XylemUI/pull/1499#issuecomment-7900676753)） |
+  | チップ | ListItem（Selected） | 名前は `NameOf`。消すボタンは木から外す（問い 49）。`PositionInSet` は並びの中の位置で、チップを足すか消すと付け直す（2026-12-21 にオーナーが決定、[PR #1499 のコメント 7900676753](https://github.com/YUKIKEDA/XylemUI/pull/1499#issuecomment-7900676753)。Fluent v9 の TagPicker のチップの並びは `role: 'listbox'` で（`useTagPickerGroup.ts` 42 行目）、ブラウザが option の位置と数を数える） |
   | OTP の欄の組の区切り | 木から外す | 値は区切りを含まない（問い 51・75）。残りの字数を説明に入れる（問い 76） |
   | その場で編集できるラベル | 編集していない間は Button、編集の間は Edit（決定（[PR #1212 の問い 7](https://github.com/YUKIKEDA/XylemUI/pull/1212#issuecomment-7622008046)）） | |
   | `Field` | 付けない | 関係を付けるノードに labelled-by・described-by・error-message・Invalid・Required（問い 8・30） |
@@ -3745,13 +3775,15 @@ public enum NumberBoxButton : byte { Increase, Decrease }
   6. 候補の一覧を付けた欄の 1 打は、行 PP1 の「測ること」（§7.3）に従う
   7. 不可分の範囲と飾りの口（問い 45〜47）: 範囲を 10 個持つ `@` の欄の 1 打の割り当て（範囲をずらすのは割り当て 0）と、`Decorate` を付けない欄の 1 打が上の 1 の値と同じであること。実装の 2 つ目と 5 つ目で測る
      - 実装の 2 つ目の結果（同じ場面）: 範囲を 10 個持つ欄の先頭で打つ 1 打（10 個をずらす）、何も書かない飾りの口を付けた欄、10 個の範囲に色を付ける飾りの口を付けた欄の 1 打は、どれも 2,128 B で、`Decorate` を付けない欄と main と同じだった（合格）。5 つ目（メンションの欄）でも測る
+     - 実装の 5 つ目の 3 本目の結果（NativeAOT の Release、場面 `mention-token` を 3 回、`docs/benchmarks/b9-mention-token.md`）: 範囲を 10 個持つ `@` の欄の語の無い 1 打は 312 B で、同じ範囲を持つ `TextField` の 1 打と同じだった（合格）。語のある 1 打は、絞り込みに渡す語の文字列 1 つ（「@user1」の 40 B）だけ多い。トークンの欄の 1 打は、1 行の欄の 1 打と同じ 136 B だった。10 個のチップを持つトークンの欄の 1 打の layout は、チップの無い欄より約 49 µs 長い。汚れていないチップを、`MeasureCache` の追い出しで測り直すためで、行 L17 の原因と同じである
   8. OTP の欄の 1 打のフレームの割り当て（問い 51）: 字の変わった枠だけを作り直し、ほかの枠の `Func<OtpSlot, Element>` を呼ばないこと
 - **確かめ方:** 入力は §12.4 のキーとポインタの注入で入れる
   - `XylemUI.Primitives.Tests`（文字に HarfBuzz の要るテストは、行 B7 と同じく `XylemUI.Desktop.Tests` に置く）: `Field` の関係（Attach の有無、described-by の順、誤りの時だけの error-message と Invalid）、見せる誤りの順（問い 25）、必須（問い 24）、「いつ見せるか」の 3 つと上書き、`Form` の検証と最初の誤りへのフォーカス、`Reset`・`ClearErrors`、`Form` の外の `Field`、formatter の道（打鍵・貼り付け・削除・IME の確定・SetValue のどれも通り、変換中は通らず、元に戻すが整形の後を戻す）、組み込みの 4 つ、formatter の順（OTP の「123-456」が「123456」になる）、1 つの編集の順（問い 47）、不可分の範囲のずれと外れ方（問い 45）、`@` の語の既定の規則（問い 44）とキャレットの動きで閉じること（問い 43）、MaskedTextBox の文法の字の表の各行・打鍵・Backspace・貼り付け（問い 55〜58）、OTP の欄の上書きと `OnComplete`（問い 52・54）、チップの消し方とキー（問い 48〜50）、トークンの欄の値と同じ項目を足さないこと（問い 68）、`FromText` の有無と `false` を返した時（問い 69、PR #1212 の問い 17）、一覧が見えている時と見えていない時の Enter（問い 70）、範囲の取り消しとやり直し・アプリが文字を書いた時・コピーと貼り付け（問い 71〜73）、OTP の欄の a11y の値と残りの字数の説明（問い 75・76）、`OnRejected` の理由と貼り付けで 1 字ごとに呼ぶこと（問い 77）、`FieldParts` の中身（問い 59）、`MinLines`・`MaxLines`、各部品のキーの表の各行（修飾キーを含む）、a11y の役の表の各行
   - IME（行 P02c のテストの形）: formatter とパスワードの欄の IME の停止
   - `XylemUI.Theme.Fluent.Tests` と golden: 実装の 7 つ目（メンションの色、`Field` の縦と横、`Fluent.FieldLayout`、NumberBox の Compact のボタン。問い 74・78〜80 を含む）
   - 費用（`XylemUI.E2E`）: 上の「測ること」
-  - 実機: Narrator と NVDA で、`Field` の誤りの読み上げ（問い 10）、NumberBox の値の文字（問い 38）、チップの「選択済み」の読み方（問い 49）、OTP の欄の残りの字数（問い 76）を、実装の 1 つ目・3 つ目・4 つ目・5 つ目でオーナーが確かめる
+  - 実機: Narrator と NVDA で、`Field` の誤りの読み上げ（問い 10）、NumberBox の値の文字（問い 38）、OTP の欄の残りの字数（問い 76）を、実装の 1 つ目・3 つ目・4 つ目・5 つ目でオーナーが確かめる
+    - チップの「選択済み」の読み方（問い 49）は、PR #1499 の問い 13 で、オーナーの手での確かめに代えて NVDA のテストで確かめると決まった（[PR #1499 のコメント 7898976185](https://github.com/YUKIKEDA/XylemUI/pull/1499#issuecomment-7898976185)）。`samples/TextInput` にチップ 2 つ（Apple と Banana）のトークンの欄「Fruits」を足し、`tests/XylemUI.ScreenReader.Tests` の `SampleSpeechTests.TextInput_MovingAmongTheChips_ReadsTheListNameAndTheSelectedChips` が、英語と日本語の NVDA で確かめる。チップの並びへ Tab で入ると並びの名前「選んだ項目 Fruits」（「Selected items Fruits」）とリストを読み、チップの間を動くと各チップを位置と一緒に「Apple 1の2」「Banana 2の2」（「Apple 1 of 2」「Banana 2 of 2」）と読み、「選択なし」（「not selected」）とは読まない。NVDA は、選べるリストの項目が選ばれている時は何も言わず、選ばれていない時だけ「選択なし」と言う（NVDA の `controlTypes/processAndLabelStates.py`）ので、これが選択済みの読み方である。テストは CI で走る
     - 問い 10 の結果（2026-12-12、[Issue #1151 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7645917259)）: オーナーが、実装の 1 つ目（PR #1231）のフォームの枠を使い捨ての見本で Narrator で確かめ、「問題ありませんでした」と報告した。確かめたのは、必須の読み上げ、補助の文、送信で誤りが出る時と最初の誤りの欄へフォーカスが移る時、規則の誤りと部品の誤りが出る時と消える時の 4 つである。NVDA はこの機械に入っていないので、NVDA での確認は行 Q27（[Issue #1253](https://github.com/YUKIKEDA/XylemUI/issues/1253)）でまとめて行う（オーナーが決定）
 - **実装の PR の分け方（決定（[PR #1212 の問い 13](https://github.com/YUKIKEDA/XylemUI/pull/1212#issuecomment-7622008046)）。1 巡目のコメントの案に、2・3 巡目の問いを足した）:** どの PR も、入れる部品のキーと a11y を同じ PR に持ち、半分だけの機能を出さない（`scope` の規則）
   1. フォームの枠: `Field`・`FieldParts`・`Form`・`FormState`・`FieldValidation<T>`・`FieldContext`、必須、部品の誤り、「いつ見せるか」、`Reset`・`ClearErrors`、described-by、ライブリージョン（問い 8〜12・23〜30・59）。行 B7 の `PromptAsync` と行 B12 の欄が待つので、最初に入れる

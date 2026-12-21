@@ -443,7 +443,7 @@ public sealed class TextEditorEditPathTests
         _ = editor.Type("!", Start);
         string typed = editor.Text;
 
-        editor.InsertAtomic(3, 6, "@yamada", 7, Start + TimeSpan.FromSeconds(1));
+        editor.InsertAtomic(3, 6, "@yamada", string.Empty, 7, Start + TimeSpan.FromSeconds(1));
         (string, AtomicRange, TextSelection) inserted = (editor.Text, Assert.Single(editor.Ranges!), editor.Selection);
         _ = editor.Undo();
         (string, int) undone = (editor.Text, editor.Ranges!.Count);

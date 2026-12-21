@@ -89,6 +89,18 @@ public sealed record CandidateListOptions<T>(TextEditing Editing)
     /// <see cref="Primitive.ScrollBars"/>; a theme passes its own, such as Fluent's.
     /// </summary>
     public ScrollBarOptions? ScrollBars { get; init; }
+
+    /// <summary>
+    /// Gets the text the filter receives in place of the text the field shows: a <c>@</c> field's word at the caret (design §13.1,
+    /// "文字の入力の組", "語の見つけ方"); <see langword="null"/> for the text the field shows. It is read only while there is a filter.
+    /// </summary>
+    internal Func<string>? Query { get; init; }
+
+    /// <summary>
+    /// Gets whether a user's edit opens the list: when it returns <see langword="false"/>, the edit closes an open list instead (design
+    /// §13.1, "キャレットが語の外へ出た時"); <see langword="null"/> opens the list at every user's edit.
+    /// </summary>
+    internal Func<bool>? Opens { get; init; }
 }
 
 /// <summary>
@@ -296,6 +308,17 @@ public static partial class Primitive
         // The user changed the text the field shows: the list opens, while the field has the focus (design §13.1, "When it opens").
         private void UserEdited()
         {
+            // A part that opens the list only for some edits (a @ field's word) closes it for the others.
+            if (options.Opens is { } opens && !opens())
+            {
+                if (IsOpen)
+                {
+                    _block.Dismiss();
+                }
+
+                return;
+            }
+
             // The edit ends a list of every candidate: the filter comes back, whether the list filtered for the edit already or not.
             if (_all)
             {
@@ -390,8 +413,8 @@ public static partial class Primitive
         // selected candidate"). It allocates nothing but what the filter does.
         private void Refilter(bool show = true)
         {
-            string text = options.Editing.Current.Text;
             Func<string, T, bool>? filter = _all ? null : options.Filter;
+            string text = filter is not null && options.Query is { } query ? query() : options.Editing.Current.Text;
             IReadOnlyList<T> source = _source;
             int count = 0;
             for (int i = 0; i < source.Count; i++)
