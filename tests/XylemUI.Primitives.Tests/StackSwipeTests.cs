@@ -597,6 +597,195 @@ public sealed class StackSwipeTests
     }
 
     /// <summary>
+    /// A linear stepper's swipe goes only to a step the user can reach (design §13.1, implementation 10's question 4): the next
+    /// step it can choose, so a step past the next one that is not completed is not beside, and a completed one is.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A linear stepper of a, b, c, b disabled, a selected, its stack swiping; c not completed, then completed.
+    ///
+    /// Steps:
+    /// - The fast drag to the left; settle; read the key and whether c was made. Mark c completed; the same drag; settle.
+    ///
+    /// Expected:
+    /// - a, c not made; then c.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task LinearStepper_SwipesOnlyToAStepItCanReach()
+    {
+        Signal<bool> completed = Signal.Create(false);
+        var steps = new StepperOptions<string>
+        {
+            IsEnabled = static k => k != "b",
+            State = k => k == "c" && completed.Get() ? StepState.Completed : StepState.None,
+        };
+        await using Scene scene = await Scene.StartAsync(stepper: true, steps: steps);
+
+        _ = scene.Drag(250, preDrag: true, steps: 8, step: -4, milliseconds: 10);
+        _ = scene.App.PumpAndSettle();
+        (string, bool) before = (scene.Selected.Peek(), scene.Runs.ContainsKey("c"));
+        completed.Set(true);
+        _ = scene.App.PumpAndSettle();
+        _ = scene.Drag(250, preDrag: true, steps: 8, step: -4, milliseconds: 10);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal(("a", false), before);
+        Assert.Equal("c", scene.Selected.Peek());
+    }
+
+    /// <summary>
+    /// The key a swipe writes runs no motion (design §13.1, implementation 10's question 3): the pages already moved with the
+    /// finger and the spring, so the page that left is hidden at once and the one that came in shows whole.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Tabs a, b, c, a selected, the stack swiping with a fade of 300 ms.
+    ///
+    /// Steps:
+    /// - The fast drag to the left; pump frames of 16 ms until the key is b; read whether a is hidden and b's presence; pump three
+    ///   more frames and read them again.
+    ///
+    /// Expected:
+    /// - Both times: a hidden, b's presence 1.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task SwipedKey_RunsNoMotion()
+    {
+        await using Scene scene = await Scene.StartAsync(motion: ShowMotion.Fade(TimeSpan.FromMilliseconds(300), Curve.Linear));
+
+        _ = scene.Drag(250, preDrag: true, steps: 8, step: -4, milliseconds: 10);
+        for (int i = 0; i < 100 && scene.Selected.Peek() != "b"; i++)
+        {
+            scene.App.Pump(TimeSpan.FromMilliseconds(16));
+        }
+
+        (bool, float) atKey = (scene.IsHidden("a"), scene.PresenceOf("b"));
+        for (int i = 0; i < 3; i++)
+        {
+            scene.App.Pump(TimeSpan.FromMilliseconds(16));
+        }
+
+        Assert.Equal("b", scene.Selected.Peek());
+        Assert.Equal((true, 1f), atKey);
+        Assert.Equal((true, 1f), (scene.IsHidden("a"), scene.PresenceOf("b")));
+    }
+
+    /// <summary>
+    /// A swipe does not start while the stack's motion runs (design §13.1, the owner's decision on PR #1536's comment 7911826456,
+    /// point 1): a drag over a page that enters moves nothing.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Tabs a, b, c, a selected, the stack swiping with a fade of 100 ms.
+    ///
+    /// Steps:
+    /// - Write b; pump nine frames of 16 ms (a has left, b enters). With no rest, the fast drag to the left; settle.
+    ///
+    /// Expected:
+    /// - The key b, and c never made.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Drag_WhileTheMotionRuns_DoesNotSwipe()
+    {
+        await using Scene scene = await Scene.StartAsync(motion: ShowMotion.Fade(TimeSpan.FromMilliseconds(100), Curve.Linear));
+
+        scene.Selected.Set("b");
+        for (int i = 0; i < 9; i++)
+        {
+            scene.App.Pump(TimeSpan.FromMilliseconds(16));
+        }
+
+        float entering = scene.PresenceOf("b");
+        _ = scene.Drag(250, preDrag: true, steps: 8, step: -4, milliseconds: 10, rest: false);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.InRange(entering, 0.05f, 0.95f);
+        Assert.Equal(("b", false), (scene.Selected.Peek(), scene.Runs.ContainsKey("c")));
+    }
+
+    /// <summary>
+    /// A stack that swipes always clips its content to its box (design §13.1, implementation 10's question 7), so the page beside
+    /// is cut at the stack's edge while it comes in; a stack that does not swipe keeps its overflow.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Tabs a, b, c in a box 300 wide at the window's left, a selected; the stack swiping, then not.
+    ///
+    /// Steps:
+    /// - Read the stack box's overflow. Down at x 250, the pre-drag of three moves of 10 to the left; pump a frame; hit-test the
+    ///   window 10 below the pages' top at x 290 and 310, either side of the stack's right edge, where b's box lies.
+    /// - Start the stack that does not swipe; read its overflow.
+    ///
+    /// Expected:
+    /// - Clip on both axes; b's box hit at 290 and not at 310.
+    /// - Not clip, on either axis.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task SwipingStack_Clips_ThePageBesideAtItsEdge()
+    {
+        (Overflow, Overflow) plain;
+        await using (Scene off = await Scene.StartAsync(swipe: false))
+        {
+            LayoutStyle style = off.App.Tree.Nodes.GetRef(off.StackNode).Layout.Style;
+            plain = (style.OverflowX, style.OverflowY);
+        }
+
+        await using Scene scene = await Scene.StartAsync();
+        LayoutStyle swiping = scene.App.Tree.Nodes.GetRef(scene.StackNode).Layout.Style;
+        scene.Down(250);
+        scene.PreDrag(-10);
+        scene.App.Pump(TimeSpan.FromMilliseconds(16));
+        NodeHandle inside = scene.App.Frames.List.HitTest(290, scene.Top + 10);
+        NodeHandle outside = scene.App.Frames.List.HitTest(310, scene.Top + 10);
+        scene.Up();
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal((Overflow.Clip, Overflow.Clip), (swiping.OverflowX, swiping.OverflowY));
+        Assert.Equal(scene.Boxes["b"].Node, inside);
+        Assert.NotEqual(scene.Boxes["b"].Node, outside);
+        Assert.NotEqual(Overflow.Clip, plain.Item1);
+        Assert.NotEqual(Overflow.Clip, plain.Item2);
+    }
+
+    /// <summary>
+    /// A swipe moves one way only (design §13.1, the owner's decision on PR #1536's comment 7911826456, point 2): a drag that turns
+    /// back past its start stops the pages there and shows no page on the other side.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Tabs a, b, c, b selected, the stack swiping.
+    ///
+    /// Steps:
+    /// - Down at x 200, the pre-drag of three moves of 10 to the left (towards c); then 10 moves of 10 to the right, 10 ms apart;
+    ///   read the shifts of b and c and whether a is hidden; release; settle.
+    ///
+    /// Expected:
+    /// - b at 0, c at 300, a hidden; then the key b.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Drag_TurnedBackPastItsStart_StopsThePagesThere()
+    {
+        await using Scene scene = await Scene.StartAsync();
+        scene.Selected.Set("b");
+        _ = scene.App.PumpAndSettle();
+
+        scene.Down(200);
+        scene.PreDrag(-10);
+        scene.Moves(10, 10, 10);
+        (float?, float?, bool) turned = (scene.ShiftOf("b"), scene.ShiftOf("c"), scene.IsHidden("a"));
+        scene.Up();
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal(((float?)0, (float?)300, true), turned);
+        Assert.Equal("b", scene.Selected.Peek());
+    }
+
+    /// <summary>
     /// A navigation view hands its StackOptions to its stack (design §13.1, "The content's touch swipe"; the owner's decision on the
     /// argument and the order, Issue #1258's comment 7909454636): a swipe moves through the whole tree depth first, the foot last,
     /// over the items a press selects, whether the pane shows them or not.
@@ -737,16 +926,18 @@ public sealed class StackSwipeTests
             bool swipe = true,
             Func<string, bool>? enabled = null,
             Inner inner = Inner.None,
-            bool stepper = false
+            bool stepper = false,
+            ShowMotion? motion = null,
+            StepperOptions<string>? steps = null
         )
         {
             var scene = new Scene();
             Signal<IReadOnlyList<string>> items = scene.Items;
-            var stack = new StackOptions { Swipe = swipe };
+            var stack = new StackOptions { Swipe = swipe, Motion = motion };
             scene.App = await HeadlessApp.StartAsync(() =>
                 Box(
                         stepper
-                            ? Stepper(items, static s => s, scene.Selected, static _ => Box().Width(40).Height(20), scene.Page, null, stack)
+                            ? Stepper(items, static s => s, scene.Selected, static _ => Box().Width(40).Height(20), scene.Page, steps, stack)
                             : Tabs(
                                 items,
                                 static s => s,
@@ -764,6 +955,12 @@ public sealed class StackSwipeTests
             return scene;
         }
 
+        // The stack's box: the panels' parent.
+        public NodeHandle StackNode => App.Tree.Nodes.GetRef(PanelOf("a")).Parent;
+
+        // The presence of a panel: 1 when it shows no motion.
+        public float PresenceOf(string k) => App.Tree.Nodes.GetRef(PanelOf(k)).Visual?.Presence ?? 1;
+
         public bool IsHidden(string k) => App.Tree.Nodes.GetRef(PanelOf(k)).Layout.Style.Hidden;
 
         // The x of a panel's transform, or null for none.
@@ -771,9 +968,9 @@ public sealed class StackSwipeTests
 
         // A touch's drag: down at x and y from the pages' top, with a pre-drag of three moves of preStep 1 ms apart (which takes the drag) and a wait of
         // 100 ms, then `steps` moves of `step` every `milliseconds`, released with the last move. Returns how far the page shown moved.
-        public float Drag(int x, bool preDrag, int steps, int step, double milliseconds, int preStep = -10, int y = 100)
+        public float Drag(int x, bool preDrag, int steps, int step, double milliseconds, int preStep = -10, int y = 100, bool rest = true)
         {
-            Down(x, y);
+            Down(x, y, rest);
             if (preDrag)
             {
                 PreDrag(preStep);
@@ -786,10 +983,14 @@ public sealed class StackSwipeTests
             return shift;
         }
 
-        // Down at x and y from the pages' top.
-        public void Down(int x, int y = 100)
+        // Down at x and y from the pages' top; after a second's rest unless `rest` is false.
+        public void Down(int x, int y = 100, bool rest = true)
         {
-            App.Time.Advance(TimeSpan.FromSeconds(1));
+            if (rest)
+            {
+                App.Time.Advance(TimeSpan.FromSeconds(1));
+            }
+
             (_x, _y) = (x, Top + y);
             Send(PointerInputKind.Down);
         }
