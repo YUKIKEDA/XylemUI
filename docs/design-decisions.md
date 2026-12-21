@@ -3718,7 +3718,7 @@ Rejected:
 
 ## 親の状態に従う子の見た目（行 P02d5）
 
-Decision（1 巡目の問い 1〜11、2 巡目の問い 12・13、PR #1517 の問い 14〜19。2026-12-21 にオーナーがすべて推奨の案を選んで決定。記録は [Issue #1360 のコメント 7905121129](https://github.com/YUKIKEDA/XylemUI/issues/1360#issuecomment-7905121129)、[7905178312](https://github.com/YUKIKEDA/XylemUI/issues/1360#issuecomment-7905178312)、[PR #1517 のコメント 7905283092](https://github.com/YUKIKEDA/XylemUI/pull/1517#issuecomment-7905283092)）:
+Decision（1 巡目の問い 1〜11、2 巡目の問い 12・13、PR #1517 の問い 14〜22。2026-12-21 にオーナーがすべて推奨の案を選んで決定。記録は [Issue #1360 のコメント 7905121129](https://github.com/YUKIKEDA/XylemUI/issues/1360#issuecomment-7905121129)、[7905178312](https://github.com/YUKIKEDA/XylemUI/issues/1360#issuecomment-7905178312)、[PR #1517 のコメント 7905283092](https://github.com/YUKIKEDA/XylemUI/pull/1517#issuecomment-7905283092)、[7905362754](https://github.com/YUKIKEDA/XylemUI/pull/1517#issuecomment-7905362754)）:
   親は `.StateGroup(StateGroup)` で印を付け、子は `.GroupHovered(StateGroup, PaintStyle)` など 9 つで「同じ鍵の一番近い祖先がその状態の間」の見た目を持つ。鍵は参照で比べ、Disabled を除く 9 つの状態を 1 つずつ持ち、どの深さでも読み、同じ状態の子自身の見た目のすぐ下に重ねる。描く段で、グループの見た目を持つ子だけが祖先をたどる（引き込み）。印の節は当たりを書く。公開の API である。Fluent のタブの 2 つの件と、Checkbox・Radio・Slider の根のホバーをこの口で写す（設計書 §2.13「親の状態に従う子の見た目」）。
 
 Reason:
@@ -3745,3 +3745,6 @@ Rejected:
   - 状態の公開の enum を足し、1 つのメソッドで受ける（`.WhenGroup(StateGroup, GroupState.Hovered, PaintStyle)`。ほかの状態の口と形がそろわない。問い 12）
   - Checkbox の箱と Slider のつまみの節だけを根に従わせ、描く関数で描く印と進みは自分の部分のホバーのままにする（Fluent では、ラベルの上で印・溝・つまみが一緒に変わる。`useCheckboxStyles.styles.ts` 39〜80 行目、`useSliderStyles.styles.ts` 72〜83 行目。問い 13）
   - CompoundButton の副題とアイコンの色、Switch のつまみの根のホバーを、行 B1 の「Fluent と違う所」に残す（同じ口で写せる。`useCompoundButtonStyles.styles.ts` 21〜35 行目、`useSwitchStyles.styles.ts` 132〜178 行目。問い 19）
+  - 付け外しのたびに部分木を歩いて、グループの見た目を持つ子孫を数え直す（グループを使わない木も付け外しで払う。問い 20）
+  - `DrawResolved` に入る検査で、`GroupStyles` の参照を null と比べる（`PseudoStyles` の印より読む所が 1 つ多い。問い 21）
+  - Subtle のアイコンの色を CompoundButton だけに写す（上流では Button の規則で、Subtle の Button も CompoundButton も同じ色になる。`useButtonStyles.styles.ts` 205〜206・220〜221 行目。問い 22）
