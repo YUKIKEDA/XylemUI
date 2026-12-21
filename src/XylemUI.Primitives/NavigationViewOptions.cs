@@ -29,6 +29,12 @@ public enum NavigationViewMode : byte
     /// No pane takes room: the button that opens the pane lies over the content, and the pane opens in a modal drawer.
     /// </summary>
     LeftMinimal,
+
+    /// <summary>
+    /// The items lie in a band across the top, over the content, with no pane: the items that do not fit go, from the band's end, to
+    /// the "More" menu, and the children of an item show in a flyout below it. <see cref="Auto"/> never takes this form.
+    /// </summary>
+    Top,
 }
 
 /// <summary>
@@ -113,7 +119,7 @@ public sealed record NavigationViewOptions<T, TKey>
         get;
         init =>
             field =
-                value <= NavigationViewMode.LeftMinimal
+                value <= NavigationViewMode.Top
                     ? value
                     : throw new ArgumentOutOfRangeException(nameof(Mode), value, "The mode of a navigation view is one of its forms.");
     } = NavigationViewMode.Auto;
@@ -148,7 +154,8 @@ public sealed record NavigationViewOptions<T, TKey>
 
     /// <summary>
     /// Gets the items of the list at the pane's foot, which shares the selection with the main list; <see langword="null"/>, the
-    /// default, for none. An app puts its settings item here: the view has none of its own.
+    /// default, for none. An app puts its settings item here: the view has none of its own. In the top form the list lies at the band's
+    /// end, before <see cref="Trailing"/>, and hides none of its items.
     /// </summary>
     public IReadOnlySignal<IReadOnlyList<T>>? FooterItems { get; init; }
 
@@ -211,20 +218,20 @@ public sealed record NavigationViewOptions<T, TKey>
     public Signal<double>? PaneLength { get; init; }
 
     /// <summary>
-    /// Gets what lies at the top of the pane, under the button that opens and closes it; <see langword="null"/>, the default, for
-    /// nothing. It is made again for each pane the view makes.
+    /// Gets what lies at the top of the pane, under the button that opens and closes it, and in the top form's band before the main
+    /// list; <see langword="null"/>, the default, for nothing. It is made again for each pane the view makes.
     /// </summary>
     public Func<Element>? PaneHeader { get; init; }
 
     /// <summary>
-    /// Gets what lies over the list at the pane's foot; <see langword="null"/>, the default, for nothing. It is made again for each
-    /// pane the view makes.
+    /// Gets what lies over the list at the pane's foot, and in the top form's band before that list; <see langword="null"/>, the
+    /// default, for nothing. It is made again for each pane the view makes.
     /// </summary>
     public Func<Element>? PaneFooter { get; init; }
 
     /// <summary>
-    /// Gets the search field of the pane, between its header and its main list; <see langword="null"/>, the default, for nothing. It
-    /// is made again for each pane the view makes.
+    /// Gets the search field of the pane, between its header and its main list, and in the top form's band after the space that
+    /// follows the main list; <see langword="null"/>, the default, for nothing. It is made again for each pane the view makes.
     /// </summary>
     public Func<Element>? PaneSearch { get; init; }
 
@@ -235,8 +242,26 @@ public sealed record NavigationViewOptions<T, TKey>
     public Func<Element>? PaneToggleIcon { get; init; }
 
     /// <summary>
-    /// Gets the look of the pane's box, which takes the form now and the pane's content and returns the box that holds it;
-    /// <see langword="null"/>, the default, takes the content as it is.
+    /// Gets what lies at the start of the top form's band, before <see cref="PaneHeader"/>; <see langword="null"/>, the default, for
+    /// nothing. The other forms do not show it.
+    /// </summary>
+    public Func<Element>? Leading { get; init; }
+
+    /// <summary>
+    /// Gets what lies at the end of the top form's band, after the list of <see cref="FooterItems"/>; <see langword="null"/>, the
+    /// default, for nothing. The other forms do not show it.
+    /// </summary>
+    public Func<Element>? Trailing { get; init; }
+
+    /// <summary>
+    /// Gets the content of the top form's "More" button, which the view makes and shows while the band hides an item;
+    /// <see langword="null"/>, the default, leaves it empty.
+    /// </summary>
+    public Func<Element>? MoreIcon { get; init; }
+
+    /// <summary>
+    /// Gets the look of the pane's box, which takes the form now and the pane's content and returns the box that holds it, the top
+    /// form's band included; <see langword="null"/>, the default, takes the content as it is.
     /// </summary>
     public Func<IReadOnlySignal<NavigationViewMode>, Element, Element>? Pane { get; init; }
 

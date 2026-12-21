@@ -26,6 +26,17 @@ public static partial class Primitive
     /// <see cref="Flyout"/> beside it, which closes when an item with no children is selected in it.
     /// </para>
     /// <para>
+    /// In the top form (<see cref="NavigationViewMode.Top"/>) the items lie in a band over the content, with no pane and no pane's
+    /// button, and the view neither reads nor writes <see cref="NavigationViewOptions{T, TKey}.PaneOpen"/>. The band holds
+    /// <see cref="NavigationViewOptions{T, TKey}.Leading"/>, the header, the main list, a space, the search field, the footer, the foot's
+    /// list, and <see cref="NavigationViewOptions{T, TKey}.Trailing"/>, in that order. The main list hides, from its end, the entries
+    /// that do not fit, headings and lines among them, and shows a "More" button that opens a menu of them; it keeps the selected item,
+    /// or the item over it, else its first entry, so that an item selected in the menu comes back to the band and the menu closes. The
+    /// foot's list hides nothing. The children of an item of the band show in a flyout below it; in the menu, in place. The left and
+    /// the right arrows move the focus in the band, and assistive technology reads each of its lists as a set of tabs across that
+    /// counts the items it shows, each item as a tab, and the "More" button as a button named "More" that opens and closes.
+    /// </para>
+    /// <para>
     /// Tab stops once in each list, at the selected item, or at the item that shows the selection, or at the first item. The up and
     /// down arrows move the focus alone among the items shown, Home and End to the ends, and the focus stops at the ends. Assistive
     /// technology reads the pane as navigation named "Navigation menu", the lists as lists, each item as a list item with its level,
@@ -227,13 +238,20 @@ public static partial class Primitive
         private readonly Signal<bool> _drawerOpen = Signal.Create(false);
         private readonly LayoutSizeState _size = new();
 
-        // The form the view has taken, written after the pane's open state follows a change of form.
-        private readonly Signal<NavigationViewMode> _mode = Signal.Create(NavigationViewMode.LeftCompact);
+        // The form the view has taken, written after the pane's open state follows a change of form; the top form from the start.
+        private readonly Signal<NavigationViewMode> _mode;
+        private readonly bool _top;
         private readonly IReadOnlySignal<NavigationViewMode> _band;
         private readonly IReadOnlySignal<bool> _closedCompact;
         private readonly Computed<bool> _leftOpen;
         private readonly Computed<bool> _isMinimal;
         private readonly IReadOnlySignal<bool> _false = Signal.Create(false);
+        private readonly IReadOnlySignal<bool> _true = Signal.Create(true);
+
+        // The top form's band: what it hides, the key of the item it keeps, and whether its "More" menu is open.
+        private readonly OverflowState _overflow = new();
+        private readonly Signal<bool> _menuOpen = Signal.Create(false);
+        private readonly Computed<NavigationKey<TKey>> _keep;
 
         // Every item read, by key, and the generation of that table, which the items that show the selection read.
         private readonly Dictionary<TKey, Entry> _entries = [];
@@ -284,6 +302,9 @@ public static partial class Primitive
             _expanded = options.Expanded ?? Signal.Create<IReadOnlySet<TKey>>(new HashSet<TKey>());
             _open = options.PaneOpen ?? Signal.Create(true);
             NavigationViewMode fixedMode = options.Mode;
+            _top = fixedMode == NavigationViewMode.Top;
+            _mode = Signal.Create(_top ? NavigationViewMode.Top : NavigationViewMode.LeftCompact);
+            _keep = Computed.Create(FindKept);
             (double compact, double expanded) = (options.CompactModeThreshold, options.ExpandedModeThreshold);
             _band =
                 fixedMode != NavigationViewMode.Auto
@@ -305,13 +326,23 @@ public static partial class Primitive
             // The pane in the drawer of the compact and the minimal forms.
             Drawer,
 
-            // The children of an item at the top, in a flyout from the strip.
+            // The children of an item at the top, in a flyout from the strip or from the top form's band.
             Flyout,
+
+            // The top form's band: its main list and the list of its foot, across.
+            Band,
+
+            // The top form's "More" menu: the items the band hides.
+            Menu,
         }
 
         public Element Build()
         {
             _strings = PrimitiveStrings.Use();
+            if (_top)
+            {
+                return BuildTop();
+            }
 
             // The pane's open state: the closes that are not a change of form's mark the pane as closed by the user (WinUI's
             // OnIsPaneOpenChanged), and an open clears the mark. It runs before the form's effect, so that the app's first false marks it.
@@ -429,6 +460,121 @@ public static partial class Primitive
             // Only the automatic form reads the view's width; a fixed form writes no size after a layout.
             Element view = Row(strip, main, toggle, drawer);
             return _options.Mode == NavigationViewMode.Auto ? view.LayoutSize(_size) : view;
+        }
+
+        // The top form (design §13.1, "NavigationView", "上の形の置き方"; WinUI's TopNavGrid, NavigationView.xaml lines 214 to 285):
+        // one band over the content, with no pane, so that it neither reads nor writes the pane's open state (PR #1262's question 1).
+        // From the start the band holds Leading, PaneHeader, the main list with the "More" button at its end, a space that takes
+        // what is left, PaneSearch, PaneFooter, the list of the foot, and Trailing (#1352's question 5-1).
+        private Element BuildTop()
+        {
+            _ = Effect.Create(Flatten);
+            IReadOnlySignal<NavigationKey<TKey>> shown = Computed.Create(() => _selected.Read(out TKey k) ? new NavigationKey<TKey>(k) : default);
+            Element stack = StackState<T, NavigationKey<TKey>>
+                .Create(_all, item => new NavigationKey<TKey>(_key(item)), shown, _content, null)
+                .Element;
+            _tree = stack.Tree!;
+            _tree.SetStyle(stack.Node, _tree.Nodes.GetRef(stack.Node).Layout.Style with { FlexGrow = 1, MinHeight = Length.Px(0) });
+
+            var view = new PaneView(this, PaneKind.Band, null);
+            var parts = new List<Element>(9);
+            if (_options.Leading is { } leading)
+            {
+                parts.Add(leading());
+            }
+
+            if (_options.PaneHeader is { } header)
+            {
+                parts.Add(header());
+            }
+
+            parts.Add(new ItemList(view, _roots, 1, top: true).BuildBand(withMore: true));
+            Element space = Box();
+            _tree.SetStyle(space.Node, _tree.Nodes.GetRef(space.Node).Layout.Style with { FlexGrow = 1 });
+            parts.Add(space);
+            if (_options.PaneSearch is { } search)
+            {
+                parts.Add(search());
+            }
+
+            if (_options.PaneFooter is { } footer)
+            {
+                parts.Add(footer());
+            }
+
+            // The items of the foot lie at the band's end, outside the box that hides items: they do not go to the menu (#1352's
+            // questions 5-2 and 5-3; WinUI's TopFooterMenuItemsHost, NavigationView.xaml line 280).
+            if (_options.FooterItems is { } foot)
+            {
+                parts.Add(new ItemList(view, foot, 1, top: true).BuildBand(withMore: false));
+            }
+
+            if (_options.Trailing is { } trailing)
+            {
+                parts.Add(trailing());
+            }
+
+            Element band = Row([.. parts]);
+            NodeHandle node = band.Node;
+            _ = Effect.Create(() =>
+                _tree.SetPartAccessibility(node, new AccessibilityInfo { Role = SemanticsRole.Navigation, Name = _strings.Get().DrawerLabel })
+            );
+            return Column(_options.Pane?.Invoke(_mode, band) ?? band, stack);
+        }
+
+        // The band's entry the box keeps shown (design §13.1, "上の形であふれた時"; WinUI's SelectOverflowItem, NavigationView.cpp
+        // lines 4282 to 4294, and KeepAtLeastOneItemInPrimaryList, lines 4590 to 4603): the item of the main list that is selected or
+        // holds the selected item, so that an item selected in the menu comes back to the band and the band's last item goes to
+        // the menu; with no such item, the band's first entry, so that at least one stays.
+        private NavigationKey<TKey> FindKept()
+        {
+            _ = _generation.Get();
+            IReadOnlyList<T> roots = _roots.Get();
+            if (_selected.Read(out TKey k) && _entries.TryGetValue(k, out Entry? entry))
+            {
+                TKey top = k;
+                while (entry.HasParent)
+                {
+                    top = entry.Parent;
+                    if (!_entries.TryGetValue(top, out entry))
+                    {
+                        break;
+                    }
+                }
+
+                if (entry is not null && ReferenceEquals(entry.List, roots))
+                {
+                    return new NavigationKey<TKey>(top);
+                }
+            }
+
+            for (int i = 0; i < roots.Count; i++)
+            {
+                if (IsKept(roots, i))
+                {
+                    return new NavigationKey<TKey>(_key(roots[i]));
+                }
+            }
+
+            return default;
+        }
+
+        // The "More" button at the end of the band's box: shown while the band hides an entry, it opens the menu of the hidden
+        // entries below it, at its right edge (WinUI's TopNavOverflowButton, NavigationView.xaml lines 239 to 273; its name and
+        // tooltip, NavigationView.cpp lines 540 to 554).
+        private Element MoreButton(ItemList band)
+        {
+            Element more = Button(_options.MoreIcon?.Invoke() ?? Box(), () => _menuOpen.Set(!_menuOpen.Peek()))
+                .Flyout(
+                    _menuOpen,
+                    band.BuildMenu,
+                    new FlyoutOptions { Placement = new PopupPlacement(PopupAnchor.BottomRight, PopupAnchor.BottomLeft) }
+                )
+                .OverflowButton();
+            NodeHandle node = more.Node;
+            IReadOnlySignal<PrimitiveStrings> strings = _strings;
+            _ = Effect.Create(() => _tree.SetPartAccessibility(node, Roles.Button with { Name = strings.Get().MoreButtonTooltip }));
+            return more.Tooltip(() => Elements.Text(() => strings.Get().MoreButtonTooltip));
         }
 
         // Reads a signal without making the running computation depend on it.
@@ -656,8 +802,8 @@ public static partial class Primitive
             return _options.Pane?.Invoke(_mode, column) ?? column;
         }
 
-        // Opens or closes an item with children, or flips it when open is null: in its flyout while its pane is closed to the strip,
-        // else in the expanded set, written as a new set with the comparer of the set it copies.
+        // Opens or closes an item with children, or flips it when open is null: in its flyout while its pane is closed to the strip
+        // and in the top form's band, else in the expanded set, written as a new set with the comparer of the set it copies.
         private void Expand(ItemView view, bool? open)
         {
             if (view.FlyoutOpen is { } flyout && Untracked(view.Pane.ClosedCompact))
@@ -697,9 +843,15 @@ public static partial class Primitive
                 return;
             }
 
+            // An item selected in the "More" menu closes it, as WinUI's SelectandMoveOverflowItem closes the flyout (NavigationView.cpp
+            // lines 353 to 381); the item, now kept, comes back to the band.
             if (view.Pane.Kind == PaneKind.Flyout && selects)
             {
                 view.Pane.FlyoutRoot!.FlyoutOpen!.Set(false);
+            }
+            else if (view.Pane.Kind == PaneKind.Menu && selects)
+            {
+                _menuOpen.Set(false);
             }
             else if (view.Pane.Kind == PaneKind.Drawer)
             {
@@ -707,9 +859,11 @@ public static partial class Primitive
             }
         }
 
-        private AccessibilityInfo ItemInfo(int place, int level, bool selected, bool current, bool expandable, bool expanded)
+        // An item's values: a tab in the top form's band (WinUI's NavigationViewItemAutomationPeer.cpp lines 67 to 81), else a list
+        // item.
+        private AccessibilityInfo ItemInfo(int place, int level, bool selected, bool current, bool expandable, bool expanded, bool tab)
         {
-            int flags = (selected ? 1 : 0) | (current ? 2 : 0) | (expandable ? 4 : 0) | (expanded ? 8 : 0);
+            int flags = (selected ? 1 : 0) | (current ? 2 : 0) | (expandable ? 4 : 0) | (expanded ? 8 : 0) | (tab ? 16 : 0);
             long id = (uint)place | ((long)level << 32) | ((long)flags << 48);
             if (!_itemInfos.TryGetValue(id, out AccessibilityInfo? info))
             {
@@ -721,7 +875,7 @@ public static partial class Primitive
 
                 info = new AccessibilityInfo
                 {
-                    Role = SemanticsRole.ListItem,
+                    Role = tab ? SemanticsRole.TabItem : SemanticsRole.ListItem,
                     States = states,
                     Level = level,
                     PositionInSet = place,
@@ -739,6 +893,24 @@ public static partial class Primitive
             if (!_listInfos.TryGetValue(id, out AccessibilityInfo? info))
             {
                 info = new AccessibilityInfo { Role = top ? SemanticsRole.List : SemanticsRole.Group, SizeOfSet = count };
+                _listInfos[id] = info;
+            }
+
+            return info;
+        }
+
+        // The values of a list of the top form's band: a set of tabs across, with the number of the items it shows.
+        private AccessibilityInfo BandInfo(int count)
+        {
+            long id = (uint)count | (1L << 33);
+            if (!_listInfos.TryGetValue(id, out AccessibilityInfo? info))
+            {
+                info = new AccessibilityInfo
+                {
+                    Role = SemanticsRole.Tab,
+                    Orientation = SemanticsOrientation.Horizontal,
+                    SizeOfSet = count,
+                };
                 _listInfos[id] = info;
             }
 
@@ -774,14 +946,35 @@ public static partial class Primitive
             public int Count { get; } = count;
         }
 
-        // One pane the view shows (the pane in the view, the drawer's, or a flyout's list of children): its items by node and by key,
+        // An entry of a band of the top form, by its key: an item, a heading, or a line, or, with no key, the "More" button.
+        private readonly struct BandEntry(NavigationKey<TKey> key, T item) : IEquatable<BandEntry>
+        {
+            public NavigationKey<TKey> Key { get; } = key;
+
+            public T Item { get; } = item;
+
+            public bool IsMore => !Key.Has;
+
+            public bool Equals(BandEntry other) => Key.Equals(other.Key) && EqualityComparer<T>.Default.Equals(Item, other.Item);
+
+            public override bool Equals(object? obj) => obj is BandEntry other && Equals(other);
+
+            public override int GetHashCode() => HashCode.Combine(Key, Item);
+        }
+
+        // One pane the view shows (the pane in the view, the drawer's, a flyout's list of children, the top form's band, or its menu): its items by node and by key,
         // and the key of the item that shows the selection in it.
         private sealed class PaneView
         {
             public PaneView(NavigationViewState<T, TKey> owner, PaneKind kind, ItemView? flyoutRoot)
             {
                 (Owner, Kind, FlyoutRoot) = (owner, kind, flyoutRoot);
-                ClosedCompact = kind == PaneKind.Inline ? owner._closedCompact : owner._false;
+                ClosedCompact = kind switch
+                {
+                    PaneKind.Inline => owner._closedCompact,
+                    PaneKind.Band => owner._true,
+                    _ => owner._false,
+                };
                 Indicator = Computed.Create(FindIndicator);
             }
 
@@ -791,7 +984,8 @@ public static partial class Primitive
 
             public ItemView? FlyoutRoot { get; }
 
-            // Whether the pane is the strip: the children of its items at the top show in flyouts, and no other item shows.
+            // Whether the pane is the strip or the top form's band: the children of its items at the top show in flyouts, and no other
+            // item shows.
             public IReadOnlySignal<bool> ClosedCompact { get; }
 
             public Computed<NavigationKey<TKey>> Indicator { get; }
@@ -862,9 +1056,22 @@ public static partial class Primitive
             public Signal<bool>? FlyoutOpen { get; set; }
         }
 
-        // A list of items: the pane's main list or its foot's, a flyout's list of children (top), or the children of an item.
-        private sealed class ItemList(PaneView pane, IReadOnlySignal<IReadOnlyList<T>> items, int level, bool top)
+        // A list of items: the pane's main list or its foot's, a flyout's list of children (top), the children of an item, the top
+        // form's band and its foot, or its "More" menu, whose items the band kept already (kept).
+        private sealed class ItemList(PaneView pane, IReadOnlySignal<IReadOnlyList<T>> items, int level, bool top, bool kept = false)
         {
+            // The entries of a band and whether the box hid each, by key; and a count that changes when an entry comes or goes.
+            private readonly Dictionary<NavigationKey<TKey>, OverflowItemState> _hidden = [];
+            private readonly Signal<int> _hiddenStates = Signal.Create(0);
+            private Computed<IReadOnlyList<BandEntry>> _entries = null!;
+
+            // The places of the band's entries in its set of tabs, counted once for the whole band each time an entry is hidden,
+            // shown, comes, or goes (the last slot holds the number of items shown); and the count, which changes each time.
+            private int[] _places = [];
+            private Computed<int> _counted = null!;
+            private int _counts;
+            private bool _withMore;
+
             private NavigationViewState<T, TKey> Owner => pane.Owner;
 
             public NodeHandle Box { get; private set; }
@@ -893,13 +1100,159 @@ public static partial class Primitive
                 return box;
             }
 
+            // A list of the top form's band, across: its entries in their order, headings and lines among the items (#1352's
+            // questions 6-1 and 6-6), read as a set of tabs that counts the items it shows. The main list's box hides, from its end,
+            // the entries that do not fit, keeps the selected one (design §13.1, "上の形であふれた時"), and ends with the "More"
+            // button; the foot's hides none.
+            public Element BuildBand(bool withMore)
+            {
+                NavigationViewState<T, TKey> owner = Owner;
+                _withMore = withMore;
+                _entries = Computed.Create<IReadOnlyList<BandEntry>>(() => Entries(items.Get(), withMore));
+                _counted = Computed.Create(CountPlaces);
+                Element box = Row().For(_entries, static e => e.Key, RenderEntry);
+                Box = box.Node;
+                UiTree tree = box.Tree!;
+                NodeHandle node = box.Node;
+                _ = Effect.Create(() => tree.SetPartAccessibility(node, owner.BandInfo(PlaceOf(int.MaxValue))));
+                if (withMore)
+                {
+                    // The box takes what the band leaves it and may shrink below its entries, which it then hides.
+                    tree.SetStyle(node, tree.Nodes.GetRef(node).Layout.Style with { MinWidth = Length.Px(0) });
+                    box = box.OverflowItems(owner._overflow);
+                }
+
+                _ = box.PartKeyContext(PrimitiveKeyBindings.NavigationViewContext + " " + PrimitiveKeyBindings.HorizontalContext)
+                    .OnActionsOf<NavigationViewAction>(Act);
+                _ = Effect.Create(SetTabStop);
+                return box;
+            }
+
+            // The "More" menu of the band's main list, made each time it opens: the entries the box hides, in their order, headings
+            // and lines with them (#1352's question 6-5), as a list in the left form's way, where an item opens its children in place
+            // (WinUI's ShouldRepeaterShowInFlyout is false out of the band, NavigationViewItem.cpp lines 1080 to 1083).
+            public Element BuildMenu()
+            {
+                NavigationViewState<T, TKey> owner = Owner;
+                IReadOnlySignal<IReadOnlyList<T>> hidden = Computed.Create(() =>
+                {
+                    _ = _hiddenStates.Get();
+                    IReadOnlyList<BandEntry> entries = _entries.Get();
+                    var list = new List<T>(entries.Count);
+                    foreach (BandEntry entry in entries)
+                    {
+                        if (!entry.IsMore && IsHidden(entry))
+                        {
+                            list.Add(entry.Item);
+                        }
+                    }
+
+                    return (IReadOnlyList<T>)list;
+                });
+                return new ItemList(new PaneView(owner, PaneKind.Menu, null), hidden, 1, top: true, kept: true).Build();
+            }
+
+            // The entries of a band: the list's items that the table of items kept, and the "More" button last.
+            private BandEntry[] Entries(IReadOnlyList<T> read, bool withMore)
+            {
+                NavigationViewState<T, TKey> owner = Owner;
+                _ = owner._generation.Get();
+                IReadOnlyList<T> list = Kept(owner, read);
+                var entries = new BandEntry[list.Count + (withMore ? 1 : 0)];
+                for (int i = 0; i < list.Count; i++)
+                {
+                    entries[i] = new BandEntry(new NavigationKey<TKey>(owner._key(list[i])), list[i]);
+                }
+
+                if (withMore)
+                {
+                    entries[^1] = new BandEntry(default, default!);
+                }
+
+                return entries;
+            }
+
+            // An entry of a band: the "More" button, or an item, a heading, or a line, which the box keeps while it is the band's kept
+            // entry and tells whether it hid.
+            private Element RenderEntry(IReadOnlySignal<BandEntry> entry, IReadOnlySignal<int> place)
+            {
+                NavigationViewState<T, TKey> owner = Owner;
+                BandEntry first = Untracked(entry);
+                if (first.IsMore)
+                {
+                    return owner.MoreButton(this);
+                }
+
+                NavigationKey<TKey> key = first.Key;
+                Element element = Render(Computed.Create(() => entry.Get().Item), Computed.Create(() => PlaceOf(place.Get())));
+                if (!_withMore)
+                {
+                    return element;
+                }
+
+                var state = new OverflowItemState();
+                _hidden[key] = state;
+                _hiddenStates.Set(_hiddenStates.Peek() + 1);
+                Scope.OnCleanup(() =>
+                {
+                    if (_hidden.TryGetValue(key, out OverflowItemState? kept) && kept == state)
+                    {
+                        _ = _hidden.Remove(key);
+                    }
+
+                    _hiddenStates.Set(_hiddenStates.Peek() + 1);
+                });
+                return element.OverflowKeep(Computed.Create(() => owner._keep.Get().Equals(key))).OverflowItem(state);
+            }
+
+            // Whether the box hid an entry, as the last layout wrote it.
+            private bool IsHidden(BandEntry entry) => _hidden.TryGetValue(entry.Key, out OverflowItemState? state) && state.IsHidden.Get();
+
+            // Counts, for each entry, the number of the items among the entries before it, and it, that the box shows: an item's
+            // place in the set of tabs; and, in the last slot, the number of items shown. A heading does not start the count again
+            // (AccessKit reads the number from the set's node, accesskit_consumer/src/node.rs lines 629 to 641, and the band's
+            // entries are the box's children). One count serves the whole band, so that a frame that hides or shows entries counts
+            // once, not once for each item; the array is made again only when the number of entries changes.
+            private int CountPlaces()
+            {
+                NavigationViewState<T, TKey> owner = Owner;
+                IReadOnlyList<BandEntry> entries = _entries.Get();
+                _ = _hiddenStates.Get();
+                if (_places.Length != entries.Count + 1)
+                {
+                    _places = new int[entries.Count + 1];
+                }
+
+                int count = 0;
+                for (int i = 0; i < entries.Count; i++)
+                {
+                    BandEntry entry = entries[i];
+                    bool item = !entry.IsMore && owner.KindOf(entry.Item) == NavigationItemKind.Item;
+                    _places[i] = item ? count + 1 : count;
+                    if (item && !IsHidden(entry))
+                    {
+                        count++;
+                    }
+                }
+
+                _places[^1] = count;
+                return ++_counts;
+            }
+
+            // An entry's place in the set of tabs, from the band's count; past the end, the number of items shown.
+            private int PlaceOf(int place)
+            {
+                _ = _counted.Get();
+                return _places[Math.Min(place, _places.Length - 1)];
+            }
+
             // The runs of a list's items, split at each heading; a run before the first heading only when it holds an item. An item
             // of a key given before is left out with the items under it, as the table of items leaves it out.
             private Section[] Split(IReadOnlyList<T> read)
             {
                 NavigationViewState<T, TKey> owner = Owner;
                 _ = owner._generation.Get();
-                IReadOnlyList<T> list = Kept(owner, read);
+                IReadOnlyList<T> list = kept ? read : Kept(owner, read);
                 var runs = new List<Section>();
                 NavigationKey<TKey> key = default;
                 T header = default!;
@@ -965,7 +1318,9 @@ public static partial class Primitive
                 NavigationViewState<T, TKey> owner = Owner;
                 UiTree tree = owner._tree;
                 Element items = Column()
-                    .For(Computed.Create(() => (IReadOnlyList<T>)section.Get().Items), owner._key, (item, place) => Render(item, place, section));
+                    .For(Computed.Create(() => (IReadOnlyList<T>)section.Get().Items), owner._key, (item, place) =>
+                        Render(item, Computed.Create(() => PlaceOf(section.Get(), place.Get())))
+                    );
                 if (!Untracked(section).Key.Has)
                 {
                     return items;
@@ -989,8 +1344,9 @@ public static partial class Primitive
                 return group;
             }
 
-            // An item: a line, or an item that can be chosen with the box of its children under it.
-            private Element Render(IReadOnlySignal<T> item, IReadOnlySignal<int> place, IReadOnlySignal<Section> section)
+            // An item: a line, a heading in the band, or an item that can be chosen with the box of its children under it, at the
+            // place assistive technology reads.
+            private Element Render(IReadOnlySignal<T> item, Computed<int> position)
             {
                 NavigationViewState<T, TKey> owner = Owner;
                 UiTree tree = owner._tree;
@@ -999,14 +1355,14 @@ public static partial class Primitive
                 if (kind != NavigationItemKind.Item)
                 {
                     Element mark = owner._look(new(item, level, kind, owner._false, owner._false, owner._false, owner._mode));
-                    tree.SetPartAccessibility(mark.Node, SeparatorInfo);
+                    tree.SetPartAccessibility(mark.Node, kind == NavigationItemKind.Header ? HeaderInfo : SeparatorInfo);
                     return mark;
                 }
 
                 TKey k = owner._key(value);
                 bool hasChildren = owner._hasChildren(value);
                 var view = new ItemView(pane, k, item, level, hasChildren);
-                if (hasChildren && pane.Kind == PaneKind.Inline && level == 1)
+                if (hasChildren && pane.Kind is (PaneKind.Inline or PaneKind.Band) && level == 1)
                 {
                     view.FlyoutOpen = Signal.Create(false);
                 }
@@ -1054,18 +1410,23 @@ public static partial class Primitive
                     tree.SetPseudoState(node, PseudoState.Selected, on);
                     tree.SetPartAccessibility(
                         node,
-                        owner.ItemInfo(PlaceOf(section.Get(), place.Get()), level, on, on || childSelected.Get(), hasChildren, expanded.Get())
+                        owner.ItemInfo(position.Get(), level, on, on || childSelected.Get(), hasChildren, expanded.Get(), pane.Kind == PaneKind.Band)
                     );
                 });
                 if (view.FlyoutOpen is { } flyout)
                 {
-                    // The children of an item at the top of the strip show in a flyout beside it (WinUI's ShouldRepeaterShowInFlyout,
-                    // NavigationViewItem.cpp lines 1080 to 1083), which closes when the pane opens. A box around the item anchors it:
+                    // The children of an item at the top of the strip show in a flyout beside it, and those of an item of the top
+                    // form's band in a flyout below it (WinUI's ShouldRepeaterShowInFlyout, NavigationViewItem.cpp lines 1080 to 1083;
+                    // the placement BottomEdgeAlignedLeft, NavigationView.xaml line 452), which closes when the pane opens. A box around the item anchors it:
                     // an anchor reads open only while its popup is, and the item reads its flyout's state in the strip and its list's
                     // in the open pane, from its handlers; the box has no role and reads as nothing.
                     // The flyout is named by the item, as a flyout with no title is named by what opened it (PR #1443).
                     element = Box(element)
-                        .Flyout(flyout, () => FlyoutList(view), new FlyoutOptions { Placement = PopupPlacement.Right, NamedBy = node });
+                        .Flyout(
+                            flyout,
+                            () => FlyoutList(view),
+                            new FlyoutOptions { Placement = pane.Kind == PaneKind.Band ? PopupPlacement.Below : PopupPlacement.Right, NamedBy = node }
+                        );
                     _ = Effect.Create(() =>
                     {
                         if (!pane.ClosedCompact.Get())
@@ -1075,7 +1436,7 @@ public static partial class Primitive
                     });
                 }
 
-                if (!hasChildren)
+                if (!hasChildren || pane.Kind == PaneKind.Band)
                 {
                     return element;
                 }
