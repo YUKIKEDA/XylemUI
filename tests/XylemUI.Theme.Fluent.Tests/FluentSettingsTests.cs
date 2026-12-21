@@ -1,0 +1,366 @@
+using XylemUI.Primitives;
+using XylemUI.Testing;
+using XylemUI.Testing.XUnit;
+using static XylemUI.Elements;
+using static XylemUI.Theme.Fluent.Tests.FluentHeadless;
+using NodeHandle = XylemUI.Handle<XylemUI.UiNode>;
+
+namespace XylemUI.Theme.Fluent.Tests;
+
+// The Fluent settings rows (row B4, design §13.1, "設定の行"): the Windows Community Toolkit's SettingsCard and SettingsExpander, their
+// sizes, colors, and wrap, the title that names the part, the row that is a button, and the rows an expander opens.
+public sealed class FluentSettingsTests
+{
+    /// <summary>
+    /// A settings row puts the title and the description at the start and the part at the end: the title names the part and the
+    /// description describes it, the row is no node of the accessibility tree, and it takes SettingsCard's sizes and colors.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app, light, of a row 600 wide titled "Theme", described "Pick a theme", whose part is a focusable box 80 × 32.
+    ///
+    /// Steps:
+    /// - Pump; read the row's box, fill, border, and corners, the title's and the part's places, the title's and the description's
+    ///   colors and font sizes, the part's name and description, and whether the row is in the accessibility tree.
+    ///
+    /// Expected:
+    /// - The row 70 high (a border of 1, a padding of 16, and the title's 20 and the description's 16 high lines, above the least
+    ///   68), colorNeutralCardBackground, a
+    ///   border of 1 in colorNeutralStroke2, corners of 4; the title 17 from the start; the part's end 17 from the row's end, on the
+    ///   title's line; the title colorNeutralForeground1 at Body1's 14, the description colorNeutralForeground2 at Caption1's 12; the
+    ///   part named "Theme" and described "Pick a theme"; the row not in the tree.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Card_TitleNamesThePart_SettingsCardsSizesAndColors()
+    {
+        FluentColors c = FluentTheme.Create(ThemeVariant.Light, Density.Standard, null).Colors;
+        Element row = default;
+        Element header = default;
+        Element description = default;
+        Element part = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+            {
+                header = Elements.Text("Theme");
+                description = Elements.Text("Pick a theme");
+                row = Fluent
+                    .SettingsCard(header, () => part = Box().Width(80).Height(32).Focusable(), new SettingsCardOptions { Description = description })
+                    .Width(600);
+                return Column(row);
+            },
+            Options(Light)
+        );
+        _ = app.PumpAndSettle();
+
+        NodeVisual visual = Visual(app, row);
+        Rect box = Absolute(app, row.Node);
+        Rect title = Absolute(app, header.Node);
+        Rect control = Absolute(app, part.Node);
+        AccessibilityNodeInfo info = app.AccessibilityOf(part);
+
+        Assert.Equal(70f, box.Height);
+        Assert.Equal(c.ColorNeutralCardBackground, visual.Background!.Value);
+        Assert.Equal(c.ColorNeutralStroke2, visual.BorderPaint!.Value);
+        Assert.Equal(1f, app.Tree.Nodes.GetRef(row.Node).Layout.Border.Left);
+        Assert.Equal(new CornerRadii(4), visual.Radii);
+        Assert.Equal(17f, title.X - box.X);
+        Assert.Equal(17f, box.X + box.Width - (control.X + control.Width));
+        Assert.True(control.Y < title.Y + title.Height);
+        Assert.Equal(((Color?)c.ColorNeutralForeground1, 14f), (app.Tree.Nodes.GetRef(header.Node).Text!.Color, FontSizeOf(app, header)));
+        Assert.Equal(((Color?)c.ColorNeutralForeground2, 12f), (app.Tree.Nodes.GetRef(description.Node).Text!.Color, FontSizeOf(app, description)));
+        Assert.Equal(("Theme", "Pick a theme"), (info.Name, info.Description));
+        Assert.Null(app.AccessibilityTree().Find(row.Node));
+    }
+
+    /// <summary>
+    /// While a settings row is narrower than 476, its part wraps below the title, 8 below the text, at the start; as it widens again,
+    /// the part goes back to the end.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app, light, of a row whose width a signal gives, 400 at first, titled "Theme" with no description, whose part is
+    ///   a box 80 × 32.
+    ///
+    /// Steps:
+    /// - Pump; read the title's and the part's places. Set the width to 600; pump; read them.
+    ///
+    /// Expected:
+    /// - At 400: the part 17 from the row's start, 8 below the title. At 600: the part on the title's line, its end 17 from the row's.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Card_NarrowerThanTheThreshold_WrapsThePartBelowTheTitle()
+    {
+        var width = Signal.Create(400f);
+        Element row = default;
+        Element header = default;
+        Element part = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+            {
+                header = Elements.Text("Theme");
+                row = Fluent.SettingsCard(header, () => part = Box().Width(80).Height(32));
+                Element holder = Box(row);
+                _ = Effect.Create(() => holder.Width(width.Get()));
+                return Column(holder);
+            },
+            Options(Light)
+        );
+        _ = app.PumpAndSettle();
+
+        Rect box = Absolute(app, row.Node);
+        Rect title = Absolute(app, header.Node);
+        Rect wrapped = Absolute(app, part.Node);
+        width.Set(600);
+        _ = app.PumpAndSettle();
+        Rect wide = Absolute(app, part.Node);
+        Rect widened = Absolute(app, row.Node);
+        Rect wideTitle = Absolute(app, header.Node);
+
+        Assert.Equal(17f, wrapped.X - box.X);
+        Assert.Equal(title.Y + title.Height + 8, wrapped.Y);
+        Assert.True(wide.Y < wideTitle.Y + wideTitle.Height);
+        Assert.Equal(17f, widened.X + widened.Width - (wide.X + wide.Width));
+    }
+
+    /// <summary>
+    /// A settings row with an action is a button named by the title and described by the description, with a chevron at its end;
+    /// a click, Enter, and Space run the action, and it takes the card's fills under the pointer and pressed.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app, light, of a row 600 wide titled "Accounts", described "Sign in", whose action counts.
+    ///
+    /// Steps:
+    /// - Pump; read the row's role, name, and description and its looks hovered and pressed. Click it; focus it and press Enter and
+    ///   Space; read the count.
+    ///
+    /// Expected:
+    /// - A button "Accounts" described "Sign in"; hovered colorNeutralCardBackgroundHover, pressed colorNeutralCardBackgroundPressed;
+    ///   3 runs.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task ClickableCard_IsAButtonNamedByTheTitle_RunsItsAction()
+    {
+        FluentColors c = FluentTheme.Create(ThemeVariant.Light, Density.Standard, null).Colors;
+        int runs = 0;
+        Element row = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+            {
+                row = Fluent
+                    .SettingsCard(
+                        Elements.Text("Accounts"),
+                        null,
+                        new SettingsCardOptions { Description = Elements.Text("Sign in"), OnClick = () => runs++ }
+                    )
+                    .Width(600);
+                return Column(row);
+            },
+            Options(Light)
+        );
+        _ = app.PumpAndSettle();
+
+        AccessibilityNodeInfo info = app.AccessibilityOf(row);
+        NodeVisual visual = Visual(app, row);
+        app.Pointer.Click(row);
+        _ = app.PumpAndSettle();
+        _ = app.Focus(row);
+        _ = app.Keyboard.Press(Key.Enter);
+        _ = app.Keyboard.Press(Key.Space);
+        _ = app.PumpAndSettle();
+
+        Assert.Equal((SemanticsRole.Button, "Accounts", "Sign in"), (info.Role, info.Name, info.Description));
+        Assert.Equal(new Paint(c.ColorNeutralCardBackgroundHover), visual.States!.Hovered!.Value.Background);
+        Assert.Equal(new Paint(c.ColorNeutralCardBackgroundPressed), visual.States.Pressed!.Value.Background);
+        Assert.Equal(3, runs);
+    }
+
+    /// <summary>
+    /// In high contrast, a settings row that is a button takes the OS's colors of a button: ButtonFace under ButtonText, and
+    /// HighlightText under Highlight's text and border while hovered.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app in high contrast of a row titled "Accounts" whose action does nothing.
+    ///
+    /// Steps:
+    /// - Pump; read the row's fill, border, and hovered look, and the title's color.
+    ///
+    /// Expected:
+    /// - The fill colorBrandBackground (ButtonFace), the border and the title colorNeutralForegroundOnBrand (ButtonText), and
+    ///   hovered colorNeutralForeground1Hover (HighlightText) under colorBrandBackgroundHover (Highlight).
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task ClickableCard_InHighContrast_TakesTheButtonsSystemColors()
+    {
+        FluentColors c = FluentTheme.Create(ThemeVariant.HighContrast, Density.Standard, null, DarkContrast).Colors;
+        Element row = default;
+        Element title = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+            {
+                row = Fluent.SettingsCard(title = Elements.Text("Accounts"), null, new SettingsCardOptions { OnClick = () => { } }).Width(600);
+                return Column(row);
+            },
+            Options(HighContrast)
+        );
+        _ = app.PumpAndSettle();
+
+        NodeVisual visual = Visual(app, row);
+
+        Assert.Equal(c.ColorBrandBackground, visual.Background!.Value);
+        Assert.Equal(c.ColorNeutralForegroundOnBrand, visual.BorderPaint!.Value);
+        Assert.Equal(c.ColorNeutralForegroundOnBrand, app.Tree.Nodes.GetRef(title.Node).Text!.Color);
+        Assert.Equal(
+            new PaintStyle
+            {
+                Background = c.ColorNeutralForeground1Hover,
+                BorderPaint = c.ColorBrandBackgroundHover,
+                Foreground = c.ColorBrandBackgroundHover,
+            },
+            visual.States!.Hovered
+        );
+    }
+
+    /// <summary>
+    /// A settings expander's header is the expander's button, named by the title and described by the description; the part in it
+    /// takes its own presses and keys and does not open the rows; a press elsewhere on the header opens them, and each row below has
+    /// a border above it alone, a padding of 58 before it, and is at least 52 high.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app, light, of a closed expander 600 wide titled "Sound", described "Volume", whose part is a button 60 × 32 that
+    ///   counts, and whose rows are one row titled "Output".
+    ///
+    /// Steps:
+    /// - Pump; read the header button's role, name, and description. Click the part; focus it and press Space; read the count and
+    ///   whether the rows are open. Click the title; read whether the rows are open, and the row's border, padding, and height.
+    ///
+    /// Expected:
+    /// - A closed disclosure "Sound" described "Volume" (the part is named "Sound" too, by the title); 2 presses of the part and the rows still closed; open after the click
+    ///   on the title; the row's border (0, 1, 0, 0), its title 58 from its start, and 52 high.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Expander_HeaderNamedByTheTitle_ThePartTakesItsOwnPresses()
+    {
+        var open = Signal.Create(false);
+        int presses = 0;
+        Element header = default;
+        Element part = default;
+        Element output = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+            {
+                header = Elements.Text("Sound");
+                Element expander = Fluent.SettingsExpander(
+                    open,
+                    header,
+                    () => [Fluent.SettingsCard(output = Elements.Text("Output"))],
+                    () => part = Primitive.Button(Box().Width(60).Height(32), () => presses++),
+                    new SettingsCardOptions { Description = Elements.Text("Volume") }
+                );
+                return Column(expander.Width(600));
+            },
+            Options(Light)
+        );
+        _ = app.PumpAndSettle();
+
+        Element button = Assert.Single(app.FindByRole(SemanticsRole.Disclosure, "Sound"));
+        AccessibilityNodeInfo info = app.AccessibilityOf(button);
+        app.Pointer.Click(part);
+        _ = app.PumpAndSettle();
+        _ = app.Focus(part);
+        _ = app.Keyboard.Press(Key.Space);
+        _ = app.PumpAndSettle();
+        bool afterPart = open.Peek();
+        app.Pointer.Click(header);
+        _ = app.PumpAndSettle();
+        NodeHandle row = Row(app, output.Node);
+        Rect rowBox = Absolute(app, row);
+        Rect title = Absolute(app, output.Node);
+        Edges border = app.Tree.Nodes.GetRef(row).Layout.Border;
+
+        Assert.Equal(("Sound", "Volume", false), (info.Name, info.Description, info.IsExpanded));
+        Assert.Equal(2, presses);
+        Assert.False(afterPart);
+        Assert.True(open.Peek());
+        Assert.Equal((0f, 1f, 0f, 0f), (border.Left, border.Top, border.Right, border.Bottom));
+        Assert.Equal(58f, title.X - rowBox.X);
+        Assert.Equal(52f, rowBox.Height);
+    }
+
+    /// <summary>
+    /// A settings expander takes no action of its own: options with one are refused.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app whose root makes a settings expander with an action.
+    ///
+    /// Steps:
+    /// - Start the app; take its reports.
+    ///
+    /// Expected:
+    /// - One ArgumentException.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Expander_WithAnAction_IsRefused()
+    {
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+            {
+                try
+                {
+                    return Fluent.SettingsExpander(
+                        Signal.Create(false),
+                        Elements.Text("Sound"),
+                        () => [],
+                        null,
+                        new SettingsCardOptions { OnClick = () => { } }
+                    );
+                }
+                catch (ArgumentException exception)
+                {
+                    ErrorReporting.Report(exception, ExceptionSource.Effect);
+                    return Box();
+                }
+            },
+            Options(Light)
+        );
+        _ = app.PumpAndSettle();
+
+        Assert.IsType<ArgumentException>(Assert.Single(app.TakeExceptions()).Exception);
+    }
+
+    // The row among an expander's rows that holds a node: its nearest ancestor with a border above it.
+    private static NodeHandle Row(HeadlessApp app, NodeHandle node)
+    {
+        NodeHandle at = node;
+        while (app.Tree.Nodes.GetRef(at).Layout.Border.Top == 0)
+        {
+            at = app.Tree.Nodes.GetRef(at).Parent;
+        }
+
+        return at;
+    }
+
+    private static float FontSizeOf(HeadlessApp app, Element element) => app.Tree.TextStyleOf(element.Node).Size;
+
+    // A node's rectangle in the window: its rectangle moved by each ancestor's.
+    private static Rect Absolute(HeadlessApp app, NodeHandle node)
+    {
+        Rect rect = app.Tree.GetRect(node);
+        for (NodeHandle up = app.Tree.Nodes.GetRef(node).Parent; !up.IsNone; up = app.Tree.Nodes.GetRef(up).Parent)
+        {
+            Rect at = app.Tree.GetRect(up);
+            rect = new Rect(rect.X + at.X, rect.Y + at.Y, rect.Width, rect.Height);
+        }
+
+        return rect;
+    }
+}

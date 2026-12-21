@@ -267,6 +267,121 @@ public sealed partial class UiaTests
         });
     }
 
+    /// <summary>
+    /// UIA reads an open teaching tip as a window that is not modal, named by its title, whose LiveSetting is Polite; opening it raises
+    /// LiveRegionChanged, and only from the teaching tip, not from the text and the button in it, which are Off (design §13.1,
+    /// "TeachingTip"; PR #1303's question 15; §4.4.1, "Live regions"). The number of events is not checked: opening it hands
+    /// AccessKit one update, and AccessKit raises the event once for it (accesskit's adapters/windows/src/adapter.rs, lines 256 to
+    /// 263), but both the managed client and a COM client (IUIAutomation::AddAutomationEventHandler) got it twice, from the same
+    /// element; a polite node that joins the tree as a dialog, a group, or a status (an info bar's or a toast's role) did too (PR
+    /// #1484, the CI runs of 2026-12-20). That NVDA speaks the teaching tip once is SampleSpeechTests'
+    /// TeachingTip_OpenedByItsButton_IsAnnouncedOnce (the owner's decision on PR #1484).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A hidden window "UIA teaching tip" whose locale is English whatever the user's languages are, with a button "Save" and a
+    ///   closed teaching tip on it whose content is the title "Try saving" and the text "Your work stays on the disk.", and a UIA
+    ///   client on a thread of its own that takes the elements that raise LiveRegionChanged in the window's subtree.
+    ///
+    /// Steps:
+    /// - Open the teaching tip while the client listens, run the accessibility stage, and run the loop until a second after the
+    ///   client got its first event; read the control type, the modal state, and the LiveSetting of "Try saving", and the
+    ///   LiveSetting of the text and of "Close".
+    ///
+    /// Expected:
+    /// - At least one event, each raised by the window "Try saving". "Try saving" a window, not modal, LiveSetting 1 (Polite); the
+    ///   text and "Close" LiveSetting 0 (Off). The values are recorded in the test's output, for the words of the Narrator check.
+    /// </remarks>
+    [Fact]
+    public void TeachingTip_IsReadByUia_AndOnlyItRaisesLiveRegionChanged()
+    {
+        const string Title = "Try saving";
+        const string Body = "Your work stays on the disk.";
+        ITestOutputHelper? output = TestContext.Current.TestOutputHelper;
+        ui.Invoke(() =>
+        {
+            var open = Signal.Create(false);
+            using var window = new TestWindow(
+                () =>
+                    Column(
+                        Primitive
+                            .Button("Save", static () => { })
+                            .TeachingTip(open, () => Column(DialogTitle(Elements.Text(Title)), Elements.Text(Body)))
+                    ),
+                new WindowOptions("UIA teaching tip", 400, 300)
+                {
+                    SupportedLocales = [CldrLocales.En],
+                    ResolveLocale = static (_, supported) => supported[0],
+                },
+                useWarp: true
+            );
+            HWND hwnd = window.Window.Hwnd;
+            RunAccessibilityStage(window);
+
+            object? raised = ListenByUia(
+                done =>
+                {
+                    // The events of one update come one after another: the wait ends a second after the first, so that an
+                    // event of a node in the teaching tip, if any, is taken too.
+                    var names = new List<string>();
+                    Timer? grace = null;
+                    var handler = new AutomationEventHandler(
+                        (sender, _) =>
+                        {
+                            lock (names)
+                            {
+                                var element = (AutomationElement)sender;
+                                names.Add(element.Current.ControlType.ProgrammaticName + " " + element.Current.Name);
+                                grace ??= new Timer(static state => ((ManualResetEventSlim)state!).Set(), done, 1000, Timeout.Infinite);
+                            }
+                        }
+                    );
+                    Automation.AddAutomationEventHandler(
+                        AutomationElementIdentifiers.LiveRegionChangedEvent,
+                        AutomationElement.FromHandle((nint)hwnd),
+                        TreeScope.Subtree,
+                        handler
+                    );
+                    return (handler, () =>
+                    {
+                        lock (names)
+                        {
+                            grace?.Dispose();
+                            return names.ToArray();
+                        }
+                    });
+                },
+                () =>
+                {
+                    open.Set(true);
+                    RunAccessibilityStage(window);
+                }
+            );
+            (string Type, bool Modal, object? Live, object? BodyLive, object? CloseLive) read = ReadByUia(() =>
+            {
+                AutomationElement tip = AutomationElement
+                    .FromHandle((nint)hwnd)
+                    .FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.NameProperty, Title))
+                    ?? throw new InvalidOperationException("UIA found no " + Title + ".");
+                bool modal = tip.TryGetCurrentPattern(WindowPattern.Pattern, out object? pattern) && ((WindowPattern)pattern).Current.IsModal;
+                using var client = new UiaComClient((nint)hwnd);
+                return (
+                    tip.Current.ControlType.ProgrammaticName,
+                    modal,
+                    client.ReadByName(Title, LiveSettingId),
+                    client.ReadByName(Body, LiveSettingId),
+                    client.ReadByName("Close", LiveSettingId)
+                );
+            });
+            string[] senders = Assert.IsType<string[]>(raised);
+            output?.WriteLine($"Raised by: {string.Join("|", senders)}; {Title}: {read}");
+
+            Assert.NotEmpty(senders);
+            Assert.All(senders, sender => Assert.Equal("ControlType.Window " + Title, sender));
+            Assert.Equal(("ControlType.Window", false, (object?)1, (object?)0, (object?)0), read);
+        });
+    }
+
     // The control type of the node of a name, and its LiveSetting, which the managed client does not support and the COM client reads
     // by its id.
     private static (string Type, object? Live) ReadInfoBar(HWND hwnd, string name) =>

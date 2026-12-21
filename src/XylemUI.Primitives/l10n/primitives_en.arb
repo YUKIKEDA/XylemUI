@@ -242,5 +242,11 @@
   "selectedItemsLabel": "Selected items",
   "@selectedItemsLabel": {"description": "The name of a token field's row of chips, which assistive technology reads before the label of the field around it (design §13.1, \"文字の入力の組\", \"チップのキーと a11y\"); English and Japanese only, as Flutter's material_en.arb has no such message (its selectedRowCountTitle counts the rows)."},
   "tableCellSeparator": ", ",
-  "@tableCellSeparator": {"description": "What joins the text of a table row's cells into the row's name, which assistive technology reads as the focus moves to the row (design §13.1, \"一覧とデータの組\", \"Table\"; Issue #1460): WinUI's TableView joins them with \", \" (TableViewRowAutomationPeer.cpp lines 492 to 573); English and Japanese only, as Flutter's tables name no row."}
+  "@tableCellSeparator": {"description": "What joins the text of a table row's cells into the row's name, which assistive technology reads as the focus moves to the row (design §13.1, \"一覧とデータの組\", \"Table\"; Issue #1460): WinUI's TableView joins them with \", \" (TableViewRowAutomationPeer.cpp lines 492 to 573); English and Japanese only, as Flutter's tables name no row."},
+  "searchFieldLabel": "Search",
+  "@searchFieldLabel": {"description": "The name of a property grid's search field (design §13.1, \"一覧とデータの組\", \"PropertyGrid\"); Flutter's label of a search field, which its SearchDelegate shows as the field's hint (material/search.dart line 649).", "x-xylem-flutter": "material"},
+  "noResultsFound": "No results found",
+  "@noResultsFound": {"description": "The text a property grid shows, and assistive technology reads politely, while no item matches what is typed in its search field (design §13.1, \"一覧とデータの組\", \"PropertyGrid\"); Flutter's announcement when an Autocomplete's results become unavailable.", "x-xylem-flutter": "widgets"},
+  "resetToDefaultLabel": "Reset to default",
+  "@resetToDefaultLabel": {"description": "The name and the tooltip of a property grid item's button that puts its value back to the default (design §13.1, \"一覧とデータの組\", \"PropertyGrid\"); zed's settings name it \"Reset to Default\" (settings_ui.rs lines 1445 to 1446). English and Japanese only, as Flutter has no text of the same meaning."}
 }

@@ -255,7 +255,9 @@ public static partial class Primitive
     // name in namedBy, the box is named by the label's string of the window's locale, the primitives' "Dialog" when there is no
     // label; the dress, when given, takes the box once it is made, for a theme's look (an overflow list's surface); the owner marks
     // the popup as a primitive's own (a command bar flyout's, as a menu's); focus, when given, picks the node a standard flyout
-    // focuses first.
+    // focuses first. A transient one closes on a press outside it, Esc, the window's deactivation, and a scroll unless lightDismiss
+    // is false (a teaching tip's default, design §7.3, "Closing"); live is how assistive technology reads the box when it opens (a
+    // teaching tip's Polite).
     private static PopupBlock OpenFlyout(
         UiTree tree,
         NodeHandle anchor,
@@ -268,7 +270,9 @@ public static partial class Primitive
         Func<PrimitiveStrings, string>? label = null,
         Action<Element>? dress = null,
         object? owner = null,
-        Func<bool>? focus = null
+        Func<bool>? focus = null,
+        bool lightDismiss = true,
+        SemanticsLive live = SemanticsLive.Inherit
     )
     {
         // The strings of the window's locale, read where the flyout is declared (design §2.13).
@@ -279,7 +283,7 @@ public static partial class Primitive
                 Placement = placement,
                 Motion = motion,
                 ShowMode = PopupShowMode.Transient,
-                IsLightDismissEnabled = true,
+                IsLightDismissEnabled = lightDismiss,
             }
             : new PopupOptions
             {
@@ -303,7 +307,12 @@ public static partial class Primitive
                     PrimitiveStrings text = strings.Get();
                     tree.SetPartAccessibility(
                         node,
-                        new AccessibilityInfo { Role = SemanticsRole.Dialog, Name = label is null ? text.DialogLabel : label(text) }
+                        new AccessibilityInfo
+                        {
+                            Role = SemanticsRole.Dialog,
+                            Name = label is null ? text.DialogLabel : label(text),
+                            Live = live,
+                        }
                     );
                 });
                 dress?.Invoke(surface);

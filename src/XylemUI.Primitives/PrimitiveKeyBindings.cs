@@ -264,6 +264,11 @@ public static class PrimitiveKeyBindings
     public const string OverflowListContext = "OverflowList";
 
     /// <summary>
+    /// The context of a breadcrumb bar (design §13.1, "The navigation group", "BreadcrumbBar", "Keys").
+    /// </summary>
+    public const string BreadcrumbBarContext = "BreadcrumbBar";
+
+    /// <summary>
     /// Adds the default rows of the parts.
     /// </summary>
     /// <param name="keymap">The keymap.</param>
@@ -334,6 +339,17 @@ public static class PrimitiveKeyBindings
         AddPageStack(keymap);
         AddNavigationView(keymap);
         AddOverflowList(keymap);
+        AddBreadcrumbBar(keymap);
+    }
+
+    // The bar of a breadcrumb (design §13.1, "The navigation group", "Keys"): left and right move the focus to the item before and
+    // after that is shown and stop at the ends (WinUI's MoveFocusPrevious and MoveFocusNext, Breadcrumb/BreadcrumbBar.cpp lines
+    // 462 to 505, whose loop at line 441 ends past either end), where the key goes on to the ancestors. Enter and Space are the
+    // items' and the "…" button's own button keys.
+    private static void AddBreadcrumbBar(Keymap keymap)
+    {
+        _ = keymap.Bind("left", new BreadcrumbBarActions.FocusPrevious(), BreadcrumbBarContext);
+        _ = keymap.Bind("right", new BreadcrumbBarActions.FocusNext(), BreadcrumbBarContext);
     }
 
     // A token field (design §13.1, "文字の入力の組", "チップの消し方", "チップのキーと a11y"): after the field's rows, so that Backspace
