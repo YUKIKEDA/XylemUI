@@ -233,6 +233,18 @@ public static class PrimitiveKeyBindings
     public const string SearchFieldContext = "SearchField";
 
     /// <summary>
+    /// The context of an editable label's button while the label is not being edited, whose key starts editing it (design §13.1,
+    /// "文字の入力の組", "その場で編集できるラベル").
+    /// </summary>
+    public const string EditableLabelContext = "EditableLabel";
+
+    /// <summary>
+    /// The name an editable label adds to its field's <see cref="TextFieldContext"/> while it is being edited, whose key ends the
+    /// editing without writing the text (design §13.1, "文字の入力の組", "その場で編集できるラベル").
+    /// </summary>
+    public const string EditableLabelFieldContext = "EditableLabelField";
+
+    /// <summary>
     /// The name an auto-complete field with its open button adds to its field's <see cref="TextFieldContext"/>, whose keys open and
     /// close its list (design §13.1, "文字の入力の組", "打てる ComboBox").
     /// </summary>
@@ -300,6 +312,8 @@ public static class PrimitiveKeyBindings
         // Before the field's rows, so that Esc closes a candidate list that shows candidates (its row comes later) and empties the
         // text otherwise (design §13.1, "検索の欄", "Esc").
         _ = keymap.Bind("escape", new SearchFieldActions.Clear(), SearchFieldContext);
+        _ = keymap.Bind("escape", new EditableLabelActions.Cancel(), EditableLabelFieldContext);
+        _ = keymap.Bind("f2", new EditableLabelActions.Edit(), EditableLabelContext);
         AddTextField(keymap);
         AddNumberBox(keymap);
         _ = keymap.Bind("alt-f8", new PasswordFieldActions.ToggleReveal(), PasswordFieldContext);

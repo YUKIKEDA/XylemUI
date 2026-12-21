@@ -1939,6 +1939,18 @@ internal sealed class AccessibilityTree(UiTree tree)
             _name.Clear();
             foreach (NodeHandle label in labels)
             {
+                // A node among its own labels gives its part's name there (WAI-ARIA's accname 1.2, step 2B): an info button is
+                // named by its label and its own "Information" (design §13.1, "文字の入力の組", "情報ボタン付きのラベル").
+                if (label == handle)
+                {
+                    if (part?.Name is { Length: > 0 } self)
+                    {
+                        Append(_name, self);
+                    }
+
+                    continue;
+                }
+
                 _ = AppendTargetText(_name, label);
             }
 
@@ -2057,7 +2069,8 @@ internal sealed class AccessibilityTree(UiTree tree)
     // is not invalid (WAI-ARIA 1.2 §6.7, aria-errormessage). Returns whether one changed.
     private bool WriteRelations(AccessibilityNode node, AccessibilityRelations? relations, bool invalid)
     {
-        bool changed = node.SetRelation(AccessibilityRelation.LabelledBy, IdsOf(relations?.LabelledBy));
+        // A node among its own labels is no label AccessKit is told of: its name has the part's name there already (NameOf).
+        bool changed = node.SetRelation(AccessibilityRelation.LabelledBy, IdsOf(relations?.LabelledBy, node.Id));
         changed |= node.SetRelation(AccessibilityRelation.DescribedBy, IdsOf(relations?.DescribedBy));
         changed |= node.SetRelation(AccessibilityRelation.Controls, IdsOf(relations?.Controls));
         AccessibilityNodeId error = relations is null || !invalid ? default : IdOf(relations.ErrorMessage);
@@ -2070,14 +2083,14 @@ internal sealed class AccessibilityTree(UiTree tree)
         return changed;
     }
 
-    private ReadOnlySpan<AccessibilityNodeId> IdsOf(List<NodeHandle>? targets)
+    private ReadOnlySpan<AccessibilityNodeId> IdsOf(List<NodeHandle>? targets, AccessibilityNodeId self = default)
     {
         _ids.Clear();
         if (targets is not null)
         {
             foreach (NodeHandle target in targets)
             {
-                if (IdOf(target) is { Value: not 0 } id)
+                if (IdOf(target) is { Value: not 0 } id && id != self)
                 {
                     _ids.Add(id);
                 }
