@@ -1,6 +1,6 @@
 # B9 の 4 本目: MaskedTextBox と OTP の欄の 1 打の費用
 
-行 B9 の実装の 4 つ目（Issue #1151、設計 §13.1「文字の入力の組」の「実装の PR の分け方」の 4）。設計の「測ること」の 8（OTP の欄の 1 打のフレームの割り当て。字の変わった枠だけを作り直し、ほかの枠の `Func<OtpSlot, Element>` を呼ばないこと）を測り、MaskedTextBox の 1 打も同じ場面で測った。`0f60ea7a` にこの枝の変更を載せた作業木を発行して測り、どの回も `gate-exclusive.sh` の下で走らせた。機械は 13th Gen Intel Core i5-13400F である。
+行 B9 の実装の 4 つ目（Issue #1151、設計 §13.1「文字の入力の組」の「実装の PR の分け方」の 4）。設計の「測ること」の 8（OTP の欄の 1 打のフレームの割り当て。字の変わった枠だけを作り直し、ほかの枠の `Func<OtpSlot, Element>` を呼ばないこと）を測り、MaskedTextBox の 1 打も同じ場面で測った。測ったのは、`0f60ea7a` に枝の変更を載せたコミット前の作業木で、その中身はコミット `9f96787e`（枝の最初のコミット）と同じである（コミットの前に当てた CSharpier の整形は、空白と改行だけを変えた）。その後の `c906792b`（internal の record の `ToString`）と main の取り込みは、測った道の符号を変えていない。どの回も `gate-exclusive.sh` の下で走らせた。機械は 13th Gen Intel Core i5-13400F である。
 
 ## 再現
 
@@ -59,7 +59,7 @@ OTP の欄が、TextField の編集と作り直した枠のほかに足す割り
 
 ### 時間
 
-- OTP の欄の時間の大半はレイアウトの段である。`row_slots_` は、欄の働きなしに同じ形の 6 つ目の枠の行を作り直すだけで 15.6〜15.9 µs かかり、`otp_move_`（15.4〜15.8 µs）と同じである。字を打つ形（19.0〜20.4 µs）は、これに TextField の文字のレイアウト（`plain_replace_` の 3.7 µs）を足した値になる。行のノードが作り直されると、その祖先の行（中身の大きさで決まる flex の行が 3 段）の測り直しが走り、兄弟の箱も測り直すからで、Core の flex のレイアウトの費用である。素の箱 1 つの `row_` は 1.0 µs で済む。NativeAOT の発行で Left と Right を 40 万回繰り返したサンプルを取ると、葉の重みの約 7 割が `LayoutEngine` の関数（`DetermineFlexBaseSizes`・`Compute`・`ComputeFlex`・`ComputeBlock`・`LayoutCacheKey.Matches` ほか）だった
+- OTP の欄の時間の大半はレイアウトの段である。`row_slots_` は、欄の働きなしに同じ形の 6 つ目の枠の行を作り直すだけで 15.6〜15.9 µs かかり、`otp_move_`（15.4〜15.8 µs）と同じである。字を打つ形（19.0〜20.4 µs）は、これに TextField の文字のレイアウト（`plain_replace_` の 3.7 µs）を足した値になる。行のノードが作り直されると、その祖先の行（中身の大きさで決まる flex の行が 3 段）の測り直しが走り、兄弟の箱も測り直すからで、Core の flex のレイアウトの費用である。素の箱 1 つの `row_` は 1.0 µs で済む。入れ子の flex で汚れていない兄弟を測り直すこの費用は、行 L17（Issue #1361）が扱う。NativeAOT の発行で Left と Right を 40 万回繰り返したサンプルを取ると、葉の重みの約 7 割が `LayoutEngine` の関数（`DetermineFlexBaseSizes`・`Compute`・`ComputeFlex`・`ComputeBlock`・`LayoutCacheKey.Matches` ほか）だった
 - 入力の段は、OTP の欄が 3.2〜5.1 µs で、TextField の 0.7 µs より長い。6 つの枠の状態の Computed（字・選択・フォーカスから決める）と、選択を枠に保つ Effect が走る分である。Left と Right は、選択を 1 字に広げ直すので打つより長い
 - `mask_` の入力の段は `plain_` との差が 0.1 µs 以内で、マスクの formatter の時間はこの幅に収まった
 

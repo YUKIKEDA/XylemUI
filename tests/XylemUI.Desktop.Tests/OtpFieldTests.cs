@@ -330,6 +330,67 @@ public sealed class OtpFieldTests
     }
 
     /// <summary>
+    /// The field's placeholder is the edit's placeholder to assistive technology as well as each empty slot's (design §13.1, "OTP
+    /// の欄", PR #1507's question 9; input-otp's input.tsx lines 434 and 491 to 492).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An empty field of 6 slots with the placeholder "000000", and one with no placeholder.
+    ///
+    /// Steps:
+    /// - Read the placeholder of each field's edit in the accessibility tree.
+    ///
+    /// Expected:
+    /// - "000000", and none.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Placeholder_IsTheEditsPlaceholder()
+    {
+        string? none;
+        await using (Scene plain = await Scene.StartAsync(6, new OtpFieldOptions { Slot = Scene.Slot }))
+        {
+            none = plain.App.Tree.PartAccessibilityOf(plain.Field().Node)?.Placeholder;
+        }
+
+        await using Scene scene = await Scene.StartAsync(6, new OtpFieldOptions { Slot = Scene.Slot, Placeholder = "000000" });
+
+        Assert.Equal(("000000", (string?)null), (scene.App.Tree.PartAccessibilityOf(scene.Field().Node)?.Placeholder, none));
+    }
+
+    /// <summary>
+    /// A field with no <see cref="OtpFieldOptions.Allow"/> tells the input method and the on-screen keyboard that it takes numbers,
+    /// and one with it that it takes text (design §13.1, "OTP の欄", PR #1507's question 10; input-otp's input.tsx lines 23 and 432).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A field of 4 slots with no Allow, and one that allows the capital letters.
+    ///
+    /// Steps:
+    /// - Read the kind of each field's text input client.
+    ///
+    /// Expected:
+    /// - Number, and Text.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task InputKind_IsNumberWithoutAllow_AndTextWithIt()
+    {
+        TextInputKind digits;
+        await using (Scene plain = await Scene.StartAsync(4, new OtpFieldOptions { Slot = Scene.Slot }))
+        {
+            digits = plain.App.Tree.TextInputClientOf(plain.Field().Node)!.Kind;
+        }
+
+        await using Scene scene = await Scene.StartAsync(
+            4,
+            new OtpFieldOptions { Slot = Scene.Slot, Allow = static rune => rune.Value is >= 'A' and <= 'Z' }
+        );
+
+        Assert.Equal((TextInputKind.Number, TextInputKind.Text), (digits, scene.App.Tree.TextInputClientOf(scene.Field().Node)!.Kind));
+    }
+
+    /// <summary>
     /// A length below 1 and groups that do not hold the length, or that have an empty group, are refused.
     /// </summary>
     /// <remarks>

@@ -160,18 +160,19 @@ public sealed class MaskedTextBoxTests
     }
 
     /// <summary>
-    /// The app's raw text is placed in the edit positions in order; a character its position does not take is dropped, and the box
-    /// writes the raw text it placed back. A space leaves a position empty.
+    /// The app's raw text is placed in the edit positions in order; a character its position does not take is dropped without a
+    /// call of <see cref="MaskedTextBoxOptions.OnRejected"/>, which tells of the user's input only, and the box writes the raw text
+    /// it placed back. A space leaves a position empty (design §13.1, "MaskedTextBox", PR #1507's question 4).
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A box "(999) 000-0000" with a formatted signal, empty.
+    /// - A box "(999) 000-0000" with a formatted signal and a list of the rejections, empty.
     ///
     /// Steps:
-    /// - Write "12a3456" to the raw text; read the raw text and the formatted text. Write "1 3"; read them.
+    /// - Write "12a3456" to the raw text; read the raw text, the formatted text, and the rejections. Write "1 3"; read them.
     ///
     /// Expected:
-    /// - "123456" and "(123) 456"; "1 3" and "(1 3".
+    /// - "123456", "(123) 456", and no rejection; "1 3" and "(1 3", and still no rejection.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -179,18 +180,52 @@ public sealed class MaskedTextBoxTests
     {
         Signal<string> raw = Signal.Create(string.Empty);
         Signal<string> formatted = Signal.Create(string.Empty);
+        var rejections = new List<MaskRejection>();
         await using Scene scene = await Scene.StartAsync(() =>
-            MaskedTextBox("(999) 000-0000", raw, new MaskedTextBoxOptions { Formatted = formatted })
+            MaskedTextBox("(999) 000-0000", raw, new MaskedTextBoxOptions { Formatted = formatted, OnRejected = rejections.Add })
         );
 
         raw.Set("12a3456");
         _ = scene.App.PumpAndSettle();
-        (string, string) dropped = (raw.Get(), formatted.Get());
+        (string, string, int) dropped = (raw.Get(), formatted.Get(), rejections.Count);
         raw.Set("1 3");
         _ = scene.App.PumpAndSettle();
 
-        Assert.Equal(("123456", "(123) 456"), dropped);
-        Assert.Equal(("1 3", "(1 3"), (raw.Get(), formatted.Get()));
+        Assert.Equal(("123456", "(123) 456", 0), dropped);
+        Assert.Equal(("1 3", "(1 3", 0), (raw.Get(), formatted.Get(), rejections.Count));
+    }
+
+    /// <summary>
+    /// The box only writes the formatted signal: a value the app writes to it changes neither the raw text nor the field's text,
+    /// and the box's next edit writes it over (design §13.1, "MaskedTextBox", PR #1507's question 5).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A box "000-0000" with a formatted signal, holding the raw text "123", focused with the caret at the end.
+    ///
+    /// Steps:
+    /// - Write "999-9999" to the formatted signal; read the raw text and the accessibility value. Type "4"; read the formatted text.
+    ///
+    /// Expected:
+    /// - "123" and "123"; "123-4".
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task FormattedWrite_IsNotRead()
+    {
+        Signal<string> raw = Signal.Create("123");
+        Signal<string> formatted = Signal.Create(string.Empty);
+        await using Scene scene = await Scene.StartAsync(() => MaskedTextBox("000-0000", raw, new MaskedTextBoxOptions { Formatted = formatted }));
+        _ = scene.App.Focus(scene.Field());
+        _ = scene.App.Keyboard.Press(Key.End);
+
+        formatted.Set("999-9999");
+        _ = scene.App.PumpAndSettle();
+        (string, string?) kept = (raw.Get(), scene.Value());
+        _ = scene.App.Keyboard.Type("4");
+
+        Assert.Equal(("123", "123"), kept);
+        Assert.Equal("123-4", formatted.Get());
     }
 
     /// <summary>
