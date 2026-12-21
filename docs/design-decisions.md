@@ -3303,6 +3303,10 @@ Rejected:
   - 取り込みの道具が、Flutter の地域・文字体系のファイルを全文のまま写す（XylemUI の生成器はファイルにある鍵をすべて上書きするので、地域ごとに言語と同じ文の上書きが実行ファイルに残り、ARB を読んでも違いが分からない。Flutter の生成器は言語のクラスと違う値だけを上書きする。`MaterialLocalizationEnAu` は 26 個。決定（[Issue #1058 の実装の 2 つ目の問い 1〜3](https://github.com/YUKIKEDA/XylemUI/issues/1058#issuecomment-7438628511)）の問い 1）
   - 地域・文字体系のファイルの `@@x-xylem-untranslated` に、そのファイルに無い鍵をすべて挙げる（言語のファイルが訳した鍵まで英語に落ちると挙がり、`UntranslatedFor` が事実と食い違う。同じ決定の問い 2）
   - `zh_HK`・`zh_TW` だけを Flutter のファイル名どおりに写す（`zh-Hant` と `zh-MO` が、束を探す順で `zh` の簡体字に落ちる。Flutter は `localizations_utils.dart` 138〜185 行目で、最初の Hant の地域から `zh_Hant` を補う。同じ決定の問い 3）
+  - 未翻訳の一覧を、ビルドやテストの時だけ en との差で求め、生成したコードに入れない（`UntranslatedFor` は実行時に一覧を返すので、リフレクションを使わずに作るには生成したコードに要る。Issue #1518）
+  - `.gitattributes` のマージドライバーで一覧の衝突を解く（ドライバーはクローンごとに `git config` が要り、GitHub の PR のマージの判定と CI のマージでは動かない。`merge=union` は 1 行の JSON の配列を壊す。Issue #1518）
+  - 一覧を 1 鍵 1 行にして並べる（鍵は雛形の末尾に足されるので、末尾の行どうしで衝突が残る。Issue #1518）
+  - ビルドのたびに取り込みの道具を回し、一覧を `obj` に書く（生成器がすでに雛形と全訳を読んでいるのに、別のプロセスと MSBuild のターゲットが増える。Issue #1518）
 
 ---
 

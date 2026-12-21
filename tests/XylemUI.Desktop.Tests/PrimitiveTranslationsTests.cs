@@ -361,6 +361,28 @@ public sealed class PrimitiveTranslationsTests
     }
 
     /// <summary>
+    /// Japanese translates every message of the primitives (design §4.11, "Flutter に対応する文が無いメッセージ"): the keys of their own
+    /// are written by hand in primitives_ja.arb, so a key a pull request adds without its Japanese fails here. The files list no
+    /// untranslated keys, which the generator finds as those a file does not have (§4.11, "未翻訳の一覧を求める").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - This test app, which declares ja.
+    ///
+    /// Steps:
+    /// - Read the untranslated keys of ja and of ja-JP.
+    ///
+    /// Expected:
+    /// - None for either.
+    /// </remarks>
+    [Fact]
+    public void Japanese_TranslatesEveryMessage()
+    {
+        Assert.Empty(PrimitiveStrings.UntranslatedFor(Locale.Parse("ja")));
+        Assert.Empty(PrimitiveStrings.UntranslatedFor(Locale.Parse("ja-JP")));
+    }
+
+    /// <summary>
     /// Flutter's Pashto copies the English for text it has not translated: those keys are listed as untranslated, with the keys
     /// Flutter has no text for; the title bar's close button, the split button's "Show menu", and the back button's name, which
     /// Flutter's Pashto translates, are not.
