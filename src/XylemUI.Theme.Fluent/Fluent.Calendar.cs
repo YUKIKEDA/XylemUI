@@ -113,9 +113,13 @@ public static partial class Fluent
         private readonly List<(Element Node, CalendarPart Kind)> _parts = [];
         private readonly Element?[] _head = new Element?[3];
 
-        public CalendarLook(IReadOnlySignal<FluentTheme> theme, CalendarOptions? options, CalendarStyle? style)
+        // Whether the root draws the calendar's own surface: a calendar alone does, one in a date picker's popup takes the popup's.
+        private readonly bool _surface;
+
+        public CalendarLook(IReadOnlySignal<FluentTheme> theme, CalendarOptions? options, CalendarStyle? style, bool surface = true)
         {
             _theme = theme;
+            _surface = surface;
             _style = style;
             CalendarOptions given = options ?? new CalendarOptions();
             _columns = given.ShowWeekNumbers ? 8 : 7;
@@ -153,10 +157,18 @@ public static partial class Fluent
             float margin = sizes.CalendarDayMargin;
             float step = day + (2 * margin);
             FluentTextStyle body = theme.Typography.Body1;
-            _ = root.Background(_style?.Background ?? c.ColorNeutralBackground1)
-                .Foreground(_style?.Foreground ?? c.ColorNeutralForeground1)
-                .Border(stroke, c.ColorNeutralStroke1)
-                .CornerRadius(theme.Radii.BorderRadiusMedium)
+            if (_surface)
+            {
+                _ = root.Background(_style?.Background ?? c.ColorNeutralBackground1)
+                    .Border(stroke, c.ColorNeutralStroke1)
+                    .CornerRadius(theme.Radii.BorderRadiusMedium);
+            }
+            else if (_style?.Background is { } background)
+            {
+                _ = root.Background(background);
+            }
+
+            _ = root.Foreground(_style?.Foreground ?? c.ColorNeutralForeground1)
                 .Padding(2)
                 .FontSize(body.FontSize)
                 .LineHeight(body.LineHeight)

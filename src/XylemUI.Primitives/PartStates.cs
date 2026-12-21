@@ -75,4 +75,38 @@ public static partial class Primitive
     /// <returns>Whether it holds the focus.</returns>
     internal static bool HoldsFocus(Element element) =>
         element.Tree is { } tree && tree.Nodes.IsAlive(element.Node) && tree.Focus.Focused == element.Node;
+
+    /// <summary>
+    /// Reads whether a node or a node below it holds the focus of its tree, as <see cref="HoldsFocus(Element)"/> does for the node
+    /// alone: a theme's look around a part whose focus moves between its nodes (a segmented field's segments) reads it.
+    /// </summary>
+    /// <param name="element">The node; one no longer alive holds no focus.</param>
+    /// <returns>Whether it or a node below it holds the focus.</returns>
+    internal static bool HoldsFocusWithin(Element element)
+    {
+        if (element.Tree is not { } tree || !tree.Nodes.IsAlive(element.Node))
+        {
+            return false;
+        }
+
+        for (NodeHandle at = tree.Focus.Focused; !at.IsNone && tree.Nodes.IsAlive(at); at = tree.Nodes.GetRef(at).Parent)
+        {
+            if (at == element.Node)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Reads the OS's colors of a text selection a node's tree draws with (Windows' <c>COLOR_HIGHLIGHT</c> and
+    /// <c>COLOR_HIGHLIGHTTEXT</c>): a theme's look of a part that shows itself as selected text (a segmented field's focused segment)
+    /// reads them.
+    /// </summary>
+    /// <param name="element">The node.</param>
+    /// <returns>The selection's background and its text's color; the default colors for a node of no tree.</returns>
+    internal static (Color Background, Color Foreground) SelectionColorsOf(Element element) =>
+        element.Tree is { } tree ? (tree.TextEditing.SelectionBackground, tree.TextEditing.SelectionForeground) : default;
 }

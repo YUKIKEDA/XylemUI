@@ -28,6 +28,7 @@ internal sealed class InputDress
     private readonly bool _trailing;
     private readonly FieldContext? _field;
     private readonly IReadOnlySignal<bool>? _invalid;
+    private readonly PickerStyle? _style;
 
     // How far the line of the focus has grown, from 0 to 1 (I's scaleX of the ::after).
     private readonly Animation _line = Animation.Create(FluentMotion.DurationNormal, Curve.Ease);
@@ -62,6 +63,7 @@ internal sealed class InputDress
     /// <param name="trailing">Whether the field has a frame after its text.</param>
     /// <param name="field">The form field around it, whose error the box shows; <see langword="null"/> for none.</param>
     /// <param name="invalid">Whether the part found a problem itself; <see langword="null"/> for a part that finds none.</param>
+    /// <param name="style">The values of the box's look the app sets; <see langword="null"/> for the theme's alone.</param>
     public InputDress(
         IReadOnlySignal<FluentTheme> theme,
         InputAppearance appearance,
@@ -70,9 +72,11 @@ internal sealed class InputDress
         bool leading,
         bool trailing,
         FieldContext? field,
-        IReadOnlySignal<bool>? invalid
+        IReadOnlySignal<bool>? invalid,
+        PickerStyle? style = null
     )
     {
+        _style = style;
         (_theme, _appearance, _shape, _size, _leading, _trailing, _field, _invalid) = (
             theme,
             appearance,
@@ -100,9 +104,18 @@ internal sealed class InputDress
 
         /// <summary>A number box.</summary>
         Spin,
+
+        /// <summary>A segmented field of dates and times, of one line, whose focus moves between the segments inside it.</summary>
+        Segments,
     }
 
     private bool Underline => _appearance == InputAppearance.Underline;
+
+    // The radius of the box's corners: the app's, else none for the underline appearance and borderRadiusMedium for the others.
+    private float RadiusOf(FluentTheme theme) => _style?.Radius ?? (Underline ? 0 : theme.Radii.BorderRadiusMedium);
+
+    // Whether the field holds the focus: its node, or a segment inside it.
+    private bool HoldsFocus() => _shape == Shape.Segments ? Primitive.HoldsFocusWithin(_input) : Primitive.HoldsFocus(_input);
 
     /// <summary>
     /// Dresses the field once it is made: the frame row, the field's node, and its placeholder.
@@ -163,7 +176,7 @@ internal sealed class InputDress
 
     private void FocusIn(in FocusEvent e)
     {
-        if (e.Target == _input && !_focused)
+        if (!_focused && (_shape == Shape.Segments ? HoldsFocus() : e.Target == _input))
         {
             _focused = true;
 
@@ -176,7 +189,7 @@ internal sealed class InputDress
     private void FocusOut(in FocusEvent e)
     {
         // The field keeps the focus, and its line, while its window is not active, as its pseudo-state focus within does.
-        if (e.Target == _input && _focused && !Primitive.HoldsFocus(_input))
+        if (_focused && (_shape == Shape.Segments || e.Target == _input) && !HoldsFocus())
         {
             _focused = false;
 
@@ -230,29 +243,31 @@ internal sealed class InputDress
         // The frames before and after the text: colorNeutralForeground3 (I lines 303 to 314); the text colorNeutralForeground1 and
         // the placeholder colorNeutralForeground4 at full opacity (I lines 245 to 252); colorNeutralForegroundDisabled for all three
         // while disabled (I lines 293 to 300 and 312 to 314).
+        // The app's values take the theme's (PickerStyle); its border at rest is not the error's.
         var disabled = new PaintStyle { Foreground = c.ColorNeutralForegroundDisabled };
+        Paint border = invalid || _style?.Border is not { } app ? rest : app;
         _ = _frame
-            .Background(background)
-            .BorderPaint(rest)
+            .Background(_style?.Background ?? background)
+            .BorderPaint(border)
             .Foreground(c.ColorNeutralForeground3)
-            .Hovered(new PaintStyle { BorderPaint = hover })
-            .Pressed(new PaintStyle { BorderPaint = press })
+            .Hovered(_style?.Hovered ?? new PaintStyle { BorderPaint = hover })
+            .Pressed(_style?.Pressed ?? new PaintStyle { BorderPaint = press })
             .FocusWithin(new PaintStyle { BorderPaint = within })
-            .Disabled(disabled with { Background = none, BorderPaint = c.ColorNeutralStrokeDisabled });
-        _ = _input.Foreground(c.ColorNeutralForeground1).Disabled(disabled);
+            .Disabled(_style?.Disabled ?? disabled with { Background = none, BorderPaint = c.ColorNeutralStrokeDisabled });
+        _ = _input.Foreground(_style?.Foreground ?? c.ColorNeutralForeground1).Disabled(disabled);
         if (!_placeholder.IsNone)
         {
             _ = _placeholder.Opacity(1).Foreground(c.ColorNeutralForeground4).Disabled(disabled);
         }
 
-        Lay(theme, rest);
+        Lay(theme, border);
         _drawn = theme;
         Redraw();
     }
 
     // The layout's values, written when they change: the height, the text, the border and its corners, the gap between the frames
     // and the text, and the room beside the text.
-    private void Lay(FluentTheme theme, Color border)
+    private void Lay(FluentTheme theme, Paint border)
     {
         FluentSpacing s = theme.Spacing;
         bool compact = theme.Density == Density.Compact;
@@ -268,7 +283,7 @@ internal sealed class InputDress
             _ => type.Body1,
         };
         float stroke = theme.Sizes.StrokeWidths.StrokeWidthThin;
-        float radius = Underline ? 0 : theme.Radii.BorderRadiusMedium;
+        float radius = RadiusOf(theme);
         float height;
         float gap;
         EdgeRoom frame;
@@ -419,7 +434,7 @@ internal sealed class InputDress
 
         FluentColors c = theme.Colors;
         float stroke = theme.Sizes.StrokeWidths.StrokeWidthThin;
-        float radius = Underline ? 0 : theme.Radii.BorderRadiusMedium;
+        float radius = RadiusOf(theme);
         bool pressed = (states & PartStates.Pressed) != 0;
 
         // The outline's bottom edge: colorNeutralStrokeAccessible, its hover, and its press or focus within (I lines 56 to 59 and 134
