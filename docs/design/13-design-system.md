@@ -2451,7 +2451,8 @@ public sealed record ProgressOptions
 }
 
 // 見た目に渡す値。Phase は不定の時の動きの位置（0〜1 を繰り返す）。値がある時は 0。動きを減らす設定の間は動かない（下の「不定の動き」）
-public readonly record struct ProgressView(IReadOnlySignal<double?> Value, IReadOnlySignal<double> Phase, IReadOnlySignal<ProgressState> State);
+// ReduceMotion は OS が動きを減らすよう求めているか。テーマはその間、止まった Phase で動きを減らした形を描く（実装の 6 つ目の問い 10 で決定）
+public readonly record struct ProgressView(IReadOnlySignal<double?> Value, IReadOnlySignal<double> Phase, IReadOnlySignal<ProgressState> State, IReadOnlySignal<bool> ReduceMotion);
 
 public sealed record MeterOptions   // 決定（[問い 13](https://github.com/YUKIKEDA/XylemUI/issues/1302#issuecomment-7654148744)）
 {
@@ -2487,7 +2488,10 @@ public sealed record TeachingTipOptions
     public bool IsLightDismissEnabled { get; init; }   // 既定 false（§7.3 の種類 1 の既定。WinUI の既定も false）
     public PopupPlacement Placement { get; init; } = PopupPlacement.Below;
     public ShowMotion? Motion { get; init; }
+    public Func<TeachingTipParts, Element>? Panel { get; init; }   // 見た目。null は中身と閉じるボタンを並べるだけ（実装の 6 つ目の問い 2 で決定）
 }
+
+public readonly record struct TeachingTipParts(Element Content, Element? CloseButton);   // light dismiss がオンの時は閉じるボタンが無い
 
 // 通知（決定（[問い 6](https://github.com/YUKIKEDA/XylemUI/issues/1302#issuecomment-7654148744)））
 public static class Toasts
@@ -2545,7 +2549,8 @@ public sealed record ProgressDialogOptions
   - 役は ProgressBar（AccessKit の `ProgressIndicator`、§4.4.1）。値がある時は `SemanticsRange(0, 1, value)` と `ValueText` の文字を書く。不定の時は `Range` を書かない。WinUI の ProgressBar と ProgressRing も、不定の時は RangeValue のパターンを返さない（`controls/dev/ProgressBar/ProgressBarAutomationPeer.cpp` 19〜35 行目、`controls/dev/ProgressRing/ProgressRingAutomationPeer.cpp` 18〜33 行目）。Fluent v9 は不定の時に `aria-valuenow` などを書かない（`useProgressBar.tsx` 83〜85 行目）
   - 決定（[問い 12](https://github.com/YUKIKEDA/XylemUI/issues/1302#issuecomment-7654148744)）: 不定の時は、行 LC4 の文言「不定」を名前の前に付ける（WinUI の形。`ProgressBarAutomationPeer.cpp` 57〜59 行目、`ProgressRingAutomationPeer.cpp` 47〜51 行目）。付けないと、役と名前だけが読まれ、不定であることが伝わらないと見ている（未確認。Narrator でどう読まれるかは、実装の 1 つ目の PR でオーナーが確かめる）
   - 決定（[問い 11](https://github.com/YUKIKEDA/XylemUI/issues/1302#issuecomment-7654148744)）: 状態 `ProgressState`（一時停止、誤り）を持つ。名前の前に行 LC4 の文言「一時停止」「エラー」を付け、テーマは色を変える。WinUI の ProgressBar の `ShowPaused`・`ShowError`（`controls/dev/ProgressBar/ProgressBar.idl` 34・37 行目、名前は `ProgressBarAutomationPeer.cpp` 42〜63 行目）の形である。Fluent v9 は、包んだ Field の検証の状態を読む（`useProgressBar.tsx` 27 行目）が、一時停止の状態は持たない。Flutter と Avalonia はどちらも持たない
-  - 不定の動き: 部品が行 AN1 のフレームの時計で `Phase` を進め、テーマはそれを読んで棒か輪を描く。動きの時計を部品に置くので、動きを減らす設定の扱いがテーマごとにばらつかない。動きを減らす設定の間は、動く画像の決まり（§2.14「動きを減らす設定」）に合わせてフレームを予約しない。設定が入った状態で不定になれば `Phase` は 0（最初の絵）で止まり、再生の途中で設定が入れば、その時の `Phase` で止まる。外れれば、止まった `Phase` から続ける（決定（11 巡目））。Fluent v9 は止めない。棒は、動きを減らす設定で横に滑る動き（3 秒の繰り返し）を、同じ 3 秒の透明度の明滅に替える（`react-progress/library/src/components/ProgressBar/progressBarMotions.ts` 13〜14・18〜20 行目）。Spinner は、1 回転 1.5 秒を 1.8 秒に延ばすだけである（`react-spinner/library/src/components/Spinner/useSpinnerStyles.styles.ts` 58・66〜67 行目）。止めるのは、決定（11 巡目）が動く画像の決まりに合わせたからである
+  - 不定の動き: 部品が行 AN1 のフレームの時計で `Phase` を進め、テーマはそれを読んで棒か輪を描く。動きの時計を部品に置くので、動きを減らす設定の扱いがテーマごとにばらつかない。動きを減らす設定の間は、動く画像の決まり（§2.14「動きを減らす設定」）に合わせてフレームを予約しない。設定が入った状態で不定になれば `Phase` は 0（最初の絵）で止まり、再生の途中で設定が入れば、その時の `Phase` で止まる。外れれば、止まった `Phase` から続ける（決定（11 巡目））。Fluent v9 は止めない。棒は、動きを減らす設定で横に滑る動き（3 秒の繰り返し）を、同じ 3 秒の透明度の明滅に替える（`react-progress/library/src/components/ProgressBar/progressBarMotions.ts` 13〜14・18〜20 行目）。Spinner は、1 回転 1.5 秒を 1.8 秒に延ばすだけである（`react-spinner/library/src/components/Spinner/useSpinnerStyles.styles.ts` 58・66〜67 行目）。止めるのは、決定（11 巡目）が動く画像の決まりに合わせたからである。止まっている間の絵はテーマが決める。部品は `ProgressView.ReduceMotion` で設定を渡し、Fluent のテーマは Fluent v9 の動きを減らした形を、止まった `Phase` で描く（実装の 6 つ目の問い 10 で決定）
+  - 実装（実装の 6 つ目）: `Phase` を進める時計は Primitives の内部の `MotionLoop` にした。`Progress` は部品ごとに 1 つ持つ。Theme.Fluent の Skeleton は、窓ごと・1 周の時間ごとに 1 つを分け合う（`MotionLoop.Share`）。分け合う最後の Scope が消えると止まる
   - 不定の動きは描き直しだけにし、layout を走らせない（`Phase` を読むのは描く段だけにする）。1,000 ボタンの場面に不定の輪を 1 つ置いた定常のフレームを、設計の PR の前に測った（ロードマップの行 B6 の本文、`XylemUI.E2E` の `progress-ring`。結果は `docs/benchmarks/b6-ring.md` と [Issue #1302](https://github.com/YUKIKEDA/XylemUI/issues/1302) の本文）。割り当ては 0、layout の pass は 0〜0.1 µs で、フレームは 203〜235 µs（NativeAOT の Release、6 回）だった。輪の無い窓はフレームを走らせない。この時間は弧 1 つの費用ではなく、毎フレーム窓の表示リストを全体で作り直す費用である（§5.0.1）。変わらない部分木の描き直しを省く仕組みは、行 R6 で決める
 - **計器（`Meter`）:** 進み具合とは別の Primitive で、役は Meter、値は読み取りだけである（決定（11 巡目）。§4.4.1 の役の表で、Meter の RangeValue は常に読み取り専用）。行 CH1 のゲージは、この部品のテーマの見た目である
   - 決定（[問い 13](https://github.com/YUKIKEDA/XylemUI/issues/1302#issuecomment-7654148744)）: 範囲 `Minimum`・`Maximum`（既定 0〜1）と、HTML の meter と同じ `Low`・`High`・`Optimum` を持ち、部品が値の区分 `MeterRegion` を出して、テーマが色を選ぶ。GTK 4.18.6 の `GtkLevelBar` は役 METER で（`gtk/gtklevelbar.c` 1027 行目）、既定の範囲 0〜1（1034〜1035 行目）と、`low` 0.25・`high` 0.75・`full` 1.0 の区切り（1052〜1054 行目）を持つ。Flutter、Avalonia、zed、WinUI は計器の部品を持たない
@@ -2612,7 +2617,75 @@ public sealed record ProgressDialogOptions
   - ポップアップの文字の色: ポップアップの根は窓の根の箱の子ではないので、文字の色を受け継がず、黒から始まっていた（§5.0「文字の色」）。`FluentRoot.Wrap` の Effect は、`WindowSurface.SetBackdrop` と同じ所で `WindowSurface.SetForeground(colorNeutralForeground1)` を呼び、窓はどのポップアップの根の文字もこの色から始める。Fluent v9 も、ポータルの土台にプロバイダーのクラスを付け（`react-portal/library/src/components/Portal/usePortalMountNode.ts` 248・255 行目）、プロバイダーの文字の色（`useFluentProviderStyles.styles.ts` 15〜16 行目）がポップアップに届く。色は窓に 1 つで、背景の色と同じ制約がある: 部分木で別のテーマ（§13.2「部分木の明暗」）を置いても、その中から開いたポップアップの文字は窓のテーマの色から始まる。アンカーの色を受け継ぐ形は採らない（塗りのボタンのツールチップが白い文字になる。Q1）
   - 確かめ方（`XylemUI.Theme.Fluent.Tests` の `FluentTooltipTests`）: 板の色・枠・影・余白・`caption1`、240 の幅、2 つの口と null を拒むこと、IconButton と CommandBar のツールチップの板、FluentRoot の下で Primitives の `Tooltip` とコマンドバーの「その他」のツールチップが板に載ること、色を持たないポップアップの文字が暗いテーマで白・明るいテーマで `colorNeutralForeground1` になること（WARP の画素）、ツールチップを出したままテーマを切り替えるフレームの割り当て 0、明・暗・ハイコントラストの golden（`fluent-tooltip-*.png`）。`XylemUI.Core.Tests` の `WindowSurfaceTests` で、`SetForeground` が違う値だけを知らせて最後の値を持つことと、UI スレッドの外で投げること。`XylemUI.Primitives.Tests` の `TooltipTests` で、配った関数が中身を包み、配らなければ中身をそのまま出すこと。`XylemUI.Core.Tests` の `WindowCoreTests.SetPopupText_ANewColor_BuildsTheOpenPopupsAgain_TheSameAsksForNoFrame` で、窓の `SetPopupText` の違う色が開いているポップアップの表示リストを 1 つのフレームで作り直し、始めの色（黒）と同じ色はフレームを求めないこと。色そのものは文字にしか届かず、Core のテストは文字を形にしないので、色は上の WARP の画素で確かめる
   - 費用（PR #1438 の `XylemUI.E2E tooltip fluent`、NativeAOT）: Fluent の板を出すフレームは、板の無い文字より 4.7 µs と 1,136 B 多い（14.4 → 19.1 µs、3,728 → 4,864 B）。段ごとには分けていない。ツールチップを出すフレームでだけ払う費用で、定常のフレームではないためである（出す時の割り当ては、中身を作るので前から 0 ではない。行 B2a の値の吹き出しと同じく、出すごとの割り当てとして認められている。PR #1152 の問い 11）。出したまま動かすフレームは板があっても 1.5 µs、割り当て 0 B で、板の無い時と同じである
-- **テーマだけの部品:** InfoBadge、Skeleton、空の状態、結果の画面、数値の強調、時系列、キーと値の一覧は、Theme.Fluent に置き、Primitive を持たない。Skeleton の上を流れる光（shimmer）の動きは、不定の進み具合と同じく、動きを減らす設定の間は止める。Fluent v9 も止める（`react-skeleton/library/src/components/SkeletonItem/useSkeletonItemStyles.styles.ts` 46 行目）
+- **テーマ（実装の 6 つ目、Theme.Fluent）:** どの部品も、Primitive の見た目の口（`Indicator`・`Panel`・`Motion`・`DialogPresenter.Progress`）に Fluent の見た目を渡す。値は Fluent v9（microsoft/fluentui `1f59fc2`）を写し、一時停止と誤りの不定の形は WinUI（microsoft-ui-xaml `3f2cbed9`）を写す。どの値もトークンから読み、高コントラストではトークンがシステムの色になる。実装の 6 つ目の問い 1〜12 は、2026-12-21 にオーナーがすべて推奨の (a) に決めた。下に「問い N で決定」と書く。
+
+```csharp
+// XylemUI.Theme.Fluent の Fluent に足す
+public static Element ProgressBar(IReadOnlySignal<double?> value, ProgressOptions? options = null, ProgressBarThickness thickness = ProgressBarThickness.Medium);
+public static Element ProgressRing(IReadOnlySignal<double?> value, ProgressOptions? options = null, ProgressRingSize size = ProgressRingSize.Medium);
+public static Element Meter(IReadOnlySignal<double> value, MeterOptions? options = null, ProgressBarThickness thickness = ProgressBarThickness.Medium);
+public static Element InfoBar(Signal<bool> isOpen, InfoBarContent content);
+public static ToastHostOptions ToastHostOptions(ToastPlacement placement = ToastPlacement.BottomEnd);   // Toasts.Use に渡す（問い 7）
+public static Element TeachingTip(Element target, Signal<bool> isOpen, Func<Element> content, TeachingTipOptions? options = null);
+public static Element TeachingTip(Signal<bool> isOpen, Func<Element> content, TeachingTipOptions? options = null);
+public static Element InfoBadge(IReadOnlySignal<int> count, InfoBadgeOptions? options = null);   // 問い 11
+public static Element Skeleton(params ReadOnlySpan<Element> items);                                // 問い 12
+public static Element SkeletonItem(SkeletonShape shape = SkeletonShape.Rectangle, float size = 16, SkeletonAnimation animation = SkeletonAnimation.Wave, SkeletonAppearance appearance = SkeletonAppearance.Opaque);
+
+public enum ProgressBarThickness : byte { Medium, Large }                                                       // 2 と 4
+public enum ProgressRingSize : byte { ExtraTiny, Tiny, ExtraSmall, Small, Medium, Large, ExtraLarge, Huge }     // 16〜44
+public enum InfoBadgeColor : byte { Brand, Danger, Important, Informative }
+public enum InfoBadgeSize : byte { Tiny, ExtraSmall, Small, Medium, Large, ExtraLarge }                         // 6〜32
+public enum SkeletonShape : byte { Rectangle, Square, Circle }
+public enum SkeletonAnimation : byte { Wave, Pulse }
+public enum SkeletonAppearance : byte { Opaque, Translucent }
+
+public sealed record InfoBadgeOptions
+{
+    public InfoBadgeColor Color { get; init; }                     // 既定 Brand
+    public InfoBadgeSize Size { get; init; } = InfoBadgeSize.Medium;
+    public bool Dot { get; init; }
+    public int OverflowCount { get; init; } = 99;                  // これを超えると「99+」
+    public bool ShowZero { get; init; }
+}
+
+// FluentDialogPresenter は DialogPresenter.Progress に Fluent の ProgressBar（Medium）を返す
+```
+
+| 部品 | 値 | 出典（`1f59fc2` の react-components の各パッケージ、または microsoft-ui-xaml `3f2cbed9`） |
+| --- | --- | --- |
+| ProgressBar | 親の幅、高さ 2（Large は 4）、角は `borderRadiusMedium`（高さの半分まで）。溝 `colorNeutralBackground6`、棒 `colorCompoundBrandBackground`、一時停止 `colorPaletteDarkOrangeBackground3`、誤り `colorPaletteRedBackground3`。高コントラストは溝 CanvasText、棒 Highlight | `react-progress` の `useProgressBarStyles.styles.ts` 17〜20・25〜93 行目 |
+| ProgressBar の値の動き | 0.01 を超える値へは幅を 300 ms の CSS の ease で動かし、0.01 以下へはすぐに置く | 同 13〜15・61〜65 行目 |
+| ProgressBar の不定 | 溝の 33% の幅の棒が、1 周 3 秒で左の外から右の端へ等速で動く。棒の上に `colorNeutralBackground6`・透明・`colorNeutralBackground6` の勾配を重ねる | `progressBarMotions.ts` 9〜16 行目、`useProgressBarStyles.styles.ts` 66〜74 行目 |
+| ProgressBar の動きを減らした形 | 棒が溝の全体を覆い、透明度が 1 周で 0.2→1→0.2 と動く。ここでは止まった `Phase` の透明度で描く（問い 10） | `useProgressBarStyles.styles.ts` 75〜78 行目、`progressBarMotions.ts` 18〜21 行目 |
+| 一時停止と誤りの不定 | 動きを止め、溝の全体をその状態の色で塗る（問い 4） | `ProgressBar.xaml` 113〜149 行目（IndeterminatePaused・IndeterminateError） |
+| ProgressRing | 幅は 16 + 4 × 大きさの番号（Medium は 32）、線は Small まで 2、Huge は 4、ほかは 3。溝 `colorBrandStroke2Contrast`、弧 `colorBrandStroke1`。高コントラストは溝 HighlightText、弧 Highlight。値がある時は上から時計回りに値の分を描く（WinUI の決まった値の輪） | `react-spinner` の `useSpinnerStyles.styles.ts` 50〜56・139〜185 行目、`useSpinner.tsx` 20 行目 |
+| ProgressRing の不定 | 1 回転 1.5 秒。弧は回転の半分ごとに `curveEasyEase` で 30° から 255° へ開いて戻る。動きを減らした形は、120° から 360° へ濃くなる止まった尾（円錐の勾配）を、止まった回転で描く（問い 10） | 同 39〜121 行目 |
+| Meter | ProgressBar の溝と棒で、動かない。区分の色は、最適が棒の色、準最適が `colorPaletteDarkOrangeBackground3`、悪いが `colorPaletteRedBackground3`（問い 6） | ProgressBar と同じ |
+| InfoBar | MessageBar: 高さ 36 以上、始まりの余白 12、枠 1、角 `borderRadiusMedium`。情報は `colorNeutralBackground3` と `colorNeutralStroke1`、成功・警告・誤りは状態の色の Background1 と Border1。重さの塗りの図像 20（Info・CheckmarkCircle・Warning・DiamondDismiss）の後に 8 の間。題は body1Strong、本文は body1 で、題の後に 4 の間。本文・操作・閉じるボタンの終わりに 12 の余白。1 行に入らない時は、本文と操作を次の行へ回す（問い 9） | `react-message-bar` の `useMessageBarStyles.styles.ts` 14〜36 行目、`useMessageBarBodyStyles.styles.ts` 15 行目、`useMessageBarActionsStyles.styles.ts` 19〜25 行目、`useMessageBarTitleStyles.styles.ts` 17〜19 行目、`getIntentIcon.tsx` 6〜20 行目 |
+| 閉じるボタン | InfoBar・通知・TeachingTip で共通。中くらいの透明のアイコンボタンに Dismiss20Regular（問い 8） | MessageBar のストーリーの `<Button appearance="transparent" icon={<DismissRegular />} />` |
+| 通知 | 幅 292、余白 12、枠 1（`colorTransparentStroke`）、`colorNeutralBackground1`、角 `borderRadiusMedium`、shadow8。窓の端から横に 20（中央は 0）、縦に 16、各通知の上に 16。題は semibold 14・行 20 で、重さの塗りの図像 16 の後に 8 の間。本文は 6 下、操作はリンクの見た目で 16 下。出る時と消える時は 400 ms の `curveEasyEase` で薄れる（Fluent v9 の出る前の 200 ms の待ちは持たない） | `react-toast` の `useToasterStyles.styles.ts` 17 行目、`getPositionStyles.ts` 21 行目、`useToastContainerStyles.styles.ts` 16 行目、`useToastStyles.styles.ts` 12〜24 行目、`useToastTitleStyles.styles.ts` 14〜36 行目、`useToastBodyStyles.styles.ts` 13〜22 行目、`useToastFooterStyles.styles.ts` 14〜21 行目、`useToastTitle.tsx` 62〜76 行目、`Collapse.ts` 112〜125 行目 |
+| TeachingTip | ポップオーバーの板（`colorNeutralBackground1`、枠 1、shadow16、body1）に、角 `borderRadiusXLarge`、余白 16、幅 320 以上。閉じるボタンは中身の後の上に、8 の間をあけて置く。動きはフライアウトと同じ。指す三角（tail）はまだ無い（問い 3） | `react-teaching-popover` の `useTeachingPopoverSurfaceStyles.styles.ts` 15〜17 行目 |
+| InfoBadge | CounterBadge: 高さと最小の幅が大きさ（Tiny 6、ExtraSmall 10、Small 16、Medium 20、Large 24、ExtraLarge 32）、横の余白は 6（Small は 4、ExtraLarge は 8）、角は円、caption1Strong（Small は caption2Strong）。色は Brand が `colorBrandBackground`、Danger が `colorPaletteRedBackground3`、Important が `colorNeutralForeground1`、Informative が `colorNeutralBackground5`。枠 1 の `colorTransparentStroke` は高コントラストで見え、その時の塗りは Canvas、文字は CanvasText。`OverflowCount` を超えると「99+」、0 は `ShowZero` が無ければ隠す。点は 6 で文字が無く、Tiny と ExtraSmall も文字が無い（問い 11） | `react-badge` の `useBadgeStyles.styles.ts` 18〜126 行目、`useCounterBadge.ts` 15〜50 行目、`useCounterBadgeStyles.styles.ts` 15〜20 行目 |
+| Skeleton | 項目を縦に並べる。役は ProgressBar、状態 Busy、範囲なし（不定）。項目は読み上げの木の外（問い 12） | `react-skeleton` の `useSkeleton.ts` 48〜56 行目 |
+| SkeletonItem | 長方形は親の幅で、高さが大きさ、角 4。正方形は大きさの四角、円は大きさの円。Opaque は `colorNeutralStencil1` の上を、`colorNeutralStencil1`→`colorNeutralStencil2`→`colorNeutralStencil1` の光が左の外から右の外へ 3 秒の ease-in-out で流れる。Translucent は `colorNeutralStencil1Alpha` の上を、透明→`colorNeutralStencil1Alpha`→透明の光が流れる。Pulse は塗りの透明度が 1 秒で 1→0.4→1。高コントラストでは stencil の色が CanvasText。動きを減らす設定の間は塗りだけ（Fluent v9 の 0.01 ms の 1 回の終わりの絵） | `useSkeletonItemStyles.styles.ts` 12〜184 行目 |
+
+  - 問い 1 で決定: テーマだけの部品のうち、Fluent にも WinUI にも元の無い 5 つ（空の状態、結果の画面、数値の強調、時系列、キーと値の一覧）は、先に設計の問いの巡を持ち、行 B6 の実装の 7 つ目の PR にする。InfoBadge と Skeleton はこの PR に入れる
+  - 問い 2 で決定: TeachingTip の見た目の口は、公開の `TeachingTipOptions.Panel`（`TeachingTipParts` を受ける）にする。InfoBar と通知の `Panel` と同じ形である
+  - 問い 3 で決定: 指す三角（tail）は、先に Core にポップアップが実際に置かれた辺を読む口を足してから描く。この PR は三角なしで出し、その 2 つは後の PR にする（下の「実装の PR の分け方」）
+  - 問い 4 で決定: 一時停止と誤りの形は WinUI のもの（不定の時は止めて、溝を状態の色で塗る）にする
+  - 問い 5 で決定: Fluent の部品は `ProgressBar` と `ProgressRing` の 2 つにする（同じ `Progress` の上の見た目）
+  - 問い 6 で決定: Meter の区分の色は、ブランド・警告・誤りの色にする
+  - 問い 7 で決定: 通知の見た目は、`Fluent.ToastHostOptions()` を `Toasts.Use` に渡して入れる
+  - 問い 8 で決定: InfoBar・通知・TeachingTip の閉じるボタンは、アイコンだけの透明のボタンにする
+  - 問い 9 で決定: InfoBar は、1 行に入らない時に自動で折り返す（Fluent v9 の自動の reflow）
+  - 問い 10 で決定: 動きを減らす設定は、公開の `ProgressView.ReduceMotion` で見た目に渡す。Fluent の見た目は、その間 Fluent v9 の動きを減らした形を、止まった `Phase` で描く
+  - 問い 11 で決定: InfoBadge は Fluent v9 の CounterBadge の値を写す。見た目だけで、役を持たない
+  - 問い 12 で決定: `Fluent.Skeleton` は役 ProgressBar のまとまりで、不定として読まれる。`Fluent.SkeletonItem` は形・大きさ・動き・見た目を取る。まとまりの項目は 1 つの光の時計を分け合い、時計は動きを減らす設定の間は止まる
+  - 実装: テーマを替える時に、同じ値の layout の値（余白、枠の幅）を書き直すと、新しいスタイルを書いて割り当てる。InfoBar の枠の幅と、InfoBadge の余白と枠の幅は、テーマの値が変わった時だけ書く
+  - 確かめ方（`XylemUI.Theme.Fluent.Tests` の `FluentStatusTests`）: 棒・輪・計器の描く命令（形、色、幅、角、弧の角度、透明度の組）、幅の動き、一時停止と誤り、不定の滑り、動きを減らした形、高コントラストの色、InfoBar の重さごとの色と並び、通知の板と置き場所、TeachingTip の板、進み具合のダイアログの棒、InfoBadge の文字・大きさ・隠し方、Skeleton の役・大きさ・時計の分け合い・Pulse を確かめる。不定の棒・輪・Skeleton のフレームと、明暗のテーマの切り替えは割り当て 0。golden は `fluent-status-*`（明・暗・高コントラスト）、`fluent-teaching-tip-*` と `fluent-progress-dialog-*`（明・高コントラスト）
+  - 費用（`XylemUI.E2E fluent-status`、NativeAOT、`FluentStatusCost.cs`）: 1,000 ボタンの場面（`progress-ring` と同じ）に、不定の Fluent の輪、不定の Fluent の棒、2 つの項目の Skeleton のどれか 1 つを置いた定常のフレーム。`gate-exclusive.sh` の下で、順を替えて 3 回ずつ 6 回走らせた（13th Gen Intel Core i5-13400F）。フレームの中央値は、輪 202.9〜229.6 µs、棒 200.7〜233.1 µs、Skeleton 202.5〜234.2 µs（逆の順の 1 回目だけ 370.9 µs。プロセスの最初の場面で、走る前の負荷が 17% だった）。どれも割り当ては 1,000 フレームで 0 B、layout は 0〜0.1 µs、表示リストは毎フレーム 1 回作り直す。設計の前の計測（`docs/benchmarks/b6-ring.md`、弧 1 つで 203.2〜235.0 µs）と同じ幅に入る。時間の大半は、1,000 ボタンを含む窓の表示リストを記録し直す費用である（§5.0.1、行 R6）。何も置かない側は 0 µs のまま
+- **テーマだけの部品:** InfoBadge、Skeleton、空の状態、結果の画面、数値の強調、時系列、キーと値の一覧は、Theme.Fluent に置き、Primitive を持たない。InfoBadge と Skeleton は実装の 6 つ目で入れ（上の「テーマ」）、残りの 5 つは設計の問いの巡の後の 7 つ目にする（実装の 6 つ目の問い 1）。Skeleton の上を流れる光（shimmer）の動きは、不定の進み具合と同じく、動きを減らす設定の間は止める。Fluent v9 も止める（`react-skeleton/library/src/components/SkeletonItem/useSkeletonItemStyles.styles.ts` 46 行目）
 - **文言（行 LC4 に足す）:** 閉じる（InfoBar・通知・TeachingTip の閉じるボタン）、キャンセル（進み具合のダイアログ）、不定・一時停止・エラー（進み具合の名前の前、問い 11・12）。Flutter の訳がある鍵は、行 LC4 の取り込みの道具で Flutter の訳を使う
 - **確かめ方:** 第 1 層（`XylemUI.Primitives.Tests`）で、進み具合の値の丸めと NaN、不定の時の `Range` の無いこと、動きを減らす設定で `Phase` が止まりフレームを予約しないこと、Meter の区分、InfoBar の重さごとの役とライブの値、通知の待ち行列・時間・ホバーとフォーカスで止めること・`Key`・閉じ方、TeachingTip の種類 1 の閉じ方とフォーカス、進み具合のダイアログの取り消しと閉じ方。時間は `TestTime` で進める（§12）。InfoBar と通知は題が文字の葉で、文字の葉は HarfBuzz を要る（行 P04・P06 までは Windows だけ）ので、そのテストは CI が Linux と macOS でも走らせる `XylemUI.Primitives.Tests` でなく、`XylemUI.Desktop.Tests` の headless の窓に置く（行 B9 の `FieldTests` と同じ）。費用（`XylemUI.E2E`）は、不定の輪を 1 つ置いた定常のフレームの時間と割り当て 0、通知を開くフレームと閉じるフレームの段ごとの時間と割り当てである
 - **実装の PR の分け方（決定（[問い 18](https://github.com/YUKIKEDA/XylemUI/issues/1302#issuecomment-7654148744)））:** どの PR も、入れる部品のキーと a11y を同じ PR に持ち、半分だけの機能を出さない（`scope` の規則）
@@ -2621,7 +2694,9 @@ public sealed record ProgressDialogOptions
   3. Core・Platform・Primitives: 通知（`Toasts`・`ToastHost`、待ち行列、時間、`IPlatformSettings.MessageDuration`）
   4. Primitives: `TeachingTip`（行 B7 の実装の 4 つ目の後）
   5. Primitives: 進み具合のダイアログ（行 B7 の実装の 1 つ目の後）
-  6. Theme.Fluent: 全部の部品の見た目、テーマだけの部品、golden（行 B1 の実装の 5 つ目の後）
+  6. Theme.Fluent: 全部の部品の見た目、テーマだけの部品のうち InfoBadge と Skeleton、golden（行 B1 の実装の 5 つ目の後）。Fluent の presenter が進み具合のダイアログの棒を返すことを含む
+  7. Theme.Fluent: 残りのテーマだけの部品（空の状態、結果の画面、数値の強調、時系列、キーと値の一覧）。先に設計の問いの巡を持つ（実装の 6 つ目の問い 1）
+  - TeachingTip の指す三角（tail）は、Core にポップアップが置かれた辺を読む口を足す PR と、三角を描く PR で入れる（実装の 6 つ目の問い 3）
   - Fluent のツールチップの板とポップアップの文字の色（上の「Fluent のツールチップ」）は、6 つ目を待たずに別の PR で先に入れる（[問い 1](https://github.com/YUKIKEDA/XylemUI/issues/1302#issuecomment-7862706560)）
 - **名前のある行が決めること:** 命令でその場に読ませる口は行 AX5、右から左の時の置き場所の入れ替えは行 P03b、チャートのゲージとスパークラインの描き方は行 CH1、NVDA での読み上げは行 Q27 である
 
