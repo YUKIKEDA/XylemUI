@@ -105,25 +105,18 @@ public static partial class Primitive
 
         // The button that shows the text: no tab stop, the focus kept in the field, a toggle named for showing whatever its state
         // (design §13.1, "見せるボタンの名前"), hidden while it may not show.
-        private Element Button()
-        {
-            Element button = Box(options.RevealContent?.Invoke(_revealed) ?? Elements.Text("◉")).KeepsFocusOnPress().OnClick(Toggle);
-            NodeHandle node = button.Node;
-            UiTree tree = button.Tree!;
-            _ = Effect.Create(() =>
-            {
-                string name = _strings.Get().ShowPasswordLabel;
-                tree.SetPartAccessibility(node, (_revealed.Get() ? Roles.CheckedToggleButton : Roles.ToggleButton) with { Name = name });
-            });
-            Element look = options.RevealButton?.Invoke(button) ?? button;
-            NodeHandle shown = look.Node;
-            _ = Effect.Create(() =>
-            {
-                bool shows = _shows.Get();
-                tree.SetStyle(shown, tree.Nodes.GetRef(shown).Layout.Style with { Hidden = !shows });
-            });
-            return look;
-        }
+        private Element Button() =>
+            FieldButton(
+                options.RevealContent?.Invoke(_revealed) ?? Elements.Text("◉"),
+                Toggle,
+                () =>
+                {
+                    string name = _strings.Get().ShowPasswordLabel;
+                    return (_revealed.Get() ? Roles.CheckedToggleButton : Roles.ToggleButton) with { Name = name };
+                },
+                options.RevealButton,
+                _shows.Get
+            );
 
         private void Toggle()
         {

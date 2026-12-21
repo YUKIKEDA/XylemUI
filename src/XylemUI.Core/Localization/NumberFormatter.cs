@@ -487,11 +487,18 @@ public sealed class NumberFormatter
     private static bool IsCurrencyCode(string isoCode) =>
         isoCode.Length == 3 && char.IsAsciiLetterUpper(isoCode[0]) && char.IsAsciiLetterUpper(isoCode[1]) && char.IsAsciiLetterUpper(isoCode[2]);
 
-    // The currency's symbol in the locale's table, and whether its last and its first grapheme clusters start with a letter:
-    // entries of a code and two symbols, the standard one (empty when it is the code) and the narrow one (empty when it is the
-    // standard one). A currency the table does not list shows its code, whose clusters are ASCII letters. The standard and the narrow
-    // symbols come too, each the one before it where the table has none, for parsing.
-    private static (string Symbol, bool LastIsLetter, bool FirstIsLetter, string Standard, string Narrow) CurrencySymbol(
+    /// <summary>
+    /// The currency's symbol in the locale's table, and whether its last and its first grapheme clusters start with a letter:
+    /// entries of a code and two symbols, the standard one (empty when it is the code) and the narrow one (empty when it is the
+    /// standard one). A currency the table does not list shows its code, whose clusters are ASCII letters. The standard and the narrow
+    /// symbols come too, each the one before it where the table has none, for parsing. A masked text box's <c>$</c> reads the symbol
+    /// too (design §13.1, "MaskedTextBox").
+    /// </summary>
+    /// <param name="table">The locale's table of currencies.</param>
+    /// <param name="isoCode">The currency's ISO 4217 code.</param>
+    /// <param name="narrow">Whether the narrow symbol is the one shown.</param>
+    /// <returns>The symbol shown, whether its last and first clusters start with a letter, and the standard and narrow symbols.</returns>
+    internal static (string Symbol, bool LastIsLetter, bool FirstIsLetter, string Standard, string Narrow) CurrencySymbol(
         ReadOnlySpan<byte> table,
         string isoCode,
         bool narrow

@@ -225,14 +225,8 @@ public static partial class Primitive
         }
 
         // The open button: no tab stop, the focus kept where it is, named by the strings (design §13.1, "打てる ComboBox").
-        private Element Button()
-        {
-            Element button = Box(Elements.Text("⌄")).KeepsFocusOnPress().OnClick(Toggle);
-            NodeHandle node = button.Node;
-            UiTree tree = button.Tree!;
-            _ = Effect.Create(() => tree.SetPartAccessibility(node, Roles.Button with { Name = _strings.Get().OpenButtonLabel }));
-            return options.DropDownButtonLook?.Invoke(button) ?? button;
-        }
+        private Element Button() =>
+            FieldButton(Elements.Text("⌄"), Toggle, () => Roles.Button with { Name = _strings.Get().OpenButtonLabel }, options.DropDownButtonLook);
 
         private void ToggleKey(in ActionEvent<SelectActions.Toggle> e) => Toggle();
 

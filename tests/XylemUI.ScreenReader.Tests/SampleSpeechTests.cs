@@ -210,7 +210,9 @@ public sealed class SampleSpeechTests
     /// Expected:
     /// - The progress is "Copying files" at 30%, and its error state is read after Error; the meter is "Disk use" at 40.
     /// - Each info bar and toast is announced with its title and message when it opens; the info bar is a status bar with the
-    ///   buttons "Open folder" and Close (閉じる in ja); the toast with the action has the buttons "Undo" and Close.
+    ///   buttons "Open folder" and Close (閉じる in ja). F6 into the toast with the action lands on its Close, and the next Tab on
+    ///   "Undo": the Fluent toast puts the close button at the end of its title, before the action, as Fluent v9's ToastTitle does
+    ///   (the owner's decision of B1 of PR #1509).
     /// </remarks>
     [Theory]
     [InlineData("ja")]
@@ -252,9 +254,9 @@ public sealed class SampleSpeechTests
         // behind Copied and Not sent, and shows about 5 s after its Enter; 9 s leaves 4 s. The misses of 6 s and 9 s on the CI
         // runner were Not sent's timer firing early, which the toast did not set again (PR #1472).
         int deletedEnd = keys.Add("wait:9000");
-        int undo = keys.Add("f6");
+        int toastClose = keys.Add("f6");
         _ = keys.Add("wait:400");
-        int toastClose = keys.Add("tab");
+        int undo = keys.Add("tab");
 
         SpeechLog log = NvdaRun.Run("Status", locale, keys.Text);
 
@@ -273,9 +275,9 @@ public sealed class SampleSpeechTests
         log.AssertSaid(copied, notSent - 1, "Copied The link is on the clipboard.");
         log.AssertSaid(notSent, deleted - 1, "Not sent The server did not answer.");
         log.AssertSaid(deleted, deletedEnd, "Deleted 3 files were deleted.");
-        log.AssertSaid(undo, "Deleted 3 files were deleted. ステータスバー", "Deleted 3 files were deleted. status bar");
-        log.AssertSaid(undo, "Undo ボタン", "Undo button");
+        log.AssertSaid(toastClose, "Deleted 3 files were deleted. ステータスバー", "Deleted 3 files were deleted. status bar");
         log.AssertSaid(toastClose, "閉じる ボタン", "Close button");
+        log.AssertSaid(undo, "Undo ボタン", "Undo button");
     }
 
     /// <summary>
@@ -1162,6 +1164,54 @@ public sealed class SampleSpeechTests
         foreach (int step in new[] { apple, banana, back })
         {
             log.AssertNotSaid(step, notSelected);
+        }
+    }
+
+    /// <summary>
+    /// Row B9's one-time code field (PR #1507's question 76) is one edit named by its label, whose description is the count of the
+    /// characters left to type, read when the focus comes and again after typing.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/TextInput: after the token field "Fruits", the empty one-time code field "Code" of 6 slots, the last stop of Tab.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Tab six times, past Quantity, Ratio, the empty Password, the chips of Fruits (one stop), and its text, to Code; type "1"
+    ///   and "2"; read the focus (NVDA+Tab).
+    ///
+    /// Expected:
+    /// - Code is read as an edit with the description "残り 6 文字（半角相当）" ("6 characters remaining" in en), and after the
+    ///   two digits the focus is read with "残り 4 文字（半角相当）" ("4 characters remaining"). Flutter's text field counter gives
+    ///   the words (material_en.arb and material_ja.arb, remainingTextFieldCharacterCount).
+    /// </remarks>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void TextInput_OneTimeCode_ReadsTheCharactersRemaining(string locale)
+    {
+        var keys = new KeySteps();
+        _ = keys.Add("tab", 5);
+        int code = keys.Add("tab");
+        _ = keys.Add("1");
+        _ = keys.Add("2");
+        _ = keys.Add("wait:400");
+        int focus = keys.Add("nvda+tab");
+
+        SpeechLog log = NvdaRun.Run("TextInput", locale, keys.Text);
+
+        string edit = log.InLocale("Code エディット", "Code edit");
+        AssertSaidWith(log, code, edit, log.InLocale("残り 6 文字（半角相当）", "6 characters remaining"));
+        AssertSaidWith(log, focus, edit, log.InLocale("残り 4 文字（半角相当）", "4 characters remaining"));
+    }
+
+    // Fails unless one utterance after the step holds both parts: NVDA reads an edit's name, role, states, and description in one
+    // utterance, and the states between them (フォーカス, focused, on NVDA+Tab) depend on the key.
+    private static void AssertSaidWith(SpeechLog log, int step, string first, string second)
+    {
+        if (!log[step].Any(said => said.Contains(first, StringComparison.Ordinal) && said.Contains(second, StringComparison.Ordinal)))
+        {
+            log.Fail($"After step {step}, NVDA said nothing with \"{first}\" and \"{second}\".");
         }
     }
 

@@ -191,5 +191,8 @@
   "pagerPipLabel": "{index} ページ",
   "pagerPageOf": "{page} / {count} ページ",
   "pagerPage": "{page} ページ",
-  "pagerPageLabel": "ページ"
+  "pagerPageLabel": "ページ",
+  "maskIncompleteError": "必要な文字をすべて入力してください。",
+  "remainingTextFieldCharacterCount": "{remainingCount, plural, =1 {残り 1 文字（半角相当）} other {残り {remainingCount} 文字（半角相当）}}",
+  "@remainingTextFieldCharacterCount": {"x-xylem-flutter": "material"}
 }

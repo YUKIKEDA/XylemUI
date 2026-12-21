@@ -70,6 +70,7 @@ public sealed class PrimitiveStringsArbTests
         "previousPageTooltip",
         "nextPageTooltip",
         "lastPageTooltip",
+        "remainingTextFieldCharacterCount",
     ];
 
     // The keys that take Flutter's widgets messages (§13.1): the property grid's text while nothing matches.
@@ -155,6 +156,7 @@ public sealed class PrimitiveStringsArbTests
         "pagerPageOf",
         "pagerPage",
         "pagerPageLabel",
+        "maskIncompleteError",
     ];
 
     /// <summary>

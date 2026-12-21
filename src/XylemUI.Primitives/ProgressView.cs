@@ -13,7 +13,14 @@ namespace XylemUI.Primitives;
 /// is a value; while the OS asks for less motion it stays where it is: at 0 when the progress became indeterminate then, else where
 /// the setting stopped it.</param>
 /// <param name="State">The state.</param>
-public readonly record struct ProgressView(IReadOnlySignal<double?> Value, IReadOnlySignal<double> Phase, IReadOnlySignal<ProgressState> State)
+/// <param name="ReduceMotion">Whether the OS asks for less motion, for a look that draws another form of its indeterminate motion then,
+/// as Fluent v9's bar and spinner do; the phase stays where it is meanwhile.</param>
+public readonly record struct ProgressView(
+    IReadOnlySignal<double?> Value,
+    IReadOnlySignal<double> Phase,
+    IReadOnlySignal<ProgressState> State,
+    IReadOnlySignal<bool> ReduceMotion
+)
 {
     /// <inheritdoc/>
     public override string ToString()
