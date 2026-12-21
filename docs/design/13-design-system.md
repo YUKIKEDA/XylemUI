@@ -3160,21 +3160,28 @@ public static Element EmojiPicker(Action<string> onPick, EmojiPickerOptions? opt
   - **Theme.Fluent の「その他」のメニュー:** キーの表示は出さない（行 B11 のキーの表記で足す）。トグルのアイコンの色（Fluent v9 の `iconSelected`、`colorNeutralForeground2BrandSelected`、`useToolbarToggleButtonStyles.styles.ts` 15〜17 行目）は写さない。アイコンはアプリが作る要素で、テーマが色を付ける口を持たない
 - **費用（提案）:** 矢印で動くフレームの割り当ては 0。窓の大きさを変えて項目が隠れる・戻るフレームを、行 B5 の `docs/benchmarks/b5-overflow.md` の 20 項目の場面に CommandBar の項目を載せて測り、段ごとの時間を書く。問い 1 で項目ごとの順を持つので、順を持たない帯と持つ帯の両方を測る。実装の 3 つ目で測った（`docs/benchmarks/b8-commandbar.md`）。NativeAOT の Release で、20 項目の帯の隠す・戻すが毎フレーム起きる大きさの変更の layout は、CommandBar で 3.8〜6.0 µs、その後に状態を書く段は 0.6 µs、割り当ては 0 だった。優先の値を持つ箱は、並びの順に 1 回歩く箱より layout が約 1 µs 長い。CommandBar はすべての項目に状態を付けるので、優先の値の有無で費用は変わらない。右キーのフレームは 1.6〜1.7 µs で、割り当ては 0 である
 
-**CommandBarFlyout（提案。行 B7 の Flyout の上に作る）**
+**CommandBarFlyout（行 B7 の Flyout の上に作る。細部は実装の 4 つ目の PR #1489 の問い 1〜5 で決定と提案）**
+
+PR #1489 の問い 1〜5 は、2026-12-20 にオーナーが決めた（[PR #1489 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1489#issuecomment-7888660345)）。答えはオーナーがセッションで選び、エージェントが書き起こしたものである。問い 3 は作者の推奨（`Transient` のまま切り替えない）を採らず、WinUI に合わせた。問い 3 の切り替えと問い 1 のあふれは、PR #1489 のマージの後、続きの PR（Follow-up to #1489）で入れた。その項は「問い N で決定」と書く。
+
 
 - **形:** 主の項目を横に並べた帯と、副の項目を縦に並べた一覧を、行 B7 の Flyout の中に置く。WinUI の `CommandBarFlyout` と同じく、`Standard`（コンテキストメニューとして開く）では一覧を開いた形で出し、`Transient`（選択の近くに出す）では帯だけを出して一覧は閉じておく（`CommandBarFlyout/CommandBarFlyout.cpp` 173〜176・194〜197 行目）。`AlwaysExpanded` に当たる値（同 173〜176 行目）も持つ
 - **キー（提案）:** 上下キーは帯と一覧を通して動き、端で回る。左右キーは帯の中だけを動き、端で止まる。問い 3 の a（CommandBar の帯は回る）と違うのは、上下が帯と一覧をまたいで回る輪になり、左右まで回すと帯の端から一覧へ移る上下の動きと区別できないからである。WinUI も上下だけを回す（`CommandBarFlyout/CommandBarFlyoutCommandBar.cpp` 1215〜1219 行目の `shouldLoop = isUp || isDown`）。一覧が閉じている時の Tab は一覧を開いて最初の項目へ移り（同 1172〜1188 行目）、Esc は Flyout を閉じる（同 1190〜1197 行目）
-- **項目:** CommandBar と同じ `CommandBarItem` を受ける。副の項目に中身（`CommandBarContent`）は置けない。帯の項目はあふれない（提案。行 B5 の仕組みは使わない）。この節の前の版は「WinUI の CommandBarFlyout も主の項目の帯を広げる」と書いていたが、誤りだった。WinUI の帯の既定の style は `IsDynamicOverflowEnabled` が True で、幅は 440 までである（`CommandBarFlyout/CommandBarFlyout_themeresources.xaml` 639〜641 行目）。収まらない主の項目を一覧へ移すかは、オーナーに聞いている（実装の 4 つ目の PR の問い 1）
-- **細部（提案。実装の 4 つ目で入れた）:**
-  - **開き方:** `AlwaysExpanded` は `Standard` として開き、「その他」のボタンを出さず、一覧は閉じない（`CommandBarFlyout.cpp` 173〜177 行目）。`Standard` は、主の項目があれば帯の最初の使える項目に、主の項目が 1 つも無ければ一覧の最初の使える項目にフォーカスを置く（`CommandBarFlyoutCommandBar.cpp` 32〜35 行目）。主の項目があってどれも使えない時は、帯の Tab の止まる所である「その他」に置く（提案。WinUI の `FocusCommand`（同 1380〜1414 行目）はどれにもフォーカスを置かず、Flyout に任せる）。`Transient` はフォーカスを動かさない。WinUI は一覧を開いた時に `Transient` を `Standard` へ切り替える（`CommandBarFlyout.cpp` 345〜352 行目）が、XylemUI の popup は開いた時の設定を開いている間変えられないので、切り替えない（PR の問い 3）
+- **項目:** CommandBar と同じ `CommandBarItem` を受ける。副の項目に中身（`CommandBarContent`）は置けない
+- **あふれ（問い 1 で決定）:** 帯は行 B5 の仕組みで、面が帯に与える幅に収まらない主の項目を隠し、下の一覧の先頭に出す。WinUI の帯の既定の style は `IsDynamicOverflowEnabled` が True で、幅は 440 までである（`CommandBarFlyout/CommandBarFlyout_themeresources.xaml` 640〜641 行目）。隠す順は CommandBar と同じで、`OverflowPriority` の小さい項目から、同じ値の中では末尾から隠し、`OverflowKeep` の項目は隠さない（提案。CommandBarFlyout は隠す端を選ぶ値を持たない）。一覧の中の順も CommandBar の「その他」のメニューと同じく、隠した主の項目を帯の順に並べ、区切りを 1 つ置き、副の項目を続ける。帯だけの中身の項目は一覧に出さない。Primitives は幅の上限を持たず、面を作るテーマの `Panel` が上限を付ける。Theme.Fluent は 440 にする（下の表）
+- **細部（実装の 4 つ目で入れた。問い 1〜5 で決めた項の他は提案）:**
+  - **開き方:** `AlwaysExpanded` は `Standard` として開き、「その他」のボタンを出さず、一覧は閉じない（`CommandBarFlyout.cpp` 173〜177 行目）。`Standard` は、主の項目があれば帯の最初の使える項目に、主の項目が 1 つも無ければ一覧の最初の使える項目にフォーカスを置く（`CommandBarFlyoutCommandBar.cpp` 32〜35 行目）。主の項目があってどれも使えない時は、帯の Tab の止まる所である「その他」に置く（提案。WinUI の `FocusCommand`（同 1380〜1414 行目）はどれにもフォーカスを置かず、Flyout に任せる）。`Transient` はフォーカスを動かさない
+  - **一覧を開くと `Standard` へ切り替える（問い 3 で決定）:** `Transient` で開いた Flyout は、一覧を開いた時に `Standard` へ切り替わる。WinUI も一覧が開くと `ShowMode(Standard)` にする（`CommandBarFlyout.cpp` 345〜352 行目。利用者が中で操作すると分かったため）。切り替えた後は `Standard` の Flyout と同じく、外の押下を先へ渡さずに閉じ、閉じる時にフォーカスを戻す。一覧を閉じても `Transient` へは戻らず、次に開く時は `Transient` で開く。フォーカスは動かさない。このため Core に、開いている `Transient` の popup を `Standard` に変える口（`OverlayPopupHost.ShowStandard`、内部）を足した。中でフォーカスを持った時の `Transient` の範囲（§7.3）はそのまま `Standard` の範囲になり、フォーカスが外にあれば、今のフォーカスへ戻す範囲を足す。置き場所と動きは開いた時のものを使う
   - **閉じ方:** Flyout の popup にメニューの印を付け、一覧の項目を選ぶと `MenuItem` と同じく Flyout を閉じてから動く。帯の項目は閉じない。WinUI も副のボタンを押した時と副のトグルを切り替えた時だけ閉じる（`CommandBarFlyout.cpp` 398〜422 行目）
+  - **一覧へ移った主の項目も閉じる（PR #1497 の問いで決定、[PR #1497 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1497#issuecomment-7897086723)）:** 帯からあふれて一覧へ移った主の項目も、選ぶと Flyout を閉じる。一覧の中では、どの項目もメニューの項目として扱い、CommandBar の「その他」のメニューとそろえる。WinUI はここが違う。閉じるハンドラを副の項目にだけ付けるので（同 398〜422 行目）、一覧へ移った主の項目を押しても閉じない
   - **動作の文脈:** 動作を指す項目は、開いた時にフォーカスのあったノードで使えるかを読み、そこで動作を送る（CommandBar の「その他」のメニューと同じ）。`Standard` はフォーカスを Flyout の中へ動かすので、開いた後のフォーカスでは読まない
   - **Tab の止まる所:** 帯（主の項目と「その他」）と一覧で 1 つずつ止まり、最後にフォーカスした項目に入る（WinUI の `EnsureTabStopUniqueness`、`CommandBarFlyoutCommandBar.cpp` 1420〜1466 行目）。Shift+Tab も一覧が閉じていれば一覧を開く（同 1172〜1188 行目は Tab と Shift+Tab を同じ枝で扱う）。一覧が開いていれば、Tab は Flyout の Tab の扱い（行 B7）に任せる
   - **上下キーの輪:** 帯の止まる所（主の項目があるときだけ）と一覧の項目を、この順に回る（同 1108〜1157 行目）。一覧が閉じていて一覧の項目に着いた時は一覧を開く。動けない時もキーを消費する（同 1285〜1289 行目）。一覧の中の Home と End は一覧の端へ動く（メニューと同じ）。使えない項目と区切りは飛ばす
-  - **「その他」のボタン:** 一覧を開け閉めする（支援技術の Expand と Collapse でも）。`AlwaysExpanded` の時は隠し、支援技術にも出さないので、一覧を閉じる手は無い。副の項目が無い時も隠す。一覧を閉じる時にフォーカスが一覧の中にあれば、「その他」へ戻す
-  - **支援技術:** Flyout のダイアログ（行 B7）の中に、帯を役 Toolbar、一覧を役 Menu、「その他」を展開できるボタン（開いている間は Expanded。支援技術の Expand と Collapse でも開け閉めする）として出す。CommandBar と同じ役である。WinUI は帯全体を Menu、ボタンを "menu item" として読ませる（`Resources.resw` 124〜130 行目）。どちらにするかは PR の問い 2
+  - **「その他」のボタン:** 一覧を開け閉めする（支援技術の Expand と Collapse でも）。帯の `OverflowButton` で、副の項目がある時は `OverflowKeep` を付けていつも見せ、副の項目が無い時は帯が項目を隠している間だけ見せる（問い 1 の決定に合わせた。CommandBar と同じ）。`AlwaysExpanded` の時は隠し、支援技術にも出さないので、一覧を閉じる手は無い。一覧を閉じる時にフォーカスが一覧の中にあれば、「その他」へ戻す
+  - **支援技術:** Flyout のダイアログ（行 B7）の中に、帯を役 Toolbar、一覧を役 Menu、「その他」を展開できるボタン（開いている間は Expanded。支援技術の Expand と Collapse でも開け閉めする）として出す。CommandBar と同じ役である（問い 2 で決定）。WinUI は帯全体を Menu、ボタンを "menu item" として読ませる（`CommandBarFlyout/Strings/en-us/Resources.resw` 124〜130 行目）が、採らない
   - **キーマップ:** 帯は CommandBar の文脈 `CommandBar`（左右で `commandbar::Previous`・`Next`。帯では端で止まる）、帯と一覧を包む列は文脈 `CommandBarFlyout`（`up`・`down` に `commandbarflyout::Previous`・`commandbarflyout::Next`）、一覧はメニューの文脈を使う
-  - **費用:** 実装の 4 つ目で測った（`docs/benchmarks/b8-commandbar-flyout.md`）。NativeAOT の Release で、文字のボタン 1,000 個の窓の上に主 5・副 6 の項目の Fluent の Flyout を開くフレームは、Effect が中身を作る段が 97〜108 µs（`Transient` は 73〜80 µs）、layout が 111〜122 µs（同 38〜42 µs）、残りが 5 µs 以下で、開くフレームは popup のリストだけを作る。上下と左右のキーのフレームは 7〜8 µs、「その他」で一覧を開くフレームは 37〜41 µs で、どのフレームも割り当ては 0 である
+  - **TextCommandBarFlyout（問い 5 で決定）:** 文字の切り取り・コピー・貼り付けなどを持つ WinUI の `TextCommandBarFlyout` は、この行では作らない。行 B9（文字の入力の組）で、入力欄のコンテキストメニューとして作る。WinUI でも TextBox の標準のコンテキストメニューである
+  - **費用:** 実装の 4 つ目で測った（`docs/benchmarks/b8-commandbar-flyout.md`）。NativeAOT の Release で、文字のボタン 1,000 個の窓の上に主 5・副 6 の項目の Fluent の Flyout を開くフレームは、Effect が中身を作る段が 97〜108 µs（`Transient` は 73〜80 µs）、layout が 111〜122 µs（同 38〜42 µs）、残りが 5 µs 以下で、開くフレームは popup のリストだけを作る。上下と左右のキーのフレームは 7〜8 µs、「その他」で一覧を開くフレームは 37〜41 µs で、どのフレームも割り当ては 0 である。問い 1 と問い 3 を入れた続きの PR で測り直すと、一覧が主の項目を隠した形で作る分、中身を作る段が 131〜150 µs（`Transient` は 100〜115 µs）になった。`Transient` で一覧を開いて `Standard` へ切り替えるフレームは 90〜102 µs で、切り替えを呼ばない版との差は 1 µs 未満だった。このフレームの 12,848 B は、その開き方で初めて見せる一覧の最初の layout の割り当てで、切り替えを呼ばない版も同じである
 **メニューの項目の種類（形は問い 4 で決定。細部は提案）**
 
 - KM2c が「チェックの付く項目は、部品の組の行で扱う」とした項目である（§7「メニューの項目が動作を指す形」の「API」）。チェックの項目、ラジオの項目、区切り、見出しを足す
@@ -3246,7 +3253,7 @@ public static Element EmojiPicker(Action<string> onPick, EmojiPickerOptions? opt
   | 帯の区切りの線 | `strokeWidthThin` の `colorNeutralStroke2`、長さ 20 以上 | Fluent v9 の `ToolbarDivider/useToolbarDividerStyles.styles.ts` 9〜13 行目（`react-divider` の styles を使う） |
   | 「その他」のボタン | subtle のアイコンだけのボタン（32 × 32）に `MoreHorizontal20Filled` | Fluent v9 の `react-toolbar/stories/src/Toolbar/ToolbarOverflow.stories.tsx` 77 行目（名前は "More items" だが、XylemUI は上の `moreButtonTooltip` を使う） |
   | 「その他」のメニューの面と項目 | Theme.Fluent の `MenuList` と `MenuItem`（上の 2 行）。トグルは `MenuCheckboxItem` のチェックの印 | Fluent v9 の `ToolbarOverflow.stories.tsx` 80〜81 行目（`MenuPopover`・`MenuList`） |
-  | CommandBarFlyout の面 | メニューの面（上の「メニューの面」の行）。幅は 138 以上で上限なし（帯はあふれないので、300 で切らない）。帯と一覧は縦に 4 離す（提案） | Fluent v9 に CommandBarFlyout は無い。面は `useMenuPopoverStyles.styles.ts` 14〜23 行目。4 は面の余白と同じ値にした（提案） |
+  | CommandBarFlyout の面 | メニューの面（上の「メニューの面」の行）。幅は 138 以上 440 以下（問い 1 で決定。メニューの 300 ではなく WinUI の帯の値）。帯と一覧は縦に 4 離す（提案） | Fluent v9 に CommandBarFlyout は無いので、toolbar と menu の値を使う（問い 4 で決定）。面は `useMenuPopoverStyles.styles.ts` 14〜23 行目、440 は WinUI の `CommandBarFlyout_themeresources.xaml` 640 行目。4 は面の余白と同じ値にした（提案） |
   | CommandBarFlyout の帯 | 帯のボタン・トグル・区切り・「その他」（上の行）。ラベルの位置の既定は `Collapsed`（アイコンだけ。文字は名前と Tooltip） | WinUI の `CommandBarFlyout_themeresources.xaml` 639 行目（`DefaultLabelPosition` Collapsed） |
   | CommandBarFlyout の一覧 | メニューの項目・チェックの印・区切り（上の行）、項目の間 2 | Fluent v9 の `MenuList` の並び（Theme.Fluent の `MenuList` と同じ） |
   | チェックとラジオの項目 | Fluent v9 の値 | `MenuItemCheckbox`・`MenuItemRadio` の styles（行は実装の 2 つ目の前にこの表へ書く） |
@@ -3254,7 +3261,7 @@ public static Element EmojiPicker(Action<string> onPick, EmojiPickerOptions? opt
 
 **確かめ方（提案）**
 
-- `XylemUI.Primitives.Tests`: CommandBar のキーの各行（端、Tab の入る所、隠した項目と使えない項目を飛ばすこと）、隠した項目がメニューに帯の順で出ること、区切りの扱い、動作の項目が `CanDispatch` で使えなくなること、トグルの値。メニューのチェックとラジオの値と閉じ方、区切りと見出しを上下キーが飛ばすこと。パレットの絞り込み、題名、選んだ後の閉じる順とフォーカス、最近使った項目。ショートカットの入力の終わり方の 3 つ（止める動作、フォーカスが離れた時、300 ms で途中の並びを忘れること）
+- `XylemUI.Primitives.Tests`: CommandBar のキーの各行（端、Tab の入る所、隠した項目と使えない項目を飛ばすこと）、隠した項目がメニューに帯の順で出ること、区切りの扱い、動作の項目が `CanDispatch` で使えなくなること、トグルの値。CommandBarFlyout の帯が収まらない主の項目を一覧の先頭に出すこと、一覧へ移った主の項目を選ぶと Flyout が閉じること（PR #1497 の問い）、`Transient` の Flyout が一覧を開くと `Standard` に変わること（PR #1489 の問い 1・3）。切り替えの Core の口は、`XylemUI.Desktop.Tests` の `PopupTests` で、フォーカスが外にある時（積む）と中にある時（種類 1 のスコープが標準になり、閉じるとフォーカスを元へ戻し、種類 1 のスコープの数が残らない）の両方を確かめる。この 2 つのテストは「その他」を支援技術の Expand で開き、ポインタを「その他」に残さない。残すと Tooltip の文字が出て、HarfBuzz の無い Linux の CI で落ちる。メニューのチェックとラジオの値と閉じ方、区切りと見出しを上下キーが飛ばすこと。パレットの絞り込み、題名、選んだ後の閉じる順とフォーカス、最近使った項目。ショートカットの入力の終わり方の 3 つ（止める動作、フォーカスが離れた時、300 ms で途中の並びを忘れること）
 - golden: CommandBar（帯、隠れた項目のあるメニュー）、CommandBarFlyout の 2 つの形、チェックとラジオの項目、パレット、ショートカットの入力、絵文字の選択を、明・暗・ハイコントラストで撮る
 - 費用（`XylemUI.E2E`）: 上の CommandBar とパレットの「測ること」、絵文字の格子のスクロールのフレームの割り当て 0
 

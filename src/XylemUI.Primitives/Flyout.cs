@@ -132,6 +132,8 @@ public static partial class Primitive
     /// <param name="owner">What made the popup (<see cref="PopupBlock.Owner"/>); <see langword="null"/> for none.</param>
     /// <param name="focus">Focuses a node of a standard flyout's content once it opens and returns whether it did; when it did not, or
     /// for <see langword="null"/>, the first node of the content that takes the focus takes it, as a flyout's does.</param>
+    /// <param name="transient">Takes the block of a transient flyout's popup, which can turn it standard while it is open
+    /// (<see cref="PopupBlock.ShowStandard"/>); <see langword="null"/> for none.</param>
     /// <returns>The same node, for the next call of the chain.</returns>
     internal static Element OwnedFlyout(
         Element anchor,
@@ -139,7 +141,8 @@ public static partial class Primitive
         Func<Element> content,
         FlyoutOptions? options,
         object? owner,
-        Func<bool>? focus = null
+        Func<bool>? focus = null,
+        Action<PopupBlock>? transient = null
     )
     {
         ArgumentNullException.ThrowIfNull(isOpen);
@@ -158,6 +161,7 @@ public static partial class Primitive
         // refused before the popup sees it (PR #1137's question 1).
         var shown = Signal.Create(false);
         PopupBlock block = OpenFlyout(tree, anchor.Node, namedBy, shown, content, flyout.Placement, flyout.Motion, transient: true, owner: owner);
+        transient?.Invoke(block);
         var gate = new TransientGate(isOpen, shown, block);
         _ = Effect.Create(gate.FromApp);
         _ = Effect.Create(gate.FromPopup);

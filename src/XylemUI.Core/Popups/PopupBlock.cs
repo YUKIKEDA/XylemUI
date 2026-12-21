@@ -175,6 +175,14 @@ internal sealed class PopupBlock
     internal void Expand() => _isOpen.Set(true);
 
     /// <summary>
+    /// Turns the open popup, of <see cref="PopupShowMode.Transient"/>, into a standard one (<see cref="OverlayPopupHost.ShowStandard"/>);
+    /// the next opening takes <see cref="Options"/> again.
+    /// </summary>
+    /// <param name="options">The standard options.</param>
+    /// <returns>Whether it turned.</returns>
+    internal bool ShowStandard(PopupOptions options) => _popup is { } popup && OverlayHost().ShowStandard(popup, Verified(options));
+
+    /// <summary>
     /// Closes the popup as it closes itself, and writes false to its signal (design §7.3, "Closing").
     /// </summary>
     internal void Dismiss()
