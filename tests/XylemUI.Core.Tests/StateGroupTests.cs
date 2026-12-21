@@ -131,13 +131,14 @@ public sealed class StateGroupTests(UiThreadFixture ui)
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A mark of key k (0, 0, 60 x 60), gray, with a group hovered look of red for k, and no ancestor marked with k.
+    /// - A gray mark of key k (0, 0, 20 x 20) with a group hovered look of red for k, an own hovered look that changes nothing (an
+    ///   opacity of 1), so that the hover draws it again, and no ancestor marked with k.
     ///
     /// Steps:
     /// - Move to (10, 10) and draw.
     ///
     /// Expected:
-    /// - The mark is hovered and still gray, its count is 0, and the hover asks for no frame.
+    /// - The mark is hovered, the hover asks for a frame, the mark is still gray, and its count is 0.
     /// </remarks>
     [Fact]
     public void OwnMark_IsNotRead() =>
@@ -147,6 +148,7 @@ public sealed class StateGroupTests(UiThreadFixture ui)
             var key = new StateGroup();
             NodeHandle mark = scene.Leaf(scene.Root, 0, 0, key, PseudoState.Hovered, Red);
             scene.Tree.SetStateGroup(mark, key);
+            scene.Tree.SetHoveredStyle(mark, new PaintStyle { Opacity = 1 });
             scene.Draw();
 
             scene.Move(10, 10);
@@ -154,9 +156,9 @@ public sealed class StateGroupTests(UiThreadFixture ui)
             scene.Draw();
 
             Assert.True(scene.Has(mark, PseudoState.Hovered));
+            Assert.True(asked);
             Assert.Equal(Gray, scene.ColorAt(0, 0));
             Assert.Equal(0, scene.Dependents(mark));
-            Assert.False(asked);
         });
 
     /// <summary>
@@ -454,11 +456,12 @@ public sealed class StateGroupTests(UiThreadFixture ui)
     ///   hovered look of red for k.
     ///
     /// Steps:
-    /// - Give the leaf a group pressed look of green for j; set the outer mark hovered and draw; set the inner mark pressed and draw.
+    /// - Give the leaf a group pressed look of green for j; set the outer mark hovered and draw; set the inner mark hovered and draw;
+    ///   set it pressed too and draw.
     ///
     /// Expected:
-    /// - The outer count 0 and the inner 1; gray while the outer mark is hovered (its look was cleared); green while the inner one is
-    ///   pressed.
+    /// - The outer count 0 and the inner 1; gray while the outer mark is hovered, and gray while the inner one is (the hovered look
+    ///   of k was cleared, not kept for j); green while the inner one is pressed.
     /// </remarks>
     [Fact]
     public void OneKey_ALookOfAnotherKey_ClearsTheLooksBefore() =>
@@ -478,12 +481,15 @@ public sealed class StateGroupTests(UiThreadFixture ui)
             scene.Tree.SetPseudoState(outer, PseudoState.Hovered, on: true);
             scene.Draw();
             Color hovered = scene.ColorAt(10, 10);
+            scene.Tree.SetPseudoState(inner, PseudoState.Hovered, on: true);
+            scene.Draw();
+            Color innerHovered = scene.ColorAt(10, 10);
             scene.Tree.SetPseudoState(inner, PseudoState.Pressed, on: true);
             scene.Draw();
             Color pressed = scene.ColorAt(10, 10);
 
             Assert.Equal((0, 1), (scene.Dependents(outer), scene.Dependents(inner)));
-            Assert.Equal((Gray, Green), (hovered, pressed));
+            Assert.Equal((Gray, Gray, Green), (hovered, innerHovered, pressed));
         });
 
     /// <summary>
