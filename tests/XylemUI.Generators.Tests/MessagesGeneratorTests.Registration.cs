@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 
@@ -621,6 +622,118 @@ public sealed partial class MessagesGeneratorTests
     }
 
     /// <summary>
+    /// Translations declared with <c>MissingKeysAreUntranslated</c> list no keys (design §4.11, "未翻訳の一覧を求める"): the generator
+    /// finds the untranslated keys of each locale from the files, as Flutter's gen-l10n does, warns of none of them, and warns of a
+    /// file that still lists keys (XYLEM032), whose list it does not read.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The library Demo.Lib with LibStrings of en (the template) with a title, a subtitle, and a caption, in that order.
+    /// - Translations with <c>MissingKeysAreUntranslated = true</c> and the files zh (the title), zh_TW (the subtitle), en_GB (the
+    ///   title), ja (all three), and fr (the title, and <c>"@@x-xylem-untranslated": ["caption"]</c>).
+    ///
+    /// Steps:
+    /// - Run the generator on the translations; compile the result.
+    ///
+    /// Expected:
+    /// - One diagnostic: the warning XYLEM032 that names fr, at its list. No XYLEM026; no compiler error.
+    /// - The untranslated keys, in the template's order: zh the subtitle and the caption; zh_TW the caption alone (zh's class gives
+    ///   the title, its own file the subtitle); fr the subtitle and the caption, not its list; en_GB and ja none, so their bundles
+    ///   keep no list.
+    /// </remarks>
+    [Fact]
+    public void Translations_WhoseMissingKeysAreUntranslated_FindTheKeysFromTheFiles()
+    {
+        const string Template = """{ "@@locale": "en", "title": "Library", "subtitle": "Books", "caption": "Shelf" }""";
+        Result library = Library(("lib_en.arb", Template));
+
+        Result translations = Translations(
+            "[assembly: XylemUI.MessageTranslations(typeof(Lib.LibStrings), Directory = \"l10n\", TemplateDirectory = \"../Lib/l10n\", "
+                + "MissingKeysAreUntranslated = true)]",
+            library,
+            ("../../Lib/l10n/lib_en.arb", Template),
+            ("tr_zh.arb", Text("zh", "库")),
+            ("tr_zh_TW.arb", """{ "@@locale": "zh_TW", "subtitle": "書" }"""),
+            ("tr_en_GB.arb", Text("en_GB", "Library (UK)")),
+            ("tr_ja.arb", """{ "@@locale": "ja", "title": "ライブラリ", "subtitle": "本", "caption": "棚" }"""),
+            ("tr_fr.arb", """{ "@@locale": "fr", "@@x-xylem-untranslated": ["caption"], "title": "Bibliothèque" }""")
+        );
+
+        Diagnostic listed = Assert.Single(translations.GeneratorDiagnostics);
+        Assert.Equal(("XYLEM032", DiagnosticSeverity.Warning), (listed.Id, listed.Severity));
+        Assert.Contains("'fr'", listed.GetMessage(), StringComparison.Ordinal);
+        Assert.EndsWith("tr_fr.arb", listed.Location.GetLineSpan().Path, StringComparison.Ordinal);
+        Assert.Empty(translations.CompilerErrors);
+        Assert.Equal(["\"subtitle\", \"caption\""], Listed(translations.Sources["Lib.LibStrings.Zh.g.cs"]));
+        Assert.Equal(["\"caption\""], Listed(translations.Sources["Lib.LibStrings.ZhTW.g.cs"]));
+        Assert.Equal(["\"subtitle\", \"caption\""], Listed(translations.Sources["Lib.LibStrings.Fr.g.cs"]));
+        Assert.Empty(Listed(translations.Sources["Lib.LibStrings.EnGB.g.cs"]));
+        Assert.Empty(Listed(translations.Sources["Lib.LibStrings.Ja.g.cs"]));
+    }
+
+    /// <summary>
+    /// The primitives' translations, which list no keys, give each locale the untranslated keys that the design defines (§4.11,
+    /// "未翻訳の一覧を求める"), found here from the files apart from the generator: the template's keys that the locale's file does not
+    /// have and, for a region or a script, that its language's file does not have either; none for a region of English. The
+    /// expected keys are found from the files when the test runs, not written in it, so that two pull requests that add keys do not
+    /// change the same lines.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The library Demo.Lib with LibStrings of src/XylemUI.Primitives/l10n/primitives_en.arb as its template.
+    /// - Translations with <c>MissingKeysAreUntranslated = true</c> and every file of src/XylemUI.Primitives.Translations/l10n.
+    ///
+    /// Steps:
+    /// - Run the generator on the translations; for each file, read the keys its locale's bundle lists; find the keys the file and
+    ///   the file of its language do not have.
+    ///
+    /// Expected:
+    /// - No diagnostic. For each of the files, more than 100, the bundle's keys are the keys found, in the template's order, and no
+    ///   file has @@x-xylem-untranslated.
+    /// </remarks>
+    [Fact]
+    public void PrimitiveTranslations_GiveEachLocaleTheKeysItsFilesDoNotHave()
+    {
+        string root = RepositoryRoot();
+        string template = File.ReadAllText(Path.Combine(root, "src", "XylemUI.Primitives", "l10n", "primitives_en.arb"));
+        var files = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        foreach (string path in Directory.EnumerateFiles(Path.Combine(root, "src", "XylemUI.Primitives.Translations", "l10n"), "*.arb"))
+        {
+            files[Path.GetFileNameWithoutExtension(path)["primitives_".Length..]] = File.ReadAllText(path);
+        }
+
+        Result library = Library(("lib_en.arb", template));
+        Result translations = Translations(
+            "[assembly: XylemUI.MessageTranslations(typeof(Lib.LibStrings), Directory = \"l10n\", TemplateDirectory = \"../Lib/l10n\", "
+                + "MissingKeysAreUntranslated = true)]",
+            library,
+            [("../../Lib/l10n/lib_en.arb", template), .. files.Select(static file => ("tr_" + file.Key + ".arb", file.Value))]
+        );
+
+        Assert.Empty(translations.GeneratorDiagnostics);
+        Assert.True(files.Count > 100, files.Count.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        string[] keys = Keys(template);
+        foreach ((string locale, string text) in files)
+        {
+            Assert.DoesNotContain("@@x-xylem-untranslated", text, StringComparison.Ordinal);
+            string language = locale.Split('_')[0];
+            string[] own = Keys(text);
+            string[] languages = language == locale || !files.TryGetValue(language, out string? file) ? [] : Keys(file);
+            string[] expected = language == "en" ? [] : [.. keys.Where(key => !own.Contains(key) && !languages.Contains(key))];
+            string source = Assert.Single(translations.Sources.Values, source =>
+                source.Contains(".Parse(\"" + locale.Replace('_', '-') + "\"))", StringComparison.Ordinal)
+            );
+            string[] listed = Listed(source);
+            Assert.True(
+                expected.Length == 0
+                    ? listed.Length == 0
+                    : listed.SequenceEqual([string.Join(", ", expected.Select(static key => "\"" + key + "\""))]),
+                locale + ": " + string.Join(" | ", listed)
+            );
+        }
+    }
+
+    /// <summary>
     /// A translation's format that reads the 24-hour setting is XYLEM022 when the base in the other assembly does not take it, and is
     /// written when it does.
     /// </summary>
@@ -1004,6 +1117,31 @@ public sealed partial class MessagesGeneratorTests
             files,
             [.. references.Select(static r => r.Compilation.ToMetadataReference())]
         );
+
+    // The keys of each list of untranslated keys a source writes, as the list's initializer writes them.
+    private static string[] Listed(string source) =>
+        [.. source.Split("Value = new(new string[] { ").Skip(1).Select(static part => part.Split(" });")[0])];
+
+    // The keys of the messages of an ARB file, in its order.
+    private static string[] Keys(string arb)
+    {
+        using JsonDocument document = JsonDocument.Parse(arb);
+        return [.. document.RootElement.EnumerateObject().Select(static p => p.Name).Where(static name => !name.StartsWith('@'))];
+    }
+
+    // The folder of the repository, which holds XylemUI.slnx.
+    private static string RepositoryRoot()
+    {
+        for (DirectoryInfo? at = new(AppContext.BaseDirectory); at is not null; at = at.Parent)
+        {
+            if (File.Exists(Path.Combine(at.FullName, "XylemUI.slnx")))
+            {
+                return at.FullName;
+            }
+        }
+
+        throw new InvalidOperationException("No XylemUI.slnx above " + AppContext.BaseDirectory + ".");
+    }
 
     // The lines of the app's module initializer.
     private static string[] Added(Result app)

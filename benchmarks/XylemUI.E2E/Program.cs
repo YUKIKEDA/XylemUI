@@ -298,7 +298,10 @@
 //   tilegrid                   no window: a grid of 10,000 tiles, 4 a line or counted from their least length: scrolls inside
 //                              the rows made and down, a resize that changes the count in a line, and a far ScrollToIndex, timed
 //                              by stage, with their bytes; and the line cache of 1,000,000 tiles, with and without headers (row
-//                              P02e2, TileGridCost.cs); --min-first runs the counted form first
+//                              P02e2, TileGridCost.cs); --min-first runs the counted form first; --gridview runs the same grid
+//                              as an extended GridView instead: the arrows along and across the lines, Shift+Down, PageDown, Down
+//                              across the headers of a grid in groups, and the band's moves, timed by stage, with their bytes (row
+//                              B4, GridViewCost.cs)
 using System.Globalization;
 using XylemUI.E2E;
 
@@ -536,7 +539,7 @@ return SceneErrors.Finish(
         "app-startup" => AppStartup.Run(args),
         "input-latency" => InputLatency.Run(args),
         "fluent-status" => FluentStatusCost.Run(reverse: args.Contains("--reverse")),
-        "tilegrid" => TileGridCost.Run(minFirst: args.Contains("--min-first")),
+        "tilegrid" => args.Contains("--gridview") ? GridViewCost.Run() : TileGridCost.Run(minFirst: args.Contains("--min-first")),
         _ => Unknown(scenario),
     }
 );

@@ -37,6 +37,10 @@ public static partial class Primitive
         private Vector2 _bandPointer;
         private int _bandFrom = -1;
         private int _bandTo = -1;
+
+        // In a grid view, the places in the line the band spans, the same in every line; all places in a list of rows.
+        private int _bandFirstColumn;
+        private int _bandLastColumn = int.MaxValue;
         private WindowInput? _bandInput;
         private BandScroller? _bandScroller;
 
@@ -155,8 +159,8 @@ public static partial class Primitive
             Vector2 low = Vector2.Min(_bandStart, end);
             Vector2 high = Vector2.Max(_bandStart, end);
             host.PlaceOverlay(new Rect(low.X, low.Y, high.X - low.X, high.Y - low.Y));
-            (int from, int to) = BandItems(host, low, high);
-            ApplyBand(from, to);
+            (int from, int to, int firstColumn, int lastColumn) = BandItems(host, low, high);
+            ApplyBand(host, from, to, firstColumn, lastColumn);
             if (Past() != 0)
             {
                 _bandScroller ??= new BandScroller(this);
@@ -165,8 +169,11 @@ public static partial class Primitive
         }
 
         // The items whose rows the band's rectangle meets, by the rows' positions, measured or estimated, so that the rows not made
-        // count too: the first and the last, or -1 for none.
-        private (int From, int To) BandItems(IVirtualHost host, Vector2 low, Vector2 high)
+        // count too: the first and the last, or -1 for none. In a grid view the band takes the tiles of the lines it meets whose
+        // places in the line it meets too (design §13.1, "GridView", G9), counted from the lines' cache and the places across, as
+        // GTK's grid view counts its rubber band's rectangle (gtkgridview.c lines 471 to 510); an item that takes a line, as long
+        // across as the box, is met wherever the band is across.
+        private (int From, int To, int FirstColumn, int LastColumn) BandItems(IVirtualHost host, Vector2 low, Vector2 high)
         {
             ref UiNode box = ref _tree.Nodes.GetRef(_box);
             float basis = box.Parent.IsNone ? 0 : _tree.Nodes.GetRef(box.Parent).Layout.Rect.Width;
@@ -183,36 +190,64 @@ public static partial class Primitive
             float last = (horizontal ? high.X : high.Y) - startMain;
             if (host.Count == 0 || highCross < crossStart || lowCross > crossEnd || last < 0 || first > host.ContentLength())
             {
-                return (-1, -1);
+                return (-1, -1, 0, int.MaxValue);
             }
 
+            TileLines? lines = Lines;
             int start = host.IndexAt(Math.Max(first, 0));
             if (host.PositionOf(start) + host.LengthOf(start) <= first)
             {
-                start++;
+                start = lines is null ? start + 1 : lines.LineOf(start).End;
             }
 
             int stop = host.IndexAt(last);
+            if (lines is not null && stop < host.Count)
+            {
+                stop = lines.LineOf(stop).End - 1;
+            }
+
             if (start >= host.Count || stop < start)
             {
-                return (-1, -1);
+                return (-1, -1, 0, int.MaxValue);
+            }
+
+            int firstColumn = 0;
+            int lastColumn = int.MaxValue;
+            if (lines is not null)
+            {
+                firstColumn = lines.Columns;
+                lastColumn = -1;
+                for (int c = 0; c < lines.Columns; c++)
+                {
+                    float at = lines.ColumnStart(c);
+                    if (at + lines.TileCross > lowCross && at <= highCross)
+                    {
+                        firstColumn = Math.Min(firstColumn, c);
+                        lastColumn = c;
+                    }
+                }
             }
 
             int from = ItemIndex(start, 1);
             int to = ItemIndex(stop, -1);
-            return from < 0 || to < 0 || from > to ? (-1, -1) : (from, to);
+            return from < 0 || to < 0 || from > to ? (-1, -1, 0, int.MaxValue) : (from, to, firstColumn, lastColumn);
         }
 
         // The selection with the band's items: the items it no longer holds go back to what they were before it took them, and the
         // items it takes now get what the band does to them. One change is told for the move.
-        private void ApplyBand(int from, int to)
+        private void ApplyBand(IVirtualHost host, int from, int to, int firstColumn, int lastColumn)
         {
             bool changed = false;
+            TileLines? lines = _tiles is null ? null : host.Tiles;
             if (_bandFrom >= 0)
             {
                 for (int i = _bandFrom; i <= _bandTo; i++)
                 {
-                    if ((from < 0 || i < from || i > to) && i < _items.Count && _bandBefore.TryGetValue(KeyAt(i), out bool before))
+                    if (
+                        !InBand(lines, i, from, to, firstColumn, lastColumn)
+                        && i < _items.Count
+                        && _bandBefore.TryGetValue(KeyAt(i), out bool before)
+                    )
                     {
                         Selection.Put(KeyAt(i), _bandOp != BandOp.Replace && before);
                         changed = true;
@@ -224,7 +259,11 @@ public static partial class Primitive
             {
                 for (int i = from; i <= to; i++)
                 {
-                    if ((_bandFrom >= 0 && i >= _bandFrom && i <= _bandTo) || !Enabled(i))
+                    if (
+                        !InBand(lines, i, from, to, firstColumn, lastColumn)
+                        || InBand(lines, i, _bandFrom, _bandTo, _bandFirstColumn, _bandLastColumn)
+                        || !Enabled(i)
+                    )
                     {
                         continue;
                     }
@@ -249,11 +288,29 @@ public static partial class Primitive
                 }
             }
 
-            (_bandFrom, _bandTo) = (from, to);
+            (_bandFrom, _bandTo, _bandFirstColumn, _bandLastColumn) = (from, to, firstColumn, lastColumn);
             if (changed)
             {
                 Selection.Commit();
             }
+        }
+
+        // Whether the band of the items from one to another, at the places in the line from one to another, holds an item: in a list of
+        // rows, every item between; in a grid view, the tiles at those places, and the items that take a line.
+        private bool InBand(TileLines? lines, int item, int from, int to, int firstColumn, int lastColumn)
+        {
+            if (from < 0 || item < from || item > to)
+            {
+                return false;
+            }
+
+            if (lines is null)
+            {
+                return true;
+            }
+
+            int column = lines.ColumnOf(RowIndex(item));
+            return column < 0 || (column >= firstColumn && column <= lastColumn);
         }
 
         // A point of the window in the box's border box with its content not scrolled: where the rows are laid out.
