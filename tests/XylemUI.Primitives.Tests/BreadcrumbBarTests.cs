@@ -538,12 +538,7 @@ public sealed class BreadcrumbBarTests
 
         // With fillWindow, the bar is as wide as the window, which starts as wide as the width, 100 high. With an indent, a box that
         // wide is left of the bar.
-        public static async Task<Scene> StartAsync(
-            float width,
-            IReadOnlyList<string>? items = null,
-            bool fillWindow = false,
-            float indent = 0
-        )
+        public static async Task<Scene> StartAsync(float width, IReadOnlyList<string>? items = null, bool fillWindow = false, float indent = 0)
         {
             var scene = new Scene(width, items ?? ["r", "a", "b", "c", "d"], fillWindow, indent);
             scene.App = await HeadlessApp.StartAsync(scene.Build, fillWindow ? new HeadlessOptions { Width = width, Height = 100 } : null);

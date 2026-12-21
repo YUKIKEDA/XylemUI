@@ -82,10 +82,7 @@ public static partial class Primitive
         // The "…" button's list below it, centered on it (WinUI's flyout at FlyoutPlacementMode::Bottom, BreadcrumbBarItem.cpp line
         // 522; the owner's answer to question C5 on PR #1494). Without room below it flips above, and it slides into the window
         // sideways, as WinUI's popup falls back from Bottom to Top and shifts into the window.
-        private static readonly OverflowListOptions ListOptions = new()
-        {
-            Placement = new PopupPlacement(PopupAnchor.Bottom, PopupAnchor.Bottom),
-        };
+        private static readonly OverflowListOptions ListOptions = new() { Placement = new PopupPlacement(PopupAnchor.Bottom, PopupAnchor.Bottom) };
 
         private readonly OverflowState _overflow = new();
 
