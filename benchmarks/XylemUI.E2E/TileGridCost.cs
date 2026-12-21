@@ -15,7 +15,8 @@ namespace XylemUI.E2E;
 // Each measured step is timed in three stages, as in the listbox scene: the input (the scroll position set, the window's size, or the
 // state's ScrollToIndex), the materialization and layout (the rows made for the range and the layout passes, as RunFrame runs them),
 // and the rest of the frame (RunFrame, which then finds no layout to do, and builds the display list). The bytes are those of the
-// whole step on the thread. A step that makes rows is counted apart from one that makes none.
+// whole step on the thread. A step that makes rows is counted apart from one that makes none. The steps' gen0 collections are
+// counted, and the slowest step without one is given beside the slowest of all.
 //
 //   1. Scrolls back and forth by 10 around line 120, inside the rows made (scroll_inside), and scrolls down by 26 a step from line
 //      100 (scroll_down): a quarter of a line a step, so that every fourth step or so makes a line of tiles.
@@ -171,21 +172,23 @@ internal static class TileGridCost
         report.Number(prefix + "segments", lines.SegmentCount);
         report.Number(prefix + "retained_bytes", retained);
 
-        var resets = new List<double>();
+        var resets = new List<double>(12);
         long resetBytes = 0;
         for (int i = 0; i < 12; i++)
         {
             long before = GC.GetAllocatedBytesForCurrentThread();
             long start = Stopwatch.GetTimestamp();
             lines.Reset(CacheTiles, fullLine, default);
-            resets.Add(Stopwatch.GetElapsedTime(start).TotalMicroseconds);
-            resetBytes = Math.Max(resetBytes, i < 2 ? 0 : GC.GetAllocatedBytesForCurrentThread() - before);
+            double microseconds = Stopwatch.GetElapsedTime(start).TotalMicroseconds;
+            long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+            resets.Add(microseconds);
+            resetBytes = Math.Max(resetBytes, i < 2 ? 0 : bytes);
         }
 
         report.Number(prefix + "reset_us_p50", Median(resets.Skip(2).ToList()));
         report.Number(prefix + "reset_bytes_max", resetBytes);
 
-        var columns = new List<double>();
+        var columns = new List<double>(200);
         long columnBytes = 0;
         int allocating = 0;
         for (int i = 0; i < 202; i++)
@@ -194,10 +197,10 @@ internal static class TileGridCost
             long start = Stopwatch.GetTimestamp();
             lines.Begin((i & 1) == 0 ? 520 : 420);
             double microseconds = Stopwatch.GetElapsedTime(start).TotalMicroseconds;
+            long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
             if (i >= 2)
             {
                 columns.Add(microseconds);
-                long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
                 columnBytes = Math.Max(columnBytes, bytes);
                 allocating += bytes > 0 ? 1 : 0;
             }
@@ -263,7 +266,7 @@ internal static class TileGridCost
     }
 
     // The times of a step's stages, its bytes, and the rows it made.
-    private readonly record struct Stage(double Input, double Layout, double Rest, long Bytes, int Made);
+    private readonly record struct Stage(double Input, double Layout, double Rest, long Bytes, int Made, int Collections);
 
     // The steps of one kind, split by whether they made rows.
     private sealed class Tally(int steps)
@@ -285,6 +288,8 @@ internal static class TileGridCost
         private long _bytes;
         private long _bytesMax;
         private long _made;
+        private int _collections;
+        private double _quietMax;
 
         public int Count { get; private set; }
 
@@ -302,6 +307,12 @@ internal static class TileGridCost
             _bytes += stage.Bytes;
             _bytesMax = Math.Max(_bytesMax, stage.Bytes);
             _made += stage.Made;
+            _collections += stage.Collections;
+            if (stage.Collections == 0)
+            {
+                _quietMax = Math.Max(_quietMax, _total[Count]);
+            }
+
             Count++;
         }
 
@@ -313,6 +324,8 @@ internal static class TileGridCost
             report.Number(name + "_rest_us_p50", Median(_rest));
             report.Number(name + "_us_p50", Median(_total));
             report.Number(name + "_us_max", Count == 0 ? 0 : _total.Take(Count).Max());
+            report.Number(name + "_us_max_without_gc", _quietMax);
+            report.Number(name + "_gen0_collections", _collections);
             report.Number(name + "_bytes_per_step", Count == 0 ? 0 : (double)_bytes / Count);
             report.Number(name + "_bytes_max", _bytesMax);
             report.Number(name + "_rows_per_step", Count == 0 ? 0 : (double)_made / Count);
@@ -416,6 +429,7 @@ internal static class TileGridCost
         {
             _time.Advance(TimeSpan.FromMilliseconds(16));
             int made = _made;
+            int collections = GC.CollectionCount(0);
             long before = GC.GetAllocatedBytesForCurrentThread();
             long t0 = Stopwatch.GetTimestamp();
             input();
@@ -444,7 +458,8 @@ internal static class TileGridCost
                 Stopwatch.GetElapsedTime(t1, t2).TotalMicroseconds,
                 Stopwatch.GetElapsedTime(t2, t3).TotalMicroseconds,
                 bytes,
-                _made - made
+                _made - made,
+                GC.CollectionCount(0) - collections
             );
         }
 
