@@ -157,6 +157,24 @@ internal sealed class ButtonLooks
                 break;
         }
 
+        // The subtle button's icon (useButtonStyles.styles.ts lines 205 to 206 and 220 to 221): colorNeutralForeground2BrandHover
+        // and Pressed while the button is hovered and pressed; the other appearances' icons take the button's text color.
+        if (appearance == ButtonAppearance.Subtle)
+        {
+            (IconHovered, IconPressed) = (c.ColorNeutralForeground2BrandHover, c.ColorNeutralForeground2BrandPressed);
+        }
+
+        // The compound button's secondary text (useCompoundButtonStyles.styles.ts lines 17 to 35, 56 to 131, and 154 to 170):
+        // colorNeutralForeground2 and its Hover and Pressed; the transparent button's Brand Hover and Pressed; the primary
+        // button's colorNeutralForegroundOnBrand in each state; colorNeutralForegroundDisabled while disabled.
+        (Secondary, SecondaryHovered, SecondaryPressed) = appearance switch
+        {
+            ButtonAppearance.Primary => (c.ColorNeutralForegroundOnBrand, c.ColorNeutralForegroundOnBrand, c.ColorNeutralForegroundOnBrand),
+            ButtonAppearance.Transparent => (c.ColorNeutralForeground2, c.ColorNeutralForeground2BrandHover, c.ColorNeutralForeground2BrandPressed),
+            _ => (c.ColorNeutralForeground2, c.ColorNeutralForeground2Hover, c.ColorNeutralForeground2Pressed),
+        };
+        SecondaryDisabled = c.ColorNeutralForegroundDisabled;
+
         if (theme.Variant == ThemeVariant.HighContrast)
         {
             if (appearance is { } one)
@@ -209,6 +227,38 @@ internal sealed class ButtonLooks
     /// <c>colorNeutralStrokeOnBrand</c>; <see langword="null"/> for the border's.
     /// </summary>
     public Color? Divider { get; private set; }
+
+    /// <summary>
+    /// Gets the color of the icons, made without one of their own, while the button is hovered: the subtle button's
+    /// <c>colorNeutralForeground2BrandHover</c>; <see langword="null"/> where the icons take the button's text color.
+    /// </summary>
+    public Color? IconHovered { get; private set; }
+
+    /// <summary>
+    /// Gets the color of the icons while the button is pressed: the subtle button's <c>colorNeutralForeground2BrandPressed</c>;
+    /// <see langword="null"/> where the icons take the button's text color.
+    /// </summary>
+    public Color? IconPressed { get; private set; }
+
+    /// <summary>
+    /// Gets the color of a compound button's secondary text at rest.
+    /// </summary>
+    public Color Secondary { get; private set; }
+
+    /// <summary>
+    /// Gets the color of a compound button's secondary text while the button is hovered.
+    /// </summary>
+    public Color SecondaryHovered { get; private set; }
+
+    /// <summary>
+    /// Gets the color of a compound button's secondary text while the button is pressed.
+    /// </summary>
+    public Color SecondaryPressed { get; private set; }
+
+    /// <summary>
+    /// Gets the color of a compound button's secondary text while the button is disabled.
+    /// </summary>
+    public Color SecondaryDisabled { get; private set; }
 
     /// <summary>
     /// Returns the colors of an appearance in a theme: the ones made the first time they were asked for, with no allocation after
@@ -294,6 +344,23 @@ internal sealed class ButtonLooks
         // (colorNeutralBackground1Selected and colorNeutralForeground1Selected), as a pair, so that the outline's, which sets the
         // text alone, does not draw HighlightText on the transparent background.
         Open = Checked;
+
+        // The subtle button's icon (lines 229 to 237): Highlight while hovered and pressed.
+        if (appearance == ButtonAppearance.Subtle)
+        {
+            (IconHovered, IconPressed) = (highlight, highlight);
+        }
+
+        // The compound button's secondary text (useCompoundButtonStyles.styles.ts): Highlight while hovered and pressed (lines 39 to
+        // 53), Canvas on the subtle button (lines 102 to 113), HighlightText at rest on the primary button (lines 76 to 80), and
+        // GrayText while disabled (lines 173 to 190). The primary button's rest rule is no hover rule, and the base's hover rule is
+        // the more specific, so its hover and press are Highlight too (Issue #1360's comment 7909034754).
+        Color hoveredSecondary = appearance == ButtonAppearance.Subtle ? c.ColorNeutralBackground1 : highlight;
+        (SecondaryHovered, SecondaryPressed, SecondaryDisabled) = (hoveredSecondary, hoveredSecondary, gray);
+        if (appearance == ButtonAppearance.Primary)
+        {
+            Secondary = highlightText;
+        }
 
         // The disabled button's (lines 371 to 406): gray text and border on the button's face.
         Disabled = new PaintStyle
