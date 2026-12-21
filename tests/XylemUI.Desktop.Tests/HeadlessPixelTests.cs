@@ -13,6 +13,9 @@ public sealed class HeadlessPixelTests
 {
     private static readonly Color White = Color.FromRgb(0xFFFFFF);
 
+    // The colors of the tiles of a grid, by the index modulo 3.
+    private static readonly Color[] TileColors = [Color.FromRgb(0xCC3333), Color.FromRgb(0x33AA33), Color.FromRgb(0x3366CC)];
+
     /// <summary>
     /// The pixel at the center of the counter's button is the background the sample gives it, and the counter matches its golden.
     /// </summary>
@@ -206,6 +209,176 @@ public sealed class HeadlessPixelTests
         Assert.Equal((even, odd, "0,1"), top);
         Assert.Equal(8, made);
         Assert.Equal((odd, "101,102"), scrolled);
+    }
+
+    /// <summary>
+    /// A grid of tiles draws each tile in its line and column, along the scroll axis whichever it is, and a far line scrolled into
+    /// view shows its tiles where the viewport shows them (design §3.4, "タイルの格子").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A headless app of 200 x 200 on WARP. A box of 200 x 100 that scrolls vertically, or of 100 x 200 that scrolls horizontally,
+    ///   holding 1,000 tiles, 4 a line and 50 along, the color of each the index modulo 3 (red, green, blue).
+    ///
+    /// Steps:
+    /// - Read the pixels at the centers of items 0, 1, 3, 4, and 6. Scroll to 5,000 along the axis; pump; read the center of item 400.
+    ///
+    /// Expected:
+    /// - Red, green, red, green, red; vertically, item 1 right of item 0 and item 4 below it; horizontally, item 1 below item 0 and
+    ///   item 4 right of it. After the scroll, item 400 (line 100) is green at the first tile's place.
+    /// </remarks>
+    /// <param name="horizontal">Whether the box scrolls horizontally.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task TileGrid_DrawsTheTilesInTheirLines_AlongEitherAxis(bool horizontal)
+    {
+        var state = new VirtualListState();
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+                Column(
+                    (
+                        horizontal
+                            ? Box().Width(100).Height(200).Overflow(Overflow.Scroll, Overflow.Visible)
+                            : Box().Width(200).Height(100).Overflow(Overflow.Visible, Overflow.Scroll)
+                    ).VirtualFor(
+                        Signal.Create<IReadOnlyList<int>>([.. Enumerable.Range(0, 1_000)]),
+                        static i => i,
+                        static item => Tile(item.Get()),
+                        state,
+                        new VirtualOptions
+                        {
+                            Tiles = new TileLayout { Columns = 4, TileExtent = 50 },
+                        }
+                    )
+                ),
+            Options(200, 200)
+        );
+
+        // The center of the tile in a line and a column, in the window.
+        (int X, int Y) At(int line, int column) => horizontal ? ((line * 50) + 25, (column * 50) + 25) : ((column * 50) + 25, (line * 50) + 25);
+
+        (Color, Color, Color, Color, Color) top = (
+            Pixel(app, At(0, 0)),
+            Pixel(app, At(0, 1)),
+            Pixel(app, At(0, 3)),
+            Pixel(app, At(1, 0)),
+            Pixel(app, At(1, 2))
+        );
+        state.Scroll.ScrollTo(horizontal ? new Vector2(5_000, 0) : new Vector2(0, 5_000));
+        _ = app.PumpAndSettle();
+
+        Assert.Equal((TileColors[0], TileColors[1], TileColors[0], TileColors[1], TileColors[0]), top);
+        Assert.Equal(TileColors[400 % 3], Pixel(app, At(0, 0)));
+    }
+
+    /// <summary>
+    /// Tiles that keep their length and center their line leave the free space at both ends and the spacing between them
+    /// (design §3.4, "交差軸の余り").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A headless app of 200 x 200 on WARP: a box of 200 x 100 that scrolls vertically, holding 10 tiles of 50 x 50 at least 50
+    ///   across with 10 between them, that keep their length and are centered: 3 a line, 170 of the 200, the first at 15.
+    ///
+    /// Steps:
+    /// - Read the pixels at x = 5, 20, 70, 100, and 195 on y = 25.
+    ///
+    /// Expected:
+    /// - White (before the line), red (item 0), white (the spacing), green (item 1), white (after the line).
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task TileGrid_NoneCentered_LeavesTheFreeSpaceAtBothEnds()
+    {
+        var layout = new TileLayout
+        {
+            MinTileExtent = 50,
+            TileExtent = 50,
+            CrossSpacing = 10,
+            Stretch = TileStretch.None,
+            Justify = TileJustify.Center,
+        };
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+                Column(
+                    Box()
+                        .Width(200)
+                        .Height(100)
+                        .Overflow(Overflow.Visible, Overflow.Scroll)
+                        .VirtualFor(
+                            Signal.Create<IReadOnlyList<int>>([.. Enumerable.Range(0, 10)]),
+                            static i => i,
+                            static item => Tile(item.Get()),
+                            null,
+                            new VirtualOptions { Tiles = layout }
+                        )
+                ),
+            Options(200, 200)
+        );
+
+        Assert.Equal(
+            (White, TileColors[0], White, TileColors[1], White),
+            (Pixel(app, (5, 25)), Pixel(app, (20, 25)), Pixel(app, (70, 25)), Pixel(app, (100, 25)), Pixel(app, (195, 25)))
+        );
+    }
+
+    /// <summary>
+    /// An item that takes a line draws across the whole box, ends the line before it short, and the tiles after it start a new line
+    /// (design §3.4, "段を占める項目").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A headless app of 200 x 200 on WARP: a box of 200 x 200 that scrolls vertically, holding 20 items, 4 tiles of 50 a line;
+    ///   each 6th item (0, 6, 12, …) is a header 20 high in gray, and the tiles take the color of their index modulo 3.
+    ///
+    /// Steps:
+    /// - Read the pixels at (100, 10), (25, 45), (25, 95), (125, 95), and (100, 130).
+    ///
+    /// Expected:
+    /// - Gray (header 0 across the box), green (item 1 on the first line), blue (item 5, alone on the second line), white (the
+    ///   second line's third place, empty), and gray (header 6, at 120 below the two lines).
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task TileGrid_FullLineHeader_DrawsAcrossAndEndsTheLine()
+    {
+        Color gray = Color.FromRgb(0x808080);
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+                Column(
+                    Box()
+                        .Width(200)
+                        .Height(200)
+                        .Overflow(Overflow.Visible, Overflow.Scroll)
+                        .VirtualFor(
+                            Signal.Create<IReadOnlyList<int>>([.. Enumerable.Range(0, 20)]),
+                            static i => i,
+                            item =>
+                            {
+                                int i = item.Get();
+                                return i % 6 == 0 ? Box().Height(20).Background(new Paint(gray)) : Tile(i);
+                            },
+                            null,
+                            new VirtualOptions
+                            {
+                                Tiles = new TileLayout
+                                {
+                                    Columns = 4,
+                                    TileExtent = 50,
+                                    FullLine = static i => i % 6 == 0,
+                                },
+                            }
+                        )
+                ),
+            Options(200, 200)
+        );
+
+        Assert.Equal(
+            (gray, TileColors[1], TileColors[2], White, gray),
+            (Pixel(app, (100, 10)), Pixel(app, (25, 45)), Pixel(app, (25, 95)), Pixel(app, (125, 95)), Pixel(app, (100, 130)))
+        );
     }
 
     /// <summary>
@@ -824,6 +997,9 @@ public sealed class HeadlessPixelTests
             .Padding(4)
             .Background(dark)
             .Foreground(White);
+
+    // A tile of a grid in the color of its index.
+    private static Element Tile(int index) => Box().Background(new Paint(TileColors[index % 3]));
 
     private static HeadlessOptions Options(float width, float height) =>
         new()

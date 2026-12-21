@@ -35,6 +35,7 @@ public sealed class VirtualColumns
     /// the list's scroll state in an effect of the current scope; the columns stop with the scope.
     /// </summary>
     /// <param name="list">The state of the vertical list whose box scrolls across the rows (<see cref="VirtualOptions.Axis"/>).</param>
+    /// <exception cref="ArgumentException">The list lays its items out as tiles (<see cref="VirtualOptions.Tiles"/>).</exception>
     /// <exception cref="InvalidOperationException">There is no current scope.</exception>
     [UiThreadOnly]
     public VirtualColumns(VirtualListState list)
@@ -45,7 +46,13 @@ public sealed class VirtualColumns
             throw new InvalidOperationException("Columns are made inside a scope, which owns them; there is no current scope.");
         }
 
+        if (list.Host?.Tiles is not null)
+        {
+            throw new ArgumentException("The rows of a grid of tiles take no columns (VirtualOptions.Tiles).", nameof(list));
+        }
+
         _list = list;
+        list.HasColumns = true;
         _ = Effect.Create(FindRange);
         Scope.OnCleanup(Detach);
     }

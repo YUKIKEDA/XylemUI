@@ -26,6 +26,10 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
     private readonly ListSignal<T, TKey>? _list;
     private readonly LengthTree _spliceLengths = new();
 
+    // The lines of a grid of tiles (VirtualOptions.Tiles, design §3.4, "タイルの格子"), which give the positions in place of the
+    // lengths below; null for a list of rows. The lengths below still keep those of the items that take a line, by key.
+    private readonly TileLines? _tiles;
+
     // The length each key's row took when it was laid out; the keys gone, a list kept to remove them.
     private readonly Dictionary<TKey, float> _lengths = [];
     private readonly List<TKey> _gone = [];
@@ -141,6 +145,7 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
         _state = state;
         _options = options;
         _horizontal = horizontal;
+        _tiles = options.Tiles is { } tiles ? new TileLines(tiles, options.EstimatedExtent) : null;
     }
 
     /// <inheritdoc/>
@@ -148,6 +153,9 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
 
     /// <inheritdoc/>
     public bool Horizontal => _horizontal;
+
+    /// <inheritdoc/>
+    public TileLines? Tiles => _tiles;
 
     // The length a row not measured yet takes: the option's, the mean of the rows measured, or 0 when neither is known yet.
     private float Estimate => _options.EstimatedExtent ?? (MeasuredRows > 0 ? (float)(MeasuredTotal / MeasuredRows) : 0);
@@ -159,7 +167,9 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
     // Whether a position can be found for an index other than the anchor's: a length is known for the rows not measured. A list whose
     // rows fill the viewport knows it once a layout gave the content box's length; before, it makes the anchor's row alone.
     private bool EstimateKnown =>
-        _options.FillsViewport ? _fill > 0 : _options.FixedExtent is not null || _options.EstimatedExtent is not null || MeasuredRows > 0;
+        _tiles is not null ? _tiles.Known
+        : _options.FillsViewport ? _fill > 0
+        : _options.FixedExtent is not null || _options.EstimatedExtent is not null || MeasuredRows > 0;
 
     // The sum of the measured lengths, and the number of measured rows.
     private double MeasuredTotal => _list is null ? _measuredTotal : _spliceLengths.MeasuredLength;
@@ -236,6 +246,7 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
                 _ = Scope.Create(() => Scope.OnCleanup(block.Teardown), "VirtualFor teardown");
                 block._count = items.Count;
                 block._spliceLengths.Reset(block._count);
+                block._tiles?.Reset(block._count, options.Tiles!.FullLine, default);
                 items.AddListener(block);
                 _ = Effect.Create(() => block.Settle(items.Get()));
             },
@@ -368,6 +379,17 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
             return;
         }
 
+        // A tile is not measured; an item that takes a line of the grid is, as a row of a list.
+        if (_tiles is not null)
+        {
+            if (!_tiles.IsFull(index))
+            {
+                return;
+            }
+
+            _tiles.SetLength(index, extent);
+        }
+
         if (_list is not null)
         {
             if (_spliceLengths.Get(index) != extent)
@@ -414,6 +436,11 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
     /// <inheritdoc/>
     public float PositionOf(int index)
     {
+        if (_tiles is not null)
+        {
+            return _tiles.PositionOf(index);
+        }
+
         if (Extent is { } fixedExtent)
         {
             return index * (fixedExtent + _gap);
@@ -428,7 +455,7 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
         (float)(measured + ((index - rows) * (double)estimate) + (index * (double)_gap));
 
     /// <inheritdoc/>
-    public float ContentLength() => _count == 0 ? 0 : PositionOf(_count) - _gap;
+    public float ContentLength() => _tiles?.ContentLength() ?? (_count == 0 ? 0 : PositionOf(_count) - _gap);
 
     /// <inheritdoc/>
     public float ScrollableEnd() => _paddingStart + ContentLength() + _paddingEnd;
@@ -549,6 +576,15 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
         if (_options.StickyParent is not null)
         {
             PlaceSticky(_lastOffset);
+        }
+
+        // An item change can leave the offset past the new scroll range: the clamp writes the same offset, so no frame comes, and
+        // the anchor moves onto rows not made. The next frame makes them.
+        IndexRange shown = _state.ShownRange;
+        if (_count > 0 && shown.Count > 0 && (shown.Start < _first || shown.End - 1 > _last) && _tree.Nodes.IsAlive(_box))
+        {
+            _changed = true;
+            Invalidation.MarkMaterialized(_tree, _box);
         }
     }
 
@@ -734,6 +770,12 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
         bool made = false;
         for (int index = from.Index + step; index != stop && index >= 0 && index < _count; index += step)
         {
+            // A grid makes whole lines, up to the line one cache extent past the row's.
+            if (_tiles is not null && Math.Abs(PositionOf(index) - PositionOf(from.Index)) > _options.CacheExtent)
+            {
+                break;
+            }
+
             if (_rows.ContainsKey(KeyAt(index)))
             {
                 continue;
@@ -742,7 +784,7 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
             Make(index);
             made = true;
             length += LengthOf(index) + _gap;
-            if (length >= _options.CacheExtent)
+            if (_tiles is null && length >= _options.CacheExtent)
             {
                 break;
             }
@@ -880,6 +922,7 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
 
         _gone.Clear();
         RebuildLengths();
+        _tiles?.Reset(count, _options.Tiles!.FullLine, _extents.AsSpan(0, count));
 
         // A move by index whose item went has no row to place.
         if (_hasPending && !_indexOf.ContainsKey(_pendingKey!))
@@ -933,6 +976,7 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
             }
         }
 
+        _tiles?.Remove(start, count);
         _spliceLengths.Remove(start, count);
         _count -= count;
         int end = start + count;
@@ -975,6 +1019,7 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
     {
         BeginSplice();
         _spliceLengths.Insert(start, count);
+        _tiles?.Insert(start, count, _options.Tiles!.FullLine);
         _count += count;
         foreach (Row row in _order)
         {
@@ -999,6 +1044,7 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
                 if (_removedLengths.Count > 0 && _removedLengths.TryGetValue(key, out float length))
                 {
                     _spliceLengths.Set(start + j, length);
+                    _tiles?.SetLength(start + j, length);
                     _ = _removedLengths.Remove(key);
                 }
 
@@ -1148,6 +1194,13 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
             }
         }
 
+        // A grid makes whole lines: from the start of the first one to the end of the last.
+        if (_tiles is not null)
+        {
+            first = _tiles.LineOf(first).Start;
+            last = _tiles.LineOf(last).End - 1;
+        }
+
         return (first, last);
     }
 
@@ -1157,6 +1210,11 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
         if (_count == 0)
         {
             return 0;
+        }
+
+        if (_tiles is not null)
+        {
+            return _tiles.IndexAt(position);
         }
 
         if (Extent is { } fixedExtent)
@@ -1224,6 +1282,11 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
     /// <inheritdoc/>
     public float LengthOf(int index)
     {
+        if (_tiles is not null)
+        {
+            return _tiles.LengthOf(index);
+        }
+
         if (Extent is { } fixedExtent)
         {
             return fixedExtent;
@@ -1294,6 +1357,11 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
         if (last > first && PositionOf(last) >= end)
         {
             last--;
+        }
+        else if (_tiles is not null)
+        {
+            // A grid's line at the end shows whole: up to its last item (the line before it ends with the item before its first).
+            last = _tiles.LineOf(last).End - 1;
         }
 
         _state.SetVisibleRange(new IndexRange(first, last + 1));
