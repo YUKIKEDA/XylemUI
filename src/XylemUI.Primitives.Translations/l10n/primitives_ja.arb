@@ -172,5 +172,8 @@
   "resizeColumnLabel": "列の幅を変更",
   "fitColumnLabel": "列の幅を内容に合わせる",
   "openButtonLabel": "開く",
-  "tableCellSeparator": "、"
+  "tableCellSeparator": "、",
+  "maskIncompleteError": "必要な文字をすべて入力してください。",
+  "remainingTextFieldCharacterCount": "{remainingCount, plural, =1 {残り 1 文字（半角相当）} other {残り {remainingCount} 文字（半角相当）}}",
+  "@remainingTextFieldCharacterCount": {"x-xylem-flutter": "material"}
 }

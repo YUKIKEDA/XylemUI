@@ -64,6 +64,7 @@ public sealed class PrimitiveStringsArbTests
         "drawerLabel",
         "moreButtonTooltip",
         "clearButtonTooltip",
+        "remainingTextFieldCharacterCount",
     ];
 
     // The keys of the primitives' own, part by part as the design names them (§13.1): the keys' names, the rating's, the kinds of a
@@ -139,6 +140,7 @@ public sealed class PrimitiveStringsArbTests
         "fitColumnLabel",
         "openButtonLabel",
         "tableCellSeparator",
+        "maskIncompleteError",
     ];
 
     /// <summary>
