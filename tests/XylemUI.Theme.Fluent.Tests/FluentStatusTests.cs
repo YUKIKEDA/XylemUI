@@ -505,20 +505,23 @@ public sealed class FluentStatusTests
     /// <summary>
     /// The toast of <see cref="Fluent.ToastHostOptions"/> is Fluent v9's Toast: 292 wide with a padding of 12 and a border of 1, on
     /// colorNeutralBackground1 with the corners borderRadiusMedium, 20 from the window's side and 16 from its bottom at the bottom
-    /// end; it fades in and out.
+    /// end; it fades in and out. The close button is in the last column, at the top end, and after the action in the tree, so that
+    /// the keyboard reaches the action first.
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - A wrapped app, light, whose root takes the options at the bottom end and the top start and makes the toast panel of each
-    ///   for a title "T", a message "M", and an empty close button.
+    ///   for a title "T", a message "M", and an empty close button; the bottom end one has an action, a box of 40 × 20.
     ///
     /// Steps:
-    /// - Settle; read each panel's box, the toast's box, background, and corners; read the options' motion and placement.
+    /// - Settle; read each panel's box, the toast's box, background, and corners; read the options' motion and placement; read
+    ///   the order of the action and the close button in the toast's tree, and their boxes.
     ///
     /// Expected:
     /// - The toasts are 292 wide, on colorNeutralBackground1 with corners 4; the bottom end one at (20, 16) with a margin of 16 below
     ///   it; the top start one at x 20 and 32 below that (16 of offset and 16 of margin above it); the motion is set, and the
-    ///   placements are the ones asked for.
+    ///   placements are the ones asked for. The action comes before the close button in the tree; the close button's column is the
+    ///   toast's last child, at its top (y 13: the border of 1 and the padding of 12), right of the action.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -527,12 +530,22 @@ public sealed class FluentStatusTests
         ToastHostOptions? bottom = null;
         ToastHostOptions? top = null;
         Element[] wraps = new Element[2];
+        Element action = default;
+        Element close = default;
         await using HeadlessApp app = await HeadlessApp.StartAsync(
             () =>
             {
                 bottom = Fluent.ToastHostOptions();
                 top = Fluent.ToastHostOptions(ToastPlacement.TopStart);
-                wraps[0] = bottom.Panel!(new ToastParts(Elements.Text("T"), Elements.Text("M"), null, Box(Box()), InfoSeverity.Success));
+                wraps[0] = bottom.Panel!(
+                    new ToastParts(
+                        Elements.Text("T"),
+                        Elements.Text("M"),
+                        action = Box().Width(40).Height(20),
+                        close = Box(Box()),
+                        InfoSeverity.Success
+                    )
+                );
                 wraps[1] = top.Panel!(new ToastParts(Elements.Text("T"), null, null, Box(Box()), InfoSeverity.Informational));
                 return Column(wraps[0], wraps[1]).AlignItems(AlignItems.FlexStart);
             },
@@ -551,6 +564,11 @@ public sealed class FluentStatusTests
             ((Paint?)LightColors.ColorNeutralBackground1, new CornerRadii(4)),
             (VisualOf(app, toast)!.Background, VisualOf(app, toast)!.Radii)
         );
+        NodeHandle last = app.Tree.Nodes.GetRef(toast).LastChild;
+        Assert.Equal(last, app.Tree.Nodes.GetRef(close.Node).Parent);
+        Assert.Equal(13f, app.Tree.GetRect(last).Y);
+        Assert.True(Order(app, toast, action.Node) < Order(app, toast, close.Node));
+        Assert.True(app.Tree.GetRect(last).X > app.Tree.GetRect(app.Tree.Nodes.GetRef(app.Tree.Nodes.GetRef(toast).FirstChild).NextSibling).X);
         Assert.NotNull(bottom!.Motion);
         Assert.Equal((ToastPlacement.BottomEnd, ToastPlacement.TopStart), (bottom.Placement, top!.Placement));
     }
@@ -1163,6 +1181,32 @@ public sealed class FluentStatusTests
         }
 
         return default;
+    }
+
+    // The place of a node in a depth-first walk from a root, or -1.
+    private static int Order(HeadlessApp app, NodeHandle root, NodeHandle node)
+    {
+        int index = 0;
+        return Walk(root);
+
+        int Walk(NodeHandle at)
+        {
+            if (at == node)
+            {
+                return index;
+            }
+
+            index++;
+            for (NodeHandle child = app.Tree.Nodes.GetRef(at).FirstChild; !child.IsNone; child = app.Tree.Nodes.GetRef(child).NextSibling)
+            {
+                if (Walk(child) is var found and >= 0)
+                {
+                    return found;
+                }
+            }
+
+            return -1;
+        }
     }
 
     private static (float Width, float Height) Size(HeadlessApp app, NodeHandle node) =>
