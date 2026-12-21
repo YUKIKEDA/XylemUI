@@ -912,6 +912,175 @@ public static partial class ElementExtensions
     }
 
     /// <summary>
+    /// Marks the node with a state group's key (design §2.13, "親の状態に従う子の見た目"): its descendants that hold a look of the key,
+    /// such as <see cref="GroupHovered"/>, take it while the node is in that state. The node writes a hit region with no handler, so
+    /// that the pointer over its padding, where no child is, hovers it.
+    /// </summary>
+    /// <param name="element">The node.</param>
+    /// <param name="group">The key; one for each kind of part, shared by its instances.</param>
+    /// <returns>The same node, for the next call of the chain.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="group"/> is <see langword="null"/>.</exception>
+    public static Element StateGroup(this Element element, StateGroup group)
+    {
+        ArgumentNullException.ThrowIfNull(group);
+        element.TreeOrThrow().SetStateGroup(element.Node, group);
+        return element;
+    }
+
+    /// <summary>
+    /// Sets what the hovered state of the node's nearest ancestor marked with <paramref name="group"/> lays over the node's look, just
+    /// under the node's own hovered look (design §2.13, "親の状態に従う子の見た目"). The ancestor is read at any depth; the node's own mark
+    /// is not, and the walk ends at a popup's root. A node holds the looks of one key: a look of another key clears the ones before.
+    /// </summary>
+    /// <param name="element">The node.</param>
+    /// <param name="group">The key of the ancestor's mark (<see cref="StateGroup(Element, XylemUI.StateGroup)"/>).</param>
+    /// <param name="style">The values that replace the node's while the marked ancestor is hovered: while the pointer is over it or one of its descendants.</param>
+    /// <returns>The same node, for the next call of the chain.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="group"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The style's opacity or transform is out of its range.</exception>
+    public static Element GroupHovered(this Element element, StateGroup group, PaintStyle style)
+    {
+        element.TreeOrThrow().SetGroupStyle(element.Node, group, PseudoState.Hovered, style);
+        return element;
+    }
+
+    /// <summary>
+    /// Sets what the pressed state of the node's nearest ancestor marked with <paramref name="group"/> lays over the node's look, just
+    /// under the node's own pressed look (design §2.13, "親の状態に従う子の見た目"). The ancestor is read at any depth; the node's own mark
+    /// is not, and the walk ends at a popup's root. A node holds the looks of one key: a look of another key clears the ones before.
+    /// </summary>
+    /// <param name="element">The node.</param>
+    /// <param name="group">The key of the ancestor's mark (<see cref="StateGroup(Element, XylemUI.StateGroup)"/>).</param>
+    /// <param name="style">The values that replace the node's while the marked ancestor is pressed: while the left button is down on it or one of its descendants.</param>
+    /// <returns>The same node, for the next call of the chain.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="group"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The style's opacity or transform is out of its range.</exception>
+    public static Element GroupPressed(this Element element, StateGroup group, PaintStyle style)
+    {
+        element.TreeOrThrow().SetGroupStyle(element.Node, group, PseudoState.Pressed, style);
+        return element;
+    }
+
+    /// <summary>
+    /// Sets what the checked state of the node's nearest ancestor marked with <paramref name="group"/> lays over the node's look, just
+    /// under the node's own checked look (design §2.13, "親の状態に従う子の見た目"). The ancestor is read at any depth; the node's own mark
+    /// is not, and the walk ends at a popup's root. A node holds the looks of one key: a look of another key clears the ones before.
+    /// </summary>
+    /// <param name="element">The node.</param>
+    /// <param name="group">The key of the ancestor's mark (<see cref="StateGroup(Element, XylemUI.StateGroup)"/>).</param>
+    /// <param name="style">The values that replace the node's while the marked ancestor is checked: while it is checked.</param>
+    /// <returns>The same node, for the next call of the chain.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="group"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The style's opacity or transform is out of its range.</exception>
+    public static Element GroupChecked(this Element element, StateGroup group, PaintStyle style)
+    {
+        element.TreeOrThrow().SetGroupStyle(element.Node, group, PseudoState.Checked, style);
+        return element;
+    }
+
+    /// <summary>
+    /// Sets what the selected state of the node's nearest ancestor marked with <paramref name="group"/> lays over the node's look, just
+    /// under the node's own selected look (design §2.13, "親の状態に従う子の見た目"). The ancestor is read at any depth; the node's own mark
+    /// is not, and the walk ends at a popup's root. A node holds the looks of one key: a look of another key clears the ones before.
+    /// </summary>
+    /// <param name="element">The node.</param>
+    /// <param name="group">The key of the ancestor's mark (<see cref="StateGroup(Element, XylemUI.StateGroup)"/>).</param>
+    /// <param name="style">The values that replace the node's while the marked ancestor is selected: while it is a selected row.</param>
+    /// <returns>The same node, for the next call of the chain.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="group"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The style's opacity or transform is out of its range.</exception>
+    public static Element GroupSelected(this Element element, StateGroup group, PaintStyle style)
+    {
+        element.TreeOrThrow().SetGroupStyle(element.Node, group, PseudoState.Selected, style);
+        return element;
+    }
+
+    /// <summary>
+    /// Sets what the open state of the node's nearest ancestor marked with <paramref name="group"/> lays over the node's look, just
+    /// under the node's own open look (design §2.13, "親の状態に従う子の見た目"). The ancestor is read at any depth; the node's own mark
+    /// is not, and the walk ends at a popup's root. A node holds the looks of one key: a look of another key clears the ones before.
+    /// </summary>
+    /// <param name="element">The node.</param>
+    /// <param name="group">The key of the ancestor's mark (<see cref="StateGroup(Element, XylemUI.StateGroup)"/>).</param>
+    /// <param name="style">The values that replace the node's while the marked ancestor is open: while a popup is open against it.</param>
+    /// <returns>The same node, for the next call of the chain.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="group"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The style's opacity or transform is out of its range.</exception>
+    public static Element GroupOpen(this Element element, StateGroup group, PaintStyle style)
+    {
+        element.TreeOrThrow().SetGroupStyle(element.Node, group, PseudoState.Open, style);
+        return element;
+    }
+
+    /// <summary>
+    /// Sets what the drag-over state of the node's nearest ancestor marked with <paramref name="group"/> lays over the node's look, just
+    /// under the node's own drag-over look (design §2.13, "親の状態に従う子の見た目"). The ancestor is read at any depth; the node's own mark
+    /// is not, and the walk ends at a popup's root. A node holds the looks of one key: a look of another key clears the ones before.
+    /// </summary>
+    /// <param name="element">The node.</param>
+    /// <param name="group">The key of the ancestor's mark (<see cref="StateGroup(Element, XylemUI.StateGroup)"/>).</param>
+    /// <param name="style">The values that replace the node's while the marked ancestor is drag-over: while a drag is over it.</param>
+    /// <returns>The same node, for the next call of the chain.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="group"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The style's opacity or transform is out of its range.</exception>
+    public static Element GroupDragOver(this Element element, StateGroup group, PaintStyle style)
+    {
+        element.TreeOrThrow().SetGroupStyle(element.Node, group, PseudoState.DragOver, style);
+        return element;
+    }
+
+    /// <summary>
+    /// Sets what the focus-within state of the node's nearest ancestor marked with <paramref name="group"/> lays over the node's look, just
+    /// under the node's own focus-within look (design §2.13, "親の状態に従う子の見た目"). The ancestor is read at any depth; the node's own mark
+    /// is not, and the walk ends at a popup's root. A node holds the looks of one key: a look of another key clears the ones before.
+    /// </summary>
+    /// <param name="element">The node.</param>
+    /// <param name="group">The key of the ancestor's mark (<see cref="StateGroup(Element, XylemUI.StateGroup)"/>).</param>
+    /// <param name="style">The values that replace the node's while the marked ancestor is focus-within: while the focus is in its subtree.</param>
+    /// <returns>The same node, for the next call of the chain.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="group"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The style's opacity or transform is out of its range.</exception>
+    public static Element GroupFocusWithin(this Element element, StateGroup group, PaintStyle style)
+    {
+        element.TreeOrThrow().SetGroupStyle(element.Node, group, PseudoState.FocusWithin, style);
+        return element;
+    }
+
+    /// <summary>
+    /// Sets what the focused state of the node's nearest ancestor marked with <paramref name="group"/> lays over the node's look, just
+    /// under the node's own focused look (design §2.13, "親の状態に従う子の見た目"). The ancestor is read at any depth; the node's own mark
+    /// is not, and the walk ends at a popup's root. A node holds the looks of one key: a look of another key clears the ones before.
+    /// </summary>
+    /// <param name="element">The node.</param>
+    /// <param name="group">The key of the ancestor's mark (<see cref="StateGroup(Element, XylemUI.StateGroup)"/>).</param>
+    /// <param name="style">The values that replace the node's while the marked ancestor is focused: while it has the focus.</param>
+    /// <returns>The same node, for the next call of the chain.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="group"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The style's opacity or transform is out of its range.</exception>
+    public static Element GroupFocused(this Element element, StateGroup group, PaintStyle style)
+    {
+        element.TreeOrThrow().SetGroupStyle(element.Node, group, PseudoState.Focused, style);
+        return element;
+    }
+
+    /// <summary>
+    /// Sets what the focus-visible state of the node's nearest ancestor marked with <paramref name="group"/> lays over the node's look, just
+    /// under the node's own focus-visible look (design §2.13, "親の状態に従う子の見た目"). The ancestor is read at any depth; the node's own mark
+    /// is not, and the walk ends at a popup's root. A node holds the looks of one key: a look of another key clears the ones before.
+    /// </summary>
+    /// <param name="element">The node.</param>
+    /// <param name="group">The key of the ancestor's mark (<see cref="StateGroup(Element, XylemUI.StateGroup)"/>).</param>
+    /// <param name="style">The values that replace the node's while the marked ancestor is focus-visible: while its focus shows.</param>
+    /// <returns>The same node, for the next call of the chain.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="group"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The style's opacity or transform is out of its range.</exception>
+    public static Element GroupFocusVisible(this Element element, StateGroup group, PaintStyle style)
+    {
+        element.TreeOrThrow().SetGroupStyle(element.Node, group, PseudoState.FocusVisible, style);
+        return element;
+    }
+
+    /// <summary>
     /// Sets the node's draw function, called after its box and before its children each time the window draws (design §5.0). An
     /// exception it throws goes to <see cref="ErrorReporting"/>, and the rest of the frame is drawn.
     /// </summary>
