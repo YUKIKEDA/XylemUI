@@ -2,7 +2,8 @@ namespace XylemUI.Primitives;
 
 /// <summary>
 /// The layouts a theme's parts set that the elements' methods do not (design §13.1, "Theme"): a surface as wide as the room up to a
-/// width, a drawer's surface, a button row that stacks, and an element taken out of the layout.
+/// width, a drawer's surface, a button row that stacks, a row whose end wraps below its start, an element that grows along its row,
+/// and an element taken out of the layout.
 /// </summary>
 internal static class ThemeLayout
 {
@@ -105,6 +106,71 @@ internal static class ThemeLayout
             }
         );
         return element;
+    }
+
+    /// <summary>
+    /// Makes an element take the room its row leaves (CSS's <c>flex-grow: 1</c>), and lets it shrink below its content's width
+    /// (<c>min-width: 0</c>): a settings row's title and description before its part.
+    /// </summary>
+    /// <param name="element">The element.</param>
+    /// <returns>The same element.</returns>
+    public static Element Grow(Element element)
+    {
+        UiTree tree = element.Tree!;
+        tree.SetStyle(element.Node, tree.Nodes.GetRef(element.Node).Layout.Style with { FlexGrow = 1, MinWidth = Length.Px(0) });
+        return element;
+    }
+
+    /// <summary>
+    /// Lays a row out across, its children centered across it, or wrapped: its children in a column at the start, a gap apart (the
+    /// Windows Community Toolkit's SettingsCard, whose part goes below its title while the card is narrow).
+    /// </summary>
+    /// <remarks>
+    /// Both layouts are made from the row's flex values when the wrap is made, so a change between them allocates nothing.
+    /// </remarks>
+    internal sealed class RowWrap
+    {
+        private readonly Element _row;
+        private readonly LayoutAlgorithm.Flex _across;
+        private readonly LayoutAlgorithm.Flex _wrapped;
+
+        /// <summary>Initializes a new instance of the <see cref="RowWrap"/> class for the row, from its flex values now.</summary>
+        /// <param name="row">The row.</param>
+        /// <param name="gap">The gap between the children while they are wrapped, in logical pixels.</param>
+        public RowWrap(Element row, float gap)
+        {
+            _row = row;
+            LayoutStyle style = row.Tree!.Nodes.GetRef(row.Node).Layout.Style;
+            FlexProps props = style.Algorithm is LayoutAlgorithm.Flex flex ? flex.Props : new FlexProps { Direction = FlexDirection.Row };
+            _across = new LayoutAlgorithm.Flex(
+                props with
+                {
+                    Direction = FlexDirection.Row,
+                    AlignItems = new ItemAlignment(AlignItemsKeyword.Center),
+                }
+            );
+            _wrapped = new LayoutAlgorithm.Flex(
+                props with
+                {
+                    Direction = FlexDirection.Column,
+                    AlignItems = new ItemAlignment(AlignItemsKeyword.Start),
+                    RowGap = LengthPercentage.Px(gap),
+                }
+            );
+        }
+
+        /// <summary>Lays the row out wrapped or across; the same layout as now writes nothing.</summary>
+        /// <param name="wrapped">Whether the children wrap into a column.</param>
+        public void Set(bool wrapped)
+        {
+            UiTree tree = _row.Tree!;
+            LayoutStyle style = tree.Nodes.GetRef(_row.Node).Layout.Style;
+            LayoutAlgorithm.Flex algorithm = wrapped ? _wrapped : _across;
+            if (!ReferenceEquals(style.Algorithm, algorithm))
+            {
+                tree.SetStyle(_row.Node, style with { Algorithm = algorithm });
+            }
+        }
     }
 
     /// <summary>
