@@ -1687,6 +1687,10 @@ Rejected（設計の PR #1505 の提案 1〜13。2026-12-21 にオーナーが�
   - Alt と段をまたぐ矢印で、WinUI と同じく番号を 1 つだけ動かす（`ListViewBaseItem_Partial.cpp` 2095〜2129 行目。Alt+上と上で動く先が違う。提案 11）
   - GridView の設定を `GridViewOptions` として別に作る（選択・開く動作・並べ替え・囲みの見た目が ListBox と同じで、record が 2 つになる。提案 10）
 
+Rejected（段のキャッシュの作り、実装の PR #1510。2026-12-21 にオーナーが区間の B+ 木に決定）:
+  - 区間を Fenwick の配列に置く（番号と位置の行き来は O(log g) だが、見出しの差し入れと取り除きのたびに配列を作り直すので O(g) になり、見出しが多いと大きな配列が LOH に入る）
+  - `LengthTree` の作りを写した、区間のための別の B+ 木を書く（同じ木の作りが 2 つになる。要約を型の引数にした共通の木 `SummedTree` を、`LengthTree` と区間の木の両方が使う）
+
 Rejected（GridView）:
   - 役を Grid と GridCell にする（GTK の形、`gtkgridview.c` 1224 行目。同梱の AccessKit では UIA の DataGrid になって Grid のパターンが無く、選択も空になる。段の中の数が幅で変わるので、行と列の番号には意味が無い。G1）
   - 段の端で止まる（APG の格子の形。確かめていない。WinUI・GTK・Avalonia は次の段へ進む。G2）
