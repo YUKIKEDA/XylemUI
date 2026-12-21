@@ -485,8 +485,13 @@ internal sealed class Toast
         _queue.Left(this, _ui);
     }
 
-    // Where the popup goes against the window's root: inside it, at the edge and the side the placement names.
-    private static PopupPlacement PlacementOf(ToastPlacement placement) =>
+    /// <summary>
+    /// Returns where a popup goes against the window's root: inside it, at the edge and the side the placement names. A teaching tip
+    /// with no target takes <see cref="ToastPlacement.BottomEnd"/>'s (design §13.1, "TeachingTip").
+    /// </summary>
+    /// <param name="placement">The edge and the side.</param>
+    /// <returns>The placement against the root.</returns>
+    internal static PopupPlacement PlacementOf(ToastPlacement placement) =>
         placement switch
         {
             ToastPlacement.BottomCenter => new PopupPlacement(PopupAnchor.Bottom, PopupAnchor.Top),

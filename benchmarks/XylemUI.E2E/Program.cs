@@ -125,6 +125,9 @@
 //                              close each, hover and Tab with it open, and Tab, Esc, and F6 into and out of it (row PP1, PopupKindCost.cs)
 //   toast                      1,000 buttons and a toast host: the frames that show and close a toast, by stage, with their bytes,
 //                              and a hover frame with a toast shown and with none (row B6, ToastCost.cs)
+//   teaching-tip               1,000 buttons with a teaching tip on one and one with no target: the frames that open and close
+//                              each, by stage, with their bytes, and a hover frame with it open and with none (row B6,
+//                              TeachingTipCost.cs)
 //   progress-ring              1,000 buttons with and without an indeterminate ring that turns each frame: the steady frame's time,
 //                              bytes, and list builds (row B6, ProgressRingCost.cs)
 //   candidates                 a field with a candidate list of 1,000 and one without: a keystroke's frame, the keys that move the
@@ -421,6 +424,7 @@ return SceneErrors.Finish(
         "hovercard" => HoverCardCost.Run(),
         "popup-kinds" => PopupKindCost.Run(),
         "toast" => ToastCost.Run(),
+        "teaching-tip" => TeachingTipCost.Run(),
         "progress-ring" => ProgressRingCost.Run(ringFirst: args.Contains("--ring-first")),
         "candidates" => CandidateCost.Run(),
         "button-press" => ButtonPressCost.Run(),
