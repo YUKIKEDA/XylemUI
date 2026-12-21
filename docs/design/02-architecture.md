@@ -1863,7 +1863,7 @@ public sealed class ShowMotion
 {
     public static ShowMotion Fade(TimeSpan duration, Curve? curve = null);
     public static ShowMotion FadeSlide(float dx, float dy, TimeSpan duration, Curve? curve = null);
-    // 行 B7 で足す（§2.14「`ShowMotion` を広げる」。PR #1409 の問い 1 で決定）
+    // 行 B7 で足した（PR #1414。§2.14「`ShowMotion` を広げる」。PR #1409 の問い 1 で決定）
     public static ShowMotion FadeSlideBySize(float fx, float fy, TimeSpan duration, Curve? curve = null);   // ずれを部分の大きさの割合で
     public ShowMotion Scale(float outScale);                    // 外にある時の大きさ
     public ShowMotion Exit(TimeSpan duration, Curve curve);     // 出の時間と曲線。無ければ入りと同じ
