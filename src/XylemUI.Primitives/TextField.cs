@@ -157,16 +157,23 @@ public static partial class Primitive
 
             // The caret at the end of a line has room inside the content, so that scrolling to it shows all of it (Flutter's
             // EditableText adds the caret's width the same way). One line keeps its width and scrolls sideways (design §4.9,
-            // "Scrolling").
+            // "Scrolling"). One line also grows to the content's width, so that a text shorter than the field is aligned in the
+            // field's width and not in its own (design §4.12, "The width").
             float room = Math.Max(1, _tree.TextEditing.CaretWidth);
             _tree.SetStyle(
                 _leaf,
                 _tree.Nodes.GetRef(_leaf).Layout.Style with
                 {
+                    FlexGrow = options.Multiline ? 0 : 1,
                     FlexShrink = options.Multiline ? 1 : 0,
                     Padding = EdgeInsets.Px(0, 0, room, 0),
                 }
             );
+            if (!_placeholder.IsNone)
+            {
+                // The placeholder keeps the same room, so that it is aligned where the text is.
+                _tree.SetStyle(_placeholder, _tree.Nodes.GetRef(_placeholder).Layout.Style with { Padding = EdgeInsets.Px(0, 0, room, 0) });
+            }
 
             _ = field
                 .Focusable()
@@ -418,7 +425,7 @@ public static partial class Primitive
                 ),
             };
 
-        // The placeholder: over the content's box, where the text starts, at half the opacity, while the text is empty.
+        // The placeholder: over the content's box, aligned as the text is, at half the opacity, while the text is empty.
         private Element PlaceholderOf(Element text)
         {
             Element shown = text.Opacity(0.5f);
@@ -861,8 +868,8 @@ public static partial class Primitive
             }
         }
 
-        // The caret's box in the leaf's content, from its lines; an empty text has none, and its caret is at the start of the line
-        // the measurement gave it.
+        // The caret's box in the leaf's content, from its lines; an empty text has none, and its caret is where the line the
+        // measurement gave it starts, aligned like a line of no width (design §4.12).
         private bool CaretRect(out Rect caret)
         {
             TextLeaf leaf = Leaf;
@@ -878,7 +885,7 @@ public static partial class Primitive
                 return false;
             }
 
-            caret = new Rect(0, 0, 0, LayoutEngine.EmptyTextLine(leaf).Height);
+            caret = new Rect(leaf.LineLeft(0), 0, 0, LayoutEngine.EmptyTextLine(leaf).Height);
             return true;
         }
 

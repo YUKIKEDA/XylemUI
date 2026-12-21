@@ -1,0 +1,219 @@
+using XylemUI.Testing;
+using XylemUI.Testing.XUnit;
+using static XylemUI.Elements;
+using static XylemUI.Primitives.Primitive;
+
+namespace XylemUI.Primitives.Tests;
+
+// A text field aligns its text, its placeholder, and the caret of its empty text as its container says (row T18, design §4.12).
+public sealed class TextFieldAlignmentTests
+{
+    private const float FieldWidth = 200;
+
+    /// <summary>
+    /// One line shorter than the field is aligned in the field's width: the leaf grows to the content's width, and its line starts
+    /// at the start, the middle, or the end of the room left by the caret.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A one-line field of "ab", 200 wide, in a column with the alignment.
+    ///
+    /// Steps:
+    /// - Pump; read the leaf's width and content width, and the carets before and after the text.
+    ///
+    /// Expected:
+    /// - The leaf is 200 wide and its content width 200 less the caret's room. Start: the text starts at 0. Center: it is centered
+    ///   in the content width. End: it ends at the content width.
+    /// </remarks>
+    /// <param name="alignment">The column's alignment.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(TextAlignment.Start)]
+    [InlineData(TextAlignment.Center)]
+    [InlineData(TextAlignment.End)]
+    public async Task OneLine_ShortText_IsAlignedInTheFieldsWidth(TextAlignment alignment)
+    {
+        await using Scene scene = await Scene.StartAsync("ab", alignment, new TextFieldOptions());
+
+        TextLeaf leaf = scene.Leaf;
+        float start = TextCaret.CaretGeometry(leaf, 0, Affinity.Downstream).Rect.X;
+        float end = TextCaret.CaretGeometry(leaf, 2, Affinity.Upstream).Rect.X;
+
+        Assert.Equal(FieldWidth, scene.App.Tree.GetRect(scene.LeafNode).Width);
+        Assert.Equal(FieldWidth - scene.Room, leaf.ContentWidth);
+        Assert.True(end - start > 0);
+        switch (alignment)
+        {
+            case TextAlignment.Start:
+                Assert.Equal(0, start);
+                break;
+            case TextAlignment.Center:
+                Assert.Equal(leaf.ContentWidth, start + end, 3);
+                break;
+            default:
+                Assert.Equal(leaf.ContentWidth, end, 3);
+                break;
+        }
+    }
+
+    /// <summary>
+    /// A field's empty text draws its caret where a line of no width is aligned: at 0, at the middle, or at the end of the content
+    /// width.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An empty one-line field, 200 wide, in a column with the alignment, focused.
+    ///
+    /// Steps:
+    /// - Pump; draw the caret's node.
+    ///
+    /// Expected:
+    /// - One rectangle, at 0, at half the content width, or at the content width.
+    /// </remarks>
+    /// <param name="alignment">The column's alignment.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(TextAlignment.Start)]
+    [InlineData(TextAlignment.Center)]
+    [InlineData(TextAlignment.End)]
+    public async Task EmptyText_Caret_IsAligned(TextAlignment alignment)
+    {
+        await using Scene scene = await Scene.StartAsync(string.Empty, alignment, new TextFieldOptions());
+        Assert.True(scene.App.Focus(scene.Field));
+        _ = scene.App.PumpAndSettle();
+
+        FillRectCommand caret = Assert.Single(scene.DrawCaret());
+
+        float width = scene.Leaf.ContentWidth;
+        float expected = alignment switch
+        {
+            TextAlignment.Start => 0,
+            TextAlignment.Center => width / 2,
+            _ => width,
+        };
+        Assert.Equal(expected, caret.X, 3);
+    }
+
+    /// <summary>
+    /// The placeholder takes the field's alignment, in the same content width as the text.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An empty one-line field with the placeholder "Hint", 200 wide, in a column with the alignment.
+    ///
+    /// Steps:
+    /// - Pump; read the placeholder's alignment, its content width, and the carets before and after its text.
+    ///
+    /// Expected:
+    /// - The column's alignment and the text's content width. Start: the hint starts at 0. Center: it is centered. End: it ends at
+    ///   the content width.
+    /// </remarks>
+    /// <param name="alignment">The column's alignment.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(TextAlignment.Start)]
+    [InlineData(TextAlignment.Center)]
+    [InlineData(TextAlignment.End)]
+    public async Task Placeholder_IsAlignedAsTheText(TextAlignment alignment)
+    {
+        await using Scene scene = await Scene.StartAsync(string.Empty, alignment, new TextFieldOptions { Placeholder = "Hint" });
+
+        TextLeaf hint = scene.Placeholder;
+        float start = TextCaret.CaretGeometry(hint, 0, Affinity.Downstream).Rect.X;
+        float end = TextCaret.CaretGeometry(hint, hint.Length, Affinity.Upstream).Rect.X;
+
+        Assert.Equal((alignment, scene.Leaf.ContentWidth), (hint.Alignment, hint.ContentWidth));
+        Assert.True(end - start > 0);
+        switch (alignment)
+        {
+            case TextAlignment.Start:
+                Assert.Equal(0, start);
+                break;
+            case TextAlignment.Center:
+                Assert.Equal(hint.ContentWidth, start + end, 3);
+                break;
+            default:
+                Assert.Equal(hint.ContentWidth, end, 3);
+                break;
+        }
+    }
+
+    /// <summary>
+    /// A field of many lines aligns each line in its width less the caret's room.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A multiline field of "ab", 200 wide, in a column aligned at the end.
+    ///
+    /// Steps:
+    /// - Pump; read the leaf's content width and the caret after the text.
+    ///
+    /// Expected:
+    /// - 200 less the caret's room, and the caret at it.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Multiline_End_EndsAtTheContentWidth()
+    {
+        await using Scene scene = await Scene.StartAsync("ab", TextAlignment.End, new TextFieldOptions { Multiline = true });
+
+        TextLeaf leaf = scene.Leaf;
+
+        Assert.Equal(FieldWidth - scene.Room, leaf.ContentWidth);
+        Assert.Equal(leaf.ContentWidth, TextCaret.CaretGeometry(leaf, 2, Affinity.Upstream).Rect.X, 3);
+    }
+
+    // A text field 200 wide in a column with an alignment, pumped. The field's nodes: its box holds the content and the caret's
+    // layer, and the content holds the leaf and the placeholder.
+    private sealed class Scene : IAsyncDisposable
+    {
+        private Scene() { }
+
+        public HeadlessApp App { get; private set; } = null!;
+
+        public Element Field { get; private set; }
+
+        public NodeHandle LeafNode => App.Tree.Nodes.GetRef(Content).FirstChild;
+
+        public TextLeaf Leaf => App.Tree.Nodes.GetRef(LeafNode).Text!;
+
+        public TextLeaf Placeholder => App.Tree.Nodes.GetRef(App.Tree.Nodes.GetRef(LeafNode).NextSibling).Text!;
+
+        // The room the field keeps after the text for the caret.
+        public float Room => Math.Max(1, App.Tree.TextEditing.CaretWidth);
+
+        private NodeHandle Content => App.Tree.Nodes.GetRef(Field.Node).FirstChild;
+
+        public static async Task<Scene> StartAsync(string text, TextAlignment alignment, TextFieldOptions options)
+        {
+            var scene = new Scene();
+            scene.App = await HeadlessApp.StartAsync(() =>
+                Column(scene.Field = TextField(Signal.Create(text), options)).Width(FieldWidth).TextAlignment(alignment)
+            );
+            _ = scene.App.PumpAndSettle();
+            return scene;
+        }
+
+        // The rectangles the caret's layer draws over its box.
+        public List<FillRectCommand> DrawCaret()
+        {
+            NodeHandle caret = App.Tree.Nodes.GetRef(Content).NextSibling;
+            ref UiNode node = ref App.Tree.Nodes.GetRef(caret);
+            var list = new DisplayList();
+            node.Visual!.Draw!(new DrawingContext(list, caret), new Rect(0, 0, node.Layout.Rect.Width, node.Layout.Rect.Height));
+            var rects = new List<FillRectCommand>();
+            DisplayListReader reader = list.GetReader();
+            while (reader.TryNext(out CommandTag tag))
+            {
+                if (tag == CommandTag.FillRect)
+                {
+                    rects.Add(reader.ReadFillRect());
+                }
+            }
+
+            return rects;
+        }
+
+        public ValueTask DisposeAsync() => App.DisposeAsync();
+    }
+}
