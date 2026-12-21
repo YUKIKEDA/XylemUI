@@ -191,6 +191,11 @@ public static partial class Fluent
                     case CalendarPart.Period:
                         _ = node.Height(period).Padding(margin).CornerRadius(radius).FocusVisible(ring);
                         break;
+                    case CalendarPart.PeriodGrid:
+                        // The year and the decade view lie over the month's, under the head: the primitive hides the view it does
+                        // not show, which keeps its place, so the grid in the flow would add its height below the month's.
+                        _ = node.Absolute(2, 2 + sizes.IconButtonMedium).Width(_months * _columns * step).Height(7 * step);
+                        break;
                     case CalendarPart.Weekday:
                         _ = node.Width(step).Height(step).FontSize(caption.FontSize).LineHeight(caption.LineHeight).FontWeight(caption.Weight);
                         break;

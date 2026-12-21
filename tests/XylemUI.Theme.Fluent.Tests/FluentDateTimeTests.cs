@@ -161,11 +161,12 @@ public sealed class FluentDateTimeTests
     ///
     /// Steps:
     /// - Focus the field and press Alt+Down; read the surface's background, border, and corners, the calendar root's background and
-    ///   border, and the cell of 01-10 and its content.
+    ///   border and height, and the cell of 01-10 and its content.
     ///
     /// Expected:
     /// - colorNeutralBackground1, a border of 1 in colorTransparentStroke, corners 4; the calendar root with no background and no
-    ///   border; the cell 42 by 42 and its content colorBrandBackgroundInvertedSelected.
+    ///   border, 330 high (2, the head of 32, the month of 294, and 2: the year view lies over the month's and adds nothing); the
+    ///   cell 42 by 42 and its content colorBrandBackgroundInvertedSelected.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -194,6 +195,7 @@ public sealed class FluentDateTimeTests
         );
         Assert.Equal((1f, 1f, 1f, 1f), BorderOf(app, surface));
         Assert.Equal(((Paint?)null, (0f, 0f, 0f, 0f)), (app.Tree.Nodes.GetRef(calendar).Visual?.Background, BorderOf(app, calendar)));
+        Assert.Equal(330f, app.Tree.GetRect(calendar).Height);
         Assert.Equal((42f, 42f), (rect.Width, rect.Height));
         Assert.Equal((Paint?)c.ColorBrandBackgroundInvertedSelected, VisualOf(app, First(app, cell)).Background);
     }
