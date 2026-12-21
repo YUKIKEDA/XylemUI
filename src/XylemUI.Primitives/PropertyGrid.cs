@@ -438,7 +438,8 @@ public static partial class Primitive
         }
 
         // One item's row: its name and its "Reset to default" button, its description, and its editor, laid out in a row; a field
-        // names the editor by the name and describes it by the description.
+        // names the editor by the name and describes it by the description. The button is made only while the item has a Reset (the
+        // owner's decision on PR #1496's question 13): an item that gains one makes it, and one that loses it disposes it.
         private Element Row(ListRowLook<PropertyItem> look)
         {
             IReadOnlySignal<PropertyItem> item = look.Item;
@@ -447,7 +448,7 @@ public static partial class Primitive
             Element description = Elements.Text(() => item.Get().Description ?? string.Empty);
             UiTree tree = name.Tree!;
             _ = Effect.Create(() => ThemeLayout.Show(description, item.Get().Description is not null));
-            Element reset = ResetButton(item);
+            Element reset = Show(Computed.Create(() => item.Get().Reset is not null), () => ResetButton(item));
             Element field = Field(name, first.Editor, new FieldOptions { Help = description, Layout = parts => Lay(parts, reset, tree) });
             return Box(field);
         }
@@ -461,8 +462,10 @@ public static partial class Primitive
             return Elements.Row(text, parts.Control).AlignItems(AlignItems.Center);
         }
 
-        // The "Reset to default" button: named and shown as a tooltip in the window's language, shown while the item can be reset and
-        // its value is not the default, and, when a press puts the value back, it gives the focus it had to the item's editor.
+        // The "Reset to default" button of an item with a Reset: named and shown as a tooltip in the window's language, shown while
+        // the value is not the default, and, when it hides, it gives the focus it had to the item's editor (the owner's decision on PR
+        // #1496's question 6). An item that loses its Reset hides the button here, which gives the focus away, before the row
+        // disposes it.
         private Element ResetButton(IReadOnlySignal<PropertyItem> item)
         {
             Element button = Button(Box(), () => item.Get().Reset?.Invoke());

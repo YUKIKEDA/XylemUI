@@ -320,6 +320,51 @@ public sealed class PropertyGridTests
     }
 
     /// <summary>
+    /// The "Reset to default" button is made only while the item has a reset (the owner's decision on PR #1496's question 13): an
+    /// item with none has no button node, an item that gains a reset makes its button, and one that loses it disposes the button
+    /// and gives the focus the button had to the item's editor (question 6).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Two items: r1 with a reset, r2 with none.
+    ///
+    /// Steps:
+    /// - Count the nodes in each row whose role is Button. Write the items again with a reset on r2; count r2's, read the button's
+    ///   name, and focus it. Write the items again with no reset on r2; count r2's and read the focused node.
+    ///
+    /// Expected:
+    /// - One in r1's row and none in r2's; then one in r2's, named "Reset to default"; then none, and r2's editor has the focus.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Reset_ButtonMadeOnlyWhileTheItemHasAReset()
+    {
+        PropertyItem r1 = Item("r1", "One", "Values", null) with { Reset = static () => { } };
+        PropertyItem r2 = Item("r2", "Two", "Values", null);
+        await using Scene scene = await Scene.StartAsync([r1, r2]);
+
+        int first = scene.ButtonsIn("r1");
+        int none = scene.ButtonsIn("r2");
+        scene.Items.Set([r1, r2 with { Reset = static () => { } }]);
+        _ = scene.App.PumpAndSettle();
+        int gained = scene.ButtonsIn("r2");
+        Element button = scene.ResetButton("r2");
+        string? name = scene.App.AccessibilityOf(button).Name;
+        _ = scene.App.Focus(button);
+        _ = scene.App.PumpAndSettle();
+        scene.Items.Set([r1, r2]);
+        _ = scene.App.PumpAndSettle();
+        int lost = scene.ButtonsIn("r2");
+
+        Assert.Equal(1, first);
+        Assert.Equal(0, none);
+        Assert.Equal(1, gained);
+        Assert.Equal("Reset to default", name);
+        Assert.Equal(0, lost);
+        Assert.Equal("r2", scene.FocusedKey());
+    }
+
+    /// <summary>
     /// The rows take no focus and the list holds no stop of Tab: Tab walks the editors in the order of the items, from the search
     /// field, making the rows past the ones made, and leaves the grid after the last; Shift+Tab walks back.
     /// </summary>
@@ -635,6 +680,28 @@ public sealed class PropertyGridTests
 
         // The items whose reset button is in the accessibility tree, in their order.
         public string[] ResetRows() => [.. App.FindByRole(SemanticsRole.Button).Select(b => KeyIn(RowHolding(b.Node)) ?? "none")];
+
+        // The nodes in an item's row, made and alive, whose role is Button, whether shown or not.
+        public int ButtonsIn(string key)
+        {
+            NodeHandle row = RowHolding(Editor(key).Node);
+            int count = 0;
+            var stack = new Stack<NodeHandle>([row]);
+            while (stack.TryPop(out NodeHandle at))
+            {
+                if (App.Tree.PartAccessibilityOf(at) is { Role: SemanticsRole.Button })
+                {
+                    count++;
+                }
+
+                for (NodeHandle child = App.Tree.Nodes.GetRef(at).FirstChild; !child.IsNone; child = App.Tree.Nodes.GetRef(child).NextSibling)
+                {
+                    stack.Push(child);
+                }
+            }
+
+            return count;
+        }
 
         public bool InTree(Element element) => App.AccessibilityTree().Find(element.Node) is not null;
 
