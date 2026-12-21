@@ -3336,20 +3336,26 @@ public ref struct TextDecorationWriter
 }
 
 // 部品。形と名前はPR #1212 の問い 3〜7・9 で決定
+// AutoComplete・MentionField・TokenField の item は、行 PP1 の CandidateList と同じく値の Signal を受ける（決定（[実装の 5 つ目の問い 1](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7886665752)）。PR #1212 の `Func<T, Element>` から直した。行を割り当てずに使い回すため。PR #1146 の問い 1）
 public static Element SearchField(Signal<string> text, SearchFieldOptions? options = null);           // 問い 4
 public static Element PasswordField(Signal<string> text, PasswordFieldOptions? options = null);       // 問い 18〜20・39・40
 public static Element NumberBox(Signal<double?> value, NumberBoxOptions? options = null);            // 12 巡目、問い 13〜17・35〜38
-public static Element AutoComplete<T>(Signal<string> text, IReadOnlySignal<IReadOnlyList<T>> items, Func<T, Element> item,
+public static Element AutoComplete<T>(Signal<string> text, IReadOnlySignal<IReadOnlyList<T>> items, Func<IReadOnlySignal<T>, Element> item,
     Func<T, string> textOf, AutoCompleteOptions<T>? options = null);                                    // 問い 3・33
+public static Element AutoComplete<T>(Signal<string> text, Signal<T?> selected, IReadOnlySignal<IReadOnlyList<T>> items,
+    Func<IReadOnlySignal<T>, Element> item, Func<T, string> textOf, AutoCompleteOptions<T>? options = null) where T : struct;
+public static Element AutoComplete<T>(Signal<string> text, Signal<T?> selected, IReadOnlySignal<IReadOnlyList<T>> items,
+    Func<IReadOnlySignal<T>, Element> item, Func<T, string> textOf, AutoCompleteOptions<T>? options = null) where T : class;
+                                                // 選んだ項目は値型用と参照型用の 2 つの口（実装の 5 つ目の問い 2。Accordion と同じ形）
 public static Element InfoLabel(Element label, Func<Element> info, InfoLabelOptions? options = null); // 問い 21
 public static Element EditableLabel(Signal<string> text, EditableLabelOptions? options = null);      // 問い 22
 
 // 3 巡目の部品。関数と options の名前、引数の並びは PR #1212 の問い 16 で決定。中の設定は問い 44・50・51・54〜56
 public static Element MaskedTextBox(string mask, Signal<string> raw, MaskedTextBoxOptions? options = null);  // 12 巡目、問い 41・42・55〜58
 public static Element OtpField(Signal<string> text, int length, OtpFieldOptions options);                    // 12 巡目、問い 51〜54
-public static Element MentionField<T>(Signal<string> text, IReadOnlySignal<IReadOnlyList<T>> items, Func<T, Element> item,
+public static Element MentionField<T>(Signal<string> text, IReadOnlySignal<IReadOnlyList<T>> items, Func<IReadOnlySignal<T>, Element> item,
     Func<T, string> textOf, MentionFieldOptions<T>? options = null);                                        // 10 巡目、問い 43〜47
-public static Element TokenField<T>(Signal<IReadOnlyList<T>> values, IReadOnlySignal<IReadOnlyList<T>> items, Func<T, Element> item,
+public static Element TokenField<T>(Signal<IReadOnlyList<T>> values, IReadOnlySignal<IReadOnlyList<T>> items, Func<IReadOnlySignal<T>, Element> item,
     Func<T, string> textOf, TokenFieldOptions<T> options);                                                 // 13 巡目、問い 48〜50・68〜70
 
 public sealed record MaskedTextBoxOptions
@@ -3475,7 +3481,7 @@ public enum NumberBoxButton : byte { Increase, Decrease }
 **検索の欄・AutoComplete・打てる ComboBox（実装の 5 つ目）**
 
 - **検索の欄（問い 4 で決定、[1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476425737)）:** TextField の上に作る別の Primitive `SearchField` である。役は SearchBox で、`Trailing` に消すボタンを置く。消すボタンは Tab で止まらず、押すと文字を空にして欄にフォーカスを残す。Enter で `OnSubmit` を呼ぶ。Fluent v9 の消すボタンは `tabIndex: -1`（`react-search/library/src/components/SearchBox/useSearchBox.tsx` 143〜147 行目）、Avalonia は `Focusable=False`（`TextBox.xaml` 35〜38 行目）である。行 B2b が部品として使うので、`TextFieldOptions.Kind` の形は採らない
-  - `SearchFieldOptions` は `Placeholder`・`OnSubmit`・`Editing`（§4.7）と、消すボタンの見た目の口 `ClearButton`（`Func<Element, Element>?`）を持つ。消すボタンは欄にフォーカスがある間だけ出し（問い 65 で決定、[3 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476861709)）、文字が空の間も隠す（決定（[PR #1212 の問い 3](https://github.com/YUKIKEDA/XylemUI/pull/1212#issuecomment-7622008046)）。Avalonia 12.1.4 の Fluent のテーマも、`:focus:not(TextBox:empty)` の時だけ出す。`src/Avalonia.Themes.Fluent/Controls/TextBox.xaml` 270 行目）
+  - `SearchFieldOptions` は `Placeholder`・`OnSubmit`・`ReadOnly`（下の「検索の欄の細部」）・`Editing`（§4.7）と、消すボタンの見た目の口 `ClearButton`（`Func<Element, Element>?`）を持つ。消すボタンは欄にフォーカスがある間だけ出し（問い 65 で決定、[3 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476861709)）、文字が空の間も隠す（決定（[PR #1212 の問い 3](https://github.com/YUKIKEDA/XylemUI/pull/1212#issuecomment-7622008046)）。Avalonia 12.1.4 の Fluent のテーマも、`:focus:not(TextBox:empty)` の時だけ出す。`src/Avalonia.Themes.Fluent/Controls/TextBox.xaml` 270 行目）
 - **候補の一覧を付けた欄の役（問い 5 で決定、[1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476425737)。行 PP1 の 1 巡目の 11 が残した問い）:** 一覧を付けた欄（AutoComplete、`.CandidateList` を付けた検索の欄）は役 ComboBox にし、Expanded・controls・active-descendant を持たせる（§7.3「ポップアップの 3 つの種類」の a11y）。一覧の無い検索の欄だけを SearchBox にする。APG は combobox の役を値の欄に付ける。外を Group にして中を Edit にする形（WinUI の `AutoSuggestBoxAutomationPeer_Partial.cpp` 75 行目、Avalonia の `AutoCompleteBoxAutomationPeer` 40 行目）は、開閉が Group に付き、行 PP1 で決めた欄の Expanded と controls の形とずれる
 - **Esc（問い 6 で決定、[1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476425737)）:** 一覧が開いていれば、閉じるだけにする（行 PP1 の `TextField && candidates` の行）。閉じている検索の欄では文字を消す。AutoComplete では何もしない。何も消さない時（文字が空の検索の欄、閉じた AutoComplete）は止めずに外へ通し、行 B7 のダイアログの取り消しへ届ける。APG は、閉じている時に Esc で欄を消すことを「任意」としている。行は、検索の欄の部品の文脈の `escape`（§7「既定のキーと動作」の、変換していない欄の Esc）である
 - **候補を選んだ時（問い 31 で決定、[2 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476597521)）:** 検索の欄では、候補を選ぶと（Enter か押下）、`TextOf` で文字を書き、`onChoose` を呼び、続けて `OnSubmit(text)` も呼ぶ。AutoComplete と打てる ComboBox は、選ぶだけで送らない。WinUI の `AutoSuggestBox` も、Enter で選んだ候補を `SubmitQuery` に渡し（`AutoSuggestBox_Partial.cpp` 1149〜1157 行目）、`QueryText` と `ChosenSuggestion` を一緒に渡す（857〜872 行目）
@@ -3483,14 +3489,17 @@ public enum NumberBoxButton : byte { Increase, Decrease }
 - **検索の欄の細部（実装の 5 つ目の 1 つ目）:**
   - 消すボタンは、欄にフォーカスがあり文字が空でない間だけ出す。Flutter の `SearchAnchor` の消すボタンも、文字がある時だけ出る（`material/search_anchor.dart` 1048〜1054 行目）。パスワードの欄の見せるボタンと同じく、フォーカスの無い欄には出さない。名前は Flutter の `clearButtonTooltip`（「Clear text」、「テキストを消去」）で、行 LC4 の辞書に足す（`material_en.arb` 24 行目、82 言語）
   - 消すボタンと Esc は、すべて選んで後ろを消すユーザーの編集で文字を空にする。1 回の取り消しで戻る。Fluent v9 の `SearchBox` も、消すボタンで `onChange` を呼び、欄にフォーカスを戻す（`react-search/library/src/components/SearchBox/useSearchBox.tsx` 90〜99 行目）
+  - 読み取り専用の欄（`SearchFieldOptions.ReadOnly`）と、変換している間は、消すボタンを隠し、Esc は文字を消さずに通す。変換中の Esc は欄と入力メソッドが受ける（PR #1482 のレビューの O1）
   - キーの行は、部品の文脈 `SearchField` の `escape` → `search::Clear` である（§7「既定のキーと動作」の表）。`TextField && candidates` の行より前に足すので、一覧が見えている間は `candidates::Close` が勝つ
-  - `SearchFieldOptions` は `Placeholder`・`OnSubmit`・`Editing`（`.CandidateList` に渡す `TextEditing`）と、消すボタンの見た目の口 `ClearButton`（`Func<Element, Element>?`）を持つ。`PasswordFieldOptions` と同じ形である
+  - `SearchFieldOptions` は `Placeholder`・`OnSubmit`・`ReadOnly`・`Editing`（`.CandidateList` に渡す `TextEditing`）と、消すボタンの見た目の口 `ClearButton`（`Func<Element, Element>?`）を持つ。`PasswordFieldOptions` と同じ形である
   - `.CandidateList` は、`Trailing` のある欄（`SearchField` が返す行）にも付けられる。一覧は行に付けて置き、行と同じ幅を最小の幅にする。WinUI の `Popup.PlacementTarget` と同じく、置く相手（内部の `PopupOptions.PlacementTarget`）とアンカーを分けるので、アンカーは中の欄のままで、Expanded・controls・active-descendant とキーは欄が持つ
   - `.CandidateList` を付けた欄は、役 ComboBox と内部の状態 `Editable` にし、AccessKit には `EditableComboBox` で渡す（§4.4.1 の役の表）。APG の combobox と同じく、文字は値で、名前にはたたまない。子の節も持たない
-  - 候補を選んだ時の `OnSubmit(text)` は、`TextOf` が書いた文字を渡す。欄の送信は、欄の中の文字でなく文字の Signal を読む（同じバッチでアプリが書いた文字が、欄に届く前でも送られる）
+  - 候補を選んだ時の `OnSubmit(text)` は、`TextOf` が書いた文字を渡す。欄の送信は、欄の中の文字でなく文字の Signal を読む（同じバッチでアプリが書いた文字が、欄に届く前でも送られる）。ほかの時は、欄が見せる文字と同じである。利用者の編集は formatter と `MaxLength` を通してから Signal に書き、アプリが書いた文字はどちらも通さない（上の「formatter」）。違うのは変換中の文字だけで、それは Signal に入らない（PR #1482 のレビューの O2）
 - **打てる ComboBox（問い 3 で決定、[1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476425737)）:** AutoComplete に「開くボタン」と「絞らない」設定を足して作る。Select は選ぶだけの部品のままにする。AutoComplete は行 PP1 の `CandidateList` の上に作るので、フォーカスと IME は欄に残る。Flutter も、選ぶだけの `DropdownButton` とは別に、文字の欄を持つ `DropdownMenu<T>` を置く（`material/dropdown_menu.dart` 176・366 行目）。Select に `Editable` を足す形（Avalonia の `ComboBox.IsEditableProperty`、`ComboBox.cs` 47 行目。WinUI の `ComboBox::IsEditable`、`ComboBox_Partial.cpp` 182 行目）は、formatter・IME・`TextEditing` の道を Select にもう 1 つ通すことになる
-  - `AutoCompleteOptions<T>` は、`Filter`（`null` は絞らない。行 PP1 の `CandidateListOptions.Filter` に渡す）、`DropDownButton`（`bool`。開くボタンを `Trailing` に置く）、`Selected`（下の「値」）、行 PP1 の `Placement`・`MaxDropDownHeight`・`Panel` を持つ。開くボタンは Tab で止まらず、Alt+Down と F4 で一覧を全部開く（Select と同じキー）（決定（[PR #1212 の問い 6](https://github.com/YUKIKEDA/XylemUI/pull/1212#issuecomment-7622008046)））
-- **打てる ComboBox の値（問い 33 で決定、[2 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476597521)）:** 値は、文字の `Signal<string>` と、選んだ項目の `Signal<T?>`（`AutoCompleteOptions<T>.Selected`）の 2 つである。文字が変わるたびに、`TextOf(項目)` が文字と Ordinal で一致する最初の項目を書き、無ければ `null` を書く。比べ方を Ordinal にするのは、`InvariantGlobalization` で動かすことと、行 LC2 の「並べ替えは Ordinal」に合わせるためである。Avalonia の `ComboBox` は、`IsEditable` の時に合う項目を `SelectedItem` に書き（`ComboBox.cs` 683〜712 行目）、比べ方は `CurrentCultureIgnoreCase` である。WinUI は `TextSubmitted` を出す（`ComboBox_Partial.cpp` 2529・4313 行目）。Flutter の `DropdownMenu` は、文字の controller と `onSelected(T?)` を別に持つ（`dropdown_menu.dart` 429・458 行目）
+  - `AutoCompleteOptions<T>` は、`Placeholder`、`Filter`（`null` は絞らない。行 PP1 の `CandidateListOptions.Filter` に渡す）、`DropDownButton`（`bool`。開くボタンを `Trailing` に置く）、開くボタンの見た目の口 `DropDownButtonLook`（`Func<Element, Element>?`。検索の欄の `ClearButton` と同じ形）、行 PP1 の `Placement`・`MaxDropDownHeight`・`Panel`・`ScrollBars` を持つ。選んだ項目（下の「値」）は options でなく、`AutoComplete` の多重定義の引数 `Signal<T?> selected` で受け、値型用（`where T : struct`）と参照型用（`where T : class`）の 2 つにする。options の 1 つの欄では、制約の無い `T` の `T?` が値型で「無し」を表せない（決定（[実装の 5 つ目の問い 2](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7886665752)）。Accordion の `Signal<TKey?> expanded` と同じ形）。開くボタンは Tab で止まらず、Alt+Down と F4 で一覧を全部開く（Select と同じキー）（決定（[PR #1212 の問い 6](https://github.com/YUKIKEDA/XylemUI/pull/1212#issuecomment-7622008046)））
+  - 開くボタンとキー（決定（[実装の 5 つ目の問い 3](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7886665752)））: キーの行は、`DropDownButton` がオンの時だけ欄に足す部品の文脈 `EditableComboBox` の `alt-down`・`alt-up`・`f4` → `select::Toggle` で、閉じていれば一覧を全部開き、開いていれば閉じる。WinUI の `ComboBox` も、開いている時は Alt と矢印か F4 で閉じ、閉じている時は開く（`ComboBox_Partial.cpp` 2900〜2906・3098〜3103 行目）。全部を開いた一覧は、利用者の次の編集まで `Filter` を使わない（Flutter の `dropdown_menu.dart` 1098〜1112 行目）。開くボタンは役 Button で、名前は Fluent v9 と同じ「Open」/「開く」（新しい鍵 `openButtonLabel`。英語と日本語だけ。Fluent の `useComboboxExpandIconSlot.tsx` 56〜68 行目。Flutter の `DropdownMenu` のボタンは名前を持たない）。押すとフォーカスを欄へ移してから開く（Fluent の `useCombobox.tsx` 145〜186 行目）。一覧を置く相手の行（ボタンを含む）の押下は、種類 2 の「欄の押下」と同じく中として扱う（§7.3）ので、開いている時の押下は一覧を閉じるだけになる。打った文字に合う候補が無く、一覧が開いたまま隠れている時（行 PP1 の「0 件の時」）は、閉じているものとして扱い、最初の押下と Alt+Down で全部の候補を見せる（#1490 のレビューの B1）
+  - 選んでも送らない（問い 31）。閉じている時の Esc は外へ通す（問い 6）
+- **打てる ComboBox の値（問い 33 で決定、[2 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476597521)）:** 値は、文字の `Signal<string>` と、選んだ項目の `Signal<T?>`（`AutoComplete` の多重定義の引数 `selected`。値型用と参照型用の 2 つ。上の「打てる ComboBox」）の 2 つである。文字が変わるたびに、`TextOf(項目)` が文字と Ordinal で一致する最初の項目を書き、無ければ `null` を書く。比べ方を Ordinal にするのは、`InvariantGlobalization` で動かすことと、行 LC2 の「並べ替えは Ordinal」に合わせるためである。Avalonia の `ComboBox` は、`IsEditable` の時に合う項目を `SelectedItem` に書き（`ComboBox.cs` 683〜712 行目）、比べ方は `CurrentCultureIgnoreCase` である。WinUI は `TextSubmitted` を出す（`ComboBox_Partial.cpp` 2529・4313 行目）。Flutter の `DropdownMenu` は、文字の controller と `onSelected(T?)` を別に持つ（`dropdown_menu.dart` 429・458 行目）
 
 **NumberBox（実装の 3 つ目）**
 
@@ -3659,7 +3668,10 @@ public enum NumberBoxButton : byte { Increase, Decrease }
   2. 編集の通り道: formatter と組み込みの 4 つ、formatter の順、飾りの口、`TextEditing` の不可分の範囲と 1 つの編集の順、範囲の取り消しとやり直し・アプリが文字を書いた時・コピーと貼り付け、`MinLines`・`MaxLines`、`Leading`・`Trailing`（問い 1・2・7・34・45〜47・53・71〜73）。問い 71〜73 は、範囲の API を公開するこの PR に入れる（決定（[実装の 2 つ目の問い 1](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7646393623)）。範囲の API だけを先に出すと、取り消しで範囲が戻らない半分の機能になる）
   3. パスワードの欄と NumberBox（12 巡目、問い 13〜20・35〜40）。通貨の `TryParse`（問い 16）もここで足す。行 B1 の RepeatButton の後
   4. MaskedTextBox と OTP の欄（問い 41・42・51〜58・75〜77）
-  5. 検索の欄・AutoComplete と打てる ComboBox・`@` の欄・トークンの欄（問い 3〜6・31〜33・43・44・48〜50・68〜70）。行 PP1 の実装の 2 つ目の後
+  5. 検索の欄・AutoComplete と打てる ComboBox・`@` の欄・トークンの欄（問い 3〜6・31〜33・43・44・48〜50・68〜70）。行 PP1 の実装の 2 つ目の後。次の 3 つの PR に分ける（決定（[実装の 5 つ目の問い 4](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7886665752)）。1 つの PR では大きすぎる）
+     - 5a. 検索の欄と、`Trailing` のある欄への候補の一覧・一覧を付けた欄の役・選んだ時の送信（問い 4〜6・31・32。PR #1482）
+     - 5b. AutoComplete と打てる ComboBox（問い 3・33。PR #1482 のレビューの任意の指摘 O1〜O3 もここで直す）
+     - 5c. `@` の欄とトークンの欄（問い 43・44・48〜50・68〜70）
   6. 情報ボタン付きのラベルとその場で編集できるラベル（問い 21・22）。行 B7 の実装の 2 つ目の後
   7. Theme.Fluent（問い 60〜67・74・78〜80。行 B1 の実装の 5 つ目の後）。1〜3 の部品（TextField・パスワードの欄・NumberBox・`Field`）の見た目と golden を、先に 1 つの PR（枝 `feat/1151-fluent-inputs`）で入れる。4〜6 の部品の見た目と golden は、それぞれの部品の PR に Primitives と一緒に入れる（PR #1488 の問い 1 で、2026-12-20 にオーナーが推奨のとおりに決定。[PR #1488 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1488#issuecomment-7887651575)。4〜6 はまだマージされておらず、見た目の無い部品の PR を後で見た目だけ足す PR と分けると、部品ごとに 2 度 golden を撮ることになる）
 

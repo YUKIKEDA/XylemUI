@@ -233,6 +233,12 @@ public static class PrimitiveKeyBindings
     public const string SearchFieldContext = "SearchField";
 
     /// <summary>
+    /// The name an auto-complete field with its open button adds to its field's <see cref="TextFieldContext"/>, whose keys open and
+    /// close its list (design §13.1, "文字の入力の組", "打てる ComboBox").
+    /// </summary>
+    public const string EditableComboBoxContext = "EditableComboBox";
+
+    /// <summary>
     /// The context of a navigation view's list of items: the main list, the list at the pane's foot, and the list of a flyout of
     /// children (design §13.1, "The navigation group", "Keys").
     /// </summary>
@@ -259,6 +265,9 @@ public static class PrimitiveKeyBindings
         AddTextField(keymap);
         AddNumberBox(keymap);
         _ = keymap.Bind("alt-f8", new PasswordFieldActions.ToggleReveal(), PasswordFieldContext);
+        _ = keymap.Bind("alt-up", new SelectActions.Toggle(), EditableComboBoxContext);
+        _ = keymap.Bind("alt-down", new SelectActions.Toggle(), EditableComboBoxContext);
+        _ = keymap.Bind("f4", new SelectActions.Toggle(), EditableComboBoxContext);
         _ = keymap.Bind("ctrl-a", new TextActions.SelectAll(), SelectionAreaContext);
         _ = keymap.Bind("ctrl-insert", new TextActions.Copy(), SelectionAreaContext);
         _ = keymap.Bind("ctrl-c", new TextActions.Copy(), SelectionAreaContext);

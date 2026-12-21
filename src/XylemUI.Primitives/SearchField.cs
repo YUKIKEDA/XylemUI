@@ -37,6 +37,9 @@ public static partial class Primitive
         private static readonly TextActions.Submit Submit = new();
 
         private readonly Signal<bool> _focused = Signal.Create(false);
+
+        // The app's, or the field's own: the text being composed hides the button and lets Esc go to the input method's window.
+        private readonly TextEditing _editing = options.Editing ?? new TextEditing();
         private IReadOnlySignal<PrimitiveStrings> _strings = null!;
         private UiTree _tree = null!;
         private NodeHandle _field;
@@ -48,7 +51,8 @@ public static partial class Primitive
             {
                 Placeholder = options.Placeholder,
                 OnSubmit = options.OnSubmit,
-                Editing = options.Editing,
+                ReadOnly = options.ReadOnly,
+                Editing = _editing,
                 KeyContext = PrimitiveKeyBindings.SearchFieldContext,
                 FieldMade = Made,
                 Trailing = Button,
@@ -69,7 +73,9 @@ public static partial class Primitive
                 .On(FocusEventKind.FocusOut, EventPhase.Bubble, FocusOut)
                 .OnAction<SearchFieldActions.Clear>(ClearKey);
 
-            // A candidate chosen from a list attached to the field sends the text it left (design §13.1, "候補を選んだ時").
+            // A candidate chosen from a list attached to the field sends the text it left (design §13.1, "候補を選んだ時"). The hook is
+            // set while the field is made, on the app's TextEditing only: a list can be attached with no other, and a field with no
+            // submit has nothing to send.
             if (options.Editing is { } editing && options.OnSubmit is not null)
             {
                 Action chosen = Send;
@@ -96,7 +102,7 @@ public static partial class Primitive
             NodeHandle shown = look.Node;
             _ = Effect.Create(() =>
             {
-                bool shows = _focused.Get() && text.Get().Length > 0;
+                bool shows = _focused.Get() && text.Get().Length > 0 && !options.ReadOnly && _editing.Value.Get().Composition is null;
                 LayoutStyle style = tree.Nodes.GetRef(shown).Layout.Style;
                 if (style.Hidden == shows)
                 {
@@ -114,10 +120,11 @@ public static partial class Primitive
             _ = field.Dispatch(DeleteBackward);
         }
 
-        // Esc empties the text; with no text, the key goes on (design §13.1, "Esc").
+        // Esc empties the text; with no text, in a read-only field, or while text is being composed, the key goes on (design §13.1,
+        // "Esc").
         private void ClearKey(in ActionEvent<SearchFieldActions.Clear> e)
         {
-            if (text.Peek().Length == 0)
+            if (text.Peek().Length == 0 || options.ReadOnly || _editing.Current.Composition is not null)
             {
                 e.Propagate();
                 return;
