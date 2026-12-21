@@ -210,6 +210,76 @@ public sealed class TextEditorTests
     }
 
     /// <summary>
+    /// A formatter that asks to forget the undo forgets the edit it formats with the edits before it, also when it turns the edit
+    /// back to the text it started from; the next edit is recorded again. Asked outside a formatter, the undo and the redo are
+    /// forgotten at once. A formatter that throws after asking leaves the undo as it was (design §13.1, "区切りの字").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An empty editor whose formatter asks to forget the undo when the edit holds "," and then empties the text, and throws on
+    ///   "!" after asking.
+    ///
+    /// Steps:
+    /// - Type "ab" 100 ms apart, then "," 1 s later; read whether there is an undo. Type "c"; undo; read the text and the undo. Type
+    ///   "," into the empty text; read the undo and the redo. Type "d" and "e" 1 s apart, undo once; ask to forget outside a formatter; read the
+    ///   undo and the redo. Type "f", then "!"; read the text and undo once.
+    ///
+    /// Expected:
+    /// - No undo after ","; "" and no undo after the undo of "c"; no undo and no redo (of "c") after the refused ","; no undo and
+    ///   no redo after the forget; "df" after the throw, and "d" after the undo.
+    /// </remarks>
+    [Fact]
+    public void ForgetUndo_FromAFormatter_ForgetsTheEditItFormats()
+    {
+        var editor = new TextEditor(multiline: false);
+        editor.Formatters =
+        [
+            (in TextEdit before, in TextEdit after) =>
+            {
+                if (after.Text.Contains(',', StringComparison.Ordinal))
+                {
+                    editor.ForgetUndo();
+                    return new TextEdit(string.Empty, TextSelection.Collapsed(0));
+                }
+
+                if (after.Text.Contains('!', StringComparison.Ordinal))
+                {
+                    editor.ForgetUndo();
+                    throw new InvalidOperationException("refused");
+                }
+
+                return after;
+            },
+        ];
+        editor.Reset(string.Empty);
+        _ = editor.Type("a", Start);
+        _ = editor.Type("b", Start + TimeSpan.FromMilliseconds(100));
+        _ = editor.Type(",", Start + TimeSpan.FromSeconds(1));
+        bool undoAfterSeparator = editor.CanUndo;
+        _ = editor.Type("c", Start + TimeSpan.FromSeconds(2));
+        _ = editor.Undo();
+        (string, bool) afterUndo = (editor.Text, editor.CanUndo);
+        _ = editor.Type(",", Start + TimeSpan.FromSeconds(3));
+        (bool, bool) afterRefused = (editor.CanUndo, editor.CanRedo);
+        _ = editor.Type("d", Start + TimeSpan.FromSeconds(4));
+        _ = editor.Type("e", Start + TimeSpan.FromSeconds(5));
+        _ = editor.Undo();
+        editor.ForgetUndo();
+        (bool, bool) afterForget = (editor.CanUndo, editor.CanRedo);
+        _ = editor.Type("f", Start + TimeSpan.FromSeconds(6));
+        _ = Assert.Throws<InvalidOperationException>(() => editor.Type("!", Start + TimeSpan.FromSeconds(7)));
+        string afterThrow = editor.Text;
+        _ = editor.Undo();
+
+        Assert.False(undoAfterSeparator);
+        Assert.Equal((string.Empty, false), afterUndo);
+        Assert.Equal((false, false), afterRefused);
+        Assert.Equal((false, false), afterForget);
+        Assert.Equal("df", afterThrow);
+        Assert.Equal("d", editor.Text);
+    }
+
+    /// <summary>
     /// A double click's word is the word boundaries around the position.
     /// </summary>
     /// <remarks>

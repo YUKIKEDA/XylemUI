@@ -205,6 +205,7 @@ public static partial class Primitive
                 _editor.Ranges = editing.Ranges;
                 _editor.RangesChanged = editing.RangesChanged;
                 editing.Inserter = InsertAtomic;
+                editing.ForgetUndo = _editor.ForgetUndo;
             }
 
             // A field of many lines is as high as its lines between its fewest and its most (design §13.1, "内容で伸びる複数行の欄"):

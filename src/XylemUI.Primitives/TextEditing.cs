@@ -89,6 +89,12 @@ public sealed class TextEditing
     internal Action? Moved { get; set; }
 
     /// <summary>
+    /// Gets or sets what forgets the field's edits to undo and to redo; called from a formatter, the edit it formats is forgotten too
+    /// (design §13.1, "区切りの字").
+    /// </summary>
+    internal Action? ForgetUndo { get; set; }
+
+    /// <summary>
     /// Gets the ranges the field changes.
     /// </summary>
     internal List<AtomicRange> Ranges => _ranges;

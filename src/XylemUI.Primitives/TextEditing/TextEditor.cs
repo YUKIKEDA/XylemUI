@@ -20,6 +20,10 @@ internal sealed class TextEditor(bool multiline)
 
     // Whether the next edit may join the last group: an edit of typing or deletion, with no move or other edit between.
     private bool _groupOpen;
+
+    // Whether the formatters are running, and whether one of them asked to forget the undo when the edit ends.
+    private bool _formatting;
+    private bool _forget;
     private TimeSpan _lastEdit;
     private int? _maxLength;
     private TextFormatter? _limit;
@@ -395,6 +399,23 @@ internal sealed class TextEditor(bool multiline)
     }
 
     /// <summary>
+    /// Forgets the edits to undo and to redo. Asked by a formatter, it forgets them when the edit it formats has been recorded, so
+    /// that the edit is forgotten too: a token field's separator that made a chip (design §13.1, "区切りの字").
+    /// </summary>
+    public void ForgetUndo()
+    {
+        if (_formatting)
+        {
+            _forget = true;
+            return;
+        }
+
+        _undo.Clear();
+        _redo.Clear();
+        _groupOpen = false;
+    }
+
+    /// <summary>
     /// Undoes the last group of edits, its atomic ranges with it (design §13.1, "取り消しとやり直し").
     /// </summary>
     /// <returns>Whether there was one.</returns>
@@ -534,7 +555,22 @@ internal sealed class TextEditor(bool multiline)
     private bool Apply(TextEdit raw, int start, int end, TimeSpan now, bool joins, bool format, AtomicRange[]? added, string? text = null)
     {
         var before = new TextEdit(Text, Selection);
+        _forget = false;
         TextEdit after = format ? Format(in before, raw) : raw;
+        bool changed = Record(raw, after, start, end, now, joins, added, text);
+        if (_forget)
+        {
+            _forget = false;
+            ForgetUndo();
+        }
+
+        return changed;
+    }
+
+    // Writes an edit the formatters made and records it for undo; an edit they refused moves at most the selection.
+    private bool Record(TextEdit raw, TextEdit after, int start, int end, TimeSpan now, bool joins, AtomicRange[]? added, string? text)
+    {
+        TextSelection selectionBefore = Selection;
         Reshaped = (!ReferenceEquals(after.Text, raw.Text) && after.Text != raw.Text) || after.Selection != raw.Selection;
 
         // The ranges pasted or inserted come only with the text that carried them, as it was; their part is the edit's own, even
@@ -573,7 +609,7 @@ internal sealed class TextEditor(bool multiline)
             RangesChanged?.Invoke();
         }
 
-        var edit = new Edit(part.Start, new UndoText(removed, dropped), new UndoText(inserted, added), before.Selection, Selection);
+        var edit = new Edit(part.Start, new UndoText(removed, dropped), new UndoText(inserted, added), selectionBefore, Selection);
         if (joins && _groupOpen && _undo.Count > 0 && now - _lastEdit < GroupInterval)
         {
             _undo[^1].Edits.Add(edit);
@@ -595,9 +631,17 @@ internal sealed class TextEditor(bool multiline)
     {
         if (Formatters is { } formatters)
         {
-            for (int i = 0; i < formatters.Count; i++)
+            _formatting = true;
+            try
             {
-                after = Checked(formatters[i](in before, in after));
+                for (int i = 0; i < formatters.Count; i++)
+                {
+                    after = Checked(formatters[i](in before, in after));
+                }
+            }
+            finally
+            {
+                _formatting = false;
             }
         }
 

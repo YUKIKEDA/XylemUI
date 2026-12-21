@@ -17,10 +17,11 @@ public static partial class Primitive
     /// wide, or a line of its own below them. Enter while the list shows candidates makes a chip of the selected one, empties the
     /// text, and closes the list; Enter while it does not makes a chip with <see cref="TokenFieldOptions{T}.FromText"/>, and with no
     /// value made goes on to the field's submit. <see cref="TokenFieldOptions{T}.Separators"/> split the text typed or pasted into
-    /// chips the same way. A value already in the list is not added again. Backspace or Left at the start of the text, with no
-    /// selection, moves the focus to the last chip; on a chip, the arrows move among the chips, stopping at the first, Right from the
-    /// last goes back to the text, and Backspace or Delete removes the chip, the focus going to the next chip, the previous chip, or
-    /// the text, the first there is. The chips are one tab stop. A press on a chip's remove button removes it; the button takes no
+    /// chips the same way. An edit that makes a chip, by Enter, a candidate, or a separator, forgets the undo. A value already in the
+    /// list is not added again. Backspace or Left at the start of the text, with no selection, moves the focus to the last chip; on a
+    /// chip, the arrows move among the chips, stopping at the first, Right from the last goes back to the text, and Backspace or
+    /// Delete removes the chip, the focus going to the next chip, the previous chip, or the text, the first there is. The chips are
+    /// one tab stop. A press on a chip's remove button removes it; the button takes no
     /// focus. To assistive technology the field is a combo box the user types in, and the chips a list box of selected items named
     /// by <see cref="TokenFieldOptions{T}.NameOf"/>; the remove buttons are left out. It has no look of its own.
     /// </summary>
@@ -419,7 +420,7 @@ public static partial class Primitive
 
         // The separators split the text typed, pasted, or composed into parts: each part FromText makes a value of becomes a chip and
         // leaves the text with its separator; a part it does not stays, and so does the text after the last separator (design §13.1,
-        // "区切りの字"). An edit with no separator is kept as it is.
+        // "区切りの字"). An edit with no separator is kept as it is; one that made a value forgets the undo.
         private TextEdit Split(in TextEdit before, in TextEdit after)
         {
             string text = after.Text;
@@ -432,6 +433,7 @@ public static partial class Primitive
             int caret = after.Selection.Caret;
             int keptCaret = -1;
             int start = 0;
+            bool made = false;
             while (true)
             {
                 int at = text.AsSpan(start).IndexOfAny(_separators!);
@@ -445,6 +447,7 @@ public static partial class Primitive
                 if (part.Length > 0 && options.FromText!(part, out T value))
                 {
                     Add(value);
+                    made = true;
                 }
                 else if (part.Length > 0)
                 {
@@ -457,6 +460,13 @@ public static partial class Primitive
                 }
 
                 start = end + 1;
+            }
+
+            // An edit that made a value forgets the undo, itself included, as Enter and a chosen candidate do: an undo would bring the
+            // text of a chip back beside the chip (design §13.1, "区切りの字").
+            if (made)
+            {
+                _editing.ForgetUndo?.Invoke();
             }
 
             int tail = kept.Length;
