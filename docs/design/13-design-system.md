@@ -1635,7 +1635,7 @@ public sealed record PropertyGridOptions
     public bool Search { get; init; } = true;   // 検索の欄（2 巡目の 13）
 }
 
-// 設定の行（Theme.Fluent だけ。実装の 11 番目、作者の提案で、オーナー未確認）
+// 設定の行（Theme.Fluent だけ。実装の 11 番目。名前は PR #1496 の問い 9 でオーナーが決定）
 public static Element Fluent.SettingsCard(Element header, Func<Element>? content = null, SettingsCardOptions? options = null);
 public static Element Fluent.SettingsExpander(Signal<bool> isExpanded, Element header, Func<IReadOnlyList<Element>> items,
     Func<Element>? content = null, SettingsCardOptions? options = null);   // OnClick を持つ options は ArgumentException
@@ -1735,17 +1735,17 @@ public sealed record CheckRowOptions
   - **実装の 9 つ目で書いた形（提案。オーナーの決定ではない）:** (1) 列は `SelectionMode.Single` の一覧で、選んだ行が道筋の節である。(2) 列の同一性は（深さ、親のキー）で、道筋が変わっても同じ親の列は作り直さない。プレビューの列は（深さ、節のキー）である。(3) 子の並びは、節が道筋にある間 `children` から受けたものを読み続ける。(4) 新しい列が箱の外に出たら、箱を横にスクロールして最後の列を見せる。(5) 支援技術の Expand はその節を選び、Collapse はその節から先の道筋を切る
 - **グループの見出し（2 巡目の 9 で決定）:** ListBox と GridView は、項目からグループのキーを返す関数と、見出しを描く関数を受ける。見出しは平らにした並びの中の、フォーカスを取らず選べない行で、キーの移動と選択と「全部選ぶ」は見出しを飛ばす。見出しはスクロールしても上に残ることを既定にし、`StickyGroupHeaders` で切れる（Core の上に残す口）。a11y では、グループを名前付きの Group にして中の項目を入れ子にし、項目の位置と数はグループの中で数える。位置は項目の節に、グループの件数は Group の節に書く（§4.4.1「数は入れ物に」。UIA は項目の数を、数を持つ最も近い祖先から読む）。位置と数は `AccessiblePlace`・`AccessibleCount` で渡し、一覧は位置の記録を作らない。そのため、どのグループの大きさでもキーの 1 歩は割り当てない（行 B13、Issue #1229）。WinUI の ListView は上に残すのが既定で（`AreStickyGroupHeadersEnabled`、`dxaml/xcp/components/DependencyObject/DependencyProperty.cpp` 368〜372 行目）、グループは UIA の Group になる（`GroupItemAutomationPeer_Partial.cpp` 182・188〜190 行目）。表の行のグループは行 DG1 である
 - **PropertyGrid（10 巡目、2 巡目の 13 で決定）:** アプリが渡す記述の一覧（名前、分類、説明、`Func<Element>` の編集の部品）で作り、リフレクションは使わない。分類ごとに見出しを出し（上のグループの見出しと同じ部品）、分類と項目の順はアプリが渡す順にする。上に検索の欄を置き、打った語を名前・説明・分類の語の前方一致で比べ（打って探すと同じ比べ方）、合わない項目と空になった分類を隠す。記述に `Reset` があれば、項目に「既定に戻す」ボタンを出す。zed の設定の画面と同じ 3 つの機能である（`settings_ui/src/settings_ui.rs` 1088・1202〜1203・2443〜2452・1440〜1448 行目）。名前の順への並べ替えと入れ子の項目は持たない
-  - 実装の 11 番目（PR は下の「実装の PR の分け方」の 11）で、下の 8 項を作者の提案で入れた。どれも作者の提案で、オーナー未確認である
+  - 実装の 11 番目（PR #1496）で、下の 8 項を作者の提案で入れ、2026-12-21 にオーナーが PR の問い 1〜8 で推奨のとおりに決定した（[PR #1496 のコメント 7897228475](https://github.com/YUKIKEDA/XylemUI/pull/1496#issuecomment-7897228475)）。「既定に戻す」ボタンを作る条件は問い 13 で決めた（6 の後ろ）
     1. フォーカスの形: 行はフォーカスを取らず、一覧は Tab の止まりを持たない。Tab は、編集の部品と「既定に戻す」ボタンを項目の順にたどり、作られていない行は Core が作る（§3.4.2）。一覧は矢印・Home・End・Space を受けず、祖先へ渡す。zed の設定の画面（`settings_ui.rs` 4033〜4118 行目。Tab で次の項目を作ってフォーカスを置く）と、Toolkit の SettingsCard（`SettingsCard.xaml` 129 行目の `IsTabStop` False）と同じである。行がフォーカスを取り矢印で動く WinForms の PropertyGrid の形は採らない。そのため、上の「測ること」の 1（矢印）は PropertyGrid には当たらず、4（上に残る見出し）だけが同じ経路である
     2. a11y の役: 一覧は List、分類は見出しで名前を付けた Group、項目は ListItem で、位置と数は分類の中で数える（上のグループの一覧と同じ）。編集の部品は名前が名前（labelled-by）、説明が説明（described-by）である。検索の欄は SearchBox で、名前は `searchFieldLabel` である
     3. 検索の比べ方: 打った文字列を空白で語に分け、どの語も、名前・説明・分類のどれかの語の先頭に合う項目を出す（Ordinal で大文字小文字を無視）。項目の語は、文字・数字・結合記号の続きである。zed の `settings_ui.rs` 2340〜2349 行目（全部の語が合う）と 2400〜2410 行目（`split_into_words`、英数字でない文字で分ける）の形である。空白で語を分けない日本語の文は 1 つの長い語になり、文の途中の語には合わない（「大きさ」は「フォントの大きさ」に合わない）。ロケールに合わせた比べ方は行 CL1 である
     4. 検索の欄は名前だけを持ち、Placeholder を出さない（名前と Placeholder が同じ文で、読み上げが 2 度になるため）。Flutter の `SearchDelegate` は同じ文を `hintText` に出す（`material/search.dart` 649 行目）
     5. 合う項目が無い間だけ、一覧の上に `noResultsFound` の文を出す。文は Polite の live の領域で、出た時に読み上げる。Flutter は同じ鍵を、Autocomplete の候補が無くなった時の読み上げに使う（`widgets_en.arb` 16 行目）。zed は「No Results」を出すが、読み上げの印は無い（`settings_ui.rs` 3568〜3578 行目）
-    6. 「既定に戻す」ボタンは名前の直後に置き（zed の `settings_ui.rs` 1430〜1448 行目）、Tab の順は編集の部品の前になる。名前と Tooltip は `resetToDefaultLabel` である。押して値が既定に戻りボタンが隠れる時、ボタンにあったフォーカスは同じ行の編集の部品へ移す。Primitives のボタンは見た目を持たず、印はテーマが付ける（実装の 13 番目）
+    6. 「既定に戻す」ボタンは名前の直後に置き（zed の `settings_ui.rs` 1430〜1448 行目）、Tab の順は編集の部品の前になる。名前と Tooltip は `resetToDefaultLabel` である。押して値が既定に戻りボタンが隠れる時、ボタンにあったフォーカスは同じ行の編集の部品へ移す。Primitives のボタンは見た目を持たず、印はテーマが付ける（実装の 13 番目。問い 12）。ボタンは項目が `Reset` を持つ間だけ作る（問い 13）。`Reset` を持たない項目の行にボタンのノードは無く、後から `Reset` を持った項目はその時に作り、`Reset` を失った項目はボタンを隠してフォーカスを編集の部品へ移してから捨てる。作って隠しておく形は、`Reset` を持たない項目の 1 行に 4,616 B 多かった（NativeAOT）（`docs/benchmarks/b4k-property-grid.md`）
     7. 編集の部品は、行を作る時の項目の `Editor` で 1 度だけ作る。同じキーの項目が変わると、名前・説明・ボタンは新しい項目に従い、編集の部品は作り直さない（入力の途中のフォーカスと状態を保つ）
     8. `ListSignal` を受ける overload を持つ（上の問い 12）。何も打っていない間の差し替えは、変わった行の数に比例する。検索で隠れた項目がある間は、項目の数に比例する。表示する項目は自分の `ListSignal` に持ち、検索の語が変わっても合う項目が同じなら何も書かない（割り当て 0）
 - **設定の行（10 巡目、2 巡目の 14 で決定）:** テーマだけに置く。題と説明を左、部品を右に置き、題が部品の名前になる（`Label` の相手）。行を名前付きの Group にしない（zed の `settings_ui.rs` 1408〜1428 行目）。行の幅がテーマの閾値（写す元の SettingsCard は 476 論理画素）より狭い時は、部品を題の下へ折り返す。押せる行（行そのものが Button で、名前は題、説明は説明。右に矢印の印）と、子の行を開く行（行 B3 の Expander の見出しに題と部品を置き、中に設定の行を並べる）もテーマに置く。Toolkit の SettingsCard（`SettingsCard/SettingsCard.xaml` 110〜111・313〜343 行目）と SettingsExpander（`SettingsExpander/SettingsExpander.xaml` 77〜113 行目）の形で、SettingsCard の Group の役は付けない
-  - 実装の 11 番目で、Theme.Fluent に `Fluent.SettingsCard` と `Fluent.SettingsExpander` を入れた。形は下の API のとおりで、名前は Toolkit の 2 つの部品の名前である。次の 4 項は作者の提案で、オーナー未確認である
+  - 実装の 11 番目で、Theme.Fluent に `Fluent.SettingsCard` と `Fluent.SettingsExpander` を入れた。形は下の API のとおりで、名前は Toolkit の 2 つの部品の名前である（PR #1496 の問い 9 でオーナーが決定、[PR #1496 のコメント 7897228475](https://github.com/YUKIKEDA/XylemUI/pull/1496#issuecomment-7897228475)）。次の 4 項のうち、1 は問い 11、3 は問い 10 でオーナーが推奨のとおりに決めた。2 と 4 は作者の提案で、オーナー未確認である
     1. 押せる行は `SettingsCardOptions.OnClick` を持つ行で、行そのものが Button（名前は題、説明は説明）になり、右に `ChevronRight12Regular` を 13 で出す（`SettingsCard.cs` 73 行目の E974、`SettingsCard.xaml` 107〜108 行目）。中の部品は自分の押下とキーを受ける。子の行を開く行の見出しも同じで、見出しの部品を押しても子の行は開かない
     2. 大きさは SettingsCard と SettingsExpander の値を写す（`SettingsCard.xaml` 98〜110 行目と 124・411 行目: 余白 16、高さ 68 以上、幅 148 以上、枠 1、角 4、説明は Caption1、題の後ろ 24、折り返した部品は 8 下、閾値 476。`SettingsExpander.xaml` 15〜19・30 行目: 子の行は上だけの枠、余白 58・8・44・8（押せる子の行は右 16）、高さ 52 以上、子の行の箱は余白なしで高さ 16 以上）。見出しは行 B3 の Expander の見出しの形（左の余白 16、矢印のボタン 32）に、SettingsCard の右の余白 4 と上下の余白 16 を足す
     3. 色は SettingsCard の WinUI の資源を、行 B3 の Expander と同じ対応で Fluent 2 のトークンへ写す: 地は `colorNeutralCardBackground`、ポインタの下は `colorNeutralCardBackgroundHover`（`ControlFillColorSecondary`）、押した時は `colorNeutralCardBackgroundPressed`（`ControlFillColorTertiary`）、枠は `colorNeutralStroke2`、題は `colorNeutralForeground1`（押した時は `colorNeutralForeground2`）、説明は `colorNeutralForeground2`（`TextFillColorSecondary`）。ハイコントラストは ButtonFace・ButtonText・Highlight・HighlightText（`SettingsCard.xaml` 68〜96 行目）を、Expander と同じトークンから読む。上の「テーマ」の値の表と golden は実装の 13 番目で書き、その時に見直す
@@ -1763,9 +1763,9 @@ public sealed record CheckRowOptions
   | 列のあるツリー | TreeGrid・Row・Cell・ColumnHeader（1 巡目の 14） | 行に Level と Expanded |
   | FlipView | ListBox と ListBoxItem（2 巡目の 12） | 今のページが選ばれた項目。前と次のボタンは見せる時だけ Button |
   | チェックや切り替えの付いた行 | CheckBox か Switch（10 巡目） | Toggled |
-  | PropertyGrid | List・Group・ListItem（実装の 11 番目、作者の提案で、オーナー未確認） | 分類は見出しで名前を付けた Group、項目の位置と数は分類の中で数える。編集の部品の名前は項目の名前、説明は項目の説明。検索の欄は SearchBox |
+  | PropertyGrid | List・Group・ListItem（実装の 11 番目。PR #1496 の問い 2 でオーナーが決定） | 分類は見出しで名前を付けた Group、項目の位置と数は分類の中で数える。編集の部品の名前は項目の名前、説明は項目の説明。検索の欄は SearchBox |
   | 押せる設定の行 | Button（2 巡目の 14） | 名前は題、説明は説明 |
-  | 子の行を開く設定の行 | 行 B3 の Expander（実装の 11 番目、作者の提案で、オーナー未確認） | 見出しのボタンの名前は題、説明は説明。見出しの部品の名前も題 |
+  | 子の行を開く設定の行 | 行 B3 の Expander（実装の 11 番目。PR #1496 の問い 11 でオーナーが決定） | 見出しのボタンの名前は題、説明は説明。見出しの部品の名前も題 |
 
 - **キー（決定。置き場所は KM2 の規則。範囲を広げる版は明示した動作にし、動作の中で今の Shift を読まない（10 巡目））:**
 
@@ -1858,7 +1858,7 @@ public sealed record CheckRowOptions
     - **グループのある ListBox（問い 21 で決定）:** 見出し入りの行も 1 つの internal の B+ 木に持ち、その要約に項目の数（見出しを数えない）を足す。項目の番号と行の番号は、この要約から O(log n) で写す。行の木は項目のキーの表を持たない。項目のキーは、アプリの `ListSignal.IndexOf` で項目の番号にし、要約で行の番号へ写す。見出しのキー（グループのキーと何回目の続きか）だけを、グループの続きの数に比例する小さい表に持つ（キーの表が 2 つになるのを避ける。問い 10 と同じ理由）。項目の半開区間 [s, s + r) を k 個の項目で差し替えたら、行の半開区間「項目 s の行（その直前に見出しがあれば見出しから）から、前の項目 s + r の行の前まで」を、新しい項目の半開区間 [s, s + k) の行と、そのうち前の項目とグループのキーが違う項目の前に置く見出しで差し替える。項目 s + k（前の項目 s + r）の前の見出しも、新しい項目 s + k − 1 とのグループのキーで要るかを決め直す。見出しが要るかは隣の項目のグループのキーだけで決まる（問い 27 の「続きごとに別のグループ」）ので、費用は r + k に比例する。見出しの行のキーの「何回目の続きか」は、同じグループのキーの続きが前に増えたり減ったりした時だけ、後ろの同じキーの続きの見出しの数だけ作り直す。これは `ErrorReporting` に知らせる、離れて現れるグループのキーの場合だけに起きる。WinUI の `GroupedDataCollectionView` は、グループの中の変化を平らな番号に写す（`dxaml/xcp/dxaml/lib/GroupedDataCollectionView_Partial.cpp` 206〜251 行目）。グループの始めの番号は `GetBaseIndexOfGroup` が前のグループの大きさを足して求める（645〜679 行目）ので O(グループの数) で、見出しは項目の並びに入れず、グループの集まりに分けて持つ。要約で引くこの形は O(log n) である
     - **チェックの集合（問い 22 で決定）:** Space でのチェックの切り替え（`Tree.cs` の `ToggleCheck` が 841〜850 行目で呼ぶ `CopyOf`。チェックの集合を毎回まるごと写す）と、子が親のチェックを受け継ぐ時（`Flatten` の `_inherit`、314〜317 行目）も、チェックの集合を写す（チェックした節の数に比例）。この行で、開いた節の集合と同じ持続的な集合（HAMT）にする（問い 22 で決定）。名前のある別の行にする案は退けた
     - **まだ無い部品（問い 12）:** 表・列のあるツリー・列で階層を見せる一覧・FlipView・PropertyGrid・GridView は、それぞれの実装の PR で `ListSignal` を受ける overload を持つ。列のあるツリーと列で階層を見せる一覧の `roots` と `children` は、ツリーと同じく `ListSignal` の差し替えも受ける
-  - GridView は行 P02e2 の後の実装の 12 番目で、P02e2 の場面の上に測る。PropertyGrid と設定の行のスクロールは ListBox と同じ仮想化した並びで、1 と 4 が同じ経路を測る。検索の 1 打の時間は実装の 11 番目で測る（2 巡目の 16）。実装の 11 番目で、場面 `propertygrid` に検索の 1 打、スクロール、Tab を測った（`docs/benchmarks/b4k-property-grid.md`）。一致の変わらない 1 打に PropertyGrid が足す割り当ては 0 B で、一致の変わる 1 打は作り直す行の分（1 行 15,424 B）を割り当てる
+  - GridView は行 P02e2 の後の実装の 12 番目で、P02e2 の場面の上に測る。PropertyGrid と設定の行のスクロールは ListBox と同じ仮想化した並びで、1 と 4 が同じ経路を測る。検索の 1 打の時間は実装の 11 番目で測る（2 巡目の 16）。実装の 11 番目で、場面 `propertygrid` に検索の 1 打、スクロール、Tab を測った（`docs/benchmarks/b4k-property-grid.md`）。一致の変わらない 1 打に PropertyGrid が足す割り当ては 0 B で、一致の変わる 1 打は作り直す行の分（`Reset` を持たない項目の 1 行 10,808 B）と、差し入れる項目の分を割り当てる
 - **確かめ方:** 入力は §12.4 のキーとポインタの注入で入れる
   - Core の口のテストは、P02e の仮想化のテストと同じく `XylemUI.Desktop.Tests` のヘッドレスのテストに置く（`HeadlessApp` は `XylemUI.Testing` にあり、`XylemUI.Core.Tests` は参照しない。実装の 1 つ目で分かった）
   - `XylemUI.Core.Tests`（上のとおり、ヘッドレスのテストに置く）: `FocusIndex` が作った範囲の外の行をそのフレームで作ってフォーカスすること、`PositionOf`・`IndexAt` が作っていない行の見積もりを返すこと、上に残す行が作る範囲の外でも作られること、交差軸のスクロールで行が箱の内容の幅か求める幅の大きい方になること、横のスクロールのフレームで `layout` が走らないこと、列の仮想化で残る列のセルが作り直されないこと、スナップがページの境目に止まること、ホイールの斜めの量が内側と外側の箱へ軸ごとに届くこと、入れ子にした a11y の木の位置と数と深さ
