@@ -473,7 +473,7 @@ Materialization はノードを生成するのでアリーナ配列の再確保�
 **P02e で入れる形（P02e の Grill でオーナーが決定、Issue #606）:** Flutter 3.47.8・Avalonia 12.1.4・GPUI（zed v1.25.3）を読んで決めた。Flutter のパスは `packages/flutter/lib/src/` から、Avalonia は `src/Avalonia.Controls/` から、GPUI は `crates/` から書く。
 
 - **API と同一性:** `.VirtualFor(items, key, render, state, options)` は、`For`（§2.7）と同じく、項目の Signal とキーと `render` を受ける。行の同一性はキーで持つので、上に項目が足されても、行の状態とフォーカスが残る。比べた 3 つは、どれも番号で持つ。Flutter は `findChildIndexCallback` を渡さないと番号で行を合わせ、挿入で状態がずれる（`widgets/scroll_delegate.dart` 208〜211 行目）。Avalonia は移動を外して入れることとして扱い、入れ物を使い回す（`VirtualizingStackPanel.cs` 365〜380 行目、`Utils/RealizedStackElements.cs` 14〜17 行目）。GPUI の `ListState::splice` は番号の範囲を入れ替える（`gpui/src/elements/list.rs` 503〜549 行目）。キーは項目ごとに違う。`For` は同じキーを順に対応させるが、仮想化した並びはキーから番号を引く表を持つので、同じキーが 2 度来る項目の変化は `InvalidOperationException` として報告し、前の項目のままにする（#610 の実装）
-- **付ける箱:** スクロールする軸（`Overflow.Hidden` か `Scroll`）がちょうど 1 つで、子の無い箱に付ける。縦でも横でもよい。Flutter と Avalonia は同じコードで両方の軸を扱う（`rendering/sliver_multi_box_adaptor.dart` 701〜725 行目、`VirtualizingStackPanel.cs` 213〜215 行目）。GPUI の `list` は縦だけで、ホイールの量の縦だけを使う（`list.rs` 916〜918 行目）。格子の仮想化は入れない。要件（§13 の ListBox）が求めるのは一覧だけである
+- **付ける箱:** スクロールする軸（`Overflow.Hidden` か `Scroll`）がちょうど 1 つで、子の無い箱に付ける。縦でも横でもよい。Flutter と Avalonia は同じコードで両方の軸を扱う（`rendering/sliver_multi_box_adaptor.dart` 701〜725 行目、`VirtualizingStackPanel.cs` 213〜215 行目）。GPUI の `list` は縦だけで、ホイールの量の縦だけを使う（`list.rs` 916〜918 行目）。P02e では格子の仮想化を入れなかった。同じ大きさのタイルの格子は、行 P02e2 が `VirtualFor` の並べ方の 1 つとして足す（下の「タイルの格子」）
   - **行 B4 で広げること（行 B4 の Grill、Issue #1095。§13.1「一覧とデータの組」）:** 箱は、仮想化する軸のほかに交差軸もスクロールできる（1 巡目の 15）。交差軸は仮想化せず、行の交差軸の大きさは、箱の内容の幅か、行が求める幅の大きい方にする。表の行では、行の中のセルを見えている列と前後の `CacheExtent` の列だけ作る列の仮想化を足す（2 巡目の 7）。ほかに、作る範囲の外でも作って上に重ねる行（グループの見出しとツリーの祖先、2 巡目の 9・10）、ページの境目に止まるスナップ（1 巡目の 18、§3.4.1）、`VirtualListState` の 2 つの口（10 巡目、§3.4.2）を足す。両方の軸がスクロールする箱で仮想化する軸の決め方（`VirtualOptions.Axis`）、上に残す行の口（`VirtualOptions.StickyParent`）、スナップの口、`VirtualListState` の口の名前と形は、行 B4 の 3 巡目の 10・12・13・19 で決定（[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7457329843)）。列の仮想化の形は 3 巡目の 11 で決定（表が持つ列の範囲を各行のセルの入れ物が読む）。交差軸のスクロールと列の仮想化は、行 B4 の実装の 2 つ目（PR #1393）で入れた
     - **交差軸のスクロール（PR #1393）:** 両方の軸がスクロールする箱は、`VirtualOptions.Axis` が仮想化する軸を選ぶ。Axis が無いと `ArgumentException` で、箱がスクロールしない軸を選んでも同じである。Axis が null の時、片方の軸だけがスクロールする箱は今のままである。行の交差軸の大きさは、箱の内容の箱の大きさか、行を内容の大きさで測った値の大きい方である（測る値は layout のキャッシュが持つので、変わらない行は測り直さない）。箱の交差軸のスクロールの範囲は、layout した行（Active と Cached）のうち最も大きい行に、交差軸の padding を足した値である。範囲は作った行で変わるので、行の大きさが違う一覧では、縦にスクロールすると、行の出入りで横の範囲が動く。これは決めたとおりの振る舞いである。範囲を一覧の全部の行から出すには、作っていない行まで測ることになり、仮想化の意味が無くなる。横のスクロールは変換だけで、layout は走らない
     - **列の仮想化（PR #1393）:** `VirtualColumns` と `VirtualCells` で入れた。形は §13.1「一覧とデータの組」の「列の仮想化の Core の形」にある
@@ -567,6 +567,64 @@ public static Element For<T, TKey>(this Element container, ListSignal<T, TKey> i
   - Core（ヘッドレス、続き）: キーの表の区画が 100 万行でも 85,000 バイト未満であること。列挙子が版の変わった後の `MoveNext` で `InvalidOperationException` を投げること。読む側（位置から番号、番号から位置、`this[]`、`IndexOf`、列挙）が割り当てないこと
   - Primitives: ListBox とグループのある ListBox とツリーで、差し替えの後の選択・フォーカス・Tab の止まり・a11y の位置と数・上に残る祖先が、並び全体を渡し直した時と同じになること。ListBox の Alt と矢印の移動が、`ListSignal` の並びでは版の番号で並びの変化を見ること。ツリーの開いた節の集合とチェックの集合（HAMT）が、ランダムな足し引きで `HashSet<T>` と同じ中身を持ち、前の集合を変えないこと。ツリーが鎖の変えたキーだけを読んでも、全部と比べた時と同じ行になること
   - 費用（`XylemUI.E2E` の `tree` の場面）: 開け閉めの歩の入力の段の時間と、行を除いた割り当てを、11,000・100,000・1,000,000 行で測る（問い 8）。開け閉めする節の子の数は同じにし、費用が行の数で変わらないことを示す。1 万の子の節を開く歩は、変わった行の数に比例することを示す。PR #1273 の値を基準にする。`listbox` の場面（1 万件）のスクロールと矢印のフレームが、B+ 木にしても前と範囲が重なり、割り当てが 0 のままであること（Zero-Alloc のヘッドレスのテストでも確かめる）
+
+**タイルの格子（行 P02e2。Grill の 1 巡目と 2 巡目で、2026-12-21 にオーナーがすべて推奨のとおりに決定、Issue #1503）:** 問い P1〜P6 の答えは [Issue #1503 の本文](https://github.com/YUKIKEDA/XylemUI/issues/1503)、P7〜P11 の答えは [Issue #1503 のコメント 7900436409](https://github.com/YUKIKEDA/XylemUI/issues/1503#issuecomment-7900436409) にある。どの答えも、オーナーがセッションの中で尋ねられ、推奨の案を選んだものである。下では、決まった項に「P1 で決定」のように問いの番号を書く。型と欄の名前、既定、答えに無い細部はこの設計が選んだもので、「提案」と書き、設計の PR の問いにした。上流は、WinUI を microsoft-ui-xaml の `3f2cbed9`、Flutter を 3.47.8（`packages/flutter/lib/src/` から書く）、GTK を 4.18.6（`gtk/` から書く）、Avalonia を 12.1.4（`src/Avalonia.Controls/` から書く）で読んだ。
+
+同じ大きさのタイルを、見える分だけ作って並べる（写真の一覧、絵文字の選択）。行 B4 の GridView（§13.1「一覧とデータの組」、実装の 12 番目）と、行 B8 の絵文字の選択（§13.1、行 B8 の実装の 8 つ目）が、この上に作る。下では、タイルが並ぶ一筋を**段**と呼ぶ。縦にスクロールする格子では横の一段、横にスクロールする格子では縦の一列である。`VirtualFor` の「行」は、今までどおり項目 1 つの要素を指す。
+
+```csharp
+// XylemUI.Core に足す。置き場所は P1、列の数は P2、タイルの長さは P3、向きは P4、行を占める項目は P5、余りは P7、間隔は P8 で決定。
+// 型と欄の名前、既定、受けない組み合わせは提案
+public sealed record VirtualOptions
+{
+    // …今の欄…
+    public TileLayout? Tiles { get; init; }        // null（既定）なら今の一覧。値があれば、項目をタイルの格子に並べる
+}
+
+public sealed record TileLayout
+{
+    public int? Columns { get; init; }             // 段の中のタイルの数（1 以上）。MinTileExtent とどちらか 1 つ（P2）
+    public float? MinTileExtent { get; init; }     // タイルの交差軸の最小の長さ。段の中の数をここから数える（P2）
+    public int MaxColumns { get; init; } = int.MaxValue;   // MinTileExtent で数えた数の上限（P2）
+    public float? TileExtent { get; init; }        // タイルの主軸の長さ。AspectRatio とどちらか 1 つ（P3）
+    public float? AspectRatio { get; init; }       // 交差軸の長さ ÷ 主軸の長さ（P3）
+    public float MainSpacing { get; init; }        // 段と段の間（P8）
+    public float CrossSpacing { get; init; }       // 同じ段のタイルの間（P8）
+    public TileStretch Stretch { get; init; } = TileStretch.Fill;     // 交差軸の余り（P7）
+    public TileJustify Justify { get; init; } = TileJustify.Start;   // Stretch が None の時の段の揃え（P7）
+    public Func<int, bool>? FullLine { get; init; } // 段を 1 つ占める項目（P5）。フレームの道で呼ぶ
+}
+
+public enum TileStretch : byte { Fill, None }
+public enum TileJustify : byte { Start, Center, End, SpaceAround, SpaceBetween, SpaceEvenly }
+```
+
+- **置き場所（P1 で決定）:** 新しい要素は作らず、`VirtualFor` の並べ方の 1 つにする。項目ごとにキー、Scope、行を持つ。行を占める項目が無ければ、段の中の数を n として、項目 i を i / n 番目の段の i % n 番目に置く。ListBox の選択、`FocusIndex`、`PositionOf`、`ListSignal` の `Splice`、上に残る行（`StickyParent`）、囲んで選ぶ四角を重ねる子（§13.1「囲みの四角の見た目」）は、そのまま使える
+  - WinUI の ItemsRepeater は、同じ要素の Layout を替えて格子にする（`UniformGridLayout : VirtualizingLayout`、`controls/dev/Repeater/ItemsRepeater.idl` 434 行目）。GTK の GridView と ListView は、同じ `GtkListBase` の上にあり、フォーカスの動かし方だけを替える（`gtkgridview.c` 1091〜1092 行目）。Flutter の `RenderSliverGrid` は、`SliverList` と同じ `RenderSliverMultiBoxAdaptor` を継ぐ（`rendering/sliver_grid.dart` 561 行目）。Avalonia 12.1.4 には仮想化する格子が無い。仮想化するパネルは `VirtualizingStackPanel` と `VirtualizingCarouselPanel` だけで、`WrapPanel` は仮想化しない
+  - **受けない組み合わせ（提案）:** `Tiles` は `Loop`・`FixedExtent`・内部の `FillsViewport` と `ViewportRows` と一緒には受けず、`ArgumentException` を投げる。行の中の列の仮想化（`VirtualColumns`）も、タイルの格子の行には使えない。タイルの格子の箱に `.Gap()` を付けた時も投げる。間隔の元を `TileLayout` の 2 つの欄だけにするためである
+- **段の中の数（P2 で決定）:** `Columns` で固定するか、`MinTileExtent` から数える。数える時は、交差軸の内容の箱の長さを W、`CrossSpacing` を s、`MinTileExtent` を m として、n = floor((W + s) / (m + s)) とし、1 から `MaxColumns` の間に収める。WinUI の `UniformGridLayout` の MinItemWidth と MaximumRowsOrColumns（`controls/dev/Repeater/UniformGridLayout.cpp` 333〜352 行目）、GTK の min-columns と max-columns（`gtkgridview.c` 620〜638 行目）と同じ形である。`MaxColumns` の既定を上限なしにするのは WinUI の既定（-1、`ItemsRepeater.idl` 452〜453 行目）に合わせた提案で、GTK の既定は 7（`gtkgridview.c` 42 行目）である。Flutter の `SliverGridDelegateWithMaxCrossAxisExtent` は、最大の長さで割って切り上げる（`rendering/sliver_grid.dart` 504〜508 行目）。この形は採らなかった
+- **タイルの長さ（P3・P7 で決定）:** タイルは測らない。交差軸の長さ c は、`Stretch` が `Fill` なら c = (W − s(n − 1)) / n で（Flutter、`rendering/sliver_grid.dart` 509〜513 行目）、`None` なら `MinTileExtent` である。主軸の長さは `TileExtent` か、c ÷ `AspectRatio` である（Flutter の `mainAxisExtent` と `childAspectRatio`、同じファイルの 514 行目）。タイルの行は、この 2 つの長さに決めた制約で layout する。WinUI は最初の項目を測って全部の大きさにする（`controls/dev/Repeater/UniformGridLayoutState.cpp` 58〜61 行目）。この形は採らなかった。最初の項目がほかと違うと崩れ、測るためだけにタイルを作ることになる。`Columns` と `Stretch.None` を一緒に渡すと、交差軸の長さの元が無いので `ArgumentException` を投げる（提案）
+- **交差軸の余り（P7 で決定）:** 既定は、タイルを伸ばして段を埋める（Flutter と、WinUI の `ItemsStretch` の Fill）。`Stretch.None` では、タイルの大きさを保ち、段の中を `Justify` で揃える（WinUI の `ItemsJustification`、`ItemsRepeater.idl` 88〜105 行目）。WinUI の既定は Start と None である（同じファイルの 448〜451 行目）。最後の欠けた段は、ほかの段と同じ列の位置に置き、列をそろえる（提案）
+- **間隔（P8 で決定）:** 主軸と交差軸で別の値にする。`MainSpacing` は段と段の間、`CrossSpacing` は同じ段のタイルの間である（Flutter の `mainAxisSpacing` と `crossAxisSpacing`、WinUI の `MinRowSpacing` と `MinColumnSpacing`、`ItemsRepeater.idl` 444〜447 行目）。箱の padding は、今の一覧と同じく、並びの前後と交差軸の両側の余白である
+- **向き（P4 で決定）:** 縦と横の両方を持つ。主軸は、箱のスクロールする軸か `VirtualOptions.Axis` の軸である。横にスクロールする格子では、タイルは上から下へ並び、段は左から右へ進む。Flutter の `scrollDirection`、WinUI の `Orientation`（`ItemsRepeater.idl` 438〜439 行目）、GTK の orientation と同じである。右から左の書字で交差軸を逆にすること（Flutter の `reverseCrossAxis`、`rendering/sliver_grid.dart` 217 行目）は、ほかの部品と同じく行 P03b で入れる
+- **段を占める項目（P5 で決定）:** `FullLine(i)` が true の項目は、段を 1 つ占め、交差軸の長さいっぱいに置く。前の段は、欠けたままそこで終わり、次の項目は新しい段から始まる。グループの見出しに使う。段を占める項目の主軸の長さは、今の一覧の行と同じく測り、大きさのキャッシュに持つ（測る前は `EstimatedExtent` か、測った見出しの平均）。上に残す見出しは `StickyParent` で渡す。§13.1 は、GridView に上に残るグループの見出しを持たせると決めている（「グループの見出し」、2 巡目の 9）。WinUI の ItemsWrapGrid は、同じパネルの中にグループの見出しを置く（`dxaml/xcp/dxaml/lib/ItemsWrapGrid_Partial.cpp` 142〜145 行目の `GroupHeaderPlacement`）。キーで動く時は、見出しと項目の間を行き来する（`dxaml/xcp/components/moco/lib/WrappingLayoutStrategyImpl.cpp` 506〜540 行目）。GTK の GridView は見出し（section）を持たない（`prepare_section` は `gtklistview.c` 205・858 行目の ListView だけにある）。Flutter の `SliverGridRegularTileLayout` は、置く場所を番号だけから求める（`rendering/sliver_grid.dart` 246〜254 行目）。そのため、見出しは格子の外に、別の sliver として並べることになる
+- **段のキャッシュ（P10 で決定、作りは提案）:** 位置は段ごとに持つ。段を占める項目が無ければ、段 k の始めは padding + k × (タイルの主軸の長さ + `MainSpacing`) で、番号と位置の行き来は割り算でできる（今の `FixedExtent` と同じ）。段を占める項目があれば、並びを、段を占める項目で区間に分ける。k 個のタイルの区間は ceil(k / n) 段を取る。区間ごとに（項目の数、段の数、長さ）の要約を持ち、今の大きさのキャッシュと同じ B+ 木に置く。段を占める項目の数を g とすると、番号と位置の行き来は O(log g) である。段の中の数 n が変わると、区間の段の数と長さを作り直す。P10 の決定は O(段の数) だが、この作りでは区間の数に比例する。`ListSignal` の `Splice` は、差し替えた範囲の区間の要約だけを直す
+- **番号の API（P9 で決定）:** 公開の API は項目の単位のままである。`PositionOf(i)` は項目 i の段の始め、`IndexAt(position)` は位置の段の最初の項目を返す。`VisibleRange` は項目で数え、見えている最初の段の最初の項目から、最後の段の最後の項目までになる。`FocusIndex` と `ScrollToIndex` は項目に働き、`ScrollAlign` は項目の段を揃える。段と、段の中の位置という 2 次元の位置は、公開の API に出さない。GridView のキーと囲んで選ぶ四角（§13.1「GridView」）が要る、項目の段の中の位置、段の始めと終わりの番号、作っていない項目の矩形は、Core の internal の口（`IVirtualHost`）で Primitives に渡す（提案）
+- **作る範囲:** 見える範囲と、その前後の `CacheExtent` の中の段を作り、その段のタイルを全部作る。Cached の扱いと、範囲の外でも持つ行（フォーカス、キャプチャ、`KeepAlive`、内部の `KeptIndex`）は、今の一覧と同じである
+- **段の中の数が変わるリサイズ（P10 で決定）:** 作ったタイルは作り直さない。Scope も残し、置き直すだけにする。段のキャッシュは作り直す。基準は（見えている最初の項目のキー、その段の始めからのずれ）で持つ。段の中の数が変わった後も、基準の項目の段が画面の同じ位置に来るように置く（提案）。このフレームの時間を測る（下の「測ること」）
+- **a11y:** 行の節は、今の一覧と同じく並びの子にし、位置と数の口（`AccessiblePlace`・`AccessibleCount`・`AccessibleParent`）もそのまま使う。Core は、タイルの格子のために新しい役を持たない。GridView の役と位置は §13.1「GridView」にある
+- **キー:** Core は矢印を扱わない。Tab で作った行をたどる規則は、今の一覧と同じである。矢印の動きは GridView が持つ（§13.1「GridView」）
+- **割り当て:** 行を作らないフレーム（スクロール、範囲の中のホイール）は 0 B である（Issue #1503 の受け入れ条件）。段の中の数が変わるフレームは、段のキャッシュの配列を使い回し、配列が足りなくなって広げる時だけ割り当てる（提案）
+- **入れないもの（P6 で決定）:** 大きさの違うタイル（WinUI の `LinedFlowLayout`、`ItemsRepeater.idl` 557 行目、揃えと伸ばし方は 109〜125 行目）とメイソンリーは、名前のある別の行 P02e4 にする。この行は同じ大きさのタイルだけを扱う
+- **確かめ方:**
+  - Core（ヘッドレス）: `Columns` と `MinTileExtent` での段の中の数（floor と、1 と `MaxColumns` で抑えること）。`Fill` と `None` と `Justify` の 6 つの値で置く場所。`TileExtent` と `AspectRatio`。段を占める項目が段を切り、欠けた段が残ること。縦と横の格子。`PositionOf`・`IndexAt`・`VisibleRange`・`FocusIndex`・`ScrollToIndex` の項目の単位の意味。作る段の数が見える範囲と `CacheExtent` の分だけになること。リサイズで段の中の数が変わっても、作ったタイルのノードと Scope が残ること。`ListSignal` の差し替えの後の置く場所が、並び全体を渡し直した時と同じになること。受けない組み合わせの `ArgumentException`。行を作らないスクロールのフレームが割り当てないこと（Zero-Alloc のテスト）
+  - WARP: 縦と横の格子、`None` と `Center`、段を占める見出しの画素
+- **測ること（P11 で決定）:** `XylemUI.E2E` に場面 `tilegrid` を足す。1 万タイルで、`Columns` の形と `MinTileExtent` の形を測る
+  - スクロールのフレームの段ごとの時間と割り当て。行を作らないフレームは 0 B である
+  - 段の中の数が変わるリサイズのフレーム
+  - 遠くへの `ScrollToIndex`
+  - 段のキャッシュを 100 万タイルでも測る。段を占める項目がある時の、作り直しの時間とメモリと、番号と位置の行き来の時間である
+  - NativeAOT の Release で、`bench` の規則のとおり測る。窓を開くので、走らせる前にオーナーに時間帯を伝える。記録は `docs/benchmarks/p02e2-tile-grid.md` に書く（提案）
 
 ### 3.4.1 スクロール座標系
 

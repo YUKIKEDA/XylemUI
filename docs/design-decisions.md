@@ -1658,6 +1658,40 @@ Rejected（実装の PR #1312、[P1](https://github.com/YUKIKEDA/XylemUI/pull/13
 
 ---
 
+## タイルの格子と GridView（行 P02e2、行 B4 の実装の 12）
+
+Decision（行 P02e2 の Grill の 1 巡目と 2 巡目、Issue #1503。2026-12-21 にオーナーがすべて推奨のとおりに決定。答えは [Issue #1503 の本文](https://github.com/YUKIKEDA/XylemUI/issues/1503) と [コメント 7900436409](https://github.com/YUKIKEDA/XylemUI/issues/1503#issuecomment-7900436409)）:
+  同じ大きさのタイルの格子は、`VirtualFor` の並べ方の 1 つ（`VirtualOptions.Tiles`）にする。段の中の数は固定か、タイルの最小の長さから floor で数えて最大の数で抑える。タイルの長さはアプリが渡し（固定の長さか縦横の比）、測らない。縦と横の両方を持ち、段を占める項目（グループの見出し）を持つ。余りは既定で伸ばし、伸ばさずに揃える形も持つ。間隔は主軸と交差軸で別にする。番号の API は項目の単位のままにする。段の中の数が変わるリサイズは、作ったタイルを残して置き直す。設計は §3.4「タイルの格子」
+
+Decision（行 B4 の GridView の G1〜G9、Issue #1095。2026-12-21 にオーナーがすべて推奨のとおりに決定。答えは [コメント 7900344140](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7900344140) と [7900436737](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7900436737)）:
+  役は ListBox と ListBoxItem。段に沿った矢印は番号の ±1 で段の端を越え、段をまたぐ矢印は段の中の数だけ動き、欠けた最後の段では最後の項目へ動き、始めの位置を覚える。Home・End は最初と最後、PageUp・PageDown は見えている段の数だけ動く。文脈は `GridView` と `GridView horizontal` で、`list::SelectAbove`・`SelectBelow` を足す。グループの中で位置と数を数える。囲んで選ぶ時は、作っていないタイルも含めて四角と重なるタイルを選ぶ。並べ替えは実装の 12 番目に入れる。設計は §13.1「GridView」
+
+Reason:
+  WinUI の ItemsRepeater は Layout を替えて格子にし（`controls/dev/Repeater/ItemsRepeater.idl` 434 行目）、GTK の GridView は ListView と同じ `GtkListBase` の上にある（`gtk/gtkgridview.c` 1091〜1092 行目）。同じ並べ方の 1 つにすれば、ListBox の選択・フォーカス・`ListSignal`・上に残る行が、そのまま格子でも使える。GridView の役は、WinUI（`GridViewAutomationPeer_Partial.cpp` 66〜68 行目）、WinUI の ItemsView、Avalonia と同じ List で、同梱の AccessKit では Grid にすると Grid のパターンが無く選択も空になる
+
+Rejected（P02e2）:
+  - 格子を別の Core の要素にする（選択・`FocusIndex`・`ListSignal`・上に残る行の口が 2 つになる。P1 の (b)）
+  - Primitives が項目を段ごとに束ね、段を `VirtualFor` の 1 行にする（段のキーが段の中の数で変わるので、リサイズのたびに全部の段を作り直す。フォーカスと a11y と選択の番号が段の単位になる。P1 の (c)）
+  - Flutter の `SliverGridDelegateWithMaxCrossAxisExtent` の、最大の長さで割って切り上げる数え方（`rendering/sliver_grid.dart` 504〜508 行目。WinUI と GTK は最小の長さから切り捨てて、最大の数で抑える。P2 の (b)）
+  - タイルの大きさを最初の項目を測って決める（WinUI の `UniformGridLayoutState.cpp` 58〜61 行目。最初の項目がほかと違うと崩れ、測るためだけにタイルを作る。P3 の (b)）と、段ごとに一番高いタイルに合わせる（GTK。位置を割り算で求められない。P3 の (c)）
+  - 縦の格子だけにする（Flutter・WinUI・GTK は両方を持つ。P4 の (b)）
+  - グループごとに格子を作り、外の `VirtualFor` に入れ子にする（矢印・囲んで選ぶこと・「全部選ぶ」が入れ子の一覧をまたぐ。P5 の (b)）と、段を占める項目を持たない（§13.1 は GridView に上に残る見出しを持たせると決めている。P5 の (c)）
+  - 大きさの違うタイルとメイソンリーを、この行に入れるか、範囲の外にする（この行は同じ大きさのタイルの行として決まった。行 P02e4 に分けた。P6）
+  - 余りを伸ばすだけにする、または揃えるだけにする（P7。WinUI は両方を選べる、`ItemsRepeater.idl` 88〜105・448〜451 行目）
+  - 間隔を箱の `.Gap()` の 1 つの値にする（P8。Flutter と WinUI は主軸と交差軸で別に持つ）
+  - 段と段の中の位置という 2 次元の位置を公開の API に出す（P9）
+  - 段の中の数が変わったら、作ったタイルを作り直す（P10）
+
+Rejected（GridView）:
+  - 役を Grid と GridCell にする（GTK の形、`gtkgridview.c` 1224 行目。同梱の AccessKit では UIA の DataGrid になって Grid のパターンが無く、選択も空になる。段の中の数が幅で変わるので、行と列の番号には意味が無い。G1）
+  - 段の端で止まる（APG の格子の形。確かめていない。WinUI・GTK・Avalonia は次の段へ進む。G2）
+  - 欠けた最後の段で動かない（古い WinUI の ItemsWrapGrid、`WrappingLayoutStrategyImpl.cpp` 500〜504 行目）と、最初の段へ回る（見本の格子の形。ListBox は端で回らない）（G3）
+  - 並べ替えを GridView に入れない（WinUI の GridView は並べ替えを持つ。G4）
+  - 動くたびに番号から位置を求め、始めの位置を覚えない（ItemsWrapGrid と GTK。欠けた段を通ると位置が変わる。G5）
+  - GridView を `ListBox` の文脈の行で受ける（1 つの文脈で、上下が 1 つ動く意味と段の中の数だけ動く意味の 2 つを持つ。G7）
+
+---
+
 ## 文書とコードの表示、チャット（行 DV1・CT1）
 
 Decision（Grill の 13 巡目、Issue #931）:
