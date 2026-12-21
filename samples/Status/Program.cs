@@ -20,7 +20,7 @@ internal static class Program
     private static int Main(string[] args) =>
         XylemApp.Run(
             StatusApp.Root,
-            new WindowOptions("Status", 560, 480)
+            new WindowOptions("Status", 560, 560)
             {
                 SupportedLocales = [CldrLocales.En, CldrLocales.Ja],
                 ResolveLocale = args is ["--locale", string tag] ? (_, _) => Locale.Parse(tag) : null,

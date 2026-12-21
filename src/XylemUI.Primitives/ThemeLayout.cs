@@ -122,6 +122,36 @@ internal static class ThemeLayout
     }
 
     /// <summary>
+    /// Makes a row wrap its children onto more lines when they do not fit, as CSS's <c>flex-wrap: wrap</c>: Fluent v9's message bar,
+    /// which goes from one line to more when its content overflows (react-message-bar's useMessageBar.ts lines 22 to 26), and
+    /// WinUI's InfoBarPanel, which puts the title, the message, and the action across while they fit.
+    /// </summary>
+    /// <param name="element">The row.</param>
+    /// <returns>The same row.</returns>
+    public static Element WrapRow(Element element)
+    {
+        UiTree tree = element.Tree!;
+        LayoutStyle style = tree.Nodes.GetRef(element.Node).Layout.Style;
+        FlexProps props = style.Algorithm is LayoutAlgorithm.Flex flex ? flex.Props : new FlexProps { Direction = FlexDirection.Row };
+        tree.SetStyle(element.Node, style with { Algorithm = new LayoutAlgorithm.Flex(props with { Wrap = FlexWrap.Wrap }) });
+        return element;
+    }
+
+    /// <summary>
+    /// Gives the empty close button of an info bar, a toast, or a teaching tip (<see cref="Primitive.CloseButton"/>) its face: the
+    /// face goes into the button's empty content.
+    /// </summary>
+    /// <param name="close">The close button.</param>
+    /// <param name="face">The face, a node of the same tree with no parent.</param>
+    /// <returns>The same close button.</returns>
+    public static Element CloseFace(Element close, Element face)
+    {
+        UiTree tree = close.Tree!;
+        tree.AppendChild(tree.Nodes.GetRef(close.Node).FirstChild, face.Node);
+        return close;
+    }
+
+    /// <summary>
     /// Lays a row out across, its children centered across it, or wrapped: its children in a column at the start, a gap apart (the
     /// Windows Community Toolkit's SettingsCard, whose part goes below its title while the card is narrow).
     /// </summary>

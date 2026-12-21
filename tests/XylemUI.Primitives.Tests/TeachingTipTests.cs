@@ -396,6 +396,74 @@ public sealed class TeachingTipTests
     }
 
     /// <summary>
+    /// A teaching tip's panel takes its content and its close button, and what it returns is the surface in the popup, where the
+    /// close button still closes it; a light-dismissed one gives the panel no close button (design §13.1, "TeachingTip"; the
+    /// owner's decision of question 2 of row B6's sixth PR, 2026-12-21).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A teaching tip with no target of a box of 200 × 40 whose panel records its parts and returns a column of a box of 10 × 10,
+    ///   the content, and the close button, if any; another, light dismissed, with the same panel.
+    ///
+    /// Steps:
+    /// - Write true; settle; read the parts, the panel's column in the popup, and the content's parent. Focus the close button;
+    ///   Space; settle; read. Open the light-dismissed one; settle; read the parts.
+    ///
+    /// Expected:
+    /// - The panel ran once with the content and a close button; the content's parent is the panel's column, which is in the popup;
+    ///   after the close button, no popup and the signal false. The light-dismissed one's parts have no close button.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Panel_TakesTheContentAndTheCloseButton()
+    {
+        var open = Signal.Create(false);
+        var dismissed = Signal.Create(false);
+        var parts = new List<TeachingTipParts>();
+        Element content = default;
+        Element column = default;
+        Element Panel(TeachingTipParts given)
+        {
+            parts.Add(given);
+            column = given.CloseButton is { } close ? Column(Box().Width(10).Height(10), given.Content, close) : Column(given.Content);
+            return column;
+        }
+
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Column(
+                TeachingTip(open, () => content = Box().Width(200).Height(40), new TeachingTipOptions { Panel = Panel }),
+                TeachingTip(dismissed, () => Box().Width(200).Height(40), new TeachingTipOptions { Panel = Panel, IsLightDismissEnabled = true })
+            )
+        );
+        _ = app.PumpAndSettle();
+
+        open.Set(true);
+        _ = app.PumpAndSettle();
+        TeachingTipParts first = Assert.Single(parts);
+        (bool Content, bool Close, bool Parent) read = (
+            first.Content.Node == content.Node,
+            first.CloseButton is not null,
+            app.Tree.Nodes.GetRef(content.Node).Parent == column.Node
+        );
+        bool inPopup = app.Popups.Count == 1 && app.Tree.GetRect(column.Node).Width >= 200;
+        Assert.True(app.Focus(Assert.Single(app.FindByRole(SemanticsRole.Button, "Close"))));
+        _ = app.Keyboard.Press(Key.Space);
+        _ = app.PumpAndSettle();
+        (int Popups, bool Open) closed = (app.Popups.Count, open.Peek());
+        dismissed.Set(true);
+        _ = app.PumpAndSettle();
+        TeachingTipParts light = parts[^1];
+        dismissed.Set(false);
+        _ = app.PumpAndSettle();
+
+        Assert.Equal((true, true, true), read);
+        Assert.True(inPopup);
+        Assert.Equal((0, false), closed);
+        Assert.Equal(2, parts.Count);
+        Assert.Null(light.CloseButton);
+    }
+
+    /// <summary>
     /// Both forms reject a null signal and a null content.
     /// </summary>
     /// <remarks>

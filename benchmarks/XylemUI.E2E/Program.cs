@@ -293,6 +293,8 @@
 //                              presents_seen (the app's presents PresentMon traced, all runs) and presents_per_second_min (the
 //                              lowest run's presents over its trace) show whether the app animated: about one a refresh when
 //                              animated; with --static, PresentMon can count fewer presents than the keys shown
+//   fluent-status [--reverse]  1,000 buttons with nothing, an indeterminate Fluent ring, bar, or skeleton: the steady frame's time,
+//                              bytes, and list builds (row B6's sixth PR, FluentStatusCost.cs)
 using System.Globalization;
 using XylemUI.E2E;
 
@@ -528,6 +530,7 @@ return SceneErrors.Finish(
         "external" => External.Run(args),
         "app-startup" => AppStartup.Run(args),
         "input-latency" => InputLatency.Run(args),
+        "fluent-status" => FluentStatusCost.Run(reverse: args.Contains("--reverse")),
         _ => Unknown(scenario),
     }
 );
