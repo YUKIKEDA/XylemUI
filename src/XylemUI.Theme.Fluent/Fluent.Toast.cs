@@ -13,11 +13,6 @@ public static partial class Fluent
     private const float ToastOffsetAlong = 16;
     private const float ToastMarginTop = 16;
 
-    // The height of the toast's first grid row, which the close button in its last column sets: a medium Fluent button is 32 high
-    // (a line of 20, a padding of 5, and a border of 1 above and below). The title keeps it, so that the message starts below the
-    // button as in Fluent v9's grid, though the close button is outside the title's column.
-    private const float ToastTitleRowHeight = 32;
-
     /// <summary>
     /// Returns the options of a toast host (<see cref="Toasts.Use"/>) that draw its toasts as Fluent v9's Toast (design §13.1,
     /// "Theme"; the owner's decision of question 7, 2026-12-21): 292 wide, 20 from the window's side edge (none when centered) and
@@ -47,16 +42,14 @@ public static partial class Fluent
 
     // The toast: the title row (useToastTitleStyles.styles.ts lines 14 to 36), the body (useToastBodyStyles.styles.ts lines 13 to
     // 22), and the footer (useToastFooterStyles.styles.ts lines 14 to 21) in the second column of the toast's grid
-    // (useToastStyles.styles.ts lines 12 to 24), after the icon's column; the close button, the title's action, in the last column
-    // (useToastTitleStyles.styles.ts lines 31 to 37), which the body and the footer do not reach. The close button comes last in the
-    // tree as well, after the action: the keyboard reaches the action first (F6 into the toast lands on it), as the parts are
-    // ordered (design §13.1, "通知").
+    // (useToastStyles.styles.ts lines 12 to 24), after the icon's column.
     private static Element ToastPanel(IReadOnlySignal<FluentTheme> theme, ToastParts parts, ToastPlacement placement)
     {
         Element icon = Elements.Box(Primitive.Icon(SeverityIcon16(parts.Severity), 16)).Padding(0, 2, 8, 0);
         Element close = Elements.Box(DressCloseButton(theme, parts.CloseButton)).Padding(12, 0, 0, 0);
-        Element title = Elements.Box(parts.Title).MinHeight(ToastTitleRowHeight);
-        Span<Element> column = [title, default, default];
+        Element title = ThemeLayout.Grow(Elements.Box(parts.Title));
+        Element head = Elements.Row(title, close).AlignItems(AlignItems.FlexStart);
+        Span<Element> column = [head, default, default];
         int count = 1;
         Element? message = parts.Message is { } text ? Elements.Box(text).Padding(0, 6, 0, 0) : null;
         if (message is { } body)
@@ -71,7 +64,7 @@ public static partial class Fluent
         }
 
         Element toast = Elements
-            .Row(icon, ThemeLayout.Grow(Elements.Column(column[..count])), close)
+            .Row(icon, ThemeLayout.Grow(Elements.Column(column[..count])))
             .AlignItems(AlignItems.FlexStart)
             .Width(ToastWidth)
             .Padding(12)

@@ -210,7 +210,9 @@ public sealed class SampleSpeechTests
     /// Expected:
     /// - The progress is "Copying files" at 30%, and its error state is read after Error; the meter is "Disk use" at 40.
     /// - Each info bar and toast is announced with its title and message when it opens; the info bar is a status bar with the
-    ///   buttons "Open folder" and Close (閉じる in ja); the toast with the action has the buttons "Undo" and Close.
+    ///   buttons "Open folder" and Close (閉じる in ja). F6 into the toast with the action lands on its Close, and the next Tab on
+    ///   "Undo": the Fluent toast puts the close button at the end of its title, before the action, as Fluent v9's ToastTitle does
+    ///   (the owner's decision of B1 of PR #1509).
     /// </remarks>
     [Theory]
     [InlineData("ja")]
@@ -252,9 +254,9 @@ public sealed class SampleSpeechTests
         // behind Copied and Not sent, and shows about 5 s after its Enter; 9 s leaves 4 s. The misses of 6 s and 9 s on the CI
         // runner were Not sent's timer firing early, which the toast did not set again (PR #1472).
         int deletedEnd = keys.Add("wait:9000");
-        int undo = keys.Add("f6");
+        int toastClose = keys.Add("f6");
         _ = keys.Add("wait:400");
-        int toastClose = keys.Add("tab");
+        int undo = keys.Add("tab");
 
         SpeechLog log = NvdaRun.Run("Status", locale, keys.Text);
 
@@ -273,9 +275,9 @@ public sealed class SampleSpeechTests
         log.AssertSaid(copied, notSent - 1, "Copied The link is on the clipboard.");
         log.AssertSaid(notSent, deleted - 1, "Not sent The server did not answer.");
         log.AssertSaid(deleted, deletedEnd, "Deleted 3 files were deleted.");
-        log.AssertSaid(undo, "Deleted 3 files were deleted. ステータスバー", "Deleted 3 files were deleted. status bar");
-        log.AssertSaid(undo, "Undo ボタン", "Undo button");
+        log.AssertSaid(toastClose, "Deleted 3 files were deleted. ステータスバー", "Deleted 3 files were deleted. status bar");
         log.AssertSaid(toastClose, "閉じる ボタン", "Close button");
+        log.AssertSaid(undo, "Undo ボタン", "Undo button");
     }
 
     /// <summary>

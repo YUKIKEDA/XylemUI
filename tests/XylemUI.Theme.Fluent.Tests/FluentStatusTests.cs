@@ -505,8 +505,9 @@ public sealed class FluentStatusTests
     /// <summary>
     /// The toast of <see cref="Fluent.ToastHostOptions"/> is Fluent v9's Toast: 292 wide with a padding of 12 and a border of 1, on
     /// colorNeutralBackground1 with the corners borderRadiusMedium, 20 from the window's side and 16 from its bottom at the bottom
-    /// end; it fades in and out. The close button is in the last column, at the top end, and after the action in the tree, so that
-    /// the keyboard reaches the action first.
+    /// end; it fades in and out. The close button is at the end of the title's row, before the action in the tree, so that the
+    /// keyboard reaches it first, as Fluent v9's ToastTitle draws its action before the ToastFooter (the owner's decision of B1 of PR
+    /// #1509, 2026-12-21).
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -520,8 +521,8 @@ public sealed class FluentStatusTests
     /// Expected:
     /// - The toasts are 292 wide, on colorNeutralBackground1 with corners 4; the bottom end one at (20, 16) with a margin of 16 below
     ///   it; the top start one at x 20 and 32 below that (16 of offset and 16 of margin above it); the motion is set, and the
-    ///   placements are the ones asked for. The action comes before the close button in the tree; the close button's column is the
-    ///   toast's last child, at its top (y 13: the border of 1 and the padding of 12), right of the action.
+    ///   placements are the ones asked for. The close button comes before the action in the tree; its box is the last child of the
+    ///   title's row, the first child of the toast's text column, right of the title and above the action.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -564,11 +565,12 @@ public sealed class FluentStatusTests
             ((Paint?)LightColors.ColorNeutralBackground1, new CornerRadii(4)),
             (VisualOf(app, toast)!.Background, VisualOf(app, toast)!.Radii)
         );
-        NodeHandle last = app.Tree.Nodes.GetRef(toast).LastChild;
-        Assert.Equal(last, app.Tree.Nodes.GetRef(close.Node).Parent);
-        Assert.Equal(13f, app.Tree.GetRect(last).Y);
-        Assert.True(Order(app, toast, action.Node) < Order(app, toast, close.Node));
-        Assert.True(app.Tree.GetRect(last).X > app.Tree.GetRect(app.Tree.Nodes.GetRef(app.Tree.Nodes.GetRef(toast).FirstChild).NextSibling).X);
+        NodeHandle text = app.Tree.Nodes.GetRef(app.Tree.Nodes.GetRef(toast).FirstChild).NextSibling;
+        NodeHandle head = app.Tree.Nodes.GetRef(text).FirstChild;
+        NodeHandle closeBox = app.Tree.Nodes.GetRef(close.Node).Parent;
+        Assert.Equal((head, closeBox), (app.Tree.Nodes.GetRef(closeBox).Parent, app.Tree.Nodes.GetRef(head).LastChild));
+        Assert.True(Order(app, toast, close.Node) < Order(app, toast, action.Node));
+        Assert.True(app.Tree.GetRect(closeBox).X > app.Tree.GetRect(app.Tree.Nodes.GetRef(head).FirstChild).X);
         Assert.NotNull(bottom!.Motion);
         Assert.Equal((ToastPlacement.BottomEnd, ToastPlacement.TopStart), (bottom.Placement, top!.Placement));
     }
