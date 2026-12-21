@@ -2062,6 +2062,14 @@ public sealed record TabOverviewOptions<T>
 - **役と最後の項目（Q14 で決定）:** 帯は役 Navigation、項目は役 Button である。最後の項目も押せて、ほかの項目と同じく `onItemClick` を呼ぶ。何をするかはアプリが決める。最後の項目に `aria-current=page`（`SemanticsCurrent.Page`）を付け、`IsCurrent` を見た目の関数へ渡す。WinUI は項目を Button にし（`Breadcrumb/BreadcrumbBarItemAutomationPeer.cpp` 37〜40 行目）、最後の項目にも同じクリックを付け（`BreadcrumbBarItem.cpp` 124〜131・190〜193 行目）、違いは見た目の状態「Current」だけである（402〜405 行目）。Fluent v9 は今の項目を `aria-current=page` と `aria-disabled` にする（`react-breadcrumb/library/src/components/BreadcrumbButton/useBreadcrumbButton.ts` 60〜61 行目）が、それではエクスプローラーのように最後を押して読み直す使い方ができない
 - **キー（Q14 で決定）:** 帯の Tab の止まりは 1 つで、外から入ると「…」（見えている時）か最初の見えている項目へ行く。左右で動く。WinUI も入る先を「…」か 1 番目にし（`Breadcrumb/BreadcrumbBar.cpp` 370〜391 行目）、左右で動く（514〜560 行目）。Fluent v9 の既定は項目ごとに Tab で止まる（`useBreadcrumb.ts` 19 行目の `focusMode = 'tab'`。`'arrow'` は 71〜80 行目）が、PipsPager などの 1 つの止まりとずれる
 - 端では回らない（PR の問い 5 で決定。ほかの組は回ることを添えて問い直し、オーナーは回らないままにした、[PR #1262 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1262#issuecomment-7647630891)。不整合は `docs/design-decisions.md` の B5 の節に書いた）。WinUI の `MoveFocusNext`（`BreadcrumbBar.cpp` 487〜505 行目）と `MoveFocusPrevious`（462〜485 行目）は `MoveFocus`（427〜460 行目）に任せ、`MoveFocus` のループ（441 行目）は先頭か末尾を越えると終わって false を返す
+- **実装の 6 つ目の細部（PR #1494 の問い C1〜C5。2026-12-21 にオーナーが決定、[PR #1494 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1494#issuecomment-7897114482)）:**
+  - 「…」の一覧は、隠した項目を今の場所に近い順に並べる（C1 で決定）。WinUI の `CloneEllipsisItemSource` は隠した項目を逆順に写す（`Breadcrumb/BreadcrumbBarItem.cpp` 279〜299 行目）。Fluent v9 の一覧は根からの順である
+  - 「…」の一覧は、「+N」の一覧（§13.1「そのほかの組」）の `OverflowList` をそのまま使う（C2 で決定）。一覧は名前「Overflow」の Dialog の中の List で、項目は ListItem、上下・Home・End で動いて端で止まる。項目を押すと一覧を閉じてから `onItemClick` を呼ぶ（WinUI の `OnClickEvent`、`BreadcrumbBarItem.cpp` 712〜734 行目）。WinUI は一覧の項目を Button にして PositionInSet を付ける
+  - `Separator` が null なら区切りを置かない。シェブロンは Fluent のテーマが渡す（C3 で決定）。区切りは支援技術から外し（WinUI の `BreadcrumbBar.xaml` 313〜314 行目の Raw、Fluent v9 の `aria-hidden`）、最後の項目の区切りは隠す（WinUI の LastItem の状態、90 行目）。`EllipsisIcon` が null なら「…」の文字を出す。「…」のボタンは役 Button で、名前とツールチップは辞書の `MoreButtonTooltip`（「More」。WinUI の `Resources.resw` 120〜121 行目）
+  - 帯の項目に PositionInSet と SizeOfSet を付けない（C4 で決定）。上の役の表のとおりで、新しい文言も足さない。WinUI は見えている項目に付ける（`ReIndexVisibleElementsForAccessibility`）
+  - 一覧は「…」のボタンの下に、中央をそろえて出す（`PopupPlacement` の `Anchor` と `Gravity` が `Bottom`。C5 で決定。作者の推奨の左の辺をそろえる形は採らなかった）。WinUI の Flyout も `FlyoutPlacementMode::Bottom` で中央にそろう（`BreadcrumbBarItem.cpp` 522 行目）。下に収まらなければ上へ返し、横は窓の中へずらす（§7.3「置き場所」の調整。WinUI の Popup も Bottom から Top へ代え、窓の中へずらす）
+  - Tab の止まりは、フォーカスが帯の中にある間はフォーカスのある項目に付き、帯を出ると「…」か最初の見えている項目に戻る。Shift+Tab で帯を出られるようにするためで、WinUI がフォーカスを受ける時に入る先を決め直す（370〜391 行目）のと同じ結果になる
+  - フォーカスのある項目を layout が隠すと、フォーカスは「…」へ移る。「…」は Tab の止まりでない時もあるので、Core の `OverflowItems` の箱は、移す先の子の中に Tab で止まるノードが無ければ、フォーカスを取れる最初のノードへ移す（`FocusManager.FocusAnyIn`）
 
 **PipsPager（11 巡目。形は Q15・Q28 で決定）:**
 
