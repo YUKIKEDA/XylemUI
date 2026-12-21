@@ -290,7 +290,7 @@
 //   tilegrid                   no window: a grid of 10,000 tiles, 4 a line or counted from their least length: scrolls inside
 //                              the rows made and down, a resize that changes the count in a line, and a far ScrollToIndex, timed
 //                              by stage, with their bytes; and the line cache of 1,000,000 tiles, with and without headers (row
-//                              P02e2, TileGridCost.cs)
+//                              P02e2, TileGridCost.cs); --min-first runs the counted form first
 using System.Globalization;
 using XylemUI.E2E;
 
@@ -524,7 +524,7 @@ return SceneErrors.Finish(
         "external" => External.Run(args),
         "app-startup" => AppStartup.Run(args),
         "input-latency" => InputLatency.Run(args),
-        "tilegrid" => TileGridCost.Run(),
+        "tilegrid" => TileGridCost.Run(minFirst: args.Contains("--min-first")),
         _ => Unknown(scenario),
     }
 );

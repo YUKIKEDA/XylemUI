@@ -38,12 +38,14 @@ internal static class TileGridCost
     private const int Lookups = 1_000_000;
     private const int Splices = 10_000;
 
-    public static int Run()
+    // minFirst: the min_ form runs before the columns_ form, so that a figure that depends on the order shows.
+    public static int Run(bool minFirst = false)
     {
         UiThread.Initialize();
         using var report = new Report("tilegrid");
         report.Number("items", Items);
-        foreach (bool counted in (bool[])[false, true])
+        report.Text("order", minFirst ? "min_first" : "columns_first");
+        foreach (bool counted in minFirst ? (bool[])[true, false] : [false, true])
         {
             string prefix = counted ? "min_" : "columns_";
             using var scene = new TileScene(counted);

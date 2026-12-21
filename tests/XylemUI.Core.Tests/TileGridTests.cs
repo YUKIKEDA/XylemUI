@@ -427,6 +427,63 @@ public sealed class TileGridTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// A list that is not a grid, after random changes of its items and a scroll, makes every row it shows: an offset past the new
+    /// scroll range, which the clamp writes again unchanged and so asks for no frame, still makes the rows of the range the anchor
+    /// moves to (design §3.4; the fix in <c>VirtualBlock.NotePosition</c>).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Two lists in a box 300 high, of rows 15 to 25 high by their value: one of a list signal and one of a signal of a list, with
+    ///   the same 2,000 items.
+    ///
+    /// Steps:
+    /// - 60 random splices of 1 to 300 items, each with new items, and each time the same items set on the other; scroll both to a
+    ///   random position up to 40,000; run a frame.
+    ///
+    /// Expected:
+    /// - After each, both show the same range, and both have made every row of it.
+    /// </remarks>
+    [Fact]
+    public void ListSplices_PastTheScrollRange_MakeTheRowsShown() =>
+        ui.Invoke(() =>
+        {
+            var random = new Random(1503);
+            var values = Enumerable.Range(0, 2_000).ToList();
+            int next = 2_000;
+            ListSignal<int, int> list = Signal.CreateList<int, int>(values.ToArray(), static i => i);
+            using var spliced = new Grid(null, list: list);
+            using var whole = new Grid(null, values: values.ToArray());
+            for (int step = 0; step < 60; step++)
+            {
+                int start = random.Next(values.Count + 1);
+                int removed = Math.Min(random.Next(0, 300), values.Count - start);
+                int[] added = new int[random.Next(0, 300)];
+                for (int i = 0; i < added.Length; i++)
+                {
+                    added[i] = next++;
+                }
+
+                values.RemoveRange(start, removed);
+                values.InsertRange(start, added);
+                list.Splice(start, removed, added);
+                whole.Items.Set(values.ToArray());
+                float to = random.Next(0, 40_000);
+                spliced.ScrollTo(to);
+                whole.ScrollTo(to);
+                spliced.Settle();
+                whole.Settle();
+
+                IndexRange shown = whole.State.VisibleRange.Get();
+                Assert.Equal(shown, spliced.State.VisibleRange.Get());
+                for (int i = shown.Start; i < shown.End; i++)
+                {
+                    Assert.True(whole.Rows.ContainsKey(values[i]), $"whole {step} {i} {shown} {whole.Made()} {whole.Offset}");
+                    Assert.True(spliced.Rows.ContainsKey(values[i]), $"spliced {step} {i} {shown} {spliced.Made()} {spliced.Offset}");
+                }
+            }
+        });
+
+    /// <summary>
     /// The internal API of a grid view gives the rectangle of an item it has not made, in the coordinates the rows are laid out in,
     /// and the same rectangle for an item it has made as its box (design §3.4, "番号の API", PR #1505's proposal 7).
     /// </summary>
@@ -726,8 +783,9 @@ public sealed class TileGridTests(UiThreadFixture ui)
         private readonly TestTime _time = new();
         private Element _box;
 
+        // tiles: the grid's layout, or null for a list, whose rows are 15 to 25 high by their value.
         public Grid(
-            TileLayout tiles,
+            TileLayout? tiles,
             int count = 100,
             float width = 200,
             float height = 300,
@@ -758,9 +816,9 @@ public sealed class TileGridTests(UiThreadFixture ui)
                         int value = item.Get();
                         int index = value;
                         bool full =
-                            tiles.FullLine is { } fullLine
+                            tiles?.FullLine is { } fullLine
                             && fullLine(list is null ? Array.IndexOf((int[])Items.Peek(), value) : list.IndexOf(value));
-                        Element row = full ? Box().Height(15 + ((value % 3) * 5)) : Box();
+                        Element row = full || tiles is null ? Box().Height(15 + ((value % 3) * 5)) : Box();
                         if (focusable)
                         {
                             row = row.Focusable();

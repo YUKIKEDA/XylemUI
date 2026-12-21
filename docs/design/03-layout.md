@@ -624,7 +624,7 @@ public enum TileJustify : byte { Start, Center, End, SpaceAround, SpaceBetween, 
   - 段の中の数が変わるリサイズのフレーム
   - 遠くへの `ScrollToIndex`
   - 段のキャッシュを 100 万タイルでも測る。段を占める項目がある時の、作り直しの時間とメモリと、番号と位置の行き来の時間である
-  - NativeAOT の Release で、`bench` の規則のとおり測る。場面は、`flipview` と同じくウィンドウも GPU も使わない。記録は `docs/benchmarks/p02e2-tile-grid.md` に書く（PR #1505 の提案 9 で決定）
+  - NativeAOT の Release で、`bench` の規則のとおり測る。窓を開くので、走らせる前にオーナーに時間帯を伝える。記録は `docs/benchmarks/p02e2-tile-grid.md` に書く（PR #1505 の提案 9 で決定）
 
 ### 3.4.1 スクロール座標系
 
