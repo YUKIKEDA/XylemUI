@@ -77,14 +77,27 @@ public sealed class TextEditing
     internal Action? OpenAll { get; set; }
 
     /// <summary>
+    /// Gets or sets the field's selection, in the positions of <see cref="Value"/>'s text, which the field writes before that value
+    /// at each edit and each move: a <c>@</c> field reads its word from it (design §13.1, "文字の入力の組", "語の見つけ方").
+    /// </summary>
+    internal TextSelection Selection { get; set; }
+
+    /// <summary>
+    /// Gets or sets what runs after the caret or the selection moved with no edit (a key that moves it, a press in the field, the app's
+    /// selection) while nothing is composed: a <c>@</c> field closes its list then (design §13.1, "キャレットが語の外へ出た時").
+    /// </summary>
+    internal Action? Moved { get; set; }
+
+    /// <summary>
     /// Gets the ranges the field changes.
     /// </summary>
     internal List<AtomicRange> Ranges => _ranges;
 
     /// <summary>
-    /// Gets or sets what inserts an atomic range into the field: its range of the text, the text, and the tag.
+    /// Gets or sets what inserts an atomic range into the field: its range of the text, the text, the plain text put after it in the
+    /// same edit, and the tag.
     /// </summary>
-    internal Action<TextSelection, string, object?>? Inserter { get; set; }
+    internal Action<TextSelection, string, string, object?>? Inserter { get; set; }
 
     /// <summary>
     /// Replaces a range of the field's text with text and makes that text an atomic range with a tag (a mention's text and the
@@ -108,7 +121,7 @@ public sealed class TextEditing
             throw new InvalidOperationException("An atomic range is inserted into a text field after the field took this TextEditing.");
         }
 
-        insert(range, text, tag);
+        insert(range, text, string.Empty, tag);
     }
 
     /// <summary>

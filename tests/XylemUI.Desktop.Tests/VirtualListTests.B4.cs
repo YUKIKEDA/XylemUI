@@ -119,6 +119,37 @@ public sealed partial class VirtualListTests
     }
 
     /// <summary>
+    /// A row whose root does not take the focus and whose parts are all no Tab stops gives the focus to its first part that takes it
+    /// (design §13.1, "Focus and Tab"; §7.1, ".TabStop(false)"), as the overflow of a row does.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A list of 100 rows 20 high whose root does not take the focus, each with a child that takes the focus but is no Tab stop.
+    ///
+    /// Steps:
+    /// - Call FocusIndex(5); read its result and the node with the focus.
+    ///
+    /// Expected:
+    /// - True, child5.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task FocusIndex_RowWhosePartsAreNoTabStops_FocusesItsFirstPart()
+    {
+        Signal<IReadOnlyList<int>> items = Items(0, 100);
+        var state = new VirtualListState();
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() => Nested(items, state, root: false, tabStop: false));
+        _ = app.PumpAndSettle();
+
+        bool focused = state.FocusIndex(5);
+        string? child = app.Tree.TestIdOf(app.Tree.Focus.Focused);
+        _ = app.PumpAndSettle();
+
+        Assert.True(focused);
+        Assert.Equal("child5", child);
+    }
+
+    /// <summary>
     /// The state's openings check their arguments, and a state that no list uses refuses them.
     /// </summary>
     /// <remarks>
@@ -1203,8 +1234,9 @@ public sealed partial class VirtualListTests
             )
         );
 
-    // A list whose rows hold a child that is a Tab stop; the row's root takes the focus without being a Tab stop when root is true.
-    private static Element Nested(Signal<IReadOnlyList<int>> items, VirtualListState state, bool root) =>
+    // A list whose rows hold a child that takes the focus, a Tab stop unless tabStop is false; the row's root takes the focus without
+    // being a Tab stop when root is true.
+    private static Element Nested(Signal<IReadOnlyList<int>> items, VirtualListState state, bool root, bool tabStop = true) =>
         Box()
             .Width(200)
             .Height(100)
@@ -1214,7 +1246,9 @@ public sealed partial class VirtualListTests
                 static i => i,
                 item =>
                 {
-                    Element row = Column(Box().Height(10).Focusable().TestId($"child{item.Get()}")).Height(20).TestId($"row{item.Get()}");
+                    Element row = Column(Box().Height(10).Focusable().TabStop(tabStop).TestId($"child{item.Get()}"))
+                        .Height(20)
+                        .TestId($"row{item.Get()}");
                     return root ? row.Focusable().TabStop(false) : row;
                 },
                 state

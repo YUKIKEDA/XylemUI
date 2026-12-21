@@ -7,9 +7,9 @@ using static XylemUI.Primitives.Primitive;
 namespace XylemUI.Primitives.Tests;
 
 // The flip view (row B4, implementation PR 10, design §13.1, "FlipView") over a headless window of 800 × 600: the pages and the roles,
-// the keys, the key the app writes and a key that is gone, a swipe and a wheel, the buttons and when they show, a change of the box's
-// width, typing, and the frames of a drag. The items are p0 to p9, each page a box with no text; the flip view is 300 × 200 between
-// two focusable boxes of 50 × 20, and its buttons are boxes of 20 × 20.
+// the keys, the key the app writes, a key that is gone and items that go with it (from a list or a list signal), a swipe and a wheel,
+// the buttons and when they show, a change of the box's width, typing, and the frames of a drag. The items are p0 to p9, each page a box
+// with no text; the flip view is 300 × 200 between two focusable boxes of 50 × 20, and its buttons are boxes of 20 × 20.
 public sealed class FlipViewTests
 {
     /// <summary>
@@ -128,6 +128,90 @@ public sealed class FlipViewTests
         Assert.Equal("before", focused);
         Assert.Equal("p6", scene.Current.Peek());
         Assert.Equal(1_500, scene.Offset);
+    }
+
+    /// <summary>
+    /// When the current item and an item before it leave the items in the same change, the item after the current one in the old
+    /// items becomes the current one (design §13.1, "FlipView", question 62), not the item that now stands at the old index.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The current key p5, the focus on the box before the flip view.
+    ///
+    /// Steps:
+    /// - Set the items to p0 to p9 without p2 and p5; settle; read the current key and the position. Then take p6 and p7 out in the
+    ///   same way; settle; read them again. Then take p8 and p9 out, the last items; settle; read them again.
+    ///
+    /// Expected:
+    /// - p6, now at index 4: 1,200. Then p8, now at index 4: 1,200. Then p4, the last item left, at index 3: 900.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task CurrentAndAnEarlierItemGo_TheItemAfterTheCurrentShows()
+    {
+        await using Scene scene = await Scene.StartAsync("p5");
+        _ = scene.App.Focus(scene.Before);
+        _ = scene.App.PumpAndSettle();
+
+        string Remove(params string[] gone)
+        {
+            scene.Items.Set([.. scene.Items.Peek().Where(s => !gone.Contains(s))]);
+            _ = scene.App.PumpAndSettle();
+            return $"{scene.Current.Peek()} {scene.Offset}";
+        }
+
+        Assert.Equal(["p6 1200", "p8 1200", "p4 900"], [Remove("p2", "p5"), Remove("p6", "p7"), Remove("p8", "p9")]);
+    }
+
+    /// <summary>
+    /// The flip view of a list signal takes the item after the current one in the old items, as the flip view of a list does: when the
+    /// current item and an item before it go in splices of one batch, when the item after it goes with it, when the whole list is set,
+    /// and, when no item after it stays, the item at the old index.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The items p0 to p9 as a list signal, the current key p5, the focus on the box before the flip view.
+    ///
+    /// Steps:
+    /// - In one batch splice p2 out, then p5 and p6 (indices 4 and 5); settle; read the current key and the position. Set the list to
+    ///   its items without p1 and p7; settle; read them again. In one batch splice p8 out (index 3), then p9 (index 3), then insert
+    ///   p10 at the end; settle; read them again.
+    ///
+    /// Expected:
+    /// - p7, now at index 4: 1,200. Then p8, now at index 3: 900. Then no old item after p8 stays, and p10, at the old index 3: 900.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task ListSignal_CurrentAndAnEarlierItemGo_TheItemAfterTheCurrentShows()
+    {
+        await using Scene scene = await Scene.StartAsync("p5", spliced: true);
+        ListSignal<string, string> items = scene.Spliced!;
+        _ = scene.App.Focus(scene.Before);
+        _ = scene.App.PumpAndSettle();
+
+        string Read()
+        {
+            _ = scene.App.PumpAndSettle();
+            return $"{scene.Current.Peek()} {scene.Offset}";
+        }
+
+        ReactiveRuntime.Batch(() =>
+        {
+            items.Splice(2, 1, []);
+            items.Splice(4, 2, []);
+        });
+        string spliced = Read();
+        items.Set([.. items.Where(static s => s is not "p1" and not "p7")]);
+        string set = Read();
+        ReactiveRuntime.Batch(() =>
+        {
+            items.Splice(3, 1, []);
+            items.Splice(3, 1, []);
+            items.Splice(3, 0, ["p10"]);
+        });
+        string last = Read();
+
+        Assert.Equal(["p7 1200", "p8 900", "p10 900"], [spliced, set, last]);
     }
 
     /// <summary>
@@ -479,6 +563,9 @@ public sealed class FlipViewTests
 
         public Signal<string> Current { get; } = Signal.Create("p0");
 
+        // The items as a list signal, when the scene was started with one.
+        public ListSignal<string, string>? Spliced { get; private set; }
+
         public Signal<float> Width { get; } = Signal.Create(300f);
 
         public Element View { get; private set; }
@@ -489,21 +576,29 @@ public sealed class FlipViewTests
 
         public float Offset => App.Tree.ScrollOffsetOf(View.Node).X;
 
-        public static async Task<Scene> StartAsync(string current = "p0", bool buttons = false, Func<string, string>? textOf = null, int count = 10)
+        public static async Task<Scene> StartAsync(
+            string current = "p0",
+            bool buttons = false,
+            Func<string, string>? textOf = null,
+            int count = 10,
+            bool spliced = false
+        )
         {
             var scene = new Scene();
             scene.Current.Set(current);
             scene.Items.Set([.. Enumerable.Range(0, count).Select(static i => $"p{i}")]);
+            if (spliced)
+            {
+                scene.Spliced = Signal.CreateList<string, string>([.. scene.Items.Peek()], static s => s);
+            }
+
             scene.App = await HeadlessApp.StartAsync(() =>
             {
                 scene.Before = Box().Width(50).Height(20).Focusable();
-                scene.View = FlipView(
-                    scene.Items,
-                    static s => s,
-                    scene.Current,
-                    scene.MakePage,
-                    new FlipViewOptions<string> { Button = buttons ? static _ => Box().Width(20).Height(20) : null, TextOf = textOf }
-                );
+                var options = new FlipViewOptions<string> { Button = buttons ? static _ => Box().Width(20).Height(20) : null, TextOf = textOf };
+                scene.View = scene.Spliced is { } list
+                    ? FlipView(list, scene.Current, scene.MakePage, options)
+                    : FlipView(scene.Items, static s => s, scene.Current, scene.MakePage, options);
                 _ = Effect.Create(() => scene.View.Width(scene.Width.Get()));
                 _ = scene.View.Height(200);
                 scene.After = Box().Width(50).Height(20).Focusable();

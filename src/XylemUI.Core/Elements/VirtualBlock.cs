@@ -703,8 +703,8 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
         }
 
         // A row whose own node takes the focus takes it also when it is no stop of Tab: a list box's rows but one are none, as Tab
-        // stops once in the list (design §13.1, "Focus and Tab").
-        if (_tree.Nodes.IsAlive(row!.Node) && (_tree.Focus.Focus(row.Node) || _tree.Focus.FocusFirstIn(row.Node)))
+        // stops once in the list (design §13.1, "Focus and Tab"). So does a part of a row whose parts are all none.
+        if (_tree.Nodes.IsAlive(row!.Node) && (_tree.Focus.Focus(row.Node) || _tree.Focus.FocusFirstIn(row.Node) || _tree.Focus.FocusAnyIn(row.Node)))
         {
             return true;
         }

@@ -348,6 +348,13 @@ internal sealed class NodeInput
 
     private static T[] Removed<T>(T[] entries, int index)
     {
+        // The last handler out leaves the shared empty array, as a node with no handler of the kind has: a new one of length 0
+        // would allocate 24 bytes.
+        if (entries.Length == 1)
+        {
+            return [];
+        }
+
         var removed = new T[entries.Length - 1];
         Array.Copy(entries, removed, index);
         Array.Copy(entries, index + 1, removed, index, removed.Length - index);

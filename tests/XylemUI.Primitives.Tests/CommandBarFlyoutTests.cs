@@ -8,7 +8,7 @@ namespace XylemUI.Primitives.Tests;
 // The command bar flyout (row B8, design §13.1, "The menu and toolbar group", "CommandBarFlyout") in a headless window of 800 × 600:
 // how it opens in each show mode, its "More" button and list, the arrows and Tab through the bar and the list, the items that name
 // actions, what closes it, and what assistive technology reads. A focusable "editor" box of 60 × 20 is the flyout's anchor, and a
-// focusable box "other" follows it. The looks are boxes, so that no test needs text: a bar item 40 × 20, a bar separator 10 × 20, the
+// focusable box "other" follows it, then a row of a box 600 wide and a box of 100 × 100 that counts its clicks. The looks are boxes, so that no test needs text: a bar item 40 × 20, a bar separator 10 × 20, the
 // "More" button 30 × 20, a list item 200 × 30, a list separator 200 × 1.
 public sealed class CommandBarFlyoutTests
 {
@@ -231,6 +231,42 @@ public sealed class CommandBarFlyoutTests
         Assert.Equal("editor", focused);
         Assert.Equal((false, true, 0), collapsed);
         Assert.Equal((true, false, 1), scene.ShowState());
+    }
+
+    /// <summary>
+    /// Once the list of a transient flyout opens, the flyout takes a press outside it, as a standard flyout does: the press closes it,
+    /// reaches nothing under it, and the focus goes back to the node it came from (design §13.1, "CommandBarFlyout"; WinUI's
+    /// CommandBarFlyout.cpp lines 345 to 352).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Button "a"; secondary button "s"; transient. The editor focused; a 100 × 100 box that counts its clicks at (600, 40), outside
+    ///   the flyout.
+    ///
+    /// Steps:
+    /// - Open it; click "More"; focus "s" in the list; read the list and the focus. Click the counting box; settle; read whether the
+    ///   flyout is open, the popups, the clicks, and the focus.
+    ///
+    /// Expected:
+    /// - The list shown, "s" focused. Then closed, no popup, no click counted, the editor focused.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Transient_AfterTheListOpens_TakesTheOutsidePress_AndGivesTheFocusBack()
+    {
+        await using Scene scene = await Scene.StartAsync([Button("a")], [Button("s")], FlyoutShowMode.Transient);
+        scene.Open();
+        scene.App.Pointer.Click(scene.More);
+        _ = scene.App.PumpAndSettle();
+        _ = scene.App.Focus(scene.Node("s"));
+        _ = scene.App.PumpAndSettle();
+        (bool, string) inList = (scene.ListShown(), scene.FocusedName());
+
+        scene.App.Pointer.Click(scene.Counter);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal((true, "s"), inList);
+        Assert.Equal((false, 0, 0, "editor"), (scene.IsOpen, scene.App.Popups.Count, scene.Clicks, scene.FocusedName()));
     }
 
     /// <summary>
@@ -732,6 +768,11 @@ public sealed class CommandBarFlyoutTests
 
         public Element Other { get; private set; }
 
+        // A box outside the flyout that counts its clicks.
+        public Element Counter { get; private set; }
+
+        public int Clicks { get; private set; }
+
         // The nodes of the last opening.
         public Element Bar { get; private set; }
 
@@ -890,7 +931,8 @@ public sealed class CommandBarFlyoutTests
                 (more, _) => More = more
             );
             _ = CommandBarFlyout(Editor, _open, primary, secondary, options, dress);
-            return Column(Editor, Other);
+            Counter = Box().Width(100).Height(100).OnClick(() => Clicks++);
+            return Column(Editor, Other, Row(Box().Width(600).Height(100), Counter));
         }
     }
 }

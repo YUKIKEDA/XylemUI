@@ -469,8 +469,10 @@ internal sealed class OverlayPopupHost(UiTree tree) : IPopupHost
             }
 
             // A press in the field, or in the row around it that the popup is placed against (its buttons), is inside: the press of
-            // an editable combo box's open button closes the list itself (design §7.3, "Closing" of "The three kinds of popup").
-            if (popup.Options.IsAttachedShow && !hit.IsNone && (InSubtree(hit, popup.Anchor) || InTarget(hit, popup.Options.PlacementTarget)))
+            // an editable combo box's open button closes the list itself (design §7.3, "Closing" of "The three kinds of popup"). A target
+            // that is none or no longer lives needs no check: the walk stops before none, and a handle carries its generation, so a dead
+            // target equals no live node.
+            if (popup.Options.IsAttachedShow && !hit.IsNone && (InSubtree(hit, popup.Anchor) || InSubtree(hit, popup.Options.PlacementTarget)))
             {
                 continue;
             }
@@ -540,9 +542,6 @@ internal sealed class OverlayPopupHost(UiTree tree) : IPopupHost
     public bool IsAttachedRoot(NodeHandle root) => AttachedCount > 0 && PopupOf(root) is { Options.IsAttachedShow: true };
 
     // Whether a node is the anchor or one of its descendants, in the anchor's own root.
-    // Whether a node is in the subtree of the node an attached popup is placed against, when there is one that lives.
-    private bool InTarget(NodeHandle node, NodeHandle target) => !target.IsNone && tree.Nodes.IsAlive(target) && InSubtree(node, target);
-
     private bool InSubtree(NodeHandle node, NodeHandle anchor)
     {
         for (NodeHandle at = node; !at.IsNone; at = tree.Nodes.GetRef(at).Parent)

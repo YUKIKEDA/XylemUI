@@ -6,7 +6,8 @@ namespace XylemUI.Desktop.Tests;
 
 // Virtualized lists whose rows loop (design §3.4, "回る一覧"; row B12's rolling columns): the positions and the rows that
 // show them, the move back near the ends, the rest at the end of a drag, the box's length in rows, the room at the ends of a list
-// that does not loop, an update of the items, the rows' one length, and the cost of a scroll that crosses rows.
+// that does not loop, an update of the items, the rows' one length, a row focused by its index, and the cost of a scroll that
+// crosses rows.
 public sealed partial class VirtualListTests
 {
     // Where the fling test's list starts (11,940), and where the drag alone would come to rest (11,960).
@@ -556,6 +557,50 @@ public sealed partial class VirtualListTests
 
         Assert.Equal(12_040f, back);
         PerformanceAssert.DoesNotAllocate(1_000, Step);
+    }
+
+    /// <summary>
+    /// In a list that loops, a row whose root does not take the focus and whose parts are all no Tab stops gives the focus to its
+    /// first part that takes it, as a list that does not loop does (design §13.1, "Focus and Tab"; §7.1, ".TabStop(false)").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A list that loops, of 12 items whose rows are 20 high and do not take the focus, each with a child that takes the focus but
+    ///   is no Tab stop, in a box 140 high that scrolls.
+    ///
+    /// Steps:
+    /// - Call FocusIndex(605, Top); read its result and the node with the focus.
+    ///
+    /// Expected:
+    /// - True, child5 (position 605 shows item 5).
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Loop_FocusIndex_RowWhosePartsAreNoTabStops_FocusesItsFirstPart()
+    {
+        Signal<IReadOnlyList<int>> items = Items(0, 12);
+        var state = new VirtualListState();
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Box()
+                .Width(200)
+                .Height(140)
+                .Overflow(Overflow.Visible, Overflow.Scroll)
+                .VirtualFor(
+                    items,
+                    static i => i,
+                    static item => Column(Box().Height(10).Focusable().TabStop(false).TestId($"child{item.Get()}")).Height(20),
+                    state,
+                    new VirtualOptions { Loop = true }
+                )
+        );
+        _ = app.PumpAndSettle();
+
+        bool focused = state.FocusIndex(605, ScrollAlign.Top);
+        string? child = app.Tree.TestIdOf(app.Tree.Focus.Focused);
+        _ = app.PumpAndSettle();
+
+        Assert.True(focused);
+        Assert.Equal("child5", child);
     }
 
     private static Element LoopList(Signal<IReadOnlyList<int>> items, VirtualListState state, VirtualOptions options, Action? made = null) =>
