@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Text;
+using XylemUI.RecordTextSwitches.Primitives;
 
 namespace XylemUI.Primitives;
 
@@ -660,7 +661,19 @@ internal sealed class MaskPattern
 
     // One position of the mask: a literal's character, or an edit position's kind, whether it must be filled, and the case it
     // writes letters in.
-    private readonly record struct Position(char Literal, MaskSlot Slot, bool Required, MaskCase Case);
+    private readonly record struct Position(char Literal, MaskSlot Slot, bool Required, MaskCase Case)
+    {
+        public override string ToString()
+        {
+            if (!RecordText.IsEnabled)
+            {
+                return "Position";
+            }
+
+            var text = RecordText.Begin("Position");
+            return RecordText.End(text, PrintMembers(text));
+        }
+    }
 }
 
 /// <summary>
@@ -677,6 +690,18 @@ internal readonly record struct MaskSymbols(string Decimal, string Group, string
     /// Gets the separators that are the mask's own characters.
     /// </summary>
     public static MaskSymbols Invariant { get; } = new(".", ",", ":", "/", "$");
+
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "MaskSymbols";
+        }
+
+        var text = RecordText.Begin("MaskSymbols");
+        return RecordText.End(text, PrintMembers(text));
+    }
 }
 
 /// <summary>
