@@ -19,6 +19,8 @@ namespace XylemUI.E2E;
 // page buttons the shapes do not share; for field the number box's text written again. A frame is timed whole, input and frame,
 // with the median and the largest over 31 samples; over 1,000 frames it counts the bytes and the layouts. Each frame checks where
 // the focus or the selection went.
+// Then total: frames of a new number of pages, two numbers in turn, with the field focused, for a PagerControl in NumberBox (20 and
+// 21 pages) and one in Select (8 and 9 pages), the four buttons Hidden; each frame checks that the field kept its node and its focus.
 // Then build: 1,000 pips pagers of 10 pages made in one scope: the time, the bytes, and the scopes alive with them and after.
 internal static class PagerCost
 {
@@ -48,6 +50,16 @@ internal static class PagerCost
         using (var field = new PagerScene("field"))
         {
             field.WriteSelection(report, "text", 1, 2);
+        }
+
+        using (var total = new PagerScene("total_box"))
+        {
+            total.WriteTotal(report, 20, 21);
+        }
+
+        using (var total = new PagerScene("total_select"))
+        {
+            total.WriteTotal(report, 8, 9);
         }
 
         var options = new PipsPagerOptions();
@@ -160,6 +172,7 @@ internal static class PagerCost
 
         // The focusable items by their pages, the newest for a page last.
         private readonly List<(int Page, NodeHandle Node)> _items = [];
+        private readonly NodeHandle _root;
         private int _layouts;
 
         public PagerScene(string name)
@@ -167,6 +180,7 @@ internal static class PagerCost
             _name = name;
             _tree = new UiTree(new TextContext(_fonts));
             NodeHandle root = _tree.CreateNode(new LayoutStyle());
+            _root = root;
             _frames = new WindowFrames(_tree, root, new NoTarget(), _atlas, new NoScheduler(), default);
             _input = new WindowInput(_tree, _frames, new NoPlatform());
             UiTree.Current = _tree;
@@ -261,6 +275,42 @@ internal static class PagerCost
             Write(report, "select_" + kind, times, Select, ref step);
         }
 
+        // Frames of a new number of pages, two in turn, with the field focused: the field keeps its node and its focus.
+        public void WriteTotal(Report report, int first, int second)
+        {
+            NodeHandle field = FirstFocusable(_root);
+            if (field.IsNone || !_tree.Focus.Focus(field))
+            {
+                throw new InvalidOperationException($"{_name}: the field takes no focus.");
+            }
+
+            int step = 0;
+            void Total(int at)
+            {
+                _count.Set(at % 2 == 0 ? first : second);
+                _frames.RunFrame();
+            }
+
+            for (int i = 0; i < 200; i++)
+            {
+                Total(step++);
+            }
+
+            var times = new double[Samples];
+            for (int i = 0; i < Samples; i++)
+            {
+                long start = Stopwatch.GetTimestamp();
+                Total(step++);
+                times[i] = Stopwatch.GetElapsedTime(start).TotalMicroseconds;
+                if (_tree.Focus.Focused != field)
+                {
+                    throw new InvalidOperationException($"{_name}: the field lost its node or its focus.");
+                }
+            }
+
+            Write(report, "total", times, Total, ref step);
+        }
+
         public void Dispose()
         {
             Scope.Dispose(_scope);
@@ -283,6 +333,26 @@ internal static class PagerCost
             bytes = GC.GetAllocatedBytesForCurrentThread() - bytes;
             report.Number(prefix + "bytes_per_frame", (double)bytes / Frames);
             report.Number(prefix + "layouts_per_frame", (double)(_layouts - layouts) / Frames);
+        }
+
+        // The first node under a node that can take the focus, in the order of the tree, or none.
+        private NodeHandle FirstFocusable(NodeHandle node)
+        {
+            if (_tree.Focus.CanFocus(node))
+            {
+                return node;
+            }
+
+            for (NodeHandle child = _tree.Nodes.GetRef(node).FirstChild; !child.IsNone; child = _tree.Nodes.GetRef(child).NextSibling)
+            {
+                NodeHandle found = FirstFocusable(child);
+                if (!found.IsNone)
+                {
+                    return found;
+                }
+            }
+
+            return default;
         }
 
         // The item of a page that is alive now.
@@ -333,7 +403,19 @@ internal static class PagerCost
                         },
                     }
                 ),
+                "total_box" => Primitive.PagerControl(_count, _selected, FieldOnly(PagerDisplayMode.NumberBox)),
+                "total_select" => Primitive.PagerControl(_count, _selected, FieldOnly(PagerDisplayMode.Select)),
                 _ => Primitive.PagerControl(_count, _selected, new PagerControlOptions { DisplayMode = PagerDisplayMode.NumberBox }),
+            };
+
+        private static PagerControlOptions FieldOnly(PagerDisplayMode mode) =>
+            new()
+            {
+                DisplayMode = mode,
+                FirstButton = PagerEdgeButton.Hidden,
+                PreviousButton = PagerEdgeButton.Hidden,
+                NextButton = PagerEdgeButton.Hidden,
+                LastButton = PagerEdgeButton.Hidden,
             };
 
         private void Arrow(int step)

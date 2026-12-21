@@ -88,6 +88,35 @@ public static partial class Primitive
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(item);
         RequireScope(nameof(Select));
+        return new SelectState<T>(value, Signal.Create(options), item, selectOptions ?? new SelectOptions<T>()).Build();
+    }
+
+    /// <summary>
+    /// Makes a select whose options change while it is shown (design §13.1, "Select"), as
+    /// <see cref="Select{T}(Signal{T}, IReadOnlyList{T}, Func{T, Element}, SelectOptions{T}?)"/> does otherwise. A change keeps the
+    /// box, its value, and its focus: the closed box's keys and typing use the new options at once, and a list that is open keeps
+    /// the options it opened with until it closes, so that its rows and the focus on them stay (WinUI's PagerControl changes its
+    /// ComboBox's items in place, PagerControl.cpp lines 419 to 440).
+    /// </summary>
+    /// <typeparam name="T">The type of an option.</typeparam>
+    /// <param name="value">The value chosen, written both ways.</param>
+    /// <param name="options">The options, in the order of the list, as a signal.</param>
+    /// <param name="item">Makes the look of an option, as the other overload's.</param>
+    /// <param name="selectOptions">Which options can be chosen, how they are found by typing, and how high the list is; the defaults
+    /// when <see langword="null"/>.</param>
+    /// <returns>The box.</returns>
+    /// <exception cref="InvalidOperationException">No window's root function is running, or there is no current scope.</exception>
+    public static Element Select<T>(
+        Signal<T> value,
+        IReadOnlySignal<IReadOnlyList<T>> options,
+        Func<T, Element> item,
+        SelectOptions<T>? selectOptions = null
+    )
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(item);
+        RequireScope(nameof(Select));
         return new SelectState<T>(value, options, item, selectOptions ?? new SelectOptions<T>()).Build();
     }
 
@@ -95,7 +124,7 @@ public static partial class Primitive
     private static readonly object NullValue = new();
 
     // One select: its box, its list's popup, and the rows of the list while it is open.
-    private sealed class SelectState<T>(Signal<T> value, IReadOnlyList<T> options, Func<T, Element> item, SelectOptions<T> settings)
+    private sealed class SelectState<T>(Signal<T> value, IReadOnlySignal<IReadOnlyList<T>> source, Func<T, Element> item, SelectOptions<T> settings)
     {
         private static readonly TimeSpan TypeAhead = TimeSpan.FromSeconds(1);
 
@@ -106,6 +135,12 @@ public static partial class Primitive
         private PopupBlock _block = null!;
         private NodeHandle[] _rows = [];
         private long _typedAt;
+
+        // The options the list opened with, which it keeps until it closes.
+        private IReadOnlyList<T> _listed = [];
+
+        // The options now: those of the list while it is open, else the signal's.
+        private IReadOnlyList<T> Options => _open.Peek() ? _listed : Untracked(source);
 
         public Element Build()
         {
@@ -142,18 +177,19 @@ public static partial class Primitive
         // the box, in the app's panel.
         private Element List()
         {
-            _rows = new NodeHandle[options.Count];
-            var rows = new Element[options.Count];
+            _listed = Untracked(source);
+            _rows = new NodeHandle[_listed.Count];
+            var rows = new Element[_listed.Count];
             for (int i = 0; i < rows.Length; i++)
             {
                 int index = i;
-                Element row = item(options[i]).Focusable().Disabled(!Enabled(i));
+                Element row = item(_listed[i]).Focusable().Disabled(!Enabled(i));
                 row = row.OnClick(() => Choose(index)).On(PointerEventKind.Enter, EventPhase.Bubble, RowEnter);
                 _rows[i] = row.Node;
                 rows[i] = row;
                 _tree.SetPartAccessibility(
                     row.Node,
-                    EqualityComparer<T>.Default.Equals(options[i], value.Peek()) ? Roles.SelectedListBoxItem : Roles.ListBoxItem
+                    EqualityComparer<T>.Default.Equals(_listed[i], value.Peek()) ? Roles.SelectedListBoxItem : Roles.ListBoxItem
                 );
             }
 
@@ -175,6 +211,21 @@ public static partial class Primitive
             return settings.Panel?.Invoke(list) ?? list;
         }
 
+        // Reads a signal without making the running computation depend on it.
+        private static TValue Untracked<TValue>(IReadOnlySignal<TValue> signal)
+        {
+            Computation? running = ReactiveRuntime.Current;
+            ReactiveRuntime.Current = null;
+            try
+            {
+                return signal.Get();
+            }
+            finally
+            {
+                ReactiveRuntime.Current = running;
+            }
+        }
+
         private bool IsOpen => _block.Popup is { Closing: false };
 
         private void Toggle()
@@ -185,8 +236,14 @@ public static partial class Primitive
             }
             else
             {
-                _open.Set(true);
+                Open();
             }
+        }
+
+        private void Open()
+        {
+            _listed = Untracked(source);
+            _open.Set(true);
         }
 
         // The box's actions (Avalonia's ComboBox.cs lines 258 to 292). The list's actions go on to the box, so that Alt+Up,
@@ -209,17 +266,17 @@ public static partial class Primitive
 
             if (step == SelectStep.Open)
             {
-                _open.Set(true);
+                Open();
                 return;
             }
 
             // The arrows make the option before or after the value the value.
             bool down = step == SelectStep.Next;
             int at = IndexOf(value.Peek());
-            int next = at < 0 ? (down ? Next(-1, 1) : Next(options.Count, -1)) : Next(at, down ? 1 : -1);
+            int next = at < 0 ? (down ? Next(-1, 1) : Next(Options.Count, -1)) : Next(at, down ? 1 : -1);
             if (next >= 0)
             {
-                value.Set(options[next]);
+                value.Set(Options[next]);
             }
         }
 
@@ -239,7 +296,7 @@ public static partial class Primitive
                     FocusRow(Next(-1, 1));
                     break;
                 case MenuStep.SelectLast:
-                    FocusRow(Next(options.Count, -1));
+                    FocusRow(Next(Options.Count, -1));
                     break;
                 case MenuStep.Confirm when at >= 0:
                     Choose(at);
@@ -280,10 +337,12 @@ public static partial class Primitive
         }
 
         // The list closes and gives the focus back to the box, and then the value changes.
+        // The option is read before the list closes, which makes the options the signal's again.
         private void Choose(int index)
         {
+            T chosen = _listed[index];
             _block.Dismiss();
-            value.Set(options[index]);
+            value.Set(chosen);
         }
 
         private void FocusRow(int index)
@@ -326,7 +385,7 @@ public static partial class Primitive
             }
             else
             {
-                value.Set(options[found]);
+                value.Set(Options[found]);
             }
         }
 
@@ -334,13 +393,13 @@ public static partial class Primitive
         // starts with what was typed.
         private int Find(Func<T, string> textOf, int from)
         {
-            int count = options.Count;
+            int count = Options.Count;
             int start = _typed.Length > 1 && from >= 0 ? from : from + 1;
             string typed = _typed.ToString();
             for (int i = 0; i < count; i++)
             {
                 int at = (((start + i) % count) + count) % count;
-                if (Enabled(at) && textOf(options[at]).StartsWith(typed, StringComparison.OrdinalIgnoreCase))
+                if (Enabled(at) && textOf(Options[at]).StartsWith(typed, StringComparison.OrdinalIgnoreCase))
                 {
                     return at;
                 }
@@ -359,7 +418,7 @@ public static partial class Primitive
 
             float row = Math.Max(1, _tree.Nodes.GetRef(_rows[at]).Layout.Rect.Height);
             int perPage = Math.Max(1, (int)(settings.MaxDropDownHeight / row));
-            int target = Math.Clamp(at + (step * perPage), 0, options.Count - 1);
+            int target = Math.Clamp(at + (step * perPage), 0, Options.Count - 1);
             if (Enabled(target))
             {
                 return target;
@@ -372,7 +431,7 @@ public static partial class Primitive
         // The next enabled option from an index in a direction, or -1 past the end.
         private int Next(int from, int step)
         {
-            for (int i = from + step; i >= 0 && i < options.Count; i += step)
+            for (int i = from + step; i >= 0 && i < Options.Count; i += step)
             {
                 if (Enabled(i))
                 {
@@ -383,14 +442,14 @@ public static partial class Primitive
             return -1;
         }
 
-        private bool Enabled(int index) => settings.Enabled?.Invoke(options[index]) ?? true;
+        private bool Enabled(int index) => settings.Enabled?.Invoke(Options[index]) ?? true;
 
         private int IndexOf(T current)
         {
             EqualityComparer<T> comparer = EqualityComparer<T>.Default;
-            for (int i = 0; i < options.Count; i++)
+            for (int i = 0; i < Options.Count; i++)
             {
-                if (comparer.Equals(options[i], current))
+                if (comparer.Equals(Options[i], current))
                 {
                     return i;
                 }

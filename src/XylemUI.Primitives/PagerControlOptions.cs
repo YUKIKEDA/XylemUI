@@ -14,7 +14,7 @@ public enum PagerDisplayMode : byte
     Auto,
 
     /// <summary>
-    /// A select of the pages (<see cref="Primitive.Select{T}"/>) in the text "Page [select] of N".
+    /// A select of the pages (<see cref="Primitive.Select{T}(Signal{T}, IReadOnlySignal{IReadOnlyList{T}}, Func{T, Element}, SelectOptions{T}?)"/>) in the text "Page [select] of N".
     /// </summary>
     Select,
 

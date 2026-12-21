@@ -102,9 +102,10 @@ public sealed class PagerControlFieldTests
     }
 
     /// <summary>
-    /// The select offers the pages from 1, and 100 of them while the number is not known; choosing one selects its page, and a page
-    /// selected elsewhere shows in it (design §13.1, "PagerControl"; WinUI's UpdateTemplateSettingElementLists, PagerControl.cpp lines
-    /// 371 to 394, and line 58).
+    /// The select offers the pages from 1, and 100 of them while the number is not known, and 100 more when the selected page
+    /// reaches the last of them; choosing one selects its page, and a page selected elsewhere shows in it (design §13.1,
+    /// "PagerControl", question 21 of PR #1504; WinUI's UpdateTemplateSettingElementLists, PagerControl.cpp lines 371 to 394, and
+    /// line 58, which WinUI does not add to, lines 405 to 411).
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -115,7 +116,7 @@ public sealed class PagerControlFieldTests
     ///   99 elsewhere; press Down twice; read the selection.
     ///
     /// Expected:
-    /// - 2; 4 (the last page stays); 99 (the 100th page is the last).
+    /// - 2; 4 (the last page stays); 100 (the 101st page, which the select offers once the 100th is selected; WinUI stops at 99).
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -146,7 +147,7 @@ public sealed class PagerControlFieldTests
         _ = app.PumpAndSettle();
         _ = Down();
 
-        Assert.Equal((2, 4, 99), (chosen, atEnd, Down()));
+        Assert.Equal((2, 4, 100), (chosen, atEnd, Down()));
     }
 
     /// <summary>
@@ -196,6 +197,122 @@ public sealed class PagerControlFieldTests
         Assert.Equal((1, 20, 1, 5), (range.Minimum, range.Maximum, range.Step, range.LargeStep));
         Assert.Equal((6, "12", 19), (typed, shown, end));
         Assert.Equal(double.MaxValue, app.AccessibilityOf(app.FindByRole(SemanticsRole.SpinButton).Single()).Range!.Value.Maximum);
+    }
+
+    /// <summary>
+    /// A change of the number of pages keeps the field: the number box keeps its node, its focus, and the text typed and not read
+    /// yet, and takes the new top; the select keeps its node and its focus and offers the new pages; the text around the field shows
+    /// the new number (design §13.1, "PagerControl", question 20 of PR #1504; WinUI's OnNumberOfPagesChanged, PagerControl.cpp lines
+    /// 281 to 311).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A number box pager and a select pager of 20 and 5 pages, page 3 (index 2) selected in each; the number box focused.
+    ///
+    /// Steps:
+    /// - Select all and type 7 without Enter. Make the number box's pages 30; read whether its field is the same node and focused, its
+    ///   text, its range's top, and the text's name; press Enter; read the selection. Focus the select, select page 5, make the select's
+    ///   pages 8; read whether its box is the same node and focused; press Down; read the selection.
+    ///
+    /// Expected:
+    /// - The same node, focused, "7", 30, "Page of 30"; 6. The same node, focused; 5 (page 6, which the 5 pages did not have).
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task ANewNumberOfPages_KeepsTheFieldItsEditAndItsFocus()
+    {
+        Signal<int> boxPages = Signal.Create(20);
+        Signal<int> boxSelected = Signal.Create(2);
+        Signal<int> selectPages = Signal.Create(5);
+        Signal<int> selectSelected = Signal.Create(2);
+        Element boxPager = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+                Column(
+                    boxPager = PagerControl(boxPages, boxSelected, Hidden(PagerDisplayMode.NumberBox)),
+                    PagerControl(selectPages, selectSelected, Hidden(PagerDisplayMode.Select))
+                ),
+            Options()
+        );
+        _ = app.PumpAndSettle();
+        Element spin = app.FindByRole(SemanticsRole.SpinButton).Single();
+        _ = app.Focus(spin);
+        _ = app.Keyboard.Press(Key.A, KeyModifiers.Control);
+        _ = app.Keyboard.Type("7");
+        boxPages.Set(30);
+        _ = app.PumpAndSettle();
+        Element spinAfter = app.FindByRole(SemanticsRole.SpinButton).Single();
+        AccessibilityNodeInfo info = app.AccessibilityOf(spinAfter);
+        Element text = app.FindByRole(SemanticsRole.Text).First(t => IsWithin(app.Tree, t.Node, boxPager.Node));
+        (bool, bool, string?, double, string?) box = (
+            spinAfter.Node == spin.Node,
+            app.Tree.Focus.Focused == spin.Node,
+            info.Value,
+            info.Range!.Value.Maximum,
+            app.AccessibilityOf(text).Name
+        );
+        _ = app.Keyboard.Press(Key.Enter);
+        _ = app.PumpAndSettle();
+        int typed = boxSelected.Get();
+        Element combo = app.FindByRole(SemanticsRole.ComboBox).Single();
+        _ = app.Focus(combo);
+        selectSelected.Set(4);
+        selectPages.Set(8);
+        _ = app.PumpAndSettle();
+        Element comboAfter = app.FindByRole(SemanticsRole.ComboBox).Single();
+        (bool, bool) select = (comboAfter.Node == combo.Node, app.Tree.Focus.Focused == combo.Node);
+        _ = app.Keyboard.Press(Key.Down);
+        _ = app.PumpAndSettle();
+
+        Assert.Equal((true, true, "7", 30d, "Page of 30"), box);
+        Assert.Equal(6, typed);
+        Assert.Equal((true, true), select);
+        Assert.Equal(5, selectSelected.Get());
+    }
+
+    /// <summary>
+    /// A new number of pages that keeps the display mode allocates nothing in the frame, for a number box and for a select (design
+    /// §13.1, "PagerControl", question 20 of PR #1504). No accessibility tree is read, so none is kept: the text's new name is a new
+    /// string while one is (docs/benchmarks/b5-pager-status.md).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A number box pager and a select pager sharing a number of pages of 20; warmed up with the iterations.
+    ///
+    /// Steps:
+    /// - 1,000 iterations in the windows of <c>PerformanceAssert.DoesNotAllocate</c>: make the pages 20 or 21 by the iteration's
+    ///   number, and settle.
+    ///
+    /// Expected:
+    /// - No allocation.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task ANewNumberOfPages_AllocatesNothing()
+    {
+        Signal<int> count = Signal.Create(20);
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+                Column(
+                    PagerControl(count, Signal.Create(2), Hidden(PagerDisplayMode.NumberBox)),
+                    PagerControl(count, Signal.Create(2), Hidden(PagerDisplayMode.Select))
+                ),
+            Options()
+        );
+        _ = app.PumpAndSettle();
+
+        void Step(int i)
+        {
+            count.Set(20 + (i & 1));
+            _ = app.PumpAndSettle();
+        }
+
+        for (int i = 0; i < 100; i++)
+        {
+            Step(i);
+        }
+
+        _ = PerformanceAssert.DoesNotAllocate(1_000, Step);
     }
 
     private static PagerControlOptions Hidden(PagerDisplayMode mode) =>

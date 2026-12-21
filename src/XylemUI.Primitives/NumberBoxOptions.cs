@@ -50,6 +50,14 @@ public sealed record NumberBoxOptions
     }
 
     /// <summary>
+    /// Gets the range as a signal, for a range that changes while the box is shown; <see langword="null"/>, the default, for
+    /// <see cref="Min"/> and <see cref="Max"/>, which are then left out. A change keeps the box, its text, and its focus: the value
+    /// is moved into the new range, and the buttons, the keys, the reading, and assistive technology use the new ends (WinUI's
+    /// NumberBox, whose Minimum and Maximum can change, NumberBox.cpp lines 277 to 293).
+    /// </summary>
+    public IReadOnlySignal<NumberBoxRange>? Range { get; init; }
+
+    /// <summary>
     /// Gets how far Up, Down, a notch of the wheel, and the buttons move the value; 1 by default. Its fraction digits, or those of
     /// <see cref="LargeStep"/> when it has more, are those the default format shows, and a value read or moved is rounded to them
     /// (Fluent v9's precision).
@@ -138,4 +146,61 @@ public sealed record NumberBoxOptions
         value > 0 && double.IsFinite(value)
             ? value
             : throw new ArgumentOutOfRangeException(name, value, $"The {name} of a number box is above 0 and finite.");
+}
+
+/// <summary>
+/// The range of a number box that can change (<see cref="NumberBoxOptions.Range"/>): its smallest and its largest value,
+/// <see langword="null"/> for none.
+/// </summary>
+public readonly record struct NumberBoxRange
+{
+    /// <summary>
+    /// Initializes a new instance of the <see cref="NumberBoxRange"/> struct.
+    /// </summary>
+    /// <param name="min">The smallest value; <see langword="null"/> for none.</param>
+    /// <param name="max">The largest value; <see langword="null"/> for none.</param>
+    /// <exception cref="ArgumentOutOfRangeException">An end is not a number, or <paramref name="min"/> is above
+    /// <paramref name="max"/>.</exception>
+    public NumberBoxRange(double? min, double? max)
+    {
+        if (min is { } low && double.IsNaN(low))
+        {
+            throw new ArgumentOutOfRangeException(nameof(min), low, "The Min of a number box is a number.");
+        }
+
+        if (max is { } high && double.IsNaN(high))
+        {
+            throw new ArgumentOutOfRangeException(nameof(max), high, "The Max of a number box is a number.");
+        }
+
+        if (min > max)
+        {
+            throw new ArgumentOutOfRangeException(nameof(min), min, "The Min of a number box is not above its Max.");
+        }
+
+        Min = min;
+        Max = max;
+    }
+
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "NumberBoxRange";
+        }
+
+        var text = RecordText.Begin("NumberBoxRange");
+        return RecordText.End(text, PrintMembers(text));
+    }
+
+    /// <summary>
+    /// Gets the smallest value; <see langword="null"/> for none.
+    /// </summary>
+    public double? Min { get; }
+
+    /// <summary>
+    /// Gets the largest value; <see langword="null"/> for none.
+    /// </summary>
+    public double? Max { get; }
 }

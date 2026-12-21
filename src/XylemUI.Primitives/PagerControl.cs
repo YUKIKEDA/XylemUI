@@ -13,26 +13,38 @@ public static partial class Primitive
     // PagerControl.cpp line 57).
     private const int PagerAutoThreshold = 10;
 
-    // The pages a select offers while the number of pages is not known (WinUI's c_infiniteModeComboBoxItemsIncrement, PagerControl.cpp
-    // line 58).
+    // The pages a select offers while the number of pages is not known, and how many it adds when the selected page reaches the
+    // last of them (WinUI's c_infiniteModeComboBoxItemsIncrement, PagerControl.cpp line 58, which WinUI fills to once and does not
+    // add to, lines 405 to 411).
     private const int PagerUnknownSelectPages = 100;
 
+    // The key of the part between a pager control's buttons for each display mode, made once, so that a new number of pages that
+    // keeps the mode allocates no key.
+    private static readonly IReadOnlyList<PagerDisplayMode>[] PagerModeKeys =
+    [
+        [PagerDisplayMode.Auto],
+        [PagerDisplayMode.Select],
+        [PagerDisplayMode.NumberBox],
+        [PagerDisplayMode.ButtonPanel],
+    ];
+
     /// <summary>
-    /// Makes a pager control (design §13.1, "The navigation group", "PagerControl"; WinUI's PagerControl): the buttons that go to the
-    /// first page and the page before, the page, and the buttons that go to the page after and the last page. The page shows by
+    /// Makes a pager control (design §13.1, "The navigation group", "PagerControl"; WinUI's PagerControl): the buttons that go to
+    /// the first page and the page before, the page, and the buttons that go to the page after and the last page. The page shows by
     /// <see cref="PagerControlOptions.DisplayMode"/>: a select or a number box of the page in the text "Page [field] of N" of the
     /// window's language, the field placed where the language's text puts it (the text "Page [field]" while the number of pages is
-    /// not known), or a row of a button for each page, which leaves out the pages far from the selected one from 8 pages on ("1 2 3 4
-    /// 5 … 10"). A button at the end it goes to is disabled; <see cref="PagerEdgeButton.HiddenOnEdge"/> also takes its opacity, and
-    /// <see cref="PagerEdgeButton.Hidden"/> makes no button. In the row of page buttons, a press, Enter, and Space select a page;
-    /// Tab stops once in the row, coming from outside it at the selected page's button, and the left and the right arrows move only
-    /// the focus and stop at the ends, where the key goes on to the ancestors (<see cref="PagerActions"/>,
+    /// not known), or a row of a button for each page, which leaves out the pages far from the selected one from 8 pages on ("1 2 3
+    /// 4 5 … 10"). A button at the end it goes to is disabled; <see cref="PagerEdgeButton.HiddenOnEdge"/> also takes its opacity,
+    /// and <see cref="PagerEdgeButton.Hidden"/> makes no button. In the row of page buttons, a press, Enter, and Space select a
+    /// page; Tab stops once in the row, coming from outside it at the selected page's button, and the left and the right arrows
+    /// move only the focus and stop at the ends, where the key goes on to the ancestors (<see cref="PagerActions"/>,
     /// <see cref="PrimitiveKeyBindings.PagerControlContext"/>). A selected page past the last is set back to the last page, and one
-    /// below 0 to 0, as WinUI's PagerControl does (PagerControl.cpp lines 290 to 302). Assistive technology reads the four buttons as
-    /// buttons named "First page", "Previous page", "Next page", and "Last page", the field by its own role named "Page" with the page
-    /// as its value, and the row of page buttons as a list named "Pager" whose page buttons are list items that can be selected, at
-    /// their pages' places; the places pages are left out at are not read. It has no look of its own: the select and the number box
-    /// keep theirs, and <paramref name="options"/> gives the page buttons' and the buttons' content.
+    /// below 0 to 0, as WinUI's PagerControl does (PagerControl.cpp lines 281 to 288 and 313 to 325). Assistive technology reads
+    /// the four buttons as buttons named "First page", "Previous page", "Next page", and "Last page", the field by its own role
+    /// named "Page" with the page as its value, and the row of page buttons as a list named "Pager" whose page buttons are list
+    /// items that can be selected, at their pages' places; the places pages are left out at are not read. It has no look of its
+    /// own: the select and the number box keep theirs, and <paramref name="options"/> gives the page buttons' and the buttons'
+    /// content.
     /// </summary>
     /// <param name="pageCount">The number of pages; -1 when it is not known, when the next button never stops.</param>
     /// <param name="selected">The selected page, from 0, written both ways.</param>
@@ -226,8 +238,9 @@ public static partial class Primitive
             : pages >= 0 && pages < PagerAutoThreshold ? PagerDisplayMode.Select
             : PagerDisplayMode.NumberBox;
 
-        // The part between the buttons: made again when the mode changes, and, for a field, when the number of pages changes, which
-        // its range and its options take.
+        // The part between the buttons: made again only when the mode changes. A field is kept when the number of pages changes, and
+        // its range, its options, and the text around it follow, so that what is typed in it and its focus stay (WinUI's
+        // OnNumberOfPagesChanged, PagerControl.cpp lines 281 to 311, and design §13.1, "PagerControl", question 20 of PR #1504).
         private Element Middle()
         {
             if (options.DisplayMode == PagerDisplayMode.ButtonPanel)
@@ -235,23 +248,17 @@ public static partial class Primitive
                 return Panel();
             }
 
-            Computed<IReadOnlyList<long>> key = Computed.Create<IReadOnlyList<long>>(() =>
-            {
-                int pages = pageCount.Get();
-                return [((long)ModeOf(pages) << 32) | (uint)pages];
-            });
+            Computed<IReadOnlyList<PagerDisplayMode>> key = Computed.Create(() => PagerModeKeys[(int)ModeOf(pageCount.Get())]);
             return Row().For(key, static k => k, Field);
         }
 
         // The text "Page [field] of N" with the field placed where the window's language puts it, "Page [field]" while the number of
         // pages is not known (design §13.1, "PagerControl", Q24, and question 9 of PR #1352).
-        private Element Field(IReadOnlySignal<long> key)
+        private Element Field(IReadOnlySignal<PagerDisplayMode> key)
         {
-            long value = Untracked(key);
-            var mode = (PagerDisplayMode)(value >> 32);
-            int pages = (int)(uint)value;
-            Element field = mode == PagerDisplayMode.Select ? SelectField(pages) : NumberField(pages);
+            Element field = Untracked(key) == PagerDisplayMode.Select ? SelectField() : NumberField();
             IReadOnlySignal<PrimitiveStrings> strings = _strings;
+            IReadOnlySignal<int> total = pageCount;
 
             // The name goes on the node that takes the focus: the select's box, the number box's text field inside its root.
             _ = new Element(tree, FirstFocusable(tree, field.Node)).Accessible(
@@ -261,6 +268,7 @@ public static partial class Primitive
                 (ref NodeTextWriter text) =>
                 {
                     PrimitiveStrings now = strings.Get();
+                    int pages = total.Get();
                     if (pages >= 0)
                     {
                         now.PagerPageOf(ref text, field, pages);
@@ -273,34 +281,48 @@ public static partial class Primitive
             );
         }
 
-        // A select of the pages, from 1; 100 of them while the number is not known (WinUI's UpdateTemplateSettingElementLists,
-        // PagerControl.cpp lines 371 to 394).
-        private Element SelectField(int pages)
+        // A select of the pages, from 1, which follows the number of pages (WinUI's UpdateTemplateSettingElementLists and
+        // FillComboBoxCollectionToSize, PagerControl.cpp lines 371 to 394 and 419 to 440). While the number is not known, it offers
+        // 100 pages, and 100 more each time the selected page reaches the last of them, so that every page can be chosen; WinUI stops
+        // at 100 (design §13.1, "PagerControl", question 21 of PR #1504).
+        private Element SelectField()
         {
-            int offered = pages >= 0 ? pages : PagerUnknownSelectPages;
-            int[] numbers = new int[offered];
-            for (int i = 0; i < offered; i++)
+            IReadOnlySignal<int> total = pageCount;
+            Signal<int> chosen = selected;
+            Signal<int> grown = Signal.Create(PagerUnknownSelectPages);
+            _ = Effect.Create(() =>
             {
-                numbers[i] = i + 1;
-            }
-
+                int page = chosen.Get() + 1;
+                if (total.Get() < 0 && page >= grown.Peek())
+                {
+                    grown.Set(((page / PagerUnknownSelectPages) + 1) * PagerUnknownSelectPages);
+                }
+            });
+            Computed<IReadOnlyList<int>> numbers = Computed.Create<IReadOnlyList<int>>(() =>
+            {
+                int pages = total.Get();
+                return new PageNumbers(pages >= 0 ? pages : grown.Get());
+            });
             Signal<int> page = Signal.Create(Untracked(selected) + 1);
             Bind(page);
             return Select(page, numbers, static n => Elements.Text(n.ToString(CultureInfo.InvariantCulture)));
         }
 
-        // A number box of the page, from 1 to the number of pages, or with no top while it is not known (WinUI's NumberBoxDisplay,
-        // PagerControl.xaml line 152, whose Minimum is 1, SmallChange 1, and LargeChange 5).
-        private Element NumberField(int pages)
+        // A number box of the page, from 1 to the number of pages, or with no top while it is not known, whose top follows the number
+        // (WinUI's NumberBoxDisplay, PagerControl.xaml line 152, whose Minimum is 1, SmallChange 1, and LargeChange 5, and whose
+        // Maximum OnNumberOfPagesChanged sets, PagerControl.cpp lines 299 and 307).
+        private Element NumberField()
         {
+            IReadOnlySignal<int> total = pageCount;
             Signal<double?> page = Signal.Create<double?>(Untracked(selected) + 1);
             Bind(page);
             return NumberBox(
                 page,
                 new NumberBoxOptions
                 {
-                    Min = 1,
-                    Max = pages >= 0 ? Math.Max(1, pages) : null,
+                    Range = Computed.Create(() =>
+                        total.Get() is var pages and >= 0 ? new NumberBoxRange(1, Math.Max(1, pages)) : new NumberBoxRange(1, null)
+                    ),
                     Step = 1,
                     LargeStep = 5,
                 }
@@ -571,5 +593,23 @@ public static partial class Primitive
                 selected.Set(to);
             }
         }
+    }
+
+    // The pages 1 to a number, as a select's options, made without an array.
+    private sealed class PageNumbers(int count) : IReadOnlyList<int>
+    {
+        public int Count => count;
+
+        public int this[int index] => (uint)index < (uint)count ? index + 1 : throw new ArgumentOutOfRangeException(nameof(index));
+
+        public IEnumerator<int> GetEnumerator()
+        {
+            for (int i = 0; i < count; i++)
+            {
+                yield return i + 1;
+            }
+        }
+
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
     }
 }

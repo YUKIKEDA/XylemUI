@@ -133,6 +133,8 @@ public static partial class Fluent
     /// <exception cref="ArgumentNullException"><paramref name="value"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentOutOfRangeException">An enum's argument is not a value of its enum; or the options'
     /// <see cref="NumberBoxOptions.Min"/> is above their <see cref="NumberBoxOptions.Max"/>.</exception>
+    /// <exception cref="ArgumentException">The options give <see cref="NumberBoxOptions.Range"/> with
+    /// <see cref="NumberBoxOptions.Min"/> or <see cref="NumberBoxOptions.Max"/>.</exception>
     /// <exception cref="InvalidOperationException">No theme is provided here; or no window's root function is running, or there is
     /// no current scope.</exception>
     [UiThreadOnly]
