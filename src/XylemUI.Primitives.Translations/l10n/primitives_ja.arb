@@ -1,5 +1,4 @@
 {
-  "@@x-xylem-untranslated": ["selectedItemsLabel"],
   "keyboardKeyControl": "Ctrl",
   "@keyboardKeyControl": {"x-xylem-flutter": "material"},
   "keyboardKeyAlt": "Alt",
@@ -173,6 +172,7 @@
   "resizeColumnLabel": "列の幅を変更",
   "fitColumnLabel": "列の幅を内容に合わせる",
   "openButtonLabel": "開く",
+  "selectedItemsLabel": "選んだ項目",
   "tableCellSeparator": "、",
   "searchFieldLabel": "検索",
   "@searchFieldLabel": {"x-xylem-flutter": "material"},
