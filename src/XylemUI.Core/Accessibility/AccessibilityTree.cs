@@ -3334,20 +3334,83 @@ internal sealed class AccessibilityTree(UiTree tree)
             return;
         }
 
+        TextLeaf? withInlines = null;
         if (n.Text is { } leaf && leaf.Text.Length > 0)
         {
-            if (text.Length > 0)
+            if (leaf.Ranges is { HasInlines: true })
             {
-                _ = text.Append(' ');
+                withInlines = leaf;
+                AppendWithInlines(text, leaf);
             }
+            else
+            {
+                if (text.Length > 0)
+                {
+                    _ = text.Append(' ');
+                }
 
-            _ = text.Append(leaf.Text);
+                _ = text.Append(leaf.Text);
+            }
         }
 
         for (NodeHandle child = tree.Nodes.GetRef(handle).FirstChild; !child.IsNone; child = tree.Nodes.GetRef(child).NextSibling)
         {
-            AppendText(text, child, top: false);
+            if (withInlines is null || !IsInline(withInlines.Ranges!.Inlines, child))
+            {
+                AppendText(text, child, top: false);
+            }
         }
+    }
+
+    // A leaf's text with its inline objects (design §4.8): each U+FFFC is left out, and the text of the child it stands for, when it is
+    // no node of its own, is put in its place, so that "Page [field] of 12" reads in the order it shows. The spaces around a U+FFFC
+    // become one, and none is left at the ends.
+    private void AppendWithInlines(StringBuilder text, TextLeaf leaf)
+    {
+        if (text.Length > 0)
+        {
+            _ = text.Append(' ');
+        }
+
+        ReadOnlySpan<char> all = leaf.Text;
+        ReadOnlySpan<InlineObject> inlines = leaf.Ranges!.Inlines;
+        int from = 0;
+        for (int k = 0; k <= inlines.Length; k++)
+        {
+            int to = k < inlines.Length ? Math.Clamp(inlines[k].Position, from, all.Length) : all.Length;
+            ReadOnlySpan<char> part = all[from..to];
+            _ = text.Append(text.Length == 0 || char.IsWhiteSpace(text[^1]) ? part.TrimStart() : part);
+            TrimEnd(text);
+            if (k < inlines.Length)
+            {
+                AppendText(text, inlines[k].Child, top: false);
+                from = Math.Min(to + 1, all.Length);
+            }
+        }
+    }
+
+    private static void TrimEnd(StringBuilder text)
+    {
+        int end = text.Length;
+        while (end > 0 && char.IsWhiteSpace(text[end - 1]))
+        {
+            end--;
+        }
+
+        text.Length = end;
+    }
+
+    private static bool IsInline(ReadOnlySpan<InlineObject> inlines, NodeHandle child)
+    {
+        foreach (InlineObject inline in inlines)
+        {
+            if (inline.Child == child)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private AccessibilityStates StatesOf(NodeHandle handle, AccessibilityInfo? info, SemanticsRange? range)

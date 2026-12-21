@@ -238,4 +238,17 @@ internal static class MessageDiagnostics
         DiagnosticSeverity.Error,
         isEnabledByDefault: true
     );
+
+    /// <summary>
+    /// The error of an element placeholder that a locale's text does not write exactly once at its top level: inside a
+    /// <c>plural</c>, a <c>select</c>, or a <c>selectordinal</c>, not at all, or twice or more (design §4.11, "要素の差し込み").
+    /// </summary>
+    public static readonly DiagnosticDescriptor ElementPlace = new(
+        "XYLEM031",
+        "The element placeholder is not written once at the message's top level",
+        "The message '{0}' of the locale '{1}' {2}",
+        Category,
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
 }

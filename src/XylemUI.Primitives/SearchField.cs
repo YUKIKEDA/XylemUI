@@ -93,25 +93,14 @@ public static partial class Primitive
 
         // The button that clears the text: no tab stop, the focus kept in the field, named by the strings, hidden while the field has
         // no focus or no text (design §13.1, "検索の欄").
-        private Element Button()
-        {
-            Element button = Box(Elements.Text("✕")).KeepsFocusOnPress().OnClick(Clear);
-            NodeHandle node = button.Node;
-            UiTree tree = button.Tree!;
-            _ = Effect.Create(() => tree.SetPartAccessibility(node, Roles.Button with { Name = _strings.Get().ClearButtonTooltip }));
-            Element look = options.ClearButton?.Invoke(button) ?? button;
-            NodeHandle shown = look.Node;
-            _ = Effect.Create(() =>
-            {
-                bool shows = _focused.Get() && text.Get().Length > 0 && !options.ReadOnly && _editing.Value.Get().Composition is null;
-                LayoutStyle style = tree.Nodes.GetRef(shown).Layout.Style;
-                if (style.Hidden == shows)
-                {
-                    tree.SetStyle(shown, style with { Hidden = !shows });
-                }
-            });
-            return look;
-        }
+        private Element Button() =>
+            FieldButton(
+                Elements.Text("✕"),
+                Clear,
+                () => Roles.Button with { Name = _strings.Get().ClearButtonTooltip },
+                options.ClearButton,
+                () => _focused.Get() && text.Get().Length > 0 && !options.ReadOnly && _editing.Value.Get().Composition is null
+            );
 
         // Empties the text as the user's edit: one undo takes it back, the formatters see it, and a candidate list opens on it.
         private void Clear()

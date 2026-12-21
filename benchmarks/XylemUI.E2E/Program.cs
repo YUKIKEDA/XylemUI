@@ -134,6 +134,9 @@
 //   candidates                 a field with a candidate list of 1,000 and one without: a keystroke's frame, the keys that move the
 //                              selected candidate, a composition's update, and the frames that open and close the list (row PP1,
 //                              CandidateCost.cs)
+//   mention-token              the @ field and the token field over 1,000 candidates: a keystroke with 10 atomic ranges, a word that
+//                              filters the list, a keystroke in the token field, and the frames that add and remove a chip (row B9,
+//                              MentionTokenCost.cs)
 //   button-press               a held repeat button and a held hold button over the todo sample: a repeat's frame and a progress
 //                              frame, their time and bytes (row B1, ButtonPressCost.cs)
 //   segmented-arrow            two segmented buttons over the todo sample, one chosen at a time and several: the frame of the
@@ -216,6 +219,9 @@
 //                              against the same slots by hand in the Core mechanism (row): the input, layout, after, and frame stages
 //                              of resizes that hide and show crumbs and that keep them, their bytes, and the layouts; and a frame of
 //                              Right or Left in the bar (row B5, BreadcrumbCost.cs)
+//   pager                      no window: Primitive.PipsPager and Primitive.PagerControl of 20 pages, in ButtonPanel and in NumberBox:
+//                              frames of Right or Left and of a selection set from outside, their bytes and layouts; and 1,000 pips
+//                              pagers made, their time, bytes, and scopes (row B5, PagerCost.cs)
 //   touchpad                   a frame's poll of a hidden window's DirectManipulation viewport with no contact (row I1c)
 //   segment                    grapheme clusters and line break opportunities of a screen of text, per character (row T1)
 //   record-text                no window: the text of a record of each kind, the type's name in a NativeAOT publish and the
@@ -287,6 +293,8 @@
 //                              presents_seen (the app's presents PresentMon traced, all runs) and presents_per_second_min (the
 //                              lowest run's presents over its trace) show whether the app animated: about one a refresh when
 //                              animated; with --static, PresentMon can count fewer presents than the keys shown
+//   fluent-status [--reverse]  1,000 buttons with nothing, an indeterminate Fluent ring, bar, or skeleton: the steady frame's time,
+//                              bytes, and list builds (row B6's sixth PR, FluentStatusCost.cs)
 //   tilegrid                   no window: a grid of 10,000 tiles, 4 a line or counted from their least length: scrolls inside
 //                              the rows made and down, a resize that changes the count in a line, and a far ScrollToIndex, timed
 //                              by stage, with their bytes; and the line cache of 1,000,000 tiles, with and without headers (row
@@ -432,6 +440,7 @@ return SceneErrors.Finish(
         "teaching-tip" => TeachingTipCost.Run(),
         "progress-ring" => ProgressRingCost.Run(ringFirst: args.Contains("--ring-first")),
         "candidates" => CandidateCost.Run(),
+        "mention-token" => MentionTokenCost.Run(),
         "button-press" => ButtonPressCost.Run(),
         "segmented-arrow" => SegmentedArrowCost.Run(),
         "icons" => IconCost.Run(),
@@ -465,6 +474,7 @@ return SceneErrors.Finish(
             : NavigationCost.Run(args.Length > 1 && args[1] == "nosize-first"),
         "overflow" => OverflowCost.Run(),
         "breadcrumb" => BreadcrumbCost.Run(),
+        "pager" => PagerCost.Run(),
         "animations" => AnimationCost.Run(),
         "show-motion" => ShowMotionCost.Run(),
         "frames-heavy" => Frames.Run(Number(2, 120), heavy: Number(1, 20_000), warp: false),
@@ -524,6 +534,7 @@ return SceneErrors.Finish(
         "external" => External.Run(args),
         "app-startup" => AppStartup.Run(args),
         "input-latency" => InputLatency.Run(args),
+        "fluent-status" => FluentStatusCost.Run(reverse: args.Contains("--reverse")),
         "tilegrid" => TileGridCost.Run(minFirst: args.Contains("--min-first")),
         _ => Unknown(scenario),
     }

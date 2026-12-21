@@ -599,6 +599,9 @@ internal sealed class FocusManager
 | `TextField && candidates` | `up` / `down` / `ctrl-home` / `ctrl-end` / `pageup` / `pagedown` / `enter` / `escape` | `menu::SelectPrevious` / `SelectNext` / `SelectFirst` / `SelectLast` / `select::PageUp` / `select::PageDown` / `menu::Confirm` / `candidates::Close`（候補の一覧が見えている間だけ。§7.3「ポップアップの 3 つの種類」の「種類 2 のキー」、行 PP1。旗と動作の名前は決定（[行 PP1 の 2 巡目の問い 5](https://github.com/YUKIKEDA/XylemUI/issues/1094#issuecomment-7454795344)）） |
 | `SearchField` | `escape` | `search::Clear`（検索の欄の文字を消す。文字が空なら止めずに外へ通す。`TextField && candidates` の行より前に足すので、一覧が見えている間は `candidates::Close` が勝つ。§13.1「文字の入力の組」の「Esc」、行 B9） |
 | `EditableComboBox` | `alt-down` / `alt-up` / `f4` | `select::Toggle`（開くボタンのある AutoComplete（打てる ComboBox）の一覧を、全部の候補で開くか閉じる。§13.1「文字の入力の組」の「打てる ComboBox」、行 B9、決定（[実装の 5 つ目の問い 3](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7886665752)）） |
+| `TextField && TokenField` | `backspace` / `left` | `tokenfield::FocusLastChip`（トークンの欄の文字の頭で選択が空の時、最後のチップへフォーカスを移す。それ以外は `text::DeleteBackward` / `text::MoveLeft` を送り直す。§13.1「文字の入力の組」の「チップの消し方」、行 B9、問い 48） |
+| `TextField && TokenField && !candidates` | `enter` | `tokenfield::Commit`（一覧が見えていない時、`FromText` が値を作ればチップにする。作らなければ `text::Submit` を送り直す。問い 70） |
+| `TokenChips` | `left`・`up` / `right`・`down` / `backspace`・`delete` | `tokenfield::FocusPrevious` / `FocusNext` / `Remove`（チップの間を動き、最初で止まり、最後の右は欄へ戻る。フォーカスのあるチップを消す。問い 48・49。上と下は PR #1499 の問い 8 で決定） |
 | `Menu` | `up` / `down` / `home` / `end` | `menu::SelectPrevious` / `SelectNext` / `SelectFirst` / `SelectLast` |
 | `Menu` | `enter`・`space` / `right` / `left` | `menu::Confirm` / `menu::OpenSubmenu` / `menu::CloseSubmenu` |
 | `Window` | `shift-f10` | `menu::OpenContextMenu`（アプリケーションキーは、Up でキーのハンドラが開く） |
@@ -622,6 +625,8 @@ internal sealed class FocusManager
 | `NavigationView` | `home` / `end` / `enter`・`space` | `navigationview::FocusFirst` / `navigationview::FocusLast` / `navigationview::Invoke`（行 B5） |
 | `OverflowList` | `up` / `down` / `home` / `end` | `overflowlist::FocusPrevious` / `overflowlist::FocusNext` / `overflowlist::FocusFirst` / `overflowlist::FocusLast`（動作と文脈の名前は提案。「+N」の一覧の各人の間でフォーカスだけを動かし、端で止まって祖先へ渡す。§13.1「そのほかの組」の「「+N」の一覧」。Issue #1462） |
 | `BreadcrumbBar` | `left` / `right` | `breadcrumbbar::FocusPrevious` / `breadcrumbbar::FocusNext`（動作と文脈の名前は提案。帯の「…」と見えている項目の間でフォーカスだけを動かし、端で止まって祖先へ渡す。右から左の向きでの入れ替えは行 P03b。§13.1「BreadcrumbBar」。Issue #1258） |
+| `PipsPager` | `left` / `right`（横）、`up` / `down`（縦） | `pager::FocusPrevious` / `pager::FocusNext`（動作と文脈 `PipsPager`・`PipsPagerVertical` の名前は提案。点の間でフォーカスだけを動かし、選択は変えない。端で止まって祖先へ渡す。横の帯は上下を、縦の帯は左右を取らない。右から左の向きでの入れ替えは行 P03b。§13.1「PipsPager」。Issue #1258） |
+| `PagerControl` | `left` / `right` | `pager::FocusPrevious` / `pager::FocusNext`（文脈 `PagerControl` の名前は提案。番号のボタンの帯で、「…」を飛ばしてフォーカスだけを動かし、端で止まって祖先へ渡す。右から左の向きでの入れ替えは行 P03b。§13.1「PagerControl」。Issue #1258） |
 | `FlipView` | `left`・`up`・`pageup` / `right`・`down`・`pagedown` / `home` / `end` | `flipview::Previous` / `flipview::Next` / `flipview::First` / `flipview::Last`（動作の名前は提案。アニメーションなしでページを替え、端でも受けて動かない。§13.1「一覧とデータの組」の「FlipView」。行 B4） |
 
 - 表のキーと動きは、今のコードのもの（§4.9 の欄のキーの表、§13.1 の Menu・Select・MenuBar のキー、上のスクロールのキー）と同じで、変えない。zed と同じ意味のメニューの動作は、同じ綴りにした（`menu::SelectNext`・`SelectPrevious`・`SelectFirst`・`SelectLast`・`Confirm`、`assets/keymaps/default-windows.json` 5〜21 行目）。

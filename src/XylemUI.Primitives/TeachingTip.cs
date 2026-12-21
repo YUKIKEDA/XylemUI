@@ -18,7 +18,7 @@ public static partial class Primitive
     /// and it has no close button, as WinUI's teaching tip hides its own then. Esc in it gives the focus back. Assistive technology
     /// reads a dialog that is not modal, named by its <see cref="DialogTitle"/> as a flyout is, and reads its name when it opens (a
     /// polite live region). The close button is named Close in the window's language, and is empty, for a theme to give its glyph.
-    /// The teaching tip has no look: the content's node is its look.
+    /// The teaching tip has no look but what <see cref="TeachingTipOptions.Panel"/> gives: else the content's node is its look.
     /// </summary>
     /// <param name="target">The node the teaching tip is placed against.</param>
     /// <param name="isOpen">Whether the teaching tip is open, written both ways.</param>
@@ -97,7 +97,12 @@ public static partial class Primitive
             shown,
             () =>
             {
-                Element body = lightDismiss ? Box(content()) : Row(content(), CloseButton(() => isOpen.Set(false), strings));
+                Element made = content();
+                Element? close = lightDismiss ? null : CloseButton(() => isOpen.Set(false), strings);
+                Element body =
+                    tip.Panel is { } panel ? Box(panel(new TeachingTipParts(made, close)))
+                    : close is { } button ? Row(made, button)
+                    : Box(made);
                 tree.SetPartAccessibility(body.Node, new AccessibilityInfo { Role = SemanticsRole.Group, Live = SemanticsLive.Off });
                 return body;
             },

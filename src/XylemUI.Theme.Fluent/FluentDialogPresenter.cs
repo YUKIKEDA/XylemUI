@@ -19,6 +19,12 @@ internal sealed class FluentDialogPresenter(IReadOnlySignal<FluentTheme> theme, 
     public override DialogOptions? Dialog => Fluent.DialogLook(theme.Get(), new DialogOptions());
 
     /// <summary>
+    /// Gets the look of the progress dialog's progress: the Fluent progress bar (<see cref="Fluent.ProgressBar"/>), as wide as the
+    /// surface's column, 2 high (design §13.1, "The progress dialog", PR #1492's question 1).
+    /// </summary>
+    public override Func<ProgressView, Element>? Progress => view => Fluent.ProgressBarLook(theme, view, ProgressBarThickness.Medium);
+
+    /// <summary>
     /// Makes a dialog's surface, as Fluent v9's DialogSurface over a DialogBody: the title in Subtitle1, the message and the content
     /// in a box that scrolls under the Fluent scroll bars, and the buttons at the end, 8 apart (react-dialog's
     /// useDialogBodyStyles.styles.ts and useDialogTitleStyles.styles.ts line 18 at 1f59fc2).

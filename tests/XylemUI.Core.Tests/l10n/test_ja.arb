@@ -28,5 +28,6 @@
   "visitors": "訪問者 {count}",
   "files": "{count, plural, other {{count} 個のファイル (#)}}",
   "due": "期限 {date}",
-  "since": "{when} から"
+  "since": "{when} から",
+  "pageOf": "{page} / {count} ページ"
 }

@@ -37,4 +37,11 @@ public sealed record TeachingTipOptions
     /// Gets how the teaching tip comes in and leaves; <see langword="null"/> for at once.
     /// </summary>
     public ShowMotion? Motion { get; init; }
+
+    /// <summary>
+    /// Gets what lays out and paints the content and the close button, each time the teaching tip opens: a node of the current tree
+    /// with no parent, which holds each part given; <see langword="null"/> puts the content and the close button in a row with no
+    /// paint, which a theme replaces.
+    /// </summary>
+    public Func<TeachingTipParts, Element>? Panel { get; init; }
 }

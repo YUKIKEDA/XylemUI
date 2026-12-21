@@ -239,6 +239,18 @@ public static class PrimitiveKeyBindings
     public const string EditableComboBoxContext = "EditableComboBox";
 
     /// <summary>
+    /// The name a token field adds to its field's <see cref="TextFieldContext"/>, whose keys go to the chips and make a chip (design
+    /// §13.1, "文字の入力の組", "チップの消し方").
+    /// </summary>
+    public const string TokenFieldContext = "TokenField";
+
+    /// <summary>
+    /// The context of a token field's row of chips, whose keys move the focus among the chips and remove one (design §13.1, "文字の入力の組",
+    /// "チップのキーと a11y").
+    /// </summary>
+    public const string TokenChipsContext = "TokenChips";
+
+    /// <summary>
     /// The context of a navigation view's list of items: the main list, the list at the pane's foot, and the list of a flyout of
     /// children (design §13.1, "The navigation group", "Keys").
     /// </summary>
@@ -255,6 +267,21 @@ public static class PrimitiveKeyBindings
     /// The context of a breadcrumb bar (design §13.1, "The navigation group", "BreadcrumbBar", "Keys").
     /// </summary>
     public const string BreadcrumbBarContext = "BreadcrumbBar";
+
+    /// <summary>
+    /// The context of a horizontal pips pager's row of pips (design §13.1, "The navigation group", "PipsPager", "Keys").
+    /// </summary>
+    public const string PipsPagerContext = "PipsPager";
+
+    /// <summary>
+    /// The context of a vertical pips pager's row of pips (design §13.1, "The navigation group", "PipsPager", Q28).
+    /// </summary>
+    public const string PipsPagerVerticalContext = "PipsPagerVertical";
+
+    /// <summary>
+    /// The context of a pager control's row of page buttons (design §13.1, "The navigation group", "PagerControl", "Keys").
+    /// </summary>
+    public const string PagerControlContext = "PagerControl";
 
     /// <summary>
     /// The context of a flip view's box, which holds its pages (<see cref="Primitive.FlipView{T, TKey}(IReadOnlySignal{IReadOnlyList{T}}, Func{T, TKey}, Signal{TKey}, Func{IReadOnlySignal{T}, Element}, FlipViewOptions{T}?)"/>;
@@ -279,6 +306,7 @@ public static class PrimitiveKeyBindings
         _ = keymap.Bind("alt-up", new SelectActions.Toggle(), EditableComboBoxContext);
         _ = keymap.Bind("alt-down", new SelectActions.Toggle(), EditableComboBoxContext);
         _ = keymap.Bind("f4", new SelectActions.Toggle(), EditableComboBoxContext);
+        AddTokenField(keymap);
         _ = keymap.Bind("ctrl-a", new TextActions.SelectAll(), SelectionAreaContext);
         _ = keymap.Bind("ctrl-insert", new TextActions.Copy(), SelectionAreaContext);
         _ = keymap.Bind("ctrl-c", new TextActions.Copy(), SelectionAreaContext);
@@ -333,6 +361,7 @@ public static class PrimitiveKeyBindings
         AddNavigationView(keymap);
         AddOverflowList(keymap);
         AddBreadcrumbBar(keymap);
+        AddPagers(keymap);
         AddFlipView(keymap);
     }
 
@@ -344,6 +373,41 @@ public static class PrimitiveKeyBindings
     {
         _ = keymap.Bind("left", new BreadcrumbBarActions.FocusPrevious(), BreadcrumbBarContext);
         _ = keymap.Bind("right", new BreadcrumbBarActions.FocusNext(), BreadcrumbBarContext);
+    }
+
+    // The rows of a pips pager and of a pager control's page buttons (design §13.1, "The navigation group", the table of the keys, Q15,
+    // Q16, Q28): the arrows along the row move the focus to the pip or the button before and after, and stop at the ends, where the
+    // key goes on to the ancestors; the selection stays (WinUI's PipsPager::OnKeyDown, PipsPager.cpp lines 160 to 190, moves the
+    // focus only). A vertical pips pager takes up and down. Enter and Space are the pips' and the buttons' own button keys.
+    private static void AddPagers(Keymap keymap)
+    {
+        _ = keymap.Bind("left", new PagerActions.FocusPrevious(), PipsPagerContext);
+        _ = keymap.Bind("right", new PagerActions.FocusNext(), PipsPagerContext);
+        _ = keymap.Bind("up", new PagerActions.FocusPrevious(), PipsPagerVerticalContext);
+        _ = keymap.Bind("down", new PagerActions.FocusNext(), PipsPagerVerticalContext);
+        _ = keymap.Bind("left", new PagerActions.FocusPrevious(), PagerControlContext);
+        _ = keymap.Bind("right", new PagerActions.FocusNext(), PagerControlContext);
+    }
+
+    // A token field (design §13.1, "文字の入力の組", "チップの消し方", "チップのキーと a11y"): after the field's rows, so that Backspace
+    // and Left at the start of the text go to the last chip, as Fluent's tag picker sends them (useTagPickerInput.tsx, lines 152 to
+    // 162), and Enter makes a chip while no candidate shows (the candidate list's Enter wins while one does). On a chip, the arrows
+    // move among the chips and stop at the first, Right from the last goes back to the text (useTagPickerGroup.ts, lines 34 to 54), and
+    // Backspace and Delete remove it (useTag.tsx, lines 49 to 54).
+    private static void AddTokenField(Keymap keymap)
+    {
+        const string Field = TextFieldContext + " && " + TokenFieldContext;
+        const string Commit = Field + " && !" + CandidatesContext;
+        const string Chips = TokenChipsContext;
+        _ = keymap.Bind("backspace", new TokenFieldActions.FocusLastChip { Deletes = true }, Field);
+        _ = keymap.Bind("left", new TokenFieldActions.FocusLastChip(), Field);
+        _ = keymap.Bind("enter", new TokenFieldActions.Commit(), Commit);
+        _ = keymap.Bind("left", new TokenFieldActions.FocusPrevious(), Chips);
+        _ = keymap.Bind("up", new TokenFieldActions.FocusPrevious(), Chips);
+        _ = keymap.Bind("right", new TokenFieldActions.FocusNext(), Chips);
+        _ = keymap.Bind("down", new TokenFieldActions.FocusNext(), Chips);
+        _ = keymap.Bind("backspace", new TokenFieldActions.Remove(), Chips);
+        _ = keymap.Bind("delete", new TokenFieldActions.Remove(), Chips);
     }
 
     // The pages of a flip view (design §13.1, "FlipView", "キー"): the left and the up arrows and Page Up show the page before, the

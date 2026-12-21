@@ -160,6 +160,48 @@ public sealed class ProgressTests
     }
 
     /// <summary>
+    /// The view's ReduceMotion says whether the OS asks for less motion, and follows the setting, so that a theme draws its
+    /// reduced-motion form at the stopped phase (design §13.1, "Progress"; the owner's decision of question 10 of row B6's sixth PR,
+    /// 2026-12-21); the look is drawn again when it changes.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An indeterminate progress in a window that asks for less motion; one in a window that does not.
+    ///
+    /// Steps:
+    /// - In the first, read the view's ReduceMotion. In the second, read it; set the reduced motion, run a frame, read it and the
+    ///   look's draws; take the setting away, run a frame, and read it.
+    ///
+    /// Expected:
+    /// - true; then false, true with one more draw, and false.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task View_ReduceMotion_FollowsTheSetting()
+    {
+        bool atStart;
+        await using (Scene scene = await Scene.StartAsync(Signal.Create<double?>(null), options: new HeadlessOptions { ReduceMotion = true }))
+        {
+            atStart = scene.View.ReduceMotion.Get();
+        }
+
+        await using Scene running = await Scene.StartAsync(Signal.Create<double?>(null));
+        bool before = running.View.ReduceMotion.Get();
+        running.App.Tree.Animations.ReduceMotion = true;
+        int draws = running.Look.Draws;
+        running.App.Pump(16 * Ms);
+        (bool Reduced, int Draws) set = (running.View.ReduceMotion.Get(), running.Look.Draws - draws);
+        running.App.Tree.Animations.ReduceMotion = false;
+        running.App.Pump(16 * Ms);
+        bool after = running.View.ReduceMotion.Get();
+
+        Assert.True(atStart);
+        Assert.False(before);
+        Assert.Equal((true, 1), set);
+        Assert.False(after);
+    }
+
+    /// <summary>
     /// The state's text is read before the name: "Error" over "Paused" over "Busy", as WinUI reads one of them; the view gives the
     /// state; the app's value text replaces the percent (design §13.1, "Progress").
     /// </summary>
@@ -539,6 +581,7 @@ public sealed class ProgressTests
                 _ = view.Value.Get();
                 _ = view.Phase.Get();
                 _ = view.State.Get();
+                _ = view.ReduceMotion.Get();
                 _flip = !_flip;
                 _ = box.Draw(_flip ? _other : _one);
             });

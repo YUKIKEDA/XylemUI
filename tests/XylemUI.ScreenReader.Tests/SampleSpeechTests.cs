@@ -210,7 +210,9 @@ public sealed class SampleSpeechTests
     /// Expected:
     /// - The progress is "Copying files" at 30%, and its error state is read after Error; the meter is "Disk use" at 40.
     /// - Each info bar and toast is announced with its title and message when it opens; the info bar is a status bar with the
-    ///   buttons "Open folder" and Close (閉じる in ja); the toast with the action has the buttons "Undo" and Close.
+    ///   buttons "Open folder" and Close (閉じる in ja). F6 into the toast with the action lands on its Close, and the next Tab on
+    ///   "Undo": the Fluent toast puts the close button at the end of its title, before the action, as Fluent v9's ToastTitle does
+    ///   (the owner's decision of B1 of PR #1509).
     /// </remarks>
     [Theory]
     [InlineData("ja")]
@@ -252,9 +254,9 @@ public sealed class SampleSpeechTests
         // behind Copied and Not sent, and shows about 5 s after its Enter; 9 s leaves 4 s. The misses of 6 s and 9 s on the CI
         // runner were Not sent's timer firing early, which the toast did not set again (PR #1472).
         int deletedEnd = keys.Add("wait:9000");
-        int undo = keys.Add("f6");
+        int toastClose = keys.Add("f6");
         _ = keys.Add("wait:400");
-        int toastClose = keys.Add("tab");
+        int undo = keys.Add("tab");
 
         SpeechLog log = NvdaRun.Run("Status", locale, keys.Text);
 
@@ -273,9 +275,9 @@ public sealed class SampleSpeechTests
         log.AssertSaid(copied, notSent - 1, "Copied The link is on the clipboard.");
         log.AssertSaid(notSent, deleted - 1, "Not sent The server did not answer.");
         log.AssertSaid(deleted, deletedEnd, "Deleted 3 files were deleted.");
-        log.AssertSaid(undo, "Deleted 3 files were deleted. ステータスバー", "Deleted 3 files were deleted. status bar");
-        log.AssertSaid(undo, "Undo ボタン", "Undo button");
+        log.AssertSaid(toastClose, "Deleted 3 files were deleted. ステータスバー", "Deleted 3 files were deleted. status bar");
         log.AssertSaid(toastClose, "閉じる ボタン", "Close button");
+        log.AssertSaid(undo, "Undo ボタン", "Undo button");
     }
 
     /// <summary>
@@ -1120,6 +1122,49 @@ public sealed class SampleSpeechTests
 
         log.AssertSaid(revealed, "パスワードを表示 トグルボタン 押されています", "Show password toggle button pressed");
         log.AssertSaid(focus, "Password エディット フォーカス 保護付き", "Password edit focused protected");
+    }
+
+    /// <summary>
+    /// Row B9's token field (PR #1499's question 13, in place of the owner's check by hand of Issue #1151's question 49): the chips
+    /// are a list named by "選んだ項目" ("Selected items" in en) and the field's label, and each chip is read as a selected item.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/TextInput: the token field "Fruits" after the password field, with the chips Apple and Banana.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Tab four times, past Quantity, Ratio, and the empty Password, to the chips; Right, then Left.
+    ///
+    /// Expected:
+    /// - Tab into the chips reads the list "選んだ項目 Fruits" ("Selected items Fruits") and the chip "Apple", 1 of 2; Right reads
+    ///   "Banana", 2 of 2, and Left "Apple", 1 of 2, again: each chip has its place among the chips (design §13.1, "チップのキーと
+    ///   a11y", the owner's decision on PR #1499).
+    /// - No chip is read "選択なし" ("not selected"). NVDA says nothing for the selected state of a selectable list item and says
+    ///   "not selected" for one that is not (NVDA's controlTypes/processAndLabelStates.py), so its silence is how a chip is read as
+    ///   selected; the chips' selected state itself is TokenFieldTests.Roles_AndNames'.
+    /// </remarks>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void TextInput_MovingAmongTheChips_ReadsTheListNameAndTheSelectedChips(string locale)
+    {
+        var keys = new KeySteps();
+        int apple = keys.Add("tab", 4);
+        int banana = keys.Add("right");
+        int back = keys.Add("left");
+
+        SpeechLog log = NvdaRun.Run("TextInput", locale, keys.Text);
+
+        log.AssertSaid(apple, "選んだ項目 Fruits リスト", "Selected items Fruits list");
+        log.AssertSaid(apple, "Apple 1の2", "Apple 1 of 2");
+        log.AssertSaid(banana, "Banana 2の2", "Banana 2 of 2");
+        log.AssertSaid(back, "Apple 1の2", "Apple 1 of 2");
+        string notSelected = log.InLocale("選択なし", "not selected");
+        foreach (int step in new[] { apple, banana, back })
+        {
+            log.AssertNotSaid(step, notSelected);
+        }
     }
 
     // The test project runs in globalization-invariant mode, which has no ja-JP culture: the long date is CLDR's ja pattern

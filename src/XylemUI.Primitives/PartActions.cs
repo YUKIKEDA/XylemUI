@@ -1154,3 +1154,51 @@ public static class SearchFieldActions
     [Action("search::Clear")]
     public sealed class Clear : IAction;
 }
+
+/// <summary>
+/// The actions of a token field (design §13.1, "文字の入力の組", "チップの消し方", "チップのキーと a11y"; §7, "The default keys and
+/// actions"). The field's text field handles <see cref="FocusLastChip"/> and <see cref="Commit"/>; its row of chips handles the
+/// others, from the focused chip.
+/// </summary>
+public static class TokenFieldActions
+{
+    /// <summary>
+    /// Moves the focus to the last chip while the caret is at the start of the text with no selection; otherwise does what the key
+    /// does in a text field (Backspace deletes, Left moves). The default of Backspace and Left in the token field's text field.
+    /// </summary>
+    [Action("tokenfield::FocusLastChip")]
+    public sealed class FocusLastChip : IAction
+    {
+        /// <summary>
+        /// Gets or sets a value indicating whether the key deletes when the caret is not at the start (Backspace), rather than moves
+        /// (Left).
+        /// </summary>
+        public bool Deletes { get; set; }
+    }
+
+    /// <summary>
+    /// Makes a chip of the text with <see cref="TokenFieldOptions{T}.FromText"/> and empties the text; with no value made, the field's
+    /// submit runs (<see cref="TextActions.Submit"/>). The default of Enter while no candidate is shown.
+    /// </summary>
+    [Action("tokenfield::Commit")]
+    public sealed class Commit : IAction;
+
+    /// <summary>
+    /// Moves the focus to the chip before the focused one, stopping at the first; the default of Left and Up on a chip.
+    /// </summary>
+    [Action("tokenfield::FocusPrevious")]
+    public sealed class FocusPrevious : IAction;
+
+    /// <summary>
+    /// Moves the focus to the chip after the focused one; from the last, to the text field. The default of Right and Down on a chip.
+    /// </summary>
+    [Action("tokenfield::FocusNext")]
+    public sealed class FocusNext : IAction;
+
+    /// <summary>
+    /// Removes the focused chip's value and moves the focus to the next chip, the previous chip, or the text field, the first there
+    /// is; the default of Backspace and Delete on a chip.
+    /// </summary>
+    [Action("tokenfield::Remove")]
+    public sealed class Remove : IAction;
+}
