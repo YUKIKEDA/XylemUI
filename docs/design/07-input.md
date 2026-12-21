@@ -107,6 +107,9 @@ internal sealed class NodeInput
 {
     public CursorKind? Cursor { get; internal set; }
     public bool BlocksPointer { get; internal set; }
+    // P02d5。.StateGroup の鍵と、この印で解けるグループの見た目を持つ子孫の数。鍵があれば当たりを書く（§2.13「親の状態に従う子の見た目」）
+    public StateGroup? Group { get; internal set; }
+    public int GroupDependents { get; internal set; }
     // ハンドラの一覧（種類・フェーズ・デリゲート）と、そのフレームに書いたヒット領域の項目の番号
 }
 
