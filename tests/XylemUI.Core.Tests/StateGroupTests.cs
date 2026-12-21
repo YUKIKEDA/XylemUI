@@ -500,10 +500,11 @@ public sealed class StateGroupTests(UiThreadFixture ui)
     /// - A mark holding a leaf with a group hovered look of red; drawn.
     ///
     /// Steps:
-    /// - Set the same look again, counting the bytes, and read the paint updates; set green and read them.
+    /// - Set the same look again 1,000 times after a warm-up (`PerformanceAssert.DoesNotAllocate`), and read the paint updates;
+    ///   set green and read them.
     ///
     /// Expected:
-    /// - 0 bytes and no update; then the leaf in the updates.
+    /// - No byte and no update; then the leaf in the updates.
     /// </remarks>
     [Fact]
     public void Setter_TheSameLook_ChangesAndAllocatesNothing() =>
@@ -517,14 +518,10 @@ public sealed class StateGroupTests(UiThreadFixture ui)
             scene.Draw();
             var same = new PaintStyle { Background = Red };
 
-            PerformanceAssert.EndBackgroundGc();
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            scene.Tree.SetGroupStyle(leaf, key, PseudoState.Hovered, same);
-            long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+            _ = PerformanceAssert.DoesNotAllocate(1_000, _ => scene.Tree.SetGroupStyle(leaf, key, PseudoState.Hovered, same));
             List<NodeHandle> updates = [.. scene.Tree.PaintUpdates];
             scene.Tree.SetGroupStyle(leaf, key, PseudoState.Hovered, new PaintStyle { Background = Green });
 
-            Assert.Equal(0, bytes);
             Assert.Empty(updates);
             Assert.Equal([leaf], scene.Tree.PaintUpdates);
         });
