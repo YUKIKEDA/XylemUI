@@ -181,7 +181,8 @@ internal static partial class LayoutEngine
     // every item fits, only the button is hidden, unless it is kept. Otherwise the button and the kept items take their room first,
     // and the plain items are placed one at a time while they fit, the highest priority first and, among equal ones, from the end
     // opposite the hidden one; from the first that does not fit, the rest are hidden. A separator is shown only between two items
-    // shown, and takes room only then. It walks the items once for each item placed: a toolbar has a few dozen.
+    // shown, and takes room only then; its priority and keep mark are not read. It walks the items once for each item placed: a
+    // toolbar has a few dozen.
     private static int DecideByPriority(UiTree tree, Span<FlexItem> items, Span<bool> hide, float room, float gap, bool fromStart)
     {
         ScratchStack<int> scratch = _overflowOrderScratch ??= new ScratchStack<int>();
@@ -194,10 +195,12 @@ internal static partial class LayoutEngine
             for (int i = 0; i < n; i++)
             {
                 ref UiNode node = ref tree.Nodes.GetRef(items[i].Node);
+
+                // A separator's keep mark is not read: it shows only between two items shown (design §13.1, "CommandBar").
                 kind[i] =
                     node.IsOverflowButton ? ItemButton
-                    : node.OverflowKeep ? ItemKept
                     : node.HasOverflowEntry && tree.IsOverflowSeparator(items[i].Node) ? ItemSeparator
+                    : node.OverflowKeep ? ItemKept
                     : ItemPlain;
                 priority[i] = node.HasOverflowEntry ? tree.OverflowPriorityOf(items[i].Node) : 0;
                 hide[i] = kind[i] == ItemButton && !node.OverflowKeep;

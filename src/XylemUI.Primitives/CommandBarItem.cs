@@ -23,7 +23,7 @@ public abstract record CommandBarItem
 
     /// <summary>
     /// Gets whether the bar keeps the primary item while the items do not fit (<see cref="ElementExtensions.OverflowKeep"/>);
-    /// <see langword="null"/>, the default, never keeps it.
+    /// <see langword="null"/>, the default, never keeps it. It has no effect on a <see cref="CommandBarSeparator"/>.
     /// </summary>
     public IReadOnlySignal<bool>? OverflowKeep { get; init; }
 
@@ -195,7 +195,7 @@ public sealed record CommandBarToggle : CommandBarItem
 /// <summary>
 /// A line between the items of a command bar (design §13.1, "The menu and toolbar group", "CommandBar"): it shows only between two
 /// items shown, in the bar and in its "More" menu. Whether it shows depends only on the items beside it, so the
-/// <see cref="CommandBarItem.OverflowPriority"/> it inherits has no effect on it.
+/// <see cref="CommandBarItem.OverflowPriority"/> and <see cref="CommandBarItem.OverflowKeep"/> it inherits have no effect on it.
 /// </summary>
 public sealed record CommandBarSeparator : CommandBarItem
 {

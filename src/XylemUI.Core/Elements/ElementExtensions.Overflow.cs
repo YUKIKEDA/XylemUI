@@ -63,7 +63,8 @@ public static partial class ElementExtensions
     /// <summary>
     /// Keeps the item shown by its <see cref="OverflowItems"/> box while <paramref name="keep"/> is <see langword="true"/>: the selected
     /// item of a navigation view's top form, the last item of a breadcrumb bar. On the box's <see cref="OverflowButton"/>, it keeps
-    /// the button shown also while every item fits: the "More" button of a command bar that has secondary commands. An effect writes
+    /// the button shown also while every item fits: the "More" button of a command bar that has secondary commands. On a command
+    /// bar's separator it has no effect, as a separator shows only between two items shown. An effect writes
     /// the value to the node, and the layout reads the node, not the signal.
     /// </summary>
     /// <param name="item">The item.</param>
