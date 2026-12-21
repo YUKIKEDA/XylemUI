@@ -835,6 +835,47 @@ public sealed class WindowInputTests(UiThreadFixture ui)
         Assert.InRange(Allocated(static () => new NodeInput()), 0, 120);
     }
 
+    /// <summary>
+    /// Removing a node's last handler of a kind leaves the shared empty array and allocates nothing (Issue #1506): a new array of
+    /// length 0 took 24 bytes.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A node's input part; a pointer handler and a text input handler added and removed once to warm the path, then added again.
+    ///
+    /// Steps:
+    /// - End a background GC in progress (<see cref="PerformanceAssert.EndBackgroundGc"/>); read the thread's allocated bytes;
+    ///   remove the pointer handler and the text input handler; read them again.
+    ///
+    /// Expected:
+    /// - Both removals return true, 0 bytes, and both arrays are the shared empty array.
+    /// </remarks>
+    [Fact]
+    public void Remove_TheLastHandler_AllocatesNothing()
+    {
+        var input = new NodeInput();
+        PointerHandler pointer = static (in PointerEvent e) => { };
+        TextInputHandler text = static (in TextInputEvent e) => { };
+        input.Add(new HandlerEntry(PointerEventKind.Down, EventPhase.Bubble, pointer, default));
+        input.Add(new TextHandlerEntry(EventPhase.Bubble, text, default));
+        _ = input.Remove(PointerEventKind.Down, EventPhase.Bubble, pointer);
+        _ = input.Remove(EventPhase.Bubble, text);
+        input.Add(new HandlerEntry(PointerEventKind.Down, EventPhase.Bubble, pointer, default));
+        input.Add(new TextHandlerEntry(EventPhase.Bubble, text, default));
+
+        PerformanceAssert.EndBackgroundGc();
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        bool removedPointer = input.Remove(PointerEventKind.Down, EventPhase.Bubble, pointer);
+        bool removedText = input.Remove(EventPhase.Bubble, text);
+        long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.True(removedPointer);
+        Assert.True(removedText);
+        Assert.Equal(0, bytes);
+        Assert.Same(Array.Empty<HandlerEntry>(), input.Handlers);
+        Assert.Same(Array.Empty<TextHandlerEntry>(), input.TextHandlers);
+    }
+
     private static long Allocated(Func<object> make)
     {
         _ = make();

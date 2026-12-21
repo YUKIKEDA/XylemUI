@@ -124,6 +124,40 @@ public sealed class BreadcrumbBarTests
     }
 
     /// <summary>
+    /// The "…" button's list flips above the button when there is no room for it below, still centered on it, as WinUI's popup falls
+    /// back from Bottom to Top (the owner's answer to question C5 on PR #1494).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The five items; the bar 200 wide, so "r", "a", and "b" are hidden, with a box 100 wide left of it; a box 540 high above
+    ///   the editor, so that the bar lies from 560 to 580 in the window 600 high and the list of three items 20 high has 20 below it.
+    ///
+    /// Steps:
+    /// - Click the "…" button; settle; read where the list's items lie against the button.
+    ///
+    /// Expected:
+    /// - Three items, each above the button; the lowest item's bottom at the button's top, and its middle at the button's middle.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task EllipsisList_WithNoRoomBelow_FlipsAboveTheButton()
+    {
+        await using Scene scene = await Scene.StartAsync(width: 200, indent: 100, above: 540);
+        scene.Made.Clear();
+        scene.App.Pointer.Click(scene.Ellipsis);
+        _ = scene.App.PumpAndSettle();
+        Rect button = scene.App.AccessibilityOf(scene.Ellipsis).Bounds;
+        Rect[] list = [.. scene.Made.Select(m => scene.App.AccessibilityOf(m.Node).Bounds)];
+        Rect lowest = list.MaxBy(static r => r.Y);
+
+        Assert.Equal(560, button.Y, 0.5);
+        Assert.Equal(3, list.Length);
+        Assert.All(list, r => Assert.True(r.Y + r.Height <= button.Y + 0.5, $"{r} is not above {button}"));
+        Assert.Equal(button.Y, lowest.Y + lowest.Height, 0.5);
+        Assert.Equal(button.X + (button.Width / 2), lowest.X + (lowest.Width / 2), 0.5);
+    }
+
+    /// <summary>
     /// A press, Enter, and Space on an item, the last one too, call the click with the item and its place; Enter on an item of the
     /// "…" button's list does too and closes it.
     /// </summary>
@@ -504,9 +538,10 @@ public sealed class BreadcrumbBarTests
     {
         private readonly bool _fillWindow;
         private readonly float _indent;
+        private readonly float _above;
 
-        private Scene(float width, IReadOnlyList<string> items, bool fillWindow, float indent) =>
-            (Width, Items, _fillWindow, _indent) = (Signal.Create(width), Signal.Create(items), fillWindow, indent);
+        private Scene(float width, IReadOnlyList<string> items, bool fillWindow, float indent, float above) =>
+            (Width, Items, _fillWindow, _indent, _above) = (Signal.Create(width), Signal.Create(items), fillWindow, indent, above);
 
         public HeadlessApp App { get; private set; } = null!;
 
@@ -537,10 +572,16 @@ public sealed class BreadcrumbBarTests
         public List<Key> Keys { get; } = [];
 
         // With fillWindow, the bar is as wide as the window, which starts as wide as the width, 100 high. With an indent, a box that
-        // wide is left of the bar.
-        public static async Task<Scene> StartAsync(float width, IReadOnlyList<string>? items = null, bool fillWindow = false, float indent = 0)
+        // wide is left of the bar. With above, a box that high is above the editor.
+        public static async Task<Scene> StartAsync(
+            float width,
+            IReadOnlyList<string>? items = null,
+            bool fillWindow = false,
+            float indent = 0,
+            float above = 0
+        )
         {
-            var scene = new Scene(width, items ?? ["r", "a", "b", "c", "d"], fillWindow, indent);
+            var scene = new Scene(width, items ?? ["r", "a", "b", "c", "d"], fillWindow, indent, above);
             scene.App = await HeadlessApp.StartAsync(scene.Build, fillWindow ? new HeadlessOptions { Width = width, Height = 100 } : null);
             _ = scene.App.PumpAndSettle();
             return scene;
@@ -657,7 +698,8 @@ public sealed class BreadcrumbBarTests
                 _ = Effect.Create(() => holder.Width(Width.Get()));
             }
 
-            return Column(Editor, _indent > 0 ? Row(Box().Width(_indent).Height(20), holder) : holder, Other);
+            Element line = _indent > 0 ? Row(Box().Width(_indent).Height(20), holder) : holder;
+            return _above > 0 ? Column(Box().Height(_above), Editor, line, Other) : Column(Editor, line, Other);
         }
     }
 }

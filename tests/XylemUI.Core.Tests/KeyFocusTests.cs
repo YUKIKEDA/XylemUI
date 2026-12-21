@@ -848,4 +848,43 @@ public sealed partial class KeyFocusTests(UiThreadFixture ui)
 
         public void SetCursor(CursorKind cursor) { }
     }
+
+    /// <summary>
+    /// Taking the keymap's last row out leaves the shared empty array and allocates nothing (Issue #1506): a new array of length 0
+    /// took 24 bytes.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A keymap with no tree whose default rows are taken out; a row bound and taken out once to warm the path, then a row bound
+    ///   again.
+    ///
+    /// Steps:
+    /// - End a background GC in progress (<see cref="PerformanceAssert.EndBackgroundGc"/>); read the thread's allocated bytes; take
+    ///   the row out; read them again.
+    ///
+    /// Expected:
+    /// - The removal returns true, 0 bytes, and the keymap has no row.
+    /// </remarks>
+    [Fact]
+    public void KeymapRemove_TheLastRow_AllocatesNothing() =>
+        ui.Invoke(() =>
+        {
+            var keymap = new Keymap();
+            foreach (KeyBinding binding in keymap.Bindings.ToArray())
+            {
+                _ = keymap.Remove(binding);
+            }
+
+            _ = keymap.Remove(keymap.Bind("tab", null));
+            KeyBinding row = keymap.Bind("tab", null);
+
+            PerformanceAssert.EndBackgroundGc();
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            bool removed = keymap.Remove(row);
+            long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+
+            Assert.True(removed);
+            Assert.Equal(0, bytes);
+            Assert.Empty(keymap.Bindings);
+        });
 }
