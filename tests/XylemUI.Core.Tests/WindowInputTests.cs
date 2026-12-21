@@ -737,11 +737,13 @@ public sealed class WindowInputTests(UiThreadFixture ui)
 
     /// <summary>
     /// The steady state of the pointer allocates nothing: moving in and out of a node with a hovered look (its enter, its leave, and
-    /// the frames that draw it), pressing and releasing on it (a click), and the frames' rehit.
+    /// the frames that draw it), pressing and releasing on it (a click), and the frames' rehit; the node is a state group's mark, and
+    /// its child takes the group's hovered and pressed looks (design §11.3, scenario 2, from row P02d5).
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A box (10, 10, 50 x 50) with a hovered background and enter, leave, and click handlers that count; warmed up with the
+    /// - A box (10, 10, 50 x 50) with a hovered background and enter, leave, and click handlers that count, marked with a state
+    ///   group's key; in it a child (30, 30, 20 x 20) with group hovered and pressed backgrounds of the key; warmed up with the
     ///   same iterations until one allocates nothing.
     ///
     /// Steps:
@@ -764,6 +766,11 @@ public sealed class WindowInputTests(UiThreadFixture ui)
             scene.Tree.AddPointerHandler(box, PointerEventKind.Enter, EventPhase.Bubble, (in PointerEvent _) => enters++);
             scene.Tree.AddPointerHandler(box, PointerEventKind.Leave, EventPhase.Bubble, (in PointerEvent _) => leaves++);
             scene.Tree.AddPointerHandler(box, PointerEventKind.Click, EventPhase.Bubble, (in PointerEvent _) => clicks++);
+            var key = new StateGroup();
+            scene.Tree.SetStateGroup(box, key);
+            NodeHandle child = scene.Place(box, 30, 30, 20, 20);
+            scene.Tree.SetGroupStyle(child, key, PseudoState.Hovered, new PaintStyle { Background = Gray });
+            scene.Tree.SetGroupStyle(child, key, PseudoState.Pressed, new PaintStyle { Background = Red });
             scene.Draw();
 
             void Iteration(int index)
@@ -788,6 +795,7 @@ public sealed class WindowInputTests(UiThreadFixture ui)
             // The helper runs 100 unmeasured iterations before the 1,000, and a window again when a background GC overlapped it.
             Assert.Equal((runs, runs, runs), (enters, leaves, clicks));
             Assert.Equal(before + (2 * runs), scene.Frames.PresentCount);
+            Assert.Equal(1, scene.Tree.Nodes.GetRef(box).Input!.GroupDependents);
         });
 
     /// <summary>
@@ -803,8 +811,8 @@ public sealed class WindowInputTests(UiThreadFixture ui)
     ///
     /// Steps:
     /// - Read <c>Unsafe.SizeOf</c> of <see cref="UiNode"/>, <see cref="PaintStyle"/>, and <see cref="HandlerEntry"/>; allocate one <see cref="NodeVisual"/>, one
-    ///   <see cref="PseudoStyles"/>, one <see cref="FocusStyles"/>, one <see cref="RareStyles"/>, and one <see cref="NodeInput"/>
-    ///   and read what each allocated.
+    ///   <see cref="PseudoStyles"/>, one <see cref="FocusStyles"/>, one <see cref="RareStyles"/>, one <see cref="NodeInput"/>, and
+    ///   one <see cref="GroupStyles"/> of a key made before, and read what each allocated.
     /// - The bytes are counted with GC.GetAllocatedBytesForCurrentThread, not PerformanceAssert: each count is the size of one
     ///   object made once, not a steady state that allocates nothing.
     /// - Before each object is allocated, end a background GC in progress (<see cref="PerformanceAssert.EndBackgroundGc"/>).
@@ -815,9 +823,11 @@ public sealed class WindowInputTests(UiThreadFixture ui)
     ///   the state looks at most 344 (with the disabled look, row K1b, and the reference to the open look, row P02d4), and the focus
     ///   looks at most 328. The rare looks are at
     ///   most 432 (with the checked look, row B1: 224 before; with the selected look's 104 bytes, row B4, design §2.13: 328
-    ///   before), and a node's input at most 120 (with the marks of Tab stops and of the focus while disabled, row B1: 112 before;
-    ///   the window control's mark, row TB1, fits the padding). A pointer handler's entry is at most 32 bytes: the passive mark of
-    ///   row TB1 fits beside its kind and phase.
+    ///   before), and a node's input at most 128 (with the marks of Tab stops and of the focus while disabled, row B1: 112 before;
+    ///   the window control's mark, row TB1, fits the padding; the state group's key, row P02d5: 120 before, its count fits the
+    ///   padding). The state looks stay at 344 with row P02d5's group looks' reference and mark: the pressed and the disabled looks
+    ///   keep their marks apart from their values. A node's group looks are at most 248. A pointer handler's entry is at most 32
+    ///   bytes: the passive mark of row TB1 fits beside its kind and phase.
     /// </remarks>
     [Fact]
     public void Sizes_NodeAndLooks_StayWithinTheirBounds()
@@ -832,7 +842,11 @@ public sealed class WindowInputTests(UiThreadFixture ui)
 
         // The selected look (design §2.13, row B4) adds its PaintStyle? of 104 bytes to the 328 of the rare looks.
         Assert.InRange(Allocated(static () => new RareStyles()), 0, 432);
-        Assert.InRange(Allocated(static () => new NodeInput()), 0, 120);
+        Assert.InRange(Allocated(static () => new NodeInput()), 0, 128);
+
+        // A node's group looks (row P02d5): the key's reference, two styles, and the references to the rare and the focus ones.
+        var key = new StateGroup();
+        Assert.InRange(Allocated(() => new GroupStyles(key)), 0, 248);
     }
 
     /// <summary>

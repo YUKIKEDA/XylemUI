@@ -66,6 +66,11 @@ internal sealed class ButtonDress
     private readonly bool _checks;
     private readonly bool _opens;
     private readonly Signal<ButtonJoin> _join;
+
+    // The compound button's secondary text, or none; and the key of the node, whose hover and press the secondary text and a subtle
+    // button's icons follow (design §2.13, "親の状態に従う子の見た目"), or null when nothing follows them.
+    private readonly Element _secondary;
+    private readonly StateGroup? _group;
     private ButtonMetrics? _laid;
     private ButtonJoin _laidJoin;
 
@@ -79,12 +84,18 @@ internal sealed class ButtonDress
         ButtonKind kind,
         bool checks,
         bool opens,
-        ButtonJoin join
+        ButtonJoin join,
+        Element secondary
     )
     {
         (_node, _text, _appearance, _style, _size, _shape, _kind) = (node, text, appearance, style, size, shape, kind);
-        (_checks, _opens) = (checks, opens);
+        (_checks, _opens, _secondary) = (checks, opens, secondary);
         _join = Signal.Create(join);
+        if (appearance == ButtonAppearance.Subtle || !secondary.IsNone)
+        {
+            _group = new StateGroup();
+            _ = node.StateGroup(_group);
+        }
     }
 
     /// <summary>
@@ -102,6 +113,8 @@ internal sealed class ButtonDress
     /// <param name="opens">Whether the node takes the open look.</param>
     /// <param name="join">Where the node stands among the parts it is joined to.</param>
     /// <param name="joinable">Whether a button group can join the node.</param>
+    /// <param name="secondary">A compound button's secondary text, which takes its colors from the button's state; <see
+    /// langword="default"/> for none.</param>
     public static void Dress(
         IReadOnlySignal<FluentTheme> theme,
         Element node,
@@ -114,10 +127,11 @@ internal sealed class ButtonDress
         bool checks = false,
         bool opens = false,
         ButtonJoin join = ButtonJoin.None,
-        bool joinable = true
+        bool joinable = true,
+        Element secondary = default
     )
     {
-        var dress = new ButtonDress(node, text, appearance, style, size, shape, kind, checks, opens, join);
+        var dress = new ButtonDress(node, text, appearance, style, size, shape, kind, checks, opens, join, secondary);
         _ = Effect.Create(() => dress.Apply(theme.Get()));
         if (joinable)
         {
@@ -210,6 +224,25 @@ internal sealed class ButtonDress
         if (_opens)
         {
             _ = _node.Open(looks.Open);
+        }
+
+        if (_group is { } group)
+        {
+            // A subtle button's icons follow its hover and press; an icon the content makes later is dressed when it is made.
+            if (_appearance == ButtonAppearance.Subtle)
+            {
+                _ = Primitive.IconsMade(_node);
+                Primitive.GroupColorIcons(_node, group, looks.IconHovered, looks.IconPressed);
+            }
+
+            if (!_secondary.IsNone)
+            {
+                _ = _secondary
+                    .Foreground(looks.Secondary)
+                    .GroupHovered(group, new PaintStyle { Foreground = looks.SecondaryHovered })
+                    .GroupPressed(group, new PaintStyle { Foreground = looks.SecondaryPressed })
+                    .Disabled(new PaintStyle { Foreground = looks.SecondaryDisabled });
+            }
         }
 
         // The values of the layout are written only when they change, so that a change of the colors lays nothing out again.
