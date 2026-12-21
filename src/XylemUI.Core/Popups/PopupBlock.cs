@@ -121,7 +121,8 @@ internal sealed class PopupBlock
     /// Makes a block in a scope of its own under the current one, which opens the popup while the signal is true.
     /// </summary>
     /// <param name="tree">The tree.</param>
-    /// <param name="anchor">The node the popup is placed against.</param>
+    /// <param name="anchor">The node the popup is placed against; none for the tree's root, read each time the popup opens, which a
+    /// popup that does not mark its anchor (<see cref="PopupOptions.MarksAnchor"/>) may take before the tree has its root.</param>
     /// <param name="isOpen">Whether the popup is open.</param>
     /// <param name="render">What the popup shows.</param>
     /// <param name="options">How it is placed and closed.</param>
@@ -173,6 +174,14 @@ internal sealed class PopupBlock
     /// Opens the popup as the anchor's app opens it, by writing true to its signal: assistive technology's Expand (design §4.4.1).
     /// </summary>
     internal void Expand() => _isOpen.Set(true);
+
+    /// <summary>
+    /// Turns the open popup, of <see cref="PopupShowMode.Transient"/>, into a standard one (<see cref="OverlayPopupHost.ShowStandard"/>);
+    /// the next opening takes <see cref="Options"/> again.
+    /// </summary>
+    /// <param name="options">The standard options.</param>
+    /// <returns>Whether it turned.</returns>
+    internal bool ShowStandard(PopupOptions options) => _popup is { } popup && OverlayHost().ShowStandard(popup, Verified(options));
 
     /// <summary>
     /// Closes the popup as it closes itself, and writes false to its signal (design §7.3, "Closing").
@@ -246,7 +255,11 @@ internal sealed class PopupBlock
     /// <summary>
     /// Gets a value indicating whether the anchor is in a root, or gone: a popup that waited can then open, or be dropped.
     /// </summary>
-    internal bool AnchorInRoot => !_tree.Nodes.IsAlive(_anchor) || _tree.Nodes.GetRef(_anchor).IsAttached;
+    internal bool AnchorInRoot => Anchor is { IsNone: false } anchor && (!_tree.Nodes.IsAlive(anchor) || _tree.Nodes.GetRef(anchor).IsAttached);
+
+    // The node the popup is placed against: the one given, or, when none was, the tree's root as it is now. A teaching tip with no
+    // target is declared while the window's root function runs, before the tree has its root (design §13.1, "TeachingTip").
+    private NodeHandle Anchor => _anchor.IsNone ? _tree.Root : _anchor;
 
     /// <summary>
     /// Opens the popup that waited for its anchor to join a root, when it is still asked for (<see cref="OverlayPopupHost.OpenWaiting"/>).
@@ -263,12 +276,19 @@ internal sealed class PopupBlock
     // part being made, a popup's content among them) waits for the next frame: the popup it is in, if any, is not known before.
     private void Open()
     {
-        if (!_tree.Nodes.IsAlive(_anchor))
+        NodeHandle anchor = Anchor;
+        if (anchor.IsNone)
+        {
+            OverlayHost().Wait(this);
+            return;
+        }
+
+        if (!_tree.Nodes.IsAlive(anchor))
         {
             return;
         }
 
-        if (!_tree.Nodes.GetRef(_anchor).IsAttached)
+        if (!_tree.Nodes.GetRef(anchor).IsAttached)
         {
             OverlayHost().Wait(this);
             return;
@@ -314,7 +334,7 @@ internal sealed class PopupBlock
         }
 
         _part = part;
-        _popup = OverlayHost().Open(_anchor, root, frame, _options, this);
+        _popup = OverlayHost().Open(anchor, root, frame, _options, this);
         if (_framePresence is not null)
         {
             _framePresence.Node = frame;

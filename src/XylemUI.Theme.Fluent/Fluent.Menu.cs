@@ -25,16 +25,11 @@ public static partial class Fluent
     }
 
     // The menu popover's surface around the content (useMenuPopoverStyles.styles.ts lines 14 to 23): at least 138 wide and at most
-    // maxWidth (300 for the menu, line 19) when it is a number. Fluent's two shadows: a box of the surface's size casts the ambient one, and the surface the key
-    // one, as the slider's tip.
-    private static Element MenuSurface(IReadOnlySignal<FluentTheme> theme, Element content, float? maxWidth)
+    // maxWidth (300 for the menu, line 19). Fluent's two shadows: a box of the surface's size casts the ambient one, and the surface
+    // the key one, as the slider's tip.
+    private static Element MenuSurface(IReadOnlySignal<FluentTheme> theme, Element content, float maxWidth)
     {
-        Element surface = Elements.Box(content).Padding(4).MinWidth(138).Border(1, default(Color));
-        if (maxWidth is { } max)
-        {
-            _ = surface.MaxWidth(max);
-        }
-
+        Element surface = Elements.Box(content).Padding(4).MinWidth(138).MaxWidth(maxWidth).Border(1, default(Color));
         Element wrap = Elements.Box(surface);
         _ = Effect.Create(() =>
         {

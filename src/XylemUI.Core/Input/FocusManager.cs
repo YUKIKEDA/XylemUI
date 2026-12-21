@@ -159,6 +159,33 @@ internal sealed class FocusManager
         );
 
     /// <summary>
+    /// Makes the scope of a popup that turns standard while open (<see cref="OverlayPopupHost.ShowStandard"/>) a standard one: the
+    /// scope the focus opened in it, when there is one, stays with the node it gives the focus back to; otherwise a scope is pushed
+    /// that gives the focus back to the node focused now.
+    /// </summary>
+    /// <param name="owner">The popup's root.</param>
+    public void MakeScopeStandard(NodeHandle owner)
+    {
+        for (int i = _scopes.Count - 1; i >= 0; i--)
+        {
+            if (_scopes[i].Owner == owner)
+            {
+                if (_scopes[i].IsTransientShow)
+                {
+                    FocusScope scope = _scopes[i];
+                    scope.IsTransientShow = false;
+                    _scopes[i] = scope;
+                    _transientScopes--;
+                }
+
+                return;
+            }
+        }
+
+        PushScope(owner, modal: false);
+    }
+
+    /// <summary>
     /// Pops the scope of a popup that closes, and, when the focus is in it, gives the focus back (design §7.2): to the node focused
     /// when it was pushed, if it can take the focus; otherwise to the node the scope below had focused last; otherwise nowhere.
     /// </summary>
@@ -384,6 +411,48 @@ internal sealed class FocusManager
     {
         NodeHandle first = FirstIn(root);
         return !first.IsNone && Focus(first);
+    }
+
+    /// <summary>
+    /// Gives the focus to the first node of a subtree in the order of the tree that can take it, the subtree's root included, Tab
+    /// stop or not (design §7.1, ".TabStop(false)"): a part of a group that keeps one Tab stop, when the part that had the stop is gone.
+    /// </summary>
+    /// <param name="root">The subtree's root.</param>
+    /// <returns>Whether a node took the focus; with none that can, nothing changes.</returns>
+    internal bool FocusAnyIn(NodeHandle root)
+    {
+        if (!Tree.Nodes.IsAlive(root))
+        {
+            return false;
+        }
+
+        NodeHandle node = root;
+        while (true)
+        {
+            if (Focus(node))
+            {
+                return true;
+            }
+
+            ref UiNode n = ref Tree.Nodes.GetRef(node);
+            if (!n.FirstChild.IsNone && !n.HidesSubtree)
+            {
+                node = n.FirstChild;
+                continue;
+            }
+
+            while (node != root && Tree.Nodes.GetRef(node).NextSibling.IsNone)
+            {
+                node = Tree.Nodes.GetRef(node).Parent;
+            }
+
+            if (node == root)
+            {
+                return false;
+            }
+
+            node = Tree.Nodes.GetRef(node).NextSibling;
+        }
     }
 
     /// <summary>
