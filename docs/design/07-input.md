@@ -598,6 +598,7 @@ internal sealed class FocusManager
 | `TextField && !multiline` | `enter` | `text::Submit`（`OnSubmit` が無ければ受けない） |
 | `TextField && candidates` | `up` / `down` / `ctrl-home` / `ctrl-end` / `pageup` / `pagedown` / `enter` / `escape` | `menu::SelectPrevious` / `SelectNext` / `SelectFirst` / `SelectLast` / `select::PageUp` / `select::PageDown` / `menu::Confirm` / `candidates::Close`（候補の一覧が見えている間だけ。§7.3「ポップアップの 3 つの種類」の「種類 2 のキー」、行 PP1。旗と動作の名前は決定（[行 PP1 の 2 巡目の問い 5](https://github.com/YUKIKEDA/XylemUI/issues/1094#issuecomment-7454795344)）） |
 | `SearchField` | `escape` | `search::Clear`（検索の欄の文字を消す。文字が空なら止めずに外へ通す。`TextField && candidates` の行より前に足すので、一覧が見えている間は `candidates::Close` が勝つ。§13.1「文字の入力の組」の「Esc」、行 B9） |
+| `EditableComboBox` | `alt-down` / `alt-up` / `f4` | `select::Toggle`（開くボタンのある AutoComplete（打てる ComboBox）の一覧を、全部の候補で開くか閉じる。§13.1「文字の入力の組」の「打てる ComboBox」、行 B9、決定（[実装の 5 つ目の問い 3](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7886665752)）） |
 | `Menu` | `up` / `down` / `home` / `end` | `menu::SelectPrevious` / `SelectNext` / `SelectFirst` / `SelectLast` |
 | `Menu` | `enter`・`space` / `right` / `left` | `menu::Confirm` / `menu::OpenSubmenu` / `menu::CloseSubmenu` |
 | `Window` | `shift-f10` | `menu::OpenContextMenu`（アプリケーションキーは、Up でキーのハンドラが開く） |
@@ -896,7 +897,7 @@ internal interface IPopupHost
   | --- | --- | --- | --- | --- | --- |
   | 種類 1、light dismiss がオン | 閉じて、押下を下へ届ける | 閉じる | 閉じる | 閉じる | — |
   | 種類 1、light dismiss がオフ（既定） | 閉じない | 閉じない（飛ばして奥のポップアップを閉じる） | 閉じない | 閉じない | — |
-  | 種類 2 | 欄の押下は中として閉じない。それ以外は閉じて、押下を下へ届ける | 閉じる（`candidates::Close`。`popup::Dismiss` は種類 2 を飛ばす） | 閉じる（3 巡目の問い 17 で決定） | 閉じずに欄に付いて動く（3 巡目の問い 16 で決定） | 欄がフォーカスを失った時 |
+  | 種類 2 | 欄の押下（一覧を置く相手の行があればその行の押下も）は中として閉じない。それ以外は閉じて、押下を下へ届ける | 閉じる（`candidates::Close`。`popup::Dismiss` は種類 2 を飛ばす） | 閉じる（3 巡目の問い 17 で決定） | 閉じずに欄に付いて動く（3 巡目の問い 16 で決定） | 欄がフォーカスを失った時 |
 
   - light dismiss のスイッチは種類 1 に 1 つで、4 つの時機をまとめて選ぶ。既定はオフである。種類 1 の代表の通知と TeachingTip は、利用者の明示の操作（閉じるボタン）でしか消えないためである。ホバーカードと `Transient` の Flyout はオンで開く（行 B7 の「閉じ方」の表のまま）。WCAG 2.2 の 1.4.13 が求めるホバーカードの Esc は、オンなので満たす。Avalonia の `Popup.IsLightDismissEnabled` は外の押下と窓の非アクティブ化を、WinUI の `IsLightDismissEnabled` は外の押下と Esc を 1 つの値でまとめる（上の `Popup.cpp` の行）
   - Esc（`popup::Dismiss`）は、手前から層の順にたどり、表で「閉じる」ポップアップのうち最初のものを閉じる。light dismiss がオンの種類 1 は、フォーカスが別の種類 1 の中にあっても数える。オンの種類 1 が 2 つ（手前の A と奥の B）開いていて、フォーカスが B の中にある時は、A が閉じる。フォーカスのある B から Esc で出るのは、A が閉じた後の Esc である。標準のポップアップと同じく、どれを閉じるかを層の順で決める（行 PP1 の実装の 1 つ目の PR のレビュー）

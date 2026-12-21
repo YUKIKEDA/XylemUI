@@ -199,6 +199,10 @@ public static partial class Primitive
         private int _first;
         private bool _shown;
 
+        // The list was opened with every candidate, and shows them all until the user's next edit (design §13.1, "文字の入力の組",
+        // "打てる ComboBox"; Flutter's dropdown_menu.dart, lines 1098 to 1112).
+        private bool _all;
+
         // Laid, as one delegate for the effect that runs it at each scroll: a method group would make a delegate at each run.
         private Action? _laid;
 
@@ -227,11 +231,18 @@ public static partial class Primitive
 
             TextEditing editing = options.Editing;
             editing.UserEdited = UserEdited;
+            Action openAll = OpenAll;
+            editing.OpenAll = openAll;
             Scope.OnCleanup(() =>
             {
                 if (editing.UserEdited == UserEdited)
                 {
                     editing.UserEdited = null;
+                }
+
+                if (editing.OpenAll == openAll)
+                {
+                    editing.OpenAll = null;
                 }
             });
 
@@ -285,6 +296,16 @@ public static partial class Primitive
         // The user changed the text the field shows: the list opens, while the field has the focus (design §13.1, "When it opens").
         private void UserEdited()
         {
+            // The edit ends a list of every candidate: the filter comes back, whether the list filtered for the edit already or not.
+            if (_all)
+            {
+                _all = false;
+                if (IsOpen)
+                {
+                    Refilter();
+                }
+            }
+
             if (!IsOpen && tree.Focus.Focused == field)
             {
                 _open.Set(true);
@@ -338,6 +359,20 @@ public static partial class Primitive
             return content;
         }
 
+        // Opens the list with every candidate, or shows them all in the list that is open.
+        private void OpenAll()
+        {
+            _all = true;
+            if (IsOpen)
+            {
+                Refilter();
+            }
+            else
+            {
+                _open.Set(true);
+            }
+        }
+
         // The popup opened: the field controls the list, and shows that it is open while the list shows candidates.
         private void Opened(NodeHandle root)
         {
@@ -347,6 +382,7 @@ public static partial class Primitive
 
         private void Closed()
         {
+            _all = false;
             tree.RemoveAccessibilityRelation(field, AccessibilityRelation.Controls, _list);
         }
 
@@ -355,7 +391,7 @@ public static partial class Primitive
         private void Refilter(bool show = true)
         {
             string text = options.Editing.Current.Text;
-            Func<string, T, bool>? filter = options.Filter;
+            Func<string, T, bool>? filter = _all ? null : options.Filter;
             IReadOnlyList<T> source = _source;
             int count = 0;
             for (int i = 0; i < source.Count; i++)

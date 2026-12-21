@@ -139,6 +139,7 @@ public sealed class PrimitiveStringsArbTests
         "avatarGroupCountOverLabel",
         "resizeColumnLabel",
         "fitColumnLabel",
+        "openButtonLabel",
         "tableCellSeparator",
     ];
 
