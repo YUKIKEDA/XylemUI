@@ -252,6 +252,11 @@ public static class PrimitiveKeyBindings
     public const string OverflowListContext = "OverflowList";
 
     /// <summary>
+    /// The context of a breadcrumb bar (design §13.1, "The navigation group", "BreadcrumbBar", "Keys").
+    /// </summary>
+    public const string BreadcrumbBarContext = "BreadcrumbBar";
+
+    /// <summary>
     /// The context of a flip view's box, which holds its pages (<see cref="Primitive.FlipView{T, TKey}(IReadOnlySignal{IReadOnlyList{T}}, Func{T, TKey}, Signal{TKey}, Func{IReadOnlySignal{T}, Element}, FlipViewOptions{T}?)"/>;
     /// design §13.1, "FlipView").
     /// </summary>
@@ -327,7 +332,18 @@ public static class PrimitiveKeyBindings
         AddPageStack(keymap);
         AddNavigationView(keymap);
         AddOverflowList(keymap);
+        AddBreadcrumbBar(keymap);
         AddFlipView(keymap);
+    }
+
+    // The bar of a breadcrumb (design §13.1, "The navigation group", "Keys"): left and right move the focus to the item before and
+    // after that is shown and stop at the ends (WinUI's MoveFocusPrevious and MoveFocusNext, Breadcrumb/BreadcrumbBar.cpp lines
+    // 462 to 505, whose loop at line 441 ends past either end), where the key goes on to the ancestors. Enter and Space are the
+    // items' and the "…" button's own button keys.
+    private static void AddBreadcrumbBar(Keymap keymap)
+    {
+        _ = keymap.Bind("left", new BreadcrumbBarActions.FocusPrevious(), BreadcrumbBarContext);
+        _ = keymap.Bind("right", new BreadcrumbBarActions.FocusNext(), BreadcrumbBarContext);
     }
 
     // The pages of a flip view (design §13.1, "FlipView", "キー"): the left and the up arrows and Page Up show the page before, the
@@ -361,12 +377,17 @@ public static class PrimitiveKeyBindings
     // The rows of a navigation view's list (design §13.1, "The navigation group", "Keys"): up and down move the focus alone and stop
     // at the ends (WinUI's FocusNextDownItem and FocusNextUpItem, NavigationView.cpp lines 3282 to 3287), Home and End go to the ends
     // (lines 3274 to 3281), and Enter and Space invoke the item (lines 3260 to 3272). Alt+Space and the keys with Shift have no row:
-    // they go on to the ancestors.
+    // they go on to the ancestors. In the top form's band, whose items run across, the left and the right arrows move the focus
+    // instead (design §13.1, the table of the keys, PR #1262's question 1).
     private static void AddNavigationView(Keymap keymap)
     {
         const string List = NavigationViewContext;
-        _ = keymap.Bind("up", new NavigationViewActions.FocusPrevious(), List);
-        _ = keymap.Bind("down", new NavigationViewActions.FocusNext(), List);
+        const string Across = NavigationViewContext + " && " + HorizontalContext;
+        const string Down = NavigationViewContext + " && !" + HorizontalContext;
+        _ = keymap.Bind("up", new NavigationViewActions.FocusPrevious(), Down);
+        _ = keymap.Bind("down", new NavigationViewActions.FocusNext(), Down);
+        _ = keymap.Bind("left", new NavigationViewActions.FocusPrevious(), Across);
+        _ = keymap.Bind("right", new NavigationViewActions.FocusNext(), Across);
         _ = keymap.Bind("home", new NavigationViewActions.FocusFirst(), List);
         _ = keymap.Bind("end", new NavigationViewActions.FocusLast(), List);
         _ = keymap.Bind("enter", new NavigationViewActions.Invoke(), List);

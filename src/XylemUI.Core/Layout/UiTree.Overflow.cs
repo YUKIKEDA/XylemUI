@@ -323,7 +323,9 @@ internal sealed partial class UiTree
 
     // A focused node inside an item the box hid gives the focus to the box's button; a focused button the box hid gives it to the item
     // shown nearest it: the last in the children's order when the box hides from the end, the first when from the start (the owner's
-    // answers to question 6 on PR #1278). Neither taking it, the child loses it.
+    // answers to question 6 on PR #1278). The first node in the order of Tab takes it, or else the first that can take the focus at all:
+    // a group that keeps one Tab stop, as a breadcrumb bar does, has its other parts focusable but out of the order. Neither taking it,
+    // the child loses it.
     private void MoveFocusOutOfHidden(NodeHandle row)
     {
         NodeHandle focused = Focus.Focused;
@@ -348,7 +350,7 @@ internal sealed partial class UiTree
             for (NodeHandle c = Nodes.GetRef(row).FirstChild; !c.IsNone; c = Nodes.GetRef(c).NextSibling)
             {
                 ref UiNode button = ref Nodes.GetRef(c);
-                if (button.IsOverflowButton && !button.HidesSubtree && (Focus.Focus(c) || Focus.FocusFirstIn(c)))
+                if (button.IsOverflowButton && !button.HidesSubtree && (Focus.Focus(c) || Focus.FocusFirstIn(c) || Focus.FocusAnyIn(c)))
                 {
                     return;
                 }
@@ -359,7 +361,7 @@ internal sealed partial class UiTree
             for (NodeHandle c = Nodes.GetRef(row).FirstChild; !c.IsNone; c = Nodes.GetRef(c).NextSibling)
             {
                 ref UiNode item = ref Nodes.GetRef(c);
-                if (!item.IsOverflowButton && !item.HidesSubtree && (Focus.Focus(c) || Focus.FocusFirstIn(c)))
+                if (!item.IsOverflowButton && !item.HidesSubtree && (Focus.Focus(c) || Focus.FocusFirstIn(c) || Focus.FocusAnyIn(c)))
                 {
                     return;
                 }
@@ -386,7 +388,7 @@ internal sealed partial class UiTree
                     break;
                 }
 
-                if (Focus.Focus(last) || Focus.FocusFirstIn(last))
+                if (Focus.Focus(last) || Focus.FocusFirstIn(last) || Focus.FocusAnyIn(last))
                 {
                     return;
                 }

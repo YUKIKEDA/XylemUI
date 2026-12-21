@@ -289,6 +289,10 @@ public static partial class Primitive
         // Whether the list holds the stop of Tab; a column view's columns hold it one at a time.
         protected virtual bool TakesTab => true;
 
+        // Whether the rows take the focus, and the list its keys; a property grid's rows do not, and Tab walks the editors in them
+        // (design §13.1, "PropertyGrid").
+        protected virtual bool RowsTakeFocus => true;
+
         // The context of the list's keys; a tree adds its own name.
         protected virtual string KeyContext =>
             _settings.Orientation == SemanticsOrientation.Horizontal
@@ -326,9 +330,12 @@ public static partial class Primitive
             }
 
             // A press on the box's own room keeps the focus where it is, in the list (ArmBand).
-            return box.Focusable()
-                .KeepsFocusOnPress()
-                .PartKeyContext(KeyContext)
+            if (RowsTakeFocus)
+            {
+                _ = box.Focusable().KeepsFocusOnPress();
+            }
+
+            return box.PartKeyContext(KeyContext)
                 .OnActionsOf<ListAction>(Act)
                 .On(FocusEventKind.FocusIn, EventPhase.Bubble, FocusIn)
                 .On(PointerEventKind.Down, EventPhase.Bubble, Down)
@@ -388,7 +395,12 @@ public static partial class Primitive
 
             // The row keeps the focus where it is on a press, and the press's handler focuses it after selecting: the range of Shift with
             // no anchor starts at the row focused before the press (Down).
-            Element element = MakeLook(item, row.Key, isSelected).Focusable().KeepsFocusOnPress();
+            Element element = MakeLook(item, row.Key, isSelected);
+            if (RowsTakeFocus)
+            {
+                _ = element.Focusable().KeepsFocusOnPress();
+            }
+
             if (_settings.IsEnabled is { } isEnabled)
             {
                 Computed<bool> disabled = Computed.Create(() => !isEnabled(item.Get()));
@@ -627,7 +639,7 @@ public static partial class Primitive
 
             // The focus Core did not move, since the row keeps it on a press (MakeRow); a node inside the row that takes the focus
             // took it before the row.
-            if (RowOf(_tree.Focus.Focused) != row)
+            if (RowsTakeFocus && RowOf(_tree.Focus.Focused) != row)
             {
                 _ = _tree.Focus.Focus(row.Node);
             }
@@ -785,7 +797,7 @@ public static partial class Primitive
         // The keys (design §13.1, the table of the keys), from the row that has the focus or holds it.
         private void Act(in ActionEvent<ListAction> e)
         {
-            if (RowOf(e.TargetNode) is not { } row || !TryIndexOf(row.Key, out int at))
+            if (!RowsTakeFocus || RowOf(e.TargetNode) is not { } row || !TryIndexOf(row.Key, out int at))
             {
                 e.Propagate();
                 return;

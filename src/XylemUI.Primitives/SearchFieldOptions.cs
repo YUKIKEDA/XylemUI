@@ -48,4 +48,10 @@ public sealed record SearchFieldOptions
     /// default, shows the button as it is.
     /// </summary>
     public Func<Element, Element>? ClearButton { get; init; }
+
+    /// <summary>
+    /// Gets what runs with the text field once it is made and is a search box to assistive technology: a property grid names it
+    /// (design §13.1, "PropertyGrid").
+    /// </summary>
+    internal Action<Element>? FieldMade { get; init; }
 }
