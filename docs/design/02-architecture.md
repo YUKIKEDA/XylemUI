@@ -1778,6 +1778,7 @@ public static class ElementExtensions
     public static Element FontStretch(this Element e, FontStretch value);
     public static Element FontFamily(this Element e, string? family);        // null は OS の UI のフォント（§4.5）
     public static Element LineHeight(this Element e, float height);          // 論理画素。有限で 0 より大きい
+    public static Element TextAlignment(this Element e, TextAlignment value); // 行の揃え方（§4.12、Issue #1527）。Start（既定）・Center・End
     public static Element Language(this Element e, TextLanguage language);   // 文字の葉だけ（言語は Reactive Context で渡す、§4.11）
     // 見た目（ChangeKind.Color）
     public static Element Background(this Element e, Paint paint);
@@ -1939,6 +1940,7 @@ public sealed record WindowOptions(string Title = "XylemUI", float Width = 800, 
   - **優先の順:** 葉の欄の値は、葉が自分で付けた値、最も近い祖先の容器の値、それより遠い容器の値、既定（上の「`Text` の既定」。大きさ 14 論理画素、`FontRequest.Default`、行の高さはフォントの値）の順に決まる。欄ごとに決めるので、太さだけを付けた容器の下の葉は、大きさをさらに上の容器から受け継ぐ。受け継ぎを断つ口（Flutter の `TextStyle.inherit: false`）は持たない。葉が自分で付けた欄は、その欄だけ受け継がない
   - **フォントの欄:** フォント（`FontRequest`）の 4 つの欄（ファミリー・太さ・傾き・幅）は、欄ごとに受け継ぐ。`FontFamily(null)` は「受け継がない」ではなく、OS の UI のフォントを自分の値として付ける
   - **行の高さは論理画素:** `LineHeight` は論理画素で受ける（Avalonia の `TextBlock.LineHeight` と同じ。Fluent のトークンの行の高さ（`FluentTextStyle.LineHeight`、論理画素）をそのまま渡せる）。中の `TextStyle.LineHeight` は今のまま大きさの倍率で、葉の大きさが決まった時に、論理画素の値を葉の大きさで割って求める（§3.2「容器が渡す文字のスタイル」）
+  - **行の揃え方:** `TextAlignment` も、同じ優先の順で受け継ぐ（§4.12「受け継ぎ」）
   - **色:** 文字の色は、今のまま `Foreground`（`NodeVisual.Foreground`）で受け継ぐ（§5.0「文字の色」）。文字のスタイルの受け継ぎには入れない
   - **値の範囲とスレッド:** `FontSize` と `LineHeight` は、有限で 0 より大きくなければ `ArgumentOutOfRangeException` を投げる（今の `TextStyle.Validate` と同じ）。どれも UI スレッドから呼び、ほかのスレッドからなら `InvalidOperationException` を投げる（§2.12。`UiThreadOnly` を付ける）
   - **割り当て:** setter は値を木の欄ごとの setter に直接渡し、デリゲートを作らない。今の `FontSize` は `style => style with { Size = size }` を非公開の補助に渡すので、呼ぶたびにクロージャを 1 つ割り当てる。行 TS1 でこれをやめる。等しい値なら何もしない（§3.2）

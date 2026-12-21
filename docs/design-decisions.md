@@ -3759,3 +3759,15 @@ Rejected:
   - 付け外しのたびに部分木を歩いて、グループの見た目を持つ子孫を数え直す（グループを使わない木も付け外しで払う。問い 20）
   - `DrawResolved` に入る検査で、`GroupStyles` の参照を null と比べる（`PseudoStyles` の印より読む所が 1 つ多い。問い 21）
   - Subtle のアイコンの色を CompoundButton だけに写す（上流では Button の規則で、Subtle の Button も CompoundButton も同じ色になる。`useButtonStyles.styles.ts` 205〜206・220〜221 行目。問い 22）
+
+## 行の揃え方（Issue #1527）
+
+Decision（2026-12-21 にオーナーが推奨の「Core に行の揃え方を足す」を選んで決定。記録は Issue #1527）:
+  Core の文字の葉に、行の揃え方（Start・Center・End）を足す。右から左の時は Start と End が入れ替わる。形は設計書 §4.12。
+
+Reason:
+  行 B6 の空の状態と結果の画面の題と説明は、中央揃えで折り返す（PR #1525 の問い 7）。今の Core と Text には、行を揃える型が無い。libadwaita 1.7.0 の `AdwStatusPage` も、題と説明を `justify center` にする（`src/adw-status-page.ui` 42・57 行目）。
+
+Rejected:
+  - 文字の箱を中央に置くだけにする（折り返した 2 行目から始まりに寄り、半分だけの形になる）
+  - 行 B6 の問い 7 を始まり揃えに変える（どの上流とも違う）
