@@ -2720,7 +2720,7 @@ public sealed record InfoBadgeOptions
 
   - 問い 1 で決定: テーマだけの部品のうち、Fluent にも WinUI にも元の無い 5 つ（空の状態、結果の画面、数値の強調、時系列、キーと値の一覧）は、先に設計の問いの巡を持ち、行 B6 の実装の 7 つ目の PR にする。InfoBadge と Skeleton はこの PR に入れる
   - 問い 2 で決定: TeachingTip の見た目の口は、公開の `TeachingTipOptions.Panel`（`TeachingTipParts` を受ける）にする。InfoBar と通知の `Panel` と同じ形である
-  - 問い 3 で決定: 指す三角（tail）は、先に Core にポップアップが実際に置かれた辺を読む口を足してから描く。この PR は三角なしで出し、その 2 つは後の PR にする（下の「実装の PR の分け方」）
+  - 問い 3 で決定: 指す三角（tail）は、先に Core にポップアップが実際に置かれた辺を読む口を足してから描く。この PR は三角なしで出し、その 2 つは後の PR にする（下の「実装の PR の分け方」）。読む口は `PopupPlacedSide`（§7.3「置き場所」の「置かれた辺」、Issue #1522）
   - 問い 4 で決定: 一時停止と誤りの形は WinUI のもの（不定の時は止めて、溝を状態の色で塗る）にする
   - 問い 5 で決定: Fluent の部品は `ProgressBar` と `ProgressRing` の 2 つにする（同じ `Progress` の上の見た目）
   - 問い 6 で決定: Meter の区分の色は、ブランド・警告・誤りの色にする
@@ -2744,7 +2744,7 @@ public sealed record InfoBadgeOptions
   5. Primitives: 進み具合のダイアログ（行 B7 の実装の 1 つ目の後）
   6. Theme.Fluent: 全部の部品の見た目、テーマだけの部品のうち InfoBadge と Skeleton、golden（行 B1 の実装の 5 つ目の後）。Fluent の presenter が進み具合のダイアログの棒を返すことを含む
   7. Theme.Fluent: 残りのテーマだけの部品（空の状態、結果の画面、数値の強調、時系列、キーと値の一覧）。先に設計の問いの巡を持つ（実装の 6 つ目の問い 1）
-  - TeachingTip の指す三角（tail）は、Core にポップアップが置かれた辺を読む口を足す PR と、三角を描く PR で入れる（実装の 6 つ目の問い 3）
+  - TeachingTip の指す三角（tail）は、Core にポップアップが置かれた辺を読む口を足す PR と、三角を描く PR で入れる（実装の 6 つ目の問い 3）。口は `PopupPlacedSide`（§7.3「置き場所」の「置かれた辺」）で、形は [Issue #1522](https://github.com/YUKIKEDA/XylemUI/issues/1522) でオーナーが決めた（描く時に読む値、辺とアンカーの位置、辺の決まらない時は辺なし、Core の Popups の隣）。三角を描く PR では、Fluent の TeachingTip の `Panel` が中身を作る時に `PopupPlacedSide.Read()` を取り、板の `Draw` で `Side` が `None` でない時だけ三角を描く
   - Fluent のツールチップの板とポップアップの文字の色（上の「Fluent のツールチップ」）は、6 つ目を待たずに別の PR で先に入れる（[問い 1](https://github.com/YUKIKEDA/XylemUI/issues/1302#issuecomment-7862706560)）
 - **名前のある行が決めること:** 命令でその場に読ませる口は行 AX5、右から左の時の置き場所の入れ替えは行 P03b、チャートのゲージとスパークラインの描き方は行 CH1、NVDA での読み上げは行 Q27 である
 
