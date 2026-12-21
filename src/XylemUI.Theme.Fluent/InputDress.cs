@@ -106,6 +106,12 @@ internal sealed class InputDress
         Tags,
     }
 
+    /// <summary>
+    /// Gets a value indicating whether the text of a field of one line is spacingHorizontalM from its frame after it, as B's text is
+    /// from its dismiss while it has the focus (B lines 43 to 46 and 73 to 77, design §13.1, question 65); else the field's gap.
+    /// </summary>
+    public bool DismissGap { get; init; }
+
     private bool Underline => _appearance == InputAppearance.Underline;
 
     /// <summary>
@@ -340,8 +346,9 @@ internal sealed class InputDress
                     _ => (s.SpacingHorizontalMNudge, s.SpacingHorizontalXXS),
                 };
                 frame = new EdgeRoom(_leading ? box : 0, 0, _trailing ? box : 0, 0);
-                input = new EdgeRoom(_leading ? beside : box + beside, 0, _trailing ? beside : box + beside, 0);
                 gap = room == InputSize.Large ? s.SpacingHorizontalSNudge : s.SpacingHorizontalXXS;
+                float after = _trailing && DismissGap ? s.SpacingHorizontalM - gap : beside;
+                input = new EdgeRoom(_leading ? beside : box + beside, 0, _trailing ? after : box + beside, 0);
                 break;
         }
 

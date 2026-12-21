@@ -31,18 +31,20 @@ public sealed class FluentCandidatesTests
 
     /// <summary>
     /// A search field is at most 468 wide, with the search icon before the text and the dismiss after it, both of the size's icon
-    /// size in colorNeutralForeground3; the dismiss shows while the field has the focus and text, and clears it.
+    /// size in colorNeutralForeground3; the dismiss shows while the field has the focus and text, spacingHorizontalM (12) from the
+    /// text, and clears it.
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - A wrapped app, light, of a small, a medium, and a large search field, 600 wide.
     ///
     /// Steps:
-    /// - Read each box's width and its icon's width; focus the medium field and type "a"; read the dismiss's width and color and the
-    ///   box's color; click the dismiss and read the text.
+    /// - Read each box's width and its icon's width; focus the medium field and type "a"; read the dismiss's width and color, the
+    ///   box's color, and the room from the end of the text's content to the dismiss; click the dismiss and read the text.
     ///
     /// Expected:
-    /// - 468 each; icons of 16, 20, and 24; the dismiss 20 in colorNeutralForeground3, the box colorNeutralForeground3; the text "".
+    /// - 468 each; icons of 16, 20, and 24; the dismiss 20 in colorNeutralForeground3, the box colorNeutralForeground3; 12; the
+    ///   text "".
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -64,17 +66,21 @@ public sealed class FluentCandidatesTests
         float[] widths = [.. fields.Select(f => app.Tree.GetRect(f.Node).Width)];
         float[] icons = [.. fields.Select(f => app.Tree.GetRect(First(app, f.Node)).Width)];
 
-        _ = app.Focus(app.FindByRole(SemanticsRole.SearchBox)[1]);
+        Element input = app.FindByRole(SemanticsRole.SearchBox)[1];
+        _ = app.Focus(input);
         _ = app.Keyboard.Type("a");
         _ = app.PumpAndSettle();
         NodeHandle dismiss = app.Tree.Nodes.GetRef(fields[1].Node).LastChild;
         (float, Color?, Color?) shown = (app.Tree.GetRect(dismiss).Width, VisualOf(app, dismiss).Foreground, Visual(app, fields[1]).Foreground);
+        Rect content = app.Tree.GetRect(input.Node);
+        float room = app.Tree.GetRect(dismiss).X - (content.X + content.Width - PaddingOf(app, input.Node).Right);
         app.Pointer.Click(new Element(app.Tree, dismiss));
         _ = app.PumpAndSettle();
 
         Assert.Equal([468f, 468f, 468f], widths);
         Assert.Equal([16f, 20f, 24f], icons);
         Assert.Equal((20f, (Color?)c.ColorNeutralForeground3, (Color?)c.ColorNeutralForeground3), shown);
+        Assert.Equal(12f, room);
         Assert.Equal(string.Empty, text.Peek());
     }
 

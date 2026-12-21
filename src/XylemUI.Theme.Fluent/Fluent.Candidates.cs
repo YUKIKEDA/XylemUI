@@ -17,7 +17,7 @@ public static partial class Fluent
     /// the box of <see cref="TextField(Signal{string}, TextFieldOptions?, InputAppearance, InputSize?)"/>, at most 468 wide, with
     /// <see cref="FluentIcons.Search20Regular"/> before the text and a button that clears it after, an icon with no background,
     /// both in <see cref="FluentColors.ColorNeutralForeground3"/>, of 16, 20, or 24 for the small, medium, and large sizes. The
-    /// button clears with <see cref="FluentIcons.Dismiss20Regular"/>.
+    /// button clears with <see cref="FluentIcons.Dismiss20Regular"/>, 12 from the text.
     /// </summary>
     /// <param name="text">The text, written both ways.</param>
     /// <param name="options">The placeholder, the submit, the text being composed, and the button's look; the defaults when
@@ -50,11 +50,15 @@ public static partial class Fluent
             trailing: true,
             FieldContext.Current.Use(),
             invalid: null
-        );
+        )
+        {
+            DismissGap = true,
+        };
         Func<Element, Element>? app = options.ClearButton;
 
         // The search icon and the dismiss of B lines 86 to 110, and SearchRegular and DismissRegular of useSearchBox.tsx lines 36 to
-        // 42; the box at most 468 wide (B lines 20 to 41).
+        // 42; the dismiss spacingHorizontalM from the text (B lines 43 to 46 and 73 to 77); the box at most 468 wide (B lines 20 to
+        // 41).
         Element field = Primitive.SearchField(
             text,
             options with
