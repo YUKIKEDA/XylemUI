@@ -3044,7 +3044,7 @@ Rejected:
   - 子の名前付きの線を `GridLine.Named(name)` だけにする（n 番目の線と名前までの span を表せず、それを使う Taffy の XML テストを外すことになる。Issue #653）
 
 Decision（行 P02f2、PR #1532 の問い 1〜11。2026-12-21 にオーナーがすべて推奨のとおりに決定、https://github.com/YUKIKEDA/XylemUI/pull/1532#issuecomment-7910181887 ）:
-  subgrid は `Track.Subgrid(lineNames)` をトラックの並びのただ 1 つの値にして書き、列と行のどちらにも置ける。線の名前・gap・数と置き場所・余白と仮の子・baseline・subgrid にならない時は CSS Grid 2 §9 のとおりにする。subgrid 自身の結果はキャッシュに持たない。期待値は今の stable の Chrome で作り直した `xylemui.xml`（設計書 §3.3「P02f2 で入れる形」）。
+  subgrid は `Track.Subgrid(lineNames)` をトラックの並びのただ 1 つの値にして書き、列と行のどちらにも置ける。線の名前・gap・数と置き場所・余白と仮の子・baseline・subgrid にならない時は CSS Grid 2 §9 のとおりにする。ただし、Chrome 159 が仕様と違う 3 点（span が自動の subgrid は span 1、空の辺のトラックに仮の子を足さない、subgrid にならない軸は `AutoColumns`・`AutoRows` を使わない）は、`testing.mdc` のとおり Chrome に合わせる（実装の PR の fixture で見つけた）。subgrid 自身の結果はキャッシュに持たない。期待値は今の stable の Chrome で作り直した `xylemui.xml`（設計書 §3.3「P02f2 で入れる形」）。
 
 Reason:
   基準は CSS Grid 2 と Chrome の結果で、移植の元は無い。CSS と同じ意味にすれば、Chrome の fixture で全部を確かめられる。
@@ -3056,7 +3056,7 @@ Rejected:
   - 名前だけの繰り返しを持たない、または subgrid の中で名前を使わない（CSS の値が書けず、Chrome と結果が違う。問い 3）
   - subgrid の gap をいつも無視する、または既定を 0 のままにする（Chrome と結果が違う。問い 4）
   - span が自動の subgrid を親の残りのトラックすべてにまたがらせる（CSS に無い既定。問い 5）
-  - subgrid の余白に仮の子を足さない、または余白をトラックの計算に入れない（辺のトラックが足りず中身がはみ出す。問い 6）
+  - subgrid の余白をトラックの計算に入れない（辺のトラックが足りず中身がはみ出す。問い 6）
   - subgrid の中だけで baseline を揃える（隣の組と baseline がずれる。問い 7）
   - subgrid になれない時に例外を投げる（CSS で正しい木が例外になる。問い 8）
   - 親のトラックの世代を鍵にして subgrid の結果をキャッシュに持つ（subgrid ごとに鍵が増える。実装の PR で 1 か所の変更を測り、差が大きければ問い直す。問い 9）
