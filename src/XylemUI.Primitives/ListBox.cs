@@ -365,6 +365,7 @@ public static partial class Primitive
             return box.PartKeyContext(KeyContext)
                 .OnActionsOf<ListAction>(Act)
                 .On(FocusEventKind.FocusIn, EventPhase.Bubble, FocusIn)
+                .On(FocusEventKind.FocusOut, EventPhase.Bubble, FocusOut)
                 .On(PointerEventKind.Down, EventPhase.Bubble, Down)
                 .On(PointerEventKind.Move, EventPhase.Bubble, Moved)
                 .On(PointerEventKind.Up, EventPhase.Bubble, Released)
@@ -627,7 +628,22 @@ public static partial class Primitive
 
             if (RowOf(e.TargetNode) is { } row)
             {
+                if (_memory >= 0 && !Keys.Equals(_memoryKey, row.Key))
+                {
+                    _memory = -1;
+                }
+
                 SetCurrent(row.Key);
+            }
+        }
+
+        // The focus that leaves the list lets the place a grid view remembers go (design §13.1, "GridView"; detail 2 of the owner's
+        // decision, Issue #1095's comment 7908694696): the place is used only while the focus stays on the item it was reached on.
+        private void FocusOut(in FocusEvent e)
+        {
+            if (_memory >= 0 && _tree.Focus.Focused is var focused && focused != _box && RowOf(focused) is null)
+            {
+                _memory = -1;
             }
         }
 
@@ -836,11 +852,11 @@ public static partial class Primitive
             }
 
             // A grid view's moves across the lines and by pages keep the place in the line they remember while they go on from the item
-            // they reached; every other move lets it go (design §13.1, "GridView", G5), and Space, Control+A, and Enter, which move
-            // nothing, keep it. A move that comes in no action (typing, a press elsewhere) leaves the focus on another item, whose key
-            // no longer matches the one the place was kept with.
+            // they reached. The arrows along a line, Home, and End let it go, as a press does (design §13.1, "GridView", G5, and the
+            // owner's decision on the five details, Issue #1095's comment 7908694696); the other keys keep it. The place is kept with the
+            // key of the item it was reached on: the focus that comes to another item, or leaves the list, lets it go (FocusIn, FocusOut).
             int memory = _memory >= 0 && Keys.Equals(_memoryKey, row.Key) ? _memory : -1;
-            if (action.Step is not (ListStep.SelectFocused or ListStep.SelectAll or ListStep.Invoke))
+            if (action.Step is ListStep.Previous or ListStep.Next or ListStep.First or ListStep.Last)
             {
                 _memory = -1;
             }
@@ -867,10 +883,17 @@ public static partial class Primitive
                         }
 
                         return;
-                    case ListStep.MoveAbove or ListStep.MoveBelow when CanMove:
-                        int to = Across(host, lines, at, action.Step == ListStep.MoveBelow ? 1 : -1, ColumnAt(lines, at), enabledOnly: false);
+
+                    // The item moves by as many places as the focus's move across would go from it, at the place it remembers
+                    // (PR #1505's proposal 11 and the author's proposal 1, Issue #1095's comment 7906488679), counting the items
+                    // that cannot be chosen; the place stays with the item, as the focus's does.
+                    case ListStep.MoveAbove
+                    or ListStep.MoveBelow when CanMove:
+                        int place = memory >= 0 ? memory : ColumnAt(lines, at);
+                        int to = Across(host, lines, at, action.Step == ListStep.MoveBelow ? 1 : -1, place, enabledOnly: false);
                         if (to >= 0)
                         {
+                            (_memory, _memoryKey) = (place, row.Key);
                             MoveBy(row, to - at);
                         }
 

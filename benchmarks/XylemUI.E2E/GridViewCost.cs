@@ -29,7 +29,13 @@ namespace XylemUI.E2E;
 //   4. Down in the grid in groups, a run of 40 from Home: it crosses a header every three steps, through the groups' short lines
 //      (group_down, group_down_making).
 //   5. The band from the room beside the lines at the first line: moves between two points inside the viewport, over the fourth and
-//      the fifth line at the second and the third place (band_move).
+//      the fifth line at the second and the third place (band_move); then the pointer 10 below the viewport, where the grid scrolls
+//      itself a frame at a time and the band takes the tiles it brings, a line every few frames, brought back to the top every 300
+//      frames, by when the band holds lines that are no longer made (band_edge, band_edge_making).
+//   6. In a grid that asks for moves (OnMove), a drag of item 1 over the grid (the 2-D places of the author's proposal 2): moves between the second half of item 11 (the
+//      place after it, at the third line's end) and the first half of item 8 (the place before it, at the same line's start), which
+//      move the tiles 8 to 11 a tile back or forth in 2-D (drag_gap_change), and two points of item 8's first half, which do not
+//      (drag_gap_same).
 internal static class GridViewCost
 {
     private const int Items = 10_000;
@@ -37,6 +43,7 @@ internal static class GridViewCost
     private const int Warm = 40;
     private const int Run40 = 40;
     private const int PageRun = 20;
+    private const int EdgeRun = 300;
 
     public static int Run()
     {
@@ -50,6 +57,13 @@ internal static class GridViewCost
             Runs(report, scene, "shift_down", Key.Down, KeyModifiers.Shift, Run40, 160);
             Runs(report, scene, "page_down", Key.PageDown, KeyModifiers.None, PageRun, -1);
             Band(report, scene);
+        }
+
+        // The drags need OnMove, whose handlers each tile then carries: a grid of its own, so that the tiles above cost as a grid's
+        // with no moves.
+        using (var scene = new GridScene(groups: 0, moves: true))
+        {
+            Drags(report, scene);
         }
 
         using (var scene = new GridScene(groups: 10))
@@ -124,8 +138,77 @@ internal static class GridViewCost
         scene.CheckBand(12);
         moves.Inside.Write(report, "band_move");
         report.Number("band_move_making_steps", moves.Made.Count);
+
+        var edge = new Tally(Steps);
+        int run = 0;
+        int taken = 0;
+
+        // A whole run first, not measured: the band's record of the items it took and the selection grow to their size in it.
+        for (int i = -EdgeRun; edge.Inside.Count < Steps || edge.Made.Count < Steps; i++)
+        {
+            if (run == 0)
+            {
+                taken = Math.Max(taken, scene.Selected);
+                scene.Move(150, 400);
+                scene.ScrollTo(0);
+                scene.Settle();
+                scene.Move(150, 610);
+                scene.Frame();
+            }
+
+            Stage stage = scene.Step(scene.Tick, settle: false);
+            run = (run + 1) % EdgeRun;
+            if (i >= 0)
+            {
+                edge.Add(stage);
+            }
+        }
+
+        scene.CheckEdge(taken);
+        edge.Inside.Write(report, "band_edge");
+        edge.Made.Write(report, "band_edge_making");
+        report.Number("band_edge_selected_max", taken);
+        scene.Move(150, 400);
         scene.Release(150, 400);
+        scene.ScrollTo(0);
         scene.Settle();
+    }
+
+    // A drag of item 1 (its tile at x 101 to 198, y 0 to 100): item 11's second half (x 380, y 260) puts the place after it, item 8's
+    // first half (x 20 or 22, y 260) before it.
+    private static void Drags(Report report, GridScene scene)
+    {
+        scene.Key(Key.Home, KeyModifiers.None);
+        scene.Settle();
+        scene.Press(150, 50);
+        scene.Move(150, 80);
+        scene.Move(20, 260);
+        scene.Settle();
+        var change = new Tally(Steps);
+        var same = new Tally(Steps);
+        for (int i = -Warm; same.Inside.Count < Steps; i++)
+        {
+            int x = (i & 3) switch
+            {
+                0 => 380,
+                2 => 22,
+                _ => 20,
+            };
+            Stage stage = scene.Step(() => scene.Move(x, 260));
+            if (i >= 0)
+            {
+                (x == 22 || (x == 20 && (i & 3) == 3) ? same : change).Add(stage);
+            }
+        }
+
+        scene.Move(20, 260);
+        scene.Settle();
+        scene.CheckGap();
+        scene.Cancel();
+        scene.Settle();
+        change.Inside.Write(report, "drag_gap_change");
+        same.Inside.Write(report, "drag_gap_same");
+        report.Number("drag_making_steps", change.Made.Count + same.Made.Count);
     }
 
     // The times of a step's stages, its bytes, the rows it made, and the gen0 collections that ran in it.
@@ -220,12 +303,15 @@ internal static class GridViewCost
         private readonly SelectionModel<int> _selection = new(SelectionMode.Extended);
 
         // The item of each tile, by its node's slot: a slot a dropped tile frees is taken by a tile made after it.
-        private readonly Dictionary<int, int> _tileItems = [];
+        private readonly Dictionary<int, int> _tileItems = new(Items);
+
+        // The tile of each item made last, by its item.
+        private readonly Dictionary<int, NodeHandle> _itemTiles = new(Items);
         private Element _box;
         private int _made;
 
-        // groups: the items in a group, 0 for a grid with no groups.
-        public GridScene(int groups)
+        // groups: the items in a group, 0 for a grid with no groups; moves: whether the grid asks for moves (OnMove).
+        public GridScene(int groups, bool moves = false)
         {
             int[] items = [.. Enumerable.Range(0, Items)];
             NodeHandle root = _tree.CreateNode(new LayoutStyle());
@@ -257,7 +343,14 @@ internal static class GridViewCost
                     MainSpacing = 4,
                     CrossSpacing = 4,
                 };
-                var options = new ListBoxOptions<int, int> { RubberBandLook = static () => Box().Background(new Paint(Color.FromRgb(0x3366CC))) };
+                var options = new ListBoxOptions<int, int>
+                {
+                    RubberBandLook = static () => Box().Background(new Paint(Color.FromRgb(0x3366CC))),
+
+                    // The drags ask for moves the scene does not make: the grid shows the place and the tiles between.
+                    OnMove = moves ? static (_, _) => { } : null,
+                    MovePreview = moves ? static _ => Box().Width(40).Height(40) : null,
+                };
                 Signal<IReadOnlyList<int>> list = Signal.Create<IReadOnlyList<int>>(items);
                 _box = (
                     groups > 0
@@ -271,7 +364,7 @@ internal static class GridViewCost
         }
 
         // One step: the input, the materialization and layout, and the rest of the frame with any frame it asked for after it.
-        public Stage Step(Action input)
+        public Stage Step(Action input, bool settle = true)
         {
             _time.Advance(TimeSpan.FromMilliseconds(16));
             int made = _made;
@@ -292,7 +385,7 @@ internal static class GridViewCost
             long t2 = Stopwatch.GetTimestamp();
             _scheduler.Drop();
             _frames.RunFrame();
-            for (int extra = 0; extra < 4 && _scheduler.Run(); extra++)
+            for (int extra = 0; settle && extra < 4 && _scheduler.Run(); extra++)
             {
                 _time.Advance(TimeSpan.FromMilliseconds(16));
             }
@@ -342,6 +435,38 @@ internal static class GridViewCost
 
         public void Release(int x, int y) => Pointer(PointerInputKind.Up, x, y, PointerButton.Left, PointerButtons.None, 1);
 
+        public int Selected => _selection.Count;
+
+        public void ScrollTo(float offset) => _tree.ScrollStateOf(_box.Node)!.ScrollTo(new Vector2(0, offset));
+
+        // The animations' frame, which scrolls the grid while the band is past its edge.
+        public void Tick() => _tree.Animations.Tick(_time.GetElapsedTime(0));
+
+        // Esc cancels the drag; the button's up after it moves nothing.
+        public void Cancel()
+        {
+            Key(XylemUI.Key.Escape, KeyModifiers.None);
+            Release(20, 260);
+        }
+
+        // The drag shows the place before item 8: item 2's tile moved to item 1's, a tile back in its line.
+        public void CheckGap()
+        {
+            if (!_itemTiles.TryGetValue(2, out NodeHandle two) || _tree.Nodes.GetRef(two).Visual?.Transform is not { M31: -101, M32: 0 })
+            {
+                throw new InvalidOperationException("The drag did not move item 2's tile to item 1's.");
+            }
+        }
+
+        // The band past the edge scrolled the grid, and in a run took more tiles than the viewport shows.
+        public void CheckEdge(int taken)
+        {
+            if (_tree.ScrollStateOf(_box.Node)!.OffsetValue.Y <= 0 || taken <= 24)
+            {
+                throw new InvalidOperationException("The band past the edge did not scroll the grid.");
+            }
+        }
+
         // The focus is on an item's tile.
         public void CheckFocus(int item)
         {
@@ -377,7 +502,9 @@ internal static class GridViewCost
             Element tile = Box()
                 .Background(Computed.Create(() => new Paint(selected.Get() ? Color.FromRgb(0x3F4A66) : Color.FromRgb(0x2B3245))))
                 .Focused(new PaintStyle { Background = Color.FromRgb(0x4F5A76) });
-            _tileItems[tile.Node.Index] = look.Item.Get();
+            int item = look.Item.Get();
+            _tileItems[tile.Node.Index] = item;
+            _itemTiles[item] = tile.Node;
             return tile;
         }
 

@@ -49,11 +49,12 @@ public sealed class GridViewTests
 
     /// <summary>
     /// The arrows across the lines move by the number of tiles in a line and stop at the first and the last line; Control only moves,
-    /// Shift selects the range of the items' order from the anchor (design §13.1, "GridView", G3 and G7).
+    /// Shift selects the range of the items' order from the anchor (design §13.1, "GridView", G3 and G7); the same from a list signal.
     /// </summary>
+    /// <param name="spliced">Whether the grid reads a list signal (the overload of <c>ListSignal</c>).</param>
     /// <remarks>
     /// Preconditions:
-    /// - An extended grid of the 100 items, i1 focused.
+    /// - An extended grid of the 100 items, i1 focused, from a signal of the list or from a list signal.
     ///
     /// Steps:
     /// - Up, Down, Ctrl+Down, Shift+Down, Up; read after each.
@@ -62,10 +63,12 @@ public sealed class GridViewTests
     /// - i1 [] (the first line); i5 [i5]; i9 [i5]; i13 [i5 i6 i7 i8 i9 i10 i11 i12 i13], the range from the anchor i5; i9 [i9].
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
-    [UiFact]
-    public async Task ArrowsAcross_MoveByALine_ControlOnlyMoves_ShiftSelectsTheRange()
+    [UiTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ArrowsAcross_MoveByALine_ControlOnlyMoves_ShiftSelectsTheRange(bool spliced)
     {
-        await using Scene scene = await Scene.StartAsync(SelectionMode.Extended, focus: "i1");
+        await using Scene scene = await Scene.StartAsync(SelectionMode.Extended, focus: "i1", spliced: spliced);
 
         string[] seen = scene.Keys(
             (Key.Up, KeyModifiers.None),
@@ -155,6 +158,53 @@ public sealed class GridViewTests
     }
 
     /// <summary>
+    /// The place the moves across remember is kept by Alt and the arrows across, which move the item with the focus to the place
+    /// remembered, and let go when the focus leaves the grid and comes back (design §13.1, "GridView", G5, and details 1 and 2 of the
+    /// owner's decision, Issue #1095's comment 7908694696).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A multiple grid of 42 items (the last line holds i40 and i41) whose OnMove records the request, i39 focused.
+    ///
+    /// Steps:
+    /// - Down (to i41), Alt+Down (no line below), Up; read the focus. Focus i39; Down; Alt+Up; read the request. Focus i39; Down;
+    ///   Shift+Tab (out of the grid), Tab (back to i41), Up; read the focus after Tab and after Up.
+    ///
+    /// Expected:
+    /// - i39 (the place kept); [i41] before i39 (moved to where the focus goes from the remembered place, not before i37); i41, then
+    ///   i37 (the place let go).
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task RememberedPlace_KeptByAltArrows_LetGoWhenTheFocusLeaves()
+    {
+        var asked = new List<string>();
+        var options = new ListBoxOptions<string, string>
+        {
+            OnMove = (keys, target) => asked.Add("[" + string.Join(' ', keys) + "] " + (target.AtEnd ? "end" : target.Before)),
+        };
+        await using Scene scene = await Scene.StartAsync(SelectionMode.Multiple, options, items: Items(42), focus: "i39");
+
+        _ = scene.Focused(Key.Down);
+        _ = scene.App.Keyboard.Press(Key.Down, KeyModifiers.Alt);
+        _ = scene.App.PumpAndSettle();
+        string[] kept = scene.Focused(Key.Up);
+        scene.FocusItem("i39");
+        _ = scene.Focused(Key.Down);
+        _ = scene.App.Keyboard.Press(Key.Up, KeyModifiers.Alt);
+        _ = scene.App.PumpAndSettle();
+        scene.FocusItem("i39");
+        _ = scene.Focused(Key.Down);
+        _ = scene.App.Keyboard.Press(Key.Tab, KeyModifiers.Shift);
+        _ = scene.App.PumpAndSettle();
+        string[] back = scene.Focused(Key.Tab, Key.Up);
+
+        Assert.Equal(["i39"], kept);
+        Assert.Equal(["[i41] i39"], asked);
+        Assert.Equal(["i41", "i37"], back);
+    }
+
+    /// <summary>
     /// An item that cannot be chosen is passed for the item of the same line whose place is nearest, read in the move's direction so
     /// that of two as near the first read is taken, as WinUI's ItemsView does; a line with none that can be chosen is passed for the
     /// next (the owner's answer to the GridView question 1, Issue #1095's comment 7906488679).
@@ -188,12 +238,13 @@ public sealed class GridViewTests
     /// <summary>
     /// In a grid in groups, a group's last line can be short: Down with no item at the place goes to that line's last item, and the
     /// keys pass over the headers (the owner's answer to the GridView question 2, Issue #1095's comment 7906488679; design §13.1,
-    /// "GridView", G8).
+    /// "GridView", G8); the same from a list signal.
     /// </summary>
+    /// <param name="spliced">Whether the grid reads a list signal (the overload of <c>ListSignal</c> with groups).</param>
     /// <remarks>
     /// Preconditions:
     /// - A single grid of 24 items in groups of 6 (each group a full line, then a line of two), a header 20 high before each group;
-    ///   i2 focused.
+    ///   i2 focused; from a signal of the list or from a list signal.
     ///
     /// Steps:
     /// - Down, Down, Up, Up; read the focus after each.
@@ -202,10 +253,12 @@ public sealed class GridViewTests
     /// - i5 (the last item of g0's short line, not i8 in the next group); i8 (past g1's header, at the remembered place); i5; i2.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
-    [UiFact]
-    public async Task Groups_AGroupsShortLine_GoesToItsLastItem_AndHeadersArePassed()
+    [UiTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Groups_AGroupsShortLine_GoesToItsLastItem_AndHeadersArePassed(bool spliced)
     {
-        await using Scene scene = await Scene.StartAsync(SelectionMode.Single, items: Items(24), groups: 6, focus: "i2");
+        await using Scene scene = await Scene.StartAsync(SelectionMode.Single, items: Items(24), groups: 6, focus: "i2", spliced: spliced);
 
         string[] seen = scene.Focused(Key.Down, Key.Down, Key.Up, Key.Up);
 
@@ -235,6 +288,64 @@ public sealed class GridViewTests
         string[] seen = scene.Focused(Key.PageDown, Key.PageDown, Key.PageUp, Key.End, Key.Home);
 
         Assert.Equal(["i41", "i81", "i41", "i99", "i0"], seen);
+    }
+
+    /// <summary>
+    /// PageDown and PageUp stop at the last and the first line, and do nothing when the item they would reach is the focused one
+    /// (design §13.1, "GridView", G6, and detail 3 of the owner's decision, Issue #1095's comment 7908694696).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A single grid of the 100 items (25 lines), i85 focused; ten lines show.
+    ///
+    /// Steps:
+    /// - PageDown, PageDown; Home, Right, Right (to i2); PageUp. Read the focus and the selection after each.
+    ///
+    /// Expected:
+    /// - i97 [i97] (stopped at the last line, at the place); i97 [i97] (no move); i2 [i2] (the first line: no move).
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Pages_StopAtTheEnds_AndDoNothingOnTheFocusedItem()
+    {
+        await using Scene scene = await Scene.StartAsync(SelectionMode.Single, focus: "i85");
+
+        string[] down = scene.Keys((Key.PageDown, KeyModifiers.None), (Key.PageDown, KeyModifiers.None));
+        _ = scene.Focused(Key.Home, Key.Right, Key.Right);
+        string[] up = scene.Keys((Key.PageUp, KeyModifiers.None));
+
+        Assert.Equal(["i97 [i97]", "i97 [i97]"], down);
+        Assert.Equal(["i2 [i2]"], up);
+    }
+
+    /// <summary>
+    /// A page that reaches a line whose item at the place cannot be chosen takes the nearest item of the line that can, as the arrows
+    /// across do (design §13.1, "GridView", G6, detail 3 of the owner's decision, Issue #1095's comment 7908694696, and question 1).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A single grid of the 100 items whose i41 cannot be chosen, i1 focused; ten lines show.
+    ///
+    /// Steps:
+    /// - PageDown, PageUp; read the focus after each.
+    ///
+    /// Expected:
+    /// - i40 (i40 and i42 are as near, and i40 is read first going down); i1 (the page kept the place it started from, as the arrows
+    ///   across do, and not i0 below i40).
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Pages_ToALineWithAnItemThatCannotBeChosen_TakeTheNearest()
+    {
+        await using Scene scene = await Scene.StartAsync(
+            SelectionMode.Single,
+            new ListBoxOptions<string, string> { IsEnabled = s => s != "i41" },
+            focus: "i1"
+        );
+
+        string[] seen = scene.Focused(Key.PageDown, Key.PageUp);
+
+        Assert.Equal(["i40", "i1"], seen);
     }
 
     /// <summary>
@@ -301,6 +412,41 @@ public sealed class GridViewTests
         _ = scene.App.Keyboard.Press(Key.Down, KeyModifiers.Alt);
 
         Assert.Equal(["[i5] i7", "[i5] i10", "[i5] i1", "[i5] i4", "[i38] end", "[i1 i2] i7"], asked);
+    }
+
+    /// <summary>
+    /// Alt and an arrow across count the items that cannot be chosen: the item moves by the places of the line, where the focus's move
+    /// would pass over such an item (design §13.1, "GridView", "動かす量", the author's proposal 1 in Issue #1095's comment 7906488679).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A multiple grid of the 100 items whose i9 cannot be chosen, OnMove records the request, i5 focused.
+    ///
+    /// Steps:
+    /// - Down; read the focus. Focus i5; Alt+Down; read the request.
+    ///
+    /// Expected:
+    /// - i8 (Down passes over i9: i8 and i10 are as near, i8 read first); [i5] before i10 (index 9, the line's place, i9 counted).
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task AltArrowsAcross_CountTheItemsThatCannotBeChosen()
+    {
+        var asked = new List<string>();
+        var options = new ListBoxOptions<string, string>
+        {
+            IsEnabled = s => s != "i9",
+            OnMove = (keys, target) => asked.Add("[" + string.Join(' ', keys) + "] " + (target.AtEnd ? "end" : target.Before)),
+        };
+        await using Scene scene = await Scene.StartAsync(SelectionMode.Multiple, options, focus: "i5");
+
+        string[] down = scene.Focused(Key.Down);
+        scene.FocusItem("i5");
+        _ = scene.App.Keyboard.Press(Key.Down, KeyModifiers.Alt);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal(["i8"], down);
+        Assert.Equal(["[i5] i10"], asked);
     }
 
     /// <summary>
@@ -414,6 +560,81 @@ public sealed class GridViewTests
     }
 
     /// <summary>
+    /// The second half of a tile puts the place after it; past the last tile of a line the place is the line's end; and a drag back
+    /// moves the tiles between on, the one at a line's end to the next line's start (the author's proposal 2, Issue #1095's comment
+    /// 7906488679).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A multiple grid of 10 items (lines i0 to i3, i4 to i7, and i8 and i9) with OnMove that records the request and a preview of
+    ///   its own.
+    ///
+    /// Steps:
+    /// - Drag i1 (75, 30) to (190, 50), the second half of i7; read the shifts of i1 and i7; release. Drag i1 to (150, 70), past i9,
+    ///   the last line's last tile; read the shifts of i1 and i8; release. Drag i6 (125, 50) to (60, 30), the first half of i1; read
+    ///   the shifts of i6, i3, and i1; release. Read the requests.
+    ///
+    /// Expected:
+    /// - i1 to i7's tile (+100, +20), i7 to i6's (−50, 0); i1 to i9's tile (0, +40), i8 to i7's (+150, −20); i6 to i1's tile
+    ///   (−50, −20), i3 to i4's on the next line (−150, +20), i1 to i2's (+50, 0); [i1] before i8, [i1] at the end, [i6] before i1.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Drag_SecondHalf_PastTheLastTile_AndBack_ToTheNextLine()
+    {
+        var asked = new List<string>();
+        var options = new ListBoxOptions<string, string>
+        {
+            OnMove = (keys, target) => asked.Add("[" + string.Join(' ', keys) + "] " + (target.AtEnd ? "end" : target.Before)),
+            MovePreview = _ => Box().Width(10).Height(10),
+        };
+        await using Scene scene = await Scene.StartAsync(SelectionMode.Multiple, options, items: Items(10), focus: null);
+
+        Vector2[] after = scene.Drag((75, 30), (190, 50), "i1", "i7");
+        Vector2[] end = scene.Drag((75, 30), (150, 70), "i1", "i8");
+        Vector2[] back = scene.Drag((125, 50), (60, 30), "i6", "i3", "i1");
+
+        Assert.Equal([new Vector2(100, 20), new Vector2(-50, 0)], after);
+        Assert.Equal([new Vector2(0, 40), new Vector2(150, -20)], end);
+        Assert.Equal([new Vector2(-50, -20), new Vector2(-150, 20), new Vector2(50, 0)], back);
+        Assert.Equal(["[i1] i8", "[i1] end", "[i6] i1"], asked);
+    }
+
+    /// <summary>
+    /// Over an item that takes a line the place is decided by the halves across, as in a list box (the author's proposal 2, Issue
+    /// #1095's comment 7906488679).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A multiple grid of 10 items whose i4 takes a line (20 high, at y 40 to 60), with OnMove that records the request and a preview
+    ///   of its own.
+    ///
+    /// Steps:
+    /// - Drag i1 (75, 30) to (100, 45), the first half of i4 across; release. Drag i1 to (100, 55), the second half; release. Read the
+    ///   requests.
+    ///
+    /// Expected:
+    /// - [i1] before i4; [i1] before i5.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Drag_OverAnItemThatTakesALine_ByTheHalvesAcross()
+    {
+        var asked = new List<string>();
+        var options = new ListBoxOptions<string, string>
+        {
+            OnMove = (keys, target) => asked.Add("[" + string.Join(' ', keys) + "] " + (target.AtEnd ? "end" : target.Before)),
+            MovePreview = _ => Box().Width(10).Height(10),
+        };
+        await using Scene scene = await Scene.StartAsync(SelectionMode.Multiple, options, items: Items(10), focus: null, fullLine: i => i == 4);
+
+        _ = scene.Drag((75, 30), (100, 45));
+        _ = scene.Drag((75, 30), (100, 55));
+
+        Assert.Equal(["[i1] i4", "[i1] i5"], asked);
+    }
+
+    /// <summary>
     /// The grid is a list box to assistive technology, its tiles list box items placed among the items, and in groups each group a
     /// group named by its header, the places counted in it (design §13.1, "GridView", G1 and G8).
     /// </summary>
@@ -453,24 +674,26 @@ public sealed class GridViewTests
     }
 
     /// <summary>
-    /// The arrows along and across the lines, alone and with Control, Shift, and both, allocate nothing in steady state inside the
-    /// tiles made, in a grid and in a grid in groups whose moves cross headers and the groups' short lines (design §13.1, "GridView",
-    /// "測ること": a frame that makes no row allocates 0 B; the pages, which make rows, are measured in the scene tilegrid --gridview).
+    /// The arrows along and across the lines, alone and with Control, Shift, and both, the pages, and Alt and the arrows across
+    /// allocate nothing in steady state inside the tiles made, in a grid and in a grid in groups whose moves cross headers and the
+    /// groups' short lines (design §13.1, "GridView", "測ること": a frame that makes no row allocates 0 B).
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - An extended grid of the 100 items, i0 focused; an extended grid of 100 items in groups of 6, i0 focused.
+    /// - An extended grid of the 100 items, i0 focused; an extended grid of 100 items in groups of 6, i0 focused; an extended grid of
+    ///   40 items, all of whose ten lines show and are made, with an OnMove that does nothing, i1 focused.
     ///
     /// Steps:
     /// - Warm up, then 1,000 steps each by turns: Down, Shift+Right, Ctrl+Left, Up, Ctrl+Down, Shift+Down, Ctrl+Up, Ctrl+Shift+Up,
-    ///   which end where they began; and in the groups Down, Down, Up, Up.
+    ///   which end where they began; in the groups Down, Down, Up, Up; in the grid of 40 PageDown (to i37), Alt+Down, PageUp (to i1),
+    ///   Alt+Up.
     ///
     /// Expected:
     /// - No allocation.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
-    public async Task SteadyState_ArrowsAndPages_AllocateNothing()
+    public async Task SteadyState_ArrowsPagesAndAltArrows_AllocateNothing()
     {
         await using (Scene scene = await Scene.StartAsync(SelectionMode.Extended))
         {
@@ -513,6 +736,32 @@ public sealed class GridViewTests
             }
 
             _ = PerformanceAssert.DoesNotAllocate(1_000, Step);
+        }
+
+        var still = new ListBoxOptions<string, string> { OnMove = static (_, _) => { } };
+        await using (Scene scene = await Scene.StartAsync(SelectionMode.Extended, still, items: Items(40), focus: "i1"))
+        {
+            void Step(int i)
+            {
+                (Key key, KeyModifiers modifiers) = (i & 3) switch
+                {
+                    0 => (Key.PageDown, KeyModifiers.None),
+                    1 => (Key.Down, KeyModifiers.Alt),
+                    2 => (Key.PageUp, KeyModifiers.None),
+                    _ => (Key.Up, KeyModifiers.Alt),
+                };
+                _ = scene.App.Keyboard.Press(key, modifiers);
+                _ = scene.App.PumpAndSettle();
+            }
+
+            for (int i = 0; i < 200; i++)
+            {
+                Step(i);
+            }
+
+            string focused = scene.FocusedText();
+            _ = PerformanceAssert.DoesNotAllocate(1_000, Step);
+            Assert.Equal("i1", focused);
         }
     }
 
@@ -567,8 +816,9 @@ public sealed class GridViewTests
     {
         private readonly Dictionary<string, Element> _rows = [];
         private readonly Dictionary<NodeHandle, string> _names = [];
+        private Func<int, bool>? _fullLine;
 
-        private Scene(Signal<IReadOnlyList<string>> items, SelectionModel<string> selection)
+        private Scene(IReadOnlySignal<IReadOnlyList<string>> items, SelectionModel<string> selection)
         {
             Items = items;
             Selection = selection;
@@ -576,7 +826,7 @@ public sealed class GridViewTests
 
         public HeadlessApp App { get; private set; } = null!;
 
-        public Signal<IReadOnlyList<string>> Items { get; }
+        public IReadOnlySignal<IReadOnlyList<string>> Items { get; }
 
         public SelectionModel<string> Selection { get; }
 
@@ -589,24 +839,47 @@ public sealed class GridViewTests
             string? focus = "i0",
             int groups = 0,
             bool horizontal = false,
-            float paddingRight = 0
+            float paddingRight = 0,
+            bool spliced = false,
+            Func<int, bool>? fullLine = null
         )
         {
-            var list = Signal.Create<IReadOnlyList<string>>(items ?? Items(100));
-            var scene = new Scene(list, new SelectionModel<string>(mode));
+            string[] all = items ?? Items(100);
+            var list = Signal.Create<IReadOnlyList<string>>(all);
+            ListSignal<string, string>? splices = spliced ? Signal.CreateList<string, string>(all, static s => s) : null;
+            var scene = new Scene(splices ?? (IReadOnlySignal<IReadOnlyList<string>>)list, new SelectionModel<string>(mode));
             if (horizontal)
             {
                 options = (options ?? new ListBoxOptions<string, string>()) with { Orientation = SemanticsOrientation.Horizontal };
             }
 
-            var tiles = new TileLayout { Columns = 4, TileExtent = 20 };
+            var tiles = new TileLayout
+            {
+                Columns = 4,
+                TileExtent = 20,
+                FullLine = fullLine,
+            };
+            scene._fullLine = fullLine;
             scene.App = await HeadlessApp.StartAsync(() =>
             {
                 Element before = Elements.Box().Width(50).Height(20).Focusable();
                 scene.Box = (
-                    groups > 0
-                        ? GridView(list, s => s, scene.Selection, scene.MakeTile, s => GroupOf(s, groups), scene.MakeHeader, tiles, options)
-                        : GridView(list, s => s, scene.Selection, scene.MakeTile, tiles, options)
+                    (splices, groups > 0) switch
+                    {
+                        ({ } s, true) => GridView(s, scene.Selection, scene.MakeTile, i => GroupOf(i, groups), scene.MakeHeader, tiles, options),
+                        ({ } s, false) => GridView(s, scene.Selection, scene.MakeTile, tiles, options),
+                        (null, true) => GridView(
+                            list,
+                            s => s,
+                            scene.Selection,
+                            scene.MakeTile,
+                            s => GroupOf(s, groups),
+                            scene.MakeHeader,
+                            tiles,
+                            options
+                        ),
+                        (null, false) => GridView(list, s => s, scene.Selection, scene.MakeTile, tiles, options),
+                    }
                 )
                     .Width(200)
                     .Height(200)
@@ -667,6 +940,20 @@ public sealed class GridViewTests
         // The translation the grid wrote on an item's tile.
         public Vector2 Shift(string item) => App.Tree.Nodes.GetRef(Row(item).Node).Visual?.Transform is { } m ? m.Translation : Vector2.Zero;
 
+        // A drag from a point to another, through a point between them: the shifts of the items read before the release.
+        public Vector2[] Drag((int X, int Y) from, (int X, int Y) to, params string[] items)
+        {
+            App.Pointer.Move(from.X, from.Y);
+            App.Pointer.Down(PointerButton.Left);
+            App.Pointer.Move((from.X + to.X) / 2, (from.Y + to.Y) / 2);
+            App.Pointer.Move(to.X, to.Y);
+            _ = App.PumpAndSettle();
+            Vector2[] shifts = [.. items.Select(Shift)];
+            App.Pointer.Up(PointerButton.Left);
+            _ = App.PumpAndSettle();
+            return shifts;
+        }
+
         public void ScrollTo(float offset)
         {
             App.Tree.ScrollStateOf(Box.Node)!.ScrollTo(new Vector2(0, offset));
@@ -690,6 +977,12 @@ public sealed class GridViewTests
         {
             string name = look.Item.Get();
             Element tile = Elements.Box();
+            if (_fullLine is { } full && full(int.Parse(name.AsSpan(1), CultureInfo.InvariantCulture)))
+            {
+                // An item that takes a line is measured along it.
+                _ = tile.Height(20);
+            }
+
             _rows[name] = tile;
             _names[tile.Node] = name;
             return tile;

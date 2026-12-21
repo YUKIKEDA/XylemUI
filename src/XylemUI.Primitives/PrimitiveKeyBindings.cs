@@ -628,21 +628,9 @@ public static class PrimitiveKeyBindings
             _ = keymap.Bind(prefix + "down", new ListActions.SelectNext { Extend = extend, Keep = keep }, Vertical);
             _ = keymap.Bind(prefix + "left", new ListActions.SelectPrevious { Extend = extend, Keep = keep }, Horizontal);
             _ = keymap.Bind(prefix + "right", new ListActions.SelectNext { Extend = extend, Keep = keep }, Horizontal);
-            _ = keymap.Bind(prefix + "home", new ListActions.SelectFirst { Extend = extend, Keep = keep }, ListBoxContext);
-            _ = keymap.Bind(prefix + "end", new ListActions.SelectLast { Extend = extend, Keep = keep }, ListBoxContext);
         }
 
-        // The pages alone and with Shift: Control and a page is the tabs' (design §13.1, the table of the keys).
-        _ = keymap.Bind("pageup", new ListActions.SelectPageUp(), ListBoxContext);
-        _ = keymap.Bind("pagedown", new ListActions.SelectPageDown(), ListBoxContext);
-        _ = keymap.Bind("shift-pageup", new ListActions.SelectPageUp { Extend = true }, ListBoxContext);
-        _ = keymap.Bind("shift-pagedown", new ListActions.SelectPageDown { Extend = true }, ListBoxContext);
-
-        _ = keymap.Bind("space", new ListActions.SelectFocused(), ListBoxContext);
-        _ = keymap.Bind("ctrl-space", new ListActions.SelectFocused { Keep = true }, ListBoxContext);
-        _ = keymap.Bind("shift-space", new ListActions.SelectFocused { Extend = true }, ListBoxContext);
-        _ = keymap.Bind("ctrl-a", new ListActions.SelectAll(), ListBoxContext);
-        _ = keymap.Bind("enter", new ListActions.Invoke(), ListBoxContext);
+        AddListKeys(keymap, ListBoxContext);
 
         // The requests to move rows (design §13.1, "Reordering"), along the list.
         _ = keymap.Bind("alt-up", new ListActions.MovePrevious(), Vertical);
@@ -664,9 +652,41 @@ public static class PrimitiveKeyBindings
         _ = keymap.Bind("right", new ColumnViewActions.Child(), Columns);
     }
 
+    // The keys a list box and a grid view share (design §13.1, the table of the keys, and "GridView", G6 and G7), in one place so that
+    // the grid has every key the list has: Home and End alone, with Control, Shift, and both; the pages alone and with Shift
+    // (Control and a page is the tabs'); Space, Control+A, and Enter.
+    private static void AddListKeys(Keymap keymap, string context)
+    {
+        foreach (
+            (string prefix, bool extend, bool keep) in new[]
+            {
+                (string.Empty, false, false),
+                ("ctrl-", false, true),
+                ("shift-", true, false),
+                ("ctrl-shift-", true, true),
+            }
+        )
+        {
+            _ = keymap.Bind(prefix + "home", new ListActions.SelectFirst { Extend = extend, Keep = keep }, context);
+            _ = keymap.Bind(prefix + "end", new ListActions.SelectLast { Extend = extend, Keep = keep }, context);
+        }
+
+        _ = keymap.Bind("pageup", new ListActions.SelectPageUp(), context);
+        _ = keymap.Bind("pagedown", new ListActions.SelectPageDown(), context);
+        _ = keymap.Bind("shift-pageup", new ListActions.SelectPageUp { Extend = true }, context);
+        _ = keymap.Bind("shift-pagedown", new ListActions.SelectPageDown { Extend = true }, context);
+
+        _ = keymap.Bind("space", new ListActions.SelectFocused(), context);
+        _ = keymap.Bind("ctrl-space", new ListActions.SelectFocused { Keep = true }, context);
+        _ = keymap.Bind("shift-space", new ListActions.SelectFocused { Extend = true }, context);
+        _ = keymap.Bind("ctrl-a", new ListActions.SelectAll(), context);
+        _ = keymap.Bind("enter", new ListActions.Invoke(), context);
+    }
+
     // The tiles of a grid view (design §13.1, "GridView", G2, G3, G5 to G7, and PR #1505's proposal 11): the arrows along a line
     // move to the item before and after, the arrows across the lines to the item in the line before and after, each alone, with
-    // Control, Shift, and both; the ends, the pages, Space, Control+A, and Enter as a list box's; Alt and the arrows ask to move rows.
+    // Control, Shift, and both; the ends, the pages, Space, Control+A, and Enter as a list box's (AddListKeys); Alt and the arrows ask
+    // to move rows.
     // In one context an arrow has one meaning, so the grid has a context of its own and not the list box's.
     private static void AddGridView(Keymap keymap)
     {
@@ -690,20 +710,9 @@ public static class PrimitiveKeyBindings
             _ = keymap.Bind(prefix + "down", new ListActions.SelectNext { Extend = extend, Keep = keep }, Horizontal);
             _ = keymap.Bind(prefix + "left", new ListActions.SelectAbove { Extend = extend, Keep = keep }, Horizontal);
             _ = keymap.Bind(prefix + "right", new ListActions.SelectBelow { Extend = extend, Keep = keep }, Horizontal);
-            _ = keymap.Bind(prefix + "home", new ListActions.SelectFirst { Extend = extend, Keep = keep }, GridViewContext);
-            _ = keymap.Bind(prefix + "end", new ListActions.SelectLast { Extend = extend, Keep = keep }, GridViewContext);
         }
 
-        _ = keymap.Bind("pageup", new ListActions.SelectPageUp(), GridViewContext);
-        _ = keymap.Bind("pagedown", new ListActions.SelectPageDown(), GridViewContext);
-        _ = keymap.Bind("shift-pageup", new ListActions.SelectPageUp { Extend = true }, GridViewContext);
-        _ = keymap.Bind("shift-pagedown", new ListActions.SelectPageDown { Extend = true }, GridViewContext);
-
-        _ = keymap.Bind("space", new ListActions.SelectFocused(), GridViewContext);
-        _ = keymap.Bind("ctrl-space", new ListActions.SelectFocused { Keep = true }, GridViewContext);
-        _ = keymap.Bind("shift-space", new ListActions.SelectFocused { Extend = true }, GridViewContext);
-        _ = keymap.Bind("ctrl-a", new ListActions.SelectAll(), GridViewContext);
-        _ = keymap.Bind("enter", new ListActions.Invoke(), GridViewContext);
+        AddListKeys(keymap, GridViewContext);
 
         _ = keymap.Bind("alt-left", new ListActions.MovePrevious(), Vertical);
         _ = keymap.Bind("alt-right", new ListActions.MoveNext(), Vertical);
