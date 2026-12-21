@@ -484,6 +484,14 @@ internal sealed class TileLines
     }
 
     /// <summary>
+    /// Returns where a place in a line starts across, in the coordinates of the box's border box, from the last layout: the places
+    /// are the same in every line, a last line with fewer tiles included.
+    /// </summary>
+    /// <param name="column">The place in the line, from 0.</param>
+    /// <returns>The position across.</returns>
+    internal float ColumnStart(int column) => _originCross + _firstColumn + (column * _columnStep);
+
+    /// <summary>
     /// Returns the rectangle an item's row takes, made or not, in the coordinates of the box's border box with its content not
     /// scrolled, the coordinates the rows are laid out in, from the last layout; an item that takes a line is as long along as it was
     /// measured or is estimated.

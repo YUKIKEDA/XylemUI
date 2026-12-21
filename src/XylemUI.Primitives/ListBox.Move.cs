@@ -115,17 +115,20 @@ public static partial class Primitive
             return true;
         }
 
-        // Alt and an arrow (design §13.1, "Reordering", the answer to question 31): the rows go one place toward the start, before the
-        // item before the first of them, or toward the end, past the item after the last of them. At an end, rows apart gather there.
-        // The focused row is brought into view when the app writes the moved items inside the call.
-        private void MoveOnePlace(Row row, bool forward)
+        // Alt and an arrow (design §13.1, "Reordering", the answer to question 31): the rows go a number of places toward the start,
+        // before the item that many places before the first of them, or toward the end, past the item that many places after the last
+        // of them: one along a list, and in a grid view, across its lines, as many as the focus moves, so that a row moved alone goes
+        // where the focus would go (design §13.1, "GridView", PR #1505's proposal 11 and the owner's answer in Issue #1095's comment
+        // 7906488679). At an end, rows apart gather there. The focused row is brought into view when the app writes the moved items
+        // inside the call.
+        private void MoveBy(Row row, int places)
         {
             (int first, int last) = Gather(row.Key);
             (_reveal, _hasReveal) = (row.Key, true);
 
             // The reveal waits for the items the app writes in the call; an app that writes none (it refused the move, or writes it
             // later) leaves no reveal that a later change of the items would run.
-            if (!Ask(first, last, forward ? last + 2 : first - 1) || ItemsUnchanged())
+            if (!Ask(first, last, places > 0 ? last + 1 + places : first + places) || ItemsUnchanged())
             {
                 _hasReveal = false;
             }
@@ -236,8 +239,35 @@ public static partial class Primitive
                 return 0;
             }
 
-            float main = MainOf(position + _list.Scroll.OffsetValue) - MainStart(host.Horizontal);
+            Vector2 point = position + _list.Scroll.OffsetValue;
+            float main = MainOf(point) - MainStart(host.Horizontal);
             int index = host.IndexAt(Math.Max(main, 0));
+            if (Lines is { } lines)
+            {
+                // A grid view: the tile under the point along its line, by the halves of the tiles across (the owner's answer in Issue
+                // #1095's comment 7906488679); past the line's last tile, after it. An item that takes the line goes by its halves along.
+                IndexRange line = lines.LineOf(index);
+                float cross = host.Horizontal ? point.Y : point.X;
+                for (int r = line.Start; r < line.End; r++)
+                {
+                    int column = lines.ColumnOf(r);
+                    if (column < 0)
+                    {
+                        break;
+                    }
+
+                    if (cross < lines.ColumnStart(column) + (lines.TileCross / 2))
+                    {
+                        return r;
+                    }
+
+                    if (r == line.End - 1)
+                    {
+                        return line.End;
+                    }
+                }
+            }
+
             return main >= host.PositionOf(index) + (host.LengthOf(index) / 2) ? index + 1 : index;
         }
 
@@ -264,10 +294,12 @@ public static partial class Primitive
             }
         }
 
-        // The shift of one made row for the drag's place; a row made while the drag goes on takes it too (MakeRow).
+        // The shift of one made row for the drag's place; a row made while the drag goes on takes it too (MakeRow). In a grid view a row
+        // moves to the tile one place before or after its own, and the dragged row to the tile of the place.
         private void PlaceRow(Row row)
         {
             float shift = 0;
+            Vector2 tile = Vector2.Zero;
             if (
                 _dragging
                 && _gap >= 0
@@ -277,7 +309,23 @@ public static partial class Primitive
             )
             {
                 float length = host.LengthOf(dragged);
-                if (index == dragged)
+                if (host.Tiles is { } lines && _tiles is not null)
+                {
+                    int to =
+                        index == dragged
+                            ? (
+                                _gap < dragged ? _gap
+                                : _gap > dragged + 1 ? _gap - 1
+                                : dragged
+                            )
+                        : _gap <= index && index < dragged ? index + 1
+                        : dragged < index && index < _gap ? index - 1
+                        : index;
+                    Rect from = lines.RectOf(index, host.Horizontal);
+                    Rect at = lines.RectOf(to, host.Horizontal);
+                    tile = new Vector2(at.X - from.X, at.Y - from.Y);
+                }
+                else if (index == dragged)
                 {
                     shift =
                         _gap < dragged ? host.PositionOf(_gap) - host.PositionOf(dragged)
@@ -294,16 +342,18 @@ public static partial class Primitive
                 }
             }
 
-            if (shift == 0 && !row.Shifted)
+            if (_tiles is null)
+            {
+                tile = _settings.Orientation == SemanticsOrientation.Horizontal ? new Vector2(shift, 0) : new Vector2(0, shift);
+            }
+
+            if (tile == Vector2.Zero && !row.Shifted)
             {
                 return;
             }
 
-            row.Shifted = shift != 0;
-            Matrix3x2? move =
-                shift == 0 ? null
-                : _settings.Orientation == SemanticsOrientation.Horizontal ? Matrix3x2.CreateTranslation(shift, 0)
-                : Matrix3x2.CreateTranslation(0, shift);
+            row.Shifted = tile != Vector2.Zero;
+            Matrix3x2? move = tile == Vector2.Zero ? null : Matrix3x2.CreateTranslation(tile);
             if (_tree.Nodes.IsAlive(row.Node))
             {
                 _tree.SetTransform(row.Node, move);

@@ -1,14 +1,14 @@
 {
-  "dialogLabel": "Dialogue",
-  "@dialogLabel": {"x-xylem-flutter": "material"},
-  "viewLicensesButtonLabel": "View licences",
-  "@viewLicensesButtonLabel": {"x-xylem-flutter": "material"},
-  "licensesPageTitle": "Licences",
-  "@licensesPageTitle": {"x-xylem-flutter": "material"},
-  "dateRangeStartLabel": "Start date",
-  "@dateRangeStartLabel": {"x-xylem-flutter": "material"},
   "dateRangeEndLabel": "End date",
   "@dateRangeEndLabel": {"x-xylem-flutter": "material"},
+  "dateRangeStartLabel": "Start date",
+  "@dateRangeStartLabel": {"x-xylem-flutter": "material"},
+  "dialogLabel": "Dialogue",
+  "@dialogLabel": {"x-xylem-flutter": "material"},
+  "licensesPageTitle": "Licences",
+  "@licensesPageTitle": {"x-xylem-flutter": "material"},
   "remainingTextFieldCharacterCount": "{remainingCount, plural, =1 {1 character remaining} one {1 character remaining} other {{remainingCount} characters remaining}}",
-  "@remainingTextFieldCharacterCount": {"x-xylem-flutter": "material"}
+  "@remainingTextFieldCharacterCount": {"x-xylem-flutter": "material"},
+  "viewLicensesButtonLabel": "View licences",
+  "@viewLicensesButtonLabel": {"x-xylem-flutter": "material"}
 }
