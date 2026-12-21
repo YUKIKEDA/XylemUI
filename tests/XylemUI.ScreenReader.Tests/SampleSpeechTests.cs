@@ -1078,8 +1078,8 @@ public sealed class SampleSpeechTests
     /// - Tab four times, past Quantity, Ratio, and the empty Password, to the chips; Right, then Left.
     ///
     /// Expected:
-    /// - Tab into the chips reads the list "選んだ項目 Fruits" ("Selected items Fruits") and the chip "Apple", 1 of 2; Right reads
-    ///   "Banana", 2 of 2, and Left "Apple" again.
+    /// - Tab into the chips reads the list "選んだ項目 Fruits" ("Selected items Fruits") and the chip "Apple"; Right reads "Banana",
+    ///   and Left "Apple" again. The chips give no place in the list (design §13.1, "チップのキーと a11y"), so NVDA reads none.
     /// - No chip is read "選択なし" ("not selected"). NVDA says nothing for the selected state of a selectable list item and says
     ///   "not selected" for one that is not (NVDA's controlTypes/processAndLabelStates.py), so its silence is how a chip is read as
     ///   selected; the chips' selected state itself is TokenFieldTests.Roles_AndNames'.
@@ -1097,9 +1097,9 @@ public sealed class SampleSpeechTests
         SpeechLog log = NvdaRun.Run("TextInput", locale, keys.Text);
 
         log.AssertSaid(apple, "選んだ項目 Fruits リスト", "Selected items Fruits list");
-        log.AssertSaid(apple, "Apple 1の2", "Apple 1 of 2");
-        log.AssertSaid(banana, "Banana 2の2", "Banana 2 of 2");
-        log.AssertSaid(back, "Apple 1の2", "Apple 1 of 2");
+        log.AssertSaid(apple, "Apple");
+        log.AssertSaid(banana, "Banana");
+        log.AssertSaid(back, "Apple");
         string notSelected = log.InLocale("選択なし", "not selected");
         foreach (int step in new[] { apple, banana, back })
         {
