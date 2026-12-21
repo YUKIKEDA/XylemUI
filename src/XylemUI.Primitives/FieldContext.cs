@@ -48,6 +48,11 @@ public sealed class FieldContext
     internal List<IReadOnlySignal<string?>>? Problems => _problems;
 
     /// <summary>
+    /// Gets or sets the field's label, or none: a token field names its row of chips with its text (design §13.1, "チップのキーと a11y").
+    /// </summary>
+    internal Element Label { get; set; }
+
+    /// <summary>
     /// Gets or sets what the field does when a field of one line inside it sends its text.
     /// </summary>
     internal Action? OnSubmitted { get; set; }

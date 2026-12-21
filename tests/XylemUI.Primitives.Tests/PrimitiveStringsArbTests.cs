@@ -138,6 +138,7 @@ public sealed class PrimitiveStringsArbTests
         "resizeColumnLabel",
         "fitColumnLabel",
         "openButtonLabel",
+        "selectedItemsLabel",
         "tableCellSeparator",
     ];
 
