@@ -1754,6 +1754,18 @@ Rejected（PR #1555 の提案と問い C〜F。提案 1・2・12 は [PR #1555 �
   - 揃えた段を並べるだけの一覧に限り、GridView では使えなくする（写真の一覧は選択とキーの移動を要る。提案 12）
   - 比を関数で返す形だけで測る（測る形の、作るたびに測り直す時間が測られない。提案 13）
 
+Rejected（実装の前の残り、Issue #1554。2026-12-22 にオーナーが推奨のとおりに決定、[Issue #1554 のコメント 7949209287](https://github.com/YUKIKEDA/XylemUI/issues/1554#issuecomment-7949209287)）:
+  - 並べ替えの置く位置を、見せている並びで読み、空けた場所の中にいる間は変えない（組み直しで空けた場所が別の段へ移ると、また動き得る）
+  - 見せている並びで読み、前の位置から動いた向きで直して、300 ms 待ってから並びを動かす（WinUI の GridView、`dxaml/xcp/components/livereorderhelper/lib/LiveReorderHelper.cpp` 80〜103 行目と `ListViewBase_Partial_Reorder.cpp` 50〜51 行目。同じ大きさのタイルの形で、組み直しのある段では 300 ms ごとに行き来が続き得る）
+  - `Lines` の無い一覧で `InvalidateAspectRatios()` を呼んでも何もしない（呼び間違いが黙って通る）
+
+Rejected（ドラッグの間に一覧が変わった時、Issue #1554 と #1568。2026-12-22 にオーナーが推奨のとおりに決定、[PR #1567 のコメント 7949797167](https://github.com/YUKIKEDA/XylemUI/pull/1567#issuecomment-7949797167)）:
+  - マウスを動かすまで待つ（今の一覧の動き。離すと、見えていた場所と違う所に入ることがある）
+  - ドラッグを取り消す（Flutter の `reorderable_list.dart` 796〜799 行目の形。アプリの更新のたびに操作が切れる）
+
+Rejected（作者の選択。オーナーには聞いていない）:
+  - 動かす前の並びをドラッグの始めに写して残す（今の一覧は layout の位置をそのまま読む。写しはスクロールで外へ出た段を作れず、写しの分だけ割り当てが増える）
+
 ---
 
 ## 文書とコードの表示、チャット（行 DV1・CT1）
@@ -2383,6 +2395,16 @@ Rejected:
   - 優先の値が同じ項目を、WinUI の形でまとめて隠す（microsoft-ui-xaml `3f2cbed9` の `dxaml/xcp/dxaml/lib/CommandBar_Partial.cpp` 2984〜3026 行目は、同じ値の項目を、収まった後も同じループで移し続ける。Learn の `AppBarButton.DynamicOverflowOrder` のページも「Elements with the same value move in and out of the overflow area at the same time.」と書く）（1 つずつ隠せば収まる幅でも、組の全部が隠れる。Fluent v9 `1f59fc2` の `packages/react-components/priority-overflow/src/overflowManager.ts` 93〜96 行目と Avalonia 12.1.4 の `src/Avalonia.Controls/CommandBar/CommandBar.cs` 719〜721 行目は、端から 1 つずつ隠す。採った形の欠点は、同じ値の組がいっしょに出入りすると書けないことである。B8 の残り 1 の問い 2。2026-12-21 にオーナーがセッションで推奨を選んだ。記録は https://github.com/YUKIKEDA/XylemUI/issues/1324#issuecomment-7905026486 ）
   - 区切り（`CommandBarSeparator`）にも優先の値を効かせる（WinUI の `AppBarSeparator` は値を持ち（Learn の例は `appBarSeparator1.DynamicOverflowOrder = 2`）、動かす項目の前後の区切りも一緒に移す（`CommandBar_Partial.cpp` 3007〜3017 行目））（区切りを出すかが、両隣の項目と自分の値の 2 つの規則で決まる。Avalonia の `TrimOrphanedSeparatorsFromVisibleCommands`（`CommandBar.cs` 884 行目から）と Fluent v9 の divider（`overflowManager.ts` 139〜158 行目）は、両隣の項目だけで決める。採った形では、`CommandBarSeparator` が受け継ぐ `OverflowPriority` が効かず、そのことを XML doc に書く。同じ問い 3）
   - 区切りに付けた `OverflowKeep` を効かせ、区切りを「隠さない」項目として扱う（行 B8 の実装の 3 つ目までの layout がそうしていた。`LayoutEngine.FlexOverflow.cs` の `DecideByPriority` は、区切りの印より先に「隠さない」の印を見ていた）（両隣の項目が隠れても区切りだけが残り、区切りが項目の幅を取る。問い 3 で決めた「両隣に見えている項目がある時だけ見せる」と食い違う。採った形の欠点は、区切りをいつも見せる書き方が無いことである。2026-12-21 にオーナーがセッションで推奨の「区切りでは効かせない」を選んだ。記録は https://github.com/YUKIKEDA/XylemUI/issues/1324#issuecomment-7906157425 ）
+
+Decision（動作の題名の細部。2026-12-22 にオーナーが 4 つとも推奨のとおりに決定。記録は https://github.com/YUKIKEDA/XylemUI/pull/1561#issuecomment-7948746984 ）:
+  同じアセンブリの辞書に無いメッセージと、差し込みの要るメッセージの誤りは、C# のコンパイラに任せる（CS0117 と CS0428）。XYLEM033〜035 はビルドの誤りにする。人の読める形の頭に空白を入れない。口は `ActionRegistry.Title<TAction>(Func<string>)` と `ActionRegistry.TitleOf(string)` にする（§13.1「コマンドパレット」の「題名」）。下の退けた理由は、記録に無いのでエージェントが書いた
+
+Rejected:
+  - 動作の表の生成器が雛形の ARB を自分で読み、同じアセンブリの誤りも属性の所に自前の番号で出す（メッセージの鍵からメンバーの名前を作る規則を、2 つの生成器が持つことになる）
+  - XYLEM033〜035 を警告にする（題名が黙って人の読める形に落ちたアプリを出荷できる）
+  - 同じ単純名の辞書が 2 つ以上あって決まらない時（XYLEM036）と、書いた名前の辞書が見つからない時（XYLEM034）を、警告にする（警告は見落としやすく、題名が人の読める形に落ちる。同じ日にオーナーがどちらもエラーに決定。記録は https://github.com/YUKIKEDA/XylemUI/pull/1561#issuecomment-7951478859 ）
+  - 大文字で始まる名前の頭に空白を 1 つ入れる（題名の頭がほかの項目とそろわない）
+  - `ActionRegistry.Register` に題名の引数を足す（題名の無い動作も通る登録の口が、題名を受ける形になる）
 
 Known inconsistency（PR #1327 のレビューの B4、2026-12-13）:
   CommandBar の帯の左右（問い 3）は端で回り、行 B5 の BreadcrumbBar の左右と NavigationView の左の形の上下は端で回らない（上の「Known inconsistency（PR #1262 のレビュー）」）。CommandBar は役 Toolbar で、同じ役の行 B1 の SegmentedButton と Fluent v9 の Toolbar に合わせた。問い 3 を聞いた時、推奨は行 B5 の前例を引いていなかった。b（WinUI に合わせて止める）を採れば行 B5 と同じになるが、同じ役 Toolbar の SegmentedButton と食い違う。CommandBarFlyout の左右は WinUI と同じく端で止め、上下は回す（提案。WinUI の `CommandBarFlyout/CommandBarFlyoutCommandBar.cpp` 1215〜1219 行目）。
@@ -3257,6 +3279,31 @@ Rejected:
   - 親のトラックの世代を鍵にして subgrid の結果をキャッシュに持つ（subgrid ごとに鍵が増える。実装の PR で 1 か所の変更を測り、差が大きければ問い直す。問い 9）
   - subgrid の fixture を別のファイルに分け、今の 60 件を Chrome 157 のまま残す（Chrome の版が 2 つになる。問い 10）
   - main との比較だけを測る（subgrid の速さと Avalonia との差が分からない。問い 11）
+
+---
+
+## 揃えの公開の口（行 P02h）
+
+Decision（行 P02h の Grill、Issue #1563。2026-12-22 にオーナーが問い 1〜10 をすべて推奨のとおりに決定。問い 1〜8 は Issue の本文、問い 9・10 は [Issue #1563 のコメント 7949019506](https://github.com/YUKIKEDA/XylemUI/issues/1563#issuecomment-7949019506)。null と `Safe` は [PR #1565 のコメント 7949382265](https://github.com/YUKIKEDA/XylemUI/pull/1565#issuecomment-7949382265)、既定の値の名前は [PR #1565 のコメント 7949471435](https://github.com/YUKIKEDA/XylemUI/pull/1565#issuecomment-7949471435)）:
+  `.AlignSelf`・`.JustifySelf`・`.JustifyItems`・`.AlignContent` を CSS の名前の拡張メソッドで足し、値は今の公開の `AlignItems` と `JustifyContent` を使い回す。子の揃えは null で親に従う。6 つのメソッドが 2 つ目の引数 `OverflowAlignment`（`Default`・`Safe`）を受け、`Safe` は位置の値にだけ付けられる。容器の欄は受けない容器で投げ、子の欄はどこでも受ける。`Start`・`End` は書字の向きの端である。形は設計書 §2.13「子の揃え、段の揃え、はみ出した時」。
+
+Reason:
+  P02h1 の 2 つのメソッドと同じ形で、GPUI の `self_*`・`content_*` と、Taffy の欄と型の組み分けにそろう。`safe` の付け方と組み合わせの決まりは CSS Box Alignment の文法と同じで、XML テストの基準の Chrome と比べられる。
+
+Rejected:
+  - 子の側の `.HorizontalAlignment()`・`.VerticalAlignment()`（WinUI と Avalonia の形。Flex の主軸がどちらかで CSS の欄との対応が変わる。問い 1）
+  - `Row` などの引数で受ける（Flutter の形。並び方をメソッドチェーンで付ける今の形に合わない。問い 1）
+  - 口ごとに enum を作る（型が 4 つ増え、Taffy・GPUI の使い回しと違う。問い 2）
+  - 子の揃えを外す別のメソッド、または外せないこと（Signal から書く Effect で親に戻せない。問い 3）
+  - `safe` を enum の値として足す（値が倍近くになり、`Normal` などとの意味の無い組が生まれる）、または今回も出さない（中央に寄せた中身の始めが切れたままになる。問い 4）
+  - どれも何もしない（P02h1 の決定を変え、`Box` に書いた容器の揃えが黙って効かない）、またはどれも投げる（子を付ける順や親が変わる時で例外になったりならなかったりする。問い 5）
+  - `Start`・`End` をいつも左と右にする（行 P03b の後、アプリが自分で左右を入れ替えることになる。問い 6）
+  - `Left`・`Right` の値を出す（要る場面がまだ無い。問い 7）
+  - `place-items` などの縦横をまとめる口（GPUI も持たない。問い 8）
+  - `OverflowAlignment` に本当の `Unsafe` も足し、Taffy と同じく `Default`・`Unsafe`・`Safe` の 3 つにする（問い 9 と、名前を決め直した [PR #1565 のコメント 7949471435](https://github.com/YUKIKEDA/XylemUI/pull/1565#issuecomment-7949471435)。内部の欄を広げ、絶対配置の道に分岐を足すことになり、アプリには何も書かない時との違いが分かりにくい）
+  - 既定の値の名前を `Unsafe` のままにし、絶対配置の子の動きを文書で断る（名前を決め直した [PR #1565 のコメント 7949471435](https://github.com/YUKIKEDA/XylemUI/pull/1565#issuecomment-7949471435)。絶対配置の子は、両側の inset を持つ軸で含むブロックの中に寄るので、CSS の `unsafe` を知るアプリには名前と動きが違って見える）
+  - `Safe` を組み合わせられない値と一緒に受けて捨てる、またははみ出した時に始めに寄せる（書き間違いが黙って通る、または CSS にも Chrome にも無い動きになる。問い 10）
+  - null と `Safe` の組を受けて `Safe` を無視する（2026-12-22 にオーナーが例外に決定、[PR #1565 のコメント 7949382265](https://github.com/YUKIKEDA/XylemUI/pull/1565#issuecomment-7949382265)。親に従う時の `Safe` に意味は無く、書き間違いが黙って通る）
 
 ---
 
