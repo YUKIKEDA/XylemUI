@@ -32,6 +32,8 @@ public sealed class ActionTableGenerator : IIncrementalGenerator
     private const string WrapName = "Wrap";
     private const string PlatformHostAttributeName = "XylemUI.PlatformHostAttribute";
     private const string RegisterName = "Register";
+    private const string MessagesAttributeName = "XylemUI.MessagesAttribute";
+    private const string SignalInterfaceName = "XylemUI.IReadOnlySignal<T>";
 
     private static readonly DiagnosticDescriptor NotAnAction = new(
         "XYLEM001",
@@ -132,6 +134,33 @@ public sealed class ActionTableGenerator : IIncrementalGenerator
         isEnabledByDefault: true
     );
 
+    private static readonly DiagnosticDescriptor HalfTitle = new(
+        "XYLEM033",
+        "The action's title is named by half",
+        "'{0}' carries [Action] with only one of TitleMessages and Title; the title is the message of the dictionary that the two name together, so the action is titled by its name",
+        "XylemUI",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    private static readonly DiagnosticDescriptor NotMessages = new(
+        "XYLEM034",
+        "The action's title is not in a message dictionary",
+        "'{0}' carries [Action] with TitleMessages '{1}', which is no message dictionary: a class that [assembly: Messages] declares, with 'public static XylemUI.IReadOnlySignal<{1}> Use()'",
+        "XylemUI",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    private static readonly DiagnosticDescriptor NotTitleMessage = new(
+        "XYLEM035",
+        "The action's title is not a message without parameters",
+        "'{0}' carries [Action] with Title '{2}', which is no message of '{1}' without parameters; a title is read with nothing to put in it",
+        "XylemUI",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
     /// <inheritdoc/>
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
@@ -141,7 +170,13 @@ public sealed class ActionTableGenerator : IIncrementalGenerator
             static (attribute, _) => Read(attribute)
         );
 
-        IncrementalValueProvider<AssemblyInfo> assembly = context.CompilationProvider.Select(static (compilation, _) => ReadAssembly(compilation));
+        IncrementalValueProvider<string?> rootNamespace = context.AnalyzerConfigOptionsProvider.Select(
+            static (options, _) =>
+                options.GlobalOptions.TryGetValue("build_property.RootNamespace", out string? space) && space.Length > 0 ? space : null
+        );
+        IncrementalValueProvider<AssemblyInfo> assembly = context
+            .CompilationProvider.Combine(rootNamespace)
+            .Select(static (pair, _) => ReadAssembly(pair.Left, pair.Right));
 
         context.RegisterSourceOutput(actions.Collect().Combine(assembly), static (output, pair) => Write(output, pair.Left, pair.Right));
     }
@@ -251,9 +286,79 @@ public sealed class ActionTableGenerator : IIncrementalGenerator
             new EquatableArray<ArgumentInfo>(arguments.ToImmutable()),
             new EquatableArray<string>(unsupported.ToImmutable()),
             new EquatableArray<ComparedInfo>(compared.ToImmutable()),
+            ReadTitle(attribute),
             location is null ? null : LocationInfo.From(location)
         );
     }
+
+    // The message the attribute names as the action's title (design §13.1, "The command palette", "The title"). A dictionary that
+    // XylemUI.Generators writes for this assembly is not in the compilation the generator reads, so its typeof is an error type that
+    // has the written name; the class is then found among the assembly's [assembly: Messages] when the table is written, and the
+    // compiler checks the message against the class it generated: nameof in the attribute fails for a message that is missing, and
+    // the table's read of the message fails for one with parameters. A class of another assembly is checked here.
+    private static TitleInfo? ReadTitle(AttributeData attribute)
+    {
+        ITypeSymbol? messages = null;
+        string? title = null;
+        foreach (KeyValuePair<string, TypedConstant> argument in attribute.NamedArguments)
+        {
+            if (argument.Key == "TitleMessages")
+            {
+                messages = argument.Value.Value as ITypeSymbol;
+            }
+            else if (argument.Key == "Title")
+            {
+                title = argument.Value.Value as string;
+            }
+        }
+
+        if (messages is null && title is null)
+        {
+            return null;
+        }
+
+        if (messages is null || string.IsNullOrEmpty(title))
+        {
+            return new TitleInfo(TitleKind.Half, string.Empty, messages?.ToDisplayString() ?? string.Empty, title ?? string.Empty);
+        }
+
+        if (messages.TypeKind == TypeKind.Error)
+        {
+            return new TitleInfo(TitleKind.Generated, messages.Name, messages.Name, title!);
+        }
+
+        string typeName = messages.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+        if (!IsDictionary(messages))
+        {
+            return new TitleInfo(TitleKind.NotMessages, typeName, messages.ToDisplayString(), title!);
+        }
+
+        bool isMessage = messages
+            .GetMembers(title!)
+            .OfType<IPropertySymbol>()
+            .Any(static p =>
+                !p.IsStatic
+                && !p.IsIndexer
+                && p.DeclaredAccessibility == Accessibility.Public
+                && p.Type.SpecialType == SpecialType.System_String
+                && p.GetMethod is { DeclaredAccessibility: Accessibility.Public }
+            );
+        return new TitleInfo(isMessage ? TitleKind.Resolved : TitleKind.NotTitleMessage, typeName, messages.ToDisplayString(), title!);
+    }
+
+    // Whether a class is a message dictionary: the generated class has a public static Use() that returns the signal of itself.
+    private static bool IsDictionary(ITypeSymbol type) =>
+        type is INamedTypeSymbol { TypeKind: TypeKind.Class }
+        && type.GetMembers("Use")
+            .OfType<IMethodSymbol>()
+            .Any(m =>
+                m.IsStatic
+                && m.DeclaredAccessibility == Accessibility.Public
+                && m.Parameters.Length == 0
+                && m.ReturnType is INamedTypeSymbol { IsGenericType: true } result
+                && result.ConstructedFrom.ToDisplayString() == SignalInterfaceName
+                && SymbolEqualityComparer.Default.Equals(result.TypeArguments[0], type)
+            );
 
     // The kind of a property's type an argument can be written in; null for the others.
     private static string? ArgumentKind(ITypeSymbol type) =>
@@ -270,7 +375,7 @@ public sealed class ActionTableGenerator : IIncrementalGenerator
                 _ => null,
             };
 
-    private static AssemblyInfo ReadAssembly(Compilation compilation)
+    private static AssemblyInfo ReadAssembly(Compilation compilation, string? rootNamespace)
     {
         bool isApp = IsApp(compilation);
         var tables = ImmutableArray.CreateBuilder<TableInfo>();
@@ -304,8 +409,31 @@ public sealed class ActionTableGenerator : IIncrementalGenerator
             new EquatableArray<TableInfo>(tables.ToImmutable()),
             new EquatableArray<DefaultsInfo>(isApp ? ReadDefaults(compilation) : ImmutableArray<DefaultsInfo>.Empty),
             new EquatableArray<WindowThemeInfo>(isApp ? ReadWindowThemes(compilation) : ImmutableArray<WindowThemeInfo>.Empty),
-            new EquatableArray<HostInfo>(isApp ? ReadHosts(compilation) : ImmutableArray<HostInfo>.Empty)
+            new EquatableArray<HostInfo>(isApp ? ReadHosts(compilation) : ImmutableArray<HostInfo>.Empty),
+            new EquatableArray<string>(ReadDictionaries(compilation, rootNamespace))
         );
+    }
+
+    // The full names of the message dictionaries this assembly declares (design §4.11, "メッセージの辞書"), named as the dictionaries'
+    // generator names them: the namespace before the written name's last dot, or else the project's root namespace.
+    private static ImmutableArray<string> ReadDictionaries(Compilation compilation, string? rootNamespace)
+    {
+        var names = ImmutableArray.CreateBuilder<string>();
+        foreach (AttributeData attribute in compilation.Assembly.GetAttributes())
+        {
+            if (
+                attribute.AttributeClass?.ToDisplayString() != MessagesAttributeName
+                || attribute.ConstructorArguments.Length != 1
+                || attribute.ConstructorArguments[0].Value is not string { Length: > 0 } written
+            )
+            {
+                continue;
+            }
+
+            names.Add(written.IndexOf('.') >= 0 || rootNamespace is null ? written : rootNamespace + "." + written);
+        }
+
+        return names.ToImmutable();
     }
 
     // The OS hosts the assemblies the app references name (design §6.0, "ホストの選び方"), in the order of the assemblies' names.
@@ -590,6 +718,27 @@ public sealed class ActionTableGenerator : IIncrementalGenerator
                 output.ReportDiagnostic(Diagnostic.Create(UnsupportedArgument, location, action.DisplayName, property));
             }
 
+            if (action.Title is { } title)
+            {
+                switch (title.Kind)
+                {
+                    case TitleKind.Half:
+                        output.ReportDiagnostic(Diagnostic.Create(HalfTitle, location, action.DisplayName));
+                        break;
+                    case TitleKind.NotMessages:
+                        output.ReportDiagnostic(Diagnostic.Create(NotMessages, location, action.DisplayName, title.DisplayName));
+                        break;
+                    case TitleKind.NotTitleMessage:
+                        output.ReportDiagnostic(Diagnostic.Create(NotTitleMessage, location, action.DisplayName, title.DisplayName, title.Message));
+                        break;
+                    case TitleKind.Generated when Dictionary(assembly, title.TypeName) is null:
+                        // No dictionary of this assembly has the name: the compiler reports the type the typeof names as not found.
+                        break;
+                    default:
+                        break;
+                }
+            }
+
             byName.Add(action.Name, action.DisplayName);
             valid.Add(action);
         }
@@ -684,6 +833,12 @@ public sealed class ActionTableGenerator : IIncrementalGenerator
                             ? "(), Set" + valid.IndexOf(action).ToString(System.Globalization.CultureInfo.InvariantCulture) + ");\n"
                             : "());\n"
                     );
+                if (TitleReader(action, assembly) is { } reader)
+                {
+                    _ = text.Append("            global::XylemUI.ActionRegistry.Title<").Append(action.TypeName).Append(">(static () => ");
+                    _ = text.Append(reader).Append(".Use().Get().").Append(action.Title!.Message).Append(");\n");
+                }
+
                 if (action.Compared.Count > 0)
                 {
                     _ = text.Append("            global::XylemUI.ActionRegistry.Compare<").Append(action.TypeName).Append(">(Same");
@@ -872,6 +1027,36 @@ public sealed class ActionTableGenerator : IIncrementalGenerator
         return text.ToString();
     }
 
+    // The class whose Use() the table reads an action's title from, or null when the title is not read.
+    private static string? TitleReader(ActionInfo action, AssemblyInfo assembly) =>
+        action.Title switch
+        {
+            { Kind: TitleKind.Resolved } title => title.TypeName,
+            { Kind: TitleKind.Generated } title => Dictionary(assembly, title.TypeName) is { } full ? "global::" + full : null,
+            _ => null,
+        };
+
+    // The full name of the dictionary of this assembly that has a simple name, when one alone has it.
+    private static string? Dictionary(AssemblyInfo assembly, string name)
+    {
+        string? found = null;
+        foreach (string full in assembly.Dictionaries)
+        {
+            int dot = full.LastIndexOf('.');
+            if (string.Equals(dot < 0 ? full : full.Substring(dot + 1), name, StringComparison.Ordinal))
+            {
+                if (found is not null)
+                {
+                    return null;
+                }
+
+                found = full;
+            }
+        }
+
+        return found;
+    }
+
     private sealed record ActionInfo(
         string Name,
         string TypeName,
@@ -882,8 +1067,22 @@ public sealed class ActionTableGenerator : IIncrementalGenerator
         EquatableArray<ArgumentInfo> Arguments,
         EquatableArray<string> Unsupported,
         EquatableArray<ComparedInfo> Compared,
+        TitleInfo? Title,
         LocationInfo? Location
     );
+
+    // Kind: how the title was found. TypeName: the dictionary's class, fully qualified, or its written name for a dictionary this
+    // assembly generates. DisplayName: the class as a diagnostic names it. Message: the message's member.
+    private sealed record TitleInfo(TitleKind Kind, string TypeName, string DisplayName, string Message);
+
+    private enum TitleKind
+    {
+        Resolved,
+        Generated,
+        Half,
+        NotMessages,
+        NotTitleMessage,
+    }
 
     private sealed record ComparedInfo(string Name, string TypeName);
 
@@ -903,6 +1102,7 @@ public sealed class ActionTableGenerator : IIncrementalGenerator
         EquatableArray<TableInfo> Tables,
         EquatableArray<DefaultsInfo> Defaults,
         EquatableArray<WindowThemeInfo> WindowThemes,
-        EquatableArray<HostInfo> Hosts
+        EquatableArray<HostInfo> Hosts,
+        EquatableArray<string> Dictionaries
     );
 }
