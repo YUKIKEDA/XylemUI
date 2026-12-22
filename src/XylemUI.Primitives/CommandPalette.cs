@@ -104,7 +104,8 @@ public static partial class Primitive
     }
 
     // One opening of a command palette: the actions listed, made once, and the field and the rows. A keystroke scores the actions,
-    // sorts their indices, and writes the rows' signals, and allocates nothing.
+    // sorts their indices, and writes the rows' signals, and allocates nothing; a new locale reads the titles again and keeps the text
+    // typed.
     private sealed class OpenPalette(
         CommandPaletteState owner,
         UiTree tree,
@@ -132,12 +133,15 @@ public static partial class Primitive
         // The actions in the order of their titles; the texts they are searched by; their scores; and the indices of those that match,
         // in the order shown.
         private Candidate[] _candidates = [];
-        private PaletteSearch _search = null!;
+        private PaletteSearch _search = new([]);
         private double[] _scores = [];
         private int[] _shown = [];
         private Comparison<int> _order = null!;
 
         private int _longestTitle;
+
+        // The list was filled once: from then on, new titles fill it again.
+        private bool _built;
 
         private CandidateRows _rows = null!;
         private Element _list;
@@ -163,7 +167,8 @@ public static partial class Primitive
             _empty = Elements.Text(() => _noMatch.Get() ? strings.Get().NoResultsFound : string.Empty);
             tree.SetPartAccessibility(_empty.Node, new AccessibilityInfo { Live = SemanticsLive.Polite });
 
-            // The keys follow the keymap and the locale while the palette is open; the titles are those of the opening.
+            // The titles follow the locale, and the keys the keymap and the locale, while the palette is open.
+            _ = Effect.Create(ReadTitles);
             _ = Effect.Create(ReadKeys);
 
             // The text the field shows, the text being composed included, searches again.
@@ -172,6 +177,7 @@ public static partial class Primitive
                 _ = _editing.Value.Get();
                 Refilter();
             });
+            _built = true;
             _rows.Follow();
             Describe();
 
@@ -180,7 +186,7 @@ public static partial class Primitive
             return (options.Panel?.Invoke(column) ?? column).KeepsFocusOnPress();
         }
 
-        // The actions that the app does not hide and that a node on the route from where the focus was would handle, by title.
+        // The actions that the app does not hide and that a node on the route from where the focus was would handle.
         private void Collect()
         {
             var found = new List<Candidate>();
@@ -198,14 +204,41 @@ public static partial class Primitive
                 }
 
                 int used = recent.IndexOf(name);
-                found.Add(new Candidate(name, ActionRegistry.TitleOf(name), action, used < 0 ? int.MaxValue : used));
+                found.Add(new Candidate(name, action, used < 0 ? int.MaxValue : used));
             }
 
-            // Of two actions with one title, the one whose name comes first.
-            found.Sort(
-                static (a, b) => string.CompareOrdinal(a.Title, b.Title) is var order and not 0 ? order : string.CompareOrdinal(a.Name, b.Name)
-            );
             _candidates = [.. found];
+            _scores = new double[_candidates.Length];
+            _shown = new int[_candidates.Length];
+        }
+
+        // Reads the title of each action in the locale, and lists the actions again when one changed: the titles are read apart from a
+        // keystroke, which reads no message. The selection goes back to the first row.
+        private void ReadTitles()
+        {
+            bool changed = false;
+            foreach (Candidate candidate in _candidates)
+            {
+                changed |= candidate.TakeTitle(ActionRegistry.TitleOf(candidate.Name));
+            }
+
+            if (changed)
+            {
+                Index();
+                if (_built)
+                {
+                    Refilter();
+                }
+            }
+        }
+
+        // Puts the actions in the order of their titles, and makes the texts they are searched by.
+        private void Index()
+        {
+            // Of two actions with one title, the one whose name comes first.
+            Array.Sort(_candidates, static (a, b) =>
+                string.CompareOrdinal(a.Title, b.Title) is var order and not 0 ? order : string.CompareOrdinal(a.Name, b.Name)
+            );
 
             // Each action's title, then the English names of those whose title is another text (question 13-5).
             var texts = new List<string>(_candidates.Length);
@@ -218,6 +251,7 @@ public static partial class Primitive
             foreach (Candidate candidate in _candidates)
             {
                 string english = ActionNames.Humanize(candidate.Name);
+                candidate.English = 0;
                 if (english != candidate.Title)
                 {
                     candidate.English = texts.Count;
@@ -226,8 +260,6 @@ public static partial class Primitive
             }
 
             _search = new PaletteSearch(texts);
-            _scores = new double[_candidates.Length];
-            _shown = new int[_candidates.Length];
         }
 
         // Reads the keys of each action where the focus was, and what its row is to assistive technology: made here for both states
@@ -410,14 +442,15 @@ public static partial class Primitive
 
     // An action the palette lists: its place among the used ones (int.MaxValue for none), the text of its English name when its title
     // is another (0, the first title, for none), its keys, and what its row is to assistive technology.
-    private sealed class Candidate(string name, string title, IAction action, int used)
+    private sealed class Candidate(string name, IAction action, int used)
     {
+        private string? _keysText;
         private AccessibilityInfo _plain = Roles.ListBoxItem;
         private AccessibilityInfo _selected = Roles.SelectedListBoxItem;
 
         public string Name => name;
 
-        public string Title => title;
+        public string Title { get; private set; } = string.Empty;
 
         public IAction Action => action;
 
@@ -429,10 +462,24 @@ public static partial class Primitive
 
         public AccessibilityInfo Info(bool selected) => selected ? _selected : _plain;
 
+        // Takes the title, and returns whether it differs from the one before.
+        public bool TakeTitle(string title)
+        {
+            if (title == Title)
+            {
+                return false;
+            }
+
+            Title = title;
+            Describe(_keysText);
+            return true;
+        }
+
         public void Describe(string? keys)
         {
-            _plain = Roles.ListBoxItem with { Name = title, Description = keys };
-            _selected = Roles.SelectedListBoxItem with { Name = title, Description = keys };
+            _keysText = keys;
+            _plain = Roles.ListBoxItem with { Name = Title, Description = keys };
+            _selected = Roles.SelectedListBoxItem with { Name = Title, Description = keys };
         }
     }
 
@@ -471,10 +518,11 @@ public static partial class Primitive
         }
     }
 
-    // The matched positions of a row: one list, as long as the longest title, changed in place, so that a keystroke allocates nothing.
+    // The matched positions of a row: one list, as long as the longest title, changed in place, so that a keystroke allocates nothing; it
+    // grows only when a new locale has a longer title.
     private sealed class MatchedPositions(int capacity) : IReadOnlyList<int>
     {
-        private readonly int[] _items = new int[capacity];
+        private int[] _items = new int[capacity];
 
         public int Count { get; private set; }
 
@@ -487,6 +535,11 @@ public static partial class Primitive
             if (positions.SequenceEqual(_items.AsSpan(0, Count)))
             {
                 return false;
+            }
+
+            if (_items.Length < positions.Length)
+            {
+                _items = new int[positions.Length * 2];
             }
 
             positions.CopyTo(_items);

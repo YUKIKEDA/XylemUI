@@ -3,7 +3,6 @@ using XylemUI.Testing;
 using XylemUI.Testing.XUnit;
 using static XylemUI.Elements;
 using static XylemUI.Primitives.Primitive;
-using NodeHandle = XylemUI.Handle<XylemUI.UiNode>;
 
 namespace XylemUI.Desktop.Tests;
 
@@ -363,6 +362,47 @@ public sealed class CommandPaletteTests
     }
 
     /// <summary>
+    /// The titles follow the locale while the palette is open: the rows, their names, and the search read the new titles, and the text
+    /// typed stays.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An open palette in English over an action whose title is a message, "More" in English and "その他" in Japanese, besides
+    ///   the four; "more" typed.
+    ///
+    /// Steps:
+    /// - Read the rows; change the system's locale to Japanese; read the rows, the field's text, and its name. Replace the text with
+    ///   "その" and read the rows. Press Enter.
+    ///
+    /// Expected:
+    /// - "More" alone; after the change no title but "その他", which matches by its English name, with "more" still in the field and
+    ///   the hint in Japanese; "その" finds it by its new title; Enter dispatches it.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task LocaleChange_WhileOpen_ReadsTheTitlesAgain()
+    {
+        await using Palette palette = await Palette.StartAsync(translated: true);
+        palette.Open();
+        palette.Type("more");
+        string[] english = palette.Shown();
+        palette.App.SetSystemLocales(["ja"]);
+        _ = palette.App.PumpAndSettle();
+        string[] japanese = palette.Shown();
+        AccessibilityNodeInfo field = palette.App.AccessibilityOf(palette.Field());
+        palette.Clear();
+        palette.Type("その");
+        string[] typed = palette.Shown();
+        palette.Press(Key.Enter);
+
+        Assert.Equal(["More"], english);
+        Assert.Equal(["その他"], japanese);
+        Assert.Equal(("コマンドを入力", "more"), (field.Name, field.Value));
+        Assert.Equal(["その他"], typed);
+        Assert.Equal(["More closed focused"], palette.Log);
+    }
+
+    /// <summary>
     /// The surface's top edge is 80 pixels below the window's, centered across, and stays there as the list shrinks; in a low window
     /// the list shrinks so that the surface ends inside the window.
     /// </summary>
@@ -525,6 +565,12 @@ public sealed class CommandPaletteTests
         public const string Name = "palette_tests::Lonely";
     }
 
+    // An action whose title is a message of the primitives, which has a Japanese text.
+    private sealed class More : IAction
+    {
+        public const string Name = "palette_tests::More";
+    }
+
     // A window with a palette and a focused box that takes the actions and logs them.
     private sealed class Palette : IAsyncDisposable
     {
@@ -544,14 +590,16 @@ public sealed class CommandPaletteTests
 
         public List<string> Log { get; }
 
-        public static async Task<Palette> StartAsync(CommandPaletteOptions? options = null, int height = 500)
+        public static async Task<Palette> StartAsync(CommandPaletteOptions? options = null, int height = 500, bool translated = false)
         {
             ActionRegistry.Register(Copy.Name, static () => new Copy());
             ActionRegistry.Register(Paste.Name, static () => new Paste());
             ActionRegistry.Register(Undo.Name, static () => new Undo());
             ActionRegistry.Register(Save.Name, static () => new Save());
             ActionRegistry.Register(Lonely.Name, static () => new Lonely());
+            ActionRegistry.Register(More.Name, static () => new More());
             ActionRegistry.Title<Save>(static () => Save.Title);
+            ActionRegistry.Title<More>(static () => PrimitiveStrings.Use().Get().MoreButtonTooltip);
 
             var isOpen = Signal.Create(false);
             var log = new List<string>();
@@ -575,6 +623,11 @@ public sealed class CommandPaletteTests
                         .OnAction((in ActionEvent<Paste> _) => Took("Paste"))
                         .OnAction((in ActionEvent<Undo> _) => Took("Undo"))
                         .OnAction((in ActionEvent<Save> _) => Took("Save"));
+                    if (translated)
+                    {
+                        _ = target.OnAction((in ActionEvent<More> _) => Took("More"));
+                    }
+
                     return Column(target, CommandPalette(isOpen, options));
                 },
                 new HeadlessOptions
@@ -582,6 +635,8 @@ public sealed class CommandPaletteTests
                     Width = 400,
                     Height = height,
                     CaretBlink = false,
+                    SupportedLocales = [CldrLocales.En, CldrLocales.Ja],
+                    SystemLocales = ["en"],
                 }
             );
             _ = app.PumpAndSettle();
