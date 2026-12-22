@@ -679,14 +679,14 @@ Metal / wgpu のバックエンド（§5.2）は`IGpuSync`を実装する責務�
 
 2026-12-23 に、オーナーがさらに 4 つを推奨のとおりに決めた（[Issue #1583 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1583#issuecomment-7957604414)）。`useWarp` の時は戻さないこと、画像をデコードし直す間は読み込み中の見た目にすること、アニメーションを最初のフレームから再生し直すこと、戻れたことはアプリに知らせず Trace に書くことである。
 
-項の頭に「決定」と書く文は、この 8 つのどれかに当たる。そのほかは設計の PR の提案で、項の頭に「提案（オーナーの確認待ち）」と書く。決定の項の中でも、決定に無い細部は、その文に「（提案）」と書く。退けた形は `docs/design-decisions.md`「デバイスの喪失からの復帰（行 R1）」に書く。
+2026-12-23 に、オーナーが残りの提案もすべて推奨のとおりに決めた（[Issue #1583 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1583#issuecomment-7958598921)）。WARP の上で喪失が前の喪失から 10 秒以内に続いて 5 回を超えたら終えること、最初に窓を開く時の WARP への切り替えをレンダラ全体の作成の失敗まで広げること、復帰の時に Mica の窓を作れなければ透けない窓で続けること、そして残りの内部の作り（見つけ方、試しの間の 0.1 秒、同じレンダラの中身の入れ替え、窓の全体の描き直し、バッファごとの 256 MB の上限、メモリ不足の扱い、テストの口）を下の文のとおりとすることである。このため、この項の文はすべて決定である。項の頭の「決定」には、その記録のコメントを添える。退けた形は `docs/design-decisions.md`「デバイスの喪失からの復帰（行 R1）」に書く。
 
-**喪失とみなす結果（提案（オーナーの確認待ち））:**
+**喪失とみなす結果（決定、[コメント 7958598921](https://github.com/YUKIKEDA/XylemUI/issues/1583#issuecomment-7958598921)）:**
 
 - 今の 4 つに、`DXGI_ERROR_NOT_CURRENTLY_AVAILABLE` を足す。Avalonia 12.1.4 も、これを喪失と数える（`src/Windows/Avalonia.Win32/DirectX/DirectXEnums.cs` 226〜231 行目。Avalonia は `DRIVER_INTERNAL_ERROR` を数えない）。
 - 喪失を見つけたら、デバイスの `GetDeviceRemovedReason` を読む。この値を、下の「喪失が続く時」の数え方と、`GpuDeviceLostException.RemovedReason` と、Trace に使う。Microsoft の「Handle device removed scenarios in Direct3D 11」の頁は、`Present` と `ResizeBuffers` が返す `DEVICE_REMOVED` と `DEVICE_RESET` で喪失を見つけ、理由（`DEVICE_HUNG`・`DEVICE_REMOVED`・`DEVICE_RESET`・`DRIVER_INTERNAL_ERROR` など）は `GetDeviceRemovedReason` で読む、と書く。呼び出しの結果だけでは、ハングで止まった GPU のリセットを `DEVICE_HUNG` と数えられないためである。
 
-**見つけ方（提案（オーナーの確認待ち））:**
+**見つけ方（決定、[コメント 7958598921](https://github.com/YUKIKEDA/XylemUI/issues/1583#issuecomment-7958598921)）:**
 
 - 道は 2 つある。
   - 1 つ目は、デバイスを作った時に `ID3D11Device4::RegisterDeviceRemovedEvent` でイベントを結び、ループの `MsgWaitForMultipleObjectsEx` の待つ物に足す道である。窓が止まっていても、喪失したその時に UI スレッドが起きる。
@@ -697,7 +697,7 @@ Metal / wgpu のバックエンド（§5.2）は`IGpuSync`を実装する責務�
 - フレームの中の費用は増えない。ループが待つ物は、このイベントと、下の「ハードウェアへの戻り」のアダプターの変化のイベントで 2 つ増える。そのため、行 MW1 の「待つ物の上限と窓の数」（§6.0.1）で窓に使えるのは 63 から 61 になる。
 - 喪失を見つけたフレームは、そこで捨てる。Present せず、同じフレームの中でやり直さない。WinUI も、喪失の結果を `S_OK` に戻してフレームを捨て、すぐ次のフレームを頼む（同 8830〜8874 行目）。
 
-**失った後、作り直すまでのレンダラ（提案（オーナーの確認待ち））:**
+**失った後、作り直すまでのレンダラ（決定、[コメント 7958598921](https://github.com/YUKIKEDA/XylemUI/issues/1583#issuecomment-7958598921)）:**
 
 - 喪失を見つけたら、レンダラはその場で古い物をすべて放し（下の「作り直す形」の 1）、「失った」状態になる。作り直しが済むまで、レンダラはデバイスを持たない。
 - 「失った」状態のレンダラは、呼ばれた事柄を覚えるだけで、D3D11 も DXGI も呼ばない。
@@ -708,25 +708,25 @@ Metal / wgpu のバックエンド（§5.2）は`IGpuSync`を実装する責務�
   - `Dispose`: 放す物が残っていなければ、何もせずに終える。
 - `FrameLatencyWaitableObject` は 0 を返す。ホストは、放す前に `SetFrameClock(0)` を呼び、作り直した後に新しい物を渡す。
 
-**作り直しの時と回数（決定）:**
+**作り直しの時と回数（決定、[コメント 7955847832](https://github.com/YUKIKEDA/XylemUI/issues/1583#issuecomment-7955847832)。WARP の上の喪失は [コメント 7958598921](https://github.com/YUKIKEDA/XylemUI/issues/1583#issuecomment-7958598921)）:**
 
 1. 喪失を見つけたら、0.35 秒待ってから作り直す。
-2. 失敗したら、合わせて 5 回まで試す。間は 0.1 秒にする（提案。GPUI は 100 + 10i ms、`crates/gpui_windows/src/directx_devices.rs` 24〜36 行目）。
+2. 失敗したら、合わせて 5 回まで試す。間は 0.1 秒にする（GPUI は 100 + 10i ms、`crates/gpui_windows/src/directx_devices.rs` 24〜36 行目）。
 3. 5 回とも失敗したら、WARP のデバイスで作り直す。
 4. WARP でも作れなければ、`GpuDeviceLostException` を `ErrorReporting` に渡し、`XylemApp.Run` をその例外で終える。
 
-- 1 回の試しは、デバイスから窓の資源まで（下の「作り直す形」の 2）を全部作ることである。どこかで失敗したら、作りかけの物を放してから次の試しへ進む（提案）。
-- 待ちと間隔では、UI スレッドを寝かせない（提案）。`TimeProvider` のタイマーで UI スレッドに戻す。`ImagePlayback` と同じ形で（`src/XylemUI.Core/Elements/ImagePlayback.cs` 152・229 行目）、テストは偽の時計で進める。GPUI（zed v1.25.3）は、350 ms（`crates/gpui_windows/src/platform.rs` 1716〜1718 行目）と試しの間を `std::thread::sleep` で待つので、待つスレッドが止まる。
-- 待つ間も、入力と Effect は今どおり動く。フレームは、隠した窓と同じく頼みを覚えておき（`WindowFrames.RunFrame` の `_frameWanted`）、戻った後に回す（提案）。
+- 1 回の試しは、デバイスから窓の資源まで（下の「作り直す形」の 2）を全部作ることである。どこかで失敗したら、作りかけの物を放してから次の試しへ進む。
+- 待ちと間隔では、UI スレッドを寝かせない。`TimeProvider` のタイマーで UI スレッドに戻す。`ImagePlayback` と同じ形で（`src/XylemUI.Core/Elements/ImagePlayback.cs` 152・229 行目）、テストは偽の時計で進める。GPUI（zed v1.25.3）は、350 ms（`crates/gpui_windows/src/platform.rs` 1716〜1718 行目）と試しの間を `std::thread::sleep` で待つので、待つスレッドが止まる。
+- 待つ間も、入力と Effect は今どおり動く。フレームは、隠した窓と同じく頼みを覚えておき（`WindowFrames.RunFrame` の `_frameWanted`）、戻った後に回す。
 - 喪失が続く時（決定）:
   - 上の `GetDeviceRemovedReason` が `DRIVER_INTERNAL_ERROR` か `DEVICE_HUNG` の喪失だけを数える。前のそれから 10 秒を過ぎて起きた喪失は、1 から数え直す。
   - 数が 5 を超えたら、その後のプロセスの間は WARP だけにする。
-  - WinUI の `CanContinueOnInternalDriverError` と同じ数え方である（`dxaml/xcp/plat/win/desktop/windowsgraphicsdevicemanager.cpp` 349〜387 行目。数え直しは 360 行目、5 回は 371 行目）。WinUI が数えるのは、喪失を見つけた呼び出しの結果である（`xcpcore.cpp` 8852〜8860 行目）。XylemUI は、上の理由で `GetDeviceRemovedReason` の値で数える（提案）。
+  - WinUI の `CanContinueOnInternalDriverError` と同じ数え方である（`dxaml/xcp/plat/win/desktop/windowsgraphicsdevicemanager.cpp` 349〜387 行目。数え直しは 360 行目、5 回は 371 行目）。WinUI が数えるのは、喪失を見つけた呼び出しの結果である（`xcpcore.cpp` 8852〜8860 行目）。XylemUI は、上の理由で `GetDeviceRemovedReason` の値で数える。
 - WARP の上で失った時（決定の「WARP でも描けなければ」）:
   - WARP のデバイスも、上の 1〜2 と同じく 5 回まで作り直しを試す。作れなければ 4 で終える。
-  - WARP の上の喪失は、理由によらず数え、前の喪失から 10 秒以内に続いて 5 回を超えたら、4 で終える（提案）。WARP の上では、ドライバーの更新もハードウェアのリセットも起きないので、続く喪失は WARP で描けないことを表す。WinUI も、WARP だけにした後に同じ数え方で 5 回を超えると続けない（`windowsgraphicsdevicemanager.cpp` 371〜377 行目）。
+  - WARP の上の喪失は、理由によらず数え、前の喪失から 10 秒以内に続いて 5 回を超えたら、4 で終える。WARP の上では、ドライバーの更新もハードウェアのリセットも起きないので、続く喪失は WARP で描けないことを表す。WinUI も、WARP だけにした後に同じ数え方で 5 回を超えると続けない（`windowsgraphicsdevicemanager.cpp` 371〜377 行目）。
 
-**作る時の WARP への切り替え（行 R1 の問い「WARP への切り替えをレンダラ全体の作成の失敗まで広げるか」、提案（オーナーの確認待ち））:**
+**作る時の WARP への切り替え（行 R1 の問い「WARP への切り替えをレンダラ全体の作成の失敗まで広げるか」、決定、[コメント 7958598921](https://github.com/YUKIKEDA/XylemUI/issues/1583#issuecomment-7958598921)）:**
 
 - 広げる。最初の窓を開く時に、ハードウェアのデバイスは作れたが、レンダラのほかの物（スワップチェーン、シェーダ、状態）を作れなかった時も、作った物を放して WARP で作り直す。今は `D3D11CreateDevice` が失敗した時だけ WARP にする（`D3D11Renderer.Create`）。
 - 作り直しの試しの中の失敗も同じで、上の「作り直しの時と回数」の 5 回に数える。
@@ -735,17 +735,17 @@ Metal / wgpu のバックエンド（§5.2）は`IGpuSync`を実装する責務�
   - WinUI は、ハードウェアのアダプターが無い時と、上の数え方で 5 回を超えた時に WARP を使う（`D3D11DeviceInstance.cpp` 790 行目、`windowsgraphicsdevicemanager.cpp` 371〜382 行目）。
   - Flutter 3.47.8 は、ANGLE の D3D11、D3D 9_3、WARP の順に試す（`engine/src/flutter/shell/platform/windows/egl/manager.cc` 125〜154 行目）。
 
-**ハードウェアへの戻り（決定）:**
+**ハードウェアへの戻り（決定、[コメント 7955847832](https://github.com/YUKIKEDA/XylemUI/issues/1583#issuecomment-7955847832)。`useWarp` の時は [コメント 7957604414](https://github.com/YUKIKEDA/XylemUI/issues/1583#issuecomment-7957604414)）:**
 
 - WARP で描いている間に GPU がまた使えるようになったら、自動でハードウェアのデバイスに戻す。上の「喪失が続く時」で WARP だけにした時は戻さない。
-- アプリが `useWarp` で WARP を頼んだ時も戻さない（決定、[2026-12-23 の決定](https://github.com/YUKIKEDA/XylemUI/issues/1583#issuecomment-7957604414)）。アプリが選んだ WARP で、GPU が使えなかったから WARP にしたのではないためである。
-- 知り方（提案）:
+- アプリが `useWarp` で WARP を頼んだ時も戻さない（決定、[コメント 7957604414](https://github.com/YUKIKEDA/XylemUI/issues/1583#issuecomment-7957604414)）。アプリが選んだ WARP で、GPU が使えなかったから WARP にしたのではないためである。
+- 知り方:
   - `IDXGIFactory7::RegisterAdaptersChangedEvent` のイベントを、喪失のイベントと同じくループで待つ。
   - 鳴ったら、ハードウェアのデバイスを作れるかを試す。作れたら、喪失と同じ順で作り直す。前のデバイスは失われていないので、0.35 秒は待たない。
   - ドライバーの更新の間は Basic Render Driver に落ちることがあり、更新の後に同じ知らせで戻る。
 - WinUI も、`IDXGIFactory::IsCurrent` とアダプターの LUID を見て、使うアダプターが変わったデバイスを古いとし、作り直す（`dxaml/xcp/plat/win/desktop/D3D11DeviceInstance.cpp` 776〜829 行目の `CheckForStaleD3DDevice`）。
 
-**作り直す形（提案（オーナーの確認待ち））:**
+**作り直す形（決定、[コメント 7958598921](https://github.com/YUKIKEDA/XylemUI/issues/1583#issuecomment-7958598921)）:**
 
 - 同じ `D3D11Renderer` の中身を入れ替える。ホストはレンダラを捨てて作り直さない。
   - `WindowFrames` の `_target`、ホストの `wrapTarget` の包み、テストの `HeadlessTarget` は、レンダラを指したままでよい。
@@ -764,7 +764,7 @@ Metal / wgpu のバックエンド（§5.2）は`IGpuSync`を実装する責務�
 - Mica の窓で合成のスワップチェーンを作れなかった時は、今の作る時と同じく、不透明のスワップチェーンで作り直し、ホストがテーマの色で描く（§6.0.2「寿命」）。ホストは、作り直した後に `IsComposed` を読み直し、窓の `UsesMica` を合わせる。
 - 行 MW1 の後は、デバイスと共有の物を持つ `D3D11DeviceResources` を 1 度だけ作り直し、各窓のレンダラは、作り直した物を借り直してから 2 の自分の分を作る（§6.0.1「デバイス、アトラス、資源」）。
 
-**シェーダ（提案（オーナーの確認待ち））:**
+**シェーダ（決定、[コメント 7958598921](https://github.com/YUKIKEDA/XylemUI/issues/1583#issuecomment-7958598921)）:**
 
 - 初めにコンパイルしたバイトコードを `byte[]` で持ち、作り直しでは `CreateVertexShader`・`CreatePixelShader` だけを呼ぶ。行 C0 の前は実行時の `D3DCompile` に約 0.6 秒かかるので（§2.13「ウィンドウ」）、喪失のたびにそれを払わないためである。
 - `StatedShaders` の変種も、作り終えた物のバイトコードを持つ。作りかけの物は、新しいデバイスで初めから作る。
@@ -778,14 +778,14 @@ Metal / wgpu のバックエンド（§5.2）は`IGpuSync`を実装する責務�
 | スワップチェーンと待機オブジェクト、DirectComposition の物 | 窓の大きさ（失った間の `Resize` の分を含む）、Mica か | 上の「作り直す形」の 2 |
 | シェーダ | 持っているバイトコード | 上の「シェーダ」 |
 | サンプラー、ブレンドの状態、`_targetConstants`、インスタンスと行のバッファ | なし（中身は毎フレーム書く） | 作るだけ |
-| グリフのアトラスのテクスチャ配列 | `GlyphAtlas` の CPU のページ（`Pixels`） | 全部のページを丸ごと送る。ラスタライズし直さない（提案） |
+| グリフのアトラスのテクスチャ配列 | `GlyphAtlas` の CPU のページ（`Pixels`） | 全部のページを丸ごと送る。ラスタライズし直さない |
 | 層の pool（`LayerPool`） | なし（層は毎フレーム描く） | 空にする |
 | `GpuFrameTimer` のクエリ | なし | 測っている時だけ作る。喪失をまたぐフレームは数えない |
 | 画像のテクスチャ | `ImageSource`（ファイル、バイト列、リソース） | 下の「画像」 |
 | 木の絵のテクスチャ（`TextureCache.Reserve`） | なし | 下の「木の絵」 |
 | オフスクリーンのテクスチャ（ヘッドレス） | 大きさ | 作るだけ |
 
-**Core との契約（提案（オーナーの確認待ち））:**
+**Core との契約（決定、[コメント 7958598921](https://github.com/YUKIKEDA/XylemUI/issues/1583#issuecomment-7958598921)）:**
 
 - ホストは、作り直した後に internal の `WindowFrames.TargetRecreated` を呼ぶ。これは次の順で 3 つのことをする。
   1. 画像を、下の「画像」のとおり読み込み中に戻し、デコードし直させる。
@@ -795,37 +795,37 @@ Metal / wgpu のバックエンド（§5.2）は`IGpuSync`を実装する責務�
 - これで、表示リストが描く画像には、いつもテクスチャがある。`WriteImage` の invariant「A display list draws an image the renderer has no texture of」（`D3D11Renderer.cs` 2241〜2245 行目）は変えない。
 - `IRenderTarget` の形は変えない。
 
-**画像（決定）:**
+**画像（決定、[コメント 7955847832](https://github.com/YUKIKEDA/XylemUI/issues/1583#issuecomment-7955847832)。読み込み中の見た目とアニメーションは [コメント 7957604414](https://github.com/YUKIKEDA/XylemUI/issues/1583#issuecomment-7957604414)）:**
 
 - 画像は、元の `ImageSource` からデコードし直す（決定）。§5.0.4 の「CPU の画素はアップロードが済んだら捨てる」はそのままで、メモリは増えない。
-- 戻り方（決定、[2026-12-23 の決定](https://github.com/YUKIKEDA/XylemUI/issues/1583#issuecomment-7957604414)）:
+- 戻り方（決定、[コメント 7957604414](https://github.com/YUKIKEDA/XylemUI/issues/1583#issuecomment-7957604414)）:
   - `WindowImageCache` は、テクスチャを持っていたすべての項目（静止画、最初の `Rewrite` の前のアニメーション、再生中のアニメーション、繰り返しの終わったアニメーション）を、読み込み中（`ImageEntryState.Decoding`）に戻す。
   - 項目の `ImageHandle` は `TextureCache.Release` で放し、デコードが済んだら `Add` で新しいハンドルを取る。
   - 項目を出している `ImageBlock` は、初めの読み込みと同じく、アプリの `Loading` の中身を出す（`ImageBlock.Load` の `Decoding` の場合と同じ）。そのため、デコードが済むまでの絵は、読み込み中の見た目になる。中身が無ければ何も描かない。
   - 箱の縦横の比は、画像がくれた比（`_ratioSet`）を保つ。読み込み中の間に layout が動かないようにするためである。
   - デコードが済んだら、初めの読み込みと同じく `Completed` で画像を出す。失敗した時（ファイルが消えた、読めない）も、初めの読み込みの失敗と同じく `Error` の中身を出す（§5.0.4）。
-- アニメーション（決定、[2026-12-23 の決定](https://github.com/YUKIKEDA/XylemUI/issues/1583#issuecomment-7957604414)）:
+- アニメーション（決定、[コメント 7957604414](https://github.com/YUKIKEDA/XylemUI/issues/1583#issuecomment-7957604414)）:
   - 再生を `Close` で止め、項目を初めの読み込みと同じく最初のフレームからデコードし直す。止まったフレームからは続けない。
   - アップロードのバッファにもデコーダにも、ワーカーがまだ触っている時がある（§5.0.4「デコーダの持ち主と寿命」）。そこで、項目が持つバッファを新しいデバイスへ送り直すことはしない。ワーカーがデコードしている間に止めた時は、今の規則どおり、ワーカーが戻ってから放す。新しいデコードは新しいデコーダとバッファで行うので、ワーカーと UI スレッドが同じバッファに触ることは無い。
   - 繰り返しの終わったアニメーション（`DropPixels` の後の静止画）と、最初の `Rewrite` の前のアニメーションも、同じく最初のフレームからデコードし直す。繰り返しの終わった物は、デコードし直した後にもう一度再生する。
 - 喪失の時にデコード中だった項目は、そのまま待つ。届いた画素は CPU の物なので、新しいデバイスに送ればよい。
 - WinUI も、喪失の時にデコードの要求を消し、画像をデコードし直す（`xcpcore.cpp` 8877〜8922 行目の `RecoverFromDeviceLost`、8885 行目）。
 
-**木の絵（提案（オーナーの確認待ち））:**
+**木の絵（決定、[コメント 7958598921](https://github.com/YUKIKEDA/XylemUI/issues/1583#issuecomment-7958598921)）:**
 
 - `ISubtreePictures` に「絵を失った」の知らせを足す。TabOverview は、すべての絵を、開いた時と同じく「まだ描いていない」に戻す。
 - 「まだ描いていない」絵のカードは、開いた時と同じ仮の見た目を描き、画像の命令を書かない（`TextureCache.Reserve` の「No display list draws it before the first capture」）。そのため、上の invariant には当たらない。`Reserve` の枠とハンドルは保ち、`CaptureInto` が新しいデバイスでテクスチャを作ってから描く。
 - 開いた時と同じ予算で、何フレームかに分けて描き直す（§13.1「タブの一覧」）。
 - 絵には CPU 側の元が無いので、描き直すほかに道は無い。
 
-**描き直し（提案（オーナーの確認待ち））:**
+**描き直し（決定、[コメント 7958598921](https://github.com/YUKIKEDA/XylemUI/issues/1583#issuecomment-7958598921)）:**
 
 - 作り直したら、その場で各窓のフレームを 1 つ頼む。そのフレームは、変わったものが無くても、窓の根とすべてのポップアップの表示リストを作り直し、描いて Present する（§5.0「変わらないフレーム」の例外）。
 - 隠した窓と最小化した窓は、今どおり見えた時に描く。
 - `WM_SIZE` の同期の描画（§2.11.1）の中で喪失を見つけた時と、失った間に来た `WM_SIZE` では、描かない。大きさは上の「失った後、作り直すまでのレンダラ」のとおり覚える。
 - GPUI も、作り直した後は描画を止め（`skip_draws`）、次の描画でキャッシュを飛ばして全体を描き直す（`crates/gpui_windows/src/events.rs` 1296〜1312・1350〜1355 行目）。WinUI も、作り直した後のフレームで全体を描き直す（`dxaml/xcp/core/compositor/windowrendertarget.cpp` 127〜140 行目）。
 
-**アプリへの知らせ（決定、[2026-12-23 の決定](https://github.com/YUKIKEDA/XylemUI/issues/1583#issuecomment-7957604414)）:**
+**アプリへの知らせ（決定、[コメント 7957604414](https://github.com/YUKIKEDA/XylemUI/issues/1583#issuecomment-7957604414)）:**
 
 - 行 R1 では公開の口を足さない。今のアプリの絵は、どれも CPU の表示リストから描くので、知らせる相手が無い。
 - 喪失から戻れた時は、理由と時間を Trace に書くだけにする。`ErrorReporting` に渡すのは、最後まで戻れなかった時と、下の上限を超えた時だけである。
@@ -835,17 +835,17 @@ Metal / wgpu のバックエンド（§5.2）は`IGpuSync`を実装する責務�
   - WinUI のアプリへの知らせは、`RenderTargetBitmap` の中身を失った時の `CompositionTarget.SurfaceContentsLost` だけである（`dxaml/xcp/core/core/elements/RenderTargetBitmap.cpp` 301〜302 行目）。
   - Avalonia の `OpenGlControlBase` は、アプリの GL の中身に `OnOpenGlLost` を呼び、次に初期化し直す（`src/Avalonia.OpenGL/Controls/OpenGlControlBase.cs` 154〜159・173 行目）。
 
-**インスタンスのバッファの上限（決定と提案）:**
+**インスタンスのバッファの上限（決定、[コメント 7958598921](https://github.com/YUKIKEDA/XylemUI/issues/1583#issuecomment-7958598921)）:**
 
 - 上限を超えるフレームは描かず、Present もしない。窓には前の絵が残る。エラーとして `ErrorReporting` に知らせる（決定）。
-- 上限の掛け方（提案（オーナーの確認待ち））:
+- 上限の掛け方（決定）:
   - レンダラが伸ばす GPU のバッファ（インスタンス、状態の流れ、`RowBuffer` の 3 つ）に、それぞれ 256 MB の上限を置く。`QuadInstance` は 32 バイトなので、インスタンスなら約 840 万個になる。
   - GPUI も、上限 256 MB をバッファごとに掛ける（`crates/gpui_windows/src/directx_renderer.rs` 30・1130〜1147 行目。`update_buffer` はバッファごとの名前で知らせる）。
-- 知らせ方（提案（オーナーの確認待ち））: `ErrorReporting` に `InvalidOperationException` を渡す。収まるフレームが来るまでは、同じ知らせを繰り返さない。
-- 上限より小さくても伸ばせなかった時（`CreateBuffer` が `E_OUTOFMEMORY` を返した時。提案（オーナーの確認待ち））: 上限を超えた時と同じく、そのフレームは描かずに知らせる。次のフレームでまた伸ばしてみる。喪失の結果なら、上の喪失の扱いになる。
+- 知らせ方（決定）: `ErrorReporting` に `InvalidOperationException` を渡す。収まるフレームが来るまでは、同じ知らせを繰り返さない。
+- 上限より小さくても伸ばせなかった時（`CreateBuffer` が `E_OUTOFMEMORY` を返した時）: 上限を超えた時と同じく、そのフレームは描かずに知らせる。次のフレームでまた伸ばしてみる。喪失の結果なら、上の喪失の扱いになる。
 - §5.0「DisplayListの原則」の「行 R1 で入れる」はこの項である。
 
-**確かめ方（提案（オーナーの確認待ち））:**
+**確かめ方（決定、[コメント 7958598921](https://github.com/YUKIKEDA/XylemUI/issues/1583#issuecomment-7958598921)）:**
 
 - テストでの起こし方: D3D11 には、デバイスを失わせる API が無い（D3D12 には `ID3D12Device5::RemoveDevice` がある）。そこで、internal のテストの口を 2 つ置く。
   - 喪失の口: `HResults` を通る次の呼び出しに、決めた結果（`DEVICE_REMOVED` など）を返させ、`GetDeviceRemovedReason` の値（`DEVICE_HUNG` など）も決めさせ、喪失のイベントも鳴らす。レンダラは、本物の新しい WARP のデバイスで作り直す。
