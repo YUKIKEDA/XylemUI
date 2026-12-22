@@ -271,10 +271,10 @@ internal sealed partial class UiTree
     // long as before (docs/benchmarks/p02g.md).
     private readonly AccessibilityTables _a11y = new();
 
-    // The language of each locale that text of the default language was made under, and the last one asked for.
-    private Dictionary<IReadOnlySignal<Locale>, TextLanguage>? _localeLanguages;
+    // The language and the direction of each locale that text was made under, and the last one asked for.
+    private Dictionary<IReadOnlySignal<Locale>, LocaleText>? _localeLanguages;
     private IReadOnlySignal<Locale>? _lastLocale;
-    private TextLanguage _lastLanguage;
+    private LocaleText _lastLanguage;
 
     /// <summary>
     /// Gets or sets the scope the effects that shape the text of the default language again are made in: the window's root
@@ -289,30 +289,33 @@ internal sealed partial class UiTree
     /// where HarfBuzz is not built (the Core tests on Linux and macOS until rows P04 and P06).
     /// </summary>
     /// <param name="source">The locale the language came from; <see langword="null"/> where none is provided.</param>
+    /// <param name="rightToLeft">Whether the locale's text runs right to left (<see cref="Localization.DirectionOf"/>), which the
+    /// leaf's lines follow (design §4.12, "The direction of writing"); <see langword="false"/> where no locale is provided.</param>
     /// <returns>The language.</returns>
-    internal TextLanguage DefaultTextLanguage(out IReadOnlySignal<Locale>? source)
+    internal TextLanguage DefaultTextLanguage(out IReadOnlySignal<Locale>? source, out bool rightToLeft)
     {
         if (!Localization.Locale.TryUseInside(out source))
         {
             source = null;
+            rightToLeft = false;
             return TextLanguage.FromTag("und");
         }
 
         // A window's texts nearly all have the window's locale: the last one asked for is kept beside the table.
-        if (ReferenceEquals(source, _lastLocale))
+        if (!ReferenceEquals(source, _lastLocale))
         {
-            return _lastLanguage;
+            _localeLanguages ??= [];
+            if (!_localeLanguages.TryGetValue(source, out LocaleText known))
+            {
+                WatchLocale(source);
+                known = _localeLanguages[source];
+            }
+
+            (_lastLocale, _lastLanguage) = (source, known);
         }
 
-        _localeLanguages ??= [];
-        if (!_localeLanguages.TryGetValue(source, out TextLanguage language))
-        {
-            WatchLocale(source);
-            language = _localeLanguages[source];
-        }
-
-        (_lastLocale, _lastLanguage) = (source, language);
-        return language;
+        rightToLeft = _lastLanguage.RightToLeft;
+        return _lastLanguage.Language;
     }
 
     /// <summary>
@@ -1570,7 +1573,7 @@ internal sealed partial class UiTree
         TextStyle.Validate(in textStyle, nameof(textStyle));
         NodeHandle handle = CreateNode(style);
         ref UiNode created = ref Nodes.GetRef(handle);
-        created.Text = new TextLeaf(in textStyle);
+        created.Text = new TextLeaf(in textStyle) { OwnAlignment = (own & TextStyleFields.Alignment) != 0 };
         created.TextOwnFields = own;
         return handle;
     }
@@ -1591,8 +1594,8 @@ internal sealed partial class UiTree
     }
 
     /// <summary>
-    /// Replaces the text style of a text leaf, every field of it but the color as the leaf's own: the leaf takes nothing from its
-    /// ancestors after (design §3.2, "The text style a container gives"), and its line height stays the multiple given. The color
+    /// Replaces the text style of a text leaf, every field of it but the color as the leaf's own: the leaf takes no field of a
+    /// style from its ancestors after, and keeps the alignment of its lines (design §4.12), which a style does not hold (design §3.2, "The text style a container gives"), and its line height stays the multiple given. The color
     /// replaces the leaf's, as <see cref="SetTextColor"/> does, so the later of the two wins; a <see langword="null"/> color takes
     /// the ancestors' again. A style equal to the one there changes nothing; one whose font, size, language, or line height
     /// differs drops the leaf's caches and marks its layout, as a change of content (row L5); one whose color alone differs keeps
@@ -1607,6 +1610,8 @@ internal sealed partial class UiTree
     {
         TextStyle.Validate(in style, nameof(style));
         TextLeaf leaf = TextLeafOf(node);
+
+        // A style holds no alignment of the lines (design §4.12): the leaf keeps taking its ancestors', or keeps its own.
         Nodes.GetRef(node).TextOwnFields = TextStyleFields.All;
         if (_textStyles is { OwnLineHeights.Count: > 0 } tables)
         {
@@ -1669,7 +1674,7 @@ internal sealed partial class UiTree
             throw new ArgumentException("The language is the default value; use TextLanguage.FromTag.", nameof(language));
         }
 
-        leaf.DefaultLanguageOf = null;
+        leaf.OwnLanguage = true;
         if (leaf.SetStyle(leaf.Style with { Language = language }))
         {
             Invalidation.Invalidate(this, node, ChangeKind.Font);
@@ -1705,17 +1710,18 @@ internal sealed partial class UiTree
             });
             _ = Effect.Create(() =>
             {
-                var language = TextLanguage.FromTag(source.Get().ToLanguageTag());
-                bool known = _localeLanguages!.TryGetValue(source, out TextLanguage before);
-                _localeLanguages[source] = language;
+                Locale locale = source.Get();
+                var text = new LocaleText(TextLanguage.FromTag(locale.ToLanguageTag()), Localization.DirectionOf(locale) == Direction.Rtl);
+                bool known = _localeLanguages!.TryGetValue(source, out LocaleText before);
+                _localeLanguages[source] = text;
                 if (ReferenceEquals(source, _lastLocale))
                 {
-                    _lastLanguage = language;
+                    _lastLanguage = text;
                 }
 
-                if (known && before != language)
+                if (known && (before.Language != text.Language || before.RightToLeft != text.RightToLeft))
                 {
-                    ShapeDefaultTextAgain(source, language);
+                    ShapeDefaultTextAgain(source, text);
                 }
             });
         }
@@ -1726,20 +1732,32 @@ internal sealed partial class UiTree
         }
     }
 
-    private void ShapeDefaultTextAgain(IReadOnlySignal<Locale> source, TextLanguage language)
+    // Gives the leaves made under a locale its new language, unless they have their own, and its direction (design §4.12, "The
+    // direction of writing"), which a leaf of its own language follows too.
+    private void ShapeDefaultTextAgain(IReadOnlySignal<Locale> source, LocaleText text)
     {
         for (int index = 0; index < Nodes.SlotCount; index++)
         {
-            if (
-                Nodes.TryGetHandleAt(index, out NodeHandle node)
-                && Nodes.GetRef(node).Text is { } leaf
-                && ReferenceEquals(leaf.DefaultLanguageOf, source)
-                && leaf.SetStyle(leaf.Style with { Language = language })
-            )
+            if (!Nodes.TryGetHandleAt(index, out NodeHandle node) || Nodes.GetRef(node).Text is not { } leaf || !ReferenceEquals(leaf.Locale, source))
             {
-                Invalidation.Invalidate(this, node, ChangeKind.Font);
+                continue;
+            }
+
+            bool shaped = !leaf.OwnLanguage && leaf.SetStyle(leaf.Style with { Language = text.Language });
+            bool placed = leaf.SetPlacement(leaf.Alignment, text.RightToLeft);
+            if (shaped || placed)
+            {
+                Invalidation.Invalidate(this, node, shaped ? ChangeKind.Font : ChangeKind.Layout);
             }
         }
+    }
+
+    // The language of a locale's text and whether it runs right to left.
+    private readonly struct LocaleText(TextLanguage language, bool rightToLeft)
+    {
+        public TextLanguage Language { get; } = language;
+
+        public bool RightToLeft { get; } = rightToLeft;
     }
 
     private void MeasureTextAgainCore()

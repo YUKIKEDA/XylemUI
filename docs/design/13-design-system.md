@@ -3276,7 +3276,12 @@ public sealed record CommandBarFlyoutOptions
     public ShowMotion? Motion { get; init; }
 }
 
-public sealed record CommandPaletteRow(string Title, IAction Action, Computed<KeyBinding?> Keys, IReadOnlySignal<bool> IsSelected);
+public sealed record CommandPaletteRow(                       // 値ごとのシグナル。下の「行に渡す値」
+    IReadOnlySignal<string> Title,
+    IReadOnlySignal<IAction> Action,
+    IReadOnlySignal<KeyBinding?> Keys,
+    IReadOnlySignal<IReadOnlyList<int>> Matches,              // 題名の中の合った字の位置。UTF-16 の単位で、小さい順
+    IReadOnlySignal<bool> IsSelected);
 
 public sealed record CommandPaletteOptions
 {
@@ -3393,16 +3398,93 @@ PR #1489 の問い 1〜5 は、2026-12-20 にオーナーが決めた（[PR #148
 - **チェックとラジオ（問い 4 で決定）:** Flutter の形にする。チェックは `Signal<bool>`、ラジオは組の値 `Signal<T>` と自分の値で受け（`material/menu_anchor.dart` 1345・1371・1541・1573 行目）、行 B2a の RadioGroup と同じく型で束ねる。項目ごとに `IsChecked` を持ちラジオを `GroupName` の文字で束ねる WinUI・Avalonia の形（`controls/dev/RadioMenuFlyoutItem/RadioMenuFlyoutItem.idl` 12〜13 行目、Avalonia の `MenuItem.cs` 78〜91 行目）と、メニューが名前ごとの値の一覧を持つ Fluent v9 の形（`react-menu/library/src/components/MenuList/MenuList.types.ts` 23・47 行目）は採らない。選ぶとメニューを閉じる（Flutter の `CheckboxMenuButton`・`RadioMenuButton` の `closeOnActivate` の既定は true、`material/menu_anchor.dart` 1363・1559 行目。Fluent v9 の `persistOnClick` の既定は false、`react-menu/library/src/components/MenuItem/MenuItem.types.ts` 53 行目）。役は MenuItemCheckBox と MenuItemRadio で、`Checked` を持つ。動作を指すチェックの項目は、zed の `toggleable_entry`（`crates/ui/src/components/context_menu.rs` 586 行目）と同じく、動作と「チェックが付いているか」を受ける。この形の欠点は、項目ごとの `IsChecked` を読み書きする形（WinUI と Avalonia）が書けないことで、アプリはチェックの値を項目でなく値のシグナルから読む
 - **区切りと見出し:** 区切りは役 Separator で、フォーカスを取らず、上下キーで止まらない。見出しは文字だけで、フォーカスを取らない。zed の `separator`・`header`（`context_menu.rs` 477・458 行目）、Fluent v9 の `MenuDivider`・`MenuGroupHeader`、WinUI の `MenuFlyoutSeparator` に当たる
 
-**コマンドパレット（決定（12 巡目）。細部は問い 5〜8 で決定と提案）**
+**コマンドパレット（決定（12 巡目）。細部は問い 5〜8 と、実装の 5 つ目の設計の PR の問い 13-1〜13-10 で決定）**
 
-- **並べる動作（決定（12 巡目）。外す口は問い 5 で決定）:** `ActionRegistry` に登録した動作を、名前ごとに引数の既定で 1 つ作り（`ActionRegistry.TryCreate`。この作り方は提案）、`CanDispatch(action, from)` で絞る。`from` は、パレットを開く前にフォーカスがあったノードである（§7「メニューの項目が動作を指す形」の「文脈のノード」）。zed も、開く前のフォーカスで受けられる動作（`window.available_actions`、`crates/gpui/src/window.rs` 6741 行目）を並べ、`CommandPaletteFilter` が隠すものを外す（`crates/command_palette/src/command_palette.rs` 113〜137 行目、`crates/command_palette_hooks/src/command_palette_hooks.rs` 55・69・79 行目）。XylemUI も zed の形にし、アプリが名前空間と型で隠す口を持ち、Core の `focus`・`popup`・`scroll` の名前空間は既定で隠す（問い 5 で決定）。Primitives の `palette` も既定で隠す（パレットの中でパレットを開き直す動作は要らない。提案）。`shortcut_input` の動作は欄の文脈でしか `CanDispatch` が通らないので、パレットには出ない
-- **並べる口（提案）:** 今の `ActionRegistry` は名前を並べる口を持たない（`src/XylemUI.Core/Input/ActionRegistry.cs`）。`ActionRegistry.Names` を足す。名前を序数の順に並べた読むだけの一覧で、登録が変わった時に作り直し、読むたびには割り当てない。登録はアプリの最初の窓より前に終わる（同ファイルの型の注記）ので、作り直しはパレットを開くフレームに来ない
+- **並べる動作（決定（12 巡目）。外す口は問い 5 で決定）:** `ActionRegistry` に登録した動作を、名前ごとに引数の既定で 1 つ作り（`ActionRegistry.TryCreate`。この作り方は問い 13-6 で、[Issue #1324 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1324#issuecomment-7948838544) で決定。引数を持つ動作は、既定の引数の 1 行だけ出る）、`CanDispatch(action, from)` で絞る。`from` は、パレットを開く前にフォーカスがあったノードである（§7「メニューの項目が動作を指す形」の「文脈のノード」）。zed も、開く前のフォーカスで受けられる動作（`window.available_actions`、`crates/gpui/src/window.rs` 6741 行目）を並べ、`CommandPaletteFilter` が隠すものを外す（`crates/command_palette/src/command_palette.rs` 113〜137 行目、`crates/command_palette_hooks/src/command_palette_hooks.rs` 55・69・79 行目）。XylemUI も zed の形にし、アプリが名前空間と型で隠す口を持ち、Core の `focus`・`popup`・`scroll` の名前空間は既定で隠す（問い 5 で決定）。Primitives の `palette` も既定で隠す（パレットの中でパレットを開き直す動作は要らない。[Issue #1324 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1324#issuecomment-7947556132) で決定）。`shortcut_input` の動作は欄の文脈でしか `CanDispatch` が通らないので、パレットには出ない
+- **並べる口（実装の 1 つ目、PR #1330 で入れた）:** `ActionRegistry.Names` を足した。名前を序数の順に並べた読むだけの一覧で、登録が変わった時に作り直し、読むたびには割り当てない。登録はアプリの最初の窓より前に終わる（同ファイルの型の注記）ので、作り直しはパレットを開くフレームに来ない
 - **題名（決定（12 巡目）。辞書から読む形は問い 6 で決定）:** 行 LC3 の辞書から読み、無ければ動作の名前を人の読める形にする。動作の属性で辞書のメッセージを名指し（`[Action("editor::Save", Title = nameof(AppStrings.SaveCommandTitle))]` の形。属性の名前は提案）、生成器が名前から題名を引く表を作り、メッセージが無ければビルドの誤りにする。LC3 の辞書は実行時に鍵の文字で引く口を持たない（§4.11「メッセージの辞書」）ので、生成器が表を作る。パレット・メニュー・書き出し（問い 11）が同じ題名を読む。Core と Primitives の動作は題名の辞書を名指さず、人の読める形に落ちる。Core の動作は既定で隠すので、アプリが隠すのを外した時だけその形で出る（提案）。人の読める形は zed の `humanize_action_name`（`command_palette.rs` 867 行目から）と同じ規則で、`editor::SelectAll` は `editor: select all` になる
-- **あいまい検索（決定（12 巡目）。採点の形は問い 7 で決定）:** 自前で書き、1 打ごとの割り当てを 0 にする。採点は、zed v1.25.3 のパレットが使う nucleo の形にする（`command_palette.rs` 618〜627 行目、`crates/fuzzy_nucleo/Cargo.toml` 17 行目）。これは、12 巡目が退けた「nucleo のライブラリを使う」（`docs/design-decisions.md` の 12 巡目）とは別で、nucleo の採点の規則を XylemUI のコードに写し、ライブラリには頼らない。時間と割り当ては XylemUI のコードが決める。nucleo の源は手元に無いので、パレットの実装の PR（実装の 5 つ目）の最初に crates.io の版を固定して読み、規則（字が合った時の点、離れた時の減点、語の境目と大文字の加点など）をこの節に書いてからコードを書く。規則を書く変更は設計の更新なので、コードより先に設計の PR として出す（`design-docs.mdc` の「設計の PR が先」）。候補の配列と採点の作業の場所は開いた時に 1 回だけ作る（`docs/design-decisions.md` の 12 巡目）
-- **最近使った項目（決定（12 巡目）。並べ方は問い 8 で決定）:** 部品が持ち、保存はアプリに任せる。最後に使った順に上へ出す。zed も使った時刻を先に比べる（`command_palette.rs` 218〜222 行目の `CommandUsage` は `last_invoked`・`invocations` の順に欄を持ち `Ord` を導く。606〜611 行目で並べる）。問いが空でない時は、採点の順の中で使った項目を前に出す（同 633〜640 行目）。アプリは開く時に前の一覧を渡し、選んだ時の知らせで受け取る（提案）
-- **開き方と閉じ方（提案）:** 行 B7 の Dialog（モーダル）の上に、検索の欄と、行 B4 の仮想化した一覧を置く。zed もモーダルで開く（`command_palette.rs` 108〜110 行目の `toggle_modal`）。開く動作 `palette::Toggle` を Primitives が登録し、既定のキーは持たない（アプリが `ctrl-shift-p` などに割り当てる）。選ぶと、閉じ、開く前のフォーカスへ戻してから動作を配る（`command_palette.rs` 759〜761 行目。§13.1 の `MenuItem` と同じ順）。Esc と外の押下で閉じる
-- **欄と一覧のキーと a11y（提案）:** 一覧はポップアップでなくダイアログの中に置くが、キーと a11y は行 PP1 の「候補の一覧」と同じ規則にする。フォーカスは欄に残し、上下キーで選んでいる行を動かし、Enter で選ぶ。欄から一覧への controls と、選んでいる行への active-descendant を持つ。欄は役 ComboBox（`Expanded`）、一覧は役 ListBox、行は ListBoxItem で、名前は題名、キーの表示は行 B11 のキーの表記の a11y の文字を説明に入れる。欄の文字が空の時の文言（`commandPaletteHint`）と、合う動作が無い時の文言（`commandPaletteNoMatches`）を行 LC4 の辞書に足す。zed の文は "Execute a command..."（`command_palette.rs` 523〜525 行目）である
-- **測ること（決定（12 巡目）。行 B8 の残っていることの 2）:** 500 個の動作で、パレットを開くフレームの時間と割り当て、1 打のフレームの時間と割り当て（1 打は 0）。NativeAOT の Release で測り、`docs/benchmarks/` に書く
+- **あいまい検索（決定（12 巡目）。採点の形は問い 7 で決定）:** 自前で書き、1 打ごとの割り当てを 0 にする。採点は、zed v1.25.3 のパレットが使う nucleo の形にする（`command_palette.rs` 618〜627 行目、`crates/fuzzy_nucleo/Cargo.toml` 17 行目）。これは、12 巡目が退けた「nucleo のライブラリを使う」（`docs/design-decisions.md` の 12 巡目）とは別で、nucleo の採点の規則を XylemUI のコードに写し、ライブラリには頼らない。時間と割り当ては XylemUI のコードが決める。パレットの実装の PR（実装の 5 つ目）の最初に crates.io の版を固定して読み、規則を下に書いた。規則を書く変更は設計の更新なので、コードより先に設計の PR として出した（`design-docs.mdc` の「設計の PR が先」）。候補の配列と採点の作業の場所は開いた時に 1 回だけ作る（`docs/design-decisions.md` の 12 巡目）
+  - **読んだ版（2026-12-22）:** nucleo-matcher 0.3.1（crates.io、zed v1.25.3 の `Cargo.lock` が固定する版。オーナーの許可は [Issue #1324 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1324#issuecomment-7947456665)）を `.repos/nucleo-matcher-0.3.1-dl/` に置き、`src/score.rs`・`src/config.rs`・`src/chars.rs`・`src/fuzzy_optimal.rs`・`src/exact.rs`・`src/prefilter.rs`・`src/pattern.rs`・`src/lib.rs`・`src/matrix.rs` を読んだ。ライセンスは MPL-2.0 なので、コードと表は写さず、規則を自分の言葉で書く。大文字と小文字の対応と、文字の正規化の表は、nucleo のものを使わず、.NET か Unicode のデータから作る。zed の使い方（`crates/fuzzy_nucleo` と `command_palette.rs`）は、親のセッションが zed v1.25.3 のオブジェクトから読んだ事実である
+  - **問いの整え方（zed の `normalize_action_query`、`command_palette.rs` 56〜75 行目）:** 前後の空白を取り、`_` を空白にし、`:` の直後の `:` を落とし、空白の直後の空白を落とす。整えた問いを空白で語に分け、語ごとに候補を採点する。候補を出すのは、すべての語が合った時だけで、合わない語が 1 つでもあれば出さない。候補の点は、語の点の和である（`pattern.rs` の `Pattern::score`）。語の中の空白は、`\ ` と書けば語の一部になる（`pattern_atoms`）
+  - **「字」の単位（作り手の選択）:** この「あいまい検索」の節の「字」は、すべて UTF-16 の 1 単位（.NET の `char`）である。加点、飛ばした字、長さ、合った字の位置を、同じ単位で数える。合った字の位置は、そのまま `string` の添字に使える。サロゲートの組の字（絵文字など）は 2 字と数え、どちらの半分も記号とみなす。結合文字も 1 字と数える。nucleo は書記素（grapheme）の最初の文字を 1 字とするので、結合文字や絵文字を含む題名では、点が nucleo と違うことがある
+  - **事前の絞り込み（作り手の選択）:** zed の `CharBag`（採点の前に、合わない候補を大まかに外すもの）は写さない。語の字を候補の中に前から順に探せば、合わない候補はそこで落ちるので、別の仕組みは要らない
+  - **照らす文字（問い 13-5、[Issue #1324 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1324#issuecomment-7948838544) で決定）:** 候補ごとに 2 つの文字に照らす。画面に出す題名と、動作の名前の人の読める形（`editor: select all`。名前空間を含む）である。2 つの点の高い方を、その行の点にする。題名と人の読める形が同じ動作（辞書の題名を持たない動作）は、1 回だけ照らす。合った字を強調するのは、画面に出す題名の中だけで、題名が合わずに人の読める形だけが合った行は、強調しない。日本語の題名でも、IME を切り替えずに英語の名前で探せる。VS Code も、訳した題名と英語の題名の両方で探す（`commandsQuickAccess.ts` 94〜104 行目。親のセッションが読んだ）。zed は人の読める形だけに照らす（`command_palette.rs` 131・613〜617 行目）。zed には訳した題名が無い
+  - **文字の種類:** 候補の各字を、下の 7 つに分ける。分けるのは、小文字にする前と正規化する前の、元の字である
+    - ASCII の字: `a`〜`z` は小文字、`A`〜`Z` は大文字、`0`〜`9` は数字、空白・タブ・改行・改ページ・復帰は空白、`/`・`,`・`:`・`;`・`|` は区切り、ほか（制御文字を含む）は記号である
+    - ASCII でない字: .NET の `char` の判定で、`IsLower` なら小文字、`IsUpper` なら大文字、`IsNumber` なら数字、`IsLetter` なら字（大文字と小文字の別の無い字。かな・漢字など）、`IsWhiteSpace` なら空白、ほかは記号である。`、` や `・` も記号で、区切りにはならない
+  - **字の加点:** 候補の各字の加点は、その字の種類と、すぐ前の字の種類で決まる。問いにはよらないので、開いた時に 1 回だけ作れる。候補の最初の字は、空白の後の字とみなす
+
+    | 前の字 | 小文字 | 大文字 | 字 | 数字 | 空白 | 区切り | 記号 |
+    | --- | --- | --- | --- | --- | --- | --- | --- |
+    | 空白、候補の頭 | 10 | 10 | 10 | 10 | 10 | 0 | 8 |
+    | 区切り | 9 | 9 | 9 | 9 | 10 | 0 | 8 |
+    | 記号 | 8 | 8 | 8 | 8 | 10 | 0 | 8 |
+    | 小文字 | 0 | 5 | 0 | 5 | 10 | 0 | 8 |
+    | 大文字、字 | 0 | 0 | 0 | 5 | 10 | 0 | 8 |
+    | 数字 | 0 | 0 | 0 | 0 | 10 | 0 | 8 |
+
+  - **語が合う条件:** 語の字が、候補の中に同じ順ですべて見つかれば合う。間に別の字があってもよい。語が候補より長ければ合わない
+  - **道の点:** 語の字を候補の位置に順に当てたものを、道と呼ぶ。道の点は、語の字ごとに左から足す
+    - 最初の字は、16 と、その位置の加点の 2 倍を得る。最初の字より前の字では、何も引かない
+    - 次の字が、前に合った字のすぐ後にあれば「続いた字」である。続いた字は、16 と、下の「続きの加点」とその位置の加点の大きい方を得る
+    - 次の字が離れていれば、間に飛ばした字の 1 つ目で 3、2 つ目からは 1 つごとに 1 を引く（g 字を飛ばすと g + 2）。引いた後の点が 0 より小さければ、0 にする。その後で、16 と、その位置の加点を得る
+    - 最後に合った字より後の字では、何も引かない
+    - 続きの加点は、道が持って進む値である。最初の字と離れた字では、その位置の加点（最初の字でも 2 倍にしない）になる。続いた字では、まず 4 より小さければ 4 に上げ、その位置の加点が 8 以上でそれより大きければ、その加点に上げる。5 の加点は、続きの加点を上げない。その字の点には使う
+  - **どの道を取るか:** 語の点は、下の決め方で残った道の点である。語の字と候補の位置の組ごとに、その字をその位置に当てた道を 1 つだけ残す。残すのは、点の高い方である。続きの加点が大きくても、点の低い道は残さない。このため、すべての道を比べた時の最高点とは、まれに違う
+    - 続いた道と離れた道の点が同じなら、離れた道を残す
+    - 離れた道どうしで、飛ばした分を引いて 0 で止めた後の点が同じなら、前の字の位置が左の道を残す
+    - 語の最後の字まで来たら、点のいちばん高い道を取る。同じ点なら、最後の字の位置が右の道を取る
+    - 例: 問い `sa` を `editor: select all` に照らすと、`select` の `s`（空白の後で 10、2 倍で 20、計 36）と `all` の `a`（空白の後で 10、計 26）の道は、間の 6 字で 3+5=8 を引いて 54 である。同じ問いを `editor: save` に照らすと、`s`（36）と、続いた `a`（自分の加点 0、続きの加点 10 で 26）で 62 になり、長さの減点の前で `editor: save` が上に来る
+  - **1 字の語:** 合う位置のうち、点（16 と加点の 2 倍）がいちばん高い所を取る。同じ点なら、左の位置を取る
+  - **64 字を超える語:** 道を比べない。語の字を、前に合った字より後の最初の位置に順に当てた、1 つの道の点にする。点の足し方は同じである。合った字の位置は、語の最初の 64 字の分だけを返す（0.9 を掛ける数も、この 64 字で数える）
+  - **大文字と小文字（zed の `CaseMatching::Ignore`）:** 比べる時は区別しない。問いに大文字があれば、合った字のうち大文字と小文字の違う字ごとに、点に 0.9 を掛ける（zed の `strings.rs` 254〜270 行目）。対応は、.NET の `char.ToLowerInvariant` で作る。nucleo は Unicode の CaseFolding.txt の単純な対応を使うが、MPL-2.0 の表は写さず、.NET が持つ Unicode の対応を使う（作り手の選択。`InvariantGlobalization` でも、.NET 8 からは Unicode の対応で小文字にする）
+  - **アクセントの正規化（zed の `Normalization::Smart`。表の作り方は [PR #1562 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1562#issuecomment-7949145773) で決定）:** 問いの語に、正規化で変わる字が 1 つも無ければ、候補の字を正規化して比べる（`ä` は `a` に合い、`cafe` は `café` に合う）。語に変わる字があれば、正規化しない（問いの `ä` は候補の `a` に合わない）。字ごとの結果は、開いた時に候補の文字ごとに 1 回だけ作り、1 打では作らない
+    - **表:** `tools/UnicodeTableGen` が UCD 18.0.0 の `UnicodeData.txt` から作り、`src/XylemUI.Primitives/LatinLetters.g.cs` に書く。生成した表だけをコミットする。範囲は U+00C0〜U+02AF と U+1E00〜U+1EFF で、1 字 1 バイト、合わせて 752 バイトである。値は、読み替える小文字の ASCII の英字か、読み替えない印の 0 である。`string.Normalize(NormalizationForm.FormD)` は、`InvariantGlobalization`（`Directory.Build.props`）の下では ASCII でない字を分けないので使えない。nucleo もラテン文字の表を持つが、写さない
+    - **規則:** 正準分解をたどった最初の字が ASCII の英字なら、その字にする。そうでない字は、Unicode の名前が「LATIN、CAPITAL か SMALL、LETTER、英字 1 つ」の形で、その後に何も無いか、`WITH` と印の名前が続く時に、その英字にする。英字の前の `SHARP`・`DOTLESS`・`LONG` は読み飛ばす
+    - **合う字:** `é`・`ä`・`ç`・`ñ`・`ǖ`・`ẓ`・`ỹ` など（分解）と、`ø`→`o`・`ł`→`l`・`đ`→`d`・`ħ`→`h`・`ŧ`→`t`・`ß`→`s`・`ı`→`i`・`ſ`→`s`（名前）
+    - **合わない字:** 合字と別の字（`æ`・`œ`・`þ`・`ð`・`ə`・`ɛ`・`ɔ`）は、読み替えない。範囲の外の字（ラテン文字拡張 C〜E、全角の英字、上付きと下付きの字）と、ラテン文字でない字も読み替えない。`ß` は 1 字の `s` なので、`strasse` は `straße` に合わず、`strase` が合う。分解した形で書いた文字（`e` と U+0301 の 2 字）は、`e` の字がそのまま合い、U+0301 は飛ばした字になる
+  - **長さの減点（zed の `strings.rs` 283〜290 行目）:** 0.9 を掛けた後で、候補の長さに 0.01 を掛けて引く。点は小数（`double`）である
+  - **作業の場所（作り手の選択）:** 作業の場所は、開いた時に 1 回だけ作り、打つたびに使い回す。大きさは、全候補の 2 つの文字（題名と人の読める形）のうち、いちばん長い文字の字の数 L と、問いの語の 64 字で決める。点の行は L 個、道を戻す印は L × 64 個である。L が 60 なら、道を戻す印は 3,840 バイトになる。語の上限を 64 字にするのは、このためである（nucleo は、候補と語の字の数の積が 100 × 1024 を超えるか、どちらかが 2,048 字を超えた時に、道を比べるのをやめる）。打つたびに作業の場所を作り直すと、1 打の割り当てが 0 でなくなるので採らない
+  - **並べ方（zed の `command_palette.rs` 606〜640 行目と 92〜97・208〜224 行目）:**
+    - 問いが空（空白だけを含む）なら、使った項目を `Recent` の順に先に並べ、残りを題名の順に並べる
+    - 問いがあれば、合った項目を点の高い順に並べ、その後で、使った項目を `Recent` の順に前へ出す（並べ方の安定なソート）。使った項目は、点がどれほど低くても、使っていない項目より前に出る
+    - zed は 10,000 件で切る。パレットは切らない（作り手の選択。候補の配列は開いた時に全部の分を作るので、切っても 1 打の仕事は減らない）
+    - 同じ点の項目は、題名の順（Ordinal）に並べる（問い 13-2、同じコメントで決定）。zed は名前の順の逆（後の名前が先）に並べる。`Ord`（92〜97 行目）が点と候補の番号を比べ、並びを逆にするためで、意図した順ではないと読める。例: 問い `ed` で `editor: copy` と `editor: undo` は同じ点になり、XylemUI は copy が先、zed は undo が先である
+  - **長さの数え方（問い 13-1、[Issue #1324 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1324#issuecomment-7948838544) で決定）:** 長さの減点は、UTF-16 の長さ（.NET の `string.Length`）で数える。zed は UTF-8 のバイト数で数えるので、かなと漢字は 1 字が 3 になる。題名「ファイルを保存」（7 字）は 0.07 を引かれ、zed の数え方なら 0.21 である
+  - **1 字の問いの癖（問い 13-4、同じコメントで決定）:** 写さない。nucleo は、1 字の問いを ASCII でない字を含む候補に照らす道（`exact.rs` 185〜214 行目）で、前の字の種類を、合った字の所でしか読み直さない。このため、`ça a` に `a` を照らすと、2 つ目の `a`（空白の後で加点 10、計 36）の加点を 0 として 16 点にする。ASCII だけの `ca a` は 36 点である。XylemUI は、どの候補も上の規則で採点する
+- **最近使った項目（部品が持つことと保存をアプリに任せることは 12 巡目、並べ方は問い 8、受け渡しと上限は [Issue #1324 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1324#issuecomment-7947556132) の問い 2 で決定）:** 部品が一覧を持ち、保存はアプリに任せる。最後に使った順に上へ出す。アプリは、前に使った動作の名前を新しい順に `Recent` で渡し、動作を選んだ時に `OnUsed` で名前を受け取って保存する。部品は、選んだ動作を一覧の先頭へ移し、`MaxRecent`（既定は 30、アプリが変えられる）を超えた古いものを落とす。`Recent` を読むのは、部品を作った時の 1 回である（作り手の選択）。zed も使った時刻を先に比べる（`command_palette.rs` 218〜222 行目の `CommandUsage`）。問いがある時の並べ方は、上の「並べ方」のとおりである
+- **行に渡す値（[Issue #1324 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1324#issuecomment-7949304971) で決定。`Matches` の約束は作り手の選択）:** 行の見た目を作る `Row` は、題名、動作、キー、合った字の位置、選んでいるかを、値ごとのシグナルで受け取る。`Row` は、動作ごとではなく、一覧に見えている行ごとに 1 回だけ走る。打つ時とスクロールの時は、行を使い回し、シグナルの値だけを書き換える。1 行の値はまとめて（バッチで）書くので、新しい題名と前の位置が一緒に見えることはない。zed の `render_match` も、合った字の位置を行の見た目に渡す（`command_palette.rs` 764〜792 行目）
+  - `Matches` は、行ごとに 1 つの読むだけの一覧で、部品がその中身を書き換える。1 打の割り当てを 0 にするためである。位置が変わった時は、同じ一覧でも必ず知らせる（比べ方が「常に違う」のシグナル）ので、題名が同じで位置だけが変わっても、強調は追いつく。次の 1 打の後まで位置を持つアプリは、写しを取る
+  - 問いが空の時と、題名が合わずに人の読める形だけが合った時は、`Matches` は空である
+- **開き方と閉じ方（既定のキーを持たないことは [Issue #1324 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1324#issuecomment-7947556132) で決定。ほかは問い 13-7 で、[Issue #1324 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1324#issuecomment-7948838544) で決定）:** 行 B7 の Dialog（モーダル）の上に、検索の欄と、行 B4 の仮想化した一覧を置く。zed もモーダルで開く（`command_palette.rs` 108〜110 行目の `toggle_modal`）。開く動作 `palette::Toggle` を Primitives が登録し、既定のキーは持たない（アプリが `ctrl-shift-p` などに割り当てる）。選ぶと、閉じ、開く前のフォーカスへ戻してから動作を配る（`command_palette.rs` 759〜761 行目。§13.1 の `MenuItem` と同じ順）。Esc と外の押下で閉じる
+- **欄と一覧のキーと a11y（問い 13-8・13-9 で、[Issue #1324 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1324#issuecomment-7948838544) で決定）:** 一覧はポップアップでなくダイアログの中に置くが、キーと a11y は行 PP1 の「候補の一覧」と同じ規則にする。フォーカスは欄に残し、上下キーで選んでいる行を動かし、Enter で選ぶ。欄から一覧への controls と、選んでいる行への active-descendant を持つ。欄は役 ComboBox（`Expanded`）、一覧は役 ListBox、行は ListBoxItem で、名前は題名、キーの表示は行 B11 のキーの表記の a11y の文字を説明に入れる。欄の文字が空の時の文言（`commandPaletteHint`）を行 LC4 の辞書に足す。合う動作が無い時の文言は、今ある `noResultsFound` を使う（下の 13-9）。zed の文は "Execute a command..."（`command_palette.rs` 523〜525 行目）である
+- **測ること（決定（12 巡目）。行 B8 の残っていることの 2）:** 500 個の動作で（候補の文字は 2 つずつで、1 打は 500 × 2 の文字に照らす。上の「照らす文字」）、パレットを開くフレームの時間と割り当て、1 打のフレームの時間と割り当て（1 打は 0）。NativeAOT の Release で測り、`docs/benchmarks/` に書く
+
+**コマンドパレットの細部（実装の 5 つ目の設計の PR。問い 13-6〜13-10 は [Issue #1324 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1324#issuecomment-7948838544) で決定。作り手の選択と書いたものは、理由を添えて作り手が決めた）**
+
+- **13-6 並べる動作の作り方（決定）:** 名前ごとに `ActionRegistry.TryCreate(name)` で引数の既定のまま 1 つ作り、`CanDispatch(action, from)` で絞る。引数を持つ動作（`editor::MoveLines` の `Count` など）は、既定の引数の 1 行だけ出る。zed も、開く前のフォーカスで受けられる動作を既定の値で並べる（`crates/gpui/src/window.rs` 6741 行目の `available_actions`）。退けた案: (a) 引数を持つ動作を出さない、(b) アプリが並べる動作の実体を渡す
+- **13-7 開き方と閉じ方（決定）:**
+  - 行 B7 の Dialog（モーダル）で開く。面の上の端を窓の上の端から 80 px に置き、横は中央である。zed も上寄せで、`crates/workspace/src/modal_layer.rs` 317 行目の `top_20()`（親のセッションが読んだ）である。窓が低くて面の下の端が窓から出る時は、一覧の高さを縮めて、面の下の端を窓の中に収める。退けた案: ほかのダイアログと同じ中央
+  - 行を選ぶと、閉じ、開く前のフォーカスへ戻してから、動作を配る（zed の 759〜762 行目と同じ順。§13.1 の `MenuItem` とも同じ）。動作は開く前のフォーカスのノードが受ける。退けた案: 配ってから閉じる（動作がダイアログの中のノードから配られ、`CanDispatch` で絞った相手と違うノードが受けることがある）
+  - Esc、外の押下、`palette::Toggle` で閉じ、フォーカスを開く前の所へ戻す。動作は配らない（作り手の選択。Dialog の閉じ方と同じで、選ばずに閉じたのだから配らない）
+- **13-8 欄と一覧のキーと a11y（決定）:**
+  - 行 PP1 の「候補の一覧」と同じ規則にする。フォーカスは欄に残す。上下キー、Ctrl+Home、Ctrl+End、PageUp、PageDown で選んでいる行を動かし、端で止まる。zed のピッカーは端で反対の端へ回る（`crates/picker/src/picker.rs` 923・950 行目。親のセッションが読んだ）が、XylemUI の候補の一覧と同じく止める。Enter で選ぶ。選んでいる行は、開いた時と問いが変わった時に先頭へ戻る
+  - 欄は役 ComboBox で、`Expanded`、一覧への controls、選んでいる行への active-descendant を持つ。一覧は役 ListBox、行は ListBoxItem で、名前は題名、説明はキーの表記の a11y の文字（行 B11）である。例: NVDA は「Save file, Ctrl+S」と読む
+  - 退けた案: フォーカスを一覧へ移し、一覧の中で上下に動かす（打つには欄へ戻る必要がある）
+- **13-9 文言（決定）:** 欄の文字が空の時の文は、行 LC4 の辞書に足す `commandPaletteHint`（"Type a command" /「コマンドを入力」）で、アプリが変えられる。合う動作が無い時の文は、新しい文を足さず、今ある `noResultsFound`（"No results found"、`primitives_*.arb`。`PropertyGrid.cs` 210 行目が使う）を使う。退けた案: zed と同じ "Execute a command..."（`command_palette.rs` 523〜525 行目）、合う動作が無い時の専用の文 `commandPaletteNoMatches`
+- **13-10 テーマ（幅と欄の形は決定。ほかの行は作り手の選択）:** Fluent v9 にパレットの部品は無いので、ほかの部品で使った Fluent 2 のトークンから組む。入口は `Fluent.CommandPalette(Signal<bool> isOpen, CommandPaletteOptions? options = null)` である。中身は Primitive の `CommandPalette` と同じで、アプリが渡した `Row`・`Field`・`Panel`・`Motion` は、そちらを使う（`Fluent.CandidateList` と同じ形で、そろえるための作り手の選択）
+
+  | 部分 | 値 | 出所 |
+  | --- | --- | --- |
+  | 面 | 幅 600（窓の幅が 480 以下では窓の幅）、背景 `colorNeutralBackground1`、枠 1 px `colorTransparentStroke`、角 `borderRadiusXLarge`、影 `shadow64` | 幅は決定。ほかは Dialog の面（上の「ダイアログの組」の Fluent の表、`useDialogSurfaceStyles.styles.ts` 32・39・46〜49 行目） |
+  | 面の余白 | 上下 `spacingVerticalS`、左右 `spacingHorizontalS` | 一覧の箱の余白（`spacingVerticalXS`）を、面の角 `borderRadiusXLarge` に合わせて広げた（作り手の選択） |
+  | 欄 | `Fluent.SearchField` の Medium（高さ 32、虫眼鏡 20、左の余白 8）、見た目は `InputAppearance.Underline` | 決定。上の「文字の入力の組」の (C) |
+  | 欄と一覧の区切り | 1 px の `colorNeutralStroke2`、上下に `spacingVerticalS` | Fluent v9 の Divider の線の色（作り手の選択） |
+  | 一覧の高さ | 最大 374。行が少なければ縮む。窓が低い時は上の 13-7 のとおり縮む | `Fluent.CandidateList` と同じ（上の (E)） |
+  | 行 | Option の値: 余白 `spacingVerticalSNudge`・`spacingHorizontalS`、文字 body1、角 `borderRadiusMedium`、指した行の地 `colorNeutralBackground1Hover`、選んでいる行の輪は上の (A) | `Option/useOptionStyles.styles.ts` |
+  | キーの表記 | 行の右の端、文字 caption1、色 `colorNeutralForeground3` | Fluent v9 の MenuItem の `secondaryContent`（作り手の選択。実装の PR で行を確かめて書く） |
+  | 合う動作が無い時 | 文字 body1、色 `colorNeutralForeground3`、余白 `spacingVerticalM`・`spacingHorizontalM` | 作り手の選択（PropertyGrid の同じ文と同じ色） |
+  | 開く動き | Dialog と同じ | 上の「ダイアログの組」 |
 
 **ショートカットの入力（決定（12 巡目）。行 K3 の後）**
 
@@ -3433,13 +3515,12 @@ PR #1489 の問い 1〜5 は、2026-12-20 にオーナーが決めた（[PR #148
 | 鍵 | 英語 | 日本語 | 使う所 | 出典 |
 | --- | --- | --- | --- | --- |
 | `commandPaletteHint` | "Type a command" | 「コマンドを入力」 | パレットの欄が空の時 | Flutter の ARB に無い（英語と日本語だけ） |
-| `commandPaletteNoMatches` | "No matching commands" | 「一致するコマンドはありません」 | 合う動作が無い時 | Flutter の ARB に無い（英語と日本語だけ） |
 | `shortcutInputHint` | "Press a shortcut" | 「ショートカットを押してください」 | ショートカットの入力が空の時 | Flutter の ARB に無い（英語と日本語だけ） |
 | `shortcutInputRecording` | "Recording" | 「記録中」 | 記録中の説明 | Flutter の ARB に無い（英語と日本語だけ） |
 | `emojiPickerSearchHint` | "Search emoji" | 「絵文字を検索」 | 絵文字の検索の欄 | Flutter の ARB に無い（英語と日本語だけ） |
 | `emojiPickerRecentLabel` | "Recently used" | 「最近使ったもの」 | 最近使った絵文字の組の見出し | Flutter の ARB に無い（英語と日本語だけ） |
 
-- 6 つとも Flutter の ARB に対応する文が無いので、行 LC4 の決まりのとおり英語と日本語だけを持ち、ほかの言語は英語に落ちる
+- どれも Flutter の ARB に対応する文が無いので、行 LC4 の決まりのとおり英語と日本語だけを持ち、ほかの言語は英語に落ちる
 - 「その他」のボタンは行 B5 の `moreButtonTooltip` を使う。絵文字の組の名前（`emoji-test.txt` の `# group:` の 10 個）は、この辞書の鍵にするか CLDR の注記から取るかを、絵文字の選択の実装の PR で決める（提案。CLDR の `annotations` は組の名前を持たないので、辞書の鍵になる見込みである。この見込みは実装の PR でデータを読んで確かめる）
 
 **テーマ（提案）**
