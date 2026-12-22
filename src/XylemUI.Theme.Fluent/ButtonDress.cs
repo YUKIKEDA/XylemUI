@@ -245,7 +245,9 @@ internal sealed class ButtonDress
             }
         }
 
-        // The values of the layout are written only when they change, so that a change of the colors lays nothing out again.
+        // The values of the layout are compared with those the part wrote last, not with the node's: the button is the element the
+        // app receives, and ButtonStyle has no size, so a padding or a smallest width the app chained on it stays at a light and dark
+        // switch (PR #1573's review). A change of the density that changes a value writes the theme's.
         if (ReferenceEquals(_laid, metrics) && _laidJoin == join)
         {
             return;

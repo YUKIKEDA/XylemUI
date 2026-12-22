@@ -593,6 +593,9 @@ internal sealed class TreeScene : IDisposable
             DrawEnd = Stopwatch.GetTimestamp();
         }
 
+        public void CaptureInto(DisplayList list, ImageHandle image, Color clearColor, GlyphAtlas atlas, TextureCache images) =>
+            inner.CaptureInto(list, image, clearColor, atlas, images);
+
         public void Present()
         {
             inner.Present();

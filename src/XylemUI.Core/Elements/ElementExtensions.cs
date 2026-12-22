@@ -18,8 +18,12 @@ public static partial class ElementExtensions
     /// <returns>The same node, for the next call of the chain.</returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="width"/> is negative or not a finite number.</exception>
     [UiThreadOnly]
-    public static Element Width(this Element element, float width) =>
-        Layout(element, style => style with { Width = Length.Px(Check(width, nameof(width))) });
+    public static Element Width(this Element element, float width)
+    {
+        Length value = Length.Px(Check(width, nameof(width)));
+        ref readonly LayoutStyle style = ref StyleOf(element, out UiTree tree);
+        return style.Width.Equals(value) ? element : Write(element, tree, style with { Width = value });
+    }
 
     /// <summary>
     /// Sets the height of the node's border box.
@@ -29,8 +33,12 @@ public static partial class ElementExtensions
     /// <returns>The same node, for the next call of the chain.</returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="height"/> is negative or not a finite number.</exception>
     [UiThreadOnly]
-    public static Element Height(this Element element, float height) =>
-        Layout(element, style => style with { Height = Length.Px(Check(height, nameof(height))) });
+    public static Element Height(this Element element, float height)
+    {
+        Length value = Length.Px(Check(height, nameof(height)));
+        ref readonly LayoutStyle style = ref StyleOf(element, out UiTree tree);
+        return style.Height.Equals(value) ? element : Write(element, tree, style with { Height = value });
+    }
 
     /// <summary>
     /// Sets the width of the node's border box as a fraction of the width of its parent's content box, as a CSS percentage
@@ -43,8 +51,12 @@ public static partial class ElementExtensions
     /// <returns>The same node, for the next call of the chain.</returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="fraction"/> is negative or not a finite number.</exception>
     [UiThreadOnly]
-    public static Element WidthFraction(this Element element, float fraction) =>
-        Layout(element, style => style with { Width = Length.Percent(Check(fraction, nameof(fraction))) });
+    public static Element WidthFraction(this Element element, float fraction)
+    {
+        Length value = Length.Percent(Check(fraction, nameof(fraction)));
+        ref readonly LayoutStyle style = ref StyleOf(element, out UiTree tree);
+        return style.Width.Equals(value) ? element : Write(element, tree, style with { Width = value });
+    }
 
     /// <summary>
     /// Sets the height of the node's border box as a fraction of the height of its parent's content box, as a CSS percentage
@@ -57,8 +69,12 @@ public static partial class ElementExtensions
     /// <returns>The same node, for the next call of the chain.</returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="fraction"/> is negative or not a finite number.</exception>
     [UiThreadOnly]
-    public static Element HeightFraction(this Element element, float fraction) =>
-        Layout(element, style => style with { Height = Length.Percent(Check(fraction, nameof(fraction))) });
+    public static Element HeightFraction(this Element element, float fraction)
+    {
+        Length value = Length.Percent(Check(fraction, nameof(fraction)));
+        ref readonly LayoutStyle style = ref StyleOf(element, out UiTree tree);
+        return style.Height.Equals(value) ? element : Write(element, tree, style with { Height = value });
+    }
 
     /// <summary>
     /// Sets the smallest width of the node's border box, as CSS's <c>min-width</c> does (design §2.13, "The component API"): the
@@ -69,8 +85,12 @@ public static partial class ElementExtensions
     /// <returns>The same node, for the next call of the chain.</returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="width"/> is negative or not a finite number.</exception>
     [UiThreadOnly]
-    public static Element MinWidth(this Element element, float width) =>
-        Layout(element, style => style with { MinWidth = Length.Px(Check(width, nameof(width))) });
+    public static Element MinWidth(this Element element, float width)
+    {
+        Length value = Length.Px(Check(width, nameof(width)));
+        ref readonly LayoutStyle style = ref StyleOf(element, out UiTree tree);
+        return style.MinWidth.Equals(value) ? element : Write(element, tree, style with { MinWidth = value });
+    }
 
     /// <summary>
     /// Sets the smallest height of the node's border box, as CSS's <c>min-height</c> does (design §2.13, "The component API"): the
@@ -81,8 +101,12 @@ public static partial class ElementExtensions
     /// <returns>The same node, for the next call of the chain.</returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="height"/> is negative or not a finite number.</exception>
     [UiThreadOnly]
-    public static Element MinHeight(this Element element, float height) =>
-        Layout(element, style => style with { MinHeight = Length.Px(Check(height, nameof(height))) });
+    public static Element MinHeight(this Element element, float height)
+    {
+        Length value = Length.Px(Check(height, nameof(height)));
+        ref readonly LayoutStyle style = ref StyleOf(element, out UiTree tree);
+        return style.MinHeight.Equals(value) ? element : Write(element, tree, style with { MinHeight = value });
+    }
 
     /// <summary>
     /// Sets the largest width of the node's border box, as CSS's <c>max-width</c> does (design §13.1, "The other parts"): the layout
@@ -98,7 +122,8 @@ public static partial class ElementExtensions
     {
         UiThread.VerifyAccess();
         Length value = Length.Px(Check(width, nameof(width)));
-        return Layout(element, style => style with { MaxWidth = value });
+        ref readonly LayoutStyle style = ref StyleOf(element, out UiTree tree);
+        return style.MaxWidth.Equals(value) ? element : Write(element, tree, style with { MaxWidth = value });
     }
 
     /// <summary>
@@ -116,7 +141,8 @@ public static partial class ElementExtensions
     {
         UiThread.VerifyAccess();
         Length value = Length.Px(Check(height, nameof(height)));
-        return Layout(element, style => style with { MaxHeight = value });
+        ref readonly LayoutStyle style = ref StyleOf(element, out UiTree tree);
+        return style.MaxHeight.Equals(value) ? element : Write(element, tree, style with { MaxHeight = value });
     }
 
     /// <summary>
@@ -148,7 +174,9 @@ public static partial class ElementExtensions
         UiThread.VerifyAccess();
         float h = Check(horizontal, nameof(horizontal));
         float v = Check(vertical, nameof(vertical));
-        return Layout(element, style => style with { Padding = EdgeInsets.Px(h, v, h, v) });
+        var value = EdgeInsets.Px(h, v, h, v);
+        ref readonly LayoutStyle style = ref StyleOf(element, out UiTree tree);
+        return style.Padding.Equals(value) ? element : Write(element, tree, style with { Padding = value });
     }
 
     /// <summary>
@@ -169,7 +197,9 @@ public static partial class ElementExtensions
         float t = Check(top, nameof(top));
         float r = Check(right, nameof(right));
         float b = Check(bottom, nameof(bottom));
-        return Layout(element, style => style with { Padding = EdgeInsets.Px(l, t, r, b) });
+        var value = EdgeInsets.Px(l, t, r, b);
+        ref readonly LayoutStyle style = ref StyleOf(element, out UiTree tree);
+        return style.Padding.Equals(value) ? element : Write(element, tree, style with { Padding = value });
     }
 
     /// <summary>
@@ -186,7 +216,9 @@ public static partial class ElementExtensions
     {
         UiThread.VerifyAccess();
         float a = CheckFinite(all, nameof(all));
-        return Layout(element, style => style with { Margin = EdgeInsets.Margin(a) });
+        var value = EdgeInsets.Margin(a);
+        ref readonly LayoutStyle style = ref StyleOf(element, out UiTree tree);
+        return style.Margin.Equals(value) ? element : Write(element, tree, style with { Margin = value });
     }
 
     /// <summary>
@@ -205,7 +237,9 @@ public static partial class ElementExtensions
         UiThread.VerifyAccess();
         float h = CheckFinite(horizontal, nameof(horizontal));
         float v = CheckFinite(vertical, nameof(vertical));
-        return Layout(element, style => style with { Margin = EdgeInsets.Margin(h, v, h, v) });
+        var value = EdgeInsets.Margin(h, v, h, v);
+        ref readonly LayoutStyle style = ref StyleOf(element, out UiTree tree);
+        return style.Margin.Equals(value) ? element : Write(element, tree, style with { Margin = value });
     }
 
     /// <summary>
@@ -228,7 +262,9 @@ public static partial class ElementExtensions
         float t = CheckFinite(top, nameof(top));
         float r = CheckFinite(right, nameof(right));
         float b = CheckFinite(bottom, nameof(bottom));
-        return Layout(element, style => style with { Margin = EdgeInsets.Margin(l, t, r, b) });
+        var value = EdgeInsets.Margin(l, t, r, b);
+        ref readonly LayoutStyle style = ref StyleOf(element, out UiTree tree);
+        return style.Margin.Equals(value) ? element : Write(element, tree, style with { Margin = value });
     }
 
     /// <summary>
@@ -258,7 +294,10 @@ public static partial class ElementExtensions
             InsetSide(right, nameof(right)),
             InsetSide(bottom, nameof(bottom))
         );
-        return Layout(element, style => style with { Position = Position.Absolute, Inset = inset });
+        ref readonly LayoutStyle style = ref StyleOf(element, out UiTree tree);
+        return style.Position == Position.Absolute && style.Inset.Equals(inset)
+            ? element
+            : Write(element, tree, style with { Position = Position.Absolute, Inset = inset });
     }
 
     /// <summary>
@@ -274,14 +313,11 @@ public static partial class ElementExtensions
     [UiThreadOnly]
     public static Element Gap(this Element element, float gap)
     {
-        float g = Check(gap, nameof(gap));
-        return Layout(element, style =>
-            style with
-            {
-                Algorithm = style.Algorithm.WithGap(LengthPercentage.Px(g))
-                    ?? throw new InvalidOperationException("Only a column, a row, a grid, or a virtualized list has a gap between its children."),
-            }
-        );
+        var g = LengthPercentage.Px(Check(gap, nameof(gap)));
+        ref readonly LayoutStyle style = ref StyleOf(element, out UiTree tree);
+        LayoutAlgorithm algorithm = style.Algorithm.WithGap(g)
+            ?? throw new InvalidOperationException("Only a column, a row, a grid, or a virtualized list has a gap between its children.");
+        return ReferenceEquals(algorithm, style.Algorithm) ? element : Write(element, tree, style with { Algorithm = algorithm });
     }
 
     /// <summary>
@@ -487,8 +523,12 @@ public static partial class ElementExtensions
     /// <param name="end">The end line, a span, or <see cref="GridLine.Auto"/>.</param>
     /// <returns>The same node, for the next call of the chain.</returns>
     [UiThreadOnly]
-    public static Element GridColumn(this Element element, GridLine start, GridLine end) =>
-        Layout(element, style => style with { GridColumn = new GridPlacement(start, end) });
+    public static Element GridColumn(this Element element, GridLine start, GridLine end)
+    {
+        var value = new GridPlacement(start, end);
+        ref readonly LayoutStyle style = ref StyleOf(element, out UiTree tree);
+        return style.GridColumn.Equals(value) ? element : Write(element, tree, style with { GridColumn = value });
+    }
 
     /// <summary>
     /// Places the node in its grid's rows: from line <paramref name="start"/> across <paramref name="span"/> rows (CSS's
@@ -509,8 +549,12 @@ public static partial class ElementExtensions
     /// <param name="end">The end line, a span, or <see cref="GridLine.Auto"/>.</param>
     /// <returns>The same node, for the next call of the chain.</returns>
     [UiThreadOnly]
-    public static Element GridRow(this Element element, GridLine start, GridLine end) =>
-        Layout(element, style => style with { GridRow = new GridPlacement(start, end) });
+    public static Element GridRow(this Element element, GridLine start, GridLine end)
+    {
+        var value = new GridPlacement(start, end);
+        ref readonly LayoutStyle style = ref StyleOf(element, out UiTree tree);
+        return style.GridRow.Equals(value) ? element : Write(element, tree, style with { GridRow = value });
+    }
 
     /// <summary>
     /// Sets the order in which a grid's auto-placement algorithm fills the cells: row by row (the default) or column by column.
@@ -520,7 +564,8 @@ public static partial class ElementExtensions
     /// <returns>The same node, for the next call of the chain.</returns>
     /// <exception cref="InvalidOperationException">The node is not a grid.</exception>
     [UiThreadOnly]
-    public static Element AutoFlow(this Element element, GridAutoFlow flow) => GridProperties(element, props => props with { AutoFlow = flow });
+    public static Element AutoFlow(this Element element, GridAutoFlow flow) =>
+        GridProperties(element, flow, static (props, flow) => props.AutoFlow == flow ? null : props with { AutoFlow = flow });
 
     /// <summary>
     /// Sets the sizes of the columns a grid adds past its explicit columns, in turn (CSS's <c>grid-auto-columns</c>); none sizes
@@ -533,8 +578,9 @@ public static partial class ElementExtensions
     [UiThreadOnly]
     public static Element AutoColumns(this Element element, params ReadOnlySpan<TrackSize> tracks)
     {
-        ImmutableArray<TrackSize> sizes = [.. tracks];
-        return GridProperties(element, props => props with { AutoColumns = sizes });
+        return GridProperties(element, tracks, static (props, tracks) =>
+            props.AutoColumns.AsSpan().SequenceEqual(tracks) ? null : props with { AutoColumns = [.. tracks] }
+        );
     }
 
     /// <summary>
@@ -548,8 +594,9 @@ public static partial class ElementExtensions
     [UiThreadOnly]
     public static Element AutoRows(this Element element, params ReadOnlySpan<TrackSize> tracks)
     {
-        ImmutableArray<TrackSize> sizes = [.. tracks];
-        return GridProperties(element, props => props with { AutoRows = sizes });
+        return GridProperties(element, tracks, static (props, tracks) =>
+            props.AutoRows.AsSpan().SequenceEqual(tracks) ? null : props with { AutoRows = [.. tracks] }
+        );
     }
 
     /// <summary>
@@ -563,9 +610,14 @@ public static partial class ElementExtensions
     [UiThreadOnly]
     public static Element Border(this Element element, float width, Paint paint)
     {
-        float w = Check(width, nameof(width));
-        Layout(element, style => style with { Border = EdgeInsets.All(w) });
-        element.Tree!.SetBorderPaint(element.Node, paint);
+        var edges = EdgeInsets.All(Check(width, nameof(width)));
+        ref readonly LayoutStyle style = ref StyleOf(element, out UiTree tree);
+        if (!style.Border.Equals(edges))
+        {
+            _ = Write(element, tree, style with { Border = edges });
+        }
+
+        tree.SetBorderPaint(element.Node, paint);
         return element;
     }
 
@@ -587,8 +639,13 @@ public static partial class ElementExtensions
             LengthPercentage.Px(Check(widths.Right, nameof(widths))),
             LengthPercentage.Px(Check(widths.Bottom, nameof(widths)))
         );
-        Layout(element, style => style with { Border = edges });
-        element.Tree!.SetBorderPaint(element.Node, paint);
+        ref readonly LayoutStyle style = ref StyleOf(element, out UiTree tree);
+        if (!style.Border.Equals(edges))
+        {
+            _ = Write(element, tree, style with { Border = edges });
+        }
+
+        tree.SetBorderPaint(element.Node, paint);
         return element;
     }
 
@@ -1316,7 +1373,8 @@ public static partial class ElementExtensions
             );
         }
 
-        return Layout(element, style => style with { OverflowX = x, OverflowY = y });
+        ref readonly LayoutStyle style = ref StyleOf(element, out UiTree tree);
+        return style.OverflowX == x && style.OverflowY == y ? element : Write(element, tree, style with { OverflowX = x, OverflowY = y });
     }
 
     /// <summary>
@@ -1365,7 +1423,10 @@ public static partial class ElementExtensions
             InsetSide(right, nameof(right)),
             InsetSide(bottom, nameof(bottom))
         );
-        return Layout(element, style => style with { Position = Position.Absolute, Pinned = true, Inset = inset });
+        ref readonly LayoutStyle style = ref StyleOf(element, out UiTree tree);
+        return style.Position == Position.Absolute && style.Pinned && style.Inset.Equals(inset)
+            ? element
+            : Write(element, tree, style with { Position = Position.Absolute, Pinned = true, Inset = inset });
     }
 
     /// <summary>
@@ -2526,15 +2587,19 @@ public static partial class ElementExtensions
         }
     }
 
-    private static Element GridProperties(Element element, Func<GridProps, GridProps> change) =>
-        Layout(element, style =>
-            style.Algorithm is LayoutAlgorithm.Grid grid
-                ? style with
-                {
-                    Algorithm = new LayoutAlgorithm.Grid(change(grid.Props)),
-                }
-                : throw new InvalidOperationException("Only a grid has the properties of a grid.")
-        );
+    // Writes a grid container's properties: the change returns the new properties, or null when they would be the same as those
+    // there, which marks nothing. The change is a static lambda with its argument, so that no closure is made (Issue #1559).
+    private static Element GridProperties<T>(Element element, T argument, GridChange<T> change)
+        where T : allows ref struct
+    {
+        ref readonly LayoutStyle style = ref StyleOf(element, out UiTree tree);
+        if (style.Algorithm is not LayoutAlgorithm.Grid grid)
+        {
+            throw new InvalidOperationException("Only a grid has the properties of a grid.");
+        }
+
+        return change(grid.Props, argument) is { } props ? Write(element, tree, style with { Algorithm = new LayoutAlgorithm.Grid(props) }) : element;
+    }
 
     // Writes a container's alignments (design §2.13, "The alignment of a container" and "The alignment of one child, the lines, and
     // overflow"); a value equal to the one there marks nothing. A container that lacks one of them, and a text leaf, whose lines are
@@ -2630,12 +2695,25 @@ public static partial class ElementExtensions
         return element;
     }
 
-    private static Element Layout(Element element, Func<LayoutStyle, LayoutStyle> change)
+    // The node's layout style, read in place, and its tree. A setter compares the field it writes with the value there and writes
+    // nothing for an equal value: no new style, no mark of the layout, and no allocation, so that a theme's effect may write its
+    // layout values again at each change of the theme (design §2.13, "Writing the same value again"; Issue #1559).
+    private static ref readonly LayoutStyle StyleOf(Element element, out UiTree tree)
     {
-        UiTree tree = element.TreeOrThrow();
-        tree.SetStyle(element.Node, change(tree.Nodes.GetRef(element.Node).Layout.Style));
+        tree = element.TreeOrThrow();
+        return ref tree.Nodes.GetRef(element.Node).Layout.Style;
+    }
+
+    // Writes a style that differs from the node's through the tree's one setter, which checks it and marks the layout.
+    private static Element Write(Element element, UiTree tree, in LayoutStyle style)
+    {
+        tree.SetStyle(element.Node, style);
         return element;
     }
+
+    // A change of a grid's properties with its argument: the new properties, or null when they would be the same.
+    private delegate GridProps? GridChange<T>(GridProps props, T argument)
+        where T : allows ref struct;
 
     // Writes fields of a text style through the tree's one setter, which takes a value and no delegate: the chain allocates nothing
     // (design §2.13, "The text style a container gives").

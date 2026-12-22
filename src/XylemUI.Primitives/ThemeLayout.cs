@@ -158,14 +158,16 @@ internal static class ThemeLayout
     {
         UiTree tree = element.Tree!;
         LayoutStyle style = tree.Nodes.GetRef(element.Node).Layout.Style;
+        var column = LengthPercentage.Px(gap);
+        var row = LengthPercentage.Px(0);
+        if (style.Algorithm is LayoutAlgorithm.Flex { Props: var held } && held.ColumnGap.Equals(column) && held.RowGap.Equals(row))
+        {
+            // An equal value changes nothing (design §2.13).
+            return element;
+        }
+
         FlexProps props = style.Algorithm is LayoutAlgorithm.Flex flex ? flex.Props : new FlexProps { Direction = FlexDirection.Row };
-        tree.SetStyle(
-            element.Node,
-            style with
-            {
-                Algorithm = new LayoutAlgorithm.Flex(props with { ColumnGap = LengthPercentage.Px(gap), RowGap = LengthPercentage.Px(0) }),
-            }
-        );
+        tree.SetStyle(element.Node, style with { Algorithm = new LayoutAlgorithm.Flex(props with { ColumnGap = column, RowGap = row }) });
         return element;
     }
 
@@ -181,6 +183,30 @@ internal static class ThemeLayout
         UiTree tree = close.Tree!;
         tree.AppendChild(tree.Nodes.GetRef(close.Node).FirstChild, face.Node);
         return close;
+    }
+
+    /// <summary>
+    /// Says whether an element has a sibling before it and one after it, read when it is drawn: a Fluent timeline's item, whose rail
+    /// runs up to the item before and down to the item after (CSS's <c>:first-child</c> and <c>:last-child</c>, by which Ant Design
+    /// hides the last item's rail). A parent whose children change is laid out and drawn again, so the draw of each child reads the
+    /// new siblings.
+    /// </summary>
+    /// <param name="element">The element; one with no tree or no parent has neither.</param>
+    /// <returns>Whether a sibling comes before it, and whether one comes after it.</returns>
+    public static (bool Before, bool After) Siblings(Element element)
+    {
+        if (element.Tree is not { } tree || !tree.Nodes.IsAlive(element.Node))
+        {
+            return (false, false);
+        }
+
+        ref UiNode node = ref tree.Nodes.GetRef(element.Node);
+        if (node.Parent.IsNone)
+        {
+            return (false, false);
+        }
+
+        return (tree.Nodes.GetRef(node.Parent).FirstChild != element.Node, !node.NextSibling.IsNone);
     }
 
     /// <summary>
@@ -280,7 +306,11 @@ internal static class ThemeLayout
         {
             UiTree tree = _row.Tree!;
             LayoutStyle style = tree.Nodes.GetRef(_row.Node).Layout.Style;
-            tree.SetStyle(_row.Node, style with { Algorithm = stacked ? _stacked : _across });
+            LayoutAlgorithm algorithm = stacked ? _stacked : _across;
+            if (!ReferenceEquals(style.Algorithm, algorithm))
+            {
+                tree.SetStyle(_row.Node, style with { Algorithm = algorithm });
+            }
         }
     }
 }

@@ -22,6 +22,18 @@ internal interface IRenderTarget
     void Draw(ReadOnlySpan<DisplayList> lists, Color clearColor, GlyphAtlas atlas, TextureCache images);
 
     /// <summary>
+    /// Draws a display list into an image of the window that <see cref="TextureCache.Reserve"/> took, in place of what it showed:
+    /// the picture of a subtree (design §13.1, "タブの一覧"). It is called before the frame's <see cref="Draw"/>, whose lists may draw
+    /// the image. A target that draws nothing, as the tests' doubles, captures nothing.
+    /// </summary>
+    /// <param name="list">The list, at the picture's scale, its glyphs resolved.</param>
+    /// <param name="image">The image drawn into; the list does not draw it.</param>
+    /// <param name="clearColor">The color the image is cleared to first.</param>
+    /// <param name="atlas">The atlas the list's glyphs are in.</param>
+    /// <param name="images">The window's images, which the list's images and <paramref name="image"/> point into.</param>
+    void CaptureInto(DisplayList list, ImageHandle image, Color clearColor, GlyphAtlas atlas, TextureCache images) { }
+
+    /// <summary>
     /// Shows the back buffer.
     /// </summary>
     void Present();

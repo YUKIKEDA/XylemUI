@@ -27,10 +27,11 @@ internal abstract record LayoutAlgorithm
     // an alignment carry the grid's layout (114,936 bytes in the map of a Counter with Fluent's button; Issue #952).
 
     /// <summary>
-    /// Returns this layout with a gap between its children, or <see langword="null"/> when it has none (a block).
+    /// Returns this layout with a gap between its children, this same object when the gap is already that, or
+    /// <see langword="null"/> when it has none (a block).
     /// </summary>
     /// <param name="gap">The gap, on both axes.</param>
-    /// <returns>The layout with the gap, or <see langword="null"/>.</returns>
+    /// <returns>The layout with the gap, this object, or <see langword="null"/>.</returns>
     internal virtual LayoutAlgorithm? WithGap(LengthPercentage gap) => null;
 
     /// <summary>
@@ -120,7 +121,8 @@ internal abstract record LayoutAlgorithm
         public static Flex Column { get; } = new(new FlexProps { Direction = FlexDirection.Column });
 
         /// <inheritdoc/>
-        internal override LayoutAlgorithm WithGap(LengthPercentage gap) => new Flex(Props with { RowGap = gap, ColumnGap = gap });
+        internal override LayoutAlgorithm WithGap(LengthPercentage gap) =>
+            Props.RowGap.Equals(gap) && Props.ColumnGap.Equals(gap) ? this : new Flex(Props with { RowGap = gap, ColumnGap = gap });
 
         /// <inheritdoc/>
         internal override LayoutAlgorithm? WithContainerAlignment(in ContainerAlignment alignment)
@@ -168,7 +170,8 @@ internal abstract record LayoutAlgorithm
         }
 
         /// <inheritdoc/>
-        internal override LayoutAlgorithm WithGap(LengthPercentage gap) => new Grid(Props with { RowGap = gap, ColumnGap = gap });
+        internal override LayoutAlgorithm WithGap(LengthPercentage gap) =>
+            Props.RowGap.Equals(gap) && Props.ColumnGap.Equals(gap) ? this : new Grid(Props with { RowGap = gap, ColumnGap = gap });
 
         /// <inheritdoc/>
         internal override LayoutAlgorithm WithContainerAlignment(in ContainerAlignment alignment)
@@ -211,7 +214,8 @@ internal abstract record LayoutAlgorithm
                     "The box of a grid of tiles takes no gap: TileLayout.MainSpacing and CrossSpacing give its spaces.",
                     nameof(gap)
                 )
-                : new Virtual(Props with { Gap = gap });
+            : Props.Gap.Equals(gap) ? this
+            : new Virtual(Props with { Gap = gap });
     }
 
     /// <summary>

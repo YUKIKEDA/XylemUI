@@ -50,4 +50,59 @@ public sealed class CalendarSampleTests
         Assert.Equal(heading, app.AccessibilityOf(grid).Name);
         Assert.Equal(today, name);
     }
+
+    /// <summary>
+    /// The sample's segmented field is the last stop of Tab, and its tree is the one the NVDA test walks (Issue #1538): Shift+Tab
+    /// from no focus enters it at the minutes, three objects back is the pattern's text between the date and the time, with a
+    /// no-break space, and the object before the field's group is the same text with an ordinary space.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The sample's root function under the Fluent theme, with the supported locales of <c>CalendarApp.Options</c>, and the OS's
+    ///   languages given as each case's tag: "en-US" and "ja-JP".
+    ///
+    /// Steps:
+    /// - Press Shift+Tab; read the focused node, its group's children, and the node before the group among its parent's children.
+    ///
+    /// Expected:
+    /// - The minutes' segment (Minute, 分) has the focus; the group's last four children are a text, the hour's segment, the text
+    ///   ":", and the minutes' segment, and the first text is the locale's text between the date and the time (", " in en, " " in
+    ///   ja) with U+00A0 for U+0020; the node before the group is a text of that text with U+0020.
+    /// </remarks>
+    /// <param name="tag">The OS's language.</param>
+    /// <param name="minute">The minutes' segment's name.</param>
+    /// <param name="between">The text between the date and the time, with U+0020.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData("en-US", "Minute", ", ")]
+    [InlineData("ja-JP", "分", " ")]
+    public async Task Sample_TheFieldsTextBetweenTheDateAndTheTime_FollowsTheSameTextWithAnOrdinarySpace(string tag, string minute, string between)
+    {
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            global::Calendar.CalendarApp.Root,
+            Options(Light) with
+            {
+                SupportedLocales = global::Calendar.CalendarApp.Options.SupportedLocales,
+                SystemLocales = [tag],
+                Width = 980,
+                Height = 860,
+            }
+        );
+        _ = app.PumpAndSettle();
+        _ = app.Keyboard.Press(Key.Tab, KeyModifiers.Shift);
+        _ = app.PumpAndSettle();
+
+        AccessibilityNode focused = app.AccessibilityTree().Find(app.Tree.Focus.Focused)!;
+        AccessibilityNode group = focused.Parent!;
+        AccessibilityNode[] last = [.. group.Children.TakeLast(4)];
+        List<AccessibilityNode> siblings = group.Parent!.Children;
+        AccessibilityNode before = siblings[siblings.IndexOf(group) - 1];
+
+        Assert.Equal((SemanticsRole.SpinButton, minute), (focused.Role, focused.Name));
+        Assert.Equal(SemanticsRole.Group, group.Role);
+        Assert.Equal([SemanticsRole.Text, SemanticsRole.SpinButton, SemanticsRole.Text, SemanticsRole.SpinButton], last.Select(node => node.Role));
+        Assert.Same(focused, last[3]);
+        Assert.Equal([between.Replace(' ', '\u00A0'), ":"], new[] { last[0].Name, last[2].Name });
+        Assert.Equal((SemanticsRole.Text, between), (before.Role, before.Name));
+    }
 }
