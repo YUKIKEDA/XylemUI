@@ -229,6 +229,41 @@ public sealed class CommandPaletteTests
     }
 
     /// <summary>
+    /// A part of the window that binds the palette's keys in its own context takes them first, although the palette's row was added
+    /// after it; without the part's row the same keys open the palette from the same focus (the owner's condition, design §13.1,
+    /// "Opening and closing").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A closed palette, the focus on a box with the context <c>Part</c>, Ctrl+Shift+P bound to Save in <c>Part</c>, and then to
+    ///   <c>palette::Toggle</c> in <c>Window</c>.
+    ///
+    /// Steps:
+    /// - Press Ctrl+Shift+P; remove the part's row and press it again.
+    ///
+    /// Expected:
+    /// - Save is dispatched and the palette stays closed; then the palette opens, and no more action is dispatched.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task APartWithTheSameKeys_TakesThemBeforeThePalette()
+    {
+        await using Palette palette = await Palette.StartAsync();
+        _ = palette.Target.KeyContext("Part");
+        KeyBinding part = palette.App.Keymap.Bind("ctrl-shift-p", new Save(), "Part");
+        _ = palette.App.Keymap.Bind("ctrl-shift-p", new CommandPaletteActions.Toggle(), "Window");
+
+        palette.Press(Key.P, KeyModifiers.Control | KeyModifiers.Shift);
+        Assert.False(palette.IsOpen.Get());
+        Assert.Equal(["Save closed focused"], palette.Log);
+
+        Assert.True(palette.App.Keymap.Remove(part));
+        palette.Press(Key.P, KeyModifiers.Control | KeyModifiers.Shift);
+        Assert.True(palette.IsOpen.Get());
+        Assert.Single(palette.Log);
+    }
+
+    /// <summary>
     /// When nothing matches, the list is hidden and "No results found" shows in its place, the field is not expanded, Enter does
     /// nothing, and Esc still closes; a text that matches shows the list again.
     /// </summary>
@@ -652,17 +687,16 @@ public sealed class CommandPaletteTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - An open palette with "p" typed, whose rows show the title and read every signal in an effect; and a text field alone, with the
-    ///   palette's placeholder and a <c>TextEditing</c>, focused, with "p" typed. A field makes a string of its text at each edit, so
-    ///   neither allocates nothing.
+    /// - An open palette, whose rows show the title and read every signal in an effect; and a text field alone, with the palette's
+    ///   placeholder and a <c>TextEditing</c>, focused. A field makes a string of its text at each edit, so neither allocates nothing.
     ///
     /// Steps:
-    /// - In each, 200 rounds of "a" (every action matches, in the order of the scores), Backspace, "z" (none matches: the list goes and
-    ///   the text comes), Backspace, each with a frame of 16 ms; after 200 rounds not counted, five windows of 200, of which the least
-    ///   is read, so that work of the runtime in one window is not counted.
+    /// - In each, from the empty field, 200 rounds of "p" (all match, Undo before Paste), Backspace, "z" (none: the list goes and the text
+    ///   comes), Backspace, each with a frame of 16 ms; after 200 rounds not counted, five windows of 200, of which the least is read,
+    ///   so that work of the runtime in one window is not counted.
     ///
     /// Expected:
-    /// - The same number of bytes; more than one order of the rows was shown.
+    /// - The same number of bytes. The third row showed both Paste and Undo, so the rows were sorted again.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -673,10 +707,7 @@ public sealed class CommandPaletteTests
             HeadlessApp app = await HeadlessApp.StartAsync(
                 () =>
                     Column(
-                        TextField(
-                            Signal.Create(string.Empty),
-                            new TextFieldOptions { Editing = new TextEditing(), Placeholder = "Type a command" }
-                        )
+                        TextField(Signal.Create(string.Empty), new TextFieldOptions { Editing = new TextEditing(), Placeholder = "Type a command" })
                     ),
                 new HeadlessOptions
                 {
@@ -690,20 +721,26 @@ public sealed class CommandPaletteTests
             _ = app.PumpAndSettle();
             Assert.True(app.Tree.Focus.MoveToTabEnd(last: false));
             _ = app.PumpAndSettle();
-            _ = app.Keyboard.Type("p");
             field = TypingBytes(app);
         }
 
         int read = 0;
-        var firsts = new HashSet<string>();
+        int made = 0;
+        var third = new HashSet<string>();
         await using Palette palette = await Palette.StartAsync(
             new CommandPaletteOptions
             {
                 Row = row =>
                 {
+                    bool isThird = ++made == 3;
                     _ = Effect.Create(() =>
                     {
-                        _ = firsts.Add(row.Title.Get());
+                        string title = row.Title.Get();
+                        if (isThird)
+                        {
+                            _ = third.Add(title);
+                        }
+
                         read += row.Matches.Get().Count + (row.IsSelected.Get() ? 1 : 0) + (row.Keys.Get() is null ? 0 : 1);
                     });
                     return Box(Elements.Text(row.Title.Get)).Height(20);
@@ -711,15 +748,14 @@ public sealed class CommandPaletteTests
             }
         );
         palette.Open();
-        palette.Type("p");
         long palettes = TypingBytes(palette.App);
 
         Assert.NotEqual(0, read);
-        Assert.Equal(4, firsts.Count);
+        Assert.Equal([Paste.Title, Undo.Title], third.Order(StringComparer.Ordinal));
         Assert.Equal(field, palettes);
     }
 
-    // The bytes of 200 rounds of typing and erasing "a" and "z", the least of five windows after one not counted.
+    // The bytes of 200 rounds of typing and erasing "p" and "z", the least of five windows after one not counted.
     private static long TypingBytes(HeadlessApp app)
     {
         long least = long.MaxValue;
@@ -728,7 +764,7 @@ public sealed class CommandPaletteTests
             long before = GC.GetAllocatedBytesForCurrentThread();
             for (int i = 0; i < 200; i++)
             {
-                Key("a");
+                Key("p");
                 Erase();
                 Key("z");
                 Erase();

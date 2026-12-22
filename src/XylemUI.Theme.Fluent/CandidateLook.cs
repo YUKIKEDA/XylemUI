@@ -8,8 +8,9 @@ namespace XylemUI.Theme.Fluent;
 //
 // Fluent's option shows its ring while it is the active descendant and the user navigates with the keyboard (O lines 46 to 61;
 // react-aria's useActiveDescendant.ts lines 52 to 65 and 97 to 99), so a row's selected look follows whether the field's focus shows
-// its ring. That changes with the last input, which the field's key and pointer presses report, before the field handles them: the
-// rows' selected looks are set again then, and only when the ring comes or goes. Fluent's option takes no check mark here, as its tag
+// its ring. That changes with the last input, which the field's key and pointer presses report, before the field handles them, and so
+// do the actions of the keys that move the selection, which the keymap takes before the key handlers: the rows' selected looks are
+// set again then, and only when the ring comes or goes. Fluent's option takes no check mark here, as its tag
 // picker's option has none (react-tag-picker's TagPickerOption/useTagPickerOptionStyles.styles.ts lines 53 to 58).
 
 /// <summary>
@@ -44,7 +45,11 @@ internal sealed class CandidateLook
     public void Attach(Element field)
     {
         _field = field;
-        _ = field.On(KeyEventKind.Down, EventPhase.Capture, KeyPressed).On(PointerEventKind.Down, EventPhase.Capture, PointerPressed);
+        _ = field
+            .On(KeyEventKind.Down, EventPhase.Capture, KeyPressed)
+            .On(PointerEventKind.Down, EventPhase.Capture, PointerPressed)
+            .OnActionsOf<MenuAction>(MenuAsked, static _ => false, EventPhase.Capture)
+            .OnActionsOf<SelectAction>(SelectAsked, static _ => false, EventPhase.Capture);
     }
 
     /// <summary>
@@ -153,6 +158,11 @@ internal sealed class CandidateLook
         _ = row.Selected(_ring ? new PaintStyle { InnerRing = ButtonLooks.FocusRing(theme, theme.Sizes.StrokeWidths.StrokeWidthThick) } : default);
 
     private void KeyPressed(in KeyEvent e) => Follow();
+
+    // These only watch: they answer that they can take no action, so that no menu item is enabled by them.
+    private void MenuAsked(in ActionEvent<MenuAction> e) => Follow();
+
+    private void SelectAsked(in ActionEvent<SelectAction> e) => Follow();
 
     private void PointerPressed(in PointerEvent e) => Follow();
 

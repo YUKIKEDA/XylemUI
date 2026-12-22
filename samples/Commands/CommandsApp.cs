@@ -59,9 +59,9 @@ public static class CommandsApp
             .OnAction((in ActionEvent<Share> _) => last.Set("Share"))
             .OnAction((in ActionEvent<Delete> _) => last.Set("Delete"))
             .OnAction((in ActionEvent<OpenSettings> _) => last.Set("Settings"))
-            .OnAction((in ActionEvent<ToggleBold> _) => bold.Set(!bold.Peek()))
-            .OnAction((in ActionEvent<ToggleItalic> _) => italic.Set(!italic.Peek()))
-            .OnAction((in ActionEvent<ToggleWordWrap> _) => wrap.Set(!wrap.Peek()));
+            .OnAction((in ActionEvent<ToggleBold> _) => bold.Set(!bold.Get()))
+            .OnAction((in ActionEvent<ToggleItalic> _) => italic.Set(!italic.Get()))
+            .OnAction((in ActionEvent<ToggleWordWrap> _) => wrap.Set(!wrap.Get()));
     }
 
     /// <summary>
@@ -70,7 +70,7 @@ public static class CommandsApp
     /// <param name="keymap">The keymap.</param>
     public static void BindKeys(Keymap keymap)
     {
-        _ = keymap.Bind("ctrl-shift-p", new CommandPaletteActions.Toggle());
+        _ = keymap.Bind("ctrl-shift-p", new CommandPaletteActions.Toggle(), "Window");
         _ = keymap.Bind("ctrl-b", new ToggleBold());
         _ = keymap.Bind("ctrl-i", new ToggleItalic());
         _ = keymap.Bind("ctrl-shift-s", new Share());

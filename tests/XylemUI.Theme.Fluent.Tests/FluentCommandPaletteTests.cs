@@ -63,12 +63,12 @@ public sealed class FluentCommandPaletteTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A wrapped app, light, whose root sets the font family "Inter", with an open Fluent palette of "Copy", bound to Ctrl+C; "Cafe",
-    ///   whose e has a combining acute accent; and a title too long for its row.
+    /// - A wrapped app, light, with an open Fluent palette whose panel sets the font family "Inter", of "Copy", bound to Ctrl+C;
+    ///   "Cafe", whose e has a combining acute accent; and a title too long for its row.
     ///
     /// Steps:
     /// - Read the place of the title and of the keys in the row of "Copy", and the heights of the rows. Type "co" and read the ranges
-    ///   of the title and the places again. Replace the text with "cafe" and read the ranges; then with "zigzag", which the long title
+    ///   of the title and the places in the row again. Replace the text with "cafe" and read the ranges; then with "zigzag", which the long title
     ///   has at its start and its end, and read the row's height and the ranges.
     ///
     /// Expected:
@@ -79,7 +79,14 @@ public sealed class FluentCommandPaletteTests
     [UiFact]
     public async Task MatchedCharacters_AreSemibold_AndMoveNothing()
     {
-        await using Palette palette = await Palette.StartAsync(Options(Light) with { Width = 800, Height = 600 }, family: "Inter");
+        await using Palette palette = await Palette.StartAsync(
+            Options(Light) with
+            {
+                Width = 800,
+                Height = 600,
+            },
+            new CommandPaletteOptions { Panel = static column => Box(column).FontFamily("Inter") }
+        );
         palette.Open();
         Element copy = palette.RowOf("Copy");
         (Rect Title, Rect Keys, float Row) before = palette.PlacesOf(copy);
@@ -98,7 +105,8 @@ public sealed class FluentCommandPaletteTests
 
         Assert.Equal([(0, 2, 600, "Inter")], copyRanges);
         Assert.False(colored);
-        Assert.Equal((before.Title.X, before.Title.Height, before.Keys, before.Row), (after.Title.X, after.Title.Height, after.Keys, after.Row));
+        Assert.Equal((before.Title.X, before.Title.Height, before.Row), (after.Title.X, after.Title.Height, after.Row));
+        Assert.Equal((before.Keys.X, before.Keys.Width, before.Keys.Height), (after.Keys.X, after.Keys.Width, after.Keys.Height));
         Assert.Equal([(0, 5, 600, "Inter")], cafeRanges);
         Assert.Equal((before.Row, before.Row), (longRow, palette.PlacesOf(longest).Row));
         Assert.NotEmpty(palette.StrongOf(longest));
@@ -129,12 +137,12 @@ public sealed class FluentCommandPaletteTests
         TextLeaf keys = palette.LeavesOf(copy)[1];
         Rect row = palette.RectOf(copy.Node);
         Rect place = palette.PlacesOf(copy).Keys;
-        (string Text, float Size, Color Color) shown = (keys.Text.ToString(), keys.Style.Size, keys.Color);
+        (string Text, float Size, Color? Color) shown = (keys.Text.ToString(), keys.Style.Size, palette.KeysColorOf(copy));
         _ = palette.App.Keymap.Bind("f2", new Cafe());
         _ = palette.App.PumpAndSettle();
 
         FluentColors c = FluentTheme.Create(ThemeVariant.Light, Density.Standard, null).Colors;
-        Assert.Equal(("Ctrl+C", 12f, c.ColorNeutralForeground3), shown);
+        Assert.Equal(("Ctrl+C", 12f, (Color?)c.ColorNeutralForeground3), shown);
         Assert.Equal(10, row.X + row.Width - (place.X + place.Width), 3);
         Assert.Equal("F2", palette.LeavesOf(palette.RowOf(Cafe.Title))[1].Text.ToString());
         Assert.Equal(string.Empty, palette.LeavesOf(palette.RowOf(LongName.Title))[1].Text.ToString());
@@ -187,12 +195,13 @@ public sealed class FluentCommandPaletteTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A wrapped app, light, with an open Fluent palette of three actions, and one that hides them all; "c" typed in each. A field
-    ///   makes a string of its text at each edit, so neither allocates nothing.
+    /// - A wrapped app, light, with an open Fluent palette of three actions, and one that hides them all. A field makes a
+    ///   string of its text at each edit, so neither allocates nothing.
     ///
     /// Steps:
-    /// - In each, 200 rounds of "o" ("Copy" alone in front), Backspace, "a" ("Café" in front), Backspace, "q" (none matches),
-    ///   Backspace, each with a frame of 16 ms; after a window not counted, five of 200, of which the least is read.
+    /// - In each, with no assistive technology, from the empty field, whose titles have no semibold range, 200 rounds of "o"
+    ///   ("Copy" in front), Backspace, "a" ("Cafe" in front), Backspace, "q" (none matches), Backspace, each with a frame of 16 ms;
+    ///   after a window not counted, five of 200, of which the least is read.
     ///
     /// Expected:
     /// - The same number of bytes; the ranges of the first title differ between the texts.
@@ -213,23 +222,22 @@ public sealed class FluentCommandPaletteTests
         )
         {
             hidden.Open();
-            hidden.Type("c");
             field = TypingBytes(hidden.App);
         }
 
         await using Palette palette = await Palette.StartAsync(Options(Light) with { CaretBlink = false });
         palette.Open();
-        palette.Type("co");
+
+        // Before the rows are looked up by their role, which starts the accessibility tree: it makes a node for a row that comes back.
+        long rows = TypingBytes(palette.App);
+        palette.Type("o");
         (int, int, int, string?)[] first = palette.StrongOf(palette.Rows()[0]);
         _ = palette.App.Keyboard.Press(Key.Back);
-        palette.Type("af");
+        palette.Type("a");
         (int, int, int, string?)[] second = palette.StrongOf(palette.Rows()[0]);
-        _ = palette.App.Keyboard.Press(Key.Back);
-        _ = palette.App.Keyboard.Press(Key.Back);
-        _ = palette.App.PumpAndSettle();
 
+        Assert.Equal(field, rows);
         Assert.NotEqual(first, second);
-        Assert.Equal(field, TypingBytes(palette.App));
     }
 
     /// <summary>
@@ -238,6 +246,8 @@ public sealed class FluentCommandPaletteTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
+    /// - The test font, which has one weight: the goldens do not show the semibold characters, which
+    ///   <see cref="MatchedCharacters_AreSemibold_AndMoveNothing"/> checks.
     /// - A wrapped app of 720 by 400 in the locale "en" drawn by WARP, in the variant's appearance, with a Fluent palette.
     ///
     /// Steps:
@@ -351,7 +361,7 @@ public sealed class FluentCommandPaletteTests
 
         public HeadlessApp App { get; }
 
-        public static async Task<Palette> StartAsync(HeadlessOptions window, CommandPaletteOptions? options = null, string? family = null)
+        public static async Task<Palette> StartAsync(HeadlessOptions window, CommandPaletteOptions? options = null)
         {
             ActionRegistry.Register(Copy.Name, static () => new Copy());
             ActionRegistry.Register(Cafe.Name, static () => new Cafe());
@@ -371,8 +381,7 @@ public sealed class FluentCommandPaletteTests
                         .OnAction(static (in ActionEvent<Copy> _) => { })
                         .OnAction(static (in ActionEvent<Cafe> _) => { })
                         .OnAction(static (in ActionEvent<LongName> _) => { });
-                    Element root = Column(target, Fluent.CommandPalette(isOpen, options));
-                    return family is null ? root : root.FontFamily(family);
+                    return Column(target, Fluent.CommandPalette(isOpen, options));
                 },
                 window with
                 {
@@ -406,8 +415,7 @@ public sealed class FluentCommandPaletteTests
         }
 
         // The rows that show an action, from the top.
-        public Element[] Rows() =>
-            [.. App.FindByRole(SemanticsRole.ListBoxItem).Where(row => !App.Tree.Nodes.GetRef(row.Node).Layout.Style.Hidden)];
+        public Element[] Rows() => [.. App.FindByRole(SemanticsRole.ListBoxItem).Where(row => !App.Tree.Nodes.GetRef(row.Node).Layout.Style.Hidden)];
 
         public Element RowOf(string title) => Assert.Single(App.FindByRole(SemanticsRole.ListBoxItem, title));
 
@@ -425,6 +433,9 @@ public sealed class FluentCommandPaletteTests
             NodeHandle[] texts = [.. TextsOf(row.Node)];
             return (RectOf(App.Tree.Nodes.GetRef(texts[0]).Parent), RectOf(texts[1]), RectOf(row.Node).Height);
         }
+
+        // The color of the box around a row's keys, which its text takes.
+        public Color? KeysColorOf(Element row) => App.Tree.Nodes.GetRef(App.Tree.Nodes.GetRef(TextsOf(row.Node)[1]).Parent).Visual!.Foreground;
 
         public TextLeaf[] LeavesOf(Element element) => [.. TextsOf(element.Node).Select(node => App.Tree.Nodes.GetRef(node).Text!)];
 

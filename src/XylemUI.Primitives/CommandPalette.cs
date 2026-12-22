@@ -198,9 +198,7 @@ public static partial class Primitive
             // A press on the surface leaves the focus in the field.
             Element head = Whole(options.Field?.Invoke(field) ?? field);
             Element column = ThemeLayout.ShrinkingColumn(
-                dress?.Separator is { } separator
-                    ? Column(head, Whole(separator()), Whole(_empty), _list)
-                    : Column(head, Whole(_empty), _list)
+                dress?.Separator is { } separator ? Column(head, Whole(separator()), Whole(_empty), _list) : Column(head, Whole(_empty), _list)
             );
             return (options.Panel?.Invoke(column) ?? column).KeepsFocusOnPress();
         }

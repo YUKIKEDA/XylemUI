@@ -107,9 +107,7 @@ public static partial class Fluent
         _ = Effect.Create(() =>
         {
             FluentTheme t = theme.Get();
-            _ = line.Height(t.Sizes.StrokeWidths.StrokeWidthThin)
-                .Margin(0, t.Spacing.SpacingVerticalS)
-                .Background(t.Colors.ColorNeutralStroke2);
+            _ = line.Height(t.Sizes.StrokeWidths.StrokeWidthThin).Margin(0, t.Spacing.SpacingVerticalS).Background(t.Colors.ColorNeutralStroke2);
         });
         return line;
     }
@@ -140,9 +138,7 @@ public static partial class Fluent
         // The box clips and does not scroll, so that it is no scroll viewer.
         Element title = Elements.Row(ThemeLayout.Keep(EmphasizedTitle(theme, row))).Overflow(Overflow.Clip, Overflow.Visible);
         Element keys = Elements.Box(ThemeLayout.Keep(Elements.Text(() => row.KeysText!.Get() ?? string.Empty))).Padding(2, 0);
-        Element content = ThemeLayout.Grow(
-            Elements.Row(ThemeLayout.Grow(title), ThemeLayout.Keep(keys)).AlignItems(AlignItems.Center)
-        );
+        Element content = ThemeLayout.Grow(Elements.Row(ThemeLayout.Grow(title), ThemeLayout.Keep(keys)).AlignItems(AlignItems.Center));
         _ = Effect.Create(() =>
         {
             FluentTheme t = theme.Get();
@@ -173,7 +169,13 @@ public static partial class Fluent
                 FontWeight strong = theme.Get().Typography.Body1Strong.Weight;
                 if (matches.Count == 0)
                 {
-                    text.Write(all);
+                    // A range with no style of its own: a text that gets and loses its ranges makes them again each time
+                    // (TextLeaf.TakeRanges), at the first character typed and at the last one erased.
+                    using (text.Style(default))
+                    {
+                        text.Write(all);
+                    }
+
                     return;
                 }
 

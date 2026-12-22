@@ -362,6 +362,7 @@ internal static class PaletteCost
         public int Matches()
         {
             int size = 0;
+            _tree.Accessibility.Start();
             Walk(_tree.Accessibility.Root!);
             return size;
 
