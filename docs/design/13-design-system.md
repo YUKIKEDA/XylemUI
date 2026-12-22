@@ -190,11 +190,11 @@ public static Element Select<T>(Signal<T> value, IReadOnlyList<T> options, Func<
   | 使えない項目 | 文字も印も `colorNeutralForegroundDisabled` で、ホバーと押下の背景は無い。カーソルは矢印 | O 63〜70・114〜120・134 行目 |
 
 - **分け合う部品:** 箱は、文字の欄・NumberBox・AutoComplete と同じ `InputDress`、一覧の面と項目は、候補の一覧と同じ `CandidateLook` で描く。Compact の箱は、ほかの欄と同じく高さ 24 で、余白は Small の値である（問い 63）
-- **一覧の高さが候補の一覧と違う理由:** 候補の一覧は、窓の高さに比べる値を持たないので 374 にした（問い 60）。Select は、開く時に窓の高さを読んで Fluent v9 の 80vh をそのまま使う。WinUI の ComboBox は 504 である（microsoft-ui-xaml の `3f2cbed9`、`controls/dev/ComboBox/ComboBox_themeresources.xaml` 361 行目）
+- **一覧の高さが候補の一覧と違う理由:** 候補の一覧は、窓の高さに比べる値を持たないので 374 にした（問い 60）。Select は、窓の高さのシグナル（`FluentRoot`）を読んで Fluent v9 の 80vh をそのまま使う。WinUI の ComboBox は 504 である（microsoft-ui-xaml の `3f2cbed9`、`controls/dev/ComboBox/ComboBox_themeresources.xaml` 361 行目）
 - **PageUp・PageDown:** 移る量は、`MaxDropDownHeight` でなく、一覧の実際の高さから決める。窓に合わせて低くなった一覧で、見えている分より多く移らないためである
-- **提案（オーナーの確認待ち）:**
+- **決定（[PR #1580 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1580#issuecomment-7955015337)）:**
   - `Placeholder` は `SelectOptions<T>` に置き、値が `null` で、選択肢にも `null` が無い間に出す。Fluent v9 は、選んだ項目の文字が空の間に出す（`useDropdown.tsx` 120 行目）。`null` でない値が選択肢に無い時は、上の「Select の箱」のとおり、その値を見せる。値型は `int?` のようにして使う
-  - 一覧が開いた後に窓を低くしても、一覧の高さは開いた時のままにする
+  - 一覧が開いている間に窓の高さが変わったら、一覧の最大の高さも同じフレームで変える。窓を低くすると縮み、高くすると元の高さまで戻る。Fluent v9 も、窓の大きさが変わるたびに位置と高さを計算し直す（`react-positioning` の `createPositionManager.ts` 199 行目、P 26 行目の `autoSize`）
 - **Fluent v9 と違う所:**
   - 項目の輪は、行の外 2 px でなく、行の縁に描く（候補の一覧の「実装で決めた形」の (2) と同じ）
   - 使えない箱のカーソルは、`not-allowed`（D 191 行目）にしない。Theme.Fluent のほかの部品と同じである

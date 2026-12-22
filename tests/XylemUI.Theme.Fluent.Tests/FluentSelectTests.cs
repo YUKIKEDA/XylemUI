@@ -1,3 +1,4 @@
+using System.Numerics;
 using XylemUI.Primitives;
 using XylemUI.Testing.D3D11;
 using XylemUI.Testing.XUnit;
@@ -36,13 +37,14 @@ public sealed class FluentSelectTests
     ///   in the standard density, and in Compact.
     ///
     /// Steps:
-    /// - Read each box's height and width, where its value's room starts, how far the chevron's end is from the box's end, the
-    ///   chevron's width and color.
+    /// - Read each box's height and width, where its value's room starts, how far the chevron's end is from the box's end and its
+    ///   start from the value's room, the chevron's width and color, and the text's size and height.
     ///
     /// Expected:
     /// - Standard: 24, 32, 40, and 52 (40 with 5 above and below and the border); Compact: 24 for the three. 250 wide.
-    ///   Room of 8, 12, and 18 before the value and 6, 10, and 12 after the chevron, the small size's in Compact; chevrons of 16,
-    ///   20, and 24 in colorNeutralStrokeAccessible.
+    ///   Room of 8, 12, and 18 before the value and 6, 10, and 12 after the chevron, the small size's in Compact; between them,
+    ///   standard, 4, 4, and 12. Chevrons of 16, 20, and 24 in colorNeutralStrokeAccessible. Text of 12 on 16, 14 on 20, and 16 on 22:
+    ///   caption1, body1, and body2.
     /// </remarks>
     /// <param name="density">The density.</param>
     /// <returns>A task that completes when the test ends.</returns>
@@ -72,15 +74,20 @@ public sealed class FluentSelectTests
         Rect[] rects = [.. boxes.Select(b => app.Tree.GetRect(b.Node))];
         Rect[] chevrons = [.. boxes.Select(b => app.Tree.GetRect(Last(app, b.Node)))];
         float[] before = [.. boxes.Select(b => app.Tree.GetRect(First(app, b.Node)).X + PaddingOf(app, First(app, b.Node)).Left - 1)];
+        float[] between = [.. boxes.Zip(chevrons, (b, icon) => icon.X - EndOfValue(app, First(app, b.Node)))];
+        TextStyle[] texts = [.. boxes.Take(3).Select(b => app.Tree.TextStyleOf(Texts(app, b.Node)[0]))];
         float[] after = [.. rects.Zip(chevrons, (box, icon) => box.Width - 1 - icon.X - icon.Width)];
 
         Assert.All(rects, r => Assert.Equal(250f, r.Width));
         Assert.Equal([16f, 20f, 24f], chevrons.Take(3).Select(r => r.Width));
         Assert.All(boxes, b => Assert.Equal(c.ColorNeutralStrokeAccessible, app.Tree.Nodes.GetRef(Last(app, b.Node)).Text!.Color));
+        Assert.Equal([12f, 14f, 16f], texts.Select(t => t.Size));
+        Assert.Equal([16f, 20f, 22f], boxes.Take(3).Select(b => app.Tree.GetRect(Texts(app, b.Node)[0]).Height));
         if (density == Density.Standard)
         {
             Assert.Equal([24f, 32f, 40f, 52f], rects.Select(r => r.Height));
             Assert.Equal([8f, 12f, 18f, 12f], before);
+            Assert.Equal([4f, 4f, 12f, 4f], between);
             Assert.Equal([6f, 10f, 12f, 10f], after);
         }
         else
@@ -356,12 +363,13 @@ public sealed class FluentSelectTests
     ///
     /// Steps:
     /// - Focus the box and press F4; read the surface's look, width, and place; each option's checkmark's opacity
-    ///   and place, padding, height, color, and hovered and pressed backgrounds; the rows' rings; and the focused row's state.
+    ///   and place, padding, height, color, cursor, and hovered and pressed backgrounds; the rows' rings; and the focused row's state.
     ///
     /// Expected:
     /// - colorNeutralBackground1, corners 4, 300 wide, 34 down. The checkmarks 16 wide, 6 from the option's start, the content 6 after it;
     ///   opacity 0, 1, 0, 0. Options 32 high with a padding of 8 and 6; colorNeutralForeground1 with
-    ///   colorNeutralBackground1Hover and Pressed, and for "cherry" colorNeutralForegroundDisabled with neither. The ring of 2, and the
+    ///   colorNeutralBackground1Hover and Pressed, and for "cherry" colorNeutralForegroundDisabled with neither. The hand over
+    ///   each but "cherry", which has the arrow. The ring of 2, and the
     ///   second row FocusVisible.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
@@ -416,6 +424,10 @@ public sealed class FluentSelectTests
             [(hover, press), (hover, press), (null, null), (hover, press)],
             options.Select(o => (VisualOf(app, o).States?.Hovered?.Background, VisualOf(app, o).States?.Pressed?.Background))
         );
+        Assert.Equal(
+            [CursorKind.Hand, CursorKind.Hand, CursorKind.Arrow, CursorKind.Hand],
+            options.Select(o => app.Tree.Nodes.GetRef(o).Input!.Cursor!.Value)
+        );
         Assert.All(rows, r => Assert.Equal(ring, VisualOf(app, r.Node).States!.Focus!.FocusVisible!.Value.InnerRing));
         Assert.Equal([false, true, false, false], rows.Select(r => (app.Tree.Nodes.GetRef(r.Node).Pseudo & PseudoState.FocusVisible) != 0));
     }
@@ -426,15 +438,18 @@ public sealed class FluentSelectTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A wrapped app of 400 by 300, light, of a Fluent select of 40 options; the same with a height of 1,000; and one, 800 by
-    ///   600, of the same whose options give a height of 100 and a panel that wraps the list in a box keyed "panel", with a least width of 80 and a width of 100.
+    /// - A wrapped app of 400 by 300, light, of a Fluent select of 40 options; the same below a
+    ///   box 260 high; the first with a height of 1,000; and one, 800 by 600, of the same whose options give a height of 100 and a
+    ///   panel that wraps the list in a box keyed "panel", with a least width of 80 and a width of 100.
     ///
     /// Steps:
-    /// - Open each with F4 on the focused box. In the first read the surface's height, press PageDown, and read the focused
-    ///   row. In the second read the surface's height. In the third read the list's most height and the box's width.
+    /// - Open each with F4 on the focused box. In the first read the surface's height, press PageDown, read the focused
+    ///   row, press PageDown and PageUp, and read it again. In the second read the list's bottom and the box's top. In the third read
+    ///   the surface's height. In the fourth read the list's most height and the box's width.
     ///
     /// Expected:
-    /// - The surface 240 high, the seventh row (234 of rows of 34) focused; 300, the window's; 100 in the panel, and 100 wide.
+    /// - The surface 240 high, the seventh row (234 of rows of 34) focused, both times; the
+    ///   list's bottom 2 above the box; 300, the window's; 100 in the panel, and 100 wide.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -458,8 +473,31 @@ public sealed class FluentSelectTests
             _ = app.PumpAndSettle();
             int focused = app.FindByRole(SemanticsRole.ListBoxItem).ToList().FindIndex(r => r.Node == app.Tree.Focus.Focused);
 
+            _ = app.Keyboard.Press(Key.PageDown);
+            _ = app.PumpAndSettle();
+            _ = app.Keyboard.Press(Key.PageUp);
+            _ = app.PumpAndSettle();
+            int back = app.FindByRole(SemanticsRole.ListBoxItem).ToList().FindIndex(r => r.Node == app.Tree.Focus.Focused);
+
             Assert.Equal(240f, surface.Height, 0.01f);
-            Assert.Equal(6, focused);
+            Assert.Equal((6, 6), (focused, back));
+        }
+
+        Element low = default;
+        await using (
+            HeadlessApp app = await HeadlessApp.StartAsync(
+                () => Column(Box().Height(260), low = Fluent.Select(Signal.Create("o0"), many, Item)),
+                Options(Light) with
+                {
+                    Width = 400,
+                    Height = 300,
+                }
+            )
+        )
+        {
+            Open(app);
+            Rect surface = app.Tree.GetRect(First(app, app.Popups[^1].Node));
+            Assert.Equal(app.Tree.GetRect(low.Node).Y - 2, surface.Y + surface.Height, 0.01f);
         }
 
         await using (
@@ -504,6 +542,107 @@ public sealed class FluentSelectTests
             _ = app.Focus(app.FindByRole(SemanticsRole.ComboBox)[0]);
             _ = app.Keyboard.Press(Key.F4);
             _ = app.PumpAndSettle();
+        }
+    }
+
+    /// <summary>
+    /// The open list follows the window's height, below its box and above it: it shrinks to four fifths of a lower window, still
+    /// scrolls to its last option by the keys and by the wheel, moves by what shows, and grows back.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app of 400 by 600, light, of a Fluent select of 40 options at the top; and one of the same below a box 500 high.
+    ///
+    /// Steps:
+    /// - Open the first with F4 on the focused box; read the surface's height; press PageDown and read the focused row. Resize the
+    ///   window to 300 high; read the height. Press Home and PageDown, and read the focused row; press End, and read the last row's
+    ///   middle; press Home, turn the wheel over the list by 100,000 down, and read the middle again. Pump 100 frames under
+    ///   <c>PerformanceAssert.DoesNotAllocate</c>. Resize to 600 and read the height.
+    /// - Open the second; read the surface's height and the list's bottom; resize to 540 high; read both again.
+    ///
+    /// Expected:
+    /// - 480 and the row 13; 240 and the row 6; the last row's middle inside the list both times; no allocation; 480.
+    /// - 480, then 432, the bottom 2 above the box both times.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task List_FollowsTheWindowsHeight_WhileItIsOpen()
+    {
+        string[] many = [.. Enumerable.Range(0, 40).Select(static i => $"o{i}")];
+        HeadlessOptions high = Options(Light) with { Width = 400, Height = 600 };
+        await using (HeadlessApp app = await HeadlessApp.StartAsync(() => Column(Fluent.Select(Signal.Create("o0"), many, Item)), high))
+        {
+            Open(app);
+            float before = Shown(app).Height;
+            int paged = Press(app, Key.PageDown);
+            app.Resize(400, 300);
+            _ = app.PumpAndSettle();
+            Rect low = Shown(app);
+            _ = Press(app, Key.Home);
+            int pagedLow = Press(app, Key.PageDown);
+            int last = Press(app, Key.End);
+            Element[] rows = app.FindByRole(SemanticsRole.ListBoxItem).ToArray();
+            int byKey = app.CenterOf(rows[^1]).Y;
+            _ = Press(app, Key.Home);
+            int atTop = app.CenterOf(rows[^1]).Y;
+            app.Input.Handle(
+                new PointerInput(
+                    PointerInputKind.Wheel,
+                    100,
+                    150,
+                    PointerButton.None,
+                    PointerButtons.None,
+                    KeyModifiers.None,
+                    0,
+                    app.Time.Elapsed,
+                    PointerType.Mouse,
+                    Delta: new Vector2(0, 100_000)
+                )
+            );
+            _ = app.PumpAndSettle();
+            int byWheel = app.CenterOf(rows[^1]).Y;
+            _ = PerformanceAssert.DoesNotAllocate(100, _ => app.Pump(TimeSpan.FromMilliseconds(16)));
+            app.Resize(400, 600);
+            _ = app.PumpAndSettle();
+
+            Assert.Equal((480f, 240f, 480f), (before, low.Height, Shown(app).Height));
+            Assert.Equal((13, 6, 39), (paged, pagedLow, last));
+            Assert.True(atTop > low.Y + low.Height);
+            Assert.InRange(byKey, low.Y, low.Y + low.Height);
+            Assert.InRange(byWheel, low.Y, low.Y + low.Height);
+        }
+
+        Element box = default;
+        await using HeadlessApp above = await HeadlessApp.StartAsync(
+            () => Column(Box().Height(500), box = Fluent.Select(Signal.Create("o0"), many, Item)),
+            high
+        );
+        Open(above);
+        Rect tall = Shown(above);
+        above.Resize(400, 540);
+        _ = above.PumpAndSettle();
+        Rect lower = Shown(above);
+        float top = above.Tree.GetRect(box.Node).Y;
+
+        Assert.Equal((480f, 432f), (tall.Height, lower.Height));
+        Assert.Equal((top - 2, top - 2), (tall.Y + tall.Height, lower.Y + lower.Height));
+
+        static void Open(HeadlessApp app)
+        {
+            _ = app.PumpAndSettle();
+            _ = app.Focus(app.FindByRole(SemanticsRole.ComboBox)[0]);
+            _ = Press(app, Key.F4);
+        }
+
+        // The open list's box in the window, its surface included.
+        static Rect Shown(HeadlessApp app) => app.Tree.GetRect(First(app, app.Popups[^1].Node));
+
+        // Presses a key, and returns the index of the row that has the focus then.
+        static int Press(HeadlessApp app, Key key)
+        {
+            _ = app.Keyboard.Press(key);
+            _ = app.PumpAndSettle();
+            return app.FindByRole(SemanticsRole.ListBoxItem).ToList().FindIndex(r => r.Node == app.Tree.Focus.Focused);
         }
     }
 
@@ -564,7 +703,8 @@ public sealed class FluentSelectTests
         );
         _ = app.PumpAndSettle();
 
-        // The first focus grows the buffers once, and the 10 runs that are not measured only focus the button.
+        // The line of the focus is the window's first transform, which makes the display list's streams of scopes once (DisplayList's
+        // ScopeStreams, 2,808 bytes); the 10 runs that are not measured only focus the button.
         _ = app.Focus(box);
         _ = app.PumpAndSettle();
 
@@ -686,6 +826,13 @@ public sealed class FluentSelectTests
 
     // The surface of the open popup's list: the box inside the box that casts the ambient shadow.
     private static NodeHandle Surface(HeadlessApp app) => First(app, First(app, First(app, app.Popups[^1].Node)));
+
+    // Where the room of a box's value ends: the content's end less its padding.
+    private static float EndOfValue(HeadlessApp app, NodeHandle content)
+    {
+        Rect room = app.Tree.GetRect(content);
+        return room.X + room.Width - PaddingOf(app, content).Right;
+    }
 
     // The text nodes under a node that are shown.
     private static List<NodeHandle> Texts(HeadlessApp app, NodeHandle node)

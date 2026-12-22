@@ -109,6 +109,7 @@ public static partial class Fluent
             invalid: null
         );
         float? height = given.HasMaxDropDownHeight ? given.MaxDropDownHeight : null;
+        IReadOnlySignal<Size>? window = FluentRoot.WindowSize();
         Element box = default;
         return given with
         {
@@ -124,24 +125,35 @@ public static partial class Fluent
             },
             Row = (content, chosen, enabled) => SelectRow(theme, content, chosen, enabled),
             Placement = SelectPlacement,
-            Panel = list => SelectPanel(theme, box, list, height, given.Panel),
+            Panel = list => SelectPanel(theme, window, box, list, height, given.Panel),
             ScrollBars = given.ScrollBars ?? ScrollBarOptions(),
         };
     }
 
     // The list in L's surface, whose border and padding are inside the box's width, as D's popup takes the box's width
     // (useComboboxPositioning.ts line 25), and inside its most height; or in the app's panel, whose own room is not known. A height
-    // the app gives stays inside the window, as D's popup does (line 26).
-    private static Element SelectPanel(IReadOnlySignal<FluentTheme> theme, Element box, Element list, float? height, Func<Element, Element>? panel)
+    // the app gives stays inside the window, as D's popup does (line 26). The height follows the window's while the list is open, in the
+    // frame that lays the new size out, as v9 places its popup again at each resize (createPositionManager.ts line 199); outside a
+    // wrapped root, which has no size to follow, it is the one at the opening.
+    private static Element SelectPanel(
+        IReadOnlySignal<FluentTheme> theme,
+        IReadOnlySignal<Size>? windowSize,
+        Element box,
+        Element list,
+        float? height,
+        Func<Element, Element>? panel
+    )
     {
+        float width = Primitive.WidthOf(box);
+        float opened = Primitive.WindowHeightOf(box);
         _ = Effect.Create(() =>
         {
             // Above and below, the rows' borders give back 1 of the surface's padding on each side (CandidateLook.Surface).
             float across = panel is null ? 2 * theme.Get().Spacing.SpacingHorizontalXS : 0;
             float down = Math.Max(0, across - 2);
-            float window = Primitive.WindowHeightOf(box);
+            float window = windowSize?.Get().Height ?? opened;
             float most = height is { } given ? Math.Min(given, window - down) : (window * SelectListPart) - down;
-            _ = list.MinWidth(Math.Max(0, Primitive.WidthOf(box) - across)).MaxHeight(Math.Max(0, most));
+            _ = list.MinWidth(Math.Max(0, width - across)).MaxHeight(Math.Max(0, most));
         });
         return panel?.Invoke(list) ?? CandidateLook.Surface(theme, list);
     }
