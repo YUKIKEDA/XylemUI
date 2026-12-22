@@ -16,7 +16,7 @@ public static partial class Primitive
     /// Space select it (<see cref="NavigationViewOptions{T, TKey}.SelectsOnInvoked"/>) and open or close it when it has children;
     /// a closed item over the selected one shows the selection (<see cref="NavigationItemLook{T}.IsChildSelected"/>). The selection
     /// may be <see langword="null"/>, and becomes so when its key leaves the items. Each content is made the first time its item is
-    /// selected, and kept, hidden and paused, while another is, as in a <see cref="Stack{T, TKey}"/>.
+    /// selected, and kept, hidden and paused, while another is, as in a <see cref="Stack{T, TKey}(IReadOnlySignal{IReadOnlyList{T}}, Func{T, TKey}, IReadOnlySignal{TKey}, Func{IReadOnlySignal{T}, Element}, StackOptions?)"/>.
     /// <para>
     /// The form (<see cref="NavigationViewMode"/>) follows the view's own width under <see cref="NavigationViewMode.Auto"/>. In the
     /// left form the pane pushes the content, and the button at its top closes it to the compact strip; in the compact form the
@@ -59,6 +59,9 @@ public static partial class Primitive
     /// <param name="content">Makes the content of an item from its item's signal: a node of the current tree with no parent.</param>
     /// <param name="options">The form, the items' kinds and states, the pane's state and sizes, and the looks; the defaults when
     /// <see langword="null"/>.</param>
+    /// <param name="stack">The content's settings, as a <see cref="Stack{T, TKey}(IReadOnlySignal{IReadOnlyList{T}}, Func{T, TKey}, Signal{TKey}, Func{IReadOnlySignal{T}, Element}, StackOptions?)"/>
+    /// takes them; a swipe moves to the item next to the selected one that can be selected, in the order of the whole tree, depth
+    /// first, the foot's items last. The defaults when <see langword="null"/>.</param>
     /// <returns>The view's root, which holds the pane and the content.</returns>
     /// <exception cref="InvalidOperationException">No window's root function is running, or there is no current scope.</exception>
     public static Element NavigationView<T, TKey>(
@@ -69,17 +72,18 @@ public static partial class Primitive
         Signal<TKey?> selected,
         Func<NavigationItemLook<T>, Element> item,
         Func<IReadOnlySignal<T>, Element> content,
-        NavigationViewOptions<T, TKey>? options = null
+        NavigationViewOptions<T, TKey>? options = null,
+        StackOptions? stack = null
     )
         where TKey : struct
     {
         ArgumentNullException.ThrowIfNull(selected);
-        return NavigationView(roots, key, children, hasChildren, new ValueNavigationSelection<TKey>(selected), item, content, options);
+        return NavigationView(roots, key, children, hasChildren, new ValueNavigationSelection<TKey>(selected), item, content, options, stack);
     }
 
     /// <summary>
     /// Makes a navigation view with keys of a reference type, as
-    /// <see cref="NavigationView{T, TKey}(IReadOnlySignal{IReadOnlyList{T}}, Func{T, TKey}, Func{T, IReadOnlySignal{IReadOnlyList{T}}}, Func{T, bool}, Signal{TKey?}, Func{NavigationItemLook{T}, Element}, Func{IReadOnlySignal{T}, Element}, NavigationViewOptions{T, TKey}?)"/>
+    /// <see cref="NavigationView{T, TKey}(IReadOnlySignal{IReadOnlyList{T}}, Func{T, TKey}, Func{T, IReadOnlySignal{IReadOnlyList{T}}}, Func{T, bool}, Signal{TKey?}, Func{NavigationItemLook{T}, Element}, Func{IReadOnlySignal{T}, Element}, NavigationViewOptions{T, TKey}?, StackOptions?)"/>
     /// does with keys of a value type.
     /// </summary>
     /// <typeparam name="T">The type of an item.</typeparam>
@@ -93,6 +97,9 @@ public static partial class Primitive
     /// <param name="content">Makes the content of an item from its item's signal.</param>
     /// <param name="options">The form, the items' kinds and states, the pane's state and sizes, and the looks; the defaults when
     /// <see langword="null"/>.</param>
+    /// <param name="stack">The content's settings, as a <see cref="Stack{T, TKey}(IReadOnlySignal{IReadOnlyList{T}}, Func{T, TKey}, Signal{TKey}, Func{IReadOnlySignal{T}, Element}, StackOptions?)"/>
+    /// takes them; a swipe moves to the item next to the selected one that can be selected, in the order of the whole tree, depth
+    /// first, the foot's items last. The defaults when <see langword="null"/>.</param>
     /// <returns>The view's root, which holds the pane and the content.</returns>
     /// <exception cref="InvalidOperationException">No window's root function is running, or there is no current scope.</exception>
     public static Element NavigationView<T, TKey>(
@@ -103,12 +110,13 @@ public static partial class Primitive
         Signal<TKey?> selected,
         Func<NavigationItemLook<T>, Element> item,
         Func<IReadOnlySignal<T>, Element> content,
-        NavigationViewOptions<T, TKey>? options = null
+        NavigationViewOptions<T, TKey>? options = null,
+        StackOptions? stack = null
     )
         where TKey : class
     {
         ArgumentNullException.ThrowIfNull(selected);
-        return NavigationView(roots, key, children, hasChildren, new ReferenceNavigationSelection<TKey>(selected), item, content, options);
+        return NavigationView(roots, key, children, hasChildren, new ReferenceNavigationSelection<TKey>(selected), item, content, options, stack);
     }
 
     private static Element NavigationView<T, TKey>(
@@ -119,7 +127,8 @@ public static partial class Primitive
         NavigationSelection<TKey> selected,
         Func<NavigationItemLook<T>, Element> item,
         Func<IReadOnlySignal<T>, Element> content,
-        NavigationViewOptions<T, TKey>? options
+        NavigationViewOptions<T, TKey>? options,
+        StackOptions? stack
     )
         where TKey : notnull
     {
@@ -130,7 +139,10 @@ public static partial class Primitive
         ArgumentNullException.ThrowIfNull(item);
         ArgumentNullException.ThrowIfNull(content);
         RequireScope(nameof(NavigationView));
-        return new NavigationViewState<T, TKey>(roots, key, children, hasChildren, selected, item, content, options ?? new()).Build();
+        return new NavigationViewState<T, TKey>(roots, key, children, hasChildren, selected, item, content, options ?? new())
+        {
+            StackOptions = stack,
+        }.Build();
     }
 
     /// <summary>
@@ -278,6 +290,11 @@ public static partial class Primitive
         private bool _userClosed;
         private bool _bandClosing;
 
+        /// <summary>
+        /// Gets the content's settings, which its stack takes.
+        /// </summary>
+        public StackOptions? StackOptions { get; init; }
+
         public NavigationViewState(
             IReadOnlySignal<IReadOnlyList<T>> roots,
             Func<T, TKey> key,
@@ -379,7 +396,7 @@ public static partial class Primitive
 
             IReadOnlySignal<NavigationKey<TKey>> shown = Computed.Create(() => _selected.Read(out TKey k) ? new NavigationKey<TKey>(k) : default);
             Element stack = StackState<T, NavigationKey<TKey>>
-                .Create(_all, item => new NavigationKey<TKey>(_key(item)), shown, _content, null)
+                .Create(_all, item => new NavigationKey<TKey>(_key(item)), shown, _content, StackOptions, select: Select, neighborOf: Neighbor)
                 .Element;
             _tree = stack.Tree!;
             Grow(stack);
@@ -471,7 +488,7 @@ public static partial class Primitive
             _ = Effect.Create(Flatten);
             IReadOnlySignal<NavigationKey<TKey>> shown = Computed.Create(() => _selected.Read(out TKey k) ? new NavigationKey<TKey>(k) : default);
             Element stack = StackState<T, NavigationKey<TKey>>
-                .Create(_all, item => new NavigationKey<TKey>(_key(item)), shown, _content, null)
+                .Create(_all, item => new NavigationKey<TKey>(_key(item)), shown, _content, StackOptions, select: Select, neighborOf: Neighbor)
                 .Element;
             _tree = stack.Tree!;
             _tree.SetStyle(stack.Node, _tree.Nodes.GetRef(stack.Node).Layout.Style with { FlexGrow = 1, MinHeight = Length.Px(0) });
@@ -718,6 +735,46 @@ public static partial class Primitive
         }
 
         private NavigationItemKind KindOf(T item) => _options.KindOf?.Invoke(item) ?? NavigationItemKind.Item;
+
+        // A swipe of the content selects the item it moved to.
+        private void Select(NavigationKey<TKey> key) => _selected.Write(key.Key);
+
+        // The item a swipe of the content shows next to the selected one (design §13.1, "The content's touch swipe"): in the order of
+        // the whole tree, depth first, the foot's items last, whether the pane shows them or not, the next item that a press selects:
+        // no heading or line, nor an item that does not select or cannot be used.
+        private bool Neighbor(NavigationKey<TKey> from, bool forward, out NavigationKey<TKey> next)
+        {
+            IReadOnlyList<T> all = _all.Peek();
+            int at = -1;
+            for (int i = 0; i < all.Count; i++)
+            {
+                if (from.Is(_key(all[i])))
+                {
+                    at = i;
+                    break;
+                }
+            }
+
+            if (at >= 0)
+            {
+                for (int i = at + (forward ? 1 : -1); i >= 0 && i < all.Count; i += forward ? 1 : -1)
+                {
+                    T item = all[i];
+                    if (
+                        KindOf(item) == NavigationItemKind.Item
+                        && (_options.SelectsOnInvoked?.Invoke(item) ?? true)
+                        && (_options.IsEnabled?.Invoke(item) ?? true)
+                    )
+                    {
+                        next = new NavigationKey<TKey>(_key(item));
+                        return true;
+                    }
+                }
+            }
+
+            next = default;
+            return false;
+        }
 
         // The children of an item, from the app's function called once for its key.
         private IReadOnlySignal<IReadOnlyList<T>> ChildrenOf(T item)

@@ -38,8 +38,8 @@ public static partial class Primitive
     private static readonly ConditionalWeakTable<UiTree, IconMarks> IconsOf = [];
 
     /// <summary>
-    /// Makes an icon: a text node that draws one glyph of an icon font (Flutter's <c>Icon</c>), in the color of the text it is
-    /// in unless <paramref name="color"/> is given. Without <paramref name="label"/> it is decorative: it is left out of the
+    /// Makes an icon: a text node that draws one glyph of an icon font (Flutter's <c>Icon</c>), in the middle of its box whatever
+    /// alignment it is in, in the color of the text it is in unless <paramref name="color"/> is given. Without <paramref name="label"/> it is decorative: it is left out of the
     /// accessibility tree and out of the name of the button it is in (<see cref="AccessibilityInfo.Excluded"/>). With one, it is
     /// an image of that name (design §4.4.1).
     /// </summary>
@@ -78,6 +78,11 @@ public static partial class Primitive
         // A line as high as the size, as Flutter's Icon sets (height 1.0): the font's line gap would make the box taller than the
         // icon (Fluent's typographic gap is 45 of 500 units).
         tree.SetTextStyle(icon.Node, style with { Font = FontRequest.Default with { Family = glyph.Family }, Size = drawn, LineHeight = 1 });
+
+        // The glyph is in the middle of a box wider than it, whatever alignment the icon is in and in either direction, as WinUI's
+        // FontIcon centers its text (icon.cpp lines 356 and 357) and Flutter's Icon centers its glyph (icon.dart line 354) (design
+        // §4.12, "Inheritance").
+        _ = icon.TextAlignment(TextAlignment.Center);
         if (color is { } c)
         {
             _ = icon.Foreground(c);

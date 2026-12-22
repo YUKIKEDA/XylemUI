@@ -11,7 +11,7 @@ public static partial class Primitive
     private static readonly Context<PageGuards> PageOf = new();
 
     /// <summary>
-    /// Makes a page stack (design §13.1, "The page stack"): a box that shows the last of its pages, on a <see cref="Stack"/> whose
+    /// Makes a page stack (design §13.1, "The page stack"): a box that shows the last of its pages, on a <see cref="Stack{T, TKey}(IReadOnlySignal{IReadOnlyList{T}}, Func{T, TKey}, IReadOnlySignal{TKey}, Func{IReadOnlySignal{T}, Element}, StackOptions?)"/> whose
     /// selected key is the last page's. A page is made the first time it is last, and kept after: while pages above it show, it is
     /// hidden and its scope paused, so that it shows again as it was. A page that leaves the list is taken out and its scope
     /// disposed, as a stack's child is. Going back takes the last page off the list and writes the list to
@@ -27,7 +27,7 @@ public static partial class Primitive
     /// <typeparam name="TKey">The type of a page's key, which tells the pages apart.</typeparam>
     /// <param name="pages">The pages, the first at the bottom; the stack writes it to go back.</param>
     /// <param name="key">The function that gives a page's key; the keys of the pages differ.</param>
-    /// <param name="content">Makes a page's content from its signal, as a <see cref="Stack"/>'s child is made.</param>
+    /// <param name="content">Makes a page's content from its signal, as a <see cref="Stack{T, TKey}(IReadOnlySignal{IReadOnlyList{T}}, Func{T, TKey}, IReadOnlySignal{TKey}, Func{IReadOnlySignal{T}, Element}, StackOptions?)"/>'s child is made.</param>
     /// <param name="options">How the page shown changes, and the link to a back button outside the pages; at once and with no link
     /// when <see langword="null"/>.</param>
     /// <returns>The stack's box.</returns>

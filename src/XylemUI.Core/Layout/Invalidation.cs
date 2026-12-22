@@ -23,6 +23,7 @@ internal static class Invalidation
             ChangeKind.Color => DirtyFlags.Paint,
             ChangeKind.TransformProp => DirtyFlags.Transform | DirtyFlags.Paint | DirtyFlags.HitTest,
             ChangeKind.A11yLabel => DirtyFlags.Semantics,
+            ChangeKind.Layout => DirtyFlags.Layout | DirtyFlags.Paint | DirtyFlags.HitTest,
             ChangeKind.Clip => DirtyFlags.Paint | DirtyFlags.HitTest,
             _ => throw new UnreachableException(),
         };
@@ -56,7 +57,7 @@ internal static class Invalidation
             ErrorReporting.Forget(tree, node);
         }
 
-        if (kind is ChangeKind.TextContent or ChangeKind.Font && TryMarkContentChange(tree, node, flags))
+        if (kind is ChangeKind.TextContent or ChangeKind.Font or ChangeKind.Layout && TryMarkContentChange(tree, node, flags))
         {
             return;
         }
@@ -213,13 +214,26 @@ internal static class Invalidation
     internal static void MarkMaterialized(UiTree tree, NodeHandle box)
     {
         MarkChildrenChanged(tree, box);
+
+        // A box with no request of its own (its boundary is an ancestor) has nothing to raise: the list is searched only for a box
+        // whose mark says it holds one, which it holds once (Issue #1558, PR #1571's review).
+        if (!tree.Nodes.GetRef(box).Dirty.LayoutQueued)
+        {
+            return;
+        }
+
         Span<LayoutRequest> roots = CollectionsMarshal.AsSpan(tree.LayoutRoots);
         for (int i = 0; i < roots.Length; i++)
         {
             ref LayoutRequest request = ref roots[i];
-            if (request.Node == box && request.Reason < LayoutReason.MaterializationChanged)
+            if (request.Node == box)
             {
-                request.Reason = LayoutReason.MaterializationChanged;
+                if (request.Reason < LayoutReason.MaterializationChanged)
+                {
+                    request.Reason = LayoutReason.MaterializationChanged;
+                }
+
+                return;
             }
         }
     }
@@ -346,20 +360,23 @@ internal static class Invalidation
         node.Layout.CacheGeneration++;
     }
 
-    // MarkDirty's request: IntrinsicSizeChanged, with the node's last constraint. A request already there for the node
-    // covers it, whatever its reason (a window resize carries its own constraint and is stronger).
+    // MarkDirty's request: IntrinsicSizeChanged, with the node's last constraint. A request already there for the node covers it,
+    // whatever its reason (a window resize carries its own constraint and is stronger); the node's mark tells, with no search of the
+    // list, which made the setter of many leaves' style quadratic in the leaves (Issue #1558).
     private static void EnqueueLayoutRoot(UiTree tree, NodeHandle node)
     {
         tree.LayoutRequestsMade++;
-        foreach (LayoutRequest request in CollectionsMarshal.AsSpan(tree.LayoutRoots))
+        if (!tree.Nodes.GetRef(node).Dirty.LayoutQueued)
         {
-            if (request.Node == node)
-            {
-                return;
-            }
+            AddLayoutRoot(tree, new LayoutRequest { Node = node, Reason = LayoutReason.IntrinsicSizeChanged });
         }
+    }
 
-        tree.LayoutRoots.Add(new LayoutRequest { Node = node, Reason = LayoutReason.IntrinsicSizeChanged });
+    // Adds a request for a node the layout roots hold none for, and marks the node as having one.
+    private static void AddLayoutRoot(UiTree tree, LayoutRequest request)
+    {
+        tree.LayoutRoots.Add(request);
+        tree.Nodes.GetRef(request.Node).Dirty.LayoutQueued = true;
         tree.NoteWork();
     }
 
@@ -371,6 +388,12 @@ internal static class Invalidation
     /// <param name="request">The request whose layout threw.</param>
     internal static void RestoreRequest(UiTree tree, LayoutRequest request)
     {
+        if (!tree.Nodes.GetRef(request.Node).Dirty.LayoutQueued)
+        {
+            AddLayoutRoot(tree, request);
+            return;
+        }
+
         Span<LayoutRequest> roots = CollectionsMarshal.AsSpan(tree.LayoutRoots);
         for (int i = 0; i < roots.Length; i++)
         {
@@ -387,14 +410,25 @@ internal static class Invalidation
 
             return;
         }
-
-        tree.LayoutRoots.Add(request);
-        tree.NoteWork();
     }
 
     private static void OverwriteLayoutRequest(UiTree tree, NodeHandle node, LayoutInput input, LayoutReason reason)
     {
         tree.LayoutRequestsMade++;
+        if (!tree.Nodes.GetRef(node).Dirty.LayoutQueued)
+        {
+            AddLayoutRoot(
+                tree,
+                new LayoutRequest
+                {
+                    Node = node,
+                    Input = input,
+                    Reason = reason,
+                }
+            );
+            return;
+        }
+
         Span<LayoutRequest> roots = CollectionsMarshal.AsSpan(tree.LayoutRoots);
         for (int i = 0; i < roots.Length; i++)
         {
@@ -406,15 +440,5 @@ internal static class Invalidation
                 return;
             }
         }
-
-        tree.LayoutRoots.Add(
-            new LayoutRequest
-            {
-                Node = node,
-                Input = input,
-                Reason = reason,
-            }
-        );
-        tree.NoteWork();
     }
 }

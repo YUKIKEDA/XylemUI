@@ -59,7 +59,11 @@ internal static partial class LayoutEngine
     internal static Size LayOutText(TextContext context, TextLeaf leaf, float maxWidth)
     {
         AvailableSpace width = float.IsPositiveInfinity(maxWidth) ? AvailableSpace.MaxContent : AvailableSpace.Definite(maxWidth);
-        return MeasureText(context, leaf, OptionalSize.None, new AvailableSize(width, AvailableSpace.MaxContent), commit: true).Size;
+        Size size = MeasureText(context, leaf, OptionalSize.None, new AvailableSize(width, AvailableSpace.MaxContent), commit: true).Size;
+
+        // The lines are aligned in the box returned (design §4.12, "A draw function"), which the draw function places.
+        leaf.ContentWidth = size.Width;
+        return size;
     }
 
 #if DEBUG
@@ -93,10 +97,10 @@ internal static partial class LayoutEngine
 
         // A font registered since the caches were made may be the one the leaf's family resolves to now (design §4.5, "App
         // fonts"): a tree's leaves are marked when it is registered, and a draw function's text is caught here.
-        if (leaf.FontGeneration != AppFontSet.Generation)
+        if (shaped.FontGeneration != AppFontSet.Generation)
         {
             leaf.DropCaches();
-            leaf.FontGeneration = AppFontSet.Generation;
+            shaped.FontGeneration = AppFontSet.Generation;
         }
 
         if (shaped.Valid)
@@ -273,7 +277,7 @@ internal static partial class LayoutEngine
     }
 
     // Lays a committed text leaf's inline objects out at the sizes they were measured to, each in its room: right of the glyphs
-    // before it on its line, and up or down by its alignment (design §4.8).
+    // before it on its line from the line's left edge (design §4.12), and up or down by its alignment (design §4.8).
     private static void PlaceInlines(UiTree tree, NodeHandle handle, TextLeaf leaf, TextRanges ranges, Edges paddingBorder)
     {
         if (leaf.Shaped?.Result is not { } result || leaf.LineBreaks is not { Committed: >= 0 } cache)
@@ -291,7 +295,7 @@ internal static partial class LayoutEngine
         {
             (float height, float baseline) = TextLine(leaf, result, line.Span);
             LineMetrics metrics = LineMetricsOf(result, line.Span);
-            float pen = 0;
+            float pen = leaf.LineLeft(line.Width);
             foreach (LaidGlyph glyph in glyphs.Slice(line.GlyphStart, line.GlyphCount))
             {
                 if (glyph.IsPlaceholder)
