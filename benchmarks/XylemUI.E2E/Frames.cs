@@ -78,6 +78,11 @@ internal static class Frames
         bool mica = false
     )
     {
+        if (tiles > 0 && !tree)
+        {
+            throw new ArgumentException("The tiles are a tree scene's: give --tree with --tiles.", nameof(tiles));
+        }
+
         UiThread.Initialize();
 
         // With `mica` (and the tree), the host's window shows Mica behind a composition swap chain (design §6.0.2, "測ること" 2).
