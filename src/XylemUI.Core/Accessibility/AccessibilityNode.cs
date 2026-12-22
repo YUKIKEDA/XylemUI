@@ -1,5 +1,6 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
+using System.Text;
 using XylemUI.RecordTextSwitches.Core;
 
 namespace XylemUI;
@@ -179,6 +180,14 @@ internal sealed class AccessibilityNode(AccessibilityNodeId id, NodeHandle node)
     // before row AX1.
     private RangeValues? _range;
 
+    // The node's name (design §4.4.1, "The buffer of a name"): a name the app or a part gave is the string given; a name the tree
+    // builds from text (the content's, the labels', the children's) is copied into the buffer, which is reused and grows only when a
+    // name needs more, so that a name that changes makes no string. The string of a built name is made when Name is read, and kept
+    // until the name changes. _builtLength is -1 when the name is not in the buffer.
+    private string? _name;
+    private char[]? _built;
+    private int _builtLength = -1;
+
     /// <summary>
     /// Gets the node's id.
     /// </summary>
@@ -200,9 +209,54 @@ internal sealed class AccessibilityNode(AccessibilityNodeId id, NodeHandle node)
     public SemanticsRole Role { get; set; }
 
     /// <summary>
-    /// Gets or sets the node's name.
+    /// Gets or sets the node's name. A name the tree built in place (<see cref="SetName"/>) is made a string when it is read, once
+    /// until it changes; the Platform reads <see cref="NameText"/>, which makes none.
     /// </summary>
-    public string? Name { get; set; }
+    public string? Name
+    {
+        get => _name ??= _builtLength < 0 ? null : new string(_built!, 0, _builtLength);
+        set => (_name, _builtLength) = (value, -1);
+    }
+
+    /// <summary>
+    /// Gets a value indicating whether the node has a name, an empty one included.
+    /// </summary>
+    internal bool HasName => _name is not null || _builtLength >= 0;
+
+    /// <summary>
+    /// Gets the node's name with no string made; empty when it has none (<see cref="HasName"/> tells the two apart).
+    /// </summary>
+    internal ReadOnlySpan<char> NameText => _name is not null ? _name : _built.AsSpan(0, Math.Max(_builtLength, 0));
+
+    /// <summary>
+    /// Returns whether the node's name is <paramref name="name"/>: both none, or the same text.
+    /// </summary>
+    /// <param name="name">The name; <see langword="null"/> for none.</param>
+    /// <returns><see langword="true"/> when the names are the same.</returns>
+    internal bool HasNameOf(string? name) => name is null ? !HasName : HasName && NameText.SequenceEqual(name);
+
+    /// <summary>
+    /// Returns whether the node's name is the text of <paramref name="name"/>.
+    /// </summary>
+    /// <param name="name">The name.</param>
+    /// <returns><see langword="true"/> when the node has a name of that text.</returns>
+    internal bool HasNameOf(StringBuilder name) => HasName && name.Equals(NameText);
+
+    /// <summary>
+    /// Copies <paramref name="name"/> into the node's buffer as its name, growing the buffer only when the name needs more.
+    /// </summary>
+    /// <param name="name">The name the tree built.</param>
+    internal void SetName(StringBuilder name)
+    {
+        if (_built is null || _built.Length < name.Length)
+        {
+            _built = new char[Math.Max(name.Length, (_built?.Length ?? 0) * 2)];
+        }
+
+        name.CopyTo(0, _built, name.Length);
+        _builtLength = name.Length;
+        _name = null;
+    }
 
     /// <summary>
     /// Gets or sets the node's description.

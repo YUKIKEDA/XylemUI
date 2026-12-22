@@ -749,8 +749,9 @@ internal sealed class AccessibilityTree(UiTree tree)
 
     // Joins the names of the children of each node queued in _joins into its name, with the node's separator, leaving out the
     // children with no name (design §4.4.1, "A row's name"): after the work, so that every child the update made or wrote has its
-    // name. The name joined is the one there was when it is the same, so that an update that changes no name makes no string. A node
-    // renamed queues the holders of its relations before they are written (RefreshHolders), as Write does.
+    // name. The name is joined in _name and copied into the node's buffer when it differs, so that a name joined makes no string (design
+    // §4.4.1, "The buffer of a name"). A node renamed queues the holders of its relations before they are written (RefreshHolders), as
+    // Write does.
     private void JoinNames()
     {
         foreach (AccessibilityNode node in CollectionsMarshal.AsSpan(_joins))
@@ -764,7 +765,8 @@ internal sealed class AccessibilityTree(UiTree tree)
             _name.Clear();
             foreach (AccessibilityNode child in CollectionsMarshal.AsSpan(node.Children))
             {
-                if (child.Name is { Length: > 0 } part)
+                ReadOnlySpan<char> part = child.NameText;
+                if (part.Length > 0)
                 {
                     if (_name.Length > 0)
                     {
@@ -775,13 +777,22 @@ internal sealed class AccessibilityTree(UiTree tree)
                 }
             }
 
-            string? name = _name.Length == 0 ? null : Kept(_name, node.Name);
-            if (!string.Equals(node.Name, name, StringComparison.Ordinal))
+            if (_name.Length == 0 ? !node.HasName : node.HasNameOf(_name))
             {
-                node.Name = name;
-                QueueHolders(node.Node);
-                Changed(node);
+                continue;
             }
+
+            if (_name.Length == 0)
+            {
+                node.Name = null;
+            }
+            else
+            {
+                node.SetName(_name);
+            }
+
+            QueueHolders(node.Node);
+            Changed(node);
         }
 
         _joins.Clear();
@@ -1668,8 +1679,11 @@ internal sealed class AccessibilityTree(UiTree tree)
         AccessibilityInfo? app = tree.AppAccessibilityOf(handle);
         AccessibilityInfo? info = app is null ? part : app.Over(part);
         AccessibilityRelations? relations = tree.AccessibilityRelationsOf(handle);
-        string? name = NameOf(handle, app, part, role, relations, node.Name);
-        if (handle == tree.Root)
+
+        // A name built from text is in _name (built), and goes to the node's buffer; one given is a string (design §4.4.1, "The buffer
+        // of a name").
+        string? name = NameOf(handle, app, part, role, relations, out bool built);
+        if (handle == tree.Root && !built)
         {
             name ??= tree.Title;
         }
@@ -1678,20 +1692,33 @@ internal sealed class AccessibilityTree(UiTree tree)
         IAccessibilityRange? source = tree.AccessibilityRangeOf(handle);
         if (source is not null)
         {
-            name ??= source.Name;
-            if (source.NamePrefix is { } prefix)
+            if (!built)
             {
-                name = name is null ? prefix : string.Concat(prefix, " ", name);
+                name ??= source.Name;
+            }
+
+            if (source.NamePrefix is { } prefix && (built || name is not null))
+            {
+                if (!built)
+                {
+                    _ = _name.Clear().Append(name);
+                    (built, name) = (true, null);
+                }
+
+                _ = _name.Insert(0, ' ').Insert(0, prefix);
+            }
+            else if (source.NamePrefix is { } alone)
+            {
+                name = alone;
             }
         }
 
         // A node given a separator and no name joins its children's names once they are written (JoinNames): until then it keeps
         // the name it has. A node's write may change its name, so the node above that joins its children's joins them again.
-        bool joins = name is null && tree.AccessibilityNameSeparatorOf(handle) is not null;
+        bool joins = !built && name is null && tree.AccessibilityNameSeparatorOf(handle) is not null;
         node.JoinsNames = joins;
         if (joins)
         {
-            name = node.Name;
             QueueJoin(node);
         }
 
@@ -1772,7 +1799,7 @@ internal sealed class AccessibilityTree(UiTree tree)
             accessKey = found == '\0' ? null : found;
         }
 
-        bool renamed = node.Name != name;
+        bool renamed = !joins && (built ? !node.HasNameOf(_name) : !node.HasNameOf(name));
         bool changed =
             node.Role != role
             || renamed
@@ -1794,7 +1821,15 @@ internal sealed class AccessibilityTree(UiTree tree)
         }
 
         node.Role = role;
-        node.Name = name;
+        if (renamed && built)
+        {
+            node.SetName(_name);
+        }
+        else if (renamed)
+        {
+            node.Name = name;
+        }
+
         node.Description = description;
         node.Value = value;
         node.Url = url;
@@ -1932,17 +1967,18 @@ internal sealed class AccessibilityTree(UiTree tree)
     }
 
     // A node's name (design §4.4.1, "Folding on Windows"): the app's name, the text of the nodes that name it, its part's name, and
-    // the text of its content for a role that takes its name from it, the first there is. The name the node had is kept when it is
-    // the same, so that a frame that changes no name makes no string.
+    // the text of its content for a role that takes its name from it, the first there is. A name of text (the labels', the
+    // content's) is built in _name and makes no string: it returns null with built true then (design §4.4.1, "The buffer of a name").
     private string? NameOf(
         NodeHandle handle,
         AccessibilityInfo? app,
         AccessibilityInfo? part,
         SemanticsRole role,
         AccessibilityRelations? relations,
-        string? before
+        out bool built
     )
     {
+        built = false;
         if (app?.Name is { } own)
         {
             return own;
@@ -1965,12 +2001,13 @@ internal sealed class AccessibilityTree(UiTree tree)
                     continue;
                 }
 
-                _ = AppendTargetText(_name, label);
+                _ = AppendTargetText(_name, label, out _);
             }
 
             if (_name.Length > 0)
             {
-                return Kept(_name, before);
+                built = true;
+                return null;
             }
         }
 
@@ -1979,9 +2016,10 @@ internal sealed class AccessibilityTree(UiTree tree)
             return partName;
         }
 
-        return TakesNameFromContent(role, (app?.PartStates ?? AccessibilityStates.None) | (part?.PartStates ?? AccessibilityStates.None))
-            ? FoldName(handle, before)
-            : null;
+        built =
+            TakesNameFromContent(role, (app?.PartStates ?? AccessibilityStates.None) | (part?.PartStates ?? AccessibilityStates.None))
+            && FoldName(handle);
+        return null;
     }
 
     // A node's description with its relations: while the node is invalid, the text of its error message first, then the app's
@@ -1994,48 +2032,54 @@ internal sealed class AccessibilityTree(UiTree tree)
         _description.Clear();
         int parts = 0;
         string? whole = null;
+        AccessibilityNode? wholeNode = null;
         if ((states & AccessibilityStates.Invalid) != 0 && !relations.ErrorMessage.IsNone)
         {
-            Count(AppendTargetText(_description, relations.ErrorMessage), ref parts, ref whole);
+            Count(AppendTargetText(_description, relations.ErrorMessage, out AccessibilityNode? named), named, ref parts, ref wholeNode);
         }
 
         if (info?.Description is { Length: > 0 } own)
         {
             Append(_description, own);
-            Count(own, ref parts, ref whole);
+            parts++;
+            (whole, wholeNode) = (own, null);
         }
 
         if (relations.DescribedBy is { } described)
         {
             foreach (NodeHandle target in described)
             {
-                Count(AppendTargetText(_description, target), ref parts, ref whole);
+                Count(AppendTargetText(_description, target, out AccessibilityNode? named), named, ref parts, ref wholeNode);
             }
         }
 
+        // A description is a string: the one part's node gives its name's string (made once until its name changes).
+        whole = parts != 1 ? null : wholeNode?.Name ?? whole;
         return _description.Length == 0 ? null
-            : parts == 1 && whole is not null ? whole
+            : whole is not null ? whole
             : Kept(_description, before);
     }
 
-    // Counts a part a description appended: a string there already, or an empty string for the text of leaves; null for nothing.
-    private static void Count(string? appended, ref int parts, ref string? whole)
+    // Counts a part a description appended from a node a relation names: its node's name, or the text of leaves, which is no name of
+    // a node.
+    private static void Count(bool appended, AccessibilityNode? named, ref int parts, ref AccessibilityNode? wholeNode)
     {
-        if (appended is not null)
+        if (appended)
         {
             parts++;
-            whole = appended.Length > 0 ? appended : null;
+            wholeNode = named;
         }
     }
 
     // The text a node a relation names gives: its node's name, or, for a node with none, the text of its leaves in preorder. A node
-    // that is gone, or in a hidden or excluded subtree, gives none. Returns the name when it appended one; an empty string when it
-    // appended the leaves' text, which is no string of its own; null when it appended nothing.
-    private string? AppendTargetText(StringBuilder text, NodeHandle target)
+    // that is gone, or in a hidden or excluded subtree, gives none. Returns whether it appended text; named is the node whose name it
+    // appended, null for the leaves' text. The name is appended from its buffer, so that it makes no string.
+    private bool AppendTargetText(StringBuilder text, NodeHandle target, out AccessibilityNode? named)
     {
+        named = null;
         if (target.IsNone || !tree.Nodes.IsAlive(target))
         {
-            return null;
+            return false;
         }
 
         // Out of the tree as CollectBelow leaves it out: hidden, excluded, or a virtualized list's row it does not lay out and that
@@ -2045,27 +2089,28 @@ internal sealed class AccessibilityTree(UiTree tree)
             ref UiNode n = ref tree.Nodes.GetRef(at);
             if (n.HidesSubtree || IsExcluded(at))
             {
-                return null;
+                return false;
             }
 
             if (!n.Parent.IsNone && tree.VirtualHostOf(n.Parent) is { } rows && !ShowsRow(rows, at))
             {
-                return null;
+                return false;
             }
         }
 
-        if (_nodes.TryGetValue(target, out AccessibilityNode? node) && node.Name is { Length: > 0 } name)
+        if (_nodes.TryGetValue(target, out AccessibilityNode? node) && node.NameText.Length > 0)
         {
-            Append(text, name);
-            return name;
+            Append(text, node.NameText);
+            named = node;
+            return true;
         }
 
         int length = text.Length;
         AppendText(text, target, top: true);
-        return text.Length == length ? null : string.Empty;
+        return text.Length != length;
     }
 
-    private static void Append(StringBuilder text, string part)
+    private static void Append(StringBuilder text, ReadOnlySpan<char> part)
     {
         if (text.Length > 0)
         {
@@ -2407,7 +2452,7 @@ internal sealed class AccessibilityTree(UiTree tree)
         int size = CountOrNone(info.SizeOfSet > 0 ? info.SizeOfSet : host?.OutlineCount(item) ?? 0);
         bool changed =
             node.Role != role
-            || node.Name != info.Name
+            || !node.HasNameOf(info.Name)
             || node.Description != info.Description
             || node.Value != info.Value
             || node.States != states
@@ -3343,13 +3388,13 @@ internal sealed class AccessibilityTree(UiTree tree)
         return n.Input is { Focusable: true } || tree.AccessibleChildrenOf(handle) is not null ? SemanticsRole.Group : SemanticsRole.None;
     }
 
-    // The text of the leaves of a node's subtree that have no role, in preorder, joined by one space: the name the node had when it
-    // is the same, so that a frame that changes no name makes no string.
-    private string? FoldName(NodeHandle handle, string? before)
+    // The text of the leaves of a node's subtree that have no role, in preorder, joined by one space, built in _name: returns whether
+    // there is any, so that a name of text makes no string (design §4.4.1, "The buffer of a name").
+    private bool FoldName(NodeHandle handle)
     {
         _name.Clear();
         AppendText(_name, handle, top: true);
-        return _name.Length == 0 ? null : Kept(_name, before);
+        return _name.Length > 0;
     }
 
     private void AppendText(StringBuilder text, NodeHandle handle, bool top)
