@@ -555,9 +555,9 @@ public sealed class FluentSelectTests
     ///
     /// Steps:
     /// - Open the first with F4 on the focused box; read the surface's height; press PageDown and read the focused row. Resize the
-    ///   window to 300 high; read the height after the one frame the resize runs, and settled. Press Home and PageDown, and read the focused row; press End, and read the last row's
-    ///   middle; press Home, turn the wheel over the list by 100,000 down, and read the middle again. Pump 100 frames under
-    ///   <c>PerformanceAssert.DoesNotAllocate</c>. Resize to 600 and read the height.
+    ///   window to 300 high; read the height after the one frame the resize runs, and settled. Press Home and PageDown, and read
+    ///   the focused row; press End, and read the last row's middle; press Home, turn the wheel over the list by 100,000 down, and
+    ///   read the middle again. Pump 100 frames under <c>PerformanceAssert.DoesNotAllocate</c>. Resize to 600 and read the height.
     /// - Open the second; read the surface's height and the list's bottom; resize to 540 high; read both again.
     ///
     /// Expected:
