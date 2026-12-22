@@ -218,5 +218,14 @@ internal sealed class PaletteSearch
     }
 
     // A word of the query: where it is in the query, whether it has a capital, and whether the texts are read without their marks.
-    private readonly record struct Word(int Start, int Length, bool HasUpper, bool Normalize);
+    private readonly struct Word(int start, int length, bool hasUpper, bool normalize)
+    {
+        public int Start => start;
+
+        public int Length => length;
+
+        public bool HasUpper => hasUpper;
+
+        public bool Normalize => normalize;
+    }
 }
