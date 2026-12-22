@@ -1045,13 +1045,15 @@ public sealed class SampleSpeechTests
     /// Steps:
     /// - Press Shift+Tab, which enters the field at its last segment, the minutes.
     /// - In en: move the navigator three objects back (NVDA+Shift+Left), to the field's text between the date and the time, and
-    ///   read its two characters with the review cursor (NVDA+Period, then NVDA+Right); then move it to the field's group
-    ///   (NVDA+Shift+Up) and the object before it (NVDA+Shift+Left), the text with U+0020, and read its characters the same way.
+    ///   read its two characters with the review cursor (NVDA+Period, then NVDA+Right); then move it six objects further back,
+    ///   over the year, the month, the day, and the two "/" to the text with U+0020, and read its characters the same way. The
+    ///   simple review mode passes over the field's group, which has no name, so the objects before the field's are the window's.
     /// - Press Left twice.
     ///
     /// Expected:
     /// - The minutes are a spin button at 05; Left reads the hour at 13, then the year at 2000 in en (M/d/y, HH:mm) and the day at
-    ///   05 in ja (y/MM/dd H:mm).
+    ///   5 in ja (y/M/d H:mm, whose day has no leading zero).
+    /// - In en, the sixth object back from the field's text is the text with U+0020, read as ",".
     /// - In en, each character of the field's text is spelled as the one of the text with U+0020 at the same place, and the space
     ///   as "space". NVDA spells a character after its symbol table (characterProcessing), so the log holds the word it speaks,
     ///   not the character: a U+00A0 the table did not read as a space would be logged as itself, which SpeechLog keeps as nothing
@@ -1070,12 +1072,13 @@ public sealed class SampleSpeechTests
         int minute = keys.Add("shift+tab");
         int[] field = [];
         int[] ordinary = [];
+        int reached = 0;
         if (en)
         {
             _ = keys.Add("nvda+shift+left", 3);
             field = [keys.Add("nvda+period"), keys.Add("nvda+right")];
-            _ = keys.Add("nvda+shift+up");
-            _ = keys.Add("nvda+shift+left");
+            _ = keys.Add("nvda+shift+left", 5);
+            reached = keys.Add("nvda+shift+left");
             ordinary = [keys.Add("nvda+period"), keys.Add("nvda+right")];
         }
 
@@ -1086,9 +1089,10 @@ public sealed class SampleSpeechTests
 
         log.AssertSaid(minute, "分 スピンボタン 05", "Minute spin button 05");
         log.AssertSaid(hour, "時 スピンボタン 13", "Hour spin button 13");
-        log.AssertSaid(date, "日 スピンボタン 05", "Year spin button 2000");
+        log.AssertSaid(date, "日 スピンボタン 5", "Year spin button 2000");
         if (en)
         {
+            log.AssertSaid(reached, ",");
             log.AssertSaid(field[^1], "space");
             log.AssertSaid(ordinary[^1], "space");
             for (int i = 0; i < field.Length; i++)
