@@ -192,6 +192,7 @@ public sealed class GridLayoutTests(UiThreadFixture ui)
         LayoutEngine.RunLayoutPass(tree);
         return count;
     }
+
     /// <summary>
     /// A subgrid's export and measurements kept in one layout request do not answer the next pass: a style change, a content
     /// change, and a child added in a nested subgrid each give the new key column (design §3.3, question 9).
@@ -241,15 +242,16 @@ public sealed class GridLayoutTests(UiThreadFixture ui)
         });
 
     /// <summary>
-    /// Two layout requests in one pass, each a window's root with nested subgrids, keep apart what each request reuses.
+    /// Two layout requests in one pass, a window's root and a popup's, each with nested subgrids, keep apart what each request
+    /// reuses.
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - Two roots, each a grid of an auto and a 1fr column holding a subgrid of both columns, which holds a subgrid of both
-    ///   columns with a key and a value of 10 x 10. Root A's key is 10 wide, root B's 30. Each root gets a window of 200 x 200.
+    ///   columns with a key and a value of 10 x 10. Root A's key is 10 wide, root B's 30. A is the window's root and B a popup's, both 200 x 200.
     ///
     /// Steps:
-    /// - Run one pass; set A's key to 20 wide and B's to 40, mark both windows again, and run one pass.
+    /// - Run one pass; set A's key to 20 wide and B's to 40, give both their size again, and run one pass.
     ///
     /// Expected:
     /// - A's value starts at x 10 and B's at x 30; after the second pass at x 20 and x 40.
@@ -268,14 +270,14 @@ public sealed class GridLayoutTests(UiThreadFixture ui)
             NodeHandle keyB = Box(tree, innerB, Fixed(30, 10));
             NodeHandle valueB = Box(tree, innerB, Fixed(10, 10));
             Invalidation.NotifyWindowResized(tree, rootA, new Size(200, 200));
-            Invalidation.NotifyWindowResized(tree, rootB, new Size(200, 200));
+            Invalidation.NotifyPopupResized(tree, rootB, new Size(200, 200));
             LayoutEngine.RunLayoutPass(tree);
             Assert.Equal((10f, 30f), (tree.GetRect(valueA).X, tree.GetRect(valueB).X));
 
             tree.SetStyle(keyA, Fixed(20, 10));
             tree.SetStyle(keyB, Fixed(40, 10));
             Invalidation.NotifyWindowResized(tree, rootA, new Size(200, 200));
-            Invalidation.NotifyWindowResized(tree, rootB, new Size(200, 200));
+            Invalidation.NotifyPopupResized(tree, rootB, new Size(200, 200));
             LayoutEngine.RunLayoutPass(tree);
             Assert.Equal((20f, 40f), (tree.GetRect(valueA).X, tree.GetRect(valueB).X));
         });
