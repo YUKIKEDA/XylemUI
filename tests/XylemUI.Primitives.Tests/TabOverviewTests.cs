@@ -163,6 +163,40 @@ public sealed class TabOverviewTests
     }
 
     /// <summary>
+    /// A change of the window's scale draws every picture again at the new scale (question E).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Three tabs, each selected once; an open overview in a window of 900 x 400 at scale 1.
+    ///
+    /// Steps:
+    /// - Set the scale to 2; settle; read the images.
+    ///
+    /// Expected:
+    /// - Three images, none of the ones before, each of ceil(2 x 200 x 900 / 355) x 400 = 1015 x 400 pixels.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Scale_DrawsEveryPictureAgain()
+    {
+        await using Scene scene = await Scene.StartAsync(3);
+        scene.App.Resize(900, 400);
+        scene.Open();
+        ImageHandle[] before = scene.Renderer.Taken;
+
+        scene.App.Frames.Resize(new Size(900, 400), 2);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal(3, scene.App.Tree.Images.Count);
+        Assert.DoesNotContain(before, scene.App.Tree.Images.IsAlive);
+        foreach (ImageHandle image in scene.Renderer.Taken[^3..])
+        {
+            scene.App.Tree.Images.GetSize(image, out int width, out int height);
+            Assert.Equal((1015, 400), (width, height));
+        }
+    }
+
+    /// <summary>
     /// Closing lets every picture go, and the next opening draws them again (question Q29).
     /// </summary>
     /// <remarks>
