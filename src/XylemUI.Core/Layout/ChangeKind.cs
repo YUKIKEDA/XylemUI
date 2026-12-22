@@ -23,6 +23,12 @@ internal enum ChangeKind : byte
     /// <summary>The accessible label.</summary>
     A11yLabel,
 
+    /// <summary>
+    /// Where a text node places its lines in its content box (its alignment or its direction, design §4.12): its size does not
+    /// change, so it is laid out again alone, from its caches.
+    /// </summary>
+    Layout,
+
     /// <summary>A clip of the node and its subtree that the hit test reads too, with no layout: <c>ClipOut</c> (row R11).</summary>
     Clip,
 }

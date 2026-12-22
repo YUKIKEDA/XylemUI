@@ -1754,6 +1754,18 @@ Rejected（PR #1555 の提案と問い C〜F。提案 1・2・12 は [PR #1555 �
   - 揃えた段を並べるだけの一覧に限り、GridView では使えなくする（写真の一覧は選択とキーの移動を要る。提案 12）
   - 比を関数で返す形だけで測る（測る形の、作るたびに測り直す時間が測られない。提案 13）
 
+Rejected（実装の前の残り、Issue #1554。2026-12-22 にオーナーが推奨のとおりに決定、[Issue #1554 のコメント 7949209287](https://github.com/YUKIKEDA/XylemUI/issues/1554#issuecomment-7949209287)）:
+  - 並べ替えの置く位置を、見せている並びで読み、空けた場所の中にいる間は変えない（組み直しで空けた場所が別の段へ移ると、また動き得る）
+  - 見せている並びで読み、前の位置から動いた向きで直して、300 ms 待ってから並びを動かす（WinUI の GridView、`dxaml/xcp/components/livereorderhelper/lib/LiveReorderHelper.cpp` 80〜103 行目と `ListViewBase_Partial_Reorder.cpp` 50〜51 行目。同じ大きさのタイルの形で、組み直しのある段では 300 ms ごとに行き来が続き得る）
+  - `Lines` の無い一覧で `InvalidateAspectRatios()` を呼んでも何もしない（呼び間違いが黙って通る）
+
+Rejected（ドラッグの間に一覧が変わった時、Issue #1554 と #1568。2026-12-22 にオーナーが推奨のとおりに決定、[PR #1567 のコメント 7949797167](https://github.com/YUKIKEDA/XylemUI/pull/1567#issuecomment-7949797167)）:
+  - マウスを動かすまで待つ（今の一覧の動き。離すと、見えていた場所と違う所に入ることがある）
+  - ドラッグを取り消す（Flutter の `reorderable_list.dart` 796〜799 行目の形。アプリの更新のたびに操作が切れる）
+
+Rejected（作者の選択。オーナーには聞いていない）:
+  - 動かす前の並びをドラッグの始めに写して残す（今の一覧は layout の位置をそのまま読む。写しはスクロールで外へ出た段を作れず、写しの分だけ割り当てが増える）
+
 ---
 
 ## 文書とコードの表示、チャット（行 DV1・CT1）
@@ -2370,6 +2382,7 @@ Decision（動作の題名の細部。2026-12-22 にオーナーが 4 つとも�
 Rejected:
   - 動作の表の生成器が雛形の ARB を自分で読み、同じアセンブリの誤りも属性の所に自前の番号で出す（メッセージの鍵からメンバーの名前を作る規則を、2 つの生成器が持つことになる）
   - XYLEM033〜035 を警告にする（題名が黙って人の読める形に落ちたアプリを出荷できる）
+  - 同じ単純名の辞書が 2 つ以上あって決まらない時（XYLEM036）と、書いた名前の辞書が見つからない時（XYLEM034）を、警告にする（警告は見落としやすく、題名が人の読める形に落ちる。同じ日にオーナーがどちらもエラーに決定。記録は https://github.com/YUKIKEDA/XylemUI/pull/1561#issuecomment-7951478859 ）
   - 大文字で始まる名前の頭に空白を 1 つ入れる（題名の頭がほかの項目とそろわない）
   - `ActionRegistry.Register` に題名の引数を足す（題名の無い動作も通る登録の口が、題名を受ける形になる）
 
@@ -3249,6 +3262,31 @@ Rejected:
 
 ---
 
+## 揃えの公開の口（行 P02h）
+
+Decision（行 P02h の Grill、Issue #1563。2026-12-22 にオーナーが問い 1〜10 をすべて推奨のとおりに決定。問い 1〜8 は Issue の本文、問い 9・10 は [Issue #1563 のコメント 7949019506](https://github.com/YUKIKEDA/XylemUI/issues/1563#issuecomment-7949019506)。null と `Safe` は [PR #1565 のコメント 7949382265](https://github.com/YUKIKEDA/XylemUI/pull/1565#issuecomment-7949382265)、既定の値の名前は [PR #1565 のコメント 7949471435](https://github.com/YUKIKEDA/XylemUI/pull/1565#issuecomment-7949471435)）:
+  `.AlignSelf`・`.JustifySelf`・`.JustifyItems`・`.AlignContent` を CSS の名前の拡張メソッドで足し、値は今の公開の `AlignItems` と `JustifyContent` を使い回す。子の揃えは null で親に従う。6 つのメソッドが 2 つ目の引数 `OverflowAlignment`（`Default`・`Safe`）を受け、`Safe` は位置の値にだけ付けられる。容器の欄は受けない容器で投げ、子の欄はどこでも受ける。`Start`・`End` は書字の向きの端である。形は設計書 §2.13「子の揃え、段の揃え、はみ出した時」。
+
+Reason:
+  P02h1 の 2 つのメソッドと同じ形で、GPUI の `self_*`・`content_*` と、Taffy の欄と型の組み分けにそろう。`safe` の付け方と組み合わせの決まりは CSS Box Alignment の文法と同じで、XML テストの基準の Chrome と比べられる。
+
+Rejected:
+  - 子の側の `.HorizontalAlignment()`・`.VerticalAlignment()`（WinUI と Avalonia の形。Flex の主軸がどちらかで CSS の欄との対応が変わる。問い 1）
+  - `Row` などの引数で受ける（Flutter の形。並び方をメソッドチェーンで付ける今の形に合わない。問い 1）
+  - 口ごとに enum を作る（型が 4 つ増え、Taffy・GPUI の使い回しと違う。問い 2）
+  - 子の揃えを外す別のメソッド、または外せないこと（Signal から書く Effect で親に戻せない。問い 3）
+  - `safe` を enum の値として足す（値が倍近くになり、`Normal` などとの意味の無い組が生まれる）、または今回も出さない（中央に寄せた中身の始めが切れたままになる。問い 4）
+  - どれも何もしない（P02h1 の決定を変え、`Box` に書いた容器の揃えが黙って効かない）、またはどれも投げる（子を付ける順や親が変わる時で例外になったりならなかったりする。問い 5）
+  - `Start`・`End` をいつも左と右にする（行 P03b の後、アプリが自分で左右を入れ替えることになる。問い 6）
+  - `Left`・`Right` の値を出す（要る場面がまだ無い。問い 7）
+  - `place-items` などの縦横をまとめる口（GPUI も持たない。問い 8）
+  - `OverflowAlignment` に本当の `Unsafe` も足し、Taffy と同じく `Default`・`Unsafe`・`Safe` の 3 つにする（問い 9 と、名前を決め直した [PR #1565 のコメント 7949471435](https://github.com/YUKIKEDA/XylemUI/pull/1565#issuecomment-7949471435)。内部の欄を広げ、絶対配置の道に分岐を足すことになり、アプリには何も書かない時との違いが分かりにくい）
+  - 既定の値の名前を `Unsafe` のままにし、絶対配置の子の動きを文書で断る（名前を決め直した [PR #1565 のコメント 7949471435](https://github.com/YUKIKEDA/XylemUI/pull/1565#issuecomment-7949471435)。絶対配置の子は、両側の inset を持つ軸で含むブロックの中に寄るので、CSS の `unsafe` を知るアプリには名前と動きが違って見える）
+  - `Safe` を組み合わせられない値と一緒に受けて捨てる、またははみ出した時に始めに寄せる（書き間違いが黙って通る、または CSS にも Chrome にも無い動きになる。問い 10）
+  - null と `Safe` の組を受けて `Safe` を無視する（2026-12-22 にオーナーが例外に決定、[PR #1565 のコメント 7949382265](https://github.com/YUKIKEDA/XylemUI/pull/1565#issuecomment-7949382265)。親に従う時の `Safe` に意味は無く、書き間違いが黙って通る）
+
+---
+
 ## 右から左のレイアウト（行 P03b）
 
 Decision（Grill の 13 巡目、Issue #931）:
@@ -3995,6 +4033,18 @@ Rejected:
   - `TextLayout` の基準を `LayoutText` に渡した最大の幅にする（返す箱の幅と揃える幅が違う。問い 9）
   - `TextLayout` に揃え方を付けない（描く関数の文字だけ揃えられない。問い 9）
   - 欄の葉はいつも Start にする（容器に書いた揃え方が欄の中だけ効かない。問い 10）
+
+Decision（PR #1550 のレビューの B2 への答え。2026-12-22 にオーナーがセッションで推奨の「いつも中央」を選んで決定。[記録](https://github.com/YUKIKEDA/XylemUI/pull/1550#issuecomment-7933316041)）:
+  `Icon` は自分で中央に揃え、受け継いだ揃え方にも右から左の言語にも左右されない（§4.12「受け継ぎ」）。
+
+Rejected:
+  - 文字と同じく受け継ぐ（箱が絵より広いアイコンが、容器の揃え方と右から左の言語で左右に動く。WinUI の `FontIcon` は `TextAlignment.Center`、`dxaml/xcp/core/core/elements/icon.cpp` 356〜357 行目。Flutter の `Icon` は `Center`、`packages/flutter/lib/src/widgets/icon.dart` 354 行目）
+
+Decision（PR #1550 のレビューの任意の指摘への答え。2026-12-22 にオーナーがセッションで推奨の「いまのまま」を選んで決定。[記録](https://github.com/YUKIKEDA/XylemUI/pull/1550#issuecomment-7947481066)）:
+  右に寄せた 1 行の欄で文の終わりに空白を打った時、キャレットは内容の箱の端に収めたまま動かさない（§4.12「行末の空白」、問い 5 の決定のとおり）。
+
+Rejected:
+  - 欄では行末の空白も揃える幅に数える（Avalonia の形。右に寄せる時は空白を含む幅で置く、`src/Avalonia.Base/Media/TextFormatting/TextLineImpl.cs` 1466〜1467 行目、11.3.0）（欄と欄でない文字で、同じ揃え方の行の置き方が変わる。問い 5 で退けた「右に寄せる時だけ行末の空白を揃える幅に入れる」と同じく、空白で終わる行の文字がほかの行より内側に寄る）
 
 ## 省略記号で切る（行 T17）
 
