@@ -23,10 +23,10 @@ public static partial class Primitive
         private readonly List<int> _movingIndices = [];
         private bool _movingSelected;
 
-        // The pointer's last position over the list in the drag, in the box's border box, and whether the items changed during the
-        // drag: the layout after the change shows the place again from that position, with no move of the pointer (design §13.1,
-        // "Reordering"; the owner's answer in PR #1567's comment 7949797167, Issue #1568). A drag that ends before that layout leaves
-        // the flag to the next drag, whose own position is the one read.
+        // The pointer's last position over the list in the drag, in the window's logical pixels (a change of the items may move the
+        // box itself), and whether the items changed during the drag: the layout after the change shows the place again from that
+        // position, with no move of the pointer (design §13.1, "Reordering"; the owner's answer in PR #1567's comment 7949797167,
+        // Issue #1568). A drag that ends before that layout leaves the flag to the next drag, whose own position is the one read.
         private Vector2 _dragAt;
         private bool _placeAgain;
 
@@ -197,7 +197,7 @@ public static partial class Primitive
 
         private void Over(in DragEvent<ListMoveDrag> e)
         {
-            _dragAt = e.Position;
+            _dragAt = e.Position + BoxOrigin();
             DragOver(e);
         }
 
@@ -216,14 +216,14 @@ public static partial class Primitive
             _placeAgain = false;
             if (_dragging && _gap >= 0)
             {
-                _gap = PlaceAt(_dragAt);
+                _gap = PlaceAt(_dragAt - BoxOrigin());
                 ShowGap();
             }
         }
 
-        // A scroll during the drag moves the rows under the pointer's last position: the place again. The watcher above runs before the
-        // layout's scroll position is written, so a list that keeps its anchor in view (an item put in before it) moves the place
-        // here, in the same frame.
+        // A scroll during the drag moves the rows under the pointer's last position: the place again (the author's proposal, which
+        // waits for the owner: PR #1577). The watcher above runs before the layout's scroll position is written, so a list that keeps
+        // its anchor in view (an item put in before it) moves the place here, in the same frame.
         private void ScrolledInDrag()
         {
             _ = _list.Scroll.Offset.Get();
@@ -232,7 +232,7 @@ public static partial class Primitive
                 return;
             }
 
-            int place = PlaceAt(_dragAt);
+            int place = PlaceAt(_dragAt - BoxOrigin());
             if (place != _gap)
             {
                 _gap = place;
@@ -241,6 +241,32 @@ public static partial class Primitive
         }
 
         void INodeWatcher.DisabledChanged() { }
+
+        // The top left of the box's border box in the window's logical pixels, as the drag's events measure it (WindowFrames.WindowBox
+        // for the corner): its position in each parent, the scroll positions above it, and the looks' transforms.
+        private Vector2 BoxOrigin()
+        {
+            var point = Vector2.Zero;
+            for (NodeHandle at = _box; !at.IsNone; at = _tree.Nodes.GetRef(at).Parent)
+            {
+                ref UiNode n = ref _tree.Nodes.GetRef(at);
+                Rect box = _tree.DrawnRectOf(at);
+                point += new Vector2(box.X, box.Y) + _tree.StuckShiftOf(at);
+                if (n.Visual?.Transform is { } matrix)
+                {
+                    var center = new Vector2(box.X + (box.Width * 0.5f), box.Y + (box.Height * 0.5f));
+                    point = Vector2.Transform(point - center, matrix) + center;
+                }
+
+                NodeHandle parent = n.Parent;
+                if (!parent.IsNone && _tree.Nodes.GetRef(parent).Layout.Style.IsScrollContainer)
+                {
+                    point -= _tree.ScrollOffsetOf(parent);
+                }
+            }
+
+            return point;
+        }
 
         private ListMoveDrag BeginDrag(TKey k)
         {

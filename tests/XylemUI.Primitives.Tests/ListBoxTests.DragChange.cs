@@ -1,6 +1,7 @@
 using System.Numerics;
 using XylemUI.Testing;
 using XylemUI.Testing.XUnit;
+using static XylemUI.Elements;
 using static XylemUI.Primitives.Primitive;
 
 namespace XylemUI.Primitives.Tests;
@@ -242,4 +243,189 @@ public sealed partial class ListBoxTests
         Assert.Equal(put, shown, 0.01f);
         _ = Assert.Single(moves);
     }
+
+    /// <summary>
+    /// A change of the items that also moves the list's box shows the place under the pointer where it is in the window, not where
+    /// it was in the box: the place shown is the one a release asks for.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A column of a box 40 tall shown by a signal (hidden first), then a multiple list 200 × 200 at y 0, with a preview of its own;
+    ///   the handler records the requests.
+    ///
+    /// Steps:
+    /// - Drag i2 (y 50) to y 60, then to i5's second half (y 115); settle. In one batch the app takes i0 out and shows the box, so
+    ///   that the list is at y 40; settle, the pointer still; read the shifts of i1 to i5 along y. Release; settle.
+    ///
+    /// Expected:
+    /// - y 115 is now 75 in the list, i4's second half, the place before i5: i1 0, i2 +40, i3 −20, i4 −20, i5 0. "i2 > i5".
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Drag_ItemsChangeAndTheListMoves_ShowsThePlaceUnderThePointer()
+    {
+        var moves = new List<string>();
+        Signal<IReadOnlyList<string>> items = Signal.Create<IReadOnlyList<string>>([.. Enumerable.Range(0, 100).Select(i => $"i{i}")]);
+        Signal<bool> above = Signal.Create(false);
+        var options = new ListBoxOptions<string, string>
+        {
+            OnMove = (keys, target) => moves.Add(string.Join(' ', keys) + " > " + (target.AtEnd ? "end" : target.Before)),
+            MovePreview = _ => Box().Width(10).Height(10),
+        };
+        var rows = new Dictionary<string, Element>();
+        Element Look(ListRowLook<string> look)
+        {
+            Element row = Box().Width(200).Height(20);
+            rows[look.Item.Get()] = row;
+            return row;
+        }
+
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Column(
+                Show(above, () => Box().Width(50).Height(40)),
+                ListBox(items, s => s, new SelectionModel<string>(SelectionMode.Multiple), Look, options).Width(200).Height(200)
+            )
+        );
+        _ = app.PumpAndSettle();
+
+        app.Pointer.Move(10, 50);
+        app.Pointer.Down();
+        app.Pointer.Move(10, 60);
+        app.Pointer.Move(10, 115);
+        _ = app.PumpAndSettle();
+        ReactiveRuntime.Batch(() =>
+        {
+            items.Set([.. items.Get().Skip(1)]);
+            above.Set(true);
+        });
+        _ = app.PumpAndSettle();
+        string shifts = string.Join(
+            ", ",
+            "i1 i2 i3 i4 i5".Split(' ').Select(i => $"{i} {(app.Tree.Nodes.GetRef(rows[i].Node).Visual?.Transform is { } m ? m.M32 : 0)}")
+        );
+        app.Pointer.Up();
+        _ = app.PumpAndSettle();
+
+        Assert.Equal("i1 0, i2 40, i3 -20, i4 -20, i5 0", shifts);
+        Assert.Equal(["i2 > i5"], moves);
+    }
+
+    /// <summary>
+    /// A wheel over the list during a drag moves the rows under the still pointer: the place shown is the one a release asks for
+    /// (the author's proposal, which waits for the owner: PR #1577).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A multiple list with a preview of its own, whose handler records the requests and moves the items.
+    ///
+    /// Steps:
+    /// - Drag i2 to i5's second half (y 135); settle. Turn the wheel down over the list (50); settle; read the scroll position and
+    ///   where i2 shows (its box's y and its shift). Release; settle; read where i2 is.
+    ///
+    /// Expected:
+    /// - The list scrolled; i2 shows where the release put it; one request.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Drag_WheelMeanwhile_ShowsWhereTheReleasePutsIt()
+    {
+        var moves = new List<string>();
+        await using Scene scene = await StartMoving(SelectionMode.Multiple, moves, preview: true);
+        ScrollState scroll = scene.App.Tree.ScrollStateOf(scene.Box.Node)!;
+
+        Press(scene, 10, 70);
+        scene.App.Pointer.Move(10, 80);
+        scene.App.Pointer.Move(10, 135);
+        _ = scene.App.PumpAndSettle();
+        WheelAt(scene.App, 10, 135, 50);
+        _ = scene.App.PumpAndSettle();
+        float scrolled = scroll.Offset.Get().Y;
+        float shown = scene.App.Tree.Nodes.GetRef(scene.Row("i2").Node).Layout.Rect.Y + (TransformOf(scene, "i2")?.M32 ?? 0);
+        scene.App.Pointer.Up();
+        _ = scene.App.PumpAndSettle();
+        float put = scene.App.Tree.Nodes.GetRef(scene.Row("i2").Node).Layout.Rect.Y;
+
+        Assert.True(scrolled > 0, $"scrolled {scrolled}");
+        Assert.Equal(put, shown, 0.01f);
+        _ = Assert.Single(moves);
+    }
+
+    /// <summary>
+    /// During a drag, the frames that place again allocate nothing in the steady state: a scroll of the list (ScrolledInDrag), and
+    /// a change of the items with the layout after it (the watcher's AfterLayout), each with a change of the place.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A multiple list with a preview of its own and a cache extent that holds all its rows, so that no scroll and no change of
+    ///   the items makes or drops one; i2 dragged to y 135; two lists of the same items, the second with i0 and i1 swapped.
+    ///
+    /// Steps:
+    /// - Warm up 100 rounds. Then 1,000 scrolls in the measuring helper, to 20 or back to 0 by the index, each with a settle. Then
+    ///   1,000 frames in the measuring helper, each after the one list or the other is written unmeasured (the app's change).
+    ///
+    /// Expected:
+    /// - No allocation; no request.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task SteadyState_PlaceAgainInADrag_AllocatesNothing()
+    {
+        var moves = new List<string>();
+        var options = new ListBoxOptions<string, string>
+        {
+            OnMove = (keys, target) => moves.Add(string.Join(' ', keys)),
+            MovePreview = _ => Box().Width(10).Height(10),
+            Virtual = new VirtualOptions { CacheExtent = 2_500 },
+        };
+        await using Scene scene = await Scene.StartAsync(SelectionMode.Multiple, options);
+        ScrollState scroll = scene.App.Tree.ScrollStateOf(scene.Box.Node)!;
+        string[] first = [.. scene.Items.Get()];
+        string[] second = [first[1], first[0], .. first[2..]];
+        Press(scene, 10, 70);
+        scene.App.Pointer.Move(10, 80);
+        scene.App.Pointer.Move(10, 135);
+        _ = scene.App.PumpAndSettle();
+
+        void Scroll(int i)
+        {
+            scroll.ScrollTo((i & 1) == 0 ? new Vector2(0, 20) : Vector2.Zero);
+            _ = scene.App.PumpAndSettle();
+        }
+
+        void Write(int i) => scene.Items.Set((i & 1) == 0 ? second : first);
+
+        void Frame(int i) => _ = scene.App.PumpAndSettle();
+
+        for (int i = 0; i < 100; i++)
+        {
+            Scroll(i);
+            Write(i);
+            Frame(i);
+        }
+
+        _ = PerformanceAssert.DoesNotAllocate(1_000, Scroll);
+        _ = PerformanceAssert.DoesNotAllocate(1_000, Write, Frame);
+        _ = scene.App.Keyboard.Press(Key.Escape);
+        scene.App.Pointer.Up();
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Empty(moves);
+    }
+
+    // A turn of the wheel at a point, the left button held (a drag goes on).
+    private static void WheelAt(HeadlessApp app, int x, int y, float delta) =>
+        app.Input.Handle(
+            new PointerInput(
+                PointerInputKind.Wheel,
+                x,
+                y,
+                PointerButton.None,
+                PointerButtons.Left,
+                KeyModifiers.None,
+                0,
+                app.Time.Elapsed,
+                PointerType.Mouse,
+                Delta: new Vector2(0, delta)
+            )
+        );
 }
