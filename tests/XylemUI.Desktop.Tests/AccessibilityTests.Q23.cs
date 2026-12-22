@@ -698,8 +698,11 @@ public sealed partial class AccessibilityTests
     }
 
     /// <summary>
-    /// A description that is one string there already is that string: the error message's name while the node is invalid, and the
-    /// app's description alone; one made of two parts is a string of its own (Issue #1236).
+    /// A description of one part is its text: the error message's name while the node is invalid, and the app's description
+    /// alone, which is that string; one made of two parts is a string of its own (Issue #1236). A message's name built from its text
+    /// is in its node's buffer (design §4.4.1, "The buffer of a name"), so the description is a string of the same text, not the
+    /// name's string; <see cref="Description_OfOneBuiltName_ThatDoesNotChange_AllocatesNothing_AndIsNoUpdate"/> checks that it is
+    /// made only when it changes.
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -712,8 +715,8 @@ public sealed partial class AccessibilityTests
     ///   description "help" too; settle; read its description.
     ///
     /// Expected:
-    /// - The first description is the message's name, the same string; the second is the app's "help", the same string; the
-    ///   third is "x y", the leaves' text, which is no string there already; then the first is "Short help".
+    /// - The first description is the message's name, "Short"; the second is the app's "help", the same string; the third is
+    ///   "x y", the leaves' text; then the first is "Short help".
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -760,10 +763,72 @@ public sealed partial class AccessibilityTests
         );
         _ = app.PumpAndSettle();
 
-        Assert.Equal("Short", error);
-        Assert.Same(name, error);
+        Assert.Equal(("Short", "Short"), (error, name));
         Assert.Same(Help, help);
         Assert.Equal("x y", texts);
         Assert.Equal("Short help", tree.Find(invalid.Node)?.Description);
+    }
+
+    /// <summary>
+    /// A description of one error message whose name is built from its text, rewritten with no change, allocates nothing and is no
+    /// update, before and after the message's name is read, which makes it a string of the same text (row Q23, Issue #1236; design
+    /// §4.4.1, "The buffer of a name").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A text "Short" that is the error message of an edit box marked invalid; the tree made; a recorder of the changes.
+    ///
+    /// Steps:
+    /// - 1,000 iterations in the windows of <c>PerformanceAssert.DoesNotAllocate</c>, after 20 to warm up: give the box the same app
+    ///   information again, which rewrites its node, and run the accessibility stage. Count the changes. Read the message's name;
+    ///   do the same again.
+    ///
+    /// Expected:
+    /// - No allocation and no change in either run; the message's name and the box's description are "Short".
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Description_OfOneBuiltName_ThatDoesNotChange_AllocatesNothing_AndIsNoUpdate()
+    {
+        var info = new AccessibilityInfo { Role = SemanticsRole.Edit, States = SemanticsStates.Invalid };
+        Element message = default;
+        Element invalid = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+        {
+            message = Elements.Text("Short");
+            invalid = Box().Width(50).Height(10).Accessible(info).ErrorMessage(message);
+            return Column(message, invalid);
+        });
+        _ = app.PumpAndSettle();
+        AccessibilityTree tree = app.AccessibilityTree();
+        var bridge = new Recorder();
+        tree.Bridge = bridge;
+        void Step(int i)
+        {
+            app.Tree.SetAccessibility(invalid.Node, info);
+            app.Tree.UpdateAccessibility();
+        }
+
+        int Run()
+        {
+            for (int i = 0; i < 20; i++)
+            {
+                Step(i);
+            }
+
+            bridge.Changes.Clear();
+            _ = PerformanceAssert.DoesNotAllocate(1_000, Step);
+            int changes = bridge.Changes.Count;
+            bridge.Changes.Clear();
+            return changes;
+        }
+
+        int unread = Run();
+        string? name = tree.Find(message.Node)?.Name;
+        int read = Run();
+        tree.Bridge = null;
+        _ = app.PumpAndSettle();
+
+        Assert.Equal((0, 0, "Short", "Short"), (unread, read, name, tree.Find(invalid.Node)?.Description));
     }
 }
