@@ -23,7 +23,7 @@ public sealed class FluentTeachingTipTailTests
 
     /// <summary>
     /// A teaching tip placed on one side of its target draws its tail on the side that faces the target, at the target's center: a
-    /// square of 8 × √2 turned by 45° with its center on the side, in colorNeutralBackground1 with a border of 1 of
+    /// square of 8 × √2 turned by 45° with its center on the inner edge of the border of the side, in colorNeutralBackground1 with a border of 1 of
     /// colorTransparentStroke and the corner borderRadiusSmall at its tip; the tip is 8 further from the target than its placement
     /// says.
     /// </summary>
@@ -37,9 +37,9 @@ public sealed class FluentTeachingTipTailTests
     ///
     /// Expected:
     /// - The tip is 8 from the box on the placement's axis.
-    /// - It draws a transform of a turn of 45° (above it, 225°; to its left, 135°; to its right, 315°) about the point on the side
-    ///   that faces the box, at the box's center, then the square about that point in colorNeutralBackground1 with the first corner
-    ///   2 and a border of 1 in colorTransparentStroke, then the end of the transform.
+    /// - It draws a transform of a turn of 45° (above it, 225°; to its left, 135°; to its right, 315°) about the point on the inner
+    ///   edge of the border of the side that faces the box, at the box's center, then the square about that point in
+    ///   colorNeutralBackground1 with the first corner 2 and a border of 1 in colorTransparentStroke, then the end of the transform.
     /// </remarks>
     /// <param name="anchor">The middle of the side of the box the tip is placed at, which it grows toward.</param>
     /// <param name="side">The side of the tip that faces the box.</param>
@@ -85,10 +85,10 @@ public sealed class FluentTeachingTipTailTests
         };
         Vector2 point = side switch
         {
-            PopupSide.Top => new(box.X + 50 - at.X, 0),
-            PopupSide.Bottom => new(box.X + 50 - at.X, at.Height),
-            PopupSide.Left => new(0, box.Y + 15 - at.Y),
-            _ => new(at.Width, box.Y + 15 - at.Y),
+            PopupSide.Top => new(box.X + 50 - at.X, 1),
+            PopupSide.Bottom => new(box.X + 50 - at.X, at.Height - 1),
+            PopupSide.Left => new(1, box.Y + 15 - at.Y),
+            _ => new(at.Width - 1, box.Y + 15 - at.Y),
         };
         Assert.Equal(8, gap, 0.01f);
         (Matrix3x2 transform, ShapeCommand shape) = Tail(app, tip);
@@ -126,7 +126,7 @@ public sealed class FluentTeachingTipTailTests
     /// - Settle; draw the tip's node with a draw function on a display list.
     ///
     /// Expected:
-    /// - The tail's transform is about the point 8 + 4√2 from the tip's left edge on its top side, not 5.
+    /// - The tail's transform is about the point 8 + 4√2 from the tip's left edge on the inner edge of its top border, not 5.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -145,7 +145,7 @@ public sealed class FluentTeachingTipTailTests
         _ = app.PumpAndSettle();
 
         (Matrix3x2 transform, _) = Tail(app, Tip(app, content.Node));
-        Assert.Equal((Least, 0f), (transform.M31, transform.M32));
+        Assert.Equal((Least, 1f), (transform.M31, transform.M32));
         open.Set(false);
         _ = app.PumpAndSettle();
     }
@@ -198,6 +198,111 @@ public sealed class FluentTeachingTipTailTests
         Assert.Equal((box.X + box.Width, box.Y + box.Height), (WindowRect(app, cornerTip).X, WindowRect(app, cornerTip).Y));
         Assert.False(DrawsAnything(app, cornerTip));
         Assert.False(DrawsAnything(app, Tip(app, alone.Node)));
+        open.Set(false);
+        _ = app.PumpAndSettle();
+    }
+
+    /// <summary>
+    /// A press on the tail is a press on the tip: with light dismiss on, it does not close the tip (the owner's decision 3 of PR
+    /// #1549).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app, light, of 1,000 × 400 with a box of 100 × 30 at its center that has an open Fluent teaching tip of the text
+    ///   "Tip" with light dismiss on, placed below the middle of the box.
+    ///
+    /// Steps:
+    /// - Settle; click 4 above the tip's top edge at the box's center, in the tail, and settle; then click 4 above it at the box's
+    ///   left edge, outside the tail, and settle.
+    ///
+    /// Expected:
+    /// - After the first click the tip is open; after the second it is closed.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Tail_Pressed_WithLightDismiss_KeepsTheTipOpen()
+    {
+        Signal<bool> open = Signal.Create(true);
+        Element target = default;
+        Element content = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+                Centered(
+                    target = Fluent.TeachingTip(
+                        Box().Width(100).Height(30),
+                        open,
+                        () => content = Elements.Text("Tip"),
+                        new() { Placement = new PopupPlacement(PopupAnchor.Bottom, PopupAnchor.Bottom), IsLightDismissEnabled = true }
+                    )
+                ),
+            Options(Light) with
+            {
+                Width = 1_000,
+                Height = 400,
+            }
+        );
+        _ = app.PumpAndSettle();
+
+        Rect box = WindowRect(app, target.Node);
+        int y = (int)WindowRect(app, Tip(app, content.Node)).Y - 4;
+        app.Pointer.Click((int)(box.X + 50), y);
+        _ = app.PumpAndSettle();
+        Assert.True(open.Peek());
+        app.Pointer.Click((int)box.X, y);
+        _ = app.PumpAndSettle();
+        Assert.False(open.Peek());
+    }
+
+    /// <summary>
+    /// A press on the tail does not reach what is under it (the owner's decision 3 of PR #1549).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app, light, of 1,000 × 400 with, at its center, a box of 100 × 30 above a button of 300 × 40 that counts its
+    ///   clicks; the box has an open Fluent teaching tip of the text "Tip", placed below the middle of the box, over the button.
+    ///
+    /// Steps:
+    /// - Settle; click 4 above the tip's top edge at the box's center, in the tail over the button, and settle; then click 4 above
+    ///   it at the box's left edge, on the button outside the tail, and settle.
+    ///
+    /// Expected:
+    /// - The first click does not reach the button; the second does, once.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Tail_Pressed_DoesNotReachWhatIsUnderIt()
+    {
+        Signal<bool> open = Signal.Create(true);
+        Element target = default;
+        Element content = default;
+        int clicks = 0;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+                Centered(
+                    target = Fluent.TeachingTip(
+                        Box().Width(100).Height(30),
+                        open,
+                        () => content = Elements.Text("Tip"),
+                        new() { Placement = new PopupPlacement(PopupAnchor.Bottom, PopupAnchor.Bottom) }
+                    ),
+                    Fluent.Button(Elements.Text("Under"), () => clicks++).Width(300).Height(40)
+                ),
+            Options(Light) with
+            {
+                Width = 1_000,
+                Height = 400,
+            }
+        );
+        _ = app.PumpAndSettle();
+
+        Rect box = WindowRect(app, target.Node);
+        int y = (int)WindowRect(app, Tip(app, content.Node)).Y - 4;
+        app.Pointer.Click((int)(box.X + 50), y);
+        _ = app.PumpAndSettle();
+        Assert.Equal(0, clicks);
+        app.Pointer.Click((int)box.X, y);
+        _ = app.PumpAndSettle();
+        Assert.Equal(1, clicks);
         open.Set(false);
         _ = app.PumpAndSettle();
     }

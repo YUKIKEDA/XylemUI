@@ -133,7 +133,8 @@ public static partial class Fluent
 
     // Draws the tail on the side the popup was placed on, behind the surface, which covers its inner half: the surface's
     // background with its border, the corner at the tip of borderRadiusSmall (createArrowStyles.ts lines 79 to 100), turned to
-    // point out of the side (lines 103 to 119), at the target's center, kept TailPadding from the side's ends.
+    // point out of the side (lines 103 to 119), at the target's center, kept TailPadding from the side's ends. Its center is on the
+    // inner edge of the surface's border, as the arrow's absolute offsets count from the surface's padding box in Fluent v9.
     private static void DrawTail(DrawingContext context, Rect bounds, PopupPlacedSide placed, FluentTheme theme)
     {
         PopupSide side = placed.Side;
@@ -148,10 +149,10 @@ public static partial class Fluent
         float at = Math.Max(least, Math.Min(placed.AnchorAt, length - least));
         (float x, float y, float turns) = side switch
         {
-            PopupSide.Top => (bounds.X + at, bounds.Y, 0.125f),
-            PopupSide.Right => (bounds.X + bounds.Width, bounds.Y + at, 0.375f),
-            PopupSide.Bottom => (bounds.X + at, bounds.Y + bounds.Height, 0.625f),
-            _ => (bounds.X, bounds.Y + at, 0.875f),
+            PopupSide.Top => (bounds.X + at, bounds.Y + PopoverBorder, 0.125f),
+            PopupSide.Right => (bounds.X + bounds.Width - PopoverBorder, bounds.Y + at, 0.375f),
+            PopupSide.Bottom => (bounds.X + at, bounds.Y + bounds.Height - PopoverBorder, 0.625f),
+            _ => (bounds.X + PopoverBorder, bounds.Y + at, 0.875f),
         };
 
         FluentColors colors = theme.Colors;
@@ -165,6 +166,11 @@ public static partial class Fluent
             new CornerRadii(theme.Radii.BorderRadiusSmall, 0, 0, 0),
             new Border(new BorderWidths(PopoverBorder, PopoverBorder, PopoverBorder, PopoverBorder), new Paint(colors.ColorTransparentStroke))
         );
+
+        // The tail is a part of the tip: a press on it lands in the popup, so it does not light-dismiss the tip and does not reach
+        // what is under it, as WinUI's TailPolygon in the tip's container (TeachingTip.xaml line 353) and Fluent's arrow in the
+        // surface.
+        context.HitRegion(-TailEdge / 2, -TailEdge / 2, TailEdge, TailEdge, new CornerRadii(theme.Radii.BorderRadiusSmall, 0, 0, 0));
     }
 
     // The content and the close button in a row on the popover's surface, with the teaching popover's corners, padding, and width.
