@@ -297,6 +297,19 @@ public sealed record NavigationViewOptions<T, TKey>
     public Func<Element, Element>? FlyoutPanel { get; init; }
 
     /// <summary>
+    /// Gets the scroll bars of the pane's main list and of the list at its foot, which scroll when they do not fit in the pane;
+    /// <see langword="null"/>, the default, for the scroll bar with no look of its own.
+    /// </summary>
+    public ScrollBarOptions? ScrollBars { get; init; }
+
+    /// <summary>
+    /// Gets what shows between the pane's main list and what lies at its foot while the two do not fit in the pane, over the top
+    /// edge of the foot; <see langword="null"/>, the default, for nothing. It is made again for each pane the view makes, and takes no
+    /// height from the lists.
+    /// </summary>
+    public Func<Element>? FootDivider { get; init; }
+
+    /// <summary>
     /// Gets the function that makes the line of the splitter of <see cref="Resizable"/>, as a split view's
     /// (<see cref="SplitViewOptions.Splitter"/>); <see langword="null"/>, the default, makes an empty box.
     /// </summary>

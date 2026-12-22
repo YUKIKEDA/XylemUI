@@ -535,7 +535,7 @@ public static partial class Primitive
                                 Name = name,
                             }
                             : new SplitPane(weight),
-                    item => Untracked(item) == 0 ? Pane(PaneKind.Inline) : stack,
+                    item => Fill(Untracked(item) == 0 ? Pane(PaneKind.Inline) : stack),
                     new SplitViewOptions { Splitter = _options.Splitter }
                 );
                 Grow(main);
@@ -566,7 +566,7 @@ public static partial class Primitive
             DialogOptions? look = DialogPresenter.Current.Use().Dialog;
             Element drawer = Drawer(
                 _drawerOpen,
-                () => Slot(Pane(PaneKind.Drawer), _options.OpenPaneLength),
+                () => Fill(Slot(Pane(PaneKind.Drawer), _options.OpenPaneLength)),
                 new DrawerOptions
                 {
                     Side = DrawerSide.Start,
@@ -731,9 +731,16 @@ public static partial class Primitive
             tree.SetStyle(element.Node, style with { FlexGrow = 1, MinWidth = Length.Px(0) });
         }
 
-        // A box of a fixed width that clips the pane in it and does not shrink.
-        private static Element Slot(Element pane, double width) =>
-            Box(pane).Width((float)width).Overflow(Overflow.Hidden, Overflow.Visible).MinWidth((float)width);
+        // A node as high as the box it is put in, whose height the split view or the drawer sets.
+        private static Element Fill(Element element) => element.HeightFraction(1);
+
+        // A box of a fixed width that clips the pane in it and does not shrink. It is a row, whose one child is as high as it, so that
+        // the pane takes the view's height: the list at the foot lies at its bottom, and the main list scrolls.
+        private static Element Slot(Element pane, double width)
+        {
+            Grow(pane);
+            return Row(pane).Width((float)width).Overflow(Overflow.Hidden, Overflow.Visible).MinWidth((float)width);
+        }
 
         // The pane's open state follows a change of form (design §13.1, "NavigationView", Q21; WinUI's NavigationView.cpp lines
         // 1679 to 1702): the left form opens it unless it was closed by other than a change of form; the compact form closes it when
@@ -945,25 +952,53 @@ public static partial class Primitive
                 parts.Add(search());
             }
 
-            Element scroller = Column(new ItemList(view, _roots, 1, top: true).Build()).Overflow(Overflow.Visible, Overflow.Hidden);
-            _tree.SetStyle(scroller.Node, _tree.Nodes.GetRef(scroller.Node).Layout.Style with { FlexGrow = 1, MinHeight = Length.Px(0) });
-            parts.Add(scroller);
-            if (_options.PaneFooter is { } footer)
-            {
-                parts.Add(footer());
-            }
-
-            if (_options.FooterItems is { } foot)
-            {
-                parts.Add(new ItemList(view, foot, 1, top: true).Build());
-            }
-
+            Element lists = Lists(view);
+            _tree.SetStyle(lists.Node, _tree.Nodes.GetRef(lists.Node).Layout.Style with { FlexGrow = 1, MinHeight = Length.Px(0) });
+            parts.Add(lists);
             Element column = Column([.. parts]);
             NodeHandle node = column.Node;
             _ = Effect.Create(() =>
                 _tree.SetPartAccessibility(node, new AccessibilityInfo { Role = SemanticsRole.Navigation, Name = _strings.Get().DrawerLabel })
             );
             return _options.Pane?.Invoke(_mode, column) ?? column;
+        }
+
+        // The main list, and under it the footer and the list at the foot, which divide the height left in the pane as WinUI does
+        // (NavigationView.cpp lines 1705 to 1870): both take their content's height while they fit, with the free space between them;
+        // else one at or under half keeps its height and the other takes the rest, and two over half take half each. A list with
+        // less than its content scrolls. The grid does it in one pass: the free space goes in equal parts to the first and the last
+        // row up to their content's height (CSS Grid §11.6), and what is then left to the row between them.
+        private Element Lists(PaneView view)
+        {
+            TrackSize rest = Track.MinMax(Track.Px(0), Track.Fr(1));
+            TrackSize upToContent = Track.MinMax(Track.Px(0), Track.MaxContent);
+            Element main = Scroller(new ItemList(view, _roots, 1, top: true).Build(), out ScrollState mainScroll);
+            Element? footer = _options.PaneFooter?.Invoke();
+            if (_options.FooterItems is not { } foot)
+            {
+                return footer is { } only ? Grid([rest], [rest, Track.Auto], main, only) : Grid([rest], [rest], main);
+            }
+
+            Element list = Scroller(new ItemList(view, foot, 1, top: true).Build(), out ScrollState footScroll);
+            Element group = footer is { } over ? Grid([rest], [Track.Auto, upToContent], over, list) : Grid([rest], [upToContent], list);
+            if (_options.FootDivider is { } divider)
+            {
+                // The line takes no height: with one, showing it could be what makes the lists not fit.
+                Element line = Box(divider()).Absolute(left: 0, top: 0, right: 0);
+                _tree.AppendChild(group.Node, line.Node);
+                _ = Effect.Create(() => _ = line.Opacity(mainScroll.MaxOffset.Get().Y > 0 || footScroll.MaxOffset.Get().Y > 0 ? 1 : 0));
+            }
+
+            return Grid([rest], [upToContent, rest, upToContent], main, group.GridRow(3));
+        }
+
+        // A box that scrolls a list of the pane, and shrinks under the list's height.
+        private Element Scroller(Element list, out ScrollState state)
+        {
+            state = new ScrollState();
+            Element box = Column(list).Overflow(Overflow.Visible, Overflow.Scroll).ScrollState(state).ScrollBars(_options.ScrollBars);
+            _tree.SetStyle(box.Node, _tree.Nodes.GetRef(box.Node).Layout.Style with { MinHeight = Length.Px(0) });
+            return box;
         }
 
         // Opens or closes an item with children, or flips it when open is null: in its flyout while its pane is closed to the strip

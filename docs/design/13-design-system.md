@@ -2014,6 +2014,8 @@ public sealed record NavigationViewOptions<T, TKey> where TKey : notnull
     public Func<Element>? Trailing { get; init; }              // 上の形の帯の後ろ
     public Func<Element>? PaneToggleIcon { get; init; }        // 開閉のボタンの中身。ボタンは部品が作る（Q11）
     public Func<Element, Element>? FlyoutPanel { get; init; } // 子の Flyout と「その他」のメニューの面（実装の 9a の問い 5）
+    public ScrollBarOptions? ScrollBars { get; init; }        // ペインの 2 つの一覧の ScrollBar。null はほかの部品と同じ既定（提案。オーナーの確認待ち）
+    public Func<Element>? FootDivider { get; init; }          // 2 つの一覧が収まらない時に、間に出す線。null は無し（提案。オーナーの確認待ち）
     public Func<Element>? MoreIcon { get; init; }              // 上の形の「その他」のボタンの中身（Q10）
     public Func<IReadOnlySignal<NavigationViewMode>, Element, Element>? Pane { get; init; }   // ペインの箱の見た目。中身を受けて包む
     public Func<SplitterLook, Element>? Splitter { get; init; }   // Resizable の区切りの線（行 B3 と同じ口）
@@ -2395,6 +2397,14 @@ public sealed record TabOverviewOptions<T>
     - **Flyout と「その他」の面（問い 5・9）:** `NavigationViewOptions.FlyoutPanel` が一覧を面で包む。Fluent の既定は `Fluent.MenuList` と同じ面で、項目の地も colorNeutralBackground1 とその Hover・Pressed にする
     - **ハイコントラスト（問い 7・10）:** 選んだ項目の地を Highlight、文字を HighlightText で塗る。左の印は地の内側の始まりに置く。外側に置くと、HighlightText の印がペインの地（Window）の上に来て見えないことがあるためである
     - **細い帯の見出し（問い 11）:** 文字だけを消し、高さを残す。WinUI は見出しの高さを 0 にする（`NavigationView.xaml` 548〜552 行目）ので、ここは WinUI と違う。残すのは、ペインを開け閉めしても下の項目が上下に動かず、ポインタの下の項目が変わらないようにするためである
+    - **ペインの高さ（実装の 9a で直した）:** ペインはビューと同じ高さで、`FooterItems` の一覧は下の端に付く。PR #1394 の形は、ペインを高さの決まらない箱に入れていて、`FooterItems` が主な一覧のすぐ下に付き、長い一覧はビューの外へはみ出して、スクロールしなかった。Drawer と、幅を変えられる形（`Resizable`）も同じだった
+    - **2 つの一覧の高さの分け方（WinUI の動き）:** WinUI と同じに分ける（NavigationView.cpp 1705〜1870 行の `UpdatePaneLayout`、microsoft-ui-xaml 3f2cbed9）。分ける高さは、ボタン・`PaneHeader`・`PaneSearch` を除いた残りである。下の組は `PaneFooter` と `FooterItems` の一覧を合わせたもの
+        - 両方が収まる時は、どちらも中身の高さになり、空きは間に入る
+        - 収まらず、片方が半分以下の時は、その片方が中身の高さになり、もう片方が残りを取ってスクロールする
+        - 収まらず、どちらも半分を超える時は、半分ずつになり、どちらもスクロールする
+        - 収まらない時だけ、間に線（`FootDivider`）を出す（同 1817〜1844 行）
+    - **WinUI との違い（提案。オーナーの確認待ち）:** WinUI は、上の 2 つ目と 3 つ目で下の一覧の上限から `PaneFooter` の高さを引かないので、`PaneFooter` があると合計が残りの高さを超える。XylemUI は引いて、合計を残りの高さに合わせる。はみ出した項目に届かなくなるのを避けるため。また、線は高さを取らず、下の組の上の端に重ねる。線の高さで収まる・収まらないが入れ替わり続けるのを避けるため
+    - 高さは Grid の 3 段（中身の高さを上限とする段、残りを取る段、中身の高さを上限とする段）で決める。空きを上限のある段へ等しく配り、上限に届いた段の分をほかへ回す Grid の規則（CSS Grid §11.6）が、上の分け方と同じ結果になるので、レイアウトは 1 回で済む
     - 密度の口 `NavigationDensity` は、テーマの `Density` とは別である（問い 3）。上の帯と字下げは変えない。Fluent v9 も、小さい密度の子の始まりを 46 のままにする（`NavSubItem` の styles 53〜54 行目）
   - **BreadcrumbBar の見た目（実装の 9a。fluentui f9720c35 の `react-breadcrumb`）:** 大きさは `BreadcrumbSize` の 3 つで、既定は Medium である
 
