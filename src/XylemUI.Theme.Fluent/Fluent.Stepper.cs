@@ -66,8 +66,8 @@ public static partial class Fluent
 
     // One step's look: the circle with its number, check mark, and exclamation mark, the name beside it, and the line to the next
     // step, which lies in the step's margin outside its box, so that the focus ring goes around the circle and the name alone. The
-    // colors are written at each run from looks made once for each theme, which allocates nothing; the layout's values only when
-    // they change (as SwitchDress does).
+    // colors and the layout's values are written at each run from looks made once for each theme, which allocates nothing: a layout
+    // value equal to the one there changes nothing (design §2.13).
     private sealed class StepDress
     {
         // The circle's diameter: Flutter's _kStepSize (material/stepper.dart line 122).
@@ -80,12 +80,6 @@ public static partial class Fluent
         private readonly Element _circle;
         private readonly Element _name;
         private readonly Element _line;
-        private bool _laid;
-        private bool _laidLast;
-        private float _laidPad;
-        private float _laidGap;
-        private float _laidStroke;
-        private float _laidNameLine;
 
         public StepDress(bool vertical, IReadOnlySignal<int> index, IReadOnlySignal<StepState> state, Element name)
         {
@@ -121,11 +115,7 @@ public static partial class Fluent
         {
             StepLooks looks = StepLooks.Of(theme);
             StepLooks.Kind kind = StepLooks.KindOf(state, selected, enabled);
-            _ = _circle
-                .Background(looks.Fill[(int)kind])
-                .BorderPaint(looks.Border[(int)kind])
-                .Foreground(looks.Glyph[(int)kind])
-                .CornerRadius(theme.Radii.BorderRadiusCircular);
+            _ = _circle.Background(looks.Fill[(int)kind]).Foreground(looks.Glyph[(int)kind]).CornerRadius(theme.Radii.BorderRadiusCircular);
             FluentTextStyle number = theme.Typography.Caption1Strong;
             _ = _circle.FontWeight(number.Weight).FontSize(number.FontSize).LineHeight(number.LineHeight);
 
@@ -150,33 +140,25 @@ public static partial class Fluent
             float stroke = theme.Sizes.StrokeWidths.StrokeWidthThin;
 
             // The name's first line is centered on the circle, so that the circle and the line stay at the top of a long name.
-            if (!_laid || _laidPad != pad || _laidGap != gap || _laidNameLine != name.LineHeight)
-            {
-                _ = Step.Padding(pad);
-                _ = _name.Margin(gap, (Circle - name.LineHeight) / 2, 0, 0);
-            }
+            _ = Step.Padding(pad);
+            _ = _name.Margin(gap, (Circle - name.LineHeight) / 2, 0, 0);
 
             // The line lies in the step's margin, a gap away from the step's box on each side, across the circle's center; the last
             // step has neither.
-            if (!_laid || _laidLast != last || _laidPad != pad || _laidGap != gap || _laidStroke != stroke)
+            _ = _circle.Border(stroke, looks.Border[(int)kind]);
+            float margin = last ? 0 : gap + LineLength + gap;
+            float length = last ? 0 : LineLength;
+            float across = pad + MathF.Floor((Circle - stroke) / 2);
+            if (_vertical)
             {
-                _ = _circle.Border(stroke, looks.Border[(int)kind]);
-                float margin = last ? 0 : gap + LineLength + gap;
-                float length = last ? 0 : LineLength;
-                float across = pad + MathF.Floor((Circle - stroke) / 2);
-                if (_vertical)
-                {
-                    _ = Step.Margin(0, 0, 0, margin);
-                    _ = _line.Width(stroke).Height(length).Absolute(left: across, bottom: -(gap + LineLength));
-                }
-                else
-                {
-                    _ = Step.Margin(0, 0, margin, 0);
-                    _ = _line.Width(length).Height(stroke).Absolute(top: across, right: -(gap + LineLength));
-                }
+                _ = Step.Margin(0, 0, 0, margin);
+                _ = _line.Width(stroke).Height(length).Absolute(left: across, bottom: -(gap + LineLength));
             }
-
-            (_laid, _laidLast, _laidPad, _laidGap, _laidStroke, _laidNameLine) = (true, last, pad, gap, stroke, name.LineHeight);
+            else
+            {
+                _ = Step.Margin(0, 0, margin, 0);
+                _ = _line.Width(length).Height(stroke).Absolute(top: across, right: -(gap + LineLength));
+            }
         }
     }
 

@@ -10,7 +10,7 @@ namespace XylemUI.Primitives.Tests;
 // The grid view (row B4's twelfth implementation PR, design §13.1, "GridView") over a headless window of 800 × 600. The grid's box is
 // at (0, 20) and 200 × 200, under a focusable 50 × 20 box; its tiles are 4 a line, 50 × 20 each, so that item i is at
 // (50 (i % 4), 20 + 20 (i / 4)) in the window and ten lines show. The items are the strings "i0" to "i99" unless a test gives others.
-public sealed class GridViewTests
+public sealed partial class GridViewTests
 {
     private static readonly string[] BandProbes = ["i2", "i3", "i398", "i399", "i1"];
     private static readonly string[] DragProbes = ["i1", "i3", "i4", "i7"];

@@ -171,14 +171,16 @@ internal static class ThemeLayout
     {
         UiTree tree = element.Tree!;
         LayoutStyle style = tree.Nodes.GetRef(element.Node).Layout.Style;
+        var column = LengthPercentage.Px(gap);
+        var row = LengthPercentage.Px(0);
+        if (style.Algorithm is LayoutAlgorithm.Flex { Props: var held } && held.ColumnGap.Equals(column) && held.RowGap.Equals(row))
+        {
+            // An equal value changes nothing (design §2.13).
+            return element;
+        }
+
         FlexProps props = style.Algorithm is LayoutAlgorithm.Flex flex ? flex.Props : new FlexProps { Direction = FlexDirection.Row };
-        tree.SetStyle(
-            element.Node,
-            style with
-            {
-                Algorithm = new LayoutAlgorithm.Flex(props with { ColumnGap = LengthPercentage.Px(gap), RowGap = LengthPercentage.Px(0) }),
-            }
-        );
+        tree.SetStyle(element.Node, style with { Algorithm = new LayoutAlgorithm.Flex(props with { ColumnGap = column, RowGap = row }) });
         return element;
     }
 
@@ -317,7 +319,11 @@ internal static class ThemeLayout
         {
             UiTree tree = _row.Tree!;
             LayoutStyle style = tree.Nodes.GetRef(_row.Node).Layout.Style;
-            tree.SetStyle(_row.Node, style with { Algorithm = stacked ? _stacked : _across });
+            LayoutAlgorithm algorithm = stacked ? _stacked : _across;
+            if (!ReferenceEquals(style.Algorithm, algorithm))
+            {
+                tree.SetStyle(_row.Node, style with { Algorithm = algorithm });
+            }
         }
     }
 }

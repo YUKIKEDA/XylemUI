@@ -574,6 +574,7 @@ public static partial class Primitive
 
             KeepRequired();
             ChooseStop();
+            NotePlaceAgain();
         }
 
         // The selection changed: with no row focused yet, Tab stops at the first selected row.
