@@ -168,15 +168,20 @@ public static partial class Fluent
 
     // The popover's surface (usePopoverSurfaceStyles.styles.ts lines 25 to 34 and 43 to 57): the box around it casts shadow16's ambient
     // shadow and the surface the key one, as the menu's panel does.
-    private static Element PopoverSurface(IReadOnlySignal<FluentTheme> theme, Element content)
+    private static Element PopoverSurface(IReadOnlySignal<FluentTheme> theme, Element content) =>
+        PopoverSurface(theme, content, PopoverPadding, static t => t.Typography.Body1);
+
+    // The popover's surface of a padding and a text: the small popover's 12 (usePopoverSurfaceStyles.styles.ts line 53) holds an
+    // info button's information in Caption1 (react-infolabel's useInfoButtonStyles.styles.ts lines 99 to 105).
+    private static Element PopoverSurface(IReadOnlySignal<FluentTheme> theme, Element content, float padding, Func<FluentTheme, FluentTextStyle> text)
     {
-        Element surface = Elements.Box(content).Padding(PopoverPadding).Border(PopoverBorder, default(Color));
+        Element surface = Elements.Box(content).Padding(padding).Border(PopoverBorder, default(Color));
         Element wrap = Elements.Box(surface);
         _ = Effect.Create(() =>
         {
             FluentTheme t = theme.Get();
             FluentColors c = t.Colors;
-            FluentTextStyle body = t.Typography.Body1;
+            FluentTextStyle body = text(t);
             float radius = t.Radii.BorderRadiusMedium;
             _ = wrap.CornerRadius(radius).Shadow(t.Shadows.Shadow16.Ambient);
             _ = surface

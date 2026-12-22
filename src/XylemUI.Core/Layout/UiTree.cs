@@ -627,7 +627,8 @@ internal sealed partial class UiTree
 
     /// <summary>
     /// Adds a node to a relation a node holds, after those it holds (design §4.4.1, "Relations"); for the error message, the node
-    /// replaces the one there.
+    /// replaces the one there. Unlike <see cref="ElementExtensions.LabelledBy"/>, a part may put the node itself among its labels,
+    /// where it gives its part's name (an info button, design §13.1, "情報ボタン付きのラベル").
     /// </summary>
     /// <param name="holder">The node that holds the relation.</param>
     /// <param name="kind">The relation; <see langword="null"/> for the error message.</param>

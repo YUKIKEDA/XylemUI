@@ -157,6 +157,7 @@ public sealed class PrimitiveStringsArbTests
         "pagerPage",
         "pagerPageLabel",
         "maskIncompleteError",
+        "infoButtonLabel",
     ];
 
     /// <summary>

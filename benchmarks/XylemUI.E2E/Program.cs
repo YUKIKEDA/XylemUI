@@ -76,6 +76,8 @@
 //   glyph-resolve-child N T [--emoji] [--from F]  one sample of it: N new glyphs on T threads, to the workers from F on
 //   hit-region                 writing a hit region, and testing a point against 1,000 that miss it, plain and in a clip (row R4e)
 //   input                      delivering a pointer move through routes of depth 1 and 50, and one that changes the hover (row V1c)
+//   group-draw                 the draw stage of 1,000 leaves 1 and 10 below a state group's mark, plain, with a group look, and
+//                              with the mark hovered, with no window (row P02d5)
 //   image-upload [runs]        an image's upload with its mipmaps, by size: the CPU time of the draw that uploads it and the
 //                              time until the GPU has done its frame (row IM1)
 //   image-decode <file> [runs] one image file decoded at its size and at the widths 1,024, 400, and 100 (row IM1, 1b-2)
@@ -124,6 +126,8 @@
 //                              (row P02d2); with fluent, Fluent's tooltip on its board under the theme (row B6, TooltipCost.cs)
 //   popup-kinds                1,000 buttons with a standard popup and one that takes no focus of 10 nodes: the frames that open and
 //                              close each, hover and Tab with it open, and Tab, Esc, and F6 into and out of it (row PP1, PopupKindCost.cs)
+//   popup-place                100 open popups of Transient whose anchors move in each frame: the frame that places them again,
+//                              and its bytes (row B6, PopupPlaceCost.cs)
 //   toast                      1,000 buttons and a toast host: the frames that show and close a toast, by stage, with their bytes,
 //                              and a hover frame with a toast shown and with none (row B6, ToastCost.cs)
 //   teaching-tip               1,000 buttons with a teaching tip on one and one with no target: the frames that open and close
@@ -396,6 +400,7 @@ return SceneErrors.Finish(
         "image-scroll" => ImageCost.Scroll(Number(1, 600)),
         "image-play" => ImagePlay.Run(args[1], Number(2, 10), args.Contains("--warp")),
         "input" => InputCost.Run(),
+        "group-draw" => StateGroupDrawCost.Run(),
         "touchpad" => TouchpadCost.Run(),
         "lists" => ListCost.Run(testIds: args.Contains("--test-ids")),
         "todo" => TodoCost.Run(),
@@ -439,6 +444,7 @@ return SceneErrors.Finish(
         "tooltip" => TooltipCost.Run(args.Length > 1 && args[1] == "fluent"),
         "hovercard" => HoverCardCost.Run(),
         "popup-kinds" => PopupKindCost.Run(),
+        "popup-place" => PopupPlaceCost.Run(),
         "toast" => ToastCost.Run(),
         "teaching-tip" => TeachingTipCost.Run(),
         "progress-ring" => ProgressRingCost.Run(ringFirst: args.Contains("--ring-first")),
