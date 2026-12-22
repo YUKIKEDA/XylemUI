@@ -1057,7 +1057,10 @@ public sealed class SampleSpeechTests
     /// - In en, each character of the field's text is spelled as the one of the text with U+0020 at the same place, and the space
     ///   as "space". NVDA spells a character after its symbol table (characterProcessing), so the log holds the word it speaks,
     ///   not the character: a U+00A0 the table did not read as a space would be logged as itself, which SpeechLog keeps as nothing
-    ///   (SpeechLogTests.Read_SpelledCharacters_KeepsTheWordsNotTheCharacters), and the comparison would fail.
+    ///   (SpeechLogTests.Read_SpelledCharacters_KeepsTheWordsNotTheCharacters), and the comparison would fail. nvda.ini sets
+    ///   <c>reportNotSupportedLanguage</c> off: else NVDA 2026.3.2 says "English (not supported)" before the first character it
+    ///   spells and not before the next, as it reports a language only when it differs from the one it last reported
+    ///   (speech/languageHandling.py, getSpeechSequenceWithLangs), and the silent synthesizer supports no language.
     /// - In ja the reading of the space is not checked: both texts are only a space, which NVDA's object navigation does not
     ///   reach. NVDA drops a name that is only white space (NVDAObject._get_basicText), a static text with no other text is
     ///   layout (_get_presentationType), and the simple review mode passes over layout objects.
@@ -1182,8 +1185,8 @@ public sealed class SampleSpeechTests
         );
         log.AssertSaid(password, "Password エディット 保護付き", "Password edit protected");
 
-        // NVDA says the field's language before the first letter ("Japanese (サポートされていません)" with the silent synthesizer), and
-        // names the asterisk from its symbol table (locale/<language>/symbols.dic).
+        // NVDA names the asterisk from its symbol table (locale/<language>/symbols.dic). nvda.ini turns off its report of a language
+        // the synthesizer does not support, which the silent synthesizer supports none of, so the first letter is not after it.
         string asterisk = log.InLocale("アスタリスク", "star");
         Assert.True(log[p].Any(said => said.EndsWith(asterisk, StringComparison.Ordinal)), $"No asterisk.\n{log}");
         log.AssertSaid(w, asterisk);
