@@ -101,6 +101,7 @@ internal static partial class LayoutEngine
                     // effect's, the other roots go on, and the request waits for the next pass.
                     // Before the layout, so that a layout that throws halfway still leaves the ancestors marked.
                     MarkOverflowAbove(tree, request.Node);
+                    _subgrids?.BeginRequest();
                     try
                     {
                         LayoutInput input = ResolveInput(tree, request);
@@ -137,6 +138,10 @@ internal static partial class LayoutEngine
                     {
                         ErrorReporting.Report(exception, ExceptionSource.Layout, null, tree, request.Node);
                         tree.DeferRequest(request);
+                    }
+                    finally
+                    {
+                        _subgrids?.EndRequest();
                     }
                 }
 

@@ -47,11 +47,19 @@ internal static partial class LayoutEngine
     )
     {
         // A subgrid's extra margins (CSS Grid 2 §9) narrow the area the item aligns in, as margins would.
-        Edges extra = ExtraOf(in item);
-        float left = columns[item.ColumnIndexStart + 1].Offset + extra.Left;
-        float right = columns[item.ColumnIndexEnd].Offset - extra.Right;
-        float top = rows[item.RowIndexStart + 1].Offset + extra.Top;
-        float bottom = rows[item.RowIndexEnd].Offset - extra.Bottom;
+        float left = columns[item.ColumnIndexStart + 1].Offset;
+        float right = columns[item.ColumnIndexEnd].Offset;
+        float top = rows[item.RowIndexStart + 1].Offset;
+        float bottom = rows[item.RowIndexEnd].Offset;
+        if (item.Side != 0)
+        {
+            Edges extra = SideOf(in item).Extra;
+            left += extra.Left;
+            right -= extra.Right;
+            top += extra.Top;
+            bottom -= extra.Bottom;
+        }
+
         var area = new Size(right - left, bottom - top);
         if (item.Bare && !tree.Nodes.GetRef(item.Node).Layout.HasInset)
         {

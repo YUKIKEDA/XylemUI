@@ -260,7 +260,7 @@ internal static partial class LayoutEngine
         }
 
         static float MarginBoxBaseline(UiTree tree, in GridItemState item, float width) =>
-            Maybe.Or(item.Baseline, 0) + StyleOf(tree, in item).Margin.Top.ResolveOrZero(width) + ExtraOf(in item).Top;
+            Maybe.Or(item.Baseline, 0) + StyleOf(tree, in item).Margin.Top.ResolveOrZero(width) + (item.Side == 0 ? 0 : SideOf(in item).Extra.Top);
     }
 
     // 11.5 Resolve the intrinsic track sizes (Taffy's resolve_intrinsic_track_sizes): the items in batches, first those that cross
@@ -1561,10 +1561,15 @@ internal static partial class LayoutEngine
         }
 
         Edges margin = EdgeInsets.ResolveOrZero(StyleOf(tree, in item).Margin, area.Width);
-        Edges extra = ExtraOf(in item);
+        if (item.Side != 0)
+        {
+            Edges extra = SideOf(in item).Extra;
+            margin = new Edges(margin.Left + extra.Left, margin.Top + extra.Top, margin.Right + extra.Right, margin.Bottom + extra.Bottom);
+        }
+
         return new OptionalSize(
-            Maybe.Max(available.Width - margin.Horizontal - extra.Horizontal, 0),
-            Maybe.Max(available.Height - margin.Vertical - extra.Vertical - item.BaselineShim, 0)
+            Maybe.Max(available.Width - margin.Horizontal, 0),
+            Maybe.Max(available.Height - margin.Vertical - item.BaselineShim, 0)
         );
     }
 

@@ -435,11 +435,14 @@ internal static partial class LayoutEngine
     {
         int direct = items.Length;
         int exportBase = subgrids.ExportCount;
+
+        // While the parent sizes its tracks, the subgrid's area is not decided: its percentage padding and gaps are 0 then, as
+        // Chrome takes them (Fixtures/XylemUI, subgrid_percent_gap_and_padding).
         var exportInput = new LayoutInput(
             OptionalSize.None,
             true,
             true,
-            innerNodeSize,
+            OptionalSize.None,
             new AvailableSize(AvailableSpace.MaxContent, AvailableSpace.MaxContent),
             SizingMode.InherentSize,
             RequestedAxis.Both
@@ -958,10 +961,6 @@ internal static partial class LayoutEngine
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static byte SkipAxesOf(in GridItemState item) => item.Side == 0 ? (byte)0 : SideOf(in item).SkipAxes;
 
-    // The extra margins of the item (SubgridItemState.Extra); none for an item with no subgrid state.
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static Edges ExtraOf(in GridItemState item) => item.Side == 0 ? default : SideOf(in item).Extra;
-
     // Whether the item is placed by this grid: not a hoisted or a hypothetical one.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static bool PlacedHere(in GridItemState item) => item.Side == 0 || !(SideOf(in item).Hoisted || SideOf(in item).Phantom);
@@ -1181,8 +1180,32 @@ internal static partial class LayoutEngine
         private NodeVersions[] _nodeVersions = new NodeVersions[64];
         private int _run;
 
-        // Empties the exports and the measurements kept: the outermost grid's run starts.
-        public void BeginExports()
+        // Whether the kept exports and measurements hold until the layout request ends (BeginRequest); else they hold for one run of
+        // the outermost grid with a subgrid.
+        private bool _inRequest;
+
+        // Starts a layout request of RunLayoutPass: what is kept holds until EndRequest, as no node or content changes within one
+        // (design §3.3, question 9).
+        public void BeginRequest()
+        {
+            BeginExports();
+            _inRequest = true;
+        }
+
+        // Ends the layout request: a run outside one, as a test or a measure function may start, keeps results for itself alone.
+        public void EndRequest() => _inRequest = false;
+
+        // Starts the run of the outermost grid with a subgrid: outside a layout request, it empties what is kept.
+        public void BeginOutermostRun()
+        {
+            if (!_inRequest)
+            {
+                BeginExports();
+            }
+        }
+
+        // Empties the exports and the measurements kept.
+        private void BeginExports()
         {
             _run++;
             _versionCount = 0;
@@ -1350,7 +1373,12 @@ internal static partial class LayoutEngine
                 Array.Resize(ref _keptNames, Math.Max(_keptNames.Length * 2, _keptNameCount + axis.NameCount));
             }
 
-            var kept = new KeptAxis { Axis = axis, Floats = _keptFloatCount, Names = _keptNameCount };
+            var kept = new KeptAxis
+            {
+                Axis = axis,
+                Floats = _keptFloatCount,
+                Names = _keptNameCount,
+            };
             Floats.AsSpan(axis.Floats, floats).CopyTo(_keptFloats.AsSpan(_keptFloatCount));
             _keptFloatCount += floats;
             Floats.AsSpan(axis.Shims, axis.ShimCount).CopyTo(_keptFloats.AsSpan(_keptFloatCount));
