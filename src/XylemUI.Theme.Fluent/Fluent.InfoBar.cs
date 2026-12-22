@@ -67,8 +67,6 @@ public static partial class Fluent
         _ = row.AlignItems(AlignItems.Center).MinHeight(MessageBarMinHeight).Padding(12, 0, 0, 0);
         Element title = parts.Title;
 
-        // The border's width is set only when the theme's changes: setting a layout value again, though equal, writes a new style.
-        float borderWidth = -1;
         _ = Effect.Create(() =>
         {
             FluentTheme t = theme.Get();
@@ -82,12 +80,7 @@ public static partial class Fluent
                 InfoSeverity.Error => (c.ColorStatusDangerBackground1, c.ColorStatusDangerBorder1, c.ColorStatusDangerForeground1),
                 _ => (c.ColorNeutralBackground3, c.ColorNeutralStroke1, c.ColorNeutralForeground3),
             };
-            float width = t.Sizes.StrokeWidths.StrokeWidthThin;
-            if (width != borderWidth)
-            {
-                borderWidth = width;
-                _ = row.Border(width, border);
-            }
+            _ = row.Border(t.Sizes.StrokeWidths.StrokeWidthThin, border);
 
             _ = row.Background(back)
                 .BorderPaint(border)

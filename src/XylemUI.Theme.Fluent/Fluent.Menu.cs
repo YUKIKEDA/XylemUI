@@ -164,17 +164,10 @@ public static partial class Fluent
     {
         IReadOnlySignal<FluentTheme> theme = FluentTheme.UseForControl();
         Element separator = Primitive.MenuSeparator().Margin(-5, 4, -5, 4);
-        float laid = -1;
         _ = Effect.Create(() =>
         {
             FluentTheme t = theme.Get();
-            float stroke = t.Sizes.StrokeWidths.StrokeWidthThin;
-            _ = separator.Background(t.Colors.ColorNeutralStroke2);
-            if (laid != stroke)
-            {
-                laid = stroke;
-                _ = separator.Height(stroke);
-            }
+            _ = separator.Background(t.Colors.ColorNeutralStroke2).Height(t.Sizes.StrokeWidths.StrokeWidthThin);
         });
         return separator;
     }

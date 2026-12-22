@@ -189,15 +189,10 @@ public static partial class Fluent
     private static Element AccordionPanel(IReadOnlySignal<FluentTheme> theme, Element content)
     {
         Element panel = Box(content);
-        float laid = -1;
         _ = Effect.Create(() =>
         {
             float margin = theme.Get().Spacing.SpacingHorizontalM;
-            if (laid != margin)
-            {
-                laid = margin;
-                _ = panel.Margin(margin, 0, margin, 0);
-            }
+            _ = panel.Margin(margin, 0, margin, 0);
         });
         return panel;
     }

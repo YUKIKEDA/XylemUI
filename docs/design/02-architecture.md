@@ -1721,7 +1721,7 @@ public static class NodeTextWriterExtensions
 - 書き込み中に Signal を読むと依存が登録される（`Func<string>` 版と同じ）
 - テキスト更新を Zero-Alloc ゲート（§11.3）のシナリオに入れるかは、シェーピング側の確保を S8 で測ってから決める。S8a の計測では、同じ文字列のシェーピングとキャッシュ済みのグリフのアトラスの引き当ては、定常状態で 0 バイト（Debug・Release、1,000 回）だった。シナリオに入れられる条件は満たしている。入れるかは Zero-Alloc ゲートを作る P02a（`XylemUI.Testing`）で決める
 
-**スタイルのメソッドチェーン:** `.Padding()` / `.Background()` / `.CornerRadius()` 等は `Element`（`NodeHandle` を包む struct）の拡張メソッドとする。各メソッドはアリーナ上のノードのスタイルへ直接書き込み、同じ `Element` を返す。中間のスタイルオブジェクトは作らないので、チェーンはアロケーションを発生させない。Signal を受け取るオーバーロード（`.Background(IReadOnlySignal<Paint>)`）は Binding 層（§2.4）に繋ぎ、該当する `ChangeKind` で無効化する。
+**スタイルのメソッドチェーン:** `.Padding()` / `.Background()` / `.CornerRadius()` 等は `Element`（`NodeHandle` を包む struct）の拡張メソッドとする。各メソッドはアリーナ上のノードのスタイルへ直接書き込み、同じ `Element` を返す。中間のスタイルオブジェクトは作らないので、チェーンはアロケーションを発生させない。レイアウトの値の setter（`Width`・`Height`・`WidthFraction`・`HeightFraction`・`MinWidth`・`MinHeight`・`MaxWidth`・`MaxHeight`・`Padding`・`Margin`・`Absolute`・`Pinned`・`Gap`・`GridColumn`・`GridRow`・`AutoFlow`・`AutoColumns`・`AutoRows`・`Border`・`Overflow`）は、値をデリゲートに包まずに受け取り、ノードの今の値と欄ごとに比べる。等しければ何もしない。スタイルを書かず、レイアウトの印も付けず、割り当てもしない（Issue #1559）。違う時だけ、木の 1 つの setter（`UiTree.SetStyle`）に新しいスタイルを渡し、はみ出しの行の確かめと、親の流れの外の子の数の更新は、そこで今までどおりに行う。Signal を受け取るオーバーロード（`.Background(IReadOnlySignal<Paint>)`）は Binding 層（§2.4）に繋ぎ、該当する `ChangeKind` で無効化する。
 
 **部品の API（V1d の Grill でオーナーが決定、Issue #335）:** Flutter 3.47.8・Avalonia 12.1.4・GPUI（zed v1.25.3）を読んで決めた。以下、Flutter のパスは `packages/flutter/lib/src/` から、Avalonia は `src/` から、GPUI は `crates/` から書く。
 
