@@ -37,6 +37,8 @@ internal sealed class InputDress
     private readonly DrawFunc _other;
     private Element _frame;
     private Element _input;
+    private Element _holder;
+    private bool _named;
     private Element _placeholder;
     private FluentTheme? _drawn;
     private bool _flip;
@@ -101,6 +103,13 @@ internal sealed class InputDress
 
         /// <summary>A segmented field of dates and times, of one line, whose focus moves between the segments inside it.</summary>
         Segments,
+
+        /// <summary>
+        /// A date picker's field, of one line, whose texts are columns that share its whole width inside the border with no room at
+        /// the sides, as WinUI's (DatePicker_themeresources.xaml lines 239 to 252), so that they line up with its popup's columns;
+        /// the box itself holds the focus.
+        /// </summary>
+        Columns,
     }
 
     /// <summary>
@@ -115,8 +124,12 @@ internal sealed class InputDress
     // The radius of the box's corners: the app's, else none for the underline appearance and borderRadiusMedium for the others.
     private float RadiusOf(FluentTheme theme) => _style?.Radius ?? (Underline ? 0 : theme.Radii.BorderRadiusMedium);
 
-    // Whether the field holds the focus: its node, or a segment inside it.
-    private bool HoldsFocus() => _shape == Shape.Segments ? Primitive.HoldsFocusWithin(_input) : Primitive.HoldsFocus(_input);
+    // The node that holds the field's focus: for a date picker's field the one its picker names, or the box until it does; else the
+    // input.
+    private Element Focused => _shape == Shape.Columns ? (_named ? _holder : _frame) : _input;
+
+    // Whether the field holds the focus: a segment inside its input, or its focused node.
+    private bool HoldsFocus() => _shape == Shape.Segments ? Primitive.HoldsFocusWithin(_input) : Primitive.HoldsFocus(Focused);
 
     /// <summary>
     /// Dresses the field once it is made: the frame row, the field's node, and its placeholder.
@@ -149,6 +162,20 @@ internal sealed class InputDress
     }
 
     /// <summary>
+    /// Names the node that holds a date picker's field's focus: the field's box, or an app's look around it, which the box does not
+    /// hear the focus of otherwise, so that the box draws the line of the focus whichever holds it.
+    /// </summary>
+    /// <param name="holder">The node.</param>
+    public void FocusOn(Element holder)
+    {
+        (_holder, _named) = (holder, true);
+        if (holder != _frame)
+        {
+            _ = holder.On(FocusEventKind.FocusIn, EventPhase.Bubble, FocusIn).On(FocusEventKind.FocusOut, EventPhase.Bubble, FocusOut);
+        }
+    }
+
+    /// <summary>
     /// Dresses a password field's button (design §13.1, question 65): B's dismiss, an icon with no background in
     /// colorNeutralForeground3 and colorNeutralForegroundDisabled while disabled, with the hand over it (B lines 86 to 110).
     /// </summary>
@@ -177,7 +204,7 @@ internal sealed class InputDress
 
     private void FocusIn(in FocusEvent e)
     {
-        if (!_focused && (_shape == Shape.Segments ? HoldsFocus() : e.Target == _input))
+        if (!_focused && (_shape == Shape.Segments ? HoldsFocus() : e.Target == Focused))
         {
             _focused = true;
 
@@ -190,7 +217,7 @@ internal sealed class InputDress
     private void FocusOut(in FocusEvent e)
     {
         // The field keeps the focus, and its line, while its window is not active, as its pseudo-state focus within does.
-        if (_focused && (_shape == Shape.Segments || e.Target == _input) && !HoldsFocus())
+        if (_focused && (_shape == Shape.Segments || e.Target == Focused) && !HoldsFocus())
         {
             _focused = false;
 
@@ -333,6 +360,13 @@ internal sealed class InputDress
                 frame = new EdgeRoom(start, 0, _trailing ? 0 : start, 0);
                 input = default;
                 gap = s.SpacingHorizontalXS;
+                break;
+            case Shape.Columns:
+                // I's height (below), and no room at the sides: the columns place their texts inside themselves.
+                height = compact ? 24 : FieldHeight(_size);
+                frame = default;
+                input = default;
+                gap = s.SpacingHorizontalXXS;
                 break;
             default:
                 // I: 24, 32, or 40 high (lines 16 to 20 and 118 to 130); the text spacingHorizontalS, M, or M with SNudge from the
