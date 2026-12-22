@@ -421,10 +421,11 @@ public static partial class Primitive
             }
         }
 
-        // Two words of a query can match the same character, and a later word an earlier one.
+        // Two words of a query can match the same character, and a later word an earlier one. The comparison is given, since under
+        // NativeAOT a Sort without one makes a delegate at each call (docs/benchmarks/b8-command-palette.md).
         private static int SortDistinct(Span<int> positions)
         {
-            positions.Sort();
+            positions.Sort(static (a, b) => a.CompareTo(b));
             int count = 0;
             foreach (int position in positions)
             {

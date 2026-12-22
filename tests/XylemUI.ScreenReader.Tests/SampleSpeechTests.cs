@@ -592,18 +592,21 @@ public sealed class SampleSpeechTests
     }
 
     /// <summary>
-    /// Row B8's command palette (PR #1582) is read as its field, and each move of the selection reads the row it selects with its keys.
+    /// Row B8's command palette (PR #1582) is read by its selected row: as it opens, and at each move of the selection, with the row's
+    /// keys.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - samples/Commands, whose nine commands the palette lists by their names; "toggle word wrap", the last, has the key Alt+Z.
+    /// - samples/Commands. The palette lists the actions the focus would handle by their names: in the bar, the bar's own two (next and
+    ///   previous) and then the nine commands, of which "toggle word wrap", the last, has the key Alt+Z.
     /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
     ///
     /// Steps:
     /// - Tab into the bar; Ctrl+Shift+P; Down; Ctrl+End; Escape.
     ///
     /// Expected:
-    /// - The field is read by the text it shows while it is empty; Down reads the second command, Ctrl+End the last with its key; after
+    /// - The focus is in the field, whose active descendant is the selected row, so that NVDA reads that row (design §13.1, question
+    ///   13-8): the list and its first row as the palette opens, the second after Down, the last with its key after Ctrl+End. After
     ///   Escape the focus is back on Cut.
     /// </remarks>
     [Theory]
@@ -621,8 +624,9 @@ public sealed class SampleSpeechTests
 
         SpeechLog log = NvdaRun.Run("Commands", locale, keys.Text);
 
-        log.AssertSaid(open, "コマンドを入力", "Type a command");
-        log.AssertSaid(second, "commands: cut");
+        log.AssertSaid(open, "リスト", "list");
+        log.AssertSaid(open, "commandbar: next");
+        log.AssertSaid(second, "commandbar: previous");
         log.AssertSaid(last, "commands: toggle word wrap");
         log.AssertSaid(last, "Alt+Z");
         log.AssertSaid(closed, "Cut ボタン", "Cut button");

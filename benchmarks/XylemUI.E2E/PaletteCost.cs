@@ -357,26 +357,47 @@ internal static class PaletteCost
             return (samples, bytes);
         }
 
-        // The count of the listed actions, which each row says to assistive technology (its place in the list and the list's length); 0
-        // when the palette shows that nothing matches.
+        // The actions listed: the rows Down selects from the first until the selection stays, by the names assistive technology reads;
+        // 0 when the palette shows that nothing matches.
         public int Matches()
         {
-            int size = 0;
             _tree.Accessibility.Start();
-            Walk(_tree.Accessibility.Root!);
-            return size;
-
-            void Walk(AccessibilityNode node)
+            Press(Key.Home, KeyModifiers.Control);
+            _frames.RunFrame();
+            int count = 0;
+            string? last = null;
+            while (SelectedName() is { } name && name != last)
             {
-                if (node.Role == SemanticsRole.ListBoxItem)
+                count++;
+                last = name;
+                Press(Key.Down);
+                _frames.RunFrame();
+            }
+
+            return count;
+        }
+
+        private string? SelectedName()
+        {
+            _tree.Accessibility.Update();
+            return Find(_tree.Accessibility.Root!);
+
+            static string? Find(AccessibilityNode node)
+            {
+                if (node.Role == SemanticsRole.ListBoxItem && (node.States & AccessibilityStates.Selected) != 0)
                 {
-                    size = Math.Max(size, node.SizeOfSet);
+                    return node.Name;
                 }
 
                 foreach (AccessibilityNode child in node.Children)
                 {
-                    Walk(child);
+                    if (Find(child) is { } name)
+                    {
+                        return name;
+                    }
                 }
+
+                return null;
             }
         }
 
