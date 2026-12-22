@@ -3807,3 +3807,9 @@ Rejected:
   - `TextLayout` の基準を `LayoutText` に渡した最大の幅にする（返す箱の幅と揃える幅が違う。問い 9）
   - `TextLayout` に揃え方を付けない（描く関数の文字だけ揃えられない。問い 9）
   - 欄の葉はいつも Start にする（容器に書いた揃え方が欄の中だけ効かない。問い 10）
+
+Decision（PR #1550 のレビューの B2 への答え。2026-12-22 にオーナーがセッションで推奨の「いつも中央」を選んで決定。[記録](https://github.com/YUKIKEDA/XylemUI/pull/1550#issuecomment-7933316041)）:
+  `Icon` は自分で中央に揃え、受け継いだ揃え方にも右から左の言語にも左右されない（§4.12「受け継ぎ」）。
+
+Rejected:
+  - 文字と同じく受け継ぐ（箱が絵より広いアイコンが、容器の揃え方と右から左の言語で左右に動く。WinUI の `FontIcon` は `TextAlignment.Center`、`dxaml/xcp/core/core/elements/icon.cpp` 356〜357 行目。Flutter の `Icon` は `Center`、`packages/flutter/lib/src/widgets/icon.dart` 354 行目）
