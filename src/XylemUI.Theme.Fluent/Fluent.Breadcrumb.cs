@@ -169,7 +169,11 @@ public static partial class Fluent
             },
             width
         );
-        _ = Effect.Create(() => chevron.Foreground(theme.Get().Colors.ColorNeutralForeground1));
+        _ = Effect.Create(() =>
+        {
+            FluentTheme t = theme.Get();
+            _ = chevron.Foreground(t.Colors.ColorNeutralForeground1);
+        });
         return Centered(chevron).HitTestVisible(false);
     }
 

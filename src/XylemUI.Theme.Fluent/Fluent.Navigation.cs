@@ -425,7 +425,7 @@ public static partial class Fluent
             {
                 regular = Primitive.Icon(pair.Regular, IconSize);
                 filled = Primitive.Icon(pair.Filled, IconSize).Absolute(left: 0, top: 0);
-                body = Elements.Row(Elements.Box(regular, filled).Width(IconSize).MinWidth(IconSize).Height(IconSize), text);
+                body = Elements.Row(Elements.Row(regular, filled).Width(IconSize).MinWidth(IconSize).Height(IconSize), text);
             }
             else
             {
