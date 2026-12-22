@@ -170,7 +170,7 @@ public sealed class FluentBreadcrumbTests
     private static Func<BreadcrumbItemLook<string>, Element> Label(List<Element> labels) =>
         look =>
         {
-            Element label = Text(() => look.Item.Get());
+            Element label = Elements.Text(() => look.Item.Get());
             labels.Add(label);
             return label;
         };

@@ -233,6 +233,9 @@ public sealed class FluentNavigationTests
         app.Pump(TimeSpan.Zero);
         Near(before, Ends(app, music.Bar));
         Assert.True(before.End - before.Start > 16);
+
+        // The bar and the fade are still under way, and an app ends at rest.
+        _ = app.PumpAndSettle();
     }
 
     /// <summary>
@@ -270,6 +273,9 @@ public sealed class FluentNavigationTests
         Part music = scene.Of("Music");
         Assert.Equal((Matrix3x2.Identity, 1f), (TransformOf(app, music.Bar), OpacityOf(app, music.Bar)));
         Assert.Equal(0f, OpacityOf(app, scene.Of("Home").Bar));
+
+        // The bar and the fade are still under way, and an app ends at rest.
+        _ = app.PumpAndSettle();
     }
 
     /// <summary>
@@ -348,6 +354,9 @@ public sealed class FluentNavigationTests
 
         Assert.True(app.PresentCount > presented);
         Assert.Equal(0, app.Frames.LayoutPasses);
+
+        // The bar and the fade are still under way, and an app ends at rest.
+        _ = app.PumpAndSettle();
     }
 
     /// <summary>
@@ -550,7 +559,7 @@ public sealed class FluentNavigationTests
                         static s => s == "Mail",
                         scene.Selected,
                         scene.Label,
-                        static item => Text(() => "The page " + item.Get()).Padding(24),
+                        static item => Elements.Text(() => "The page " + item.Get()).Padding(24),
                         static s =>
                             s switch
                             {
@@ -600,7 +609,7 @@ public sealed class FluentNavigationTests
         private Element Label(NavigationItemLook<string> look)
         {
             IReadOnlySignal<string> item = look.Item;
-            Element label = Text(() => item.Get());
+            Element label = Elements.Text(() => item.Get());
             string key = item.Get();
             if (!_labels.TryGetValue(key, out List<Element>? list))
             {
