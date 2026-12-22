@@ -242,6 +242,8 @@ public static partial class Fluent
                 PaneToggleIcon = given.PaneToggleIcon ?? (static () => Primitive.Icon(FluentIcons.Navigation20Regular, IconSize)),
                 MoreIcon = given.MoreIcon ?? (static () => Primitive.Icon(FluentIcons.MoreHorizontal20Regular, IconSize)),
                 FlyoutPanel = given.FlyoutPanel ?? (content => MenuSurface(theme, content, maxWidth: 300)),
+                ScrollBars = given.ScrollBars ?? ScrollBarOptions(),
+                FootDivider = given.FootDivider ?? (() => FootLine(theme)),
                 Splitter = given.Splitter ?? (look => SplitterLine(theme, look)),
                 Pane = (mode, content) =>
                 {
@@ -624,6 +626,18 @@ public static partial class Fluent
                 };
             });
             return box;
+        }
+
+        // The line between the pane's two lists while they do not fit: the look of the divider among the items, over the pane's width.
+        private static Element FootLine(IReadOnlySignal<FluentTheme> theme)
+        {
+            Element line = Elements.Box();
+            _ = Effect.Create(() =>
+            {
+                FluentTheme t = theme.Get();
+                _ = line.Height(t.Sizes.StrokeWidths.StrokeWidthThin).Background(DividerLine(t.Colors, DividerAppearance.Default));
+            });
+            return line;
         }
 
         // A line of strokeWidthThin in colorNeutralStroke2, 4 from what is above and below it (react-nav's NavDivider styles lines 14

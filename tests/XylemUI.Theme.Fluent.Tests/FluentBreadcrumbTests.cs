@@ -112,7 +112,7 @@ public sealed class FluentBreadcrumbTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A window of 420 x 260 with WARP, of the three sizes under each other with three items, and a medium bar 200 wide of five
+    /// - A window of 420 x 320 with WARP, of the three sizes under each other with three items, and a medium bar 200 wide of five
     ///   items, some of which do not fit. The OS's appearance is light, dark, or a high-contrast theme.
     ///
     /// Steps:
@@ -148,11 +148,11 @@ public sealed class FluentBreadcrumbTests
                     .Gap(8)
                     .Padding(16)
                     .Width(420)
-                    .Height(260),
+                    .Height(320),
             Options(os) with
             {
                 Width = 420,
-                Height = 260,
+                Height = 320,
                 Renderer = () => new WarpRenderer(),
             }
         );
