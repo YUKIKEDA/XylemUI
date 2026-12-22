@@ -1046,6 +1046,52 @@ public sealed partial class AccessibilityTests
     }
 
     /// <summary>
+    /// A link's box follows the alignment of its text's lines (design §4.12): it is boxed from the carets, which start at the line's
+    /// left edge.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A column of two texts 300 px wide, "Read the docs" with "the docs" as a link, the second at End.
+    ///
+    /// Steps:
+    /// - Make the tree; read both links' boxes and the x of the second text's first caret, its line's left edge.
+    ///
+    /// Expected:
+    /// - The second link's box is the first's moved right by the line's left edge, which is greater than 0; the two are as wide.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task LinkBounds_FollowTheAlignment()
+    {
+        PointerHandler click = (in PointerEvent e) => { };
+        Element start = default;
+        Element end = default;
+        Element Linked() =>
+            Elements
+                .Text(
+                    (ref w) =>
+                    {
+                        w.Write("Read ".AsSpan());
+                        using (w.Link(click))
+                        {
+                            w.Write("the docs".AsSpan());
+                        }
+                    }
+                )
+                .Width(300);
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() => Column(start = Linked(), end = Linked().TextAlignment(TextAlignment.End)));
+        _ = app.PumpAndSettle();
+        _ = app.AccessibilityTree();
+        AccessibilityNode first = Assert.Single(app.Tree.Accessibility.Find(start.Node)!.Links);
+        AccessibilityNode second = Assert.Single(app.Tree.Accessibility.Find(end.Node)!.Links);
+        float left = TextCaret.CaretGeometry(app.Tree.Nodes.GetRef(end.Node).Text!, 0, Affinity.Downstream).Rect.X;
+
+        Assert.True(left > 0);
+        Assert.Equal(first.Bounds.X + left, second.Bounds.X, 3);
+        Assert.Equal(first.Bounds.Width, second.Bounds.Width, 3);
+    }
+
+    /// <summary>
     /// A node with no focus is scrolled into view when asked, as assistive technology's ScrollIntoView asks.
     /// </summary>
     /// <remarks>

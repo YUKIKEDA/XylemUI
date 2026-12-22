@@ -45,7 +45,8 @@ internal readonly record struct CaretPosition(int TextOffset, Affinity Affinity,
 /// <summary>
 /// The text a text leaf laid out, by position (design §4.3, row T12): the line at a height, the caret at a point, the point of a
 /// caret, and the cluster under a point, on the lines its last layout committed. The lines are left to right (bidirectional text
-/// is row P03). Positions are from the leaf's content box, its border box less its padding and border.
+/// is row P03), each from its left edge, which the leaf's alignment places (design §4.12). Positions are from the leaf's content
+/// box, its border box less its padding and border.
 /// </summary>
 internal static class TextCaret
 {
@@ -83,7 +84,8 @@ internal static class TextCaret
 
     /// <summary>
     /// Returns the caret nearest a point of a line: before a cluster when the point is in its left half, after it in its right
-    /// half (design §4.3). Before the line, its start; after it, its end, before a hard line break that ends it.
+    /// half (design §4.3), the line starting at its left edge (design §4.12). Before the line, its start; after it, its end, before
+    /// a hard line break that ends it.
     /// </summary>
     /// <param name="leaf">The text leaf, laid out.</param>
     /// <param name="lineIndex">The line, from <see cref="LineAt"/>.</param>
@@ -99,7 +101,7 @@ internal static class TextCaret
         float top = Top(leaf, lines, lineIndex, out float height);
         ReadOnlySpan<LaidGlyph> glyphs = layout.Glyphs.Slice(line.GlyphStart, line.GlyphCount);
         int end = VisibleEnd(leaf, line.Span);
-        float pen = 0;
+        float pen = leaf.LineLeft(line.Width);
         for (int g = 0; g < glyphs.Length; )
         {
             int cluster = glyphs[g].Cluster;
@@ -119,24 +121,29 @@ internal static class TextCaret
 
             if (x < pen + (width / 2))
             {
-                return new CaretPosition(cluster, Affinity.Downstream, new Rect(pen, top, 0, height));
+                return new CaretPosition(cluster, Affinity.Downstream, new Rect(Inside(leaf, line, pen), top, 0, height));
             }
 
             if (x < pen + width)
             {
-                return new CaretPosition(after, after == end ? Affinity.Upstream : Affinity.Downstream, new Rect(pen + width, top, 0, height));
+                return new CaretPosition(
+                    after,
+                    after == end ? Affinity.Upstream : Affinity.Downstream,
+                    new Rect(Inside(leaf, line, pen + width), top, 0, height)
+                );
             }
 
             pen += width;
             g = next;
         }
 
-        return new CaretPosition(end, Affinity.Upstream, new Rect(pen, top, 0, height));
+        return new CaretPosition(end, Affinity.Upstream, new Rect(Inside(leaf, line, pen), top, 0, height));
     }
 
     /// <summary>
     /// Returns where the caret of a position is drawn (design §4.3): on the line that holds it, at the left of the cluster it
-    /// starts. A position where one line ends and the next starts is on the first with <see cref="Affinity.Upstream"/>, on the
+    /// starts, from the line's left edge (design §4.12). On a line placed off the content box's left edge, a caret past the box's
+    /// right edge (after trailing spaces) is drawn at that edge. A position where one line ends and the next starts is on the first with <see cref="Affinity.Upstream"/>, on the
     /// second with <see cref="Affinity.Downstream"/>.
     /// </summary>
     /// <param name="leaf">The text leaf, laid out.</param>
@@ -163,7 +170,7 @@ internal static class TextCaret
 
         LaidLine line = lines[index];
         float top = Top(leaf, lines, index, out float height);
-        float pen = 0;
+        float pen = leaf.LineLeft(line.Width);
         foreach (LaidGlyph glyph in layout.Glyphs.Slice(line.GlyphStart, line.GlyphCount))
         {
             if (glyph.Cluster >= textOffset)
@@ -174,12 +181,13 @@ internal static class TextCaret
             pen += glyph.Advance;
         }
 
-        return new CaretPosition(textOffset, affinity, new Rect(pen, top, 0, height));
+        return new CaretPosition(textOffset, affinity, new Rect(Inside(leaf, line, pen), top, 0, height));
     }
 
     /// <summary>
     /// Returns the cluster whose box holds a point: from its line's top to its bottom, and from its left to its advance's end, as
-    /// Flutter's paragraph hit-tests its spans (<c>rendering/paragraph.dart</c> lines 851 to 870).
+    /// Flutter's paragraph hit-tests its spans (<c>rendering/paragraph.dart</c> lines 851 to 870). The line starts at its left edge
+    /// (design §4.12): a point left of it, or right of its last glyph, trailing spaces included, holds none.
     /// </summary>
     /// <param name="leaf">The text leaf, laid out.</param>
     /// <param name="x">The point's x, from the content box's left.</param>
@@ -195,7 +203,12 @@ internal static class TextCaret
 
         LineLayoutResult layout = Committed(leaf)!;
         LaidLine line = layout.Lines[index];
-        float pen = 0;
+        float pen = leaf.LineLeft(line.Width);
+        if (x < pen)
+        {
+            return -1;
+        }
+
         foreach (LaidGlyph glyph in layout.Glyphs.Slice(line.GlyphStart, line.GlyphCount))
         {
             pen += glyph.Advance;
@@ -217,6 +230,12 @@ internal static class TextCaret
 
     private static LineLayoutResult? Committed(TextLeaf leaf) =>
         leaf.Shaped?.Result is not null && leaf.LineBreaks is { Committed: >= 0 } cache ? cache[cache.Committed].Layout : null;
+
+    // A caret's x: a line placed off the left edge keeps a caret after its trailing spaces inside the content box (design §4.12,
+    // "Trailing spaces"), or at the line's end when the line is wider than the box; a line at the left edge does not, so that a
+    // field's caret moves with the spaces typed at its end.
+    private static float Inside(TextLeaf leaf, in LaidLine line, float x) =>
+        leaf.LeftAligned ? x : Math.Min(x, Math.Max(leaf.ContentWidth, leaf.LineLeft(line.Width) + line.Width));
 
     // The top and the height of a line, the lines above it stacked as the measurement stacks them.
     private static float Top(TextLeaf leaf, ReadOnlySpan<LaidLine> lines, int index, out float height)

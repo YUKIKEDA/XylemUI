@@ -1754,6 +1754,18 @@ Rejected（PR #1555 の提案と問い C〜F。提案 1・2・12 は [PR #1555 �
   - 揃えた段を並べるだけの一覧に限り、GridView では使えなくする（写真の一覧は選択とキーの移動を要る。提案 12）
   - 比を関数で返す形だけで測る（測る形の、作るたびに測り直す時間が測られない。提案 13）
 
+Rejected（実装の前の残り、Issue #1554。2026-12-22 にオーナーが推奨のとおりに決定、[Issue #1554 のコメント 7949209287](https://github.com/YUKIKEDA/XylemUI/issues/1554#issuecomment-7949209287)）:
+  - 並べ替えの置く位置を、見せている並びで読み、空けた場所の中にいる間は変えない（組み直しで空けた場所が別の段へ移ると、また動き得る）
+  - 見せている並びで読み、前の位置から動いた向きで直して、300 ms 待ってから並びを動かす（WinUI の GridView、`dxaml/xcp/components/livereorderhelper/lib/LiveReorderHelper.cpp` 80〜103 行目と `ListViewBase_Partial_Reorder.cpp` 50〜51 行目。同じ大きさのタイルの形で、組み直しのある段では 300 ms ごとに行き来が続き得る）
+  - `Lines` の無い一覧で `InvalidateAspectRatios()` を呼んでも何もしない（呼び間違いが黙って通る）
+
+Rejected（ドラッグの間に一覧が変わった時、Issue #1554 と #1568。2026-12-22 にオーナーが推奨のとおりに決定、[PR #1567 のコメント 7949797167](https://github.com/YUKIKEDA/XylemUI/pull/1567#issuecomment-7949797167)）:
+  - マウスを動かすまで待つ（今の一覧の動き。離すと、見えていた場所と違う所に入ることがある）
+  - ドラッグを取り消す（Flutter の `reorderable_list.dart` 796〜799 行目の形。アプリの更新のたびに操作が切れる）
+
+Rejected（作者の選択。オーナーには聞いていない）:
+  - 動かす前の並びをドラッグの始めに写して残す（今の一覧は layout の位置をそのまま読む。写しはスクロールで外へ出た段を作れず、写しの分だけ割り当てが増える）
+
 ---
 
 ## 文書とコードの表示、チャット（行 DV1・CT1）
@@ -3986,6 +3998,18 @@ Rejected:
   - `TextLayout` の基準を `LayoutText` に渡した最大の幅にする（返す箱の幅と揃える幅が違う。問い 9）
   - `TextLayout` に揃え方を付けない（描く関数の文字だけ揃えられない。問い 9）
   - 欄の葉はいつも Start にする（容器に書いた揃え方が欄の中だけ効かない。問い 10）
+
+Decision（PR #1550 のレビューの B2 への答え。2026-12-22 にオーナーがセッションで推奨の「いつも中央」を選んで決定。[記録](https://github.com/YUKIKEDA/XylemUI/pull/1550#issuecomment-7933316041)）:
+  `Icon` は自分で中央に揃え、受け継いだ揃え方にも右から左の言語にも左右されない（§4.12「受け継ぎ」）。
+
+Rejected:
+  - 文字と同じく受け継ぐ（箱が絵より広いアイコンが、容器の揃え方と右から左の言語で左右に動く。WinUI の `FontIcon` は `TextAlignment.Center`、`dxaml/xcp/core/core/elements/icon.cpp` 356〜357 行目。Flutter の `Icon` は `Center`、`packages/flutter/lib/src/widgets/icon.dart` 354 行目）
+
+Decision（PR #1550 のレビューの任意の指摘への答え。2026-12-22 にオーナーがセッションで推奨の「いまのまま」を選んで決定。[記録](https://github.com/YUKIKEDA/XylemUI/pull/1550#issuecomment-7947481066)）:
+  右に寄せた 1 行の欄で文の終わりに空白を打った時、キャレットは内容の箱の端に収めたまま動かさない（§4.12「行末の空白」、問い 5 の決定のとおり）。
+
+Rejected:
+  - 欄では行末の空白も揃える幅に数える（Avalonia の形。右に寄せる時は空白を含む幅で置く、`src/Avalonia.Base/Media/TextFormatting/TextLineImpl.cs` 1466〜1467 行目、11.3.0）（欄と欄でない文字で、同じ揃え方の行の置き方が変わる。問い 5 で退けた「右に寄せる時だけ行末の空白を揃える幅に入れる」と同じく、空白で終わる行の文字がほかの行より内側に寄る）
 
 ## 省略記号で切る（行 T17）
 
