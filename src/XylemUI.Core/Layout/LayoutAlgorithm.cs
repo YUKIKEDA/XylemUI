@@ -271,7 +271,20 @@ internal readonly record struct ContainerAlignment(
     ItemAlignment? AlignItems = null,
     ContentAlignment? AlignContent = null,
     ItemAlignment? JustifyItems = null
-);
+)
+{
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "ContainerAlignment";
+        }
+
+        var text = RecordText.Begin("ContainerAlignment");
+        return RecordText.End(text, PrintMembers(text));
+    }
+}
 
 /// <summary>
 /// The properties of a flex container (design §3.2), with CSS's initial values by default.
