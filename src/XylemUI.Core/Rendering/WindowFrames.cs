@@ -654,7 +654,16 @@ internal sealed partial class WindowFrames
                 out bool flippedX,
                 out bool flippedY
             );
-            popup.Block.Placed(flippedX, flippedY);
+
+            // The side it faces its anchor with, read by the content's draw functions in this frame (design §7.3, "The side it was
+            // placed on"). A change builds the popup's list again even where its frame stays: a popup slid to the window's edge whose
+            // anchor, in another popup, moved along it, in a frame that does not build the main list.
+            PopupSide side = PopupPositioner.SideOf(placement, anchor, placed, flippedX, flippedY, out float anchorAt);
+            if (popup.Block.Placed(flippedX, flippedY, side, anchorAt))
+            {
+                popup.NeedsBuild = true;
+            }
+
             if (placed.X != frame.Rect.X || placed.Y != frame.Rect.Y)
             {
                 frame.Rect = frame.Rect with { X = placed.X, Y = placed.Y };
