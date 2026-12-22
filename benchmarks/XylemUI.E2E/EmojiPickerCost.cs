@@ -15,7 +15,8 @@ namespace XylemUI.E2E;
 //    the change of the signal that shows the picker to the end of the frame.
 // 2. The frames of a scroll through the whole list, 40 a frame (a line of cells), down and back up: the first pass makes the strings of
 //    the emoji it shows and their names, and the pass after it makes none; the median and the greatest time, and the bytes of a frame.
-// 3. The frame of a letter typed or taken back in the search field, over "c", "ca", "cat", and back to nothing.
+// 3. The frames of a scroll of 4 back and forth inside a line, which make no cell: the median and the greatest time, and the bytes.
+// 4. The frame of a letter typed or taken back in the search field, over "c", "ca", "cat", and back to nothing.
 internal static class EmojiPickerCost
 {
     private const int Samples = 31;
@@ -51,6 +52,7 @@ internal static class EmojiPickerCost
             _ = scene.TimeShow();
             scene.WriteScroll(report, "scroll_first_");
             scene.WriteScroll(report, "scroll_again_");
+            scene.WriteStill(report);
             scene.WriteTyping(report);
         }
 
@@ -131,6 +133,31 @@ internal static class EmojiPickerCost
 
             report.Series(prefix + "frame_us", times);
             report.Number(prefix + "bytes_per_frame", (double)bytes / times.Count);
+        }
+
+        // A scroll that keeps the cells: the lines in the range change at 90 and 130, and at each 40 after.
+        public void WriteStill(Report report)
+        {
+            const int Frames = 1_000;
+            var times = new List<double>(Frames);
+            long bytes = 0;
+            for (int i = -10; i < Frames; i++)
+            {
+                Step();
+                long before = GC.GetAllocatedBytesForCurrentThread();
+                long start = Stopwatch.GetTimestamp();
+                Grid().ScrollTo(new Vector2(0, (i & 1) == 0 ? 104 : 108));
+                _core.Frames.RunFrame();
+                double micros = Stopwatch.GetElapsedTime(start).TotalMicroseconds;
+                if (i >= 0)
+                {
+                    bytes += GC.GetAllocatedBytesForCurrentThread() - before;
+                    times.Add(micros);
+                }
+            }
+
+            report.Series("still_frame_us", times);
+            report.Number("still_bytes_per_frame", (double)bytes / Frames);
         }
 
         public void WriteTyping(Report report)

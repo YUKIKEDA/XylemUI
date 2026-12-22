@@ -134,7 +134,7 @@ internal static class Program
                 static i => i,
                 new SelectionModel<int>(SelectionMode.None),
                 static look =>
-                    Box(Text(look.Item.Get().ToString(System.Globalization.CultureInfo.InvariantCulture)))
+                    Box(Text(() => look.Item.Get().ToString(System.Globalization.CultureInfo.InvariantCulture)))
                         .Flyout(Signal.Create(false), static () => Box()),
                 static i => i / 200,
                 static group => Text(group.ToString(System.Globalization.CultureInfo.InvariantCulture)),
