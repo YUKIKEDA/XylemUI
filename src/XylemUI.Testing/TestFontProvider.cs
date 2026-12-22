@@ -16,6 +16,7 @@ public sealed class TestFontProvider : IFontProvider, IDisposable
 {
     private readonly bool _owned;
     private Font? _font;
+    private IReadOnlyList<FontFamilyName>? _families;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="TestFontProvider"/> class that resolves to the test font, and disposes it.
@@ -61,6 +62,17 @@ public sealed class TestFontProvider : IFontProvider, IDisposable
         }
 
         return new FontMatch(_font, text.Length - start, 1);
+    }
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// The test font's family alone, with its English name in every language, and proportional: the test font is a subset of
+    /// Noto Sans JP. A test reads the same list on every OS, as it draws with the same font.
+    /// </remarks>
+    public IReadOnlyList<FontFamilyName> FontFamilies(TextLanguage language)
+    {
+        _font ??= new Font(TestFontData.Span);
+        return _families ??= [new FontFamilyName(_font.FamilyName, _font.FamilyName, IsMonospace: false)];
     }
 
     // The code point at a position: a surrogate pair's, or a lone surrogate's own value.
