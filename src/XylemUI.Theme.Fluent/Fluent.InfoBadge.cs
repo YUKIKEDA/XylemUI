@@ -75,8 +75,8 @@ public static partial class Fluent
 
         // The border of colorTransparentStroke that Badge draws over its box so that it shows in high contrast (lines 28 to 43): here a
         // border of strokeWidthThin inside the box, taken from the padding across so that the text sits where Fluent v9's does. The
-        // padding and the border are set only when the theme's values change: setting a layout value again, though equal, writes a
-        // new style.
+        // padding and the border's width are compared with those the part wrote last, not with the node's: the badge is the element
+        // the app receives, so a padding or a border the app chained on it stays at a light and dark switch (PR #1573's review).
         float padding = -1;
         float border = -1;
         _ = Effect.Create(() =>
