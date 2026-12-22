@@ -160,6 +160,29 @@ internal static class ThemeLayout
     }
 
     /// <summary>
+    /// Sets the gap between the columns of a row that wraps, and none between its lines (CSS's <c>column-gap</c> with no
+    /// <c>row-gap</c>): Fluent v9's tag picker, which has the chips' group and its input spacingHorizontalXXS apart
+    /// (react-tag-picker's useTagPickerControlStyles.styles.ts line 30).
+    /// </summary>
+    /// <param name="element">The row.</param>
+    /// <param name="gap">The gap between the columns.</param>
+    /// <returns>The same row.</returns>
+    public static Element ColumnGap(Element element, float gap)
+    {
+        UiTree tree = element.Tree!;
+        LayoutStyle style = tree.Nodes.GetRef(element.Node).Layout.Style;
+        FlexProps props = style.Algorithm is LayoutAlgorithm.Flex flex ? flex.Props : new FlexProps { Direction = FlexDirection.Row };
+        tree.SetStyle(
+            element.Node,
+            style with
+            {
+                Algorithm = new LayoutAlgorithm.Flex(props with { ColumnGap = LengthPercentage.Px(gap), RowGap = LengthPercentage.Px(0) }),
+            }
+        );
+        return element;
+    }
+
+    /// <summary>
     /// Gives the empty close button of an info bar, a toast, or a teaching tip (<see cref="Primitive.CloseButton"/>) its face: the
     /// face goes into the button's empty content.
     /// </summary>

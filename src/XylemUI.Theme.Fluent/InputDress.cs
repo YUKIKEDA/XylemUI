@@ -7,7 +7,8 @@ namespace XylemUI.Theme.Fluent;
 // The look of a Fluent text field, password field, or number box (design §13.1, "文字の入力の組", "テーマ", questions 62 to 65 and
 // 80). The values are Fluent v9's at microsoft/fluentui 1f59fc2: I is react-input's Input/useInputStyles.styles.ts, T is
 // react-textarea's Textarea/useTextareaStyles.styles.ts, S is react-spinbutton's SpinButton/useSpinButtonStyles.styles.ts, and B is
-// react-search's SearchBox/useSearchBoxStyles.styles.ts.
+// react-search's SearchBox/useSearchBoxStyles.styles.ts; P is react-tag-picker's TagPickerControl/useTagPickerControlStyles.styles.ts
+// and Q its TagPickerInput/useTagPickerInputStyles.styles.ts at f9720c35.
 //
 // The field's frame row is the box (I's root): its background, its border, its height, its text, and the room of its frames; the
 // field's node inside it is I's input, with the room beside the text. The colors are written at each run, which allocates nothing;
@@ -107,6 +108,9 @@ internal sealed class InputDress
         /// <summary>A number box.</summary>
         Spin,
 
+        /// <summary>A token field: the chips and the text in a row that wraps (P).</summary>
+        Tags,
+
         /// <summary>A segmented field of dates and times, of one line, whose focus moves between the segments inside it.</summary>
         Segments,
 
@@ -117,6 +121,13 @@ internal sealed class InputDress
         /// </summary>
         Columns,
     }
+
+    /// <summary>
+    /// Gets a value indicating whether a field of one line, with a frame before and after its text, takes B's room instead of I's: the
+    /// root's padding, the text spacingHorizontalSNudge after the search icon and spacingHorizontalM before the dismiss (design
+    /// §13.1, question 65).
+    /// </summary>
+    public bool SearchBox { get; init; }
 
     private bool Underline => _appearance == InputAppearance.Underline;
 
@@ -339,6 +350,17 @@ internal sealed class InputDress
                 input = new EdgeRoom(side, above, side, above);
                 gap = s.SpacingHorizontalXXS;
                 break;
+            case Shape.Tags:
+                // P: at least 32 or 40 high (lines 95 to 100), the content spacingHorizontalM from the border on both sides and
+                // spacingHorizontalXXS apart (lines 27 to 30); Q: the text in Body1 with spacingVerticalSNudge or MNudge above and below
+                // it (lines 41 to 49). The row of the chips takes its own room (TokenChips). The token field has no Compact look.
+                height = FieldHeight(_size);
+                text = theme.Typography.Body1;
+                float across = _size == InputSize.Large ? s.SpacingVerticalMNudge : s.SpacingVerticalSNudge;
+                frame = new EdgeRoom(s.SpacingHorizontalM, 0, s.SpacingHorizontalM, 0);
+                input = new EdgeRoom(0, across, 0, across);
+                gap = s.SpacingHorizontalXXS;
+                break;
             case Shape.Spin:
                 // S: 32 high (24 when small), the text spacingHorizontalMNudge (S when small) from the box's edge, which the border
                 // takes 1 of here (S draws its border over its content); the buttons' column spacingHorizontalXS after it (lines 24 to
@@ -362,9 +384,25 @@ internal sealed class InputDress
                 // 218 to 292); a gap of spacingHorizontalXXS between the frames and the text, SNudge when large (lines 46 and 129).
                 height = compact ? 24 : FieldHeight(_size);
                 (float box, float beside) = LineRoom(s, room);
+                gap = room == InputSize.Large ? s.SpacingHorizontalSNudge : s.SpacingHorizontalXXS;
+                if (SearchBox)
+                {
+                    // B: the root spacingHorizontalSNudge, S, or MNudge from the border on both sides (lines 20 to 41); the text
+                    // spacingHorizontalSNudge after the search icon (lines 43 to 46), and spacingHorizontalM before the dismiss while
+                    // the field has the focus (lines 56 to 58 and 73 to 77).
+                    float root = room switch
+                    {
+                        InputSize.Small => s.SpacingHorizontalSNudge,
+                        InputSize.Large => s.SpacingHorizontalMNudge,
+                        _ => s.SpacingHorizontalS,
+                    };
+                    frame = new EdgeRoom(root, 0, root, 0);
+                    input = new EdgeRoom(s.SpacingHorizontalSNudge - gap, 0, s.SpacingHorizontalM - gap, 0);
+                    break;
+                }
+
                 frame = new EdgeRoom(_leading ? box : 0, 0, _trailing ? box : 0, 0);
                 input = new EdgeRoom(_leading ? beside : box + beside, 0, _trailing ? beside : box + beside, 0);
-                gap = room == InputSize.Large ? s.SpacingHorizontalSNudge : s.SpacingHorizontalXXS;
                 break;
         }
 
@@ -387,7 +425,8 @@ internal sealed class InputDress
 
         if (!_laid || _laidGap != gap)
         {
-            _ = _frame.Gap(gap);
+            // P puts spacingHorizontalXXS between the chips' group and the text, and nothing between the lines they wrap to (line 30).
+            _ = _shape == Shape.Tags ? ThemeLayout.ColumnGap(_frame, gap) : _frame.Gap(gap);
         }
 
         if (!_laid || _laidFrame != frame)
