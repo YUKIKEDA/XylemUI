@@ -9,7 +9,7 @@ public static partial class Primitive
 {
     /// <summary>
     /// Makes a stepper (design §13.1, "The container group", "Stepper"): a strip of steps, one for each item, with a state each, and
-    /// a <see cref="Stack{T, TKey}"/> that shows the content of the step of <paramref name="selected"/>, the strip before the
+    /// a <see cref="Stack{T, TKey}(IReadOnlySignal{IReadOnlyList{T}}, Func{T, TKey}, IReadOnlySignal{TKey}, Func{IReadOnlySignal{T}, Element}, StackOptions?)"/> that shows the content of the step of <paramref name="selected"/>, the strip before the
     /// content. The strip selects by hand (<see cref="TabSelection.Manual"/>): the arrows along it, Home, and End move the focus
     /// alone, past the steps that cannot be chosen and round the ends, and Enter, Space, and a press select a step. In a stepper whose
     /// steps are taken in order (<see cref="StepperOptions{T}.IsLinear"/>), the user chooses only the selected step, the steps
@@ -83,7 +83,9 @@ public static partial class Primitive
             stack,
             links.PanelMade,
             () => FocusSelected(strip, tree),
-            focusFollowsSelection: true
+            focusFollowsSelection: true,
+            select: selected.Set,
+            neighborOf: strip.Neighbor
         );
         return options.Orientation == SemanticsOrientation.Horizontal ? Column(bar, panels.Element) : Row(bar, panels.Element);
     }

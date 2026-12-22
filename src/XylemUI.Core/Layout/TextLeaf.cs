@@ -9,6 +9,15 @@ namespace XylemUI;
 /// </summary>
 internal sealed class TextLeaf
 {
+    // The alignment of the lines in the low two bits, then whether they run right to left, whether the leaf set the alignment
+    // itself, and whether it set its language: one byte, in the room the font generation left when it moved to the shaped cache
+    // (design §3.2, "Memory").
+    private const int AlignmentBits = 0b11;
+    private const int RightToLeftBit = 1 << 2;
+    private const int OwnAlignmentBit = 1 << 3;
+    private const int OwnLanguageBit = 1 << 4;
+    private byte _placement;
+
     /// <summary>
     /// Initializes a new instance of the <see cref="TextLeaf"/> class, with no text.
     /// </summary>
@@ -41,11 +50,103 @@ internal sealed class TextLeaf
     public TextStyleKey Style { get; private set; }
 
     /// <summary>
-    /// Gets or sets the locale whose language the leaf has because it set none of its own (design §4.11, "The default language
-    /// of text"): the leaf is shaped again when that locale changes. <see langword="null"/> once the leaf was given a language,
-    /// and for a leaf made where no locale is provided.
+    /// Gets or sets the nearest locale provided where the leaf was made; <see langword="null"/> where none is. The leaf's lines
+    /// follow its direction (design §4.12, "The direction of writing"), and, while <see cref="OwnLanguage"/> is
+    /// <see langword="false"/>, its text has its language and is shaped again when it changes (design §4.11, "The default language
+    /// of text").
     /// </summary>
-    public IReadOnlySignal<Locale>? DefaultLanguageOf { get; set; }
+    public IReadOnlySignal<Locale>? Locale { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the leaf was given a language of its own, which a change of <see cref="Locale"/>
+    /// does not change.
+    /// </summary>
+    public bool OwnLanguage
+    {
+        get => (_placement & OwnLanguageBit) != 0;
+        set => _placement = value ? (byte)(_placement | OwnLanguageBit) : (byte)(_placement & ~OwnLanguageBit);
+    }
+
+    /// <summary>
+    /// Gets the alignment of the lines (design §4.12): the leaf's own or the one its ancestors give
+    /// (<see cref="InheritedTextStyle.ResolveAlignment"/>). It is no part of <see cref="Style"/>: the measurement does not read it.
+    /// </summary>
+    public TextAlignment Alignment => (TextAlignment)(_placement & AlignmentBits);
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the leaf set the alignment of its lines itself, which its ancestors then do not change
+    /// (design §4.12, "Inheritance"). The other fields it set are in <see cref="UiNode.TextOwnFields"/>.
+    /// </summary>
+    public bool OwnAlignment
+    {
+        get => (_placement & OwnAlignmentBit) != 0;
+        set => _placement = value ? (byte)(_placement | OwnAlignmentBit) : (byte)(_placement & ~OwnAlignmentBit);
+    }
+
+    /// <summary>
+    /// Gets a value indicating whether the leaf's lines run right to left (design §4.12, "The direction of writing"): Start and End
+    /// change places.
+    /// </summary>
+    public bool RightToLeft => (_placement & RightToLeftBit) != 0;
+
+    /// <summary>
+    /// Gets or sets the width the lines are aligned in, in logical pixels (design §4.12, "The width"): the content box's width the
+    /// leaf's last layout committed, or the width of the lines' box a draw function's layout returned. It is kept with the lines, in
+    /// <see cref="LineBreakCache.ContentWidth"/>, so that the leaf stays 144 bytes (design §3.2, "Memory"); 0 before the first layout.
+    /// </summary>
+    public float ContentWidth
+    {
+        get => LineBreaks?.ContentWidth ?? 0;
+        set => (LineBreaks ??= new LineBreakCache()).ContentWidth = value;
+    }
+
+    /// <summary>
+    /// Replaces the alignment of the lines and their direction.
+    /// </summary>
+    /// <param name="alignment">The alignment.</param>
+    /// <param name="rightToLeft">Whether the lines run right to left.</param>
+    /// <returns><see langword="true"/> when either changed.</returns>
+    public bool SetPlacement(TextAlignment alignment, bool rightToLeft)
+    {
+        if (alignment == Alignment && rightToLeft == RightToLeft)
+        {
+            return false;
+        }
+
+        _placement = (byte)((_placement & (OwnAlignmentBit | OwnLanguageBit)) | (int)alignment | (rightToLeft ? RightToLeftBit : 0));
+        return true;
+    }
+
+    /// <summary>
+    /// Gets a value indicating whether the lines are placed at the content box's left edge (design §4.12): Start left to right, and
+    /// End right to left. Only the lines of another alignment keep a caret after their trailing spaces inside the content box.
+    /// </summary>
+    public bool LeftAligned => Alignment != TextAlignment.Center && (Alignment == TextAlignment.End) == RightToLeft;
+
+    /// <summary>
+    /// Returns the left edge of a line, from the content box's left (design §4.12, "The width"): 0 at the left edge, half the room
+    /// in the middle, and all the room at the right edge, where the room is <see cref="ContentWidth"/> less the line's width. A line
+    /// wider than the box is placed at its start edge.
+    /// </summary>
+    /// <param name="width">The line's width, its trailing spaces left out (<c>LaidLine.Width</c>).</param>
+    /// <returns>The line's left edge.</returns>
+    public float LineLeft(float width)
+    {
+        if (Alignment == TextAlignment.Start && !RightToLeft)
+        {
+            return 0;
+        }
+
+        float room = ContentWidth - width;
+        if (room < 0)
+        {
+            return RightToLeft ? room : 0;
+        }
+
+        return Alignment == TextAlignment.Center ? room / 2
+            : (Alignment == TextAlignment.End) != RightToLeft ? room
+            : 0;
+    }
 
     /// <summary>
     /// Gets or sets the leaf's own color for its text; <see langword="null"/> for the color its ancestors resolve
@@ -224,12 +325,6 @@ internal sealed class TextLeaf
     }
 
     /// <summary>
-    /// Gets or sets the number of app font files (<see cref="XylemUI.Text.AppFontSet.Generation"/>) when the caches were last
-    /// made: a file registered since may give the leaf's family another font (design §4.5, "App fonts").
-    /// </summary>
-    public int FontGeneration { get; set; }
-
-    /// <summary>
     /// Gets the fewest lines the leaf's content is high (design §13.1, "Fields that grow with their content"); 0 for a leaf
     /// without line limits, whose content is as high as its lines.
     /// </summary>
@@ -281,6 +376,13 @@ internal sealed class ShapedTextCache
     /// Gets a value indicating whether the results are those of the leaf's text and style.
     /// </summary>
     public bool Valid { get; private set; }
+
+    /// <summary>
+    /// Gets or sets the number of app font files (<see cref="XylemUI.Text.AppFontSet.Generation"/>) when the caches were last
+    /// made: a file registered since may give the leaf's family another font (design §4.5, "App fonts"). It is kept here, not on the
+    /// leaf, so that the leaf stays 144 bytes (design §3.2, "Memory").
+    /// </summary>
+    public int FontGeneration { get; set; }
 
     // The result a text is shaped into, kept with its arrays while the text is empty, so that a text typed again reuses them.
     private ShapingResult? _result;
@@ -401,15 +503,33 @@ internal sealed class LineBreakCache
     private Sizes _sizes;
     private long _clock;
 
+    // The count and the committed index, at most Capacity, in a byte each: with the content width the cache stays 136 bytes
+    // (design §3.2, "Memory").
+    private byte _count;
+    private sbyte _committed = -1;
+
     /// <summary>
     /// Gets the number of widths kept.
     /// </summary>
-    public int Count { get; private set; }
+    public int Count
+    {
+        get => _count;
+        private set => _count = (byte)value;
+    }
 
     /// <summary>
     /// Gets the index of the entry the last layout (its commit) used; -1 when none.
     /// </summary>
-    public int Committed { get; private set; } = -1;
+    public int Committed
+    {
+        get => _committed;
+        private set => _committed = (sbyte)value;
+    }
+
+    /// <summary>
+    /// Gets or sets the width the committed lines are aligned in (<see cref="TextLeaf.ContentWidth"/>, design §4.12).
+    /// </summary>
+    public float ContentWidth { get; set; }
 
     /// <summary>
     /// Returns a kept entry.

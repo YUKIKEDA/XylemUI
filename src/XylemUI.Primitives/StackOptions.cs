@@ -13,6 +13,15 @@ public sealed record StackOptions
     /// </summary>
     public ShowMotion? Motion { get; init; }
 
+    /// <summary>
+    /// Gets a value indicating whether a touch's or a pen's drag across the content moves to the page next to the one shown (design
+    /// §13.1, "The content's touch swipe"): the next page shows at the drag's start and follows the finger with the page shown, and
+    /// the release moves on when it passed half the width or flings that way, else goes back. The mouse does not swipe.
+    /// <see langword="false"/>, the default, does not swipe: a page that draws by touch without taking the pointer would change the
+    /// page unknown to the app.
+    /// </summary>
+    public bool Swipe { get; init; }
+
     /// <inheritdoc/>
     public override string ToString()
     {

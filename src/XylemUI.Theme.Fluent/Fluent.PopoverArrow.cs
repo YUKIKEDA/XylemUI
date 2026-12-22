@@ -2,7 +2,7 @@ using System.Numerics;
 
 namespace XylemUI.Theme.Fluent;
 
-// The popover's arrow, which the teaching tip's tail draws (design §13.1): Fluent v9's withArrow at microsoft/fluentui 1f59fc2, from
+// The popover's arrow, which the teaching tip's tail and the InfoLabel's flyout draw (design §13.1): Fluent v9's withArrow at microsoft/fluentui 1f59fc2, from
 // the side the popup was placed on (design §7.3, "The side it was placed on"). The arrow of a height is the outer half of a square of
 // the height × √2 turned by 45°, cut along the inner edge of the surface's border, on which its center is (react-positioning's
 // createArrowStyles.ts lines 73 to 139: the square's ::before clipped to a triangle, its absolute offsets counted from the surface's
