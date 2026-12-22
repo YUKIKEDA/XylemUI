@@ -3078,6 +3078,20 @@ Reason:
 Rejected:
   - 横向きの Card を Grid のままにし、実行ファイルの増えを受け入れる（Card を使うどのアプリにも Grid のコードが残る。アプリが項目を伸ばす口も無いまま。問い Q3 の b）
 
+Decision（公開の伸び縮み、行 L18 の設計、Issue #1365。2026-12-22 にオーナーが問い 1〜4 を推奨のとおりに決定。https://github.com/YUKIKEDA/XylemUI/issues/1365#issuecomment-7954672308 ）:
+  `.FlexGrow(float)`・`.FlexShrink(float)`・`.FlexBasis(float?)` の 3 つを、CSS の名前の要素のメソッドとして公開する。`.FlexGrow` は grow だけを書き、basis は auto のまま。Spacer は足さない（§2.13「伸び縮み」）。
+
+Reason:
+  揃えのメソッドを CSS の名前で 1 つずつ公開した決定（行 P02h1・P02h）と同じ形になり、GPUI の `flex_grow`・`flex_shrink`・`flex_basis`（zed v1.25.3 の `crates/gpui/src/styled.rs` 217・224・245 行目）とも並ぶ。grow だけを書く形は CSS の `flex-grow` の意味のままで、Fluent の横向きの Card の `flexGrow: 1` もこの形である。部品の中でも shrink 0 が 8 つの部品で使われ、アプリにも縮めない口が要る。
+
+Rejected:
+  - まとめて書く 1 つのメソッド `.Flex(grow, shrink, basis)` にする（CSS の `flex`。揃えのメソッドの形とそろわない。問い 1）
+  - 短い名前 `.Grow`・`.Shrink`・`.Basis` にする（CSS の名前とずれる。部品の中の `ThemeLayout.Grow` は `MinWidth` 0 も書くので、同じ名前で意味が違う口になる。問い 1）
+  - 個別の 3 つに、`flex: n`（grow n・shrink 1・basis 0）を書く `.Flex(n)` も足す（GPUI の `flex_1`、181〜186 行目。同じことを書く口が 2 つになり、`.FlexGrow(n).FlexBasis(0)` で書ける。問い 1）
+  - `.FlexGrow(n)` が basis 0 も書く（CSS の `flex: n` と GPUI の `flex_1` の形。CSS の `flex-grow` と同じ名前で動きが違う。Flutter の `Flexible` と `Expanded` も中身の大きさを基にせずに比で配るが、`.FlexBasis(0)` で同じ形を書ける。問い 2）
+  - shrink を今は公開せず、名前のある行に分ける（部品の中で使っている口を、アプリだけが書けない。問い 3）
+  - `Elements.Spacer(float flex = 1)` を足す（Flutter の `Spacer` の形。`Box().FlexGrow(1)` と同じで、CSS・GPUI・Avalonia・WinUI は持たない。問い 4）
+
 Decision（Avatar の変わる状態、行 B11 の実装の 3 つ目の PR #1392 の問い 1、2026-12-19 にオーナーが推奨のとおりに決定。https://github.com/YUKIKEDA/XylemUI/pull/1392#issuecomment-7845353154 ）:
   `AvatarOptions` の `Activity`・`Presence`・`OutOfOffice`（と `PersonaOptions`・`PresenceBadgeOptions` の同じ欄）は、値でなくシグナルで受ける。
 
