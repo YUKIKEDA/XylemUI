@@ -29,6 +29,7 @@ public static partial class Fluent
     {
         IReadOnlySignal<FluentTheme> theme = FluentTheme.UseForControl();
         Element list = Elements.Column(items).Accessible(new AccessibilityInfo { Role = SemanticsRole.List });
+
         // Compared with the values the part wrote last, not with the node's: the list is the element the app receives, so a gap the
         // app chained on it stays at a light and dark switch (PR #1573's review).
         float gap = -1;
