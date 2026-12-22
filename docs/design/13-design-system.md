@@ -849,7 +849,7 @@ public sealed record CandidateListOptions<T>(TextEditing Editing)   // Editing �
 - **スレッドと引数:** 部品の関数は UI スレッドで呼ぶ（§2.12）。null の関数・シグナル・options は `ArgumentNullException`。`MaxDropDownHeight` が正でなければ、init アクセサーで `ArgumentOutOfRangeException`
 - **options の record の `ToString`:** `CandidateListOptions<T>` と §4.7 の `TextEditingValue` は、§0.1「record の文字」の形の `ToString` を書く（行 TH3）
 
-**選ぶ組の残り（行 B2b。Grill は Issue #1595 の 1 巡目）:** §13.1「出す部品の範囲」の組 B2 のうち、行 B2a に入らなかった 5 つである。色の選択（ColorPicker）、ツリーから選ぶ Select（TreeSelect）、多段の Select（Cascader）、2 つの一覧の間で移す部品（Transfer）、フォントの選択（FontPicker）を扱う。オーナーの答えは、Issue #1595 の 5 つのコメントにある（[決定（1）](https://github.com/YUKIKEDA/XylemUI/issues/1595#issuecomment-7958314515)、[決定（2）](https://github.com/YUKIKEDA/XylemUI/issues/1595#issuecomment-7958354237)、[決定（3）](https://github.com/YUKIKEDA/XylemUI/issues/1595#issuecomment-7958399030)、[決定（4）](https://github.com/YUKIKEDA/XylemUI/issues/1595#issuecomment-7958443894)、[決定（5）](https://github.com/YUKIKEDA/XylemUI/issues/1595#issuecomment-7958702893)、[決定（6）](https://github.com/YUKIKEDA/XylemUI/issues/1595#issuecomment-7959159835)、[決定（7）](https://github.com/YUKIKEDA/XylemUI/issues/1595#issuecomment-7959244084)、[決定（8）](https://github.com/YUKIKEDA/XylemUI/issues/1595#issuecomment-7959369261)）。下の「問い N で決定」は、その問いの番号を指す。
+**選ぶ組の残り（行 B2b。Grill は Issue #1595 の 1 巡目）:** §13.1「出す部品の範囲」の組 B2 のうち、行 B2a に入らなかった 5 つである。色の選択（ColorPicker）、ツリーから選ぶ Select（TreeSelect）、多段の Select（Cascader）、2 つの一覧の間で移す部品（Transfer）、フォントの選択（FontPicker）を扱う。オーナーの答えは、Issue #1595 の 5 つのコメントにある（[決定（1）](https://github.com/YUKIKEDA/XylemUI/issues/1595#issuecomment-7958314515)、[決定（2）](https://github.com/YUKIKEDA/XylemUI/issues/1595#issuecomment-7958354237)、[決定（3）](https://github.com/YUKIKEDA/XylemUI/issues/1595#issuecomment-7958399030)、[決定（4）](https://github.com/YUKIKEDA/XylemUI/issues/1595#issuecomment-7958443894)、[決定（5）](https://github.com/YUKIKEDA/XylemUI/issues/1595#issuecomment-7958702893)、[決定（6）](https://github.com/YUKIKEDA/XylemUI/issues/1595#issuecomment-7959159835)、[決定（7）](https://github.com/YUKIKEDA/XylemUI/issues/1595#issuecomment-7959244084)、[決定（8）](https://github.com/YUKIKEDA/XylemUI/issues/1595#issuecomment-7959369261)、[決定（9）](https://github.com/YUKIKEDA/XylemUI/issues/1595#issuecomment-7959626112)）。下の「問い N で決定」は、その問いの番号を指す。
 
 決定（4）の最後の問いは、10・11・12・14・15・16・17 の 7 つの細部を 1 つの答えで聞いた。`consent` の規則は、これを決定として数えない。この 7 つは 1 つずつ聞き直し、決定（6）で決まった。下の「問い N で決定」は、決定（6）の答えを指す。オーナーに聞いていない作り手の案は「提案（オーナーの確認待ち）」と書く。
 
@@ -863,10 +863,10 @@ public sealed record CandidateListOptions<T>(TextEditing Editing)   // Editing �
 - **値（問い 3 で決定）:** 値は HSV で持つ。RGB との変換も出す。RGB で持つと、灰色の色相が消える。WinUI は値を RGB で持ち、色が変わるたびに HSV を作り直す（`ColorPicker.cpp` 310〜321 行目）。そのとき、灰色の色相は 0 になる（`ColorConversion.cpp` 74〜78 行目）。Fluent v9 の値は `HsvColor`（`types/color.ts` 1〜6 行目）である。Avalonia 12.1.4 は 2 つの値を交互に同期させる（`ColorView.cs` 113〜139 行目）。
 - **色の面（問い 4 で決定）:** 四角だけを作る。横が彩度、縦が明度で、色相は別のスライダーで動かす。Fluent v9 も同じ軸である（`useColorArea.ts` 61〜65 行目）。輪の形と、軸の組み合わせを選ぶ設定（WinUI の `ColorSpectrumShape`・`ColorSpectrumComponents`、`ColorPicker.idl` 43〜46 行目）は作らない。
 - **キー（問い 7 で決定し、決定（5）で大きな刻みを決め直した）:** 矢印で 1 ずつ動く。単位は、彩度と明度が 1%、色相が 1 度である。Ctrl と矢印では、決まった量だけ動く。彩度と明度は 10、色相は 30 である。WinUI は、色の名前が変わる所まで飛ぶ（`ColorHelpers.cpp` 89〜90 行目と 106 行目からの `FindNextNamedColor`）。Avalonia 12.1.4 も、画面の言語が英語の時だけ名前の変わる所まで飛ぶ。ほかの言語では、XylemUI と同じ 30 と 10 の決まった量で動く（`ColorPickerHelpers.cs` 334 行目と 349〜385 行目、`ColorHelper.cs` 53〜56 行目）。XylemUI は、言語で動きを変えない。端を越えて反対の端へ回るのは色相だけで、彩度と明度は端で止まる。Fluent v9 は 1% ずつ動くだけで、端で止まる（`useColorArea.ts` 108〜152 行目）。Home と End で端へ行くのは、行 B2a の Slider と同じにする（提案（オーナーの確認待ち））。
-- **16 進の欄（問い 5 と 6b で決定。桁の数は決定（7）の 6a で決定。`#` と大文字小文字、確定と戻し方は提案（オーナーの確認待ち））:** 透明度は後ろに書く（`#RRGGBBAA`）。読む時も、後ろの 2 桁を透明度として読む。行 B2a の SwatchPicker と同じ書き方である。WinUI は透明度を前に書く（`ColorConversion.cpp` 295〜307 行目の `#%08X`）。Avalonia の既定も、WinUI に合わせて前に書く（`ColorView.Properties.cs` 51 行目）。読める桁の数は、3・4・6・8 の 4 通りである（6a）。3 桁と 4 桁は、1 桁ずつ 2 倍に広げて読む。`#` の有無と、大文字か小文字かは問わない。値は、Enter を押した時と、フォーカスが離れた時に決まる。読めない文字は、今の色の文字に戻す。Avalonia も、この 4 通りを読み（`ColorToHexConverter.cs` 157〜240 行目）、読めない時は戻す（`ColorView.cs` 37〜51 行目、245〜260 行目）。
-- **数値の欄（問い 5 で決定）:** 赤・緑・青（0〜255）、色相（0〜359）、彩度・明度（0〜100）、透明度（0〜100%）の欄を、行 B9 の NumberBox の上に作る。どの欄を出すかは、アプリが決める。テーマの既定の並びは、WinUI と同じく、16 進の欄と数値の欄をどちらも出す（WinUI の既定は `ColorPicker.idl` 26〜30 行目）（提案（オーナーの確認待ち））。RGB の欄を書き換えた結果が灰色になる時は、今の色相を残す。
+- **16 進の欄（問い 5 と 6b で決定。桁の数は決定（7）の 6a で、確定の時は決定（9）で決定。`#` と大文字小文字は提案（オーナーの確認待ち））:** 透明度は後ろに書く（`#RRGGBBAA`）。読む時も、後ろの 2 桁を透明度として読む。行 B2a の SwatchPicker と同じ書き方である。WinUI は透明度を前に書く（`ColorConversion.cpp` 295〜307 行目の `#%08X`）。Avalonia の既定も、WinUI に合わせて前に書く（`ColorView.Properties.cs` 51 行目）。読める桁の数は、3・4・6・8 の 4 通りである（6a）。3 桁と 4 桁は、1 桁ずつ 2 倍に広げて読む。`#` の有無と、大文字か小文字かは問わない。値は、Enter を押した時と、フォーカスが離れた時に決まる（決定（9））。WinUI は 1 文字打つたびに読める値を色にする（`ColorPicker.cpp` 963〜1003 行目の `OnHexTextChanging`）が、3 桁を読むので、「#123456」を打つ途中の「#123」で色が飛ぶ。読めない文字は、今の色の文字に戻す。3 桁と 6 桁の時は、今の透明度を残す。Avalonia も、この 4 通りを読み（`ColorToHexConverter.cs` 157〜240 行目）、読めない時は戻す（`ColorView.cs` 37〜51 行目、245〜260 行目）。
+- **数値の欄（問い 5 で決定）:** 赤・緑・青（0〜255）、色相（0〜359）、彩度・明度（0〜100）、透明度（0〜100%）の欄を、行 B9 の NumberBox の上に作る。どの欄を出すかは、アプリが決める。テーマの既定の並びは、WinUI と同じく、16 進の欄と数値の欄をどちらも出す（WinUI の既定は `ColorPicker.idl` 26〜30 行目。決定（9）で決定）。RGB の欄を書き換えた結果が灰色になる時は、今の色相を残す。
 - **読み上げ（問い 8 で決定）:** 色の面は、色の名前と、色相・彩度・明度の数値を読ませる。WinUI は役を Slider にして「2D slider」と伝え、値を「名前, Hue H, Saturation S, Value V」の 1 つの文にする（`ColorSpectrumAutomationPeer.cpp` 30〜59 行目、109〜129 行目、`Resources.resw` の `ValueStringColorSpectrumWithColorName`）。XylemUI も、役を Slider にして、同じ形の文を値に入れる。文の形は、行 LC4 の差し込みのある 1 つのメッセージにする（提案（オーナーの確認待ち））。スライダーは、行 B2a の Slider の範囲の値を使い、名前を「色相」「彩度」「明度」「透明度」にする。
-- **色の名前（決定（5）で決定。表は提案（オーナーの確認待ち））:** 色の名前の表は、XylemUI が持つ。Windows の `ColorHelper.ToDisplayName` は使わない。Avalonia 12.1.4 も自分の表を持ち、CSS の名前付きの色のうち最も近いものの名前を返すが、英語だけである（`ColorHelper.cs` 53〜56 行目、63 行目から）。名前は英語と日本語だけを持ち、ほかの言語は英語に落とす（決定（8）で決定）。§4.11「部品の文言」の、Flutter に対応する文が無いメッセージの決まりと同じである。決定（5）の「すべての言語に訳す」は、Flutter に色の名前が無いことを示さずに聞いたので、決定（8）で聞き直した。数を小さくするため、提案の表は次の 29 の名前にする。
+- **色の名前（決定（5）で決定。名前の数 29 は決定（9）で決定。区切りの値は提案（オーナーの確認待ち））:** 色の名前の表は、XylemUI が持つ。Windows の `ColorHelper.ToDisplayName` は使わない。Avalonia 12.1.4 も自分の表を持ち、CSS の名前付きの色のうち最も近いものの名前を返すが、英語だけである（`ColorHelper.cs` 53〜56 行目、63 行目から）。名前は英語と日本語だけを持ち、ほかの言語は英語に落とす（決定（8）で決定）。§4.11「部品の文言」の、Flutter に対応する文が無いメッセージの決まりと同じである。決定（5）の「すべての言語に訳す」は、Flutter に色の名前が無いことを示さずに聞いたので、決定（8）で聞き直した。名前は次の 29 である（決定（9））。Avalonia の約 140 の名前（CSS の名前付きの色）にしない。
   - 色みのある 8 つ: 赤（色相 345〜15 度）、橙（15〜45）、黄（45〜70）、緑（70〜165）、青緑（165〜195）、青（195〜255）、紫（255〜290）、桃（290〜345）。
   - それぞれに「明るい」と「暗い」の 2 つを足して、24 になる。明度 80% 以上で彩度 50% 未満を「明るい」、明度 45% 未満を「暗い」とする。
   - 色みの無い 5 つ: 黒、暗い灰色、灰色、明るい灰色、白。彩度が 15% 未満の時は、明度で 5 つに分ける（15% 未満が黒、85% 以上が白）。色みのある色でも、明度が 15% 未満なら黒とする。
@@ -973,7 +973,7 @@ public static partial class Primitive
 - **途中の段を選べるか（問い 13 で決定）:** 既定では、一番下の項目まで進んだ時だけ値が決まる。設定で、途中の段でも決められる。Ant の `changeOnSelect`（`cascader/index.en-US.md` 56 行目、既定は false）である。rc-cascader v3.34.0 は、葉の時か、`changeOnSelect` の時か、複数を選ぶ時に選べる（`List.tsx` 126〜134 行目）。
 - **一覧の形（問い 12 で決定）:** 開く一覧は、行 B4 の ColumnView（`Signal<IReadOnlyList<TKey>> path`）を使う。値は道筋で、根から選んだ項目までのキーの並びである。rc-cascader の値も道筋である（`Cascader.tsx` 171〜172 行目）。
 - **次の段の開き方（問い 14 で決定）:** 既定はクリックで開き、設定でホバーでも開く。Ant の `expandTrigger` で、既定は click である（`cascader/index.en-US.md` 69 行目、rc-cascader の `Column.tsx` 177〜181 行目）。
-- **検索と箱の文字（問い 15 で決定。件数と箱の文字は提案（オーナーの確認待ち））:** 検索の結果は、道筋を「A / B / C」とつないだ 1 行ずつで 1 列に出す。件数は最大 50 にする（rc-cascader の `useSearchOptions.ts` 9〜10 行目と 87〜89 行目、`useSearchConfig.ts` 12〜15 行目）。箱の中も、同じつなぎの文字で道筋を出す（Ant の `cascader/index.tsx` 96〜99 行目）。
+- **検索と箱の文字（問い 15 で決定。件数は決定（9）で決定。箱の文字は提案（オーナーの確認待ち））:** 検索の結果は、道筋を「A / B / C」とつないだ 1 行ずつで 1 列に出す（rc-cascader の `useSearchOptions.ts` 9〜10 行目）。件数に上限を置かない（決定（9））。結果の一覧は見える行だけを作るので、件数が多くても作る行は増えない。Ant は最大 50 件にする（`useSearchOptions.ts` 87〜89 行目、`useSearchConfig.ts` 12〜15 行目）。箱の中も、同じつなぎの文字で道筋を出す（Ant の `cascader/index.tsx` 96〜99 行目）。
 - **読み上げ（問い 12 で決定）:** rc-cascader は、列を menu、項目を menuitemcheckbox として伝える（`Column.tsx` 105 行目、159〜161 行目）。XylemUI は ColumnView の読み上げ（行 B4）をそのまま使い、ツリーとして伝える（`src/XylemUI.Primitives/ColumnView.cs` 205 行目）。
 - **複数を選ぶ形（決定（8）で決定）:** 作らない。Ant の Cascader には複数を選ぶ形もある（`cascader/index.en-US.md` 27 行目の Multiple）。ツリーから複数を選ぶ場面は、TreeMultiSelect が受け持つ。
 
@@ -986,7 +986,6 @@ public sealed record CascaderOptions<T>
     public bool OpenOnHover { get; init; }
     public string Separator { get; init; } = " / ";
     public bool Search { get; init; }
-    public int SearchLimit { get; init; } = 50;
     public Func<T, bool>? IsEnabled { get; init; }
     public Func<Element, Element>? Panel { get; init; }
 }
@@ -1004,7 +1003,7 @@ public static partial class Primitive
 **2 つの一覧の間で移す部品（Transfer）**
 
 - **向き（問い 16 で決定）:** 既定は両方向に移せる。設定で片方向にでき、その時は戻すボタンが無くなり、右の一覧の項目に消すボタンが付く。Ant の `oneWay`（`transfer/index.en-US.md` 49 行目、既定は false。`operation.tsx` 38〜57 行目、`ListItem.tsx` 51〜62 行目）である。
-- **一覧（問い 17 で決定。「すべて」のチェックは提案（オーナーの確認待ち））:** 2 つの一覧は、行 B4 の仮想化した ListBox に、行のチェックを付けたものである。見出しに、三つの状態の「すべて」のチェックを置き、使える項目だけを選ぶ（Ant の `list.tsx` 263〜274 行目）。Ant の一覧は仮想化せず、ページ送りで分ける（`ListBody.tsx` は `Pagination` だけを読み込む）。XylemUI は ListBox の仮想化を使うので、ページ送りは作らない。
+- **一覧（問い 17 で決定。「すべて」のチェックは決定（9）で決定）:** 2 つの一覧は、行 B4 の仮想化した ListBox に、行のチェックを付けたものである。見出しに、三つの状態の「すべて」のチェックを置き、使える項目だけを選ぶ（Ant の `list.tsx` 263〜274 行目）。Ant の一覧は仮想化せず、ページ送りで分ける（`ListBody.tsx` は `Pagination` だけを読み込む）。XylemUI は ListBox の仮想化を使うので、ページ送りは作らない。
 - **読み上げ（提案（オーナーの確認待ち））:** Ant の一覧には、一覧の役が付いていない。MUI v7.3.11 の見本は、list と listitem の役を付け、4 つのボタンに名前を付ける（`TransferList.tsx` 64・71 行目、107〜137 行目）。XylemUI は、2 つの ListBox の役（List）と、移すボタンの名前（行 LC4 の文言）を出す。
 
 ```csharp
@@ -1038,6 +1037,7 @@ public static partial class Primitive
 - **名前の言語（問い 21 で決定）:** 出す名前は画面の言語にし、値は英語の名前にする。DirectWrite のファミリーの名前は、言語ごとに持てる（「メイリオ」と「Meiryo」）。
 - **絞り込み（問い 22 で決定）:** アプリが条件の関数（`Func<FontFamilyName, bool>`）を渡す。Qt は、等幅や文字体系の絞り込みを部品の設定として持つ（同じファイルの 294〜318 行目）。
 - **一覧を読む口（問い 20 で決定）:** `IFontProvider` に、必須のメンバー `FontFamilies` を足す（§4.5）。Skia（`3a09006c2b`）は同じ口を純粋仮想として必ず実装させる（`include/core/SkFontMgr.h` 152〜153 行目）。Avalonia 12.1.4 の `IFontManagerImpl` でも必須である（`src/Avalonia.Base/Platform/IFontManagerImpl.cs` 10〜22 行目の `GetInstalledFontFamilyNames`）。
+- **一覧に入れるフォント（決定（9）で決定）:** OS に入っているフォントだけである。アプリが登録したフォント（§4.5 の `AppFonts`）は入れない。Avalonia 12.1.4 の一覧も OS のものだけである（`IFontManagerImpl.cs` 19〜22 行目の「Get all installed fonts in the system」）。
 - **測ること（Issue #1595 の受け入れ条件）:** 一覧を最後まで流した後のメモリと、行が初めて出るフレームの時間である。spike の枝で測っている途中で、数字は後のコミットでここに書く。
 
 ```csharp
@@ -1068,7 +1068,7 @@ public static partial class Primitive
 
 1. **実装の 1 つ目（すぐ始められる）:** ColorPicker の Primitive（`HsvColor`、`ColorArea`、`ColorSlider`、`ColorHexField`、`ColorNumberField`）と、色の名前の表と文言である。要るもの（Slider、NumberBox、TextField、`GradientBrush`、行 LC4）は、すべて main にある。
 2. **実装の 2 つ目:** テーマの `Fluent.ColorPicker`（既定の並びと、ハイコントラストの見た目）。1 つ目の後に作る。
-3. **実装の 3 つ目（すぐ始められる）:** `IFontProvider.FontFamilies` と、Windows（DirectWrite）、macOS（CoreText）、Linux（fontconfig）の実装、`TestFontProvider` の実装である。1 つ目と触るファイルが重ならない。
+3. **実装の 3 つ目（すぐ始められる）:** `IFontProvider.FontFamilies` と、Windows（DirectWrite）の実装、`TestFontProvider` の実装である。main にはまだ macOS と Linux の provider が無いので、行 P06（Core Text）と行 P04（fontconfig）が、それぞれの provider と一緒にこの必須のメンバーを実装する。1 つ目と触るファイルが重ならない。
 4. **実装の 4 つ目:** `FontPicker` と `Fluent.FontPicker`、メモリと時間の測定。3 つ目と、`Fluent.Select`（PR #1580）の後に作る。
 5. **実装の 5 つ目:** `TreeSelect`・`TreeMultiSelect` と見た目。
 6. **実装の 6 つ目:** `Cascader` と見た目。

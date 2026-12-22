@@ -630,7 +630,7 @@ public interface IFontProvider
     // Font が null で、Length はその範囲の長さ（1 以上）
     FontMatch ResolveFont(ReadOnlySpan<char> text, int start, TextLanguage language, in FontRequest request);
 
-    // 入っているフォントのファミリーの一覧。DisplayName は language の名前（無ければ英語）。行 B2b の FontPicker が読む
+    // OS に入っているフォントのファミリーの一覧（アプリが登録したフォントは入れない。Issue #1595 の決定（9））。DisplayName は language の名前（無ければ英語）。行 B2b の FontPicker が読む
     // （§13.1「選ぶ組の残り」。Issue #1595 の問い 20 で必須のメンバーに決定）。ResolveFont と同じスレッドで呼ぶ
     IReadOnlyList<FontFamilyName> FontFamilies(TextLanguage language);
 }
