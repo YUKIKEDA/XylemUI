@@ -64,7 +64,7 @@ public sealed record CandidateListOptions<T>(TextEditing Editing)
     public float MaxDropDownHeight
     {
         get => _maxDropDownHeight;
-        init => _maxDropDownHeight = Positive(value);
+        init => (_maxDropDownHeight, HasMaxDropDownHeight) = (Positive(value), true);
     }
 
     // The most height, when it is a positive, finite number.
@@ -101,6 +101,12 @@ public sealed record CandidateListOptions<T>(TextEditing Editing)
     /// §13.1, "キャレットが語の外へ出た時"); <see langword="null"/> opens the list at every user's edit.
     /// </summary>
     internal Func<bool>? Opens { get; init; }
+
+    /// <summary>
+    /// Gets a value indicating whether the app gave <see cref="MaxDropDownHeight"/>: a theme gives its own height to a list that has
+    /// none (design §13.1, "文字の入力の組", "テーマ", question 60).
+    /// </summary>
+    internal bool HasMaxDropDownHeight { get; private init; }
 }
 
 /// <summary>
