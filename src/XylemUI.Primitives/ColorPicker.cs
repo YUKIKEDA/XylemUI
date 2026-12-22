@@ -11,23 +11,6 @@ namespace XylemUI.Primitives;
 /// </content>
 public static partial class Primitive
 {
-    private static readonly ColorAreaOptions DefaultColorAreaOptions = new();
-    private static readonly ColorSliderOptions DefaultColorSliderOptions = new();
-    private static readonly ColorHexFieldOptions DefaultColorHexFieldOptions = new();
-
-    // The white that fades out from left to right and the black that fades in from top to bottom over the pure hue: in the
-    // sRGB-encoded values the back buffer blends in, the three layers are V·((1−S)+S·H), the exact color (design §13.1, "色の選択",
-    // "描き方").
-    private static readonly GradientBrush AreaWhite = GradientBrush.Linear(
-        90,
-        [new GradientStop(0, new Color(255, 255, 255)), new GradientStop(1, new Color(255, 255, 255, 0))]
-    );
-
-    private static readonly GradientBrush AreaBlack = GradientBrush.Linear(
-        180,
-        [new GradientStop(0, new Color(0, 0, 0, 0)), new GradientStop(1, new Color(0, 0, 0))]
-    );
-
     /// <summary>
     /// Makes a color area (design §13.1, "選ぶ組の残り", "色の選択"): a square whose width is the saturation, from 0 at the left, and
     /// whose height is the value, from 0 at the bottom, and a thumb that a transform centers on the color, so that a change runs no
@@ -44,7 +27,7 @@ public static partial class Primitive
     {
         ArgumentNullException.ThrowIfNull(color);
         RequireScope(nameof(ColorArea));
-        return new ColorAreaState(color, options ?? DefaultColorAreaOptions).Element;
+        return new ColorAreaState(color, options ?? ColorDefaults.Area).Element;
     }
 
     /// <summary>
@@ -69,7 +52,7 @@ public static partial class Primitive
         }
 
         RequireScope(nameof(ColorSlider));
-        options ??= DefaultColorSliderOptions;
+        options ??= ColorDefaults.Slider;
         bool hue = channel == ColorChannel.Hue;
         Signal<double> number = Signal.Create(ChannelOf(color.Peek(), channel));
         Bind(color, number, c => ChannelOf(c, channel), (c, n) => WithChannel(c, channel, n));
@@ -115,7 +98,7 @@ public static partial class Primitive
     {
         ArgumentNullException.ThrowIfNull(color);
         RequireScope(nameof(ColorHexField));
-        return new ColorHexFieldState(color, options ?? DefaultColorHexFieldOptions).Element;
+        return new ColorHexFieldState(color, options ?? ColorDefaults.HexField).Element;
     }
 
     /// <summary>
@@ -438,7 +421,11 @@ public static partial class Primitive
         private static Element DefaultLook(Signal<HsvColor> color)
         {
             Computed<Paint> hue = Computed.Create<Paint>(() => new HsvColor(color.Get().Hue, 1, 1).ToColor());
-            return Column(Box().Absolute(0, 0, 0, 0).Background(AreaWhite), Box().Absolute(0, 0, 0, 0).Background(AreaBlack)).Background(hue);
+            return Column(
+                    Box().Absolute(0, 0, 0, 0).Background(ColorDefaults.AreaWhite),
+                    Box().Absolute(0, 0, 0, 0).Background(ColorDefaults.AreaBlack)
+                )
+                .Background(hue);
         }
 
         // Moves the thumb to the color and tells assistive technology that the value changed.
@@ -609,5 +596,27 @@ public static partial class Primitive
                 _text.Set(own);
             }
         }
+    }
+
+    // The defaults of the color parts, in a class of their own so that an app that makes none of them neither builds them in the
+    // static constructor of Primitive nor keeps their types (row B2b's NativeAOT check, PR #1600).
+    private static class ColorDefaults
+    {
+        internal static readonly ColorAreaOptions Area = new();
+        internal static readonly ColorSliderOptions Slider = new();
+        internal static readonly ColorHexFieldOptions HexField = new();
+
+        // The white that fades out from left to right and the black that fades in from top to bottom over the pure hue: in the
+        // sRGB-encoded values the back buffer blends in, the three layers are V·((1−S)+S·H), the exact color (design §13.1, "色の選択",
+        // "描き方").
+        internal static readonly GradientBrush AreaWhite = GradientBrush.Linear(
+            90,
+            [new GradientStop(0, new Color(255, 255, 255)), new GradientStop(1, new Color(255, 255, 255, 0))]
+        );
+
+        internal static readonly GradientBrush AreaBlack = GradientBrush.Linear(
+            180,
+            [new GradientStop(0, new Color(0, 0, 0, 0)), new GradientStop(1, new Color(0, 0, 0))]
+        );
     }
 }
