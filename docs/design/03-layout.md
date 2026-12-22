@@ -131,9 +131,9 @@ public struct LayoutStyle
     public EdgeInsets<LengthPercentage> Padding;    // Px | Percent
     public EdgeInsets<LengthPercentage> Border;     // Px | Percent。レイアウトに効く幅だけ。色と角丸は描画（V1）
     public EdgeInsets<LengthPercentageAuto> Margin; // Px | Percent | Auto
-    public float FlexGrow;                          // 既定 0
-    public float FlexShrink;                        // 既定 1
-    public Length FlexBasis;                        // Auto: 主軸のサイズ、それも Auto なら内容
+    public float FlexGrow;                          // 既定 0。公開の口は .FlexGrow（行 L18、§2.13「伸び縮み」）
+    public float FlexShrink;                        // 既定 1。公開の口は .FlexShrink（行 L18）
+    public Length FlexBasis;                        // Auto: 主軸のサイズ、それも Auto なら内容。公開の口は .FlexBasis（行 L18。論理画素か Auto）
     public ItemAlignment? AlignSelf;                // null（既定。親の AlignItems）| AlignItems の欄と同じ値
     public ItemAlignment? JustifySelf;              // ブロックの子の横の揃え。null（既定。親の JustifyItems）| Start | End | Center | Stretch
     public GridSpan GridColumn, GridRow;            // グリッドの子の置き場所（P02f）。始まりと終わりの線: Auto（既定）| 線の番号（1 から、負は末尾から）| Span(n) | 名前の線

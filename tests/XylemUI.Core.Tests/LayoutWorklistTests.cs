@@ -532,5 +532,79 @@ public sealed class LayoutWorklistTests(UiThreadFixture ui)
             Assert.Equal((false, true), (Queued(tree, c), Queued(tree, leaf)));
         });
 
+    /// <summary>
+    /// The mark alone decides whether a request is added (PR #1571's review): a request in the list for a node with no mark does
+    /// not stop a new one. A search of the list, the quadratic path of Issue #1558, would find the request and add none.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - root → leaf, laid out at 400 x 300. A request for root put in the list directly, which sets no mark.
+    ///
+    /// Steps:
+    /// - Invalidate the leaf (root becomes a root); read the roots and root's mark. Run a pass.
+    ///
+    /// Expected:
+    /// - Two requests for root, and root marked; after the pass, no request and no mark.
+    /// </remarks>
+    [Fact]
+    public void Mark_AloneDecides_WhetherARequestIsAdded() =>
+        ui.Invoke(() =>
+        {
+            var tree = new UiTree();
+            NodeHandle root = tree.CreateNode(new LayoutStyle());
+            NodeHandle leaf = Leaf(tree, root, 10, 10);
+            LayOut(tree, root, 400, 300);
+            tree.LayoutRoots.Add(new LayoutRequest { Node = root, Reason = LayoutReason.IntrinsicSizeChanged });
+
+            Invalidation.Invalidate(tree, leaf, ChangeKind.Size);
+            NodeHandle[] roots = [.. tree.LayoutRoots.Select(static r => r.Node)];
+            bool marked = Queued(tree, root);
+            LayoutEngine.RunLayoutPass(tree);
+
+            Assert.Equal([root, root], roots);
+            Assert.True(marked);
+            Assert.Empty(tree.LayoutRoots);
+            Assert.False(Queued(tree, root));
+        });
+
+    /// <summary>
+    /// A box that made or took out rows raises its own request to <see cref="LayoutReason.MaterializationChanged"/> only when its
+    /// mark says it holds one (PR #1571's review): a box whose boundary is an ancestor searches nothing.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - root → box (auto) → leaf, and root → fixed box F → leaf; laid out at 400 x 300. A request for the auto box put in the
+    ///   list directly, with the reason IntrinsicSizeChanged and no mark.
+    ///
+    /// Steps:
+    /// - MarkMaterialized on the auto box, then on F; read each one's request.
+    ///
+    /// Expected:
+    /// - The auto box's request keeps IntrinsicSizeChanged (the box has no mark, so the list is not searched), and root is
+    ///   requested in its place.
+    /// - F, a boundary, holds one request, marked, with the reason MaterializationChanged.
+    /// </remarks>
+    [Fact]
+    public void Materialized_RaisesTheBoxsRequest_OnlyWhenItIsMarked() =>
+        ui.Invoke(() =>
+        {
+            var tree = new UiTree();
+            NodeHandle root = tree.CreateNode(new LayoutStyle());
+            NodeHandle box = Box(tree, root, new LayoutStyle());
+            _ = Leaf(tree, box, 10, 10);
+            NodeHandle fixedBox = Box(tree, root, Fixed(100, 50));
+            _ = Leaf(tree, fixedBox, 10, 10);
+            LayOut(tree, root, 400, 300);
+            tree.LayoutRoots.Add(new LayoutRequest { Node = box, Reason = LayoutReason.IntrinsicSizeChanged });
+
+            Invalidation.MarkMaterialized(tree, box);
+            Invalidation.MarkMaterialized(tree, fixedBox);
+
+            Assert.Equal(LayoutReason.IntrinsicSizeChanged, tree.LayoutRoots.Single(r => r.Node == box).Reason);
+            Assert.Contains(tree.LayoutRoots, r => r.Node == root);
+            LayoutRequest boundary = Assert.Single(tree.LayoutRoots, r => r.Node == fixedBox);
+            Assert.Equal((LayoutReason.MaterializationChanged, true), (boundary.Reason, Queued(tree, fixedBox)));
+        });
+
     private static bool Queued(UiTree tree, NodeHandle node) => tree.Nodes.GetRef(node).Dirty.LayoutQueued;
 }
