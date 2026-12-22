@@ -255,6 +255,72 @@ public sealed class FluentTeachingTipTailTests
         static Element Content() => Column(Primitive.DialogTitle(Elements.Text("Try saving")), Elements.Text("Your work stays on the disk."));
     }
 
+    /// <summary>
+    /// Drawing the tail allocates nothing: the draw function reads the side and the position and writes its three commands.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app, light, of 1,000 × 400 with a box of 100 × 30 at its center that has an open Fluent teaching tip of the text
+    ///   "Tip", placed below it; a display list.
+    ///
+    /// Steps:
+    /// - Settle; find the tip's node with a draw function. Under <c>PerformanceAssert.DoesNotAllocate</c>, 1,000 runs: reset the
+    ///   list and call the draw function on it.
+    ///
+    /// Expected:
+    /// - The runs allocate nothing, and the list holds the transform, the shape, and its end.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Tail_Drawing_AllocatesNothing()
+    {
+        Signal<bool> open = Signal.Create(true);
+        Element content = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () => Centered(Fluent.TeachingTip(Box().Width(100).Height(30), open, () => content = Elements.Text("Tip"))),
+            Options(Light) with
+            {
+                Width = 1_000,
+                Height = 400,
+            }
+        );
+        _ = app.PumpAndSettle();
+
+        NodeHandle tip = Tip(app, content.Node);
+        DrawFunc draw = app.Tree.Nodes.GetRef(tip).Visual!.Draw!;
+        Rect box = app.Tree.GetRect(tip);
+        var bounds = new Rect(0, 0, box.Width, box.Height);
+        var list = new DisplayList();
+        _ = PerformanceAssert.DoesNotAllocate(1_000, _ =>
+        {
+            list.Reset(1);
+            draw(new DrawingContext(list, tip), bounds);
+        });
+        DisplayListReader reader = list.GetReader();
+        Assert.Equal([CommandTag.PushState, CommandTag.Shape, CommandTag.Pop], [Next(ref reader), Next(ref reader), Next(ref reader)]);
+        open.Set(false);
+        _ = app.PumpAndSettle();
+
+        static CommandTag Next(ref DisplayListReader reader)
+        {
+            Assert.True(reader.TryNext(out CommandTag tag));
+            switch (tag)
+            {
+                case CommandTag.PushState:
+                    _ = reader.ReadState(out _);
+                    break;
+                case CommandTag.Shape:
+                    _ = reader.ReadShape();
+                    break;
+                default:
+                    reader.ReadPop();
+                    break;
+            }
+
+            return tag;
+        }
+    }
+
     // The children in a column as large as the window of the tests but the goldens (1,000 × 400), at its center.
     private static Element Centered(params Element[] children) => Centered(1_000, children);
 
