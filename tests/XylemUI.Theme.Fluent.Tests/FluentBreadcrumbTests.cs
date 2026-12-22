@@ -59,6 +59,112 @@ public sealed class FluentBreadcrumbTests
     }
 
     /// <summary>
+    /// In high contrast a hovered or pressed item has the subtle button's ground and a border of 1 in Highlight, and none at rest
+    /// (the owner's decision, Issue #1258, comment 7957714676).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app, a high-contrast theme whose eight colors differ, of a bar of "Home" and "Music".
+    ///
+    /// Steps:
+    /// - Pump; read Home's border and its looks.
+    ///
+    /// Expected:
+    /// - A border 1 wide that is transparent at rest; hovered and pressed, HighlightText under a border and a text of Highlight.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task HighContrast_HoveredItem_HasTheSubtleButtonsBorder()
+    {
+        var labels = new List<Element>();
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () => Fluent.BreadcrumbBar(Signal.Create<IReadOnlyList<string>>(["Home", "Music"]), Label(labels), static (_, _) => { }),
+            Options(HighContrast)
+        );
+        _ = app.PumpAndSettle();
+        NodeHandle home = ItemOf(app, labels[0]);
+        NodeVisual look = VisualOf(app, home);
+
+        Assert.Equal(LengthPercentage.Px(1), app.Tree.Nodes.GetRef(home).Layout.Style.Border.Left);
+        Assert.Equal(
+            (Paint?)FluentTheme.Create(ThemeVariant.HighContrast, Density.Standard, null, DarkContrast).Colors.ColorTransparentBackground,
+            look.BorderPaint
+        );
+        foreach (PaintStyle state in (PaintStyle[])[look.States!.Hovered!.Value, look.States!.Pressed!.Value])
+        {
+            Assert.Equal((Paint?)DarkContrast.HighlightText, state.Background);
+            Assert.Equal((Paint?)DarkContrast.Highlight, state.BorderPaint);
+            Assert.Equal((Color?)DarkContrast.Highlight, state.Foreground);
+        }
+    }
+
+    /// <summary>
+    /// An icon of an item takes the size of the bar and lies 4 before the text.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app, light, of a bar of the size of the case with "Home", whose content is an icon and the text, and "Music".
+    ///
+    /// Steps:
+    /// - Pump; read the icon's box and the text's.
+    ///
+    /// Expected:
+    /// - The icon is as wide and as high as the case says, and the text starts 4 after it.
+    /// </remarks>
+    /// <param name="size">The size.</param>
+    /// <param name="icon">The size of the icon.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(BreadcrumbSize.Small, 12f)]
+    [InlineData(BreadcrumbSize.Medium, 16f)]
+    [InlineData(BreadcrumbSize.Large, 20f)]
+    public async Task ItemIcon_TakesTheBarsSize(BreadcrumbSize size, float icon)
+    {
+        var rows = new List<Element>();
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () => Fluent.BreadcrumbBar(Signal.Create<IReadOnlyList<string>>(["Home", "Music"]), IconLabel(rows), static (_, _) => { }, size: size),
+            Options(Light)
+        );
+        _ = app.PumpAndSettle();
+        NodeHandle glyph = app.Tree.Nodes.GetRef(rows[0].Node).FirstChild;
+        Rect box = app.Frames.WindowBox(glyph);
+        Rect text = app.Frames.WindowBox(app.Tree.Nodes.GetRef(glyph).NextSibling);
+
+        Assert.Equal((icon, icon), (box.Width, box.Height));
+        Assert.Equal(4f, text.X - box.X - box.Width, 0.01f);
+    }
+
+    /// <summary>
+    /// A size that is not a value of its enum is refused.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app.
+    ///
+    /// Steps:
+    /// - Make a bar with the size one after the last value, in an app's root function.
+    ///
+    /// Expected:
+    /// - <see cref="ArgumentOutOfRangeException"/> naming the size.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Size_OutOfRange_IsRefused()
+    {
+        string? refused = null;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+            {
+                refused = Assert.Throws<ArgumentOutOfRangeException>(static () => Bar(BreadcrumbSize.Large + 1, "Home")).ParamName;
+                return Box();
+            },
+            Options(Light)
+        );
+
+        Assert.Equal("size", refused);
+    }
+
+    /// <summary>
     /// A switch between the light and the dark theme allocates nothing and lays nothing out.
     /// </summary>
     /// <remarks>
@@ -108,7 +214,7 @@ public sealed class FluentBreadcrumbTests
     }
 
     /// <summary>
-    /// The three sizes and the open "…" list match their goldens in light, dark, and high contrast (WARP).
+    /// The three sizes, whose first item has an icon, and the open "…" list match their goldens in light, dark, and high contrast (WARP).
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -165,7 +271,7 @@ public sealed class FluentBreadcrumbTests
     }
 
     private static Element Bar(BreadcrumbSize size, params string[] items) =>
-        Fluent.BreadcrumbBar(Signal.Create<IReadOnlyList<string>>(items), Label([]), static (_, _) => { }, size: size);
+        Fluent.BreadcrumbBar(Signal.Create<IReadOnlyList<string>>(items), IconLabel([]), static (_, _) => { }, size: size);
 
     private static Func<BreadcrumbItemLook<string>, Element> Label(List<Element> labels) =>
         look =>
@@ -173,6 +279,16 @@ public sealed class FluentBreadcrumbTests
             Element label = Elements.Text(() => look.Item.Get());
             labels.Add(label);
             return label;
+        };
+
+    // The content of an item whose root has an icon, as an app writes it: a row of the icon and the text.
+    private static Func<BreadcrumbItemLook<string>, Element> IconLabel(List<Element> rows) =>
+        look =>
+        {
+            Element text = Elements.Text(() => look.Item.Get());
+            Element content = look.Item.Get() == "Home" ? Row(Primitive.Icon(FluentIcons.Home20Regular), text).AlignItems(AlignItems.Center) : text;
+            rows.Add(content);
+            return content;
         };
 
     private static NodeHandle ItemOf(HeadlessApp app, Element label) => app.Tree.Nodes.GetRef(label.Node).Parent;

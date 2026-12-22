@@ -735,7 +735,12 @@ public static partial class Fluent
         public void Lay(FluentTheme t, NavigationItemPlacement at)
         {
             bool hc = t.Variant == ThemeVariant.HighContrast;
-            _ = bar.Background(hc ? t.Colors.ColorNeutralForeground1Hover : t.Colors.ColorCompoundBrandForeground1);
+            Color color = hc ? t.Colors.ColorNeutralForeground1Hover : t.Colors.ColorCompoundBrandForeground1;
+
+            // A disabled selected item has no Highlight under it in high contrast, where HighlightText may not be seen: its mark is
+            // GrayText (the owner's decision, Issue #1258, comment 7957332174; WinUI keeps HighlightText,
+            // NavigationView_themeresources.xaml lines 152 and 180).
+            _ = bar.Background(color).Disabled(new PaintStyle { Background = hc ? t.Colors.ColorNeutralForegroundDisabled : color });
             if (at == NavigationItemPlacement.TopBand)
             {
                 _ = holder.Absolute(left: 0, right: 0, bottom: 4).JustifyContent(JustifyContent.Center);
@@ -803,9 +808,10 @@ public static partial class Fluent
     /// The colors of a navigation view's item, made once for each theme so that a change of the selection or of the theme allocates
     /// nothing (S lines 9 to 26, 33 to 65, and 118 to 161): colorNeutralForeground2 on colorNeutralBackground4 and its hovered and
     /// pressed shades, or on colorNeutralBackground1 and its shades in a menu (the owner's answer to question 9, Issue #1258,
-    /// comment 7948040131). In high contrast an item hovered, pressed, or selected is Highlight with HighlightText (the owner's
-    /// answer to question 7, comment 7947844816): Highlight is colorBrandBackgroundHover and HighlightText colorNeutralForeground1Hover,
-    /// as <see cref="ButtonLooks"/> reads them.
+    /// comment 7948040131). In high contrast a selected item is Highlight with HighlightText (the owner's answer to question 7,
+    /// comment 7947844816), and so is one hovered or pressed (the owner's decision, comment 7957332174; WinUI's
+    /// NavigationView_themeresources.xaml lines 142 to 143): Highlight is colorBrandBackgroundHover and HighlightText
+    /// colorNeutralForeground1Hover, as <see cref="ButtonLooks"/> reads them.
     /// </summary>
     internal sealed class NavigationLooks
     {
