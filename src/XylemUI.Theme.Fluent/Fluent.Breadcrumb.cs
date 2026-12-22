@@ -10,7 +10,7 @@ namespace XylemUI.Theme.Fluent;
 public static partial class Fluent
 {
     /// <summary>
-    /// Makes a breadcrumb bar (<see cref="Primitive.BreadcrumbBar{T}"/>) drawn as Fluent v9's <c>Breadcrumb</c> (design §13.1, "The
+    /// Makes a breadcrumb bar (<see cref="Primitive.BreadcrumbBar{T}(IReadOnlySignal{IReadOnlyList{T}}, Func{BreadcrumbItemLook{T}, Element}, Action{T, int}, BreadcrumbBarOptions?)"/>) drawn as Fluent v9's <c>Breadcrumb</c> (design §13.1, "The
     /// navigation group", "Theme"): each item is <paramref name="label"/>'s content in a subtle button 24, 32, or 40 high, in Caption1,
     /// Body1, or Body2 text; the current one is strong and keeps its look while hovered and pressed. An icon in the content made by
     /// <see cref="Primitive.Icon"/> is 12, 16, or 20 wide, 4 before the text. A chevron of the same width lies between the items. The
