@@ -566,15 +566,15 @@ public sealed class ActionTests
     /// <remarks>
     /// Preconditions:
     /// - <c>test::titledByFunction</c> registered for <c>TitledByFunction</c> and given a title that returns the text of a field;
-    ///   <c>test::SelectAll</c> registered for <c>Untitled</c> with no title.
+    ///   <c>test::MarkAsRead</c> registered for <c>Untitled</c> with no title.
     ///
     /// Steps:
     /// - Read the three titles; change the field and read the first again. Give a title to <c>NotRegistered</c>, which is not
     ///   registered.
     ///
     /// Expected:
-    /// - "Save file", then "Save all" after the change; "test: select all"; "editor: open URL" for the unregistered
-    ///   <c>editor::OpenURL</c>. Giving the title throws <see cref="InvalidOperationException"/>.
+    /// - "Save file", then "Save all" after the change; "test: mark as read"; "mail: PDF export" for the unregistered
+    ///   <c>mail::PDFExport</c>. Giving the title throws <see cref="InvalidOperationException"/>.
     /// </remarks>
     [Fact]
     public void ActionRegistry_TitleOf_IsTheGivenTitleOrTheReadableName()
@@ -582,15 +582,15 @@ public sealed class ActionTests
         string text = "Save file";
         ActionRegistry.Register("test::titledByFunction", static () => new TitledByFunction());
         ActionRegistry.Title<TitledByFunction>(() => text);
-        ActionRegistry.Register("test::SelectAll", static () => new Untitled());
+        ActionRegistry.Register("test::MarkAsRead", static () => new Untitled());
 
         string first = ActionRegistry.TitleOf("test::titledByFunction");
         text = "Save all";
 
         Assert.Equal("Save file", first);
         Assert.Equal("Save all", ActionRegistry.TitleOf("test::titledByFunction"));
-        Assert.Equal("test: select all", ActionRegistry.TitleOf("test::SelectAll"));
-        Assert.Equal("editor: open URL", ActionRegistry.TitleOf("editor::OpenURL"));
+        Assert.Equal("test: mark as read", ActionRegistry.TitleOf("test::MarkAsRead"));
+        Assert.Equal("mail: PDF export", ActionRegistry.TitleOf("mail::PDFExport"));
         _ = Assert.Throws<InvalidOperationException>(static () => ActionRegistry.Title<NotRegistered>(static () => "No"));
     }
 
