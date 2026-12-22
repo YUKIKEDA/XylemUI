@@ -20,7 +20,7 @@ public static partial class Fluent
     /// owner's decisions of questions 2, 5, 7, and 8, 2026-12-21): centered in its room, at most 320 wide, its children 12 apart; the
     /// picture, the icon at 32 in colorNeutralForeground3 in a circle of 64 filled with colorSubtleBackgroundHover and stroked with
     /// colorNeutralStroke3 (D1), or the app's element; the title in Subtitle1 and colorNeutralForeground1; the description in Body1
-    /// and colorNeutralForeground2; then the actions in a row 8 apart (D3). Assistive technology reads it as a group named by the
+    /// and colorNeutralForeground2, both centered line by line where they wrap (question 7); then the actions in a row 8 apart (D3). Assistive technology reads it as a group named by the
     /// title and described by the description, as libadwaita's AdwStatusPage; the picture is out of the accessibility tree. It does
     /// not announce itself when it shows: an app that wants that uses the announcement of row AX5 (question 6).
     /// </summary>
@@ -132,8 +132,11 @@ public static partial class Fluent
         ReadOnlySpan<Element> actions
     )
     {
-        Element titleText = Elements.Text(title);
-        Element? descriptionText = description is null ? null : Elements.Text(description);
+        // The title and the description are centered line by line where they wrap (question 7; libadwaita's adw-status-page.ui
+        // lines 39 to 42 and 54 to 57). The alignment is set on the two texts alone, so that the actions and the picture the app
+        // gives keep their own.
+        Element titleText = Elements.Text(title).TextAlignment(TextAlignment.Center);
+        Element? descriptionText = description is null ? null : Elements.Text(description).TextAlignment(TextAlignment.Center);
         Element? actionRow = actions.IsEmpty ? null : Elements.Row(actions).AlignItems(AlignItems.Center);
         var children = new List<Element>(4);
         if (picture is { } p)

@@ -115,6 +115,72 @@ public sealed class FluentStatusPageTests
     }
 
     /// <summary>
+    /// The title and the description of the empty state and of the result screen are centered line by line where they wrap
+    /// (question 7): every line has as much room on its left as on its right in the text's box. A text among the actions keeps
+    /// the start alignment.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app, light, of a column 600 wide of an empty state with an icon and a result screen, each 320 high, whose titles and
+    ///   descriptions are long enough to wrap at 320 in lines of different widths; the empty state's action is a column 200 wide
+    ///   of a text that wraps.
+    ///
+    /// Steps:
+    /// - Settle; for each title and description, and for the action's text, read every line's left edge and its right edge (the
+    ///   carets at the line's first position and its last, trailing spaces left out) and the text's box.
+    ///
+    /// Expected:
+    /// - Each title and description has more than one line, and of different widths; on every line, the room on the left equals
+    ///   the room on the right, within 0.5.
+    /// - Every line of the action's text starts at 0.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task StatusPages_WrappedTitleAndDescription_CenterEveryLine()
+    {
+        const string Title = "Nothing matched the words you searched for in this folder";
+        const string Description = "Try a shorter search, check the spelling of the words, or look in another folder for the files you want.";
+        Element empty = default;
+        Element result = default;
+        Element action = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+            {
+                action = Elements.Text("An action whose text is long enough to wrap in its box");
+                empty = Fluent.EmptyState(
+                    new EmptyStateOptions(Title) { Description = Description, Icon = FluentIcons.Search24Regular },
+                    Column(action).Width(200)
+                );
+                result = Fluent.Result(new ResultOptions(Title) { Description = Description, Severity = InfoSeverity.Error });
+                return Column(Column(empty).Height(320), Column(result).Height(320)).Width(600);
+            },
+            Options(Light) with
+            {
+                Height = 700,
+            }
+        );
+        _ = app.PumpAndSettle();
+
+        foreach (Element page in (Element[])[empty, result])
+        {
+            NodeHandle column = Child(app, page.Node, 0);
+            foreach (int index in (int[])[1, 2])
+            {
+                NodeHandle text = Child(app, column, index);
+                float width = app.Tree.GetRect(text).Width;
+                List<(float Left, float Right)> lines = Lines(app, text);
+                Assert.True(lines.Count > 1, $"The text {index} has {lines.Count} line.");
+                Assert.True(lines.Select(l => MathF.Round(l.Right - l.Left)).Distinct().Count() > 1, "The lines are all of one width.");
+                Assert.All(lines, l => Assert.Equal(l.Left, width - l.Right, 0.5f));
+            }
+        }
+
+        List<(float Left, float Right)> actionLines = Lines(app, action.Node);
+        Assert.True(actionLines.Count > 1);
+        Assert.All(actionLines, l => Assert.Equal(0f, l.Left, 0.5f));
+    }
+
+    /// <summary>
     /// The empty state and the result screen are groups named by their title and described by their description, with the picture
     /// out of the accessibility tree, as libadwaita's AdwStatusPage (question 5); with no description, the group has none.
     /// </summary>
@@ -664,7 +730,8 @@ public sealed class FluentStatusPageTests
     }
 
     /// <summary>
-    /// The five parts in each variant match their goldens: an empty state with an icon and an action, a result screen of success,
+    /// The five parts in each variant match their goldens: an empty state with an icon and an action and a result screen of success,
+    /// each with a description that wraps in centered lines (question 7),
     /// two statistics, a timeline of two items with the time on the other side, a timeline of a dot, an error, and an icon, and a
     /// description list.
     /// </summary>
@@ -718,7 +785,7 @@ public sealed class FluentStatusPageTests
                         Fluent.EmptyState(
                             new EmptyStateOptions("No results")
                             {
-                                Description = "Try a shorter search, or look in another folder.",
+                                Description = "Try a shorter search, or look in another folder for the files you want.",
                                 Icon = FluentIcons.Search24Regular,
                             },
                             Fluent.Button(Elements.Text("Clear search"), static () => { })
@@ -727,7 +794,11 @@ public sealed class FluentStatusPageTests
                     .Height(280),
                 Column(
                         Fluent.Result(
-                            new ResultOptions("Saved") { Description = "All files are on the disk.", Severity = InfoSeverity.Success },
+                            new ResultOptions("Saved")
+                            {
+                                Description = "All files are on the disk. Open the folder to see them, or copy its path.",
+                                Severity = InfoSeverity.Success,
+                            },
                             Fluent.Button(Elements.Text("Open folder"), static () => { })
                         )
                     )
@@ -840,6 +911,34 @@ public sealed class FluentStatusPageTests
         return runs;
 
         static string Tag(uint tag) => new([(char)(tag >> 24), (char)((tag >> 16) & 0xFF), (char)((tag >> 8) & 0xFF), (char)(tag & 0xFF)]);
+    }
+
+    // The left and right edges of each line of a text leaf, from its content box: the carets at the line's first position and at
+    // its last, trailing white space left out.
+    private static List<(float Left, float Right)> Lines(HeadlessApp app, NodeHandle text)
+    {
+        TextLeaf leaf = app.Tree.Nodes.GetRef(text).Text!;
+        ReadOnlySpan<char> chars = leaf.Text;
+        var lines = new List<(float Top, float Left, float Right)>();
+        for (int offset = 0; offset <= chars.Length; offset++)
+        {
+            foreach (Affinity affinity in (Affinity[])[Affinity.Downstream, Affinity.Upstream])
+            {
+                Rect caret = TextCaret.CaretGeometry(leaf, offset, affinity).Rect;
+                bool trailing = offset > 0 && char.IsWhiteSpace(chars[offset - 1]);
+                int line = lines.FindIndex(l => l.Top == caret.Y);
+                if (line < 0)
+                {
+                    lines.Add((caret.Y, caret.X, caret.X));
+                    line = lines.Count - 1;
+                }
+
+                (float top, float left, float right) = lines[line];
+                lines[line] = (top, MathF.Min(left, caret.X), trailing ? right : MathF.Max(right, caret.X));
+            }
+        }
+
+        return [.. lines.OrderBy(l => l.Top).Select(l => (l.Left, l.Right))];
     }
 
     // The text under a node, depth first.
