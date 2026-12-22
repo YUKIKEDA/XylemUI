@@ -55,7 +55,9 @@ public static partial class Primitive
                 Editing = _editing,
                 KeyContext = PrimitiveKeyBindings.SearchFieldContext,
                 FieldMade = Made,
+                Leading = options.Leading,
                 Trailing = Button,
+                Dress = options.Dress,
             };
             return TextField(text, settings);
         }
@@ -95,7 +97,7 @@ public static partial class Primitive
         // no focus or no text (design §13.1, "検索の欄").
         private Element Button() =>
             FieldButton(
-                Elements.Text("✕"),
+                options.ClearContent?.Invoke() ?? Elements.Text("✕"),
                 Clear,
                 () => Roles.Button with { Name = _strings.Get().ClearButtonTooltip },
                 options.ClearButton,

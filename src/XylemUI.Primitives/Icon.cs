@@ -210,6 +210,43 @@ public static partial class Primitive
         ColorIcons(tree, marks, root.Node, color, look);
     }
 
+    /// <summary>
+    /// Gives the icons under a node that were made without a color of their own (<see cref="Icon"/>) a color for the hover and the
+    /// press of the nearest ancestor marked with a key (design §2.13, "親の状態に従う子の見た目"), or takes them away: Fluent's
+    /// selected tab draws its icon in colorCompoundBrandForeground1Hover while the tab is hovered (react-tabs'
+    /// useTabStyles.styles.ts lines 158 to 167), and the subtle button its icon in colorNeutralForeground2BrandHover
+    /// (react-button's useButtonStyles.styles.ts lines 205 to 206). The same colors again change nothing and allocate nothing.
+    /// </summary>
+    /// <param name="root">The node whose subtree is searched, itself included.</param>
+    /// <param name="group">The key of the ancestor whose state the icons follow.</param>
+    /// <param name="hovered">The icons' color while the ancestor is hovered; <see langword="null"/> takes it away.</param>
+    /// <param name="pressed">The icons' color while the ancestor is pressed; <see langword="null"/> takes it away.</param>
+    internal static void GroupColorIcons(Element root, StateGroup group, Color? hovered, Color? pressed)
+    {
+        if (root.Tree is not { } tree || !tree.Nodes.IsAlive(root.Node) || !IconsOf.TryGetValue(tree, out IconMarks? marks) || marks.Count == 0)
+        {
+            return;
+        }
+
+        PaintStyle? over = hovered is { } h ? new PaintStyle { Foreground = h } : null;
+        PaintStyle? down = pressed is { } p ? new PaintStyle { Foreground = p } : null;
+        GroupColorIcons(tree, marks, root.Node, group, over, down);
+    }
+
+    private static void GroupColorIcons(UiTree tree, IconMarks marks, NodeHandle node, StateGroup group, PaintStyle? hovered, PaintStyle? pressed)
+    {
+        if (marks.Contains(node, out bool ownColor) && !ownColor)
+        {
+            tree.SetGroupStyle(node, group, PseudoState.Hovered, hovered);
+            tree.SetGroupStyle(node, group, PseudoState.Pressed, pressed);
+        }
+
+        for (NodeHandle child = tree.Nodes.GetRef(node).FirstChild; !child.IsNone; child = tree.Nodes.GetRef(child).NextSibling)
+        {
+            GroupColorIcons(tree, marks, child, group, hovered, pressed);
+        }
+    }
+
     private static void ColorIcons(UiTree tree, IconMarks marks, NodeHandle node, Color? color, PaintStyle? disabled)
     {
         if (marks.Contains(node, out bool ownColor) && !ownColor)

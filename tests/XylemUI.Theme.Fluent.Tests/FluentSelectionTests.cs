@@ -94,7 +94,7 @@ public sealed class FluentSelectionTests
     ///   the border red.
     ///
     /// Steps:
-    /// - Pump; read each box's background, border, and hovered and pressed looks.
+    /// - Pump; read each box's background, border, and the looks for the check box's hover and press.
     ///
     /// Expected:
     /// - The first box red, its hovered and pressed looks without a background and with the theme's hovered and pressed borders;
@@ -124,12 +124,12 @@ public sealed class FluentSelectionTests
         NodeVisual second = VisualOf(app, MarkBox(app, off));
 
         Assert.Equal((Paint?)Red, first.Background);
-        Assert.Null(first.States!.Hovered!.Value.Background);
-        Assert.Null(first.States.Pressed!.Value.Background);
-        Assert.Equal((Paint?)c.ColorCompoundBrandBackgroundHover, first.States.Hovered.Value.BorderPaint);
-        Assert.Equal((Paint?)c.ColorCompoundBrandBackgroundPressed, first.States.Pressed.Value.BorderPaint);
+        Assert.Null(first.States!.Group!.Hovered!.Value.Background);
+        Assert.Null(first.States.Group.Pressed!.Value.Background);
+        Assert.Equal((Paint?)c.ColorCompoundBrandBackgroundHover, first.States.Group.Hovered.Value.BorderPaint);
+        Assert.Equal((Paint?)c.ColorCompoundBrandBackgroundPressed, first.States.Group.Pressed.Value.BorderPaint);
         Assert.Equal((Paint?)Red, second.BorderPaint);
-        Assert.Null(second.States!.Hovered!.Value.BorderPaint);
+        Assert.Null(second.States!.Group!.Hovered!.Value.BorderPaint);
     }
 
     /// <summary>
@@ -464,7 +464,7 @@ public sealed class FluentSelectionTests
     /// - A wrapped app, light, of a mixed check box and a slider at 50.
     ///
     /// Steps:
-    /// - Pump; read the box's and the thumb's hovered and pressed looks.
+    /// - Pump; read the box's and the thumb's looks for the part's hover and press.
     ///
     /// Expected:
     /// - The box's borders colorCompoundBrandStrokeHover and colorCompoundBrandStrokePressed; the thumb's backgrounds
@@ -486,8 +486,8 @@ public sealed class FluentSelectionTests
             Options(Light)
         );
         _ = app.PumpAndSettle();
-        PseudoStyles box = VisualOf(app, MarkBox(app, mixed)).States!;
-        PseudoStyles thumb = VisualOf(app, app.Tree.Nodes.GetRef(First(app, slider.Node)).NextSibling).States!;
+        GroupStyles box = VisualOf(app, MarkBox(app, mixed)).States!.Group!;
+        GroupStyles thumb = VisualOf(app, app.Tree.Nodes.GetRef(First(app, slider.Node)).NextSibling).States!.Group!;
 
         Assert.Equal(
             ((Paint?)c.ColorCompoundBrandStrokeHover, (Paint?)c.ColorCompoundBrandStrokePressed),

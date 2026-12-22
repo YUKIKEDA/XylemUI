@@ -29,12 +29,17 @@ internal enum PartStates : byte
     /// The node or an ancestor is disabled.
     /// </summary>
     Disabled = 1 << 2,
+
+    /// <summary>
+    /// The node is selected, as a candidate list's selected row is.
+    /// </summary>
+    Selected = 1 << 3,
 }
 
 public static partial class Primitive
 {
     /// <summary>
-    /// Reads a node's hovered, pressed, and disabled states. A draw function that calls it is drawn again when a state changes only
+    /// Reads a node's hovered, pressed, disabled, and selected states. A draw function that calls it is drawn again when a state changes only
     /// if the node has a look for that state (<see cref="UiTree.SetPseudoState"/>), so the caller gives the node one.
     /// </summary>
     /// <param name="element">The node; one no longer alive has none of the states.</param>
@@ -64,6 +69,11 @@ public static partial class Primitive
             states |= PartStates.Disabled;
         }
 
+        if ((pseudo & PseudoState.Selected) != 0)
+        {
+            states |= PartStates.Selected;
+        }
+
         return states;
     }
 
@@ -75,4 +85,71 @@ public static partial class Primitive
     /// <returns>Whether it holds the focus.</returns>
     internal static bool HoldsFocus(Element element) =>
         element.Tree is { } tree && tree.Nodes.IsAlive(element.Node) && tree.Focus.Focused == element.Node;
+
+    /// <summary>
+    /// Reads whether the node that holds the focus of a node's tree shows its ring: it holds the focus, and the last input was the
+    /// keyboard. A candidate list's row reads it for its field, which keeps the focus while the list shows (design §13.1, "文字の入力の
+    /// 組", "テーマ").
+    /// </summary>
+    /// <param name="element">A node of the tree; one no longer alive reads no focus.</param>
+    /// <returns>Whether the focused node shows its ring.</returns>
+    internal static bool FocusShowsRing(Element element) =>
+        element.Tree is { } tree
+        && tree.Nodes.IsAlive(element.Node)
+        && !tree.Focus.Focused.IsNone
+        && tree.Nodes.IsAlive(tree.Focus.Focused)
+        && (tree.Nodes.GetRef(tree.Focus.Focused).Pseudo & PseudoState.FocusVisible) != 0;
+
+    /// <summary>
+    /// Reads whether a node or a node below it holds the focus of its tree, as <see cref="HoldsFocus(Element)"/> does for the node
+    /// alone: a theme's look around a part whose focus moves between its nodes (a segmented field's segments) reads it.
+    /// </summary>
+    /// <param name="element">The node; one no longer alive holds no focus.</param>
+    /// <returns>Whether it or a node below it holds the focus.</returns>
+    internal static bool HoldsFocusWithin(Element element)
+    {
+        if (element.Tree is not { } tree || !tree.Nodes.IsAlive(element.Node))
+        {
+            return false;
+        }
+
+        for (NodeHandle at = tree.Focus.Focused; !at.IsNone && tree.Nodes.IsAlive(at); at = tree.Nodes.GetRef(at).Parent)
+        {
+            if (at == element.Node)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Reads the OS's colors of a text selection a node's tree draws with (Windows' <c>COLOR_HIGHLIGHT</c> and
+    /// <c>COLOR_HIGHLIGHTTEXT</c>): a theme's look of a part that shows itself as selected text (a segmented field's focused segment)
+    /// reads them.
+    /// </summary>
+    /// <param name="element">The node.</param>
+    /// <returns>The selection's background and its text's color; the default colors for a node of no tree.</returns>
+    internal static (Color Background, Color Foreground) SelectionColorsOf(Element element) =>
+        element.Tree is { } tree ? (tree.TextEditing.SelectionBackground, tree.TextEditing.SelectionForeground) : default;
+
+    /// <summary>
+    /// Sets or takes away a node's looks for the hover and the press of the nearest ancestor marked with a key (design §2.13,
+    /// "親の状態に従う子の見た目"): a theme whose look of a child follows the whole part's state in one theme and not in another (the
+    /// high-contrast close button of Fluent's document tab) takes it away, which the public <see cref="ElementExtensions.GroupHovered"/>
+    /// and <see cref="ElementExtensions.GroupPressed"/> cannot. A node no longer alive is left as it is.
+    /// </summary>
+    /// <param name="element">The node.</param>
+    /// <param name="group">The key of the ancestor whose state the looks follow.</param>
+    /// <param name="hovered">The look while the ancestor is hovered; <see langword="null"/> takes it away.</param>
+    /// <param name="pressed">The look while the ancestor is pressed; <see langword="null"/> takes it away.</param>
+    internal static void GroupHoveredAndPressed(Element element, StateGroup group, PaintStyle? hovered, PaintStyle? pressed)
+    {
+        if (element.Tree is { } tree && tree.Nodes.IsAlive(element.Node))
+        {
+            tree.SetGroupStyle(element.Node, group, PseudoState.Hovered, hovered);
+            tree.SetGroupStyle(element.Node, group, PseudoState.Pressed, pressed);
+        }
+    }
 }

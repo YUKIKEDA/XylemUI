@@ -173,6 +173,7 @@ public static partial class Primitive
                 KeyContext = options.DropDownButton ? PrimitiveKeyBindings.EditableComboBoxContext : null,
                 FieldMade = Made,
                 Trailing = options.DropDownButton ? Button : (Func<Element>?)null,
+                Dress = options.Dress,
             };
             Element field = TextField(text, settings)
                 .CandidateList(
@@ -226,7 +227,12 @@ public static partial class Primitive
 
         // The open button: no tab stop, the focus kept where it is, named by the strings (design §13.1, "打てる ComboBox").
         private Element Button() =>
-            FieldButton(Elements.Text("⌄"), Toggle, () => Roles.Button with { Name = _strings.Get().OpenButtonLabel }, options.DropDownButtonLook);
+            FieldButton(
+                options.DropDownContent?.Invoke() ?? Elements.Text("⌄"),
+                Toggle,
+                () => Roles.Button with { Name = _strings.Get().OpenButtonLabel },
+                options.DropDownButtonLook
+            );
 
         private void ToggleKey(in ActionEvent<SelectActions.Toggle> e) => Toggle();
 

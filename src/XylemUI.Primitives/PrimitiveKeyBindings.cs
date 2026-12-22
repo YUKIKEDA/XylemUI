@@ -151,6 +151,13 @@ public static class PrimitiveKeyBindings
     public const string ListBoxContext = "ListBox";
 
     /// <summary>
+    /// The context of a grid view's node, which holds its tiles (design §13.1, "GridView", G7); a grid that scrolls across also has
+    /// <see cref="HorizontalContext"/>. The arrows along a line move to the item before and after, and the arrows across the lines to
+    /// the item in the line before and after.
+    /// </summary>
+    public const string GridViewContext = "GridView";
+
+    /// <summary>
     /// The name a list whose rows run across adds to its context, so that the left and the right arrows move in it.
     /// </summary>
     public const string HorizontalContext = "horizontal";
@@ -233,6 +240,18 @@ public static class PrimitiveKeyBindings
     public const string SearchFieldContext = "SearchField";
 
     /// <summary>
+    /// The context of an editable label's button while the label is not being edited, whose key starts editing it (design §13.1,
+    /// "文字の入力の組", "その場で編集できるラベル").
+    /// </summary>
+    public const string EditableLabelContext = "EditableLabel";
+
+    /// <summary>
+    /// The name an editable label adds to its field's <see cref="TextFieldContext"/> while it is being edited, whose key ends the
+    /// editing without writing the text (design §13.1, "文字の入力の組", "その場で編集できるラベル").
+    /// </summary>
+    public const string EditableLabelFieldContext = "EditableLabelField";
+
+    /// <summary>
     /// The name an auto-complete field with its open button adds to its field's <see cref="TextFieldContext"/>, whose keys open and
     /// close its list (design §13.1, "文字の入力の組", "打てる ComboBox").
     /// </summary>
@@ -300,6 +319,8 @@ public static class PrimitiveKeyBindings
         // Before the field's rows, so that Esc closes a candidate list that shows candidates (its row comes later) and empties the
         // text otherwise (design §13.1, "検索の欄", "Esc").
         _ = keymap.Bind("escape", new SearchFieldActions.Clear(), SearchFieldContext);
+        _ = keymap.Bind("escape", new EditableLabelActions.Cancel(), EditableLabelFieldContext);
+        _ = keymap.Bind("f2", new EditableLabelActions.Edit(), EditableLabelContext);
         AddTextField(keymap);
         AddNumberBox(keymap);
         _ = keymap.Bind("alt-f8", new PasswordFieldActions.ToggleReveal(), PasswordFieldContext);
@@ -354,6 +375,7 @@ public static class PrimitiveKeyBindings
         AddRollingPicker(keymap);
         AddDateTimeField(keymap);
         AddListBox(keymap);
+        AddGridView(keymap);
         AddTable(keymap);
         AddTabs(keymap);
         AddSplitter(keymap);
@@ -620,21 +642,9 @@ public static class PrimitiveKeyBindings
             _ = keymap.Bind(prefix + "down", new ListActions.SelectNext { Extend = extend, Keep = keep }, Vertical);
             _ = keymap.Bind(prefix + "left", new ListActions.SelectPrevious { Extend = extend, Keep = keep }, Horizontal);
             _ = keymap.Bind(prefix + "right", new ListActions.SelectNext { Extend = extend, Keep = keep }, Horizontal);
-            _ = keymap.Bind(prefix + "home", new ListActions.SelectFirst { Extend = extend, Keep = keep }, ListBoxContext);
-            _ = keymap.Bind(prefix + "end", new ListActions.SelectLast { Extend = extend, Keep = keep }, ListBoxContext);
         }
 
-        // The pages alone and with Shift: Control and a page is the tabs' (design §13.1, the table of the keys).
-        _ = keymap.Bind("pageup", new ListActions.SelectPageUp(), ListBoxContext);
-        _ = keymap.Bind("pagedown", new ListActions.SelectPageDown(), ListBoxContext);
-        _ = keymap.Bind("shift-pageup", new ListActions.SelectPageUp { Extend = true }, ListBoxContext);
-        _ = keymap.Bind("shift-pagedown", new ListActions.SelectPageDown { Extend = true }, ListBoxContext);
-
-        _ = keymap.Bind("space", new ListActions.SelectFocused(), ListBoxContext);
-        _ = keymap.Bind("ctrl-space", new ListActions.SelectFocused { Keep = true }, ListBoxContext);
-        _ = keymap.Bind("shift-space", new ListActions.SelectFocused { Extend = true }, ListBoxContext);
-        _ = keymap.Bind("ctrl-a", new ListActions.SelectAll(), ListBoxContext);
-        _ = keymap.Bind("enter", new ListActions.Invoke(), ListBoxContext);
+        AddListKeys(keymap, ListBoxContext);
 
         // The requests to move rows (design §13.1, "Reordering"), along the list.
         _ = keymap.Bind("alt-up", new ListActions.MovePrevious(), Vertical);
@@ -654,6 +664,78 @@ public static class PrimitiveKeyBindings
         const string Columns = ListBoxContext + " && " + ColumnViewContext;
         _ = keymap.Bind("left", new ColumnViewActions.Parent(), Columns);
         _ = keymap.Bind("right", new ColumnViewActions.Child(), Columns);
+    }
+
+    // The keys a list box and a grid view share (design §13.1, the table of the keys, and "GridView", G6 and G7), in one place so that
+    // the grid has every key the list has: Home and End alone, with Control, Shift, and both; the pages alone and with Shift
+    // (Control and a page is the tabs'); Space, Control+A, and Enter.
+    private static void AddListKeys(Keymap keymap, string context)
+    {
+        foreach (
+            (string prefix, bool extend, bool keep) in new[]
+            {
+                (string.Empty, false, false),
+                ("ctrl-", false, true),
+                ("shift-", true, false),
+                ("ctrl-shift-", true, true),
+            }
+        )
+        {
+            _ = keymap.Bind(prefix + "home", new ListActions.SelectFirst { Extend = extend, Keep = keep }, context);
+            _ = keymap.Bind(prefix + "end", new ListActions.SelectLast { Extend = extend, Keep = keep }, context);
+        }
+
+        _ = keymap.Bind("pageup", new ListActions.SelectPageUp(), context);
+        _ = keymap.Bind("pagedown", new ListActions.SelectPageDown(), context);
+        _ = keymap.Bind("shift-pageup", new ListActions.SelectPageUp { Extend = true }, context);
+        _ = keymap.Bind("shift-pagedown", new ListActions.SelectPageDown { Extend = true }, context);
+
+        _ = keymap.Bind("space", new ListActions.SelectFocused(), context);
+        _ = keymap.Bind("ctrl-space", new ListActions.SelectFocused { Keep = true }, context);
+        _ = keymap.Bind("shift-space", new ListActions.SelectFocused { Extend = true }, context);
+        _ = keymap.Bind("ctrl-a", new ListActions.SelectAll(), context);
+        _ = keymap.Bind("enter", new ListActions.Invoke(), context);
+    }
+
+    // The tiles of a grid view (design §13.1, "GridView", G2, G3, G5 to G7, and PR #1505's proposal 11): the arrows along a line
+    // move to the item before and after, the arrows across the lines to the item in the line before and after, each alone, with
+    // Control, Shift, and both; the ends, the pages, Space, Control+A, and Enter as a list box's (AddListKeys); Alt and the arrows ask
+    // to move rows.
+    // In one context an arrow has one meaning, so the grid has a context of its own and not the list box's.
+    private static void AddGridView(Keymap keymap)
+    {
+        const string Vertical = GridViewContext + " && !" + HorizontalContext;
+        const string Horizontal = GridViewContext + " && " + HorizontalContext;
+        foreach (
+            (string prefix, bool extend, bool keep) in new[]
+            {
+                (string.Empty, false, false),
+                ("ctrl-", false, true),
+                ("shift-", true, false),
+                ("ctrl-shift-", true, true),
+            }
+        )
+        {
+            _ = keymap.Bind(prefix + "left", new ListActions.SelectPrevious { Extend = extend, Keep = keep }, Vertical);
+            _ = keymap.Bind(prefix + "right", new ListActions.SelectNext { Extend = extend, Keep = keep }, Vertical);
+            _ = keymap.Bind(prefix + "up", new ListActions.SelectAbove { Extend = extend, Keep = keep }, Vertical);
+            _ = keymap.Bind(prefix + "down", new ListActions.SelectBelow { Extend = extend, Keep = keep }, Vertical);
+            _ = keymap.Bind(prefix + "up", new ListActions.SelectPrevious { Extend = extend, Keep = keep }, Horizontal);
+            _ = keymap.Bind(prefix + "down", new ListActions.SelectNext { Extend = extend, Keep = keep }, Horizontal);
+            _ = keymap.Bind(prefix + "left", new ListActions.SelectAbove { Extend = extend, Keep = keep }, Horizontal);
+            _ = keymap.Bind(prefix + "right", new ListActions.SelectBelow { Extend = extend, Keep = keep }, Horizontal);
+        }
+
+        AddListKeys(keymap, GridViewContext);
+
+        _ = keymap.Bind("alt-left", new ListActions.MovePrevious(), Vertical);
+        _ = keymap.Bind("alt-right", new ListActions.MoveNext(), Vertical);
+        _ = keymap.Bind("alt-up", new ListActions.MoveAbove(), Vertical);
+        _ = keymap.Bind("alt-down", new ListActions.MoveBelow(), Vertical);
+        _ = keymap.Bind("alt-up", new ListActions.MovePrevious(), Horizontal);
+        _ = keymap.Bind("alt-down", new ListActions.MoveNext(), Horizontal);
+        _ = keymap.Bind("alt-left", new ListActions.MoveAbove(), Horizontal);
+        _ = keymap.Bind("alt-right", new ListActions.MoveBelow(), Horizontal);
     }
 
     // A table's header (design §13.1, "Table", "Keys"; round 2's question 6, and the answers to questions 10 and 12 of row B4's

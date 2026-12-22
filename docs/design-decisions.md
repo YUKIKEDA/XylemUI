@@ -1283,6 +1283,18 @@ Rejected:
   - A: テーマはタブ全体の文字の色だけを書き、アイコンは文字と同じ色にする（選ばれたタブのアイコンがブランドの色にならず、上流と違う）
   - C: テーマは間も色の区別も書かず、アプリに任せる（どのアプリも同じ見た目を自分で作ることになる）
 
+## 行 B3 のテーマ: ハイコントラストの選ばれたタブのアイコン（Issue #1540）
+
+Decision（2026-12-21 にオーナーが、問いに対して推奨の A を選んだ。Issue #1540 のコメント https://github.com/YUKIKEDA/XylemUI/issues/1540#issuecomment-7911477952 ）:
+  ハイコントラストで、transparent と subtle の見た目の選ばれたタブのアイコンは、タブのホバーと押下の間だけ `HighlightText`（`colorNeutralForeground1Hover`・`…Pressed`）にする。休みの時は `colorCompoundBrandForeground1`（`Highlight`）のままにする。
+
+Reason:
+  上流（microsoft/fluentui `f9720c35`）のトークンの組のままでは、ホバーと押下の背景もアイコンも `Highlight` になり、アイコンが消える（`highContrastColor.ts` 52〜53・111〜112・122〜123 行目、`useTabStyles.styles.ts` 93〜98・120〜125・158〜167 行目）。上流はこの 2 つの見た目に forced-colors の上書きを持たない。上流が Highlight で塗るタブ（filled-circular）の forced-colors のホバーは、文字とアイコンを `HighlightText` にする（`useTabStyles.styles.ts` 255〜268 行目）。WinUI の TabView のハイコントラストも、ホバーと押下は Highlight の上に HighlightText である（`DocumentTabLooks` に写したもの）。上流から外れるのは前景が見えなくなる 2 つの状態だけで、休みの時は上流のトークンのままである。
+
+Rejected:
+  - B: ブラウザーの強制色を写し、ハイコントラストの transparent と subtle のタブのホバーと押下で背景を Highlight にせず、灰色の指示線（`useTabStyles.styles.ts` 359〜366 行目）だけで示す（選ばれていないタブのホバーも変わり、見た目をトークンで決める §13.2 の方針から外れる。Chromium の強制色の振る舞いは確かめていない）
+  - C: ハイコントラストでは、選ばれたタブのアイコンにブランドの色を付けず、いつも文字の色にする（休みの時も上流のトークンの値から外れる）
+
 ## 行 B3 のテーマの Stepper と区切り（実装の 7a）
 
 Decision（2026-12-13 にオーナーが 4 問とも推奨のとおりに決定。Issue #1089 のコメント https://github.com/YUKIKEDA/XylemUI/issues/1089#issuecomment-7668579456 と https://github.com/YUKIKEDA/XylemUI/issues/1089#issuecomment-7668631744 ）:
@@ -2022,6 +2034,19 @@ Reason:
 Rejected:
   - 週の行に名前（週の番号や「n 週目」）を付けて Row のまま出す（比べ先に例が無く、週を移るたびに日の前に行の名前が読まれる。同じ決定の案 (b)）
 
+Decision（行 B12 のテーマの PR の問い 1〜4、2026-12-21、オーナーがすべて推奨のとおりに決定。Issue #1002 のコメント https://github.com/YUKIKEDA/XylemUI/issues/1002#issuecomment-7909368822 ）:
+  テーマを 2 つの PR に分け、1 つ目は CalendarDatePicker と区切られた欄と `SelectedItem` を除いた `PickerStyle`、2 つ目は DatePicker と TimePicker と `SelectedItem` にする。範囲の 2 つの欄は、欄ごとに Fluent の Input の箱を描き、間を 8 にする。CalendarDatePicker のポップアップは Fluent v9 の popupSurface で、中の Calendar は根の枠と背景を持たない。区切られた欄のフォーカスのある区切りは OS の文字の選択の色、空の区切りは placeholder の `colorNeutralForeground4` にする（設計書 §13.1「テーマの PR で決めた細部」）。
+
+Reason:
+  `SelectedItem` は回る列でしか使わないので、1 つ目の PR に入れると何もしない値になる。Flutter 3.47.8 の範囲の入力は、2 つの欄をそれぞれの枠で 8 離して並べる。Fluent v9 の Calendar の根は枠も背景も持たず、DatePicker の popupSurface が面になる。区切られた欄は Fluent v9 にも WinUI にも無いので、Fluent の `TextField` の選んだ文字と同じ色にそろえる。
+
+Rejected:
+  - 1 つの PR に DatePicker と TimePicker のテーマも入れる（設計書の元の文のとおりだが、PR が大きくなる。同じ問いの B）
+  - 範囲の 2 つの欄と字形を、1 つの Input の箱に入れる（欄の間が区切りの字だけになり、読んだ上流にこの形のものが無い。問い 2 の B）
+  - Fluent の Calendar の根を WinUI の形のまま枠と背景ごと使い、ポップアップは影だけを足す（WinUI の CalendarDatePicker の Flyout の形。色を Fluent v9 から取る決まりと合わず、枠が二重の見え方になる。問い 3 の B）
+  - フォーカスのある区切りをブランドの色（`colorBrandBackground` と `colorNeutralForegroundOnBrand`）にする（Fluent の `TextField` の選択の色と違って見える。問い 4 の B）
+  - 区切りに背景を付けず、フォーカスの輪だけにする（キーで動かしている区切りが、ポインタで入った時に見えない。問い 4 の C）
+
 ---
 
 ## ダイアログとフライアウト（行 B7）
@@ -2412,6 +2437,52 @@ Reason:
 Rejected:
   - 部品ごとの options に、ツールチップの中身の口を足す（口が 4 つ増え、アプリが Primitives の `Tooltip` で作るツールチップには効かない。(b)）
   - この PR では扱わず、行に分ける（症状の元の戻るボタンが直らず、半分の修正になる。(c)）
+
+Decision（残りの 5 つのテーマだけの部品。設計の PR #1525 の問い 1〜19。2026-12-21 にオーナーがすべて推奨の (a) に決定、https://github.com/YUKIKEDA/XylemUI/pull/1525#issuecomment-7909574367 ）:
+  空の状態・結果の画面・数値の強調・時系列・キーと値の一覧は、Fluent v9 の token だけで組み、並びの形は一番近い上流から取る。空の状態と結果の画面は 1 つの並びを分け合い、入口を `Fluent.EmptyState` と `Fluent.Result` の 2 つにする。根は役 Group で、題で名前、説明で説明を付け、出た時に読ませる口は持たない。数値の強調は文字と `decimal` の 2 つの形で、前・値・後を 1 つの文字の葉にまとめ、値に `tnum` を付ける。時系列とキーと値の一覧は、今の役の List と ListItem にする。5 つを 1 つの Theme.Fluent の PR に入れる。設計は §13.1 の行 B6「残りの 5 つのテーマだけの部品」
+
+Reason:
+  Fluent v9（`f9720c35`）、Avalonia 12.1.4、Flutter 3.47.8 には 5 つのどれも無く、WinUI は TableView の空の状態の見本、libadwaita は `AdwStatusPage` と property row、Ant Design 6.7.4 は 5 つすべてを持つ。値は Fluent の部品と並べて浮かない token で揃え、並びの形だけを上流から写した。AccessKit の Windows の adapter は `DescriptionList`・`Term`・`Definition` を UIA の List・ListItem・Group にするので（`adapters/windows/src/node.rs` 128・129・201 行目）、今の役で作る木と UIA の制御の種類が同じになる
+
+Rejected:
+  - Ant Design の値をそのまま写す（Ant の token は Fluent の token と別の体系で、色や型の段が Fluent の部品と食い違う。問い 1 の (b)）、Fluent 2 のウェブの指針のページから取る（コードが無く、値を確かめられない。問い 1 の (c)）
+  - 空の状態と結果の画面を 1 つの `Fluent.StatusPage` にする（結果の画面の重さが空の状態にも付く。問い 2 の (b)）、別々に作る（同じ並びが 2 つに分かれる。問い 2 の (c)）
+  - Core の `SemanticsRole` に `DescriptionList`・`Term`・`Definition` を足す（Windows で今の役と違うのは LocalizedControlType だけで、§4.4.1 の「今の木で正しく出せない」時に当たらない。問い 3 の (a)）、表にする（NVDA が行と列の番号を読み、2 列だけの組には冗長。問い 3 の (c)）、役を付けない（組の境目が伝わらない。問い 3 の (d)）
+  - `Result` を `ResultPage`、`DescriptionList` を `PropertyList` にする（§13.1 の一覧の元の名前から離れる。問い 4 の (b)）
+  - 空の状態と結果の画面に役を付けない（ボタンにフォーカスが入った時に、何の画面かが読まれない。問い 5 の (b)）、役 Status のライブリージョンにする（どの上流も読ませず、画面を出すたびに読み上げが割り込む。問い 5 の (c)）
+  - 出た時に題を読ませる `Announce` を持つ（行 AX5 の口より先に、部品が Core の口を決めることになる。問い 6 の (b)）
+  - 小さい形を足す（Fluent に元の値が無い。問い 7 の (b)）、libadwaita の値を写す（Fluent の型の段に無い大きさになる。問い 7 の (c)）
+  - 既定の文言を持ち、行 LC4 に足す（空の理由を伝えない文言が既定になる。問い 8 の (b)）
+  - 結果の画面に 403・404・500 の絵を持つ（Fluent v9 に元の絵が無い。問い 9 の (b)）、重さで役を Status と Alert に変える（場所を取る画面が出るたびに読まれ、問い 6 と食い違う。問い 9 の (c)）
+  - 数値の強調で文字のシグナルだけを受ける（ロケールの書式をアプリが毎回組む。問い 10 の (b)）、秒読みを足す（時計を持つ部品になる。問い 10 の (c)）
+  - 数値の強調の根を役 Group にする（NVDA がラベルを 2 回読む。問い 11 の (b)）、前と後を別の要素にする（読み上げが 3 つに分かれる。問い 11 の (c)）
+  - 値の大きさの選びを持つ（どの上流にも段が無い。問い 12 の (b)）、`tnum` を付けない（値が変わるたびに幅が揺れる。問い 12 の (c)）
+  - 増減の矢印と色を部品が持つ（どの上流にも無く、矢印の読み上げを決めることになる。問い 13 の (b)）
+  - 時系列を役 Feed か Log にする（どの上流も使わない。問い 14 の (b)）、役を付けない（項目の数と境目が伝わらない。問い 14 の (c)）
+  - 時系列が一覧のシグナルを直接受ける（固定の数の項目を書きにくく、`For` と二重の口になる。問い 15 の (b)）、時刻を `DateTimeOffset` で受けて部品が書く（相対の時刻の書式が Core に無い。問い 15 の (c)）
+  - 左右に互い違いの形と横の形を足す（読み順と見た目の並びが離れる。問い 16 の (b)）
+  - キーと値の一覧に 1 行に N 組の `column` を足す（一覧の読み順と見た目の並びが合わない場面が出る。問い 17 の (b)）、縦の形だけにする（広い窓で縦に長くなる。問い 17 の (c)）
+  - 値を文字だけにする（値の位置にリンクやボタンを置けない。問い 18 の (b)）、部品が値ごとに写すボタンを持つ（どの上流にも無い。問い 18 の (c)）
+  - 部品ごとに 5 つの PR に分ける（空の状態と結果の画面は並びを分け合うので、同じ並びを 2 度レビューする。問い 19 の (b)）
+
+Decision（実装で見つかった細部 D1〜D8 と文字の揃え方。2026-12-21 にオーナーがすべて推奨のとおりに決定、https://github.com/YUKIKEDA/XylemUI/pull/1525#issuecomment-7909778387 。D7 は https://github.com/YUKIKEDA/XylemUI/pull/1525#issuecomment-7909811619 で決め直した）:
+  題と説明の中央揃えは、Core の文字の葉に行の揃え方（Start・Center・End、Issue #1527）を足して作る。D1〜D8 の値は §13.1 の行 B6「実装で見つかった細部」のとおり。DescriptionList の横の形のキーの列は、行 P02f2 の subgrid（Issue #1528）で一番長いキーの幅に揃える
+
+Reason:
+  今の Core の文字の葉には行の揃え方が無く、問い 7 の「中央揃えで折り返す」を作れない（Flutter の `TextAlign`、Avalonia の `TextBlock.TextAlignment` は持つ）。§3.3「subgrid」は、兄弟のグリッドの列をそろえる用途に subgrid を採ると決めている
+
+Rejected:
+  - 文字の箱を中央に置くだけにする（折り返した 2 行目から左に寄る）、問い 7 を始まり揃えに変える（決めた見た目が欠ける）
+  - D7 で、部品の中でキーの幅を測り、各キーの最小の幅に書いて同じフレームで layout をやり直す（subgrid と二重の仕組みになり、組の数やキーが変わるたびに layout が 2 回走る）、固定の幅にする（どの上流にも既定の値が無い）
+
+Decision（DescriptionList の API の段取り。2026-12-21 にオーナーが推奨の (a) に決定、https://github.com/YUKIKEDA/XylemUI/pull/1525#issuecomment-7910082941 ）:
+  実装の 7 つ目は上に置く形だけを入れるので、`Fluent.DescriptionList(params ReadOnlySpan<Element> items)` とし、`DescriptionListOptions` を持たない。横の形の PR（Issue #1528 の後）が `DescriptionListOptions { Layout }` を足し、既定を横の形にする
+
+Reason:
+  まだ作れない横の形の値を先に出さない（`scope`）。リリースの前なので、上に置く形を使う側の書き換えは小さい
+
+Rejected:
+  - 今 `Layout` を足し、値を上に置く形だけにして既定もそれにする（後の PR で既定が変わり、値の 1 つしか無い enum を出す。(b)）
 ---
 
 ## タッチとペン
@@ -2512,6 +2583,22 @@ Rejected:
   - `Open` を、出ていく動きの終わりまで残す。閉じたメニューの項目が、しばらく開いたままに見える。P02d4 の Q3
   - 窓全体のアクセスキーをモーダルで絞らない（Avalonia）。ダイアログの外のボタンがキーで押される。P02d3 の Q9
   - アクセスキーの下線を Alt を押している間だけ見せ、開いたメニューでも Alt+文字を求める（Flutter、`material/menu_anchor.dart` 3134〜3139・3171〜3173 行目）。Windows の標準のメニューは、Alt を離しても合図を残し、開いたメニューでは文字だけで選ぶ。P02d2 の Q12・Q13
+
+---
+
+## ポップアップが置かれた辺を読む口（行 B6）
+
+Decision（Issue #1522、2026-12-21 にオーナーが 4 問とも推奨のとおりに決定。名前と細部は、設計の PR #1523 の提案 1〜6 を同じ日にオーナーが決定。https://github.com/YUKIKEDA/XylemUI/pull/1523#issuecomment-7910427009 ）:
+  ポップアップの中身は、中身を作っている間に `PopupPlacedSide.Read()` でハンドルを取り、`Draw` の関数で `Side`（`PopupSide`）と `AnchorAt` を読む。値は置き場所を求める時に書き、同じフレームの表示リストに入る。角と角の置き方と、どちらの軸でも外にない置き方は `None` にする。
+
+Reason:
+  反転したフレームで、三角が同じフレームに正しい辺へ出る。フレームでは浮動小数 1 つと enum 1 つを書くだけで、確保も作り直しも layout も増えない。Fluent v9 の矢印も layout に関わらず、置いた側の属性と辺に沿った位置で置く（`1f59fc2` の `react-positioning/library/src/createArrowStyles.ts` 73〜74・103〜119 行目、`utils/writeArrowUpdates.ts` 12〜17 行目）。ずらしの後もアンカーを指すには、辺だけでなく辺に沿った位置が要る。
+
+Rejected:
+  - 読むだけのシグナルに書き、中身が作り直しと layout で三角を動かす（反転した最初のフレームは前の辺で描かれ、作り直しと layout が 1 回増える。問い 1）
+  - 読み口を足さず、`PopupOptions` に置いた後に呼ばれるコールバックを足す（Fluent v9 の `onPositioningEnd`、`createPositionManager.ts` 151〜162 行目。部品がコールバックから描く値を自分で持ち直す。問い 4）
+  - 辺だけを返し、三角をいつも辺の真ん中に描く（XylemUI の置き場所はずらすので、三角がアンカーを指さなくなる。WinUI はずらさず 12 の置き方から選ぶ。microsoft-ui-xaml `3f2cbed9` の `controls/dev/TeachingTip/TeachingTip.idl` 24〜40 行目。問い 2）
+  - 両方の軸で外にある置き方では、縦の軸の辺にする（角で触れるだけのポップアップの三角は、アンカーを指さない。問い 3）
 
 ---
 
@@ -3044,7 +3131,7 @@ Rejected:
   - 子の名前付きの線を `GridLine.Named(name)` だけにする（n 番目の線と名前までの span を表せず、それを使う Taffy の XML テストを外すことになる。Issue #653）
 
 Decision（行 P02f2、PR #1532 の問い 1〜11。2026-12-21 にオーナーがすべて推奨のとおりに決定、https://github.com/YUKIKEDA/XylemUI/pull/1532#issuecomment-7910181887 ）:
-  subgrid は `Track.Subgrid(lineNames)` をトラックの並びのただ 1 つの値にして書き、列と行のどちらにも置ける。線の名前・gap・数と置き場所・余白と仮の子・baseline・subgrid にならない時は CSS Grid 2 §9 のとおりにする。ただし、Chrome 159 が仕様と違う 3 点（span が自動の subgrid は span 1、空の辺のトラックに仮の子を足さない、subgrid にならない軸は `AutoColumns`・`AutoRows` を使わない）は、`testing.mdc` のとおり Chrome に合わせる（実装の PR の fixture で見つけ、2026-12-21 にオーナーが承認、https://github.com/YUKIKEDA/XylemUI/pull/1532#issuecomment-7913174434 ）。subgrid 自身の結果はキャッシュに持たない。期待値は今の stable の Chrome で作り直した `xylemui.xml`（設計書 §3.3「P02f2 で入れる形」）。
+  subgrid は `Track.Subgrid(lineNames)` をトラックの並びのただ 1 つの値にして書き、列と行のどちらにも置ける。線の名前・gap・数と置き場所・余白と仮の子・baseline・subgrid にならない時は CSS Grid 2 §9 のとおりにする。ただし、Chrome 159 が仕様と違う 2 点（span が自動の subgrid は span 1、subgrid にならない軸は `AutoColumns`・`AutoRows` を使わない）は、`testing.mdc` のとおり Chrome に合わせる（実装の PR の fixture で見つけ、2026-12-21 にオーナーが承認、https://github.com/YUKIKEDA/XylemUI/pull/1532#issuecomment-7913174434 ）。空の辺のトラックの仮の子は、仕様と Chrome のとおり足す（問い 6 の (a)。2026-12-22 にオーナーが決定、https://github.com/YUKIKEDA/XylemUI/pull/1532#issuecomment-7933379913 ）。同じ承認で「Chrome は足さない」としていたのは、辺のトラックが固定の 5px の fixture から読んだ誤りだった。仮の子は内容で決まるトラックにしか効かず、その fixture ではどちらの形でも結果が同じになる。辺を `auto` にした fixture では、Chrome は空の辺のトラックに padding の分の大きさを与えた。subgrid 自身の結果はキャッシュに持たない。期待値は今の stable の Chrome で作り直した `xylemui.xml`（設計書 §3.3「P02f2 で入れる形」）。
 
 Reason:
   基準は CSS Grid 2 と Chrome の結果で、移植の元は無い。CSS と同じ意味にすれば、Chrome の fixture で全部を確かめられる。
@@ -3779,3 +3866,35 @@ Rejected:
   - 付け外しのたびに部分木を歩いて、グループの見た目を持つ子孫を数え直す（グループを使わない木も付け外しで払う。問い 20）
   - `DrawResolved` に入る検査で、`GroupStyles` の参照を null と比べる（`PseudoStyles` の印より読む所が 1 つ多い。問い 21）
   - Subtle のアイコンの色を CompoundButton だけに写す（上流では Button の規則で、Subtle の Button も CompoundButton も同じ色になる。`useButtonStyles.styles.ts` 205〜206・220〜221 行目。問い 22）
+
+## 行の揃え方（Issue #1527）
+
+Decision（2026-12-21 にオーナーが推奨の「Core に行の揃え方を足す」を選んで決定。記録は Issue #1527）:
+  Core の文字の葉に、行の揃え方（Start・Center・End）を足す。右から左の時は Start と End が入れ替わる。形は設計書 §4.12。
+
+Reason:
+  行 B6 の空の状態と結果の画面の題と説明は、中央揃えで折り返す（PR #1525 の問い 7）。今の Core と Text には、行を揃える型が無い。libadwaita 1.7.0 の `AdwStatusPage` も、題と説明を `justify center` にする（`src/adw-status-page.ui` 42・57 行目）。
+
+Rejected:
+  - 文字の箱を中央に置くだけにする（折り返した 2 行目から始まりに寄り、半分だけの形になる）
+  - 行 B6 の問い 7 を始まり揃えに変える（どの上流とも違う）
+
+Decision（設計の PR #1530 の問い 1〜10。2026-12-21 にオーナーがセッションで、すべて推奨の案を選んで決定。[記録](https://github.com/YUKIKEDA/XylemUI/pull/1530#issuecomment-7910127187)）:
+  §4.12 の値・向き・基準の幅・行末の空白・箱より広い行・公開の口・印・`TextLayout`・TextField の形。
+
+Rejected:
+  - 左右で決まる値（Left・Right）も持つ（部品が Left を書くと、右から左の画面で反転しない。WinUI と Fluent v9 も持たない。問い 1）
+  - 語の間（空白）だけを広げる Justify を今入れる（空白の無い日本語の行で両端が揃わない。行 T19 で決める。問い 2）
+  - Justify を入れない（Intentionally out of scope。比べた上流のすべてが持つ。問い 2）
+  - 葉の向きを書く口（`.TextDirection`）を今足す（行 P03b のノードの向きと口が 2 つになる。問い 3）
+  - 中身の最初の強い文字で向きを決める（BiDi の段落の向きの決め方 UAX #9 の P2・P3 がまだ無い。問い 3）
+  - 折り返しの幅（`LineBreakCache` の鍵）の中で揃える（伸ばした箱で 1 行の文字が中央に来ない。問い 4）
+  - 右に寄せる時だけ行末の空白を揃える幅に入れる（空白で終わる行の文字が、ほかの行より内側に寄る。問い 5）
+  - 箱より広い行をいつも左の辺に置く（右から左で、始まりが右の辺の外に出る。問い 6）
+  - 箱より広い行も揃え方のとおりに置く（始まりも終わりも切れることがある。問い 6）
+  - 文字の葉だけに効く口にする（容器に書いても下の葉が受け継がない。問い 7）
+  - 名前を Flutter の `TextAlign` にする（Avalonia・WinUI・`PersonaTextAlignment` と名前がそろわない。問い 7）
+  - 描画の印だけを付ける（インラインオブジェクトを描画の段で置き直す口が要る。問い 8）
+  - `TextLayout` の基準を `LayoutText` に渡した最大の幅にする（返す箱の幅と揃える幅が違う。問い 9）
+  - `TextLayout` に揃え方を付けない（描く関数の文字だけ揃えられない。問い 9）
+  - 欄の葉はいつも Start にする（容器に書いた揃え方が欄の中だけ効かない。問い 10）

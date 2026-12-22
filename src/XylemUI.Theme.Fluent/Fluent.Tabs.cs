@@ -13,8 +13,8 @@ public static partial class Fluent
     /// row B3's Q1): each tab is <paramref name="label"/>'s content in a box with Fluent's padding, text, and colors for the
     /// appearance and the size. The selected tab's text is strong, and each tab keeps the width of its strong text, so that a change
     /// of the selection moves no tab (react-tabs' <c>reserveSelectedTabSpace</c>). An icon in the content made by
-    /// <see cref="Primitive.Icon"/> with no color of its own takes the brand's color on the selected tab. Outside the circular
-    /// appearances the selected tab has an indicator along its bottom edge (along its start edge in a vertical strip), which slides
+    /// <see cref="Primitive.Icon"/> with no color of its own takes the brand's color on the selected tab, and its hovered and pressed
+    /// shades while the tab is hovered and pressed. Outside the circular appearances the selected tab has an indicator along its bottom edge (along its start edge in a vertical strip), which slides
     /// from the tab selected before over 300 ms (durationSlow, curveDecelerateMax) unless the OS asks for less motion or the tab
     /// is disabled; a hovered or pressed tab that can be chosen shows a gray indicator in its place. A close button the strip
     /// makes (<see cref="TabStripOptions{T}.CloseButton"/>) goes after the content. The density changes none of the sizes.
@@ -314,6 +314,9 @@ public static partial class Fluent
         private readonly Element _reserved;
         private readonly DrawFunc _one;
         private readonly DrawFunc _other;
+
+        // The key of the tab's box, whose hover and press the selected tab's icons follow (design §2.13, "親の状態に従う子の見た目").
+        private readonly StateGroup _group = new();
         private FluentTheme? _theme;
         private bool _on;
         private bool _flip;
@@ -345,6 +348,7 @@ public static partial class Fluent
             (_strip, Box, _column, _shownBox, _reservedBox, _shown, _reserved) = (strip, box, column, shownBox, reservedBox, shown, reserved);
             _one = Draw;
             _other = DrawAgain;
+            _ = box.StateGroup(_group);
             if (!strip.Circular)
             {
                 _ = box.Draw(_one);
@@ -449,10 +453,23 @@ public static partial class Fluent
                 strong
             );
 
-            // The selected tab's icon is colorCompoundBrandForeground1 (T lines 158 to 177); the circular tabs' icon takes the text's
-            // color (T lines 184 to 189), as the others' does while not selected.
+            // The selected tab's icon is colorCompoundBrandForeground1, and its Hover and Pressed while the tab is hovered and pressed
+            // (T lines 158 to 167); the circular tabs' icon takes the text's color (T lines 184 to 189), as the others' does while not
+            // selected. In high contrast the hovered and pressed tab is Highlight (colorTransparentBackgroundHover and
+            // colorSubtleBackgroundHover, tokens' alias/highContrastColor.ts lines 111 to 112 and 122 to 123), and so is the icon's
+            // Hover and Pressed (line 52 to 53), which would hide it: the icon takes HighlightText (colorNeutralForeground1Hover and
+            // Pressed, as the text does), the color Fluent gives the icons on its tabs that are Highlight while hovered (T lines 255 to
+            // 268). At rest it keeps colorCompoundBrandForeground1 (the owner's decision A on Issue #1540).
             FluentColors c = theme.Colors;
-            Primitive.ColorIcons(_shown, on && !_strip.Circular ? c.ColorCompoundBrandForeground1 : null, c.ColorNeutralForegroundDisabled);
+            bool brand = on && !_strip.Circular;
+            bool hc = theme.Variant == ThemeVariant.HighContrast;
+            Primitive.ColorIcons(_shown, brand ? c.ColorCompoundBrandForeground1 : null, c.ColorNeutralForegroundDisabled);
+            Primitive.GroupColorIcons(
+                _shown,
+                _group,
+                brand ? (hc ? c.ColorNeutralForeground1Hover : c.ColorCompoundBrandForeground1Hover) : null,
+                brand ? (hc ? c.ColorNeutralForeground1Pressed : c.ColorCompoundBrandForeground1Pressed) : null
+            );
 
             bool selectedNow = on && !_on;
             (_theme, _on) = (theme, on);

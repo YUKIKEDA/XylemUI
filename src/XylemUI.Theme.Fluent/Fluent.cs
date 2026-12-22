@@ -133,8 +133,8 @@ public static partial class Fluent
         IReadOnlySignal<FluentTheme> theme = FluentTheme.UseForControl();
 
         // The secondary text has the regular weight and a line as high as its size (useCompoundButtonStyles.styles.ts, the
-        // secondary content). It takes the button's color of text: a child's color cannot follow the button's hover (design
-        // §13.1, "CompoundButton").
+        // secondary content). Its color, written on a box around it, follows the button's hover and press (ButtonDress, design §2.13,
+        // "親の状態に従う子の見た目"): a text leaf's own color would win over the looks of its states.
         float secondarySize = size == ButtonSize.Large ? 14 : 12;
         Element second = Elements
             .Text(secondary)
@@ -142,11 +142,12 @@ public static partial class Fluent
             .LineHeight(secondarySize)
             .FontWeight(XylemUI.Text.FontWeight.Normal)
             .Accessible(new AccessibilityInfo { Excluded = true });
-        Element column = Elements.Column(content, second).AlignItems(AlignItems.FlexStart);
+        Element secondBox = Elements.Box(second);
+        Element column = Elements.Column(content, secondBox).AlignItems(AlignItems.FlexStart);
         Element row = icon is { } glyph ? Elements.Row(Primitive.Icon(glyph, 40, style?.IconColor), column) : Elements.Row(column);
         _ = row.AlignItems(AlignItems.Center).HeightFraction(1);
         Element button = Primitive.Button(row, onClick).Accessible(new AccessibilityInfo { Description = secondary });
-        ButtonDress.Dress(theme, button, row, appearance, style, size, ButtonShape.Rounded, ButtonKind.Compound);
+        ButtonDress.Dress(theme, button, row, appearance, style, size, ButtonShape.Rounded, ButtonKind.Compound, secondary: secondBox);
         return button;
     }
 

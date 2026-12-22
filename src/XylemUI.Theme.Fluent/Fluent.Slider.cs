@@ -52,7 +52,7 @@ public static partial class Fluent
         ArgumentNullException.ThrowIfNull(value);
         CheckSlider(size, tickFrequency, tickPlacement);
         var dress = new SliderDress(options ?? new SliderOptions(), size, tickFrequency, tickPlacement, style, () => value.Get(), null);
-        return Primitive.Slider(value, dress.Options(showValueTip));
+        return dress.Mark(Primitive.Slider(value, dress.Options(showValueTip)));
     }
 
     /// <summary>
@@ -89,7 +89,7 @@ public static partial class Fluent
         ArgumentNullException.ThrowIfNull(value);
         CheckSlider(size, tickFrequency, tickPlacement);
         var dress = new SliderDress(options ?? new SliderOptions(), size, tickFrequency, tickPlacement, style, null, () => value.Get());
-        return Primitive.Slider(value, dress.Options(showValueTip));
+        return dress.Mark(Primitive.Slider(value, dress.Options(showValueTip)));
     }
 
     /// <summary>
@@ -178,12 +178,15 @@ public static partial class Fluent
 
     // A slider's track and thumbs (useSliderStyles.styles.ts): the track is the box the slider's size comes from, 32 high (24 when
     // small; more for tick marks outside) and at least 120 long, and its draw function paints the rail, the progress, and the tick
-    // marks, reading the value and the track's own pseudo-states, so that a change of the value draws it again with no layout. The
-    // thumb is a disc of the brand's color under a ring of the window's background, 0.2 of the thumb wide, with an edge of 0.05 of
-    // it in colorNeutralStroke1 (the thumb's inset box shadow and its ::before); the ring takes no pointer, so the hover and the
-    // press of the whole thumb change the disc's color.
+    // marks, reading the value and the pseudo-states of the slider's root and the track, so that a change of the value draws it
+    // again with no layout. The thumb is a disc of the brand's color under a ring of the window's background, 0.2 of the thumb
+    // wide, with an edge of 0.05 of it in colorNeutralStroke1 (the thumb's inset box shadow and its ::before); the ring takes no
+    // pointer. The hover and the press of the whole slider change the disc's and the progress's colors, as Fluent's root :hover and
+    // :active write them (useSliderStyles.styles.ts lines 72 to 83): the slider's root is a state group's mark (design §2.13,
+    // "親の状態に従う子の見た目").
     private sealed class SliderDress
     {
+        private readonly StateGroup _group = new();
         private readonly SliderOptions _options;
         private readonly bool _vertical;
         private readonly bool _small;
@@ -197,6 +200,7 @@ public static partial class Fluent
         private readonly DrawFunc _one;
         private readonly DrawFunc _other;
         private Element _track;
+        private Element _root;
         private bool _flip;
 
         public SliderDress(
@@ -220,6 +224,13 @@ public static partial class Fluent
 
         private float ThumbSize => _small ? 16 : 20;
 
+        // Marks the slider's root with the key the track and the thumbs follow.
+        public Element Mark(Element root)
+        {
+            _root = root.StateGroup(_group);
+            return root;
+        }
+
         // The options with the theme's parts where the app's are null (question 14 of PR #1047).
         public SliderOptions Options(bool showValueTip) =>
             _options with
@@ -239,9 +250,9 @@ public static partial class Fluent
 
             _track = Elements.Box().Draw(_one);
 
-            // A look for each state, so that a change of one draws the track again (UiTree.SetPseudoState); the draw function reads
-            // the states.
-            _ = _track.Hovered(default(PaintStyle)).Pressed(default(PaintStyle)).Disabled(default(PaintStyle));
+            // A look for each state of the root and the track's own Disabled, so that a change of one draws the track again
+            // (UiTree.SetPseudoState); the draw function reads the states.
+            _ = _track.GroupHovered(_group, default).GroupPressed(_group, default).Disabled(default(PaintStyle));
             _ = _vertical ? _track.Width(across).MinHeight(SliderLength) : _track.Height(across).MinWidth(SliderLength);
             _ = Effect.Create(() =>
             {
@@ -275,8 +286,8 @@ public static partial class Fluent
                 _ = disc.Background(_style?.Thumb ?? looks.Progress)
                     .BorderPaint(looks.Edge)
                     .CornerRadius(radius)
-                    .Hovered(_style?.Hovered ?? looks.ThumbHovered)
-                    .Pressed(_style?.Pressed ?? looks.ThumbPressed)
+                    .GroupHovered(_group, _style?.Hovered ?? looks.ThumbHovered)
+                    .GroupPressed(_group, _style?.Pressed ?? looks.ThumbPressed)
                     .Disabled(_style?.Disabled ?? looks.ThumbDisabled)
                     .FocusVisible(new PaintStyle { InnerRing = ButtonLooks.FocusRing(theme, theme.Sizes.StrokeWidths.StrokeWidthThick) });
                 _ = ring.BorderPaint(looks.Ring).CornerRadius(radius);
@@ -305,7 +316,7 @@ public static partial class Fluent
         {
             FluentTheme theme = _theme.Get();
             SliderLooks looks = SliderLooks.Of(theme);
-            PartStates states = Primitive.StatesOf(_track);
+            PartStates states = Primitive.StatesOf(_root) | Primitive.StatesOf(_track);
             bool disabled = (states & PartStates.Disabled) != 0;
             Paint rail = disabled ? _style?.Disabled?.BorderPaint ?? looks.RailDisabled : _style?.Rail ?? looks.Rail;
             Paint progress =

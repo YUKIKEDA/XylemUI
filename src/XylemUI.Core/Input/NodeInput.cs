@@ -173,9 +173,23 @@ internal sealed class NodeInput
 
     /// <summary>
     /// Gets a value indicating whether the node writes a hit region for its input: a pointer handler, a cursor, the block, the
-    /// focus, which a press on the node takes, or a window control's mark, which the OS's hit test finds (design §6.0.2).
+    /// focus, which a press on the node takes, a window control's mark, which the OS's hit test finds (design §6.0.2), or a state
+    /// group's mark (design §2.13).
     /// </summary>
-    public bool WritesHitRegion => Handlers.Length > 0 || Cursor is not null || BlocksPointer || Focusable || WindowControl != 0;
+    public bool WritesHitRegion => Handlers.Length > 0 || Cursor is not null || BlocksPointer || Focusable || WindowControl != 0 || Group is not null;
+
+    /// <summary>
+    /// Gets or sets the key of the node's mark (<see cref="ElementExtensions.StateGroup"/>), which passes the node's states to the
+    /// descendants with a look of the same key; <see langword="null"/> for no mark. A marked node writes a hit region with no handler,
+    /// so that the pointer over its padding hovers it (design §2.13, "親の状態に従う子の見た目", question 7).
+    /// </summary>
+    public StateGroup? Group { get; internal set; }
+
+    /// <summary>
+    /// Gets or sets the number of the node's descendants whose looks of <see cref="Group"/> resolve to this mark: the nearest ancestor
+    /// marked with their key. While it is 0, a change of the node's states asks for no frame (design §2.13, question 6).
+    /// </summary>
+    public int GroupDependents { get; internal set; }
 
     /// <summary>
     /// Gets a value indicating whether a press on the node is the node's own (design §6.0.2, "操作できるノード"): it takes the focus, or
