@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Numerics;
 using XylemUI.Platform.Windows;
+using XylemUI.Primitives;
 using XylemUI.Text;
 using XylemUI.Theme.Fluent;
 using NodeHandle = XylemUI.Handle<XylemUI.UiNode>;
@@ -18,6 +19,9 @@ namespace XylemUI.E2E;
 //    the emoji it shows and their names, and the pass after it makes none; the median and the greatest time, and the bytes of a frame.
 // 3. The frames of a scroll of 4 back and forth inside a line, which make no cell: the median and the greatest time, and the bytes.
 // 4. The frame of a letter typed or taken back in the search field, over "c", "ca", "cat", and back to nothing.
+// 5. What a cell allocates: the cells the passes of 2 and the letters of 4 make, by the picker's Cell, and the bytes for each. The same
+//    second pass runs over the same emoji in Primitive.EmojiPicker (primitive_), and in a GridView in groups whose tile is a text
+//    alone (grid_) and a text with a flyout (grid_flyout_), so that what the picker adds to a grid's tile can be told apart.
 internal static class EmojiPickerCost
 {
     private const int Samples = 31;
@@ -67,7 +71,29 @@ internal static class EmojiPickerCost
             scene.WriteTyping(report);
         }
 
+        List<string> emoji = WriteCells(report, "primitive_", GridKind.Primitive, []);
+        _ = WriteCells(report, "grid_", GridKind.Texts, emoji);
+        _ = WriteCells(report, "grid_flyout_", GridKind.Flyouts, emoji);
         return 0;
+    }
+
+    // Scrolls a grid through once and then measures the second pass. Returns the emoji the first pass showed on its way down.
+    private static List<string> WriteCells(Report report, string prefix, GridKind kind, List<string> emoji)
+    {
+        using var scene = new PickerScene(kind, emoji);
+        _ = scene.TimeShow();
+        _ = scene.TimeRest(null);
+        List<string> seen = scene.Walk();
+        scene.WriteScroll(report, prefix + "scroll_");
+        return seen;
+    }
+
+    private enum GridKind
+    {
+        Fluent,
+        Primitive,
+        Texts,
+        Flyouts,
     }
 
     private sealed class PickerScene : IDisposable
@@ -82,10 +108,17 @@ internal static class EmojiPickerCost
         private readonly UiTree _tree;
         private readonly StepClock _time = new();
         private readonly Signal<bool> _shown = Signal.Create(false);
+        private readonly GridKind _kind;
+        private readonly List<string> _emoji;
+        private readonly HashSet<string> _seen = [];
+        private readonly List<string> _order = [];
         private Element _picker;
+        private int _made;
 
-        public PickerScene()
+        public PickerScene(GridKind kind = GridKind.Fluent, List<string>? emoji = null)
         {
+            _kind = kind;
+            _emoji = emoji ?? [];
             _text = new TextContext(_fonts);
             _window = new ThemeFollowCost.NoWindow(_scheduler);
             _core = new WindowCore(_text, new ThemeFollowCost.SceneSettings(Os), null, null, null, null);
@@ -145,12 +178,30 @@ internal static class EmojiPickerCost
             _core.Frames.RunFrame();
         }
 
+        // The emoji of the list, in its order, from a pass down and up that is not measured.
+        public List<string> Walk()
+        {
+            float end = Grid().MaxOffset.Get().Y;
+            for (int direction = 1; direction >= -1; direction -= 2)
+            {
+                for (float at = 0; at < end; at += 40)
+                {
+                    Step();
+                    Grid().ScrollTo(new Vector2(0, direction > 0 ? at : end - at));
+                    _core.Frames.RunFrame();
+                }
+            }
+
+            return _order;
+        }
+
         // A pass down the list and up again, a line a frame.
         public void WriteScroll(Report report, string prefix)
         {
             float end = Grid().MaxOffset.Get().Y;
             var times = new List<double>();
             long bytes = 0;
+            int made = _made;
             for (int direction = 1; direction >= -1; direction -= 2)
             {
                 for (float at = 0; at < end; at += 40)
@@ -168,6 +219,8 @@ internal static class EmojiPickerCost
 
             report.Series(prefix + "frame_us", times);
             report.Number(prefix + "bytes_per_frame", (double)bytes / times.Count);
+            report.Number(prefix + "cells_per_frame", (double)(_made - made) / times.Count);
+            report.Number(prefix + "bytes_per_cell", (double)bytes / (_made - made));
         }
 
         // A scroll that keeps the cells: the lines in the range change at 90 and 130, and at each 40 after.
@@ -208,11 +261,13 @@ internal static class EmojiPickerCost
             var times = new List<double>();
             long bytes = 0;
             int count = 0;
+            int made = 0;
             for (int round = -2; round < Samples; round++)
             {
                 for (int step = 0; step < 6; step++)
                 {
                     Step();
+                    int madeBefore = _made;
                     long before = GC.GetAllocatedBytesForCurrentThread();
                     long start = Stopwatch.GetTimestamp();
                     if (step < 3)
@@ -232,6 +287,7 @@ internal static class EmojiPickerCost
                     {
                         bytes += GC.GetAllocatedBytesForCurrentThread() - before;
                         times.Add(micros);
+                        made += _made - madeBefore;
                         count++;
                     }
                 }
@@ -239,6 +295,8 @@ internal static class EmojiPickerCost
 
             report.Series("type_frame_us", times);
             report.Number("type_bytes_per_frame", (double)bytes / count);
+            report.Number("type_cells_per_frame", (double)made / count);
+            report.Number("type_bytes_per_cell", (double)bytes / made);
         }
 
         public void Dispose()
@@ -248,9 +306,14 @@ internal static class EmojiPickerCost
             _fonts.Dispose();
         }
 
-        // The grid is the part before the row of groups, which is the picker's last.
+        // The grid is the picker's part before the row of groups, its last; a grid alone is the whole.
         private ScrollState Grid()
         {
+            if (_kind is GridKind.Texts or GridKind.Flyouts)
+            {
+                return _tree.ScrollStateOf(_picker.Node) ?? throw new InvalidOperationException("The grid does not scroll.");
+            }
+
             NodeHandle row = _tree.Nodes.GetRef(_picker.Node).LastChild;
             NodeHandle grid = _tree.Nodes.GetRef(_picker.Node).FirstChild;
             while (_tree.Nodes.GetRef(grid).NextSibling != row)
@@ -265,8 +328,40 @@ internal static class EmojiPickerCost
 
         private Element Root() =>
             FluentTheme.Current.Provide(Signal.Create(FluentTheme.Create(ThemeVariant.Light, Density.Standard, null)), () =>
-                Elements.Column(Elements.Show(_shown, () => _picker = Fluent.EmojiPicker(static _ => { }).Width(400).Height(500)))
+                Elements.Column(Elements.Show(_shown, () => _picker = Shown().Width(400).Height(500)))
             );
+
+        private Element Shown()
+        {
+            var options = new EmojiPickerOptions { Cell = Glyph };
+            return _kind switch
+            {
+                GridKind.Fluent => Fluent.EmojiPicker(static _ => { }, options),
+                GridKind.Primitive => Primitive.EmojiPicker(static _ => { }, options),
+                _ => Primitive.GridView(
+                    Signal.Create<IReadOnlyList<int>>([.. Enumerable.Range(0, _emoji.Count)]),
+                    static i => i,
+                    new SelectionModel<int>(SelectionMode.None),
+                    look => _kind == GridKind.Flyouts ? Opening(Glyph(_emoji[look.Item.Get()])) : Glyph(_emoji[look.Item.Get()]),
+                    static i => i / 200,
+                    static _ => Elements.Box().Height(32),
+                    new TileLayout { MinTileExtent = 40, TileExtent = 40 }
+                ),
+            };
+        }
+
+        private static Element Opening(Element tile) => tile.Flyout(Signal.Create(false), static () => Elements.Box());
+
+        private Element Glyph(string emoji)
+        {
+            _made++;
+            if (_seen.Add(emoji))
+            {
+                _order.Add(emoji);
+            }
+
+            return Elements.Text(emoji);
+        }
     }
 
     private sealed class StepClock : TimeProvider
