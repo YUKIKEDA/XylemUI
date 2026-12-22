@@ -139,10 +139,10 @@ public sealed class FluentBreadcrumbTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - None.
+    /// - A wrapped app.
     ///
     /// Steps:
-    /// - Start an app of a bar with the size one after the last value.
+    /// - Make a bar with the size one after the last value, in an app's root function.
     ///
     /// Expected:
     /// - <see cref="ArgumentOutOfRangeException"/> naming the size.
@@ -151,11 +151,17 @@ public sealed class FluentBreadcrumbTests
     [UiFact]
     public async Task Size_OutOfRange_IsRefused()
     {
-        ArgumentOutOfRangeException error = await Assert.ThrowsAsync<ArgumentOutOfRangeException>(async () =>
-            await HeadlessApp.StartAsync(static () => Bar(BreadcrumbSize.Large + 1, "Home"), Options(Light))
+        string? refused = null;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+            {
+                refused = Assert.Throws<ArgumentOutOfRangeException>(static () => Bar(BreadcrumbSize.Large + 1, "Home")).ParamName;
+                return Box();
+            },
+            Options(Light)
         );
 
-        Assert.Equal("size", error.ParamName);
+        Assert.Equal("size", refused);
     }
 
     /// <summary>
@@ -280,7 +286,7 @@ public sealed class FluentBreadcrumbTests
         look =>
         {
             Element text = Elements.Text(() => look.Item.Get());
-            Element content = look.Item.Get() == "Home" ? Row(Primitive.Icon(FluentIcons.Home20Regular), text) : text;
+            Element content = look.Item.Get() == "Home" ? Row(Primitive.Icon(FluentIcons.Home20Regular), text).AlignItems(AlignItems.Center) : text;
             rows.Add(content);
             return content;
         };

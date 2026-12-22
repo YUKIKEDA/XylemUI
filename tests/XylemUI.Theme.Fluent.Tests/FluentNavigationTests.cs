@@ -354,10 +354,10 @@ public sealed class FluentNavigationTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - None.
+    /// - A wrapped app.
     ///
     /// Steps:
-    /// - Start an app of the view with the density one after the last value.
+    /// - Make a view with the density one after the last value, in an app's root function.
     ///
     /// Expected:
     /// - <see cref="ArgumentOutOfRangeException"/> naming the density.
@@ -366,11 +366,29 @@ public sealed class FluentNavigationTests
     [UiFact]
     public async Task Density_OutOfRange_IsRefused()
     {
-        ArgumentOutOfRangeException error = await Assert.ThrowsAsync<ArgumentOutOfRangeException>(async () =>
-            await Scene.StartAsync(NavigationViewMode.Left, density: NavigationDensity.Small + 1)
+        string? refused = null;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+            {
+                refused = Assert.Throws<ArgumentOutOfRangeException>(static () => View(NavigationDensity.Small + 1)).ParamName;
+                return Box();
+            },
+            Options(Light)
         );
 
-        Assert.Equal("density", error.ParamName);
+        Assert.Equal("density", refused);
+
+        static Element View(NavigationDensity density) =>
+            Fluent.NavigationView(
+                Signal.Create<IReadOnlyList<string>>(["Home"]),
+                static s => s,
+                static _ => Signal.Create<IReadOnlyList<string>>([]),
+                static _ => false,
+                Signal.Create<string?>("Home"),
+                static look => Elements.Text(() => look.Item.Get()),
+                static item => Elements.Text(() => item.Get()),
+                density: density
+            );
     }
 
     /// <summary>

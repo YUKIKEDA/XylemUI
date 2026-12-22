@@ -78,6 +78,13 @@ public static partial class Fluent
                 {
                     Element item = Elements.Box(ItemContent(null, label(look)));
                     DressItem(theme, item);
+
+                    // The label is the bar's, so the gap after its icon is the bar's too.
+                    _ = Effect.Create(() =>
+                    {
+                        _ = Primitive.IconsMade(item);
+                        Primitive.GapIcons(item, theme.Get().Spacing.SpacingHorizontalXS);
+                    });
                     return item;
                 },
                 list => BreadcrumbList(theme, list),
