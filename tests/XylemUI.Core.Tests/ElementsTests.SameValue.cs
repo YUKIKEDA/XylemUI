@@ -139,21 +139,23 @@ public sealed partial class ElementsTests
         });
 
     /// <summary>
-    /// <c>Absolute</c> leaves a node's pin as it is, so on a pinned node with the same sides it writes nothing; <c>Pinned</c> on an
-    /// absolute node with the same sides is another value: it pins the node.
+    /// Of <c>Absolute</c> and <c>Pinned</c> with the same sides, the later call wins: <c>Pinned</c> pins an absolute node, and
+    /// <c>Absolute</c> takes the pin away again (Issue #1574). Each is another value, so each writes.
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - A scene of a column of 200 x 100 holding a box placed absolutely at the left 3; laid out and drawn by the first frame.
     ///
     /// Steps:
-    /// - Call <c>Pinned(left: 3)</c>; read the pin and the style's version; call <c>Absolute(left: 3)</c>; read them again.
+    /// - Call <c>Pinned(left: 3)</c>; read the pin and the style's version; call <c>Absolute(left: 3)</c>; read them again; call
+    ///   <c>Absolute(left: 3)</c> once more; read them again.
     ///
     /// Expected:
-    /// - After Pinned the pin is true and the version one more; after Absolute the pin is still true and the version the same.
+    /// - After Pinned the pin is true and the version one more; after the first Absolute the pin is false and the version two more;
+    ///   after the second Absolute, the same value, the pin is still false and the version still two more.
     /// </remarks>
     [Fact]
-    public void AbsoluteAndPinned_SameInset_PinOnlyByPinned() =>
+    public void AbsoluteAndPinned_SameInset_TheLaterCallWins() =>
         ui.Invoke(() =>
         {
             var scene = new Scene();
@@ -163,12 +165,17 @@ public sealed partial class ElementsTests
             ulong version = scene.Tree.Nodes.GetRef(box.Node).Versions.LayoutStyle;
 
             _ = box.Pinned(left: 3);
-            (bool, ulong) pinned = (scene.Tree.Nodes.GetRef(box.Node).Layout.Style.Pinned, scene.Tree.Nodes.GetRef(box.Node).Versions.LayoutStyle);
+            (bool, ulong) pinned = Read(scene, box);
             _ = box.Absolute(left: 3);
-            (bool, ulong) absolute = (scene.Tree.Nodes.GetRef(box.Node).Layout.Style.Pinned, scene.Tree.Nodes.GetRef(box.Node).Versions.LayoutStyle);
+            (bool, ulong) absolute = Read(scene, box);
+            _ = box.Absolute(left: 3);
+            (bool, ulong) again = Read(scene, box);
 
-            Assert.Equal(((true, version + 1), (true, version + 1)), (pinned, absolute));
+            Assert.Equal(((true, version + 1), (false, version + 2), (false, version + 2)), (pinned, absolute, again));
             scene.Dispose();
+
+            static (bool, ulong) Read(Scene scene, Element box) =>
+                (scene.Tree.Nodes.GetRef(box.Node).Layout.Style.Pinned, scene.Tree.Nodes.GetRef(box.Node).Versions.LayoutStyle);
         });
 
     private static void Set(string name, Element node)

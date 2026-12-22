@@ -272,7 +272,8 @@ public static partial class ElementExtensions
     /// <c>left</c>, <c>top</c>, <c>right</c>, and <c>bottom</c> does (design §13.1, "The other parts"). The distances are from the
     /// parent's padding box, always the parent's (design §3.2). A side that is <see langword="null"/> is <c>auto</c>: the size or
     /// the place where the node would be in the parent's layout decides it. Each call sets all four sides, and the sides are
-    /// physical: right-to-left text does not swap left and right.
+    /// physical: right-to-left text does not swap left and right. It takes away a pin that <see cref="Pinned"/> gave: of the two,
+    /// the later call wins (Issue #1574).
     /// </summary>
     /// <param name="element">The node.</param>
     /// <param name="left">The distance of the node's left side from the parent's, a finite number, or <see langword="null"/>.</param>
@@ -295,9 +296,9 @@ public static partial class ElementExtensions
             InsetSide(bottom, nameof(bottom))
         );
         ref readonly LayoutStyle style = ref StyleOf(element, out UiTree tree);
-        return style.Position == Position.Absolute && style.Inset.Equals(inset)
+        return style.Position == Position.Absolute && !style.Pinned && style.Inset.Equals(inset)
             ? element
-            : Write(element, tree, style with { Position = Position.Absolute, Inset = inset });
+            : Write(element, tree, style with { Position = Position.Absolute, Pinned = false, Inset = inset });
     }
 
     /// <summary>
@@ -1268,7 +1269,7 @@ public static partial class ElementExtensions
     /// of <see cref="Absolute"/>: a side that is <see langword="null"/> is <c>auto</c>, and the sides are physical. With both sides
     /// of an axis <c>auto</c>, the node starts at the inner border edge. On a parent that does not scroll the mark does nothing,
     /// and the node is placed as <see cref="Absolute"/> places it. A virtualized list's box lays out its rows alone and takes no
-    /// pinned child.
+    /// pinned child. A later <see cref="Absolute"/> takes the pin away (Issue #1574).
     /// </summary>
     /// <param name="element">The child of a scroll container.</param>
     /// <param name="left">The distance of the node's left side from the container's inner border edge, a finite number, or
