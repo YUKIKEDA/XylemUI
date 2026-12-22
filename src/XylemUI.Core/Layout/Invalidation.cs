@@ -215,13 +215,26 @@ internal static class Invalidation
     internal static void MarkMaterialized(UiTree tree, NodeHandle box)
     {
         MarkChildrenChanged(tree, box);
+
+        // A box with no request of its own (its boundary is an ancestor) has nothing to raise: the list is searched only for a box
+        // whose mark says it holds one, which it holds once (Issue #1558, PR #1571's review).
+        if (!tree.Nodes.GetRef(box).Dirty.LayoutQueued)
+        {
+            return;
+        }
+
         Span<LayoutRequest> roots = CollectionsMarshal.AsSpan(tree.LayoutRoots);
         for (int i = 0; i < roots.Length; i++)
         {
             ref LayoutRequest request = ref roots[i];
-            if (request.Node == box && request.Reason < LayoutReason.MaterializationChanged)
+            if (request.Node == box)
             {
-                request.Reason = LayoutReason.MaterializationChanged;
+                if (request.Reason < LayoutReason.MaterializationChanged)
+                {
+                    request.Reason = LayoutReason.MaterializationChanged;
+                }
+
+                return;
             }
         }
     }

@@ -697,11 +697,13 @@ Rejected:
 Decision（行 TB1。Grill の 1 巡目と 2 巡目、設計の PR #1012 の問い 1〜27、実装の PR #1066 の問い 1〜7 とレビューの B2・O3・O4 でオーナーが決定、Issue #995。設計書 §6.0.2・§13.1・§13.2）:
   窓ごとに `WindowOptions` で選び、既定は OS のタイトルバー。アプリの木が描き、Core の 4 つの領域の印（Drag・Minimize・Maximize・Close）で `WM_NCHITTEST` に答える。`WS_OVERLAPPEDWINDOW` のまま `WM_NCCALCSIZE` で上の辺を消す。
   `WM_NCHITTEST` のたびに、メッセージの点で最後の表示リストを試す。棒の右クリックのシステムメニューはホストが出す。Mica の窓だけを DirectComposition の premultiplied のスワップチェーンで描く。
+  Fluent の棒の高さは、既定の 32 と、アプリが `TitleBarStyle.Height = TitleBarHeight.Expanded` で選ぶ 48 の 2 つにする。ボタンは幅 46 のまま、棒の高さいっぱいにする（2026-12-22 にオーナーが決定、Issue #995 のコメント https://github.com/YUKIKEDA/XylemUI/issues/995#issuecomment-7947453240 と https://github.com/YUKIKEDA/XylemUI/issues/995#issuecomment-7947747934 。PR #1012 の問い 19 の「棒の高さ 32」を改めた。設計書 §13.2「大きさ」）
 
 Reason:
   スパイク（`docs/benchmarks/tb1-title-bar.md`、PR #1010）で、`WM_NCHITTEST` は窓の上でマウスを動かす間に最大 109 回/秒、1 万個の当たりの一覧を後ろから試す答えは実際のメッセージの中で p50 10.6 µs、p99 25.9 µs、0 B だった。点の分の当たりを、そのたびに求めて足りる。
   同じスパイクで、`HTCAPTION` の上の右クリックでは、`WM_NCRBUTTONUP` が届いても `DefWindowProc` はメニューを出さず、窓が `GetSystemMenu` と `TrackPopupMenu` を呼ぶと出た。
   同じスパイクで、`DWMWA_SYSTEMBACKDROP_TYPE` を 2 にした GDI の窓は Mica の素材を出したが、透明度を持たない GDI の文字とボタンは、その上で読めなかった。
+  棒の高さ: 検索の欄を置いた sample を動かしたオーナーが「少し小さい」と答えた。WinUI の `TitleBar` は、題だけの時は 32、中身がある時は 48 にする（microsoft-ui-xaml 3f2cbed9 の `controls/dev/TitleBar/TitleBar_themeresources.xaml` 77・78 行目、`TitleBar.cpp` 433〜440 行目）。2 つの名前から選ぶ形なら、決めた 2 つの高さのほかの値を書けない
 
 Rejected:
   - `WM_NCHITTEST` に、最後のマウスの事象の当たりを使い回して答える（2 巡目の 1。GPUI の形、zed v1.25.3 の `crates/gpui/src/window.rs` 2050〜2065 行目が `mouse_hit_test` を読む。メッセージの点でなく 1 つ前のマウスの事象の位置で答えるので、`WM_NCHITTEST` が同じ位置の移動より先に来る時は 1 回古い。スパイクの数では、点ごとに試しても、最大の秒の 109 回/秒 × p50 10.6 µs で 1 秒に 1.16 ms、1,000 Hz のマウスの動きがまとまらずに届くとした上限でも 1 秒に 10.6 ms（1.06%）である（スパイクの記録の「2. 1 回の答えの時間と割り当て」）。使い回す理由になる費用が無い）
@@ -716,6 +718,9 @@ Rejected:
   - 同期の描画の最中に来た `WM_ACTIVATE` の知らせを、その場で核に渡す（実装の PR #1066 の問い 5 を、レビューの B2 の訂正の後に決め直した。2026-12-05 にオーナーが決定、https://github.com/YUKIKEDA/XylemUI/pull/1066#issuecomment-7437506880）。この PR から活性の知らせは `WindowControls.IsActive` の Signal を書き、ポップアップを閉じるので、核がフレームの中にいる間に木が変わる。`WM_SIZE` の最大化と同じく `SynchronousRenderGuard.RunOrDefer` で待たせる。問い 5 は、活性の知らせが既に待っているという誤った前提で決めていた
   - モーダルの根に当たったら、点が内容の箱の中でも背景とみなして窓の棒に通す（実装の PR #1066 のレビューの O3、2026-12-05 にオーナーが決定）。窓を埋めるモーダル（`PopupPlacement.Fill`）では内容を入れる箱が押下を受けないので、当たりを持たないダイアログの面の押下が、棒の下でドラッグや閉じるになる。内容の箱の外だけを背景とする
   - `ToggleMaximize` を呼んだ時に `IsZoomed` を読み、`SC_MAXIMIZE` か `SC_RESTORE` を積む（実装の PR #1066 のレビューの O4、2026-12-05 にオーナーが決定）。ループが走る前に 2 回呼ぶと 2 回とも最大化になり、最小化している窓では `IsZoomed` で前の状態を読めない。窓が自分に要求を積み、処理する時に状態（最小化している時は配置の `WPF_RESTORETOMAXIMIZED`）を読んで決める
+  - 題と中身を分けて受け、中身があれば部品が自分で 48 に変える（WinUI の `TitleBar` の形、`TitleBar.cpp` 433〜440 行目。Issue #995 のコメント 7947453240 の選択肢）。今の `Fluent.TitleBar` の中身は題も含めて 1 つの要素なので、題と中身を分ける公開の形の変更が要る。決めたのは、アプリが選ぶ形である
+  - いつも 32 のまま（PR #1012 の問い 19 の値。同じコメントの選択肢）。検索の欄などを置いた棒が WinUI より低く、オーナーが「少し小さい」と見た
+  - `Height = 48` のように数値で書く（Issue #995 のコメント 7947747934 の選択肢）。32 と 48 のほかの値も書けてしまい、決めた 2 つの高さに留まらない。名前は WinUI の `TitleBarCompactHeight` と `TitleBarExpandedHeight` に合わせた
 
 ---
 
@@ -3077,6 +3082,20 @@ Reason:
 
 Rejected:
   - 横向きの Card を Grid のままにし、実行ファイルの増えを受け入れる（Card を使うどのアプリにも Grid のコードが残る。アプリが項目を伸ばす口も無いまま。問い Q3 の b）
+
+Decision（公開の伸び縮み、行 L18 の設計、Issue #1365。2026-12-22 にオーナーが問い 1〜4 を推奨のとおりに決定。https://github.com/YUKIKEDA/XylemUI/issues/1365#issuecomment-7954672308 ）:
+  `.FlexGrow(float)`・`.FlexShrink(float)`・`.FlexBasis(float?)` の 3 つを、CSS の名前の要素のメソッドとして公開する。`.FlexGrow` は grow だけを書き、basis は auto のまま。Spacer は足さない（§2.13「伸び縮み」）。同じ日に、問い 2 で示した「伸びる子が 1 つなら basis の auto と 0 は同じ大きさ」という前提が、中身が入る時だけの話だと分かり（PR #1579 のレビューの B1）、誤りを伝えて聞き直した。答えは「`.Flex(n)` も足す」で、grow n・shrink 1・basis 0 をまとめて書く `.Flex(n)` も公開する（https://github.com/YUKIKEDA/XylemUI/issues/1365#issuecomment-7955014347 ）。
+
+Reason:
+  揃えのメソッドを CSS の名前で 1 つずつ公開した決定（行 P02h1・P02h）と同じ形になり、GPUI の `flex_grow`・`flex_shrink`・`flex_basis`（zed v1.25.3 の `crates/gpui/src/styled.rs` 217・224・245 行目）とも並ぶ。grow だけを書く形は CSS の `flex-grow` の意味のままで、Fluent の横向きの Card の `flexGrow: 1` もこの形である。部品の中でも shrink 0 が 8 つの部品で使われ、アプリにも縮めない口が要る。
+
+Rejected:
+  - まとめて書く 1 つのメソッド `.Flex(grow, shrink, basis)` だけにする（CSS の `flex`。揃えのメソッドの形とそろわない。問い 1）
+  - 短い名前 `.Grow`・`.Shrink`・`.Basis` にする（作者が問いを作る前に退けた案で、問い 1 の選択肢には入れていない。CSS の名前とずれ、部品の中の `ThemeLayout.Grow` は `MinWidth` 0 も書くので、同じ名前で意味が違う口になる）
+  - 3 つだけにし、中身が入りきらない時の違いは設計と XML ドキュメントに書く（聞き直しの選択肢の 1 つ。横のラベルを縮めずに残りを取る形を、`.FlexGrow(n).FlexShrink(1).FlexBasis(0)` と 3 つ書かないと作れない）
+  - `.FlexGrow(n)` が basis 0 も書く（問い 2 と聞き直しの選択肢。CSS の `flex-grow` と同じ名前で動きが違う）
+  - shrink を今は公開せず、名前のある行に分ける（部品の中で使っている口を、アプリだけが書けない。問い 3）
+  - `Elements.Spacer(float flex = 1)` を足す（Flutter の `Spacer` の形。`Box().FlexGrow(1)` と同じで、CSS・GPUI・Avalonia・WinUI は持たない。問い 4）
 
 Decision（Avatar の変わる状態、行 B11 の実装の 3 つ目の PR #1392 の問い 1、2026-12-19 にオーナーが推奨のとおりに決定。https://github.com/YUKIKEDA/XylemUI/pull/1392#issuecomment-7845353154 ）:
   `AvatarOptions` の `Activity`・`Presence`・`OutOfOffice`（と `PersonaOptions`・`PresenceBadgeOptions` の同じ欄）は、値でなくシグナルで受ける。
