@@ -1037,21 +1037,28 @@ public sealed class TextTrimmingTests(UiThreadFixture ui) : IDisposable
         });
 
     /// <summary>
-    /// An emoji ZWJ sequence is one grapheme: where the advances alone would cut it after its first or before its last emoji, the
-    /// cut moves to its edge, and the sequence is hidden whole.
+    /// An emoji ZWJ sequence is one grapheme: the text kept is cut at its edges only, also where the advances alone would cut it
+    /// inside.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - The family U+1F468 U+200D U+1F469 U+200D U+1F467 (8 UTF-16 units, 1 to 9 for End and 4 to 12 for Start) after "n" and
-    ///   before "nnnn" for End, after "nnnn" and before "n" for Start; the text 40 px wide, which has room for "n", the first (or
-    ///   last) emoji of the sequence, and the ellipsis, not for the whole sequence. Without the grapheme rule the cut falls inside
-    ///   the sequence (checked by taking the rule out: both cases fail).
+    /// - The family U+1F468 U+200D U+1F469 U+200D U+1F467, 8 UTF-16 units, which the shaper gives one cluster whose advance falls
+    ///   on its first unit:
+    ///   - End: "n", the family (1 to 9), "nnnn"; 40 px wide, too narrow for "n", the family, and the ellipsis.
+    ///   - Start: "nnnn", the family (4 to 12), "n"; 40 px wide.
+    ///   - Middle: "nnnnnnnnn", the family (9 to 17), "n"; 50 px wide, which leaves "nn" before the ellipsis and 18.92 px after it.
+    /// - Start measures the text kept after the ellipsis from a cut to the end, so a cut after the family's first unit leaves out
+    ///   the family's advance and fits: without the grapheme rule it cuts inside the family (checked by taking the rule out: Start
+    ///   hid 0 to 9). End measures the text kept before the ellipsis, which holds the family's advance from its first unit on, and
+    ///   Middle lays its two parts out again and gives up a grapheme more while they do not fit, so those two came out the same
+    ///   without the rule; their cases check that the family goes whole.
     ///
     /// Steps:
     /// - Lay it out; read what was hidden.
     ///
     /// Expected:
-    /// - End hides from 1, the sequence's start; Start hides to 12, its end. Both ends of the hidden text are grapheme boundaries.
+    /// - End hides from 1, the family's start; Start hides to 12, its end; Middle hides 2 to 17, from after "nn" to the family's
+    ///   end. Both ends of the hidden text are grapheme boundaries.
     /// </remarks>
     /// <param name="trimming">The side the text is cut at.</param>
     /// <param name="value">The text.</param>
@@ -1060,7 +1067,7 @@ public sealed class TextTrimmingTests(UiThreadFixture ui) : IDisposable
     [Theory]
     [InlineData(TextTrimming.End, "n\U0001F468\u200D\U0001F469\u200D\U0001F467nnnn", 1, 13)]
     [InlineData(TextTrimming.Start, "nnnn\U0001F468\u200D\U0001F469\u200D\U0001F467n", 0, 12)]
-    [InlineData(TextTrimming.Middle, "n\U0001F468\u200D\U0001F469\u200D\U0001F467nnnnnnnnn", 1, 15)]
+    [InlineData(TextTrimming.Middle, "nnnnnnnnn\U0001F468\u200D\U0001F469\u200D\U0001F467n", 2, 17)]
     public void EmojiSequence_IsHiddenWhole_WhereTheAdvancesWouldCutIt(TextTrimming trimming, string value, int hiddenStart, int hiddenEnd) =>
         ui.Invoke(() =>
         {
