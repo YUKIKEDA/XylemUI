@@ -203,6 +203,46 @@ public sealed class EmojiPickerTests
     }
 
     /// <summary>
+    /// The picker has one list of skin tones for all its cells: assistive technology's Expand on a cell opens it against that cell,
+    /// with that emoji's tones, also while it is open against another, and Collapse on a cell it is not open against leaves it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A picker searched for "hand", so that the waving hand and the raised hand are listed.
+    ///
+    /// Steps:
+    /// - Expand the waving hand, then the raised hand; collapse the waving hand; collapse the raised hand. Read the popup's cells and
+    ///   which of the two cells is open after each.
+    ///
+    /// Expected:
+    /// - The waving hand's tones and its cell open; the raised hand's tones, and its cell alone open, twice; then no popup.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task SkinTones_ExpandAgainstTheCellAsked()
+    {
+        await using Scene scene = await Scene.StartAsync();
+        scene.Type("hand");
+        Element waving = scene.Cell("waving hand");
+        Element raised = scene.Cell("raised hand");
+
+        Assert.Equal(("waving hand: light skin tone", true, false), Set(waving, open: true));
+        Assert.Equal(("raised hand: light skin tone", false, true), Set(raised, open: true));
+        Assert.Equal(("raised hand: light skin tone", false, true), Set(waving, open: false));
+        Assert.Equal((null, false, false), Set(raised, open: false));
+
+        (string? First, bool Waving, bool Raised) Set(Element cell, bool open)
+        {
+            Assert.True(scene.App.Tree.SetPopupOpen(cell.Node, open));
+            _ = scene.App.PumpAndSettle();
+            Assert.Equal(scene.App.Popups.Count, scene.Cells().Count(static name => name.EndsWith(": light skin tone", StringComparison.Ordinal)));
+            return (scene.Cells().Find(static name => name.EndsWith(": light skin tone", StringComparison.Ordinal)), IsOpen(waving), IsOpen(raised));
+        }
+
+        bool IsOpen(Element cell) => scene.App.AccessibilityOf(cell).IsExpanded == true;
+    }
+
+    /// <summary>
     /// An emoji with no skin tones opens no list.
     /// </summary>
     /// <remarks>

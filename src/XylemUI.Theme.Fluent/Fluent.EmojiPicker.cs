@@ -98,6 +98,11 @@ public static partial class Fluent
     {
         _ = button.Width(32).Height(32).Border(1, default(Color));
         DressSubtle(theme, button);
+        _ = Effect.Create(() =>
+        {
+            ButtonLooks look = ButtonLooks.Of(theme.Get(), ButtonAppearance.Subtle);
+            _ = button.Checked(look.Checked).Disabled(look.Disabled);
+        });
         return Tooltip(button, () => Elements.Text(name));
     }
 
@@ -107,6 +112,8 @@ public static partial class Fluent
         DressSubtle(theme, cell);
     }
 
+    // The looks a cell and a group's button share. A cell is never checked or disabled, and a node keeps more for those looks, which a
+    // scroll would make for each cell.
     private static void DressSubtle(IReadOnlySignal<FluentTheme> theme, Element button) =>
         _ = Effect.Create(() =>
         {
@@ -118,8 +125,6 @@ public static partial class Fluent
                 .CornerRadius(look.Radius)
                 .Hovered(look.Hovered)
                 .Pressed(look.Pressed)
-                .Checked(look.Checked)
-                .Disabled(look.Disabled)
                 .FocusVisible(look.FocusVisible);
         });
 

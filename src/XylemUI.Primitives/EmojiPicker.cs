@@ -51,6 +51,10 @@ public static partial class Primitive
         private readonly bool[] _matches = new bool[EmojiTable.Count];
         private readonly List<int> _items = new(EmojiTable.Count);
         private readonly List<int> _recent = [];
+
+        // The one flyout of the skin tones, open against the cell that asked for it.
+        private readonly Signal<bool> _tonesOpen = Signal.Create(false);
+        private PopupBlock _tones = null!;
         private IReadOnlySignal<PrimitiveStrings> _strings = null!;
         private UiTree _tree = null!;
         private TextLanguage _language;
@@ -65,6 +69,7 @@ public static partial class Primitive
             TakeRecent();
             _ = Effect.Create(Filter);
             CheckTheRest();
+            _tones = SharedFlyout(_tree, _tonesOpen, () => _grid.TryRowAt(_tones.Anchor, out int item, out _) ? ToneList(IndexOf(item)) : Box());
             _grid = new GroupedListBoxState<int, int, int>(
                 _shown,
                 static item => item,
@@ -74,7 +79,7 @@ public static partial class Primitive
                 GroupHeader,
                 new ListBoxOptions<int, int> { OnInvoke = item => Pick(IndexOf(item), ToneOf(item)), ScrollBars = _dress?.ScrollBars }
             );
-            Element grid = _grid.Tiled(new TileLayout { MinTileExtent = CellSize, TileExtent = CellSize }).Build();
+            Element grid = WithTones(_grid.Tiled(new TileLayout { MinTileExtent = CellSize, TileExtent = CellSize }).Build());
             _tree.SetStyle(grid.Node, _tree.Nodes.GetRef(grid.Node).Layout.Style with { FlexGrow = 1, MinHeight = Length.Px(0) });
 
             // The text shown while nothing matches, which assistive technology reads politely as it appears, as a property grid's.
@@ -156,6 +161,8 @@ public static partial class Primitive
             _present.Set(present);
             if (!_shown.Peek().SequenceEqual(_items))
             {
+                // The cell the skin tones are open against may leave with the items.
+                _tonesOpen.Set(false);
                 _shown.Set(_items.ToArray());
             }
         }
@@ -210,7 +217,12 @@ public static partial class Primitive
             int item = look.Item.Get();
             int index = IndexOf(item);
             Element cell = Look(index, ToneOf(item));
-            return EmojiTable.TonesOf(index) == EmojiTones.None ? cell : WithTones(cell, index);
+            if (EmojiTable.TonesOf(index) != EmojiTones.None)
+            {
+                _tones.AddAnchor(cell.Node);
+            }
+
+            return cell;
         }
 
         // A cell with an emoji in its middle, named in the window's language. What the cell shows is left out of the accessibility
@@ -220,40 +232,54 @@ public static partial class Primitive
             string text = EmojiTable.TextOf(index, tone);
             Element content = options.Cell?.Invoke(text) ?? Elements.Text(text);
             _tree.SetPartAccessibility(content.Node, Roles.Excluded);
-            Element cell = Row(content)
-                .AlignItems(AlignItems.Center)
-                .JustifyContent(JustifyContent.Center)
-                .Accessible(Computed.Create(() => new AccessibilityInfo { Name = _strings.Get().EmojiNames.NameOf(index, tone) }));
+            Element cell = Row(content).AlignItems(AlignItems.Center).JustifyContent(JustifyContent.Center);
+            NodeHandle node = cell.Node;
+            _ = Effect.Create(() => _tree.SetAccessibility(node, new AccessibilityInfo { Name = _strings.Get().EmojiNames.NameOf(index, tone) }));
             _dress?.Cell?.Invoke(cell);
             return cell;
         }
 
         // The skin tones of an emoji open from its cell as a context menu does: at the up of the right button, the up of the
-        // application key, and the action of Shift+F10. Assistive technology sees a cell that expands.
-        private Element WithTones(Element cell, int index)
-        {
-            var open = Signal.Create(false);
-            return cell.Flyout(open, () => ToneList(index, open))
-                .On(PointerEventKind.Up, EventPhase.Bubble, (in PointerEvent e) =>
+        // application key, and the action of Shift+F10. Assistive technology sees a cell that expands. The picker has one flyout and
+        // one set of handlers, on the grid, so that a cell made while the grid scrolls makes none.
+        private Element WithTones(Element grid) =>
+            grid.On(PointerEventKind.Up, EventPhase.Bubble, (in PointerEvent e) =>
                 {
-                    if (e.Button == PointerButton.Right)
+                    if (e.Button == PointerButton.Right && OpenTones(e.TargetNode))
                     {
                         e.StopPropagation();
-                        open.Set(true);
                     }
                 })
-                .OnAction<MenuActions.OpenContextMenu>((in ActionEvent<MenuActions.OpenContextMenu> _) => open.Set(true))
+                .OnAction<MenuActions.OpenContextMenu>(
+                    (in ActionEvent<MenuActions.OpenContextMenu> e) =>
+                    {
+                        if (!OpenTones(e.TargetNode))
+                        {
+                            e.Propagate();
+                        }
+                    }
+                )
                 .On(KeyEventKind.Up, EventPhase.Bubble, (in KeyEvent e) =>
                 {
-                    if (IsMenuKeyUp(e))
+                    if (IsMenuKeyUp(e) && OpenTones(e.TargetNode))
                     {
                         e.StopPropagation();
-                        open.Set(true);
                     }
                 });
+
+        // Opens the skin tones of the cell a node is in, when it has them.
+        private bool OpenTones(NodeHandle node)
+        {
+            if (!_grid.TryRowAt(node, out int item, out NodeHandle cell) || EmojiTable.TonesOf(IndexOf(item)) == EmojiTones.None)
+            {
+                return false;
+            }
+
+            _tones.OpenAt(cell);
+            return true;
         }
 
-        private Element ToneList(int index, Signal<bool> open)
+        private Element ToneList(int index)
         {
             var tones = new List<int>(EmojiTable.ToneCount);
             for (int tone = 1; tone <= EmojiTable.ToneCount; tone++)
@@ -274,7 +300,7 @@ public static partial class Primitive
                     {
                         OnInvoke = tone =>
                         {
-                            open.Set(false);
+                            _tonesOpen.Set(false);
                             Pick(index, tone);
                         },
                     }

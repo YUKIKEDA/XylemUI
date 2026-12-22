@@ -801,9 +801,9 @@ internal sealed partial class UiTree
 
         if (open)
         {
-            block.Expand();
+            block.OpenAt(node);
         }
-        else
+        else if (block.Anchor == node)
         {
             block.Dismiss();
         }
