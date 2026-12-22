@@ -1,11 +1,13 @@
+using XylemUI.Primitives;
 using XylemUI.Testing;
 using XylemUI.Testing.XUnit;
 using static XylemUI.Elements;
 using static XylemUI.Primitives.Primitive;
 
-namespace XylemUI.Primitives.Tests;
+namespace XylemUI.Theme.Fluent.Tests;
 
-// A text field aligns its text, its placeholder, and the caret of its empty text as its container says (row T18, design §4.12).
+// A text field aligns its text, its placeholder, and the caret of its empty text as its container says (row T18, design §4.12). It
+// shapes text, so it runs here, where HarfBuzz is (testing.mdc).
 public sealed class TextFieldAlignmentTests
 {
     private const float FieldWidth = 200;
@@ -173,7 +175,7 @@ public sealed class TextFieldAlignmentTests
 
         public Element Field { get; private set; }
 
-        public NodeHandle LeafNode => App.Tree.Nodes.GetRef(Content).FirstChild;
+        public Handle<UiNode> LeafNode => App.Tree.Nodes.GetRef(Content).FirstChild;
 
         public TextLeaf Leaf => App.Tree.Nodes.GetRef(LeafNode).Text!;
 
@@ -182,7 +184,7 @@ public sealed class TextFieldAlignmentTests
         // The room the field keeps after the text for the caret.
         public float Room => Math.Max(1, App.Tree.TextEditing.CaretWidth);
 
-        private NodeHandle Content => App.Tree.Nodes.GetRef(Field.Node).FirstChild;
+        private Handle<UiNode> Content => App.Tree.Nodes.GetRef(Field.Node).FirstChild;
 
         public static async Task<Scene> StartAsync(string text, TextAlignment alignment, TextFieldOptions options)
         {
@@ -197,7 +199,7 @@ public sealed class TextFieldAlignmentTests
         // The rectangles the caret's layer draws over its box.
         public List<FillRectCommand> DrawCaret()
         {
-            NodeHandle caret = App.Tree.Nodes.GetRef(Content).NextSibling;
+            Handle<UiNode> caret = App.Tree.Nodes.GetRef(Content).NextSibling;
             ref UiNode node = ref App.Tree.Nodes.GetRef(caret);
             var list = new DisplayList();
             node.Visual!.Draw!(new DrawingContext(list, caret), new Rect(0, 0, node.Layout.Rect.Width, node.Layout.Rect.Height));
