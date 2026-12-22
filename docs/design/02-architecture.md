@@ -627,6 +627,13 @@ static LayoutReason MergeLayoutReason(LayoutReason a, LayoutReason b)
 
 static void EnqueueLayoutRoot(UiTree tree, NodeHandle node, AvailableSpace? space, LayoutReason reason)
 {
+    ref var dirty = ref tree.Nodes.GetRef(node).Dirty;
+    if (!dirty.LayoutQueued)  // 要求の無いノードは、リストを探さずに足す（Issue #1558）
+    {
+        dirty.LayoutQueued = true;
+        tree.LayoutRoots.Add(new LayoutRequest { Node = node, AvailableSpace = space, Reason = reason });
+        return;
+    }
     var roots = CollectionsMarshal.AsSpan(tree.LayoutRoots);
     for (int i = 0; i < roots.Length; i++)
     {
@@ -636,7 +643,6 @@ static void EnqueueLayoutRoot(UiTree tree, NodeHandle node, AvailableSpace? spac
         r.Reason = MergeLayoutReason(r.Reason, reason);
         return;
     }
-    tree.LayoutRoots.Add(new LayoutRequest { Node = node, AvailableSpace = space, Reason = reason });
 }
 
 static void OverwriteLayoutRequest(UiTree tree, NodeHandle node, AvailableSpace? space, LayoutReason reason)
@@ -653,6 +659,8 @@ static void OverwriteLayoutRequest(UiTree tree, NodeHandle node, AvailableSpace?
     EnqueueLayoutRoot(tree, node, space, reason);
 }
 ```
+
+**要求のある印（`DirtyState.LayoutQueued`）:** ノードに、`LayoutRoots` が自分の要求を持つかを表す印を持たせ、要求を足す時に立て、pass がリストを取る時（`TakeLayoutRoots`）に取ったすべての要求について下ろす。layout が投げた要求を戻す時（`RestoreRequest`）は、印の無いノードなら印を立てて足し、印のあるノードだけリストを探して強い理由の方を残す。ノードを取り除く時は、`LayoutRoots` から死んだノードの要求を除き（`DropDead`）、同じ枠を使い直すノードは印の無い `DirtyState` で作られるので、印とリストは食い違わない。印は `DirtyState` の `Epoch` の前の詰め物に入り、`UiNode` の大きさは変わらない。印の無い時は、要求を足すたびにリストを頭から探していたので、多くの葉が一度に根になる変更（たとえば根の文字の大きさを全部の葉が受け継ぐ時）が葉の数の 2 乗の時間になっていた（Issue #1558。NativeAOT で、根の文字の大きさを変える setter が、葉 2,500・5,000・10,000 個で約 1.6・5.5・21 ms から、約 0.35・0.74・1.5 ms になった）。ウィンドウの大きさの変更の要求は、自分の制約を持ち、内容の変更より強いという規則はそのままである。
 
 **`SelfDirty` / `SubtreeDirty`:** `SelfDirty`は変更の起点ノードのみに立て、そこから境界（または根）までの経路上のノードには`SubtreeDirty`のみを伝播する。境界は「子の変化が自分の**サイズ**に影響しない」ノードであり、境界自身の`SelfDirty`は立てない。ただし境界自身も**子の再配置のためにlayout algorithmを再実行する**。内容の変更（`Invalidate`）は、L5 から、変わったノードを layout し直して親が読んだものが変わったと分かったときに、経路へ伝える（下の「大きさが変わらなければ親で止める」）。
 
