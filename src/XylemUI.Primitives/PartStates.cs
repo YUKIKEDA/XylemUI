@@ -75,4 +75,23 @@ public static partial class Primitive
     /// <returns>Whether it holds the focus.</returns>
     internal static bool HoldsFocus(Element element) =>
         element.Tree is { } tree && tree.Nodes.IsAlive(element.Node) && tree.Focus.Focused == element.Node;
+
+    /// <summary>
+    /// Sets or takes away a node's looks for the hover and the press of the nearest ancestor marked with a key (design §2.13,
+    /// "親の状態に従う子の見た目"): a theme whose look of a child follows the whole part's state in one theme and not in another (the
+    /// high-contrast close button of Fluent's document tab) takes it away, which the public <see cref="ElementExtensions.GroupHovered"/>
+    /// and <see cref="ElementExtensions.GroupPressed"/> cannot. A node no longer alive is left as it is.
+    /// </summary>
+    /// <param name="element">The node.</param>
+    /// <param name="group">The key of the ancestor whose state the looks follow.</param>
+    /// <param name="hovered">The look while the ancestor is hovered; <see langword="null"/> takes it away.</param>
+    /// <param name="pressed">The look while the ancestor is pressed; <see langword="null"/> takes it away.</param>
+    internal static void GroupHoveredAndPressed(Element element, StateGroup group, PaintStyle? hovered, PaintStyle? pressed)
+    {
+        if (element.Tree is { } tree && tree.Nodes.IsAlive(element.Node))
+        {
+            tree.SetGroupStyle(element.Node, group, PseudoState.Hovered, hovered);
+            tree.SetGroupStyle(element.Node, group, PseudoState.Pressed, pressed);
+        }
+    }
 }
