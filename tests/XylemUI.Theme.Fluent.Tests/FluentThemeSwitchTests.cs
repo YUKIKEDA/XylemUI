@@ -11,7 +11,7 @@ public sealed class FluentThemeSwitchTests
 {
     /// <summary>
     /// Gets the 16 parts whose light and dark switch allocated and laid out again before Issue #1559, and an open teaching tip,
-    /// whose tail writes its layout values in the theme's effect (PR #1549).
+    /// whose tail writes its layout values in the theme's effect (PR #1549), and parts whose hand-written guard PR #1573 removed.
     /// </summary>
     public static TheoryData<string> PartNames =>
         [
@@ -32,6 +32,10 @@ public sealed class FluentThemeSwitchTests
             "Divider",
             "Avatar",
             "TeachingTip",
+            "Stepper",
+            "SplitView",
+            "DocumentTabs",
+            "MenuSeparator",
         ];
 
     /// <summary>
@@ -89,6 +93,101 @@ public sealed class FluentThemeSwitchTests
         Assert.False(laidOut);
     }
 
+    /// <summary>
+    /// Gets the parts whose returned element takes layout values from the theme's effect, and the size an app chains on it.
+    /// </summary>
+    public static TheoryData<string> ChainedNames => ["Button", "InfoBadge", "MenuSeparator", "TextField"];
+
+    /// <summary>
+    /// A size the app chains on the element a part returns stays at a light, dark, and high-contrast switch, which lays nothing out
+    /// for it and allocates nothing; a theme whose stroke width differs writes the theme's value over the app's (PR #1573's review).
+    /// ButtonStyle and the other records have no size, so chaining is how an app gives a part its own.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app of 900 x 700 that asks for the light theme from a signal, of the part with a size chained on it: a button
+    ///   with the smallest width 200 and the padding 30, 30; an info badge with the padding 9, 0; a menu separator 5 high; a text
+    ///   field with the smallest height 60 and the padding 30, 30. Each also has a border of 5 chained, but the separator, which has
+    ///   none. Settled; the themes made before.
+    ///
+    /// Steps:
+    /// - Set the dark theme; read whether a layout is queued; pump; read the sizes. Set the high-contrast theme; pump; read them.
+    ///   Under <c>PerformanceAssert.DoesNotAllocate</c>, 10 runs: set the dark theme and pump, set the light theme and pump. Set a
+    ///   light theme whose strokeWidthThin is 2; pump; read the border's width, or the separator's height.
+    ///
+    /// Expected:
+    /// - No layout queued at the dark switch; the chained sizes after the dark and after the high-contrast switch; 0 bytes; after
+    ///   the stroke's change, the border 2 wide (2 on the button's left side), or the separator 2 high.
+    /// </remarks>
+    /// <param name="name">The part.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [MemberData(nameof(ChainedNames))]
+    public async Task ChainedSize_StaysAtASwitch_AndATokenChangeWritesTheTheme(string name)
+    {
+        FluentTheme light = FluentTheme.Create(ThemeVariant.Light, Density.Standard, null);
+        FluentTheme dark = FluentTheme.Create(ThemeVariant.Dark, Density.Standard, null);
+        FluentTheme contrast = FluentTheme.Create(ThemeVariant.HighContrast, Density.Standard, null, DarkContrast);
+        FluentTheme thicker = light with { Sizes = light.Sizes with { StrokeWidths = light.Sizes.StrokeWidths with { StrokeWidthThin = 2 } } };
+        Signal<FluentTheme> window = Signal.Create(light);
+        Element part = default;
+        Paint red = Color.FromRgb(0xFF0000);
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+            {
+                FluentTheme.RequestForWindow(window);
+                part = name switch
+                {
+                    "Button" => Fluent.Button(Elements.Text("Save"), static () => { }).MinWidth(200).Padding(30, 30).Border(5, red),
+                    "InfoBadge" => Fluent.InfoBadge(Signal.Create(3)).Padding(9, 0).Border(5, red),
+                    "MenuSeparator" => Fluent.MenuSeparator().Height(5),
+                    _ => Fluent.TextField(Signal.Create("x")).MinHeight(60).Padding(30, 30).Border(5, red),
+                };
+                return Column(part).Padding(20, 20);
+            },
+            Options(Light) with
+            {
+                SupportedLocales = [CldrLocales.En],
+                Width = 900,
+                Height = 700,
+            }
+        );
+        _ = app.PumpAndSettle();
+        string chained = Sizes(app, part);
+
+        window.Set(dark);
+        bool laidOut = app.Tree.LayoutRoots.Count > 0;
+        _ = app.PumpAndSettle();
+        string afterDark = Sizes(app, part);
+        window.Set(contrast);
+        _ = app.PumpAndSettle();
+        string afterContrast = Sizes(app, part);
+        window.Set(light);
+        _ = app.PumpAndSettle();
+        _ = PerformanceAssert.DoesNotAllocate(10, _ =>
+        {
+            window.Set(dark);
+            _ = app.PumpAndSettle();
+            window.Set(light);
+            _ = app.PumpAndSettle();
+        });
+        window.Set(thicker);
+        _ = app.PumpAndSettle();
+        LayoutStyle style = app.Tree.Nodes.GetRef(part.Node).Layout.Style;
+        bool themes = name == "MenuSeparator" ? style.Height.Equals(Length.Px(2)) : style.Border.Left.Equals(LengthPercentage.Px(2));
+
+        Assert.False(laidOut);
+        Assert.Equal((chained, chained), (afterDark, afterContrast));
+        Assert.True(themes);
+    }
+
+    // The sizes an app chains in ChainedSize_StaysAtASwitch_AndATokenChangeWritesTheTheme, as one text to compare.
+    private static string Sizes(HeadlessApp app, Element part)
+    {
+        LayoutStyle s = app.Tree.Nodes.GetRef(part.Node).Layout.Style;
+        return string.Join(" ", s.MinWidth, s.MinHeight, s.Height, s.Padding.Left, s.Padding.Top, s.Border.Left, s.Border.Top);
+    }
+
     private static Element Part(string name)
     {
         var ann = new AvatarOptions { Name = "Ann Lee" };
@@ -120,6 +219,28 @@ public sealed class FluentThemeSwitchTests
             "Divider" => Fluent.Divider(),
             "Avatar" => Fluent.Avatar(ann),
             "TeachingTip" => Fluent.TeachingTip(Box().Width(40).Height(20), Signal.Create(true), static () => Elements.Text("Tip")),
+            "Stepper" => Fluent.Stepper(
+                Signal.Create<IReadOnlyList<string>>(["a", "b", "c"]),
+                s => s,
+                Signal.Create("b"),
+                look => Elements.Text(() => look.Item.Get()),
+                item => Elements.Text(() => item.Get())
+            ),
+            "SplitView" => Fluent.SplitView(
+                Signal.Create<IReadOnlyList<string>>(["x", "y"]),
+                s => s,
+                s => new SplitPane(Signal.Create(1d)) { Name = s },
+                item => Elements.Text(() => item.Get())
+            ),
+            "DocumentTabs" => Fluent.DocumentTabs(
+                Signal.Create<IReadOnlyList<string>>(["Home", "Report"]),
+                s => s,
+                Signal.Create("Report"),
+                look => Elements.Text(() => look.Item.Get()),
+                _ => Box().Height(40),
+                new TabStripOptions<string> { IsClosable = _ => true, CloseRequested = _ => { } }
+            ),
+            "MenuSeparator" => Column(Fluent.MenuSeparator()).Width(100),
             _ => throw new ArgumentOutOfRangeException(nameof(name), name, "Not a part of this test."),
         };
     }

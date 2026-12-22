@@ -198,7 +198,6 @@ public static partial class Fluent
             Paint background = appBackground ?? looks.Background;
             Paint border = appBorder ?? looks.Border;
             _ = _box.Background(background)
-                .BorderPaint(border)
                 .CornerRadius(_circular ? theme.Radii.BorderRadiusCircular : theme.Radii.BorderRadiusSmall)
                 .GroupHovered(_group, style?.Hovered ?? Keep(looks.Hovered, appBackground, appBorder))
                 .GroupPressed(_group, style?.Pressed ?? Keep(looks.Pressed, appBackground, appBorder))

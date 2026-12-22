@@ -74,7 +74,11 @@ public static partial class Fluent
         }
 
         // The border of colorTransparentStroke that Badge draws over its box so that it shows in high contrast (lines 28 to 43): here a
-        // border of strokeWidthThin inside the box, taken from the padding across so that the text sits where Fluent v9's does.
+        // border of strokeWidthThin inside the box, taken from the padding across so that the text sits where Fluent v9's does. The
+        // padding and the border's width are compared with those the part wrote last, not with the node's: the badge is the element
+        // the app receives, so a padding or a border the app chained on it stays at a light and dark switch (PR #1573's review).
+        float padding = -1;
+        float border = -1;
         _ = Effect.Create(() =>
         {
             FluentTheme t = theme.Get();
@@ -92,7 +96,13 @@ public static partial class Fluent
                         _ => (c.ColorBrandBackground, c.ColorNeutralForegroundOnBrand),
                     };
             float thin = t.Sizes.StrokeWidths.StrokeWidthThin;
-            _ = badge.Background(back).Foreground(fore).Border(thin, c.ColorTransparentStroke).CornerRadius(t.Radii.BorderRadiusCircular);
+            if (thin != border)
+            {
+                border = thin;
+                _ = badge.Border(thin, c.ColorTransparentStroke);
+            }
+
+            _ = badge.Background(back).Foreground(fore).BorderPaint(c.ColorTransparentStroke).CornerRadius(t.Radii.BorderRadiusCircular);
             if (!dot)
             {
                 FluentSpacing s = t.Spacing;
@@ -103,7 +113,13 @@ public static partial class Fluent
                     _ => s.SpacingHorizontalXS + s.SpacingHorizontalXXS,
                 };
                 FluentTextStyle style = size == InfoBadgeSize.Small ? t.Typography.Caption2Strong : t.Typography.Caption1Strong;
-                _ = badge.Padding(across - thin, 0).FontWeight(style.Weight).FontSize(style.FontSize).LineHeight(style.LineHeight);
+                if (across - thin != padding)
+                {
+                    padding = across - thin;
+                    _ = badge.Padding(padding, 0);
+                }
+
+                _ = badge.FontWeight(style.Weight).FontSize(style.FontSize).LineHeight(style.LineHeight);
             }
         });
         return badge;

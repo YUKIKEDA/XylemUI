@@ -115,11 +115,7 @@ public static partial class Fluent
         {
             StepLooks looks = StepLooks.Of(theme);
             StepLooks.Kind kind = StepLooks.KindOf(state, selected, enabled);
-            _ = _circle
-                .Background(looks.Fill[(int)kind])
-                .BorderPaint(looks.Border[(int)kind])
-                .Foreground(looks.Glyph[(int)kind])
-                .CornerRadius(theme.Radii.BorderRadiusCircular);
+            _ = _circle.Background(looks.Fill[(int)kind]).Foreground(looks.Glyph[(int)kind]).CornerRadius(theme.Radii.BorderRadiusCircular);
             FluentTextStyle number = theme.Typography.Caption1Strong;
             _ = _circle.FontWeight(number.Weight).FontSize(number.FontSize).LineHeight(number.LineHeight);
 
