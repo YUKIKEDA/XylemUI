@@ -20,7 +20,7 @@ public sealed class FluentInfoArrowTests
     /// square from the side's start: a square of the height × √2 turned by 225°, its center on the inner edge of the border, in
     /// colorNeutralBackground1 with a border of 1 of colorTransparentStroke and the corner borderRadiusSmall at its tip, over the
     /// surface and clipped to below the inner edge; under the surface, the two shadows of shadow16. The flyout is the arrow's height
-    /// above the button. The arrow is 6 high for the medium label and 8 for the large one.
+    /// above the button. The arrow is 6 high for the small and the medium label and 8 for the large one.
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -36,12 +36,14 @@ public sealed class FluentInfoArrowTests
     /// - The box over the surface draws a clip whose top is the point on the inner edge of the flyout's bottom border at the larger
     ///   of the button's center and 8 + the height × √2 / 2 from its left; in it a transform of a turn of 225° about that point; then
     ///   the square of the height × √2 about that point in those colors with the first corner 2 and a border of 1; then the ends.
-    /// - The node around the surface draws shadow16's ambient and key shadow under the same square.
+    /// - The node around the surface draws a clip, the same transform, then shadow16's ambient and key shadow under the same
+    ///   square, in their colors and half their blur radii as the standard deviations, their offsets turned back by 225°.
     /// </remarks>
     /// <param name="size">The label's size.</param>
     /// <param name="height">The arrow's height.</param>
     /// <returns>A task that completes when the test ends.</returns>
     [UiTheory]
+    [InlineData(InfoLabelSize.Small, 6f)]
     [InlineData(InfoLabelSize.Medium, 6f)]
     [InlineData(InfoLabelSize.Large, 8f)]
     public async Task Arrow_PointsAtTheButton_FromBelowTheFlyout(InfoLabelSize size, float height)
@@ -74,6 +76,7 @@ public sealed class FluentInfoArrowTests
             [CommandTag.PushState, CommandTag.PushState, CommandTag.Shadow, CommandTag.Shadow, CommandTag.Pop, CommandTag.Pop],
             Tags(Drawn(app, flyout))
         );
+        AssertShadows(app, flyout, 225);
         Matrix3x2 expected = Matrix3x2.CreateRotation(225 * MathF.PI / 180) * Matrix3x2.CreateTranslation(along, at.Height - 1);
         Assert.Equal(expected.M11, transform.M11, 0.001f);
         Assert.Equal(expected.M12, transform.M12, 0.001f);
@@ -242,6 +245,82 @@ public sealed class FluentInfoArrowTests
         Assert.Same(light.Over, again.Over);
 
         (DrawFunc, DrawFunc) Functions() => (app.Tree.Nodes.GetRef(flyout).Visual!.Draw!, app.Tree.Nodes.GetRef(front).Visual!.Draw!);
+    }
+
+    /// <summary>
+    /// A flyout that does not fit above the button flips below it, and its arrow follows: from its top side, turned by 45°, the
+    /// arrow's height below the button, with its shadows turned with it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app, light, in the locale "en", of 900 × 500, of an info label "Email", 300 from the left and 4 from the top.
+    ///
+    /// Steps:
+    /// - Click the info button; settle; read the flyout's box and the button's in the window; draw the node around the flyout's
+    ///   surface and the box over it on a display list.
+    ///
+    /// Expected:
+    /// - The flyout's top is 6 below the button's bottom.
+    /// - The arrow's transform is a turn of 45° about the point on the inner edge of the flyout's top border at the larger of the
+    ///   button's center and 8 + 3√2 from its left; the shadows are shadow16's, their offsets turned back by 45°.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Arrow_OfAFlippedFlyout_PointsFromItsTop()
+    {
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () => Column(Fluent.InfoLabel(Elements.Text("Email"), () => Elements.Text("We never share it."))).Padding(300, 4),
+            Options(Light) with
+            {
+                SupportedLocales = [CldrLocales.En],
+                Width = 900,
+                Height = 500,
+            }
+        );
+        _ = app.PumpAndSettle();
+        Element button = app.FindByRole(SemanticsRole.Button, "Email Information")[0];
+        app.Pointer.Click(button);
+        _ = app.PumpAndSettle();
+
+        Rect box = WindowRect(app, button.Node);
+        NodeHandle flyout = Flyout(app);
+        Rect at = WindowRect(app, flyout);
+        float edge = 1.414f * 6;
+        float along = Math.Max(8 + (edge / 2), box.X + (box.Width / 2) - at.X);
+        Assert.Equal(6, at.Y - (box.Y + box.Height), 0.01f);
+        (Matrix3x2 transform, _) = Arrow(app, flyout);
+        Matrix3x2 expected = Matrix3x2.CreateRotation(45 * MathF.PI / 180) * Matrix3x2.CreateTranslation(along, 1);
+        Assert.Equal(expected.M11, transform.M11, 0.001f);
+        Assert.Equal(expected.M12, transform.M12, 0.001f);
+        Assert.Equal(expected.M31, transform.M31, 0.01f);
+        Assert.Equal(expected.M32, transform.M32, 0.01f);
+        AssertShadows(app, flyout, 45);
+    }
+
+    // The checks that the node around the flyout's surface draws shadow16's ambient and key shadow, their offsets turned back by
+    // the arrow's turn.
+    private static void AssertShadows(HeadlessApp app, NodeHandle flyout, float degrees)
+    {
+        DisplayListReader reader = Drawn(app, flyout).GetReader();
+        for (int i = 0; i < 2; i++)
+        {
+            Assert.True(reader.TryNext(out CommandTag push));
+            Assert.Equal(CommandTag.PushState, push);
+            _ = reader.ReadState(out _);
+        }
+
+        Matrix3x2 back = Matrix3x2.CreateRotation(-degrees * MathF.PI / 180);
+        FluentShadow shadow16 = LightTheme.Shadows.Shadow16;
+        foreach (BoxShadow given in (ReadOnlySpan<BoxShadow>)[shadow16.Ambient, shadow16.Key])
+        {
+            Assert.True(reader.TryNext(out CommandTag tag));
+            Assert.Equal(CommandTag.Shadow, tag);
+            ShadowCommand drawn = reader.ReadShadow();
+            Vector2 offset = Vector2.Transform(given.Offset, back);
+            Assert.Equal((given.Color, given.BlurRadius / 2), (drawn.Color, drawn.Sigma));
+            Assert.Equal(offset.X, drawn.Offset.X, 0.01f);
+            Assert.Equal(offset.Y, drawn.Offset.Y, 0.01f);
+        }
     }
 
     // The open flyout's node with a draw function: the box around its surface in the dialog's node, which draws the arrow's shadows.
