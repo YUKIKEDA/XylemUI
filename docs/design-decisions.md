@@ -4000,3 +4000,18 @@ Decision（設計の PR の問い 9。2026-12-22 にオーナーが推奨の案�
 Rejected:
   - 先頭と中央も複数行で切る（文章全体の先頭か中央から隠し、残りを上限の行数に折り返す。読んだ上流に、この形を持つものが無い。問い 9）
   - GPUI と同じにする（先頭は行の幅 × 行数を 1 行の幅として切り、中央は行数を見ない。`line_wrapper.rs` 370〜381 行目。折り返した後の行数が上限を超えることがある。問い 9）
+
+Decision（設計の PR #1566 のレビューの B3。2026-12-22 にオーナーが推奨の案を選んで決定。[PR #1566 のコメント 7949381654](https://github.com/YUKIKEDA/XylemUI/pull/1566#issuecomment-7949381654)）:
+  切る位置と行数の上限を 1 つの口 `.TextTrimming(value, maxLines)` にまとめ、1 つの値として受け継ぐ。切れたかどうかは、状態を付けて読む（`.TextTrimmed(state)` と `state.IsTrimmed`）。
+
+Rejected:
+  - 位置と行数を 2 つの口に分ける（`.TextTrimming(...)` と `.MaxLines(...)`。WinUI、Avalonia、Flutter、GPUI の形。外の箱と内の箱に分けて書くと、先頭か中央と 2 行以上の組み合わせが葉で初めて出会い、例外を layout か解く時に投げることになる。`TextFieldOptions.MaxLines` と、同じ名前で意味の違う口が並ぶ）
+  - 切れたことを関数で知らせる（`.OnTextTrimmedChanged(関数)`。`LayoutSizeState` と `ScrollState` の、付けて読む形とそろわない）
+
+Decision（設計の PR #1566 のレビューの B2。2026-12-22 にオーナーが推奨の案を選んで決定。[PR #1566 のコメント 7949438515](https://github.com/YUKIKEDA/XylemUI/pull/1566#issuecomment-7949438515)）:
+  先頭か中央で切る文字は、強制改行を空白として数え、全体を 1 行につないで、その行の先頭か中央を切る。「…」は実際に文字を隠した所に 1 つだけ出て、つないだ行が収まれば出ない。
+
+Rejected:
+  - 最初の行を、指定の位置で切る（Avalonia の `CollapseForTruncation` の形。隠れているのは後ろの行なのに、「…」が前か中ほどに出る）
+  - 最初の行を、末尾で切る（先頭と中央の指定が効かない時がある）
+  - 幅で使い分ける（最初の行が収まらない時だけ指定の位置で切る。見た目が、幅によって先頭と末尾で入れ替わる）
