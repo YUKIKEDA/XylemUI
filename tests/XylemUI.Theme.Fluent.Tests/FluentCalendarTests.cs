@@ -255,6 +255,48 @@ public sealed class FluentCalendarTests
     }
 
     /// <summary>
+    /// The year view lies over the month view under the head: the calendar keeps the month's height in both views, and what follows
+    /// it starts at its bottom.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app, light, in "en", of a column of a calendar of one day, none chosen, and a box of 10 after it.
+    ///
+    /// Steps:
+    /// - Pump; read the calendar's and the box's rectangles; click the title ("Select year"); pump; read them again.
+    ///
+    /// Expected:
+    /// - In both views, the calendar 1 + 2 + IconButtonMedium + 7 × 42 + 2 + 1 high (the head and the month's 7 rows of 42 inside the
+    ///   inset of 2 and the border of 1), and the box at the calendar's bottom.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task YearView_LiesOverTheMonth_AndKeepsItsHeight()
+    {
+        float button = FluentTheme.Create(ThemeVariant.Light, Density.Standard, null).Sizes.IconButtonMedium;
+        Signal<DateOnly?> value = Signal.Create<DateOnly?>(null);
+        Element calendar = default;
+        Element after = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+            {
+                calendar = Fluent.Calendar(value);
+                after = Box().Width(10).Height(10);
+                return Column(calendar, after);
+            },
+            English(Light)
+        );
+        _ = app.PumpAndSettle();
+        (float, float) month = Heights(app, calendar, after);
+        app.Pointer.Click(app.FindByRole(SemanticsRole.Button, "Select year")[0]);
+        _ = app.PumpAndSettle();
+
+        float high = 1 + 2 + button + (7 * 42f) + 2 + 1;
+        Assert.Equal((high, high), month);
+        Assert.Equal((high, high), Heights(app, calendar, after));
+    }
+
+    /// <summary>
     /// The app's values of CalendarStyle win over the theme's also after the theme changes.
     /// </summary>
     /// <remarks>
@@ -592,6 +634,13 @@ public sealed class FluentCalendarTests
             (true, new PaintStyle { Background = c.ColorBrandBackgroundInvertedPressed, Foreground = c.ColorNeutralForeground1Static }),
             (seen[2].Pressed, seen[2].PressLook)
         );
+    }
+
+    // The calendar's height, and the distance from its top to the top of the element after it.
+    private static (float Calendar, float After) Heights(HeadlessApp app, Element calendar, Element after)
+    {
+        Rect rect = app.Tree.GetRect(calendar.Node);
+        return (rect.Height, app.Tree.GetRect(after.Node).Y - rect.Y);
     }
 
     private static HeadlessOptions English(SystemAppearance appearance) => Options(appearance) with { SupportedLocales = [CldrLocales.En] };

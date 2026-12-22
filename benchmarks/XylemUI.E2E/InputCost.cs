@@ -18,7 +18,10 @@ namespace XylemUI.E2E;
 // brings 8 coalesced points that the first leaf's handler reads (row I1a, design §7, "Touch and pen"). A touch's drag moves the wheel's
 // scroll container 1 pixel up and down by turns; a fling's frame moves a container 100,000 high one step of a fling at 8,000 pixels a
 // second; and a frame reads its time from the system's clock (row I1b). The text field's typing, word move, blink, and drag are in
-// TextFieldCost (row P02b).
+// TextFieldCost (row P02b). A group's hover change (row P02d5, design §2.13, "親の状態に従う子の見た目") moves between two leaves that
+// are state groups' marks with no look of their own, over their padding, each holding a child with a group hovered look; its control
+// is the same move between leaves with a hovered look of their own. Both count the leaves' enters, so that each move is checked to
+// change the hover.
 internal static class InputCost
 {
     private const int Moves = 10_000;
@@ -40,6 +43,14 @@ internal static class InputCost
             using var hover = new Chain(1, scoped);
             report.Number($"us_per_hover_change{suffix}_p50", Median(21, () => hover.Time(changeHover: true)));
             report.Number($"us_per_click{suffix}_p50", Median(21, hover.TimeClicks));
+        }
+
+        foreach (bool group in new[] { false, true })
+        {
+            using var counted = new Chain(1, scoped: false, countEnters: true, group: group);
+            string name = group ? "us_per_group_hover_change_p50" : "us_per_hover_change_counted_p50";
+            report.Number(name, Median(21, () => counted.Time(changeHover: true)));
+            report.Number(group ? "group_hover_marks_dependents" : "hover_counted_leaves", counted.Dependents);
         }
 
         foreach (int depth in new[] { 1, 50 })
@@ -124,16 +135,21 @@ internal static class InputCost
     {
         private readonly GlyphAtlas _atlas = new(new NoGlyphs());
         private readonly bool _readPoints;
+        private readonly bool _countEnters;
+        private readonly bool _group;
         private WindowInput _input = null!;
+        private int _enters;
         private ScopeHandle _scope;
         private int _handled;
         private int _moves;
         private int _clicks;
         private int _points;
 
-        public Chain(int depth, bool scoped, bool readPoints = false)
+        public Chain(int depth, bool scoped, bool readPoints = false, bool countEnters = false, bool group = false)
         {
             _readPoints = readPoints;
+            _countEnters = countEnters;
+            _group = group;
             var tree = new UiTree();
             if (scoped)
             {
@@ -147,6 +163,9 @@ internal static class InputCost
 
         public double HandlersPerMove => (double)_handled / _moves;
 
+        // The marks' counts of dependents, summed (2 for the group's chain), or the leaves for the control.
+        public int Dependents { get; private set; }
+
         // The microseconds of one move: over the first leaf, or alternately over each when the hover changes. Moves as many before,
         // unmeasured.
         public double Time(bool changeHover, PointerType type = PointerType.Mouse)
@@ -154,9 +173,16 @@ internal static class InputCost
             _handled = 0;
             _moves = 0;
             Move(changeHover, type);
+            _enters = 0;
             long start = Stopwatch.GetTimestamp();
             Move(changeHover, type);
-            return Stopwatch.GetElapsedTime(start).TotalMicroseconds / InputCost.Moves;
+            double microseconds = Stopwatch.GetElapsedTime(start).TotalMicroseconds / InputCost.Moves;
+            if (_countEnters && _enters != InputCost.Moves)
+            {
+                throw new InvalidOperationException($"The leaves counted {_enters} enters of {InputCost.Moves} moves.");
+            }
+
+            return microseconds;
         }
 
         // The microseconds of one click, a press and a release on the first leaf. Clicks as many before, unmeasured.
@@ -252,7 +278,40 @@ internal static class InputCost
                 tree.AppendChild(parent, leaf);
                 tree.AddPointerHandler(leaf, PointerEventKind.Move, EventPhase.Capture, count);
                 tree.AddPointerHandler(leaf, PointerEventKind.Move, EventPhase.Bubble, count);
-                tree.SetHoveredStyle(leaf, new PaintStyle { Background = Color.FromRgb(0xE8E8E8) });
+                if (_countEnters)
+                {
+                    tree.AddPointerHandler(leaf, PointerEventKind.Enter, EventPhase.Bubble, (in PointerEvent _) => _enters++);
+                }
+
+                if (_group)
+                {
+                    // The mark's child is away from the point the moves aim at, so that they hover the mark over its padding.
+                    var key = new StateGroup();
+                    tree.SetStateGroup(leaf, key);
+                    NodeHandle child = tree.CreateNode(
+                        new LayoutStyle
+                        {
+                            Position = Position.Absolute,
+                            Inset = new EdgeInsets<LengthPercentageAuto>(
+                                LengthPercentageAuto.Px(8),
+                                LengthPercentageAuto.Px(8),
+                                LengthPercentageAuto.Auto,
+                                LengthPercentageAuto.Auto
+                            ),
+                            Width = Length.Px(2),
+                            Height = Length.Px(2),
+                        }
+                    );
+                    tree.AppendChild(leaf, child);
+                    tree.SetGroupStyle(child, key, PseudoState.Hovered, new PaintStyle { Background = Color.FromRgb(0xE8E8E8) });
+                    Dependents += tree.Nodes.GetRef(leaf).Input!.GroupDependents;
+                }
+                else
+                {
+                    tree.SetHoveredStyle(leaf, new PaintStyle { Background = Color.FromRgb(0xE8E8E8) });
+                    Dependents++;
+                }
+
                 if (x == 0)
                 {
                     tree.AddPointerHandler(leaf, PointerEventKind.Click, EventPhase.Bubble, (in PointerEvent _) => _clicks++);

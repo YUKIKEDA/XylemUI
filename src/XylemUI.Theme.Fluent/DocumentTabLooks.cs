@@ -45,6 +45,12 @@ internal sealed class DocumentTabLooks
             (CloseBackground, CloseForeground, SelectedCloseForeground, CloseBorder) = (buttonFace, buttonText, highlight, c.ColorSubtleBackground);
             CloseHovered = new PaintStyle { BorderPaint = buttonText };
             ClosePressed = CloseHovered;
+
+            // TabViewItemHeaderPointerOverCloseButton* and TabViewItemHeaderPressedCloseButton*: no fill under HighlightText while
+            // a tab that is not selected is hovered or pressed (TabView.xaml lines 320 to 321 and 330 to 331, TabView_themeresources.xaml
+            // lines 206 to 207 and 213 to 214), so that the button shows the tab's Highlight; the light and dark themes keep the
+            // close button's colors at rest there (lines 47 to 60 and 125 to 138).
+            CloseInHoveredTab = new PaintStyle { Background = c.ColorTransparentBackground, Foreground = highlightText };
             CloseDisabled = new PaintStyle
             {
                 Background = window,
@@ -213,6 +219,12 @@ internal sealed class DocumentTabLooks
     /// Gets the look of a close button while pressed.
     /// </summary>
     public PaintStyle ClosePressed { get; }
+
+    /// <summary>
+    /// Gets the look of the close button of a tab that is not selected while the tab is hovered or pressed: in high contrast, no
+    /// fill under HighlightText; <see langword="null"/> in the other themes, whose button keeps its colors at rest.
+    /// </summary>
+    public PaintStyle? CloseInHoveredTab { get; }
 
     /// <summary>
     /// Gets the look of the close button of a tab that cannot be chosen.

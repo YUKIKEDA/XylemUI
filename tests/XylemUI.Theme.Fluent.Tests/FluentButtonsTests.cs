@@ -634,7 +634,7 @@ public sealed class FluentButtonsTests
         _ = app.PumpAndSettle();
         AccessibilityNodeInfo info = app.AccessibilityOf(button);
         Handle<UiNode> column = app.Tree.Nodes.GetRef(app.Tree.Nodes.GetRef(button.Node).FirstChild).FirstChild;
-        Handle<UiNode> secondary = app.Tree.Nodes.GetRef(app.Tree.Nodes.GetRef(column).FirstChild).NextSibling;
+        Handle<UiNode> secondary = app.Tree.Nodes.GetRef(app.Tree.Nodes.GetRef(app.Tree.Nodes.GetRef(column).FirstChild).NextSibling).FirstChild;
         TextStyleKey style = app.Tree.Nodes.GetRef(secondary).Text!.Style;
 
         Assert.Equal((SemanticsRole.Button, "Save", "To the cloud"), (info.Role, info.Name, info.Description));

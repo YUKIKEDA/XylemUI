@@ -7,7 +7,8 @@ namespace XylemUI.Tests;
 
 // A node given a separator and no name joins its children's names (design §4.4.1, "A row's name"; Issue #1460): it joins again when
 // a child moves away to another node, gives way to a name the app gives it later and takes the joined name back when that name
-// goes, and a cycle of names through a labelled-by relation takes one turn an update.
+// goes, and a cycle of names through a labelled-by relation takes one turn an update. A part's node among its own labels gives its
+// part's name there (design §13.1, "情報ボタン付きのラベル").
 [Collection(UiThreadGroup.Name)]
 public sealed class AccessibilityNameJoinTests(UiThreadFixture ui)
 {
@@ -185,6 +186,44 @@ public sealed class AccessibilityNameJoinTests(UiThreadFixture ui)
 
             Assert.Equal("A, B, C", before);
             Assert.Same(before, accessibility.Find(row.Node)!.Name);
+        });
+
+    /// <summary>
+    /// A part's node among its own labels gives its part's name in their place, after the label before it, and is not among the
+    /// labels AccessKit is told of.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A row of the group "Email" and a button whose part's name is "Information", labelled by the group and then by itself.
+    ///
+    /// Steps:
+    /// - Make the tree; read the button's name and its labels.
+    ///
+    /// Expected:
+    /// - "Email Information"; the group's node alone.
+    /// </remarks>
+    [Fact]
+    public void APartAmongItsOwnLabels_GivesItsPartsName() =>
+        ui.Invoke(() =>
+        {
+            Element label = default;
+            Element button = default;
+            using var scene = new Scene();
+            scene.Mount(() =>
+            {
+                label = Named("Email");
+                button = Box().Width(20).Height(5);
+                UiTree tree = UiTree.Current!;
+                tree.SetPartAccessibility(button.Node, new AccessibilityInfo { Role = SemanticsRole.Button, Name = "Information" });
+                tree.AddAccessibilityRelation(button.Node, AccessibilityRelation.LabelledBy, label.Node);
+                tree.AddAccessibilityRelation(button.Node, AccessibilityRelation.LabelledBy, button.Node);
+                return Row(label, button);
+            });
+            AccessibilityTree accessibility = scene.Start();
+            AccessibilityNode node = accessibility.Find(button.Node)!;
+
+            Assert.Equal("Email Information", node.Name);
+            Assert.Equal([accessibility.Find(label.Node)!.Id], node.LabelledBy!);
         });
 
     private static Element Named(string name) =>

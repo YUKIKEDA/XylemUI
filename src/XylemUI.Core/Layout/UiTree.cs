@@ -627,7 +627,8 @@ internal sealed partial class UiTree
 
     /// <summary>
     /// Adds a node to a relation a node holds, after those it holds (design §4.4.1, "Relations"); for the error message, the node
-    /// replaces the one there.
+    /// replaces the one there. Unlike <see cref="ElementExtensions.LabelledBy"/>, a part may put the node itself among its labels,
+    /// where it gives its part's name (an info button, design §13.1, "情報ボタン付きのラベル").
     /// </summary>
     /// <param name="holder">The node that holds the relation.</param>
     /// <param name="kind">The relation; <see langword="null"/> for the error message.</param>
@@ -2778,7 +2779,9 @@ internal sealed partial class UiTree
 
     /// <summary>
     /// Sets or clears a pseudo-state of a live node. A change marks the node to be drawn again only when it has a look for that
-    /// state (design §2.13).
+    /// state, or when it is a state group's mark with a descendant whose look resolves to it and the state is not Disabled, which a
+    /// group does not pass on (design §2.13, "親の状態に従う子の見た目"): the list is built again whole, so the descendants are not
+    /// marked.
     /// </summary>
     /// <param name="node">The live node.</param>
     /// <param name="state">The pseudo-state.</param>
@@ -2793,7 +2796,7 @@ internal sealed partial class UiTree
         }
 
         n.Pseudo = next;
-        if (n.Visual?.States?.Has(state) == true)
+        if (n.Visual?.States?.Has(state) == true || (n.Input is { GroupDependents: > 0 } && (state & ~PseudoState.Disabled) != 0))
         {
             Invalidation.Invalidate(this, node, ChangeKind.Color);
         }
@@ -2909,6 +2912,7 @@ internal sealed partial class UiTree
         // parent does not list the child yet. So in InsertAfter, DetachChildren, and Detach.
         Actions.LinkChanged(child);
         NoteAttached(child);
+        GroupSubtreeJoined(child);
     }
 
     /// <summary>
@@ -2974,6 +2978,7 @@ internal sealed partial class UiTree
         Invalidation.MarkChildrenChanged(this, parent);
         Actions.LinkChanged(child);
         NoteAttached(child);
+        GroupSubtreeJoined(child);
     }
 
     /// <summary>
@@ -3033,6 +3038,13 @@ internal sealed partial class UiTree
     internal void DetachChildren(NodeHandle parent)
     {
         NodeHandle child = Nodes.GetRef(parent).FirstChild;
+        if (GroupLookNodes > 0)
+        {
+            for (NodeHandle leaving = child; !leaving.IsNone; leaving = Nodes.GetRef(leaving).NextSibling)
+            {
+                GroupSubtreeLeaving(leaving);
+            }
+        }
 
         // What the children took from the parent's text styles, kept for each (TextStyleDetached), read once for them all.
         bool keepsTextStyle = TakesTextStyle(parent, out InheritedTextStyle given);
@@ -3560,6 +3572,7 @@ internal sealed partial class UiTree
     // Takes node out of parent's list of children, given the child right before it.
     private void Detach(NodeHandle parent, NodeHandle previous, NodeHandle node, bool inFlow)
     {
+        GroupSubtreeLeaving(node);
         ref UiNode p = ref Nodes.GetRef(parent);
         NodeHandle next = Nodes.GetRef(node).NextSibling;
         if (previous.IsNone)
@@ -3755,6 +3768,7 @@ internal sealed partial class UiTree
             FocusableWhenDisabledNodes--;
         }
 
+        ForgetGroupLook(node);
         _textStyles?.Forget(node, (Nodes.GetRef(node).TextStyleMarks & TextStyleMarks.Holds) != 0);
         ErrorReporting.Forget(this, node);
         Nodes.Free(node);

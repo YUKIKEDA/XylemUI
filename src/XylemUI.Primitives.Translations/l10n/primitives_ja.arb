@@ -48,6 +48,7 @@
   "firstPageTooltip": "最初のページ",
   "@firstPageTooltip": {"x-xylem-flutter": "material"},
   "fitColumnLabel": "列の幅を内容に合わせる",
+  "infoButtonLabel": "情報",
   "invalidDateFormatLabel": "形式が無効です。",
   "@invalidDateFormatLabel": {"x-xylem-flutter": "material"},
   "invalidDateRangeLabel": "範囲が無効です。",

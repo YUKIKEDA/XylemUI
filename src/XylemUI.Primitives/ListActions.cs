@@ -69,6 +69,18 @@ internal enum ListStep
 
     /// <summary>Moves the rows one place toward the end.</summary>
     MoveNext,
+
+    /// <summary>To the item in the line before, in a grid view.</summary>
+    Above,
+
+    /// <summary>To the item in the line after, in a grid view.</summary>
+    Below,
+
+    /// <summary>Moves the rows a line toward the start, in a grid view.</summary>
+    MoveAbove,
+
+    /// <summary>Moves the rows a line toward the end, in a grid view.</summary>
+    MoveBelow,
 }
 
 /// <summary>
@@ -195,5 +207,54 @@ public static class ListActions
     {
         /// <inheritdoc/>
         internal override ListStep Step => ListStep.MoveNext;
+    }
+
+    /// <summary>
+    /// Moves to the item in the line before, at the place in the line the moves across lines remember (design §13.1, "GridView",
+    /// G5 and G7); the default of the up arrow in a grid view (the left arrow in one that scrolls across), with Shift and Control for
+    /// <see cref="ListAction.Extend"/> and <see cref="ListAction.Keep"/>. A list of rows passes it on.
+    /// </summary>
+    [Action("list::SelectAbove")]
+    public sealed class SelectAbove : ListAction
+    {
+        /// <inheritdoc/>
+        internal override ListStep Step => ListStep.Above;
+    }
+
+    /// <summary>
+    /// Moves to the item in the line after, at the remembered place in the line, or to the last item when that line has none there
+    /// (design §13.1, "GridView", G3, G5, and G7); the default of the down arrow in a grid view (the right arrow in one that scrolls
+    /// across). A list of rows passes it on.
+    /// </summary>
+    [Action("list::SelectBelow")]
+    public sealed class SelectBelow : ListAction
+    {
+        /// <inheritdoc/>
+        internal override ListStep Step => ListStep.Below;
+    }
+
+    /// <summary>
+    /// Asks to move the focused row, or the selected rows when it is selected, toward the start by as many places as the focus moves
+    /// to the item in the line before (<see cref="ListBoxOptions{T, TKey}.OnMove"/>, design §13.1, "GridView", PR #1505's proposal
+    /// 11); the default of Alt and the up arrow in a grid view (the left arrow in one that scrolls across). A list that does not move
+    /// its rows, and a list of rows, passes it on.
+    /// </summary>
+    [Action("list::MoveAbove")]
+    public sealed class MoveAbove : ListAction
+    {
+        /// <inheritdoc/>
+        internal override ListStep Step => ListStep.MoveAbove;
+    }
+
+    /// <summary>
+    /// Asks to move the focused row, or the selected rows when it is selected, toward the end by as many places as the focus moves to
+    /// the item in the line after (<see cref="ListBoxOptions{T, TKey}.OnMove"/>); the default of Alt and the down arrow in a grid view
+    /// (the right arrow in one that scrolls across). A list that does not move its rows, and a list of rows, passes it on.
+    /// </summary>
+    [Action("list::MoveBelow")]
+    public sealed class MoveBelow : ListAction
+    {
+        /// <inheritdoc/>
+        internal override ListStep Step => ListStep.MoveBelow;
     }
 }
