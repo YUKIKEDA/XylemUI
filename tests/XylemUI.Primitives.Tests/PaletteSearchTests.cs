@@ -158,6 +158,69 @@ public sealed class PaletteSearchTests
     }
 
     /// <summary>
+    /// A character whose case is the text's costs nothing in a word with a capital, and a word with no capital costs nothing whatever the
+    /// text's case is: the 0.9 is for the characters that differ alone.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A search over <c>editor: Save</c>, whose <c>sa</c> scores 62 as in <c>editor: save</c>.
+    ///
+    /// Steps:
+    /// - Score the query.
+    ///
+    /// Expected:
+    /// - <c>Sa</c> and <c>sa</c>: 62 less 0.12. <c>SA</c>, one character of another case: 62 × 0.9 less 0.12. <c>sA</c>, two:
+    ///   62 × 0.81 less 0.12.
+    /// </remarks>
+    /// <param name="query">The query.</param>
+    /// <param name="factor">What the points are multiplied by.</param>
+    [Theory]
+    [InlineData("Sa", 1)]
+    [InlineData("sa", 1)]
+    [InlineData("SA", 0.9)]
+    [InlineData("sA", 0.81)]
+    public void TryScore_OnlyTheCharactersOfTheOtherCase_CostTheirNineTenths(string query, double factor)
+    {
+        var search = new PaletteSearch(["editor: Save"]);
+        search.SetQuery(query);
+
+        Assert.True(search.TryScore(0, out double score));
+        Assert.Equal((62 * factor) - 0.12, score, 6);
+    }
+
+    /// <summary>
+    /// A space after a backslash is a character of its word: the word matches only where the text has the space between its parts, in
+    /// their order, while a space alone splits two words that match in any order.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A search over <c>save as</c>, <c>as save</c>, and <c>saveas</c>.
+    ///
+    /// Steps:
+    /// - Set the query <c>save as</c> and score the three; then <c>save\ as</c>, and read the positions in the first.
+    ///
+    /// Expected:
+    /// - The two words match all three. The one word matches the first alone, at each of its seven characters, the space among them.
+    /// </remarks>
+    [Fact]
+    public void SetQuery_ASpaceAfterABackslash_StaysInItsWord()
+    {
+        var search = new PaletteSearch(["save as", "as save", "saveas"]);
+        bool[] Matching() => [search.TryScore(0, out _), search.TryScore(1, out _), search.TryScore(2, out _)];
+
+        search.SetQuery("save as");
+        bool[] twoWords = Matching();
+        search.SetQuery("save\\ as");
+        bool[] oneWord = Matching();
+        int[] matched = new int[8];
+        _ = search.TryScore(0, matched, out _, out int count);
+
+        Assert.Equal([true, true, true], twoWords);
+        Assert.Equal([true, false, false], oneWord);
+        Assert.Equal([0, 1, 2, 3, 4, 5, 6], matched[..count]);
+    }
+
+    /// <summary>
     /// Setting a query and scoring 1,000 texts allocate nothing.
     /// </summary>
     /// <remarks>

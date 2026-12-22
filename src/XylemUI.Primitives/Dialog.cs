@@ -63,6 +63,12 @@ public sealed record DialogOptions
     /// palette", question 13-7).
     /// </summary>
     internal float? Top { get; init; }
+
+    /// <summary>
+    /// Gets what reads the room to the window's left and right edges while the dialog is open, in place of <see cref="Margin"/> there;
+    /// <see langword="null"/>, the default, keeps the margin. The command palette is as wide as a narrow window (question 13-10).
+    /// </summary>
+    internal Func<float>? Sides { get; init; }
 }
 
 /// <content>
@@ -245,6 +251,16 @@ public static partial class Primitive
                 Padding = EdgeInsets.All(margin) with { Top = LengthPercentage.Px(dialog.Top ?? margin) },
             }
         );
+
+        if (dialog.Sides is { } sides)
+        {
+            _ = Effect.Create(() =>
+            {
+                var side = LengthPercentage.Px(sides());
+                LayoutStyle style = tree.Nodes.GetRef(backdrop.Node).Layout.Style;
+                tree.SetStyle(backdrop.Node, style with { Padding = style.Padding with { Left = side, Right = side } });
+            });
+        }
 
         // Outside the surface is the backdrop, where the window's title bar still works (design §6.0.2, "モーダルのポップアップ").
         PopupBlock block = PopupBlock.Building!;

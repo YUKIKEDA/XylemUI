@@ -97,14 +97,26 @@ internal sealed class CandidateLook
         return wrap;
     }
 
+    /// <summary>
+    /// Makes a row around its content.
+    /// </summary>
+    /// <param name="content">The content.</param>
+    /// <param name="group">The state group the option is marked with, for parts of the content that follow its hover and its press;
+    /// <see langword="null"/> for none.</param>
+    /// <returns>The row.</returns>
     // A row (O lines 17 to 61): the option inside a border of 1 above and below, which makes the gap; the option's corners
     // borderRadiusMedium, colorNeutralForeground1 in Body1, a padding of spacingVerticalSNudge and spacingHorizontalS, its content
     // spacingHorizontalXS apart, colorNeutralBackground1Hover and Pressed with their foregrounds, and the hand over it. The ring of
     // the selected row is the row's inner ring, inside the border, so it goes around the option and over its hovered background, as
     // O's ::after lies over the option (O line 51).
-    private Element Row(Element content)
+    public Element Row(Element content, StateGroup? group = null)
     {
         Element option = Elements.Row(content).AlignItems(AlignItems.Center).Cursor(CursorKind.Hand);
+        if (group is not null)
+        {
+            _ = option.StateGroup(group);
+        }
+
         Element row = Elements.Box(option).Border(new BorderWidths(0, 1, 0, 1), default(Color));
         _rows.Add(row);
         Scope.OnCleanup(() => _rows.Remove(row));

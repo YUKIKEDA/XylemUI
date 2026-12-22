@@ -1,5 +1,6 @@
-// The window of row B8's command bar under the Fluent theme (design §13.1, "メニューとツールバーの組", "CommandBar"), for the check
-// with a screen reader (Narrator) on a real machine: the third implementation PR of row B8 (PR #1404).
+// The window of row B8's command bar and command palette under the Fluent theme (design §13.1, "メニューとツールバーの組", "CommandBar"
+// and "コマンドパレット"), for the check with a screen reader (Narrator) on a real machine: the third and the fifth implementation PRs
+// of row B8 (PR #1404 and PR #1582).
 using XylemUI;
 using XylemUI.Theme.Fluent;
 
@@ -17,8 +18,10 @@ internal static class Program
     // the window's locale whatever the user's languages are: the NVDA tests pass "--locale ja" and "--locale en" (Issues #1444 and
     // #1470), since a CI runner has English alone.
     [STAThread]
-    private static int Main(string[] args) =>
-        XylemApp.Run(
+    private static int Main(string[] args)
+    {
+        CommandsApp.BindKeys(Keymap.Default);
+        return XylemApp.Run(
             CommandsApp.Root,
             new WindowOptions("Commands", 640, 360)
             {
@@ -26,4 +29,5 @@ internal static class Program
                 ResolveLocale = args is ["--locale", string tag] ? (_, _) => Locale.Parse(tag) : null,
             }
         );
+    }
 }

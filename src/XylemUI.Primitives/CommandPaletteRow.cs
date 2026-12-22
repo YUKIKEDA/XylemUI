@@ -24,6 +24,12 @@ public sealed record CommandPaletteRow(
     IReadOnlySignal<bool> IsSelected
 )
 {
+    /// <summary>
+    /// Gets the text of <see cref="Keys"/> in the window's locale, made when the palette opened, so that a row that shows it makes no
+    /// text at a keystroke; <see langword="null"/> for none.
+    /// </summary>
+    internal IReadOnlySignal<string?>? KeysText { get; init; }
+
     /// <inheritdoc/>
     public override string ToString()
     {

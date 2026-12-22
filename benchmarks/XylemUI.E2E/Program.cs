@@ -159,6 +159,8 @@
 //                              their stages and bytes (row B3, TabsCost.cs)
 //   tabs --count <n>           n tabs of 2,001 nodes, each selected for the first time, for a trace that counts their objects (row B3)
 //   tabs --closes <n>          n scenes of twenty tabs of 2,001 nodes, each tab closed by Delete, for a trace that counts the objects of a close
+//   palette                    no window: the command palette over 500 actions: a keystroke's frame beside that of the field alone, the
+//                              keys that move the selection, and the frames that open and close it (row B8, PaletteCost.cs)
 //   tab-overview               no window: a tab overview of 20 and 50 tabs at 100, 150, and 200 % on the hardware's device: the frames that
 //                              draw the pictures, their stages and GPU time, the frames after them, and the memory (row B5, TabOverviewCost.cs)
 //   page-stack                 ten pages of 1,001 nodes: the frames of going on to a new page and of Alt+Left back, their stages and
@@ -471,6 +473,7 @@ return SceneErrors.Finish(
         "tabs" => args.Length > 2 && args[1] == "--count" ? TabsCost.Count(Number(2, 21))
         : args.Length > 2 && args[1] == "--closes" ? TabsCost.Closes(Number(2, 1))
         : TabsCost.Run(),
+        "palette" => PaletteCost.Run(),
         "tab-overview" => TabOverviewCost.Run(),
         "page-stack" => PageStackCost.Run(),
         "slider" => SliderCost.Run(),

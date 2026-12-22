@@ -53,7 +53,8 @@ public static partial class Primitive
                 Motion = options.Motion,
                 Top = Top,
             };
-            _block = OpenDialog(tree, _anchor.Node, isOpen, Content, () => dialog, ofWindow: false);
+            Func<DialogOptions, DialogOptions>? theme = options.Dress?.Dialog;
+            _block = OpenDialog(tree, _anchor.Node, isOpen, Content, () => theme?.Invoke(dialog) ?? dialog, ofWindow: false);
 
             // At the window's root, so that the action opens the palette wherever the focus is; the popup's route ends there too.
             if (!tree.WindowRoot.IsNone)
@@ -159,18 +160,26 @@ public static partial class Primitive
         {
             Collect();
             _order = Compare;
+            CommandPaletteDress? dress = options.Dress;
             Element field = TextField(
                 Signal.Create(string.Empty),
-                new TextFieldOptions { Editing = _editing, PlaceholderSource = () => strings.Get().CommandPaletteHint }
+                new TextFieldOptions
+                {
+                    Editing = _editing,
+                    PlaceholderSource = () => strings.Get().CommandPaletteHint,
+                    Dress = dress?.Field,
+                    Leading = dress?.Leading,
+                }
             );
             _field = _editing.Field;
             _plain = tree.Nodes.GetRef(_field).Input?.PartKeyContext;
             _flagged = _plain?.WithName(PrimitiveKeyBindings.CandidatesContext) ?? KeyContext.Parse(PrimitiveKeyBindings.CandidatesContext);
 
             _rows = new CandidateRows(tree, MaxListHeight, isOpen, Row, Bind, Choose, (index, selected) => _candidates[_shown[index]].Info(selected));
-            _list = _rows.Make(Length.Px(0), bars: null);
-            _empty = Elements.Text(() => _noMatch.Get() ? strings.Get().NoResultsFound : string.Empty);
-            tree.SetPartAccessibility(_empty.Node, new AccessibilityInfo { Live = SemanticsLive.Polite });
+            _list = _rows.Make(Length.Px(0), dress?.ScrollBars);
+            Element noMatch = Elements.Text(() => _noMatch.Get() ? strings.Get().NoResultsFound : string.Empty);
+            tree.SetPartAccessibility(noMatch.Node, new AccessibilityInfo { Live = SemanticsLive.Polite });
+            _empty = dress?.Empty?.Invoke(noMatch) ?? noMatch;
 
             // The titles follow the locale, and the keys the keymap and the locale, while the palette is open.
             _ = Effect.Create(ReadTitles);
@@ -187,7 +196,12 @@ public static partial class Primitive
             Describe();
 
             // A press on the surface leaves the focus in the field.
-            Element column = ThemeLayout.ShrinkingColumn(Column(Whole(options.Field?.Invoke(field) ?? field), Whole(_empty), _list));
+            Element head = Whole(options.Field?.Invoke(field) ?? field);
+            Element column = ThemeLayout.ShrinkingColumn(
+                dress?.Separator is { } separator
+                    ? Column(head, Whole(separator()), Whole(_empty), _list)
+                    : Column(head, Whole(_empty), _list)
+            );
             return (options.Panel?.Invoke(column) ?? column).KeepsFocusOnPress();
         }
 
@@ -462,7 +476,6 @@ public static partial class Primitive
     // is another (0, the first title, for none), its keys, and what its row is to assistive technology.
     private sealed class Candidate(string name, IAction action, int used)
     {
-        private string? _keysText;
         private AccessibilityInfo _plain = Roles.ListBoxItem;
         private AccessibilityInfo _selected = Roles.SelectedListBoxItem;
 
@@ -478,6 +491,8 @@ public static partial class Primitive
 
         public KeyBinding? Keys { get; set; }
 
+        public string? KeysText { get; private set; }
+
         public AccessibilityInfo Info(bool selected) => selected ? _selected : _plain;
 
         // Takes the title, and returns whether it differs from the one before.
@@ -489,13 +504,13 @@ public static partial class Primitive
             }
 
             Title = title;
-            Describe(_keysText);
+            Describe(KeysText);
             return true;
         }
 
         public void Describe(string? keys)
         {
-            _keysText = keys;
+            KeysText = keys;
             _plain = Roles.ListBoxItem with { Name = Title, Description = keys };
             _selected = Roles.SelectedListBoxItem with { Name = Title, Description = keys };
         }
@@ -507,6 +522,7 @@ public static partial class Primitive
         private readonly Signal<string> _title;
         private readonly Signal<IAction> _action;
         private readonly Signal<KeyBinding?> _keys;
+        private readonly Signal<string?> _keysText;
         private readonly Signal<bool> _isSelected = Signal.Create(false);
         private readonly MatchedPositions _positions;
         private readonly Signal<IReadOnlyList<int>> _matches;
@@ -517,8 +533,9 @@ public static partial class Primitive
             _title = Signal.Create(candidate.Title);
             _action = Signal.Create(candidate.Action);
             _keys = Signal.Create(candidate.Keys);
+            _keysText = Signal.Create(candidate.KeysText);
             _matches = Signal.Create<IReadOnlyList<int>>(_positions, NeverEqual.Instance);
-            Row = new CommandPaletteRow(_title, _action, _keys, _matches, _isSelected);
+            Row = new CommandPaletteRow(_title, _action, _keys, _matches, _isSelected) { KeysText = _keysText };
         }
 
         public CommandPaletteRow Row { get; }
@@ -528,6 +545,7 @@ public static partial class Primitive
             _title.Set(candidate.Title);
             _action.Set(candidate.Action);
             _keys.Set(candidate.Keys);
+            _keysText.Set(candidate.KeysText);
             _isSelected.Set(selected);
             if (_positions.Take(matches))
             {

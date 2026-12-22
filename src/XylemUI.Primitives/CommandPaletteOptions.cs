@@ -82,6 +82,11 @@ public sealed record CommandPaletteOptions
     /// </summary>
     public ShowMotion? Motion { get; init; }
 
+    /// <summary>
+    /// Gets what a theme gives the palette; <see langword="null"/> for no theme.
+    /// </summary>
+    internal CommandPaletteDress? Dress { get; init; }
+
     private static int NotNegative(int value) =>
         value >= 0 ? value : throw new ArgumentOutOfRangeException(nameof(value), value, "A palette keeps 0 used actions or more.");
 }

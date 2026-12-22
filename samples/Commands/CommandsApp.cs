@@ -9,7 +9,8 @@ namespace Commands;
 /// The app of the real-machine check of row B8's command bar (design §13.1, "メニューとツールバーの組", "CommandBar"): a Fluent bar as
 /// wide as the window, of buttons, toggles, and separators, with secondary items that the "More" menu always shows, and a line of
 /// text that says the last command and each toggle's state, so that what a screen reader reads and what each key does can be
-/// compared. Narrowing the window moves the items that no longer fit into the "More" menu.
+/// compared. Narrowing the window moves the items that no longer fit into the "More" menu. Ctrl+Shift+P opens the Fluent command
+/// palette over the same commands ("コマンドパレット"), which the line of text follows too.
 /// </summary>
 public static class CommandsApp
 {
@@ -47,9 +48,60 @@ public static class CommandsApp
                         Command("Delete", FluentIcons.Delete20Regular),
                     ],
                     [new CommandBarToggle(wrap, () => "Word wrap"), new CommandBarButton(() => "Settings", () => last.Set("Settings"))]
-                )
+                ),
+                Fluent.CommandPalette(Signal.Create(false))
             )
             .Padding(24)
-            .Gap(12);
+            .Gap(12)
+            .OnAction((in ActionEvent<Cut> _) => last.Set("Cut"))
+            .OnAction((in ActionEvent<Copy> _) => last.Set("Copy"))
+            .OnAction((in ActionEvent<Paste> _) => last.Set("Paste"))
+            .OnAction((in ActionEvent<Share> _) => last.Set("Share"))
+            .OnAction((in ActionEvent<Delete> _) => last.Set("Delete"))
+            .OnAction((in ActionEvent<OpenSettings> _) => last.Set("Settings"))
+            .OnAction((in ActionEvent<ToggleBold> _) => bold.Set(!bold.Peek()))
+            .OnAction((in ActionEvent<ToggleItalic> _) => italic.Set(!italic.Peek()))
+            .OnAction((in ActionEvent<ToggleWordWrap> _) => wrap.Set(!wrap.Peek()));
     }
+
+    /// <summary>
+    /// Binds the sample's keys, which the palette's rows show.
+    /// </summary>
+    /// <param name="keymap">The keymap.</param>
+    public static void BindKeys(Keymap keymap)
+    {
+        _ = keymap.Bind("ctrl-shift-p", new CommandPaletteActions.Toggle());
+        _ = keymap.Bind("ctrl-b", new ToggleBold());
+        _ = keymap.Bind("ctrl-i", new ToggleItalic());
+        _ = keymap.Bind("ctrl-shift-s", new Share());
+        _ = keymap.Bind("alt-z", new ToggleWordWrap());
+    }
+
+    // The commands as actions: the palette lists them by their names made readable ("commands: toggle bold").
+    [Action("commands::Cut")]
+    internal sealed class Cut : IAction;
+
+    [Action("commands::Copy")]
+    internal sealed class Copy : IAction;
+
+    [Action("commands::Paste")]
+    internal sealed class Paste : IAction;
+
+    [Action("commands::Share")]
+    internal sealed class Share : IAction;
+
+    [Action("commands::Delete")]
+    internal sealed class Delete : IAction;
+
+    [Action("commands::OpenSettings")]
+    internal sealed class OpenSettings : IAction;
+
+    [Action("commands::ToggleBold")]
+    internal sealed class ToggleBold : IAction;
+
+    [Action("commands::ToggleItalic")]
+    internal sealed class ToggleItalic : IAction;
+
+    [Action("commands::ToggleWordWrap")]
+    internal sealed class ToggleWordWrap : IAction;
 }

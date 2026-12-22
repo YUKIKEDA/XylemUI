@@ -560,6 +560,43 @@ public sealed class SampleSpeechTests
     }
 
     /// <summary>
+    /// Row B8's command palette (PR #1582) is read as its field, and each move of the selection reads the row it selects with its keys.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/Commands, whose nine commands the palette lists by their names; "toggle word wrap", the last, has the key Alt+Z.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Tab into the bar; Ctrl+Shift+P; Down; Ctrl+End; Escape.
+    ///
+    /// Expected:
+    /// - The field is read by the text it shows while it is empty; Down reads the second command, Ctrl+End the last with its key; after
+    ///   Escape the focus is back on Cut.
+    /// </remarks>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void CommandPalette_OpenedAndWalked_ReadsTheFieldAndTheRows(string locale)
+    {
+        var keys = new KeySteps();
+        _ = keys.Add("tab");
+        int open = keys.Add("ctrl+shift+p");
+        _ = keys.Add("wait:600");
+        int second = keys.Add("down");
+        int last = keys.Add("ctrl+end");
+        int closed = keys.Add("escape");
+
+        SpeechLog log = NvdaRun.Run("Commands", locale, keys.Text);
+
+        log.AssertSaid(open, "コマンドを入力", "Type a command");
+        log.AssertSaid(second, "commands: cut");
+        log.AssertSaid(last, "commands: toggle word wrap");
+        log.AssertSaid(last, "Alt+Z");
+        log.AssertSaid(closed, "Cut ボタン", "Cut button");
+    }
+
+    /// <summary>
     /// Row B10's column view (PR #1407's checklist) is a tree view whose items hold the items of the column they open, each read with
     /// its level and its place among its siblings, and whose roots come before its horizontal scroll bar (design §13.1,
     /// "列をまたぐ a11y の入れ子"; Issue #1445).

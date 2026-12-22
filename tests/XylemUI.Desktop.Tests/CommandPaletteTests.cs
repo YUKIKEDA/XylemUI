@@ -274,11 +274,11 @@ public sealed class CommandPaletteTests
     ///   Copy is alone while "copy" is typed.
     ///
     /// Steps:
-    /// - Open, type "cop"; clear the row's log; type "y"; read the log. Replace the text with "copy cop" and read the positions.
-    ///   Replace it with "save" and read them.
+    /// - Open and read the positions; type "cop"; clear the row's log; type "y"; read the log. Replace the text with "copy cop" and read the positions.
+    ///   Replace it with "save" and read them. Empty the field and read them.
     ///
     /// Expected:
-    /// - After "y" the log has one entry: the same title with "copy" marked. "copy cop" marks the same four characters once. "save"
+    /// - None while the field is empty. After "y" the log has one entry: the same title with "copy" marked. "copy cop" marks the same four characters once. "save"
     ///   shows "Write file" with nothing marked. In no entry is a position past the title's end.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
@@ -309,6 +309,7 @@ public sealed class CommandPaletteTests
             }
         );
         palette.Open();
+        int opened = first.Matches.Get().Count;
         palette.Type("cop");
         log.Clear();
         palette.Type("y");
@@ -317,8 +318,10 @@ public sealed class CommandPaletteTests
         palette.Type(" cop");
         string twice = Marked();
         palette.Clear();
+        int emptied = first.Matches.Get().Count;
         palette.Type("save");
 
+        Assert.Equal((0, 0), (opened, emptied));
         Assert.Equal([$"{Copy.Title}|copy"], typed);
         Assert.Equal([.. positions.Order().Distinct()], positions);
         Assert.Equal($"{Copy.Title}|copy", twice);
@@ -538,6 +541,221 @@ public sealed class CommandPaletteTests
         Assert.NotEqual(0, read);
     }
 
+    /// <summary>
+    /// Actions that match are in the order of their scores, not of their titles; an action used before stays ahead of one with a higher
+    /// score.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A palette with no used action, and one whose used action is Undo. "past" matches every action through "palette tests", whose
+    ///   letters are apart, and Paste through its own four letters in a row, which score more; the titles sort Save ("Write file"),
+    ///   Copy, Paste, Undo.
+    ///
+    /// Steps:
+    /// - Open each and type "past"; read the rows.
+    ///
+    /// Expected:
+    /// - Paste, then the three of one score by title: Save, Copy, Undo. With Undo used: Undo, then Paste, Save, Copy.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Typing_OrdersByScore_AfterTheUsedActions()
+    {
+        await using (Palette palette = await Palette.StartAsync())
+        {
+            palette.Open();
+            palette.Type("past");
+
+            Assert.Equal([Paste.Title, Save.Title, Copy.Title, Undo.Title], palette.Shown());
+        }
+
+        await using (Palette used = await Palette.StartAsync(new CommandPaletteOptions { Recent = [Undo.Name] }))
+        {
+            used.Open();
+            used.Type("past");
+
+            Assert.Equal([Undo.Title, Paste.Title, Save.Title, Copy.Title], used.Shown());
+        }
+    }
+
+    /// <summary>
+    /// An action's score is the better of its title's and its English name's.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A palette whose box also takes three actions that "zip" matches both in the title and in the name: ZipIt, whose title "Zebra
+    ///   mini cap" scores little and whose name "palette tests: zip it" much; Zebra, the other way round, with the title "a zip"; and
+    ///   ZooIp, "a zoo ip", which scores between the two in both.
+    ///
+    /// Steps:
+    /// - Open; type "zip"; read the rows.
+    ///
+    /// Expected:
+    /// - "a zip" and "Zebra mini cap" before "a zoo ip": the first would be last by the names, the second by the titles.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Typing_ScoresTheBetterOfTheTitleAndTheName()
+    {
+        await using Palette palette = await Palette.StartAsync(ranked: true);
+        palette.Open();
+        palette.Type("zip");
+
+        Assert.Equal([Zebra.Title, ZipIt.Title, ZooIp.Title], palette.Shown());
+    }
+
+    /// <summary>
+    /// The palette keeps 30 used actions by default, a number the app can change; 0 lists none before the others, also after one was
+    /// chosen, and a negative number is refused.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A palette that keeps no used action, given Undo as one, and logs what <c>OnUsed</c> gets.
+    ///
+    /// Steps:
+    /// - Read the default; make options with -1. Open and read the rows; choose Paste (Down twice, Enter); open and read them again.
+    ///
+    /// Expected:
+    /// - 30; an exception. The rows by title both times; <c>OnUsed</c> got Paste.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task MaxRecent_IsThirtyByDefault_AndZeroListsNoneFirst()
+    {
+        var used = new List<string>();
+        await using Palette palette = await Palette.StartAsync(
+            new CommandPaletteOptions
+            {
+                Recent = [Undo.Name],
+                MaxRecent = 0,
+                OnUsed = used.Add,
+            }
+        );
+        palette.Open();
+        string[] first = palette.Shown();
+        palette.Press(Key.Down);
+        palette.Press(Key.Down);
+        palette.Press(Key.Enter);
+        palette.Open();
+
+        string[] byTitle = [Save.Title, Copy.Title, Paste.Title, Undo.Title];
+        Assert.Equal(30, new CommandPaletteOptions().MaxRecent);
+        _ = Assert.Throws<ArgumentOutOfRangeException>(static () => new CommandPaletteOptions { MaxRecent = -1 });
+        Assert.Equal(byTitle, first);
+        Assert.Equal(byTitle, palette.Shown());
+        Assert.Equal([Paste.Name], used);
+    }
+
+    /// <summary>
+    /// A keystroke in the palette, which scores the actions, sorts them, and writes the rows, allocates what the same keystroke allocates
+    /// in a text field alone, and nothing more.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An open palette with "p" typed, whose rows show the title and read every signal in an effect; and a text field alone, with the
+    ///   palette's placeholder and a <c>TextEditing</c>, focused, with "p" typed. A field makes a string of its text at each edit, so
+    ///   neither allocates nothing.
+    ///
+    /// Steps:
+    /// - In each, 200 rounds of "a" (every action matches, in the order of the scores), Backspace, "z" (none matches: the list goes and
+    ///   the text comes), Backspace, each with a frame of 16 ms; after 200 rounds not counted, five windows of 200, of which the least
+    ///   is read, so that work of the runtime in one window is not counted.
+    ///
+    /// Expected:
+    /// - The same number of bytes; more than one order of the rows was shown.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task SteadyState_Typing_AllocatesWhatTheFieldAloneDoes()
+    {
+        long field;
+        await using (
+            HeadlessApp app = await HeadlessApp.StartAsync(
+                () =>
+                    Column(
+                        TextField(
+                            Signal.Create(string.Empty),
+                            new TextFieldOptions { Editing = new TextEditing(), Placeholder = "Type a command" }
+                        )
+                    ),
+                new HeadlessOptions
+                {
+                    Width = 400,
+                    Height = 500,
+                    CaretBlink = false,
+                }
+            )
+        )
+        {
+            _ = app.PumpAndSettle();
+            Assert.True(app.Tree.Focus.MoveToTabEnd(last: false));
+            _ = app.PumpAndSettle();
+            _ = app.Keyboard.Type("p");
+            field = TypingBytes(app);
+        }
+
+        int read = 0;
+        var firsts = new HashSet<string>();
+        await using Palette palette = await Palette.StartAsync(
+            new CommandPaletteOptions
+            {
+                Row = row =>
+                {
+                    _ = Effect.Create(() =>
+                    {
+                        _ = firsts.Add(row.Title.Get());
+                        read += row.Matches.Get().Count + (row.IsSelected.Get() ? 1 : 0) + (row.Keys.Get() is null ? 0 : 1);
+                    });
+                    return Box(Elements.Text(row.Title.Get)).Height(20);
+                },
+            }
+        );
+        palette.Open();
+        palette.Type("p");
+        long palettes = TypingBytes(palette.App);
+
+        Assert.NotEqual(0, read);
+        Assert.Equal(4, firsts.Count);
+        Assert.Equal(field, palettes);
+    }
+
+    // The bytes of 200 rounds of typing and erasing "a" and "z", the least of five windows after one not counted.
+    private static long TypingBytes(HeadlessApp app)
+    {
+        long least = long.MaxValue;
+        for (int window = 0; window < 6; window++)
+        {
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < 200; i++)
+            {
+                Key("a");
+                Erase();
+                Key("z");
+                Erase();
+            }
+
+            long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+            if (window > 0)
+            {
+                least = Math.Min(least, bytes);
+            }
+        }
+
+        return least;
+
+        void Key(string text)
+        {
+            _ = app.Keyboard.Type(text);
+            app.Pump(TimeSpan.FromMilliseconds(16));
+        }
+
+        void Erase()
+        {
+            _ = app.Keyboard.Press(XylemUI.Key.Back);
+            app.Pump(TimeSpan.FromMilliseconds(16));
+        }
+    }
+
     // The actions of the tests, registered by hand: this project does not run the action table's generator.
     private sealed class Copy : IAction
     {
@@ -579,6 +797,28 @@ public sealed class CommandPaletteTests
         public const string Name = "palette_tests::More";
     }
 
+    // Three actions for the scores of a title and of a name (Typing_ScoresTheBetterOfTheTitleAndTheName).
+    private sealed class ZipIt : IAction
+    {
+        public const string Name = "palette_tests::ZipIt";
+
+        public const string Title = "Zebra mini cap";
+    }
+
+    private sealed class Zebra : IAction
+    {
+        public const string Name = "palette_tests::ZebraMiniCap";
+
+        public const string Title = "a zip";
+    }
+
+    private sealed class ZooIp : IAction
+    {
+        public const string Name = "palette_tests::ZooIp";
+
+        public const string Title = "a zoo ip";
+    }
+
     // A window with a palette and a focused box that takes the actions and logs them.
     private sealed class Palette : IAsyncDisposable
     {
@@ -598,7 +838,12 @@ public sealed class CommandPaletteTests
 
         public List<string> Log { get; }
 
-        public static async Task<Palette> StartAsync(CommandPaletteOptions? options = null, int height = 500, bool translated = false)
+        public static async Task<Palette> StartAsync(
+            CommandPaletteOptions? options = null,
+            int height = 500,
+            bool translated = false,
+            bool ranked = false
+        )
         {
             ActionRegistry.Register(Copy.Name, static () => new Copy());
             ActionRegistry.Register(Paste.Name, static () => new Paste());
@@ -606,7 +851,13 @@ public sealed class CommandPaletteTests
             ActionRegistry.Register(Save.Name, static () => new Save());
             ActionRegistry.Register(Lonely.Name, static () => new Lonely());
             ActionRegistry.Register(More.Name, static () => new More());
+            ActionRegistry.Register(ZipIt.Name, static () => new ZipIt());
+            ActionRegistry.Register(Zebra.Name, static () => new Zebra());
+            ActionRegistry.Register(ZooIp.Name, static () => new ZooIp());
             ActionRegistry.Title<Save>(static () => Save.Title);
+            ActionRegistry.Title<ZipIt>(static () => ZipIt.Title);
+            ActionRegistry.Title<Zebra>(static () => Zebra.Title);
+            ActionRegistry.Title<ZooIp>(static () => ZooIp.Title);
             ActionRegistry.Title<More>(static () => PrimitiveStrings.Use().Get().MoreButtonTooltip);
 
             var isOpen = Signal.Create(false);
@@ -634,6 +885,14 @@ public sealed class CommandPaletteTests
                     if (translated)
                     {
                         _ = target.OnAction((in ActionEvent<More> _) => Took("More"));
+                    }
+
+                    if (ranked)
+                    {
+                        _ = target
+                            .OnAction((in ActionEvent<ZipIt> _) => Took("ZipIt"))
+                            .OnAction((in ActionEvent<Zebra> _) => Took("Zebra"))
+                            .OnAction((in ActionEvent<ZooIp> _) => Took("ZooIp"));
                     }
 
                     return Column(target, CommandPalette(isOpen, options));

@@ -3452,7 +3452,7 @@ PR #1489 の問い 1〜5 は、2026-12-20 にオーナーが決めた（[PR #148
   - **64 字を超える語:** 道を比べない。語の字を、前に合った字より後の最初の位置に順に当てた、1 つの道の点にする。点の足し方は同じである。合った字の位置は、語の最初の 64 字の分だけを返す（0.9 を掛ける数も、この 64 字で数える）
   - **大文字と小文字（zed の `CaseMatching::Ignore`）:** 比べる時は区別しない。問いに大文字があれば、合った字のうち大文字と小文字の違う字ごとに、点に 0.9 を掛ける（zed の `strings.rs` 254〜270 行目）。違うかどうかは、候補の元の字（小文字にする前で、正規化する前の字）と、問いの字で比べる。読み替えの表は小文字しか持たないので、正規化した後の字では大文字が分からないためである。対応は、.NET の `char.ToLowerInvariant` で作る。nucleo は Unicode の CaseFolding.txt の単純な対応を使うが、MPL-2.0 の表は写さず、.NET が持つ Unicode の対応を使う（作り手の選択。`InvariantGlobalization` でも、.NET 8 からは Unicode の対応で小文字にする）
   - **アクセントの正規化（zed の `Normalization::Smart`。表の作り方は [PR #1562 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1562#issuecomment-7949145773) で決定）:** 問いの語に、正規化で変わる字が 1 つも無ければ、候補の字を正規化して比べる（`ä` は `a` に合い、`cafe` は `café` に合う）。語に変わる字があれば、正規化しない（問いの `ä` は候補の `a` に合わない）。字ごとの結果は、開いた時に候補の文字ごとに 1 回だけ作り、1 打では作らない
-    - **表:** `tools/UnicodeTableGen` が UCD 18.0.0 の `UnicodeData.txt` から作り、`src/XylemUI.Primitives/LatinLetters.g.cs` に書く。生成した表だけをコミットする。範囲は U+00C0〜U+02AF と U+1E00〜U+1EFF で、1 字 1 バイト、合わせて 752 バイトである。範囲は作り手の選択で、ヨーロッパの言語とベトナム語の印の付いた字が入る 2 つの塊に絞った。値は、読み替える小文字の ASCII の英字か、読み替えない印の 0 である。`string.Normalize(NormalizationForm.FormD)` は、`InvariantGlobalization`（`Directory.Build.props`）の下では ASCII でない字を分けないので使えない。nucleo もラテン文字の表を持つが、写さない
+    - **表:** `tools/UnicodeTableGen` が UCD 18.0.0 の `UnicodeData.txt` から作り、`src/XylemUI.Primitives/LatinLetters.g.cs` に書く。生成した表だけをコミットする。範囲は U+00C0〜U+02AF と U+1E00〜U+1EFF で、1 字 1 バイト、合わせて 752 バイトである。範囲は提案（オーナーの確認待ち）で、ヨーロッパの言語とベトナム語の印の付いた字が入る 2 つの塊に絞った。値は、読み替える小文字の ASCII の英字か、読み替えない印の 0 である。`string.Normalize(NormalizationForm.FormD)` は、`InvariantGlobalization`（`Directory.Build.props`）の下では ASCII でない字を分けないので使えない。nucleo もラテン文字の表を持つが、写さない
     - **規則:** 正準分解をたどった最初の字が ASCII の英字なら、その字にする。そうでない字は、Unicode の名前が「LATIN、CAPITAL か SMALL、LETTER、英字 1 つ」の形で、その後に何も無いか、`WITH` と印の名前が続く時に、その英字にする。英字の前の `SHARP`・`DOTLESS`・`LONG` は読み飛ばす。名前で読み替えることは [PR #1562 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1562#issuecomment-7949795795) で決定した（`ø`→`o`・`ł`→`l`・`đ`→`d`・`ß`→`s`。`æ` や `œ` は読み替えない）
     - **合う字:** `é`・`ä`・`ç`・`ñ`・`ǖ`・`ẓ`・`ỹ` など（分解）と、`ø`→`o`・`ł`→`l`・`đ`→`d`・`ħ`→`h`・`ŧ`→`t`・`ß`→`s`・`ı`→`i`・`ſ`→`s`（名前）
     - **合わない字:** 合字と別の字（`æ`・`œ`・`þ`・`ð`・`ə`・`ɛ`・`ɔ`）は、読み替えない。範囲の外の字（ラテン文字拡張 C〜E、全角の英字、上付きと下付きの字）と、ラテン文字でない字も読み替えない。`ß` は 1 字の `s` なので、`strasse` は `straße` に合わず、`strase` が合う。分解した形で書いた文字（`e` と U+0301 の 2 字）は、`e` の字がそのまま合い、U+0301 は飛ばした字になる
@@ -3465,8 +3465,8 @@ PR #1489 の問い 1〜5 は、2026-12-20 にオーナーが決めた（[PR #148
     - 同じ点の項目は、題名の順（Ordinal）に並べる（問い 13-2、同じコメントで決定）。zed は名前の順の逆（後の名前が先）に並べる。`Ord`（92〜97 行目）が点と候補の番号を比べ、並びを逆にするためで、意図した順ではないと読める。例: 問い `ed` で `editor: copy` と `editor: undo` は同じ点になり、XylemUI は copy が先、zed は undo が先である
   - **長さの数え方（問い 13-1、[Issue #1324 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1324#issuecomment-7948838544) で決定）:** 長さの減点は、UTF-16 の長さ（.NET の `string.Length`）で数える。zed は UTF-8 のバイト数で数えるので、かなと漢字は 1 字が 3 になる。題名「ファイルを保存」（7 字）は 0.07 を引かれ、zed の数え方なら 0.21 である
   - **1 字の問いの癖（問い 13-4、同じコメントで決定）:** 写さない。nucleo は、1 字の問いを ASCII でない字を含む候補に照らす道（`exact.rs` 185〜214 行目）で、前の字の種類を、合った字の所でしか読み直さない。このため、`ça a` に `a` を照らすと、2 つ目の `a`（空白の後で加点 10、計 36）の加点を 0 として 16 点にする。ASCII だけの `ca a` は 36 点である。XylemUI は、どの候補も上の規則で採点する
-- **最近使った項目（部品が持つことと保存をアプリに任せることは 12 巡目、並べ方は問い 8、受け渡しと上限は [Issue #1324 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1324#issuecomment-7947556132) の問い 2 で決定）:** 部品が一覧を持ち、保存はアプリに任せる。最後に使った順に上へ出す。アプリは、前に使った動作の名前を新しい順に `Recent` で渡し、動作を選んだ時に `OnUsed` で名前を受け取って保存する。部品は、選んだ動作を一覧の先頭へ移し、`MaxRecent`（既定は 30、アプリが変えられる）を超えた古いものを落とす。`Recent` を読むのは、部品を作った時の 1 回である（作り手の選択）。zed も使った時刻を先に比べる（`command_palette.rs` 218〜222 行目の `CommandUsage`）。問いがある時の並べ方は、上の「並べ方」のとおりである
-- **行に渡す値（[Issue #1324 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1324#issuecomment-7949304971) で決定。`Matches` の約束は作り手の選択）:** 行の見た目を作る `Row` は、題名、動作、キー、合った字の位置、選んでいるかを、値ごとのシグナルで受け取る。`Row` は、動作ごとではなく、一覧に見えている行ごとに 1 回だけ走る。打つ時とスクロールの時は、行を使い回し、シグナルの値だけを書き換える。1 行の値はまとめて（バッチで）書くので、新しい題名と前の位置が一緒に見えることはない。zed の `render_match` も、合った字の位置を行の見た目に渡す（`command_palette.rs` 764〜792 行目）
+- **最近使った項目（部品が持つことと保存をアプリに任せることは 12 巡目、並べ方は問い 8、受け渡しと上限は [Issue #1324 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1324#issuecomment-7947556132) の問い 2 で決定）:** 部品が一覧を持ち、保存はアプリに任せる。最後に使った順に上へ出す。アプリは、前に使った動作の名前を新しい順に `Recent` で渡し、動作を選んだ時に `OnUsed` で名前を受け取って保存する。部品は、選んだ動作を一覧の先頭へ移し、`MaxRecent`（既定は 30、アプリが変えられる）を超えた古いものを落とす。`Recent` を読むのは、部品を作った時の 1 回である（提案（オーナーの確認待ち））。zed も使った時刻を先に比べる（`command_palette.rs` 218〜222 行目の `CommandUsage`）。問いがある時の並べ方は、上の「並べ方」のとおりである
+- **行に渡す値（[Issue #1324 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1324#issuecomment-7949304971) で決定。`Matches` の約束は提案（オーナーの確認待ち））:** 行の見た目を作る `Row` は、題名、動作、キー、合った字の位置、選んでいるかを、値ごとのシグナルで受け取る。`Row` は、動作ごとではなく、一覧に見えている行ごとに 1 回だけ走る。打つ時とスクロールの時は、行を使い回し、シグナルの値だけを書き換える。1 行の値はまとめて（バッチで）書くので、新しい題名と前の位置が一緒に見えることはない。zed の `render_match` も、合った字の位置を行の見た目に渡す（`command_palette.rs` 764〜792 行目）
   - `Matches` は、行ごとに 1 つの読むだけの一覧で、部品がその中身を書き換える。1 打の割り当てを 0 にするためである。位置が変わった時は、同じ一覧でも必ず知らせる（比べ方が「常に違う」のシグナル）ので、題名が同じで位置だけが変わっても、強調は追いつく。次の 1 打の後まで位置を持つアプリは、写しを取る
   - 問いが空の時と、題名が合わずに人の読める形だけが合った時は、`Matches` は空である
 - **開き方と閉じ方（既定のキーを持たないことは [Issue #1324 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1324#issuecomment-7947556132) で決定。ほかは問い 13-7 で、[Issue #1324 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1324#issuecomment-7948838544) で決定）:** 行 B7 の Dialog（モーダル）の上に、検索の欄と、行 B4 の仮想化した一覧を置く。zed もモーダルで開く（`command_palette.rs` 108〜110 行目の `toggle_modal`）。開く動作 `palette::Toggle` を Primitives が登録し、既定のキーは持たない（アプリが `ctrl-shift-p` などに割り当てる）。選ぶと、閉じ、開く前のフォーカスへ戻してから動作を配る（`command_palette.rs` 759〜761 行目。§13.1 の `MenuItem` と同じ順）。Esc と外の押下で閉じる
@@ -3480,29 +3480,31 @@ PR #1489 の問い 1〜5 は、2026-12-20 にオーナーが決めた（[PR #148
   - 行 B7 の Dialog（モーダル）で開く。面の上の端を窓の上の端から 80 px に置き、横は中央である。zed も上寄せで、`crates/workspace/src/modal_layer.rs` 317 行目の `top_20()`（親のセッションが読んだ）である。窓が低くて面の下の端が窓から出る時は、一覧の高さを縮めて、面の下の端を窓の中に収める。退けた案: ほかのダイアログと同じ中央
   - 行を選ぶと、閉じ、開く前のフォーカスへ戻してから、動作を配る（zed の 759〜762 行目と同じ順。§13.1 の `MenuItem` とも同じ）。動作は開く前のフォーカスのノードが受ける。退けた案: 配ってから閉じる（動作がダイアログの中のノードから配られ、`CanDispatch` で絞った相手と違うノードが受けることがある）
   - Esc、外の押下、`palette::Toggle` で閉じ、フォーカスを開く前の所へ戻す。動作は配らない（作り手の選択。Dialog の閉じ方と同じで、選ばずに閉じたのだから配らない）
-  - `palette::Toggle` は、`Primitive.CommandPalette` が窓の根で受ける（作り手の選択）。フォーカスが窓のどこにあっても開き、アプリはキーを割り当てるだけでよい。開いている間も、ダイアログの中のフォーカスから窓の根まで動作が届くので、同じキーで閉じる
-  - 欄は、消すボタンも Esc で消す働きも持たない `TextField` である（作り手の選択）。文字があっても、Esc は 1 回でパレットを閉じる。Fluent の虫眼鏡などの見た目は `Field` で付ける
-  - 面を押しても、フォーカスは欄に残る（作り手の選択）。行を選ぶ前に、続けて打てる
-  - 開いている間にロケールが変わると、題名、キーの表記、欄の文を読み直す。打った文字は残し、候補を並べ直して、先頭の行を選ぶ。題名を読むのは、開いた時とロケールが変わった時だけで、1 打では読まない
+  - `palette::Toggle` は、`Primitive.CommandPalette` が窓の根で受ける（提案（オーナーの確認待ち））。フォーカスが窓のどこにあっても開き、アプリはキーを割り当てるだけでよい。開いている間も、ダイアログの中のフォーカスから窓の根まで動作が届くので、同じキーで閉じる
+  - 文字があっても、Esc は 1 回でパレットを閉じる（[#1582 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1582#issuecomment-7955887096) で決定。退けた案: 先に文字を消す）。このため欄は、消すボタンも Esc で消す働きも持たない `TextField` である。Fluent の虫眼鏡などの見た目は `Field` で付ける
+  - 面を押しても、フォーカスは欄に残る（提案（オーナーの確認待ち））。行を選ぶ前に、続けて打てる
+  - 開いている間にロケールが変わると、題名、キーの表記、欄の文を読み直す。打った文字は残し、候補を並べ直して、先頭の行を選ぶ（[#1582 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1582#issuecomment-7955887096) で決定。退けた案: 文字を消す、パレットを閉じる）。題名を読むのは、開いた時とロケールが変わった時だけで、1 打では読まない
 - **13-8 欄と一覧のキーと a11y（決定）:**
   - 行 PP1 の「候補の一覧」と同じ規則にする。フォーカスは欄に残す。上下キー、Ctrl+Home、Ctrl+End、PageUp、PageDown で選んでいる行を動かし、端で止まる。zed のピッカーは端で反対の端へ回る（`crates/picker/src/picker.rs` 923・950 行目。親のセッションが読んだ）が、XylemUI の候補の一覧と同じく止める。Enter で選ぶ。選んでいる行は、開いた時と問いが変わった時に先頭へ戻る
   - 欄は役 ComboBox で、`Expanded`、一覧への controls、選んでいる行への active-descendant を持つ。一覧は役 ListBox、行は ListBoxItem で、名前は題名、説明はキーの表記の a11y の文字（行 B11）である。例: NVDA は「Save file, Ctrl+S」と読む
-  - 支援技術の Collapse はパレットを閉じる（作り手の選択）。一覧だけを閉じる形は無い。合う動作が無い間は、`Expanded` は false である
+  - 支援技術の Collapse はパレットを閉じる（[#1582 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1582#issuecomment-7955887096) で決定。退けた案: 何もしない）。一覧だけを閉じる形は無い。合う動作が無い間は、`Expanded` は false である
   - 退けた案: フォーカスを一覧へ移し、一覧の中で上下に動かす（打つには欄へ戻る必要がある）
 - **13-9 文言（決定）:** 欄の文字が空の時の文は、行 LC4 の辞書に足す `commandPaletteHint`（"Type a command" /「コマンドを入力」）で、アプリが変えられる。合う動作が無い時の文は、新しい文を足さず、今ある `noResultsFound`（"No results found"、`primitives_*.arb`。`PropertyGrid.cs` 210 行目が使う）を使う。退けた案: zed と同じ "Execute a command..."（`command_palette.rs` 523〜525 行目）、合う動作が無い時の専用の文 `commandPaletteNoMatches`
-- **13-10 テーマ（幅と欄の形は決定。ほかの行は作り手の選択）:** Fluent v9 にパレットの部品は無いので、ほかの部品で使った Fluent 2 のトークンから組む。入口は `Fluent.CommandPalette(Signal<bool> isOpen, CommandPaletteOptions? options = null)` である。中身は Primitive の `CommandPalette` と同じで、アプリが渡した `Row`・`Field`・`Panel`・`Motion` は、そちらを使う（`Fluent.CandidateList` と同じ形で、そろえるための作り手の選択）
+- **13-10 テーマ（幅、欄の形、合った字の太さ、欄に「×」を置かないことは決定。ほかの行は提案（オーナーの確認待ち））:** Fluent v9 にパレットの部品は無いので、ほかの部品で使った Fluent 2 のトークンから組む。入口は `Fluent.CommandPalette(Signal<bool> isOpen, CommandPaletteOptions? options = null)` である。中身は Primitive の `CommandPalette` と同じで、アプリが渡した `Row`・`Field`・`Panel`・`Motion` は、そちらを使う（`Fluent.CandidateList` と同じ形）。1 行の区切りは、アプリの `Field` の時も置く。下の「出所」の行番号は fluentui `f9720c35` のもの
 
   | 部分 | 値 | 出所 |
   | --- | --- | --- |
   | 面 | 幅 600（窓の幅が 480 以下では窓の幅）、背景 `colorNeutralBackground1`、枠 1 px `colorTransparentStroke`、角 `borderRadiusXLarge`、影 `shadow64` | 幅は決定。ほかは Dialog の面（上の「ダイアログの組」の Fluent の表、`useDialogSurfaceStyles.styles.ts` 32・39・46〜49 行目） |
-  | 面の余白 | 上下 `spacingVerticalS`、左右 `spacingHorizontalS` | 一覧の箱の余白（`spacingVerticalXS`）を、面の角 `borderRadiusXLarge` に合わせて広げた（作り手の選択） |
-  | 欄 | `Fluent.SearchField` の Medium（高さ 32、虫眼鏡 20、左の余白 8）、見た目は `InputAppearance.Underline` | 決定。上の「文字の入力の組」の (C) |
-  | 欄と一覧の区切り | 1 px の `colorNeutralStroke2`、上下に `spacingVerticalS` | Fluent v9 の Divider の線の色（作り手の選択） |
+  | 面の余白 | 上下 `spacingVerticalS`、左右 `spacingHorizontalS` | 一覧の箱の余白（`spacingVerticalXS`）を、面の角 `borderRadiusXLarge` に合わせて広げた |
+  | 欄 | `Fluent.SearchField` の Medium（高さ 32、虫眼鏡 20、左の余白 8）、見た目は `InputAppearance.Underline`。文字を消す「×」は置かない | 決定。上の「文字の入力の組」の (C)。「×」を置かないことは [Issue #1324 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1324#issuecomment-7956349283) で決定（退けた案: 「×」を付ける） |
+  | 欄と一覧の区切り | 1 px の `colorNeutralStroke2`、上下に `spacingVerticalS` | Fluent v9 の Divider の線の色と太さ（`useDividerStyles.styles.ts` 92〜101 行目） |
   | 一覧の高さ | 最大 374。行が少なければ縮む。窓が低い時は上の 13-7 のとおり縮む | `Fluent.CandidateList` と同じ（上の (E)） |
   | 行 | Option の値: 余白 `spacingVerticalSNudge`・`spacingHorizontalS`、文字 body1、角 `borderRadiusMedium`、指した行の地 `colorNeutralBackground1Hover`、選んでいる行の輪は上の (A) | `Option/useOptionStyles.styles.ts` |
-  | キーの表記 | 行の右の端、文字 caption1、色 `colorNeutralForeground3` | Fluent v9 の MenuItem の `secondaryContent`（作り手の選択。実装の PR で行を確かめて書く） |
-  | 合う動作が無い時 | 文字 body1、色 `colorNeutralForeground3`、余白 `spacingVerticalM`・`spacingHorizontalM` | 作り手の選択（PropertyGrid の同じ文と同じ色） |
-  | 開く動き | Dialog と同じ | 上の「ダイアログの組」 |
+  | 題名 | 1 行。行の幅に入らない分は、キーの表記の手前で切る（「…」で切る機能は行 T17） | 行はどれも同じ高さなので、折り返さない |
+  | 題名の合った字 | body1Strong の太さ（600）だけ。色は変えない | [Issue #1324 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1324#issuecomment-7956349283) で決定（退けた案: 色を変える、太くして色も変える）。Fluent v9 の候補の一覧に、合った字の手本は無い |
+  | キーの表記 | 行の右の端、文字 caption1、行の高さ `lineHeightBase300`、左右 `2px`、色 `colorNeutralForeground3`、ポインタが載ると `colorNeutralForeground3Hover`。ハイコントラストでは、行のどこを指しても、押しても、この色になる。箱で囲まない文字である | Fluent v9 の MenuItem の `secondaryContent`（`useMenuItemStyles.styles.ts` 96〜108 行目、ハイコントラストは 71〜82 行目） |
+  | 合う動作が無い時 | 文字 body1、色 `colorNeutralForeground3`、余白 `spacingVerticalM`・`spacingHorizontalM` | PropertyGrid の同じ文と同じ色 |
+  | 開く動きと背景 | Dialog と同じ。窓の幅が 480 より広い時は、左右と下に 24 を空ける | 上の「ダイアログの組」 |
 
 **ショートカットの入力（決定（12 巡目）。行 K3 の後）**
 
