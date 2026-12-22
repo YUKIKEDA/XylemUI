@@ -2047,6 +2047,20 @@ Rejected:
   - フォーカスのある区切りをブランドの色（`colorBrandBackground` と `colorNeutralForegroundOnBrand`）にする（Fluent の `TextField` の選択の色と違って見える。問い 4 の B）
   - 区切りに背景を付けず、フォーカスの輪だけにする（キーで動かしている区切りが、ポインタで入った時に見えない。問い 4 の C）
 
+Decision（行 B12 のテーマの 2 つ目の PR の問い 1〜5、2026-12-22、オーナーがすべて推奨のとおりに決定。Issue #1002 のコメント https://github.com/YUKIKEDA/XylemUI/issues/1002#issuecomment-7932394085）:
+  DatePicker の欄は Fluent の Input の outline の箱で、日・月・年を WinUI の 78*・132*・78* で分けて線で区切る。開いた列は 9 行の 40 で、すべての列にまたがる `colorBrandBackground` の帯を真ん中の行の後ろに置く。確定と取り消しは字形だけのボタンで、面は CalendarDatePicker と同じ Fluent の popupSurface で、幅は欄の幅である。
+
+Reason:
+  Fluent v9 には回る列の部品が無く、WinUI と Avalonia の Fluent テーマが同じ形と寸法を持つ（WinUI 3f2cbed9 の `DatePicker_themeresources.xaml` 238〜306 行目、`generic.xaml` 5931〜5949 行目）。TimePicker の欄は区切られた欄で Input の箱なので、DatePicker の欄も同じ箱にすると揃う。行の数は奇数でないと真ん中の行が無いので、WinUI の 8.9 行に近い 9 にし、面は WinUI の上限 398 より 5 高い 403 になる。
+
+Rejected:
+  - DatePicker の欄を WinUI のボタンの形（Fluent の Button の secondary）にする（TimePicker の欄と見た目が分かれる。同じ決定の問い 1）
+  - DatePicker の欄を Fluent の Dropdown の形にし、下向きの山形を足す（WinUI にも Avalonia にも字形が無い。同じ決定の問い 1）
+  - 列ごとに選ばれた行に背景を付ける（帯が列の間で切れ、回すと背景が行から行へ飛ぶ。同じ決定の問い 2）
+  - WinUI の 398 に合わせて端の行を切る形と、7 行（280）のままの形（同じ決定の問い 3）
+  - 確定と取り消しを文字の Fluent のボタンにする（同じ決定の問い 4）
+  - WinUI の acrylic と角 8（`OverlayCornerRadius`）の面（CalendarDatePicker の面と分かれる。同じ決定の問い 5）
+
 ---
 
 ## ダイアログとフライアウト（行 B7）
@@ -2612,6 +2626,23 @@ Rejected:
   - 読み口を足さず、`PopupOptions` に置いた後に呼ばれるコールバックを足す（Fluent v9 の `onPositioningEnd`、`createPositionManager.ts` 151〜162 行目。部品がコールバックから描く値を自分で持ち直す。問い 4）
   - 辺だけを返し、三角をいつも辺の真ん中に描く（XylemUI の置き場所はずらすので、三角がアンカーを指さなくなる。WinUI はずらさず 12 の置き方から選ぶ。microsoft-ui-xaml `3f2cbed9` の `controls/dev/TeachingTip/TeachingTip.idl` 24〜40 行目。問い 2）
   - 両方の軸で外にある置き方では、縦の軸の辺にする（角で触れるだけのポップアップの三角は、アンカーを指さない。問い 3）
+
+---
+
+## TeachingTip の指す三角（行 B6、PR #1549）
+
+Decision（2026-12-22 にオーナーが PR #1549 の提案 1〜4 を決定。[PR #1549 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1549#issuecomment-7932953305)、[決定の記録](https://github.com/YUKIKEDA/XylemUI/pull/1549#issuecomment-7933316754)）:
+  三角は Fluent v9 のポップオーバーの中くらいの矢印（高さ 8）で、中心を板の枠の内側の端に置く。辺が無い置き方では描かず、8 も足さない。三角は板の一部で、押すと板を押したことになる。塗りは板の上、影は板の下に描く。設計書 §13.1「状態と知らせの組」。
+
+Reason:
+  Fluent v9 の矢印は、位置を板の padding box から数え、`::before` で外の半分に切り、板と矢印の全体に drop-shadow を掛ける（`react-positioning` の `createArrowStyles.ts` 73〜139 行目）。WinUI の `TailPolygon` は板と同じ入れ物の中にあり、押せる（`TeachingTip.xaml` 353 行目）。
+
+Rejected:
+  - 三角の中心を板の枠の外の端に置く（Fluent より 1 外に出る。PR #1549 の提案 1）
+  - 三角が無い置き方でも、いつも 8 遠ざける（指すものが無いのに板が対象から離れる。PR #1549 の提案 2）
+  - 三角を押しても板を押したことにせず、下の部品に届ける（light dismiss がオンの時に三角を押すと閉じる。WinUI とも Fluent とも違う。PR #1549 の提案 3）
+  - 三角を、板より先に、板を包む箱の描く関数だけで描く（板が三角の上に描かれる。板の key の影が三角に掛かり、高コントラストでは板の枠の線が三角の根元を横切る。PR #1549 のレビューの B1）
+  - 三角の影を、塗りと同じ正方形の大きさで切り抜く（影のぼかしが切り抜きの端で途切れ、先の周りに四角い段が出る。PR #1549 の再レビューの任意の指摘）
 
 ---
 

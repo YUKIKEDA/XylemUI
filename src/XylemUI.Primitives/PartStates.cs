@@ -125,6 +125,15 @@ public static partial class Primitive
     }
 
     /// <summary>
+    /// Reads the width of a node's last layout: a theme's popup that is as wide as the field it opens from (a date picker's) reads it
+    /// when the popup is made.
+    /// </summary>
+    /// <param name="element">The node; one of no tree or no longer alive is 0 wide.</param>
+    /// <returns>The width, in logical pixels.</returns>
+    internal static float WidthOf(Element element) =>
+        element.Tree is { } tree && tree.Nodes.IsAlive(element.Node) ? tree.GetRect(element.Node).Width : 0;
+
+    /// <summary>
     /// Reads the OS's colors of a text selection a node's tree draws with (Windows' <c>COLOR_HIGHLIGHT</c> and
     /// <c>COLOR_HIGHLIGHTTEXT</c>): a theme's look of a part that shows itself as selected text (a segmented field's focused segment)
     /// reads them.

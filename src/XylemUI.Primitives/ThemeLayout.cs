@@ -122,6 +122,28 @@ internal static class ThemeLayout
     }
 
     /// <summary>
+    /// Makes an element take a share of the room its row has, from a basis of 0 (CSS's <c>flex: weight 1 0</c>), and lets it shrink
+    /// below its content's width: WinUI's date picker's columns, which share the picker's width as 78, 132, and 78 stars.
+    /// </summary>
+    /// <param name="element">The element.</param>
+    /// <param name="weight">Its share against its siblings'.</param>
+    /// <returns>The same element.</returns>
+    public static Element Share(Element element, float weight)
+    {
+        UiTree tree = element.Tree!;
+        tree.SetStyle(
+            element.Node,
+            tree.Nodes.GetRef(element.Node).Layout.Style with
+            {
+                FlexGrow = weight,
+                FlexBasis = Length.Px(0),
+                MinWidth = Length.Px(0),
+            }
+        );
+        return element;
+    }
+
+    /// <summary>
     /// Makes a row wrap its children onto more lines when they do not fit, as CSS's <c>flex-wrap: wrap</c>: Fluent v9's message bar,
     /// which goes from one line to more when its content overflows (react-message-bar's useMessageBar.ts lines 22 to 26), and
     /// WinUI's InfoBarPanel, which puts the title, the message, and the action across while they fit.

@@ -128,6 +128,8 @@
 //                              close each, hover and Tab with it open, and Tab, Esc, and F6 into and out of it (row PP1, PopupKindCost.cs)
 //   popup-place                100 open popups of Transient whose anchors move in each frame: the frame that places them again,
 //                              and its bytes (row B6, PopupPlaceCost.cs)
+//   fluent-teaching-tip        100 open Fluent teaching tips whose anchors move in each frame: the frame that places them and
+//                              builds their lists again, and its bytes (row B6, FluentTeachingTipCost.cs)
 //   toast                      1,000 buttons and a toast host: the frames that show and close a toast, by stage, with their bytes,
 //                              and a hover frame with a toast shown and with none (row B6, ToastCost.cs)
 //   teaching-tip               1,000 buttons with a teaching tip on one and one with no target: the frames that open and close
@@ -447,6 +449,7 @@ return SceneErrors.Finish(
         "hovercard" => HoverCardCost.Run(),
         "popup-kinds" => PopupKindCost.Run(),
         "popup-place" => PopupPlaceCost.Run(),
+        "fluent-teaching-tip" => FluentTeachingTipCost.Run(),
         "toast" => ToastCost.Run(),
         "teaching-tip" => TeachingTipCost.Run(),
         "progress-ring" => ProgressRingCost.Run(ringFirst: args.Contains("--ring-first")),
