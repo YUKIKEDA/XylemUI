@@ -1773,7 +1773,7 @@ public static class ElementExtensions
     public static Element Margin(this Element e, float all);                // 枠の箱の外の余白。負の値を許す（行 B11）
     public static Element Margin(this Element e, float horizontal, float vertical);
     public static Element Margin(this Element e, float left, float top, float right, float bottom);
-    public static Element Absolute(this Element e, float? left = null, float? top = null, float? right = null, float? bottom = null);   // 行 B11。親の並びから外し、与えた辺に置く。null の辺は auto。Pinned の印は外す（後に呼んだ方が勝つ。Issue #1574）
+    public static Element Absolute(this Element e, float? left = null, float? top = null, float? right = null, float? bottom = null);   // 行 B11。親の並びから外し、与えた辺に置く。null の辺は auto。Pinned の印は外す（後に呼んだ方が勝つ。Issue #1574。提案（オーナーの確認待ち））
     public static Element Reverse(this Element e);                          // 行 B11。Row と Column の並びを逆にする。ほかの要素では投げる
     public static Element Gap(this Element e, float gap);
     public static Element FlexGrow(this Element e, float grow);              // 行 L18。Flex の子が主軸の空きを取る比（CSS の flex-grow）。既定 0。下の「伸び縮み」
