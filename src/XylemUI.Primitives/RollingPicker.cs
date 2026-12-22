@@ -10,9 +10,6 @@ namespace XylemUI.Primitives;
 /// </content>
 public static partial class Primitive
 {
-    // The rows a column shows (Issue #1002, PR 4's question 4); the theme's PR matches them to WinUI's sizes.
-    private const int PickerRows = 7;
-
     // The rows Up and Down, and PageUp and PageDown, move a column (Avalonia's DateTimePickerPanel.cs lines 365 to 387 at 12.1.4).
     private const int PickerPage = 4;
 
@@ -91,6 +88,9 @@ public static partial class Primitive
         protected abstract Func<Element, Element>? Panel { get; }
 
         protected abstract ShowMotion? Motion { get; }
+
+        // A theme's look beyond the public ones (design §13.1, "テーマの PR で決めた細部（DatePicker と TimePicker）").
+        protected abstract PickerLook? Look { get; }
 
         // The columns, in their order, from the value or the window clock's now.
         protected abstract PickerColumn[] MakeColumns(LocaleData locale, PrimitiveStrings strings);
@@ -187,7 +187,7 @@ public static partial class Primitive
             var columns = new Element[_columns.Length];
             for (int i = 0; i < columns.Length; i++)
             {
-                columns[i] = _columns[i].Build(this, Item);
+                columns[i] = _columns[i].Build(this, i, Look, Item);
             }
 
             Element confirm = PopupButton(PickerButton.Confirm, strings.OkButtonLabel, Confirm);
@@ -216,11 +216,15 @@ public static partial class Primitive
                 .On(FocusEventKind.FocusOut, EventPhase.Bubble, PopupFocusOut);
         }
 
+        // A button of the popup: its text, or a theme's content in its place, whose words then name the button.
         private Element PopupButton(PickerButton kind, string label, Action press)
         {
-            Element text = Elements.Text(label);
+            Element text = Look?.ButtonContent is { } content ? content(kind) : Elements.Text(label);
             Element button = (ButtonLook?.Invoke(kind, text) ?? Box(text)).Focusable().OnClick(press);
-            Tree.SetPartAccessibility(button.Node, Roles.Button);
+            Tree.SetPartAccessibility(
+                button.Node,
+                Look?.ButtonContent is null ? Roles.Button : new AccessibilityInfo { Role = SemanticsRole.Button, Name = label }
+            );
             return WithButtonKeys(button, acceptsEnter: true);
         }
 
@@ -307,6 +311,7 @@ public static partial class Primitive
     // 3f2cbed9; the owner's answer to the review of PR #1296, point B1).
     private sealed class PickerColumn
     {
+        private readonly PickerPart _part;
         private readonly string _name;
         private readonly string[] _labels;
         private readonly bool _loop;
@@ -318,6 +323,7 @@ public static partial class Primitive
         private readonly VirtualListState _list = new();
         private RollingPickerState _owner = null!;
         private Func<Element, bool, Element>? _item;
+        private Func<PickerPart, Element, bool, Element>? _partItem;
         private UiTree _tree = null!;
 
         // The position in the middle, the row that shows the chosen look, and the wheel's delta that has not made a row yet.
@@ -325,8 +331,9 @@ public static partial class Primitive
         private PickerRow _shown;
         private float _wheel;
 
-        public PickerColumn(string name, string[] labels, bool loop, int start)
+        public PickerColumn(PickerPart part, string name, string[] labels, bool loop, int start)
         {
+            _part = part;
             _name = name;
             _labels = labels;
             _loop = loop;
@@ -357,9 +364,9 @@ public static partial class Primitive
 
         public int Value => _selected.Peek();
 
-        public Element Build(RollingPickerState owner, Func<Element, bool, Element>? item)
+        public Element Build(RollingPickerState owner, int index, PickerLook? look, Func<Element, bool, Element>? item)
         {
-            (_owner, _item) = (owner, item);
+            (_owner, _item, _partItem) = (owner, item, look?.Item);
             var items = new int[_labels.Length];
             for (int i = 0; i < items.Length; i++)
             {
@@ -374,8 +381,9 @@ public static partial class Primitive
                 static i => i,
                 MakeRow,
                 _list,
-                new VirtualOptions { Loop = _loop, ViewportRows = PickerRows }
+                new VirtualOptions { Loop = _loop, ViewportRows = look?.Rows ?? 7 }
             );
+            look?.Column?.Invoke(_part, index, box);
             _list.ScrollToIndex(_middle, ScrollAlign.Center);
 
             // The count of one cycle goes on the column, which assistive technology reads as each row's count (design §4.4.1,
@@ -416,8 +424,8 @@ public static partial class Primitive
         private Element MakeRow(IReadOnlySignal<int> value)
         {
             int item = value.Get();
-            Element plain = _item?.Invoke(Elements.Text(_labels[item]), false) ?? Box(Elements.Text(_labels[item]));
-            Element chosen = _item?.Invoke(Elements.Text(_labels[item]), true) ?? Box(Elements.Text(_labels[item]));
+            Element plain = Look(Elements.Text(_labels[item]), false);
+            Element chosen = Look(Elements.Text(_labels[item]), true);
             _tree.SetStyle(
                 chosen.Node,
                 _tree.Nodes.GetRef(chosen.Node).Layout.Style with
@@ -467,6 +475,13 @@ public static partial class Primitive
             _tree.SetVisibility(row.Plain, chosen ? Visibility.Hidden : Visibility.Visible);
             _tree.SetVisibility(row.Chosen, chosen ? Visibility.Visible : Visibility.Hidden);
             _tree.SetPartAccessibility(row.Node, chosen ? _chosen[row.Item] : _plain[row.Item]);
+        }
+
+        // A row's look: the app's around the theme's, or either alone.
+        private Element Look(Element text, bool chosen)
+        {
+            Element themed = _partItem?.Invoke(_part, text, chosen) ?? text;
+            return _item?.Invoke(themed, chosen) ?? (_partItem is null ? Box(themed) : themed);
         }
 
         private void Press(NodeHandle row)

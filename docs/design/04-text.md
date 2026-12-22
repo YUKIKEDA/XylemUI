@@ -73,7 +73,7 @@ internal sealed record LineLayoutResult(GlyphRun[][] Lines);          // 行ご�
 - **小書きの仮名（CJ）:** UAX#14 の既定（LB1）のとおり、行頭に置かない種類（NS、strict）に解決する。Avalonia（`LineBreakEnumerator.cs` 1470〜1503 行目）と同じ。CSS の `line-break: normal` のような仕立ては、小書きの仮名を行頭に置く改行を求める要件か不具合の報告が出たら、行を立てる
 - **適合のテスト:** §8.13 の `LineBreakTest.txt` と `GraphemeBreakTest.txt` の全行を、例外なしで通す
 - **表の作り方:** 生成器は、`vendor/versions.lock` に書いたバージョンと SHA-256 で UCD を取り、C# の `*.g.cs` を出力する。出力はリポジトリに入れる。表の構造は T1a で測って選んだ。1 文字の値（改行の種類 6 ビット、書記素の種類 4 ビット、拡張絵文字、東アジアの幅、Indic_Conjunct_Break 2 ビット、規則が読む一般カテゴリ 3 ビット）を 32 ビットに詰めると、Unicode 18.0.0 では値が 112 種類しかない。そこで、2 段目に値の表（パレット）の番号を 1 バイトで持つ。2 段の表のブロックの大きさを 16〜1,024 で比べると、128 のときが最も小さく 54,080 バイトだった。32 ビットの値をそのまま持つ表では、最も小さいもので 147,712 バイトだった。1 文字を引く時間は、どの大きさでも 1.1〜1.4 ns だった。表はどれもバイトの列（`ReadOnlySpan<byte>`）で持ち、1 段目と値の表はリトルエンディアンで読む。`ushort` や `uint` の列で持つと、Debug のビルドでは読むたびに配列を作り、割り当て 0 のテストが落ちた（Release では作らない）。ゲートは表を作り直さず、表が持つバージョンが lock と一致することをテストで確かめる
-- **折り返し:** 改行の候補のうち、行に収まる最後のものを先頭から詰めて選ぶ（Avalonia の `PerformTextWrapping`、skparagraph の `TextWrapper`）。行末の空白（UAX#14 の SP と、強制改行の文字）は幅に入れず、行の外にはみ出させる（T1b で実装した）。強制改行は、UAX#14 の LB4・LB5 が決めるもの（BK の VT・FF・U+2028・U+2029、CR、LF、NL。CR LF は 1 つの改行）。1 語が行より広いときは、書記素の境界で切る（Avalonia の `Wrap`、skparagraph はクラスタの境界）。CSS の `overflow-wrap: normal` のように切らずにはみ出す形は採らない
+- **折り返し:** 改行の候補のうち、行に収まる最後のものを先頭から詰めて選ぶ（Avalonia の `PerformTextWrapping`、skparagraph の `TextWrapper`）。行末の空白（UAX#14 の SP と、強制改行の文字）は幅に入れず、行の外にはみ出させる（T1b で実装した）。強制改行は、UAX#14 の LB4・LB5 が決めるもの（BK の VT・FF・U+2028・U+2029、CR、LF、NL。CR LF は 1 つの改行）。1 語が行より広いときは、書記素の境界で切る（Avalonia の `Wrap`、skparagraph はクラスタの境界）。CSS の `overflow-wrap: normal` のように切らずにはみ出す形は採らない。折り返さない形と、行の上限で省略記号を付けて切る形は §4.13（行 T17）
 - **幅の比べの許容:** 行が幅に収まるかの比べには、1/64 px の許容を入れる。入れるのは、Pass1・Pass2・緊急ブレークの比べと、文字の葉が幅を最大の内容の幅と比べる所（§3.2「文字の葉」）である。Pass1 は行の幅を累積の位置の差で、Pass2 は行の先頭からの和で求めるので、小数の大きさでは最後の桁が違うことがある。T1b のレビューで、自分の最大の幅で折り返すと、いちばん広い行が Pass2 で切られることが分かった（PR #293）。また、余白のある文字の葉に layout から返る幅は、余白を足して引いた値で、行の幅より 1 ulp 小さいことがある。V1a のレビューで、そうした葉が最大の内容の幅で折り返されることが分かった（PR #301）。13 px でカーニングが外れる差は 0.5 px 以上なので、本当に溢れる行は許容の外にある。Pass2 の比べは許容の 2 倍をとる。Pass1 が許容のぎりぎりで受け入れた行を、Pass2 が最後の桁だけ大きく測って切らないためである（PR #301 の再レビュー）
 - **内容の幅:** 最小は、改行の候補の間の並びのうち、行末の空白を除いて最も広いもの（skparagraph の `TextWrapper.cpp` 223〜241 行目と同じ）。最大は、強制改行の間の行のうち、行末の空白を除いて最も広いもの。skparagraph は最大に行末の空白を含めるが、CSS では折り返す空白は行末で幅に入らない
 - **折り返しの API（T1b の Grill でオーナーが決定、Issue #288）:** 下の `ShapingResult`・`LineBreakResult`・`LineLayoutResult` は内部の型のままにし、`XylemUI.Text` から Core に `InternalsVisibleTo` で見せる。比べた 3 つ（Flutter の `Paragraph`・`TextPainter`、Avalonia の `TextLayout`、GPUI の `WrappedLineLayout`）はどれも公開だが、使う側（`Text` の部品）が決まる前に公開の約束を作らない。利用者が自分で描く関数（`DrawingContext`）から折り返した文字を使う公開の API は、V1d で `TextLayout` にした（§3.2「描く関数から折り返した文字を使う」）。3 つとも 1 回整形した結果を持ち、幅ごとに折り返しだけをやり直す（skparagraph の `ParagraphImpl.cpp` 153〜155 行目、Avalonia の `TextRunCache.cs` 8〜17 行目、GPUI の `line_layout.rs` 602〜665 行目）。§3.2 の 2 段のキャッシュと同じ形である
@@ -2096,7 +2096,7 @@ $$
   - 揃え方は、計測も折り返しも変えない。葉の返す大きさ、内容の幅、`LineBreakCache` の鍵は今のままである。箱が行より広い時（親が伸ばした葉、幅を指定した葉）に、余った幅の中で行が動く。max-content で測った葉では $W$ が最も広い行の幅になるので、強制改行で分けた行どうしが揃う
   - 比べた上流: Avalonia は、計測では左に揃え（12.1.4 の `src/Avalonia.Controls/TextBlock.cs` 690 行目の `IsMeasureValid ? TextAlignment : TextAlignment.Left`）、配置で決まった大きさで揃え直す（同 858〜876 行目の `ArrangeOverride`）。Flutter の `TextPainter` は、行を幅の制約の中で揃えた後、内容の幅（制約の最小と最大の間に収めた幅、3.47.8 の `packages/flutter/lib/src/painting/text_painter.dart` 414〜418 行目）との差だけ全体をずらす（同 452〜461 行目）。`RenderParagraph` の大きさは、制約に収めた文字の大きさなので（`rendering/paragraph.dart` 970 行目）、固い制約では箱の幅で揃う。GTK 4.18.6 の `justify` は行どうしの揃え方で、箱の中の置き場所は別の `xalign` が決める（`gtk/gtklabel.c` 2480〜2491・1366〜1389 行目）
 - **箱より広い行（決定（[問い 6](https://github.com/YUKIKEDA/XylemUI/pull/1530#issuecomment-7910127187)））:** $W - w_i < 0$ の行（1 つの書記素が行の幅より広い時）は始まりの辺に寄せ、終わりの辺の外へはみ出させる。左から右では $x_i = 0$、右から左では $x_i = W - w_i$（負の値）である
-- **行末の空白（決定（[問い 5](https://github.com/YUKIKEDA/XylemUI/pull/1530#issuecomment-7910127187)））:** 行末の空白と強制改行の文字は、今と同じく幅に入れず、行の外へはみ出させる（§4.1「折り返し」）。揃え方もこの幅で決めるので、右に寄せた行の行末の空白は、内容の箱の外に出る。揃え方で左の辺から離れた行（Center、左から右の End、右から左の Start と End）では、行末の空白の後のキャレットを、内容の箱の中（0 から $W$ まで）に収めて描く。左に寄せた行（左から右の Start、右から左の End）のキャレットは今のまま収めない。1 行の TextField の葉は行末の空白を除いた内容の幅しか持たない（`src/XylemUI.Primitives/TextField.cs` 160〜168 行目）ので、収めると既定の Start の欄で末尾に打った空白の後のキャレットが動かなくなるからである（決定（[実装の問い A](https://github.com/YUKIKEDA/XylemUI/pull/1530#issuecomment-7910330215)））。SkParagraph も空白を除いた幅で揃え（`modules/skparagraph/src/TextLine.cpp` 336〜354 行目、`TextLine.h` 77〜80 行目）、Flutter はキャレットを内容の幅に収める（`text_painter.dart` 1468〜1478 行目）
+- **行末の空白（決定（[問い 5](https://github.com/YUKIKEDA/XylemUI/pull/1530#issuecomment-7910127187)））:** 行末の空白と強制改行の文字は、今と同じく幅に入れず、行の外へはみ出させる（§4.1「折り返し」）。揃え方もこの幅で決めるので、右に寄せた行の行末の空白は、内容の箱の外に出る。揃え方で左の辺から離れた行（Center、左から右の End、右から左の Start と End）では、行末の空白の後のキャレットを、内容の箱の中（0 から $W$ まで）に収めて描く。左に寄せた行（左から右の Start、右から左の End）のキャレットは今のまま収めない。1 行の TextField の葉は行末の空白を除いた内容の幅しか持たない（`src/XylemUI.Primitives/TextField.cs` 160〜168 行目）ので、収めると既定の Start の欄で末尾に打った空白の後のキャレットが動かなくなるからである（決定（[実装の問い A](https://github.com/YUKIKEDA/XylemUI/pull/1530#issuecomment-7910330215)））。SkParagraph も空白を除いた幅で揃え（`modules/skparagraph/src/TextLine.cpp` 336〜354 行目、`TextLine.h` 77〜80 行目）、Flutter はキャレットを内容の幅に収める（`text_painter.dart` 1468〜1478 行目）。そのため、右に寄せた 1 行の欄（右から左の言語の既定の Start など）で文の終わりに空白を打っても、キャレットは動かず、次の文字を打つと正しい所に出る。これは今のままにする（決定（[行末の空白の後のキャレット](https://github.com/YUKIKEDA/XylemUI/pull/1550#issuecomment-7947481066)））。Flutter の欄も、キャレットを内容の幅に収める（`rendering/editable.dart` 1822〜1829 行目、3.47.8）
 - **行の左端を使う所:** 次のすべてが、同じ $x_i$ を足す
   - 描画: 字形、範囲の背景、装飾の線、選択の背景を、$x_i$ だけ右にずらして描く（§5.0 の文字の葉の描画、`WindowFrames.DrawText`）
   - キャレット（`TextCaret.CaretGeometry`、§4.3）: 行の中の位置に $x_i$ を足す。IME の位置の問い合わせ（§4.7 の `BoundsOf`）、TextField と選べる領域のキャレット、a11y のリンクの矩形（§4.4.1）は、どれもこの値を使うので、揃え方に従う
@@ -2104,12 +2104,96 @@ $$
   - 点の下の書記素（`TextCaret.ClusterAt`。リンクの当たり判定と選べる領域が使う）: 点の $x$ から $x_i$ を引いてから探す。行の左端より左の点（$x < x_i$）では、どの書記素も返さない。右の端は今のまま、行の字形の幅の終わり（行末の空白の字形を含む）で、そこから先の点も返さない。Flutter の段落も、字形の箱で範囲を当てる（3.47.8 の `rendering/paragraph.dart` 851〜870 行目）（決定（[実装の問い B](https://github.com/YUKIKEDA/XylemUI/pull/1530#issuecomment-7910330215)））
   - インラインオブジェクト（§4.8）: 子を、$x_i$ に行の中の位置を足した所に置く（`LayoutEngine.PlaceInlines`）
 - **a11y:** 新しい値は出さない。読み上げの順と文字は変わらず、リンクの矩形（上のキャレット）だけが揃え方に従う。AccessKit は揃え方の値（`accesskit/src/lib.rs` 653〜658 行目の `TextAlign`）を持ち、Windows では文字の範囲の属性 `UIA_HorizontalTextAlignmentAttributeId` に出す（`adapters/windows/src/text.rs` 473 行目）。XylemUI の文字の葉は文字の範囲の口（Text パターン）を持たないので（`src` に属性を返す口は無い）、出す先が無い
-- **変えた時（決定（[問い 8](https://github.com/YUKIKEDA/XylemUI/pull/1530#issuecomment-7910127187)））:** 揃え方が変わった葉には、layout の印を付ける（`ChangeKind.Layout`）。キャッシュの鍵は変わらないので、折り返しはやり直さずにキャッシュが当たり、確定の時にインラインオブジェクトを置き直す。等しい値なら何もしない
-- **受け継ぎ（決定（[問い 7](https://github.com/YUKIKEDA/XylemUI/pull/1530#issuecomment-7910127187)））:** 揃え方は、行 TS1 の容器が渡す文字のスタイル（§2.13、§3.2「容器が渡す文字のスタイル」）と同じく受け継ぐ。葉が自分で付けた値、最も近い容器の値、それより遠い容器の値、既定（Start）の順に決まる。Flutter の `DefaultTextStyle.textAlign`（`packages/flutter/lib/src/widgets/text.dart` 66・128・757 行目）と、Avalonia の受け継ぐ添付プロパティ `TextBlock.TextAlignment`（`TextBlock.cs` 122〜126 行目の `inherits: true`）と同じである
+- **変えた時（決定（[問い 8](https://github.com/YUKIKEDA/XylemUI/pull/1530#issuecomment-7910127187)））:** 揃え方が変わった葉には、layout の印を付ける（`ChangeKind.Layout`。行 T18 の実装で足した種類で、印は Layout・Paint・HitTest。§2.4）。葉の大きさは変わらないので、内容の変化と同じ L5 の経路（§2.4.1「大きさが変わらなければ親で止める」）を通り、葉だけを前回の入力で layout し直す。キャッシュの鍵は変わらないので、折り返しはやり直さずにキャッシュが当たり、確定の時にインラインオブジェクトを置き直す。等しい値なら何もしない。ロケールの向きが変わった葉も同じ印を付ける（言語も変わった葉は、フォントの変化の印）
+- **受け継ぎ（決定（[問い 7](https://github.com/YUKIKEDA/XylemUI/pull/1530#issuecomment-7910127187)））:** 揃え方は、行 TS1 の容器が渡す文字のスタイル（§2.13、§3.2「容器が渡す文字のスタイル」）と同じく受け継ぐ。葉が自分で付けた値、最も近い容器の値、それより遠い容器の値、既定（Start）の順に決まる。Flutter の `DefaultTextStyle.textAlign`（`packages/flutter/lib/src/widgets/text.dart` 66・128・757 行目）と、Avalonia の受け継ぐ添付プロパティ `TextBlock.TextAlignment`（`TextBlock.cs` 122〜126 行目の `inherits: true`）と同じである。文字のスタイルを丸ごと書く内部の口（`UiTree.SetTextStyle`）は、`TextStyle` に揃え方が無いので、葉が揃え方を受け継ぐか自分で付けたかを変えない。`Icon` は、受け継いだ揃え方にも右から左の言語にも左右されず、自分で中央に揃える（決定（[アイコンの揃え方](https://github.com/YUKIKEDA/XylemUI/pull/1550#issuecomment-7933316041)））。WinUI の `FontIcon` は中の `TextBlock` を `TextAlignment.Center` にし（`dxaml/xcp/core/core/elements/icon.cpp` 356〜357 行目）、Flutter の `Icon` は絵を `Center` で包む（`packages/flutter/lib/src/widgets/icon.dart` 354 行目）
 - **描く関数（決定（[問い 9](https://github.com/YUKIKEDA/XylemUI/pull/1530#issuecomment-7910127187)））:** `TextLayout` に `SetAlignment(TextAlignment alignment, Direction direction)` を足す。基準の幅は、`LayoutText` が返す行の箱の幅（最も広い行の幅）で、行どうしを揃える。箱そのものは、描く関数が `DrawText` の位置で置く。GTK の `justify` と同じ分け方である
 - **TextField（決定（[問い 10](https://github.com/YUKIKEDA/XylemUI/pull/1530#issuecomment-7910127187)））:** 欄の葉も、受け継いだ揃え方に従う。1 行の欄の葉は今、内容の幅で縮まない（`FlexShrink = 0`、`src/XylemUI.Primitives/TextField.cs` 162〜168 行目）ので、揃え方が Start でない欄は、葉を見える幅より狭くしない。文字が見える幅より広い時は、今のまま始まりから並べてスクロールする。プレースホルダーも同じ揃え方で置く。Avalonia の `TextBox.TextAlignment` も、`TextBlock` の受け継ぐプロパティを持ち直したものである（`TextBox.cs` 168〜169 行目）
-- **費用:** $x_i$ は、読む時に $W$ と $w_i$ から求め、行ごとの配列を持たない。葉は、揃え方と向きと、確定した内容の箱の幅を持つ。実装の PR が、葉の大きさの増え方を測って §3.2「メモリ」に書く。layout の時間は、§11.3 の 10,101 個の文字の葉のリサイズ（`resize-text`）を main と並べて測り、既定（Start）の葉で見分けられないことと、すべてを Center にした葉の値を報告する。描く段の時間も同じ場面で報告する。揃え方を変えた葉の layout、描画、キャレットと点からの位置は割り当て 0 である（割り当て 0 のテスト）
+- **費用:** $x_i$ は、読む時に $W$ と $w_i$ から求め、行ごとの配列を持たない。葉は揃え方と向きを 1 バイトで持ち、確定した内容の箱の幅は `LineBreakCache` が持つ。どの物も大きくならない（行 T18 の実装で測った、§3.2「メモリ」）。layout の時間は、§11.3 の 10,101 個の文字の葉のリサイズ（`resize-text`）を main と並べて測り、既定（Start）の葉で見分けられないことと、すべてを Center にした葉の値を報告する。描く段の時間も同じ場面で報告する。揃え方を変えた葉の layout、描画、キャレットと点からの位置は割り当て 0 である（割り当て 0 のテスト）
 - **確かめ方（第 2 層、Core）:** 同梱のフォントで、折り返した各行の $x_i$ を、3 つの値と 2 つの向きのそれぞれで確かめる（伸ばした箱、幅を指定した箱、max-content の葉、強制改行で分けた行、箱より広い行、行末の空白）。`CaretGeometry`・`HitTestText`・`ClusterAt` が同じ $x_i$ に従うこと、行末の空白の後のキャレットが箱に収まること、インラインオブジェクトの位置、受け継ぎの順、等しい値で印が付かないこと、変えた時に折り返しをやり直さないこと（キャッシュが当たる）、ロケールの向きが変わった時に Start と End が入れ替わることを確かめる。`TextLayout` と TextField（決定（[問い 9・10](https://github.com/YUKIKEDA/XylemUI/pull/1530#issuecomment-7910127187)））も、同じ表で確かめる
 
 ---
 
+### 4.13 省略記号で切る（行 T17、Issue #1105）
+
+オーナーの決定（Grill、2026-12-22、[Issue #1105 のコメント 7948999848](https://github.com/YUKIKEDA/XylemUI/issues/1105#issuecomment-7948999848)）: 入らない文字を、省略記号「…」で切って描く。8 問すべて推奨の案を選んで決めた。設計の PR で問うた問い 9（先頭と中央の行数）も、推奨の案に決まった（[問い 9](https://github.com/YUKIKEDA/XylemUI/issues/1105#issuecomment-7949145023)）。公開の口の形（`TextTrimming` に行の数を持たせた 1 つの口と、`TextTrimmedState`）も、設計の PR #1566 のレビューの後にオーナーが推奨の案に決めた（[公開の口の決定](https://github.com/YUKIKEDA/XylemUI/pull/1566#issuecomment-7949381654)）。退けた案は `docs/design-decisions.md` の「省略記号で切る（行 T17）」に書いた。下で「提案（オーナーの確認待ち）」と書いたものは、アプリから見える形か振る舞いで、まだオーナーに問うていない。「作り手の選択」と書いたものは、アプリから見えない中の作りで、読んだ上流と理由で決めた。
+
+- **目的:** 今は、タイトルバーの題（`Fluent.TitleBar.cs`）と文書のタブのラベル（`Fluent.DocumentTabs.cs`）が、箱の切り抜きで字の途中で切れる。出どころは行 TB1 の実機の確かめ（Issue #995 の問 3）である
+- **公開の口（決定、[公開の口の決定](https://github.com/YUKIKEDA/XylemUI/pull/1566#issuecomment-7949381654)）:**
+
+```csharp
+// 名前空間 XylemUI
+public enum TextTrimming : byte { None, End, Start, Middle }   // 既定は None
+
+// ElementExtensions。どの要素にも呼べる。文字の葉には自分の値、ほかの要素には下の文字の葉の既定として書く（§4.12 と同じ）
+// maxLines が 1 未満なら ArgumentOutOfRangeException、Start か Middle で maxLines が 2 以上なら ArgumentException（決定、問い 9）。
+// UI スレッドから呼ぶ
+public static Element TextTrimming(this Element e, TextTrimming value, int maxLines = 1);
+
+// 切れたかどうか（決定、問い 6）。LayoutSizeState と同じ形で、1 つのノードに付ける
+public sealed class TextTrimmedState
+{
+    public IReadOnlySignal<bool> IsTrimmed { get; }   // 付けたノードの部分木の文字の葉の、どれかが切れていれば true
+}
+public static Element TextTrimmed(this Element e, TextTrimmedState state);   // 別のノードに付いていた状態は、このノードへ移る
+```
+
+  - 名前は WinUI と Avalonia の `TextTrimming` にそろえる。値は位置だけで名付ける。切る単位は書記素に決めたので（決定、問い 2）、WinUI の `CharacterEllipsis`・`WordEllipsis` のように単位を名前に入れない。Clip は持たない。切らない文字は、今のまま箱の `Overflow(Clip)` で切れる
+  - 行の数は `TextTrimming` の引数にし、別の `MaxLines` の口は作らない（決定、[公開の口の決定](https://github.com/YUKIKEDA/XylemUI/pull/1566#issuecomment-7949381654)。WinUI、Avalonia、Flutter、GPUI は 2 つに分ける）。位置と行の数は 1 つの値として書き、1 つの値として受け継ぐ（下の「受け継ぎ」）。そのため、先頭か中央と 2 行以上の組み合わせ（問い 9）は、書いたその場の呼び出しで例外になる。位置と行の数を別々に受け継ぐと（外の箱に位置、内の箱に行の数）、組み合わせが葉で初めて出会い、例外を layout か解く時に投げることになる。1 つの値なら、葉で出会う組み合わせは、どれも 1 度の呼び出しが通った値なので、葉では何も確かめず、変わらない木のフレームの経路に確かめる処理は無い。内の箱で行の数だけを変えるには、位置も一緒に書く。行の上限は切る時にしか意味を持たず（決定、問い 3）、切らずに行を落とす形（Flutter の `TextOverflow.clip` と `maxLines`）は決めていない。また、`TextFieldOptions.MaxLines`（§4.9）は「超えたら縦にスクロール」で、同じ名前で意味が違う口が並ぶのを避ける
+- **行の数（決定、問い 3・4）:** 上限を書かなければ 1 行である
+  - **1 行（End）:** 折り返さない。強制改行（§4.1）で分かれる文字は、最初の行だけを見せる。最初の行が箱より広い時は、その行を切る。最初の行が収まっても、後ろに隠れた行があれば、行末に「…」を付ける（決定、問い 4。Avalonia の `TextLayout.cs` 628〜640 行目、GPUI の `line_wrapper.rs` 361〜497 行目と同じ。SkParagraph は付けない、`TextWrapper.cpp` 398 行目）
+  - **先頭と中央で、強制改行がある時（決定、[先頭・中央と改行の決定](https://github.com/YUKIKEDA/XylemUI/pull/1566#issuecomment-7949438515)）:** 強制改行を空白として数え、文字の全体を 1 行につなぎ、その行の先頭か中央を切る。そのため、先頭で切ると文字のいちばん後ろが残る。「…」は、実際に文字を隠した所に 1 つだけ出る。つないだ行が収まれば、「…」は出ない。GPUI の `truncate_line` も、改行を含む全文から切る（`line_wrapper.rs` 299〜350 行目。ただし改行の文字は残る）。Avalonia は、収まっている最後の行もその行の幅で切り直す（`TextLayout.cs` 764〜777 行目）。End は、上の「1 行」と「2 行以上」のとおり、上限までの行を見せ、最後の行に「…」を付ける
+    - **空白の数（提案（オーナーの確認待ち））:** 強制改行の続き（間に強制改行の文字しか無い並び）は、1 つの空白にする。CR LF は 1 つの強制改行である（§4.1）。そのため、空行を挟んだ 2 つの段落も、空白 1 つでつながる。CSS の `white-space: nowrap` も、続いた改行を 1 つの空白にまとめる（CSS Text 3 §4.1.2、segment break の変換。ただし CSS は空白の並びもまとめる。XylemUI は空白をまとめないので、改行の前後の空白はそのまま残る）
+    - **描き方（提案（オーナーの確認待ち））:** 元の文字は変えず、整形もし直さない。続きの最初の強制改行の文字に、その run のフォントの U+0020 の送りを与え、字形は描かない。続きの残りの強制改行の文字の送りは 0 にする。U+0020 の送りは、run の書式ごとに 1 回だけ求め、記号の整形と同じ所（`TextContext`）に持つ。前後の字形は、Pass1 の整形（改行の文字を挟んだまま整形したもの）をそのまま使う。元の文字は変えないので、文字の位置、キャレット、選択、コピー、a11y の名前は、強制改行の文字を持ったままである。キャレットの形は、空白にした改行の文字を 1 つの空白として置く
+    - **内容の幅（提案（オーナーの確認待ち））:** 最小も最大も、つないだ 1 行の幅である（上の「内容の幅」の、1 行の葉と同じ考え）
+    - **右から左（提案（オーナーの確認待ち））:** つないだ行は 1 つの段落で、段落の向きは 1 つ、葉の向き（§4.12「書字の向き」）である。UAX #9 では強制改行で段落が分かれるが（P1）、つないだ行では、強制改行の文字を空白（WS）として向きを決める。前後の段落で中身の向きが違っても、段落の向きは変えない。強制改行の前に開いた埋め込みと隔離（LRE・RLE・LRI など）は、段落の終わりと同じく、その強制改行で閉じる（UAX #9 の X8 を、つないだ改行にも当てる）。そのため、つないでも、それぞれの段落の中の並びは、つながない時と同じに保たれる
+  - **2 行以上（End）:** §4.1 のとおり折り返し、上から上限の数の行を見せる。隠れた行があれば、最後に見せる行を切って「…」を付ける。その行が収まっていても、強制改行で終わっていても付ける（問い 4）
+  - **Start と Middle（決定、[問い 9](https://github.com/YUKIKEDA/XylemUI/issues/1105#issuecomment-7949145023)）:** 1 行だけである。2 以上の行数と一緒に書くと、`TextTrimming` の呼び出しが `ArgumentException` を投げる。末尾（End）は何行でも使える。先頭を持つ上流は GPUI と Avalonia で、中央を持つのは GPUI だけである（Avalonia の中ほどの形は、パスの区切りで切る `PathSegmentEllipsis`）。どちらも、複数行の先頭と中央を正しく扱わない。GPUI は、先頭では行の幅 × 行数を 1 行の幅として切り、中央では行数を見ない（`line_wrapper.rs` 370〜381 行目）。Avalonia は、上限に達した最後の行だけを先頭で切る（`TextLayout.cs` 628〜640 行目）
+- **切る位置（提案（オーナーの確認待ち）。境界が書記素であることは決定、問い 2）:** 切る行を、内容の箱の幅 $W$（§4.12 と同じ、layout が確定した葉の内容の箱の幅）に、記号の幅 $e$ と一緒に収める。残す部分の幅を $w$ とすると、$w + e \le W$ になる最も長い残し方を選ぶ。境界は書記素の境界（UAX #29）だけである（決定、問い 2）。絵文字の ZWJ の並びや結合文字を割らない
+  - **End:** 行の論理の末尾から書記素を外す。Avalonia（`TextEllipsisHelper.cs`）と SkParagraph（`TextLine.cpp` 619〜659 行目）と同じである
+  - **Start:** 文字の論理の先頭から書記素を外す
+  - **Middle（決定、[切り方の細部の決定](https://github.com/YUKIKEDA/XylemUI/pull/1566#issuecomment-7949547282)）:** 残す幅 $B = W - e$ のうち、前に $\lfloor 2B/3 \rfloor$ までを残し、後ろに残りの幅までを残す。前の部分が短く収まった分は、後ろが使う。GPUI の `TruncateMiddle` と同じ割り方である（`line_wrapper.rs` 241〜296 行目）。前を多く残すのは、題やパスの始まりで何の文字かが分かるからである
+  - **測り方（作り手の選択）:** 残す部分の幅は、Pass1 の整形の結果（§4.1）の書記素ごとの送りの和で求め、整形し直さずに探す（Avalonia の `ShapedBuffer.cs` 855〜902 行目と同じ、二分探索）。決めた境界は、Pass2 と同じく、切ると危ない印（`HB_GLYPH_FLAG_UNSAFE_TO_BREAK`）の範囲だけ整形し直す。整形し直して $W$ を超えたら、書記素を 1 つずつ足して外す
+  - **何も入らない時（提案（オーナーの確認待ち））:** 記号は入るが書記素が 1 つも入らない時は、「…」だけを描く（Avalonia、GPUI）。記号も入らない時（$W < e$）は、その行に何も描かない（Avalonia の `TextEllipsisHelper.cs` 18〜22 行目、SkParagraph の `TextLine.cpp` 661〜669 行目）
+  - **空白（決定、[切り方の細部の決定](https://github.com/YUKIKEDA/XylemUI/pull/1566#issuecomment-7949547282)）:** 残す部分の終わりの空白は、外さずに残す。「…」の前では行末ではないので、幅にも入る。SkParagraph も空白を残す（`TextWrapper.cpp` 323〜327 行目）。GPUI は、末尾で切る時だけ、残す部分の終わりの空白と ASCII の句読点を除く（`line_wrapper.rs` の `truncate_line` の End の枝、337〜340 行目）
+- **右から左（提案（オーナーの確認待ち））:** 書記素は論理の順で外す（Start は論理の先頭、Middle は論理の中ほど）。記号は、外した位置に論理の順で入れ、段落の向きの埋め込みの段（UAX #9）を持たせて並べ替える。そのため、左から右の葉の End では右の端、右から左の葉の End では左の端に「…」が来る。Avalonia（`TextFormatter.cs` 83〜84 行目の、段落の向きの段で記号を整形する）、SkParagraph（`TextLine.cpp` 1202〜1210・1249〜1253 行目）、WinUI（`TextCollapsingCharacters.cpp` 114〜133 行目）と同じである。段落の向きは、§4.12「書字の向き」と同じ、葉のいちばん近いロケールの向きである
+- **記号:** U+2026 の 1 字で、替える口は持たない（決定、[切り方の細部の決定](https://github.com/YUKIKEDA/XylemUI/pull/1566#issuecomment-7949547282)。WinUI と Flutter の `Text` と同じ）。書式とフォールバックは提案（オーナーの確認待ち）である。書式は、記号に隣る残した書記素の run（§4.8 の範囲のスタイル）のものである。End は残した最後の書記素、Start は残した最初の書記素、Middle は前の部分の最後の書記素の run を使う。フォントにその字が無ければ、ほかの文字と同じくフォールバックする（§4.5）。SkParagraph と同じである（`TextLine.cpp` 751〜762・824〜861 行目）。Avalonia は段落の既定の書式でフォールバックせず（`TextLayout.cs` 760〜761 行目）、範囲で書式を変えた文字の末尾で記号だけが別の書式になる
+- **インラインオブジェクト（§4.8。提案（オーナーの確認待ち））:** 1 つの書記素（U+FFFC）として、丸ごと残すか、丸ごと外す（Avalonia の `TextEllipsisHelper.cs` 89〜99 行目と同じ）。外したオブジェクトは置かず、描かず、当たり判定もしない。子のノードは木に残り、a11y の木にも残る
+- **大きさと内容の幅（決定、問い 5。§3.2）:**
+  - **返す大きさ:** 幅は、見せる行（記号を含む）のうち最も広い行の幅で、$W$ を超えない。高さは見せる行の高さの和である
+  - **内容の幅（提案（オーナーの確認待ち））:** 1 行（`maxLines` が 1）の葉は折り返さないので、最小も最大も、End では最初の行の幅（隠れた行があれば記号の幅を足す）、Start と Middle ではつないだ 1 行の幅（下の「先頭と中央で、強制改行がある時」）である。SkParagraph も、1 行の時は最小を最大と同じにする（`ParagraphImpl.cpp` 230〜234 行目）。2 行以上の葉の内容の幅は、切らない時と同じである
+  - **自動の最小の幅:** 切る葉の、フレックスとグリッドの自動の最小の幅（§3「自動の最小サイズ」）は 0 である（決定、問い 5）。アプリは `MinWidth = Px(0)` を書かない。文字を包む箱は今のままで、箱の自動の最小の幅は、中の葉の最小の内容の幅のままである。そのため、葉を包む箱も縮ませるには、その箱に `MinWidth(0)` を書く。GPUI の `truncate()` は `overflow_hidden` を含むので（`styled.rs` 139〜141 行目）、それを付けた箱そのものの自動の最小の幅が 0 になる。XylemUI では、その箱が文字の葉である
+- **切れたかどうか（決定、問い 6）:** 葉は、layout の確定（commit）で使った幅の項目（§3.2「確定した幅」）が切った行を持つかを、1 ビットで持つ。`TextTrimmedState.IsTrimmed` は、付けたノードの部分木の文字の葉のどれかがそのビットを持つかで、§3.4.1「layout が出す値を Signal に書く時」の batch（`ScrollState` の範囲、`LayoutSizeState` と同じ）で書く。等しい値は書かない。自動の吹き出しは出さない（決定、問い 6）。吹き出しを出す部品は、この値を読んで自分で付ける
+  - **求め直す時（作り手の選択）:** 木は、ビットを持つ葉の数と、求め直しの印を 1 つ持つ。次の時に印を付ける
+    1. 確定で、葉のビットが変わった時（数も増やすか減らす）
+    2. ビットを持つ葉を解放した時（`UiTree` がノードを解放する所。`ScrollState` と `LayoutSizeState` を表から外す所と同じ）。数を減らす
+    3. ビットを持つ葉が 1 つでもある木で、子の並びが変わった時（子を足す、外す、別の親へ動かす）と、ノードの `Hidden` が変わった時。切れた葉を含む部分木を付けた時、隠した時、見せた時、別の親へ動かした時は、どれもここに入る。ビットを持つ葉の無い木では、印を付けない
+    4. 状態をノードに付けた時と、別のノードへ動かした時は、印を付けず、その場で求めて書く（layout の済んだノードなら。`LayoutSizeState` を付けた時と同じ、`UiTree.SetLayoutSizeState`）。状態を外した時（付けたノードの解放、別のノードへの付け替えで前のノードから外れる時）は、最後の値を残す（`LayoutSizeState.Detach` と同じ）
+  - **求め方（作り手の選択）:** 印のある時だけ、書く batch で、付いた状態ごとに部分木を下りて求め直し、印を下ろす。下りる時は、`Hidden` で layout から外れた部分木には入らず、その中の葉を数えない。状態を付けたノード自身が layout から外れている時は書かず、最後の値を残す（§3.4.1「隠したノードの大きさ」と同じ）。印の無いフレームは何もしない。状態の無い木は、書く batch で何もしない（`UiTree.PublishLayoutValues` の始めの、表が空なら戻る確かめに入る）
+  - **繰り返しにならない理由:** ビットは、確定した内容の箱の幅だけで決まる。吹き出しはポップアップの層（§7.3）に出て、窓の木の幅を変えないので、吹き出しを出しても値は変わらない。値を読んだ Effect が木の幅を変えた時は、§3.4.1 のとおり同じフレームで layout をやり直す（上限 10 回）。`LayoutSizeState` と同じく、layout が自分で決められること（入る文字の数）を決めるための値ではない
+- **読み上げ（決定、問い 6）:** a11y の名前は、葉の全文のままで、変わらない（WinUI の `TextBlock_Partial.cpp` 46〜54 行目、Avalonia の `TextBlockAutomationPeer.cs` 29 行目、GPUI の `elements/text.rs` 189〜199 行目と同じ）。外した部分のリンクの矩形（§4.4.1）は、記号の矩形にする（提案（オーナーの確認待ち））
+- **選択とコピー（コピーは決定、[切り方の細部の決定](https://github.com/YUKIKEDA/XylemUI/pull/1566#issuecomment-7949547282)。ほかは提案（オーナーの確認待ち））:** 選べる領域（§4.10）では、記号を、外した範囲の全体を持つ 1 つの書記素として扱う。点が記号の前半にあれば外した範囲の始まり、後半にあれば終わりの位置になる。選択が外した範囲に掛かれば、記号の上に選択の背景を描く。コピーは、選択の範囲の元の文字で、外した部分も含む（WinUI の `TextSelectionManager.cpp` 2032〜2043 行目、Avalonia の `SelectableTextBlock.cs` 569〜594 行目と同じ）。キャレットの形（`TextCaret.CaretGeometry`）も、外した範囲の中の位置を記号の端に置く
+- **揃え方（§4.12）:** 切った行の幅 $w_i$ は、記号を含む幅である。切った行は $W$ に収まるので、揃え方はそのまま効く。両端揃えは行 T19 で決めるので、切った行を両端揃えから外すかどうかも、行 T19 の Grill で決める。XylemUI の文字はタブ文字の位置揃えを持たないので、タブとの関係は無い
+- **受け継ぎ（決定、問い 7）:** 切り方と行の数は、1 つの値として、§4.12 の揃え方と同じ順で受け継ぐ。葉が自分で付けた値、最も近い容器の値、それより遠い容器の値、既定（None）の順である。Flutter の `DefaultTextStyle` の `overflow` と `maxLines`（3.47.8 の `widgets/text.dart` 158・169 行目）、Avalonia の受け継ぐ添付プロパティ（`TextBlock.cs` 138〜141 行目）と同じである。TextField の葉とプレースホルダーには効かせない（決定、問い 7）。Primitives が、欄の葉に自分の値として None を書く
+- **変えた時:** 切り方か行の数が変わった葉には、layout の印（`ChangeKind.Layout`）を付け、`LineBreakCache` の項目を捨てる（配列は使い回す）。整形の結果（`ShapedTextCache`）は残す。等しい値なら何もしない
+- **キャッシュと費用（作り手の選択）:**
+  - `LineBreakCache` の鍵は幅のままである。切り方は葉の値で、変われば項目を捨てるので、鍵に入れなくてよい。項目は、外した範囲（書記素の始まりと終わり、Middle も 1 つの範囲）、記号のグリフの位置、切ったかのビットを足して持つ。切らない葉の項目は、範囲を空として持つ
+  - 記号の整形は、フォント・大きさ・機能・言語・段の組ごとに 1 回だけして、木の `TextContext` に持つ。初めての組で 1 度だけ割り当てる。SkParagraph は行を決めるたびに記号を整形し（`TextLine.cpp` 627〜629・780〜821 行目）、WinUI も記号を毎回作る（`TextBlock.cpp` 1318 行目の TODO）
+  - 文字は整形し直さず、整形の結果を切り分ける（Avalonia と同じ）。幅の変わらないフレームは、キャッシュが当たり、割り当ては 0 である（割り当て 0 のテスト）
+  - **測ること:** §11.3 の 10,101 個の文字の葉のリサイズ（`resize-text`）を main と並べて測り、既定（None）の葉で見分けられないことと、すべての葉を End にした時の時間を報告する。描く段の時間も同じ場面で報告する。葉の大きさの増え方は、実装の PR が §3.2「メモリ」に書く
+- **描く関数（提案（オーナーの確認待ち））:** `TextLayout` に `SetTrimming(TextTrimming trimming, int maxLines, Direction direction)` と `bool IsTrimmed { get; }` を足す。切る幅は `LayoutText` に渡した最大の幅で、`IsTrimmed` は `LayoutText` の後に読む。§4.12 の `SetAlignment` と同じ形である
+- **使う部品（決定、問い 8）:** タイトルバーの題と、文書のタブのラベルである。どちらも、今の切り抜きの箱（`Overflow(Clip)` と `MinWidth(0)`）の中の文字に、`TextTrimming(TextTrimming.End)` を書く。この 2 つの部品が全文の吹き出しを出すかは、部品の PR で問う。WinUI のタブは、見出しが文字列なら、切れていなくても吹き出しを出す（`controls/dev/TabView/TabViewItem.cpp` 348〜375 行目）。ほかの部品は、それぞれの行に書く
+- **PR の分け方（Issue #1105）:** 設計の PR（この節）、Core と Text の実装の PR、部品（Primitives と Fluent のタイトルバーと文書のタブ）の PR の 3 つである
+- **確かめ方（第 2 層、Core と Text）:** 同梱のフォントで、End・Start・Middle の 3 つと 2 つの向きのそれぞれについて、次のことを確かめる
+  - 残す書記素の数と記号の位置（1 行、2 行と 3 行の End、強制改行の後に続きがある行、収まる行、絵文字の ZWJ の並びと結合文字、インラインオブジェクト、記号しか入らない幅、記号も入らない幅）
+  - 範囲の書式で記号の書式が変わること、フォールバック
+  - 返す大きさと内容の幅、自動の最小の幅が 0 になること、包む箱は縮まないこと
+  - `IsTrimmed` が幅で変わり、等しい値を書かないこと、部分木の葉のどれかで true になること
+  - `IsTrimmed` が、上の「求め直す時」の 4 つのそれぞれで正しい値になること: 切れた葉を外す・解放する・隠す・見せる・別の親へ動かす、切れた葉を含む部分木を付ける、状態を後から付ける・別のノードへ動かす・外す（最後の値が残る）、状態を付けたノードを隠す（最後の値が残る）
+  - 切れた葉の無い木で子の並びを変えても印が付かないこと、何も変わらないフレームで部分木を下りないこと（数えて確かめる）
+  - 先頭と中央で強制改行をつなぐこと: 1 つの改行、CR LF、続いた改行、改行の前後の空白、収まる時に「…」が出ないこと、先頭で切ると後ろの段落の終わりが残ること、つないだ行の内容の幅、向きの違う段落をつないだ時の並び、位置・コピー・a11y の名前が改行を持つこと
+  - a11y の名前が全文であること、コピーと選択と点からの位置
+  - 揃え方と一緒の $x_i$、受け継ぎの順、TextField に効かないこと
+  - 変えた時に整形をやり直さないこと（キャッシュが当たる）、等しい値で印が付かないこと、幅の変わらないフレームの割り当てが 0 であること
+  - `TextLayout` も同じ表で確かめる
+
+---

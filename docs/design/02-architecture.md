@@ -451,7 +451,7 @@ public readonly record struct TrackedScope(int Id, string Owner, bool IsEffect, 
 **ChangeKind→DirtyFlags依存関係マトリクス**: `DirtyFlags`を呼び出し側が直接操作するAPIにはしない。「何が変わったか(`ChangeKind`)」から「何を再計算すべきか」を機械的に導出する依存関係マトリクスを用意する。
 
 ```csharp
-public enum ChangeKind { TextContent, Font, Size, Color, TransformProp, A11yLabel, Clip }   // Clip は行 R11（§5.0「抜く切り抜き」）
+public enum ChangeKind { TextContent, Font, Size, Color, TransformProp, A11yLabel, Layout, Clip }   // Clip は行 R11（§5.0「抜く切り抜き」）。Layout は行 T18（§4.12「変えた時」）
 
 [Flags]
 internal enum DirtyFlags : ushort
@@ -474,6 +474,7 @@ internal static DirtyFlags FlagsFor(ChangeKind kind) => kind switch
     ChangeKind.Color         => DirtyFlags.Paint,
     ChangeKind.TransformProp => DirtyFlags.Transform | DirtyFlags.Paint | DirtyFlags.HitTest,
     ChangeKind.A11yLabel     => DirtyFlags.Semantics,
+    ChangeKind.Layout        => DirtyFlags.Layout | DirtyFlags.Paint | DirtyFlags.HitTest,   // 大きさの変わらない、文字の葉の行の置き場所
     ChangeKind.Clip          => DirtyFlags.Paint | DirtyFlags.HitTest,
     _ => throw new UnreachableException(),
 };
@@ -798,7 +799,7 @@ static void RunLayoutPass(UiTree tree)
 - **`DescendantLayout`:** ノードの矩形（大きさまたは位置）が変わると、そのノードの `Versions.Layout` と、境界までの祖先の `DescendantLayout` を進める。キーはアルゴリズムの後で書くので、子が進めた分を含む
 - **`LayoutReason`:** S6b にあるのは `IntrinsicSizeChanged` と `WindowResize` だけ。`ParentLayoutChanged` は、親が子を直接 layout するので要らない。`MaterializationChanged` は P02e。`MarkDirty` の要求は、同じノードの要求がすでにあれば足さない。ウィンドウのリサイズは、同じノードの要求を制約付きで置き換える
 - **大きさが変わらなければ親で止める（L5 の Grill で決定、Issue #108）:** Avalonia の `Layoutable.Measure` は、測り直した `DesiredSize` が変わったときだけ `ChildDesiredSizeChanged` で親を無効にし、`LayoutManager` は印の付いた要素を前回の制約で測り直してから親へ進む。XylemUI の親は、子を本番の layout のほかに違う入力で測り、内容の幅とベースラインも読むので、`DesiredSize` 1 つでは足りない。次のように決めた。
-  - **入口:** 内容の種類（`ChangeKind.TextContent`・`Font`）の `Invalidate` が L5 の経路を通る。`Size` とスタイルの変更（`SetStyle`。親がスタイルを読むので親にも印を付ける）、前回 layout されていないノード（`WasLaidOut` でない）、取り付けられていないノードは、今の `MarkDirty` のまま
+  - **入口:** 内容の種類（`ChangeKind.TextContent`・`Font`）と、文字の葉の行の置き場所（`ChangeKind.Layout`、行 T18。§4.12「変えた時」）の `Invalidate` が L5 の経路を通る。`Size` とスタイルの変更（`SetStyle`。親がスタイルを読むので親にも印を付ける）、前回 layout されていないノード（`WasLaidOut` でない）、取り付けられていないノードは、今の `MarkDirty` のまま
   - **印:** 変わったノード自身だけを dirty にして、layout root に積む（前回の入力で layout し直す要求）。境界までの経路の祖先には、まだ印を付けず、キャッシュも捨てない。L5 が止めるのは layout の伝播だけで、変わったノードの再描画（Paint・HitTest・Text）は、色の変更と同じく `PaintUpdates` に積んで伝える。祖先の `SubtreeDirty` に Layout 以外の印だけを立てる案は、深さの分だけ祖先をたどるので退けた。dirty のあるフレームは DisplayList を全体から作り直し（§2.10）、再描画が要るかは `PaintUpdates` で分かる。Flutter の `markNeedsPaint` と Avalonia の `InvalidateVisual` も、描画の無効化を layout の伝播とは別に持つ（オーナー決定、PR #109 の再レビュー）
   - **残す値:** ノードが clean から dirty に変わるときだけ、親が前回読んだもの（本番の layout の大きさ、計測のキャッシュの各項目のキーと大きさ、内容の幅、最初のベースライン）を残してから、ノードのキャッシュを捨てる。すでに dirty なら残さない（1 つの pass の前に 2 回 `Invalidate` されても、比べるのは前回の layout の値）。残した値は、比べ終わったときに捨てる。ノードの要求より先に、浅い要求の layout がノードを計算し直して clean にしたとき（別の変更で祖先が layout し直され、親の入力が変わったときなど）は、比べずに捨てて、今の `MarkDirty` と同じく親から境界（または根）までの経路に印を付ける。親の layout は新しい内容を読んだが、親の計測のキャッシュには前の内容で測った値が残っていることがあり、祖先が同じ pass でそれを読む（L5 の乱数のテストで、1 つの pass の前に複数の葉を変えたときに見つけた。オーナー決定、Issue #114）。葉を残したキーで測り直して比べる案は、親が残している値が前回の入力での本番の layout の大きさとベースラインも読んでいて、葉はもう新しい入力で layout されているので比べられず、退けた
   - **比べる:** layout の pass で、そのノードを前回の入力で layout し直し、残したキーで測り直し、内容の幅とベースラインを求め直して、残した値と比べる。どれも同じなら、親へは伝えない（親は動かない）。どれかが違えば、今の `MarkDirty` と同じく、親から境界（または根）までの経路に印を付けてキャッシュを捨て、同じ pass の worklist で続ける。親が内容を読んだ印があっても、読んだ値が変わらなければ止める
@@ -1787,6 +1788,8 @@ public static class ElementExtensions
     public static Element FontFamily(this Element e, string? family);        // null は OS の UI のフォント（§4.5）
     public static Element LineHeight(this Element e, float height);          // 論理画素。有限で 0 より大きい
     public static Element TextAlignment(this Element e, TextAlignment value); // 行の揃え方（§4.12、Issue #1527）。Start（既定）・Center・End
+    public static Element TextTrimming(this Element e, TextTrimming value, int maxLines = 1); // 省略記号で切る（§4.13、行 T17）。None（既定）・End・Start・Middle
+    public static Element TextTrimmed(this Element e, TextTrimmedState state); // 部分木の文字が切れたかを読む状態を付ける（§4.13）
     public static Element Language(this Element e, TextLanguage language);   // 文字の葉だけ（言語は Reactive Context で渡す、§4.11）
     // 見た目（ChangeKind.Color）
     public static Element Background(this Element e, Paint paint);
