@@ -1037,39 +1037,41 @@ public sealed class TextTrimmingTests(UiThreadFixture ui) : IDisposable
         });
 
     /// <summary>
-    /// An emoji ZWJ sequence is one grapheme: each side keeps it whole or hides it whole.
+    /// An emoji ZWJ sequence is one grapheme: where the advances alone would cut it after its first or before its last emoji, the
+    /// cut moves to its edge, and the sequence is hidden whole.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A text "nnn", the family U+1F468 U+200D U+1F469 U+200D U+1F467, and "nnnnnn", 50 px wide, trimmed at each side.
+    /// - The family U+1F468 U+200D U+1F469 U+200D U+1F467 (8 UTF-16 units, 1 to 9 for End and 4 to 12 for Start) after "n" and
+    ///   before "nnnn" for End, after "nnnn" and before "n" for Start; the text 40 px wide, which has room for "n", the first (or
+    ///   last) emoji of the sequence, and the ellipsis, not for the whole sequence. Without the grapheme rule the cut falls inside
+    ///   the sequence (checked by taking the rule out: both cases fail).
     ///
     /// Steps:
     /// - Lay it out; read what was hidden.
     ///
     /// Expected:
-    /// - Both ends of the hidden text are grapheme boundaries, and the sequence (3 to 11) lies wholly in the hidden text or wholly
-    ///   out of it.
+    /// - End hides from 1, the sequence's start; Start hides to 12, its end. Both ends of the hidden text are grapheme boundaries.
     /// </remarks>
     /// <param name="trimming">The side the text is cut at.</param>
+    /// <param name="value">The text.</param>
+    /// <param name="hiddenStart">The start of the text hidden.</param>
+    /// <param name="hiddenEnd">The end of the text hidden.</param>
     [Theory]
-    [InlineData(TextTrimming.End)]
-    [InlineData(TextTrimming.Start)]
-    [InlineData(TextTrimming.Middle)]
-    public void EmojiSequence_IsKeptOrHiddenWhole(TextTrimming trimming) =>
+    [InlineData(TextTrimming.End, "n\U0001F468\u200D\U0001F469\u200D\U0001F467nnnn", 1, 13)]
+    [InlineData(TextTrimming.Start, "nnnn\U0001F468\u200D\U0001F469\u200D\U0001F467n", 0, 12)]
+    [InlineData(TextTrimming.Middle, "n\U0001F468\u200D\U0001F469\u200D\U0001F467nnnnnnnnn", 1, 15)]
+    public void EmojiSequence_IsHiddenWhole_WhereTheAdvancesWouldCutIt(TextTrimming trimming, string value, int hiddenStart, int hiddenEnd) =>
         ui.Invoke(() =>
         {
             using var scene = new TextScene(_font);
             Element text = default;
-            const string Value = "nnn\U0001F468\u200D\U0001F469\u200D\U0001F467nnnnnn";
-            scene.Mount(() => Column(text = Elements.Text(Value).Width(50).TextTrimming(trimming)));
+            scene.Mount(() => Column(text = Elements.Text(value).Width(trimming == TextTrimming.Middle ? 50 : 40).TextTrimming(trimming)));
             scene.Draw();
             TrimmedText trim = Committed(scene.Leaf(text)).Trim;
-            bool inside = trim.HiddenStart <= 3 && trim.HiddenEnd >= 11;
-            bool outside = trim.HiddenEnd <= 3 || trim.HiddenStart >= 11;
 
-            Assert.True(trim.Trimmed);
-            Assert.True(Unicode.Graphemes.IsBoundary(Value, trim.HiddenStart) && Unicode.Graphemes.IsBoundary(Value, trim.HiddenEnd));
-            Assert.True(inside || outside, $"The hidden text {trim.HiddenStart} to {trim.HiddenEnd} cuts the sequence.");
+            Assert.Equal(new TrimmedText(hiddenStart, hiddenEnd), trim);
+            Assert.True(Unicode.Graphemes.IsBoundary(value, trim.HiddenStart) && Unicode.Graphemes.IsBoundary(value, trim.HiddenEnd));
         });
 
     /// <summary>
