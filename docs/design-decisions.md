@@ -2389,6 +2389,7 @@ Decision（PipsPager と PagerControl とステータスバーの Fluent の見�
   今のページの点は既定で文字の色にし、引数でブランドの色に替えられる。ハイコントラストの点は WinUI の形（選んだ点・ホバー・押下は、枠を Highlight で塗って点を HighlightText にする）。ステータスバーは地の色つきで小さい文字。選択欄は、単独の部品 `Fluent.Select` として先に作る。
 
 Rejected:
+  - 点の色を選ぶ型の名前を `PipsPagerColor` にする（Fluent v9 の CarouselNav は `appearance` と呼ぶ。2026-12-23 にオーナーが決定。https://github.com/YUKIKEDA/XylemUI/issues/1258#issuecomment-7959799728 ）
   - 今のページの点を、文字の色だけ、またはブランドの色だけにする
   - ハイコントラストの点の色を変えず、幅と濃さだけで選択を示す（Fluent v9 に近い形）
   - ハイコントラストで、枠を塗らずに点だけを強調色にする

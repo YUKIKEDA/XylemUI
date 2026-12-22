@@ -12,6 +12,18 @@ namespace XylemUI.Theme.Fluent.Tests;
 // CarouselNav for the pips, WinUI's sizes for what Fluent v9 has not, and Fluent 2's tokens for the status bar.
 public sealed class FluentPagerTests
 {
+    // Windows' black high-contrast theme, for the golden images.
+    private static readonly HighContrastColors Black = new(
+        Window: Color.FromRgb(0x000000),
+        WindowText: Color.FromRgb(0xFFFFFF),
+        Hotlight: Color.FromRgb(0x75E9FC),
+        GrayText: Color.FromRgb(0xA6A6A6),
+        Highlight: Color.FromRgb(0x8EE3F0),
+        HighlightText: Color.FromRgb(0x263B50),
+        ButtonFace: Color.FromRgb(0x000000),
+        ButtonText: Color.FromRgb(0xFFFFFF)
+    );
+
     /// <summary>
     /// A pip is a dot of 8 in a button of 24, at 60 % of the text's color; the selected one is 16 along the row, at 100 %, in the
     /// text's color or the brand's. No other pip moves when the selection does.
@@ -347,7 +359,7 @@ public sealed class FluentPagerTests
     /// <remarks>
     /// Preconditions:
     /// - A window of 480 x 320 with WARP, of a neutral and a brand pips pager, a pager control with a row of page buttons, one with a
-    ///   number box, and a status bar under each other. The OS's appearance is light, dark, or a high-contrast theme.
+    ///   number box, and a status bar under each other. The OS's appearance is light, dark, or Windows' black high-contrast theme.
     ///
     /// Steps:
     /// - Pump, and compare the frame with the golden.
@@ -368,7 +380,7 @@ public sealed class FluentPagerTests
         {
             ThemeVariant.Light => Light,
             ThemeVariant.Dark => Dark,
-            _ => HighContrast,
+            _ => new SystemAppearance(ColorScheme.Dark, true, null, Black),
         };
         await using HeadlessApp app = await HeadlessApp.StartAsync(
             static () => All().Width(480).Height(320),

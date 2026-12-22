@@ -2444,7 +2444,7 @@ public sealed record TabOverviewOptions<T>
     | 点を囲む枠 | 24 × 24、角は borderRadiusMedium | Fluent v9 の点 8 と余白 8 |
     | 点 | 8 × 8 の丸、colorNeutralForeground1。不透明度 0.6、ホバー 0.75、押下 1 | 同 20〜21 行目 |
     | 選んだ点 | 並びの向きに 16、幅の向きに 8。不透明度 1、ホバー 0.75、押下 0.65 | 同 66・75 行目 |
-    | 選んだ点の色 | 既定は文字の色。`PipsPagerAppearance.Brand` は colorCompoundBrandBackground とその Hover・Pressed | 決定 |
+    | 選んだ点の色 | 既定は文字の色。`PipsPagerAppearance.Brand` は colorCompoundBrandBackground とその Hover・Pressed | 決定（型の名前は [7959799728](https://github.com/YUKIKEDA/XylemUI/issues/1258#issuecomment-7959799728)。Fluent v9 の `CarouselNav.types.ts` 17 行目も `appearance` と呼ぶ） |
     | 前後のボタン | 24 × 24、字形 8、押下で 0.875 倍。色は点と同じ | WinUI |
 
     - 選んだ点は枠の中で伸びるので、選択が変わってもほかの点は動かない
