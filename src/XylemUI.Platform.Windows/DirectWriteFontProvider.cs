@@ -146,6 +146,71 @@ public sealed unsafe class DirectWriteFontProvider : IFontProvider, IDisposable
         return new FontMatch(font, (int)mappedLength, font is null ? 1 : scale);
     }
 
+    /// <summary>Gets the time spent in the search of the fonts kept, in stopwatch ticks (spike for row B2b, not for merge).</summary>
+    public long SpikeSearchTicks { get; private set; }
+
+    /// <summary>Gets the time spent opening fonts, in stopwatch ticks (spike).</summary>
+    public long SpikeOpenTicks { get; private set; }
+
+    /// <summary>Gets the number of fonts kept (spike).</summary>
+    public int SpikeFontsKept => _fonts.Count;
+
+    /// <summary>
+    /// Returns the names of the families of the system collection the provider maps against (WWS), in en-us or the first name,
+    /// as Skia's SkFontMgr_DirectWrite::onGetFamilyName reads them (spike for row B2b, not for merge).
+    /// </summary>
+    /// <param name="locale">The locale whose names to prefer, such as "ja-jp".</param>
+    /// <returns>The names, in the collection's order.</returns>
+    public string[] SpikeFamilyNames(string locale)
+    {
+        uint count = _collection->GetFontFamilyCount();
+        var names = new string[count];
+        fixed (char* wanted = locale)
+        {
+            fixed (char* english = "en-us")
+            {
+                for (uint i = 0; i < count; i++)
+                {
+                    IDWriteFontFamily* family = null;
+                    IDWriteLocalizedStrings* strings = null;
+                    try
+                    {
+                        ThrowIfFailed(_collection->GetFontFamily(i, &family), "IDWriteFontCollection::GetFontFamily");
+                        ThrowIfFailed(family->GetFamilyNames(&strings), "IDWriteFontFamily::GetFamilyNames");
+                        uint at;
+                        BOOL exists;
+                        ThrowIfFailed(strings->FindLocaleName(wanted, &at, &exists), "FindLocaleName");
+                        if (exists == BOOL.FALSE)
+                        {
+                            ThrowIfFailed(strings->FindLocaleName(english, &at, &exists), "FindLocaleName");
+                            if (exists == BOOL.FALSE)
+                            {
+                                at = 0;
+                            }
+                        }
+
+                        uint length;
+                        ThrowIfFailed(strings->GetStringLength(at, &length), "GetStringLength");
+                        char[] buffer = new char[length + 1];
+                        fixed (char* b = buffer)
+                        {
+                            ThrowIfFailed(strings->GetString(at, b, length + 1), "GetString");
+                        }
+
+                        names[i] = new string(buffer, 0, (int)length);
+                    }
+                    finally
+                    {
+                        Release(ref strings);
+                        Release(ref family);
+                    }
+                }
+            }
+        }
+
+        return names;
+    }
+
     /// <summary>
     /// Releases the fonts and the DirectWrite objects.
     /// </summary>
@@ -238,20 +303,25 @@ public sealed unsafe class DirectWriteFontProvider : IFontProvider, IDisposable
                 return registered;
             }
 
+            long searchStart = System.Diagnostics.Stopwatch.GetTimestamp();
             foreach ((byte[] known, uint knownFace, Font font) in _fonts)
             {
                 if (knownFace == index && keyBytes.SequenceEqual(known))
                 {
+                    SpikeSearchTicks += System.Diagnostics.Stopwatch.GetTimestamp() - searchStart;
                     return font;
                 }
             }
 
+            SpikeSearchTicks += System.Diagnostics.Stopwatch.GetTimestamp() - searchStart;
             if (PathOf(file, key, keySize) is not { } path)
             {
                 return null;
             }
 
+            long openStart = System.Diagnostics.Stopwatch.GetTimestamp();
             var opened = Font.FromFile(path, (int)index);
+            SpikeOpenTicks += System.Diagnostics.Stopwatch.GetTimestamp() - openStart;
             _fonts.Add((keyBytes.ToArray(), index, opened));
             return opened;
         }
