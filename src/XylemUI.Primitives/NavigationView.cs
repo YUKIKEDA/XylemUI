@@ -968,6 +968,7 @@ public static partial class Primitive
         // else one at or under half keeps its height and the other takes the rest, and two over half take half each. A list with
         // less than its content scrolls. The grid does it in one pass: the free space goes in equal parts to the first and the last
         // row up to their content's height (CSS Grid §11.6), and what is then left to the row between them.
+        // A flex column of two parts that grow from 0 divides alike, but has no height in a view whose height is its content's.
         private Element Lists(PaneView view)
         {
             TrackSize rest = Track.MinMax(Track.Px(0), Track.Fr(1));
