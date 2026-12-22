@@ -98,6 +98,47 @@ public sealed class TextTrimmingTests
     }
 
     /// <summary>
+    /// A text joined into one line to be cut at its start keeps its hard line breaks in its name and in a copy of the whole of it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A selection area around a column of a text "nn", a line feed, and ten "n", 50 px wide and trimmed at Start ("…nnnn").
+    ///
+    /// Steps:
+    /// - Make the tree; read the text's name. Drag from 1 px into the ellipsis to 1 px before the line's end; press Control+C.
+    ///
+    /// Expected:
+    /// - The name and the clipboard are both the text with its line feed; the selection is 0 to 13.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task JoinedText_KeepsItsLineBreaks_InItsNameAndACopy()
+    {
+        const string Value = "nn\nnnnnnnnnnn";
+        Element text = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () => SelectionArea(Column(text = Elements.Text(Value).Width(50).TextTrimming(TextTrimming.Start))),
+            new HeadlessOptions { Width = 400, Height = 300 }
+        );
+        _ = app.PumpAndSettle();
+        _ = app.AccessibilityTree();
+        string? name = app.Tree.Accessibility.Find(text.Node)!.Name;
+
+        app.Pointer.Move(1, 10);
+        app.Pointer.Down();
+        _ = app.PumpAndSettle();
+        app.Pointer.Move((int)MathF.Round((4 * N) + Ellipsis - 1), 10);
+        _ = app.PumpAndSettle();
+        app.Pointer.Up();
+        _ = app.PumpAndSettle();
+        _ = app.Keyboard.Press(Key.C, KeyModifiers.Control);
+
+        LeafSelection selection = app.Tree.Nodes.GetRef(text.Node).Text!.Selection!;
+        Assert.Equal((0, Value.Length), (selection.Start, selection.End));
+        Assert.Equal((Value, Value), (name, app.Clipboard.Text));
+    }
+
+    /// <summary>
     /// A trimming a container gives its texts does not reach a text field's leaf or its placeholder.
     /// </summary>
     /// <remarks>
