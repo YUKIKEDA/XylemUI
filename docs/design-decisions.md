@@ -1283,6 +1283,18 @@ Rejected:
   - A: テーマはタブ全体の文字の色だけを書き、アイコンは文字と同じ色にする（選ばれたタブのアイコンがブランドの色にならず、上流と違う）
   - C: テーマは間も色の区別も書かず、アプリに任せる（どのアプリも同じ見た目を自分で作ることになる）
 
+## 行 B3 のテーマ: ハイコントラストの選ばれたタブのアイコン（Issue #1540）
+
+Decision（2026-12-21 にオーナーが、問いに対して推奨の A を選んだ。Issue #1540 のコメント https://github.com/YUKIKEDA/XylemUI/issues/1540#issuecomment-7911477952 ）:
+  ハイコントラストで、transparent と subtle の見た目の選ばれたタブのアイコンは、タブのホバーと押下の間だけ `HighlightText`（`colorNeutralForeground1Hover`・`…Pressed`）にする。休みの時は `colorCompoundBrandForeground1`（`Highlight`）のままにする。
+
+Reason:
+  上流（microsoft/fluentui `f9720c35`）のトークンの組のままでは、ホバーと押下の背景もアイコンも `Highlight` になり、アイコンが消える（`highContrastColor.ts` 52〜53・111〜112・122〜123 行目、`useTabStyles.styles.ts` 93〜98・120〜125・158〜167 行目）。上流はこの 2 つの見た目に forced-colors の上書きを持たない。上流が Highlight で塗るタブ（filled-circular）の forced-colors のホバーは、文字とアイコンを `HighlightText` にする（`useTabStyles.styles.ts` 255〜268 行目）。WinUI の TabView のハイコントラストも、ホバーと押下は Highlight の上に HighlightText である（`DocumentTabLooks` に写したもの）。上流から外れるのは前景が見えなくなる 2 つの状態だけで、休みの時は上流のトークンのままである。
+
+Rejected:
+  - B: ブラウザーの強制色を写し、ハイコントラストの transparent と subtle のタブのホバーと押下で背景を Highlight にせず、灰色の指示線（`useTabStyles.styles.ts` 359〜366 行目）だけで示す（選ばれていないタブのホバーも変わり、見た目をトークンで決める §13.2 の方針から外れる。Chromium の強制色の振る舞いは確かめていない）
+  - C: ハイコントラストでは、選ばれたタブのアイコンにブランドの色を付けず、いつも文字の色にする（休みの時も上流のトークンの値から外れる）
+
 ## 行 B3 のテーマの Stepper と区切り（実装の 7a）
 
 Decision（2026-12-13 にオーナーが 4 問とも推奨のとおりに決定。Issue #1089 のコメント https://github.com/YUKIKEDA/XylemUI/issues/1089#issuecomment-7668579456 と https://github.com/YUKIKEDA/XylemUI/issues/1089#issuecomment-7668631744 ）:
@@ -2425,6 +2437,52 @@ Reason:
 Rejected:
   - 部品ごとの options に、ツールチップの中身の口を足す（口が 4 つ増え、アプリが Primitives の `Tooltip` で作るツールチップには効かない。(b)）
   - この PR では扱わず、行に分ける（症状の元の戻るボタンが直らず、半分の修正になる。(c)）
+
+Decision（残りの 5 つのテーマだけの部品。設計の PR #1525 の問い 1〜19。2026-12-21 にオーナーがすべて推奨の (a) に決定、https://github.com/YUKIKEDA/XylemUI/pull/1525#issuecomment-7909574367 ）:
+  空の状態・結果の画面・数値の強調・時系列・キーと値の一覧は、Fluent v9 の token だけで組み、並びの形は一番近い上流から取る。空の状態と結果の画面は 1 つの並びを分け合い、入口を `Fluent.EmptyState` と `Fluent.Result` の 2 つにする。根は役 Group で、題で名前、説明で説明を付け、出た時に読ませる口は持たない。数値の強調は文字と `decimal` の 2 つの形で、前・値・後を 1 つの文字の葉にまとめ、値に `tnum` を付ける。時系列とキーと値の一覧は、今の役の List と ListItem にする。5 つを 1 つの Theme.Fluent の PR に入れる。設計は §13.1 の行 B6「残りの 5 つのテーマだけの部品」
+
+Reason:
+  Fluent v9（`f9720c35`）、Avalonia 12.1.4、Flutter 3.47.8 には 5 つのどれも無く、WinUI は TableView の空の状態の見本、libadwaita は `AdwStatusPage` と property row、Ant Design 6.7.4 は 5 つすべてを持つ。値は Fluent の部品と並べて浮かない token で揃え、並びの形だけを上流から写した。AccessKit の Windows の adapter は `DescriptionList`・`Term`・`Definition` を UIA の List・ListItem・Group にするので（`adapters/windows/src/node.rs` 128・129・201 行目）、今の役で作る木と UIA の制御の種類が同じになる
+
+Rejected:
+  - Ant Design の値をそのまま写す（Ant の token は Fluent の token と別の体系で、色や型の段が Fluent の部品と食い違う。問い 1 の (b)）、Fluent 2 のウェブの指針のページから取る（コードが無く、値を確かめられない。問い 1 の (c)）
+  - 空の状態と結果の画面を 1 つの `Fluent.StatusPage` にする（結果の画面の重さが空の状態にも付く。問い 2 の (b)）、別々に作る（同じ並びが 2 つに分かれる。問い 2 の (c)）
+  - Core の `SemanticsRole` に `DescriptionList`・`Term`・`Definition` を足す（Windows で今の役と違うのは LocalizedControlType だけで、§4.4.1 の「今の木で正しく出せない」時に当たらない。問い 3 の (a)）、表にする（NVDA が行と列の番号を読み、2 列だけの組には冗長。問い 3 の (c)）、役を付けない（組の境目が伝わらない。問い 3 の (d)）
+  - `Result` を `ResultPage`、`DescriptionList` を `PropertyList` にする（§13.1 の一覧の元の名前から離れる。問い 4 の (b)）
+  - 空の状態と結果の画面に役を付けない（ボタンにフォーカスが入った時に、何の画面かが読まれない。問い 5 の (b)）、役 Status のライブリージョンにする（どの上流も読ませず、画面を出すたびに読み上げが割り込む。問い 5 の (c)）
+  - 出た時に題を読ませる `Announce` を持つ（行 AX5 の口より先に、部品が Core の口を決めることになる。問い 6 の (b)）
+  - 小さい形を足す（Fluent に元の値が無い。問い 7 の (b)）、libadwaita の値を写す（Fluent の型の段に無い大きさになる。問い 7 の (c)）
+  - 既定の文言を持ち、行 LC4 に足す（空の理由を伝えない文言が既定になる。問い 8 の (b)）
+  - 結果の画面に 403・404・500 の絵を持つ（Fluent v9 に元の絵が無い。問い 9 の (b)）、重さで役を Status と Alert に変える（場所を取る画面が出るたびに読まれ、問い 6 と食い違う。問い 9 の (c)）
+  - 数値の強調で文字のシグナルだけを受ける（ロケールの書式をアプリが毎回組む。問い 10 の (b)）、秒読みを足す（時計を持つ部品になる。問い 10 の (c)）
+  - 数値の強調の根を役 Group にする（NVDA がラベルを 2 回読む。問い 11 の (b)）、前と後を別の要素にする（読み上げが 3 つに分かれる。問い 11 の (c)）
+  - 値の大きさの選びを持つ（どの上流にも段が無い。問い 12 の (b)）、`tnum` を付けない（値が変わるたびに幅が揺れる。問い 12 の (c)）
+  - 増減の矢印と色を部品が持つ（どの上流にも無く、矢印の読み上げを決めることになる。問い 13 の (b)）
+  - 時系列を役 Feed か Log にする（どの上流も使わない。問い 14 の (b)）、役を付けない（項目の数と境目が伝わらない。問い 14 の (c)）
+  - 時系列が一覧のシグナルを直接受ける（固定の数の項目を書きにくく、`For` と二重の口になる。問い 15 の (b)）、時刻を `DateTimeOffset` で受けて部品が書く（相対の時刻の書式が Core に無い。問い 15 の (c)）
+  - 左右に互い違いの形と横の形を足す（読み順と見た目の並びが離れる。問い 16 の (b)）
+  - キーと値の一覧に 1 行に N 組の `column` を足す（一覧の読み順と見た目の並びが合わない場面が出る。問い 17 の (b)）、縦の形だけにする（広い窓で縦に長くなる。問い 17 の (c)）
+  - 値を文字だけにする（値の位置にリンクやボタンを置けない。問い 18 の (b)）、部品が値ごとに写すボタンを持つ（どの上流にも無い。問い 18 の (c)）
+  - 部品ごとに 5 つの PR に分ける（空の状態と結果の画面は並びを分け合うので、同じ並びを 2 度レビューする。問い 19 の (b)）
+
+Decision（実装で見つかった細部 D1〜D8 と文字の揃え方。2026-12-21 にオーナーがすべて推奨のとおりに決定、https://github.com/YUKIKEDA/XylemUI/pull/1525#issuecomment-7909778387 。D7 は https://github.com/YUKIKEDA/XylemUI/pull/1525#issuecomment-7909811619 で決め直した）:
+  題と説明の中央揃えは、Core の文字の葉に行の揃え方（Start・Center・End、Issue #1527）を足して作る。D1〜D8 の値は §13.1 の行 B6「実装で見つかった細部」のとおり。DescriptionList の横の形のキーの列は、行 P02f2 の subgrid（Issue #1528）で一番長いキーの幅に揃える
+
+Reason:
+  今の Core の文字の葉には行の揃え方が無く、問い 7 の「中央揃えで折り返す」を作れない（Flutter の `TextAlign`、Avalonia の `TextBlock.TextAlignment` は持つ）。§3.3「subgrid」は、兄弟のグリッドの列をそろえる用途に subgrid を採ると決めている
+
+Rejected:
+  - 文字の箱を中央に置くだけにする（折り返した 2 行目から左に寄る）、問い 7 を始まり揃えに変える（決めた見た目が欠ける）
+  - D7 で、部品の中でキーの幅を測り、各キーの最小の幅に書いて同じフレームで layout をやり直す（subgrid と二重の仕組みになり、組の数やキーが変わるたびに layout が 2 回走る）、固定の幅にする（どの上流にも既定の値が無い）
+
+Decision（DescriptionList の API の段取り。2026-12-21 にオーナーが推奨の (a) に決定、https://github.com/YUKIKEDA/XylemUI/pull/1525#issuecomment-7910082941 ）:
+  実装の 7 つ目は上に置く形だけを入れるので、`Fluent.DescriptionList(params ReadOnlySpan<Element> items)` とし、`DescriptionListOptions` を持たない。横の形の PR（Issue #1528 の後）が `DescriptionListOptions { Layout }` を足し、既定を横の形にする
+
+Reason:
+  まだ作れない横の形の値を先に出さない（`scope`）。リリースの前なので、上に置く形を使う側の書き換えは小さい
+
+Rejected:
+  - 今 `Layout` を足し、値を上に置く形だけにして既定もそれにする（後の PR で既定が変わり、値の 1 つしか無い enum を出す。(b)）
 ---
 
 ## タッチとペン
