@@ -1,0 +1,550 @@
+using XylemUI.Primitives;
+using XylemUI.Testing.D3D11;
+using XylemUI.Testing.XUnit;
+using static XylemUI.Elements;
+using static XylemUI.Theme.Fluent.Tests.FluentHeadless;
+using NodeHandle = XylemUI.Handle<XylemUI.UiNode>;
+
+namespace XylemUI.Theme.Fluent.Tests;
+
+// The date picker and the time picker of row B12 in the Fluent theme, whose popups hold rolling columns (design §13.1,
+// "テーマの PR で決めた細部（DatePicker と TimePicker）"): WinUI's shape and sizes (DatePicker_themeresources.xaml, TimePicker_themeresources.xaml,
+// and generic.xaml at microsoft/microsoft-ui-xaml 3f2cbed9) in Fluent v9's tokens. The headless clock starts on Saturday 2000-01-01.
+public sealed class FluentRollingPickerTests
+{
+    private static readonly Color Red = Color.FromRgb(0xFF0000);
+    private static readonly Color Green = Color.FromRgb(0x00FF00);
+
+    /// <summary>
+    /// A date picker's field is the Fluent text field's medium outline box, 296 wide at least, whose day, month, and year share its
+    /// room as 78, 132, and 78 with a line of colorNeutralStroke2 before the second and the third.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app, light, in "en", of a row of a date picker with 2000-01-10 chosen.
+    ///
+    /// Steps:
+    /// - Pump; read the field's rectangle, corners, border, and background, and the three texts' cells.
+    ///
+    /// Expected:
+    /// - 296 by 32, corners 4, a border of 1 in colorNeutralStroke1 on colorNeutralBackground1.
+    /// - In "en"'s order of the month, the day, and the year, the cells share the room inside the box less the two lines as 132 to 78
+    ///   to 78, as WinUI's star columns beside its spacers of 1; a left border of 1 in colorNeutralStroke2 on the second and the
+    ///   third and none on the first; the month's text 9 from its cell's start, inside its share.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task DateField_IsTheInputsBox_SharedAsWinUIs()
+    {
+        FluentColors c = FluentTheme.Create(ThemeVariant.Light, Density.Standard, null).Colors;
+        Element picker = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () => Row(picker = Fluent.DatePicker(Signal.Create<DateOnly?>(new DateOnly(2000, 1, 10)))),
+            English(Light)
+        );
+        _ = app.PumpAndSettle();
+
+        Rect box = app.Tree.GetRect(picker.Node);
+        NodeVisual look = VisualOf(app, picker.Node);
+        NodeHandle[] cells = Children(app, First(app, First(app, picker.Node)));
+        float[] widths = [.. cells.Select(n => app.Tree.GetRect(n).Width)];
+        float room = widths.Sum() - 2;
+
+        Assert.Equal((296f, 32f), (box.Width, box.Height));
+        Assert.Equal((new CornerRadii(4), (1f, 1f, 1f, 1f)), (look.Radii, BorderOf(app, picker.Node)));
+        Assert.Equal(((Paint?)c.ColorNeutralBackground1, (Paint?)c.ColorNeutralStroke1), (look.Background, look.BorderPaint));
+        Assert.Equal(3, cells.Length);
+        Assert.Equal(room * 132 / 288, widths[0], 0.01f);
+        Assert.Equal((room * 78 / 288) + 1, widths[1], 0.01f);
+        Assert.Equal((room * 78 / 288) + 1, widths[2], 0.01f);
+        Assert.Equal((0f, 1f, 1f), (BorderOf(app, cells[0]).Left, BorderOf(app, cells[1]).Left, BorderOf(app, cells[2]).Left));
+        Assert.Equal(
+            ((Paint?)c.ColorNeutralStroke2, (Paint?)c.ColorNeutralStroke2),
+            (VisualOf(app, cells[1]).BorderPaint, VisualOf(app, cells[2]).BorderPaint)
+        );
+        Assert.Equal(9f, Pad(app, First(app, cells[0])).Left);
+    }
+
+    /// <summary>
+    /// A date picker's popup is Fluent's popup surface, 296 wide, around three columns of nine rows of 40 that share it as 78, 132,
+    /// and 78; one band of colorBrandBackground, 40 high and 4 in from the sides, lies behind the middle row, whose text is
+    /// colorNeutralForegroundOnBrand while the other rows' is colorNeutralForeground1 with a subtle hover; and the confirm and the
+    /// cancel button each take half of a row of 41 under a line of colorNeutralStroke2, named by their words.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app, light, in "en", of a row of a date picker with 2000-01-10 chosen.
+    ///
+    /// Steps:
+    /// - Pump; focus the field and press Alt+Down; read the surface, the band, the columns, the chosen and a plain row of the
+    ///   month, and the buttons named "OK" and "Cancel".
+    ///
+    /// Expected:
+    /// - The surface colorNeutralBackground1 with corners 4; its content 296 wide.
+    /// - The band 288 by 40, 4 from the content's left, centered on the columns' middle (the rectangles are each in their parent's
+    ///   space), colorBrandBackground with corners 4.
+    /// - Three columns 360 high, in "en"'s order sharing the content less the two lines as 132 to 78 to 78; the month's chosen row
+    ///   40 high in colorNeutralForegroundOnBrand with no hover, and its plain row colorNeutralForeground1 hovered
+    ///   colorSubtleBackgroundHover.
+    /// - Each button 148 by 41 with a top border of 1 in colorNeutralStroke2.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task DatePopup_NineRowsUnderOneBand_AndGlyphButtons()
+    {
+        FluentColors c = FluentTheme.Create(ThemeVariant.Light, Density.Standard, null).Colors;
+        Element picker = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () => Row(picker = Fluent.DatePicker(Signal.Create<DateOnly?>(new DateOnly(2000, 1, 10)))),
+            English(Light) with
+            {
+                Height = 600,
+            }
+        );
+        _ = app.PumpAndSettle();
+        Open(app, picker);
+
+        NodeHandle surface = Surface(app);
+        NodeHandle content = First(app, surface);
+        NodeHandle band = First(app, content);
+        Rect inner = app.Tree.GetRect(content);
+        Rect stripe = app.Tree.GetRect(band);
+        IReadOnlyList<Element> columns = app.FindByRole(SemanticsRole.ListBox);
+        Rect month = app.Tree.GetRect(columns[0].Node);
+        Rect row = app.Tree.GetRect(app.Tree.Nodes.GetRef(columns[0].Node).Parent);
+        (NodeHandle plain, NodeHandle chosen) = Looks(app, Chosen(app, columns[0]));
+        Rect ok = app.Tree.GetRect(app.FindByRole(SemanticsRole.Button, "OK")[0].Node);
+        NodeHandle cancel = app.FindByRole(SemanticsRole.Button, "Cancel")[0].Node;
+
+        Assert.Equal(((Paint?)c.ColorNeutralBackground1, new CornerRadii(4)), (VisualOf(app, surface).Background, VisualOf(app, surface).Radii));
+        Assert.Equal(296f, inner.Width);
+        Assert.Equal((288f, 40f, 4f), (stripe.Width, stripe.Height, stripe.X));
+        Assert.Equal(row.Y + month.Y + (month.Height / 2), stripe.Y + (stripe.Height / 2), 0.01f);
+        Assert.Equal(((Paint?)c.ColorBrandBackground, new CornerRadii(4)), (VisualOf(app, band).Background, VisualOf(app, band).Radii));
+        Assert.Equal(3, columns.Count);
+        Assert.All(columns, column => Assert.Equal(360f, app.Tree.GetRect(column.Node).Height));
+        Assert.Equal(294f * 132 / 288, month.Width, 0.01f);
+        Assert.Equal((294f * 78 / 288) + 1, app.Tree.GetRect(columns[1].Node).Width, 0.01f);
+        Assert.Equal(40f, app.Tree.GetRect(chosen).Height);
+        Assert.Equal(
+            ((Color?)c.ColorNeutralForegroundOnBrand, (PaintStyle?)null),
+            (VisualOf(app, chosen).Foreground, VisualOf(app, chosen).States?.Hovered)
+        );
+        Assert.Equal((Color?)c.ColorNeutralForeground1, VisualOf(app, plain).Foreground);
+        Assert.Equal((Paint?)c.ColorSubtleBackgroundHover, VisualOf(app, plain).States!.Hovered!.Value.Background);
+        Assert.Equal((148f, 41f), (ok.Width, ok.Height));
+        Assert.Equal(((0f, 1f, 0f, 0f), (Paint?)c.ColorNeutralStroke2), (BorderOf(app, cancel), VisualOf(app, cancel).BorderPaint));
+    }
+
+    /// <summary>
+    /// The popup is as wide as its field, as WinUI's flyout is the picker's: a date picker wider than 296 opens a popup of its width.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app, light, in "en", of a row of a date picker 360 wide with 2000-01-10 chosen.
+    ///
+    /// Steps:
+    /// - Pump; open the popup; read the width of its content and of its band.
+    ///
+    /// Expected:
+    /// - The content 360 wide and the band 352.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Popup_TakesTheFieldsWidth()
+    {
+        Element picker = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () => Row(picker = Fluent.DatePicker(Signal.Create<DateOnly?>(new DateOnly(2000, 1, 10))).Width(360)),
+            English(Light) with
+            {
+                Height = 600,
+            }
+        );
+        _ = app.PumpAndSettle();
+        Open(app, picker);
+
+        NodeHandle content = First(app, Surface(app));
+
+        Assert.Equal((360f, 352f), (app.Tree.GetRect(content).Width, app.Tree.GetRect(First(app, content)).Width));
+    }
+
+    /// <summary>
+    /// A time picker's field is the segmented field's Fluent box, and its popup is the date picker's, 242 wide, its columns sharing it
+    /// evenly.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app, light, in "en", of a row of a time picker of 10:30.
+    ///
+    /// Steps:
+    /// - Pump; read the field's box. Focus the hour and press Alt+Down; read the popup's content and its columns.
+    ///
+    /// Expected:
+    /// - The box 32 high with a border of 1 in colorNeutralStroke1 and corners 4.
+    /// - The content 242 wide; three columns (the hour, the minute, and the day period) of 360 high, each a third of it within the
+    ///   pixel its rounding moves.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task TimePicker_SegmentsBox_AndAnEvenPopup()
+    {
+        FluentColors c = FluentTheme.Create(ThemeVariant.Light, Density.Standard, null).Colors;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () => Row(Fluent.TimePicker(Signal.Create<TimeOnly?>(new TimeOnly(10, 30)))),
+            English(Light) with
+            {
+                Height = 600,
+            }
+        );
+        _ = app.PumpAndSettle();
+        Element hour = app.FindByRole(SemanticsRole.SpinButton)[0];
+        NodeHandle box = Box(app, hour.Node);
+        _ = app.Focus(hour);
+        _ = app.Keyboard.Press(Key.Down, KeyModifiers.Alt);
+        _ = app.PumpAndSettle();
+
+        Rect inner = app.Tree.GetRect(First(app, Surface(app)));
+        IReadOnlyList<Element> columns = app.FindByRole(SemanticsRole.ListBox);
+
+        Assert.Equal(32f, app.Tree.GetRect(box).Height);
+        Assert.Equal(((Paint?)c.ColorNeutralStroke1, new CornerRadii(4)), (VisualOf(app, box).BorderPaint, VisualOf(app, box).Radii));
+        Assert.Equal(242f, inner.Width);
+        Assert.Equal(3, columns.Count);
+        Assert.All(columns, column =>
+        {
+            Assert.Equal(242f / 3, app.Tree.GetRect(column.Node).Width, 1f);
+            Assert.Equal(360f, app.Tree.GetRect(column.Node).Height);
+        });
+    }
+
+    /// <summary>
+    /// The app's PickerStyle wins over the theme's in the popup: SelectedItem's background is the band's and its foreground the
+    /// chosen row's text, and PanelBackground the surface's.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app, light, in "en", of a row of a date picker with 2000-01-10 chosen, whose style sets SelectedItem to a red
+    ///   background and a green foreground and PanelBackground to green.
+    ///
+    /// Steps:
+    /// - Pump; open the popup; read the band, the month's chosen row, and the surface.
+    ///
+    /// Expected:
+    /// - The band red, the chosen row's text green, and the surface green.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task AppsStyle_WinsInThePopup()
+    {
+        var style = new PickerStyle
+        {
+            SelectedItem = new PaintStyle { Background = Red, Foreground = Green },
+            PanelBackground = Green,
+        };
+        Element picker = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () => Row(picker = Fluent.DatePicker(Signal.Create<DateOnly?>(new DateOnly(2000, 1, 10)), null, style)),
+            English(Light) with
+            {
+                Height = 600,
+            }
+        );
+        _ = app.PumpAndSettle();
+        Open(app, picker);
+
+        NodeHandle surface = Surface(app);
+        NodeHandle band = First(app, First(app, surface));
+        (_, NodeHandle chosen) = Looks(app, Chosen(app, app.FindByRole(SemanticsRole.ListBox)[0]));
+
+        Assert.Equal(
+            ((Paint?)Red, (Color?)Green, (Paint?)Green),
+            (VisualOf(app, band).Background, VisualOf(app, chosen).Foreground, VisualOf(app, surface).Background)
+        );
+    }
+
+    /// <summary>
+    /// In high contrast the band is the OS's Highlight, as WinUI's, and the chosen row's text the OS's HighlightText, which WinUI
+    /// leaves as it is and XylemUI sets so that the text reads on the band (design §13.1, "テーマの PR で決めた細部（DatePicker と
+    /// TimePicker）").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app in Windows' black high contrast, in "en", of a row of a date picker with 2000-01-10 chosen.
+    ///
+    /// Steps:
+    /// - Pump; open the popup; read the band and the month's chosen row.
+    ///
+    /// Expected:
+    /// - The band 0x8EE3F0 (Highlight) and the text 0x263B50 (HighlightText).
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task HighContrast_BandIsHighlight_TextHighlightText()
+    {
+        Element picker = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () => Row(picker = Fluent.DatePicker(Signal.Create<DateOnly?>(new DateOnly(2000, 1, 10)))),
+            English(Appearance(ThemeVariant.HighContrast)) with
+            {
+                Height = 600,
+            }
+        );
+        _ = app.PumpAndSettle();
+        Open(app, picker);
+
+        NodeHandle band = First(app, First(app, Surface(app)));
+        (_, NodeHandle chosen) = Looks(app, Chosen(app, app.FindByRole(SemanticsRole.ListBox)[0]));
+
+        Assert.Equal(
+            ((Paint?)Color.FromRgb(0x8EE3F0), (Color?)Color.FromRgb(0x263B50)),
+            (VisualOf(app, band).Background, VisualOf(app, chosen).Foreground)
+        );
+    }
+
+    /// <summary>
+    /// A switch between the light and the dark theme with a date picker's popup open, and a time picker and an empty date picker
+    /// beside it, allocates nothing.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app that asks for a theme from a signal, in "en", of a date picker with 2000-01-10 chosen, an empty date picker,
+    ///   and a time picker of 10:30; the first picker's popup open; the light and the dark theme made before; 50 switches of
+    ///   warm-up.
+    ///
+    /// Steps:
+    /// - Under <c>PerformanceAssert.DoesNotAllocate</c>, 100 runs that set the dark theme on an even index and the light one on an
+    ///   odd index, each settled.
+    ///
+    /// Expected:
+    /// - No allocation.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task ThemeSwitch_WithThePopupOpen_AllocatesNothing()
+    {
+        FluentTheme light = FluentTheme.Create(ThemeVariant.Light, Density.Standard, null);
+        FluentTheme dark = FluentTheme.Create(ThemeVariant.Dark, Density.Standard, null);
+        Signal<FluentTheme> window = Signal.Create(light);
+        Element picker = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+            {
+                FluentTheme.RequestForWindow(window);
+                return Row(
+                    picker = Fluent.DatePicker(Signal.Create<DateOnly?>(new DateOnly(2000, 1, 10))),
+                    Fluent.DatePicker(Signal.Create<DateOnly?>(null)),
+                    Fluent.TimePicker(Signal.Create<TimeOnly?>(new TimeOnly(10, 30)))
+                );
+            },
+            English(Light) with
+            {
+                Width = 1000,
+                Height = 600,
+            }
+        );
+        _ = app.PumpAndSettle();
+        Open(app, picker);
+
+        void Switch(int index)
+        {
+            window.Set((index & 1) == 0 ? dark : light);
+            _ = app.PumpAndSettle();
+        }
+
+        for (int i = 0; i < 50; i++)
+        {
+            Switch(i);
+        }
+
+        _ = PerformanceAssert.DoesNotAllocate(100, Switch);
+    }
+
+    /// <summary>
+    /// An open date picker matches its golden in each variant: the popup's columns of the day, the month, and the year under the
+    /// band, the glyph buttons, and an empty picker beside it showing the columns' names.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A WARP app in "en" of the variant (Windows' black high contrast for that one), 640 by 480, of a date picker with 2000-01-10
+    ///   chosen and an empty one.
+    ///
+    /// Steps:
+    /// - Pump; focus the first picker and press Alt+Down; settle; compare the frame with the golden.
+    ///
+    /// Expected:
+    /// - The frame matches fluent-date-picker-light.png, fluent-date-picker-dark.png, or fluent-date-picker-high-contrast.png.
+    /// </remarks>
+    /// <param name="variant">The variant of the OS's appearance.</param>
+    /// <param name="golden">The golden's file name.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(ThemeVariant.Light, "fluent-date-picker-light.png")]
+    [InlineData(ThemeVariant.Dark, "fluent-date-picker-dark.png")]
+    [InlineData(ThemeVariant.HighContrast, "fluent-date-picker-high-contrast.png")]
+    public async Task DatePicker_Open_MatchesItsGolden(ThemeVariant variant, string golden)
+    {
+        Element picker = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+                Row(
+                        picker = Fluent.DatePicker(Signal.Create<DateOnly?>(new DateOnly(2000, 1, 10))),
+                        Fluent.DatePicker(Signal.Create<DateOnly?>(null))
+                    )
+                    .Padding(16)
+                    .Gap(16),
+            English(Appearance(variant)) with
+            {
+                Width = 640,
+                Height = 480,
+                Renderer = () => new WarpRenderer(),
+            }
+        );
+        _ = app.PumpAndSettle();
+        Open(app, picker);
+
+        await app.MatchesGoldenAsync(golden);
+    }
+
+    /// <summary>
+    /// An open time picker matches its golden in each variant: the segmented field, and the popup's columns of the hour, the minute,
+    /// and the day period under the band, with the glyph buttons.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A WARP app in "en" of the variant (Windows' black high contrast for that one), 400 by 480, of a time picker of 10:30.
+    ///
+    /// Steps:
+    /// - Pump; focus the hour and press Alt+Down; settle; compare the frame with the golden.
+    ///
+    /// Expected:
+    /// - The frame matches fluent-time-picker-light.png, fluent-time-picker-dark.png, or fluent-time-picker-high-contrast.png.
+    /// </remarks>
+    /// <param name="variant">The variant of the OS's appearance.</param>
+    /// <param name="golden">The golden's file name.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(ThemeVariant.Light, "fluent-time-picker-light.png")]
+    [InlineData(ThemeVariant.Dark, "fluent-time-picker-dark.png")]
+    [InlineData(ThemeVariant.HighContrast, "fluent-time-picker-high-contrast.png")]
+    public async Task TimePicker_Open_MatchesItsGolden(ThemeVariant variant, string golden)
+    {
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () => Row(Fluent.TimePicker(Signal.Create<TimeOnly?>(new TimeOnly(10, 30)))).Padding(16),
+            English(Appearance(variant)) with
+            {
+                Width = 400,
+                Height = 480,
+                Renderer = () => new WarpRenderer(),
+            }
+        );
+        _ = app.PumpAndSettle();
+        _ = app.Focus(app.FindByRole(SemanticsRole.SpinButton)[0]);
+        _ = app.Keyboard.Press(Key.Down, KeyModifiers.Alt);
+        _ = app.PumpAndSettle();
+
+        await app.MatchesGoldenAsync(golden);
+    }
+
+    private static HeadlessOptions English(SystemAppearance appearance) => Options(appearance) with { SupportedLocales = [CldrLocales.En] };
+
+    // The OS's appearance of a variant: Windows' black high contrast for that one, as the other date and time goldens.
+    private static SystemAppearance Appearance(ThemeVariant variant) =>
+        variant switch
+        {
+            ThemeVariant.Light => Light,
+            ThemeVariant.Dark => Dark,
+            _ => new SystemAppearance(
+                ColorScheme.Dark,
+                true,
+                null,
+                new HighContrastColors(
+                    Window: Color.FromRgb(0x000000),
+                    WindowText: Color.FromRgb(0xFFFFFF),
+                    Hotlight: Color.FromRgb(0x75E9FC),
+                    GrayText: Color.FromRgb(0xA6A6A6),
+                    Highlight: Color.FromRgb(0x8EE3F0),
+                    HighlightText: Color.FromRgb(0x263B50),
+                    ButtonFace: Color.FromRgb(0x000000),
+                    ButtonText: Color.FromRgb(0xFFFFFF)
+                )
+            ),
+        };
+
+    // Focuses a date picker's field and opens its popup with Alt+Down.
+    private static void Open(HeadlessApp app, Element picker)
+    {
+        _ = app.Focus(picker);
+        _ = app.Keyboard.Press(Key.Down, KeyModifiers.Alt);
+        _ = app.PumpAndSettle();
+    }
+
+    // The popup's surface: the first node down from the popup's root with a border, the transparent stroke of Fluent's surface.
+    private static NodeHandle Surface(HeadlessApp app)
+    {
+        NodeHandle node = app.Popups[0].Node;
+        while (BorderOf(app, node).Left == 0)
+        {
+            node = First(app, node);
+        }
+
+        return node;
+    }
+
+    // The segmented field's box: the first ancestor of a segment with a border.
+    private static NodeHandle Box(HeadlessApp app, NodeHandle segment)
+    {
+        NodeHandle node = segment;
+        while (BorderOf(app, node).Left == 0)
+        {
+            node = app.Tree.Nodes.GetRef(node).Parent;
+        }
+
+        return node;
+    }
+
+    // The row of a column that is selected.
+    private static NodeHandle Chosen(HeadlessApp app, Element column)
+    {
+        foreach (NodeHandle row in Children(app, column.Node))
+        {
+            if (app.Tree.PartAccessibilityOf(row) is { } info && (info.States & SemanticsStates.Selected) != 0)
+            {
+                return row;
+            }
+        }
+
+        throw new InvalidOperationException("The column has no selected row.");
+    }
+
+    // A row's two looks: the plain one, then the chosen one.
+    private static (NodeHandle Plain, NodeHandle Chosen) Looks(HeadlessApp app, NodeHandle row)
+    {
+        NodeHandle plain = First(app, row);
+        return (plain, app.Tree.Nodes.GetRef(plain).NextSibling);
+    }
+
+    private static NodeHandle[] Children(HeadlessApp app, NodeHandle node)
+    {
+        var children = new List<NodeHandle>();
+        for (NodeHandle at = First(app, node); !at.IsNone; at = app.Tree.Nodes.GetRef(at).NextSibling)
+        {
+            children.Add(at);
+        }
+
+        return [.. children];
+    }
+
+    private static NodeHandle First(HeadlessApp app, NodeHandle node) => app.Tree.Nodes.GetRef(node).FirstChild;
+
+    private static NodeVisual VisualOf(HeadlessApp app, NodeHandle node) => app.Tree.Nodes.GetRef(node).Visual!;
+
+    private static (float Left, float Top, float Right, float Bottom) Pad(HeadlessApp app, NodeHandle node) =>
+        Four(app.Tree.Nodes.GetRef(node).Layout.Style.Padding);
+
+    private static (float Left, float Top, float Right, float Bottom) BorderOf(HeadlessApp app, NodeHandle node) =>
+        Four(app.Tree.Nodes.GetRef(node).Layout.Style.Border);
+
+    private static (float Left, float Top, float Right, float Bottom) Four(EdgeInsets<LengthPercentage> edges) =>
+        (edges.Left.ResolveOrZero(0), edges.Top.ResolveOrZero(0), edges.Right.ResolveOrZero(0), edges.Bottom.ResolveOrZero(0));
+}
