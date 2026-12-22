@@ -2047,6 +2047,20 @@ Rejected:
   - フォーカスのある区切りをブランドの色（`colorBrandBackground` と `colorNeutralForegroundOnBrand`）にする（Fluent の `TextField` の選択の色と違って見える。問い 4 の B）
   - 区切りに背景を付けず、フォーカスの輪だけにする（キーで動かしている区切りが、ポインタで入った時に見えない。問い 4 の C）
 
+Decision（行 B12 のテーマの 2 つ目の PR の問い 1〜5、2026-12-22、オーナーがすべて推奨のとおりに決定。Issue #1002 のコメント https://github.com/YUKIKEDA/XylemUI/issues/1002#issuecomment-7932394085）:
+  DatePicker の欄は Fluent の Input の outline の箱で、日・月・年を WinUI の 78*・132*・78* で分けて線で区切る。開いた列は 9 行の 40 で、すべての列にまたがる `colorBrandBackground` の帯を真ん中の行の後ろに置く。確定と取り消しは字形だけのボタンで、面は CalendarDatePicker と同じ Fluent の popupSurface で、幅は欄の幅である。
+
+Reason:
+  Fluent v9 には回る列の部品が無く、WinUI と Avalonia の Fluent テーマが同じ形と寸法を持つ（WinUI 3f2cbed9 の `DatePicker_themeresources.xaml` 238〜306 行目、`generic.xaml` 5931〜5949 行目）。TimePicker の欄は区切られた欄で Input の箱なので、DatePicker の欄も同じ箱にすると揃う。行の数は奇数でないと真ん中の行が無いので、WinUI の 8.9 行に近い 9 にし、面は WinUI の上限 398 より 5 高い 403 になる。
+
+Rejected:
+  - DatePicker の欄を WinUI のボタンの形（Fluent の Button の secondary）にする（TimePicker の欄と見た目が分かれる。同じ決定の問い 1）
+  - DatePicker の欄を Fluent の Dropdown の形にし、下向きの山形を足す（WinUI にも Avalonia にも字形が無い。同じ決定の問い 1）
+  - 列ごとに選ばれた行に背景を付ける（帯が列の間で切れ、回すと背景が行から行へ飛ぶ。同じ決定の問い 2）
+  - WinUI の 398 に合わせて端の行を切る形と、7 行（280）のままの形（同じ決定の問い 3）
+  - 確定と取り消しを文字の Fluent のボタンにする（同じ決定の問い 4）
+  - WinUI の acrylic と角 8（`OverlayCornerRadius`）の面（CalendarDatePicker の面と分かれる。同じ決定の問い 5）
+
 ---
 
 ## ダイアログとフライアウト（行 B7）
