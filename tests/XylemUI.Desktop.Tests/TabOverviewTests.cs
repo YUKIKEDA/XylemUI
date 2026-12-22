@@ -954,7 +954,7 @@ public sealed class TabOverviewTests
         }
 
         // A touch at x, 300 below the window's top.
-        public void Touch(PointerInputKind kind, float x) =>
+        public void Touch(PointerInputKind kind, int x) =>
             App.Input.Handle(
                 new PointerInput(
                     kind,
