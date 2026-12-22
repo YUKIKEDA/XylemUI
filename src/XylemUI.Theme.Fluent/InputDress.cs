@@ -604,6 +604,11 @@ internal sealed class InputDress
         private readonly DrawFunc _other;
         private bool _flip;
 
+        // The size and the corners written last.
+        private bool _laid;
+        private bool _laidSmall;
+        private float _laidRadius;
+
         public SpinDress(InputDress box, NumberBoxButton which, Element button)
         {
             (_box, _up, Button) = (box, which == NumberBoxButton.Increase, button);
@@ -640,8 +645,15 @@ internal sealed class InputDress
             // corner at the box's corner is borderRadiusMedium less the border (S lines 297 to 308).
             float stroke = theme.Sizes.StrokeWidths.StrokeWidthThin;
             float radius = Math.Max(0, (_box.Underline ? 0 : theme.Radii.BorderRadiusMedium) - stroke);
-            _ = Button.Width(24 - stroke).Height((small ? 12 : 16) - stroke);
-            _ = Button.CornerRadius(_up ? new CornerRadii(0, radius, 0, 0) : new CornerRadii(0, 0, radius, 0));
+
+            // They are compared with those the part wrote last, not with the node's: the button is handed to the app's SpinButton, so
+            // a size or corners the app chained on it stay at a light and dark switch (PR #1573's review).
+            if (!_laid || _laidSmall != small || _laidRadius != radius)
+            {
+                _ = Button.Width(24 - stroke).Height((small ? 12 : 16) - stroke);
+                _ = Button.CornerRadius(_up ? new CornerRadii(0, radius, 0, 0) : new CornerRadii(0, 0, radius, 0));
+                (_laid, _laidSmall, _laidRadius) = (true, small, radius);
+            }
 
             _flip = !_flip;
             _ = Button.Draw(_flip ? _other : _one);
