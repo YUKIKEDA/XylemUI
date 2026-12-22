@@ -338,7 +338,7 @@ v1: UiTree（§2.5） → ノードの上の AccessibilityInfo → 支援技術�
   - 大きさ: 実行ファイルの増え方を、実装の 2 つ目の PR で測って記録する（S10 の最小の使い方で +253 KB）。`XylemUI.E2E.exe` は 5,762,560 バイトから 6,032,384 バイト（+263 KB）になった（#633、`docs/benchmarks/p02g.md`）
   - PR は、`AccessibilityInfo` の API・a11y の木・部品の既定の役・Testing の口（1 つ目）、AccessKit の取り込み・Windows の adapter・節への変換（2 つ目）、操作・仮想化した並び・リンクの範囲の節（3 つ目）に分ける。2 つ目と 3 つ目は、読むだけの木と操作を分けてレビューを小さくするために分けた（Issue #633）
 
-**P02g2 で入れる形（文字の範囲。P02g2 の Grill。問い 1・9・12 はオーナーが決定、[Issue #1594 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1594#issuecomment-7958486358)。問い 3〜6・10・11・14 は 1 つずつ聞き直して決定、[Issue #1594 の 2 つ目の記録](https://github.com/YUKIKEDA/XylemUI/issues/1594#issuecomment-7959241210)）:** 欄と文字の葉は、AccessKit の形の文字の run（`TextRun` の節）を子に持ち、UIA の TextPattern で、キャレットの位置、選択、1 文字・1 単語・1 行ずつの文字を読み上げソフトに渡す。オーナーが決めたのは問い 1・3〜6・9〜12・14 である。問い 13 と、問いにしていない細部は、「提案（オーナーの確認待ち）」と書く。問い 2・7・8（run の切り方、run の id、スクロールの出し方）は内部の作りなので、spike の数字で決める。数字が出るまでは未決とする（下の「未決」）。
+**P02g2 で入れる形（文字の範囲。P02g2 の Grill。問い 1・9・12 はオーナーが決定、[Issue #1594 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1594#issuecomment-7958486358)。問い 3〜6・10・11・14 は 1 つずつ聞き直して決定、[Issue #1594 の 2 つ目の記録](https://github.com/YUKIKEDA/XylemUI/issues/1594#issuecomment-7959241210)）:** 欄と文字の葉は、AccessKit の形の文字の run（`TextRun` の節）を子に持ち、UIA の TextPattern で、キャレットの位置、選択、1 文字・1 単語・1 行ずつの文字を読み上げソフトに渡す。オーナーが決めたのは問い 1・3〜6・9〜14 である（問い 13 は [Issue #1594 の 3 つ目の記録](https://github.com/YUKIKEDA/XylemUI/issues/1594#issuecomment-7959372246)）。問いにしていない細部は、「提案（オーナーの確認待ち）」と書く。問い 2・7・8（run の切り方、run の id、スクロールの出し方）は内部の作りなので、spike の数字で決める。数字が出るまでは未決とする（下の「未決」）。
 
 - **AccessKit の形:**
   - 欄（`TextInput`・`MultilineTextInput`・`PasswordInput`）か、Label・Document・Terminal の役の節に、`TextRun` の子孫が 1 つでもあれば、TextPattern が出る（`accesskit_consumer/src/text.rs` 1402〜1406 行目）。run でない子は飛ばされ、その子孫はたどられる（同 932〜938 行目）。
@@ -362,7 +362,7 @@ v1: UiTree（§2.5） → ノードの上の AccessibilityInfo → 支援技術�
 - **変換中の文字（問い 10）:** IME で変換中の文字は、画面に描いているとおりに run に含め、キャレットは変換の中の位置に置く（§4.7）。
 - **読み取り専用の欄（問い 11）:** 読み取り専用でも、run と選択を出す。外からの選択の受け方は、問い 12 のとおり。
 - **外からの選択（問い 12）:** 読み上げソフトの Select（AccessKit の `Action::SetTextSelection`、`text.rs` 594〜603 行目）は、欄にフォーカスがある時だけ受け、欄の選択をその範囲にする。読み取り専用の欄でも受ける。フォーカスが無い欄への要求は、何もしない。これは Flutter の `onSetSelection` と同じ形である。選択は編集ではないので、欄の文字は変わらない。範囲を見えるところまで動かす要求は、AccessKit では別の `ScrollIntoView`（`text.rs` 616〜630 行目）で届くので、Select の時には動かさない（提案（オーナーの確認待ち））。複数の選択は AccessKit が受けない（同 606〜609 行目）。
-- **空の欄（問い 13）、提案（オーナーの確認待ち）:** 空の run を 1 つ出し、キャレットを先頭（0）に置く。run が 1 つも無いと TextPattern が出ず（`text.rs` 1402〜1406 行目）、文書の始まりも求められない（同 1416〜1431 行目）。
+- **空の欄（問い 13。オーナーが決定、[Issue #1594 の 3 つ目の記録](https://github.com/YUKIKEDA/XylemUI/issues/1594#issuecomment-7959372246)）:** 空の run を 1 つ出し、キャレットを先頭（0）に置く。run が 1 つも無いと TextPattern が出ず（`text.rs` 1402〜1406 行目）、文書の始まりも求められない（同 1416〜1431 行目）。
 - **右から左の文字（問い 14）:** 行 P03 までは、run を左から右のまま書く（§4.13 の「…」の位置と同じ扱い）。
 - **作る時:** a11y の木は、支援技術が初めて求めた時に作る。それまでは何も作らず、費用は `IsActive` を 1 回調べるだけである（`AccessibilityTree.cs` 24〜27 行目、`Win32Accessibility.cs` 12〜13 行目）。run の費用も、読み上げソフトがつないでいる窓でだけかかる。run は、リンクの範囲の子の節と同じく、ノードの無い子の節として作る（`AccessibilityNode` の `LinkIndex`・`SyntheticIndex`。提案（オーナーの確認待ち））。
 - **割り当て:** キャレットだけが動くフレームと、何も変わらないフレームは、割り当て 0 B にする。run の配列（長さ、単語の始まり、位置と幅）は、使い回す作業用の配列に書いてから AccessKit に写す（C の API は配列を写す）。キャレットの位置から（run, 文字の番号）を引くために、run ごとの UTF-16 の始まりを持つ。

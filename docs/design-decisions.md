@@ -4161,7 +4161,7 @@ Rejected:
 
 ## 文字の範囲（行 P02g2）
 
-Decision（2026-12-23 にオーナーが決定。付ける対象、パスワードの欄、外からの選択は [Issue #1594 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1594#issuecomment-7958486358)、1 文字、単語、位置と幅、長い文章、変換中の文字、読み取り専用の欄、右から左の文字は [2 つ目の記録](https://github.com/YUKIKEDA/XylemUI/issues/1594#issuecomment-7959241210)。空の欄は提案（オーナーの確認待ち））:
+Decision（2026-12-23 にオーナーが決定。付ける対象、パスワードの欄、外からの選択は [Issue #1594 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1594#issuecomment-7958486358)、1 文字、単語、位置と幅、長い文章、変換中の文字、読み取り専用の欄、右から左の文字は [2 つ目の記録](https://github.com/YUKIKEDA/XylemUI/issues/1594#issuecomment-7959241210)、空の欄は [3 つ目の記録](https://github.com/YUKIKEDA/XylemUI/issues/1594#issuecomment-7959372246)）:
   欄と文字の葉は、AccessKit の `TextRun` の節を子に持ち、UIA の TextPattern を出す。付けるのは入力欄とすべての文字の葉で、入力欄を先に作り、文字の葉は費用を測ってから続ける。1 文字はキャレットが 1 回で進む単位、単語は欄の Ctrl+←・Ctrl+→ と同じ規則にし、文字の位置と幅も書く。見えていない行も含めて全部の行を出す。パスワードの欄は、伏せ字とキャレットを出す。変換中の文字は見えているとおりに含める。読み取り専用の欄も範囲と選択を出し、外からの選択は、欄にフォーカスがある時だけ受ける。空の欄は空の run を 1 つ出す。右から左の文字は、行 P03 まで左から右のまま書く（設計書 §4.4.1「P02g2 で入れる形」）。run の切り方、run の id、スクロールの出し方は、spike の数字で決める。
 
 Reason:
