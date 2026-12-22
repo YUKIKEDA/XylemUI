@@ -235,7 +235,8 @@ internal static partial class LayoutEngine
             int end = inline ? item.ColumnEnd : item.RowEnd;
             float before = start == 0 ? shared.LeadIn + insetStart : inner;
             float after = end == span ? shared.LeadOut + insetEnd : inner;
-            item.Extra = inline ? item.Extra with { Left = before, Right = after } : item.Extra with { Top = before, Bottom = after };
+            ref Edges extra = ref SideOf(in item).Extra;
+            extra = inline ? extra with { Left = before, Right = after } : extra with { Top = before, Bottom = after };
             item.Bare = false;
         }
     }
@@ -260,7 +261,7 @@ internal static partial class LayoutEngine
         {
             for (byte axis = ColumnAxis; axis <= RowAxis; axis <<= 1)
             {
-                if (!items[i].Hoisted && (items[i].SubgridAxes & axis) != 0)
+                if (!SideOf(in items[i]).Hoisted && (SideOf(in items[i]).SubgridAxes & axis) != 0)
                 {
                     count += EdgeCount(items, i, axis == ColumnAxis, out _, out _);
                 }
@@ -283,7 +284,11 @@ internal static partial class LayoutEngine
             for (byte axis = ColumnAxis; axis <= RowAxis; axis <<= 1)
             {
                 bool inline = axis == ColumnAxis;
-                if (items[i].Hoisted || (items[i].SubgridAxes & axis) == 0 || EdgeCount(items, i, inline, out bool atStart, out bool atEnd) == 0)
+                if (
+                    SideOf(in items[i]).Hoisted
+                    || (SideOf(in items[i]).SubgridAxes & axis) == 0
+                    || EdgeCount(items, i, inline, out bool atStart, out bool atEnd) == 0
+                )
                 {
                     continue;
                 }
@@ -292,7 +297,7 @@ internal static partial class LayoutEngine
                 ref readonly LayoutStyle style = ref StyleOf(tree, in subgrid);
                 Edges room =
                     EdgeInsets.ResolveOrZero(style.Margin, marginBasis)
-                    + subgrid.Extra
+                    + SideOf(in subgrid).Extra
                     + WithGutter(
                         EdgeInsets.ResolveOrZero(style.Padding, marginBasis) + EdgeInsets.ResolveOrZero(style.Border, marginBasis),
                         in style
@@ -331,10 +336,12 @@ internal static partial class LayoutEngine
             int end = inline ? subgrid.ColumnEnd : subgrid.RowEnd;
             atStart = true;
             atEnd = true;
-            for (int k = 0; k < subgrid.HoistCount; k++)
+            int hoistStart = SideOf(in subgrid).HoistStart;
+            int hoistCount = SideOf(in subgrid).HoistCount;
+            for (int k = 0; k < hoistCount; k++)
             {
-                ref readonly GridItemState item = ref items[subgrid.HoistStart + k];
-                if ((item.SkipAxes & axis) != 0 && (item.SubgridAxes & axis) == 0)
+                ref readonly GridItemState item = ref items[hoistStart + k];
+                if ((SideOf(in item).SkipAxes & axis) != 0 && (SideOf(in item).SubgridAxes & axis) == 0)
                 {
                     continue;
                 }
@@ -349,12 +356,7 @@ internal static partial class LayoutEngine
         static GridItemState Edge(in GridItemState subgrid, byte axis, int start, int end, float before, float after)
         {
             GridItemState edge = subgrid;
-            edge.Phantom = true;
-            edge.Hoisted = false;
-            edge.SubgridAxes = 0;
-            edge.HoistCount = 0;
-            edge.ForeignAxes = 0;
-            edge.SkipAxes = (byte)((ColumnAxis | RowAxis) & ~axis);
+            var side = new SubgridItemState { Phantom = true, SkipAxes = (byte)((ColumnAxis | RowAxis) & ~axis) };
             edge.Bare = false;
             edge.HasGridAreaSize = false;
             edge.HasKnownDimensions = false;
@@ -364,14 +366,15 @@ internal static partial class LayoutEngine
             if (axis == ColumnAxis)
             {
                 (edge.ColumnStart, edge.ColumnEnd) = (start, end);
-                edge.Extra = new Edges(before, 0, after, 0);
+                side.Extra = new Edges(before, 0, after, 0);
             }
             else
             {
                 (edge.RowStart, edge.RowEnd) = (start, end);
-                edge.Extra = new Edges(0, before, 0, after);
+                side.Extra = new Edges(0, before, 0, after);
             }
 
+            edge.Side = _subgrids!.PushSide(in side);
             return edge;
         }
     }
@@ -444,20 +447,30 @@ internal static partial class LayoutEngine
         int hoisted = 0;
         for (int i = 0; i < direct; i++)
         {
-            if (items[i].SubgridAxes == 0)
+            if (SideOf(in items[i]).SubgridAxes == 0)
             {
                 continue;
             }
 
-            items[i].Frame = PushSubgridFrame(tree, subgrids, in items[i], SubgridMode.Export, in parent);
+            int frame = PushSubgridFrame(tree, subgrids, in items[i], SubgridMode.Export, in parent);
+            SideOf(in items[i]).Frame = frame;
             int mark = subgrids.ExportCount;
-            tree.MeasuresOf(items[i].Node).Clear();
-            LayoutChild(tree, items[i].Node, in exportInput, commit: false);
-            tree.MeasuresOf(items[i].Node).Clear();
-            items[i].HoistStart = mark;
-            items[i].HoistCount = subgrids.ExportCount - mark;
-            hoisted += items[i].HoistCount;
-            subgrids.Frames[items[i].Frame].Mode = SubgridMode.Layout;
+
+            // A subgrid gives the same items for the same frame and the same space: an export of this run of the outermost grid
+            // is given again (design §3.3, question 9).
+            if (!subgrids.ReplayExport(frame, innerNodeSize))
+            {
+                tree.MeasuresOf(items[i].Node).Clear();
+                LayoutChild(tree, items[i].Node, in exportInput, commit: false);
+                tree.MeasuresOf(items[i].Node).Clear();
+                subgrids.KeepExport(frame, innerNodeSize, mark);
+            }
+
+            ref SubgridItemState side = ref SideOf(in items[i]);
+            side.HoistStart = mark;
+            side.HoistCount = subgrids.ExportCount - mark;
+            hoisted += side.HoistCount;
+            subgrids.Frames[frame].Mode = SubgridMode.Layout;
         }
 
         if (hoisted > 0)
@@ -470,24 +483,26 @@ internal static partial class LayoutEngine
             int next = direct;
             for (int i = 0; i < direct; i++)
             {
-                if (items[i].SubgridAxes == 0)
+                if (SideOf(in items[i]).SubgridAxes == 0)
                 {
                     continue;
                 }
 
-                int start = items[i].HoistStart;
-                items[i].HoistStart = next;
-                for (int k = 0; k < items[i].HoistCount; k++)
+                int start = SideOf(in items[i]).HoistStart;
+                int count = SideOf(in items[i]).HoistCount;
+                SideOf(in items[i]).HoistStart = next;
+                for (int k = 0; k < count; k++)
                 {
-                    items[next++] = Hoist(subgrids.Exports[start + k], in items[i]);
+                    items[next++] = Hoist(subgrids, start + k, in items[i]);
                 }
             }
 
             for (int i = direct; i < items.Length; i++)
             {
-                if (items[i].SubgridAxes != 0)
+                if (SideOf(in items[i]).SubgridAxes != 0)
                 {
-                    items[i].Frame = PushSubgridFrame(tree, subgrids, in items[i], SubgridMode.Layout, in parent);
+                    int frame = PushSubgridFrame(tree, subgrids, in items[i], SubgridMode.Layout, in parent);
+                    SideOf(in items[i]).Frame = frame;
                 }
             }
         }
@@ -498,10 +513,12 @@ internal static partial class LayoutEngine
 
     // An item a subgrid gave, with its lines in this grid in the axes the subgrid shares; in the others it takes the subgrid's
     // area and does not size this grid's tracks.
-    private static GridItemState Hoist(in GridItemState entry, in GridItemState subgrid)
+    private static GridItemState Hoist(SubgridStack subgrids, int entry, in GridItemState subgrid)
     {
-        GridItemState item = entry;
-        byte shared = subgrid.SubgridAxes;
+        GridItemState item = subgrids.Exports[entry];
+        SubgridItemState side = subgrids.ExportSides[entry];
+        ref readonly SubgridItemState parent = ref SideOf(in subgrid);
+        byte shared = parent.SubgridAxes;
         if ((shared & ColumnAxis) != 0)
         {
             item.ColumnStart += subgrid.ColumnStart;
@@ -510,11 +527,11 @@ internal static partial class LayoutEngine
         else
         {
             (item.ColumnStart, item.ColumnEnd) = (subgrid.ColumnStart, subgrid.ColumnEnd);
-            item.SkipAxes |= ColumnAxis;
-            if ((item.ForeignAxes & ColumnAxis) == 0)
+            side.SkipAxes |= ColumnAxis;
+            if ((side.ForeignAxes & ColumnAxis) == 0)
             {
-                item.ForeignAxes |= ColumnAxis;
-                item.ForeignArea = item.ForeignArea with { Width = float.NaN };
+                side.ForeignAxes |= ColumnAxis;
+                side.ForeignArea = side.ForeignArea with { Width = float.NaN };
             }
         }
 
@@ -526,26 +543,26 @@ internal static partial class LayoutEngine
         else
         {
             (item.RowStart, item.RowEnd) = (subgrid.RowStart, subgrid.RowEnd);
-            item.SkipAxes |= RowAxis;
-            if ((item.ForeignAxes & RowAxis) == 0)
+            side.SkipAxes |= RowAxis;
+            if ((side.ForeignAxes & RowAxis) == 0)
             {
-                item.ForeignAxes |= RowAxis;
-                item.ForeignArea = item.ForeignArea with { Height = float.NaN };
+                side.ForeignAxes |= RowAxis;
+                side.ForeignArea = side.ForeignArea with { Height = float.NaN };
             }
         }
 
-        item.SubgridAxes &= shared;
-        item.Hoisted = true;
+        side.SubgridAxes &= shared;
+        side.Hoisted = true;
         item.Bare = false;
 
         // A subgrid among them gave its own items through this one, which follow in the grid's items (NumberHoistedInExport).
-        if (item.SubgridAxes != 0 && item.HoistCount > 0)
+        if (side.SubgridAxes != 0 && side.HoistCount > 0)
         {
-            item.HoistStart += subgrid.HoistStart;
+            side.HoistStart += parent.HoistStart;
         }
         else
         {
-            item.HoistCount = 0;
+            side.HoistCount = 0;
         }
 
         item.Baseline = float.NaN;
@@ -555,6 +572,7 @@ internal static partial class LayoutEngine
         item.MinContentCache = OptionalSize.None;
         item.MaxContentCache = OptionalSize.None;
         item.MinimumCache = OptionalSize.None;
+        item.Side = subgrids.PushSide(in side);
         return item;
     }
 
@@ -563,35 +581,36 @@ internal static partial class LayoutEngine
     private static int PushSubgridFrame(UiTree tree, SubgridStack subgrids, in GridItemState item, SubgridMode mode, scoped in SubgridParent parent)
     {
         Edges margin = EdgeInsets.ResolveOrZero(StyleOf(tree, in item).Margin, parent.MarginBasis);
+        SubgridItemState side = SideOf(in item);
         SubgridAxis columns = default;
         SubgridAxis rows = default;
-        if ((item.SubgridAxes & ColumnAxis) != 0)
+        if ((side.SubgridAxes & ColumnAxis) != 0)
         {
             columns = SharedAxisOf(
                 subgrids,
                 item.ColumnStart,
                 item.ColumnEnd,
                 parent.ColumnCounts,
-                item.Hoisted ? [] : parent.ColumnNames,
-                margin.Left + item.Extra.Left,
-                margin.Right + item.Extra.Right,
+                side.Hoisted ? [] : parent.ColumnNames,
+                margin.Left + side.Extra.Left,
+                margin.Right + side.Extra.Right,
                 parent.ColumnBaseGap,
-                item.Hoisted ? item.ParentGapColumns : parent.ColumnGap
+                side.Hoisted ? side.ParentGapColumns : parent.ColumnGap
             );
         }
 
-        if ((item.SubgridAxes & RowAxis) != 0)
+        if ((side.SubgridAxes & RowAxis) != 0)
         {
             rows = SharedAxisOf(
                 subgrids,
                 item.RowStart,
                 item.RowEnd,
                 parent.RowCounts,
-                item.Hoisted ? [] : parent.RowNames,
-                margin.Top + item.Extra.Top,
-                margin.Bottom + item.Extra.Bottom,
+                side.Hoisted ? [] : parent.RowNames,
+                margin.Top + side.Extra.Top,
+                margin.Bottom + side.Extra.Bottom,
                 parent.RowBaseGap,
-                item.Hoisted ? item.ParentGapRows : parent.RowGap
+                side.Hoisted ? side.ParentGapRows : parent.RowGap
             );
         }
 
@@ -705,7 +724,8 @@ internal static partial class LayoutEngine
         for (int i = 0; i < items.Length; i++)
         {
             ref GridItemState item = ref items[i];
-            if (item.SubgridAxes != RowAxis || item.HoistCount == 0)
+            SubgridItemState side = SideOf(in item);
+            if (side.SubgridAxes != RowAxis || side.HoistCount == 0)
             {
                 continue;
             }
@@ -725,23 +745,25 @@ internal static partial class LayoutEngine
                 SizingMode.InherentSize,
                 RequestedAxis.Horizontal
             );
-            subgrids.Frames[item.Frame].Mode = SubgridMode.ExportForeign;
+            subgrids.Frames[side.Frame].Mode = SubgridMode.ExportForeign;
             int mark = subgrids.ExportCount;
-            tree.MeasuresOf(item.Node).Clear();
-            LayoutChild(tree, item.Node, in input, commit: false);
-            tree.MeasuresOf(item.Node).Clear();
-            if (subgrids.ExportCount - mark == item.HoistCount)
+            NodeHandle node = item.Node;
+            tree.MeasuresOf(node).Clear();
+            LayoutChild(tree, node, in input, commit: false);
+            tree.MeasuresOf(node).Clear();
+            if (subgrids.ExportCount - mark == side.HoistCount)
             {
-                for (int k = 0; k < item.HoistCount; k++)
+                for (int k = 0; k < side.HoistCount; k++)
                 {
-                    ref GridItemState hoisted = ref items[item.HoistStart + k];
-                    hoisted.ForeignArea = hoisted.ForeignArea with { Width = subgrids.Exports[mark + k].ForeignArea.Width };
+                    ref GridItemState hoisted = ref items[side.HoistStart + k];
+                    ref OptionalSize foreign = ref SideOf(in hoisted).ForeignArea;
+                    foreign = foreign with { Width = subgrids.ExportSides[mark + k].ForeignArea.Width };
                     hoisted.HasGridAreaSize = false;
                 }
             }
 
             subgrids.ExportCount = mark;
-            subgrids.Frames[item.Frame].Mode = SubgridMode.Layout;
+            subgrids.Frames[side.Frame].Mode = SubgridMode.Layout;
         }
     }
 
@@ -765,15 +787,14 @@ internal static partial class LayoutEngine
                 continue;
             }
 
-            ref GridItemState entry = ref subgrids.PushExport();
-            entry = item;
-            if (!item.Hoisted)
+            SubgridItemState side = SideOf(in item);
+            if (!side.Hoisted)
             {
-                entry.ParentGapColumns = columnGap;
-                entry.ParentGapRows = rowGap;
+                side.ParentGapColumns = columnGap;
+                side.ParentGapRows = rowGap;
             }
 
-            if (foreign && (entry.ForeignAxes & ColumnAxis) == 0)
+            if (foreign && (side.ForeignAxes & ColumnAxis) == 0)
             {
                 float width = 0;
                 for (int i = item.ColumnIndexStart + 1; i < item.ColumnIndexEnd; i++)
@@ -781,12 +802,14 @@ internal static partial class LayoutEngine
                     width += columns[i].BaseSize;
                 }
 
-                entry.ForeignArea = entry.ForeignArea with { Width = width };
+                side.ForeignArea = side.ForeignArea with { Width = width };
             }
+
+            subgrids.PushExport(in item, in side);
         }
     }
 
-    private static bool IsExported(in GridItemState item, byte sharedAxes) => (~item.SkipAxes & sharedAxes) != 0;
+    private static bool IsExported(in GridItemState item, byte sharedAxes) => (~SideOf(in item).SkipAxes & sharedAxes) != 0;
 
     // Numbers the items each subgrid item hoisted here in the export's order, from the first entry: the parent finds them by
     // these numbers (Hoist). A hoisted subgrid item's items lie inside those of the item that hoisted it. The run ends after its
@@ -796,7 +819,7 @@ internal static partial class LayoutEngine
         bool any = false;
         foreach (ref GridItemState item in items)
         {
-            any |= item.SubgridAxes != 0 && item.HoistCount > 0;
+            any |= SideOf(in item).SubgridAxes != 0 && SideOf(in item).HoistCount > 0;
         }
 
         if (!any)
@@ -818,11 +841,12 @@ internal static partial class LayoutEngine
 
             foreach (ref GridItemState item in items)
             {
-                if (item.SubgridAxes != 0 && item.HoistCount > 0)
+                ref SubgridItemState side = ref SideOf(in item);
+                if (side.SubgridAxes != 0 && side.HoistCount > 0)
                 {
-                    int start = item.HoistStart;
-                    item.HoistStart = before[start];
-                    item.HoistCount = before[start + item.HoistCount] - before[start];
+                    int start = side.HoistStart;
+                    side.HoistStart = before[start];
+                    side.HoistCount = before[start + side.HoistCount] - before[start];
                 }
             }
         }
@@ -838,22 +862,22 @@ internal static partial class LayoutEngine
     {
         for (int i = 0; i < direct; i++)
         {
-            ref GridItemState item = ref items[i];
-            if ((item.SubgridAxes & RowAxis) == 0 || item.HoistCount == 0)
+            SubgridItemState side = SideOf(in items[i]);
+            if ((side.SubgridAxes & RowAxis) == 0 || side.HoistCount == 0)
             {
                 continue;
             }
 
-            ref SubgridAxis rows = ref subgrids.Frames[item.Frame].Rows;
-            if (rows.ShimCount != item.HoistCount)
+            ref SubgridAxis rows = ref subgrids.Frames[side.Frame].Rows;
+            if (rows.ShimCount != side.HoistCount)
             {
-                rows.Shims = subgrids.PushFloats(item.HoistCount);
-                rows.ShimCount = item.HoistCount;
+                rows.Shims = subgrids.PushFloats(side.HoistCount);
+                rows.ShimCount = side.HoistCount;
             }
 
-            for (int k = 0; k < item.HoistCount; k++)
+            for (int k = 0; k < side.HoistCount; k++)
             {
-                subgrids.Floats[rows.Shims + k] = items[item.HoistStart + k].BaselineShim;
+                subgrids.Floats[rows.Shims + k] = items[side.HoistStart + k].BaselineShim;
             }
         }
     }
@@ -870,7 +894,7 @@ internal static partial class LayoutEngine
         int count = 0;
         foreach (ref GridItemState item in items)
         {
-            count += (~item.SkipAxes & sharedAxes) == 0 ? 0 : 1;
+            count += (~SideOf(in item).SkipAxes & sharedAxes) == 0 ? 0 : 1;
         }
 
         if (count != rows.ShimCount)
@@ -881,7 +905,7 @@ internal static partial class LayoutEngine
         int k = 0;
         foreach (ref GridItemState item in items)
         {
-            if ((~item.SkipAxes & sharedAxes) == 0)
+            if ((~SideOf(in item).SkipAxes & sharedAxes) == 0)
             {
                 continue;
             }
@@ -892,6 +916,69 @@ internal static partial class LayoutEngine
                 item.BaselineShim = shim;
                 item.HasKnownDimensions = false;
             }
+        }
+    }
+
+    // The state of a grid item that a subgrid gives it or that is a subgrid (GridItemState.Side).
+    private struct SubgridItemState
+    {
+        // A subgrid item: the axes it shares with this grid (design §3.3, "P02f2 で入れる形"), its frame, and where its items
+        // are among the hoisted ones.
+        public byte SubgridAxes;
+        public int Frame;
+        public int HoistStart;
+        public int HoistCount;
+
+        // The axes whose tracks the item's contributions do not size: a subgrid's shared ones, which its items size, and a
+        // hoisted item's others.
+        public byte SkipAxes;
+
+        // An item a subgrid hoisted: the subgrid places it. In an axis the subgrid does not share, its area is ForeignArea, in
+        // the subgrid's own tracks (NaN when not known).
+        public bool Hoisted;
+        public byte ForeignAxes;
+
+        // A hypothetical item at an empty edge track of a subgrid (CSS Grid 2 §9): it only sizes the tracks of one shared axis.
+        public bool Phantom;
+        public OptionalSize ForeignArea;
+
+        // The extra margins a subgrid's edges and gaps give the item (CSS Grid 2 §9), added to its margins.
+        public Edges Extra;
+
+        // The effective gaps of the grid the item is a child of, for the frame of a hoisted subgrid.
+        public float ParentGapColumns;
+        public float ParentGapRows;
+    }
+
+    // The subgrid state of an item that has one (GridItemState.Side). The reference holds until the next push of a state.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static ref SubgridItemState SideOf(in GridItemState item) => ref _subgrids!.Sides[item.Side - 1];
+
+    // The axes whose tracks the item does not size (SubgridItemState.SkipAxes); 0 for an item with no subgrid state.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static byte SkipAxesOf(in GridItemState item) => item.Side == 0 ? (byte)0 : SideOf(in item).SkipAxes;
+
+    // The extra margins of the item (SubgridItemState.Extra); none for an item with no subgrid state.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Edges ExtraOf(in GridItemState item) => item.Side == 0 ? default : SideOf(in item).Extra;
+
+    // Whether the item is placed by this grid: not a hoisted or a hypothetical one.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static bool PlacedHere(in GridItemState item) => item.Side == 0 || !(SideOf(in item).Hoisted || SideOf(in item).Phantom);
+
+    // Gives each item a subgrid state, and a subgrid item the axes it shares: of a grid with a subgrid item, or of a subgrid.
+    private static void AttachSubgridStates(UiTree tree, Span<GridItemState> items, SubgridStack subgrids)
+    {
+        foreach (ref GridItemState item in items)
+        {
+            SubgridItemState side = default;
+            if (tree.Nodes.GetRef(item.Node).Layout.IsSubgrid && StyleOf(tree, in item).Algorithm is LayoutAlgorithm.Grid { Props: var props })
+            {
+                side.SubgridAxes = (byte)((props.SubgridColumns ? ColumnAxis : 0) | (props.SubgridRows ? RowAxis : 0));
+                side.SkipAxes = side.SubgridAxes;
+            }
+
+            item.Side = subgrids.PushSide(in side);
         }
     }
 
@@ -941,6 +1028,25 @@ internal static partial class LayoutEngine
         public readonly int Entries => (2 * Span) + 1;
     }
 
+    // A kept export (SubgridStack.ReplayExport): its key and its items in the kept arrays.
+    private struct ExportEntry
+    {
+        public NodeHandle Node;
+        public OptionalSize ParentSize;
+        public KeptAxis Columns;
+        public KeptAxis Rows;
+        public int Items;
+        public int ItemCount;
+    }
+
+    // One axis of a kept export's frame, with where its track sizes, shims, and names were copied.
+    private struct KeptAxis
+    {
+        public SubgridAxis Axis;
+        public int Floats;
+        public int Names;
+    }
+
     private struct SubgridFrame
     {
         public NodeHandle Node;
@@ -963,7 +1069,10 @@ internal static partial class LayoutEngine
         public long[] Names = new long[16];
         public int NameCount;
         public GridItemState[] Exports = new GridItemState[16];
+        public SubgridItemState[] ExportSides = new SubgridItemState[16];
         public int ExportCount;
+        public SubgridItemState[] Sides = new SubgridItemState[64];
+        public int SideCount;
 
         // The innermost frame of each node that has one, plus 1, by the node's index: a subgrid finds its frame without a search,
         // which would cost each of n sibling subgrids the frames of its siblings.
@@ -1032,14 +1141,169 @@ internal static partial class LayoutEngine
             return at;
         }
 
-        public ref GridItemState PushExport()
+        // The exports of the subgrids in one run of the outermost grid that has a subgrid item, by node (design §3.3, question
+        // 9): a subgrid's export is given again while its key holds, the frame it was given in (the spans, the room before and
+        // after, the gaps, the line names, the track sizes and places, the baseline shims) and the space its percentages resolve
+        // against. A key that differs replaces the node's entry. The run's subtree does not change while it runs.
+        private ExportEntry[] _exports = new ExportEntry[16];
+        private int _exportEntries;
+        private int[] _exportByNode = new int[64];
+        private long[] _keptNames = new long[64];
+        private int _keptNameCount;
+        private float[] _keptFloats = new float[64];
+        private int _keptFloatCount;
+        private GridItemState[] _keptItems = new GridItemState[16];
+        private SubgridItemState[] _keptSides = new SubgridItemState[16];
+        private int _keptItemCount;
+
+        // Empties the exports kept: the outermost grid's run starts.
+        public void BeginExports()
+        {
+            _exportEntries = 0;
+            _keptNameCount = 0;
+            _keptFloatCount = 0;
+            _keptItemCount = 0;
+        }
+
+        // Pushes the export kept for the frame's node, if its key holds; returns whether it did.
+        public bool ReplayExport(int frame, OptionalSize parentSize)
+        {
+            ref readonly SubgridFrame f = ref Frames[frame];
+            int node = f.Node.Index;
+            int e = node < _exportByNode.Length ? _exportByNode[node] - 1 : -1;
+            if (e < 0 || e >= _exportEntries)
+            {
+                return false;
+            }
+
+            ref readonly ExportEntry entry = ref _exports[e];
+            if (
+                entry.Node != f.Node
+                || !entry.ParentSize.Width.Equals(parentSize.Width)
+                || !entry.ParentSize.Height.Equals(parentSize.Height)
+                || !SameAxis(in entry.Columns, in f.Columns)
+                || !SameAxis(in entry.Rows, in f.Rows)
+            )
+            {
+                return false;
+            }
+
+            for (int k = 0; k < entry.ItemCount; k++)
+            {
+                PushExport(in _keptItems[entry.Items + k], in _keptSides[entry.Items + k]);
+            }
+
+            return true;
+        }
+
+        // Keeps the export the frame's node gave from mark on, as its node's entry.
+        public void KeepExport(int frame, OptionalSize parentSize, int mark)
+        {
+            if (_exportEntries == _exports.Length)
+            {
+                Array.Resize(ref _exports, _exportEntries * 2);
+            }
+
+            ref readonly SubgridFrame f = ref Frames[frame];
+            int count = ExportCount - mark;
+            if (_keptItemCount + count > _keptItems.Length)
+            {
+                int length = Math.Max(_keptItems.Length * 2, _keptItemCount + count);
+                Array.Resize(ref _keptItems, length);
+                Array.Resize(ref _keptSides, length);
+            }
+
+            Exports.AsSpan(mark, count).CopyTo(_keptItems.AsSpan(_keptItemCount));
+            ExportSides.AsSpan(mark, count).CopyTo(_keptSides.AsSpan(_keptItemCount));
+            _exports[_exportEntries] = new ExportEntry
+            {
+                Node = f.Node,
+                ParentSize = parentSize,
+                Columns = KeepAxis(in f.Columns),
+                Rows = KeepAxis(in f.Rows),
+                Items = _keptItemCount,
+                ItemCount = count,
+            };
+            _keptItemCount += count;
+            int node = f.Node.Index;
+            if (node >= _exportByNode.Length)
+            {
+                Array.Resize(ref _exportByNode, Math.Max(_exportByNode.Length * 2, node + 1));
+            }
+
+            _exportByNode[node] = ++_exportEntries;
+        }
+
+        private KeptAxis KeepAxis(in SubgridAxis axis)
+        {
+            int floats = axis.IsShared ? 2 * axis.Entries : 0;
+            if (_keptFloatCount + floats + axis.ShimCount > _keptFloats.Length)
+            {
+                Array.Resize(ref _keptFloats, Math.Max(_keptFloats.Length * 2, _keptFloatCount + floats + axis.ShimCount));
+            }
+
+            if (_keptNameCount + axis.NameCount > _keptNames.Length)
+            {
+                Array.Resize(ref _keptNames, Math.Max(_keptNames.Length * 2, _keptNameCount + axis.NameCount));
+            }
+
+            var kept = new KeptAxis { Axis = axis, Floats = _keptFloatCount, Names = _keptNameCount };
+            Floats.AsSpan(axis.Floats, floats).CopyTo(_keptFloats.AsSpan(_keptFloatCount));
+            _keptFloatCount += floats;
+            Floats.AsSpan(axis.Shims, axis.ShimCount).CopyTo(_keptFloats.AsSpan(_keptFloatCount));
+            _keptFloatCount += axis.ShimCount;
+            Names.AsSpan(axis.Names, axis.NameCount).CopyTo(_keptNames.AsSpan(_keptNameCount));
+            _keptNameCount += axis.NameCount;
+            return kept;
+        }
+
+        private bool SameAxis(in KeptAxis kept, in SubgridAxis axis)
+        {
+            ref readonly SubgridAxis k = ref kept.Axis;
+            if (
+                k.Span != axis.Span
+                || k.TrackIndex != axis.TrackIndex
+                || !k.LeadIn.Equals(axis.LeadIn)
+                || !k.LeadOut.Equals(axis.LeadOut)
+                || !k.BaseGap.Equals(axis.BaseGap)
+                || !k.ParentGap.Equals(axis.ParentGap)
+                || k.NameCount != axis.NameCount
+                || k.ShimCount != axis.ShimCount
+            )
+            {
+                return false;
+            }
+
+            int floats = axis.IsShared ? 2 * axis.Entries : 0;
+            return _keptFloats.AsSpan(kept.Floats, floats).SequenceEqual(Floats.AsSpan(axis.Floats, floats))
+                && _keptFloats.AsSpan(kept.Floats + floats, axis.ShimCount).SequenceEqual(Floats.AsSpan(axis.Shims, axis.ShimCount))
+                && _keptNames.AsSpan(kept.Names, axis.NameCount).SequenceEqual(Names.AsSpan(axis.Names, axis.NameCount));
+        }
+
+        // Pushes an export entry of an item and its state; returns its index.
+        public int PushExport(in GridItemState item, in SubgridItemState side)
         {
             if (ExportCount == Exports.Length)
             {
                 Array.Resize(ref Exports, ExportCount * 2);
+                Array.Resize(ref ExportSides, ExportCount * 2);
             }
 
-            return ref Exports[ExportCount++];
+            Exports[ExportCount] = item;
+            ExportSides[ExportCount] = side;
+            return ExportCount++;
+        }
+
+        // Pushes an item's subgrid state; returns its index plus 1 (GridItemState.Side).
+        public int PushSide(in SubgridItemState side)
+        {
+            if (SideCount == Sides.Length)
+            {
+                Array.Resize(ref Sides, SideCount * 2);
+            }
+
+            Sides[SideCount] = side;
+            return ++SideCount;
         }
     }
 }

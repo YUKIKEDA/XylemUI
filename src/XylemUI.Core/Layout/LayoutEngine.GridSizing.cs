@@ -260,7 +260,7 @@ internal static partial class LayoutEngine
         }
 
         static float MarginBoxBaseline(UiTree tree, in GridItemState item, float width) =>
-            Maybe.Or(item.Baseline, 0) + StyleOf(tree, in item).Margin.Top.ResolveOrZero(width) + item.Extra.Top;
+            Maybe.Or(item.Baseline, 0) + StyleOf(tree, in item).Margin.Top.ResolveOrZero(width) + ExtraOf(in item).Top;
     }
 
     // 11.5 Resolve the intrinsic track sizes (Taffy's resolve_intrinsic_track_sizes): the items in batches, first those that cross
@@ -338,7 +338,7 @@ internal static partial class LayoutEngine
         byte axis = AxisBit(inline);
         for (int i = 0; i < items.Length; i++)
         {
-            if (!items[i].CrossesFlexibleTrack(inline) && (items[i].SkipAxes & axis) == 0)
+            if (!items[i].CrossesFlexibleTrack(inline) && (SkipAxesOf(in items[i]) & axis) == 0)
             {
                 order[front++] = i;
                 maxSpan = Math.Max(maxSpan, items[i].Span(inline));
@@ -1333,9 +1333,9 @@ internal static partial class LayoutEngine
             otherSize += TrackSizeEstimate(in otherTracks[i], otherBasis, estimateFromMax) + otherTracks[i].ContentAlignmentAdjustment;
         }
 
-        if ((item.ForeignAxes & AxisBit(!inline)) != 0)
+        if (item.Side != 0 && (SideOf(in item).ForeignAxes & AxisBit(!inline)) != 0)
         {
-            otherSize = Get(item.ForeignArea, !inline);
+            otherSize = Get(SideOf(in item).ForeignArea, !inline);
         }
 
         return inline ? new OptionalSize(axisSize, otherSize) : new OptionalSize(otherSize, axisSize);
@@ -1345,22 +1345,25 @@ internal static partial class LayoutEngine
     // margins_axis_sums_with_baseline_shims): a horizontal percentage margin is 0, as the container's width may not be known.
     private static Size MarginSums(UiTree tree, in GridItemState item, float width)
     {
-        if (item.Phantom)
-        {
-            return new Size(item.Extra.Horizontal, item.Extra.Vertical);
-        }
-
         if (item.Bare)
         {
             return new Size(0, item.BaselineShim);
         }
 
-        // A subgrid's extra margins add to the item's own (CSS Grid 2 §9).
         EdgeInsets<LengthPercentageAuto> margin = StyleOf(tree, in item).Margin;
-        return new Size(
-            margin.Left.ResolveOrZero(0) + margin.Right.ResolveOrZero(0) + item.Extra.Left + item.Extra.Right,
-            margin.Top.ResolveOrZero(width) + item.BaselineShim + margin.Bottom.ResolveOrZero(width) + item.Extra.Top + item.Extra.Bottom
+        var sums = new Size(
+            margin.Left.ResolveOrZero(0) + margin.Right.ResolveOrZero(0),
+            margin.Top.ResolveOrZero(width) + item.BaselineShim + margin.Bottom.ResolveOrZero(width)
         );
+        if (item.Side == 0)
+        {
+            return sums;
+        }
+
+        // A subgrid's extra margins add to the item's own (CSS Grid 2 §9); a hypothetical item has those alone.
+        ref readonly SubgridItemState side = ref SideOf(in item);
+        Size extra = side.Extra.Sum();
+        return side.Phantom ? extra : new Size(sums.Width + extra.Width, sums.Height + extra.Height);
     }
 
     // The item's min-content contribution without its margins (Taffy's min_content_contribution): its known size in the axis, else
@@ -1435,7 +1438,7 @@ internal static partial class LayoutEngine
     // aspect ratio and clamped by its limits.
     private static OptionalSize KnownDimensions(UiTree tree, in GridItemState item, OptionalSize area)
     {
-        if (item.Phantom)
+        if (item.Side != 0 && SideOf(in item).Phantom)
         {
             return new OptionalSize(0, 0);
         }
@@ -1513,10 +1516,13 @@ internal static partial class LayoutEngine
 
         // A subgrid fills its area in an axis it shares, whatever its size, its limits, and its alignment (CSS Grid 2 §9).
         size = size.Clamp(min, max);
-        return new OptionalSize(
-            (item.SubgridAxes & ColumnAxis) != 0 ? stretch.Width : size.Width,
-            (item.SubgridAxes & RowAxis) != 0 ? stretch.Height : size.Height
-        );
+        if (item.Side == 0)
+        {
+            return size;
+        }
+
+        byte shared = SideOf(in item).SubgridAxes;
+        return new OptionalSize((shared & ColumnAxis) != 0 ? stretch.Width : size.Width, (shared & RowAxis) != 0 ? stretch.Height : size.Height);
     }
 
     // The width of an item that its alignment does not stretch, where its area's width is known: its fit-content width there,
@@ -1555,9 +1561,10 @@ internal static partial class LayoutEngine
         }
 
         Edges margin = EdgeInsets.ResolveOrZero(StyleOf(tree, in item).Margin, area.Width);
+        Edges extra = ExtraOf(in item);
         return new OptionalSize(
-            Maybe.Max(available.Width - margin.Horizontal - item.Extra.Horizontal, 0),
-            Maybe.Max(available.Height - margin.Vertical - item.Extra.Vertical - item.BaselineShim, 0)
+            Maybe.Max(available.Width - margin.Horizontal - extra.Horizontal, 0),
+            Maybe.Max(available.Height - margin.Vertical - extra.Vertical - item.BaselineShim, 0)
         );
     }
 
@@ -1602,7 +1609,7 @@ internal static partial class LayoutEngine
         OptionalSize innerNodeSize
     )
     {
-        if (item.Phantom)
+        if (item.Side != 0 && SideOf(in item).Phantom)
         {
             return 0;
         }

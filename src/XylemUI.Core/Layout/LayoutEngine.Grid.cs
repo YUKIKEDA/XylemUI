@@ -124,6 +124,7 @@ internal static partial class LayoutEngine
         int frameTop = -1;
         int floatTop = 0;
         int subgridNameTop = 0;
+        int sideTop = -1;
         try
         {
             // The named lines of the explicit grid, for the placements by name. A track list that gives no track is ignored with
@@ -147,6 +148,14 @@ internal static partial class LayoutEngine
                 anyOutOfFlow,
                 out bool anySubgrid
             );
+
+            // A grid with a subgrid item, or a subgrid, keeps its items' subgrid state aside; a plain grid has none.
+            if (anySubgrid || sharedColumns.IsShared || sharedRows.IsShared)
+            {
+                subgrids ??= _subgrids ??= new SubgridStack();
+                sideTop = subgrids.SideCount;
+                AttachSubgridStates(tree, items, subgrids);
+            }
 
             if (sharedColumns.IsShared)
             {
@@ -222,20 +231,25 @@ internal static partial class LayoutEngine
 
             // The items of the subgrid items, hoisted into this grid's for the axes they share (CSS Grid 2 §9).
             int direct = items.Length;
-            var parent = new SubgridParent(
-                columnCounts,
-                rowCounts,
-                columnNames,
-                rowNames,
-                columnGap,
-                rowGap,
-                sharedColumns.IsShared ? sharedColumns.BaseGap : columnGap,
-                sharedRows.IsShared ? sharedRows.BaseGap : rowGap,
-                Maybe.Or(c.InnerNodeSize.Width, 0)
-            );
             if (anySubgrid)
             {
+                var parent = new SubgridParent(
+                    columnCounts,
+                    rowCounts,
+                    columnNames,
+                    rowNames,
+                    columnGap,
+                    rowGap,
+                    sharedColumns.IsShared ? sharedColumns.BaseGap : columnGap,
+                    sharedRows.IsShared ? sharedRows.BaseGap : rowGap,
+                    Maybe.Or(c.InnerNodeSize.Width, 0)
+                );
                 subgrids ??= _subgrids ??= new SubgridStack();
+                if (subgrids.FrameCount == 0)
+                {
+                    subgrids.BeginExports();
+                }
+
                 frameTop = subgrids.FrameCount;
                 floatTop = subgrids.FloatCount;
                 subgridNameTop = subgrids.NameCount;
@@ -250,8 +264,9 @@ internal static partial class LayoutEngine
                 item.ColumnIndexEnd = columnCounts.LineToTrackListIndex(item.ColumnEnd);
                 item.RowIndexStart = rowCounts.LineToTrackListIndex(item.RowStart);
                 item.RowIndexEnd = rowCounts.LineToTrackListIndex(item.RowEnd);
-                bool sizesColumns = (item.SkipAxes & ColumnAxis) == 0;
-                bool sizesRows = (item.SkipAxes & RowAxis) == 0;
+                byte skip = SkipAxesOf(in item);
+                bool sizesColumns = (skip & ColumnAxis) == 0;
+                bool sizesRows = (skip & RowAxis) == 0;
                 item.CrossesFlexibleColumn = sizesColumns && AnySpanned(columns, item.ColumnIndexStart, item.ColumnIndexEnd, flexible: true);
                 item.CrossesIntrinsicColumn = sizesColumns && AnySpanned(columns, item.ColumnIndexStart, item.ColumnIndexEnd, flexible: false);
                 item.CrossesFlexibleRow = sizesRows && AnySpanned(rows, item.RowIndexStart, item.RowIndexEnd, flexible: true);
@@ -398,7 +413,7 @@ internal static partial class LayoutEngine
             // 9. The size, alignment, and place of each item in its grid area; a hoisted item's subgrid places it.
             foreach (ref GridItemState item in items)
             {
-                if (!item.Hoisted && !item.Phantom)
+                if (PlacedHere(in item))
                 {
                     PositionGridItem(tree, ref item, columns, rows, in c);
                 }
@@ -419,6 +434,11 @@ internal static partial class LayoutEngine
             itemScratch.PopTo(itemTop);
             trackScratch.PopTo(trackTop);
             nameScratch.PopTo(nameTop);
+            if (sideTop >= 0)
+            {
+                subgrids!.SideCount = sideTop;
+            }
+
             if (frameTop >= 0)
             {
                 subgrids!.PopFramesTo(frameTop);
@@ -682,15 +702,11 @@ internal static partial class LayoutEngine
                 item.Bare = false;
                 if (subgrid.SubgridColumns)
                 {
-                    item.SubgridAxes |= ColumnAxis;
-                    item.SkipAxes |= ColumnAxis;
                     item.JustifySelf = new ItemAlignment(AlignItemsKeyword.Stretch);
                 }
 
                 if (subgrid.SubgridRows)
                 {
-                    item.SubgridAxes |= RowAxis;
-                    item.SkipAxes |= RowAxis;
                     item.AlignSelf = new ItemAlignment(AlignItemsKeyword.Stretch);
                 }
             }
@@ -1556,32 +1572,9 @@ internal static partial class LayoutEngine
         public OptionalSize MaxContentCache;
         public OptionalSize MinimumCache;
 
-        // A subgrid item: the axes it shares with this grid (design §3.3, "P02f2 で入れる形"), its frame, and where its items
-        // are among the hoisted ones.
-        public byte SubgridAxes;
-        public int Frame;
-        public int HoistStart;
-        public int HoistCount;
-
-        // The axes whose tracks the item's contributions do not size: a subgrid's shared ones, which its items size, and a
-        // hoisted item's others.
-        public byte SkipAxes;
-
-        // An item a subgrid hoisted: the subgrid places it. In an axis the subgrid does not share, its area is ForeignArea, in
-        // the subgrid's own tracks (NaN when not known).
-        public bool Hoisted;
-        public byte ForeignAxes;
-
-        // A hypothetical item at an empty edge track of a subgrid (CSS Grid 2 §9): it only sizes the tracks of one shared axis.
-        public bool Phantom;
-        public OptionalSize ForeignArea;
-
-        // The extra margins a subgrid's edges and gaps give the item (CSS Grid 2 §9), added to its margins.
-        public Edges Extra;
-
-        // The effective gaps of the grid the item is a child of, for the frame of a hoisted subgrid.
-        public float ParentGapColumns;
-        public float ParentGapRows;
+        // The item's subgrid state (SubgridItemState) in SubgridStack.Sides, plus 1; 0 for none. Only a grid with a subgrid item, or
+        // a subgrid, gives its items one: the state is kept out of this struct, which every grid item copies (docs/benchmarks/p02f2.md).
+        public int Side;
 
         public readonly bool HasAutoBlockMargin => AutoBlockMargin;
 
@@ -1593,8 +1586,9 @@ internal static partial class LayoutEngine
             AlignSelf.Keyword == AlignItemsKeyword.Baseline
             && !HasAutoBlockMargin
             && !HasCyclicBlockSizeDependency
-            && (SkipAxes & RowAxis) == 0
-            && !Phantom;
+            && (Side == 0 || SizesRows(in SideOf(in this)));
+
+        private static bool SizesRows(in SubgridItemState side) => (side.SkipAxes & RowAxis) == 0 && !side.Phantom;
 
         public readonly int Span(bool inline) => inline ? ColumnEnd - ColumnStart : RowEnd - RowStart;
 
