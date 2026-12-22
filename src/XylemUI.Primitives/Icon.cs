@@ -185,7 +185,7 @@ public static partial class Primitive
             if (marks.Contains(child, out _))
             {
                 ref readonly LayoutStyle style = ref tree.Nodes.GetRef(node).Layout.Style;
-                if (style.Algorithm.WithGap(gap) is { } spaced)
+                if (style.Algorithm.WithGap(gap) is { } spaced && !ReferenceEquals(spaced, style.Algorithm))
                 {
                     tree.SetStyle(node, style with { Algorithm = spaced });
                 }

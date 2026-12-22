@@ -83,6 +83,9 @@ public static partial class Primitive
         private readonly bool _vertical;
         private readonly IReadOnlySignal<LocaleData> _locale = Localization.Data.Use();
 
+        // The number's text of each thumb, by SliderThumb, kept while its value and the locale's format are the same (Issue #1537).
+        private readonly KeptText[] _texts = new KeptText[3];
+
         // The drag: its thumb (none while two thumbs that meet wait for the first move), its pointer, where it holds the thumb from
         // the thumb's center along the axis, and the value when it started.
         private bool _dragging;
@@ -137,10 +140,18 @@ public static partial class Primitive
 
         // The value as assistive technology reads it: the app's text, else the number in the window's locale, so that a screen
         // reader speaks the number shown and not its share of the thumb's range (issue #1043, item 5).
+        // The app's text is asked for at each read, as it may read more than the value.
         public string ValueTextOf(SliderThumb thumb)
         {
             double value = ValueOf(thumb);
-            return _options.ValueText?.Invoke(value) ?? _locale.Get().DecimalFormat.Of(value).ToString();
+            if (_options.ValueText is { } text)
+            {
+                return text(value);
+            }
+
+            NumberFormatter format = _locale.Get().DecimalFormat;
+            ref KeptText kept = ref _texts[(int)thumb];
+            return kept.TryGet(format, 0, value, out string? same) ? same : kept.Keep(format, 0, value, format.Of(value).ToString());
         }
 
         public UiTree Tree => _tree;
