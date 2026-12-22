@@ -96,4 +96,73 @@ public sealed class SpeechLogTests
             Directory.Delete(folder, recursive: true);
         }
     }
+
+    /// <summary>
+    /// A character the review cursor spells is kept as the word NVDA's symbol table gave it, so a no-break space that the table did
+    /// not read as a space would differ from a space; the names of two texts that differ only in a space at their end would not
+    /// (the NVDA test of the date and time field, Issue #1538).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A log in NVDA's format of four steps: a spelled space ("space", as NVDA logs it after characterProcessing), a spelled
+    ///   no-break space left as the character (as NVDA would log it with no entry for it), and the names ", " and ",\xa0" of two
+    ///   text objects, each as Python writes the string.
+    ///
+    /// Steps:
+    /// - Read the log.
+    ///
+    /// Expected:
+    /// - Step 1 is "space" and step 2 nothing, so the two differ; steps 3 and 4 are both ",", since each string is trimmed.
+    /// </remarks>
+    [Fact]
+    public void Read_SpelledCharacters_KeepsTheWordsNotTheCharacters()
+    {
+        const string Spelled = """
+            IO - speech.speech.speak (10:00:01.100) - MainThread (1):
+            Speaking [CharacterModeCommand(True), 'space', EndUtteranceCommand()]
+            IO - speech.speech.speak (10:00:02.100) - MainThread (1):
+            Speaking [CharacterModeCommand(True), '\xa0', EndUtteranceCommand()]
+            IO - speech.speech.speak (10:00:03.100) - MainThread (1):
+            Speaking [', ']
+            IO - speech.speech.speak (10:00:04.100) - MainThread (1):
+            Speaking [',\xa0']
+            """;
+        string folder = Path.Combine(Path.GetTempPath(), "xylem-speechlog-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        try
+        {
+            string log = Path.Combine(folder, "nvda.log");
+            File.WriteAllText(log, Spelled.ReplaceLineEndings("\n") + "\n");
+            List<(DateTime Time, int Step)> marks =
+            [
+                (Day.AddHours(10), 0),
+                (Day.AddHours(10).AddSeconds(1), 1),
+                (Day.AddHours(10).AddSeconds(2), 2),
+                (Day.AddHours(10).AddSeconds(3), 3),
+                (Day.AddHours(10).AddSeconds(4), 4),
+                (Day.AddHours(10).AddSeconds(5), -1),
+            ];
+
+            SpeechLog speech = SpeechLog.Read(
+                "Sample",
+                "en",
+                ["nvda+period", "nvda+period", "nvda+shift+left", "nvda+shift+left"],
+                log,
+                Path.Combine(folder, "kept.log"),
+                marks,
+                Sample,
+                Reader
+            );
+
+            Assert.Equal(["space"], speech[1]);
+            Assert.Empty(speech[2]);
+            Assert.False(speech[2].SequenceEqual(speech[1]));
+            Assert.Equal([","], speech[3]);
+            Assert.Equal([","], speech[4]);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
 }

@@ -1033,8 +1033,8 @@ public sealed class SampleSpeechTests
 
     /// <summary>
     /// Row B12's segmented field of a date and a time is read segment by segment, and its pattern's text between the date and the
-    /// time, whose spaces are no-break spaces (U+00A0) so that they keep their width (Issue #1538), is read as the same text with
-    /// ordinary spaces (U+0020) is.
+    /// time, whose spaces are no-break spaces (U+00A0) so that they keep their width (Issue #1538), is spelled with the review
+    /// cursor as the same text with ordinary spaces (U+0020) is.
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -1044,35 +1044,33 @@ public sealed class SampleSpeechTests
     ///
     /// Steps:
     /// - Press Shift+Tab, which enters the field at its last segment, the minutes.
-    /// - In en: move the navigator three objects back (NVDA+Shift+Left), to the field's text between the date and the time, then to
-    ///   the field's group (NVDA+Shift+Up) and the object before it (NVDA+Shift+Left), the text with U+0020.
+    /// - Move the navigator three objects back (NVDA+Shift+Left), to the field's text between the date and the time, and read its
+    ///   characters with the review cursor: the one it is on (NVDA+Period), and in en the next (NVDA+Right).
+    /// - Move the navigator to the field's group (NVDA+Shift+Up) and the object before it (NVDA+Shift+Left), the text with U+0020, and
+    ///   read its characters the same way.
     /// - Press Left twice.
     ///
     /// Expected:
     /// - The minutes are a spin button at 05; Left reads the hour at 13, then the year at 2000 in en (M/d/y, HH:mm) and the day at
     ///   05 in ja (y/MM/dd H:mm).
-    /// - In en, the field's text and the text with U+0020 are read alike, as ",". NVDA's log keeps the U+00A0 that the speech
-    ///   reaches its symbol table with, and the table (locale/en/symbols.dic) speaks U+00A0 as it speaks U+0020: the speech after the
-    ///   two steps is compared with U+00A0 read as U+0020, which SpeechLog's trimming of each string also does at its ends.
+    /// - Each character of the field's text is spelled as the one of the text with U+0020 at the same place, and the space as
+    ///   "space" ("スペース" in ja). NVDA spells a character after its symbol table (characterProcessing), so the log holds the word
+    ///   it speaks, not the character: a U+00A0 the table did not read as a space would be logged as itself, which SpeechLog keeps
+    ///   as nothing (SpeechLogTests.Read_SpelledCharacters_KeepsTheWordsNotTheCharacters), and the comparison would fail.
     /// </remarks>
     [Theory]
     [InlineData("ja")]
     [InlineData("en")]
-    public void Calendar_DateTimeField_ReadsTheSegments_AndItsSpacesAsOrdinarySpaces(string locale)
+    public void Calendar_DateTimeField_ReadsTheSegments_AndSpellsItsSpacesAsOrdinarySpaces(string locale)
     {
         bool en = locale == "en";
         var keys = new KeySteps();
         int minute = keys.Add("shift+tab");
-        int between = 0;
-        int ordinary = 0;
-        if (en)
-        {
-            _ = keys.Add("nvda+shift+left", 2);
-            between = keys.Add("nvda+shift+left");
-            _ = keys.Add("nvda+shift+up");
-            ordinary = keys.Add("nvda+shift+left");
-        }
-
+        _ = keys.Add("nvda+shift+left", 3);
+        int[] field = en ? [keys.Add("nvda+period"), keys.Add("nvda+right")] : [keys.Add("nvda+period")];
+        _ = keys.Add("nvda+shift+up");
+        _ = keys.Add("nvda+shift+left");
+        int[] ordinary = en ? [keys.Add("nvda+period"), keys.Add("nvda+right")] : [keys.Add("nvda+period")];
         int hour = keys.Add("left");
         int date = keys.Add("left");
 
@@ -1081,13 +1079,13 @@ public sealed class SampleSpeechTests
         log.AssertSaid(minute, "分 スピンボタン 05", "Minute spin button 05");
         log.AssertSaid(hour, "時 スピンボタン 13", "Hour spin button 13");
         log.AssertSaid(date, "日 スピンボタン 05", "Year spin button 2000");
-        if (en)
+        log.AssertSaid(field[^1], "スペース", "space");
+        log.AssertSaid(ordinary[^1], "スペース", "space");
+        for (int i = 0; i < field.Length; i++)
         {
-            log.AssertSaid(between, ",");
-            string[] field = [.. log[between].Select(said => said.Replace('\u00A0', ' '))];
-            if (!field.SequenceEqual(log[ordinary]))
+            if (!log[field[i]].SequenceEqual(log[ordinary[i]]))
             {
-                log.Fail("The field's text between the date and the time was read otherwise than the same text with U+0020.");
+                log.Fail($"Character {i + 1} of the field's text between the date and the time was spelled otherwise than in the text with U+0020.");
             }
         }
     }
