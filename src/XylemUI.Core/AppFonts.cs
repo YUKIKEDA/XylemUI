@@ -56,7 +56,7 @@ public static class AppFonts
 
     /// <summary>
     /// Keeps a tree that measures text, so that <see cref="Add"/> measures its text again; a tree of another thread than the UI
-    /// thread is caught when its text is next measured (<see cref="TextLeaf.FontGeneration"/>).
+    /// thread is caught when its text is next measured (<see cref="ShapedTextCache.FontGeneration"/>).
     /// </summary>
     /// <param name="tree">The tree.</param>
     internal static void Track(UiTree tree)

@@ -26,6 +26,8 @@ public static partial class Primitive
 
         protected override ShowMotion? Motion => options.Motion;
 
+        protected override PickerLook? Look => options.Look;
+
         public Element Build()
         {
             if (options.Use24HourFormat is null && Localization.Use24HourFormat.TryUse(out IReadOnlySignal<bool>? use24))
@@ -45,6 +47,9 @@ public static partial class Primitive
                     Problem = options.Problem,
                     Segment = options.Segment,
                     Field = options.Field,
+                    SideDress = options.SideDress,
+                    SegmentDress = options.SegmentDress,
+                    Invalid = options.Invalid is { } invalid ? (invalid, Signal.Create(false)) : null,
                 }
             )
             {
@@ -95,30 +100,35 @@ public static partial class Primitive
                 columns[i] = kind switch
                 {
                     SegmentKind.Hour12 => new PickerColumn(
+                        PickerPart.Hour,
                         strings.TimePickerHourLabel,
                         Labels(segments, i, 12, static h => new TimeOnly(h + 1 == 12 ? 0 : h + 1, 0)),
                         loop: true,
                         (start.Hour + 11) % 12
                     ),
                     SegmentKind.Hour24 => new PickerColumn(
+                        PickerPart.Hour,
                         strings.TimePickerHourLabel,
                         Labels(segments, i, 24, static h => new TimeOnly(h, 0)),
                         loop: true,
                         start.Hour
                     ),
                     SegmentKind.Minute => new PickerColumn(
+                        PickerPart.Minute,
                         strings.TimePickerMinuteLabel,
                         Labels(segments, i, (59 / step) + 1, m => new TimeOnly(0, m * step)),
                         loop: true,
                         start.Minute / step
                     ),
                     SegmentKind.Second => new PickerColumn(
+                        PickerPart.Second,
                         strings.DateTimeSecondLabel,
                         Labels(segments, i, 60, static s => new TimeOnly(0, 0, s)),
                         loop: true,
                         start.Second
                     ),
                     _ => new PickerColumn(
+                        PickerPart.DayPeriod,
                         strings.DateTimeDayPeriodLabel,
                         Labels(segments, i, 2, static p => new TimeOnly(p * 12, 0)),
                         loop: false,

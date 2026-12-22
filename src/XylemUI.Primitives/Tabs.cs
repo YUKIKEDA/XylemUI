@@ -10,7 +10,7 @@ public static partial class Primitive
 {
     /// <summary>
     /// Makes a set of tabs (design §13.1, "The container group"): a <see cref="TabStrip{T, TKey}"/> and a
-    /// <see cref="Stack{T, TKey}"/> that share <paramref name="selected"/>, the strip before the content. Each content is made the
+    /// <see cref="Stack{T, TKey}(IReadOnlySignal{IReadOnlyList{T}}, Func{T, TKey}, IReadOnlySignal{TKey}, Func{IReadOnlySignal{T}, Element}, StackOptions?)"/> that share <paramref name="selected"/>, the strip before the content. Each content is made the
     /// first time its tab is selected, and kept, hidden and paused, while another tab is. Control+Tab and Control+Page Down select
     /// the next tab that can be chosen, and Control+Shift+Tab and Control+Page Up the one before, round the ends, from anywhere in
     /// the set; an inner set of tabs takes them first, and leaves them to the outer one when it has no other tab. When the focus was
@@ -83,7 +83,17 @@ public static partial class Primitive
             _strip.Closing = Closing;
             _tree = strip.Tree!;
             _links.Tree = _tree;
-            _stack = StackState<T, TKey>.Create(items, key, selected, content, stackOptions, _links.PanelMade, () => FocusSelected(_strip, _tree));
+            _stack = StackState<T, TKey>.Create(
+                items,
+                key,
+                selected,
+                content,
+                stackOptions,
+                _links.PanelMade,
+                () => FocusSelected(_strip, _tree),
+                select: selected.Set,
+                neighborOf: _strip.Neighbor
+            );
             Element root = stripOptions.Orientation == SemanticsOrientation.Horizontal ? Column(strip, _stack.Element) : Row(strip, _stack.Element);
             return root.PartKeyContext(PrimitiveKeyBindings.TabsContext).OnActionsOf<TabsAction>(Act);
         }

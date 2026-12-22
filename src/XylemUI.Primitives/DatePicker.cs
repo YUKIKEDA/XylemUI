@@ -62,6 +62,8 @@ public static partial class Primitive
 
         protected override ShowMotion? Motion => _options.Motion;
 
+        protected override PickerLook? Look => _options.Look;
+
         public Element Build()
         {
             Element row = Row();
@@ -72,6 +74,7 @@ public static partial class Primitive
             row = row.For(locale, static l => l, l => Texts(l.Get()));
             Element field = (_options.Field?.Invoke(row) ?? row).Focusable();
             _field = field.Node;
+            _options.Look?.FieldFocus?.Invoke(field);
             MakeBlock(_field);
             _ = Effect.Create(ShowValue);
             return field.PartKeyContext(PrimitiveKeyBindings.PickerFieldContext).OnClick(Toggle).OnActionsOf<SelectAction>(FieldAction);
@@ -113,9 +116,9 @@ public static partial class Primitive
             {
                 columns[i] = _parts[i] switch
                 {
-                    DatePart.Day => new PickerColumn(strings.DateTimeDayLabel, DayLabels(), loop: true, _opened.Day - 1),
-                    DatePart.Month => new PickerColumn(strings.DateTimeMonthLabel, MonthLabels(), loop: true, _opened.Month - 1),
-                    _ => new PickerColumn(strings.DateTimeYearLabel, YearLabels(), loop: false, _opened.Year - _min.Year),
+                    DatePart.Day => new PickerColumn(PickerPart.Day, strings.DateTimeDayLabel, DayLabels(), loop: true, _opened.Day - 1),
+                    DatePart.Month => new PickerColumn(PickerPart.Month, strings.DateTimeMonthLabel, MonthLabels(), loop: true, _opened.Month - 1),
+                    _ => new PickerColumn(PickerPart.Year, strings.DateTimeYearLabel, YearLabels(), loop: false, _opened.Year - _min.Year),
                 };
             }
 
@@ -173,11 +176,22 @@ public static partial class Primitive
             for (int i = 0; i < parts.Length; i++)
             {
                 IReadOnlySignal<string> text = TextOf(parts[i]);
-                texts[i] = Elements.Text(text.Get);
+                Element shown = Elements.Text(text.Get);
+                texts[i] = _options.Look?.FieldText is { } look ? look(PartOf(parts[i]), i, shown) : shown;
             }
 
-            return Row(texts);
+            // A theme that shares the field among the texts has the row fill the field.
+            Element row = Row(texts);
+            return _options.Look?.FieldText is null ? row : ThemeLayout.Grow(row);
         }
+
+        private static PickerPart PartOf(DatePart part) =>
+            part switch
+            {
+                DatePart.Day => PickerPart.Day,
+                DatePart.Month => PickerPart.Month,
+                _ => PickerPart.Year,
+            };
 
         private Signal<string> TextOf(DatePart part) =>
             part switch

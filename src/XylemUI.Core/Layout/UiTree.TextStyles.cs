@@ -29,7 +29,8 @@ internal sealed partial class UiTree
     /// <summary>
     /// Sets fields of a text style on a node (design §3.2, "The text style a container gives"): on a text leaf, as its own, which
     /// its ancestors do not change; on another node, as the values the text leaves below it take where neither they nor a nearer
-    /// container set the field. Only the leaves whose resolved style changes are marked (<see cref="ChangeKind.Font"/>); values
+    /// container set the field. Only the leaves whose resolved style changes are marked (<see cref="ChangeKind.Font"/>, or
+    /// <see cref="ChangeKind.Layout"/> when only the alignment of the lines does); values
     /// equal to those there change nothing and walk nothing. It allocates only when a container gets its first text style.
     /// </summary>
     /// <param name="node">The node.</param>
@@ -70,15 +71,18 @@ internal sealed partial class UiTree
             Stretch = font.Stretch,
             Size = current.Size,
             LineHeight = OwnLineHeightOf(node),
+            Alignment = leaf.Alignment,
         };
         ref UiNode owner = ref Nodes.GetRef(node);
-        if ((owner.TextOwnFields & fields) == fields && own.Covers(in value))
+        if ((OwnFieldsOf(in owner, leaf) & fields) == fields && own.Covers(in value))
         {
             return;
         }
 
         own.Override(in value);
-        owner.TextOwnFields |= fields;
+        owner.TextOwnFields |= fields & ~TextStyleFields.Alignment;
+        leaf.OwnAlignment |= (fields & TextStyleFields.Alignment) != 0;
+        TextStyleFields ownFields = OwnFieldsOf(in owner, leaf);
         if ((fields & TextStyleFields.LineHeight) != 0)
         {
             (_textStyles ??= new TextStyleTables()).OwnLineHeights[node] = value.LineHeight;
@@ -90,9 +94,24 @@ internal sealed partial class UiTree
             current.Language,
             current.LineHeight
         );
-        if (leaf.SetStyle(OuterTextStyleOf(node).Resolve(in written, owner.TextOwnFields, OwnLineHeightOf(node))))
+        InheritedTextStyle outer = OuterTextStyleOf(node);
+        bool shaped = leaf.SetStyle(outer.Resolve(in written, ownFields, OwnLineHeightOf(node)));
+        bool placed = leaf.SetPlacement(outer.ResolveAlignment(ownFields, own.Alignment), leaf.RightToLeft);
+        MarkResolved(node, shaped, placed);
+    }
+
+    // The fields a text leaf set itself: the node keeps those of the key in six bits (UiNode.TextOwnFields), and the leaf whether it
+    // set the alignment of its lines.
+    private static TextStyleFields OwnFieldsOf(in UiNode node, TextLeaf leaf) =>
+        leaf.OwnAlignment ? node.TextOwnFields | TextStyleFields.Alignment : node.TextOwnFields;
+
+    // Marks a text leaf whose style was resolved again: a new key of its style as a change of font, a new alignment alone as a
+    // change of where it places its lines (design §4.12, "When it changes"), which its caches serve.
+    private void MarkResolved(NodeHandle node, bool shaped, bool placed)
+    {
+        if (shaped || placed)
         {
-            Invalidation.Invalidate(this, node, ChangeKind.Font);
+            Invalidation.Invalidate(this, node, shaped ? ChangeKind.Font : ChangeKind.Layout);
         }
     }
 
@@ -246,10 +265,10 @@ internal sealed partial class UiTree
         if (n.Text is { } leaf)
         {
             _textStyles!.Resolved++;
-            if (leaf.SetStyle(here.Resolve(leaf.Style, n.TextOwnFields, OwnLineHeightOf(node))))
-            {
-                Invalidation.Invalidate(this, node, ChangeKind.Font);
-            }
+            TextStyleFields own = OwnFieldsOf(in n, leaf);
+            bool shaped = leaf.SetStyle(here.Resolve(leaf.Style, own, OwnLineHeightOf(node)));
+            bool placed = leaf.SetPlacement(here.ResolveAlignment(own, leaf.Alignment), leaf.RightToLeft);
+            MarkResolved(node, shaped, placed);
         }
 
         if (changed == TextStyleFields.None)

@@ -12,14 +12,19 @@ public static partial class Fluent
     private const float TeachingTipPadding = 16;
     private const float TeachingTipMinWidth = 320;
 
+    // The tail: the popover's arrow of its medium size, 8 from its base to its tip (arrowHeights.medium,
+    // usePopoverSurfaceStyles.styles.ts line 16; Fluent.PopoverArrow.cs).
+    private const float TailHeight = 8;
+
     /// <summary>
     /// Opens a teaching tip against the target drawn as Fluent v9's TeachingPopover (design §13.1, "Theme"):
     /// <see cref="Primitive.TeachingTip(Element, Signal{bool}, Func{Element}, TeachingTipOptions?)"/> with the content on the
     /// popover's surface (colorNeutralBackground1, colorNeutralForeground1, a border of 1 of colorTransparentStroke, shadow16, Body1
     /// text) with the corners borderRadiusXLarge, a padding of 16, and at least 320 wide, and the close button, a transparent button
-    /// with Dismiss20Regular, at the top of its end. It fades in and slides 10 toward its place over 400 ms as the flyout does, and
-    /// leaves at once. It has no tail yet: the tail waits for Core to tell a popup which side it was placed on (the owner's decision
-    /// of question 3, 2026-12-21).
+    /// with Dismiss20Regular, at the top of its end. Its tail, the popover's arrow 8 high, points from the side it was placed on at the
+    /// target's center (design §7.3, "The side it was placed on"), and the tip goes 8 further from the target for it; a placement
+    /// with no one side toward the target has no tail. It fades in and slides 10 toward its place over 400 ms as the flyout does,
+    /// and leaves at once.
     /// </summary>
     /// <param name="target">The node the teaching tip is placed against.</param>
     /// <param name="isOpen">Whether the teaching tip is open, written both ways.</param>
@@ -66,12 +71,18 @@ public static partial class Fluent
     }
 
     // The options with the theme's panel and, where the app gave none, the popover's motion for the place the teaching tip goes.
-    private static TeachingTipOptions Themed(IReadOnlySignal<FluentTheme> theme, TeachingTipOptions given, PopupPlacement placement) =>
-        given with
+    // The target's placement is moved 8 further from the target, for the tail, on the axis the tip is outside it (the one with no
+    // target keeps its own, as it has no tail).
+    private static TeachingTipOptions Themed(IReadOnlySignal<FluentTheme> theme, TeachingTipOptions given, PopupPlacement placement)
+    {
+        PopupPlacement tailed = WithArrow(placement, TailHeight);
+        return given with
         {
-            Motion = given.Motion ?? PopoverMotion(placement),
+            Placement = WithArrow(given.Placement, TailHeight),
+            Motion = given.Motion ?? PopoverMotion(tailed),
             Panel = parts => TeachingTipSurface(theme, parts),
         };
+    }
 
     // The content and the close button in a row on the popover's surface, with the teaching popover's corners, padding, and width.
     private static Element TeachingTipSurface(IReadOnlySignal<FluentTheme> theme, TeachingTipParts parts)
@@ -82,13 +93,16 @@ public static partial class Fluent
             : Elements.Row(content);
         _ = row.AlignItems(AlignItems.FlexStart).MinWidth(TeachingTipMinWidth - (2 * (TeachingTipPadding + PopoverBorder)));
         Element surface = Elements.Box(row).Padding(TeachingTipPadding).Border(PopoverBorder, default(Color));
-        Element wrap = Elements.Box(surface);
+        var tail = new PopoverArrow(PopupPlacedSide.Read(), TailHeight);
+        Element wrap = Elements.Column(surface, tail.Front);
         _ = Effect.Create(() =>
         {
             FluentTheme t = theme.Get();
             FluentColors c = t.Colors;
             FluentTextStyle body = t.Typography.Body1;
             float radius = t.Radii.BorderRadiusXLarge;
+
+            tail.Take(t, wrap);
             _ = wrap.CornerRadius(radius).Shadow(t.Shadows.Shadow16.Ambient);
             _ = surface
                 .Background(c.ColorNeutralBackground1)

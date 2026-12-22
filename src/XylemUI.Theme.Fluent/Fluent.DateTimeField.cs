@@ -91,8 +91,11 @@ public static partial class Fluent
 
         public DateTimeFieldOptions Options { get; }
 
+        // The mark of the first field, which a time picker's one field reads.
+        public Signal<bool> StartInvalid => _startInvalid;
+
         // A field's box: Fluent's outline Input around the row of its segments, the end's spacingHorizontalS after the start's.
-        private Element Box(int index, Element segments)
+        public Element Box(int index, Element segments)
         {
             Element frame = Elements.Row(segments);
             var dress = new InputDress(
@@ -118,7 +121,7 @@ public static partial class Fluent
         // A segment: the hint of an empty one in I's placeholder color (I lines 245 to 252), the text of the others in the field's;
         // the focus in the OS's colors of a selection, as a text field's selected text, with borderRadiusSmall. The colors are read
         // with the theme, which the OS's change of its appearance writes again.
-        private void Segment(Element segment, IReadOnlySignal<bool> empty)
+        public void Segment(Element segment, IReadOnlySignal<bool> empty)
         {
             _ = Effect.Create(() =>
             {
