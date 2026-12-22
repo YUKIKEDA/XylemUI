@@ -63,6 +63,9 @@ internal sealed class AccessibilityTree(UiTree tree)
     private readonly ScratchStack<NodeHandle> _children = new();
     private readonly HashSet<NodeHandle> _keep = [];
     private readonly StringBuilder _name = new();
+
+    // A name built with a range's prefix before it (Write): the prefix is appended first, so that the name is not moved in _name.
+    private readonly StringBuilder _prefixed = new();
     private readonly StringBuilder _description = new();
     private readonly List<AccessibilityNodeId> _ids = [];
 
@@ -1680,9 +1683,10 @@ internal sealed class AccessibilityTree(UiTree tree)
         AccessibilityInfo? info = app is null ? part : app.Over(part);
         AccessibilityRelations? relations = tree.AccessibilityRelationsOf(handle);
 
-        // A name built from text is in _name (built), and goes to the node's buffer; one given is a string (design §4.4.1, "The buffer
-        // of a name").
+        // A name built from text (built) is in text, _name or _prefixed, and goes to the node's buffer; one given is a string (design
+        // §4.4.1, "The buffer of a name").
         string? name = NameOf(handle, app, part, role, relations, out bool built);
+        StringBuilder text = _name;
         if (handle == tree.Root && !built)
         {
             name ??= tree.Title;
@@ -1699,13 +1703,9 @@ internal sealed class AccessibilityTree(UiTree tree)
 
             if (source.NamePrefix is { } prefix && (built || name is not null))
             {
-                if (!built)
-                {
-                    _ = _name.Clear().Append(name);
-                    (built, name) = (true, null);
-                }
-
-                _ = _name.Insert(0, ' ').Insert(0, prefix);
+                _ = _prefixed.Clear().Append(prefix).Append(' ');
+                _ = built ? _prefixed.Append(_name) : _prefixed.Append(name);
+                (built, name, text) = (true, null, _prefixed);
             }
             else if (source.NamePrefix is { } alone)
             {
@@ -1799,7 +1799,7 @@ internal sealed class AccessibilityTree(UiTree tree)
             accessKey = found == '\0' ? null : found;
         }
 
-        bool renamed = !joins && (built ? !node.HasNameOf(_name) : !node.HasNameOf(name));
+        bool renamed = !joins && (built ? !node.HasNameOf(text) : !node.HasNameOf(name));
         bool changed =
             node.Role != role
             || renamed
@@ -1823,7 +1823,7 @@ internal sealed class AccessibilityTree(UiTree tree)
         node.Role = role;
         if (renamed && built)
         {
-            node.SetName(_name);
+            node.SetName(text);
         }
         else if (renamed)
         {
@@ -2053,8 +2053,12 @@ internal sealed class AccessibilityTree(UiTree tree)
             }
         }
 
-        // A description is a string: the one part's node gives its name's string (made once until its name changes).
-        whole = parts != 1 ? null : wholeNode?.Name ?? whole;
+        // A description is a string: the one part's node gives its name when that is a string; a name in a node's buffer is not made a
+        // string here, which would take the buffer's place (Kept makes the description's own).
+        whole =
+            parts != 1 ? null
+            : wholeNode is not null ? wholeNode.NameString
+            : whole;
         return _description.Length == 0 ? null
             : whole is not null ? whole
             : Kept(_description, before);

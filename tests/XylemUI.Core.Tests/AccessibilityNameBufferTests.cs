@@ -248,8 +248,71 @@ public sealed class AccessibilityNameBufferTests(UiThreadFixture ui)
             Assert.Equal("Label", accessibility.Find(button.Node)!.Name);
         });
 
+    /// <summary>
+    /// A name from labels with a range's prefix before it, whose label's name changes, allocates nothing, the names well over 32
+    /// characters.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A slider labelled by a group whose app information is a signal of two infos with names of 42 and 52 characters made before,
+    ///   and given a range whose name prefix is "Minimum"; the tree made; warmed up with 20 of the steps.
+    ///
+    /// Steps:
+    /// - 1,000 iterations in the windows of <c>PerformanceAssert.DoesNotAllocate</c>: set the signal to the one info or the other in
+    ///   turn, and update the tree.
+    ///
+    /// Expected:
+    /// - No allocation; the slider's name is then "Minimum" and the shorter name.
+    /// </remarks>
+    [Fact]
+    public void ANameWithARangesPrefix_AllocatesNothing() =>
+        ui.Invoke(() =>
+        {
+            const string Short = "The lowest temperature the room is kept at";
+            const string Long = "The lowest temperature the heating keeps the room at";
+            var shortName = new AccessibilityInfo { Role = SemanticsRole.Group, Name = Short };
+            var longName = new AccessibilityInfo { Role = SemanticsRole.Group, Name = Long };
+            var info = Signal.Create(shortName);
+            Element slider = default;
+            using var scene = new Scene();
+            scene.Mount(() =>
+            {
+                Element label = Box().Width(20).Height(5).Accessible(info);
+                slider = Box().Width(20).Height(5).Accessible(new AccessibilityInfo { Role = SemanticsRole.Slider }).LabelledBy(label);
+                UiTree.Current!.SetAccessibilityRange(slider.Node, new Prefixed("Minimum"));
+                return Row(label, slider);
+            });
+            AccessibilityTree accessibility = scene.Start();
+            void Step(int i)
+            {
+                info.Set(i % 2 == 0 ? longName : shortName);
+                accessibility.Update();
+            }
+
+            for (int i = 0; i < 20; i++)
+            {
+                Step(i);
+            }
+
+            _ = PerformanceAssert.DoesNotAllocate(1_000, Step);
+
+            Assert.Equal("Minimum " + Short, accessibility.Find(slider.Node)!.Name);
+        });
+
     private static Element Named(string name) =>
         Box().Width(20).Height(5).Accessible(new AccessibilityInfo { Role = SemanticsRole.Group, Name = name });
+
+    // A range that gives only a prefix of the name.
+    private sealed class Prefixed(string prefix) : IAccessibilityRange
+    {
+        public SemanticsRange? Range => null;
+
+        public string? ValueText => null;
+
+        public string? Name => null;
+
+        public string? NamePrefix => prefix;
+    }
 
     private sealed class Recorder : IAccessibilityBridge
     {
