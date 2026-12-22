@@ -67,15 +67,7 @@ public sealed partial class ElementsTests
             Element row = default;
             Element grid = default;
             scene.Mount(() =>
-                Column(
-                        grid = Grid(
-                            [GridTrack.FromTrackSize(TrackSize.Px(10))],
-                            [],
-                            row = Row(box = Box().Width(5).Height(5))
-                        )
-                    )
-                    .Width(200)
-                    .Height(100)
+                Column(grid = Grid([GridTrack.FromTrackSize(Track.Px(10))], [], row = Row(box = Box().Width(5).Height(5)))).Width(200).Height(100)
             );
             node = name switch
             {
@@ -147,40 +139,35 @@ public sealed partial class ElementsTests
         });
 
     /// <summary>
-    /// <c>Absolute</c> on a pinned node is not the same value: it takes the pin away. <c>Pinned</c> on an absolute node pins it.
+    /// <c>Absolute</c> leaves a node's pin as it is, so on a pinned node with the same sides it writes nothing; <c>Pinned</c> on an
+    /// absolute node with the same sides is another value: it pins the node.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A scene of a column of 200 x 100 holding a box pinned at the left 3; laid out and drawn by the first frame.
+    /// - A scene of a column of 200 x 100 holding a box placed absolutely at the left 3; laid out and drawn by the first frame.
     ///
     /// Steps:
-    /// - Call <c>Absolute(left: 3)</c>; read the pin and the version; call <c>Pinned(left: 3)</c>; read them again.
+    /// - Call <c>Pinned(left: 3)</c>; read the pin and the style's version; call <c>Absolute(left: 3)</c>; read them again.
     ///
     /// Expected:
-    /// - The pin is false after Absolute, true after Pinned, and the version moves on each time.
+    /// - After Pinned the pin is true and the version one more; after Absolute the pin is still true and the version the same.
     /// </remarks>
     [Fact]
-    public void AbsoluteAndPinned_SameInset_SwitchThePin() =>
+    public void AbsoluteAndPinned_SameInset_PinOnlyByPinned() =>
         ui.Invoke(() =>
         {
             var scene = new Scene();
             Element box = default;
-            scene.Mount(() => Column(box = Box().Width(5).Height(5).Pinned(left: 3)).Width(200).Height(100));
+            scene.Mount(() => Column(box = Box().Width(5).Height(5).Absolute(left: 3)).Width(200).Height(100));
             scene.Scheduler.Run();
             ulong version = scene.Tree.Nodes.GetRef(box.Node).Versions.LayoutStyle;
 
-            _ = box.Absolute(left: 3);
-            (bool, ulong) absolute = (
-                scene.Tree.Nodes.GetRef(box.Node).Layout.Style.Pinned,
-                scene.Tree.Nodes.GetRef(box.Node).Versions.LayoutStyle
-            );
             _ = box.Pinned(left: 3);
-            (bool, ulong) pinned = (
-                scene.Tree.Nodes.GetRef(box.Node).Layout.Style.Pinned,
-                scene.Tree.Nodes.GetRef(box.Node).Versions.LayoutStyle
-            );
+            (bool, ulong) pinned = (scene.Tree.Nodes.GetRef(box.Node).Layout.Style.Pinned, scene.Tree.Nodes.GetRef(box.Node).Versions.LayoutStyle);
+            _ = box.Absolute(left: 3);
+            (bool, ulong) absolute = (scene.Tree.Nodes.GetRef(box.Node).Layout.Style.Pinned, scene.Tree.Nodes.GetRef(box.Node).Versions.LayoutStyle);
 
-            Assert.Equal(((false, version + 1), (true, version + 2)), (absolute, pinned));
+            Assert.Equal(((true, version + 1), (true, version + 1)), (pinned, absolute));
             scene.Dispose();
         });
 
@@ -208,8 +195,8 @@ public sealed partial class ElementsTests
             "GridColumn" => node.GridColumn(1),
             "GridRow" => node.GridRow(1),
             "AutoFlow" => node.AutoFlow(GridAutoFlow.Column),
-            "AutoColumns" => node.AutoColumns(TrackSize.Px(10), TrackSize.Px(20)),
-            "AutoRows" => node.AutoRows(TrackSize.Px(10), TrackSize.Px(20)),
+            "AutoColumns" => node.AutoColumns(Track.Px(10), Track.Px(20)),
+            "AutoRows" => node.AutoRows(Track.Px(10), Track.Px(20)),
             "Border" => node.Border(1, paint),
             "BorderWidths" => node.Border(new BorderWidths(0, 1, 1, 1), paint),
             "Overflow" => node.Overflow(XylemUI.Overflow.Hidden, XylemUI.Overflow.Scroll),

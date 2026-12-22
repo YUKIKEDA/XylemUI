@@ -10,7 +10,8 @@ namespace XylemUI.Theme.Fluent.Tests;
 public sealed class FluentThemeSwitchTests
 {
     /// <summary>
-    /// Gets the parts whose light and dark switch allocated and laid out again before Issue #1559.
+    /// Gets the 16 parts whose light and dark switch allocated and laid out again before Issue #1559, and an open teaching tip,
+    /// whose tail writes its layout values in the theme's effect (PR #1549).
     /// </summary>
     public static TheoryData<string> PartNames =>
         [
@@ -30,6 +31,7 @@ public sealed class FluentThemeSwitchTests
             "SettingsCard",
             "Divider",
             "Avatar",
+            "TeachingTip",
         ];
 
     /// <summary>
@@ -93,27 +95,31 @@ public sealed class FluentThemeSwitchTests
         return name switch
         {
             "Calendar" => Fluent.Calendar(Signal.Create<DateOnly?>(new DateOnly(2026, 12, 22))),
-            "Card" => Fluent.Card(Fluent.CardHeader(Text("Title"), Text("Description")), Fluent.CardFooter(Text("Footer"))),
+            "Card" => Fluent.Card(
+                Fluent.CardHeader(Elements.Text("Title"), Elements.Text("Description")),
+                Fluent.CardFooter(Elements.Text("Footer"))
+            ),
             "Keys" => Fluent.Keys(new Keystroke(Key.S, KeyModifiers.Control)),
             "Accordion" => Fluent.Accordion(
                 Signal.Create<IReadOnlyList<string>>(["A", "B"]),
                 s => s,
                 Signal.Create<string?>("A"),
-                s => Text(s),
-                _ => Text("Content")
+                s => Elements.Text(s),
+                _ => Elements.Text("Content")
             ),
             "AvatarGroup" => Fluent.AvatarGroup([ann, new AvatarOptions { Name = "Bo Kim" }, new AvatarOptions { Name = "Cy Ito" }]),
-            "GroupBox" => Fluent.GroupBox(Text("Header"), Text("Content")),
-            "Chip" => Fluent.Chip(Text("Chip")),
-            "Expander" => Fluent.Expander(Signal.Create(true), Text("Header"), () => Text("Content")),
-            "SettingsExpander" => Fluent.SettingsExpander(Signal.Create(true), Text("Header"), () => [Text("Item")]),
-            "Field" => Fluent.Field(Text("Label"), () => Fluent.TextField(Signal.Create("x"))),
-            "InfoLabel" => Fluent.InfoLabel(Text("Email"), () => Text("Info")),
+            "GroupBox" => Fluent.GroupBox(Elements.Text("Header"), Elements.Text("Content")),
+            "Chip" => Fluent.Chip(Elements.Text("Chip")),
+            "Expander" => Fluent.Expander(Signal.Create(true), Elements.Text("Header"), () => Elements.Text("Content")),
+            "SettingsExpander" => Fluent.SettingsExpander(Signal.Create(true), Elements.Text("Header"), () => [Elements.Text("Item")]),
+            "Field" => Fluent.Field(Elements.Text("Label"), () => Fluent.TextField(Signal.Create("x"))),
+            "InfoLabel" => Fluent.InfoLabel(Elements.Text("Email"), () => Elements.Text("Info")),
             "Persona" => Fluent.Persona(new PersonaOptions { Name = "Ann Lee" }),
             "EditableLabel" => Fluent.EditableLabel(Signal.Create("Draft")),
-            "SettingsCard" => Fluent.SettingsCard(Text("Header")),
+            "SettingsCard" => Fluent.SettingsCard(Elements.Text("Header")),
             "Divider" => Fluent.Divider(),
             "Avatar" => Fluent.Avatar(ann),
+            "TeachingTip" => Fluent.TeachingTip(Box().Width(40).Height(20), Signal.Create(true), static () => Elements.Text("Tip")),
             _ => throw new ArgumentOutOfRangeException(nameof(name), name, "Not a part of this test."),
         };
     }

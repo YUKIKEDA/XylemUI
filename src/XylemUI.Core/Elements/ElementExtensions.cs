@@ -295,7 +295,7 @@ public static partial class ElementExtensions
             InsetSide(bottom, nameof(bottom))
         );
         ref readonly LayoutStyle style = ref StyleOf(element, out UiTree tree);
-        return style.Position == Position.Absolute && !style.Pinned && style.Inset.Equals(inset)
+        return style.Position == Position.Absolute && style.Inset.Equals(inset)
             ? element
             : Write(element, tree, style with { Position = Position.Absolute, Inset = inset });
     }
