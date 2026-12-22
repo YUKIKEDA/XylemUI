@@ -112,13 +112,13 @@ pwsh -NoProfile -File benchmarks/XylemUI.E2E/scene-runs.ps1 -Exe <dir>/XylemUI.E
 
 ### 分けて解く道の費用（#1541）
 
-上の表の約 0.2 µs の内訳を、NativeAOT のプロファイルで調べました（Visual Studio の採取器と xperf、`own_hovered` の木だけを 200,000 フレーム描く手元だけの版）。内訳の表は #1541 のコメントにあります。
+上の表の約 0.2 µs の内訳を、NativeAOT のプロファイルで調べました（Visual Studio の採取器と xperf、`own_hovered` の木だけを 200,000 フレーム描く手元だけの版）。内訳の表は #1541 のコメントにあります。プロファイルを取ったのは、main の 1fff1a2f に、`group-draw` の場面へ 1 つの木だけを描く引数を足した手元だけの変更を載せたものです。この変更はコミットしていません。直した後のプロファイルは、下の「このブランチ」と同じ木で取りました。
 
 - **費用の大半は、スタックの枠を 0 で埋める分でした。** `DrawResolved` と `DrawInnerRing` は、状態ごとに `styles.Hovered is { } hovered` や `Ring(state, …, styles.Rare?.Checked, …)` を書き並べていました。これらは 1 つずつ `PaintStyle?`（104 バイト）のコピーを作り、どのコピーも枠の中に自分の場所を持ちます。`PaintStyle` は参照（`Paint` の `GradientBrush?`）を持つので、ランタイムはその場所を呼ぶたびに 0 にします。その状態にない見た目の分もです。`dumpbin /disasm` で読むと、0 で埋める量は `DrawResolved` が 3,888 バイト、`DrawInnerRing` が 2,160 バイトでした。2 つの関数の自分だけの分は、プロセスの標本の 41.6 % でした
 - **直し方:** 見た目は、状態を引数に取る `NoInlining` の `PseudoStyles.Of` と `GroupStyles.Of` で読みます。2 つの関数とも、状態の順の表（`LookOrder`）をたどる 1 つのループで重ねます。ループは、ノードと印の状態のビットが尽きたところで抜けます。重ねる順と結果は前と同じです。0 で埋める量は、`DrawResolved` が 816 バイト、`DrawInnerRing` が約 0.4 KB、`PseudoStyles.Of` が 816 バイトになりました
 - **効かなかった案:** `Ring` の引数を、状態のビットが立っているときだけ読むようにしました（`(state & one) != 0 ? style : null`）。これでは縮みませんでした。`null` の `PaintStyle?` も、枠の中に場所を持つからです
 
-main の 1fff1a2f と、このブランチを交互に 6 回ずつ測りました（A, B, B, A の順で 3 巡）。値は各回の p50 で、表には 6 回の範囲と中央値を書きます。
+main の 1fff1a2f と、このブランチを交互に 6 回ずつ測りました（A, B, B, A の順で 3 巡）。「このブランチ」は、1fff1a2f に cbf93f5d の変更を載せた、コミットする前の作業の木です。cbf93f5d との違いは `DrawResolved` のコメントの 1 文（測った数を書き足した）だけで、コードは同じです。どちらの側にも、上の手元だけの場面の引数が入っています。表の全体の測りは、その引数を渡していません。値は各回の p50 で、表には 6 回の範囲と中央値を書きます。
 
 | 木 | 深さ | main（6 回） | 中央値 | このブランチ（6 回） | 中央値 | 差 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -133,5 +133,5 @@ main の 1fff1a2f と、このブランチを交互に 6 回ずつ測りまし�
 
 - 見た目を持つ木は、どれも範囲が重なりません。`plain` の木は `DrawResolved` に入らないので、変わりません
 - `group` が最も縮みました（葉 1 つで約 0.12 µs）。この木の葉は印の状態を読むだけで、何も重ねません。ループは状態のビットが無いのですぐに抜け、前は払っていた 2 つの大きな枠の 0 埋めがなくなりました
-- **残りの費用:** このブランチの `own_hovered`（深さ 1）は、まだ `plain` より約 150 µs 長いです。プロファイルの包含の割合は、`DrawResolved` が 46.3 %（そのうち `Over` 8.1 %、`DrawBox` 5.2 %）、`DrawInnerRing` が 21.3 %、`PseudoStyles.Of` が 21.1 %（2 つの関数から呼ばれ、どちらにも含まれます）、当たりの領域を書く `WriteHitRegion` が 14.2 % です。当たりの領域は、Hovered の見た目を持つノードに仕様が求める仕事です。`PseudoStyles.Of` の 816 バイトは、`switch` の腕ごとのコピーの場所です。これを減らすには、`Pressed` と `Disabled` の持ち方（値と印）か、`RareStyles` と `FocusStyles` の分け方を変える必要があります
+- **残りの費用（Issue #1560）:** このブランチの `own_hovered`（深さ 1）は、まだ `plain` より約 150 µs 長いです。プロファイルの包含の割合は、`DrawResolved` が 46.3 %（そのうち `Over` 8.1 %、`DrawBox` 5.2 %）、`DrawInnerRing` が 21.3 %、`PseudoStyles.Of` が 21.1 %（2 つの関数から呼ばれ、どちらにも含まれます）、当たりの領域を書く `WriteHitRegion` が 14.2 % です。当たりの領域は、Hovered の見た目を持つノードに仕様が求める仕事です。`PseudoStyles.Of` の 816 バイトは、`switch` の腕ごとのコピーの場所です。これを減らすには、`Pressed` と `Disabled` の持ち方（値と印）か、`RareStyles` と `FocusStyles` の分け方を変える必要があります
 - この回は、ほかの作業の共有の実行（ビルドやテスト）が止んでから測りました（`.dev/gate-exclusive.sh`）
