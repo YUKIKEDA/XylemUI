@@ -195,6 +195,7 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         // that the device is not leaked and the window can get a swap chain again.
         try
         {
+            RendererCreationFaults.ThrowIfAsked(isWarp);
             if (window == HWND.NULL)
             {
                 _offscreen = CreateOffscreenTexture(device, width, height);
@@ -554,16 +555,23 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(width);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(height);
 
-        // A hardware device first; WARP when there is none (a VM, a remote session) or when asked.
-        bool isWarp = useWarp;
+        // A hardware device first; WARP when there is none (a VM, a remote session), when asked, or when the rest of the renderer
+        // (the swap chain, a shader, a state) cannot be made on the hardware's device (design §5.0.2, "作る時の WARP への切り替え").
+        // The constructor released what it made, the hardware's device and the window's swap chain included.
         if (!useWarp && TryCreateDevice(D3D_DRIVER_TYPE_HARDWARE, featureLevel10, out ID3D11Device* device, out ID3D11DeviceContext* context) >= 0)
         {
-            return new D3D11Renderer(device, context, isWarp: false, (HWND)window, width, height, composed);
+            try
+            {
+                return new D3D11Renderer(device, context, isWarp: false, (HWND)window, width, height, composed);
+            }
+            catch (Exception e) when (e is InvalidOperationException or GpuDeviceLostException)
+            {
+                // The renderer released what it made on the hardware's device; WARP is tried below.
+            }
         }
 
-        isWarp = true;
         HResults.ThrowIfFailed(TryCreateDevice(D3D_DRIVER_TYPE_WARP, featureLevel10, out device, out context), "D3D11CreateDevice (WARP)");
-        return new D3D11Renderer(device, context, isWarp, (HWND)window, width, height, composed);
+        return new D3D11Renderer(device, context, isWarp: true, (HWND)window, width, height, composed);
     }
 
     /// <summary>

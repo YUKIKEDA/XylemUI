@@ -413,6 +413,95 @@ public sealed unsafe class D3D11RendererTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// A renderer whose device was made on the hardware but whose other objects could not be is made again on WARP, and draws
+    /// (design §5.0.2, "作る時の WARP への切り替え").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A hidden window. The creation hook makes the next renderer on a hardware device fail after its device was made.
+    ///
+    /// Steps:
+    /// - Create a renderer without asking for WARP; draw one red rectangle; read a pixel inside and one outside.
+    ///
+    /// Expected:
+    /// - When the machine has a hardware device, the hook's failure was used. The renderer is WARP's, red inside and the clear
+    ///   color outside.
+    /// </remarks>
+    [Fact]
+    public void Create_WhenTheRendererFailsOnTheHardware_MakesItOnWarp()
+    {
+        ITestOutputHelper? output = TestContext.Current.TestOutputHelper;
+        ui.Invoke(() =>
+        {
+            using var window = new Win32Window("fallback", 200, 100);
+            (int width, int height) = window.ClientSize;
+            bool hasHardware = HasHardwareDevice();
+            RendererCreationFaults.Fail(hardware: 1, warp: 0);
+            try
+            {
+                using var renderer = D3D11Renderer.Create(window.Handle, width, height);
+                var list = new DisplayList();
+                list.FillRect(0, 0, 20, 20, Red);
+
+                renderer.Draw(list, Clear);
+
+                output?.WriteLine($"hardware={hasHardware}");
+                Assert.Equal(hasHardware ? 0 : 1, RendererCreationFaults.Remaining(isWarp: false));
+                Assert.True(renderer.IsWarp);
+                Assert.Equal(Red, renderer.ReadPixel(5, 5));
+                Assert.Equal(Clear, renderer.ReadPixel(30, 30));
+                renderer.Present();
+            }
+            finally
+            {
+                RendererCreationFaults.Fail(0, 0);
+            }
+        });
+    }
+
+    /// <summary>
+    /// A renderer that can be made neither on the hardware nor on WARP throws, and leaves nothing behind that keeps the window
+    /// from getting a swap chain later (design §5.0.2, "作る時の WARP への切り替え").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A hidden window. The creation hook makes the next renderer on each kind of device fail after its device was made.
+    ///
+    /// Steps:
+    /// - Create a renderer without asking for WARP; then create another and draw.
+    ///
+    /// Expected:
+    /// - The first throws <see cref="InvalidOperationException"/> with <c>E_FAIL</c>, and no failure is left asked for.
+    /// - The second is made and draws.
+    /// </remarks>
+    [Fact]
+    public void Create_WhenTheRendererFailsOnTheHardwareAndOnWarp_ThrowsAndLeavesTheWindowUsable() =>
+        ui.Invoke(() =>
+        {
+            using var window = new Win32Window("no fallback", 200, 100);
+            (int width, int height) = window.ClientSize;
+            RendererCreationFaults.Fail(hardware: 1, warp: 1);
+            try
+            {
+                InvalidOperationException failed = Assert.Throws<InvalidOperationException>(() => D3D11Renderer.Create(window.Handle, width, height));
+
+                Assert.Equal(E.E_FAIL, failed.HResult);
+                Assert.Equal(0, RendererCreationFaults.Remaining(isWarp: true));
+            }
+            finally
+            {
+                RendererCreationFaults.Fail(0, 0);
+            }
+
+            using var again = D3D11Renderer.Create(window.Handle, width, height);
+            var list = new DisplayList();
+            list.FillRect(0, 0, 10, 10, Red);
+            again.Draw(list, Clear);
+            Assert.Equal(Red, again.ReadPixel(5, 5));
+            again.Present();
+        });
+
+    /// <summary>
     /// More rectangles than the instance buffer first holds are drawn: the buffer grows.
     /// </summary>
     /// <remarks>
@@ -531,5 +620,31 @@ public sealed unsafe class D3D11RendererTests(UiThreadFixture ui)
         }
 
         renderer.Render(list, Clear);
+    }
+
+    // Whether the machine can make a hardware device: when it cannot, Create goes to WARP before the hook is asked.
+    private static bool HasHardwareDevice()
+    {
+        ID3D11Device* device;
+        if (
+            D3D11CreateDevice(
+                null,
+                D3D_DRIVER_TYPE.D3D_DRIVER_TYPE_HARDWARE,
+                HMODULE.NULL,
+                0,
+                null,
+                0,
+                TerraFX.Interop.DirectX.D3D11.D3D11_SDK_VERSION,
+                &device,
+                null,
+                null
+            ) < 0
+        )
+        {
+            return false;
+        }
+
+        _ = device->Release();
+        return true;
     }
 }
