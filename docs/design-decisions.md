@@ -3259,7 +3259,7 @@ Rejected:
   - `Left`・`Right` の値を出す（要る場面がまだ無い。問い 7）
   - `place-items` などの縦横をまとめる口（GPUI も持たない。問い 8）
   - `OverflowAlignment` に本当の `Unsafe` も足し、Taffy と同じく `Default`・`Unsafe`・`Safe` の 3 つにする（問い 9 と、名前を決め直した [PR #1565 のコメント 7949471435](https://github.com/YUKIKEDA/XylemUI/pull/1565#issuecomment-7949471435)。内部の欄を広げ、絶対配置の道に分岐を足すことになり、アプリには何も書かない時との違いが分かりにくい）
-  - 既定の値の名前を `Unsafe` のままにし、絶対配置の子の動きを文書で断る（名前を決め直した [PR #1565 のコメント 7949471435](https://github.com/YUKIKEDA/XylemUI/pull/1565#issuecomment-7949471435)。両側の inset を持つ絶対配置の子は含むブロックの中に寄るので、CSS の `unsafe` を知るアプリには名前と動きが違って見える）
+  - 既定の値の名前を `Unsafe` のままにし、絶対配置の子の動きを文書で断る（名前を決め直した [PR #1565 のコメント 7949471435](https://github.com/YUKIKEDA/XylemUI/pull/1565#issuecomment-7949471435)。絶対配置の子は、両側の inset を持つ軸で含むブロックの中に寄るので、CSS の `unsafe` を知るアプリには名前と動きが違って見える）
   - `Safe` を組み合わせられない値と一緒に受けて捨てる、またははみ出した時に始めに寄せる（書き間違いが黙って通る、または CSS にも Chrome にも無い動きになる。問い 10）
   - null と `Safe` の組を受けて `Safe` を無視する（2026-12-22 にオーナーが例外に決定、[PR #1565 のコメント 7949382265](https://github.com/YUKIKEDA/XylemUI/pull/1565#issuecomment-7949382265)。親に従う時の `Safe` に意味は無く、書き間違いが黙って通る）
 
