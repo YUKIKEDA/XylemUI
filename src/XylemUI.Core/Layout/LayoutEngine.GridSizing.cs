@@ -260,7 +260,7 @@ internal static partial class LayoutEngine
         }
 
         static float MarginBoxBaseline(UiTree tree, in GridItemState item, float width) =>
-            Maybe.Or(item.Baseline, 0) + StyleOf(tree, in item).Margin.Top.ResolveOrZero(width);
+            Maybe.Or(item.Baseline, 0) + StyleOf(tree, in item).Margin.Top.ResolveOrZero(width) + item.Extra.Top;
     }
 
     // 11.5 Resolve the intrinsic track sizes (Taffy's resolve_intrinsic_track_sizes): the items in batches, first those that cross

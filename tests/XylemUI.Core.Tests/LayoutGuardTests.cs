@@ -81,6 +81,35 @@ public sealed class LayoutGuardTests(UiThreadFixture ui)
         GridColumn = new GridPlacement(GridLine.At(1), GridLine.Span(2)),
     };
 
+    // The parent's names of the keys' lines, and a subgrid of both columns that names them again and places its first leaf by
+    // the parent's name.
+    private static readonly LayoutStyle GridOfNamedKeys = new()
+    {
+        Algorithm = new LayoutAlgorithm.Grid(
+            new GridProps { Columns = [Track.Line("key"), Track.Auto, Track.Line("value"), Track.Fr(1), Track.Line("end")] }
+        ),
+    };
+
+    private static readonly LayoutStyle SubgridOfNamedColumns = new()
+    {
+        Algorithm = new LayoutAlgorithm.Grid(new GridProps { Columns = [Track.Subgrid(Track.Line("k"), Track.Line("v"), Track.Line("e"))] }),
+        GridColumn = new GridPlacement(GridLine.At(1), GridLine.Span(2)),
+    };
+
+    private static readonly LayoutStyle ByParentName = new() { GridColumn = new GridPlacement(GridLine.Named("value"), GridLine.Auto) };
+
+    // A grid of an auto and a 1fr row filled by columns, whose columns are subgrids of both rows.
+    private static readonly LayoutStyle GridOfRows = new()
+    {
+        Algorithm = new LayoutAlgorithm.Grid(new GridProps { Rows = [Track.Auto, Track.Fr(1)], AutoFlow = GridAutoFlow.Column }),
+    };
+
+    private static readonly LayoutStyle SubgridOfRows = new()
+    {
+        Algorithm = new LayoutAlgorithm.Grid(new GridProps { Rows = [Track.Subgrid()], AutoFlow = GridAutoFlow.Column }),
+        GridRow = new GridPlacement(GridLine.At(1), GridLine.Span(2)),
+    };
+
     private static readonly MeasureFunc TenByTen = static (_, _) => MeasureResult.Of(10, 10);
 
     private static readonly IntrinsicWidthsFunc TenWide = static _ => new IntrinsicWidths(10, 10, DependsOnHeight: false);
@@ -162,7 +191,8 @@ public sealed class LayoutGuardTests(UiThreadFixture ui)
     /// <summary>
     /// In a tree of about 10,000 nodes, laying out again after one leaf changes allocates nothing in steady state, with CSS's
     /// defaults (stretch, the automatic minimum size), with percentages, with wrapping rows, with children out of the flow, and
-    /// with minimums and maximums that are sizing keywords, and in grids, one of them with named lines and one of subgrids.
+    /// with minimums and maximums that are sizing keywords, and in grids, one of them with named lines and four of subgrids (of
+    /// columns, of rows, with line names, and nested).
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -177,7 +207,10 @@ public sealed class LayoutGuardTests(UiThreadFixture ui)
     ///   placed from the second line named col across two of them, and every eleventh is absolutely positioned from the line
     ///   named first to the line named last (P02f's second implementation PR). With subgrid, the root is a grid of an auto and
     ///   a 1fr column and each row a subgrid of both columns (P02f2): the leaves are keys and values, and the changed leaf, a
-    ///   key, sets the auto column of every row. Warmed up with 20 changes.
+    ///   key, sets the auto column of every row. With subgrid-rows, the root is a grid of an auto and a 1fr row filled by
+    ///   columns, and each row node a subgrid of both rows filled by columns. With subgrid-named, the parent names its lines,
+    ///   each subgrid names them again, and its second leaf is placed by the parent's name. With subgrid-nested, each subgrid
+    ///   holds one more subgrid of both columns, which holds the leaves. Warmed up with 20 changes.
     ///
     /// Steps:
     /// - 1,100 times: set one leaf's width to 10 or 20 in turn, and run the pass. Measure the bytes allocated on this thread in
@@ -195,11 +228,22 @@ public sealed class LayoutGuardTests(UiThreadFixture ui)
     [InlineData("grid")]
     [InlineData("grid-named")]
     [InlineData("subgrid")]
+    [InlineData("subgrid-rows")]
+    [InlineData("subgrid-named")]
+    [InlineData("subgrid-nested")]
     public void SteadyState_RelayoutAfterOneChange_AllocatesNothing(string scene) =>
         ui.Invoke(() =>
         {
             var tree = new UiTree();
-            NodeHandle root = tree.CreateNode(scene == "subgrid" ? GridOfKeys : Column());
+            NodeHandle root = tree.CreateNode(
+                scene switch
+                {
+                    "subgrid" or "subgrid-nested" => GridOfKeys,
+                    "subgrid-rows" => GridOfRows,
+                    "subgrid-named" => GridOfNamedKeys,
+                    _ => Column(),
+                }
+            );
             NodeHandle target = default;
             for (int r = 0; r < 100; r++)
             {
@@ -208,10 +252,17 @@ public sealed class LayoutGuardTests(UiThreadFixture ui)
                     "wrap" => Wrapping,
                     "grid" => GridOfFour,
                     "grid-named" => GridOfNames,
-                    "subgrid" => SubgridOfColumns,
+                    "subgrid" or "subgrid-nested" => SubgridOfColumns,
+                    "subgrid-rows" => SubgridOfRows,
+                    "subgrid-named" => SubgridOfNamedColumns,
                     _ => Row(),
                 };
                 NodeHandle row = Box(tree, root, rowStyle);
+                if (scene == "subgrid-nested")
+                {
+                    row = Box(tree, row, SubgridOfColumns);
+                }
+
                 for (int c = 0; c < 100; c++)
                 {
                     LayoutStyle style = scene switch
@@ -225,6 +276,7 @@ public sealed class LayoutGuardTests(UiThreadFixture ui)
                         "grid" when c % 7 == 0 && !(r == 50 && c == 50) => SpanTwo,
                         "grid-named" when c % 7 == 0 && !(r == 50 && c == 50) => ByName,
                         "grid-named" when c % 11 == 0 && !(r == 50 && c == 50) => AbsoluteByName,
+                        "subgrid-named" when c == 1 => ByParentName,
                         _ => new LayoutStyle(),
                     };
                     NodeHandle leaf = scene == "positioned" && c % 10 == 5 ? tree.CreateNode(style) : tree.CreateNode(style, TenByTen, TenWide);

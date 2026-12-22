@@ -240,6 +240,116 @@ internal static partial class LayoutEngine
         }
     }
 
+    // A subgrid's hypothetical items (CSS Grid 2 §9): at an edge of a shared axis whose track holds none of its items, each item
+    // in the occupied track nearest that edge is copied, its span extended to the edge and its margin there grown by the
+    // subgrid's room at the edge (LeadIn or LeadOut, and the padding, border, and gutter). The copies size only that axis's
+    // tracks; they are not placed. Returns the items with the copies after them.
+    private static Span<GridItemState> AddEdgeItems(
+        ScratchStack<GridItemState> itemScratch,
+        int itemTop,
+        Span<GridItemState> items,
+        bool inline,
+        scoped in SubgridAxis shared,
+        float insetStart,
+        float insetEnd
+    )
+    {
+        byte axis = AxisBit(inline);
+        float before = shared.LeadIn + insetStart;
+        float after = shared.LeadOut + insetEnd;
+        int first = int.MaxValue;
+        int last = int.MinValue;
+        foreach (ref GridItemState item in items)
+        {
+            if (SizesAxis(in item, axis))
+            {
+                first = Math.Min(first, inline ? item.ColumnStart : item.RowStart);
+                last = Math.Max(last, inline ? item.ColumnEnd : item.RowEnd);
+            }
+        }
+
+        bool atStart = first != int.MaxValue && first > 0 && before > 0;
+        bool atEnd = last != int.MinValue && last < shared.Span && after > 0;
+        if (!atStart && !atEnd)
+        {
+            return items;
+        }
+
+        int count = 0;
+        foreach (ref GridItemState item in items)
+        {
+            count += atStart && Starts(in item, first) ? 1 : 0;
+            count += atEnd && Ends(in item, last) ? 1 : 0;
+        }
+
+        // The items move into one span with room for the copies, as HoistSubgridItems does.
+        int length = items.Length;
+        Span<GridItemState> own = items;
+        itemScratch.PopTo(itemTop);
+        items = itemScratch.Push(length + count);
+        own.CopyTo(items);
+        int next = length;
+        byte others = (byte)((ColumnAxis | RowAxis) & ~axis);
+        for (int i = 0; i < length; i++)
+        {
+            if (atStart && Starts(in items[i], first))
+            {
+                ref GridItemState copy = ref items[next++];
+                copy = Phantom(in items[i], others);
+                if (inline)
+                {
+                    copy.ColumnStart = 0;
+                    copy.Extra = copy.Extra with { Left = copy.Extra.Left + before };
+                }
+                else
+                {
+                    copy.RowStart = 0;
+                    copy.Extra = copy.Extra with { Top = copy.Extra.Top + before };
+                }
+            }
+
+            if (atEnd && Ends(in items[i], last))
+            {
+                ref GridItemState copy = ref items[next++];
+                copy = Phantom(in items[i], others);
+                if (inline)
+                {
+                    copy.ColumnEnd = shared.Span;
+                    copy.Extra = copy.Extra with { Right = copy.Extra.Right + after };
+                }
+                else
+                {
+                    copy.RowEnd = shared.Span;
+                    copy.Extra = copy.Extra with { Bottom = copy.Extra.Bottom + after };
+                }
+            }
+        }
+
+        return items;
+
+        bool Starts(in GridItemState item, int line) => SizesAxis(in item, axis) && (inline ? item.ColumnStart : item.RowStart) == line;
+
+        bool Ends(in GridItemState item, int line) => SizesAxis(in item, axis) && (inline ? item.ColumnEnd : item.RowEnd) == line;
+
+        static bool SizesAxis(in GridItemState item, byte axis) => (item.SkipAxes & axis) == 0;
+
+        static GridItemState Phantom(in GridItemState item, byte others)
+        {
+            GridItemState copy = item;
+            copy.Phantom = true;
+            copy.SkipAxes |= others;
+            copy.SubgridAxes = 0;
+            copy.HoistCount = 0;
+            copy.Bare = false;
+            copy.HasGridAreaSize = false;
+            copy.HasKnownDimensions = false;
+            copy.MinContentCache = OptionalSize.None;
+            copy.MaxContentCache = OptionalSize.None;
+            copy.MinimumCache = OptionalSize.None;
+            return copy;
+        }
+    }
+
     // What a grid knows of itself that its subgrids' frames take.
     private readonly ref struct SubgridParent
     {
@@ -401,7 +511,17 @@ internal static partial class LayoutEngine
         item.SubgridAxes &= shared;
         item.Hoisted = true;
         item.Bare = false;
-        item.HoistCount = 0;
+
+        // A subgrid among them gave its own items through this one, which follow in the grid's items (NumberHoistedInExport).
+        if (item.SubgridAxes != 0 && item.HoistCount > 0)
+        {
+            item.HoistStart += subgrid.HoistStart;
+        }
+        else
+        {
+            item.HoistCount = 0;
+        }
+
         item.Baseline = float.NaN;
         item.BaselineShim = 0;
         item.HasGridAreaSize = false;
@@ -417,7 +537,6 @@ internal static partial class LayoutEngine
     private static int PushSubgridFrame(UiTree tree, SubgridStack subgrids, in GridItemState item, SubgridMode mode, scoped in SubgridParent parent)
     {
         Edges margin = EdgeInsets.ResolveOrZero(StyleOf(tree, in item).Margin, parent.MarginBasis);
-        int index = subgrids.PushFrame();
         SubgridAxis columns = default;
         SubgridAxis rows = default;
         if ((item.SubgridAxes & ColumnAxis) != 0)
@@ -450,14 +569,15 @@ internal static partial class LayoutEngine
             );
         }
 
-        subgrids.Frames[index] = new SubgridFrame
-        {
-            Node = item.Node,
-            Mode = mode,
-            Columns = columns,
-            Rows = rows,
-        };
-        return index;
+        return subgrids.PushFrame(
+            new SubgridFrame
+            {
+                Node = item.Node,
+                Mode = mode,
+                Columns = columns,
+                Rows = rows,
+            }
+        );
     }
 
     private static SubgridAxis SharedAxisOf(
@@ -545,18 +665,18 @@ internal static partial class LayoutEngine
     }
 
     // The widths of the items a subgrid that shares its rows and not its columns gave: the areas of its own columns, which the
-    // rows' sizing measures them in (CSS Grid 2 §12.1). The subgrid sizes its columns in the width its area gives it.
+    // rows' sizing measures them in (CSS Grid 2 §12.1). The subgrid sizes its columns in the width its area gives it. A hoisted
+    // subgrid counts too: a subgrid of rows in a subgrid of both axes gives its items through that one.
     private static void ResolveForeignColumnAreas(
         UiTree tree,
         Span<GridItemState> items,
-        int direct,
         SubgridStack subgrids,
         Span<GridTrackState> columns,
         Span<GridTrackState> rows,
         OptionalSize innerNodeSize
     )
     {
-        for (int i = 0; i < direct; i++)
+        for (int i = 0; i < items.Length; i++)
         {
             ref GridItemState item = ref items[i];
             if (item.SubgridAxes != RowAxis || item.HoistCount == 0)
@@ -611,9 +731,10 @@ internal static partial class LayoutEngine
         bool foreign
     )
     {
+        NumberHoistedInExport(items, sharedAxes);
         foreach (ref GridItemState item in items)
         {
-            if ((~item.SkipAxes & sharedAxes) == 0)
+            if (!IsExported(in item, sharedAxes))
             {
                 continue;
             }
@@ -635,6 +756,115 @@ internal static partial class LayoutEngine
                 }
 
                 entry.ForeignArea = entry.ForeignArea with { Width = width };
+            }
+        }
+    }
+
+    private static bool IsExported(in GridItemState item, byte sharedAxes) => (~item.SkipAxes & sharedAxes) != 0;
+
+    // Numbers the items each subgrid item hoisted here in the export's order, from the first entry: the parent finds them by
+    // these numbers (Hoist). A hoisted subgrid item's items lie inside those of the item that hoisted it. The run ends after its
+    // export, so nothing else reads the numbers.
+    private static void NumberHoistedInExport(Span<GridItemState> items, byte sharedAxes)
+    {
+        bool any = false;
+        foreach (ref GridItemState item in items)
+        {
+            any |= item.SubgridAxes != 0 && item.HoistCount > 0;
+        }
+
+        if (!any)
+        {
+            return;
+        }
+
+        // before[p]: how many of the items before p are exported.
+        ScratchStack<int> scratch = _gridOrderScratch ??= new ScratchStack<int>();
+        int top = scratch.Top;
+        try
+        {
+            Span<int> before = scratch.Push(items.Length + 1);
+            before[0] = 0;
+            for (int p = 0; p < items.Length; p++)
+            {
+                before[p + 1] = before[p] + (IsExported(in items[p], sharedAxes) ? 1 : 0);
+            }
+
+            foreach (ref GridItemState item in items)
+            {
+                if (item.SubgridAxes != 0 && item.HoistCount > 0)
+                {
+                    int start = item.HoistStart;
+                    item.HoistStart = before[start];
+                    item.HoistCount = before[start + item.HoistCount] - before[start];
+                }
+            }
+        }
+        finally
+        {
+            scratch.PopTo(top);
+        }
+    }
+
+    // The baseline shims this grid found for the items of its subgrids that share its rows, into their frames: the items align
+    // by baseline with this grid's items in a shared row (CSS Grid 2 §9).
+    private static void CopySubgridShims(Span<GridItemState> items, int direct, SubgridStack subgrids)
+    {
+        for (int i = 0; i < direct; i++)
+        {
+            ref GridItemState item = ref items[i];
+            if ((item.SubgridAxes & RowAxis) == 0 || item.HoistCount == 0)
+            {
+                continue;
+            }
+
+            ref SubgridAxis rows = ref subgrids.Frames[item.Frame].Rows;
+            if (rows.ShimCount != item.HoistCount)
+            {
+                rows.Shims = subgrids.PushFloats(item.HoistCount);
+                rows.ShimCount = item.HoistCount;
+            }
+
+            for (int k = 0; k < item.HoistCount; k++)
+            {
+                subgrids.Floats[rows.Shims + k] = items[item.HoistStart + k].BaselineShim;
+            }
+        }
+    }
+
+    // A subgrid that shares its rows takes the baseline shims its parent found for its items, in the order it gave them
+    // (ExportSubgridItems), or none when it gave none.
+    private static void ApplyParentShims(Span<GridItemState> items, byte sharedAxes, in SubgridAxis rows, SubgridStack subgrids)
+    {
+        if (rows.ShimCount == 0)
+        {
+            return;
+        }
+
+        int count = 0;
+        foreach (ref GridItemState item in items)
+        {
+            count += (~item.SkipAxes & sharedAxes) == 0 ? 0 : 1;
+        }
+
+        if (count != rows.ShimCount)
+        {
+            return;
+        }
+
+        int k = 0;
+        foreach (ref GridItemState item in items)
+        {
+            if ((~item.SkipAxes & sharedAxes) == 0)
+            {
+                continue;
+            }
+
+            float shim = subgrids.Floats[rows.Shims + k++];
+            if (shim != item.BaselineShim)
+            {
+                item.BaselineShim = shim;
+                item.HasKnownDimensions = false;
             }
         }
     }
@@ -674,6 +904,11 @@ internal static partial class LayoutEngine
         // The parent's effective gap, which `normal` takes.
         public float ParentGap;
 
+        // In shared rows: the baseline shims the parent gave the subgrid's items, in the order they were given, in
+        // SubgridStack.Floats; ShimCount 0 when it gave none.
+        public int Shims;
+        public int ShimCount;
+
         public readonly bool IsShared => Span > 0;
 
         // The number of entries of the shared track list: the tracks and the lines.
@@ -686,6 +921,9 @@ internal static partial class LayoutEngine
         public SubgridMode Mode;
         public SubgridAxis Columns;
         public SubgridAxis Rows;
+
+        // The node's innermost frame before this one, plus 1 (0 for none): it is again the innermost when this one is popped.
+        public int Previous;
     }
 
     // The frames of the subgrids being laid out on this thread and the items they give, last in, first out. Its arrays grow and
@@ -701,28 +939,46 @@ internal static partial class LayoutEngine
         public GridItemState[] Exports = new GridItemState[16];
         public int ExportCount;
 
+        // The innermost frame of each node that has one, plus 1, by the node's index: a subgrid finds its frame without a search,
+        // which would cost each of n sibling subgrids the frames of its siblings.
+        private int[] _innermost = new int[64];
+
         // The innermost frame of a subgrid, or -1.
         public int Find(NodeHandle node)
         {
-            for (int i = FrameCount - 1; i >= 0; i--)
-            {
-                if (Frames[i].Node == node)
-                {
-                    return i;
-                }
-            }
-
-            return -1;
+            int i = node.Index < _innermost.Length ? _innermost[node.Index] - 1 : -1;
+            return i >= 0 && i < FrameCount && Frames[i].Node == node ? i : -1;
         }
 
-        public int PushFrame()
+        // Pushes a frame, which becomes its node's innermost.
+        public int PushFrame(in SubgridFrame frame)
         {
             if (FrameCount == Frames.Length)
             {
                 Array.Resize(ref Frames, FrameCount * 2);
             }
 
+            int node = frame.Node.Index;
+            if (node >= _innermost.Length)
+            {
+                Array.Resize(ref _innermost, Math.Max(_innermost.Length * 2, node + 1));
+            }
+
+            Frames[FrameCount] = frame;
+            Frames[FrameCount].Previous = _innermost[node];
+            _innermost[node] = FrameCount + 1;
             return FrameCount++;
+        }
+
+        // Pops the frames from the given count up: each node's innermost frame is again the one before.
+        public void PopFramesTo(int count)
+        {
+            for (int i = FrameCount - 1; i >= count; i--)
+            {
+                _innermost[Frames[i].Node.Index] = Frames[i].Previous;
+            }
+
+            FrameCount = count;
         }
 
         public int PushFloats(int count)

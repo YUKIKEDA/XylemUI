@@ -242,6 +242,17 @@ internal static partial class LayoutEngine
                 items = HoistSubgridItems(tree, itemScratch, itemTop, items, subgrids, in parent, c.InnerNodeSize);
             }
 
+            // A subgrid's edges whose tracks hold none of its items still size them by its margin, padding, and border.
+            if (sharedColumns.IsShared)
+            {
+                items = AddEdgeItems(itemScratch, itemTop, items, inline: true, in sharedColumns, c.ContentInset.Left, c.ContentInset.Right);
+            }
+
+            if (sharedRows.IsShared)
+            {
+                items = AddEdgeItems(itemScratch, itemTop, items, inline: false, in sharedRows, c.ContentInset.Top, c.ContentInset.Bottom);
+            }
+
             // 6. The sizes of the tracks, the columns first.
             foreach (ref GridItemState item in items)
             {
@@ -270,12 +281,22 @@ internal static partial class LayoutEngine
                 return default;
             }
 
+            // A subgrid that shares its rows gave its parent every item in them, and the parent aligns them by baseline with its
+            // own (CSS Grid 2 §9): the subgrid takes the parent's shims and finds none itself.
             bool anyBaseline = false;
-            foreach (ref GridItemState item in items)
+            if (sharedRows.IsShared)
             {
-                anyBaseline |= item.ParticipatesInBaselineAlignment;
+                ApplyParentShims(items, sharedAxes, in sharedRows, subgrids!);
+            }
+            else
+            {
+                foreach (ref GridItemState item in items)
+                {
+                    anyBaseline |= item.ParticipatesInBaselineAlignment;
+                }
             }
 
+            bool passShims = anyBaseline || sharedRows.ShimCount > 0;
             OptionalSize innerNodeSize = c.InnerNodeSize;
             TrackSizing(tree, inline: true, in c, innerNodeSize, columns, rows, items, estimateFromMax: true, anyBaseline);
             float initialColumnSum = SumBaseSizes(columns);
@@ -283,7 +304,11 @@ internal static partial class LayoutEngine
             if (anySubgrid)
             {
                 RefreshSubgridFrames(tree, subgrids!, frameTop, frameEnd, columns, rows);
-                ResolveForeignColumnAreas(tree, items, direct, subgrids!, columns, rows, innerNodeSize);
+                ResolveForeignColumnAreas(tree, items, subgrids!, columns, rows, innerNodeSize);
+                if (passShims)
+                {
+                    CopySubgridShims(items, direct, subgrids!);
+                }
             }
 
             if (mode == SubgridMode.ExportForeign)
@@ -374,12 +399,16 @@ internal static partial class LayoutEngine
             if (anySubgrid)
             {
                 RefreshSubgridFrames(tree, subgrids!, frameTop, frameEnd, columns, rows);
+                if (passShims)
+                {
+                    CopySubgridShims(items, direct, subgrids!);
+                }
             }
 
             // 9. The size, alignment, and place of each item in its grid area; a hoisted item's subgrid places it.
             foreach (ref GridItemState item in items)
             {
-                if (!item.Hoisted)
+                if (!item.Hoisted && !item.Phantom)
                 {
                     PositionGridItem(tree, ref item, columns, rows, in c);
                 }
@@ -402,7 +431,7 @@ internal static partial class LayoutEngine
             nameScratch.PopTo(nameTop);
             if (frameTop >= 0)
             {
-                subgrids!.FrameCount = frameTop;
+                subgrids!.PopFramesTo(frameTop);
                 subgrids.FloatCount = floatTop;
                 subgrids.NameCount = subgridNameTop;
             }
@@ -1552,6 +1581,9 @@ internal static partial class LayoutEngine
         // the subgrid's own tracks (NaN when not known).
         public bool Hoisted;
         public byte ForeignAxes;
+
+        // A hypothetical item at an empty edge track of a subgrid (CSS Grid 2 §9): it only sizes the tracks of one shared axis.
+        public bool Phantom;
         public OptionalSize ForeignArea;
 
         // The extra margins a subgrid's edges and gaps give the item (CSS Grid 2 §9), added to its margins.
@@ -1568,7 +1600,7 @@ internal static partial class LayoutEngine
         public readonly bool HasCyclicBlockSizeDependency => PercentHeight && (CrossesIntrinsicRow || CrossesFlexibleRow);
 
         public readonly bool ParticipatesInBaselineAlignment =>
-            AlignSelf.Keyword == AlignItemsKeyword.Baseline && !HasAutoBlockMargin && !HasCyclicBlockSizeDependency && (SkipAxes & RowAxis) == 0;
+            AlignSelf.Keyword == AlignItemsKeyword.Baseline && !HasAutoBlockMargin && !HasCyclicBlockSizeDependency && (SkipAxes & RowAxis) == 0 && !Phantom;
 
         public readonly int Span(bool inline) => inline ? ColumnEnd - ColumnStart : RowEnd - RowStart;
 

@@ -56,8 +56,9 @@ internal struct LayoutState
 
     /// <summary>
     /// The node is a grid with an axis that uses its parent grid's tracks (<see cref="LayoutStyle.IsSubgrid"/>, P02f2), kept when
-    /// the style is set. Its results depend on the parent's tracks, not on its input alone: it keeps no measurement or layout
-    /// entry, and it is never a layout boundary (design §3.3, "The shape of P02f2").
+    /// the style is set. Its results depend on the parent's tracks, not on its input alone: it keeps no layout entry, its
+    /// measurements live only while the shared tracks keep their sizes in one run of the parent, and it is never a layout
+    /// boundary (design §3.3, "The shape of P02f2").
     /// </summary>
     public bool IsSubgrid;
 
