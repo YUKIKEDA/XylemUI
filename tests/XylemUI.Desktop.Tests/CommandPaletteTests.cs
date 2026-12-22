@@ -666,7 +666,7 @@ public sealed class CommandPaletteTests
         public void Clear()
         {
             Press(Key.A, KeyModifiers.Control);
-            Press(Key.Backspace);
+            Press(Key.Back);
         }
 
         public Element Field() => Assert.Single(App.FindByRole(SemanticsRole.ComboBox));
