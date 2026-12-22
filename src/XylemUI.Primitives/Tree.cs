@@ -215,7 +215,7 @@ public static partial class Primitive
                 {
                     IsEnabled = options.IsEnabled,
                     TextOf = textOf,
-                    OnInvoke = options.OnInvoke,
+                    OnInvoke = options.OnInvoke ?? (options.InvokeToggles ? static _ => { } : null),
                     RubberBand = false,
                     ScrollBars = options.ScrollBars,
                 }
@@ -1132,6 +1132,20 @@ public static partial class Primitive
 
             ToggleCheck(k);
             return true;
+        }
+
+        // A tree select's tree that chooses many toggles a node's check where another tree invokes it: at Enter and at a click on the
+        // row (design §13.1, "ツリーから選ぶ Select").
+        protected override void Invoke(TKey k)
+        {
+            if (_options.InvokeToggles)
+            {
+                ToggleCheck(k);
+            }
+            else
+            {
+                base.Invoke(k);
+            }
         }
 
         // A double click on a node opens or closes it when nothing invokes it (the answer to question 38).

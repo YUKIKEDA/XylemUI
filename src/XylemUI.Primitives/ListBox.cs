@@ -1164,7 +1164,8 @@ public static partial class Primitive
             }
         }
 
-        private void Invoke(TKey k) => _settings.OnInvoke?.Invoke(k);
+        // Invokes an item; a tree select's tree that chooses many toggles its check instead (TreeState).
+        protected virtual void Invoke(TKey k) => _settings.OnInvoke?.Invoke(k);
 
         // The second press of a double click on a row: it invokes the row; a tree opens or closes a node when nothing invokes it. In a
         // list of None the first click invoked already.

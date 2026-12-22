@@ -74,4 +74,10 @@ public sealed record TreeOptions<T, TKey>
     /// <see cref="Primitive.ScrollBars"/>; a theme passes its own, such as Fluent's.
     /// </summary>
     public ScrollBarOptions? ScrollBars { get; init; }
+
+    /// <summary>
+    /// Gets a value indicating whether what invokes a node, Enter and a click on its row, toggles its check instead, as a tree select
+    /// that chooses many does (design §13.1, "ツリーから選ぶ Select"); it needs <see cref="Checked"/>.
+    /// </summary>
+    internal bool InvokeToggles { get; init; }
 }
