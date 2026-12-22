@@ -107,6 +107,91 @@ public sealed class AccessibilityRelationMapTests(UiThreadFixture ui)
             Assert.Same(accessibility.Find(b.Node), accessibility.Find(x.Node)!.Parent);
         });
 
+    /// <summary>
+    /// A node that relations name, forgotten when it is removed, gives its list of holders back, and the next node named takes it again.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A group whose active descendant is a signal of the first of its two rows; the tree made.
+    ///
+    /// Steps:
+    /// - Read the lists given back; forget the first row as a target, as its removal does, and read them again; set the signal to
+    ///   the second row, update the tree, and read them again.
+    ///
+    /// Expected:
+    /// - One list more after the first row is forgotten, and as many as before once the second row is named; the tree keeps the
+    ///   holders of one node then.
+    /// </remarks>
+    [Fact]
+    public void ATargetForgotten_GivesItsListBack() =>
+        ui.Invoke(() =>
+        {
+            Element first = default;
+            Element second = default;
+            using var scene = new Scene();
+            Signal<Element> active = null!;
+            scene.Mount(() =>
+            {
+                first = Named("first", SemanticsRole.ListBoxItem);
+                second = Named("second", SemanticsRole.ListBoxItem);
+                active = Signal.Create(first);
+                return Column(first, second).Accessible(new AccessibilityInfo { Role = SemanticsRole.ListBox }).ActiveDescendant(active);
+            });
+            AccessibilityTree accessibility = scene.Start();
+            int before = accessibility.PooledListCount;
+
+            accessibility.ForgetTarget(first.Node);
+            int forgotten = accessibility.PooledListCount;
+            active.Set(second);
+            accessibility.Update();
+
+            Assert.Equal((before + 1, before, 1), (forgotten, accessibility.PooledListCount, accessibility.RelationTargetCount));
+        });
+
+    /// <summary>
+    /// An owner forgotten when it is removed gives its list of the nodes it owns back, and the next owner takes it again.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Two groups and a button beside them whose owner is a signal of the first group; the tree made.
+    ///
+    /// Steps:
+    /// - Read the lists given back; forget the first group's ownership, as its removal does, and read them again; set the signal to
+    ///   the second group, update the tree, and read them again.
+    ///
+    /// Expected:
+    /// - One list more after the first group is forgotten, and as many as before once the second group owns the button, whose node
+    ///   is then under the second group's node.
+    /// </remarks>
+    [Fact]
+    public void AnOwnerForgotten_GivesItsListBack() =>
+        ui.Invoke(() =>
+        {
+            Element a = default;
+            Element b = default;
+            Element x = default;
+            using var scene = new Scene();
+            Signal<Element> owner = null!;
+            scene.Mount(() =>
+            {
+                a = Named("a", SemanticsRole.Group);
+                b = Named("b", SemanticsRole.Group);
+                owner = Signal.Create(a);
+                x = Named("x", SemanticsRole.Button).AccessibleOwner(owner);
+                return Row(a, b, x);
+            });
+            AccessibilityTree accessibility = scene.Start();
+            int before = accessibility.PooledListCount;
+
+            accessibility.ForgetOwnership(a.Node);
+            int forgotten = accessibility.PooledListCount;
+            owner.Set(b);
+            accessibility.Update();
+
+            Assert.Equal((before + 1, before), (forgotten, accessibility.PooledListCount));
+            Assert.Same(accessibility.Find(b.Node), accessibility.Find(x.Node)!.Parent);
+        });
+
     private static Element Named(string name, SemanticsRole role) =>
         Box().Width(20).Height(5).Accessible(new AccessibilityInfo { Role = role, Name = name });
 

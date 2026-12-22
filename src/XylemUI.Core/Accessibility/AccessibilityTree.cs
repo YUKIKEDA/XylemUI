@@ -356,6 +356,12 @@ internal sealed class AccessibilityTree(UiTree tree)
     internal int RelationTargetCount => _holders.Count;
 
     /// <summary>
+    /// Gets the number of empty lists the maps of holders, of targets below, and of the nodes each owner names gave back and have not
+    /// taken again, for the tests.
+    /// </summary>
+    internal int PooledListCount => _listPool.Count;
+
+    /// <summary>
     /// Gets the number of watches of active descendants and of draw functions the tree keeps, for the tests.
     /// </summary>
     internal int WatchCount => _descendantWatches.Count + _childWatches.Count;
