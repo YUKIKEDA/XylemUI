@@ -3987,6 +3987,18 @@ Rejected:
   - `TextLayout` に揃え方を付けない（描く関数の文字だけ揃えられない。問い 9）
   - 欄の葉はいつも Start にする（容器に書いた揃え方が欄の中だけ効かない。問い 10）
 
+Decision（PR #1550 のレビューの B2 への答え。2026-12-22 にオーナーがセッションで推奨の「いつも中央」を選んで決定。[記録](https://github.com/YUKIKEDA/XylemUI/pull/1550#issuecomment-7933316041)）:
+  `Icon` は自分で中央に揃え、受け継いだ揃え方にも右から左の言語にも左右されない（§4.12「受け継ぎ」）。
+
+Rejected:
+  - 文字と同じく受け継ぐ（箱が絵より広いアイコンが、容器の揃え方と右から左の言語で左右に動く。WinUI の `FontIcon` は `TextAlignment.Center`、`dxaml/xcp/core/core/elements/icon.cpp` 356〜357 行目。Flutter の `Icon` は `Center`、`packages/flutter/lib/src/widgets/icon.dart` 354 行目）
+
+Decision（PR #1550 のレビューの任意の指摘への答え。2026-12-22 にオーナーがセッションで推奨の「いまのまま」を選んで決定。[記録](https://github.com/YUKIKEDA/XylemUI/pull/1550#issuecomment-7947481066)）:
+  右に寄せた 1 行の欄で文の終わりに空白を打った時、キャレットは内容の箱の端に収めたまま動かさない（§4.12「行末の空白」、問い 5 の決定のとおり）。
+
+Rejected:
+  - 欄では行末の空白も揃える幅に数える（Avalonia の形。右に寄せる時は空白を含む幅で置く、`src/Avalonia.Base/Media/TextFormatting/TextLineImpl.cs` 1466〜1467 行目、11.3.0）（欄と欄でない文字で、同じ揃え方の行の置き方が変わる。問い 5 で退けた「右に寄せる時だけ行末の空白を揃える幅に入れる」と同じく、空白で終わる行の文字がほかの行より内側に寄る）
+
 ## 省略記号で切る（行 T17）
 
 Decision（行 T17 の Grill、2026-12-22 にオーナーが 8 問すべて推奨の案を選んで決定。[Issue #1105 のコメント 7948999848](https://github.com/YUKIKEDA/XylemUI/issues/1105#issuecomment-7948999848)）:
