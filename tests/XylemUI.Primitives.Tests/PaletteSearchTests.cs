@@ -132,16 +132,13 @@ public sealed class PaletteSearchTests
         string[] texts = [.. Enumerable.Range(0, 1000).Select(static i => $"group {i}: do thing {i}")];
         var search = new PaletteSearch(texts);
 
-        _ = PerformanceAssert.DoesNotAllocate(
-            100,
-            run =>
+        _ = PerformanceAssert.DoesNotAllocate(100, run =>
+        {
+            search.SetQuery("do th");
+            for (int i = 0; i < search.Count; i++)
             {
-                search.SetQuery("do th");
-                for (int i = 0; i < search.Count; i++)
-                {
-                    _ = search.TryScore(i, out _);
-                }
+                _ = search.TryScore(i, out _);
             }
-        );
+        });
     }
 }
