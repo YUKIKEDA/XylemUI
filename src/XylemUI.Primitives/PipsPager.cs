@@ -31,7 +31,28 @@ public static partial class Primitive
     /// <exception cref="ArgumentOutOfRangeException">A button's visibility in <paramref name="options"/> is not a value of
     /// <see cref="PagerButtonVisibility"/>.</exception>
     /// <exception cref="InvalidOperationException">No window's root function is running, or there is no current scope.</exception>
-    public static Element PipsPager(IReadOnlySignal<int> count, Signal<int> selected, Func<PipLook, Element> pip, PipsPagerOptions? options = null)
+    public static Element PipsPager(IReadOnlySignal<int> count, Signal<int> selected, Func<PipLook, Element> pip, PipsPagerOptions? options = null) =>
+        PipsPager(count, selected, pip, options, button: null);
+
+    /// <summary>
+    /// Makes a pips pager whose own buttons <paramref name="button"/> lays a look on.
+    /// </summary>
+    /// <param name="count">The number of pages.</param>
+    /// <param name="selected">The selected page.</param>
+    /// <param name="pip">Makes the look of a pip.</param>
+    /// <param name="options">The settings; the defaults when <see langword="null"/>.</param>
+    /// <param name="button">Takes the node of the button before or after the row, and its content; <see langword="null"/> for no
+    /// look.</param>
+    /// <returns>The pager.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">A value of <paramref name="options"/> is not one of its type's.</exception>
+    /// <exception cref="InvalidOperationException">No window's root function is running, or there is no current scope.</exception>
+    internal static Element PipsPager(
+        IReadOnlySignal<int> count,
+        Signal<int> selected,
+        Func<PipLook, Element> pip,
+        PipsPagerOptions? options,
+        Action<Element, Element>? button
+    )
     {
         ArgumentNullException.ThrowIfNull(count);
         ArgumentNullException.ThrowIfNull(selected);
@@ -42,7 +63,7 @@ public static partial class Primitive
         RequireScope(nameof(PipsPager));
         UiTree tree = UiTree.Current
             ?? throw new InvalidOperationException("PipsPager is made while a window's root function runs; no tree is current.");
-        return new PipsPagerState(tree, count, selected, pip, options).Build();
+        return new PipsPagerState(tree, count, selected, pip, options, button).Build();
     }
 
     private static void CheckButton(PagerButtonVisibility visibility, string name)
@@ -74,12 +95,14 @@ public static partial class Primitive
     /// <param name="selected">The selected page.</param>
     /// <param name="look">Makes the look of a pip.</param>
     /// <param name="options">The settings.</param>
+    /// <param name="dress">Lays a look on a button before or after the row, around its content.</param>
     private sealed class PipsPagerState(
         UiTree tree,
         IReadOnlySignal<int> count,
         Signal<int> selected,
         Func<PipLook, Element> look,
-        PipsPagerOptions options
+        PipsPagerOptions options,
+        Action<Element, Element>? dress
     )
     {
         private readonly bool _vertical = options.Orientation == SemanticsOrientation.Vertical;
@@ -188,7 +211,9 @@ public static partial class Primitive
                 (false, true) => "˄",
                 (true, true) => "˅",
             };
-            Element button = Box(icon?.Invoke() ?? Elements.Text(glyph));
+            Element content = icon?.Invoke() ?? Elements.Text(glyph);
+            Element button = Box(content);
+            dress?.Invoke(button, content);
             NodeHandle node = button.Node;
             IReadOnlySignal<PrimitiveStrings> strings = _strings;
             Computed<string> name = Computed.Create(() => forward ? strings.Get().NextPageTooltip : strings.Get().PreviousPageTooltip);
