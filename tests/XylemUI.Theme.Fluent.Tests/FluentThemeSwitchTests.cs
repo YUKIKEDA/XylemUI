@@ -119,9 +119,10 @@ public sealed class FluentThemeSwitchTests
     /// Preconditions:
     /// - A wrapped app of 900 x 700 that asks for the light theme from a signal, of the part with a size chained on it: a button
     ///   with the smallest width 200 and the padding 30, 30; an info badge with the padding 9, 0; a menu separator 5 high; a text
-    ///   field with the smallest height 60 and the padding 30, 30; a select with those and the smallest width 100; a number box's increase button, through its SpinButton, 40 wide,
-    ///   30 high, with corners of 9; a timeline and a description list of one item each, with the gap 33. Each but the separator,
-    ///   the spin button, and the two lists also has a border of 5 chained. Settled; the themes made before.
+    ///   field with the smallest height 60 and the padding 30, 30; a select with those and the
+    ///   smallest width 100; a number box's increase button, through its SpinButton, 40 wide, 30 high, with corners of 9; a
+    ///   timeline and a description list of one item each, with the gap 33. Each but the separator, the spin button, and the two
+    ///   lists also has a border of 5 chained. Settled; the themes made before.
     ///
     /// Steps:
     /// - Set the dark theme; read whether a layout is queued; pump; read the sizes. Set the high-contrast theme; pump; read them.
