@@ -179,6 +179,9 @@ public static partial class Primitive
                 AccessibleItem = static _ => Roles.Group,
                 AccessiblePlace = PlaceOf,
                 AccessibleCount = CountOf,
+
+                // A grid view's headers take a line of their own (design §13.1, "GridView", G8), in place of the app's FullLine.
+                Tiles = Tiles is { } tiles ? tiles with { FullLine = IsHeaderRow } : Settings.Virtual?.Tiles,
             };
             _ = _rows is { } rows
                 ? box.VirtualFor(rows, MakeEntry, list, options)
@@ -332,6 +335,8 @@ public static partial class Primitive
         }
 
         protected override bool CanMove => false;
+
+        protected override bool IsHeaderRow(int row) => _rows is { } rows ? rows[row].Key.Header : _itemOfRow[row] < 0;
 
         protected override int RowIndex(int item) => _rows is { } rows ? rows.IndexOfCounted(item) : _rowOfItem[item];
 

@@ -69,4 +69,29 @@ public sealed record CalendarDatePickerOptions
     /// Gets how the popup comes in and leaves; <see langword="null"/> for at once.
     /// </summary>
     public ShowMotion? Motion { get; init; }
+
+    /// <summary>
+    /// Gets what a theme runs to give a text field of the picker its look (<see cref="TextFieldOptions"/>): given the field's index,
+    /// 0 for the first and 1 for a range's end, the dress of that field. <see langword="null"/> for none.
+    /// </summary>
+    internal Func<int, TextFieldDress>? FieldDress { get; init; }
+
+    /// <summary>
+    /// Gets what makes the content of the button that opens the calendar, which then sits in the last text field's box after its
+    /// text, as a theme's field holds its icon; <see langword="null"/> for the primitive's own arrow beside the fields.
+    /// </summary>
+    internal Func<Element>? ButtonContent { get; init; }
+
+    /// <summary>
+    /// Gets the signals the picker writes whether the last reading found its first and its second text field wrong to, which a
+    /// theme's look reads; <see langword="null"/> for none.
+    /// </summary>
+    internal (Signal<bool> Start, Signal<bool> End)? Invalid { get; init; }
+
+    /// <summary>
+    /// Gets what a theme runs each time the popup opens to give its calendar its look: given the options of the calendar, the
+    /// options the popup's calendar takes and what it runs with each of the calendar's parts when it is made.
+    /// <see langword="null"/> for none.
+    /// </summary>
+    internal Func<CalendarOptions?, (CalendarOptions? Options, Action<Element, CalendarPart> Part)>? CalendarLook { get; init; }
 }

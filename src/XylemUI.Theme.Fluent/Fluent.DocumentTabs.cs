@@ -200,7 +200,9 @@ public static partial class Fluent
 
             _ = separator.Visibility(Computed.Create(() => Separates(k) ? Visibility.Visible : Visibility.Hidden));
             Computed<DocumentTabPlaces> places = Computed.Create(() => PlacesOf(k));
-            var parts = new DocumentTabParts(tab, label, outline, start, end, line, separator, look.CloseButton, _icons);
+            var group = new StateGroup();
+            _ = tab.StateGroup(group);
+            var parts = new DocumentTabParts(tab, group, label, outline, start, end, line, separator, look.CloseButton, _icons);
             _ = Effect.Create(() => parts.Apply(_theme.Get(), look.IsSelected.Get(), places.Get(), look.IsClosable.Get(), _widthMode));
             return tab;
         }
@@ -430,6 +432,7 @@ public static partial class Fluent
     // The nodes of one document tab, and the layout values written last.
     private sealed class DocumentTabParts(
         Element tab,
+        StateGroup group,
         Element label,
         Element outline,
         DocumentTabFoot startFoot,
@@ -471,6 +474,10 @@ public static partial class Fluent
                     .Pressed(looks.ClosePressed)
                     .Disabled(looks.CloseDisabled)
                     .CornerRadius(DocumentTabSizes.ButtonRadius);
+
+                // The close button follows the hover and the press of a tab that is not selected (design §2.13, "親の状態に従う子の見た目").
+                PaintStyle? inHovered = selected ? null : looks.CloseInHoveredTab;
+                Primitive.GroupHoveredAndPressed(button, group, inHovered, inHovered);
                 if (!_laid || _laidButtonBorder != looks.ButtonBorder)
                 {
                     _ = button.Border(looks.ButtonBorder, looks.CloseBorder);
