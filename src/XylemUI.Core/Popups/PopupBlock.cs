@@ -31,6 +31,9 @@ internal sealed class PopupBlock
     // The signs of the motions' offsets: -1 on an axis the placement flipped to the other side (Placed).
     private Vector2 _flip = Vector2.One;
 
+    // The reader of the side the popup was placed on, made the first time the content asks for it (PlacedSide).
+    private PopupPlacedSide? _placedSide;
+
     private PopupBlock(
         UiTree tree,
         NodeHandle anchor,
@@ -208,17 +211,23 @@ internal sealed class PopupBlock
     internal void Animate(NodeHandle node, ShowMotion motion) => _presences.Add(new Presence(this, motion) { Node = node });
 
     /// <summary>
-    /// Takes the axes the placement flipped the popup on (design §2.14, "Extending ShowMotion"): the motions' offsets turn on them,
-    /// so that a popup that went to the other side of its anchor slides in from that side. A change writes the presences again.
+    /// Takes where the placement put the popup: the axes it flipped the popup on (design §2.14, "Extending ShowMotion"), on which the
+    /// motions' offsets turn, so that a popup that went to the other side of its anchor slides in from that side, a change writing
+    /// the presences again; and the side it faces its anchor with, for the reader the content took (design §7.3, "The side it was
+    /// placed on").
     /// </summary>
     /// <param name="flippedX">Whether the popup went to the other side horizontally.</param>
     /// <param name="flippedY">Whether the popup went to the other side vertically.</param>
-    internal void Placed(bool flippedX, bool flippedY)
+    /// <param name="side">The side of the popup that faces its anchor (design §7.3, "The side it was placed on").</param>
+    /// <param name="anchorAt">Where the anchor's center falls along the side.</param>
+    /// <returns>Whether the side or the place along it changed, which the content's draw functions read.</returns>
+    internal bool Placed(bool flippedX, bool flippedY, PopupSide side, float anchorAt)
     {
+        bool changed = _placedSide?.Write(side, anchorAt) == true;
         var flip = new Vector2(flippedX ? -1 : 1, flippedY ? -1 : 1);
         if (flip == _flip)
         {
-            return;
+            return changed;
         }
 
         _flip = flip;
@@ -226,7 +235,15 @@ internal sealed class PopupBlock
         {
             presence.Write();
         }
+
+        return changed;
     }
+
+    /// <summary>
+    /// Gets the reader of the side the popup was placed on (design §7.3, "The side it was placed on"), made the first time its
+    /// content asks for it and kept for every opening.
+    /// </summary>
+    internal PopupPlacedSide PlacedSide => _placedSide ??= new PopupPlacedSide();
 
     private void Change(bool open)
     {
@@ -296,6 +313,7 @@ internal sealed class PopupBlock
 
         _presences.Clear();
         _flip = Vector2.One;
+        _ = _placedSide?.Write(PopupSide.None, 0);
         Surface = default;
         KeepsOpen = null;
         (NodeHandle content, ScopeHandle part) = Build();

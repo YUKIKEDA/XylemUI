@@ -67,16 +67,17 @@ internal sealed class AccessibilityTree(UiTree tree)
     private readonly List<AccessibilityNodeId> _ids = [];
 
     // The nodes that hold a relation, by the node it names (design §4.4.1, "Relations"): kept while the tree is made, so that a change
-    // of the node named makes the holder's node again.
+    // of the node named makes the holder's node again. A list whose last holder is forgotten goes back to the pool (_listPool), so that
+    // an active descendant that moves from one row to another allocates nothing (Issue #1535).
     private readonly Dictionary<NodeHandle, List<NodeHandle>> _holders = [];
     private readonly List<NodeHandle> _relationWork = [];
     private readonly HashSet<NodeHandle> _relationQueued = [];
     private readonly HashSet<NodeHandle> _relationDone = [];
 
-    // The targets below each ancestor of a target, made once in an update that has node marks (QueueHoldersAround), and the lists
-    // it gives back.
+    // The targets below each ancestor of a target, made once in an update that has node marks (QueueHoldersAround); and the empty
+    // lists this map, the map of holders, and the map of the nodes each owner names give back, which they take again.
     private readonly Dictionary<NodeHandle, List<NodeHandle>> _below = [];
-    private readonly Stack<List<NodeHandle>> _belowPool = new();
+    private readonly Stack<List<NodeHandle>> _listPool = new();
 
     // What reads the signals of the active descendants and of the draw functions of nodes, for the nodes in the tree.
     private readonly Dictionary<NodeHandle, AccessibilityWatch> _descendantWatches = [];
@@ -217,7 +218,7 @@ internal sealed class AccessibilityTree(UiTree tree)
     {
         if (!_holders.TryGetValue(target, out List<NodeHandle>? holders))
         {
-            holders = [];
+            holders = _listPool.Count > 0 ? _listPool.Pop() : [];
             _holders[target] = holders;
             _belowValid = false;
         }
@@ -272,6 +273,9 @@ internal sealed class AccessibilityTree(UiTree tree)
             {
                 MarkSelf(holder);
             }
+
+            holders.Clear();
+            _listPool.Push(holders);
         }
     }
 
@@ -335,6 +339,9 @@ internal sealed class AccessibilityTree(UiTree tree)
             {
                 MarkAbove(held);
             }
+
+            nodes.Clear();
+            _listPool.Push(nodes);
         }
     }
 
@@ -347,6 +354,12 @@ internal sealed class AccessibilityTree(UiTree tree)
     /// Gets the number of nodes relations name that the tree keeps the holders of, for the tests.
     /// </summary>
     internal int RelationTargetCount => _holders.Count;
+
+    /// <summary>
+    /// Gets the number of empty lists the maps of holders, of targets below, and of the nodes each owner names gave back and have not
+    /// taken again, for the tests.
+    /// </summary>
+    internal int PooledListCount => _listPool.Count;
 
     /// <summary>
     /// Gets the number of watches of active descendants and of draw functions the tree keeps, for the tests.
@@ -1486,7 +1499,7 @@ internal sealed class AccessibilityTree(UiTree tree)
         foreach (List<NodeHandle> old in _below.Values)
         {
             old.Clear();
-            _belowPool.Push(old);
+            _listPool.Push(old);
         }
 
         _below.Clear();
@@ -1502,7 +1515,7 @@ internal sealed class AccessibilityTree(UiTree tree)
             {
                 if (!_below.TryGetValue(at, out List<NodeHandle>? below))
                 {
-                    below = _belowPool.Count > 0 ? _belowPool.Pop() : [];
+                    below = _listPool.Count > 0 ? _listPool.Pop() : [];
                     _below[at] = below;
                 }
 
@@ -1549,6 +1562,7 @@ internal sealed class AccessibilityTree(UiTree tree)
         if (_holders.TryGetValue(target, out List<NodeHandle>? holders) && holders.Remove(holder) && holders.Count == 0)
         {
             _ = _holders.Remove(target);
+            _listPool.Push(holders);
             _belowValid = false;
         }
     }
@@ -1939,6 +1953,18 @@ internal sealed class AccessibilityTree(UiTree tree)
             _name.Clear();
             foreach (NodeHandle label in labels)
             {
+                // A node among its own labels gives its part's name there (WAI-ARIA's accname 1.2, step 2B): an info button is
+                // named by its label and its own "Information" (design §13.1, "文字の入力の組", "情報ボタン付きのラベル").
+                if (label == handle)
+                {
+                    if (part?.Name is { Length: > 0 } self)
+                    {
+                        Append(_name, self);
+                    }
+
+                    continue;
+                }
+
                 _ = AppendTargetText(_name, label);
             }
 
@@ -2057,7 +2083,8 @@ internal sealed class AccessibilityTree(UiTree tree)
     // is not invalid (WAI-ARIA 1.2 §6.7, aria-errormessage). Returns whether one changed.
     private bool WriteRelations(AccessibilityNode node, AccessibilityRelations? relations, bool invalid)
     {
-        bool changed = node.SetRelation(AccessibilityRelation.LabelledBy, IdsOf(relations?.LabelledBy));
+        // A node among its own labels is no label AccessKit is told of: its name has the part's name there already (NameOf).
+        bool changed = node.SetRelation(AccessibilityRelation.LabelledBy, IdsOf(relations?.LabelledBy, node.Id));
         changed |= node.SetRelation(AccessibilityRelation.DescribedBy, IdsOf(relations?.DescribedBy));
         changed |= node.SetRelation(AccessibilityRelation.Controls, IdsOf(relations?.Controls));
         AccessibilityNodeId error = relations is null || !invalid ? default : IdOf(relations.ErrorMessage);
@@ -2070,14 +2097,14 @@ internal sealed class AccessibilityTree(UiTree tree)
         return changed;
     }
 
-    private ReadOnlySpan<AccessibilityNodeId> IdsOf(List<NodeHandle>? targets)
+    private ReadOnlySpan<AccessibilityNodeId> IdsOf(List<NodeHandle>? targets, AccessibilityNodeId self = default)
     {
         _ids.Clear();
         if (targets is not null)
         {
             foreach (NodeHandle target in targets)
             {
-                if (IdOf(target) is { Value: not 0 } id)
+                if (IdOf(target) is { Value: not 0 } id && id != self)
                 {
                     _ids.Add(id);
                 }
@@ -3046,7 +3073,7 @@ internal sealed class AccessibilityTree(UiTree tree)
 
         if (!_ownedBy.TryGetValue(owner, out List<NodeHandle>? owned))
         {
-            owned = [];
+            owned = _listPool.Count > 0 ? _listPool.Pop() : [];
             _ownedBy[owner] = owned;
         }
 
@@ -3058,6 +3085,7 @@ internal sealed class AccessibilityTree(UiTree tree)
         if (!owner.IsNone && _ownedBy.TryGetValue(owner, out List<NodeHandle>? owned) && owned.Remove(node) && owned.Count == 0)
         {
             _ = _ownedBy.Remove(owner);
+            _listPool.Push(owned);
         }
     }
 

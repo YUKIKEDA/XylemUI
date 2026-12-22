@@ -15,6 +15,8 @@ namespace XylemUI.E2E;
 // - draw_us: a frame whose layout is clean and whose root is marked to be drawn: the draw stage of every leaf.
 // - realign_ms: the root column's alignment set to another value and back, each followed by its frame (the setter's walk, the
 //   leaves laid out again alone, and the draw).
+// - realign_set_ms, realign_layout_ms, realign_draw_ms: the first of those two changes, cut into the setter (the walk and the
+//   marks), the layout pass, and the frame that draws.
 //
 // "text-align start", "text-align center", or "text-align end" runs one alignment in a process of its own.
 internal static class TextAlignCost
@@ -66,6 +68,9 @@ internal static class TextAlignCost
         frames.Resize(new Size(1_600, 2_000), 1);
         var draw = new List<double>(Samples);
         var realign = new List<double>(Samples);
+        var realignSet = new List<double>(Samples);
+        var realignLayout = new List<double>(Samples);
+        var realignDraw = new List<double>(Samples);
         TextAlignment other = alignment == TextAlignment.Center ? TextAlignment.End : TextAlignment.Center;
         for (int i = 0; i < Samples + 5; i++)
         {
@@ -76,7 +81,11 @@ internal static class TextAlignCost
 
             long realignStart = Stopwatch.GetTimestamp();
             tree.SetTextStyleField(root, new InheritedTextStyle { Fields = TextStyleFields.Alignment, Alignment = other });
+            long setEnd = Stopwatch.GetTimestamp();
+            LayoutEngine.RunLayoutPass(tree);
+            long layoutEnd = Stopwatch.GetTimestamp();
             frames.RunFrame();
+            long frameEnd = Stopwatch.GetTimestamp();
             tree.SetTextStyleField(root, new InheritedTextStyle { Fields = TextStyleFields.Alignment, Alignment = alignment });
             frames.RunFrame();
             double realigned = Stopwatch.GetElapsedTime(realignStart).TotalMilliseconds;
@@ -84,11 +93,17 @@ internal static class TextAlignCost
             {
                 draw.Add(drawn);
                 realign.Add(realigned);
+                realignSet.Add(Stopwatch.GetElapsedTime(realignStart, setEnd).TotalMilliseconds);
+                realignLayout.Add(Stopwatch.GetElapsedTime(setEnd, layoutEnd).TotalMilliseconds);
+                realignDraw.Add(Stopwatch.GetElapsedTime(layoutEnd, frameEnd).TotalMilliseconds);
             }
         }
 
         report.Series("draw_us", draw);
         report.Series("realign_ms", realign);
+        report.Series("realign_set_ms", realignSet);
+        report.Series("realign_layout_ms", realignLayout);
+        report.Series("realign_draw_ms", realignDraw);
         report.Number("alignment", (int)alignment);
         report.Number("nodes", 10_101);
         GC.KeepAlive(tree);
