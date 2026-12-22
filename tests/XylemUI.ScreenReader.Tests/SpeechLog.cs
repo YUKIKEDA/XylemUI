@@ -34,6 +34,10 @@ internal sealed partial class SpeechLog
 
     // The seconds NVDA's core stood still from each step, by its watchdog's "Recovered from ... freeze after X seconds."
     private readonly double[] _froze;
+
+    // Whether NVDA logged the key of each step as its input ("Input: kb(laptop):tab"): a key that NVDA's keyboard hook did not
+    // take in time goes to the window without it.
+    private readonly bool[] _received;
     private readonly string _kept;
     private readonly StringBuilder _lines = new();
     private readonly int _process;
@@ -53,6 +57,7 @@ internal sealed partial class SpeechLog
         _speech = new List<string>[steps.Length + 1];
         _shown = new List<string>[steps.Length + 1];
         _froze = new double[steps.Length + 1];
+        _received = new bool[steps.Length + 1];
         for (int i = 0; i < _speech.Length; i++)
         {
             _speech[i] = [];
@@ -72,6 +77,13 @@ internal sealed partial class SpeechLog
     /// <param name="step">The step's number, from 1; 0 for the start.</param>
     /// <returns>The seconds.</returns>
     public double FrozeFrom(int step) => _froze[step];
+
+    /// <summary>
+    /// Gets whether NVDA logged the step's key as its input; a wait and the start have no key.
+    /// </summary>
+    /// <param name="step">The step's number, from 1.</param>
+    /// <returns>Whether NVDA received the key.</returns>
+    public bool Received(int step) => _received[step];
 
     /// <summary>
     /// Returns the text in the run's locale: NVDA's own words and the framework's are Japanese in a run in <c>ja</c> and English in
@@ -186,6 +198,11 @@ internal sealed partial class SpeechLog
             if (_froze[i] > 0)
             {
                 _ = text.Append(CultureInfo.InvariantCulture, $" (NVDA froze {_froze[i]:0.0} s)");
+            }
+
+            if (i > 0 && !_received[i] && !_steps[i - 1].StartsWith("wait:", StringComparison.Ordinal))
+            {
+                _ = text.Append(" (NVDA did not receive the key)");
             }
 
             if (others > 0)
@@ -318,10 +335,19 @@ internal sealed partial class SpeechLog
             return;
         }
 
+        // NVDA logs each key its keyboard hook takes, whoever's event came last. On 2026-12-22 a Space and the three keys after it
+        // reached the sample, whose focus moved, but not NVDA's hook: no "Input:" entry, no speech for 5 s, and the speech of the
+        // Space and the last focus came together after it (run 51062747341, #1556).
+        bool isInput = entry.StartsWith("Input: ", StringComparison.Ordinal);
+        if (isInput)
+        {
+            _received[step] = true;
+        }
+
         // Of the rest, the kept log has the sample's events, the keys sent, and the speech: NVDA's other entries name other processes
         // and their windows (on 2026-12-19, a kept Status log named seven), whichever event came last.
         bool isSpeech = entry.StartsWith("Speaking [", StringComparison.Ordinal);
-        if (sample && ((_sampleEvent == true && IsEvent(source)) || isSpeech || entry.StartsWith("Input: ", StringComparison.Ordinal)))
+        if (sample && ((_sampleEvent == true && IsEvent(source)) || isSpeech || isInput))
         {
             _ = _lines.Append(header).Append('\n').Append(entry);
         }
