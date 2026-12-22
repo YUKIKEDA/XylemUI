@@ -295,6 +295,90 @@ public sealed class FluentListsTests
     }
 
     /// <summary>
+    /// In high contrast a row and a tile that a drag moves while not selected take the moving look: the row HighlightText on the
+    /// Highlight ground, the tile a line of Highlight.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app, in the black high-contrast theme, of a multiple list of "a" to "e" and a multiple grid of "a" to "c", "b"
+    ///   selected in the list and "a" in the grid, each with a handler of moves.
+    ///
+    /// Steps:
+    /// - In the list, press on "b" (y 60), which takes it out of the selection, move to y 70 and to y 150; settle; read whether
+    ///   "b" is selected and its row's ground and text. Press Esc; release.
+    /// - In the grid, press on "a"'s middle, which takes it out of the selection, and drag it past "c"; settle; read whether "a" is
+    ///   selected and its tile's line. Press Esc; release.
+    ///
+    /// Expected:
+    /// - Neither is selected while it moves; the row is Highlight with HighlightText, the tile's line Highlight.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Drag_OfAnUnselectedRowAndTile_InHighContrast_TakesTheMovingLook()
+    {
+        SystemAppearance os = Appearance(ThemeVariant.HighContrast);
+        var made = new Dictionary<string, Element>();
+        var rows = new SelectionModel<string>(SelectionMode.Multiple);
+        rows.Select("b");
+        var options = new ListBoxOptions<string, string> { OnMove = (_, _) => { } };
+        await using (
+            HeadlessApp app = await HeadlessApp.StartAsync(
+                () => List(rows, made, ["a", "b", "c", "d", "e"], options),
+                Options(os) with
+                {
+                    Width = 400,
+                    Height = 300,
+                }
+            )
+        )
+        {
+            _ = app.PumpAndSettle();
+            app.Pointer.Move(50, 60);
+            app.Pointer.Down();
+            app.Pointer.Move(50, 70);
+            app.Pointer.Move(50, 150);
+            _ = app.PumpAndSettle();
+            NodeVisual b = Visual(app, RowOf(app, made["b"]).Ground);
+            (bool, Paint?, Color?) row = (rows.IsSelected("b"), b.Background, b.Foreground);
+            _ = app.Keyboard.Press(Key.Escape);
+            app.Pointer.Up();
+            _ = app.PumpAndSettle();
+
+            Assert.Equal((false, (Paint?)Black.Highlight, (Color?)Black.HighlightText), row);
+        }
+
+        var tiles = new SelectionModel<string>(SelectionMode.Multiple);
+        tiles.Select("a");
+        made.Clear();
+        await using (
+            HeadlessApp app = await HeadlessApp.StartAsync(
+                () => Grid(tiles, made, ["a", "b", "c"], options),
+                Options(os) with
+                {
+                    Width = 400,
+                    Height = 300,
+                }
+            )
+        )
+        {
+            _ = app.PumpAndSettle();
+            Rect a = BoxOf(app, TileOf(app, made["a"]).Root);
+            Rect c = BoxOf(app, TileOf(app, made["c"]).Root);
+            app.Pointer.Move((int)a.X + 40, (int)a.Y + 40);
+            app.Pointer.Down();
+            app.Pointer.Move((int)a.X + 50, (int)a.Y + 40);
+            app.Pointer.Move((int)(c.X + c.Width) - 10, (int)c.Y + 40);
+            _ = app.PumpAndSettle();
+            (bool, Paint?) tile = (tiles.IsSelected("a"), Visual(app, TileOf(app, made["a"]).Fill).BorderPaint);
+            _ = app.Keyboard.Press(Key.Escape);
+            app.Pointer.Up();
+            _ = app.PumpAndSettle();
+
+            Assert.Equal((false, (Paint?)Black.Highlight), tile);
+        }
+    }
+
+    /// <summary>
     /// A multiple list shows no pill and a check box of 16 at the row's start, 12 before the content, checked on a selected row.
     /// </summary>
     /// <remarks>
