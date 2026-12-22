@@ -18,7 +18,8 @@ internal interface IStackPages<TKey>
     NodeHandle Box { get; }
 
     /// <summary>
-    /// Gets a value indicating whether one child gives way to another with a motion: none of them is still.
+    /// Gets a value indicating whether one child gives way to another with a motion, or a swipe moves two of them: none of them is
+    /// still.
     /// </summary>
     bool IsMoving { get; }
 
@@ -30,7 +31,7 @@ internal interface IStackPages<TKey>
     bool TryGetShown(out TKey key);
 
     /// <summary>
-    /// Returns whether the child of a key was made: its key was selected once.
+    /// Returns whether the child of a key was made: its key was selected once, or a swipe showed it.
     /// </summary>
     /// <param name="key">The key.</param>
     /// <returns>Whether it was made.</returns>
@@ -198,7 +199,7 @@ public static partial class Primitive
         public NodeHandle Box => Element.Node;
 
         /// <inheritdoc/>
-        public bool IsMoving => _leaving is not null;
+        public bool IsMoving => _leaving is not null || _swiper is { Active: true };
 
         /// <inheritdoc/>
         public bool TryGetShown(out TKey key)

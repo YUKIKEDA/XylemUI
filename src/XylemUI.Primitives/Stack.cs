@@ -25,8 +25,10 @@ public static partial class Primitive
     /// <param name="selected">The key of the child shown.</param>
     /// <param name="content">Makes a child from its item's signal: a node of the current tree with no parent. A function that throws,
     /// or that returns a node the stack cannot take, is reported, and the child is the error node.</param>
-    /// <param name="options">How the child shown changes; at once when <see langword="null"/>.</param>
+    /// <param name="options">How the child shown changes; at once when <see langword="null"/>. It does not swipe: a stack that reads
+    /// its key cannot write the key a swipe moves to.</param>
     /// <returns>The stack's box.</returns>
+    /// <exception cref="ArgumentException"><paramref name="options"/> swipes (<see cref="StackOptions.Swipe"/>).</exception>
     /// <exception cref="InvalidOperationException">No window's root function is running, or there is no current scope.</exception>
     public static Element Stack<T, TKey>(
         IReadOnlySignal<IReadOnlyList<T>> items,
@@ -41,9 +43,57 @@ public static partial class Primitive
         ArgumentNullException.ThrowIfNull(key);
         ArgumentNullException.ThrowIfNull(selected);
         ArgumentNullException.ThrowIfNull(content);
+        if (options is { Swipe: true })
+        {
+            throw new ArgumentException("A stack that swipes writes the key it moves to: give it a Signal<TKey>.", nameof(options));
+        }
+
         RequireScope(nameof(Stack));
         return StackState<T, TKey>.Create(items, key, selected, content, options).Element;
     }
+
+    /// <summary>
+    /// Makes a stack (design §13.1, "The container group") as <see cref="Stack{T, TKey}(IReadOnlySignal{IReadOnlyList{T}}, Func{T,
+    /// TKey}, IReadOnlySignal{TKey}, Func{IReadOnlySignal{T}, Element}, StackOptions?)"/> does, with a key it can write: a swipe
+    /// (<see cref="StackOptions.Swipe"/>) writes the key of the item next to the one shown, in the items' order, once its page has
+    /// come to rest.
+    /// </summary>
+    /// <typeparam name="T">The type of an item.</typeparam>
+    /// <typeparam name="TKey">The type of an item's key, which tells the children apart.</typeparam>
+    /// <param name="items">The items, one child for each.</param>
+    /// <param name="key">The function that gives an item's key; the keys of the items differ.</param>
+    /// <param name="selected">The key of the child shown, which a swipe writes.</param>
+    /// <param name="content">Makes a child from its item's signal: a node of the current tree with no parent. A function that throws,
+    /// or that returns a node the stack cannot take, is reported, and the child is the error node.</param>
+    /// <param name="options">How the child shown changes; at once, with no swipe, when <see langword="null"/>.</param>
+    /// <returns>The stack's box.</returns>
+    /// <exception cref="InvalidOperationException">No window's root function is running, or there is no current scope.</exception>
+    public static Element Stack<T, TKey>(
+        IReadOnlySignal<IReadOnlyList<T>> items,
+        Func<T, TKey> key,
+        Signal<TKey> selected,
+        Func<IReadOnlySignal<T>, Element> content,
+        StackOptions? options = null
+    )
+        where TKey : notnull
+    {
+        ArgumentNullException.ThrowIfNull(items);
+        ArgumentNullException.ThrowIfNull(key);
+        ArgumentNullException.ThrowIfNull(selected);
+        ArgumentNullException.ThrowIfNull(content);
+        RequireScope(nameof(Stack));
+        return StackState<T, TKey>.Create(items, key, selected, content, options, select: selected.Set).Element;
+    }
+
+    /// <summary>
+    /// Finds the key next to a key that a stack's swipe shows (design §13.1, "The content's touch swipe").
+    /// </summary>
+    /// <typeparam name="TKey">The type of a key.</typeparam>
+    /// <param name="from">The key shown.</param>
+    /// <param name="forward">Whether the page after it, else the page before.</param>
+    /// <param name="next">The key found.</param>
+    /// <returns>Whether there is one.</returns>
+    internal delegate bool StackNeighbor<TKey>(TKey from, bool forward, out TKey next);
 
     /// <summary>
     /// One stack: the children made so far, the one shown, and the motion between two. A child's panel is a box made in the child's
@@ -83,6 +133,9 @@ public static partial class Primitive
 
         // Whether the next child shown takes the focus (FocusOnNextShow).
         private bool _focusOnShow;
+
+        // The swipe of the content; null for a stack that does not swipe.
+        private Swiper? _swiper;
 
         // The key whose child gives the focus on when it leaves, until the items next change (FocusOnRemovalOf).
         private TKey _leavingFocus = default!;
@@ -145,6 +198,12 @@ public static partial class Primitive
         public bool FocusOnEveryShow { get; private init; }
 
         /// <summary>
+        /// Gets what finds the page a swipe shows next to the one shown (design §13.1, "The content's touch swipe"): a set of tabs and
+        /// a stepper pass over the items the user cannot choose. <see langword="null"/> takes the next item in the items' order.
+        /// </summary>
+        public StackNeighbor<TKey>? NeighborOf { get; init; }
+
+        /// <summary>
         /// Makes a stack in a scope of its own under the current one.
         /// </summary>
         /// <param name="items">The items.</param>
@@ -162,6 +221,9 @@ public static partial class Primitive
         /// <param name="focusOnEveryShow">Whether every child shown takes the focus.</param>
         /// <param name="delayOf">What gives the wait before the child shown next enters, in each change of the items that
         /// <paramref name="motionOf"/> gives a motion of; <see langword="null"/> for none.</param>
+        /// <param name="select">What writes the key a swipe moves to; <see langword="null"/> for a stack that cannot swipe. A stack
+        /// whose options swipe swipes only with it.</param>
+        /// <param name="neighborOf">What finds the page a swipe shows; <see langword="null"/> for the items' order.</param>
         /// <returns>The stack.</returns>
         public static StackState<T, TKey> Create(
             IReadOnlySignal<IReadOnlyList<T>> items,
@@ -174,7 +236,9 @@ public static partial class Primitive
             bool focusFollowsSelection = false,
             Func<IReadOnlyList<T>?, IReadOnlyList<T>, ShowMotion?>? motionOf = null,
             bool focusOnEveryShow = false,
-            Func<IReadOnlyList<T>?, IReadOnlyList<T>, TimeSpan>? delayOf = null
+            Func<IReadOnlyList<T>?, IReadOnlyList<T>, TimeSpan>? delayOf = null,
+            Action<TKey>? select = null,
+            StackNeighbor<TKey>? neighborOf = null
         )
         {
             var stack = new StackState<T, TKey>(items, key, selected, content, options)
@@ -185,11 +249,22 @@ public static partial class Primitive
                 MotionOf = motionOf,
                 FocusOnEveryShow = focusOnEveryShow,
                 DelayOf = delayOf,
+                NeighborOf = neighborOf,
             };
             Element box = Box();
             stack._tree = box.Tree!;
             stack.Element = box;
             StackPages.Add(stack._tree, box.Node, selected, stack);
+            if (options is { Swipe: true } && select is not null)
+            {
+                // The page next to the one shown lies beside it while it follows the finger, and the stack cuts what lies outside, as
+                // Flutter's PageView does by default (Clip.hardEdge, widgets/page_view.dart line 695).
+                stack._swiper = new Swiper(stack, select);
+                LayoutStyle style = stack._tree.Nodes.GetRef(box.Node).Layout.Style;
+                stack._tree.SetStyle(box.Node, style with { OverflowX = Overflow.Clip, OverflowY = Overflow.Clip });
+                stack._tree.SetSwipeHost(box.Node, stack._swiper);
+            }
+
             _ = Scope.Create(
                 () =>
                 {
@@ -226,6 +301,13 @@ public static partial class Primitive
         {
             IReadOnlyList<T> list = _items.Get();
             TKey target = _selected.Get();
+
+            // A key written while a swipe runs ends it: its pages go back to their places, and the key's child shows as it would.
+            if (_swiper is { Active: true } swiper && !Keys.Equals(target, _target))
+            {
+                swiper.Abort();
+            }
+
             if (!ReferenceEquals(list, _list))
             {
                 // New items with the same key to show keep the motion under way: only a change of the key shown moves.
@@ -248,6 +330,12 @@ public static partial class Primitive
             for (int i = 0; i < list.Count; i++)
             {
                 _indexOf[_key(list[i])] = i;
+            }
+
+            // New items end a swipe (design §13.1, "The content's touch swipe", the proposal of implementation PR 10).
+            if (_swiper is { Active: true } swiper)
+            {
+                swiper.Abort();
             }
 
             foreach (KeyValuePair<TKey, Child> pair in _children)
@@ -629,6 +717,169 @@ public static partial class Primitive
             }
         }
 
+        // The key of the page next to the one shown, one way: the neighbor's function, else the next item in the items' order.
+        private bool Neighbor(TKey from, bool forward, out TKey next)
+        {
+            if (NeighborOf is { } neighborOf)
+            {
+                return neighborOf(from, forward, out next);
+            }
+
+            if (_indexOf.TryGetValue(from, out int index) && (forward ? index + 1 < _list!.Count : index > 0))
+            {
+                next = _key(_list![forward ? index + 1 : index - 1]);
+                return true;
+            }
+
+            next = default!;
+            return false;
+        }
+
+        // The swipe of the content (design §13.1, "The content's touch swipe"): the window's input gives it a touch's or a pen's drag
+        // across the stack, as it gives a scroll container its drag (§7, "Touch and pen"). The drag's start shows the page next to the
+        // one shown, that way, and resumes its scope; both pages follow the finger, side by side, by a transform, which asks for no
+        // layout. The release moves on when it flings that way or passed half the width, else goes back, and the input's spring moves
+        // the pages there; once they rest, the page that went back is hidden and paused again, or the key moved to is written.
+        private sealed class Swiper(StackState<T, TKey> stack, Action<TKey> select) : ISwipeHost
+        {
+            private Child? _from;
+            private Child? _to;
+            private bool _forward;
+            private bool _commits;
+            private float _dx;
+            private float _width;
+
+            // Whether a drag, or the spring after it, moves the pages.
+            public bool Active { get; private set; }
+
+            public bool CanSwipe(bool forward) =>
+                !Active
+                && stack._shown is { } shown
+                && stack._leaving is null
+                && stack._presence is not { Moving: true }
+                && stack._tree.Nodes.GetRef(stack.Element.Node).Layout.Rect.Width > 0
+                && stack.Neighbor(shown.Key, forward, out _);
+
+            public void SwipeStarted(bool forward)
+            {
+                Child from = stack._shown!;
+                if (!stack.Neighbor(from.Key, forward, out TKey key) || stack.Reveal(key) is not { } to)
+                {
+                    return;
+                }
+
+                // The page beside lies over the stack's top, across its width, out of its layout, as a page waiting does.
+                stack.SetWaiting(to.Panel, waiting: true);
+                if (stack._presence is not null)
+                {
+                    stack._tree.SetPresence(to.Panel, 1, null, Vector2.One);
+                }
+
+                (_from, _to, _forward, _dx) = (from, to, forward, 0);
+                _width = stack._tree.Nodes.GetRef(stack.Element.Node).Layout.Rect.Width;
+                Active = true;
+                Place();
+            }
+
+            public void SwipeMoved(float dx)
+            {
+                if (!Active)
+                {
+                    return;
+                }
+
+                // The pages move one way only: the one beside comes in, or goes back out, and stops at either end.
+                _dx = _forward ? Math.Clamp(_dx + dx, -_width, 0) : Math.Clamp(_dx + dx, 0, _width);
+                Place();
+            }
+
+            public bool SwipeReleased(double velocityX, bool flings, bool cancelled, out float offset, out float target)
+            {
+                offset = _dx;
+                if (!Active)
+                {
+                    target = 0;
+                    return false;
+                }
+
+                // A fling moves on when it goes the swipe's way and goes back when it goes the other (Flutter's PageScrollPhysics adds
+                // half a page in the velocity's direction and rounds, widgets/page_view.dart lines 587 to 595); a slower release moves
+                // on past half the width.
+                _commits = !cancelled && (flings ? (_forward ? velocityX < 0 : velocityX > 0) : Math.Abs(_dx) > _width / 2);
+                target =
+                    !_commits ? 0
+                    : _forward ? -_width
+                    : _width;
+                return true;
+            }
+
+            public void SwipeSettled()
+            {
+                if (!Active)
+                {
+                    return;
+                }
+
+                Active = false;
+                Child from = _from!;
+                Child to = _to!;
+                (_from, _to) = (null, null);
+                Unplace(from, to);
+                if (!_commits)
+                {
+                    stack.Park(to);
+                    return;
+                }
+
+                // The page that came in is the one shown, and takes the focus when the page that left had it; then the key moved to
+                // is written, which shows the same page.
+                if (stack._tree.IsInSubtree(stack._tree.Focus.Focused, from.Panel))
+                {
+                    stack._focusOnShow = true;
+                }
+
+                stack.Hiding(from.Panel);
+                Scope.Pause(from.Scope);
+                stack.SetHidden(from.Panel, hidden: true);
+                stack.SetWaiting(to.Panel, waiting: false);
+                (stack._shown, stack._target) = (to, to.Key);
+                stack._focusOnShow |= stack.FocusOnEveryShow;
+                stack.TakeFocus(to);
+                select(to.Key);
+            }
+
+            // The swipe ends before its pages rest: they go back to their places, and the page beside is hidden and paused again.
+            public void Abort()
+            {
+                Active = false;
+                Child from = _from!;
+                Child to = _to!;
+                (_from, _to) = (null, null);
+                Unplace(from, to);
+                stack.Park(to);
+            }
+
+            private void Place()
+            {
+                float beside = _forward ? _width : -_width;
+                stack._tree.SetTransform(_from!.Panel, Matrix3x2.CreateTranslation(_dx, 0));
+                stack._tree.SetTransform(_to!.Panel, Matrix3x2.CreateTranslation(_dx + beside, 0));
+            }
+
+            private void Unplace(Child from, Child to)
+            {
+                if (stack._tree.Nodes.IsAlive(from.Panel))
+                {
+                    stack._tree.SetTransform(from.Panel, null);
+                }
+
+                if (stack._tree.Nodes.IsAlive(to.Panel))
+                {
+                    stack._tree.SetTransform(to.Panel, null);
+                }
+            }
+        }
+
         // A child made: its key, its item's signal, its scope, its panel, and the node in it that had the focus last.
         private sealed class Child(TKey key, Signal<T> item)
         {
@@ -654,6 +905,9 @@ public static partial class Primitive
             // How long the run waits, wholly where it starts, before it moves.
             private TimeSpan _delay;
 
+            // Whether the panel moves on the window's frames.
+            public bool Moving { get; private set; }
+
             // Sets where the panel is now, with no move.
             public void Start(float value)
             {
@@ -676,10 +930,15 @@ public static partial class Primitive
                 }
 
                 _started = false;
+                Moving = true;
                 stack._tree.Animations.Add(this);
             }
 
-            public void Stop() => stack._tree.Animations.Remove(this);
+            public void Stop()
+            {
+                Moving = false;
+                stack._tree.Animations.Remove(this);
+            }
 
             internal override bool Tick(TimeSpan now)
             {
@@ -708,12 +967,14 @@ public static partial class Primitive
 
                 float to = _course.End();
                 Write();
+                Moving = false;
                 stack.Arrived(to);
                 if (!_started && Slot >= 0)
                 {
                     // The panel that entered starts at this frame's time: the frame that ended the exit.
                     _started = true;
                     _start = now;
+                    Moving = true;
                     return true;
                 }
 

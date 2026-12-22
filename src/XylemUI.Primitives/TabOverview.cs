@@ -19,7 +19,7 @@ public static partial class Primitive
     /// </summary>
     /// <remarks>
     /// <para>
-    /// The pictures are of the children of a <see cref="Stack"/>, a set of <see cref="Tabs"/> included, in
+    /// The pictures are of the children of a stack (<see cref="Stack{T, TKey}(IReadOnlySignal{IReadOnlyList{T}}, Func{T, TKey}, IReadOnlySignal{TKey}, Func{IReadOnlySignal{T}, Element}, StackOptions?)"/>), a set of <see cref="Tabs"/> included, in
     /// <paramref name="child"/> that was given the same <paramref name="selected"/> signal. With more than one, they are of the first
     /// in the tree's order that is not hidden, chosen again on each opening: an app that shows a side panel for each tab puts it
     /// after the content, or the cards show the panel. With none, the cards have no picture, and all the rest works; one made while

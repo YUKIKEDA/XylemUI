@@ -327,6 +327,54 @@ public sealed class TabOverviewTests
     }
 
     /// <summary>
+    /// While a swipe moves the pages under an overview that opened, no picture is drawn, and the pages stay in the layout; once they
+    /// rest, both tabs get their pictures, whether the swipe moved on or sprang back.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Two tabs in a stack that swipes; "t0" alone was selected.
+    ///
+    /// Steps:
+    /// - Drag a touch to the left across the content, less than half its width, or past it; with the finger down, open the overview
+    ///   and run a frame of 16 ms; read the pictures and whether "t1"'s panel is laid out. Lift the finger; settle; read the
+    ///   pictures, the selected key, and the panels.
+    ///
+    /// Expected:
+    /// - No picture, and "t1"'s panel laid out, while the finger is down. At rest both have pictures: the swipe made "t1"'s content,
+    ///   also when "t0" is still selected. The panel of the selected tab alone is laid out, and neither has a transform.
+    /// </remarks>
+    /// <param name="moves">The number of moves of 50 to the left.</param>
+    /// <param name="selected">The key selected at rest.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(4, "t0")]
+    [InlineData(10, "t1")]
+    public async Task SwipedStack_DrawsItsPictures_OnceThePagesRest(int moves, string selected)
+    {
+        await using Scene scene = await Scene.StartAsync(2, visit: false, motion: new StackOptions { Swipe = true });
+        scene.Touch(PointerInputKind.Down, 700);
+        for (int i = 1; i <= moves; i++)
+        {
+            scene.App.Time.Advance(TimeSpan.FromMilliseconds(50));
+            scene.Touch(PointerInputKind.Move, 700 - (50 * i));
+        }
+
+        scene.IsOpen.Set(true);
+        scene.App.Pump(TimeSpan.FromMilliseconds(16));
+        Assert.Equal([false, false], scene.HasPictures());
+        Assert.False(scene.PanelStyle("t1").Hidden);
+
+        scene.App.Time.Advance(TimeSpan.FromMilliseconds(100));
+        scene.Touch(PointerInputKind.Up, 700 - (50 * moves));
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal([true, true], scene.HasPictures());
+        Assert.Equal(selected, scene.Selected.Peek());
+        Assert.Equal((selected != "t0", selected != "t1"), (scene.PanelStyle("t0").Hidden, scene.PanelStyle("t1").Hidden));
+        Assert.Equal((null, null), (scene.PanelTransform("t0"), scene.PanelTransform("t1")));
+    }
+
+    /// <summary>
     /// With no stack of the same signal, the cards have no picture and still work; one made later under Show gives them theirs (question 7).
     /// </summary>
     /// <remarks>
@@ -905,6 +953,29 @@ public sealed class TabOverviewTests
             return counts;
         }
 
+        // A touch at x, 300 below the window's top.
+        public void Touch(PointerInputKind kind, float x) =>
+            App.Input.Handle(
+                new PointerInput(
+                    kind,
+                    x,
+                    300,
+                    kind == PointerInputKind.Move ? PointerButton.None : PointerButton.Left,
+                    kind == PointerInputKind.Up ? PointerButtons.None : PointerButtons.Left,
+                    KeyModifiers.None,
+                    kind == PointerInputKind.Move ? 0 : 1,
+                    App.Time.Elapsed,
+                    PointerType.Touch,
+                    PointerId: 1,
+                    IsPrimary: true,
+                    Pressure: kind == PointerInputKind.Up ? 0 : 0.5f
+                )
+            );
+
+        public LayoutStyle PanelStyle(string k) => App.Tree.Nodes.GetRef(PanelOf(k)).Layout.Style;
+
+        public Matrix3x2? PanelTransform(string k) => App.Tree.Nodes.GetRef(PanelOf(k)).Visual?.Transform;
+
         public bool[] HasPictures() => [.. Items.Peek().Select(k => Pictures[k].Get())];
 
         public bool InView(string k)
@@ -945,6 +1016,8 @@ public sealed class TabOverviewTests
             _ = App.PumpAndSettle();
             return App.DisposeAsync();
         }
+
+        private NodeHandle PanelOf(string k) => App.Tree.Nodes.GetRef(Contents[k].Node).Parent;
 
         private Element Card(TabCardLook<string> look)
         {

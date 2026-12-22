@@ -863,7 +863,9 @@ public sealed record CandidateListOptions<T>(TextEditing Editing)   // Editing �
 public static Element TabStrip<T, TKey>(IReadOnlySignal<IReadOnlyList<T>> items, Func<T, TKey> key, Signal<TKey> selected,
     Func<TabLook<T>, Element> tab, TabStripOptions<T>? options = null) where TKey : notnull;
 public static Element Stack<T, TKey>(IReadOnlySignal<IReadOnlyList<T>> items, Func<T, TKey> key, IReadOnlySignal<TKey> selected,
-    Func<IReadOnlySignal<T>, Element> content, StackOptions? options = null) where TKey : notnull;
+    Func<IReadOnlySignal<T>, Element> content, StackOptions? options = null) where TKey : notnull;   // Swipe を受けると ArgumentException（行 B5 の実装の 10 の問い 1）
+public static Element Stack<T, TKey>(IReadOnlySignal<IReadOnlyList<T>> items, Func<T, TKey> key, Signal<TKey> selected,
+    Func<IReadOnlySignal<T>, Element> content, StackOptions? options = null) where TKey : notnull;   // 払った先のキーを書く版（同じ問い 1）
 public static Element Tabs<T, TKey>(IReadOnlySignal<IReadOnlyList<T>> items, Func<T, TKey> key, Signal<TKey> selected,
     Func<TabLook<T>, Element> tab, Func<IReadOnlySignal<T>, Element> content,
     TabStripOptions<T>? strip = null, StackOptions? stack = null) where TKey : notnull;   // 帯と中身の options を別々に受ける（4 巡目の 1）。引数名 stack は 5 巡目で決定
@@ -906,6 +908,7 @@ public readonly record struct ScrollButtonLook(ScrollDirection Direction, IReadO
 public sealed record StackOptions
 {
     public ShowMotion? Motion { get; init; }   // 切り替えの動き。既定は動かない（1 巡目の 2）
+    public bool Swipe { get; init; }           // 中身のタッチのスワイプ。既定は切る（行 B5。PR #1352 の問い 13、型は実装の 10 の問い 8）
 }
 
 public enum StepState : byte { None, Completed, Error }   // 1 巡目の 13。使えない段は StepperOptions.IsEnabled で表す
@@ -1768,6 +1771,7 @@ public sealed record CheckRowOptions
     - **ドラッグの置き場所（同じコメントの作者の提案 2 で決定）:** 置く場所は、ポインターの下のタイルの、段に沿った向きの前半か後半かで決める（前半ならそのタイルの前、後半なら後ろ）。段の最後のタイルより先は、その段の終わりである。段を占める項目の上では、ListBox と同じく段をまたぐ向きの前半か後半で決める。間のタイルは、隣のタイルの場所へ 2 次元でずれて見せる（段の端のタイルは前か次の段の端へ移る）
     - グループのある GridView は、ListBox のグループの一覧と同じく並べ替えない（3 巡目の 16）
   - **形の細部（同じコメントの細部 4・5 で決定）:** `tiles` の引数は、各 overload の `options` の前に置く。グループのある形は、見出しを段を占める項目にするため、アプリが `TileLayout.FullLine` に渡した関数を見出しの判定で置き換える
+  - **揃えた段（行 P02e4）:** `TileLayout` の代わりに `LineLayout`（§3.4「揃えた段のタイル」）を受ける GridView と、その段をまたぐ矢印は、§3.4 の同じ項にある（PR #1555 の提案 12 で決定、[PR #1555 のコメント 7947720455](https://github.com/YUKIKEDA/XylemUI/pull/1555#issuecomment-7947720455)。PageUp・PageDown、画面の外へ流れたフォーカス、囲んで選ぶ、並べ替えの途中は PR #1555 の問い C〜F で決定、[PR #1555 のコメント 7947681175](https://github.com/YUKIKEDA/XylemUI/pull/1555#issuecomment-7947681175)）
 - **グループの見出し（2 巡目の 9 で決定）:** ListBox と GridView は、項目からグループのキーを返す関数と、見出しを描く関数を受ける。見出しは平らにした並びの中の、フォーカスを取らず選べない行で、キーの移動と選択と「全部選ぶ」は見出しを飛ばす。見出しはスクロールしても上に残ることを既定にし、`StickyGroupHeaders` で切れる（Core の上に残す口）。a11y では、グループを名前付きの Group にして中の項目を入れ子にし、項目の位置と数はグループの中で数える。位置は項目の節に、グループの件数は Group の節に書く（§4.4.1「数は入れ物に」。UIA は項目の数を、数を持つ最も近い祖先から読む）。位置と数は `AccessiblePlace`・`AccessibleCount` で渡し、一覧は位置の記録を作らない。そのため、どのグループの大きさでもキーの 1 歩は割り当てない（行 B13、Issue #1229）。WinUI の ListView は上に残すのが既定で（`AreStickyGroupHeadersEnabled`、`dxaml/xcp/components/DependencyObject/DependencyProperty.cpp` 368〜372 行目）、グループは UIA の Group になる（`GroupItemAutomationPeer_Partial.cpp` 182・188〜190 行目）。表の行のグループは行 DG1 である
 - **PropertyGrid（10 巡目、2 巡目の 13 で決定）:** アプリが渡す記述の一覧（名前、分類、説明、`Func<Element>` の編集の部品）で作り、リフレクションは使わない。分類ごとに見出しを出し（上のグループの見出しと同じ部品）、分類と項目の順はアプリが渡す順にする。上に検索の欄を置き、打った語を名前・説明・分類の語の前方一致で比べ（打って探すと同じ比べ方）、合わない項目と空になった分類を隠す。記述に `Reset` があれば、項目に「既定に戻す」ボタンを出す。zed の設定の画面と同じ 3 つの機能である（`settings_ui/src/settings_ui.rs` 1088・1202〜1203・2443〜2452・1440〜1448 行目）。名前の順への並べ替えと入れ子の項目は持たない
   - 実装の 11 番目（PR #1496）で、下の 8 項を作者の提案で入れ、2026-12-21 にオーナーが PR の問い 1〜8 で推奨のとおりに決定した（[PR #1496 のコメント 7897228475](https://github.com/YUKIKEDA/XylemUI/pull/1496#issuecomment-7897228475)）。「既定に戻す」ボタンを作る条件は問い 13 で決めた（6 の後ろ）
@@ -1977,11 +1981,11 @@ public enum NavigationItemKind : byte { Item, Header, Separator }               
 public static Element NavigationView<T, TKey>(IReadOnlySignal<IReadOnlyList<T>> roots, Func<T, TKey> key,
     Func<T, IReadOnlySignal<IReadOnlyList<T>>> children, Func<T, bool> hasChildren, Signal<TKey?> selected,
     Func<NavigationItemLook<T>, Element> item, Func<IReadOnlySignal<T>, Element> content,
-    NavigationViewOptions<T, TKey>? options = null) where TKey : struct;
+    NavigationViewOptions<T, TKey>? options = null, StackOptions? stack = null) where TKey : struct;   // stack は実装の 10 の問い 5 で足した
 public static Element NavigationView<T, TKey>(IReadOnlySignal<IReadOnlyList<T>> roots, Func<T, TKey> key,
     Func<T, IReadOnlySignal<IReadOnlyList<T>>> children, Func<T, bool> hasChildren, Signal<TKey?> selected,
     Func<NavigationItemLook<T>, Element> item, Func<IReadOnlySignal<T>, Element> content,
-    NavigationViewOptions<T, TKey>? options = null) where TKey : class;
+    NavigationViewOptions<T, TKey>? options = null, StackOptions? stack = null) where TKey : class;
 
 // 状態はシグナルで渡す（行 B3 の TabLook と同じ理由）。IsChildSelected は Q7、Mode は今のモード（Auto を解いた値）
 public readonly record struct NavigationItemLook<T>(IReadOnlySignal<T> Item, int Level, NavigationItemKind Kind,
@@ -2189,13 +2193,31 @@ public sealed record TabOverviewOptions<T>
   - 隣のページは、ドラッグの最初のフレームで見せ、Scope を戻す。指を離して半分の前なら、隠して止め直す。止めたまま描く形は、ドラッグの間に古い中身を見せ、離した時に中身が跳ぶ。費用は `commit` に移るだけで、和は変わらない。WinUI の Pivot は、指で動かしている間だけ隣の項目を見せ（`dxaml/phone/lib/Pivot_Partial.cpp` 1083〜1103 行目）、Avalonia 12.1.4 はドラッグの始めに隣のページを測って並べる（`src/Avalonia.Controls/VirtualizingCarouselPanel.cs` 1154〜1159 行目）。どちらも生きた中身を見せる
   - 受けるのはタッチとペンだけで、マウスのドラッグでは動かさない（設計の 3 つ目の PR #1352 の問い 11 で決定）。§7「タッチとペンのドラッグ（I1b）」がスクロールの箱を動かす装置と同じにする。Avalonia の `SwipeGestureRecognizer` はタッチとペンだけを既定で受け（`src/Avalonia.Base/Input/GestureRecognizers/SwipeGestureRecognizer.cs` 50〜51・114〜116 行目。マウスは `IsMouseEnabled` の既定 false）、WinUI の Pivot はタッチだけを受ける（`Pivot_Partial.cpp` 3749 行目）。Flutter の既定のドラッグの装置もマウスを含まない（`widgets/scroll_configuration.dart` 29〜36・120 行目）
   - 離した時は、半分を越えたか、払う速さが閾値を越えたら次のページへ進む（設計の 3 つ目の PR #1352 の問い 12 で決定）。速さの測り方は §7「タッチとペンのドラッグ（I1b）」の速さの追跡器と同じものを使う。Flutter の `PageView` と同じ形である（`widgets/page_view.dart` 590〜597 行目。速さが許容を越えたら半ページ分を足して丸める）。Avalonia は 0.25 の距離と 800 の速さで進む（`VirtualizingCarouselPanel.cs` 65〜67 行目）
-    - 払う速さの閾値は、§7 の流す条件（速さが 50 論理画素毎秒を越え、動きが 18 論理画素を越える）にそろえる。行 B4 の実装の 3 つ目（Core のスナップ）の問い 55 で、オーナーがスナップの箱を離した時の閾値をこの条件に決め、スワイプもこれにそろえると決めた（2026-12-19、[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7857471337)。§3.4.1「スナップ」）。比べた候補は、Flutter の `PageView` が使う許容 $1 / (0.05 \cdot s)$ と Avalonia の 800 である。実装の PR（下の「実装の PR の分け方」の 10）は、この条件で実装する。テストは、条件のすぐ下とすぐ上の速さで半分の前に離した 2 つの点の列を、偽の時計で入れ、下では戻り、上では進むことを確かめる。半分を越えて離した遅い点の列では進むことも確かめる
+    - 払う速さの閾値は、§7 の流す条件（速さが 50 論理画素毎秒を越え、動きが 18 論理画素を越える）にそろえる。行 B4 の実装の 3 つ目（Core のスナップ）の問い 55 で、オーナーがスナップの箱を離した時の閾値をこの条件に決め、スワイプもこれにそろえると決めた（2026-12-19、[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7857471337)。§3.4.1「スナップ」）。比べた候補は、Flutter の `PageView` が使う許容 $1 / (0.05 \cdot s)$ と Avalonia の 800 である。実装の 10 は、この条件で実装した。速さの追跡器は最後の 100 ms の点だけを読むので、その間に 18 論理画素を越えるには毎秒 180 論理画素ほどが要り、ここでは動きの条件のほうが先に効く。テスト（`StackSwipeTests`）は、条件のすぐ下（毎秒 167、読む点の動きが 16）とすぐ上（毎秒 200、動きが 20）で半分の前に離した 2 つの点の列を、偽の時計で入れ、下では戻り、上では進むことを確かめる。半分を越えて離した遅い点の列では進むことも確かめる
+    - 流す条件を越えた時は、速さの向きで決める。払う向きなら進み、逆の向きなら、半分を越えていても戻る。Flutter の `PageScrollPhysics` は、速さの向きに半ページを足して丸める（Flutter 3.38.0 の `widgets/page_view.dart` 587〜595 行目。GitHub の tag を読んだ。手元の `.repos/flutter` にはこのファイルが無い）
   - 既定は切る（設計の 3 つ目の PR #1352 の問い 13 で決定）。スワイプは選んだページを変えるので、ページの中にポインタを捕まえずにタッチで描く面があると、アプリが知らないうちにページが替わる。Avalonia の `Carousel.IsSwipeEnabled`（`src/Avalonia.Controls/Carousel.cs` 23〜24 行目、既定 false）と Fluent v9 の Carousel の `draggable`（既定 false）も既定で切る。Flutter の `TabBarView`（`material/tabs.dart` 2213 行目）と WinUI の Pivot は既定で払える
   - ページの中の要素とどちらが指を取るか（ジェスチャの競合）は、§7「タッチとペンのドラッグ（I1b）」の規則のままにする。スワイプする Stack は、横の軸を持つスクロールする箱と同じく、経路の bubble で Move を受ける。押した点からの $|\Delta x|$ が 18 論理画素を超え、その向きに隣のページがあり、まだどの箱もドラッグを取っていない時に、Stack がドラッグを取る。取ったら、押したノードに Cancel を送り、キャプチャを取る
     - ページの中の横にスクロールする箱は、Stack より内側なので、先に Move を受ける。その向きにまだ動ける範囲があれば、箱がドラッグを取り、Stack は動かない。範囲の端に着いていれば箱は取らず、Stack が取る。ドラッグの途中で、箱から Stack へ渡すことはしない（§7 の「範囲の端に着いても外の箱へは渡さない」と同じ）
     - 縦にスクロールする箱は $|\Delta y|$ で測るので、先に 18 を超えた軸の方がドラッグを取る。斜めの指は、横が先に超えれば Stack、縦が先なら縦の箱になる
     - スライダーのように押下でポインタを捕まえる部品の上では、その部品が勝つ（§13.1 の「Slider」と同じ。スクロールする箱の中でも、閾値を越えたドラッグは押下を捕まえた中の部品のものになる）
     - Flutter も同じく内側が勝つ。Move は当たった経路の最も内側から順に配られ（`gestures/binding.dart` 506 行目、`gestures/hit_test.dart` 144〜147 行目）、閾値を最初に越えて受け入れた認識器が勝つ（`gestures/arena.dart` 226〜240 行目）ので、`PageView` の中の横の `Scrollable` は端でも外へ渡さない。Avalonia 12.1.4 の Carousel は、動き始めの差の大きい方の軸に固定して、斜めのドラッグを 1 つの軸で扱う（`VirtualizingCarouselPanel.cs` 1102〜1107 行目）。WinUI は、中の `ScrollViewer` が端で外へつなぐ設定（`IsHorizontalScrollChainingEnabled`、`dxaml/xcp/dxaml/lib/ScrollViewer_Partial.cpp` 688〜697 行目）を持つが、XylemUI の §7 は端で渡さない形を選んでいる
+  - **実装の 10 の決定（2026-12-21 にオーナーがすべて推奨のとおりに決めた。[Issue #1258 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1258#issuecomment-7909454636)）:** 実装の PR を書く間に出た 8 問と、作者の提案 1 つである
+    - 問い 1（Stack だけで払った時の選択）: `Signal<TKey> selected` を受ける Stack の多重定義を足す。読むだけの `IReadOnlySignal<TKey>` の版に `Swipe = true` を渡すと `ArgumentException` にする。払った先のキーを書けないからである。退けた案は、実行時に型を調べる形と、`selected` の型を変える形である。Avalonia 12.1.4 の Carousel は `SelectedIndex` を自分で書く（`VirtualizingCarouselPanel.cs` 1086 行目）
+    - 問い 2（離した後）: §3.4.1「スナップ」と同じ Flutter の既定のばね（質量 0.5、硬さ 100、減衰比 1.1）で、離した位置と速さから行き先まで動かし、止まったフレームでキーを書く。止まる条件もスナップと同じで、行き先まで $1/s$ 論理画素の内に入り、速さが $1/(0.05 \cdot s)$ を下回った時である。ばねの途中でタッチかペンが Stack を押すと、ページをその場で掴み、その指がまた動かす。離せば、改めて進むか戻るかを決める（Flutter の `PageView` のばねの下の hold）。退けた案は、離した時にキーを書く形と、離したフレームで跳ぶ形（設計の 3 つ目の試作）である。Flutter の `TabBarView` はスクロールの終わりで index を書き（Flutter 3.38.0 の `material/tabs.dart` 2351〜2353 行目）、Avalonia は終わりのアニメーションの後で `SelectedIndex` を書く（`VirtualizingCarouselPanel.cs` 1424〜1431 行目）。行 B4 の FlipView も、ページが止まった時に今のキーを書く
+    - 問い 3（Motion）: 払って変わった選択には `StackOptions.Motion` を走らせない。ページはもう指とばねで動いている。退けた案は、止まった後で Motion も走らせる形である。Motion の動きの途中（出る子がいる間）は、払う操作を始めない（下の「実装の 10 の細部の決定」の 1）
+    - 問い 4（Tabs と Stepper の隣のページ）: 項目の順で次の、利用者が選べる項目である。`IsEnabled` が false の項目と、`IsLinear` で選べない段は飛ばす。キーが飛ばすのと同じである。端で回らない。退けた案は、すぐ隣だけを見る形と、Ctrl+Tab のように端で回る形である。Avalonia の Carousel は `SelectedIndex` ± 1 で、使えない項目を持たない（`VirtualizingCarouselPanel.cs` 1215 行目）。Stack だけの時は、項目の順で次の項目である
+    - 問い 5（NavigationView の口）: Tabs と Stepper と同じく、`options` の後ろに `StackOptions? stack = null` を足した。退けた案は `NavigationViewOptions.Stack` である
+    - 問い 6（NavigationView の隣のページ）: 木を深さ優先でたどった順（ルート、その子、最後に `FooterItems`）で、押しても選ばない項目（見出し、区切り、`SelectsOnInvoked` が false、`IsEnabled` が false）を飛ばす。ペインと節を開いているかで順は変わらない。最小の形では、ペインは閉じている。退けた案は、同じ親の項目だけの形と、ルートだけの形である。WinUI と Fluent v9 の NavigationView に払う操作があるかは確かめていない
+    - 問い 7（切り取り）: `Swipe` のある Stack は、いつも中身を自分の箱で切り取る（`Overflow.Clip`）。ドラッグの間、隣のページが箱の外にはみ出すからである。Flutter の `PageView` と `TabBarView` の既定も `Clip.hardEdge` である（Flutter 3.38.0 の `widgets/page_view.dart` 695 行目、`material/tabs.dart` 2092 行目）。退けた案は、ドラッグの間だけ切り取る形（始めと終わりで overflow を変えるので layout が要る）と、切り取らない形である
+    - 問い 8（型）: `bool Swipe { get; init; }` で、既定は false である。Avalonia の `Carousel.IsSwipeEnabled` と同じ形である（`Carousel.cs` 23〜24 行目）。退けた案は、軸などを持つ record である。設計は横の $\Delta x$ だけを使う
+    - 作者の提案: ドラッグかばねの途中で、アプリかキーが選択を変えた時と、項目が変わった時は、払う操作を捨てる。ページを元の場所に置き直し、隣のページを隠して止め直し、新しい選択をふつうに出す。退けた案は、払う操作を続ける形である
+  - **実装の 10 の細部の決定（作者の提案を、2026-12-21 にオーナーが 5 点とも提案のとおりに決めた。[PR #1536 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1536#issuecomment-7911826456)）:**
+    1. `Motion` の動きの途中（出る子か入る子が動いている間）には、払う操作を始めない
+    2. 払う向きは、ドラッグを取った時の向きの 1 つに決める。逆の向きへは 0 で止め、反対の隣のページは見せない
+    3. 進んで止まった時に、前のページにフォーカスがあれば、フォーカスを新しいページへ移す
+    4. 押したノードには Cancel を送る（ボタンの Click は出ない）。中のスクロールの箱は、端に着くまでドラッグを取る。Slider はスワイプに勝つ
+    5. ばねで動いている途中にタッチかペンが押すと、ページを掴む。§3.4.1「スナップ」の箱と同じ動きである
+  - **実装の形（実装の 10）:** Core の `WindowInput` が、スクロールの箱のドラッグと同じ道で、Stack の箱をドラッグの受け手にする。受け手は Core の内部の `ISwipeHost` で、`UiTree.SetSwipeHost` で箱に付ける。経路の bubble で、押した点からの $|\Delta x|$ が 18 を越え、その向きに隣のページがあり、まだどの箱もドラッグを取っていない時に、Stack がドラッグを取る。取ったら押したノードに Cancel を送り、キャプチャを取る。ドラッグの最初のフレームで、隣のページを見せて Scope を戻す。隣のページは、待っている子と同じく Stack の layout の外で上端に置き、Stack の幅にする。2 つのページは変形（`SetTransform`）で指に付いて動くので、layout は要らない。ばねは、スナップの箱と同じく `WindowInput` がフレームごとに進める。スクロールの箱と同じく、スワイプする Stack の箱は、子が受けない所でもポインタを受ける（当たりの領域を書く）。何も描かないページの上でも払えるようにするためである。スワイプする箱は、ノードの入力の旗（`NodeInput.Swipes`）で印を付け、ほかの当たりの領域の理由と同じく `WritesHitRegion` の 1 つとして読む。受け手そのものは木の辞書に置き、ドラッグを取る時だけ引く。最初の版は描くノードごとに辞書を引いたので、1 つのページを描く段が main より 18〜39 µs 伸びた（`docs/benchmarks/b5-swipe.md`「main との比べ」）。止まったフレームで、戻った時は隣のページを隠して止め直し、進んだ時は前のページを隠して止め、前のページにフォーカスがあれば新しいページへ移してから、キーを書く。ばねはフレームの layout の後で進むので、ページを隠す layout は次のフレームで走る（`docs/benchmarks/b5-swipe.md` の `commit_after`・`cancel_after`）
 
 **タブの一覧（TabOverview。形は Q18・Q27 で決定。絵の仕組みは Q29〜Q32 で決定）:**
 
@@ -2256,7 +2278,8 @@ public sealed record TabOverviewOptions<T>
   - 閉じた後の GPU のメモリ（[問い 9](https://github.com/YUKIKEDA/XylemUI/pull/1557#issuecomment-7947158083)）: 絵のテクスチャを放したフレームの終わりに、レンダラが `ID3D11DeviceContext::Flush` を 1 回呼ぶ。絵を放さないフレームでは呼ばない。放すだけでは、ドライバがメモリを持ち続け、開閉のたびに増える（`docs/benchmarks/b5-tab-overview.md`）。画面に出す窓では測っていない
   - 実装で出た 4 つの選択（[決定](https://github.com/YUKIKEDA/XylemUI/pull/1557#issuecomment-7947738634)、2026-12-22）:
     - フォーカス: 探して選んだタブのカードが無い時は最初のカードへ、カードが 1 枚も無い時は探す欄へ動かす
-    - 動きのある Stack: 子が入れ替わる動きの間は、まだ描いていない絵を描かず、動きが終わってから描く。前に描いた、選んだタブの絵は、動きの間も描き直す
+    - 動きのある Stack: 子が入れ替わる動きの間は、まだ描いていない絵を描かず、動きが終わってから描く。前に描いた、選んだタブの絵は、動きの間も描き直す。中身のスワイプ（指に付いて動く間と、離した後のばね）も、この動きに入る
+    - スワイプで中身ができたタブ（[決定](https://github.com/YUKIKEDA/XylemUI/pull/1557#issuecomment-7948858948)、2026-12-22）: スワイプは隣の中身を作る。離して元へ戻り、一度も選ばれなかったタブも、中身があるので絵を出す。問い C が題名のカードのままにするのは、描く中身が無いタブである
     - `Flush` は、閉じた時だけでなく、絵のテクスチャを放したどのフレームでも呼ぶ（タブが減った時、窓の大きさが変わって絵を作り直した時）
     - `CreateTab` だけを渡して `CreateTabIcon` を渡さない時は、新しいタブのボタンの中身を空にする（読み上げの名前は付く。絵は、実装の 9 つ目で Fluent の側が付ける）
   - キーの口の名前（アクションの 8 つは[決定](https://github.com/YUKIKEDA/XylemUI/pull/1557#issuecomment-7947748519)）: コンテキストは `PrimitiveKeyBindings.TabOverviewContext` と `TabOverviewGridContext`、アクションは `TabOverviewActions` の `Close`・`Search`・`FocusPrevious`・`FocusNext`・`FocusAbove`・`FocusBelow`・`Select`・`CloseTab`
@@ -2400,7 +2423,7 @@ public sealed record TabOverviewOptions<T>
   7. Primitives: PipsPager、PagerControl（LC3 の文を分ける口を含む）、ステータスバー。設計の 3 つ目の PR の後
   8. Core とレンダラと Primitives: TabOverview（絵の仕組みを含む）。設計の 2 つ目の PR の後
   9. Theme.Fluent: 全部の部品の見た目と golden、Narrator での実機の確認
-  10. Primitives: Stack の中身のスワイプ（`StackOptions.Swipe`、設計の 3 つ目の PR #1352 の問い 4。払う速さの閾値の数は、この PR がオーナーに聞いて上の「中身のタッチのスワイプ」に書く）と、Tabs・Stepper・NavigationView・Pivot が `StackOptions` を渡すこと、上の「中身のタッチのスワイプ」のジェスチャの競合。`docs/benchmarks/b5-swipe.md` の場面を `XylemUI.E2E` に入れ、本物のコードで測り直す。4 の後
+  10. Primitives: Stack の中身のスワイプ（`StackOptions.Swipe`、設計の 3 つ目の PR #1352 の問い 4。払う速さの閾値の数は 2026-12-19 に決まり、PR の中で出た問いは 2026-12-21 に決まった。上の「中身のタッチのスワイプ」）と、Tabs・Stepper・NavigationView・Pivot が `StackOptions` を渡すこと、上の「中身のタッチのスワイプ」のジェスチャの競合。`docs/benchmarks/b5-swipe.md` の場面を `XylemUI.E2E` に入れ、本物のコードで測り直す。4 の後
   - 1・2・3 は互いにファイルが重ならないので、別々の worktree で並べて進める。設計の 2 つ目の PR（PR #1267、TabOverview の絵の仕組み）と 3 つ目の PR（LC3 の文を分ける口、Q1・Q19 の試作の計測、Q26 の計測）は、スパイク #1259 の後に、1〜3 と並べて進める（3 つ目に分けたのは PR #1267 の問い I で決定）
   - 設計の 3 つ目の PR は、この PR のレビューが挙げた、まだ書いていない動きも、上流を読んで書く: 上の形での見出し・区切り・`FooterItems`・`PaneHeader`・`PaneFooter` の置き方、TabOverview のポインタの押下、探す欄と `CreateTab` のボタンの a11y。設計の 3 つ目の PR は、それぞれを NavigationView の「上の形の置き方」と、タブの一覧の「ポインタ」「探す欄と新しいタブのボタンの a11y」に書き、PR #1352 の問い 5-1〜6-6・7・8・14〜19 で決まった（2026-12-13）。TabOverview の閉じる口の細部は、その後に同じ日に決まった。決定（#1258 の TabOverview の問い 1〜6-2、[7671083554](https://github.com/YUKIKEDA/XylemUI/issues/1258#issuecomment-7671083554)）
 - **名前のある行が決めること:** 項目ごとのあふれる優先の順は行 B8（設計の PR #1327 の問い 1 で決定、実装の 3 つ目で入れる）、ページの積み重ねと戻るボタンは行 NS1、右から左の左右の入れ替えは行 P03b、NVDA での読み上げは行 Q27、AccessKit の LandmarkType は行 AX2 で出る
