@@ -1,5 +1,3 @@
-using System.Text;
-
 namespace XylemUI.Primitives;
 
 /// <summary>
@@ -11,9 +9,6 @@ internal sealed class PaletteSearch
 {
     private const double CasePenalty = 0.9;
     private const double LengthPenalty = 0.01;
-
-    // The characters of Latin letters with marks that the search reads as their ASCII letters, made once from .NET's decomposition.
-    private static readonly char[] Plain = MakePlain();
 
     // The texts, one after the other: text i is [_starts[i], _starts[i + 1]).
     private readonly char[] _original;
@@ -61,7 +56,7 @@ internal sealed class PaletteSearch
                 char c = text[k];
                 _original[at] = c;
                 _folded[at] = char.ToLowerInvariant(c);
-                _plain[at] = PlainOf(_folded[at]);
+                _plain[at] = LatinLetters.Plain(_folded[at]);
             }
 
             PaletteScoring.WriteBonuses(text, _bonus.AsSpan(_starts[i], text.Length));
@@ -211,7 +206,7 @@ internal sealed class PaletteSearch
             char lower = char.ToLowerInvariant(c);
             _foldedQuery[k] = lower;
             upper |= lower != c;
-            normalize &= PlainOf(lower) == lower;
+            normalize &= LatinLetters.Plain(lower) == lower;
         }
 
         if (_wordCount == _words.Length)

@@ -71,6 +71,50 @@ public sealed class PaletteSearchTests
     }
 
     /// <summary>
+    /// A word without a mark matches a text's letters read without their marks, and a letter that is no ASCII letter with a mark, or
+    /// is outside the tables' ranges, matches itself alone.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A search over the text given, which has one or more letters that are not ASCII.
+    ///
+    /// Steps:
+    /// - Set the query; score the text.
+    ///
+    /// Expected:
+    /// - Decomposed letters (é, Ä, ǖ, ẓ) and letters with a mark in their name (ø, ł, ß, ı) match; æ, þ, ə, the full-width ｅ, and
+    ///   the ss of a ß do not; æ matches itself; a word with a mark matches a text with the same mark alone.
+    /// </remarks>
+    /// <param name="query">The query.</param>
+    /// <param name="text">The text.</param>
+    /// <param name="matches">Whether the text matches.</param>
+    [Theory]
+    [InlineData("fe", "café", true)]
+    [InlineData("cafe", "CAFÉ", true)]
+    [InlineData("andern", "Ändern", true)]
+    [InlineData("u", "ǖ", true)]
+    [InlineData("z", "ẓ", true)]
+    [InlineData("smorrebrod", "smørrebrød", true)]
+    [InlineData("lodz", "Łódź", true)]
+    [InlineData("strase", "straße", true)]
+    [InlineData("isik", "ışık", true)]
+    [InlineData("strasse", "straße", false)]
+    [InlineData("ae", "æ", false)]
+    [InlineData("æ", "Æ", true)]
+    [InlineData("th", "þ", false)]
+    [InlineData("e", "ə", false)]
+    [InlineData("e", "ｅ", false)]
+    [InlineData("é", "É", true)]
+    [InlineData("é", "e", false)]
+    public void TryScore_Marks_ReadAsTheirLetters(string query, string text, bool matches)
+    {
+        var search = new PaletteSearch([text]);
+        search.SetQuery(query);
+
+        Assert.Equal(matches, search.TryScore(0, out _));
+    }
+
+    /// <summary>
     /// A query is tidied as zed tidies it, a text that misses a word does not match, an empty query matches all with 0, and the
     /// matched positions are those of the best path.
     /// </summary>
