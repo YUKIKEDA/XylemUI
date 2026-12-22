@@ -10,9 +10,10 @@ namespace XylemUI.E2E;
 // The costs of the emoji picker (row B8, design §13.1, "絵文字の選択"): Fluent.EmojiPicker, light, in a window core with no window and no GPU,
 // as CommandBarFlyoutCost's, 400 x 500 at scale 1, with text by DirectWrite and the English names. The clock steps 16 ms a frame.
 //
-// 1. The frame that shows the picker, over 31 rounds: with a font provider made for the round, where the check of which emoji the fonts
-//    draw runs over the whole list (first_), and again with the same provider, where its answer is kept (again_). Each is timed from
-//    the change of the signal that shows the picker to the end of the frame.
+// 1. Showing the picker, over 31 rounds: with a font provider made for the round, where which emoji the fonts draw is not known yet,
+//    and again with the same provider, where its answer is kept (again_). first_show_ is the frame that shows it, from the change of
+//    the signal that shows it to the end of the frame, with the first emoji checked; first_turn_ the turns of the UI thread after it,
+//    each of which checks more; first_list_ the frame that lists them all; and first_turns the number of the turns of a round.
 // 2. The frames of a scroll through the whole list, 40 a frame (a line of cells), down and back up: the first pass makes the strings of
 //    the emoji it shows and their names, and the pass after it makes none; the median and the greatest time, and the bytes of a frame.
 // 3. The frames of a scroll of 4 back and forth inside a line, which make no cell: the median and the greatest time, and the bytes.
@@ -21,6 +22,7 @@ internal static class EmojiPickerCost
 {
     private const int Samples = 31;
     private static readonly string[] Letters = ["c", "a", "t"];
+    private static readonly UiDispatcher Ui = new(static () => { });
 
     public static int Run()
     {
@@ -32,24 +34,33 @@ internal static class EmojiPickerCost
         using var report = new Report("emoji-picker");
         var first = new List<double>();
         var again = new List<double>();
+        var turns = new List<double>();
+        var lists = new List<double>();
+        SynchronizationContext.SetSynchronizationContext(Ui.SynchronizationContext);
         for (int i = -3; i < Samples; i++)
         {
             using var scene = new PickerScene();
             double cold = scene.TimeShow();
+            double list = scene.TimeRest(i >= 0 ? turns : null);
             scene.Hide();
             double kept = scene.TimeShow();
             if (i >= 0)
             {
                 first.Add(cold);
                 again.Add(kept);
+                lists.Add(list);
             }
         }
 
         report.Series("first_show_us", first);
+        report.Series("first_turn_us", turns);
+        report.Number("first_turns", (double)turns.Count / Samples);
+        report.Series("first_list_us", lists);
         report.Series("again_show_us", again);
         using (var scene = new PickerScene())
         {
             _ = scene.TimeShow();
+            _ = scene.TimeRest(null);
             scene.WriteScroll(report, "scroll_first_");
             scene.WriteScroll(report, "scroll_again_");
             scene.WriteStill(report);
@@ -94,13 +105,37 @@ internal static class EmojiPickerCost
             long start = Stopwatch.GetTimestamp();
             _shown.Set(true);
             _core.Frames.RunFrame();
-            double micros = Stopwatch.GetElapsedTime(start).TotalMicroseconds;
-            if (Grid().MaxOffset.Get().Y < 1_000)
+            return Stopwatch.GetElapsedTime(start).TotalMicroseconds;
+        }
+
+        // Runs the turns of the UI thread that check the rest of the emoji, each with the frame after it, and returns the
+        // microseconds of the longest of these frames, the one that lists them all.
+        public double TimeRest(List<double>? turns)
+        {
+            double longest = 0;
+            while (true)
             {
-                throw new InvalidOperationException("The picker shows no emoji.");
+                long start = Stopwatch.GetTimestamp();
+                int ran = Ui.Drain();
+                double micros = Stopwatch.GetElapsedTime(start).TotalMicroseconds;
+                if (ran == 0)
+                {
+                    break;
+                }
+
+                turns?.Add(micros);
+                Step();
+                start = Stopwatch.GetTimestamp();
+                _core.Frames.RunFrame();
+                longest = Math.Max(longest, Stopwatch.GetElapsedTime(start).TotalMicroseconds);
             }
 
-            return micros;
+            if (Grid().MaxOffset.Get().Y < 1_000)
+            {
+                throw new InvalidOperationException("The picker does not list the emoji.");
+            }
+
+            return longest;
         }
 
         public void Hide()
