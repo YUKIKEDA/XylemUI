@@ -37,6 +37,8 @@ public sealed class FluentThemeSwitchTests
             "SplitView",
             "DocumentTabs",
             "MenuSeparator",
+            "Tabs",
+            "CircularTabs",
         ];
 
     /// <summary>
@@ -265,6 +267,14 @@ public sealed class FluentThemeSwitchTests
                 new TabStripOptions<string> { IsClosable = _ => true, CloseRequested = _ => { } }
             ),
             "MenuSeparator" => Column(Fluent.MenuSeparator()).Width(100),
+            "Tabs" or "CircularTabs" => Fluent.Tabs(
+                Signal.Create<IReadOnlyList<string>>(["Home", "Report"]),
+                s => s,
+                Signal.Create("Home"),
+                look => Elements.Text(() => look.Item.Get()),
+                item => Elements.Text(() => item.Get()),
+                appearance: name == "Tabs" ? TabListAppearance.Transparent : TabListAppearance.FilledCircular
+            ),
             _ => throw new ArgumentOutOfRangeException(nameof(name), name, "Not a part of this test."),
         };
     }
