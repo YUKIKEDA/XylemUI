@@ -49,6 +49,60 @@ internal static class PopupPositioner
         return new Rect(x, y, width, height);
     }
 
+    /// <summary>
+    /// Returns the side of a placed popup that faces its anchor, and where the anchor's center falls along it (design §7.3, "The side
+    /// it was placed on"). The popup is outside the anchor on an axis where the anchor point and the gravity, after the flip, are on
+    /// the same end; the side is that axis's when it is the only one, and the popup's box does not overlap the anchor's on it.
+    /// </summary>
+    /// <param name="placement">The placement the popup was placed with.</param>
+    /// <param name="anchor">The anchor rectangle.</param>
+    /// <param name="placed">The popup's rectangle (<see cref="Place"/>).</param>
+    /// <param name="flippedX">Whether it was flipped horizontally.</param>
+    /// <param name="flippedY">Whether it was flipped vertically.</param>
+    /// <param name="anchorAt">Where the anchor's center falls along the side, from the start of the popup's rectangle; 0 for none.</param>
+    /// <returns>The side, or <see cref="PopupSide.None"/>.</returns>
+    public static PopupSide SideOf(in PopupPlacement placement, Rect anchor, Rect placed, bool flippedX, bool flippedY, out float anchorAt)
+    {
+        int x = Outside(placement, horizontal: true, flippedX);
+        int y = Outside(placement, horizontal: false, flippedY);
+        anchorAt = 0;
+        if ((x == 0) == (y == 0))
+        {
+            return PopupSide.None;
+        }
+
+        if (y != 0)
+        {
+            if (placed.Y < anchor.Y + anchor.Height && placed.Y + placed.Height > anchor.Y)
+            {
+                return PopupSide.None;
+            }
+
+            anchorAt = anchor.X + (anchor.Width * 0.5f) - placed.X;
+            return y > 0 ? PopupSide.Top : PopupSide.Bottom;
+        }
+
+        if (placed.X < anchor.X + anchor.Width && placed.X + placed.Width > anchor.X)
+        {
+            return PopupSide.None;
+        }
+
+        anchorAt = anchor.Y + (anchor.Height * 0.5f) - placed.Y;
+        return x > 0 ? PopupSide.Left : PopupSide.Right;
+    }
+
+    // The end of the anchor an axis puts the popup out past: 1 for the end (right or below), -1 for the start, 0 for neither.
+    private static int Outside(in PopupPlacement placement, bool horizontal, bool flipped)
+    {
+        int point = Side(placement.Anchor, horizontal);
+        if (point == 0 || point != Side(placement.Gravity, horizontal))
+        {
+            return 0;
+        }
+
+        return flipped ? -point : point;
+    }
+
     // One axis: the unconstrained position, then the flip when it fits, the slide, and the resize (Avalonia's order).
     private static (float Start, float Length, bool Flipped) Axis(
         bool horizontal,

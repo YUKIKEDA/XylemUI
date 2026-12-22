@@ -29,6 +29,7 @@ internal sealed class InputDress
     private readonly bool _trailing;
     private readonly FieldContext? _field;
     private readonly IReadOnlySignal<bool>? _invalid;
+    private readonly PickerStyle? _style;
 
     // How far the line of the focus has grown, from 0 to 1 (I's scaleX of the ::after).
     private readonly Animation _line = Animation.Create(FluentMotion.DurationNormal, Curve.Ease);
@@ -63,6 +64,7 @@ internal sealed class InputDress
     /// <param name="trailing">Whether the field has a frame after its text.</param>
     /// <param name="field">The form field around it, whose error the box shows; <see langword="null"/> for none.</param>
     /// <param name="invalid">Whether the part found a problem itself; <see langword="null"/> for a part that finds none.</param>
+    /// <param name="style">The values of the box's look the app sets; <see langword="null"/> for the theme's alone.</param>
     public InputDress(
         IReadOnlySignal<FluentTheme> theme,
         InputAppearance appearance,
@@ -71,9 +73,11 @@ internal sealed class InputDress
         bool leading,
         bool trailing,
         FieldContext? field,
-        IReadOnlySignal<bool>? invalid
+        IReadOnlySignal<bool>? invalid,
+        PickerStyle? style = null
     )
     {
+        _style = style;
         (_theme, _appearance, _shape, _size, _leading, _trailing, _field, _invalid) = (
             theme,
             appearance,
@@ -104,6 +108,9 @@ internal sealed class InputDress
 
         /// <summary>A token field: the chips and the text in a row that wraps (P).</summary>
         Tags,
+
+        /// <summary>A segmented field of dates and times, of one line, whose focus moves between the segments inside it.</summary>
+        Segments,
     }
 
     /// <summary>
@@ -114,6 +121,12 @@ internal sealed class InputDress
     public bool SearchBox { get; init; }
 
     private bool Underline => _appearance == InputAppearance.Underline;
+
+    // The radius of the box's corners: the app's, else none for the underline appearance and borderRadiusMedium for the others.
+    private float RadiusOf(FluentTheme theme) => _style?.Radius ?? (Underline ? 0 : theme.Radii.BorderRadiusMedium);
+
+    // Whether the field holds the focus: its node, or a segment inside it.
+    private bool HoldsFocus() => _shape == Shape.Segments ? Primitive.HoldsFocusWithin(_input) : Primitive.HoldsFocus(_input);
 
     /// <summary>
     /// Dresses the field once it is made: the frame row, the field's node, and its placeholder.
@@ -174,7 +187,7 @@ internal sealed class InputDress
 
     private void FocusIn(in FocusEvent e)
     {
-        if (e.Target == _input && !_focused)
+        if (!_focused && (_shape == Shape.Segments ? HoldsFocus() : e.Target == _input))
         {
             _focused = true;
 
@@ -187,7 +200,7 @@ internal sealed class InputDress
     private void FocusOut(in FocusEvent e)
     {
         // The field keeps the focus, and its line, while its window is not active, as its pseudo-state focus within does.
-        if (e.Target == _input && _focused && !Primitive.HoldsFocus(_input))
+        if (_focused && (_shape == Shape.Segments || e.Target == _input) && !HoldsFocus())
         {
             _focused = false;
 
@@ -241,29 +254,31 @@ internal sealed class InputDress
         // The frames before and after the text: colorNeutralForeground3 (I lines 303 to 314); the text colorNeutralForeground1 and
         // the placeholder colorNeutralForeground4 at full opacity (I lines 245 to 252); colorNeutralForegroundDisabled for all three
         // while disabled (I lines 293 to 300 and 312 to 314).
+        // The app's values take the theme's (PickerStyle); its border at rest is not the error's.
         var disabled = new PaintStyle { Foreground = c.ColorNeutralForegroundDisabled };
+        Paint border = invalid || _style?.Border is not { } app ? rest : app;
         _ = _frame
-            .Background(background)
-            .BorderPaint(rest)
+            .Background(_style?.Background ?? background)
+            .BorderPaint(border)
             .Foreground(c.ColorNeutralForeground3)
-            .Hovered(new PaintStyle { BorderPaint = hover })
-            .Pressed(new PaintStyle { BorderPaint = press })
+            .Hovered(_style?.Hovered ?? new PaintStyle { BorderPaint = hover })
+            .Pressed(_style?.Pressed ?? new PaintStyle { BorderPaint = press })
             .FocusWithin(new PaintStyle { BorderPaint = within })
-            .Disabled(disabled with { Background = none, BorderPaint = c.ColorNeutralStrokeDisabled });
-        _ = _input.Foreground(c.ColorNeutralForeground1).Disabled(disabled);
+            .Disabled(_style?.Disabled ?? disabled with { Background = none, BorderPaint = c.ColorNeutralStrokeDisabled });
+        _ = _input.Foreground(_style?.Foreground ?? c.ColorNeutralForeground1).Disabled(disabled);
         if (!_placeholder.IsNone)
         {
             _ = _placeholder.Opacity(1).Foreground(c.ColorNeutralForeground4).Disabled(disabled);
         }
 
-        Lay(theme, rest);
+        Lay(theme, border);
         _drawn = theme;
         Redraw();
     }
 
     // The layout's values, written when they change: the height, the text, the border and its corners, the gap between the frames
     // and the text, and the room beside the text.
-    private void Lay(FluentTheme theme, Color border)
+    private void Lay(FluentTheme theme, Paint border)
     {
         FluentSpacing s = theme.Spacing;
         bool compact = theme.Density == Density.Compact;
@@ -271,15 +286,9 @@ internal sealed class InputDress
         // Compact makes each size 24 high with the small size's room and keeps the text (design §13.1, question 63; WinUI's
         // DensityStyles/Compact.xaml lines 10 to 11).
         InputSize room = compact ? InputSize.Small : _size;
-        FluentTypography type = theme.Typography;
-        FluentTextStyle text = _size switch
-        {
-            InputSize.Small => type.Caption1,
-            InputSize.Large => type.Body2,
-            _ => type.Body1,
-        };
+        FluentTextStyle text = TextOf(theme.Typography, _size);
         float stroke = theme.Sizes.StrokeWidths.StrokeWidthThin;
-        float radius = Underline ? 0 : theme.Radii.BorderRadiusMedium;
+        float radius = RadiusOf(theme);
         float height;
         float gap;
         EdgeRoom frame;
@@ -319,7 +328,7 @@ internal sealed class InputDress
                 // spacingHorizontalXXS apart (lines 27 to 30); Q: the text in Body1 with spacingVerticalSNudge or MNudge above and below
                 // it (lines 41 to 49). The row of the chips takes its own room (TokenChips). The token field has no Compact look.
                 height = FieldHeight(_size);
-                text = type.Body1;
+                text = theme.Typography.Body1;
                 float across = _size == InputSize.Large ? s.SpacingVerticalMNudge : s.SpacingVerticalSNudge;
                 frame = new EdgeRoom(s.SpacingHorizontalM, 0, s.SpacingHorizontalM, 0);
                 input = new EdgeRoom(0, across, 0, across);
@@ -340,12 +349,7 @@ internal sealed class InputDress
                 // border, split at a frame between the box (SNudge, MNudge, M) and the text (XXS, XXS, SNudge) (lines 22 to 40 and
                 // 218 to 292); a gap of spacingHorizontalXXS between the frames and the text, SNudge when large (lines 46 and 129).
                 height = compact ? 24 : FieldHeight(_size);
-                (float box, float beside) = room switch
-                {
-                    InputSize.Small => (s.SpacingHorizontalSNudge, s.SpacingHorizontalXXS),
-                    InputSize.Large => (s.SpacingHorizontalM, s.SpacingHorizontalSNudge),
-                    _ => (s.SpacingHorizontalMNudge, s.SpacingHorizontalXXS),
-                };
+                (float box, float beside) = LineRoom(s, room);
                 gap = room == InputSize.Large ? s.SpacingHorizontalSNudge : s.SpacingHorizontalXXS;
                 if (SearchBox)
                 {
@@ -414,6 +418,50 @@ internal sealed class InputDress
     }
 
     /// <summary>
+    /// The text of a field of a size: Caption1, Body1, or Body2 (I lines 118 to 130).
+    /// </summary>
+    /// <param name="type">The theme's typography.</param>
+    /// <param name="size">The size.</param>
+    /// <returns>The text.</returns>
+    internal static FluentTextStyle TextOf(FluentTypography type, InputSize size) =>
+        size switch
+        {
+            InputSize.Small => type.Caption1,
+            InputSize.Large => type.Body2,
+            _ => type.Body1,
+        };
+
+    /// <summary>
+    /// The room between a field of one line's border and its text, with no frame before or after it: the box's room and the room
+    /// beside the text (I lines 22 to 40 and 218 to 292), the small size's in <see cref="Density.Compact"/>.
+    /// </summary>
+    /// <param name="theme">The theme.</param>
+    /// <param name="size">The size.</param>
+    /// <returns>The room.</returns>
+    internal static float LineTextInset(FluentTheme theme, InputSize size)
+    {
+        (float box, float beside) = LineRoom(theme.Spacing, theme.Density == Density.Compact ? InputSize.Small : size);
+        return box + beside;
+    }
+
+    /// <summary>
+    /// The height of a field of one line of a size in a theme: 24 in <see cref="Density.Compact"/>, else
+    /// <see cref="FieldHeight"/>.
+    /// </summary>
+    /// <param name="theme">The theme.</param>
+    /// <param name="size">The size.</param>
+    /// <returns>The height.</returns>
+    internal static float LineHeight(FluentTheme theme, InputSize size) => theme.Density == Density.Compact ? 24 : FieldHeight(size);
+
+    private static (float Box, float Beside) LineRoom(FluentSpacing s, InputSize room) =>
+        room switch
+        {
+            InputSize.Small => (s.SpacingHorizontalSNudge, s.SpacingHorizontalXXS),
+            InputSize.Large => (s.SpacingHorizontalM, s.SpacingHorizontalSNudge),
+            _ => (s.SpacingHorizontalMNudge, s.SpacingHorizontalXXS),
+        };
+
+    /// <summary>
     /// The height of a field of one line of a size: 24, 32, or 40 (I lines 16 to 20 and 118 to 130).
     /// </summary>
     /// <param name="size">The size.</param>
@@ -458,7 +506,7 @@ internal sealed class InputDress
 
         FluentColors c = theme.Colors;
         float stroke = theme.Sizes.StrokeWidths.StrokeWidthThin;
-        float radius = Underline ? 0 : theme.Radii.BorderRadiusMedium;
+        float radius = RadiusOf(theme);
         bool pressed = (states & PartStates.Pressed) != 0;
 
         // The outline's bottom edge: colorNeutralStrokeAccessible, its hover, and its press or focus within (I lines 56 to 59 and 134

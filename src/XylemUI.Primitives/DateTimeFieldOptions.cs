@@ -82,4 +82,22 @@ public sealed record DateTimeFieldOptions
     /// <see langword="null"/>, the default, shows the row with no look.
     /// </summary>
     public Func<Element, Element>? Field { get; init; }
+
+    /// <summary>
+    /// Gets what a theme runs to give one field its box: given the field's index, 0 for the first and 1 for a range's end, and the
+    /// row of its segments, it returns a node that holds the row, made again with the segments. <see langword="null"/> for none.
+    /// </summary>
+    internal Func<int, Element, Element>? SideDress { get; init; }
+
+    /// <summary>
+    /// Gets what a theme runs to give a segment its look: given the node that takes the segment's focus and whether the segment is
+    /// empty, which the field writes when the segment changes. <see langword="null"/> for none.
+    /// </summary>
+    internal Action<Element, IReadOnlySignal<bool>>? SegmentDress { get; init; }
+
+    /// <summary>
+    /// Gets the signals the field writes whether the last reading found its first and its second field wrong to, which a theme's
+    /// look reads; <see langword="null"/> for none.
+    /// </summary>
+    internal (Signal<bool> Start, Signal<bool> End)? Invalid { get; init; }
 }

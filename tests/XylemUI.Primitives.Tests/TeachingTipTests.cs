@@ -358,6 +358,53 @@ public sealed class TeachingTipTests
     }
 
     /// <summary>
+    /// The content of a teaching tip with no target reads no side, as it is placed inside the window's root, while that of one below
+    /// its target reads the top side (design §7.3, "The side it was placed on"; Issue #1522's question 3).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A column of a box of 100 × 30 with a teaching tip below it, and a teaching tip with no target, both open from the start; the
+    ///   content of each is a box of 200 × 40 that takes the reader while it is made and writes what it reads in its draw function.
+    ///
+    /// Steps:
+    /// - Start the window; settle; read what each drew last.
+    ///
+    /// Expected:
+    /// - Two popups; the one with the target read Top at 50 (the target's center); the one with no target read None at 0.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task NoTarget_ReadsNoSide()
+    {
+        var open = Signal.Create(true);
+        var none = Signal.Create(true);
+        (PopupSide, float) targeted = default;
+        (PopupSide, float) untargeted = (PopupSide.Top, -1);
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Column(
+                Box()
+                    .Width(100)
+                    .Height(30)
+                    .TeachingTip(open, () =>
+                    {
+                        PopupPlacedSide placed = PopupPlacedSide.Read();
+                        return Box().Width(200).Height(40).Draw((_, _) => targeted = (placed.Side, placed.AnchorAt));
+                    }),
+                TeachingTip(none, () =>
+                {
+                    PopupPlacedSide placed = PopupPlacedSide.Read();
+                    return Box().Width(200).Height(40).Draw((_, _) => untargeted = (placed.Side, placed.AnchorAt));
+                })
+            )
+        );
+        _ = app.PumpAndSettle();
+
+        Assert.Equal(2, app.Popups.Count);
+        Assert.Equal((PopupSide.Top, 50f), targeted);
+        Assert.Equal((PopupSide.None, 0f), untargeted);
+    }
+
+    /// <summary>
     /// A teaching tip with no target closes as one with a target does: by its close button, and not by a press outside it.
     /// </summary>
     /// <remarks>
