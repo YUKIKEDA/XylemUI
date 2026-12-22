@@ -22,7 +22,7 @@ public sealed partial class ElementsTests
     /// - The named Taffy test, built with <c>FlexGrow</c>, <c>FlexShrink</c>, and <c>FlexBasis</c> (<see cref="BuildL18Scene"/>).
     ///
     /// Steps:
-    /// - Mount it in a row; compare its rectangles with the test's expectations.
+    /// - Mount it in a block, which keeps its size; compare its rectangles with the test's expectations.
     ///
     /// Expected:
     /// - No difference.
@@ -35,7 +35,9 @@ public sealed partial class ElementsTests
         {
             var scene = new Scene();
             Element root = default;
-            scene.Mount(() => Row(root = BuildL18Scene(name)));
+            // A block holds the test's root at its own size: in a row, the 500 wide root of flex_grow_less_than_factor_one would shrink
+            // to the scene's 200.
+            scene.Mount(() => Box(root = BuildL18Scene(name)));
 
             IReadOnlyList<string> differences = TaffyFixture.CompareBuilt(name, scene.Tree, root.Node);
             Assert.True(differences.Count == 0, $"{name}\n{string.Join('\n', differences)}");
