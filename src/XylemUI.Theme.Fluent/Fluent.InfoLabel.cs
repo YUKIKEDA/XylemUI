@@ -14,6 +14,11 @@ public static partial class Fluent
     // usePopoverSurfaceStyles.styles.ts line 53); the large label's takes the medium popover's 16.
     private const float InfoSmallPadding = 12;
 
+    // The popover's arrow (withArrow, U line 70): 6 high on the small popover and 8 on the medium one (react-popover's
+    // usePopoverSurfaceStyles.styles.ts lines 14 to 18).
+    private const float InfoSmallArrow = 6;
+    private const float InfoArrow = 8;
+
     /// <summary>
     /// Makes a label with an info button (<see cref="Primitive.InfoLabel"/>) drawn as Fluent v9's InfoLabel: the label's text in
     /// <see cref="FluentTypography.Caption1"/>, <see cref="FluentTypography.Body1"/>, or <see cref="FluentTypography.Subtitle2"/> for
@@ -21,7 +26,9 @@ public static partial class Fluent
     /// <see cref="FluentRadii.BorderRadiusMedium"/> holding the info icon of 12, 16, or 20, regular, and filled while the pointer is
     /// over it or its flyout is open. Under the pointer it takes the transparent hover's background and the brand's hover text, and
     /// while it is open the selected ones. The flyout goes above the button from its start (U line 66) on the popover's surface, at
-    /// most 264 wide, its text Caption1 with a padding of 12, or Body1 with 16 for the large label.
+    /// most 264 wide, its text Caption1 with a padding of 12, or Body1 with 16 for the large label. Its arrow, 6 high (8 for the
+    /// large label), points from the side it was placed on at the button's center (design §7.3, "The side it was placed on"), and the
+    /// flyout goes as much further from the button for it; a placement with no one side toward the button has no arrow.
     /// </summary>
     /// <param name="label">The label: usually a text.</param>
     /// <param name="info">What the flyout shows.</param>
@@ -48,6 +55,7 @@ public static partial class Fluent
         options ??= new InfoLabelOptions();
         var dress = new InfoButtonDress(theme, size);
         FlyoutOptions flyout = options.Flyout ?? new FlyoutOptions { Placement = new PopupPlacement(PopupAnchor.TopLeft, PopupAnchor.TopRight) };
+        flyout = flyout with { Placement = WithArrow(flyout.Placement, dress.Arrow) };
         Func<Element, Element>? app = options.Button;
         Element row = Primitive.InfoLabel(
             label,
@@ -170,21 +178,26 @@ public static partial class Fluent
             return button;
         }
 
+        // The height of the popover's arrow: the small popover's, or the medium one's for the large label (U lines 25 to 29).
+        public float Arrow => size == InfoLabelSize.Large ? InfoArrow : InfoSmallArrow;
+
         // The flyout's surface: the popover's, at most 264 wide, with the small popover's padding and Caption1, or the medium one's
-        // and Body1 for the large label (B lines 99 to 105, 117 to 122).
+        // and Body1 for the large label (B lines 99 to 105, 117 to 122), with the arrow.
         public Element Surface(Element content) =>
             size == InfoLabelSize.Large
                 ? PopoverSurface(
                     theme,
                     Elements.Box(content).MaxWidth(InfoMaxWidth - (2 * (PopoverPadding + PopoverBorder))),
                     PopoverPadding,
-                    static t => t.Typography.Body1
+                    static t => t.Typography.Body1,
+                    InfoArrow
                 )
                 : PopoverSurface(
                     theme,
                     Elements.Box(content).MaxWidth(InfoMaxWidth - (2 * (InfoSmallPadding + PopoverBorder))),
                     InfoSmallPadding,
-                    static t => t.Typography.Caption1
+                    static t => t.Typography.Caption1,
+                    InfoSmallArrow
                 );
     }
 }

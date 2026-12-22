@@ -256,6 +256,10 @@ internal sealed partial class UiTree
     // a scroll state attached later leaves them as they are.
     private readonly Dictionary<NodeHandle, SnapPoints> _snaps = [];
 
+    // What a touch's horizontal drag moves on the nodes that swipe (design §13.1, "The content's touch swipe"): few stacks swipe, so
+    // they are kept apart from UiNode too; the node's input marks it (NodeInput.Swipes), which the frame reads for its hit region.
+    private readonly Dictionary<NodeHandle, ISwipeHost> _swipeHosts = [];
+
     // The layout size states attached to nodes (design §3.4.1, row B5): few nodes have one, so they are kept apart from UiNode too.
     private readonly Dictionary<NodeHandle, LayoutSizeState> _layoutSizeStates = [];
 
@@ -1021,6 +1025,38 @@ internal sealed partial class UiTree
     /// <param name="node">The container.</param>
     /// <returns>The snap.</returns>
     internal SnapPoints? SnapOf(NodeHandle node) => _snaps.Count > 0 && _snaps.TryGetValue(node, out SnapPoints? snap) ? snap : null;
+
+    /// <summary>
+    /// Makes a touch's or a pen's horizontal drag move a node, or stops it (design §13.1, "The content's touch swipe").
+    /// </summary>
+    /// <param name="node">The node.</param>
+    /// <param name="host">What the drag moves; <see langword="null"/> for none.</param>
+    internal void SetSwipeHost(NodeHandle node, ISwipeHost? host)
+    {
+        UiThread.VerifyAccess();
+        if (host is null)
+        {
+            if (!_swipeHosts.Remove(node))
+            {
+                return;
+            }
+        }
+        else
+        {
+            _swipeHosts[node] = host;
+        }
+
+        InputOf(node).Swipes = host is not null;
+        Invalidation.Invalidate(this, node, ChangeKind.Color);
+    }
+
+    /// <summary>
+    /// Returns what a touch's horizontal drag of a node moves, or <see langword="null"/> for a node that does not swipe.
+    /// </summary>
+    /// <param name="node">The node.</param>
+    /// <returns>The host.</returns>
+    internal ISwipeHost? SwipeHostOf(NodeHandle node) =>
+        Nodes.GetRef(node).Input is { Swipes: true } && _swipeHosts.TryGetValue(node, out ISwipeHost? host) ? host : null;
 
     /// <summary>
     /// Returns a node's scroll position, in logical pixels: its state's, or none.
@@ -3634,6 +3670,11 @@ internal sealed partial class UiTree
         if (_snaps.Count > 0)
         {
             _ = _snaps.Remove(node);
+        }
+
+        if (_swipeHosts.Count > 0)
+        {
+            _ = _swipeHosts.Remove(node);
         }
 
         if (_layoutSizeStates.Count > 0 && _layoutSizeStates.Remove(node, out LayoutSizeState? sizeState))
