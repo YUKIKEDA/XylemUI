@@ -54,7 +54,7 @@ public sealed record AutoCompleteOptions<T>
     public float MaxDropDownHeight
     {
         get => _maxDropDownHeight;
-        init => _maxDropDownHeight = Positive(value);
+        init => (_maxDropDownHeight, HasMaxDropDownHeight) = (Positive(value), true);
     }
 
     // The most height, when it is a positive, finite number.
@@ -84,4 +84,20 @@ public sealed record AutoCompleteOptions<T>
     /// the button as it is. Read only while <see cref="DropDownButton"/> is <see langword="true"/>.
     /// </summary>
     public Func<Element, Element>? DropDownButtonLook { get; init; }
+
+    /// <summary>
+    /// Gets a value indicating whether the app gave <see cref="MaxDropDownHeight"/>: a theme gives its own height to a list that has
+    /// none (design §13.1, "文字の入力の組", "テーマ", question 60).
+    /// </summary>
+    internal bool HasMaxDropDownHeight { get; private init; }
+
+    /// <summary>
+    /// Gets what a theme runs to give the field its look (<see cref="TextFieldOptions"/>); <see langword="null"/> for none.
+    /// </summary>
+    internal TextFieldDress? Dress { get; init; }
+
+    /// <summary>
+    /// Gets what makes the content of the open button; <see langword="null"/> for the part's own mark. A theme gives its icon here.
+    /// </summary>
+    internal Func<Element>? DropDownContent { get; init; }
 }
