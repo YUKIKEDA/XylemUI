@@ -846,6 +846,56 @@ public sealed class NavigationViewTests
         _ = PerformanceAssert.DoesNotAllocate(1_000, OpenClose);
     }
 
+    /// <summary>
+    /// The look of an item is told where the item lies: the open pane, the strip, or the flyout of the children, in the strip and in
+    /// the drawer too (the owner's answer to question 4, Issue #1258, comment 7947844816).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The left form at 1,100, open, with a flyout's look that wraps the list in a box.
+    ///
+    /// Steps:
+    /// - Read home's place and the heading's. Close the pane and read them. Click docs in the strip; read d1's place. Resize to 800,
+    ///   the compact form, open the pane in the drawer, and read home's place.
+    ///
+    /// Expected:
+    /// - The open pane, twice; the strip, twice, on the same look; the flyout, whose list the app's look wrapped once; the open pane
+    ///   in the drawer.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Placement_TellsPaneStripFlyoutAndDrawer()
+    {
+        int wrapped = 0;
+        await using Scene scene = await Scene.StartAsync(
+            new NavigationViewOptions<string, string>
+            {
+                FlyoutPanel = list =>
+                {
+                    wrapped++;
+                    return Box(list).Padding(4);
+                },
+            }
+        );
+        NavigationItemLook<string> home = scene.Look("home");
+        NavigationItemLook<string> head = scene.Look("head");
+        (NavigationItemPlacement, NavigationItemPlacement) open = (home.Placement.Get(), head.Placement.Get());
+
+        scene.PressToggle();
+        (NavigationItemPlacement, NavigationItemPlacement) closed = (home.Placement.Get(), head.Placement.Get());
+        scene.Click("docs");
+        NavigationItemPlacement child = scene.Look("d1").Placement.Get();
+        int wrappedOnce = wrapped;
+        _ = scene.Keys((Key.Escape, KeyModifiers.None));
+        scene.Resize(800);
+        scene.PressToggle();
+
+        Assert.Equal((NavigationItemPlacement.OpenPane, NavigationItemPlacement.OpenPane), open);
+        Assert.Equal((NavigationItemPlacement.CompactPane, NavigationItemPlacement.CompactPane), closed);
+        Assert.Equal((NavigationItemPlacement.Flyout, 1), (child, wrappedOnce));
+        Assert.Equal(NavigationItemPlacement.OpenPane, scene.Look("home").Placement.Get());
+    }
+
     private sealed class Scene : IAsyncDisposable
     {
         private readonly List<(string Key, Element Node, NavigationItemLook<string> Look)> _items = [];
@@ -944,6 +994,8 @@ public sealed class NavigationViewTests
 
         // The live item of a key made last: a drawer's or a flyout's over the pane's.
         public Element Item(string key) => _items.Last(i => i.Key == key && App.Tree.Nodes.IsAlive(i.Node.Node)).Node;
+
+        public NavigationItemLook<string> Look(string key) => _items.Last(i => i.Key == key && App.Tree.Nodes.IsAlive(i.Node.Node)).Look;
 
         // A click 10 from the item's left, inside the strip too.
         public void Click(string key)

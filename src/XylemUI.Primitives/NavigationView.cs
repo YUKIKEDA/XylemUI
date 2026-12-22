@@ -1,7 +1,29 @@
+using XylemUI.RecordTextSwitches.Primitives;
 using static XylemUI.Elements;
 using NodeHandle = XylemUI.Handle<XylemUI.UiNode>;
 
 namespace XylemUI.Primitives;
+
+/// <summary>
+/// What a theme lays on the buttons a navigation view makes itself (design §13.1, "The navigation group", "NavigationView"), around
+/// the contents the options made.
+/// </summary>
+/// <param name="Toggle">Takes the node of the button that opens and closes the pane, and its content.</param>
+/// <param name="More">Takes the node of the top form's "More" button, and its content.</param>
+internal sealed record NavigationViewDress(Action<Element, Element> Toggle, Action<Element, Element> More)
+{
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "NavigationViewDress";
+        }
+
+        var text = RecordText.Begin("NavigationViewDress");
+        return RecordText.End(text, PrintMembers(text));
+    }
+}
 
 /// <content>
 /// The navigation view (design §13.1, "The navigation group", "NavigationView").
@@ -75,10 +97,41 @@ public static partial class Primitive
         NavigationViewOptions<T, TKey>? options = null,
         StackOptions? stack = null
     )
+        where TKey : struct => NavigationView(roots, key, children, hasChildren, selected, item, content, options, stack, dress: null);
+
+    /// <summary>
+    /// Makes a navigation view with keys of a value type, whose own buttons <paramref name="dress"/> lays a look on.
+    /// </summary>
+    /// <typeparam name="T">The type of an item.</typeparam>
+    /// <typeparam name="TKey">The type of an item's key, which tells the items apart in the whole tree.</typeparam>
+    /// <param name="roots">The items of the pane's main list, in their order.</param>
+    /// <param name="key">The function that gives an item's key.</param>
+    /// <param name="children">The function that gives an item's children; the view calls it once for an item.</param>
+    /// <param name="hasChildren">Whether an item has children, read when its look is made.</param>
+    /// <param name="selected">The key of the selected item, written both ways; <see langword="null"/> selects none.</param>
+    /// <param name="item">Makes the look of an item.</param>
+    /// <param name="content">Makes the content of an item from its item's signal.</param>
+    /// <param name="options">The settings; the defaults when <see langword="null"/>.</param>
+    /// <param name="stack">The content's settings; the defaults when <see langword="null"/>.</param>
+    /// <param name="dress">What a theme lays on the view's own buttons; <see langword="null"/> for none.</param>
+    /// <returns>The view's root.</returns>
+    /// <exception cref="InvalidOperationException">No window's root function is running, or there is no current scope.</exception>
+    internal static Element NavigationView<T, TKey>(
+        IReadOnlySignal<IReadOnlyList<T>> roots,
+        Func<T, TKey> key,
+        Func<T, IReadOnlySignal<IReadOnlyList<T>>> children,
+        Func<T, bool> hasChildren,
+        Signal<TKey?> selected,
+        Func<NavigationItemLook<T>, Element> item,
+        Func<IReadOnlySignal<T>, Element> content,
+        NavigationViewOptions<T, TKey>? options,
+        StackOptions? stack,
+        NavigationViewDress? dress
+    )
         where TKey : struct
     {
         ArgumentNullException.ThrowIfNull(selected);
-        return NavigationView(roots, key, children, hasChildren, new ValueNavigationSelection<TKey>(selected), item, content, options, stack);
+        return NavigationView(roots, key, children, hasChildren, new ValueNavigationSelection<TKey>(selected), item, content, options, stack, dress);
     }
 
     /// <summary>
@@ -113,10 +166,52 @@ public static partial class Primitive
         NavigationViewOptions<T, TKey>? options = null,
         StackOptions? stack = null
     )
+        where TKey : class => NavigationView(roots, key, children, hasChildren, selected, item, content, options, stack, dress: null);
+
+    /// <summary>
+    /// Makes a navigation view with keys of a reference type, whose own buttons <paramref name="dress"/> lays a look on.
+    /// </summary>
+    /// <typeparam name="T">The type of an item.</typeparam>
+    /// <typeparam name="TKey">The type of an item's key, which tells the items apart in the whole tree.</typeparam>
+    /// <param name="roots">The items of the pane's main list, in their order.</param>
+    /// <param name="key">The function that gives an item's key.</param>
+    /// <param name="children">The function that gives an item's children; the view calls it once for an item.</param>
+    /// <param name="hasChildren">Whether an item has children, read when its look is made.</param>
+    /// <param name="selected">The key of the selected item, written both ways; <see langword="null"/> selects none.</param>
+    /// <param name="item">Makes the look of an item.</param>
+    /// <param name="content">Makes the content of an item from its item's signal.</param>
+    /// <param name="options">The settings; the defaults when <see langword="null"/>.</param>
+    /// <param name="stack">The content's settings; the defaults when <see langword="null"/>.</param>
+    /// <param name="dress">What a theme lays on the view's own buttons; <see langword="null"/> for none.</param>
+    /// <returns>The view's root.</returns>
+    /// <exception cref="InvalidOperationException">No window's root function is running, or there is no current scope.</exception>
+    internal static Element NavigationView<T, TKey>(
+        IReadOnlySignal<IReadOnlyList<T>> roots,
+        Func<T, TKey> key,
+        Func<T, IReadOnlySignal<IReadOnlyList<T>>> children,
+        Func<T, bool> hasChildren,
+        Signal<TKey?> selected,
+        Func<NavigationItemLook<T>, Element> item,
+        Func<IReadOnlySignal<T>, Element> content,
+        NavigationViewOptions<T, TKey>? options,
+        StackOptions? stack,
+        NavigationViewDress? dress
+    )
         where TKey : class
     {
         ArgumentNullException.ThrowIfNull(selected);
-        return NavigationView(roots, key, children, hasChildren, new ReferenceNavigationSelection<TKey>(selected), item, content, options, stack);
+        return NavigationView(
+            roots,
+            key,
+            children,
+            hasChildren,
+            new ReferenceNavigationSelection<TKey>(selected),
+            item,
+            content,
+            options,
+            stack,
+            dress
+        );
     }
 
     private static Element NavigationView<T, TKey>(
@@ -128,7 +223,8 @@ public static partial class Primitive
         Func<NavigationItemLook<T>, Element> item,
         Func<IReadOnlySignal<T>, Element> content,
         NavigationViewOptions<T, TKey>? options,
-        StackOptions? stack
+        StackOptions? stack,
+        NavigationViewDress? dress
     )
         where TKey : notnull
     {
@@ -142,6 +238,7 @@ public static partial class Primitive
         return new NavigationViewState<T, TKey>(roots, key, children, hasChildren, selected, item, content, options ?? new())
         {
             StackOptions = stack,
+            Dress = dress,
         }.Build();
     }
 
@@ -294,6 +391,11 @@ public static partial class Primitive
         /// Gets the content's settings, which its stack takes.
         /// </summary>
         public StackOptions? StackOptions { get; init; }
+
+        /// <summary>
+        /// Gets what a theme lays on the buttons the view makes itself.
+        /// </summary>
+        public NavigationViewDress? Dress { get; init; }
 
         public NavigationViewState(
             IReadOnlySignal<IReadOnlyList<T>> roots,
@@ -581,18 +683,23 @@ public static partial class Primitive
         // tooltip, NavigationView.cpp lines 540 to 554).
         private Element MoreButton(ItemList band)
         {
-            Element more = Button(_options.MoreIcon?.Invoke() ?? Box(), () => _menuOpen.Set(!_menuOpen.Peek()))
+            Element icon = _options.MoreIcon?.Invoke() ?? Box();
+            Element more = Button(icon, () => _menuOpen.Set(!_menuOpen.Peek()))
                 .Flyout(
                     _menuOpen,
-                    band.BuildMenu,
+                    () => Surface(band.BuildMenu()),
                     new FlyoutOptions { Placement = new PopupPlacement(PopupAnchor.BottomRight, PopupAnchor.BottomLeft) }
                 )
                 .OverflowButton();
+            Dress?.More(more, icon);
             NodeHandle node = more.Node;
             IReadOnlySignal<PrimitiveStrings> strings = _strings;
             _ = Effect.Create(() => _tree.SetPartAccessibility(node, Roles.Button with { Name = strings.Get().MoreButtonTooltip }));
             return more.Tooltip(() => Elements.Text(() => strings.Get().MoreButtonTooltip));
         }
+
+        // The list of a flyout or of the "More" menu on the app's surface.
+        private Element Surface(Element list) => _options.FlyoutPanel?.Invoke(list) ?? list;
 
         // Reads a signal without making the running computation depend on it.
         private static TValue Untracked<TValue>(IReadOnlySignal<TValue> signal)
@@ -792,9 +899,9 @@ public static partial class Primitive
         // The button that opens and closes the pane: a button named "Navigation menu", open or closed (design §13.1, Q11 and Q23).
         private Element Toggle()
         {
-            Element button = Button(_options.PaneToggleIcon?.Invoke() ?? Box(), () => _open.Set(!_open.Peek()))
-                .OnExpand(() => _open.Set(true))
-                .OnCollapse(() => _open.Set(false));
+            Element icon = _options.PaneToggleIcon?.Invoke() ?? Box();
+            Element button = Button(icon, () => _open.Set(!_open.Peek())).OnExpand(() => _open.Set(true)).OnCollapse(() => _open.Set(false));
+            Dress?.Toggle(button, icon);
             NodeHandle node = button.Node;
             _ = Effect.Create(() => _tree.SetPartAccessibility(node, ToggleInfo(_strings.Get(), _open.Get())));
             return button;
@@ -1032,6 +1139,16 @@ public static partial class Primitive
                     PaneKind.Band => owner._true,
                     _ => owner._false,
                 };
+                Placement = kind switch
+                {
+                    PaneKind.Inline => Computed.Create(() =>
+                        ClosedCompact.Get() ? NavigationItemPlacement.CompactPane : NavigationItemPlacement.OpenPane
+                    ),
+                    PaneKind.Flyout => Signal.Create(NavigationItemPlacement.Flyout),
+                    PaneKind.Band => Signal.Create(NavigationItemPlacement.TopBand),
+                    PaneKind.Menu => Signal.Create(NavigationItemPlacement.MoreMenu),
+                    _ => Signal.Create(NavigationItemPlacement.OpenPane),
+                };
                 Indicator = Computed.Create(FindIndicator);
             }
 
@@ -1044,6 +1161,9 @@ public static partial class Primitive
             // Whether the pane is the strip or the top form's band: the children of its items at the top show in flyouts, and no other
             // item shows.
             public IReadOnlySignal<bool> ClosedCompact { get; }
+
+            // Where the pane's items lie, for their looks.
+            public IReadOnlySignal<NavigationItemPlacement> Placement { get; }
 
             public Computed<NavigationKey<TKey>> Indicator { get; }
 
@@ -1391,7 +1511,8 @@ public static partial class Primitive
                         owner._false,
                         owner._false,
                         owner._false,
-                        owner._mode
+                        owner._mode,
+                        pane.Placement
                     )
                 );
                 tree.SetPartAccessibility(header.Node, HeaderInfo);
@@ -1411,7 +1532,7 @@ public static partial class Primitive
                 NavigationItemKind kind = owner.KindOf(value);
                 if (kind != NavigationItemKind.Item)
                 {
-                    Element mark = owner._look(new(item, level, kind, owner._false, owner._false, owner._false, owner._mode));
+                    Element mark = owner._look(new(item, level, kind, owner._false, owner._false, owner._false, owner._mode, pane.Placement));
                     tree.SetPartAccessibility(mark.Node, kind == NavigationItemKind.Header ? HeaderInfo : SeparatorInfo);
                     return mark;
                 }
@@ -1433,7 +1554,7 @@ public static partial class Primitive
                     ? Computed.Create(() => pane.ClosedCompact.Get() ? open.Get() : shows.Get())
                     : shows;
                 Element element = owner
-                    ._look(new(item, level, kind, selected, childSelected, expanded, owner._mode))
+                    ._look(new(item, level, kind, selected, childSelected, expanded, owner._mode, pane.Placement))
                     .Focusable()
                     .OnClick(() => owner.Invoke(view));
                 if (hasChildren)
@@ -1481,7 +1602,7 @@ public static partial class Primitive
                     element = Box(element)
                         .Flyout(
                             flyout,
-                            () => FlyoutList(view),
+                            () => owner.Surface(FlyoutList(view)),
                             new FlyoutOptions { Placement = pane.Kind == PaneKind.Band ? PopupPlacement.Below : PopupPlacement.Right, NamedBy = node }
                         );
                     _ = Effect.Create(() =>

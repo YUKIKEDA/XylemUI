@@ -428,6 +428,44 @@ public sealed class NavigationViewTopTests
         Assert.Equal("home docs line settings +more", scene.ShownText());
     }
 
+    /// <summary>
+    /// The look of an item is told whether the item lies in the band or in the "More" menu, and the app's look of the flyouts wraps
+    /// the menu's list (the owner's answers to questions 4 and 5, Issue #1258, comment 7947844816).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The view at 500, where the band hides four entries, with a flyout's look that wraps the list in a box.
+    ///
+    /// Steps:
+    /// - Read home's place and the line's; press "More"; read music's place and how often the look was asked.
+    ///
+    /// Expected:
+    /// - The band, twice; the "More" menu, wrapped once.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Placement_TellsBandAndMenu()
+    {
+        int wrapped = 0;
+        await using Scene scene = await Scene.StartAsync(
+            new NavigationViewOptions<string, string>
+            {
+                FlyoutPanel = list =>
+                {
+                    wrapped++;
+                    return Box(list).Padding(4);
+                },
+            },
+            width: 500
+        );
+        (NavigationItemPlacement, NavigationItemPlacement) band = (scene.Look("home").Placement.Get(), scene.Look("line").Placement.Get());
+
+        scene.PressMore();
+
+        Assert.Equal((NavigationItemPlacement.TopBand, NavigationItemPlacement.TopBand), band);
+        Assert.Equal((NavigationItemPlacement.MoreMenu, 1), (scene.Look("music").Placement.Get(), wrapped));
+    }
+
     private sealed class Scene : IAsyncDisposable
     {
         private readonly List<(string Key, Element Node, NavigationItemLook<string> Look)> _items = [];

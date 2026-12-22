@@ -1,7 +1,36 @@
+using XylemUI.RecordTextSwitches.Primitives;
 using static XylemUI.Elements;
 using NodeHandle = XylemUI.Handle<XylemUI.UiNode>;
 
 namespace XylemUI.Primitives;
+
+/// <summary>
+/// What a theme lays on the parts a breadcrumb bar makes itself (design §13.1, "The navigation group", "BreadcrumbBar").
+/// </summary>
+/// <typeparam name="T">The type of an item.</typeparam>
+/// <param name="Ellipsis">Takes the node of the "…" button.</param>
+/// <param name="ListItem">Makes the look of an item of the "…" button's list, in place of the bar's.</param>
+/// <param name="List">Takes the "…" button's list, whose children are its items.</param>
+/// <param name="Panel">Takes the box of the flyout that holds the list.</param>
+internal sealed record BreadcrumbBarDress<T>(
+    Action<Element> Ellipsis,
+    Func<BreadcrumbItemLook<T>, Element> ListItem,
+    Action<Element> List,
+    Action<Element> Panel
+)
+{
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "BreadcrumbBarDress";
+        }
+
+        var text = RecordText.Begin("BreadcrumbBarDress");
+        return RecordText.End(text, PrintMembers(text));
+    }
+}
 
 /// <content>
 /// The breadcrumb bar (design §13.1, "The navigation group", "BreadcrumbBar").
@@ -40,6 +69,25 @@ public static partial class Primitive
         Func<BreadcrumbItemLook<T>, Element> item,
         Action<T, int> onItemClick,
         BreadcrumbBarOptions? options = null
+    ) => BreadcrumbBar(items, item, onItemClick, options, dress: null);
+
+    /// <summary>
+    /// Makes a breadcrumb bar whose own parts <paramref name="dress"/> lays a look on.
+    /// </summary>
+    /// <typeparam name="T">The type of an item.</typeparam>
+    /// <param name="items">The items, the root first and the current page last.</param>
+    /// <param name="item">Makes the look of an item of the bar.</param>
+    /// <param name="onItemClick">What a click of an item runs.</param>
+    /// <param name="options">The settings; the defaults when <see langword="null"/>.</param>
+    /// <param name="dress">What a theme lays on the bar's own parts; <see langword="null"/> for none.</param>
+    /// <returns>The bar.</returns>
+    /// <exception cref="InvalidOperationException">No window's root function is running, or there is no current scope.</exception>
+    internal static Element BreadcrumbBar<T>(
+        IReadOnlySignal<IReadOnlyList<T>> items,
+        Func<BreadcrumbItemLook<T>, Element> item,
+        Action<T, int> onItemClick,
+        BreadcrumbBarOptions? options,
+        BreadcrumbBarDress<T>? dress
     )
     {
         ArgumentNullException.ThrowIfNull(items);
@@ -48,7 +96,7 @@ public static partial class Primitive
         RequireScope(nameof(BreadcrumbBar));
         UiTree tree = UiTree.Current
             ?? throw new InvalidOperationException("BreadcrumbBar is made while a window's root function runs; no tree is current.");
-        return new BreadcrumbBarState<T>(tree, items, item, onItemClick, options ?? new BreadcrumbBarOptions()).Build();
+        return new BreadcrumbBarState<T>(tree, items, item, onItemClick, options ?? new BreadcrumbBarOptions(), dress).Build();
     }
 
     /// <summary>
@@ -61,12 +109,14 @@ public static partial class Primitive
     /// <param name="look">Makes the look of an item.</param>
     /// <param name="onItemClick">What a click of an item runs.</param>
     /// <param name="options">The settings.</param>
+    /// <param name="dress">What a theme lays on the bar's own parts.</param>
     private sealed class BreadcrumbBarState<T>(
         UiTree tree,
         IReadOnlySignal<IReadOnlyList<T>> items,
         Func<BreadcrumbItemLook<T>, Element> look,
         Action<T, int> onItemClick,
-        BreadcrumbBarOptions options
+        BreadcrumbBarOptions options,
+        BreadcrumbBarDress<T>? dress
     )
     {
         // WinUI names the bar's landmark Navigation (BreadcrumbBar.xaml line 329) and gives it no name.
@@ -164,7 +214,8 @@ public static partial class Primitive
         // The "…" button and its separator: the box's overflow button, which opens the list of the hidden items.
         private Element EllipsisSlot()
         {
-            Element button = Box(options.EllipsisIcon?.Invoke() ?? Elements.Text("…")).OverflowList(_listOpen, List, ListOptions);
+            Element button = Box(options.EllipsisIcon?.Invoke() ?? Elements.Text("…")).OverflowList(_listOpen, List, ListOptions, dress?.Panel);
+            dress?.Ellipsis(button);
             _ellipsis = button.Node;
             UiTree at = tree;
             NodeHandle node = _ellipsis;
@@ -237,7 +288,8 @@ public static partial class Primitive
             {
                 int index = hidden - 1 - k;
                 T value = list[index];
-                Element entry = look(new BreadcrumbItemLook<T>(Signal.Create(value), _notCurrent));
+                var view = new BreadcrumbItemLook<T>(Signal.Create(value), _notCurrent);
+                Element entry = dress?.ListItem(view) ?? look(view);
                 entries[k] = AsButton(entry, () =>
                 {
                     _listOpen.Set(false);
@@ -245,7 +297,9 @@ public static partial class Primitive
                 });
             }
 
-            return Column(entries);
+            Element column = Column(entries);
+            dress?.List(column);
+            return column;
         }
 
         // The node of a stop: the "…" button at 0, then the items' buttons.

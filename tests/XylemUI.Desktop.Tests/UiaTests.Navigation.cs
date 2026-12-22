@@ -99,23 +99,29 @@ public sealed partial class UiaTests
     // samples/Navigation/NavigationApp.cs: the sample is not called, since loading its assembly would run its module initializer,
     // which sets the windows' root wrapper once in a process.
     private static Element NavigationTree() =>
-        Primitive
+        Fluent
             .NavigationView(
                 Signal.Create<IReadOnlyList<string>>(["Home", "Documents", "Media", "Music", "Videos"]),
                 s => s,
                 s => Signal.Create<IReadOnlyList<string>>(s == "Documents" ? ["Recent", "Shared"] : []),
                 s => s == "Documents",
                 Signal.Create<string?>("Home"),
-                look =>
-                    look.Kind == NavigationItemKind.Header
-                        ? Box(Elements.Text(() => look.Item.Get())).Padding(12, 8)
-                        : Box(Elements.Text(() => look.Item.Get())).Height(36).Padding(16 * look.Level, 8, 12, 8),
+                look => Elements.Text(() => look.Item.Get()),
                 item => Elements.Text(() => "The page " + item.Get()).Padding(24),
+                static s =>
+                    s switch
+                    {
+                        "Home" => new NavigationIcons(FluentIcons.Home20Regular, FluentIcons.Home20Filled),
+                        "Documents" => new NavigationIcons(FluentIcons.Folder20Regular, FluentIcons.Folder20Filled),
+                        "Music" => new NavigationIcons(FluentIcons.MusicNote220Regular, FluentIcons.MusicNote220Filled),
+                        "Videos" => new NavigationIcons(FluentIcons.Video20Regular, FluentIcons.Video20Filled),
+                        "Settings" => new NavigationIcons(FluentIcons.Settings20Regular, FluentIcons.Settings20Filled),
+                        _ => null,
+                    },
                 new NavigationViewOptions<string, string>
                 {
                     KindOf = static s => s == "Media" ? NavigationItemKind.Header : NavigationItemKind.Item,
                     FooterItems = Signal.Create<IReadOnlyList<string>>(["Settings"]),
-                    PaneToggleIcon = static () => Box(Primitive.Icon(FluentIcons.Navigation20Regular, 20)).Width(48).Height(40),
                 }
             )
             .Height(480);

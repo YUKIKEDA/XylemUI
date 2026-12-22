@@ -48,6 +48,7 @@ public sealed class RecordTextTests
                 typeof(NavigationItemLook<int>),
                 typeof(NavigationViewOptions<int, int>),
                 typeof(BreadcrumbItemLook<int>),
+                typeof(BreadcrumbBarDress<int>),
                 typeof(ColumnViewOptions<int>),
                 typeof(StepperOptions<int>),
                 typeof(StepLook<int>),

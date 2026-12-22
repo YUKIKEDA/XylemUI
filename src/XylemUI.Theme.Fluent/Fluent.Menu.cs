@@ -34,21 +34,26 @@ public static partial class Fluent
         _ = Effect.Create(() =>
         {
             FluentTheme t = theme.Get();
-            FluentColors c = t.Colors;
-            FluentTextStyle body = t.Typography.Body1;
-            float radius = t.Radii.BorderRadiusMedium;
-            _ = wrap.CornerRadius(radius).Shadow(t.Shadows.Shadow16.Ambient);
-            _ = surface
-                .Background(c.ColorNeutralBackground1)
-                .Foreground(c.ColorNeutralForeground1)
-                .BorderPaint(c.ColorTransparentStroke)
-                .CornerRadius(radius)
-                .Shadow(t.Shadows.Shadow16.Key)
-                .FontWeight(body.Weight)
-                .FontSize(body.FontSize)
-                .LineHeight(body.LineHeight);
+            _ = wrap.CornerRadius(t.Radii.BorderRadiusMedium).Shadow(t.Shadows.Shadow16.Ambient);
+            PaintMenu(t, surface);
         });
         return wrap;
+    }
+
+    // The colors, the corners, the key shadow, and the text of a menu's surface.
+    private static void PaintMenu(FluentTheme t, Element surface)
+    {
+        FluentColors c = t.Colors;
+        FluentTextStyle body = t.Typography.Body1;
+        _ = surface
+            .Background(c.ColorNeutralBackground1)
+            .Foreground(c.ColorNeutralForeground1)
+            .BorderPaint(c.ColorTransparentStroke)
+            .CornerRadius(t.Radii.BorderRadiusMedium)
+            .Shadow(t.Shadows.Shadow16.Key)
+            .FontWeight(body.Weight)
+            .FontSize(body.FontSize)
+            .LineHeight(body.LineHeight);
     }
 
     /// <summary>

@@ -1292,7 +1292,7 @@ Reason:
   上流（microsoft/fluentui `f9720c35`）のトークンの組のままでは、ホバーと押下の背景もアイコンも `Highlight` になり、アイコンが消える（`highContrastColor.ts` 52〜53・111〜112・122〜123 行目、`useTabStyles.styles.ts` 93〜98・120〜125・158〜167 行目）。上流はこの 2 つの見た目に forced-colors の上書きを持たない。上流が Highlight で塗るタブ（filled-circular）の forced-colors のホバーは、文字とアイコンを `HighlightText` にする（`useTabStyles.styles.ts` 255〜268 行目）。WinUI の TabView のハイコントラストも、ホバーと押下は Highlight の上に HighlightText である（`DocumentTabLooks` に写したもの）。上流から外れるのは前景が見えなくなる 2 つの状態だけで、休みの時は上流のトークンのままである。
 
 Rejected:
-  - B: ブラウザーの強制色を写し、ハイコントラストの transparent と subtle のタブのホバーと押下で背景を Highlight にせず、灰色の指示線（`useTabStyles.styles.ts` 359〜366 行目）だけで示す（選ばれていないタブのホバーも変わり、見た目をトークンで決める §13.2 の方針から外れる。Chromium の強制色の振る舞いは確かめていない）
+  - B: ブラウザーの強制色を写し、ハイコントラストの transparent と subtle のタブのホバーと押下で背景を Highlight にせず、Highlight の指示線（`useTabStyles.styles.ts` 359〜366 行目。灰色なのは、強制色でない時の 346〜358 行目）だけで示す（選ばれていないタブのホバーも変わり、見た目をトークンで決める §13.2 の方針から外れる。Chromium の強制色の振る舞いは確かめていない）
   - C: ハイコントラストでは、選ばれたタブのアイコンにブランドの色を付けず、いつも文字の色にする（休みの時も上流のトークンの値から外れる）
 
 ## 行 B3 のテーマの Stepper と区切り（実装の 7a）
@@ -2314,6 +2314,26 @@ Rejected:
   - FrameworkId などを Chrome に見せかけて、NVDA の `UIAWeb` の道に乗せる（偽りの値で、NVDA のほかの扱いも変わる。Issue #1451 の (c)）
 
 ---
+
+Decision（NavigationView と BreadcrumbBar の Fluent の見た目、行 B5 の実装の 9a、2026-12-22 にオーナーが問い 1〜12 を推奨のとおりに決定。https://github.com/YUKIKEDA/XylemUI/issues/1258#issuecomment-7947844816 と https://github.com/YUKIKEDA/XylemUI/issues/1258#issuecomment-7948040131 ）:
+  左の形は Fluent v9 の react-nav の値、上の形は WinUI の値で描く。細い帯の項目は開いた時と同じ高さ 40 で、見出しも高さを残す。上の帯の印は 600 ms で伸びながら滑る。項目の置き場所は `NavigationItemLook.Placement` の 5 つの値で知らせ、子の Flyout と「その他」の面は `NavigationViewOptions.FlyoutPanel` で包む。面と項目の色は `Fluent.Menu` と同じにする。アイコンは線と塗りの 2 つを受ける。ハイコントラストは、選んだ項目の地を Highlight で塗り、印を地の内側に置く。3 段目より深い項目は 1 段ごとに 36 字下げする。設計書 §13.1「ナビゲーションの組」の「テーマ」。
+
+Reason:
+  Q22 の「Fluent v9 を先に写し、無いものだけ WinUI から写す」に沿う。細い帯の高さと見出しは、ペインを開け閉めしても項目が上下に動かないことを優先した。
+
+Rejected:
+  - 細い帯の項目を WinUI の寸法（36、アイコン 16、印 3 × 16）にする（問い 1）
+  - 上の帯の印を、左の形と同じくその場で現す（問い 2）
+  - 行の間を詰めた形を持たない（問い 3）
+  - 置き場所を、はい・いいえの知らせ 2 つで渡す（問い 4）
+  - 面で包む関数を足さない（問い 5）
+  - 選んだ時のアイコンの切り替えをアプリに任せる（問い 6）
+  - ハイコントラストで、印に枠を付けるだけにする（Fluent v9 の形。問い 7）
+  - パンくずの「…」の一覧に WinUI の専用の色を写す（問い 8）
+  - 子の Flyout と「その他」を、左のペインと同じ灰色にする（問い 9）
+  - ハイコントラストの印を地の外側に置いたまま、強調色で塗る（問い 10）
+  - 細い帯で、見出しを高さごと無くす（WinUI の形。項目が上下に動く。問い 11）
+  - 3 段目より深い項目を 1 段ごとに 31 字下げする（WinUI の値。問い 12）
 
 ## メニューとツールバーの組の細部（行 B8）
 
