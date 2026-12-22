@@ -2299,6 +2299,26 @@ Rejected:
     - 問い 5 閉じられないタブ: 決定は、閉じるボタンを `Hidden` にし、中のボタンと Delete でも要求を出さない（WinUI の `TabViewItem.cpp` 251〜258 行目で Collapsed にし、457〜459 行目で中のボタンでも `IsClosable` を確かめる）。退けた案は、要求は出してアプリが断る（b、libadwaita の形。`IsClosable` を持つ行 B3 の帯と動きがずれる）と、Disabled で見せる（c。WinUI は隠す）
     - 問い 6-1 閉じた後のフォーカス: 決定は、選び直したタブのカードへ動かす（行 B3 の閉じた後のフォーカス。libadwaita の `adw-tab-grid.c` 2015〜2016 行目も、フォーカスのあるタブのページが外れると選んだタブへ動かす）。退けた案は、格子の上の隣のカードへ動かす（b。行 B3 とも libadwaita とも違う）
     - 問い 6-2 一覧の中の Ctrl+F4: 決定は、受けず、Delete で足りるとする（libadwaita の格子と一覧のキーに閉じるキーは無い、`adw-tab-grid.c` 3474〜3487 行目）。退けた案は、選ばれたタブを閉じる（b、行 B3 の Tabs と WinUI の形。libadwaita の格子と一覧には閉じるキーが無く、一覧で閉じるキーは Delete で足りる）
+  - 実装の 8 つ目の PR の TabOverview の問い 1〜8 で退けた形（問い 1〜6 は https://github.com/YUKIKEDA/XylemUI/issues/1258#issuecomment-7934101357 、問い 7・8 は https://github.com/YUKIKEDA/XylemUI/issues/1258#issuecomment-7934141903 ）:
+    - 問い 1 絵を取る相手: `child` の中で最初に見つかった Stack から取る（入れ子の時に取り違える）、libadwaita のように引数で渡す（公開の引数が 1 つ増える）
+    - 問い 2 列の数とカードの幅: `TabOverviewOptions` に `TileLayout` を足し、アプリが渡せるようにする
+    - 問い 3 開いた時のフォーカス: 探す欄へ動かす
+    - 問い 4 探す時の比べ方: 今の文化で比べる（Avalonia の AutoCompleteBox、`AutoCompleteBox.cs` 1885〜1887 行目）。ほかの部品と比べ方が分かれる
+    - 問い 5 絵の背景: 透明にする（ClearType の文字は、透明の上では正しく混ざらない）
+    - 問い 6 タブが 0 個の時の Esc: `CreateTab` を呼んでから閉じる（libadwaita の形）
+    - 問い 7 相手が無い時: 例外を投げる（中身を後から作るアプリで使えない）、開かない（libadwaita の形）
+    - 問い 8 相手が 2 つ以上ある時: いちばん広いものから取る（窓の幅で相手が替わる）、例外を投げる（本文と横のパネルを一緒に切り替える画面で使えない）
+  - 実装の 8 つ目の PR の TabOverview の問い 9（閉じた後の GPU のメモリ、2026-12-22 にオーナーが「放した後に `Flush` を 1 回」に決定、https://github.com/YUKIKEDA/XylemUI/pull/1557#issuecomment-7947158083 。同じ日の前の答え「絵を放すまでにする」は、誤った測定を前提に聞いたもので無効）で退けた形。数字は、窓を出さずに 20 タブを 60 回開閉した時の増え方で、100・150・200 % の順（`docs/benchmarks/b5-tab-overview.md`。決めた形は 25・44・75 MB で止まり、命令は中央値 0.08〜0.11 ms、最大 0.59 ms）:
+    - 放した後に `IDXGIDevice3::Trim` を呼ぶ（13・18・25 MB で止まるが、中央値 0.46〜3.05 ms、最大 9.7 ms かかり、120 Hz の 1 フレーム 8.33 ms を超える）
+    - 絵を放すだけにする（開閉の間に 20 フレームを置いても最大 145〜150・280・525 MB まで増える。間を置かないと 238〜245・464〜490・825〜875 MB）
+    - 放さずに、次に開く時に使い回す（増え方は `Flush` と同じだが、閉じている間も絵を持ち、Q29 の決定に反する）
+  - 実装の 8 つ目の PR で出た 4 つの選択（2026-12-22 にオーナーが決定、https://github.com/YUKIKEDA/XylemUI/pull/1557#issuecomment-7947738634 ）とアクションの名前（https://github.com/YUKIKEDA/XylemUI/pull/1557#issuecomment-7947748519 ）で退けた形:
+    - 探して選んだタブのカードが無い時に、フォーカスを探す欄に残す
+    - 子が入れ替わる動きの間も、まだ用意できていない絵を描く
+    - `Flush` を閉じた時だけに限る
+    - `CreateTabIcon` の指定を必須にする
+    - 動くアクションの名前を `Left`・`Right`・`Up`・`Down` にする
+  - スワイプを離して元へ戻り、中身だけができたタブを、選ばれるまで題名のカードのままにする（2026-12-22 にオーナーが絵を出す形に決定、https://github.com/YUKIKEDA/XylemUI/pull/1557#issuecomment-7948858948 。題名だけにするのは描く中身が無いためで、このタブには中身がある）
   - `AccessibilityInfo.Current`・`Live`・`Orientation` の名前の無い値を、Platform の層で書かずに捨てるか、検査せずに native へ渡す（AccessKit の `AriaCurrent` などは `#[repr(u8)]` の enum で（`.repos/accesskit` の tag `accesskit_windows-v0.35.2` の `accesskit/src/lib.rs` 537〜546 行目）、範囲の外は Rust の未定義動作になる。捨てる形は、誤った値がアプリに知らされない。実装の 3 つ目でオーナーが init の `ArgumentOutOfRangeException` に決定、https://github.com/YUKIKEDA/XylemUI/issues/1258#issuecomment-7650118782 ）
   - `XylemUI.Testing` の `AccessibilityNodeInfo` に `Current` を足さず、テストが Core の internal で読む（公開のテストの API とエージェントが今のページや段を読めない。同じ決定）
 
