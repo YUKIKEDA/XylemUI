@@ -629,7 +629,14 @@ public interface IFontProvider
     // text の start から、1 つのフォントで描ける長さ、そのフォントと拡大率。どの OS のフォントでも描けない範囲は
     // Font が null で、Length はその範囲の長さ（1 以上）
     FontMatch ResolveFont(ReadOnlySpan<char> text, int start, TextLanguage language, in FontRequest request);
+
+    // 入っているフォントのファミリーの一覧。DisplayName は language の名前（無ければ英語）。行 B2b の FontPicker が読む
+    // （§13.1「選ぶ組の残り」。Issue #1595 の問い 20 で必須のメンバーに決定）。ResolveFont と同じスレッドで呼ぶ
+    IReadOnlyList<FontFamilyName> FontFamilies(TextLanguage language);
 }
+
+// Name は英語の名前（FontRequest.Family に渡す値）、DisplayName は画面の言語の名前
+public readonly record struct FontFamilyName(string Name, string DisplayName, bool IsMonospace);
 
 // Family が null なら既定のフォント（下の「既定のフォント」）
 public readonly record struct FontRequest(string? Family, FontWeight Weight, FontSlant Slant, FontStretch Stretch);
