@@ -177,14 +177,15 @@ internal sealed class NodeInput
     /// group's mark (design §2.13), or a swipe's host (design §13.1).
     /// </summary>
     public bool WritesHitRegion =>
-        Handlers.Length > 0 || Cursor is not null || BlocksPointer || Focusable || WindowControl != 0 || Group is not null || Swipe is not null;
+        Handlers.Length > 0 || Cursor is not null || BlocksPointer || Focusable || WindowControl != 0 || Group is not null || Swipes;
 
     /// <summary>
-    /// Gets or sets what a touch's or a pen's horizontal drag of the node moves (design §13.1, "The content's touch swipe"), or
-    /// <see langword="null"/> for a node that does not swipe. A node that swipes writes a hit region, so that a drag over the parts
-    /// of it no child takes moves it, as over a scroll container.
+    /// Gets or sets a value indicating whether a touch's or a pen's horizontal drag of the node moves it (design §13.1, "The
+    /// content's touch swipe"): the tree keeps what the drag moves (<see cref="UiTree.SwipeHostOf"/>). A node that swipes writes a
+    /// hit region, so that a drag over the parts of it no child takes moves it, as over a scroll container. The mark fits the
+    /// padding.
     /// </summary>
-    public ISwipeHost? Swipe { get; internal set; }
+    public bool Swipes { get; internal set; }
 
     /// <summary>
     /// Gets or sets the key of the node's mark (<see cref="ElementExtensions.StateGroup"/>), which passes the node's states to the
