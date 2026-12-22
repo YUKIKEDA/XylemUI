@@ -378,10 +378,6 @@ public static partial class Fluent
                 .Disabled(looks.Disabled)
                 .FocusVisible(looks.Focus)
                 .CornerRadius(_strip.Circular ? radii.BorderRadiusCircular : radii.BorderRadiusMedium);
-            if (_strip.Circular)
-            {
-                _ = Box.BorderPaint(looks.Border);
-            }
 
             // The text: body1 and body1Strong, or body2 and subtitle2 when large (T lines 568 to 583); the reserved content is always
             // in the strong one.

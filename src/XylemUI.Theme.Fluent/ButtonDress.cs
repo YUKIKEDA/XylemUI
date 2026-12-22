@@ -46,8 +46,8 @@ internal enum ButtonJoin : byte
 
 /// <summary>
 /// The look of one node of a Fluent button, which one effect writes from the theme (design §13.2, "部品がテーマに付いていく形"): the
-/// colors and the layout's values at each change of the theme; a layout value equal to the one there changes nothing (design
-/// §2.13), so that a change of the colors lays nothing out again. A value the app set in its <see cref="ButtonStyle"/> wins.
+/// colors at each change of the theme, and the layout's values only when they change, so that a change of the colors lays nothing
+/// out again. A value the app set in its <see cref="ButtonStyle"/> wins.
 /// </summary>
 internal sealed class ButtonDress
 {
@@ -71,6 +71,8 @@ internal sealed class ButtonDress
     // button's icons follow (design §2.13, "親の状態に従う子の見た目"), or null when nothing follows them.
     private readonly Element _secondary;
     private readonly StateGroup? _group;
+    private ButtonMetrics? _laid;
+    private ButtonJoin _laidJoin;
 
     private ButtonDress(
         Element node,
@@ -243,10 +245,27 @@ internal sealed class ButtonDress
             }
         }
 
-        Lay(metrics);
-        float width = metrics.BorderWidth;
-        float left = join is ButtonJoin.Middle or ButtonJoin.Last ? 0 : width;
-        _ = _node.Border(new BorderWidths(left, width, width, width), border);
+        // The values of the layout are compared with those the part wrote last, not with the node's: the button is the element the
+        // app receives, and ButtonStyle has no size, so a padding or a smallest width the app chained on it stays at a light and dark
+        // switch (PR #1573's review). A change of the density that changes a value writes the theme's.
+        if (ReferenceEquals(_laid, metrics) && _laidJoin == join)
+        {
+            return;
+        }
+
+        if (_laid is null || !SameLayout(_laid, metrics))
+        {
+            Lay(metrics);
+        }
+
+        if (_laid is null || _laidJoin != join || _laid.BorderWidth != metrics.BorderWidth)
+        {
+            float width = metrics.BorderWidth;
+            float left = join is ButtonJoin.Middle or ButtonJoin.Last ? 0 : width;
+            _ = _node.Border(new BorderWidths(left, width, width, width), border);
+        }
+
+        (_laid, _laidJoin) = (metrics, join);
     }
 
     private void Lay(ButtonMetrics metrics)
@@ -287,6 +306,21 @@ internal sealed class ButtonDress
                 break;
         }
     }
+
+    // Whether two themes' dimensions lay the node out alike: the densities share them, so a change of the colors or of the density
+    // gives the same values.
+    private static bool SameLayout(ButtonMetrics a, ButtonMetrics b) =>
+        a.PaddingX == b.PaddingX
+        && a.PaddingY == b.PaddingY
+        && a.PaddingYWithIcon == b.PaddingYWithIcon
+        && a.MinWidth == b.MinWidth
+        && a.IconOnly == b.IconOnly
+        && a.IconOnlyPadding == b.IconOnlyPadding
+        && a.Compound == b.Compound
+        && a.IconGap == b.IconGap
+        && a.ChevronGap == b.ChevronGap
+        && a.CompoundIconGap == b.CompoundIconGap
+        && a.BorderWidth == b.BorderWidth;
 
     // The joinable buttons of one tree. A value of a ConditionalWeakTable is a class of our own whose constructor is not public: the
     // table keeps the public parameterless constructor of its value's type for reflection, and a Dictionary's would keep what it

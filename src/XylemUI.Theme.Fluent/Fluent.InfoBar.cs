@@ -83,7 +83,6 @@ public static partial class Fluent
             _ = row.Border(t.Sizes.StrokeWidths.StrokeWidthThin, border);
 
             _ = row.Background(back)
-                .BorderPaint(border)
                 .CornerRadius(t.Radii.BorderRadiusMedium)
                 .Foreground(c.ColorNeutralForeground1)
                 .FontWeight(body1.Weight)
