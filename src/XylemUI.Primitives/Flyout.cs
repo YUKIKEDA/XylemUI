@@ -314,7 +314,7 @@ public static partial class Primitive
             isOpen,
             () =>
             {
-                var root = new DialogRoot(tree) { EscDismisses = true, NamedBy = namedBy.IsNone ? PopupBlock.Building!.Anchor : namedBy };
+                var root = new DialogRoot(tree) { EscDismisses = true, NamedBy = anchor.IsNone ? PopupBlock.Building!.Anchor : namedBy };
                 Element surface = Box(DialogRoot.Key.Provide(root, content)).OnActionsOf<DialogAction>(root.Handle, root.Can);
                 root.Attach(surface.Node);
                 NodeHandle node = surface.Node;
