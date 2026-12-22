@@ -1032,9 +1032,9 @@ public sealed class SampleSpeechTests
     }
 
     /// <summary>
-    /// Row B12's segmented field of a date and a time is read segment by segment, and its pattern's text between the date and the
-    /// time, whose spaces are no-break spaces (U+00A0) so that they keep their width (Issue #1538), is spelled with the review
-    /// cursor as the same text with ordinary spaces (U+0020) is.
+    /// Row B12's segmented field of a date and a time is read segment by segment, and in en its pattern's text between the date
+    /// and the time, whose space is a no-break space (U+00A0) so that it keeps its width (Issue #1538), is spelled with the review
+    /// cursor as the same text with an ordinary space (U+0020) is.
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -1044,33 +1044,41 @@ public sealed class SampleSpeechTests
     ///
     /// Steps:
     /// - Press Shift+Tab, which enters the field at its last segment, the minutes.
-    /// - Move the navigator three objects back (NVDA+Shift+Left), to the field's text between the date and the time, and read its
-    ///   characters with the review cursor: the one it is on (NVDA+Period), and in en the next (NVDA+Right).
-    /// - Move the navigator to the field's group (NVDA+Shift+Up) and the object before it (NVDA+Shift+Left), the text with U+0020, and
-    ///   read its characters the same way.
+    /// - In en: move the navigator three objects back (NVDA+Shift+Left), to the field's text between the date and the time, and
+    ///   read its two characters with the review cursor (NVDA+Period, then NVDA+Right); then move it to the field's group
+    ///   (NVDA+Shift+Up) and the object before it (NVDA+Shift+Left), the text with U+0020, and read its characters the same way.
     /// - Press Left twice.
     ///
     /// Expected:
     /// - The minutes are a spin button at 05; Left reads the hour at 13, then the year at 2000 in en (M/d/y, HH:mm) and the day at
     ///   05 in ja (y/MM/dd H:mm).
-    /// - Each character of the field's text is spelled as the one of the text with U+0020 at the same place, and the space as
-    ///   "space" ("スペース" in ja). NVDA spells a character after its symbol table (characterProcessing), so the log holds the word
-    ///   it speaks, not the character: a U+00A0 the table did not read as a space would be logged as itself, which SpeechLog keeps
-    ///   as nothing (SpeechLogTests.Read_SpelledCharacters_KeepsTheWordsNotTheCharacters), and the comparison would fail.
+    /// - In en, each character of the field's text is spelled as the one of the text with U+0020 at the same place, and the space
+    ///   as "space". NVDA spells a character after its symbol table (characterProcessing), so the log holds the word it speaks,
+    ///   not the character: a U+00A0 the table did not read as a space would be logged as itself, which SpeechLog keeps as nothing
+    ///   (SpeechLogTests.Read_SpelledCharacters_KeepsTheWordsNotTheCharacters), and the comparison would fail.
+    /// - In ja the reading of the space is not checked: both texts are only a space, which NVDA's object navigation does not
+    ///   reach. NVDA drops a name that is only white space (NVDAObject._get_basicText), a static text with no other text is
+    ///   layout (_get_presentationType), and the simple review mode passes over layout objects.
     /// </remarks>
     [Theory]
     [InlineData("ja")]
     [InlineData("en")]
-    public void Calendar_DateTimeField_ReadsTheSegments_AndSpellsItsSpacesAsOrdinarySpaces(string locale)
+    public void Calendar_DateTimeField_ReadsTheSegments_AndSpellsItsSpaceAsAnOrdinarySpace(string locale)
     {
         bool en = locale == "en";
         var keys = new KeySteps();
         int minute = keys.Add("shift+tab");
-        _ = keys.Add("nvda+shift+left", 3);
-        int[] field = en ? [keys.Add("nvda+period"), keys.Add("nvda+right")] : [keys.Add("nvda+period")];
-        _ = keys.Add("nvda+shift+up");
-        _ = keys.Add("nvda+shift+left");
-        int[] ordinary = en ? [keys.Add("nvda+period"), keys.Add("nvda+right")] : [keys.Add("nvda+period")];
+        int[] field = [];
+        int[] ordinary = [];
+        if (en)
+        {
+            _ = keys.Add("nvda+shift+left", 3);
+            field = [keys.Add("nvda+period"), keys.Add("nvda+right")];
+            _ = keys.Add("nvda+shift+up");
+            _ = keys.Add("nvda+shift+left");
+            ordinary = [keys.Add("nvda+period"), keys.Add("nvda+right")];
+        }
+
         int hour = keys.Add("left");
         int date = keys.Add("left");
 
@@ -1079,13 +1087,18 @@ public sealed class SampleSpeechTests
         log.AssertSaid(minute, "分 スピンボタン 05", "Minute spin button 05");
         log.AssertSaid(hour, "時 スピンボタン 13", "Hour spin button 13");
         log.AssertSaid(date, "日 スピンボタン 05", "Year spin button 2000");
-        log.AssertSaid(field[^1], "スペース", "space");
-        log.AssertSaid(ordinary[^1], "スペース", "space");
-        for (int i = 0; i < field.Length; i++)
+        if (en)
         {
-            if (!log[field[i]].SequenceEqual(log[ordinary[i]]))
+            log.AssertSaid(field[^1], "space");
+            log.AssertSaid(ordinary[^1], "space");
+            for (int i = 0; i < field.Length; i++)
             {
-                log.Fail($"Character {i + 1} of the field's text between the date and the time was spelled otherwise than in the text with U+0020.");
+                if (!log[field[i]].SequenceEqual(log[ordinary[i]]))
+                {
+                    log.Fail(
+                        $"Character {i + 1} of the field's text between the date and the time was spelled otherwise than in the text with U+0020."
+                    );
+                }
             }
         }
     }
