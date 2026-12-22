@@ -69,4 +69,17 @@ public sealed class ActionAttribute(string name) : Attribute
     /// Gets the name of the action.
     /// </summary>
     public string Name { get; } = name;
+
+    /// <summary>
+    /// Gets the message dictionary that holds the action's title (design §13.1, "The command palette", "The title"): a class that
+    /// <see cref="MessagesAttribute"/> declares. It is given with <see cref="Title"/>, or not at all.
+    /// </summary>
+    public Type? TitleMessages { get; init; }
+
+    /// <summary>
+    /// Gets the name of the dictionary's message that is the action's title, written with <see langword="nameof"/>: a message
+    /// without parameters. The command palette, the menus, and their export read it through <see cref="ActionRegistry.TitleOf"/>;
+    /// an action without it is titled by its name made readable (<c>mail::MarkAsRead</c> is <c>mail: mark as read</c>).
+    /// </summary>
+    public string? Title { get; init; }
 }
