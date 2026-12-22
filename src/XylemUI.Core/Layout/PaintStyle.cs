@@ -125,10 +125,27 @@ internal sealed class PseudoStyles
     /// </summary>
     public PaintStyle? Hovered { get; internal set; }
 
+    // The pressed and the disabled looks are kept as a value and a mark each, not as PaintStyle?, whose mark takes 8 bytes with its
+    // padding: the two marks, the group looks' mark, and the reference to the group looks fit in the bytes saved, and the object
+    // stays at 344 bytes (design §2.13, "親の状態に従う子の見た目"; WindowInputTests.Sizes_NodeAndLooks_StayWithinTheirBounds).
+    private PaintStyle _pressed;
+    private PaintStyle _disabled;
+    private bool _hasPressed;
+    private bool _hasDisabled;
+
     /// <summary>
     /// Gets or sets what the pressed state lays over the hovered one; <see langword="null"/> for nothing.
     /// </summary>
-    public PaintStyle? Pressed { get; internal set; }
+    public PaintStyle? Pressed
+    {
+        get => _hasPressed ? _pressed : null;
+        internal set => (_pressed, _hasPressed) = (value.GetValueOrDefault(), value.HasValue);
+    }
+
+    /// <summary>
+    /// Gets a value indicating whether the pressed state has a look, read without copying the look out.
+    /// </summary>
+    public bool HasPressed => _hasPressed;
 
     /// <summary>
     /// Gets or sets the looks of the checked, the open, and the drag-over states, made the first time one is set: they live apart, so
@@ -146,7 +163,23 @@ internal sealed class PseudoStyles
     /// Gets or sets what the disabled state lays over every other look, the last and the strongest (design §2.13);
     /// <see langword="null"/> for nothing.
     /// </summary>
-    public PaintStyle? Disabled { get; internal set; }
+    public PaintStyle? Disabled
+    {
+        get => _hasDisabled ? _disabled : null;
+        internal set => (_disabled, _hasDisabled) = (value.GetValueOrDefault(), value.HasValue);
+    }
+
+    /// <summary>
+    /// Gets or sets the looks the node takes from the nearest ancestor marked with their group's key, made the first time one is set
+    /// (design §2.13, "親の状態に従う子の見た目"); <see langword="null"/> for none. The object stays when its looks are cleared.
+    /// </summary>
+    public GroupStyles? Group { get; internal set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether <see cref="Group"/> holds a look: the one mark the draw stage reads to resolve the
+    /// node's look while the node itself is in no state (design §2.13, question 21).
+    /// </summary>
+    public bool Grouped { get; internal set; }
 
     /// <summary>
     /// Returns whether one state has a look. It tests each style where it is, without copying it out.
@@ -157,7 +190,7 @@ internal sealed class PseudoStyles
         state switch
         {
             PseudoState.Hovered => Hovered is not null,
-            PseudoState.Pressed => Pressed is not null,
+            PseudoState.Pressed => _hasPressed,
             PseudoState.Checked => Rare?.Checked is not null,
             PseudoState.Selected => Rare?.Selected is not null,
             PseudoState.Open => Rare?.Open is not null,
@@ -165,7 +198,7 @@ internal sealed class PseudoStyles
             PseudoState.Focused => Focus?.Focused is not null,
             PseudoState.FocusVisible => Focus?.FocusVisible is not null,
             PseudoState.FocusWithin => Focus?.FocusWithin is not null,
-            PseudoState.Disabled => Disabled is not null,
+            PseudoState.Disabled => _hasDisabled,
             _ => false,
         };
 }
@@ -219,4 +252,123 @@ internal sealed class FocusStyles
     /// Gets or sets what the focus-visible state lays over the focused one; <see langword="null"/> for nothing.
     /// </summary>
     public PaintStyle? FocusVisible { get; internal set; }
+}
+
+/// <summary>
+/// The looks a node takes from the state of its nearest ancestor marked with one key (design §2.13, "親の状態に従う子の見た目"): each
+/// lies just under the node's own look of the same state. A node holds the looks of one key; a look written with another key clears
+/// these and takes that key (question 15). The rare and the focus states' looks live apart, as in <see cref="PseudoStyles"/>, so that
+/// a node with a hovered and a pressed group look holds two styles.
+/// </summary>
+internal sealed class GroupStyles
+{
+    /// <summary>
+    /// Initializes a new instance of the <see cref="GroupStyles"/> class for one key.
+    /// </summary>
+    /// <param name="key">The key of the ancestor's mark.</param>
+    public GroupStyles(StateGroup key) => Key = key;
+
+    /// <summary>
+    /// Gets or sets the key of the ancestor's mark whose states the looks follow.
+    /// </summary>
+    public StateGroup Key { get; internal set; }
+
+    /// <summary>
+    /// Gets or sets what the marked ancestor's hovered state lays under the node's own hovered look; <see langword="null"/> for nothing.
+    /// </summary>
+    public PaintStyle? Hovered { get; internal set; }
+
+    /// <summary>
+    /// Gets or sets what the marked ancestor's pressed state lays under the node's own pressed look; <see langword="null"/> for nothing.
+    /// </summary>
+    public PaintStyle? Pressed { get; internal set; }
+
+    /// <summary>
+    /// Gets or sets the looks of the marked ancestor's checked, selected, open, and drag-over states, made the first time one is set.
+    /// </summary>
+    public RareStyles? Rare { get; internal set; }
+
+    /// <summary>
+    /// Gets or sets the looks of the marked ancestor's focus states, made the first time one is set.
+    /// </summary>
+    public FocusStyles? Focus { get; internal set; }
+
+    /// <summary>
+    /// Gets a value indicating whether any state has a look.
+    /// </summary>
+    public bool Any =>
+        Hovered is not null
+        || Pressed is not null
+        || (Rare is { } rare && (rare.Checked is not null || rare.Selected is not null || rare.Open is not null || rare.DragOver is not null))
+        || (Focus is { } focus && (focus.FocusWithin is not null || focus.Focused is not null || focus.FocusVisible is not null));
+
+    /// <summary>
+    /// Clears every look, for a look written with another key.
+    /// </summary>
+    public void Clear()
+    {
+        Hovered = null;
+        Pressed = null;
+        Rare = null;
+        Focus = null;
+    }
+
+    /// <summary>
+    /// Returns the look of one state, or <see langword="null"/>.
+    /// </summary>
+    /// <param name="state">One of the nine states a group passes on.</param>
+    /// <returns>The look, or <see langword="null"/>.</returns>
+    public PaintStyle? Of(PseudoState state) =>
+        state switch
+        {
+            PseudoState.Hovered => Hovered,
+            PseudoState.Pressed => Pressed,
+            PseudoState.Checked => Rare?.Checked,
+            PseudoState.Selected => Rare?.Selected,
+            PseudoState.Open => Rare?.Open,
+            PseudoState.DragOver => Rare?.DragOver,
+            PseudoState.FocusWithin => Focus?.FocusWithin,
+            PseudoState.Focused => Focus?.Focused,
+            PseudoState.FocusVisible => Focus?.FocusVisible,
+            _ => null,
+        };
+
+    /// <summary>
+    /// Sets the look of one state.
+    /// </summary>
+    /// <param name="state">One of the nine states a group passes on.</param>
+    /// <param name="style">The look, or <see langword="null"/>.</param>
+    public void Set(PseudoState state, PaintStyle? style)
+    {
+        switch (state)
+        {
+            case PseudoState.Hovered:
+                Hovered = style;
+                break;
+            case PseudoState.Pressed:
+                Pressed = style;
+                break;
+            case PseudoState.Checked:
+                (Rare ??= new RareStyles()).Checked = style;
+                break;
+            case PseudoState.Selected:
+                (Rare ??= new RareStyles()).Selected = style;
+                break;
+            case PseudoState.Open:
+                (Rare ??= new RareStyles()).Open = style;
+                break;
+            case PseudoState.DragOver:
+                (Rare ??= new RareStyles()).DragOver = style;
+                break;
+            case PseudoState.FocusWithin:
+                (Focus ??= new FocusStyles()).FocusWithin = style;
+                break;
+            case PseudoState.Focused:
+                (Focus ??= new FocusStyles()).Focused = style;
+                break;
+            default:
+                (Focus ??= new FocusStyles()).FocusVisible = style;
+                break;
+        }
+    }
 }

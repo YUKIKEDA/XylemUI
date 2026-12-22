@@ -601,6 +601,7 @@ internal sealed class FocusManager
 | `TextField && !multiline` | `enter` | `text::Submit`（`OnSubmit` が無ければ受けない） |
 | `TextField && candidates` | `up` / `down` / `ctrl-home` / `ctrl-end` / `pageup` / `pagedown` / `enter` / `escape` | `menu::SelectPrevious` / `SelectNext` / `SelectFirst` / `SelectLast` / `select::PageUp` / `select::PageDown` / `menu::Confirm` / `candidates::Close`（候補の一覧が見えている間だけ。§7.3「ポップアップの 3 つの種類」の「種類 2 のキー」、行 PP1。旗と動作の名前は決定（[行 PP1 の 2 巡目の問い 5](https://github.com/YUKIKEDA/XylemUI/issues/1094#issuecomment-7454795344)）） |
 | `SearchField` | `escape` | `search::Clear`（検索の欄の文字を消す。文字が空なら止めずに外へ通す。`TextField && candidates` の行より前に足すので、一覧が見えている間は `candidates::Close` が勝つ。§13.1「文字の入力の組」の「Esc」、行 B9） |
+| `EditableLabelField` / `EditableLabel` | `escape` / `f2` | `editablelabel::Cancel` / `editablelabel::Edit`（その場で編集できるラベル。編集中の欄の文脈 `EditableLabelField` で Esc は書かずに編集を終え、変換中の文字があれば止めずに IME へ通す。編集していない間のボタンの文脈 `EditableLabel` で F2 は編集を始める。Enter と Space は、行 B1 のボタンのキー（部品のハンドラ）として編集を始め、情報ボタン付きのラベルの情報ボタンでは Flyout を開く（決定、[PR #1533 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1533#issuecomment-7910666012)）。動作と文脈の名前は提案。§13.1「文字の入力の組」の「その場で編集できるラベル」、行 B9） |
 | `EditableComboBox` | `alt-down` / `alt-up` / `f4` | `select::Toggle`（開くボタンのある AutoComplete（打てる ComboBox）の一覧を、全部の候補で開くか閉じる。§13.1「文字の入力の組」の「打てる ComboBox」、行 B9、決定（[実装の 5 つ目の問い 3](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7886665752)）） |
 | `TextField && TokenField` | `backspace` / `left` | `tokenfield::FocusLastChip`（トークンの欄の文字の頭で選択が空の時、最後のチップへフォーカスを移す。それ以外は `text::DeleteBackward` / `text::MoveLeft` を送り直す。§13.1「文字の入力の組」の「チップの消し方」、行 B9、問い 48） |
 | `TextField && TokenField && !candidates` | `enter` | `tokenfield::Commit`（一覧が見えていない時、`FromText` が値を作ればチップにする。作らなければ `text::Submit` を送り直す。問い 70） |
@@ -631,6 +632,7 @@ internal sealed class FocusManager
 | `PipsPager` | `left` / `right`（横）、`up` / `down`（縦） | `pager::FocusPrevious` / `pager::FocusNext`（動作と文脈 `PipsPager`・`PipsPagerVertical` の名前は提案。点の間でフォーカスだけを動かし、選択は変えない。端で止まって祖先へ渡す。横の帯は上下を、縦の帯は左右を取らない。右から左の向きでの入れ替えは行 P03b。§13.1「PipsPager」。Issue #1258） |
 | `PagerControl` | `left` / `right` | `pager::FocusPrevious` / `pager::FocusNext`（文脈 `PagerControl` の名前は提案。番号のボタンの帯で、「…」を飛ばしてフォーカスだけを動かし、端で止まって祖先へ渡す。右から左の向きでの入れ替えは行 P03b。§13.1「PagerControl」。Issue #1258） |
 | `FlipView` | `left`・`up`・`pageup` / `right`・`down`・`pagedown` / `home` / `end` | `flipview::Previous` / `flipview::Next` / `flipview::First` / `flipview::Last`（動作の名前は提案。アニメーションなしでページを替え、端でも受けて動かない。§13.1「一覧とデータの組」の「FlipView」。行 B4） |
+| `GridView && !horizontal` / `GridView && horizontal` | `left` / `right` / `up` / `down`（横の格子は上下と左右を入れ替える）、`home` / `end` / `alt-left` / `alt-right` / `alt-up` / `alt-down` | `list::SelectPrevious` / `list::SelectNext` / `list::SelectAbove` / `list::SelectBelow`（矢印と Home・End は、ListBox と同じく Shift で `Extend`、Ctrl で `Keep` の値を持つ） / `list::SelectFirst` / `list::SelectLast` / `list::MovePrevious` / `list::MoveNext` / `list::MoveAbove` / `list::MoveBelow`（PageUp・PageDown、Space、Ctrl+A、Enter は ListBox と同じ動作。§13.1「一覧とデータの組」の「GridView」。行 B4 の実装の 12 番目） |
 
 - 表のキーと動きは、今のコードのもの（§4.9 の欄のキーの表、§13.1 の Menu・Select・MenuBar のキー、上のスクロールのキー）と同じで、変えない。zed と同じ意味のメニューの動作は、同じ綴りにした（`menu::SelectNext`・`SelectPrevious`・`SelectFirst`・`SelectLast`・`Confirm`、`assets/keymaps/default-windows.json` 5〜21 行目）。
 - Alt 単独と F10（メニューバーを選ぶ）、Alt+文字（アクセスキー）は、キーマップの後の既定のまま残す（上の「Alt とメニューのキー」）。Alt 単独は、押下と解放の組で決まるので、動作にしない。
@@ -795,6 +797,12 @@ XylemUI の規則:
   - GPUI は反転の後に 8 px の余白を残して寄せ（`gpui/src/elements/anchored.rs` 155〜205 行目）、Flutter のメニューは反転し、入らなければ寄せる（`material/menu_anchor.dart` 3478〜3530 行目）。XylemUI は余白を持たず、要るならずらしで付ける。この型の印は、Wayland の xdg_popup と Flutter の `widgets/_window_positioner.dart`（198〜261 行目）の印と同じなので、P10 の別ウィンドウにもそのまま渡せる
   - 座標は論理画素である。アンカーの矩形は、開いた側のノードの境界の箱を窓の座標にしたもの（変換を含む）である。含める変換はノードの見た目の `Transform` で、擬似状態の `PaintStyle`・`Transition`・`Show` の動きの変換は含めない（動いている間に置き場所を追わない）。右クリックのメニューは、ポインタの位置の 1×1 の矩形を使う（Avalonia の `PlacementMode.Pointer`、`PopupPositioning/IPopupPositioner.cs` 480〜546 行目）
   - 置き場所は、レイアウトの pass の後、レイアウトか描画の印があったフレームで求め、内容を入れる箱の位置に書く。スクロールは描画の印だけを付けるので、描画の印のフレームでも求める（下の「閉じ方」のスクロール）
+  - **置かれた辺（行 B6。[Issue #1522](https://github.com/YUKIKEDA/XylemUI/issues/1522) でオーナーが決定。名前と細部は、設計の PR #1523 の提案 1〜6 を[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1523#issuecomment-7910427009)）:** ポップアップの中身は、反転とずらしの後に実際に置かれた辺と、アンカーの中心がその辺のどこに当たるかを、描く時に読める。TeachingTip の指す三角（§13.1 の行 B6）のための口である。中身を作っている間（`render` の中）に `PopupPlacedSide.Read()` でハンドルを 1 つ取り、`Draw` の関数（§5.0）がフレームごとにその `Side` と `AnchorAt` を読む
+    - 辺（`PopupSide`）は、ポップアップの辺のうちアンカーに向いた辺である。下に置いたポップアップは `Top`、上は `Bottom`、右は `Left`、左は `Right` になる。軸ごとに、反転の後のアンカー（矩形の点）と重力が同じ向き（どちらも始まりか、どちらも終わり）なら、ポップアップはその軸でアンカーの外にある。外にある軸がちょうど 1 つなら、その軸の辺にする。角と角の置き方（`AtPoint` のように両方の軸で外）と、どちらの軸でも外にない置き方（`Center`、重なる置き方、`Fill`、窓の根の中に置く対象の無い TeachingTip）は `None` で、三角は描かない（Issue #1522 の問い 3）。WinUI も、対象の無い TeachingTip と置き方が Auto になった時は三角を出さない（microsoft-ui-xaml `3f2cbed9` の `controls/dev/TeachingTip/TeachingTip.cpp` 295〜304 行目）。外にある軸でも、ずらしと縮小の後の矩形がその軸でアンカーの矩形と重なる時は `None` にする（三角がアンカーの中に入るため。PR #1523 の提案 3 で決定）
+    - `AnchorAt` は、アンカーの矩形の中心の、辺に沿った軸の座標から、置いたポップアップの枠の始まり（`Top`・`Bottom` は左の端、`Left`・`Right` は上の端）を引いた論理画素である。丸めないので、ずらしの後は 0 より小さくも、辺の長さより大きくもなる。角の丸みに合わせて丸めるのは、三角を描くテーマである（問い 2）。`None` の時は 0 である（原点と 0 は PR #1523 の提案 2 で決定）。Fluent v9 も、置いた側（`data-popper-placement`）と、arrow middleware が出す辺に沿った位置の両方で矢印を置く（`react-positioning/library/src/createPositionManager.ts` 125〜149 行目、`utils/writeArrowUpdates.ts` 12〜17 行目、`createArrowStyles.ts` 103〜119 行目。`1f59fc2`）
+    - 時機: 2 つの値は、上の置き場所を求める時（`WindowFrames.PlacePopups`）に書き、表示リストはその後に作るので、反転したフレームの `Draw` は同じフレームで新しい辺を読む（問い 1）。値だけが変わり枠の位置が変わらない時も、そのポップアップの表示リストを作り直す。ほかのポップアップの中にあるアンカーが、窓の端までずらしたポップアップの辺に沿って動いた時がこれに当たる。このフレームは主のリストを作り直さないので（上の「表示リスト」）、枠が動かなければリストも作り直されない（PR #1523 の提案 6 で決定）。開いてから初めて置くまでは `None` と 0 で、開くたびにそこへ戻る（提案 5 で決定）。三角は layout に入らない。Fluent v9 の矢印も `position: absolute` で layout に関わらない（`createArrowStyles.ts` 73〜74 行目）
+    - 費用: ハンドルは、ポップアップ（`Popup` の呼び出し 1 つ）ごとに、初めて `Read` した時に 1 つ作り、開き直しても同じものを返す（PR #1523 の提案 5 で決定）。フレームでは浮動小数 1 つと enum 1 つを書いて読むだけで、確保しない
+    - スレッド: `Read` は UI のスレッドで、中身を作っている間だけ呼べる。外で呼ぶと `InvalidOperationException` を投げる（PR #1523 の提案 4 で決定）。`Side` と `AnchorAt` も UI のスレッド（`Draw` の中）で読む（§2.12）
 - **閉じ方（Q4）:**
   - **メニュー（モーダルでないポップアップ）:** 外を押したら閉じる。その押下は下のノードにも届く。Flutter の `MenuAnchor` の既定（`consumeOutsideTaps: false`、`material/menu_anchor.dart` 258 行目）、Avalonia の `ContextMenu`（`Avalonia.Controls/ContextMenu.cs` 314〜315 行目、`Primitives/Popup.cs` 902〜917 行目）、GPUI の `on_mouse_down_out`（`gpui/src/elements/div.rs` 263〜275 行目）と同じである。`PopupOptions.ConsumeOutsidePress` で、押下を消費する側にできる（Avalonia の flyout の既定）。届けるときは、閉じたポップアップを除いて同じ押下を当て直し、次のフレームを待たない
   - **モーダル:** 根が窓全体のヒット領域を書き（`BlocksPointer`、§7「遮る印」）、後ろへの押下・ホバー・ホイールをすべて遮る。Flutter の `ModalBarrier`（`HitTestBehavior.opaque`、`widgets/modal_barrier.dart` 441 行目）、GPUI の `ModalLayer` の背景（`occlude`、`workspace/src/modal_layer.rs` 288〜330 行目）と同じである。背景を押して閉じるかは `DialogOptions.DismissOnBackdropPress` で選び、既定は閉じない。`Popup` を `IsModal` で直接使うときは `PopupOptions.DismissOnOutsidePress` で選び、既定（null）はモーダルなら閉じず、モーダルでなければ閉じる。Avalonia の `ShowDialog` は持ち主の窓を OS の側で使えなくし（`Avalonia.Controls/Window.cs` 1195〜1207 行目）、外を押しても閉じない
@@ -860,6 +868,15 @@ public readonly record struct PopupPlacement(
 
 public enum PopupAnchor : byte { Center, Top, Bottom, Left, Right, TopLeft, TopRight, BottomLeft, BottomRight }   // Gravity も同じ値
 
+// 行 B6。置かれた辺を描く時に読む（上の「置き場所」の「置かれた辺」。Issue #1522 と PR #1523 の提案 1 で決定）
+public enum PopupSide : byte { None, Top, Bottom, Left, Right }   // ポップアップの、アンカーに向いた辺
+public sealed class PopupPlacedSide
+{
+    public static PopupPlacedSide Read();   // 中身を作っている間だけ。ポップアップごとに 1 つ
+    public PopupSide Side { get; }
+    public float AnchorAt { get; }          // アンカーの中心が辺のどこに当たるか。枠の始まりからの論理画素。丸めない
+}
+
 [Flags]
 public enum PopupAdjustment : byte
 {
@@ -881,7 +898,7 @@ internal interface IPopupHost
 **範囲（Q8）:** P02d で入れるのは、`Popup` と `OverlayPopupHost`、`Menu`（サブメニューとキー）、右クリックのメニュー（`ContextMenu`、欄と選べる領域、§4.9・§4.10）、モーダルの `Dialog`（§13.1）である。Tooltip・Select（ComboBox）・メニューのアクセスキーは、行 P02d2 で入れる。
 
 **確かめ方（Q12）:**
-- 第 1 層（Core）: 置き場所の反転・スライド・縮小（4 辺と、窓より大きい内容）、手前から試すヒットテスト、`HitTestVisible(false)` の部分木、キーとポインタの経路、`FocusScope` の Tab の循環と戻す先、`IsModal` で外の `Focus()` が false を返すこと、外の押下で閉じて下に届くこと（`ConsumeOutsidePress` では届かない）、入れ子のポップアップを閉じる順、閉じる動きの間に当たらないこと、開いた側の Scope の破棄で閉じること
+- 第 1 層（Core）: 置き場所の反転・スライド・縮小（4 辺と、窓より大きい内容）、置かれた辺（4 辺、反転とずらしの後、辺なしの場合、反転したフレームの `Draw` が読む値、割り当て 0。行 B6、Issue #1522）、手前から試すヒットテスト、`HitTestVisible(false)` の部分木、キーとポインタの経路、`FocusScope` の Tab の循環と戻す先、`IsModal` で外の `Focus()` が false を返すこと、外の押下で閉じて下に届くこと（`ConsumeOutsidePress` では届かない）、入れ子のポップアップを閉じる順、閉じる動きの間に当たらないこと、開いた側の Scope の破棄で閉じること
 - 回数: メニューの中のホバーとキーの移動では、主の木のレイアウトと主の表示リストを作り直さない（作り直した回数を数える）
 - golden: メニューとモーダルの 2 枚（`HeadlessPixelTests`）
 - 費用（`XylemUI.E2E`）: 10 項目のメニューを開くフレーム（作る・レイアウト・描く）、開いたまま上下キーで項目を移るフレーム、開いたままポインタを動かすフレーム。後の 2 つは割り当て 0
