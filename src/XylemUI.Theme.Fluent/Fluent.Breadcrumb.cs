@@ -123,11 +123,17 @@ public static partial class Fluent
             };
             ButtonLooks looks = ButtonLooks.Of(t, ButtonAppearance.Subtle);
             var rest = new PaintStyle { Background = looks.Background, Foreground = t.Colors.ColorNeutralForeground2 };
-            _ = item.Background(looks.Background)
+            Color clear = t.Colors.ColorTransparentBackground;
+
+            // The subtle button's border: clear at rest, and Highlight in high contrast while the item is hovered and pressed (the
+            // owner's decision, Issue #1258, comment 7957714676). It lies in the padding, so that the items keep their widths.
+            float stroke = t.Sizes.StrokeWidths.StrokeWidthThin;
+            _ = item.Border(stroke, clear)
+                .Background(looks.Background)
                 .Foreground(t.Colors.ColorNeutralForeground2)
                 .Hovered(current ? rest : looks.Hovered)
                 .Pressed(current ? rest : looks.Pressed)
-                .FocusVisible(new PaintStyle { InnerRing = ButtonLooks.FocusRing(t, t.Sizes.StrokeWidths.StrokeWidthThick) })
+                .FocusVisible(looks.FocusVisible)
                 .CornerRadius(t.Radii.BorderRadiusMedium)
                 .FontWeight(text.Weight)
                 .FontSize(text.FontSize)
@@ -140,7 +146,7 @@ public static partial class Fluent
                         _ => 40,
                     }
                 )
-                .Padding(size == BreadcrumbSize.Large ? t.Spacing.SpacingHorizontalS : t.Spacing.SpacingHorizontalSNudge, 0);
+                .Padding((size == BreadcrumbSize.Large ? t.Spacing.SpacingHorizontalS : t.Spacing.SpacingHorizontalSNudge) - stroke, 0);
         });
         _ = Effect.Create(() =>
         {

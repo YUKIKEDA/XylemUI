@@ -2376,6 +2376,23 @@ Rejected:
   - 細い帯で、見出しを高さごと無くす（WinUI の形。項目が上下に動く。問い 11）
   - 3 段目より深い項目を 1 段ごとに 31 字下げする（WinUI の値。問い 12）
 
+Decision（NavigationView のハイコントラストのホバー、押下、無効。2026-12-23 にオーナーが決定。https://github.com/YUKIKEDA/XylemUI/issues/1258#issuecomment-7957332174）:
+  ポインタを重ねた項目と押している項目は、地を Highlight で塗る。無効な選択中の項目の印は GrayText にする。
+
+Reason:
+  ホバーと押下は WinUI と同じ形である。印は、塗らない地の上で見えなくなるのを避ける（問い 10 と同じ理由）。
+
+Rejected:
+  - ホバーと押下で地を塗らない
+  - 無効な選択中の項目の印を、WinUI と同じ HighlightText のままにする（地が透明なので、見えないことがある）
+
+Decision（BreadcrumbBar のハイコントラストのホバーと、9a の公開の名前。2026-12-23 にオーナーが決定。https://github.com/YUKIKEDA/XylemUI/issues/1258#issuecomment-7957714676）:
+  ハイコントラストで重ねた項目は、subtle のボタンと同じく、地を塗って太さ 1 の枠を付ける。`NavigationDensity`・`BreadcrumbSize` の値と、ほかの公開の名前は、設計書 §13.1「ナビゲーションの組」の表のとおりに出す。
+
+Rejected:
+  - 重ねた項目の文字の色だけを変える（WinUI の形）
+  - 既定の大きさだけを出す
+
 Decision（ペインの 2 つの一覧の高さと線。2026-12-22 にオーナーが決定。https://github.com/YUKIKEDA/XylemUI/issues/1258#issuecomment-7954643707）:
   高さの分け方は WinUI と同じで、`PaneFooter` の高さを引く。線は高さを取らず、口の名前は `FooterSeparator`。`ScrollBars` を公開する。
 

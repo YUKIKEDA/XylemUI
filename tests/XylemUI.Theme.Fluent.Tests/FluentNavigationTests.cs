@@ -138,6 +138,39 @@ public sealed class FluentNavigationTests
     }
 
     /// <summary>
+    /// In high contrast the mark of a disabled selected item is GrayText, on a ground that is not painted in Highlight (the owner's
+    /// decision, Issue #1258, comment 7957332174).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The view in the form of the case, a high-contrast theme whose eight colors differ, and Home, the selected item, disabled.
+    ///
+    /// Steps:
+    /// - Pump; read the disabled looks of Home and of its mark, and whether the mark is disabled with its item.
+    ///
+    /// Expected:
+    /// - The mark is disabled and shown, in GrayText; Home's ground is Window with GrayText.
+    /// </remarks>
+    /// <param name="mode">The form.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(NavigationViewMode.Left)]
+    [InlineData(NavigationViewMode.LeftCompact)]
+    [InlineData(NavigationViewMode.Top)]
+    public async Task HighContrast_DisabledSelectedItem_HasAGrayMark(NavigationViewMode mode)
+    {
+        await using Scene scene = await Scene.StartAsync(mode, appearance: HighContrast, disabled: "Home");
+        HeadlessApp app = scene.App;
+        Part home = scene.Of("Home");
+        PaintStyle look = VisualOf(app, home.Item).States!.Disabled!.Value;
+
+        Assert.True((app.Tree.Nodes.GetRef(home.Bar).Pseudo & PseudoState.Disabled) != 0);
+        Assert.Equal(1f, OpacityOf(app, home.Bar));
+        Assert.Equal((Paint?)DarkContrast.GrayText, VisualOf(app, home.Bar).States!.Disabled!.Value.Background);
+        Assert.Equal(((Paint?)DarkContrast.Window, (Color?)DarkContrast.GrayText), (look.Background, look.Foreground));
+    }
+
+    /// <summary>
     /// A mark of the pane fades in over 100 ms where it is, and the mark before goes at once.
     /// </summary>
     /// <remarks>
@@ -236,6 +269,108 @@ public sealed class FluentNavigationTests
 
         // The bar and the fade are still under way, and an app ends at rest.
         _ = app.PumpAndSettle();
+    }
+
+    /// <summary>
+    /// The band's bar rests at once on an item that was in the "More" menu: the item had no place to slide to.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The view in the top form, 300 wide, so that Music is in the "More" menu.
+    ///
+    /// Steps:
+    /// - Select Music and pump 0 ms; read the bars. Select Home and pump to rest; read Home's.
+    ///
+    /// Expected:
+    /// - Music has no box before. Then it lies in the band, its bar shown with no transform, and Home's is not shown. Home's bar is
+    ///   at its rest in the end.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task BandBar_ItemOfTheMoreMenu_RestsAtOnce()
+    {
+        await using Scene scene = await Scene.StartAsync(NavigationViewMode.Top, width: 300);
+        HeadlessApp app = scene.App;
+        (Part home, Part music) = (scene.Of("Home"), scene.Of("Music"));
+        Assert.False(Primitive.TryBoxInWindow(new Element(app.Tree, music.Item), out _));
+
+        scene.Selected.Set("Music");
+        app.Pump(TimeSpan.Zero);
+
+        Assert.True(Primitive.TryBoxInWindow(new Element(app.Tree, music.Item), out _));
+        Assert.Equal((0f, 1f), (OpacityOf(app, home.Bar), OpacityOf(app, music.Bar)));
+        Assert.Equal(Matrix3x2.Identity, TransformOf(app, music.Bar));
+
+        scene.Selected.Set("Home");
+        _ = app.PumpAndSettle();
+        Assert.Equal((1f, 0f), (OpacityOf(app, home.Bar), OpacityOf(app, music.Bar)));
+        Assert.Equal(Matrix3x2.Identity, TransformOf(app, home.Bar));
+    }
+
+    /// <summary>
+    /// The chevron of an item with children turns as they open: a quarter in the pane and a half in the band.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The view in the form of the case; Mail closed.
+    ///
+    /// Steps:
+    /// - Read the chevron's transform. Click Mail and pump to rest; read it. Click Mail again and pump to rest; read it.
+    ///
+    /// Expected:
+    /// - No turn, the turn of the case, and no turn.
+    /// </remarks>
+    /// <param name="mode">The form.</param>
+    /// <param name="turn">The turn in quarters.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(NavigationViewMode.Left, 1)]
+    [InlineData(NavigationViewMode.Top, 2)]
+    public async Task Chevron_TurnsAsTheChildrenOpen(NavigationViewMode mode, int turn)
+    {
+        await using Scene scene = await Scene.StartAsync(mode);
+        HeadlessApp app = scene.App;
+        var mail = new Element(app.Tree, scene.Of("Mail").Item);
+        NodeHandle body = app.Tree.Nodes.GetRef(mail.Node).FirstChild;
+        NodeHandle chevron = app.Tree.Nodes.GetRef(app.Tree.Nodes.GetRef(body).NextSibling).FirstChild;
+        Vector2 closed = Turned();
+
+        app.Pointer.Click(mail);
+        _ = app.PumpAndSettle();
+        Vector2 open = Turned();
+        app.Pointer.Click(mail);
+        _ = app.PumpAndSettle();
+
+        var expected = Vector2.Transform(Vector2.UnitX, Matrix3x2.CreateRotation(turn * MathF.PI / 2));
+        Assert.Equal(Vector2.UnitX, closed);
+        Assert.Equal(0, Vector2.Distance(expected, open), 0.001f);
+        Assert.Equal(0, Vector2.Distance(Vector2.UnitX, Turned()), 0.001f);
+
+        Vector2 Turned() => Vector2.Transform(Vector2.UnitX, TransformOf(app, chevron));
+    }
+
+    /// <summary>
+    /// A density that is not a value of its enum is refused.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - None.
+    ///
+    /// Steps:
+    /// - Start an app of the view with the density one after the last value.
+    ///
+    /// Expected:
+    /// - <see cref="ArgumentOutOfRangeException"/> naming the density.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Density_OutOfRange_IsRefused()
+    {
+        ArgumentOutOfRangeException error = await Assert.ThrowsAsync<ArgumentOutOfRangeException>(async () =>
+            await Scene.StartAsync(NavigationViewMode.Left, density: NavigationDensity.Small + 1)
+        );
+
+        Assert.Equal("density", error.ParamName);
     }
 
     /// <summary>
@@ -525,7 +660,9 @@ public sealed class FluentNavigationTests
             SystemAppearance? appearance = null,
             bool reduceMotion = false,
             Signal<FluentTheme>? theme = null,
-            bool golden = false
+            bool golden = false,
+            string? disabled = null,
+            float width = 1100
         )
         {
             var scene = new Scene { Selected = Signal.Create<string?>(selected) };
@@ -543,6 +680,7 @@ public sealed class FluentNavigationTests
                 FooterItems = Signal.Create(foot),
                 Expanded = Signal.Create<IReadOnlySet<string>>(new HashSet<string>(expanded ?? [])),
                 PaneOpen = scene.PaneOpen,
+                IsEnabled = s => s != disabled,
             };
             scene.App = await HeadlessApp.StartAsync(
                 () =>
@@ -572,7 +710,7 @@ public sealed class FluentNavigationTests
                         options,
                         density
                     );
-                    return golden ? view.Width(mode == NavigationViewMode.Top ? 380 : 480).Height(440) : view.Width(1100).Height(500);
+                    return golden ? view.Width(mode == NavigationViewMode.Top ? 380 : 480).Height(440) : view.Width(width).Height(500);
                 },
                 Options(appearance ?? Light) with
                 {

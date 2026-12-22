@@ -2413,6 +2413,20 @@ public sealed record TabOverviewOptions<T>
     - **アイコン（問い 6）:** 線と塗りの 2 つを `NavigationIcons` で受ける
     - **Flyout と「その他」の面（問い 5・9）:** `NavigationViewOptions.FlyoutPanel` が一覧を面で包む。Fluent の既定は `Fluent.MenuList` と同じ面で、項目の地も colorNeutralBackground1 とその Hover・Pressed にする
     - **ハイコントラスト（問い 7・10）:** 選んだ項目の地を Highlight、文字を HighlightText で塗る。左の印は地の内側の始まりに置く。外側に置くと、HighlightText の印がペインの地（Window）の上に来て見えないことがあるためである
+    - **ハイコントラストのホバー、押下、無効（[決定](https://github.com/YUKIKEDA/XylemUI/issues/1258#issuecomment-7957332174)、2026-12-23）:** ポインタを重ねた項目と押している項目も、地を Highlight、文字を HighlightText で塗る。WinUI と同じ形である（`NavigationView_themeresources.xaml` 142〜143 行目、`RevealBrush_themeresources.xaml` 408〜409 行目）。無効な選択中の項目は、地を塗らず、印を GrayText にする。WinUI は印を HighlightText のままにする（同 152・180 行目）ので、ここは WinUI と違う。塗らない地の上の HighlightText の印は、見えないことがあるためである
+    - **公開の名前（[決定](https://github.com/YUKIKEDA/XylemUI/issues/1258#issuecomment-7957714676)、2026-12-23）:** 名前も既定値も、次のとおりとする
+
+      | 名前 | すること | 元の名前 |
+      | --- | --- | --- |
+      | `NavigationItemPlacement`（`OpenPane`・`CompactPane`・`Flyout`・`TopBand`・`MoreMenu`） | 項目が今どこに出ているか（問い 4） | WinUI の内部の `NavigationViewRepeaterPosition`（`controls/dev/NavigationView/NavigationViewHelper.h` 14〜21 行目） |
+      | `NavigationItemLook.Placement` | 上の値の Signal | 無い（XylemUI の名前） |
+      | `NavigationViewOptions.FlyoutPanel` | Flyout と「その他」の一覧を面で包む関数（問い 5）。null の時、Primitives は包まず、Fluent は `Fluent.MenuList` の面で包む | 無い（XylemUI の名前） |
+      | `Fluent.NavigationView`（`icons`・`density` の引数。キーが struct と class の 2 つ） | Fluent の見た目の NavigationView。`icons` が null を返した項目はアイコンを持たない | WinUI の `NavigationView`、Fluent v9 の `NavDrawer` |
+      | `NavigationIcons`（`Regular`・`Filled`） | 線と塗りの 2 つのアイコン（問い 6） | Fluent のアイコンの regular と filled |
+      | `NavigationDensity`（既定の `Medium` は高さ 40、`Small` は 28） | 項目の上下の余白（問い 3） | Fluent v9 の `density`（`react-nav` の `Nav.types.ts` 14 行目） |
+      | `Fluent.BreadcrumbBar`（`label`・`size` の引数） | Fluent の見た目のパンくず | WinUI の `BreadcrumbBar`、Fluent v9 の `Breadcrumb` |
+      | `BreadcrumbSize`（`Small` は高さ 24、既定の `Medium` は 32、`Large` は 40） | パンくずの高さ、文字、アイコンの大きさ | Fluent v9 の `size`（`react-breadcrumb` の `Breadcrumb.types.ts` 42 行目） |
+
     - **細い帯の見出し（問い 11）:** 文字だけを消し、高さを残す。WinUI は見出しの高さを 0 にする（`NavigationView.xaml` 548〜552 行目）ので、ここは WinUI と違う。残すのは、ペインを開け閉めしても下の項目が上下に動かず、ポインタの下の項目が変わらないようにするためである
     - **ペインの高さ（実装の 9a で直した）:** ペインはビューと同じ高さで、`FooterItems` の一覧は下の端に付く。PR #1394 の形は、ペインを高さの決まらない箱に入れていて、`FooterItems` が主な一覧のすぐ下に付き、長い一覧はビューの外へはみ出して、スクロールしなかった。Drawer と、幅を変えられる形（`Resizable`）も同じだった
     - **2 つの一覧の高さの分け方（WinUI の動き）:** WinUI と同じに分ける（NavigationView.cpp 1705〜1870 行の `UpdatePaneLayout`、microsoft-ui-xaml 3f2cbed9）。分ける高さは、ボタン・`PaneHeader`・`PaneSearch` を除いた残りである。下の組は `PaneFooter` と `FooterItems` の一覧を合わせたもの
@@ -2435,6 +2449,7 @@ public sealed record TabOverviewOptions<T>
     | アイコンと山形 | 12 | 16 | 20 | 同 34〜45 行目（文字との間は 4）、`useBreadcrumbDivider.tsx` 73〜74 行目 |
 
     - 項目の色は subtle のボタンと同じである（`useBreadcrumbButton.ts` 28〜33 行目）。項目と山形の間に余白は無い（`useBreadcrumbStyles.styles.ts` 16〜17 行目）
+    - ハイコントラストで重ねた項目と押している項目は、subtle のボタンと同じく、地を HighlightText、文字と太さ 1 の枠を Highlight にする（[決定](https://github.com/YUKIKEDA/XylemUI/issues/1258#issuecomment-7957714676)、2026-12-23）。枠は左右の余白の内側に入れ、項目の幅は変えない。WinUI は文字の色だけを Highlight に変える（`BreadcrumbBar_themeresources.xaml` 72〜73 行目）
     - 山形の色は colorNeutralForeground1 である。区切りは色を持たず（`useBreadcrumbDividerStyles.styles.ts` 14〜28 行目）、FluentProvider の文字の色を継ぐので、継承から導いた値である
     - 「…」の一覧は `Fluent.MenuList` と `MenuItem` と同じ見た目にする（問い 8）
   - WinUI の値だけにする形（開いたペイン 320、`NavigationView.idl` 195〜200 行目。点 12 × 24、`PipsPager_themeresources.xaml` 92〜97 行目）は、行 B1 で写した Fluent v9 のボタンや文字の欄と寸法がそろわない（Q22）
