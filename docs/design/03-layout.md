@@ -104,13 +104,18 @@ internal readonly record struct ContentAlignment(AlignContentKeyword Keyword, bo
 internal enum AlignItemsKeyword : byte { Normal, Start, End, FlexStart, FlexEnd, Center, Baseline, Stretch }
 internal enum AlignContentKeyword : byte { Normal, Start, End, FlexStart, FlexEnd, Center, Stretch, SpaceBetween, SpaceAround, SpaceEvenly }
 
-// FlexProps と GridProps の JustifyContent と AlignItems は、公開の要素のメソッド .JustifyContent(value) と .AlignItems(value) で
-// 書く（行 P02h1、§2.13「容器の揃え」）。呼ぶ側が渡すのは公開の enum で、メソッドは Safe = false の内部の値にして欄に書く。
+// 揃えの欄は、どれも公開の要素のメソッドで書く（容器の JustifyContent と AlignItems は行 P02h1、ほかの 4 つと safe は行 P02h。
+// §2.13「容器の揃え」「子の揃え、段の揃え、はみ出した時」）。呼ぶ側が渡すのは公開の enum で、メソッドは内部の値にして欄に書く。
 // 公開の JustifyContent は AlignContentKeyword と、公開の AlignItems は AlignItemsKeyword と、同じ値を同じ順に持つ
 public enum JustifyContent : byte { Normal, Start, End, FlexStart, FlexEnd, Center, Stretch, SpaceBetween, SpaceAround, SpaceEvenly }   // → ContentAlignment
 public enum AlignItems : byte { Normal, Start, End, FlexStart, FlexEnd, Center, Baseline, Stretch }                                   // → ItemAlignment
-// ほかの揃えの欄（AlignContent・JustifyItems、BlockProps の 2 つ、LayoutStyle の AlignSelf・JustifySelf）と safe は、
-// 行 P02h まで部品だけが内部で書く
+public enum OverflowAlignment : byte { Default, Safe }   // → Safe（Default が false）。既定の Default は今の動きで、CSS で書かない時と同じ（行 P02h の問い 9、名前は PR #1565 で決め直した）。Safe は位置の値にだけ付ける（問い 10）
+// 欄とメソッドの対応（行 P02h、Issue #1563）:
+//   FlexProps.JustifyContent・GridProps.JustifyContent ← .JustifyContent(JustifyContent, OverflowAlignment)
+//   FlexProps.AlignItems・GridProps.AlignItems         ← .AlignItems(AlignItems, OverflowAlignment)
+//   FlexProps・GridProps・BlockProps の AlignContent    ← .AlignContent(JustifyContent, OverflowAlignment)
+//   GridProps・BlockProps の JustifyItems              ← .JustifyItems(AlignItems, OverflowAlignment)
+//   LayoutStyle.AlignSelf・JustifySelf                  ← .AlignSelf(AlignItems?, OverflowAlignment)・.JustifySelf(AlignItems?, OverflowAlignment)
 
 public struct LayoutStyle
 {
