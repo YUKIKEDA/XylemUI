@@ -2022,6 +2022,19 @@ Reason:
 Rejected:
   - 週の行に名前（週の番号や「n 週目」）を付けて Row のまま出す（比べ先に例が無く、週を移るたびに日の前に行の名前が読まれる。同じ決定の案 (b)）
 
+Decision（行 B12 のテーマの PR の問い 1〜4、2026-12-21、オーナーがすべて推奨のとおりに決定。Issue #1002 のコメント https://github.com/YUKIKEDA/XylemUI/issues/1002#issuecomment-7909368822 ）:
+  テーマを 2 つの PR に分け、1 つ目は CalendarDatePicker と区切られた欄と `SelectedItem` を除いた `PickerStyle`、2 つ目は DatePicker と TimePicker と `SelectedItem` にする。範囲の 2 つの欄は、欄ごとに Fluent の Input の箱を描き、間を 8 にする。CalendarDatePicker のポップアップは Fluent v9 の popupSurface で、中の Calendar は根の枠と背景を持たない。区切られた欄のフォーカスのある区切りは OS の文字の選択の色、空の区切りは placeholder の `colorNeutralForeground4` にする（設計書 §13.1「テーマの PR で決めた細部」）。
+
+Reason:
+  `SelectedItem` は回る列でしか使わないので、1 つ目の PR に入れると何もしない値になる。Flutter 3.47.8 の範囲の入力は、2 つの欄をそれぞれの枠で 8 離して並べる。Fluent v9 の Calendar の根は枠も背景も持たず、DatePicker の popupSurface が面になる。区切られた欄は Fluent v9 にも WinUI にも無いので、Fluent の `TextField` の選んだ文字と同じ色にそろえる。
+
+Rejected:
+  - 1 つの PR に DatePicker と TimePicker のテーマも入れる（設計書の元の文のとおりだが、PR が大きくなる。同じ問いの B）
+  - 範囲の 2 つの欄と字形を、1 つの Input の箱に入れる（欄の間が区切りの字だけになり、読んだ上流にこの形のものが無い。問い 2 の B）
+  - Fluent の Calendar の根を WinUI の形のまま枠と背景ごと使い、ポップアップは影だけを足す（WinUI の CalendarDatePicker の Flyout の形。色を Fluent v9 から取る決まりと合わず、枠が二重の見え方になる。問い 3 の B）
+  - フォーカスのある区切りをブランドの色（`colorBrandBackground` と `colorNeutralForegroundOnBrand`）にする（Fluent の `TextField` の選択の色と違って見える。問い 4 の B）
+  - 区切りに背景を付けず、フォーカスの輪だけにする（キーで動かしている区切りが、ポインタで入った時に見えない。問い 4 の C）
+
 ---
 
 ## ダイアログとフライアウト（行 B7）

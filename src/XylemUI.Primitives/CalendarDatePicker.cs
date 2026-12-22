@@ -133,10 +133,8 @@ public static partial class Primitive
                 field.ReportProblem(Computed.Create(ProblemText));
             }
 
-            // The button takes no focus, as Avalonia's (CalendarDatePicker.xaml line 126 at 12.1.4): the keys open the calendar
-            // from the field. Assistive technology's Expand and Collapse open and close it.
-            Element button = FieldButton(Elements.Text("▾"), Toggle, ButtonAccessibility).OnExpand(Open).OnCollapse(Close);
-            Element row = Row(fields, button);
+            // A theme's button sits in the last field's box (Fields); the primitive's own sits beside the fields.
+            Element row = _options.ButtonContent is null ? Row(fields, OpenButton(Elements.Text("▾"))) : fields;
             Element anchor = _options.Field?.Invoke(row) ?? row;
             _block = PopupBlock.Create(
                 _tree,
@@ -169,6 +167,10 @@ public static partial class Primitive
             return anchor.PartKeyContext(PrimitiveKeyBindings.DatePickerContext).OnActionsOf<SelectAction>(FieldAction);
         }
 
+        // The button that opens the calendar. It takes no focus, as Avalonia's (CalendarDatePicker.xaml line 126 at 12.1.4): the keys
+        // open the calendar from the field. Assistive technology's Expand and Collapse open and close it.
+        private Element OpenButton(Element content) => FieldButton(content, Toggle, ButtonAccessibility).OnExpand(Open).OnCollapse(Close);
+
         // The button to assistive technology: a button named by the strings that expands, expanded while the popup is open.
         private AccessibilityInfo ButtonAccessibility() =>
             new()
@@ -188,9 +190,17 @@ public static partial class Primitive
                 ReadOnly = !_options.AllowTextInput,
                 OnSubmit = _ => Submit(),
             };
-            Element start = TextField(_startText, settings);
-            _tree = start.Tree!;
-            _start = start.Node;
+
+            // A theme's text field puts itself in its box, whose node is not the focusable field's: the field is taken when it is made.
+            Element start = TextField(
+                _startText,
+                settings with
+                {
+                    FieldMade = field => (_tree, _start) = (field.Tree!, field.Node),
+                    Dress = _options.FieldDress?.Invoke(0),
+                    Trailing = TwoFields ? null : ThemeButton(),
+                }
+            );
             if (!_options.AllowTextInput)
             {
                 // A field that cannot be typed in opens the calendar on a press (design §13.1, PR #1003's question 26).
@@ -202,8 +212,15 @@ public static partial class Primitive
                 return start;
             }
 
-            Element end = TextField(_endText, settings);
-            _end = end.Node;
+            Element end = TextField(
+                _endText,
+                settings with
+                {
+                    FieldMade = field => _end = field.Node,
+                    Dress = _options.FieldDress?.Invoke(1),
+                    Trailing = ThemeButton(),
+                }
+            );
             Element fields = Row(start, end);
             if (_field is not null)
             {
@@ -213,6 +230,9 @@ public static partial class Primitive
 
             return fields;
         }
+
+        // The theme's button in the last field's box, after its text; none for the primitive's own.
+        private Func<Element>? ThemeButton() => _options.ButtonContent is { } content ? () => OpenButton(content()) : null;
 
         // Enter reads the fields, then runs the form field's validation, which then sees the value read (question 5 of the hookup).
         private void Submit()
@@ -287,7 +307,13 @@ public static partial class Primitive
         // question 26). It is not modal: the window behind it can still be used.
         private Element Popup()
         {
-            CalendarState state = new(_single is not null ? CalendarMode.Single : CalendarMode.Range, _options.Calendar)
+            (CalendarOptions? options, Action<Element, CalendarPart>? part) = (_options.Calendar, null);
+            if (_options.CalendarLook is { } look)
+            {
+                (options, part) = look(_options.Calendar);
+            }
+
+            CalendarState state = new(_single is not null ? CalendarMode.Single : CalendarMode.Range, options, part)
             {
                 OnChosen = Chosen,
                 AwaitingEndFrom = _awaitFrom.Peek(),
@@ -495,6 +521,11 @@ public static partial class Primitive
 
             (_startInvalid, _endInvalid) = (start, end);
             MarkFields(Untracked(_strings));
+            if (_options.Invalid is { } invalid)
+            {
+                invalid.Start.Set(start);
+                invalid.End.Set(end);
+            }
         }
 
         // The fields' names, required, and invalid.
