@@ -35,6 +35,8 @@ internal static class LayoutCost
         MeasureGrid(report, "grid", samples);
         MeasureGrid(report, "subgrid", samples);
         MeasureGrid(report, "subgrid_flat", samples);
+        MeasureGrid(report, "subgrid_2500", samples);
+        MeasureGrid(report, "subgrid_flat_2500", samples);
         return 0;
     }
 
@@ -48,7 +50,7 @@ internal static class LayoutCost
             return LoopAbsolute(count);
         }
 
-        if (scene is "grid" or "subgrid" or "subgrid_flat")
+        if (scene == "grid" || scene.StartsWith("subgrid", StringComparison.Ordinal))
         {
             return LoopGrid(scene, kind, count);
         }
@@ -241,6 +243,7 @@ internal static class LayoutCost
     // change is the window's, 1,600 or 2,000 in turn. The subgrid scene (row P02f2, design §3.3, "P02f2 で入れる形") is a grid
     // of an auto and a 1fr column holding 250 subgrids of both columns, each a key and a value of 10 x 10, as a list of keys and
     // values lays them out; the change is the key of the middle row. subgrid_flat puts the same 500 leaves in the grid itself.
+    // The suffix _2500 makes 2,500 rows; subgrid_depthN (layout-loop only) nests N subgrids of both columns in each row.
     private static void MeasureGrid(Report report, string scene, int samples)
     {
         var first = new List<double>(samples);
@@ -328,10 +331,29 @@ internal static class LayoutCost
 
     private const int GridRows = 250;
 
-    private static (UiTree Tree, NodeHandle Root, NodeHandle Target) BuildGridScene(string scene, Func<float> targetWidth) =>
-        scene == "grid" ? BuildGrid(targetWidth) : BuildKeysAndValues(targetWidth, subgrids: scene == "subgrid");
+    private static (UiTree Tree, NodeHandle Root, NodeHandle Target) BuildGridScene(string scene, Func<float> targetWidth)
+    {
+        if (scene == "grid")
+        {
+            return BuildGrid(targetWidth);
+        }
 
-    private static (UiTree Tree, NodeHandle Root, NodeHandle Target) BuildKeysAndValues(Func<float> targetWidth, bool subgrids)
+        int rows = scene.EndsWith("_2500", StringComparison.Ordinal) ? 2_500 : GridRows;
+        string name = rows == GridRows ? scene : scene[..^"_2500".Length];
+        int depth = name switch
+        {
+            "subgrid_flat" => 0,
+            "subgrid" => 1,
+            _ when name.StartsWith("subgrid_depth", StringComparison.Ordinal) => int.Parse(
+                name["subgrid_depth".Length..],
+                System.Globalization.CultureInfo.InvariantCulture
+            ),
+            _ => throw new ArgumentException($"No grid scene {scene}.", nameof(scene)),
+        };
+        return BuildKeysAndValues(targetWidth, depth, rows);
+    }
+
+    private static (UiTree Tree, NodeHandle Root, NodeHandle Target) BuildKeysAndValues(Func<float> targetWidth, int depth, int rows)
     {
         var tree = new UiTree();
         NodeHandle root = tree.CreateNode(
@@ -343,18 +365,19 @@ internal static class LayoutCost
             GridColumn = new GridPlacement(GridLine.At(1), GridLine.Span(2)),
         };
         NodeHandle target = default;
-        for (int r = 0; r < GridRows; r++)
+        for (int r = 0; r < rows; r++)
         {
             NodeHandle parent = root;
-            if (subgrids)
+            for (int d = 0; d < depth; d++)
             {
-                parent = tree.CreateNode(pair);
-                tree.AppendChild(root, parent);
+                NodeHandle inner = tree.CreateNode(pair);
+                tree.AppendChild(parent, inner);
+                parent = inner;
             }
 
             for (int c = 0; c < 2; c++)
             {
-                bool isTarget = r == GridRows / 2 && c == 0;
+                bool isTarget = r == rows / 2 && c == 0;
                 NodeHandle leaf = isTarget
                     ? tree.CreateNode(
                         new LayoutStyle(),
