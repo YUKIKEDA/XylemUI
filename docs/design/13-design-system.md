@@ -3520,7 +3520,7 @@ PR #1489 の問い 1〜5 は、2026-12-20 にオーナーが決めた（[PR #148
   - **複数の語（提案）:** 空白か記号で分けた語のすべてが合う絵文字だけを残す。順は問わない。GTK も同じで（`match_tokens`、`gtkemojichooser.c` 852〜876 行目）、名前・検索の語 × 今の言語・英語の 4 つの一覧のどれか 1 つの中で、すべての語が合うことを求める。XylemUI は、1 つの言語の中では名前と検索の語を合わせて見て、2 つの言語にはまたがらない。使う人には、ある語が名前と検索の語のどちらにあるかが見えないからである。33 個目からの語は見ない
   - **字の違い（提案）:** 大文字と小文字は区別しない。記号の付いた字は、コマンドパレットの「アクセントの正規化」と同じ規則と同じ表（`LatinLetters`）で読む
   - **並び（提案）:** 見つかった絵文字は一覧の順のままで、組の見出しも残す（GTK と同じ）。「最近使ったもの」の組は、検索の間は出さない。同じ絵文字が 2 回並ぶのを避けるためである。合うものが無い時は、PropertyGrid と同じ文（`noResultsFound`）を出し、読み上げソフトに伝える
-- **描けない絵文字（[Issue #1324 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1324#issuecomment-7949851237) で決定）:** フォントが正しく描けない絵文字は並べない。検索、肌の色の一覧、アプリが渡した「最近使ったもの」でも出さない。1 つも残らない組は、見出しも出ない。描けるかは、整形した結果で決める。1 つのフォントで、欠けた字形が無く、幅のある字形がちょうど 1 つになれば描けるとする（残りの幅の無い字形は、U+FE0F の数までを許す）。答えはプロセスで 1 回だけ作り、フォントの提供元かアプリのフォントが変わるまで使う。テストのフォント（`TestFontProvider`）は OS のフォントの代わりなので、その下ではすべて描けるとする（提案）。{DRAWN}
+- **描けない絵文字（[Issue #1324 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1324#issuecomment-7949851237) で決定）:** フォントが正しく描けない絵文字は並べない。検索、肌の色の一覧、アプリが渡した「最近使ったもの」でも出さない。1 つも残らない組は、見出しも出ない。描けるかは、文字の描画と同じく最初の文字のフォントで整形した結果で決める。欠けた字形が無く、部品がつながっていれば描けるとする。部品が 2 つ以上ある絵文字で、ある部品が 1 つだけの時と同じ字形のまま幅を持って残れば、つながっていないとする。Windows の国旗は文字 2 つの字形のままになるので、これで外れる。家族や恋人は、Windows のフォントが人ごとの専用の字形を重ねて 1 つの絵にするので、字形がいくつあっても残る（提案）。答えはプロセスで 1 回だけ作り、フォントの提供元かアプリのフォントが変わるまで使う。テストのフォント（`TestFontProvider`）は OS のフォントの代わりなので、その下ではすべて描けるとする（提案）。{DRAWN}
 - **組へ飛ぶボタン（[Issue #1324](https://github.com/YUKIKEDA/XylemUI/issues/1324) の 2026-12-23 のコメントで決定）:** 一覧の下に、組ごとのボタンを 1 列に並べる。GTK と同じ場所である（`gtkemojichooser.ui` の 221 行目から）。先頭は「最近使ったもの」で、その後に 8 組が続く。押すと、その組の見出しが一覧の一番上に来る。一覧が終わりに着いて見出しが上まで来ない組では、見出しが見える所まで動く
   - **今の組:** 一覧の一番上に見えている行の組を、今の組とする。一覧の終わりでは、最後に押したボタンの組の見出しが見えていれば、その組にする。旗のように短い最後の組を押した時に、手前の組が今の組に見えるのを避けるためである（提案）
   - **キーと読み上げ:** 左右の矢印はボタンの間を移るだけで、一覧は動かない。Enter・Space・クリックで飛ぶ（決定）。Tab で止まるのは 1 回だけで、今の組のボタンに止まる。Home と End は両端へ移る。役は Toolbar と Button で、今の組のボタンに「現在の項目」の印（`SemanticsCurrent.True`）を付ける。飛んでもフォーカスは動かず、次に一覧へ入ると、その組の最初の絵文字に止まる。GTK の Ctrl+N と Ctrl+P（1392〜1395 行目）は、アプリのキーとぶつかりやすいので入れない（矢印とクリックのほかは提案）
@@ -3571,7 +3571,13 @@ PR #1489 の問い 1〜5 は、2026-12-20 にオーナーが決めた（[PR #148
   | CommandBarFlyout の帯 | 帯のボタン・トグル・区切り・「その他」（上の行）。ラベルの位置の既定は `Collapsed`（アイコンだけ。文字は名前と Tooltip） | WinUI の `CommandBarFlyout_themeresources.xaml` 639 行目（`DefaultLabelPosition` Collapsed） |
   | CommandBarFlyout の一覧 | メニューの項目・チェックの印・区切り（上の行）、項目の間 2 | Fluent v9 の `MenuList` の並び（Theme.Fluent の `MenuList` と同じ） |
   | チェックとラジオの項目 | Fluent v9 の値 | `MenuItemCheckbox`・`MenuItemRadio` の styles（行は実装の 2 つ目の前にこの表へ書く） |
-  | パレット、ショートカットの入力、絵文字の格子 | Fluent v9 に部品が無い | Fluent 2 のトークン（面、線、余白、文字の大きさ）から組み、どのトークンから作ったかを書く |
+  | パレット、ショートカットの入力 | Fluent v9 に部品が無い | Fluent 2 のトークン（面、線、余白、文字の大きさ）から組み、どのトークンから作ったかを書く |
+  | 絵文字のセルと肌の色のセル | subtle のアイコンだけの大きなボタン。40 × 40、線 1、角丸 `borderRadiusMedium`、絵文字 24、行の高さ 32（提案（オーナーの確認待ち）） | Fluent v9 に部品が無いので、`react-button/library/src/components/Button/useButtonStyles.styles.ts` 105〜114・190〜211・516〜520・536〜537 行目 |
+  | 絵文字の組の見出し | 高さ 32、左右の余白 8、`caption1Strong`、文字 `colorNeutralForeground3`、背景 `colorNeutralBackground1`（一覧の上に重なって残るので、背景を持つ。提案（オーナーの確認待ち）） | Fluent v9 の `MenuGroupHeader/useMenuGroupHeaderStyles.styles.ts` 13〜22 行目 |
+  | 肌の色の一覧の面 | メニューの面（上の「メニューの面」の行。提案（オーナーの確認待ち）） | Fluent v9 の `useMenuPopoverStyles.styles.ts` 13〜26 行目 |
+  | 絵文字の組のボタン | subtle のアイコンだけのボタン（32 × 32）。今の組は背景 `colorSubtleBackgroundSelected`、文字 `colorNeutralForeground2Selected`、アイコンを Filled にする（決定）。Tooltip に組の名前を出す（提案） | 上の「帯のトグル」の行と同じ。Tooltip は GTK も出す（`gtkemojichooser.ui` 221 行目から） |
+  | 組のアイコン（20） | `History`・`Emoji`・`AnimalPawPrint`・`Food`・`VehicleCar`・`SportSoccer`・`Lightbulb`・`Symbols`・`Flag`（決定） | Fluent System Icons（Theme.Fluent の `FluentIcons`） |
+  | 絵文字の検索の欄、スクロールバー、合うものが無い時の文 | Theme.Fluent の `SearchField`（medium）と `ScrollBarOptions`。文は `body1` の `colorNeutralForeground3`。欄・一覧・組の列の間は 8（提案） | 行 B3 と行 B1 の値 |
 
 **確かめ方（提案）**
 

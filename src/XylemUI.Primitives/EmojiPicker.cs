@@ -35,11 +35,17 @@ public static partial class Primitive
         private const float CellSize = 40;
         private const int FirstRecent = EmojiTable.Count;
         private const int RecentGroup = -1;
+
+        // The emoji whose fonts are checked before the picker shows, more than a window of it shows at first, and in each turn after.
+        private const int CheckedAtOnce = 160;
         private const int Tones = EmojiTable.ToneCount + 1;
 
         private readonly Signal<string> _query = Signal.Create(string.Empty);
         private readonly Signal<bool> _noMatch = Signal.Create(false);
         private readonly Signal<IReadOnlyList<int>> _shown = Signal.Create<IReadOnlyList<int>>([]);
+
+        // The number of emoji the list is made of: those of the first check, then all of them.
+        private readonly Signal<int> _listed = Signal.Create(CheckedAtOnce);
         private readonly EmojiPickerDress? _dress = options.Dress;
         private readonly EmojiSearch _search = new();
         private readonly bool[] _matches = new bool[EmojiTable.Count];
@@ -55,9 +61,10 @@ public static partial class Primitive
             var field = new SearchFieldOptions { Placeholder = _strings.Get().EmojiPickerSearchHint, FieldMade = NameSearch };
             Element search = _dress?.Search?.Invoke(_query, field) ?? SearchField(_query, field);
             _tree = search.Tree!;
-            _language = _tree.Text is null ? default : _tree.DefaultTextLanguage(out _);
+            _language = _tree.Text is null ? default : _tree.DefaultTextLanguage(out _, out _);
             TakeRecent();
             _ = Effect.Create(Filter);
+            CheckTheRest();
             _grid = new GroupedListBoxState<int, int, int>(
                 _shown,
                 static item => item,
@@ -124,14 +131,14 @@ public static partial class Primitive
         private void Filter()
         {
             bool searching = _search.Find(_query.Get(), _strings.Get().EmojiNames, _matches);
-            ReadOnlySpan<bool> drawn = EmojiFonts.Drawn(_tree.Text, _language);
+            ReadOnlySpan<bool> drawn = EmojiFonts.Drawn(_tree.Text, _language, _listed.Get());
             _items.Clear();
             if (!searching)
             {
                 _items.AddRange(_recent);
             }
 
-            for (int i = 0; i < EmojiTable.Count; i++)
+            for (int i = 0; i < drawn.Length; i++)
             {
                 if (_matches[i] && drawn[i])
                 {
@@ -140,17 +147,56 @@ public static partial class Primitive
             }
 
             _noMatch.Set(searching && _items.Count == 0);
+            int present = searching || drawn.Length == EmojiTable.Count ? 0 : AllGroups;
+            foreach (int item in _items)
+            {
+                present |= 1 << (GroupOfItem(item) + 1);
+            }
+
+            _present.Set(present);
             if (!_shown.Peek().SequenceEqual(_items))
             {
-                int present = 0;
-                foreach (int item in _items)
-                {
-                    present |= 1 << (GroupOfItem(item) + 1);
-                }
-
-                _present.Set(present);
                 _shown.Set(_items.ToArray());
             }
+        }
+
+        // Checks the fonts of the emoji after the first ones, a part in each turn of the UI thread, and then lists them, once.
+        private void CheckTheRest()
+        {
+            if (EmojiFonts.Drawn(_tree.Text, _language, 0).Length == EmojiTable.Count || SynchronizationContext.Current is not { } ui)
+            {
+                _listed.Set(EmojiTable.Count);
+                return;
+            }
+
+            bool closed = false;
+            Scope.OnCleanup(() => closed = true);
+            SendOrPostCallback check = null!;
+            check = state =>
+            {
+                if (closed)
+                {
+                    return;
+                }
+
+                int known = EmojiFonts.Drawn(_tree.Text, _language, 0).Length;
+                if (known < EmojiTable.Count)
+                {
+                    _ = EmojiFonts.Drawn(_tree.Text, _language, known + CheckedAtOnce);
+                    ui.Post(check, null);
+                }
+                else if (_listed.Peek() < EmojiTable.Count)
+                {
+                    // A group's button pressed before its group was listed goes there in the turn after.
+                    _listed.Set(EmojiTable.Count);
+                    ui.Post(check, null);
+                }
+                else if (_waiting is { } group)
+                {
+                    GoTo(group);
+                }
+            };
+            ui.Post(check, null);
         }
 
         private Element GroupHeader(int group)

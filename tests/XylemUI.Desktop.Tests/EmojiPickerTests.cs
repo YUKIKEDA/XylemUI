@@ -280,6 +280,36 @@ public sealed class EmojiPickerTests
     }
 
     /// <summary>
+    /// The first frame lists the first emoji alone, as the check of every emoji's fonts takes longer than a frame has; the turns of
+    /// the UI thread after it list the rest, and a group's button pressed before then goes to its group once it is listed.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A picker shown by a signal, with fonts it has not checked.
+    ///
+    /// Steps:
+    /// - Show it and draw one frame; read the grid's farthest scroll, and press Flags' button; run the turns; read them again.
+    ///
+    /// Expected:
+    /// - Under a quarter of the list at first, with no button of a group disabled; then the whole list, at Flags.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task FirstFrame_ListsTheFirstEmojiAndTheRestFollow()
+    {
+        await using Scene scene = await Scene.StartAsync(settle: false);
+        ScrollState grid = scene.Grid();
+        float first = grid.MaxOffset.Get().Y;
+        Assert.DoesNotContain(scene.Buttons().Skip(1), scene.IsDisabled);
+        scene.App.Pointer.Click(scene.Button("Flags"));
+
+        _ = scene.App.PumpAndSettle();
+
+        Assert.InRange(first, 1, grid.MaxOffset.Get().Y / 4);
+        Assert.Equal("Flags", scene.CurrentButton());
+    }
+
+    /// <summary>
     /// Tab stops once in the row of groups, at the current group's button; the arrows, Home, and End walk the buttons that can be
     /// pressed, round the ends, and go nowhere in the grid until Enter.
     /// </summary>
@@ -410,8 +440,9 @@ public sealed class EmojiPickerTests
     }
 
     /// <summary>
-    /// With Windows' fonts, an emoji is drawn when it is one glyph: a face, a hand with a skin tone, and a joined woman technologist
-    /// are; a country's flag, which is two letters there, an emoji's part that does not join, and an unassigned character are not.
+    /// With Windows' fonts, an emoji is drawn when no glyph is missing and its parts are joined, in one glyph or in several: a face, a
+    /// hand with a skin tone, a woman technologist, families, and a couple are; a country's flag, which is two letters there, the
+    /// flag of England, whose black flag alone shows, parts that no font joins, and an unassigned character are not.
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -430,6 +461,11 @@ public sealed class EmojiPickerTests
     [InlineData(MediumHand, true)]
     [InlineData("\U0001F469\u200D\U0001F4BB", true)]
     [InlineData("\u2764\uFE0F", true)]
+    [InlineData("\U0001F468\u200D\U0001F469\u200D\U0001F467\u200D\U0001F466", true)]
+    [InlineData("\U0001F469\u200D\U0001F466", true)]
+    [InlineData("\U0001F469\u200D\u2764\uFE0F\u200D\U0001F48B\u200D\U0001F468", true)]
+    [InlineData("\U0001F9D1\u200D\U0001F91D\u200D\U0001F9D1", true)]
+    [InlineData("\U0001F3F4\U000E0067\U000E0062\U000E0065\U000E006E\U000E0067\U000E007F", false)]
     [InlineData("\U0001F1EF\U0001F1F5", false)]
     [InlineData("\U0001F600\u200D\U0001F4BB", false)]
     [InlineData("\U000E0000", false)]
@@ -463,10 +499,10 @@ public sealed class EmojiPickerTests
         Assert.True(EmojiTable.TryFind(Grinning, out int face, out _));
         Assert.True(EmojiTable.TryFind("\U0001F1EF\U0001F1F5", out int flag, out _));
 
-        ReadOnlySpan<bool> drawn = EmojiFonts.Drawn(context, language);
+        ReadOnlySpan<bool> drawn = EmojiFonts.Drawn(context, language, EmojiTable.Count);
         (bool, bool) answers = (drawn[face], drawn[flag]);
         long before = GC.GetAllocatedBytesForCurrentThread();
-        _ = EmojiFonts.Drawn(context, language);
+        _ = EmojiFonts.Drawn(context, language, EmojiTable.Count);
         long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
 
         Assert.Equal((true, false), answers);
@@ -480,7 +516,12 @@ public sealed class EmojiPickerTests
 
         public HeadlessApp App { get; }
 
-        public static async Task<Scene> StartAsync(Action<string>? onPick = null, EmojiPickerOptions? options = null, LocaleData? locale = null)
+        public static async Task<Scene> StartAsync(
+            Action<string>? onPick = null,
+            EmojiPickerOptions? options = null,
+            LocaleData? locale = null,
+            bool settle = true
+        )
         {
             HeadlessApp app = await HeadlessApp.StartAsync(
                 () => EmojiPicker(onPick ?? (static _ => { }), options).Width(400).Height(500),
@@ -492,7 +533,11 @@ public sealed class EmojiPickerTests
                     CaretBlink = false,
                 }
             );
-            _ = app.PumpAndSettle();
+            if (settle)
+            {
+                _ = app.PumpAndSettle();
+            }
+
             return new Scene(app);
         }
 
@@ -508,6 +553,8 @@ public sealed class EmojiPickerTests
         public List<string?> Groups() => [.. App.FindByRole(SemanticsRole.Group).Select(g => App.AccessibilityOf(g).Name)];
 
         public List<string> Cells() => [.. App.FindByRole(SemanticsRole.ListItem).Select(c => App.AccessibilityOf(c).Name!)];
+
+        public ScrollState Grid() => App.Tree.ScrollStateOf(App.FindByRole(SemanticsRole.List)[0].Node)!;
 
         // The buttons of the row of groups, and the names of the current one and of the one that has the focus.
         public List<Element> Buttons() => [.. App.FindByRole(SemanticsRole.Button).Where(b => App.Tree.Nodes.GetRef(b.Node).Parent == Row)];

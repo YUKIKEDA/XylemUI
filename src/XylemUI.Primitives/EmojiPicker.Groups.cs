@@ -13,7 +13,11 @@ public static partial class Primitive
         // The emoji on the button of the ones picked before, which is no group of the table's: a clock.
         private const string RecentMark = "\U0001F552";
 
+        // The bits of the table's groups in _present.
+        private const int AllGroups = ((1 << (EmojiTable.GroupCount + 1)) - 1) & ~1;
+
         // The groups that have an item now, a bit for each: bit 0 for the ones picked before, then the table's groups.
+        // While the list is not whole and nothing is typed, every group of the table counts.
         private readonly Signal<int> _present = Signal.Create(0);
 
         // The button that has the focus, by its place in the row; -1 for none.
@@ -23,6 +27,9 @@ public static partial class Primitive
         // The group a button went to last, which is the current one where the grid ends before its heading reaches the top.
         private readonly Signal<int> _asked = Signal.Create(RecentGroup);
         private GroupedListBoxState<int, int, int> _grid = null!;
+
+        // The group whose button was pressed while the list was not whole.
+        private int? _waiting;
 
         // The toolbar under the grid: a button for each group, which the arrows, Home, and End walk, and Tab stops at once. A press,
         // Enter, or Space goes to the group and keeps the focus where it is; the next focus on the grid lands on the group's first
@@ -106,6 +113,7 @@ public static partial class Primitive
 
         private void GoTo(int group)
         {
+            _waiting = _listed.Peek() < EmojiTable.Count ? group : null;
             _asked.Set(group);
             _grid.GoTo(group);
         }

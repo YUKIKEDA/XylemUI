@@ -22,7 +22,7 @@ internal static partial class EmojiTable
     /// <summary>
     /// Gets the number of the groups.
     /// </summary>
-    public static int GroupCount => GroupStarts.Length - 1;
+    public const int GroupCount = 8;
 
     /// <summary>
     /// Returns the first emoji of a group.

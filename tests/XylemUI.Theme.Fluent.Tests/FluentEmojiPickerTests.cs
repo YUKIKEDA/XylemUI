@@ -8,8 +8,8 @@ using NodeHandle = XylemUI.Handle<XylemUI.UiNode>;
 namespace XylemUI.Theme.Fluent.Tests;
 
 // The Fluent emoji picker (row B8, design §13.1, "絵文字の選択", "Theme"): Fluent v9's search box, its large subtle button for a cell,
-// its menu's group heading, and its menu's surface around the skin tones. The tests' font draws every emoji as its box for a missing
-// glyph, so the goldens show the parts' places and colors.
+// its menu's group heading, and its menu's surface around the skin tones. The tests' font draws nothing for an emoji, so the
+// goldens show the parts' places and colors.
 public sealed class FluentEmojiPickerTests
 {
     private const string MediumHand = "\U0001F44B\U0001F3FD";
@@ -52,7 +52,10 @@ public sealed class FluentEmojiPickerTests
 
         Assert.Equal((40f, 40f, 40f, 0f), (a.Width, a.Height, b.X - a.X, b.Y - a.Y));
         Assert.Equal(subtle.Background, look.Background);
-        Assert.Equal((Paint?)light.Colors.ColorNeutralBackground1, Visual(app, heading).Background);
+        Assert.Equal(
+            (Paint?)light.Colors.ColorNeutralBackground1,
+            app.Tree.Nodes.GetRef(app.Tree.Nodes.GetRef(heading.Node).FirstChild).Visual!.Background
+        );
         Rect head = app.Tree.GetRect(heading.Node);
         Assert.Equal((32f, a.Y), (head.Height, head.Y + head.Height));
     }
