@@ -56,6 +56,13 @@ public sealed record DialogOptions
     /// (design §13.1, "The dialog and flyout group", "Size").
     /// </summary>
     public float? Margin { get; init; }
+
+    /// <summary>
+    /// Gets the distance from the window's top edge to the surface's, in logical pixels; <see langword="null"/>, the default, centers
+    /// the surface. The command palette's surface keeps its top edge as its list grows and shrinks (design §13.1, "The command
+    /// palette", question 13-7).
+    /// </summary>
+    internal float? Top { get; init; }
 }
 
 /// <content>
@@ -163,7 +170,8 @@ public static partial class Primitive
         );
     }
 
-    // The backdrop fills the popup, inside the margin, and centers the surface, which holds the content and is at most the room left.
+    // The backdrop fills the popup, inside the margin, and centers the surface, or puts it at the options' distance from the top; the
+    // surface holds the content and is at most the room left.
     // The surface takes the pointer, so that a press on it is not a press on the backdrop, which the root's hit region is (design §7.3,
     // "Closing"). The surface is the dialog's root: its role, its relations, and its keys.
     private static Element Backdrop(
@@ -224,7 +232,7 @@ public static partial class Primitive
                         JustifyContent = new ContentAlignment(
                             side switch
                             {
-                                null => AlignContentKeyword.Center,
+                                null => dialog.Top is null ? AlignContentKeyword.Center : AlignContentKeyword.FlexStart,
                                 DrawerSide.Start => AlignContentKeyword.FlexStart,
                                 _ => AlignContentKeyword.FlexEnd,
                             }
@@ -234,7 +242,7 @@ public static partial class Primitive
                 ),
                 Width = Length.Percent(1),
                 Height = Length.Percent(1),
-                Padding = EdgeInsets.All(margin),
+                Padding = EdgeInsets.All(margin) with { Top = LengthPercentage.Px(dialog.Top ?? margin) },
             }
         );
 

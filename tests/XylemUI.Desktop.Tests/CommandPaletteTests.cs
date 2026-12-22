@@ -1,0 +1,654 @@
+using XylemUI.Primitives;
+using XylemUI.Testing;
+using XylemUI.Testing.XUnit;
+using static XylemUI.Elements;
+using static XylemUI.Primitives.Primitive;
+using NodeHandle = XylemUI.Handle<XylemUI.UiNode>;
+
+namespace XylemUI.Desktop.Tests;
+
+// The command palette (row B8, design §13.1, "The command palette"): the actions it lists, its search and order, its keys, what a
+// choice does and in which order, how it closes, its place in the window, its rows' signals, and its accessibility. The scores are
+// tested in PaletteSearchTests. The field and the rows shape text, so the tests run where the text library is built. The window is
+// 400 × 500 and each row is 20 high, so every action fits the list; the actions of the tests are registered as palette_tests::*.
+public sealed class CommandPaletteTests
+{
+    /// <summary>
+    /// The palette lists, by title, the registered actions that the node focused before it opened can take, without the hidden
+    /// namespaces and types; the focus goes to its field, and the first row is selected.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A focused box with handlers of Copy, Paste, Undo, and Save, whose title is "Write file"; Lonely has no handler. A palette
+    ///   that hides the type of Undo; then one that hides the namespace of all of them.
+    ///
+    /// Steps:
+    /// - Open the first and read the rows, the selected one, and the focus. Open the second and read the rows.
+    ///
+    /// Expected:
+    /// - The titles of Copy, Paste, and Save, in the ordinal order of the titles; no Undo, no Lonely, no <c>palette::Toggle</c>; the
+    ///   first selected; the focus in the combo box. The second lists none of them.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Open_ListsTheActionsTheFocusCanTake_ByTitle()
+    {
+        await using (Palette palette = await Palette.StartAsync(new CommandPaletteOptions { HiddenTypes = [typeof(Undo)] }))
+        {
+            palette.Open();
+
+            Assert.Equal([Save.Title, Copy.Title, Paste.Title], palette.Shown());
+            Assert.Equal(Save.Title, palette.Selected());
+            Assert.Equal(palette.Field().Node, palette.App.Tree.Focus.Focused);
+        }
+
+        await using (Palette hidden = await Palette.StartAsync(new CommandPaletteOptions { HiddenNamespaces = ["palette_tests", "palette"] }))
+        {
+            hidden.Open();
+
+            Assert.Empty(hidden.Shown());
+        }
+    }
+
+    /// <summary>
+    /// Typing keeps the actions whose title or English name matches, the better match first; the actions used before stay ahead of
+    /// better matches; clearing the text lists every action again, the used ones first.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A palette with Undo and then Paste as the used actions, open.
+    ///
+    /// Steps:
+    /// - Read the rows; type "p" and read them; replace the text with "copy", and with "save", and read them after each (the name
+    ///   of Save has it, its title "Write file" does not).
+    ///
+    /// Expected:
+    /// - Undo, Paste, then the others by title. With "p", every action (the namespace has a p), Undo and Paste still first. With
+    ///   "copy", Copy alone. With "save", Save alone.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Typing_FiltersByTitleAndName_UsedActionsFirst()
+    {
+        await using Palette palette = await Palette.StartAsync(new CommandPaletteOptions { Recent = [Undo.Name, Paste.Name] });
+        palette.Open();
+        string[] opened = palette.Shown();
+        palette.Type("p");
+        string[] first = palette.Shown();
+        palette.Clear();
+        palette.Type("copy");
+        string[] copy = palette.Shown();
+        palette.Clear();
+        palette.Type("save");
+
+        Assert.Equal([Undo.Title, Paste.Title, Save.Title, Copy.Title], opened);
+        Assert.Equal([Undo.Title, Paste.Title], first[..2]);
+        Assert.Equal(4, first.Length);
+        Assert.Equal([Copy.Title], copy);
+        Assert.Equal([Save.Title], palette.Shown());
+    }
+
+    /// <summary>
+    /// The keys move the selection and stop at the ends, and typing selects the first row again.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An open palette with the four actions: Save, Copy, Paste, Undo, by title.
+    ///
+    /// Steps:
+    /// - Press Up, Down, Control+End, Down, Control+Home, PageDown, PageUp, reading the selected row after each; press Down and type
+    ///   "p".
+    ///
+    /// Expected:
+    /// - Save, Copy, Undo, Undo, Save, Undo, Save (a page is longer than the list); after typing, the first row shown.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Keys_MoveTheSelection_AndStopAtTheEnds()
+    {
+        await using Palette palette = await Palette.StartAsync();
+        palette.Open();
+        var seen = new List<string?>();
+        (Key Key, KeyModifiers Modifiers)[] keys =
+        [
+            (Key.Up, KeyModifiers.None),
+            (Key.Down, KeyModifiers.None),
+            (Key.End, KeyModifiers.Control),
+            (Key.Down, KeyModifiers.None),
+            (Key.Home, KeyModifiers.Control),
+            (Key.PageDown, KeyModifiers.None),
+            (Key.PageUp, KeyModifiers.None),
+        ];
+        foreach ((Key key, KeyModifiers modifiers) in keys)
+        {
+            palette.Press(key, modifiers);
+            seen.Add(palette.Selected());
+        }
+
+        palette.Press(Key.Down);
+        palette.Type("p");
+
+        Assert.Equal([Save.Title, Copy.Title, Undo.Title, Undo.Title, Save.Title, Undo.Title, Save.Title], seen);
+        Assert.Equal(palette.Shown()[0], palette.Selected());
+    }
+
+    /// <summary>
+    /// Choosing with Enter or with a press on a row closes the palette, gives the focus back, dispatches the action from the node
+    /// focused before, and tells the app its name; the next opening lists it first, and only as many as the most are kept.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A palette that keeps two used actions. The handlers log the action with the signal and the focus as they are when it comes.
+    ///
+    /// Steps:
+    /// - Open, type "copy", press Enter. Open, press the row of Undo. Open, type "paste", press Enter. Open and read the rows.
+    ///
+    /// Expected:
+    /// - Each action arrived once, with the palette closed and the focus on the node before; OnUsed heard of the names in the order
+    ///   chosen, after the actions. The rows: Paste, Undo, then Save and Copy by title.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Choose_ClosesRestoresTheFocusAndThenDispatches()
+    {
+        Palette palette = null!;
+        palette = await Palette.StartAsync(new CommandPaletteOptions { MaxRecent = 2, OnUsed = name => palette.Log.Add($"used {name}") });
+        await using Palette owned = palette;
+
+        palette.Open();
+        palette.Type("copy");
+        palette.Press(Key.Enter);
+        bool closed = palette.App.Popups.Count == 0;
+        palette.Open();
+        (int X, int Y) undo = palette.App.CenterOf(palette.RowOf(Undo.Title));
+        palette.App.Pointer.Click(undo.X, undo.Y);
+        _ = palette.App.PumpAndSettle();
+        palette.Open();
+        palette.Type("paste");
+        palette.Press(Key.Enter);
+        palette.Open();
+
+        Assert.True(closed);
+        Assert.Equal(
+            ["Copy closed focused", $"used {Copy.Name}", "Undo closed focused", $"used {Undo.Name}", "Paste closed focused", $"used {Paste.Name}"],
+            palette.Log
+        );
+        Assert.Equal([Paste.Title, Undo.Title, Save.Title, Copy.Title], palette.Shown());
+    }
+
+    /// <summary>
+    /// Toggle opens the palette from wherever the focus is and closes it; Esc and a press outside close it too. Each gives the focus
+    /// back and dispatches nothing.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A closed palette, <c>palette::Toggle</c> bound to Ctrl+Shift+P, and the focus on a box beside the palette's anchor.
+    ///
+    /// Steps:
+    /// - Three times: press Ctrl+Shift+P; then close with Ctrl+Shift+P, with Esc after typing "co", and with a press at (5, 5).
+    ///
+    /// Expected:
+    /// - Open after the key each time; after each closing no popup, false in the signal, the focus on the box, and no action.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task ToggleEscAndAPressOutside_CloseWithNoAction()
+    {
+        await using Palette palette = await Palette.StartAsync();
+        _ = palette.App.Keymap.Bind("ctrl-shift-p", new CommandPaletteActions.Toggle());
+        Action[] closings =
+        [
+            () => palette.Press(Key.P, KeyModifiers.Control | KeyModifiers.Shift),
+            () =>
+            {
+                palette.Type("co");
+                palette.Press(Key.Escape);
+            },
+            () =>
+            {
+                palette.App.Pointer.Click(5, 5);
+                _ = palette.App.PumpAndSettle();
+            },
+        ];
+
+        foreach (Action close in closings)
+        {
+            palette.Press(Key.P, KeyModifiers.Control | KeyModifiers.Shift);
+            Assert.True(palette.IsOpen.Get());
+            Assert.Single(palette.App.Popups);
+            close();
+
+            Assert.False(palette.IsOpen.Get());
+            Assert.Empty(palette.App.Popups);
+            Assert.Equal(palette.Target.Node, palette.App.Tree.Focus.Focused);
+        }
+
+        Assert.Empty(palette.Log);
+    }
+
+    /// <summary>
+    /// When nothing matches, the list is hidden and "No results found" shows in its place, the field is not expanded, Enter does
+    /// nothing, and Esc still closes; a text that matches shows the list again.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An open palette.
+    ///
+    /// Steps:
+    /// - Type "zz" and press Enter; read the rows, the texts, and the field. Clear the text and read the rows. Type "zz", press Esc.
+    ///
+    /// Expected:
+    /// - No row, the text shown once, not expanded, the palette still open; then four rows, expanded, and the text gone; after Esc
+    ///   closed, and no action at all.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task NoMatch_ShowsTheTextInPlaceOfTheList()
+    {
+        await using Palette palette = await Palette.StartAsync();
+        palette.Open();
+        palette.Type("zz");
+        palette.Press(Key.Enter);
+        (int, int, bool?, bool) none = (palette.Shown().Length, palette.NoResults(), palette.Expanded(), palette.IsOpen.Get());
+        palette.Clear();
+        (int, int, bool?) all = (palette.Shown().Length, palette.NoResults(), palette.Expanded());
+        palette.Type("zz");
+        palette.Press(Key.Escape);
+
+        Assert.Equal((0, 1, (bool?)false, true), none);
+        Assert.Equal((4, 0, (bool?)true), all);
+        Assert.Empty(palette.App.Popups);
+        Assert.Empty(palette.Log);
+    }
+
+    /// <summary>
+    /// A row's signals follow the action it shows: the matched positions tell their readers when they change though the title stays,
+    /// are in order and each once, and are empty when only the English name matched; a reader sees the title and the positions change
+    /// together.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A palette whose rows log, in one effect, the title with the characters at the matched positions. The row of
+    ///   Copy is alone while "copy" is typed.
+    ///
+    /// Steps:
+    /// - Open, type "cop"; clear the row's log; type "y"; read the log. Replace the text with "copy cop" and read the positions.
+    ///   Replace it with "save" and read them.
+    ///
+    /// Expected:
+    /// - After "y" the log has one entry: the same title with "copy" marked. "copy cop" marks the same four characters once. "save"
+    ///   shows "Write file" with nothing marked. In no entry is a position past the title's end.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Matches_TellTheirReaders_WhenOnlyThePositionsChange()
+    {
+        CommandPaletteRow first = null!;
+        var log = new List<string>();
+        string Marked()
+        {
+            string title = first.Title.Get();
+            return $"{title}|{string.Concat(first.Matches.Get().Select(position => title[position]))}";
+        }
+
+        await using Palette palette = await Palette.StartAsync(
+            new CommandPaletteOptions
+            {
+                Row = row =>
+                {
+                    if (first is null)
+                    {
+                        first = row;
+                        _ = Effect.Create(() => log.Add(Marked()));
+                    }
+
+                    return Box(Elements.Text(row.Title.Get)).Height(20);
+                },
+            }
+        );
+        palette.Open();
+        palette.Type("cop");
+        log.Clear();
+        palette.Type("y");
+        string[] typed = [.. log];
+        int[] positions = [.. first.Matches.Get()];
+        palette.Type(" cop");
+        string twice = Marked();
+        palette.Clear();
+        palette.Type("save");
+
+        Assert.Equal([$"{Copy.Title}|copy"], typed);
+        Assert.Equal([.. positions.Order().Distinct()], positions);
+        Assert.Equal($"{Copy.Title}|copy", twice);
+        Assert.Equal($"{Save.Title}|", Marked());
+    }
+
+    /// <summary>
+    /// Assistive technology reads the field as an editable combo box named by the hint, which controls the list and has the selected
+    /// row as its active descendant; a row is named by its title and described by the keys of its action, which follow the keymap.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A palette, and Copy bound to Ctrl+K.
+    ///
+    /// Steps:
+    /// - Open; read the field, the list, and the row of Copy. Press Down and read the active descendant. Bind Paste to Ctrl+L and
+    ///   settle; read the row of Paste.
+    ///
+    /// Expected:
+    /// - The field: a combo box named "Type a command", expanded. One list box. Copy's row is described by its keys' text, and is the
+    ///   active descendant after Down; Paste's description is its keys' text after the binding, and empty before.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Accessibility_ReadsAComboBoxOfNamedRows()
+    {
+        await using Palette palette = await Palette.StartAsync();
+        _ = palette.App.Keymap.Bind("ctrl-k", new Copy());
+        palette.Open();
+        Element field = palette.Field();
+        AccessibilityNodeInfo info = palette.App.AccessibilityOf(field);
+        string? before = palette.App.AccessibilityOf(palette.RowOf(Paste.Title)).Description;
+        palette.Press(Key.Down);
+        _ = palette.App.Keymap.Bind("ctrl-l", new Paste());
+        _ = palette.App.PumpAndSettle();
+
+        Assert.Equal("Type a command", info.Name);
+        Assert.True(info.IsExpanded);
+        Assert.Single(palette.App.FindByRole(SemanticsRole.ListBox));
+        Assert.Equal("Ctrl+K", palette.App.AccessibilityOf(palette.RowOf(Copy.Title)).Description);
+        Assert.True(string.IsNullOrEmpty(before));
+        Assert.Equal("Ctrl+L", palette.App.AccessibilityOf(palette.RowOf(Paste.Title)).Description);
+        Assert.Equal(palette.RowOf(Copy.Title).Node, palette.App.AccessibilityOf(field).ActiveDescendant.Node);
+    }
+
+    /// <summary>
+    /// The surface's top edge is 80 pixels below the window's, centered across, and stays there as the list shrinks; in a low window
+    /// the list shrinks so that the surface ends inside the window.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A palette whose surface is 200 wide, in a window of 400 × 500; then one in a window of 400 × 160.
+    ///
+    /// Steps:
+    /// - Open the first; read the surface's rectangle; type "copy" and read it again. Open the second; read its surface, and the
+    ///   field's height in both.
+    ///
+    /// Expected:
+    /// - The first: top 80, left 100, and with one row lower in height with the same top. The second: top 80, the bottom at most 160,
+    ///   and the field as high as in the first.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Surface_StaysAt80_AndTheListShrinksInALowWindow()
+    {
+        Element surface = default;
+        var options = new CommandPaletteOptions { Panel = column => surface = column.Width(200) };
+        Rect all;
+        Rect one;
+        float field;
+        await using (Palette palette = await Palette.StartAsync(options))
+        {
+            palette.Open();
+            all = palette.RectOf(surface.Node);
+            field = palette.RectOf(palette.Field().Node).Height;
+            palette.Type("copy");
+            one = palette.RectOf(surface.Node);
+        }
+
+        await using Palette low = await Palette.StartAsync(options, height: 160);
+        low.Open();
+        Rect shrunk = low.RectOf(surface.Node);
+
+        Assert.Equal((80f, 100f), (all.Y, all.X));
+        Assert.Equal((80f, 100f), (one.Y, one.X));
+        Assert.True(one.Height < all.Height, $"{one.Height} < {all.Height}");
+        Assert.Equal(80, shrunk.Y);
+        Assert.True(shrunk.Y + shrunk.Height <= 160, $"The surface ends at {shrunk.Y + shrunk.Height}.");
+        Assert.Equal(field, low.RectOf(low.Field().Node).Height);
+    }
+
+    /// <summary>
+    /// A press on the surface beside a row leaves the focus in the field, so that typing goes on.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An open palette whose surface has a padding of 20.
+    ///
+    /// Steps:
+    /// - Click in the padding, 5 pixels inside the surface's top-left corner; settle; type "copy".
+    ///
+    /// Expected:
+    /// - The palette stays open, the focus stays in the field, and the row of Copy is alone.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task PressOnTheSurface_LeavesTheFocusInTheField()
+    {
+        Element surface = default;
+        await using Palette palette = await Palette.StartAsync(
+            new CommandPaletteOptions { Panel = column => surface = column.Width(200).Padding(20) }
+        );
+        palette.Open();
+        Rect rect = palette.RectOf(surface.Node);
+        palette.App.Pointer.Click((int)rect.X + 5, (int)rect.Y + 5);
+        _ = palette.App.PumpAndSettle();
+        bool focused = palette.App.Tree.Focus.Focused == palette.Field().Node;
+        palette.Type("copy");
+
+        Assert.True(focused);
+        Assert.Equal([Copy.Title], palette.Shown());
+    }
+
+    /// <summary>
+    /// Moving the selection, with matched positions in each row, allocates nothing once the rows are made.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An open palette with "p" typed, whose rows read every signal in an effect and show no text; warmed up with 100 of the
+    ///   iterations.
+    ///
+    /// Steps:
+    /// - 1,000 iterations in the windows of <c>PerformanceAssert.DoesNotAllocate</c>: Down for 5 of every 10 iterations and Up for
+    ///   the rest, and pump 16 ms.
+    ///
+    /// Expected:
+    /// - No allocation.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task SteadyState_DownAndUp_AllocateNothing()
+    {
+        int read = 0;
+        await using Palette palette = await Palette.StartAsync(
+            new CommandPaletteOptions
+            {
+                Row = row =>
+                {
+                    _ = Effect.Create(() =>
+                        read += row.Title.Get().Length + row.Matches.Get().Count + (row.IsSelected.Get() ? 1 : 0) + (row.Keys.Get() is null ? 0 : 1)
+                    );
+                    return Box().Height(20);
+                },
+            }
+        );
+        palette.Open();
+        palette.Type("p");
+
+        void Step(int i)
+        {
+            _ = palette.App.Keyboard.Press(((i % 10) + 10) % 10 < 5 ? Key.Down : Key.Up);
+            palette.App.Pump(TimeSpan.FromMilliseconds(16));
+        }
+
+        for (int i = 0; i < 100; i++)
+        {
+            Step(i);
+        }
+
+        _ = PerformanceAssert.DoesNotAllocate(1_000, Step);
+        Assert.NotEqual(0, read);
+    }
+
+    // The actions of the tests, registered by hand: this project does not run the action table's generator.
+    private sealed class Copy : IAction
+    {
+        public const string Name = "palette_tests::Copy";
+
+        public static string Title => ActionRegistry.TitleOf(Name);
+    }
+
+    private sealed class Paste : IAction
+    {
+        public const string Name = "palette_tests::Paste";
+
+        public static string Title => ActionRegistry.TitleOf(Name);
+    }
+
+    private sealed class Undo : IAction
+    {
+        public const string Name = "palette_tests::Undo";
+
+        public static string Title => ActionRegistry.TitleOf(Name);
+    }
+
+    private sealed class Save : IAction
+    {
+        public const string Name = "palette_tests::Save";
+
+        // An ordinal order puts it before the lower-case names of the others.
+        public const string Title = "Write file";
+    }
+
+    private sealed class Lonely : IAction
+    {
+        public const string Name = "palette_tests::Lonely";
+    }
+
+    // A window with a palette and a focused box that takes the actions and logs them.
+    private sealed class Palette : IAsyncDisposable
+    {
+        private Palette(HeadlessApp app, Signal<bool> isOpen, Element target, List<string> log)
+        {
+            App = app;
+            IsOpen = isOpen;
+            Target = target;
+            Log = log;
+        }
+
+        public HeadlessApp App { get; }
+
+        public Signal<bool> IsOpen { get; }
+
+        public Element Target { get; }
+
+        public List<string> Log { get; }
+
+        public static async Task<Palette> StartAsync(CommandPaletteOptions? options = null, int height = 500)
+        {
+            ActionRegistry.Register(Copy.Name, static () => new Copy());
+            ActionRegistry.Register(Paste.Name, static () => new Paste());
+            ActionRegistry.Register(Undo.Name, static () => new Undo());
+            ActionRegistry.Register(Save.Name, static () => new Save());
+            ActionRegistry.Register(Lonely.Name, static () => new Lonely());
+            ActionRegistry.Title<Save>(static () => Save.Title);
+
+            var isOpen = Signal.Create(false);
+            var log = new List<string>();
+            Element target = default;
+            void Took(string name)
+            {
+                bool focused = target.Tree!.Focus.Focused == target.Node;
+                log.Add($"{name} {(isOpen.Peek() ? "open" : "closed")} {(focused ? "focused" : "elsewhere")}");
+            }
+
+            options ??= new CommandPaletteOptions();
+            options = options with { Row = options.Row ?? (static row => Box(Elements.Text(row.Title.Get)).Height(20)) };
+            HeadlessApp app = await HeadlessApp.StartAsync(
+                () =>
+                {
+                    target = Box()
+                        .Width(50)
+                        .Height(20)
+                        .Focusable()
+                        .OnAction((in ActionEvent<Copy> _) => Took("Copy"))
+                        .OnAction((in ActionEvent<Paste> _) => Took("Paste"))
+                        .OnAction((in ActionEvent<Undo> _) => Took("Undo"))
+                        .OnAction((in ActionEvent<Save> _) => Took("Save"));
+                    return Column(target, CommandPalette(isOpen, options));
+                },
+                new HeadlessOptions
+                {
+                    Width = 400,
+                    Height = height,
+                    CaretBlink = false,
+                }
+            );
+            _ = app.PumpAndSettle();
+            Assert.True(app.Focus(target));
+            _ = app.PumpAndSettle();
+            return new Palette(app, isOpen, target, log);
+        }
+
+        public void Open()
+        {
+            IsOpen.Set(true);
+            _ = App.PumpAndSettle();
+        }
+
+        public void Type(string text)
+        {
+            _ = App.Keyboard.Type(text);
+            _ = App.PumpAndSettle();
+        }
+
+        public void Press(Key key, KeyModifiers modifiers = KeyModifiers.None)
+        {
+            _ = App.Keyboard.Press(key, modifiers);
+            _ = App.PumpAndSettle();
+        }
+
+        public void Clear()
+        {
+            Press(Key.A, KeyModifiers.Control);
+            Press(Key.Backspace);
+        }
+
+        public Element Field() => Assert.Single(App.FindByRole(SemanticsRole.ComboBox));
+
+        public bool? Expanded() => App.AccessibilityOf(Field()).IsExpanded;
+
+        public int NoResults() => App.FindByRole(SemanticsRole.Text, "No results found").Count;
+
+        // The titles of the rows that show, as assistive technology reads them.
+        public string[] Shown() => [.. App.FindByRole(SemanticsRole.ListBoxItem).Select(row => App.AccessibilityOf(row).Name ?? string.Empty)];
+
+        public string? Selected() =>
+            App.FindByRole(SemanticsRole.ListBoxItem)
+                .Where(row => (App.Tree.Nodes.GetRef(row.Node).Pseudo & PseudoState.Selected) != 0)
+                .Select(row => App.AccessibilityOf(row).Name)
+                .SingleOrDefault();
+
+        public Element RowOf(string title) => Assert.Single(App.FindByRole(SemanticsRole.ListBoxItem, title));
+
+        // The rectangle of a node in the window.
+        public Rect RectOf(NodeHandle node)
+        {
+            Rect rect = App.Tree.Nodes.GetRef(node).Layout.Rect;
+            for (NodeHandle parent = App.Tree.Nodes.GetRef(node).Parent; !parent.IsNone; parent = App.Tree.Nodes.GetRef(parent).Parent)
+            {
+                Rect outer = App.Tree.Nodes.GetRef(parent).Layout.Rect;
+                rect = rect with { X = rect.X + outer.X, Y = rect.Y + outer.Y };
+            }
+
+            return rect;
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            IsOpen.Set(false);
+            _ = App.PumpAndSettle();
+            await App.DisposeAsync();
+        }
+    }
+}

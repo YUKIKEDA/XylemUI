@@ -22,6 +22,7 @@
   "@clearButtonTooltip": {"x-xylem-flutter": "material"},
   "closeButtonLabel": "閉じる",
   "@closeButtonLabel": {"x-xylem-flutter": "material"},
+  "commandPaletteHint": "コマンドを入力",
   "currentDateLabel": "今日",
   "@currentDateLabel": {"x-xylem-flutter": "material"},
   "dateDisabledError": "この日付は選べません。",
