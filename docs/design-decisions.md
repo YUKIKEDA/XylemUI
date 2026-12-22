@@ -3119,7 +3119,7 @@ Rejected:
   - 子の名前付きの線を `GridLine.Named(name)` だけにする（n 番目の線と名前までの span を表せず、それを使う Taffy の XML テストを外すことになる。Issue #653）
 
 Decision（行 P02f2、PR #1532 の問い 1〜11。2026-12-21 にオーナーがすべて推奨のとおりに決定、https://github.com/YUKIKEDA/XylemUI/pull/1532#issuecomment-7910181887 ）:
-  subgrid は `Track.Subgrid(lineNames)` をトラックの並びのただ 1 つの値にして書き、列と行のどちらにも置ける。線の名前・gap・数と置き場所・余白と仮の子・baseline・subgrid にならない時は CSS Grid 2 §9 のとおりにする。ただし、Chrome 159 が仕様と違う 3 点（span が自動の subgrid は span 1、空の辺のトラックに仮の子を足さない、subgrid にならない軸は `AutoColumns`・`AutoRows` を使わない）は、`testing.mdc` のとおり Chrome に合わせる（実装の PR の fixture で見つけ、2026-12-21 にオーナーが承認、https://github.com/YUKIKEDA/XylemUI/pull/1532#issuecomment-7913174434 ）。subgrid 自身の結果はキャッシュに持たない。期待値は今の stable の Chrome で作り直した `xylemui.xml`（設計書 §3.3「P02f2 で入れる形」）。
+  subgrid は `Track.Subgrid(lineNames)` をトラックの並びのただ 1 つの値にして書き、列と行のどちらにも置ける。線の名前・gap・数と置き場所・余白と仮の子・baseline・subgrid にならない時は CSS Grid 2 §9 のとおりにする。ただし、Chrome 159 が仕様と違う 2 点（span が自動の subgrid は span 1、subgrid にならない軸は `AutoColumns`・`AutoRows` を使わない）は、`testing.mdc` のとおり Chrome に合わせる（実装の PR の fixture で見つけ、2026-12-21 にオーナーが承認、https://github.com/YUKIKEDA/XylemUI/pull/1532#issuecomment-7913174434 ）。空の辺のトラックの仮の子は、仕様と Chrome のとおり足す（問い 6 の (a)。2026-12-22 にオーナーが決定、https://github.com/YUKIKEDA/XylemUI/pull/1532#issuecomment-7933379913 ）。同じ承認で「Chrome は足さない」としていたのは、辺のトラックが固定の 5px の fixture から読んだ誤りだった。仮の子は内容で決まるトラックにしか効かず、その fixture ではどちらの形でも結果が同じになる。辺を `auto` にした fixture では、Chrome は空の辺のトラックに padding の分の大きさを与えた。subgrid 自身の結果はキャッシュに持たない。期待値は今の stable の Chrome で作り直した `xylemui.xml`（設計書 §3.3「P02f2 で入れる形」）。
 
 Reason:
   基準は CSS Grid 2 と Chrome の結果で、移植の元は無い。CSS と同じ意味にすれば、Chrome の fixture で全部を確かめられる。
