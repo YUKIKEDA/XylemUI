@@ -396,8 +396,8 @@ public sealed class TextLeafTests(UiThreadFixture ui) : IDisposable
     ///   counts (10n + 8 + 25g + 8b + 56r, 64L + 24g a width, 2n of text) plus 15 array headers, 7 object headers, and the leaf's
     ///   references to its selection (design §4.10) and to the locale it takes its default language from (design §4.11), 8 bytes
     ///   each, and its two line limits (design §13.1, "内容で伸びる複数行の欄"), 4 bytes each; and for the trimming (design
-    ///   §4.13), the leaf's most lines and trimmed bit (4 bytes), the width's entry's hidden range (12), and the shaped text's
-    ///   trimmed width (4), each object's size rounded up to 8 bytes: 8, 16, and 8.
+    ///   §4.13), the line cache's most lines with the trimmed bit and its trimmed width (8 bytes), the width's entry's hidden
+    ///   range (8), and the shaped result's count of ellipsis runs (8, its size rounded up).
     /// </remarks>
     [Fact]
     public void FirstMeasurement_AllocatesNoMoreThanTheFormula() =>
@@ -438,7 +438,7 @@ public sealed class TextLeafTests(UiThreadFixture ui) : IDisposable
             int e = cache.Count;
             Assert.Equal((8, 8, 1, 1, 1), (n, g, r, lines, e));
             long formula = (10 * n) + 8 + (25 * g) + (8 * b) + (56 * r) + (e * ((64 * lines) + (24 * g))) + (2 * n);
-            Assert.InRange(allocated, formula, formula + (15 * 32) + (7 * 64) + 8 + 8 + 4 + 4 + 8 + 16 + 8);
+            Assert.InRange(allocated, formula, formula + (15 * 32) + (7 * 64) + 8 + 8 + 4 + 4 + 8 + 8 + 8);
         });
 
     /// <summary>

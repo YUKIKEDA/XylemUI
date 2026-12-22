@@ -75,11 +75,17 @@ internal abstract class TrimGlyphs
 /// <summary>
 /// What trimming the lines of a text hid (design §4.13).
 /// </summary>
-/// <param name="Trimmed">Whether a line was trimmed: an ellipsis was drawn, or nothing for a width narrower than it.</param>
 /// <param name="HiddenStart">The first code unit hidden; the text's length when nothing was.</param>
 /// <param name="HiddenEnd">The code unit after the last one hidden; the text's length when nothing was.</param>
-internal readonly record struct TrimmedText(bool Trimmed, int HiddenStart, int HiddenEnd)
+internal readonly record struct TrimmedText(int HiddenStart, int HiddenEnd)
 {
+    /// <summary>
+    /// Gets a value indicating whether a line was trimmed: an ellipsis was drawn, or nothing for a width narrower than it. A
+    /// trimmed line always hides some text, so the range says it, and an entry keeps 8 bytes for the trimming (design §3.2,
+    /// "Memory").
+    /// </summary>
+    public bool Trimmed => HiddenEnd > HiddenStart;
+
     /// <inheritdoc/>
     public override string ToString()
     {
@@ -173,7 +179,7 @@ internal sealed partial class ShapingResult
         if (!hidden && TrimmedWidth(last.Start, last.End) <= width + Tolerance)
         {
             Lay(lines, shaper, layout);
-            return new TrimmedText(false, Length, Length);
+            return new TrimmedText(Length, Length);
         }
 
         // The lines before the last are laid out as they broke: Lay's second emergency cut of a line Pass2 made wider would add a
@@ -211,7 +217,7 @@ internal sealed partial class ShapingResult
         if (width + Tolerance < ellipsis.Advance)
         {
             layout.EndLine(shown, glyphStart, 0, 0);
-            return new TrimmedText(true, start, Length);
+            return new TrimmedText(start, Length);
         }
 
         while (true)
@@ -227,7 +233,7 @@ internal sealed partial class ShapingResult
             {
                 AddEllipsis(ellipsis, cut > start ? cut - 1 : start, layout);
                 layout.EndLine(shown, glyphStart, kept + ellipsis.Advance, kept + ellipsis.Advance);
-                return new TrimmedText(true, cut, Length);
+                return new TrimmedText(cut, Length);
             }
 
             cut = Graphemes.PreviousBoundary(_text.AsSpan(0, Length), cut);
@@ -247,7 +253,7 @@ internal sealed partial class ShapingResult
         {
             (float lineWidth, float withSpaces) = LayJoinedPart(0, Length, shaper, glyphs, layout);
             layout.EndLine(line, 0, lineWidth, withSpaces);
-            return new TrimmedText(false, Length, Length);
+            return new TrimmedText(Length, Length);
         }
 
         return side == TrimSide.Start ? LayStart(width, end, shaper, glyphs, line, layout) : LayMiddle(width, end, shaper, glyphs, line, layout);
@@ -275,7 +281,7 @@ internal sealed partial class ShapingResult
         if (width + Tolerance < ellipsis.Advance)
         {
             layout.EndLine(line, 0, 0, 0);
-            return new TrimmedText(true, 0, Length);
+            return new TrimmedText(0, Length);
         }
 
         ReadOnlySpan<char> text = _text.AsSpan(0, Length);
@@ -293,7 +299,7 @@ internal sealed partial class ShapingResult
             if (kept + ellipsis.Advance <= width + (2 * Tolerance) || cut >= end)
             {
                 layout.EndLine(line, 0, kept + ellipsis.Advance, withSpaces + ellipsis.Advance);
-                return new TrimmedText(true, 0, cut);
+                return new TrimmedText(0, cut);
             }
 
             cut = Graphemes.NextBoundary(text, cut);
@@ -326,7 +332,7 @@ internal sealed partial class ShapingResult
         if (width + Tolerance < ellipsis.Advance)
         {
             layout.EndLine(line, 0, 0, 0);
-            return new TrimmedText(true, 0, Length);
+            return new TrimmedText(0, Length);
         }
 
         ReadOnlySpan<char> text = _text.AsSpan(0, Length);
@@ -351,7 +357,7 @@ internal sealed partial class ShapingResult
             if (lineWidth <= width + (2 * Tolerance) || (front == 0 && back >= end))
             {
                 layout.EndLine(line, 0, lineWidth, before + ellipsis.Advance + withSpaces);
-                return new TrimmedText(true, front, back);
+                return new TrimmedText(front, back);
             }
 
             // Shaped again at its ends, the line came out wider: a grapheme more goes, from the part after first.

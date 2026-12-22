@@ -89,15 +89,18 @@ internal static partial class LayoutEngine
             return (shaped.MinWidth, shaped.MaxWidth);
         }
 
-        if (float.IsNaN(shaped.TrimmedWidth))
+        // The line cache keeps the width, and forgets it with the lines: when the text, its inline objects' widths, or the trimming
+        // change.
+        LineBreakCache lines = leaf.LineBreaks ??= new LineBreakCache();
+        if (float.IsNaN(lines.TrimmedWidth))
         {
             TrimGlyphCache glyphs = context.TrimGlyphs;
             glyphs.Leaf = leaf;
-            shaped.FillTrimmedWidth(result.TrimmedLineWidth(SideOf(leaf.Trimming), glyphs));
+            lines.FillTrimmedWidth(result.TrimmedLineWidth(SideOf(leaf.Trimming), glyphs));
             glyphs.Leaf = null;
         }
 
-        return (shaped.TrimmedWidth, shaped.TrimmedWidth);
+        return (lines.TrimmedWidth, lines.TrimmedWidth);
     }
 
     private static TrimSide SideOf(TextTrimming trimming) =>

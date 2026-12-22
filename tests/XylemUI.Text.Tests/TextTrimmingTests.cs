@@ -51,7 +51,7 @@ public sealed class TextTrimmingTests(UiThreadFixture ui) : IDisposable
             TextLeaf leaf = scene.Leaf(text);
             LineBreakEntry entry = Committed(leaf);
 
-            Assert.Equal(new TrimmedText(true, hiddenStart, hiddenEnd), entry.Trim);
+            Assert.Equal(new TrimmedText(hiddenStart, hiddenEnd), entry.Trim);
             Assert.Equal(shown, Shown(leaf, entry));
             Assert.Equal(Round((4 * N) + Ellipsis), Round(entry.Layout.Lines[0].Width));
             Assert.Equal((50f, Round(Line)), (scene.Tree.GetRect(text.Node).Width, Round(scene.Tree.GetRect(text.Node).Height)));
@@ -116,7 +116,7 @@ public sealed class TextTrimmingTests(UiThreadFixture ui) : IDisposable
             float width = (2 * N) + Space + Ellipsis;
 
             Assert.Equal("nn …", Shown(leaf, Committed(leaf)));
-            Assert.Equal(new TrimmedText(true, 3, 6), Committed(leaf).Trim);
+            Assert.Equal(new TrimmedText(3, 6), Committed(leaf).Trim);
             Assert.Equal(Round(width), Round(scene.Tree.GetRect(text.Node).Width));
             IntrinsicWidths widths = LayoutEngine.TextIntrinsicWidths(scene.Tree.Text!, leaf);
             Assert.Equal((Round(width), Round(width)), (Round(widths.Min), Round(widths.Max)));
@@ -155,7 +155,7 @@ public sealed class TextTrimmingTests(UiThreadFixture ui) : IDisposable
 
             Assert.Equal(2, entry.Layout.Lines.Length);
             Assert.Equal("nn n…", Shown(scene.Leaf(two), entry));
-            Assert.Equal(new TrimmedText(true, 4, 8), entry.Trim);
+            Assert.Equal(new TrimmedText(4, 8), entry.Trim);
             Assert.Equal(Round(2 * Line), Round(scene.Tree.GetRect(two.Node).Height));
             Assert.False(Committed(scene.Leaf(three)).Trim.Trimmed);
             Assert.Equal(Round(3 * Line), Round(scene.Tree.GetRect(three.Node).Height));
@@ -241,7 +241,7 @@ public sealed class TextTrimmingTests(UiThreadFixture ui) : IDisposable
             scene.Draw();
 
             Assert.Equal(0, Committed(scene.Leaf(none)).Layout.Lines[0].GlyphCount);
-            Assert.Equal(new TrimmedText(true, 0, 4), Committed(scene.Leaf(none)).Trim);
+            Assert.Equal(new TrimmedText(0, 4), Committed(scene.Leaf(none)).Trim);
             Assert.Equal("…", Shown(scene.Leaf(alone), Committed(scene.Leaf(alone))));
             Assert.True(scene.Leaf(none).IsTrimmed && scene.Leaf(alone).IsTrimmed);
         });

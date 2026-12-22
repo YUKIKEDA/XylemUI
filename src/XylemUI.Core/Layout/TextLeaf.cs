@@ -17,17 +17,13 @@ internal sealed class TextLeaf
     private const int OwnAlignmentBit = 1 << 3;
     private const int OwnLanguageBit = 1 << 4;
 
-    // How the text is trimmed in two bits, and whether the leaf set it itself (design §4.13).
+    // How the text is trimmed in two bits, and whether the leaf set it itself (design §4.13). The most lines and whether the
+    // committed lines were trimmed are the line cache's, which every measured leaf has: the leaf stays 144 bytes (design §3.2,
+    // "Memory").
     private const int TrimmingShift = 5;
     private const int TrimmingBits = 0b11 << TrimmingShift;
     private const int OwnTrimmingBit = 1 << 7;
-
-    // The most lines a trimmed text shows, and in the top bit whether the lines the last layout committed were trimmed: one field,
-    // so that the leaf grows by 4 bytes for the trimming (design §3.2, "Memory").
-    private const int TrimmedBit = 1 << 30;
-    private const int TrimLinesBits = TrimmedBit - 1;
     private byte _placement;
-    private int _trim = 1;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="TextLeaf"/> class, with no text.
@@ -139,7 +135,7 @@ internal sealed class TextLeaf
     /// <summary>
     /// Gets the most lines a trimmed text shows: 1 or more, with <see cref="Trimming"/>.
     /// </summary>
-    public int TrimLines => _trim & TrimLinesBits;
+    public int TrimLines => LineBreaks?.TrimLines ?? 1;
 
     /// <summary>
     /// Gets or sets a value indicating whether the leaf set its trimming itself, which its ancestors then do not change (design
@@ -157,8 +153,8 @@ internal sealed class TextLeaf
     /// </summary>
     public bool IsTrimmed
     {
-        get => (_trim & TrimmedBit) != 0;
-        set => _trim = value ? _trim | TrimmedBit : _trim & ~TrimmedBit;
+        get => LineBreaks is { IsTrimmed: true };
+        set => (LineBreaks ??= new LineBreakCache()).IsTrimmed = value;
     }
 
     /// <summary>
@@ -176,9 +172,12 @@ internal sealed class TextLeaf
         }
 
         _placement = (byte)((_placement & ~TrimmingBits) | ((int)trimming << TrimmingShift));
-        _trim = (_trim & TrimmedBit) | lines;
+        if (lines != TrimLines)
+        {
+            (LineBreaks ??= new LineBreakCache()).TrimLines = lines;
+        }
+
         LineBreaks?.Drop();
-        Shaped?.DropTrimmedWidth();
         return true;
     }
 
@@ -518,30 +517,9 @@ internal sealed class ShapedTextCache
     }
 
     /// <summary>
-    /// Gets the width of the one line a trimmed text of one line shows with all the room it wants, its min-content and max-content
-    /// width (design §4.13, "The content widths"); NaN until it is measured for the leaf's trimming.
-    /// </summary>
-    public float TrimmedWidth { get; private set; } = float.NaN;
-
-    /// <summary>
-    /// Records <see cref="TrimmedWidth"/>.
-    /// </summary>
-    /// <param name="width">The width.</param>
-    public void FillTrimmedWidth(float width) => TrimmedWidth = width;
-
-    /// <summary>
-    /// Forgets <see cref="TrimmedWidth"/>, which a new trimming measures again.
-    /// </summary>
-    public void DropTrimmedWidth() => TrimmedWidth = float.NaN;
-
-    /// <summary>
     /// Forgets the results, keeping the arrays.
     /// </summary>
-    public void Drop()
-    {
-        Valid = false;
-        TrimmedWidth = float.NaN;
-    }
+    public void Drop() => Valid = false;
 }
 
 /// <summary>
@@ -583,16 +561,22 @@ internal sealed class LineBreakCache
     /// </summary>
     public const int Capacity = 4;
 
+    // The most lines a trimmed text shows, and in the top bit whether the committed lines were trimmed (design §4.13): the leaf's,
+    // kept here so that the leaf does not grow.
+    private const int TrimmedBit = 1 << 30;
+    private const int TrimLinesBits = TrimmedBit - 1;
+
     private LineBreakEntry?[] _entries = [];
     private Widths _widths;
     private Stamps _used;
     private Sizes _sizes;
     private long _clock;
 
-    // The count and the committed index, at most Capacity, in a byte each: with the content width the cache stays 136 bytes
-    // (design §3.2, "Memory").
+    // The count and the committed index, at most Capacity, in a byte each (design §3.2, "Memory").
     private byte _count;
     private sbyte _committed = -1;
+
+    private int _trim = 1;
 
     /// <summary>
     /// Gets the number of widths kept.
@@ -616,6 +600,39 @@ internal sealed class LineBreakCache
     /// Gets or sets the width the committed lines are aligned in (<see cref="TextLeaf.ContentWidth"/>, design §4.12).
     /// </summary>
     public float ContentWidth { get; set; }
+
+    /// <summary>
+    /// Gets or sets the most lines the leaf's trimmed text shows (<see cref="TextLeaf.TrimLines"/>): its style, which
+    /// <see cref="Drop"/> keeps.
+    /// </summary>
+    public int TrimLines
+    {
+        get => _trim & TrimLinesBits;
+        set => _trim = (_trim & TrimmedBit) | value;
+    }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the committed lines were trimmed (<see cref="TextLeaf.IsTrimmed"/>); it keeps its
+    /// value until the next commit.
+    /// </summary>
+    public bool IsTrimmed
+    {
+        get => (_trim & TrimmedBit) != 0;
+        set => _trim = value ? _trim | TrimmedBit : _trim & ~TrimmedBit;
+    }
+
+    /// <summary>
+    /// Gets the width of the one line a trimmed text of one line shows with all the room it wants, its min-content and max-content
+    /// width (design §4.13, "The content widths"); NaN until it is measured for the leaf's text and trimming, which
+    /// <see cref="Drop"/> forgets.
+    /// </summary>
+    public float TrimmedWidth { get; private set; } = float.NaN;
+
+    /// <summary>
+    /// Records <see cref="TrimmedWidth"/>.
+    /// </summary>
+    /// <param name="width">The width.</param>
+    public void FillTrimmedWidth(float width) => TrimmedWidth = width;
 
     /// <summary>
     /// Returns a kept entry.
@@ -709,6 +726,7 @@ internal sealed class LineBreakCache
         // The entries stay in _entries to be reused; Count says how many hold a width.
         Count = 0;
         Committed = -1;
+        TrimmedWidth = float.NaN;
     }
 
     [System.Runtime.CompilerServices.InlineArray(Capacity)]
