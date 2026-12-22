@@ -171,32 +171,40 @@ public static partial class Fluent
             return (_calendar.Options, _calendar.Part);
         }
 
-        // The popup's surface (P lines 35 to 45): colorNeutralBackground1, shadow16, borderRadiusMedium, a border of 1 in
-        // colorTransparentStroke, colorNeutralForeground1, and body1. Fluent's two shadows: a box of the surface's size casts the
-        // ambient one, and the surface the key one, as the menu's.
+        // The popup's surface (P lines 35 to 45), around the calendar of Fluent's cells.
         private Element Surface(Element calendar)
         {
             _ = _calendar?.Dress(calendar);
-            Element surface = Elements.Box(calendar).Border(1, default(Color));
-            Element wrap = Elements.Box(surface);
-            _ = Effect.Create(() =>
-            {
-                FluentTheme t = _theme.Get();
-                FluentColors c = t.Colors;
-                FluentTextStyle body = t.Typography.Body1;
-                float radius = t.Radii.BorderRadiusMedium;
-                _ = wrap.CornerRadius(radius).Shadow(t.Shadows.Shadow16.Ambient);
-                _ = surface
-                    .Background(_style?.PanelBackground ?? c.ColorNeutralBackground1)
-                    .Foreground(c.ColorNeutralForeground1)
-                    .BorderPaint(c.ColorTransparentStroke)
-                    .CornerRadius(radius)
-                    .Shadow(t.Shadows.Shadow16.Key)
-                    .FontWeight(body.Weight)
-                    .FontSize(body.FontSize)
-                    .LineHeight(body.LineHeight);
-            });
-            return wrap;
+            return PopupSurface(_theme, _style?.PanelBackground, calendar);
         }
+    }
+
+    // A date picker's popup surface (fluentui f9720c35, react-datepicker-compat's useDatePickerStyles.styles.ts lines 35 to 45):
+    // colorNeutralBackground1, shadow16, borderRadiusMedium, a border of 1 in colorTransparentStroke, colorNeutralForeground1, and
+    // body1. Fluent's two shadows: a box of the surface's size casts the ambient one, and the surface the key one, as the menu's. The
+    // calendar date picker, the date picker, and the time picker share it (design §13.1, the owner's answers to question 3 of the
+    // first theme PR and to question 5 of the second).
+    private static Element PopupSurface(IReadOnlySignal<FluentTheme> theme, Paint? background, Element content)
+    {
+        Element surface = Elements.Box(content).Border(1, default(Color));
+        Element wrap = Elements.Box(surface);
+        _ = Effect.Create(() =>
+        {
+            FluentTheme t = theme.Get();
+            FluentColors c = t.Colors;
+            FluentTextStyle body = t.Typography.Body1;
+            float radius = t.Radii.BorderRadiusMedium;
+            _ = wrap.CornerRadius(radius).Shadow(t.Shadows.Shadow16.Ambient);
+            _ = surface
+                .Background(background ?? c.ColorNeutralBackground1)
+                .Foreground(c.ColorNeutralForeground1)
+                .BorderPaint(c.ColorTransparentStroke)
+                .CornerRadius(radius)
+                .Shadow(t.Shadows.Shadow16.Key)
+                .FontWeight(body.Weight)
+                .FontSize(body.FontSize)
+                .LineHeight(body.LineHeight);
+        });
+        return wrap;
     }
 }

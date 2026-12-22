@@ -90,4 +90,10 @@ public sealed record DatePickerOptions
     /// Gets how the popup comes in and leaves; <see langword="null"/> for at once.
     /// </summary>
     public ShowMotion? Motion { get; init; }
+
+    /// <summary>
+    /// Gets a theme's look of the field's texts, the columns, their rows, and the buttons' content, inside the app's looks;
+    /// <see langword="null"/> for none.
+    /// </summary>
+    internal PickerLook? Look { get; init; }
 }

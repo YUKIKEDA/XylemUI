@@ -218,7 +218,8 @@ internal sealed class PopupBlock
     /// </summary>
     /// <param name="flippedX">Whether the popup went to the other side horizontally.</param>
     /// <param name="flippedY">Whether the popup went to the other side vertically.</param>
-    /// <param name="side">The side of the popup that faces its anchor (design §7.3, "The side it was placed on").</param>
+    /// <param name="side">The side of the popup that faces its anchor (design §7.3, "The side it was placed on"); not read when the
+    /// content took no reader.</param>
     /// <param name="anchorAt">Where the anchor's center falls along the side.</param>
     /// <returns>Whether the side or the place along it changed, which the content's draw functions read.</returns>
     internal bool Placed(bool flippedX, bool flippedY, PopupSide side, float anchorAt)
@@ -244,6 +245,12 @@ internal sealed class PopupBlock
     /// content asks for it and kept for every opening.
     /// </summary>
     internal PopupPlacedSide PlacedSide => _placedSide ??= new PopupPlacedSide();
+
+    /// <summary>
+    /// Gets a value indicating whether the popup's content took the reader of the side it was placed on: the placement finds the
+    /// side only then.
+    /// </summary>
+    internal bool ReadsPlacedSide => _placedSide is not null;
 
     private void Change(bool open)
     {
