@@ -4097,3 +4097,16 @@ Rejected:
   - 見えているままをコピーする（WinUI と Avalonia は元の文字を返す。「…」の字が貼られる）
   - 記号を替えられる（Avalonia と GPUI の形。WinUI と Flutter の `Text` は替えられず、替えたい要件はまだ無い）
   - 「…」の直前の空白を取り除く（GPUI は、末尾で切る時だけ、空白と ASCII の句読点を除く。`line_wrapper.rs` の `truncate_line` の End の枝、337〜340 行目。SkParagraph は残す。英語だけの規則で、ほかの書字では句読点の扱いが分かれる）
+
+## a11y の名前のバッファー（Issue #1535）
+
+Decision（2026-12-22 にオーナーが推奨の「B: バッファーに持つ」を選んで決定。記録は [Issue #1535 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1535#issuecomment-7933896695)）:
+  a11y の木が文字から組む名前（中身のたたみ、labelled-by の相手の文字、子の名前のつなぎ）は、節ごとに使い回す `char` のバッファーに写して持ち、前の名前と文字で比べる。文字列で渡された名前は文字列のまま持つ。`AccessibilityNode.Name` は、読まれた時に作る文字列の property のまま残す。Windows の経路はバッファーの文字を読む。説明とリンクの名前は文字列のまま（設計書 §4.4.1「Windows での折り込み」の「名前のバッファー」）。
+
+Reason:
+  仮想化した候補の一覧をスクロールすると、見えている行のすべてに別の候補が入り、行の名前が毎回変わる。名前を文字列で持つと、18〜19 文字の候補 30 個で Down・Up の 1 回に平均 461 B を割り当てた（headless の JIT Release）。試作では、行を文字列の signal で書いても TextBuilder で書いても 0 B になった。WinUI はフレームの中で名前を作らず、UIA に聞かれた時に作る（`FrameworkElementAutomationPeer_Partial.cpp` 440〜472 行目）。AccessKit は先に渡す形なので、文字列を作らずに変わったかを決めて渡す形が、それに当たる。
+
+Rejected:
+  - A: 文字の葉が、文字列から書かれた時にその文字列を持ち、名前が葉 1 つだけの時はその文字列を名前にする（Avalonia の `TextBlockAutomationPeer.GetNameCore` が部品の文字列を返す形、29 行目）。文字列の signal で書いた行は 0 B になったが、TextBuilder で書いた行は 461 B のままだった。`Text(Func<string>)` の説明は、よく変わる文字に TextBuilder を勧めている（`Elements.cs` 104〜105 行目）。葉が 2 つ以上の名前、labelled-by の名前、つないだ名前にも効かない。`TextLeaf` が 144 B から 152 B になり、アプリが手放した最後の文字列も生き続ける
+  - C: コードを変えず、名前が変わった時の割り当てを §11.3 の例外として書く（a11y の木がある間、スクロールのたびに数百 B を割り当て、フレームの経路で割り当て 0 の規則に例外ができる）
+  - 名前を聞かれた時に作る（WinUI の形）。AccessKit は、更新する節の値を全部載せて先に渡す形で、名前だけを後から渡す口が無い（`accesskit/src/lib.rs` 3209〜3214 行目）
