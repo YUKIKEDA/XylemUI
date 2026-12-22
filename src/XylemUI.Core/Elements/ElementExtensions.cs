@@ -2680,22 +2680,6 @@ public static partial class ElementExtensions
     private const string NotAPosition = "Safe goes with Start, End, FlexStart, FlexEnd, or Center only, as CSS's safe goes with a position.";
 
     // The node's layout style, read in place, and its tree. A setter compares the field it writes with the value there and writes
-    // nothing for an equal value: no new style, no mark of the layout, and no allocation (design §2.13, "The same value and
-    // allocation"; Issue #1559).
-    private static ref readonly LayoutStyle StyleOf(Element element, out UiTree tree)
-    {
-        tree = element.TreeOrThrow();
-        return ref tree.Nodes.GetRef(element.Node).Layout.Style;
-    }
-
-    // Writes a style that differs from the node's through the tree's one setter, which checks it and marks the layout.
-    private static Element Write(Element element, UiTree tree, in LayoutStyle style)
-    {
-        tree.SetStyle(element.Node, style);
-        return element;
-    }
-
-    // The node's layout style, read in place, and its tree. A setter compares the field it writes with the value there and writes
     // nothing for an equal value: no new style, no mark of the layout, and no allocation, so that a theme's effect may write its
     // layout values again at each change of the theme (design §2.13, "Writing the same value again"; Issue #1559).
     private static ref readonly LayoutStyle StyleOf(Element element, out UiTree tree)
