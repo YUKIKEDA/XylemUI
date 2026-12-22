@@ -421,18 +421,22 @@ public static partial class Fluent
 
     // C's expand icon (lines 228 to 262): colorNeutralStrokeAccessible, colorNeutralForegroundDisabled while disabled, with the hand
     // over it. The room before it is the box's gap and the text's room, spacingHorizontalXXS each, as C's column gap and margin are.
-    // Compact's box leaves 22 inside its border, which the large size's icon of 24 passes by 1 on each side.
+    // Compact's box leaves 22 inside its border, which the large size's icon of 24 passes by 1 on each side. The margin is written when
+    // that changes, so one the app's look of the button chained stays at a light and dark switch.
     private static Element OpenButton(IReadOnlySignal<FluentTheme> theme, Element button, InputSize size)
     {
         _ = button.Cursor(CursorKind.Hand);
+        bool over = false;
         _ = Effect.Create(() =>
         {
             FluentTheme t = theme.Get();
             FluentColors c = t.Colors;
             _ = button.Foreground(c.ColorNeutralStrokeAccessible).Disabled(new PaintStyle { Foreground = c.ColorNeutralForegroundDisabled });
-            if (size == InputSize.Large)
+            bool now = size == InputSize.Large && t.Density == Density.Compact;
+            if (now != over)
             {
-                _ = button.Margin(0, t.Density == Density.Compact ? -1 : 0);
+                _ = button.Margin(0, now ? -1 : 0);
+                over = now;
             }
         });
         return button;

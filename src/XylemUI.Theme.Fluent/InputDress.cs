@@ -12,8 +12,11 @@ namespace XylemUI.Theme.Fluent;
 // react-combobox's Dropdown/useDropdownStyles.styles.ts at f9720c35, a select's box.
 //
 // The field's frame row is the box (I's root): its background, its border, its height, its text, and the room of its frames; the
-// field's node inside it is I's input, with the room beside the text. The colors are written at each run, which allocates nothing;
-// the layout's values only when they change, as CheckDress does. Two things are drawn by the row's draw function, after its border
+// field's node inside it is I's input, with the room beside the text. The colors are written at each run, which allocates nothing.
+// The frame row's layout values and text are compared with those the part wrote last, not with the node's: the row is the element
+// the app receives, so a value the app chained on it stays at a light and dark switch (PR #1573's review). The input's are written
+// at each run: a layout value equal to the one there changes nothing (design §2.13). Two things are drawn by the row's draw function,
+// after its border
 // and under the text: the bottom edge of the outline appearance, whose color differs from the rest of the border (I lines 56 to 59;
 // a node has one border paint), and the line of the focus (I's ::after, lines 61 to 112).
 
@@ -49,14 +52,13 @@ internal sealed class InputDress
     // Whether a select's list is open, while the focus is in the list and D's stays in the box; null for a field.
     private Signal<bool>? _open;
 
-    // The layout's values set last.
+    // The frame row's layout values and text written last.
     private bool _laid;
     private float _laidHeight;
     private float _laidStroke;
     private float _laidRadius;
     private float _laidGap;
     private EdgeRoom _laidFrame;
-    private EdgeRoom _laidInput;
     private FluentTextStyle _laidText;
 
     /// <summary>
@@ -472,9 +474,13 @@ internal sealed class InputDress
             _ = _frame.CornerRadius(radius);
         }
 
-        if (!_laid || _laidHeight != height)
+        if (_shape == Shape.Area)
         {
-            _ = _shape == Shape.Area ? _input.MinHeight(height) : _frame.MinHeight(height);
+            _ = _input.MinHeight(height);
+        }
+        else if (!_laid || _laidHeight != height)
+        {
+            _ = _frame.MinHeight(height);
         }
 
         if (!_laid || _laidGap != gap)
@@ -488,21 +494,8 @@ internal sealed class InputDress
             _ = _frame.Padding(frame.Left, frame.Top, frame.Right, frame.Bottom);
         }
 
-        if (!_laid || _laidInput != input)
-        {
-            _ = _input.Padding(input.Left, input.Top, input.Right, input.Bottom);
-        }
-
-        (_laid, _laidHeight, _laidStroke, _laidRadius, _laidGap, _laidFrame, _laidInput, _laidText) = (
-            true,
-            height,
-            stroke,
-            radius,
-            gap,
-            frame,
-            input,
-            text
-        );
+        _ = _input.Padding(input.Left, input.Top, input.Right, input.Bottom);
+        (_laid, _laidHeight, _laidStroke, _laidRadius, _laidGap, _laidFrame, _laidText) = (true, height, stroke, radius, gap, frame, text);
     }
 
     /// <summary>
@@ -676,6 +669,8 @@ internal sealed class InputDress
         private readonly DrawFunc _one;
         private readonly DrawFunc _other;
         private bool _flip;
+
+        // The size and the corners written last.
         private bool _laid;
         private bool _laidSmall;
         private float _laidRadius;
@@ -716,6 +711,9 @@ internal sealed class InputDress
             // corner at the box's corner is borderRadiusMedium less the border (S lines 297 to 308).
             float stroke = theme.Sizes.StrokeWidths.StrokeWidthThin;
             float radius = Math.Max(0, (_box.Underline ? 0 : theme.Radii.BorderRadiusMedium) - stroke);
+
+            // They are compared with those the part wrote last, not with the node's: the button is handed to the app's SpinButton, so
+            // a size or corners the app chained on it stay at a light and dark switch (PR #1573's review).
             if (!_laid || _laidSmall != small || _laidRadius != radius)
             {
                 _ = Button.Width(24 - stroke).Height((small ? 12 : 16) - stroke);

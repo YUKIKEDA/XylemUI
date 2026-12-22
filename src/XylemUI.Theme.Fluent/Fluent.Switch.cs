@@ -60,21 +60,15 @@ public static partial class Fluent
     // Writes the switch's look (useSwitchStyles.styles.ts): the track's margin spacingVerticalS and spacingHorizontalS, the label's
     // padding spacingVerticalS and spacingHorizontalS with spacingHorizontalXS on its left, its text Body1, and the colors of the
     // track for the value; the focus ring goes around the whole switch, as Fluent's outline on focus-within. The colors are written
-    // at each run, which allocates nothing; the layout's values only when they change, as ButtonDress does: the padding and the
-    // border's width go through a setter that takes a closure, and a change of the colors alone then lays nothing out (PR #1072's
-    // review, O1). A turn of the value writes the thumb's place, a layout value that changes with it. The track's hovered and
+    // at each run, which allocates nothing, and so are the layout's values: a value equal to the one there changes nothing and
+    // allocates nothing (design §2.13; Issue #1559), so a change of the colors alone lays nothing out. A turn of the value writes
+    // the thumb's place, a layout value that changes with it. The track's hovered and
     // pressed looks follow the whole switch's hover and press, the label's too (design §2.13, "親の状態に従う子の見た目"): Fluent's
     // label points at the hidden input (useSwitch.tsx line 109), and HTML makes the control of a hovered or active label hovered or
     // active too.
     private sealed class SwitchDress(Element root, Element place, Element track, Element row, Element label, ButtonStyle? style)
     {
         private readonly StateGroup _group = new();
-        private bool _laid;
-        private bool _laidOn;
-        private float _laidX;
-        private float _laidY;
-        private float _laidXs;
-        private float _laidStroke;
 
         public void Apply(FluentTheme theme, bool on)
         {
@@ -94,7 +88,6 @@ public static partial class Fluent
             Paint border = (on ? style?.Checked?.BorderPaint : style?.Border) ?? looks.Border;
             _ = track
                 .Background(background)
-                .BorderPaint(border)
                 .CornerRadius(theme.Radii.BorderRadiusCircular)
                 .Foreground(style?.IconColor ?? looks.Thumb)
                 .GroupHovered(_group, style?.Hovered ?? looks.Hovered)
@@ -104,23 +97,9 @@ public static partial class Fluent
             float x = spacing.SpacingHorizontalS;
             float y = spacing.SpacingVerticalS;
             float xs = spacing.SpacingHorizontalXS;
-            if (!_laid || _laidX != x || _laidY != y || _laidXs != xs)
-            {
-                _ = place.Padding(x, y);
-                _ = label.Padding(xs, y, x, y);
-            }
-
-            if (!_laid || _laidStroke != stroke)
-            {
-                _ = track.Border(stroke, border);
-            }
-
-            if (!_laid || _laidOn != on)
-            {
-                _ = track.JustifyContent(on ? JustifyContent.FlexEnd : JustifyContent.FlexStart);
-            }
-
-            (_laid, _laidOn, _laidX, _laidY, _laidXs, _laidStroke) = (true, on, x, y, xs, stroke);
+            _ = place.Padding(x, y);
+            _ = label.Padding(xs, y, x, y);
+            _ = track.Border(stroke, border).JustifyContent(on ? JustifyContent.FlexEnd : JustifyContent.FlexStart);
         }
     }
 

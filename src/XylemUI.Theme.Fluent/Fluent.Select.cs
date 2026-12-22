@@ -146,6 +146,7 @@ public static partial class Fluent
     {
         float width = Primitive.WidthOf(box);
         float opened = Primitive.WindowHeightOf(box);
+        var wrote = new Size(-1, -1);
         _ = Effect.Create(() =>
         {
             // Above and below, the rows' borders give back 1 of the surface's padding on each side (CandidateLook.Surface).
@@ -153,7 +154,20 @@ public static partial class Fluent
             float down = Math.Max(0, across - 2);
             float window = windowSize?.Get().Height ?? opened;
             float most = height is { } given ? Math.Min(given, window - down) : (window * SelectListPart) - down;
-            _ = list.MinWidth(Math.Max(0, width - across)).MaxHeight(Math.Max(0, most));
+            Size now = new(Math.Max(0, width - across), Math.Max(0, most));
+
+            // Written when they change, so a value the app's panel chained on the list stays at a light and dark switch.
+            if (now.Width != wrote.Width)
+            {
+                _ = list.MinWidth(now.Width);
+            }
+
+            if (now.Height != wrote.Height)
+            {
+                _ = list.MaxHeight(now.Height);
+            }
+
+            wrote = now;
         });
         return panel?.Invoke(list) ?? CandidateLook.Surface(theme, list);
     }
