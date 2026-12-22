@@ -697,11 +697,13 @@ Rejected:
 Decision（行 TB1。Grill の 1 巡目と 2 巡目、設計の PR #1012 の問い 1〜27、実装の PR #1066 の問い 1〜7 とレビューの B2・O3・O4 でオーナーが決定、Issue #995。設計書 §6.0.2・§13.1・§13.2）:
   窓ごとに `WindowOptions` で選び、既定は OS のタイトルバー。アプリの木が描き、Core の 4 つの領域の印（Drag・Minimize・Maximize・Close）で `WM_NCHITTEST` に答える。`WS_OVERLAPPEDWINDOW` のまま `WM_NCCALCSIZE` で上の辺を消す。
   `WM_NCHITTEST` のたびに、メッセージの点で最後の表示リストを試す。棒の右クリックのシステムメニューはホストが出す。Mica の窓だけを DirectComposition の premultiplied のスワップチェーンで描く。
+  Fluent の棒の高さは、既定の 32 と、アプリが `TitleBarStyle.Height = TitleBarHeight.Expanded` で選ぶ 48 の 2 つにする。ボタンは幅 46 のまま、棒の高さいっぱいにする（2026-12-22 にオーナーが決定、Issue #995 のコメント https://github.com/YUKIKEDA/XylemUI/issues/995#issuecomment-7947453240 と https://github.com/YUKIKEDA/XylemUI/issues/995#issuecomment-7947747934 。PR #1012 の問い 19 の「棒の高さ 32」を改めた。設計書 §13.2「大きさ」）
 
 Reason:
   スパイク（`docs/benchmarks/tb1-title-bar.md`、PR #1010）で、`WM_NCHITTEST` は窓の上でマウスを動かす間に最大 109 回/秒、1 万個の当たりの一覧を後ろから試す答えは実際のメッセージの中で p50 10.6 µs、p99 25.9 µs、0 B だった。点の分の当たりを、そのたびに求めて足りる。
   同じスパイクで、`HTCAPTION` の上の右クリックでは、`WM_NCRBUTTONUP` が届いても `DefWindowProc` はメニューを出さず、窓が `GetSystemMenu` と `TrackPopupMenu` を呼ぶと出た。
   同じスパイクで、`DWMWA_SYSTEMBACKDROP_TYPE` を 2 にした GDI の窓は Mica の素材を出したが、透明度を持たない GDI の文字とボタンは、その上で読めなかった。
+  棒の高さ: 検索の欄を置いた sample を動かしたオーナーが「少し小さい」と答えた。WinUI の `TitleBar` は、題だけの時は 32、中身がある時は 48 にする（microsoft-ui-xaml 3f2cbed9 の `controls/dev/TitleBar/TitleBar_themeresources.xaml` 77・78 行目、`TitleBar.cpp` 433〜440 行目）。2 つの名前から選ぶ形なら、決めた 2 つの高さのほかの値を書けない
 
 Rejected:
   - `WM_NCHITTEST` に、最後のマウスの事象の当たりを使い回して答える（2 巡目の 1。GPUI の形、zed v1.25.3 の `crates/gpui/src/window.rs` 2050〜2065 行目が `mouse_hit_test` を読む。メッセージの点でなく 1 つ前のマウスの事象の位置で答えるので、`WM_NCHITTEST` が同じ位置の移動より先に来る時は 1 回古い。スパイクの数では、点ごとに試しても、最大の秒の 109 回/秒 × p50 10.6 µs で 1 秒に 1.16 ms、1,000 Hz のマウスの動きがまとまらずに届くとした上限でも 1 秒に 10.6 ms（1.06%）である（スパイクの記録の「2. 1 回の答えの時間と割り当て」）。使い回す理由になる費用が無い）
@@ -716,6 +718,9 @@ Rejected:
   - 同期の描画の最中に来た `WM_ACTIVATE` の知らせを、その場で核に渡す（実装の PR #1066 の問い 5 を、レビューの B2 の訂正の後に決め直した。2026-12-05 にオーナーが決定、https://github.com/YUKIKEDA/XylemUI/pull/1066#issuecomment-7437506880）。この PR から活性の知らせは `WindowControls.IsActive` の Signal を書き、ポップアップを閉じるので、核がフレームの中にいる間に木が変わる。`WM_SIZE` の最大化と同じく `SynchronousRenderGuard.RunOrDefer` で待たせる。問い 5 は、活性の知らせが既に待っているという誤った前提で決めていた
   - モーダルの根に当たったら、点が内容の箱の中でも背景とみなして窓の棒に通す（実装の PR #1066 のレビューの O3、2026-12-05 にオーナーが決定）。窓を埋めるモーダル（`PopupPlacement.Fill`）では内容を入れる箱が押下を受けないので、当たりを持たないダイアログの面の押下が、棒の下でドラッグや閉じるになる。内容の箱の外だけを背景とする
   - `ToggleMaximize` を呼んだ時に `IsZoomed` を読み、`SC_MAXIMIZE` か `SC_RESTORE` を積む（実装の PR #1066 のレビューの O4、2026-12-05 にオーナーが決定）。ループが走る前に 2 回呼ぶと 2 回とも最大化になり、最小化している窓では `IsZoomed` で前の状態を読めない。窓が自分に要求を積み、処理する時に状態（最小化している時は配置の `WPF_RESTORETOMAXIMIZED`）を読んで決める
+  - 題と中身を分けて受け、中身があれば部品が自分で 48 に変える（WinUI の `TitleBar` の形、`TitleBar.cpp` 433〜440 行目。Issue #995 のコメント 7947453240 の選択肢）。今の `Fluent.TitleBar` の中身は題も含めて 1 つの要素なので、題と中身を分ける公開の形の変更が要る。決めたのは、アプリが選ぶ形である
+  - いつも 32 のまま（PR #1012 の問い 19 の値。同じコメントの選択肢）。検索の欄などを置いた棒が WinUI より低く、オーナーが「少し小さい」と見た
+  - `Height = 48` のように数値で書く（Issue #995 のコメント 7947747934 の選択肢）。32 と 48 のほかの値も書けてしまい、決めた 2 つの高さに留まらない。名前は WinUI の `TitleBarCompactHeight` と `TitleBarExpandedHeight` に合わせた
 
 ---
 
