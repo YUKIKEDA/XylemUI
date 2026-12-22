@@ -2230,6 +2230,10 @@ Rejected:
     - 問い 6 タブが 0 個の時の Esc: `CreateTab` を呼んでから閉じる（libadwaita の形）
     - 問い 7 相手が無い時: 例外を投げる（中身を後から作るアプリで使えない）、開かない（libadwaita の形）
     - 問い 8 相手が 2 つ以上ある時: いちばん広いものから取る（窓の幅で相手が替わる）、例外を投げる（本文と横のパネルを一緒に切り替える画面で使えない）
+  - 実装の 8 つ目の PR の TabOverview の問い 9（閉じた後の GPU のメモリ、2026-12-22 にオーナーが「放した後に `Flush` を 1 回」に決定、https://github.com/YUKIKEDA/XylemUI/pull/1557#issuecomment-7947158083 。同じ日の前の答え「絵を放すまでにする」は、誤った測定を前提に聞いたもので無効）で退けた形。数字は、窓を出さずに 20 タブを 60 回開閉した時の増え方で、100・150・200 % の順（`docs/benchmarks/b5-tab-overview.md`。決めた形は 25・44・75 MB で止まり、命令は中央値 0.08〜0.11 ms、最大 0.59 ms）:
+    - 放した後に `IDXGIDevice3::Trim` を呼ぶ（13・18・25 MB で止まるが、中央値 0.46〜3.05 ms、最大 9.7 ms かかり、120 Hz の 1 フレーム 8.33 ms を超える）
+    - 絵を放すだけにする（開閉の間に 20 フレームを置いても最大 145〜150・280・525 MB まで増える。間を置かないと 238〜245・464〜490・825〜875 MB）
+    - 放さずに、次に開く時に使い回す（増え方は `Flush` と同じだが、閉じている間も絵を持ち、Q29 の決定に反する）
   - `AccessibilityInfo.Current`・`Live`・`Orientation` の名前の無い値を、Platform の層で書かずに捨てるか、検査せずに native へ渡す（AccessKit の `AriaCurrent` などは `#[repr(u8)]` の enum で（`.repos/accesskit` の tag `accesskit_windows-v0.35.2` の `accesskit/src/lib.rs` 537〜546 行目）、範囲の外は Rust の未定義動作になる。捨てる形は、誤った値がアプリに知らされない。実装の 3 つ目でオーナーが init の `ArgumentOutOfRangeException` に決定、https://github.com/YUKIKEDA/XylemUI/issues/1258#issuecomment-7650118782 ）
   - `XylemUI.Testing` の `AccessibilityNodeInfo` に `Current` を足さず、テストが Core の internal で読む（公開のテストの API とエージェントが今のページや段を読めない。同じ決定）
 
