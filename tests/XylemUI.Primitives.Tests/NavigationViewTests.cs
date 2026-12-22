@@ -991,7 +991,7 @@ public sealed class NavigationViewTests
             {
                 Mode = NavigationViewMode.Left,
                 PaneFooter = footer > 0 ? () => Box().Height(footer) : null,
-                FootDivider = () => divider = Box().Height(2),
+                FooterSeparator = () => divider = Box().Height(2),
             },
             roots: [.. Enumerable.Range(0, main).Select(static i => "i" + i.ToString(CultureInfo.InvariantCulture))],
             footer: [.. Enumerable.Range(0, foot).Select(static i => "f" + i.ToString(CultureInfo.InvariantCulture))],

@@ -243,7 +243,7 @@ public static partial class Fluent
                 MoreIcon = given.MoreIcon ?? (static () => Primitive.Icon(FluentIcons.MoreHorizontal20Regular, IconSize)),
                 FlyoutPanel = given.FlyoutPanel ?? (content => MenuSurface(theme, content, maxWidth: 300)),
                 ScrollBars = given.ScrollBars ?? ScrollBarOptions(),
-                FootDivider = given.FootDivider ?? (() => FootLine(theme)),
+                FooterSeparator = given.FooterSeparator ?? (() => FooterLine(theme)),
                 Splitter = given.Splitter ?? (look => SplitterLine(theme, look)),
                 Pane = (mode, content) =>
                 {
@@ -629,7 +629,7 @@ public static partial class Fluent
         }
 
         // The line between the pane's two lists while they do not fit: the look of the divider among the items, over the pane's width.
-        private static Element FootLine(IReadOnlySignal<FluentTheme> theme)
+        private static Element FooterLine(IReadOnlySignal<FluentTheme> theme)
         {
             Element line = Elements.Box();
             _ = Effect.Create(() =>

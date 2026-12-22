@@ -307,7 +307,7 @@ public sealed record NavigationViewOptions<T, TKey>
     /// edge of the foot; <see langword="null"/>, the default, for nothing. It is made again for each pane the view makes, and takes no
     /// height from the lists.
     /// </summary>
-    public Func<Element>? FootDivider { get; init; }
+    public Func<Element>? FooterSeparator { get; init; }
 
     /// <summary>
     /// Gets the function that makes the line of the splitter of <see cref="Resizable"/>, as a split view's

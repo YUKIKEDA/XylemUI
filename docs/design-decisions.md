@@ -2376,6 +2376,15 @@ Rejected:
   - 細い帯で、見出しを高さごと無くす（WinUI の形。項目が上下に動く。問い 11）
   - 3 段目より深い項目を 1 段ごとに 31 字下げする（WinUI の値。問い 12）
 
+Decision（ペインの 2 つの一覧の高さと線。2026-12-22 にオーナーが決定。https://github.com/YUKIKEDA/XylemUI/issues/1258#issuecomment-7954643707）:
+  高さの分け方は WinUI と同じで、`PaneFooter` の高さを引く。線は高さを取らず、口の名前は `FooterSeparator`。`ScrollBars` を公開する。
+
+Rejected:
+  - 線の口の名前を `FootDivider` にする
+  - 線に高さを取らせる（線を出したことで収まらなくなり、消すと収まる高さができる）
+  - WinUI の計算のまま、`PaneFooter` の高さを引かない（合計がペインの高さを超え、届かない項目ができる）
+  - `ScrollBars` を公開しない
+
 ## メニューとツールバーの組の細部（行 B8）
 
 Decision（設計の PR #1327 の問い 1〜12。2026-12-13 にオーナーがすべて推奨のとおりに選んだ。記録は https://github.com/YUKIKEDA/XylemUI/pull/1327#issuecomment-7665148883 ）:

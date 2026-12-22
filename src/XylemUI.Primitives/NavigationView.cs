@@ -981,7 +981,7 @@ public static partial class Primitive
 
             Element list = Scroller(new ItemList(view, foot, 1, top: true).Build(), out ScrollState footScroll);
             Element group = footer is { } over ? Grid([rest], [Track.Auto, upToContent], over, list) : Grid([rest], [upToContent], list);
-            if (_options.FootDivider is { } divider)
+            if (_options.FooterSeparator is { } divider)
             {
                 // The line takes no height: with one, showing it could be what makes the lists not fit.
                 Element line = Box(divider()).Absolute(left: 0, top: 0, right: 0);
