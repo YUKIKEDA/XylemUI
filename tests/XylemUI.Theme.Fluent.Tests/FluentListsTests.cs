@@ -422,8 +422,7 @@ public sealed class FluentListsTests
 
     /// <summary>
     /// A tile has the corners 4; a selected tile a frame of 3 in the brand's color and a line of colorNeutralBackground1 2 in from
-    /// its edge; the fill over a tile is the subtle hover and press; a multiple grid's check box of 16 is 4 from the right and 2 above
-    /// the top, on colorNeutralBackground1 while not checked; a disabled tile is at 0.3 and hides its frame.
+    /// its edge; the fill over a tile is the subtle hover and press; a multiple grid's check box of 16 is 4 from the right and the top, on colorNeutralBackground1 while not checked; a disabled tile is at 0.3 and hides its frame.
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -436,8 +435,8 @@ public sealed class FluentListsTests
     /// Expected:
     /// - "a"'s frame visible with colorCompoundBrandBackground, its fill at 2 in with a line of colorNeutralBackground1; "b"'s frame
     ///   hidden and its fill at 0 with no line; the fill's hovered and pressed colorSubtleBackgroundHover and Pressed; "b"'s check box
-    ///   at (60, -2) of 16, on colorNeutralBackground1, "a"'s on colorCompoundBrandBackground; "c"'s frame hidden and the tile's
-    ///   disabled opacity 0.3.
+    ///   4 from the tile's right and top, of 16, on colorNeutralBackground1, "a"'s on colorCompoundBrandBackground; "c"'s frame
+    ///   hidden and the tile's disabled opacity 0.3.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -476,7 +475,7 @@ public sealed class FluentListsTests
             ((Paint?)c.ColorSubtleBackgroundHover, (Paint?)c.ColorSubtleBackgroundPressed),
             (fill.Hovered!.Value.Background, fill.Pressed!.Value.Background)
         );
-        Assert.Equal(new Rect(tile.X + tile.Width - 20, tile.Y - 2, 16, 16), BoxOf(app, b.Check));
+        Assert.Equal(new Rect(tile.X + tile.Width - 20, tile.Y + 4, 16, 16), BoxOf(app, b.Check));
         Assert.Equal(((Paint?)c.ColorNeutralBackground1, (Paint?)c.ColorCompoundBrandBackground), (Paint(app, b.Check), Paint(app, a.Check)));
         Assert.Equal(0.3f, Visual(app, off.Root).States!.Disabled!.Value.Opacity);
     }
@@ -567,22 +566,338 @@ public sealed class FluentListsTests
     }
 
     /// <summary>
+    /// In each theme and in each state of a row (at rest, hovered, pressed, selected and each of these, and moved by a drag), the
+    /// text stands out from the row's ground by 4.5 to 1 or more and the check box from it by 3 to 1 or more, by its border or its
+    /// fill; a checked box's mark stands out from the box by 3 to 1 or more.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app with WARP, which draws the check's glyph, of a multiple list of "a" to "e", "b" selected, with a handler of
+    ///   moves; the window's ground under the list.
+    ///
+    /// Steps:
+    /// - Press on "d" (y 140), move to y 150 and to y 30, so that "d" moves; settle. For "a", "b", and "d", read the ground and the
+    ///   text at rest, under the pointer, and pressed (the looks of the rows' state group laid over the row's), and the check box's
+    ///   ground, border, and mark; work out the contrasts. Press Esc; release.
+    ///
+    /// Expected:
+    /// - Every contrast reaches its least; in high contrast the moving row's text is HighlightText on Highlight.
+    /// </remarks>
+    /// <param name="variant">The variant of the OS's appearance.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(ThemeVariant.Light)]
+    [InlineData(ThemeVariant.Dark)]
+    [InlineData(ThemeVariant.HighContrast)]
+    public async Task Row_EachState_TextAndCheckBoxStandOut(ThemeVariant variant)
+    {
+        SystemAppearance os = Appearance(variant);
+        var made = new Dictionary<string, Element>();
+        var selection = new SelectionModel<string>(SelectionMode.Multiple);
+        selection.Select("b");
+        var options = new ListBoxOptions<string, string> { OnMove = (_, _) => { } };
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () => List(selection, made, ["a", "b", "c", "d", "e"], options),
+            Options(os) with
+            {
+                Width = 400,
+                Height = 300,
+                Renderer = () => new WarpRenderer(),
+            }
+        );
+        _ = app.PumpAndSettle();
+        Color window = RootBoxVisual(app).Background!.Value.Color;
+        app.Pointer.Move(50, 140);
+        app.Pointer.Down();
+        app.Pointer.Move(50, 150);
+        app.Pointer.Move(50, 30);
+        _ = app.PumpAndSettle();
+        var failures = new List<string>();
+        foreach (string item in new[] { "a", "b", "d" })
+        {
+            RowParts row = RowOf(app, made[item]);
+            NodeVisual ground = Visual(app, row.Ground);
+            NodeVisual box = Visual(app, FirstChild(app, row.Body));
+            PaintStyle?[] states = [null, ground.States?.Group?.Hovered, ground.States?.Group?.Pressed];
+            foreach (PaintStyle? state in states)
+            {
+                Color under = Over(state?.Background?.Color ?? ground.Background!.Value.Color, window);
+                Color text = state?.Foreground ?? ground.Foreground!.Value;
+                Color fill = Over(box.Background!.Value.Color, under);
+                double textContrast = FluentButtonContrastTests.Contrast(text, under);
+                double boxContrast = Math.Max(
+                    FluentButtonContrastTests.Contrast(box.BorderPaint!.Value.Color, under),
+                    FluentButtonContrastTests.Contrast(fill, under)
+                );
+                if (textContrast < 4.5 || boxContrast < 3)
+                {
+                    failures.Add($"{item} {state}: text {textContrast:F2}, box {boxContrast:F2}");
+                }
+            }
+        }
+
+        Color mark = MarkOf(app, made["b"]);
+        Color checkedFill = Over(Paint(app, FirstChild(app, RowOf(app, made["b"]).Body))!.Value.Color, window);
+        NodeVisual moving = Visual(app, RowOf(app, made["d"]).Ground);
+        (Paint?, Color?) movingLook = (moving.Background, moving.Foreground);
+        _ = app.Keyboard.Press(Key.Escape);
+        app.Pointer.Up();
+        _ = app.PumpAndSettle();
+
+        Assert.Empty(failures);
+        Assert.True(FluentButtonContrastTests.Contrast(mark, checkedFill) >= 3);
+        if (variant == ThemeVariant.HighContrast)
+        {
+            Assert.Equal(((Paint?)Black.Highlight, (Color?)Black.HighlightText), movingLook);
+        }
+    }
+
+    /// <summary>
+    /// In each theme a selected tile's frame stands out from the window's ground and its inner line from the frame by 3 to 1 or
+    /// more, also on a tile that a drag moves; the hover and the press are WinUI's subtle fills, and in high contrast lines of
+    /// Highlight that stand out from the window's ground by 3 to 1 or more; the check box's border or fill stands out from the
+    /// ground under it, and a checked box's mark from the box, by 3 to 1 or more.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app with WARP, which draws the check's glyph, of a multiple grid of "a" to "c", "a" selected, with a handler of
+    ///   moves.
+    ///
+    /// Steps:
+    /// - Press on "c", which selects it, and drag it before "a"; settle; read the frames and inner lines of "a" and of the moving
+    ///   "c", "b"'s looks of the hover and the press, and the check boxes of "a" and "b"; work out the contrasts. Press Esc;
+    ///   release.
+    ///
+    /// Expected:
+    /// - Every contrast reaches 3; the moving "c" shows the frame and the inner line of "a"; the hover and the press are
+    ///   colorSubtleBackgroundHover and colorSubtleBackgroundPressed, in high contrast lines of Highlight.
+    /// </remarks>
+    /// <param name="variant">The variant of the OS's appearance.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(ThemeVariant.Light)]
+    [InlineData(ThemeVariant.Dark)]
+    [InlineData(ThemeVariant.HighContrast)]
+    public async Task Tile_EachState_FrameAndCheckBoxStandOut(ThemeVariant variant)
+    {
+        SystemAppearance os = Appearance(variant);
+        bool contrast = variant == ThemeVariant.HighContrast;
+        FluentColors colors = FluentTheme.Create(variant, Density.Standard, null, contrast ? Black : null).Colors;
+        var made = new Dictionary<string, Element>();
+        var selection = new SelectionModel<string>(SelectionMode.Multiple);
+        selection.Select("a");
+        var options = new ListBoxOptions<string, string> { OnMove = (_, _) => { } };
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () => Grid(selection, made, ["a", "b", "c"], options),
+            Options(os) with
+            {
+                Width = 400,
+                Height = 300,
+                Renderer = () => new WarpRenderer(),
+            }
+        );
+        _ = app.PumpAndSettle();
+        Color window = RootBoxVisual(app).Background!.Value.Color;
+        Rect c = BoxOf(app, TileOf(app, made["c"]).Root);
+        app.Pointer.Move((int)c.X + 40, (int)c.Y + 40);
+        app.Pointer.Down();
+        app.Pointer.Move((int)c.X + 30, (int)c.Y + 40);
+        app.Pointer.Move(10, (int)c.Y + 40);
+        _ = app.PumpAndSettle();
+        TileParts a = TileOf(app, made["a"]);
+        TileParts b = TileOf(app, made["b"]);
+        TileParts moved = TileOf(app, made["c"]);
+        (Paint? Frame, Paint? Inner) still = (Visual(app, a.Frame).BorderPaint, Visual(app, a.Fill).BorderPaint);
+        (Paint? Frame, Paint? Inner) moving = (Visual(app, moved.Frame).BorderPaint, Visual(app, moved.Fill).BorderPaint);
+        GroupStyles hover = Visual(app, b.Fill).States!.Group!;
+        NodeVisual open = Visual(app, b.Check);
+        NodeVisual shut = Visual(app, a.Check);
+        Color mark = MarkOf(app, made["a"], tile: true);
+        _ = app.Keyboard.Press(Key.Escape);
+        app.Pointer.Up();
+        _ = app.PumpAndSettle();
+
+        Color frame = still.Frame!.Value.Color;
+        Assert.True(FluentButtonContrastTests.Contrast(frame, window) >= 3);
+        Assert.True(FluentButtonContrastTests.Contrast(still.Inner!.Value.Color, frame) >= 3);
+        Assert.Equal(still, moving);
+        if (contrast)
+        {
+            Assert.Equal(((Paint?)Black.Highlight, (Paint?)Black.Highlight), (hover.Hovered!.Value.BorderPaint, hover.Pressed!.Value.BorderPaint));
+            Assert.True(FluentButtonContrastTests.Contrast(Black.Highlight, window) >= 3);
+        }
+        else
+        {
+            Assert.Equal(
+                ((Paint?)colors.ColorSubtleBackgroundHover, (Paint?)colors.ColorSubtleBackgroundPressed),
+                (hover.Hovered!.Value.Background, hover.Pressed!.Value.Background)
+            );
+        }
+
+        // The box's ground is opaque, so the box is judged against the window's ground that lies around it.
+        Color fill = Over(open.Background!.Value.Color, window);
+        Assert.True(
+            FluentButtonContrastTests.Contrast(open.BorderPaint!.Value.Color, window) >= 3 || FluentButtonContrastTests.Contrast(fill, window) >= 3
+        );
+        Assert.True(FluentButtonContrastTests.Contrast(mark, Over(shut.Background!.Value.Color, window)) >= 3);
+    }
+
+    /// <summary>
+    /// The pill fades in over 83 ms and scales over 167 ms.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app, light, of a single list of "a" and "b".
+    ///
+    /// Steps:
+    /// - Settle; read the durations of "a"'s pill's opacity and transform.
+    ///
+    /// Expected:
+    /// - 83 ms and 167 ms.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Pill_FadesAndScales_OverWinUIsDurations()
+    {
+        var made = new Dictionary<string, Element>();
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () => List(new SelectionModel<string>(SelectionMode.Single), made, ["a", "b"]),
+            Options(Light) with
+            {
+                Width = 400,
+                Height = 300,
+            }
+        );
+        _ = app.PumpAndSettle();
+        NodeTransitions pill = Visual(app, RowOf(app, made["a"]).Pill).Transitions!;
+
+        Assert.Equal((TimeSpan.FromMilliseconds(83), TimeSpan.FromMilliseconds(167)), (pill.OpacityDuration, pill.TransformDuration));
+    }
+
+    /// <summary>
+    /// In high contrast the rubber band is a frame alone, which stands out from the window's ground by 3 to 1 or more.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app, in the black high-contrast theme, of an extended list of "a" to "c" of 200 high.
+    ///
+    /// Steps:
+    /// - Press on the list's room below its rows (y 180), drag to (70, 20); settle; read the band; release.
+    ///
+    /// Expected:
+    /// - The band's fill is clear; its frame's contrast with the window's ground is 3 or more.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Band_InHighContrast_IsAFrameAlone()
+    {
+        SystemAppearance os = Appearance(ThemeVariant.HighContrast);
+        var made = new Dictionary<string, Element>();
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () => List(new SelectionModel<string>(SelectionMode.Extended), made, ["a", "b", "c"]),
+            Options(os) with
+            {
+                Width = 400,
+                Height = 300,
+            }
+        );
+        _ = app.PumpAndSettle();
+        Color window = RootBoxVisual(app).Background!.Value.Color;
+        FluentColors c = FluentTheme.Create(ThemeVariant.HighContrast, Density.Standard, null, Black).Colors;
+
+        app.Pointer.Move(50, 180);
+        app.Pointer.Down();
+        app.Pointer.Move(60, 170);
+        app.Pointer.Move(70, 20);
+        _ = app.PumpAndSettle();
+        NodeVisual band = Visual(app, BandOf(app, app.RootNode, c.ColorBrandStroke1));
+        app.Pointer.Up();
+        _ = app.PumpAndSettle();
+
+        Assert.Equal(0, band.Background!.Value.Color.A);
+        Assert.True(FluentButtonContrastTests.Contrast(band.BorderPaint!.Value.Color, window) >= 3);
+    }
+
+    /// <summary>
+    /// The app's own scroll bars and rubber band win over the theme's.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app, light, of an extended list of three items of 200 high, whose options give scroll bars that are always
+    ///   shown with a thumb of the app's, and a band of the app's with a frame of #654321.
+    ///
+    /// Steps:
+    /// - Settle; read whether the app's thumb was made. Press on the list's room below its rows (y 180), drag to (70, 20); settle;
+    ///   look for a node with the app's frame; release.
+    ///
+    /// Expected:
+    /// - The app's thumb is made; the band drawn is the app's, with its frame of #654321.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Options_TheAppsOwnWin()
+    {
+        var made = new Dictionary<string, Element>();
+        bool thumb = false;
+        var options = new ListBoxOptions<string, string>
+        {
+            ScrollBars = new ScrollBarOptions
+            {
+                Visibility = ScrollBarVisibility.Always,
+                Thumb = _ =>
+                {
+                    thumb = true;
+                    return Box();
+                },
+            },
+            RubberBandLook = () => Box().Border(1, Fill(0x654321)),
+        };
+        string[] items = [.. Enumerable.Range(0, 3).Select(i => $"i{i}")];
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () => List(new SelectionModel<string>(SelectionMode.Extended), made, items, options),
+            Options(Light) with
+            {
+                Width = 400,
+                Height = 300,
+            }
+        );
+        _ = app.PumpAndSettle();
+
+        app.Pointer.Move(50, 180);
+        app.Pointer.Down();
+        app.Pointer.Move(60, 170);
+        app.Pointer.Move(70, 20);
+        _ = app.PumpAndSettle();
+        bool band = !BandOf(app, app.RootNode, Fill(0x654321)).IsNone;
+        app.Pointer.Up();
+        _ = app.PumpAndSettle();
+
+        Assert.True(thumb);
+        Assert.True(band);
+    }
+
+    /// <summary>
     /// The list box and the grid view match their goldens in light, dark, and high contrast (WARP).
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - A wrapped app of 720 x 420 with WARP: a single list of five rows of text, "Inbox" selected and "Archive" disabled; a
     ///   multiple list of three rows, "Photos" selected; a single list in two groups, "Sent" selected; and a multiple grid of three
-    ///   columns of tiles of 96, a dark picture (a box of 96 high of #202020 with a lighter band), a light one (#E0E0E0, 96 high), and three of text,
-    ///   the first and the third selected and the fifth disabled. The OS's appearance is light, dark, or Windows' black
-    ///   high-contrast theme, with no accent color.
+    ///   columns of tiles of 96. The OS's appearance is light, dark, or Windows' black high-contrast theme, with no accent color.
+    ///   The tiles show:
+    ///   - "Dark": a dark picture (a box of 96 high of #202020 with a band of #5A6B7C), not selected, so that the check box not
+    ///     checked lies on it.
+    ///   - "Light": a light picture (#E0E0E0, 96 high), selected: the frame, the inner line, and the checked box on a light picture.
+    ///   - "Three": text, not selected.
+    ///   - "Four": text, selected.
+    ///   - "Five": text, selected and disabled: the whole tile dimmed, with no frame.
     ///
     /// Steps:
     /// - Settle; compare the frame with the variant's golden.
     ///
     /// Expected:
-    /// - The frame matches fluent-lists-light.png, fluent-lists-dark.png, or fluent-lists-high-contrast.png; the check box's border
-    ///   shows on the dark picture's tile in each.
+    /// - The frame matches fluent-lists-light.png, fluent-lists-dark.png, or fluent-lists-high-contrast.png: no check box is cut
+    ///   off, the box of a selected tile lies inside its frame, and the box not checked shows on the dark picture.
     /// </remarks>
     /// <param name="variant">The variant of the OS's appearance.</param>
     /// <param name="golden">The golden's file name.</param>
@@ -606,8 +921,9 @@ public sealed class FluentListsTests
         var grouped = new SelectionModel<string>(SelectionMode.Single);
         grouped.Select("Sent");
         var tiles = new SelectionModel<string>(SelectionMode.Multiple);
-        tiles.Select("Dark");
-        tiles.Select("Three");
+        tiles.Select("Light");
+        tiles.Select("Four");
+        tiles.Select("Five");
         await using HeadlessApp app = await HeadlessApp.StartAsync(
             () =>
                 Row(
@@ -667,6 +983,29 @@ public sealed class FluentListsTests
 
         await app.MatchesGoldenAsync(golden);
     }
+
+    private static SystemAppearance Appearance(ThemeVariant variant) =>
+        variant switch
+        {
+            ThemeVariant.Light => Light,
+            ThemeVariant.Dark => Dark,
+            _ => new SystemAppearance(ColorScheme.Dark, true, null, Black),
+        };
+
+    // A color laid over a ground, as its alpha lets the ground through.
+    private static Color Over(Color color, Color ground)
+    {
+        float a = color.A / 255f;
+        return new Color(
+            (byte)MathF.Round((color.R * a) + (ground.R * (1 - a))),
+            (byte)MathF.Round((color.G * a) + (ground.G * (1 - a))),
+            (byte)MathF.Round((color.B * a) + (ground.B * (1 - a)))
+        );
+    }
+
+    // The color of the check a box drew in the frame drawn last, read from the frame's commands.
+    private static Color MarkOf(HeadlessApp app, Element content, bool tile = false) =>
+        FluentStateGroupTests.GlyphIn(app, tile ? TileOf(app, content).Check : FirstChild(app, RowOf(app, content).Body));
 
     private static Signal<IReadOnlyList<string>> Items(string[] names) => Signal.Create<IReadOnlyList<string>>(names);
 

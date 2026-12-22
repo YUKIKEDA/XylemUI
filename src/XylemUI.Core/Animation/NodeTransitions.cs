@@ -46,6 +46,11 @@ internal sealed class NodeTransitions(UiTree tree, NodeHandle node) : Ticking
     internal Matrix3x2? ShownTransform => _transform.Shown;
 
     /// <summary>
+    /// Gets the duration the opacity follows its changes over; 0 for none.
+    /// </summary>
+    internal TimeSpan OpacityDuration => _opacity.Duration;
+
+    /// <summary>
     /// Gets the duration the transform follows its changes over; 0 for none.
     /// </summary>
     internal TimeSpan TransformDuration => _transform.Duration;

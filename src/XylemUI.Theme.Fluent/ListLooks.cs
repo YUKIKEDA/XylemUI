@@ -43,6 +43,21 @@ internal sealed class ListLooks
             (TileFrame, TileInner, CheckGround) = (highlight, highlightText, c.ColorBrandBackground);
             TileSelectedHovered = new PaintStyle { BorderPaint = highlightText };
             TileSelectedPressed = TileSelectedHovered;
+
+            // A row's check box in high contrast (ListViewItem_themeresources.xaml lines 98 to 149): ButtonFace while not checked
+            // and Window while checked, in every state; a border of ButtonText; a mark of WindowText, GrayText while disabled.
+            Color buttonFace = c.ColorBrandBackground;
+            Color buttonText = c.ColorNeutralForegroundOnBrand;
+            Color window = c.ColorNeutralBackground1;
+            Color gray = c.ColorNeutralForegroundDisabled;
+            RowCheck = new CheckColors(buttonFace, window, buttonText, buttonText, c.ColorNeutralForeground1, buttonFace, window, buttonText, gray);
+
+            // A tile's check box in high contrast: WinUI's CheckBox at rest, which the tile's pointer does not reach (IX's style sets
+            // IsHitTestVisible false): not checked, ButtonFace (IR line 34) with a border of ButtonText; checked, Highlight with a
+            // border of Highlight and a mark of HighlightText; disabled, Window with a border of GrayText, and checked, GrayText with
+            // a mark of Window (CheckBox_themeresources.xaml lines 129 to 160). The box lies on the tile's content, never on a
+            // Highlight ground.
+            TileCheck = new CheckColors(buttonFace, highlight, buttonText, highlight, highlightText, window, gray, gray, window);
         }
         else
         {
@@ -89,6 +104,16 @@ internal sealed class ListLooks
     /// Gets the focus ring of a row's ground and of a tile.
     /// </summary>
     public PaintStyle Focus { get; }
+
+    /// <summary>
+    /// Gets the colors of a row's check box in high contrast; <see langword="null"/> in the other themes, whose box is Fluent's.
+    /// </summary>
+    public CheckColors? RowCheck { get; }
+
+    /// <summary>
+    /// Gets the colors of a tile's check box in high contrast; <see langword="null"/> in the other themes, whose box is Fluent's.
+    /// </summary>
+    public CheckColors? TileCheck { get; }
 
     /// <summary>
     /// Gets the ground of a row that is not selected.
@@ -236,3 +261,27 @@ internal sealed class ListLooks
         return looks;
     }
 }
+
+/// <summary>
+/// The colors of a check box of a row or a tile in high contrast.
+/// </summary>
+/// <param name="Ground">The box's ground while not checked.</param>
+/// <param name="CheckedGround">The box's ground while checked.</param>
+/// <param name="Border">The box's border while not checked.</param>
+/// <param name="CheckedBorder">The box's border while checked.</param>
+/// <param name="Mark">The check's color.</param>
+/// <param name="DisabledGround">The box's ground on a row or a tile that cannot be chosen, while not checked.</param>
+/// <param name="DisabledCheckedGround">The box's ground on a row or a tile that cannot be chosen, while checked.</param>
+/// <param name="DisabledBorder">The box's border on a row or a tile that cannot be chosen.</param>
+/// <param name="DisabledMark">The check's color on a row or a tile that cannot be chosen.</param>
+internal readonly record struct CheckColors(
+    Paint Ground,
+    Paint CheckedGround,
+    Paint Border,
+    Paint CheckedBorder,
+    Color Mark,
+    Paint DisabledGround,
+    Paint DisabledCheckedGround,
+    Paint DisabledBorder,
+    Color DisabledMark
+);

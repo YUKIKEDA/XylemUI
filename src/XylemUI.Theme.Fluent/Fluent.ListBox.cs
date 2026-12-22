@@ -424,7 +424,7 @@ public static partial class Fluent
                     : looks.Pressed;
                 _ = ground
                     .Background(plate)
-                    .Foreground(selected ? looks.SelectedText : looks.Text)
+                    .Foreground(selected || moving ? looks.SelectedText : looks.Text)
                     .GroupHovered(RowGroup, hovered)
                     .GroupPressed(RowGroup, pressed)
                     .GroupFocusVisible(RowGroup, looks.Focus);
@@ -433,15 +433,17 @@ public static partial class Fluent
                 // keeps its own, so that nothing is dimmed twice (ListViewBaseItemChrome.cpp lines 3308 to 3326 and 4841).
                 _ = body.Opacity(off ? 0.3f : 1);
                 _ = pill.Background(off ? looks.DisabledPill : looks.Pill).Opacity(hasPill && selected ? 1 : 0);
-                check?.Apply(t, looks, selected, clear: null);
+                check?.Apply(t, selected, off, clear: null, looks.RowCheck);
             });
             return root;
         }
 
         // A tile (IX and IR): the app's content under a fill of the hover and the press, the corners 4; while selected, a frame of 3
         // and the fill's line of 1 2 in from the edge (IR lines 17 and 57 to 58, IX lines 34 to 75), which the frame of a disabled tile
-        // hides (IX lines 103 to 110); a disabled tile at 0.3 (IR line 54); the check box of 16 4 from the right and 2 above the top
-        // in a multiple grid (IR lines 56 and 59 to 60, decision 9); the focus ring over all.
+        // hides (IX lines 103 to 110); a disabled tile at 0.3 (IR line 54); the check box of 16 4 from the right and the top in a
+        // multiple grid (decision 9): WinUI's CheckBox sits 4 from the right and 2 above the top (IR lines 56 and 59 to 60), keeps the
+        // MinHeight of 32 of its default style (CheckBox_themeresources.xaml lines 272 and 291), and centers its box of 20 in it, so
+        // that the box is 4 from the top; the focus ring over all.
         private Element Tile(ListRowLook<T> look, Element content)
         {
             Element frame = Elements.Box().Absolute(0, 0, 0, 0).Border(3, default(Color)).CornerRadius(4).HitTestVisible(false);
@@ -449,7 +451,7 @@ public static partial class Fluent
             Element focus = Elements.Box().Absolute(0, 0, 0, 0).CornerRadius(4).HitTestVisible(false);
             RowCheck? check = HasCheck ? new RowCheck(TileGroup) : null;
             Element root = check is { } c
-                ? Elements.Column(content, frame, fill, c.Box.Absolute(null, -2, 4, null), focus)
+                ? Elements.Column(content, frame, fill, c.Box.Absolute(null, 4, 4, null), focus)
                 : Elements.Column(content, frame, fill, focus);
             _ = root.CornerRadius(4).StateGroup(TileGroup).Disabled(new PaintStyle { Opacity = 0.3f });
             Computed<bool>? disabled = _isEnabled is { } isEnabled ? Computed.Create(() => !isEnabled(look.Item.Get())) : null;
@@ -468,7 +470,11 @@ public static partial class Fluent
                     : looks.TileHovered;
                 PaintStyle tilePressed = selected ? looks.TileSelectedPressed : looks.TilePressed;
                 _ = fill.Background(moving ? looks.TilePressed.Background ?? looks.TileFill : looks.TileFill)
-                    .BorderPaint(selected ? looks.TileInner : looks.TileFill)
+                    .BorderPaint(
+                        selected ? looks.TileInner
+                        : moving ? looks.TilePressed.BorderPaint ?? looks.TileFill
+                        : looks.TileFill
+                    )
                     .GroupHovered(TileGroup, tileHovered)
                     .GroupPressed(TileGroup, tilePressed);
                 if (selected != inset)
@@ -479,7 +485,7 @@ public static partial class Fluent
                 }
 
                 _ = focus.GroupFocusVisible(TileGroup, looks.Focus);
-                check?.Apply(t, looks, selected, looks.CheckGround);
+                check?.Apply(t, selected, off, looks.CheckGround, looks.TileCheck);
             });
             return root;
         }
@@ -516,6 +522,7 @@ public static partial class Fluent
         private readonly DrawFunc _other;
         private FluentTheme? _theme;
         private bool _selected;
+        private Color _mark;
         private bool _flip;
         private bool _drawn;
 
@@ -529,18 +536,44 @@ public static partial class Fluent
 
         public Element Box { get; }
 
-        public void Apply(FluentTheme theme, ListLooks looks, bool selected, Paint? clear)
+        // Paints the box for its value: Fluent's check box's colors, or in high contrast the colors given (WinUI's own, which keep
+        // the box apart from the Highlight ground of its row).
+        public void Apply(FluentTheme theme, bool selected, bool off, Paint? clear, CheckColors? contrast)
         {
-            CheckLooks check = CheckLooks.Of(theme, radio: false, selected);
-            Paint ground = !selected && clear is { } own ? own : check.Background;
-            _ = Box.Background(ground)
-                .BorderPaint(check.Border)
-                .CornerRadius(theme.Radii.BorderRadiusSmall)
-                .GroupHovered(_group, check.Hovered with { Background = selected ? check.Hovered.Background : null })
-                .GroupPressed(_group, check.Pressed with { Background = selected ? check.Pressed.Background : null });
-            if (!_drawn || !ReferenceEquals(theme, _theme) || selected != _selected)
+            Color mark;
+            if (contrast is { } hc)
             {
-                (_drawn, _theme, _selected) = (true, theme, selected);
+                PaintStyle still = default;
+                _ = Box.Background(
+                        off ? (selected ? hc.DisabledCheckedGround : hc.DisabledGround)
+                        : selected ? hc.CheckedGround
+                        : hc.Ground
+                    )
+                    .BorderPaint(
+                        off ? hc.DisabledBorder
+                        : selected ? hc.CheckedBorder
+                        : hc.Border
+                    )
+                    .CornerRadius(theme.Radii.BorderRadiusSmall)
+                    .GroupHovered(_group, still)
+                    .GroupPressed(_group, still);
+                mark = off ? hc.DisabledMark : hc.Mark;
+            }
+            else
+            {
+                CheckLooks check = CheckLooks.Of(theme, radio: false, selected);
+                Paint ground = !selected && clear is { } own ? own : check.Background;
+                _ = Box.Background(ground)
+                    .BorderPaint(check.Border)
+                    .CornerRadius(theme.Radii.BorderRadiusSmall)
+                    .GroupHovered(_group, check.Hovered with { Background = selected ? check.Hovered.Background : null })
+                    .GroupPressed(_group, check.Pressed with { Background = selected ? check.Pressed.Background : null });
+                mark = check.Mark;
+            }
+
+            if (!_drawn || !ReferenceEquals(theme, _theme) || selected != _selected || mark != _mark)
+            {
+                (_drawn, _theme, _selected, _mark) = (true, theme, selected, mark);
                 _flip = !_flip;
                 _ = Box.Draw(_flip ? _other : _one);
             }
@@ -552,9 +585,9 @@ public static partial class Fluent
 
         private void Draw(DrawingContext context, Rect box)
         {
-            if (_theme is { } theme && _selected)
+            if (_theme is not null && _selected)
             {
-                _check.Draw(context, box.X + 2, box.Y + 2, 12, 12, CheckLooks.Of(theme, radio: false, true).Mark);
+                _check.Draw(context, box.X + 2, box.Y + 2, 12, 12, _mark);
             }
         }
     }
