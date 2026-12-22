@@ -1032,6 +1032,67 @@ public sealed class SampleSpeechTests
     }
 
     /// <summary>
+    /// Row B12's segmented field of a date and a time is read segment by segment, and its pattern's text between the date and the
+    /// time, whose spaces are no-break spaces (U+00A0) so that they keep their width (Issue #1538), is read as the same text with
+    /// ordinary spaces (U+0020) is.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/Calendar: its last part, a segmented field of 2000-01-05 13:05 in 24 hours, after a text of its locale's pattern
+    ///   between the date and the time with U+0020 (", " in en, " " in ja). Tab has stopped nowhere yet.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Press Shift+Tab, which enters the field at its last segment, the minutes.
+    /// - In en: move the navigator three objects back (NVDA+Shift+Left), to the field's text between the date and the time, then to
+    ///   the field's group (NVDA+Shift+Up) and the object before it (NVDA+Shift+Left), the text with U+0020.
+    /// - Press Left twice.
+    ///
+    /// Expected:
+    /// - The minutes are a spin button at 05; Left reads the hour at 13, then the year at 2000 in en (M/d/y, HH:mm) and the day at
+    ///   05 in ja (y/MM/dd H:mm).
+    /// - In en, the field's text and the text with U+0020 are read alike, as ",". NVDA's log keeps the U+00A0 that the speech
+    ///   reaches its symbol table with, and the table (locale/en/symbols.dic) speaks U+00A0 as it speaks U+0020: the speech after the
+    ///   two steps is compared with U+00A0 read as U+0020, which SpeechLog's trimming of each string also does at its ends.
+    /// </remarks>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void Calendar_DateTimeField_ReadsTheSegments_AndItsSpacesAsOrdinarySpaces(string locale)
+    {
+        bool en = locale == "en";
+        var keys = new KeySteps();
+        int minute = keys.Add("shift+tab");
+        int between = 0;
+        int ordinary = 0;
+        if (en)
+        {
+            _ = keys.Add("nvda+shift+left", 2);
+            between = keys.Add("nvda+shift+left");
+            _ = keys.Add("nvda+shift+up");
+            ordinary = keys.Add("nvda+shift+left");
+        }
+
+        int hour = keys.Add("left");
+        int date = keys.Add("left");
+
+        SpeechLog log = NvdaRun.Run("Calendar", locale, keys.Text);
+
+        log.AssertSaid(minute, "分 スピンボタン 05", "Minute spin button 05");
+        log.AssertSaid(hour, "時 スピンボタン 13", "Hour spin button 13");
+        log.AssertSaid(date, "日 スピンボタン 05", "Year spin button 2000");
+        if (en)
+        {
+            log.AssertSaid(between, ",");
+            string[] field = [.. log[between].Select(said => said.Replace('\u00A0', ' '))];
+            if (!field.SequenceEqual(log[ordinary]))
+            {
+                log.Fail("The field's text between the date and the time was read otherwise than the same text with U+0020.");
+            }
+        }
+    }
+
+    /// <summary>
     /// Row B9's number boxes and password field (PR #1403's checklist) are read with their values, their problem, and the button
     /// that shows the password, whose state Alt+F8 turns, and the password itself is never read.
     /// </summary>

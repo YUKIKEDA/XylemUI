@@ -133,7 +133,7 @@ public sealed class TextWrapTests : IDisposable
     public void Wrap_SpaceAtTheTextsEnd_Hangs_ANoBreakSpaceDoesNot()
     {
         LaidLine[] spaced = Lay("nn ", 7000);
-        LaidLine[] unbroken = Lay("nn ", 7000);
+        LaidLine[] unbroken = Lay("nn\u00A0", 7000);
 
         Assert.Single(spaced);
         Assert.Equal(2 * N, spaced[0].Width);

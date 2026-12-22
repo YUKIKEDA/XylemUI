@@ -272,7 +272,7 @@ public static partial class Primitive
         // space at its end would be the end of a line, which hangs past it and takes no width (design §4.1, "折り返し"): en's ", "
         // between the date and the time would show as "," and fr's " " as nothing (Issue #1538). A no-break space is no break
         // opportunity (UAX #14's GL), so it keeps its width, and it draws as the same space.
-        private static string Unbroken(string literal) => literal.Replace(' ', ' ');
+        private static string Unbroken(string literal) => literal.Replace(' ', '\u00A0');
 
         private static DateTimeSegment PublicKind(SegmentKind kind) =>
             kind switch
