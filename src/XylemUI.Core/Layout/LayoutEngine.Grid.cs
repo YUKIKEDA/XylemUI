@@ -22,7 +22,8 @@ internal static partial class LayoutEngine
     // and then of the rows, a second run of either when the first changed what the other read, the container's size, the
     // alignment of the tracks, and the final layout of each item in its grid area. The tracks of an axis are a list of the lines
     // (gutters, which take the gap) and the tracks in turn, as Taffy keeps them.
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    // Not inlined: in Compute, which every node runs, its locals made the frame 96 bytes larger (docs/benchmarks/p02f2.md).
+    [MethodImpl(MethodImplOptions.NoInlining)]
     private static Size ComputeGrid(
         UiTree tree,
         in LayoutStyle style,
@@ -777,20 +778,11 @@ internal static partial class LayoutEngine
             // A subgrid item shares the axes it is a subgrid in: its items size those tracks, and it stretches there (CSS Grid
             // 2 §9). Placed without a span there, it spans one track: Chrome does not take the span its names list
             // (Fixtures/XylemUI, subgrid_auto_span_from_line_names).
-            if (tree.Nodes.GetRef(child).Layout.IsSubgrid && s.Algorithm is LayoutAlgorithm.Grid { Props: var subgrid })
+            if (tree.Nodes.GetRef(child).Layout.IsSubgrid)
             {
                 anySubgrid = true;
                 anyPlaced = true;
-                item.Bare = false;
-                if (subgrid.SubgridColumns)
-                {
-                    item.JustifySelf = new ItemAlignment(AlignItemsKeyword.Stretch);
-                }
-
-                if (subgrid.SubgridRows)
-                {
-                    item.AlignSelf = new ItemAlignment(AlignItemsKeyword.Stretch);
-                }
+                StretchSubgridItem(ref item, in s);
             }
         }
 

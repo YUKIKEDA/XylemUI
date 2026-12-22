@@ -1355,15 +1355,7 @@ internal static partial class LayoutEngine
             margin.Left.ResolveOrZero(0) + margin.Right.ResolveOrZero(0),
             margin.Top.ResolveOrZero(width) + item.BaselineShim + margin.Bottom.ResolveOrZero(width)
         );
-        if (item.Side == 0)
-        {
-            return sums;
-        }
-
-        // A subgrid's extra margins add to the item's own (CSS Grid 2 §9); a hypothetical item has those alone.
-        ref readonly SubgridItemState side = ref SideOf(in item);
-        Size extra = side.Extra.Sum();
-        return side.Phantom ? extra : new Size(sums.Width + extra.Width, sums.Height + extra.Height);
+        return item.Side == 0 ? sums : WithSubgridExtra(in item, sums);
     }
 
     // The item's min-content contribution without its margins (Taffy's min_content_contribution): its known size in the axis, else
@@ -1563,8 +1555,7 @@ internal static partial class LayoutEngine
         Edges margin = EdgeInsets.ResolveOrZero(StyleOf(tree, in item).Margin, area.Width);
         if (item.Side != 0)
         {
-            Edges extra = SideOf(in item).Extra;
-            margin = new Edges(margin.Left + extra.Left, margin.Top + extra.Top, margin.Right + extra.Right, margin.Bottom + extra.Bottom);
+            margin = WithSubgridExtra(in item, margin);
         }
 
         return new OptionalSize(

@@ -21,6 +21,38 @@ internal static partial class LayoutEngine
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static byte AxisBit(bool inline) => inline ? ColumnAxis : RowAxis;
 
+    // A subgrid item stretches in the axes it is a subgrid in, and is not bare. Apart from GenerateGridItems, whose frame held a
+    // copy of the props for it and grew by 80 bytes (docs/benchmarks/p02f2.md).
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void StretchSubgridItem(ref GridItemState item, in LayoutStyle style)
+    {
+        if (style.Algorithm is not LayoutAlgorithm.Grid grid)
+        {
+            return;
+        }
+
+        item.Bare = false;
+        if (grid.Props.SubgridColumns)
+        {
+            item.JustifySelf = new ItemAlignment(AlignItemsKeyword.Stretch);
+        }
+
+        if (grid.Props.SubgridRows)
+        {
+            item.AlignSelf = new ItemAlignment(AlignItemsKeyword.Stretch);
+        }
+    }
+
+    // The margin sums of an item with subgrid state: a subgrid's extra margins add to the item's own (CSS Grid 2 §9); a
+    // hypothetical item has those alone. Apart from MarginSums, which a plain item takes without this frame.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static Size WithSubgridExtra(in GridItemState item, Size sums)
+    {
+        ref readonly SubgridItemState side = ref SideOf(in item);
+        Size extra = side.Extra.Sum();
+        return side.Phantom ? extra : new Size(sums.Width + extra.Width, sums.Height + extra.Height);
+    }
+
     // The subgrid's effective gap in an axis: its own, else the parent's in a shared axis (`normal`, CSS Grid 2 §9), else 0.
     private static float EffectiveGap(LengthPercentage? gap, in SubgridAxis shared, float basis)
     {
@@ -959,7 +991,20 @@ internal static partial class LayoutEngine
 
     // The axes whose tracks the item does not size (SubgridItemState.SkipAxes); 0 for an item with no subgrid state.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static byte SkipAxesOf(in GridItemState item) => item.Side == 0 ? (byte)0 : SideOf(in item).SkipAxes;
+    private static byte SkipAxesOf(in GridItemState item) => item.Side == 0 ? (byte)0 : SideSkipAxes(in item);
+
+    // Apart from the callers' loops, so that a plain item's path holds no read of the side array.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static byte SideSkipAxes(in GridItemState item) => SideOf(in item).SkipAxes;
+
+    // The margins with a subgrid's extra margins added (CSS Grid 2 §9). Apart from AvailableMinusMargins, whose frame grew by 80
+    // bytes with it (docs/benchmarks/p02f2.md).
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static Edges WithSubgridExtra(in GridItemState item, Edges margin)
+    {
+        Edges extra = SideOf(in item).Extra;
+        return new Edges(margin.Left + extra.Left, margin.Top + extra.Top, margin.Right + extra.Right, margin.Bottom + extra.Bottom);
+    }
 
     // Whether the item is placed by this grid: not a hoisted or a hypothetical one.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
