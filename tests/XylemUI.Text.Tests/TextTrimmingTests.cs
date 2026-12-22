@@ -386,7 +386,7 @@ public sealed class TextTrimmingTests(UiThreadFixture ui) : IDisposable
             _ = Assert.Throws<ArgumentException>(() => text.TextTrimming(TextTrimming.Start, 2));
             _ = Assert.Throws<ArgumentException>(() => text.TextTrimming(TextTrimming.Middle, 2));
             var layout = new TextLayout("nn", new TextStyle(FontRequest.Default, 14, TestFont.Japanese, float.NaN));
-            _ = Assert.Throws<ArgumentException>(() => layout.SetTrimming(TextTrimming.Start, 2, Direction.Ltr));
+            _ = Assert.Throws<ArgumentException>(() => layout.SetTrimming(TextTrimming.Start, 2));
         });
 
     /// <summary>
@@ -530,7 +530,7 @@ public sealed class TextTrimmingTests(UiThreadFixture ui) : IDisposable
             using var scene = new TextScene(_font);
             scene.Mount(() => Box());
             var layout = new TextLayout("nnnnnnnnnn", new TextStyle(FontRequest.Default, 14, TestFont.Japanese, float.NaN));
-            layout.SetTrimming(TextTrimming.End, 1, Direction.Ltr);
+            layout.SetTrimming(TextTrimming.End, 1);
 
             Size narrow = LayoutEngine.LayOutText(scene.Tree.Text!, layout.Leaf, 50);
             Assert.Equal((Round((4 * N) + Ellipsis), true), (Round(narrow.Width), layout.IsTrimmed));
@@ -905,6 +905,55 @@ public sealed class TextTrimmingTests(UiThreadFixture ui) : IDisposable
 
             Assert.False(state.IsTrimmed.Get());
             Assert.Equal(walked, scene.Tree.TrimmedNodesWalked);
+        });
+
+    /// <summary>
+    /// An inline object the trimming hid is laid out on the ellipsis's rectangle, and goes back to its room when the text fits
+    /// again.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A text of "nn", a box 30 x 10, and six "n", 50 px wide and trimmed at End, which hides the box.
+    ///
+    /// Steps:
+    /// - Lay it out; read the box's rectangle; widen the text to 200; lay it out; read the rectangle again.
+    ///
+    /// Expected:
+    /// - Hidden: at 17.08 and 0, 14 wide and one line high, the ellipsis's rectangle. At 200: at 17.08, 30 x 10, as the text places
+    ///   an inline object.
+    /// </remarks>
+    [Fact]
+    public void HiddenInlineObject_IsOnTheEllipsis_AndGoesBackWhenTheTextFits() =>
+        ui.Invoke(() =>
+        {
+            using var scene = new TextScene(_font);
+            Element text = default;
+            Element box = default;
+            scene.Mount(() =>
+            {
+                box = Box().Width(30).Height(10);
+                text = Elements
+                    .Text(
+                        (ref w) =>
+                        {
+                            w.Write("nn".AsSpan());
+                            w.Inline(box);
+                            w.Write("nnnnnn".AsSpan());
+                        }
+                    )
+                    .Width(50)
+                    .TextTrimming(TextTrimming.End);
+                return Column(text);
+            });
+            scene.Draw();
+            Rect hidden = scene.Tree.GetRect(box.Node);
+
+            Assert.Equal((Round(2 * N), 0f, Ellipsis, Round(Line)), (Round(hidden.X), hidden.Y, Round(hidden.Width), Round(hidden.Height)));
+            _ = text.Width(200);
+            scene.Draw();
+            Rect shown = scene.Tree.GetRect(box.Node);
+            Assert.False(Committed(scene.Leaf(text)).Trim.Trimmed);
+            Assert.Equal((Round(2 * N), 30f, 10f), (Round(shown.X), shown.Width, shown.Height));
         });
 
     private static LineBreakEntry Committed(TextLeaf leaf) => leaf.LineBreaks![leaf.LineBreaks.Committed];

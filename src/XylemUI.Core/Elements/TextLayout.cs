@@ -73,18 +73,17 @@ public sealed class TextLayout
     /// <summary>
     /// Sets how the lines that <see cref="DrawingContext.LayoutText"/> lays out are cut with an ellipsis, "…", at the width given there
     /// (design §4.13, "A draw function"), as a text node's are: at most <paramref name="maxLines"/> lines, one line unwrapped. The
-    /// direction places the lines as <see cref="SetAlignment"/> does. The default is <see cref="TextTrimming.None"/>; a new value
-    /// is laid out again at the next <see cref="DrawingContext.LayoutText"/>, from the text shaped once.
+    /// direction is <see cref="SetAlignment"/>'s alone. The default is <see cref="TextTrimming.None"/>; a new value is laid out
+    /// again at the next <see cref="DrawingContext.LayoutText"/>, from the text shaped once.
     /// </summary>
     /// <param name="trimming">Where the text is cut.</param>
     /// <param name="maxLines">The most lines shown, 1 or more; more than 1 only with <see cref="TextTrimming.End"/> (or
     /// <see cref="TextTrimming.None"/>).</param>
-    /// <param name="direction">The direction the text runs in.</param>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="trimming"/> is not a value of <see cref="TextTrimming"/>,
-    /// <paramref name="maxLines"/> is less than 1, or <paramref name="direction"/> is not a value of <see cref="Direction"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="trimming"/> is not a value of <see cref="TextTrimming"/>, or
+    /// <paramref name="maxLines"/> is less than 1.</exception>
     /// <exception cref="ArgumentException"><paramref name="trimming"/> is <see cref="TextTrimming.Start"/> or
     /// <see cref="TextTrimming.Middle"/>, and <paramref name="maxLines"/> is more than 1.</exception>
-    public void SetTrimming(TextTrimming trimming, int maxLines, Direction direction)
+    public void SetTrimming(TextTrimming trimming, int maxLines)
     {
         if ((uint)trimming > (uint)TextTrimming.Middle)
         {
@@ -97,13 +96,7 @@ public sealed class TextLayout
             throw new ArgumentException("A text trimmed at its start or in its middle shows one line.", nameof(maxLines));
         }
 
-        if ((uint)direction > (uint)Direction.Rtl)
-        {
-            throw new ArgumentOutOfRangeException(nameof(direction), direction, "The direction is a value of Direction.");
-        }
-
         _ = Leaf.SetTrimming(trimming, maxLines);
-        _ = Leaf.SetPlacement(Leaf.Alignment, direction == Direction.Rtl);
     }
 
     /// <summary>

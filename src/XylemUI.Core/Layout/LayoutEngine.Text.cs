@@ -340,6 +340,8 @@ internal static partial class LayoutEngine
         float parentWidth = float.IsFinite(entry.Width) ? entry.Width : float.NaN;
         ReadOnlySpan<LaidGlyph> glyphs = entry.Layout.Glyphs;
         ReadOnlySpan<InlineObject> inlines = ranges.Inlines;
+        TrimmedText trim = entry.Trim;
+        Rect ellipsis = default;
         int next = 0;
         float top = 0;
         foreach (LaidLine line in entry.Layout.Lines)
@@ -347,9 +349,19 @@ internal static partial class LayoutEngine
             (float height, float baseline) = TextLine(leaf, result, line.Span);
             LineMetrics metrics = LineMetricsOf(result, line.Span);
             float pen = leaf.LineLeft(line.Width);
+            if (trim.Trimmed)
+            {
+                // A line that shows no glyph, narrower than the ellipsis, holds it as an empty box at its left edge.
+                ellipsis = new Rect(pen, top, 0, height);
+            }
+
             foreach (LaidGlyph glyph in glyphs.Slice(line.GlyphStart, line.GlyphCount))
             {
-                if (glyph.IsPlaceholder)
+                if (trim.Trimmed && result.IsEllipsis(glyph))
+                {
+                    ellipsis = new Rect(pen, top, glyph.Advance, height);
+                }
+                else if (glyph.IsPlaceholder)
                 {
                     while (next < inlines.Length && inlines[next].Position < glyph.Cluster)
                     {
@@ -377,6 +389,43 @@ internal static partial class LayoutEngine
 
             top += height;
         }
+
+        if (!trim.Trimmed)
+        {
+            return;
+        }
+
+        // An inline object in the text the lines hid stays in the tree, the accessibility tree, and the focus order, at the
+        // ellipsis's rectangle (design §4.13, "Inline objects"); it is neither drawn nor hit (WindowFrames.TrimmedAway).
+        foreach (InlineObject inline in inlines)
+        {
+            if (inline.Position >= trim.HiddenStart && inline.Position < trim.HiddenEnd)
+            {
+                PlaceHidden(tree, handle, inline.Child, parentWidth, paddingBorder.Left + ellipsis.X, paddingBorder.Top + ellipsis.Y, ellipsis);
+            }
+        }
+    }
+
+    // An inline object the trimming hid, laid out at the ellipsis's size and placed on it, with no margin.
+    private static void PlaceHidden(UiTree tree, NodeHandle handle, NodeHandle child, float parentWidth, float x, float y, Rect ellipsis)
+    {
+        if (!tree.Nodes.IsAlive(child) || tree.Nodes.GetRef(child).Parent != handle)
+        {
+            return;
+        }
+
+        var size = new OptionalSize(ellipsis.Width, ellipsis.Height);
+        var input = new LayoutInput(
+            size,
+            true,
+            true,
+            new OptionalSize(parentWidth, float.NaN),
+            new AvailableSize(AvailableSpace.Definite(size.Width), AvailableSpace.Definite(size.Height)),
+            SizingMode.InherentSize,
+            RequestedAxis.Both
+        );
+        _ = LayoutChild(tree, child, in input, commit: true);
+        Place(tree, child, x, y);
     }
 
     // One inline object laid out at its measured size, its margin box's corner at (x, y).

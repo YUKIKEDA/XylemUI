@@ -133,5 +133,48 @@ public sealed class TextTrimmingTests
         TextLeaf LeafOf(Element field) => app.Tree.Nodes.GetRef(app.Tree.Nodes.GetRef(app.Tree.Nodes.GetRef(field.Node).FirstChild).FirstChild).Text!;
     }
 
+    /// <summary>
+    /// An inline object the trimming hid stays in the focus order: Tab reaches it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A column of a text of "nn", a focusable box 30 x 10, and six "n", 50 px wide and trimmed at End, which hides the box.
+    ///
+    /// Steps:
+    /// - Make the tree; press Tab.
+    ///
+    /// Expected:
+    /// - The box has the focus, and its node is in the accessibility tree.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task HiddenInlineObject_IsReachedByTab()
+    {
+        Element box = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+        {
+            box = Box().Width(30).Height(10).Focusable().Accessible(new AccessibilityInfo { Role = SemanticsRole.Button, Name = "Inside" });
+            return Column(
+                Elements
+                    .Text(
+                        (ref w) =>
+                        {
+                            w.Write("nn".AsSpan());
+                            w.Inline(box);
+                            w.Write("nnnnnn".AsSpan());
+                        }
+                    )
+                    .Width(50)
+                    .TextTrimming(TextTrimming.End)
+            );
+        });
+        _ = app.PumpAndSettle();
+        _ = app.Keyboard.Press(Key.Tab);
+        _ = app.PumpAndSettle();
+
+        Assert.Equal(box.Node, app.Tree.Focus.Focused);
+        Assert.Equal("Inside", app.AccessibilityOf(box).Name);
+    }
+
     private static float Round(float value) => MathF.Round(value, 3);
 }
