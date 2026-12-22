@@ -113,6 +113,7 @@ public sealed record SelectOptions<T>
     public Func<T, bool>? Enabled { get; init; }       // null はすべて使える
     public Func<T, string>? TextOf { get; init; }      // 文字で探すときの文字。null は探さない
     public float MaxDropDownHeight { get; init; } = 200;
+    public string? Placeholder { get; init; }          // 値が null で、選択肢にも null が無い間に箱に出す文字（下の「Fluent の Select」）
     public Func<Element, Element>? Panel { get; init; }   // 一覧の見た目。一覧を受け取り、それを含む要素を返す。null は見た目なし
     public ShowMotion? Motion { get; init; }
 }
@@ -155,6 +156,50 @@ public sealed record SelectOptions<T>
   - `XylemUI.Primitives.Tests`: Tooltip の出るまでの時間・続けて移ったとき・隠れる 6 つの場合・置き場所・同時に 1 つ・スコープを積まないこと・長押し。Select の閉じているときと開いているときのキーの表の各行・使えない選択肢・値が無いとき・決めると取り消し・文字で探す。アクセスキーの `_` と `__`・下線を見せる 3 つの場合・1 つと複数の文字。アクセスキーのテストは、`AccessText` が文字の葉を作り HarfBuzz が要るので、Windows の `XylemUI.Desktop.Tests` に置く（P02d2 の 3 つ目の PR）
   - golden: Tooltip と、開いた Select の 2 枚（`HeadlessPixelTests`）
   - 費用（`XylemUI.E2E`）: Tooltip を出すフレームと、開いた Select の中でキーとポインタで移るフレーム。後の 2 つは割り当て 0
+
+**Fluent の Select（[Issue #1570](https://github.com/YUKIKEDA/XylemUI/issues/1570)）:** 上の Select に、Fluent UI React v9 の Dropdown の見た目を被せる。単独の部品として、ページ送りの見た目より先に作ることは決定（[Issue #1258 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1258#issuecomment-7950336670)）。動作・キー・a11y は上の Select のまま変えない
+
+```csharp
+// XylemUI.Theme.Fluent の Fluent。選択肢をシグナルで渡す多重定義も同じ形
+public static Element Select<T>(Signal<T> value, IReadOnlyList<T> options, Func<T, Element> item, SelectOptions<T>? selectOptions = null,
+    InputAppearance appearance = InputAppearance.Outline, InputSize? size = null);
+```
+
+- 値は microsoft/fluentui の `f9720c35` から写す。D は `react-combobox/library/src/components/Dropdown/useDropdownStyles.styles.ts`、L は `Listbox/useListboxStyles.styles.ts`、O は `Option/useOptionStyles.styles.ts`、P は `utils/useComboboxPositioning.ts` である
+
+  | 部分 | 値 | 元 |
+  | --- | --- | --- |
+  | 箱の高さ | Small 24・Medium 32・Large 40。値の上下の余白は 3・5・7 で、値が 1 行より高ければ箱が伸びる。文字は caption1・body1・body2 | D 125〜143 行目 |
+  | 箱の横の余白 | 値の前は 8・12・18、山形の後は 6・10・12、値と山形の間は 4・4・12 | D 106・125〜143・225〜236 行目 |
+  | 箱の最小の幅 | 250。後から `.MinWidth` を付けると、そちらを使う | D 26 行目 |
+  | outline の箱 | 背景 `colorNeutralBackground1`、枠 `colorNeutralStroke1`、下の縁 `colorNeutralStrokeAccessible`、角 `borderRadiusMedium`。ホバー・押下・フォーカスで、それぞれの色に変わる | D 23・146〜166 行目 |
+  | underline の箱 | 背景なし、下の枠だけ `colorNeutralStrokeAccessible`、角 0。ホバーでも変わらない | D 167〜171・273 行目 |
+  | filled の箱 | 背景 `colorNeutralBackground3`（darker）・`colorNeutralBackground1`（lighter）、枠 `colorTransparentStroke`。ホバーでも変わらない | D 172〜179・273 行目 |
+  | フォーカスの線 | 文字の欄と同じ、2 px の `colorCompoundBrandStroke`。一覧が開いている間も出す。Fluent v9 のフォーカスは、一覧が開いている間も箱に残るためである | D 38〜74 行目、`useDropdown.tsx` 38〜44 行目 |
+  | 誤りの箱 | フォーカスが無く、一覧も閉じている間、枠を `colorPaletteRedBorder2` にする。誤りは囲む `Field` から読む | D 180〜189 行目 |
+  | 使えない箱 | 背景なし、枠 `colorNeutralStrokeDisabled`、値と山形は `colorNeutralForegroundDisabled` | D 190〜202・238〜240 行目 |
+  | 置き文字 | `colorNeutralForeground4` | D 120〜122 行目 |
+  | 山形 | ChevronDown の 16・20・24、`colorNeutralStrokeAccessible` | D 210〜236 行目、`internalTokens.ts`、`useDropdown.tsx` 175 行目 |
+  | 一覧の面 | 候補の一覧と同じ（背景 `colorNeutralBackground1`、余白 4、枠 `colorTransparentStroke`、角 `borderRadiusMedium`、影 `shadow16`、最小の幅 160、行の間 2） | L 16〜26 行目、D 83〜88 行目 |
+  | 箱と一覧の間 | 2。上に開く時も同じ | P 23 行目 |
+  | 一覧の幅 | 面の外側の幅を箱の幅にする。中身が広ければ広がる（上の「開く場所と幅」） | P 25 行目 |
+  | 一覧の高さ | 面の外側で窓の高さの 80% まで。アプリが `MaxDropDownHeight` を渡せばその値で、窓からはみ出さない | D 87 行目、P 26 行目 |
+  | 項目 | 候補の一覧の行と同じ（文字 body1、余白 6 と 8、角 `borderRadiusMedium`、ホバー `colorNeutralBackground1Hover`、押下 `colorNeutralBackground1Pressed`） | O 18〜44 行目 |
+  | 選んだ印 | 値の項目の前に、16 の Checkmark を文字の色で出す。ほかの項目も、同じ幅の場所を空ける。印の前は 2 詰め、後ろは 2 足す（項目の間隔 4 と合わせて、文字まで 6） | O 22・74〜90 行目、`useOption.tsx` 48 行目 |
+  | キーで動かしている項目 | 2 px の `colorStrokeFocus2` の輪。最後の入力がキーボードの間だけ出す | O 46〜61 行目 |
+  | 使えない項目 | 文字も印も `colorNeutralForegroundDisabled` で、ホバーと押下の背景は無い。カーソルは矢印 | O 63〜70・114〜120・134 行目 |
+
+- **分け合う部品:** 箱は、文字の欄・NumberBox・AutoComplete と同じ `InputDress`、一覧の面と項目は、候補の一覧と同じ `CandidateLook` で描く。Compact の箱は、ほかの欄と同じく高さ 24 で、余白は Small の値である（問い 63）
+- **一覧の高さが候補の一覧と違う理由:** 候補の一覧は、窓の高さに比べる値を持たないので 374 にした（問い 60）。Select は、開く時に窓の高さを読んで Fluent v9 の 80vh をそのまま使う。WinUI の ComboBox は 504 である（microsoft-ui-xaml の `3f2cbed9`、`controls/dev/ComboBox/ComboBox_themeresources.xaml` 361 行目）
+- **PageUp・PageDown:** 移る量は、`MaxDropDownHeight` でなく、一覧の実際の高さから決める。窓に合わせて低くなった一覧で、見えている分より多く移らないためである
+- **提案（オーナーの確認待ち）:**
+  - `Placeholder` は `SelectOptions<T>` に置き、値が `null` で、選択肢にも `null` が無い間に出す。Fluent v9 は、選んだ項目の文字が空の間に出す（`useDropdown.tsx` 120 行目）。`null` でない値が選択肢に無い時は、上の「Select の箱」のとおり、その値を見せる。値型は `int?` のようにして使う
+  - 一覧が開いた後に窓を低くしても、一覧の高さは開いた時のままにする
+- **Fluent v9 と違う所:**
+  - 項目の輪は、行の外 2 px でなく、行の縁に描く（候補の一覧の「実装で決めた形」の (2) と同じ）
+  - 使えない箱のカーソルは、`not-allowed`（D 191 行目）にしない。Theme.Fluent のほかの部品と同じである
+  - 値を消すボタン（`clearable`）、複数の選択（`multiselect`）、組の見出し（`OptionGroup`）は無い。上の Select がどれも持たないためである
+- **確かめ方:** `XylemUI.Theme.Fluent.Tests` の `FluentSelectTests`（箱の値と状態、置き文字、一覧、割り当て 0、明・暗・ハイコントラストの golden）
 
 **窓全体のアクセスキー・Label・メニューバー（行 P02d3、P02d3 の Grill、Issue #573）:** P02d2 のアクセスキー（上の節）の上に作る。比べた版は Flutter 3.47.8、Avalonia 12.1.4、zed v1.25.3。Flutter と GPUI には、メニューの外のアクセスキーも、Alt で選ぶメニューバーも無い（Flutter の `MenuBar` は Alt を押している間に下線を見せるだけ）。
 
