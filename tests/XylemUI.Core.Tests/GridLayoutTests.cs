@@ -117,4 +117,79 @@ public sealed class GridLayoutTests(UiThreadFixture ui)
 
             Assert.Equal(new Rect(0, 0, 50, 10), tree.GetRect(item));
         });
+
+    /// <summary>
+    /// Nesting a subgrid one level deeper adds a fixed number of layout runs to a relayout, not a multiple of them: a subgrid's
+    /// export and measurements are reused within one layout pass for the same frame (design §3.3, question 9).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - For each depth d from 1 to 6: a grid of an auto and a 1fr column, window 400 x 400, with 4 rows; each row is d nested
+    ///   subgrids of the columns, the innermost holding two leaves of 10 x 10. The first row's first leaf is w wide (10).
+    ///   Laid out. A hook counts the runs.
+    ///
+    /// Steps:
+    /// - Set w to 20, invalidate that leaf, and run the pass; count the runs.
+    ///
+    /// Expected:
+    /// - From depth 4 on, the runs added by one more level are no more than those added from depth 2 to 3 (51, 75, 103, 131,
+    ///   159, 187 runs: 28 a level; without the reuse they doubled, 51, 91, 171, 323, 611, 1,163).
+    /// </remarks>
+    [Fact]
+    public void NestedSubgrids_AddRunsLinearlyWithTheDepth() =>
+        ui.Invoke(() =>
+        {
+            int[] runs = new int[7];
+            for (int depth = 1; depth <= 6; depth++)
+            {
+                runs[depth] = RelayoutRuns(depth);
+            }
+
+            int step = runs[3] - runs[2];
+            for (int depth = 4; depth <= 6; depth++)
+            {
+                Assert.True(runs[depth] - runs[depth - 1] <= step, $"runs by depth: {string.Join(", ", runs[1..])}");
+            }
+        });
+
+    private static int RelayoutRuns(int depth)
+    {
+        var tree = new UiTree();
+        NodeHandle root = tree.CreateNode(
+            new LayoutStyle { Algorithm = new LayoutAlgorithm.Grid(new GridProps { Columns = [Track.Auto, Track.Fr(1)] }) }
+        );
+        var pair = new LayoutStyle
+        {
+            Algorithm = new LayoutAlgorithm.Grid(new GridProps { Columns = [Track.Subgrid()] }),
+            GridColumn = new GridPlacement(GridLine.At(1), GridLine.Span(2)),
+        };
+        float width = 10;
+        NodeHandle target = default;
+        for (int r = 0; r < 4; r++)
+        {
+            NodeHandle parent = root;
+            for (int d = 0; d < depth; d++)
+            {
+                parent = Box(tree, parent, pair);
+            }
+
+            for (int c = 0; c < 2; c++)
+            {
+                NodeHandle leaf =
+                    r == 0 && c == 0
+                        ? tree.CreateNode(new LayoutStyle(), (_, _) => MeasureResult.Of(width, 10))
+                        : tree.CreateNode(new LayoutStyle(), static (_, _) => MeasureResult.Of(10, 10));
+                tree.AppendChild(parent, leaf);
+                target = r == 0 && c == 0 ? leaf : target;
+            }
+        }
+
+        LayOut(tree, root, 400, 400);
+        int count = 0;
+        tree.LayoutRunHook = _ => count++;
+        width = 20;
+        Invalidation.Invalidate(tree, target, ChangeKind.TextContent);
+        LayoutEngine.RunLayoutPass(tree);
+        return count;
+    }
 }

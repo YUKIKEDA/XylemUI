@@ -460,9 +460,9 @@ internal static partial class LayoutEngine
             // is given again (design §3.3, question 9).
             if (!subgrids.ReplayExport(frame, innerNodeSize))
             {
-                tree.MeasuresOf(items[i].Node).Clear();
+                subgrids.DropMeasures(tree, items[i].Node);
                 LayoutChild(tree, items[i].Node, in exportInput, commit: false);
-                tree.MeasuresOf(items[i].Node).Clear();
+                subgrids.DropMeasures(tree, items[i].Node);
                 subgrids.KeepExport(frame, innerNodeSize, mark);
             }
 
@@ -673,7 +673,7 @@ internal static partial class LayoutEngine
     }
 
     // Copies the sizes and places of the tracks the subgrids share into their frames, from the start of each one's area, and
-    // drops the subgrids' measurements, which the tracks' old sizes gave.
+    // gives each subgrid the measurements taken under the same frame in this run, or none (SubgridStack.SwitchMeasures).
     private static void RefreshSubgridFrames(
         UiTree tree,
         SubgridStack subgrids,
@@ -685,9 +685,9 @@ internal static partial class LayoutEngine
     {
         for (int f = first; f < end; f++)
         {
-            tree.MeasuresOf(subgrids.Frames[f].Node).Clear();
             Refresh(subgrids, in subgrids.Frames[f].Columns, columns);
             Refresh(subgrids, in subgrids.Frames[f].Rows, rows);
+            subgrids.SwitchMeasures(tree, f);
         }
 
         static void Refresh(SubgridStack subgrids, in SubgridAxis axis, Span<GridTrackState> tracks)
@@ -748,9 +748,9 @@ internal static partial class LayoutEngine
             subgrids.Frames[side.Frame].Mode = SubgridMode.ExportForeign;
             int mark = subgrids.ExportCount;
             NodeHandle node = item.Node;
-            tree.MeasuresOf(node).Clear();
+            subgrids.DropMeasures(tree, node);
             LayoutChild(tree, node, in input, commit: false);
-            tree.MeasuresOf(node).Clear();
+            subgrids.DropMeasures(tree, node);
             if (subgrids.ExportCount - mark == side.HoistCount)
             {
                 for (int k = 0; k < side.HoistCount; k++)
@@ -1039,6 +1039,23 @@ internal static partial class LayoutEngine
         public int ItemCount;
     }
 
+    // The measurements a subgrid took under one frame (SubgridStack.SwitchMeasures), and the next version of the same node.
+    private struct MeasureVersion
+    {
+        public KeptAxis Columns;
+        public KeptAxis Rows;
+        public MeasureCache Measures;
+        public int Next;
+    }
+
+    // A node's versions in a run: the first, plus 1, and the one its measurements are now, plus 1 (0 for none).
+    private struct NodeVersions
+    {
+        public int Run;
+        public int Head;
+        public int Current;
+    }
+
     // One axis of a kept export's frame, with where its track sizes, shims, and names were copied.
     private struct KeptAxis
     {
@@ -1156,13 +1173,99 @@ internal static partial class LayoutEngine
         private SubgridItemState[] _keptSides = new SubgridItemState[16];
         private int _keptItemCount;
 
-        // Empties the exports kept: the outermost grid's run starts.
+        // The measurements of the subgrids in the same run, by the frame they were taken under (design §3.3, question 9): a
+        // subgrid's measurements hold for its frame, which no input of its own holds, so each frame a subgrid had in the run keeps
+        // its own. Each node's versions are a list from its record; a record of an earlier run is empty.
+        private MeasureVersion[] _versions = new MeasureVersion[16];
+        private int _versionCount;
+        private NodeVersions[] _nodeVersions = new NodeVersions[64];
+        private int _run;
+
+        // Empties the exports and the measurements kept: the outermost grid's run starts.
         public void BeginExports()
         {
+            _run++;
+            _versionCount = 0;
             _exportEntries = 0;
             _keptNameCount = 0;
             _keptFloatCount = 0;
             _keptItemCount = 0;
+        }
+
+        // Gives the frame's subgrid the measurements it took under the same frame in this run: keeps the ones it has under the
+        // frame they were taken under, then takes those of the frame it has now, or none.
+        public void SwitchMeasures(UiTree tree, int frame)
+        {
+            ref readonly SubgridFrame f = ref Frames[frame];
+            ref NodeVersions record = ref RecordOf(f.Node);
+            int match = 0;
+            for (int v = record.Head; v != 0; v = _versions[v - 1].Next)
+            {
+                ref readonly MeasureVersion version = ref _versions[v - 1];
+                if (SameAxis(in version.Columns, in f.Columns) && SameAxis(in version.Rows, in f.Rows))
+                {
+                    match = v;
+                    break;
+                }
+            }
+
+            if (match != 0 && match == record.Current)
+            {
+                return;
+            }
+
+            ref MeasureCache live = ref tree.MeasuresOf(f.Node);
+            if (record.Current != 0)
+            {
+                _versions[record.Current - 1].Measures = live;
+            }
+
+            if (match != 0)
+            {
+                live = _versions[match - 1].Measures;
+            }
+            else
+            {
+                live.Clear();
+                if (_versionCount == _versions.Length)
+                {
+                    Array.Resize(ref _versions, _versionCount * 2);
+                }
+
+                _versions[_versionCount] = new MeasureVersion
+                {
+                    Columns = KeepAxis(in f.Columns),
+                    Rows = KeepAxis(in f.Rows),
+                    Next = record.Head,
+                };
+                match = ++_versionCount;
+                record.Head = match;
+            }
+
+            record.Current = match;
+        }
+
+        // Drops a subgrid's measurements, which no kept frame gave.
+        public void DropMeasures(UiTree tree, NodeHandle node)
+        {
+            tree.MeasuresOf(node).Clear();
+            RecordOf(node).Current = 0;
+        }
+
+        private ref NodeVersions RecordOf(NodeHandle node)
+        {
+            if (node.Index >= _nodeVersions.Length)
+            {
+                Array.Resize(ref _nodeVersions, Math.Max(_nodeVersions.Length * 2, node.Index + 1));
+            }
+
+            ref NodeVersions record = ref _nodeVersions[node.Index];
+            if (record.Run != _run)
+            {
+                record = new NodeVersions { Run = _run };
+            }
+
+            return ref record;
         }
 
         // Pushes the export kept for the frame's node, if its key holds; returns whether it did.
