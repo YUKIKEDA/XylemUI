@@ -1,0 +1,147 @@
+using XylemUI.Testing;
+
+namespace XylemUI.Primitives.Tests;
+
+// The command palette's fuzzy search (design §13.1, "The command palette", "The fuzzy search"): the scores of the design's examples,
+// the best path against the first one, case and marks, the words of a query, and no allocation for a query and its scores.
+public sealed class PaletteSearchTests
+{
+    /// <summary>
+    /// The design's examples score as the design works them out, the length penalty taken off.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A search over the text given.
+    ///
+    /// Steps:
+    /// - Set the query; score the text.
+    ///
+    /// Expected:
+    /// - The text matches with the score given: <c>sa</c> is 54 on <c>editor: select all</c> and 62 on <c>editor: save</c>; the
+    ///   best path of <c>ab</c> in <c>axx ab</c> takes the word's start (62), not the first <c>a</c> (46); <c>a</c> in <c>ça a</c>
+    ///   takes the second <c>a</c> after the space (36), not nucleo's 16; each less 0.01 for each character of the text.
+    /// </remarks>
+    /// <param name="query">The query.</param>
+    /// <param name="text">The text.</param>
+    /// <param name="points">The score before the length penalty.</param>
+    [Theory]
+    [InlineData("sa", "editor: select all", 54)]
+    [InlineData("sa", "editor: save", 62)]
+    [InlineData("ab", "axx ab", 62)]
+    [InlineData("a", "ça a", 36)]
+    [InlineData("ed sa", "editor: save", 62 + 62)]
+    public void TryScore_TheDesignsExamples_ScoreAsWorkedOut(string query, string text, int points)
+    {
+        var search = new PaletteSearch([text]);
+        search.SetQuery(query);
+
+        Assert.True(search.TryScore(0, out double score));
+        Assert.Equal(points - (0.01 * text.Length), score, 6);
+    }
+
+    /// <summary>
+    /// Case is ignored, and a word with a capital costs 0.9 for each matched character of the other case; a word with a mark does
+    /// not match a text without it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Searches over <c>editor: save</c>, and over <c>café</c> and <c>cafe</c>.
+    ///
+    /// Steps:
+    /// - Score <c>SA</c> and <c>Sa</c> on the first, and <c>fé</c> on <c>cafe</c>.
+    ///
+    /// Expected:
+    /// - <c>SA</c>: 62 × 0.81 less 0.12; <c>Sa</c>: 62 × 0.9 less 0.12; <c>fé</c> does not match <c>cafe</c>.
+    /// </remarks>
+    [Fact]
+    public void TryScore_CaseAndMarks_FollowTheRules()
+    {
+        var save = new PaletteSearch(["editor: save"]);
+        save.SetQuery("SA");
+        Assert.True(save.TryScore(0, out double upper));
+        save.SetQuery("Sa");
+        Assert.True(save.TryScore(0, out double mixed));
+        var cafe = new PaletteSearch(["café", "cafe"]);
+        cafe.SetQuery("fé");
+        bool marked = cafe.TryScore(1, out _);
+
+        Assert.Equal((62 * 0.81) - 0.12, upper, 6);
+        Assert.Equal((62 * 0.9) - 0.12, mixed, 6);
+        Assert.False(marked);
+    }
+
+    /// <summary>
+    /// A query is tidied as zed tidies it, a text that misses a word does not match, an empty query matches all with 0, and the
+    /// matched positions are those of the best path.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A search over <c>editor: copy</c> and <c>editor: undo</c>.
+    ///
+    /// Steps:
+    /// - Score <c>  ed  </c>, <c>editor::copy</c>, <c>ed_co</c>, <c>zz</c>, and the empty query; read the positions of <c>co</c>.
+    ///
+    /// Expected:
+    /// - <c>ed</c> gives both texts the same score; <c>editor::copy</c> and <c>ed_co</c> match the first only; <c>zz</c> matches
+    ///   neither; the empty query matches both with 0; <c>co</c> matched at 8 and 9.
+    /// </remarks>
+    [Fact]
+    public void TryScore_Queries_AreTidiedAndSplitIntoWords()
+    {
+        var search = new PaletteSearch(["editor: copy", "editor: undo"]);
+        search.SetQuery("  ed  ");
+        Assert.True(search.TryScore(0, out double copy));
+        Assert.True(search.TryScore(1, out double undo));
+        Assert.Equal(copy, undo);
+
+        search.SetQuery("editor::copy");
+        Assert.True(search.TryScore(0, out _));
+        Assert.False(search.TryScore(1, out _));
+        search.SetQuery("ed_co");
+        Assert.True(search.TryScore(0, out _));
+        Assert.False(search.TryScore(1, out _));
+        search.SetQuery("zz");
+        Assert.False(search.TryScore(0, out _));
+        search.SetQuery(string.Empty);
+        Assert.True(search.IsEmpty);
+        Assert.True(search.TryScore(1, out double empty));
+        Assert.Equal(0, empty);
+
+        search.SetQuery("co");
+        Span<int> matched = stackalloc int[4];
+        Assert.True(search.TryScore(0, matched, out _, out int count));
+        Assert.Equal([8, 9], matched[..count].ToArray());
+    }
+
+    /// <summary>
+    /// Setting a query and scoring 1,000 texts allocate nothing.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A search over 1,000 texts of the form <c>group N: do thing N</c>, made before the measurement.
+    ///
+    /// Steps:
+    /// - Set the query <c>do th</c> and score every text, 100 times.
+    ///
+    /// Expected:
+    /// - No allocation.
+    /// </remarks>
+    [Fact]
+    public void SetQueryAndTryScore_AllocateNothing()
+    {
+        string[] texts = [.. Enumerable.Range(0, 1000).Select(static i => $"group {i}: do thing {i}")];
+        var search = new PaletteSearch(texts);
+
+        _ = PerformanceAssert.DoesNotAllocate(
+            100,
+            run =>
+            {
+                search.SetQuery("do th");
+                for (int i = 0; i < search.Count; i++)
+                {
+                    _ = search.TryScore(i, out _);
+                }
+            }
+        );
+    }
+}
