@@ -1128,6 +1128,27 @@ public static class NumberBoxActions
 }
 
 /// <summary>
+/// The actions of an editable label (design §13.1, "文字の入力の組", "その場で編集できるラベル"; §7, "The default keys and actions").
+/// The label's button handles <see cref="Edit"/> while it has the focus, and its field handles <see cref="Cancel"/> while the label is
+/// being edited.
+/// </summary>
+public static class EditableLabelActions
+{
+    /// <summary>
+    /// Starts editing the label, as Enter and a press do. The default of F2, Windows' key for renaming the selected item.
+    /// </summary>
+    [Action("editablelabel::Edit")]
+    public sealed class Edit : IAction;
+
+    /// <summary>
+    /// Ends editing the label without writing the text; while text is being composed, the key goes on to the input method. The
+    /// default of Esc.
+    /// </summary>
+    [Action("editablelabel::Cancel")]
+    public sealed class Cancel : IAction;
+}
+
+/// <summary>
 /// The actions of a password field (design §13.1, "パスワードの欄"; §7, "The default keys and actions"). The password field whose
 /// field has the focus handles them.
 /// </summary>
