@@ -312,7 +312,7 @@ public sealed partial class ListBoxTests
 
     /// <summary>
     /// A wheel over the list during a drag moves the rows under the still pointer: the place shown is the one a release asks for
-    /// (the author's proposal, which waits for the owner: PR #1577).
+    /// (the owner's decision in PR #1577's comment 7956320705).
     /// </summary>
     /// <remarks>
     /// Preconditions:

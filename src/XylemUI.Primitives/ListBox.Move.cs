@@ -221,8 +221,8 @@ public static partial class Primitive
             }
         }
 
-        // A scroll during the drag moves the rows under the pointer's last position: the place again (the author's proposal, which
-        // waits for the owner: PR #1577). The watcher above runs before the layout's scroll position is written, so a list that keeps
+        // A scroll during the drag moves the rows under the pointer's last position: the place again (the owner's decision in PR
+        // #1577's comment 7956320705). The watcher above runs before the layout's scroll position is written, so a list that keeps
         // its anchor in view (an item put in before it) moves the place here, in the same frame.
         private void ScrolledInDrag()
         {
