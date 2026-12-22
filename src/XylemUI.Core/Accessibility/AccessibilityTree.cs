@@ -2025,8 +2025,9 @@ internal sealed class AccessibilityTree(UiTree tree)
     // A node's description with its relations: while the node is invalid, the text of its error message first, then the app's
     // description and the text of the nodes that describe it, joined by one space (design §4.4.1, "Folding on Windows"). A node invalid
     // with no error message gets no word of it: Windows says nothing of it until row AX2.
-    // A description that is one string there already (the error message's name alone, a field's whole description) is that string, so
-    // that a change of the description to it makes none (row Q23, Issue #1236).
+    // A description that is one string there already (a field's whole description, the error message's name when it is a string) is
+    // that string, so that a change of the description to it makes none (row Q23, Issue #1236). A name in its node's buffer is no
+    // string (design §4.4.1, "The buffer of a name"): the description is then its own string, made only when its text changes.
     private string? DescriptionOf(AccessibilityInfo? info, AccessibilityRelations relations, AccessibilityStates states, string? before)
     {
         _description.Clear();
