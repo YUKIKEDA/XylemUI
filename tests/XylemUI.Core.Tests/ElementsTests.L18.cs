@@ -2,8 +2,8 @@ using static XylemUI.Elements;
 
 namespace XylemUI.Tests;
 
-// Row L18's public methods of a flex item (design §2.13, "伸び縮み"): FlexGrow, FlexShrink, and FlexBasis write the fields of the
-// node's layout style that the flex layout already reads (design §3.2).
+// Row L18's public methods of a flex item (design §2.13, "伸び縮み"): FlexGrow, FlexShrink, FlexBasis, and Flex write the fields of
+// the node's layout style that the flex layout already reads (design §3.2).
 public sealed partial class ElementsTests
 {
     public static TheoryData<string> L18FixtureNames =>
@@ -81,10 +81,11 @@ public sealed partial class ElementsTests
     /// - A scene of a row holding a box.
     ///
     /// Steps:
-    /// - Call each method with -1, NaN, and positive infinity; read the style.
+    /// - Call each of the four methods with -1, NaN, and positive infinity; read the style.
     ///
     /// Expected:
-    /// - Each throws <see cref="ArgumentOutOfRangeException"/> naming <c>grow</c>, <c>shrink</c>, or <c>basis</c>; the style keeps
+    /// - Each throws <see cref="ArgumentOutOfRangeException"/> naming <c>grow</c>, <c>shrink</c>, <c>basis</c>, or <c>grow</c>
+    ///   (<c>Flex</c>); the style keeps
     ///   grow 0, shrink 1, and the basis auto.
     /// </remarks>
     [Fact]
@@ -101,10 +102,11 @@ public sealed partial class ElementsTests
                 names.Add(Assert.Throws<ArgumentOutOfRangeException>(() => box.FlexGrow(bad)).ParamName);
                 names.Add(Assert.Throws<ArgumentOutOfRangeException>(() => box.FlexShrink(bad)).ParamName);
                 names.Add(Assert.Throws<ArgumentOutOfRangeException>(() => box.FlexBasis(bad)).ParamName);
+                names.Add(Assert.Throws<ArgumentOutOfRangeException>(() => box.Flex(bad)).ParamName);
             }
 
             LayoutStyle style = scene.Tree.Nodes.GetRef(box.Node).Layout.Style;
-            Assert.Equal(["grow", "shrink", "basis", "grow", "shrink", "basis", "grow", "shrink", "basis"], names);
+            Assert.Equal(["grow", "shrink", "basis", "grow", "grow", "shrink", "basis", "grow", "grow", "shrink", "basis", "grow"], names);
             Assert.Equal((0f, 1f, Length.Auto), (style.FlexGrow, style.FlexShrink, style.FlexBasis));
             scene.Dispose();
         });
@@ -115,11 +117,12 @@ public sealed partial class ElementsTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A scene of a row holding a box that grows by 1, laid out and drawn by the first frame.
+    /// - A scene of a row holding a box that grows by 1, and a box of <c>Flex(2)</c>, laid out and drawn by the first frame.
     ///
     /// Steps:
-    /// - Call <c>FlexGrow(1)</c>, <c>FlexShrink(1)</c>, and <c>FlexBasis(null)</c> once to warm them up; then again, counting the
-    ///   bytes allocated; read the style's version, the box's marks, the layout roots, and the frame asked for.
+    /// - Call <c>FlexGrow(1)</c>, <c>FlexShrink(1)</c>, and <c>FlexBasis(null)</c> on the first box and <c>Flex(2)</c> on the second
+    ///   once to warm them up; then again, counting the bytes allocated; read both styles' versions, the boxes' marks, the layout
+    ///   roots, and the frame asked for.
     ///
     /// Expected:
     /// - 0 bytes; the version as before, no mark, no layout root, and no frame.
@@ -130,22 +133,28 @@ public sealed partial class ElementsTests
         {
             var scene = new Scene();
             Element box = default;
-            scene.Mount(() => Row(box = Box().Width(10).Height(10).FlexGrow(1)));
+            Element flex = default;
+            scene.Mount(() => Row(box = Box().Width(10).Height(10).FlexGrow(1), flex = Box().Height(10).Flex(2)));
             scene.Scheduler.Run();
             Assert.False(scene.Scheduler.Pending);
             ulong version = scene.Tree.Nodes.GetRef(box.Node).Versions.LayoutStyle;
+            ulong flexVersion = scene.Tree.Nodes.GetRef(flex.Node).Versions.LayoutStyle;
             _ = box.FlexGrow(1).FlexShrink(1).FlexBasis(null);
+            _ = flex.Flex(2);
 
             long before = GC.GetAllocatedBytesForCurrentThread();
             _ = box.FlexGrow(1).FlexShrink(1).FlexBasis(null);
+            _ = flex.Flex(2);
             long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
 
             Assert.Equal(
-                (0L, version, DirtyFlags.None, 0, false),
+                (0L, version, flexVersion, DirtyFlags.None, DirtyFlags.None, 0, false),
                 (
                     allocated,
                     scene.Tree.Nodes.GetRef(box.Node).Versions.LayoutStyle,
+                    scene.Tree.Nodes.GetRef(flex.Node).Versions.LayoutStyle,
                     scene.Tree.Nodes.GetRef(box.Node).Dirty.SelfDirty,
+                    scene.Tree.Nodes.GetRef(flex.Node).Dirty.SelfDirty,
                     scene.Tree.LayoutRoots.Count,
                     scene.Scheduler.Pending
                 )
@@ -248,6 +257,101 @@ public sealed partial class ElementsTests
                 Assert.Equal((1f, 0f, Length.Px(50)), (style.FlexGrow, style.FlexShrink, style.FlexBasis));
             }
 
+            scene.Dispose();
+        });
+
+    /// <summary>
+    /// <c>Flex(n)</c> writes grow n, shrink 1, and a basis of 0, over what the node had; a later single method changes its own field
+    /// only.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A scene of a row holding a box of shrink 0 and the basis 30.
+    ///
+    /// Steps:
+    /// - Call <c>Flex(2)</c>; read the style; call <c>FlexShrink(0)</c>; read it again.
+    ///
+    /// Expected:
+    /// - Grow 2, shrink 1, the basis 0 pixels; then grow 2, shrink 0, the basis 0 pixels.
+    /// </remarks>
+    [Fact]
+    public void Flex_WritesGrowShrinkAndABasisOf0() =>
+        ui.Invoke(() =>
+        {
+            var scene = new Scene();
+            Element box = default;
+            scene.Mount(() => Row(box = Box().FlexShrink(0).FlexBasis(30)));
+
+            _ = box.Flex(2);
+            LayoutStyle style = scene.Tree.Nodes.GetRef(box.Node).Layout.Style;
+            Assert.Equal((2f, 1f, Length.Px(0)), (style.FlexGrow, style.FlexShrink, style.FlexBasis));
+
+            _ = box.FlexShrink(0);
+            style = scene.Tree.Nodes.GetRef(box.Node).Layout.Style;
+            Assert.Equal((2f, 0f, Length.Px(0)), (style.FlexGrow, style.FlexShrink, style.FlexBasis));
+            scene.Dispose();
+        });
+
+    /// <summary>
+    /// Beside a growing child wider than the row, a label shrinks to its smallest width with <c>FlexGrow(1)</c>, whose basis is auto,
+    /// and keeps its width with <c>Flex(1)</c>, whose basis is 0 (design §2.13, "grow と basis").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A scene of two rows 200 wide, each of a label 100 wide with the smallest width 60, and a paragraph 500 wide: the first
+    ///   paragraph of <c>FlexGrow(1)</c>, the second of <c>Flex(1)</c>.
+    ///
+    /// Steps:
+    /// - Mount; read the labels' and the paragraphs' widths.
+    ///
+    /// Expected:
+    /// - 60 and 140 (the bases 100 and 500 shrink by 400 in their ratio, and the label stops at 60); 100 and 100.
+    /// </remarks>
+    [Fact]
+    public void Flex_BesideALabel_KeepsTheLabelsWidth_WhereFlexGrowShrinksIt() =>
+        ui.Invoke(() =>
+        {
+            var scene = new Scene();
+            Element[] boxes = new Element[4];
+            scene.Mount(() =>
+                Column(
+                    Row(boxes[0] = Box().Width(100).MinWidth(60), boxes[1] = Box().Width(500).FlexGrow(1)).Width(200),
+                    Row(boxes[2] = Box().Width(100).MinWidth(60), boxes[3] = Box().Width(500).Flex(1)).Width(200)
+                )
+            );
+
+            Assert.Equal([60f, 140f, 100f, 100f], Array.ConvertAll(boxes, box => scene.Tree.GetRect(box.Node).Width));
+            scene.Dispose();
+        });
+
+    /// <summary>
+    /// Children of <c>Flex(1)</c> share a row by the ratio alone, whatever their widths, as the XML documentation's example says.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A scene of a row 100 wide of boxes 10 and 30 wide, both of <c>Flex(1)</c>, and a row 90 wide of boxes of <c>Flex(1)</c> and
+    ///   <c>Flex(2)</c>.
+    ///
+    /// Steps:
+    /// - Mount; read the boxes' widths.
+    ///
+    /// Expected:
+    /// - 50 and 50; 30 and 60.
+    /// </remarks>
+    [Fact]
+    public void Flex_SharesTheRowByTheRatioAlone() =>
+        ui.Invoke(() =>
+        {
+            var scene = new Scene();
+            Element[] boxes = new Element[4];
+            scene.Mount(() =>
+                Column(
+                    Row(boxes[0] = Box().Width(10).Flex(1), boxes[1] = Box().Width(30).Flex(1)).Width(100),
+                    Row(boxes[2] = Box().Flex(1), boxes[3] = Box().Flex(2)).Width(90)
+                )
+            );
+
+            Assert.Equal([50f, 50f, 30f, 60f], Array.ConvertAll(boxes, box => scene.Tree.GetRect(box.Node).Width));
             scene.Dispose();
         });
 
