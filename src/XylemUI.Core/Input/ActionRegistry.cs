@@ -203,13 +203,13 @@ public static class ActionRegistry
     /// <summary>
     /// Returns the title of an action (design §13.1, "The command palette", "The title"): the message its
     /// <see cref="ActionAttribute.Title"/> names, in the locale the current scope resolves, or else its name made readable, as
-    /// <c>editor: select all</c> for <c>editor::SelectAll</c>. The command palette, the menus, and their export read the same title.
+    /// <c>mail: mark as read</c> for <c>mail::MarkAsRead</c>. The command palette, the menus, and their export read the same title.
     /// </summary>
     /// <param name="name">The name of the action, registered or not.</param>
-    /// <returns>The title. Read in a computed value or an effect, a title from a dictionary changes with the locale.</returns>
+    /// <returns>The title. An effect that reads a title from a dictionary runs again when the locale changes.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="name"/> is <see langword="null"/>.</exception>
-    /// <exception cref="InvalidOperationException">The action's title is a message, and the calling thread is not the UI thread or no
-    /// scope provides the locale's tables.</exception>
+    /// <exception cref="InvalidOperationException">The action's title is a message, and the calling thread is not the UI thread, a
+    /// computed value is computing, or no scope provides the locale's tables.</exception>
     public static string TitleOf(string name)
     {
         ArgumentNullException.ThrowIfNull(name);

@@ -163,7 +163,7 @@ public static partial class Primitive
             _empty = Elements.Text(() => _noMatch.Get() ? strings.Get().NoResultsFound : string.Empty);
             tree.SetPartAccessibility(_empty.Node, new AccessibilityInfo { Live = SemanticsLive.Polite });
 
-            // The keys and the names follow the keymap and the locale while the palette is open.
+            // The keys follow the keymap and the locale while the palette is open; the titles are those of the opening.
             _ = Effect.Create(ReadKeys);
 
             // The text the field shows, the text being composed included, searches again.

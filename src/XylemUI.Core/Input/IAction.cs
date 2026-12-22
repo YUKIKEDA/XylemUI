@@ -79,7 +79,7 @@ public sealed class ActionAttribute(string name) : Attribute
     /// <summary>
     /// Gets the name of the dictionary's message that is the action's title, written with <see langword="nameof"/>: a message
     /// without parameters. The command palette, the menus, and their export read it through <see cref="ActionRegistry.TitleOf"/>;
-    /// an action without it is titled by its name made readable (<c>editor::SelectAll</c> is <c>editor: select all</c>).
+    /// an action without it is titled by its name made readable (<c>mail::MarkAsRead</c> is <c>mail: mark as read</c>).
     /// </summary>
     public string? Title { get; init; }
 }

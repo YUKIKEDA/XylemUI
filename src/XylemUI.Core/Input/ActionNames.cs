@@ -1,85 +1,68 @@
-using System.Text;
-
 namespace XylemUI;
 
 /// <summary>
-/// The readable form of an action's name, the title of an action whose attribute names no message (design §13.1, "The command
-/// palette", "The title"). The rules are those of zed's <c>humanize_action_name</c> (<c>crates/command_palette/src/command_palette.rs</c>
-/// from line 867 in v1.25.3), except that a name that starts with a capital does not start with a space.
+/// Makes a phrase for people from the name of an action (design §13.1).
 /// </summary>
 internal static class ActionNames
 {
+    private const string NamespaceSeparator = "::";
+
+    private static readonly char[] WordSeparators = ['_', ' '];
+
     /// <summary>
-    /// Makes a name readable. A colon after a colon becomes a space and an underscore always does, so <c>editor::select_all</c> is
-    /// <c>editor: select all</c>. A capital starts a word and is lower-cased; a run of two or more capitals keeps its case as one
-    /// word, and when a lower-case letter follows the run, the run's last capital starts the next word instead (<c>zed::OpenURL</c>
-    /// is <c>zed: open URL</c>, <c>zed::OpenURLInBrowser</c> is <c>zed: open URL in browser</c>). A word gets a space before it
-    /// only where the text so far does not end with one. A digit is an ordinary character, and ends a run without taking its last
-    /// capital.
+    /// Returns the name of an action as words in lower case, with one space between them.
     /// </summary>
-    /// <param name="name">The name of an action.</param>
-    /// <returns>The readable form.</returns>
+    /// <param name="name">The action's name: its namespaces and the action, joined by <c>::</c>.</param>
+    /// <returns>
+    /// The phrase. Each <c>::</c> is a colon after the word before it, and an abbreviation, two or more
+    /// capitals in a row, stays in capitals. An empty name gives an empty text.
+    /// </returns>
     internal static string Humanize(string name)
     {
-        var text = new StringBuilder(name.Length + 8);
-        int i = 0;
-        while (i < name.Length)
+        var words = new List<string>();
+        string[] parts = name.Split(NamespaceSeparator);
+        AddWords(parts[0], words);
+        foreach (string part in parts.AsSpan(1))
         {
-            char c = name[i];
-            if (c == ':')
-            {
-                _ = text.Append(text.Length > 0 && text[^1] == ':' ? ' ' : ':');
-                i++;
-            }
-            else if (c == '_')
-            {
-                _ = text.Append(' ');
-                i++;
-            }
-            else if (char.IsUpper(c))
-            {
-                int end = i + 1;
-                while (end < name.Length && char.IsUpper(name[end]))
-                {
-                    end++;
-                }
-
-                if (end - i == 1)
-                {
-                    Word(text);
-                    _ = text.Append(char.ToLowerInvariant(c));
-                }
-                else if (end < name.Length && char.IsLower(name[end]))
-                {
-                    Word(text);
-                    _ = text.Append(name, i, end - 1 - i);
-                    Word(text);
-                    _ = text.Append(char.ToLowerInvariant(name[end - 1]));
-                }
-                else
-                {
-                    Word(text);
-                    _ = text.Append(name, i, end - i);
-                }
-
-                i = end;
-            }
-            else
-            {
-                _ = text.Append(c);
-                i++;
-            }
+            EndNamespace(words);
+            AddWords(part, words);
         }
 
-        return text.ToString();
+        return string.Join(' ', words);
     }
 
-    // Puts the space before a word, where the text so far does not end with one; zed puts one at the start of the name too.
-    private static void Word(StringBuilder text)
+    private static void EndNamespace(List<string> words)
     {
-        if (text.Length > 0 && text[^1] != ' ')
+        if (words.Count == 0)
         {
-            _ = text.Append(' ');
+            words.Add(":");
+        }
+        else
+        {
+            words[^1] += ":";
         }
     }
+
+    private static void AddWords(string part, List<string> words)
+    {
+        foreach (string run in part.Split(WordSeparators, StringSplitOptions.RemoveEmptyEntries))
+        {
+            int start = 0;
+            for (int end = 1; end <= run.Length; end++)
+            {
+                if (end == run.Length || IsWordStart(run, end))
+                {
+                    words.Add(ToWord(run[start..end]));
+                    start = end;
+                }
+            }
+        }
+    }
+
+    // A capital inside a row of capitals starts a word only when a lower-case letter follows it: the F of XMLFile.
+    private static bool IsWordStart(string run, int index) =>
+        char.IsUpper(run[index]) && (!char.IsUpper(run[index - 1]) || (index + 1 < run.Length && char.IsLower(run[index + 1])));
+
+    // IsWordStart leaves capitals only at the start of a word, so its first two characters tell an abbreviation.
+    private static string ToWord(string text) => text.Length > 1 && char.IsUpper(text[0]) && char.IsUpper(text[1]) ? text : text.ToLowerInvariant();
 }

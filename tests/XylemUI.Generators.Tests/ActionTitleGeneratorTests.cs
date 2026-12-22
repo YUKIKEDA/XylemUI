@@ -21,6 +21,13 @@ public sealed class ActionTitleGeneratorTests
 
     private const string Dictionary = "[assembly: XylemUI.Messages(\"AppStrings\", Template = \"en\", Directory = \"l10n\")]\n";
 
+    private const string TwoDictionaries = """
+
+        [assembly: XylemUI.Messages("First.Texts", Template = "en", Directory = "l10n")]
+        [assembly: XylemUI.Messages("Second.Texts", Template = "en", Directory = "l10n")]
+
+        """;
+
     private static readonly CSharpParseOptions Options = new(LanguageVersion.Preview);
 
     private static readonly string Project = Path.Combine(Path.GetTempPath(), "xylemui-action-titles", "App");
@@ -66,7 +73,8 @@ public sealed class ActionTitleGeneratorTests
     ///
     /// Expected:
     /// - No diagnostic from the generators. The first: the compiler's CS0117 in the action's own source, at the
-    ///   <c>nameof</c> (and the table's read of the message fails too). The second: the compiler's CS0428 in the generated table, where it reads the method as a text, and no error elsewhere.
+    ///   <c>nameof</c> (and the table's read of the message fails too). The second: the compiler's CS0428 in the generated
+    ///   table, where it reads the method as a text, and no error elsewhere.
     /// </remarks>
     [Fact]
     public void Title_ThatIsNoMessageWithoutParameters_FailsTheBuild()
@@ -168,6 +176,119 @@ public sealed class ActionTitleGeneratorTests
         Assert.Contains("App.Plain", notMessages.GetMessage(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal);
         Assert.DoesNotContain("ActionRegistry.Title", plain.Table, StringComparison.Ordinal);
     }
+
+    /// <summary>
+    /// A title's dictionary is found by the name the attribute writes when two dictionaries of the assembly have one simple name:
+    /// with its namespace, through a using, or from the namespace around the action.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A library that declares the dictionaries <c>First.Texts</c> and <c>Second.Texts</c>, and one action that names the
+    ///   message <c>SaveTitle</c> of one of them. The cases write the class with its namespace, with <c>global::</c>, through a using
+    ///   of the file, a global using, a using in the action's namespace, and an alias of the class and of the namespace, and from a
+    ///   namespace below the dictionary's. The two last have a using that is farther than the class they name.
+    ///
+    /// Steps:
+    /// - Run the two generators on each; compile the result.
+    ///
+    /// Expected:
+    /// - No diagnostic and no compiler error, so the compiler takes the same class; the title reads the dictionary of the case.
+    /// </remarks>
+    /// <param name="usings">What the file has before the dictionaries.</param>
+    /// <param name="space">The namespace of the action, with the usings in it.</param>
+    /// <param name="written">The class as the attribute writes it.</param>
+    /// <param name="expected">The dictionary the title is read from.</param>
+    [Theory]
+    [InlineData("", "namespace App;", "First.Texts", "First.Texts")]
+    [InlineData("", "namespace App;", "Second.Texts", "Second.Texts")]
+    [InlineData("", "namespace App;", "global::Second.Texts", "Second.Texts")]
+    [InlineData("using First;", "namespace App;", "Texts", "First.Texts")]
+    [InlineData("using Second;", "namespace App;", "Texts", "Second.Texts")]
+    [InlineData("global using Second;", "namespace App;", "Texts", "Second.Texts")]
+    [InlineData("", "namespace App; using Second;", "Texts", "Second.Texts")]
+    [InlineData("using T = Second.Texts;", "namespace App;", "T", "Second.Texts")]
+    [InlineData("using S = Second;", "namespace App;", "S.Texts", "Second.Texts")]
+    [InlineData("using First;", "namespace App; using Second;", "Texts", "Second.Texts")]
+    [InlineData("using First;", "namespace Second.Actions;", "Texts", "Second.Texts")]
+    public void Title_OfOneOfTwoDictionariesOfOneName_IsReadFromTheOneNamed(string usings, string space, string written, string expected)
+    {
+        Result result = Run(usings + TwoDictionaries + space + Titled(written));
+
+        Assert.Empty(result.GeneratorDiagnostics);
+        Assert.Empty(result.CompilerErrors);
+        Assert.Contains("(static () => global::" + expected + ".Use().Get().SaveTitle);", result.Table, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// A name that refers to none, or to several, of the dictionaries of its simple name is the error XYLEM036, and a name that no
+    /// dictionary has is XYLEM034: a title is never lost without an error of the generator.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The library of the test above. The action names <c>Texts</c> with no using, <c>Texts</c> with a using of both namespaces,
+    ///   and <c>Others</c>, which is no dictionary.
+    ///
+    /// Steps:
+    /// - Run the two generators on each.
+    ///
+    /// Expected:
+    /// - One diagnostic each: XYLEM036 that names both dictionaries for the first two, XYLEM034 for the last. The table registers
+    ///   the action and gives no title.
+    /// </remarks>
+    /// <param name="usings">What the file has before the dictionaries.</param>
+    /// <param name="written">The class as the attribute writes it.</param>
+    /// <param name="id">The diagnostic.</param>
+    /// <param name="named">What its message names.</param>
+    [Theory]
+    [InlineData("", "Texts", "XYLEM036", "'First.Texts', 'Second.Texts'")]
+    [InlineData("using First; using Second;", "Texts", "XYLEM036", "'First.Texts', 'Second.Texts'")]
+    [InlineData("", "Others", "XYLEM034", "'Others'")]
+    public void Title_OfADictionaryThatIsNotFound_IsAnError(string usings, string written, string id, string named)
+    {
+        Result result = Run(usings + TwoDictionaries + "namespace App;" + Titled(written));
+
+        Diagnostic diagnostic = Assert.Single(result.GeneratorDiagnostics);
+        Assert.Equal(id, diagnostic.Id);
+        Assert.Contains(named, diagnostic.GetMessage(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal);
+        Assert.Contains("Register<global::App.Save>", result.Table, StringComparison.Ordinal);
+        Assert.DoesNotContain("ActionRegistry.Title", result.Table, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// A dictionary of the assembly that is nearer than a referenced one of the same simple name is the one a title is read from, as
+    /// the compiler takes it once the dictionary is generated.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A library that declares <c>Demo.AppStrings</c>. An app that references it, declares <c>App.AppStrings</c>, has a using of
+    ///   <c>Demo</c> in its file, and names <c>AppStrings</c> from the namespace <c>App.Actions</c>; another whose action is in
+    ///   <c>Other</c>.
+    ///
+    /// Steps:
+    /// - Run the two generators on each app; compile the results.
+    ///
+    /// Expected:
+    /// - No diagnostic and no compiler error. The first title reads <c>App.AppStrings</c>, the second <c>Demo.AppStrings</c>.
+    /// </remarks>
+    /// <param name="space">The namespace of the action.</param>
+    /// <param name="expected">The dictionary the title is read from.</param>
+    [Theory]
+    [InlineData("App.Actions", "App.AppStrings")]
+    [InlineData("Other", "Demo.AppStrings")]
+    public void Title_NamedAsAReferencedDictionary_IsReadFromTheNearer(string space, string expected)
+    {
+        MetadataReference strings = Run("Demo.Strings", Dictionary, "Demo").Emit();
+
+        Result result = Run("Demo.App", "using Demo;\n" + Dictionary + "namespace " + space + ";" + Titled("AppStrings"), "App", strings);
+
+        Assert.Empty(result.GeneratorDiagnostics);
+        Assert.Empty(result.CompilerErrors);
+        Assert.Contains("(static () => global::" + expected + ".Use().Get().SaveTitle);", result.Table, StringComparison.Ordinal);
+    }
+
+    // The action app::Save, titled by the message SaveTitle of a class.
+    private static string Titled(string written) =>
+        $"\n[XylemUI.Action(\"app::Save\", TitleMessages = typeof({written}), Title = nameof({written}.SaveTitle))] public sealed class Save : XylemUI.IAction;\n";
 
     // The library's source: the dictionary and the action demo::Save with the attribute's named arguments.
     private static string Action(string arguments) =>

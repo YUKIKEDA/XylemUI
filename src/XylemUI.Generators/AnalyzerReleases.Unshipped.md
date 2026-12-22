@@ -40,3 +40,4 @@ XYLEM032 | XylemUI | Warning | A translation lists untranslated keys that are fo
 XYLEM033 | XylemUI | Error | An action's attribute gives one of TitleMessages and Title without the other
 XYLEM034 | XylemUI | Error | An action's TitleMessages is no message dictionary
 XYLEM035 | XylemUI | Error | An action's Title is no message of the dictionary without parameters
+XYLEM036 | XylemUI | Error | An action's TitleMessages names none or several of the dictionaries of its simple name
