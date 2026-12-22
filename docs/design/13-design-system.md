@@ -1888,7 +1888,7 @@ public sealed record CheckRowOptions
   | ドラッグ中の行 | `colorSubtleBackgroundPressed`。ホバーしても変えない（問い 6） |
   | 使えない行 | 中身を 0.3 に薄くし、地は薄くしない（LR 6 行目。WinUI も、薄くするのは中身だけで、地と棒は薄くしない。`ListViewBaseItemChrome.cpp` 3308〜3326 行目、4841 行目）。（提案（オーナーの確認待ち）: 問い 11 の「0.3 に薄くする」を、WinUI のとおり中身だけに当てた。地も薄くすると、中身が二重に薄くなる） |
   | チェック（Multiple） | Fluent の 16 の箱を行の始まりに置き、中身との間は 12（問い 7）。色は Fluent の Checkbox と同じ |
-  | タイル | 角 4。ホバーと押下の塗り `colorSubtleBackgroundHover`・`colorSubtleBackgroundPressed` を中身の上に重ねる（IR 4〜18 行目、IX 13〜34 行目）。選んだタイルは太さ 3 の `colorCompoundBrandBackground` の枠と、端から 2 の内側に太さ 1 の `colorNeutralBackground1` の線（IR 17・57〜58 行目、問い 10）。使えないタイルは全体を 0.3 にし、枠を隠す（IR 54 行目、IX 103〜110 行目） |
+  | タイル | 角 4。ホバーと押下の塗り `colorSubtleBackgroundHover`・`colorSubtleBackgroundPressed` を中身の上に重ねる（IR 4〜18 行目、IX 13〜34 行目）。選んだタイルは太さ 3 の `colorCompoundBrandBackground` の枠と、端から 2 の内側に太さ 1 の `colorNeutralBackground1` の線（IR 17・57〜58 行目、問い 10）。使えないタイルは全体を 0.3 にし、枠を隠す。内側の線は残す（IR 54 行目、IX 103〜110 行目。DisabledStates が畳むのは PART_SelectionVisual だけで、線を描く PART_CommonVisual は残る）。タイルは、選んでいてもいなくても、中身を角 4 で切る（IX 11 行目の PART_ContainerRoot の CornerRadius。角の丸い要素には丸く切る見た目が付く、`HWCompNodeWinRT.cpp` 3189〜3250 行目） |
   | タイルのチェック（Multiple） | Fluent の 16 の箱を、右から 4、上から 4 に置く（問い 9）。WinUI の CheckBox は右から 4、上から −2 に置かれ（IR 56・59〜60 行目）、既定のスタイルの MinHeight 32（`CheckBox_themeresources.xaml` 272・291 行目）の中で 20 の箱を中央に置くので、箱は上から 4 になる。選んでいない時の地は透けない `colorNeutralBackground1` |
   | グループの見出し | 高さ 44 以上（G 103 行目）、中身は横 12・上 8 の内側で subtitle2（16/22・semibold）、中身の 8 下に 1 の区切り線 `colorNeutralStroke2`、次の行まで 4（G 9448〜9474 行目）。地は一覧と同じ `colorNeutralBackground1`（問い 5） |
   | 並べ替え | ずれる動きは 200 ms・`curveEasyEase`（`ListBoxOptions.MoveTransition` の既定。問い 6 と 12） |

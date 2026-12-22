@@ -440,7 +440,8 @@ public static partial class Fluent
 
         // A tile (IX and IR): the app's content under a fill of the hover and the press, the corners 4; while selected, a frame of 3
         // and the fill's line of 1 2 in from the edge (IR lines 17 and 57 to 58, IX lines 34 to 75), which the frame of a disabled tile
-        // hides (IX lines 103 to 110); a disabled tile at 0.3 (IR line 54); the check box of 16 4 from the right and the top in a
+        // hides, while the line stays (IX lines 103 to 110: DisabledStates collapses PART_SelectionVisual alone, and PART_CommonVisual
+        // draws the line); a disabled tile at 0.3 (IR line 54); the check box of 16 4 from the right and the top in a
         // multiple grid (decision 9): WinUI's CheckBox sits 4 from the right and 2 above the top (IR lines 56 and 59 to 60), keeps the
         // MinHeight of 32 of its default style (CheckBox_themeresources.xaml lines 272 and 291), and centers its box of 20 in it, so
         // that the box is 4 from the top; the focus ring over all.
@@ -453,7 +454,11 @@ public static partial class Fluent
             Element root = check is { } c
                 ? Elements.Column(content, frame, fill, c.Box.Absolute(null, 4, 4, null), focus)
                 : Elements.Column(content, frame, fill, focus);
-            _ = root.CornerRadius(4).StateGroup(TileGroup).Disabled(new PaintStyle { Opacity = 0.3f });
+
+            // WinUI clips the tile to its corners (IX line 11: PART_ContainerRoot has a CornerRadius, which gets a rounded clip,
+            // HWCompNodeWinRT.cpp lines 3189 to 3250), so a square picture does not stick out of the frame; the focus ring is an
+            // inner ring, and the frame, the fill, and the check box lie inside, so that the clip cuts none of them.
+            _ = root.CornerRadius(4).Overflow(Overflow.Clip, Overflow.Clip).StateGroup(TileGroup).Disabled(new PaintStyle { Opacity = 0.3f });
             Computed<bool>? disabled = _isEnabled is { } isEnabled ? Computed.Create(() => !isEnabled(look.Item.Get())) : null;
             bool inset = false;
             _ = Effect.Create(() =>

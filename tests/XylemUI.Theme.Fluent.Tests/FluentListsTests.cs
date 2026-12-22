@@ -558,6 +558,70 @@ public sealed class FluentListsTests
     }
 
     /// <summary>
+    /// A tile clips its content to its rounded corners, selected or not, as WinUI's ItemContainer does: a corner's pixel shows the
+    /// window's ground, not the content.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app with WARP, light and dark, of a single grid of "a" and "b", "a" selected, whose content fills its tile with
+    ///   #E0E0E0 (an opaque picture with square corners).
+    ///
+    /// Steps:
+    /// - Settle; read the pixels at the four corners of both tiles.
+    ///
+    /// Expected:
+    /// - Every pixel is the window's ground.
+    /// </remarks>
+    /// <param name="variant">The variant of the OS's appearance.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(ThemeVariant.Light)]
+    [InlineData(ThemeVariant.Dark)]
+    public async Task Tile_ClipsItsContentToItsCorners(ThemeVariant variant)
+    {
+        var made = new Dictionary<string, Element>();
+        var selection = new SelectionModel<string>(SelectionMode.Single);
+        selection.Select("a");
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+                Fluent
+                    .GridView(
+                        Items(["a", "b"]),
+                        s => s,
+                        selection,
+                        look => Keep(made, look.Item.Get(), Box().Height(80).Background(Fill(0xE0E0E0))),
+                        new TileLayout { Columns = 3, TileExtent = 80 }
+                    )
+                    .Width(300)
+                    .Height(200),
+            Options(Appearance(variant)) with
+            {
+                Width = 400,
+                Height = 300,
+                Renderer = () => new WarpRenderer(),
+            }
+        );
+        _ = app.PumpAndSettle();
+        Color window = RootBoxVisual(app).Background!.Value.Color;
+        Color[] pixels = app.Capture(out int width, out _);
+        var corners = new List<(string Where, Color Pixel)>();
+        foreach (string item in new[] { "a", "b" })
+        {
+            Rect tile = BoxOf(app, TileOf(app, made[item]).Root);
+            int left = (int)tile.X;
+            int top = (int)tile.Y;
+            int right = (int)(tile.X + tile.Width) - 1;
+            int bottom = (int)(tile.Y + tile.Height) - 1;
+            foreach ((int x, int y) in new[] { (left, top), (right, top), (left, bottom), (right, bottom) })
+            {
+                corners.Add(($"{item} ({x}, {y})", pixels[(y * width) + x]));
+            }
+        }
+
+        Assert.All(corners, c => Assert.True(c.Pixel == window, $"{c.Where}: {c.Pixel}"));
+    }
+
+    /// <summary>
     /// The border of a tile's check box that is not checked stands out from its ground by 3 to 1 or more in light, dark, and high
     /// contrast (WCAG 2.2's 1.4.11 for the parts of a control).
     /// </summary>
