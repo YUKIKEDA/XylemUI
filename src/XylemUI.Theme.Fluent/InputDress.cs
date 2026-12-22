@@ -275,13 +275,7 @@ internal sealed class InputDress
         // Compact makes each size 24 high with the small size's room and keeps the text (design §13.1, question 63; WinUI's
         // DensityStyles/Compact.xaml lines 10 to 11).
         InputSize room = compact ? InputSize.Small : _size;
-        FluentTypography type = theme.Typography;
-        FluentTextStyle text = _size switch
-        {
-            InputSize.Small => type.Caption1,
-            InputSize.Large => type.Body2,
-            _ => type.Body1,
-        };
+        FluentTextStyle text = TextOf(theme.Typography, _size);
         float stroke = theme.Sizes.StrokeWidths.StrokeWidthThin;
         float radius = RadiusOf(theme);
         float height;
@@ -333,12 +327,7 @@ internal sealed class InputDress
                 // border, split at a frame between the box (SNudge, MNudge, M) and the text (XXS, XXS, SNudge) (lines 22 to 40 and
                 // 218 to 292); a gap of spacingHorizontalXXS between the frames and the text, SNudge when large (lines 46 and 129).
                 height = compact ? 24 : FieldHeight(_size);
-                (float box, float beside) = room switch
-                {
-                    InputSize.Small => (s.SpacingHorizontalSNudge, s.SpacingHorizontalXXS),
-                    InputSize.Large => (s.SpacingHorizontalM, s.SpacingHorizontalSNudge),
-                    _ => (s.SpacingHorizontalMNudge, s.SpacingHorizontalXXS),
-                };
+                (float box, float beside) = LineRoom(s, room);
                 frame = new EdgeRoom(_leading ? box : 0, 0, _trailing ? box : 0, 0);
                 input = new EdgeRoom(_leading ? beside : box + beside, 0, _trailing ? beside : box + beside, 0);
                 gap = room == InputSize.Large ? s.SpacingHorizontalSNudge : s.SpacingHorizontalXXS;
@@ -388,6 +377,50 @@ internal sealed class InputDress
             text
         );
     }
+
+    /// <summary>
+    /// The text of a field of a size: Caption1, Body1, or Body2 (I lines 118 to 130).
+    /// </summary>
+    /// <param name="type">The theme's typography.</param>
+    /// <param name="size">The size.</param>
+    /// <returns>The text.</returns>
+    internal static FluentTextStyle TextOf(FluentTypography type, InputSize size) =>
+        size switch
+        {
+            InputSize.Small => type.Caption1,
+            InputSize.Large => type.Body2,
+            _ => type.Body1,
+        };
+
+    /// <summary>
+    /// The room between a field of one line's border and its text, with no frame before or after it: the box's room and the room
+    /// beside the text (I lines 22 to 40 and 218 to 292), the small size's in <see cref="Density.Compact"/>.
+    /// </summary>
+    /// <param name="theme">The theme.</param>
+    /// <param name="size">The size.</param>
+    /// <returns>The room.</returns>
+    internal static float LineTextInset(FluentTheme theme, InputSize size)
+    {
+        (float box, float beside) = LineRoom(theme.Spacing, theme.Density == Density.Compact ? InputSize.Small : size);
+        return box + beside;
+    }
+
+    /// <summary>
+    /// The height of a field of one line of a size in a theme: 24 in <see cref="Density.Compact"/>, else
+    /// <see cref="FieldHeight"/>.
+    /// </summary>
+    /// <param name="theme">The theme.</param>
+    /// <param name="size">The size.</param>
+    /// <returns>The height.</returns>
+    internal static float LineHeight(FluentTheme theme, InputSize size) => theme.Density == Density.Compact ? 24 : FieldHeight(size);
+
+    private static (float Box, float Beside) LineRoom(FluentSpacing s, InputSize room) =>
+        room switch
+        {
+            InputSize.Small => (s.SpacingHorizontalSNudge, s.SpacingHorizontalXXS),
+            InputSize.Large => (s.SpacingHorizontalM, s.SpacingHorizontalSNudge),
+            _ => (s.SpacingHorizontalMNudge, s.SpacingHorizontalXXS),
+        };
 
     /// <summary>
     /// The height of a field of one line of a size: 24, 32, or 40 (I lines 16 to 20 and 118 to 130).
