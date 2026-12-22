@@ -125,6 +125,43 @@ public sealed partial class ListBoxTests
     }
 
     /// <summary>
+    /// With the pointer off the list (after a leave), a change of the items shows no place: the rows stay at their own places, and a
+    /// release there asks nothing.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A multiple list with a preview of its own; the handler records the requests.
+    ///
+    /// Steps:
+    /// - Drag i2 to i5's second half (y 135), then off the list to the right (x 300, y 135); settle. The app takes i0 out; settle, the
+    ///   pointer still; read the rows shifted. Release; settle.
+    ///
+    /// Expected:
+    /// - No row shifted; no request.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Drag_OffTheList_ItemsTakenOutMeanwhile_ShowNoPlace()
+    {
+        var moves = new List<string>();
+        await using Scene scene = await StartMoving(SelectionMode.Multiple, moves, apply: false, preview: true);
+
+        Press(scene, 10, 70);
+        scene.App.Pointer.Move(10, 80);
+        scene.App.Pointer.Move(10, 135);
+        scene.App.Pointer.Move(300, 135);
+        _ = scene.App.PumpAndSettle();
+        scene.Items.Set([.. scene.Items.Get().Skip(1)]);
+        _ = scene.App.PumpAndSettle();
+        string shifted = Shifted(scene);
+        scene.App.Pointer.Up();
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal(string.Empty, shifted);
+        Assert.Empty(moves);
+    }
+
+    /// <summary>
     /// When the dragged item leaves the items during the drag, the drag goes on with no row shifted, and its release asks nothing.
     /// </summary>
     /// <remarks>
