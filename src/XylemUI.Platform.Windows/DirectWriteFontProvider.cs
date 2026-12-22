@@ -30,9 +30,6 @@ public sealed unsafe class DirectWriteFontProvider : IFontProvider, IDisposable
     // pointer cannot be the key. The list holds one entry per font file and face used, a few dozen at most.
     private readonly List<(byte[] Key, uint Face, Font Font)> _fonts = [];
     private readonly Dictionary<TextLanguage, char[]> _locales = [];
-
-    // The families of the system collection, by the language of their shown names, made on the first read of each language.
-    private readonly Dictionary<TextLanguage, IReadOnlyList<FontFamilyName>> _families = [];
     private readonly char[] _defaultFamily;
 
     // The app font files given to the in-memory loader (IDWriteFontFile*) and their reference keys, by the index of the file in
@@ -46,6 +43,11 @@ public sealed unsafe class DirectWriteFontProvider : IFontProvider, IDisposable
     private IDWriteFontFallback* _fallback;
     private IDWriteFontCollection* _collection;
     private IDWriteTextAnalysisSource* _sourcePointer;
+
+    // The families of the system collection, by the language of their shown names, made on the first read of each language. Made
+    // on the first read too: a dictionary made in the constructor kept IReadOnlyList<T> for every array type in an app that never
+    // reads the list (+12,288 B in HelloWindow's NativeAOT executable, which used IReadOnlyList<T> nowhere before).
+    private Dictionary<TextLanguage, IReadOnlyList<FontFamilyName>>? _families;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="DirectWriteFontProvider"/> class with the system's font fallback and fonts.
@@ -165,6 +167,7 @@ public sealed unsafe class DirectWriteFontProvider : IFontProvider, IDisposable
     public IReadOnlyList<FontFamilyName> FontFamilies(TextLanguage language)
     {
         ObjectDisposedException.ThrowIf(_collection is null, this);
+        _families ??= [];
         if (_families.TryGetValue(language, out IReadOnlyList<FontFamilyName>? known))
         {
             return known;
@@ -197,7 +200,7 @@ public sealed unsafe class DirectWriteFontProvider : IFontProvider, IDisposable
         }
 
         _fonts.Clear();
-        _families.Clear();
+        _families = null;
         Release(ref _appCollection);
         foreach (nint file in _appFiles)
         {
