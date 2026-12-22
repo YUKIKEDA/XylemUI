@@ -355,6 +355,58 @@ public sealed partial class ElementsTests
             scene.Dispose();
         });
 
+    /// <summary>
+    /// A row written with the four methods lays out as the same row whose children's fields are written directly.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A scene of two rows 200 wide of a box 100 wide with the smallest width 60, a box 500 wide, and a box 30 wide: in the first
+    ///   the second box is of <c>Flex(1)</c> and the third of <c>FlexGrow(2)</c>, <c>FlexShrink(0)</c>, and <c>FlexBasis(20)</c>; in
+    ///   the second the same values are written into the boxes' styles directly.
+    ///
+    /// Steps:
+    /// - Mount; read the boxes' rectangles in both rows.
+    ///
+    /// Expected:
+    /// - The same rectangles, box for box.
+    /// </remarks>
+    [Fact]
+    public void FlexMethods_LayOutAsTheFieldsWrittenDirectly() =>
+        ui.Invoke(() =>
+        {
+            var scene = new Scene();
+            Element[] byMethods = new Element[3];
+            Element[] direct = new Element[3];
+            scene.Mount(() =>
+            {
+                byMethods[0] = Box().Width(100).MinWidth(60);
+                byMethods[1] = Box().Width(500).Flex(1);
+                byMethods[2] = Box().Width(30).FlexGrow(2).FlexShrink(0).FlexBasis(20);
+                direct[0] = Box().Width(100).MinWidth(60);
+                direct[1] = Box().Width(500);
+                direct[2] = Box().Width(30);
+                UiTree tree = UiTree.Current!;
+                Write(direct[1], 1, 1, Length.Px(0));
+                Write(direct[2], 2, 0, Length.Px(20));
+                return Column(Row(byMethods).Width(200), Row(direct).Width(200));
+
+                void Write(Element box, float grow, float shrink, Length basis) =>
+                    tree.SetStyle(
+                        box.Node,
+                        tree.Nodes.GetRef(box.Node).Layout.Style with { FlexGrow = grow, FlexShrink = shrink, FlexBasis = basis }
+                    );
+            });
+
+            for (int i = 0; i < 3; i++)
+            {
+                Rect a = scene.Tree.GetRect(byMethods[i].Node);
+                Rect b = scene.Tree.GetRect(direct[i].Node);
+                Assert.Equal((a.X, a.Width, a.Height), (b.X, b.Width, b.Height));
+            }
+
+            scene.Dispose();
+        });
+
     // The tree of a Taffy test written with the public methods; each line names the attributes of the test's input it stands for.
     private static Element BuildL18Scene(string name) =>
         name switch
