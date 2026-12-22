@@ -22,10 +22,11 @@ public sealed class FluentTeachingTipTailTests
     private static readonly FluentTheme LightTheme = FluentTheme.Create(ThemeVariant.Light, Density.Standard, null);
 
     /// <summary>
-    /// A teaching tip placed on one side of its target draws its tail on the side that faces the target, at the target's center: a
-    /// square of 8 × √2 turned by 45° with its center on the inner edge of the border of the side, in colorNeutralBackground1 with a border of 1 of
-    /// colorTransparentStroke and the corner borderRadiusSmall at its tip; the tip is 8 further from the target than its placement
-    /// says.
+    /// A teaching tip placed on one side of its target draws its tail on the side that faces the target, at the target's center: the
+    /// outer half of a square of 8 × √2 turned by 45° with its center on the inner edge of the border of the side, in
+    /// colorNeutralBackground1 with a border of 1 of colorTransparentStroke and the corner borderRadiusSmall at its tip, over the
+    /// surface; under the surface, the shadows of shadow16 under it, falling as the surface's do. The tip is 8 further from the target
+    /// than its placement says.
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -33,13 +34,17 @@ public sealed class FluentTeachingTipTailTests
     ///   "Tip", placed at the middle of one side of the box, growing away from it.
     ///
     /// Steps:
-    /// - Settle; find the node of the tip with a draw function; read its box and the box's in the window; draw it on a display list.
+    /// - Settle; find the node around the tip's surface with a draw function and the box over the surface; read the tip's box and the
+    ///   box's in the window; draw each on a display list.
     ///
     /// Expected:
     /// - The tip is 8 from the box on the placement's axis.
-    /// - It draws a transform of a turn of 45° (above it, 225°; to its left, 135°; to its right, 315°) about the point on the inner
-    ///   edge of the border of the side that faces the box, at the box's center, then the square about that point in
-    ///   colorNeutralBackground1 with the first corner 2 and a border of 1 in colorTransparentStroke, then the end of the transform.
+    /// - The box over the surface draws a clip to the side of the point away from the surface, where the point is on the inner edge
+    ///   of the border of the side that faces the box, at the box's center; in it a transform of a turn of 45° (above it, 225°; to its
+    ///   left, 135°; to its right, 315°) about the point; then the square about that point in colorNeutralBackground1 with the first
+    ///   corner 2 and a border of 1 in colorTransparentStroke; then the ends of the two.
+    /// - The node around the surface draws the same clip and transform, then the square's two shadows: shadow16's ambient and key,
+    ///   their offsets turned back by the turn.
     /// </remarks>
     /// <param name="anchor">The middle of the side of the box the tip is placed at, which it grows toward.</param>
     /// <param name="side">The side of the tip that faces the box.</param>
@@ -100,6 +105,31 @@ public sealed class FluentTeachingTipTailTests
         Assert.Equal(expected.M31, transform.M31, 0.01f);
         Assert.Equal(expected.M32, transform.M32, 0.01f);
         AssertSquare(shape);
+        Vector4 clip = Clip(app, tip);
+        Assert.Equal(
+            side switch
+            {
+                PopupSide.Top => point.Y,
+                PopupSide.Bottom => point.Y,
+                PopupSide.Left => point.X,
+                _ => point.X,
+            },
+            side switch
+            {
+                PopupSide.Top => clip.W,
+                PopupSide.Bottom => clip.Y,
+                PopupSide.Left => clip.Z,
+                _ => clip.X,
+            },
+            0.01f
+        );
+        Matrix3x2 back = Matrix3x2.CreateRotation(-degrees * MathF.PI / 180);
+        FluentShadow shadow16 = LightTheme.Shadows.Shadow16;
+        (ShadowCommand ambient, ShadowCommand key) = Shadows(app, tip);
+        Assert.Equal((shadow16.Ambient.Color, shadow16.Key.Color), (ambient.Color, key.Color));
+        Assert.Equal(Vector2.Transform(shadow16.Key.Offset, back).X, key.Offset.X, 0.01f);
+        Assert.Equal(Vector2.Transform(shadow16.Key.Offset, back).Y, key.Offset.Y, 0.01f);
+        Assert.Equal((shadow16.Ambient.BlurRadius / 2, shadow16.Key.BlurRadius / 2), (ambient.Sigma, key.Sigma));
         Assert.Equal(
             (
                 LightTheme.Colors.ColorNeutralBackground1,
@@ -151,6 +181,155 @@ public sealed class FluentTeachingTipTailTests
     }
 
     /// <summary>
+    /// The tail's center stays 8 plus half its square from the far end of its side as well: a narrow target at the end of the tip has
+    /// the tail as near its center as that allows.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app, light, of 1,000 × 400 with a box of 10 × 10 at its center that has an open Fluent teaching tip of the text
+    ///   "Tip", placed below it from its right edge, growing to the left.
+    ///
+    /// Steps:
+    /// - Settle; read the tip's width; draw the box over its surface on a display list.
+    ///
+    /// Expected:
+    /// - The tail's transform is about the point 8 + 4√2 from the tip's right edge, not 5.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Tail_NearTheFarEndOfItsSide_KeepsItsPadding()
+    {
+        Signal<bool> open = Signal.Create(true);
+        Element content = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+                Centered(
+                    Fluent.TeachingTip(
+                        Box().Width(10).Height(10),
+                        open,
+                        () => content = Elements.Text("Tip"),
+                        new() { Placement = new PopupPlacement(PopupAnchor.BottomRight, PopupAnchor.BottomLeft) }
+                    )
+                ),
+            Options(Light) with
+            {
+                Width = 1_000,
+                Height = 400,
+            }
+        );
+        _ = app.PumpAndSettle();
+
+        NodeHandle tip = Tip(app, content.Node);
+        (Matrix3x2 transform, _) = Tail(app, tip);
+        Assert.Equal(app.Tree.GetRect(tip).Width - Least, transform.M31, 0.01f);
+        open.Set(false);
+        _ = app.PumpAndSettle();
+    }
+
+    /// <summary>
+    /// A teaching tip that does not fit below its target flips above it, and its tail follows: from its bottom side, turned by 225°,
+    /// 8 above the target.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app, light, of 1,000 × 400 with a box of 100 × 30 at the bottom of the window that has an open Fluent teaching tip
+    ///   of the text "Tip", placed below the middle of the box.
+    ///
+    /// Steps:
+    /// - Settle; read the tip's box and the box's in the window; draw the box over the tip's surface on a display list.
+    ///
+    /// Expected:
+    /// - The tip's bottom is 8 above the box; the tail's transform is a turn of 225° about the box's center on the inner edge of the
+    ///   tip's bottom border.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Tail_OfAFlippedTip_PointsFromItsOtherSide()
+    {
+        Signal<bool> open = Signal.Create(true);
+        Element target = default;
+        Element content = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+                Column(
+                        target = Fluent.TeachingTip(
+                            Box().Width(100).Height(30),
+                            open,
+                            () => content = Elements.Text("Tip"),
+                            new() { Placement = new PopupPlacement(PopupAnchor.Bottom, PopupAnchor.Bottom) }
+                        )
+                    )
+                    .Width(1_000)
+                    .Height(400)
+                    .JustifyContent(JustifyContent.FlexEnd)
+                    .AlignItems(AlignItems.Center),
+            Options(Light) with
+            {
+                Width = 1_000,
+                Height = 400,
+            }
+        );
+        _ = app.PumpAndSettle();
+
+        Rect box = WindowRect(app, target.Node);
+        NodeHandle tip = Tip(app, content.Node);
+        Rect at = WindowRect(app, tip);
+        (Matrix3x2 transform, _) = Tail(app, tip);
+        Matrix3x2 expected = Matrix3x2.CreateRotation(225 * MathF.PI / 180) * Matrix3x2.CreateTranslation(box.X + 50 - at.X, at.Height - 1);
+        Assert.Equal(8, box.Y - (at.Y + at.Height), 0.01f);
+        Assert.Equal(expected.M11, transform.M11, 0.001f);
+        Assert.Equal(expected.M12, transform.M12, 0.001f);
+        Assert.Equal(expected.M31, transform.M31, 0.01f);
+        Assert.Equal(expected.M32, transform.M32, 0.01f);
+        open.Set(false);
+        _ = app.PumpAndSettle();
+    }
+
+    /// <summary>
+    /// The tail takes the colors of the theme the window switches to while the tip is open.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app, light, of 1,000 × 400 that asks for a theme from a signal, with a box of 100 × 30 at its center that has an
+    ///   open Fluent teaching tip of the text "Tip", placed below it.
+    ///
+    /// Steps:
+    /// - Settle; set the dark theme and settle; draw the box over the tip's surface on a display list.
+    ///
+    /// Expected:
+    /// - The square is in the dark theme's colorNeutralBackground1 with a border in its colorTransparentStroke.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Tail_AfterAThemeSwitch_TakesTheNewColors()
+    {
+        FluentTheme dark = FluentTheme.Create(ThemeVariant.Dark, Density.Standard, null);
+        Signal<FluentTheme> window = Signal.Create(LightTheme);
+        Signal<bool> open = Signal.Create(true);
+        Element content = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+            {
+                FluentTheme.RequestForWindow(window);
+                return Centered(Fluent.TeachingTip(Box().Width(100).Height(30), open, () => content = Elements.Text("Tip")));
+            },
+            Options(Light) with
+            {
+                Width = 1_000,
+                Height = 400,
+            }
+        );
+        _ = app.PumpAndSettle();
+        window.Set(dark);
+        _ = app.PumpAndSettle();
+
+        (_, ShapeCommand shape) = Tail(app, Tip(app, content.Node));
+        Assert.Equal((dark.Colors.ColorNeutralBackground1, dark.Colors.ColorTransparentStroke), (shape.Fill, shape.BorderColor));
+        open.Set(false);
+        _ = app.PumpAndSettle();
+    }
+
+    /// <summary>
     /// A teaching tip with no one side toward its target has no tail and no added distance: a tip placed from a corner of the
     /// target out past that corner, and a tip with no target.
     /// </summary>
@@ -160,11 +339,12 @@ public sealed class FluentTeachingTipTailTests
     ///   bottom-right corner, growing down and to the right, and an open Fluent teaching tip with no target.
     ///
     /// Steps:
-    /// - Settle; find each tip's node with a draw function; read the first's box in the window; draw each on a display list.
+    /// - Settle; find each tip's node around its surface with a draw function; read the first's box in the window; draw it and the
+    ///   box over its surface on a display list.
     ///
     /// Expected:
     /// - The first tip's top-left corner is the box's bottom-right corner.
-    /// - Neither draws anything.
+    /// - Neither tip draws anything there.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -361,7 +541,8 @@ public sealed class FluentTeachingTipTailTests
     }
 
     /// <summary>
-    /// Drawing the tail allocates nothing: the draw function reads the side and the position and writes its three commands.
+    /// Drawing the tail allocates nothing: the two draw functions read the side and the position and write the shadows under the
+    /// surface and the fill over it.
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -369,11 +550,12 @@ public sealed class FluentTeachingTipTailTests
     ///   "Tip", placed below it; a display list.
     ///
     /// Steps:
-    /// - Settle; find the tip's node with a draw function. Under <c>PerformanceAssert.DoesNotAllocate</c>, 1,000 runs: reset the
-    ///   list and call the draw function on it.
+    /// - Settle; find the node around the tip's surface with a draw function and the box over the surface. Under
+    ///   <c>PerformanceAssert.DoesNotAllocate</c>, 1,000 runs: reset the list and call the two draw functions on it.
     ///
     /// Expected:
-    /// - The runs allocate nothing, and the list holds the transform, the shape, and its end.
+    /// - The runs allocate nothing, and the list holds a clip, a transform, the two shadows, their ends, then a clip, a transform, the
+    ///   shape, and their ends.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -392,23 +574,51 @@ public sealed class FluentTeachingTipTailTests
         _ = app.PumpAndSettle();
 
         NodeHandle tip = Tip(app, content.Node);
-        DrawFunc draw = app.Tree.Nodes.GetRef(tip).Visual!.Draw!;
+        NodeHandle front = app.Tree.Nodes.GetRef(tip).LastChild;
+        DrawFunc shadow = app.Tree.Nodes.GetRef(tip).Visual!.Draw!;
+        DrawFunc fill = app.Tree.Nodes.GetRef(front).Visual!.Draw!;
         Rect box = app.Tree.GetRect(tip);
         var bounds = new Rect(0, 0, box.Width, box.Height);
         var list = new DisplayList();
         _ = PerformanceAssert.DoesNotAllocate(1_000, _ =>
         {
             list.Reset(1);
-            draw(new DrawingContext(list, tip), bounds);
+            shadow(new DrawingContext(list, tip), bounds);
+            fill(new DrawingContext(list, front), bounds);
         });
         DisplayListReader reader = list.GetReader();
-        Assert.Equal([CommandTag.PushState, CommandTag.Shape, CommandTag.Pop], [Next(ref reader), Next(ref reader), Next(ref reader)]);
+        var tags = new List<CommandTag>();
+        while (Next(ref reader) is { } tag)
+        {
+            tags.Add(tag);
+        }
+
+        Assert.Equal(
+            [
+                CommandTag.PushState,
+                CommandTag.PushState,
+                CommandTag.Shadow,
+                CommandTag.Shadow,
+                CommandTag.Pop,
+                CommandTag.Pop,
+                CommandTag.PushState,
+                CommandTag.PushState,
+                CommandTag.Shape,
+                CommandTag.Pop,
+                CommandTag.Pop,
+            ],
+            tags
+        );
         open.Set(false);
         _ = app.PumpAndSettle();
 
-        static CommandTag Next(ref DisplayListReader reader)
+        static CommandTag? Next(ref DisplayListReader reader)
         {
-            Assert.True(reader.TryNext(out CommandTag tag));
+            if (!reader.TryNext(out CommandTag tag))
+            {
+                return null;
+            }
+
             switch (tag)
             {
                 case CommandTag.PushState:
@@ -416,6 +626,9 @@ public sealed class FluentTeachingTipTailTests
                     break;
                 case CommandTag.Shape:
                     _ = reader.ReadShape();
+                    break;
+                case CommandTag.Shadow:
+                    _ = reader.ReadShadow();
                     break;
                 default:
                     reader.ReadPop();
@@ -441,7 +654,7 @@ public sealed class FluentTeachingTipTailTests
         Assert.Equal(Edge, shape.Height, 1f);
     }
 
-    // The tip's node with a draw function, up from a node of its content.
+    // The node around the tip's surface, with the draw function of the tail's shadows, up from a node of its content.
     private static NodeHandle Tip(HeadlessApp app, NodeHandle node)
     {
         while (app.Tree.Nodes.GetRef(node).Visual?.Draw is null)
@@ -452,32 +665,68 @@ public sealed class FluentTeachingTipTailTests
         return node;
     }
 
-    // The transform and the shape a tip's draw function writes in its own box, which are a transform, a shape, and its end.
+    // The transform and the shape the box over a tip's surface draws in its own box: a clip, a transform, a shape, and their ends.
     private static (Matrix3x2 Transform, ShapeCommand Shape) Tail(HeadlessApp app, NodeHandle tip)
     {
-        DisplayListReader reader = Drawn(app, tip).GetReader();
+        DisplayListReader reader = Drawn(app, app.Tree.Nodes.GetRef(tip).LastChild).GetReader();
         Assert.True(reader.TryNext(out CommandTag tag));
+        Assert.Equal(CommandTag.PushState, tag);
+        _ = reader.ReadState(out _);
+        Assert.True(reader.TryNext(out tag));
         Assert.Equal(CommandTag.PushState, tag);
         Matrix3x2 transform = reader.ReadState(out _).Transform;
         Assert.True(reader.TryNext(out tag));
         Assert.Equal(CommandTag.Shape, tag);
         ShapeCommand shape = reader.ReadShape();
-        Assert.True(reader.TryNext(out tag));
-        Assert.Equal(CommandTag.Pop, tag);
-        reader.ReadPop();
+        for (int i = 0; i < 2; i++)
+        {
+            Assert.True(reader.TryNext(out tag));
+            Assert.Equal(CommandTag.Pop, tag);
+            reader.ReadPop();
+        }
+
         Assert.False(reader.TryNext(out _));
         return (transform, shape);
     }
 
-    // Whether a tip's draw function writes anything.
-    private static bool DrawsAnything(HeadlessApp app, NodeHandle tip) => Drawn(app, tip).GetReader().TryNext(out _);
-
-    private static DisplayList Drawn(HeadlessApp app, NodeHandle tip)
+    // The clip the box over a tip's surface draws its tail in: its left, top, right, and bottom edges.
+    private static Vector4 Clip(HeadlessApp app, NodeHandle tip)
     {
-        Rect box = app.Tree.GetRect(tip);
+        DisplayListReader reader = Drawn(app, app.Tree.Nodes.GetRef(tip).LastChild).GetReader();
+        Assert.True(reader.TryNext(out CommandTag tag));
+        Assert.Equal(CommandTag.PushState, tag);
+        return reader.ReadState(out _).ClipRect;
+    }
+
+    // The two shadows the node around a tip's surface draws: a clip, a transform, the ambient and the key shadow, and their ends.
+    private static (ShadowCommand Ambient, ShadowCommand Key) Shadows(HeadlessApp app, NodeHandle tip)
+    {
+        DisplayListReader reader = Drawn(app, tip).GetReader();
+        for (int i = 0; i < 2; i++)
+        {
+            Assert.True(reader.TryNext(out CommandTag tag));
+            Assert.Equal(CommandTag.PushState, tag);
+            _ = reader.ReadState(out _);
+        }
+
+        Assert.True(reader.TryNext(out CommandTag first));
+        Assert.Equal(CommandTag.Shadow, first);
+        ShadowCommand ambient = reader.ReadShadow();
+        Assert.True(reader.TryNext(out CommandTag second));
+        Assert.Equal(CommandTag.Shadow, second);
+        return (ambient, reader.ReadShadow());
+    }
+
+    // Whether a tip draws anything around or over its surface.
+    private static bool DrawsAnything(HeadlessApp app, NodeHandle tip) =>
+        Drawn(app, tip).GetReader().TryNext(out _) || Drawn(app, app.Tree.Nodes.GetRef(tip).LastChild).GetReader().TryNext(out _);
+
+    private static DisplayList Drawn(HeadlessApp app, NodeHandle node)
+    {
+        Rect box = app.Tree.GetRect(node);
         var list = new DisplayList();
         list.Reset(1);
-        app.Tree.Nodes.GetRef(tip).Visual!.Draw!(new DrawingContext(list, tip), new Rect(0, 0, box.Width, box.Height));
+        app.Tree.Nodes.GetRef(node).Visual!.Draw!(new DrawingContext(list, node), new Rect(0, 0, box.Width, box.Height));
         return list;
     }
 
