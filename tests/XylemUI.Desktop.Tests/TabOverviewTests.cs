@@ -1,15 +1,18 @@
 using System.Numerics;
+using XylemUI.Primitives;
 using XylemUI.Testing;
 using XylemUI.Testing.XUnit;
 using XylemUI.Text;
 using static XylemUI.Elements;
 using static XylemUI.Primitives.Primitive;
 
-namespace XylemUI.Primitives.Tests;
+namespace XylemUI.Desktop.Tests;
 
 // The tab overview (row B5, design §13.1, "タブの一覧") in a headless window of 800 x 600 whose renderer records the pictures. Each
 // content is a scrolled column of two focusable boxes, "first" and "second", with a draw function that records its key and takes the
-// scene's cost on the virtual clock; while the overview is open, the content is drawn into pictures alone.
+// scene's cost on the virtual clock; while the overview is open, the content is drawn into pictures alone. The
+// overview's search field and its texts need HarfBuzz (Windows only until rows P04 and P06), so these tests are here, not in
+// XylemUI.Primitives.Tests, which CI runs on Linux and macOS.
 public sealed class TabOverviewTests
 {
     /// <summary>
@@ -286,6 +289,41 @@ public sealed class TabOverviewTests
 
         Assert.Equal([true, true], scene.HasPictures());
         Assert.All(scene.Presences, static value => Assert.Equal(1, value));
+    }
+
+    /// <summary>
+    /// A tab first selected while the overview is open, in a stack that fades, gets its picture once the motion ended, and its card says so.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Two tabs in a stack that fades for 100 ms; "t0" alone was selected.
+    ///
+    /// Steps:
+    /// - Open; settle; read the pictures. Select "t1"; run a frame of 16 ms; read them. Settle; read them, and what "t1"'s panel was
+    ///   drawn with last.
+    ///
+    /// Expected:
+    /// - "t0" alone; "t0" alone in the motion; both, "t1"'s panel at presence 1.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task NeverShownTab_SelectedWhileOpen_GetsItsPicture_AfterTheMotion()
+    {
+        await using Scene scene = await Scene.StartAsync(
+            2,
+            visit: false,
+            motion: new StackOptions { Motion = ShowMotion.Fade(TimeSpan.FromMilliseconds(100)) }
+        );
+        scene.Open();
+        Assert.Equal([true, false], scene.HasPictures());
+
+        scene.Selected.Set("t1");
+        scene.App.Pump(TimeSpan.FromMilliseconds(16));
+        Assert.Equal([true, false], scene.HasPictures());
+
+        _ = scene.App.PumpAndSettle();
+        Assert.Equal([true, true], scene.HasPictures());
+        Assert.Equal(("t1", 1), (scene.Drawn[^1], scene.Presences[^1]));
     }
 
     /// <summary>

@@ -885,6 +885,7 @@ public static partial class Primitive
         /// <inheritdoc/>
         public void DrawLive(WindowFrames frames)
         {
+            // A stale one waits for DrawDue, which draws it once the stack is still and tells its card.
             if (
                 !_liveDrawn
                 && _stack is { } stack
@@ -892,6 +893,7 @@ public static partial class Primitive
                 && tree.Nodes.IsAlive(stack.Box)
                 && stack.TryGetShown(out TKey live)
                 && _pictures.TryGetValue(live, out TabPicture? picture)
+                && !picture.Stale
             )
             {
                 long start = tree.Time.GetTimestamp();
