@@ -409,7 +409,8 @@ public static partial class Primitive
             }
         }
 
-        // The field's box and its content's: a row for one line, which keeps the text's width, or a column for many, which wraps it.
+        // The field's box and its content's: a row for one line, which keeps the text on one line and lets the leaf grow to the
+        // field's width, or a column for many, which wraps it.
         private Element Container(params ReadOnlySpan<Element> children) => options.Multiline ? Column(children) : Row(children);
 
         // An absolute layer over its parent's padding box: the caret's over the field's, the placeholder's over the content's.
