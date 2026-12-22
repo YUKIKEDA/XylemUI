@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using TerraFX.Interop.DirectX;
 using TerraFX.Interop.Windows;
 using XylemUI.Text;
+using XylemUI.Text.Unicode;
 using static TerraFX.Interop.DirectX.DirectX;
 using static TerraFX.Interop.Windows.Windows;
 using static XylemUI.Platform.Windows.Com;
@@ -24,6 +25,11 @@ namespace XylemUI.Platform.Windows;
 /// </remarks>
 public sealed unsafe class DirectWriteFontProvider : IFontProvider, IDisposable
 {
+    // The emoji font of Windows, which draws the characters that are emoji (design §4.5, "The font of an emoji"). MapCharacters, asked
+    // for the UI font, gives a text font for some of them, and none for the emoji of the newest Unicode this font has.
+    private const string EmojiFamily = "Segoe UI Emoji";
+    private const int GrinningFace = 0x1F600;
+
     // The fonts DirectWrite returned, by the reference key of the font's file (the local loader's key holds the path) and the
     // face index, compared in place so that finding one allocates nothing. DirectWrite returns a new IDWriteFont for every match
     // (a cache by the pointer missed every time and a split of a short text allocated 260 bytes, Windows 11 26300), so the
@@ -89,11 +95,37 @@ public sealed unsafe class DirectWriteFontProvider : IFontProvider, IDisposable
         ArgumentOutOfRangeException.ThrowIfNegative(start);
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(start, text.Length);
 
+        bool app = AppFontSet.Generation > 0 && AppFontSet.HasFamily(request.Family);
+        if (EmojiPresentation.StartsAt(text, start))
+        {
+            int end = EmojiPresentation.EndOfRun(text, start);
+
+            // The app's font draws the emoji it has when it is made for them: the character's default is the emoji, or the font has
+            // the grinning face too. A text font also has the digits and hearts that U+FE0F makes emoji, without color.
+            if (app)
+            {
+                FontMatch own = Match(text, start, end, language, request, request.Family, app: true);
+                if (own.Font is { FilePath: null } font && (EmojiPresentation.IsDefault(text, start) || font.HasGlyph(GrinningFace)))
+                {
+                    return own;
+                }
+            }
+
+            return Match(text, start, end, language, request, EmojiFamily, app: false);
+        }
+
+        FontMatch match = Match(text, start, text.Length, language, request, request.Family, app);
+        int emoji = EmojiPresentation.Find(text, start, start + match.Length);
+        return emoji < start + match.Length ? match with { Length = emoji - start } : match;
+    }
+
+    // Asks the system's fallback for the font of the characters from start, with a family that comes first, null for the default one.
+    private FontMatch Match(ReadOnlySpan<char> text, int start, int end, TextLanguage language, in FontRequest request, string? first, bool app)
+    {
         uint mappedLength;
         IDWriteFont* mapped;
         float scale;
         char[] locale = LocaleOf(language);
-        bool app = AppFontSet.Generation > 0 && AppFontSet.HasFamily(request.Family);
         IDWriteFontCollection* collection = app ? (IDWriteFontCollection*)AppCollection() : _collection;
         DWRITE_FONT_STYLE style = request.Slant switch
         {
@@ -107,11 +139,11 @@ public sealed unsafe class DirectWriteFontProvider : IFontProvider, IDisposable
         {
             fixed (char* localePointer = locale)
             {
-                fixed (char* requested = request.Family)
+                fixed (char* requested = first)
                 {
                     fixed (char* fallbackFamily = _defaultFamily)
                     {
-                        char* family = request.Family is null ? fallbackFamily : requested;
+                        char* family = first is null ? fallbackFamily : requested;
                         TextAnalysisSource.Set(_sourcePointer, textPointer, (uint)text.Length, localePointer);
                         try
                         {
@@ -119,7 +151,7 @@ public sealed unsafe class DirectWriteFontProvider : IFontProvider, IDisposable
                                 _fallback->MapCharacters(
                                     _sourcePointer,
                                     (uint)start,
-                                    (uint)(text.Length - start),
+                                    (uint)(end - start),
                                     collection,
                                     family,
                                     (DWRITE_FONT_WEIGHT)request.Weight.Value,

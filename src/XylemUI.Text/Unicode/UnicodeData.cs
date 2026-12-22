@@ -10,8 +10,8 @@ namespace XylemUI.Text.Unicode;
 /// type is an array made at each read in a Debug build.
 /// </summary>
 /// <remarks>
-/// Of the two-stage tables the tool compared for Unicode 18.0.0, blocks of 128 code points were the smallest: 55,256 bytes with
-/// the palette of 150 values (54,080 with 112 before the word breaks of row P02b), and every block size took 0.94 to 1.04 ns a
+/// Of the two-stage tables the tool compared for Unicode 18.0.0, blocks of 128 code points were the smallest: 55,260 bytes with
+/// the palette of 151 values (54,080 with 112 before the word breaks of row P02b), and every block size took 0.94 to 1.04 ns a
 /// look-up (1.1 to 1.4 ns when row T1 measured, which found 147,712 bytes for the smallest table of 32-bit values). The tables are static data of the executable: nothing is allocated or initialized at startup.
 /// </remarks>
 internal static partial class UnicodeData
@@ -27,6 +27,7 @@ internal static partial class UnicodeData
     private const int CategoryMask = 0x7;
     private const int WordShift = 17;
     private const int WordMask = 0x1F;
+    private const uint EmojiPresentationBit = 1u << 22;
 
     /// <summary>
     /// Returns the properties of a code point, read by the other members.
@@ -61,6 +62,14 @@ internal static partial class UnicodeData
     /// <param name="properties">The properties.</param>
     /// <returns><see langword="true"/> for an extended pictographic.</returns>
     public static bool IsPictographic(uint properties) => (properties & PictographicBit) != 0;
+
+    /// <summary>
+    /// Returns whether packed properties have Emoji_Presentation: the character is drawn as an emoji unless U+FE0E follows it (UTS
+    /// #51).
+    /// </summary>
+    /// <param name="properties">The properties.</param>
+    /// <returns><see langword="true"/> for a character whose default is the emoji.</returns>
+    public static bool IsEmojiPresentation(uint properties) => (properties & EmojiPresentationBit) != 0;
 
     /// <summary>
     /// Returns whether packed properties have an East Asian width of Fullwidth, Wide, or Halfwidth (UAX #14's $EastAsian).

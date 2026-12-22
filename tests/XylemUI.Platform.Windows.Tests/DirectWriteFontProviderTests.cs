@@ -107,6 +107,46 @@ public sealed class DirectWriteFontProviderTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// A character drawn as an emoji gets the emoji font, also where another font has it and in the middle of a text, and one drawn
+    /// as text keeps the text's font (design §4.5, "The font of an emoji"; Issue #1597).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The provider, with a request without a family and one for Segoe UI.
+    ///
+    /// Steps:
+    /// - Resolve, from 0 to its end in Japanese, "No. 1️⃣ ok"; a person bouncing a ball, male; a pointing hand with a skin tone; a black
+    ///   heart suit with U+FE0F; and the same suit with U+FE0E and alone.
+    ///
+    /// Expected:
+    /// - Segoe UI Emoji for the keycap's three characters alone, and for each of the next three as a whole; another font for the
+    ///   suit with U+FE0E and alone.
+    /// </remarks>
+    /// <param name="family">The request's family.</param>
+    [Theory]
+    [InlineData(null)]
+    [InlineData("Segoe UI")]
+    public void Emoji_GetsTheEmojiFont(string? family) =>
+        ui.Invoke(() =>
+        {
+            SkipWithout("Segoe UI Emoji");
+            using var provider = new DirectWriteFontProvider();
+            List<(int Start, int Length)> Emoji(string text) =>
+                [
+                    .. Matches(provider, text, FontRequest.Default with { Family = family })
+                        .Where(static m => m.Family == "Segoe UI Emoji")
+                        .Select(static m => (m.Start, m.Length)),
+                ];
+
+            Assert.Equal([(4, 3)], Emoji("No. 1\uFE0F\u20E3 ok"));
+            Assert.Equal([(0, 5)], Emoji("\u26F9\uFE0F\u200D\u2642\uFE0F"));
+            Assert.Equal([(0, 3)], Emoji("\u261D\U0001F3FD"));
+            Assert.Equal([(0, 2)], Emoji("\u2665\uFE0F"));
+            Assert.Empty(Emoji("\u2665\uFE0E"));
+            Assert.Empty(Emoji("\u2665"));
+        });
+
+    /// <summary>
     /// A request without a family gets the OS's UI font, the one <see cref="DirectWriteFontProvider.DefaultFamily"/> names.
     /// </summary>
     /// <remarks>
@@ -239,12 +279,19 @@ public sealed class DirectWriteFontProviderTests(UiThreadFixture ui)
             _ => true,
         };
 
-    private static List<(int Start, int Length, string? Family, float Scale)> Matches(DirectWriteFontProvider provider, string text)
+    private static List<(int Start, int Length, string? Family, float Scale)> Matches(DirectWriteFontProvider provider, string text) =>
+        Matches(provider, text, FontRequest.Default);
+
+    private static List<(int Start, int Length, string? Family, float Scale)> Matches(
+        DirectWriteFontProvider provider,
+        string text,
+        FontRequest request
+    )
     {
         var matches = new List<(int, int, string?, float)>();
         for (int start = 0; start < text.Length; )
         {
-            FontMatch match = provider.ResolveFont(text, start, Japanese, FontRequest.Default);
+            FontMatch match = provider.ResolveFont(text, start, Japanese, request);
             matches.Add((start, match.Length, match.Font?.FamilyName, match.Scale));
             start += match.Length;
         }

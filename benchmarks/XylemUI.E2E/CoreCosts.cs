@@ -153,8 +153,8 @@ internal static class CoreCosts
     }
 
     // The font fallback (design §4.5, row F1): the first split of a line of Greek, Chinese, Korean, an unassigned character, and
-    // an emoji (opening the fonts of Windows), a split again, one match alone, and the bytes a split allocates once the fonts are
-    // open.
+    // an emoji (opening the fonts of Windows), a split again, one match alone, a paragraph of Japanese and English with no emoji, and
+    // the bytes a split allocates once the fonts are open.
     public static int FontFallbackCost(int splits)
     {
         using var report = new Report("font-fallback");
@@ -174,7 +174,18 @@ internal static class CoreCosts
         FontRequest segoe = FontRequest.Default with { Family = "Segoe UI" };
         report.Number("han_match_us", Time(splits, () => provider.ResolveFont("中文", 0, japanese, segoe)));
         report.Number("latin_match_us", Time(splits, () => provider.ResolveFont("Abc", 0, japanese, segoe)));
+        string paragraph = string.Concat(Enumerable.Repeat("XylemUI は C# で書いた GUI の部品です。The text wraps where a line is full. ", 8));
+        FontFallback.Split(provider, paragraph, japanese, FontRequest.Default, runs);
+        report.Number("paragraph_runs", runs.Count);
+        report.Number("paragraph_split_us", Time(splits, () => FontFallback.Split(provider, paragraph, japanese, FontRequest.Default, runs)));
         long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < splits; i++)
+        {
+            FontFallback.Split(provider, paragraph, japanese, FontRequest.Default, runs);
+        }
+
+        report.Number("paragraph_bytes", (GC.GetAllocatedBytesForCurrentThread() - before) / splits);
+        before = GC.GetAllocatedBytesForCurrentThread();
         for (int i = 0; i < splits; i++)
         {
             FontFallback.Split(provider, Line, japanese, FontRequest.Default, runs);

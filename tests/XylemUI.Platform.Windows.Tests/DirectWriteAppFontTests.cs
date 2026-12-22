@@ -51,6 +51,40 @@ public sealed class DirectWriteAppFontTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// A registered text font gives its digits to text, not to a keycap, which the emoji font of Windows draws (design §4.5, "The
+    /// font of an emoji").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The regular test app font, which has the digits and no emoji, is registered; Windows has Segoe UI Emoji.
+    ///
+    /// Steps:
+    /// - Resolve "1" with U+FE0F and U+20E3, then "1" alone, in "XylemUI Test App".
+    ///
+    /// Expected:
+    /// - Segoe UI Emoji for the three characters of the keycap; the registered font for the digit.
+    /// </remarks>
+    [Fact]
+    public void Keycap_InATextFontOfTheApp_TakesTheEmojiFont() =>
+        ui.Invoke(() =>
+        {
+            if (!File.Exists(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "seguiemj.ttf")))
+            {
+                Assert.Skip("Segoe UI Emoji is not installed.");
+            }
+
+            AppFonts.Add(Read("XylemUITestApp-Regular.ttf"));
+            using var provider = new DirectWriteFontProvider();
+            var request = new FontRequest(Family, FontWeight.Normal, FontSlant.Normal, FontStretch.Normal);
+
+            FontMatch keycap = provider.ResolveFont("1\uFE0F\u20E3", 0, Japanese, request);
+            FontMatch digit = provider.ResolveFont("1", 0, Japanese, request);
+
+            Assert.Equal(("Segoe UI Emoji", 3), (keycap.Font!.FamilyName, keycap.Length));
+            Assert.Same(Face(400), digit.Font);
+        });
+
+    /// <summary>
     /// A font registered with the name of a family the OS has comes before the OS's family, also in a provider made before it was
     /// registered.
     /// </summary>
