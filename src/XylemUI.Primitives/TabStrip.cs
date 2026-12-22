@@ -294,6 +294,21 @@ public static partial class Primitive
         }
 
         /// <summary>
+        /// Finds the item next to a key that the user can choose, in the items' order, with no wrap: what a swipe of the content shows
+        /// (design §13.1, "The content's touch swipe"). The keys pass over the same items.
+        /// </summary>
+        /// <param name="from">The key.</param>
+        /// <param name="forward">Whether to look after it, else before.</param>
+        /// <param name="next">The key found.</param>
+        /// <returns>Whether one was found.</returns>
+        public bool Neighbor(TKey from, bool forward, out TKey next)
+        {
+            int found = _indexOf.TryGetValue(from, out int index) ? Find(index, forward ? 1 : -1, wrap: false) : -1;
+            next = found < 0 ? default! : key(_items[found]);
+            return found >= 0;
+        }
+
+        /// <summary>
         /// Gets the node of the selected tab, or none before it is made.
         /// </summary>
         /// <returns>The node.</returns>
