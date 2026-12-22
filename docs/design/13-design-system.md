@@ -849,9 +849,9 @@ public sealed record CandidateListOptions<T>(TextEditing Editing)   // Editing �
 - **スレッドと引数:** 部品の関数は UI スレッドで呼ぶ（§2.12）。null の関数・シグナル・options は `ArgumentNullException`。`MaxDropDownHeight` が正でなければ、init アクセサーで `ArgumentOutOfRangeException`
 - **options の record の `ToString`:** `CandidateListOptions<T>` と §4.7 の `TextEditingValue` は、§0.1「record の文字」の形の `ToString` を書く（行 TH3）
 
-**選ぶ組の残り（行 B2b。Grill は Issue #1595 の 1 巡目）:** §13.1「出す部品の範囲」の組 B2 のうち、行 B2a に入らなかった 5 つである。色の選択（ColorPicker）、ツリーから選ぶ Select（TreeSelect）、多段の Select（Cascader）、2 つの一覧の間で移す部品（Transfer）、フォントの選択（FontPicker）を扱う。オーナーの答えは、Issue #1595 の 5 つのコメントにある（[決定（1）](https://github.com/YUKIKEDA/XylemUI/issues/1595#issuecomment-7958314515)、[決定（2）](https://github.com/YUKIKEDA/XylemUI/issues/1595#issuecomment-7958354237)、[決定（3）](https://github.com/YUKIKEDA/XylemUI/issues/1595#issuecomment-7958399030)、[決定（4）](https://github.com/YUKIKEDA/XylemUI/issues/1595#issuecomment-7958443894)、[決定（5）](https://github.com/YUKIKEDA/XylemUI/issues/1595#issuecomment-7958702893)）。下の「問い N で決定」は、その問いの番号を指す。
+**選ぶ組の残り（行 B2b。Grill は Issue #1595 の 1 巡目）:** §13.1「出す部品の範囲」の組 B2 のうち、行 B2a に入らなかった 5 つである。色の選択（ColorPicker）、ツリーから選ぶ Select（TreeSelect）、多段の Select（Cascader）、2 つの一覧の間で移す部品（Transfer）、フォントの選択（FontPicker）を扱う。オーナーの答えは、Issue #1595 の 5 つのコメントにある（[決定（1）](https://github.com/YUKIKEDA/XylemUI/issues/1595#issuecomment-7958314515)、[決定（2）](https://github.com/YUKIKEDA/XylemUI/issues/1595#issuecomment-7958354237)、[決定（3）](https://github.com/YUKIKEDA/XylemUI/issues/1595#issuecomment-7958399030)、[決定（4）](https://github.com/YUKIKEDA/XylemUI/issues/1595#issuecomment-7958443894)、[決定（5）](https://github.com/YUKIKEDA/XylemUI/issues/1595#issuecomment-7958702893)、[決定（6）](https://github.com/YUKIKEDA/XylemUI/issues/1595#issuecomment-7959159835)）。下の「問い N で決定」は、その問いの番号を指す。
 
-決定（4）の最後の問いは、10・11・12・14・15・16・17 の 7 つの細部を 1 つの答えで聞いた。`consent` の規則は、これを決定として数えない。だから、この 7 つは下で「提案（オーナーの確認待ち）」と書く。1 つずつ聞き直した答えが来たら、ここを書き換える。オーナーに聞いていない作り手の案も、同じく「提案（オーナーの確認待ち）」と書く。
+決定（4）の最後の問いは、10・11・12・14・15・16・17 の 7 つの細部を 1 つの答えで聞いた。`consent` の規則は、これを決定として数えない。この 7 つは 1 つずつ聞き直し、決定（6）で決まった。下の「問い N で決定」は、決定（6）の答えを指す。オーナーに聞いていない作り手の案は「提案（オーナーの確認待ち）」と書く。
 
 - **順番（問い 1 で決定）:** 5 つとも、行 G1（Gallery）の前に作る。
 - **スレッド:** 5 つの部品と `HsvColor` の変換は、どれも UI スレッドで作り、UI スレッドで使う。部品の関数は、ほかの Primitive と同じく、作る時に `VerifyAccess` で確かめる。`IFontProvider.FontFamilies` は、FontPicker が UI スレッドから呼ぶ（§4.5）。
@@ -932,8 +932,8 @@ public static partial class Primitive
 **ツリーから選ぶ Select（TreeSelect）**
 
 - **複数を選んだ時に箱に出すもの（問い 9 で決定）:** 3 通りから選べ、既定は下の項目だけを出す。Ant Design 5.29.3 の `showCheckedStrategy` と同じで、既定は `SHOW_CHILD` である（`tree-select/index.en-US.md` 69 行目、rc-tree-select v5.27.0 の `strategyUtil.ts` 5〜7 行目）。複数を選ぶ形は、行 B4 のツリーの三つの状態のチェック（`TreeOptions.Checked` と `LinkChecks`）を使う。箱の中は、行 B9 の TokenField のトークンで出す。
-- **読み上げ（10、提案（オーナーの確認待ち））:** 箱は ComboBox で、開く一覧はツリーである。APG（`w3c/aria-practices` `cd214bd34a`）は、一覧がツリーの時に `aria-haspopup="tree"` にすると書く（`combobox-pattern.html` 410〜411 行目）。Ant は、箱を listbox の一覧を持つ combobox として伝える（rc-select v14.16.8 の `Input.tsx` 74〜76 行目）。その一覧の役は tree である（rc-tree v5.13.1 の `NodeList.tsx` 332 行目）。XylemUI は、APG のとおり、一覧がツリーであることを伝える。キーは、APG の「Tree Popup Keyboard Interaction」（同じファイル 312 行目から）に従う。
-- **検索（11、提案（オーナーの確認待ち））:** 検索は、大文字と小文字を区別しない部分一致である。合った項目の祖先を残し、合った項目の子孫もすべて残し、検索の間はすべてを開く。Ant の形である（rc-tree-select の `useFilterTreeData.ts` 25〜42 行目、`OptionList.tsx` 155〜158 行目）。検索の欄は、1 つを選ぶ時は既定で出さず、複数を選ぶ時は出す（Ant の `tree-select/index.en-US.md` 70 行目）。欄は行 B9 の SearchField を使う。
+- **読み上げ（問い 10 で決定）:** 箱は ComboBox で、開く一覧はツリーである。APG（`w3c/aria-practices` `cd214bd34a`）は、一覧がツリーの時に `aria-haspopup="tree"` にすると書く（`combobox-pattern.html` 410〜411 行目）。Ant は、箱を listbox の一覧を持つ combobox として伝える（rc-select v14.16.8 の `Input.tsx` 74〜76 行目）。その一覧の役は tree である（rc-tree v5.13.1 の `NodeList.tsx` 332 行目）。XylemUI は、APG のとおり、一覧がツリーであることを伝える。キーは、APG の「Tree Popup Keyboard Interaction」（同じファイル 312 行目から）に従う。
+- **検索（問い 11 の 2 つで決定）:** 検索は、大文字と小文字を区別しない部分一致である。合った項目の祖先を残し、合った項目の子孫もすべて残し、検索の間はすべてを開く。Ant の形である（rc-tree-select の `useFilterTreeData.ts` 25〜42 行目、`OptionList.tsx` 155〜158 行目）。検索の欄は、1 つを選ぶ時は既定で出さず、複数を選ぶ時は出す（Ant の `tree-select/index.en-US.md` 70 行目）。欄は行 B9 の SearchField を使う。
 
 ```csharp
 namespace XylemUI.Primitives;
@@ -971,10 +971,10 @@ public static partial class Primitive
 **多段の Select（Cascader）**
 
 - **途中の段を選べるか（問い 13 で決定）:** 既定では、一番下の項目まで進んだ時だけ値が決まる。設定で、途中の段でも決められる。Ant の `changeOnSelect`（`cascader/index.en-US.md` 56 行目、既定は false）である。rc-cascader v3.34.0 は、葉の時か、`changeOnSelect` の時か、複数を選ぶ時に選べる（`List.tsx` 126〜134 行目）。
-- **一覧の形（12、提案（オーナーの確認待ち））:** 開く一覧は、行 B4 の ColumnView（`Signal<IReadOnlyList<TKey>> path`）を使う。値は道筋で、根から選んだ項目までのキーの並びである。rc-cascader の値も道筋である（`Cascader.tsx` 171〜172 行目）。
-- **次の段の開き方（14、提案（オーナーの確認待ち））:** 既定はクリックで開き、設定でホバーでも開く。Ant の `expandTrigger` で、既定は click である（`cascader/index.en-US.md` 69 行目、rc-cascader の `Column.tsx` 177〜181 行目）。
-- **検索と箱の文字（15、提案（オーナーの確認待ち））:** 検索の結果は、道筋を「A / B / C」とつないだ 1 行ずつで出し、最大 50 件にする（rc-cascader の `useSearchOptions.ts` 9〜10 行目と 87〜89 行目、`useSearchConfig.ts` 12〜15 行目）。箱の中も、同じつなぎの文字で道筋を出す（Ant の `cascader/index.tsx` 96〜99 行目）。
-- **読み上げ（提案（オーナーの確認待ち））:** rc-cascader は、列を menu、項目を menuitemcheckbox として伝える（`Column.tsx` 105 行目、159〜161 行目）。XylemUI は ColumnView の読み上げ（行 B4）をそのまま使う。
+- **一覧の形（問い 12 で決定）:** 開く一覧は、行 B4 の ColumnView（`Signal<IReadOnlyList<TKey>> path`）を使う。値は道筋で、根から選んだ項目までのキーの並びである。rc-cascader の値も道筋である（`Cascader.tsx` 171〜172 行目）。
+- **次の段の開き方（問い 14 で決定）:** 既定はクリックで開き、設定でホバーでも開く。Ant の `expandTrigger` で、既定は click である（`cascader/index.en-US.md` 69 行目、rc-cascader の `Column.tsx` 177〜181 行目）。
+- **検索と箱の文字（問い 15 で決定。件数と箱の文字は提案（オーナーの確認待ち））:** 検索の結果は、道筋を「A / B / C」とつないだ 1 行ずつで 1 列に出す。件数は最大 50 にする（rc-cascader の `useSearchOptions.ts` 9〜10 行目と 87〜89 行目、`useSearchConfig.ts` 12〜15 行目）。箱の中も、同じつなぎの文字で道筋を出す（Ant の `cascader/index.tsx` 96〜99 行目）。
+- **読み上げ（問い 12 で決定）:** rc-cascader は、列を menu、項目を menuitemcheckbox として伝える（`Column.tsx` 105 行目、159〜161 行目）。XylemUI は ColumnView の読み上げ（行 B4）をそのまま使い、ツリーとして伝える（`src/XylemUI.Primitives/ColumnView.cs` 205 行目）。
 - **複数を選ぶ形:** Ant の Cascader には複数を選ぶ形もある（`cascader/index.en-US.md` 27 行目の Multiple）。作るかは、Issue #1595 で聞く。
 
 ```csharp
@@ -1003,8 +1003,8 @@ public static partial class Primitive
 
 **2 つの一覧の間で移す部品（Transfer）**
 
-- **向き（16、提案（オーナーの確認待ち））:** 既定は両方向に移せる。設定で片方向にでき、その時は戻すボタンが無くなり、右の一覧の項目に消すボタンが付く。Ant の `oneWay`（`transfer/index.en-US.md` 49 行目、既定は false。`operation.tsx` 38〜57 行目、`ListItem.tsx` 51〜62 行目）である。
-- **一覧（17、提案（オーナーの確認待ち））:** 2 つの一覧は、行 B4 の仮想化した ListBox に、行のチェックを付けたものである。見出しに、三つの状態の「すべて」のチェックを置き、使える項目だけを選ぶ（Ant の `list.tsx` 263〜274 行目）。Ant の一覧は仮想化せず、ページ送りで分ける（`ListBody.tsx` は `Pagination` だけを読み込む）。XylemUI は ListBox の仮想化を使うので、ページ送りは作らない。
+- **向き（問い 16 で決定）:** 既定は両方向に移せる。設定で片方向にでき、その時は戻すボタンが無くなり、右の一覧の項目に消すボタンが付く。Ant の `oneWay`（`transfer/index.en-US.md` 49 行目、既定は false。`operation.tsx` 38〜57 行目、`ListItem.tsx` 51〜62 行目）である。
+- **一覧（問い 17 で決定。「すべて」のチェックは提案（オーナーの確認待ち））:** 2 つの一覧は、行 B4 の仮想化した ListBox に、行のチェックを付けたものである。見出しに、三つの状態の「すべて」のチェックを置き、使える項目だけを選ぶ（Ant の `list.tsx` 263〜274 行目）。Ant の一覧は仮想化せず、ページ送りで分ける（`ListBody.tsx` は `Pagination` だけを読み込む）。XylemUI は ListBox の仮想化を使うので、ページ送りは作らない。
 - **読み上げ（提案（オーナーの確認待ち））:** Ant の一覧には、一覧の役が付いていない。MUI v7.3.11 の見本は、list と listitem の役を付け、4 つのボタンに名前を付ける（`TransferList.tsx` 64・71 行目、107〜137 行目）。XylemUI は、2 つの ListBox の役（List）と、移すボタンの名前（行 LC4 の文言）を出す。
 
 ```csharp
@@ -1070,9 +1070,9 @@ public static partial class Primitive
 2. **実装の 2 つ目:** テーマの `Fluent.ColorPicker`（既定の並びと、ハイコントラストの見た目）。1 つ目の後に作る。
 3. **実装の 3 つ目（すぐ始められる）:** `IFontProvider.FontFamilies` と、Windows（DirectWrite）、macOS（CoreText）、Linux（fontconfig）の実装、`TestFontProvider` の実装である。1 つ目と触るファイルが重ならない。
 4. **実装の 4 つ目:** `FontPicker` と `Fluent.FontPicker`、メモリと時間の測定。3 つ目と、`Fluent.Select`（PR #1580）の後に作る。
-5. **実装の 5 つ目:** `TreeSelect`・`TreeMultiSelect` と見た目。10・11 の答えを待つ。
-6. **実装の 6 つ目:** `Cascader` と見た目。12・14・15 と、複数を選ぶ形の答えを待つ。
-7. **実装の 7 つ目:** `Transfer` と見た目。16・17 の答えを待つ。
+5. **実装の 5 つ目:** `TreeSelect`・`TreeMultiSelect` と見た目。
+6. **実装の 6 つ目:** `Cascader` と見た目。複数を選ぶ形の答えを待つ。
+7. **実装の 7 つ目:** `Transfer` と見た目。
 
 **入れ物の組（行 B3。Grill は 3・6・8・9 巡目（Issue #863・#910・#914・#916）と、行 B3 の Grill の 1 巡目と 2 巡目（Issue #1089））:** §13.1「出す部品の範囲」の組 B3 の部品である。1 巡目の 15 の問いと 2 巡目の 11 の問いは、2026-12-06 にオーナーがすべて推奨のとおりに決めた（オーナーの答えは「推奨案で進めてください」。1 巡目は [Issue #1089 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1089#issuecomment-7453152839)、2 巡目は [Issue #1089 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1089#issuecomment-7453367514)）。下では、その項に「1 巡目の N で決定」「2 巡目の N で決定」と書く。Grill の 3・6・8・9 巡目で決まったことは、ロードマップの行 B3 と `docs/design-decisions.md`「タブの中身とキー（行 B3）」「入れ物の組の前半、行 B3」にあり、ここでは「9 巡目」のように書く。3 巡目の 3 つの問い（Expander の高さの動き、区切りの読み取り専用、区切りのドラッグの layout の予算）と、設計の PR（#1091）の本文の問い 2・3 も、2026-12-06 にオーナーがすべて推奨のとおりに決めた（オーナーの答えは「推奨案で進めてください」。[Issue #1089 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1089#issuecomment-7454382981)）。下では「3 巡目の N で決定」「決定（PR #1091 の問い N）」と書く。同じコメントの問い 1（API の形）は、代わりの案を示していなかったので、オーナーの決定として扱わない（PR #1091 のレビューの必須 B1）。問い 1 がまとめていた形は、Issue #1089 の 4 巡目で 6 つの問いに分け、PR #1091 のレビューの O1・O5 から出た 2 つと合わせて、選択肢を付けて聞き直した。2026-12-06 に、オーナーが 8 つ（8 は 8-1〜8-4）をすべて推奨のとおりに決めた（オーナーの答えは「推奨案で進めてください」。[Issue #1089 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1089#issuecomment-7454617437)）。その項に「4 巡目の N で決定」と書く。
 
