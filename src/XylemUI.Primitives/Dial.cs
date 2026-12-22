@@ -50,6 +50,9 @@ public static partial class Primitive
 
         // The drag: its pointer, where it was pressed, the position (0 to 1) then, and the value when it started.
         private bool _dragging;
+
+        // The number's text, kept while the value and the locale's format are the same (Issue #1537).
+        private KeptText _text;
         private WindowInput? _input;
         private int _pointerId;
         private Vector2 _pressedAt;
@@ -83,8 +86,22 @@ public static partial class Primitive
         public SemanticsRange? Range => new(_options.Minimum, _options.Maximum, Shown(), SmallStep, LargeStep);
 
         /// <inheritdoc/>
-        /// <remarks>The app's text, else the number in the window's locale (issue #1043, item 5).</remarks>
-        public string? ValueText => _options.ValueText?.Invoke(Shown()) ?? _locale.Get().DecimalFormat.Of(Shown()).ToString();
+        /// <remarks>The app's text, asked for at each read as it may read more than the value, else the number in the window's locale
+        /// (issue #1043, item 5), the same string while the value and the format are the same.</remarks>
+        public string? ValueText
+        {
+            get
+            {
+                double shown = Shown();
+                if (_options.ValueText is { } text)
+                {
+                    return text(shown);
+                }
+
+                NumberFormatter format = _locale.Get().DecimalFormat;
+                return _text.TryGet(format, 0, shown, out string? same) ? same : _text.Keep(format, 0, shown, format.Of(shown).ToString());
+            }
+        }
 
         /// <inheritdoc/>
         public string? Name => null;
