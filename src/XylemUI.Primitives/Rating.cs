@@ -41,6 +41,11 @@ public static partial class Primitive
         private readonly Signal<double?> _value;
         private readonly RatingOptions _options;
         private readonly IReadOnlySignal<PrimitiveStrings> _strings;
+
+        // Whether an app's override of the strings is in force (PrimitiveStrings.Override, design §4.11, "差し替え"): its labels can
+        // read other state, so they are asked for each time, as before Issue #1537. Use() reads the same context once, when the part
+        // is made, so the two agree; a function that declines (returns null) leaves the framework's object, asked each time too.
+        private readonly bool _appStrings;
         private readonly Signal<RatingItem>[] _items;
         private readonly NodeHandle[] _stars;
         private readonly UiTree _tree;
@@ -59,6 +64,7 @@ public static partial class Primitive
         {
             (_value, _options) = (value, options);
             _strings = PrimitiveStrings.Use();
+            _appStrings = PrimitiveStrings.Override.TryUse(out Func<LocaleData, PrimitiveStrings?>? function) && function is not null;
             _items = new Signal<RatingItem>[options.Max];
             _stars = new NodeHandle[options.Max];
             var stars = new Element[options.Max];
@@ -112,6 +118,13 @@ public static partial class Primitive
             {
                 // WinUI's RatingControlAutomationPeer.cpp lines 28 to 52.
                 PrimitiveStrings strings = _strings.Get();
+                if (_appStrings)
+                {
+                    return Shown() is { } shown ? strings.RatingValueLabel(shown, _options.Max)
+                        : Placeholder() is { } community ? strings.RatingCommunityValueLabel(community, _options.Max)
+                        : strings.RatingUnsetLabel;
+                }
+
                 if (Shown() is { } value)
                 {
                     return _label.TryGet(strings, 0, value, out string? same)
