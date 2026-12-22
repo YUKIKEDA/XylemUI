@@ -206,9 +206,10 @@ public sealed class FluentRollingPickerTests
     /// - Pump; read the field's box. Focus the hour and press Alt+Down; read the popup's content and its columns.
     ///
     /// Expected:
-    /// - The box 32 high with a border of 1 in colorNeutralStroke1 and corners 4.
-    /// - The surface 242 wide and its content 240; three columns (the hour, the minute, and the day period) of 360 high, each a third of it within the
-    ///   pixel its rounding moves.
+    /// - The box 242 by 32, the time picker's least width as WinUI's, with a border of 1 in colorNeutralStroke1 and corners 4; the hour at
+    ///   the box's start, within its room inside the border, as the segmented field places it.
+    /// - The surface 242 wide, as the box, and its content 240; three columns (the hour, the minute, and the day period) of 360 high, each a third of it within the
+    ///   pixel its rounding moves, with a line of 1 in colorNeutralStroke2 before the second and the third.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -225,6 +226,7 @@ public sealed class FluentRollingPickerTests
         _ = app.PumpAndSettle();
         Element hour = app.FindByRole(SemanticsRole.SpinButton)[0];
         NodeHandle box = Box(app, hour.Node);
+        float start = WindowX(app, hour.Node) - WindowX(app, box);
         _ = app.Focus(hour);
         _ = app.Keyboard.Press(Key.Down, KeyModifiers.Alt);
         _ = app.PumpAndSettle();
@@ -232,10 +234,13 @@ public sealed class FluentRollingPickerTests
         Rect inner = app.Tree.GetRect(First(app, Surface(app)));
         IReadOnlyList<Element> columns = app.FindByRole(SemanticsRole.ListBox);
 
-        Assert.Equal(32f, app.Tree.GetRect(box).Height);
+        Assert.Equal((242f, 32f), (app.Tree.GetRect(box).Width, app.Tree.GetRect(box).Height));
+        Assert.InRange(start, 1f, 16f);
         Assert.Equal(((Paint?)c.ColorNeutralStroke1, new CornerRadii(4)), (VisualOf(app, box).BorderPaint, VisualOf(app, box).Radii));
         Assert.Equal((242f, 240f), (app.Tree.GetRect(Surface(app)).Width, inner.Width));
         Assert.Equal(3, columns.Count);
+        Assert.Equal((0f, 1f, 1f), (BorderOf(app, columns[0].Node).Left, BorderOf(app, columns[1].Node).Left, BorderOf(app, columns[2].Node).Left));
+        Assert.Equal((Paint?)c.ColorNeutralStroke2, VisualOf(app, columns[2].Node).BorderPaint);
         Assert.All(columns, column =>
         {
             Assert.Equal(240f / 3, app.Tree.GetRect(column.Node).Width, 1f);
@@ -245,18 +250,18 @@ public sealed class FluentRollingPickerTests
 
     /// <summary>
     /// The app's PickerStyle wins over the theme's in the popup: SelectedItem's background is the band's and its foreground the
-    /// chosen row's text, and PanelBackground the surface's.
+    /// chosen row's text, and PanelBackground the surface's; its Foreground, the field's box's, leaves the popup's rows as they are.
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - A wrapped app, light, in "en", of a row of a date picker with 2000-01-10 chosen, whose style sets SelectedItem to a red
-    ///   background and a green foreground and PanelBackground to green.
+    ///   background and a green foreground, PanelBackground to green, and Foreground to red.
     ///
     /// Steps:
-    /// - Pump; open the popup; read the band, the month's chosen row, and the surface.
+    /// - Pump; open the popup; read the band, the month's chosen and plain looks, and the surface.
     ///
     /// Expected:
-    /// - The band red, the chosen row's text green, and the surface green.
+    /// - The band red, the chosen row's text green, and the surface green; the plain row's text colorNeutralForeground1.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -266,6 +271,7 @@ public sealed class FluentRollingPickerTests
         {
             SelectedItem = new PaintStyle { Background = Red, Foreground = Green },
             PanelBackground = Green,
+            Foreground = Red,
         };
         Element picker = default;
         await using HeadlessApp app = await HeadlessApp.StartAsync(
@@ -280,12 +286,14 @@ public sealed class FluentRollingPickerTests
 
         NodeHandle surface = Surface(app);
         NodeHandle band = First(app, First(app, surface));
-        (_, NodeHandle chosen) = Looks(app, Chosen(app, app.FindByRole(SemanticsRole.ListBox)[0]));
+        (NodeHandle plain, NodeHandle chosen) = Looks(app, Chosen(app, app.FindByRole(SemanticsRole.ListBox)[0]));
+        Color text = FluentTheme.Create(ThemeVariant.Light, Density.Standard, null).Colors.ColorNeutralForeground1;
 
         Assert.Equal(
             ((Paint?)Red, (Color?)Green, (Paint?)Green),
             (VisualOf(app, band).Background, VisualOf(app, chosen).Foreground, VisualOf(app, surface).Background)
         );
+        Assert.Equal((Color?)text, VisualOf(app, plain).Foreground);
     }
 
     /// <summary>
@@ -325,6 +333,126 @@ public sealed class FluentRollingPickerTests
             ((Paint?)Color.FromRgb(0x8EE3F0), (Color?)Color.FromRgb(0x263B50)),
             (VisualOf(app, band).Background, VisualOf(app, chosen).Foreground)
         );
+    }
+
+    /// <summary>
+    /// A date picker's field that takes the focus draws the Fluent Input's brand line along its box's bottom, growing from the middle
+    /// over durationNormal; the line goes when the popup takes the focus and when the focus leaves; an app's look around the field,
+    /// which then holds the focus, leaves the line on the box.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app, light, in "en", of a column of a date picker with 2000-01-10 chosen, wrapped by the app's Field in a box where
+    ///   the case says so, and a button.
+    ///
+    /// Steps:
+    /// - Focus the picker; pump once, then 100 ms, and draw the field's box; settle and draw again.
+    /// - Press Alt+Down; settle and draw again. Press Escape; settle and draw again. Focus the button; settle and draw again.
+    ///
+    /// Expected:
+    /// - At 100 ms: the edge of colorNeutralStrokeAccessiblePressed, then the line of colorCompoundBrandStroke at the box's bottom
+    ///   under a scale of x between 0 and 1. Settled: the same at a scale of 1.
+    /// - With the popup open: the edge of colorNeutralStrokeAccessible alone; once it closes the focus is back on the field and the
+    ///   line with it; with the focus on the button, the edge alone again.
+    /// </remarks>
+    /// <param name="wrapped">Whether the app's Field wraps the field.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DateField_Focus_GrowsTheBrandLine(bool wrapped)
+    {
+        FluentColors c = FluentTheme.Create(ThemeVariant.Light, Density.Standard, null).Colors;
+        Element picker = default;
+        Element other = default;
+        var options = new DatePickerOptions { Field = wrapped ? field => Elements.Box(field) : null };
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+                Column(
+                    picker = Fluent.DatePicker(Signal.Create<DateOnly?>(new DateOnly(2000, 1, 10)), options),
+                    other = Primitive.Button(Elements.Text("B"), () => { })
+                ),
+            English(Light) with
+            {
+                Height = 600,
+            }
+        );
+        _ = app.PumpAndSettle();
+        NodeHandle box = wrapped ? First(app, picker.Node) : picker.Node;
+        Rect rect = app.Tree.GetRect(box);
+
+        _ = app.Focus(picker);
+        app.Pump(TimeSpan.Zero);
+        app.Pump(TimeSpan.FromMilliseconds(100));
+        List<Drawn> growing = DrawBox(app, box);
+        _ = app.PumpAndSettle();
+        List<Drawn> grown = DrawBox(app, box);
+        _ = app.Keyboard.Press(Key.Down, KeyModifiers.Alt);
+        _ = app.PumpAndSettle();
+        List<Drawn> open = DrawBox(app, box);
+        _ = app.Keyboard.Press(Key.Escape);
+        _ = app.PumpAndSettle();
+        List<Drawn> closed = DrawBox(app, box);
+        _ = app.Focus(other);
+        _ = app.PumpAndSettle();
+        List<Drawn> left = DrawBox(app, box);
+
+        Drawn edge = new(0, rect.Height - 4, rect.Width, 4, c.ColorNeutralStrokeAccessiblePressed, 1);
+        Drawn line = new(0, rect.Height - 4, rect.Width, 4, c.ColorCompoundBrandStroke, 1);
+        Assert.Equal(edge, growing[0]);
+        Assert.InRange(growing[1].Scale, 0.01f, 0.99f);
+        Assert.Equal(line with { Scale = growing[1].Scale }, growing[1]);
+        Assert.Equal([edge, line], grown);
+        Assert.Equal([edge with { Color = c.ColorNeutralStrokeAccessible }], open);
+        Assert.Equal([edge, line], closed);
+        Assert.Equal([edge with { Color = c.ColorNeutralStrokeAccessible }], left);
+    }
+
+    /// <summary>
+    /// Moving the focus onto a date picker's field, wrapped by the app's Field, and off it again, with the line of the focus growing
+    /// and shrinking each time, allocates nothing.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app, light, in "en", of a column of a date picker wrapped by the app's Field in a box, and a button; 20 moves of
+    ///   warm-up.
+    ///
+    /// Steps:
+    /// - Under <c>PerformanceAssert.DoesNotAllocate</c>, 100 runs that focus the picker on an even index and the button on an odd
+    ///   one, each settled.
+    ///
+    /// Expected:
+    /// - No allocation.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task DateField_FocusChange_AllocatesNothing()
+    {
+        Element picker = default;
+        Element other = default;
+        var options = new DatePickerOptions { Field = field => Elements.Box(field) };
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+                Column(
+                    picker = Fluent.DatePicker(Signal.Create<DateOnly?>(new DateOnly(2000, 1, 10)), options),
+                    other = Primitive.Button(Elements.Text("B"), () => { })
+                ),
+            English(Light)
+        );
+        _ = app.PumpAndSettle();
+
+        void Move(int index)
+        {
+            _ = app.Focus((index & 1) == 0 ? picker : other);
+            _ = app.PumpAndSettle();
+        }
+
+        for (int i = 0; i < 20; i++)
+        {
+            Move(i);
+        }
+
+        _ = PerformanceAssert.DoesNotAllocate(100, Move);
     }
 
     /// <summary>
@@ -564,6 +692,46 @@ public sealed class FluentRollingPickerTests
         return false;
     }
 
+    // What a field's box draws over its border, as the Input tests read it: each rectangle in the box's own space, its color, and the
+    // horizontal scale of the transform it is under.
+    private static List<Drawn> DrawBox(HeadlessApp app, NodeHandle box)
+    {
+        Rect rect = app.Tree.GetRect(box);
+        var list = new DisplayList();
+        list.Reset(1);
+        VisualOf(app, box).Draw!(new DrawingContext(list, box), new Rect(0, 0, rect.Width, rect.Height));
+        var drawn = new List<Drawn>();
+        var scales = new Stack<float>();
+        scales.Push(1);
+        DisplayListReader reader = list.GetReader();
+        while (reader.TryNext(out CommandTag tag))
+        {
+            switch (tag)
+            {
+                case CommandTag.FillRect:
+                    FillRectCommand fill = reader.ReadFillRect();
+                    drawn.Add(new Drawn(fill.X, fill.Y, fill.Width, fill.Height, fill.Color, scales.Peek()));
+                    break;
+                case CommandTag.Shape:
+                    ShapeCommand shape = reader.ReadShape();
+                    Color color = shape.BorderWidths.Bottom > 0 && shape.Fill.A == 0 ? shape.BorderColor : shape.Fill;
+                    drawn.Add(new Drawn(shape.X, shape.Y, shape.Width, shape.Height, color, scales.Peek()));
+                    break;
+                case CommandTag.PushState:
+                    scales.Push(reader.ReadState(out _).Transform.M11);
+                    break;
+                case CommandTag.Pop:
+                    reader.ReadPop();
+                    _ = scales.Pop();
+                    break;
+                default:
+                    throw new InvalidOperationException($"The test reads no {tag}.");
+            }
+        }
+
+        return drawn;
+    }
+
     // A row's two looks: the plain one, then the chosen one.
     private static (NodeHandle Plain, NodeHandle Chosen) Looks(HeadlessApp app, NodeHandle row)
     {
@@ -626,4 +794,7 @@ public sealed class FluentRollingPickerTests
 
     private static (float Left, float Top, float Right, float Bottom) Four(EdgeInsets<LengthPercentage> edges) =>
         (edges.Left.ResolveOrZero(0), edges.Top.ResolveOrZero(0), edges.Right.ResolveOrZero(0), edges.Bottom.ResolveOrZero(0));
+
+    // A rectangle a draw function filled, with its color and the horizontal scale it is under.
+    private readonly record struct Drawn(float X, float Y, float Width, float Height, Color Color, float Scale);
 }

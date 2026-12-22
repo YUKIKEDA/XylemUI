@@ -140,6 +140,7 @@ public static partial class Fluent
         private readonly InputSize _size;
         private readonly FieldContext? _field;
         private Element _frame;
+        private InputDress? _dress;
 
         public RollingLook(IReadOnlySignal<FluentTheme> theme, PickerStyle? style, float width)
         {
@@ -153,6 +154,7 @@ public static partial class Fluent
                 Item = Item,
                 FieldText = FieldText,
                 ButtonContent = ButtonContent,
+                FieldFocus = holder => _dress?.FocusOn(holder),
             };
         }
 
@@ -175,6 +177,7 @@ public static partial class Fluent
                 _style
             );
             dress.Dress(frame, texts, default);
+            _dress = dress;
             return frame;
         }
 
@@ -194,7 +197,8 @@ public static partial class Fluent
         }
 
         // A time picker's field box: the segmented field's, which the popup takes its width from.
-        public Element TimeField(SegmentedLook segments, int index, Element row) => _frame = segments.Box(index, row);
+        // The box is at least the time picker's least width, as WinUI's TimePicker (G line 5949), so that it is as wide as its popup.
+        public Element TimeField(SegmentedLook segments, int index, Element row) => _frame = segments.Box(index, row).MinWidth(_width);
 
         // A button of the popup: half the row of the buttons, under a line (W lines 299 to 306), a subtle button's colors.
         public Element Button(Element content)
@@ -283,7 +287,7 @@ public static partial class Fluent
                     return;
                 }
 
-                _ = row.Foreground(_style?.Foreground ?? c.ColorNeutralForeground1)
+                _ = row.Foreground(c.ColorNeutralForeground1)
                     .Hovered(new PaintStyle { Background = c.ColorSubtleBackgroundHover, Foreground = c.ColorNeutralForeground1Hover })
                     .Pressed(new PaintStyle { Background = c.ColorSubtleBackgroundPressed, Foreground = c.ColorNeutralForeground1Pressed });
             });

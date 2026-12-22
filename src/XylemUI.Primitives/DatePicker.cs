@@ -74,6 +74,7 @@ public static partial class Primitive
             row = row.For(locale, static l => l, l => Texts(l.Get()));
             Element field = (_options.Field?.Invoke(row) ?? row).Focusable();
             _field = field.Node;
+            _options.Look?.FieldFocus?.Invoke(field);
             MakeBlock(_field);
             _ = Effect.Create(ShowValue);
             return field.PartKeyContext(PrimitiveKeyBindings.PickerFieldContext).OnClick(Toggle).OnActionsOf<SelectAction>(FieldAction);

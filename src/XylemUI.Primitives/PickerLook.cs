@@ -75,4 +75,10 @@ internal sealed class PickerLook
     /// Gets the content of a button of the popup in place of its text; the button keeps the text's words as its name.
     /// </summary>
     public Func<PickerButton, Element>? ButtonContent { get; init; }
+
+    /// <summary>
+    /// Gets what is told the node that holds a date picker's field's focus, once the picker has made it focusable: the app's look
+    /// around the field where it gives one, else the field's own; a theme's box draws its focus from it.
+    /// </summary>
+    public Action<Element>? FieldFocus { get; init; }
 }
