@@ -68,7 +68,7 @@ public sealed class TextFieldAlignmentTests
     /// - Pump; draw the caret's node.
     ///
     /// Expected:
-    /// - One rectangle, at 0, at half the content width, or at the content width.
+    /// - One rectangle, at 0, at half the content width, or at the content width, each within the half pixel the drawing rounds to.
     /// </remarks>
     /// <param name="alignment">The column's alignment.</param>
     /// <returns>A task that completes when the test ends.</returns>
@@ -91,7 +91,7 @@ public sealed class TextFieldAlignmentTests
             TextAlignment.Center => width / 2,
             _ => width,
         };
-        Assert.Equal(expected, caret.X, 3);
+        Assert.InRange(caret.X, expected - 0.5f, expected + 0.5f);
     }
 
     /// <summary>
