@@ -240,17 +240,7 @@ internal static partial class LayoutEngine
                 floatTop = subgrids.FloatCount;
                 subgridNameTop = subgrids.NameCount;
                 items = HoistSubgridItems(tree, itemScratch, itemTop, items, subgrids, in parent, c.InnerNodeSize);
-            }
-
-            // A subgrid's edges whose tracks hold none of its items still size them by its margin, padding, and border.
-            if (sharedColumns.IsShared)
-            {
-                items = AddEdgeItems(itemScratch, itemTop, items, inline: true, in sharedColumns, c.ContentInset.Left, c.ContentInset.Right);
-            }
-
-            if (sharedRows.IsShared)
-            {
-                items = AddEdgeItems(itemScratch, itemTop, items, inline: false, in sharedRows, c.ContentInset.Top, c.ContentInset.Bottom);
+                items = AddSubgridEdges(tree, itemScratch, itemTop, items, parent.MarginBasis);
             }
 
             // 6. The sizes of the tracks, the columns first.

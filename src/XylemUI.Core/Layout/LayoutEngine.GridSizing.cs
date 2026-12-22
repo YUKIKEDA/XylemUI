@@ -1345,6 +1345,11 @@ internal static partial class LayoutEngine
     // margins_axis_sums_with_baseline_shims): a horizontal percentage margin is 0, as the container's width may not be known.
     private static Size MarginSums(UiTree tree, in GridItemState item, float width)
     {
+        if (item.Phantom)
+        {
+            return new Size(item.Extra.Horizontal, item.Extra.Vertical);
+        }
+
         if (item.Bare)
         {
             return new Size(0, item.BaselineShim);
@@ -1430,6 +1435,11 @@ internal static partial class LayoutEngine
     // aspect ratio and clamped by its limits.
     private static OptionalSize KnownDimensions(UiTree tree, in GridItemState item, OptionalSize area)
     {
+        if (item.Phantom)
+        {
+            return new OptionalSize(0, 0);
+        }
+
         // A bare item stretched in an axis has the area there. The baseline shim is 0 for it: only an item aligned by its baseline
         // has one, and that item is not stretched.
         if (item.Bare)
@@ -1592,6 +1602,11 @@ internal static partial class LayoutEngine
         OptionalSize innerNodeSize
     )
     {
+        if (item.Phantom)
+        {
+            return 0;
+        }
+
         // A bare item has no preferred size, no keyword, and no minimum size: its automatic minimum, with no padding or border.
         if (item.Bare)
         {

@@ -240,113 +240,136 @@ internal static partial class LayoutEngine
         }
     }
 
-    // A subgrid's hypothetical items (CSS Grid 2 §9): at an edge of a shared axis whose track holds none of its items, each item
-    // in the occupied track nearest that edge is copied, its span extended to the edge and its margin there grown by the
-    // subgrid's room at the edge (LeadIn or LeadOut, and the padding, border, and gutter). The copies size only that axis's
-    // tracks; they are not placed. Returns the items with the copies after them.
-    private static Span<GridItemState> AddEdgeItems(
+    // The hypothetical items of this grid's own subgrid items (CSS Grid 2 §9): at each edge of a shared axis
+    // whose track holds none of the subgrid's items, one item of no size in that track alone, its margin there the subgrid's
+    // margin, extra margin, padding, border, and gutter at the edge (one item for both edges of a one-track subgrid). Chrome 159
+    // does so, where the spec copies the items of the occupied track nearest the edge with their spans grown to it, and does
+    // so for an empty subgrid too, where the spec adds none (Fixtures/XylemUI, subgrid_padding_empty_edge_track,
+    // subgrid_empty_padding_auto_tracks; design §3.3). In an axis this grid shares, they go up with its items (IsExported), so
+    // the grid that sizes the tracks has those of every subgrid in it. Returns the items with them after.
+    private static Span<GridItemState> AddSubgridEdges(
+        UiTree tree,
         ScratchStack<GridItemState> itemScratch,
         int itemTop,
         Span<GridItemState> items,
-        bool inline,
-        scoped in SubgridAxis shared,
-        float insetStart,
-        float insetEnd
+        float marginBasis
     )
     {
-        byte axis = AxisBit(inline);
-        float before = shared.LeadIn + insetStart;
-        float after = shared.LeadOut + insetEnd;
-        int first = int.MaxValue;
-        int last = int.MinValue;
-        foreach (ref GridItemState item in items)
+        int count = 0;
+        for (int i = 0; i < items.Length; i++)
         {
-            if (SizesAxis(in item, axis))
+            for (byte axis = ColumnAxis; axis <= RowAxis; axis <<= 1)
             {
-                first = Math.Min(first, inline ? item.ColumnStart : item.RowStart);
-                last = Math.Max(last, inline ? item.ColumnEnd : item.RowEnd);
+                if (!items[i].Hoisted && (items[i].SubgridAxes & axis) != 0)
+                {
+                    count += EdgeCount(items, i, axis == ColumnAxis, out _, out _);
+                }
             }
         }
 
-        bool atStart = first != int.MaxValue && first > 0 && before > 0;
-        bool atEnd = last != int.MinValue && last < shared.Span && after > 0;
-        if (!atStart && !atEnd)
+        if (count == 0)
         {
             return items;
         }
 
-        int count = 0;
-        foreach (ref GridItemState item in items)
-        {
-            count += atStart && Starts(in item, first) ? 1 : 0;
-            count += atEnd && Ends(in item, last) ? 1 : 0;
-        }
-
-        // The items move into one span with room for the copies, as HoistSubgridItems does.
         int length = items.Length;
         Span<GridItemState> own = items;
         itemScratch.PopTo(itemTop);
         items = itemScratch.Push(length + count);
         own.CopyTo(items);
         int next = length;
-        byte others = (byte)((ColumnAxis | RowAxis) & ~axis);
         for (int i = 0; i < length; i++)
         {
-            if (atStart && Starts(in items[i], first))
+            for (byte axis = ColumnAxis; axis <= RowAxis; axis <<= 1)
             {
-                ref GridItemState copy = ref items[next++];
-                copy = Phantom(in items[i], others);
-                if (inline)
+                bool inline = axis == ColumnAxis;
+                if (items[i].Hoisted || (items[i].SubgridAxes & axis) == 0 || EdgeCount(items, i, inline, out bool atStart, out bool atEnd) == 0)
                 {
-                    copy.ColumnStart = 0;
-                    copy.Extra = copy.Extra with { Left = copy.Extra.Left + before };
+                    continue;
                 }
-                else
-                {
-                    copy.RowStart = 0;
-                    copy.Extra = copy.Extra with { Top = copy.Extra.Top + before };
-                }
-            }
 
-            if (atEnd && Ends(in items[i], last))
-            {
-                ref GridItemState copy = ref items[next++];
-                copy = Phantom(in items[i], others);
-                if (inline)
+                ref readonly GridItemState subgrid = ref items[i];
+                ref readonly LayoutStyle style = ref StyleOf(tree, in subgrid);
+                Edges room =
+                    EdgeInsets.ResolveOrZero(style.Margin, marginBasis)
+                    + subgrid.Extra
+                    + WithGutter(EdgeInsets.ResolveOrZero(style.Padding, marginBasis) + EdgeInsets.ResolveOrZero(style.Border, marginBasis), in style);
+                float before = inline ? room.Left : room.Top;
+                float after = inline ? room.Right : room.Bottom;
+                int start = inline ? subgrid.ColumnStart : subgrid.RowStart;
+                int end = inline ? subgrid.ColumnEnd : subgrid.RowEnd;
+                if (end - start == 1)
                 {
-                    copy.ColumnEnd = shared.Span;
-                    copy.Extra = copy.Extra with { Right = copy.Extra.Right + after };
+                    items[next++] = Edge(in subgrid, axis, start, end, before, after);
+                    continue;
                 }
-                else
+
+                if (atStart)
                 {
-                    copy.RowEnd = shared.Span;
-                    copy.Extra = copy.Extra with { Bottom = copy.Extra.Bottom + after };
+                    items[next++] = Edge(in subgrid, axis, start, start + 1, before, 0);
+                }
+
+                if (atEnd)
+                {
+                    items[next++] = Edge(in subgrid, axis, end - 1, end, 0, after);
                 }
             }
         }
 
         return items;
 
-        bool Starts(in GridItemState item, int line) => SizesAxis(in item, axis) && (inline ? item.ColumnStart : item.RowStart) == line;
-
-        bool Ends(in GridItemState item, int line) => SizesAxis(in item, axis) && (inline ? item.ColumnEnd : item.RowEnd) == line;
-
-        static bool SizesAxis(in GridItemState item, byte axis) => (item.SkipAxes & axis) == 0;
-
-        static GridItemState Phantom(in GridItemState item, byte others)
+        // The edge items of the subgrid item at i in an axis: 1 for a one-track subgrid that holds no item, else 1 for each edge
+        // track that holds none. An item holds a track where it sizes the axis there or is a subgrid that shares it.
+        static int EdgeCount(Span<GridItemState> items, int i, bool inline, out bool atStart, out bool atEnd)
         {
-            GridItemState copy = item;
-            copy.Phantom = true;
-            copy.SkipAxes |= others;
-            copy.SubgridAxes = 0;
-            copy.HoistCount = 0;
-            copy.Bare = false;
-            copy.HasGridAreaSize = false;
-            copy.HasKnownDimensions = false;
-            copy.MinContentCache = OptionalSize.None;
-            copy.MaxContentCache = OptionalSize.None;
-            copy.MinimumCache = OptionalSize.None;
-            return copy;
+            ref readonly GridItemState subgrid = ref items[i];
+            byte axis = AxisBit(inline);
+            int start = inline ? subgrid.ColumnStart : subgrid.RowStart;
+            int end = inline ? subgrid.ColumnEnd : subgrid.RowEnd;
+            atStart = true;
+            atEnd = true;
+            for (int k = 0; k < subgrid.HoistCount; k++)
+            {
+                ref readonly GridItemState item = ref items[subgrid.HoistStart + k];
+                if ((item.SkipAxes & axis) != 0 && (item.SubgridAxes & axis) == 0)
+                {
+                    continue;
+                }
+
+                atStart &= (inline ? item.ColumnStart : item.RowStart) != start;
+                atEnd &= (inline ? item.ColumnEnd : item.RowEnd) != end;
+            }
+
+            return end - start == 1 ? (atStart ? 1 : 0) : (atStart ? 1 : 0) + (atEnd ? 1 : 0);
+        }
+
+        static GridItemState Edge(in GridItemState subgrid, byte axis, int start, int end, float before, float after)
+        {
+            GridItemState edge = subgrid;
+            edge.Phantom = true;
+            edge.Hoisted = false;
+            edge.SubgridAxes = 0;
+            edge.HoistCount = 0;
+            edge.ForeignAxes = 0;
+            edge.SkipAxes = (byte)((ColumnAxis | RowAxis) & ~axis);
+            edge.Bare = false;
+            edge.HasGridAreaSize = false;
+            edge.HasKnownDimensions = false;
+            edge.MinContentCache = OptionalSize.None;
+            edge.MaxContentCache = OptionalSize.None;
+            edge.MinimumCache = OptionalSize.None;
+            if (axis == ColumnAxis)
+            {
+                (edge.ColumnStart, edge.ColumnEnd) = (start, end);
+                edge.Extra = new Edges(before, 0, after, 0);
+            }
+            else
+            {
+                (edge.RowStart, edge.RowEnd) = (start, end);
+                edge.Extra = new Edges(0, before, 0, after);
+            }
+
+            return edge;
         }
     }
 

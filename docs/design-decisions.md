@@ -3144,6 +3144,9 @@ Rejected:
   - subgrid の gap をいつも無視する、または既定を 0 のままにする（Chrome と結果が違う。問い 4）
   - span が自動の subgrid を親の残りのトラックすべてにまたがらせる（CSS に無い既定。問い 5）
   - subgrid の余白をトラックの計算に入れない（辺のトラックが足りず中身がはみ出す。問い 6）
+  - 辺の子に余白を足すだけで、空の辺のトラックに仮の子を足さない（問い 6 の (b)。2026-12-21 に「Chrome は足さない」として一度選んだが、根拠の fixture は辺のトラックが固定の 5px で見分けられなかった。辺を `auto` にすると Chrome 159 は仮の子を足すので、2026-12-22 に (a) に戻した。https://github.com/YUKIKEDA/XylemUI/pull/1532#issuecomment-7933379913 ）
+  - 仮の子を、仕様の文のとおり、辺にいちばん近い子のあるトラックの子を span の数ごとに写し、span を辺まで伸ばして作る（Chrome 159 と結果が違う。辺のトラックが固定の 5px の fixture `subgrid_padding_empty_edge_track` で、親が Chrome の 70 でなく 90 になる）
+  - 中身が空の subgrid は辺の余白をトラックに入れない（CSS Grid 2 §9 の文は「空でない subgrid」にだけ仮の子を足す。Chrome 159 は空でも入れるので、オーナーが Chrome に合わせた。https://github.com/YUKIKEDA/XylemUI/pull/1543#issuecomment-7934862154 ）
   - subgrid の中だけで baseline を揃える（隣の組と baseline がずれる。問い 7）
   - subgrid になれない時に例外を投げる（CSS で正しい木が例外になる。問い 8）
   - 親のトラックの世代を鍵にして subgrid の結果をキャッシュに持つ（subgrid ごとに鍵が増える。実装の PR で 1 か所の変更を測り、差が大きければ問い直す。問い 9）
