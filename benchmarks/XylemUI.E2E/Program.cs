@@ -78,6 +78,8 @@
 //   glyph-resolve-child N T [--emoji] [--from F]  one sample of it: N new glyphs on T threads, to the workers from F on
 //   hit-region                 writing a hit region, and testing a point against 1,000 that miss it, plain and in a clip (row R4e)
 //   input                      delivering a pointer move through routes of depth 1 and 50, and one that changes the hover (row V1c)
+//   group-draw                 the draw stage of 1,000 leaves 1 and 10 below a state group's mark, plain, with a group look, and
+//                              with the mark hovered, with no window (row P02d5)
 //   image-upload [runs]        an image's upload with its mipmaps, by size: the CPU time of the draw that uploads it and the
 //                              time until the GPU has done its frame (row IM1)
 //   image-decode <file> [runs] one image file decoded at its size and at the widths 1,024, 400, and 100 (row IM1, 1b-2)
@@ -300,7 +302,10 @@
 //   tilegrid                   no window: a grid of 10,000 tiles, 4 a line or counted from their least length: scrolls inside
 //                              the rows made and down, a resize that changes the count in a line, and a far ScrollToIndex, timed
 //                              by stage, with their bytes; and the line cache of 1,000,000 tiles, with and without headers (row
-//                              P02e2, TileGridCost.cs); --min-first runs the counted form first
+//                              P02e2, TileGridCost.cs); --min-first runs the counted form first; --gridview runs the same grid
+//                              as an extended GridView instead: the arrows along and across the lines, Shift+Down, PageDown, Down
+//                              across the headers of a grid in groups, and the band's moves, timed by stage, with their bytes (row
+//                              B4, GridViewCost.cs)
 using System.Globalization;
 using XylemUI.E2E;
 
@@ -395,6 +400,7 @@ return SceneErrors.Finish(
         "image-scroll" => ImageCost.Scroll(Number(1, 600)),
         "image-play" => ImagePlay.Run(args[1], Number(2, 10), args.Contains("--warp")),
         "input" => InputCost.Run(),
+        "group-draw" => StateGroupDrawCost.Run(),
         "touchpad" => TouchpadCost.Run(),
         "lists" => ListCost.Run(testIds: args.Contains("--test-ids")),
         "todo" => TodoCost.Run(),
@@ -539,7 +545,7 @@ return SceneErrors.Finish(
         "app-startup" => AppStartup.Run(args),
         "input-latency" => InputLatency.Run(args),
         "fluent-status" => FluentStatusCost.Run(reverse: args.Contains("--reverse")),
-        "tilegrid" => TileGridCost.Run(minFirst: args.Contains("--min-first")),
+        "tilegrid" => args.Contains("--gridview") ? GridViewCost.Run() : TileGridCost.Run(minFirst: args.Contains("--min-first")),
         _ => Unknown(scenario),
     }
 );

@@ -2515,6 +2515,22 @@ Rejected:
 
 ---
 
+## ポップアップが置かれた辺を読む口（行 B6）
+
+Decision（Issue #1522、2026-12-21 にオーナーが 4 問とも推奨のとおりに決定。名前と細部は、設計の PR #1523 の提案 1〜6 を同じ日にオーナーが決定。https://github.com/YUKIKEDA/XylemUI/pull/1523#issuecomment-7910427009 ）:
+  ポップアップの中身は、中身を作っている間に `PopupPlacedSide.Read()` でハンドルを取り、`Draw` の関数で `Side`（`PopupSide`）と `AnchorAt` を読む。値は置き場所を求める時に書き、同じフレームの表示リストに入る。角と角の置き方と、どちらの軸でも外にない置き方は `None` にする。
+
+Reason:
+  反転したフレームで、三角が同じフレームに正しい辺へ出る。フレームでは浮動小数 1 つと enum 1 つを書くだけで、確保も作り直しも layout も増えない。Fluent v9 の矢印も layout に関わらず、置いた側の属性と辺に沿った位置で置く（`1f59fc2` の `react-positioning/library/src/createArrowStyles.ts` 73〜74・103〜119 行目、`utils/writeArrowUpdates.ts` 12〜17 行目）。ずらしの後もアンカーを指すには、辺だけでなく辺に沿った位置が要る。
+
+Rejected:
+  - 読むだけのシグナルに書き、中身が作り直しと layout で三角を動かす（反転した最初のフレームは前の辺で描かれ、作り直しと layout が 1 回増える。問い 1）
+  - 読み口を足さず、`PopupOptions` に置いた後に呼ばれるコールバックを足す（Fluent v9 の `onPositioningEnd`、`createPositionManager.ts` 151〜162 行目。部品がコールバックから描く値を自分で持ち直す。問い 4）
+  - 辺だけを返し、三角をいつも辺の真ん中に描く（XylemUI の置き場所はずらすので、三角がアンカーを指さなくなる。WinUI はずらさず 12 の置き方から選ぶ。microsoft-ui-xaml `3f2cbed9` の `controls/dev/TeachingTip/TeachingTip.idl` 24〜40 行目。問い 2）
+  - 両方の軸で外にある置き方では、縦の軸の辺にする（角で触れるだけのポップアップの三角は、アンカーを指さない。問い 3）
+
+---
+
 ## ポップアップの種類と候補の一覧（行 PP1）
 
 Decision（行 PP1 の Grill の 1 巡目、Issue #1094。2026-12-06 にオーナーがすべて推奨のとおりに決定、https://github.com/YUKIKEDA/XylemUI/issues/1094#issuecomment-7454538191 ）:
