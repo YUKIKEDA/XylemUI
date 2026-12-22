@@ -691,7 +691,15 @@ public static partial class ElementExtensions
             throw new ArgumentException("A text trimmed at its start or in its middle shows one line.", nameof(maxLines));
         }
 
-        return WriteTextStyle(element, new InheritedTextStyle { Fields = TextStyleFields.Trimming, Trimming = value, TrimLines = maxLines });
+        return WriteTextStyle(
+            element,
+            new InheritedTextStyle
+            {
+                Fields = TextStyleFields.Trimming,
+                Trimming = value,
+                TrimLines = maxLines,
+            }
+        );
     }
 
     /// <summary>

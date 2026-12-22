@@ -127,7 +127,8 @@ public static partial class Primitive
 
         public Element Build()
         {
-            Element leaf = Elements.Text(Write);
+            // A field's text and its placeholder are not trimmed, whatever the containers above give (design §4.13, "Inheritance").
+            Element leaf = Elements.Text(Write).TextTrimming(TextTrimming.None);
             _tree = leaf.Tree!;
             _leaf = leaf.Node;
             Element caret = Box().Draw(DrawCaret);
@@ -137,8 +138,8 @@ public static partial class Primitive
             // The text and the placeholder share a box in the field's flow, inside the field's padding, at least as wide as the field
             // so that the placeholder has the field's width to wrap in.
             Element content =
-                options.Placeholder is { } placeholder ? Container(leaf, PlaceholderOf(Elements.Text(placeholder)))
-                : options.PlaceholderSource is { } source ? Container(leaf, PlaceholderOf(Elements.Text(source)))
+                options.Placeholder is { } placeholder ? Container(leaf, PlaceholderOf(Elements.Text(placeholder).TextTrimming(TextTrimming.None)))
+                : options.PlaceholderSource is { } source ? Container(leaf, PlaceholderOf(Elements.Text(source).TextTrimming(TextTrimming.None)))
                 : Container(leaf);
             _content = content.Node;
 

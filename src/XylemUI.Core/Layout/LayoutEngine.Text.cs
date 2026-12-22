@@ -125,8 +125,13 @@ internal static partial class LayoutEngine
     }
 #endif
 
-    // A text leaf's content widths; they do not depend on the height.
-    private static IntrinsicWidths TextIntrinsicWidths(TextContext context, TextLeaf leaf)
+    /// <summary>
+    /// Returns a text leaf's content widths, which do not depend on the height (design §3.2, §4.13).
+    /// </summary>
+    /// <param name="context">The text tools.</param>
+    /// <param name="leaf">The text and its caches.</param>
+    /// <returns>The min-content and max-content widths.</returns>
+    internal static IntrinsicWidths TextIntrinsicWidths(TextContext context, TextLeaf leaf)
     {
         ShapedTextCache shaped = Shape(context, leaf);
         (float min, float max) = ContentWidths(context, leaf, shaped);
