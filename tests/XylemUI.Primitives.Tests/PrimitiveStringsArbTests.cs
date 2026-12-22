@@ -158,6 +158,8 @@ public sealed class PrimitiveStringsArbTests
         "pagerPageLabel",
         "maskIncompleteError",
         "infoButtonLabel",
+        "emojiPickerSearchHint",
+        "emojiPickerRecentLabel",
     ];
 
     /// <summary>

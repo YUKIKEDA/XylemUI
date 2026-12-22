@@ -15,6 +15,13 @@
       Private="false"
       SkipGetTargetFrameworkProperties="true"
     />
+    <!-- The same, for the generator of the emoji picker's tables (design §13.1, "絵文字の選択"). -->
+    <ProjectReference
+      Include="..\..\tools\EmojiTableGen\EmojiTableGen.csproj"
+      ReferenceOutputAssembly="false"
+      Private="false"
+      SkipGetTargetFrameworkProperties="true"
+    />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="xunit.v3" />

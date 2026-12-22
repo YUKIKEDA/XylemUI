@@ -1,0 +1,241 @@
+using XylemUI.Text;
+using static XylemUI.Elements;
+using NodeHandle = XylemUI.Handle<XylemUI.UiNode>;
+
+namespace XylemUI.Primitives;
+
+/// <content>
+/// The emoji picker (design §13.1, "絵文字の選択").
+/// </content>
+public static partial class Primitive
+{
+    /// <summary>
+    /// Makes an emoji picker (design §13.1, "絵文字の選択"): a search field over a grid of Unicode's emoji in its groups, with the ones
+    /// picked before first. The search looks in the names and the search words of the window's language and of English. A click,
+    /// Enter, or Space on an emoji picks it. One that has skin tones shows them in a small list at a press of the right button, and
+    /// at the application key or Shift+F10. An emoji the fonts do not draw is not listed. The names are in the app's binary for the
+    /// locales the app declares, and an app with no picker has none of them.
+    /// </summary>
+    /// <param name="onPick">What runs with the emoji picked. The picker stays: a popup around it is the app's to close.</param>
+    /// <param name="options">The emoji picked before and the looks; the defaults when <see langword="null"/>.</param>
+    /// <returns>The column of the field and the grid; the grid takes the height the column has left.</returns>
+    /// <exception cref="InvalidOperationException">No window's root function is running, or there is no current scope.</exception>
+    public static Element EmojiPicker(Action<string> onPick, EmojiPickerOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(onPick);
+        RequireScope(nameof(EmojiPicker));
+        return new EmojiPickerState(onPick, options ?? new EmojiPickerOptions()).Build();
+    }
+
+    // One picker: the query, the items shown, and the emoji picked before. An item is a number: an emoji's index in EmojiTable, or,
+    // for one picked before, FirstRecent and the index and the skin tone, so that an emoji in both places is two items.
+    private sealed class EmojiPickerState(Action<string> onPick, EmojiPickerOptions options)
+    {
+        private const float CellSize = 40;
+        private const int FirstRecent = EmojiTable.Count;
+        private const int RecentGroup = -1;
+        private const int Tones = EmojiTable.ToneCount + 1;
+
+        private readonly Signal<string> _query = Signal.Create(string.Empty);
+        private readonly Signal<bool> _noMatch = Signal.Create(false);
+        private readonly Signal<IReadOnlyList<int>> _shown = Signal.Create<IReadOnlyList<int>>([]);
+        private readonly EmojiSearch _search = new();
+        private readonly bool[] _matches = new bool[EmojiTable.Count];
+        private readonly List<int> _items = new(EmojiTable.Count);
+        private readonly List<int> _recent = [];
+        private IReadOnlySignal<PrimitiveStrings> _strings = null!;
+        private UiTree _tree = null!;
+        private TextLanguage _language;
+
+        public Element Build()
+        {
+            _strings = PrimitiveStrings.Use();
+            Element search = SearchField(
+                _query,
+                new SearchFieldOptions { Placeholder = _strings.Get().EmojiPickerSearchHint, FieldMade = NameSearch }
+            );
+            _tree = search.Tree!;
+            _language = _tree.Text is null ? default : _tree.DefaultTextLanguage(out _);
+            TakeRecent();
+            _ = Effect.Create(Filter);
+            Element grid = GridView(
+                _shown,
+                static item => item,
+                new SelectionModel<int>(SelectionMode.None),
+                Cell,
+                static item => item >= FirstRecent ? RecentGroup : EmojiTable.GroupOf(item),
+                GroupHeader,
+                new TileLayout { MinTileExtent = CellSize, TileExtent = CellSize },
+                new ListBoxOptions<int, int> { OnInvoke = item => Pick(IndexOf(item), ToneOf(item)) }
+            );
+            _tree.SetStyle(grid.Node, _tree.Nodes.GetRef(grid.Node).Layout.Style with { FlexGrow = 1, MinHeight = Length.Px(0) });
+
+            // The text shown while nothing matches, which assistive technology reads politely as it appears, as a property grid's.
+            Element empty = Elements.Text(() => _noMatch.Get() ? _strings.Get().NoResultsFound : string.Empty);
+            _tree.SetPartAccessibility(empty.Node, new AccessibilityInfo { Live = SemanticsLive.Polite });
+            _ = Effect.Create(() => ThemeLayout.Show(empty, _noMatch.Get()));
+            return Column(search, empty, grid);
+        }
+
+        private static int RecentItem(int index, int tone) => FirstRecent + (index * Tones) + tone;
+
+        private static int IndexOf(int item) => item >= FirstRecent ? (item - FirstRecent) / Tones : item;
+
+        private static int ToneOf(int item) => item >= FirstRecent ? (item - FirstRecent) % Tones : 0;
+
+        // The app's saved emoji: one saved elsewhere may be of a newer Unicode, or one these fonts do not draw.
+        private void TakeRecent()
+        {
+            foreach (string emoji in options.Recent)
+            {
+                if (_recent.Count == options.MaxRecent)
+                {
+                    return;
+                }
+
+                if (
+                    EmojiTable.TryFind(emoji, out int index, out int tone)
+                    && EmojiFonts.IsDrawn(_tree.Text, emoji, _language)
+                    && !_recent.Contains(RecentItem(index, tone))
+                )
+                {
+                    _recent.Add(RecentItem(index, tone));
+                }
+            }
+        }
+
+        private void NameSearch(Element field)
+        {
+            UiTree tree = field.Tree!;
+            NodeHandle node = field.Node;
+            _ = Effect.Create(() =>
+            {
+                string name = _strings.Get().EmojiPickerSearchHint;
+                AccessibilityInfo own = tree.PartAccessibilityOf(node) ?? Roles.Edit;
+                tree.SetPartAccessibility(node, own with { Name = name });
+            });
+        }
+
+        // The emoji that match the query, in the list's order. The ones picked before come first while nothing is typed: a search
+        // shows each emoji once. One picked now joins them when the query changes next, so that no cell moves under the pointer.
+        private void Filter()
+        {
+            bool searching = _search.Find(_query.Get(), _strings.Get().EmojiNames, _matches);
+            ReadOnlySpan<bool> drawn = EmojiFonts.Drawn(_tree.Text, _language);
+            _items.Clear();
+            if (!searching)
+            {
+                _items.AddRange(_recent);
+            }
+
+            for (int i = 0; i < EmojiTable.Count; i++)
+            {
+                if (_matches[i] && drawn[i])
+                {
+                    _items.Add(i);
+                }
+            }
+
+            _noMatch.Set(searching && _items.Count == 0);
+            if (!_shown.Peek().SequenceEqual(_items))
+            {
+                _shown.Set(_items.ToArray());
+            }
+        }
+
+        private Element GroupHeader(int group) =>
+            Elements.Text(() => group == RecentGroup ? _strings.Get().EmojiPickerRecentLabel : _strings.Get().EmojiNames.GroupNameOf(group));
+
+        private Element Cell(ListRowLook<int> look)
+        {
+            int item = look.Item.Get();
+            int index = IndexOf(item);
+            Element cell = Look(index, ToneOf(item));
+            return EmojiTable.TonesOf(index) == EmojiTones.None ? cell : WithTones(cell, index);
+        }
+
+        // A cell with an emoji in its middle, named in the window's language. What the cell shows is left out of the accessibility
+        // tree, which would read the emoji's own name after it.
+        private Element Look(int index, int tone)
+        {
+            string text = EmojiTable.TextOf(index, tone);
+            Element content = options.Cell?.Invoke(text) ?? Elements.Text(text);
+            _tree.SetPartAccessibility(content.Node, Roles.Excluded);
+            return Box(content)
+                .AlignItems(AlignItems.Center)
+                .JustifyContent(JustifyContent.Center)
+                .Accessible(Computed.Create(() => new AccessibilityInfo { Name = _strings.Get().EmojiNames.NameOf(index, tone) }));
+        }
+
+        // The skin tones of an emoji open from its cell as a context menu does: at the up of the right button, the up of the
+        // application key, and the action of Shift+F10. Assistive technology sees a cell that expands.
+        private Element WithTones(Element cell, int index)
+        {
+            var open = Signal.Create(false);
+            return cell.Flyout(open, () => ToneList(index, open))
+                .On(PointerEventKind.Up, EventPhase.Bubble, (in PointerEvent e) =>
+                {
+                    if (e.Button == PointerButton.Right)
+                    {
+                        e.StopPropagation();
+                        open.Set(true);
+                    }
+                })
+                .OnAction<MenuActions.OpenContextMenu>((in ActionEvent<MenuActions.OpenContextMenu> _) => open.Set(true))
+                .On(KeyEventKind.Up, EventPhase.Bubble, (in KeyEvent e) =>
+                {
+                    if (IsMenuKeyUp(e))
+                    {
+                        e.StopPropagation();
+                        open.Set(true);
+                    }
+                });
+        }
+
+        private Element ToneList(int index, Signal<bool> open)
+        {
+            var tones = new List<int>(EmojiTable.ToneCount);
+            for (int tone = 1; tone <= EmojiTable.ToneCount; tone++)
+            {
+                if (EmojiFonts.IsDrawn(_tree.Text, EmojiTable.TextOf(index, tone), _language))
+                {
+                    tones.Add(tone);
+                }
+            }
+
+            Element list = GridView(
+                    Signal.Create<IReadOnlyList<int>>(tones),
+                    static tone => tone,
+                    new SelectionModel<int>(SelectionMode.None),
+                    look => Look(index, look.Item.Get()),
+                    new TileLayout { Columns = EmojiTable.ToneCount, TileExtent = CellSize },
+                    new ListBoxOptions<int, int>
+                    {
+                        OnInvoke = tone =>
+                        {
+                            open.Set(false);
+                            Pick(index, tone);
+                        },
+                    }
+                )
+                .Width(CellSize * EmojiTable.ToneCount)
+                .Height(CellSize);
+            return options.Panel?.Invoke(list) ?? list;
+        }
+
+        private void Pick(int index, int tone)
+        {
+            int item = RecentItem(index, tone);
+            _ = _recent.Remove(item);
+            _recent.Insert(0, item);
+            if (_recent.Count > options.MaxRecent)
+            {
+                _recent.RemoveAt(_recent.Count - 1);
+            }
+
+            string emoji = EmojiTable.TextOf(index, tone);
+            onPick(emoji);
+            options.OnUsed?.Invoke(emoji);
+        }
+    }
+}

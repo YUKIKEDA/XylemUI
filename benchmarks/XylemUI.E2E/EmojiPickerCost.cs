@@ -1,0 +1,210 @@
+using System.Diagnostics;
+using System.Numerics;
+using XylemUI.Platform.Windows;
+using XylemUI.Primitives;
+using XylemUI.Text;
+using NodeHandle = XylemUI.Handle<XylemUI.UiNode>;
+
+namespace XylemUI.E2E;
+
+// The costs of the emoji picker (row B8, design §13.1, "絵文字の選択"): Primitive.EmojiPicker in a window core with no window and no GPU,
+// as CommandBarFlyoutCost's, 400 x 500 at scale 1, with text by DirectWrite and the English names. The clock steps 16 ms a frame.
+//
+// 1. The frame that shows the picker, over 31 rounds: with a font provider made for the round, where the check of which emoji the fonts
+//    draw runs over the whole list (first_), and again with the same provider, where its answer is kept (again_). Each is timed from
+//    the change of the signal that shows the picker to the end of the frame.
+// 2. The frames of a scroll through the whole list, 40 a frame (a line of cells), down and back up: the first pass makes the strings of
+//    the emoji it shows and their names, and the pass after it makes none; the median and the greatest time, and the bytes of a frame.
+// 3. The frame of a letter typed or taken back in the search field, over "c", "ca", "cat", and back to nothing.
+internal static class EmojiPickerCost
+{
+    private const int Samples = 31;
+    private static readonly string[] Letters = ["c", "a", "t"];
+
+    public static int Run()
+    {
+        UiThread.Initialize();
+
+        // The clock's first read runs Stopwatch's static constructor: before any counted window (.cursor/rules/bench.mdc).
+        _ = Stopwatch.GetTimestamp();
+        _ = Stopwatch.Frequency;
+        using var report = new Report("emoji-picker");
+        var first = new List<double>();
+        var again = new List<double>();
+        for (int i = -3; i < Samples; i++)
+        {
+            using var scene = new PickerScene();
+            double cold = scene.TimeShow();
+            scene.Hide();
+            double kept = scene.TimeShow();
+            if (i >= 0)
+            {
+                first.Add(cold);
+                again.Add(kept);
+            }
+        }
+
+        report.Series("first_show_us", first);
+        report.Series("again_show_us", again);
+        using (var scene = new PickerScene())
+        {
+            _ = scene.TimeShow();
+            scene.WriteScroll(report, "scroll_first_");
+            scene.WriteScroll(report, "scroll_again_");
+            scene.WriteTyping(report);
+        }
+
+        return 0;
+    }
+
+    private sealed class PickerScene : IDisposable
+    {
+        private static readonly SystemAppearance Os = new(ColorScheme.Light, false, Color.FromRgb(0x0078D4), null);
+
+        private readonly DirectWriteFontProvider _fonts = new();
+        private readonly TextContext _text;
+        private readonly ThemeFollowCost.FlagScheduler _scheduler = new();
+        private readonly ThemeFollowCost.NoWindow _window;
+        private readonly WindowCore _core;
+        private readonly UiTree _tree;
+        private readonly StepClock _time = new();
+        private readonly Signal<bool> _shown = Signal.Create(false);
+        private Element _picker;
+
+        public PickerScene()
+        {
+            _text = new TextContext(_fonts);
+            _window = new ThemeFollowCost.NoWindow(_scheduler);
+            _core = new WindowCore(_text, new ThemeFollowCost.SceneSettings(Os), null, null, null, null);
+            _tree = _core.Tree;
+            _core.Connect(_window, new GlyphAtlas(static () => new DirectWriteGlyphRasterizer()), Color.FromRgb(0xFFFFFF), _time);
+            _window.Attach();
+            _core.Mount(Root, null, Os, "emoji-picker", new Size(400, 500), 1);
+            _window.RootMounted();
+            _core.Input.SetActive(true);
+            _core.Frames.RunFrame();
+        }
+
+        // The microseconds of the frame that shows the picker, with the change that asks for it.
+        public double TimeShow()
+        {
+            Step();
+            long start = Stopwatch.GetTimestamp();
+            _shown.Set(true);
+            _core.Frames.RunFrame();
+            double micros = Stopwatch.GetElapsedTime(start).TotalMicroseconds;
+            if (Grid().MaxOffset.Get().Y < 1_000)
+            {
+                throw new InvalidOperationException("The picker shows no emoji.");
+            }
+
+            return micros;
+        }
+
+        public void Hide()
+        {
+            Step();
+            _shown.Set(false);
+            _core.Frames.RunFrame();
+        }
+
+        // A pass down the list and up again, a line a frame.
+        public void WriteScroll(Report report, string prefix)
+        {
+            float end = Grid().MaxOffset.Get().Y;
+            var times = new List<double>();
+            long bytes = 0;
+            for (int direction = 1; direction >= -1; direction -= 2)
+            {
+                for (float at = 0; at < end; at += 40)
+                {
+                    Step();
+                    long before = GC.GetAllocatedBytesForCurrentThread();
+                    long start = Stopwatch.GetTimestamp();
+                    Grid().ScrollTo(new Vector2(0, direction > 0 ? at : end - at));
+                    _core.Frames.RunFrame();
+                    double micros = Stopwatch.GetElapsedTime(start).TotalMicroseconds;
+                    bytes += GC.GetAllocatedBytesForCurrentThread() - before;
+                    times.Add(micros);
+                }
+            }
+
+            report.Series(prefix + "frame_us", times);
+            report.Number(prefix + "bytes_per_frame", (double)bytes / times.Count);
+        }
+
+        public void WriteTyping(Report report)
+        {
+            Grid().ScrollTo(Vector2.Zero);
+            _core.Frames.RunFrame();
+            if (!_tree.Focus.MoveToTabEnd(last: false))
+            {
+                throw new InvalidOperationException("The search field takes no focus.");
+            }
+
+            _core.Frames.RunFrame();
+            var times = new List<double>();
+            long bytes = 0;
+            int count = 0;
+            for (int round = -2; round < Samples; round++)
+            {
+                for (int step = 0; step < 6; step++)
+                {
+                    Step();
+                    long before = GC.GetAllocatedBytesForCurrentThread();
+                    long start = Stopwatch.GetTimestamp();
+                    if (step < 3)
+                    {
+                        _ = _core.Input.Handle(new TextInput(Letters[step], TimeSpan.Zero));
+                    }
+                    else
+                    {
+                        _ = _core.Input.Handle(
+                            new KeyInput(KeyEventKind.Down, Key.Back, PhysicalKey.None, default, KeyModifiers.None, false, TimeSpan.Zero)
+                        );
+                    }
+
+                    _core.Frames.RunFrame();
+                    double micros = Stopwatch.GetElapsedTime(start).TotalMicroseconds;
+                    if (round >= 0)
+                    {
+                        bytes += GC.GetAllocatedBytesForCurrentThread() - before;
+                        times.Add(micros);
+                        count++;
+                    }
+                }
+            }
+
+            report.Series("type_frame_us", times);
+            report.Number("type_bytes_per_frame", (double)bytes / count);
+        }
+
+        public void Dispose()
+        {
+            _core.Dispose();
+            _text.Dispose();
+            _fonts.Dispose();
+        }
+
+        // The grid is the picker's last part.
+        private ScrollState Grid()
+        {
+            NodeHandle grid = _tree.Nodes.GetRef(_picker.Node).LastChild;
+            return _tree.ScrollStateOf(grid) ?? throw new InvalidOperationException("The picker's grid does not scroll.");
+        }
+
+        private void Step() => _time.Now += TimeSpan.FromMilliseconds(16);
+
+        private Element Root() =>
+            Elements.Column(Elements.Show(_shown, () => _picker = Primitive.EmojiPicker(static _ => { }).Width(400).Height(500)));
+    }
+
+    private sealed class StepClock : TimeProvider
+    {
+        public TimeSpan Now { get; set; }
+
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+
+        public override long GetTimestamp() => Now.Ticks;
+    }
+}
