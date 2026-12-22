@@ -2244,6 +2244,16 @@ public sealed record TabOverviewOptions<T>
 - **探す欄と新しいタブのボタンの a11y（#1262 のレビューが挙げた、まだ書いていない動き。探している間ボタンを隠すことは設計の 3 つ目の PR #1352 の問い 8、欄の部品・ボタンの名前・アイコンの口は問い 17〜19 で決定。2026-12-13、https://github.com/YUKIKEDA/XylemUI/pull/1352#issuecomment-7669036193 と https://github.com/YUKIKEDA/XylemUI/pull/1352#issuecomment-7669112768 ）:**
   - 探す欄は行 B9 の `SearchField`（役 SearchBox）で（設計の 3 つ目の PR #1352 の問い 17 で決定）、名前とプレースホルダーは「タブを検索」（下の「文言」）である。libadwaita は `GtkSearchEntry`（`src/adw-tab-overview.ui` 48〜52 行目。役は GTK 4.18.6 の `gtk/gtksearchentry.c` 679 行目の `GTK_ACCESSIBLE_ROLE_SEARCH_BOX`）にプレースホルダーだけを書き、名前を書かない。zed のタブの切り替えは、Picker の 1 行の editor で絞る（`crates/picker/src/head.rs` 17〜25 行目、`crates/tab_switcher/src/tab_switcher.rs` 741 行目）
   - 新しいタブのボタンは役 Button で、名前は自前の文言「New tab」（下の「文言」）である（設計の 3 つ目の PR #1352 の問い 18 で決定）。中身のアイコンは `TabOverviewOptions.CreateTabIcon` で受け、ボタンは部品が作る（`PaneToggleIcon` と行 B3 の `TabStripOptions.CloseButton` と同じ形。設計の 3 つ目の PR #1352 の問い 19 で決定）。WinUI はテンプレートで決まった字形を描き（`controls/dev/TabView/TabView.xaml` 41 行目）、libadwaita は決まったアイコン名を使う（`src/adw-tab-overview.ui` 129 行目）。`CreateTab` が null なら作らない（PR の問い 1 の P27）。探している間（探す欄に文字がある間）は隠す。押すと `CreateTab` を呼び、一覧を閉じる。新しいタブを選ぶのはアプリである（`CreateTab` は `Action` で、作ったタブを返さない）。libadwaita のボタンは、`enable-new-tab` が true で探していない時だけ見え（`src/adw-tab-overview.c` 817〜820 行目）、ラベル "New _Tab"（`adw-tab-overview.ui` 130 行目）を名前にし、押すと作ったページを選んで一覧を閉じる（`adw-tab-overview.c` 878〜891 行目）。WinUI の TabView の追加のボタンの名前は "Add New Tab"（`controls/dev/TabView/Strings/en-us/Resources.resw` 120〜121 行目）
+- **実装の PR で決まった動き（問い 1〜6 は[記録](https://github.com/YUKIKEDA/XylemUI/issues/1258#issuecomment-7934101357)、問い 7・8 は[記録](https://github.com/YUKIKEDA/XylemUI/issues/1258#issuecomment-7934141903)。2026-12-22）:**
+  - 絵を取る相手（問い 1）: 一覧に渡したのと同じ `selected` の Signal を渡した Stack（Tabs・Stepper の中の Stack も同じ）から取る。入れ子の Tabs があっても取り違えず、公開の引数は増えない。libadwaita は相手の view を明示して渡す
+  - 相手が無い時（問い 7）: 絵の無いカードを出す（`HasThumbnail` は false のまま）。選ぶ・閉じる・探すは動き、開いている間に相手が作られたら、その時から絵が出る。libadwaita は警告を出して開かない（`adw-tab-overview.c` 2109〜2112 行目）
+  - 相手が 2 つ以上ある時（問い 8）: 木の順で最初の、隠れていないものから取り、開くたびに選び直す。横のパネルが本文より前にあるとパネルの絵になるので、`TabOverview` の XML ドキュメントにそう書く
+  - 列の数とカードの幅（問い 2）: 部品が libadwaita の式で決める（`adw-tab-grid.c` 39〜54・476〜522 行目。`ADW_EASE_OUT_CUBIC` を含む）。列は 2〜8（タブの数まで）、カードの幅は 100〜500、間は 5 論理 px。カードの高さはアプリの見た目が決める
+  - フォーカス（問い 3）: 開くと選んだタブのカードへ動かす。閉じると開く前にいた所へ戻し、別のタブを選んだ時はそのタブの中身へ動かす。探して選んだタブのカードが無い時は最初のカードへ、カードが 1 枚も無い時は探す欄へ動かす
+  - 探す時の比べ方（問い 4）: 大文字と小文字を区別しない `Ordinal` の部分一致。言語に合わせた比べ方は行 CL1 で入れる
+  - 絵の背景（問い 5）: 窓の `ClearColor` で塗ってから中身を描く
+  - タブが 0 個の時の Esc（問い 6）: 一覧を閉じるだけで、タブは作らない。libadwaita は作ってから閉じる（`adw-tab-overview.c` 1495〜1502 行目）
+  - キーの口の名前: コンテキストは `PrimitiveKeyBindings.TabOverviewContext` と `TabOverviewGridContext`、アクションは `TabOverviewActions` の `Close`・`Search`・`FocusPrevious`・`FocusNext`・`FocusAbove`・`FocusBelow`・`Select`・`CloseTab`
 
 - **a11y の役と状態:**
 

@@ -97,6 +97,10 @@ internal sealed class HeadlessTarget(IRenderTarget? inner) : IRenderTarget
         inner?.Draw(lists, clearColor, atlas, images);
 
     /// <inheritdoc/>
+    public void CaptureInto(DisplayList list, ImageHandle image, Color clearColor, GlyphAtlas atlas, TextureCache images) =>
+        inner?.CaptureInto(list, image, clearColor, atlas, images);
+
+    /// <inheritdoc/>
     public void Present()
     {
         inner?.Present();

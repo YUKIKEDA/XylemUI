@@ -146,6 +146,13 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     // swap chain.
     private ID3D11Texture2D* _offscreen;
     private ID3D11RenderTargetView* _renderTarget;
+
+    // The target of the lists being drawn, outside their layers, and its size: the back buffer, or an image (CaptureInto).
+    private ID3D11RenderTargetView* _root;
+    private Vector4 _rootSize;
+
+    // Whether the frame's GPU time started: at its first capture, or at its draw.
+    private bool _measuring;
     private ID3D11Buffer* _instances;
     private ID3D11Buffer* _stateStream;
     private int _instanceCapacity;
@@ -457,6 +464,11 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     internal int ImageUploads { get; private set; }
 
     /// <summary>
+    /// Gets the number of times a display list was drawn into an image since the renderer was made.
+    /// </summary>
+    internal int ImageCaptures { get; private set; }
+
+    /// <summary>
     /// Creates a renderer for the client area of <paramref name="window"/>.
     /// </summary>
     /// <param name="window">The window handle (<c>HWND</c>).</param>
@@ -489,25 +501,31 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         Create(window, width, height, useWarp, featureLevel10: false, composed);
 
     /// <summary>
-    /// Creates a renderer on WARP that draws into a texture in place of a window's swap chain (design §12.3, row P02a2): a headless
-    /// app's. <see cref="Present"/> does nothing, <see cref="FrameLatencyWaitableObject"/> is 0, and <see cref="CaptureFrame"/>
+    /// Creates a renderer that draws into a texture in place of a window's swap chain (design §12.3, row P02a2): a headless app's, on
+    /// WARP, or a benchmark's, on the hardware. <see cref="Present"/> does nothing, <see cref="FrameLatencyWaitableObject"/> is 0, and <see cref="CaptureFrame"/>
     /// reads the frame back.
     /// </summary>
     /// <param name="width">The width, in physical pixels.</param>
     /// <param name="height">The height, in physical pixels.</param>
+    /// <param name="useWarp">Whether the device is WARP, not the hardware's.</param>
     /// <returns>The renderer.</returns>
     /// <exception cref="InvalidOperationException">The calling thread is not the UI thread, or Direct3D could not create the device,
     /// the texture, or the shaders.</exception>
-    internal static D3D11Renderer CreateOffscreen(int width, int height)
+    internal static D3D11Renderer CreateOffscreen(int width, int height, bool useWarp = true)
     {
         UiThread.VerifyAccess();
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(width);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(height);
         HResults.ThrowIfFailed(
-            TryCreateDevice(D3D_DRIVER_TYPE_WARP, featureLevel10: false, out ID3D11Device* device, out ID3D11DeviceContext* context),
-            "D3D11CreateDevice (WARP)"
+            TryCreateDevice(
+                useWarp ? D3D_DRIVER_TYPE_WARP : D3D_DRIVER_TYPE_HARDWARE,
+                featureLevel10: false,
+                out ID3D11Device* device,
+                out ID3D11DeviceContext* context
+            ),
+            useWarp ? "D3D11CreateDevice (WARP)" : "D3D11CreateDevice (hardware)"
         );
-        return new D3D11Renderer(device, context, isWarp: true, HWND.NULL, width, height);
+        return new D3D11Renderer(device, context, useWarp, HWND.NULL, width, height);
     }
 
     /// <summary>
@@ -674,6 +692,10 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     void IRenderTarget.Draw(ReadOnlySpan<DisplayList> lists, Color clearColor, GlyphAtlas atlas, TextureCache images) =>
         Draw(lists, clearColor, atlas, images);
 
+    /// <inheritdoc/>
+    void IRenderTarget.CaptureInto(DisplayList list, ImageHandle image, Color clearColor, GlyphAtlas atlas, TextureCache images) =>
+        CaptureInto(list, image, clearColor, atlas, images);
+
     /// <summary>
     /// Uploads the atlas's changes, writes the instances of the display list, and records the draw into the back buffer, without
     /// presenting.
@@ -746,9 +768,72 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
             }
         }
 
-        // The GPU time covers all of this frame's GPU work that the renderer records: the atlas upload, the instance upload, the
-        // clear, and the draw (design §11.3, GPU execution time).
-        _gpuTimer?.Begin();
+        BeginGpuWork(atlas, images);
+        _root = _renderTarget;
+        _rootSize = new Vector4(0, 0, Width, Height);
+        StartRoot(clearColor);
+        SetBackground(clearColor);
+        int drawCalls = 0;
+        foreach (DisplayList list in lists)
+        {
+            drawCalls += DrawList(list);
+        }
+
+        LastDrawCount = drawCalls;
+        _gpuTimer?.End();
+        _measuring = false;
+    }
+
+    /// <summary>
+    /// Draws a display list into the texture of an image that <see cref="TextureCache.Reserve"/> took, made at its first capture with
+    /// one level (design §13.1, "タブの一覧": a picture has no mipmaps). The next <see cref="Draw(ReadOnlySpan{DisplayList}, Color, GlyphAtlas?, TextureCache?)"/>
+    /// ends the frame's GPU time, which covers the captures before it.
+    /// </summary>
+    /// <param name="list">The list, at the picture's scale.</param>
+    /// <param name="image">The image drawn into.</param>
+    /// <param name="clearColor">The color the image is cleared to first.</param>
+    /// <param name="atlas">The glyph atlas the list's glyph runs were written from.</param>
+    /// <param name="images">The window's images.</param>
+    /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
+    /// <exception cref="GpuDeviceLostException">The device was lost while a texture was made.</exception>
+    internal void CaptureInto(DisplayList list, ImageHandle image, Color clearColor, GlyphAtlas atlas, TextureCache images)
+    {
+        UiThread.VerifyAccess();
+        images.GetSize(image, out int width, out int height);
+        BeginGpuWork(atlas, images);
+        ref ImageTexture texture = ref _images[image.Index];
+        if (texture.View is null || texture.Generation != image.Generation)
+        {
+            ReleaseImage(ref texture);
+            texture = CreatePictureTexture(width, height);
+            texture.Generation = image.Generation;
+            ImageTextureCount++;
+            ImageTexturesMade++;
+        }
+
+        _root = texture.Target;
+        _rootSize = new Vector4(0, 0, width, height);
+        WriteTargetConstants(_rootSize);
+        StartRoot(clearColor);
+        _ = DrawList(list);
+
+        // The constants are the back buffer's between frames, and the texture is not left as the target: the frame's list reads it.
+        WriteTargetConstants();
+        _context->OMSetRenderTargets(0, null, null);
+        ImageCaptures++;
+    }
+
+    // Before the frame's first GPU work, a capture's or the draw's, the GPU time starts: it covers all of the frame's GPU work that
+    // the renderer records: the atlas upload, the instance upload, the clear, and the draw (design §11.3, GPU execution time). Then
+    // the atlas's changes and the queued images are uploaded.
+    private void BeginGpuWork(GlyphAtlas? atlas, TextureCache? images)
+    {
+        if (!_measuring)
+        {
+            _measuring = true;
+            _gpuTimer?.Begin();
+        }
+
         if (atlas is not null)
         {
             _grayAtlas.Upload(_device, _context, atlas);
@@ -761,27 +846,23 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         {
             UpdateImages(images);
         }
+    }
 
-        ID3D11RenderTargetView* target = _renderTarget;
+    // Makes the root of the lists that follow, the back buffer or an image, the target, and clears it. The constants are its own
+    // already: writing them in each frame would be work for nothing.
+    private void StartRoot(Color clearColor)
+    {
+        ID3D11RenderTargetView* target = _root;
         _context->OMSetRenderTargets(1, &target, null);
         var viewport = new D3D11_VIEWPORT
         {
-            Width = Width,
-            Height = Height,
+            Width = _rootSize.Z,
+            Height = _rootSize.W,
             MaxDepth = 1,
         };
         _context->RSSetViewports(1, &viewport);
         float* clear = stackalloc float[4] { clearColor.R / 255f, clearColor.G / 255f, clearColor.B / 255f, clearColor.A / 255f };
-        _context->ClearRenderTargetView(target, clear);
-        SetBackground(clearColor);
-        int drawCalls = 0;
-        foreach (DisplayList list in lists)
-        {
-            drawCalls += DrawList(list);
-        }
-
-        LastDrawCount = drawCalls;
-        _gpuTimer?.End();
+        _context->ClearRenderTargetView(_root, clear);
     }
 
     // One list over the back buffer: its instances written, and its draws recorded. Returns the number of draw calls.
@@ -867,10 +948,7 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
             {
                 targets--;
                 bool root = targets == 0;
-                SetTarget(
-                    root ? _renderTarget : _layers.Target(_targetLayers[targets - 1]),
-                    root ? new Vector4(0, 0, Width, Height) : _targetStack[targets - 1]
-                );
+                SetTarget(root ? _root : _layers.Target(_targetLayers[targets - 1]), root ? _rootSize : _targetStack[targets - 1]);
                 continue;
             }
 
@@ -1811,7 +1889,7 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
             int layers = 0;
             float alpha = 1;
             Vector4 move = default;
-            var target = new Vector4(0, 0, Width, Height);
+            Vector4 target = _rootSize;
 
             // The state of the commands (row R4d): its index in the state buffer, -1 for none, and its text scale. A command in a state
             // is written where it is, which VSStated transforms, so `at` is the move of a command: the layer's origin outside a state,
@@ -2725,6 +2803,41 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         };
     }
 
+    // The texture of an image the renderer draws into: one level, which the list draws scaled (design §13.1, "タブの一覧").
+    private ImageTexture CreatePictureTexture(int width, int height)
+    {
+        var description = new D3D11_TEXTURE2D_DESC
+        {
+            Width = (uint)width,
+            Height = (uint)height,
+            MipLevels = 1,
+            ArraySize = 1,
+            Format = DXGI_FORMAT.DXGI_FORMAT_B8G8R8A8_UNORM,
+            SampleDesc = new DXGI_SAMPLE_DESC(1, 0),
+            Usage = D3D11_USAGE.D3D11_USAGE_DEFAULT,
+            BindFlags = (uint)(D3D11_BIND_FLAG.D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_FLAG.D3D11_BIND_RENDER_TARGET),
+        };
+        var made = new ImageTexture { Width = width, Height = height };
+        HRESULT result = _device->CreateTexture2D(&description, null, &made.Texture);
+        HResults.ThrowIfFailed(result, "ID3D11Device::CreateTexture2D", RemovedReason(result));
+        result = _device->CreateRenderTargetView((ID3D11Resource*)made.Texture, null, &made.Target);
+        string call = "ID3D11Device::CreateRenderTargetView";
+        if (result >= 0)
+        {
+            call = "ID3D11Device::CreateShaderResourceView";
+            result = _device->CreateShaderResourceView((ID3D11Resource*)made.Texture, null, &made.View);
+        }
+
+        if (result < 0)
+        {
+            Release((IUnknown*)made.Target);
+            _ = made.Texture->Release();
+            HResults.ThrowIfFailed(result, call, RemovedReason(result));
+        }
+
+        return made;
+    }
+
     private void ReleaseImage(ref ImageTexture texture)
     {
         if (texture.View is null)
@@ -2733,6 +2846,7 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         }
 
         _ = texture.View->Release();
+        Release((IUnknown*)texture.Target);
         _ = texture.Texture->Release();
         texture = default;
         ImageTextureCount--;
@@ -3035,11 +3149,13 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         }
     }
 
-    // An image's texture, its view, its size, and the generation of the slot's image it was made of (row IM1).
+    // An image's texture, its view, its size, and the generation of the slot's image it was made of (row IM1); the target of an
+    // image the renderer draws into (CaptureInto), none for a decoded one.
     private struct ImageTexture
     {
         public ID3D11Texture2D* Texture;
         public ID3D11ShaderResourceView* View;
+        public ID3D11RenderTargetView* Target;
         public int Width;
         public int Height;
         public uint Generation;

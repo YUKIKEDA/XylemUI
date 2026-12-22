@@ -52,7 +52,7 @@ public static partial class Primitive
     /// </summary>
     /// <typeparam name="T">The type of an item.</typeparam>
     /// <typeparam name="TKey">The type of an item's key.</typeparam>
-    internal sealed class StackState<T, TKey>
+    internal sealed partial class StackState<T, TKey>
         where TKey : notnull
     {
         private static readonly EqualityComparer<TKey> Keys = EqualityComparer<TKey>.Default;
@@ -189,6 +189,7 @@ public static partial class Primitive
             Element box = Box();
             stack._tree = box.Tree!;
             stack.Element = box;
+            StackPages.Add(stack._tree, box.Node, selected, stack);
             _ = Scope.Create(
                 () =>
                 {

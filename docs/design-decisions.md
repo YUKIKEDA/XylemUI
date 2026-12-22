@@ -2221,6 +2221,15 @@ Rejected:
     - 問い 5 閉じられないタブ: 決定は、閉じるボタンを `Hidden` にし、中のボタンと Delete でも要求を出さない（WinUI の `TabViewItem.cpp` 251〜258 行目で Collapsed にし、457〜459 行目で中のボタンでも `IsClosable` を確かめる）。退けた案は、要求は出してアプリが断る（b、libadwaita の形。`IsClosable` を持つ行 B3 の帯と動きがずれる）と、Disabled で見せる（c。WinUI は隠す）
     - 問い 6-1 閉じた後のフォーカス: 決定は、選び直したタブのカードへ動かす（行 B3 の閉じた後のフォーカス。libadwaita の `adw-tab-grid.c` 2015〜2016 行目も、フォーカスのあるタブのページが外れると選んだタブへ動かす）。退けた案は、格子の上の隣のカードへ動かす（b。行 B3 とも libadwaita とも違う）
     - 問い 6-2 一覧の中の Ctrl+F4: 決定は、受けず、Delete で足りるとする（libadwaita の格子と一覧のキーに閉じるキーは無い、`adw-tab-grid.c` 3474〜3487 行目）。退けた案は、選ばれたタブを閉じる（b、行 B3 の Tabs と WinUI の形。libadwaita の格子と一覧には閉じるキーが無く、一覧で閉じるキーは Delete で足りる）
+  - 実装の 8 つ目の PR の TabOverview の問い 1〜8 で退けた形（問い 1〜6 は https://github.com/YUKIKEDA/XylemUI/issues/1258#issuecomment-7934101357 、問い 7・8 は https://github.com/YUKIKEDA/XylemUI/issues/1258#issuecomment-7934141903 ）:
+    - 問い 1 絵を取る相手: `child` の中で最初に見つかった Stack から取る（入れ子の時に取り違える）、libadwaita のように引数で渡す（公開の引数が 1 つ増える）
+    - 問い 2 列の数とカードの幅: `TabOverviewOptions` に `TileLayout` を足し、アプリが渡せるようにする
+    - 問い 3 開いた時のフォーカス: 探す欄へ動かす
+    - 問い 4 探す時の比べ方: 今の文化で比べる（Avalonia の AutoCompleteBox、`AutoCompleteBox.cs` 1885〜1887 行目）。ほかの部品と比べ方が分かれる
+    - 問い 5 絵の背景: 透明にする（ClearType の文字は、透明の上では正しく混ざらない）
+    - 問い 6 タブが 0 個の時の Esc: `CreateTab` を呼んでから閉じる（libadwaita の形）
+    - 問い 7 相手が無い時: 例外を投げる（中身を後から作るアプリで使えない）、開かない（libadwaita の形）
+    - 問い 8 相手が 2 つ以上ある時: いちばん広いものから取る（窓の幅で相手が替わる）、例外を投げる（本文と横のパネルを一緒に切り替える画面で使えない）
   - `AccessibilityInfo.Current`・`Live`・`Orientation` の名前の無い値を、Platform の層で書かずに捨てるか、検査せずに native へ渡す（AccessKit の `AriaCurrent` などは `#[repr(u8)]` の enum で（`.repos/accesskit` の tag `accesskit_windows-v0.35.2` の `accesskit/src/lib.rs` 537〜546 行目）、範囲の外は Rust の未定義動作になる。捨てる形は、誤った値がアプリに知らされない。実装の 3 つ目でオーナーが init の `ArgumentOutOfRangeException` に決定、https://github.com/YUKIKEDA/XylemUI/issues/1258#issuecomment-7650118782 ）
   - `XylemUI.Testing` の `AccessibilityNodeInfo` に `Current` を足さず、テストが Core の internal で読む（公開のテストの API とエージェントが今のページや段を読めない。同じ決定）
 

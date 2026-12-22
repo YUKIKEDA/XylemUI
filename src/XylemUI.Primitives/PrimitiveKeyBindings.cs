@@ -309,6 +309,17 @@ public static class PrimitiveKeyBindings
     public const string FlipViewContext = "FlipView";
 
     /// <summary>
+    /// The context of an open tab overview (<see cref="Primitive.TabOverview"/>; design §13.1, "タブの一覧"), which holds its search
+    /// field and its cards.
+    /// </summary>
+    public const string TabOverviewContext = "TabOverview";
+
+    /// <summary>
+    /// The context of a tab overview's grid, which holds its cards.
+    /// </summary>
+    public const string TabOverviewGridContext = "TabOverviewGrid";
+
+    /// <summary>
     /// Adds the default rows of the parts.
     /// </summary>
     /// <param name="keymap">The keymap.</param>
@@ -385,6 +396,22 @@ public static class PrimitiveKeyBindings
         AddBreadcrumbBar(keymap);
         AddPagers(keymap);
         AddFlipView(keymap);
+        AddTabOverview(keymap);
+    }
+
+    // The rows of a tab overview (design §13.1, "The navigation group", the table of the keys, Q27): Esc and Control+F, Command+F on
+    // macOS (libadwaita's adw-tab-overview.c lines 1808 to 1822), anywhere in it, and the arrows, Enter, and Delete on a card. With
+    // Shift, no key has a row.
+    private static void AddTabOverview(Keymap keymap)
+    {
+        _ = keymap.Bind("escape", new TabOverviewActions.Close(), TabOverviewContext);
+        _ = keymap.Bind("secondary-f", new TabOverviewActions.Search(), TabOverviewContext);
+        _ = keymap.Bind("left", new TabOverviewActions.FocusPrevious(), TabOverviewGridContext);
+        _ = keymap.Bind("right", new TabOverviewActions.FocusNext(), TabOverviewGridContext);
+        _ = keymap.Bind("up", new TabOverviewActions.FocusAbove(), TabOverviewGridContext);
+        _ = keymap.Bind("down", new TabOverviewActions.FocusBelow(), TabOverviewGridContext);
+        _ = keymap.Bind("enter", new TabOverviewActions.Select(), TabOverviewGridContext);
+        _ = keymap.Bind("delete", new TabOverviewActions.CloseTab(), TabOverviewGridContext);
     }
 
     // The bar of a breadcrumb (design §13.1, "The navigation group", "Keys"): left and right move the focus to the item before and

@@ -1,0 +1,122 @@
+using System.Numerics;
+using XylemUI.Text;
+
+namespace XylemUI.Rendering.D3D11.Tests;
+
+// Display lists drawn into images (row B5, design §13.1, "タブの一覧") on an offscreen WARP renderer: the pictures of a tab overview.
+[Collection(UiThreadGroup.Name)]
+[Trait("Category", "Gpu")]
+public sealed class PictureRenderTests(UiThreadFixture ui)
+{
+    private const int Width = 100;
+    private const int Height = 80;
+    private static readonly Color Clear = Color.FromRgb(0x2A2A2A);
+    private static readonly Color Paper = Color.FromRgb(0xFFFFFF);
+    private static readonly Color Red = Color.FromRgb(0xE02020);
+    private static readonly Color Blue = Color.FromRgb(0x2040E0);
+
+    /// <summary>
+    /// A list drawn into an image shows where the image is drawn, over the image's clear color, a translucent group included; the
+    /// frame around it is drawn at the frame's own size.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A renderer of 100 x 80; a reserved image of 40 x 120, taller than the frame.
+    ///
+    /// Steps:
+    /// - Draw into the image a red box of 10 x 10 at (5, 100) and a blue one of 10 x 10 at (20, 100) in a group of opacity 0.5, over
+    ///   white. Draw a frame with the image's part (0, 90, 40, 30) at (10, 20), and a red box at (90, 70, 10, 10). Read it.
+    ///
+    /// Expected:
+    /// - Red at (20, 35), blue half over white at (35, 35), white at (12, 22), the clear color at (5, 5), and red at (95, 75), each
+    ///   within 1; one capture, one texture, and no upload.
+    /// </remarks>
+    [Fact]
+    public void Capture_ShowsWhereTheImageIsDrawn() =>
+        ui.Invoke(() =>
+        {
+            using D3D11Renderer renderer = D3D11Renderer.CreateOffscreen(Width, Height);
+            var cache = new TextureCache();
+            using var atlas = new GlyphAtlas(new NoGlyphs());
+            ImageHandle image = cache.Reserve(40, 120);
+            var picture = new DisplayList();
+            picture.FillRect(5, 100, 10, 10, Red);
+            picture.PushOpacity(0.5f);
+            picture.FillRect(20, 100, 10, 10, Blue);
+            picture.FillRect(20, 100, 10, 5, Blue);
+            picture.Pop();
+
+            renderer.CaptureInto(picture, image, Paper, atlas, cache);
+            Color[] frame = Draw(renderer, cache, list =>
+            {
+                list.DrawImage(10, 20, 40, 30, image, new Vector4(0, 90, 40, 30));
+                list.FillRect(90, 70, 10, 10, Red);
+            });
+
+            AssertNear(Red, frame[(35 * Width) + 20]);
+            AssertNear(Color.FromRgb(0x90A0F0), frame[(35 * Width) + 35]);
+            AssertNear(Paper, frame[(22 * Width) + 12]);
+            AssertNear(Clear, frame[(5 * Width) + 5]);
+            AssertNear(Red, frame[(75 * Width) + 95]);
+            Assert.Equal((1, 1, 0), (renderer.ImageCaptures, renderer.ImageTexturesMade, renderer.ImageUploads));
+        });
+
+    /// <summary>
+    /// A second capture into an image draws over its texture; a released image lets its texture go, and the next image of the slot
+    /// gets its own.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A renderer; a reserved image of 20 x 20.
+    ///
+    /// Steps:
+    /// - Capture red, then blue; draw it; read. Release it; draw a frame; read the textures. Reserve 30 x 30, capture red, draw; read.
+    ///
+    /// Expected:
+    /// - Blue with one texture made; none left; red, two made, one held.
+    /// </remarks>
+    [Fact]
+    public void Capture_KeepsTheTexture_UntilTheImageIsReleased() =>
+        ui.Invoke(() =>
+        {
+            using D3D11Renderer renderer = D3D11Renderer.CreateOffscreen(Width, Height);
+            var cache = new TextureCache();
+            using var atlas = new GlyphAtlas(new NoGlyphs());
+            ImageHandle image = cache.Reserve(20, 20);
+            renderer.CaptureInto(new DisplayList(), image, Red, atlas, cache);
+            renderer.CaptureInto(new DisplayList(), image, Blue, atlas, cache);
+
+            AssertNear(Blue, Draw(renderer, cache, list => list.DrawImage(0, 0, 20, 20, image, new Vector4(0, 0, 20, 20)))[(10 * Width) + 10]);
+            Assert.Equal((1, 1), (renderer.ImageTexturesMade, renderer.ImageTextureCount));
+
+            cache.Release(image);
+            _ = Draw(renderer, cache, static _ => { });
+            Assert.Equal(0, renderer.ImageTextureCount);
+
+            ImageHandle next = cache.Reserve(30, 30);
+            renderer.CaptureInto(new DisplayList(), next, Red, atlas, cache);
+            AssertNear(Red, Draw(renderer, cache, list => list.DrawImage(0, 0, 30, 30, next, new Vector4(0, 0, 30, 30)))[(25 * Width) + 25]);
+            Assert.Equal((image.Index, 2, 1), (next.Index, renderer.ImageTexturesMade, renderer.ImageTextureCount));
+        });
+
+    private static Color[] Draw(D3D11Renderer renderer, TextureCache cache, Action<DisplayList> write)
+    {
+        var list = new DisplayList();
+        write(list);
+        renderer.Draw([list], Clear, null, cache);
+        return renderer.CaptureFrame();
+    }
+
+    private static void AssertNear(Color expected, Color actual)
+    {
+        int difference = Math.Max(Math.Abs(expected.R - actual.R), Math.Max(Math.Abs(expected.G - actual.G), Math.Abs(expected.B - actual.B)));
+        Assert.True(difference <= 1, $"expected {expected}, got {actual}");
+    }
+
+    private sealed class NoGlyphs : IGlyphRasterizer
+    {
+        public GlyphBox Measure(in GlyphKey glyph) => default;
+
+        public void Rasterize(in GlyphKey glyph, Span<byte> destination, int stride) { }
+    }
+}
