@@ -37,3 +37,7 @@ XYLEM029 | XylemUI | Error | A locale an app declares is not a well-formed tag
 XYLEM030 | XylemUI | Error | Two assemblies give a message dictionary one locale
 XYLEM031 | XylemUI | Error | An element placeholder is not written once at a message's top level
 XYLEM032 | XylemUI | Warning | A translation lists untranslated keys that are found from the files
+XYLEM033 | XylemUI | Error | An action's attribute gives one of TitleMessages and Title without the other
+XYLEM034 | XylemUI | Error | An action's TitleMessages is no message dictionary
+XYLEM035 | XylemUI | Error | An action's Title is no message of the dictionary without parameters
+XYLEM036 | XylemUI | Error | An action's TitleMessages names none or several of the dictionaries of its simple name

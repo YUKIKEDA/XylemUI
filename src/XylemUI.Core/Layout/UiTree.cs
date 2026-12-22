@@ -3371,6 +3371,16 @@ internal sealed partial class UiTree
     internal List<LayoutRequest> TakeLayoutRoots()
     {
         (_layoutRoots, _layoutRootsSpare) = (_layoutRootsSpare, _layoutRoots);
+
+        // The requests taken are no longer in the layout roots: a node marked during the cycle is requested again (Issue #1558).
+        foreach (LayoutRequest request in CollectionsMarshal.AsSpan(_layoutRootsSpare))
+        {
+            if (Nodes.IsAlive(request.Node))
+            {
+                Nodes.GetRef(request.Node).Dirty.LayoutQueued = false;
+            }
+        }
+
         return _layoutRootsSpare;
     }
 

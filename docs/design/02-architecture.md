@@ -45,7 +45,7 @@ WPF/Avalonia 方式は .NET で最も実績のある方式だが、`DependencyPr
   - Rendering.D3D11: `D3D11Renderer.Create`・`TextRendering` の `set`・`Render`・`Draw`（2 つ）・`Resize`・`Present`
   - Testing: `HeadlessApp.Popups`・`Find`・`FindAll`・`FindByRole`・`AccessibilityOf`・`Focus`・`SetActive`・`SetVisible`・`PumpAndSettle`・`Pump`・`AssertNoLeakedScopes`・`TakeExceptions`・`DisposeAsync`、`HeadlessSession.TakeExceptions`（`DisposeAsync` は、行 ER1 で取られていない報告を確かめるようになり、UI スレッドを確かめる）
 - **置き場:** 新しいアセンブリ `XylemUI.Analyzers`（規則）と `XylemUI.Analyzers.CodeFixes`（修正の提案）を作る。どちらも netstandard2.0 で、Microsoft.CodeAnalysis.CSharp 4.14.0（`XylemUI.Generators` と同じ版）に対して書き、修正の提案は Microsoft.CodeAnalysis.CSharp.Workspaces 4.14.0 も使う。2 つは `XylemUI.Core` のパッケージの `analyzers/dotnet/cs` に、`XylemUI.Generators.dll` と並べて入れる。`XylemUI.Core.csproj` の、生成器が無ければパックを止める検査も、2 つに広げる。アナライザーは `XylemUI.Core` を参照せず、型と属性を名前（`XylemUI.UiThreadOnlyAttribute` など）で探す。修正の提案を別のアセンブリにするのは、コマンドラインのコンパイラ（`dotnet build`）が Workspaces を持たないためである。Roslyn の規則 RS1038（Microsoft.CodeAnalysis.Analyzers の文書）は、どのコンパイルの場でも渡されるとは限らないアセンブリを参照するアセンブリに、コンパイラの拡張を置かないよう求める。Avalonia も、規則（`Avalonia.Analyzers.CSharp.csproj` 13 行目は CSharp だけを参照）と修正（`Avalonia.Analyzers.CodeFixes.CSharp.csproj` 12〜13 行目は Workspaces.Common も参照）を分ける。
-- **診断の番号:** 接頭辞は `XYLEM` のままにする。生成器は 001〜099（今は XYLEM001〜007、行 PL1 のホストの登録の XYLEM008・009、行 TH1 の XYLEM010・011。行 LC3 のメッセージの辞書は XYLEM012 から振り、実装の 1 つ目の PR が XYLEM012〜022 と XYLEM025〜027 を、2 つ目が XYLEM023・024 を、4 つ目が XYLEM028〜030 を入れた。一覧は §4.11 の「メッセージの辞書」の「診断」）、アナライザーは 100 からで、スレッドが 10x、リアクティブが 11x、スコープが 12x、要素が 13x である（行 LC3 のメッセージの辞書の上書きを調べる XYLEM140 を 14x の最初にするのは、2026-12-05 にオーナーが決定、[Issue #982](https://github.com/YUKIKEDA/XylemUI/issues/982#issuecomment-7431174001)。入れるのは行 LC4 の PR。§4.11 の「メッセージの辞書」の「診断」）。生成器と同じく、`XylemUI.Analyzers` に `AnalyzerReleases.Shipped.md` と `AnalyzerReleases.Unshipped.md` を置いて記録する（RS2008）。
+- **診断の番号:** 接頭辞は `XYLEM` のままにする。生成器は 001〜099（今は XYLEM001〜007、行 PL1 のホストの登録の XYLEM008・009、行 TH1 の XYLEM010・011、行 B8 の動作の題名の XYLEM033〜036（§13.1「コマンドパレット」の「題名」）。行 LC3 のメッセージの辞書は XYLEM012 から振り、実装の 1 つ目の PR が XYLEM012〜022 と XYLEM025〜027 を、2 つ目が XYLEM023・024 を、4 つ目が XYLEM028〜030 を入れた。一覧は §4.11 の「メッセージの辞書」の「診断」）、アナライザーは 100 からで、スレッドが 10x、リアクティブが 11x、スコープが 12x、要素が 13x である（行 LC3 のメッセージの辞書の上書きを調べる XYLEM140 を 14x の最初にするのは、2026-12-05 にオーナーが決定、[Issue #982](https://github.com/YUKIKEDA/XylemUI/issues/982#issuecomment-7431174001)。入れるのは行 LC4 の PR。§4.11 の「メッセージの辞書」の「診断」）。生成器と同じく、`XylemUI.Analyzers` に `AnalyzerReleases.Shipped.md` と `AnalyzerReleases.Unshipped.md` を置いて記録する（RS2008）。
 - **修正の提案（code fix）:** 2 つ入れる。
   - XYLEM110 のうち `Text(string)` の分を、`Text(() => 引数の式)` に直す。
   - `XylemUI.*` の名前空間の中の CS0118 を、`Elements.Text(...)` に直す。その中では、`using static XylemUI.Elements;` の `Text(...)` より名前空間 `XylemUI.Text` が先に見つかる（§2.13「名前空間 `XylemUI.*` の中から `Text` を呼ぶ」）。提案を出すのは、CS0118 の名前が呼び出しの `Text` で、ファイルの名前空間が `XylemUI` かその下で、`XylemUI.Elements` に `Text` があるときだけである。
@@ -627,6 +627,13 @@ static LayoutReason MergeLayoutReason(LayoutReason a, LayoutReason b)
 
 static void EnqueueLayoutRoot(UiTree tree, NodeHandle node, AvailableSpace? space, LayoutReason reason)
 {
+    ref var dirty = ref tree.Nodes.GetRef(node).Dirty;
+    if (!dirty.LayoutQueued)  // 要求の無いノードは、リストを探さずに足す（Issue #1558）
+    {
+        dirty.LayoutQueued = true;
+        tree.LayoutRoots.Add(new LayoutRequest { Node = node, AvailableSpace = space, Reason = reason });
+        return;
+    }
     var roots = CollectionsMarshal.AsSpan(tree.LayoutRoots);
     for (int i = 0; i < roots.Length; i++)
     {
@@ -636,7 +643,6 @@ static void EnqueueLayoutRoot(UiTree tree, NodeHandle node, AvailableSpace? spac
         r.Reason = MergeLayoutReason(r.Reason, reason);
         return;
     }
-    tree.LayoutRoots.Add(new LayoutRequest { Node = node, AvailableSpace = space, Reason = reason });
 }
 
 static void OverwriteLayoutRequest(UiTree tree, NodeHandle node, AvailableSpace? space, LayoutReason reason)
@@ -653,6 +659,8 @@ static void OverwriteLayoutRequest(UiTree tree, NodeHandle node, AvailableSpace?
     EnqueueLayoutRoot(tree, node, space, reason);
 }
 ```
+
+**要求のある印（`DirtyState.LayoutQueued`）:** ノードに、`LayoutRoots` が自分の要求を持つかを表す印を持たせ、要求を足す時に立て、pass がリストを取る時（`TakeLayoutRoots`）に取ったすべての要求について下ろす。layout が投げた要求を戻す時（`RestoreRequest`）は、印の無いノードなら印を立てて足し、印のあるノードだけリストを探して強い理由の方を残す。ノードを取り除く時は、`LayoutRoots` から死んだノードの要求を除き（`DropDead`）、同じ枠を使い直すノードは印の無い `DirtyState` で作られるので、印とリストは食い違わない。印は `DirtyState` の `Epoch` の前の詰め物に入り、`UiNode` の大きさは変わらない。印の無い時は、要求を足すたびにリストを頭から探していたので、多くの葉が一度に根になる変更（たとえば根の文字の大きさを全部の葉が受け継ぐ時）が葉の数の 2 乗の時間になっていた（Issue #1558。NativeAOT で、根の文字の大きさを変える setter が、葉 2,500・5,000・10,000 個で約 1.6・5.5・21 ms から、約 0.35・0.74・1.5 ms になった）。ウィンドウの大きさの変更の要求は、自分の制約を持ち、内容の変更より強いという規則はそのままである。
 
 **`SelfDirty` / `SubtreeDirty`:** `SelfDirty`は変更の起点ノードのみに立て、そこから境界（または根）までの経路上のノードには`SubtreeDirty`のみを伝播する。境界は「子の変化が自分の**サイズ**に影響しない」ノードであり、境界自身の`SelfDirty`は立てない。ただし境界自身も**子の再配置のためにlayout algorithmを再実行する**。内容の変更（`Invalidate`）は、L5 から、変わったノードを layout し直して親が読んだものが変わったと分かったときに、経路へ伝える（下の「大きさが変わらなければ親で止める」）。
 

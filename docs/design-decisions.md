@@ -2376,6 +2376,16 @@ Rejected:
   - 区切り（`CommandBarSeparator`）にも優先の値を効かせる（WinUI の `AppBarSeparator` は値を持ち（Learn の例は `appBarSeparator1.DynamicOverflowOrder = 2`）、動かす項目の前後の区切りも一緒に移す（`CommandBar_Partial.cpp` 3007〜3017 行目））（区切りを出すかが、両隣の項目と自分の値の 2 つの規則で決まる。Avalonia の `TrimOrphanedSeparatorsFromVisibleCommands`（`CommandBar.cs` 884 行目から）と Fluent v9 の divider（`overflowManager.ts` 139〜158 行目）は、両隣の項目だけで決める。採った形では、`CommandBarSeparator` が受け継ぐ `OverflowPriority` が効かず、そのことを XML doc に書く。同じ問い 3）
   - 区切りに付けた `OverflowKeep` を効かせ、区切りを「隠さない」項目として扱う（行 B8 の実装の 3 つ目までの layout がそうしていた。`LayoutEngine.FlexOverflow.cs` の `DecideByPriority` は、区切りの印より先に「隠さない」の印を見ていた）（両隣の項目が隠れても区切りだけが残り、区切りが項目の幅を取る。問い 3 で決めた「両隣に見えている項目がある時だけ見せる」と食い違う。採った形の欠点は、区切りをいつも見せる書き方が無いことである。2026-12-21 にオーナーがセッションで推奨の「区切りでは効かせない」を選んだ。記録は https://github.com/YUKIKEDA/XylemUI/issues/1324#issuecomment-7906157425 ）
 
+Decision（動作の題名の細部。2026-12-22 にオーナーが 4 つとも推奨のとおりに決定。記録は https://github.com/YUKIKEDA/XylemUI/pull/1561#issuecomment-7948746984 ）:
+  同じアセンブリの辞書に無いメッセージと、差し込みの要るメッセージの誤りは、C# のコンパイラに任せる（CS0117 と CS0428）。XYLEM033〜035 はビルドの誤りにする。人の読める形の頭に空白を入れない。口は `ActionRegistry.Title<TAction>(Func<string>)` と `ActionRegistry.TitleOf(string)` にする（§13.1「コマンドパレット」の「題名」）。下の退けた理由は、記録に無いのでエージェントが書いた
+
+Rejected:
+  - 動作の表の生成器が雛形の ARB を自分で読み、同じアセンブリの誤りも属性の所に自前の番号で出す（メッセージの鍵からメンバーの名前を作る規則を、2 つの生成器が持つことになる）
+  - XYLEM033〜035 を警告にする（題名が黙って人の読める形に落ちたアプリを出荷できる）
+  - 同じ単純名の辞書が 2 つ以上あって決まらない時（XYLEM036）と、書いた名前の辞書が見つからない時（XYLEM034）を、警告にする（警告は見落としやすく、題名が人の読める形に落ちる。同じ日にオーナーがどちらもエラーに決定。記録は https://github.com/YUKIKEDA/XylemUI/pull/1561#issuecomment-7951478859 ）
+  - 大文字で始まる名前の頭に空白を 1 つ入れる（題名の頭がほかの項目とそろわない）
+  - `ActionRegistry.Register` に題名の引数を足す（題名の無い動作も通る登録の口が、題名を受ける形になる）
+
 Known inconsistency（PR #1327 のレビューの B4、2026-12-13）:
   CommandBar の帯の左右（問い 3）は端で回り、行 B5 の BreadcrumbBar の左右と NavigationView の左の形の上下は端で回らない（上の「Known inconsistency（PR #1262 のレビュー）」）。CommandBar は役 Toolbar で、同じ役の行 B1 の SegmentedButton と Fluent v9 の Toolbar に合わせた。問い 3 を聞いた時、推奨は行 B5 の前例を引いていなかった。b（WinUI に合わせて止める）を採れば行 B5 と同じになるが、同じ役 Toolbar の SegmentedButton と食い違う。CommandBarFlyout の左右は WinUI と同じく端で止め、上下は回す（提案。WinUI の `CommandBarFlyout/CommandBarFlyoutCommandBar.cpp` 1215〜1219 行目）。
 
