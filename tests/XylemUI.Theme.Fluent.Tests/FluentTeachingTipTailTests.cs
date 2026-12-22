@@ -43,8 +43,9 @@ public sealed class FluentTeachingTipTailTests
     ///   of the border of the side that faces the box, at the box's center; in it a transform of a turn of 45° (above it, 225°; to its
     ///   left, 135°; to its right, 315°) about the point; then the square about that point in colorNeutralBackground1 with the first
     ///   corner 2 and a border of 1 in colorTransparentStroke; then the ends of the two.
-    /// - The node around the surface draws the same clip and transform, then the square's two shadows: shadow16's ambient and key,
-    ///   their offsets turned back by the turn.
+    /// - The node around the surface draws a clip with the same edge at the point, reaching past the key shadow's offset and three
+    ///   standard deviations of its blur from the square on the other sides; the same transform; then the square's two shadows:
+    ///   shadow16's ambient and key, their offsets turned back by the turn.
     /// </remarks>
     /// <param name="anchor">The middle of the side of the box the tip is placed at, which it grows toward.</param>
     /// <param name="side">The side of the tip that faces the box.</param>
@@ -125,7 +126,35 @@ public sealed class FluentTeachingTipTailTests
         );
         Matrix3x2 back = Matrix3x2.CreateRotation(-degrees * MathF.PI / 180);
         FluentShadow shadow16 = LightTheme.Shadows.Shadow16;
-        (ShadowCommand ambient, ShadowCommand key) = Shadows(app, tip);
+        (Vector4 cut, ShadowCommand ambient, ShadowCommand key) = Shadows(app, tip);
+        Assert.Equal(
+            side switch
+            {
+                PopupSide.Top => clip.W,
+                PopupSide.Bottom => clip.Y,
+                PopupSide.Left => clip.Z,
+                _ => clip.X,
+            },
+            side switch
+            {
+                PopupSide.Top => cut.W,
+                PopupSide.Bottom => cut.Y,
+                PopupSide.Left => cut.Z,
+                _ => cut.X,
+            },
+            0.01f
+        );
+        float reach = Edge + 8 + (1.5f * 16);
+        bool across = side is PopupSide.Top or PopupSide.Bottom;
+        (float from, float to, float middle) = across ? (cut.X, cut.Z, point.X) : (cut.Y, cut.W, point.Y);
+        float outward = side switch
+        {
+            PopupSide.Top => point.Y - cut.Y,
+            PopupSide.Bottom => cut.W - point.Y,
+            PopupSide.Left => point.X - cut.X,
+            _ => cut.Z - point.X,
+        };
+        Assert.True(from <= middle - reach && to >= middle + reach && outward >= reach, $"The shadow's clip {cut} stops within {reach}.");
         Assert.Equal((shadow16.Ambient.Color, shadow16.Key.Color), (ambient.Color, key.Color));
         Assert.Equal(Vector2.Transform(shadow16.Key.Offset, back).X, key.Offset.X, 0.01f);
         Assert.Equal(Vector2.Transform(shadow16.Key.Offset, back).Y, key.Offset.Y, 0.01f);
@@ -698,23 +727,24 @@ public sealed class FluentTeachingTipTailTests
         return reader.ReadState(out _).ClipRect;
     }
 
-    // The two shadows the node around a tip's surface draws: a clip, a transform, the ambient and the key shadow, and their ends.
-    private static (ShadowCommand Ambient, ShadowCommand Key) Shadows(HeadlessApp app, NodeHandle tip)
+    // The clip and the two shadows the node around a tip's surface draws: a clip, a transform, the ambient and the key shadow, and
+    // their ends.
+    private static (Vector4 Clip, ShadowCommand Ambient, ShadowCommand Key) Shadows(HeadlessApp app, NodeHandle tip)
     {
         DisplayListReader reader = Drawn(app, tip).GetReader();
-        for (int i = 0; i < 2; i++)
-        {
-            Assert.True(reader.TryNext(out CommandTag tag));
-            Assert.Equal(CommandTag.PushState, tag);
-            _ = reader.ReadState(out _);
-        }
+        Assert.True(reader.TryNext(out CommandTag push));
+        Assert.Equal(CommandTag.PushState, push);
+        Vector4 clip = reader.ReadState(out _).ClipRect;
+        Assert.True(reader.TryNext(out push));
+        Assert.Equal(CommandTag.PushState, push);
+        _ = reader.ReadState(out _);
 
         Assert.True(reader.TryNext(out CommandTag first));
         Assert.Equal(CommandTag.Shadow, first);
         ShadowCommand ambient = reader.ReadShadow();
         Assert.True(reader.TryNext(out CommandTag second));
         Assert.Equal(CommandTag.Shadow, second);
-        return (ambient, reader.ReadShadow());
+        return (clip, ambient, reader.ReadShadow());
     }
 
     // Whether a tip draws anything around or over its surface.

@@ -95,7 +95,8 @@ public static partial class Fluent
         private void FillAgain(DrawingContext context, Rect bounds) => Fill(context, bounds);
 
         // The surface's two shadows of shadow16 under the arrow, their offsets turned back by the arrow's turn so that they fall as
-        // the surface's do.
+        // the surface's do; cut only along the border's inner edge, as the surface covers the inner half, and reaching past the blur
+        // on the other three sides, so that the shadow fades out with no step.
         private void Shadow(DrawingContext context, Rect bounds)
         {
             if (!Place(bounds, out float x, out float y, out float turn))
@@ -105,7 +106,7 @@ public static partial class Fluent
 
             FluentShadow shadow = _theme.Shadows.Shadow16;
             var corner = new CornerRadii(_theme.Radii.BorderRadiusSmall, 0, 0, 0);
-            Rect clip = Outside(x, y);
+            Rect clip = Outside(x, y, _edge + Reach(shadow.Ambient) + Reach(shadow.Key));
             using DrawingScope outside = context.PushClip(clip.X, clip.Y, clip.Width, clip.Height, default);
             using DrawingScope turned = context.PushTransform(Matrix3x2.CreateRotation(turn) * Matrix3x2.CreateTranslation(x, y));
             context.DrawShadow(-_edge / 2, -_edge / 2, _edge, _edge, corner, Unturned(shadow.Ambient, turn));
@@ -125,7 +126,7 @@ public static partial class Fluent
 
             FluentColors colors = _theme.Colors;
             var corner = new CornerRadii(_theme.Radii.BorderRadiusSmall, 0, 0, 0);
-            Rect clip = Outside(x, y);
+            Rect clip = Outside(x, y, _edge);
             using DrawingScope outside = context.PushClip(clip.X, clip.Y, clip.Width, clip.Height, default);
             using DrawingScope turned = context.PushTransform(Matrix3x2.CreateRotation(turn) * Matrix3x2.CreateTranslation(x, y));
             context.FillRect(
@@ -167,16 +168,20 @@ public static partial class Fluent
             return true;
         }
 
-        // The clip to the side of the border's inner edge away from the surface: the outer half of the square, as Fluent clips the
-        // square to a triangle.
-        private Rect Outside(float x, float y) =>
+        // The clip to the side of the border's inner edge away from the surface, reaching a distance from the arrow's center: for the
+        // fill, the square's edge, which leaves its outer half, as Fluent clips the square to a triangle.
+        private Rect Outside(float x, float y, float reach) =>
             _placed.Side switch
             {
-                PopupSide.Top => new Rect(x - _edge, y - _edge, 2 * _edge, _edge),
-                PopupSide.Bottom => new Rect(x - _edge, y, 2 * _edge, _edge),
-                PopupSide.Left => new Rect(x - _edge, y - _edge, _edge, 2 * _edge),
-                _ => new Rect(x, y - _edge, _edge, 2 * _edge),
+                PopupSide.Top => new Rect(x - reach, y - reach, 2 * reach, reach),
+                PopupSide.Bottom => new Rect(x - reach, y, 2 * reach, reach),
+                PopupSide.Left => new Rect(x - reach, y - reach, reach, 2 * reach),
+                _ => new Rect(x, y - reach, reach, 2 * reach),
             };
+
+        // How far a shadow reaches past the shape that casts it: its offset and three standard deviations of its blur, half the
+        // blur radius each (ShadowCommand.Sigma), past which less than 0.3 % of it is left.
+        private static float Reach(BoxShadow shadow) => shadow.Offset.Length() + shadow.Spread + (1.5f * shadow.BlurRadius);
 
         // A shadow whose offset is turned back by the turn, so that inside the turn it falls as it does outside it.
         private static BoxShadow Unturned(BoxShadow shadow, float turn) =>
