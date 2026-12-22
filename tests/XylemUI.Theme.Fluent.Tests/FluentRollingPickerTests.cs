@@ -80,13 +80,14 @@ public sealed class FluentRollingPickerTests
     ///   month, and the buttons named "OK" and "Cancel".
     ///
     /// Expected:
-    /// - The surface colorNeutralBackground1 with corners 4; its content 296 wide.
-    /// - The band 288 by 40, 4 from the content's left, centered on the columns' middle (the rectangles are each in their parent's
+    /// - The surface colorNeutralBackground1 with corners 4, 296 by 403 (the field's width; nine rows of 40, the buttons' 41, and
+    ///   its border of 1 on each side); its content 294 wide.
+    /// - The band 286 by 40, 4 from the content's left, centered on the columns' middle (the rectangles are each in their parent's
     ///   space), colorBrandBackground with corners 4.
     /// - Three columns 360 high, in "en"'s order sharing the content less the two lines as 132 to 78 to 78; the month's chosen row
     ///   40 high in colorNeutralForegroundOnBrand with no hover, and its plain row colorNeutralForeground1 hovered
     ///   colorSubtleBackgroundHover; both looks as wide as the column.
-    /// - Each button 148 by 41 with a top border of 1 in colorNeutralStroke2.
+    /// - Each button 147 by 41 with a top border of 1 in colorNeutralStroke2.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -117,14 +118,15 @@ public sealed class FluentRollingPickerTests
         NodeHandle cancel = app.FindByRole(SemanticsRole.Button, "Cancel")[0].Node;
 
         Assert.Equal(((Paint?)c.ColorNeutralBackground1, new CornerRadii(4)), (VisualOf(app, surface).Background, VisualOf(app, surface).Radii));
-        Assert.Equal(296f, inner.Width);
-        Assert.Equal((288f, 40f, 4f), (stripe.Width, stripe.Height, stripe.X));
+        Assert.Equal((296f, 403f), (app.Tree.GetRect(surface).Width, app.Tree.GetRect(surface).Height));
+        Assert.Equal(294f, inner.Width);
+        Assert.Equal((286f, 40f, 4f), (stripe.Width, stripe.Height, stripe.X));
         Assert.Equal(row.Y + month.Y + (month.Height / 2), stripe.Y + (stripe.Height / 2), 0.01f);
         Assert.Equal(((Paint?)c.ColorBrandBackground, new CornerRadii(4)), (VisualOf(app, band).Background, VisualOf(app, band).Radii));
         Assert.Equal(3, columns.Count);
         Assert.All(columns, column => Assert.Equal(360f, app.Tree.GetRect(column.Node).Height));
-        Assert.Equal(294f * 132 / 288, month.Width, 0.01f);
-        Assert.Equal((294f * 78 / 288) + 1, app.Tree.GetRect(columns[1].Node).Width, 0.01f);
+        Assert.Equal(292f * 132 / 288, month.Width, 0.01f);
+        Assert.Equal((292f * 78 / 288) + 1, app.Tree.GetRect(columns[1].Node).Width, 0.01f);
         Assert.Equal(40f, app.Tree.GetRect(chosen).Height);
         Assert.Equal(
             ((Color?)c.ColorNeutralForegroundOnBrand, (PaintStyle?)null),
@@ -133,41 +135,61 @@ public sealed class FluentRollingPickerTests
         Assert.Equal((Color?)c.ColorNeutralForeground1, VisualOf(app, plain).Foreground);
         Assert.Equal((month.Width, month.Width), (app.Tree.GetRect(plain).Width, app.Tree.GetRect(chosen).Width));
         Assert.Equal((Paint?)c.ColorSubtleBackgroundHover, VisualOf(app, plain).States!.Hovered!.Value.Background);
-        Assert.Equal((148f, 41f), (ok.Width, ok.Height));
+        Assert.Equal((147f, 41f), (ok.Width, ok.Height));
         Assert.Equal(((0f, 1f, 0f, 0f), (Paint?)c.ColorNeutralStroke2), (BorderOf(app, cancel), VisualOf(app, cancel).BorderPaint));
     }
 
     /// <summary>
-    /// The popup is as wide as its field, as WinUI's flyout is the picker's: a date picker wider than 296 opens a popup of its width.
+    /// The popup is as wide as its field, its border included, as WinUI's flyout is the picker's, and the lines between its columns
+    /// fall where the field's lines between its texts do: both split their whole width inside the border as 132 to 78 to 78 (78 to
+    /// 132 to 78 by the order of the parts), in any order of the parts and in either direction of writing.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A wrapped app, light, in "en", of a row of a date picker 360 wide with 2000-01-10 chosen.
+    /// - A wrapped app, light, of a row of a date picker with 2000-01-10 chosen, in the locale, the picker 360 wide where the case
+    ///   gives that width.
     ///
     /// Steps:
-    /// - Pump; open the popup; read the width of its content and of its band.
+    /// - Pump; read the field's outer width and the window's x of its lines; open the popup; read the surface's outer width and the
+    ///   window's x of the lines between its columns.
     ///
     /// Expected:
-    /// - The content 360 wide and the band 352.
+    /// - The surface as wide as the field, and the field 296 wide where the case gives no width.
+    /// - Two lines in each, at the same x in the field and the popup, and the month's text at the same x in both.
     /// </remarks>
+    /// <param name="locale">The locale's name.</param>
+    /// <param name="width">The picker's width, or 0 for none.</param>
     /// <returns>A task that completes when the test ends.</returns>
-    [UiFact]
-    public async Task Popup_TakesTheFieldsWidth()
+    [UiTheory]
+    [InlineData("en", 0)]
+    [InlineData("en", 360)]
+    [InlineData("ja", 0)]
+    [InlineData("he", 0)]
+    public async Task Popup_IsTheFieldsWidth_AndItsLinesAreTheFields(string locale, float width)
     {
         Element picker = default;
         await using HeadlessApp app = await HeadlessApp.StartAsync(
-            () => Row(picker = Fluent.DatePicker(Signal.Create<DateOnly?>(new DateOnly(2000, 1, 10))).Width(360)),
-            English(Light) with
+            () => Localization.Locale.Provide(Signal.Create(Locale.Parse(locale)), () => Row(picker = Picker(width))),
+            Options(Light) with
             {
+                SupportedLocales = [CldrLocales.En, CldrLocales.Ja, CldrLocales.He],
                 Height = 600,
             }
         );
         _ = app.PumpAndSettle();
+        float field = app.Tree.GetRect(picker.Node).Width;
+        NodeHandle[] cells = Children(app, First(app, First(app, picker.Node)));
+        float[] fieldLines = Lines(app, cells);
+        float fieldMonth = MonthTextX(app, cells, first: true);
         Open(app, picker);
+        IReadOnlyList<Element> columns = app.FindByRole(SemanticsRole.ListBox);
+        NodeHandle[] boxes = [.. columns.Select(column => column.Node)];
 
-        NodeHandle content = First(app, Surface(app));
-
-        Assert.Equal((360f, 352f), (app.Tree.GetRect(content).Width, app.Tree.GetRect(First(app, content)).Width));
+        Assert.Equal(width > 0 ? width : 296f, field);
+        Assert.Equal(field, app.Tree.GetRect(Surface(app)).Width);
+        Assert.Equal(2, fieldLines.Length);
+        Assert.Equal(fieldLines, Lines(app, boxes));
+        Assert.Equal(fieldMonth, MonthTextX(app, boxes, first: false), 0.01f);
     }
 
     /// <summary>
@@ -183,7 +205,7 @@ public sealed class FluentRollingPickerTests
     ///
     /// Expected:
     /// - The box 32 high with a border of 1 in colorNeutralStroke1 and corners 4.
-    /// - The content 242 wide; three columns (the hour, the minute, and the day period) of 360 high, each a third of it within the
+    /// - The surface 242 wide and its content 240; three columns (the hour, the minute, and the day period) of 360 high, each a third of it within the
     ///   pixel its rounding moves.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
@@ -210,11 +232,11 @@ public sealed class FluentRollingPickerTests
 
         Assert.Equal(32f, app.Tree.GetRect(box).Height);
         Assert.Equal(((Paint?)c.ColorNeutralStroke1, new CornerRadii(4)), (VisualOf(app, box).BorderPaint, VisualOf(app, box).Radii));
-        Assert.Equal(242f, inner.Width);
+        Assert.Equal((242f, 240f), (app.Tree.GetRect(Surface(app)).Width, inner.Width));
         Assert.Equal(3, columns.Count);
         Assert.All(columns, column =>
         {
-            Assert.Equal(242f / 3, app.Tree.GetRect(column.Node).Width, 1f);
+            Assert.Equal(240f / 3, app.Tree.GetRect(column.Node).Width, 1f);
             Assert.Equal(360f, app.Tree.GetRect(column.Node).Height);
         });
     }
@@ -505,9 +527,11 @@ public sealed class FluentRollingPickerTests
     }
 
     // The row of a column that is selected.
-    private static NodeHandle Chosen(HeadlessApp app, Element column)
+    private static NodeHandle Chosen(HeadlessApp app, Element column) => Chosen(app, column.Node);
+
+    private static NodeHandle Chosen(HeadlessApp app, NodeHandle column)
     {
-        foreach (NodeHandle row in Children(app, column.Node))
+        foreach (NodeHandle row in Children(app, column))
         {
             if (app.Tree.PartAccessibilityOf(row) is { } info && (info.States & SemanticsStates.Selected) != 0)
             {
@@ -523,6 +547,38 @@ public sealed class FluentRollingPickerTests
     {
         NodeHandle plain = First(app, row);
         return (plain, app.Tree.Nodes.GetRef(plain).NextSibling);
+    }
+
+    // A date picker with 2000-01-10 chosen, of the width, or of its own where the width is 0.
+    private static Element Picker(float width)
+    {
+        Element picker = Fluent.DatePicker(Signal.Create<DateOnly?>(new DateOnly(2000, 1, 10)));
+        return width > 0 ? picker.Width(width) : picker;
+    }
+
+    // The window's x of the lines between columns or cells: the left border of each that has one.
+    private static float[] Lines(HeadlessApp app, NodeHandle[] cells) =>
+        [.. cells.Where(cell => BorderOf(app, cell).Left > 0).Select(cell => WindowX(app, cell)).Order()];
+
+    // The window's x of the month's text: in the field's cells or in the popup's columns, the month's being the widest (132 shares),
+    // in the field inside its indent's box and in the popup inside the chosen row's chosen look.
+    private static float MonthTextX(HeadlessApp app, NodeHandle[] cells, bool first)
+    {
+        NodeHandle month = cells.MaxBy(cell => app.Tree.GetRect(cell).Width);
+        NodeHandle text = first ? First(app, First(app, month)) : First(app, Looks(app, Chosen(app, month)).Chosen);
+        return WindowX(app, text);
+    }
+
+    // A node's x in its window: its rectangle's x and its ancestors'.
+    private static float WindowX(HeadlessApp app, NodeHandle node)
+    {
+        float x = 0;
+        for (NodeHandle at = node; !at.IsNone; at = app.Tree.Nodes.GetRef(at).Parent)
+        {
+            x += app.Tree.GetRect(at).X;
+        }
+
+        return x;
     }
 
     private static NodeHandle[] Children(HeadlessApp app, NodeHandle node)

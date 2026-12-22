@@ -107,6 +107,12 @@ internal sealed class InputDress
 
         /// <summary>A segmented field of dates and times, of one line, whose focus moves between the segments inside it.</summary>
         Segments,
+
+        /// <summary>
+        /// A date picker's field, of one line, whose texts are columns that share its whole width inside the border with no room at
+        /// the sides, as WinUI's (DatePicker_themeresources.xaml lines 239 to 252), so that they line up with its popup's columns.
+        /// </summary>
+        Columns,
     }
 
     private bool Underline => _appearance == InputAppearance.Underline;
@@ -115,7 +121,10 @@ internal sealed class InputDress
     private float RadiusOf(FluentTheme theme) => _style?.Radius ?? (Underline ? 0 : theme.Radii.BorderRadiusMedium);
 
     // Whether the field holds the focus: its node, or a segment inside it.
-    private bool HoldsFocus() => _shape == Shape.Segments ? Primitive.HoldsFocusWithin(_input) : Primitive.HoldsFocus(_input);
+    // A field whose focus is inside its input rather than on it.
+    private bool Within => _shape is Shape.Segments or Shape.Columns;
+
+    private bool HoldsFocus() => Within ? Primitive.HoldsFocusWithin(_input) : Primitive.HoldsFocus(_input);
 
     /// <summary>
     /// Dresses the field once it is made: the frame row, the field's node, and its placeholder.
@@ -176,7 +185,7 @@ internal sealed class InputDress
 
     private void FocusIn(in FocusEvent e)
     {
-        if (!_focused && (_shape == Shape.Segments ? HoldsFocus() : e.Target == _input))
+        if (!_focused && (Within ? HoldsFocus() : e.Target == _input))
         {
             _focused = true;
 
@@ -189,7 +198,7 @@ internal sealed class InputDress
     private void FocusOut(in FocusEvent e)
     {
         // The field keeps the focus, and its line, while its window is not active, as its pseudo-state focus within does.
-        if (_focused && (_shape == Shape.Segments || e.Target == _input) && !HoldsFocus())
+        if (_focused && (Within || e.Target == _input) && !HoldsFocus())
         {
             _focused = false;
 
@@ -321,6 +330,13 @@ internal sealed class InputDress
                 frame = new EdgeRoom(start, 0, _trailing ? 0 : start, 0);
                 input = default;
                 gap = s.SpacingHorizontalXS;
+                break;
+            case Shape.Columns:
+                // I's height (below), and no room at the sides: the columns place their texts inside themselves.
+                height = compact ? 24 : FieldHeight(_size);
+                frame = default;
+                input = default;
+                gap = s.SpacingHorizontalXXS;
                 break;
             default:
                 // I: 24, 32, or 40 high (lines 16 to 20 and 118 to 130); the text spacingHorizontalS, M, or M with SNudge from the

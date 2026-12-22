@@ -127,6 +127,9 @@ public static partial class Fluent
         // The band's inset from the columns' sides (W line 293's margin of 4).
         private const float BandInset = 4;
 
+        // The border of the popup's surface on each side, which its width includes (PopupSurface's border of 1, both sides).
+        private const float SurfaceBorder = 2;
+
         // The month's text starts 9 from its column's start, the others are centered (W lines 247 to 249, G's
         // DatePickerFlyoutPresenterMonthPadding of 9,3,0,6).
         private const float MonthIndent = 9;
@@ -163,7 +166,7 @@ public static partial class Fluent
             var dress = new InputDress(
                 _theme,
                 InputAppearance.Outline,
-                InputDress.Shape.Segments,
+                InputDress.Shape.Columns,
                 _size,
                 leading: false,
                 trailing: false,
@@ -186,7 +189,7 @@ public static partial class Fluent
                 FluentTheme t = _theme.Get();
                 _ = band.Background(_style?.SelectedItem?.Background ?? BandOf(t)).CornerRadius(t.Radii.BorderRadiusMedium);
             });
-            Element inner = Elements.Column(band, content).Width(Width());
+            Element inner = Elements.Column(band, content).Width(Width() - SurfaceBorder);
             return PopupSurface(_theme, _style?.PanelBackground, inner);
         }
 
@@ -217,8 +220,8 @@ public static partial class Fluent
             return button;
         }
 
-        // The popup's width: the field's, as WinUI's flyout is the picker's (W line 238's MinWidth and MaxWidth), at least the least
-        // width; read when the popup opens, after the field's layout.
+        // The popup's outer width, its surface's border included: the field's outer width, as WinUI's flyout is the picker's (W line
+        // 238's MinWidth and MaxWidth), and the least width at least; read when the popup opens, after the field's layout.
         private float Width() => Math.Max(_width, Primitive.WidthOf(_frame));
 
         // The band: colorBrandBackground, as WinUI's AccentAAFillColorDefault (W line 33); in high contrast the OS's Highlight, as
