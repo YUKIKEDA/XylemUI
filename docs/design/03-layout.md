@@ -109,7 +109,7 @@ internal enum AlignContentKeyword : byte { Normal, Start, End, FlexStart, FlexEn
 // 公開の JustifyContent は AlignContentKeyword と、公開の AlignItems は AlignItemsKeyword と、同じ値を同じ順に持つ
 public enum JustifyContent : byte { Normal, Start, End, FlexStart, FlexEnd, Center, Stretch, SpaceBetween, SpaceAround, SpaceEvenly }   // → ContentAlignment
 public enum AlignItems : byte { Normal, Start, End, FlexStart, FlexEnd, Center, Baseline, Stretch }                                   // → ItemAlignment
-public enum OverflowAlignment : byte { Unsafe, Safe }   // → Safe。既定の Unsafe は今の動き（行 P02h の問い 9）。Safe は位置の値にだけ付ける（問い 10）
+public enum OverflowAlignment : byte { Default, Safe }   // → Safe（Default が false）。既定の Default は今の動きで、CSS で書かない時と同じ（行 P02h の問い 9、名前は PR #1565 で決め直した）。Safe は位置の値にだけ付ける（問い 10）
 // 欄とメソッドの対応（行 P02h、Issue #1563）:
 //   FlexProps.JustifyContent・GridProps.JustifyContent ← .JustifyContent(JustifyContent, OverflowAlignment)
 //   FlexProps.AlignItems・GridProps.AlignItems         ← .AlignItems(AlignItems, OverflowAlignment)

@@ -3228,8 +3228,8 @@ Rejected:
 
 ## 揃えの公開の口（行 P02h）
 
-Decision（行 P02h の Grill、Issue #1563。2026-12-22 にオーナーが問い 1〜10 をすべて推奨のとおりに決定。問い 1〜8 は Issue の本文、問い 9・10 は [Issue #1563 のコメント 7949019506](https://github.com/YUKIKEDA/XylemUI/issues/1563#issuecomment-7949019506)）:
-  `.AlignSelf`・`.JustifySelf`・`.JustifyItems`・`.AlignContent` を CSS の名前の拡張メソッドで足し、値は今の公開の `AlignItems` と `JustifyContent` を使い回す。子の揃えは null で親に従う。6 つのメソッドが 2 つ目の引数 `OverflowAlignment`（`Unsafe`・`Safe`）を受け、`Safe` は位置の値にだけ付けられる。容器の欄は受けない容器で投げ、子の欄はどこでも受ける。`Start`・`End` は書字の向きの端である。形は設計書 §2.13「子の揃え、段の揃え、はみ出した時」。
+Decision（行 P02h の Grill、Issue #1563。2026-12-22 にオーナーが問い 1〜10 をすべて推奨のとおりに決定。問い 1〜8 は Issue の本文、問い 9・10 は [Issue #1563 のコメント 7949019506](https://github.com/YUKIKEDA/XylemUI/issues/1563#issuecomment-7949019506)。null と `Safe` は [PR #1565 のコメント 7949382265](https://github.com/YUKIKEDA/XylemUI/pull/1565#issuecomment-7949382265)、既定の値の名前は [PR #1565 のコメント 7949471435](https://github.com/YUKIKEDA/XylemUI/pull/1565#issuecomment-7949471435)）:
+  `.AlignSelf`・`.JustifySelf`・`.JustifyItems`・`.AlignContent` を CSS の名前の拡張メソッドで足し、値は今の公開の `AlignItems` と `JustifyContent` を使い回す。子の揃えは null で親に従う。6 つのメソッドが 2 つ目の引数 `OverflowAlignment`（`Default`・`Safe`）を受け、`Safe` は位置の値にだけ付けられる。容器の欄は受けない容器で投げ、子の欄はどこでも受ける。`Start`・`End` は書字の向きの端である。形は設計書 §2.13「子の揃え、段の揃え、はみ出した時」。
 
 Reason:
   P02h1 の 2 つのメソッドと同じ形で、GPUI の `self_*`・`content_*` と、Taffy の欄と型の組み分けにそろう。`safe` の付け方と組み合わせの決まりは CSS Box Alignment の文法と同じで、XML テストの基準の Chrome と比べられる。
@@ -3244,9 +3244,10 @@ Rejected:
   - `Start`・`End` をいつも左と右にする（行 P03b の後、アプリが自分で左右を入れ替えることになる。問い 6）
   - `Left`・`Right` の値を出す（要る場面がまだ無い。問い 7）
   - `place-items` などの縦横をまとめる口（GPUI も持たない。問い 8）
-  - `OverflowAlignment` に Taffy の `Default` を足して 3 つにする（絶対配置の子でだけ `Unsafe` と違い、何も書かない時との違いが分かりにくい。問い 9）
+  - `OverflowAlignment` に本当の `Unsafe` も足し、Taffy と同じく `Default`・`Unsafe`・`Safe` の 3 つにする（問い 9 と、名前を決め直した [PR #1565 のコメント 7949471435](https://github.com/YUKIKEDA/XylemUI/pull/1565#issuecomment-7949471435)。内部の欄を広げ、絶対配置の道に分岐を足すことになり、アプリには何も書かない時との違いが分かりにくい）
+  - 既定の値の名前を `Unsafe` のままにし、絶対配置の子の動きを文書で断る（名前を決め直した [PR #1565 のコメント 7949471435](https://github.com/YUKIKEDA/XylemUI/pull/1565#issuecomment-7949471435)。両側の inset を持つ絶対配置の子は含むブロックの中に寄るので、CSS の `unsafe` を知るアプリには名前と動きが違って見える）
   - `Safe` を組み合わせられない値と一緒に受けて捨てる、またははみ出した時に始めに寄せる（書き間違いが黙って通る、または CSS にも Chrome にも無い動きになる。問い 10）
-  - null と `Safe` の組を受ける、または null だけを受ける引数の無い多重定義に分ける（作者の判断。親に従う時の `Safe` に意味は無く、多重定義に分けるとほかの 4 つと読み方がそろわない）
+  - null と `Safe` の組を受けて `Safe` を無視する（2026-12-22 にオーナーが例外に決定、[PR #1565 のコメント 7949382265](https://github.com/YUKIKEDA/XylemUI/pull/1565#issuecomment-7949382265)。親に従う時の `Safe` に意味は無く、書き間違いが黙って通る）
 
 ---
 
