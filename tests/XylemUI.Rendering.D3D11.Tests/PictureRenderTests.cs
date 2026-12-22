@@ -99,6 +99,61 @@ public sealed class PictureRenderTests(UiThreadFixture ui)
             Assert.Equal((image.Index, 2, 1), (next.Index, renderer.ImageTexturesMade, renderer.ImageTextureCount));
         });
 
+    /// <summary>
+    /// A frame that lets go of pictures ends with one Flush, however many they are; a frame that lets go of none, and one that lets go
+    /// of a decoded image alone, has none (question 9 of the tab overview,
+    /// https://github.com/YUKIKEDA/XylemUI/pull/1557#issuecomment-7947158083).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A renderer; three reserved images and a decoded one, all of 8 x 8.
+    ///
+    /// Steps:
+    /// - Capture into the three; draw two frames. Release the decoded one; draw. Release the three; draw two frames. Read the number of
+    ///   flushes after each frame.
+    ///
+    /// Expected:
+    /// - 0, 0; 0; 1, 1; no texture is left.
+    /// </remarks>
+    [Fact]
+    public void ReleasedPictures_AreFollowedByOneFlush() =>
+        ui.Invoke(() =>
+        {
+            using D3D11Renderer renderer = D3D11Renderer.CreateOffscreen(Width, Height);
+            var cache = new TextureCache();
+            using var atlas = new GlyphAtlas(new NoGlyphs());
+            ImageHandle decoded = cache.Add(8, 8, new byte[8 * 8 * 4]);
+            ImageHandle[] pictures = [cache.Reserve(8, 8), cache.Reserve(8, 8), cache.Reserve(8, 8)];
+            foreach (ImageHandle picture in pictures)
+            {
+                renderer.CaptureInto(new DisplayList(), picture, Red, atlas, cache);
+            }
+
+            var flushes = new List<int>();
+            void Frame()
+            {
+                _ = Draw(renderer, cache, static _ => { });
+                flushes.Add(renderer.PictureFlushes);
+            }
+
+            Frame();
+            Frame();
+            Assert.Equal(4, renderer.ImageTextureCount);
+            cache.Release(decoded);
+            Frame();
+            Assert.Equal(3, renderer.ImageTextureCount);
+            foreach (ImageHandle picture in pictures)
+            {
+                cache.Release(picture);
+            }
+
+            Frame();
+            Frame();
+
+            Assert.Equal([0, 0, 0, 1, 1], flushes);
+            Assert.Equal(0, renderer.ImageTextureCount);
+        });
+
     private static Color[] Draw(D3D11Renderer renderer, TextureCache cache, Action<DisplayList> write)
     {
         var list = new DisplayList();

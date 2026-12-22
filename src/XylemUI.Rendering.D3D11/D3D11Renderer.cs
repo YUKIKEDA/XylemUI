@@ -153,6 +153,9 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
 
     // Whether the frame's GPU time started: at its first capture, or at its draw.
     private bool _measuring;
+
+    // Whether the frame let go of an image's texture that CaptureInto made: it then ends with a Flush.
+    private bool _picturesReleased;
     private ID3D11Buffer* _instances;
     private ID3D11Buffer* _stateStream;
     private int _instanceCapacity;
@@ -469,6 +472,12 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     internal int ImageCaptures { get; private set; }
 
     /// <summary>
+    /// Gets the number of frames that ended with a Flush since the renderer was made, as they let go of textures that
+    /// <see cref="CaptureInto"/> made.
+    /// </summary>
+    internal int PictureFlushes { get; private set; }
+
+    /// <summary>
     /// Creates a renderer for the client area of <paramref name="window"/>.
     /// </summary>
     /// <param name="window">The window handle (<c>HWND</c>).</param>
@@ -782,6 +791,15 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         LastDrawCount = drawCalls;
         _gpuTimer?.End();
         _measuring = false;
+        if (_picturesReleased)
+        {
+            // The driver keeps the memory of released textures: over 60 openings and closings of a tab overview of 20 tabs it grew to
+            // 145 to 525 MB, and with one Flush after each release it stayed at one opening's pictures, 25 to 75 MB (question 9 of the
+            // overview, https://github.com/YUKIKEDA/XylemUI/pull/1557#issuecomment-7947158083; docs/benchmarks/b5-tab-overview.md).
+            _picturesReleased = false;
+            _context->Flush();
+            PictureFlushes++;
+        }
     }
 
     /// <summary>
@@ -2845,6 +2863,7 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
             return;
         }
 
+        _picturesReleased |= texture.Target is not null;
         _ = texture.View->Release();
         Release((IUnknown*)texture.Target);
         _ = texture.Texture->Release();
