@@ -15,7 +15,7 @@ internal static class ActionNames
     /// <param name="name">The action's name: its namespaces and the action, joined by <c>::</c>.</param>
     /// <returns>
     /// The phrase. Each <c>::</c> is a colon after the word before it, and an abbreviation, two or more
-    /// capitals in a row, stays in capitals. An empty name gives an empty text.
+    /// capitals in a row, stays in capitals, with the <c>s</c> of its plural. An empty name gives an empty text.
     /// </returns>
     internal static string Humanize(string name)
     {
@@ -59,9 +59,14 @@ internal static class ActionNames
         }
     }
 
-    // A capital inside a row of capitals starts a word only when a lower-case letter follows it: the F of XMLFile.
+    // A capital inside a row of capitals starts a word only when a lower-case letter follows it, the F of XMLFile, and that letter is
+    // not the plural of the row, the s of LEDs.
     private static bool IsWordStart(string run, int index) =>
-        char.IsUpper(run[index]) && (!char.IsUpper(run[index - 1]) || (index + 1 < run.Length && char.IsLower(run[index + 1])));
+        char.IsUpper(run[index]) && (!char.IsUpper(run[index - 1]) || (IsLowerAt(run, index + 1) && !IsPluralAt(run, index + 1)));
+
+    private static bool IsPluralAt(string run, int index) => run[index] == 's' && !IsLowerAt(run, index + 1);
+
+    private static bool IsLowerAt(string run, int index) => index < run.Length && char.IsLower(run[index]);
 
     // IsWordStart leaves capitals only at the start of a word, so its first two characters tell an abbreviation.
     private static string ToWord(string text) => text.Length > 1 && char.IsUpper(text[0]) && char.IsUpper(text[1]) ? text : text.ToLowerInvariant();
