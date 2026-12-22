@@ -1,3 +1,4 @@
+using System.Reflection;
 using static XylemUI.Elements;
 using NodeHandle = XylemUI.Handle<XylemUI.UiNode>;
 
@@ -51,6 +52,10 @@ public static partial class Primitive
 
         // The value's or the placeholder's label, kept while the number and the strings are the same (Issue #1537).
         private KeptText _label;
+
+        // The strings last checked by IsOwn, and whether their class is the framework's.
+        private PrimitiveStrings? _checked;
+        private bool _own;
 
         private bool _pressed;
         private int _pointerId;
@@ -112,6 +117,13 @@ public static partial class Primitive
             {
                 // WinUI's RatingControlAutomationPeer.cpp lines 28 to 52.
                 PrimitiveStrings strings = _strings.Get();
+                if (!IsOwn(strings))
+                {
+                    return Shown() is { } shown ? strings.RatingValueLabel(shown, _options.Max)
+                        : Placeholder() is { } community ? strings.RatingCommunityValueLabel(community, _options.Max)
+                        : strings.RatingUnsetLabel;
+                }
+
                 if (Shown() is { } value)
                 {
                     return _label.TryGet(strings, 0, value, out string? same)
@@ -132,6 +144,22 @@ public static partial class Primitive
 
         /// <inheritdoc/>
         public string? Name => null;
+
+        // Whether the strings are an object of the framework's classes: the base and its locales' classes, in this assembly and in
+        // XylemUI.Primitives.Translations, whose texts depend on the number and the locale's tables alone. An app's override
+        // (PrimitiveStrings.Override, design §4.11, "差し替え") can read other state in its labels, so its text is asked for each
+        // time, as before Issue #1537. The check runs once for each strings object, when the locale or the override changes.
+        private bool IsOwn(PrimitiveStrings strings)
+        {
+            if (!ReferenceEquals(strings, _checked))
+            {
+                Assembly assembly = strings.GetType().Assembly;
+                _own = assembly == typeof(PrimitiveStrings).Assembly || assembly.GetName().Name == "XylemUI.Primitives.Translations";
+                _checked = strings;
+            }
+
+            return _own;
+        }
 
         /// <inheritdoc/>
         public void AfterLayout() { }
