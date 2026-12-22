@@ -162,6 +162,50 @@ public sealed class TextTrimmingTests(UiThreadFixture ui) : IDisposable
         });
 
     /// <summary>
+    /// End with more lines, whose hard line breaks hide lines with no width given, counts the ellipsis in its content widths: the
+    /// max-content width is the lines shown with the ellipsis after the last, and the min-content width the lines laid at the
+    /// longest word's width; a box narrower than the lines cuts the last before the ellipsis to fit.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A text "nn\nnnnn\nn" trimmed at End on 2 lines, in a row with all the room it wants, and in a row 40 px wide.
+    ///
+    /// Steps:
+    /// - Lay them out; read the content widths, each leaf's width, and its lines.
+    ///
+    /// Expected:
+    /// - The content widths 31.08 ("nn…" at the longest word's 34.16) and 48.16 ("nnnn…"). With all the room: 48.16 wide, the
+    ///   lines "nn" and "nnnn…" (the helper shows the break as a space). In 40: 40 wide, the lines "nn" and "nnn…" (39.62); no line
+    ///   is wider than its box.
+    /// </remarks>
+    [Fact]
+    public void MoreLines_HiddenByHardBreaks_CountTheEllipsisInTheContentWidths() =>
+        ui.Invoke(() =>
+        {
+            using var scene = new TextScene(_font);
+            Element wide = default;
+            Element narrow = default;
+            scene.Mount(() =>
+                Column(
+                    Row(wide = Elements.Text("nn\nnnnn\nn").TextTrimming(TextTrimming.End, 2)),
+                    Row(narrow = Elements.Text("nn\nnnnn\nn").TextTrimming(TextTrimming.End, 2)).Width(40)
+                )
+            );
+            scene.Draw();
+            IntrinsicWidths widths = LayoutEngine.TextIntrinsicWidths(scene.Tree.Text!, scene.Leaf(wide));
+            LineBreakEntry all = Committed(scene.Leaf(wide));
+            LineBreakEntry cut = Committed(scene.Leaf(narrow));
+
+            Assert.Equal((Round((2 * N) + Ellipsis), Round((4 * N) + Ellipsis)), (Round(widths.Min), Round(widths.Max)));
+            Assert.Equal(Round((4 * N) + Ellipsis), Round(scene.Tree.GetRect(wide.Node).Width));
+            Assert.Equal("nn nnnn…", Shown(scene.Leaf(wide), all));
+            Assert.Equal(Round((4 * N) + Ellipsis), Round(all.Layout.Lines[1].Width));
+            Assert.Equal(40f, scene.Tree.GetRect(narrow.Node).Width);
+            Assert.Equal("nn nnn…", Shown(scene.Leaf(narrow), cut));
+            Assert.Equal(Round((3 * N) + Ellipsis), Round(cut.Layout.Lines[1].Width));
+        });
+
+    /// <summary>
     /// Start and Middle join the text into one line: each run of hard line breaks takes one space's advance, a CR LF one break, and
     /// the glyphs of the breaks are the space; the joined line's width is both content widths, and a joined line that fits shows
     /// no ellipsis. Start keeps the end of the last paragraph.
@@ -954,6 +998,191 @@ public sealed class TextTrimmingTests(UiThreadFixture ui) : IDisposable
             Rect shown = scene.Tree.GetRect(box.Node);
             Assert.False(Committed(scene.Leaf(text)).Trim.Trimmed);
             Assert.Equal((Round(2 * N), 30f, 10f), (Round(shown.X), shown.Width, shown.Height));
+        });
+
+    /// <summary>
+    /// Start and Middle under a locale right to left keep and hide the same graphemes as left to right, in logical order with the
+    /// ellipsis where the text was hidden (design §4.13, "右から左", until row P03), and the line is aligned at the start, the right.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Under the locale "ar", a text of ten "n" 50 px wide trimmed at Start or Middle.
+    ///
+    /// Steps:
+    /// - Lay it out; read the shown text, what was hidden, and the line's left edge.
+    ///
+    /// Expected:
+    /// - Start: "…nnnn", hiding 0 to 6; Middle: "nn…nn", hiding 2 to 8. The line, 48.16 wide, starts at 1.84.
+    /// </remarks>
+    /// <param name="trimming">The side the text is cut at.</param>
+    /// <param name="shown">The text shown.</param>
+    /// <param name="hiddenStart">The start of the text hidden.</param>
+    /// <param name="hiddenEnd">The end of the text hidden.</param>
+    [Theory]
+    [InlineData(TextTrimming.Start, "…nnnn", 0, 6)]
+    [InlineData(TextTrimming.Middle, "nn…nn", 2, 8)]
+    public void RightToLeft_StartAndMiddle_CutInLogicalOrder(TextTrimming trimming, string shown, int hiddenStart, int hiddenEnd) =>
+        ui.Invoke(() =>
+        {
+            using var scene = new TextScene(_font) { UiLocale = Locale.Parse("ar") };
+            Element text = default;
+            scene.Mount(() => Column(text = Elements.Text("nnnnnnnnnn").Width(50).TextTrimming(trimming)));
+            scene.Draw();
+            TextLeaf leaf = scene.Leaf(text);
+            LineBreakEntry entry = Committed(leaf);
+
+            Assert.Equal(shown, Shown(leaf, entry));
+            Assert.Equal(new TrimmedText(hiddenStart, hiddenEnd), entry.Trim);
+            Assert.Equal(Round(50 - ((4 * N) + Ellipsis)), Round(leaf.LineLeft(entry.Layout.Lines[0].Width)));
+        });
+
+    /// <summary>
+    /// An emoji ZWJ sequence is one grapheme: each side keeps it whole or hides it whole.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A text "nnn", the family U+1F468 U+200D U+1F469 U+200D U+1F467, and "nnnnnn", 50 px wide, trimmed at each side.
+    ///
+    /// Steps:
+    /// - Lay it out; read what was hidden.
+    ///
+    /// Expected:
+    /// - Both ends of the hidden text are grapheme boundaries, and the sequence (3 to 11) lies wholly in the hidden text or wholly
+    ///   out of it.
+    /// </remarks>
+    /// <param name="trimming">The side the text is cut at.</param>
+    [Theory]
+    [InlineData(TextTrimming.End)]
+    [InlineData(TextTrimming.Start)]
+    [InlineData(TextTrimming.Middle)]
+    public void EmojiSequence_IsKeptOrHiddenWhole(TextTrimming trimming) =>
+        ui.Invoke(() =>
+        {
+            using var scene = new TextScene(_font);
+            Element text = default;
+            const string Value = "nnn\U0001F468\u200D\U0001F469\u200D\U0001F467nnnnnn";
+            scene.Mount(() => Column(text = Elements.Text(Value).Width(50).TextTrimming(trimming)));
+            scene.Draw();
+            TrimmedText trim = Committed(scene.Leaf(text)).Trim;
+            bool inside = trim.HiddenStart <= 3 && trim.HiddenEnd >= 11;
+            bool outside = trim.HiddenEnd <= 3 || trim.HiddenStart >= 11;
+
+            Assert.True(trim.Trimmed);
+            Assert.True(Unicode.Graphemes.IsBoundary(Value, trim.HiddenStart) && Unicode.Graphemes.IsBoundary(Value, trim.HiddenEnd));
+            Assert.True(inside || outside, $"The hidden text {trim.HiddenStart} to {trim.HiddenEnd} cuts the sequence.");
+        });
+
+    /// <summary>
+    /// End on 2 and 3 lines shows the hard lines up to the limit and puts the ellipsis after the last when lines are hidden after a
+    /// hard break, in a box wide enough for every line.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A text "nn\nnn\nnn\nnn" 100 px wide, trimmed at End on 2 and on 3 lines.
+    ///
+    /// Steps:
+    /// - Lay them out.
+    ///
+    /// Expected:
+    /// - On 2: two lines, the second "nn…" (31.08), hiding 5 to 11; on 3: three lines, the third "nn…", hiding 8 to 11.
+    /// </remarks>
+    /// <param name="lines">The most lines shown.</param>
+    /// <param name="hiddenStart">The start of the text hidden.</param>
+    [Theory]
+    [InlineData(2, 5)]
+    [InlineData(3, 8)]
+    public void MoreLines_AfterAHardBreak_ShowTheEllipsisOnTheLast(int lines, int hiddenStart) =>
+        ui.Invoke(() =>
+        {
+            using var scene = new TextScene(_font);
+            Element text = default;
+            scene.Mount(() => Column(text = Elements.Text("nn\nnn\nnn\nnn").Width(100).TextTrimming(TextTrimming.End, lines)));
+            scene.Draw();
+            LineBreakEntry entry = Committed(scene.Leaf(text));
+
+            Assert.Equal(lines, entry.Layout.Lines.Length);
+            Assert.Equal(Round((2 * N) + Ellipsis), Round(entry.Layout.Lines[lines - 1].Width));
+            Assert.Equal(new TrimmedText(hiddenStart, 11), entry.Trim);
+            Assert.Equal(Round(lines * Line), Round(scene.Tree.GetRect(text.Node).Height));
+        });
+
+    /// <summary>
+    /// A draw function's text takes the same table: each side's cut, and End on more lines hidden by hard breaks with all the room
+    /// it wants.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Text layouts of ten "n" trimmed at End, Start, and Middle, and of "nn\nnnnn\nn" trimmed at End on 2 lines.
+    ///
+    /// Steps:
+    /// - Lay the first three out at 50, the last with all the room it wants.
+    ///
+    /// Expected:
+    /// - "nnnn…", "…nnnn", and "nn…nn", each 48.16 wide and trimmed; the last 48.16 wide, two lines, "nnnn…" last, trimmed.
+    /// </remarks>
+    [Fact]
+    public void DrawFunctionText_TakesTheSameTable() =>
+        ui.Invoke(() =>
+        {
+            using var scene = new TextScene(_font);
+            scene.Mount(() => Box());
+            var style = new TextStyle(FontRequest.Default, 14, TestFont.Japanese, float.NaN);
+            foreach (
+                (TextTrimming trimming, string shown) in new[]
+                {
+                    (TextTrimming.End, "nnnn…"),
+                    (TextTrimming.Start, "…nnnn"),
+                    (TextTrimming.Middle, "nn…nn"),
+                }
+            )
+            {
+                var layout = new TextLayout("nnnnnnnnnn", style);
+                layout.SetTrimming(trimming, 1);
+                Size size = LayoutEngine.LayOutText(scene.Tree.Text!, layout.Leaf, 50);
+                Assert.Equal(
+                    (shown, Round((4 * N) + Ellipsis), true),
+                    (Shown(layout.Leaf, Committed(layout.Leaf)), Round(size.Width), layout.IsTrimmed)
+                );
+            }
+
+            var lines = new TextLayout("nn\nnnnn\nn", style);
+            lines.SetTrimming(TextTrimming.End, 2);
+            Size all = LayoutEngine.LayOutText(scene.Tree.Text!, lines.Leaf, float.PositiveInfinity);
+            LineBreakEntry entry = Committed(lines.Leaf);
+            Assert.Equal((Round((4 * N) + Ellipsis), 2, true), (Round(all.Width), entry.Layout.Lines.Length, lines.IsTrimmed));
+            Assert.Equal(Round((4 * N) + Ellipsis), Round(entry.Layout.Lines[1].Width));
+        });
+
+    /// <summary>
+    /// A state on an ancestor that stays turns false when the trimmed leaf under it is freed.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A column with a state, holding a box around a text of ten "n" 50 px wide trimmed at End, and a text "nn".
+    ///
+    /// Steps:
+    /// - Draw; remove the box, freeing the trimmed text; draw.
+    ///
+    /// Expected:
+    /// - True, then false.
+    /// </remarks>
+    [Fact]
+    public void TrimmedState_OfAnAncestorThatStays_TurnsFalse_WhenTheTrimmedLeafIsFreed() =>
+        ui.Invoke(() =>
+        {
+            using var scene = new TextScene(_font);
+            Element column = default;
+            Element box = default;
+            scene.Mount(() => column = Column(box = Box(Elements.Text("nnnnnnnnnn").Width(50).TextTrimming(TextTrimming.End)), Elements.Text("nn")));
+            var state = new TextTrimmedState();
+            _ = column.TextTrimmed(state);
+            scene.Draw();
+            bool before = state.IsTrimmed.Get();
+
+            scene.Tree.Remove(box.Node);
+            scene.Draw();
+
+            Assert.Equal((true, false), (before, state.IsTrimmed.Get()));
         });
 
     private static LineBreakEntry Committed(TextLeaf leaf) => leaf.LineBreaks![leaf.LineBreaks.Committed];

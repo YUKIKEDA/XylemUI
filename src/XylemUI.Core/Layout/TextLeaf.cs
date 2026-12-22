@@ -622,8 +622,8 @@ internal sealed class LineBreakCache
     }
 
     /// <summary>
-    /// Gets the width of the one line a trimmed text of one line shows with all the room it wants, its min-content and max-content
-    /// width (design §4.13, "The content widths"); NaN until it is measured for the leaf's text and trimming, which
+    /// Gets the max-content width of a trimmed text (design §4.13, "The content widths"): the width of the lines it shows with all
+    /// the room it wants, the ellipsis's included, which is also the min-content width of a text of one line; NaN until it is measured for the leaf's text and trimming, which
     /// <see cref="Drop"/> forgets.
     /// </summary>
     public float TrimmedWidth { get; private set; } = float.NaN;
