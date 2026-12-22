@@ -255,7 +255,20 @@ internal static partial class LayoutEngine
                 MeasureInlines(tree, handle, text, ranges, known.Width, available.Width);
             }
 
-            return text is not null ? MeasureText(tree.Text!, text, known, available, commit) : measure!(known, available);
+            if (text is null)
+            {
+                return measure!(known, available);
+            }
+
+            MeasureResult result = MeasureText(tree.Text!, text, known, available, commit);
+            if (commit && CommittedTrimmed(text) != text.IsTrimmed)
+            {
+                // The tree counts the trimmed leaves, and writes its trimmed states again (design §4.13, cause 1).
+                text.IsTrimmed = !text.IsTrimmed;
+                tree.NoteLeafTrimmed(text.IsTrimmed);
+            }
+
+            return result;
         }
         catch (Exception exception) when (exception is not InvariantViolationException and not LeafMeasureException)
         {

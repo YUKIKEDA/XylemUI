@@ -16,7 +16,18 @@ internal sealed class TextLeaf
     private const int RightToLeftBit = 1 << 2;
     private const int OwnAlignmentBit = 1 << 3;
     private const int OwnLanguageBit = 1 << 4;
+
+    // How the text is trimmed in two bits, and whether the leaf set it itself (design §4.13).
+    private const int TrimmingShift = 5;
+    private const int TrimmingBits = 0b11 << TrimmingShift;
+    private const int OwnTrimmingBit = 1 << 7;
+
+    // The most lines a trimmed text shows, and in the top bit whether the lines the last layout committed were trimmed: one field,
+    // so that the leaf grows by 4 bytes for the trimming (design §3.2, "Memory").
+    private const int TrimmedBit = 1 << 30;
+    private const int TrimLinesBits = TrimmedBit - 1;
     private byte _placement;
+    private int _trim = 1;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="TextLeaf"/> class, with no text.
@@ -113,7 +124,61 @@ internal sealed class TextLeaf
             return false;
         }
 
-        _placement = (byte)((_placement & (OwnAlignmentBit | OwnLanguageBit)) | (int)alignment | (rightToLeft ? RightToLeftBit : 0));
+        _placement = (byte)(
+            (_placement & (OwnAlignmentBit | OwnLanguageBit | TrimmingBits | OwnTrimmingBit)) | (int)alignment | (rightToLeft ? RightToLeftBit : 0)
+        );
+        return true;
+    }
+
+    /// <summary>
+    /// Gets where the text is trimmed (design §4.13): the leaf's own or the one its ancestors give
+    /// (<see cref="InheritedTextStyle.ResolveTrimming"/>). It is no part of <see cref="Style"/>.
+    /// </summary>
+    public TextTrimming Trimming => (TextTrimming)((_placement & TrimmingBits) >> TrimmingShift);
+
+    /// <summary>
+    /// Gets the most lines a trimmed text shows: 1 or more, with <see cref="Trimming"/>.
+    /// </summary>
+    public int TrimLines => _trim & TrimLinesBits;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the leaf set its trimming itself, which its ancestors then do not change (design
+    /// §4.13, "Inheritance").
+    /// </summary>
+    public bool OwnTrimming
+    {
+        get => (_placement & OwnTrimmingBit) != 0;
+        set => _placement = value ? (byte)(_placement | OwnTrimmingBit) : (byte)(_placement & ~OwnTrimmingBit);
+    }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the lines the last layout committed were trimmed (design §4.13, "Whether it was
+    /// trimmed"): the tree counts the leaves that are, and the trimmed states read it.
+    /// </summary>
+    public bool IsTrimmed
+    {
+        get => (_trim & TrimmedBit) != 0;
+        set => _trim = value ? _trim | TrimmedBit : _trim & ~TrimmedBit;
+    }
+
+    /// <summary>
+    /// Replaces how the text is trimmed and the most lines it shows. When either changes, the lines broken by width are dropped and
+    /// the text shaped once is kept (design §4.13, "When it changes").
+    /// </summary>
+    /// <param name="trimming">The trimming.</param>
+    /// <param name="lines">The most lines, 1 or more.</param>
+    /// <returns><see langword="true"/> when either changed.</returns>
+    public bool SetTrimming(TextTrimming trimming, int lines)
+    {
+        if (trimming == Trimming && lines == TrimLines)
+        {
+            return false;
+        }
+
+        _placement = (byte)((_placement & ~TrimmingBits) | ((int)trimming << TrimmingShift));
+        _trim = (_trim & TrimmedBit) | lines;
+        LineBreaks?.Drop();
+        Shaped?.DropTrimmedWidth();
         return true;
     }
 
@@ -453,9 +518,30 @@ internal sealed class ShapedTextCache
     }
 
     /// <summary>
+    /// Gets the width of the one line a trimmed text of one line shows with all the room it wants, its min-content and max-content
+    /// width (design §4.13, "The content widths"); NaN until it is measured for the leaf's trimming.
+    /// </summary>
+    public float TrimmedWidth { get; private set; } = float.NaN;
+
+    /// <summary>
+    /// Records <see cref="TrimmedWidth"/>.
+    /// </summary>
+    /// <param name="width">The width.</param>
+    public void FillTrimmedWidth(float width) => TrimmedWidth = width;
+
+    /// <summary>
+    /// Forgets <see cref="TrimmedWidth"/>, which a new trimming measures again.
+    /// </summary>
+    public void DropTrimmedWidth() => TrimmedWidth = float.NaN;
+
+    /// <summary>
     /// Forgets the results, keeping the arrays.
     /// </summary>
-    public void Drop() => Valid = false;
+    public void Drop()
+    {
+        Valid = false;
+        TrimmedWidth = float.NaN;
+    }
 }
 
 /// <summary>
@@ -664,4 +750,9 @@ internal sealed class LineBreakEntry
     /// Gets the lines laid out.
     /// </summary>
     public LineLayoutResult Layout { get; } = new();
+
+    /// <summary>
+    /// Gets or sets what trimming the lines hid (design §4.13): nothing for a leaf that is not trimmed.
+    /// </summary>
+    public TrimmedText Trim { get; set; }
 }

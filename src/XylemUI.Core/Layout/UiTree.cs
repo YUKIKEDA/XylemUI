@@ -1106,7 +1106,7 @@ internal sealed partial class UiTree
     /// </summary>
     internal void PublishLayoutValues()
     {
-        if (_scrollStates.Count == 0 && _layoutSizeStates.Count == 0 && _columns.Count == 0)
+        if (_scrollStates.Count == 0 && _layoutSizeStates.Count == 0 && _columns.Count == 0 && !TrimmedToPublish)
         {
             return;
         }
@@ -1141,6 +1141,11 @@ internal sealed partial class UiTree
                 {
                     PublishLayoutSize(pair.Key, pair.Value);
                 }
+            }
+
+            if (TrimmedToPublish)
+            {
+                PublishTrimmed();
             }
 
             foreach (KeyValuePair<NodeHandle, IVirtualHost> pair in _virtualHosts)
@@ -3226,6 +3231,11 @@ internal sealed partial class UiTree
         ref UiNode changed = ref Nodes.GetRef(node);
         bool hides = style.Hidden && !changed.Layout.Style.Hidden;
         bool orderChanges = style.Hidden != changed.Layout.Style.Hidden;
+        if (orderChanges)
+        {
+            NoteTrimmedSubtreeChanged();
+        }
+
         changed.Layout.Style = style;
         changed.Layout.UsesPercentOfParentWidth = style.UsesPercentOfParentWidth;
         changed.Layout.UsesPercentOfParentHeight = style.UsesPercentOfParentHeight;
@@ -3692,6 +3702,8 @@ internal sealed partial class UiTree
         {
             sizeState.Detach();
         }
+
+        FreeTrimmed(node, Nodes.GetRef(node).Text);
 
         FreeOverflow(node);
         if (_focusSignals.Count > 0)

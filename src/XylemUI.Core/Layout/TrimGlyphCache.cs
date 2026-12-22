@@ -1,0 +1,111 @@
+using XylemUI.Text;
+using XylemUI.Text.LineBreak;
+
+namespace XylemUI;
+
+/// <summary>
+/// The ellipses and the spaces the trimmed lines of a tree draw (design §4.13, "Cache and cost"): each shaped once for a font, a
+/// scale, and a style, and kept for the UI thread's text tools. The first of each allocates its entry; the rest allocate nothing.
+/// </summary>
+internal sealed class TrimGlyphCache : TrimGlyphs
+{
+    private const string EllipsisText = "\u2026";
+    private const string SpaceText = " ";
+
+    private readonly TextContext _context;
+    private readonly Dictionary<(Font Font, float Scale, RunStyle Style), TrimGlyph> _ellipses = [];
+    private readonly Dictionary<(Font Font, float Scale, RunStyle Style), TrimGlyph> _spaces = [];
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="TrimGlyphCache"/> class.
+    /// </summary>
+    /// <param name="context">The text tools whose shaper and fonts it uses.</param>
+    public TrimGlyphCache(TextContext context) => _context = context;
+
+    /// <summary>
+    /// Gets or sets the leaf whose text is trimmed now: its ranges give the font a run asked for, which an ellipsis missing from
+    /// the run's font falls back from.
+    /// </summary>
+    public TextLeaf? Leaf { get; set; }
+
+    /// <inheritdoc/>
+    public override TrimGlyph Ellipsis(ShapingResult result, int run)
+    {
+        FontRun font = result.Runs[run];
+        RunStyle style = result.Styles[run];
+        if (_ellipses.TryGetValue((font.Font, font.Scale, style), out TrimGlyph glyph))
+        {
+            return glyph;
+        }
+
+        glyph = Shape(font, style, EllipsisText);
+        if (glyph.GlyphId == 0)
+        {
+            // The run's font has no ellipsis: the fallback of the font the run asked for gives one (design §4.5), as for any other
+            // character of the text.
+            FontMatch match = FontFallback.ResolveWithFallback(_context.Fonts, EllipsisText, 0, style.Language, RequestAt(font.Start));
+            if (match.Font is { } fallback && fallback != font.Font)
+            {
+                glyph = Shape(new FontRun(fallback, font.Start, font.Length, match.Scale), style, EllipsisText);
+            }
+        }
+
+        _ellipses[(font.Font, font.Scale, style)] = glyph;
+        return glyph;
+    }
+
+    /// <inheritdoc/>
+    public override TrimGlyph Space(ShapingResult result, int run)
+    {
+        FontRun font = result.Runs[run];
+        RunStyle style = result.Styles[run];
+        if (!_spaces.TryGetValue((font.Font, font.Scale, style), out TrimGlyph glyph))
+        {
+            glyph = Shape(font, style, SpaceText);
+            _spaces[(font.Font, font.Scale, style)] = glyph;
+        }
+
+        return glyph;
+    }
+
+    // One character shaped in a run's font and style, its advance with the style's letter spacing (design §4.8).
+    private TrimGlyph Shape(in FontRun font, in RunStyle style, string character)
+    {
+        ReadOnlySpan<ShapedGlyph> shaped = _context.Shaper.ShapeRange(font.Font, character, 0, character.Length, style.Language, style.Features);
+        float scale = style.Size * font.Scale / font.Font.UnitsPerEm;
+        uint id = 0;
+        float advance = 0;
+        float x = 0;
+        float y = 0;
+        if (!shaped.IsEmpty)
+        {
+            id = shaped[0].GlyphId;
+            x = shaped[0].XOffset * scale;
+            y = shaped[0].YOffset * scale;
+            foreach (ShapedGlyph glyph in shaped)
+            {
+                advance += glyph.XAdvance * scale;
+            }
+        }
+
+        return new TrimGlyph(new FontRun(font.Font, 0, 0, font.Scale), style, id, advance + style.LetterSpacing, x, y);
+    }
+
+    // The font the leaf asked for at a position: its range's, or its style's.
+    private FontRequest RequestAt(int position)
+    {
+        TextLeaf leaf = Leaf!;
+        if (leaf.Ranges is { } ranges)
+        {
+            foreach (LayoutRun range in ranges.Layout)
+            {
+                if (position >= range.Start && position < range.Start + range.Length)
+                {
+                    return range.Font ?? leaf.Style.Font;
+                }
+            }
+        }
+
+        return leaf.Style.Font;
+    }
+}

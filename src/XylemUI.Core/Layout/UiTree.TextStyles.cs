@@ -30,7 +30,7 @@ internal sealed partial class UiTree
     /// Sets fields of a text style on a node (design §3.2, "The text style a container gives"): on a text leaf, as its own, which
     /// its ancestors do not change; on another node, as the values the text leaves below it take where neither they nor a nearer
     /// container set the field. Only the leaves whose resolved style changes are marked (<see cref="ChangeKind.Font"/>, or
-    /// <see cref="ChangeKind.Layout"/> when only the alignment of the lines does); values
+    /// <see cref="ChangeKind.Layout"/> when only the alignment of the lines or the trimming does); values
     /// equal to those there change nothing and walk nothing. It allocates only when a container gets its first text style.
     /// </summary>
     /// <param name="node">The node.</param>
@@ -72,6 +72,8 @@ internal sealed partial class UiTree
             Size = current.Size,
             LineHeight = OwnLineHeightOf(node),
             Alignment = leaf.Alignment,
+            Trimming = leaf.Trimming,
+            TrimLines = leaf.TrimLines,
         };
         ref UiNode owner = ref Nodes.GetRef(node);
         if ((OwnFieldsOf(in owner, leaf) & fields) == fields && own.Covers(in value))
@@ -80,8 +82,9 @@ internal sealed partial class UiTree
         }
 
         own.Override(in value);
-        owner.TextOwnFields |= fields & ~TextStyleFields.Alignment;
+        owner.TextOwnFields |= fields & ~(TextStyleFields.Alignment | TextStyleFields.Trimming);
         leaf.OwnAlignment |= (fields & TextStyleFields.Alignment) != 0;
+        leaf.OwnTrimming |= (fields & TextStyleFields.Trimming) != 0;
         TextStyleFields ownFields = OwnFieldsOf(in owner, leaf);
         if ((fields & TextStyleFields.LineHeight) != 0)
         {
@@ -97,16 +100,20 @@ internal sealed partial class UiTree
         InheritedTextStyle outer = OuterTextStyleOf(node);
         bool shaped = leaf.SetStyle(outer.Resolve(in written, ownFields, OwnLineHeightOf(node)));
         bool placed = leaf.SetPlacement(outer.ResolveAlignment(ownFields, own.Alignment), leaf.RightToLeft);
-        MarkResolved(node, shaped, placed);
+        (TextTrimming trimming, int lines) = outer.ResolveTrimming(ownFields, own.Trimming, own.TrimLines);
+        bool trimmed = leaf.SetTrimming(trimming, lines);
+        MarkResolved(node, shaped, placed || trimmed);
     }
 
     // The fields a text leaf set itself: the node keeps those of the key in six bits (UiNode.TextOwnFields), and the leaf whether it
-    // set the alignment of its lines.
+    // set the alignment of its lines and its trimming.
     private static TextStyleFields OwnFieldsOf(in UiNode node, TextLeaf leaf) =>
-        leaf.OwnAlignment ? node.TextOwnFields | TextStyleFields.Alignment : node.TextOwnFields;
+        node.TextOwnFields
+        | (leaf.OwnAlignment ? TextStyleFields.Alignment : TextStyleFields.None)
+        | (leaf.OwnTrimming ? TextStyleFields.Trimming : TextStyleFields.None);
 
-    // Marks a text leaf whose style was resolved again: a new key of its style as a change of font, a new alignment alone as a
-    // change of where it places its lines (design §4.12, "When it changes"), which its caches serve.
+    // Marks a text leaf whose style was resolved again: a new key of its style as a change of font, a new alignment or trimming alone
+    // as a change of its layout (design §4.12 and §4.13, "When it changes"), which its text shaped once serves.
     private void MarkResolved(NodeHandle node, bool shaped, bool placed)
     {
         if (shaped || placed)
@@ -268,7 +275,9 @@ internal sealed partial class UiTree
             TextStyleFields own = OwnFieldsOf(in n, leaf);
             bool shaped = leaf.SetStyle(here.Resolve(leaf.Style, own, OwnLineHeightOf(node)));
             bool placed = leaf.SetPlacement(here.ResolveAlignment(own, leaf.Alignment), leaf.RightToLeft);
-            MarkResolved(node, shaped, placed);
+            (TextTrimming trimming, int lines) = here.ResolveTrimming(own, leaf.Trimming, leaf.TrimLines);
+            bool trimmed = leaf.SetTrimming(trimming, lines);
+            MarkResolved(node, shaped, placed || trimmed);
         }
 
         if (changed == TextStyleFields.None)
