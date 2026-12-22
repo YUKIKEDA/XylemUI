@@ -393,7 +393,12 @@ public sealed partial class ElementsTests
                 void Write(Element box, float grow, float shrink, Length basis) =>
                     tree.SetStyle(
                         box.Node,
-                        tree.Nodes.GetRef(box.Node).Layout.Style with { FlexGrow = grow, FlexShrink = shrink, FlexBasis = basis }
+                        tree.Nodes.GetRef(box.Node).Layout.Style with
+                        {
+                            FlexGrow = grow,
+                            FlexShrink = shrink,
+                            FlexBasis = basis,
+                        }
                     );
             });
 
