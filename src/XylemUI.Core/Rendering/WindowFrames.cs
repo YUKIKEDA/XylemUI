@@ -297,33 +297,7 @@ internal sealed partial class WindowFrames
         // fit (design §13.1, "Overflow"), after each pass, so that the frame ends with the last pass's. A scroll with no layout still
         // moves the rows that show. An effect that reads them and changes the tree is laid out again in this frame, up to MaxLayoutPasses passes;
         // the requests after the last, and any other work an effect asks for, ask for the next frame.
-        bool laidOut = layout;
-        while (true)
-        {
-            int requests = _tree.LayoutRequestsMade;
-            if (laidOut)
-            {
-                _tree.PublishLayoutValues();
-                _tree.PublishOverflow();
-            }
-            else
-            {
-                _tree.NoteVirtualPositions();
-            }
-
-            if (requests == _tree.LayoutRequestsMade || LayoutPasses == MaxLayoutPasses)
-            {
-                break;
-            }
-
-            // The effect's request asked for the next frame, unless it marked a node whose request was put back after an exception
-            // (the request was there, so the mark added none and asked for nothing): a later pass always runs with the next frame
-            // asked for, so that what its watchers write joins that request (design §3.4.1).
-            _tree.NoteWork();
-            laidOut = LayOut(popups, ref mainLayout);
-            layout |= laidOut;
-            LayoutPasses++;
-        }
+        layout |= Settle(layout, popups, ref mainLayout);
 
         // With the ranges written: a position it changes is a paint update of this frame (design §7, "Bring into view"), and a fling
         // that goes on asks for the next frame (design §7, "Touch and pen").
@@ -340,6 +314,10 @@ internal sealed partial class WindowFrames
 
         _tree.Focus.RevealPending(Input);
 
+        // The pictures of subtrees that are due (design §13.1, "タブの一覧"), once the scroll positions of this frame are known: what
+        // they change is laid out in this frame.
+        bool captured = _tree.Pictures.Count > 0 && DrawPictures(popups, ref layout, ref mainLayout);
+
         // After the layout: each popup's frame against its anchor, which may close a popup whose anchor scrolled (design §7.3). A
         // scroll marks the container for paint alone, so a frame with paint updates places them too.
         if (popups && (layout || _tree.PaintUpdates.Count > 0))
@@ -351,13 +329,13 @@ internal sealed partial class WindowFrames
         _tree.UpdateAccessibility();
 
         bool rootsChanged = _tree.TakePopupsChanged();
-        if (!layout && _tree.PaintUpdates.Count == 0 && !rootsChanged)
+        if (!layout && _tree.PaintUpdates.Count == 0 && !rootsChanged && !captured)
         {
             return;
         }
 
         // The marks go before the list is built, so that one made while it is built asks for the next frame.
-        bool main = mainLayout || rootsChanged || _tree.Popups.Count == 0;
+        bool main = mainLayout || rootsChanged || captured || _tree.Popups.Count == 0;
         foreach (NodeHandle node in _tree.TakePaintUpdates())
         {
             if (_tree.Nodes.IsAlive(node))
@@ -452,6 +430,41 @@ internal sealed partial class WindowFrames
             _popupText = color;
             Invalidation.Invalidate(_tree, _root, ChangeKind.Color);
         }
+    }
+
+    // After a layout pass: writes what it gave the nodes, and lays out again what the effects that read it changed, up to
+    // MaxLayoutPasses passes in the frame (RunFrame). Returns whether a later pass had a layout request.
+    private bool Settle(bool laidOut, bool popups, ref bool mainLayout)
+    {
+        bool layout = false;
+        while (true)
+        {
+            int requests = _tree.LayoutRequestsMade;
+            if (laidOut)
+            {
+                _tree.PublishLayoutValues();
+                _tree.PublishOverflow();
+            }
+            else
+            {
+                _tree.NoteVirtualPositions();
+            }
+
+            if (requests == _tree.LayoutRequestsMade || LayoutPasses == MaxLayoutPasses)
+            {
+                break;
+            }
+
+            // The effect's request asked for the next frame, unless it marked a node whose request was put back after an exception
+            // (the request was there, so the mark added none and asked for nothing): a later pass always runs with the next frame
+            // asked for, so that what its watchers write joins that request (design §3.4.1).
+            _tree.NoteWork();
+            laidOut = LayOut(popups, ref mainLayout);
+            layout |= laidOut;
+            LayoutPasses++;
+        }
+
+        return layout;
     }
 
     // One layout pass of the frame: the materialization stage, which makes the rows each virtualized list's range needs and takes out

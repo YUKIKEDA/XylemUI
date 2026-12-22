@@ -57,6 +57,7 @@ internal static partial class NvdaRun
         ["shift"] = 0x10,
         ["ctrl"] = 0x11,
         ["alt"] = 0x12,
+        ["period"] = 0xBE,
 
         // NVDA's modifier: Insert, in the desktop and the laptop layouts.
         ["nvda"] = 0x2D,
@@ -72,7 +73,8 @@ internal static partial class NvdaRun
     /// </param>
     /// <param name="steps">
     /// The steps, comma-separated: a key chord (<c>tab</c>, <c>shift+tab</c>, <c>alt+down</c>, <c>f6</c>, a letter, a digit, or
-    /// <c>nvda+&lt;key&gt;</c> with NVDA's modifier: <c>nvda+tab</c> reads the focus), or <c>wait:&lt;ms&gt;</c>.
+    /// <c>nvda+&lt;key&gt;</c> with NVDA's modifier: <c>nvda+tab</c> reads the focus, and <c>nvda+period</c> the review cursor's
+    /// character in the laptop layout), or <c>wait:&lt;ms&gt;</c>.
     /// </param>
     /// <param name="test">The test's name, which names the log in NvdaLogs with the locale.</param>
     /// <returns>The speech, by step.</returns>
