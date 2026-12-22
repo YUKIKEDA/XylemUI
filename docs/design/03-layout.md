@@ -87,12 +87,13 @@ public readonly record struct GridProps
     public ItemAlignment AlignItems { get; init; }             // 子のセルの中の縦の揃え。値は JustifyItems と同じ
     public ContentAlignment JustifyContent { get; init; }      // トラック全体の横の揃え。Normal（既定。Stretch と同じで auto のトラックを伸ばす。Taffy 0.15.1 の `src/style/grid.rs` 270〜271 行目）| Start | End | Center | Stretch | SpaceBetween | SpaceAround | SpaceEvenly
     public ContentAlignment AlignContent { get; init; }        // トラック全体の縦の揃え。値は JustifyContent と同じ
-    public LengthPercentage ColumnGap { get; init; }           // 列と列の間。既定 0
-    public LengthPercentage RowGap { get; init; }              // 行と行の間。既定 0
+    public LengthPercentage? ColumnGap { get; init; }          // 列と列の間。null（既定）は normal: subgrid の列では親の間、ほかは 0（行 P02f2、§3.3「P02f2 で入れる形」）
+    public LengthPercentage? RowGap { get; init; }             // 行と行の間。null の意味は ColumnGap と同じ
 }
 
 // トラックの大きさ: Px | Percent | Fr | Auto | MinContent | MaxContent | FitContent(LengthPercentage) | MinMax(min, max)。
-// GridTrack は、トラック 1 本（TrackSize）、繰り返し（Repeat: 回数か AutoFill | AutoFit と、トラックの並び）、線の名前（Line）のどれか
+// GridTrack は、トラック 1 本（TrackSize）、繰り返し（Repeat: 回数か AutoFill | AutoFit と、トラックの並び）、線の名前（Line）、
+// 親のトラックを使う印（Subgrid: 線の名前の並びを持つ。行 P02f2）のどれか
 
 // 揃えの値には、あふれたときの揃え方を付けられる（CSS Box Alignment の safe / unsafe）。Safe は、はみ出すときに start に寄せる
 // （L1b の Grill で決定）。付けないときは unsafe と同じ。self-start / self-end は子自身の書字の向きによるので P03b
@@ -174,7 +175,7 @@ internal delegate IntrinsicWidths IntrinsicWidthsFunc(float knownHeight);
 - **`%`:** サイズ・min / max・basis は、親のコンテンツの箱の同じ軸に対して。親のその軸が不定なら、サイズは `Auto`、min は 0、max は上限なしとして扱う。padding・border・margin は、上下も親の幅に対して（CSS）。gap は容器のコンテンツの箱の同じ軸に対して
 - **`MinContent` / `MaxContent` / `FitContent`:** 内容の最小の大きさ（テキストなら最も長い折り返せない並び）、最大の大きさ（折り返さない幅）、`min(MaxContent, max(MinContent, 使える大きさ))`。`Stretch` は、使える大きさからマージンを引いた大きさ（CSS Sizing 4 の stretch-fit）。L3 から、min / max にも同じ種類を書ける。テキストの改行は T1 なので、それまでのテキストは MinContent も 1 行の幅
 - **min / max:** すべてのノードに持つ。min と max がぶつかれば min が勝つ（CSS）
-- **自動の最小サイズ:** フレックスの子の主軸の min が `Auto` なら、内容に基づく最小サイズ（CSS Flexbox §4.5）より縮まない。テキストが重ならない代わりに、省略記号で切るテキストには `MinWidth = Px(0)` を書く（GPUI の `min_w_0` と同じ）。スクロールする箱では 0（V2）
+- **自動の最小サイズ:** フレックスの子の主軸の min が `Auto` なら、内容に基づく最小サイズ（CSS Flexbox §4.5）より縮まない。テキストが重ならない代わりに、省略記号で切る文字の葉（§4.13）の自動の最小サイズは 0 で、アプリは何も書かない（行 T17 の Grill の問い 5 で決定、[Issue #1105 のコメント 7948999848](https://github.com/YUKIKEDA/XylemUI/issues/1105#issuecomment-7948999848)。GPUI の `truncate()` は、`overflow_hidden` で付けた箱の自動の最小サイズを 0 にする、`styled.rs` 139〜141 行目）。葉を包む箱は今のままで、縮ませるにはその箱に `MinWidth = Px(0)` を書く。スクロールする箱では 0（V2）
 - **Block:** 子を上から順に積む。マージンは常に足し合わせる（相殺しない）。左右の `auto` のマージンは、残りの幅を分けて子を寄せる。`justify-self`（既定は親の `justify-items`）が `stretch` 以外なら、`auto` の幅は `fit-content` になり、子をその揃えで置く（`auto` のマージンが勝つ）。`align-content` が `normal` 以外なら、子のまとまり全体を 1 つとして縦に揃える（CSS Box Alignment §5.1）。`text-align` で子を寄せる古い挙動（`-webkit-left` など）は持ち込まない。Avalonia の `HorizontalAlignment`、Flutter の `Align` と `crossAxisAlignment` に当たる（L1b の Grill で決定、Issue #88）
 - **Flex:** CSS Flexbox §9 の手順どおり。主軸の仮の大きさは `FlexBasis` → 主軸のサイズ → 内容。空きは `FlexGrow` の比で分け、はみ出しは `FlexShrink` × 仮の大きさの比で削り、min / max で止まった子を固定して解き直す。wrap・逆向き・`justify-content`・`align-items` / `align-self`・`align-content`・gap・`auto` のマージン・baseline 揃えも CSS どおり。ベースラインは計測関数の `FirstBaseline`、持たない子は CSS と同じく border box から合成する。容器のベースラインは、親が読むときに、それを決める子（Flex は CSS Flexbox §8.5 の項目、Block はベースラインを持つ最初の子）から求める。Flutter の `getDistanceToBaseline` と同じで、読むと読まれた子に印が付く（§2.4.1）。layout のたびに求めると、ベースラインを誰も読まない容器でも最初の子に印が付き、固定サイズの子が境界でなくなる（PR #91 のレビュー）
 - **S6b からの変更:** S6b は交差軸を start 揃えだけにし、min / max を持たなかった。そのため `Auto` の高さの列に高さの上限がある制約を渡すと、shrink が働かず子が上限を越えてはみ出していた。L1a で直す
@@ -336,6 +337,7 @@ internal TextStyle TextStyleOf(NodeHandle node);                          // 行
 - **確定した幅:** layout の確定（commit）で使った幅の項目に印を付け、`LineBreakCache` の上書きの候補から外す（上書きするのは残りの 3 つの最も古いもの）。描画（§5.0「描画の段とフレームの駆動」、V1b）は印の付いた項目を読み、測り直さない。印は次の確定で動く。Flutter の `RenderParagraph` の `paint` は、`performLayout` の後に計測が捨てられた場合に備えて、同じ制約で `_layoutTextWithConstraints` をもう一度呼ぶ（`paragraph.dart` 1030〜1034 行目）。`TextPainter.layout` は、持っている結果が制約に合えばすぐ戻る（`text_painter.dart` 1229〜1231 行目）。XylemUI では、確定した幅の項目が上書きされないので、描画のときに合うかを確かめずに読める
 - **返す大きさ:** 幅は、行末の空白を除いた最も広い行の幅。高さは行の高さの合計。最初のベースラインは最初の行のもの（`MeasureResult.FirstBaseline`）。内容が空の葉は、幅が 0 で、1 行の高さを持つ。その行のフォントは、要求のフォントで空白（U+0020）を引いたもの（`FontFallback.ResolveWithFallback`）。強制改行の後の空の行は、改行の文字の run のフォントで高さを決める。skparagraph も、空の文章に、スタイルのフォントの 1 行の高さを与える（`ParagraphImpl.cpp` 173〜186・1040〜1066 行目）
 - **行の揃え方（§4.12）:** 揃え方は計測を変えない。葉の返す大きさ、内容の幅、`LineBreakCache` の鍵は今のままで、行は確定した内容の箱の幅の中で揃える。揃え方が変わった葉は layout の印を付けるが、キャッシュが当たり、折り返しはやり直さない
+- **省略記号で切る（§4.13）:** 切る葉は、見せる行（記号を含む）で大きさを返し、1 行の葉は最小と最大の内容の幅を最初の行の幅にする。`LineBreakCache` の鍵は幅のままで、項目は外した範囲と記号の位置と切ったかのビットを足して持つ。切り方が変わった葉は、項目を捨てて測り直す（配列は使い回す）。整形の結果は残す
 - **行の高さ:** 1 行の高さは、その行で使ったフォント（フォールバックを含む）の ascent・descent・lineGap の、それぞれの最大の和。lineGap は上下に半分ずつ配る（half-leading）。`LineHeight` を指定したときは、その行に載る範囲の大きさの最大（範囲を持たない葉では `Size`、§4.8）× `LineHeight` を行の高さとし、ascent + descent との差を上下に半分ずつ配る。最初のベースラインは、行の上端から半分の余白 + ascent。フォントの値は HarfBuzz の `hb_font_get_h_extents`（`hb_font_extents_t` の `ascender`・`descender`・`line_gap`。descender は負、HarfBuzz 14.5.1 の `hb-font.h` 、94〜108・915〜917 行目）から em あたりの値として読み、`Font` に足す。run の大きさ（`Size` と、フォールバックの `FontMatch.Scale`）を掛けて使う。比べた 3 つのうち、Flutter（Skia 8df24be の skparagraph）と Avalonia は lineGap を行の高さに入れる。Avalonia 12.1.4 は、行の高さを descent − ascent + lineGap とし、ベースラインを lineGap の半分だけ下げる（`TextLineImpl.cs` 1417〜1439 行目）。`LineHeight` の扱いも、上の XylemUI の形と同じ（同じ行）。skparagraph も lineGap の半分を ascent の上に置く（`Run.cpp` 64〜84 行目）。倍率を指定したときの配り方は 2 通りある。既定では ascent と descent を同じ比で伸ばし、`TextLeadingDistribution.even`（`fUseHalfLeading`）のときだけ半分ずつ配る。XylemUI は Avalonia と、Flutter の `even` の形をとる。同じ比で伸ばすと、倍率を上げるほど文字が行の下へ寄る。GPUI（zed v1.25.3）は lineGap を読まず、既定の行の高さを大きさ × 1.618 とする（`geometry.rs` 3722〜3724 行目の `phi()`、`style.rs` 494 行目）。そのため、フォントによって行が詰まりすぎたり空きすぎたりする。skparagraph（`Run.h` 483〜485 行目）と GPUI（`style.rs` 554〜556 行目）は、行の高さを整数に丸める。XylemUI は、ほかの葉の大きさと同じく、行の高さを論理ピクセルのまま丸めない
 - **例外:** §2.4.1 の「layout 中の例外」のとおり
 - **当たったときに読むもの（V1a の実装で測って決めた、Issue #300）:** 幅の鍵、使った時、行が作る大きさとベースラインは、項目ではなく `LineBreakCache` の中に並べて持つ（`InlineArray`）。当たったときは項目を読まない。幅を項目に持つと、10,101 個の文字の葉のリサイズで、幅を引く処理だけで標本の 9.8 % になった（1 万の葉の項目がヒープに散らばる）。大きさも中に並べると、折り返す葉のリサイズ（キャッシュが当たったとき）は 1.89〜2.66 ms から 1.66〜1.92 ms になった（NativeAOT、交互に 4 巡、`docs/benchmarks/v1a-text-leaf.md`）
@@ -373,7 +375,7 @@ CSS Gridは、テキストシェーピングやGPUドライバ対応と異なり
 - 明示グリッド＋暗黙グリッドの自動配置アルゴリズム（行優先/列優先の`auto-flow`切り替えと `dense`）
 - `gap`（行間・列間の間隔指定）
 - 名前付きの線（トラックの並びの間に置く `[name]`）。子は名前の線に置ける。Taffy 0.15.1 の `grid_template_column_names`（`src/style/mod.rs` 860〜863 行目）で、XML テストが 10 件ある（P02f の Grill、Issue #645）
-- subgrid（行 P02f2。下の「subgrid」）
+- subgrid（行 P02f2。下の「subgrid」と「P02f2 で入れる形」）
 
 **採らないもの（P02f の Grill で決め直した、Issue #645）**
 - `grid-template-areas`: 領域の並びを `"header header" "side main"` のような文字列で書く形は、§1 の「スタイル文字列を持たない」に当たる。領域に名前を付けて使い回すことは、配置の値（`GridSpan`）を C# の変数や static なフィールドに持てば同じことができる。Taffy 0.15.1 は持つ（`src/style/mod.rs` 857 行目）が、Chrome の結果の XML テストは 0 件で、GPUI・Avalonia・Flutter はどれも名前付きの領域を持たない。前の版の理由は「パーサーの実装コストに見合わない」で、手間だけだった（#365）
@@ -382,7 +384,7 @@ CSS Gridは、テキストシェーピングやGPUドライバ対応と異なり
 
 この境界線はGPUI/Dioxus/Bevy UIが実際にTaffyを使って到達している実用範囲を含み、WPF / Avalonia の `Grid`（`*` 指定・`Auto`・行列の span。`SharedSizeGroup` の用途は subgrid）が提供する機能も包含する。「.NET の主要デスクトップUIフレームワーク（WPF / Avalonia）と同等以上」という目標水準に照らして過不足のない設定と判断する。
 
-**subgrid（行 P02f2）:** 採る。子のグリッドが親のトラックを使うので、兄弟のグリッドの列がそろう（設定のフォーム、一覧の行）。Avalonia は同じ用途を `SharedSizeGroup` で持つ。Taffy 0.15.1 は subgrid を実装していない（`src/compute/grid/types/named.rs` 212 行目のコメントだけ）ので、移植の元も Chrome の結果の XML テストも無い。P02f の受け入れ（Taffy の XML テスト）と基準を混ぜないよう、P02f の直後の行 P02f2 に置き、期待値は Taffy の `scripts/gentest` で Chrome から作る fixture にする。前の版の理由は「複雑」で、手間だけだった（#365、P02f の Grill で決め直した、Issue #645）
+**subgrid（行 P02f2）:** 採る。子のグリッドが親のトラックを使うので、兄弟のグリッドの列がそろう（設定のフォーム、一覧の行）。Avalonia は同じ用途を `SharedSizeGroup` で持つ。Taffy 0.15.1 は subgrid を実装していない（`src/compute/grid/types/named.rs` 212 行目のコメントだけ）ので、移植の元も Chrome の結果の XML テストも無い。P02f の受け入れ（Taffy の XML テスト）と基準を混ぜないよう、P02f の直後の行 P02f2 に置き、期待値は Taffy の `scripts/gentest` で Chrome から作る fixture にする。前の版の理由は「複雑」で、手間だけだった（#365、P02f の Grill で決め直した、Issue #645）。形は下の「P02f2 で入れる形」に書いた
 
 **P02f で入れる形（P02f の Grill で決定、Issue #645）**
 
@@ -409,6 +411,41 @@ Grid(
 - **PR の分け方:** 設計の PR と、実装の 2 つの PR に分ける。実装の 1 つ目はトラックの大きさの計算・明示と暗黙の配置・`gap`・揃え、実装の 2 つ目は `repeat()` の `auto-fill`/`auto-fit`・名前付きの線・`dense`・グリッドの中の絶対配置・Flex と Block との組み合わせ（`gridflex`・`blockgrid`）である。実装の PR は、どちらも自分が入れる機能の XML テストだけを取り込む。実装の 1 つ目では、グリッドの中の絶対配置の子は、内容の箱を静的位置の範囲にして置いた（Taffy でグリッドが包含ブロックでないときの形）。実装の 2 つ目で、下の「グリッドの中の絶対配置」の形にした
 - **グリッドの中の絶対配置:** 絶対配置の子は、子の線が決めるグリッドの領域を包含ブロックにする（CSS Grid §9.1、Taffy 0.15.1 の `resolve_absolute_grid_area`）。始まりの線は、その後のトラックの始まり、終わりの線は、その前のトラックの終わりになる。線が無い端と、グリッドの外の線の端は、パディングの箱の端になる。`auto-fit` で畳まれたトラックの並びの中の線は、始まりなら並びの後の最初のトラック、終わりなら並びの前の最後のトラックの端になる（畳まれたトラックの間の gap が重なるため）。insets が `auto` の軸は、子の線が決める領域の中で `justify-self`・`align-self` に従って揃える（静的位置、Taffy の `resolve_static_position_grid_area`）。名前付きの線は、流れの中の子と同じに引く。包含ブロックは、CSS と違い常に親である（§3.2、行 L2）
 - **入れないもの:** 列と行の間の区切り（Avalonia の `GridSplitter.cs`）は作らない。隣り合う領域の大きさを変えるのは行 B3 の SplitView で、入れ子にすれば行も列も分けられ、表の列の幅は行 B4 と行 DG1 の列の見出しが持つ（行 B3 の Grill の 1 巡目の 10 でオーナーが決定、§13.1「入れ物の組」）。タイル状の仮想化した格子（Flutter の `SliverGridDelegateWithFixedCrossAxisCount`・`...WithMaxCrossAxisExtent`、`rendering/sliver_grid.dart` 346・445 行目）は行 P02e2 に置く。どちらもグリッドの layout そのものではない
+
+**P02f2 で入れる形（行 P02f2 の設計、Issue #1528。問い 1〜11 は、2026-12-21 にオーナーがすべて推奨のとおりに決定、[PR #1532 のコメント 7910181887](https://github.com/YUKIKEDA/XylemUI/pull/1532#issuecomment-7910181887)）**
+
+- **基準:** CSS Grid Layout Module Level 2（W3C の CRD、2025-03-26）の §9「Subgrids」と §12.1「Grid Sizing Algorithm」。移植の元は無い。Taffy 0.15.1 は subgrid を持たず（`src/compute/grid/types/named.rs` 212 行目のコメントだけ。`.repos/taffy` の main も同じ）、`.repos` の Flutter・Avalonia 12・zed（GPUI は Taffy 0.13.0、zed の `Cargo.toml` 874 行目）のクローンで `subgrid` を探しても 0 件だった。期待値は Chrome の結果で、仕様の文と Chrome が違う所は Chrome に合わせ、ここに書く（`.cursor/rules/testing.mdc`）
+- **使う所:** 兄弟のグリッドの列をそろえる。最初の利用者は行 B6 の DescriptionList の横に並べる形で、1 組（キーと値）を 1 つの subgrid にし、キーの列を一番長いキーの幅にそろえる（[PR #1525 のコメント 7909811619](https://github.com/YUKIKEDA/XylemUI/pull/1525#issuecomment-7909811619)）。Avalonia の `SharedSizeGroup` は、同じ用途を別の仕組みで持つ。各 Grid が自分で測り、layout の後の `LayoutUpdated` で共有の大きさを確かめ、違えば Grid の measure を無効にして、layout をもう一度走らせる（`src/Avalonia.Controls/DefinitionBase.cs` 568〜575・637〜699 行目）。subgrid では、親がトラックを 1 回測る時に子の項目を入れるので、2 回目の layout が要らない
+- **API（決定（問い 1））:** `Track.Subgrid(params ReadOnlySpan<GridTrack> lineNames)` を、トラックの並びのただ 1 つの値として渡すと、その軸が親のトラックを使う（CSS の `grid-template-columns: subgrid [a] [b]`、CSS Grid 2 §7.2）。`lineNames` が取るのは、`Track.Line` と、名前だけを繰り返す `Track.Repeat`（決定（問い 3））だけで、トラックの大きさを含むと `ArgumentException` を投げる。並びに `Track.Subgrid` とほかの値を一緒に置くと、`Grid` が `ArgumentException` を投げる。値を作るだけなので、`Track.Line` と同じく UI スレッドを確かめない
+
+```csharp
+// 行 B6 の DescriptionList の横に並べる形: 1 組が 2 列にまたがる subgrid。キーの列（auto）は、すべての組のキーで決まる
+Grid(
+    columns: [Track.Auto, Track.Fr(1)],
+    rows: [],
+    children: [
+        Grid(columns: [Track.Subgrid()], rows: [], children: [Text("名前"), Text(name)]).GridColumn(1, span: 2),
+        Grid(columns: [Track.Subgrid()], rows: [], children: [Text("いちばん長いキー"), Text(note)]).GridColumn(1, span: 2),
+    ])
+    .Gap(8);
+```
+
+- **軸（決定（問い 2））:** 列にも行にも、両方にも置ける（CSS Grid 2 §3.4）。subgrid の軸では、親の中で自分がまたがるトラックが自分の明示のグリッドになり、その大きさは親が決める。subgrid でない軸は、普通のグリッドと同じに自分のトラックを持つ
+- **数と置き場所（決定（問い 5）。Chrome 159 に合わせた形は 2026-12-21 にオーナーが決定、[PR #1532 のコメント 7913174434](https://github.com/YUKIKEDA/XylemUI/pull/1532#issuecomment-7913174434)、問いと選択肢と答えは[コメント 7932310222](https://github.com/YUKIKEDA/XylemUI/pull/1532#issuecomment-7932310222)）:** subgrid の軸の明示のトラックの数は、親の中の span の数である。subgrid 自身の span が自動（線も span も無い）なら、span は 1 である。仕様は `lineNames` の線の数から 1 を引いた数を span にする（CSS Grid 2 §9）が、Chrome 159 は 1 にする（fixture `subgrid_auto_span_from_line_names`）ので、Chrome に合わせる。subgrid の軸には暗黙のトラックが無い。子の線は、置き場所を決める前に明示のグリッドの中に切り詰め、自動の配置もその中で決める。最後の線より後の線は最後のトラックになり、そこに置いた子は自動の配置で避けられる（Chrome 159 と同じ。fixture `subgrid_local_line_names` と `subgrid_name_repeat_auto_fill`）。線の番号は subgrid の最初の線を 1 と数える。親も subgrid で、トラックの数が足りない時は、subgrid の span も同じ手順で切り詰める
+- **線の名前（決定（問い 3））:** subgrid の軸の線は、親の対応する線の名前（`Track.Line` の名前）を受け継ぎ、`lineNames` の名前はそれに足される（CSS Grid 2 §9）。`lineNames` の名前は線 1 から 1 つずつ付き、明示のトラックの数より多い分は捨てる。名前だけの繰り返し（CSS の `<name-repeat>`、CSS Grid 2 §7.2.3.1）は、`Track.Repeat(count, Track.Line(...))` と `Track.Repeat(Repeat.AutoFill, Track.Line(...))` で書く。`AutoFill` は 1 つの並びに 1 回だけで、span を満たすまで繰り返す（CSS Grid 2 §7.2.3.2）。今の `Track.Repeat` は、トラックの無い繰り返しを作る時に `ArgumentException` を投げる。これを、名前だけの繰り返しを `Track.Subgrid` の外（普通のトラックの並び）に置いて `Grid` に渡した時に、`Grid` が投げる形に変える。`grid-template-areas` を採らないので、領域から生まれる名前（CSS Grid 2 §9 の implicitly-assigned line names）は無い
+- **gap（決定（問い 4））:** subgrid の軸で gap を書かない（normal）時は、親の gap と同じになる。書いた時は、親の gap との差の半分を、辺に無い子の余白として足す（負にもなる。CSS Grid 2 §9）。そのため `GridProps.ColumnGap`・`RowGap` は、書かない状態（null）を持つ（§3.2）。subgrid でない軸の null は 0 である
+- **subgrid の margin・padding・枠（決定（問い 6）。2026-12-22 にオーナーが (a) に決め直した、[PR #1532 のコメント 7933379913](https://github.com/YUKIKEDA/XylemUI/pull/1532#issuecomment-7933379913)）:** subgrid の辺ごとの margin・padding・枠・スクロールバーの溝の和を、その辺にある子の余白として足してから、親のトラックを測る（CSS Grid 2 §9）。入れ子の subgrid では積み重なる。辺のトラックに子が無い時は、仮の子（CSS Grid 2 §9 の hypothetical item）を足す。その辺にいちばん近い、子のあるトラックに入る子を span の数で分け、span の数ごとに、そのうち最も大きい子を写して 1 つずつ作る。仮の子は span を辺まで伸ばし（間の空のトラックが 2 つ以上でも、そのすべてにまたがる）、その辺の和を余白に足したもので、その軸のトラックを測るだけで、置かない。Chrome 159 も同じである（fixture `subgrid_padding_empty_auto_edge_track`、span の数が 2 種類で各 2 つの子の `subgrid_padding_empty_auto_edge_track_spans`、空のトラックが 2 つの `subgrid_padding_two_empty_auto_edge_tracks`、行の `subgrid_rows_padding_empty_auto_edge_track`、入れ子の `subgrid_nested_padding_empty_auto_edge_track`）。2026-12-21 には「Chrome は仮の子を足さない」として足さない形に決めた（[コメント 7913174434](https://github.com/YUKIKEDA/XylemUI/pull/1532#issuecomment-7913174434)）が、その根拠の fixture `subgrid_padding_empty_edge_track` は辺のトラックが固定の 5px で、仮の子があっても無くても結果が同じだった。辺を `auto` にした fixture で、Chrome が仮の子を足すと分かった
+- **大きさと揃え:** subgrid は、subgrid の軸ではいつも伸び、`JustifySelf`・`AlignSelf` と幅・高さの指定は効かない。その軸の `JustifyContent`・`AlignContent` も効かない（CSS Grid 2 §9）。`overflow` と相対位置は、普通の子と同じに効く
+- **トラックの計算:** 親が列を測る時は、列が subgrid の子を空の子として扱い、その子の項目を、余白を足して親の項目に入れる。項目がさらに subgrid なら、同じことを繰り返す。行も同じである。片方の軸だけが subgrid の子は、もう片方の軸では 1 つの子として測る。その中の subgrid の軸のトラックは、親の計算のその時点の大きさを使う（CSS Grid 2 §12.1）
+- **baseline（決定（問い 7）。行を共有する subgrid の分も実装の PR に入れることを 2026-12-21 にオーナーが決定、[コメント 7932310222](https://github.com/YUKIKEDA/XylemUI/pull/1532#issuecomment-7932310222)）:** subgrid の項目は、親の項目と同じ組で baseline に揃う（CSS Grid 2 §11 の注）。行を共有する subgrid の項目は親の行で揃え、親が求めたずらし（baseline の shim）を subgrid が使う（fixture `subgrid_rows_baseline_with_parent_items`）
+- **subgrid にならない時（決定（問い 8）。Chrome 159 に合わせた形は 2026-12-21 にオーナーが決定、[PR #1532 のコメント 7913174434](https://github.com/YUKIKEDA/XylemUI/pull/1532#issuecomment-7913174434)、問いと選択肢と答えは[コメント 7932310222](https://github.com/YUKIKEDA/XylemUI/pull/1532#issuecomment-7932310222)）:** 親が Grid でない時（Flex・Block・仮想化した一覧・根）と、subgrid が絶対配置の時は、`Track.Subgrid` の軸は none（明示のトラックが無い並び）になり、`lineNames` も捨てる（CSS Grid 2 §7.2 の subgrid の値）。その軸の `AutoColumns`・`AutoRows` も使わず、暗黙のトラックは auto になる（Chrome 159。fixture `subgrid_without_grid_parent_is_none` と `subgrid_absolute_is_none`）。例外は投げない。§11.2 の縮退の表にも書いた
+- **layout の境界と測定のキャッシュ（決定（問い 9））:** subgrid の結果は親のトラックの大きさで決まり、自分の入力の大きさだけでは決まらない。そこで、subgrid は layout の境界にならない（構造の境界にも、計算された境界にもならない。§2.4.1）。中の変更は、トラックを決める一番外の親まで伝わる。subgrid 自身の測定と layout の結果は、親の 1 回の走りを越えてキャッシュに持たず、親が走るたびに subgrid を layout し直す。親の 1 回の走りの中では、共有するトラックの大きさが変わるまで、subgrid の測定の結果を使う。subgrid の項目の測定のキャッシュは、普通に使う。親の結果のキャッシュは、subgrid を含む部分木の全体の結果である
+- **フレームの経路:** 親が子の表を作る時に、subgrid の項目を親の作業用の領域に足す。名前の表と余白の値も同じ領域に作り、定常状態で割り当てない（`.cursor/rules/perf.mdc`）。subgrid を子に持たないグリッドは今の経路のままで、子の表を作る時に印を 1 つ読むだけにする（`IsPlainGridItem` と同じく、スタイルを置く時に `LayoutState` に印を持つ）
+- **書字の向き:** subgrid は、自分の書字の向きで線を数える（CSS Grid 2 §9）。右から左は行 P03b で、縦書きと直交する流れ（CSS Grid 2 §12.1 の注）は行 P03c で入れる。どちらの行の本文にも書いた
+- **受け入れ:** Chrome から作った fixture（`tests/XylemUI.Core.Tests/Fixtures/XylemUI` の `subgrid_`）の期待値と、layout の結果が一致する。fixture は、上の項目（軸、span と切り詰め、線の名前、gap、余白と空の辺のトラック、揃え、入れ子、片方の軸だけ、baseline、subgrid にならない時）をそれぞれ 1 件以上確かめる。subgrid を使わない木の layout の時間が、main と見分けられない。フレームの経路で割り当てが 0、NativeAOT の publish で警告が 0
+- **fixture の作り方（決定（問い 10））:** 今の `Generate.ps1` で、Chrome for Testing と Taffy の gentest から作る。gentest は `grid-template-columns`・`grid-template-rows` をインラインのスタイルの文字のまま書き出す（Taffy 0.15.1 の `scripts/gentest/test_helper.js` 273〜276 行目）ので、`subgrid [a]` が XML に残る。作った後に、XML の入力に `subgrid` が残ったかを読む（`.cursor/rules/testing.mdc`。Chrome が受け付けない値は落ちる）。テストの読み込み（`TaffyFixture.cs`）は `subgrid` と名前だけの `repeat()` を読めるようにする
+- **計測（決定（問い 11））:** subgrid を使わない木の時間は、`layout-loop grid` の 3 つの値（最初の layout、1 か所の変更、幅の変更）を main と交互に測って比べる（`.cursor/rules/bench.mdc`、`docs/benchmarks/p02f.md` と同じ手順）。subgrid の場面（2 列の親に、250 組の subgrid を置く）の時間も、同じセルを 1 つの Grid に並べた場合と、Avalonia の `SharedSizeGroup` で 250 個の Grid の列をそろえた場合と並べて記録し、差を説明する（`.cursor/rules/open-ends.mdc`）
+- **PR の分け方:** 設計の PR と、実装の 1 つの PR に分ける
 
 ### 3.4 Materialization層
 
@@ -616,7 +653,7 @@ public enum TileJustify : byte { Start, Center, End, SpaceAround, SpaceBetween, 
 - **a11y:** 行の節は、今の一覧と同じく並びの子にし、位置と数の口（`AccessiblePlace`・`AccessibleCount`・`AccessibleParent`）もそのまま使う。Core は、タイルの格子のために新しい役を持たない。GridView の役と位置は §13.1「GridView」にある
 - **キー:** Core は矢印を扱わない。Tab で作った行をたどる規則は、今の一覧と同じである。矢印の動きは GridView が持つ（§13.1「GridView」）
 - **割り当て:** 行を作らないフレーム（スクロール、範囲の中のホイール）は 0 B である（Issue #1503 の受け入れ条件）。段の中の数が変わるフレームは、段のキャッシュの配列を使い回し、配列が足りなくなって広げる時だけ割り当てる（PR #1505 の提案 8 で決定）
-- **入れないもの（P6 で決定）:** 大きさの違うタイル（WinUI の `LinedFlowLayout`、`ItemsRepeater.idl` 557 行目、揃えと伸ばし方は 109〜125 行目）とメイソンリーは、名前のある別の行 P02e4 にする。この行は同じ大きさのタイルだけを扱う
+- **入れないもの（P6 で決定）:** 大きさの違うタイル（WinUI の `LinedFlowLayout`、`ItemsRepeater.idl` 557 行目、揃えと伸ばし方は 109〜125 行目）とメイソンリーは、名前のある別の行にした。大きさの違うタイルは行 P02e4 で、下の「揃えた段のタイル」に設計がある。メイソンリーは行 P02e5 である。この行は同じ大きさのタイルだけを扱う
 - **確かめ方:**
   - Core（ヘッドレス）: `Columns` と `MinTileExtent` での段の中の数（floor と、1 と `MaxColumns` で抑えること）。`Fill` と `None` と `Justify` の 6 つの値で置く場所。`TileExtent` と `AspectRatio`。段を占める項目が段を切り、欠けた段が残ること。縦と横の格子。`PositionOf`・`IndexAt`・`VisibleRange`・`FocusIndex`・`ScrollToIndex` の項目の単位の意味。作る段の数が見える範囲と `CacheExtent` の分だけになること。リサイズで段の中の数が変わっても、作ったタイルのノードと Scope が残ること。`ListSignal` の差し替えの後の置く場所が、並び全体を渡し直した時と同じになること。受けない組み合わせの `ArgumentException`。行を作らないスクロールのフレームが割り当てないこと（Zero-Alloc のテスト）
   - WARP: 縦と横の格子、`None` と `Center`、段を占める見出しの画素
@@ -626,6 +663,70 @@ public enum TileJustify : byte { Start, Center, End, SpaceAround, SpaceBetween, 
   - 遠くへの `ScrollToIndex`
   - 段のキャッシュを 100 万タイルでも測る。段を占める項目がある時の、作り直しの時間とメモリと、番号と位置の行き来の時間である
   - NativeAOT の Release で、`bench` の規則のとおり測る。場面は、`flipview` と同じくウィンドウも GPU も使わない（P11 は窓を開くとして、走らせる前にオーナーに時間帯を伝えると決めていた。場面ができた後、2026-12-21 にオーナーがこの形に書き換えると決めた。[PR #1510 のコメント 7903910371](https://github.com/YUKIKEDA/XylemUI/pull/1510#issuecomment-7903910371)）。記録は `docs/benchmarks/p02e2-tile-grid.md` に書く（PR #1505 の提案 9 で決定）
+
+**揃えた段のタイル（行 P02e4。Grill で、2026-12-22 にオーナーがすべて推奨のとおりに決定、Issue #1554）:** 問い 1〜8 の答えは [Issue #1554 の本文](https://github.com/YUKIKEDA/XylemUI/issues/1554) にある。どの答えも、オーナーがセッションの中で尋ねられ、推奨の案を選んだものである。下では、決まった項に「問い N で決定」と書く。型と欄の名前、既定、問いに無い細部は、設計の PR #1555 の提案 1〜13 とし、2026-12-22 にオーナーに 1 つずつ尋ねた。オーナーはどれも提案のとおりに決めた。提案 1・2・12 の答えは [PR #1555 のコメント 7947720455](https://github.com/YUKIKEDA/XylemUI/pull/1555#issuecomment-7947720455) にある。提案 3〜11・13 と、PR のレビューの B3 から足した GridView の問い C〜F の答えは [PR #1555 のコメント 7947681175](https://github.com/YUKIKEDA/XylemUI/pull/1555#issuecomment-7947681175) にある。下では、その項に「PR #1555 の提案 N で決定」「PR #1555 の問い C で決定」などと書く。上流は、WinUI を microsoft-ui-xaml の `3f2cbed9` で読んだ（下の行の番号は、`controls/dev/Repeater/` の `LinedFlowLayout.cpp`・`LinedFlowLayout.h`・`ItemsRepeater.idl` と、`controls/dev/ItemsView/` の `ItemsView.cpp`・`ItemsViewInteractions.cpp` のもの）。
+
+段の主軸の長さをそろえ、項目ごとの縦横の比から交差軸の長さを決めて、段に詰めて並べる（写真の一覧）。WinUI の `LinedFlowLayout`（`ItemsRepeater.idl` 557 行目）にあたる。下の「段」「行」は、上の「タイルの格子」と同じ意味である。項目ごとにキー、Scope、行を持つこと、番号の API が項目の単位であること（P9）、スクロールの基準、作る範囲、a11y、Tab の規則は、上の「タイルの格子」と同じにする。
+
+- **出す形（問い 1 で決定）:** この行は揃えた段だけを出す。列の幅をそろえて高さの違うタイルを詰めるメイソンリーは、名前のある別の行 P02e5 にする（`docs/roadmap.md`）。仮想化したメイソンリーは、読んだ範囲の WinUI（`ItemsRepeater.idl` の並べ方の型は `StackLayout`・`UniformGridLayout`・`FlowLayout`・`LinedFlowLayout`、476・434・512・557 行目。`FlowLayout` の中身は読んでいない）、Flutter 3.47.8 の本体（`rendering/sliver_grid.dart` の並べ方は 171 行目の `SliverGridRegularTileLayout` だけ）、Avalonia 12.1.4（`WrapPanel` は仮想化しない、`Avalonia.Controls/WrapPanel.cs` 39・218 行目）、GTK 4.18.6（`GtkFlowBox` はモデルの項目ごとに部品を作る、`gtk/gtkflowbox.c` 4076 行目）に無かった
+- **時期（問い 2 で決定）:** 設計はこの PR で決め、実装は v1 の部品の行（B1〜B12）の後に入れる
+
+```csharp
+// XylemUI.Core に足す。置き場所は問い 5、比は問い 4、向きと見出しは問い 6、余りは問い 7、最小と最大の長さは問い 8 で決定。
+// 型と欄の名前と既定は PR #1555 の提案 1 で決定
+public sealed record VirtualOptions
+{
+    // …今の欄…
+    public TileLayout? Tiles { get; init; }
+    public LineLayout? Lines { get; init; }          // null（既定）なら使わない。値があれば、項目を揃えた段に並べる
+}
+
+public sealed record LineLayout
+{
+    public required float LineExtent { get; init; }        // 段の主軸の長さ（WinUI の LineHeight）
+    public Func<int, float>? AspectRatio { get; init; }    // 項目 i の比（交差軸の長さ ÷ 主軸の長さ）。0 以下か NaN なら測る。フレームの道で呼ぶ
+    public Func<int, float>? MinItemExtent { get; init; }  // 項目 i の交差軸の最小の長さ。NaN なら制限なし
+    public Func<int, float>? MaxItemExtent { get; init; }  // 項目 i の交差軸の最大の長さ。NaN なら制限なし
+    public float MainSpacing { get; init; }                // 段と段の間（WinUI の LineSpacing）
+    public float CrossSpacing { get; init; }               // 同じ段の項目の間の最小（WinUI の MinItemSpacing）
+    public TileStretch Stretch { get; init; } = TileStretch.Fill;     // 段の幅の余り（問い 7）
+    public TileJustify Justify { get; init; } = TileJustify.Start;   // Stretch が None の時の段の揃え
+    public Func<int, bool>? FullLine { get; init; }        // 段を 1 つ占める項目（問い 6）。フレームの道で呼ぶ
+}
+```
+
+- **置き場所（問い 5 で決定）:** 新しい要素は作らず、`VirtualOptions` に `Tiles` と並ぶ欄を足す。WinUI も、同じ `ItemsRepeater` の並べ方の型を `UniformGridLayout` と `LinedFlowLayout` で差し替える（`ItemsRepeater.idl` 434・557 行目）
+- **名前と既定（PR #1555 の提案 1 で決定）:** 型は `LineLayout`、欄は上のとおりにする。`LineExtent` は既定を持たず、0 以下か NaN なら `ArgumentOutOfRangeException` を投げる。WinUI の `LineHeight` の既定は NaN で（`LinedFlowLayout.h` 26 行目）、その時は項目から段の高さを決める。ここでは、上の「タイルの格子」がタイルを測らずに長さを決めたのと同じく、段の長さをアプリが渡す。`Stretch` と `Justify` は、上の `TileStretch` と `TileJustify` をそのまま使う（WinUI の 2 つの enum も同じ値を持つ、`ItemsRepeater.idl` 109〜125 行目）
+- **受けない組み合わせ（PR #1555 の提案 2 で決定）:** `Lines` と `Tiles` を一緒に渡すと `ArgumentException` を投げる。ほかは `Tiles` と同じで、`Loop`・`FixedExtent`・内部の `FillsViewport` と `ViewportRows`・`VirtualColumns`・箱の `.Gap()` とは一緒に受けない（上の「タイルの格子」の提案 3）。理由も同じで、長さと間隔の元を 1 つにするためである
+- **比の出どころ（問い 4 で決定）:** `AspectRatio` が返す比を使う。関数が無い項目と、0 以下か NaN を返した項目は、作った時に測る。行を、主軸を `LineExtent` に決め、交差軸を決めない制約で layout し、その交差軸の長さを `LineExtent` で割って比にする。まだ測っていない項目は、比の平均を使う。平均は、比の分かった項目（並べる範囲で関数が返したものと、下の「比を持つ場所」で持つ測ったもの）の平均で、1 つも無ければ 1.0 である。段を占める項目（`FullLine`）は比を持たず、平均にも入れない。WinUI も、比の無い項目に平均を使い、何も無ければ 1.0 にする（`LinedFlowLayout.cpp` 3472〜3490 行目）。WinUI は比を、範囲を示す事象で配列として受ける（`ItemsRepeater.idl` 542〜550 行目）。ここでは関数で受ける。WinUI は事象のたびに配列を作るので（`LinedFlowLayout.h` 783〜784 行目）、行を作らないフレームの割り当て 0 B を守れない
+  - **比を持つ場所（PR #1555 の提案 3 で決定）:** 測った比だけを、項目のキーで持つ。今の一覧が、測った行の長さをキーで持つのと同じ形である（`ListSignal` でない一覧の、キーごとの長さの表 `_lengths`、`src/XylemUI.Core/Elements/VirtualBlock.cs` 34 行目。`ListSignal` の一覧が使う `LengthTree` は、段を占める項目の長さも同じ番号の木に書くので、比を混ぜると平均が崩れる）。`Splice` で抜いて同じキーを戻した項目は、今の一覧の抜いた長さの表（同じファイルの 53 行目の `_removedLengths`）と同じく、前に測った比を戻す。関数が返す比は持たず、要る時に関数を呼ぶ。測った比の和と数を持ち、表に足す時と抜く時に直すので、平均を出すのに表を読み直さない。メモリは、測った項目の数に比例し、関数で比を渡すアプリでは 0 である
+  - **始めの平均（PR #1555 の提案 4 で決定）:** 関数が無い時、始めの 3 回の layout では、比の平均を 1.5・1.25・1.0 より小さくしない。WinUI と同じである（`LinedFlowLayout.cpp` 3512 行目からの説明）。読み込み中の項目の小さな比で平均が下がり、作ってすぐ捨てる行が出るのを防ぐ
+  - **比が変わった時（PR #1555 の提案 5 で決定）:** 関数の返す比が変わったことは、アプリが `VirtualListState.InvalidateAspectRatios()` を呼んで知らせる。WinUI の `InvalidateItemsInfo()`（`ItemsRepeater.idl` 579 行目）と同じ形で、どの一覧でも使える。呼ばれると、持っている測った比を捨て、次の layout で並べる範囲の比を読み直して、並べる範囲の全部をならし直す（下の「見えている段を保つ」の条件）。作ったタイルは、行を layout するたびに、交差軸を決めない制約で測り直す（今の一覧の、反映せずに測る道。`src/XylemUI.Core/Layout/LayoutEngine.Virtual.cs` 320〜333 行目の `WantedCross`）。中身の変わらない行は layout のキャッシュが飛ばす。測った比が変わった時は、持つ比を直して、同じ条件でならし直す。段に入れたタイルは交差軸の長さが決まっているので、大きさの変化を待つ形では、後から読めた画像の比を拾えないためである。この測り直しは問いにしていない（選べる案が 1 つだけなので）
+- **最小と最大の長さ（問い 8 で決定）:** 項目ごとに、交差軸の最小と最大の長さを受ける（WinUI の `SetMinWidths`・`SetMaxWidths`、`ItemsRepeater.idl` 549〜550 行目）。段を縮める時と広げる時に、この範囲を越えない。WinUI の、項目を段に固定する命令（`LockItemToLine`、`LinedFlowLayout.cpp` 56 行目）は出さない
+- **段の分け方（問い 3 で決定）:** WinUI の 2 つの道のうち、普通の道だけを持つ。見える所の周りの範囲（下の「並べる範囲」）だけで段のむらをならし、その外の段は平均で見積もる。全部の項目を前から 1 度見る速い道は持たない。WinUI は、速い道が幅の変わるたびに全部を並べ直し、項目がある数を越えると時間とメモリが利点を打ち消すと書いている（`LinedFlowLayout.cpp` 5756〜5761 行目）
+  - **並べる範囲（PR #1555 の提案 6 で決定）:** 作る範囲（見える範囲と前後の `CacheExtent`）を含み、見える長さの 5 倍になるまで前後に広げた範囲の項目で、段を分ける。WinUI が比を求める範囲と同じ 5 画面分である（`LinedFlowLayout.h` 781〜783 行目）
+  - **ならし方（PR #1555 の提案 7 で決定）:** WinUI の普通の道の 6 つの段階をそのまま採る（`LinedFlowLayout.cpp` 2084〜2100 行目の説明）。1. 段の幅に合わせて分け、段の平均の幅を出す。2. 平均の幅で分け直す。3. 平均の幅の 30% の内で、段の最初と最後の項目を手がかりに幅を変えて分け、点数の一番よいものを残す。4. 1 の平均と 3 の幅の間の幅で分ける。5. 4 の分け方から、段の最初か最後の項目を隣の段へ動かし、点数がよくならない試しが続くまで続ける。6. 決まった分け方で項目の長さを決める。点数は段ごとの、段の幅と項目の幅の和の差 d の和で、d が正（はみ出す）なら d の 3 乗、負なら d の 2 乗である（`LinedFlowLayout.cpp` 1537〜1577 行目）。最後の段は、幅に余りがあれば点数に入れない。その後に段がまだある時（並べる範囲の最後の段が並びの最後の段でない時）は入れる（同じファイルの 1148 行目）
+  - **使い回す配列（PR #1555 の提案 8 で決定）:** ならしに使う配列（段ごとの項目の数と幅、試しの分け方）は、並べる範囲の項目の数で取り、`TileLines` と同じく使い回す。範囲が広がって足りなくなった時だけ広げる。WinUI は、試しの分け方（`ItemsLayout`）ごとに、段の項目の数と幅の `std::vector` を持つ（`LinedFlowLayout.h` 220〜224 行目、`LinedFlowLayout.cpp` 4115 行目の `GetItemsLayout` が値で返す）。行を作らないフレームの割り当ては 0 B で、この条件は変えない（Issue #1554）
+- **範囲の外の見積もり（PR #1555 の提案 9 で決定）:** 範囲の外の項目 i の段は、1 段あたりの平均の数 a から floor(i / a) と見積もる（WinUI、`LinedFlowLayout.cpp` 4835〜4846 行目）。a は、交差軸の内容の箱の長さを W、`CrossSpacing` を s、比の平均を r として、(W + s) / (r × `LineExtent` + s) で、1 以上にする（同じファイルの 3512 行目からの、間隔を 1 つ多く数える分を幅に足す説明）。a は 1.1 の累乗に丸め、丸める前の値の差が 0.1 以下なら前の丸めた値を保つ（同じファイルの 7448〜7480 行目、`LinedFlowLayout.h` 813〜816 行目）。a が少し揺れても、遠くの項目の段の番号が変わらない
+  - **見出しの区間（問い 6 で決定、作りは PR #1555 の提案 9 で決定）:** 段を占める項目は、上の「タイルの格子」と同じく、並びを区間に分ける。k 個のタイルの区間は ceil(k / a) 段と見積もる。区間ごとの（項目の数、段の数、長さ）の要約を、`TileLines` と同じ区間の B+ 木（`SummedTree`）に持つ。並べる範囲の中の区間は、見積もりでなく分けた段の数を使う。番号と位置の行き来は O(log g)（g は段を占める項目の数）で、a が変わった時だけ区間の要約を作り直す（区間の数に比例する）。100 万項目でも、リサイズのフレームで全部の項目を見ることはない。この条件は変えない（Issue #1554）
+- **見えている段を保つ（PR #1555 の提案 10 で決定）:** WinUI と同じく、前の layout で見えていた段は、分け方を変えずに保つ（`LinedFlowLayout.cpp` 920〜935 行目の説明）。並べる範囲は、保った段の前と後で別々にならす。次の時は、保った段も含めて、並べる範囲の全部をならし直す: 交差軸の内容の箱の長さが変わった時、a の丸めた値が変わった時、保った段の項目の比か最小・最大の長さが変わった時、`Splice` が保った段の項目を変えた時、`InvalidateAspectRatios()` が呼ばれた時、見えている段が無い時。WinUI は、保った段（WinUI の言う frozen lines）の項目の大きさが変わった時に全部を並べ直し、前と後の項目の大きさが変わった時はその側だけを並べ直す（同じファイルの 1000〜1140 行目の説明）。幅が変わった時も、WinUI の普通の道は全部を並べ直す（`LinedFlowLayout.cpp` 6174〜6178 行目、注釈は「Perform a re-layout for example when the width of the owning control changed」）。スクロールの位置は、前と後の 1 段あたりの平均の数の比で伸び縮みさせ、スクロールの基準で直す（同じファイルの 6215〜6235 行目付近）。この 2 か所は、設計の PR #1555 の親のセッションが `3f2cbed9` で読んだ
+- **スクロールの基準（PR #1555 の提案 11 で決定）:** 基準は今の一覧と同じく（見えている最初の項目のキー、その段の始めからのずれ）で持つ（上の「スクロールの基準」）。ならし直した後も、基準の項目の段を画面の同じ位置に置く（上の「タイルの格子」の提案 6 と同じ）。並べる範囲の外の位置は見積もりなので、範囲が動いて見積もりが分けた段に変わると、スクロールの位置の数とスクロールバーの長さは動くが、画面の中身は動かない。遠くへの `ScrollToIndex` は、見積もりの位置へ跳び、その項目の周りで並べる範囲を分け、`ScrollAlign` でその項目の段を揃える
+- **段の幅の余り（問い 7 で決定）:** 既定は、項目を広げて段を埋める（`TileStretch.Fill`）。`None` では広げず、段の余りを `Justify` で配る。どちらでも、段からはみ出す時は項目を縮める。最後の欠けた段は広げない。WinUI の既定は広げない `None` と `Start` である（`LinedFlowLayout.h` 22〜23 行目）。`None` の段は余りを `Justify` で配る（`LinedFlowLayout.cpp` 657 行目から）。速い道では、広げるのは `Fill` の時だけで（1930〜1935 行目）、縮めるのはどちらでも行う（1937〜1941 行目）。普通の道で縮める所は読んでいない。既定をそろえないのは、上の「タイルの格子」の既定（P7）とそろえるためである
+- **向き（問い 6 で決定）:** 縦と横の両方を持つ。横にスクロールする時は、段は縦の一列で、`LineExtent` はその列の幅、比は高さ ÷ 幅である。WinUI の `LinedFlowLayout` は縦のスクロールだけで、左から右へ並べる（`LinedFlowLayout.cpp` 44 行目の `IndexBasedLayoutOrientation.LeftToRight`）。右から左の書字は、ほかの部品と同じく行 P03b で入れる
+- **GridView（PR #1555 の提案 12 で決定）:** 行 B4 の GridView（§13.1「GridView」）の 4 つの overload に、`TileLayout tiles` の代わりに `LineLayout lines` を受ける 4 つを足す。役、選択、見出し、並べ替えは今の GridView と同じである。段に沿った矢印（G2）と Home・End（G6）も同じである。段をまたぐ矢印は、段の中の位置の数でなく画素で近いものを選ぶ。WinUI の `ItemsView` の規則（`ItemsViewInteractions.cpp` 82〜260 行目と 334〜420 行目）と同じである:
+  - 動き始めた項目の中心を基準の点として覚える（`ItemsView.cpp` 2255〜2262 行目）。段をまたいで動く間は保ち、今の GridView の「列の記憶」（G5）と同じ時に捨てる。WinUI は箱の大きさが変わった時にも基準を取り直す（`ItemsView.cpp` 959 行目）ので、交差軸の長さが変わった時にも捨てる
+  - 候補は、今の項目の段の先（上なら上、下なら下）に全部が入る項目である。丸めの幅（倍率 1 以下で 0.5、それより上で 2 ÷ 倍率）を許す（`ItemsViewInteractions.cpp` 358〜386 行目）。先に段の間の距離の小さいもの、同じなら中心と基準の点の距離の小さいものを選ぶ。番号の順に読み、段の間の距離が大きくなったら読むのをやめる。基準の点にある項目が見つかれば、そこで決める（同じファイルの 220〜240 行目）
+  - 選べない項目と見出しの扱いは、今の GridView の「選べない項目のある段」と「グループの欠けた段」と同じである
+  - 段をまたぐ矢印の行き先は、並べる範囲の中の段から選ぶ。並べる範囲は作る範囲を含むので、フォーカスのある項目が作る範囲にあれば、隣の段は分けてある。行を作っていない項目の矩形は、分けた段と項目の長さから求める
+  - **PageUp と PageDown（PR #1555 の問い C で決定）:** 段の中の位置の代わりに基準の点を使い、見えている段の数だけ動く（G6）。動く先が並べる範囲の外になる時は、先にその位置の周りで並べる範囲を分けてから、その段の中で基準の点に一番近い項目を選ぶ。見積もりの位置のまま選ぶと、分けた後に段が変わり、フォーカスが別の段の項目へ跳ぶためである。WinUI の `ItemsView` は、まず今の画面の中に行き先を探す（縦の格子なら、画面の始めか終わりの比 0 か 1 の所で、もう一方の軸には基準の点のずれを保つ。`ItemsViewInteractions.cpp` 1103〜1150 行目。読んだのはこの最初の段階だけである）
+  - **画面の外へ流れたフォーカス（PR #1555 の問い D で決定）:** フォーカスのある項目が、スクロールで並べる範囲の外へ出た後に矢印を押した時は、先にその項目を画面に戻し（`ScrollToIndex` と同じく、その周りで並べる範囲を分ける）、そこから上の規則で選ぶ。WinUI の `ItemsView` と同じである
+  - **囲んで選ぶ（PR #1555 の問い E で決定）:** 囲みの四角が並べる範囲の外まで届いた時は、囲みの届く所まで並べる範囲を広げて分け、四角と重なるタイルを選ぶ。今の GridView の「囲んで選ぶ」（G9）は、作っていないタイルを段のキャッシュと段の中の位置から数えるが、揃えた段の範囲の外の位置は見積もりなので、そのままでは使えない
+  - **並べ替えの途中（PR #1555 の問い F で決定）:** ドラッグの間は、置いた後の並びを見せる。ドラッグしている項目を置き場所へ動かしたとして並べる範囲をならし直し、ほかのタイルをその位置へ寄せる。揃えた段では 1 つ動かすと後ろの段の分け方が変わるので、置いた後の形を先に見せる。WinUI のこの並べ方での並べ替えは読んでいないので、手本ではなく見た目の分かりやすさからの決定である。置き場所の決め方と `OnMove` の要求は、今の GridView の「並べ替え」（G4）と同じである
+- **確かめ方:**
+  - Core（ヘッドレス）: 比の関数・測った比・平均で決まる項目の長さ。測った比がキーで残り、`Splice` で戻したキーに戻ること。`InvalidateAspectRatios()` の後に比を読み直すこと。作ったタイルの大きさが後から変わった時に段を分け直すこと。最小と最大の長さ。6 つの段階のならしが、決まった入力で WinUI と同じ段の分け方になること（WinUI の分け方を表に写して比べる）。最後の段の点数。保った段が、スクロール・`Splice`・比の変化で、上の条件のとき以外は変わらないこと。基準の項目の段が、ならし直しの後も画面の同じ位置にあること。範囲の外の見積もりと、a の丸め。見出しの区間。縦と横。受けない組み合わせの例外。行を作らないスクロールのフレームが割り当てないこと（Zero-Alloc のテスト）
+  - Primitives: GridView の段をまたぐ矢印が、項目の幅の違う段で基準の点に一番近い項目へ動くこと。基準を捨てる時と保つ時。PageUp・PageDown と、画面の外へ流れたフォーカスからの矢印が、並べる範囲を分けてから選ぶこと。並べる範囲の外まで届いた囲みの選択。並べ替えの途中の並び
+  - WARP: 縦と横、`Fill` と `None` と `Center`、見出しのある段の画素
+- **測ること（PR #1555 の提案 13 で決定）:** `XylemUI.E2E` に場面 `linedtiles` を足す。窓も GPU も使わない（場面 `tilegrid` と同じ）。100 万項目で、交差軸の長さが変わるフレーム（並べる範囲のならし直しと、区間の要約の作り直し）、ならし 1 回の時間、遠くへの `ScrollToIndex`、スクロールのフレームの段ごとの時間と割り当て（行を作らないフレームは 0 B）を測る。比を関数で渡す形と、測る形の両方で測る。NativeAOT の Release で、`bench` の規則のとおり測り、記録は `docs/benchmarks/p02e4-lined-tiles.md` に書く
 
 ### 3.4.1 スクロール座標系
 

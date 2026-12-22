@@ -7,7 +7,8 @@ namespace XylemUI.Theme.Fluent;
 // The look of a Fluent text field, password field, or number box (design §13.1, "文字の入力の組", "テーマ", questions 62 to 65 and
 // 80). The values are Fluent v9's at microsoft/fluentui 1f59fc2: I is react-input's Input/useInputStyles.styles.ts, T is
 // react-textarea's Textarea/useTextareaStyles.styles.ts, S is react-spinbutton's SpinButton/useSpinButtonStyles.styles.ts, and B is
-// react-search's SearchBox/useSearchBoxStyles.styles.ts.
+// react-search's SearchBox/useSearchBoxStyles.styles.ts; P is react-tag-picker's TagPickerControl/useTagPickerControlStyles.styles.ts
+// and Q its TagPickerInput/useTagPickerInputStyles.styles.ts at f9720c35.
 //
 // The field's frame row is the box (I's root): its background, its border, its height, its text, and the room of its frames; the
 // field's node inside it is I's input, with the room beside the text. The colors are written at each run, which allocates nothing;
@@ -36,6 +37,8 @@ internal sealed class InputDress
     private readonly DrawFunc _other;
     private Element _frame;
     private Element _input;
+    private Element _holder;
+    private bool _named;
     private Element _placeholder;
     private FluentTheme? _drawn;
     private bool _flip;
@@ -105,17 +108,38 @@ internal sealed class InputDress
         /// <summary>A number box.</summary>
         Spin,
 
+        /// <summary>A token field: the chips and the text in a row that wraps (P).</summary>
+        Tags,
+
         /// <summary>A segmented field of dates and times, of one line, whose focus moves between the segments inside it.</summary>
         Segments,
+
+        /// <summary>
+        /// A date picker's field, of one line, whose texts are columns that share its whole width inside the border with no room at
+        /// the sides, as WinUI's (DatePicker_themeresources.xaml lines 239 to 252), so that they line up with its popup's columns;
+        /// the box itself holds the focus.
+        /// </summary>
+        Columns,
     }
+
+    /// <summary>
+    /// Gets a value indicating whether a field of one line, with a frame before and after its text, takes B's room instead of I's: the
+    /// root's padding, the text spacingHorizontalSNudge after the search icon and spacingHorizontalM before the dismiss (design
+    /// §13.1, question 65).
+    /// </summary>
+    public bool SearchBox { get; init; }
 
     private bool Underline => _appearance == InputAppearance.Underline;
 
     // The radius of the box's corners: the app's, else none for the underline appearance and borderRadiusMedium for the others.
     private float RadiusOf(FluentTheme theme) => _style?.Radius ?? (Underline ? 0 : theme.Radii.BorderRadiusMedium);
 
-    // Whether the field holds the focus: its node, or a segment inside it.
-    private bool HoldsFocus() => _shape == Shape.Segments ? Primitive.HoldsFocusWithin(_input) : Primitive.HoldsFocus(_input);
+    // The node that holds the field's focus: for a date picker's field the one its picker names, or the box until it does; else the
+    // input.
+    private Element Focused => _shape == Shape.Columns ? (_named ? _holder : _frame) : _input;
+
+    // Whether the field holds the focus: a segment inside its input, or its focused node.
+    private bool HoldsFocus() => _shape == Shape.Segments ? Primitive.HoldsFocusWithin(_input) : Primitive.HoldsFocus(Focused);
 
     /// <summary>
     /// Dresses the field once it is made: the frame row, the field's node, and its placeholder.
@@ -148,6 +172,20 @@ internal sealed class InputDress
     }
 
     /// <summary>
+    /// Names the node that holds a date picker's field's focus: the field's box, or an app's look around it, which the box does not
+    /// hear the focus of otherwise, so that the box draws the line of the focus whichever holds it.
+    /// </summary>
+    /// <param name="holder">The node.</param>
+    public void FocusOn(Element holder)
+    {
+        (_holder, _named) = (holder, true);
+        if (holder != _frame)
+        {
+            _ = holder.On(FocusEventKind.FocusIn, EventPhase.Bubble, FocusIn).On(FocusEventKind.FocusOut, EventPhase.Bubble, FocusOut);
+        }
+    }
+
+    /// <summary>
     /// Dresses a password field's button (design §13.1, question 65): B's dismiss, an icon with no background in
     /// colorNeutralForeground3 and colorNeutralForegroundDisabled while disabled, with the hand over it (B lines 86 to 110).
     /// </summary>
@@ -176,7 +214,7 @@ internal sealed class InputDress
 
     private void FocusIn(in FocusEvent e)
     {
-        if (!_focused && (_shape == Shape.Segments ? HoldsFocus() : e.Target == _input))
+        if (!_focused && (_shape == Shape.Segments ? HoldsFocus() : e.Target == Focused))
         {
             _focused = true;
 
@@ -189,7 +227,7 @@ internal sealed class InputDress
     private void FocusOut(in FocusEvent e)
     {
         // The field keeps the focus, and its line, while its window is not active, as its pseudo-state focus within does.
-        if (_focused && (_shape == Shape.Segments || e.Target == _input) && !HoldsFocus())
+        if (_focused && (_shape == Shape.Segments || e.Target == Focused) && !HoldsFocus())
         {
             _focused = false;
 
@@ -312,6 +350,17 @@ internal sealed class InputDress
                 input = new EdgeRoom(side, above, side, above);
                 gap = s.SpacingHorizontalXXS;
                 break;
+            case Shape.Tags:
+                // P: at least 32 or 40 high (lines 95 to 100), the content spacingHorizontalM from the border on both sides and
+                // spacingHorizontalXXS apart (lines 27 to 30); Q: the text in Body1 with spacingVerticalSNudge or MNudge above and below
+                // it (lines 41 to 49). The row of the chips takes its own room (TokenChips). The token field has no Compact look.
+                height = FieldHeight(_size);
+                text = theme.Typography.Body1;
+                float across = _size == InputSize.Large ? s.SpacingVerticalMNudge : s.SpacingVerticalSNudge;
+                frame = new EdgeRoom(s.SpacingHorizontalM, 0, s.SpacingHorizontalM, 0);
+                input = new EdgeRoom(0, across, 0, across);
+                gap = s.SpacingHorizontalXXS;
+                break;
             case Shape.Spin:
                 // S: 32 high (24 when small), the text spacingHorizontalMNudge (S when small) from the box's edge, which the border
                 // takes 1 of here (S draws its border over its content); the buttons' column spacingHorizontalXS after it (lines 24 to
@@ -322,15 +371,38 @@ internal sealed class InputDress
                 input = default;
                 gap = s.SpacingHorizontalXS;
                 break;
+            case Shape.Columns:
+                // I's height (below), and no room at the sides: the columns place their texts inside themselves.
+                height = compact ? 24 : FieldHeight(_size);
+                frame = default;
+                input = default;
+                gap = s.SpacingHorizontalXXS;
+                break;
             default:
                 // I: 24, 32, or 40 high (lines 16 to 20 and 118 to 130); the text spacingHorizontalS, M, or M with SNudge from the
                 // border, split at a frame between the box (SNudge, MNudge, M) and the text (XXS, XXS, SNudge) (lines 22 to 40 and
                 // 218 to 292); a gap of spacingHorizontalXXS between the frames and the text, SNudge when large (lines 46 and 129).
                 height = compact ? 24 : FieldHeight(_size);
                 (float box, float beside) = LineRoom(s, room);
+                gap = room == InputSize.Large ? s.SpacingHorizontalSNudge : s.SpacingHorizontalXXS;
+                if (SearchBox)
+                {
+                    // B: the root spacingHorizontalSNudge, S, or MNudge from the border on both sides (lines 20 to 41); the text
+                    // spacingHorizontalSNudge after the search icon (lines 43 to 46), and spacingHorizontalM before the dismiss while
+                    // the field has the focus (lines 56 to 58 and 73 to 77).
+                    float root = room switch
+                    {
+                        InputSize.Small => s.SpacingHorizontalSNudge,
+                        InputSize.Large => s.SpacingHorizontalMNudge,
+                        _ => s.SpacingHorizontalS,
+                    };
+                    frame = new EdgeRoom(root, 0, root, 0);
+                    input = new EdgeRoom(s.SpacingHorizontalSNudge - gap, 0, s.SpacingHorizontalM - gap, 0);
+                    break;
+                }
+
                 frame = new EdgeRoom(_leading ? box : 0, 0, _trailing ? box : 0, 0);
                 input = new EdgeRoom(_leading ? beside : box + beside, 0, _trailing ? beside : box + beside, 0);
-                gap = room == InputSize.Large ? s.SpacingHorizontalSNudge : s.SpacingHorizontalXXS;
                 break;
         }
 
@@ -353,7 +425,8 @@ internal sealed class InputDress
 
         if (!_laid || _laidGap != gap)
         {
-            _ = _frame.Gap(gap);
+            // P puts spacingHorizontalXXS between the chips' group and the text, and nothing between the lines they wrap to (line 30).
+            _ = _shape == Shape.Tags ? ThemeLayout.ColumnGap(_frame, gap) : _frame.Gap(gap);
         }
 
         if (!_laid || _laidFrame != frame)

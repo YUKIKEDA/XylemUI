@@ -635,6 +635,83 @@ public sealed class FluentTabsTests
         await app.MatchesGoldenAsync(golden);
     }
 
+    /// <summary>
+    /// The Fluent tabs, the theme's Pivot (design §13.1, "Pivot と SelectorBar"), hand their StackOptions to the stack, so their
+    /// content swipes as the primitive's does (design §13.1, "The content's touch swipe").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app, light, of Fluent tabs "Home" and "Files" in a box 300 wide, "Home" selected, the stack swiping; each content
+    ///   a box 300 × 200.
+    ///
+    /// Steps:
+    /// - A touch down 250 in and 100 down the content, eight moves of 10 to the left 5 ms apart, released; settle.
+    ///
+    /// Expected:
+    /// - "Files" selected.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Tabs_HandTheStackOptionsOn_AndSwipe()
+    {
+        Signal<string> selected = Signal.Create("Home");
+        var contents = new Dictionary<string, Element>();
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+                Box(
+                        Fluent.Tabs(
+                            Signal.Create<IReadOnlyList<string>>(Two),
+                            static s => s,
+                            selected,
+                            static look => Elements.Text(() => look.Item.Get()),
+                            item => contents[item.Get()] = Box().Width(300).Height(200),
+                            stack: new StackOptions { Swipe = true }
+                        )
+                    )
+                    .Width(300),
+            Options(Light)
+        );
+        _ = app.PumpAndSettle();
+        Rect box = app.Frames.WindowBox(contents["Home"].Node);
+        int x = (int)box.X + 250;
+        int y = (int)box.Y + 100;
+
+        app.Time.Advance(TimeSpan.FromSeconds(1));
+        Touch(app, PointerInputKind.Down, x, y);
+        for (int i = 0; i < 8; i++)
+        {
+            app.Time.Advance(TimeSpan.FromMilliseconds(5));
+            x -= 10;
+            Touch(app, PointerInputKind.Move, x, y);
+        }
+
+        Touch(app, PointerInputKind.Up, x, y);
+        _ = app.PumpAndSettle();
+
+        Assert.Equal("Files", selected.Peek());
+    }
+
+    private static void Touch(HeadlessApp app, PointerInputKind kind, int x, int y)
+    {
+        bool contact = kind is PointerInputKind.Down or PointerInputKind.Move;
+        app.Input.Handle(
+            new PointerInput(
+                kind,
+                x,
+                y,
+                kind is PointerInputKind.Down or PointerInputKind.Up ? PointerButton.Left : PointerButton.None,
+                contact ? PointerButtons.Left : PointerButtons.None,
+                KeyModifiers.None,
+                kind is PointerInputKind.Down or PointerInputKind.Up ? 1 : 0,
+                app.Time.Elapsed,
+                PointerType.Touch,
+                PointerId: 1,
+                IsPrimary: true,
+                Pressure: contact ? 0.5f : 0
+            )
+        );
+    }
+
     // A strip of "Home" and "Files" with "Home" selected, each tab's content a text that the list collects: each tab's shown
     // content, then its content laid out in the strong text.
     private static Element Strip(List<Element> labels, TabSize size, bool vertical, TabListAppearance appearance = TabListAppearance.Transparent) =>
