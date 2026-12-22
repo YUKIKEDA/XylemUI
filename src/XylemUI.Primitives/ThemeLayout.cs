@@ -122,6 +122,28 @@ internal static class ThemeLayout
     }
 
     /// <summary>
+    /// Makes an element take a share of the room its row has, from a basis of 0 (CSS's <c>flex: weight 1 0</c>), and lets it shrink
+    /// below its content's width: WinUI's date picker's columns, which share the picker's width as 78, 132, and 78 stars.
+    /// </summary>
+    /// <param name="element">The element.</param>
+    /// <param name="weight">Its share against its siblings'.</param>
+    /// <returns>The same element.</returns>
+    public static Element Share(Element element, float weight)
+    {
+        UiTree tree = element.Tree!;
+        tree.SetStyle(
+            element.Node,
+            tree.Nodes.GetRef(element.Node).Layout.Style with
+            {
+                FlexGrow = weight,
+                FlexBasis = Length.Px(0),
+                MinWidth = Length.Px(0),
+            }
+        );
+        return element;
+    }
+
+    /// <summary>
     /// Makes a row wrap its children onto more lines when they do not fit, as CSS's <c>flex-wrap: wrap</c>: Fluent v9's message bar,
     /// which goes from one line to more when its content overflows (react-message-bar's useMessageBar.ts lines 22 to 26), and
     /// WinUI's InfoBarPanel, which puts the title, the message, and the action across while they fit.
@@ -134,6 +156,29 @@ internal static class ThemeLayout
         LayoutStyle style = tree.Nodes.GetRef(element.Node).Layout.Style;
         FlexProps props = style.Algorithm is LayoutAlgorithm.Flex flex ? flex.Props : new FlexProps { Direction = FlexDirection.Row };
         tree.SetStyle(element.Node, style with { Algorithm = new LayoutAlgorithm.Flex(props with { Wrap = FlexWrap.Wrap }) });
+        return element;
+    }
+
+    /// <summary>
+    /// Sets the gap between the columns of a row that wraps, and none between its lines (CSS's <c>column-gap</c> with no
+    /// <c>row-gap</c>): Fluent v9's tag picker, which has the chips' group and its input spacingHorizontalXXS apart
+    /// (react-tag-picker's useTagPickerControlStyles.styles.ts line 30).
+    /// </summary>
+    /// <param name="element">The row.</param>
+    /// <param name="gap">The gap between the columns.</param>
+    /// <returns>The same row.</returns>
+    public static Element ColumnGap(Element element, float gap)
+    {
+        UiTree tree = element.Tree!;
+        LayoutStyle style = tree.Nodes.GetRef(element.Node).Layout.Style;
+        FlexProps props = style.Algorithm is LayoutAlgorithm.Flex flex ? flex.Props : new FlexProps { Direction = FlexDirection.Row };
+        tree.SetStyle(
+            element.Node,
+            style with
+            {
+                Algorithm = new LayoutAlgorithm.Flex(props with { ColumnGap = LengthPercentage.Px(gap), RowGap = LengthPercentage.Px(0) }),
+            }
+        );
         return element;
     }
 

@@ -115,14 +115,9 @@ public static partial class Primitive
                 FieldMade = Made,
                 Leading = Chips,
                 Formatters = _separators is null ? null : [new TextFormatter(Split)],
+                Dress = Wrap,
             };
             Element frame = TextField(_text, settings);
-
-            // The text takes the room the chips leave on their last line, at least 24 wide, and goes to a line of its own below
-            // them when less is left; its width does not follow what it holds, so that a keystroke leaves the chips where they are
-            // (Fluent's tag picker input: width 0, minWidth 24px, flexGrow 1, useTagPickerInputStyles.styles.ts, lines 31 to 37).
-            _tree.SetStyle(frame.Node, _tree.Nodes.GetRef(frame.Node).Layout.Style with { Algorithm = WrappedRow });
-            _tree.SetStyle(_field, _tree.Nodes.GetRef(_field).Layout.Style with { FlexBasis = Length.Px(0), MinWidth = Length.Px(24) });
             return frame.CandidateList(
                 items,
                 item,
@@ -136,6 +131,17 @@ public static partial class Primitive
                     ScrollBars = options.ScrollBars,
                 }
             );
+        }
+
+        // The text takes the room the chips leave on their last line, at least 24 wide, and goes to a line of its own below them
+        // when less is left; its width does not follow what it holds, so that a keystroke leaves the chips where they are (Fluent's
+        // tag picker input: width 0, minWidth 24px, flexGrow 1, useTagPickerInputStyles.styles.ts, lines 31 to 37). It is laid
+        // before a theme's look, which then sets the row's gap and alignment on the row that wraps.
+        private void Wrap(Element frame, Element field, Element placeholder)
+        {
+            _tree.SetStyle(frame.Node, _tree.Nodes.GetRef(frame.Node).Layout.Style with { Algorithm = WrappedRow });
+            _tree.SetStyle(_field, _tree.Nodes.GetRef(_field).Layout.Style with { FlexBasis = Length.Px(0), MinWidth = Length.Px(24) });
+            options.Dress?.Invoke(frame, field, placeholder);
         }
 
         private void Made(Element field)
@@ -156,6 +162,7 @@ public static partial class Primitive
                 .OnAction<TokenFieldActions.FocusPrevious>(Previous)
                 .OnAction<TokenFieldActions.FocusNext>(Next)
                 .OnAction<TokenFieldActions.Remove>(RemoveKey);
+            options.ChipsDress?.Invoke(row);
 
             // The list's name: "Selected items" and the label of the field around it (design §13.1, "チップのキーと a11y"). The name is
             // kept, so that a chip added or removed gives the list its new count without making the name again.
@@ -205,7 +212,7 @@ public static partial class Primitive
         // removed before it.
         private Element Chip(IReadOnlySignal<T> value, IReadOnlySignal<int> place)
         {
-            Element remove = Box(Elements.Text("✕")).KeepsFocusOnPress().OnClick(() => RemoveAt(place.Get()));
+            Element remove = Box(options.RemoveContent?.Invoke() ?? Elements.Text("✕")).KeepsFocusOnPress().OnClick(() => RemoveAt(place.Get()));
             UiTree tree = remove.Tree!;
             tree.SetPartAccessibility(remove.Node, Roles.Excluded);
             Element chip = (options.Chip?.Invoke(value, remove) ?? Row(item(value), remove)).Focusable();

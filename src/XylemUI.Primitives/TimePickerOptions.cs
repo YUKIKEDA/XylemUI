@@ -92,4 +92,28 @@ public sealed record TimePickerOptions
     /// Gets how the popup comes in and leaves; <see langword="null"/> for at once.
     /// </summary>
     public ShowMotion? Motion { get; init; }
+
+    /// <summary>
+    /// Gets a theme's look of the columns, their rows, and the buttons' content, inside the app's looks; <see langword="null"/> for
+    /// none.
+    /// </summary>
+    internal PickerLook? Look { get; init; }
+
+    /// <summary>
+    /// Gets what a theme runs to give the field its box, as <see cref="DateTimeFieldOptions.SideDress"/>; <see langword="null"/> for
+    /// none.
+    /// </summary>
+    internal Func<int, Element, Element>? SideDress { get; init; }
+
+    /// <summary>
+    /// Gets what a theme runs to give a segment its look, as <see cref="DateTimeFieldOptions.SegmentDress"/>; <see langword="null"/>
+    /// for none.
+    /// </summary>
+    internal Action<Element, IReadOnlySignal<bool>>? SegmentDress { get; init; }
+
+    /// <summary>
+    /// Gets the signal the field writes whether the last reading found it wrong to, which a theme's look reads;
+    /// <see langword="null"/> for none.
+    /// </summary>
+    internal Signal<bool>? Invalid { get; init; }
 }

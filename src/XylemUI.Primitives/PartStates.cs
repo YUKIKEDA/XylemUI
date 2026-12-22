@@ -29,12 +29,17 @@ internal enum PartStates : byte
     /// The node or an ancestor is disabled.
     /// </summary>
     Disabled = 1 << 2,
+
+    /// <summary>
+    /// The node is selected, as a candidate list's selected row is.
+    /// </summary>
+    Selected = 1 << 3,
 }
 
 public static partial class Primitive
 {
     /// <summary>
-    /// Reads a node's hovered, pressed, and disabled states. A draw function that calls it is drawn again when a state changes only
+    /// Reads a node's hovered, pressed, disabled, and selected states. A draw function that calls it is drawn again when a state changes only
     /// if the node has a look for that state (<see cref="UiTree.SetPseudoState"/>), so the caller gives the node one.
     /// </summary>
     /// <param name="element">The node; one no longer alive has none of the states.</param>
@@ -64,6 +69,11 @@ public static partial class Primitive
             states |= PartStates.Disabled;
         }
 
+        if ((pseudo & PseudoState.Selected) != 0)
+        {
+            states |= PartStates.Selected;
+        }
+
         return states;
     }
 
@@ -75,6 +85,20 @@ public static partial class Primitive
     /// <returns>Whether it holds the focus.</returns>
     internal static bool HoldsFocus(Element element) =>
         element.Tree is { } tree && tree.Nodes.IsAlive(element.Node) && tree.Focus.Focused == element.Node;
+
+    /// <summary>
+    /// Reads whether the node that holds the focus of a node's tree shows its ring: it holds the focus, and the last input was the
+    /// keyboard. A candidate list's row reads it for its field, which keeps the focus while the list shows (design §13.1, "文字の入力の
+    /// 組", "テーマ").
+    /// </summary>
+    /// <param name="element">A node of the tree; one no longer alive reads no focus.</param>
+    /// <returns>Whether the focused node shows its ring.</returns>
+    internal static bool FocusShowsRing(Element element) =>
+        element.Tree is { } tree
+        && tree.Nodes.IsAlive(element.Node)
+        && !tree.Focus.Focused.IsNone
+        && tree.Nodes.IsAlive(tree.Focus.Focused)
+        && (tree.Nodes.GetRef(tree.Focus.Focused).Pseudo & PseudoState.FocusVisible) != 0;
 
     /// <summary>
     /// Reads whether a node or a node below it holds the focus of its tree, as <see cref="HoldsFocus(Element)"/> does for the node
@@ -99,6 +123,15 @@ public static partial class Primitive
 
         return false;
     }
+
+    /// <summary>
+    /// Reads the width of a node's last layout: a theme's popup that is as wide as the field it opens from (a date picker's) reads it
+    /// when the popup is made.
+    /// </summary>
+    /// <param name="element">The node; one of no tree or no longer alive is 0 wide.</param>
+    /// <returns>The width, in logical pixels.</returns>
+    internal static float WidthOf(Element element) =>
+        element.Tree is { } tree && tree.Nodes.IsAlive(element.Node) ? tree.GetRect(element.Node).Width : 0;
 
     /// <summary>
     /// Reads the OS's colors of a text selection a node's tree draws with (Windows' <c>COLOR_HIGHLIGHT</c> and
