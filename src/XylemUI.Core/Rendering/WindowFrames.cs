@@ -656,9 +656,16 @@ internal sealed partial class WindowFrames
             );
 
             // The side it faces its anchor with, read by the content's draw functions in this frame (design §7.3, "The side it was
-            // placed on"). A change builds the popup's list again even where its frame stays: a popup slid to the window's edge whose
-            // anchor, in another popup, moved along it, in a frame that does not build the main list.
-            PopupSide side = PopupPositioner.SideOf(placement, anchor, placed, flippedX, flippedY, out float anchorAt);
+            // placed on"), found only for a popup whose content took the reader. A change builds the popup's list again even where its
+            // frame stays: a popup slid to the window's edge whose anchor, in another popup, moved along it, in a frame that does not
+            // build the main list.
+            PopupSide side = PopupSide.None;
+            float anchorAt = 0;
+            if (popup.Block.ReadsPlacedSide)
+            {
+                side = PopupPositioner.SideOf(placement, anchor, placed, flippedX, flippedY, out anchorAt);
+            }
+
             if (popup.Block.Placed(flippedX, flippedY, side, anchorAt))
             {
                 popup.NeedsBuild = true;
