@@ -138,6 +138,43 @@ internal static class ThemeLayout
     }
 
     /// <summary>
+    /// Sets the gap between the columns of a row that wraps, and none between its lines (CSS's <c>column-gap</c> with no
+    /// <c>row-gap</c>): Fluent v9's tag picker, which has the chips' group and its input spacingHorizontalXXS apart
+    /// (react-tag-picker's useTagPickerControlStyles.styles.ts line 30).
+    /// </summary>
+    /// <param name="element">The row.</param>
+    /// <param name="gap">The gap between the columns.</param>
+    /// <returns>The same row.</returns>
+    public static Element ColumnGap(Element element, float gap)
+    {
+        UiTree tree = element.Tree!;
+        LayoutStyle style = tree.Nodes.GetRef(element.Node).Layout.Style;
+        FlexProps props = style.Algorithm is LayoutAlgorithm.Flex flex ? flex.Props : new FlexProps { Direction = FlexDirection.Row };
+        tree.SetStyle(
+            element.Node,
+            style with
+            {
+                Algorithm = new LayoutAlgorithm.Flex(props with { ColumnGap = LengthPercentage.Px(gap), RowGap = LengthPercentage.Px(0) }),
+            }
+        );
+        return element;
+    }
+
+    /// <summary>
+    /// Gives the empty close button of an info bar, a toast, or a teaching tip (<see cref="Primitive.CloseButton"/>) its face: the
+    /// face goes into the button's empty content.
+    /// </summary>
+    /// <param name="close">The close button.</param>
+    /// <param name="face">The face, a node of the same tree with no parent.</param>
+    /// <returns>The same close button.</returns>
+    public static Element CloseFace(Element close, Element face)
+    {
+        UiTree tree = close.Tree!;
+        tree.AppendChild(tree.Nodes.GetRef(close.Node).FirstChild, face.Node);
+        return close;
+    }
+
+    /// <summary>
     /// Says whether an element has a sibling before it and one after it, read when it is drawn: a Fluent timeline's item, whose rail
     /// runs up to the item before and down to the item after (CSS's <c>:first-child</c> and <c>:last-child</c>, by which Ant Design
     /// hides the last item's rail). A parent whose children change is laid out and drawn again, so the draw of each child reads the
@@ -159,20 +196,6 @@ internal static class ThemeLayout
         }
 
         return (tree.Nodes.GetRef(node.Parent).FirstChild != element.Node, !node.NextSibling.IsNone);
-    }
-
-    /// <summary>
-    /// Gives the empty close button of an info bar, a toast, or a teaching tip (<see cref="Primitive.CloseButton"/>) its face: the
-    /// face goes into the button's empty content.
-    /// </summary>
-    /// <param name="close">The close button.</param>
-    /// <param name="face">The face, a node of the same tree with no parent.</param>
-    /// <returns>The same close button.</returns>
-    public static Element CloseFace(Element close, Element face)
-    {
-        UiTree tree = close.Tree!;
-        tree.AppendChild(tree.Nodes.GetRef(close.Node).FirstChild, face.Node);
-        return close;
     }
 
     /// <summary>
