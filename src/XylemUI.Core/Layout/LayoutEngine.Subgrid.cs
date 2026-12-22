@@ -293,7 +293,10 @@ internal static partial class LayoutEngine
                 Edges room =
                     EdgeInsets.ResolveOrZero(style.Margin, marginBasis)
                     + subgrid.Extra
-                    + WithGutter(EdgeInsets.ResolveOrZero(style.Padding, marginBasis) + EdgeInsets.ResolveOrZero(style.Border, marginBasis), in style);
+                    + WithGutter(
+                        EdgeInsets.ResolveOrZero(style.Padding, marginBasis) + EdgeInsets.ResolveOrZero(style.Border, marginBasis),
+                        in style
+                    );
                 float before = inline ? room.Left : room.Top;
                 float after = inline ? room.Right : room.Bottom;
                 int start = inline ? subgrid.ColumnStart : subgrid.RowStart;

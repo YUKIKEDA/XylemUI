@@ -1590,7 +1590,11 @@ internal static partial class LayoutEngine
         public readonly bool HasCyclicBlockSizeDependency => PercentHeight && (CrossesIntrinsicRow || CrossesFlexibleRow);
 
         public readonly bool ParticipatesInBaselineAlignment =>
-            AlignSelf.Keyword == AlignItemsKeyword.Baseline && !HasAutoBlockMargin && !HasCyclicBlockSizeDependency && (SkipAxes & RowAxis) == 0 && !Phantom;
+            AlignSelf.Keyword == AlignItemsKeyword.Baseline
+            && !HasAutoBlockMargin
+            && !HasCyclicBlockSizeDependency
+            && (SkipAxes & RowAxis) == 0
+            && !Phantom;
 
         public readonly int Span(bool inline) => inline ? ColumnEnd - ColumnStart : RowEnd - RowStart;
 
