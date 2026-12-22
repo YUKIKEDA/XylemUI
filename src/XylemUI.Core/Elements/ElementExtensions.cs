@@ -690,6 +690,32 @@ public static partial class ElementExtensions
     }
 
     /// <summary>
+    /// Sets where each line of text is placed in its node's content box (design §4.12): a text node's own, or, on another node, the
+    /// alignment the text nodes below it take where neither they nor a nearer node set one; <see cref="TextAlignment.Start"/> where
+    /// none does. Start and End change places in text that runs right to left. A text node's size does not change; its lines move
+    /// in the room its box has past them. The same value again changes nothing.
+    /// </summary>
+    /// <param name="element">The node.</param>
+    /// <param name="value">The alignment.</param>
+    /// <returns>The same node, for the next call of the chain.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="value"/> is not a value of
+    /// <see cref="global::XylemUI.TextAlignment"/>.</exception>
+    /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
+    [UiThreadOnly]
+    public static Element TextAlignment(this Element element, global::XylemUI.TextAlignment value)
+    {
+        UiThread.VerifyAccess();
+
+        // A range check, not Enum.IsDefined (FontSlant above).
+        if ((uint)value > (uint)global::XylemUI.TextAlignment.End)
+        {
+            throw new ArgumentOutOfRangeException(nameof(value), value, "The alignment is a value of TextAlignment.");
+        }
+
+        return WriteTextStyle(element, new InheritedTextStyle { Fields = TextStyleFields.Alignment, Alignment = value });
+    }
+
+    /// <summary>
     /// Sets the language of a text node's text, which chooses the fonts (design §4.5). It works on a text node only: the language
     /// of the text below a container comes from the locale provided there (design §4.11).
     /// </summary>

@@ -88,7 +88,6 @@ public static partial class Fluent
             Paint border = (on ? style?.Checked?.BorderPaint : style?.Border) ?? looks.Border;
             _ = track
                 .Background(background)
-                .BorderPaint(border)
                 .CornerRadius(theme.Radii.BorderRadiusCircular)
                 .Foreground(style?.IconColor ?? looks.Thumb)
                 .GroupHovered(_group, style?.Hovered ?? looks.Hovered)

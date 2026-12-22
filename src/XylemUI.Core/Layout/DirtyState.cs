@@ -16,6 +16,13 @@ internal struct DirtyState
     public DirtyFlags SubtreeDirty;
 
     /// <summary>
+    /// Whether the tree's layout roots hold a request for the node (Issue #1558): a request for a node that has one adds nothing,
+    /// with no search of the list. Set where a request is added, cleared where the pass takes the list; it fits the padding before
+    /// <see cref="Epoch"/>.
+    /// </summary>
+    public bool LayoutQueued;
+
+    /// <summary>
     /// Advanced each time the node is marked. A layout that started at another epoch leaves the flags for the next cycle.
     /// </summary>
     public ulong Epoch;

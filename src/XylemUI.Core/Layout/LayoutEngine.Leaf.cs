@@ -58,10 +58,6 @@ internal static partial class LayoutEngine
             content = measured.Size;
             contentHeight = text is { MinLines: > 0 } ? LinesHigh(text, content.Height) : content.Height;
             baseline = paddingBorder.Top + measured.FirstBaseline;
-            if (commit && text?.Ranges is { HasInlines: true } ranges)
-            {
-                PlaceInlines(tree, handle, text, ranges, paddingBorder);
-            }
         }
 
         OptionalSize size = nodeSize.Or(new OptionalSize(content.Width + contentInset.Width, contentHeight + contentInset.Height)).Clamp(min, max);
@@ -76,6 +72,17 @@ internal static partial class LayoutEngine
         Size result = ToSize(size.AtLeast(inset));
         if (commit)
         {
+            if (text is not null)
+            {
+                // The lines are aligned in the content box the layout committed (design §4.12, "The width"), the inline objects
+                // with them.
+                text.ContentWidth = Math.Max(0, result.Width - contentInset.Width);
+                if (text.Ranges is { HasInlines: true } ranges)
+                {
+                    PlaceInlines(tree, handle, text, ranges, paddingBorder);
+                }
+            }
+
             CommitLeafContent(tree, handle, in style, input.ParentSize.Width, content, result, contentInset);
         }
 

@@ -159,10 +159,20 @@ public static partial class Fluent
     {
         IReadOnlySignal<FluentTheme> theme = FluentTheme.UseForControl();
         Element separator = Primitive.MenuSeparator().Margin(-5, 4, -5, 4);
+
+        // The height is compared with the one the part wrote last, not with the node's: the separator is the element the app
+        // receives, so a height the app chained on it stays at a light and dark switch (PR #1573's review).
+        float laid = -1;
         _ = Effect.Create(() =>
         {
             FluentTheme t = theme.Get();
-            _ = separator.Background(t.Colors.ColorNeutralStroke2).Height(t.Sizes.StrokeWidths.StrokeWidthThin);
+            float stroke = t.Sizes.StrokeWidths.StrokeWidthThin;
+            _ = separator.Background(t.Colors.ColorNeutralStroke2);
+            if (laid != stroke)
+            {
+                laid = stroke;
+                _ = separator.Height(stroke);
+            }
         });
         return separator;
     }

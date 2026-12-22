@@ -79,9 +79,6 @@ public static partial class Primitive
 
         private static readonly EqualityComparer<TKey> Keys = EqualityComparer<TKey>.Default;
 
-        // The action whose keys the tooltip of the selected tab's close button shows.
-        private static readonly TabsActions.Close CloseAction = new();
-
         // The scroll buttons repeat after 50 ms and then every 100 ms while held (WinUI's TabView.xaml lines 158 and 164).
         private static readonly RepeatButtonOptions ScrollRepeat = new()
         {
@@ -291,6 +288,21 @@ public static partial class Primitive
             next = key(_items[found]);
             node = _tabs[next].Node;
             return true;
+        }
+
+        /// <summary>
+        /// Finds the item next to a key that the user can choose, in the items' order, with no wrap: what a swipe of the content shows
+        /// (design §13.1, "The content's touch swipe"). The keys pass over the same items.
+        /// </summary>
+        /// <param name="from">The key.</param>
+        /// <param name="forward">Whether to look after it, else before.</param>
+        /// <param name="next">The key found.</param>
+        /// <returns>Whether one was found.</returns>
+        public bool Neighbor(TKey from, bool forward, out TKey next)
+        {
+            int found = _indexOf.TryGetValue(from, out int index) ? Find(index, forward ? 1 : -1, wrap: false) : -1;
+            next = found < 0 ? default! : key(_items[found]);
+            return found >= 0;
         }
 
         /// <summary>
@@ -620,7 +632,8 @@ public static partial class Primitive
                 : Signal.Create(StepState.None);
             bool closes = settings.IsClosable is not null && settings.CloseRequested is not null;
             IReadOnlySignal<bool> closable = closes ? Computed.Create(() => settings.IsClosable!(item.Get())) : Signal.Create(false);
-            Element? closeButton = closes && settings.CloseButton is { } icon ? CloseButton(icon(), k, closable, selectedNow) : null;
+            Element? closeButton =
+                closes && settings.CloseButton is { } icon ? TabCloseButton(icon(), () => RequestClose(k), closable, selectedNow) : null;
             Element element = look(new TabLook<T>(item, selectedNow, enabled, closable, closeButton), place, stepState).Focusable();
             if (limited)
             {
@@ -812,61 +825,6 @@ public static partial class Primitive
             {
                 _ = RequestClose(tab.Key);
             }
-        }
-
-        // A tab's close button: it asks for the tab's close, is no Tab stop and keeps the focus where it is on a press (WinUI's
-        // TabView.xaml line 576), keeps its press from the tab, is hidden while the tab cannot be closed (WinUI's TabViewItem.cpp
-        // lines 251 to 258), is named Close, and its tooltip adds the keys of tabs::Close on the selected tab (zed's
-        // Tooltip::for_action_in, pane.rs lines 3037 to 3048); on the selected tab, its node holds those keys as its shortcut (design
-        // §4.4.1, "Shortcuts and access keys"; Avalonia's ButtonAutomationPeer.cs lines 22 to 32).
-        private Element CloseButton(Element icon, TKey k, IReadOnlySignal<bool> closable, Signal<bool> isSelected)
-        {
-            IReadOnlySignal<PrimitiveStrings> strings = PrimitiveStrings.Use();
-            Element button = Button(icon, () => RequestClose(k))
-                .On(PointerEventKind.Click, EventPhase.Bubble, static (in PointerEvent e) => e.StopPropagation())
-                .On(PointerEventKind.Down, EventPhase.Bubble, static (in PointerEvent e) =>
-                {
-                    if (e.Button == PointerButton.Left)
-                    {
-                        e.StopPropagation();
-                    }
-                })
-                .TabStop(false)
-                .KeepsFocusOnPress();
-            UiTree tree = button.Tree!;
-            NodeHandle node = button.Node;
-            _ = button.Tooltip(() =>
-                Row(
-                    Elements.Text(() => strings.Get().CloseButtonLabel),
-                    Elements.Text(() =>
-                        isSelected.Get() && button.KeyBindingFor(CloseAction, button) is { } keys ? keys.ToDisplayString(strings.Get()) : string.Empty
-                    )
-                )
-            );
-            _ = Effect.Create(() =>
-            {
-                PrimitiveStrings words = strings.Get();
-                string? shortcut = isSelected.Get() && button.KeyBindingFor(CloseAction, button) is { } keys ? keys.ToDisplayString(words) : null;
-                tree.SetPartAccessibility(
-                    node,
-                    new AccessibilityInfo
-                    {
-                        Role = SemanticsRole.Button,
-                        Name = words.CloseButtonLabel,
-                        KeyboardShortcut = shortcut,
-                    }
-                );
-            });
-            _ = Effect.Create(() =>
-            {
-                bool shown = closable.Get();
-                LayoutStyle style = tree.Nodes.GetRef(node).Layout.Style;
-                if (style.Hidden == shown)
-                {
-                    tree.SetStyle(node, style with { Hidden = !shown });
-                }
-            });
-            return button;
         }
 
         // A button that scrolls the tabs by a step while held: no Tab stop, no node in the accessibility tree, the focus kept where it
