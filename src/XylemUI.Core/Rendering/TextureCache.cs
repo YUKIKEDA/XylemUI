@@ -87,6 +87,39 @@ internal sealed class TextureCache
             throw new ArgumentException("The pixels are not 4 bytes for each pixel of the image.", nameof(pixels));
         }
 
+        int index = Take(width, height);
+        ref Slot slot = ref _slots[index];
+        slot.Pixels = pixels;
+        if (!slot.UploadQueued)
+        {
+            slot.UploadQueued = true;
+            Append(ref _uploads, ref _uploadCount, index);
+        }
+
+        return new ImageHandle(index, slot.Generation);
+    }
+
+    /// <summary>
+    /// Takes a slot for an image with no pixels, which the renderer draws into (<see cref="IRenderTarget.CaptureInto"/>): the
+    /// picture of a subtree (design §13.1, "タブの一覧"). No display list draws it before the first capture.
+    /// </summary>
+    /// <param name="width">The width, in pixels.</param>
+    /// <param name="height">The height, in pixels.</param>
+    /// <returns>The handle of the image.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The width or the height is not from 1 to <see cref="MaxSide"/>.</exception>
+    public ImageHandle Reserve(int width, int height)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(width);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(height);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(width, MaxSide);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(height, MaxSide);
+        int index = Take(width, height);
+        return new ImageHandle(index, _slots[index].Generation);
+    }
+
+    // A free slot, or a new one, for a live image of the size with no pixels.
+    private int Take(int width, int height)
+    {
         int index;
         if (_freeCount > 0)
         {
@@ -108,16 +141,10 @@ internal sealed class TextureCache
         slot.Alive = true;
         slot.Width = width;
         slot.Height = height;
-        slot.Pixels = pixels;
+        slot.Pixels = null;
         slot.KeepsPixels = false;
-        if (!slot.UploadQueued)
-        {
-            slot.UploadQueued = true;
-            Append(ref _uploads, ref _uploadCount, index);
-        }
-
         Count++;
-        return new ImageHandle(index, slot.Generation);
+        return index;
     }
 
     /// <summary>

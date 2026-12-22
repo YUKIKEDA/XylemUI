@@ -562,13 +562,31 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
     internal nint MakeNode(AccessibilityNode node)
     {
         nint made = AccessKit.NodeNew(RoleOf(node));
-        SetText(made, node.Name, TextProperty.Label);
+
+        // The name is read from its buffer, so that a name the tree built makes no string here (design §4.4.1, "The buffer of a
+        // name").
+        if (node.HasName)
+        {
+            SetText(made, node.NameText, TextProperty.Label);
+        }
+
         SetText(made, node.Description, TextProperty.Description);
 
         // AccessKit names a Label (a Text node) by its value, not its label (accesskit_consumer 0.39.1's
         // `accesskit_consumer/src/node.rs`, lines 744 to 746, and accesskit_windows's `adapters/windows/src/node.rs`, lines 404 to
         // 413): a text's node gives its name as its value too.
-        SetText(made, node.Role == SemanticsRole.Text ? node.Value ?? node.Name : node.Value, TextProperty.Value);
+        if (node.Role == SemanticsRole.Text && node.Value is null)
+        {
+            if (node.HasName)
+            {
+                SetText(made, node.NameText, TextProperty.Value);
+            }
+        }
+        else
+        {
+            SetText(made, node.Value, TextProperty.Value);
+        }
+
         SetText(made, node.AutomationId, TextProperty.AuthorId);
         SetText(made, node.Placeholder, TextProperty.Placeholder);
         SetText(made, node.Url, TextProperty.Url);
@@ -1079,11 +1097,14 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
     // Writes a text property in UTF-8, through a buffer that grows only for a longer text: a frame allocates nothing.
     private void SetText(nint made, string? text, TextProperty property)
     {
-        if (text is null)
+        if (text is not null)
         {
-            return;
+            SetText(made, text.AsSpan(), property);
         }
+    }
 
+    private void SetText(nint made, ReadOnlySpan<char> text, TextProperty property)
+    {
         int most = Encoding.UTF8.GetMaxByteCount(text.Length);
         if (_text.Length < most)
         {

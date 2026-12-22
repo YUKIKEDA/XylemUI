@@ -1032,6 +1032,85 @@ public sealed class SampleSpeechTests
     }
 
     /// <summary>
+    /// Row B12's segmented field of a date and a time is read segment by segment, and in en its pattern's text between the date
+    /// and the time, whose space is a no-break space (U+00A0) so that it keeps its width (Issue #1538), is spelled with the review
+    /// cursor as the same text with an ordinary space (U+0020) is.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/Calendar: its last part, a segmented field of 2000-01-05 13:05 in 24 hours, after a text of its locale's pattern
+    ///   between the date and the time with U+0020 (", " in en, " " in ja). Tab has stopped nowhere yet.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Press Shift+Tab, which enters the field at its last segment, the minutes.
+    /// - In en: move the navigator three objects back (NVDA+Shift+Left), to the field's text between the date and the time, and
+    ///   read its two characters with the review cursor (NVDA+Period, then NVDA+Right); then move it six objects further back,
+    ///   over the year, the month, the day, and the two "/" to the text with U+0020, and read its characters the same way. The
+    ///   simple review mode passes over the field's group, which has no name, so the objects before the field's are the window's.
+    /// - Press Left twice.
+    ///
+    /// Expected:
+    /// - The minutes are a spin button at 05; Left reads the hour at 13, then the year at 2000 in en (M/d/y, HH:mm) and the day at
+    ///   5 in ja (y/M/d H:mm, whose day has no leading zero).
+    /// - In en, the sixth object back from the field's text is the text with U+0020, read as ",".
+    /// - In en, each character of the field's text is spelled as the one of the text with U+0020 at the same place, and the space
+    ///   as "space". NVDA spells a character after its symbol table (characterProcessing), so the log holds the word it speaks,
+    ///   not the character: a U+00A0 the table did not read as a space would be logged as itself, which SpeechLog keeps as nothing
+    ///   (SpeechLogTests.Read_SpelledCharacters_KeepsTheWordsNotTheCharacters), and the comparison would fail. nvda.ini sets
+    ///   <c>reportNotSupportedLanguage</c> off: else NVDA 2026.3.2 says "English (not supported)" before the first character it
+    ///   spells and not before the next, as it reports a language only when it differs from the one it last reported
+    ///   (speech/languageHandling.py, getSpeechSequenceWithLangs), and the silent synthesizer supports no language.
+    /// - In ja the reading of the space is not checked: both texts are only a space, which NVDA's object navigation does not
+    ///   reach. NVDA drops a name that is only white space (NVDAObject._get_basicText), a static text with no other text is
+    ///   layout (_get_presentationType), and the simple review mode passes over layout objects.
+    /// </remarks>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void Calendar_DateTimeField_ReadsTheSegments_AndSpellsItsSpaceAsAnOrdinarySpace(string locale)
+    {
+        bool en = locale == "en";
+        var keys = new KeySteps();
+        int minute = keys.Add("shift+tab");
+        int[] field = [];
+        int[] ordinary = [];
+        int reached = 0;
+        if (en)
+        {
+            _ = keys.Add("nvda+shift+left", 3);
+            field = [keys.Add("nvda+period"), keys.Add("nvda+right")];
+            _ = keys.Add("nvda+shift+left", 5);
+            reached = keys.Add("nvda+shift+left");
+            ordinary = [keys.Add("nvda+period"), keys.Add("nvda+right")];
+        }
+
+        int hour = keys.Add("left");
+        int date = keys.Add("left");
+
+        SpeechLog log = NvdaRun.Run("Calendar", locale, keys.Text);
+
+        log.AssertSaid(minute, "分 スピンボタン 05", "Minute spin button 05");
+        log.AssertSaid(hour, "時 スピンボタン 13", "Hour spin button 13");
+        log.AssertSaid(date, "日 スピンボタン 5", "Year spin button 2000");
+        if (en)
+        {
+            log.AssertSaid(reached, ",");
+            log.AssertSaid(field[^1], "space");
+            log.AssertSaid(ordinary[^1], "space");
+            for (int i = 0; i < field.Length; i++)
+            {
+                if (!log[field[i]].SequenceEqual(log[ordinary[i]]))
+                {
+                    log.Fail(
+                        $"Character {i + 1} of the field's text between the date and the time was spelled otherwise than in the text with U+0020."
+                    );
+                }
+            }
+        }
+    }
+
+    /// <summary>
     /// Row B9's number boxes and password field (PR #1403's checklist) are read with their values, their problem, and the button
     /// that shows the password, whose state Alt+F8 turns, and the password itself is never read.
     /// </summary>
@@ -1106,8 +1185,8 @@ public sealed class SampleSpeechTests
         );
         log.AssertSaid(password, "Password エディット 保護付き", "Password edit protected");
 
-        // NVDA says the field's language before the first letter ("Japanese (サポートされていません)" with the silent synthesizer), and
-        // names the asterisk from its symbol table (locale/<language>/symbols.dic).
+        // NVDA names the asterisk from its symbol table (locale/<language>/symbols.dic). nvda.ini turns off its report of a language
+        // the synthesizer does not support, which the silent synthesizer supports none of, so the first letter is not after it.
         string asterisk = log.InLocale("アスタリスク", "star");
         Assert.True(log[p].Any(said => said.EndsWith(asterisk, StringComparison.Ordinal)), $"No asterisk.\n{log}");
         log.AssertSaid(w, asterisk);

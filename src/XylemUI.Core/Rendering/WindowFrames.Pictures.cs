@@ -1,0 +1,123 @@
+namespace XylemUI;
+
+/// <content>
+/// The pictures of subtrees drawn into images (design §13.1, "タブの一覧").
+/// </content>
+internal sealed partial class WindowFrames
+{
+    // The list of the picture being drawn: one for them all, as each is drawn before the next is written.
+    private DisplayList? _pictureList;
+
+    // Whether a picture was drawn in this frame.
+    private bool _captured;
+
+    /// <summary>
+    /// Lays out a subtree that was shown for its picture, as the frame's layout pass lays out the window: the rows its lists need are
+    /// made, and the parts that place what they draw from their boxes place it.
+    /// </summary>
+    internal void LayOutForPicture()
+    {
+        bool main = false;
+        _ = LayOut(popups: false, ref main);
+    }
+
+    /// <summary>
+    /// Draws a subtree, from its last layout, into an image that <see cref="TextureCache.Reserve"/> took: its box from the image's
+    /// top left, over the window's clear color, in the color of text it inherits. That an ancestor hides it does not matter. The
+    /// subtree takes no pointer from it. The frame then builds the window's list and draws.
+    /// </summary>
+    /// <param name="node">The subtree's root, laid out and not hidden itself.</param>
+    /// <param name="image">The image.</param>
+    /// <param name="scale">The picture's scale, from the subtree's logical pixels to the image's pixels.</param>
+    internal void Capture(NodeHandle node, ImageHandle image, float scale)
+    {
+        DisplayList list = _pictureList ??= new DisplayList();
+        list.Reset(scale);
+        _building = list;
+        _noHitDepth = 1;
+        IsBuilding = true;
+        try
+        {
+            Color text = InheritedText(_tree.Nodes.GetRef(node).Parent);
+
+            // The scopes the ancestors' looks pushed are not the picture's.
+            list.Reset(scale);
+            Rect rect = _tree.Nodes.GetRef(node).Layout.Rect;
+            DrawNode(node, -rect.X, -rect.Y, text, hitsOnly: false);
+        }
+        finally
+        {
+            _building = _list;
+            _noHitDepth = 0;
+            _ringCount = 0;
+            IsBuilding = false;
+        }
+
+        // Each picture is drawn at once, so its glyphs may take the room of the ones before it: a frame of the atlas for each. The
+        // window's lists are all built after it, in a frame of their own.
+        _captured = true;
+        _atlas.BeginFrame();
+        list.ResolveGlyphs(_atlas);
+        _target.CaptureInto(list, image, ClearColor, _atlas, _tree.Images);
+    }
+
+    // The color of text a node gives its children: its look's, in the state it is in, else the one it inherits.
+    private Color InheritedText(NodeHandle node)
+    {
+        if (node.IsNone)
+        {
+            return RootText;
+        }
+
+        ref UiNode at = ref _tree.Nodes.GetRef(node);
+        Color text = InheritedText(at.Parent);
+        if (_tree.Nodes.GetRef(node).Visual is not { } visual)
+        {
+            return text;
+        }
+
+        PseudoState state = _tree.Nodes.GetRef(node).Pseudo;
+        if (visual.States is null && visual.Transitions is null)
+        {
+            return visual.Foreground ?? text;
+        }
+
+        bool hitsOnly = true;
+        for (int pushed = DrawResolved(node, visual, state, default, default, ref text, ref hitsOnly); pushed > 0; pushed--)
+        {
+            _building.Pop();
+        }
+
+        return text;
+    }
+
+    // The stage of the pictures: the ones that are due, then the layout of what they changed, then, in a frame that draws, the live
+    // ones. Returns whether one was drawn.
+    private bool DrawPictures(bool popups, ref bool layout, ref bool mainLayout)
+    {
+        _captured = false;
+        List<ISubtreePictures> pictures = _tree.Pictures;
+        for (int i = 0; i < pictures.Count; i++)
+        {
+            pictures[i].DrawDue(this);
+        }
+
+        if (_tree.LayoutRoots.Count > 0)
+        {
+            bool laidOut = LayOut(popups, ref mainLayout);
+            LayoutPasses++;
+            layout |= laidOut;
+            layout |= Settle(laidOut, popups, ref mainLayout);
+        }
+
+        if (layout || _captured || _tree.PaintUpdates.Count > 0 || _tree.PopupsChanged)
+        {
+            for (int i = 0; i < pictures.Count; i++)
+            {
+                pictures[i].DrawLive(this);
+            }
+        }
+
+        return _captured;
+    }
+}
