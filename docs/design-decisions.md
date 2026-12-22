@@ -2022,6 +2022,19 @@ Reason:
 Rejected:
   - 週の行に名前（週の番号や「n 週目」）を付けて Row のまま出す（比べ先に例が無く、週を移るたびに日の前に行の名前が読まれる。同じ決定の案 (b)）
 
+Decision（行 B12 のテーマの PR の問い 1〜4、2026-12-21、オーナーがすべて推奨のとおりに決定。Issue #1002 のコメント https://github.com/YUKIKEDA/XylemUI/issues/1002#issuecomment-7909368822 ）:
+  テーマを 2 つの PR に分け、1 つ目は CalendarDatePicker と区切られた欄と `SelectedItem` を除いた `PickerStyle`、2 つ目は DatePicker と TimePicker と `SelectedItem` にする。範囲の 2 つの欄は、欄ごとに Fluent の Input の箱を描き、間を 8 にする。CalendarDatePicker のポップアップは Fluent v9 の popupSurface で、中の Calendar は根の枠と背景を持たない。区切られた欄のフォーカスのある区切りは OS の文字の選択の色、空の区切りは placeholder の `colorNeutralForeground4` にする（設計書 §13.1「テーマの PR で決めた細部」）。
+
+Reason:
+  `SelectedItem` は回る列でしか使わないので、1 つ目の PR に入れると何もしない値になる。Flutter 3.47.8 の範囲の入力は、2 つの欄をそれぞれの枠で 8 離して並べる。Fluent v9 の Calendar の根は枠も背景も持たず、DatePicker の popupSurface が面になる。区切られた欄は Fluent v9 にも WinUI にも無いので、Fluent の `TextField` の選んだ文字と同じ色にそろえる。
+
+Rejected:
+  - 1 つの PR に DatePicker と TimePicker のテーマも入れる（設計書の元の文のとおりだが、PR が大きくなる。同じ問いの B）
+  - 範囲の 2 つの欄と字形を、1 つの Input の箱に入れる（欄の間が区切りの字だけになり、読んだ上流にこの形のものが無い。問い 2 の B）
+  - Fluent の Calendar の根を WinUI の形のまま枠と背景ごと使い、ポップアップは影だけを足す（WinUI の CalendarDatePicker の Flyout の形。色を Fluent v9 から取る決まりと合わず、枠が二重の見え方になる。問い 3 の B）
+  - フォーカスのある区切りをブランドの色（`colorBrandBackground` と `colorNeutralForegroundOnBrand`）にする（Fluent の `TextField` の選択の色と違って見える。問い 4 の B）
+  - 区切りに背景を付けず、フォーカスの輪だけにする（キーで動かしている区切りが、ポインタで入った時に見えない。問い 4 の C）
+
 ---
 
 ## ダイアログとフライアウト（行 B7）
@@ -2517,7 +2530,7 @@ Rejected:
 
 ## ポップアップが置かれた辺を読む口（行 B6）
 
-Decision（Issue #1522、2026-12-21 にオーナーが 4 問とも推奨のとおりに決定）:
+Decision（Issue #1522、2026-12-21 にオーナーが 4 問とも推奨のとおりに決定。名前と細部は、設計の PR #1523 の提案 1〜6 を同じ日にオーナーが決定。https://github.com/YUKIKEDA/XylemUI/pull/1523#issuecomment-7910427009 ）:
   ポップアップの中身は、中身を作っている間に `PopupPlacedSide.Read()` でハンドルを取り、`Draw` の関数で `Side`（`PopupSide`）と `AnchorAt` を読む。値は置き場所を求める時に書き、同じフレームの表示リストに入る。角と角の置き方と、どちらの軸でも外にない置き方は `None` にする。
 
 Reason:
@@ -3306,6 +3319,10 @@ Rejected:
   - 取り込みの道具が、Flutter の地域・文字体系のファイルを全文のまま写す（XylemUI の生成器はファイルにある鍵をすべて上書きするので、地域ごとに言語と同じ文の上書きが実行ファイルに残り、ARB を読んでも違いが分からない。Flutter の生成器は言語のクラスと違う値だけを上書きする。`MaterialLocalizationEnAu` は 26 個。決定（[Issue #1058 の実装の 2 つ目の問い 1〜3](https://github.com/YUKIKEDA/XylemUI/issues/1058#issuecomment-7438628511)）の問い 1）
   - 地域・文字体系のファイルの `@@x-xylem-untranslated` に、そのファイルに無い鍵をすべて挙げる（言語のファイルが訳した鍵まで英語に落ちると挙がり、`UntranslatedFor` が事実と食い違う。同じ決定の問い 2）
   - `zh_HK`・`zh_TW` だけを Flutter のファイル名どおりに写す（`zh-Hant` と `zh-MO` が、束を探す順で `zh` の簡体字に落ちる。Flutter は `localizations_utils.dart` 138〜185 行目で、最初の Hant の地域から `zh_Hant` を補う。同じ決定の問い 3）
+  - 未翻訳の一覧を、ビルドやテストの時だけ en との差で求め、生成したコードに入れない（`UntranslatedFor` は実行時に一覧を返すので、リフレクションを使わずに作るには生成したコードに要る。Issue #1518）
+  - `.gitattributes` のマージドライバーで一覧の衝突を解く（ドライバーはクローンごとに `git config` が要り、GitHub の PR のマージの判定と CI のマージでは動かない。`merge=union` は 1 行の JSON の配列を壊す。Issue #1518）
+  - 一覧を 1 鍵 1 行にして並べる（鍵は雛形の末尾に足されるので、末尾の行どうしで衝突が残る。Issue #1518）
+  - ビルドのたびに取り込みの道具を回し、一覧を `obj` に書く（生成器がすでに雛形と全訳を読んでいるのに、別のプロセスと MSBuild のターゲットが増える。Issue #1518）
 
 ---
 
@@ -3771,3 +3788,35 @@ Rejected:
   - 付け外しのたびに部分木を歩いて、グループの見た目を持つ子孫を数え直す（グループを使わない木も付け外しで払う。問い 20）
   - `DrawResolved` に入る検査で、`GroupStyles` の参照を null と比べる（`PseudoStyles` の印より読む所が 1 つ多い。問い 21）
   - Subtle のアイコンの色を CompoundButton だけに写す（上流では Button の規則で、Subtle の Button も CompoundButton も同じ色になる。`useButtonStyles.styles.ts` 205〜206・220〜221 行目。問い 22）
+
+## 行の揃え方（Issue #1527）
+
+Decision（2026-12-21 にオーナーが推奨の「Core に行の揃え方を足す」を選んで決定。記録は Issue #1527）:
+  Core の文字の葉に、行の揃え方（Start・Center・End）を足す。右から左の時は Start と End が入れ替わる。形は設計書 §4.12。
+
+Reason:
+  行 B6 の空の状態と結果の画面の題と説明は、中央揃えで折り返す（PR #1525 の問い 7）。今の Core と Text には、行を揃える型が無い。libadwaita 1.7.0 の `AdwStatusPage` も、題と説明を `justify center` にする（`src/adw-status-page.ui` 42・57 行目）。
+
+Rejected:
+  - 文字の箱を中央に置くだけにする（折り返した 2 行目から始まりに寄り、半分だけの形になる）
+  - 行 B6 の問い 7 を始まり揃えに変える（どの上流とも違う）
+
+Decision（設計の PR #1530 の問い 1〜10。2026-12-21 にオーナーがセッションで、すべて推奨の案を選んで決定。[記録](https://github.com/YUKIKEDA/XylemUI/pull/1530#issuecomment-7910127187)）:
+  §4.12 の値・向き・基準の幅・行末の空白・箱より広い行・公開の口・印・`TextLayout`・TextField の形。
+
+Rejected:
+  - 左右で決まる値（Left・Right）も持つ（部品が Left を書くと、右から左の画面で反転しない。WinUI と Fluent v9 も持たない。問い 1）
+  - 語の間（空白）だけを広げる Justify を今入れる（空白の無い日本語の行で両端が揃わない。行 T19 で決める。問い 2）
+  - Justify を入れない（Intentionally out of scope。比べた上流のすべてが持つ。問い 2）
+  - 葉の向きを書く口（`.TextDirection`）を今足す（行 P03b のノードの向きと口が 2 つになる。問い 3）
+  - 中身の最初の強い文字で向きを決める（BiDi の段落の向きの決め方 UAX #9 の P2・P3 がまだ無い。問い 3）
+  - 折り返しの幅（`LineBreakCache` の鍵）の中で揃える（伸ばした箱で 1 行の文字が中央に来ない。問い 4）
+  - 右に寄せる時だけ行末の空白を揃える幅に入れる（空白で終わる行の文字が、ほかの行より内側に寄る。問い 5）
+  - 箱より広い行をいつも左の辺に置く（右から左で、始まりが右の辺の外に出る。問い 6）
+  - 箱より広い行も揃え方のとおりに置く（始まりも終わりも切れることがある。問い 6）
+  - 文字の葉だけに効く口にする（容器に書いても下の葉が受け継がない。問い 7）
+  - 名前を Flutter の `TextAlign` にする（Avalonia・WinUI・`PersonaTextAlignment` と名前がそろわない。問い 7）
+  - 描画の印だけを付ける（インラインオブジェクトを描画の段で置き直す口が要る。問い 8）
+  - `TextLayout` の基準を `LayoutText` に渡した最大の幅にする（返す箱の幅と揃える幅が違う。問い 9）
+  - `TextLayout` に揃え方を付けない（描く関数の文字だけ揃えられない。問い 9）
+  - 欄の葉はいつも Start にする（容器に書いた揃え方が欄の中だけ効かない。問い 10）

@@ -848,17 +848,18 @@ internal sealed partial class WindowFrames
             PseudoStyles? styles = visual.States;
             if (styles is not null)
             {
-                writesHit |= styles.Hovered is not null || styles.Pressed is not null;
+                writesHit |= styles.Hovered is not null || styles.HasPressed;
             }
 
             // Most nodes have no look of the state they are in and no scope: their values go to the box as they are. The others are
             // resolved apart, so that the style's and the scopes' locals are not in this frame, which every node pays for: with them
             // here the frame was 968 bytes, zeroed on each call, and the draw stage of `frames --tree` took 12 µs longer for 1,000
-            // boxes (row V1c).
-            bool styled = styles is not null && node.Pseudo != PseudoState.None;
+            // boxes (row V1c). A node with a look of a state group's mark is resolved there too, in no state of its own (design §2.13,
+            // "親の状態に従う子の見た目"): one mark of its state looks says so.
+            bool styled = styles is not null && (node.Pseudo != PseudoState.None || styles.Grouped);
             if (styled || visual.Scoped || visual.Transitions is not null || visual.Presence < 1)
             {
-                pushed = DrawResolved(visual, node.Pseudo, node.Layout.Border, box, ref text, ref hitsOnly);
+                pushed = DrawResolved(handle, visual, node.Pseudo, node.Layout.Border, box, ref text, ref hitsOnly);
             }
             else
             {
@@ -902,7 +903,7 @@ internal sealed partial class WindowFrames
         // scopes, so that a part that fills the node, as a split button's parts fill it, does not hide the ring of its focus
         // (design §13.1, "The two remaining parts of focus-visible"); a node in no state has none.
         int rest = (clips << 2) | (marked ? 1 : 0);
-        if (!hitsOnly && visual?.States is not null && container.Pseudo != PseudoState.None)
+        if (!hitsOnly && visual?.States is { } ringStyles && (container.Pseudo != PseudoState.None || ringStyles.Grouped))
         {
             PushRing(handle, box);
             rest |= 2;
@@ -1096,10 +1097,10 @@ internal sealed partial class WindowFrames
     }
 
     // A node with a look of its state or a scope: its values, with the hovered, the pressed, and the focus styles laid over them where
-    // the node is in that state; the transform, the cut-out, and the opacity pushed around the subtree; then its box. Returns the
-    // scopes pushed.
+    // the node is in that state, each over the look of the same state of its group's mark where the mark is in it; the transform,
+    // the cut-out, and the opacity pushed around the subtree; then its box. Returns the scopes pushed.
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private int DrawResolved(NodeVisual visual, PseudoState state, Edges border, Rect box, ref Color text, ref bool hitsOnly)
+    private int DrawResolved(NodeHandle handle, NodeVisual visual, PseudoState state, Edges border, Rect box, ref Color text, ref bool hitsOnly)
     {
         Paint? background = visual.Background;
         Paint? borderPaint = visual.BorderPaint;
@@ -1108,10 +1109,25 @@ internal sealed partial class WindowFrames
         Matrix3x2? transform = visual.Transform;
         if (visual.States is { } styles)
         {
+            // The looks of the nearest ancestor marked with the node's key, each just under the node's own look of the same state
+            // (design §2.13, "親の状態に従う子の見た目", question 5): the node's own hover wins while the pointer is over it.
+            GroupStyles? group = styles.Grouped ? styles.Group : null;
+            PseudoState marked = group is null ? PseudoState.None : _tree.GroupStateOf(handle, group.Key);
+
+            if ((marked & PseudoState.Checked) != 0 && group!.Rare?.Checked is { } groupChecked)
+            {
+                Over(groupChecked, ref background, ref borderPaint, ref foreground, ref opacity, ref transform);
+            }
+
             // Checked first, under the hovered and the pressed looks, so that a checked button still shows them (design §13.1).
             if ((state & PseudoState.Checked) != 0 && styles.Rare?.Checked is { } isChecked)
             {
                 Over(isChecked, ref background, ref borderPaint, ref foreground, ref opacity, ref transform);
+            }
+
+            if ((marked & PseudoState.Selected) != 0 && group!.Rare?.Selected is { } groupSelected)
+            {
+                Over(groupSelected, ref background, ref borderPaint, ref foreground, ref opacity, ref transform);
             }
 
             // Selected over checked and under hovered, so that a selected row still shows the pointer over it (design §2.13).
@@ -1120,9 +1136,19 @@ internal sealed partial class WindowFrames
                 Over(isSelected, ref background, ref borderPaint, ref foreground, ref opacity, ref transform);
             }
 
+            if ((marked & PseudoState.Hovered) != 0 && group!.Hovered is { } groupHovered)
+            {
+                Over(groupHovered, ref background, ref borderPaint, ref foreground, ref opacity, ref transform);
+            }
+
             if ((state & PseudoState.Hovered) != 0 && styles.Hovered is { } hovered)
             {
                 Over(hovered, ref background, ref borderPaint, ref foreground, ref opacity, ref transform);
+            }
+
+            if ((marked & PseudoState.Pressed) != 0 && group!.Pressed is { } groupPressed)
+            {
+                Over(groupPressed, ref background, ref borderPaint, ref foreground, ref opacity, ref transform);
             }
 
             if ((state & PseudoState.Pressed) != 0 && styles.Pressed is { } pressed)
@@ -1132,36 +1158,59 @@ internal sealed partial class WindowFrames
 
             // Open and drag over, in this order, over the pressed state and under the focus states, so that a focus ring still shows
             // over them (design §2.13).
-            if (styles.Rare is { } rare)
+            RareStyles? rare = styles.Rare;
+            RareStyles? groupRare = group?.Rare;
+            if ((marked & PseudoState.Open) != 0 && groupRare?.Open is { } groupOpen)
             {
-                if ((state & PseudoState.Open) != 0 && rare.Open is { } open)
-                {
-                    Over(open, ref background, ref borderPaint, ref foreground, ref opacity, ref transform);
-                }
+                Over(groupOpen, ref background, ref borderPaint, ref foreground, ref opacity, ref transform);
+            }
 
-                if ((state & PseudoState.DragOver) != 0 && rare.DragOver is { } over)
-                {
-                    Over(over, ref background, ref borderPaint, ref foreground, ref opacity, ref transform);
-                }
+            if ((state & PseudoState.Open) != 0 && rare?.Open is { } open)
+            {
+                Over(open, ref background, ref borderPaint, ref foreground, ref opacity, ref transform);
+            }
+
+            if ((marked & PseudoState.DragOver) != 0 && groupRare?.DragOver is { } groupOver)
+            {
+                Over(groupOver, ref background, ref borderPaint, ref foreground, ref opacity, ref transform);
+            }
+
+            if ((state & PseudoState.DragOver) != 0 && rare?.DragOver is { } over)
+            {
+                Over(over, ref background, ref borderPaint, ref foreground, ref opacity, ref transform);
             }
 
             // The focus states over the rare ones, the later the stronger (design §2.13).
-            if (styles.Focus is { } focus)
+            FocusStyles? focus = styles.Focus;
+            FocusStyles? groupFocus = group?.Focus;
+            if ((marked & PseudoState.FocusWithin) != 0 && groupFocus?.FocusWithin is { } groupWithin)
             {
-                if ((state & PseudoState.FocusWithin) != 0 && focus.FocusWithin is { } within)
-                {
-                    Over(within, ref background, ref borderPaint, ref foreground, ref opacity, ref transform);
-                }
+                Over(groupWithin, ref background, ref borderPaint, ref foreground, ref opacity, ref transform);
+            }
 
-                if ((state & PseudoState.Focused) != 0 && focus.Focused is { } focused)
-                {
-                    Over(focused, ref background, ref borderPaint, ref foreground, ref opacity, ref transform);
-                }
+            if ((state & PseudoState.FocusWithin) != 0 && focus?.FocusWithin is { } within)
+            {
+                Over(within, ref background, ref borderPaint, ref foreground, ref opacity, ref transform);
+            }
 
-                if ((state & PseudoState.FocusVisible) != 0 && focus.FocusVisible is { } visible)
-                {
-                    Over(visible, ref background, ref borderPaint, ref foreground, ref opacity, ref transform);
-                }
+            if ((marked & PseudoState.Focused) != 0 && groupFocus?.Focused is { } groupFocused)
+            {
+                Over(groupFocused, ref background, ref borderPaint, ref foreground, ref opacity, ref transform);
+            }
+
+            if ((state & PseudoState.Focused) != 0 && focus?.Focused is { } focused)
+            {
+                Over(focused, ref background, ref borderPaint, ref foreground, ref opacity, ref transform);
+            }
+
+            if ((marked & PseudoState.FocusVisible) != 0 && groupFocus?.FocusVisible is { } groupVisible)
+            {
+                Over(groupVisible, ref background, ref borderPaint, ref foreground, ref opacity, ref transform);
+            }
+
+            if ((state & PseudoState.FocusVisible) != 0 && focus?.FocusVisible is { } visible)
+            {
+                Over(visible, ref background, ref borderPaint, ref foreground, ref opacity, ref transform);
             }
 
             // Last, so that its look wins (design §2.13): a disabled node is never pressed, and it is focused only when it takes the
@@ -1317,15 +1366,28 @@ internal sealed partial class WindowFrames
         ref UiNode node = ref _tree.Nodes.GetRef(handle);
         PseudoState state = node.Pseudo;
         PseudoStyles styles = node.Visual!.States!;
+
+        // The group looks lie just under the node's own looks of the same states, as in DrawResolved.
+        GroupStyles? group = styles.Grouped ? styles.Group : null;
+        PseudoState marked = group is null ? PseudoState.None : _tree.GroupStateOf(handle, group.Key);
         InnerRing? ring = null;
+        Ring(marked, PseudoState.Checked, group?.Rare?.Checked, ref ring);
         Ring(state, PseudoState.Checked, styles.Rare?.Checked, ref ring);
+        Ring(marked, PseudoState.Selected, group?.Rare?.Selected, ref ring);
         Ring(state, PseudoState.Selected, styles.Rare?.Selected, ref ring);
+        Ring(marked, PseudoState.Hovered, group?.Hovered, ref ring);
         Ring(state, PseudoState.Hovered, styles.Hovered, ref ring);
+        Ring(marked, PseudoState.Pressed, group?.Pressed, ref ring);
         Ring(state, PseudoState.Pressed, styles.Pressed, ref ring);
+        Ring(marked, PseudoState.Open, group?.Rare?.Open, ref ring);
         Ring(state, PseudoState.Open, styles.Rare?.Open, ref ring);
+        Ring(marked, PseudoState.DragOver, group?.Rare?.DragOver, ref ring);
         Ring(state, PseudoState.DragOver, styles.Rare?.DragOver, ref ring);
+        Ring(marked, PseudoState.FocusWithin, group?.Focus?.FocusWithin, ref ring);
         Ring(state, PseudoState.FocusWithin, styles.Focus?.FocusWithin, ref ring);
+        Ring(marked, PseudoState.Focused, group?.Focus?.Focused, ref ring);
         Ring(state, PseudoState.Focused, styles.Focus?.Focused, ref ring);
+        Ring(marked, PseudoState.FocusVisible, group?.Focus?.FocusVisible, ref ring);
         Ring(state, PseudoState.FocusVisible, styles.Focus?.FocusVisible, ref ring);
         Ring(state, PseudoState.Disabled, styles.Disabled, ref ring);
         if (ring is not { Width: > 0 } inside)

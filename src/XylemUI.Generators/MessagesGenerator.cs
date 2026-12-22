@@ -96,6 +96,7 @@ public sealed class MessagesGenerator : IIncrementalGenerator
         ITypeSymbol? argument = attribute.ConstructorArguments.Length == 1 ? attribute.ConstructorArguments[0].Value as ITypeSymbol : null;
         string? directory = null;
         string? templateDirectory = null;
+        bool missingKeysAreUntranslated = false;
         foreach (KeyValuePair<string, TypedConstant> named in attribute.NamedArguments)
         {
             if (named.Key == "Directory")
@@ -106,6 +107,10 @@ public sealed class MessagesGenerator : IIncrementalGenerator
             {
                 templateDirectory = named.Value.Value as string;
             }
+            else if (named.Key == "MissingKeysAreUntranslated")
+            {
+                missingKeysAreUntranslated = named.Value.Value is true;
+            }
         }
 
         SyntaxReference? syntax = attribute.ApplicationSyntaxReference;
@@ -115,7 +120,7 @@ public sealed class MessagesGenerator : IIncrementalGenerator
         bool foreign = argument is not null && !SymbolEqualityComparer.Default.Equals(argument.ContainingAssembly, compilation.Assembly);
         if (constructor is null || !foreign)
         {
-            return new TranslationsInfo(shown, null, null, false, null, directory, templateDirectory, location);
+            return new TranslationsInfo(shown, null, null, false, null, directory, templateDirectory, missingKeysAreUntranslated, location);
         }
 
         INamedTypeSymbol dictionary = (INamedTypeSymbol)argument!;
@@ -128,6 +133,7 @@ public sealed class MessagesGenerator : IIncrementalGenerator
             TemplateOf(dictionary),
             directory,
             templateDirectory,
+            missingKeysAreUntranslated,
             location
         );
     }
@@ -559,7 +565,15 @@ public sealed class MessagesGenerator : IIncrementalGenerator
                 }
             }
 
-            CheckUntranslated(bundles, templateBundle, messages);
+            if (translations.MissingKeysAreUntranslated)
+            {
+                FindUntranslated(bundles, templateBundle, messages);
+            }
+            else
+            {
+                CheckUntranslated(bundles, templateBundle, messages);
+            }
+
             return _failed
                 ? null
                 : new MessageDictionary(translations.Namespace, translations.Name, templateBundle, bundles, messages, translations.Hours);
@@ -1100,6 +1114,37 @@ public sealed class MessagesGenerator : IIncrementalGenerator
             }
         }
 
+        // The untranslated keys of translations whose missing keys are untranslated (design §4.11, "未翻訳の一覧を求める"), as
+        // Flutter's gen-l10n finds them (gen_l10n.dart, lines 1033 to 1036 and 1061 to 1071): the template's keys, in its order, that
+        // the file does not have and, for a region or a script, that the file of its language does not have either. A locale of the
+        // template's language falls back to the template's own texts, so it has none. No key is warned of as untranslated.
+        private void FindUntranslated(List<Bundle> bundles, Bundle template, List<MessageDefinition> messages)
+        {
+            foreach (Bundle bundle in bundles)
+            {
+                if (ReferenceEquals(bundle, template))
+                {
+                    continue;
+                }
+
+                if (bundle.File.Untranslated is { } list)
+                {
+                    Report(MessageDiagnostics.ListNotRead, list.Location.ToLocation(), bundle.Locale.Tag);
+                }
+
+                if (bundle.Locale.Language == template.Locale.Language)
+                {
+                    continue;
+                }
+
+                Bundle? language = bundle.IsLanguage ? null : bundle.Parent;
+                bundle.FoundUntranslated =
+                [
+                    .. messages.Select(static message => message.Key).Where(key => !bundle.Translates(key) && language?.Translates(key) != true),
+                ];
+            }
+        }
+
         private List<MessagePart>? Parse(ArbMessage message, Bundle bundle)
         {
             try
@@ -1434,6 +1479,7 @@ internal sealed record CompilationInfo(
 /// <param name="Template">The template's locale, as the base's assembly gives it.</param>
 /// <param name="Directory">The folder of the translations as written.</param>
 /// <param name="TemplateDirectory">The folder of the template's file as written.</param>
+/// <param name="MissingKeysAreUntranslated">Whether the generator finds the untranslated keys from the files.</param>
 /// <param name="Location">Where the attribute is.</param>
 internal sealed record TranslationsInfo(
     string DisplayName,
@@ -1443,6 +1489,7 @@ internal sealed record TranslationsInfo(
     string? Template,
     string? Directory,
     string? TemplateDirectory,
+    bool MissingKeysAreUntranslated,
     LocationInfo? Location
 );
 

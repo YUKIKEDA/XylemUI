@@ -219,6 +219,7 @@ public static partial class Primitive
             side.Segments = segments;
             side.Nodes = new NodeHandle[segments.Count];
             side.Texts = new NodeHandle[segments.Count];
+            side.Empty = _options.SegmentDress is null ? [] : new Signal<bool>[segments.Count];
             ReadOnlySpan<DatePatternItem> items = segments.Items;
             var pieces = new Element[items.Length];
             for (int i = 0; i < items.Length; i++)
@@ -239,6 +240,13 @@ public static partial class Primitive
                     .OnDecrement(() => StepSegment(side, at, up: false));
 
                 made = made.On(PointerEventKind.Click, EventPhase.Bubble, (in PointerEvent _) => Activate(side, segment));
+                if (_options.SegmentDress is { } dress)
+                {
+                    Signal<bool> empty = Signal.Create(true);
+                    side.Empty[segment] = empty;
+                    dress(made, empty);
+                }
+
                 _tree.SetPartAccessibility(
                     made.Node,
                     new AccessibilityInfo { Role = SemanticsRole.SpinButton, Name = SegmentName(segments.KindOf(segment), Untracked(_strings)) }
@@ -251,12 +259,13 @@ public static partial class Primitive
 
             Element field = Row(pieces);
             side.Root = field.Node;
+            Element boxed = _options.SideDress?.Invoke(index, field) ?? field;
             side.Active = 0;
 
             side.Index = index;
             Render(side);
             DescribeRoot(side);
-            return field;
+            return boxed;
         }
 
         private static DateTimeSegment PublicKind(SegmentKind kind) =>
@@ -332,6 +341,10 @@ public static partial class Primitive
             int length = segments.WriteText(segment, buffer);
             ReadOnlySpan<char> text = length > 0 ? buffer[..length] : HintOf(segments.KindOf(segment), Untracked(_strings));
             _tree.SetText(side.Texts[segment], text);
+            if (side.Empty.Length > 0)
+            {
+                side.Empty[segment].Set(length == 0);
+            }
         }
 
         private static string HintOf(SegmentKind kind, PrimitiveStrings strings) =>
@@ -692,6 +705,11 @@ public static partial class Primitive
                 if (_sides[i].Invalid != invalid)
                 {
                     _sides[i].Invalid = invalid;
+                    if (_options.Invalid is { } marks)
+                    {
+                        (i == 0 ? marks.Start : marks.End).Set(invalid);
+                    }
+
                     if (_sides[i].Segments is not null)
                     {
                         DescribeRoot(_sides[i]);
@@ -839,6 +857,9 @@ public static partial class Primitive
             public NodeHandle[] Nodes { get; set; } = [];
 
             public NodeHandle[] Texts { get; set; } = [];
+
+            // Whether each segment is empty, for a theme's look of its segments; none without one.
+            public Signal<bool>[] Empty { get; set; } = [];
 
             public NodeHandle Root { get; set; }
 

@@ -7,8 +7,9 @@ namespace XylemUI.Tools.FlutterArbImport;
 
 /// <summary>
 /// Makes the ARB files of the primitives' translations from Flutter's (design §4.11, "取り込みの道具"): for each locale, the keys that
-/// the template marks with <c>x-xylem-flutter</c>, with the text of the marked group's file, the keys written by hand kept as they are,
-/// and <c>@@x-xylem-untranslated</c>.
+/// the template marks with <c>x-xylem-flutter</c>, with the text of the marked group's file, and the keys written by hand kept as they
+/// are, in the order of their names. It writes no <c>@@x-xylem-untranslated</c>: the generator finds the untranslated keys from the
+/// files (<c>MissingKeysAreUntranslated</c>, design §4.11, "未翻訳の一覧を求める"), and the tool drops a list a file has.
 /// </summary>
 internal sealed class Import
 {
@@ -156,14 +157,9 @@ internal sealed class Import
                 : flutter.Where(entry => !existing.HandWritten.ContainsKey(entry.Key)).ToDictionary(StringComparer.Ordinal);
 
             Dictionary<string, string> written;
-            List<string> untranslated;
             if (tag.Script is null && tag.Region is null)
             {
                 written = found;
-                untranslated =
-                [
-                    .. _template.Select(entry => entry.Key).Where(key => !found.ContainsKey(key) && existing?.HandWritten.ContainsKey(key) != true),
-                ];
             }
             else
             {
@@ -183,15 +179,6 @@ internal sealed class Import
                 {
                     continue;
                 }
-
-                // A key falls to English only when neither the file nor its language's has it; a locale of the template's language
-                // never does, as its language's values are the template's, which has every key.
-                untranslated =
-                [
-                    .. _template
-                        .Select(entry => entry.Key)
-                        .Where(key => !written.ContainsKey(key) && existing?.HandWritten.ContainsKey(key) != true && !language.ContainsKey(key)),
-                ];
             }
 
             var mine = new Dictionary<string, string>(written, StringComparer.Ordinal);
@@ -207,7 +194,7 @@ internal sealed class Import
             }
 
             own[locale] = mine;
-            write[Prefix + locale + ".arb"] = Text(written, untranslated, existing);
+            write[Prefix + locale + ".arb"] = Text(written, existing);
         }
 
         List<string> delete = [.. _existing.Keys.Select(locale => Prefix + locale + ".arb").Where(name => !write.ContainsKey(name))];
@@ -312,31 +299,24 @@ internal sealed class Import
     private string? Value(string group, string file, string key, string locale) =>
         _flutter.TryGetValue((group, file), out FlutterArb? arb) ? arb.Text(key, _flutter[(group, "en")].PluralOf(key), Tag(locale)) : null;
 
-    // The text of a file: @@x-xylem-untranslated and the other global attributes of the file there is now, then the keys in the
-    // template's order, then the keys written by hand that the template does not have, in their order.
-    private string Text(Dictionary<string, string> written, List<string> untranslated, Existing? existing)
+    // The text of a file: the global attributes of the file there is now, then the keys in the ordinal order of their names, the keys
+    // the tool writes and those written by hand together. Two pull requests that add different keys then change the files at the
+    // places of their keys' names, not both after the template's last key (Issue #1518), as XliffTasks keeps its .xlf files sorted
+    // (dotnet/arcade, src/Microsoft.DotNet.XliffTasks/README.md, lines 40 to 44).
+    private string Text(Dictionary<string, string> written, Existing? existing)
     {
         var lines = new List<string>();
-        if (untranslated.Count > 0)
-        {
-            lines.Add(Quote(UntranslatedAttribute) + ": [" + string.Join(", ", untranslated.Select(Quote)) + "]");
-        }
-
         if (existing is not null)
         {
             lines.AddRange(existing.Globals.Select(entry => Quote(entry.Key) + ": " + entry.Value.GetRawText()));
         }
 
+        var keys = new SortedDictionary<string, IEnumerable<string>>(StringComparer.Ordinal);
         foreach ((string key, string? group) in _template)
         {
             if (written.TryGetValue(key, out string? value))
             {
-                lines.Add(Quote(key) + ": " + Quote(value));
-                lines.Add(Quote("@" + key) + ": {" + Quote(FlutterAttribute) + ": " + Quote(group!) + "}");
-            }
-            else if (existing is not null && existing.HandWritten.TryGetValue(key, out Existing.Entry entry))
-            {
-                lines.AddRange(entry.Lines(key));
+                keys[key] = [Quote(key) + ": " + Quote(value), Quote("@" + key) + ": {" + Quote(FlutterAttribute) + ": " + Quote(group!) + "}"];
             }
         }
 
@@ -344,11 +324,13 @@ internal sealed class Import
         {
             foreach ((string key, Existing.Entry entry) in existing.HandWritten)
             {
-                if (!_template.Exists(item => item.Key == key))
-                {
-                    lines.AddRange(entry.Lines(key));
-                }
+                keys[key] = entry.Lines(key);
             }
+        }
+
+        foreach (IEnumerable<string> entry in keys.Values)
+        {
+            lines.AddRange(entry);
         }
 
         var text = new StringBuilder("{\n");
@@ -363,8 +345,8 @@ internal sealed class Import
     private static string Quote(string text) => "\"" + JsonEncodedText.Encode(text, Encoder).ToString() + "\"";
 
     /// <summary>
-    /// A translation's ARB file there is now: its global attributes but <c>@@x-xylem-untranslated</c>, and the keys written by hand
-    /// (the ones whose attributes do not have <c>x-xylem-flutter</c>) with their attributes, in their order.
+    /// A translation's ARB file there is now: its global attributes but <c>@@x-xylem-untranslated</c>, which the tool drops, and the
+    /// keys written by hand (the ones whose attributes do not have <c>x-xylem-flutter</c>) with their attributes, in their order.
     /// </summary>
     private sealed class Existing
     {
