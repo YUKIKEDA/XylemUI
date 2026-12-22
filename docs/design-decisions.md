@@ -1113,6 +1113,7 @@ Rejected:
   - Ctrl と矢印で、色の名前が変わる所まで飛ぶ（WinUI の `controls/dev/ColorPicker/ColorHelpers.cpp` 89〜90 行目と 106 行目からの `FindNextNamedColor`。Avalonia 12.1.4 は画面の言語が英語の時だけ飛び、ほかの言語では 30 と 10 の決まった量で動く。`src/Avalonia.Controls.ColorPicker/Helpers/ColorPickerHelpers.cs` 334 行目と 349〜403 行目、`ColorHelper.cs` 53〜56 行目）（1 回で動く量が名前の範囲の幅で変わり、名前の範囲の途中で止まる。言語でキーの動きが変わる。決定（5）の 7'）
   - 矢印で 1% ずつだけ動く（Fluent v9、`useColorArea.ts` 108〜152 行目）（色相の 360 度を端から端まで動かすのに 360 回押すことになる。問い 7）
   - 16 進の欄で透明度を前に書く（WinUI の `ColorConversion.cpp` 295〜307 行目の `#%08X`、Avalonia の既定 `ColorView.Properties.cs` 51 行目）（CSS と行 B2a の SwatchPicker が後ろに書くので、同じアプリの中で 2 つの書き方が混ざる。問い 6b）
+  - 16 進の欄で 6 桁と 8 桁だけを読む（CSS と Avalonia 12.1.4 の `ColorToHexConverter.cs` 225〜237 行目は 3 桁と 4 桁も読むので、写した短い書き方が読めない。決定（7）の 6a）
   - 16 進の欄だけを出し、数値の欄を作らない（Fluent v9 は色の面とスライダーだけ）（数で色を合わせたい時に、16 進を手で計算することになる。問い 5）
   - 色の名前を Windows の `ColorHelper.ToDisplayName` から取る（WinUI の `ColorDisplayNameHelper_Partial.cpp` 11〜19 行目）（Windows のほかでは使えず、表が公開されていないので、どの色がどの名前になるかを XylemUI が決められない。決定（5）の 8'）
   - 色の名前を読ませず、数値だけを読ませる（Fluent v9 は値の文字を付けない）（数値だけでは、目で色を見られない人に色が伝わらない。問い 8）
