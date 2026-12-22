@@ -1,13 +1,13 @@
 using System.Diagnostics;
 using System.Numerics;
 using XylemUI.Platform.Windows;
-using XylemUI.Primitives;
 using XylemUI.Text;
+using XylemUI.Theme.Fluent;
 using NodeHandle = XylemUI.Handle<XylemUI.UiNode>;
 
 namespace XylemUI.E2E;
 
-// The costs of the emoji picker (row B8, design §13.1, "絵文字の選択"): Primitive.EmojiPicker in a window core with no window and no GPU,
+// The costs of the emoji picker (row B8, design §13.1, "絵文字の選択"): Fluent.EmojiPicker, light, in a window core with no window and no GPU,
 // as CommandBarFlyoutCost's, 400 x 500 at scale 1, with text by DirectWrite and the English names. The clock steps 16 ms a frame.
 //
 // 1. The frame that shows the picker, over 31 rounds: with a font provider made for the round, where the check of which emoji the fonts
@@ -213,17 +213,25 @@ internal static class EmojiPickerCost
             _fonts.Dispose();
         }
 
-        // The grid is the picker's last part.
+        // The grid is the part before the row of groups, which is the picker's last.
         private ScrollState Grid()
         {
-            NodeHandle grid = _tree.Nodes.GetRef(_picker.Node).LastChild;
+            NodeHandle row = _tree.Nodes.GetRef(_picker.Node).LastChild;
+            NodeHandle grid = _tree.Nodes.GetRef(_picker.Node).FirstChild;
+            while (_tree.Nodes.GetRef(grid).NextSibling != row)
+            {
+                grid = _tree.Nodes.GetRef(grid).NextSibling;
+            }
+
             return _tree.ScrollStateOf(grid) ?? throw new InvalidOperationException("The picker's grid does not scroll.");
         }
 
         private void Step() => _time.Now += TimeSpan.FromMilliseconds(16);
 
         private Element Root() =>
-            Elements.Column(Elements.Show(_shown, () => _picker = Primitive.EmojiPicker(static _ => { }).Width(400).Height(500)));
+            FluentTheme.Current.Provide(Signal.Create(FluentTheme.Create(ThemeVariant.Light, Density.Standard, null)), () =>
+                Elements.Column(Elements.Show(_shown, () => _picker = Fluent.EmojiPicker(static _ => { }).Width(400).Height(500)))
+            );
     }
 
     private sealed class StepClock : TimeProvider
