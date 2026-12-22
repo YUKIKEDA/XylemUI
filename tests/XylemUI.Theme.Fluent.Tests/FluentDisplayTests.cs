@@ -299,11 +299,13 @@ public sealed class FluentDisplayTests
     ///   a horizontal card 300 wide of a preview of a box 40 by 40, then a header of the text "Title".
     ///
     /// Steps:
-    /// - Pump; read the previews' and headers' rectangles in the cards' surfaces.
+    /// - Pump; read the previews' and headers' rectangles in the cards' surfaces; read the horizontal card's container's layout and
+    ///   its header's grow.
     ///
     /// Expected:
     /// - The vertical card's preview at (1, 1) in the surface, 198 wide, its header 12 below it; the horizontal card's preview at
-    ///   x 1 and its header 12 after it, reaching 12 from the surface's right edge.
+    ///   x 1 and its header 12 after it, reaching 12 from the surface's right edge. The horizontal card's container is a row, not a
+    ///   grid (row L18), and its header grows by 1.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -341,6 +343,9 @@ public sealed class FluentDisplayTests
         Assert.Equal(1f, widePreview.X);
         Assert.Equal(widePreview.X + widePreview.Width + 12, wideHeader.X);
         Assert.Equal(300f - 12, wideHeader.X + wideHeader.Width);
+        NodeHandle row = First(app, First(app, wide.Node));
+        Assert.True(app.Tree.Nodes.GetRef(row).Layout.Style.Algorithm is LayoutAlgorithm.Flex { Props.Direction: FlexDirection.Row });
+        Assert.Equal(1f, app.Tree.Nodes.GetRef(Children(app, row)[1]).Layout.Style.FlexGrow);
     }
 
     /// <summary>

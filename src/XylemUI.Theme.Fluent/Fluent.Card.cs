@@ -77,20 +77,17 @@ public static partial class Fluent
             parts[i] = PartOf(children[i]);
         }
 
-        // A horizontal card's last header or footer grows (useCardStyles.styles.ts lines 127 to 130): a grid whose tracks are the
-        // children's own sizes, the last one the room left. No public method makes a flex item grow, so the grid's layout code is
-        // kept in every app that makes a card, a vertical one too. Row L18 adds that method and makes this card a row.
+        // A horizontal card's last header or footer grows (useCardStyles.styles.ts lines 127 to 130): a row whose children keep their
+        // own widths, the last one taking the room left (design §13.1, "Card"; row L18).
         Element inner;
         if (horizontal)
         {
-            var tracks = new GridTrack[children.Length];
-            for (int i = 0; i < tracks.Length; i++)
+            if (parts.Length > 0 && parts[^1] is CardPart.Header or CardPart.Footer)
             {
-                bool grows = i == tracks.Length - 1 && parts[i] is CardPart.Header or CardPart.Footer;
-                tracks[i] = grows ? Track.Fr(1) : Track.Auto;
+                _ = nodes[^1].FlexGrow(1);
             }
 
-            inner = Elements.Grid(tracks, [Track.Auto], children).AlignItems(AlignItems.Center).JustifyContent(JustifyContent.Start);
+            inner = Elements.Row(children).AlignItems(AlignItems.Center);
         }
         else
         {
