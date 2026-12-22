@@ -827,6 +827,9 @@ public sealed partial class Win32PlatformWindowTests(UiThreadFixture ui)
             inner.Draw(lists, clearColor, atlas, images);
         }
 
+        public void CaptureInto(DisplayList list, ImageHandle image, Color clearColor, GlyphAtlas atlas, TextureCache images) =>
+            inner.CaptureInto(list, image, clearColor, atlas, images);
+
         public void Present()
         {
             Presents++;

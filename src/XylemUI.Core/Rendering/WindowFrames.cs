@@ -40,6 +40,26 @@ internal sealed partial class WindowFrames
     private readonly TimeProvider _time;
     private static readonly Color RootText = Color.FromRgb(0x000000);
 
+    // The states whose looks lie over a node's values, the later the stronger (design §2.13), each just over the look of the same
+    // state of its group's mark: checked first, under the hovered and the pressed looks, so that a checked button still shows them
+    // (design §13.1); selected over checked and under hovered, so that a selected row still shows the pointer over it; open and drag
+    // over after pressed and under the focus states, so that a focus ring still shows over them; the focus states; and disabled
+    // last, so that its look wins: a disabled node is never pressed, and it is focused only when it takes the focus while disabled
+    // (design §13.1), when its look lies over the focus looks too. The inner ring takes the strongest that sets one, in this order.
+    private static readonly PseudoState[] LookOrder =
+    [
+        PseudoState.Checked,
+        PseudoState.Selected,
+        PseudoState.Hovered,
+        PseudoState.Pressed,
+        PseudoState.Open,
+        PseudoState.DragOver,
+        PseudoState.FocusWithin,
+        PseudoState.Focused,
+        PseudoState.FocusVisible,
+        PseudoState.Disabled,
+    ];
+
     private readonly DisplayList _list = new();
 
     // The list being built: the window's, or a popup's; and how many nodes that take no pointer the node being drawn is in.
@@ -277,33 +297,7 @@ internal sealed partial class WindowFrames
         // fit (design §13.1, "Overflow"), after each pass, so that the frame ends with the last pass's. A scroll with no layout still
         // moves the rows that show. An effect that reads them and changes the tree is laid out again in this frame, up to MaxLayoutPasses passes;
         // the requests after the last, and any other work an effect asks for, ask for the next frame.
-        bool laidOut = layout;
-        while (true)
-        {
-            int requests = _tree.LayoutRequestsMade;
-            if (laidOut)
-            {
-                _tree.PublishLayoutValues();
-                _tree.PublishOverflow();
-            }
-            else
-            {
-                _tree.NoteVirtualPositions();
-            }
-
-            if (requests == _tree.LayoutRequestsMade || LayoutPasses == MaxLayoutPasses)
-            {
-                break;
-            }
-
-            // The effect's request asked for the next frame, unless it marked a node whose request was put back after an exception
-            // (the request was there, so the mark added none and asked for nothing): a later pass always runs with the next frame
-            // asked for, so that what its watchers write joins that request (design §3.4.1).
-            _tree.NoteWork();
-            laidOut = LayOut(popups, ref mainLayout);
-            layout |= laidOut;
-            LayoutPasses++;
-        }
+        layout |= Settle(layout, popups, ref mainLayout);
 
         // With the ranges written: a position it changes is a paint update of this frame (design §7, "Bring into view"), and a fling
         // that goes on asks for the next frame (design §7, "Touch and pen").
@@ -320,6 +314,10 @@ internal sealed partial class WindowFrames
 
         _tree.Focus.RevealPending(Input);
 
+        // The pictures of subtrees that are due (design §13.1, "タブの一覧"), once the scroll positions of this frame are known: what
+        // they change is laid out in this frame.
+        bool captured = _tree.Pictures.Count > 0 && DrawPictures(popups, ref layout, ref mainLayout);
+
         // After the layout: each popup's frame against its anchor, which may close a popup whose anchor scrolled (design §7.3). A
         // scroll marks the container for paint alone, so a frame with paint updates places them too.
         if (popups && (layout || _tree.PaintUpdates.Count > 0))
@@ -331,13 +329,13 @@ internal sealed partial class WindowFrames
         _tree.UpdateAccessibility();
 
         bool rootsChanged = _tree.TakePopupsChanged();
-        if (!layout && _tree.PaintUpdates.Count == 0 && !rootsChanged)
+        if (!layout && _tree.PaintUpdates.Count == 0 && !rootsChanged && !captured)
         {
             return;
         }
 
         // The marks go before the list is built, so that one made while it is built asks for the next frame.
-        bool main = mainLayout || rootsChanged || _tree.Popups.Count == 0;
+        bool main = mainLayout || rootsChanged || captured || _tree.Popups.Count == 0;
         foreach (NodeHandle node in _tree.TakePaintUpdates())
         {
             if (_tree.Nodes.IsAlive(node))
@@ -432,6 +430,41 @@ internal sealed partial class WindowFrames
             _popupText = color;
             Invalidation.Invalidate(_tree, _root, ChangeKind.Color);
         }
+    }
+
+    // After a layout pass: writes what it gave the nodes, and lays out again what the effects that read it changed, up to
+    // MaxLayoutPasses passes in the frame (RunFrame). Returns whether a later pass had a layout request.
+    private bool Settle(bool laidOut, bool popups, ref bool mainLayout)
+    {
+        bool layout = false;
+        while (true)
+        {
+            int requests = _tree.LayoutRequestsMade;
+            if (laidOut)
+            {
+                _tree.PublishLayoutValues();
+                _tree.PublishOverflow();
+            }
+            else
+            {
+                _tree.NoteVirtualPositions();
+            }
+
+            if (requests == _tree.LayoutRequestsMade || LayoutPasses == MaxLayoutPasses)
+            {
+                break;
+            }
+
+            // The effect's request asked for the next frame, unless it marked a node whose request was put back after an exception
+            // (the request was there, so the mark added none and asked for nothing): a later pass always runs with the next frame
+            // asked for, so that what its watchers write joins that request (design §3.4.1).
+            _tree.NoteWork();
+            laidOut = LayOut(popups, ref mainLayout);
+            layout |= laidOut;
+            LayoutPasses++;
+        }
+
+        return layout;
     }
 
     // One layout pass of the frame: the materialization stage, which makes the rows each virtualized list's range needs and takes out
@@ -1121,110 +1154,27 @@ internal sealed partial class WindowFrames
             GroupStyles? group = styles.Grouped ? styles.Group : null;
             PseudoState marked = group is null ? PseudoState.None : _tree.GroupStateOf(handle, group.Key);
 
-            if ((marked & PseudoState.Checked) != 0 && group!.Rare?.Checked is { } groupChecked)
+            // The looks in their order, each read through a call that keeps its copy out of this frame. Written out state by state,
+            // each look's copy had a slot of its own here, and 3.9 KB of the frame was zeroed on each call (2.2 KB in DrawInnerRing);
+            // read this way, the draw stage of 1,000 hovered leaves is 56 µs shorter (Issue #1541).
+            PseudoState left = state | marked;
+            foreach (PseudoState one in LookOrder)
             {
-                Over(groupChecked, ref background, ref borderPaint, ref foreground, ref opacity, ref transform);
-            }
+                if (left == PseudoState.None)
+                {
+                    break;
+                }
 
-            // Checked first, under the hovered and the pressed looks, so that a checked button still shows them (design §13.1).
-            if ((state & PseudoState.Checked) != 0 && styles.Rare?.Checked is { } isChecked)
-            {
-                Over(isChecked, ref background, ref borderPaint, ref foreground, ref opacity, ref transform);
-            }
+                left &= ~one;
+                if ((marked & one) != 0 && group!.Of(one) is { } fromGroup)
+                {
+                    Over(fromGroup, ref background, ref borderPaint, ref foreground, ref opacity, ref transform);
+                }
 
-            if ((marked & PseudoState.Selected) != 0 && group!.Rare?.Selected is { } groupSelected)
-            {
-                Over(groupSelected, ref background, ref borderPaint, ref foreground, ref opacity, ref transform);
-            }
-
-            // Selected over checked and under hovered, so that a selected row still shows the pointer over it (design §2.13).
-            if ((state & PseudoState.Selected) != 0 && styles.Rare?.Selected is { } isSelected)
-            {
-                Over(isSelected, ref background, ref borderPaint, ref foreground, ref opacity, ref transform);
-            }
-
-            if ((marked & PseudoState.Hovered) != 0 && group!.Hovered is { } groupHovered)
-            {
-                Over(groupHovered, ref background, ref borderPaint, ref foreground, ref opacity, ref transform);
-            }
-
-            if ((state & PseudoState.Hovered) != 0 && styles.Hovered is { } hovered)
-            {
-                Over(hovered, ref background, ref borderPaint, ref foreground, ref opacity, ref transform);
-            }
-
-            if ((marked & PseudoState.Pressed) != 0 && group!.Pressed is { } groupPressed)
-            {
-                Over(groupPressed, ref background, ref borderPaint, ref foreground, ref opacity, ref transform);
-            }
-
-            if ((state & PseudoState.Pressed) != 0 && styles.Pressed is { } pressed)
-            {
-                Over(pressed, ref background, ref borderPaint, ref foreground, ref opacity, ref transform);
-            }
-
-            // Open and drag over, in this order, over the pressed state and under the focus states, so that a focus ring still shows
-            // over them (design §2.13).
-            RareStyles? rare = styles.Rare;
-            RareStyles? groupRare = group?.Rare;
-            if ((marked & PseudoState.Open) != 0 && groupRare?.Open is { } groupOpen)
-            {
-                Over(groupOpen, ref background, ref borderPaint, ref foreground, ref opacity, ref transform);
-            }
-
-            if ((state & PseudoState.Open) != 0 && rare?.Open is { } open)
-            {
-                Over(open, ref background, ref borderPaint, ref foreground, ref opacity, ref transform);
-            }
-
-            if ((marked & PseudoState.DragOver) != 0 && groupRare?.DragOver is { } groupOver)
-            {
-                Over(groupOver, ref background, ref borderPaint, ref foreground, ref opacity, ref transform);
-            }
-
-            if ((state & PseudoState.DragOver) != 0 && rare?.DragOver is { } over)
-            {
-                Over(over, ref background, ref borderPaint, ref foreground, ref opacity, ref transform);
-            }
-
-            // The focus states over the rare ones, the later the stronger (design §2.13).
-            FocusStyles? focus = styles.Focus;
-            FocusStyles? groupFocus = group?.Focus;
-            if ((marked & PseudoState.FocusWithin) != 0 && groupFocus?.FocusWithin is { } groupWithin)
-            {
-                Over(groupWithin, ref background, ref borderPaint, ref foreground, ref opacity, ref transform);
-            }
-
-            if ((state & PseudoState.FocusWithin) != 0 && focus?.FocusWithin is { } within)
-            {
-                Over(within, ref background, ref borderPaint, ref foreground, ref opacity, ref transform);
-            }
-
-            if ((marked & PseudoState.Focused) != 0 && groupFocus?.Focused is { } groupFocused)
-            {
-                Over(groupFocused, ref background, ref borderPaint, ref foreground, ref opacity, ref transform);
-            }
-
-            if ((state & PseudoState.Focused) != 0 && focus?.Focused is { } focused)
-            {
-                Over(focused, ref background, ref borderPaint, ref foreground, ref opacity, ref transform);
-            }
-
-            if ((marked & PseudoState.FocusVisible) != 0 && groupFocus?.FocusVisible is { } groupVisible)
-            {
-                Over(groupVisible, ref background, ref borderPaint, ref foreground, ref opacity, ref transform);
-            }
-
-            if ((state & PseudoState.FocusVisible) != 0 && focus?.FocusVisible is { } visible)
-            {
-                Over(visible, ref background, ref borderPaint, ref foreground, ref opacity, ref transform);
-            }
-
-            // Last, so that its look wins (design §2.13): a disabled node is never pressed, and it is focused only when it takes the
-            // focus while disabled (design §13.1), when its look lies over the focus looks too.
-            if ((state & PseudoState.Disabled) != 0 && styles.Disabled is { } disabled)
-            {
-                Over(disabled, ref background, ref borderPaint, ref foreground, ref opacity, ref transform);
+                if ((state & one) != 0 && styles.Of(one) is { } own)
+                {
+                    Over(own, ref background, ref borderPaint, ref foreground, ref opacity, ref transform);
+                }
             }
         }
 
@@ -1374,29 +1324,30 @@ internal sealed partial class WindowFrames
         PseudoState state = node.Pseudo;
         PseudoStyles styles = node.Visual!.States!;
 
-        // The group looks lie just under the node's own looks of the same states, as in DrawResolved.
+        // The group looks lie just under the node's own looks of the same states, as in DrawResolved, and are read the same way.
         GroupStyles? group = styles.Grouped ? styles.Group : null;
         PseudoState marked = group is null ? PseudoState.None : _tree.GroupStateOf(handle, group.Key);
         InnerRing? ring = null;
-        Ring(marked, PseudoState.Checked, group?.Rare?.Checked, ref ring);
-        Ring(state, PseudoState.Checked, styles.Rare?.Checked, ref ring);
-        Ring(marked, PseudoState.Selected, group?.Rare?.Selected, ref ring);
-        Ring(state, PseudoState.Selected, styles.Rare?.Selected, ref ring);
-        Ring(marked, PseudoState.Hovered, group?.Hovered, ref ring);
-        Ring(state, PseudoState.Hovered, styles.Hovered, ref ring);
-        Ring(marked, PseudoState.Pressed, group?.Pressed, ref ring);
-        Ring(state, PseudoState.Pressed, styles.Pressed, ref ring);
-        Ring(marked, PseudoState.Open, group?.Rare?.Open, ref ring);
-        Ring(state, PseudoState.Open, styles.Rare?.Open, ref ring);
-        Ring(marked, PseudoState.DragOver, group?.Rare?.DragOver, ref ring);
-        Ring(state, PseudoState.DragOver, styles.Rare?.DragOver, ref ring);
-        Ring(marked, PseudoState.FocusWithin, group?.Focus?.FocusWithin, ref ring);
-        Ring(state, PseudoState.FocusWithin, styles.Focus?.FocusWithin, ref ring);
-        Ring(marked, PseudoState.Focused, group?.Focus?.Focused, ref ring);
-        Ring(state, PseudoState.Focused, styles.Focus?.Focused, ref ring);
-        Ring(marked, PseudoState.FocusVisible, group?.Focus?.FocusVisible, ref ring);
-        Ring(state, PseudoState.FocusVisible, styles.Focus?.FocusVisible, ref ring);
-        Ring(state, PseudoState.Disabled, styles.Disabled, ref ring);
+        PseudoState left = state | marked;
+        foreach (PseudoState one in LookOrder)
+        {
+            if (left == PseudoState.None)
+            {
+                break;
+            }
+
+            left &= ~one;
+            if ((marked & one) != 0 && group!.Of(one)?.InnerRing is { } fromGroup)
+            {
+                ring = fromGroup;
+            }
+
+            if ((state & one) != 0 && styles.Of(one)?.InnerRing is { } own)
+            {
+                ring = own;
+            }
+        }
+
         if (ring is not { Width: > 0 } inside)
         {
             return;
@@ -1430,14 +1381,6 @@ internal sealed partial class WindowFrames
             float x = box.X + border.Left + w;
             float y = box.Y + border.Top + w;
             _building.FillRect(x, y, Math.Max(0, width - (2 * w)), Math.Max(0, height - (2 * w)), new Paint(default(Color)), within, secondEdge);
-        }
-
-        static void Ring(PseudoState state, PseudoState one, PaintStyle? style, ref InnerRing? ring)
-        {
-            if ((state & one) != 0 && style?.InnerRing is { } set)
-            {
-                ring = set;
-            }
         }
     }
 

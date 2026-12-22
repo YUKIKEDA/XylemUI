@@ -62,6 +62,12 @@ internal sealed partial class UiTree
     internal TextureCache Images { get; } = new();
 
     /// <summary>
+    /// Gets what draws pictures of the tree's subtrees while the window's frames run (<see cref="ISubtreePictures"/>): the tab
+    /// overviews that are open. Empty in an app that shows none.
+    /// </summary>
+    internal List<ISubtreePictures> Pictures { get; } = [];
+
+    /// <summary>
     /// Gets the cache of the images the tree's image elements decoded (design §5.0.4, "Cache"), which adds to and releases from
     /// <see cref="Images"/>.
     /// </summary>
@@ -3371,6 +3377,16 @@ internal sealed partial class UiTree
     internal List<LayoutRequest> TakeLayoutRoots()
     {
         (_layoutRoots, _layoutRootsSpare) = (_layoutRootsSpare, _layoutRoots);
+
+        // The requests taken are no longer in the layout roots: a node marked during the cycle is requested again (Issue #1558).
+        foreach (LayoutRequest request in CollectionsMarshal.AsSpan(_layoutRootsSpare))
+        {
+            if (Nodes.IsAlive(request.Node))
+            {
+                Nodes.GetRef(request.Node).Dirty.LayoutQueued = false;
+            }
+        }
+
         return _layoutRootsSpare;
     }
 
