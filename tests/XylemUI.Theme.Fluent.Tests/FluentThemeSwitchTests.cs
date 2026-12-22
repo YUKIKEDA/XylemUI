@@ -326,7 +326,7 @@ public sealed class FluentThemeSwitchTests
             "AutoComplete" => Fluent.AutoComplete(
                 Signal.Create("a"),
                 Signal.Create<IReadOnlyList<string>>(["a", "b"]),
-                static s => Elements.Text(s),
+                static s => Elements.Text(() => s.Get()),
                 static s => s,
                 new AutoCompleteOptions<string> { DropDownButton = true },
                 size: InputSize.Large
