@@ -18,16 +18,20 @@ internal static class Program
     // the window's locale whatever the user's languages are: the NVDA tests pass "--locale ja" and "--locale en" (Issues #1444 and
     // #1470), since a CI runner has English alone.
     [STAThread]
-    private static int Main(string[] args)
-    {
-        CommandsApp.BindKeys(Keymap.Default);
-        return XylemApp.Run(
-            CommandsApp.Root,
+    private static int Main(string[] args) =>
+        XylemApp.Run(
+            Root,
             new WindowOptions("Commands", 640, 360)
             {
                 SupportedLocales = [CldrLocales.En, CldrLocales.Ja],
                 ResolveLocale = args is ["--locale", string tag] ? (_, _) => Locale.Parse(tag) : null,
             }
         );
+
+    // The keymap takes rows on the UI thread, which Run starts, so the root function of the one window binds the keys.
+    private static Element Root()
+    {
+        CommandsApp.BindKeys(Keymap.Default);
+        return CommandsApp.Root();
     }
 }
