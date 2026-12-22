@@ -652,7 +652,7 @@ public enum TileJustify : byte { Start, Center, End, SpaceAround, SpaceBetween, 
 - **a11y:** 行の節は、今の一覧と同じく並びの子にし、位置と数の口（`AccessiblePlace`・`AccessibleCount`・`AccessibleParent`）もそのまま使う。Core は、タイルの格子のために新しい役を持たない。GridView の役と位置は §13.1「GridView」にある
 - **キー:** Core は矢印を扱わない。Tab で作った行をたどる規則は、今の一覧と同じである。矢印の動きは GridView が持つ（§13.1「GridView」）
 - **割り当て:** 行を作らないフレーム（スクロール、範囲の中のホイール）は 0 B である（Issue #1503 の受け入れ条件）。段の中の数が変わるフレームは、段のキャッシュの配列を使い回し、配列が足りなくなって広げる時だけ割り当てる（PR #1505 の提案 8 で決定）
-- **入れないもの（P6 で決定）:** 大きさの違うタイル（WinUI の `LinedFlowLayout`、`ItemsRepeater.idl` 557 行目、揃えと伸ばし方は 109〜125 行目）とメイソンリーは、名前のある別の行 P02e4 にする。この行は同じ大きさのタイルだけを扱う
+- **入れないもの（P6 で決定）:** 大きさの違うタイル（WinUI の `LinedFlowLayout`、`ItemsRepeater.idl` 557 行目、揃えと伸ばし方は 109〜125 行目）とメイソンリーは、名前のある別の行にした。大きさの違うタイルは行 P02e4 で、下の「揃えた段のタイル」に設計がある。メイソンリーは行 P02e5 である。この行は同じ大きさのタイルだけを扱う
 - **確かめ方:**
   - Core（ヘッドレス）: `Columns` と `MinTileExtent` での段の中の数（floor と、1 と `MaxColumns` で抑えること）。`Fill` と `None` と `Justify` の 6 つの値で置く場所。`TileExtent` と `AspectRatio`。段を占める項目が段を切り、欠けた段が残ること。縦と横の格子。`PositionOf`・`IndexAt`・`VisibleRange`・`FocusIndex`・`ScrollToIndex` の項目の単位の意味。作る段の数が見える範囲と `CacheExtent` の分だけになること。リサイズで段の中の数が変わっても、作ったタイルのノードと Scope が残ること。`ListSignal` の差し替えの後の置く場所が、並び全体を渡し直した時と同じになること。受けない組み合わせの `ArgumentException`。行を作らないスクロールのフレームが割り当てないこと（Zero-Alloc のテスト）
   - WARP: 縦と横の格子、`None` と `Center`、段を占める見出しの画素
@@ -662,6 +662,66 @@ public enum TileJustify : byte { Start, Center, End, SpaceAround, SpaceBetween, 
   - 遠くへの `ScrollToIndex`
   - 段のキャッシュを 100 万タイルでも測る。段を占める項目がある時の、作り直しの時間とメモリと、番号と位置の行き来の時間である
   - NativeAOT の Release で、`bench` の規則のとおり測る。場面は、`flipview` と同じくウィンドウも GPU も使わない（P11 は窓を開くとして、走らせる前にオーナーに時間帯を伝えると決めていた。場面ができた後、2026-12-21 にオーナーがこの形に書き換えると決めた。[PR #1510 のコメント 7903910371](https://github.com/YUKIKEDA/XylemUI/pull/1510#issuecomment-7903910371)）。記録は `docs/benchmarks/p02e2-tile-grid.md` に書く（PR #1505 の提案 9 で決定）
+
+**揃えた段のタイル（行 P02e4。Grill で、2026-12-22 にオーナーがすべて推奨のとおりに決定、Issue #1554）:** 問い 1〜8 の答えは [Issue #1554 の本文](https://github.com/YUKIKEDA/XylemUI/issues/1554) にある。どの答えも、オーナーがセッションの中で尋ねられ、推奨の案を選んだものである。下では、決まった項に「問い N で決定」と書く。型と欄の名前、既定、問いに無い細部は、設計の PR の提案として書き、「提案 N（オーナーの確認待ち）」と印を付ける。上流は、WinUI を microsoft-ui-xaml の `3f2cbed9` で読んだ（下の行の番号は、`controls/dev/Repeater/` の `LinedFlowLayout.cpp`・`LinedFlowLayout.h`・`ItemsRepeater.idl` と、`controls/dev/ItemsView/` の `ItemsView.cpp`・`ItemsViewInteractions.cpp` のもの）。
+
+段の主軸の長さをそろえ、項目ごとの縦横の比から交差軸の長さを決めて、段に詰めて並べる（写真の一覧）。WinUI の `LinedFlowLayout`（`ItemsRepeater.idl` 557 行目）にあたる。下の「段」「行」は、上の「タイルの格子」と同じ意味である。項目ごとにキー、Scope、行を持つこと、番号の API が項目の単位であること（P9）、スクロールの基準、作る範囲、a11y、Tab の規則は、上の「タイルの格子」と同じにする。
+
+- **出す形（問い 1 で決定）:** この行は揃えた段だけを出す。列の幅をそろえて高さの違うタイルを詰めるメイソンリーは、名前のある別の行 P02e5 にする（`docs/roadmap.md`）。仮想化したメイソンリーは、読んだ範囲の WinUI（`ItemsRepeater.idl` の並べ方の型は `StackLayout`・`UniformGridLayout`・`FlowLayout`・`LinedFlowLayout`、476・434・512・557 行目。`FlowLayout` の中身は読んでいない）、Flutter 3.47.8 の本体（`rendering/sliver_grid.dart` の並べ方は 171 行目の `SliverGridRegularTileLayout` だけ）、Avalonia 12.1.4（`WrapPanel` は仮想化しない、`Avalonia.Controls/WrapPanel.cs` 39・218 行目）、GTK 4.18.6（`GtkFlowBox` はモデルの項目ごとに部品を作る、`gtk/gtkflowbox.c` 4076 行目）に無かった
+- **時期（問い 2 で決定）:** 設計はこの PR で決め、実装は v1 の部品の行（B1〜B12）の後に入れる
+
+```csharp
+// XylemUI.Core に足す。置き場所は問い 5、比は問い 4、向きと見出しは問い 6、余りは問い 7、最小と最大の長さは問い 8 で決定。
+// 型と欄の名前と既定は提案 1（オーナーの確認待ち）
+public sealed record VirtualOptions
+{
+    // …今の欄…
+    public TileLayout? Tiles { get; init; }
+    public LineLayout? Lines { get; init; }          // null（既定）なら使わない。値があれば、項目を揃えた段に並べる
+}
+
+public sealed record LineLayout
+{
+    public required float LineExtent { get; init; }        // 段の主軸の長さ（WinUI の LineHeight）
+    public Func<int, float>? AspectRatio { get; init; }    // 項目 i の比（交差軸の長さ ÷ 主軸の長さ）。0 以下か NaN なら測る。フレームの道で呼ぶ
+    public Func<int, float>? MinItemExtent { get; init; }  // 項目 i の交差軸の最小の長さ。NaN なら制限なし
+    public Func<int, float>? MaxItemExtent { get; init; }  // 項目 i の交差軸の最大の長さ。NaN なら制限なし
+    public float MainSpacing { get; init; }                // 段と段の間（WinUI の LineSpacing）
+    public float CrossSpacing { get; init; }               // 同じ段の項目の間の最小（WinUI の MinItemSpacing）
+    public TileStretch Stretch { get; init; } = TileStretch.Fill;     // 段の幅の余り（問い 7）
+    public TileJustify Justify { get; init; } = TileJustify.Start;   // Stretch が None の時の段の揃え
+    public Func<int, bool>? FullLine { get; init; }        // 段を 1 つ占める項目（問い 6）。フレームの道で呼ぶ
+}
+```
+
+- **置き場所（問い 5 で決定）:** 新しい要素は作らず、`VirtualOptions` に `Tiles` と並ぶ欄を足す。WinUI も、同じ `ItemsRepeater` の並べ方の型を `UniformGridLayout` と `LinedFlowLayout` で差し替える（`ItemsRepeater.idl` 434・557 行目）
+- **名前と既定（提案 1（オーナーの確認待ち））:** 型は `LineLayout`、欄は上のとおりにする。`LineExtent` は既定を持たず、0 以下か NaN なら `ArgumentOutOfRangeException` を投げる。WinUI の `LineHeight` の既定は NaN で（`LinedFlowLayout.h` 26 行目）、その時は項目から段の高さを決める。ここでは、上の「タイルの格子」がタイルを測らずに長さを決めたのと同じく、段の長さをアプリが渡す。`Stretch` と `Justify` は、上の `TileStretch` と `TileJustify` をそのまま使う（WinUI の 2 つの enum も同じ値を持つ、`ItemsRepeater.idl` 109〜125 行目）
+- **受けない組み合わせ（提案 2（オーナーの確認待ち））:** `Lines` と `Tiles` を一緒に渡すと `ArgumentException` を投げる。ほかは `Tiles` と同じで、`Loop`・`FixedExtent`・内部の `FillsViewport` と `ViewportRows`・`VirtualColumns`・箱の `.Gap()` とは一緒に受けない（上の「タイルの格子」の提案 3）。理由も同じで、長さと間隔の元を 1 つにするためである
+- **比の出どころ（問い 4 で決定）:** `AspectRatio` が返す比を使う。関数が無い項目と、0 以下か NaN を返した項目は、作った時に測る。行を、主軸を `LineExtent` に決め、交差軸を決めない制約で layout し、その交差軸の長さを `LineExtent` で割って比にする。まだ測っていない項目は、比の平均を使う。平均は、比の分かった項目（関数が返したものと測ったもの）の平均で、1 つも無ければ 1.0 である。WinUI も、比の無い項目に平均を使い、何も無ければ 1.0 にする（`LinedFlowLayout.cpp` 3472〜3490 行目）。WinUI は比を、範囲を示す事象で配列として受ける（`ItemsRepeater.idl` 542〜550 行目）。ここでは関数で受ける。WinUI は事象のたびに配列を作るので（`LinedFlowLayout.h` 783〜784 行目）、行を作らないフレームの割り当て 0 B を守れない
+  - **比を持つ場所（提案 3（オーナーの確認待ち））:** 分かった比は、番号ごとに、今の一覧が行の長さを持つ木（`LengthTree`、`src/XylemUI.Core/Elements/LengthTree.cs` 11 行目）に持つ。揃えた段では行の主軸の長さが `LineExtent` に決まっているので、行の長さの木は要らず、同じ木を比の木として使える。木の要約（測った値の和と数）が、そのまま比の平均になる。1 項目あたりのメモリは、今の一覧が行の長さに使う分と同じである。`ListSignal` の `Splice` は、今と同じく差し替えた範囲だけを直す
+  - **始めの平均（提案 4（オーナーの確認待ち））:** 関数が無い時、始めの 3 回の layout では、比の平均を 1.5・1.25・1.0 より小さくしない。WinUI と同じである（`LinedFlowLayout.cpp` 3512 行目からの説明）。読み込み中の項目の小さな比で平均が下がり、作ってすぐ捨てる行が出るのを防ぐ
+  - **比が変わった時（提案 5（オーナーの確認待ち））:** 関数の返す比が変わったことは、`ListSignal.Set` でその項目を差し替えて知らせる。差し替えた項目の比を読み直す。測った項目は、行の大きさが変わった時に測り直す（今の一覧の大きさのキャッシュと同じ）。WinUI は `InvalidateItemsInfo()`（`ItemsRepeater.idl` 579 行目）で全部の比を捨てる。ここでは知らせる口を `Set` の 1 つにする
+- **最小と最大の長さ（問い 8 で決定）:** 項目ごとに、交差軸の最小と最大の長さを受ける（WinUI の `SetMinWidths`・`SetMaxWidths`、`ItemsRepeater.idl` 549〜550 行目）。段を縮める時と広げる時に、この範囲を越えない。WinUI の、項目を段に固定する命令（`LockItemToLine`、`LinedFlowLayout.cpp` 56 行目）は出さない
+- **段の分け方（問い 3 で決定）:** WinUI の 2 つの道のうち、普通の道だけを持つ。見える所の周りの範囲（下の「並べる範囲」）だけで段のむらをならし、その外の段は平均で見積もる。全部の項目を前から 1 度見る速い道は持たない。WinUI は、速い道が幅の変わるたびに全部を並べ直し、項目がある数を越えると時間とメモリが利点を打ち消すと書いている（`LinedFlowLayout.cpp` 5756〜5761 行目）
+  - **並べる範囲（提案 6（オーナーの確認待ち））:** 作る範囲（見える範囲と前後の `CacheExtent`）を含み、見える長さの 5 倍になるまで前後に広げた範囲の項目で、段を分ける。WinUI が比を求める範囲と同じ 5 画面分である（`LinedFlowLayout.h` 781〜783 行目）
+  - **ならし方（提案 7（オーナーの確認待ち））:** WinUI の普通の道の 6 つの段階をそのまま採る（`LinedFlowLayout.cpp` 2084〜2100 行目の説明）。1. 段の幅に合わせて分け、段の平均の幅を出す。2. 平均の幅で分け直す。3. 平均の幅の 30% の内で、段の最初と最後の項目を手がかりに幅を変えて分け、点数の一番よいものを残す。4. 1 の平均と 3 の幅の間の幅で分ける。5. 4 の分け方から、段の最初か最後の項目を隣の段へ動かし、点数がよくならない試しが続くまで続ける。6. 決まった分け方で項目の長さを決める。点数は段ごとの、段の幅と項目の幅の和の差 d の和で、d が正（はみ出す）なら d の 3 乗、負なら d の 2 乗である（`LinedFlowLayout.cpp` 1537〜1577 行目）。最後の段は、幅に余りがあれば点数に入れない。その後に段がまだある時（並べる範囲の最後の段が並びの最後の段でない時）は入れる（同じファイルの 1148 行目）
+  - **使い回す配列（提案 8（オーナーの確認待ち））:** ならしに使う配列（段ごとの項目の数と幅、試しの分け方）は、並べる範囲の項目の数で取り、`TileLines` と同じく使い回す。範囲が広がって足りなくなった時だけ広げる。WinUI は、試しの分け方（`ItemsLayout`）ごとに、段の項目の数と幅の `std::vector` を持つ（`LinedFlowLayout.h` 220〜224 行目、`LinedFlowLayout.cpp` 4115 行目の `GetItemsLayout` が値で返す）。行を作らないフレームの割り当ては 0 B で、この条件は変えない（Issue #1554）
+- **範囲の外の見積もり（提案 9（オーナーの確認待ち））:** 範囲の外の項目 i の段は、1 段あたりの平均の数 a から floor(i / a) と見積もる（WinUI、`LinedFlowLayout.cpp` 4835〜4846 行目）。a は、交差軸の内容の箱の長さを W、`CrossSpacing` を s、比の平均を r として、(W + s) / (r × `LineExtent` + s) で、1 以上にする（同じファイルの 3512 行目からの、間隔を 1 つ多く数える分を幅に足す説明）。a は 1.1 の累乗に丸め、丸める前の値の差が 0.1 以下なら前の丸めた値を保つ（同じファイルの 7448〜7480 行目、`LinedFlowLayout.h` 813〜816 行目）。a が少し揺れても、遠くの項目の段の番号が変わらない
+  - **見出しの区間（問い 6 で決定、作りは提案 9）:** 段を占める項目は、上の「タイルの格子」と同じく、並びを区間に分ける。k 個のタイルの区間は ceil(k / a) 段と見積もる。区間ごとの（項目の数、段の数、長さ）の要約を、`TileLines` と同じ区間の B+ 木（`SummedTree`）に持つ。並べる範囲の中の区間は、見積もりでなく分けた段の数を使う。番号と位置の行き来は O(log g)（g は段を占める項目の数）で、a が変わった時だけ区間の要約を作り直す（区間の数に比例する）。100 万項目でも、リサイズのフレームで全部の項目を見ることはない。この条件は変えない（Issue #1554）
+- **見えている段を保つ（提案 10（オーナーの確認待ち））:** WinUI と同じく、前の layout で見えていた段は、分け方を変えずに保つ（`LinedFlowLayout.cpp` 920〜935 行目の説明）。並べる範囲は、保った段の前と後で別々にならす。次の時は、保った段も含めて、並べる範囲の全部をならし直す: 交差軸の内容の箱の長さが変わった時、a の丸めた値が変わった時、保った段の項目の比か最小・最大の長さが変わった時、`Splice` が保った段の項目を変えた時、見えている段が無い時。WinUI は、保った段（WinUI の言う frozen lines）の項目の大きさが変わった時に全部を並べ直し、前と後の項目の大きさが変わった時はその側だけを並べ直す（同じファイルの 1000〜1140 行目の説明）。幅が変わった時の WinUI の扱いは読んでいない
+- **スクロールの基準（提案 11（オーナーの確認待ち））:** 基準は今の一覧と同じく（見えている最初の項目のキー、その段の始めからのずれ）で持つ（上の「スクロールの基準」）。ならし直した後も、基準の項目の段を画面の同じ位置に置く（上の「タイルの格子」の提案 6 と同じ）。並べる範囲の外の位置は見積もりなので、範囲が動いて見積もりが分けた段に変わると、スクロールの位置の数とスクロールバーの長さは動くが、画面の中身は動かない。遠くへの `ScrollToIndex` は、見積もりの位置へ跳び、その項目の周りで並べる範囲を分け、`ScrollAlign` でその項目の段を揃える
+- **段の幅の余り（問い 7 で決定）:** 既定は、項目を広げて段を埋める（`TileStretch.Fill`）。`None` では広げず、段の余りを `Justify` で配る。どちらでも、段からはみ出す時は項目を縮める。最後の欠けた段は広げない。WinUI の既定は広げない `None` と `Start` である（`LinedFlowLayout.h` 22〜23 行目）。`None` の段は余りを `Justify` で配る（`LinedFlowLayout.cpp` 657 行目から）。速い道では、広げるのは `Fill` の時だけで（1930〜1935 行目）、縮めるのはどちらでも行う（1937〜1941 行目）。普通の道で縮める所は読んでいない。既定をそろえないのは、上の「タイルの格子」の既定（P7）とそろえるためである
+- **向き（問い 6 で決定）:** 縦と横の両方を持つ。横にスクロールする時は、段は縦の一列で、`LineExtent` はその列の幅、比は高さ ÷ 幅である。WinUI の `LinedFlowLayout` は縦のスクロールだけで、左から右へ並べる（`LinedFlowLayout.cpp` 44 行目の `IndexBasedLayoutOrientation.LeftToRight`）。右から左の書字は、ほかの部品と同じく行 P03b で入れる
+- **GridView（提案 12（オーナーの確認待ち））:** 行 B4 の GridView（§13.1「GridView」）の 4 つの overload に、`TileLayout tiles` の代わりに `LineLayout lines` を受ける 4 つを足す。役、選択、見出し、並べ替えは今の GridView と同じである。段に沿った矢印（G2）と Home・End（G6）も同じである。段をまたぐ矢印は、段の中の位置の数でなく画素で近いものを選ぶ。WinUI の `ItemsView` の規則（`ItemsViewInteractions.cpp` 82〜260 行目と 334〜420 行目）と同じである:
+  - 動き始めた項目の中心を基準の点として覚える（`ItemsView.cpp` 2255〜2262 行目）。段をまたいで動く間は保ち、今の GridView の「列の記憶」（G5）と同じ時に捨てる。WinUI は箱の大きさが変わった時にも基準を取り直す（`ItemsView.cpp` 959 行目）ので、交差軸の長さが変わった時にも捨てる
+  - 候補は、今の項目の段の先（上なら上、下なら下）に全部が入る項目である。丸めの幅（倍率 1 以下で 0.5、それより上で 2 ÷ 倍率）を許す（`ItemsViewInteractions.cpp` 358〜386 行目）。先に段の間の距離の小さいもの、同じなら中心と基準の点の距離の小さいものを選ぶ。番号の順に読み、段の間の距離が大きくなったら読むのをやめる。基準の点にある項目が見つかれば、そこで決める（同じファイルの 220〜240 行目）
+  - 選べない項目と見出しの扱いは、今の GridView の「選べない項目のある段」と「グループの欠けた段」と同じである。PageUp と PageDown（G6）も、段の中の位置の代わりに基準の点を使う
+  - 段をまたぐ矢印の行き先は、作った行の矩形から選ぶ。今の段の隣の段は、作る範囲の中にある
+- **確かめ方:**
+  - Core（ヘッドレス）: 比の関数・測った比・平均で決まる項目の長さ。最小と最大の長さ。6 つの段階のならしが、決まった入力で WinUI と同じ段の分け方になること（WinUI の分け方を表に写して比べる）。最後の段の点数。保った段が、スクロール・`Splice`・比の変化で、上の条件のとき以外は変わらないこと。基準の項目の段が、ならし直しの後も画面の同じ位置にあること。範囲の外の見積もりと、a の丸め。見出しの区間。縦と横。受けない組み合わせの例外。行を作らないスクロールのフレームが割り当てないこと（Zero-Alloc のテスト）
+  - Primitives: GridView の段をまたぐ矢印が、項目の幅の違う段で基準の点に一番近い項目へ動くこと。基準を捨てる時と保つ時
+  - WARP: 縦と横、`Fill` と `None` と `Center`、見出しのある段の画素
+- **測ること（提案 13（オーナーの確認待ち））:** `XylemUI.E2E` に場面 `linedtiles` を足す。窓も GPU も使わない（場面 `tilegrid` と同じ）。100 万項目で、交差軸の長さが変わるフレーム（並べる範囲のならし直しと、区間の要約の作り直し）、ならし 1 回の時間、遠くへの `ScrollToIndex`、スクロールのフレームの段ごとの時間と割り当て（行を作らないフレームは 0 B）を測る。比を関数で渡す形と、測る形の両方で測る。NativeAOT の Release で、`bench` の規則のとおり測り、記録は `docs/benchmarks/p02e4-lined-tiles.md` に書く
 
 ### 3.4.1 スクロール座標系
 
