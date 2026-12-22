@@ -45,6 +45,11 @@ internal struct InheritedTextStyle
     public float LineHeight;
 
     /// <summary>
+    /// The alignment of the lines (design §4.12).
+    /// </summary>
+    public TextAlignment Alignment;
+
+    /// <summary>
     /// Sets the fields a nearer style sets to its values: the nearer container wins.
     /// </summary>
     /// <param name="nearer">The nearer style.</param>
@@ -71,7 +76,8 @@ internal struct InheritedTextStyle
             && ((fields & TextStyleFields.Slant) == 0 || Slant == other.Slant)
             && ((fields & TextStyleFields.Stretch) == 0 || Stretch == other.Stretch)
             && ((fields & TextStyleFields.Size) == 0 || Size == other.Size)
-            && ((fields & TextStyleFields.LineHeight) == 0 || LineHeight == other.LineHeight);
+            && ((fields & TextStyleFields.LineHeight) == 0 || LineHeight == other.LineHeight)
+            && ((fields & TextStyleFields.Alignment) == 0 || Alignment == other.Alignment);
     }
 
     /// <summary>
@@ -124,6 +130,19 @@ internal struct InheritedTextStyle
         return new TextStyleKey(new FontRequest(family, weight, slant, stretch), size, current.Language, lineHeight);
     }
 
+    /// <summary>
+    /// Returns the alignment of the lines a text leaf takes under this style (design §4.12, "Inheritance"): its own when it set one,
+    /// else this style's when it sets one, else <see cref="TextAlignment.Start"/>.
+    /// </summary>
+    /// <param name="own">The fields the leaf set itself.</param>
+    /// <param name="current">The leaf's alignment now, which is its own when <paramref name="own"/> has
+    /// <see cref="TextStyleFields.Alignment"/>.</param>
+    /// <returns>The alignment.</returns>
+    public readonly TextAlignment ResolveAlignment(TextStyleFields own, TextAlignment current) =>
+        (own & TextStyleFields.Alignment) != 0 ? current
+        : (Fields & TextStyleFields.Alignment) != 0 ? Alignment
+        : TextAlignment.Start;
+
     // Copies the given fields of another style.
     private void Take(in InheritedTextStyle other, TextStyleFields fields)
     {
@@ -155,6 +174,11 @@ internal struct InheritedTextStyle
         if ((fields & TextStyleFields.LineHeight) != 0)
         {
             LineHeight = other.LineHeight;
+        }
+
+        if ((fields & TextStyleFields.Alignment) != 0)
+        {
+            Alignment = other.Alignment;
         }
 
         Fields |= fields;

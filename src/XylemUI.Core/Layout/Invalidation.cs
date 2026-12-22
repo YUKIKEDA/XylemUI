@@ -23,6 +23,7 @@ internal static class Invalidation
             ChangeKind.Color => DirtyFlags.Paint,
             ChangeKind.TransformProp => DirtyFlags.Transform | DirtyFlags.Paint | DirtyFlags.HitTest,
             ChangeKind.A11yLabel => DirtyFlags.Semantics,
+            ChangeKind.Layout => DirtyFlags.Layout | DirtyFlags.Paint | DirtyFlags.HitTest,
             ChangeKind.Clip => DirtyFlags.Paint | DirtyFlags.HitTest,
             _ => throw new UnreachableException(),
         };
@@ -56,7 +57,7 @@ internal static class Invalidation
             ErrorReporting.Forget(tree, node);
         }
 
-        if (kind is ChangeKind.TextContent or ChangeKind.Font && TryMarkContentChange(tree, node, flags))
+        if (kind is ChangeKind.TextContent or ChangeKind.Font or ChangeKind.Layout && TryMarkContentChange(tree, node, flags))
         {
             return;
         }

@@ -172,17 +172,27 @@ public static partial class Fluent
         PopoverSurface(theme, content, PopoverPadding, static t => t.Typography.Body1);
 
     // The popover's surface of a padding and a text: the small popover's 12 (usePopoverSurfaceStyles.styles.ts line 53) holds an
-    // info button's information in Caption1 (react-infolabel's useInfoButtonStyles.styles.ts lines 99 to 105).
-    private static Element PopoverSurface(IReadOnlySignal<FluentTheme> theme, Element content, float padding, Func<FluentTheme, FluentTextStyle> text)
+    // info button's information in Caption1 (react-infolabel's useInfoButtonStyles.styles.ts lines 99 to 105). An arrow of a height
+    // above 0 is drawn from the side the popup was placed on (Fluent.PopoverArrow.cs); 0 draws none.
+    private static Element PopoverSurface(
+        IReadOnlySignal<FluentTheme> theme,
+        Element content,
+        float padding,
+        Func<FluentTheme, FluentTextStyle> text,
+        float arrow = 0
+    )
     {
         Element surface = Elements.Box(content).Padding(padding).Border(PopoverBorder, default(Color));
-        Element wrap = Elements.Box(surface);
+        PopoverArrow? drawn = arrow > 0 ? new PopoverArrow(PopupPlacedSide.Read(), arrow) : null;
+        Element wrap = drawn is null ? Elements.Box(surface) : Elements.Column(surface, drawn.Front);
         _ = Effect.Create(() =>
         {
             FluentTheme t = theme.Get();
             FluentColors c = t.Colors;
             FluentTextStyle body = text(t);
             float radius = t.Radii.BorderRadiusMedium;
+            drawn?.Take(t, wrap);
+
             _ = wrap.CornerRadius(radius).Shadow(t.Shadows.Shadow16.Ambient);
             _ = surface
                 .Background(c.ColorNeutralBackground1)
