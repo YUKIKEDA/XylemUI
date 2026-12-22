@@ -10,7 +10,8 @@ namespace XylemUI;
 internal sealed class TextLeaf
 {
     // The alignment of the lines in the low two bits, then whether they run right to left, whether the leaf set the alignment
-    // itself, and whether it set its language: one byte, so that the leaf grows by the content width alone (design §3.2, "Memory").
+    // itself, and whether it set its language: one byte, in the room the font generation left when it moved to the shaped cache
+    // (design §3.2, "Memory").
     private const int AlignmentBits = 0b11;
     private const int RightToLeftBit = 1 << 2;
     private const int OwnAlignmentBit = 1 << 3;
@@ -90,9 +91,14 @@ internal sealed class TextLeaf
 
     /// <summary>
     /// Gets or sets the width the lines are aligned in, in logical pixels (design §4.12, "The width"): the content box's width the
-    /// leaf's last layout committed, or the width of the lines' box a draw function's layout returned.
+    /// leaf's last layout committed, or the width of the lines' box a draw function's layout returned. It is kept with the lines, in
+    /// <see cref="LineBreakCache.ContentWidth"/>, so that the leaf stays 144 bytes (design §3.2, "Memory"); 0 before the first layout.
     /// </summary>
-    public float ContentWidth { get; set; }
+    public float ContentWidth
+    {
+        get => LineBreaks?.ContentWidth ?? 0;
+        set => (LineBreaks ??= new LineBreakCache()).ContentWidth = value;
+    }
 
     /// <summary>
     /// Replaces the alignment of the lines and their direction.
@@ -319,12 +325,6 @@ internal sealed class TextLeaf
     }
 
     /// <summary>
-    /// Gets or sets the number of app font files (<see cref="XylemUI.Text.AppFontSet.Generation"/>) when the caches were last
-    /// made: a file registered since may give the leaf's family another font (design §4.5, "App fonts").
-    /// </summary>
-    public int FontGeneration { get; set; }
-
-    /// <summary>
     /// Gets the fewest lines the leaf's content is high (design §13.1, "Fields that grow with their content"); 0 for a leaf
     /// without line limits, whose content is as high as its lines.
     /// </summary>
@@ -376,6 +376,13 @@ internal sealed class ShapedTextCache
     /// Gets a value indicating whether the results are those of the leaf's text and style.
     /// </summary>
     public bool Valid { get; private set; }
+
+    /// <summary>
+    /// Gets or sets the number of app font files (<see cref="XylemUI.Text.AppFontSet.Generation"/>) when the caches were last
+    /// made: a file registered since may give the leaf's family another font (design §4.5, "App fonts"). It is kept here, not on the
+    /// leaf, so that the leaf stays 144 bytes (design §3.2, "Memory").
+    /// </summary>
+    public int FontGeneration { get; set; }
 
     // The result a text is shaped into, kept with its arrays while the text is empty, so that a text typed again reuses them.
     private ShapingResult? _result;
@@ -496,15 +503,33 @@ internal sealed class LineBreakCache
     private Sizes _sizes;
     private long _clock;
 
+    // The count and the committed index, at most Capacity, in a byte each: with the content width the cache stays 136 bytes
+    // (design §3.2, "Memory").
+    private byte _count;
+    private sbyte _committed = -1;
+
     /// <summary>
     /// Gets the number of widths kept.
     /// </summary>
-    public int Count { get; private set; }
+    public int Count
+    {
+        get => _count;
+        private set => _count = (byte)value;
+    }
 
     /// <summary>
     /// Gets the index of the entry the last layout (its commit) used; -1 when none.
     /// </summary>
-    public int Committed { get; private set; } = -1;
+    public int Committed
+    {
+        get => _committed;
+        private set => _committed = (sbyte)value;
+    }
+
+    /// <summary>
+    /// Gets or sets the width the committed lines are aligned in (<see cref="TextLeaf.ContentWidth"/>, design §4.12).
+    /// </summary>
+    public float ContentWidth { get; set; }
 
     /// <summary>
     /// Returns a kept entry.
