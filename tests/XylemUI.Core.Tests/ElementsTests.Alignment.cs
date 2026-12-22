@@ -10,6 +10,8 @@ public sealed partial class ElementsTests
     public static TheoryData<string> AlignmentFixtureNames =>
         [
             "flex/align_self_center__border_box_ltr",
+            "flex/align_items_center__border_box_ltr",
+            "grid/grid_align_items_sized_center__border_box_ltr",
             "flex/flex_safe_align_self_center_overflow__border_box_ltr",
             "flex/absolute_safe_align_self_end_overflow__border_box_ltr",
             "flex/align_content_center_single_line__border_box_ltr",
@@ -34,7 +36,7 @@ public sealed partial class ElementsTests
     /// <remarks>
     /// Preconditions:
     /// - Cases from the <c>flex</c>, <c>block</c>, and <c>grid</c> fixture files with <c>align-self</c>, <c>justify-self</c>,
-    ///   <c>justify-items</c>, <c>align-content</c>, and <c>justify-content</c>, with and without <c>safe</c>, on a child in the
+    ///   <c>justify-items</c>, <c>align-items</c>, <c>align-content</c>, and <c>justify-content</c>, with and without <c>safe</c>, on a child in the
     ///   flow and on an absolute one. Each test's tree is written with <c>Row</c>, <c>Box</c>, <c>Grid</c>, and the public methods;
     ///   a block with more than one child appends its children to a box, as the public methods have no block of several children.
     ///   Its root is the item of a row in the scene's window, as in the scenes of row B11.
@@ -751,6 +753,21 @@ public sealed partial class ElementsTests
         {
             // width 100, height 100 > align-self center, width 10, height 10
             "flex/align_self_center__border_box_ltr" => Row(Box().Width(10).Height(10).AlignSelf(AlignItems.Center)).Width(100).Height(100),
+
+            // align-items center, width 100, height 100 > width 10, height 10
+            "flex/align_items_center__border_box_ltr" => Row(Box().Width(10).Height(10)).AlignItems(AlignItems.Center).Width(100).Height(100),
+
+            // grid of 40 40 40 by 40 40 40, align-items center, width 120, height 120 > 20 x 20 at row 1 column 1, 60 x 60 at row 3
+            // column 3
+            "grid/grid_align_items_sized_center__border_box_ltr" => Grid(
+                    [forty, forty, forty],
+                    [forty, forty, forty],
+                    Box().Width(20).Height(20).GridRow(1).GridColumn(1),
+                    Box().Width(60).Height(60).GridRow(3).GridColumn(3)
+                )
+                .AlignItems(AlignItems.Center)
+                .Width(120)
+                .Height(120),
 
             // width 100, height 100 > align-self safe center, flex-shrink 0, width 50, height 150
             "flex/flex_safe_align_self_center_overflow__border_box_ltr" => Row(Box().Width(50).Height(150).AlignSelf(AlignItems.Center, Safe))

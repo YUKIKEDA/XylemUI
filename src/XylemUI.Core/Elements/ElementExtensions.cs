@@ -341,8 +341,8 @@ public static partial class ElementExtensions
     /// <summary>
     /// Sets how a container distributes the space across its lines (CSS's <c>align-content</c>, design §2.13, "The alignment of one
     /// child, the lines, and overflow"): a column's or a row's lines across, a grid's rows along its height, and a block's children
-    /// together along its height. A row or a column of one line, as every one is that does not wrap, fills its height with that
-    /// line, so the value changes nothing there. The same value again changes nothing.
+    /// together along its height. A row or a column of one line, as every one is that does not wrap, gives that line its whole
+    /// cross size (a row's height, a column's width), so the value changes nothing there. The same value again changes nothing.
     /// </summary>
     /// <param name="element">The column, the row, the grid, or the block.</param>
     /// <param name="value">The distribution.</param>
