@@ -462,7 +462,8 @@ internal static partial class LayoutEngine
         Span<GridItemState> items,
         SubgridStack subgrids,
         scoped in SubgridParent parent,
-        OptionalSize innerNodeSize
+        OptionalSize innerNodeSize,
+        bool keep
     )
     {
         int direct = items.Length;
@@ -488,17 +489,21 @@ internal static partial class LayoutEngine
             }
 
             int frame = PushSubgridFrame(tree, subgrids, in items[i], SubgridMode.Export, in parent);
+            subgrids.Frames[frame].Keep = keep;
             SideOf(in items[i]).Frame = frame;
             int mark = subgrids.ExportCount;
 
-            // A subgrid gives the same items for the same frame and the same space: an export of this run of the outermost grid
-            // is given again (design §3.3, question 9).
-            if (!subgrids.ReplayExport(frame, innerNodeSize))
+            // A subgrid gives the same items for the same frame and the same space: in a grid that runs inside another subgrid's
+            // frame, an export of this layout request is given again (design §3.3, question 9).
+            if (!keep || !subgrids.ReplayExport(frame, innerNodeSize))
             {
                 subgrids.DropMeasures(tree, items[i].Node);
                 LayoutChild(tree, items[i].Node, in exportInput, commit: false);
                 subgrids.DropMeasures(tree, items[i].Node);
-                subgrids.KeepExport(frame, innerNodeSize, mark);
+                if (keep)
+                {
+                    subgrids.KeepExport(frame, innerNodeSize, mark);
+                }
             }
 
             ref SubgridItemState side = ref SideOf(in items[i]);
@@ -537,6 +542,7 @@ internal static partial class LayoutEngine
                 if (SideOf(in items[i]).SubgridAxes != 0)
                 {
                     int frame = PushSubgridFrame(tree, subgrids, in items[i], SubgridMode.Layout, in parent);
+                    subgrids.Frames[frame].Keep = keep;
                     SideOf(in items[i]).Frame = frame;
                 }
             }
@@ -1117,6 +1123,11 @@ internal static partial class LayoutEngine
 
         // The node's innermost frame before this one, plus 1 (0 for none): it is again the innermost when this one is popped.
         public int Previous;
+
+        // Whether the subgrid's export and measurements under this frame are kept for the layout request: only where the grid
+        // that gave the frame runs inside another subgrid's frame, and so may run again with the same tracks (design §3.3,
+        // question 9). Elsewhere keeping them cost 13 % of a one-level subgrid scene and saved no run (docs/benchmarks/p02f2.md).
+        public bool Keep;
     }
 
     // The frames of the subgrids being laid out on this thread and the items they give, last in, first out. Its arrays grow and
@@ -1265,6 +1276,12 @@ internal static partial class LayoutEngine
         public void SwitchMeasures(UiTree tree, int frame)
         {
             ref readonly SubgridFrame f = ref Frames[frame];
+            if (!f.Keep)
+            {
+                DropMeasures(tree, f.Node);
+                return;
+            }
+
             ref NodeVersions record = ref RecordOf(f.Node);
             int match = 0;
             for (int v = record.Head; v != 0; v = _versions[v - 1].Next)

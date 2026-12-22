@@ -303,7 +303,7 @@ internal static partial class LayoutEngine
                 frameTop = subgrids.FrameCount;
                 floatTop = subgrids.FloatCount;
                 subgridNameTop = subgrids.NameCount;
-                items = HoistSubgridItems(tree, itemScratch, itemTop, items, subgrids, in parent, c.InnerNodeSize);
+                items = HoistSubgridItems(tree, itemScratch, itemTop, items, subgrids, in parent, c.InnerNodeSize, keep: frameTop > 0);
                 items = AddSubgridEdges(tree, itemScratch, itemTop, items, parent.MarginBasis);
             }
 
