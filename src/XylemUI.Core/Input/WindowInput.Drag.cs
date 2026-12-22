@@ -38,6 +38,16 @@ internal sealed partial class WindowInput
                 continue;
             }
 
+            if (drag.Swipe is { } swipe)
+            {
+                if (SettleSwipe(drag, swipe, frameTime))
+                {
+                    more = true;
+                }
+
+                continue;
+            }
+
             // A move by index after the fling started ends it (ScrollState.IndexMoves).
             if (!_tree.Nodes.IsAlive(drag.Container) || (_tree.ScrollStateOf(drag.Container) is { } moved && moved.IndexMoves != drag.IndexMoves))
             {
@@ -89,6 +99,52 @@ internal sealed partial class WindowInput
         }
 
         return more;
+    }
+
+    // One frame of a swipe's spring toward where its release sent the pages, as a snapping container's (Settle): the pages move by
+    // the spring's step, and come to rest on the target once within 1/s logical pixels and slower than 1/(0.05 s) a second. Returns
+    // whether the spring goes on.
+    private bool SettleSwipe(ScrollDrag drag, ISwipeHost swipe, TimeSpan frameTime)
+    {
+        if (!_tree.Nodes.IsAlive(drag.Container))
+        {
+            Release(drag);
+            swipe.SwipeSettled();
+            return false;
+        }
+
+        if (!drag.Started)
+        {
+            drag.Started = true;
+            drag.Last = frameTime;
+        }
+
+        double seconds = (frameTime - drag.Last).TotalSeconds;
+        drag.Last = frameTime;
+        float position = drag.SnapPosition.X;
+        float target = drag.SnapTarget.X;
+        SnapSpring.Step(ref position, ref drag.SnapVelocity.X, target, seconds);
+        bool rest = MathF.Abs(position - target) < 1 / _frames.Scale && MathF.Abs(drag.SnapVelocity.X) < 1 / (0.050f * _frames.Scale);
+        if (rest)
+        {
+            position = target;
+        }
+
+        float moved = position - drag.SnapPosition.X;
+        drag.SnapPosition.X = position;
+        if (moved != 0)
+        {
+            swipe.SwipeMoved(moved);
+        }
+
+        if (!rest)
+        {
+            return true;
+        }
+
+        Release(drag);
+        swipe.SwipeSettled();
+        return false;
     }
 
     // One axis of a fling at t seconds: its position, kept in the range; the axis stops when its time is over or the range cut it
@@ -166,6 +222,12 @@ internal sealed partial class WindowInput
         if (driving && pointer.Drag is { } drag && drag.Active == input.PointerId)
         {
             Vector2 moved = new Vector2(input.X - previousX, input.Y - previousY) / _frames.Scale;
+            if (drag.Swipe is { } swipe)
+            {
+                swipe.SwipeMoved(moved.X);
+                return;
+            }
+
             _ = ScrollBy(drag.Container, new Vector2(drag.Horizontal ? -moved.X : 0, drag.Vertical ? -moved.Y : 0), ScrollSource.Pan);
         }
     }
@@ -210,6 +272,12 @@ internal sealed partial class WindowInput
                 continue;
             }
 
+            // The mouse does not swipe, and leaves a swipe's pages to settle.
+            if (drag.Swipe is not null && pointer.Type == PointerType.Mouse)
+            {
+                continue;
+            }
+
             if (drag.FromTouchpad)
             {
                 if (drag.Flinging && pointer.Type != PointerType.Mouse)
@@ -223,10 +291,16 @@ internal sealed partial class WindowInput
             if (holder.IsNone)
             {
                 holder = node;
-                dragged = drag.Flinging ? null : drag;
+                dragged = drag.Flinging && drag.Swipe is null ? null : drag;
             }
 
-            if (drag.Flinging)
+            // A swipe's pages that settle stop where they are, and the press's finger drives them (Flutter's HoldScrollActivity
+            // under a PageView's spring); a scroll container's fling stops.
+            if (drag.Flinging && drag.Swipe is not null)
+            {
+                drag.Flinging = false;
+            }
+            else if (drag.Flinging)
             {
                 Release(drag);
             }
@@ -285,6 +359,11 @@ internal sealed partial class WindowInput
     private bool TryStartDrag(NodeHandle node, PointerState pointer, in PointerInput input)
     {
         float scale = _frames.Scale;
+        if (_tree.SwipeHostOf(node) is { } swipe)
+        {
+            return TakeSwipe(node, swipe, pointer, input, (input.X - pointer.DownAt.X) / scale);
+        }
+
         return TakeScroll(node, pointer, input, (input.X - pointer.DownAt.X) / scale, (input.Y - pointer.DownAt.Y) / scale, cancelPress: true);
     }
 
@@ -341,6 +420,36 @@ internal sealed partial class WindowInput
         return true;
     }
 
+    // Whether the node, which swipes (design §13.1, "The content's touch swipe"), takes the pointer's drag for a move of dx logical
+    // pixels across from the press: past the slop, with a page that way, and not in another drag. It is measured across alone, as a
+    // container that scrolls across is, so that a container inside that scrolls down takes a finger that passes the slop down first.
+    // The press's node gets a cancel and no click, and the node takes the capture.
+    private bool TakeSwipe(NodeHandle node, ISwipeHost swipe, PointerState pointer, in PointerInput input, float dx)
+    {
+        if (Math.Abs(dx) <= TouchSlop || FindDrag(node) is not null || !swipe.CanSwipe(dx < 0))
+        {
+            return false;
+        }
+
+        NodeHandle pressed = CapturedNode(pointer);
+        pointer.ClickOrigin = default;
+        pointer.Pressing = false;
+        ClearPressed(pointer);
+        if (!pressed.IsNone)
+        {
+            Route(PointerEventKind.Cancel, pressed, input, bubbleOnly: false);
+        }
+
+        pointer.Capture = node;
+        ScrollDrag drag = _spareDrags.Count > 0 ? _spareDrags.Pop() : new ScrollDrag();
+        drag.Begin(node, horizontal: true, vertical: false, input.PointerId);
+        drag.Swipe = swipe;
+        _drags.Add(drag);
+        pointer.Drag = drag;
+        swipe.SwipeStarted(dx < 0);
+        return true;
+    }
+
     // A pointer leaves its drag: a release, or a capture lost. The drag passes to the first finger still on it (monodrag.dart lines
     // 781 to 782); the last one's release flings the container when Flutter's conditions hold.
     private void EndDrag(PointerState pointer, in PointerInput input, bool fling)
@@ -355,6 +464,28 @@ internal sealed partial class WindowInput
                 drag.Active = drag.First;
             }
 
+            return;
+        }
+
+        if (drag.Swipe is { } swipe)
+        {
+            (double, double, double, double) swiped = fling && pointer.Tracker is { } swipeTracker ? swipeTracker.Estimate(input.Timestamp) : default;
+            (double vx, _, bool flings) = ReleaseVelocity(drag, swiped);
+            if (swipe.SwipeReleased(vx, flings, cancelled: !fling, out float offset, out float target))
+            {
+                drag.FlingX = true;
+                drag.FlingY = false;
+                drag.Snapping = true;
+                drag.SnapPosition = new Vector2(offset, 0);
+                drag.SnapTarget = new Vector2(target, 0);
+                drag.SnapVelocity = new Vector2((float)vx, 0);
+                drag.Flinging = true;
+                drag.Started = false;
+                _frames.RequestFrame();
+                return;
+            }
+
+            Release(drag);
             return;
         }
 
@@ -536,6 +667,9 @@ internal sealed partial class WindowInput
 
         // Whether a touchpad's pan made it (row I1c), which keeps no press out of the container.
         public bool FromTouchpad;
+
+        // What a swipe moves in place of a scroll position (design §13.1, "The content's touch swipe"); none for a container.
+        public ISwipeHost? Swipe;
         public int Active;
         public bool Flinging;
         public bool Started;
@@ -566,6 +700,7 @@ internal sealed partial class WindowInput
             Horizontal = horizontal;
             Vertical = vertical;
             FromTouchpad = false;
+            Swipe = null;
             Count = 0;
             Flinging = false;
             Snapping = false;
