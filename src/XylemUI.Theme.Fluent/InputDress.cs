@@ -645,6 +645,7 @@ internal sealed class InputDress
             // corner at the box's corner is borderRadiusMedium less the border (S lines 297 to 308).
             float stroke = theme.Sizes.StrokeWidths.StrokeWidthThin;
             float radius = Math.Max(0, (_box.Underline ? 0 : theme.Radii.BorderRadiusMedium) - stroke);
+
             // They are compared with those the part wrote last, not with the node's: the button is handed to the app's SpinButton, so
             // a size or corners the app chained on it stay at a light and dark switch (PR #1573's review).
             if (!_laid || _laidSmall != small || _laidRadius != radius)
