@@ -84,6 +84,7 @@ public sealed class FluentRollingPickerTests
     ///   its border of 1 on each side); its content 294 wide.
     /// - The band 286 by 40, 4 from the content's left, centered on the columns' middle (the rectangles are each in their parent's
     ///   space), colorBrandBackground with corners 4.
+    /// - The columns, and the lines on their left, drawn after the band, as WinUI's spacers are above its band.
     /// - Three columns 360 high, in "en"'s order sharing the content less the two lines as 132 to 78 to 78; the month's chosen row
     ///   40 high in colorNeutralForegroundOnBrand with no hover, and its plain row colorNeutralForeground1 hovered
     ///   colorSubtleBackgroundHover; both looks as wide as the column.
@@ -125,6 +126,7 @@ public sealed class FluentRollingPickerTests
         Assert.Equal(((Paint?)c.ColorBrandBackground, new CornerRadii(4)), (VisualOf(app, band).Background, VisualOf(app, band).Radii));
         Assert.Equal(3, columns.Count);
         Assert.All(columns, column => Assert.Equal(360f, app.Tree.GetRect(column.Node).Height));
+        Assert.True(After(app, content, band, columns[1].Node));
         Assert.Equal(292f * 132 / 288, month.Width, 0.01f);
         Assert.Equal((292f * 78 / 288) + 1, app.Tree.GetRect(columns[1].Node).Width, 0.01f);
         Assert.Equal(40f, app.Tree.GetRect(chosen).Height);
@@ -540,6 +542,26 @@ public sealed class FluentRollingPickerTests
         }
 
         throw new InvalidOperationException("The column has no selected row.");
+    }
+
+    // Whether a node is drawn after a child of a parent: the parent's child that holds the node comes after that child.
+    private static bool After(HeadlessApp app, NodeHandle parent, NodeHandle child, NodeHandle node)
+    {
+        NodeHandle holder = node;
+        while (app.Tree.Nodes.GetRef(holder).Parent != parent)
+        {
+            holder = app.Tree.Nodes.GetRef(holder).Parent;
+        }
+
+        for (NodeHandle at = app.Tree.Nodes.GetRef(child).NextSibling; !at.IsNone; at = app.Tree.Nodes.GetRef(at).NextSibling)
+        {
+            if (at == holder)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // A row's two looks: the plain one, then the chosen one.
