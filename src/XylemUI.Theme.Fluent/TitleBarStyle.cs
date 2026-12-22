@@ -9,6 +9,12 @@ namespace XylemUI.Theme.Fluent;
 public sealed record TitleBarStyle
 {
     /// <summary>
+    /// Gets the bar's height; <see langword="null"/> for <see cref="TitleBarHeight.Compact"/>, 32 high. The buttons stay 46 wide and
+    /// take the bar's height.
+    /// </summary>
+    public TitleBarHeight? Height { get; init; }
+
+    /// <summary>
     /// Gets the bar's background; <see langword="null"/> for none, which shows the root box or Mica behind the bar.
     /// </summary>
     public Color? Background { get; init; }
