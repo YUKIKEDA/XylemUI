@@ -161,7 +161,7 @@ public static partial class Primitive
             string text = EmojiTable.TextOf(index, tone);
             Element content = options.Cell?.Invoke(text) ?? Elements.Text(text);
             _tree.SetPartAccessibility(content.Node, Roles.Excluded);
-            return Box(content)
+            return Row(content)
                 .AlignItems(AlignItems.Center)
                 .JustifyContent(JustifyContent.Center)
                 .Accessible(Computed.Create(() => new AccessibilityInfo { Name = _strings.Get().EmojiNames.NameOf(index, tone) }));

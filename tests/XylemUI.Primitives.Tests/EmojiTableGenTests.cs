@@ -46,14 +46,14 @@ public sealed class EmojiTableGenTests : IDisposable
             ("\u263A", "smiling face", "face"),
             ("\U0001F44B", "waving hand", "hand|wave"),
             ("\U0001F3C1", "chequered flag", "racing"),
-            ("\U0001F3FB", "light skin tone", ""),
-            ("\U0001F3FC", "medium-light skin tone", ""),
-            ("\U0001F3FD", "medium skin tone", ""),
-            ("\U0001F3FE", "medium-dark skin tone", ""),
-            ("\U0001F3FF", "dark skin tone", "")
+            ("\U0001F3FB", "light skin tone", string.Empty),
+            ("\U0001F3FC", "medium-light skin tone", string.Empty),
+            ("\U0001F3FD", "medium skin tone", string.Empty),
+            ("\U0001F3FE", "medium-dark skin tone", string.Empty),
+            ("\U0001F3FF", "dark skin tone", string.Empty)
         ),
         [Annotations("ja")] = Annotation(("\U0001F44B", "手を振る", "手")),
-        [Annotations("de")] = Annotation(("\U0001F600", "grinsendes Gesicht", "lol"), ("\U0001F3C1", "Zielflagge", "")),
+        [Annotations("de")] = Annotation(("\U0001F600", "grinsendes Gesicht", "lol"), ("\U0001F3C1", "Zielflagge", string.Empty)),
         [Annotations("de-CH")] = Annotation(("\U0001F600", "grinsendes Gesicht", "lol")),
         [Labels("en")] = Label("en", EnglishGroups),
         [Labels("ja")] = Label("ja", "スマイリーと人々|動物と自然|食事と飲み物|旅行と場所|アクティビティ|物|記号|旗"),
@@ -272,7 +272,11 @@ public sealed class EmojiTableGenTests : IDisposable
         {
             foreach ((string path, string text) in _zip)
             {
-                using var writer = new StreamWriter(zip.CreateEntry(path).Open(), new UTF8Encoding(false));
+                ZipArchiveEntry entry = zip.CreateEntry(path);
+
+                // The same bytes in each run: the tool writes the zip's hash into the tables.
+                entry.LastWriteTime = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+                using var writer = new StreamWriter(entry.Open(), new UTF8Encoding(false));
                 writer.Write(text);
             }
         }
