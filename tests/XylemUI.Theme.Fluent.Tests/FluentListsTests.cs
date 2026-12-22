@@ -206,6 +206,41 @@ public sealed class FluentListsTests
     }
 
     /// <summary>
+    /// In high contrast the pill of a row that cannot be chosen is GrayText.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app, in the black high-contrast theme, of a single list of "a" and "b", "b" disabled and selected.
+    ///
+    /// Steps:
+    /// - Settle; read "b"'s pill.
+    ///
+    /// Expected:
+    /// - GrayText at opacity 1.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Row_DisabledInHighContrast_HasAGrayTextPill()
+    {
+        var made = new Dictionary<string, Element>();
+        var selection = new SelectionModel<string>(SelectionMode.Single);
+        selection.Select("b");
+        var options = new ListBoxOptions<string, string> { IsEnabled = s => s != "b" };
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () => List(selection, made, ["a", "b"], options),
+            Options(Appearance(ThemeVariant.HighContrast)) with
+            {
+                Width = 400,
+                Height = 300,
+            }
+        );
+        _ = app.PumpAndSettle();
+        RowParts b = RowOf(app, made["b"]);
+
+        Assert.Equal(((Paint?)Black.GrayText, 1f), (Paint(app, b.Pill), Visual(app, b.Pill).Opacity));
+    }
+
+    /// <summary>
     /// A row a drag moves takes the pressed ground, which the pointer keeps, and gives it back when the drag ends; the other rows slide
     /// over the theme's 200 ms.
     /// </summary>

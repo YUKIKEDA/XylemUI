@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using XylemUI.RecordTextSwitches.ThemeFluent;
 
 namespace XylemUI.Theme.Fluent;
 
@@ -284,4 +285,17 @@ internal readonly record struct CheckColors(
     Paint DisabledCheckedGround,
     Paint DisabledBorder,
     Color DisabledMark
-);
+)
+{
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "CheckColors";
+        }
+
+        var text = RecordText.Begin("CheckColors");
+        return RecordText.End(text, PrintMembers(text));
+    }
+}
