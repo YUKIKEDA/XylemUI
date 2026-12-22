@@ -1,5 +1,7 @@
+using System.Numerics;
 using XylemUI.Text.LineBreak;
 using static XylemUI.Elements;
+using NodeHandle = XylemUI.Handle<XylemUI.UiNode>;
 
 namespace XylemUI.Text.Tests;
 
@@ -579,6 +581,330 @@ public sealed class TextTrimmingTests(UiThreadFixture ui) : IDisposable
             _ = PerformanceAssert.DoesNotAllocate(1_000, _ => scene.Draw(), Iteration);
 
             Assert.True(leaf.IsTrimmed);
+        });
+
+    /// <summary>
+    /// The ellipsis takes the style of the grapheme kept next to it: the last kept for End, the first kept for Start.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Texts 50 px wide: "nn" then eight "n" in red, trimmed at End; eight "n" in red then "nn", trimmed at Start.
+    ///
+    /// Steps:
+    /// - Draw them; read the glyph runs drawn.
+    ///
+    /// Expected:
+    /// - The End text draws its 2 plain glyphs, then 2 red glyphs and the ellipsis in one red run; the Start text draws the
+    ///   ellipsis and 2 red glyphs in one red run, then its 2 plain glyphs.
+    /// </remarks>
+    [Fact]
+    public void Ellipsis_TakesTheStyleOfTheGraphemeNextToIt() =>
+        ui.Invoke(() =>
+        {
+            Color red = Color.FromRgb(0xFF0000);
+            using var scene = new TextScene(_font);
+            scene.Mount(() =>
+                Column(
+                    Elements
+                        .Text(
+                            (ref w) =>
+                            {
+                                w.Write("nn".AsSpan());
+                                using (w.Style(new SpanStyle(Color: red)))
+                                {
+                                    w.Write("nnnnnnnn".AsSpan());
+                                }
+                            }
+                        )
+                        .Width(50)
+                        .TextTrimming(TextTrimming.End),
+                    Elements
+                        .Text(
+                            (ref w) =>
+                            {
+                                using (w.Style(new SpanStyle(Color: red)))
+                                {
+                                    w.Write("nnnnnnnn".AsSpan());
+                                }
+
+                                w.Write("nn".AsSpan());
+                            }
+                        )
+                        .Width(50)
+                        .TextTrimming(TextTrimming.Start)
+                )
+            );
+            scene.Draw();
+            List<TextScene.Drawn> runs = scene.Commands().Where(c => c.Tag == CommandTag.GlyphRun).ToList();
+
+            Color plain = runs[0].Color;
+
+            // A run of glyphs is drawn for each style: the ellipsis joins the red glyphs kept next to it.
+            Assert.NotEqual(red, plain);
+            Assert.Equal([(2, plain), (3, red), (3, red), (2, plain)], runs.Select(c => (c.Glyphs, c.Color)));
+        });
+
+    /// <summary>
+    /// A font with no ellipsis gives it to the fallback, as any other character it lacks.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The test app font registered, which holds printable ASCII alone; a text of ten "n" in its family, 50 px wide, trimmed at
+    ///   End.
+    ///
+    /// Steps:
+    /// - Lay it out; read the fonts of its runs and of the ellipsis.
+    ///
+    /// Expected:
+    /// - The text is in the app font; the ellipsis in another font, the test font the fallback gives.
+    /// </remarks>
+    [Fact]
+    public void Ellipsis_TheFontLacks_ComesFromTheFallback() =>
+        ui.Invoke(() =>
+        {
+            AppFonts.Add(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Fonts", "XylemUITestApp-Regular.ttf")));
+            using var scene = new TextScene(_font);
+            Element text = default;
+            scene.Mount(() => Column(text = Elements.Text("nnnnnnnnnn").FontFamily("XylemUI Test App").Width(50).TextTrimming(TextTrimming.End)));
+            scene.Draw();
+            TextLeaf leaf = scene.Leaf(text);
+            ShapingResult result = leaf.Shaped!.Result!;
+            LaidGlyph ellipsis = Committed(leaf).Layout.Glyphs.ToArray().Single(g => result.IsEllipsis(g));
+
+            Assert.False(result.Runs[0].Font.HasGlyph('\u2026'));
+            Assert.NotSame(result.Runs[0].Font, result.GlyphRuns[ellipsis.Run].Font);
+        });
+
+    /// <summary>
+    /// An inline object is one grapheme, kept whole or hidden whole; a hidden one is neither drawn nor hit.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Texts of "nn", a red box 30 x 10 that blocks the pointer, and six "n", trimmed at End: 50 px wide (2 "n" and the box, 47.08, leave no room for the
+    ///   ellipsis) and 80 px wide.
+    ///
+    /// Steps:
+    /// - Draw them; read the red rectangles drawn; find the nodes at the place of each box.
+    ///
+    /// Expected:
+    /// - The narrow text hides from 2 on and draws one red rectangle, the wide text's at 17.08 within a pixel (put on pixels); the wide text hides from 5 on (it
+    ///   keeps the box and two "n", 78.16 with the ellipsis); a point where the hidden box would be does not hit it, and a
+    ///   point on the kept box hits that box.
+    /// </remarks>
+    [Fact]
+    public void InlineObject_IsKeptOrHiddenWhole() =>
+        ui.Invoke(() =>
+        {
+            Color red = Color.FromRgb(0xFF0000);
+            using var scene = new TextScene(_font);
+            Element narrow = default;
+            Element wide = default;
+            Element hidden = default;
+            Element shown = default;
+            scene.Mount(() =>
+            {
+                hidden = Box().Width(30).Height(10).Background(new Paint(red)).BlocksPointer();
+                shown = Box().Width(30).Height(10).Background(new Paint(red)).BlocksPointer();
+                narrow = Elements.Text(Content(hidden)).Width(50).TextTrimming(TextTrimming.End);
+                wide = Elements.Text(Content(shown)).Width(80).TextTrimming(TextTrimming.End);
+                return Column(narrow, wide);
+            });
+            scene.Draw();
+            List<TextScene.Drawn> boxes = scene.Commands().Where(c => c.Tag == CommandTag.FillRect && c.Color == red).ToList();
+
+            Assert.Equal(2, Committed(scene.Leaf(narrow)).Trim.HiddenStart);
+            Assert.Equal(5, Committed(scene.Leaf(wide)).Trim.HiddenStart);
+            Assert.InRange(Assert.Single(boxes).A, (2 * N) - 1, (2 * N) + 1);
+            Rect kept = scene.Tree.GetRect(shown.Node);
+            Rect wideText = scene.Tree.GetRect(wide.Node);
+            Vector2 center = new(wideText.X + kept.X + 15, wideText.Y + kept.Y + 5);
+            Assert.Equal(shown.Node, scene.Window.List.HitTestAt(center));
+            Assert.NotEqual(hidden.Node, scene.Window.List.HitTestAt(center - new Vector2(0, wideText.Y)));
+
+            static TextBuilder Content(Element box) =>
+                (ref w) =>
+                {
+                    w.Write("nn".AsSpan());
+                    w.Inline(box);
+                    w.Write("nnnnnn".AsSpan());
+                };
+        });
+
+    /// <summary>
+    /// Joining the lines keeps the spaces around a hard line break and the break's position: the caret before and after the break
+    /// is one space apart.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - In a row, a text "nn \n nn" trimmed at Middle with all the room it wants.
+    ///
+    /// Steps:
+    /// - Lay it out; read its width and the carets of 3 and 4.
+    ///
+    /// Expected:
+    /// - 4 "n" and 3 spaces wide; the caret of 3 at 2 "n" and a space, the caret of 4 one space further.
+    /// </remarks>
+    [Fact]
+    public void Joining_KeepsTheSpacesAroundTheBreak_AndItsPosition() =>
+        ui.Invoke(() =>
+        {
+            using var scene = new TextScene(_font);
+            Element text = default;
+            scene.Mount(() => Row(text = Elements.Text("nn \n nn").TextTrimming(TextTrimming.Middle)));
+            scene.Draw();
+            TextLeaf leaf = scene.Leaf(text);
+
+            Assert.Equal(Round((4 * N) + (3 * Space)), Round(scene.Tree.GetRect(text.Node).Width));
+            Assert.Equal(Round((2 * N) + Space), Round(TextCaret.CaretGeometry(leaf, 3, Affinity.Downstream).Rect.X));
+            Assert.Equal(Round((2 * N) + (2 * Space)), Round(TextCaret.CaretGeometry(leaf, 4, Affinity.Downstream).Rect.X));
+        });
+
+    /// <summary>
+    /// A trimmed line is aligned by its width with the ellipsis, in either direction of the locale; the ellipsis stays at the logical
+    /// end of the kept text, as the shaper lays text in its logical order.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A text of ten "n" 50 px wide, trimmed at End, aligned at End, under a locale left to right, then right to left.
+    ///
+    /// Steps:
+    /// - Lay it out; read the caret of 0 and the shown text.
+    ///
+    /// Expected:
+    /// - Left to right: the line at 50 less 48.16; right to left (End is the left): at 0. Both show "nnnn…".
+    /// </remarks>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TrimmedLine_IsAlignedByItsWidth(bool rightToLeft) =>
+        ui.Invoke(() =>
+        {
+            using var scene = new TextScene(_font) { UiLocale = rightToLeft ? Locale.Parse("ar") : null };
+            Element text = default;
+            scene.Mount(() => Column(text = Elements.Text("nnnnnnnnnn").Width(50).TextTrimming(TextTrimming.End).TextAlignment(TextAlignment.End)));
+            scene.Draw();
+            TextLeaf leaf = scene.Leaf(text);
+            float width = (4 * N) + Ellipsis;
+
+            Assert.Equal(Round(rightToLeft ? 0 : 50 - width), Round(TextCaret.CaretGeometry(leaf, 0, Affinity.Downstream).Rect.X));
+            Assert.Equal("nnnn…", Shown(leaf, Committed(leaf)));
+        });
+
+    /// <summary>
+    /// The trimmed state follows the moves of the tree: a trimmed leaf taken out, moved to another parent, or freed; a state moved
+    /// to another node; a state whose node is freed or hidden keeps its last value; an equal value is not written again.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A column holding box A around a trimmed text 50 px wide and an untrimmed box B; states on A and B; an effect that counts
+    ///   the reads of A's state.
+    ///
+    /// Steps:
+    /// - Draw; draw again with the width of A's text changed to 40, which keeps it trimmed; move the text from A to B; hide B; show
+    ///   B; take the text out and append it to A; remove A, freeing the text.
+    ///
+    /// Expected:
+    /// - A true, B false; the effect not run again by the second draw; after the move A false and B true; B hidden keeps true; B
+    ///   shown true; after the text goes back A true and B false; A removed keeps true, and the tree counts no trimmed leaf.
+    /// </remarks>
+    [Fact]
+    public void TrimmedState_FollowsTheMovesOfTheTree() =>
+        ui.Invoke(() =>
+        {
+            using var scene = new TextScene(_font);
+            Element a = default;
+            Element b = default;
+            Element text = default;
+            scene.Mount(() =>
+                Column(a = Box(text = Elements.Text("nnnnnnnnnn").Width(50).TextTrimming(TextTrimming.End)), b = Box(Elements.Text("nn")))
+            );
+            var inA = new TextTrimmedState();
+            var inB = new TextTrimmedState();
+            _ = a.TextTrimmed(inA);
+            _ = b.TextTrimmed(inB);
+            scene.Draw();
+            int runs = 0;
+            using var effect = Effect.Create(() =>
+            {
+                _ = inA.IsTrimmed.Get();
+                runs++;
+            });
+
+            Assert.Equal((true, false), (inA.IsTrimmed.Get(), inB.IsTrimmed.Get()));
+            _ = text.Width(40);
+            scene.Draw();
+            Assert.Equal(1, runs);
+
+            Move(b.Node);
+            Assert.Equal((false, true), (inA.IsTrimmed.Get(), inB.IsTrimmed.Get()));
+
+            LayoutStyle shown = scene.Tree.Nodes.GetRef(b.Node).Layout.Style;
+            scene.Tree.SetStyle(b.Node, shown with { Hidden = true });
+            scene.Draw();
+            Assert.True(inB.IsTrimmed.Get());
+            scene.Tree.SetStyle(b.Node, shown);
+            scene.Draw();
+            Assert.True(inB.IsTrimmed.Get());
+
+            Move(a.Node);
+            Assert.Equal((true, false), (inA.IsTrimmed.Get(), inB.IsTrimmed.Get()));
+
+            scene.Tree.Remove(a.Node);
+            scene.Draw();
+            Assert.True(inA.IsTrimmed.Get());
+            Assert.Equal(0, scene.Tree.TrimmedLeaves);
+
+            void Move(NodeHandle to)
+            {
+                NodeHandle from = scene.Tree.Nodes.GetRef(text.Node).Parent;
+                NodeHandle previous = default;
+                for (
+                    NodeHandle child = scene.Tree.Nodes.GetRef(from).FirstChild;
+                    child != text.Node;
+                    child = scene.Tree.Nodes.GetRef(child).NextSibling
+                )
+                {
+                    previous = child;
+                }
+
+                scene.Tree.DetachAfter(from, previous, text.Node);
+                scene.Tree.AppendChild(to, text.Node);
+                scene.Draw();
+            }
+        });
+
+    /// <summary>
+    /// A tree with no trimmed leaf does not walk its subtrees when its children change.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A column with a state, holding two untrimmed texts.
+    ///
+    /// Steps:
+    /// - Draw; move the first text after the second; draw.
+    ///
+    /// Expected:
+    /// - The state false, and no node walked by the second draw.
+    /// </remarks>
+    [Fact]
+    public void TreeWithNoTrimmedLeaf_WalksNothing_WhenItsChildrenChange() =>
+        ui.Invoke(() =>
+        {
+            using var scene = new TextScene(_font);
+            Element column = default;
+            Element first = default;
+            scene.Mount(() => column = Column(first = Elements.Text("nn"), Elements.Text("nn")));
+            var state = new TextTrimmedState();
+            _ = column.TextTrimmed(state);
+            scene.Draw();
+            long walked = scene.Tree.TrimmedNodesWalked;
+
+            scene.Tree.DetachAfter(column.Node, default, first.Node);
+            scene.Tree.AppendChild(column.Node, first.Node);
+            scene.Draw();
+
+            Assert.False(state.IsTrimmed.Get());
+            Assert.Equal(walked, scene.Tree.TrimmedNodesWalked);
         });
 
     private static LineBreakEntry Committed(TextLeaf leaf) => leaf.LineBreaks![leaf.LineBreaks.Committed];
