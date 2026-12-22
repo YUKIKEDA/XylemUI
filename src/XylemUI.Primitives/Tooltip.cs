@@ -84,10 +84,17 @@ public static partial class Primitive
     public static Element Tooltip(this Element anchor, Func<Element> content, TooltipOptions? options = null) =>
         Tooltip(anchor, content, options, null);
 
-    // A tooltip that shows only while a value is true (a document tab's whole name while it is trimmed, design §13.1, "文書のタブの
-    // 名前を切ること"): it shows after the delay while the pointer stays over the anchor, as any does, only while the value is true;
-    // the value turning false hides it, and turning true while the pointer is over the anchor starts the wait to show it. The
-    // content is made only when it shows.
+    /// <summary>
+    /// Shows a tooltip for the node that shows only while a value is true (a document tab's whole name while it is trimmed, design
+    /// §13.1, "文書のタブの名前を切ること"): it shows after the delay while the pointer stays over the anchor, as any does, only while
+    /// the value is true; the value turning false hides it, and turning true while the pointer is over the anchor starts the wait to
+    /// show it. The content is made only when it shows.
+    /// </summary>
+    /// <param name="anchor">The node the tooltip is for.</param>
+    /// <param name="content">The tooltip's content, made each time it shows.</param>
+    /// <param name="options">When it shows and hides, where it goes, and how it moves; the defaults when <see langword="null"/>.</param>
+    /// <param name="when">The value it shows under; <see langword="null"/> for always.</param>
+    /// <returns>The same node, for the next call of the chain.</returns>
     internal static Element Tooltip(Element anchor, Func<Element> content, TooltipOptions? options, IReadOnlySignal<bool>? when)
     {
         ArgumentNullException.ThrowIfNull(content);
@@ -106,8 +113,12 @@ public static partial class Primitive
             .OnPassive(PointerEventKind.Wheel, EventPhase.Bubble, tooltip.Wheel);
     }
 
-    // Whether a node of the subtree is the anchor of a tooltip: a theme gives a part its own tooltip only where the app gave the
-    // part's content none (a document tab's whole name, design §13.1, "文書のタブの名前を切ること").
+    /// <summary>
+    /// Returns whether a node of the subtree is the anchor of a tooltip: a theme gives a part its own tooltip only where the app gave
+    /// the part's content none (a document tab's whole name, design §13.1, "文書のタブの名前を切ること").
+    /// </summary>
+    /// <param name="root">The subtree's root.</param>
+    /// <returns><see langword="true"/> when a node of it has a tooltip.</returns>
     internal static bool HasTooltipUnder(Element root) =>
         root.Tree is { } tree
         && tree.Nodes.IsAlive(root.Node)
@@ -133,8 +144,12 @@ public static partial class Primitive
         return false;
     }
 
-    // The text of a subtree's text nodes, in the tree's order with a space between them, leaving out the hidden subtrees and the
-    // icons: a part's whole name, which a tooltip shows when the part trims it.
+    /// <summary>
+    /// Returns the text of a subtree's text nodes, in the tree's order with a space between them, leaving out the hidden subtrees
+    /// and the icons: a part's whole name, which a tooltip shows when the part trims it.
+    /// </summary>
+    /// <param name="root">The subtree's root.</param>
+    /// <returns>The text; empty for a node of no tree.</returns>
     internal static string TextUnder(Element root)
     {
         if (root.Tree is not { } tree || !tree.Nodes.IsAlive(root.Node))
@@ -425,7 +440,7 @@ public static partial class Primitive
         private bool Show(Vector2 at)
         {
             Stop(_waiting);
-            if (IsHeldHoldButton(_tree, _anchor) || _when?.Peek() == false)
+            if (IsHeldHoldButton(_tree, _anchor) || !Allowed())
             {
                 return false;
             }
@@ -440,6 +455,27 @@ public static partial class Primitive
             _window.Shown = this;
             _open.Set(true);
             return true;
+        }
+
+        // Whether the value the tooltip shows under allows it, read without tracking: a timer's tick or a handler may run inside
+        // an effect that would take the read as its own.
+        private bool Allowed()
+        {
+            if (_when is null)
+            {
+                return true;
+            }
+
+            Computation? running = ReactiveRuntime.Current;
+            ReactiveRuntime.Current = null;
+            try
+            {
+                return _when.Get();
+            }
+            finally
+            {
+                ReactiveRuntime.Current = running;
+            }
         }
 
         public void Hide()
