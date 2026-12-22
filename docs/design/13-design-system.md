@@ -871,6 +871,49 @@ public sealed record CandidateListOptions<T>(TextEditing Editing)   // Editing �
   - それぞれに「明るい」と「暗い」の 2 つを足して、24 になる。明度 80% 以上で彩度 50% 未満を「明るい」、明度 45% 未満を「暗い」とする。
   - 色みの無い 5 つ: 黒、暗い灰色、灰色、明るい灰色、白。彩度が 15% 未満の時は、明度で 5 つに分ける（15% 未満が黒、40% 未満が暗い灰色、65% 未満が灰色、85% 未満が明るい灰色、85% 以上が白。区切りは提案（オーナーの確認待ち）。別の案は、15% から 85% までを 3 つの灰色に等しく分ける形（38%・62%）で、その時は暗い灰色が少し狭くなる）。色みのある色でも、明度が 15% 未満なら黒とする。
   - **形容詞の変わる言語:** 「明るい」と「緑」を差し込みで組み合わせない。29 の名前は、それぞれ 1 つのメッセージにする。ロシア語の「светло-зелёный」や、ドイツ語・ポーランド語の性による語尾の変化は、訳す人が 1 つの語句として書く。組み合わせの数が少ないので、メッセージを分けても数は増えすぎない。
+- **文言（行 LC4。英語と日本語だけ。決定（8）で決定。色の名前の区切りは上の提案のとおり）:** 38 の鍵を足す。ほかの言語は英語に落とす（§4.11「Flutter に対応する文が無いメッセージ」）。
+
+  | 鍵 | 英語 | 日本語 | 使う所 |
+  | --- | --- | --- | --- |
+  | `colorNameRed` | "Red" | 「赤」 | 色の面の値の文の {name} |
+  | `colorNameLightRed` | "Light red" | 「明るい赤」 | 色の面の値の文の {name} |
+  | `colorNameDarkRed` | "Dark red" | 「暗い赤」 | 色の面の値の文の {name} |
+  | `colorNameOrange` | "Orange" | 「橙」 | 色の面の値の文の {name} |
+  | `colorNameLightOrange` | "Light orange" | 「明るい橙」 | 色の面の値の文の {name} |
+  | `colorNameDarkOrange` | "Dark orange" | 「暗い橙」 | 色の面の値の文の {name} |
+  | `colorNameYellow` | "Yellow" | 「黄」 | 色の面の値の文の {name} |
+  | `colorNameLightYellow` | "Light yellow" | 「明るい黄」 | 色の面の値の文の {name} |
+  | `colorNameDarkYellow` | "Dark yellow" | 「暗い黄」 | 色の面の値の文の {name} |
+  | `colorNameGreen` | "Green" | 「緑」 | 色の面の値の文の {name} |
+  | `colorNameLightGreen` | "Light green" | 「明るい緑」 | 色の面の値の文の {name} |
+  | `colorNameDarkGreen` | "Dark green" | 「暗い緑」 | 色の面の値の文の {name} |
+  | `colorNameCyan` | "Cyan" | 「青緑」 | 色の面の値の文の {name} |
+  | `colorNameLightCyan` | "Light cyan" | 「明るい青緑」 | 色の面の値の文の {name} |
+  | `colorNameDarkCyan` | "Dark cyan" | 「暗い青緑」 | 色の面の値の文の {name} |
+  | `colorNameBlue` | "Blue" | 「青」 | 色の面の値の文の {name} |
+  | `colorNameLightBlue` | "Light blue" | 「明るい青」 | 色の面の値の文の {name} |
+  | `colorNameDarkBlue` | "Dark blue" | 「暗い青」 | 色の面の値の文の {name} |
+  | `colorNamePurple` | "Purple" | 「紫」 | 色の面の値の文の {name} |
+  | `colorNameLightPurple` | "Light purple" | 「明るい紫」 | 色の面の値の文の {name} |
+  | `colorNameDarkPurple` | "Dark purple" | 「暗い紫」 | 色の面の値の文の {name} |
+  | `colorNamePink` | "Pink" | 「桃」 | 色の面の値の文の {name} |
+  | `colorNameLightPink` | "Light pink" | 「明るい桃」 | 色の面の値の文の {name} |
+  | `colorNameDarkPink` | "Dark pink" | 「暗い桃」 | 色の面の値の文の {name} |
+  | `colorNameBlack` | "Black" | 「黒」 | 色の面の値の文の {name} |
+  | `colorNameDarkGray` | "Dark gray" | 「暗い灰色」 | 色の面の値の文の {name} |
+  | `colorNameGray` | "Gray" | 「灰色」 | 色の面の値の文の {name} |
+  | `colorNameLightGray` | "Light gray" | 「明るい灰色」 | 色の面の値の文の {name} |
+  | `colorNameWhite` | "White" | 「白」 | 色の面の値の文の {name} |
+  | `colorAreaValueLabel` | "{name}, Hue {hue}, Saturation {saturation}, Value {value}" | 「{name}、色相 {hue}、彩度 {saturation}、明度 {value}」 | 色の面の値（読み上げ） |
+  | `colorChannelHueLabel` | "Hue" | 「色相」 | スライダーと数値の欄の既定の名前 |
+  | `colorChannelSaturationLabel` | "Saturation" | 「彩度」 | スライダーと数値の欄の既定の名前 |
+  | `colorChannelValueLabel` | "Value" | 「明度」 | スライダーと数値の欄の既定の名前 |
+  | `colorChannelAlphaLabel` | "Opacity" | 「不透明度」 | スライダーと数値の欄の既定の名前 |
+  | `colorChannelRedLabel` | "Red" | 「赤」 | スライダーと数値の欄の既定の名前 |
+  | `colorChannelGreenLabel` | "Green" | 「緑」 | スライダーと数値の欄の既定の名前 |
+  | `colorChannelBlueLabel` | "Blue" | 「青」 | スライダーと数値の欄の既定の名前 |
+  | `colorHexLabel` | "Hex" | 「16 進数」 | 16 進の欄の既定の名前 |
+
 - **描き方（測った。spike の枝 `spike/b2b-font-color` の commit `e2eaeb7035` の `tests/XylemUI.Rendering.D3D11.Tests/ColorGradientSpike.cs`。merge しない枝）:** 色の面は 3 つの層で描く。純色の色相、左から右へ白（透明度 1 → 0）、上から下へ黒（透明度 0 → 1）である。D3D11 の後ろのバッファーは B8G8R8A8_UNORM なので、重ねは sRGB の符号化された値の上で行われる。この 3 つの層は、その空間で V·((1−S)+S·H) と同じになり、正しい HSV である。WARP で、200×120 の面を正しい HSV（8 ビットに丸めた値）と比べた（spike の枝 `spike/b2b-font-color` の `ColorGradientSpike`。マージしない）。
   - 色の面（色相 0・17・120・200・299 の 5 つ）: 1 つのチャンネルの差は最大 2、平均 0.24〜0.43 である。差が 1 を超えた画素は、24000 画素のうち最大 198 だった。2 を超えた画素は無かった。
   - 色相のスライダー（7 つの点の線形）と色相の輪（7 つの点の円錐）: 最大 1、平均 0.42。
