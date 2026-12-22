@@ -11,8 +11,8 @@ namespace XylemUI.Theme.Fluent;
 // and Q its TagPickerInput/useTagPickerInputStyles.styles.ts at f9720c35.
 //
 // The field's frame row is the box (I's root): its background, its border, its height, its text, and the room of its frames; the
-// field's node inside it is I's input, with the room beside the text. The colors are written at each run, which allocates nothing;
-// the layout's values only when they change, as CheckDress does. Two things are drawn by the row's draw function, after its border
+// field's node inside it is I's input, with the room beside the text. The colors and the layout's values are written at each run,
+// which allocates nothing: a layout value equal to the one there changes nothing (design §2.13). Two things are drawn by the row's draw function, after its border
 // and under the text: the bottom edge of the outline appearance, whose color differs from the rest of the border (I lines 56 to 59;
 // a node has one border paint), and the line of the focus (I's ::after, lines 61 to 112).
 
@@ -42,16 +42,6 @@ internal sealed class InputDress
     private bool _flip;
     private bool _focused;
     private bool _showsError;
-
-    // The layout's values set last.
-    private bool _laid;
-    private float _laidHeight;
-    private float _laidStroke;
-    private float _laidRadius;
-    private float _laidGap;
-    private EdgeRoom _laidFrame;
-    private EdgeRoom _laidInput;
-    private FluentTextStyle _laidText;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="InputDress"/> class.
@@ -372,49 +362,17 @@ internal sealed class InputDress
                 break;
         }
 
-        if (!_laid || _laidText != text)
-        {
-            _ = _frame.FontSize(text.FontSize).LineHeight(text.LineHeight).FontWeight(text.Weight);
-        }
+        _ = _frame.FontSize(text.FontSize).LineHeight(text.LineHeight).FontWeight(text.Weight);
 
-        if (!_laid || _laidStroke != stroke || _laidRadius != radius)
-        {
-            // The underline appearance has the bottom border alone, and square corners (I lines 145 to 157).
-            _ = Underline ? _frame.Border(new BorderWidths(0, 0, 0, stroke), border) : _frame.Border(stroke, border);
-            _ = _frame.CornerRadius(radius);
-        }
+        // The underline appearance has the bottom border alone, and square corners (I lines 145 to 157).
+        _ = Underline ? _frame.Border(new BorderWidths(0, 0, 0, stroke), border) : _frame.Border(stroke, border);
+        _ = _frame.CornerRadius(radius);
+        _ = _shape == Shape.Area ? _input.MinHeight(height) : _frame.MinHeight(height);
 
-        if (!_laid || _laidHeight != height)
-        {
-            _ = _shape == Shape.Area ? _input.MinHeight(height) : _frame.MinHeight(height);
-        }
-
-        if (!_laid || _laidGap != gap)
-        {
-            // P puts spacingHorizontalXXS between the chips' group and the text, and nothing between the lines they wrap to (line 30).
-            _ = _shape == Shape.Tags ? ThemeLayout.ColumnGap(_frame, gap) : _frame.Gap(gap);
-        }
-
-        if (!_laid || _laidFrame != frame)
-        {
-            _ = _frame.Padding(frame.Left, frame.Top, frame.Right, frame.Bottom);
-        }
-
-        if (!_laid || _laidInput != input)
-        {
-            _ = _input.Padding(input.Left, input.Top, input.Right, input.Bottom);
-        }
-
-        (_laid, _laidHeight, _laidStroke, _laidRadius, _laidGap, _laidFrame, _laidInput, _laidText) = (
-            true,
-            height,
-            stroke,
-            radius,
-            gap,
-            frame,
-            input,
-            text
-        );
+        // P puts spacingHorizontalXXS between the chips' group and the text, and nothing between the lines they wrap to (line 30).
+        _ = _shape == Shape.Tags ? ThemeLayout.ColumnGap(_frame, gap) : _frame.Gap(gap);
+        _ = _frame.Padding(frame.Left, frame.Top, frame.Right, frame.Bottom);
+        _ = _input.Padding(input.Left, input.Top, input.Right, input.Bottom);
     }
 
     /// <summary>
@@ -576,9 +534,6 @@ internal sealed class InputDress
         private readonly DrawFunc _one;
         private readonly DrawFunc _other;
         private bool _flip;
-        private bool _laid;
-        private bool _laidSmall;
-        private float _laidRadius;
 
         public SpinDress(InputDress box, NumberBoxButton which, Element button)
         {
@@ -616,12 +571,8 @@ internal sealed class InputDress
             // corner at the box's corner is borderRadiusMedium less the border (S lines 297 to 308).
             float stroke = theme.Sizes.StrokeWidths.StrokeWidthThin;
             float radius = Math.Max(0, (_box.Underline ? 0 : theme.Radii.BorderRadiusMedium) - stroke);
-            if (!_laid || _laidSmall != small || _laidRadius != radius)
-            {
-                _ = Button.Width(24 - stroke).Height((small ? 12 : 16) - stroke);
-                _ = Button.CornerRadius(_up ? new CornerRadii(0, radius, 0, 0) : new CornerRadii(0, 0, radius, 0));
-                (_laid, _laidSmall, _laidRadius) = (true, small, radius);
-            }
+            _ = Button.Width(24 - stroke).Height((small ? 12 : 16) - stroke);
+            _ = Button.CornerRadius(_up ? new CornerRadii(0, radius, 0, 0) : new CornerRadii(0, 0, radius, 0));
 
             _flip = !_flip;
             _ = Button.Draw(_flip ? _other : _one);
