@@ -242,30 +242,11 @@ public static partial class Primitive
 
         void INodeWatcher.DisabledChanged() { }
 
-        // The top left of the box's border box in the window's logical pixels, as the drag's events measure it (WindowFrames.WindowBox
-        // for the corner): its position in each parent, the scroll positions above it, and the looks' transforms.
+        // The top left of the box's border box in the window's logical pixels, the corner the drag's events measure from.
         private Vector2 BoxOrigin()
         {
-            var point = Vector2.Zero;
-            for (NodeHandle at = _box; !at.IsNone; at = _tree.Nodes.GetRef(at).Parent)
-            {
-                ref UiNode n = ref _tree.Nodes.GetRef(at);
-                Rect box = _tree.DrawnRectOf(at);
-                point += new Vector2(box.X, box.Y) + _tree.StuckShiftOf(at);
-                if (n.Visual?.Transform is { } matrix)
-                {
-                    var center = new Vector2(box.X + (box.Width * 0.5f), box.Y + (box.Height * 0.5f));
-                    point = Vector2.Transform(point - center, matrix) + center;
-                }
-
-                NodeHandle parent = n.Parent;
-                if (!parent.IsNone && _tree.Nodes.GetRef(parent).Layout.Style.IsScrollContainer)
-                {
-                    point -= _tree.ScrollOffsetOf(parent);
-                }
-            }
-
-            return point;
+            Rect box = _tree.WindowBoxOf(_box);
+            return new Vector2(box.X, box.Y);
         }
 
         private ListMoveDrag BeginDrag(TKey k)
