@@ -1,0 +1,208 @@
+using System.Numerics;
+using XylemUI.Testing;
+using XylemUI.Testing.XUnit;
+using static XylemUI.Primitives.Primitive;
+
+namespace XylemUI.Primitives.Tests;
+
+// The list box's rows dragged while the app changes the items (design §13.1, "Reordering"; Issue #1568): the place is shown again
+// from where the pointer is, with no move of the pointer. The scene is the one of the drags (ListBoxTests.Drag.cs): the list's box is
+// at y 20, and the row of item n is at y 20 + 20 n while the list is not scrolled.
+public sealed partial class ListBoxTests
+{
+    /// <summary>
+    /// When the app changes the items during a drag, the layout after the change shows the place again from where the pointer is, with
+    /// no move of the pointer: every made row's shift is the one of the place a release asks for (design §13.1, "Reordering"; the
+    /// owner's answer in PR #1567's comment 7949797167, Issue #1568).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A multiple list with a preview of its own, whose handler records the requests and moves the items.
+    ///
+    /// Steps:
+    /// - Drag i2 to i5's second half (y 135); settle. The app takes i0 out; settle, the pointer still; read the shifts of i1 to i7.
+    ///   Release; settle; read the request and the first seven items.
+    ///
+    /// Expected:
+    /// - y 135 is now i6's second half, the place before i7: i1 0, i2 +80, i3 to i6 −20, i7 0. "i2 > i7"; i1 i3 i4 i5 i6 i2 i7.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Drag_ItemsTakenOutMeanwhile_ShowThePlaceAgain()
+    {
+        var moves = new List<string>();
+        await using Scene scene = await StartMoving(SelectionMode.Multiple, moves, preview: true);
+
+        Press(scene, 10, 70);
+        scene.App.Pointer.Move(10, 80);
+        scene.App.Pointer.Move(10, 135);
+        _ = scene.App.PumpAndSettle();
+        scene.Items.Set([.. scene.Items.Get().Skip(1)]);
+        _ = scene.App.PumpAndSettle();
+        string shifts = Shifts(scene, "i1 i2 i3 i4 i5 i6 i7");
+        scene.App.Pointer.Up();
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal("i1 0, i2 80, i3 -20, i4 -20, i5 -20, i6 -20, i7 0", shifts);
+        Assert.Equal(["i2 > i7"], moves);
+        Assert.Equal("i1 i3 i4 i5 i6 i2 i7", Head(scene, 7));
+    }
+
+    /// <summary>
+    /// A horizontal list shows the place again across when the app puts an item in during a drag.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A horizontal multiple list (rows 20 wide from x 0) with a preview of its own; the handler records the requests.
+    ///
+    /// Steps:
+    /// - Drag i2 to i5's second half (x 115); settle. The app puts "a" after i2; settle, the pointer still; read the shifts across of
+    ///   i1 to i5 and a. Release; settle.
+    ///
+    /// Expected:
+    /// - x 115 is now i4's second half, the place before i5: i1 0, i2 +60, i3 −20, i4 −20, i5 0, a −20. "i2 > i5".
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Drag_InAHorizontalList_ItemPutInMeanwhile_ShowsThePlaceAgain()
+    {
+        var moves = new List<string>();
+        await using Scene scene = await StartMoving(SelectionMode.Multiple, moves, apply: false, horizontal: true, preview: true);
+
+        Press(scene, 50, 40);
+        scene.App.Pointer.Move(60, 40);
+        scene.App.Pointer.Move(115, 40);
+        _ = scene.App.PumpAndSettle();
+        List<string> items = [.. scene.Items.Get()];
+        items.Insert(3, "a");
+        scene.Items.Set(items);
+        _ = scene.App.PumpAndSettle();
+        string shifts = string.Join(", ", "i1 i2 i3 i4 i5 a".Split(' ').Select(i => $"{i} {(TransformOf(scene, i) is { } m ? m.M31 : 0)}"));
+        scene.App.Pointer.Up();
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal("i1 0, i2 60, i3 -20, i4 -20, i5 0, a -20", shifts);
+        Assert.Equal(["i2 > i5"], moves);
+    }
+
+    /// <summary>
+    /// An item put in before the rows that show keeps them where they are (the list keeps its anchor in view, design §3.4): the place
+    /// under the still pointer is the one it was, read with the scroll the layout wrote, in the same frame.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A multiple list with a preview of its own; the handler records the requests.
+    ///
+    /// Steps:
+    /// - Drag i2 to i5's second half (y 135); settle. The app puts "a" first; settle, the pointer still; read the scroll position and
+    ///   the shifts of i1 to i6. Release; settle.
+    ///
+    /// Expected:
+    /// - Scrolled by a row (20); i1 0, i2 +60, i3 to i5 −20, i6 0, as before the change; "i2 > i6".
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Drag_ItemPutInBeforeTheRowsShown_KeepsThePlace()
+    {
+        var moves = new List<string>();
+        await using Scene scene = await StartMoving(SelectionMode.Multiple, moves, apply: false, preview: true);
+        ScrollState scroll = scene.App.Tree.ScrollStateOf(scene.Box.Node)!;
+
+        Press(scene, 10, 70);
+        scene.App.Pointer.Move(10, 80);
+        scene.App.Pointer.Move(10, 135);
+        _ = scene.App.PumpAndSettle();
+        scene.Items.Set(["a", .. scene.Items.Get()]);
+        _ = scene.App.PumpAndSettle();
+        float scrolled = scroll.Offset.Get().Y;
+        string shifts = Shifts(scene, "i1 i2 i3 i4 i5 i6");
+        scene.App.Pointer.Up();
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal(20, scrolled, 0.01f);
+        Assert.Equal("i1 0, i2 60, i3 -20, i4 -20, i5 -20, i6 0", shifts);
+        Assert.Equal(["i2 > i6"], moves);
+    }
+
+    /// <summary>
+    /// When the dragged item leaves the items during the drag, the drag goes on with no row shifted, and its release asks nothing.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A multiple list with a preview of its own; the handler records the requests.
+    ///
+    /// Steps:
+    /// - Drag i2 to i5's second half (y 135); settle. The app takes i2 out; settle; read the rows shifted and whether the list is
+    ///   still dragged over. Release; settle.
+    ///
+    /// Expected:
+    /// - No row shifted; the list is dragged over; no request.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Drag_DraggedItemTakenOutMeanwhile_GoesOn_AndAsksNothing()
+    {
+        var moves = new List<string>();
+        await using Scene scene = await StartMoving(SelectionMode.Multiple, moves, apply: false, preview: true);
+
+        Press(scene, 10, 70);
+        scene.App.Pointer.Move(10, 80);
+        scene.App.Pointer.Move(10, 135);
+        _ = scene.App.PumpAndSettle();
+        scene.Items.Set([.. scene.Items.Get().Where(i => i != "i2")]);
+        _ = scene.App.PumpAndSettle();
+        string shifted = Shifted(scene);
+        bool over = (scene.App.Tree.Nodes.GetRef(scene.Box.Node).Pseudo & PseudoState.DragOver) != 0;
+        scene.App.Pointer.Up();
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal(string.Empty, shifted);
+        Assert.True(over);
+        Assert.Empty(moves);
+    }
+
+    /// <summary>
+    /// While the list scrolls by itself at its edge, an item put in shows the place again too: the dragged row shows where the release
+    /// puts it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A multiple list with a preview of its own (10 × 10), whose handler records the requests and moves the items.
+    ///
+    /// Steps:
+    /// - Press on i2 at y 61 (the preview starts 1 above the pointer), move to y 71, then to y 215, where the preview is 4 past the
+    ///   bottom; pump five frames of 16 ms; read the scroll position. The app puts "a" first; pump a frame of 16 ms; read where i2
+    ///   shows (its box's y and its shift). Release; settle; read where i2 is.
+    ///
+    /// Expected:
+    /// - The list scrolled; i2 shows where the release put it; one request.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Drag_AtTheEdge_ItemPutInMeanwhile_ShowsWhereTheReleasePutsIt()
+    {
+        var moves = new List<string>();
+        await using Scene scene = await StartMoving(SelectionMode.Multiple, moves, preview: true);
+        ScrollState scroll = scene.App.Tree.ScrollStateOf(scene.Box.Node)!;
+
+        Press(scene, 10, 61);
+        scene.App.Pointer.Move(10, 71);
+        scene.App.Pointer.Move(10, 215);
+        for (int i = 0; i < 5; i++)
+        {
+            scene.App.Pump(TimeSpan.FromMilliseconds(16));
+        }
+
+        float scrolled = scroll.Offset.Get().Y;
+        scene.Items.Set(["a", .. scene.Items.Get()]);
+        scene.App.Pump(TimeSpan.FromMilliseconds(16));
+        float shown = scene.App.Tree.Nodes.GetRef(scene.Row("i2").Node).Layout.Rect.Y + (TransformOf(scene, "i2")?.M32 ?? 0);
+        scene.App.Pointer.Up();
+        _ = scene.App.PumpAndSettle();
+        float put = scene.App.Tree.Nodes.GetRef(scene.Row("i2").Node).Layout.Rect.Y;
+
+        Assert.True(scrolled > 0, $"scrolled {scrolled}");
+        Assert.Equal(put, shown, 0.01f);
+        _ = Assert.Single(moves);
+    }
+}
