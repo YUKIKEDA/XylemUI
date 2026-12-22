@@ -622,16 +622,16 @@ public sealed unsafe class D3D11RendererTests(UiThreadFixture ui)
         renderer.Render(list, Clear);
     }
 
-    // Whether the machine can make a hardware device: when it cannot, Create goes to WARP before the hook is asked.
+    // Whether the machine makes a hardware device with the renderer's flags: when not, Create goes to WARP before the hook.
     private static bool HasHardwareDevice()
     {
         ID3D11Device* device;
         if (
-            D3D11CreateDevice(
+            DirectX.D3D11CreateDevice(
                 null,
                 D3D_DRIVER_TYPE.D3D_DRIVER_TYPE_HARDWARE,
                 HMODULE.NULL,
-                0,
+                (uint)D3D11_CREATE_DEVICE_FLAG.D3D11_CREATE_DEVICE_BGRA_SUPPORT,
                 null,
                 0,
                 TerraFX.Interop.DirectX.D3D11.D3D11_SDK_VERSION,
