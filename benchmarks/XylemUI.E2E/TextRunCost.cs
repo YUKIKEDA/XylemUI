@@ -37,7 +37,11 @@ internal static unsafe partial class TextRunCost
         var lines = new List<byte[]>(Lines + 1);
         for (int i = 0; i < Lines; i++)
         {
-            lines.Add(Encoding.ASCII.GetBytes($"line {i, 5}: the quick brown fox jumps ok"[..40]));
+            lines.Add(
+                Encoding.ASCII.GetBytes(
+                    "line " + i.ToString("D5", System.Globalization.CultureInfo.InvariantCulture) + ": the quick brown fox jumps ok"
+                )
+            );
         }
 
         var ids = new List<ulong>(Lines + 1);
@@ -84,23 +88,27 @@ internal static unsafe partial class TextRunCost
             }
 
             fixed (byte* l = lengths)
-            fixed (byte* ws = words)
             {
-                NodeSetCharacterLengths(node, (nuint)n, l);
-                NodeSetWordStarts(node, (nuint)w, ws);
+                fixed (byte* ws = words)
+                {
+                    NodeSetCharacterLengths(node, (nuint)n, l);
+                    NodeSetWordStarts(node, (nuint)w, ws);
+                }
             }
 
             if (positions)
             {
                 fixed (float* x = xs)
-                fixed (float* wd = widths)
                 {
-                    NodeSetCharacterPositions(node, (nuint)n, x);
-                    NodeSetCharacterWidths(node, (nuint)n, wd);
+                    fixed (float* wd = widths)
+                    {
+                        NodeSetCharacterPositions(node, (nuint)n, x);
+                        NodeSetCharacterWidths(node, (nuint)n, wd);
+                    }
                 }
             }
 
-            AccessKit.NodeSetTransform(node, new AccessKit.Affine(1, 0, 0, 1, 0, line * LineHeight - offset));
+            AccessKit.NodeSetTransform(node, new AccessKit.Affine(1, 0, 0, 1, 0, (line * LineHeight) - offset));
             AccessKit.NodeSetBounds(node, new AccessKit.Rect(0, 0, n * 7, LineHeight));
             AccessKit.TreeUpdatePushNode(update, IdOf(line), node);
         }
