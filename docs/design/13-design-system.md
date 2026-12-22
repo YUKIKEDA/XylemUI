@@ -2254,12 +2254,12 @@ public sealed record TabOverviewOptions<T>
   - 絵の背景（問い 5）: 窓の `ClearColor` で塗ってから中身を描く
   - タブが 0 個の時の Esc（問い 6）: 一覧を閉じるだけで、タブは作らない。libadwaita は作ってから閉じる（`adw-tab-overview.c` 1495〜1502 行目）
   - 閉じた後の GPU のメモリ（[問い 9](https://github.com/YUKIKEDA/XylemUI/pull/1557#issuecomment-7947158083)）: 絵のテクスチャを放したフレームの終わりに、レンダラが `ID3D11DeviceContext::Flush` を 1 回呼ぶ。絵を放さないフレームでは呼ばない。放すだけでは、ドライバがメモリを持ち続け、開閉のたびに増える（`docs/benchmarks/b5-tab-overview.md`）。画面に出す窓では測っていない
-  - 提案（オーナーの確認待ち。担当が選んだ動き）:
+  - 実装で出た 4 つの選択（[決定](https://github.com/YUKIKEDA/XylemUI/pull/1557#issuecomment-7947738634)、2026-12-22）:
     - フォーカス: 探して選んだタブのカードが無い時は最初のカードへ、カードが 1 枚も無い時は探す欄へ動かす
     - 動きのある Stack: 子が入れ替わる動きの間は、まだ描いていない絵を描かず、動きが終わってから描く。前に描いた、選んだタブの絵は、動きの間も描き直す
     - `Flush` は、閉じた時だけでなく、絵のテクスチャを放したどのフレームでも呼ぶ（タブが減った時、窓の大きさが変わって絵を作り直した時）
     - `CreateTab` だけを渡して `CreateTabIcon` を渡さない時は、新しいタブのボタンの中身を空にする（名前は付く）
-  - キーの口の名前（提案、オーナーの確認待ち）: コンテキストは `PrimitiveKeyBindings.TabOverviewContext` と `TabOverviewGridContext`、アクションは `TabOverviewActions` の `Close`・`Search`・`FocusPrevious`・`FocusNext`・`FocusAbove`・`FocusBelow`・`Select`・`CloseTab`
+  - キーの口の名前（アクションの 8 つは[決定](https://github.com/YUKIKEDA/XylemUI/pull/1557#issuecomment-7947748519)）: コンテキストは `PrimitiveKeyBindings.TabOverviewContext` と `TabOverviewGridContext`、アクションは `TabOverviewActions` の `Close`・`Search`・`FocusPrevious`・`FocusNext`・`FocusAbove`・`FocusBelow`・`Select`・`CloseTab`
 
 - **a11y の役と状態:**
 
