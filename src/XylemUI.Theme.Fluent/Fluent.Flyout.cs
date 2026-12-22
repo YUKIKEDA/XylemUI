@@ -183,19 +183,15 @@ public static partial class Fluent
     )
     {
         Element surface = Elements.Box(content).Padding(padding).Border(PopoverBorder, default(Color));
-        Element wrap = Elements.Box(surface);
-        PopupPlacedSide? placed = arrow > 0 ? PopupPlacedSide.Read() : null;
+        PopoverArrow? drawn = arrow > 0 ? new PopoverArrow(PopupPlacedSide.Read(), arrow) : null;
+        Element wrap = drawn is null ? Elements.Box(surface) : Elements.Column(surface, drawn.Front);
         _ = Effect.Create(() =>
         {
             FluentTheme t = theme.Get();
             FluentColors c = t.Colors;
             FluentTextStyle body = text(t);
             float radius = t.Radii.BorderRadiusMedium;
-            if (placed is not null)
-            {
-                // A new draw function for each theme, which draws the arrow again in the theme's colors.
-                _ = wrap.Draw((context, bounds) => DrawArrow(context, bounds, placed, t, arrow));
-            }
+            drawn?.Take(t, wrap);
 
             _ = wrap.CornerRadius(radius).Shadow(t.Shadows.Shadow16.Ambient);
             _ = surface

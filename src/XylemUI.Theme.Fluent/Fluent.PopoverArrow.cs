@@ -2,12 +2,12 @@ using System.Numerics;
 
 namespace XylemUI.Theme.Fluent;
 
-// The popover's arrow, which the teaching tip's tail and the info button's popover draw (design §13.1): Fluent v9's withArrow at
-// microsoft/fluentui 1f59fc2, from the side the popup was placed on (design §7.3, "The side it was placed on"). The arrow of a height
-// is a square of the height × √2 turned by 45° (react-positioning's createArrowStyles.ts, createArrowHeightStyles, lines 131 to
-// 139), its center on the inner edge of the surface's border, as its absolute offsets count from the surface's padding box; its
-// center at least 8 from the ends of its side (arrowPadding, 2 × popoverSurfaceBorderRadius, react-popover's usePopover.ts line
-// 269); the popup moved the height further from its anchor (mergeArrowOffset, usePopover.ts lines 280 to 282).
+// The popover's arrow, which the teaching tip's tail and the InfoLabel's flyout draw (design §13.1): Fluent v9's withArrow at microsoft/fluentui 1f59fc2, from
+// the side the popup was placed on (design §7.3, "The side it was placed on"). The arrow of a height is the outer half of a square of
+// the height × √2 turned by 45°, cut along the inner edge of the surface's border, on which its center is (react-positioning's
+// createArrowStyles.ts lines 73 to 139: the square's ::before clipped to a triangle, its absolute offsets counted from the surface's
+// padding box); its center at least 8 from the ends of its side (arrowPadding, 2 × popoverSurfaceBorderRadius, react-popover's
+// usePopover.ts line 269); the popup moved the height further from its anchor (mergeArrowOffset, usePopover.ts lines 280 to 282).
 public static partial class Fluent
 {
     private const float ArrowPadding = 8;
@@ -53,46 +53,136 @@ public static partial class Fluent
                 _ => 0,
             };
 
-    // Draws the arrow of a height on the side the popup was placed on, behind the surface, which covers its inner half: the
-    // surface's background with its border, the corner at the tip of borderRadiusSmall (createArrowStyles.ts lines 79 to 100),
-    // turned to point out of the side (lines 103 to 119), at the anchor's center, kept ArrowPadding from the side's ends.
-    private static void DrawArrow(DrawingContext context, Rect bounds, PopupPlacedSide placed, FluentTheme theme, float height)
+    // The arrow of a popover's surface, drawn in two parts so that Fluent's order holds: its shadow, by the box around the surface
+    // before the surface, as Fluent's drop-shadow falls from the surface and the arrow together; and its fill, by a box over the
+    // surface, which covers the surface's border along the arrow's base as Fluent's arrow inside the surface does. Each draw
+    // function is made once, and a theme switches between two of each, so that drawing again with a new theme allocates nothing
+    // (as Fluent.Progress.cs does).
+    private sealed class PopoverArrow
     {
-        PopupSide side = placed.Side;
-        if (side == PopupSide.None)
+        private readonly PopupPlacedSide _placed;
+        private readonly float _edge;
+        private readonly DrawFunc _shadow;
+        private readonly DrawFunc _shadowAgain;
+        private readonly DrawFunc _fill;
+        private readonly DrawFunc _fillAgain;
+        private FluentTheme _theme = null!;
+        private bool _flip;
+
+        public PopoverArrow(PopupPlacedSide placed, float height)
         {
-            return;
+            (_placed, _edge) = (placed, 1.414f * height);
+            (_shadow, _shadowAgain) = (Shadow, ShadowAgain);
+            (_fill, _fillAgain) = (Fill, FillAgain);
+            Front = Elements.Box().Absolute(0, 0, 0, 0);
         }
 
-        float edge = 1.414f * height;
-        bool across = side is PopupSide.Top or PopupSide.Bottom;
-        float length = across ? bounds.Width : bounds.Height;
-        float least = ArrowPadding + (edge / 2);
-        float at = Math.Max(least, Math.Min(placed.AnchorAt, length - least));
-        (float x, float y, float turns) = side switch
+        // The box over the surface that draws the arrow's fill: the last child of the box around the surface, as large as it.
+        public Element Front { get; }
+
+        // Takes the theme and sets the two draw functions on the box around the surface and on the front box, the other of each
+        // pair than before, so that both are drawn again.
+        public void Take(FluentTheme theme, Element around)
         {
-            PopupSide.Top => (bounds.X + at, bounds.Y + PopoverBorder, 0.125f),
-            PopupSide.Right => (bounds.X + bounds.Width - PopoverBorder, bounds.Y + at, 0.375f),
-            PopupSide.Bottom => (bounds.X + at, bounds.Y + bounds.Height - PopoverBorder, 0.625f),
-            _ => (bounds.X + PopoverBorder, bounds.Y + at, 0.875f),
-        };
+            _theme = theme;
+            _flip = !_flip;
+            _ = around.Draw(_flip ? _shadowAgain : _shadow);
+            _ = Front.Draw(_flip ? _fillAgain : _fill);
+        }
 
-        FluentColors colors = theme.Colors;
-        var corner = new CornerRadii(theme.Radii.BorderRadiusSmall, 0, 0, 0);
-        using DrawingScope turned = context.PushTransform(Matrix3x2.CreateRotation(turns * 2 * MathF.PI) * Matrix3x2.CreateTranslation(x, y));
-        context.FillRect(
-            -edge / 2,
-            -edge / 2,
-            edge,
-            edge,
-            new Paint(colors.ColorNeutralBackground1),
-            corner,
-            new Border(new BorderWidths(PopoverBorder, PopoverBorder, PopoverBorder, PopoverBorder), new Paint(colors.ColorTransparentStroke))
-        );
+        private void ShadowAgain(DrawingContext context, Rect bounds) => Shadow(context, bounds);
 
-        // The arrow is a part of the popup: a press on it lands in the popup, so it does not light-dismiss the popup and does not
-        // reach what is under it, as WinUI's TailPolygon in the teaching tip's container (TeachingTip.xaml line 353) and Fluent's
-        // arrow in the surface (the owner's decision 3 of PR #1549).
-        context.HitRegion(-edge / 2, -edge / 2, edge, edge, corner);
+        private void FillAgain(DrawingContext context, Rect bounds) => Fill(context, bounds);
+
+        // The surface's two shadows of shadow16 under the arrow, their offsets turned back by the arrow's turn so that they fall as
+        // the surface's do.
+        private void Shadow(DrawingContext context, Rect bounds)
+        {
+            if (!Place(bounds, out float x, out float y, out float turn))
+            {
+                return;
+            }
+
+            FluentShadow shadow = _theme.Shadows.Shadow16;
+            var corner = new CornerRadii(_theme.Radii.BorderRadiusSmall, 0, 0, 0);
+            Rect clip = Outside(x, y);
+            using DrawingScope outside = context.PushClip(clip.X, clip.Y, clip.Width, clip.Height, default);
+            using DrawingScope turned = context.PushTransform(Matrix3x2.CreateRotation(turn) * Matrix3x2.CreateTranslation(x, y));
+            context.DrawShadow(-_edge / 2, -_edge / 2, _edge, _edge, corner, Unturned(shadow.Ambient, turn));
+            context.DrawShadow(-_edge / 2, -_edge / 2, _edge, _edge, corner, Unturned(shadow.Key, turn));
+        }
+
+        // The arrow's fill: the surface's background with its border, the corner at the tip of borderRadiusSmall
+        // (createArrowStyles.ts lines 79 to 100); and its hit region, as the arrow is a part of the popup: a press on it lands in the
+        // popup, so it does not light-dismiss the popup and does not reach what is under it, as WinUI's TailPolygon in the teaching
+        // tip's container (TeachingTip.xaml line 353) and Fluent's arrow in the surface (the owner's decision 3 of PR #1549).
+        private void Fill(DrawingContext context, Rect bounds)
+        {
+            if (!Place(bounds, out float x, out float y, out float turn))
+            {
+                return;
+            }
+
+            FluentColors colors = _theme.Colors;
+            var corner = new CornerRadii(_theme.Radii.BorderRadiusSmall, 0, 0, 0);
+            Rect clip = Outside(x, y);
+            using DrawingScope outside = context.PushClip(clip.X, clip.Y, clip.Width, clip.Height, default);
+            using DrawingScope turned = context.PushTransform(Matrix3x2.CreateRotation(turn) * Matrix3x2.CreateTranslation(x, y));
+            context.FillRect(
+                -_edge / 2,
+                -_edge / 2,
+                _edge,
+                _edge,
+                new Paint(colors.ColorNeutralBackground1),
+                corner,
+                new Border(new BorderWidths(PopoverBorder, PopoverBorder, PopoverBorder, PopoverBorder), new Paint(colors.ColorTransparentStroke))
+            );
+            context.HitRegion(-_edge / 2, -_edge / 2, _edge, _edge, corner);
+        }
+
+        // Where the arrow's center is and how far it turns: on the inner edge of the border of the side the popup was placed on, at
+        // the anchor's center, kept ArrowPadding from the side's ends, turned to point out of the side (createArrowStyles.ts lines
+        // 103 to 119); false where the popup has no side.
+        private bool Place(Rect bounds, out float x, out float y, out float turn)
+        {
+            PopupSide side = _placed.Side;
+            (x, y, turn) = (0, 0, 0);
+            if (side == PopupSide.None)
+            {
+                return false;
+            }
+
+            bool across = side is PopupSide.Top or PopupSide.Bottom;
+            float length = across ? bounds.Width : bounds.Height;
+            float least = ArrowPadding + (_edge / 2);
+            float at = Math.Max(least, Math.Min(_placed.AnchorAt, length - least));
+            (x, y, float turns) = side switch
+            {
+                PopupSide.Top => (bounds.X + at, bounds.Y + PopoverBorder, 0.125f),
+                PopupSide.Right => (bounds.X + bounds.Width - PopoverBorder, bounds.Y + at, 0.375f),
+                PopupSide.Bottom => (bounds.X + at, bounds.Y + bounds.Height - PopoverBorder, 0.625f),
+                _ => (bounds.X + PopoverBorder, bounds.Y + at, 0.875f),
+            };
+            turn = turns * 2 * MathF.PI;
+            return true;
+        }
+
+        // The clip to the side of the border's inner edge away from the surface: the outer half of the square, as Fluent clips the
+        // square to a triangle.
+        private Rect Outside(float x, float y) =>
+            _placed.Side switch
+            {
+                PopupSide.Top => new Rect(x - _edge, y - _edge, 2 * _edge, _edge),
+                PopupSide.Bottom => new Rect(x - _edge, y, 2 * _edge, _edge),
+                PopupSide.Left => new Rect(x - _edge, y - _edge, _edge, 2 * _edge),
+                _ => new Rect(x, y - _edge, _edge, 2 * _edge),
+            };
+
+        // A shadow whose offset is turned back by the turn, so that inside the turn it falls as it does outside it.
+        private static BoxShadow Unturned(BoxShadow shadow, float turn) =>
+            shadow with
+            {
+                Offset = Vector2.Transform(shadow.Offset, Matrix3x2.CreateRotation(-turn)),
+            };
     }
 }

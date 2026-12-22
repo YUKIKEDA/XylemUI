@@ -93,8 +93,8 @@ public static partial class Fluent
             : Elements.Row(content);
         _ = row.AlignItems(AlignItems.FlexStart).MinWidth(TeachingTipMinWidth - (2 * (TeachingTipPadding + PopoverBorder)));
         Element surface = Elements.Box(row).Padding(TeachingTipPadding).Border(PopoverBorder, default(Color));
-        Element wrap = Elements.Box(surface);
-        PopupPlacedSide placed = PopupPlacedSide.Read();
+        var tail = new PopoverArrow(PopupPlacedSide.Read(), TailHeight);
+        Element wrap = Elements.Column(surface, tail.Front);
         _ = Effect.Create(() =>
         {
             FluentTheme t = theme.Get();
@@ -102,8 +102,7 @@ public static partial class Fluent
             FluentTextStyle body = t.Typography.Body1;
             float radius = t.Radii.BorderRadiusXLarge;
 
-            // A new draw function for each theme, which draws the tail again in the theme's colors.
-            _ = wrap.Draw((context, bounds) => DrawArrow(context, bounds, placed, t, TailHeight));
+            tail.Take(t, wrap);
             _ = wrap.CornerRadius(radius).Shadow(t.Shadows.Shadow16.Ambient);
             _ = surface
                 .Background(c.ColorNeutralBackground1)
