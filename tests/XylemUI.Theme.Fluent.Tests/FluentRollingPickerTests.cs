@@ -85,7 +85,7 @@ public sealed class FluentRollingPickerTests
     ///   space), colorBrandBackground with corners 4.
     /// - Three columns 360 high, in "en"'s order sharing the content less the two lines as 132 to 78 to 78; the month's chosen row
     ///   40 high in colorNeutralForegroundOnBrand with no hover, and its plain row colorNeutralForeground1 hovered
-    ///   colorSubtleBackgroundHover.
+    ///   colorSubtleBackgroundHover; both looks as wide as the column.
     /// - Each button 148 by 41 with a top border of 1 in colorNeutralStroke2.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
@@ -131,6 +131,7 @@ public sealed class FluentRollingPickerTests
             (VisualOf(app, chosen).Foreground, VisualOf(app, chosen).States?.Hovered)
         );
         Assert.Equal((Color?)c.ColorNeutralForeground1, VisualOf(app, plain).Foreground);
+        Assert.Equal((month.Width, month.Width), (app.Tree.GetRect(plain).Width, app.Tree.GetRect(chosen).Width));
         Assert.Equal((Paint?)c.ColorSubtleBackgroundHover, VisualOf(app, plain).States!.Hovered!.Value.Background);
         Assert.Equal((148f, 41f), (ok.Width, ok.Height));
         Assert.Equal(((0f, 1f, 0f, 0f), (Paint?)c.ColorNeutralStroke2), (BorderOf(app, cancel), VisualOf(app, cancel).BorderPaint));

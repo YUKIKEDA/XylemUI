@@ -264,7 +264,8 @@ public static partial class Fluent
         // 865).
         private Element Item(PickerPart part, Element text, bool chosen)
         {
-            Element row = Elements.Row(text).Height(RowHeight).AlignItems(AlignItems.Center);
+            // The row fills its column, as the chosen look does, so that a plain row's text is placed and hovered across the column.
+            Element row = ThemeLayout.Grow(Elements.Row(text)).Height(RowHeight).AlignItems(AlignItems.Center);
             _ =
                 part == PickerPart.Month
                     ? row.JustifyContent(JustifyContent.FlexStart).Padding(MonthIndent, 0, 0, 0)
