@@ -3226,6 +3226,30 @@ Rejected:
 
 ---
 
+## 揃えの公開の口（行 P02h）
+
+Decision（行 P02h の Grill、Issue #1563。2026-12-22 にオーナーが問い 1〜10 をすべて推奨のとおりに決定。問い 1〜8 は Issue の本文、問い 9・10 は [Issue #1563 のコメント 7949019506](https://github.com/YUKIKEDA/XylemUI/issues/1563#issuecomment-7949019506)）:
+  `.AlignSelf`・`.JustifySelf`・`.JustifyItems`・`.AlignContent` を CSS の名前の拡張メソッドで足し、値は今の公開の `AlignItems` と `JustifyContent` を使い回す。子の揃えは null で親に従う。6 つのメソッドが 2 つ目の引数 `OverflowAlignment`（`Unsafe`・`Safe`）を受け、`Safe` は位置の値にだけ付けられる。容器の欄は受けない容器で投げ、子の欄はどこでも受ける。`Start`・`End` は書字の向きの端である。形は設計書 §2.13「子の揃え、段の揃え、はみ出した時」。
+
+Reason:
+  P02h1 の 2 つのメソッドと同じ形で、GPUI の `self_*`・`content_*` と、Taffy の欄と型の組み分けにそろう。`safe` の付け方と組み合わせの決まりは CSS Box Alignment の文法と同じで、XML テストの基準の Chrome と比べられる。
+
+Rejected:
+  - 子の側の `.HorizontalAlignment()`・`.VerticalAlignment()`（WinUI と Avalonia の形。Flex の主軸がどちらかで CSS の欄との対応が変わる。問い 1）
+  - `Row` などの引数で受ける（Flutter の形。並び方をメソッドチェーンで付ける今の形に合わない。問い 1）
+  - 口ごとに enum を作る（型が 4 つ増え、Taffy・GPUI の使い回しと違う。問い 2）
+  - 子の揃えを外す別のメソッド、または外せないこと（Signal から書く Effect で親に戻せない。問い 3）
+  - `safe` を enum の値として足す（値が倍近くになり、`Normal` などとの意味の無い組が生まれる）、または今回も出さない（中央に寄せた中身の始めが切れたままになる。問い 4）
+  - どれも何もしない（P02h1 の決定を変え、`Box` に書いた容器の揃えが黙って効かない）、またはどれも投げる（子を付ける順や親が変わる時で例外になったりならなかったりする。問い 5）
+  - `Start`・`End` をいつも左と右にする（行 P03b の後、アプリが自分で左右を入れ替えることになる。問い 6）
+  - `Left`・`Right` の値を出す（要る場面がまだ無い。問い 7）
+  - `place-items` などの縦横をまとめる口（GPUI も持たない。問い 8）
+  - `OverflowAlignment` に Taffy の `Default` を足して 3 つにする（絶対配置の子でだけ `Unsafe` と違い、何も書かない時との違いが分かりにくい。問い 9）
+  - `Safe` を組み合わせられない値と一緒に受けて捨てる、またははみ出した時に始めに寄せる（書き間違いが黙って通る、または CSS にも Chrome にも無い動きになる。問い 10）
+  - null と `Safe` の組を受ける、または null だけを受ける引数の無い多重定義に分ける（作者の判断。親に従う時の `Safe` に意味は無く、多重定義に分けるとほかの 4 つと読み方がそろわない）
+
+---
+
 ## 右から左のレイアウト（行 P03b）
 
 Decision（Grill の 13 巡目、Issue #931）:
