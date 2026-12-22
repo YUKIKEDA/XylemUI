@@ -54,4 +54,21 @@ public sealed record SearchFieldOptions
     /// (design §13.1, "PropertyGrid").
     /// </summary>
     internal Action<Element>? FieldMade { get; init; }
+
+    /// <summary>
+    /// Gets what a theme runs to give the field its look (<see cref="TextFieldOptions"/>); <see langword="null"/> for none.
+    /// </summary>
+    internal TextFieldDress? Dress { get; init; }
+
+    /// <summary>
+    /// Gets what makes the content of the button that clears the text; <see langword="null"/> for the part's own mark. A theme gives
+    /// its icon here.
+    /// </summary>
+    internal Func<Element>? ClearContent { get; init; }
+
+    /// <summary>
+    /// Gets what makes the frame before the text (<see cref="TextFieldOptions.Leading"/>); <see langword="null"/> for none. A theme
+    /// gives its search icon here.
+    /// </summary>
+    internal Func<Element>? Leading { get; init; }
 }

@@ -62,6 +62,7 @@ public static partial class Primitive
                 Multiline = options.Multiline,
                 Editing = _editing,
                 Decorate = options.Decorate,
+                Dress = options.Dress,
             };
             Element field = TextField(text, settings)
                 .CandidateList(
