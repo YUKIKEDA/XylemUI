@@ -83,6 +83,10 @@ public static partial class Primitive
         // FontIcon centers its text (icon.cpp lines 356 and 357) and Flutter's Icon centers its glyph (icon.dart line 354) (design
         // §4.12, "Inheritance").
         _ = icon.TextAlignment(TextAlignment.Center);
+
+        // An icon is never cut with an ellipsis, so that it keeps its width where its container trims the text beside it (a document
+        // tab's label, a title bar's content; design §4.13, "使う部品"): a trimmed leaf's automatic minimum width is 0.
+        _ = icon.TextTrimming(TextTrimming.None);
         if (color is { } c)
         {
             _ = icon.Foreground(c);

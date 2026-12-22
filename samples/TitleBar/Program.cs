@@ -21,7 +21,7 @@ internal static class Program
     private static int Main(string[] args) =>
         XylemApp.Run(
             TitleBarApp.Root,
-            new WindowOptions("Title bar", 640, 400)
+            new WindowOptions("Title bar: a long window title that a narrow bar cuts with an ellipsis", 480, 400)
             {
                 TitleBar = TitleBarKind.Custom,
                 SupportedLocales = [CldrLocales.En, CldrLocales.Ja],
