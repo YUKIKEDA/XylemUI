@@ -1283,6 +1283,18 @@ Rejected:
   - A: テーマはタブ全体の文字の色だけを書き、アイコンは文字と同じ色にする（選ばれたタブのアイコンがブランドの色にならず、上流と違う）
   - C: テーマは間も色の区別も書かず、アプリに任せる（どのアプリも同じ見た目を自分で作ることになる）
 
+## 行 B3 のテーマ: ハイコントラストの選ばれたタブのアイコン（Issue #1540）
+
+Decision（2026-12-21 にオーナーが、問いに対して推奨の A を選んだ。Issue #1540 のコメント https://github.com/YUKIKEDA/XylemUI/issues/1540#issuecomment-7911477952 ）:
+  ハイコントラストで、transparent と subtle の見た目の選ばれたタブのアイコンは、タブのホバーと押下の間だけ `HighlightText`（`colorNeutralForeground1Hover`・`…Pressed`）にする。休みの時は `colorCompoundBrandForeground1`（`Highlight`）のままにする。
+
+Reason:
+  上流（microsoft/fluentui `f9720c35`）のトークンの組のままでは、ホバーと押下の背景もアイコンも `Highlight` になり、アイコンが消える（`highContrastColor.ts` 52〜53・111〜112・122〜123 行目、`useTabStyles.styles.ts` 93〜98・120〜125・158〜167 行目）。上流はこの 2 つの見た目に forced-colors の上書きを持たない。上流が Highlight で塗るタブ（filled-circular）の forced-colors のホバーは、文字とアイコンを `HighlightText` にする（`useTabStyles.styles.ts` 255〜268 行目）。WinUI の TabView のハイコントラストも、ホバーと押下は Highlight の上に HighlightText である（`DocumentTabLooks` に写したもの）。上流から外れるのは前景が見えなくなる 2 つの状態だけで、休みの時は上流のトークンのままである。
+
+Rejected:
+  - B: ブラウザーの強制色を写し、ハイコントラストの transparent と subtle のタブのホバーと押下で背景を Highlight にせず、灰色の指示線（`useTabStyles.styles.ts` 359〜366 行目）だけで示す（選ばれていないタブのホバーも変わり、見た目をトークンで決める §13.2 の方針から外れる。Chromium の強制色の振る舞いは確かめていない）
+  - C: ハイコントラストでは、選ばれたタブのアイコンにブランドの色を付けず、いつも文字の色にする（休みの時も上流のトークンの値から外れる）
+
 ## 行 B3 のテーマの Stepper と区切り（実装の 7a）
 
 Decision（2026-12-13 にオーナーが 4 問とも推奨のとおりに決定。Issue #1089 のコメント https://github.com/YUKIKEDA/XylemUI/issues/1089#issuecomment-7668579456 と https://github.com/YUKIKEDA/XylemUI/issues/1089#issuecomment-7668631744 ）:
@@ -3117,6 +3129,26 @@ Rejected:
   - 子の名前付きの線を 4 バイトにして、名前の番号と何本目かを直接持つ（すべてのノードが 8 バイト増え、592 から 600 バイトになる。2 バイトの空いた値を表の番号にすれば、同じ情報を大きさを変えずに持てる。Issue #653）
   - 名前付きの線を使う子だけ、ノードをキーにした別の表に持つ（置き場所を決める pass のたびに、子ごとに表を引く。Issue #653）
   - 子の名前付きの線を `GridLine.Named(name)` だけにする（n 番目の線と名前までの span を表せず、それを使う Taffy の XML テストを外すことになる。Issue #653）
+
+Decision（行 P02f2、PR #1532 の問い 1〜11。2026-12-21 にオーナーがすべて推奨のとおりに決定、https://github.com/YUKIKEDA/XylemUI/pull/1532#issuecomment-7910181887 ）:
+  subgrid は `Track.Subgrid(lineNames)` をトラックの並びのただ 1 つの値にして書き、列と行のどちらにも置ける。線の名前・gap・数と置き場所・余白と仮の子・baseline・subgrid にならない時は CSS Grid 2 §9 のとおりにする。ただし、Chrome 159 が仕様と違う 2 点（span が自動の subgrid は span 1、subgrid にならない軸は `AutoColumns`・`AutoRows` を使わない）は、`testing.mdc` のとおり Chrome に合わせる（実装の PR の fixture で見つけ、2026-12-21 にオーナーが承認、https://github.com/YUKIKEDA/XylemUI/pull/1532#issuecomment-7913174434 ）。空の辺のトラックの仮の子は、仕様と Chrome のとおり足す（問い 6 の (a)。2026-12-22 にオーナーが決定、https://github.com/YUKIKEDA/XylemUI/pull/1532#issuecomment-7933379913 ）。同じ承認で「Chrome は足さない」としていたのは、辺のトラックが固定の 5px の fixture から読んだ誤りだった。仮の子は内容で決まるトラックにしか効かず、その fixture ではどちらの形でも結果が同じになる。辺を `auto` にした fixture では、Chrome は空の辺のトラックに padding の分の大きさを与えた。subgrid 自身の結果はキャッシュに持たない。期待値は今の stable の Chrome で作り直した `xylemui.xml`（設計書 §3.3「P02f2 で入れる形」）。
+
+Reason:
+  基準は CSS Grid 2 と Chrome の結果で、移植の元は無い。CSS と同じ意味にすれば、Chrome の fixture で全部を確かめられる。
+
+Rejected:
+  - 印の `Track.Subgrid` を並びの先頭に置き、後ろに `Track.Line` を並べる（決まりが並びの全体に散り、間違いが `Grid` に渡すまで分からない。問い 1）
+  - 別の入口 `Subgrid(axes, children)`（グリッドを作る入口が 2 つになる。問い 1）
+  - 列だけに置ける（`SharedSizeGroup` の行の用途に届かない。問い 2）
+  - 名前だけの繰り返しを持たない、または subgrid の中で名前を使わない（CSS の値が書けず、Chrome と結果が違う。問い 3）
+  - subgrid の gap をいつも無視する、または既定を 0 のままにする（Chrome と結果が違う。問い 4）
+  - span が自動の subgrid を親の残りのトラックすべてにまたがらせる（CSS に無い既定。問い 5）
+  - subgrid の余白をトラックの計算に入れない（辺のトラックが足りず中身がはみ出す。問い 6）
+  - subgrid の中だけで baseline を揃える（隣の組と baseline がずれる。問い 7）
+  - subgrid になれない時に例外を投げる（CSS で正しい木が例外になる。問い 8）
+  - 親のトラックの世代を鍵にして subgrid の結果をキャッシュに持つ（subgrid ごとに鍵が増える。実装の PR で 1 か所の変更を測り、差が大きければ問い直す。問い 9）
+  - subgrid の fixture を別のファイルに分け、今の 60 件を Chrome 157 のまま残す（Chrome の版が 2 つになる。問い 10）
+  - main との比較だけを測る（subgrid の速さと Avalonia との差が分からない。問い 11）
 
 ---
 

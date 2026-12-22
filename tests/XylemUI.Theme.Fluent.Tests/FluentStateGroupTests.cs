@@ -211,6 +211,63 @@ public sealed class FluentStateGroupTests
     }
 
     /// <summary>
+    /// In high contrast, the selected tab's icon takes HighlightText while the pointer is over the tab and presses it, so that it
+    /// stays seen on the tab's Highlight (tokens' alias/highContrastColor.ts lines 52 and 122; react-tabs' useTabStyles.styles.ts
+    /// lines 255 to 268), and keeps Highlight at rest (the owner's decision A on Issue #1540); for the transparent and the subtle
+    /// strip.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app with WARP of a medium strip of the appearance of "Home" and "Files", "Home" selected, whose content is a row
+    ///   of the icon Home20Regular and the text; the OS in high contrast.
+    ///
+    /// Steps:
+    /// - Read the icon's color and the tab's fill; move the pointer over the selected tab's text; pump; read them. Press; pump; read
+    ///   them. Release.
+    ///
+    /// Expected:
+    /// - HighlightText on Highlight while hovered and while pressed; Highlight on no fill at rest.
+    /// </remarks>
+    /// <param name="appearance">The strip's appearance.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(TabListAppearance.Transparent)]
+    [InlineData(TabListAppearance.Subtle)]
+    public async Task SelectedTabIcon_InHighContrast_TakesHighlightTextWhileHoveredAndPressed(TabListAppearance appearance)
+    {
+        var icons = new Dictionary<string, Element>();
+        var texts = new Dictionary<string, Element>();
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+                Column(
+                        Fluent.TabStrip(
+                            Signal.Create<IReadOnlyList<string>>(["Home", "Files"]),
+                            s => s,
+                            Signal.Create("Home"),
+                            look =>
+                                Row(
+                                    First(icons, look.Item.Get(), Primitive.Icon(FluentIcons.Home20Regular)),
+                                    First(texts, look.Item.Get(), Elements.Text(() => look.Item.Get()))
+                                ),
+                            new TabStripOptions<string>(),
+                            appearance
+                        )
+                    )
+                    .AlignItems(AlignItems.FlexStart),
+            Warp(HighContrast)
+        );
+        _ = app.PumpAndSettle();
+        NodeHandle icon = icons["Home"].Node;
+        NodeHandle tab = MarkAbove(app, icon);
+
+        (Color Icon, Color Fill)[] seen = Sequence(app, texts["Home"].Node, () => (GlyphIn(app, icon), FillAt(app, tab)));
+
+        HighContrastColors os = DarkContrast;
+        (Color, Color) followed = (os.HighlightText, os.Highlight);
+        Assert.Equal([followed, followed, (os.Highlight, default(Color))], seen);
+    }
+
+    /// <summary>
     /// In high contrast, the close button of a document tab that is not selected has no fill under HighlightText while the pointer
     /// is over the tab and presses it (WinUI's TabView.xaml lines 320 to 321 and 330 to 331); in light it keeps its colors at rest.
     /// </summary>

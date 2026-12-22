@@ -455,15 +455,20 @@ public static partial class Fluent
 
             // The selected tab's icon is colorCompoundBrandForeground1, and its Hover and Pressed while the tab is hovered and pressed
             // (T lines 158 to 167); the circular tabs' icon takes the text's color (T lines 184 to 189), as the others' does while not
-            // selected.
+            // selected. In high contrast the hovered and pressed tab is Highlight (colorTransparentBackgroundHover and
+            // colorSubtleBackgroundHover, tokens' alias/highContrastColor.ts lines 111 to 112 and 122 to 123), and so is the icon's
+            // Hover and Pressed (line 52 to 53), which would hide it: the icon takes HighlightText (colorNeutralForeground1Hover and
+            // Pressed, as the text does), the color Fluent gives the icons on its tabs that are Highlight while hovered (T lines 255 to
+            // 268). At rest it keeps colorCompoundBrandForeground1 (the owner's decision A on Issue #1540).
             FluentColors c = theme.Colors;
             bool brand = on && !_strip.Circular;
+            bool hc = theme.Variant == ThemeVariant.HighContrast;
             Primitive.ColorIcons(_shown, brand ? c.ColorCompoundBrandForeground1 : null, c.ColorNeutralForegroundDisabled);
             Primitive.GroupColorIcons(
                 _shown,
                 _group,
-                brand ? c.ColorCompoundBrandForeground1Hover : null,
-                brand ? c.ColorCompoundBrandForeground1Pressed : null
+                brand ? (hc ? c.ColorNeutralForeground1Hover : c.ColorCompoundBrandForeground1Hover) : null,
+                brand ? (hc ? c.ColorNeutralForeground1Pressed : c.ColorCompoundBrandForeground1Pressed) : null
             );
 
             bool selectedNow = on && !_on;
