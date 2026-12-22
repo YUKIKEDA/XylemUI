@@ -2116,6 +2116,15 @@ Rejected:
   - 確定と取り消しを文字の Fluent のボタンにする（同じ決定の問い 4）
   - WinUI の acrylic と角 8（`OverlayCornerRadius`）の面（CalendarDatePicker の面と分かれる。同じ決定の問い 5）
 
+Decision（PR #1544 の直し方。オーナーが推奨の案 A を選んだ。https://github.com/YUKIKEDA/XylemUI/pull/1544#issuecomment-7912458058 ）:
+  区切られた欄の区切りの間の文字は、葉に置く時だけ空白（U+0020）を U+00A0 に替える。Core の §4.1「折り返し」（行末の空白は幅に入れずぶら下げる）は変えない（設計書 §13.1「区切られた欄」の「形」）。
+
+Reason:
+  区切りの間の文字はそれぞれ 1 つの葉なので、終わりの空白はその葉の行末になり、幅に入らなかった（en の `, ` が `,` に、fr の日付と時刻の間の空白だけの葉が幅 0 に。Issue #1538）。U+00A0 は UAX #14 の GL で、ぶら下がらない。
+
+Rejected:
+  - 案 B: Core で、1 行の葉の行末の空白を幅に数える（Avalonia 12 の `TextBlock.MeasureOverride` が `WidthIncludingTrailingWhitespace` を返すのと同じ形、`src/Avalonia.Controls/TextBlock.cs` 855 行目）（§4.1 を変えることになり、ほかのすべての文字の葉の幅にも影響する。同じ決定）
+
 ---
 
 ## ダイアログとフライアウト（行 B7）
@@ -2290,6 +2299,26 @@ Rejected:
     - 問い 5 閉じられないタブ: 決定は、閉じるボタンを `Hidden` にし、中のボタンと Delete でも要求を出さない（WinUI の `TabViewItem.cpp` 251〜258 行目で Collapsed にし、457〜459 行目で中のボタンでも `IsClosable` を確かめる）。退けた案は、要求は出してアプリが断る（b、libadwaita の形。`IsClosable` を持つ行 B3 の帯と動きがずれる）と、Disabled で見せる（c。WinUI は隠す）
     - 問い 6-1 閉じた後のフォーカス: 決定は、選び直したタブのカードへ動かす（行 B3 の閉じた後のフォーカス。libadwaita の `adw-tab-grid.c` 2015〜2016 行目も、フォーカスのあるタブのページが外れると選んだタブへ動かす）。退けた案は、格子の上の隣のカードへ動かす（b。行 B3 とも libadwaita とも違う）
     - 問い 6-2 一覧の中の Ctrl+F4: 決定は、受けず、Delete で足りるとする（libadwaita の格子と一覧のキーに閉じるキーは無い、`adw-tab-grid.c` 3474〜3487 行目）。退けた案は、選ばれたタブを閉じる（b、行 B3 の Tabs と WinUI の形。libadwaita の格子と一覧には閉じるキーが無く、一覧で閉じるキーは Delete で足りる）
+  - 実装の 8 つ目の PR の TabOverview の問い 1〜8 で退けた形（問い 1〜6 は https://github.com/YUKIKEDA/XylemUI/issues/1258#issuecomment-7934101357 、問い 7・8 は https://github.com/YUKIKEDA/XylemUI/issues/1258#issuecomment-7934141903 ）:
+    - 問い 1 絵を取る相手: `child` の中で最初に見つかった Stack から取る（入れ子の時に取り違える）、libadwaita のように引数で渡す（公開の引数が 1 つ増える）
+    - 問い 2 列の数とカードの幅: `TabOverviewOptions` に `TileLayout` を足し、アプリが渡せるようにする
+    - 問い 3 開いた時のフォーカス: 探す欄へ動かす
+    - 問い 4 探す時の比べ方: 今の文化で比べる（Avalonia の AutoCompleteBox、`AutoCompleteBox.cs` 1885〜1887 行目）。ほかの部品と比べ方が分かれる
+    - 問い 5 絵の背景: 透明にする（ClearType の文字は、透明の上では正しく混ざらない）
+    - 問い 6 タブが 0 個の時の Esc: `CreateTab` を呼んでから閉じる（libadwaita の形）
+    - 問い 7 相手が無い時: 例外を投げる（中身を後から作るアプリで使えない）、開かない（libadwaita の形）
+    - 問い 8 相手が 2 つ以上ある時: いちばん広いものから取る（窓の幅で相手が替わる）、例外を投げる（本文と横のパネルを一緒に切り替える画面で使えない）
+  - 実装の 8 つ目の PR の TabOverview の問い 9（閉じた後の GPU のメモリ、2026-12-22 にオーナーが「放した後に `Flush` を 1 回」に決定、https://github.com/YUKIKEDA/XylemUI/pull/1557#issuecomment-7947158083 。同じ日の前の答え「絵を放すまでにする」は、誤った測定を前提に聞いたもので無効）で退けた形。数字は、窓を出さずに 20 タブを 60 回開閉した時の増え方で、100・150・200 % の順（`docs/benchmarks/b5-tab-overview.md`。決めた形は 25・44・75 MB で止まり、命令は中央値 0.08〜0.11 ms、最大 0.59 ms）:
+    - 放した後に `IDXGIDevice3::Trim` を呼ぶ（13・18・25 MB で止まるが、中央値 0.46〜3.05 ms、最大 9.7 ms かかり、120 Hz の 1 フレーム 8.33 ms を超える）
+    - 絵を放すだけにする（開閉の間に 20 フレームを置いても最大 145〜150・280・525 MB まで増える。間を置かないと 238〜245・464〜490・825〜875 MB）
+    - 放さずに、次に開く時に使い回す（増え方は `Flush` と同じだが、閉じている間も絵を持ち、Q29 の決定に反する）
+  - 実装の 8 つ目の PR で出た 4 つの選択（2026-12-22 にオーナーが決定、https://github.com/YUKIKEDA/XylemUI/pull/1557#issuecomment-7947738634 ）とアクションの名前（https://github.com/YUKIKEDA/XylemUI/pull/1557#issuecomment-7947748519 ）で退けた形:
+    - 探して選んだタブのカードが無い時に、フォーカスを探す欄に残す
+    - 子が入れ替わる動きの間も、まだ用意できていない絵を描く
+    - `Flush` を閉じた時だけに限る
+    - `CreateTabIcon` の指定を必須にする
+    - 動くアクションの名前を `Left`・`Right`・`Up`・`Down` にする
+  - スワイプを離して元へ戻り、中身だけができたタブを、選ばれるまで題名のカードのままにする（2026-12-22 にオーナーが絵を出す形に決定、https://github.com/YUKIKEDA/XylemUI/pull/1557#issuecomment-7948858948 。題名だけにするのは描く中身が無いためで、このタブには中身がある）
   - `AccessibilityInfo.Current`・`Live`・`Orientation` の名前の無い値を、Platform の層で書かずに捨てるか、検査せずに native へ渡す（AccessKit の `AriaCurrent` などは `#[repr(u8)]` の enum で（`.repos/accesskit` の tag `accesskit_windows-v0.35.2` の `accesskit/src/lib.rs` 537〜546 行目）、範囲の外は Rust の未定義動作になる。捨てる形は、誤った値がアプリに知らされない。実装の 3 つ目でオーナーが init の `ArgumentOutOfRangeException` に決定、https://github.com/YUKIKEDA/XylemUI/issues/1258#issuecomment-7650118782 ）
   - `XylemUI.Testing` の `AccessibilityNodeInfo` に `Current` を足さず、テストが Core の internal で読む（公開のテストの API とエージェントが今のページや段を読めない。同じ決定）
 
@@ -4117,3 +4146,16 @@ Rejected:
   - 見えているままをコピーする（WinUI と Avalonia は元の文字を返す。「…」の字が貼られる）
   - 記号を替えられる（Avalonia と GPUI の形。WinUI と Flutter の `Text` は替えられず、替えたい要件はまだ無い）
   - 「…」の直前の空白を取り除く（GPUI は、末尾で切る時だけ、空白と ASCII の句読点を除く。`line_wrapper.rs` の `truncate_line` の End の枝、337〜340 行目。SkParagraph は残す。英語だけの規則で、ほかの書字では句読点の扱いが分かれる）
+
+## a11y の名前のバッファー（Issue #1535）
+
+Decision（2026-12-22 にオーナーが推奨の「B: バッファーに持つ」を選んで決定。記録は [Issue #1535 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1535#issuecomment-7933896695)）:
+  a11y の木が文字から組む名前（中身のたたみ、labelled-by の相手の文字、子の名前のつなぎ）は、節ごとに使い回す `char` のバッファーに写して持ち、前の名前と文字で比べる。文字列で渡された名前は文字列のまま持つ。`AccessibilityNode.Name` は、読まれた時に作る文字列の property のまま残す。Windows の経路はバッファーの文字を読む。説明とリンクの名前は文字列のまま（設計書 §4.4.1「Windows での折り込み」の「名前のバッファー」）。
+
+Reason:
+  仮想化した候補の一覧をスクロールすると、見えている行のすべてに別の候補が入り、行の名前が毎回変わる。名前を文字列で持つと、18〜19 文字の候補 30 個で Down・Up の 1 回に平均 461 B を割り当てた（headless の JIT Release）。試作では、行を文字列の signal で書いても TextBuilder で書いても 0 B になった。WinUI はフレームの中で名前を作らず、UIA に聞かれた時に作る（`FrameworkElementAutomationPeer_Partial.cpp` 440〜472 行目）。AccessKit は先に渡す形なので、文字列を作らずに変わったかを決めて渡す形が、それに当たる。
+
+Rejected:
+  - A: 文字の葉が、文字列から書かれた時にその文字列を持ち、名前が葉 1 つだけの時はその文字列を名前にする（Avalonia の `TextBlockAutomationPeer.GetNameCore` が部品の文字列を返す形、29 行目）。文字列の signal で書いた行は 0 B になったが、TextBuilder で書いた行は 461 B のままだった。`Text(Func<string>)` の説明は、よく変わる文字に TextBuilder を勧めている（`Elements.cs` 104〜105 行目）。葉が 2 つ以上の名前、labelled-by の名前、つないだ名前にも効かない。`TextLeaf` が 144 B から 152 B になり、アプリが手放した最後の文字列も生き続ける
+  - C: コードを変えず、名前が変わった時の割り当てを §11.3 の例外として書く（a11y の木がある間、スクロールのたびに数百 B を割り当て、フレームの経路で割り当て 0 の規則に例外ができる）
+  - 名前を聞かれた時に作る（WinUI の形）。AccessKit は、更新する節の値を全部載せて先に渡す形で、名前だけを後から渡す口が無い（`accesskit/src/lib.rs` 3209〜3214 行目）

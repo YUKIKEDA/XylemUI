@@ -29,8 +29,8 @@ public sealed class DateTimeFieldTests
     /// - Read each field's segments' text, and the texts between them of the first.
     ///
     /// Expected:
-    /// - mm, dd, yyyy, --, --, --; the texts "/", "/", ", ", ":", and a space (U+202F, en's) between them; 1, 5, 2000, 1, 05, PM;
-    ///   1, 5, 2000, 13, 05, 00.
+    /// - mm, dd, yyyy, --, --, --; the texts "/", "/", ", " (its space as U+00A0, which does not hang), ":", and a space (U+202F,
+    ///   en's) between them; 1, 5, 2000, 1, 05, PM; 1, 5, 2000, 13, 05, 00.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -49,7 +49,66 @@ public sealed class DateTimeFieldTests
         Assert.Equal(["mm", "dd", "yyyy", "--", "--", "--"], all[..6]);
         Assert.Equal(["1", "5", "2000", "1", "05", "PM"], all[6..12]);
         Assert.Equal(["1", "5", "2000", "13", "05", "00"], all[12..]);
-        Assert.Equal(["/", "/", ", ", ":", "\u202F"], scene.Between(0));
+        Assert.Equal(["/", "/", ",\u00A0", ":", "\u202F"], scene.Between(0));
+    }
+
+    /// <summary>
+    /// The pattern's text between the segments keeps the width of its spaces: the field's row is as wide as the same date and time
+    /// formatted in one text, where no space is at a line's end (Issue #1538: a literal is a leaf of its own, and a space at its end
+    /// hung past it, design §4.1, "折り返し").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - In en (M/d/y, h:mm a; ", " between the date and the time) and fr (dd/MM/y HH:mm; a text of one space), a field of
+    ///   2000-01-05 13:05 and, under it, a text of the locale's formatter of the same pattern for the value.
+    ///
+    /// Steps:
+    /// - Read the width from the left of the field's first piece to the right of its last, and the text's width.
+    ///
+    /// Expected:
+    /// - The two are within 1 px of each other in each locale (a space is about 4 px), and each text between two segments that
+    ///   holds a space is wider than 0.
+    /// </remarks>
+    /// <param name="name">The locale's name.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData("en")]
+    [InlineData("fr")]
+    public async Task Between_KeepsTheWidthOfItsSpaces(string name)
+    {
+        (LocaleData locale, bool use24) = name == "en" ? (CldrLocales.En, false) : (CldrLocales.Fr, true);
+        string formatted = DateFormatter.FromSkeletons(locale, "yMd", "jm", use24).Format(Afternoon);
+        Element text = default;
+        await using Scene scene = await Scene.StartAsync(
+            () =>
+            {
+                text = Elements.Text(formatted);
+                return Column(DateTimeField(Signal.Create<DateTime?>(Afternoon), new DateTimeFieldOptions { Use24HourFormat = use24 }), Row(text));
+            },
+            locale
+        );
+
+        Handle<UiNode> row = scene.App.Tree.Nodes.GetRef(scene.Segment(0).Node).Parent;
+        float left = float.PositiveInfinity;
+        float right = float.NegativeInfinity;
+        var spaced = new List<float>();
+        for (
+            Handle<UiNode> child = scene.App.Tree.Nodes.GetRef(row).FirstChild;
+            !child.IsNone;
+            child = scene.App.Tree.Nodes.GetRef(child).NextSibling
+        )
+        {
+            Rect box = scene.App.Tree.GetRect(child);
+            (left, right) = (Math.Min(left, box.X), Math.Max(right, box.X + box.Width));
+            if (scene.App.Tree.Nodes.GetRef(child).Text is { } leaf && leaf.Text.Contains('\u00A0'))
+            {
+                spaced.Add(box.Width);
+            }
+        }
+
+        Assert.InRange(right - left, scene.App.Tree.GetRect(text.Node).Width - 1, scene.App.Tree.GetRect(text.Node).Width + 1);
+        Assert.NotEmpty(spaced);
+        Assert.All(spaced, width => Assert.True(width > 0));
     }
 
     /// <summary>
