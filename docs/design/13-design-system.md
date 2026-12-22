@@ -2258,7 +2258,7 @@ public sealed record TabOverviewOptions<T>
     - フォーカス: 探して選んだタブのカードが無い時は最初のカードへ、カードが 1 枚も無い時は探す欄へ動かす
     - 動きのある Stack: 子が入れ替わる動きの間は、まだ描いていない絵を描かず、動きが終わってから描く。前に描いた、選んだタブの絵は、動きの間も描き直す
     - `Flush` は、閉じた時だけでなく、絵のテクスチャを放したどのフレームでも呼ぶ（タブが減った時、窓の大きさが変わって絵を作り直した時）
-    - `CreateTab` だけを渡して `CreateTabIcon` を渡さない時は、新しいタブのボタンの中身を空にする（名前は付く）
+    - `CreateTab` だけを渡して `CreateTabIcon` を渡さない時は、新しいタブのボタンの中身を空にする（読み上げの名前は付く。絵は、実装の 9 つ目で Fluent の側が付ける）
   - キーの口の名前（アクションの 8 つは[決定](https://github.com/YUKIKEDA/XylemUI/pull/1557#issuecomment-7947748519)）: コンテキストは `PrimitiveKeyBindings.TabOverviewContext` と `TabOverviewGridContext`、アクションは `TabOverviewActions` の `Close`・`Search`・`FocusPrevious`・`FocusNext`・`FocusAbove`・`FocusBelow`・`Select`・`CloseTab`
 
 - **a11y の役と状態:**
