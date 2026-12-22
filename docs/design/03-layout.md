@@ -104,13 +104,18 @@ internal readonly record struct ContentAlignment(AlignContentKeyword Keyword, bo
 internal enum AlignItemsKeyword : byte { Normal, Start, End, FlexStart, FlexEnd, Center, Baseline, Stretch }
 internal enum AlignContentKeyword : byte { Normal, Start, End, FlexStart, FlexEnd, Center, Stretch, SpaceBetween, SpaceAround, SpaceEvenly }
 
-// FlexProps と GridProps の JustifyContent と AlignItems は、公開の要素のメソッド .JustifyContent(value) と .AlignItems(value) で
-// 書く（行 P02h1、§2.13「容器の揃え」）。呼ぶ側が渡すのは公開の enum で、メソッドは Safe = false の内部の値にして欄に書く。
+// 揃えの欄は、どれも公開の要素のメソッドで書く（容器の JustifyContent と AlignItems は行 P02h1、ほかの 4 つと safe は行 P02h。
+// §2.13「容器の揃え」「子の揃え、段の揃え、はみ出した時」）。呼ぶ側が渡すのは公開の enum で、メソッドは内部の値にして欄に書く。
 // 公開の JustifyContent は AlignContentKeyword と、公開の AlignItems は AlignItemsKeyword と、同じ値を同じ順に持つ
 public enum JustifyContent : byte { Normal, Start, End, FlexStart, FlexEnd, Center, Stretch, SpaceBetween, SpaceAround, SpaceEvenly }   // → ContentAlignment
 public enum AlignItems : byte { Normal, Start, End, FlexStart, FlexEnd, Center, Baseline, Stretch }                                   // → ItemAlignment
-// ほかの揃えの欄（AlignContent・JustifyItems、BlockProps の 2 つ、LayoutStyle の AlignSelf・JustifySelf）と safe は、
-// 行 P02h まで部品だけが内部で書く
+public enum OverflowAlignment : byte { Default, Safe }   // → Safe（Default が false）。既定の Default は今の動きで、CSS で書かない時と同じ（行 P02h の問い 9、名前は PR #1565 で決め直した）。Safe は位置の値にだけ付ける（問い 10）
+// 欄とメソッドの対応（行 P02h、Issue #1563）:
+//   FlexProps.JustifyContent・GridProps.JustifyContent ← .JustifyContent(JustifyContent, OverflowAlignment)
+//   FlexProps.AlignItems・GridProps.AlignItems         ← .AlignItems(AlignItems, OverflowAlignment)
+//   FlexProps・GridProps・BlockProps の AlignContent    ← .AlignContent(JustifyContent, OverflowAlignment)
+//   GridProps・BlockProps の JustifyItems              ← .JustifyItems(AlignItems, OverflowAlignment)
+//   LayoutStyle.AlignSelf・JustifySelf                  ← .AlignSelf(AlignItems?, OverflowAlignment)・.JustifySelf(AlignItems?, OverflowAlignment)
 
 public struct LayoutStyle
 {
@@ -126,9 +131,9 @@ public struct LayoutStyle
     public EdgeInsets<LengthPercentage> Padding;    // Px | Percent
     public EdgeInsets<LengthPercentage> Border;     // Px | Percent。レイアウトに効く幅だけ。色と角丸は描画（V1）
     public EdgeInsets<LengthPercentageAuto> Margin; // Px | Percent | Auto
-    public float FlexGrow;                          // 既定 0
-    public float FlexShrink;                        // 既定 1
-    public Length FlexBasis;                        // Auto: 主軸のサイズ、それも Auto なら内容
+    public float FlexGrow;                          // 既定 0。公開の口は .FlexGrow（行 L18、§2.13「伸び縮み」）
+    public float FlexShrink;                        // 既定 1。公開の口は .FlexShrink（行 L18）
+    public Length FlexBasis;                        // Auto: 主軸のサイズ、それも Auto なら内容。公開の口は .FlexBasis（行 L18。論理画素か Auto）
     public ItemAlignment? AlignSelf;                // null（既定。親の AlignItems）| AlignItems の欄と同じ値
     public ItemAlignment? JustifySelf;              // ブロックの子の横の揃え。null（既定。親の JustifyItems）| Start | End | Center | Stretch
     public GridSpan GridColumn, GridRow;            // グリッドの子の置き場所（P02f）。始まりと終わりの線: Auto（既定）| 線の番号（1 から、負は末尾から）| Span(n) | 名前の線
