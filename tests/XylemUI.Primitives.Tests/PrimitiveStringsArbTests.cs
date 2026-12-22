@@ -158,6 +158,11 @@ public sealed class PrimitiveStringsArbTests
         "pagerPageLabel",
         "maskIncompleteError",
         "infoButtonLabel",
+        "tabOverviewSearchLabel",
+        "tabOverviewEmptyLabel",
+        "tabOverviewNotFoundLabel",
+        "tabOverviewNotFoundHint",
+        "newTabButtonLabel",
         "commandPaletteHint",
     ];
 
