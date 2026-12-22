@@ -687,6 +687,7 @@ Metal / wgpu のバックエンド（§5.2）は`IGpuSync`を実装する責務�
 
 **喪失とみなす結果（提案（オーナーの確認待ち））:**
 
+- 代わりの案が満たさない要件: 数えない形では、今のコードがこの結果を `InvalidOperationException` にするので、アプリが例外で終わり、「描き直して続ける」（行 R1）を満たさない。
 - 今の 4 つに、`DXGI_ERROR_NOT_CURRENTLY_AVAILABLE` を足す。Avalonia 12.1.4 も、これを喪失と数える（`src/Windows/Avalonia.Win32/DirectX/DirectXEnums.cs` 226〜231 行目。Avalonia は `DRIVER_INTERNAL_ERROR` を数えない）。
 - 喪失を見つけたら、デバイスの `GetDeviceRemovedReason` を読む。この値を、下の「喪失が続く時」の数え方と、`GpuDeviceLostException.RemovedReason` と、Trace に使う。Microsoft の「Handle device removed scenarios in Direct3D 11」の頁は、`Present` と `ResizeBuffers` が返す `DEVICE_REMOVED` と `DEVICE_RESET` で喪失を見つけ、理由（`DEVICE_HUNG`・`DEVICE_REMOVED`・`DEVICE_RESET`・`DRIVER_INTERNAL_ERROR` など）は `GetDeviceRemovedReason` で読む、と書く。呼び出しの結果だけでは、ハングで止まった GPU のリセットを `DEVICE_HUNG` と数えられないためである。
 
@@ -703,6 +704,7 @@ Metal / wgpu のバックエンド（§5.2）は`IGpuSync`を実装する責務�
 
 **失った後、作り直すまでのレンダラ（提案（オーナーの確認待ち））:**
 
+- 代わりの案が満たさない要件: 呼ばれた事柄を D3D11 に渡し続ける形では、失ったデバイスで `ResizeBuffers` などを呼び、呼ぶたびに失敗を受けて例外になる。そのため、「待つ間も入力と Effect は動く」を満たさない。呼ぶたびに例外を投げて呼ぶ側に確かめさせる形（Avalonia の `IsLost`）では、Core と Host の描く所と大きさを変える所のすべてに確かめが要り、1 つでも漏れると同じく例外で止まる。
 - 喪失を見つけたら、レンダラはその場で古い物をすべて放し（下の「作り直す形」の 1）、「失った」状態になる。作り直しが済むまで、レンダラはデバイスを持たない。
 - 「失った」状態のレンダラは、呼ばれた事柄を覚えるだけで、D3D11 も DXGI も呼ばない。
   - `Resize`: 幅と高さを覚えるだけにする。`_renderTarget->Release()` も `ResizeBuffers` も呼ばない。作り直す時は、覚えた大きさで作る。
@@ -725,7 +727,7 @@ Metal / wgpu のバックエンド（§5.2）は`IGpuSync`を実装する責務�
 - 喪失が続く時（決定）:
   - 上の `GetDeviceRemovedReason` が `DRIVER_INTERNAL_ERROR` か `DEVICE_HUNG` の喪失だけを数える。前のそれから 10 秒を過ぎて起きた喪失は、1 から数え直す。
   - 数が 5 を超えたら、その後のプロセスの間は WARP だけにする。
-  - WinUI の `CanContinueOnInternalDriverError` と同じ数え方である（`dxaml/xcp/plat/win/desktop/windowsgraphicsdevicemanager.cpp` 349〜387 行目。数え直しは 360 行目、5 回は 371 行目）。WinUI が数えるのは、喪失を見つけた呼び出しの結果である（`xcpcore.cpp` 8852〜8860 行目）。XylemUI は、上の理由で `GetDeviceRemovedReason` の値で数える（提案）。
+  - WinUI の `CanContinueOnInternalDriverError` と同じ数え方である（`dxaml/xcp/plat/win/desktop/windowsgraphicsdevicemanager.cpp` 349〜387 行目。数え直しは 360 行目、5 回は 371 行目）。WinUI が数えるのは、喪失を見つけた呼び出しの結果である（`xcpcore.cpp` 8852〜8860 行目）。XylemUI は、上の理由で `GetDeviceRemovedReason` の値で数える（提案）。呼び出しの結果で数える形では、TDR のハングが `DEVICE_REMOVED` として届くので数えられず、「ハングが続いたら WARP だけにする」（決定）を満たさない。
 - WARP の上で失った時（決定の「WARP でも描けなければ」）:
   - WARP のデバイスも、上の 1〜2 と同じく 5 回まで作り直しを試す。作れなければ 4 で終える。
   - WARP の上の喪失は、理由によらず数え、前の喪失から 10 秒以内に続いて 5 回を超えたら、4 で終える（決定、[コメント 7958598921](https://github.com/YUKIKEDA/XylemUI/issues/1583#issuecomment-7958598921)）。WARP の上では、ドライバーの更新もハードウェアのリセットも起きないので、続く喪失は WARP で描けないことを表す。WinUI も、WARP だけにした後に同じ数え方で 5 回を超えると続けない（`windowsgraphicsdevicemanager.cpp` 371〜377 行目）。
@@ -770,6 +772,7 @@ Metal / wgpu のバックエンド（§5.2）は`IGpuSync`を実装する責務�
 
 **シェーダ（提案（オーナーの確認待ち））:**
 
+- 代わりの案が満たさない要件: 作り直すたびにコンパイルする形では、行 C0 の前は喪失のたびに約 0.6 秒の `D3DCompile` が復帰の時間に足される（下の 1 つ目の項）。
 - 初めにコンパイルしたバイトコードを `byte[]` で持ち、作り直しでは `CreateVertexShader`・`CreatePixelShader` だけを呼ぶ。行 C0 の前は実行時の `D3DCompile` に約 0.6 秒かかるので（§2.13「ウィンドウ」）、喪失のたびにそれを払わないためである。
 - `StatedShaders` の変種も、作り終えた物のバイトコードを持つ。作りかけの物は、新しいデバイスで初めから作る。
 - 行 C0 で埋め込みのバイトコードになった後は、それを使う。
@@ -791,6 +794,7 @@ Metal / wgpu のバックエンド（§5.2）は`IGpuSync`を実装する責務�
 
 **Core との契約（提案（オーナーの確認待ち））:**
 
+- 代わりの案が満たさない要件: レンダラがテクスチャの無い画像を黙って飛ばす形では、`WriteImage` の invariant（下の 3 つ目の項）を外すことになり、喪失のほかで起きた同じ誤りも見えなくなる（§5.0「DisplayListの原則」の invariant の扱い）。
 - ホストは、作り直した後に internal の `WindowFrames.TargetRecreated` を呼ぶ。これは次の順で 3 つのことをする。
   1. 画像を、下の「画像」のとおり読み込み中に戻し、デコードし直させる。
   2. `UiTree.Pictures` のそれぞれに、絵を失ったことを知らせる（下の「木の絵」）。
@@ -807,7 +811,7 @@ Metal / wgpu のバックエンド（§5.2）は`IGpuSync`を実装する責務�
   - 項目の `ImageHandle` は `TextureCache.Release` で放し、デコードが済んだら `Add` で新しいハンドルを取る。
   - 項目を出している `ImageBlock` は、初めの読み込みと同じく、アプリの `Loading` の中身を出す（`ImageBlock.Load` の `Decoding` の場合と同じ）。そのため、デコードが済むまでの絵は、読み込み中の見た目になる。中身が無ければ何も描かない。
   - 読み込み中の間も、箱は前の画像の大きさを保つ。今の `ImageBlock` は、画像が無い間は葉として 0×0 を返し（`ImageBlock.Measure`）、`Loading` の中身を子に置けばその中身の大きさになる。そのため、比を保つだけでは、大きさを決めていない画像の layout が動く。
-    - 喪失の時に（提案）、`ImageBlock` は前の画像の幅と高さ（`_width`・`_height`）を覚える。アプリが箱の幅と高さを決めていない向きには、画像がくれた比（`_ratioSet`）と同じ形で、その大きさを箱の style に入れる（印は `_sizeSet`）。アプリが決めた向きは変えない。
+    - 喪失の時に（決定、[コメント 7959469056](https://github.com/YUKIKEDA/XylemUI/issues/1583#issuecomment-7959469056)）、`ImageBlock` は前の画像の幅と高さ（`_width`・`_height`）を覚える。アプリが箱の幅と高さを決めていない向きには、画像がくれた比（`_ratioSet`）と同じ形で、その大きさを箱の style に入れる（印は `_sizeSet`）。アプリが決めた向きは変えない。
     - `Loading` の中身は、その大きさの箱の中に置く。デコードが済んで `Show` が画像を出したら、入れた大きさを外す。同じ元を同じデコードの大きさで読むので、画素の大きさは前と同じで、layout は動かない。
     - デコードし直した画像の大きさが前と違う時（ファイルが変わった時）は、初めの読み込みと同じく、出した時に layout が動く。失敗して `Error` の中身を出す時も、入れた大きさを外す。
   - デコードが済んだら、初めの読み込みと同じく `Completed` で画像を出す。失敗した時（ファイルが消えた、読めない）も、初めの読み込みの失敗と同じく `Error` の中身を出す（§5.0.4）。
@@ -815,18 +819,18 @@ Metal / wgpu のバックエンド（§5.2）は`IGpuSync`を実装する責務�
   - 再生を `Close` で止め、項目を初めの読み込みと同じく最初のフレームからデコードし直す。止まったフレームからは続けない。
   - アップロードのバッファにもデコーダにも、ワーカーがまだ触っている時がある（§5.0.4「デコーダの持ち主と寿命」）。そこで、項目が持つバッファを新しいデバイスへ送り直すことはしない。ワーカーがデコードしている間に止めた時は、今の規則どおり、ワーカーが戻ってから放す。新しいデコードは新しいデコーダとバッファで行うので、ワーカーと UI スレッドが同じバッファに触ることは無い。
   - 繰り返しの終わったアニメーション（`DropPixels` の後の静止画）と、最初の `Rewrite` の前のアニメーションも、同じく最初のフレームからデコードし直す。繰り返しの終わった物は、デコードし直した後にもう一度再生する。
-- キャッシュの帳簿（提案）:
+- キャッシュの帳簿（提案。代わりの案のすべてをデコードし直す形では、出す要素の無い画像のデコードの時間とメモリを使い、§5.0.4 の「CPU の画素は捨てる」で抑えたメモリを喪失のたびに使い直す）:
   - 要素が 1 つも出していない項目（数えた集合だけにある物）は、デコードし直さない。数えた集合と表から出して放す（`Clear` と同じ）。出す要素が無いので、デコードの手間とメモリを使わない。
   - 要素が出している項目は、数えた集合から出し（`CountedCount` と `CountedBytes` を減らす）、デコードが済んだ時に、新しいデコードと同じく `Check` で最も新しい端に入れ直す。
   - そのため、喪失の間に上限を超えることは無く、`EvictedCount` と `RefusedCount` は、作り直しによって増えない。
-- 静止画を出している `ImageBlock` のたどり方（提案）:
+- 静止画を出している `ImageBlock` のたどり方（提案。代わりの案の木の全体をたどる形では、どの節が `ImageBlock` かを引く表が今は無く、その表を節ごとに別に持つメモリが要る）:
   - 今は、デコードを待つ要素だけが項目の列（`FirstWaiting`・`NextWaiting`）にあり、出している要素の列は無い（アニメーションは `ImagePlayback` が持つ）。
   - 項目に、出している要素の列（`FirstShowing`・`NextShowing`）を、待つ列と同じ形で足す。要素の中に次の要素への参照を持つ形なので、足す時と外す時に割り当てない。`Show` で入れ、`Leave` で外す。
   - `TargetRecreated` は、表のそれぞれの項目について、この列の要素を待つ列へ移し、上の形で読み込み中にする。
 - 喪失の時にデコード中だった項目は、そのまま待つ。届いた画素は CPU の物なので、新しいデバイスに送ればよい。
 - WinUI も、喪失の時にデコードの要求を消し、画像をデコードし直す（`xcpcore.cpp` 8877〜8922 行目の `RecoverFromDeviceLost`、8885 行目）。
 
-**木の絵（提案（オーナーの確認待ち））:**
+**木の絵（決定、[コメント 7959469056](https://github.com/YUKIKEDA/XylemUI/issues/1583#issuecomment-7959469056)）:**
 
 - `ISubtreePictures` に「絵を失った」の知らせを足す。TabOverview は、すべての絵を、開いた時と同じく「まだ描いていない」に戻す。
 - 今の `Thumbnail`（`src/XylemUI.Primitives/TabOverview.cs` 764〜770 行目）は、ハンドルが無い時（`Image.IsNone`）だけ画像の命令を書かず、`Stale` の絵でも書く。そのため、ハンドルを保ったまま「まだ描いていない」に戻すと、表示リストがテクスチャの無い画像を描き、上の invariant に当たる。
