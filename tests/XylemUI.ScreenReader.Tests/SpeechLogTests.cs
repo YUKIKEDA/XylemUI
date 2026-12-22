@@ -224,6 +224,58 @@ public sealed class SpeechLogTests
     }
 
     /// <summary>
+    /// A run that stops early marks no step after it as a key NVDA missed: a step whose mark turned to -1, and the steps never sent.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A log in NVDA's format in which NVDA logs the Tab of step 1 and speaks its focus; marks for the start, step 1 at 10:00:01,
+    ///   and -1 at 10:00:02, as <c>NvdaRun.Drive</c> leaves them when another window took the foreground before step 2 had ended:
+    ///   step 2's mark turned to -1, and step 3 was never sent.
+    ///
+    /// Steps:
+    /// - Read the log for the steps Tab, Space, and Tab, and fail it to write the transcript.
+    ///
+    /// Expected:
+    /// - NVDA received step 1's key; the transcript has steps 2 and 3 with no mark.
+    /// </remarks>
+    [Fact]
+    public void Read_ARunThatStoppedEarly_MarksNoUnsentStep()
+    {
+        const string stopped = """
+            IO - inputCore.InputManager.executeGesture (10:00:01.010) - winInputHook (2):
+            Input: kb(laptop):tab
+            IO - speech.speech.speak (10:00:01.050) - MainThread (1):
+            Speaking [LangChangeCommand ('en'), 'Privacy', 'button', 'collapsed', CancellableSpeech (still valid)]
+            """;
+        string folder = Path.Combine(Path.GetTempPath(), "xylem-speechlog-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        try
+        {
+            string log = Path.Combine(folder, "nvda.log");
+            string kept = Path.Combine(folder, "kept.log");
+            File.WriteAllText(log, stopped.ReplaceLineEndings("\n") + "\n");
+            List<(DateTime Time, int Step)> marks =
+            [
+                (Day.AddHours(10), 0),
+                (Day.AddHours(10).AddSeconds(1), 1),
+                (Day.AddHours(10).AddSeconds(2), -1),
+            ];
+
+            SpeechLog speech = SpeechLog.Read("Sample", "en", ["tab", "space", "tab"], log, kept, marks, Sample, Reader);
+
+            Assert.True(speech.Received(1));
+            FailException failure = Assert.Throws<FailException>(() => speech.Fail("Checked."));
+            Assert.Contains("[1 tab]\n  Privacy button collapsed\n", failure.Message, StringComparison.Ordinal);
+            Assert.Contains("[2 space]\n", failure.Message, StringComparison.Ordinal);
+            Assert.Contains("[3 tab]\n", failure.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    /// <summary>
     /// A focus event of the sample that NVDA took and dropped stays a lost utterance, and its failure says why; a check of the focus
     /// slower than <see cref="SpeechLog.SlowCheckMs"/>, and a step that did not finish, are marked; the CI summary lists both
     /// (Issue #1585).

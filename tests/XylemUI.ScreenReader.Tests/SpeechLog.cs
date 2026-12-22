@@ -50,6 +50,10 @@ internal sealed partial class SpeechLog
     // take in time goes to the window without it.
     private readonly bool[] _received;
 
+    // Whether each step was sent with its mark: a run that stops early (another window took the foreground, or a failure) sends
+    // none of the steps after it, and a step whose mark turned to -1 has its lines dropped; neither is a key NVDA missed.
+    private readonly bool[] _sent;
+
     // NVDA's checks whether an element of the sample has the focus, each with the time to the answer and whether NVDA dropped the
     // focus event for it (StepWatch has the handler's entries).
     private readonly List<(int Step, string Element, double Ms, bool Dropped)> _checks = [];
@@ -80,6 +84,7 @@ internal sealed partial class SpeechLog
         _shown = new List<string>[steps.Length + 1];
         _froze = new double[steps.Length + 1];
         _received = new bool[steps.Length + 1];
+        _sent = new bool[steps.Length + 1];
         for (int i = 0; i < _speech.Length; i++)
         {
             _speech[i] = [];
@@ -222,7 +227,7 @@ internal sealed partial class SpeechLog
                 _ = text.Append(CultureInfo.InvariantCulture, $" (NVDA froze {_froze[i]:0.0} s)");
             }
 
-            if (i > 0 && !_received[i] && !_steps[i - 1].StartsWith("wait:", StringComparison.Ordinal))
+            if (i > 0 && _sent[i] && !_received[i] && !_steps[i - 1].StartsWith("wait:", StringComparison.Ordinal))
             {
                 _ = text.Append(" (NVDA did not receive the key)");
             }
@@ -290,6 +295,14 @@ internal sealed partial class SpeechLog
     )
     {
         var read = new SpeechLog(sample, locale, steps, kept, process, reader, unsettled ?? []);
+        foreach ((_, int step) in marks)
+        {
+            if (step > 0)
+            {
+                read._sent[step] = true;
+            }
+        }
+
         if (marks.Count == 0 || !File.Exists(log))
         {
             return read;
