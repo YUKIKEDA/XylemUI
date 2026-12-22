@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using XylemUI.RecordTextSwitches.Core;
 
 namespace XylemUI;
@@ -201,6 +202,29 @@ internal sealed class PseudoStyles
             PseudoState.Disabled => _hasDisabled,
             _ => false,
         };
+
+    /// <summary>
+    /// Returns the look of one state, or <see langword="null"/>. Not inlined, so that the copy it returns is the only one in its
+    /// caller's frame: the draw stage reads every look through it (Issue #1541).
+    /// </summary>
+    /// <param name="state">One state.</param>
+    /// <returns>The look, or <see langword="null"/>.</returns>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public PaintStyle? Of(PseudoState state) =>
+        state switch
+        {
+            PseudoState.Hovered => Hovered,
+            PseudoState.Pressed => Pressed,
+            PseudoState.Checked => Rare?.Checked,
+            PseudoState.Selected => Rare?.Selected,
+            PseudoState.Open => Rare?.Open,
+            PseudoState.DragOver => Rare?.DragOver,
+            PseudoState.Focused => Focus?.Focused,
+            PseudoState.FocusVisible => Focus?.FocusVisible,
+            PseudoState.FocusWithin => Focus?.FocusWithin,
+            PseudoState.Disabled => Disabled,
+            _ => null,
+        };
 }
 
 /// <summary>
@@ -314,10 +338,11 @@ internal sealed class GroupStyles
     }
 
     /// <summary>
-    /// Returns the look of one state, or <see langword="null"/>.
+    /// Returns the look of one state, or <see langword="null"/>. Not inlined, as <see cref="PseudoStyles.Of"/> (Issue #1541).
     /// </summary>
     /// <param name="state">One of the nine states a group passes on.</param>
     /// <returns>The look, or <see langword="null"/>.</returns>
+    [MethodImpl(MethodImplOptions.NoInlining)]
     public PaintStyle? Of(PseudoState state) =>
         state switch
         {
