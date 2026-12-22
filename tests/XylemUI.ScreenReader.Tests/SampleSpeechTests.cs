@@ -383,6 +383,38 @@ public sealed class SampleSpeechTests
     }
 
     /// <summary>
+    /// Row B6's empty state (PR #1525's question 5) is read as a group of its title and its description when the focus enters its
+    /// action, as libadwaita's AdwStatusPage is.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/Status, whose empty state "No results", described as "Try a shorter search.", with the action "Clear search", is
+    ///   beside the column of the other parts, after them in the tree.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Tab 15 times, to Clear search: the 14 of the teaching tip's test, then the empty state's action.
+    ///
+    /// Expected:
+    /// - NVDA reads "No results", the word group (グループ in ja, grouping in en), and "Try a shorter search.", then "Clear search"
+    ///   as a button; it does not read the icon.
+    /// </remarks>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void EmptyState_FocusOnItsAction_ReadsTheGroupsTitleAndDescription(string locale)
+    {
+        var keys = new KeySteps();
+        int action = keys.Add("tab", 15);
+
+        SpeechLog log = NvdaRun.Run("Status", locale, keys.Text);
+        TestContext.Current.TestOutputHelper?.WriteLine(log.ToString());
+
+        log.AssertSaid(action, "No results グループ Try a shorter search.", "No results grouping Try a shorter search.");
+        log.AssertSaid(action, "Clear search ボタン", "Clear search button");
+    }
+
+    /// <summary>
     /// Row B3's containers (PR #1398's checklist) are read with their roles, states, positions, and values.
     /// </summary>
     /// <remarks>

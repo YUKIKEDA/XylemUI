@@ -218,6 +218,30 @@ internal static class ThemeLayout
     }
 
     /// <summary>
+    /// Says whether an element has a sibling before it and one after it, read when it is drawn: a Fluent timeline's item, whose rail
+    /// runs up to the item before and down to the item after (CSS's <c>:first-child</c> and <c>:last-child</c>, by which Ant Design
+    /// hides the last item's rail). A parent whose children change is laid out and drawn again, so the draw of each child reads the
+    /// new siblings.
+    /// </summary>
+    /// <param name="element">The element; one with no tree or no parent has neither.</param>
+    /// <returns>Whether a sibling comes before it, and whether one comes after it.</returns>
+    public static (bool Before, bool After) Siblings(Element element)
+    {
+        if (element.Tree is not { } tree || !tree.Nodes.IsAlive(element.Node))
+        {
+            return (false, false);
+        }
+
+        ref UiNode node = ref tree.Nodes.GetRef(element.Node);
+        if (node.Parent.IsNone)
+        {
+            return (false, false);
+        }
+
+        return (tree.Nodes.GetRef(node.Parent).FirstChild != element.Node, !node.NextSibling.IsNone);
+    }
+
+    /// <summary>
     /// Lays a row out across, its children centered across it, or wrapped: its children in a column at the start, a gap apart (the
     /// Windows Community Toolkit's SettingsCard, whose part goes below its title while the card is narrow).
     /// </summary>
