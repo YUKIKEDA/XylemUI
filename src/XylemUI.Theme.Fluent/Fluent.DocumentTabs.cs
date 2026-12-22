@@ -184,6 +184,7 @@ public static partial class Fluent
                     Primitive.Tooltip(content, () => Elements.Text(Primitive.TextUnder(label)), null, trimmed.IsTrimmed)
                 );
             }
+
             Element outline = Box().Absolute(0, 0, 0, DocumentTabSizes.Foot + 1).HitTestVisible(false);
             DocumentTabFoot start = FootPart(true);
             DocumentTabFoot end = FootPart(false);
