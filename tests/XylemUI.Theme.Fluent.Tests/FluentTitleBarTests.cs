@@ -78,6 +78,59 @@ public sealed class FluentTitleBarTests
     }
 
     /// <summary>
+    /// The bar's height is the style's (Issue #995): 32 with no style and with <see cref="TitleBarHeight.Compact"/>, 48 with
+    /// <see cref="TitleBarHeight.Expanded"/>, where the three buttons stay 46 wide and take the bar's height and the content is in
+    /// the bar's middle; the compact density changes none of it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app of 400 × 200 whose root is a column of the bar, with a text "Title" as its content, with no style, with
+    ///   Height Compact, or with Height Expanded, under the theme of the standard and then the compact density.
+    ///
+    /// Steps:
+    /// - Pump; read the bar's and each button's rectangle and the content text's top. Change the density to compact; pump and read
+    ///   the rectangles again.
+    ///
+    /// Expected:
+    /// - The bar (0, 0, 400, h) with h 32, 32, and 48; the buttons at x 262, 308, and 354, each 46 × h; the text's line of 16 at
+    ///   (h - 16) / 2 from the top. The same rectangles in compact.
+    /// </remarks>
+    /// <param name="height">The style's height; <see langword="null"/> for no style.</param>
+    /// <param name="expected">The bar's height.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(null, 32f)]
+    [InlineData(TitleBarHeight.Compact, 32f)]
+    [InlineData(TitleBarHeight.Expanded, 48f)]
+    public async Task Bar_TakesTheStylesHeight_WithButtonsFortySixWideAndAsHigh(TitleBarHeight? height, float expected)
+    {
+        Signal<FluentTheme> theme = Signal.Create(FluentTheme.Create(ThemeVariant.Light, Density.Standard, null));
+        TitleBarStyle? style = height is { } value ? new TitleBarStyle { Height = value } : null;
+        Element bar = default;
+        Element title = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () => FluentTheme.Current.Provide(theme, () => Column(bar = Fluent.TitleBar(title = Elements.Text("Title"), style))),
+            Options(Light) with
+            {
+                Width = 400,
+                Height = 200,
+                TitleBar = TitleBarKind.Custom,
+            }
+        );
+        _ = app.PumpAndSettle();
+
+        Rect[] standard = Rects(app, bar);
+        float top = app.Tree.GetRect(title.Node).Y; // In the content box, at the bar's top.
+        theme.Set(FluentTheme.Create(ThemeVariant.Light, Density.Compact, null));
+        _ = app.PumpAndSettle();
+
+        Rect[] rects = [new(0, 0, 400, expected), new(262, 0, 46, expected), new(308, 0, 46, expected), new(354, 0, 46, expected)];
+        Assert.Equal(rects, standard);
+        Assert.Equal((expected - 16) / 2, top);
+        Assert.Equal(rects, Rects(app, bar));
+    }
+
+    /// <summary>
     /// The maximize button shows the SquareMultiple glyph (restore) while the window is maximized, and the Maximize glyph again
     /// after.
     /// </summary>
@@ -565,6 +618,58 @@ public sealed class FluentTitleBarTests
             app.Pointer.Up();
             _ = app.PumpAndSettle();
         }
+    }
+
+    /// <summary>
+    /// The expanded bar is drawn as the compact one, 48 high (Issue #995): the content in the bar's middle and the buttons as high
+    /// as the bar, in light, dark, and high contrast, with the minimize button hovered.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app of 300 × 56, of the OS's variant, whose root is a column of the bar with Height Expanded and a text "XylemUI"
+    ///   with a padding of 12 across; the WARP renderer.
+    ///
+    /// Steps:
+    /// - Move the pointer over the minimize button (x 185, y 24); pump; compare the frame with the golden.
+    ///
+    /// Expected:
+    /// - The frame matches fluent-titlebar-{variant}-expanded.png.
+    /// </remarks>
+    /// <param name="variant">The variant of the OS's appearance.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(ThemeVariant.Light)]
+    [InlineData(ThemeVariant.Dark)]
+    [InlineData(ThemeVariant.HighContrast)]
+    public async Task Bar_Expanded_EachVariant_MatchesItsGolden(ThemeVariant variant)
+    {
+        SystemAppearance os = variant switch
+        {
+            ThemeVariant.Light => Light,
+            ThemeVariant.Dark => Dark,
+            _ => new SystemAppearance(ColorScheme.Dark, true, null, Black),
+        };
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () => Column(Fluent.TitleBar(Elements.Text("XylemUI").Padding(12, 0), new TitleBarStyle { Height = TitleBarHeight.Expanded })),
+            Options(os) with
+            {
+                Width = 300,
+                Height = 56,
+                TitleBar = TitleBarKind.Custom,
+                Renderer = () => new WarpRenderer(),
+            }
+        );
+        _ = app.PumpAndSettle();
+
+        app.Pointer.Move(185, 24);
+        _ = app.PumpAndSettle();
+        string name = variant switch
+        {
+            ThemeVariant.Light => "light",
+            ThemeVariant.Dark => "dark",
+            _ => "high-contrast",
+        };
+        await app.MatchesGoldenAsync($"fluent-titlebar-{name}-expanded.png");
     }
 
     // The bar's node and the three buttons, the last three children of the bar's row.
