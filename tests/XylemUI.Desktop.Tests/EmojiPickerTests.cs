@@ -228,6 +228,126 @@ public sealed class EmojiPickerTests
     }
 
     /// <summary>
+    /// The row under the grid has a button for each group. A press goes to the group, whose heading comes to the grid's top, and
+    /// marks its button the current one; the focus stays, and the grid's next focus lands on the group's first emoji. The last
+    /// group is the current one though the grid ends before its heading reaches the top.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A picker with no emoji picked before; the search field focused.
+    ///
+    /// Steps:
+    /// - Read the buttons and the current one. Press Food &amp; Drink's; read the current one and the first heading's place.
+    /// - Press Flags'; read the current one. Press Food &amp; Drink's again, then Tab; read the focused cell.
+    /// - Scroll the grid to its start; read the current one.
+    ///
+    /// Expected:
+    /// - Nine buttons, Smileys &amp; People the current one, and Recent disabled.
+    /// - Food &amp; Drink the current one, its heading at the grid's top, and the focus still in the field.
+    /// - Flags; grapes, the group's first; Smileys &amp; People again.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task GroupButton_GoesToItsGroup()
+    {
+        await using Scene scene = await Scene.StartAsync();
+        _ = scene.App.Focus(scene.App.FindByRole(SemanticsRole.SearchBox)[0]);
+        Assert.Equal(9, scene.Buttons().Count);
+        Assert.Equal("Smileys & People", scene.CurrentButton());
+        Assert.True(scene.IsDisabled(scene.Buttons()[0]));
+
+        scene.App.Pointer.Click(scene.Button("Food & Drink"));
+        _ = scene.App.PumpAndSettle();
+        Element heading = scene.App.FindByRole(SemanticsRole.Group, "Food & Drink")[0];
+        Element grid = scene.App.FindByRole(SemanticsRole.List)[0];
+        Assert.Equal("Food & Drink", scene.CurrentButton());
+        Assert.Equal(scene.App.Tree.ScrollOffsetOf(grid.Node).Y, scene.App.Tree.GetRect(heading.Node).Y);
+        Assert.Equal(scene.App.FindByRole(SemanticsRole.SearchBox)[0].Node, scene.App.Tree.Focus.Focused);
+
+        scene.App.Pointer.Click(scene.Button("Flags"));
+        _ = scene.App.PumpAndSettle();
+        Assert.Equal("Flags", scene.CurrentButton());
+
+        scene.App.Pointer.Click(scene.Button("Food & Drink"));
+        _ = scene.App.PumpAndSettle();
+        _ = scene.App.Keyboard.Press(Key.Tab);
+        _ = scene.App.PumpAndSettle();
+        Assert.Equal(scene.Cell("grapes").Node, scene.App.Tree.Focus.Focused);
+
+        _ = scene.App.Keyboard.Press(Key.Home, KeyModifiers.Control);
+        _ = scene.App.PumpAndSettle();
+        Assert.Equal("Smileys & People", scene.CurrentButton());
+    }
+
+    /// <summary>
+    /// Tab stops once in the row of groups, at the current group's button; the arrows, Home, and End walk the buttons that can be
+    /// pressed, round the ends, and go nowhere in the grid until Enter.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A picker with no emoji picked before, whose Recent button is disabled; the search field focused.
+    ///
+    /// Steps:
+    /// - Press Tab twice; then Right, End, Right, Left, and Home, reading the focused button after each. Press Right, then read the
+    ///   current group; press Enter, and read it and the focus.
+    ///
+    /// Expected:
+    /// - Smileys &amp; People; Animals &amp; Nature, Flags, Smileys &amp; People, Flags, Smileys &amp; People.
+    /// - Smileys &amp; People the current one until Enter, then Animals &amp; Nature, which keeps the focus.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task GroupButtons_AreOneTabStopTheKeysWalk()
+    {
+        await using Scene scene = await Scene.StartAsync();
+        _ = scene.App.Focus(scene.App.FindByRole(SemanticsRole.SearchBox)[0]);
+        var walked = new List<string?>();
+        foreach (Key key in (Key[])[Key.Tab, Key.Tab, Key.Right, Key.End, Key.Right, Key.Left, Key.Home])
+        {
+            _ = scene.App.Keyboard.Press(key);
+            _ = scene.App.PumpAndSettle();
+            walked.Add(scene.FocusedButton());
+        }
+
+        Assert.Equal([null, "Smileys & People", "Animals & Nature", "Flags", "Smileys & People", "Flags", "Smileys & People"], walked);
+
+        _ = scene.App.Keyboard.Press(Key.Right);
+        _ = scene.App.PumpAndSettle();
+        string? before = scene.CurrentButton();
+        _ = scene.App.Keyboard.Press(Key.Enter);
+        _ = scene.App.PumpAndSettle();
+        Assert.Equal(("Smileys & People", "Animals & Nature", "Animals & Nature"), (before, scene.CurrentButton(), scene.FocusedButton()));
+    }
+
+    /// <summary>
+    /// While something is typed, only the groups with an emoji that matches have a button that can be pressed.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A picker with a hand picked before.
+    ///
+    /// Steps:
+    /// - Read which buttons are disabled; type "umbrella"; read them and the headings; type "zzz" after it; read them.
+    ///
+    /// Expected:
+    /// - None; all but the headings' groups, Recent among them; all.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task GroupButtons_WhileSearching_AreThoseThatMatch()
+    {
+        await using Scene scene = await Scene.StartAsync(options: new EmojiPickerOptions { Recent = [MediumHand] });
+        Assert.DoesNotContain(scene.Buttons(), scene.IsDisabled);
+
+        scene.Type("umbrella");
+        List<string?> enabled = [.. scene.Buttons().Where(b => !scene.IsDisabled(b)).Select(b => scene.App.AccessibilityOf(b).Name)];
+        Assert.Equal(scene.Groups(), enabled);
+
+        scene.Type("zzz");
+        Assert.All(scene.Buttons(), b => Assert.True(scene.IsDisabled(b)));
+    }
+
+    /// <summary>
     /// In a window in Japanese, which this test app declares, the headings, the names, and the search's hint are Japanese, and the
     /// search finds an emoji by its Japanese name and by its English one.
     /// </summary>
@@ -388,6 +508,20 @@ public sealed class EmojiPickerTests
         public List<string?> Groups() => [.. App.FindByRole(SemanticsRole.Group).Select(g => App.AccessibilityOf(g).Name)];
 
         public List<string> Cells() => [.. App.FindByRole(SemanticsRole.ListItem).Select(c => App.AccessibilityOf(c).Name!)];
+
+        // The buttons of the row of groups, and the names of the current one and of the one that has the focus.
+        public List<Element> Buttons() => [.. App.FindByRole(SemanticsRole.Button).Where(b => App.Tree.Nodes.GetRef(b.Node).Parent == Row)];
+
+        public Element Button(string name) => Buttons().Single(b => App.AccessibilityOf(b).Name == name);
+
+        public string? CurrentButton() => Buttons().Select(App.AccessibilityOf).SingleOrDefault(a => a.Current == SemanticsCurrent.True)?.Name;
+
+        public string? FocusedButton() =>
+            Buttons().Where(b => b.Node == App.Tree.Focus.Focused).Select(b => App.AccessibilityOf(b).Name).SingleOrDefault();
+
+        public bool IsDisabled(Element button) => App.AccessibilityOf(button).IsDisabled;
+
+        private Handle<UiNode> Row => App.FindByRole(SemanticsRole.Toolbar)[0].Node;
 
         public Element Cell(string name) => App.FindByRole(SemanticsRole.ListItem, name)[0];
 

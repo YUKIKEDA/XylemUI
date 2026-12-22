@@ -13,12 +13,13 @@ public static partial class Primitive
     /// Makes an emoji picker (design §13.1, "絵文字の選択"): a search field over a grid of Unicode's emoji in its groups, with the ones
     /// picked before first. The search looks in the names and the search words of the window's language and of English. A click,
     /// Enter, or Space on an emoji picks it. One that has skin tones shows them in a small list at a press of the right button, and
-    /// at the application key or Shift+F10. An emoji the fonts do not draw is not listed. The names are in the app's binary for the
+    /// at the application key or Shift+F10. A row of buttons under the grid goes to the groups; Tab stops in it once, and the
+    /// arrows, Home, and End walk it. An emoji the fonts do not draw is not listed. The names are in the app's binary for the
     /// locales the app declares, and an app with no picker has none of them.
     /// </summary>
     /// <param name="onPick">What runs with the emoji picked. The picker stays: a popup around it is the app's to close.</param>
     /// <param name="options">The emoji picked before and the looks; the defaults when <see langword="null"/>.</param>
-    /// <returns>The column of the field and the grid; the grid takes the height the column has left.</returns>
+    /// <returns>The column of the field, the grid, and the row of groups; the grid takes the height the column has left.</returns>
     /// <exception cref="InvalidOperationException">No window's root function is running, or there is no current scope.</exception>
     public static Element EmojiPicker(Action<string> onPick, EmojiPickerOptions? options = null)
     {
@@ -29,7 +30,7 @@ public static partial class Primitive
 
     // One picker: the query, the items shown, and the emoji picked before. An item is a number: an emoji's index in EmojiTable, or,
     // for one picked before, FirstRecent and the index and the skin tone, so that an emoji in both places is two items.
-    private sealed class EmojiPickerState(Action<string> onPick, EmojiPickerOptions options)
+    private sealed partial class EmojiPickerState(Action<string> onPick, EmojiPickerOptions options)
     {
         private const float CellSize = 40;
         private const int FirstRecent = EmojiTable.Count;
@@ -39,6 +40,7 @@ public static partial class Primitive
         private readonly Signal<string> _query = Signal.Create(string.Empty);
         private readonly Signal<bool> _noMatch = Signal.Create(false);
         private readonly Signal<IReadOnlyList<int>> _shown = Signal.Create<IReadOnlyList<int>>([]);
+        private readonly EmojiPickerDress? _dress = options.Dress;
         private readonly EmojiSearch _search = new();
         private readonly bool[] _matches = new bool[EmojiTable.Count];
         private readonly List<int> _items = new(EmojiTable.Count);
@@ -50,36 +52,37 @@ public static partial class Primitive
         public Element Build()
         {
             _strings = PrimitiveStrings.Use();
-            Element search = SearchField(
-                _query,
-                new SearchFieldOptions { Placeholder = _strings.Get().EmojiPickerSearchHint, FieldMade = NameSearch }
-            );
+            var field = new SearchFieldOptions { Placeholder = _strings.Get().EmojiPickerSearchHint, FieldMade = NameSearch };
+            Element search = _dress?.Search?.Invoke(_query, field) ?? SearchField(_query, field);
             _tree = search.Tree!;
             _language = _tree.Text is null ? default : _tree.DefaultTextLanguage(out _);
             TakeRecent();
             _ = Effect.Create(Filter);
-            Element grid = GridView(
+            _grid = new GroupedListBoxState<int, int, int>(
                 _shown,
                 static item => item,
                 new SelectionModel<int>(SelectionMode.None),
                 Cell,
-                static item => item >= FirstRecent ? RecentGroup : EmojiTable.GroupOf(item),
+                GroupOfItem,
                 GroupHeader,
-                new TileLayout { MinTileExtent = CellSize, TileExtent = CellSize },
-                new ListBoxOptions<int, int> { OnInvoke = item => Pick(IndexOf(item), ToneOf(item)) }
+                new ListBoxOptions<int, int> { OnInvoke = item => Pick(IndexOf(item), ToneOf(item)), ScrollBars = _dress?.ScrollBars }
             );
+            Element grid = _grid.Tiled(new TileLayout { MinTileExtent = CellSize, TileExtent = CellSize }).Build();
             _tree.SetStyle(grid.Node, _tree.Nodes.GetRef(grid.Node).Layout.Style with { FlexGrow = 1, MinHeight = Length.Px(0) });
 
             // The text shown while nothing matches, which assistive technology reads politely as it appears, as a property grid's.
             Element empty = Elements.Text(() => _noMatch.Get() ? _strings.Get().NoResultsFound : string.Empty);
+            _dress?.Empty?.Invoke(empty);
             _tree.SetPartAccessibility(empty.Node, new AccessibilityInfo { Live = SemanticsLive.Polite });
             _ = Effect.Create(() => ThemeLayout.Show(empty, _noMatch.Get()));
-            return Column(search, empty, grid);
+            return Column(search, empty, grid, GroupRow());
         }
 
         private static int RecentItem(int index, int tone) => FirstRecent + (index * Tones) + tone;
 
         private static int IndexOf(int item) => item >= FirstRecent ? (item - FirstRecent) / Tones : item;
+
+        private static int GroupOfItem(int item) => item >= FirstRecent ? RecentGroup : EmojiTable.GroupOf(item);
 
         private static int ToneOf(int item) => item >= FirstRecent ? (item - FirstRecent) % Tones : 0;
 
@@ -139,12 +142,22 @@ public static partial class Primitive
             _noMatch.Set(searching && _items.Count == 0);
             if (!_shown.Peek().SequenceEqual(_items))
             {
+                int present = 0;
+                foreach (int item in _items)
+                {
+                    present |= 1 << (GroupOfItem(item) + 1);
+                }
+
+                _present.Set(present);
                 _shown.Set(_items.ToArray());
             }
         }
 
-        private Element GroupHeader(int group) =>
-            Elements.Text(() => group == RecentGroup ? _strings.Get().EmojiPickerRecentLabel : _strings.Get().EmojiNames.GroupNameOf(group));
+        private Element GroupHeader(int group)
+        {
+            Element text = Elements.Text(() => GroupName(group));
+            return _dress?.Header?.Invoke(text) ?? text;
+        }
 
         private Element Cell(ListRowLook<int> look)
         {
@@ -161,10 +174,12 @@ public static partial class Primitive
             string text = EmojiTable.TextOf(index, tone);
             Element content = options.Cell?.Invoke(text) ?? Elements.Text(text);
             _tree.SetPartAccessibility(content.Node, Roles.Excluded);
-            return Row(content)
+            Element cell = Row(content)
                 .AlignItems(AlignItems.Center)
                 .JustifyContent(JustifyContent.Center)
                 .Accessible(Computed.Create(() => new AccessibilityInfo { Name = _strings.Get().EmojiNames.NameOf(index, tone) }));
+            _dress?.Cell?.Invoke(cell);
+            return cell;
         }
 
         // The skin tones of an emoji open from its cell as a context menu does: at the up of the right button, the up of the

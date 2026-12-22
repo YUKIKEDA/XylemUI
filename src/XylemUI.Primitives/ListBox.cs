@@ -647,7 +647,7 @@ public static partial class Primitive
             }
         }
 
-        private void SetCurrent(TKey k)
+        protected void SetCurrent(TKey k)
         {
             (_current, _hasCurrent) = (k, true);
             ChooseStop();

@@ -334,6 +334,36 @@ public static partial class Primitive
             }
         }
 
+        // The key of a row's group; the reader follows the rows.
+        public TGroupKey GroupOfRow(int row) => _rows is { } rows ? rows[row].Group : _entries.Get()[row].Group;
+
+        // The row of the header of a group's first run, or -1 when the group has no item. A list of a list signal has no table of
+        // its headers, and none goes to its groups.
+        public int HeaderRowOf(TGroupKey g)
+        {
+            IReadOnlyList<Entry> entries = _entries.Get();
+            foreach (int row in _headerRow)
+            {
+                if (Groups.Equals(entries[row].Group, g))
+                {
+                    return row;
+                }
+            }
+
+            return -1;
+        }
+
+        // Puts a group's header at the start of the viewport and makes its first item the one the list's next focus lands on; the
+        // focus stays where it is.
+        public void GoTo(TGroupKey g)
+        {
+            if (HeaderRowOf(g) is int row and >= 0)
+            {
+                List.ScrollToIndex(row, ScrollAlign.Top);
+                SetCurrent(KeyOf(ItemsRead[_itemOfRow[row + 1]]));
+            }
+        }
+
         protected override bool CanMove => false;
 
         protected override bool IsHeaderRow(int row) => _rows is { } rows ? rows[row].Key.Header : _itemOfRow[row] < 0;

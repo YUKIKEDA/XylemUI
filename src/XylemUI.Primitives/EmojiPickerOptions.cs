@@ -50,4 +50,9 @@ public sealed record EmojiPickerOptions
     /// Gets what wraps the list of an emoji's skin tones, or <see langword="null"/> for nothing.
     /// </summary>
     public Func<Element, Element>? Panel { get; init; }
+
+    /// <summary>
+    /// Gets what a theme makes and draws of the parts, or <see langword="null"/> for the primitive's.
+    /// </summary>
+    internal EmojiPickerDress? Dress { get; init; }
 }

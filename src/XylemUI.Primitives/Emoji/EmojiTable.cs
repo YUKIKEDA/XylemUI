@@ -25,6 +25,13 @@ internal static partial class EmojiTable
     public static int GroupCount => GroupStarts.Length - 1;
 
     /// <summary>
+    /// Returns the first emoji of a group.
+    /// </summary>
+    /// <param name="group">The group's index.</param>
+    /// <returns>The emoji.</returns>
+    public static string FirstOf(int group) => TextOf(GroupStarts[group]);
+
+    /// <summary>
     /// Returns the group an emoji is in.
     /// </summary>
     /// <param name="index">The emoji's index.</param>
