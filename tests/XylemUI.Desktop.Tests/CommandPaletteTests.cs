@@ -42,7 +42,9 @@ public sealed class CommandPaletteTests
             Assert.Equal(palette.Field().Node, palette.App.Tree.Focus.Focused);
         }
 
-        await using (Palette hidden = await Palette.StartAsync(new CommandPaletteOptions { HiddenNamespaces = ["palette_tests", "palette", "focus"] }))
+        await using (
+            Palette hidden = await Palette.StartAsync(new CommandPaletteOptions { HiddenNamespaces = ["palette_tests", "palette", "focus"] })
+        )
         {
             hidden.Open();
 
