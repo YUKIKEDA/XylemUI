@@ -3470,6 +3470,7 @@ PR #1489 の問い 1〜5 は、2026-12-20 にオーナーが決めた（[PR #148
 - **13-8 欄と一覧のキーと a11y（決定）:**
   - 行 PP1 の「候補の一覧」と同じ規則にする。フォーカスは欄に残す。上下キー、Ctrl+Home、Ctrl+End、PageUp、PageDown で選んでいる行を動かし、端で止まる。zed のピッカーは端で反対の端へ回る（`crates/picker/src/picker.rs` 923・950 行目。親のセッションが読んだ）が、XylemUI の候補の一覧と同じく止める。Enter で選ぶ。選んでいる行は、開いた時と問いが変わった時に先頭へ戻る
   - 欄は役 ComboBox で、`Expanded`、一覧への controls、選んでいる行への active-descendant を持つ。一覧は役 ListBox、行は ListBoxItem で、名前は題名、説明はキーの表記の a11y の文字（行 B11）である。例: NVDA は「Save file, Ctrl+S」と読む
+  - 支援技術の Collapse はパレットを閉じる（作り手の選択）。一覧だけを閉じる形は無い。合う動作が無い間は、`Expanded` は false である
   - 退けた案: フォーカスを一覧へ移し、一覧の中で上下に動かす（打つには欄へ戻る必要がある）
 - **13-9 文言（決定）:** 欄の文字が空の時の文は、行 LC4 の辞書に足す `commandPaletteHint`（"Type a command" /「コマンドを入力」）で、アプリが変えられる。合う動作が無い時の文は、新しい文を足さず、今ある `noResultsFound`（"No results found"、`primitives_*.arb`。`PropertyGrid.cs` 210 行目が使う）を使う。退けた案: zed と同じ "Execute a command..."（`command_palette.rs` 523〜525 行目）、合う動作が無い時の専用の文 `commandPaletteNoMatches`
 - **13-10 テーマ（幅と欄の形は決定。ほかの行は作り手の選択）:** Fluent v9 にパレットの部品は無いので、ほかの部品で使った Fluent 2 のトークンから組む。入口は `Fluent.CommandPalette(Signal<bool> isOpen, CommandPaletteOptions? options = null)` である。中身は Primitive の `CommandPalette` と同じで、アプリが渡した `Row`・`Field`・`Panel`・`Motion` は、そちらを使う（`Fluent.CandidateList` と同じ形で、そろえるための作り手の選択）

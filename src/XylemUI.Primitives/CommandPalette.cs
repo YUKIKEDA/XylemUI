@@ -150,6 +150,11 @@ public static partial class Primitive
         private KeyContext? _plain;
         private KeyContext _flagged = null!;
 
+        // What the field is to assistive technology while the list shows and while it does not, made once for each locale; none before
+        // the first.
+        private AccessibilityInfo? _expanded;
+        private AccessibilityInfo? _collapsed;
+
         public Element Build()
         {
             Collect();
@@ -182,8 +187,15 @@ public static partial class Primitive
             Describe();
 
             // A press on the surface leaves the focus in the field.
-            Element column = ThemeLayout.ShrinkingColumn(Column(options.Field?.Invoke(field) ?? field, _empty, _list));
+            Element column = ThemeLayout.ShrinkingColumn(Column(Whole(options.Field?.Invoke(field) ?? field), Whole(_empty), _list));
             return (options.Panel?.Invoke(column) ?? column).KeepsFocusOnPress();
+        }
+
+        // In a low window the list alone gives way: the other nodes of the column keep their height.
+        private Element Whole(Element element)
+        {
+            tree.SetStyle(element.Node, tree.Nodes.GetRef(element.Node).Layout.Style with { FlexShrink = 0 });
+            return element;
         }
 
         // The actions that the app does not hide and that a node on the route from where the focus was would handle.
@@ -279,7 +291,8 @@ public static partial class Primitive
             }
         }
 
-        // The field is a combo box with the list, named by the text it shows while it is empty.
+        // The field is a combo box with the list, named by the text it shows while it is empty. It anchors no popup, so its open state is
+        // given here; assistive technology's Collapse closes the palette, as the list goes only with it.
         private void Describe()
         {
             tree.AddAccessibilityRelation(_field, AccessibilityRelation.Controls, _rows.List);
@@ -287,20 +300,20 @@ public static partial class Primitive
             {
                 string name = strings.Get().CommandPaletteHint;
                 AccessibilityInfo own = tree.PartAccessibilityOf(_field) ?? Roles.Edit;
-                tree.SetPartAccessibility(
-                    _field,
-                    own with
-                    {
-                        Role = SemanticsRole.ComboBox,
-                        Name = name,
-                        PartStates = own.PartStates | AccessibilityStates.Editable,
-                    }
-                );
+                _collapsed = own with
+                {
+                    Role = SemanticsRole.ComboBox,
+                    Name = name,
+                    PartStates = (own.PartStates | AccessibilityStates.Editable | AccessibilityStates.Expandable) & ~AccessibilityStates.Expanded,
+                };
+                _expanded = _collapsed with { PartStates = _collapsed.PartStates | AccessibilityStates.Expanded };
+                tree.SetPartAccessibility(_field, _rows.Shown ? _expanded : _collapsed);
             });
             _ = new Element(tree, _field)
                 .OnActionsOf<MenuAction>(MenuAct, _ => _rows.Shown)
                 .OnActionsOf<SelectAction>(SelectAct, _ => _rows.Shown)
                 .OnAction<CandidatesActions.Close>(CloseAct)
+                .OnCollapse(owner.Close)
                 .ActiveDescendant(_rows.Active);
         }
 
@@ -354,6 +367,11 @@ public static partial class Primitive
         // Shows the list, or the text that nothing matches in its place; the field's Expanded and its keys follow.
         private void Show(bool shown)
         {
+            if ((shown ? _expanded : _collapsed) is { } info && shown != _rows.Shown)
+            {
+                tree.SetPartAccessibility(_field, info);
+            }
+
             _ = ThemeLayout.Show(_list, shown);
             _ = ThemeLayout.Show(_empty, !shown);
             _noMatch.Set(!shown);

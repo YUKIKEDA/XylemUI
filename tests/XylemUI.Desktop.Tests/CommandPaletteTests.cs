@@ -19,7 +19,8 @@ public sealed class CommandPaletteTests
     /// <remarks>
     /// Preconditions:
     /// - A focused box with handlers of Copy, Paste, Undo, and Save, whose title is "Write file"; Lonely has no handler. A palette
-    ///   that hides the type of Undo; then one that hides the namespace of all of them.
+    ///   that hides the type of Undo; then one that hides the namespace of all of them and
+    ///   the engine's <c>focus</c>, whose actions the window takes.
     ///
     /// Steps:
     /// - Open the first and read the rows, the selected one, and the focus. Open the second and read the rows.
@@ -41,7 +42,7 @@ public sealed class CommandPaletteTests
             Assert.Equal(palette.Field().Node, palette.App.Tree.Focus.Focused);
         }
 
-        await using (Palette hidden = await Palette.StartAsync(new CommandPaletteOptions { HiddenNamespaces = ["palette_tests", "palette"] }))
+        await using (Palette hidden = await Palette.StartAsync(new CommandPaletteOptions { HiddenNamespaces = ["palette_tests", "palette", "focus"] }))
         {
             hidden.Open();
 
@@ -332,11 +333,12 @@ public sealed class CommandPaletteTests
     ///
     /// Steps:
     /// - Open; read the field, the list, and the row of Copy. Press Down and read the active descendant. Bind Paste to Ctrl+L and
-    ///   settle; read the row of Paste.
+    ///   settle; read the row of Paste. Collapse the field as assistive technology does.
     ///
     /// Expected:
     /// - The field: a combo box named "Type a command", expanded. One list box. Copy's row is described by its keys' text, and is the
-    ///   active descendant after Down; Paste's description is its keys' text after the binding, and empty before.
+    ///   active descendant after Down; Paste's description is its keys' text after the binding, and empty before. After Collapse the
+    ///   palette is closed.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -359,6 +361,10 @@ public sealed class CommandPaletteTests
         Assert.True(string.IsNullOrEmpty(before));
         Assert.Equal("Ctrl+L", palette.App.AccessibilityOf(palette.RowOf(Paste.Title)).Description);
         Assert.Equal(palette.RowOf(Copy.Title).Node, palette.App.AccessibilityOf(field).ActiveDescendant.Node);
+        AccessibilityTree tree = palette.App.Tree.Accessibility;
+        tree.SetExpanded(tree.Find(field.Node)!, open: false);
+        _ = palette.App.PumpAndSettle();
+        Assert.False(palette.IsOpen.Get());
     }
 
     /// <summary>
