@@ -85,7 +85,7 @@ public sealed class FluentBreadcrumbTests
         NodeHandle home = ItemOf(app, labels[0]);
         NodeVisual look = VisualOf(app, home);
 
-        Assert.Equal(LengthPercentage.Length(1), app.Tree.Nodes.GetRef(home).Layout.Style.Border.Left);
+        Assert.Equal(LengthPercentage.Px(1), app.Tree.Nodes.GetRef(home).Layout.Style.Border.Left);
         Assert.Equal(
             (Paint?)FluentTheme.Create(ThemeVariant.HighContrast, Density.Standard, null, DarkContrast).Colors.ColorTransparentBackground,
             look.BorderPaint
@@ -280,7 +280,7 @@ public sealed class FluentBreadcrumbTests
         look =>
         {
             Element text = Elements.Text(() => look.Item.Get());
-            Element content = Primitive.Read(look.Item) == "Home" ? Row(Primitive.Icon(FluentIcons.Home20Regular), text) : text;
+            Element content = look.Item.Get() == "Home" ? Row(Primitive.Icon(FluentIcons.Home20Regular), text) : text;
             rows.Add(content);
             return content;
         };

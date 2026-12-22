@@ -282,7 +282,7 @@ public sealed class FluentNavigationTests
     /// - Select Music and pump 0 ms; read the bars. Select Home and pump to rest; read Home's.
     ///
     /// Expected:
-    /// - Music has no box before. Then it lies in the band, its bar shown with no transform, and Home's is not shown. Home's bar is
+    /// - Music is hidden before. Then it lies in the band, its bar shown with no transform, and Home's is not shown. Home's bar is
     ///   at its rest in the end.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
@@ -292,12 +292,12 @@ public sealed class FluentNavigationTests
         await using Scene scene = await Scene.StartAsync(NavigationViewMode.Top, width: 300);
         HeadlessApp app = scene.App;
         (Part home, Part music) = (scene.Of("Home"), scene.Of("Music"));
-        Assert.False(Primitive.TryBoxInWindow(new Element(app.Tree, music.Item), out _));
+        Assert.False(IsShown(app, music.Item));
 
         scene.Selected.Set("Music");
         app.Pump(TimeSpan.Zero);
 
-        Assert.True(Primitive.TryBoxInWindow(new Element(app.Tree, music.Item), out _));
+        Assert.True(IsShown(app, music.Item));
         Assert.Equal((0f, 1f), (OpacityOf(app, home.Bar), OpacityOf(app, music.Bar)));
         Assert.Equal(Matrix3x2.Identity, TransformOf(app, music.Bar));
 
@@ -598,6 +598,20 @@ public sealed class FluentNavigationTests
         _ = app.PumpAndSettle();
 
         await app.MatchesGoldenAsync($"fluent-navigation-{form}-{look}.png");
+    }
+
+    // Whether nothing from a node up to the root hides it, as the band hides an item of its "More" menu.
+    private static bool IsShown(HeadlessApp app, NodeHandle node)
+    {
+        for (NodeHandle at = node; !at.IsNone; at = app.Tree.Nodes.GetRef(at).Parent)
+        {
+            if (app.Tree.Nodes.GetRef(at).HidesSubtree)
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private static NodeVisual VisualOf(HeadlessApp app, NodeHandle node) => app.Tree.Nodes.GetRef(node).Visual!;
