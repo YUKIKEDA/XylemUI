@@ -60,8 +60,9 @@ public static partial class Primitive
 
     /// <summary>
     /// Gets the key of the frame a theme puts each tooltip's content in (design §13.1, "Tooltip", "テーマの見た目"): a function that
-    /// takes the content made when the tooltip shows and returns the node shown, which holds it. <see cref="Tooltip"/> reads the
-    /// one provided where it is called; the default, <see langword="null"/>, shows the content as it is. WinUI's ToolTipService
+    /// takes the content made when the tooltip shows and returns the node shown, which holds it.
+    /// <see cref="Tooltip(Element, Func{Element}, TooltipOptions?)"/> reads the one provided where it is called; the default,
+    /// <see langword="null"/>, shows the content as it is. WinUI's ToolTipService
     /// does the same: content that is not a ToolTip goes into a ToolTip of the theme's style (ToolTipService_Partial.cpp,
     /// ConvertToToolTip). The parts that make their own tooltips (the back button, the command bar's "More" button, and the tab
     /// strip's close and scroll buttons) take it too.
