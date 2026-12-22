@@ -432,6 +432,11 @@ return SceneErrors.Finish(
             focusableBox: Option("--focusable-box", 0),
             drawn: Option("--drawn", 0)
         ),
+        "textruns" => TextRunCost.Run(
+            lineIds: args.Contains("--line-ids"),
+            container: args.Contains("--container"),
+            positions: args.Contains("--positions")
+        ),
         "menu" => MenuCost.Run(),
         "listbox" => ListBoxCost.Run(accessibility: args.Contains("--a11y")),
         "tree" => args.Length > 1 ? TreeCost.Run(args[1], Number(2, 1)) : TreeCost.Run(),
