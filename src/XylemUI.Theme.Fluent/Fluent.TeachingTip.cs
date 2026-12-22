@@ -1,4 +1,3 @@
-using System.Numerics;
 using XylemUI.Primitives;
 
 namespace XylemUI.Theme.Fluent;
@@ -14,13 +13,8 @@ public static partial class Fluent
     private const float TeachingTipMinWidth = 320;
 
     // The tail: the popover's arrow of its medium size, 8 from its base to its tip (arrowHeights.medium,
-    // usePopoverSurfaceStyles.styles.ts line 16), drawn as a square of 8 × √2 turned by 45° with half of it outside the surface
-    // (createArrowStyles.ts' createArrowHeightStyles, lines 131 to 139); its center at least 8 from the ends of its side
-    // (arrowPadding, 2 × popoverSurfaceBorderRadius, usePopover.ts line 269); the popup moved 8 more away from its target
-    // (mergeArrowOffset, usePopover.ts lines 280 to 282).
+    // usePopoverSurfaceStyles.styles.ts line 16; Fluent.PopoverArrow.cs).
     private const float TailHeight = 8;
-    private const float TailEdge = 1.414f * TailHeight;
-    private const float TailPadding = 8;
 
     /// <summary>
     /// Opens a teaching tip against the target drawn as Fluent v9's TeachingPopover (design §13.1, "Theme"):
@@ -81,96 +75,13 @@ public static partial class Fluent
     // target keeps its own, as it has no tail).
     private static TeachingTipOptions Themed(IReadOnlySignal<FluentTheme> theme, TeachingTipOptions given, PopupPlacement placement)
     {
-        PopupPlacement tailed = WithTail(placement);
+        PopupPlacement tailed = WithArrow(placement, TailHeight);
         return given with
         {
-            Placement = WithTail(given.Placement),
+            Placement = WithArrow(given.Placement, TailHeight),
             Motion = given.Motion ?? PopoverMotion(tailed),
             Panel = parts => TeachingTipSurface(theme, parts),
         };
-    }
-
-    // The placement moved by the tail's height away from the anchor, on the one axis where the anchor point and the gravity are on
-    // the same end (design §7.3, "The side it was placed on"); a placement outside the anchor on no axis or on both has no tail and
-    // stays as it is. The offset turns with the flip, as the placement's own does.
-    private static PopupPlacement WithTail(PopupPlacement placement)
-    {
-        int x = TailEnd(placement.Anchor, placement.Gravity, horizontal: true);
-        int y = TailEnd(placement.Anchor, placement.Gravity, horizontal: false);
-        if ((x == 0) == (y == 0))
-        {
-            return placement;
-        }
-
-        return placement with
-        {
-            Offset = placement.Offset + new Vector2(x * TailHeight, y * TailHeight),
-        };
-    }
-
-    // The end of the anchor a placement puts the popup out past on an axis: 1 for the right or the bottom, -1 for the left or the
-    // top, 0 for neither.
-    private static int TailEnd(PopupAnchor anchor, PopupAnchor gravity, bool horizontal)
-    {
-        int point = EndOf(anchor, horizontal);
-        return point != 0 && point == EndOf(gravity, horizontal) ? point : 0;
-    }
-
-    private static int EndOf(PopupAnchor anchor, bool horizontal) =>
-        horizontal
-            ? anchor switch
-            {
-                PopupAnchor.Left or PopupAnchor.TopLeft or PopupAnchor.BottomLeft => -1,
-                PopupAnchor.Right or PopupAnchor.TopRight or PopupAnchor.BottomRight => 1,
-                _ => 0,
-            }
-            : anchor switch
-            {
-                PopupAnchor.Top or PopupAnchor.TopLeft or PopupAnchor.TopRight => -1,
-                PopupAnchor.Bottom or PopupAnchor.BottomLeft or PopupAnchor.BottomRight => 1,
-                _ => 0,
-            };
-
-    // Draws the tail on the side the popup was placed on, behind the surface, which covers its inner half: the surface's
-    // background with its border, the corner at the tip of borderRadiusSmall (createArrowStyles.ts lines 79 to 100), turned to
-    // point out of the side (lines 103 to 119), at the target's center, kept TailPadding from the side's ends. Its center is on the
-    // inner edge of the surface's border, as the arrow's absolute offsets count from the surface's padding box in Fluent v9.
-    private static void DrawTail(DrawingContext context, Rect bounds, PopupPlacedSide placed, FluentTheme theme)
-    {
-        PopupSide side = placed.Side;
-        if (side == PopupSide.None)
-        {
-            return;
-        }
-
-        bool across = side is PopupSide.Top or PopupSide.Bottom;
-        float length = across ? bounds.Width : bounds.Height;
-        float least = TailPadding + (TailEdge / 2);
-        float at = Math.Max(least, Math.Min(placed.AnchorAt, length - least));
-        (float x, float y, float turns) = side switch
-        {
-            PopupSide.Top => (bounds.X + at, bounds.Y + PopoverBorder, 0.125f),
-            PopupSide.Right => (bounds.X + bounds.Width - PopoverBorder, bounds.Y + at, 0.375f),
-            PopupSide.Bottom => (bounds.X + at, bounds.Y + bounds.Height - PopoverBorder, 0.625f),
-            _ => (bounds.X + PopoverBorder, bounds.Y + at, 0.875f),
-        };
-
-        FluentColors colors = theme.Colors;
-        using DrawingScope turned = context.PushTransform(Matrix3x2.CreateRotation(turns * 2 * MathF.PI) * Matrix3x2.CreateTranslation(x, y));
-        context.FillRect(
-            -TailEdge / 2,
-            -TailEdge / 2,
-            TailEdge,
-            TailEdge,
-            new Paint(colors.ColorNeutralBackground1),
-            new CornerRadii(theme.Radii.BorderRadiusSmall, 0, 0, 0),
-            new Border(new BorderWidths(PopoverBorder, PopoverBorder, PopoverBorder, PopoverBorder), new Paint(colors.ColorTransparentStroke))
-        );
-
-        // The tail is a part of the tip: a press on it lands in the popup, so it does not light-dismiss the tip and does not reach
-        // what is under it, as WinUI's TailPolygon in the tip's container (TeachingTip.xaml line 353) and Fluent's arrow in the
-        // surface.
-        context.HitRegion(-TailEdge / 2, -TailEdge / 2, TailEdge, TailEdge, new CornerRadii(theme.Radii.BorderRadiusSmall, 0, 0, 0));
     }
 
     // The content and the close button in a row on the popover's surface, with the teaching popover's corners, padding, and width.
@@ -192,7 +103,7 @@ public static partial class Fluent
             float radius = t.Radii.BorderRadiusXLarge;
 
             // A new draw function for each theme, which draws the tail again in the theme's colors.
-            _ = wrap.Draw((context, bounds) => DrawTail(context, bounds, placed, t));
+            _ = wrap.Draw((context, bounds) => DrawArrow(context, bounds, placed, t, TailHeight));
             _ = wrap.CornerRadius(radius).Shadow(t.Shadows.Shadow16.Ambient);
             _ = surface
                 .Background(c.ColorNeutralBackground1)
