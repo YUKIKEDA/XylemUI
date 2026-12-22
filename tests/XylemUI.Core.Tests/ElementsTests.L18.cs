@@ -35,6 +35,7 @@ public sealed partial class ElementsTests
         {
             var scene = new Scene();
             Element root = default;
+
             // A block holds the test's root at its own size: in a row, the 500 wide root of flex_grow_less_than_factor_one would shrink
             // to the scene's 200.
             scene.Mount(() => Box(root = BuildL18Scene(name)));
