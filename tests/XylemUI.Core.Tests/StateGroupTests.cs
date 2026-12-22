@@ -255,6 +255,101 @@ public sealed class StateGroupTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// The rings lie in the order of the fills (design §13.1, "The two remaining parts of focus-visible"): the node's own ring of a
+    /// state wins over the group's ring of it, and the group's ring of a state wins over the node's own ring of the state before it
+    /// in the order.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A mark (0, 0, 100 x 100) holding a leaf (10, 10, 20 x 20) with a group look of one state s whose ring is 2 px red and an
+    ///   own look of s whose ring is 1 px blue; for s after the first, an own look of the state before s whose ring is 3 px green.
+    ///
+    /// Steps:
+    /// - Put the mark in s and draw; put the leaf in s too and draw; for s after the first, take the leaf out of s, put it in the
+    ///   state before s, and draw.
+    ///
+    /// Expected:
+    /// - The red ring (the group's), the blue one (the own ring over it), and the red one again over the own ring of the state
+    ///   before.
+    /// </remarks>
+    /// <param name="index">The index of s in the order.</param>
+    [Theory]
+    [MemberData(nameof(OrderIndexes))]
+    public void Ring_TheGroupRing_LiesJustUnderTheOwnRingOfTheSameState(int index) =>
+        ui.Invoke(() =>
+        {
+            PseudoState state = Order[index];
+            var scene = new Scene();
+            var key = new StateGroup();
+            NodeHandle mark = scene.Place(scene.Root, 0, 0, 100, 100);
+            scene.Tree.SetStateGroup(mark, key);
+            NodeHandle leaf = scene.Place(mark, 10, 10, 20, 20);
+            scene.Tree.SetGroupStyle(leaf, key, state, new PaintStyle { InnerRing = new InnerRing(Red, 2) });
+            Own(scene.Tree, leaf, state, new PaintStyle { InnerRing = new InnerRing(Blue, 1) });
+            if (index > 0)
+            {
+                Own(scene.Tree, leaf, Order[index - 1], new PaintStyle { InnerRing = new InnerRing(Green, 3) });
+            }
+
+            scene.Draw();
+
+            scene.Tree.SetPseudoState(mark, state, on: true);
+            scene.Draw();
+            var rings = new List<(Color, float)?> { scene.RingAt(10, 10) };
+            scene.Tree.SetPseudoState(leaf, state, on: true);
+            scene.Draw();
+            rings.Add(scene.RingAt(10, 10));
+            if (index > 0)
+            {
+                scene.Tree.SetPseudoState(leaf, state, on: false);
+                scene.Tree.SetPseudoState(leaf, Order[index - 1], on: true);
+                scene.Draw();
+                rings.Add(scene.RingAt(10, 10));
+            }
+
+            Assert.Equal(index > 0 ? [(Red, 2f), (Blue, 1f), (Red, 2f)] : [(Red, 2f), (Blue, 1f)], rings);
+        });
+
+    /// <summary>
+    /// The own disabled look's ring lies over the focus rings, the last in the order (design §2.13).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A mark (0, 0, 100 x 100) holding a leaf (10, 10, 20 x 20) with a group focus-visible look whose ring is 3 px green, an own
+    ///   focus-visible look whose ring is 1 px blue, and an own disabled look whose ring is 2 px red.
+    ///
+    /// Steps:
+    /// - Put the mark and the leaf in focus visible and draw; put the leaf in Disabled too and draw.
+    ///
+    /// Expected:
+    /// - The blue ring; the red one.
+    /// </remarks>
+    [Fact]
+    public void Ring_TheDisabledRing_LiesOverTheFocusRings() =>
+        ui.Invoke(() =>
+        {
+            var scene = new Scene();
+            var key = new StateGroup();
+            NodeHandle mark = scene.Place(scene.Root, 0, 0, 100, 100);
+            scene.Tree.SetStateGroup(mark, key);
+            NodeHandle leaf = scene.Place(mark, 10, 10, 20, 20);
+            scene.Tree.SetGroupStyle(leaf, key, PseudoState.FocusVisible, new PaintStyle { InnerRing = new InnerRing(Green, 3) });
+            scene.Tree.SetFocusVisibleStyle(leaf, new PaintStyle { InnerRing = new InnerRing(Blue, 1) });
+            scene.Tree.SetDisabledStyle(leaf, new PaintStyle { InnerRing = new InnerRing(Red, 2) });
+            scene.Draw();
+
+            scene.Tree.SetPseudoState(mark, PseudoState.FocusVisible, on: true);
+            scene.Tree.SetPseudoState(leaf, PseudoState.FocusVisible, on: true);
+            scene.Draw();
+            (Color, float)? focused = scene.RingAt(10, 10);
+            scene.Tree.SetPseudoState(leaf, PseudoState.Disabled, on: true);
+            scene.Draw();
+
+            Assert.Equal(((Color, float)?)(Blue, 1f), focused);
+            Assert.Equal(((Color, float)?)(Red, 2f), scene.RingAt(10, 10));
+        });
+
+    /// <summary>
     /// A group does not pass on Disabled: the mark's disabled state marks nothing to be drawn again for its count, the leaf's group
     /// looks read the mark's other states alone, and the leaf's own disabled look lies over its group looks.
     /// </summary>
@@ -636,9 +731,11 @@ public sealed class StateGroupTests(UiThreadFixture ui)
         });
 
     // Sets a node's own look of one state.
-    private static void Own(UiTree tree, NodeHandle node, PseudoState state, Color color)
+    private static void Own(UiTree tree, NodeHandle node, PseudoState state, Color color) =>
+        Own(tree, node, state, new PaintStyle { Background = color });
+
+    private static void Own(UiTree tree, NodeHandle node, PseudoState state, PaintStyle style)
     {
-        var style = new PaintStyle { Background = color };
         switch (state)
         {
             case PseudoState.Checked:
@@ -664,6 +761,9 @@ public sealed class StateGroupTests(UiThreadFixture ui)
                 break;
             case PseudoState.Focused:
                 tree.SetFocusedStyle(node, style);
+                break;
+            case PseudoState.Disabled:
+                tree.SetDisabledStyle(node, style);
                 break;
             default:
                 tree.SetFocusVisibleStyle(node, style);

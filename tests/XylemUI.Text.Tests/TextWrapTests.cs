@@ -114,6 +114,36 @@ public sealed class TextWrapTests : IDisposable
     }
 
     /// <summary>
+    /// A space at the end of the text hangs past its one line as at any line's end, and a no-break space there does not: it is no
+    /// break opportunity (UAX #14's GL), so it is in the line's width. A date and time field's text between two segments keeps its
+    /// spaces as no-break spaces for this (Issue #1538).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - "nn " and "nn" followed by U+00A0, each shaped at 1,000 px.
+    ///
+    /// Steps:
+    /// - Lay each out on a line wider than the text.
+    ///
+    /// Expected:
+    /// - "nn " is one line 1,220 px wide without its space and 1,444 with it; the other is one line whose width is the same with
+    ///   and without the spaces, and more than 1,220.
+    /// </remarks>
+    [Fact]
+    public void Wrap_SpaceAtTheTextsEnd_Hangs_ANoBreakSpaceDoesNot()
+    {
+        LaidLine[] spaced = Lay("nn ", 7000);
+        LaidLine[] unbroken = Lay("nn\u00A0", 7000);
+
+        Assert.Single(spaced);
+        Assert.Equal(2 * N, spaced[0].Width);
+        Assert.Equal((2 * N) + Space, spaced[0].WidthWithSpaces);
+        LaidLine line = Assert.Single(unbroken);
+        Assert.Equal(line.WidthWithSpaces, line.Width);
+        Assert.True(line.Width > 2 * N);
+    }
+
+    /// <summary>
     /// A word wider than the line is cut at grapheme cluster boundaries, as many as fit and one at least.
     /// </summary>
     /// <remarks>

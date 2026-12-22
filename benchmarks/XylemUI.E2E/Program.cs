@@ -55,6 +55,8 @@
 //   frames-heavy N [frames]    the same with N full-window translucent rectangles (Present under GPU load, row R2)
 //   event-latency [samples] [--presentmon <exe>]   a posted message to the present call and to the display (the stand-in for input latency)
 //   resize-text [passes]       relayout of 10,101 text leaves after a window resize, cache hits and misses
+//   text-align [start|center|end]  no window: resize-text's tree with the root column's alignment: the first layout, the
+//                              resizes, the draw stage, and a change of the alignment (row T18, TextAlignCost.cs)
 //   text-style [passes]        no window: a size, then a weight, set on the root column of resize-text's 10,000 text leaves,
 //                              against the same value set on each leaf: the setters' time, the layout pass after them, the
 //                              leaves marked and resolved, and the setters' bytes (row TS1, TextStyleCost.cs)
@@ -96,6 +98,8 @@
 //   flipview                   no window: a flip view of 1,000 pages: each frame of a swipe's spring to the next page and back,
 //                              of a wheel's notch, of the app's key, and of the arrows, timed, with their bytes and the pages made
 //                              (row B4, FlipViewCost.cs)
+//   layout-roots [leaves]      no window: a root column of text leaves (10,000 by default) whose size the root sets, set to another
+//                              value and back: the setter's time and the layout pass after it (Issue #1558, LayoutRootsCost.cs)
 //   swipe                      no window: a set of tabs of twenty pages of 2,002 nodes whose stack swipes: the frames of the
 //                              drag's start, its moves, the release, the spring, and the rest, on and back, and the app's switch,
 //                              timed by stage, with their bytes (row B5, SwipeCost.cs)
@@ -155,6 +159,8 @@
 //                              their stages and bytes (row B3, TabsCost.cs)
 //   tabs --count <n>           n tabs of 2,001 nodes, each selected for the first time, for a trace that counts their objects (row B3)
 //   tabs --closes <n>          n scenes of twenty tabs of 2,001 nodes, each tab closed by Delete, for a trace that counts the objects of a close
+//   tab-overview               no window: a tab overview of 20 and 50 tabs at 100, 150, and 200 % on the hardware's device: the frames that
+//                              draw the pictures, their stages and GPU time, the frames after them, and the memory (row B5, TabOverviewCost.cs)
 //   page-stack                 ten pages of 1,001 nodes: the frames of going on to a new page and of Alt+Left back, their stages and
 //                              bytes (row NS1, PageStackCost.cs)
 //   select                     a 10-option select over the todo sample: the frame that opens it, and its key and hover frames (row P02d2)
@@ -434,6 +440,7 @@ return SceneErrors.Finish(
         "tree" => args.Length > 1 ? TreeCost.Run(args[1], Number(2, 1)) : TreeCost.Run(),
         "columnview" => ColumnViewCost.Run(),
         "flipview" => FlipViewCost.Run(),
+        "layout-roots" => LayoutRootsCost.Run(Number(1, 10_000)),
         "swipe" => SwipeCost.Run(),
         "dialog" => args.Length > 2 && args[1] == "--count" ? DialogCost.Count(args[2], Number(3, 1_000)) : DialogCost.Run(),
         "prompt" => args.Length > 2 && args[1] == "--count" ? PromptCost.Count(args[2], Number(3, 1_000)) : PromptCost.Run(),
@@ -467,6 +474,7 @@ return SceneErrors.Finish(
         "tabs" => args.Length > 2 && args[1] == "--count" ? TabsCost.Count(Number(2, 21))
         : args.Length > 2 && args[1] == "--closes" ? TabsCost.Closes(Number(2, 1))
         : TabsCost.Run(),
+        "tab-overview" => TabOverviewCost.Run(),
         "page-stack" => PageStackCost.Run(),
         "slider" => SliderCost.Run(),
         "number-box" => NumberBoxCost.Run(),
@@ -502,6 +510,7 @@ return SceneErrors.Finish(
         "event-latency" => EventLatency.Run(Number(1, 100), External.Option(args, "--presentmon")),
         "resize-text" => CoreCosts.ResizeText(Number(1, 51)),
         "text-style" => TextStyleCost.Run(Number(1, 21)),
+        "text-align" => TextAlignCost.Run(args.Length > 1 ? args[1] : null),
         "text-style-buttons" => TextStyleCost.Buttons(Number(1, 1_000), Number(2, 21)),
         "layout" => LayoutCost.Run(Number(1, 15)),
         "input-loop" => InputLoop.Run(args.Length > 1 ? args[1] : "wheel", Number(2, 10_000)),

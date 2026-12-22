@@ -16,6 +16,7 @@ public static class ActionRegistry
     private static readonly Dictionary<Type, string> ByType = [];
     private static readonly Dictionary<string, Setter> Setters = new(StringComparer.Ordinal);
     private static readonly Dictionary<Type, Func<IAction, IAction, bool>> Comparers = [];
+    private static readonly Dictionary<string, Func<string>> Titles = new(StringComparer.Ordinal);
     private static System.Collections.ObjectModel.ReadOnlyCollection<string>? _names;
 
     private delegate bool Setter(ref IAction action, ReadOnlySpan<char> name, ReadOnlySpan<char> value);
@@ -172,6 +173,53 @@ public static class ActionRegistry
         action = made;
         error = null;
         return true;
+    }
+
+    /// <summary>
+    /// Gives an action type the function that reads its title from a message dictionary (design §13.1, "The command palette", "The
+    /// title"). The source generator of <c>XylemUI.Generators</c> writes the call for each action whose <see cref="ActionAttribute"/>
+    /// names a message, in the table it writes, after the type's registration: an app does not call this itself.
+    /// </summary>
+    /// <typeparam name="TAction">The type of the action, registered before.</typeparam>
+    /// <param name="title">Reads the message in the dictionary of the locale the current scope resolves.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="title"/> is <see langword="null"/>.</exception>
+    /// <exception cref="InvalidOperationException">The type is not registered.</exception>
+    public static void Title<TAction>(Func<string> title)
+        where TAction : class, IAction
+    {
+        ArgumentNullException.ThrowIfNull(title);
+        lock (Gate)
+        {
+            if (!ByType.TryGetValue(typeof(TAction), out string? name))
+            {
+                throw new InvalidOperationException($"The action type '{typeof(TAction)}' is not registered and cannot be given a title.");
+            }
+
+            // The same table can be registered twice, as a name can.
+            Titles[name] = title;
+        }
+    }
+
+    /// <summary>
+    /// Returns the title of an action (design §13.1, "The command palette", "The title"): the message its
+    /// <see cref="ActionAttribute.Title"/> names, in the locale the current scope resolves, or else its name made readable, as
+    /// <c>mail: mark as read</c> for <c>mail::MarkAsRead</c>. The command palette, the menus, and their export read the same title.
+    /// </summary>
+    /// <param name="name">The name of the action, registered or not.</param>
+    /// <returns>The title. An effect that reads a title from a dictionary runs again when the locale changes.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="name"/> is <see langword="null"/>.</exception>
+    /// <exception cref="InvalidOperationException">The action's title is a message, and the calling thread is not the UI thread, a
+    /// computed value is computing, or no scope provides the locale's tables.</exception>
+    public static string TitleOf(string name)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        Func<string>? title;
+        lock (Gate)
+        {
+            _ = Titles.TryGetValue(name, out title);
+        }
+
+        return title is null ? ActionNames.Humanize(name) : title();
     }
 
     /// <summary>

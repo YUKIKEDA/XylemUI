@@ -697,11 +697,13 @@ Rejected:
 Decision（行 TB1。Grill の 1 巡目と 2 巡目、設計の PR #1012 の問い 1〜27、実装の PR #1066 の問い 1〜7 とレビューの B2・O3・O4 でオーナーが決定、Issue #995。設計書 §6.0.2・§13.1・§13.2）:
   窓ごとに `WindowOptions` で選び、既定は OS のタイトルバー。アプリの木が描き、Core の 4 つの領域の印（Drag・Minimize・Maximize・Close）で `WM_NCHITTEST` に答える。`WS_OVERLAPPEDWINDOW` のまま `WM_NCCALCSIZE` で上の辺を消す。
   `WM_NCHITTEST` のたびに、メッセージの点で最後の表示リストを試す。棒の右クリックのシステムメニューはホストが出す。Mica の窓だけを DirectComposition の premultiplied のスワップチェーンで描く。
+  Fluent の棒の高さは、既定の 32 と、アプリが `TitleBarStyle.Height = TitleBarHeight.Expanded` で選ぶ 48 の 2 つにする。ボタンは幅 46 のまま、棒の高さいっぱいにする（2026-12-22 にオーナーが決定、Issue #995 のコメント https://github.com/YUKIKEDA/XylemUI/issues/995#issuecomment-7947453240 と https://github.com/YUKIKEDA/XylemUI/issues/995#issuecomment-7947747934 。PR #1012 の問い 19 の「棒の高さ 32」を改めた。設計書 §13.2「大きさ」）
 
 Reason:
   スパイク（`docs/benchmarks/tb1-title-bar.md`、PR #1010）で、`WM_NCHITTEST` は窓の上でマウスを動かす間に最大 109 回/秒、1 万個の当たりの一覧を後ろから試す答えは実際のメッセージの中で p50 10.6 µs、p99 25.9 µs、0 B だった。点の分の当たりを、そのたびに求めて足りる。
   同じスパイクで、`HTCAPTION` の上の右クリックでは、`WM_NCRBUTTONUP` が届いても `DefWindowProc` はメニューを出さず、窓が `GetSystemMenu` と `TrackPopupMenu` を呼ぶと出た。
   同じスパイクで、`DWMWA_SYSTEMBACKDROP_TYPE` を 2 にした GDI の窓は Mica の素材を出したが、透明度を持たない GDI の文字とボタンは、その上で読めなかった。
+  棒の高さ: 検索の欄を置いた sample を動かしたオーナーが「少し小さい」と答えた。WinUI の `TitleBar` は、題だけの時は 32、中身がある時は 48 にする（microsoft-ui-xaml 3f2cbed9 の `controls/dev/TitleBar/TitleBar_themeresources.xaml` 77・78 行目、`TitleBar.cpp` 433〜440 行目）。2 つの名前から選ぶ形なら、決めた 2 つの高さのほかの値を書けない
 
 Rejected:
   - `WM_NCHITTEST` に、最後のマウスの事象の当たりを使い回して答える（2 巡目の 1。GPUI の形、zed v1.25.3 の `crates/gpui/src/window.rs` 2050〜2065 行目が `mouse_hit_test` を読む。メッセージの点でなく 1 つ前のマウスの事象の位置で答えるので、`WM_NCHITTEST` が同じ位置の移動より先に来る時は 1 回古い。スパイクの数では、点ごとに試しても、最大の秒の 109 回/秒 × p50 10.6 µs で 1 秒に 1.16 ms、1,000 Hz のマウスの動きがまとまらずに届くとした上限でも 1 秒に 10.6 ms（1.06%）である（スパイクの記録の「2. 1 回の答えの時間と割り当て」）。使い回す理由になる費用が無い）
@@ -716,6 +718,9 @@ Rejected:
   - 同期の描画の最中に来た `WM_ACTIVATE` の知らせを、その場で核に渡す（実装の PR #1066 の問い 5 を、レビューの B2 の訂正の後に決め直した。2026-12-05 にオーナーが決定、https://github.com/YUKIKEDA/XylemUI/pull/1066#issuecomment-7437506880）。この PR から活性の知らせは `WindowControls.IsActive` の Signal を書き、ポップアップを閉じるので、核がフレームの中にいる間に木が変わる。`WM_SIZE` の最大化と同じく `SynchronousRenderGuard.RunOrDefer` で待たせる。問い 5 は、活性の知らせが既に待っているという誤った前提で決めていた
   - モーダルの根に当たったら、点が内容の箱の中でも背景とみなして窓の棒に通す（実装の PR #1066 のレビューの O3、2026-12-05 にオーナーが決定）。窓を埋めるモーダル（`PopupPlacement.Fill`）では内容を入れる箱が押下を受けないので、当たりを持たないダイアログの面の押下が、棒の下でドラッグや閉じるになる。内容の箱の外だけを背景とする
   - `ToggleMaximize` を呼んだ時に `IsZoomed` を読み、`SC_MAXIMIZE` か `SC_RESTORE` を積む（実装の PR #1066 のレビューの O4、2026-12-05 にオーナーが決定）。ループが走る前に 2 回呼ぶと 2 回とも最大化になり、最小化している窓では `IsZoomed` で前の状態を読めない。窓が自分に要求を積み、処理する時に状態（最小化している時は配置の `WPF_RESTORETOMAXIMIZED`）を読んで決める
+  - 題と中身を分けて受け、中身があれば部品が自分で 48 に変える（WinUI の `TitleBar` の形、`TitleBar.cpp` 433〜440 行目。Issue #995 のコメント 7947453240 の選択肢）。今の `Fluent.TitleBar` の中身は題も含めて 1 つの要素なので、題と中身を分ける公開の形の変更が要る。決めたのは、アプリが選ぶ形である
+  - いつも 32 のまま（PR #1012 の問い 19 の値。同じコメントの選択肢）。検索の欄などを置いた棒が WinUI より低く、オーナーが「少し小さい」と見た
+  - `Height = 48` のように数値で書く（Issue #995 のコメント 7947747934 の選択肢）。32 と 48 のほかの値も書けてしまい、決めた 2 つの高さに留まらない。名前は WinUI の `TitleBarCompactHeight` と `TitleBarExpandedHeight` に合わせた
 
 ---
 
@@ -1754,6 +1759,18 @@ Rejected（PR #1555 の提案と問い C〜F。提案 1・2・12 は [PR #1555 �
   - 揃えた段を並べるだけの一覧に限り、GridView では使えなくする（写真の一覧は選択とキーの移動を要る。提案 12）
   - 比を関数で返す形だけで測る（測る形の、作るたびに測り直す時間が測られない。提案 13）
 
+Rejected（実装の前の残り、Issue #1554。2026-12-22 にオーナーが推奨のとおりに決定、[Issue #1554 のコメント 7949209287](https://github.com/YUKIKEDA/XylemUI/issues/1554#issuecomment-7949209287)）:
+  - 並べ替えの置く位置を、見せている並びで読み、空けた場所の中にいる間は変えない（組み直しで空けた場所が別の段へ移ると、また動き得る）
+  - 見せている並びで読み、前の位置から動いた向きで直して、300 ms 待ってから並びを動かす（WinUI の GridView、`dxaml/xcp/components/livereorderhelper/lib/LiveReorderHelper.cpp` 80〜103 行目と `ListViewBase_Partial_Reorder.cpp` 50〜51 行目。同じ大きさのタイルの形で、組み直しのある段では 300 ms ごとに行き来が続き得る）
+  - `Lines` の無い一覧で `InvalidateAspectRatios()` を呼んでも何もしない（呼び間違いが黙って通る）
+
+Rejected（ドラッグの間に一覧が変わった時、Issue #1554 と #1568。2026-12-22 にオーナーが推奨のとおりに決定、[PR #1567 のコメント 7949797167](https://github.com/YUKIKEDA/XylemUI/pull/1567#issuecomment-7949797167)）:
+  - マウスを動かすまで待つ（今の一覧の動き。離すと、見えていた場所と違う所に入ることがある）
+  - ドラッグを取り消す（Flutter の `reorderable_list.dart` 796〜799 行目の形。アプリの更新のたびに操作が切れる）
+
+Rejected（作者の選択。オーナーには聞いていない）:
+  - 動かす前の並びをドラッグの始めに写して残す（今の一覧は layout の位置をそのまま読む。写しはスクロールで外へ出た段を作れず、写しの分だけ割り当てが増える）
+
 ---
 
 ## 文書とコードの表示、チャット（行 DV1・CT1）
@@ -2104,6 +2121,15 @@ Rejected:
   - 確定と取り消しを文字の Fluent のボタンにする（同じ決定の問い 4）
   - WinUI の acrylic と角 8（`OverlayCornerRadius`）の面（CalendarDatePicker の面と分かれる。同じ決定の問い 5）
 
+Decision（PR #1544 の直し方。オーナーが推奨の案 A を選んだ。https://github.com/YUKIKEDA/XylemUI/pull/1544#issuecomment-7912458058 ）:
+  区切られた欄の区切りの間の文字は、葉に置く時だけ空白（U+0020）を U+00A0 に替える。Core の §4.1「折り返し」（行末の空白は幅に入れずぶら下げる）は変えない（設計書 §13.1「区切られた欄」の「形」）。
+
+Reason:
+  区切りの間の文字はそれぞれ 1 つの葉なので、終わりの空白はその葉の行末になり、幅に入らなかった（en の `, ` が `,` に、fr の日付と時刻の間の空白だけの葉が幅 0 に。Issue #1538）。U+00A0 は UAX #14 の GL で、ぶら下がらない。
+
+Rejected:
+  - 案 B: Core で、1 行の葉の行末の空白を幅に数える（Avalonia 12 の `TextBlock.MeasureOverride` が `WidthIncludingTrailingWhitespace` を返すのと同じ形、`src/Avalonia.Controls/TextBlock.cs` 855 行目）（§4.1 を変えることになり、ほかのすべての文字の葉の幅にも影響する。同じ決定）
+
 ---
 
 ## ダイアログとフライアウト（行 B7）
@@ -2278,6 +2304,26 @@ Rejected:
     - 問い 5 閉じられないタブ: 決定は、閉じるボタンを `Hidden` にし、中のボタンと Delete でも要求を出さない（WinUI の `TabViewItem.cpp` 251〜258 行目で Collapsed にし、457〜459 行目で中のボタンでも `IsClosable` を確かめる）。退けた案は、要求は出してアプリが断る（b、libadwaita の形。`IsClosable` を持つ行 B3 の帯と動きがずれる）と、Disabled で見せる（c。WinUI は隠す）
     - 問い 6-1 閉じた後のフォーカス: 決定は、選び直したタブのカードへ動かす（行 B3 の閉じた後のフォーカス。libadwaita の `adw-tab-grid.c` 2015〜2016 行目も、フォーカスのあるタブのページが外れると選んだタブへ動かす）。退けた案は、格子の上の隣のカードへ動かす（b。行 B3 とも libadwaita とも違う）
     - 問い 6-2 一覧の中の Ctrl+F4: 決定は、受けず、Delete で足りるとする（libadwaita の格子と一覧のキーに閉じるキーは無い、`adw-tab-grid.c` 3474〜3487 行目）。退けた案は、選ばれたタブを閉じる（b、行 B3 の Tabs と WinUI の形。libadwaita の格子と一覧には閉じるキーが無く、一覧で閉じるキーは Delete で足りる）
+  - 実装の 8 つ目の PR の TabOverview の問い 1〜8 で退けた形（問い 1〜6 は https://github.com/YUKIKEDA/XylemUI/issues/1258#issuecomment-7934101357 、問い 7・8 は https://github.com/YUKIKEDA/XylemUI/issues/1258#issuecomment-7934141903 ）:
+    - 問い 1 絵を取る相手: `child` の中で最初に見つかった Stack から取る（入れ子の時に取り違える）、libadwaita のように引数で渡す（公開の引数が 1 つ増える）
+    - 問い 2 列の数とカードの幅: `TabOverviewOptions` に `TileLayout` を足し、アプリが渡せるようにする
+    - 問い 3 開いた時のフォーカス: 探す欄へ動かす
+    - 問い 4 探す時の比べ方: 今の文化で比べる（Avalonia の AutoCompleteBox、`AutoCompleteBox.cs` 1885〜1887 行目）。ほかの部品と比べ方が分かれる
+    - 問い 5 絵の背景: 透明にする（ClearType の文字は、透明の上では正しく混ざらない）
+    - 問い 6 タブが 0 個の時の Esc: `CreateTab` を呼んでから閉じる（libadwaita の形）
+    - 問い 7 相手が無い時: 例外を投げる（中身を後から作るアプリで使えない）、開かない（libadwaita の形）
+    - 問い 8 相手が 2 つ以上ある時: いちばん広いものから取る（窓の幅で相手が替わる）、例外を投げる（本文と横のパネルを一緒に切り替える画面で使えない）
+  - 実装の 8 つ目の PR の TabOverview の問い 9（閉じた後の GPU のメモリ、2026-12-22 にオーナーが「放した後に `Flush` を 1 回」に決定、https://github.com/YUKIKEDA/XylemUI/pull/1557#issuecomment-7947158083 。同じ日の前の答え「絵を放すまでにする」は、誤った測定を前提に聞いたもので無効）で退けた形。数字は、窓を出さずに 20 タブを 60 回開閉した時の増え方で、100・150・200 % の順（`docs/benchmarks/b5-tab-overview.md`。決めた形は 25・44・75 MB で止まり、命令は中央値 0.08〜0.11 ms、最大 0.59 ms）:
+    - 放した後に `IDXGIDevice3::Trim` を呼ぶ（13・18・25 MB で止まるが、中央値 0.46〜3.05 ms、最大 9.7 ms かかり、120 Hz の 1 フレーム 8.33 ms を超える）
+    - 絵を放すだけにする（開閉の間に 20 フレームを置いても最大 145〜150・280・525 MB まで増える。間を置かないと 238〜245・464〜490・825〜875 MB）
+    - 放さずに、次に開く時に使い回す（増え方は `Flush` と同じだが、閉じている間も絵を持ち、Q29 の決定に反する）
+  - 実装の 8 つ目の PR で出た 4 つの選択（2026-12-22 にオーナーが決定、https://github.com/YUKIKEDA/XylemUI/pull/1557#issuecomment-7947738634 ）とアクションの名前（https://github.com/YUKIKEDA/XylemUI/pull/1557#issuecomment-7947748519 ）で退けた形:
+    - 探して選んだタブのカードが無い時に、フォーカスを探す欄に残す
+    - 子が入れ替わる動きの間も、まだ用意できていない絵を描く
+    - `Flush` を閉じた時だけに限る
+    - `CreateTabIcon` の指定を必須にする
+    - 動くアクションの名前を `Left`・`Right`・`Up`・`Down` にする
+  - スワイプを離して元へ戻り、中身だけができたタブを、選ばれるまで題名のカードのままにする（2026-12-22 にオーナーが絵を出す形に決定、https://github.com/YUKIKEDA/XylemUI/pull/1557#issuecomment-7948858948 。題名だけにするのは描く中身が無いためで、このタブには中身がある）
   - `AccessibilityInfo.Current`・`Live`・`Orientation` の名前の無い値を、Platform の層で書かずに捨てるか、検査せずに native へ渡す（AccessKit の `AriaCurrent` などは `#[repr(u8)]` の enum で（`.repos/accesskit` の tag `accesskit_windows-v0.35.2` の `accesskit/src/lib.rs` 537〜546 行目）、範囲の外は Rust の未定義動作になる。捨てる形は、誤った値がアプリに知らされない。実装の 3 つ目でオーナーが init の `ArgumentOutOfRangeException` に決定、https://github.com/YUKIKEDA/XylemUI/issues/1258#issuecomment-7650118782 ）
   - `XylemUI.Testing` の `AccessibilityNodeInfo` に `Current` を足さず、テストが Core の internal で読む（公開のテストの API とエージェントが今のページや段を読めない。同じ決定）
 
@@ -2337,6 +2383,20 @@ Rejected:
   - 動作の題名の ARB の鍵を、動作の名前から決める規約にする（動作の名前を変えると、題名が黙って人の読める形に落ちる。問い 6）
   - あいまい検索の採点を zed v1.25.3 の `fuzzy` crate の形にする（12 巡目が退けた「nucleo のライブラリを使う」とは別で、採った形は nucleo の採点規則を自前のコードに写すもので、ライブラリには頼らない）（`crates/fuzzy/src/matcher.rs` 8〜10・73 行目）（zed の今のパレットは nucleo を使う（`crates/command_palette/src/command_palette.rs` 618〜627 行目）。問い 7）
   - 最近使った項目を使った回数の順に並べる（使い始めた操作がなかなか上に来ない。zed v1.25.3 も使った時刻を先に比べる（`command_palette.rs` 218〜222 行目）。問い 8）
+  - パレットの候補を、画面に出す題名だけに照らす（日本語の題名の動作を、IME を切り替えないと探せない。VS Code は訳した題名と英語の題名の両方に照らす（`commandsQuickAccess.ts` 94〜104 行目）。設計の PR #1562 の問い 13-5、https://github.com/YUKIKEDA/XylemUI/issues/1324#issuecomment-7948838544 ）
+  - 長さの減点を zed と同じ UTF-8 のバイト数で数える（かなと漢字が 1 字 3 になり、日本語の題名だけが重く減点される。問い 13-1）
+  - 同じ点の項目を zed と同じ名前の逆順に並べる（zed の `Ord` の比べ方と並びの反転が重なった結果で、意図した順と読めない。問い 13-2）
+  - nucleo の 1 字の問いの癖（ASCII でない字を含む候補で、前の字の種類を合った字の所でしか読み直さない）を写す（`ça a` の 2 つ目の `a` が語の頭の加点を失う。問い 13-4）
+  - パレットをほかのダイアログと同じく窓の中央に開く（zed は上寄せ（`modal_layer.rs` 317 行目の `top_20()`）で、打つ間に一覧が伸びても欄が動かない。問い 13-7）
+  - 行を選んだ時に、動作を配ってから閉じる（動作がダイアログの中のノードから配られ、`CanDispatch` で絞った相手と違うノードが受けることがある。問い 13-7）
+  - 一覧の上下キーを、zed のピッカーと同じく端で反対の端へ回す（`crates/picker/src/picker.rs` 923・950 行目。XylemUI の候補の一覧は端で止まり、規則を 1 つにする。問い 13-8）
+  - 合う動作が無い時の専用の文 `commandPaletteNoMatches` を足す（同じ意味の `noResultsFound` が既にある。問い 13-9）
+  - パレットの欄に zed の文 "Execute a command..." を出す（問い 13-9）
+  - パレットの行に、題名と動作を固定の値で渡す（打って候補が変わるたびに行を作り直し、1 打の割り当てが 0 にならない。合った字の位置も渡さないので、強調を見た目の側で作れない。https://github.com/YUKIKEDA/XylemUI/issues/1324#issuecomment-7949304971 ）
+  - パレットの行の値を、行全体の 1 つのシグナルで渡す（選んでいるかだけが変わっても、行のすべての値を読み直す。同じコメント）
+  - 合った字の位置を、1 打ごとに新しい一覧で渡す（1 打の割り当てが 0 にならない）。同じ一覧を書き換えて、ふつうの比べ方のシグナルに入れる（同じ物は等しいので、題名が同じで位置だけが変わった時に、強調が追いつかない）
+  - アクセントの正規化を `string.Normalize(NormalizationForm.FormD)` で行う（`InvariantGlobalization` の下では ASCII でない字を分けず、`fe` が `café` に合わない。https://github.com/YUKIKEDA/XylemUI/pull/1562#issuecomment-7949145773 ）
+  - パレットの検索でアクセントを区別する、または正規化のために `InvariantGlobalization` を変える（オーナーが、表を作る案を選んだ。同じコメント）
   - 絵文字を今の言語の注記だけで探す（訳の短い言語で見つからない絵文字が出る。英語の注記は行 LC4 の言語として同梱するので、両方で探してもデータは増えない。GTK 4.18.6 も両方で探す（`gtk/gtkemojichooser.c` 911〜917 行目）。問い 9）
   - 絵文字の肌の色を部品全体で 1 つ選ぶ、または違いを出さない（絵文字ごとに変えられない。GTK 4.18.6 は絵文字ごとに出す（`gtkemojichooser.c` 497〜531 行目）。問い 10）
   - 描けない絵文字も一覧に出す（Windows の国の旗が「JP」のような 2 文字に、フォントに無い絵文字が四角になる。GTK 4.18.6 も出さない（`gtkemojichooser.c` 610〜616 行目）。Issue #1324 の「描けない絵文字」）
@@ -2353,6 +2413,16 @@ Rejected:
   - 優先の値が同じ項目を、WinUI の形でまとめて隠す（microsoft-ui-xaml `3f2cbed9` の `dxaml/xcp/dxaml/lib/CommandBar_Partial.cpp` 2984〜3026 行目は、同じ値の項目を、収まった後も同じループで移し続ける。Learn の `AppBarButton.DynamicOverflowOrder` のページも「Elements with the same value move in and out of the overflow area at the same time.」と書く）（1 つずつ隠せば収まる幅でも、組の全部が隠れる。Fluent v9 `1f59fc2` の `packages/react-components/priority-overflow/src/overflowManager.ts` 93〜96 行目と Avalonia 12.1.4 の `src/Avalonia.Controls/CommandBar/CommandBar.cs` 719〜721 行目は、端から 1 つずつ隠す。採った形の欠点は、同じ値の組がいっしょに出入りすると書けないことである。B8 の残り 1 の問い 2。2026-12-21 にオーナーがセッションで推奨を選んだ。記録は https://github.com/YUKIKEDA/XylemUI/issues/1324#issuecomment-7905026486 ）
   - 区切り（`CommandBarSeparator`）にも優先の値を効かせる（WinUI の `AppBarSeparator` は値を持ち（Learn の例は `appBarSeparator1.DynamicOverflowOrder = 2`）、動かす項目の前後の区切りも一緒に移す（`CommandBar_Partial.cpp` 3007〜3017 行目））（区切りを出すかが、両隣の項目と自分の値の 2 つの規則で決まる。Avalonia の `TrimOrphanedSeparatorsFromVisibleCommands`（`CommandBar.cs` 884 行目から）と Fluent v9 の divider（`overflowManager.ts` 139〜158 行目）は、両隣の項目だけで決める。採った形では、`CommandBarSeparator` が受け継ぐ `OverflowPriority` が効かず、そのことを XML doc に書く。同じ問い 3）
   - 区切りに付けた `OverflowKeep` を効かせ、区切りを「隠さない」項目として扱う（行 B8 の実装の 3 つ目までの layout がそうしていた。`LayoutEngine.FlexOverflow.cs` の `DecideByPriority` は、区切りの印より先に「隠さない」の印を見ていた）（両隣の項目が隠れても区切りだけが残り、区切りが項目の幅を取る。問い 3 で決めた「両隣に見えている項目がある時だけ見せる」と食い違う。採った形の欠点は、区切りをいつも見せる書き方が無いことである。2026-12-21 にオーナーがセッションで推奨の「区切りでは効かせない」を選んだ。記録は https://github.com/YUKIKEDA/XylemUI/issues/1324#issuecomment-7906157425 ）
+
+Decision（動作の題名の細部。2026-12-22 にオーナーが 4 つとも推奨のとおりに決定。記録は https://github.com/YUKIKEDA/XylemUI/pull/1561#issuecomment-7948746984 ）:
+  同じアセンブリの辞書に無いメッセージと、差し込みの要るメッセージの誤りは、C# のコンパイラに任せる（CS0117 と CS0428）。XYLEM033〜035 はビルドの誤りにする。人の読める形の頭に空白を入れない。口は `ActionRegistry.Title<TAction>(Func<string>)` と `ActionRegistry.TitleOf(string)` にする（§13.1「コマンドパレット」の「題名」）。下の退けた理由は、記録に無いのでエージェントが書いた
+
+Rejected:
+  - 動作の表の生成器が雛形の ARB を自分で読み、同じアセンブリの誤りも属性の所に自前の番号で出す（メッセージの鍵からメンバーの名前を作る規則を、2 つの生成器が持つことになる）
+  - XYLEM033〜035 を警告にする（題名が黙って人の読める形に落ちたアプリを出荷できる）
+  - 同じ単純名の辞書が 2 つ以上あって決まらない時（XYLEM036）と、書いた名前の辞書が見つからない時（XYLEM034）を、警告にする（警告は見落としやすく、題名が人の読める形に落ちる。同じ日にオーナーがどちらもエラーに決定。記録は https://github.com/YUKIKEDA/XylemUI/pull/1561#issuecomment-7951478859 ）
+  - 大文字で始まる名前の頭に空白を 1 つ入れる（題名の頭がほかの項目とそろわない）
+  - `ActionRegistry.Register` に題名の引数を足す（題名の無い動作も通る登録の口が、題名を受ける形になる）
 
 Known inconsistency（PR #1327 のレビューの B4、2026-12-13）:
   CommandBar の帯の左右（問い 3）は端で回り、行 B5 の BreadcrumbBar の左右と NavigationView の左の形の上下は端で回らない（上の「Known inconsistency（PR #1262 のレビュー）」）。CommandBar は役 Toolbar で、同じ役の行 B1 の SegmentedButton と Fluent v9 の Toolbar に合わせた。問い 3 を聞いた時、推奨は行 B5 の前例を引いていなかった。b（WinUI に合わせて止める）を採れば行 B5 と同じになるが、同じ役 Toolbar の SegmentedButton と食い違う。CommandBarFlyout の左右は WinUI と同じく端で止め、上下は回す（提案。WinUI の `CommandBarFlyout/CommandBarFlyoutCommandBar.cpp` 1215〜1219 行目）。
@@ -3017,6 +3087,20 @@ Reason:
 Rejected:
   - 横向きの Card を Grid のままにし、実行ファイルの増えを受け入れる（Card を使うどのアプリにも Grid のコードが残る。アプリが項目を伸ばす口も無いまま。問い Q3 の b）
 
+Decision（公開の伸び縮み、行 L18 の設計、Issue #1365。2026-12-22 にオーナーが問い 1〜4 を推奨のとおりに決定。https://github.com/YUKIKEDA/XylemUI/issues/1365#issuecomment-7954672308 ）:
+  `.FlexGrow(float)`・`.FlexShrink(float)`・`.FlexBasis(float?)` の 3 つを、CSS の名前の要素のメソッドとして公開する。`.FlexGrow` は grow だけを書き、basis は auto のまま。Spacer は足さない（§2.13「伸び縮み」）。同じ日に、問い 2 で示した「伸びる子が 1 つなら basis の auto と 0 は同じ大きさ」という前提が、中身が入る時だけの話だと分かり（PR #1579 のレビューの B1）、誤りを伝えて聞き直した。答えは「`.Flex(n)` も足す」で、grow n・shrink 1・basis 0 をまとめて書く `.Flex(n)` も公開する（https://github.com/YUKIKEDA/XylemUI/issues/1365#issuecomment-7955014347 ）。
+
+Reason:
+  揃えのメソッドを CSS の名前で 1 つずつ公開した決定（行 P02h1・P02h）と同じ形になり、GPUI の `flex_grow`・`flex_shrink`・`flex_basis`（zed v1.25.3 の `crates/gpui/src/styled.rs` 217・224・245 行目）とも並ぶ。grow だけを書く形は CSS の `flex-grow` の意味のままで、Fluent の横向きの Card の `flexGrow: 1` もこの形である。部品の中でも shrink 0 が 8 つの部品で使われ、アプリにも縮めない口が要る。
+
+Rejected:
+  - まとめて書く 1 つのメソッド `.Flex(grow, shrink, basis)` だけにする（CSS の `flex`。揃えのメソッドの形とそろわない。問い 1）
+  - 短い名前 `.Grow`・`.Shrink`・`.Basis` にする（作者が問いを作る前に退けた案で、問い 1 の選択肢には入れていない。CSS の名前とずれ、部品の中の `ThemeLayout.Grow` は `MinWidth` 0 も書くので、同じ名前で意味が違う口になる）
+  - 3 つだけにし、中身が入りきらない時の違いは設計と XML ドキュメントに書く（聞き直しの選択肢の 1 つ。横のラベルを縮めずに残りを取る形を、`.FlexGrow(n).FlexShrink(1).FlexBasis(0)` と 3 つ書かないと作れない）
+  - `.FlexGrow(n)` が basis 0 も書く（問い 2 と聞き直しの選択肢。CSS の `flex-grow` と同じ名前で動きが違う）
+  - shrink を今は公開せず、名前のある行に分ける（部品の中で使っている口を、アプリだけが書けない。問い 3）
+  - `Elements.Spacer(float flex = 1)` を足す（Flutter の `Spacer` の形。`Box().FlexGrow(1)` と同じで、CSS・GPUI・Avalonia・WinUI は持たない。問い 4）
+
 Decision（Avatar の変わる状態、行 B11 の実装の 3 つ目の PR #1392 の問い 1、2026-12-19 にオーナーが推奨のとおりに決定。https://github.com/YUKIKEDA/XylemUI/pull/1392#issuecomment-7845353154 ）:
   `AvatarOptions` の `Activity`・`Presence`・`OutOfOffice`（と `PersonaOptions`・`PresenceBadgeOptions` の同じ欄）は、値でなくシグナルで受ける。
 
@@ -3227,6 +3311,31 @@ Rejected:
   - 親のトラックの世代を鍵にして subgrid の結果をキャッシュに持つ（subgrid ごとに鍵が増える。実装の PR で 1 か所の変更を測り、差が大きければ問い直す。問い 9）
   - subgrid の fixture を別のファイルに分け、今の 60 件を Chrome 157 のまま残す（Chrome の版が 2 つになる。問い 10）
   - main との比較だけを測る（subgrid の速さと Avalonia との差が分からない。問い 11）
+
+---
+
+## 揃えの公開の口（行 P02h）
+
+Decision（行 P02h の Grill、Issue #1563。2026-12-22 にオーナーが問い 1〜10 をすべて推奨のとおりに決定。問い 1〜8 は Issue の本文、問い 9・10 は [Issue #1563 のコメント 7949019506](https://github.com/YUKIKEDA/XylemUI/issues/1563#issuecomment-7949019506)。null と `Safe` は [PR #1565 のコメント 7949382265](https://github.com/YUKIKEDA/XylemUI/pull/1565#issuecomment-7949382265)、既定の値の名前は [PR #1565 のコメント 7949471435](https://github.com/YUKIKEDA/XylemUI/pull/1565#issuecomment-7949471435)）:
+  `.AlignSelf`・`.JustifySelf`・`.JustifyItems`・`.AlignContent` を CSS の名前の拡張メソッドで足し、値は今の公開の `AlignItems` と `JustifyContent` を使い回す。子の揃えは null で親に従う。6 つのメソッドが 2 つ目の引数 `OverflowAlignment`（`Default`・`Safe`）を受け、`Safe` は位置の値にだけ付けられる。容器の欄は受けない容器で投げ、子の欄はどこでも受ける。`Start`・`End` は書字の向きの端である。形は設計書 §2.13「子の揃え、段の揃え、はみ出した時」。
+
+Reason:
+  P02h1 の 2 つのメソッドと同じ形で、GPUI の `self_*`・`content_*` と、Taffy の欄と型の組み分けにそろう。`safe` の付け方と組み合わせの決まりは CSS Box Alignment の文法と同じで、XML テストの基準の Chrome と比べられる。
+
+Rejected:
+  - 子の側の `.HorizontalAlignment()`・`.VerticalAlignment()`（WinUI と Avalonia の形。Flex の主軸がどちらかで CSS の欄との対応が変わる。問い 1）
+  - `Row` などの引数で受ける（Flutter の形。並び方をメソッドチェーンで付ける今の形に合わない。問い 1）
+  - 口ごとに enum を作る（型が 4 つ増え、Taffy・GPUI の使い回しと違う。問い 2）
+  - 子の揃えを外す別のメソッド、または外せないこと（Signal から書く Effect で親に戻せない。問い 3）
+  - `safe` を enum の値として足す（値が倍近くになり、`Normal` などとの意味の無い組が生まれる）、または今回も出さない（中央に寄せた中身の始めが切れたままになる。問い 4）
+  - どれも何もしない（P02h1 の決定を変え、`Box` に書いた容器の揃えが黙って効かない）、またはどれも投げる（子を付ける順や親が変わる時で例外になったりならなかったりする。問い 5）
+  - `Start`・`End` をいつも左と右にする（行 P03b の後、アプリが自分で左右を入れ替えることになる。問い 6）
+  - `Left`・`Right` の値を出す（要る場面がまだ無い。問い 7）
+  - `place-items` などの縦横をまとめる口（GPUI も持たない。問い 8）
+  - `OverflowAlignment` に本当の `Unsafe` も足し、Taffy と同じく `Default`・`Unsafe`・`Safe` の 3 つにする（問い 9 と、名前を決め直した [PR #1565 のコメント 7949471435](https://github.com/YUKIKEDA/XylemUI/pull/1565#issuecomment-7949471435)。内部の欄を広げ、絶対配置の道に分岐を足すことになり、アプリには何も書かない時との違いが分かりにくい）
+  - 既定の値の名前を `Unsafe` のままにし、絶対配置の子の動きを文書で断る（名前を決め直した [PR #1565 のコメント 7949471435](https://github.com/YUKIKEDA/XylemUI/pull/1565#issuecomment-7949471435)。絶対配置の子は、両側の inset を持つ軸で含むブロックの中に寄るので、CSS の `unsafe` を知るアプリには名前と動きが違って見える）
+  - `Safe` を組み合わせられない値と一緒に受けて捨てる、またははみ出した時に始めに寄せる（書き間違いが黙って通る、または CSS にも Chrome にも無い動きになる。問い 10）
+  - null と `Safe` の組を受けて `Safe` を無視する（2026-12-22 にオーナーが例外に決定、[PR #1565 のコメント 7949382265](https://github.com/YUKIKEDA/XylemUI/pull/1565#issuecomment-7949382265)。親に従う時の `Safe` に意味は無く、書き間違いが黙って通る）
 
 ---
 
@@ -3976,3 +4085,80 @@ Rejected:
   - `TextLayout` の基準を `LayoutText` に渡した最大の幅にする（返す箱の幅と揃える幅が違う。問い 9）
   - `TextLayout` に揃え方を付けない（描く関数の文字だけ揃えられない。問い 9）
   - 欄の葉はいつも Start にする（容器に書いた揃え方が欄の中だけ効かない。問い 10）
+
+Decision（PR #1550 のレビューの B2 への答え。2026-12-22 にオーナーがセッションで推奨の「いつも中央」を選んで決定。[記録](https://github.com/YUKIKEDA/XylemUI/pull/1550#issuecomment-7933316041)）:
+  `Icon` は自分で中央に揃え、受け継いだ揃え方にも右から左の言語にも左右されない（§4.12「受け継ぎ」）。
+
+Rejected:
+  - 文字と同じく受け継ぐ（箱が絵より広いアイコンが、容器の揃え方と右から左の言語で左右に動く。WinUI の `FontIcon` は `TextAlignment.Center`、`dxaml/xcp/core/core/elements/icon.cpp` 356〜357 行目。Flutter の `Icon` は `Center`、`packages/flutter/lib/src/widgets/icon.dart` 354 行目）
+
+Decision（PR #1550 のレビューの任意の指摘への答え。2026-12-22 にオーナーがセッションで推奨の「いまのまま」を選んで決定。[記録](https://github.com/YUKIKEDA/XylemUI/pull/1550#issuecomment-7947481066)）:
+  右に寄せた 1 行の欄で文の終わりに空白を打った時、キャレットは内容の箱の端に収めたまま動かさない（§4.12「行末の空白」、問い 5 の決定のとおり）。
+
+Rejected:
+  - 欄では行末の空白も揃える幅に数える（Avalonia の形。右に寄せる時は空白を含む幅で置く、`src/Avalonia.Base/Media/TextFormatting/TextLineImpl.cs` 1466〜1467 行目、11.3.0）（欄と欄でない文字で、同じ揃え方の行の置き方が変わる。問い 5 で退けた「右に寄せる時だけ行末の空白を揃える幅に入れる」と同じく、空白で終わる行の文字がほかの行より内側に寄る）
+
+## 省略記号で切る（行 T17）
+
+Decision（行 T17 の Grill、2026-12-22 にオーナーが 8 問すべて推奨の案を選んで決定。[Issue #1105 のコメント 7948999848](https://github.com/YUKIKEDA/XylemUI/issues/1105#issuecomment-7948999848)）:
+  入らない文字を「…」で切る。位置は末尾・先頭・中央、単位は書記素、行の上限を付けられ（無ければ 1 行）、強制改行の後に続きが隠れる時も記号を付ける。切る葉の自動の最小の幅は 0。切れたかどうかをアプリと部品が読め、吹き出しは部品が付ける。容器から受け継ぎ、入力欄には効かない。最初に使う部品はタイトルバーの題と文書のタブのラベル。形は設計書 §4.13。
+
+Reason:
+  行 TB1 の実機の確かめで、狭い窓のタイトルバーの題を切る手段が無いと分かった（Issue #995 の問 3）。今は、題とタブのラベルが箱の切り抜きで字の途中で切れる。比べた上流（WinUI、Avalonia 12.1.4、Flutter 3.47.8、GPUI、Fluent v9）は、どれも省略記号で切る口を持つ。
+
+Rejected:
+  - 末尾だけを持つ（ファイルのパスや名前の、後ろの大事な部分が消える。GPUI は 3 つを持つ。問い 1）
+  - 末尾・先頭・中央に、パスの区切りで切る形を足す（Avalonia の `PathSegmentEllipsis`。パスの部品の行で問えば足りる。問い 1）
+  - 文字か語かを選べる（WinUI の 1.8 の部品で語の形を使うものは無く、Avalonia の語の形は最初の語が入らないと「…」だけになる。問い 2）
+  - 1 行だけにする（説明文を 2 行で止められない。WinUI、Avalonia、Flutter、GPUI のすべてが行の上限を持つ。問い 3）
+  - 最後に見える行が強制改行で終わる時は記号を付けない（SkParagraph の形。続きが隠れていることが分からない。問い 4）
+  - 切る文字の最小の幅をアプリが書く（設計書 §3 の前の形。書き忘れると切られずに親を押し広げる。問い 5）
+  - 切れた文字に、いつも自動で吹き出しを出す（どの上流もしない。タブのように、切れていなくても出す部品と形が分かれる。問い 6）
+  - 切れたことを知らせる口を持たない（全文を見る手段を部品が作れない。WinUI は `IsTextTrimmed` を持つ。問い 6）
+  - 書いた文字の葉だけに効く（容器に書いても下の葉が受け継がない。Flutter の `DefaultTextStyle` と Avalonia は受け継ぐ。問い 7）
+  - 最初はタイトルバーだけで使う（文書のタブのラベルも、同じく字の途中で切れている。問い 8）
+  - 最初に一覧の行とメニューの項目でも使う（WinUI のメニューの項目は `Clip` で、切り方は部品ごとに違う。それぞれの行で決める。問い 8）
+
+Decision（設計の PR の問い 9。2026-12-22 にオーナーが推奨の案を選んで決定。[Issue #1105 のコメント 7949145023](https://github.com/YUKIKEDA/XylemUI/issues/1105#issuecomment-7949145023)）:
+  先頭と中央で切る形は 1 行だけ。2 行以上の上限と一緒に書くと `ArgumentException`。末尾は何行でも使える。
+
+Rejected:
+  - 先頭と中央も複数行で切る（文章全体の先頭か中央から隠し、残りを上限の行数に折り返す。読んだ上流に、この形を持つものが無い。問い 9）
+  - GPUI と同じにする（先頭は行の幅 × 行数を 1 行の幅として切り、中央は行数を見ない。`line_wrapper.rs` 370〜381 行目。折り返した後の行数が上限を超えることがある。問い 9）
+
+Decision（設計の PR #1566 のレビューの B3。2026-12-22 にオーナーが推奨の案を選んで決定。[PR #1566 のコメント 7949381654](https://github.com/YUKIKEDA/XylemUI/pull/1566#issuecomment-7949381654)）:
+  切る位置と行数の上限を 1 つの口 `.TextTrimming(value, maxLines)` にまとめ、1 つの値として受け継ぐ。切れたかどうかは、状態を付けて読む（`.TextTrimmed(state)` と `state.IsTrimmed`）。
+
+Rejected:
+  - 位置と行数を 2 つの口に分ける（`.TextTrimming(...)` と `.MaxLines(...)`。WinUI、Avalonia、Flutter、GPUI の形。外の箱と内の箱に分けて書くと、先頭か中央と 2 行以上の組み合わせが葉で初めて出会い、例外を layout か解く時に投げることになる。`TextFieldOptions.MaxLines` と、同じ名前で意味の違う口が並ぶ）
+  - 切れたことを関数で知らせる（`.OnTextTrimmedChanged(関数)`。`LayoutSizeState` と `ScrollState` の、付けて読む形とそろわない）
+
+Decision（設計の PR #1566 のレビューの B2。2026-12-22 にオーナーが推奨の案を選んで決定。[PR #1566 のコメント 7949438515](https://github.com/YUKIKEDA/XylemUI/pull/1566#issuecomment-7949438515)）:
+  先頭か中央で切る文字は、強制改行を空白として数え、全体を 1 行につないで、その行の先頭か中央を切る。「…」は実際に文字を隠した所に 1 つだけ出て、つないだ行が収まれば出ない。
+
+Rejected:
+  - 最初の行を、指定の位置で切る（Avalonia の `CollapseForTruncation` の形。隠れているのは後ろの行なのに、「…」が前か中ほどに出る）
+  - 最初の行を、末尾で切る（先頭と中央の指定が効かない時がある）
+  - 幅で使い分ける（最初の行が収まらない時だけ指定の位置で切る。見た目が、幅によって先頭と末尾で入れ替わる）
+
+Decision（設計の PR #1566 の提案のうち 4 点。2026-12-22 にオーナーが推奨の案を選んで決定。[PR #1566 のコメント 7949547282](https://github.com/YUKIKEDA/XylemUI/pull/1566#issuecomment-7949547282)）:
+  中央で切る時は、前に 2/3、後ろに 1/3 を残す。「…」を含めて選んでコピーすると、隠れた部分も含む元の文字が入る。「…」の記号は替えられない。「…」の直前に残った空白は、そのまま残す。
+
+Rejected:
+  - 中央で前後を半分ずつ残す（GPUI の `TruncateMiddle` は前に 2/3。題やパスの始まりで何の文字かが分かる）
+  - 見えているままをコピーする（WinUI と Avalonia は元の文字を返す。「…」の字が貼られる）
+  - 記号を替えられる（Avalonia と GPUI の形。WinUI と Flutter の `Text` は替えられず、替えたい要件はまだ無い）
+  - 「…」の直前の空白を取り除く（GPUI は、末尾で切る時だけ、空白と ASCII の句読点を除く。`line_wrapper.rs` の `truncate_line` の End の枝、337〜340 行目。SkParagraph は残す。英語だけの規則で、ほかの書字では句読点の扱いが分かれる）
+
+## a11y の名前のバッファー（Issue #1535）
+
+Decision（2026-12-22 にオーナーが推奨の「B: バッファーに持つ」を選んで決定。記録は [Issue #1535 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1535#issuecomment-7933896695)）:
+  a11y の木が文字から組む名前（中身のたたみ、labelled-by の相手の文字、子の名前のつなぎ）は、節ごとに使い回す `char` のバッファーに写して持ち、前の名前と文字で比べる。文字列で渡された名前は文字列のまま持つ。`AccessibilityNode.Name` は、読まれた時に作る文字列の property のまま残す。Windows の経路はバッファーの文字を読む。説明とリンクの名前は文字列のまま（設計書 §4.4.1「Windows での折り込み」の「名前のバッファー」）。
+
+Reason:
+  仮想化した候補の一覧をスクロールすると、見えている行のすべてに別の候補が入り、行の名前が毎回変わる。名前を文字列で持つと、18〜19 文字の候補 30 個で Down・Up の 1 回に平均 461 B を割り当てた（headless の JIT Release）。試作では、行を文字列の signal で書いても TextBuilder で書いても 0 B になった。WinUI はフレームの中で名前を作らず、UIA に聞かれた時に作る（`FrameworkElementAutomationPeer_Partial.cpp` 440〜472 行目）。AccessKit は先に渡す形なので、文字列を作らずに変わったかを決めて渡す形が、それに当たる。
+
+Rejected:
+  - A: 文字の葉が、文字列から書かれた時にその文字列を持ち、名前が葉 1 つだけの時はその文字列を名前にする（Avalonia の `TextBlockAutomationPeer.GetNameCore` が部品の文字列を返す形、29 行目）。文字列の signal で書いた行は 0 B になったが、TextBuilder で書いた行は 461 B のままだった。`Text(Func<string>)` の説明は、よく変わる文字に TextBuilder を勧めている（`Elements.cs` 104〜105 行目）。葉が 2 つ以上の名前、labelled-by の名前、つないだ名前にも効かない。`TextLeaf` が 144 B から 152 B になり、アプリが手放した最後の文字列も生き続ける
+  - C: コードを変えず、名前が変わった時の割り当てを §11.3 の例外として書く（a11y の木がある間、スクロールのたびに数百 B を割り当て、フレームの経路で割り当て 0 の規則に例外ができる）
+  - 名前を聞かれた時に作る（WinUI の形）。AccessKit は、更新する節の値を全部載せて先に渡す形で、名前だけを後から渡す口が無い（`accesskit/src/lib.rs` 3209〜3214 行目）

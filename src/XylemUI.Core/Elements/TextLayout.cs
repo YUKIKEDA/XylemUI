@@ -46,6 +46,31 @@ public sealed class TextLayout
     }
 
     /// <summary>
+    /// Sets where each line is placed in the lines' box that <see cref="DrawingContext.LayoutText"/> returns, as wide as the
+    /// widest line (design §4.12, "A draw function"): Start and End change places in text that runs right to left. The draw
+    /// function places the box itself. The lines need not be laid out again; the default is <see cref="TextAlignment.Start"/>,
+    /// left to right.
+    /// </summary>
+    /// <param name="alignment">The alignment.</param>
+    /// <param name="direction">The direction the text runs in.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="alignment"/> is not a value of <see cref="TextAlignment"/>, or
+    /// <paramref name="direction"/> is not a value of <see cref="Direction"/>.</exception>
+    public void SetAlignment(TextAlignment alignment, Direction direction)
+    {
+        if ((uint)alignment > (uint)TextAlignment.End)
+        {
+            throw new ArgumentOutOfRangeException(nameof(alignment), alignment, "The alignment is a value of TextAlignment.");
+        }
+
+        if ((uint)direction > (uint)Direction.Rtl)
+        {
+            throw new ArgumentOutOfRangeException(nameof(direction), direction, "The direction is a value of Direction.");
+        }
+
+        _ = Leaf.SetPlacement(alignment, direction == Direction.Rtl);
+    }
+
+    /// <summary>
     /// Replaces the style; a style equal to the one there changes nothing. A style whose font, size, language, or line height
     /// differs is laid out again before it is drawn; one whose color alone differs keeps its lines and their caches, and is drawn
     /// in the new color.

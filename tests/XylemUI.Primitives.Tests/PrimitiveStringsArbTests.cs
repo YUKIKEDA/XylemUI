@@ -160,6 +160,11 @@ public sealed class PrimitiveStringsArbTests
         "infoButtonLabel",
         "emojiPickerSearchHint",
         "emojiPickerRecentLabel",
+        "tabOverviewSearchLabel",
+        "tabOverviewEmptyLabel",
+        "tabOverviewNotFoundLabel",
+        "tabOverviewNotFoundHint",
+        "newTabButtonLabel",
     ];
 
     /// <summary>

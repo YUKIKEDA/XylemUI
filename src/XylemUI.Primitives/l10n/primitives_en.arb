@@ -276,5 +276,15 @@
   "emojiPickerSearchHint": "Search emoji",
   "@emojiPickerSearchHint": {"description": "The hint and the name of an emoji picker's search field (design §13.1, \"メニューとツールバーの組\", \"絵文字の選択\"). English and Japanese only, as Flutter has no emoji picker."},
   "emojiPickerRecentLabel": "Recently used",
-  "@emojiPickerRecentLabel": {"description": "The heading of the emoji picked before in an emoji picker (design §13.1, \"メニューとツールバーの組\", \"絵文字の選択\"). English and Japanese only, as Flutter has no emoji picker."}
+  "@emojiPickerRecentLabel": {"description": "The heading of the emoji picked before in an emoji picker (design §13.1, \"メニューとツールバーの組\", \"絵文字の選択\"). English and Japanese only, as Flutter has no emoji picker."},
+  "tabOverviewSearchLabel": "Search tabs",
+  "@tabOverviewSearchLabel": {"description": "The placeholder and the name of a tab overview's search field (design §13.1, \"ナビゲーションの組\", \"文言\"): libadwaita's adw-tab-overview.ui line 50; English and Japanese only, as Flutter has no tab overview."},
+  "tabOverviewEmptyLabel": "No Open Tabs",
+  "@tabOverviewEmptyLabel": {"description": "What a tab overview shows when there is no tab (design §13.1, \"ナビゲーションの組\", \"文言\"): libadwaita's adw-tab-overview.ui line 96; English and Japanese only."},
+  "tabOverviewNotFoundLabel": "No Tabs Found",
+  "@tabOverviewNotFoundLabel": {"description": "What a tab overview shows when no tab matches the search (design §13.1, \"ナビゲーションの組\", \"文言\"): libadwaita's adw-tab-overview.ui line 109; English and Japanese only."},
+  "tabOverviewNotFoundHint": "Try a different search",
+  "@tabOverviewNotFoundHint": {"description": "What a tab overview shows under tabOverviewNotFoundLabel (design §13.1, \"ナビゲーションの組\", \"文言\"): libadwaita's adw-tab-overview.ui line 110; English and Japanese only."},
+  "newTabButtonLabel": "New tab",
+  "@newTabButtonLabel": {"description": "The name of a tab overview's button that makes a tab, which assistive technology reads (design §13.1, \"ナビゲーションの組\", \"文言\"); English and Japanese only."}
 }
