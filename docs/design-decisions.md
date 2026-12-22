@@ -3130,6 +3130,26 @@ Rejected:
   - 名前付きの線を使う子だけ、ノードをキーにした別の表に持つ（置き場所を決める pass のたびに、子ごとに表を引く。Issue #653）
   - 子の名前付きの線を `GridLine.Named(name)` だけにする（n 番目の線と名前までの span を表せず、それを使う Taffy の XML テストを外すことになる。Issue #653）
 
+Decision（行 P02f2、PR #1532 の問い 1〜11。2026-12-21 にオーナーがすべて推奨のとおりに決定、https://github.com/YUKIKEDA/XylemUI/pull/1532#issuecomment-7910181887 ）:
+  subgrid は `Track.Subgrid(lineNames)` をトラックの並びのただ 1 つの値にして書き、列と行のどちらにも置ける。線の名前・gap・数と置き場所・余白と仮の子・baseline・subgrid にならない時は CSS Grid 2 §9 のとおりにする。ただし、Chrome 159 が仕様と違う 2 点（span が自動の subgrid は span 1、subgrid にならない軸は `AutoColumns`・`AutoRows` を使わない）は、`testing.mdc` のとおり Chrome に合わせる（実装の PR の fixture で見つけ、2026-12-21 にオーナーが承認、https://github.com/YUKIKEDA/XylemUI/pull/1532#issuecomment-7913174434 ）。空の辺のトラックの仮の子は、仕様と Chrome のとおり足す（問い 6 の (a)。2026-12-22 にオーナーが決定、https://github.com/YUKIKEDA/XylemUI/pull/1532#issuecomment-7933379913 ）。同じ承認で「Chrome は足さない」としていたのは、辺のトラックが固定の 5px の fixture から読んだ誤りだった。仮の子は内容で決まるトラックにしか効かず、その fixture ではどちらの形でも結果が同じになる。辺を `auto` にした fixture では、Chrome は空の辺のトラックに padding の分の大きさを与えた。subgrid 自身の結果はキャッシュに持たない。期待値は今の stable の Chrome で作り直した `xylemui.xml`（設計書 §3.3「P02f2 で入れる形」）。
+
+Reason:
+  基準は CSS Grid 2 と Chrome の結果で、移植の元は無い。CSS と同じ意味にすれば、Chrome の fixture で全部を確かめられる。
+
+Rejected:
+  - 印の `Track.Subgrid` を並びの先頭に置き、後ろに `Track.Line` を並べる（決まりが並びの全体に散り、間違いが `Grid` に渡すまで分からない。問い 1）
+  - 別の入口 `Subgrid(axes, children)`（グリッドを作る入口が 2 つになる。問い 1）
+  - 列だけに置ける（`SharedSizeGroup` の行の用途に届かない。問い 2）
+  - 名前だけの繰り返しを持たない、または subgrid の中で名前を使わない（CSS の値が書けず、Chrome と結果が違う。問い 3）
+  - subgrid の gap をいつも無視する、または既定を 0 のままにする（Chrome と結果が違う。問い 4）
+  - span が自動の subgrid を親の残りのトラックすべてにまたがらせる（CSS に無い既定。問い 5）
+  - subgrid の余白をトラックの計算に入れない（辺のトラックが足りず中身がはみ出す。問い 6）
+  - subgrid の中だけで baseline を揃える（隣の組と baseline がずれる。問い 7）
+  - subgrid になれない時に例外を投げる（CSS で正しい木が例外になる。問い 8）
+  - 親のトラックの世代を鍵にして subgrid の結果をキャッシュに持つ（subgrid ごとに鍵が増える。実装の PR で 1 か所の変更を測り、差が大きければ問い直す。問い 9）
+  - subgrid の fixture を別のファイルに分け、今の 60 件を Chrome 157 のまま残す（Chrome の版が 2 つになる。問い 10）
+  - main との比較だけを測る（subgrid の速さと Avalonia との差が分からない。問い 11）
+
 ---
 
 ## 右から左のレイアウト（行 P03b）
@@ -3878,3 +3898,9 @@ Rejected:
   - `TextLayout` の基準を `LayoutText` に渡した最大の幅にする（返す箱の幅と揃える幅が違う。問い 9）
   - `TextLayout` に揃え方を付けない（描く関数の文字だけ揃えられない。問い 9）
   - 欄の葉はいつも Start にする（容器に書いた揃え方が欄の中だけ効かない。問い 10）
+
+Decision（PR #1550 のレビューの B2 への答え。2026-12-22 にオーナーがセッションで推奨の「いつも中央」を選んで決定。[記録](https://github.com/YUKIKEDA/XylemUI/pull/1550#issuecomment-7933316041)）:
+  `Icon` は自分で中央に揃え、受け継いだ揃え方にも右から左の言語にも左右されない（§4.12「受け継ぎ」）。
+
+Rejected:
+  - 文字と同じく受け継ぐ（箱が絵より広いアイコンが、容器の揃え方と右から左の言語で左右に動く。WinUI の `FontIcon` は `TextAlignment.Center`、`dxaml/xcp/core/core/elements/icon.cpp` 356〜357 行目。Flutter の `Icon` は `Center`、`packages/flutter/lib/src/widgets/icon.dart` 354 行目）

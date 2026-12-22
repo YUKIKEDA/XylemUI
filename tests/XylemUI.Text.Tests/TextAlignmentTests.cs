@@ -99,6 +99,95 @@ public sealed class TextAlignmentTests(UiThreadFixture ui) : IDisposable
         });
 
     /// <summary>
+    /// A leaf stretched across its column, with no width of its own, aligns its lines in the column's width.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A column 100 px wide holding a text "nn" at End, which the column stretches.
+    ///
+    /// Steps:
+    /// - Read the leaf's width and content width, and the caret of 0.
+    ///
+    /// Expected:
+    /// - 100 and 100; the caret of 0 at 100 less the text's 17.08.
+    /// </remarks>
+    [Fact]
+    public void StretchedLeaf_AlignsItsLinesInTheStretchedWidth() =>
+        ui.Invoke(() =>
+        {
+            using var scene = new TextScene(_font);
+            Element text = default;
+            scene.Mount(() => Column(text = Elements.Text("nn").TextAlignment(TextAlignment.End)).Width(100));
+
+            Assert.Equal((100f, 100f), (scene.Tree.GetRect(text.Node).Width, scene.Leaf(text).ContentWidth));
+            Assert.Equal(Round(100 - (2 * N)), Round(TextCaret.CaretGeometry(scene.Leaf(text), 0, Affinity.Downstream).Rect.X));
+        });
+
+    /// <summary>
+    /// A range's background, its decoration line, and a selection's background are drawn from the line's left edge, as its glyphs
+    /// are.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Three texts 100 px wide at End in a column: "nn" then "nn" on blue; "nn" then "nn" underlined in blue; "nnnn" selected from 2
+    ///   to 4 in red. Each line is 34.16 wide, so its left edge is at 65.84.
+    ///
+    /// Steps:
+    /// - Mount, select, and draw; read the two rectangles and the line.
+    ///
+    /// Expected:
+    /// - The blue rectangle and the red one start at the pixel nearest 65.84 + 17.08; the underline starts within a pixel of it.
+    /// </remarks>
+    [Fact]
+    public void RangesAndSelection_AreDrawnFromTheLinesLeftEdge() =>
+        ui.Invoke(() =>
+        {
+            Color blue = Color.FromRgb(0x0000FF);
+            Color red = Color.FromRgb(0xFF0000);
+            using var scene = new TextScene(_font);
+            Element selected = default;
+            scene.Mount(() =>
+                Column(
+                        Elements.Text(
+                            (ref w) =>
+                            {
+                                w.Write("nn".AsSpan());
+                                using (w.Style(new SpanStyle(Background: blue)))
+                                {
+                                    w.Write("nn".AsSpan());
+                                }
+                            }
+                        ),
+                        Elements.Text(
+                            (ref w) =>
+                            {
+                                w.Write("nn".AsSpan());
+                                using (w.Style(new SpanStyle(Decoration: new TextDecoration(DecorationLines.Underline, Color: blue))))
+                                {
+                                    w.Write("nn".AsSpan());
+                                }
+                            }
+                        ),
+                        selected = Elements.Text("nnnn")
+                    )
+                    .Width(100)
+                    .TextAlignment(TextAlignment.End)
+            );
+            scene.Tree.SetTextSelection(selected.Node, 2, 4, red, blue);
+            scene.Draw();
+
+            List<TextScene.Drawn> commands = scene.Commands();
+            float left = 100 - (4 * N);
+            TextScene.Drawn background = Assert.Single(commands, c => c.Tag == CommandTag.FillRect && c.Color == blue);
+            TextScene.Drawn selection = Assert.Single(commands, c => c.Tag == CommandTag.FillRect && c.Color == red);
+            TextScene.Drawn underline = Assert.Single(commands, c => c.Tag == CommandTag.Line);
+
+            Assert.Equal(MathF.Round(left + (2 * N)), background.A);
+            Assert.Equal(MathF.Round(left + (2 * N)), selection.A);
+            Assert.InRange(underline.A, left + (2 * N) - 1, left + (2 * N) + 1);
+        });
+
+    /// <summary>
     /// A line wider than the box is placed at its start edge whatever the alignment: at 0 left to right, and past the left edge by
     /// its overflow right to left.
     /// </summary>
