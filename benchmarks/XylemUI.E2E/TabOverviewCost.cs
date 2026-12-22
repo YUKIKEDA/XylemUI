@@ -19,8 +19,8 @@ namespace XylemUI.E2E;
 // 1. Each frame from the opening until every picture is drawn: its time, the number of pictures drawn into images, the time of the
 //    pictures and its parts (the layout of what was shown and hidden, the list and the glyphs, the renderer's draw into the image),
 //    and the GPU time of the whole frame. The time of the pictures is checked against 4 ms and the longest single picture.
-// 2. The overview's frame after that, in which the focus moves from one card to the next: its time and GPU time, and its bytes over
-//    1,000 frames. The selected tab is drawn again in it, as in every frame that draws.
+// 2. The overview's frame after that, in which the focus moves from one card to the next: its time, the time of the one picture
+//    drawn in it, its GPU time, and its bytes over 1,000 frames. The selected tab is drawn again in it, as in every frame that draws.
 // 3. The frame in which the selected content changes a color: the same figures.
 // 4. The frames from a resize of the window to 1,200 x 800 until every picture is drawn again.
 // 5. The video memory and the private memory before the opening, with every picture drawn, and after the closing, on the third
@@ -87,6 +87,7 @@ internal static class TabOverviewCost
         }
 
         var times = new List<double>();
+        var pictures = new List<double>();
         var gpu = new List<double>();
         for (int i = 0; i < Samples; i++)
         {
@@ -98,10 +99,12 @@ internal static class TabOverviewCost
             }
 
             times.Add(frame.Total);
+            pictures.Add(frame.Layout + frame.List + frame.Draw);
             gpu.Add(frame.Gpu);
         }
 
         report.Series(name + "_frame_ms", times);
+        report.Series(name + "_picture_ms", pictures);
         report.Series(name + "_gpu_ms", gpu);
         long bytes = 0;
         for (int i = 0; i < Frames; i++)
