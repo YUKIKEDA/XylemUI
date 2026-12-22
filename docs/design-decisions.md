@@ -2602,6 +2602,23 @@ Rejected:
 
 ---
 
+## TeachingTip の指す三角（行 B6、PR #1549）
+
+Decision（2026-12-22 にオーナーが PR #1549 の提案 1〜4 を決定。[PR #1549 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1549#issuecomment-7932953305)、[決定の記録](https://github.com/YUKIKEDA/XylemUI/pull/1549#issuecomment-7933316754)）:
+  三角は Fluent v9 のポップオーバーの中くらいの矢印（高さ 8）で、中心を板の枠の内側の端に置く。辺が無い置き方では描かず、8 も足さない。三角は板の一部で、押すと板を押したことになる。塗りは板の上、影は板の下に描く。設計書 §13.1「状態と知らせの組」。
+
+Reason:
+  Fluent v9 の矢印は、位置を板の padding box から数え、`::before` で外の半分に切り、板と矢印の全体に drop-shadow を掛ける（`react-positioning` の `createArrowStyles.ts` 73〜139 行目）。WinUI の `TailPolygon` は板と同じ入れ物の中にあり、押せる（`TeachingTip.xaml` 353 行目）。
+
+Rejected:
+  - 三角の中心を板の枠の外の端に置く（Fluent より 1 外に出る。PR #1549 の提案 1）
+  - 三角が無い置き方でも、いつも 8 遠ざける（指すものが無いのに板が対象から離れる。PR #1549 の提案 2）
+  - 三角を押しても板を押したことにせず、下の部品に届ける（light dismiss がオンの時に三角を押すと閉じる。WinUI とも Fluent とも違う。PR #1549 の提案 3）
+  - 三角を、板より先に、板を包む箱の描く関数だけで描く（板が三角の上に描かれる。板の key の影が三角に掛かり、高コントラストでは板の枠の線が三角の根元を横切る。PR #1549 のレビューの B1）
+  - 三角の影を、塗りと同じ正方形の大きさで切り抜く（影のぼかしが切り抜きの端で途切れ、先の周りに四角い段が出る。PR #1549 の再レビューの任意の指摘）
+
+---
+
 ## ポップアップの種類と候補の一覧（行 PP1）
 
 Decision（行 PP1 の Grill の 1 巡目、Issue #1094。2026-12-06 にオーナーがすべて推奨のとおりに決定、https://github.com/YUKIKEDA/XylemUI/issues/1094#issuecomment-7454538191 ）:

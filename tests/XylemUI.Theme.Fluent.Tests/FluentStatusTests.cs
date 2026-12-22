@@ -863,7 +863,8 @@ public sealed class FluentStatusTests
     /// <remarks>
     /// Preconditions:
     /// - A wrapped app that asks for a theme from a signal, of an indeterminate bar, an indeterminate ring, a meter, two info bars, an
-    ///   info badge, and a skeleton of two items; the light and the dark theme made before; 200 frames of 16 ms of warm-up.
+    ///   info badge, a skeleton of two items, and a box with an open teaching tip, whose tail is drawn; the light and the dark theme
+    ///   made before; 200 frames of 16 ms of warm-up.
     ///
     /// Steps:
     /// - Under <c>PerformanceAssert.DoesNotAllocate</c>, 1,000 runs of a frame of 16 ms. Then 100 runs that set the dark theme on an
@@ -893,7 +894,8 @@ public sealed class FluentStatusTests
                                 Fluent.InfoBar(Signal.Create(true), new InfoBarContent("T") { Message = "M" }),
                                 Fluent.InfoBar(Signal.Create(true), new InfoBarContent("E") { Severity = InfoSeverity.Error }),
                                 Fluent.InfoBadge(Signal.Create(7)),
-                                Fluent.Skeleton(Fluent.SkeletonItem(SkeletonShape.Circle, 24), Fluent.SkeletonItem())
+                                Fluent.Skeleton(Fluent.SkeletonItem(SkeletonShape.Circle, 24), Fluent.SkeletonItem()),
+                                Fluent.TeachingTip(Box().Width(40).Height(20), shown, static () => Elements.Text("Tip"))
                             )
                         )
                     )
