@@ -11,7 +11,8 @@ namespace XylemUI;
 /// The text form is GPUI's: the modifiers <c>ctrl</c>, <c>alt</c>, <c>shift</c>, <c>win</c> (also <c>cmd</c>, <c>super</c>,
 /// <c>meta</c>), and <c>secondary</c>, each followed by <c>-</c>, then the key. <c>secondary</c> is Control on Windows and Linux
 /// and the command key on macOS. The key is a name (<c>enter</c>, <c>escape</c>, <c>f5</c>, <c>pageup</c>, …), a letter or a digit,
-/// or any other single character, which is matched as a character.
+/// any other single character, which is matched as a character, or, for a key with none of these, the name of its <see cref="Key"/>
+/// (<c>numpad1</c>, <c>add</c>, <c>capslock</c>). A modifier is no key of its own.
 /// </remarks>
 public readonly struct Keystroke : IEquatable<Keystroke>
 {
@@ -162,9 +163,21 @@ public readonly struct Keystroke : IEquatable<Keystroke>
             return true;
         }
 
-        if (Rune.DecodeFromUtf16(text, out Rune rune, out int consumed) != System.Buffers.OperationStatus.Done || consumed != text.Length)
+        if (Rune.DecodeFromUtf16(text, out Rune rune, out int consumed) != System.Buffers.OperationStatus.Done)
         {
             return false;
+        }
+
+        if (consumed != text.Length)
+        {
+            // The names ToString writes for the keys left, and no other spelling: Enum.TryParse takes numbers and lists too.
+            if (!char.IsAsciiLetter(text[0]) || !Enum.TryParse(text, ignoreCase: true, out Key other) || IsModifier(other))
+            {
+                return false;
+            }
+
+            keystroke = new Keystroke(other, modifiers);
+            return text.Equals(keystroke.KeyName(), StringComparison.OrdinalIgnoreCase);
         }
 
         if (rune.IsAscii && char.IsAsciiLetter((char)rune.Value))
@@ -222,6 +235,8 @@ public readonly struct Keystroke : IEquatable<Keystroke>
         Append(text, KeyModifiers.Meta, "win-");
         return text.Append(KeyName()).ToString();
     }
+
+    private static bool IsModifier(Key key) => key is (>= Key.LeftShift and <= Key.RightAlt) or Key.LWin or Key.RWin;
 
     private static bool TryModifier(ReadOnlySpan<char> text, out KeyModifiers modifier)
     {
@@ -297,6 +312,6 @@ public readonly struct Keystroke : IEquatable<Keystroke>
             return "f" + (Key - Key.F1 + 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
         }
 
-        return Key.ToString();
+        return Key.ToString().ToLowerInvariant();
     }
 }
