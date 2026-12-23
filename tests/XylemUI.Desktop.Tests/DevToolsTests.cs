@@ -1,15 +1,14 @@
 using System.Text.Json;
-using XylemUI.Platform.Windows;
 using XylemUI.Testing.D3D11;
 using XylemUI.Testing.XUnit;
 using static XylemUI.Elements;
 
 namespace XylemUI.Desktop.Tests;
 
-// The developer tools (design §12.6) where they need a shaped text or a window: the search by text, and what XylemApp tells the tools. The
-// rest is tested in XylemUI.DevTools.Tests.
+// The developer tools (design §12.6) where they need a shaped text or a real renderer: the search by text, and a picture. What XylemApp tells the tools is in
+// DevToolsWindowTests, and the rest in XylemUI.DevTools.Tests.
 [Collection(UiThreadGroup.Name)]
-public sealed class DevToolsTests(UiThreadFixture ui)
+public sealed class DevToolsTests
 {
     /// <summary>
     /// The command find_all finds a text by what it shows, and the node carries the text as it is, a lone surrogate replaced, and Japanese
@@ -20,26 +19,30 @@ public sealed class DevToolsTests(UiThreadFixture ui)
     /// - A column of the texts "保存" and one that ends with a lone surrogate.
     ///
     /// Steps:
-    /// - Run find_all with "保存"; run tree.
+    /// - Run find_all with "保存"; run tree; run tree from the number of the node found.
     ///
     /// Expected:
     /// - One node with the text "保存", whose bytes are in the JSON as they are. The tree is valid JSON, and the other text ends with
-    ///   U+FFFD.
+    ///   U+FFFD. The node asked for by its number has its text style.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
     public async Task FindAll_FindsAText()
     {
-        await using HeadlessApp app = await HeadlessApp.StartAsync(() => Column(Text(() => "保存"), Text(() => "x\uD83D")));
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() => Column(Elements.Text(() => "保存"), Elements.Text(() => "x\uD83D")));
         InspectedWindow[] windows = [new InspectedWindow(1, "Headless", app.Core)];
         var commands = new DevToolsCommands(() => windows);
 
         string found = Run(commands, """{"id":1,"command":"find_all","key":"保存"}""");
         string tree = Run(commands, """{"id":2,"command":"tree"}""");
+        using var foundJson = JsonDocument.Parse(found);
+        string id = Assert.Single(foundJson.RootElement.GetProperty("nodes").EnumerateArray()).GetProperty("id").GetString()!;
+        string one = Run(commands, "{\"id\":3,\"command\":\"tree\",\"node\":\"" + id + "\"}");
 
         Assert.Contains("\"text\":\"保存\"", found, StringComparison.Ordinal);
-        using var foundJson = JsonDocument.Parse(found);
-        Assert.Single(foundJson.RootElement.GetProperty("nodes").EnumerateArray());
+        using var oneJson = JsonDocument.Parse(one);
+        JsonElement look = oneJson.RootElement.GetProperty("nodes")[0].GetProperty("look");
+        Assert.True(look.GetProperty("textStyle").GetProperty("size").GetSingle() > 0);
         using var treeJson = JsonDocument.Parse(tree);
         Assert.Contains(treeJson.RootElement.GetProperty("nodes").EnumerateArray(), node =>
             node.TryGetProperty("text", out JsonElement text) && text.GetString() == "x\uFFFD"
@@ -65,7 +68,7 @@ public sealed class DevToolsTests(UiThreadFixture ui)
     {
         int clicks = 0;
         await using HeadlessApp app = await HeadlessApp.StartAsync(
-            () => Box(Text(() => "OK")).Background(Color.FromRgb(0x0000FF)).OnClick(() => clicks++),
+            () => Box(Elements.Text(() => "OK")).Background(Color.FromRgb(0x0000FF)).OnClick(() => clicks++),
             new HeadlessOptions
             {
                 Width = 60,
@@ -87,66 +90,6 @@ public sealed class DevToolsTests(UiThreadFixture ui)
         _ = app.PumpAndSettle();
     }
 
-    /// <summary>
-    /// <c>XylemApp.Run</c> tells the tools that it starts, before the root function runs, which window it opened, that the window closed,
-    /// and that it ended, also when the root wrapper throws.
-    /// </summary>
-    /// <remarks>
-    /// Preconditions:
-    /// - Tools that record what they are told. The message loop's iteration hook asks the window to close, and quits after 5 s.
-    ///
-    /// Steps:
-    /// - Run the app with a root function that notes itself; run it again with a root wrapper that throws.
-    ///
-    /// Expected:
-    /// - "started", "root", "opened", "closed", "ended"; then "started", "ended", and the wrapper's exception.
-    /// </remarks>
-    [Fact]
-    public void Run_TellsTheTools() =>
-        ui.Invoke(() =>
-        {
-            using var watchdog = new LoopWatchdog();
-            var host = new RecordingHost();
-            IDevToolsHost? before = DevToolsSupport.Host;
-            DevToolsSupport.Host = host;
-            string[] first;
-            try
-            {
-                Win32MessageLoop.IterationHook = () =>
-                {
-                    if (watchdog.Expired)
-                    {
-                        Win32MessageLoop.Quit(1);
-                        return;
-                    }
-
-                    host.Core?.Controls.Close();
-                };
-                _ = XylemApp.Run(
-                    () =>
-                    {
-                        host.Log.Add("root");
-                        return Box();
-                    },
-                    new WindowOptions("Developer tools test", 100, 80)
-                );
-                first = [.. host.Log];
-                host.Log.Clear();
-                TestRootWrapper.Inner = static _ => throw new InvalidOperationException("The wrapper fails.");
-                Assert.Throws<InvalidOperationException>(() => XylemApp.Run(Box, new WindowOptions("Developer tools test", 100, 80)));
-            }
-            finally
-            {
-                TestRootWrapper.Inner = null;
-                Win32MessageLoop.IterationHook = null;
-                DevToolsSupport.Host = before;
-            }
-
-            Assert.False(watchdog.Expired);
-            Assert.Equal(["started", "root", "opened", "closed", "ended"], first);
-            Assert.Equal(["started", "ended"], host.Log);
-        });
-
     private static string Run(DevToolsCommands commands, string line)
     {
         var request = new DevToolsRequest();
@@ -163,28 +106,5 @@ public sealed class DevToolsTests(UiThreadFixture ui)
         }
 
         return System.Text.Encoding.UTF8.GetString(bytes.ToArray());
-    }
-
-    private sealed class RecordingHost : IDevToolsHost
-    {
-        public List<string> Log { get; } = [];
-
-        public WindowCore? Core { get; private set; }
-
-        public void RunStarted(UiDispatcher dispatcher) => Log.Add("started");
-
-        public void WindowOpened(WindowCore core)
-        {
-            Core = core;
-            Log.Add("opened");
-        }
-
-        public void WindowClosed(WindowCore core)
-        {
-            Core = null;
-            Log.Add("closed");
-        }
-
-        public void RunEnded() => Log.Add("ended");
     }
 }
