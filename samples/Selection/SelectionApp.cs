@@ -28,6 +28,9 @@ public static class SelectionApp
         new("Pictures", []),
     ];
 
+    private static readonly string[] Fruits = ["Apple", "Banana", "Cherry"];
+    private static readonly string?[] Drinks = ["Tea", "Coffee"];
+
     /// <summary>
     /// Makes the root: the line of the values, then the parts in the order of the design's table of roles.
     /// </summary>
@@ -43,6 +46,10 @@ public static class SelectionApp
         var color = Signal.Create<Color?>(Colors[2]);
         var angle = Signal.Create(25.0);
         var folders = Signal.Create<IReadOnlySet<string>>(new HashSet<string> { "2026" });
+
+        // Two selects the app names, one with nothing chosen: the name and what the box shows are both read (Issue #1660).
+        var fruit = Signal.Create("Apple");
+        var drink = Signal.Create<string?>(null);
 
         return Column(
                 Text(
@@ -73,6 +80,19 @@ public static class SelectionApp
                 Fluent.Rating(rating).Accessible(new AccessibilityInfo { Name = "Rating" }),
                 Fluent.ColorSwatchPicker(color, Colors).Accessible(new AccessibilityInfo { Name = "Color" }),
                 Fluent.Dial(angle).Accessible(new AccessibilityInfo { Name = "Angle" }),
+                Row(
+                        Fluent.Select(fruit, Fruits, static item => Text(item)).MinWidth(200).Accessible(new AccessibilityInfo { Name = "Fruit" }),
+                        Fluent
+                            .Select(
+                                drink,
+                                Drinks,
+                                static item => Text(item ?? string.Empty),
+                                new SelectOptions<string?> { Placeholder = "Choose a drink" }
+                            )
+                            .MinWidth(200)
+                            .Accessible(new AccessibilityInfo { Name = "Drink" })
+                    )
+                    .Gap(12),
                 Fluent
                     .TreeMultiSelect(
                         Signal.Create<IReadOnlyList<Folder>>(Folders),

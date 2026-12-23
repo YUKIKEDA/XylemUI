@@ -183,9 +183,27 @@ internal sealed partial class WindowInput : IExternalDropTarget
         }
 
         pointer.Capture = node;
+
+        // Between presses too, the moves outside the window come while the window holds the OS's capture (Avalonia's Pointer.Capture asks
+        // the platform). With a button down, the press took it, and its release gives it back.
+        if (!node.IsNone)
+        {
+            TakeOsCapture(pointer);
+        }
+        else if (pointer.Last.Buttons == PointerButtons.None)
+        {
+            ReleaseOsCapture(pointer);
+        }
+
         if (!old.IsNone)
         {
             Route(PointerEventKind.Cancel, old, pointer.Last, bubbleOnly: false);
+        }
+
+        // The hover follows the capture, as at its end.
+        if (pointer.Inside)
+        {
+            UpdateHover(pointer, pointer.Last);
         }
     }
 
@@ -470,6 +488,19 @@ internal sealed partial class WindowInput : IExternalDropTarget
         _ = _arm.Timer?.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
     }
 
+    /// <summary>
+    /// Stops the timers of the input, whose window closed: a long press that waits and the keys kept for a longer binding do nothing.
+    /// </summary>
+    internal void StopTimers()
+    {
+        Disarm();
+        _arm.Timer?.Dispose();
+        _arm.Timer = null;
+        ClearPendingKeys();
+        _pendingTimer?.Dispose();
+        _pendingTimer = null;
+    }
+
     // The long press's timer may fire on another thread: its work runs on the UI thread.
     private void LongPressTick()
     {
@@ -496,7 +527,16 @@ internal sealed partial class WindowInput : IExternalDropTarget
             return;
         }
 
-        StartDrag(pointer, pointer.Last);
+        // The app's callbacks run in one batch, as in an input's delivery.
+        ReactiveRuntime.EnterBatch();
+        try
+        {
+            StartDrag(pointer, pointer.Last);
+        }
+        finally
+        {
+            ReactiveRuntime.ExitBatch();
+        }
     }
 
     // The armed press starts a drag: the source gives its value, takes the capture, and its press gives no click; the preview opens.
@@ -566,6 +606,18 @@ internal sealed partial class WindowInput : IExternalDropTarget
         if (target != drag.Target)
         {
             LeaveTarget(drag);
+
+            // The leave's handler ended the drag, or removed the next target.
+            if (_dragSession != drag)
+            {
+                return;
+            }
+
+            if (!_tree.Nodes.IsAlive(target))
+            {
+                (target, entry, effect) = (default, null, DragEffects.None);
+            }
+
             drag.Target = target;
             drag.TargetEntry = entry;
             drag.Effect = effect;

@@ -125,6 +125,7 @@ public sealed class SampleSpeechTests
     /// - Tab to Wrap lines and press Space; Tab to Select all and press Space three times; Tab to the radios and press Down twice.
     /// - Tab to Volume: Right, Page Up, Home, End. Tab to each thumb of Price; on the first, End.
     /// - Tab to Rating and press Right; Tab to Color and press Right; Tab to Angle and press Right.
+    /// - Tab to Fruit and press Down; Tab to Drink and press Down.
     ///
     /// Expected:
     /// - Wrap lines is a check box, not checked and then checked; Select all starts partly checked and goes round not checked,
@@ -133,6 +134,8 @@ public sealed class SampleSpeechTests
     /// - Volume is a slider at 40 and reads 41, 51, 0, and 100; Price's thumbs are sliders at 20 and 80, and the first stops at 80.
     /// - Rating is a slider read as "評価、3 / 5" in ja ("Rating, 3 of 5" in en) and then 4; Color is a group with #0078D4 checked,
     ///   and Right checks #FFB900; Angle is a slider at 25, then 26.
+    /// - Fruit is a combo box with the value Apple, then Banana; Drink, with nothing chosen, reads its placeholder, then Tea
+    ///   (Issue #1660).
     /// </remarks>
     [Theory]
     [InlineData("ja")]
@@ -163,6 +166,10 @@ public sealed class SampleSpeechTests
         int colorRight = keys.Add("right");
         int angle = keys.Add("tab");
         int angleRight = keys.Add("right");
+        int fruit = keys.Add("tab");
+        int fruitDown = keys.Add("down");
+        int drink = keys.Add("tab");
+        int drinkDown = keys.Add("down");
 
         SpeechLog log = NvdaRun.Run("Selection", locale, keys.Text);
 
@@ -190,6 +197,10 @@ public sealed class SampleSpeechTests
         log.AssertSaid(colorRight, "#FFB900 ラジオボタン チェック", "#FFB900 radio button checked");
         log.AssertSaid(angle, "Angle スライダー 25", "Angle slider 25");
         log.AssertSaid(angleRight, "26");
+        log.AssertSaid(fruit, "Fruit コンボボックス Apple 折りたたみ", "Fruit combo box Apple collapsed");
+        log.AssertSaid(fruitDown, "Banana");
+        log.AssertSaid(drink, "Drink コンボボックス Choose a drink 折りたたみ", "Drink combo box Choose a drink collapsed");
+        log.AssertSaid(drinkDown, "Tea");
     }
 
     /// <summary>
@@ -207,10 +218,11 @@ public sealed class SampleSpeechTests
     ///   (NVDA+Shift+Up); Space and read the check box again; Space and read it again; Escape.
     ///
     /// Expected:
-    /// - Folders is a collapsed combo box; Alt+Down moves into the tree to Documents at level 1, 1 of 3, collapsed.
+    /// - Folders is a collapsed combo box whose value is its tag, 2026 (Issue #1660: a named select gives what it shows as its value);
+    ///   Alt+Down moves into the tree to Documents at level 1, 1 of 3, collapsed.
     /// - Documents' check box is half checked (2026 below it is checked); Space checks it, and the next Space clears it, which takes
     ///   the tags off the box.
-    /// - Escape comes back to Folders, collapsed.
+    /// - Escape comes back to Folders, collapsed, with no value: no tag is left and the box has no placeholder.
     /// </remarks>
     /// <param name="locale">The case's locale.</param>
     [Theory]
@@ -236,7 +248,7 @@ public sealed class SampleSpeechTests
 
         SpeechLog log = NvdaRun.Run("Selection", locale, keys.Text);
 
-        log.AssertSaid(folders, "Folders コンボボックス 折りたたみ", "Folders combo box collapsed");
+        log.AssertSaid(folders, "Folders コンボボックス 2026 折りたたみ", "Folders combo box 2026 collapsed");
         log.AssertSaid(documents, "ツリービュー", "tree view");
         log.AssertSaid(documents, "レベル1 Documents 折りたたみ 1の3", "level 1 Documents collapsed 1 of 3");
         log.AssertSaid(mixed, "Documents チェックボックス 一部チェック", "Documents check box half checked");
