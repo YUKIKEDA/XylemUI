@@ -1762,6 +1762,19 @@ Rejected（GridView）:
 
 ---
 
+## FlipView の地の色（行 B4 の実装の 13e）
+
+Decision（提案（オーナーの確認待ち）。2026-12-23 にコーディネーターが、オーナーの規則 Q10「WinUI の色は役の同じ Fluent 2 のトークンに写す」から決めた。設計書 §13.1「FlipView の値」と「WinUI から写す部品の色」の表）:
+  WinUI の `SolidBackgroundFillColorBase`（FlipView の地）は、`colorNeutralBackground1` に写す。
+
+Reason:
+  `SolidBackgroundFillColorBase` は、WinUI の窓の土台の層の色である。XylemUI のテーマは、窓の土台（`FluentRoot` の根の箱と、Mica を使えない時の単色）をすでに `colorNeutralBackground1` で塗る（Fluent v9 の `FluentProvider` と同じ）。同じ役の色を別のトークンにすると、FlipView の地が窓の地と食い違う。
+
+Rejected:
+  - `colorNeutralBackground3`（Light #F5F5F5、Dark #141414）。Fluent の層の名前からは近いが、窓の地と違う色になる。暗は WinUI（#202020）より暗い
+  - `colorNeutralBackground2`（Light #FAFAFA、Dark #1F1F1F）。暗は WinUI に近いが、窓の地と違う色になる
+  - WinUI の値（Light #F3F3F3、Dark #202020）をそのまま描く。ブランドの色とトークンの上書きが効かない
+
 ## 揃えた段のタイル（行 P02e4）
 
 Decision（行 P02e4 の Grill、Issue #1554。2026-12-22 にオーナーが問い 1〜8 をすべて推奨のとおりに決定。答えは [Issue #1554 の本文](https://github.com/YUKIKEDA/XylemUI/issues/1554)）:
