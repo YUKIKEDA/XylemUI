@@ -70,7 +70,7 @@ internal static class HotReload
     }
 
     /// <summary>
-    /// Builds every open window again from its root, in one batch, then lays each out, then drops the signals of the old trees that
+    /// Builds every open window again from its root, each in a batch of its own, then lays each out, then drops the signals of the old trees that
     /// no call took. Called on the UI thread, outside every computation and batch: the queue runs it so.
     /// </summary>
     /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
@@ -89,16 +89,14 @@ internal static class HotReload
         HotReloadKeys.BeginRebuild();
         try
         {
-            ReactiveRuntime.Batch(() =>
+            // Each window in a batch of its own, with its tree as the current one (WindowCore.RebuildRoot).
+            foreach (WindowCore window in open)
             {
-                foreach (WindowCore window in open)
+                if (window.RebuildRoot())
                 {
-                    if (window.RebuildRoot())
-                    {
-                        rebuilt.Add(window);
-                    }
+                    rebuilt.Add(window);
                 }
-            });
+            }
 
             // Laid out before the rebuild ends: a virtualized list makes its rows in the layout pass, and they take their signals
             // there (design §2.13, the table of scope keys, "VirtualFor の行").

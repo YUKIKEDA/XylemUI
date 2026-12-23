@@ -246,12 +246,21 @@ internal sealed class WindowCore : IDisposable
         // One batch around the scope: each signal the root writes would otherwise run every effect made before it, which grows
         // with the square of the parts (Issue #1614). A root that throws has its scope disposed before the batch ends, so none of
         // its effects runs again.
-        ReactiveRuntime.Batch(() =>
+        UiTree? previous = UiTree.Current;
+        UiTree.Current = Tree;
+        try
         {
-            _rootScope = MakeRoot(out NodeHandle content);
-            Tree.AppendChild(RootNode, content);
-            Tree.KeyRoot = content;
-        });
+            ReactiveRuntime.Batch(() =>
+            {
+                _rootScope = MakeRoot(out NodeHandle content);
+                Tree.AppendChild(RootNode, content);
+                Tree.KeyRoot = content;
+            });
+        }
+        finally
+        {
+            UiTree.Current = previous;
+        }
 
         _scheduler!.CancelFrame();
         Frames.Resize(size, scale);
@@ -389,8 +398,8 @@ internal sealed class WindowCore : IDisposable
     /// </summary>
     /// <remarks>
     /// The new root is made before the old one is disposed, so that the old one's cleanup runs after the signals the new one took
-    /// from it are in the live table; the batch keeps the old effects from running for what the new root writes, and they are
-    /// stopped before it ends.
+    /// from it are in the live table; the window's batch keeps the old effects from running for what the new root writes, and they
+    /// are stopped before it ends; the effects it runs at its end see the window's tree as the current one, as at Mount.
     /// </remarks>
     /// <returns>Whether the root was made again: a window with no root, or closed, is not.</returns>
     internal bool RebuildRoot()
@@ -402,11 +411,24 @@ internal sealed class WindowCore : IDisposable
 
         NodeHandle old = Tree.Nodes.GetRef(RootNode).FirstChild;
         ScopeHandle oldScope = _rootScope;
-        _rootScope = MakeRoot(out NodeHandle content);
-        Tree.Focus.Lose(old);
-        Tree.ReplaceChild(old, content);
-        Tree.KeyRoot = content;
-        Scope.Dispose(oldScope);
+        UiTree? previous = UiTree.Current;
+        UiTree.Current = Tree;
+        try
+        {
+            ReactiveRuntime.Batch(() =>
+            {
+                _rootScope = MakeRoot(out NodeHandle content);
+                Tree.Focus.Lose(old);
+                Tree.ReplaceChild(old, content);
+                Tree.KeyRoot = content;
+                Scope.Dispose(oldScope);
+            });
+        }
+        finally
+        {
+            UiTree.Current = previous;
+        }
+
         return true;
     }
 
@@ -417,51 +439,41 @@ internal sealed class WindowCore : IDisposable
     internal void LayOutRebuiltRoot() => Frames.RunFrame();
 
     // Makes the root scope: the root function inside the wrapper, the launcher, the surface, the controls, the appearance, and
-    // the locale; returns the node the root returned. It runs with the tree as the current one.
+    // the locale; returns the node the root returned. The caller makes the tree the current one, around the batch it runs in, so that
+    // the effects the batch runs at its end see it too.
     private ScopeHandle MakeRoot(out NodeHandle content)
     {
         WindowLocale locale = _locale!;
         WindowAppearance windowAppearance = _appearance!;
         Func<Element> body = _body!;
         NodeHandle made = default;
-        UiTree? previous = UiTree.Current;
-        UiTree.Current = Tree;
-        try
+        if (KeptSignals.IsActive)
         {
-            if (KeptSignals.IsActive)
+            HotReloadKeys.NextIsWindow(_serial);
+        }
+
+        ScopeHandle scope = Scope.Create(
+            () =>
             {
-                HotReloadKeys.NextIsWindow(_serial);
-            }
-
-            ScopeHandle scope = Scope.Create(
-                () =>
+                Element element = locale.Provide(Tree, () =>
+                    windowAppearance.Provide(() => WindowSurface.Current.Provide(Surface, () => WindowControls.Current.Provide(Controls, body)))
+                );
+                if (!ReferenceEquals(element.Tree, Tree))
                 {
-                    Element element = locale.Provide(Tree, () =>
-                        windowAppearance.Provide(() =>
-                            WindowSurface.Current.Provide(Surface, () => WindowControls.Current.Provide(Controls, body))
-                        )
-                    );
-                    if (!ReferenceEquals(element.Tree, Tree))
-                    {
-                        throw new InvalidOperationException("The wrapper must return a node of the window's tree.");
-                    }
+                    throw new InvalidOperationException("The wrapper must return a node of the window's tree.");
+                }
 
-                    if (!Tree.Nodes.GetRef(element.Node).Parent.IsNone)
-                    {
-                        throw new InvalidOperationException("The wrapper must return a node with no parent.");
-                    }
+                if (!Tree.Nodes.GetRef(element.Node).Parent.IsNone)
+                {
+                    throw new InvalidOperationException("The wrapper must return a node with no parent.");
+                }
 
-                    made = element.Node;
-                },
-                _scopeName
-            );
-            content = made;
-            return scope;
-        }
-        finally
-        {
-            UiTree.Current = previous;
-        }
+                made = element.Node;
+            },
+            _scopeName
+        );
+        content = made;
+        return scope;
     }
 
     // Runs the root function. One that throws, or that returns no node of the window's tree with no parent, is reported, and the error
