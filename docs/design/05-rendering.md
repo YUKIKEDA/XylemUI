@@ -803,7 +803,7 @@ Metal / wgpu のバックエンド（§5.2）は`IGpuSync`を実装する責務�
   3. 次の 1 フレームを全部描き直すように印を付ける（下の「描き直し」）。
 - レンダラは、画像の枠ごとのテクスチャの表（`_images`）を空にしておく。`TextureCache` の送りの列にある枠（デコードが済み、まだ送っていない静止画）は、そのまま残り、次の `Draw` で新しいデバイスに送られる。
 - これで、表示リストが描く画像には、いつもテクスチャがある。`WriteImage` の invariant「A display list draws an image the renderer has no texture of」（`D3D11Renderer.cs` 2241〜2245 行目）は変えない。
-- `IRenderTarget` の形は変えない。
+- 作り直しのために `IRenderTarget` の形は変えない。上限で落としたフレームと絵を伝えるメンバーは、下の「インスタンスのバッファの上限」で足す（PR #1615）。
 
 **画像（決定、[コメント 7955847832](https://github.com/YUKIKEDA/XylemUI/issues/1583#issuecomment-7955847832)。読み込み中の見た目とアニメーションは [コメント 7957604414](https://github.com/YUKIKEDA/XylemUI/issues/1583#issuecomment-7957604414)）:**
 
@@ -870,7 +870,12 @@ Metal / wgpu のバックエンド（§5.2）は`IGpuSync`を実装する責務�
 - 上限の掛け方（決定、[コメント 7958999562](https://github.com/YUKIKEDA/XylemUI/issues/1583#issuecomment-7958999562)）:
   - レンダラが伸ばす GPU のバッファ（インスタンス、状態の流れ、`RowBuffer` の 3 つ）に、それぞれ 256 MB の上限を置く。`QuadInstance` は 32 バイトなので、インスタンスなら約 840 万個になる。
   - GPUI も、上限 256 MB をバッファごとに掛ける（`crates/gpui_windows/src/directx_renderer.rs` 30・1130〜1147 行目。`update_buffer` はバッファごとの名前で知らせる）。
-- 知らせ方（提案（オーナーの確認待ち））: `ErrorReporting` に `InvalidOperationException` を渡す。収まるフレームが来るまでは、同じ知らせを繰り返さない。
+- 知らせ方: `ErrorReporting` に、`InvalidOperationException` の子の internal の `FrameTooLargeException` を `ExceptionSource.Window` で渡す。伸ばせなかった時は、`HResult` が `E_OUTOFMEMORY` になる。収まるフレームが来るまでは、同じ知らせを繰り返さない。これは新しい決まりではなく、`ErrorReporting` の既存の決まりである（同じ源が同じ場所で同じ型を投げたら、投げずに走るまで 1 回だけ知らせる。`src/XylemUI.Core/ErrorReporting.cs` の remarks）。場所はレンダラで、木の絵の取り込みは窓のフレームとは別の場所として数える。記録は `ErrorReporting.Report` と `Succeeded` のものを使う。
+- 伸ばす時機（PR #1615）: リストが書くバッファは、描き先を消す前に全部伸ばす。伸ばせなければ描き先は前のまま残り、Map したバッファも残らない。新しいバッファを作れてから古いものを放すので、伸ばせなかった後も、収まるフレームは古いバッファで描ける。ブラシの行の数は、表示リストがブラシを足す時に数える。そのため、レンダラはブラシを 2 回なめない。
+- Core への伝え方（PR #1615）: internal の `IRenderTarget` に、既定の実装付きのメンバーを 2 つ足す。
+  - `DroppedLastDraw`: `WindowFrames` は、落ちたフレームでは `Present`・`IFrameScheduler.FramePresented`・アニメーション画像の `FrameEnded` を呼ばない。スワップチェーンの時計が、来ない Present を待たないためである。ヒット領域の当て直しは、木に合わせて続ける。
+  - `DroppedLastCapture`: `WindowFrames.Capture` は、描けたかを返す。タブの一覧は、落ちた絵の前の絵を残し、古いままにしておく。次に何かが頼んだフレームで、また描く。落ちた後に、自分からフレームを頼むことはしない。上限を超える絵は、何度描いても超えるので、頼むとフレームが止まらなくなる。
+  - ほかの形として、`Draw` から例外を投げる形がある。この形は採らない。ホストごとに `Present` を飛ばす処理が要り、例外がスケジューラの `catch` に落ちて、同じ知らせを繰り返さない形にできないためである。
 - 上限より小さくても伸ばせなかった時（`CreateBuffer` が `E_OUTOFMEMORY` を返した時。決定、[コメント 7958999562](https://github.com/YUKIKEDA/XylemUI/issues/1583#issuecomment-7958999562)）: 上限を超えた時と同じく、そのフレームは描かずに知らせる。次のフレームでまた伸ばしてみる。喪失の結果なら、上の喪失の扱いになる。
 - §5.0「DisplayListの原則」の「行 R1 で入れる」はこの項である。
 
