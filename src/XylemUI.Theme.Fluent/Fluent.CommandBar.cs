@@ -98,13 +98,18 @@ public static partial class Fluent
         return position switch
         {
             CommandBarLabelPosition.Bottom => Elements
-                .Column(icon(), Elements.Text(view.Label))
+                .Column(IconSlot(icon()), Elements.Text(view.Label))
                 .JustifyContent(JustifyContent.Center)
                 .AlignItems(AlignItems.Center),
-            CommandBarLabelPosition.Collapsed => Centered(icon()),
-            _ => Centered(icon(), Elements.Text(view.Label)),
+            CommandBarLabelPosition.Collapsed => Centered(IconSlot(icon())),
+            _ => Centered(IconSlot(icon()), Elements.Text(view.Label)),
         };
     }
+
+    // The place of an item's icon: at least 20 each way, as the icon slots of Fluent's button (useButtonStyles.styles.ts lines 126 to
+    // 133) and of its menu item (useMenuItemStyles.styles.ts lines 110 to 119), with the app's icon in the middle at its own size.
+    private static Element IconSlot(Element icon) =>
+        Elements.Row(icon).JustifyContent(JustifyContent.Center).AlignItems(AlignItems.Center).MinWidth(20).MinHeight(20);
 
     // The button's look on a node of the bar: Fluent's medium subtle button (useToolbarButton.ts: appearance 'subtle', size
     // 'medium'), the toggles with its checked look (useToolbarToggleButtonStyles.styles.ts: colorSubtleBackgroundSelected and
@@ -139,7 +144,7 @@ public static partial class Fluent
     private static Element MenuLook(CommandBarView view)
     {
         Element label = Elements.Text(view.Label);
-        Element content = view.Icon is { } icon ? Elements.Row(icon(), label).Gap(4).AlignItems(AlignItems.Center) : label;
+        Element content = view.Icon is { } icon ? Elements.Row(IconSlot(icon()), label).Gap(4).AlignItems(AlignItems.Center) : label;
         if (view.IsChecked is not { } isChecked)
         {
             return ItemContent(null, content);
