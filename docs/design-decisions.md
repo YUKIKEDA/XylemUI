@@ -4315,6 +4315,43 @@ Rejected:
   - run の id を行の番号から作る（作り手が退けた案。問い 7）。Enter の時間は鍵の id と同じ桁だったが、下の run のすべての文字が変わったことになり、adapter が TextChanged を出す
   - スクロールのたびに run の変形を全部書き直す（作り手が退けた案。問い 8）。1 万行の欄で、1 行のスクロールが 6〜12 ms かかった。入れ物の節を置くと 9〜28 µs になった（spike `spike/p02g2-textruns`、設計書 §4.4.1「run の形」）
 
+## OS の統合（行 D6）
+
+Decision（2026-12-23 にオーナーが決定。問い 1〜8 は [Issue #164 のコメント 7975442041](https://github.com/YUKIKEDA/XylemUI/issues/164#issuecomment-7975442041)、問い 9〜12 は [コメント 7975609777](https://github.com/YUKIKEDA/XylemUI/issues/164#issuecomment-7975609777)）:
+  Windows の v1.0 に、ファイルのダイアログ、OS の終了の問い合わせ、トレイ、通知を入れる（設計書 §6.0.3）。
+  - ダイアログは窓ごとの `FileDialogs.Current` から呼び、パスの文字列を返す。項目は Windows App SDK のピッカーの組。アプリは `CancellationToken` で閉じられ、その時は `OperationCanceledException` で終わる。同じ窓の 2 つ目は、1 つ目が閉じるまで待つ。
+  - サインアウトとシャットダウンでは、窓の `Closing`（理由 `OSShutdown`）に聞き、取り消したら止める理由を OS の画面に出す。
+  - トレイは `XylemApp.AddTrayIcon` で足し、持ち手の `Remove()` で消す。メニューは Windows のメニューで出す。
+  - 通知はアプリが渡す `AppId` で出し、アプリが閉じた後に押されたらアプリを起動して伝える。登録は HKCU に書き、消す口を持つ。
+  - 行 PL3 が行 D6 に任せた保存場所の型（上の「ファイルを開く口と選んで示す口（行 PL3）」の Rejected の 5 つ目）は、型を作らずパスの文字列にした。
+
+Reason:
+  - 要件はトレイと通知を挙げている（`01-requirements.md` 10 行目）。
+  - パスの文字列は、すでにある `ILauncher.LaunchFileAsync(string)` とそろう。Windows App SDK のピッカーも、結果は `Path` だけである（`Microsoft.Windows.Storage.Pickers.idl` 188f36c9 の 33〜35 行目）。
+  - ダイアログを別のスレッドで出すのは、Avalonia、Windows App SDK、GPUI の 3 つとも同じで、開いている間もほかの窓のフレームが止まらない。
+  - 同じ窓の 2 つ目を待たせるのは GPUI と同じで（`crates/gpui_windows/src/dialog.rs` 99〜108 行目）、重なったモーダルループが持ち主を使えるように戻してしまうのを防ぐ。
+  - `AppId` をアプリが渡すのは GPUI と同じで、実行ファイルを動かしても同じアプリのままでいられる。
+
+Rejected:
+  - 4 つのうちダイアログと OS の終了だけを v1.0 に入れる（問い 1 の (b)）。要件のトレイと通知が v1.0 に入らない。
+  - 専用のファイルの型（Avalonia の `IStorageFile`、WinUI の `StorageFile`）で返す（問い 2 の (b)）。`LaunchFileAsync` に渡す時にパスへ戻すことになり、呼ぶたびに型を割り当てる。
+  - 項目を GPUI の最小の組にする（問い 3 の (b)）。GPUI の保存のダイアログは種類を「All files」しか持たない（`crates/gpui_windows/src/platform.rs` 1612 行目）ので、種類の絞り込みや既定の拡張子を書けない。
+  - OS の終了で、聞くだけにして理由を出さない、または聞かない（問い 4 の (b) と (c)）。聞かないと、保存していない書類が黙って失われる（GPUI は聞かずに 1 を返す、`platform.rs` 1198〜1199 行目）。理由が無いと、利用者は OS の画面で、なぜ止まったかが分からない。
+  - 呼ぶ時に窓を渡す、または今の活性の窓を持ち主にする（問い 5 の (b) と (c)）。窓を渡す形は、部品が自分の窓の持ち手を持たないので書けない。活性の窓は、ほかの窓が前に出た時に違う窓が持ち主になる。
+  - アプリの側からダイアログを閉じられない（問い 6 の (b)）。ダイアログを開いたまま画面を閉じたいアプリ（時間切れ、ほかの操作で状況が変わった時）が書けない。
+  - トレイのメニューを XylemUI で描く（問い 7 の (b)、Avalonia の `TrayPopupRoot`、`TrayIconImpl.cs` 223〜246 行目）。窓をもう 1 つ作って位置と活性を自分で扱うことになり、読み上げとキー操作を OS のメニューと同じにするには行 P10 の別ウィンドウのポップアップが要る。
+  - 閉じた後に押された通知で何もしない、または登録をアプリに任せる（問い 8 の (b) と (c)）。何もしないと、通知センターに残った通知が押しても動かない。アプリに任せると、どのアプリも同じ COM とレジストリの手順を書くことになる。
+  - アプリが閉じた時に null を返す（問い 9 の (b)、Windows App SDK の `FileOpenPicker.cpp` 148 行目）。.NET の `CancellationToken` の決まりと違い、利用者が閉じたのかアプリが閉じたのかを区別できない。
+  - 同じ窓の 2 つ目をすぐ投げる、または両方開く（問い 10 の (b) と (c)。両方開くのは Avalonia の形、`Win32StorageProvider.cs` 109〜115 行目）。投げる形は、アプリが自分で待つ処理を書くことになる。両方開くと、先に閉じたダイアログが持ち主を使えるように戻す。
+  - 通知の ID を実行ファイルのパスから作る（問い 11 の (b)、Windows App SDK の `AppNotificationUtility.cpp` 54〜94 行目）。実行ファイルを動かすと別のアプリになり、古いキーが残る。
+  - トレイのアイコンを窓の木の中の要素にする（問い 12 の (c)）。トレイは窓が 1 つも無いアプリ（`QuitMode.Explicit`）のためにもあり、窓と一緒に消えては困る。
+  - トレイのアイコンをアプリの設定の一覧で書く（問い 12 の (b)、Avalonia の `TrayIcon.Icons` を `Application` に付ける形、`src/Avalonia.Controls/TrayIcon.cs` 14〜51 行目）。一覧を変えて足し消しする形と、持ち手で消す形の 2 つの道ができ、`OpenWindow` と形がそろわない。
+  - `AppId` のある `Run` の起動のたびに、通知の登録を書く（設計の PR #1627 の初めの版）。`RemoveNotificationRegistration` で消しても、次の起動で戻る（PR #1627 のレビューの B2）
+  - 消したことを覚え、アプリが戻すまで `ShowNotification` が false を返す（提案、オーナーの確認待ち）。止めている間に出さないことは、アプリが `ShowNotification` を呼ばなければ守れる。覚えた物を消す口がもう 1 つ要る。Windows App SDK の、レジストリから COM のサーバーとアプリの ID を消す `UnregisterAll`（`AppNotificationManager.cpp` 275 行目）も、消したことを覚えず、アプリが次に `Register` を呼べば登録し直す
+  - 通知の工場を `REGCLS_AGILE` で登録し、`Activate` を COM のスレッドで受ける（Windows App SDK の形、`AppNotificationManager.cpp` 195〜207 行目）。Windows App SDK は起動の時に主のスレッドを止めて引数を待つので、別のスレッドで受ける必要がある。XylemUI は待たないので、UI スレッドで受け、スレッドを渡す手間を省く
+  - 通知を CsWinRT で呼ぶ（提案）。呼び出しは短く書けるが、実行ファイルが MB の単位で増え、COM を TerraFX の vtable で呼ぶ決まり（`.cursor/rules/interop.mdc`）とも違う。
+  - トレイのアイコンを `NIF_GUID` で区別する（提案）。Learn の `NOTIFYICONDATAW` は、GUID の登録が実行ファイルのパスに結び付くと書き、1 つのファイルの実行ファイルは利用者が動かせる。
+
 ## 使わない部品の動作の登録（Issue #1604）
 
 Decision（2026-12-23 にオーナーが決定。形は [Issue #1604 の記録](https://github.com/YUKIKEDA/XylemUI/issues/1604#issuecomment-7973612270)、アプリに見える細部の 4 点は [2 つ目の記録](https://github.com/YUKIKEDA/XylemUI/issues/1604#issuecomment-7973895244)、アプリが受ける部品の動作と `TryCreate` は [3 つ目の記録](https://github.com/YUKIKEDA/XylemUI/issues/1604#issuecomment-7974822379)）:
