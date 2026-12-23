@@ -330,7 +330,7 @@ internal static partial class LayoutEngine
         if (!commit)
         {
             LayoutCacheKey key = LayoutCacheKey.Of(in node, in input);
-            if (tree.MeasuresOf(handle).TryGet(in key, input.Axis, out Size measured))
+            if (tree.MeasuresOf(handle).TryGet(in key, input.Axis, out Size measured, out _))
             {
                 return measured;
             }
@@ -465,7 +465,10 @@ internal static partial class LayoutEngine
         ref UiNode n = ref tree.Nodes.GetRef(handle);
         if (!commit)
         {
-            if (tree.MeasuresOf(handle).Store(LayoutCacheKey.Of(in n, in input), input.Axis, size))
+            // A node's own baseline (a text leaf's, a measured leaf's) is known here; a container's comes from its baseline child,
+            // which the measuring run does not place yet (Issue #1161): NaN for now.
+            float measuredBaseline = baselineChild.IsNone ? baseline : float.NaN;
+            if (tree.MeasuresOf(handle).Store(LayoutCacheKey.Of(in n, in input), input.Axis, size, measuredBaseline))
             {
                 NoteOverwrite(tree, handle);
             }

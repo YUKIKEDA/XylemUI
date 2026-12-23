@@ -302,12 +302,14 @@ internal struct MeasureCache
     /// <param name="key">The entry's key.</param>
     /// <param name="axis">The axes the entry was measured for.</param>
     /// <param name="size">The entry's size.</param>
-    public readonly void GetEntry(int index, out LayoutCacheKey key, out RequestedAxis axis, out Size size)
+    /// <param name="baseline">The entry's first baseline, or NaN when the node had none.</param>
+    public readonly void GetEntry(int index, out LayoutCacheKey key, out RequestedAxis axis, out Size size, out float baseline)
     {
         ref readonly Entry entry = ref _entries[index];
         key = entry.Key;
         axis = entry.Axis;
         size = entry.Size;
+        baseline = entry.Baseline;
     }
 
     /// <summary>
@@ -317,8 +319,10 @@ internal struct MeasureCache
     /// <param name="key">The key of the measuring run's input.</param>
     /// <param name="axis">The axes the run asks for.</param>
     /// <param name="size">The cached size, or <see langword="default"/> when no entry serves the request.</param>
+    /// <param name="baseline">The cached first baseline from the top of the border box, NaN when the node had none or no entry
+    /// serves the request.</param>
     /// <returns><see langword="true"/> if an entry serves the request; otherwise, <see langword="false"/>.</returns>
-    public bool TryGet(in LayoutCacheKey key, RequestedAxis axis, out Size size)
+    public bool TryGet(in LayoutCacheKey key, RequestedAxis axis, out Size size, out float baseline)
     {
         for (int i = 0; i < _count; i++)
         {
@@ -327,11 +331,13 @@ internal struct MeasureCache
             {
                 _recentlyUsed |= (ushort)(1 << i);
                 size = entry.Size;
+                baseline = entry.Baseline;
                 return true;
             }
         }
 
         size = default;
+        baseline = float.NaN;
         return false;
     }
 
@@ -341,8 +347,10 @@ internal struct MeasureCache
     /// <param name="key">The key of the run's input.</param>
     /// <param name="axis">The axes the run measured.</param>
     /// <param name="size">The measured size.</param>
+    /// <param name="baseline">The measured first baseline from the top of the border box, or NaN when the node has none: a real
+    /// baseline is finite, so NaN needs no flag, and reading it is one comparison.</param>
     /// <returns><see langword="true"/> if it replaces the entry of another input; otherwise, <see langword="false"/>.</returns>
-    public bool Store(in LayoutCacheKey key, RequestedAxis axis, Size size)
+    public bool Store(in LayoutCacheKey key, RequestedAxis axis, Size size, float baseline)
     {
         for (int i = 0; i < _count; i++)
         {
@@ -350,6 +358,7 @@ internal struct MeasureCache
             if (existing.Axis == axis && existing.Key.Matches(in key))
             {
                 existing.Size = size;
+                existing.Baseline = baseline;
                 _recentlyUsed |= (ushort)(1 << i);
                 return false;
             }
@@ -379,6 +388,7 @@ internal struct MeasureCache
             Key = key,
             Axis = axis,
             Size = size,
+            Baseline = baseline,
         };
         _recentlyUsed |= (ushort)(1 << index);
         return overwrites;
@@ -414,11 +424,14 @@ internal struct MeasureCache
         }
     }
 
+    // The baseline fills the 4 bytes the entry's alignment of 8 left after the size: an entry is 80 bytes with or without it, and the
+    // cache 576 bytes a node (Issue #1161, MeasureCacheLayoutTests).
     private struct Entry
     {
         public LayoutCacheKey Key;
         public RequestedAxis Axis;
         public Size Size;
+        public float Baseline;
     }
 
     [InlineArray(Capacity)]

@@ -66,7 +66,7 @@ internal static partial class LayoutEngine
         ref readonly MeasureCache kept = ref snapshot.Measures;
         for (int i = 0; i < kept.Count; i++)
         {
-            kept.GetEntry(i, out LayoutCacheKey key, out RequestedAxis axis, out Size size);
+            kept.GetEntry(i, out LayoutCacheKey key, out RequestedAxis axis, out Size size, out float baseline);
             var input = new LayoutInput(
                 key.Known,
                 key.KnownWidthIsDefinite,
@@ -80,6 +80,17 @@ internal static partial class LayoutEngine
             bool width = axis == RequestedAxis.Vertical || now.Width == size.Width;
             bool height = axis == RequestedAxis.Horizontal || now.Height == size.Height;
             if (!width || !height)
+            {
+                return false;
+            }
+
+            // A parent that read the baseline from the measurement keeps it as it keeps the size (Issue #1161): a text whose size
+            // stays but whose first line's baseline moves is a change. The run just stored its entry under the same input.
+            ref UiNode measured = ref tree.Nodes.GetRef(handle);
+            if (
+                !tree.MeasuresOf(handle).TryGet(LayoutCacheKey.Of(in measured, in input), axis, out _, out float nowBaseline)
+                || !Maybe.Same(nowBaseline, baseline)
+            )
             {
                 return false;
             }
