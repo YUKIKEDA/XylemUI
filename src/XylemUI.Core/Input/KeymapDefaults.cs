@@ -142,8 +142,15 @@ internal sealed class KeymapDefaults
         }
     }
 
-    private readonly record struct Group(int Package, int Number, Action<Keymap> Add)
+    // A plain struct: nothing compares two groups by their values.
+    private readonly struct Group(int package, int number, Action<Keymap> add)
     {
+        public int Package { get; } = package;
+
+        public int Number { get; } = number;
+
+        public Action<Keymap> Add { get; } = add;
+
         public long Place => ((long)Package << (2 * Bits)) | ((long)Number << Bits);
     }
 }
