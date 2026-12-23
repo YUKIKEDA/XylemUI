@@ -1,15 +1,17 @@
 using System.Numerics;
+using TerraFX.Interop.DirectX;
 using TerraFX.Interop.Windows;
 using XylemUI.Platform.Windows;
 
 namespace XylemUI.Rendering.D3D11.Tests;
 
-// A buffer of the renderer that fails to be made while it grows (Issue #1157), before the target is cleared (design §5.0.2,
-// "インスタンスのバッファの上限"): out of memory drops the frame, the renderer keeps its old buffers and releases only what it
-// made, it unmaps only what it mapped, and the next draw grows the buffer again and draws.
+// A device object of the renderer that fails to be made (Issue #1157): a buffer while it grows, before the target is cleared
+// (design §5.0.2, "インスタンスのバッファの上限": out of memory drops the frame, the renderer keeps its old buffers and releases
+// only what it made, it unmaps only what it mapped, and the next draw grows the buffer again and draws), and an input layout or
+// a query while the objects around it are made (the objects already made are released).
 [Collection(UiThreadGroup.Name)]
 [Trait("Category", "Gpu")]
-public sealed unsafe class BufferFaultTests(UiThreadFixture ui)
+public sealed unsafe class CreationFaultTests(UiThreadFixture ui)
 {
     private static readonly Color Clear = Color.FromRgb(0x2A2A2A);
     private static readonly Color Accent = Color.FromRgb(0x3366CC);
@@ -44,7 +46,7 @@ public sealed unsafe class BufferFaultTests(UiThreadFixture ui)
             List<Exception> reports = [];
             Action<ErrorReport> previous = ErrorReporting.Handler;
             ErrorReporting.Handler = report => reports.Add(report.Exception);
-            BufferCreationFaults.Fail(after);
+            CreationFaults.Fail(FaultedObject.Buffer, after);
             try
             {
                 renderer.Draw(Rects(300), Clear);
@@ -54,7 +56,7 @@ public sealed unsafe class BufferFaultTests(UiThreadFixture ui)
             }
             finally
             {
-                BufferCreationFaults.Clear();
+                CreationFaults.Clear();
                 ErrorReporting.Handler = previous;
                 renderer.Dispose();
             }
@@ -91,7 +93,7 @@ public sealed unsafe class BufferFaultTests(UiThreadFixture ui)
             List<Exception> reports = [];
             Action<ErrorReport> previous = ErrorReporting.Handler;
             ErrorReporting.Handler = report => reports.Add(report.Exception);
-            BufferCreationFaults.Fail(after: 0);
+            CreationFaults.Fail(FaultedObject.Buffer, after: 0);
             try
             {
                 renderer.Draw(list, Clear);
@@ -100,7 +102,7 @@ public sealed unsafe class BufferFaultTests(UiThreadFixture ui)
             }
             finally
             {
-                BufferCreationFaults.Clear();
+                CreationFaults.Clear();
                 ErrorReporting.Handler = previous;
             }
 
@@ -134,6 +136,91 @@ public sealed unsafe class BufferFaultTests(UiThreadFixture ui)
         }
 
         return list;
+    }
+
+    /// <summary>
+    /// When the stated vertex shader's input layout fails to be made, the shader made before it is released: the device holds no
+    /// object after the failure.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A WARP device and its context.
+    ///
+    /// Steps:
+    /// - Ask the next input layout to fail; make the stated vertex shader; release the context and the device.
+    ///
+    /// Expected:
+    /// - Making the shader throws the failure; the last release of the device leaves no reference.
+    /// </remarks>
+    [Fact]
+    public void StatedVertexShader_WhoseLayoutFails_IsReleased()
+    {
+        (nint device, nint context) = WarpDevice();
+        CreationFaults.Fail(FaultedObject.InputLayout, after: 0);
+        try
+        {
+            _ = Assert.Throws<InvalidOperationException>(() => D3D11Renderer.CreateStatedVertexShader((ID3D11Device*)device, out _));
+        }
+        finally
+        {
+            CreationFaults.Clear();
+        }
+
+        _ = ((IUnknown*)context)->Release();
+        Assert.Equal(0u, ((IUnknown*)device)->Release());
+    }
+
+    /// <summary>
+    /// When a query of the GPU frame timer fails to be made, the queries made before it are released: the device holds no object
+    /// after the failure.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A WARP device and its context.
+    ///
+    /// Steps:
+    /// - Ask the fifth query to fail; make a timer; release the context and the device.
+    ///
+    /// Expected:
+    /// - Making the timer throws the failure; the last release of the device leaves no reference.
+    /// </remarks>
+    [Fact]
+    public void FrameTimer_WhoseQueryFails_ReleasesTheOthers()
+    {
+        (nint device, nint context) = WarpDevice();
+        CreationFaults.Fail(FaultedObject.Query, after: 4);
+        try
+        {
+            _ = Assert.Throws<InvalidOperationException>(() => new GpuFrameTimer((ID3D11Device*)device, (ID3D11DeviceContext*)context));
+        }
+        finally
+        {
+            CreationFaults.Clear();
+        }
+
+        _ = ((IUnknown*)context)->Release();
+        Assert.Equal(0u, ((IUnknown*)device)->Release());
+    }
+
+    private static (nint Device, nint Context) WarpDevice()
+    {
+        ID3D11Device* device;
+        ID3D11DeviceContext* context;
+        Assert.True(
+            DirectX.D3D11CreateDevice(
+                null,
+                D3D_DRIVER_TYPE.D3D_DRIVER_TYPE_WARP,
+                HMODULE.NULL,
+                (uint)D3D11_CREATE_DEVICE_FLAG.D3D11_CREATE_DEVICE_BGRA_SUPPORT,
+                null,
+                0,
+                TerraFX.Interop.DirectX.D3D11.D3D11_SDK_VERSION,
+                &device,
+                null,
+                &context
+            ) >= 0
+        );
+        return ((nint)device, (nint)context);
     }
 
     private static DisplayList Rects(int count)

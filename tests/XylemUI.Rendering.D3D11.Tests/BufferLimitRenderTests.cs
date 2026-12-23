@@ -125,7 +125,7 @@ public sealed unsafe class BufferLimitRenderTests(UiThreadFixture ui)
     /// <remarks>
     /// Preconditions:
     /// - A hidden window and a WARP renderer with the default limit; the test hook makes the next buffer made fail as out of memory
-    ///   (BufferCreationFaults).
+    ///   (CreationFaults).
     ///
     /// Steps:
     /// - Draw 300 red rectangles (the buffer holds 256); draw 10 blue ones; draw 300 blue ones.
@@ -142,7 +142,7 @@ public sealed unsafe class BufferLimitRenderTests(UiThreadFixture ui)
             (int width, int height) = window.ClientSize;
             Assert.True(width >= 300);
             using var renderer = D3D11Renderer.Create(window.Handle, width, height, useWarp: true);
-            BufferCreationFaults.Fail(after: 0);
+            CreationFaults.Fail(FaultedObject.Buffer, after: 0);
             var reports = new List<Exception>();
             Action<ErrorReport> previous = ErrorReporting.Handler;
             ErrorReporting.Handler = report =>
@@ -169,7 +169,7 @@ public sealed unsafe class BufferLimitRenderTests(UiThreadFixture ui)
             }
             finally
             {
-                BufferCreationFaults.Clear();
+                CreationFaults.Clear();
                 ErrorReporting.Handler = previous;
             }
         });

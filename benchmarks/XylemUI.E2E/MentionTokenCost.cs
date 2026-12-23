@@ -192,7 +192,7 @@ internal static class MentionTokenCost
         private readonly Signal<string> _text;
         private readonly Signal<IReadOnlyList<string>> _values;
         private readonly NodeHandle _field;
-        private TimeSpan _now = TimeSpan.FromSeconds(1);
+        private readonly InputClock _clock = new();
 
         public FieldScene(string[] items, FieldKind kind, string text, int chips = Ranges)
         {
@@ -200,7 +200,7 @@ internal static class MentionTokenCost
             _tree = new UiTree(_context);
             _tree.SetTextEditing(TextEditingSettings.Default with { CaretBlink = null });
             NodeHandle root = _tree.CreateNode(new LayoutStyle());
-            _frames = new WindowFrames(_tree, root, new NoTarget(), _atlas, new NoScheduler(), default);
+            _frames = new WindowFrames(_tree, root, new NoTarget(), _atlas, new NoScheduler(), default, time: _clock);
             _input = new WindowInput(_tree, _frames, new NoPlatform());
             _text = Signal.Create(text);
             _values = Signal.Create<IReadOnlyList<string>>(items[..chips]);
@@ -384,7 +384,7 @@ internal static class MentionTokenCost
         private static double Us(long from, long to) => Stopwatch.GetElapsedTime(from, to).TotalMicroseconds;
 
         // A second between inputs, so that no two edits are one group of the undo.
-        private TimeSpan Next() => _now += TimeSpan.FromSeconds(1);
+        private TimeSpan Next() => _clock.Next();
     }
 
     private sealed class NoTarget : IRenderTarget

@@ -361,7 +361,7 @@ public sealed class HeadlessApp : IAsyncDisposable
 
     /// <summary>
     /// Finds the nodes of the accessibility tree that have a role, and a name when one is given, in the tree's preorder (design
-    /// §12.5): the window's tree first, then each open popup's, back to front. The accessibility tree is made at the first call, as
+    /// §12.5): the window's tree first, then each open popup's, back to front. What a modal popup hides is left out. The accessibility tree is made at the first call, as
     /// when assistive technology first asks for it, and brought up to date with the frame drawn last.
     /// </summary>
     /// <param name="role">The role.</param>
@@ -384,14 +384,20 @@ public sealed class HeadlessApp : IAsyncDisposable
     /// </summary>
     /// <param name="element">The node.</param>
     /// <returns>What the accessibility tree holds of it.</returns>
-    /// <exception cref="InvalidOperationException">The node is not in the accessibility tree: it has no role, or is in a hidden
-    /// subtree.</exception>
+    /// <exception cref="InvalidOperationException">The node is not in the accessibility tree: it has no role, is in a hidden
+    /// subtree, or is hidden by a modal popup in front of it.</exception>
     [UiThreadOnly]
     public AccessibilityNodeInfo AccessibilityOf(Element element)
     {
         VerifyRunning();
-        AccessibilityNode node = AccessibilityTree().Find(element.Node)
-            ?? throw new InvalidOperationException("The node is not in the accessibility tree: it has no role, or is in a hidden subtree.");
+        AccessibilityTree accessibility = AccessibilityTree();
+        if (accessibility.Find(element.Node) is not { } node || accessibility.IsHidden(node))
+        {
+            throw new InvalidOperationException(
+                "The node is not in the accessibility tree: it has no role, is in a hidden subtree, or is hidden by a modal popup in front of it."
+            );
+        }
+
         System.Numerics.Vector2 origin = new(node.Bounds.X, node.Bounds.Y);
         for (AccessibilityNode? parent = node.Parent; parent is not null; parent = parent.Parent)
         {
@@ -399,7 +405,6 @@ public sealed class HeadlessApp : IAsyncDisposable
         }
 
         AccessibilityStates states = node.States;
-        AccessibilityTree accessibility = Tree.Accessibility;
         return new AccessibilityNodeInfo(
             node.Role,
             node.Name,
@@ -503,12 +508,12 @@ public sealed class HeadlessApp : IAsyncDisposable
 
     // The element of a node of the tree; none for no node, and for a node a draw function added, which has no element of its own.
     private Element ElementOf(AccessibilityTree accessibility, AccessibilityNodeId id) =>
-        id.Value != 0 && accessibility.Find(id) is { ChildKey: null } node ? new Element(Tree, node.Node) : default;
+        id.Value != 0 && accessibility.Find(id) is { ChildKey: null } node && !accessibility.IsHidden(node) ? new Element(Tree, node.Node) : default;
 
     private void CollectByRole(AccessibilityNode node, SemanticsRole role, string? name, List<Element> found)
     {
         // A node written for a virtualized list's item with no row has no element of its own (design §4.4.1, "A flattened tree").
-        if (node.Role == role && (name is null || node.Name == name) && node.ChildKey is null)
+        if (node.Role == role && (name is null || node.Name == name) && node.ChildKey is null && !Tree.Accessibility.IsHidden(node))
         {
             found.Add(new Element(Tree, node.Node));
         }
