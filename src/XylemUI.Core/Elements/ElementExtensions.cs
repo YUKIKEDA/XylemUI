@@ -798,7 +798,8 @@ public static partial class ElementExtensions
     /// Sets where each line of text is placed in its node's content box (design §4.12): a text node's own, or, on another node, the
     /// alignment the text nodes below it take where neither they nor a nearer node set one; <see cref="TextAlignment.Start"/> where
     /// none does. Start and End change places in text that runs right to left. A text node's size does not change; its lines move
-    /// in the room its box has past them, or, with <see cref="TextAlignment.Justify"/>, its wrapped lines widen to fill it. The same value again changes nothing.
+    /// in the room its box has past them, or, with <see cref="TextAlignment.Justify"/>, its wrapped lines widen to fill it. The
+    /// same value again changes nothing.
     /// </summary>
     /// <param name="element">The node.</param>
     /// <param name="value">The alignment.</param>
