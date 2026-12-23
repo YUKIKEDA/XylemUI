@@ -29,6 +29,9 @@ internal sealed class WindowCore : IDisposable
     private WindowLocale? _locale;
     private WindowAppearance? _appearance;
     private ScopeHandle _rootScope;
+    private Func<Element>? _body;
+    private string _scopeName = string.Empty;
+    private int _serial;
     private bool _disposed;
 
     /// <summary>
@@ -229,50 +232,26 @@ internal sealed class WindowCore : IDisposable
         Func<Element> guarded = () => BuildRoot(root, scopeName);
         Func<Element> wrapped = wrapper is null ? guarded : () => Wrap(wrapper, guarded);
         ILauncher? launcher = _launcher;
-        Func<Element> body = launcher is null ? wrapped : () => Launcher.Current.Provide(launcher, wrapped);
-        UiTree? previous = UiTree.Current;
-        UiTree.Current = Tree;
-        try
+        _body = launcher is null ? wrapped : () => Launcher.Current.Provide(launcher, wrapped);
+        _scopeName = scopeName;
+
+        // The root's scope is keyed by the window's serial number (design §2.13, the table of scope keys), and the window is
+        // rebuilt on a hot reload under the same number.
+        if (KeptSignals.IsActive)
         {
-            // The root's scope is keyed by the window's serial number (design §2.13, the table of scope keys).
-            if (KeptSignals.IsActive)
-            {
-                HotReloadKeys.NextIsWindow(HotReloadKeys.TakeWindowSerial());
-            }
-
-            // One batch around the scope: each signal the root writes would otherwise run every effect made before it, which grows
-            // with the square of the parts (Issue #1614). A root that throws has its scope disposed before the batch ends, so none of
-            // its effects runs again.
-            ReactiveRuntime.Batch(() =>
-                _rootScope = Scope.Create(
-                    () =>
-                    {
-                        Element content = locale.Provide(Tree, () =>
-                            windowAppearance.Provide(() =>
-                                WindowSurface.Current.Provide(Surface, () => WindowControls.Current.Provide(Controls, body))
-                            )
-                        );
-                        if (!ReferenceEquals(content.Tree, Tree))
-                        {
-                            throw new InvalidOperationException("The wrapper must return a node of the window's tree.");
-                        }
-
-                        if (!Tree.Nodes.GetRef(content.Node).Parent.IsNone)
-                        {
-                            throw new InvalidOperationException("The wrapper must return a node with no parent.");
-                        }
-
-                        Tree.AppendChild(RootNode, content.Node);
-                        Tree.KeyRoot = content.Node;
-                    },
-                    scopeName
-                )
-            );
+            _serial = HotReloadKeys.TakeWindowSerial();
+            HotReload.Opened(this);
         }
-        finally
+
+        // One batch around the scope: each signal the root writes would otherwise run every effect made before it, which grows
+        // with the square of the parts (Issue #1614). A root that throws has its scope disposed before the batch ends, so none of
+        // its effects runs again.
+        ReactiveRuntime.Batch(() =>
         {
-            UiTree.Current = previous;
-        }
+            _rootScope = MakeRoot(out NodeHandle content);
+            Tree.AppendChild(RootNode, content);
+            Tree.KeyRoot = content;
+        });
 
         _scheduler!.CancelFrame();
         Frames.Resize(size, scale);
@@ -402,6 +381,89 @@ internal sealed class WindowCore : IDisposable
         _atlas?.Dispose();
     }
 
+    /// <summary>
+    /// Makes the root again, for a hot reload (design §2.13, "どこから作り直すか"): the root function and its wrapper run in a new
+    /// root scope under the window's serial number, its node takes the old root's place, and the old root scope is disposed. The
+    /// caller runs it in a batch, outside every computation, between <see cref="HotReloadKeys.BeginRebuild"/> and
+    /// <see cref="HotReloadKeys.EndRebuild"/>.
+    /// </summary>
+    /// <remarks>
+    /// The new root is made before the old one is disposed, so that the old one's cleanup runs after the signals the new one took
+    /// from it are in the live table; the batch keeps the old effects from running for what the new root writes, and they are
+    /// stopped before it ends.
+    /// </remarks>
+    /// <returns>Whether the root was made again: a window with no root, or closed, is not.</returns>
+    internal bool RebuildRoot()
+    {
+        if (_disposed || _body is null || _rootScope.IsNone || !Scope.IsAlive(_rootScope))
+        {
+            return false;
+        }
+
+        NodeHandle old = Tree.Nodes.GetRef(RootNode).FirstChild;
+        ScopeHandle oldScope = _rootScope;
+        _rootScope = MakeRoot(out NodeHandle content);
+        Tree.Focus.Lose(old);
+        Tree.ReplaceChild(old, content);
+        Tree.KeyRoot = content;
+        Scope.Dispose(oldScope);
+        return true;
+    }
+
+    /// <summary>
+    /// Runs the frame that lays out a rebuilt root, so that a virtualized list makes its rows, and takes their signals, before
+    /// the rebuild ends. A hidden window runs none, and its lists make their rows with new signals when it shows.
+    /// </summary>
+    internal void LayOutRebuiltRoot() => Frames.RunFrame();
+
+    // Makes the root scope: the root function inside the wrapper, the launcher, the surface, the controls, the appearance, and
+    // the locale; returns the node the root returned. It runs with the tree as the current one.
+    private ScopeHandle MakeRoot(out NodeHandle content)
+    {
+        WindowLocale locale = _locale!;
+        WindowAppearance windowAppearance = _appearance!;
+        Func<Element> body = _body!;
+        NodeHandle made = default;
+        UiTree? previous = UiTree.Current;
+        UiTree.Current = Tree;
+        try
+        {
+            if (KeptSignals.IsActive)
+            {
+                HotReloadKeys.NextIsWindow(_serial);
+            }
+
+            ScopeHandle scope = Scope.Create(
+                () =>
+                {
+                    Element element = locale.Provide(Tree, () =>
+                        windowAppearance.Provide(() =>
+                            WindowSurface.Current.Provide(Surface, () => WindowControls.Current.Provide(Controls, body))
+                        )
+                    );
+                    if (!ReferenceEquals(element.Tree, Tree))
+                    {
+                        throw new InvalidOperationException("The wrapper must return a node of the window's tree.");
+                    }
+
+                    if (!Tree.Nodes.GetRef(element.Node).Parent.IsNone)
+                    {
+                        throw new InvalidOperationException("The wrapper must return a node with no parent.");
+                    }
+
+                    made = element.Node;
+                },
+                _scopeName
+            );
+            content = made;
+            return scope;
+        }
+        finally
+        {
+            UiTree.Current = previous;
+        }
+    }
+
     // Runs the root function. One that throws, or that returns no node of the window's tree with no parent, is reported, and the error
     // node is the root content (design §2.2.2, question 5).
     private Element BuildRoot(Func<Element> root, string scopeName)
@@ -456,6 +518,11 @@ internal sealed class WindowCore : IDisposable
     private void Close()
     {
         _scheduler?.CancelFrame();
+        if (KeptSignals.IsActive)
+        {
+            HotReload.Closed(this);
+        }
+
         DisposeRoot();
     }
 
