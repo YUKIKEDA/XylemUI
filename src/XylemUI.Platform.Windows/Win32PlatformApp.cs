@@ -72,6 +72,7 @@ internal sealed class Win32PlatformApp : IPlatformApp
         // (design §5.0.4, "Decoding threads"; Issue #785).
         _previousContext = SynchronizationContext.Current;
         _previousDispatcher = UiDispatcher.Exchange(Dispatcher);
+        Dispatcher.Open();
         SynchronizationContext.SetSynchronizationContext(Dispatcher.SynchronizationContext);
 
         // The default handler writes the reports to the standard error through the host (design §2.2.2, question E13).
@@ -224,6 +225,9 @@ internal sealed class Win32PlatformApp : IPlatformApp
         // The headless tests run a real window's loop inside work of their own UI thread, whose queue they post to afterwards.
         SynchronizationContext.SetSynchronizationContext(_previousContext);
         _ = UiDispatcher.Exchange(_previousDispatcher);
+
+        // No loop drains the queue from here on: a worker that waits in Send is let go (design §2.12).
+        Dispatcher.Close();
         ErrorReporting.StandardError = _previousStandardError;
 
         // Before OLE, in whose apartment the settings made their UISettings: the handler of its event is removed here.
