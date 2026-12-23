@@ -161,6 +161,57 @@ public sealed class TextEditorTests
     }
 
     /// <summary>
+    /// A single-line field keeps the text before the first line break of whatever the user puts in: typed, written by an input method
+    /// into a range, or composed, as of a paste; a break already in the text that the app wrote stays (Issue #1191).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Single-line editors holding "ab", the caret at 1; one more holding "a\nb", the caret at its end; a multi-line one holding
+    ///   "ab", the caret at 1.
+    ///
+    /// Steps:
+    /// - Type "x\ny" into the first; replace the range 0 to 1 of the second with "x\r\ny"; compose "x\ny" at 1 of the third and end
+    ///   the composition; type "\n" into the fourth; type "c" into the fifth; type "x\ny" into the multi-line one. Undo the first.
+    ///
+    /// Expected:
+    /// - "axb", with the caret at 2 and the edit told as changed by the rules; "xb"; "axb"; "ab"; "a\nbc"; "ax\nyb". The undo gives
+    ///   "ab".
+    /// </remarks>
+    [Fact]
+    public void SingleLine_TypedAndComposedLineBreaks_CutTheText()
+    {
+        static TextEditor Holding(string text, int caret, bool multiline = false)
+        {
+            var editor = new TextEditor(multiline);
+            editor.Reset(text);
+            editor.MoveTo(caret, extend: false);
+            return editor;
+        }
+
+        TextEditor typed = Holding("ab", 1);
+        _ = typed.Type("x\ny", Start);
+        (string, TextSelection, bool) first = (typed.Text, typed.Selection, typed.Reshaped);
+        TextEditor replaced = Holding("ab", 1);
+        _ = replaced.ReplaceRange(0, 1, "x\r\ny", Start);
+        TextEditor composed = Holding("ab", 1);
+        TextSelection before = composed.Selection;
+        composed.Compose(1, 1, "x\ny", 4);
+        _ = composed.EndComposition("ab", before, 1, 4, Start);
+        TextEditor alone = Holding("ab", 1);
+        _ = alone.Type("\n", Start);
+        TextEditor apps = Holding("a\nb", 3);
+        _ = apps.Type("c", Start);
+        TextEditor many = Holding("ab", 1, multiline: true);
+        _ = many.Type("x\ny", Start);
+        _ = typed.Undo();
+
+        Assert.Equal(("axb", TextSelection.Collapsed(2), true), first);
+        Assert.Equal(("xb", "axb", "ab"), (replaced.Text, composed.Text, alone.Text));
+        Assert.Equal(("a\nbc", "ax\nyb"), (apps.Text, many.Text));
+        Assert.Equal("ab", typed.Text);
+    }
+
+    /// <summary>
     /// Edits less than 300 ms apart are one group of undo; a move, a paste, and a cut each start a group; an edit after an undo
     /// forgets the redo; a text set from outside forgets the undo.
     /// </summary>

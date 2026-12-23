@@ -634,7 +634,8 @@ public sealed class ActionTableGenerator : IIncrementalGenerator
             }
 
             // The method the module initializer names: of a class neither generic nor nested in a generic class (as for
-            // HasRegister), static, with a keymap as its one parameter, and one the app's code can call (public, or internal in the
+            // HasRegister), static and neither abstract nor virtual nor generic (as for HasRegister), with a keymap as its one
+            // parameter, taken by value as the method group's delegate takes it, and one the app's code can call (public, or internal in the
             // app itself and in an assembly that shows the app its internals).
             bool callable =
                 !type.IsGenericType
@@ -642,8 +643,12 @@ public sealed class ActionTableGenerator : IIncrementalGenerator
                     .OfType<IMethodSymbol>()
                     .Any(m =>
                         m.IsStatic
+                        && !m.IsAbstract
+                        && !m.IsVirtual
+                        && !m.IsGenericMethod
                         && m.ReturnsVoid
                         && m.Parameters.Length == 1
+                        && m.Parameters[0].RefKind == RefKind.None
                         && m.Parameters[0].Type.ToDisplayString() == "XylemUI.Keymap"
                         && compilation.IsSymbolAccessibleWithin(m, compilation.Assembly)
                     );
@@ -997,8 +1002,13 @@ public sealed class ActionTableGenerator : IIncrementalGenerator
         {
             _ = text.Append("            ").Append(i == 0 ? string.Empty : "&& ");
             _ = text.Append("global::System.Collections.Generic.EqualityComparer<").Append(property.TypeName).Append(">.Default.Equals(((");
-            _ = text.Append(action.TypeName).Append(")left).").Append(property.Name).Append(", ((").Append(action.TypeName).Append(")right).");
-            _ = text.Append(property.Name).Append(')');
+            _ = text.Append(action.TypeName)
+                .Append(")left).")
+                .Append(Escaped(property.Name))
+                .Append(", ((")
+                .Append(action.TypeName)
+                .Append(")right).");
+            _ = text.Append(Escaped(property.Name)).Append(')');
             _ = text.Append(++i == action.Compared.Count ? ";\n" : "\n");
         }
     }
@@ -1038,7 +1048,7 @@ public sealed class ActionTableGenerator : IIncrementalGenerator
                         _ = text.Append("                    parsed = ")
                             .Append(argument.TypeName)
                             .Append('.')
-                            .Append(member)
+                            .Append(Escaped(member))
                             .Append(";\n                }\n");
                         keyword = "else if";
                     }
@@ -1067,8 +1077,8 @@ public sealed class ActionTableGenerator : IIncrementalGenerator
 
             _ = text.Append(
                 argument.UseWith
-                    ? "                action = typed with { " + argument.Name + " = " + parsed + " };\n"
-                    : "                typed." + argument.Name + " = " + parsed + ";\n"
+                    ? "                action = typed with { " + Escaped(argument.Name) + " = " + parsed + " };\n"
+                    : "                typed." + Escaped(argument.Name) + " = " + parsed + ";\n"
             );
             _ = text.Append("                return true;\n            }\n\n");
         }
@@ -1084,6 +1094,9 @@ public sealed class ActionTableGenerator : IIncrementalGenerator
     /// <returns>Whether its output is an executable.</returns>
     internal static bool IsApp(Compilation compilation) =>
         compilation.Options.OutputKind is OutputKind.ConsoleApplication or OutputKind.WindowsApplication or OutputKind.WindowsRuntimeApplication;
+
+    // A name of the app's code as C# writes it: a keyword gets its '@' back (the symbol's name has none).
+    private static string Escaped(string name) => SyntaxFacts.GetKeywordKind(name) == SyntaxKind.None ? name : "@" + name;
 
     /// <summary>
     /// Returns the assembly's name as a C# identifier: the generated class of each assembly (its actions, its locales of messages)

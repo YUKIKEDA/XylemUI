@@ -1335,6 +1335,11 @@ public abstract class ColorAreaAction : IAction
     /// Gets the direction of the move along the value: -1, 0, or 1.
     /// </summary>
     internal abstract int Value { get; }
+
+    /// <summary>
+    /// Gets a value indicating whether the move goes to the edge in its direction, as Home and End do on a slider.
+    /// </summary>
+    internal virtual bool ToEdge => false;
 }
 
 /// <summary>
@@ -1393,5 +1398,39 @@ public static class ColorAreaActions
 
         /// <inheritdoc/>
         internal override int Value => -1;
+    }
+
+    /// <summary>
+    /// Takes the saturation to 0, the area's left edge, and keeps the value; the default of Home, as on a slider.
+    /// <see cref="ColorAreaAction.Large"/> does not change it.
+    /// </summary>
+    [Action("colorarea::Home")]
+    public sealed class Home : ColorAreaAction
+    {
+        /// <inheritdoc/>
+        internal override int Saturation => -1;
+
+        /// <inheritdoc/>
+        internal override int Value => 0;
+
+        /// <inheritdoc/>
+        internal override bool ToEdge => true;
+    }
+
+    /// <summary>
+    /// Takes the saturation to 1, the area's right edge, and keeps the value; the default of End, as on a slider.
+    /// <see cref="ColorAreaAction.Large"/> does not change it.
+    /// </summary>
+    [Action("colorarea::End")]
+    public sealed class End : ColorAreaAction
+    {
+        /// <inheritdoc/>
+        internal override int Saturation => 1;
+
+        /// <inheritdoc/>
+        internal override int Value => 0;
+
+        /// <inheritdoc/>
+        internal override bool ToEdge => true;
     }
 }

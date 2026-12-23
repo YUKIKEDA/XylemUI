@@ -23,6 +23,7 @@
     <ProjectReference Include="..\..\samples\Selection\Selection.csproj" />
     <ProjectReference Include="..\..\samples\Status\Status.csproj" />
     <ProjectReference Include="..\..\samples\TextInput\TextInput.csproj" />
+    <ProjectReference Include="..\..\samples\Colors\Colors.csproj" />
     <ProjectReference Include="..\..\samples\Containers\Containers.csproj" />
     <ProjectReference Include="..\..\samples\Commands\Commands.csproj" />
     <ProjectReference Include="..\..\samples\Columns\Columns.csproj" />
