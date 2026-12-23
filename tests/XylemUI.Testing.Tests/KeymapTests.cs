@@ -167,6 +167,106 @@ public sealed class KeymapTests
     }
 
     /// <summary>
+    /// A key that starts only rows taken away with no action is not kept: it reaches the handlers at once, as GPUI's keymap drops
+    /// such rows from what is pending (<c>crates/gpui/src/keymap.rs</c> lines 255 to 267 of zed v1.25.3; Issue #1187).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A focused leaf with a key handler; its parent handles <c>Save</c>. The keymap has <c>ctrl-k ctrl-s</c> for <c>Save</c>,
+    ///   then <c>ctrl-k ctrl-s</c> with no action.
+    ///
+    /// Steps:
+    /// - Press Ctrl+K; press Ctrl+S.
+    ///
+    /// Expected:
+    /// - Neither key is handled and no key is kept; the key handler got K and then S, and <c>Save</c> did not run.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Key_ThatStartsOnlyRowsWithNoAction_IsNotKept()
+    {
+        var log = new List<string>();
+        await using HeadlessApp app = await Start(log, (leaf, parent) => parent.OnAction((in ActionEvent<Save> e) => log.Add("save")));
+        _ = app.Keymap.Bind("ctrl-k ctrl-s", new Save());
+        _ = app.Keymap.Bind("ctrl-k ctrl-s", null);
+
+        Assert.False(app.Keyboard.Press(Key.K, KeyModifiers.Control));
+        Assert.Equal(0, app.Input.PendingKeyCount);
+        Assert.False(app.Keyboard.Press(Key.S, KeyModifiers.Control));
+        Assert.Equal(0, app.Input.PendingKeyCount);
+
+        Assert.Equal(["key K", "key S"], log);
+    }
+
+    /// <summary>
+    /// A row bound again after the row that took it away decides, as the last row of the same keys does in GPUI's keymap: the first
+    /// key is kept, and the sequence runs its action (Issue #1187).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A focused leaf with a key handler; its parent handles <c>Save</c>. The keymap has <c>ctrl-k ctrl-s</c> for <c>Save</c>,
+    ///   then <c>ctrl-k ctrl-s</c> with no action, then <c>ctrl-k ctrl-s</c> for <c>Save</c> again.
+    ///
+    /// Steps:
+    /// - Press Ctrl+K; press Ctrl+S.
+    ///
+    /// Expected:
+    /// - Ctrl+K is handled and kept; Ctrl+S is handled, <c>Save</c> runs, and no key is kept. The key handler got no key.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Key_ThatStartsARowBoundAgainAfterItWasTakenAway_IsKept()
+    {
+        var log = new List<string>();
+        await using HeadlessApp app = await Start(log, (leaf, parent) => parent.OnAction((in ActionEvent<Save> e) => log.Add("save")));
+        _ = app.Keymap.Bind("ctrl-k ctrl-s", new Save());
+        _ = app.Keymap.Bind("ctrl-k ctrl-s", null);
+        _ = app.Keymap.Bind("ctrl-k ctrl-s", new Save());
+
+        Assert.True(app.Keyboard.Press(Key.K, KeyModifiers.Control));
+        Assert.Equal(1, app.Input.PendingKeyCount);
+        Assert.True(app.Keyboard.Press(Key.S, KeyModifiers.Control));
+        Assert.Equal(0, app.Input.PendingKeyCount);
+
+        Assert.Equal(["save"], log);
+    }
+
+    /// <summary>
+    /// Taking away a shorter part of a longer sequence leaves the longer row: the keys are kept until it is done, and it runs its
+    /// action, as in GPUI's keymap, where a row with no action takes away only the rows of the same keys (Issue #1187).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A focused leaf with a key handler; its parent handles <c>Save</c>. The keymap has <c>ctrl-k ctrl-s ctrl-t</c> for
+    ///   <c>Save</c>, then <c>ctrl-k ctrl-s</c> with no action.
+    ///
+    /// Steps:
+    /// - Press Ctrl+K; press Ctrl+S; press Ctrl+T.
+    ///
+    /// Expected:
+    /// - Ctrl+K and Ctrl+S are handled and kept (one key, then two); Ctrl+T is handled, <c>Save</c> runs, and no key is kept.
+    ///   The key handler got no key.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Key_ThatStartsALongerRow_WhosePartIsTakenAway_IsKept()
+    {
+        var log = new List<string>();
+        await using HeadlessApp app = await Start(log, (leaf, parent) => parent.OnAction((in ActionEvent<Save> e) => log.Add("save")));
+        _ = app.Keymap.Bind("ctrl-k ctrl-s ctrl-t", new Save());
+        _ = app.Keymap.Bind("ctrl-k ctrl-s", null);
+
+        Assert.True(app.Keyboard.Press(Key.K, KeyModifiers.Control));
+        Assert.Equal(1, app.Input.PendingKeyCount);
+        Assert.True(app.Keyboard.Press(Key.S, KeyModifiers.Control));
+        Assert.Equal(2, app.Input.PendingKeyCount);
+        Assert.True(app.Keyboard.Press(Key.T, KeyModifiers.Control));
+        Assert.Equal(0, app.Input.PendingKeyCount);
+
+        Assert.Equal(["save"], log);
+    }
+
+    /// <summary>
     /// When the next key is no part of a binding, the keys kept are delivered as plain keys, with the text they type, and the next
     /// key is looked up from the start.
     /// </summary>
@@ -529,6 +629,48 @@ public sealed class KeymapTests
         });
 
         Assert.Equal(runs * 2, saves);
+    }
+
+    /// <summary>
+    /// A binding of Control and a symbol acts on the key that types the symbol without Control, with Shift as the symbol needs it, also
+    /// as a later step; the key handlers read no character with Control.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A focused leaf whose key-down logs its character; the parent handles <c>Pick</c> and records its number. Rows for <c>ctrl-/</c>,
+    ///   <c>ctrl-?</c>, <c>ctrl--</c>, and <c>ctrl-k ctrl-[</c>.
+    ///
+    /// Steps:
+    /// - Press Control and the "/" key, with Shift too, Control and "-", and Control+K then Control and "[". Press Control, Alt, and "/".
+    ///
+    /// Expected:
+    /// - 1, 2, 3, 4. The last key reaches the handler alone, with no character.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task ControlAndASymbol_ActsOnTheKeyThatTypesIt()
+    {
+        var picked = new List<int>();
+        var characters = new List<int>();
+        await using HeadlessApp app = await Start([], (leaf, parent) =>
+        {
+            _ = leaf.On(KeyEventKind.Down, EventPhase.Bubble, (in KeyEvent e) => characters.Add(e.KeyChar.Value));
+            _ = parent.OnAction((in ActionEvent<Pick> e) => picked.Add(e.Action.Number));
+        });
+        _ = app.Keymap.Bind("ctrl-/", new Pick(1));
+        _ = app.Keymap.Bind("ctrl-?", new Pick(2));
+        _ = app.Keymap.Bind("ctrl--", new Pick(3));
+        _ = app.Keymap.Bind("ctrl-k ctrl-[", new Pick(4));
+
+        _ = app.Keyboard.Press(Key.OemQuestion, KeyModifiers.Control);
+        _ = app.Keyboard.Press(Key.OemQuestion, KeyModifiers.Control | KeyModifiers.Shift);
+        _ = app.Keyboard.Press(Key.OemMinus, KeyModifiers.Control);
+        _ = app.Keyboard.Press(Key.K, KeyModifiers.Control);
+        _ = app.Keyboard.Press(Key.OemOpenBrackets, KeyModifiers.Control);
+        _ = app.Keyboard.Press(Key.OemQuestion, KeyModifiers.Control | KeyModifiers.Alt);
+
+        Assert.Equal([1, 2, 3, 4], picked);
+        Assert.Equal([0], characters);
     }
 
     // An app of a focusable leaf under a parent under a root; the leaf logs its keys and its text, and `setup` adds to the leaf

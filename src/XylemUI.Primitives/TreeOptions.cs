@@ -77,4 +77,33 @@ public sealed record TreeOptions<T, TKey>
     /// <see cref="Primitive.ScrollBars"/>; a theme passes its own, such as Fluent's.
     /// </summary>
     public ScrollBarOptions? ScrollBars { get; init; }
+
+    /// <summary>
+    /// Gets a value indicating whether what invokes a node, Enter and a click on its row, toggles its check instead, as a tree select
+    /// that chooses many does (design §13.1, "ツリーから選ぶ Select"); it needs <see cref="Checked"/>.
+    /// </summary>
+    internal bool InvokeToggles { get; init; }
+
+    /// <summary>
+    /// Gets a node's check worked out by the tree's owner in place of the tree, from <see cref="Checked"/>: a tree select that shows the
+    /// nodes a search keeps links the checks over the whole tree, not over the nodes it shows (design §13.1, "ツリーから選ぶ Select").
+    /// It comes with <see cref="ToggleCheck"/>.
+    /// </summary>
+    internal Func<TKey, CheckState>? CheckOf { get; init; }
+
+    /// <summary>
+    /// Gets what toggles a node's check in place of the tree, with <see cref="CheckOf"/>.
+    /// </summary>
+    internal Action<TKey>? ToggleCheck { get; init; }
+
+    /// <summary>
+    /// Gets a value indicating whether the tree's rows take no focus and its keys come from the node that holds it, through the tree's
+    /// <c>ActOutside</c>: a tree select whose box takes the search (design §13.1, "ツリーから選ぶ Select"; Issue #1595's decision 14).
+    /// </summary>
+    internal bool KeysOutside { get; init; }
+
+    /// <summary>
+    /// Gets what is called when the row Tab stops at changes, the active row of a tree whose keys come from outside.
+    /// </summary>
+    internal Action? StopChanged { get; init; }
 }

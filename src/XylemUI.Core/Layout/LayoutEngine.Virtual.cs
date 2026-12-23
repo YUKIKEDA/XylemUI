@@ -59,6 +59,13 @@ internal static partial class LayoutEngine
         float main = horizontal ? known.Width : known.Height;
         if (float.IsNaN(main))
         {
+            // The length used here includes the estimates of the rows not measured yet: the layout that measures them tells whether
+            // they changed it (design §3.4, "フレームの中の段", Issue #1188's item 5a).
+            if (host is not null)
+            {
+                host.SizedByContent = true;
+            }
+
             main = mainInset + (host?.ContentLength() ?? 0);
             main = Math.Max(
                 Maybe.Clamp(main, horizontal ? min.Width : min.Height, horizontal ? max.Width : max.Height),
@@ -74,6 +81,7 @@ internal static partial class LayoutEngine
 
         // The rows first, so that the lengths the positions add up are this layout's; then each at its position.
         float? fixedExtent = host.FixedExtent;
+        float lengthBefore = host.ContentLength();
 
         // A box that also scrolls across gives each row its content's length across when it is longer than the content box's, and
         // scrolls across as far as the widest row laid out (design §3.4, "行 B4 で広げること", row B4's round 1, question 15).
@@ -81,13 +89,26 @@ internal static partial class LayoutEngine
         float widest = 0;
         float startMain = horizontal ? border.Left + padding.Left : border.Top + padding.Top;
         float startCross = horizontal ? content.Top : content.Left;
+
+        // A row's margins are a share of the list's content box's width, as CSS's are of the containing block's, also across a
+        // horizontal list (design §3.3, "%"; Issue #1188).
+        float width = horizontal ? Math.Max(0, main - mainInset) : innerCross;
         if (tiles is not null)
         {
-            widest = LayOutTiles(tree, host, tiles, firstChild, horizontal, innerCross, startMain, startCross);
+            widest = LayOutTiles(tree, host, tiles, firstChild, horizontal, innerCross, width, startMain, startCross);
         }
         else
         {
-            LayOutRows(tree, host, firstChild, horizontal, innerCross, fixedExtent, crossScrolls, startMain, startCross, ref widest);
+            LayOutRows(tree, host, firstChild, horizontal, innerCross, width, fixedExtent, crossScrolls, startMain, startCross, ref widest);
+        }
+
+        // A box whose length this pass took from its content compares its content length before and after the rows are measured, in
+        // this run, under the same gap and size across: a run that measured the box may have resolved a gap in percent as 0, and
+        // compared with it, the lengths never agreed (PR #1724's review). It does not compare its own length: a box a flex container
+        // shrank is always shorter than its content, but its content's length stops changing once its rows are measured.
+        if (host.SizedByContent && host.ContentLength() != lengthBefore)
+        {
+            host.LengthChanged = true;
         }
 
         // The columns of the rows count their positions from the content box's start (the owner's decision of Issue #1095). A box
@@ -132,6 +153,7 @@ internal static partial class LayoutEngine
         NodeHandle firstChild,
         bool horizontal,
         float innerCross,
+        float width,
         float? fixedExtent,
         bool crossScrolls,
         float startMain,
@@ -146,7 +168,7 @@ internal static partial class LayoutEngine
                 continue;
             }
 
-            Edges margin = EdgeInsets.ResolveOrZero(tree.Nodes.GetRef(child).Layout.Style.Margin, innerCross);
+            Edges margin = EdgeInsets.ResolveOrZero(tree.Nodes.GetRef(child).Layout.Style.Margin, width);
             float marginCross = horizontal ? margin.Vertical : margin.Horizontal;
             float marginMain = horizontal ? margin.Horizontal : margin.Vertical;
             float rowCross = Math.Max(0, innerCross - marginCross);
@@ -169,7 +191,7 @@ internal static partial class LayoutEngine
                 continue;
             }
 
-            Edges margin = EdgeInsets.ResolveOrZero(tree.Nodes.GetRef(child).Layout.Style.Margin, innerCross);
+            Edges margin = EdgeInsets.ResolveOrZero(tree.Nodes.GetRef(child).Layout.Style.Margin, width);
             float position = startMain + host.PositionOf(index);
             if (horizontal)
             {
@@ -194,6 +216,7 @@ internal static partial class LayoutEngine
         NodeHandle firstChild,
         bool horizontal,
         float innerCross,
+        float width,
         float startMain,
         float startCross
     )
@@ -206,7 +229,7 @@ internal static partial class LayoutEngine
                 continue;
             }
 
-            Edges margin = EdgeInsets.ResolveOrZero(tree.Nodes.GetRef(child).Layout.Style.Margin, innerCross);
+            Edges margin = EdgeInsets.ResolveOrZero(tree.Nodes.GetRef(child).Layout.Style.Margin, width);
             float marginCross = horizontal ? margin.Vertical : margin.Horizontal;
             float marginMain = horizontal ? margin.Horizontal : margin.Vertical;
             bool full = tiles.FullCount > 0 && tiles.IsFull(index);
@@ -227,7 +250,7 @@ internal static partial class LayoutEngine
                 continue;
             }
 
-            Edges margin = EdgeInsets.ResolveOrZero(tree.Nodes.GetRef(child).Layout.Style.Margin, innerCross);
+            Edges margin = EdgeInsets.ResolveOrZero(tree.Nodes.GetRef(child).Layout.Style.Margin, width);
             float position = startMain + host.PositionOf(index);
             float across = startCross + tiles.CrossOf(index, out _);
             if (horizontal)

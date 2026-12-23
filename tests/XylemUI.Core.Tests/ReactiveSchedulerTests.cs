@@ -6,6 +6,58 @@ namespace XylemUI.Tests;
 public sealed class ReactiveSchedulerTests(UiThreadFixture ui)
 {
     /// <summary>
+    /// A write of an equal value runs the readers only while the signal is marked for it, which a text field does while text is
+    /// composed (design §4.7, Issue #1164); no write allocates.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A signal of 5, and an effect that counts its runs.
+    ///
+    /// Steps:
+    /// - Write 5; mark the signal and write 5 twice; take the mark away and write 5.
+    /// - Then, in the windows of <c>PerformanceAssert.DoesNotAllocate</c>, write the iteration's number twice to a signal without the
+    ///   mark, and to one with it.
+    ///
+    /// Expected:
+    /// - The effect ran 0, 2, and 0 times. The windows allocate nothing.
+    /// </remarks>
+    [Fact]
+    public void Set_AnEqualValue_RunsTheReadersOnlyWhileMarked() =>
+        ui.Invoke(() =>
+        {
+            Signal<int> signal = Signal.Create(5);
+            int runs = 0;
+            using var effect = Effect.Create(() => runs += signal.Get() > 0 ? 1 : 0);
+            int Runs(Action write)
+            {
+                int before = runs;
+                write();
+                return runs - before;
+            }
+
+            int plain = Runs(() => signal.Set(5));
+            signal.TellsEqualWrites = true;
+            int marked = Runs(() =>
+            {
+                signal.Set(5);
+                signal.Set(5);
+            });
+            signal.TellsEqualWrites = false;
+            int after = Runs(() => signal.Set(5));
+
+            Assert.Equal((0, 2, 0), (plain, marked, after));
+            Signal<int> other = Signal.Create(0);
+            other.TellsEqualWrites = true;
+            PerformanceAssert.DoesNotAllocate(1_000, i =>
+            {
+                signal.Set(i);
+                signal.Set(i);
+                other.Set(i);
+                other.Set(i);
+            });
+        });
+
+    /// <summary>
     /// Several sets inside one batch run an effect that reads them once, after the batch.
     /// </summary>
     /// <remarks>
@@ -451,6 +503,52 @@ public sealed class ReactiveSchedulerTests(UiThreadFixture ui)
             {
                 child?.Dispose();
             }
+        });
+
+    /// <summary>
+    /// What <c>WhenSettled</c> is given runs once, after the last effect of the flush, and the effects of the signals it sets run in
+    /// the same flush; with no batch and no flush it runs now.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Three signals at 0. The first's effect sets the second and asks for an action that sets the third; the second's and the
+    ///   third's record their runs.
+    ///
+    /// Steps:
+    /// - Set the first to 1. Then ask for an action with no batch, and note that the call returned.
+    ///
+    /// Expected:
+    /// - The second's effect, the action, the third's effect, each once; then the other action before the return.
+    /// </remarks>
+    [Fact]
+    public void WhenSettled_RunsAfterTheLastEffect_InTheSameFlush() =>
+        ui.Invoke(() =>
+        {
+            Signal<int> first = Signal.Create(0);
+            Signal<int> second = Signal.Create(0);
+            Signal<int> third = Signal.Create(0);
+            var log = new List<string>();
+            using Effect asks = Effect.Create(() =>
+            {
+                if (first.Get() == 1)
+                {
+                    ReactiveRuntime.WhenSettled(() =>
+                    {
+                        log.Add("settled");
+                        third.Set(1);
+                    });
+                    second.Set(1);
+                }
+            });
+            using Effect seconds = Effect.Create(() => log.Add($"second {second.Get()}"));
+            using Effect thirds = Effect.Create(() => log.Add($"third {third.Get()}"));
+            log.Clear();
+
+            first.Set(1);
+            ReactiveRuntime.WhenSettled(() => log.Add("now"));
+            log.Add("returned");
+
+            Assert.Equal(["second 1", "settled", "third 1", "now", "returned"], log);
         });
 
     /// <summary>

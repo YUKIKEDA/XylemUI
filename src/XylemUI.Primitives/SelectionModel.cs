@@ -82,7 +82,8 @@ public sealed class SelectionModel<TKey>
 
     /// <summary>
     /// Gets or sets the number of the items of the list the selection belongs to, which <see cref="Count"/> reads after
-    /// <see cref="SelectAll"/>.
+    /// <see cref="SelectAll"/>. A list that becomes empty ends the selection of all, so that the items added later are not selected
+    /// (design §13.1, "Keys that are gone", Issue #1182).
     /// </summary>
     internal int ItemCount
     {
@@ -94,6 +95,11 @@ public sealed class SelectionModel<TKey>
                 field = value;
                 if (_all)
                 {
+                    if (value == 0)
+                    {
+                        ClearKeys();
+                    }
+
                     Changed();
                 }
             }
@@ -262,7 +268,8 @@ public sealed class SelectionModel<TKey>
 
     /// <summary>
     /// Selects all the items: the selection holds then the keys left out of all, none at first, so that it takes one step whatever the
-    /// number of items. The anchor stays.
+    /// number of items. An item added to the list later is selected too, until the list becomes empty, which ends it. The anchor
+    /// stays.
     /// </summary>
     /// <exception cref="InvalidOperationException">The mode is <see cref="SelectionMode.Single"/> or
     /// <see cref="SelectionMode.None"/>.</exception>

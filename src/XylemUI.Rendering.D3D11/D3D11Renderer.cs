@@ -171,6 +171,9 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     private RowBuffer _brushRows;
     private int[] _brushStarts = new int[16];
     private GpuFrameTimer? _gpuTimer;
+
+    // Whether the state stream is mapped in WriteInstances, so that its finally unmaps only a stream that was.
+    private bool _streamMapped;
     private (uint Count, long Qpc)[] _presents = [];
 
     // The texture of each slot of the window's TextureCache (row IM1).
@@ -418,6 +421,12 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     /// Gets the render target view, for the tests of the resize; null after a resize that failed.
     /// </summary>
     internal ID3D11RenderTargetView* RenderTargetView => _renderTarget;
+
+    /// <summary>
+    /// Gets the instance buffer, for the test of a grow that fails (Issue #1157): a test holds references to it and counts the
+    /// renderer's releases.
+    /// </summary>
+    internal nint InstanceBuffer => (nint)_instances;
 
     /// <summary>
     /// Gets a value indicating whether frames are measured (see <see cref="StartMeasuringFrames"/>).
@@ -1605,7 +1614,7 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
                 D3D11_INPUT_ELEMENT_DESC* elements = stackalloc D3D11_INPUT_ELEMENT_DESC[5];
                 InstanceElements(elements, names);
                 ID3D11InputLayout* layout;
-                HRESULT made = device->CreateInputLayout(elements, 5, code->GetBufferPointer(), code->GetBufferSize(), &layout);
+                HRESULT made = CreateInputLayout(device, elements, 5, code, &layout);
                 if (made < 0)
                 {
                     // The shader is not stored in the renderer yet, so its Dispose would not release it.
@@ -1635,9 +1644,28 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         return _statedShaders!;
     }
 
-    // The vertex shader of the commands inside a clip or a transform: the instance's elements and, from the second vertex buffer,
-    // its state and text scale (StateRef).
-    private static ID3D11VertexShader* CreateStatedVertexShader(ID3D11Device* device, out ID3D11InputLayout* inputLayout)
+    // CreateInputLayout, through the test hook (CreationFaults), which fails it as a device lost or out of memory does.
+    private static HRESULT CreateInputLayout(
+        ID3D11Device* device,
+        D3D11_INPUT_ELEMENT_DESC* elements,
+        uint count,
+        ID3DBlob* code,
+        ID3D11InputLayout** layout
+    )
+    {
+        HRESULT fault = CreationFaults.Result(FaultedObject.InputLayout);
+        return fault < 0 ? fault : device->CreateInputLayout(elements, count, code->GetBufferPointer(), code->GetBufferSize(), layout);
+    }
+
+    /// <summary>
+    /// Makes the vertex shader of the commands inside a clip or a transform: the instance's elements and, from the second vertex
+    /// buffer, its state and text scale (StateRef). Internal for the test of an input layout that fails (Issue #1157).
+    /// </summary>
+    /// <param name="device">The device.</param>
+    /// <param name="inputLayout">The input layout made with it.</param>
+    /// <returns>The shader.</returns>
+    /// <exception cref="InvalidOperationException">The shader or its input layout could not be made; nothing made is kept.</exception>
+    internal static ID3D11VertexShader* CreateStatedVertexShader(ID3D11Device* device, out ID3D11InputLayout* inputLayout)
     {
         ID3DBlob* code = Compile(QuadShaders.StatedVertexEntry, QuadShaders.VertexTarget, stated: true);
         try
@@ -1672,10 +1700,14 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
                     InstanceDataStepRate = 1,
                 };
                 ID3D11InputLayout* layout;
-                HResults.ThrowIfFailed(
-                    device->CreateInputLayout(elements, 7, code->GetBufferPointer(), code->GetBufferSize(), &layout),
-                    "ID3D11Device::CreateInputLayout"
-                );
+                HRESULT made = CreateInputLayout(device, elements, 7, code, &layout);
+                if (made < 0)
+                {
+                    // The shader made is released before the failure is thrown, as CreateVertexShader does (Issue #1157).
+                    _ = shader->Release();
+                    HResults.ThrowIfFailed(made, "ID3D11Device::CreateInputLayout");
+                }
+
                 inputLayout = layout;
                 return shader;
             }
@@ -1789,6 +1821,7 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
             BindFlags = (uint)bind,
             CPUAccessFlags = (uint)D3D11_CPU_ACCESS_FLAG.D3D11_CPU_ACCESS_WRITE,
         };
+        CreationFaults.ThrowIfAsked(FaultedObject.Buffer);
         ID3D11Buffer* buffer;
         HResults.ThrowIfFailed(device->CreateBuffer(&description, null, &buffer), "ID3D11Device::CreateBuffer");
         return buffer;
@@ -2188,17 +2221,17 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         }
         finally
         {
+            // Only what was mapped is unmapped: a map that failed, or one not reached after a failure, has nothing to end, and the
+            // buffer of a row buffer that failed to grow is gone (Issue #1157).
             _context->Unmap((ID3D11Resource*)_instances, 0);
-            if (list.ShapeCount > 0)
-            {
-                _shapeRows.Unmap(_context);
-            }
-
-            if (TMode.States && list.StateCount > 0)
+            _shapeRows.Unmap(_context);
+            if (_streamMapped)
             {
                 _context->Unmap((ID3D11Resource*)_stateStream, 0);
-                _stateRows.Unmap(_context);
+                _streamMapped = false;
             }
+
+            _stateRows.Unmap(_context);
         }
     }
 
@@ -2668,6 +2701,7 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
             _context->Map((ID3D11Resource*)_stateStream, 0, D3D11_MAP.D3D11_MAP_WRITE_DISCARD, 0, &mapped),
             "ID3D11DeviceContext::Map"
         );
+        _streamMapped = true;
         return new Span<StateRef>(mapped.pData, bound);
     }
 
@@ -2920,18 +2954,16 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     [MethodImpl(MethodImplOptions.NoInlining)]
     private void GrowInstances(int needed)
     {
+        // Each buffer is let go before the next is made, and its field cleared, so that a failure to make one (a device lost, out of
+        // memory) leaves no released buffer for Dispose or the next grow to release again (Issue #1157). The capacity is 0 until
+        // both are made, so that the next draw grows them again.
         int capacity = Math.Max(needed, _instanceCapacity * 2);
-        if (_instances is not null)
-        {
-            _ = _instances->Release();
-        }
-
+        _instanceCapacity = 0;
+        Release((IUnknown*)_instances);
+        _instances = null;
+        Release((IUnknown*)_stateStream);
+        _stateStream = null;
         _instances = CreateBuffer(_device, capacity * sizeof(QuadInstance), D3D11_BIND_FLAG.D3D11_BIND_VERTEX_BUFFER);
-        if (_stateStream is not null)
-        {
-            _ = _stateStream->Release();
-        }
-
         _stateStream = CreateBuffer(_device, capacity * sizeof(StateRef), D3D11_BIND_FLAG.D3D11_BIND_VERTEX_BUFFER);
         _instanceCapacity = capacity;
     }

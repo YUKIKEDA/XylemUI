@@ -56,7 +56,8 @@ public static class SynchronousRenderGuard
 
     private static void Exit(int depthAtEnter)
     {
-        if (_depth != depthAtEnter)
+        // A default scope (depth 0) did not come from Enter: ending it would take the depth below zero (Issue #1166).
+        if (depthAtEnter == 0 || _depth != depthAtEnter)
         {
             Invariant.Fail("Synchronous render scopes ended out of order.");
         }
@@ -82,7 +83,7 @@ public static class SynchronousRenderGuard
                 {
                     callback();
                 }
-                catch (Exception exception)
+                catch (Exception exception) when (exception is not InvariantViolationException)
                 {
                     (errors ??= []).Add(exception);
                 }

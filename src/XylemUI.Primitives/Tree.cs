@@ -224,7 +224,7 @@ public static partial class Primitive
                 {
                     IsEnabled = options.IsEnabled,
                     TextOf = textOf,
-                    OnInvoke = options.OnInvoke,
+                    OnInvoke = options.OnInvoke ?? (options.InvokeToggles ? static _ => { } : null),
                     RubberBand = false,
                     ScrollBars = options.ScrollBars,
                 }
@@ -302,6 +302,26 @@ public static partial class Primitive
         {
             index = _nodeOf.TryGetValue(k, out TreeNode? node) ? RowOf(node) : -1;
             return index >= 0;
+        }
+
+        // A node is there while its parent's children hold it now, and its parent is there: the nodes take a change of the lists when
+        // the batch ends (Settle).
+        protected override bool Holds(TKey k)
+        {
+            if (!_nodeOf.TryGetValue(k, out TreeNode? node))
+            {
+                return false;
+            }
+
+            for (; node.Parent is { } parent; node = parent)
+            {
+                if (!HoldsKey(parent.Source!, node.Key))
+                {
+                    return false;
+                }
+            }
+
+            return true;
         }
 
         // Reads a node's children: an effect of the node's own reads its list now, and again when it changes (question 19).
@@ -966,7 +986,11 @@ public static partial class Primitive
         protected override Element MakeLook(IReadOnlySignal<T> item, TKey k, IReadOnlySignal<bool> isSelected)
         {
             Computed<bool> isExpanded = Computed.Create(() => _expanded.Get().Contains(k));
-            Computed<CheckState>? check = _checks is null ? null : Computed.Create(() => CheckOf(k));
+            Func<TKey, CheckState>? owned = _options.CheckOf;
+            Computed<CheckState>? check =
+                _checks is null ? null
+                : owned is not null ? Computed.Create(() => owned(k))
+                : Computed.Create(() => CheckOf(k));
             var state = new RowState(this, k, _making, item, isExpanded, check);
             _rowOf[k] = state;
             Scope.OnCleanup(() =>
@@ -1047,15 +1071,38 @@ public static partial class Primitive
 
         private void Act(in ActionEvent<TreeAction> e)
         {
-            if (!TryRowKey(e.TargetNode, out TKey k) || !_nodeOf.TryGetValue(k, out TreeNode? node) || RowOf(node) < 0)
+            if (!TryRowKey(e.TargetNode, out TKey k) || !ActOn(k, e.Action.Step))
             {
                 e.Propagate();
-                return;
+            }
+        }
+
+        // A tree key of a tree whose rows take no focus, sent by the node that holds it: it acts on the row Tab stops at.
+        public void ActOutside(TreeStep step)
+        {
+            if (TryStop(out TKey k))
+            {
+                _ = ActOn(k, step);
+            }
+        }
+
+        protected override bool RowsTakeFocus => !_options.KeysOutside;
+
+        protected override bool TakesTab => !_options.KeysOutside;
+
+        protected override void StopChanged() => _options.StopChanged?.Invoke();
+
+        // A tree key on a node's row; false when the node has no row.
+        private bool ActOn(TKey k, TreeStep step)
+        {
+            if (!_nodeOf.TryGetValue(k, out TreeNode? node) || RowOf(node) < 0)
+            {
+                return false;
             }
 
             int row = RowOf(node);
 
-            switch (e.Action.Step)
+            switch (step)
             {
                 case TreeStep.Expand when node.Open && node.Count > 0:
                     MoveToRow(row + 1, row);
@@ -1082,6 +1129,8 @@ public static partial class Primitive
                 default:
                     break;
             }
+
+            return true;
         }
 
         // Moves to a row as the arrows along the list do, when its item can be chosen.
@@ -1158,6 +1207,20 @@ public static partial class Primitive
 
             ToggleCheck(k);
             return true;
+        }
+
+        // A tree select's tree that chooses many toggles a node's check where another tree invokes it: at Enter and at a click on the
+        // row (design §13.1, "ツリーから選ぶ Select").
+        protected override void Invoke(TKey k)
+        {
+            if (_options.InvokeToggles)
+            {
+                ToggleCheck(k);
+            }
+            else
+            {
+                base.Invoke(k);
+            }
         }
 
         // A double click on a node opens or closes it when nothing invokes it (the answer to question 38).
@@ -1316,6 +1379,12 @@ public static partial class Primitive
         // structure with the one before (question 22).
         private void ToggleCheck(TKey k)
         {
+            if (_checks is not null && _options.ToggleCheck is { } toggle)
+            {
+                toggle(k);
+                return;
+            }
+
             if (_checks is null || !_nodeOf.TryGetValue(k, out TreeNode? node))
             {
                 return;

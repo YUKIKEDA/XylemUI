@@ -27,6 +27,9 @@ internal enum NavigationStep
 /// </summary>
 public abstract class NavigationViewAction : IAction
 {
+    /// <inheritdoc/>
+    static void IAction.RegisterGroup() => PrimitiveGroups.NavigationView();
+
     /// <summary>
     /// Initializes a new instance of the <see cref="NavigationViewAction"/> class.
     /// </summary>
