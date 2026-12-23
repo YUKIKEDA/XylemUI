@@ -71,6 +71,11 @@ internal unsafe struct TsfInputScope
     [UnmanagedCallersOnly]
     private static int QueryInterface(TsfInputScope* self, Guid* iid, void** result)
     {
+        if (iid is null || result is null)
+        {
+            return E.E_POINTER;
+        }
+
         if (*iid == IID.IID_IUnknown || *iid == __uuidof<ITfInputScope>())
         {
             *result = self;
@@ -101,6 +106,11 @@ internal unsafe struct TsfInputScope
     [UnmanagedCallersOnly]
     private static int GetInputScopes(TsfInputScope* self, InputScope** scopes, uint* count)
     {
+        if (scopes is null || count is null)
+        {
+            return E.E_INVALIDARG;
+        }
+
         var array = (InputScope*)CoTaskMemAlloc((nuint)sizeof(InputScope));
         if (array is null)
         {
@@ -118,6 +128,11 @@ internal unsafe struct TsfInputScope
     [UnmanagedCallersOnly]
     private static int GetPhrase(TsfInputScope* self, void** phrases, uint* count)
     {
+        if (phrases is null || count is null)
+        {
+            return E.E_INVALIDARG;
+        }
+
         *phrases = null;
         *count = 0;
         return E.E_NOTIMPL;
@@ -127,6 +142,11 @@ internal unsafe struct TsfInputScope
     [UnmanagedCallersOnly]
     private static int GetString(TsfInputScope* self, void** value)
     {
+        if (value is null)
+        {
+            return E.E_INVALIDARG;
+        }
+
         *value = null;
         return E.E_NOTIMPL;
     }
