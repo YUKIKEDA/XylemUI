@@ -1169,7 +1169,7 @@ WebView のように、OS が自分で描く部品を UI の木の矩形に置�
 4. **切り抜き・変形・不透明度:** 画像（§5.0.4）と同じに、すべて効かせる。WebView の visual に、祖先の切り抜き（角の丸みを含む。`IDCompositionRectangleClip` は角の丸みを持てる、Microsoft Learn の `nn-dcomp-idcompositionrectangleclip`）、位置・拡大・回転（`IDCompositionVisual3::SetTransform`）、不透明度（`IDCompositionVisual3::SetOpacity`）を写す。入力の座標は、同じ変形の逆で直す（下の見本の SAMP `ViewComponent.cpp` 875〜878 行目と同じ）。
 5. **ショートカット:** WebView にフォーカスがある間も、アプリのショートカットを効かせる。WebView2 は、Ctrl か Alt を押した組み合わせ、文字にならないキー、Esc を `AcceleratorKeyPressed` で知らせる（REF `icorewebview2controller.md` 87〜104 行目）。知らせたキーをアプリのキーマップ（§7「ショートカットと動作」）に通し、割り当てがあれば `put_Handled(TRUE)` で頁に渡さず、アプリの動作を行う（同 107 行目は、早く `put_Handled` を呼ぶことを勧める）。割り当てが無ければ、頁が使う。
 6. **汎用の口:** HWND を持つほかのネイティブ部品（地図の SDK など）を置く口は、今は公開しない。置く仕組みは内部に持ち、要る時に行を足して公開する。
-7. **ローダー:** 公式の静的ライブラリ `WebView2Loader.lib` を、`XylemUI.WebView` に静的にリンクする。配る物は exe 1 つのままである（EDGE `how-to/static.md` 11〜38 行目、`concepts/distribution.md` 341〜350 行目）。
+7. **ローダー:** 公式の静的ライブラリ `WebView2LoaderStatic.lib`（パッケージ `Microsoft.Web.WebView2` 1.0.3912.50 の `build/native/x64` にある名前。EDGE の文書は `WebView2Loader.lib` と書く）を、`XylemUI.WebView` に静的にリンクする。配る物は exe 1 つのままである（EDGE `how-to/static.md` 11〜38 行目、`concepts/distribution.md` 341〜350 行目）。
 8. **a11y:** 頁の中身を、読み上げソフトに WebView のノードの下で伝えるため、AccessKit に変更を出す（下の「AccessKit と UIA」）。XylemUI の中で AccessKit の根を包む形は採らない。上流は外の人のプルリクエストを受けないので、行 AX2 と同じく、オーナーが書く issue とコメントで出し、今はフォークしない（§4.4.1「行 AX2 まで待つもの」、決定（Issue #912））。
 
 **オーナーに改めて伺うこと（同じ記録の「改めて伺う条件」）:**
