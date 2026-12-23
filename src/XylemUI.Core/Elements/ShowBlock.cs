@@ -129,15 +129,25 @@ internal sealed class ShowBlock
         _presence!.Run(0);
     }
 
-    // The part that left gives way to the part of the condition's last truth, which enters from nothing.
+    // The part that left gives way to the part of the condition's last truth, which enters from nothing. A frame runs this outside
+    // any batch, and a part that took the focus again while it left loses it here: what a handler of the focus-out sets, the
+    // condition too, waits until the parts are exchanged (Issue #1168).
     private void Swap()
     {
-        _leaving = false;
-        Show(_target);
-        if (Node != _placeholder)
+        ReactiveRuntime.EnterBatch();
+        try
         {
-            _presence!.Start(0);
-            _presence.Run(1);
+            _leaving = false;
+            Show(_target);
+            if (Node != _placeholder)
+            {
+                _presence!.Start(0);
+                _presence.Run(1);
+            }
+        }
+        finally
+        {
+            ReactiveRuntime.ExitBatch();
         }
     }
 
