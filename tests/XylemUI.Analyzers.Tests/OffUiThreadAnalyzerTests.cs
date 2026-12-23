@@ -6,7 +6,8 @@ namespace XylemUI.Analyzers.Tests;
 // XYLEM100 (design §2.2, "Analyzers"): a UI-thread-only API called in a lambda that Task.Run, the thread pool, or a new thread runs.
 public sealed class OffUiThreadAnalyzerTests
 {
-    // A type of the app's with the attribute on a constructor, one accessor, a virtual method, and an interface's method.
+    // A type of the app's with the attribute on a constructor, one accessor of a property or an event, a virtual
+    // method, and an interface's method.
     private const string Prelude = """
         using System;
         using System.Threading;
@@ -32,6 +33,15 @@ public sealed class OffUiThreadAnalyzerTests
 
             public int Count { [UiThreadOnly] get; set; }
 
+            public event Action Added { [UiThreadOnly] add { } remove { } }
+
+            public event Action Removed { add { } [UiThreadOnly] remove { } }
+
+            [method: UiThreadOnly]
+            public event Action? Both;
+
+            public void Raise() => Both?.Invoke();
+
             [UiThreadOnly]
             public virtual void Paint() { }
 
@@ -55,7 +65,8 @@ public sealed class OffUiThreadAnalyzerTests
     ///   <c>ThreadPool.UnsafeQueueUserWorkItem</c>; <c>new Thread</c>; a read of <c>IReadOnlySignal&lt;T&gt;.Get</c> (the attribute on
     ///   the interface's member); <c>Computed&lt;T&gt;.Get</c> (a generic type's member); the setter of <c>ImageCache.MaximumCount</c>
     ///   (the attribute on the property); a constructor of the app's own; the setter of a property whose setter alone carries it; the getter of one whose getter
-    ///   alone carries it;
+    ///   alone carries it; that setter as a target of a deconstruction, alone and in a nested tuple; that getter in the tuple a
+    ///   deconstruction reads; <c>+=</c> and <c>-=</c> of an event whose accessor carries it, or whose two accessors do;
     ///   an interface method of the app's own; <c>Scope.Create</c> in a block body, whose own lambda argument is not looked into.
     ///
     /// Steps:
@@ -76,6 +87,12 @@ public sealed class OffUiThreadAnalyzerTests
     [InlineData("Task.Run(() => new Widget());", "new Widget()")]
     [InlineData("Task.Run(() => widget.Size = 3);", "widget.Size")]
     [InlineData("Task.Run(() => widget.Count);", "widget.Count")]
+    [InlineData("Task.Run(() => (widget.Size, _) = (3, 4));", "widget.Size")]
+    [InlineData("Task.Run(() => (_, (widget.Size, _)) = (1, (3, 4)));", "widget.Size")]
+    [InlineData("Task.Run(() => (_, _) = (widget.Count, 4));", "widget.Count")]
+    [InlineData("Task.Run(() => widget.Added += Work);", "widget.Added")]
+    [InlineData("Task.Run(() => widget.Removed -= Work);", "widget.Removed")]
+    [InlineData("Task.Run(() => widget.Both += Work);", "widget.Both")]
     [InlineData("Task.Run(() => worker.Work());", "worker.Work()")]
     [InlineData("Task.Run(() => { _ = Scope.Create(() => { }); });", "Scope.Create(() => { })")]
     public async Task Call_OfAUiThreadOnlyMemberInALambdaOnAnotherThread_IsReported(string body, string call)
@@ -96,7 +113,8 @@ public sealed class OffUiThreadAnalyzerTests
     /// Preconditions:
     /// - Cases: a method group (<c>Task.Run(Work)</c>); a delegate kept in a variable; a lambda in parentheses; a lambda inside
     ///   the body; a local function inside the body; <c>Task.Factory.StartNew</c>; <c>ContinueWith</c>; a read of the property
-    ///   whose setter alone carries the attribute; the setter of a property whose getter alone carries it; a constructor without it; an override of a method that carries it; a call of
+    ///   whose setter alone carries the attribute; the setter of a property whose getter alone carries it, also as a target of a
+    ///   deconstruction; the accessor of an event that does not carry it; a constructor without it; an override of a method that carries it; a call of
     ///   the class's method that implements an interface method that carries it; a signal set outside any lambda.
     ///
     /// Steps:
@@ -115,6 +133,9 @@ public sealed class OffUiThreadAnalyzerTests
     [InlineData("Task.CompletedTask.ContinueWith(_ => signal.Set(1));")]
     [InlineData("Task.Run(() => widget.Size);")]
     [InlineData("Task.Run(() => widget.Count = 3);")]
+    [InlineData("Task.Run(() => (widget.Count, _) = (3, 4));")]
+    [InlineData("Task.Run(() => widget.Added -= Work);")]
+    [InlineData("Task.Run(() => widget.Removed += Work);")]
     [InlineData("Task.Run(() => new Widget(3));")]
     [InlineData("Task.Run(() => derived.Paint());")]
     [InlineData("Task.Run(() => widget.Work());")]
