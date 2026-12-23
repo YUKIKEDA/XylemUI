@@ -112,10 +112,11 @@ public static class TodoApp
                             FilterButton(model, TodoFilter.All, "All"),
                             FilterButton(model, TodoFilter.Active, "Active"),
                             FilterButton(model, TodoFilter.Done, "Done"),
-                            Styled(Text((ref text) => text.Write(model.NewestFirst.Get() ? "Newest first" : "Oldest first")), model.Reverse)
+                            Styled(Text((ref text) => text.Write(model.NewestFirst.Get() ? "Newest first" : "Oldest first")), model.Reverse),
+                            Styled(Text("Export…"), () => _ = ExportAsync(model)),
+                            Styled(Text("Import…"), () => _ = ImportAsync(model))
                         )
                         .Gap(6),
-                    Row(Styled(Text("Export…"), () => _ = ExportAsync(model)), Styled(Text("Import…"), () => _ = ImportAsync(model))).Gap(6),
                     Box()
                         .Overflow(Overflow.Visible, Overflow.Scroll)
                         .VirtualFor(model.Shown, item => item.Id, item => ItemRow(model, item))
