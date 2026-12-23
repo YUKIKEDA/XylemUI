@@ -161,6 +161,125 @@ public sealed class TextEditorTests
     }
 
     /// <summary>
+    /// A single-line field keeps the text before the first line break of whatever the user puts in: typed, written by an input method
+    /// into a range, or composed, as of a paste; a break already in the text that the app wrote stays (Issue #1191).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Single-line editors holding "ab", the caret at 1; one more holding "a\nb", the caret at its end; a multi-line one holding
+    ///   "ab", the caret at 1.
+    ///
+    /// Steps:
+    /// - Type "x\ny" into the first; replace the range 0 to 1 of the second with "x\r\ny"; compose "x\ny" at 1 of the third and end
+    ///   the composition; type "\n" into the fourth; type "c" into the fifth; type "x\ny" into the multi-line one. Undo the first.
+    ///
+    /// Expected:
+    /// - "axb", with the caret at 2 and the edit told as changed by the rules; "xb"; "axb"; "ab"; "a\nbc"; "ax\nyb". The undo gives
+    ///   "ab".
+    /// </remarks>
+    [Fact]
+    public void SingleLine_TypedAndComposedLineBreaks_CutTheText()
+    {
+        static TextEditor Holding(string text, int caret, bool multiline = false)
+        {
+            var editor = new TextEditor(multiline);
+            editor.Reset(text);
+            editor.MoveTo(caret, extend: false);
+            return editor;
+        }
+
+        TextEditor typed = Holding("ab", 1);
+        _ = typed.Type("x\ny", Start);
+        (string, TextSelection, bool) first = (typed.Text, typed.Selection, typed.Reshaped);
+        TextEditor replaced = Holding("ab", 1);
+        _ = replaced.ReplaceRange(0, 1, "x\r\ny", Start);
+        TextEditor composed = Holding("ab", 1);
+        TextSelection before = composed.Selection;
+        composed.Compose(1, 1, "x\ny", 4);
+        _ = composed.EndComposition("ab", before, 1, 4, Start);
+        TextEditor alone = Holding("ab", 1);
+        _ = alone.Type("\n", Start);
+        TextEditor apps = Holding("a\nb", 3);
+        _ = apps.Type("c", Start);
+        TextEditor many = Holding("ab", 1, multiline: true);
+        _ = many.Type("x\ny", Start);
+        _ = typed.Undo();
+
+        Assert.Equal(("axb", TextSelection.Collapsed(2), true), first);
+        Assert.Equal(("xb", "axb", "ab"), (replaced.Text, composed.Text, alone.Text));
+        Assert.Equal(("a\nbc", "ax\nyb"), (apps.Text, many.Text));
+        Assert.Equal("ab", typed.Text);
+    }
+
+    /// <summary>
+    /// A range an input method gives is written as told, inside a grapheme too, and grows only where the edit would leave half of a
+    /// character: one unit of a surrogate pair. An empty range in a pair moves to the pair's start.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An editor holding the text given; "X" is a letter, U+1F600 a character of two units, and U+0301 a combining accent.
+    ///
+    /// Steps:
+    /// - Replace the range with the inserted text; in another editor with the same text, compose it there with the caret at its end.
+    ///
+    /// Expected:
+    /// - Both hold the text expected. The caret is after the inserted text, or at the end of the grapheme it is in after a
+    ///   replacement.
+    /// </remarks>
+    /// <param name="text">The text before.</param>
+    /// <param name="start">The start of the range.</param>
+    /// <param name="end">The end of the range.</param>
+    /// <param name="inserted">The text inserted.</param>
+    /// <param name="expected">The text after.</param>
+    /// <param name="caret">The caret after.</param>
+    [Theory]
+    [InlineData("a\uD83D\uDE00b", 2, 4, "X", "aX", 2)]
+    [InlineData("a\uD83D\uDE00b", 0, 2, "X", "Xb", 1)]
+    [InlineData("a\uD83D\uDE00b", 2, 2, "X", "aX\uD83D\uDE00b", 2)]
+    [InlineData("\uD83D\uDE00\uD83D\uDE01", 1, 3, "", "", 0)]
+    [InlineData("a\uD83D\uDE00b", 1, 3, "X", "aXb", 2)]
+    [InlineData("ae\u0301b", 2, 3, "\u0300", "ae\u0300b", 3)]
+    public void InputMethodRange_KeepsSurrogatePairsWhole(string text, int start, int end, string inserted, string expected, int caret)
+    {
+        var replaced = new TextEditor(multiline: false);
+        replaced.Reset(text);
+        _ = replaced.ReplaceRange(start, end, inserted, Start);
+        var composed = new TextEditor(multiline: false);
+        composed.Reset(text);
+        composed.Compose(start, end, inserted, start + inserted.Length);
+
+        Assert.Equal((expected, expected), (replaced.Text, composed.Text));
+        Assert.Equal((caret, caret), (replaced.Selection.Caret, composed.Selection.Caret));
+    }
+
+    /// <summary>
+    /// A range that cuts a character in half stays as told when the text put there brings the missing half, as an input method that
+    /// composes over the text that is there does.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Editors holding "a", U+1F600 (D83D DE00), and "b".
+    ///
+    /// Steps:
+    /// - Compose DE01 over the character's second unit (2 to 3); in another, compose D83D over its first (1 to 2).
+    ///
+    /// Expected:
+    /// - "a", U+1F601, "b"; and the text as it was.
+    /// </remarks>
+    [Fact]
+    public void InputMethodRange_WithTheMissingHalf_StaysAsTold()
+    {
+        var second = new TextEditor(multiline: false);
+        second.Reset("a\uD83D\uDE00b");
+        second.Compose(2, 3, "\uDE01", 3);
+        var first = new TextEditor(multiline: false);
+        first.Reset("a\uD83D\uDE00b");
+        first.Compose(1, 2, "\uD83D", 2);
+
+        Assert.Equal(("a\uD83D\uDE01b", "a\uD83D\uDE00b"), (second.Text, first.Text));
+    }
+
+    /// <summary>
     /// Edits less than 300 ms apart are one group of undo; a move, a paste, and a cut each start a group; an edit after an undo
     /// forgets the redo; a text set from outside forgets the undo.
     /// </summary>

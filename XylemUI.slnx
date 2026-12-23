@@ -17,10 +17,12 @@
     <Project Path="samples/Status/Status.csproj" />
     <Project Path="samples/TextInput/TextInput.csproj" />
     <Project Path="samples/Containers/Containers.csproj" />
+    <Project Path="samples/Colors/Colors.csproj" />
     <Project Path="samples/People/People.csproj" />
     <Project Path="samples/Commands/Commands.csproj" />
     <Project Path="samples/Columns/Columns.csproj" />
     <Project Path="samples/Navigation/Navigation.csproj" />
+    <Project Path="samples/TabOverview/TabOverview.csproj" />
     <Project Path="samples/Dialogs/Dialogs.csproj" />
     <Project Path="samples/Calendar/Calendar.csproj" />
     <Project Path="samples/TreeList/TreeList.csproj" />

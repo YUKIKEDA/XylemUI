@@ -13,6 +13,41 @@ namespace XylemUI.Tests;
 public sealed class VirtualFillTests(UiThreadFixture ui)
 {
     /// <summary>
+    /// A row's percentage margins are a share of the list's content box's width, across a horizontal list too, as padding, border,
+    /// and margin take the parent's width in CSS (design §3.3, "%"; Issue #1188): not of its height.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The horizontal list 200 x 100 of 10 items, each row a box 30 wide, with no row filling the viewport and no snap.
+    ///
+    /// Steps:
+    /// - Give the row 0 a margin of 10 % on its left and its top; run a frame; read the row's box.
+    ///
+    /// Expected:
+    /// - The row starts at (20, 20), 10 % of the width of 200 on both sides; with the height as the basis, it would be (10, 10).
+    /// </remarks>
+    [Fact]
+    public void Rows_PercentMargins_TakeTheWidthOfAHorizontalList() =>
+        ui.Invoke(() =>
+        {
+            using var scene = new Scene(new VirtualOptions { CacheExtent = 0 }, snap: false);
+            NodeHandle row = scene.RowNode(0);
+            LayoutStyle style = scene.Tree.Nodes.GetRef(row).Layout.Style;
+            var tenth = LengthPercentageAuto.Percent(0.1f);
+            scene.Tree.SetStyle(
+                row,
+                style with
+                {
+                    Margin = new EdgeInsets<LengthPercentageAuto>(tenth, tenth, LengthPercentageAuto.Px(0), LengthPercentageAuto.Px(0)),
+                }
+            );
+            scene.Frames(1);
+
+            Rect rect = scene.RowRect(0);
+            Assert.Equal((20f, 20f), (rect.X, rect.Y));
+        });
+
+    /// <summary>
     /// Every row takes the content box's length along the axis and is not measured: a row whose content asks for 30 is 200 wide,
     /// and the next row starts at 200. When the box gets wider, the rows follow it and the list stays on its page.
     /// </summary>
@@ -213,6 +248,8 @@ public sealed class VirtualFillTests(UiThreadFixture ui)
         public Vector2 Offset => List.Scroll.OffsetValue;
 
         public Rect RowRect(int index) => FrameRunner.WindowBox(_rows[index]);
+
+        public NodeHandle RowNode(int index) => _rows[index];
 
         // Makes the box that wide and runs a frame.
         public void Width(float width)

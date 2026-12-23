@@ -48,7 +48,7 @@ public static class Signal
 /// <typeparam name="T">The type of the value.</typeparam>
 public sealed class Signal<T> : ReactiveNode, IReadOnlySignal<T>
 {
-    private readonly IEqualityComparer<T>? _comparer;
+    private IEqualityComparer<T>? _comparer;
     private T _value;
 
     /// <summary>
@@ -64,6 +64,19 @@ public sealed class Signal<T> : ReactiveNode, IReadOnlySignal<T>
 
     /// <inheritdoc />
     internal override uint Depth => 0;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether a write of a value equal to the current one counts as a change too. A text field sets
+    /// it on its text while it shows more than the text holds: the text being composed (design §4.7).
+    /// </summary>
+    /// <remarks>
+    /// The comparer says it, so that a signal is not larger for it and <see cref="Set"/> has nothing more to check.
+    /// </remarks>
+    internal bool TellsEqualWrites
+    {
+        get => _comparer is NothingEqual;
+        set => _comparer = value == TellsEqualWrites ? _comparer : OtherComparer();
+    }
 
     /// <inheritdoc />
     [UiThreadOnly]
@@ -87,8 +100,9 @@ public sealed class Signal<T> : ReactiveNode, IReadOnlySignal<T>
     }
 
     /// <summary>
-    /// Sets the value. A value equal to the current one does nothing. Otherwise the readers are marked dirty, and the effects
-    /// run when the outermost batch ends (design §2.2.1); outside a batch, before this method returns.
+    /// Sets the value. The readers are marked dirty, and the effects run when the outermost batch ends (design §2.2.1); outside a
+    /// batch, before this method returns. A value equal to the current one does nothing, except in the text of a field where text is
+    /// being composed: it ends the composition there, as any value does, and the readers run (design §4.7).
     /// </summary>
     /// <param name="value">The new value.</param>
     /// <exception cref="InvalidOperationException">
@@ -122,5 +136,18 @@ public sealed class Signal<T> : ReactiveNode, IReadOnlySignal<T>
         {
             ReactiveRuntime.ExitBatch();
         }
+    }
+
+    // The comparer to change to when the mark is set or taken away.
+    private IEqualityComparer<T>? OtherComparer() => _comparer is NothingEqual marked ? marked.Own : new NothingEqual(_comparer);
+
+    // Finds no two values equal. It keeps the signal's own comparer.
+    private sealed class NothingEqual(IEqualityComparer<T>? own) : IEqualityComparer<T>
+    {
+        public IEqualityComparer<T>? Own { get; } = own;
+
+        public bool Equals(T? x, T? y) => false;
+
+        public int GetHashCode(T obj) => 0;
     }
 }

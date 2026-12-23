@@ -23,7 +23,7 @@ internal static class MessageRegistration
     /// <param name="output">Where the file goes and the diagnostics are reported.</param>
     /// <param name="compilation">What the generator read of the compilation.</param>
     /// <param name="dictionaries">The dictionaries and translations written for the assembly, with no error.</param>
-    public static void Write(SourceProductionContext output, CompilationInfo compilation, List<MessageDictionary> dictionaries)
+    public static void Write(GeneratorSink output, CompilationInfo compilation, List<MessageDictionary> dictionaries)
     {
         var own = new List<(MessageDictionary Dictionary, Bundle Bundle)>();
         foreach (MessageDictionary dictionary in dictionaries)
@@ -43,7 +43,7 @@ internal static class MessageRegistration
         if (compilation.IsApp)
         {
             List<ReferencedBundle> referenced = Declared(output, compilation, dictionaries);
-            if (own.Count == 0 && referenced.Count == 0)
+            if (!output.WritesSources || (own.Count == 0 && referenced.Count == 0))
             {
                 return;
             }
@@ -68,7 +68,8 @@ internal static class MessageRegistration
         }
         else
         {
-            if (own.Count == 0)
+            // A library reports nothing here; a run that keeps the diagnostics makes no text.
+            if (!output.WritesSources || own.Count == 0)
             {
                 return;
             }
@@ -116,7 +117,7 @@ internal static class MessageRegistration
     // search takes among all of the dictionary's locales (design §4.11, "束を探す順"), unless that is the template, which the base
     // falls back to. Run on the same locales, the search of the running app then takes the same one: no locale left out could have
     // come before it. Two assemblies that give a dictionary one locale are an error.
-    private static List<ReferencedBundle> Declared(SourceProductionContext output, CompilationInfo compilation, List<MessageDictionary> dictionaries)
+    private static List<ReferencedBundle> Declared(GeneratorSink output, CompilationInfo compilation, List<MessageDictionary> dictionaries)
     {
         var declared = new List<LocaleTag>();
         foreach (MessageDictionary dictionary in dictionaries)
@@ -134,9 +135,7 @@ internal static class MessageRegistration
                 }
                 else
                 {
-                    output.ReportDiagnostic(
-                        Diagnostic.Create(MessageDiagnostics.BadDeclaredLocale, locales.Location?.ToLocation() ?? Location.None, tag)
-                    );
+                    output.Report(MessageDiagnostics.BadDeclaredLocale, locales.Location?.ToLocation() ?? Location.None, tag);
                 }
             }
         }
@@ -181,16 +180,14 @@ internal static class MessageRegistration
                 {
                     string found =
                         first.Locale == bundle.Locale ? string.Empty : " (" + first.Locale + " and " + bundle.Locale + ", with their likely script)";
-                    output.ReportDiagnostic(
-                        Diagnostic.Create(
-                            MessageDiagnostics.TwoBundles,
-                            Location.None,
-                            first.Assembly,
-                            bundle.Assembly,
-                            bundle.DisplayName,
-                            locale.Tag,
-                            found
-                        )
+                    output.Report(
+                        MessageDiagnostics.TwoBundles,
+                        Location.None,
+                        first.Assembly,
+                        bundle.Assembly,
+                        bundle.DisplayName,
+                        locale.Tag,
+                        found
                     );
                     continue;
                 }
