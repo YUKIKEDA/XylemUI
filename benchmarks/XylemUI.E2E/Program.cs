@@ -27,8 +27,6 @@
 //                              --bars puts the Fluent scroll bars that always show on the scroll container or the list, row B10;
 //                              --avatars N draws N Fluent avatars whose ring moves, alternating with the same avatars
 //                              without it every 60 frames, row B11;
-//                              --tiles N draws a Fluent GridView of N tiles with pictures, all made and still, each with the
-//                              rounded clip of its corners, or none with --no-tile-clip, row B4 13a;
 //                              --resizes N presents N frames on the synchronous resize path first, as a resize drag does, row R3;
 //                              --resizes-late N presents N of them after frame 300 while a frame waits for its late start)
 //                              (with --tree the window is the Windows host's and the tree its window core's, on a thread in COM's
@@ -377,8 +375,6 @@ int RunFrames(bool wmSize)
             scroll: args.Contains("--scroll"),
             bars: args.Contains("--bars"),
             avatars: Option("--avatars", 0),
-            tiles: Option("--tiles", 0),
-            tileClip: !args.Contains("--no-tile-clip"),
             list: Array.IndexOf(args, "--list") is int listAt and >= 0 && listAt + 1 < args.Length ? args[listAt + 1] : string.Empty,
             resizes: resizes,
             resizesLate: resizesLate,
