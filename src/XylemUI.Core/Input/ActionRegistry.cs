@@ -56,13 +56,22 @@ public static class ActionRegistry
     /// <param name="actionType">The type of the action, which <paramref name="create"/> makes.</param>
     /// <param name="create">Makes an action of the type with its default arguments.</param>
     /// <param name="set">Sets an argument of an action of the type from its text; <see langword="null"/> for an action with none.</param>
-    /// <exception cref="ArgumentException">The name is empty.</exception>
+    /// <exception cref="ArgumentException">The name is empty, or, in a debug build, <paramref name="create"/> makes another type.</exception>
     /// <exception cref="InvalidOperationException">Another type has the name, or the type has another name.</exception>
     public static void Register(string name, Type actionType, Func<IAction> create, ActionArgumentSetter? set = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(name);
         ArgumentNullException.ThrowIfNull(actionType);
         ArgumentNullException.ThrowIfNull(create);
+
+        // The type is not checked against what create makes in a release build: only the generated table calls this, and it
+        // passes typeof of the type it news. A debug build checks it, which makes an action once.
+#if DEBUG
+        if (create().GetType() != actionType)
+        {
+            throw new ArgumentException($"The action '{name}' is made as another type than '{actionType}'.", nameof(create));
+        }
+#endif
         lock (Gate)
         {
             if (ByType.TryGetValue(actionType, out string? existing))
