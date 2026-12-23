@@ -30,10 +30,11 @@
     <ProjectReference Include="..\..\samples\PageStack\PageStack.csproj" />
     <ProjectReference Include="..\..\samples\Dialogs\Dialogs.csproj" />
     <ProjectReference Include="..\..\samples\People\People.csproj" />
-    <!-- Under an alias: the samples' namespaces Calendar and TitleBar would hide the bare Calendar(...) and TitleBar(...) of
-         Primitive that the tests call (CS0118). -->
+    <!-- Under an alias: the samples' namespaces Calendar, TitleBar, and TabOverview would hide the bare calls of Primitive's
+         functions of those names in the tests (CS0118). -->
     <ProjectReference Include="..\..\samples\Calendar\Calendar.csproj" Aliases="CalendarSample" />
     <ProjectReference Include="..\..\samples\TitleBar\TitleBar.csproj" Aliases="TitleBarSample" />
+    <ProjectReference Include="..\..\samples\TabOverview\TabOverview.csproj" Aliases="TabOverviewSample" />
     <!-- The app tests run headless, as [UiFact] tests (design §12, row P02a). -->
     <ProjectReference Include="..\..\src\XylemUI.Testing.XUnit\XylemUI.Testing.XUnit.csproj" />
     <!-- The pixels and the goldens are drawn headless on WARP (design §12.3, row P02a2). -->

@@ -216,6 +216,308 @@ public sealed class FluentTabOverviewTests
     }
 
     /// <summary>
+    /// A card has Fluent's corners and shadow, and a larger shadow while the pointer is over it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app, light, of an open overview of the tabs "A" and "B".
+    ///
+    /// Steps:
+    /// - Pump; read the corners and the shadows of the card "B" and of its surface. Move the pointer over the title; pump; read them.
+    ///   Move it away; pump; read them.
+    ///
+    /// Expected:
+    /// - borderRadiusMedium on both; shadow4, then shadow8 while the pointer is over the card, then shadow4: the ambient part on the
+    ///   card and the key part on the surface.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Card_HasTheCornersAndTheShadow_AndALargerOneUnderThePointer()
+    {
+        var scene = new Scene();
+        await using HeadlessApp app = await scene.StartAsync(Light);
+        FluentTheme theme = LightTheme;
+        NodeVisual card = VisualOf(app, scene.CardOf(app, "B"));
+        NodeVisual surface = VisualOf(app, scene.PartsOf(app, "B").Surface);
+        var corners = new CornerRadii(theme.Radii.BorderRadiusMedium);
+
+        Assert.Equal((corners, corners), (card.Radii, surface.Radii));
+        Assert.Equal((theme.Shadows.Shadow4.Ambient, theme.Shadows.Shadow4.Key), (card.Shadow!.Value, surface.Shadow!.Value));
+        Rect title = app.Frames.WindowBox(scene.Titles["B"].Node);
+        app.Pointer.Move((int)title.X + 2, (int)title.Y + 2);
+        _ = app.PumpAndSettle();
+        Assert.Equal((theme.Shadows.Shadow8.Ambient, theme.Shadows.Shadow8.Key), (card.Shadow!.Value, surface.Shadow!.Value));
+        app.Pointer.Move(1, 1);
+        _ = app.PumpAndSettle();
+        Assert.Equal((theme.Shadows.Shadow4.Ambient, theme.Shadows.Shadow4.Key), (card.Shadow!.Value, surface.Shadow!.Value));
+    }
+
+    /// <summary>
+    /// The frame of the selected card changes no layout: every part of both cards stays where it was as the selection moves.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app, light, of an open overview of the tabs "A" and "B", "A" selected.
+    ///
+    /// Steps:
+    /// - Pump; read the rectangles of the card, the label, the close button, and the picture of each tab. Select "B"; pump; read them.
+    ///
+    /// Expected:
+    /// - The same rectangles.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Selection_MovesNoPartOfACard()
+    {
+        var scene = new Scene();
+        await using HeadlessApp app = await scene.StartAsync(Light);
+        Rect[] before = Boxes();
+
+        scene.Selected.Set("B");
+        _ = app.PumpAndSettle();
+
+        Assert.Equal(before, Boxes());
+
+        Rect[] Boxes() =>
+            [
+                .. scene
+                    .Looks.Keys.Order(StringComparer.Ordinal)
+                    .SelectMany(name =>
+                        new[]
+                        {
+                            scene.CardOf(app, name),
+                            scene.Labels[name].Node,
+                            scene.Looks[name].CloseButton!.Value.Node,
+                            scene.Looks[name].Thumbnail.Node,
+                        }
+                    )
+                    .Select(node => app.Frames.WindowBox(node)),
+            ];
+    }
+
+    /// <summary>
+    /// A tab whose picture does not exist yet leaves the picture's place empty: it is as large as another card's, and nothing is
+    /// drawn in it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app with WARP, light, of an open overview of the tabs "A" and "B"; "B", the last, was never selected.
+    ///
+    /// Steps:
+    /// - Pump; read the size of both pictures' boxes, whether each look has a picture, and the pixels in the middle of both.
+    ///
+    /// Expected:
+    /// - Equal sizes; a picture of "A" alone; the middle of "B"'s place is the card's own background, and that of "A" is not.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Card_OfATabWithNoPicture_LeavesItsPlaceEmpty()
+    {
+        var scene = new Scene();
+        await using HeadlessApp app = await scene.StartAsync(Light, warp: true);
+        Rect a = app.Frames.WindowBox(scene.Looks["A"].Thumbnail.Node);
+        Rect b = app.Frames.WindowBox(scene.Looks["B"].Thumbnail.Node);
+        Color[] pixels = app.Capture(out int width, out _);
+
+        Assert.Equal((a.Width, a.Height), (b.Width, b.Height));
+        Assert.Equal((true, false), (scene.Looks["A"].HasThumbnail.Get(), scene.Looks["B"].HasThumbnail.Get()));
+        Assert.Equal(LightTheme.Colors.ColorNeutralBackground1, At(b));
+        Assert.NotEqual(LightTheme.Colors.ColorNeutralBackground1Selected, At(a));
+
+        // A quarter in from the left: a page's box is narrower than the window.
+        Color At(Rect box) => pixels[((int)(box.Y + (box.Height / 2)) * width) + (int)(box.X + (box.Width / 4))];
+    }
+
+    /// <summary>
+    /// The new-tab button and the close buttons show the theme's icons; the options' icons take the place of those alone.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app, light, of an open overview of the tabs "A" and "B"; the app gives no icon, or a box for
+    ///   <c>CreateTabIcon</c> and one for <c>CloseButton</c>.
+    ///
+    /// Steps:
+    /// - Pump; read the texts under the new-tab button and under the close button of "B", and whether the app's boxes are there.
+    ///
+    /// Expected:
+    /// - With no icon given, the glyph of Add20Regular and "New tab", and the glyph of Dismiss16Regular.
+    /// - With the boxes, "New tab" alone beside the box, and no text beside the box of the close button, which is still 24 square.
+    /// </remarks>
+    /// <param name="given">Whether the app gives the icons.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Icons_AreTheThemes_UnlessTheAppGivesThem(bool given)
+    {
+        var scene = new Scene { GivesIcons = given };
+        await using HeadlessApp app = await scene.StartAsync(Light);
+        NodeHandle create = Assert.Single(app.FindByRole(SemanticsRole.Button, "New tab")).Node;
+        NodeHandle close = scene.Looks["B"].CloseButton!.Value.Node;
+
+        string[] none = [];
+        Assert.Equal(given ? ["New tab"] : [Glyph(FluentIcons.Add20Regular), "New tab"], TextsUnder(app, create));
+        Assert.Equal(given ? none : [Glyph(FluentIcons.Dismiss16Regular)], TextsUnder(app, close));
+        Assert.Equal((given, given), (IsUnder(app, create, scene.CreateIcon), IsUnder(app, close, scene.CloseIcon)));
+        Rect box = app.Frames.WindowBox(close);
+        Assert.Equal((24f, 24f), (box.Width, box.Height));
+
+        static string Glyph(IconGlyph icon) => char.ConvertFromUtf32(icon.CodePoint);
+    }
+
+    /// <summary>
+    /// The overview keeps 16 around its parts and 12 between them.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app of 640 x 480, light, of an open overview over the whole window, with a new-tab button.
+    ///
+    /// Steps:
+    /// - Pump; read the rectangles of the search field's line, the scrolled box of the cards, and the button.
+    ///
+    /// Expected:
+    /// - The field starts 16 from the top, the cards' box 12 under it; the box is 16 from the left and the right; the button starts
+    ///   12 under the box and ends 16 from the bottom.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Overview_KeepsItsPaddingAndItsGaps()
+    {
+        var scene = new Scene();
+        await using HeadlessApp app = await scene.StartAsync(Light);
+        NodeHandle create = Assert.Single(app.FindByRole(SemanticsRole.Button, "New tab")).Node;
+        NodeHandle overview = app.Tree.Nodes.GetRef(create).Parent;
+        NodeHandle search = app.Tree.Nodes.GetRef(overview).FirstChild;
+        Rect all = app.Frames.WindowBox(overview);
+        Rect field = app.Frames.WindowBox(search);
+        Rect cards = app.Frames.WindowBox(app.Tree.Nodes.GetRef(search).NextSibling);
+        Rect button = app.Frames.WindowBox(create);
+
+        Assert.Equal((640f, 480f), (all.Width, all.Height));
+        Assert.Equal(all.Y + 16, field.Y, 0.01f);
+        Assert.Equal(field.Y + field.Height + 12, cards.Y, 0.01f);
+        Assert.Equal((all.X + 16, all.X + all.Width - 16), (cards.X, cards.X + cards.Width));
+        Assert.Equal(cards.Y + cards.Height + 12, button.Y, 0.01f);
+        Assert.Equal(all.Y + all.Height - 16, button.Y + button.Height, 0.01f);
+    }
+
+    /// <summary>
+    /// The focus ring of the selected card covers its frame, and the selected background stays.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app with WARP, light, of an open overview of the tabs "A" and "B", "A" selected.
+    ///
+    /// Steps:
+    /// - Read the pixel 1 inside the left edge of the card "A", in the middle of its height, and one of its padding. Press Right and
+    ///   Left, which give "A" the focus by the keyboard; pump; read them.
+    ///
+    /// Expected:
+    /// - The edge is colorBrandStroke1, then colorStrokeFocus2; the padding is colorNeutralBackground1Selected both times.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task FocusRing_CoversTheSelectedCardsFrame()
+    {
+        var scene = new Scene();
+        await using HeadlessApp app = await scene.StartAsync(Light, warp: true);
+        FluentColors colors = LightTheme.Colors;
+
+        Assert.Equal((colors.ColorBrandStroke1, colors.ColorNeutralBackground1Selected), Read());
+        _ = app.Keyboard.Press(Key.Right);
+        _ = app.Keyboard.Press(Key.Left);
+        _ = app.PumpAndSettle();
+        Assert.Equal((colors.ColorStrokeFocus2, colors.ColorNeutralBackground1Selected), Read());
+
+        (Color Edge, Color Ground) Read()
+        {
+            Rect card = app.Frames.WindowBox(scene.CardOf(app, "A"));
+            Color[] pixels = app.Capture(out int width, out _);
+
+            // The whole pixel after the one that the card's left edge may share, and one between the edge and the label.
+            int left = (int)MathF.Ceiling(card.X);
+            return (pixels[((int)(card.Y + (card.Height / 2)) * width) + left], pixels[((int)(card.Y + 24) * width) + left + 6]);
+        }
+    }
+
+    /// <summary>
+    /// The text in the place of the cards, when no tab matches or none is open, is a title and a hint of the theme's text styles.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app, light, of an open overview of the tabs "A" and "B".
+    ///
+    /// Steps:
+    /// - Press Ctrl+F and type "z"; pump; read the text styles of the title and the hint.
+    ///
+    /// Expected:
+    /// - "No Tabs Found" in subtitle1 and colorNeutralForeground1; "Try a different search" in body1 and colorNeutralForeground2.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task NoMatch_ShowsATitleAndAHint()
+    {
+        var scene = new Scene();
+        await using HeadlessApp app = await scene.StartAsync(Light);
+        _ = app.Keyboard.Press(Key.F, KeyModifiers.Control);
+        app.Keyboard.Type("z");
+        _ = app.PumpAndSettle();
+        FluentTheme theme = LightTheme;
+
+        AssertText("No Tabs Found", theme.Typography.Subtitle1, theme.Colors.ColorNeutralForeground1);
+        AssertText("Try a different search", theme.Typography.Body1, theme.Colors.ColorNeutralForeground2);
+
+        void AssertText(string text, FluentTextStyle expected, Color color)
+        {
+            NodeHandle leaf = Assert.Single(app.FindByRole(SemanticsRole.Text, text)).Node;
+            TextStyle style = app.Tree.TextStyleOf(leaf);
+            Assert.Equal((expected.FontSize, expected.Weight), (style.Size, style.Font.Weight));
+            Assert.Equal((Color?)color, style.Color);
+        }
+    }
+
+    /// <summary>
+    /// The frames that move the pointer between the cards and those that move the selection allocate nothing.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app, light, of an open overview of the tabs "A" and "B".
+    ///
+    /// Steps:
+    /// - Under <c>PerformanceAssert.DoesNotAllocate</c>, 200 runs: move the pointer over the title of "A" or "B" in turn; pump 16 ms.
+    /// - The same with the selection set to "A" or "B" in turn as the pointer moves, and then a pump of 2.5 s, in which the scroll
+    ///   bar that the move showed hides (after 2 s): its first hide allocates once, in the warm-up, and none after it may.
+    ///
+    /// Expected:
+    /// - No allocation.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task HoverAndSelection_AllocateNothing()
+    {
+        var scene = new Scene();
+        await using HeadlessApp app = await scene.StartAsync(Light);
+        Rect a = app.Frames.WindowBox(scene.Titles["A"].Node);
+        Rect b = app.Frames.WindowBox(scene.Titles["B"].Node);
+
+        _ = PerformanceAssert.DoesNotAllocate(200, i =>
+        {
+            Rect title = i % 2 == 0 ? a : b;
+            app.Pointer.Move((int)title.X + 2, (int)title.Y + 2);
+            app.Pump(TimeSpan.FromMilliseconds(16));
+        });
+        _ = PerformanceAssert.DoesNotAllocate(200, i =>
+        {
+            Rect title = i % 2 == 0 ? a : b;
+            app.Pointer.Move((int)title.X + 2, (int)title.Y + 2);
+            scene.Selected.Set(i % 2 == 0 ? "A" : "B");
+            app.Pump(TimeSpan.FromMilliseconds(16));
+            app.Pump(TimeSpan.FromMilliseconds(2500));
+        });
+        _ = app.PumpAndSettle();
+    }
+
+    /// <summary>
     /// The overview matches its golden in light, dark, and high contrast.
     /// </summary>
     /// <remarks>
@@ -253,6 +555,45 @@ public sealed class FluentTabOverviewTests
         await app.MatchesGoldenAsync(golden);
     }
 
+    private static FluentTheme LightTheme => FluentTheme.Create(ThemeVariant.Light, Density.Standard, null);
+
+    private static NodeVisual VisualOf(HeadlessApp app, NodeHandle node) => app.Tree.Nodes.GetRef(node).Visual!;
+
+    // The texts of the leaves under a node, in the tree's order; an icon is a leaf of its one glyph.
+    private static List<string> TextsUnder(HeadlessApp app, NodeHandle node)
+    {
+        var texts = new List<string>();
+        Walk(node);
+        return texts;
+
+        void Walk(NodeHandle at)
+        {
+            if (app.Tree.Nodes.GetRef(at).Text is { } leaf)
+            {
+                texts.Add(leaf.Text.ToString());
+            }
+
+            for (
+                NodeHandle child = app.Tree.Nodes.GetRef(at).FirstChild;
+                app.Tree.Nodes.IsAlive(child);
+                child = app.Tree.Nodes.GetRef(child).NextSibling
+            )
+            {
+                Walk(child);
+            }
+        }
+    }
+
+    private static bool IsUnder(HeadlessApp app, NodeHandle ancestor, NodeHandle node)
+    {
+        while (app.Tree.Nodes.IsAlive(node) && node != ancestor)
+        {
+            node = app.Tree.Nodes.GetRef(node).Parent;
+        }
+
+        return node == ancestor;
+    }
+
     private static void AssertSelected(HeadlessApp app, Scene scene, FluentColors colors, string on, string off)
     {
         (NodeHandle surfaceOn, NodeHandle frameOn) = scene.PartsOf(app, on);
@@ -286,6 +627,13 @@ public sealed class FluentTabOverviewTests
 
         public int Created { get; private set; }
 
+        // Whether the app gives the icons of the new-tab button and the close buttons: boxes, kept here (the last card's).
+        public bool GivesIcons { get; init; }
+
+        public NodeHandle CreateIcon { get; private set; }
+
+        public NodeHandle CloseIcon { get; private set; }
+
         // Every tab but the last was selected once, so that each of those has a picture.
         public async Task<HeadlessApp> StartAsync(SystemAppearance os, int width = 640, bool warp = false)
         {
@@ -314,6 +662,8 @@ public sealed class FluentTabOverviewTests
                                 CreateTab = () => Created++,
                                 IsClosable = static s => s != "Notes",
                                 CloseRequested = static _ => { },
+                                CreateTabIcon = GivesIcons ? () => Given(node => CreateIcon = node) : null,
+                                CloseButton = GivesIcons ? () => Given(node => CloseIcon = node) : null,
                             }
                         )
                         .Height(480),
@@ -339,6 +689,13 @@ public sealed class FluentTabOverviewTests
         {
             NodeHandle surface = app.Tree.Nodes.GetRef(Looks[name].Thumbnail.Node).Parent;
             return (surface, app.Tree.Nodes.GetRef(surface).NextSibling);
+        }
+
+        private static Element Given(Action<NodeHandle> keep)
+        {
+            Element icon = Box().Width(16).Height(16);
+            keep(icon.Node);
+            return icon;
         }
 
         private Element Page(IReadOnlySignal<string> item) =>

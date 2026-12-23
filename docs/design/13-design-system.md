@@ -2691,10 +2691,11 @@ public sealed record TabOverviewOptions<T>
     - 題名は body1Strong（Card の見本の題名は `<b>`、`CardHeaderDefault.stories.tsx` 38 行目）
     - ハイコントラストの選んだカードは Highlight の地（`useCardStyles.styles.ts` 355〜358 行目）。枠は colorBrandStroke1（CanvasText）である
     - 探す欄は `Fluent.SearchField` で、幅の上限は 468（`useSearchBoxStyles.styles.ts` 23 行目）。中央に置く
-  - 閉じるボタンは Subtle の Small（24 × 24）に `Dismiss16Regular` を出す。`CloseButton` は中のアイコンだけを替える
-  - ハイコントラストで Highlight の地になったカード（選んだカードと、ポインタが乗った・押したカード）では、閉じるボタンの × と枠は、塗らずに HighlightText にする。ButtonText のままでは読めない。Fluent v9 は、強制色の時の選んだ Card で、見出しの中のボタンの色を決めていない（`useCardStyles.styles.ts` の `highContrastSelected`）。だから XylemUI の `DocumentTabStrip` の閉じるボタン（`CloseInHoveredTab`）に合わせる。ボタン自身のホバーと押下は、ほかのボタンと同じ（HighlightText の地に Highlight）
-  - 一覧の余白は 16（spacingHorizontalL）、上下の間は 12（spacingVerticalM）である
-  - フォーカスの輪は枠と同じ所に描くので、選んだカードにフォーカスがある間は、輪が枠を覆う。選んだ地は残る
+  - 提案（オーナーの確認待ち）: 閉じるボタンは Subtle の Small（24 × 24）に `Dismiss16Regular` を出す。`CloseButton` は中のアイコンだけを替える
+  - 提案（オーナーの確認待ち）: ハイコントラストで Highlight の地になったカード（選んだカードと、ポインタが乗った・押したカード）では、閉じるボタンの × と枠は、塗らずに HighlightText にする。ButtonText のままでは読めない。Fluent v9 は、強制色の時の選んだ Card で、見出しの中のボタンの色を決めていない（`useCardStyles.styles.ts` の `highContrastSelected`）。だから XylemUI の `DocumentTabStrip` の閉じるボタン（`CloseInHoveredTab`）に合わせる。ボタン自身のホバーと押下は、ほかのボタンと同じ（HighlightText の地に Highlight）
+  - 提案（オーナーの確認待ち）: 一覧の余白は 16（spacingHorizontalL）、上下の間は 12（spacingVerticalM）である
+  - 提案（オーナーの確認待ち）: タブが無い時と、探して見つからない時の文字は、見出しを Subtitle1 と colorNeutralForeground1、説明を Body1 と colorNeutralForeground2 で、カードの場所の中央に出す
+  - 提案（オーナーの確認待ち）: フォーカスの輪は枠と同じ所に描くので、選んだカードにフォーカスがある間は、輪が枠を覆う。選んだ地は残る
 
 - **a11y の役と状態:**
 
