@@ -162,17 +162,17 @@ Core の中に、フレームの段と無効化の道から呼ぶ口を 1 つ置
     | 同じ | UIA の操作（`WmAccessKitAction`）と、木を初めて渡す時（`WM_GETOBJECT`） | `accessibility` |
     | 同じ | 大きさ、倍率、アクティブ、OS の設定、タイトルバーのボタン、閉じる時の callback | `window` |
     | 翻訳の前に渡すキー（`Win32Window.DeliverKeyBeforeTranslate`） | キーとショートカット。窓の関数を通らない | `key` |
-    | OLE の callback（`OleDropTarget` の 4 つと、`OleDropSource` の `QueryContinueDrag`） | OS のファイルや、ほかの アプリからの drop | `drop` |
+    | OLE の callback（`OleDropTarget` の 4 つ） | OS のファイルや、ほかの アプリからの drop | `drop` |
     | TSF の callback（`TsfTextStore`、`TsfEditSink`） | IME の文字と、選択の変化 | `text` |
     | DirectManipulation の callback | タッチパッドの状態の変化 | `pointer` |
     | UI スレッドの待ち行列の仕事 1 つ（`UiDispatcher.Drain`） | `await` の続き、タイマー、`UiMessage` の受け手、別のスレッドで受けた OS の知らせ（スクロールバーを隠す設定など） | `work` |
 
-  - **単位にしない物:** フレームの中で走る物（動き、慣性のスクロール、端でのスクロール、描いた後の hover の見直し、layout の値を読む Effect）は、フレームの時間に入っている。最初の窓を開く前の処理は、止まる画面がまだ無いので測らない。フォントを読む callback（`FontDataOwner`、`TextAnalysisSource`、`GlyphIntercepts`）と COM の `AddRef` などは、アプリのコードを呼ばず、ほかの単位かフレームの中で走る
-  - **引く時間:** 単位の中でフレームが走った時は、そのフレームの時間を引く。引かないと、同じ時間を 2 回数える。単位の中から OS を待つ 3 か所（`DoDragDrop`、`TrackPopupMenu`、大きさを変えた後の `DwmFlush`）では時計を止める。その間に来た呼び出しは、別の単位として測る。大きさを変える OS の輪は `DefWindowProcW` の中で回り、`HandleMessage` の外なので、待つ時間は入らない
+  - **単位にしない物:** フレームの中で走る物（動き、慣性のスクロール、端でのスクロール、描いた後の hover の見直し、layout の値を読む Effect）は、フレームの時間に入っている。最初の窓を開く前の処理は、止まる画面がまだ無いので測らない。フォントを読む callback（`FontDataOwner`、`TextAnalysisSource`、`GlyphIntercepts`）、ドラッグを続けるかを OS に答える `QueryContinueDrag`、COM の `AddRef` などは、アプリのコードを呼ばず、ほかの単位かフレームの中で走る
+  - **引く時間:** 単位の中でフレームが走った時は、フレームの前と後を別の単位にし、フレームの時間はどちらにも入れない。入れると、同じ時間を 2 回数える。前の単位はそのフレームの、後の単位は次のフレームの「外」になる。単位の中から OS を待つ 3 か所（`DoDragDrop`、`TrackPopupMenu`、大きさを変えた後の `DwmFlush`）では時計を止める。その間に来た呼び出しは、別の単位として測る。大きさを変える OS の輪は `DefWindowProcW` の中で回り、`HandleMessage` の外なので、待つ時間は入らない
   - **道具の命令を分ける:** 道具の命令も `UiDispatcher` を通る。`DevToolsServer` は自分の仕事に印を付けて渡し、`Drain` は印のある仕事を単位にしない。道具の `await` の続きは UI スレッドの外で走るので、印が要るのは渡す仕事だけである。`tree` の a11y の木を作る時間も、答えを書く時間も入らない（作り手の選択）。道具が無ければ起きない時間で、入れると、調べるたびにアプリが遅く見えるからである
     - `click`・`type`・`press` が `WindowInput` に渡す入力は、アプリの handler を走らせるので、`DevToolsInput` が、人の入力と同じ種類の単位を開く。道具で押してから `frames` で遅さを見る、という使い方のためである（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1802#issuecomment-8000767883)）
     - `screenshot` が頼んだフレームは、画素を読み戻す分だけ遅いので、印を付けてまとめに入れない（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1802#issuecomment-8001257865)）。除いた枚数を書く
-  - 前のフレームが終わってから次のフレームが始まるまでの、合計と、一番長い 1 つの長さと種類を、次のフレームの記録に入れる。割り当てない
+  - 前のフレームが終わってから次のフレームが始まるまでの、合計と、一番長い 1 つの長さと種類を、次のフレームの記録に入れる。割り当てない。処理が終わった時に、窓がフレームを頼んでいなければ、その窓の次のフレームには入れない（作り手の選択）。何秒も前の、画面を変えない処理のせいで、後の速いフレームに「遅い」の印が付くからである
   - フレームを頼まない処理は、次のフレームが来るまで記録に出ない。そこで、更新間隔を超えた処理だけを、別の輪の配列に 100 件まで残す（作り手の選択）。1 秒に 1 回止まるアプリでも 1 分以上前まで残り、1 件 32 バイトまでなので 4 KiB に収まるからである
   - OS やほかの部品が UI スレッドを使った時間は入らない。XylemUI の入口の内側だけを測るからで、`frames` の説明にもそう書く
 - **「遅い」の印（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1771#issuecomment-7998931399)）:** 画面の更新間隔を超えたフレームに付ける。60 Hz なら 16.7 ms、144 Hz なら 6.9 ms である。比べる時間は、フレームの時間に、その前の一番長い処理 1 つを足した物である（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1802#issuecomment-8000764939)）。押してから画面が変わるまで、利用者が続けて待つ時間だからである。合計は使わない。小さい仕事が何秒もかけて積もった時に、待っていないのに遅いと出るからである。GPU の時間は足さず、別の欄に示す（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1802#issuecomment-8001255556)）。CPU と GPU は並んで進むからである
