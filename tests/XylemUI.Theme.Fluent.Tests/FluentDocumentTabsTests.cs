@@ -592,6 +592,72 @@ public sealed class FluentDocumentTabsTests
     }
 
     /// <summary>
+    /// A name that becomes trimmed while the pointer rests on its tab shows its tooltip after the wait, with no move of the
+    /// pointer, and hides it when it fits again (design §13.1, "文書のタブの名前を切ること").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app 700 wide, light, of a strip in Equal width of 3 tabs, the first selected; the first tab's label shows a
+    ///   signal's text, "Report"; the others are "Quarterly report 2" and "3".
+    ///
+    /// Steps:
+    /// - Rest the pointer on the first tab's label (16 ms, then 400 ms); read the popups. Without moving the pointer, set the
+    ///   text to a name too long for the tab; pump 16 ms, then 400 ms; read the popups and the text of the one shown. Set the
+    ///   text to "Report" again; pump; read the popups.
+    ///
+    /// Expected:
+    /// - While "Report" fits: no popup. Trimmed: one popup, whose text is the long name. Fitting again: no popup.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task DocumentTabStrip_Tooltip_Shows_WhenTheNameBecomesTrimmedUnderAStillPointer()
+    {
+        const string Long = "Quarterly report of the northern sales region for the year";
+        string[] names = ["Quarterly report 1", "Quarterly report 2", "Quarterly report 3"];
+        Signal<string> first = Signal.Create("Report");
+        Element label = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+                Fluent.DocumentTabStrip(
+                    Items(names),
+                    s => s,
+                    Signal.Create(names[0]),
+                    look =>
+                    {
+                        if (look.Item.Get() != names[0])
+                        {
+                            return Elements.Text(() => look.Item.Get());
+                        }
+
+                        return label = Elements.Text(() => first.Get());
+                    }
+                ),
+            Options(Light) with
+            {
+                Width = 700,
+                Height = 100,
+            }
+        );
+        _ = app.PumpAndSettle();
+        _ = RestOn(app, label);
+        int fits = app.Popups.Count;
+
+        first.Set(Long);
+        app.Pump(TimeSpan.FromMilliseconds(16));
+        app.Pump(TimeSpan.FromMilliseconds(400));
+        _ = app.PumpAndSettle();
+        int trimmed = app.Popups.Count;
+        string? shown = trimmed == 1 ? TextOf(app, app.Popups[0].Node) : null;
+
+        first.Set("Report");
+        _ = app.PumpAndSettle();
+        int fitsAgain = app.Popups.Count;
+
+        Assert.Equal((0, 1, 0), (fits, trimmed, fitsAgain));
+        Assert.Equal(Long, shown);
+    }
+
+    /// <summary>
     /// A label that has a tooltip of the app's own keeps it alone: the theme gives the tab none, even while the name is trimmed.
     /// </summary>
     /// <remarks>
