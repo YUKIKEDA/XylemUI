@@ -102,7 +102,7 @@ public sealed class FluentCascaderTests
     /// - Open the list by a click; read the view's height.
     ///
     /// Expected:
-    /// - 150 × 0.8 − 2 = 118.
+    /// - 150 × 0.8 − (2 × 4 − 2) = 114, the select's limit with spacingHorizontalXS of 4.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -111,7 +111,7 @@ public sealed class FluentCascaderTests
         await using Scene scene = await Scene.StartAsync(Light, ["Kanto", "Tokyo", "Chiyoda"], height: 150);
         scene.Open();
 
-        Assert.Equal(118, BoxOf(scene.App, scene.View()).Height, 3);
+        Assert.Equal(114, BoxOf(scene.App, scene.View()).Height, 3);
     }
 
     /// <summary>
@@ -149,7 +149,7 @@ public sealed class FluentCascaderTests
         Assert.Equal([1f, 0f, 1f, 1f], rows.Select(r => Visual(scene.App, r.Bar).Opacity));
         Assert.Equal([0f, 0f, 0f, 1f], rows.Select(r => Visual(scene.App, r.Mark).Opacity));
         Assert.Equal([1f, 1f, 1f, 0f], rows.Select(r => Visual(scene.App, r.Chevron).Opacity));
-        Assert.Null(Visual(scene.App, scene.ColumnOf("Kanto")).BorderPaint);
+        Assert.Null(scene.App.Tree.Nodes.GetRef(scene.ColumnOf("Kanto")).Visual?.BorderPaint);
         Assert.Equal(
             [theme.Colors.ColorNeutralStroke2, theme.Colors.ColorNeutralStroke2],
             LaterColumns.Select(n => Visual(scene.App, scene.ColumnOf(n)).BorderPaint!.Value.Color)
@@ -157,9 +157,9 @@ public sealed class FluentCascaderTests
     }
 
     /// <summary>
-    /// A node of the path, a hovered node, and the node with the keyboard's focus can be told apart in each variant: the path's
-    /// ground differs from the hover's, the path's bar stands out on its ground, and the focus has a ring; every text stands out on
-    /// its ground.
+    /// A node of the path, a hovered node, and the node with the keyboard's focus can be told apart in each variant: the path has the
+    /// bar, which stands out on its ground, and a hovered node has none; the focus has a ring; every text stands out on its ground.
+    /// The path's ground is the tree's selected one, which in light is the hover's, as WinUI's tree's is.
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -170,8 +170,7 @@ public sealed class FluentCascaderTests
     ///   Kanto's bar; the ring of the focus; and the contrast of the texts.
     ///
     /// Expected:
-    /// - Kanto's ground differs from Kansai's hover; the bar reaches 3 against Kanto's ground; a focus ring of 2; the texts reach
-    ///   4.5.
+    /// - Kanto's bar shows and Kansai's does not; the bar reaches 3 against Kanto's ground; a focus ring; the texts reach 4.5.
     /// </remarks>
     /// <param name="variant">The variant of the OS's appearance.</param>
     /// <returns>A task that completes when the test ends.</returns>
@@ -192,7 +191,8 @@ public sealed class FluentCascaderTests
         Color hover = Over(otherOption.States!.Hovered!.Value.Background!.Value.Color, window);
         PaintStyle ring = Visual(scene.App, path.Row).States!.Group!.Focus!.FocusVisible!.Value;
 
-        Assert.NotEqual(pathGround, hover);
+        Assert.Equal(1, Visual(scene.App, path.Bar).Opacity);
+        Assert.Equal(0, Visual(scene.App, other.Bar).Opacity);
         Assert.True(FluentButtonContrastTests.Contrast(Visual(scene.App, path.Bar).Background!.Value.Color, pathGround) >= 3);
         Assert.NotNull(ring.InnerRing);
         Assert.True(FluentButtonContrastTests.Contrast(pathOption.Foreground!.Value, pathGround) >= 4.5);
@@ -208,11 +208,11 @@ public sealed class FluentCascaderTests
     /// - A wrapped app, light, of a cascader with the search, opened by a click.
     ///
     /// Steps:
-    /// - Type "to"; read the result's text and the weights of its ranges; type "zz" more; read the text that tells nothing was found.
+    /// - Type "to"; read the results' texts and the weights of the first's ranges; type "zz" more; read the text that tells nothing was found.
     ///
     /// Expected:
-    /// - Two results, "Kanto / Tokyo / Chiyoda" and "Kanto / Tokyo / Shibuya", with "to" of "Kanto" and "To" of "Tokyo" at 600; then
-    ///   "No results" in colorNeutralForeground3.
+    /// - Four results, "Kanto / Tokyo / Chiyoda", "Kanto / Tokyo / Shibuya", "Kanto / Kanagawa", and "Kansai / Kyoto", the first with
+    ///   "to" of "Kanto" and "To" of "Tokyo" at 600; then "No results" in colorNeutralForeground3.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -225,7 +225,7 @@ public sealed class FluentCascaderTests
         IReadOnlyList<Element> results = scene.App.FindByRole(SemanticsRole.ListItem);
 
         Assert.Equal(
-            ["Kanto / Tokyo / Chiyoda", "Kanto / Tokyo / Shibuya"],
+            ["Kanto / Tokyo / Chiyoda", "Kanto / Tokyo / Shibuya", "Kanto / Kanagawa", "Kansai / Kyoto"],
             results.Select(r => scene.App.AccessibilityOf(r).Name)
         );
         Assert.Equal([(3, 2, 600), (8, 2, 600)], scene.WeightsIn(results[0]));
@@ -321,7 +321,8 @@ public sealed class FluentCascaderTests
             ["Hokkaido"] = ["Sapporo"],
         };
 
-        private readonly Dictionary<string, Element> _rows = [];
+        // Each row's contents made, in order: a list may make a row again, and the one in the tree is the one that counts.
+        private readonly Dictionary<string, List<Element>> _rows = [];
 
         private Scene(HeadlessApp app, Element box) => (App, Box) = (app, box);
 
@@ -376,11 +377,45 @@ public sealed class FluentCascaderTests
         public Element Row(TreeRowLook<string> look)
         {
             Element text = Elements.Text(() => look.Item.Get());
-            _rows[look.Item.Get()] = text;
+            string name = look.Item.Get();
+            if (!_rows.TryGetValue(name, out List<Element>? made))
+            {
+                _rows[name] = made = [];
+            }
+
+            made.Add(text);
             return text;
         }
 
-        public Element Item(string name) => _rows[name];
+        // The content of a row in the open columns: the last one made that is there.
+        public Element Item(string name)
+        {
+            for (int i = _rows[name].Count - 1; i >= 0; i--)
+            {
+                Element made = _rows[name][i];
+                if (InTree(made.Node))
+                {
+                    return made;
+                }
+            }
+
+            throw new InvalidOperationException($"No row \"{name}\" in the open columns.");
+        }
+
+        // Whether a node is in the open columns: alive, with the view among its ancestors.
+        private bool InTree(NodeHandle node)
+        {
+            NodeHandle view = View();
+            for (; !node.IsNone && App.Tree.Nodes.IsAlive(node); node = Parent(App, node))
+            {
+                if (node == view)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
 
         public void Open()
         {
@@ -398,7 +433,7 @@ public sealed class FluentCascaderTests
         public NodeHandle ColumnOf(string name)
         {
             NodeHandle view = View();
-            NodeHandle node = _rows[name].Node;
+            NodeHandle node = Item(name).Node;
             while (Parent(App, node) != view)
             {
                 node = Parent(App, node);
@@ -412,7 +447,11 @@ public sealed class FluentCascaderTests
         {
             for (int i = 0; i < App.Tree.Nodes.SlotCount; i++)
             {
-                if (App.Tree.Nodes.TryGetHandleAt(i, out NodeHandle node) && App.Tree.Nodes.GetRef(node).Text is { } leaf && leaf.Text.SequenceEqual(text))
+                if (
+                    App.Tree.Nodes.TryGetHandleAt(i, out NodeHandle node)
+                    && App.Tree.Nodes.GetRef(node).Text is { } leaf
+                    && leaf.Text.SequenceEqual(text)
+                )
                 {
                     return node;
                 }
@@ -426,7 +465,7 @@ public sealed class FluentCascaderTests
 
         public RowParts PartsOf(string name)
         {
-            NodeHandle body = Parent(App, _rows[name].Node);
+            NodeHandle body = Parent(App, Item(name).Node);
             NodeHandle option = Parent(App, body);
             List<NodeHandle> parts = Children(App, option);
             return new RowParts(Parent(App, option), option, parts[0], parts[2], App.Tree.Nodes.GetRef(parts[3]).FirstChild);

@@ -124,7 +124,20 @@ public sealed record CascaderOptions<T>
 /// <param name="Most">The most width.</param>
 /// <param name="Around">What gives what a row adds to its text: its paddings, its marks, and the column's line; a value it reads,
 /// such as the theme, measures the columns again when it changes.</param>
-internal readonly record struct CascaderColumnFit(float Least, float Most, Func<float> Around);
+internal readonly record struct CascaderColumnFit(float Least, float Most, Func<float> Around)
+{
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "CascaderColumnFit";
+        }
+
+        var text = RecordText.Begin("CascaderColumnFit");
+        return RecordText.End(text, PrintMembers(text));
+    }
+}
 
 /// <summary>
 /// What the look of a result of a cascader's search shows (design §13.1, "多段の Select（Cascader）"; Issue #1595's decision 15): the

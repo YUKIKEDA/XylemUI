@@ -108,13 +108,8 @@ public static partial class Primitive
 
             _tree = box.Tree!;
             _box = box.Node;
-            _block = PopupBlock.Create(
-                _tree,
-                _box,
-                _open,
-                List,
-                new PopupOptions { Placement = settings.Placement, ConsumeOutsidePress = true },
-                _ => _tree.Focus.FocusFirstIn(_list)
+            _block = PopupBlock.Create(_tree, _box, _open, List, new PopupOptions { Placement = settings.Placement, ConsumeOutsidePress = true }, _ =>
+                _tree.Focus.FocusFirstIn(_list)
             );
             _tree.SetPartAccessibility(_box, Roles.ComboBox);
             return box.Focusable().PartKeyContext(PrimitiveKeyBindings.SelectContext).OnClick(Toggle).OnActionsOf<SelectAction>(BoxAction);
@@ -200,19 +195,15 @@ public static partial class Primitive
             return view;
         }
 
-        // A column's width from its texts: the widest with what a row adds, between the least and the most. The measuring stops at
-        // the first text that reaches the most, and keeps nothing for an item; it runs again for the locale's new language.
+        // A column's width from its texts: the widest with what a row adds, between the least and the most (UiTree.WidestText: all
+        // the texts of a short column, the widest the estimate finds of a long one). The measuring stops at the first text that
+        // reaches the most, and keeps nothing for an item; it runs again for the locale's new language.
         private float FitWidth(CascaderColumnFit fit, NodeHandle box, IReadOnlyList<T> items)
         {
             TextLanguage language = _locale is { } locale ? TextLanguage.FromTag(locale.Get().ToLanguageTag()) : TextLanguage.FromTag("und");
             float around = fit.Around();
             float room = fit.Most - around;
-            float widest = 0;
-            for (int i = 0; i < items.Count && widest < room; i++)
-            {
-                widest = Math.Max(widest, _tree.TextWidth(box, textOf(items[i]), language));
-            }
-
+            float widest = _tree.WidestText(box, (items, textOf), items.Count, static (list, i) => list.textOf(list.items[i]), language, room);
             return Math.Clamp(widest + around, fit.Least, fit.Most);
         }
 

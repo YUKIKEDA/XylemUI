@@ -10,6 +10,9 @@ public sealed class TextWidthTests(UiThreadFixture ui)
 {
     private static readonly TextLanguage Japanese = TextLanguage.FromTag("ja");
 
+    // A text of a list of texts, one delegate for every call, so that a call allocates none.
+    private static readonly Func<string[], int, string> TextAt = static (list, i) => list[i];
+
     private static readonly string[] Texts = ["Tokyo Metropolis", "東京都千代田区", "Shibuya 渋谷区 2-24", "Flags 🇯🇵 and a family 👨‍👩‍👧"];
 
     /// <summary>
@@ -89,6 +92,92 @@ public sealed class TextWidthTests(UiThreadFixture ui)
 
             Assert.Equal(0, allocated);
             Assert.False(tree.MeasuringLeafHoldsAResult);
+        });
+
+    /// <summary>
+    /// Of more texts than are measured whole, the widest is found by the estimate: a widest text far down the list, which the
+    /// estimate puts among the 64 it finds widest, gives its measured width; the estimate is near each text's width; and, warm, the
+    /// estimating and measuring allocate nothing.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - As above at 14 px; 1,000 texts "区 N 市町村 Item", whose 900th is "東京都千代田区丸の内一丁目 Marunouchi".
+    ///
+    /// Steps:
+    /// - Find the widest of the texts twice, counting the bytes of the second; measure the 900th; estimate each text of the first
+    ///   test.
+    ///
+    /// Expected:
+    /// - The widest is the 900th's width; 64 texts are measured; 0 bytes; each estimate is within 10 % of the width.
+    /// </remarks>
+    [Fact]
+    public void WidestText_OfALongList_FindsTheWidestByTheEstimate() =>
+        ui.Invoke(() =>
+        {
+            using var fonts = new DirectWriteFontProvider();
+            using var context = new TextContext(fonts);
+            (UiTree tree, NodeHandle root, NodeHandle row, NodeHandle leaf) = Build(context, 14);
+            tree.SetText(leaf, "a");
+            LayOut(tree, root);
+            string[] texts = new string[1_000];
+            for (int i = 0; i < texts.Length; i++)
+            {
+                texts[i] = $"区 {i} 市町村 Item";
+            }
+
+            texts[899] = "東京都千代田区丸の内一丁目 Marunouchi";
+            _ = tree.WidestText(row, texts, texts.Length, TextAt, Japanese, float.PositiveInfinity);
+            int measured = tree.TextsMeasured;
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            float widest = tree.WidestText(row, texts, texts.Length, TextAt, Japanese, float.PositiveInfinity);
+            long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+            Assert.Equal(UiTree.MeasuredOfEstimated, tree.TextsMeasured - measured);
+            Assert.Equal(0, allocated);
+            Assert.Equal(tree.TextWidth(row, texts[899], Japanese), widest);
+            foreach (string text in Texts[..3])
+            {
+                float width = tree.TextWidth(row, text, Japanese);
+                Assert.InRange(tree.TextEstimate(row, text, Japanese), width * 0.9f, width * 1.1f);
+            }
+        });
+
+    /// <summary>
+    /// The texts are measured whole up to the limit and by the estimate above it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - As above at 14 px; lists of 500 and 501 texts "Item N".
+    ///
+    /// Steps:
+    /// - Find the widest of each, counting the texts measured.
+    ///
+    /// Expected:
+    /// - 500 measured of 500; 64 of 501.
+    /// </remarks>
+    [Fact]
+    public void WidestText_AtTheLimit_MeasuresAllThenTheEstimatesWidest() =>
+        ui.Invoke(() =>
+        {
+            using var fonts = new DirectWriteFontProvider();
+            using var context = new TextContext(fonts);
+            (UiTree tree, _, NodeHandle row, _) = Build(context, 14);
+            foreach (
+                (int count, int expected) in (ReadOnlySpan<(int, int)>)
+                    [(UiTree.MeasuredWhole, UiTree.MeasuredWhole), (UiTree.MeasuredWhole + 1, UiTree.MeasuredOfEstimated)]
+            )
+            {
+                string[] texts = new string[count];
+                for (int i = 0; i < count; i++)
+                {
+                    texts[i] = $"Item {i}";
+                }
+
+                int before = tree.TextsMeasured;
+                _ = tree.WidestText(row, texts, count, TextAt, Japanese, float.PositiveInfinity);
+
+                Assert.Equal(expected, tree.TextsMeasured - before);
+            }
         });
 
     private static (UiTree Tree, NodeHandle Root, NodeHandle Row, NodeHandle Leaf) Build(TextContext context, float size)

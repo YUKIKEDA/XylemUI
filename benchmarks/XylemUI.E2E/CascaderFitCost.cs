@@ -7,9 +7,10 @@ namespace XylemUI.E2E;
 
 // The cost of fitting a Fluent cascader's column to its texts (row B2b, design §13.1, "多段の Select（Cascader）", the owner's choice of
 // 138 to 300 by the text on Issue #1595), with the system's fonts and no window: the texts of a column of 10, 1,000, and 10,000
-// items measured one by one with UiTree.TextWidth under a node in Fluent's body1 (14 px on 20, 400), the widest kept, as the
-// cascader measures a column when it opens and when its items change. The texts are "Item 1 市区町村" and so on, each narrower
-// than 300, so that every one is measured; a column whose first text reaches 300 stops there (stop_first). Each size is measured
+// items, and one of 500 (UiTree.MeasuredWhole, the most measured whole) and of 501 (the fewest estimated), fitted with
+// UiTree.WidestText under a node in Fluent's body1 (14 px on 20, 400), as the cascader fits a column when it opens and when its
+// items change. The texts are "Item 1 市区町村" and so on, each narrower
+// than 300, so that no measuring stops early; a column whose first text reaches 300 stops there (stop_first). Each size is measured
 // 31 times after one warm run: the median and the largest time of the whole column, its bytes, and the first, cold, run.
 internal static class CascaderFitCost
 {
@@ -40,7 +41,7 @@ internal static class CascaderFitCost
             }
         );
         TextLanguage language = TextLanguage.FromTag("ja");
-        foreach (int count in (int[])[10, 1_000, 10_000])
+        foreach (int count in (int[])[10, UiTree.MeasuredWhole, UiTree.MeasuredWhole + 1, 1_000, 10_000])
         {
             string[] texts = new string[count];
             for (int i = 0; i < count; i++)
@@ -85,17 +86,11 @@ internal static class CascaderFitCost
         report.Number(name + "_bytes_max", most);
     }
 
-    // The cascader's measuring of a column (CascaderState.FitWidth in Cascader.cs): the widest text with what a row adds, stopping at
-    // the first that reaches the most, between the least and the most.
+    // The cascader's measuring of a column (CascaderState.FitWidth in Cascader.cs): the widest text (UiTree.WidestText) with what a
+    // row adds, between the least and the most.
     private static float Fit(UiTree tree, NodeHandle view, string[] texts, TextLanguage language)
     {
-        float room = Most - Around;
-        float widest = 0;
-        for (int i = 0; i < texts.Length && widest < room; i++)
-        {
-            widest = Math.Max(widest, tree.TextWidth(view, texts[i], language));
-        }
-
+        float widest = tree.WidestText(view, texts, texts.Length, static (list, i) => list[i], language, Most - Around);
         return Math.Clamp(widest + Around, 138, Most);
     }
 }

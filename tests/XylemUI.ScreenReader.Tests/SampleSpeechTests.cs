@@ -646,6 +646,43 @@ public sealed class SampleSpeechTests
     }
 
     /// <summary>
+    /// Row B2b's Fluent cascader is a combo box named by the path chosen; Down opens its columns, a tree whose items are read with
+    /// their level and place, and Esc closes them with the value kept and the focus back on the box.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/Columns, whose cascader after the column view has the value Music / Albums.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Tab past the column view to the cascader; press Down; press Escape.
+    ///
+    /// Expected:
+    /// - The box: a combo box named "Music / Albums".
+    /// - Down: the item Albums, level 2, 1 of 2, in a tree view.
+    /// - Escape: the combo box "Music / Albums" again.
+    /// </remarks>
+    /// <param name="locale">The run's locale.</param>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void Cascader_OpenedWithTheKeys_ReadsTheBoxAndTheItems(string locale)
+    {
+        var keys = new KeySteps();
+        _ = keys.Add("tab");
+        int box = keys.Add("tab");
+        int open = keys.Add("downArrow");
+        int closed = keys.Add("escape");
+
+        SpeechLog log = NvdaRun.Run("Columns", locale, keys.Text);
+
+        log.AssertSaid(box, "Music / Albums コンボボックス", "Music / Albums combo box");
+        log.AssertSaid(open, "ツリービュー", "tree view");
+        log.AssertSaid(open, "レベル2 Albums 選択 1の2", "level 2 Albums selected 1 of 2");
+        log.AssertSaid(closed, "Music / Albums コンボボックス", "Music / Albums combo box");
+    }
+
+    /// <summary>
     /// Row B5's navigation view (PR #1394's checklist) is a navigation group whose items are read with their selection, position,
     /// level, and expand state.
     /// </summary>

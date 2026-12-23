@@ -310,6 +310,22 @@ public sealed unsafe class Font : IDisposable
         return HarfBuzz.FontGetNominalGlyph(HarfBuzzFont, (uint)codePoint, &glyph) != 0;
     }
 
+    /// <summary>
+    /// Returns the advance of the glyph the font's character map gives a code point, in ems, with no shaping: no kerning, no
+    /// ligature, no other glyph of the font's features; <see langword="null"/> when the map gives it none.
+    /// </summary>
+    /// <param name="codePoint">The code point.</param>
+    /// <returns>The advance in ems, or <see langword="null"/>.</returns>
+    /// <exception cref="ObjectDisposedException">The font was disposed.</exception>
+    internal float? NominalAdvance(int codePoint)
+    {
+        uint glyph;
+        nint font = HarfBuzzFont;
+        return HarfBuzz.FontGetNominalGlyph(font, (uint)codePoint, &glyph) != 0
+            ? HarfBuzz.FontGetGlyphHAdvance(font, glyph) / (float)UnitsPerEm
+            : null;
+    }
+
     // A metric of the font's tables in font units (y up), or null when the font has none.
     private int? Metric(uint tag)
     {

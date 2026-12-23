@@ -124,7 +124,7 @@ public static partial class Fluent
 
                     // The select's least width and hand (Fluent.Select.cs), and the path's text cut at its room.
                     _ = frame.MinWidth(SelectWidth).Cursor(CursorKind.Hand);
-                    _ = content.Overflow(Overflow.Hidden, Overflow.Visible);
+                    _ = content.Overflow(Overflow.Clip, Overflow.Visible);
                     dress.Dress(frame, content, default);
                     dress.FocusedWhile(open);
                 },
@@ -199,7 +199,7 @@ public static partial class Fluent
         {
             int depth = look.Level - 1;
             Element mark = Checkmark();
-            Element body = Elements.Row(content).AlignItems(AlignItems.Center).FlexGrow(1).MinWidth(0).Overflow(Overflow.Hidden, Overflow.Visible);
+            Element body = Elements.Row(content).AlignItems(AlignItems.Center).FlexGrow(1).MinWidth(0).Overflow(Overflow.Clip, Overflow.Visible);
             Element next = Primitive.Icon(FluentIcons.ChevronRight20Regular, CascaderChevron);
             Element back = Primitive.Icon(FluentIcons.ChevronLeft20Regular, CascaderChevron);
             Element chevron = Elements.Row(next, back).Width(CascaderChevron).Height(CascaderChevron).AlignItems(AlignItems.Center);
@@ -232,7 +232,10 @@ public static partial class Fluent
                 CandidateLook.DressOption(t, row, option, can);
                 if (on)
                 {
-                    _ = option.Background(looks.Selected.Ground).Hovered(can ? looks.SelectedHovered : default).Pressed(can ? looks.SelectedPressed : default);
+                    _ = option
+                        .Background(looks.Selected.Ground)
+                        .Hovered(can ? looks.SelectedHovered : default)
+                        .Pressed(can ? looks.SelectedPressed : default);
                 }
 
                 _ = bar.Background(can ? looks.Bar : looks.DisabledBar).Opacity(on ? 1 : 0);
@@ -246,7 +249,7 @@ public static partial class Fluent
         private Element Result(CascaderResultLook<T> look)
         {
             Element text = Elements.Text((ref NodeTextWriter writer) => WriteResult(ref writer, look));
-            Element body = Elements.Row(text).FlexGrow(1).MinWidth(0).Overflow(Overflow.Hidden, Overflow.Visible);
+            Element body = Elements.Row(text).FlexGrow(1).MinWidth(0).Overflow(Overflow.Clip, Overflow.Visible);
             Element option = Elements.Row(body).AlignItems(AlignItems.Center).Cursor(look.IsEnabled ? CursorKind.Hand : CursorKind.Arrow);
             Element row = CandidateLook.RowOf(option).StateGroup(RowGroup);
             _ = Effect.Create(() =>
