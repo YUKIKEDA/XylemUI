@@ -488,7 +488,10 @@ public static partial class Primitive
         }
     }
 
-    // Runs a body with no computation reading it, so that the signals it reads are no dependency.
+    /// <summary>
+    /// Runs a body with no computation reading it, so that the signals it reads are no dependency.
+    /// </summary>
+    /// <param name="body">The body.</param>
     internal static void Untracked(Action body)
     {
         Computation? running = ReactiveRuntime.Current;
