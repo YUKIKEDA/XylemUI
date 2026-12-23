@@ -240,7 +240,8 @@ public sealed class ButtonTests(UiThreadFixture ui)
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A window of 200 x 100 holding a focused button of 40 x 20, whose action counts. The window is active.
+    /// - A window of 200 x 100 holding a focused button or check box with a content of 40 x 20, whose action or changes
+    ///   count. The window is active.
     ///
     /// Steps:
     /// - Down of Space; press the pointer on the button and release it, on the button or outside it; up of Space. Then a click of the
@@ -249,33 +250,52 @@ public sealed class ButtonTests(UiThreadFixture ui)
     /// Expected:
     /// - No click before the up of Space, and pressed still; one after it, and not pressed. The pointer's click counts again.
     /// </remarks>
+    /// <param name="part">The part: those that take Space as a button does share its code.</param>
     /// <param name="x">Where the pointer lets go.</param>
     [Theory]
-    [InlineData(10)]
-    [InlineData(100)]
-    public void Button_PointerWhileSpaceIsDown_LeavesTheClickToSpace(int x) =>
+    [InlineData("button", 10)]
+    [InlineData("button", 100)]
+    [InlineData("check box", 10)]
+    [InlineData("check box", 100)]
+    public void Button_PointerWhileSpaceIsDown_LeavesTheClickToSpace(string part, int x) =>
         ui.Invoke(() =>
         {
             using var scene = new Scene();
             int clicks = 0;
+            bool last = false;
             Element button = default;
-            scene.Mount(() => Row(button = Button(Box().Width(40).Height(20), () => clicks++)));
+            Element content = default;
+            var isChecked = Signal.Create(false);
+            scene.Mount(() =>
+            {
+                content = Box().Width(40).Height(20);
+                button = part == "button" ? Button(content, () => clicks++) : Checkbox(content, isChecked);
+                return Row(button);
+            });
             scene.Input.SetActive(true);
             Assert.True(button.Focus());
-            bool Pressed() => (scene.Tree.Nodes.GetRef(button.Node).Pseudo & PseudoState.Pressed) != 0;
+            bool Pressed() => (scene.Tree.Nodes.GetRef(scene.Tree.Nodes.GetRef(content.Node).Parent).Pseudo & PseudoState.Pressed) != 0;
+
+            // A check box has no action: its changes are its clicks.
+            int Clicks()
+            {
+                clicks += isChecked.Peek() == last ? 0 : 1;
+                last = isChecked.Peek();
+                return clicks;
+            }
 
             _ = scene.Key(Key.Space);
             scene.Send(PointerInputKind.Down, 10, 10, PointerButtons.Left);
             scene.Send(PointerInputKind.Up, x, 10, PointerButtons.None);
-            (int, bool) between = (clicks, Pressed());
+            (int, bool) between = (Clicks(), Pressed());
             _ = scene.Key(Key.Space, KeyEventKind.Up);
-            (int, bool) after = (clicks, Pressed());
+            (int, bool) after = (Clicks(), Pressed());
             scene.Send(PointerInputKind.Down, 10, 10, PointerButtons.Left);
             scene.Send(PointerInputKind.Up, 10, 10, PointerButtons.None);
 
             Assert.Equal((0, true), between);
             Assert.Equal((1, false), after);
-            Assert.Equal(2, clicks);
+            Assert.Equal(2, Clicks());
         });
 
     /// <summary>

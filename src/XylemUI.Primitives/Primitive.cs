@@ -14,8 +14,8 @@ public static partial class Primitive
     /// Makes a button: a box that holds the content, takes clicks, has the pressed pseudo-state while the left button is down on it,
     /// and takes the focus, from a press and from Tab (design §2.13). While it has the focus, Enter clicks it on each down, repeats
     /// included, and Space presses it on the down and clicks it on the up; the focus lost while Space is down releases it without a
-    /// click. Of Space and a pointer that press it together, the first alone counts (design §7, "The button's keys"). A key's click has a <see cref="PointerEvent.ClickCount"/> of 0. It sets no background
-    /// and no color of text.
+    /// click. Of Space and a pointer that press it together, the first alone counts (design §7, "The button's keys"). A key's click has
+    /// a <see cref="PointerEvent.ClickCount"/> of 0. It sets no background and no color of text.
     /// </summary>
     /// <param name="content">The content: a node of the current tree with no parent.</param>
     /// <param name="onClick">What a click runs, in the scope current now (<see cref="ElementExtensions.OnClick"/>).</param>
