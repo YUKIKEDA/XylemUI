@@ -431,7 +431,7 @@ internal sealed class ForBlock<T, TKey>
                     try
                     {
                         element = _renderIndexed is { } indexed ? indexed(value, index!) : _render!(value);
-                        ErrorNode.Verify(_tree, element, "A row of For must return a node of the same tree with no parent.");
+                        ErrorNode.Verify(_tree, element, "A row of For must return a node of the same tree with no parent.", _container);
                     }
                     catch (Exception exception) when (exception is not InvariantViolationException)
                     {
