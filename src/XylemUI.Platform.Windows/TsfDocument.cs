@@ -39,6 +39,11 @@ internal interface ITsfSink
 /// TSF's document of the focused text field (design §4.7): the text store's calls on the field's client, its locks, and the
 /// changes the field tells, held while a lock is granted and told after it.
 /// </summary>
+/// <remarks>
+/// The ranges, the lengths, and the pointers come from other code, an input method's among it. A range that is not inside the text is
+/// <c>TS_E_INVALIDPOS</c>, and a null where the documentation asks for a place is <c>E_INVALIDARG</c>, before anything is read or
+/// written.
+/// </remarks>
 /// <param name="client">The field's client of the text input.</param>
 /// <param name="toScreen">Turns a box in the window's logical pixels into the screen's physical pixels.</param>
 /// <param name="screen">Returns the window's client area in the screen's physical pixels.</param>
@@ -58,6 +63,7 @@ internal sealed unsafe class TsfDocument(
     public const uint View = 1;
 
     // textstor.h (MAKE_HRESULT with FACILITY_ITF), and the flags of locks, status, and insertion.
+    private const int InvalidPosition = unchecked((int)0x80040200);
     private const int NoLock = unchecked((int)0x80040201);
     private const int NoLayout = unchecked((int)0x80040206);
     private const int Synchronous = unchecked((int)0x80040208);
@@ -68,6 +74,7 @@ internal sealed unsafe class TsfDocument(
     private const uint LockReadWrite = 0x6;
     private const uint DynamicReadOnly = 0x1;
     private const uint StaticNoHiddenText = 0x8;
+    private const uint InsertNoQuery = 0x1;
     private const uint InsertQueryOnly = 0x2;
     private const int ActiveEnd = 2; // TS_AE_END
 
@@ -76,6 +83,7 @@ internal sealed unsafe class TsfDocument(
     private uint _pending;
     private bool _selectionChanged;
     private bool _layoutChanged;
+    private bool _telling;
     private ITfCompositionView* _view;
     private bool _scopeRequested;
     private ImeAttributeRun[] _clauses = [];
@@ -113,7 +121,7 @@ internal sealed unsafe class TsfDocument(
     /// <returns>The result.</returns>
     public int AdviseSink(Guid* iid, IUnknown* sink)
     {
-        if (*iid != __uuidof<ITextStoreACPSink>())
+        if (iid is null || sink is null || *iid != __uuidof<ITextStoreACPSink>())
         {
             return E.E_INVALIDARG;
         }
@@ -141,21 +149,27 @@ internal sealed unsafe class TsfDocument(
 
     /// <summary>
     /// Grants a lock, or answers that it comes later or not at all (<c>ITextStoreACP2::RequestLock</c>, design §4.7): while the
-    /// manager holds one, a synchronous request is refused and an asynchronous one is granted after it; the changes the field
-    /// told meanwhile are told after the lock.
+    /// manager holds one, or is told the changes held during one with more of them to tell, a synchronous request is refused and an
+    /// asynchronous one is granted after; the changes the field told meanwhile are told after the lock. The manager's calls may close
+    /// the document, whose sink is not called any more then.
     /// </summary>
     /// <param name="flags">The lock and whether it is synchronous.</param>
     /// <param name="session">Receives the manager's result, <c>TS_S_ASYNC</c>, or <c>TS_E_SYNCHRONOUS</c>.</param>
     /// <returns>The result.</returns>
     public int RequestLock(uint flags, int* session)
     {
+        if (session is null)
+        {
+            return E.E_INVALIDARG;
+        }
+
         if (Sink is not { } sink)
         {
             return E.E_UNEXPECTED;
         }
 
         bool sync = (flags & LockSync) != 0;
-        if (_lock != 0)
+        if (Holds)
         {
             if (sync)
             {
@@ -170,23 +184,29 @@ internal sealed unsafe class TsfDocument(
             return S.S_OK;
         }
 
-        _lock = flags & LockReadWrite;
         try
         {
-            *session = sink.OnLockGranted(_lock);
-            while (_pending != 0)
+            *session = Grant(sink, flags & LockReadWrite);
+            while (_pending != 0 || HasHeld)
             {
-                _lock = _pending;
+                uint pending = _pending;
                 _pending = 0;
-                _ = sink.OnLockGranted(_lock);
+                if (pending != 0 && ReferenceEquals(Sink, sink))
+                {
+                    _ = Grant(sink, pending);
+                }
+                else
+                {
+                    TellHeld();
+                }
             }
         }
         finally
         {
-            _lock = 0;
+            // A request of a sink that is gone, or of one whose call threw, is granted to nobody.
+            _pending = 0;
         }
 
-        TellHeld();
         return S.S_OK;
     }
 
@@ -197,6 +217,11 @@ internal sealed unsafe class TsfDocument(
     /// <returns>The result.</returns>
     public int GetStatus(TS_STATUS* status)
     {
+        if (status is null)
+        {
+            return E.E_INVALIDARG;
+        }
+
         status->dwDynamicFlags = Client.ReadOnly ? DynamicReadOnly : 0;
         status->dwStaticFlags = StaticNoHiddenText;
         return S.S_OK;
@@ -215,6 +240,11 @@ internal sealed unsafe class TsfDocument(
         if (_lock == 0)
         {
             return NoLock;
+        }
+
+        if (fetched is null || (selection is null && count > 0))
+        {
+            return E.E_INVALIDARG;
         }
 
         *fetched = 0;
@@ -246,6 +276,16 @@ internal sealed unsafe class TsfDocument(
 
         if (count > 0)
         {
+            if (selection is null)
+            {
+                return E.E_INVALIDARG;
+            }
+
+            if (!Contains(selection->acpStart, selection->acpEnd))
+            {
+                return InvalidPosition;
+            }
+
             Client.Select(new TextSelection(selection->acpStart, selection->acpEnd));
         }
 
@@ -282,21 +322,25 @@ internal sealed unsafe class TsfDocument(
             return NoLock;
         }
 
-        int length = Client.Length;
-        if (start < 0 || start > length)
+        if (textFetched is null || runsFetched is null || next is null || (text is null && textLength > 0) || (runs is null && runCount > 0))
         {
-            return unchecked((int)0x80040200); // TS_E_INVALIDPOS
+            return E.E_INVALIDARG;
         }
 
-        int stop = end < 0 ? length : Math.Min(end, length);
-        int count = Math.Max(0, Math.Min(stop - start, (int)textLength));
-        if (text is not null && count > 0)
+        int stop = end == -1 ? Client.Length : end;
+        if (!Contains(start, stop))
+        {
+            return InvalidPosition;
+        }
+
+        int count = (int)Math.Min((uint)(stop - start), textLength);
+        if (count > 0)
         {
             Client.CopyText(start, new Span<char>(text, count));
         }
 
         *textFetched = (uint)count;
-        if (runs is not null && runCount > 0 && count > 0)
+        if (runCount > 0 && count > 0)
         {
             runs->uCount = (uint)count;
             runs->type = TsRunType.TS_RT_PLAIN;
@@ -333,6 +377,16 @@ internal sealed unsafe class TsfDocument(
             return ReadOnlyError;
         }
 
+        if (!CanHold(text, length))
+        {
+            return E.E_INVALIDARG;
+        }
+
+        if (!Contains(start, end))
+        {
+            return InvalidPosition;
+        }
+
         Write(start, end, new ReadOnlySpan<char>(text, (int)length));
         if (change is not null)
         {
@@ -353,8 +407,8 @@ internal sealed unsafe class TsfDocument(
     /// <param name="flags">The insertion's flags.</param>
     /// <param name="text">The text.</param>
     /// <param name="length">Its length.</param>
-    /// <param name="start">Receives where the text starts.</param>
-    /// <param name="end">Receives where it ends.</param>
+    /// <param name="start">Receives where the text starts; may be null with <c>TS_IAS_NOQUERY</c>.</param>
+    /// <param name="end">Receives where it ends; may be null with <c>TS_IAS_NOQUERY</c>.</param>
     /// <param name="change">Receives the change, or is null.</param>
     /// <returns>The result.</returns>
     public int InsertTextAtSelection(uint flags, char* text, uint length, int* start, int* end, TS_TEXTCHANGE* change)
@@ -362,6 +416,11 @@ internal sealed unsafe class TsfDocument(
         if ((_lock & LockReadWrite) != LockReadWrite)
         {
             return NoLock;
+        }
+
+        if ((start is null || end is null) && (flags & (InsertNoQuery | InsertQueryOnly)) != InsertNoQuery)
+        {
+            return E.E_INVALIDARG;
         }
 
         TextSelection selection = Client.Selection;
@@ -377,16 +436,30 @@ internal sealed unsafe class TsfDocument(
             return ReadOnlyError;
         }
 
+        if (!CanHold(text, length))
+        {
+            return E.E_INVALIDARG;
+        }
+
         Write(selection.Start, selection.End, new ReadOnlySpan<char>(text, (int)length));
-        *start = selection.Start;
-        *end = selection.Start + (int)length;
+        int inserted = selection.Start + (int)length;
+        if (start is not null)
+        {
+            *start = selection.Start;
+        }
+
+        if (end is not null)
+        {
+            *end = inserted;
+        }
+
         if (change is not null)
         {
             *change = new TS_TEXTCHANGE
             {
                 acpStart = selection.Start,
                 acpOldEnd = selection.End,
-                acpNewEnd = *end,
+                acpNewEnd = inserted,
             };
         }
 
@@ -435,6 +508,11 @@ internal sealed unsafe class TsfDocument(
     /// <returns>The result.</returns>
     public int RetrieveRequestedAttrs(uint count, TS_ATTRVAL* values, uint* fetched)
     {
+        if (fetched is null)
+        {
+            return E.E_INVALIDARG;
+        }
+
         *fetched = 0;
         if (!_scopeRequested || count == 0 || values is null)
         {
@@ -461,6 +539,11 @@ internal sealed unsafe class TsfDocument(
             return NoLock;
         }
 
+        if (end is null)
+        {
+            return E.E_INVALIDARG;
+        }
+
         *end = Client.Length;
         return S.S_OK;
     }
@@ -479,6 +562,16 @@ internal sealed unsafe class TsfDocument(
         if (_lock == 0)
         {
             return NoLock;
+        }
+
+        if (bounds is null || clipped is null)
+        {
+            return E.E_INVALIDARG;
+        }
+
+        if (!Contains(start, end))
+        {
+            return InvalidPosition;
         }
 
         if (!Client.BoundsOf(start, end, out Rect box))
@@ -505,6 +598,11 @@ internal sealed unsafe class TsfDocument(
             return NoLock;
         }
 
+        if (point is null || position is null)
+        {
+            return E.E_INVALIDARG;
+        }
+
         if (!Client.PositionAt(fromScreen(*point), out int at))
         {
             return NoLayout;
@@ -521,6 +619,11 @@ internal sealed unsafe class TsfDocument(
     /// <returns>The result.</returns>
     public int GetScreenExt(RECT* bounds)
     {
+        if (bounds is null)
+        {
+            return E.E_INVALIDARG;
+        }
+
         *bounds = screen();
         return S.S_OK;
     }
@@ -577,7 +680,9 @@ internal sealed unsafe class TsfDocument(
 
         try
         {
-            if (!TsfAttributes.Extent(range, out int start, out int length))
+            // The range is the manager's: after the field's text got shorter it may still be the old one, and there is then no text of
+            // the composition to give.
+            if (!TsfAttributes.Extent(range, out int start, out int length) || length < 0 || !Contains(start, (long)start + length))
             {
                 return;
             }
@@ -603,7 +708,7 @@ internal sealed unsafe class TsfDocument(
     /// <param name="newEnd">Where it ends now.</param>
     public void TextChanged(int start, int oldEnd, int newEnd)
     {
-        if (_lock != 0)
+        if (Holds)
         {
             _textChanges.Add((start, oldEnd, newEnd));
             return;
@@ -617,7 +722,7 @@ internal sealed unsafe class TsfDocument(
     /// </summary>
     public void SelectionChanged()
     {
-        if (_lock != 0)
+        if (Holds)
         {
             _selectionChanged = true;
             return;
@@ -631,7 +736,7 @@ internal sealed unsafe class TsfDocument(
     /// </summary>
     public void LayoutChanged()
     {
-        if (_lock != 0)
+        if (Holds)
         {
             _layoutChanged = true;
             return;
@@ -649,6 +754,18 @@ internal sealed unsafe class TsfDocument(
         UnadviseSink();
     }
 
+    // Whether changes wait to be told: during a lock, and after it until the manager was told the last.
+    private bool HasHeld => _textChanges.Count > 0 || _selectionChanged || _layoutChanged;
+
+    // Whether a change of the field waits behind the ones held: during a lock, and while the manager is told them.
+    private bool Holds => _lock != 0 || (_telling && HasHeld);
+
+    // Whether a range from the manager is inside the field's text.
+    private bool Contains(int start, long end) => start >= 0 && start <= end && end <= Client.Length;
+
+    // Whether a text from the manager is there, and the field's text still has positions of an int with it.
+    private bool CanHold(char* text, uint length) => (text is not null || length == 0) && length <= (uint)(int.MaxValue - Client.Length);
+
     // A replacement from the manager: text being composed while a composition goes on, committed text otherwise.
     private void Write(int start, int end, ReadOnlySpan<char> text)
     {
@@ -662,34 +779,57 @@ internal sealed unsafe class TsfDocument(
         }
     }
 
-    // The changes the field told while the manager held a lock, told now, in order.
+    // Grants a lock for the time of the manager's call.
+    private int Grant(ITsfSink sink, uint flags)
+    {
+        _lock = flags;
+        try
+        {
+            return sink.OnLockGranted(flags);
+        }
+        finally
+        {
+            _lock = 0;
+        }
+    }
+
+    // The changes the field told while the manager held a lock, told now: the text's in order, then the selection's, then the
+    // layout's. Each is taken out before it is told, and the sink is read again for each: the manager's call may change the field,
+    // ask for a lock (whose end tells what it held), or close the document.
     private void TellHeld()
     {
-        if (Sink is not { } sink)
+        bool outer = _telling;
+        _telling = true;
+        try
         {
-            _textChanges.Clear();
-            (_selectionChanged, _layoutChanged) = (false, false);
-            return;
+            while (HasHeld)
+            {
+                if (Sink is not { } sink)
+                {
+                    _textChanges.Clear();
+                    (_selectionChanged, _layoutChanged) = (false, false);
+                }
+                else if (_textChanges.Count > 0)
+                {
+                    (int start, int oldEnd, int newEnd) = _textChanges[0];
+                    _textChanges.RemoveAt(0);
+                    sink.OnTextChange(start, oldEnd, newEnd);
+                }
+                else if (_selectionChanged)
+                {
+                    _selectionChanged = false;
+                    sink.OnSelectionChange();
+                }
+                else
+                {
+                    _layoutChanged = false;
+                    sink.OnLayoutChange();
+                }
+            }
         }
-
-        // Taken out before they are told: the manager may ask for a lock while it is told one, and that lock's end tells its own.
-        (int Start, int OldEnd, int NewEnd)[] held = [.. _textChanges];
-        _textChanges.Clear();
-        foreach ((int start, int oldEnd, int newEnd) in held)
+        finally
         {
-            sink.OnTextChange(start, oldEnd, newEnd);
-        }
-
-        if (_selectionChanged)
-        {
-            _selectionChanged = false;
-            sink.OnSelectionChange();
-        }
-
-        if (_layoutChanged)
-        {
-            _layoutChanged = false;
-            sink.OnLayoutChange();
+            _telling = outer;
         }
     }
 
@@ -707,7 +847,14 @@ internal sealed unsafe class TsfDocument(
     {
         private ITextStoreACPSink* _sink = sink;
 
-        public int OnLockGranted(uint flags) => _sink->OnLockGranted(flags);
+        // Each call holds a reference of its own: the manager may close the document inside it, which releases the sink's.
+        public int OnLockGranted(uint flags)
+        {
+            ITextStoreACPSink* sink = Hold();
+            int result = sink->OnLockGranted(flags);
+            _ = sink->Release();
+            return result;
+        }
 
         public void OnTextChange(int start, int oldEnd, int newEnd)
         {
@@ -717,13 +864,32 @@ internal sealed unsafe class TsfDocument(
                 acpOldEnd = oldEnd,
                 acpNewEnd = newEnd,
             };
-            _ = _sink->OnTextChange(0, &change);
+            ITextStoreACPSink* sink = Hold();
+            _ = sink->OnTextChange(0, &change);
+            _ = sink->Release();
         }
 
-        public void OnSelectionChange() => _ = _sink->OnSelectionChange();
+        public void OnSelectionChange()
+        {
+            ITextStoreACPSink* sink = Hold();
+            _ = sink->OnSelectionChange();
+            _ = sink->Release();
+        }
 
-        public void OnLayoutChange() => _ = _sink->OnLayoutChange(TsLayoutCode.TS_LC_CHANGE, View);
+        public void OnLayoutChange()
+        {
+            ITextStoreACPSink* sink = Hold();
+            _ = sink->OnLayoutChange(TsLayoutCode.TS_LC_CHANGE, View);
+            _ = sink->Release();
+        }
 
         public void Dispose() => Com.Release(ref _sink);
+
+        private ITextStoreACPSink* Hold()
+        {
+            ITextStoreACPSink* sink = _sink;
+            _ = sink->AddRef();
+            return sink;
+        }
     }
 }

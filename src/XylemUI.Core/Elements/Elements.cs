@@ -75,14 +75,38 @@ public static class Elements
     /// its <see cref="ElementExtensions.GridColumn(Element, int, int)"/> and <see cref="ElementExtensions.GridRow(Element, int, int)"/>
     /// put it, and the auto-placement algorithm places the others in the next free cells, row by row, adding rows as needed.
     /// </summary>
-    /// <param name="columns">The explicit grid's columns, such as <c>[Track.Px(120), Track.Fr(1)]</c>; empty for none.</param>
-    /// <param name="rows">The explicit grid's rows; empty for none, which makes a row for each line of items.</param>
+    /// <param name="columns">The explicit grid's columns, such as <c>[Track.Px(120), Track.Fr(1)]</c>; empty for none;
+    /// <c>[Track.Subgrid()]</c> for the parent grid's columns that the grid spans.</param>
+    /// <param name="rows">The explicit grid's rows; empty for none, which makes a row for each line of items; <c>[Track.Subgrid()]</c>
+    /// for the parent grid's rows.</param>
     /// <param name="children">The children: nodes of the same tree with no parent.</param>
     /// <returns>The grid.</returns>
     /// <exception cref="InvalidOperationException">No window's root function is running, or there is no current scope.</exception>
-    /// <exception cref="ArgumentException">A child is no node, is of another tree, or has a parent.</exception>
-    public static Element Grid(ReadOnlySpan<GridTrack> columns, ReadOnlySpan<GridTrack> rows, params ReadOnlySpan<Element> children) =>
-        Container(new LayoutAlgorithm.Grid(new GridProps { Columns = [.. columns], Rows = [.. rows] }), children);
+    /// <exception cref="ArgumentException">A child is no node, is of another tree, or has a parent; or a track list holds
+    /// <see cref="Track.Subgrid"/> with another entry, or a repetition of line names alone.</exception>
+    public static Element Grid(ReadOnlySpan<GridTrack> columns, ReadOnlySpan<GridTrack> rows, params ReadOnlySpan<Element> children)
+    {
+        CheckTrackList(columns, nameof(columns));
+        CheckTrackList(rows, nameof(rows));
+        return Container(new LayoutAlgorithm.Grid(new GridProps { Columns = [.. columns], Rows = [.. rows] }), children);
+    }
+
+    // A subgrid's entry stands alone in its track list, and a repetition of line names alone belongs to its line names.
+    private static void CheckTrackList(ReadOnlySpan<GridTrack> template, string parameter)
+    {
+        foreach (GridTrack entry in template)
+        {
+            if (entry.IsSubgrid && template.Length > 1)
+            {
+                throw new ArgumentException("Track.Subgrid is the only entry of its track list.", parameter);
+            }
+
+            if (entry.IsNameRepeat)
+            {
+                throw new ArgumentException("A repetition of line names alone goes in the line names of Track.Subgrid.", parameter);
+            }
+        }
+    }
 
     /// <summary>
     /// Makes text that does not change, at <see cref="DefaultFontSize"/>, in the OS's UI language (the one the window's host reads), with the color its ancestors give
@@ -147,7 +171,7 @@ public static class Elements
         {
             if (tree.Nodes.IsAlive(node) && !tree.Nodes.GetRef(node).FirstChild.IsNone)
             {
-                DetachInlines(tree, node);
+                tree.DropChildren(node);
             }
         });
         _ = Effect.Create(() =>
@@ -378,7 +402,8 @@ public static class Elements
         });
 
     // Makes the inline objects of a text's ranges the children of its node, in the order of the text (design §4.8). The children
-    // the write left out are let go of, alive: their scopes remove them. A write with the same children changes nothing.
+    // the write left out lose the focus, as a node taken out of the tree does (design §7, "Removed, hidden, or disabled"), and are
+    // let go of, alive: their scopes remove them. A write with the same children changes nothing.
     private static void TakeInlines(UiTree tree, NodeHandle node, TextRanges? ranges)
     {
         ReadOnlySpan<InlineObject> inlines = ranges is { } r ? r.Inlines : default;
@@ -395,28 +420,30 @@ public static class Elements
             return;
         }
 
-        DetachInlines(tree, node, ranges);
-        NodeHandle previous = default;
-        foreach (InlineObject inline in inlines)
+        // A move a focus handler asks for waits until the children kept are back in the tree.
+        tree.Focus.HoldMoves();
+        try
         {
-            tree.InsertAfter(node, previous, inline.Child);
-            previous = inline.Child;
-        }
-    }
-
-    // Lets go of a text node's children, alive; one that the ranges do not keep loses the focus first, as a node taken out of the
-    // tree does (design §7, "Removed, hidden, or disabled").
-    private static void DetachInlines(UiTree tree, NodeHandle node, TextRanges? keep = null)
-    {
-        for (NodeHandle child = tree.Nodes.GetRef(node).FirstChild; !child.IsNone; child = tree.Nodes.GetRef(child).NextSibling)
-        {
-            if (keep?.HasInline(child) != true)
+            for (child = tree.Nodes.GetRef(node).FirstChild; !child.IsNone; child = tree.Nodes.GetRef(child).NextSibling)
             {
-                tree.Focus.Lose(child);
+                if (ranges?.HasInline(child) != true)
+                {
+                    tree.Focus.Lose(child);
+                }
+            }
+
+            tree.DetachChildren(node);
+            NodeHandle previous = default;
+            foreach (InlineObject inline in inlines)
+            {
+                tree.InsertAfter(node, previous, inline.Child);
+                previous = inline.Child;
             }
         }
-
-        tree.DetachChildren(node);
+        finally
+        {
+            tree.Focus.ReleaseMoves();
+        }
     }
 
     private static Element TextLeaf()

@@ -20,11 +20,17 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
     // The name of the toolkit the tree comes from, which UIA reads as its framework (UTF-8).
     private static ReadOnlySpan<byte> ToolkitName => "XylemUI"u8;
 
+    // The id of the node that holds the window's own content (MakeContentNode), which no node of the tree has: they count
+    // up from 1.
+    private const ulong ContentId = ulong.MaxValue - 1;
+
     // The id of the window's node in an update that failed before the tree had one: no node of the tree has it (they count up
     // from 1).
     private const ulong FallbackRootId = ulong.MaxValue;
 
-    private readonly Win32Window _window;
+    // The window, or null for the tests with none, whose updates _taken gets in AccessKit's place.
+    private readonly Win32Window? _window;
+    private readonly Action<nint>? _taken;
     private readonly UiTree _tree;
     private readonly nint _id;
     private readonly List<AccessibilityNodeId> _pending = [];
@@ -56,6 +62,19 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
         byte focused = GetFocus() == window.Hwnd ? (byte)1 : (byte)0;
         _adapter = AccessKit.WindowsAdapterNew((nint)window.Hwnd, focused, &OnAction, (nint)window.Hwnd);
         window.ScaleChanged += OnScaleChanged;
+    }
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="Win32Accessibility"/> class with no window and no adapter, for the tests: the
+    /// next <see cref="StartIfAsked"/> makes the trees.
+    /// </summary>
+    /// <param name="tree">The tree.</param>
+    /// <param name="taken">What takes each update and frees it, at the moment the adapter's events of the update are raised.</param>
+    internal Win32Accessibility(UiTree tree, Action<nint> taken)
+    {
+        _tree = tree;
+        _taken = taken;
+        _asked = true;
     }
 
     /// <summary>
@@ -107,7 +126,7 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
     /// </summary>
     public void StartIfAsked()
     {
-        if (_asked && _adapter != 0 && !_tree.Root.IsNone)
+        if (_asked && HasTaker && !_tree.Root.IsNone)
         {
             _asked = false;
             _ = StartTree();
@@ -163,7 +182,7 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
         }
 
         _disposed = true;
-        _window.ScaleChanged -= OnScaleChanged;
+        _window?.ScaleChanged -= OnScaleChanged;
         if (_tree.HasAccessibilityTree && ReferenceEquals(_tree.Accessibility.Bridge, this))
         {
             _tree.Accessibility.Bridge = null;
@@ -176,8 +195,11 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
         }
 
         // The requests posted and not yet delivered are freed: no action comes once the adapter is freed.
-        FreePostedActions(_window.Hwnd);
-        NativeHandleTable.Release(_id);
+        if (_window is not null)
+        {
+            FreePostedActions(_window.Hwnd);
+            NativeHandleTable.Release(_id);
+        }
     }
 
     /// <summary>
@@ -216,19 +238,19 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
     [UnmanagedCallersOnly]
     private static nint OnActivate(nint userData)
     {
-        if (!NativeHandleTable.TryResolve(userData, out Win32Accessibility? self))
-        {
-            return 0;
-        }
-
+        Win32Accessibility? self = null;
         try
         {
-            return self.Activate();
+            return NativeHandleTable.TryResolve(userData, out self) ? self.Activate() : 0;
         }
         catch (Exception exception)
         {
             ErrorReporting.Report(exception, ExceptionSource.Window);
-            self._asked = true;
+            if (self is not null)
+            {
+                self._asked = true;
+            }
+
             return 0;
         }
     }
@@ -239,18 +261,19 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
     [UnmanagedCallersOnly]
     private static nint OnUpdate(nint userData)
     {
-        if (!NativeHandleTable.TryResolve(userData, out Win32Accessibility? self))
-        {
-            return OneNodeTree(FallbackRootId);
-        }
-
+        Win32Accessibility? self = null;
         try
         {
-            return self.MakeUpdate();
+            return NativeHandleTable.TryResolve(userData, out self) ? self.MakeUpdate() : OneNodeTree(FallbackRootId);
         }
         catch (Exception exception)
         {
             ErrorReporting.Report(exception, ExceptionSource.Window);
+            if (self is null)
+            {
+                return OneNodeTree(FallbackRootId);
+            }
+
             self._whole = true;
             return OneNodeTree(self._rootId != 0 ? self._rootId : FallbackRootId);
         }
@@ -276,6 +299,13 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
             AccessKit.ActionRequestFree(request);
         }
     }
+
+    /// <summary>
+    /// Returns whether AccessKit was last handed a node as expanded, for the tests.
+    /// </summary>
+    /// <param name="id">The node's id.</param>
+    /// <returns><see langword="true"/> when it was.</returns>
+    internal bool SentExpanded(AccessibilityNodeId id) => _expanded.Contains(id.Value);
 
     /// <summary>
     /// Returns AccessKit's role of a node (design §4.4.1, the table of roles); <see cref="AccessKit.RoleUnknown"/> for a role with no
@@ -356,9 +386,21 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
             _ => AccessKit.RoleUnknown,
         };
 
-    private static void Raise(nint events)
+    // Whether something takes the updates: the adapter, or a test.
+    private bool HasTaker => _adapter != 0 || _taken is not null;
+
+    // Hands the adapter the update, when it is active, and returns the events to raise for it.
+    private nint HandUpdate() => _taken is null ? AccessKit.WindowsAdapterUpdateIfActive(_adapter, &OnUpdate, _id) : MakeUpdate();
+
+    // Raises the events of an update. Clients may answer them before this returns: the window may get WM_GETOBJECT, or another message,
+    // that comes back to Push.
+    private void Raise(nint events)
     {
-        if (events != 0)
+        if (_taken is { } taken)
+        {
+            taken(events);
+        }
+        else if (events != 0)
         {
             AccessKit.WindowsQueuedEventsRaise(events);
         }
@@ -425,22 +467,30 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
     // §13.1, "SplitButton and ToggleSplitButton's a11y").
     private void Push()
     {
-        if (_adapter != 0)
+        if (HasTaker)
         {
             if (!_whole && FocusMovesAsOneOpens())
             {
+                nint moved;
                 _holdExpanded = true;
                 try
                 {
-                    Raise(AccessKit.WindowsAdapterUpdateIfActive(_adapter, &OnUpdate, _id));
+                    moved = HandUpdate();
                 }
                 finally
                 {
                     _holdExpanded = false;
                 }
+
+                Raise(moved);
             }
 
-            Raise(AccessKit.WindowsAdapterUpdateIfActive(_adapter, &OnUpdate, _id));
+            // Another Push can come in while events are raised (Raise). The nodes held back above are still pending, so it hands them
+            // on with its own; the ones handed here are not, so its own are the only ones left for it.
+            nint events = HandUpdate();
+            _pending.Clear();
+            Raise(events);
+            return;
         }
 
         _pending.Clear();
@@ -488,7 +538,7 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
         {
             if (accessibility.Find(id) is { } node)
             {
-                AccessKit.TreeUpdatePushNode(update, id.Value, MakeSentNode(node));
+                PushNode(update, node);
                 pushed++;
             }
         }
@@ -501,7 +551,7 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
 
     private void PushTree(nint update, AccessibilityNode node)
     {
-        AccessKit.TreeUpdatePushNode(update, node.Id.Value, MakeSentNode(node));
+        PushNode(update, node);
         foreach (AccessibilityNode child in node.Children)
         {
             PushTree(update, child);
@@ -528,6 +578,33 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
             }
         }
     }
+
+    private void PushNode(nint update, AccessibilityNode node)
+    {
+        AccessKit.TreeUpdatePushNode(update, node.Id.Value, MakeSentNode(node));
+        if (IsWindow(node))
+        {
+            AccessKit.TreeUpdatePushNode(update, ContentId, MakeContentNode(node));
+        }
+    }
+
+    // The node that holds the window's own content, which a modal popup hides as one (design §4.4.1, "Behind a modal popup"). Its
+    // role is one AccessKit leaves out, putting the children under the window's node. Hiding each child instead would have the live
+    // regions among them read out again when the popup closes: the adapter raises LiveRegionChanged for a node that was hidden
+    // itself (accesskit_windows 0.35.1's `adapters/windows/src/adapter.rs`, lines 313 to 326).
+    private nint MakeContentNode(AccessibilityNode root)
+    {
+        nint made = AccessKit.NodeNew(AccessKit.RoleGenericContainer);
+        if (_tree.Accessibility.HidesContent)
+        {
+            AccessKit.NodeSetHidden(made);
+        }
+
+        SetChildren(made, root, _tree.Accessibility.ContentCount);
+        return made;
+    }
+
+    private bool IsWindow(AccessibilityNode node) => _tree.HasAccessibilityTree && ReferenceEquals(node, _tree.Accessibility.Root);
 
     // Makes the node an update hands AccessKit, and notes whether AccessKit has it as expanded; the first of an update handed in two
     // keeps the expanded state AccessKit had.
@@ -640,7 +717,18 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
 
         SetActions(made, node);
         SetPlace(made, node);
-        SetChildren(made, node);
+        if (IsWindow(node))
+        {
+            SetWindowChildren(made, node);
+            return made;
+        }
+
+        if (_tree.HasAccessibilityTree && _tree.Accessibility.HidesItself(node))
+        {
+            AccessKit.NodeSetHidden(made);
+        }
+
+        SetChildren(made, node, node.Children.Count);
         return made;
     }
 
@@ -740,6 +828,11 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
         if (more.Current != SemanticsCurrent.None)
         {
             AccessKit.NodeSetAriaCurrent(made, (byte)(AccessKit.AriaCurrentTrue + (more.Current - SemanticsCurrent.True)));
+        }
+
+        if (more.Popup != SemanticsPopup.None)
+        {
+            AccessKit.NodeSetHasPopup(made, (byte)(AccessKit.HasPopupMenu + (more.Popup - SemanticsPopup.Menu)));
         }
 
         SetTable(made, more);
@@ -844,6 +937,12 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
 
         NodeHandle handle = node.Node;
 
+        // Nothing reaches what is behind a modal popup (design §7.2, IsModal), also not a request made with a node read before.
+        if (_tree.Popups.IsBehindModal(handle))
+        {
+            return;
+        }
+
         // A node a draw function added takes no action but ScrollIntoView, which shows the node that draws it.
         if (!_tree.Nodes.IsAlive(handle) || (node.ChildKey is not null && request->Action != AccessKit.ActionScrollIntoView))
         {
@@ -854,7 +953,7 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
 
         // The window's clock, which the pointer's and the keys' input carries: a click of assistive technology after a pointer's
         // click measures the interval on one clock.
-        TimeSpan now = _window.Now();
+        TimeSpan now = _window!.Now();
         switch (request->Action)
         {
             case AccessKit.ActionClick when node.LinkIndex >= 0:
@@ -1040,10 +1139,16 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
         Rect bounds = node.Bounds;
         if (node.Parent is null)
         {
-            double scale = _window.ScaleFactor;
+            double scale = _window?.ScaleFactor ?? 1;
             AccessKit.NodeSetTransform(made, new AccessKit.Affine(scale, 0, 0, scale, 0, 0));
             AccessKit.NodeSetBounds(made, new AccessKit.Rect(0, 0, bounds.Width, bounds.Height));
             return;
+        }
+
+        // A button of the window that a modal popup leaves is right under the window's node.
+        if (KeptIndex(node) is >= 0 and int kept)
+        {
+            bounds = _tree.Accessibility.KeptButtons[kept].Bounds;
         }
 
         Vector2 offset = node.ChildOffset;
@@ -1051,40 +1156,95 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
         AccessKit.NodeSetBounds(made, new AccessKit.Rect(-offset.X, -offset.Y, bounds.Width - offset.X, bounds.Height - offset.Y));
     }
 
-    private void SetChildren(nint made, AccessibilityNode node)
+    // The place of a node among the window's buttons that a modal popup leaves, or -1.
+    private int KeptIndex(AccessibilityNode node)
+    {
+        if (_tree.HasAccessibilityTree)
+        {
+            ReadOnlySpan<AccessibilityTree.KeptNode> kept = _tree.Accessibility.KeptButtons;
+            for (int i = 0; i < kept.Length; i++)
+            {
+                if (ReferenceEquals(kept[i].Node, node))
+                {
+                    return i;
+                }
+            }
+        }
+
+        return -1;
+    }
+
+    // The window's node holds the node of its own content, the window's buttons that a modal popup leaves, and the open popups' nodes.
+    private void SetWindowChildren(nint made, AccessibilityNode root)
+    {
+        ReadOnlySpan<AccessibilityTree.KeptNode> kept = _tree.Accessibility.KeptButtons;
+        int content = _tree.Accessibility.ContentCount;
+        int count = 1 + kept.Length + root.Children.Count - content;
+        GrowChildren(count);
+        int at = 0;
+        _children[at++] = ContentId;
+        foreach (AccessibilityTree.KeptNode button in kept)
+        {
+            _children[at++] = button.Node.Id.Value;
+        }
+
+        for (int i = content; i < root.Children.Count; i++)
+        {
+            _children[at++] = root.Children[i].Id.Value;
+        }
+
+        fixed (ulong* ids = _children)
+        {
+            AccessKit.NodeSetChildren(made, (nuint)count, ids);
+        }
+    }
+
+    private void GrowChildren(int count)
+    {
+        if (_children.Length < count)
+        {
+            _children = new ulong[Math.Max(count, _children.Length * 2)];
+        }
+    }
+
+    // Gives a node of AccessKit the first children of a node, and all it holds besides its children.
+    private void SetChildren(nint made, AccessibilityNode node, int children)
     {
         int drawn = node.SyntheticCount;
         int nested = node.OutlineCount;
-        int count = node.Children.Count + node.Links.Count + drawn + nested;
+        int count = children + node.Links.Count + drawn + nested;
         if (count == 0)
         {
             return;
         }
 
-        if (_children.Length < count)
+        GrowChildren(count);
+        bool someKept = _tree.HasAccessibilityTree && _tree.Accessibility.KeptButtons.Length > 0;
+        int held = 0;
+        for (int i = 0; i < children; i++)
         {
-            _children = new ulong[Math.Max(count, _children.Length * 2)];
+            if (!someKept || KeptIndex(node.Children[i]) < 0)
+            {
+                _children[held++] = node.Children[i].Id.Value;
+            }
         }
 
-        for (int i = 0; i < node.Children.Count; i++)
-        {
-            _children[i] = node.Children[i].Id.Value;
-        }
+        count -= children - held;
 
         for (int i = 0; i < node.Links.Count; i++)
         {
-            _children[node.Children.Count + i] = node.Links[i].Id.Value;
+            _children[held + i] = node.Links[i].Id.Value;
         }
 
         for (int i = 0; i < drawn; i++)
         {
-            _children[node.Children.Count + node.Links.Count + i] = node.Synthetic[i].Id.Value;
+            _children[held + node.Links.Count + i] = node.Synthetic[i].Id.Value;
         }
 
         // A virtualized list's items nested under the node (design §4.4.1, "A flattened tree") come last.
         for (int i = 0; i < nested; i++)
         {
-            _children[node.Children.Count + node.Links.Count + drawn + i] = node.Outline[i].Id.Value;
+            _children[held + node.Links.Count + drawn + i] = node.Outline[i].Id.Value;
         }
 
         // AccessKit copies the ids before it returns; the array is pinned for the call.

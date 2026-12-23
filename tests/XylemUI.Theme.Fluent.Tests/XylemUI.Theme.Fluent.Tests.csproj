@@ -5,6 +5,8 @@
     <RootNamespace>XylemUI.Theme.Fluent.Tests</RootNamespace>
     <!-- A test reads the length of a resource from an assembly file through a pointer. -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- The allocation tests measure under JIT; tiered compilation adds one-off allocations (.cursor/rules/bench.mdc). -->
+    <TieredCompilation>false</TieredCompilation>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\XylemUI.Theme.Fluent\XylemUI.Theme.Fluent.csproj" />
@@ -13,6 +15,8 @@
     <ProjectReference Include="..\..\src\XylemUI.Testing.D3D11\XylemUI.Testing.D3D11.csproj" />
     <!-- A test runs samples/Calendar's root function with the sample's own window options (issue #1448). -->
     <ProjectReference Include="..\..\samples\Calendar\Calendar.csproj" />
+    <!-- A test reads the accessibility tree of samples/Selection's tree select, which the NVDA test walks (PR #1643). -->
+    <ProjectReference Include="..\..\samples\Selection\Selection.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="xunit.v3" />

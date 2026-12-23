@@ -125,6 +125,22 @@ public sealed record SliderOptions
     /// </summary>
     public Func<SliderThumb, Element>? ValueTip { get; init; }
 
+    /// <summary>
+    /// Gets a value indicating whether an arrow or a page at an end of the range goes on from the other end: a color slider's hue
+    /// (design §13.1, "選ぶ組の残り", "色の選択").
+    /// </summary>
+    internal bool Wraps { get; init; }
+
+    /// <summary>
+    /// Gets the name of the slider's thumb when the app gives none: a color slider's channel.
+    /// </summary>
+    internal Func<string>? DefaultName { get; init; }
+
+    /// <summary>
+    /// Gets the context of the slider's keys: a color slider's adds Control with an arrow.
+    /// </summary>
+    internal string KeyContext { get; init; } = PrimitiveKeyBindings.SliderContext;
+
     private static double CheckFinite(double value, string name) =>
         double.IsFinite(value) ? value : throw new ArgumentOutOfRangeException(name, value, $"The {name} of a slider is a finite number.");
 

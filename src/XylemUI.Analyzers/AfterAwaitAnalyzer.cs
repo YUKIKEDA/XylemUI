@@ -9,7 +9,8 @@ namespace XylemUI.Analyzers;
 /// <summary>
 /// Reports XYLEM120: in an async method, an async lambda, or an async local function, a call written after the first <c>await</c>
 /// of <c>Effect.Create</c>, <c>Scope.OnCleanup</c>, or a function that makes an element (a static method that returns
-/// <c>Element</c> and is not an extension method) (design §2.2, "Analyzers"). "After" is the order in which the code is written.
+/// <c>Element</c> and is not an extension method) (design §2.2, "Analyzers"). "After" is the order in which the code is written; an
+/// <c>await using</c> awaits at the end of its statement, or of the block of its declaration.
 /// Calls inside a lambda or a local function are not this function's: they run when they are called, inside the scope of their
 /// caller, as a lambda given to <c>Scope.Run</c> does.
 /// </summary>
@@ -75,6 +76,14 @@ public sealed class AfterAwaitAnalyzer : DiagnosticAnalyzer
 
                 // The body of an await foreach runs after the first MoveNextAsync is awaited.
                 CommonForEachStatementSyntax loop when loop.AwaitKeyword.IsKind(SyntaxKind.AwaitKeyword) => loop.Expression.Span.End,
+
+                // An await using statement awaits DisposeAsync at its end, and an await using declaration at the end of its block:
+                // what is written after runs in the continuation.
+                UsingStatementSyntax resource when resource.AwaitKeyword.IsKind(SyntaxKind.AwaitKeyword) => resource.Span.End,
+                LocalDeclarationStatementSyntax declaration when declaration.AwaitKeyword.IsKind(SyntaxKind.AwaitKeyword) => declaration
+                    .Parent!
+                    .Span
+                    .End,
                 _ => int.MaxValue,
             };
             if (after < firstAwait)

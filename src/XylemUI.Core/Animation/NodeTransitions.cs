@@ -41,6 +41,21 @@ internal sealed class NodeTransitions(UiTree tree, NodeHandle node) : Ticking
     private bool _drawn;
 
     /// <summary>
+    /// Gets the transform the last frame drew, on its way to the node's own while it moves; the tests read it.
+    /// </summary>
+    internal Matrix3x2? ShownTransform => _transform.Shown;
+
+    /// <summary>
+    /// Gets the duration the opacity follows its changes over; 0 for none.
+    /// </summary>
+    internal TimeSpan OpacityDuration => _opacity.Duration;
+
+    /// <summary>
+    /// Gets the duration the transform follows its changes over; 0 for none.
+    /// </summary>
+    internal TimeSpan TransformDuration => _transform.Duration;
+
+    /// <summary>
     /// The paint values a transition can move.
     /// </summary>
     internal enum Kind
@@ -243,6 +258,16 @@ internal struct TransitionSlot<T>
     public bool Running { get; private set; }
 
     /// <summary>
+    /// Gets the duration of a move; 0 for none.
+    /// </summary>
+    public readonly TimeSpan Duration => _duration;
+
+    /// <summary>
+    /// Gets the value on the screen: the last one a frame drew.
+    /// </summary>
+    public readonly T Shown => _shown;
+
+    /// <summary>
     /// Makes the value follow its changes.
     /// </summary>
     /// <param name="duration">The duration; 0 for none.</param>
@@ -254,7 +279,9 @@ internal struct TransitionSlot<T>
         _curve = curve;
         if (!_configured)
         {
+            // A move stopped ends at its target, as the next frame draws it.
             Running = false;
+            _shown = _to;
         }
     }
 
@@ -283,6 +310,8 @@ internal struct TransitionSlot<T>
     {
         if (!_configured)
         {
+            // The value drawn while it does not follow is the one a later move starts from.
+            (_seen, _shown, _to) = (true, target, target);
             return target;
         }
 

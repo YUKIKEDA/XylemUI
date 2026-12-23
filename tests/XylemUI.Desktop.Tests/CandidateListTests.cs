@@ -606,6 +606,53 @@ public sealed class CandidateListTests
     }
 
     /// <summary>
+    /// The list tells assistive technology the number of the candidates the filter keeps, not of the rows made, and each row its place
+    /// among them, which follows the filter and the scroll (design §4.4.1, "Level, place, and count"; Issue #1611).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A field with a candidate list of 100 items "item 0" to "item 99" filtered by containing the text, whose most height shows ten
+    ///   rows, and the focus.
+    ///
+    /// Steps:
+    /// - Type "item " and settle; read the list's count and the place of the active descendant, now and after Down. Press Control+End
+    ///   and settle; read them, and the places of the rows. Type "7" and settle; read them.
+    ///
+    /// Expected:
+    /// - 1 and then 2 of 100; 100 of 100, in rows 90 to 100 (11 rows); 1 of 11, item 7 and items 70 to 79.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Accessibility_TheRowsPlaces_AreAmongTheCandidatesKept()
+    {
+        await using Candidates list = await Candidates.StartAsync(items: [.. Enumerable.Range(0, 100).Select(i => "item " + i)], contains: true);
+
+        (int Place, int Count) Read()
+        {
+            _ = list.App.PumpAndSettle();
+            AccessibilityNodeInfo field = list.App.AccessibilityOf(list.Field);
+            return (
+                list.App.AccessibilityOf(field.ActiveDescendant).PositionInSet,
+                list.App.AccessibilityOf(Assert.Single(field.Controls)).SizeOfSet
+            );
+        }
+
+        _ = list.App.Keyboard.Type("item ");
+        (int, int) opened = Read();
+        _ = list.App.Keyboard.Press(Key.Down);
+        (int, int) next = Read();
+        _ = list.App.Keyboard.Press(Key.End, KeyModifiers.Control);
+        (int, int) last = Read();
+        int[] places = [.. list.Rows().Select(row => list.App.AccessibilityOf(new Element(list.App.Tree, row)).PositionInSet)];
+        _ = list.App.Keyboard.Type("7");
+        (int, int) filtered = Read();
+
+        Assert.Equal(((1, 100), (2, 100), (100, 100)), (opened, next, last));
+        Assert.Equal(Enumerable.Range(90, 11), places);
+        Assert.Equal((1, 11), filtered);
+    }
+
+    /// <summary>
     /// With more candidates than the most height shows, the list keeps a row for each that shows and one more, gives them other
     /// candidates as the selection scrolls, and makes no row for a keystroke.
     /// </summary>

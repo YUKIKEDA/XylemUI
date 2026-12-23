@@ -12,7 +12,8 @@ public sealed class FluentThemeSwitchTests
 {
     /// <summary>
     /// Gets the 16 parts whose light and dark switch allocated and laid out again before Issue #1559, and an open teaching tip,
-    /// whose tail writes its layout values in the theme's effect (PR #1549), and parts whose hand-written guard PR #1573 removed.
+    /// whose tail writes its layout values in the theme's effect (PR #1549), and parts whose hand-written guard PR #1573 removed,
+    /// and the select and a large auto-complete field, whose chevron has a margin of its own in Compact.
     /// </summary>
     public static TheoryData<string> PartNames =>
         [
@@ -44,6 +45,8 @@ public sealed class FluentThemeSwitchTests
             "Statistic",
             "Timeline",
             "DescriptionList",
+            "Select",
+            "AutoComplete",
         ];
 
     /// <summary>
@@ -105,7 +108,7 @@ public sealed class FluentThemeSwitchTests
     /// Gets the parts whose returned element takes layout values from the theme's effect, and the size an app chains on it.
     /// </summary>
     public static TheoryData<string> ChainedNames =>
-        ["Button", "InfoBadge", "MenuSeparator", "TextField", "NumberBox", "Timeline", "DescriptionList"];
+        ["Button", "InfoBadge", "MenuSeparator", "TextField", "Select", "NumberBox", "Timeline", "DescriptionList"];
 
     /// <summary>
     /// A size the app chains on the element a part returns stays at a light, dark, and high-contrast switch, which lays nothing out
@@ -116,9 +119,10 @@ public sealed class FluentThemeSwitchTests
     /// Preconditions:
     /// - A wrapped app of 900 x 700 that asks for the light theme from a signal, of the part with a size chained on it: a button
     ///   with the smallest width 200 and the padding 30, 30; an info badge with the padding 9, 0; a menu separator 5 high; a text
-    ///   field with the smallest height 60 and the padding 30, 30; a number box's increase button, through its SpinButton, 40 wide,
-    ///   30 high, with corners of 9; a timeline and a description list of one item each, with the gap 33. Each but the separator,
-    ///   the spin button, and the two lists also has a border of 5 chained. Settled; the themes made before.
+    ///   field with the smallest height 60 and the padding 30, 30; a select with those and the
+    ///   smallest width 100; a number box's increase button, through its SpinButton, 40 wide, 30 high, with corners of 9; a
+    ///   timeline and a description list of one item each, with the gap 33. Each but the separator, the spin button, and the two
+    ///   lists also has a border of 5 chained. Settled; the themes made before.
     ///
     /// Steps:
     /// - Set the dark theme; read whether a layout is queued; pump; read the sizes. Set the high-contrast theme; pump; read them.
@@ -159,6 +163,12 @@ public sealed class FluentThemeSwitchTests
                     "InfoBadge" => Fluent.InfoBadge(Signal.Create(3)).Padding(9, 0).Border(5, red),
                     "MenuSeparator" => Fluent.MenuSeparator().Height(5),
                     "NumberBox" => Spun(),
+                    "Select" => Fluent
+                        .Select(Signal.Create("a"), (IReadOnlyList<string>)["a", "b"], static s => Elements.Text(s))
+                        .MinWidth(100)
+                        .MinHeight(60)
+                        .Padding(30, 30)
+                        .Border(5, red),
                     "Timeline" => Fluent.Timeline(Fluent.TimelineItem(new TimelineItemOptions("Made"))).Gap(33),
                     "DescriptionList" => Fluent.DescriptionList(Fluent.DescriptionItem("Owner", "Ann")).Gap(33),
                     _ => Fluent.TextField(Signal.Create("x")).MinHeight(60).Padding(30, 30).Border(5, red),
@@ -198,7 +208,9 @@ public sealed class FluentThemeSwitchTests
         {
             "MenuSeparator" => style.Height.Equals(Length.Px(2)),
             "NumberBox" => style.Width.Equals(Length.Px(22)),
-            "Timeline" or "DescriptionList" => (style.Algorithm as LayoutAlgorithm.Flex)?.Props.RowGap.Equals(LengthPercentage.Px(7)) == true,
+            "DescriptionList" => (style.Algorithm as LayoutAlgorithm.Grid)?.Props is { } grid
+                && (grid.RowGap, grid.ColumnGap) == (LengthPercentage.Px(7), LengthPercentage.Px(8)),
+            "Timeline" => (style.Algorithm as LayoutAlgorithm.Flex)?.Props.RowGap.Equals(LengthPercentage.Px(7)) == true,
             _ => style.Border.Left.Equals(LengthPercentage.Px(2)),
         };
 
@@ -228,6 +240,7 @@ public sealed class FluentThemeSwitchTests
         return string.Join(
             " ",
             (s.Algorithm as LayoutAlgorithm.Flex)?.Props.RowGap,
+            (s.Algorithm as LayoutAlgorithm.Grid)?.Props.RowGap,
             s.Width,
             s.MinWidth,
             s.MinHeight,
@@ -312,6 +325,15 @@ public sealed class FluentThemeSwitchTests
                 Fluent.TimelineItem(new TimelineItemOptions("Sent") { Severity = InfoSeverity.Warning })
             ),
             "DescriptionList" => Fluent.DescriptionList(Fluent.DescriptionItem("Owner", "Ann"), Fluent.DescriptionItem("Size", "2 MB")),
+            "Select" => Fluent.Select(Signal.Create("a"), (IReadOnlyList<string>)["a", "b"], static s => Elements.Text(s)),
+            "AutoComplete" => Fluent.AutoComplete(
+                Signal.Create("a"),
+                Signal.Create<IReadOnlyList<string>>(["a", "b"]),
+                static s => Elements.Text(() => s.Get()),
+                static s => s,
+                new AutoCompleteOptions<string> { DropDownButton = true },
+                size: InputSize.Large
+            ),
             _ => throw new ArgumentOutOfRangeException(nameof(name), name, "Not a part of this test."),
         };
     }

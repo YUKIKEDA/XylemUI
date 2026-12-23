@@ -36,12 +36,13 @@ internal abstract record LayoutAlgorithm
 
     /// <summary>
     /// Returns this layout with the container's alignments replaced where a value is given, this same object when nothing changes,
-    /// or <see langword="null"/> when it has no container alignment (a block or a virtualized list).
+    /// or <see langword="null"/> when it lacks one of the alignments given (design §2.13, "The alignment of one child, the lines,
+    /// and overflow"): a flex container has no <c>justify-items</c>, a block no <c>justify-content</c> or <c>align-items</c>, and
+    /// a virtualized list, a viewbox, and a table's row none.
     /// </summary>
-    /// <param name="justify">The new <c>justify-content</c>, or <see langword="null"/> to keep it.</param>
-    /// <param name="align">The new <c>align-items</c>, or <see langword="null"/> to keep it.</param>
+    /// <param name="alignment">The new alignments; a <see langword="null"/> field keeps its value.</param>
     /// <returns>The layout with the alignments, this object, or <see langword="null"/>.</returns>
-    internal virtual LayoutAlgorithm? WithContainerAlignment(ContentAlignment? justify, ItemAlignment? align) => null;
+    internal virtual LayoutAlgorithm? WithContainerAlignment(in ContainerAlignment alignment) => null;
 
     /// <summary>
     /// Returns this layout with its main axis reversed, this same object when it is already reversed, or <see langword="null"/>
@@ -73,6 +74,22 @@ internal abstract record LayoutAlgorithm
         /// Gets a block with CSS's initial values.
         /// </summary>
         public static Block Instance { get; } = new(default(BlockProps));
+
+        /// <inheritdoc/>
+        internal override LayoutAlgorithm? WithContainerAlignment(in ContainerAlignment alignment)
+        {
+            if (alignment.JustifyContent is not null || alignment.AlignItems is not null)
+            {
+                return null;
+            }
+
+            BlockProps props = Props with
+            {
+                JustifyItems = alignment.JustifyItems ?? Props.JustifyItems,
+                AlignContent = alignment.AlignContent ?? Props.AlignContent,
+            };
+            return props == Props ? this : new Block(props);
+        }
     }
 
     /// <summary>
@@ -108,9 +125,19 @@ internal abstract record LayoutAlgorithm
             Props.RowGap.Equals(gap) && Props.ColumnGap.Equals(gap) ? this : new Flex(Props with { RowGap = gap, ColumnGap = gap });
 
         /// <inheritdoc/>
-        internal override LayoutAlgorithm WithContainerAlignment(ContentAlignment? justify, ItemAlignment? align)
+        internal override LayoutAlgorithm? WithContainerAlignment(in ContainerAlignment alignment)
         {
-            FlexProps props = Props with { JustifyContent = justify ?? Props.JustifyContent, AlignItems = align ?? Props.AlignItems };
+            if (alignment.JustifyItems is not null)
+            {
+                return null;
+            }
+
+            FlexProps props = Props with
+            {
+                JustifyContent = alignment.JustifyContent ?? Props.JustifyContent,
+                AlignItems = alignment.AlignItems ?? Props.AlignItems,
+                AlignContent = alignment.AlignContent ?? Props.AlignContent,
+            };
             return props == Props ? this : new Flex(props);
         }
 
@@ -144,12 +171,18 @@ internal abstract record LayoutAlgorithm
 
         /// <inheritdoc/>
         internal override LayoutAlgorithm WithGap(LengthPercentage gap) =>
-            Props.RowGap.Equals(gap) && Props.ColumnGap.Equals(gap) ? this : new Grid(Props with { RowGap = gap, ColumnGap = gap });
+            Props.RowGap == gap && Props.ColumnGap == gap ? this : new Grid(Props with { RowGap = gap, ColumnGap = gap });
 
         /// <inheritdoc/>
-        internal override LayoutAlgorithm WithContainerAlignment(ContentAlignment? justify, ItemAlignment? align)
+        internal override LayoutAlgorithm WithContainerAlignment(in ContainerAlignment alignment)
         {
-            GridProps props = Props with { JustifyContent = justify ?? Props.JustifyContent, AlignItems = align ?? Props.AlignItems };
+            GridProps props = Props with
+            {
+                JustifyContent = alignment.JustifyContent ?? Props.JustifyContent,
+                AlignItems = alignment.AlignItems ?? Props.AlignItems,
+                AlignContent = alignment.AlignContent ?? Props.AlignContent,
+                JustifyItems = alignment.JustifyItems ?? Props.JustifyItems,
+            };
             return props == Props ? this : new Grid(props);
         }
     }
@@ -226,6 +259,34 @@ internal abstract record LayoutAlgorithm
             var text = RecordText.Begin("Viewbox");
             return RecordText.End(text, PrintMembers(text));
         }
+    }
+}
+
+/// <summary>
+/// The container alignments one write gives (<see cref="LayoutAlgorithm.WithContainerAlignment"/>): each field is the new value,
+/// or <see langword="null"/> to keep the one there.
+/// </summary>
+/// <param name="JustifyContent">The new <c>justify-content</c>.</param>
+/// <param name="AlignItems">The new <c>align-items</c>.</param>
+/// <param name="AlignContent">The new <c>align-content</c>.</param>
+/// <param name="JustifyItems">The new <c>justify-items</c>.</param>
+internal readonly record struct ContainerAlignment(
+    ContentAlignment? JustifyContent = null,
+    ItemAlignment? AlignItems = null,
+    ContentAlignment? AlignContent = null,
+    ItemAlignment? JustifyItems = null
+)
+{
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "ContainerAlignment";
+        }
+
+        var text = RecordText.Begin("ContainerAlignment");
+        return RecordText.End(text, PrintMembers(text));
     }
 }
 
@@ -348,14 +409,52 @@ internal readonly record struct GridProps
     public ContentAlignment AlignContent { get; init; }
 
     /// <summary>
-    /// Gets the space between columns.
+    /// Gets the space between columns; <see langword="null"/> for <c>normal</c>, which is the parent's gap in an axis that is a
+    /// subgrid and 0 otherwise (design §3.3, "The shape of P02f2").
     /// </summary>
-    public LengthPercentage ColumnGap { get; init; }
+    public LengthPercentage? ColumnGap
+    {
+        get => GapOf(_columnGapKind, _columnGap);
+        init => (_columnGapKind, _columnGap) = KindOf(value);
+    }
 
     /// <summary>
-    /// Gets the space between rows.
+    /// Gets the space between rows; <see langword="null"/> for <c>normal</c>, as <see cref="ColumnGap"/>.
     /// </summary>
-    public LengthPercentage RowGap { get; init; }
+    public LengthPercentage? RowGap
+    {
+        get => GapOf(_rowGapKind, _rowGap);
+        init => (_rowGapKind, _rowGap) = KindOf(value);
+    }
+
+    // The gaps as a value and a kind (0 for normal, 1 for a length, 2 for a percentage), not as LengthPercentage?: those made the
+    // struct 72 bytes instead of 64, and every copy of it a call to a copying helper (docs/benchmarks/p02f2.md).
+    private readonly float _columnGap;
+    private readonly float _rowGap;
+    private readonly byte _columnGapKind;
+    private readonly byte _rowGapKind;
+
+    /// <summary>
+    /// Gets a value indicating whether the columns use the parent grid's tracks (<see cref="Track.Subgrid"/>).
+    /// </summary>
+    public bool SubgridColumns => IsSubgrid(Columns);
+
+    /// <summary>
+    /// Gets a value indicating whether the rows use the parent grid's tracks (<see cref="Track.Subgrid"/>).
+    /// </summary>
+    public bool SubgridRows => IsSubgrid(Rows);
+
+    /// <summary>
+    /// Returns a value indicating whether a track list is a subgrid's.
+    /// </summary>
+    /// <param name="template">The track list.</param>
+    /// <returns><see langword="true"/> if its only entry is <see cref="Track.Subgrid"/>; otherwise, <see langword="false"/>.</returns>
+    public static bool IsSubgrid(ImmutableArray<GridTrack> template) => !template.IsDefault && template.Length == 1 && template[0].IsSubgrid;
+
+    private static LengthPercentage? GapOf(byte kind, float value) => kind == 0 ? null : new LengthPercentage(kind == 2, value);
+
+    private static (byte Kind, float Value) KindOf(LengthPercentage? gap) =>
+        gap is { } value ? ((byte)(value.IsPercent ? 2 : 1), value.Value) : ((byte)0, 0);
 }
 
 /// <summary>

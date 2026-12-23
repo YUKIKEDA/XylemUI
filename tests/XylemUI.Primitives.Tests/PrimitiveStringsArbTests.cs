@@ -78,7 +78,8 @@ public sealed class PrimitiveStringsArbTests
 
     // The keys of the primitives' own, part by part as the design names them (§13.1): the keys' names, the rating's, the kinds of a
     // switch and a split button, the title bar's buttons, the containers', the date parts', the form's, the progress's, the scroll
-    // bar's, the presence badge's and the avatar's, and the pagers'.
+    // bar's, the presence badge's and the avatar's, the pagers', the tree select's, the cascader's, the color picker's, and the
+    // transfer's.
     private static readonly string[] OwnKeys =
     [
         "keyboardKeyEnter",
@@ -165,6 +166,57 @@ public sealed class PrimitiveStringsArbTests
         "tabOverviewNotFoundLabel",
         "tabOverviewNotFoundHint",
         "newTabButtonLabel",
+        "commandPaletteHint",
+        "shortcutInputHint",
+        "shortcutInputRecording",
+        "shortcutInputStopLabel",
+        "shortcutInputClearLabel",
+        "treeSelectMoreTagsLabel",
+        "cascaderNotFoundLabel",
+        "colorNameRed",
+        "colorNameLightRed",
+        "colorNameDarkRed",
+        "colorNameOrange",
+        "colorNameLightOrange",
+        "colorNameDarkOrange",
+        "colorNameYellow",
+        "colorNameLightYellow",
+        "colorNameDarkYellow",
+        "colorNameGreen",
+        "colorNameLightGreen",
+        "colorNameDarkGreen",
+        "colorNameCyan",
+        "colorNameLightCyan",
+        "colorNameDarkCyan",
+        "colorNameBlue",
+        "colorNameLightBlue",
+        "colorNameDarkBlue",
+        "colorNamePurple",
+        "colorNameLightPurple",
+        "colorNameDarkPurple",
+        "colorNamePink",
+        "colorNameLightPink",
+        "colorNameDarkPink",
+        "colorNameBlack",
+        "colorNameDarkGray",
+        "colorNameGray",
+        "colorNameLightGray",
+        "colorNameWhite",
+        "colorAreaLabel",
+        "colorModelLabel",
+        "colorAreaValueLabel",
+        "colorChannelHueLabel",
+        "colorChannelSaturationLabel",
+        "colorChannelValueLabel",
+        "colorChannelAlphaLabel",
+        "colorChannelRedLabel",
+        "colorChannelGreenLabel",
+        "colorChannelBlueLabel",
+        "colorHexLabel",
+        "transferMoveRightLabel",
+        "transferMoveLeftLabel",
+        "transferRemoveLabel",
+        "transferSelectAllLabel",
     ];
 
     /// <summary>

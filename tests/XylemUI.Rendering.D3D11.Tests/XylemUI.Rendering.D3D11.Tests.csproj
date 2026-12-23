@@ -5,6 +5,8 @@
     <RootNamespace>XylemUI.Rendering.D3D11.Tests</RootNamespace>
     <!-- Tests read the swap chain through TerraFX pointers. -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- The allocation tests measure under JIT; tiered compilation adds one-off allocations (.cursor/rules/bench.mdc). -->
+    <TieredCompilation>false</TieredCompilation>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\XylemUI.Rendering.D3D11\XylemUI.Rendering.D3D11.csproj" />

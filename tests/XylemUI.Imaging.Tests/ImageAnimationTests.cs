@@ -209,6 +209,43 @@ public sealed class ImageAnimationTests
     }
 
     /// <summary>
+    /// The frames of a WebP keep their durations past 2^31 milliseconds from the start (Issue #1192): libwebp gives the end of a
+    /// frame as an int that wraps there, after 128 frames of the longest duration (24 bits, about 4.7 hours).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A WebP made here of Images/anim-lossless.webp's header and its first frame 260 times, each of 16,777,215 ms: the ends pass
+    ///   2^31 ms at the 129th frame and 2^32 ms at the 257th.
+    ///
+    /// Steps:
+    /// - Read the 260 frames.
+    ///
+    /// Expected:
+    /// - Each shows 16,777,215 ms.
+    /// </remarks>
+    [Fact]
+    public void Next_WebPLongerThan24Days_KeepsEachDuration()
+    {
+        const int Duration = 0xFFFFFF;
+        byte[] source = File.ReadAllBytes(Path.Combine(Folder, "anim-lossless.webp"));
+
+        // "RIFF", the size, "WEBP", VP8X (18 bytes), and ANIM (14 bytes); then the first ANMF, whose duration is at its byte 12.
+        const int FirstFrame = 12 + 18 + 14;
+        byte[] frame = source[FirstFrame..(FirstFrame + 8 + BitConverter.ToInt32(source, FirstFrame + 4))];
+        frame.AsSpan(8 + 12, 3).Fill(0xFF);
+        byte[] webp = [.. source[..FirstFrame], .. Enumerable.Repeat(frame, 260).SelectMany(static bytes => bytes)];
+        Assert.True(BitConverter.TryWriteBytes(webp.AsSpan(4), webp.Length - 8));
+        using ImageAnimation animation = ImageAnimation.TryOpen(webp, 0, 0, 8192)!;
+        byte[] pixels = new byte[animation.Width * animation.Height * 4];
+
+        for (int i = 0; i < 260; i++)
+        {
+            Assert.Equal(AnimationStep.Frame, animation.Next(pixels, out TimeSpan duration));
+            Assert.Equal((i, Duration), (i, (int)duration.TotalMilliseconds));
+        }
+    }
+
+    /// <summary>
     /// A disposed decoder throws when a frame is asked for, and disposing it again does nothing.
     /// </summary>
     /// <remarks>

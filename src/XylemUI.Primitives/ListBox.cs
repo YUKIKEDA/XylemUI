@@ -5,14 +5,18 @@ using NodeHandle = XylemUI.Handle<XylemUI.UiNode>;
 namespace XylemUI.Primitives;
 
 /// <summary>
-/// What the function that makes a list box's row sees of it (design §13.1, "The list and data group", "The looks"): the item, and
-/// whether it is selected. A selected row also has the pseudo-state <c>Selected</c>, which a look shows with
-/// <see cref="ElementExtensions.Selected"/>; the signal is for the values that change the row's structure.
+/// What the function that makes a list box's row sees of it (design §13.1, "The list and data group", "The looks"): the item,
+/// whether it is selected, and whether a drag moves it. A selected row also has the pseudo-state <c>Selected</c>, which a look shows
+/// with <see cref="ElementExtensions.Selected"/>; the signal is for the values that change the row's structure.
 /// </summary>
 /// <typeparam name="T">The type of an item.</typeparam>
 /// <param name="Item">The item, written again when the item of the row's key changes.</param>
 /// <param name="IsSelected">Whether the row's item is selected.</param>
-public readonly record struct ListRowLook<T>(IReadOnlySignal<T> Item, IReadOnlySignal<bool> IsSelected)
+/// <param name="IsMoving">Whether a drag of <see cref="ListBoxOptions{T, TKey}.OnMove"/> moves the row (design §13.1, "Reordering",
+/// and the owner's decision 8 in Issue #1095's comment 7947790230): true from the drag's start to its end, dropped or cancelled, for
+/// each row that moves, a row made while the drag goes on included, and always for the preview made from the look. A drag ends the
+/// row's pressed state, so a theme shows the row that moves with this signal. Alt and an arrow move rows without it.</param>
+public readonly record struct ListRowLook<T>(IReadOnlySignal<T> Item, IReadOnlySignal<bool> IsSelected, IReadOnlySignal<bool> IsMoving)
 {
     /// <inheritdoc/>
     public override string ToString()
@@ -110,6 +114,27 @@ public sealed record ListBoxOptions<T, TKey>
     /// of the row dragged again for its item. It is called when a drag starts.
     /// </summary>
     public Func<IReadOnlyList<TKey>, Element>? MovePreview { get; init; }
+
+    /// <summary>
+    /// Gets how the rows slide to the shifts a drag of <see cref="OnMove"/> writes on them (design §13.1, "Reordering", and the
+    /// owner's decision 12 in Issue #1095); <see langword="null"/>, the default, moves them at once. From a drag's start the rows
+    /// follow their shifts over the duration: those that make room and the dragged row going to the place, along a list or across the
+    /// tiles of a grid view. After a drop the app answers by writing the moved items, and the rows take their new places at once, so
+    /// that a row does not slide again from its shift; when the items are not written in the call (the app refused the move, or
+    /// writes it later), and after a drag that drops nothing (Escape, or a release outside the list), the rows slide back, and items
+    /// written while they slide put them at their places at once. The OS's setting of reduced motion moves them at once. A list made
+    /// with groups moves no rows and reads none.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The duration is not more than 0.</exception>
+    public MoveTransition? MoveTransition
+    {
+        get;
+        init =>
+            field =
+                value is not { } motion || motion.Duration > TimeSpan.Zero
+                    ? value
+                    : throw new ArgumentOutOfRangeException(nameof(MoveTransition), value, "A slide lasts more than 0.");
+    }
 
     /// <summary>
     /// Gets a value indicating whether a drag from the list's empty room selects the rows of the rectangle it spans (design §13.1,
@@ -419,6 +444,17 @@ public static partial class Primitive
             var row = new Row(key(item.Get()));
             Computed<bool> isSelected = Computed.Create(() => _mode != SelectionMode.None && selection.IsSelected(row.Key));
 
+            // A list whose rows move gives each row its own signal of the drag; the others share one that stays false.
+            if (CanMove)
+            {
+                row.Moving = Signal.Create(_dragging && MovesKey(row.Key));
+                _makingMoving = row.Moving;
+            }
+            else
+            {
+                _makingMoving = _notMoving ??= Signal.Create(false);
+            }
+
             // The row keeps the focus where it is on a press, and the press's handler focuses it after selecting: the range of Shift with
             // no anchor starts at the row focused before the press (Down).
             Element element = MakeLook(item, row.Key, isSelected);
@@ -449,6 +485,14 @@ public static partial class Primitive
             NodeHandle node = element.Node;
             row.Node = node;
             _rowOf[row.Key] = row;
+
+            // A row of a list that slides follows its drawn shift from the start, so that a slide starts from where it is (a transition
+            // set on a node already drawn would take its next value at once).
+            if (CanMove)
+            {
+                Slide(node, _sliding);
+            }
+
             _rowAt[node] = row;
             _ = Effect.Create(() =>
             {
@@ -486,7 +530,7 @@ public static partial class Primitive
 
         // Makes the look of a row, before the list makes it take the focus.
         protected virtual Element MakeLook(IReadOnlySignal<T> item, TKey k, IReadOnlySignal<bool> isSelected) =>
-            look(new ListRowLook<T>(item, isSelected));
+            look(new ListRowLook<T>(item, isSelected, _makingMoving!));
 
         // The number of the items a selection of all counts from: the list's, or a tree's known nodes.
         protected virtual int ItemTotal(IReadOnlyList<T> list) => list.Count;
@@ -495,6 +539,9 @@ public static partial class Primitive
         // they are gone, and a list that requires a selection selects one.
         private void ItemsChanged()
         {
+            // Items written while rows slide put them at their places at once (ListBoxOptions.MoveTransition).
+            StopSliding();
+
             IReadOnlyList<T> list = items.Get();
             TakeItems(list);
             _items = list;
@@ -592,6 +639,68 @@ public static partial class Primitive
             }
 
             ShowContainerStop();
+            StopChanged();
+        }
+
+        // The row Tab stops at changed: a tree select's tree whose rows take no focus shows it as the active row.
+        protected virtual void StopChanged() { }
+
+        // The key of the row Tab stops at, which a list whose rows take no focus acts on (ActOutside).
+        public bool TryStop(out TKey k)
+        {
+            k = _stop;
+            return _hasStop;
+        }
+
+        // Moves to a key's row with no selection made: a list whose rows take no focus makes it the row Tab stops at and scrolls to
+        // it; false when no row has the key.
+        public bool MoveToKey(TKey k)
+        {
+            if (!TryIndexOf(k, out int at))
+            {
+                return false;
+            }
+
+            MoveTo(at, at, extend: false, keep: true);
+            return true;
+        }
+
+        // A key of a list whose rows take no focus, sent by the node that holds the focus (a tree select's search, design §13.1,
+        // "ツリーから選ぶ Select"): it acts on the row Tab stops at, as the key would on that row focused, with no selection made. With
+        // no such row, a move goes to the first row that can be chosen.
+        public void ActOutside(ListAction action)
+        {
+            if (!_hasStop || !TryIndexOf(_stop, out int at))
+            {
+                if (action.Step is ListStep.Previous or ListStep.Next or ListStep.First or ListStep.Last && Next(-1, 1) is int first and >= 0)
+                {
+                    MoveTo(first, first, extend: false, keep: true);
+                }
+
+                return;
+            }
+
+            if (TakeAction(_stop, action))
+            {
+                return;
+            }
+
+            switch (action.Step)
+            {
+                case ListStep.Invoke or ListStep.SelectFocused when _settings.OnInvoke is not null:
+                    Invoke(_stop);
+                    break;
+                case ListStep.Previous or ListStep.Next or ListStep.First or ListStep.Last or ListStep.PageUp or ListStep.PageDown:
+                    int to = Target(action.Step, at);
+                    if (to >= 0)
+                    {
+                        MoveTo(to, at, extend: false, keep: true);
+                    }
+
+                    break;
+                default:
+                    break;
+            }
         }
 
         // Writes the stops of Tab again after TakesTab changed.
@@ -667,6 +776,12 @@ public static partial class Primitive
                 return;
             }
 
+            // A handler inside the row took the item out of the list before the press came here: the row goes with the frame.
+            if (!Holds(row.Key))
+            {
+                return;
+            }
+
             if (PressPart(row.Key, e))
             {
                 // A part of the row (a tree's disclosure or check box) took the press: the selection stays.
@@ -724,7 +839,7 @@ public static partial class Primitive
         {
             Row? pending = _pending;
             _pending = null;
-            if (RowOf(e.TargetNode) is not { } row || ClickPart(row.Key, e))
+            if (RowOf(e.TargetNode) is not { } row || !Holds(row.Key) || ClickPart(row.Key, e))
             {
                 return;
             }
@@ -971,7 +1086,15 @@ public static partial class Primitive
         protected void MoveTo(int to, int from, bool extend, bool keep)
         {
             TKey k = KeyAt(to);
-            _ = _list.FocusIndex(RowIndex(to));
+            if (RowsTakeFocus)
+            {
+                _ = _list.FocusIndex(RowIndex(to));
+            }
+            else
+            {
+                _list.ScrollToIndex(RowIndex(to));
+            }
+
             SetCurrent(k);
             if (extend)
             {
@@ -1011,10 +1134,19 @@ public static partial class Primitive
             Rect rect = _tree.Nodes.GetRef(_box).Layout.Rect;
             float viewport = _settings.Orientation == SemanticsOrientation.Horizontal ? rect.Width : rect.Height;
             float position = _list.PositionOf(RowIndex(at)) + (step * viewport);
-            int target = ItemIndex(_list.IndexAt(position), step);
+            int reached = _list.IndexAt(position);
+
+            // Above, the row at that position fits only when it starts there: one that starts before it is cut, so a page up goes to the
+            // row after it, and moves by as many rows as a page down. Half a pixel is for positions that are sums of heights.
+            if (step < 0 && _list.PositionOf(reached) + 0.5f < position)
+            {
+                reached++;
+            }
+
+            int target = ItemIndex(reached, step);
             if (target < 0)
             {
-                target = ItemIndex(_list.IndexAt(position), -step);
+                target = ItemIndex(reached, -step);
             }
 
             if (target == at)
@@ -1098,7 +1230,15 @@ public static partial class Primitive
             Rect rect = _tree.Nodes.GetRef(_box).Layout.Rect;
             float viewport = host.Horizontal ? rect.Width : rect.Height;
             IndexRange own = lines.LineOf(RowIndex(at));
-            int row = host.IndexAt(host.PositionOf(own.Start) + (step * viewport));
+            float position = host.PositionOf(own.Start) + (step * viewport);
+            int row = host.IndexAt(position);
+
+            // Above, a line that is cut is not on the page, as in Page.
+            if (step < 0 && host.PositionOf(row) + 0.5f < position)
+            {
+                row = lines.LineOf(row).End;
+            }
+
             int target =
                 lines.LineOf(row).Start == own.Start
                     ? Across(host, lines, at, step, column, enabledOnly: true)
@@ -1164,7 +1304,8 @@ public static partial class Primitive
             }
         }
 
-        private void Invoke(TKey k) => _settings.OnInvoke?.Invoke(k);
+        // Invokes an item; a tree select's tree that chooses many toggles its check instead (TreeState).
+        protected virtual void Invoke(TKey k) => _settings.OnInvoke?.Invoke(k);
 
         // The second press of a double click on a row: it invokes the row; a tree opens or closes a node when nothing invokes it. In a
         // list of None the first click invoked already.
@@ -1261,6 +1402,39 @@ public static partial class Primitive
 
         private bool HasKey(TKey k) => TryIndexOf(k, out _);
 
+        // Whether the items hold a key now. A handler runs in a batch, so the index the list keeps does not know yet what an earlier
+        // handler of the same event wrote: a list the list box has not read is searched, in proportion to the items, at such a press
+        // alone (Issue #1182).
+        protected virtual bool Holds(TKey k)
+        {
+            if (_spliced is not null || ItemsUnchanged())
+            {
+                return HasKey(k);
+            }
+
+            return HoldsKey(items, k);
+        }
+
+        // Whether a signal's list holds the key now.
+        protected bool HoldsKey(IReadOnlySignal<IReadOnlyList<T>> source, TKey k)
+        {
+            if (source is ListSignal<T, TKey> spliced)
+            {
+                return spliced.IndexOf(k) >= 0;
+            }
+
+            IReadOnlyList<T> list = source.Get();
+            for (int i = 0; i < list.Count; i++)
+            {
+                if (Keys.Equals(key(list[i]), k))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         // Whether the items are the ones the list read last: the version of a list signal, which stays the same object; else the same
         // list at the same version of the signal, since a signal with a comparer that lets it notify can be set again with the list it
         // holds, changed in place.
@@ -1316,6 +1490,9 @@ public static partial class Primitive
 
             // Whether a drag's gap moved the row from its place (ShowGap).
             public bool Shifted { get; set; }
+
+            // Whether a drag moves the row, in a list whose rows move (ListRowLook.IsMoving).
+            public Signal<bool>? Moving { get; set; }
         }
     }
 }

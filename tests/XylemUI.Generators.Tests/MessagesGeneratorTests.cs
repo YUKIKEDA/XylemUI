@@ -672,6 +672,141 @@ public sealed partial class MessagesGeneratorTests
         AssertError("XYLEM017", part, Run(Declaration, ("app_en.arb", "{ " + keys + " }")));
 
     /// <summary>
+    /// XYLEM017: a key whose member would have the name of a translation's class (Issue #1192), which C# does not let the class
+    /// override (CS0542). The template's class overrides nothing, and a key of its name is a message.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A template of en and a translation of ja, both with the key appStringsJa, and both with the key appStringsEn.
+    ///
+    /// Steps:
+    /// - Run the generator on each pair; compile the second.
+    ///
+    /// Expected:
+    /// - appStringsJa gives one error XYLEM017 whose message names the member and the locale, and no file; appStringsEn gives no
+    ///   diagnostic and no compiler error.
+    /// </remarks>
+    [Fact]
+    public void Xylem017_AKeyNamedAsATranslationsClass()
+    {
+        Result translation = Run(Declaration, ("app_en.arb", """{ "appStringsJa": "x" }"""), ("app_ja.arb", """{ "appStringsJa": "y" }"""));
+        Result template = Run(Declaration, ("app_en.arb", """{ "appStringsEn": "x" }"""), ("app_ja.arb", """{ "appStringsEn": "y" }"""));
+
+        AssertError("XYLEM017", "makes the member name 'AppStringsJa', which the class of the locale 'ja' has already", translation);
+        Assert.Empty(template.GeneratorDiagnostics);
+        Assert.Empty(template.CompilerErrors);
+    }
+
+    /// <summary>
+    /// XYLEM016: a dictionary named as a member of its own base class (Issue #1192), which C# does not allow (CS0542). Every other name
+    /// the generator writes is no obstacle.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A template of en with a time of a skeleton with j and a plural with an offset, and a translation of ja with another format and
+    ///   without the plural: they make the generator write every member it has.
+    ///
+    /// Steps:
+    /// - Run the generator on AppStrings, and take the names of the members of its base class but the messages.
+    /// - Run it on a dictionary with each of the names, and with the names it writes elsewhere (localeBundle, untranslatedKeys, own0,
+    ///   outsideOfLong).
+    ///
+    /// Expected:
+    /// - AppStrings has format0, signals, and bySettingOf among its members. Each member's name gives one error XYLEM016 that names it
+    ///   and no file; the other names compile with no error.
+    /// </remarks>
+    [Fact]
+    public void Xylem016_ANameOfAMemberOfTheClass()
+    {
+        const string Template = """
+            {
+              "time": "{t}",
+              "@time": { "placeholders": { "t": { "type": "DateTime", "format": "jm" } } },
+              "count": "{n, plural, offset:1 one {a} other {#}}",
+              "@count": { "placeholders": { "n": { "type": "int" } } }
+            }
+            """;
+        const string Translation = """
+            {
+              "@@x-xylem-untranslated": ["count"],
+              "time": "{t}",
+              "@time": { "placeholders": { "t": { "format": "yMd" } } }
+            }
+            """;
+
+        Result whole = Named("AppStrings");
+        INamedTypeSymbol type = whole.Compilation.GetTypeByMetadataName("Demo.AppStrings")!;
+        string[] members =
+        [
+            .. type.GetMembers()
+                .Where(static m => !m.IsImplicitlyDeclared && m is not IMethodSymbol { MethodKind: not MethodKind.Ordinary })
+                .Select(static m => m.Name)
+                .Except(["Time", "Count"])
+                .Distinct(StringComparer.Ordinal),
+        ];
+
+        Assert.Empty(whole.CompilerErrors);
+        Assert.Contains("format0", members);
+        Assert.Contains("signals", members);
+        Assert.Contains("bySettingOf", members);
+        foreach (string member in members)
+        {
+            AssertError("XYLEM016", "names the class '" + member + "' as the generator names a member of it", Named(member));
+        }
+
+        foreach (string other in new[] { "localeBundle", "untranslatedKeys", "own0", "outsideOfLong", "format" })
+        {
+            Result result = Named(other);
+            Assert.DoesNotContain(result.GeneratorDiagnostics, static d => d.Severity == DiagnosticSeverity.Error);
+            Assert.Empty(result.CompilerErrors);
+        }
+
+        static Result Named(string name) =>
+            Run(
+                "[assembly: XylemUI.Messages(\"" + name + "\", Template = \"en\", Directory = \"l10n\")]",
+                ("app_en.arb", Template),
+                ("app_ja.arb", Translation)
+            );
+    }
+
+    /// <summary>
+    /// XYLEM016: two dictionaries of one namespace of which one is named as the class of a locale of the other (CS0101).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The dictionaries App and AppJa of one folder, with the files of en and ja.
+    ///
+    /// Steps:
+    /// - Run the generator with App declared first, then with AppJa first.
+    ///
+    /// Expected:
+    /// - One error XYLEM016 each time, of the dictionary declared second, and no compiler error.
+    /// </remarks>
+    [Fact]
+    public void Xylem016_ADictionaryNamedAsALocalesClassOfAnother()
+    {
+        const string App = "[assembly: XylemUI.Messages(\"App\", Template = \"en\", Directory = \"l10n\")]\n";
+        const string AppJa = "[assembly: XylemUI.Messages(\"AppJa\", Template = \"en\", Directory = \"l10n\")]\n";
+        (string, string)[] files = [("app_en.arb", English), ("app_ja.arb", Japanese)];
+
+        Result first = Run(App + AppJa, files);
+        Result last = Run(AppJa + App, files);
+
+        Diagnostic named = Assert.Single(first.GeneratorDiagnostics);
+        Assert.Equal("XYLEM016", named.Id);
+        Assert.Contains("names the class 'Demo.AppJa' of another dictionary of the assembly", named.GetMessage(), StringComparison.Ordinal);
+        Diagnostic locale = Assert.Single(last.GeneratorDiagnostics);
+        Assert.Equal("XYLEM016", locale.Id);
+        Assert.Contains(
+            "has the locale 'ja', whose class 'Demo.AppJa' is one of another dictionary of the assembly",
+            locale.GetMessage(),
+            StringComparison.Ordinal
+        );
+        Assert.Empty(first.CompilerErrors);
+        Assert.Empty(last.CompilerErrors);
+    }
+
+    /// <summary>
     /// XYLEM018: a text that breaks the syntax, in the template or in a translation, with the character where it breaks.
     /// </summary>
     /// <remarks>

@@ -474,7 +474,7 @@ public sealed class ActionTests
     [Fact]
     public void ActionRegistry_NamesAndTypes_AreOneToOne()
     {
-        ActionRegistry.Register("test::Registered", static () => new Registered());
+        ActionRegistry.Register("test::Registered", typeof(Registered), static () => new Registered());
 
         Assert.True(ActionRegistry.TryCreate("test::Registered", out IAction? action));
         _ = Assert.IsType<Registered>(action);
@@ -483,10 +483,39 @@ public sealed class ActionTests
         Assert.True(ActionRegistry.TryGetName(typeof(Registered), out string? name));
         Assert.Equal("test::Registered", name);
 
-        ActionRegistry.Register("test::Registered", static () => new Registered());
-        _ = Assert.Throws<InvalidOperationException>(() => ActionRegistry.Register("test::Other", static () => new Registered()));
-        _ = Assert.Throws<InvalidOperationException>(() => ActionRegistry.Register("test::Registered", static () => new Unregistered()));
+        ActionRegistry.Register("test::Registered", typeof(Registered), static () => new Registered());
+        _ = Assert.Throws<InvalidOperationException>(() => ActionRegistry.Register("test::Other", typeof(Registered), static () => new Registered()));
+        _ = Assert.Throws<InvalidOperationException>(() =>
+            ActionRegistry.Register("test::Registered", typeof(Unregistered), static () => new Unregistered())
+        );
     }
+
+#if DEBUG
+    /// <summary>
+    /// In a debug build, the registry refuses a type that is not the one the function makes (Issue #1604): only the generated table
+    /// registers, so a release build does not make an action to check it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A debug build; <c>Mismatched</c> is registered by no one.
+    ///
+    /// Steps:
+    /// - Register <c>test::Mismatched</c> with the type <c>Mismatched</c> and a function that makes an <c>Unregistered</c>.
+    ///
+    /// Expected:
+    /// - It throws <see cref="ArgumentException"/> for <c>create</c>, and the name makes no action.
+    /// </remarks>
+    [Fact]
+    public void ActionRegistry_TypeThatTheFunctionDoesNotMake_IsRefusedInADebugBuild()
+    {
+        ArgumentException thrown = Assert.Throws<ArgumentException>(static () =>
+            ActionRegistry.Register("test::Mismatched", typeof(Mismatched), static () => new Unregistered())
+        );
+
+        Assert.Equal("create", thrown.ParamName);
+        Assert.False(ActionRegistry.TryCreate("test::Mismatched", out _));
+    }
+#endif
 
     /// <summary>
     /// The registry lists the names of its actions in ordinal order, makes the list again only when a registration adds a name, and
@@ -511,8 +540,8 @@ public sealed class ActionTests
     [Fact]
     public void ActionRegistry_Names_ListsTheNamesInOrdinalOrderAndIsMadeAgainOnlyForANewName()
     {
-        ActionRegistry.Register("test::alpha", static () => new Listed());
-        ActionRegistry.Register("test::Beta", static () => new ListedUpper());
+        ActionRegistry.Register("test::alpha", typeof(Listed), static () => new Listed());
+        ActionRegistry.Register("test::Beta", typeof(ListedUpper), static () => new ListedUpper());
 
         IReadOnlyList<string> names = ActionRegistry.Names;
         Assert.Contains("test::Generated", names);
@@ -521,11 +550,11 @@ public sealed class ActionTests
         Assert.Equal([.. names.Order(StringComparer.Ordinal)], names);
         Assert.Same(names, ActionRegistry.Names);
 
-        ActionRegistry.Register("test::alpha", static () => new Listed());
+        ActionRegistry.Register("test::alpha", typeof(Listed), static () => new Listed());
         IReadOnlyList<string> again = ActionRegistry.Names;
         Assert.Same(names, again);
 
-        ActionRegistry.Register("test::listedLater", static () => new ListedLater());
+        ActionRegistry.Register("test::listedLater", typeof(ListedLater), static () => new ListedLater());
         IReadOnlyList<string> later = ActionRegistry.Names;
         Assert.NotSame(names, later);
         Assert.Contains("test::listedLater", later);
@@ -580,9 +609,9 @@ public sealed class ActionTests
     public void ActionRegistry_TitleOf_IsTheGivenTitleOrTheReadableName()
     {
         string text = "Save file";
-        ActionRegistry.Register("test::titledByFunction", static () => new TitledByFunction());
-        ActionRegistry.Title<TitledByFunction>(() => text);
-        ActionRegistry.Register("test::MarkAsRead", static () => new Untitled());
+        ActionRegistry.Register("test::titledByFunction", typeof(TitledByFunction), static () => new TitledByFunction());
+        ActionRegistry.Title(typeof(TitledByFunction), () => text);
+        ActionRegistry.Register("test::MarkAsRead", typeof(Untitled), static () => new Untitled());
 
         string first = ActionRegistry.TitleOf("test::titledByFunction");
         text = "Save all";
@@ -591,7 +620,7 @@ public sealed class ActionTests
         Assert.Equal("Save all", ActionRegistry.TitleOf("test::titledByFunction"));
         Assert.Equal("test: mark as read", ActionRegistry.TitleOf("test::MarkAsRead"));
         Assert.Equal("mail: PDF export", ActionRegistry.TitleOf("mail::PDFExport"));
-        _ = Assert.Throws<InvalidOperationException>(static () => ActionRegistry.Title<NotRegistered>(static () => "No"));
+        _ = Assert.Throws<InvalidOperationException>(static () => ActionRegistry.Title(typeof(NotRegistered), static () => "No"));
     }
 
     [Action("test::Generated")]
@@ -621,4 +650,6 @@ public sealed class ActionTests
     private sealed class Registered : IAction;
 
     private sealed class Unregistered : IAction;
+
+    private sealed class Mismatched : IAction;
 }

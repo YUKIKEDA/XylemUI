@@ -26,11 +26,32 @@ internal static class MessagesWriter
     private const string InlineCall = "global::XylemUI.NodeTextWriterExtensions.Inline";
 
     /// <summary>
+    /// The public and protected members the generator writes in every dictionary's base class, or in one that reads the 24-hour setting.
+    /// </summary>
+    public static readonly string[] PublicMembers = ["Use", "SupportedLocales", "UntranslatedFor", "Tables", "Use24HourFormat", "Override"];
+
+    // The private ones, apart from the fields of the formats (ClassFormats.FieldName).
+    private static readonly string[] PrivateMembers =
+    [
+        "signals",
+        "objects",
+        "overrides",
+        "templateLocale",
+        "objectOf",
+        "create",
+        "overriddenOf",
+        "madeObject",
+        "overrideOf",
+        "bySettingOf",
+        "supportedLocales",
+    ];
+
+    /// <summary>
     /// Adds the files of a dictionary to the compilation.
     /// </summary>
     /// <param name="output">Where the files go.</param>
     /// <param name="dictionary">The dictionary.</param>
-    public static void Write(SourceProductionContext output, MessageDictionary dictionary)
+    public static void Write(GeneratorSink output, MessageDictionary dictionary)
     {
         string hint = dictionary.Namespace is null ? dictionary.Name : dictionary.Namespace + "." + dictionary.Name;
         bool hours = UsesHours(dictionary);
@@ -1008,7 +1029,25 @@ internal static class MessagesWriter
         }
     }
 
-    private static string ClassOf(MessageDictionary dictionary, Bundle bundle) => dictionary.Name + bundle.Locale.Name;
+    private static string ClassOf(MessageDictionary dictionary, Bundle bundle) => ClassOf(dictionary.Name, bundle);
+
+    /// <summary>
+    /// Returns whether a name is that of a member the generator can write in a dictionary's base class, whatever its messages are.
+    /// </summary>
+    /// <param name="name">The name.</param>
+    /// <returns><see langword="true"/> for the name of a member.</returns>
+    public static bool IsMemberOfBase(string name) =>
+        PublicMembers.Contains(name)
+        || PrivateMembers.Contains(name)
+        || (name.StartsWith("format", StringComparison.Ordinal) && name.Length > 6 && name.Skip(6).All(static c => c is >= '0' and <= '9'));
+
+    /// <summary>
+    /// Returns the name of a locale's class.
+    /// </summary>
+    /// <param name="name">The name of the dictionary's base class.</param>
+    /// <param name="bundle">The locale's bundle.</param>
+    /// <returns>The name.</returns>
+    public static string ClassOf(string name, Bundle bundle) => name + bundle.Locale.Name;
 
     // A name that no parameter has: the name, or the name with a number after it.
     private static string Unique(string name, HashSet<string> used)
@@ -1223,11 +1262,11 @@ internal static class MessagesWriter
     }
 
     // The file-local class of the differences outside of a long, with a name that no placeholder of the dictionary has (a member's
-    // parameter would hide it), and the methods the file's members call.
+    // parameter would hide it) and that is not the dictionary's, and the methods the file's members call.
     private sealed class Outside(MessageDictionary dictionary)
     {
         public string Name { get; } =
-            Unique("outsideOfLong", [.. dictionary.Messages.SelectMany(static m => m.Parameters).Select(static p => p.Name)]);
+            Unique("outsideOfLong", [dictionary.Name, .. dictionary.Messages.SelectMany(static m => m.Parameters).Select(static p => p.Name)]);
 
         public HashSet<string> Methods { get; } = new(StringComparer.Ordinal);
     }

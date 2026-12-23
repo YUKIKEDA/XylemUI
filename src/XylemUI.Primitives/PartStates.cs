@@ -134,6 +134,21 @@ public static partial class Primitive
         element.Tree is { } tree && tree.Nodes.IsAlive(element.Node) ? tree.GetRect(element.Node).Width : 0;
 
     /// <summary>
+    /// Reads a signal without following it: a theme's event handler reads whether a select's list is open.
+    /// </summary>
+    /// <param name="signal">The signal.</param>
+    /// <returns>Its value.</returns>
+    internal static bool ValueOf(Signal<bool> signal) => signal.Peek();
+
+    /// <summary>
+    /// Reads the height of the window a node's tree fills: the most height of a theme's popup is a part of it (a select's list).
+    /// </summary>
+    /// <param name="element">The node; one of no tree or no longer alive reads 0.</param>
+    /// <returns>The height, in logical pixels.</returns>
+    internal static float WindowHeightOf(Element element) =>
+        element.Tree is { } tree && tree.Nodes.IsAlive(element.Node) && !tree.Root.IsNone ? tree.GetRect(tree.Root).Height : 0;
+
+    /// <summary>
     /// Reads the OS's colors of a text selection a node's tree draws with (Windows' <c>COLOR_HIGHLIGHT</c> and
     /// <c>COLOR_HIGHLIGHTTEXT</c>): a theme's look of a part that shows itself as selected text (a segmented field's focused segment)
     /// reads them.

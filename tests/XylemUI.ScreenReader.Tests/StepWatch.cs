@@ -1,0 +1,170 @@
+using System.Text.RegularExpressions;
+
+namespace XylemUI.ScreenReader.Tests;
+
+/// <summary>
+/// Tells from the entries that NVDA's log gains after a key when NVDA has finished the step, so that the next key goes as soon as
+/// it has (Issue #1585).
+/// </summary>
+/// <remarks>
+/// A step is finished when NVDA has logged the key as its input, every focus event it took has come to its end (spoken, or dropped
+/// with the reason NVDA logs), and its log has then stayed still for <see cref="Quiet"/>. A step that is silent on purpose is one
+/// whose key NVDA logged and after which nothing came: it ends <see cref="Quiet"/> after its last entry, not at <see cref="Limit"/>.
+/// <para>
+/// The quiet time comes from the logs that CI kept of the failed NVDA tests from 2026-12-20 to 2026-12-22 (38 logs, 670 steps whose
+/// next key came within 0.7 s): the last entry of a step came at most 100 ms after its key, and two entries in a step were at most
+/// 44 ms apart, outside the time a focus check was open. The 200 ms of <see cref="Quiet"/> is twice the first and 4.5 times the
+/// second.
+/// </para>
+/// <para>
+/// A focus event is open from NVDA's "handleFocusChangedEvent called with element" to the entry that ends NVDA's handler: one of
+/// its returns, each of which NVDA logs with <c>[debugLog] UIA</c> on (<c>UIAHandler/__init__.py</c>,
+/// <c>IUIAutomationFocusChangedEventHandler_HandleFocusChangedEvent</c>), or the queuing of its <c>gainFocus</c>, after which the
+/// step waits for the speech: of the 619 queued focus events in those logs, every one was spoken before the next key. On 2026-12-22
+/// NVDA's check of the focus waited 1.33 s for its answer, and the key sent 0.6 s after the last went before it: the focus had moved,
+/// and NVDA dropped the event (run 51083101811).
+/// </para>
+/// </remarks>
+internal sealed partial class StepWatch
+{
+    /// <summary>
+    /// The time NVDA's log stays still before a step that has come to its end is finished.
+    /// </summary>
+    public static readonly TimeSpan Quiet = TimeSpan.FromMilliseconds(200);
+
+    /// <summary>
+    /// The longest a step waits; a step that reaches it is marked in the transcript. NVDA's watchdog logged its core standing
+    /// still for 3.7 s after a key (run 50609726486), and its keyboard hook took no key for 5 s (run 51062747341).
+    /// </summary>
+    public static readonly TimeSpan Limit = TimeSpan.FromSeconds(6);
+
+    // The entries that end NVDA's focus handler without queuing an event.
+    private static readonly string[] Dropped =
+    [
+        "HandleFocusChangedEvent: event received while not fully initialized",
+        "HandleFocusChangedEvent: dropping event; sender's application is not responding",
+        "Ignoring for non native element",
+        "HandleFocusChangedEvent: Ignoring duplicate focus event",
+        "HandleFocusChangedEvent: Ignoring for shouldAcceptEvent=False",
+        "handleFocusChangedEvent: Could not create an NVDAObject",
+        "HandleFocusChangedEvent: NVDAObject chose to ignore event",
+    ];
+
+    // The threads whose focus handler is open.
+    private readonly HashSet<string> _open = new(StringComparer.Ordinal);
+    private TimeSpan _start;
+    private TimeSpan _last;
+    private bool _received;
+    private bool _speechPending;
+    private string? _thread;
+    private string _partial = string.Empty;
+
+    /// <summary>
+    /// Starts a step: its key was sent at the time.
+    /// </summary>
+    /// <param name="now">The time.</param>
+    public void Start(TimeSpan now)
+    {
+        _start = now;
+        _last = now;
+        _received = false;
+        _speechPending = false;
+        _open.Clear();
+    }
+
+    /// <summary>
+    /// Reads text that NVDA's log gained, read at the time; a line without its end waits for the rest.
+    /// </summary>
+    /// <param name="text">The text.</param>
+    /// <param name="now">The time it was read.</param>
+    public void Feed(string text, TimeSpan now)
+    {
+        string all = _partial + text;
+        int end = all.LastIndexOf('\n');
+        if (end < 0)
+        {
+            _partial = all;
+            return;
+        }
+
+        _partial = all[(end + 1)..];
+        foreach (string raw in all[..end].Split('\n'))
+        {
+            string line = raw.TrimEnd('\r');
+            Match header = Header().Match(line);
+            if (header.Success)
+            {
+                _thread = header.Groups["thread"].Value;
+                _last = now;
+                continue;
+            }
+
+            Read(line, now);
+        }
+    }
+
+    /// <summary>
+    /// Gets whether the entry of NVDA's focus handler ends it without queuing a <c>gainFocus</c> event.
+    /// </summary>
+    /// <param name="entry">The entry, without its header.</param>
+    /// <returns>Whether the handler returned.</returns>
+    public static bool EndsFocusHandler(string entry) => Array.Exists(Dropped, dropped => entry.StartsWith(dropped, StringComparison.Ordinal));
+
+    /// <summary>
+    /// Gets whether the step is finished at the time.
+    /// </summary>
+    /// <param name="now">The time.</param>
+    /// <returns>Whether the next key can go.</returns>
+    public bool IsDone(TimeSpan now) => _received && _open.Count == 0 && !_speechPending && now - _last >= Quiet;
+
+    /// <summary>
+    /// Gets whether the step has waited for <see cref="Limit"/>.
+    /// </summary>
+    /// <param name="now">The time.</param>
+    /// <returns>Whether the step waits no longer.</returns>
+    public bool IsOver(TimeSpan now) => now - _start >= Limit;
+
+    /// <summary>
+    /// Gets what the step still waits for, for the transcript of a step that reached <see cref="Limit"/>.
+    /// </summary>
+    public string Waiting =>
+        !_received ? "NVDA's input of the key"
+        : _open.Count > 0 ? "the end of a focus event NVDA took"
+        : _speechPending ? "the speech of a focus event NVDA queued"
+        : "a still log";
+
+    private void Read(string line, TimeSpan now)
+    {
+        if (line.Length == 0 || _thread is null)
+        {
+            return;
+        }
+
+        _last = now;
+        if (line.StartsWith("Input: ", StringComparison.Ordinal))
+        {
+            _received = true;
+        }
+        else if (line.StartsWith("Speaking [", StringComparison.Ordinal))
+        {
+            _speechPending = false;
+        }
+        else if (line.StartsWith("handleFocusChangedEvent called with element", StringComparison.Ordinal))
+        {
+            _ = _open.Add(_thread);
+        }
+        else if (line.StartsWith("handleFocusChangedEvent: Queuing NVDA gainFocus event", StringComparison.Ordinal))
+        {
+            _ = _open.Remove(_thread);
+            _speechPending = true;
+        }
+        else if (EndsFocusHandler(line))
+        {
+            _ = _open.Remove(_thread);
+        }
+    }
+
+    // "DEBUG - UIAHandler.UIAHandler.IUIAutomationFocusChangedEventHandler_HandleFocusChangedEvent (15:05:29.422) - Dummy-7 (9508):"
+    [GeneratedRegex(@"^[A-Z][A-Z ]*? - \S+ \(\d\d:\d\d:\d\d\.\d+\) - .*\((?<thread>\d+)\):\s*$")]
+    private static partial Regex Header();
+}

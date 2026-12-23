@@ -1,0 +1,185 @@
+namespace XylemUI.ScreenReader.Tests;
+
+/// <summary>
+/// When <see cref="StepWatch"/> lets the next key go, fed entries in NVDA's format at times given here: no NVDA, no window, and no
+/// clock run (Issue #1585).
+/// </summary>
+public sealed class StepWatchTests
+{
+    private const string Input = """
+        IO - inputCore.InputManager.executeGesture (15:05:29.418) - winInputHook (6644):
+        Input: kb(laptop):rightArrow
+
+        """;
+
+    private const string Called = """
+        DEBUG - UIAHandler.UIAHandler.IUIAutomationFocusChangedEventHandler_HandleFocusChangedEvent (15:05:29.422) - Dummy-7 (9508):
+        handleFocusChangedEvent called with element Paste button with automationID [None], className [None] and frameworkID XylemUI
+        DEBUG - UIAHandler.UIAHandler.IUIAutomationFocusChangedEventHandler_HandleFocusChangedEvent (15:05:29.430) - Dummy-7 (9508):
+        Created object <NVDAObjects.UIA.UIA object at 0x01> for element Paste button with automationID [None], className [None] and frameworkID XylemUI
+
+        """;
+
+    private const string Queued = """
+        DEBUG - UIAHandler.UIAHandler.IUIAutomationFocusChangedEventHandler_HandleFocusChangedEvent (15:05:29.431) - Dummy-7 (9508):
+        handleFocusChangedEvent: Queuing NVDA gainFocus event for obj <NVDAObjects.UIA.UIA object at 0x01>
+
+        """;
+
+    private const string Spoken = """
+        IO - speech.speech.speak (15:05:29.440) - MainThread (488):
+        Speaking [LangChangeCommand ('en'), 'Paste', 'button', CancellableSpeech (still valid)]
+
+        """;
+
+    private const string Ignored = """
+        DEBUG - UIAHandler.UIAHandler.IUIAutomationFocusChangedEventHandler_HandleFocusChangedEvent (15:05:30.755) - Dummy-7 (9508):
+        HandleFocusChangedEvent: NVDAObject chose to ignore event
+
+        """;
+
+    /// <summary>
+    /// A focus that NVDA speaks ends the step <see cref="StepWatch.Quiet"/> after the speech, not at a fixed time after the key.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A step started at 0 ms.
+    ///
+    /// Steps:
+    /// - Feed the key's input at 5 ms, the focus event and NVDA's object at 10 ms, the queuing of gainFocus at 12 ms, and the speech
+    ///   at 20 ms; ask whether the step is done at 19 ms, 219 ms, and 220 ms.
+    ///
+    /// Expected:
+    /// - Not done at 19 ms (the speech has not come) nor at 219 ms; done at 220 ms, the speech's 20 ms and the 200 ms of quiet.
+    /// </remarks>
+    [Fact]
+    public void IsDone_AFocusSpoken_EndsTheQuietTimeAfterTheSpeech()
+    {
+        var watch = new StepWatch();
+        watch.Start(Ms(0));
+        watch.Feed(Text(Input), Ms(5));
+        watch.Feed(Text(Called), Ms(10));
+        watch.Feed(Text(Queued), Ms(12));
+
+        Assert.False(watch.IsDone(Ms(19)));
+        watch.Feed(Text(Spoken), Ms(20));
+        Assert.False(watch.IsDone(Ms(219)));
+        Assert.True(watch.IsDone(Ms(220)));
+    }
+
+    /// <summary>
+    /// While NVDA's check of a focus waits for the sample's answer, the step goes on waiting past the quiet time: the shape of Issue
+    /// #1585, where the next key went 0.6 s after the last and NVDA dropped the focus event.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A step started at 0 ms.
+    ///
+    /// Steps:
+    /// - Feed the key's input at 4 ms and the focus event and NVDA's object at 12 ms; ask at 1,000 ms. Feed "chose to ignore event"
+    ///   at 1,337 ms; ask at 1,536 ms and 1,537 ms.
+    ///
+    /// Expected:
+    /// - Not done at 1,000 ms, and not over its limit; what it waits for is "the end of a focus event NVDA took".
+    /// - Not done at 1,536 ms; done at 1,537 ms, 200 ms after the drop.
+    /// </remarks>
+    [Fact]
+    public void IsDone_AFocusCheckWithoutAnswer_WaitsForTheAnswer()
+    {
+        var watch = new StepWatch();
+        watch.Start(Ms(0));
+        watch.Feed(Text(Input), Ms(4));
+        watch.Feed(Text(Called), Ms(12));
+
+        Assert.False(watch.IsDone(Ms(1_000)));
+        Assert.False(watch.IsOver(Ms(1_000)));
+        Assert.Equal("the end of a focus event NVDA took", watch.Waiting);
+        watch.Feed(Text(Ignored), Ms(1_337));
+        Assert.False(watch.IsDone(Ms(1_536)));
+        Assert.True(watch.IsDone(Ms(1_537)));
+    }
+
+    /// <summary>
+    /// A step that is silent on purpose, whose key NVDA logs and after which nothing comes, ends <see cref="StepWatch.Quiet"/> after
+    /// the key's input, long before <see cref="StepWatch.Limit"/>.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A step started at 0 ms.
+    ///
+    /// Steps:
+    /// - Feed the key's input at 3 ms; ask at 202 ms and 203 ms.
+    ///
+    /// Expected:
+    /// - Not done at 202 ms; done at 203 ms.
+    /// </remarks>
+    [Fact]
+    public void IsDone_ASilentStep_EndsTheQuietTimeAfterTheInput()
+    {
+        var watch = new StepWatch();
+        watch.Start(Ms(0));
+        watch.Feed(Text(Input), Ms(3));
+
+        Assert.False(watch.IsDone(Ms(202)));
+        Assert.True(watch.IsDone(Ms(203)));
+    }
+
+    /// <summary>
+    /// A key that NVDA does not log keeps the step from ending until its limit, which says what it waited for (the shape of run
+    /// 51062747341, where NVDA's keyboard hook took no key for 5 s).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A step started at 0 ms.
+    ///
+    /// Steps:
+    /// - Feed nothing; ask at 5,999 ms and 6,000 ms.
+    ///
+    /// Expected:
+    /// - Not done at either; over its limit at 6,000 ms and not at 5,999 ms; it waits for "NVDA's input of the key".
+    /// </remarks>
+    [Fact]
+    public void IsOver_NoInput_ReachesTheLimitAndSaysWhatItWaitedFor()
+    {
+        var watch = new StepWatch();
+        watch.Start(Ms(0));
+
+        Assert.False(watch.IsDone(Ms(5_999)));
+        Assert.False(watch.IsOver(Ms(5_999)));
+        Assert.False(watch.IsDone(Ms(6_000)));
+        Assert.True(watch.IsOver(Ms(6_000)));
+        Assert.Equal("NVDA's input of the key", watch.Waiting);
+    }
+
+    /// <summary>
+    /// A line read before its end waits for the rest: NVDA's log can be read while it writes an entry.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A step started at 0 ms.
+    ///
+    /// Steps:
+    /// - Feed the key's input cut in its body line at 5 ms ("Input: kb(lap"), and ask at 300 ms; feed the rest at 301 ms, and ask at
+    ///   501 ms.
+    ///
+    /// Expected:
+    /// - Not done at 300 ms, since the input is not whole; done at 501 ms.
+    /// </remarks>
+    [Fact]
+    public void Feed_ALineCutInTwo_ReadsItWhole()
+    {
+        var watch = new StepWatch();
+        watch.Start(Ms(0));
+        string input = Text(Input);
+        int cut = input.IndexOf("kb(lap", StringComparison.Ordinal) + "kb(lap".Length;
+        watch.Feed(input[..cut], Ms(5));
+
+        Assert.False(watch.IsDone(Ms(300)));
+        watch.Feed(input[cut..], Ms(301));
+        Assert.True(watch.IsDone(Ms(501)));
+    }
+
+    private static TimeSpan Ms(int milliseconds) => TimeSpan.FromMilliseconds(milliseconds);
+
+    private static string Text(string entries) => entries.ReplaceLineEndings("\n");
+}

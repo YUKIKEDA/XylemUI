@@ -42,12 +42,16 @@ public static partial class Primitive
         AccessKeyRegistry registry = RegistryOf(tree);
         registry.Bars.Add(state);
         tree.MenuBarKeys ??= MenuBarKeyOf;
-        Scope.OnCleanup(() => registry.Bars.Remove(state));
+        Scope.OnCleanup(() =>
+        {
+            _ = registry.Bars.Remove(state);
+            state.Removed();
+        });
         return bar.On(FocusEventKind.FocusOut, EventPhase.Bubble, state.FocusOut);
     }
 
     /// <summary>
-    /// Makes an item of a <see cref="MenuBar"/> (design §13.1, "The menu bar"): a box that holds the content and opens the menu of
+    /// Makes an item of a <see cref="MenuBar(ReadOnlySpan{Element})"/> (design §13.1, "The menu bar"): a box that holds the content and opens the menu of
     /// the panel below it. A press on it opens the menu, and a press while it is open closes it; the pointer coming over it while
     /// another item's menu is open opens its menu in place of that one. The access key of an <see cref="AccessText"/> in the content
     /// (Alt and its letter, from anywhere in the window) selects the bar and opens the menu with its first item focused.
@@ -200,6 +204,16 @@ public static partial class Primitive
             tree.ReleaseMenuCues();
         }
 
+        // The bar is gone: its hold on the access keys ends. Its menus close and the focus moves with the nodes that go.
+        public void Removed()
+        {
+            if (Selected)
+            {
+                Selected = false;
+                tree.ReleaseMenuCues();
+            }
+        }
+
         // Opens an item's menu, closing another one open; a selected bar gives the item the focus first, so that the menu gives it
         // back when it closes.
         public void Open(MenuBarItemState item, bool last)
@@ -284,6 +298,7 @@ public static partial class Primitive
         private readonly UiTree _tree;
         private readonly Signal<bool> _open = Signal.Create(false);
         private readonly PopupBlock _block;
+        private NodeHandle _panel;
         private bool _last;
 
         public MenuBarItemState(UiTree tree, NodeHandle node, Func<Element> panel)
@@ -307,7 +322,7 @@ public static partial class Primitive
         {
             if (IsOpen)
             {
-                _ = _tree.Focus.MoveToTabEnd(last);
+                FocusMenu(_tree, _panel, last);
                 return;
             }
 
@@ -403,7 +418,11 @@ public static partial class Primitive
             }
         }
 
-        private void Opened(NodeHandle root) => _ = _tree.Focus.MoveToTabEnd(_last);
+        private void Opened(NodeHandle panel)
+        {
+            _panel = panel;
+            FocusMenu(_tree, panel, _last);
+        }
     }
 
     // A menu bar item's access key, from anywhere in the window: it selects the bar and opens the menu, while the item shows and no

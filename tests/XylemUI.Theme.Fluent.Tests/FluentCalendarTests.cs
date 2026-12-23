@@ -109,7 +109,7 @@ public sealed class FluentCalendarTests
         NodeVisual sunday = Content(app, new DateOnly(2000, 1, 16));
 
         Assert.Equal(((Paint?)c.ColorBrandBackgroundInvertedSelected, (Paint?)c.ColorBrandStroke1), (start.Background, start.BorderPaint));
-        Assert.Equal(((Paint?)new Paint(Red), (Paint?)c.ColorTransparentStroke), (middle.Background, middle.BorderPaint));
+        Assert.Equal(((Paint?)new Paint(Red), (Paint?)default(Color)), (middle.Background, middle.BorderPaint));
         Assert.Equal((Color?)Red, sunday.Foreground);
     }
 
@@ -337,6 +337,40 @@ public sealed class FluentCalendarTests
     }
 
     /// <summary>
+    /// In high contrast a day that is not chosen has no border, where colorTransparentStroke would draw a box around every day (Issue
+    /// #1598), and today is the window's text color with the window's color on it, as Fluent v9's marker in forced colors.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app, in high contrast with eight different colors, in "en", of a calendar of one day with 2000-01-12 chosen.
+    ///
+    /// Steps:
+    /// - Pump; read the look of the content of 01-13, 01-12, and 01-01.
+    ///
+    /// Expected:
+    /// - 01-13: a transparent border; 01-12: colorBrandBackgroundInvertedSelected with a border of colorBrandStroke1; 01-01: WindowText
+    ///   with the text in Window and a transparent border.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task HighContrast_BordersOnlyTheChosenDay()
+    {
+        HighContrastColors os = DarkContrast;
+        FluentColors c = FluentTheme.Create(ThemeVariant.HighContrast, Density.Standard, null, os).Colors;
+        Signal<DateOnly?> value = Signal.Create<DateOnly?>(new DateOnly(2000, 1, 12));
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() => Fluent.Calendar(value), English(HighContrast));
+        _ = app.PumpAndSettle();
+
+        NodeVisual plain = Content(app, new DateOnly(2000, 1, 13));
+        NodeVisual chosen = Content(app, new DateOnly(2000, 1, 12));
+        NodeVisual today = Content(app, new DateOnly(2000, 1, 1));
+
+        Assert.Equal((Paint?)default(Color), plain.BorderPaint);
+        Assert.Equal(((Paint?)c.ColorBrandBackgroundInvertedSelected, (Paint?)c.ColorBrandStroke1), (chosen.Background, chosen.BorderPaint));
+        Assert.Equal(((Paint?)os.WindowText, (Color?)os.Window, (Paint?)default(Color)), (today.Background, today.Foreground, today.BorderPaint));
+    }
+
+    /// <summary>
     /// With the theme's own looks, a range's two ends are chosen days with the stroke and the days between lie in the same
     /// background without it; each day of several chosen is a chosen day with the stroke.
     /// </summary>
@@ -380,7 +414,7 @@ public sealed class FluentCalendarTests
         (Paint?, Paint?, Color?) chosen = (c.ColorBrandBackgroundInvertedSelected, c.ColorBrandStroke1, c.ColorNeutralForeground1Static);
         Assert.Equal(chosen, Look(first, 10));
         Assert.Equal(
-            ((Paint?)c.ColorBrandBackgroundInvertedSelected, (Paint?)c.ColorTransparentStroke, (Color?)c.ColorNeutralForeground1Static),
+            ((Paint?)c.ColorBrandBackgroundInvertedSelected, (Paint?)default(Color), (Color?)c.ColorNeutralForeground1Static),
             Look(first, 11)
         );
         Assert.Equal(chosen, Look(first, 12));

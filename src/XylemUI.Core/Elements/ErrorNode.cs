@@ -17,18 +17,25 @@ internal static class ErrorNode
     private static readonly Color Foreground = new(0xFF, 0xFF, 0x66);
 
     /// <summary>
-    /// Throws when a part's function returned no node, a node of another tree, or a node with a parent, so that the caller's
-    /// <c>catch</c> makes the error node.
+    /// Throws when a part's function returned no node, a node of another tree, a node with a parent, or the node the part goes in or
+    /// one around it, so that the caller's <c>catch</c> makes the error node.
     /// </summary>
     /// <param name="tree">The tree the part is made in.</param>
     /// <param name="element">What the function returned.</param>
     /// <param name="message">The message of the exception.</param>
+    /// <param name="container">The node the part goes in, when the function can be called before that node has a parent: a list's box
+    /// (Issue #1167). None checks nothing: a node around the part has a parent by then.</param>
     /// <exception cref="InvalidOperationException">The node cannot be put in the part's place.</exception>
-    internal static void Verify(UiTree tree, Element element, string message)
+    internal static void Verify(UiTree tree, Element element, string message, NodeHandle container = default)
     {
         if (element.IsNone || !ReferenceEquals(element.Tree, tree) || !tree.Nodes.GetRef(element.Node).Parent.IsNone)
         {
             throw new InvalidOperationException(message);
+        }
+
+        if (!container.IsNone && tree.WouldCycle(container, element.Node))
+        {
+            throw new InvalidOperationException("A part cannot be the node it goes in, or a node around that one.");
         }
     }
 
