@@ -374,5 +374,13 @@
   "colorChannelBlueLabel": "Blue",
   "@colorChannelBlueLabel": {"description": "The name of a color slider or number field of the blue, which assistive technology reads (design §13.1, \"選ぶ組の残り\", \"色の名前\"); English and Japanese only (Issue #1595's decision 8)."},
   "colorHexLabel": "Hex",
-  "@colorHexLabel": {"description": "The name of a color's hex field, which assistive technology reads (design §13.1, \"選ぶ組の残り\", \"色の名前\"); English and Japanese only (Issue #1595's decision 8)."}
+  "@colorHexLabel": {"description": "The name of a color's hex field, which assistive technology reads (design §13.1, \"選ぶ組の残り\", \"色の名前\"); English and Japanese only (Issue #1595's decision 8)."},
+  "transferMoveRightLabel": "Move selected right",
+  "@transferMoveRightLabel": {"description": "The name of a transfer's button that moves the checked items of the source list to the target list, which assistive technology reads (design §13.1, \"選ぶ組の残り\", \"文言\"); MUI's transfer list demo's aria-label, TransferList.tsx; English and Japanese only."},
+  "transferMoveLeftLabel": "Move selected left",
+  "@transferMoveLeftLabel": {"description": "The name of a transfer's button that moves the checked items of the target list back to the source list, which assistive technology reads (design §13.1, \"選ぶ組の残り\", \"文言\"); MUI's transfer list demo's aria-label, TransferList.tsx; English and Japanese only."},
+  "transferRemoveLabel": "Remove",
+  "@transferRemoveLabel": {"description": "The name of the button in each row of a one-way transfer's target list, which takes the row's item out and which assistive technology reads (design §13.1, \"選ぶ組の残り\", \"文言\"); English and Japanese only."},
+  "transferSelectAllLabel": "Select all",
+  "@transferSelectAllLabel": {"description": "The name of the check box in a transfer list's header, which checks all the items of the list that can be chosen and which assistive technology reads (design §13.1, \"選ぶ組の残り\", \"文言\"); English and Japanese only."}
 }
