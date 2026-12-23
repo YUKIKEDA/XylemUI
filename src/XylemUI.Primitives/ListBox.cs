@@ -273,10 +273,16 @@ public static partial class Primitive
         private readonly HashSet<TKey> _removedKeys = [];
         private readonly char[] _typed = new char[64];
         private readonly SelectionMode _mode = selection.Mode;
+
+        // How many times the list took new items, which the table reads to find the row at the box's end again after a reorder that
+        // keeps the number of rows and their heights (TableGrid.TrackBottom).
+        private readonly Signal<int> _taken = Signal.Create(0);
         private Func<TKey, bool>? _exists;
         private UiTree _tree = null!;
         private NodeHandle _box;
         private IReadOnlyList<T> _items = [];
+
+        private int _takenCount;
         private ulong _seenVersion;
         private ulong _seenItemsVersion;
         private int _typedLength;
@@ -546,6 +552,7 @@ public static partial class Primitive
             TakeItems(list);
             _items = list;
             _seenItemsVersion = ItemsVersion();
+            _taken.Set(++_takenCount);
             if (!KeepsIndex)
             {
                 // A list signal keeps the index of each key; the keys its splices removed in the batch, and did not put back, leave
@@ -1377,6 +1384,9 @@ public static partial class Primitive
         public TKey KeyAtIndex(int index) => KeyAt(index);
 
         public int ItemCountRead => _items.Count;
+
+        // Changes each time the list takes new items, after it has taken them.
+        public IReadOnlySignal<int> ItemsTaken => _taken;
 
         protected int IndexOf(TKey k) => TryIndexOf(k, out int index) ? index : -1;
 

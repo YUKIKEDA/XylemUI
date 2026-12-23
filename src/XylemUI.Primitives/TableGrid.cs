@@ -215,6 +215,10 @@ public static partial class Primitive
             float max = List.Scroll.MaxOffset.Get().Y;
             float viewport = List.Scroll.Viewport.Get().Height;
             _ = List.VisibleRange.Get();
+
+            // A reorder that keeps the number of rows and their heights moves no position and no range, and changes the key at the
+            // bottom (the review of PR #1794).
+            _ = _rows.ItemsTaken.Get();
             (bool has, TKey k) = BottomRow(offset, max, viewport);
             if (has == _hasBottom && (!has || Keys.Equals(k, _bottomKey)))
             {

@@ -468,6 +468,39 @@ public sealed class TableLooksTests
         Assert.Equal(1, r5Runs);
     }
 
+    /// <summary>
+    /// A reorder that keeps the number of rows and their heights moves MeetsBottom to the row that now ends at the box's bottom: the
+    /// row at the bottom is found again when the items change, not only when the scroll, the viewport, or the visible range does
+    /// (Issue #1751, the review of PR #1794 at 326f4c96).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The table with the four looks; its box is 280 high under the header of 20, so that r13's end meets its bottom.
+    ///
+    /// Steps:
+    /// - Settle; swap r12 and r13 in the items; settle; read r12's and r13's MeetsBottom. Swap them back; settle; read them again.
+    ///
+    /// Expected:
+    /// - r12 true and r13 false after the swap; r12 false and r13 true after the swap back.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task MeetsBottom_FollowsAReorderOfTheSameRows()
+    {
+        await using Scene scene = await Scene.StartAsync();
+        IReadOnlyList<string> all = scene.Items.Peek();
+        string[] swapped = [.. all];
+        (swapped[12], swapped[13]) = (swapped[13], swapped[12]);
+        scene.Items.Set(swapped);
+        _ = scene.App.PumpAndSettle();
+        (bool r12, bool r13) = (scene.Bottom["r12"].Get(), scene.Bottom["r13"].Get());
+        scene.Items.Set(all);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal((true, false), (r12, r13));
+        Assert.Equal((false, true), (scene.Bottom["r12"].Get(), scene.Bottom["r13"].Get()));
+    }
+
     private sealed class Scene : IAsyncDisposable
     {
         private readonly Dictionary<NodeHandle, int> _headerColumn = [];
