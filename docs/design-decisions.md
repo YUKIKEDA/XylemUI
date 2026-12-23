@@ -3020,6 +3020,27 @@ Rejected（3 巡目）:
 
 ---
 
+## モーダルの後ろと支援技術（Issue #1747）
+
+Decision（2026-12-23 にオーナーが推奨の案を選んで決定。記録は [Issue #1747](https://github.com/YUKIKEDA/XylemUI/issues/1747)）:
+  モーダルのポップアップが開いている間、その後ろを支援技術に見せず、操作も届けない。例外は 2 つで、自前のタイトルバーの最小化・最大化・閉じるのボタンは見せて押せ、後ろの Toast と TeachingTip は文を出た時に読み上げてボタンを見せない。設計書 §4.4.1「モーダルの後ろ」。
+
+Reason:
+  画面を見る人は、後ろの部品を押せない。読み上げの利用者も、同じ範囲を動く。窓のボタンは、ポインタではモーダルの間も押せる。知らせは、背景を透かして見える時に、読み上げでも届ける。
+
+Rejected:
+  - 後ろを読めるままにして、操作だけを断る。押しても動かない部品が並ぶ
+  - 窓のボタンも見せない。OS のタイトルバーの窓と違い、ポインタとも違う
+  - 後ろの Toast を、モーダルが閉じた時に読み上げる。見えている知らせが後から届く
+  - 後ろの Toast のボタンも見せて、操作だけを断る。押しても動かない
+
+Decision（内部の選択。作り手が決めた）:
+  窓の中身を 1 つの入れ物の節に入れて AccessKit に渡し、隠す時はその節に `hidden` を付ける。
+
+Rejected:
+  - 後ろの節を木から外し、閉じた時に加え直す。費用が中身の大きさに比例し、後ろのライブリージョンを adapter がすべて読み直す
+  - 窓の子の 1 つずつに `hidden` を付ける。窓の直の子のライブリージョンを、閉じるたびに adapter が読み直す
+
 ## テスト基盤
 
 Decision:
@@ -4304,14 +4325,16 @@ Rejected:
 ## PropertyGrid の行の見た目（行 B4 の実装の 13f）
 
 Decision（2026-12-23 にオーナーが決定、[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7983177074)。設計書 §13.1「PropertyGrid の値」）:
-  PropertyGrid の項目の行は、設定の行（`Fluent.SettingsCard`）と同じ形にする。分類の見出しは 13a の一覧の見出しにそろえる（コーディネーターの指示。提案）。
+  PropertyGrid の項目の行は、設定の行（`Fluent.SettingsCard`）と同じ形にする。分類の見出しは、Toolkit の設定の画面の例の節の見出し（BodyStrong、余白 `1,30,0,6`、線は無い）にする（[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7991705226)）。見出しはスクロールしても上に残さず、部品が一覧の `StickyGroupHeaders` を切る。「既定に戻す」ボタンは Subtle の形で、ポインタを乗せると薄い地を出す。検索の欄と一覧の間は 12（[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7993915009)）。
 
 Reason:
   WinUI にも Fluent v9 にも PropertyGrid は無い。PropertyGrid の機能は zed の設定の画面を手本にしており（設計書 §13.1「PropertyGrid」）、同じテーマの中の設定の行と見た目がそろう。
 
 Rejected:
   - 区切り線のある平らな 2 列の行（WinForms の PropertyGrid の形）。Fluent にも WinUI にも値の出所が無い
-  - 分類の見出しを、Toolkit の設定の画面の例の節の見出し（BodyStrong、上 30・下 6。`SettingsPageExample.xaml` 18〜24 行目）にする。PropertyGrid の分類は ListBox のグループで、一覧の見出しとそろわなくなる
+  - 分類の見出しを、13a の一覧のグループの見出しにそろえる（設定の画面の見た目から外れる。7991705226）
+  - 分類の見出しを、ListBox の既定のとおり上に残す（上の 30 を含めた高さ 56 の帯が、下を流れる行を隠す。Toolkit の例と Windows 11 の設定の画面は残さない。7993915009）
+  - 「既定に戻す」ボタンを、ポインタを乗せても地を出さない Transparent の形にする（押せることが見えにくい。7993915009）
 
 ## 親の状態に従う子の見た目（行 P02d5）
 
@@ -4715,6 +4738,7 @@ Rejected:
   - アプリが自分のノードで受ける部品の動作の組を、アプリが呼び出しで登録する。呼び忘れても誤りにならない（[#1617 のレビューの後の記録](https://github.com/YUKIKEDA/XylemUI/issues/1604#issuecomment-7974822379)）
   - `text` の組だけを、モジュール初期化子で全部の時と同じく登録する。どのアプリにも入り、ほかの組には同じ問題が残る
   - まだ作っていない部品の動作を `TryCreate` で作ろうとした時に、例外を投げる。パレットが開くたびに、まだ作っていない部品の名前の数だけ例外を受ける
+  - 組を見つけるメソッド `IAction.RegisterGroup` を公開にする（PR #1644 の最初の形。IntelliSense から隠すだけ）。呼ぶのは Core だけで、実装するのは Core の内部を見られる Primitives だけなので、`internal static virtual` で足りる。公開にすると、アプリから見える API が 1 つ増え、アプリの動作の型が実装しても何の意味も持たない
 
 ## アプリのメニューのデータ（行 B8 の実装の 6 つ目、Issue #1324）
 

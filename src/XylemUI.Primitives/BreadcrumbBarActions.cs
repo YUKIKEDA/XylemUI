@@ -6,6 +6,9 @@ namespace XylemUI.Primitives;
 /// </summary>
 public abstract class BreadcrumbBarAction : IAction
 {
+    /// <inheritdoc/>
+    static void IAction.RegisterGroup() => PrimitiveGroups.BreadcrumbBar();
+
     /// <summary>
     /// Initializes a new instance of the <see cref="BreadcrumbBarAction"/> class.
     /// </summary>
