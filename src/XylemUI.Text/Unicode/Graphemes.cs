@@ -6,9 +6,12 @@ namespace XylemUI.Text.Unicode;
 /// </summary>
 internal static class Graphemes
 {
+#if DEBUG
     // The code points the rules looking back have read on this thread, added once a call: tests count the work of a walk with it.
+    // Only a debug build counts, so that the shipped build has none of it.
     [ThreadStatic]
     private static long _lookedBack;
+#endif
 
     /// <summary>
     /// Returns the end of the grapheme cluster that starts at a position.
@@ -72,11 +75,13 @@ internal static class Graphemes
         return IsBoundary(text, index, ref runs);
     }
 
+#if DEBUG
     /// <summary>
     /// Gets the code points the rules looking back have read on this thread, for the tests that check that a walk reads each run
-    /// once.
+    /// once; in a debug build only.
     /// </summary>
     internal static long LookedBack => _lookedBack;
+#endif
 
     /// <summary>
     /// Returns the start of the grapheme cluster that ends at a position: the boundary before it.
@@ -118,7 +123,9 @@ internal static class Graphemes
             return false;
         }
 
+#if DEBUG
         int read = 0;
+#endif
         int before = PreviousStart(text, index);
         uint previous = UnicodeData.Properties(UnicodeData.CodePointAt(text, before, out _));
         uint next = UnicodeData.Properties(UnicodeData.CodePointAt(text, index, out _));
@@ -140,7 +147,9 @@ internal static class Graphemes
                 }
 
                 k = start;
+#if DEBUG
                 read++;
+#endif
             }
 
             (runs.RegionalFrom, runs.RegionalTo) = (k, index);
@@ -157,7 +166,9 @@ internal static class Graphemes
             while (k > 0)
             {
                 k = PreviousStart(text, k);
+#if DEBUG
                 read++;
+#endif
                 properties = UnicodeData.Properties(UnicodeData.CodePointAt(text, k, out _));
                 if (UnicodeData.Grapheme(properties) != GraphemeClusterBreak.Extend)
                 {
@@ -185,13 +196,17 @@ internal static class Graphemes
                 }
 
                 k = start;
+#if DEBUG
                 read++;
+#endif
             }
 
             (runs.ExtendFrom, runs.ExtendTo) = (k, index);
         }
 
+#if DEBUG
         _lookedBack += read;
+#endif
         return IsBreak(previous, next, regional, pictographicZwj, runs.Linker);
     }
 

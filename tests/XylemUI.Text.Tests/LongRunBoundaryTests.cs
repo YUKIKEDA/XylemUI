@@ -52,8 +52,8 @@ public sealed class LongRunBoundaryTests
     /// - Graphemes.PreviousBoundary from the end of each.
     ///
     /// Expected:
-    /// - 0 for both: each is one cluster; the first reads at most twice its length looking back (the walk before #1190 read about
-    ///   50 million code points).
+    /// - 0 for both: each is one cluster; in a debug build, which counts, the first reads at most twice its length looking back (the
+    ///   walk before #1190 read about 50 million code points).
     /// </remarks>
     [Fact]
     public void CombiningMarks_ALongRun_StayInOneCluster()
@@ -61,12 +61,14 @@ public sealed class LongRunBoundaryTests
         string marks = "a" + new string('\u0301', 10_000);
         string conjunct = "\u0915\u094D" + new string('\u093C', 1_000) + "\u0915";
 
+#if DEBUG
         long before = Graphemes.LookedBack;
+#endif
         Assert.Equal(0, Graphemes.PreviousBoundary(marks, marks.Length));
-        long read = Graphemes.LookedBack - before;
+#if DEBUG
+        Assert.InRange(Graphemes.LookedBack - before, 0, 2 * marks.Length);
+#endif
         Assert.Equal(0, Graphemes.PreviousBoundary(conjunct, conjunct.Length));
-
-        Assert.InRange(read, 0, 2 * marks.Length);
     }
 
     /// <summary>

@@ -213,7 +213,8 @@ public sealed class FontFallbackTests
     /// - Split the text, counting the code points the grapheme rules read looking back.
     ///
     /// Expected:
-    /// - One run of the whole text; at most twice the text's length read back (the walk before the fix read about 50 million).
+    /// - One run of the whole text; in a debug build, which counts, at most twice the text's length read back (the walk before the
+    ///   fix read about 50 million).
     /// </remarks>
     [Fact]
     public void Split_MatchEndingInsideALongCluster_ReadsItBoundedTimes()
@@ -223,12 +224,15 @@ public sealed class FontFallbackTests
         var runs = new List<FontRun>();
         string text = "a" + new string('\u0301', 10_000);
 
+#if DEBUG
         long before = Graphemes.LookedBack;
+#endif
         FontFallback.Split(provider, text, TestFont.Japanese, FontRequest.Default, runs);
-        long read = Graphemes.LookedBack - before;
 
         Assert.Equal([new FontRun(font, 0, text.Length, 1)], runs);
-        Assert.InRange(read, 0, 2 * text.Length);
+#if DEBUG
+        Assert.InRange(Graphemes.LookedBack - before, 0, 2 * text.Length);
+#endif
     }
 
     private sealed class ScriptedProvider(FontMatch[] script) : IFontProvider
