@@ -34,14 +34,17 @@ internal abstract class Ticking
 /// <param name="tree">The window's tree, which asks for the frames.</param>
 internal sealed class AnimationClock(UiTree tree)
 {
-    private readonly List<Ticking> _running = [];
+    // A thing taken out while the list moves leaves a hole (null), filled when the move ends, so that no thing changes its place
+    // during the move: a thing moved into a gap would be moved twice, or one put in during the move would move in it.
+    private readonly List<Ticking?> _running = [];
     private readonly List<Ticking> _motionWatchers = [];
     private bool _reduceMotion;
+    private int _holes;
 
     /// <summary>
     /// Gets the number of things running.
     /// </summary>
-    public int Count => _running.Count;
+    public int Count => _running.Count - _holes;
 
     /// <summary>
     /// Gets or sets a value indicating whether the OS asks for less motion (design §2.14, "Reduced motion"): animations then jump to
@@ -92,8 +95,16 @@ internal sealed class AnimationClock(UiTree tree)
             return;
         }
 
+        if (Ticking)
+        {
+            _running[slot] = null;
+            _holes++;
+            item.Slot = -1;
+            return;
+        }
+
         int last = _running.Count - 1;
-        Ticking moved = _running[last];
+        Ticking moved = _running[last]!;
         _running[slot] = moved;
         moved.Slot = slot;
         _running.RemoveAt(last);
@@ -101,8 +112,8 @@ internal sealed class AnimationClock(UiTree tree)
     }
 
     /// <summary>
-    /// Moves every running thing to a frame's time, and takes out those that ended. A thing added while the list moves runs from
-    /// the next frame.
+    /// Moves every running thing to a frame's time once, and takes out those that ended. A thing added while the list moves runs from
+    /// the next frame; one taken out while it moves, before its turn, does not move.
     /// </summary>
     /// <param name="now">The frame's time.</param>
     public void Tick(TimeSpan now)
@@ -116,17 +127,10 @@ internal sealed class AnimationClock(UiTree tree)
         Ticking = true;
         try
         {
-            // From the end, so that a removal (which moves the last into the gap) never skips one; the count is read once, so that one
-            // added here waits for the next frame.
+            // From the end, the order the things have moved in; the count is read once, so that one added here waits for the next frame.
             for (int i = _running.Count - 1; i >= 0; i--)
             {
-                if (i >= _running.Count)
-                {
-                    continue;
-                }
-
-                Ticking item = _running[i];
-                if (!item.Tick(now))
+                if (_running[i] is { } item && !item.Tick(now))
                 {
                     Remove(item);
                 }
@@ -135,7 +139,30 @@ internal sealed class AnimationClock(UiTree tree)
         finally
         {
             Ticking = false;
+            FillHoles();
         }
+    }
+
+    // Closes the holes the move left, keeping the order of the things that run.
+    private void FillHoles()
+    {
+        if (_holes == 0)
+        {
+            return;
+        }
+
+        int kept = 0;
+        for (int i = 0; i < _running.Count; i++)
+        {
+            if (_running[i] is { } item)
+            {
+                item.Slot = kept;
+                _running[kept++] = item;
+            }
+        }
+
+        _running.RemoveRange(kept, _running.Count - kept);
+        _holes = 0;
     }
 
     /// <summary>
