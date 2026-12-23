@@ -1996,7 +1996,16 @@ public static Element PropertyGrid<TKey>(ListSignal<PropertyItem, TKey> items, P
 public sealed record PropertyGridOptions
 {
     public bool Search { get; init; } = true;   // 検索の欄（2 巡目の 13）
+    // 以下の 5 つは見た目の口（実装の 13f。提案（オーナーの確認待ち））。null は今の形
+    public Func<PropertyRowLook, Element>? Row { get; init; }                       // 項目の行の形。部品が作った部分を受けて並べる
+    public Func<Element>? ResetButton { get; init; }                                // 「既定に戻す」ボタンの中身。ボタンは部品が作る（FlipView の Button と同じ形）
+    public Func<string, Element>? CategoryHeader { get; init; }                     // 分類の見出しの中身（ListBox の groupHeader と同じ形）
+    public Func<Signal<string>, SearchFieldOptions, Element>? SearchField { get; init; }   // 検索の欄。部品が名前を付ける options を渡す
+    public Func<Element, Element>? NoResults { get; init; }                         // 合う項目が無い時の文を包む
 }
+
+public readonly record struct PropertyRowLook(IReadOnlySignal<PropertyItem> Item, Element Name, Element Reset,
+    Element Description, Element? Message, Element Editor);   // 名前・説明・編集の部品の名付けは部品が付けたまま（提案（オーナーの確認待ち））
 
 // 設定の行（Theme.Fluent だけ。実装の 11 番目。名前は PR #1496 の問い 9 でオーナーが決定）
 public static Element Fluent.SettingsCard(Element header, Func<Element>? content = null, SettingsCardOptions? options = null);
@@ -2285,6 +2294,21 @@ public sealed record CheckRowOptions
 
   - 表にはグループも、使えない行の設定も無い。並べ替えの印と固定した列の境目は、その仕組みが出る行で決める
   - Fluent の関数（提案（オーナーの確認待ち））: `Fluent.Table` と `Fluent.TreeTable` は、Primitives の `Table` と `TreeTable` と同じ引数に、最後の `TableStyle? style` を足す。`TableStyle` は `Density`・`GridLines`・`Banded`・`Borderless` を持つ。テーマは `TableOptions` の `Row`・`Cell`・`HeaderCell`・`HeaderRow` と、列のあるツリーの `Expander` と、スクロールバーを渡す。アプリが options で渡した値は、テーマの既定より優先する（一覧とツリーと同じ）
+
+- **PropertyGrid の値（実装の 13f。WinUI にも Fluent v9 にもこの部品は無い。決定（[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7983177074)）: 項目の行は、設定の行（`Fluent.SettingsCard`、上の「設定の行」の 1〜4）と同じ形にする。Toolkit は `CommunityToolkit/Windows` の `73f08346`。SP は `components/SettingsControls/samples/SettingsPageExample.xaml`）:**
+
+  | 値 | 値の中身 |
+  | --- | --- |
+  | 項目の行 | 設定の行の値をそのまま使う: 余白 16、高さ 68 以上、枠 1、角 4、地と枠と文字の色、説明は Caption1、476 未満で編集の部品を題の下へ折り返す（上の「設定の行」の 2〜4）。行は押せない（`OnClick` の無い設定の行と同じ）。名前の直後に「既定に戻す」ボタンを置く（実装の 11 番目の 6） |
+  | 行の間 | 4（SP 14〜15 行目の `SettingsCardSpacing`、Toolkit が Windows 11 の設定の画面の値として示す）。提案（オーナーの確認待ち）: 一覧の行の間は、行の下の余白 4 で作る |
+  | 分類の見出し | 13a の一覧のグループの見出しと同じ（上の「ListBox と GridView の値」の「グループの見出し」）。見出しを上に残す形も一覧と同じ。提案（オーナーの確認待ち）: Toolkit の設定の画面の例の節の見出し（SP 18〜24 行目の BodyStrong、上 30・下 6）は採らない。PropertyGrid の分類は ListBox のグループで、一覧のグループの見出しとそろえる |
+  | 「既定に戻す」ボタン | 提案（オーナーの確認待ち）: Fluent の Button の Subtle・Small・アイコンだけの形（XylemUI の `ButtonAppearance.Subtle`・`ButtonSize.Small`）に、`ArrowReset20Regular` を描く。置き場所は名前の直後（実装の 11 番目の 6）。名前と Tooltip は部品が付けた `resetToDefaultLabel` のまま |
+  | 検索の欄 | 提案（オーナーの確認待ち）: `Fluent.SearchField` を、一覧の上に置く。欄と一覧の間は `spacingVerticalM`（12）。欄の名前は部品が付ける（実装の 11 番目の 2） |
+  | 合う項目が無い時の文 | 文字 body1、色 `colorNeutralForeground3`、余白 `spacingVerticalM`・`spacingHorizontalM`（コマンドパレットの「合う動作が無い時」と同じ。そちらの表が「PropertyGrid の同じ文と同じ色」としている） |
+  | ハイコントラスト | 行は設定の行のハイコントラストの値、見出しは一覧の見出しの値、ボタンと検索の欄はそれぞれの部品の値。合う項目が無い時の文は WindowText |
+
+  - 見た目の口（提案（オーナーの確認待ち））: Primitives の `PropertyGridOptions` に、`Row`・`ResetButton`・`CategoryHeader`・`SearchField`・`NoResults` の 5 つを足す（上の API）。今の口は項目の `Editor` だけで、行・見出し・ボタン・検索の欄・文の見た目をテーマが付けられない。`Row` は、部品が作った名前・ボタン・説明・検証の文・編集の部品を受けて並べるだけで、名前と説明の名付け（labelled-by・described-by）とフォーカスの形（実装の 11 番目の 1）は部品が持ったままにする。どれも `null` が既定で、その時は今と同じ木を作る
+  - Fluent の関数（提案（オーナーの確認待ち））: `Fluent.PropertyGrid` の 2 つは、Primitives の `PropertyGrid` と同じ引数を取り、上の 5 つの口にテーマの値を渡す。アプリが options で渡した値は、テーマの既定より優先する
 
 - **見た目の口:** Primitives の部品は見た目を持たない（§13.1）。アプリが見た目を渡す所は、ListBox・ツリー・列で階層を見せる一覧の `row`、グループの `groupHeader`、表の列の `Header` と `Cell`（セルの中身）、表と列のあるツリーの `TableOptions.Row`・`Cell`・`HeaderCell`・`HeaderRow`（行とセルと見出しの形。上の「表の見た目の口」、提案（オーナーの確認待ち））、FlipView の `page` と `FlipViewOptions.Button`、PropertyGrid の項目の `Editor` である。選ばれた行の塗りは疑似状態 `Selected` で、行の構造を変える値は見え方の record のシグナルの欄で渡す（3 巡目の 4 で決定、[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7457329843)）
 - **options の record の `ToString`:** 上の options の record と見え方の record struct は、§0.1「record の文字」の形の `ToString` を書く（行 TH3）
