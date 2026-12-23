@@ -27,6 +27,7 @@ public readonly struct KeyEvent
         Key = source.Key;
         PhysicalKey = source.PhysicalKey;
         KeyChar = source.KeyChar;
+        BindingChar = source.BindingChar;
         Modifiers = source.Modifiers;
         IsRepeat = source.IsRepeat;
         Timestamp = source.Timestamp;
@@ -63,6 +64,12 @@ public readonly struct KeyEvent
     /// and a control character (Control+A). It is not text input: the text comes as a <see cref="TextInputEvent"/> (design §4.9).
     /// </summary>
     public Rune KeyChar { get; }
+
+    /// <summary>
+    /// Gets the character that a key binding of a symbol compares with (<see cref="KeyInput.BindingChar"/>), which a field that records
+    /// a shortcut keeps.
+    /// </summary>
+    internal Rune BindingChar { get; }
 
     /// <summary>
     /// Gets a value indicating whether the key types another character with its modifiers than without them, or is a dead key: AltGr

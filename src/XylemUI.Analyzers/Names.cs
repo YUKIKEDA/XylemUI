@@ -14,6 +14,11 @@ internal static class Names
     internal const string UiThreadOnlyAttribute = "XylemUI.UiThreadOnlyAttribute";
 
     /// <summary>
+    /// The writer the writer form of a message takes first (design §4.11).
+    /// </summary>
+    internal const string NodeTextWriter = "XylemUI.NodeTextWriter";
+
+    /// <summary>
     /// The handle of a node.
     /// </summary>
     internal const string Element = "XylemUI.Element";

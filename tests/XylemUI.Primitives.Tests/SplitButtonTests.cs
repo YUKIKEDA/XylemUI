@@ -54,6 +54,46 @@ public sealed class SplitButtonTests
     }
 
     /// <summary>
+    /// A pointer that presses the primary part and lets go while Space holds it makes no run and leaves it pressed: the first press
+    /// alone counts, and the up of Space runs it (design §7, "The button's keys", Issue #1707).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A focused split button whose primary part counts its runs.
+    ///
+    /// Steps:
+    /// - Down of Space; press the pointer on the primary part, and release it there or below the button; read; up of Space; read.
+    ///
+    /// Expected:
+    /// - No run, and pressed; then one run, and not pressed.
+    /// </remarks>
+    /// <param name="y">Where the pointer lets go.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(15)]
+    [InlineData(200)]
+    public async Task PointerWhileSpaceIsDown_LeavesTheRunToSpace(int y)
+    {
+        await using Scene scene = await Scene.StartAsync(toggle: false);
+        HeadlessApp app = scene.App;
+        Assert.True(scene.Button.Focus());
+        bool Pressed() => (app.Tree.Nodes.GetRef(scene.Primary).Pseudo & PseudoState.Pressed) != 0;
+
+        _ = app.Keyboard.Down(Key.Space);
+        app.Pointer.Move(50, 15);
+        app.Pointer.Down();
+        app.Pointer.Move(50, y);
+        app.Pointer.Up();
+        (int, bool) between = (scene.Runs, Pressed());
+        _ = app.Keyboard.Up(Key.Space);
+        (int, bool) after = (scene.Runs, Pressed());
+        _ = app.PumpAndSettle();
+
+        Assert.Equal((0, true), between);
+        Assert.Equal((1, false), after);
+    }
+
+    /// <summary>
     /// Enter and Space run the primary part, which has the pressed pseudo-state while Space is down; F4, Alt+Down, and Down open the
     /// popup with its first node focused; the keys with another modifier are not the button's.
     /// </summary>

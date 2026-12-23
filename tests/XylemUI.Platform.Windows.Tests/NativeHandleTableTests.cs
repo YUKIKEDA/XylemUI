@@ -75,6 +75,37 @@ public sealed class NativeHandleTableTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// The table is the UI thread's alone (Issue #1192): resolving an id on another thread throws, as registering and releasing do,
+    /// and does not read the array that the UI thread may be replacing.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An object registered on the UI thread.
+    ///
+    /// Steps:
+    /// - Resolve its id on this thread, which is not the UI thread; then on the UI thread.
+    ///
+    /// Expected:
+    /// - InvalidOperationException on this thread; the object on the UI thread.
+    /// </remarks>
+    [Fact]
+    public void TryResolve_OffTheUiThread_Throws()
+    {
+        var target = new object();
+        nint id = 0;
+        ui.Invoke(() => id = NativeHandleTable.Register(target));
+        try
+        {
+            Assert.Throws<InvalidOperationException>(() => NativeHandleTable.TryResolve(id, out object? _));
+            ui.Invoke(() => Assert.True(NativeHandleTable.TryResolve(id, out object? resolved) && ReferenceEquals(target, resolved)));
+        }
+        finally
+        {
+            ui.Invoke(() => NativeHandleTable.Release(id));
+        }
+    }
+
+    /// <summary>
     /// Zero, which is the GWLP_USERDATA default, and an id of another type do not resolve.
     /// </summary>
     /// <remarks>
