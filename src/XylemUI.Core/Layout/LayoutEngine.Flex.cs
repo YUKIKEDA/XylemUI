@@ -708,17 +708,26 @@ internal static partial class LayoutEngine
         {
             AvailableSpace mainSpace = available.Main(row);
             float longest = 0;
+
+            // A wrapping row is at least as large as its largest item (Chrome; matters with negative margins).
+            bool floorByLargest = constants.Wrap && row;
             if (mainSpace.IsDefinite || (mainSpace.Kind == AvailableSpaceKind.MinContent && constants.Wrap))
             {
                 foreach (ref FlexLine line in lines)
                 {
                     float sum = GapSum(constants.GapMain, line.Count);
+                    float largest = 0;
                     foreach (ref FlexItem item in items.Slice(line.Start, line.Count))
                     {
-                        sum += Math.Max(Maybe.Max(item.FlexBasis, item.Min.Main(row)) + item.Margin.MainSum(row), item.PaddingBorder.MainSum(row));
+                        // The padding and border floor the item's border box, not its margin box: a negative margin takes the
+                        // outer size below them, as under max-content (Chrome; Taffy 0.15.1 floors the margin box, Issue #1333).
+                        float size =
+                            Math.Max(Maybe.Max(item.FlexBasis, item.Min.Main(row)), item.PaddingBorder.MainSum(row)) + item.Margin.MainSum(row);
+                        sum += size;
+                        largest = Math.Max(largest, size);
                     }
 
-                    longest = Math.Max(longest, sum);
+                    longest = Math.Max(longest, floorByLargest ? Math.Max(largest, sum) : sum);
                 }
 
                 outerMain = longest + insetMain;
@@ -731,8 +740,6 @@ internal static partial class LayoutEngine
             }
             else
             {
-                // A wrapping row is at least as large as its largest item (Chrome; matters with negative margins).
-                bool floorByLargest = constants.Wrap && row;
                 foreach (ref FlexLine line in lines)
                 {
                     float sum = 0;
