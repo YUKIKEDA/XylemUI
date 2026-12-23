@@ -20,7 +20,7 @@ public static partial class Primitive
     /// closed node and moves to an open node's first child, the left arrow closes an open node and moves to the parent of another,
     /// and <c>*</c> opens the focused node's siblings, as Avalonia's TreeDataGrid's rows do; the arrows across do not scroll. Tab
     /// stops once in the header and once in the rows. Assistive technology reads a tree grid whose rows, each with its level and
-    /// whether it is open, nest under their parents' rows, as a tree's items do. The tree table has no look of its own.
+    /// whether it is open, nest under their parents' rows, as a tree's items do. The tree table has no look of its own: the options' <see cref="TableOptions{T, TKey, TColumnKey}.Row"/>, <see cref="TableOptions{T, TKey, TColumnKey}.Cell"/>, <see cref="TableOptions{T, TKey, TColumnKey}.HeaderCell"/>, and <see cref="TableOptions{T, TKey, TColumnKey}.HeaderRow"/> give one.
     /// </summary>
     /// <typeparam name="T">The type of an item.</typeparam>
     /// <typeparam name="TKey">The type of an item's key, which tells the nodes apart in the whole tree.</typeparam>
@@ -142,7 +142,15 @@ public static partial class Primitive
         // A row holds the cells of the columns' range; the expander column's cell is told apart from the same column's cell made while
         // another column was the expander, so that a change of the expander column makes the two columns' cells again.
         protected override Element MakeTreeRow(RowState state, TreeRowLook<T> look) =>
-            _grid.NameRow(Box().VirtualCells(_grid.Cells, _columns, CellKeyOf, column => MakeCell(column, state, look)), state.Key, look.Item);
+            _grid.NameRow(
+                _grid.LookRow(
+                    Box().VirtualCells(_grid.Cells, _columns, CellKeyOf, column => MakeCell(column, state, look)),
+                    look.Item,
+                    look.IsSelected
+                ),
+                state.Key,
+                look.Item
+            );
 
         // A row is the tree's row with the name TableOptions.RowName gives it, as a table's row (TableGrid.NameRow).
         protected override AccessibilityInfo RowInfo(TKey k, bool selected) => _grid.NamedInfo(k, base.RowInfo(k, selected));
@@ -161,7 +169,7 @@ public static partial class Primitive
             Element content = _grid.MadeCell(column, look.Item);
             Element before = MakeMarked(state, expander, look);
             ErrorNode.Verify(Tree, before, "The part a tree table's expander makes must be a node of the same tree with no parent.");
-            return _grid.MarkCell(Row(before, content), columnKey);
+            return _grid.MarkCell(_grid.LookCell(content, before, columnKey), columnKey);
         }
 
         // Whether a column is the expander column: the chosen one while a column has its key, else the first. It is read where the

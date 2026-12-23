@@ -9,7 +9,9 @@ namespace XylemUI.Analyzers;
 /// form <c>string M(args)</c> or the writer form <c>void M(ref NodeTextWriter writer, args)</c>, and not the other (design §4.11,
 /// "書き手の版を上書きする時"). A dictionary's base is the class the generator marks with
 /// <c>GeneratedCode("XylemUI.Generators", ...)</c>, in the compilation or in a referenced assembly; the class may derive from the
-/// base or from one of its locales' classes. The class is judged alone: a form one of its own bases overrides does not count.
+/// base or from one of its locales' classes. A method is a form of a message when the base declares the other form beside it: a
+/// virtual method the app adds to the dictionary's partial class is none. The class is judged alone: a form one of its own bases
+/// overrides does not count.
 /// </summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class HalfOverrideAnalyzer : DiagnosticAnalyzer
@@ -54,10 +56,16 @@ public sealed class HalfOverrideAnalyzer : DiagnosticAnalyzer
                 declared = overridden;
             }
 
-            // A generated dictionary's virtual methods are the two forms of its messages with placeholders (those without are
-            // properties): the writer form returns void, and the string form a string.
-            bool isWriter = method.ReturnsVoid;
-            if (!IsDictionary(declared.ContainingType, generated) || HasOverride(type.GetMembers(method.Name), !isWriter, method.Parameters.Length))
+            // A message with placeholders has two forms in the dictionary's base (one without is a property): the writer form
+            // returns void and takes the writer first, and the string form returns a string. A method whose base declares no other
+            // form beside it is no message.
+            bool isWriter = IsWriterForm(declared);
+            if (
+                !IsDictionary(declared.ContainingType, generated)
+                || (!isWriter && declared.ReturnType.SpecialType != SpecialType.System_String)
+                || OtherForm(declared, isWriter) is not { } otherForm
+                || Overrides(type.GetMembers(method.Name), otherForm)
+            )
             {
                 continue;
             }
@@ -68,14 +76,49 @@ public sealed class HalfOverrideAnalyzer : DiagnosticAnalyzer
         }
     }
 
-    // Whether the members, of one name, hold an override of the given form of the message whose other form has the given number
-    // of parameters: the writer form has the writer before the string form's arguments, and a message has one name.
-    private static bool HasOverride(ImmutableArray<ISymbol> members, bool isWriter, int others)
+    // Whether a method of the base is a writer form: it returns void and takes a NodeTextWriter by ref first.
+    private static bool IsWriterForm(IMethodSymbol method) =>
+        method.ReturnsVoid
+        && method.Parameters.Length > 0
+        && method.Parameters[0].RefKind == RefKind.Ref
+        && method.Parameters[0].Type.ToDisplayString() == Names.NodeTextWriter;
+
+    // The other form the base declares beside a form: the same name, the writer before the string form's arguments. The arguments
+    // are compared by number only: an element placeholder is a string in the string form and an Element in the writer form.
+    private static IMethodSymbol? OtherForm(IMethodSymbol form, bool isWriter)
     {
-        int parameters = isWriter ? others + 1 : others - 1;
+        int parameters = isWriter ? form.Parameters.Length - 1 : form.Parameters.Length + 1;
+        foreach (ISymbol member in form.ContainingType.GetMembers(form.Name))
+        {
+            if (
+                member is IMethodSymbol { IsVirtual: true, MethodKind: MethodKind.Ordinary } other
+                && other.Parameters.Length == parameters
+                && (isWriter ? other.ReturnType.SpecialType == SpecialType.System_String : IsWriterForm(other))
+            )
+            {
+                return other;
+            }
+        }
+
+        return null;
+    }
+
+    // Whether the members, of one name, hold an override of the given method of the base.
+    private static bool Overrides(ImmutableArray<ISymbol> members, IMethodSymbol declared)
+    {
         foreach (ISymbol member in members)
         {
-            if (member is IMethodSymbol { IsOverride: true, MethodKind: MethodKind.Ordinary } method && method.Parameters.Length == parameters)
+            if (member is not IMethodSymbol { IsOverride: true, MethodKind: MethodKind.Ordinary } method)
+            {
+                continue;
+            }
+
+            while (method.OverriddenMethod is { } overridden)
+            {
+                method = overridden;
+            }
+
+            if (SymbolEqualityComparer.Default.Equals(method, declared))
             {
                 return true;
             }

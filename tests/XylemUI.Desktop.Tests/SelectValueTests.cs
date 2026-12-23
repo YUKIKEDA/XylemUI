@@ -141,6 +141,122 @@ public sealed class SelectValueTests
     }
 
     /// <summary>
+    /// The box of a select from a tree gives the node chosen the same way: its name while nothing names it, and its value when the
+    /// app does; a select of many gives the text of the nodes checked, whatever its tags draw.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Selects from the tree a (a1, a2), without a search: two of one at "a1", with no name and named "Place"; one of many with a1
+    ///   and a2 checked, whose tags are boxes with no text, named "Places".
+    ///
+    /// Steps:
+    /// - Read each name and value; choose "a2" and leave a1 alone checked; read again.
+    ///
+    /// Expected:
+    /// - "a1" and no value; "Place" and "a1"; "Places" and "a1 a2". Then "a2" and no value; "Place" and "a2"; "Places" and "a1".
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task TreeSelect_GivesTheNodeChosen()
+    {
+        var boxes = new Element[3];
+        var roots = Signal.Create<IReadOnlyList<string>>(["a"]);
+        var children = Signal.Create<IReadOnlyList<string>>(["a1", "a2"]);
+        var value = Signal.Create("a1");
+        var set = Signal.Create<IReadOnlySet<string>>(new HashSet<string> { "a1", "a2" });
+        var options = new TreeSelectOptions<string, string> { Search = false };
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+        {
+            Element One() => TreeSelect(roots, k => k, _ => children, k => k == "a", value, k => k, Row, options);
+            boxes[0] = One();
+            boxes[1] = One().Accessible(new AccessibilityInfo { Name = "Place" });
+            boxes[2] = TreeMultiSelect(roots, k => k, _ => children, k => k == "a", set, k => k, Row, _ => Box().Width(9), options)
+                .Accessible(new AccessibilityInfo { Name = "Places" });
+            return Column(boxes[0], boxes[1], boxes[2]);
+        });
+        _ = app.PumpAndSettle();
+        (string?, string?)[] first = Read(app, boxes);
+
+        value.Set("a2");
+        set.Set(new HashSet<string> { "a1" });
+        _ = app.PumpAndSettle();
+
+        Assert.Equal([("a1", null), ("Place", "a1"), ("Places", "a1 a2")], first);
+        Assert.Equal([("a2", null), ("Place", "a2"), ("Places", "a1")], Read(app, boxes));
+
+        static Element Row(TreeRowLook<string> look) => Elements.Text(() => look.Item.Get());
+    }
+
+    /// <summary>
+    /// A select from a tree that takes a search adds what is chosen to its field's name, after the label, and the field's value stays
+    /// the text typed; with nothing chosen the name is the label alone (the owner's decision on Issue #1660).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Selects from the tree a (a1, a2, a3) that take the search: one of one at "a1" in a field labelled "Place"; the same with a
+    ///   box in the place of the text; one of many with a1, a2, and a3 checked, at most two tags, each a box, in a field labelled
+    ///   "Places"; and one of many at nothing with no label.
+    ///
+    /// Steps:
+    /// - Read each combo box's name and value; type "a" in the first and read it; empty it, choose "a2", check nothing in the third
+    ///   and a1 in the fourth; read all again.
+    ///
+    /// Expected:
+    /// - "Place a1", "Place a1", "Places a1 a2 +1", and no name, with no text as the values; "Place a1" and "a"; then "Place a2",
+    ///   "Place a2", "Places", and "a1".
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task TreeSelect_WithASearch_AddsTheNodesChosenToTheFieldsName()
+    {
+        var roots = Signal.Create<IReadOnlyList<string>>(["a"]);
+        var children = Signal.Create<IReadOnlyList<string>>(["a1", "a2", "a3"]);
+        var value = Signal.Create("a1");
+        var many = Signal.Create<IReadOnlySet<string>>(new HashSet<string> { "a1", "a2", "a3" });
+        var none = Signal.Create<IReadOnlySet<string>>(new HashSet<string>());
+        var search = new TreeSelectOptions<string, string> { Search = true };
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+            {
+                Element One(TreeSelectOptions<string, string> options) =>
+                    TreeSelect(roots, k => k, _ => children, k => k == "a", value, k => k, Row, options);
+                Element Many(Signal<IReadOnlySet<string>> set) =>
+                    TreeMultiSelect(roots, k => k, _ => children, k => k == "a", set, k => k, Row, _ => Box().Width(9), search with { MaxTags = 2 });
+                return Column(
+                    Field(Elements.Text("Place"), () => One(search)),
+                    Field(Elements.Text("Place"), () => One(search with { Label = _ => Box().Width(9) })),
+                    Field(Elements.Text("Places"), () => Many(many)),
+                    Many(none)
+                );
+            },
+            new HeadlessOptions { SupportedLocales = [CldrLocales.En] }
+        );
+        _ = app.PumpAndSettle();
+        Element[] boxes = [.. app.FindByRole(SemanticsRole.ComboBox)];
+        (string, string)[] first = Texts();
+        Assert.True(app.Focus(boxes[0]));
+        _ = app.Keyboard.Type("a");
+        _ = app.PumpAndSettle();
+        (string, string) typing = Texts()[0];
+        _ = app.Keyboard.Press(Key.Back);
+        _ = app.Keyboard.Press(Key.Escape);
+        value.Set("a2");
+        many.Set(new HashSet<string>());
+        none.Set(new HashSet<string> { "a1" });
+        _ = app.PumpAndSettle();
+
+        Assert.Equal(
+            [("Place a1", string.Empty), ("Place a1", string.Empty), ("Places a1 a2 +1", string.Empty), (string.Empty, string.Empty)],
+            first
+        );
+        Assert.Equal(("Place a1", "a"), typing);
+        Assert.Equal([("Place a2", string.Empty), ("Place a2", string.Empty), ("Places", string.Empty), ("a1", string.Empty)], Texts());
+
+        (string, string)[] Texts() => [.. Read(app, boxes).Select(read => (read.Name ?? string.Empty, read.Value ?? string.Empty))];
+        static Element Row(TreeRowLook<string> look) => Elements.Text(() => look.Item.Get());
+    }
+
+    /// <summary>
     /// The accessibility tree writes a named combo box's node again with the same value without an allocation.
     /// </summary>
     /// <remarks>

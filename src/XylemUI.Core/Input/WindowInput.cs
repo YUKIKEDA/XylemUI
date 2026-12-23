@@ -83,6 +83,7 @@ internal sealed partial class WindowInput
         tree.Popups.ModalOpened = ReleaseCapturesBehind;
         tree.HoldsPointer = HoldsPointerIn;
         tree.Actions.Fallback = RunCoreAction;
+        tree.Focus.KeyCaptureChanged = ForgetKeys;
         tree.Actions.FallbackCan = CanRunCoreAction;
     }
 
@@ -163,7 +164,8 @@ internal sealed partial class WindowInput
         ReactiveRuntime.EnterBatch();
         try
         {
-            return RouteText(_tree.Focus.KeyTarget, input);
+            // Text that no key made (SendInput's) is dropped while a node captures the keys (design §7).
+            return _tree.Focus.KeyCapture is { Active: true } || RouteText(_tree.Focus.KeyTarget, input);
         }
         finally
         {
@@ -246,7 +248,18 @@ internal sealed partial class WindowInput
             timestamp,
             PointerType.Mouse
         );
-        Route(PointerEventKind.Click, node, input, bubbleOnly: true, fromKey: true);
+
+        // A batch, as for the pointer's and the keys' input: assistive technology's click comes in none, and a handler that removes the
+        // node must not remove it before the handlers above it ran (Issue #1182).
+        ReactiveRuntime.EnterBatch();
+        try
+        {
+            Route(PointerEventKind.Click, node, input, bubbleOnly: true, fromKey: true);
+        }
+        finally
+        {
+            ReactiveRuntime.ExitBatch();
+        }
     }
 
     /// <summary>
@@ -274,7 +287,15 @@ internal sealed partial class WindowInput
             timestamp,
             PointerType.Mouse
         );
-        RunLinkClick(ranges.Links[link], leaf, input);
+        ReactiveRuntime.EnterBatch();
+        try
+        {
+            RunLinkClick(ranges.Links[link], leaf, input);
+        }
+        finally
+        {
+            ReactiveRuntime.ExitBatch();
+        }
     }
 
     /// <summary>
@@ -358,7 +379,15 @@ internal sealed partial class WindowInput
         if (input.Kind == KeyEventKind.Down)
         {
             focus.SetLastInputWasKeyboard(true);
+        }
 
+        if (TakeCaptured(input))
+        {
+            return true;
+        }
+
+        if (input.Kind == KeyEventKind.Down)
+        {
             // Alt shows the access keys (design §13.1, "Access keys"), as Windows' menus do.
             if (input.Key is Key.LeftAlt or Key.RightAlt)
             {
@@ -388,6 +417,31 @@ internal sealed partial class WindowInput
         }
 
         return DeliverKey(input, altUpAlone);
+    }
+
+    // Gives a key to the node that captures the keys, and to nothing else (design §7, "Taking the keys as they come"). Returns whether
+    // a node does.
+    private bool TakeCaptured(in KeyInput input)
+    {
+        if (_tree.Focus.KeyCapture is not { Active: true } capture)
+        {
+            return false;
+        }
+
+        if (capture.Deliver(this, input))
+        {
+            _tree.Focus.EndKeyCapture(KeyCaptureEnd.Escaped);
+        }
+
+        return true;
+    }
+
+    // Forgets the keys kept for a longer binding, and an Alt that went down alone, as a key capture begins or ends: a key of one side
+    // does not act on the other.
+    private void ForgetKeys()
+    {
+        ClearPendingKeys();
+        _altAlone = false;
     }
 
     // The rest of a key's delivery, after the keymap: the key handlers, then the defaults no handler stopped. Tab, Esc, and the
@@ -578,6 +632,13 @@ internal sealed partial class WindowInput
             // Before the route, from the node the press starts at (design §7, "Focus on a press", Avalonia's FocusManager). A tree
             // with a node that takes the focus while disabled starts from the node hit, which may be disabled (design §13.1).
             _tree.Focus.FocusFromPress(_tree.FocusableWhenDisabledNodes > 0 && !captured ? PressStart(input, target) : target);
+
+            // A part that a key holds pressed, and kept the focus: the first press alone counts, so this one makes no click (design
+            // §7, "The button's keys", Issue #1707).
+            if (!_tree.PressedByKey.IsNone && IsSelfOrDescendant(target, _tree.PressedByKey))
+            {
+                pointer.ClickOrigin = default;
+            }
         }
 
         Route(PointerEventKind.Down, target, input, bubbleOnly: false);
@@ -971,7 +1032,7 @@ internal sealed partial class WindowInput
         for (int i = 0; i < count; i++)
         {
             NodeHandle node = pointer.Pressed[i];
-            if (_tree.Nodes.IsAlive(node) && !HeldByAnother(pointer, node, pressed: true))
+            if (_tree.Nodes.IsAlive(node) && node != _tree.PressedByKey && !HeldByAnother(pointer, node, pressed: true))
             {
                 _tree.SetPseudoState(node, PseudoState.Pressed, on: false);
             }
