@@ -375,8 +375,8 @@ internal sealed partial class WindowFrames
             return;
         }
 
-        // Before the present, after which the back buffer has no defined content.
-        if (_capture is not null)
+        // Before the present, after which the back buffer has no defined content. A publish without the developer tools leaves it out.
+        if (DevToolsSupport.IsSupported && _capture is not null)
         {
             ReadCapture();
         }
