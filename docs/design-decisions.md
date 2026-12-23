@@ -4326,7 +4326,7 @@ Decision（設計の PR #1530 の問い 1〜10。2026-12-21 にオーナーが�
 
 Rejected:
   - 左右で決まる値（Left・Right）も持つ（部品が Left を書くと、右から左の画面で反転しない。WinUI と Fluent v9 も持たない。問い 1）
-  - 語の間（空白）だけを広げる Justify を今入れる（空白の無い日本語の行で両端が揃わない。行 T19 で決める。問い 2）
+  - 語の間（空白）だけを広げる Justify を今入れる（空白の無い日本語の行で両端が揃わない。行 T19 で決めた。上流がこの形だとしたのは誤りで、下の「両端揃え」で直した。問い 2）
   - Justify を入れない（Intentionally out of scope。比べた上流のすべてが持つ。問い 2）
   - 葉の向きを書く口（`.TextDirection`）を今足す（行 P03b のノードの向きと口が 2 つになる。問い 3）
   - 中身の最初の強い文字で向きを決める（BiDi の段落の向きの決め方 UAX #9 の P2・P3 がまだ無い。問い 3）
@@ -4355,11 +4355,11 @@ Rejected:
 
 ### 両端揃え（行 T19、Issue #1787）
 
-Decision（オーナーの確認待ち。問いの答えを受けて、ここに記録のリンクを書く）:
+Decision（問い 1〜8。2026-12-23 にオーナーがセッションで、すべて推奨の案を選んで決定。記録は [問い 1](https://github.com/YUKIKEDA/XylemUI/issues/1787#issuecomment-7997541721)、[問い 2](https://github.com/YUKIKEDA/XylemUI/issues/1787#issuecomment-7997542332)、[問い 3](https://github.com/YUKIKEDA/XylemUI/issues/1787#issuecomment-7997543195)、[問い 4](https://github.com/YUKIKEDA/XylemUI/issues/1787#issuecomment-7997543950)、[問い 5](https://github.com/YUKIKEDA/XylemUI/issues/1787#issuecomment-7997605739)、[問い 6](https://github.com/YUKIKEDA/XylemUI/issues/1787#issuecomment-7997606445)、[問い 7](https://github.com/YUKIKEDA/XylemUI/issues/1787#issuecomment-7997607190)、[問い 8](https://github.com/YUKIKEDA/XylemUI/issues/1787#issuecomment-7997607826)）:
   `TextAlignment.Justify` を足し、語の間と日本語の字の間を等しく広げる。最後の行、強制改行で終わる行、「…」で切った行は始まりに寄せる。形は設計書 §4.12「両端揃え」。
 
 前提の訂正:
-  行 T18 の問い 2 は、SkParagraph と Avalonia が語の間だけを広げるとした。今の版は、SkParagraph（`fae1d2bd`）が漢字の前後を、Avalonia（`2d79ba55`）が折り返せる所をすべて広げる。
+  行 T18 の問い 2 と行 T19 の題は、SkParagraph と Avalonia が語の間だけを広げるとした。読んだ版では、SkParagraph（`fae1d2bd`）が漢字の前後を、Avalonia（`2d79ba55`）が折り返せる所をすべて広げる。空白の無い日本語の行も、この 2 つで広がる。
 
 Rejected:
   - JLREQ の順と限りで配る（問い 1。和欧の間の四分アキが前提で、XylemUI にはまだ無い。1 か所の広がりも大きくなる）
