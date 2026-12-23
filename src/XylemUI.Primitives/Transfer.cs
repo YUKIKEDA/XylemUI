@@ -1,0 +1,396 @@
+using System.Globalization;
+using static XylemUI.Elements;
+using NodeHandle = XylemUI.Handle<XylemUI.UiNode>;
+
+namespace XylemUI.Primitives;
+
+/// <content>
+/// The transfer (design §13.1, "選ぶ組の残り", "Transfer").
+/// </content>
+public static partial class Primitive
+{
+    /// <summary>
+    /// Makes a transfer (design §13.1, "選ぶ組の残り", "Transfer"; Ant Design's Transfer): two lists, the items not chosen on the left
+    /// and the chosen ones on the right, and the buttons between them that move the checked items of one list to the other. Each list
+    /// is a list box of <see cref="SelectionMode.Multiple"/>
+    /// (<see cref="ListBox{T, TKey}(IReadOnlySignal{IReadOnlyList{T}}, Func{T, TKey}, SelectionModel{TKey}, Func{ListRowLook{T}, Element}, ListBoxOptions{T, TKey}?)"/>)
+    /// whose selection is its checks: the arrows, Home, End, and typing move in it, Space and a press check and uncheck a row, and
+    /// Control+A checks all its items that can be chosen. Its header has an "all" check box of three states, which checks all those
+    /// items of the list, or unchecks them when all are checked. Tab goes from the source list to the buttons and on to the target
+    /// list. A move empties the checks of the list it moved from, and when the focus was on the button, gives the focus to that list,
+    /// or to the other when that one is empty. The items of each list keep the order of <paramref name="items"/>. Assistive technology
+    /// reads the lists as list boxes that select many items, named by their titles, the buttons by the window's language ("Move
+    /// selected right", "Move selected left", "Remove"), and the "all" check box as "Select all". It has no look of its own: the
+    /// functions give the rows', the buttons', and the check boxes' content.
+    /// </summary>
+    /// <typeparam name="T">The type of an item.</typeparam>
+    /// <typeparam name="TKey">The type of an item's key, which tells the items apart.</typeparam>
+    /// <param name="items">All the items, in the order the lists show them.</param>
+    /// <param name="key">The function that gives an item's key; the keys of the items differ.</param>
+    /// <param name="target">The keys of the chosen items, written both ways: a move writes a new set. A key of no item is kept and
+    /// shows nowhere.</param>
+    /// <param name="textOf">The text of an item, which typing finds a row by and the search matches.</param>
+    /// <param name="row">Makes the look of a row, as a list box's; a checked row has the pseudo-state <c>Selected</c>.</param>
+    /// <param name="button">Makes the content of a button.</param>
+    /// <param name="options">The settings; the defaults when <see langword="null"/>.</param>
+    /// <returns>The transfer.</returns>
+    /// <exception cref="InvalidOperationException">No window's root function is running, or there is no current scope.</exception>
+    public static Element Transfer<T, TKey>(
+        IReadOnlySignal<IReadOnlyList<T>> items,
+        Func<T, TKey> key,
+        Signal<IReadOnlySet<TKey>> target,
+        Func<T, string> textOf,
+        Func<ListRowLook<T>, Element> row,
+        Func<TransferButtonLook, Element> button,
+        TransferOptions<T>? options = null
+    )
+        where TKey : notnull
+    {
+        ArgumentNullException.ThrowIfNull(items);
+        ArgumentNullException.ThrowIfNull(key);
+        ArgumentNullException.ThrowIfNull(target);
+        ArgumentNullException.ThrowIfNull(textOf);
+        ArgumentNullException.ThrowIfNull(row);
+        ArgumentNullException.ThrowIfNull(button);
+        RequireScope(nameof(Transfer));
+        UiTree tree = UiTree.Current
+            ?? throw new InvalidOperationException("Transfer is made while a window's root function runs; no tree is current.");
+        return new TransferState<T, TKey>(tree, items, key, target, textOf, row, button, options ?? new TransferOptions<T>()).Build();
+    }
+
+    /// <summary>
+    /// One transfer: its two lists and the buttons between them.
+    /// </summary>
+    /// <typeparam name="T">The type of an item.</typeparam>
+    /// <typeparam name="TKey">The type of an item's key.</typeparam>
+    private sealed class TransferState<T, TKey>(
+        UiTree tree,
+        IReadOnlySignal<IReadOnlyList<T>> items,
+        Func<T, TKey> key,
+        Signal<IReadOnlySet<TKey>> target,
+        Func<T, string> textOf,
+        Func<ListRowLook<T>, Element> row,
+        Func<TransferButtonLook, Element> button,
+        TransferOptions<T> options
+    )
+        where TKey : notnull
+    {
+        private static readonly EqualityComparer<TKey> Keys = EqualityComparer<TKey>.Default;
+
+        private readonly IReadOnlySignal<PrimitiveStrings> _strings = PrimitiveStrings.Use();
+        private Side _source = null!;
+        private Side _target = null!;
+
+        public Element Build()
+        {
+            _source = MakeSide(TransferSide.Source);
+            _target = MakeSide(TransferSide.Target);
+            Element toTarget = MoveButton(_source, TransferMove.ToTarget);
+            Element buttons = options.OneWay ? Column(toTarget) : Column(toTarget, MoveButton(_target, TransferMove.ToSource));
+            return Row(_source.Panel, buttons, _target.Panel);
+        }
+
+        // Reads a signal without making the running computation depend on it.
+        private static TValue Untracked<TValue>(IReadOnlySignal<TValue> signal)
+        {
+            Computation? running = ReactiveRuntime.Current;
+            ReactiveRuntime.Current = null;
+            try
+            {
+                return signal.Get();
+            }
+            finally
+            {
+                ReactiveRuntime.Current = running;
+            }
+        }
+
+        private bool Enabled(T item) => options.IsEnabled?.Invoke(item) ?? true;
+
+        // One list: the items it shows, its checks, its search, and its panel (the header, the search field, and the list box).
+        private Side MakeSide(TransferSide which)
+        {
+            bool checks = which == TransferSide.Source || !options.OneWay;
+            Signal<string>? query = options.Search ? Signal.Create(string.Empty) : null;
+            Computed<IReadOnlyList<T>> shown = Computed.Create(() => Shown(which, query));
+            var side = new Side(which, shown, new SelectionModel<TKey>(checks ? SelectionMode.Multiple : SelectionMode.Single));
+            side.CheckedCount = Computed.Create(() => CountChecked(side));
+            side.All = Computed.Create(() => AllOf(side));
+            if (checks)
+            {
+                _ = Effect.Create(() => KeepExplicit(side));
+            }
+
+            Element title = which == TransferSide.Source ? options.SourceTitle : options.TargetTitle;
+            var parts = new List<Element>(3);
+            if (checks || !title.IsNone)
+            {
+                parts.Add(checks ? Header(side, title) : title);
+            }
+
+            if (query is not null)
+            {
+                parts.Add(SearchField(query));
+            }
+
+            Element list = ListBox(
+                    shown,
+                    key,
+                    side.Checks,
+                    checks ? row : look => RemovableRow(look),
+                    new ListBoxOptions<T, TKey>
+                    {
+                        IsEnabled = options.IsEnabled,
+                        TextOf = textOf,
+                        OnInvoke = checks ? null : Remove,
+                    }
+                )
+                .FlexGrow(1)
+                .MinHeight(0);
+            if (!title.IsNone)
+            {
+                _ = list.LabelledBy(title);
+            }
+
+            side.List = list.Node;
+            parts.Add(list);
+            side.Panel = Column(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(parts)).FlexGrow(1).MinWidth(0);
+            return side;
+        }
+
+        // The items a list shows: those of its side, and of them, while a search has text, those whose text contains it in either
+        // case, in the order of the items.
+        private IReadOnlyList<T> Shown(TransferSide which, Signal<string>? query)
+        {
+            IReadOnlyList<T> all = items.Get();
+            IReadOnlySet<TKey> chosen = target.Get();
+            string text = query?.Get() ?? string.Empty;
+            CompareInfo compare = CultureInfo.CurrentCulture.CompareInfo;
+            var shown = new List<T>(all.Count);
+            for (int i = 0; i < all.Count; i++)
+            {
+                T item = all[i];
+                if (chosen.Contains(key(item)) != (which == TransferSide.Target))
+                {
+                    continue;
+                }
+
+                if (text.Length > 0 && compare.IndexOf(textOf(item), text, CompareOptions.IgnoreCase) < 0)
+                {
+                    continue;
+                }
+
+                shown.Add(item);
+            }
+
+            return shown;
+        }
+
+        private int CountChecked(Side side)
+        {
+            IReadOnlyList<T> shown = side.Shown.Get();
+            int count = 0;
+            for (int i = 0; i < shown.Count; i++)
+            {
+                if (side.Checks.IsSelected(key(shown[i])) && Enabled(shown[i]))
+                {
+                    count++;
+                }
+            }
+
+            return count;
+        }
+
+        private bool? AllOf(Side side)
+        {
+            IReadOnlyList<T> shown = side.Shown.Get();
+            int enabled = 0;
+            for (int i = 0; i < shown.Count; i++)
+            {
+                if (Enabled(shown[i]))
+                {
+                    enabled++;
+                }
+            }
+
+            int count = side.CheckedCount.Get();
+            return count == 0 ? false
+                : count == enabled ? true
+                : null;
+        }
+
+        // Control+A selects all of a list box's items as the keys left out of all, which would also check the items that cannot be
+        // chosen and those that come into the list later: the checks are written again as the keys of the items that can be chosen.
+        private void KeepExplicit(Side side)
+        {
+            _ = side.Checks.Count;
+            if (side.Checks.HoldsLeftOut)
+            {
+                CheckAll(side, Untracked(side.Shown));
+            }
+        }
+
+        private void CheckAll(Side side, IReadOnlyList<T> shown)
+        {
+            ReactiveRuntime.Batch(() =>
+            {
+                bool[] keep = new bool[shown.Count];
+                for (int i = 0; i < shown.Count; i++)
+                {
+                    keep[i] = Enabled(shown[i]);
+                }
+
+                side.Checks.Clear();
+                for (int i = 0; i < shown.Count; i++)
+                {
+                    if (keep[i])
+                    {
+                        side.Checks.Select(key(shown[i]));
+                    }
+                }
+            });
+        }
+
+        // The header of a list that checks: the "all" check box, whose value follows the checks and whose press checks all the
+        // items that can be chosen, or unchecks them when all are, and the title after it.
+        private Element Header(Side side, Element title)
+        {
+            Signal<bool?> box = Signal.Create(Untracked(side.All));
+            _ = Effect.Create(() => box.Set(side.All.Get()));
+            _ = Effect.Create(() =>
+            {
+                bool? pressed = box.Get();
+                bool? now = Untracked(side.All);
+                if (pressed == now)
+                {
+                    return;
+                }
+
+                if (pressed == true)
+                {
+                    CheckAll(side, Untracked(side.Shown));
+                }
+                else
+                {
+                    side.Checks.Clear();
+                }
+            });
+            var look = new TransferHeaderLook(side.Which, side.All, side.CheckedCount, Computed.Create(() => side.Shown.Get().Count));
+            IReadOnlySignal<PrimitiveStrings> strings = _strings;
+            Element check = Checkbox(options.Header?.Invoke(look) ?? Box(), box)
+                .Accessible(Computed.Create(() => new AccessibilityInfo { Name = strings.Get().TransferSelectAllLabel }));
+            return title.IsNone ? Row(check) : Row(check, title);
+        }
+
+        // A button that moves the checked items of a list to the other.
+        private Element MoveButton(Side from, TransferMove move)
+        {
+            Computed<bool> enabled = Computed.Create(() => from.CheckedCount.Get() > 0);
+            Element element = Button(button(new TransferButtonLook(move, enabled)), () => Move(from, move))
+                .Disabled(Computed.Create(() => !enabled.Get()));
+            from.Button = element.Node;
+            IReadOnlySignal<PrimitiveStrings> strings = _strings;
+            return element.Accessible(
+                Computed.Create(() =>
+                    new AccessibilityInfo
+                    {
+                        Name = move == TransferMove.ToTarget ? strings.Get().TransferMoveRightLabel : strings.Get().TransferMoveLeftLabel,
+                    }
+                )
+            );
+        }
+
+        // Moves the checked items of a list that can be chosen to the other list, empties the list's checks, and gives the focus
+        // that was on the button to the list moved from, or to the other when it is empty.
+        private void Move(Side from, TransferMove move)
+        {
+            IReadOnlyList<T> shown = Untracked(from.Shown);
+            var moved = new List<TKey>();
+            for (int i = 0; i < shown.Count; i++)
+            {
+                TKey k = key(shown[i]);
+                if (from.Checks.PeekSelected(k) && Enabled(shown[i]))
+                {
+                    moved.Add(k);
+                }
+            }
+
+            if (moved.Count == 0)
+            {
+                return;
+            }
+
+            var next = new HashSet<TKey>(target.Peek());
+            foreach (TKey k in moved)
+            {
+                _ = move == TransferMove.ToTarget ? next.Add(k) : next.Remove(k);
+            }
+
+            bool focused = tree.Focus.Focused == from.Button;
+            ReactiveRuntime.Batch(() =>
+            {
+                from.Checks.Clear();
+                target.Set(next);
+            });
+            if (focused)
+            {
+                Side other = from == _source ? _target : _source;
+                Side to = Untracked(from.Shown).Count > 0 ? from : other;
+                _ = tree.Focus.Focus(to.List);
+            }
+        }
+
+        // A row of the target list of a one-way transfer: the row's look, and the button that takes its item out.
+        private Element RemovableRow(ListRowLook<T> look)
+        {
+            IReadOnlySignal<T> item = look.Item;
+            Computed<bool> enabled = Computed.Create(() => Enabled(item.Get()));
+            Element remove = Box(button(new TransferButtonLook(TransferMove.Remove, enabled)))
+                .OnClick(() => Remove(key(Untracked(item))))
+                .Disabled(Computed.Create(() => !enabled.Get()));
+            NodeHandle node = remove.Node;
+            IReadOnlySignal<PrimitiveStrings> strings = _strings;
+            _ = Effect.Create(() => tree.SetPartAccessibility(node, Roles.Button with { Name = strings.Get().TransferRemoveLabel }));
+            return Row(row(look).FlexGrow(1), remove);
+        }
+
+        // Takes an item out of the target list, when it can be chosen.
+        private void Remove(TKey k)
+        {
+            IReadOnlyList<T> all = Untracked(items);
+            for (int i = 0; i < all.Count; i++)
+            {
+                if (Keys.Equals(key(all[i]), k) && !Enabled(all[i]))
+                {
+                    return;
+                }
+            }
+
+            var next = new HashSet<TKey>(target.Peek());
+            if (next.Remove(k))
+            {
+                target.Set(next);
+            }
+        }
+
+        // One of the two lists.
+        private sealed class Side(TransferSide which, Computed<IReadOnlyList<T>> shown, SelectionModel<TKey> checks)
+        {
+            public TransferSide Which => which;
+
+            public Computed<IReadOnlyList<T>> Shown => shown;
+
+            public SelectionModel<TKey> Checks => checks;
+
+            public Computed<int> CheckedCount { get; set; } = null!;
+
+            public Computed<bool?> All { get; set; } = null!;
+
+            public Element Panel { get; set; }
+
+            public NodeHandle List { get; set; }
+
+            public NodeHandle Button { get; set; }
+        }
+    }
+}

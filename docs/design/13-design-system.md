@@ -1109,8 +1109,11 @@ Cascader の型・引数・選択肢の名前と形は、提案（オーナー�
 ```csharp
 namespace XylemUI.Primitives;
 
-public enum TransferMove : byte { ToTarget, ToSource }
+public enum TransferMove : byte { ToTarget, ToSource, Remove }
+public enum TransferSide : byte { Source, Target }
 public readonly record struct TransferButtonLook(TransferMove Move, IReadOnlySignal<bool> IsEnabled);
+public readonly record struct TransferHeaderLook(
+    TransferSide Side, IReadOnlySignal<bool?> Checked, IReadOnlySignal<int> CheckedCount, IReadOnlySignal<int> Count);
 
 public sealed record TransferOptions<T>
 {
@@ -1119,6 +1122,7 @@ public sealed record TransferOptions<T>
     public Func<T, bool>? IsEnabled { get; init; }
     public Element SourceTitle { get; init; }
     public Element TargetTitle { get; init; }
+    public Func<TransferHeaderLook, Element>? Header { get; init; }
 }
 
 public static partial class Primitive
@@ -1130,9 +1134,15 @@ public static partial class Primitive
 }
 ```
 
-Transfer の型・引数・選択肢の名前と形は、提案（オーナーの確認待ち）である。
+Transfer の型・引数・選択肢の名前と形は、提案（オーナーの確認待ち）である。実装の 7 つ目（Issue #1595）で、次の 4 つを足した。型の 3 つと片方向の右の一覧は提案（オーナーの確認待ち）で、検索の 2 点と右の一覧の並びは [決定（16）](https://github.com/YUKIKEDA/XylemUI/issues/1595#issuecomment-7973920233) で決まった。
 
-- **キー（提案（オーナーの確認待ち））:** Tab は、左の一覧、移すボタン、右の一覧の順に進む。一覧の中は、行 B4 の ListBox のキー（矢印、Home、End、文字で探す）で動き、Space で行のチェックを切り替える。Ctrl+A は、その一覧の使える項目をすべてチェックする（見出しの「すべて」のチェックと同じ）。移すボタンは Enter と Space で押す。移した後のフォーカスは、移した側の一覧に残す。Ant の Transfer は一覧に独自のキーを持たず、行のチェックボックスが Tab で 1 つずつ止まる。別の案はこの Ant の形で、項目が多いと Tab の回数が増える。
+- `TransferHeaderLook` と `Header`: 「すべて」のチェックの箱と印を、テーマが描くための口である。チェックの値（すべて・一部・なし）と数を渡す。`Checkbox` は混ざった値に疑似状態を持たないので、値を渡さないと、テーマは一部の印を描けない。
+- `TransferMove.Remove`: 片方向の時に右の一覧の各行に付く、消すボタンの中身を作る時の値である。
+- 片方向の右の一覧: チェックも「すべて」のチェックも無い。Ant の `oneWay` の右の一覧も、チェックの代わりに消すボタンを出す（`ListItem.tsx` 51〜62 行目）。消すボタンは Tab で止まらず、行で Enter を押すか、行をダブルクリックしても消える。Tab で止まらなくても、消すボタンは押下（タッチとペンを含む）で押せ、読み上げソフトには名前（行 LC4 の文言）の付いたボタンとして伝わる。
+- 検索（[決定（16）](https://github.com/YUKIKEDA/XylemUI/issues/1595#issuecomment-7973920233)）: 打った文字を、大文字と小文字を区別せずに、項目の文字の途中にも合わせる（`CompareInfo.IndexOf` の `IgnoreCase`）。「すべて」のチェックと移すボタンは、見えている項目にだけ働く。見えなくなった項目のチェックは外れる（ListBox が、無い項目をチェックから外すため）。Ant Design 5.29.3 は大文字と小文字を区別し（`components/transfer/list.tsx` 150〜155 行目の `matchFilter` は `text.includes(filterValue)`）、見えなくなった項目のチェックを残し、移す時にはそれも移す（`index.tsx` 249〜265 行目の `moveTo` は、チェックした鍵をすべて移す）。
+- 右の一覧の並び（[決定（16）](https://github.com/YUKIKEDA/XylemUI/issues/1595#issuecomment-7973920233)）: `target` が集合なので、右の一覧も `items` の順に並べる。Ant は、右の一覧を `targetKeys` の順に並べ（`hooks/useData.ts` 24〜39 行目）、移した項目を前に足す（`index.tsx` 255〜258 行目の `newMoveKeys.concat(targetKeys)`）。
+
+- **キー（提案（オーナーの確認待ち））:** Tab は、左の一覧、移すボタン、右の一覧の順に進む。一覧の中は、行 B4 の ListBox のキー（矢印、Home、End、文字で探す）で動き、Space で行のチェックを切り替える。Ctrl+A は、その一覧の使える項目をすべてチェックする（見出しの「すべて」のチェックと同じ）。移すボタンは Enter と Space で押す。移した後のフォーカスは、移した元の一覧に戻し、その一覧が空になった時は反対の一覧に置く（[決定（16）](https://github.com/YUKIKEDA/XylemUI/issues/1595#issuecomment-7973920233)）。Ant の Transfer は一覧に独自のキーを持たず、行のチェックボックスが Tab で 1 つずつ止まる。別の案はこの Ant の形で、項目が多いと Tab の回数が増える。
 
 **フォントの選択（FontPicker）**
 
