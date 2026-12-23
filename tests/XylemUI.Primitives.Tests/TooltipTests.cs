@@ -563,6 +563,40 @@ public sealed class TooltipTests
         Assert.Equal((0, 1), (early, app.Popups.Count));
     }
 
+    /// <summary>
+    /// A callback that comes less than a millisecond before the delay ends ends it: the system's timer counts whole milliseconds, and
+    /// one set for the rest would ring at once, again and again (Issue #1191).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A 100 × 30 anchor with a tooltip that shows after 400 ms, the pointer over it.
+    ///
+    /// Steps:
+    /// - The timer rings on another thread at 400 ms. Before the window's thread runs what it posted, the pointer leaves the anchor
+    ///   and comes back, and the clock goes on by 399.5 ms. Give the thread back, and read the popups.
+    ///
+    /// Expected:
+    /// - One popup.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Tooltip_CallbackLessThanAMillisecondEarly_EndsTheDelay()
+    {
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() => Box().Width(100).Height(30).Tooltip(() => Box().Width(80).Height(20)));
+        _ = app.PumpAndSettle();
+        app.Pointer.Move(50, 15);
+
+        RingOnAnotherThread(app, 400 * Ms);
+        Deliver(app, PointerInputKind.Move, 500, 500);
+        Deliver(app, PointerInputKind.Move, 50, 15);
+        RingOnAnotherThread(app, 399.5 * Ms);
+        await Task.Yield();
+        int seen = app.Popups.Count;
+        _ = app.PumpAndSettle();
+
+        Assert.Equal(1, seen);
+    }
+
     // A mouse's input as the system's message queue gives it: the window's loop handles every message there before the work posted to
     // its thread.
     private static void Deliver(HeadlessApp app, PointerInputKind kind, int x, int y) =>

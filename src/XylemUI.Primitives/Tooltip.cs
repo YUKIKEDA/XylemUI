@@ -408,7 +408,7 @@ public static partial class Primitive
         // A callback posted before this wait started finds time left, and waits for it.
         private void Elapsed()
         {
-            if (_waiting != Waiting.None && _dueAt - Now is { Ticks: > 0 } left)
+            if (_waiting != Waiting.None && TimerWait.Left(_dueAt, Now) is { } left)
             {
                 Wait(_waiting, left);
                 return;
