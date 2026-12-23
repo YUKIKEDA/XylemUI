@@ -1,0 +1,184 @@
+using System.Diagnostics;
+using XylemUI.Platform.Windows;
+using XylemUI.Primitives;
+using XylemUI.Text;
+using NodeHandle = XylemUI.Handle<XylemUI.UiNode>;
+
+namespace XylemUI.E2E;
+
+// The costs of a text field's text runs (row P02g2, design §4.4.1, "The shape P02g2 adds"): a field of many lines, 300 wide and 10
+// lines high, holding 10,000 lines (or --lines N) of 40 characters, focused, with DirectWrite's fonts and no GPU, the caret's blink off.
+// The tree is a hidden window's (never shown), whose UIA provider is AccessKit's adapter, made by the WM_GETOBJECT UIA sends first, as
+// in A11yCost; no UIA client listens, so AccessKit raises no event. With --a11y-tree, the tree alone, handed to no adapter, which tells
+// the tree's own work from AccessKit's.
+//
+// Figures:
+// - first_us: the making of the whole tree, once a process.
+// - caret, character, enter, scroll: the accessibility stage after the caret moves by one character; after "x" is typed in the middle
+//   line; after Enter there; and after the field scrolls by one line. The Backspace after a character and after an Enter, and its frame,
+//   are not timed. *_us_p50, *_us_mean, and *_us_max of 101 after 10 unmeasured; *_bytes, the managed bytes the stage allocates in
+//   all 101; *_nodes, the nodes the last update handed AccessKit (0 with --a11y-tree); *_layout_us_p50, the layout pass before the
+//   stage, for comparison.
+internal static class TextRunCost
+{
+    private const int Samples = 101;
+    private const int Warm = 10;
+
+    // UIA's object id of the provider of a window's root (UiaRootObjectId, UIAutomationCoreApi.h).
+    private const int UiaRootObjectId = -25;
+
+    public static int Run(int lines, bool treeOnly)
+    {
+        UiThread.Initialize();
+        _ = Stopwatch.GetTimestamp();
+        using var report = new Report("textruns");
+        report.Text("accesskit", treeOnly ? "no" : "yes");
+        report.Number("lines", lines);
+
+        using var fonts = new DirectWriteFontProvider();
+        var tree = new UiTree(new TextContext(fonts));
+        tree.SetTextEditing(TextEditingSettings.Default with { CaretBlink = null });
+        NodeHandle root = tree.CreateNode(new LayoutStyle());
+        using var atlas = new GlyphAtlas(static () => new DirectWriteGlyphRasterizer());
+        var frames = new WindowFrames(tree, root, new NoTarget(), atlas, new NoScheduler(), default);
+        var input = new WindowInput(tree, frames, new NoPlatform());
+        Signal<string> text = Signal.Create(string.Join('\n', Enumerable.Range(0, lines).Select(i => $"line {i:D5}: the quick brown fox jumps ok")));
+        NodeHandle field = default;
+        UiTree.Current = tree;
+        ScopeHandle scope;
+        try
+        {
+            scope = Scope.Create(() =>
+            {
+                field = Primitive.TextField(text, new TextFieldOptions { Multiline = true, MaxLines = 10 }).Width(300).Node;
+                tree.AppendChild(root, field);
+            });
+        }
+        finally
+        {
+            UiTree.Current = null;
+        }
+
+        input.SetActive(true);
+        frames.Resize(new Size(800, 600), 1);
+        frames.RunFrame();
+        if (!tree.Focus.Focus(field))
+        {
+            throw new InvalidOperationException("The text field did not take the focus.");
+        }
+
+        tree.TextInputClientOf(field)!.Select(TextSelection.Collapsed((lines / 2 * 41) + 10));
+        frames.RunFrame();
+
+        using Win32Window? window = treeOnly ? null : new Win32Window("textruns", 800, 600);
+        using Win32Accessibility? provider = window is null ? null : new Win32Accessibility(window, tree);
+        long started = Stopwatch.GetTimestamp();
+        if (window is null)
+        {
+            tree.Accessibility.Start();
+        }
+        else
+        {
+            window.Accessibility = provider;
+            _ = TerraFX.Interop.Windows.Windows.SendMessageW(window.Hwnd, TerraFX.Interop.Windows.WM.WM_GETOBJECT, 0, UiaRootObjectId);
+        }
+
+        report.Number("first_us", Stopwatch.GetElapsedTime(started).TotalMicroseconds);
+        if (!tree.AccessibilityActive)
+        {
+            throw new InvalidOperationException("The window's WM_GETOBJECT did not make the accessibility tree.");
+        }
+
+        frames.RunFrame();
+        TimeSpan now = TimeSpan.FromSeconds(1);
+
+        // A second between inputs, so that no two edits are one group of the undo.
+        TimeSpan Next() => now += TimeSpan.FromSeconds(1);
+        void Press(Key key)
+        {
+            _ = input.Handle(new KeyInput(KeyEventKind.Down, key, PhysicalKey.None, default, KeyModifiers.None, false, Next()));
+            _ = input.Handle(new KeyInput(KeyEventKind.Up, key, PhysicalKey.None, default, KeyModifiers.None, false, Next()));
+        }
+
+        // Runs one step and its stages after the unmeasured ones; `undo` and its frame follow each, untimed.
+        void Measure(string name, Action<int> step, Action? undo)
+        {
+            var stage = new double[Samples];
+            var layout = new double[Samples];
+            long bytes = 0;
+            for (int i = -Warm; i < Samples; i++)
+            {
+                step(i + Warm);
+                long t0 = Stopwatch.GetTimestamp();
+                LayoutEngine.RunLayoutPass(tree);
+                long t1 = Stopwatch.GetTimestamp();
+                long before = GC.GetAllocatedBytesForCurrentThread();
+                long t2 = Stopwatch.GetTimestamp();
+                tree.Accessibility.Update();
+                long t3 = Stopwatch.GetTimestamp();
+                long after = GC.GetAllocatedBytesForCurrentThread();
+                if (i >= 0)
+                {
+                    layout[i] = Stopwatch.GetElapsedTime(t0, t1).TotalMicroseconds;
+                    stage[i] = Stopwatch.GetElapsedTime(t2, t3).TotalMicroseconds;
+                    bytes += after - before;
+                }
+
+                if (i == Samples - 1)
+                {
+                    report.Number(name + "_nodes", provider?.LastUpdateNodes ?? 0);
+                }
+
+                frames.RunFrame();
+                if (undo is not null)
+                {
+                    undo();
+                    frames.RunFrame();
+                }
+            }
+
+            double mean = stage.Average();
+            Array.Sort(stage);
+            Array.Sort(layout);
+            report.Number(name + "_us_p50", stage[Samples / 2]);
+            report.Number(name + "_us_mean", mean);
+            report.Number(name + "_us_max", stage[^1]);
+            report.Number(name + "_bytes", bytes);
+            report.Number(name + "_layout_us_p50", layout[Samples / 2]);
+        }
+
+        Measure("caret", i => Press(i % 10 < 5 ? Key.Right : Key.Left), null);
+        Measure("character", i => _ = input.Handle(new TextInput("x", Next())), () => Press(Key.Back));
+        Measure("enter", i => Press(Key.Enter), () => Press(Key.Back));
+        ScrollState scroll = tree.ScrollStateOf(field)!;
+        float line = scroll.MaxOffsetValue.Y / Math.Max(1, lines - 10);
+        Measure("scroll", i => scroll.ScrollTo(new System.Numerics.Vector2(0, (100 + i) * line)), null);
+        Scope.Dispose(scope);
+        return 0;
+    }
+
+    private sealed class NoTarget : IRenderTarget
+    {
+        public void Draw(ReadOnlySpan<DisplayList> lists, Color clearColor, GlyphAtlas atlas, TextureCache images) { }
+
+        public void Present() { }
+    }
+
+    private sealed class NoScheduler : IFrameScheduler
+    {
+        public void RequestFrame(Action callback) { }
+
+        public void CancelFrame() { }
+    }
+
+    private sealed class NoPlatform : IPointerPlatform
+    {
+        public void Capture() { }
+
+        public void ReleaseCapture() { }
+
+        public void SetCursor(CursorKind cursor) { }
+
+        public int ReadHistory(int pointerId, Span<PointerHistoryPoint> destination) => 0;
+    }
+}
