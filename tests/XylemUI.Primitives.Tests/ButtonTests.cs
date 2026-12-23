@@ -235,6 +235,47 @@ public sealed class ButtonTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// A pointer that presses a button and lets go while Space is down leaves the key's press: the button stays pressed, and the up of
+    /// Space clicks it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A window of 200 x 100 holding a focused button of 40 x 20, whose action counts. The window is active.
+    ///
+    /// Steps:
+    /// - Down of Space; press the pointer on the button and release it, on the button or outside it; read the clicks and the pressed
+    ///   state; up of Space.
+    ///
+    /// Expected:
+    /// - The pointer's click only for the release on the button; pressed still. After the up, one click more, and not pressed.
+    /// </remarks>
+    /// <param name="x">Where the pointer lets go.</param>
+    /// <param name="pointer">The clicks of the pointer.</param>
+    [Theory]
+    [InlineData(10, 1)]
+    [InlineData(100, 0)]
+    public void Button_PointerLetsGoWhileSpaceIsDown_TheUpOfSpaceClicks(int x, int pointer) =>
+        ui.Invoke(() =>
+        {
+            using var scene = new Scene();
+            int clicks = 0;
+            Element button = default;
+            scene.Mount(() => Row(button = Button(Box().Width(40).Height(20), () => clicks++)));
+            scene.Input.SetActive(true);
+            Assert.True(button.Focus());
+            bool Pressed() => (scene.Tree.Nodes.GetRef(button.Node).Pseudo & PseudoState.Pressed) != 0;
+
+            _ = scene.Key(Key.Space);
+            scene.Send(PointerInputKind.Down, 10, 10, PointerButtons.Left);
+            scene.Send(PointerInputKind.Up, x, 10, PointerButtons.None);
+            (int, bool) between = (clicks, Pressed());
+            _ = scene.Key(Key.Space, KeyEventKind.Up);
+
+            Assert.Equal((pointer + 1, false), (clicks, Pressed()));
+            Assert.Equal((pointer, true), between);
+        });
+
+    /// <summary>
     /// A button disabled while Space is down is released: enabled again it is not pressed, and the next up of Space makes no click
     /// (PR #360's review). Its own focus-out handler is not called, as a disabled node's handlers are not.
     /// </summary>
