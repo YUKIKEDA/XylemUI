@@ -407,7 +407,10 @@ internal static class ThemeFollowCost
             _core = new WindowCore(_text, _settings, null, null, null, null);
             _tree = _core.Tree;
             _body = () => _tree.AppendChild(_holder.Node, MakeGrid().Node);
-            _build = () => _scope = Scope.Create(_body);
+
+            // In one batch, as an app's parts are made by its root function, a Show, a For, or a handler (Issue #1614).
+            Action make = () => _scope = Scope.Create(_body);
+            _build = () => ReactiveRuntime.Batch(make);
             _core.Connect(_window, new GlyphAtlas(static () => new DirectWriteGlyphRasterizer()), Color.FromRgb(0xFFFFFF));
             _window.Attach();
             _core.Mount(Root, FluentRoot.Wrap, OsLight, "theme-follow", new Size(Width, Height), 1);
