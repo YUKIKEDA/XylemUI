@@ -221,6 +221,131 @@ public sealed unsafe class DirectWriteGlyphRasterizerTests
     }
 
     /// <summary>
+    /// A disposed rasterizer holds no font: the fonts it drew from, and their bytes, can be collected while it is still referenced
+    /// (Issue #1178).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A rasterizer that has measured "H" of the test font in grayscale and in color, then disposed; the font disposed and no
+    ///   longer referenced by the test.
+    ///
+    /// Steps:
+    /// - Collect.
+    ///
+    /// Expected:
+    /// - The font is gone.
+    /// </remarks>
+    [Fact]
+    public void Dispose_LetsItsFontsGo()
+    {
+        var rasterizer = new DirectWriteGlyphRasterizer();
+        WeakReference font = Draw(rasterizer);
+
+        rasterizer.Dispose();
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+
+        Assert.False(font.IsAlive);
+        GC.KeepAlive(rasterizer);
+
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        static WeakReference Draw(DirectWriteGlyphRasterizer rasterizer)
+        {
+            using var font = new Font(FontBytes);
+            _ = rasterizer.Measure(new GlyphKey(font, GlyphH, 32, 0));
+            _ = rasterizer.Measure(new GlyphKey(font, GlyphH, 32, 0, GlyphCoverage.Color));
+            return new WeakReference(font);
+        }
+    }
+
+    /// <summary>
+    /// DirectWrite reads none of the bytes of an in-memory font when the last references to its analysis, face, and file go, nor when
+    /// another font is drawn before that: a rasterizer may let go of a disposed font's face after the bytes are gone (Issue #1178).
+    /// A read would end the test process with an access violation.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The test font copied to pages of its own, given to DirectWrite's shared factory as <c>DirectWriteGlyphRasterizer</c> gives a
+    ///   font (<c>FontDataOwner</c>), its "H" analyzed.
+    ///
+    /// Steps:
+    /// - Take the access to the pages away. Draw "H" of another in-memory font with a rasterizer, then release the analysis, the face,
+    ///   and the file, and end the loader.
+    ///
+    /// Expected:
+    /// - The process goes on, and the other font's "H" has its ink.
+    /// </remarks>
+    [Fact]
+    public void InMemoryFont_BytesGone_ReleasingItsFaceReadsNone()
+    {
+        IDWriteFactory5* factory;
+        IDWriteInMemoryFontFileLoader* loader;
+        IDWriteFontFile* file;
+        IDWriteFontFaceReference* reference;
+        IDWriteFontFace3* face;
+        IDWriteGlyphRunAnalysis* analysis;
+        Guid iid = IID.IID_IDWriteFactory5;
+        var length = (nuint)FontBytes.Length;
+        void* pages = TerraFX.Interop.Windows.Windows.VirtualAlloc(null, length, MEM.MEM_COMMIT | MEM.MEM_RESERVE, PAGE.PAGE_READWRITE);
+        Assert.True(pages is not null);
+        FontBytes.CopyTo(new Span<byte>(pages, FontBytes.Length));
+        Check(DirectX.DWriteCreateFactory(DWRITE_FACTORY_TYPE.DWRITE_FACTORY_TYPE_SHARED, &iid, (IUnknown**)&factory));
+        Check(factory->CreateInMemoryFontFileLoader(&loader));
+        Check(factory->RegisterFontFileLoader((IDWriteFontFileLoader*)loader));
+        Check(loader->CreateInMemoryFontFileReference((IDWriteFactory*)factory, pages, (uint)length, FontDataOwner.Instance, &file));
+        Check(factory->CreateFontFaceReference(file, 0, DWRITE_FONT_SIMULATIONS.DWRITE_FONT_SIMULATIONS_NONE, &reference));
+        Check(reference->CreateFontFace(&face));
+        ushort glyph = (ushort)GlyphH;
+        float advance = 0;
+        var run = new DWRITE_GLYPH_RUN
+        {
+            fontFace = (IDWriteFontFace*)face,
+            fontEmSize = 32,
+            glyphCount = 1,
+            glyphIndices = &glyph,
+            glyphAdvances = &advance,
+        };
+        Check(
+            factory->CreateGlyphRunAnalysis(
+                &run,
+                null,
+                DWRITE_RENDERING_MODE1.DWRITE_RENDERING_MODE1_NATURAL_SYMMETRIC,
+                DWRITE_MEASURING_MODE.DWRITE_MEASURING_MODE_NATURAL,
+                DWRITE_GRID_FIT_MODE.DWRITE_GRID_FIT_MODE_DEFAULT,
+                DWRITE_TEXT_ANTIALIAS_MODE.DWRITE_TEXT_ANTIALIAS_MODE_GRAYSCALE,
+                0,
+                0,
+                &analysis
+            )
+        );
+        RECT bounds;
+        Check(analysis->GetAlphaTextureBounds(DWRITE_TEXTURE_TYPE.DWRITE_TEXTURE_ALIASED_1x1, &bounds));
+
+        uint before;
+        Assert.True(TerraFX.Interop.Windows.Windows.VirtualProtect(pages, length, PAGE.PAGE_NOACCESS, &before));
+        using var other = new Font(FontBytes);
+        GlyphBox drawn;
+        using (var rasterizer = new DirectWriteGlyphRasterizer())
+        {
+            drawn = rasterizer.Measure(new GlyphKey(other, GlyphH, 32, 0));
+        }
+
+        _ = analysis->Release();
+        _ = face->Release();
+        _ = reference->Release();
+        _ = file->Release();
+        _ = factory->UnregisterFontFileLoader((IDWriteFontFileLoader*)loader);
+        _ = loader->Release();
+        _ = factory->Release();
+        Assert.True(TerraFX.Interop.Windows.Windows.VirtualFree(pages, 0, MEM.MEM_RELEASE));
+
+        Assert.True(drawn.Width > 0);
+
+        static void Check(int result) => Assert.True(result >= 0, $"0x{result:X8}");
+    }
+
+    /// <summary>
     /// Rasterizing new glyphs allocates nothing once the coverage buffer has grown and the font has its face, for both kinds of
     /// coverage.
     /// </summary>

@@ -378,6 +378,40 @@ public sealed class ProgressTests
     }
 
     /// <summary>
+    /// A meter's <see cref="MeterOptions.ValueText"/> is what assistive technology reads for its value, in place of the percent, and it
+    /// is given the value as it is shown.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A meter from 0 to 100 at 40, whose ValueText writes the value and " GB".
+    ///
+    /// Steps:
+    /// - Read the value; set 60 and read it; set 130 and read it.
+    ///
+    /// Expected:
+    /// - "40 GB", "60 GB", and "100 GB".
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Meter_ValueText_IsReadInPlaceOfThePercent()
+    {
+        Signal<double> value = Signal.Create(40.0);
+        Element meter = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Column(meter = Meter(value, new MeterOptions { Maximum = 100, ValueText = static shown => FormattableString.Invariant($"{shown} GB") }))
+        );
+        var read = new List<string?>();
+        foreach (double next in new[] { 40.0, 60, 130 })
+        {
+            value.Set(next);
+            _ = app.PumpAndSettle();
+            read.Add(app.AccessibilityOf(meter).Value);
+        }
+
+        Assert.Equal(["40 GB", "60 GB", "100 GB"], read);
+    }
+
+    /// <summary>
     /// A meter is read as a read-only meter with the value in its range and, by default, the value's place in the range as a percent;
     /// a value outside the range is shown at its end and NaN at the minimum, reported once; a Maximum not above the Minimum throws
     /// (design §13.1, "Meter").
@@ -504,6 +538,50 @@ public sealed class ProgressTests
         {
             scene.App.Pump(16 * Ms);
         }
+    }
+
+    /// <summary>
+    /// A meter whose ends are farther apart than a double can hold shows the value's place, and its optimum point is in the middle
+    /// (Issue #1181).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A meter from -1e308 to 1e308 at 5e307, with the low boundary at 0 and the high one at 9e307.
+    ///
+    /// Steps:
+    /// - Read what assistive technology reads and the region.
+    ///
+    /// Expected:
+    /// - "75%"; the optimum region, as the middle, 0, is between the boundaries.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Meter_RangeWiderThanADouble_ShowsThePlace()
+    {
+        Element meter = default;
+        MeterView view = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Column(
+                meter = Meter(
+                    Signal.Create(5e307),
+                    new MeterOptions
+                    {
+                        Minimum = -1e308,
+                        Maximum = 1e308,
+                        Low = 0,
+                        High = 9e307,
+                        Indicator = v =>
+                        {
+                            view = v;
+                            return Box();
+                        },
+                    }
+                )
+            )
+        );
+        _ = app.PumpAndSettle();
+
+        Assert.Equal(("75%", MeterRegion.Optimum), (app.AccessibilityOf(meter).Value, view.Region.Get()));
     }
 
     // A progress named "Copy" whose look is a DrawnLook.

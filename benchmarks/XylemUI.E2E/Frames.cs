@@ -29,10 +29,6 @@ namespace XylemUI.E2E;
 // time (the activity changes between Active and Unset every 30 frames); every 60 frames the scene shows the same avatars with no
 // activity and so no ring in their place, or back, and build_ms_halos, build_ms_no_halos, cpu_frame_ms_halos, and
 // cpu_frame_ms_no_halos split the frames by it, the two frames after each change left out (TreeScene.ToggleAvatars).
-// --tiles N (with --tree, row B4's 13a) draws a dark Fluent GridView of N tiles with pictures, 10 a line, every one made and still,
-// and rebuilds the display list each frame; each tile clips its content to its rounded corners, or, with --no-tile-clip, the scene
-// turns the clip of every tile off after the grid is made (TreeScene.Unclip), so that two runs give the clip's cost. The report adds
-// frame_bytes, the bytes of the frames from the update to the present, the warm ones left out.
 // With --tree the scene draws in a window of the Windows host, through its window core (row PL1, Scene's `hosted`), on a thread in
 // COM's single-threaded apartment (StaThread); the frames stay run by this callback. Its report adds host, presents (the target's
 // presents, the first frame's and the resizes' included), frames_not_presented (frames, the warm ones included, whose RunFrame
@@ -68,8 +64,6 @@ internal static class Frames
         bool scroll = false,
         bool bars = false,
         int avatars = 0,
-        int tiles = 0,
-        bool tileClip = true,
         string list = "",
         int resizes = 0,
         int resizesLate = 0,
@@ -78,11 +72,6 @@ internal static class Frames
         bool mica = false
     )
     {
-        if (tiles > 0 && !tree)
-        {
-            throw new ArgumentException("The tiles are a tree scene's: give --tree with --tiles.", nameof(tiles));
-        }
-
         UiThread.Initialize();
 
         // With `mica` (and the tree), the host's window shows Mica behind a composition swap chain (design §6.0.2, "測ること" 2).
@@ -96,7 +85,7 @@ internal static class Frames
             Win32MessageLoop.SetFrameClock(scene.Renderer.FrameLatencyWaitableObject, scene.Renderer.TryReadLastRefresh, scene.Renderer.RefreshRate);
         }
 
-        using TreeScene? treeScene = tree ? new TreeScene(scene, noText, hover, scroll, list, bars, avatars, tiles, tileClip) : null;
+        using TreeScene? treeScene = tree ? new TreeScene(scene, noText, hover, scroll, list, bars, avatars) : null;
         HostResize? hostResize = wmSize && treeScene is not null ? new HostResize(scene, treeScene.Target, resizes + resizesLate) : null;
         var layout = new List<double>(frames);
         var barsPhase = new List<int>(frames);
@@ -176,7 +165,6 @@ internal static class Frames
             long t3;
             if (treeScene is not null)
             {
-                long treeBytes = GC.GetAllocatedBytesForCurrentThread();
                 layout.Add(treeScene.Update(frame));
                 barsPhase.Add(treeScene.BarsPhase);
                 avatarPhase.Add(treeScene.AvatarPhase);
@@ -190,7 +178,6 @@ internal static class Frames
                 t1 = treeScene.Target.DrawStart;
                 t2 = treeScene.Target.DrawEnd;
                 t3 = treeScene.Target.PresentEnd;
-                frameBytes += tiles > 0 && frame >= Warm ? GC.GetAllocatedBytesForCurrentThread() - treeBytes : 0;
 
                 // The window core's WindowFrames told the loop's scheduler of its present itself.
                 if (t3 < t0)
@@ -313,19 +300,6 @@ internal static class Frames
         report.Text("bars", bars ? "yes" : "no");
         report.Text("list", list.Length > 0 ? list : "none");
         report.Number("avatars", avatars);
-        report.Number("tiles", tiles);
-        report.Text("tile_clip", tileClip ? "yes" : "no");
-        if (tiles > 0)
-        {
-            // A scene checks that it measured what it says it measures: every tile made and drawn, each a clipped root.
-            if (treeScene!.TilesDrawn != tiles)
-            {
-                throw new InvalidOperationException($"--tiles {tiles}: the grid made {treeScene.TilesDrawn} tiles.");
-            }
-
-            report.Number("frame_bytes", frameBytes);
-        }
-
         report.Number("nested", nested);
         report.Number("layers", scene.Renderer.LayerCount);
         report.Number("layer_bytes", scene.Renderer.LayerBytes);

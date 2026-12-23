@@ -16,6 +16,7 @@ public static class ReactiveRuntime
     /// </summary>
     public const int MaxFlushIterations = 100;
 
+    private static readonly List<Action> _settled = [];
     private static EffectQueue _queue = new();
     private static EffectQueue _nextQueue = new();
     private static int _batchDepth;
@@ -100,6 +101,11 @@ public static class ReactiveRuntime
     internal static void ExitLayout() => _layoutDepth--;
 
     /// <summary>
+    /// Gets a value indicating whether a signal can be set now: no layout pass runs, and no computed value computes (an effect may set one).
+    /// </summary>
+    internal static bool CanSet => _layoutDepth == 0 && Current is null or Effect;
+
+    /// <summary>
     /// Fails the invariant when a layout pass is running. Called by every read and write of a signal or a computed value.
     /// </summary>
     internal static void VerifyNotInLayout()
@@ -138,20 +144,48 @@ public static class ReactiveRuntime
     }
 
     /// <summary>
+    /// Runs <paramref name="action"/> once, when the current batch or flush has no effect left to run: what the effects built is then
+    /// in its place. The effects of the signals it sets run in the same flush. With no batch and no flush, it runs now.
+    /// </summary>
+    /// <param name="action">The code to run. It does not throw.</param>
+    internal static void WhenSettled(Action action)
+    {
+        _settled.Add(action);
+        if (_batchDepth == 0 && !_flushing)
+        {
+            Flush();
+        }
+    }
+
+    /// <summary>
     /// Advances <see cref="GlobalVersion"/>, when a signal changes.
     /// </summary>
     internal static void AdvanceGlobalVersion() => GlobalVersion++;
 
-    // Runs the queued effects in depth order, one stabilization cycle at a time. When the limit is reached, the effects of the
-    // next cycle stay queued for the next flush and ErrorReporting receives the diagnostic (design §2.2.2).
+    // Runs the queued effects in depth order, one stabilization cycle at a time, and what waits for them (WhenSettled) when none is
+    // left. When the limit is reached, the effects of the next cycle stay queued for the next flush and ErrorReporting receives the
+    // diagnostic (design §2.2.2).
     private static void Flush()
     {
         _flushing = true;
         try
         {
             int cycles = 0;
-            while (_queue.Count > 0)
+            while (_queue.Count > 0 || _settled.Count > 0)
             {
+                if (_queue.Count == 0)
+                {
+                    // One added meanwhile runs in this loop too.
+                    for (int i = 0; i < _settled.Count; i++)
+                    {
+                        _settled[i]();
+                    }
+
+                    _settled.Clear();
+                    (_queue, _nextQueue) = (_nextQueue, _queue);
+                    continue;
+                }
+
                 if (++cycles > MaxFlushIterations)
                 {
                     ErrorReporting.Report(new ReactiveStabilizationException(MaxFlushIterations), ExceptionSource.Stabilization);

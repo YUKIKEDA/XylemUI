@@ -260,7 +260,7 @@ internal static partial class LayoutEngine
         }
 
         static float MarginBoxBaseline(UiTree tree, in GridItemState item, float width) =>
-            Maybe.Or(item.Baseline, 0) + StyleOf(tree, in item).Margin.Top.ResolveOrZero(width);
+            Maybe.Or(item.Baseline, 0) + StyleOf(tree, in item).Margin.Top.ResolveOrZero(width) + (item.Side == 0 ? 0 : SideOf(in item).Extra.Top);
     }
 
     // 11.5 Resolve the intrinsic track sizes (Taffy's resolve_intrinsic_track_sizes): the items in batches, first those that cross
@@ -279,7 +279,8 @@ internal static partial class LayoutEngine
         try
         {
             Span<int> order = orderScratch.Push(items.Length);
-            int nonFlex = OrderForIntrinsicSizing(items, inline, order, orderScratch);
+            int nonFlex = OrderForIntrinsicSizing(items, inline, order, orderScratch, out int total);
+            order = order[..total];
             float axisInner = Get(sizer.InnerNodeSize, inline);
             for (int batchStart = 0; batchStart < order.Length; )
             {
@@ -328,14 +329,16 @@ internal static partial class LayoutEngine
     }
 
     // Writes the items' indexes in the order of the batches: those that cross no flexible track, stably by span, then those that
-    // do. Returns how many cross none.
-    private static int OrderForIntrinsicSizing(Span<GridItemState> items, bool inline, Span<int> order, ScratchStack<int> scratch)
+    // do; an item that does not size the axis's tracks (GridItemState.SkipAxes) is left out. Returns how many cross none, and in
+    // total how many are written.
+    private static int OrderForIntrinsicSizing(Span<GridItemState> items, bool inline, Span<int> order, ScratchStack<int> scratch, out int total)
     {
         int front = 0;
         int maxSpan = 1;
+        byte axis = AxisBit(inline);
         for (int i = 0; i < items.Length; i++)
         {
-            if (!items[i].CrossesFlexibleTrack(inline))
+            if (!items[i].CrossesFlexibleTrack(inline) && (SkipAxesOf(in items[i]) & axis) == 0)
             {
                 order[front++] = i;
                 maxSpan = Math.Max(maxSpan, items[i].Span(inline));
@@ -350,6 +353,8 @@ internal static partial class LayoutEngine
                 order[back++] = i;
             }
         }
+
+        total = back;
 
         if (maxSpan == 1)
         {
@@ -1319,12 +1324,18 @@ internal static partial class LayoutEngine
             axisSize += axisTracks[i].BaseSize;
         }
 
+        // A hoisted item's area in an axis its subgrid does not share is in the subgrid's tracks.
         (start, end) = item.TrackRange(!inline);
         float otherBasis = Get(available, !inline);
         float otherSize = 0;
         for (int i = start; i < end; i++)
         {
             otherSize += TrackSizeEstimate(in otherTracks[i], otherBasis, estimateFromMax) + otherTracks[i].ContentAlignmentAdjustment;
+        }
+
+        if (item.Side != 0 && (SideOf(in item).ForeignAxes & AxisBit(!inline)) != 0)
+        {
+            otherSize = Get(SideOf(in item).ForeignArea, !inline);
         }
 
         return inline ? new OptionalSize(axisSize, otherSize) : new OptionalSize(otherSize, axisSize);
@@ -1340,10 +1351,11 @@ internal static partial class LayoutEngine
         }
 
         EdgeInsets<LengthPercentageAuto> margin = StyleOf(tree, in item).Margin;
-        return new Size(
+        var sums = new Size(
             margin.Left.ResolveOrZero(0) + margin.Right.ResolveOrZero(0),
             margin.Top.ResolveOrZero(width) + item.BaselineShim + margin.Bottom.ResolveOrZero(width)
         );
+        return item.Side == 0 ? sums : WithSubgridExtra(in item, sums);
     }
 
     // The item's min-content contribution without its margins (Taffy's min_content_contribution): its known size in the axis, else
@@ -1398,7 +1410,16 @@ internal static partial class LayoutEngine
             float.IsNaN(space.Height) ? unknown : AvailableSpace.Definite(space.Height)
         );
         measureSpace = KeywordAdjustedSpace(tree, in item, area, measureSpace);
-        return MeasureChild(tree, item.Node, known, area, measureSpace, SizingMode.InherentSize, inline);
+        float measured = MeasureChild(tree, item.Node, known, area, measureSpace, SizingMode.InherentSize, inline);
+        if (!tree.Nodes.GetRef(item.Node).Layout.HasKeywordLimits)
+        {
+            return measured;
+        }
+
+        // An item without a size of its own in the axis takes its keyword limits there (Issue #1188), the maximum first and the
+        // minimum over it, as its size does at its alignment.
+        (OptionalSize min, OptionalSize max) = ItemKeywordLimits(tree, in item, area, known);
+        return Maybe.Max(Maybe.Min(measured, Get(max, inline)), Get(min, inline));
     }
 
     private static OptionalSize KnownDimensionsCached(UiTree tree, ref GridItemState item, OptionalSize area)
@@ -1413,11 +1434,31 @@ internal static partial class LayoutEngine
         return item.KnownDimensions;
     }
 
+    // An item's minimum and maximum with their sizing keywords resolved, as at its alignment (row L3, Issue #1188): stretch is the
+    // area less the margins, a content keyword measures the item with the given known sizes, and a content keyword of a height is
+    // none. NaN where there is no limit. It measures the item, so a caller reads its style before it.
+    private static (OptionalSize Min, OptionalSize Max) ItemKeywordLimits(UiTree tree, in GridItemState item, OptionalSize area, OptionalSize known)
+    {
+        ref readonly LayoutStyle s = ref StyleOf(tree, in item);
+        KeywordLimits limits = KeywordLimits.Of(in s);
+        Size margins = MarginSums(tree, in item, area.Width);
+        var min = new OptionalSize(s.MinWidth.Resolve(area.Width), s.MinHeight.Resolve(area.Height));
+        var max = new OptionalSize(s.MaxWidth.Resolve(area.Width), s.MaxHeight.Resolve(area.Height));
+        var stretch = new Size(Maybe.Max(area.Width - margins.Width, 0), Maybe.Max(area.Height - margins.Height, 0));
+        ResolveKeywordLimits(tree, item.Node, limits, known, area, stretch, contentHeights: false, ref min, ref max);
+        return (min, max);
+    }
+
     // The sizes passed to the child when its contributions are measured (Taffy's known_dimensions): its style's, else the area
     // less its margins where its alignment stretches it (`normal` stretches here, unlike at the final alignment), with the
     // aspect ratio and clamped by its limits.
     private static OptionalSize KnownDimensions(UiTree tree, in GridItemState item, OptionalSize area)
     {
+        if (item.Side != 0 && SideOf(in item).Phantom)
+        {
+            return new OptionalSize(0, 0);
+        }
+
         // A bare item stretched in an axis has the area there. The baseline shim is 0 for it: only an item aligned by its baseline
         // has one, and that item is not stretched.
         if (item.Bare)
@@ -1460,6 +1501,13 @@ internal static partial class LayoutEngine
             }
         }
 
+        // The sizing keywords of the limits, as at the item's alignment (Issue #1188). The style is not read after the measurement.
+        if (tree.Nodes.GetRef(item.Node).Layout.HasKeywordLimits)
+        {
+            (min, max) = ItemKeywordLimits(tree, in item, area, inherent);
+            min = min.Or(new OptionalSize(paddingBorder.Width, paddingBorder.Height)).AtLeast(paddingBorder);
+        }
+
         OptionalSize size = WithAspectRatio(new OptionalSize(width, inherent.Height), ratio);
         float height = size.Height;
         if (float.IsNaN(height))
@@ -1489,7 +1537,15 @@ internal static partial class LayoutEngine
             };
         }
 
-        return size.Clamp(min, max);
+        // A subgrid fills its area in an axis it shares, whatever its size, its limits, and its alignment (CSS Grid 2 §9).
+        size = size.Clamp(min, max);
+        if (item.Side == 0)
+        {
+            return size;
+        }
+
+        byte shared = SideOf(in item).SubgridAxes;
+        return new OptionalSize((shared & ColumnAxis) != 0 ? stretch.Width : size.Width, (shared & RowAxis) != 0 ? stretch.Height : size.Height);
     }
 
     // The width of an item that its alignment does not stretch, where its area's width is known: its fit-content width there,
@@ -1528,6 +1584,11 @@ internal static partial class LayoutEngine
         }
 
         Edges margin = EdgeInsets.ResolveOrZero(StyleOf(tree, in item).Margin, area.Width);
+        if (item.Side != 0)
+        {
+            margin = WithSubgridExtra(in item, margin);
+        }
+
         return new OptionalSize(
             Maybe.Max(available.Width - margin.Horizontal, 0),
             Maybe.Max(available.Height - margin.Vertical - item.BaselineShim, 0)
@@ -1575,6 +1636,11 @@ internal static partial class LayoutEngine
         OptionalSize innerNodeSize
     )
     {
+        if (item.Side != 0 && SideOf(in item).Phantom)
+        {
+            return 0;
+        }
+
         // A bare item has no preferred size, no keyword, and no minimum size: its automatic minimum, with no padding or border.
         if (item.Bare)
         {
@@ -1594,6 +1660,13 @@ internal static partial class LayoutEngine
                 return preferred;
             }
 
+            if (minStyle.IsSizingKeyword || maxStyle.IsSizingKeyword)
+            {
+                var known = new OptionalSize(s.Width.Resolve(area.Width), s.Height.Resolve(area.Height));
+                (OptionalSize low, OptionalSize high) = ItemKeywordLimits(tree, in item, area, WithAspectRatio(known, ratio));
+                return Maybe.Clamp(preferred, Get(low, inline), Get(high, inline));
+            }
+
             float basis = Get(area, inline);
             return Maybe.Clamp(preferred, minStyle.Resolve(basis), maxStyle.Resolve(basis));
         }
@@ -1609,6 +1682,19 @@ internal static partial class LayoutEngine
             }
 
             return cached;
+        }
+
+        // A minimum that is a sizing keyword is the size it resolves to, as the preferred size of the minimum contribution (CSS Grid
+        // §6.6); one that resolves to none, as a content keyword of a height, leaves the automatic minimum (Issue #1188).
+        if (minStyle.IsSizingKeyword)
+        {
+            float keyword = Get(ItemKeywordLimits(tree, in item, area, OptionalSize.None).Min, inline);
+            if (!float.IsNaN(keyword))
+            {
+                return Math.Max(keyword, Get(paddingBorder, inline));
+            }
+
+            return item.IsScrollContainer(inline) ? 0 : AutomaticMinimum(tree, ref item, inline, axisTracks, area, innerNodeSize, paddingBorder);
         }
 
         float minSize = Get(

@@ -47,8 +47,6 @@ internal sealed class TreeScene : IDisposable
     private readonly ScopeHandle _avatarScope;
     private readonly NodeHandle _halos;
     private readonly NodeHandle _faces;
-    private readonly ScopeHandle _tileScope;
-    private readonly int _tilesDrawn;
     private readonly Signal<AvatarActivity> _activity = Signal.Create(AvatarActivity.Active);
     private readonly bool _list;
     private readonly int[] _targets = [-1, -1];
@@ -56,17 +54,7 @@ internal sealed class TreeScene : IDisposable
     private int _avatarsToggled;
     private int _sinceToggle;
 
-    public TreeScene(
-        Scene scene,
-        bool noText,
-        bool hover = false,
-        bool scroll = false,
-        string list = "",
-        bool bars = false,
-        int avatars = 0,
-        int tiles = 0,
-        bool tileClip = true
-    )
+    public TreeScene(Scene scene, bool noText, bool hover = false, bool scroll = false, string list = "", bool bars = false, int avatars = 0)
     {
         if (bars && !scroll && list.Length == 0)
         {
@@ -87,22 +75,6 @@ internal sealed class TreeScene : IDisposable
             _hidden = _tree.CreateNode(new LayoutStyle { Hidden = true });
             _tree.AppendChild(_root, _hidden);
             FirstFrame();
-            return;
-        }
-
-        if (tiles > 0)
-        {
-            float s = scene.Window.ScaleFactor;
-            _tileScope = MountTiles(tiles, scene.Renderer.Width / s, scene.Renderer.Height / s);
-            _hidden = _tree.CreateNode(new LayoutStyle { Hidden = true });
-            _tree.AppendChild(_root, _hidden);
-            FirstFrame();
-            _tilesDrawn = Unclip(_root, tileClip);
-            if (!tileClip)
-            {
-                PresentOnResizePath();
-            }
-
             return;
         }
 
@@ -236,14 +208,6 @@ internal sealed class TreeScene : IDisposable
             long avatarStart = Stopwatch.GetTimestamp();
             LayoutEngine.RunLayoutPass(_tree);
             return Stopwatch.GetElapsedTime(avatarStart).TotalMilliseconds;
-        }
-
-        if (!_tileScope.IsNone)
-        {
-            _tree.SetBackground(_hidden, new Paint((frame & 1) == 0 ? Color.FromRgb(0x000000) : Color.FromRgb(0xFFFFFF)));
-            long tileStart = Stopwatch.GetTimestamp();
-            LayoutEngine.RunLayoutPass(_tree);
-            return Stopwatch.GetElapsedTime(tileStart).TotalMilliseconds;
         }
 
         if (_list && _scroll is not null)
@@ -408,11 +372,6 @@ internal sealed class TreeScene : IDisposable
         {
             Scope.Dispose(_avatarScope);
         }
-
-        if (!_tileScope.IsNone)
-        {
-            Scope.Dispose(_tileScope);
-        }
     }
 
     // With --bars, whether this frame drew the bars: 1 drawn, 2 hidden (the bar's root hidden from the layout, so that the draw
@@ -503,82 +462,6 @@ internal sealed class TreeScene : IDisposable
             })
         );
         return (scope, halos, faces);
-    }
-
-    // With --tiles, the tiles the grid drew: the clipped tile roots it found (Unclip).
-    public int TilesDrawn => _tilesDrawn;
-
-    // The grid of --tiles (row B4's 13a, the tile's rounded clip): a Fluent GridView of `count` tiles, dark, 10 a line, whose lines
-    // fit the window so that every tile is made and drawn, each a picture (a dark box 0.7 of the tile with a lighter band under it,
-    // as the golden's "Dark" tile), every fifth one selected, so that its frame and inner line draw too.
-    private ScopeHandle MountTiles(int count, float width, float height)
-    {
-        int lines = (count + 9) / 10;
-        float extent = MathF.Floor((height - 50 - ((lines - 1) * 4)) / lines);
-        var items = new int[count];
-        var selection = new SelectionModel<int>(SelectionMode.Multiple);
-        for (int i = 0; i < count; i++)
-        {
-            items[i] = i;
-            if (i % 5 == 0)
-            {
-                selection.Select(i);
-            }
-        }
-
-        NodeHandle root = _root;
-        return InScope(() =>
-            _ = Themed(() =>
-            {
-                Element grid = Fluent
-                    .GridView(
-                        Signal.Create<IReadOnlyList<int>>(items),
-                        i => i,
-                        selection,
-                        _ =>
-                            Elements.Column(
-                                Elements.Box().Height(extent * 0.7f).Background(new Paint(Color.FromRgb(0x202020))),
-                                Elements.Box().Height(extent * 0.3f).Background(new Paint(Color.FromRgb(0x5A6B7C)))
-                            ),
-                        new TileLayout
-                        {
-                            Columns = 10,
-                            TileExtent = extent,
-                            MainSpacing = 4,
-                            CrossSpacing = 4,
-                        }
-                    )
-                    .Absolute(0, 50)
-                    .Width(width)
-                    .Height(height - 50);
-                _tree.AppendChild(root, grid.Node);
-                return default;
-            })
-        );
-    }
-
-    // Counts the tile roots under a node, the boxes that clip on both axes and do not scroll, and with `clip` false turns their
-    // clip off, so that the same grid draws with no rounded clip per tile.
-    private int Unclip(NodeHandle handle, bool clip)
-    {
-        int found = 0;
-        ref UiNode node = ref _tree.Nodes.GetRef(handle);
-        LayoutStyle style = node.Layout.Style;
-        if (style.OverflowX == Overflow.Clip && style.OverflowY == Overflow.Clip && !style.IsScrollContainer)
-        {
-            found++;
-            if (!clip)
-            {
-                _tree.SetStyle(handle, style with { OverflowX = Overflow.Visible, OverflowY = Overflow.Visible });
-            }
-        }
-
-        for (NodeHandle child = _tree.Nodes.GetRef(handle).FirstChild; !child.IsNone; child = _tree.Nodes.GetRef(child).NextSibling)
-        {
-            found += Unclip(child, clip);
-        }
-
-        return found;
     }
 
     private NodeHandle Group(bool hidden)

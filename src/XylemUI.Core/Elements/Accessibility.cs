@@ -337,6 +337,32 @@ public enum SemanticsCurrent : byte
 }
 
 /// <summary>
+/// What kind of popup a node opens (ARIA's <c>aria-haspopup</c>; design §4.4.1, "Row exceptions"): a combo box whose list is a tree
+/// says so, as APG's combobox pattern asks (Issue #1595's decision 12). Windows gives it as the <c>haspopup</c> of UIA's
+/// AriaProperties (accesskit_windows 0.35.2's <c>adapters/windows/src/node.rs</c>, lines 484 to 497).
+/// </summary>
+public enum SemanticsPopup : byte
+{
+    /// <summary>None given: nothing is written, and assistive technology takes the role's own (a combo box's list box).</summary>
+    None,
+
+    /// <summary>A menu.</summary>
+    Menu,
+
+    /// <summary>A list box.</summary>
+    ListBox,
+
+    /// <summary>A tree.</summary>
+    Tree,
+
+    /// <summary>A grid.</summary>
+    Grid,
+
+    /// <summary>A dialog.</summary>
+    Dialog,
+}
+
+/// <summary>
 /// How a table is sorted by a column, given on the column's header (design §4.4.1, "The shape of AX4").
 /// </summary>
 public enum SemanticsSortDirection : byte
@@ -583,7 +609,8 @@ public sealed record AccessibilityInfo
 
     /// <summary>
     /// Gets how assistive technology reads out a change of the node's name (design §4.4.1, "Live regions"); with
-    /// <see cref="SemanticsLive.Inherit"/>, the one its part gives, else its role's or its parent's.
+    /// <see cref="SemanticsLive.Inherit"/>, the one its part gives, else its role's or its parent's. It reads out nothing on a node with
+    /// no role, which is not in the accessibility tree.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is not one of <see cref="SemanticsLive"/>'s.</exception>
     public SemanticsLive Live
@@ -645,6 +672,16 @@ public sealed record AccessibilityInfo
     }
 
     /// <summary>
+    /// Gets what kind of popup the node opens; with <see cref="SemanticsPopup.None"/>, the one its part gives, else none.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is not one of <see cref="SemanticsPopup"/>'s.</exception>
+    public SemanticsPopup Popup
+    {
+        get;
+        init => field = value <= SemanticsPopup.Dialog ? value : throw Undefined(value, nameof(Popup));
+    }
+
+    /// <summary>
     /// Gets the node's place and counts in a table and the table's sort (design §4.4.1, "The shape of AX4"); with
     /// <see langword="null"/>, the one its part gives. Each value it leaves 0 or <see cref="SemanticsSortDirection.None"/> is the
     /// part's.
@@ -687,6 +724,7 @@ public sealed record AccessibilityInfo
                 PositionInSet = PositionInSet != 0 ? PositionInSet : under.PositionInSet,
                 SizeOfSet = SizeOfSet != 0 ? SizeOfSet : under.SizeOfSet,
                 Current = Current != SemanticsCurrent.None ? Current : under.Current,
+                Popup = Popup != SemanticsPopup.None ? Popup : under.Popup,
                 Table =
                     Table is null ? under.Table
                     : under.Table is null ? Table
@@ -696,6 +734,7 @@ public sealed record AccessibilityInfo
                 PartStates = PartStates | under.PartStates,
                 Placeholder = Placeholder ?? under.Placeholder,
                 Url = Url ?? under.Url,
+                Chosen = Chosen ?? under.Chosen,
             };
 
     /// <summary>
@@ -716,8 +755,15 @@ public sealed record AccessibilityInfo
     internal string? Url { get; init; }
 
     /// <summary>
+    /// Gets the text of what a combo box has chosen, empty for nothing, which only a part gives, or <see langword="null"/> when the
+    /// box's content is that text (design §4.4.1, "The value of a select", Issue #1660). A box the user does not type in has it in
+    /// the place of its content's text; one the user types in, whose value is the text typed, has it after its name.
+    /// </summary>
+    internal string? Chosen { get; init; }
+
+    /// <summary>
     /// Gets a value indicating whether the information gives a value the accessibility tree keeps apart from its nodes
-    /// (<see cref="AccessibilityNode.More"/>): a live setting, an orientation, a level, a current item, a range with a step, a
+    /// (<see cref="AccessibilityNode.More"/>): a live setting, an orientation, a level, a current item, a popup's kind, a range with a step, a
     /// table's number, a sort, a shortcut, or an access key.
     /// </summary>
     internal bool GivesMore =>
@@ -725,6 +771,7 @@ public sealed record AccessibilityInfo
         || Orientation != SemanticsOrientation.None
         || Level != 0
         || Current != SemanticsCurrent.None
+        || Popup != SemanticsPopup.None
         || Range is { Step: > 0 } or { LargeStep: > 0 }
         || Table is not null
         || KeyboardShortcut is not null

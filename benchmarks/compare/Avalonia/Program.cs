@@ -137,11 +137,12 @@ internal static class LayoutScene
         (double First, double Change, double Content, double Width) wrap = Measure(BuildWrap);
         (double First, double Change) absolute = MeasureAbsolute();
         (double First, double Change, double Content, double Width) grid = Measure(BuildGrid);
+        (double First, double Change, double Content, double Width) shared = Measure(BuildSharedSize);
         File.WriteAllText(
             output,
             string.Create(
                 CultureInfo.InvariantCulture,
-                $"{{\"name\":\"Avalonia\",\"first_us_p50\":{stack.First:F1},\"change_us_p50\":{stack.Change:F1},\"content_us_p50\":{stack.Content:F1},\"width_us_p50\":{stack.Width:F1},\"wrap_first_us_p50\":{wrap.First:F1},\"wrap_change_us_p50\":{wrap.Change:F1},\"wrap_content_us_p50\":{wrap.Content:F1},\"wrap_width_us_p50\":{wrap.Width:F1},\"absolute_first_us_p50\":{absolute.First:F1},\"absolute_change_us_p50\":{absolute.Change:F1},\"grid_first_us_p50\":{grid.First:F1},\"grid_change_us_p50\":{grid.Change:F1},\"grid_width_us_p50\":{grid.Width:F1}}}{Environment.NewLine}"
+                $"{{\"name\":\"Avalonia\",\"first_us_p50\":{stack.First:F1},\"change_us_p50\":{stack.Change:F1},\"content_us_p50\":{stack.Content:F1},\"width_us_p50\":{stack.Width:F1},\"wrap_first_us_p50\":{wrap.First:F1},\"wrap_change_us_p50\":{wrap.Change:F1},\"wrap_content_us_p50\":{wrap.Content:F1},\"wrap_width_us_p50\":{wrap.Width:F1},\"absolute_first_us_p50\":{absolute.First:F1},\"absolute_change_us_p50\":{absolute.Change:F1},\"grid_first_us_p50\":{grid.First:F1},\"grid_change_us_p50\":{grid.Change:F1},\"grid_width_us_p50\":{grid.Width:F1},\"sharedsize_first_us_p50\":{shared.First:F1},\"sharedsize_change_us_p50\":{shared.Change:F1},\"sharedsize_width_us_p50\":{shared.Width:F1}}}{Environment.NewLine}"
             )
         );
     }
@@ -317,6 +318,35 @@ internal static class LayoutScene
                     target = leaf;
                 }
             }
+        }
+
+        return (root, target!);
+    }
+
+    // The subgrid scene (row P02f2, XylemUI's `subgrid`): 250 Grids in a StackPanel that is a shared size scope, each of an Auto
+    // column in the shared size group Key and a * column, with a key and a value leaf. The change is the key of the middle row.
+    private static (Panel Root, Leaf Target) BuildSharedSize()
+    {
+        var root = new StackPanel { Orientation = Avalonia.Layout.Orientation.Vertical };
+        Grid.SetIsSharedSizeScope(root, true);
+        Leaf? target = null;
+        for (int r = 0; r < 250; r++)
+        {
+            var pair = new Grid();
+            pair.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Auto) { SharedSizeGroup = "Key" });
+            pair.ColumnDefinitions.Add(new ColumnDefinition(1, GridUnitType.Star));
+            for (int c = 0; c < 2; c++)
+            {
+                var leaf = new Leaf();
+                Grid.SetColumn(leaf, c);
+                pair.Children.Add(leaf);
+                if (r == 125 && c == 0)
+                {
+                    target = leaf;
+                }
+            }
+
+            root.Children.Add(pair);
         }
 
         return (root, target!);

@@ -142,6 +142,11 @@ public sealed record NumberBoxOptions
     /// </summary>
     internal Signal<bool>? Invalid { get; init; }
 
+    /// <summary>
+    /// Gets the box's name when the app gives none and no label names it: a color number field's channel.
+    /// </summary>
+    internal Func<string>? DefaultName { get; init; }
+
     private static double CheckStep(double value, string name) =>
         value > 0 && double.IsFinite(value)
             ? value
