@@ -2328,8 +2328,50 @@ internal sealed partial class UiTree
         if (input.WindowControl != area)
         {
             input.WindowControl = area;
+            if (input.IsWindowButton)
+            {
+                NoteWindowButton(node);
+            }
+
             Invalidation.Invalidate(this, node, ChangeKind.Color);
         }
+    }
+
+    /// <summary>
+    /// Gets the nodes marked as the window's minimize, maximize, and close buttons, in the order they were marked; some may be gone or
+    /// marked otherwise since. <see langword="null"/> for a tree that never had one.
+    /// </summary>
+    internal List<NodeHandle>? WindowButtons { get; private set; }
+
+    // Notes a button of the window, and lets go of those that are gone: a title bar made again and again keeps no more than its own.
+    private void NoteWindowButton(NodeHandle node)
+    {
+        WindowButtons ??= [];
+        for (int i = WindowButtons.Count - 1; i >= 0; i--)
+        {
+            if (!Nodes.IsAlive(WindowButtons[i]) || WindowButtons[i] == node)
+            {
+                WindowButtons.RemoveAt(i);
+            }
+        }
+
+        WindowButtons.Add(node);
+    }
+
+    /// <summary>
+    /// Returns the top node above a node, or the node itself: the window's root, a popup's root, or the top of what is in no window.
+    /// </summary>
+    /// <param name="node">The node, which is alive.</param>
+    /// <returns>The top node.</returns>
+    internal NodeHandle TopOf(NodeHandle node)
+    {
+        NodeHandle top = node;
+        for (NodeHandle at = node; !at.IsNone; at = Nodes.GetRef(at).Parent)
+        {
+            top = at;
+        }
+
+        return top;
     }
 
     /// <summary>

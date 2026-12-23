@@ -181,6 +181,9 @@
 //   propertygrid               no window: Primitive.PropertyGrid of 1,000 items in 10 categories: a letter typed and Backspace in
 //                              its search field that keep the items and that filter them, the list's scroll, and Tab across its
 //                              editors: the input, layout, and frame stages and the bytes of each step (row B4, PropertyGridCost.cs)
+//   modal-a11y [--accesskit]   the accessibility stage of the frames that open and close a modal dialog over 1,000 and 10,000
+//                              buttons, and that rename a button behind it: its time and bytes (Issue #1747, ModalA11yCost.cs);
+//                              with --accesskit, in a hidden window's tree
 //   table-a11y                 no window: the accessibility stage over a table of text cells (samples/Table's 4 rows, and 1,000
 //                              rows of 4 columns): its time and bytes in frames that change nothing, a cell's text, the selection,
 //                              and the scroll, with the first row's name (Issue #1460, TableA11yCost.cs); `table-a11y --pad N`
@@ -485,6 +488,7 @@ return SceneErrors.Finish(
         "table" => TableCost.Run(),
         "propertygrid" => PropertyGridCost.Run(),
         "tree-table" => TreeTableCost.Run(Option("--roots", 100), Option("--children", 1_000)),
+        "modal-a11y" => ModalA11yCost.Run(accessKit: args.Contains("--accesskit")),
         "table-a11y" => TableA11yCost.Run(args.Length > 2 && args[1] == "--pad" ? Number(2, 32) : 0),
         "annotated-bar" => AnnotatedBarCost.Run(args.Length > 1 && args[1] == "fluent"),
         "selection" => SelectionCost.Run(),
