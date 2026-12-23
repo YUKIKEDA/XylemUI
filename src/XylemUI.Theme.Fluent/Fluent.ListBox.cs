@@ -398,7 +398,12 @@ public static partial class Fluent
                 .HitTestVisible(false);
             Element ground = Elements.Row(body, place).AlignItems(AlignItems.Center).CornerRadius(4).Padding(12, 0, 8, 0);
             _ = ThemeLayout.Grow(ground);
-            Element root = Elements.Row(ground).MinHeight(40).Padding(4, 2, 4, 2).StateGroup(RowGroup);
+
+            // The focus ring lies 1 in from the row's edges, outside the ground, so that it leaves the pill seen (Issue #1800: LR line
+            // 248's FocusVisualMargin of 1; the ground is 4 in, LC line 79, and the pill at 4 to 7, LC line 58); its corners are the
+            // item's 4 less half the margin's two sides (FocusRectManager.cpp lines 68 to 89 and 192 to 211), so 3.
+            Element ring = Elements.Box().Absolute(1, 1, 1, 1).CornerRadius(3).HitTestVisible(false);
+            Element root = Elements.Row(ground, ring).MinHeight(40).Padding(4, 2, 4, 2).StateGroup(RowGroup);
             Computed<bool>? disabled = _isEnabled is { } isEnabled ? Computed.Create(() => !isEnabled(look.Item.Get())) : null;
             bool hasPill = HasPill;
             _ = Effect.Create(() =>
@@ -426,8 +431,8 @@ public static partial class Fluent
                     .Background(plate)
                     .Foreground(selected || moving ? looks.SelectedText : looks.Text)
                     .GroupHovered(RowGroup, hovered)
-                    .GroupPressed(RowGroup, pressed)
-                    .GroupFocusVisible(RowGroup, looks.Focus);
+                    .GroupPressed(RowGroup, pressed);
+                _ = ring.GroupFocusVisible(RowGroup, looks.Focus);
 
                 // A row that cannot be chosen dims its content to 0.3 (LR line 6) and its pill takes the disabled color; its ground
                 // keeps its own, so that nothing is dimmed twice (ListViewBaseItemChrome.cpp lines 3308 to 3326 and 4841).

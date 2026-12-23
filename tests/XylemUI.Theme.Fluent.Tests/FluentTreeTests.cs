@@ -117,7 +117,7 @@ public sealed class FluentTreeTests
         );
         Assert.Null(bar.States?.Group?.Pressed?.Transform);
         Assert.Null(bar.Transitions);
-        Assert.NotNull(a.Focus!.FocusVisible!.Value.InnerRing);
+        Assert.NotNull(Visual(app, RowOf(app, made["a"]).Ring).States!.Group!.Focus!.FocusVisible!.Value.InnerRing);
     }
 
     /// <summary>
@@ -596,6 +596,93 @@ public sealed class FluentTreeTests
         );
     }
 
+    /// <summary>
+    /// The focus ring lies 1 in from the row's edges, outside the ground, so that a selected and focused row's bar stays seen
+    /// (Issue #1800: WinUI's FocusVisualMargin of 1, the ground 4 in, and the bar at 4 to 7).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The light theme; "a1" selected.
+    ///
+    /// Steps:
+    /// - Read the ring's box, corners, hit test, and focus-visible look, and the ground's.
+    ///
+    /// Expected:
+    /// - The rings at (1, 1) and (1, 33), 298 by 30, with the corners 3 (the item's 4 less half the margin's two sides), not hit;
+    ///   a focus-visible inner ring of strokeWidthThick in colorStrokeFocus2 on the ring and none on the ground; the ring's band ends
+    ///   at x 3, before the ground and the bar at x 4; the rows keep their height of 32.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task FocusRing_LiesOutsideTheGround_LeavingTheBarSeen()
+    {
+        var made = new Dictionary<string, Element>();
+        var selection = new SelectionModel<string>(SelectionMode.Single);
+        selection.Select("a1");
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() => Tree(selection, made), Options(Light) with { Width = 400, Height = 300 });
+        _ = app.PumpAndSettle();
+        FluentTheme t = FluentTheme.Create(ThemeVariant.Light, Density.Standard, null);
+        RowParts first = RowOf(app, made["a"]);
+        RowParts second = RowOf(app, made["a1"]);
+        float thick = t.Sizes.StrokeWidths.StrokeWidthThick;
+
+        Assert.Equal((new Rect(1, 1, 298, 30), new Rect(1, 33, 298, 30)), (BoxOf(app, first.Ring), BoxOf(app, second.Ring)));
+        Assert.Equal(new CornerRadii(3), Visual(app, first.Ring).Radii);
+        Assert.True(app.Tree.Nodes.GetRef(first.Ring).Input!.HitTestInvisible);
+        Assert.Equal(new InnerRing(t.Colors.ColorStrokeFocus2, thick), Visual(app, second.Ring).States!.Group!.Focus!.FocusVisible!.Value.InnerRing);
+        Assert.Null(Visual(app, second.Ground).States?.Group?.Focus?.FocusVisible);
+        Assert.True(BoxOf(app, second.Ring).X + thick < BoxOf(app, second.Bar).X);
+        Assert.Equal(32f, BoxOf(app, second.Root).Height);
+    }
+
+    /// <summary>
+    /// A selected row that has the keyboard's focus shows its bar whole beside the focus ring, in each variant (Issue #1800).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A tree of 220 at the window's top left, "a1" selected, the window 4 times as large for the picture.
+    ///
+    /// Steps:
+    /// - Press Tab, which puts the focus on the selected row, and compare the window with the golden.
+    ///
+    /// Expected:
+    /// - The ring 1 in from the row's edges, around the ground, and the bar whole inside it.
+    /// </remarks>
+    /// <param name="variant">The variant of the OS's appearance.</param>
+    /// <param name="golden">The golden's file name.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(ThemeVariant.Light, "fluent-tree-focused-row-light.png")]
+    [InlineData(ThemeVariant.Dark, "fluent-tree-focused-row-dark.png")]
+    [InlineData(ThemeVariant.HighContrast, "fluent-tree-focused-row-high-contrast.png")]
+    public async Task FocusedSelectedRow_EachVariant_MatchesItsGolden(ThemeVariant variant, string golden)
+    {
+        SystemAppearance os = variant switch
+        {
+            ThemeVariant.Light => Light,
+            ThemeVariant.Dark => Dark,
+            _ => new SystemAppearance(ColorScheme.Dark, true, null, Black),
+        };
+        var made = new Dictionary<string, Element>();
+        var selection = new SelectionModel<string>(SelectionMode.Single);
+        selection.Select("a1");
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () => Tree(selection, made).Width(220).Height(72),
+            Options(os) with
+            {
+                Width = 220,
+                Height = 72,
+                Scale = 4,
+                Renderer = () => new WarpRenderer(),
+            }
+        );
+        _ = app.PumpAndSettle();
+        _ = app.Keyboard.Press(Key.Tab);
+        _ = app.PumpAndSettle();
+
+        await app.MatchesGoldenAsync(golden);
+    }
+
     private static Element Tree(
         SelectionModel<string> selection,
         Dictionary<string, Element> made,
@@ -645,7 +732,8 @@ public sealed class FluentTreeTests
             glyphs,
             closed,
             app.Tree.Nodes.GetRef(closed).NextSibling,
-            FirstChild(app, place)
+            FirstChild(app, place),
+            app.Tree.Nodes.GetRef(ground).NextSibling
         );
     }
 
@@ -669,6 +757,7 @@ public sealed class FluentTreeTests
         NodeHandle Glyphs,
         NodeHandle Closed,
         NodeHandle Open,
-        NodeHandle Bar
+        NodeHandle Bar,
+        NodeHandle Ring
     );
 }

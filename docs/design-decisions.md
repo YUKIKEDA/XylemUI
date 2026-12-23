@@ -4242,6 +4242,18 @@ Rejected:
   - `TableOptions.TextOf` を黙って無視する（渡した関数が使われないことに気づけない。問い 4）
   - 行の箱の役を None にする（箱が a11y の木から外れ、根の行の入れ子と根の数が切れる。試して確かめた。問い 5）
 
+## 一覧とツリーの行のフォーカスの輪の場所（Issue #1800）
+
+Decision（2026-12-23 にオーナーが決定、[Issue #1800 のコメント 7999611479](https://github.com/YUKIKEDA/XylemUI/issues/1800#issuecomment-7999611479)。設計書 §13.1「ListBox と GridView の値」と「ツリーの値」の「フォーカスの輪」）:
+  一覧（ListBox）・ツリー・TreeSelect・TreeMultiSelect の行のフォーカスの輪は、行の端から 1 内側に、地の外を囲んで描く。列で階層を見せる一覧も、13a の行を使うので同じになる。表は変えない。
+
+Reason:
+  輪を地の内側に描くと、選んでフォーカスのある行で、輪（太さ 2）が地の始まりの棒（幅 3）のうち 2 を覆い、キーボードで動く人に、その行が選んだ行かが見えにくい。WinUI は輪を項目の端から 1 内側に描き（`ListViewItem_themeresources.xaml` 248 行目の `FocusVisualMargin`）、地は 4 の内側（`ListViewBaseItemChrome.cpp` 79 行目）、棒は 4〜7（58 行目）なので、輪は棒を覆わない。
+
+Rejected:
+  - 今のまま地の内側に描く（Issue #1095 のコメント 7973535635 の前の形）。棒が 1 しか見えない
+  - 表も同じ時に変える。表には棒が無く、選択の枠に輪が重なる別の形なので、表のフォーカスの輪の提案と一緒に決める
+
 ## 列で階層を見せる一覧の見た目（行 B4 の実装の 13d）
 
 Decision（2026-12-23 にオーナーが決定、[Issue #1323 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1323#issuecomment-7982251128)。設計書 §13.1「列で階層を見せる一覧の値」）:
