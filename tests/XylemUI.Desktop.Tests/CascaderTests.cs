@@ -97,7 +97,7 @@ public sealed class CascaderTests
         scene.App.Pointer.Click(scene.Item("a2"));
         _ = scene.App.PumpAndSettle();
 
-        Assert.Equal((string.Empty, 1, "a b a1 a2"), (before, open, rows));
+        Assert.Equal((string.Empty, 1, "a a1 a2 b"), (before, open, rows));
         Assert.Equal(
             ("a a2", 0, true, "a / a2"),
             (Scene.Text(value), scene.App.Popups.Count, scene.App.Tree.Focus.Focused == scene.Box.Node, scene.BoxText())
@@ -113,10 +113,11 @@ public sealed class CascaderTests
     /// - An empty value; ChooseAnyLevel.
     ///
     /// Steps:
-    /// - Click the box; click a; read the value, the popups, and the rows; click a1 and read them; focus a and press Enter.
+    /// - Click the box; click a; read the value, the popups, and the rows; click a1 and read them; press Left, which moves to a, and
+    ///   Enter.
     ///
     /// Expected:
-    /// - a, one popup, a b a1 a2; a a1, one popup; then the value a, no popup.
+    /// - a, one popup, a a1 a2 b; a a1, one popup; then the value a, no popup.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -133,29 +134,31 @@ public sealed class CascaderTests
         scene.App.Pointer.Click(scene.Item("a1"));
         _ = scene.App.PumpAndSettle();
         (string second, int secondOpen) = (Scene.Text(value), scene.App.Popups.Count);
-        _ = scene.App.Focus(scene.Item("a"));
+        scene.Press(Key.Left);
         scene.Press(Key.Enter);
 
-        Assert.Equal(("a", 1, "a b a1 a2"), (first, firstOpen, rows));
+        Assert.Equal(("a", 1, "a a1 a2 b"), (first, firstOpen, rows));
         Assert.Equal(("a a1", 1), (second, secondOpen));
         Assert.Equal(("a", 0), (Scene.Text(value), scene.App.Popups.Count));
     }
 
     /// <summary>
-    /// Down on the box opens the list on the value's path; moving in the columns shows a node's children without choosing it; Esc
-    /// closes the list with the value kept; Enter on a node with children chooses nothing, and on a node with no children chooses its
-    /// path, closes the list, and gives the focus back to the box.
+    /// The keys alone choose: Tab focuses the box; Down opens the list on the value's path, with the focus on the path's last node;
+    /// moving in the columns shows a node's children without choosing it; Esc closes the list with the value kept and gives the focus
+    /// back to the box; Enter on a node with children chooses nothing; Enter on a node with no children chooses its path, closes the
+    /// list, and gives the focus back to the box.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - The value b, b1; the box focused.
+    /// - The value b, b1; nothing focused.
     ///
     /// Steps:
-    /// - Down and read the rows; focus a, Right, and read the value; Esc; Down, focus a, Enter, and read the popups; Right, Down,
-    ///   Enter.
+    /// - Tab, Down, Left, Up, Right, Esc, Down, Left, Up, Enter, Right, Down, Enter; read the focused row, the value, and the popups
+    ///   after each.
     ///
     /// Expected:
-    /// - a b b1; b b1; no popup and b b1; one popup; then a a2, no popup, the focus on the box.
+    /// - box [b b1] 0; b1 [b b1] 1; b [b b1] 1; a [b b1] 1; a1 [b b1] 1; box [b b1] 0; b1 [b b1] 1; b [b b1] 1; a [b b1] 1; a [b b1] 1;
+    ///   a1 [b b1] 1; a2 [b b1] 1; box [a a2] 0.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -163,25 +166,136 @@ public sealed class CascaderTests
     {
         var value = Signal.Create<IReadOnlyList<string>>(["b", "b1"]);
         await using Scene scene = await Scene.StartAsync(value);
-        _ = scene.App.Focus(scene.Box);
 
+        Key[] keys =
+        [
+            Key.Tab,
+            Key.Down,
+            Key.Left,
+            Key.Up,
+            Key.Right,
+            Key.Escape,
+            Key.Down,
+            Key.Left,
+            Key.Up,
+            Key.Enter,
+            Key.Right,
+            Key.Down,
+            Key.Enter,
+        ];
+        string[] seen = new string[keys.Length];
+        for (int i = 0; i < keys.Length; i++)
+        {
+            scene.Press(keys[i]);
+            seen[i] = $"{scene.FocusedName()} [{Scene.Text(value)}] {scene.App.Popups.Count}";
+        }
+
+        Assert.Equal(
+            [
+                "box [b b1] 0",
+                "b1 [b b1] 1",
+                "b [b b1] 1",
+                "a [b b1] 1",
+                "a1 [b b1] 1",
+                "box [b b1] 0",
+                "b1 [b b1] 1",
+                "b [b b1] 1",
+                "a [b b1] 1",
+                "a [b b1] 1",
+                "a1 [b b1] 1",
+                "a2 [b b1] 1",
+                "box [a a2] 0",
+            ],
+            seen
+        );
+    }
+
+    /// <summary>
+    /// The keys alone choose a result of the search: Tab focuses the box, Down opens the list with the focus in the search field,
+    /// typing finds the results, Tab moves to them, and Enter chooses the focused one, closes the list, and gives the focus back to
+    /// the box.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An empty value; Search; nothing focused.
+    ///
+    /// Steps:
+    /// - Tab, Down; type "a1"; Tab, Down, Enter; read the focused node after Down and after the second Tab, and then the value, the
+    ///   popups, and the focused node.
+    ///
+    /// Expected:
+    /// - The search field; the result "a / a1 / a1x"; then the value a a1 a1y, no popup, the box.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Keys_ChooseAResultOfTheSearch()
+    {
+        var value = Signal.Create<IReadOnlyList<string>>([]);
+        await using Scene scene = await Scene.StartAsync(value, new CascaderOptions<string> { Search = true });
+
+        scene.Press(Key.Tab);
         scene.Press(Key.Down);
-        string opened = string.Join(' ', scene.Rows());
-        _ = scene.App.Focus(scene.Item("a"));
-        scene.Press(Key.Right);
-        string browsing = Scene.Text(value);
+        SemanticsRole? field = scene.App.AccessibilityTree().Find(scene.App.Tree.Focus.Focused)?.Role;
+        _ = scene.App.Keyboard.Type("a1");
+        _ = scene.App.PumpAndSettle();
+        scene.Press(Key.Tab);
+        string? result = scene.App.AccessibilityTree().Find(scene.App.Tree.Focus.Focused)?.Name;
+        scene.Press(Key.Down);
+        scene.Press(Key.Enter);
+
+        Assert.Equal(((SemanticsRole?)SemanticsRole.SearchBox, "a / a1 / a1x"), (field, result));
+        Assert.Equal(("a a1 a1y", 0, true), (Scene.Text(value), scene.App.Popups.Count, scene.App.Tree.Focus.Focused == scene.Box.Node));
+    }
+
+    /// <summary>
+    /// A key is unique only among its siblings: two parents with children of the same key show their own children, in the columns,
+    /// in the box, and in the search.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The roots p and q; p has x, whose children are px1 and px2; q has x, whose child is qx1; the rows are named by the keys of
+    ///   their paths joined by dots. The value p, x, px2; Search.
+    ///
+    /// Steps:
+    /// - Read the box; click the box, click q, click q's x, and read the rows; click qx1 and read the box; click the box, click p and
+    ///   p's x, and read the rows; Esc; click the box, which focuses the search field; type "x1" and read the results.
+    ///
+    /// Expected:
+    /// - "p / x / px2"; p q q.x q.x.qx1; "q / x / qx1"; p p.x p.x.px1 p.x.px2 q; the results p / x / px1 and q / x / qx1.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task SameKeyUnderTwoParents_EachShowsItsOwnChildren()
+    {
+        var value = Signal.Create<IReadOnlyList<string>>(["p", "x", "px2"]);
+        await using Scene scene = await Scene.StartAsync(value, new CascaderOptions<string> { Search = true }, twoParents: true);
+
+        string before = scene.BoxText();
+        scene.App.Pointer.Click(scene.Box);
+        _ = scene.App.PumpAndSettle();
+        scene.App.Pointer.Click(scene.Item("q"));
+        _ = scene.App.PumpAndSettle();
+        scene.App.Pointer.Click(scene.Item("q.x"));
+        _ = scene.App.PumpAndSettle();
+        string underQ = string.Join(' ', scene.Rows());
+        scene.App.Pointer.Click(scene.Item("q.x.qx1"));
+        _ = scene.App.PumpAndSettle();
+        string chosen = scene.BoxText();
+        scene.App.Pointer.Click(scene.Box);
+        _ = scene.App.PumpAndSettle();
+        scene.App.Pointer.Click(scene.Item("p"));
+        _ = scene.App.PumpAndSettle();
+        scene.App.Pointer.Click(scene.Item("p.x"));
+        _ = scene.App.PumpAndSettle();
+        string underP = string.Join(' ', scene.Rows());
         scene.Press(Key.Escape);
-        (int closed, string kept) = (scene.App.Popups.Count, Scene.Text(value));
-        scene.Press(Key.Down);
-        _ = scene.App.Focus(scene.Item("a"));
-        scene.Press(Key.Enter);
-        int middle = scene.App.Popups.Count;
-        scene.Press(Key.Right);
-        scene.Press(Key.Down);
-        scene.Press(Key.Enter);
+        scene.App.Pointer.Click(scene.Box);
+        _ = scene.App.PumpAndSettle();
+        _ = scene.App.Keyboard.Type("x1");
+        _ = scene.App.PumpAndSettle();
 
-        Assert.Equal(("a b b1", "b b1", 0, "b b1", 1), (opened, browsing, closed, kept, middle));
-        Assert.Equal(("a a2", 0, true), (Scene.Text(value), scene.App.Popups.Count, scene.App.Tree.Focus.Focused == scene.Box.Node));
+        Assert.Equal(("p / x / px2", "p q q.x q.x.qx1", "q / x / qx1", "p p.x p.x.px1 p.x.px2 q"), (before, underQ, chosen, underP));
+        Assert.Equal(["p / x / px1", "q / x / qx1"], scene.Results());
     }
 
     /// <summary>
@@ -209,7 +323,7 @@ public sealed class CascaderTests
             scene.App.Pointer.Click(scene.Box);
             _ = scene.App.PumpAndSettle();
             Rect b = scene.App.Frames.WindowBox(scene.Item("b").Node);
-            scene.App.Pointer.Move(b.X + 10, b.Y + 10);
+            scene.App.Pointer.Move((int)b.X + 10, (int)b.Y + 10);
             _ = scene.App.PumpAndSettle();
             seen[i] = $"{string.Join(' ', scene.Rows())} [{Scene.Text(value)}]";
         }
@@ -256,7 +370,7 @@ public sealed class CascaderTests
     /// - An empty value; Search.
     ///
     /// Steps:
-    /// - Click the box, focus the search field, type "A1", and read the results and the trees; type "z" and read the results and the
+    /// - Click the box, which focuses the search field, type "A1", and read the results and the trees; type "z" and read the results and the
     ///   text "No results"; take the two letters out, type "b", and click the result "b / b1".
     ///
     /// Expected:
@@ -271,7 +385,6 @@ public sealed class CascaderTests
 
         scene.App.Pointer.Click(scene.Box);
         _ = scene.App.PumpAndSettle();
-        _ = scene.App.Focus(scene.App.FindByRole(SemanticsRole.SearchBox)[0]);
         _ = scene.App.Keyboard.Type("A1");
         _ = scene.App.PumpAndSettle();
         (string[] found, int trees) = (scene.Results(), scene.App.FindByRole(SemanticsRole.Tree).Count);
@@ -286,8 +399,8 @@ public sealed class CascaderTests
         scene.App.Pointer.Click(Assert.Single(scene.App.FindByRole(SemanticsRole.ListItem)));
         _ = scene.App.PumpAndSettle();
 
-        Assert.Equal((["a / a1 / a1x", "a / a1 / a1y"], 0), (found, trees));
-        Assert.Equal(([], 1), (none, label));
+        Assert.Equal(["a / a1 / a1x", "a / a1 / a1y"], found);
+        Assert.Equal((0, 0, 1), (trees, none.Length, label));
         Assert.Equal(("b b1", 0), (Scene.Text(value), scene.App.Popups.Count));
     }
 
@@ -301,7 +414,7 @@ public sealed class CascaderTests
     ///   the texts it is given.
     ///
     /// Steps:
-    /// - Click the box, focus the search field, type "a1"; read the results and the texts.
+    /// - Click the box, which focuses the search field, type "a1"; read the results and the texts.
     ///
     /// Expected:
     /// - a+a1, a+a1+a1x, a+a1+a1y; a / a1, a / a1 / a1x, a / a1 / a1y.
@@ -331,7 +444,6 @@ public sealed class CascaderTests
 
         scene.App.Pointer.Click(scene.Box);
         _ = scene.App.PumpAndSettle();
-        _ = scene.App.Focus(scene.App.FindByRole(SemanticsRole.SearchBox)[0]);
         _ = scene.App.Keyboard.Type("a1");
         _ = scene.App.PumpAndSettle();
 
@@ -340,6 +452,50 @@ public sealed class CascaderTests
             scene.App.FindByRole(SemanticsRole.Text).Select(e => scene.App.AccessibilityOf(e).Name).Where(n => n?.Contains('+') == true)
         );
         Assert.Equal(["a / a1", "a / a1 / a1x", "a / a1 / a1y"], texts.Distinct());
+    }
+
+    /// <summary>
+    /// A frame in which nothing changes allocates nothing: with the list open on a path, the pointer moving inside the row it is
+    /// over, and the frames that follow.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The value a, a1, a1x; OpenOnHover; the list opened by a click, the pointer over a1x.
+    ///
+    /// Steps:
+    /// - 1,000 iterations in the windows of <c>PerformanceAssert.DoesNotAllocate</c>, after 100 to warm up: move the pointer by one
+    ///   pixel right or back inside a1x by the iteration's number, and pump 16 ms.
+    ///
+    /// Expected:
+    /// - No window allocates; the value and the open list stay as they were.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task SteadyFrame_AllocatesNothing()
+    {
+        var value = Signal.Create<IReadOnlyList<string>>(["a", "a1", "a1x"]);
+        await using Scene scene = await Scene.StartAsync(value, new CascaderOptions<string> { OpenOnHover = true });
+        scene.App.Pointer.Click(scene.Box);
+        _ = scene.App.PumpAndSettle();
+        Rect row = scene.App.Frames.WindowBox(scene.Item("a1x").Node);
+        int x = (int)row.X + 10;
+        int y = (int)row.Y + 10;
+        _ = scene.App.AccessibilityTree();
+
+        void Step(int i)
+        {
+            scene.App.Pointer.Move(x + (i & 1), y);
+            scene.App.Pump(TimeSpan.FromMilliseconds(16));
+        }
+
+        for (int i = 0; i < 100; i++)
+        {
+            Step(i);
+        }
+
+        _ = PerformanceAssert.DoesNotAllocate(1_000, Step);
+
+        Assert.Equal(("a a1 a1x", 1), (Scene.Text(value), scene.App.Popups.Count));
     }
 
     private sealed class Scene : IAsyncDisposable
@@ -353,9 +509,9 @@ public sealed class CascaderTests
 
         public Element Box { get; private set; }
 
-        public Signal<IReadOnlyList<string>> Roots { get; } = Signal.Create<IReadOnlyList<string>>(["a", "b"]);
+        public Signal<IReadOnlyList<string>> Roots { get; private set; } = Signal.Create<IReadOnlyList<string>>(["a", "b"]);
 
-        public Dictionary<string, Signal<IReadOnlyList<string>>> Children { get; } =
+        public Dictionary<string, Signal<IReadOnlyList<string>>> Children { get; private set; } =
             new()
             {
                 ["a"] = Signal.Create<IReadOnlyList<string>>(["a1", "a2"]),
@@ -363,16 +519,33 @@ public sealed class CascaderTests
                 ["b"] = Signal.Create<IReadOnlyList<string>>(["b1"]),
             };
 
-        public static async Task<Scene> StartAsync(Signal<IReadOnlyList<string>> value, CascaderOptions<string>? options = null)
+        // An item of the tree of two parents is the keys of its path joined by dots; its key and its text are its last key.
+        public static string Last(string item) => item[(item.LastIndexOf('.') + 1)..];
+
+        public static async Task<Scene> StartAsync(
+            Signal<IReadOnlyList<string>> value,
+            CascaderOptions<string>? options = null,
+            bool twoParents = false
+        )
         {
             var holder = new Scene(null!, default);
+            if (twoParents)
+            {
+                holder.Roots = Signal.Create<IReadOnlyList<string>>(["p", "q"]);
+                holder.Children = new()
+                {
+                    ["p"] = Signal.Create<IReadOnlyList<string>>(["p.x"]),
+                    ["q"] = Signal.Create<IReadOnlyList<string>>(["q.x"]),
+                    ["p.x"] = Signal.Create<IReadOnlyList<string>>(["p.x.px1", "p.x.px2"]),
+                    ["q.x"] = Signal.Create<IReadOnlyList<string>>(["q.x.qx1"]),
+                };
+            }
+
             Element box = default;
             HeadlessApp app = await HeadlessApp.StartAsync(
                 () =>
                 {
-                    box = Cascader(holder.Roots, k => k, holder.ChildrenOf, holder.HasChildren, value, k => k, holder.Row, options)
-                        .Width(200)
-                        .Height(24);
+                    box = Cascader(holder.Roots, Last, holder.ChildrenOf, holder.HasChildren, value, Last, holder.Row, options).Width(200).Height(24);
                     return Column(box, Elements.Box().Width(20).Height(20).Focusable());
                 },
                 new HeadlessOptions
@@ -380,6 +553,7 @@ public sealed class CascaderTests
                     SupportedLocales = [CldrLocales.En],
                     Width = 800,
                     Height = 600,
+                    CaretBlink = false,
                 }
             );
             _ = app.PumpAndSettle();
@@ -388,7 +562,7 @@ public sealed class CascaderTests
             return holder;
         }
 
-        public static string Text(IReadOnlySignal<IReadOnlyList<string>> value) => string.Join(' ', value.Peek());
+        public static string Text(Signal<IReadOnlyList<string>> value) => string.Join(' ', value.Get());
 
         public Signal<IReadOnlyList<string>> ChildrenOf(string item) => Children[item];
 
@@ -405,7 +579,7 @@ public sealed class CascaderTests
 
         public Element Item(string name) => _rows[name];
 
-        // The rows of the open columns, column by column.
+        // The rows of the open columns, in the order of the tree: a node, then its children shown.
         public string[] Rows() => [.. App.FindByRole(SemanticsRole.TreeItem).Select(e => _names[e.Node])];
 
         // The results of the search, by their names.
@@ -419,6 +593,17 @@ public sealed class CascaderTests
             _ = App.PumpAndSettle();
         }
 
-        public ValueTask DisposeAsync() => App.DisposeAsync();
+        // The focused row's item, "box" for the box, "other" for any other node.
+        public string FocusedName()
+        {
+            XylemUI.Handle<UiNode> focused = App.Tree.Focus.Focused;
+            return focused == Box.Node ? "box" : _names.GetValueOrDefault(focused, "other");
+        }
+
+        public ValueTask DisposeAsync()
+        {
+            _ = App.PumpAndSettle();
+            return App.DisposeAsync();
+        }
     }
 }

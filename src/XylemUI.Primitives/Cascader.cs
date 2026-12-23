@@ -79,11 +79,16 @@ public static partial class Primitive
 
         // The path the open columns show, which moving in them writes; the value changes only when a path is chosen.
         private readonly Signal<IReadOnlyList<TKey>> _shown = Signal.Create<IReadOnlyList<TKey>>(Array.Empty<TKey>());
-        private readonly Dictionary<TKey, IReadOnlySignal<IReadOnlyList<T>>> _source = [];
+
+        // The children's lists of the nodes read, by the keys of the path to the node: a key is unique only among its siblings.
+        private readonly Dictionary<CascaderPath<TKey>, IReadOnlySignal<IReadOnlyList<T>>> _source = [];
         private UiTree _tree = null!;
         private NodeHandle _box;
         private PopupBlock _block = null!;
         private NodeHandle _list;
+
+        // The columns' node, whose height the search's results take, as Ant Design's results are one column of the columns' height.
+        private NodeHandle _columns;
 
         public Element Build()
         {
@@ -130,7 +135,7 @@ public static partial class Primitive
                         return string.Empty;
                     }
 
-                    items = Source(item).Get();
+                    items = Source(keys, depth + 1, item).Get();
                 }
             }
 
@@ -151,21 +156,32 @@ public static partial class Primitive
                 content = Columns();
             }
 
+            // The list is at least as wide as the box, as a select's (TreeSelect).
+            _ = content.MinWidth(_tree.Nodes.GetRef(_box).Layout.Rect.Width);
             _list = content.Node;
             return settings.Panel?.Invoke(content) ?? content;
         }
 
-        private Element Columns() =>
-            ColumnView(
+        private Element Columns()
+        {
+            Element view = ColumnView(
                 roots,
                 key,
-                Source,
+                children,
                 hasChildren,
                 _shown,
                 textOf,
                 Look,
-                new ColumnViewOptions<T> { IsEnabled = settings.IsEnabled, OnInvoke = Invoked }
+                new ColumnViewOptions<T>
+                {
+                    IsEnabled = settings.IsEnabled,
+                    OnInvoke = Invoked,
+                    ChildrenAt = (depth, item) => Source(_shown.Peek(), depth + 1, item),
+                }
             );
+            _columns = view.Node;
+            return view;
+        }
 
         // A row of the columns: the app's look, which a click chooses and, with the option, the pointer opens.
         private Element Look(TreeRowLook<T> look)
@@ -173,10 +189,10 @@ public static partial class Primitive
             Element element = row(look);
             int depth = look.Level - 1;
             IReadOnlySignal<T> item = look.Item;
-            _ = element.OnClick(() => Clicked(depth, item.Peek()));
+            _ = element.OnClick(() => Clicked(depth, Untracked(item)));
             if (settings.OpenOnHover)
             {
-                _ = element.On(PointerEventKind.Enter, EventPhase.Bubble, (in PointerEvent _) => Hovered(depth, item.Peek()));
+                _ = element.On(PointerEventKind.Enter, EventPhase.Bubble, (in PointerEvent _) => Hovered(depth, Untracked(item)));
             }
 
             return element;
@@ -302,7 +318,7 @@ public static partial class Primitive
         // The node at a depth of a path, read from the roots down.
         private (bool Found, T Item) NodeAt(IReadOnlyList<TKey> keys, int depth)
         {
-            IReadOnlyList<T> items = roots.Peek();
+            IReadOnlyList<T> items = Untracked(roots);
             for (int i = 0; i <= depth && i < keys.Count; i++)
             {
                 int at = IndexOf(items, keys[i]);
@@ -321,20 +337,21 @@ public static partial class Primitive
                     return (false, default!);
                 }
 
-                items = Source(items[at]).Peek();
+                items = Untracked(Source(keys, i + 1, items[at]));
             }
 
             return (false, default!);
         }
 
-        // A node's children, read once; the columns and the box share them.
-        private IReadOnlySignal<IReadOnlyList<T>> Source(T item)
+        // A node's children, read once for the node of a path, from the path's first keys; the columns, the box, and the search
+        // share them.
+        private IReadOnlySignal<IReadOnlyList<T>> Source(IReadOnlyList<TKey> keys, int count, T item)
         {
-            TKey k = key(item);
-            if (!_source.TryGetValue(k, out IReadOnlySignal<IReadOnlyList<T>>? list))
+            var at = new CascaderPath<TKey>(Prefix(keys, count));
+            if (!_source.TryGetValue(at, out IReadOnlySignal<IReadOnlyList<T>>? list))
             {
                 list = children(item);
-                _source.Add(k, list);
+                _source.Add(at, list);
             }
 
             return list;
@@ -347,22 +364,32 @@ public static partial class Primitive
             Computed<IReadOnlyList<CascaderResult<T, TKey>>> results = Computed.Create<IReadOnlyList<CascaderResult<T, TKey>>>(FindResults);
             IReadOnlySignal<PrimitiveStrings> strings = PrimitiveStrings.Use();
             Computed<bool> none = Computed.Create(() => results.Get().Count == 0);
-            return Show(
-                none,
-                () => Elements.Text(() => strings.Get().CascaderNotFoundLabel),
-                () =>
-                    ListBox(
-                        results,
-                        static r => r.Key,
-                        new SelectionModel<CascaderPath<TKey>>(SelectionMode.None),
-                        ResultLook,
-                        new ListBoxOptions<CascaderResult<T, TKey>, CascaderPath<TKey>>
-                        {
-                            IsEnabled = static r => r.IsEnabled,
-                            TextOf = static r => r.Text,
-                            OnInvoke = k => Choose(k.Keys),
-                        }
-                    )
+
+            // A list that makes only the rows in view has no height of its own: it takes the height the columns had, and with none
+            // laid out, the 200 of a select's list (SelectOptions.MaxDropDownHeight).
+            float height = _tree.Nodes.IsAlive(_columns) ? _tree.Nodes.GetRef(_columns).Layout.Rect.Height : 0;
+            height = height > 0 ? height : 200;
+
+            // In a column of its own: the block of the search's Show keeps the node it was given, which this Show replaces.
+            return Column(
+                Show(
+                    none,
+                    () => Elements.Text(() => strings.Get().CascaderNotFoundLabel),
+                    () =>
+                        ListBox(
+                                results,
+                                static r => r.Key,
+                                new SelectionModel<CascaderPath<TKey>>(SelectionMode.None),
+                                ResultLook,
+                                new ListBoxOptions<CascaderResult<T, TKey>, CascaderPath<TKey>>
+                                {
+                                    IsEnabled = static r => r.IsEnabled,
+                                    TextOf = static r => r.Text,
+                                    OnInvoke = k => Choose(k.Keys),
+                                }
+                            )
+                            .Height(height)
+                )
             );
         }
 
@@ -399,7 +426,7 @@ public static partial class Primitive
 
                     if (has)
                     {
-                        Walk(Source(node).Get(), match, can);
+                        Walk(Source(keys, keys.Count, node).Get(), match, can);
                     }
 
                     items.RemoveAt(items.Count - 1);
@@ -411,7 +438,7 @@ public static partial class Primitive
         // A result's look: the app's, or its text alone (Issue #1595's decision 15).
         private Element ResultLook(ListRowLook<CascaderResult<T, TKey>> look)
         {
-            CascaderResult<T, TKey> result = look.Item.Peek();
+            CascaderResult<T, TKey> result = Untracked(look.Item);
             if (settings.ResultRow is { } make)
             {
                 Computed<bool> selected = Computed.Create(() => SamePath(value.Get(), look.Item.Get().Key.Keys));
@@ -443,6 +470,21 @@ public static partial class Primitive
             }
 
             return prefix;
+        }
+
+        // Reads a signal without making the running computation depend on it.
+        private static TValue Untracked<TValue>(IReadOnlySignal<TValue> signal)
+        {
+            Computation? running = ReactiveRuntime.Current;
+            ReactiveRuntime.Current = null;
+            try
+            {
+                return signal.Get();
+            }
+            finally
+            {
+                ReactiveRuntime.Current = running;
+            }
         }
 
         private static bool SamePath(IReadOnlyList<TKey> a, IReadOnlyList<TKey> b)
