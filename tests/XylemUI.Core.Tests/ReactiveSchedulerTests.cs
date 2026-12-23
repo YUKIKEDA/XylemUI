@@ -454,6 +454,52 @@ public sealed class ReactiveSchedulerTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// What <c>WhenSettled</c> is given runs once, after the last effect of the flush, and the effects of the signals it sets run in
+    /// the same flush; with no batch and no flush it runs now.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Three signals at 0. The first's effect sets the second and asks for an action that sets the third; the second's and the
+    ///   third's record their runs.
+    ///
+    /// Steps:
+    /// - Set the first to 1. Then ask for an action with no batch, and note that the call returned.
+    ///
+    /// Expected:
+    /// - The second's effect, the action, the third's effect, each once; then the other action before the return.
+    /// </remarks>
+    [Fact]
+    public void WhenSettled_RunsAfterTheLastEffect_InTheSameFlush() =>
+        ui.Invoke(() =>
+        {
+            Signal<int> first = Signal.Create(0);
+            Signal<int> second = Signal.Create(0);
+            Signal<int> third = Signal.Create(0);
+            var log = new List<string>();
+            using Effect asks = Effect.Create(() =>
+            {
+                if (first.Get() == 1)
+                {
+                    ReactiveRuntime.WhenSettled(() =>
+                    {
+                        log.Add("settled");
+                        third.Set(1);
+                    });
+                    second.Set(1);
+                }
+            });
+            using Effect seconds = Effect.Create(() => log.Add($"second {second.Get()}"));
+            using Effect thirds = Effect.Create(() => log.Add($"third {third.Get()}"));
+            log.Clear();
+
+            first.Set(1);
+            ReactiveRuntime.WhenSettled(() => log.Add("now"));
+            log.Add("returned");
+
+            Assert.Equal(["second 1", "settled", "third 1", "now", "returned"], log);
+        });
+
+    /// <summary>
     /// An effect that disposes itself while it runs is not queued again, even if it made itself dirty.
     /// </summary>
     /// <remarks>
