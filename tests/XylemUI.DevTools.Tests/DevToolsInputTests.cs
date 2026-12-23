@@ -1,0 +1,433 @@
+using System.Text.Json;
+using XylemUI.Testing.XUnit;
+using static XylemUI.Elements;
+
+namespace XylemUI.DevToolsTests;
+
+// The commands of the developer tools that press, type, and take a picture (design §12.6): on a headless app, next to the harness's own
+// input, which they must equal. The trees hold no text; a click by a text, and the picture of a real renderer, are in
+// XylemUI.Desktop.Tests.
+public sealed class DevToolsInputTests
+{
+    /// <summary>
+    /// The command click presses what the harness's Pointer.Click presses, by a node's number, by its test ID, and at a point, and the reply
+    /// names the node that took the pointer.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A row of two boxes of 40 by 20, "left" and "right", that count their clicks.
+    ///
+    /// Steps:
+    /// - Click "left" by its test ID, "right" by its number, and the point (45, 5); then click both with the harness.
+    ///
+    /// Expected:
+    /// - One click of "left" and two of "right" from the tools, each reply settled, the number of "right" as what was hit; one more of each
+    ///   from the harness.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Click_PressesWhatTheHarnessPresses()
+    {
+        (int left, int right) = (0, 0);
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Row(Box().Width(40).Height(20).TestId("left").OnClick(() => left++), Box().Width(40).Height(20).TestId("right").OnClick(() => right++))
+        );
+        using var tools = new Tools(app);
+        await using PipeClient client = await PipeClient.ConnectAsync(tools.Name);
+        _ = await client.ReadAsync();
+        JsonElement found = await client.AskAsync("""{"id":1,"command":"find","key":"right"}""");
+        string id = found.GetProperty("result").GetProperty("node").GetProperty("id").GetString()!;
+
+        JsonElement first = await Tools.AskAsync(app, client, """{"id":2,"command":"click","key":"left"}""");
+        JsonElement second = await Tools.AskAsync(app, client, "{\"id\":3,\"command\":\"click\",\"node\":\"" + id + "\"}");
+        JsonElement third = await Tools.AskAsync(app, client, """{"id":4,"command":"click","x":45,"y":5}""");
+
+        Assert.Equal((1, 2), (left, right));
+        Assert.True(first.GetProperty("result").GetProperty("settled").GetBoolean());
+        JsonElement result = second.GetProperty("result");
+        Assert.Equal((60f, 10f), (result.GetProperty("x").GetSingle(), result.GetProperty("y").GetSingle()));
+        Assert.Equal(id, result.GetProperty("hit").GetString());
+        Assert.Equal(id, third.GetProperty("result").GetProperty("hit").GetString());
+
+        app.Pointer.Click(app.Find("left"));
+        app.Pointer.Click(app.Find("right"));
+        Assert.Equal((2, 3), (left, right));
+        _ = app.PumpAndSettle();
+    }
+
+    /// <summary>
+    /// After a click, the next command sees what the click changed: its reply waits for the frame.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A button "add" and, while a signal is set, a box "added"; the click sets it.
+    ///
+    /// Steps:
+    /// - Click "add"; find "added" at once.
+    ///
+    /// Expected:
+    /// - The node, 30 wide: the layout of the frame after the click has run.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Click_ThenFind_SeesTheNewTree()
+    {
+        var shown = Signal.Create(false);
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Column(
+                Box().Width(40).Height(20).TestId("add").OnClick(() => shown.Set(true)),
+                Show(shown, () => Box().Width(30).Height(10).TestId("added"))
+            )
+        );
+        using var tools = new Tools(app);
+        await using PipeClient client = await PipeClient.ConnectAsync(tools.Name);
+        _ = await client.ReadAsync();
+
+        _ = await Tools.AskAsync(app, client, """{"id":1,"command":"click","key":"add"}""");
+        JsonElement found = await client.AskAsync("""{"id":2,"command":"find","key":"added"}""");
+
+        Assert.Equal(30, found.GetProperty("result").GetProperty("node").GetProperty("box").GetProperty("width").GetSingle());
+    }
+
+    /// <summary>
+    /// A click whose point another node takes presses nothing and says which node that is: a box over a button, and the backdrop of a modal
+    /// popup.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A button "under" that counts its clicks, with a box "over" that takes the pointer over its center; a button "behind" with a modal
+    ///   popup that covers the window while a signal is set.
+    ///
+    /// Steps:
+    /// - Click "under"; open the popup and click "behind"; close it and click "behind".
+    ///
+    /// Expected:
+    /// - The error covered with the number of "over", then covered, with no click; then one click.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Click_BehindAnotherNode_IsCovered()
+    {
+        var modal = Signal.Create(false);
+        int clicks = 0;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Column(
+                    Box(
+                            Box().Width(40).Height(20).TestId("under").OnClick(() => clicks++),
+                            Box().Absolute(left: 10, top: 0).Width(20).Height(20).TestId("over").OnClick(() => { })
+                        )
+                        .Width(40)
+                        .Height(20),
+                    Box().Width(40).Height(20).TestId("behind").OnClick(() => clicks++)
+                )
+                .Popup(modal, () => Box().Width(20).Height(10), new PopupOptions { IsModal = true, Placement = PopupPlacement.Fill })
+        );
+        using var tools = new Tools(app);
+        await using PipeClient client = await PipeClient.ConnectAsync(tools.Name);
+        _ = await client.ReadAsync();
+        JsonElement over = await client.AskAsync("""{"id":1,"command":"find","key":"over"}""");
+
+        JsonElement error = (await client.AskAsync("""{"id":2,"command":"click","key":"under"}""")).GetProperty("error");
+        Assert.Equal("covered", error.GetProperty("code").GetString());
+        Assert.Equal(over.GetProperty("result").GetProperty("node").GetProperty("id").GetString(), error.GetProperty("node").GetString());
+
+        modal.Set(true);
+        _ = app.PumpAndSettle();
+        Assert.Equal("covered", await client.ErrorOfAsync("""{"id":3,"command":"click","key":"behind"}"""));
+        Assert.Equal(0, clicks);
+
+        modal.Set(false);
+        _ = app.PumpAndSettle();
+        _ = await Tools.AskAsync(app, client, """{"id":4,"command":"click","key":"behind"}""");
+        Assert.Equal(1, clicks);
+    }
+
+    /// <summary>
+    /// A click on a node that takes no pointer presses the node around it that does, as a label in a button; a node scrolled out of view, a
+    /// hidden one, and one with no size are not pressed.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A button of 40 by 20 with a box "label" in it. A scroll container of 40 by 20 in a button "outer", with a button "far" below its
+    ///   view. A button "hidden" that is hidden, and one "empty" of no size.
+    ///
+    /// Steps:
+    /// - Click "label"; click "far", "hidden", and "empty".
+    ///
+    /// Expected:
+    /// - One click of the button; the error not_shown for each of the others, and no other click.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Click_ReachesTheNodeOrNothing()
+    {
+        (int button, int others) = (0, 0);
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Column(
+                Box(Box().Width(10).Height(10).TestId("label")).Width(40).Height(20).OnClick(() => button++),
+                Box(
+                        Column(
+                                Box().Width(40).Height(40).FlexShrink(0),
+                                Box().Width(40).Height(20).FlexShrink(0).TestId("far").OnClick(() => others++)
+                            )
+                            .Width(40)
+                            .Height(20)
+                            .Overflow(Overflow.Scroll, Overflow.Scroll)
+                    )
+                    .Width(40)
+                    .Height(60)
+                    .OnClick(() => others++),
+                Box().Width(40).Height(20).TestId("hidden").Visibility(Visibility.Hidden).OnClick(() => others++),
+                Box().TestId("empty").Height(0).OnClick(() => others++)
+            )
+        );
+        using var tools = new Tools(app);
+        await using PipeClient client = await PipeClient.ConnectAsync(tools.Name);
+        _ = await client.ReadAsync();
+
+        _ = await Tools.AskAsync(app, client, """{"id":1,"command":"click","key":"label"}""");
+        Assert.Equal(1, button);
+        foreach (string key in (string[])["far", "hidden", "empty"])
+        {
+            Assert.Equal("not_shown", await client.ErrorOfAsync("{\"id\":2,\"command\":\"click\",\"key\":\"" + key + "\"}"));
+        }
+
+        Assert.Equal((1, 0), (button, others));
+    }
+
+    /// <summary>
+    /// The commands press and type give the focused node what the harness's Keyboard.Press and Keyboard.Type give, and say whether it was
+    /// handled.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A focusable box that logs each key pressed with its modifiers, and each text, and stops both.
+    ///
+    /// Steps:
+    /// - Type "x" with the tools; focus the box; press Ctrl+S and type "a😀" and a Tab with the tools, then with the harness.
+    ///
+    /// Expected:
+    /// - The same log twice: S with Control, "a", "😀". The replies say handled; that of "x", with no focus, does not.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task PressAndType_GiveWhatTheHarnessGives()
+    {
+        var log = new List<string>();
+        Element field = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            field = Box()
+                .Width(20)
+                .Height(20)
+                .Focusable()
+                .On(KeyEventKind.Down, EventPhase.Bubble, (in KeyEvent e) =>
+                {
+                    log.Add(e.Key + " " + e.Modifiers);
+                    e.StopPropagation();
+                })
+                .OnTextInput(EventPhase.Bubble, (in TextInputEvent e) =>
+                {
+                    log.Add(e.Text);
+                    e.StopPropagation();
+                })
+        );
+        using var tools = new Tools(app);
+        await using PipeClient client = await PipeClient.ConnectAsync(tools.Name);
+        _ = await client.ReadAsync();
+        JsonElement before = await Tools.AskAsync(app, client, """{"id":3,"command":"type","text":"x"}""");
+        Assert.True(app.Focus(field));
+        _ = app.PumpAndSettle();
+
+        JsonElement pressed = await Tools.AskAsync(app, client, """{"id":1,"command":"press","stroke":"Ctrl+S"}""");
+        JsonElement typed = await Tools.AskAsync(app, client, """{"id":2,"command":"type","text":"a😀\t"}""");
+        string[] byTools = [.. log];
+        log.Clear();
+        _ = app.Keyboard.Press(Key.S, KeyModifiers.Control);
+        _ = app.Keyboard.Type("a😀\t");
+
+        Assert.False(before.GetProperty("result").GetProperty("handled").GetBoolean());
+        Assert.Equal(["S Control", "a", "😀"], byTools);
+        Assert.Equal(byTools, log);
+        Assert.True(pressed.GetProperty("result").GetProperty("handled").GetBoolean());
+        Assert.True(typed.GetProperty("result").GetProperty("handled").GetBoolean());
+    }
+
+    /// <summary>
+    /// The press and the release of a click are inputs of their own: an effect of the press has run when the release comes.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A box whose press sets a signal that an effect copies, and whose release reads the copy.
+    ///
+    /// Steps:
+    /// - Click the box with the tools.
+    ///
+    /// Expected:
+    /// - The release read the new value.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Click_RunsTheEffectsOfThePressBeforeTheRelease()
+    {
+        var pressed = Signal.Create(false);
+        bool copy = false;
+        bool atRelease = false;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+        {
+            Effect.Create(() => copy = pressed.Value);
+            return Box()
+                .Width(20)
+                .Height(20)
+                .TestId("a")
+                .On(PointerEventKind.Down, EventPhase.Bubble, (in PointerEvent _) => pressed.Set(true))
+                .On(PointerEventKind.Up, EventPhase.Bubble, (in PointerEvent _) => atRelease = copy);
+        });
+        using var tools = new Tools(app);
+        await using PipeClient client = await PipeClient.ConnectAsync(tools.Name);
+        _ = await client.ReadAsync();
+
+        _ = await Tools.AskAsync(app, client, """{"id":1,"command":"click","key":"a"}""");
+
+        Assert.True(atRelease);
+    }
+
+    /// <summary>
+    /// A window that keeps asking for frames is waited for no longer than the limit, and the reply says that it did not come to rest.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A box whose click asks for a frame that nothing runs; a clock that goes on by 1 second each time it is read.
+    ///
+    /// Steps:
+    /// - Click it; do not run a frame until the reply came.
+    ///
+    /// Expected:
+    /// - The reply says settled false.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Click_InAWindowThatDoesNotRest_IsAnsweredAtTheLimit()
+    {
+        var wide = Signal.Create(false);
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Box().Width(() => wide.Value ? 60 : 40).Height(20).TestId("a").OnClick(() => wide.Set(true))
+        );
+        using var tools = new Tools(app, time: new SteppingTime());
+        await using PipeClient client = await PipeClient.ConnectAsync(tools.Name);
+        _ = await client.ReadAsync();
+
+        JsonElement reply = await client.AskAsync("""{"id":1,"command":"click","key":"a"}""");
+
+        Assert.False(reply.GetProperty("result").GetProperty("settled").GetBoolean());
+        _ = app.PumpAndSettle();
+    }
+
+    /// <summary>
+    /// The command screenshot draws the window again and gives its picture as a PNG file, read between the draw and the present, with the
+    /// alpha taken out of the colors.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An app on a renderer that notes its calls and reads back an opaque pixel and one of half alpha.
+    ///
+    /// Steps:
+    /// - Ask for a screenshot; decode the PNG.
+    ///
+    /// Expected:
+    /// - "draw", "read", "present"; 2 by 1; the first pixel as it was, and the second with its colors doubled.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Screenshot_IsTheFrameDrawn()
+    {
+        var log = new List<string>();
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() => Box(), new HeadlessOptions { Renderer = () => new FakeRenderer(log) });
+        using var tools = new Tools(app);
+        await using PipeClient client = await PipeClient.ConnectAsync(tools.Name);
+        _ = await client.ReadAsync();
+        log.Clear();
+
+        JsonElement result = (await Tools.AskAsync(app, client, """{"id":1,"command":"screenshot"}""")).GetProperty("result");
+
+        Assert.Equal(["draw", "read", "present"], log);
+        Assert.Equal((2, 1), (result.GetProperty("width").GetInt32(), result.GetProperty("height").GetInt32()));
+        Color[]? pixels = Png.Decode(result.GetProperty("png").GetBytesFromBase64(), out int width, out int height);
+        Assert.Equal((2, 1), (width, height));
+        Assert.NotNull(pixels);
+        Assert.Equal<Color>([new Color(1, 2, 3, 255), new Color(128, 64, 0, 128)], pixels);
+    }
+
+    /// <summary>
+    /// A window that draws nothing, and one that is hidden, has no picture; a hidden one is not pressed either.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An app with no renderer.
+    ///
+    /// Steps:
+    /// - Ask for a screenshot; hide the window; ask again, and click a point.
+    ///
+    /// Expected:
+    /// - The error not_shown each time.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task AWindowThatDoesNotShow_IsNotShown()
+    {
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() => Box());
+        using var tools = new Tools(app);
+        await using PipeClient client = await PipeClient.ConnectAsync(tools.Name);
+        _ = await client.ReadAsync();
+
+        Assert.Equal("not_shown", CodeOf(await Tools.AskAsync(app, client, """{"id":1,"command":"screenshot"}""")));
+
+        app.Core.Frames.SetVisible(false);
+        Assert.Equal("not_shown", await client.ErrorOfAsync("""{"id":2,"command":"screenshot"}"""));
+        Assert.Equal("not_shown", await client.ErrorOfAsync("""{"id":3,"command":"click","x":1,"y":1}"""));
+        app.Core.Frames.SetVisible(true);
+    }
+
+    /// <summary>
+    /// The command press reads a key as a key binding is written, and with a plus between, and finds the key of a character of the US layout.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - None.
+    ///
+    /// Steps:
+    /// - Read the text.
+    ///
+    /// Expected:
+    /// - The key and its modifiers.
+    /// </remarks>
+    /// <param name="text">The text.</param>
+    /// <param name="key">The key.</param>
+    /// <param name="modifiers">The modifiers.</param>
+    [Theory]
+    [InlineData("a", Key.A, KeyModifiers.None)]
+    [InlineData("Ctrl+S", Key.S, KeyModifiers.Control)]
+    [InlineData("ctrl-shift-p", Key.P, KeyModifiers.Control | KeyModifiers.Shift)]
+    [InlineData("Enter", Key.Enter, KeyModifiers.None)]
+    [InlineData("Shift+F10", Key.F10, KeyModifiers.Shift)]
+    [InlineData("Ctrl++", Key.OemPlus, KeyModifiers.Control | KeyModifiers.Shift)]
+    [InlineData("Ctrl+-", Key.OemMinus, KeyModifiers.Control)]
+    [InlineData("?", Key.OemQuestion, KeyModifiers.Shift)]
+    [InlineData("+", Key.OemPlus, KeyModifiers.Shift)]
+    public void Stroke_IsReadAsAKey(string text, Key key, KeyModifiers modifiers)
+    {
+        Assert.True(DevToolsInput.TryParse(text, out Key read, out KeyModifiers held));
+        Assert.Equal((key, modifiers), (read, held));
+    }
+
+    private static string? CodeOf(JsonElement reply) => reply.GetProperty("error").GetProperty("code").GetString();
+
+    // A clock that goes on by 1 second each time it is read; its timers are the system's.
+    private sealed class SteppingTime : TimeProvider
+    {
+        private long _seconds;
+
+        public override long TimestampFrequency => 1;
+
+        public override long GetTimestamp() => Interlocked.Increment(ref _seconds);
+    }
+}

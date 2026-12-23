@@ -86,6 +86,9 @@ internal sealed partial class WindowFrames
     private bool _visible = true;
     private bool _frameWanted;
 
+    // What takes the picture of the next frame that draws (CaptureNextFrame); null but for the developer tools' screenshot.
+    private FrameCaptured? _capture;
+
     /// <summary>
     /// Initializes a new instance of the <see cref="WindowFrames"/> class, and asks the scheduler for a frame whenever the tree
     /// queues work.
@@ -160,6 +163,17 @@ internal sealed partial class WindowFrames
     /// Gets the window's tree.
     /// </summary>
     internal UiTree Tree => _tree;
+
+    /// <summary>
+    /// Gets a value indicating whether the window is neither hidden nor minimized (<see cref="SetVisible"/>).
+    /// </summary>
+    internal bool IsVisible => _visible;
+
+    /// <summary>
+    /// Gets a value indicating whether a frame was asked for and has not started: while it is <see langword="false"/>, what the
+    /// window shows is what its tree says (design §12.6, the wait after an input). A window that is hidden keeps it until it shows.
+    /// </summary>
+    internal bool IsFrameRequested { get; private set; }
 
     /// <summary>
     /// Gets the window's scale, from logical to physical pixels, that the last <see cref="Resize"/> gave.
@@ -254,6 +268,7 @@ internal sealed partial class WindowFrames
             return;
         }
 
+        IsFrameRequested = false;
         FrameTime = _time.GetElapsedTime(0);
 
         // The popups asked for while their anchors were in no root open now, and are laid out in this frame (design §7.3).
@@ -351,6 +366,12 @@ internal sealed partial class WindowFrames
         if (!Build(main))
         {
             return;
+        }
+
+        // Before the present, after which the back buffer has no defined content.
+        if (_capture is not null)
+        {
+            Capture();
         }
 
         _target.Present();
@@ -792,6 +813,28 @@ internal sealed partial class WindowFrames
         value.IsAliased && value.Coverage == GlyphCoverage.Rgb ? throw new ArgumentException("Bilevel text has no ClearType coverage.", name) : value;
 
     /// <summary>
+    /// Asks for a frame that builds and draws the window and its popups again, and gives its picture before it is presented: the
+    /// developer tools' screenshot (design §12.6). A window that is hidden gives it when it shows again.
+    /// </summary>
+    /// <param name="captured">Takes the picture, on the UI thread, inside the frame.</param>
+    internal void CaptureNextFrame(FrameCaptured captured)
+    {
+        _capture += captured;
+        _tree.MarkRootsToBuild();
+        _tree.NoteWork();
+    }
+
+    // Out of line: a frame draws without it.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void Capture()
+    {
+        FrameCaptured captured = _capture!;
+        _capture = null;
+        Color[]? pixels = _target.ReadBack(out int width, out int height);
+        captured(pixels, width, height);
+    }
+
+    /// <summary>
     /// Asks the scheduler for the next frame, unless a resize runs one now.
     /// </summary>
     internal void RequestFrame()
@@ -799,9 +842,11 @@ internal sealed partial class WindowFrames
         if (!_visible)
         {
             _frameWanted = true;
+            IsFrameRequested = true;
         }
         else if (!_resizing)
         {
+            IsFrameRequested = true;
             _scheduler.RequestFrame(_runFrame);
         }
     }

@@ -1,4 +1,3 @@
-using System.IO.Pipes;
 using System.Text.Json;
 using XylemUI.Testing.XUnit;
 using static XylemUI.Elements;
@@ -21,7 +20,7 @@ public sealed class DevToolsServerTests
     /// - Connect and read a line.
     ///
     /// Expected:
-    /// - Protocol 1, this process, one window with the number 1, and the commands tree, find, find_all, and find_by_role.
+    /// - Protocol 1, this process, one window with the number 1, and the eight commands.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -39,7 +38,7 @@ public sealed class DevToolsServerTests
         Assert.False(string.IsNullOrEmpty(greeting.GetProperty("version").GetString()));
         Assert.Equal(1, Assert.Single(greeting.GetProperty("windows").EnumerateArray()).GetProperty("id").GetInt32());
         Assert.Equal(
-            ["tree", "find", "find_all", "find_by_role"],
+            ["tree", "find", "find_all", "find_by_role", "click", "press", "type", "screenshot"],
             greeting.GetProperty("commands").EnumerateArray().Select(name => name.GetString())
         );
     }
@@ -66,7 +65,12 @@ public sealed class DevToolsServerTests
         await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
             Column(
                 Box().TestId("a").Width(30).Height(10),
-                Box().TestId("b").Width(40).Height(20).Accessible(new AccessibilityInfo { Role = SemanticsRole.Button, Name = "Save" }).Background(Color.FromRgb(0x102030))
+                Box()
+                    .TestId("b")
+                    .Width(40)
+                    .Height(20)
+                    .Accessible(new AccessibilityInfo { Role = SemanticsRole.Button, Name = "Save" })
+                    .Background(Color.FromRgb(0x102030))
             )
         );
         using var tools = new Tools(app);
@@ -88,7 +92,12 @@ public sealed class DevToolsServerTests
         JsonElement box = b.GetProperty("box");
         Assert.Equal(
             (0f, 10f, 40f, 20f),
-            (box.GetProperty("x").GetSingle(), box.GetProperty("y").GetSingle(), box.GetProperty("width").GetSingle(), box.GetProperty("height").GetSingle())
+            (
+                box.GetProperty("x").GetSingle(),
+                box.GetProperty("y").GetSingle(),
+                box.GetProperty("width").GetSingle(),
+                box.GetProperty("height").GetSingle()
+            )
         );
         Assert.Equal("Button", b.GetProperty("role").GetString());
         Assert.Equal("Save", b.GetProperty("name").GetString());
@@ -205,10 +214,20 @@ public sealed class DevToolsServerTests
     [InlineData("""{"id":1,"command":2}""", "bad_request", 1)]
     [InlineData("""{"id":1,"command":"tree","depth":-1}""", "bad_request", 1)]
     [InlineData("""{"id":1,"command":"tree","deep":1}""", "bad_request", 1)]
+    [InlineData("""{"id":1,"command":"tree","key":"a"}""", "bad_request", 1)]
     [InlineData("""{"id":1,"command":"tree","node":"1"}""", "bad_request", 1)]
     [InlineData("""{"id":1,"command":"tree","window":2}""", "not_found", 1)]
     [InlineData("""{"id":1,"command":"find"}""", "bad_request", 1)]
     [InlineData("""{"id":1,"command":"find_by_role","role":"3"}""", "bad_request", 1)]
+    [InlineData("""{"id":1,"command":"click"}""", "bad_request", 1)]
+    [InlineData("""{"id":1,"command":"click","x":1}""", "bad_request", 1)]
+    [InlineData("""{"id":1,"command":"click","x":1,"y":"2"}""", "bad_request", 1)]
+    [InlineData("""{"id":1,"command":"click","x":1,"y":2,"key":"a"}""", "bad_request", 1)]
+    [InlineData("""{"id":1,"command":"click","key":"none"}""", "not_found", 1)]
+    [InlineData("""{"id":1,"command":"press"}""", "bad_request", 1)]
+    [InlineData("""{"id":1,"command":"press","stroke":"ctrl-"}""", "bad_request", 1)]
+    [InlineData("""{"id":1,"command":"press","stroke":"あ"}""", "bad_request", 1)]
+    [InlineData("""{"id":1,"command":"type"}""", "bad_request", 1)]
     [InlineData("""{"id":1,"command":"later","new":{"x":[1]}}""", "unknown_command", 1)]
     public async Task ALineThatIsNoRequest_GetsAnError(string line, string code, long id)
     {
@@ -342,21 +361,4 @@ public sealed class DevToolsServerTests
     private static string IdOf(JsonElement node) => node.GetProperty("id").GetString()!;
 
     private static string? TestIdOf(JsonElement node) => node.TryGetProperty("testId", out JsonElement id) ? id.GetString() : null;
-
-    // The tools' pipe on a headless app, under a name of its own, so that tests of two processes do not meet.
-    private sealed class Tools : IDisposable
-    {
-        private readonly DevToolsServer _server;
-
-        public Tools(HeadlessApp app, Func<NamedPipeServerStream, bool>? isLocal = null)
-        {
-            InspectedWindow[] windows = [new InspectedWindow(1, "Headless", app.Core)];
-            _server = new DevToolsServer(Name, HeadlessSession.Dispatcher, () => windows, isLocal);
-            _server.Start();
-        }
-
-        public string Name { get; } = "xylemui-test-" + Guid.NewGuid().ToString("N")[..12];
-
-        public void Dispose() => _server.Dispose();
-    }
 }

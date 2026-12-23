@@ -25,6 +25,14 @@ internal sealed class DevToolsServer : IDisposable
     /// </summary>
     public const int MaxLineBytes = 1 << 20;
 
+    /// <summary>
+    /// How long a command that presses or types waits for the frames it asked for, and a screenshot for its frame (design §12.6).
+    /// </summary>
+    internal static readonly TimeSpan FrameLimit = TimeSpan.FromSeconds(1);
+
+    // How often the wait looks: shorter than a frame at 120 Hz.
+    private static readonly TimeSpan FramePoll = TimeSpan.FromMilliseconds(5);
+
     // How long the end of the app waits for the connections to close, which takes no longer than the OS needs to cancel a read.
     private static readonly TimeSpan CloseLimit = TimeSpan.FromSeconds(1);
 
@@ -38,6 +46,7 @@ internal sealed class DevToolsServer : IDisposable
     private readonly UiDispatcher _dispatcher;
     private readonly Func<IReadOnlyList<InspectedWindow>> _windows;
     private readonly Func<NamedPipeServerStream, bool> _isLocal;
+    private readonly TimeProvider _time;
     private readonly DevToolsCommands _commands;
     private readonly CancellationTokenSource _stop = new();
     private Task _accepting = Task.CompletedTask;
@@ -49,17 +58,20 @@ internal sealed class DevToolsServer : IDisposable
     /// <param name="dispatcher">The queue of the app's UI thread.</param>
     /// <param name="windows">Returns the app's open windows; called on any thread.</param>
     /// <param name="isLocal">Tells whether a client runs on this machine; <see langword="null"/> for <see cref="PipePeer.IsLocal"/>.</param>
+    /// <param name="time">The clock of the waits for a frame; the system's when not given.</param>
     public DevToolsServer(
         string name,
         UiDispatcher dispatcher,
         Func<IReadOnlyList<InspectedWindow>> windows,
-        Func<NamedPipeServerStream, bool>? isLocal = null
+        Func<NamedPipeServerStream, bool>? isLocal = null,
+        TimeProvider? time = null
     )
     {
         _name = name;
         _dispatcher = dispatcher;
         _windows = windows;
         _isLocal = isLocal ?? PipePeer.IsLocal;
+        _time = time ?? TimeProvider.System;
         _commands = new DevToolsCommands(windows);
     }
 
@@ -166,7 +178,10 @@ internal sealed class DevToolsServer : IDisposable
 
                     if (status == LineStatus.TooLong)
                     {
-                        var error = new DevToolsException(DevToolsError.LineTooLong, "A request's line has at most 1 MiB; the app closes the connection.");
+                        var error = new DevToolsException(
+                            DevToolsError.LineTooLong,
+                            "A request's line has at most 1 MiB; the app closes the connection."
+                        );
                         await pipe.WriteAsync(Error(null, error), stop);
                         return;
                     }
@@ -188,44 +203,158 @@ internal sealed class DevToolsServer : IDisposable
     private void Report(Exception exception) =>
         _dispatcher.PostCallback(static error => ErrorReporting.Report((Exception)error!, ExceptionSource.Dispatch, "DevTools"), exception);
 
+    // Whatever a command throws is the program's answer, not an error of the app.
     private async Task<ReadOnlyMemory<byte>> AnswerAsync(ReadOnlyMemory<byte> line, CancellationToken stop)
     {
         var request = new DevToolsRequest();
         try
         {
             request.Read(line.Span);
+            DevToolsCommands.Check(request);
+            return DevToolsInput.Has(request.Command) ? await InputAsync(request, stop)
+                : request.Command == "screenshot" ? await ScreenshotAsync(request, stop)
+                : await OnUiAsync(() => Result(request, json => _commands.Run(request, json)), stop);
         }
         catch (DevToolsException error)
         {
             return Error(request.Id, error);
         }
-
-        var reply = new TaskCompletionSource<ReadOnlyMemory<byte>>(TaskCreationOptions.RunContinuationsAsynchronously);
-        _dispatcher.PostCallback(_ => reply.SetResult(Run(request)), null);
-        return await reply.Task.WaitAsync(stop);
-    }
-
-    // On the UI thread. Whatever a command throws is the program's answer, not an error of the app.
-    private ReadOnlyMemory<byte> Run(DevToolsRequest request)
-    {
-        try
-        {
-            return Line(json =>
-            {
-                json.WriteNumber("id", request.Id!.Value);
-                json.WritePropertyName("result");
-                _commands.Run(request, json);
-            });
-        }
-        catch (DevToolsException error)
-        {
-            return Error(request.Id, error);
-        }
-        catch (Exception exception)
+        catch (Exception exception) when (!stop.IsCancellationRequested)
         {
             return Error(request.Id, new DevToolsException(DevToolsError.Failed, exception.GetType().Name + ": " + exception.Message));
         }
     }
+
+    // Presses or types, then waits until no frame is asked for, so that the program's next command sees what the input changed. Out of a
+    // batch: each input is a batch of its own.
+    private async Task<ReadOnlyMemory<byte>> InputAsync(DevToolsRequest request, CancellationToken stop)
+    {
+        (InspectedWindow window, Action<Utf8JsonWriter> fields) = await OnUiAsync(
+            () =>
+            {
+                InspectedWindow found = _commands.WindowOf(request);
+                return (found, DevToolsInput.Run(found, request));
+            },
+            stop,
+            batched: false
+        );
+        bool settled = await SettleAsync(window, stop);
+        return Result(request, json =>
+        {
+            json.WriteStartObject();
+            json.WriteNumber("window", window.Id);
+            fields(json);
+            json.WriteBoolean("settled", settled);
+            json.WriteEndObject();
+        });
+    }
+
+    // Whether the window came to rest: false when it still asks for frames at the limit, as with an animation that does not end, and for
+    // a hidden window, whose frames wait until it shows. A window that the input closed has no frame to wait for.
+    private async Task<bool> SettleAsync(InspectedWindow window, CancellationToken stop)
+    {
+        long start = _time.GetTimestamp();
+        while (true)
+        {
+            (bool open, bool requested, bool visible) = await OnUiAsync(
+                () => (_windows().Contains(window), window.Core.Frames.IsFrameRequested, window.Core.Frames.IsVisible),
+                stop
+            );
+            if (!open || !requested)
+            {
+                return true;
+            }
+
+            if (!visible || _time.GetElapsedTime(start) >= FrameLimit)
+            {
+                return false;
+            }
+
+            await Task.Delay(FramePoll, _time, stop);
+        }
+    }
+
+    private async Task<ReadOnlyMemory<byte>> ScreenshotAsync(DevToolsRequest request, CancellationToken stop)
+    {
+        var taken = new TaskCompletionSource<Screenshot>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _ = await OnUiAsync(
+            () =>
+            {
+                InspectedWindow window = _commands.WindowOf(request);
+                if (!window.Core.Frames.IsVisible)
+                {
+                    throw new DevToolsException(DevToolsError.NotShown, "The window is hidden or minimized, and draws nothing.");
+                }
+
+                window.Core.Frames.CaptureNextFrame(
+                    (pixels, width, height) =>
+                    {
+                        if (pixels is null)
+                        {
+                            taken.SetException(new DevToolsException(DevToolsError.NotShown, "The window draws nothing."));
+                        }
+                        else
+                        {
+                            taken.SetResult(new Screenshot(window.Id, pixels, width, height));
+                        }
+                    }
+                );
+                return true;
+            },
+            stop
+        );
+        Screenshot screenshot;
+        try
+        {
+            screenshot = await taken.Task.WaitAsync(FrameLimit, _time, stop);
+        }
+        catch (TimeoutException)
+        {
+            throw new DevToolsException(DevToolsError.Failed, "The window drew no frame in 1 second.");
+        }
+
+        byte[] png = screenshot.ToPng();
+        return Result(request, json =>
+        {
+            json.WriteStartObject();
+            json.WriteNumber("window", screenshot.Window);
+            json.WriteNumber("width", screenshot.Width);
+            json.WriteNumber("height", screenshot.Height);
+            json.WriteBase64String("png", png);
+            json.WriteEndObject();
+        });
+    }
+
+    // Runs work on the UI thread, between two frames, and gives its result or its exception back.
+    private Task<T> OnUiAsync<T>(Func<T> work, CancellationToken stop, bool batched = true)
+    {
+        var done = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _dispatcher.PostCallback(
+            _ =>
+            {
+                try
+                {
+                    done.SetResult(work());
+                }
+                catch (Exception exception)
+                {
+                    done.SetException(exception);
+                }
+            },
+            null,
+            batched
+        );
+        return done.Task.WaitAsync(stop);
+    }
+
+    // A reply with a result; the caller writes its value.
+    private static ReadOnlyMemory<byte> Result(DevToolsRequest request, Action<Utf8JsonWriter> value) =>
+        Line(json =>
+        {
+            json.WriteNumber("id", request.Id!.Value);
+            json.WritePropertyName("result");
+            value(json);
+        });
 
     private ReadOnlyMemory<byte> Greeting() =>
         Line(json =>
@@ -268,6 +397,11 @@ internal sealed class DevToolsServer : IDisposable
             json.WriteStartObject("error");
             json.WriteString("code", error.Code);
             json.WriteString("message", error.Message);
+            if (error.Node is { } node)
+            {
+                json.WriteString("node", node);
+            }
+
             json.WriteEndObject();
         });
 

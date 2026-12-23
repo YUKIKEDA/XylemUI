@@ -101,6 +101,14 @@ internal sealed class HeadlessTarget(IRenderTarget? inner) : IRenderTarget
         inner?.CaptureInto(list, image, clearColor, atlas, images);
 
     /// <inheritdoc/>
+    public Color[]? ReadBack(out int width, out int height)
+    {
+        width = 0;
+        height = 0;
+        return inner?.ReadBack(out width, out height);
+    }
+
+    /// <inheritdoc/>
     public void Present()
     {
         inner?.Present();

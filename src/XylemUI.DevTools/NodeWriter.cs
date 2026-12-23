@@ -281,7 +281,8 @@ internal sealed class NodeWriter
         _json.WriteEndArray();
     }
 
-    private static string Text(TrackSize track) => track.Min == track.Max ? Text(track.Max) : "minmax(" + Text(track.Min) + ", " + Text(track.Max) + ")";
+    private static string Text(TrackSize track) =>
+        track.Min == track.Max ? Text(track.Max) : "minmax(" + Text(track.Min) + ", " + Text(track.Max) + ")";
 
     private static string Text(TrackFunction track) =>
         track.Kind switch

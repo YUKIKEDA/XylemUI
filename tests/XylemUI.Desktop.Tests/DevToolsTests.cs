@@ -1,5 +1,6 @@
 using System.Text.Json;
 using XylemUI.Platform.Windows;
+using XylemUI.Testing.D3D11;
 using XylemUI.Testing.XUnit;
 using static XylemUI.Elements;
 
@@ -40,10 +41,50 @@ public sealed class DevToolsTests(UiThreadFixture ui)
         using var foundJson = JsonDocument.Parse(found);
         Assert.Single(foundJson.RootElement.GetProperty("nodes").EnumerateArray());
         using var treeJson = JsonDocument.Parse(tree);
-        Assert.Contains(
-            treeJson.RootElement.GetProperty("nodes").EnumerateArray(),
-            node => node.TryGetProperty("text", out JsonElement text) && text.GetString() == "x\uFFFD"
+        Assert.Contains(treeJson.RootElement.GetProperty("nodes").EnumerateArray(), node =>
+            node.TryGetProperty("text", out JsonElement text) && text.GetString() == "x\uFFFD"
         );
+    }
+
+    /// <summary>
+    /// A screenshot of the real renderer is the harness's picture of the same window, and a click finds a button by the text in it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An app of 60 by 40 on WARP: a blue button with the text "OK" that counts its clicks.
+    ///
+    /// Steps:
+    /// - Take the picture in a frame as the command screenshot does, and read the frame back with the harness; click the text "OK".
+    ///
+    /// Expected:
+    /// - The same pixels, some of them blue; one click.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task ScreenshotAndClick_OnTheRealRenderer()
+    {
+        int clicks = 0;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () => Box(Text(() => "OK")).Background(Color.FromRgb(0x0000FF)).OnClick(() => clicks++),
+            new HeadlessOptions
+            {
+                Width = 60,
+                Height = 40,
+                Renderer = () => new WarpRenderer(),
+            }
+        );
+        Color[]? taken = null;
+        app.Core.Frames.CaptureNextFrame((pixels, _, _) => taken = pixels);
+        _ = app.PumpAndSettle();
+
+        Assert.Equal(app.Capture(out _, out _), taken);
+        Assert.Contains(Color.FromRgb(0x0000FF), taken!);
+
+        var request = new DevToolsRequest();
+        request.Read("""{"id":1,"command":"click","key":"OK"}"""u8);
+        _ = DevToolsInput.Run(new InspectedWindow(1, "Headless", app.Core), request);
+        Assert.Equal(1, clicks);
+        _ = app.PumpAndSettle();
     }
 
     /// <summary>
@@ -111,7 +152,12 @@ public sealed class DevToolsTests(UiThreadFixture ui)
         var request = new DevToolsRequest();
         request.Read(System.Text.Encoding.UTF8.GetBytes(line));
         using var bytes = new MemoryStream();
-        using (var json = new Utf8JsonWriter(bytes, new JsonWriterOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }))
+        using (
+            var json = new Utf8JsonWriter(
+                bytes,
+                new JsonWriterOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }
+            )
+        )
         {
             commands.Run(request, json);
         }

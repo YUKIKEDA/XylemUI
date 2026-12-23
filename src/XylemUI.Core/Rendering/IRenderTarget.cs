@@ -34,6 +34,20 @@ internal interface IRenderTarget
     void CaptureInto(DisplayList list, ImageHandle image, Color clearColor, GlyphAtlas atlas, TextureCache images) { }
 
     /// <summary>
+    /// Copies what <see cref="Draw"/> drew last into memory and waits for it: called after it and before <see cref="Present"/>, for
+    /// the developer tools' screenshot (design §12.6). A target that draws nothing, as the tests' doubles, has nothing to copy.
+    /// </summary>
+    /// <param name="width">The width, in physical pixels; 0 with no copy.</param>
+    /// <param name="height">The height, in physical pixels; 0 with no copy.</param>
+    /// <returns>The colors from the top left, row by row, their alpha premultiplied; <see langword="null"/> for none.</returns>
+    Color[]? ReadBack(out int width, out int height)
+    {
+        width = 0;
+        height = 0;
+        return null;
+    }
+
+    /// <summary>
     /// Shows the back buffer.
     /// </summary>
     void Present();
