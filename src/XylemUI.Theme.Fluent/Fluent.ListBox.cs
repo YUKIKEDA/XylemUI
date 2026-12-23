@@ -322,6 +322,9 @@ public static partial class Fluent
         // after the list, inside the 8 at the end, so that the rows end 8 before the column's line as they start 8 after its start.
         private const float ColumnPadding = 8;
 
+        // The least height of a column view's row: the Files app's default (LayoutSizeKindHelper.cs lines 145 to 162).
+        private const float ColumnRowHeight = 32;
+
         // The marks the rows and the tiles read their hover, press, and focus from: one for each kind of part.
         private static readonly StateGroup RowGroup = new();
         private static readonly StateGroup TileGroup = new();
@@ -358,9 +361,11 @@ public static partial class Fluent
 
         // A column view's row (design §13.1, "列で階層を見せる一覧の値"): the list's row, the column's padding of 8 at the sides (CL line
         // 196 of the Files app's ColumnLayoutPage.xaml) added to the row's own, the chevron after the content, and the bar only while
-        // the row's node ends the path; a row of the path before it keeps the selected ground alone.
+        // the row's node ends the path; a row of the path before it keeps the selected ground alone. The row is at least 32 high, the
+        // Files app's default row of the columns view (LayoutSizeKindHelper.cs lines 145 to 162, LayoutSettingsService.cs line 354;
+        // the owner's decision on Issue #1095), not the list's 40.
         public Element ColumnRow(ListRowLook<T> look, Element content, IReadOnlySignal<bool> pathEnd, Element chevron) =>
-            Row(look, content, pathEnd, chevron, ColumnPadding, ColumnPadding - Primitive.ColumnViewGripWidth);
+            Row(look, content, pathEnd, chevron, ColumnPadding, ColumnPadding - Primitive.ColumnViewGripWidth, ColumnRowHeight);
 
         public Func<ListRowLook<T>, Element> Tiles(Func<ListRowLook<T>, Element> tile) => look => Tile(look, tile(look));
 
@@ -378,7 +383,7 @@ public static partial class Fluent
             return band;
         }
 
-        // A row (LR and LC): at least 40 high; its ground 4 in from the sides and 2 from the top and the bottom (LC lines 79 and
+        // A row (LR and LC): at least 40 high, or the height given; its ground 4 in from the sides and 2 from the top and the bottom (LC lines 79 and
         // 4002 to 4013) with the corners 4 (LR line 58); the content 16 from the row's start and 12 from its end (LR line 241), so
         // 12 and 8 inside the ground; the pill of 3 at the ground's start, max(16, H − 40) high and centered (LC lines 52 to 58,
         // 1749 to 1757, and 3937 to 3967), over the content (the Overlay mode, DependencyProperty.cpp line 578); the check box of
@@ -389,7 +394,8 @@ public static partial class Fluent
             IReadOnlySignal<bool>? barShown = null,
             Element after = default,
             float inset = 0,
-            float insetEnd = 0
+            float insetEnd = 0,
+            float minHeight = 40
         )
         {
             RowCheck? check = HasCheck ? new RowCheck(RowGroup) : null;
@@ -418,7 +424,7 @@ public static partial class Fluent
                 .CornerRadius(4)
                 .Padding(12, 0, 8, 0);
             _ = ThemeLayout.Grow(ground);
-            Element root = Elements.Row(ground).MinHeight(40).Padding(4 + inset, 2, 4 + insetEnd, 2).StateGroup(RowGroup);
+            Element root = Elements.Row(ground).MinHeight(minHeight).Padding(4 + inset, 2, 4 + insetEnd, 2).StateGroup(RowGroup);
             Computed<bool>? disabled = _isEnabled is { } isEnabled ? Computed.Create(() => !isEnabled(look.Item.Get())) : null;
             bool hasPill = HasPill;
             _ = Effect.Create(() =>

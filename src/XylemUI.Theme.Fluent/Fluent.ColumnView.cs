@@ -12,7 +12,7 @@ public static partial class Fluent
     /// Makes a column view (<see cref="Primitive.ColumnView{T, TKey}"/>) drawn as the Files app's columns in Fluent's tokens: each
     /// column 200 wide with a line of 1 in <see cref="FluentColors.ColorNeutralStroke2"/> at its right edge, a preview's too; each
     /// row the list box's row of <see cref="ListBox{T, TKey}(IReadOnlySignal{IReadOnlyList{T}}, Func{T, TKey}, SelectionModel{TKey}, Func{ListRowLook{T}, Element}, ListBoxOptions{T, TKey}?)"/>
-    /// 8 further in from the column's sides, with <see cref="FluentIcons.ChevronRight12Regular"/> at 12 in
+    /// 8 further in from the column's sides and at least 32 high, as the Files app's rows, with <see cref="FluentIcons.ChevronRight12Regular"/> at 12 in
     /// <see cref="FluentColors.ColorNeutralForeground2"/> after the content of a node with children. The row the path ends at has
     /// the selected ground and the bar; a row of the path before it has the selected ground alone. In high contrast the line is
     /// GrayText and the chevron takes the row's text color. The columns take Fluent's scroll bars; the options' own values win.

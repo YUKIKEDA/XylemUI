@@ -34,7 +34,7 @@ public sealed class FluentColumnViewTests
 
     /// <summary>
     /// Each column is 200 wide with a line of 1 in colorNeutralStroke2 at its right edge; a row is the list's row 8 further in from
-    /// the column's sides: 40 high, its ground 12 in from the column's start and 12 from its line, the width grip lying in the 12
+    /// the column's sides, but 32 high as the Files app's (the owner's decision): its ground 12 in from the column's start and 12 from its line, the width grip lying in the 12
     /// at the end, the corners 4, and the content 12 into the ground; a node with children shows ChevronRight12Regular at 12 in colorNeutralForeground2
     /// after the content, 8 in from the ground's end, and a node without children has no chevron.
     /// </summary>
@@ -47,7 +47,7 @@ public sealed class FluentColumnViewTests
     ///
     /// Expected:
     /// - The columns at x 0, 200, and 400, 200 wide, each with a right border of 1 in colorNeutralStroke2. "Documents"'s row 193
-    ///   by 40 at (0, 0), the column's 200 less the line's 1 and the width grip's 6; its ground (12, 2, 175, 36) with the corners
+    ///   by 32 at (0, 0), the column's 200 less the line's 1 and the width grip's 6; its ground (12, 2, 175, 28) with the corners
     ///   4, 12 after the column's start and 12 before its line at x 199, the grip lying in the 12 at the end; its content at x 24;
     ///   its chevron shown, ChevronRight12Regular at 12 in colorNeutralForeground2 ending at x 179.
     ///   "Music"'s chevron hidden, taking no room.
@@ -70,10 +70,10 @@ public sealed class FluentColumnViewTests
             Assert.Equal(200f, BoxOf(app, n).Width);
             Assert.Equal((Paint?)c.ColorNeutralStroke2, Visual(app, n).BorderPaint);
         });
-        Assert.Equal(new Rect(0, 0, 193, 40), BoxOf(app, documents.Root));
+        Assert.Equal(new Rect(0, 0, 193, 32), BoxOf(app, documents.Root));
         Rect ground = BoxOf(app, documents.Ground);
         Rect column = BoxOf(app, columns[0]);
-        Assert.Equal(new Rect(12, 2, 175, 36), ground);
+        Assert.Equal(new Rect(12, 2, 175, 28), ground);
         Assert.Equal(12f, ground.X - column.X);
         Assert.Equal(12f, column.X + column.Width - 1 - (ground.X + ground.Width));
         Assert.Equal(new CornerRadii(4), Visual(app, documents.Ground).Radii);
