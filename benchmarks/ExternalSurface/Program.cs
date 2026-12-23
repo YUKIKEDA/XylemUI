@@ -112,6 +112,31 @@ internal static unsafe class Scenes
 
             Console.WriteLine($"{{\"scene\":\"check\",\"devices\":\"{name}\",{result}}}");
         }
+
+        // Does an app reach the library's adapter from its LUID, as the contract asks, when that is WARP (a headless test)?
+        foreach (bool warp in (bool[])[false, true])
+        {
+            var ui = new Gpu(null, warp);
+            DXGI_ADAPTER_DESC description;
+            Gpu.Check(ui.Adapter()->GetDesc(&description), "GetDesc");
+            IDXGIFactory4* factory;
+            Gpu.Check(CreateDXGIFactory1(__uuidof<IDXGIFactory4>(), (void**)&factory), "CreateDXGIFactory1");
+            IDXGIAdapter* found;
+            HRESULT enumerated = factory->EnumAdapterByLuid(description.AdapterLuid, __uuidof<IDXGIAdapter>(), (void**)&found);
+            string result;
+            try
+            {
+                Gpu.Check(enumerated, "EnumAdapterByLuid");
+                _ = new SharedTexture(new Gpu(found, false), ui, 64, 64);
+                result = "\"opened\":true";
+            }
+            catch (InvalidOperationException e)
+            {
+                result = $"\"error\":\"{e.Message}\"";
+            }
+
+            Console.WriteLine($"{{\"scene\":\"luid\",\"warp\":{(warp ? "true" : "false")},{result}}}");
+        }
     }
 
     public static void Cost(int width, int height)
