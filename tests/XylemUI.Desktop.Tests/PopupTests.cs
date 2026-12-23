@@ -1,4 +1,5 @@
 using System.Numerics;
+using XylemUI.Primitives;
 using XylemUI.Testing.XUnit;
 using static XylemUI.Elements;
 
@@ -830,6 +831,193 @@ public sealed partial class PopupTests
 
         Assert.Equal(1, cancels);
         Assert.True(app.Input.Capture.IsNone);
+    }
+
+    /// <summary>
+    /// A modal popup with nothing in it that takes the focus takes the focus from what is behind it, whose keys and characters do not
+    /// reach it, and gives it back as it closes (design §7.2, Issue #1160).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A button that counts its clicks and a text field, and a modal popup of a box that takes no focus.
+    ///
+    /// Steps:
+    /// - Focus the button, or the field; in the inactive case, make the window inactive. Open the popup and settle; make the window
+    ///   active again. Read the focus. Press Enter; type "x". Close the popup and settle; read the focus.
+    ///
+    /// Expected:
+    /// - Nothing behind the popup has the focus while it is open: no click, and the field empty. The part focused at the opening has
+    ///   it again after the close.
+    /// </remarks>
+    /// <param name="field">Whether the field has the focus, or the button.</param>
+    /// <param name="inactive">Whether the popup opens while the window is not active.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task Modal_WithNothingToFocus_TakesTheKeysFromWhatIsBehind(bool field, bool inactive)
+    {
+        var open = Signal.Create(false);
+        var text = Signal.Create(string.Empty);
+        int clicks = 0;
+        Element button = default;
+        Element box = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Column(
+                button = Primitive.Button(Box().Width(50).Height(20), () => clicks++),
+                box = Primitive.TextField(text).Width(100),
+                Box().Width(100).Height(30).Popup(open, () => Box().Width(50).Height(50), new PopupOptions { IsModal = true })
+            )
+        );
+        _ = app.PumpAndSettle();
+        Assert.True(app.Focus(field ? box : button));
+        NodeHandle before = app.Tree.Focus.Focused;
+        app.SetActive(!inactive);
+        open.Set(true);
+        _ = app.PumpAndSettle();
+        app.SetActive(true);
+        NodeHandle during = app.Tree.Focus.Focused;
+
+        _ = app.Keyboard.Press(Key.Enter);
+        _ = app.Keyboard.Type("x");
+        _ = app.PumpAndSettle();
+        open.Set(false);
+        _ = app.PumpAndSettle();
+
+        Assert.True(during.IsNone);
+        Assert.Equal(0, clicks);
+        Assert.Equal(string.Empty, text.Get());
+        Assert.Equal(before, app.Tree.Focus.Focused);
+    }
+
+    /// <summary>
+    /// A modal popup takes the pointer from what is behind it from the moment it opens, before the frame that draws it first (design
+    /// §7.3, "Closing", Issue #1160).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A 100 x 30 button that counts its clicks over a 100 x 100 box that scrolls 1,000, with a modal popup filling the window.
+    ///
+    /// Steps:
+    /// - Open the popup, and run no frame. Click the button; turn the wheel over the box. Settle.
+    ///
+    /// Expected:
+    /// - No click, the box at its start, and the popup open.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Modal_BeforeItsFirstFrame_TakesThePointer()
+    {
+        var open = Signal.Create(false);
+        int clicks = 0;
+        Element scroller = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Column(
+                Primitive.Button(Box().Width(100).Height(30), () => clicks++).AlignSelf(AlignItems.Start),
+                scroller = Box(Box().Width(100).Height(1_000).FlexShrink(0)).Width(100).Height(100).Overflow(Overflow.Scroll, Overflow.Scroll),
+                Box().Popup(open, () => Box(), new PopupOptions { IsModal = true, Placement = PopupPlacement.Fill })
+            )
+        );
+        _ = app.PumpAndSettle();
+
+        open.Set(true);
+        _ = Assert.Single(app.Popups);
+        app.Pointer.Click(50, 15);
+        app.Input.Handle(
+            new PointerInput(
+                PointerInputKind.Wheel,
+                50,
+                80,
+                PointerButton.None,
+                PointerButtons.None,
+                KeyModifiers.None,
+                0,
+                TimeSpan.Zero,
+                PointerType.Mouse,
+                new Vector2(0, 40)
+            )
+        );
+        _ = app.PumpAndSettle();
+
+        Assert.Equal(0, clicks);
+        Assert.Equal(Vector2.Zero, app.Tree.ScrollStateOf(scroller.Node)?.OffsetValue ?? Vector2.Zero);
+        _ = Assert.Single(app.Popups);
+    }
+
+    /// <summary>
+    /// Tab passes a subtree that takes no input (<see cref="UiTree.SetInert"/>), as the focus does (Issue #1160).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A column of three focusable boxes, the second in a box that is inert.
+    ///
+    /// Steps:
+    /// - Focus the first; Tab.
+    ///
+    /// Expected:
+    /// - The third has the focus.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Tab_PassesAnInertSubtree()
+    {
+        Element first = default;
+        Element inert = default;
+        Element third = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Column(
+                first = Box().Width(50).Height(20).Focusable(),
+                inert = Box(Box().Width(50).Height(20).Focusable()),
+                third = Box().Width(50).Height(20).Focusable()
+            )
+        );
+        _ = app.PumpAndSettle();
+        app.Tree.SetInert(inert.Node, inert: true);
+        Assert.True(app.Focus(first));
+
+        _ = app.Keyboard.Press(Key.Tab);
+        _ = app.PumpAndSettle();
+
+        Assert.Equal(third.Node, app.Tree.Focus.Focused);
+    }
+
+    /// <summary>
+    /// A press before the frame that draws a modal popup first does not close it, though it closes on a press on its backdrop: the
+    /// second press of a double click that opens it (design §7.3, "Closing", Issue #1160).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A modal popup of a 50 x 50 box that closes on a press outside.
+    ///
+    /// Steps:
+    /// - Open the popup, and run no frame. Click at (300, 200). Settle; read whether it is open. Click there again; settle.
+    ///
+    /// Expected:
+    /// - Open after the first click, closed after the second.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Modal_BeforeItsFirstFrame_StaysOpenOnAPress()
+    {
+        var open = Signal.Create(false);
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Box()
+                .Width(100)
+                .Height(30)
+                .Popup(open, () => Box().Width(50).Height(50), new PopupOptions { IsModal = true, DismissOnOutsidePress = true })
+        );
+        _ = app.PumpAndSettle();
+
+        open.Set(true);
+        app.Pointer.Click(300, 200);
+        _ = app.PumpAndSettle();
+        bool afterFirst = open.Get();
+        app.Pointer.Click(300, 200);
+        _ = app.PumpAndSettle();
+
+        Assert.True(afterFirst);
+        Assert.False(open.Get());
     }
 
     /// <summary>

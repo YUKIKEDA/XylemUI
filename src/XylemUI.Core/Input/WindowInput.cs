@@ -1773,7 +1773,8 @@ internal sealed partial class WindowInput
     }
 
     // The popup whose list holds the point, the front popup first, and the front node of its list there; null and none when no
-    // popup's region holds it. A popup that leaves takes no pointer, and one not yet drawn has no list. The pointer's hit test and
+    // popup's region holds it. A popup that leaves takes no pointer, and one not yet drawn has no list: a modal one's root is hit
+    // everywhere then, and another one nowhere. The pointer's hit test and
     // the OS's (HitTestWindowControl) share it, so that both find the same popup.
     private PopupHandle? FrontPopupAt(int x, int y, out NodeHandle hit)
     {
@@ -1781,8 +1782,21 @@ internal sealed partial class WindowInput
         for (int i = open.Count - 1; i >= 0; i--)
         {
             PopupHandle popup = open[i];
-            if (popup.Closing || popup.List.Build == 0)
+            if (popup.Closing)
             {
+                continue;
+            }
+
+            if (popup.List.Build == 0)
+            {
+                // A modal popup takes the pointer from the moment it opens (design §7.3, "Closing"): with no list yet to say where
+                // its content is, its root takes every point.
+                if (popup.Options.IsModal)
+                {
+                    hit = popup.Root;
+                    return popup;
+                }
+
                 continue;
             }
 

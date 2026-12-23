@@ -219,6 +219,11 @@ internal sealed class OverlayPopupHost(UiTree tree) : IPopupHost
         if (options.IsModal)
         {
             ModalOpened?.Invoke(root);
+
+            // The keys do not reach what is behind either (design §7.2, IsModal): the node focused there loses the focus now, so that
+            // a popup with nothing to focus, or one opened while the window is not active, does not leave the keys and the input
+            // method to it. Its scope, pushed above, gives the focus back when the popup closes.
+            tree.Focus.Lose(tree.Focus.Focused, subtree: false);
         }
 
         tree.NoteWork();
@@ -446,7 +451,9 @@ internal sealed class OverlayPopupHost(UiTree tree) : IPopupHost
     {
         if (onBackdrop && pressed is not null)
         {
-            if (pressed.Options.DismissesOnOutsidePress && pressed.Block.KeepsOpen?.Invoke() != true)
+            // A popup not drawn yet has no backdrop a user could have pressed, and its root is hit everywhere: the second press of a
+            // double click that opens it does not close it.
+            if (pressed.List.Build != 0 && pressed.Options.DismissesOnOutsidePress && pressed.Block.KeepsOpen?.Invoke() != true)
             {
                 pressed.Block.Dismiss();
             }
