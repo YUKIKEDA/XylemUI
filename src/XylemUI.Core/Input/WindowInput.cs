@@ -83,6 +83,7 @@ internal sealed partial class WindowInput
         tree.Popups.ModalOpened = ReleaseCapturesBehind;
         tree.HoldsPointer = HoldsPointerIn;
         tree.Actions.Fallback = RunCoreAction;
+        tree.Focus.KeyCaptureChanged = ForgetKeys;
         tree.Actions.FallbackCan = CanRunCoreAction;
     }
 
@@ -163,7 +164,8 @@ internal sealed partial class WindowInput
         ReactiveRuntime.EnterBatch();
         try
         {
-            return RouteText(_tree.Focus.KeyTarget, input);
+            // Text that no key made (SendInput's) is dropped while a node captures the keys (design §7).
+            return _tree.Focus.KeyCapture is { Active: true } || RouteText(_tree.Focus.KeyTarget, input);
         }
         finally
         {
@@ -358,7 +360,15 @@ internal sealed partial class WindowInput
         if (input.Kind == KeyEventKind.Down)
         {
             focus.SetLastInputWasKeyboard(true);
+        }
 
+        if (TakeCaptured(input))
+        {
+            return true;
+        }
+
+        if (input.Kind == KeyEventKind.Down)
+        {
             // Alt shows the access keys (design §13.1, "Access keys"), as Windows' menus do.
             if (input.Key is Key.LeftAlt or Key.RightAlt)
             {
@@ -388,6 +398,31 @@ internal sealed partial class WindowInput
         }
 
         return DeliverKey(input, altUpAlone);
+    }
+
+    // Gives a key to the node that captures the keys, and to nothing else (design §7, "Taking the keys as they come"). Returns whether
+    // a node does.
+    private bool TakeCaptured(in KeyInput input)
+    {
+        if (_tree.Focus.KeyCapture is not { Active: true } capture)
+        {
+            return false;
+        }
+
+        if (capture.Deliver(this, input))
+        {
+            _tree.Focus.EndKeyCapture(KeyCaptureEnd.Escaped);
+        }
+
+        return true;
+    }
+
+    // Forgets the keys kept for a longer binding, and an Alt that went down alone, as a key capture begins or ends: a key of one side
+    // does not act on the other.
+    private void ForgetKeys()
+    {
+        ClearPendingKeys();
+        _altAlone = false;
     }
 
     // The rest of a key's delivery, after the keymap: the key handlers, then the defaults no handler stopped. Tab, Esc, and the
@@ -709,7 +744,18 @@ internal sealed partial class WindowInput
     }
 
     // The node a routed event starts from: the capture's while there is one, the node hit otherwise.
-    private NodeHandle Target(PointerState pointer) => CapturedNode(pointer) is { IsNone: false } captured ? captured : pointer.Hit;
+    private NodeHandle Target(PointerState pointer) => CapturedNode(pointer) is { IsNone: false } captured ? captured : LiveHit(pointer);
+
+    // The node hit, or none; a handler may have removed it since the hit test (Issue #1169).
+    private NodeHandle LiveHit(PointerState pointer)
+    {
+        if (!_tree.Nodes.IsAlive(pointer.Hit))
+        {
+            pointer.Hit = default;
+        }
+
+        return pointer.Hit;
+    }
 
     // The capture's node, or none; a capture whose node was removed is released.
     private NodeHandle CapturedNode(PointerState pointer)
@@ -813,10 +859,13 @@ internal sealed partial class WindowInput
 
         pointer.Hit = HitAt(input);
         bool enteredLink = FindLink(pointer, input);
+
+        // The leave of the link before may have removed the node.
+        NodeHandle hit = LiveHit(pointer);
         NodeHandle captured = CapturedNode(pointer);
         NodeHandle start =
-            captured.IsNone ? pointer.Hit
-            : IsSelfOrDescendant(pointer.Hit, captured) ? captured
+            captured.IsNone ? hit
+            : IsSelfOrDescendant(hit, captured) ? captured
             : default;
         int count = 0;
         for (NodeHandle node = start; !node.IsNone; node = _tree.Nodes.GetRef(node).Parent)
@@ -957,7 +1006,7 @@ internal sealed partial class WindowInput
         for (int i = 0; i < count; i++)
         {
             NodeHandle node = pointer.Pressed[i];
-            if (_tree.Nodes.IsAlive(node) && !HeldByAnother(pointer, node, pressed: true))
+            if (_tree.Nodes.IsAlive(node) && node != _tree.PressedByKey && !HeldByAnother(pointer, node, pressed: true))
             {
                 _tree.SetPseudoState(node, PseudoState.Pressed, on: false);
             }
@@ -1001,7 +1050,7 @@ internal sealed partial class WindowInput
     [MethodImpl(MethodImplOptions.NoInlining)]
     private bool PressOutsidePopups(PointerState pointer, in PointerInput input)
     {
-        NodeHandle hit = pointer.Hit;
+        NodeHandle hit = LiveHit(pointer);
         PopupHandle? pressed = hit.IsNone ? null : _tree.Popups.PopupContaining(hit);
         bool onBackdrop = pressed is not null && hit == pressed.Root;
         int open = _tree.Popups.Count;
@@ -1094,6 +1143,7 @@ internal sealed partial class WindowInput
                 if (
                     dragger is not null
                     && !_stopped
+                    && _tree.Nodes.IsAlive(_route[i])
                     && (kind == PointerEventKind.Move ? TryStartDrag(_route[i], dragger, input) : TryStartPan(_route[i], dragger, input))
                 )
                 {
@@ -1639,6 +1689,12 @@ internal sealed partial class WindowInput
     // Moves a container's position as ScrollBy does, and returns how far it moved on each axis.
     private Vector2 MoveBy(NodeHandle node, Vector2 delta, ScrollSource source)
     {
+        // A handler of the event that moves it may have removed the container.
+        if (!_tree.Nodes.IsAlive(node))
+        {
+            return Vector2.Zero;
+        }
+
         ScrollState? state = _tree.ScrollStateOf(node);
         Vector2 current = state?.OffsetValue ?? Vector2.Zero;
         Vector2 max = state?.MaxOffsetValue ?? _tree.ScrollRangeOf(node);

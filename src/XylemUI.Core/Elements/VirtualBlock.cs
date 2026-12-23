@@ -157,6 +157,27 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
     /// <inheritdoc/>
     public TileLines? Tiles => _tiles;
 
+    /// <summary>
+    /// Gets how many rows are made and how many of them hold a signal of their index, which only a row whose render asked for it
+    /// holds (design §13.1, "The table's looks").
+    /// </summary>
+    internal (int Made, int WithIndex) IndexSignals
+    {
+        get
+        {
+            int with = 0;
+            foreach (Row row in _rows.Values)
+            {
+                if (row.IndexSignal is not null)
+                {
+                    with++;
+                }
+            }
+
+            return (_rows.Count, with);
+        }
+    }
+
     // The length a row not measured yet takes: the option's, the mean of the rows measured, or 0 when neither is known yet.
     private float Estimate => _options.EstimatedExtent ?? (MeasuredRows > 0 ? (float)(MeasuredTotal / MeasuredRows) : 0);
 
@@ -836,12 +857,14 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
     {
         Computation? running = ReactiveRuntime.Current;
         ReactiveRuntime.Current = null;
+        _tree.Focus.HoldMoves();
         try
         {
             Reconcile(items);
         }
         finally
         {
+            _tree.Focus.ReleaseMoves();
             ReactiveRuntime.Current = running;
         }
     }
@@ -1100,6 +1123,7 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
         _ = items;
         Computation? running = ReactiveRuntime.Current;
         ReactiveRuntime.Current = null;
+        _tree.Focus.HoldMoves();
         try
         {
             if (_goneRows > 0)
@@ -1161,6 +1185,7 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
         }
         finally
         {
+            _tree.Focus.ReleaseMoves();
             ReactiveRuntime.Current = running;
         }
     }
@@ -1394,6 +1419,8 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
         Computation? running = ReactiveRuntime.Current;
         ReactiveRuntime.Current = null;
         ScopeHandle scope;
+        Signal<int>? asked = null;
+        VirtualRowIndex.Making outer = VirtualRowIndex.Begin(index);
         try
         {
             scope = Scope.Create(
@@ -1414,12 +1441,18 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
         }
         finally
         {
+            asked = VirtualRowIndex.End(outer);
             ReactiveRuntime.Current = running;
             UiTree.Current = previousTree;
             Scope.Exit(previousScope);
         }
 
-        var row = new Row(KeyAt(index), element.Node, scope, value, item) { Index = index, Live = true };
+        var row = new Row(KeyAt(index), element.Node, scope, value, item)
+        {
+            Index = index,
+            Live = true,
+            IndexSignal = asked,
+        };
         _rows[row.Key] = row;
         _rowOf[row.Node] = row;
         _order.Add(row);
@@ -1808,13 +1841,7 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
             return;
         }
 
-        NodeHandle focused = _tree.Focus.Focused;
-        if (_tree.Nodes.IsAlive(focused) && focused != _box && _tree.IsInSubtree(focused, _box))
-        {
-            _tree.Focus.Lose(focused);
-        }
-
-        _tree.DetachChildren(_box);
+        _tree.DropChildren(_box);
         _tree.SetVirtualHost(_box, null);
     }
 
@@ -1831,7 +1858,22 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
 
         public T Item { get; set; } = item;
 
-        public int Index { get; set; }
+        // The index now, -1 for a row whose item left; a row whose render asked for its index (VirtualRowIndex.Ask) has it in a signal
+        // too, which each write of an index of 0 or more sets (an equal one notifies nobody).
+        public int Index
+        {
+            get;
+            set
+            {
+                field = value;
+                if (value >= 0)
+                {
+                    IndexSignal?.Set(value);
+                }
+            }
+        }
+
+        public Signal<int>? IndexSignal { get; init; }
 
         public bool Live { get; set; }
 

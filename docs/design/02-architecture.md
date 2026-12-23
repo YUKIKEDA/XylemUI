@@ -207,6 +207,7 @@ static void Reevaluate(ComputationState computation)
 - **安定しなかったとき:** 打ち切った時点で次の cycle の queue にある Effect は、`Queued` のまま残り、次の flush で実行される（dirty の伝播は `Queued` で止まるので、捨てると二度と実行されなくなる）
 - **自分を読む Computed:** 評価中に自分を読むと `InvalidOperationException`。例外として保持し、`Get` で投げ直す
 - **`Effect.Create`:** 作った時点で1回実行する。その実行は `Batch` として扱い、中で `Set` した Signal の Effect は実行の後に flush する（途中で他の Effect が走らない）。flush の中で作った場合は、その flush の次の cycle に回る。S6a のレビューで、`Batch` の外で作ると自分が読む Signal の `Set` が次の無関係な `Set` まで処理されないことが分かり、こうした
+- **`ReactiveRuntime.WhenSettled`（internal、Issue #1614）:** 渡した処理を、今のバッチか flush に走る Effect が無くなった時に 1 回走らせる。その中で `Set` した Signal の Effect は、同じ flush の続きで走る。Effect が作ったノードが木に付いた後で、木をたどって知らせる先を選ぶ時に使う（後から作ったアイコンを、それを中に持つ部品だけに知らせる。§13.1「テーマ」）。使われない時、flush に足すのは数の比較 1 回で、割り当ては無い
 - **破棄:** `Effect.Dispose` と `Computed.Dispose` は依存への辺を外す。queue で待っている Effect を破棄すると、その Effect は実行されない。`Computed` を破棄しても読み手には通知しない。読み手は別の依存が変わって再実行されたとき、`Get` で `ObjectDisposedException` を受ける（Effect なら `ErrorReporting` へ）
 - **pull の再帰:** Computed の pull は鎖の長さに比例してスタックを使う。1,000 段は確かめたが、数万段の鎖は想定しない
 - **Computed の中の `Set`（S6b でオーナーが決定）:** Computed の計算中に `Signal.Set` すると、debug・release とも `InvalidOperationException`（Computed は副作用を持たない。自分を読む Computed と同じく、例外として保持して `Get` で投げ直す）。layout 中の `Get` / `Set` は §2.4.1 の不変条件違反
@@ -723,6 +724,8 @@ MaterializationChanged
   → 仮想化した箱（`.VirtualFor` を付けた箱）を LayoutRequest に載せ、箱が持つ AvailableSpace を使う（§3.4）。
     同じフレームで Materialization と layout を繰り返すとき（§3.4「P02e で入れる形」の「フレームの中の段」）も、
     2 回目以降は同じ箱をこの理由で載せ直すだけで、作った行ごとには載せない。
+    pass が箱の大きさに使った内容の長さが、行を測った後の内容の長さと違う時（同じ「フレームの中の段」、Issue #1188 の項目 5a）は、
+    箱の大きさが変わるので、IntrinsicSizeChanged として親へ伝え、親の layout の境界から載せ直す。
 ```
 
 layout が出す値（`ScrollState` の範囲、`LayoutSizeState` の大きさ）を書いた後の Effect が木を変えた時も、同じフレームで Materialization と layout を繰り返す（行 B5 の Grill の Q20。上限は 10 回で、残った要求は次のフレームに回す。§3.4.1「layout が出す値を Signal に書く時」）。繰り返しで載る根は、木を変えたノードが付けた印のとおりで、ほかの根は載せ直さない。
