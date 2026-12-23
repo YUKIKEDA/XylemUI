@@ -554,14 +554,15 @@ public sealed partial class AccessibilityTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A column of a group "owner", a box 20 high, and a box that holds the button "x", owned by the group; the tree made.
+    /// - A column of a group "owner" and a group 200 high; the second holds a box 20 high, and below it a box that holds the button
+    ///   "x", owned by the first group; the tree made.
     ///
     /// Steps:
     /// - Set the box's height to 50; settle; read x's box, and compare the tree with one made from scratch.
     ///
     /// Expected:
-    /// - x's top is 30 lower than before; the trees the same. Before the fix, the box around x moved, which does not hold x's node, and
-    ///   x kept its old box.
+    /// - x's top is 30 lower than before; the trees the same. Before the fix, only the second group's children were placed again, and x,
+    ///   which is not one of them, kept its old box.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -575,7 +576,8 @@ public sealed partial class AccessibilityTests
             owner = Named("owner", SemanticsRole.Group);
             box = Box().Width(20).Height(20);
             x = Named("x", SemanticsRole.Button);
-            return Column(owner, box, Box(x.AccessibleOwner(Signal.Create(owner))));
+            var group = new AccessibilityInfo { Role = SemanticsRole.Group, Name = "group" };
+            return Column(owner, Column(box, Box(x.AccessibleOwner(Signal.Create(owner)))).Height(200).Accessible(group));
         });
         _ = app.PumpAndSettle();
         AccessibilityTree tree = app.AccessibilityTree();
