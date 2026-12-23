@@ -32,6 +32,11 @@ internal sealed class Win32FileDialogs(Win32Window owner) : IFileDialogHost
     /// </summary>
     internal Action<int>? CloseAttempted { get; init; }
 
+    /// <summary>
+    /// Gets what runs on a dialog's thread at its first folder, from when its Close takes effect; for the tests.
+    /// </summary>
+    internal Action? Ready { get; init; }
+
     /// <inheritdoc/>
     [UiThreadOnly]
     public Task<string[]?> ShowAsync(FileDialogRequest request, CancellationToken close)
@@ -45,6 +50,7 @@ internal sealed class Win32FileDialogs(Win32Window owner) : IFileDialogHost
         dialog.Completed = () => Complete(dialog, done);
         dialog.Started = DialogThreadStarted;
         dialog.CloseAttempted = CloseAttempted;
+        dialog.Ready = Ready;
         if (close.CanBeCanceled)
         {
             dialog.Registration = close.Register(static state => ((Win32FileDialog)state!).RequestClose(), dialog);
@@ -117,6 +123,12 @@ internal sealed unsafe class Win32FileDialog
     // dialog.rs lines 175 to 194 use the same 100 ms).
     private const uint ClosePollMilliseconds = 100;
 
+    // The ticks a close waits for the dialog's first folder before it tries anyway: a dialog that never reports one still closes.
+    private const int ReadyWaitTicks = 20;
+
+    // The ticks a Close that succeeded is asked again while Show has not returned: the safety net has an end.
+    private const int RepeatTicks = 10;
+
     // The cancel the user's own gives: Show returns it, and the dialog has no result (Microsoft Learn's IModalWindow::Show).
     private static readonly HRESULT Cancelled = HRESULT_FROM_WIN32(TerraFX.Interop.Windows.ERROR.ERROR_CANCELLED);
 
@@ -129,7 +141,12 @@ internal sealed unsafe class Win32FileDialog
     private readonly UiDispatcher _dispatcher;
     private IFileDialog* _dialog;
     private volatile bool _closeRequested;
-    private bool _closed;
+
+    // Set at the dialog's first OnFolderChange: from then its Close takes effect. A Close before that can return S_OK and leave the
+    // dialog open (CI run 51276430533 of PR #1641: S_OK 63 ms after the window showed, and the dialog still open 10 s later).
+    private bool _ready;
+    private int _waitedTicks;
+    private int _repeats;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="Win32FileDialog"/> class.
@@ -155,6 +172,9 @@ internal sealed unsafe class Win32FileDialog
 
     /// <summary>Gets or sets what runs on the dialog's thread after each close (<see cref="Win32FileDialogs.CloseAttempted"/>).</summary>
     public Action<int>? CloseAttempted { get; set; }
+
+    /// <summary>Gets or sets what runs on the dialog's thread at its first folder (<see cref="Win32FileDialogs.Ready"/>).</summary>
+    public Action? Ready { get; set; }
 
     /// <summary>Gets the chosen paths; <see langword="null"/> when the dialog closed without a choice.</summary>
     public string[]? Paths { get; private set; }
@@ -190,12 +210,36 @@ internal sealed unsafe class Win32FileDialog
     {
         Win32FileDialog? dialog = _current;
 
-        // A Close that failed left the dialog open, so it is asked again at the next tick; one that succeeded is not repeated.
-        if (dialog is { _closeRequested: true, _closed: false } && dialog._dialog is not null)
+        // The timer's message comes when the dialog's loop is idle. A close waits for the dialog's first folder (_ready), or tries
+        // anyway after ReadyWaitTicks; a Close that failed is asked again, and one that succeeded only RepeatTicks more times.
+        if (dialog is not { _closeRequested: true, _dialog: not null } || dialog._repeats > RepeatTicks)
         {
-            HRESULT result = dialog._dialog->Close(Cancelled);
-            dialog._closed = result.SUCCEEDED;
-            dialog.CloseAttempted?.Invoke(result.Value);
+            return;
+        }
+
+        if (!dialog._ready && ++dialog._waitedTicks < ReadyWaitTicks)
+        {
+            return;
+        }
+
+        HRESULT result = dialog._dialog->Close(Cancelled);
+        if (result.SUCCEEDED)
+        {
+            dialog._repeats++;
+        }
+
+        dialog.CloseAttempted?.Invoke(result.Value);
+    }
+
+    /// <summary>
+    /// Notes the dialog's folder change on its thread (<see cref="FileDialogEvents"/>): from its first, a Close takes effect.
+    /// </summary>
+    internal static void FolderChanged()
+    {
+        if (_current is { _ready: false } dialog)
+        {
+            dialog._ready = true;
+            dialog.Ready?.Invoke();
         }
     }
 
@@ -250,10 +294,13 @@ internal sealed unsafe class Win32FileDialog
         IFileDialog* dialog = null;
         Com.ThrowIfFailed(CoCreateInstance(&clsid, null, (uint)CLSCTX.CLSCTX_INPROC_SERVER, &iid, (void**)&dialog), "CoCreateInstance");
         nuint timer = 0;
+        FileDialogEvents* events = FileDialogEvents.Create();
+        uint cookie = 0;
         try
         {
             _dialog = dialog;
             Set(dialog);
+            Com.ThrowIfFailed(dialog->Advise((IFileDialogEvents*)events, &cookie), "IFileDialog::Advise");
             _current = this;
             timer = SetTimer(HWND.NULL, 0, ClosePollMilliseconds, &OnTimer);
 
@@ -281,7 +328,13 @@ internal sealed unsafe class Win32FileDialog
 
             _current = null;
             _dialog = null;
+            if (cookie != 0)
+            {
+                _ = dialog->Unadvise(cookie);
+            }
+
             _ = dialog->Release();
+            _ = ((IUnknown*)events)->Release();
         }
     }
 

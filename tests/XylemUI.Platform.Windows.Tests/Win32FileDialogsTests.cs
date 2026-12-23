@@ -97,6 +97,73 @@ public sealed class Win32FileDialogsTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// A token cancelled while the dialog starts, just after its window shows, or once it has shown for a while, closes it each
+    /// time: a close waits for the point where the dialog takes it (design §6.0.3).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A Windows host and a shown window on the UI thread; the watchdog stops each loop after 5 s.
+    ///
+    /// Steps:
+    /// - Five times: open a file dialog owned by the window with a token; cancel the token the given time after the dialog's
+    ///   thread started; run the loop until the task completes.
+    ///
+    /// Expected:
+    /// - Every task completed before the watchdog with null, and the dialog's thread has no visible window left.
+    /// </remarks>
+    /// <param name="delay">The time from the start of the dialog's thread to the cancel, in milliseconds.</param>
+    [Theory]
+    [Trait("Category", "OsTiming")]
+    [InlineData(0)]
+    [InlineData(100)]
+    [InlineData(1000)]
+    public void TokenCancelledAnyTime_ClosesTheDialog(int delay) =>
+        ui.Invoke(() =>
+        {
+            using var app = new Win32PlatformApp();
+            using var window = new Win32Window("owner", 200, 100);
+            window.Show();
+            for (int run = 0; run < 5; run++)
+            {
+                using var trace = new DialogTrace();
+                Win32FileDialogs dialogs = trace.Dialogs(window);
+                using var close = new CancellationTokenSource();
+                Task<string[]?>? shown = null;
+                long cancelAt = 0;
+                using var watchdog = new LoopWatchdog();
+                using var ticker = new WakeTicker(TimeSpan.FromMilliseconds(10));
+                LoopTestHelpers.RunLoop(
+                    watchdog,
+                    () =>
+                    {
+                        _ = trace.Windows();
+                        if (cancelAt == 0 && trace.Started)
+                        {
+                            cancelAt = Environment.TickCount64 + delay;
+                        }
+
+                        if (cancelAt != 0 && !close.IsCancellationRequested && Environment.TickCount64 >= cancelAt)
+                        {
+                            trace.Mark("token cancelled");
+                            close.Cancel();
+                        }
+
+                        return trace.Completed(shown);
+                    },
+                    () => shown = dialogs.ShowAsync(new FileDialogRequest(FileDialogKind.OpenFile, new OpenFileOptions()), close.Token)
+                );
+
+                bool expired = watchdog.Expired;
+                trace.CloseLeftOpen(close, shown);
+                string message = $"run {run}: {trace}";
+                Assert.False(expired, message);
+                Assert.True(shown!.IsCompletedSuccessfully, message);
+                Assert.Null(shown.Result);
+                Assert.Empty(trace.Windows());
+            }
+        });
+
+    /// <summary>
     /// A window asked to be destroyed while its dialog is open is hidden and kept, the dialog closes, and the window is destroyed
     /// once the dialog's thread has returned (design §6.0.3, "持ち主の窓が閉じる時").
     /// </summary>
@@ -179,8 +246,8 @@ public sealed class Win32FileDialogsTests(UiThreadFixture ui)
     ///   it; the watchdog stops the loop after 5 s.
     ///
     /// Steps:
-    /// - Open a save dialog owned by the window in that folder, with the file's name and the question on. Once the dialog's window
-    ///   shows, press its Save button (<c>WM_COMMAND</c> with <c>IDOK</c>); once a second window shows on the dialog's thread,
+    /// - Open a save dialog owned by the window in that folder, with the file's name and the question on. Once the dialog has
+    ///   reported its first folder and its window shows, press its Save button (<c>WM_COMMAND</c> with <c>IDOK</c>); once a second window shows on the dialog's thread,
     ///   cancel the token. Run the loop until the task completes.
     ///
     /// Expected:
@@ -206,7 +273,7 @@ public sealed class Win32FileDialogsTests(UiThreadFixture ui)
                 var options = new SaveFileOptions { SuggestedFolder = folder, SuggestedFileName = "existing.txt" };
                 using var close = new CancellationTokenSource();
                 Task<string[]?>? shown = null;
-                long pressedAt = 0;
+                bool pressed = false;
                 bool questionShown = false;
                 using var watchdog = new LoopWatchdog();
                 using var ticker = new WakeTicker(TimeSpan.FromMilliseconds(20));
@@ -217,15 +284,11 @@ public sealed class Win32FileDialogsTests(UiThreadFixture ui)
                         List<HWND> shownWindows = trace.Windows();
                         if (!close.IsCancellationRequested)
                         {
-                            // A press that came before the dialog could take it is lost, so the button is pressed again each
-                            // second while the dialog is alone and can be used.
-                            if (
-                                shownWindows.Count == 1
-                                && IsWindowEnabled(shownWindows[0]) != BOOL.FALSE
-                                && Environment.TickCount64 - pressedAt >= 1000
-                            )
+                            // Pressed once, after the dialog's first folder: a press before it is not the user's (CI run
+                            // 51276430533 pressed at 142 ms, five times, and no question came).
+                            if (!pressed && trace.Ready && shownWindows.Count == 1 && IsWindowEnabled(shownWindows[0]) != BOOL.FALSE)
                             {
-                                pressedAt = Environment.TickCount64;
+                                pressed = true;
                                 trace.Mark("Save pressed");
                                 _ = PostMessageW(shownWindows[0], WM.WM_COMMAND, IDOK, 0);
                             }
@@ -313,13 +376,35 @@ public sealed class Win32FileDialogsTests(UiThreadFixture ui)
         });
 
     // The visible top-level windows of a thread.
-    private static unsafe List<HWND> VisibleWindows(uint thread)
+    private static unsafe List<HWND> VisibleWindows(uint thread) => ThreadWindows(thread, &AddVisible);
+
+    // Every top-level window of a thread, with its class, whether it is visible and enabled, and its title.
+    private static unsafe string DescribeWindows(uint thread)
+    {
+        var text = new StringBuilder();
+        char* buffer = stackalloc char[128];
+        foreach (HWND window in ThreadWindows(thread, &AddAny))
+        {
+            int length = GetClassNameW(window, buffer, 128);
+            string name = new(buffer, 0, Math.Max(length, 0));
+            length = GetWindowTextW(window, buffer, 128);
+            string title = new(buffer, 0, Math.Max(length, 0));
+            _ = text.Append(
+                CultureInfo.InvariantCulture,
+                $"[{name} '{title}' visible={IsWindowVisible(window) != BOOL.FALSE} enabled={IsWindowEnabled(window) != BOOL.FALSE}] "
+            );
+        }
+
+        return text.Length == 0 ? "none" : text.ToString().TrimEnd();
+    }
+
+    private static unsafe List<HWND> ThreadWindows(uint thread, delegate* unmanaged<HWND, LPARAM, BOOL> add)
     {
         var found = new List<HWND>();
         GCHandle handle = GCHandle.Alloc(found);
         try
         {
-            _ = EnumThreadWindows(thread, &AddVisible, GCHandle.ToIntPtr(handle));
+            _ = EnumThreadWindows(thread, add, GCHandle.ToIntPtr(handle));
         }
         finally
         {
@@ -327,6 +412,13 @@ public sealed class Win32FileDialogsTests(UiThreadFixture ui)
         }
 
         return found;
+    }
+
+    [UnmanagedCallersOnly]
+    private static BOOL AddAny(HWND window, LPARAM list)
+    {
+        ((List<HWND>)GCHandle.FromIntPtr(list).Target!).Add(window);
+        return BOOL.TRUE;
     }
 
     [UnmanagedCallersOnly]
@@ -346,6 +438,7 @@ public sealed class Win32FileDialogsTests(UiThreadFixture ui)
         private readonly Stopwatch _clock = Stopwatch.StartNew();
         private readonly StringBuilder _lines = new();
         private readonly ManualResetEventSlim _started = new();
+        private readonly ManualResetEventSlim _ready = new();
         private uint _thread;
         private int _windowCount = -1;
         private bool _completed;
@@ -361,7 +454,18 @@ public sealed class Win32FileDialogsTests(UiThreadFixture ui)
                     _started.Set();
                 },
                 CloseAttempted = result => Mark($"Close returned 0x{result:X8}"),
+                Ready = () =>
+                {
+                    Mark("first folder");
+                    _ready.Set();
+                },
             };
+
+        // Whether the dialog reported its first folder, from when it takes a press and a close.
+        public bool Ready => _ready.IsSet;
+
+        // Whether the dialog's thread has started.
+        public bool Started => _started.IsSet;
 
         // The visible windows of the dialog's thread; a change of their number is marked.
         public List<HWND> Windows()
@@ -412,7 +516,7 @@ public sealed class Win32FileDialogsTests(UiThreadFixture ui)
             );
             if (!_completed)
             {
-                Mark("still open 5 s after the cancel");
+                Mark("still open 5 s after the cancel, with the windows of its thread " + DescribeWindows(_thread));
             }
         }
 
@@ -432,6 +536,10 @@ public sealed class Win32FileDialogsTests(UiThreadFixture ui)
             }
         }
 
-        public void Dispose() => _started.Dispose();
+        public void Dispose()
+        {
+            _started.Dispose();
+            _ready.Dispose();
+        }
     }
 }
