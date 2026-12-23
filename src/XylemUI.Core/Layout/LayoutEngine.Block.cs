@@ -290,7 +290,8 @@ internal static partial class LayoutEngine
                 parentSize,
                 new AvailableSize(AvailableSpace.Definite(stretchWidth), AvailableSpace.MaxContent),
                 SizingMode.InherentSize,
-                RequestedAxis.Both
+                RequestedAxis.Both,
+                KnownHeightIsContentSize: heightFromContent
             );
             Size laidOut = LayoutChild(tree, child, in input, commit);
             if (commit)
