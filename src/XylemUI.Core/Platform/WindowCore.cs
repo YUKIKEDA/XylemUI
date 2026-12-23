@@ -179,6 +179,8 @@ internal sealed class WindowCore : IDisposable
     /// form is the settings' at this time.
     /// </summary>
     /// <remarks>
+    /// The wrapper and the root function run in one batch (design §2.2.1): an effect that reads a signal they write runs again after
+    /// the root function returned and before the first frame, or, when a batch or a flush is already running, when that one ends.
     /// The frame the root function's nodes asked for is the first one, which the size runs at once: without the cancel, an empty
     /// frame ran after it (found by the headless app's check at its end, row P02a). A frame that one asks for stays. A root function
     /// that throws, or that returns no node of the window's tree with no parent, goes to <see cref="ErrorReporting"/>, and the error
@@ -234,32 +236,34 @@ internal sealed class WindowCore : IDisposable
         {
             // Under the app's root wherever the window was opened from: under a button's handler, the window would go when the part
             // that has the button is made again (design §6.0.1, "Scope の持ち主とアプリの根").
-            _rootScope = Scope.CreateUnder(
-                AppCore.Current?.RootScope.Value ?? default,
-                () =>
-                {
-                    Element content = locale.Provide(Tree, () =>
-                        windowAppearance.Provide(() => WindowSurface.Current.Provide(Surface, () => WindowControls.Current.Provide(Controls, body)))
-                    );
-                    if (!ReferenceEquals(content.Tree, Tree))
+            // One batch around the scope: each signal the root writes would otherwise run every effect made before it, which grows
+            // with the square of the parts (Issue #1614). A root that throws has its scope disposed before the batch ends, so none of
+            // its effects runs again.
+            ReactiveRuntime.Batch(() =>
+                _rootScope = Scope.CreateUnder(
+                    AppCore.Current?.RootScope.Value ?? default,
+                    () =>
                     {
-                        throw new InvalidOperationException("The wrapper must return a node of the window's tree.");
-                    }
+                        Element content = locale.Provide(Tree, () =>
+                            windowAppearance.Provide(() =>
+                                WindowSurface.Current.Provide(Surface, () => WindowControls.Current.Provide(Controls, body))
+                            )
+                        );
+                        if (!ReferenceEquals(content.Tree, Tree))
+                        {
+                            throw new InvalidOperationException("The wrapper must return a node of the window's tree.");
+                        }
 
-                    if (!Tree.Nodes.GetRef(content.Node).Parent.IsNone)
-                    {
-                        throw new InvalidOperationException("The wrapper must return a node with no parent.");
-                    }
+                        if (!Tree.Nodes.GetRef(content.Node).Parent.IsNone)
+                        {
+                            throw new InvalidOperationException("The wrapper must return a node with no parent.");
+                        }
 
-                    // One change for the readers of what an action can do: the node is in the tree and is where a route starts
-                    // with no focus.
-                    ReactiveRuntime.Batch(() =>
-                    {
                         Tree.AppendChild(RootNode, content.Node);
                         Tree.KeyRoot = content.Node;
-                    });
-                },
-                scopeName
+                    },
+                    scopeName
+                )
             );
         }
         finally
@@ -400,8 +404,17 @@ internal sealed class WindowCore : IDisposable
     {
         try
         {
-            Element content = root();
-            ErrorNode.Verify(Tree, content, "The root function must return a node of the window's tree with no parent.");
+            // In a scope of its own, as a part of Show and a row of For: what a root function that throws has made goes with it, so its
+            // effects do not run when the batch ends.
+            Element content = default;
+            _ = Scope.Create(
+                () =>
+                {
+                    content = root();
+                    ErrorNode.Verify(Tree, content, "The root function must return a node of the window's tree with no parent.");
+                },
+                scopeName
+            );
             return content;
         }
         catch (Exception exception) when (exception is not InvariantViolationException)

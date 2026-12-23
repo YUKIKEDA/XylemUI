@@ -552,5 +552,7 @@ internal sealed class Scene : IDisposable
     {
         public FontMatch ResolveFont(ReadOnlySpan<char> text, int start, TextLanguage language, in FontRequest request) =>
             new(font, text.Length - start, 1);
+
+        public IReadOnlyList<FontFamilyName> FontFamilies(TextLanguage language) => [];
     }
 }
