@@ -634,6 +634,7 @@ public sealed class FluentInputTests
     /// - A wrapped app, light, of a text field and a button.
     ///
     /// Steps:
+    /// - Focus the field and settle, then the button and settle.
     /// - Run 100 frames of 16 ms, focusing the field before the first of each 20 and the button before the eleventh, outside the
     ///   measure.
     ///
@@ -652,6 +653,14 @@ public sealed class FluentInputTests
         );
         _ = app.PumpAndSettle();
         var input = new Element(app.Tree, First(app, field.Node));
+
+        // The line's first two moves make what a process makes once: the runtime has two queues of effects, which take turns, and
+        // each makes its list for a depth when it first meets an effect of that depth (EffectQueue). The 10 runs that are not
+        // measured only focus the button, so without this the test passed only after another that had moved an effect of that depth.
+        _ = app.Focus(input);
+        _ = app.PumpAndSettle();
+        _ = app.Focus(other);
+        _ = app.PumpAndSettle();
 
         _ = PerformanceAssert.DoesNotAllocate(
             100,
