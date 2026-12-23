@@ -11,11 +11,14 @@ public static partial class Primitive
 {
     private static readonly PropertyGridOptions DefaultPropertyGridOptions = new();
 
+    // A category's header with no theme: the category's text.
+    private static readonly Func<string, Element> PlainHeader = static category => Elements.Text(category);
+
     /// <summary>
     /// Makes a property grid (design §13.1, "PropertyGrid"): the items the app writes out, each a row with its name, its description,
     /// its editor, and, while its value is not the default, a "Reset to default" button, under the header of its category. The
     /// categories and the items are in the order of <paramref name="items"/>, and the rows are a list box's with groups that take no
-    /// focus: the headers stay at the start of the viewport while their rows scroll, and Tab walks the editors and the buttons in the
+    /// focus: the headers scroll with their rows and do not stay at the start of the viewport, as on a settings page, and Tab walks the editors and the buttons in the
     /// order of the items, making the rows it reaches. A search field above the items hides the items that do not match what is
     /// typed, and the categories left empty: each word typed starts a word of the item's name, description, or category, compared
     /// as ordinal text with the case ignored. While none matches, the grid shows "No results found", which assistive technology
@@ -199,7 +202,14 @@ public static partial class Primitive
 
             _ = Effect.Create(Filter);
             var selection = new SelectionModel<ShownKey<TKey>>(SelectionMode.None);
-            Element list = new PropertyListState<TKey>(_shown, selection, Row, new ListBoxOptions<PropertyItem, ShownKey<TKey>>())
+            Func<string, Element> header = options.CategoryHeader ?? PlainHeader;
+            Element list = new PropertyListState<TKey>(
+                _shown,
+                selection,
+                Row,
+                header,
+                new ListBoxOptions<PropertyItem, ShownKey<TKey>> { ScrollBars = options.ScrollBars, StickyGroupHeaders = false }
+            )
                 .FromSpliced(_shown)
                 .Build();
             UiTree tree = list.Tree!;
@@ -208,14 +218,16 @@ public static partial class Primitive
             // The text shown while nothing matches, which assistive technology reads politely as it appears (Flutter's announcement
             // noResultsFound, widgets_en.arb line 16).
             Element empty = LiveText.Polite(() => _noMatch.Get() ? _strings.Get().NoResultsFound : string.Empty);
-            _ = Effect.Create(() => ThemeLayout.Show(empty, _noMatch.Get()));
+            Element notice = options.NoResults is { } hold ? hold(empty) : empty;
+            _ = Effect.Create(() => ThemeLayout.Show(notice, _noMatch.Get()));
             if (!options.Search)
             {
-                return Column(empty, list);
+                return Column(notice, list);
             }
 
-            Element search = SearchField(_query, new SearchFieldOptions { FieldMade = NameSearch });
-            return Column(search, empty, list);
+            var named = new SearchFieldOptions { FieldMade = NameSearch };
+            Element search = options.SearchField is { } make ? make(_query, named) : SearchField(_query, named);
+            return Column(search, notice, list);
         }
 
         // Names the search field by the window's strings (Flutter's searchFieldLabel, material_en.arb line 437).
@@ -448,7 +460,19 @@ public static partial class Primitive
             UiTree tree = name.Tree!;
             _ = Effect.Create(() => ThemeLayout.Show(description, item.Get().Description is not null));
             Element reset = Show(Computed.Create(() => item.Get().Reset is not null), () => ResetButton(item));
-            Element field = Field(name, first.Editor, new FieldOptions { Help = description, Layout = parts => Lay(parts, reset, tree) });
+            Func<PropertyRowLook, Element>? lay = options.Row;
+            Element field = Field(
+                name,
+                first.Editor,
+                new FieldOptions
+                {
+                    Help = description,
+                    Layout = parts =>
+                        lay is null
+                            ? Lay(parts, reset, tree)
+                            : lay(new PropertyRowLook(item, parts.Label!.Value, reset, parts.Help!.Value, parts.Message, parts.Control)),
+                }
+            );
             return Box(field);
         }
 
@@ -482,7 +506,8 @@ public static partial class Primitive
 
                 _ = ThemeLayout.Show(button, shows);
             });
-            return button.Tooltip(() => Elements.Text(() => _strings.Get().ResetToDefaultLabel));
+            _ = button.Tooltip(() => Elements.Text(() => _strings.Get().ResetToDefaultLabel));
+            return options.ResetButton is { } dress ? dress(button) : button;
         }
 
         // Gives the focus of a button that hides to the first node of its row, after it, that takes the focus: the editor.
@@ -540,12 +565,12 @@ public static partial class Primitive
         ListSignal<PropertyItem, ShownKey<TKey>> shown,
         SelectionModel<ShownKey<TKey>> selection,
         Func<ListRowLook<PropertyItem>, Element> look,
+        Func<string, Element> header,
         ListBoxOptions<PropertyItem, ShownKey<TKey>> settings
-    ) : GroupedListBoxState<PropertyItem, ShownKey<TKey>, string>(shown, shown.Key, selection, look, CategoryOf, CategoryHeader, settings)
+    ) : GroupedListBoxState<PropertyItem, ShownKey<TKey>, string>(shown, shown.Key, selection, look, CategoryOf, header, settings)
         where TKey : notnull
     {
         private static readonly Func<PropertyItem, string> CategoryOf = static item => item.Category;
-        private static readonly Func<string, Element> CategoryHeader = static category => Elements.Text(category);
 
         protected override bool RowsTakeFocus => false;
 

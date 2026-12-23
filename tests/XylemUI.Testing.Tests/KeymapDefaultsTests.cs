@@ -56,8 +56,8 @@ public sealed class KeymapDefaultsTests
     }
 
     /// <summary>
-    /// A group registered again adds nothing, a group comes to a keymap once (so a default row the app took out stays out), and a
-    /// group of a package that is not registered, or a second method for a group's number, is refused.
+    /// A group registered again adds nothing, a group comes to a keymap once (so a default row the app took out stays out), a group
+    /// of a package that is not registered yet comes when the package does, and a second method for a group's number is refused.
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -65,14 +65,18 @@ public sealed class KeymapDefaultsTests
     ///
     /// Steps:
     /// - Take the group's <c>ctrl-q</c> row out of the keymap. Register the group 1 again, then the group 2.
-    /// - Register a group for a method that names no package; register the group 1 with the method of the group 2.
+    /// - Register the group 1 of a second package, whose method adds the rows of the group 3, before the package; then the package.
+    /// - Register the group 1 with the method of the group 2.
     ///
     /// Expected:
-    /// - The keymap has the package's row, the group 1's <c>ctrl-p</c> row, and the group 2's row: no <c>ctrl-q</c> row came back.
-    /// - The last two throw <see cref="InvalidOperationException"/>.
+    /// - After the first step, the keymap has the package's row, the group 1's <c>ctrl-p</c> row, and the group 2's row: no
+    ///   <c>ctrl-q</c> row came back.
+    /// - The second package's group adds nothing before the package, and its rows after the package's own, below none of the first
+    ///   package's.
+    /// - The last throws <see cref="InvalidOperationException"/>.
     /// </remarks>
     [UiFact]
-    public void Group_RegisteredAgain_IsAddedOnce_AndANameless_OrASecondMethod_IsRefused()
+    public void Group_RegisteredAgain_IsAddedOnce_BeforeItsPackage_Waits_AndASecondMethod_IsRefused()
     {
         var defaults = new KeymapDefaults();
         defaults.RegisterPackage(Package);
@@ -82,9 +86,13 @@ public sealed class KeymapDefaultsTests
 
         defaults.RegisterGroup(Package, 1, GroupOne);
         defaults.RegisterGroup(Package, 2, GroupTwo);
-
         Assert.Equal([0, 1, 2], keymap.Bindings.Select(static row => ((Pick)row.Action!).Number));
-        _ = Assert.Throws<InvalidOperationException>(() => defaults.RegisterGroup(GroupThree, 1, GroupOne));
+
+        defaults.RegisterGroup(SecondPackage, 1, GroupThree);
+        Assert.Equal(3, keymap.Bindings.Count);
+        defaults.RegisterPackage(SecondPackage);
+
+        Assert.Equal([0, 1, 2, 50, 3, 30], keymap.Bindings.Select(static row => ((Pick)row.Action!).Number));
         _ = Assert.Throws<InvalidOperationException>(() => defaults.RegisterGroup(Package, 1, GroupTwo));
     }
 
@@ -136,7 +144,111 @@ public sealed class KeymapDefaultsTests
         Assert.Equal(runs + 1, picked.Count);
     }
 
+    /// <summary>
+    /// A row added by the name of an action that is declared and not registered yet waits for it (design §7, "部品の前に押したキー",
+    /// "<c>KeyBinding.ActionName</c>", "引数の打ち間違い"): its arguments are checked when it is added, its keys meanwhile try the next
+    /// row without allocating, and it gets its action when the action is registered.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The name <c>test::Later</c> declared with an <c>int</c> argument <c>Number</c>, and not registered. An app of a focused
+    ///   leaf in <c>Editor</c>, which handles <c>Pick</c> and <c>Later</c>, with a keymap of a set of default rows whose package
+    ///   binds <c>ctrl-p</c> to 0.
+    ///
+    /// Steps:
+    /// - Make the action by its name. Add <c>ctrl-p</c> to <c>test::Later</c> with <c>Number</c> 5 in <c>Editor</c> by its name,
+    ///   and try the argument <c>Nmber</c> and the value <c>five</c>.
+    /// - Under <c>PerformanceAssert.DoesNotAllocate</c>, 1,000 times: press Ctrl+P.
+    /// - Register <c>test::Later</c>, and press Ctrl+P.
+    ///
+    /// Expected:
+    /// - The action is not made, and the reason says its part has not been made yet. The row has the name and no action, and the
+    ///   two typos throw <see cref="FormatException"/>.
+    /// - Each press picks 0 and allocates nothing.
+    /// - After the registration the row has a <c>Later</c> of 5, and Ctrl+P gives it to the handler.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task RowByAName_NotRegisteredYet_Waits_TriesTheNextRow_AndGetsItsActionLater()
+    {
+        ActionRegistry.Declare(["test::Later"], ["Number:int"]);
+        var defaults = new KeymapDefaults();
+        defaults.RegisterPackage(Package);
+        var keymap = new Keymap(defaults);
+        var picked = new List<int>(1_100);
+        await using HeadlessApp app = await StartAsync(keymap, picked);
+
+        Assert.False(ActionRegistry.TryCreate("test::Later", [], out _, out string? error));
+        Assert.Contains("has not been made yet", error, StringComparison.Ordinal);
+        KeyBinding row = keymap.BindByName("ctrl-p", "test::Later", [new("Number", "5")], "Editor");
+        Assert.Null(row.Action);
+        Assert.Equal("test::Later", row.ActionName);
+        _ = Assert.Throws<FormatException>(() => keymap.BindByName("ctrl-p", "test::Later", [new("Nmber", "5")], "Editor"));
+        _ = Assert.Throws<FormatException>(() => keymap.BindByName("ctrl-p", "test::Later", [new("Number", "five")], "Editor"));
+        var ctrlP = new KeyInput(KeyEventKind.Down, Key.P, PhysicalKey.None, default, KeyModifiers.Control, false, TimeSpan.Zero);
+
+        int runs = PerformanceAssert.DoesNotAllocate(1_000, _ => app.Input.Handle(ctrlP));
+        Assert.Equal(runs, picked.Count(static number => number == 0));
+        ActionRegistry.Register("test::Later", typeof(Later), static () => new Later(), SetLater);
+        _ = app.Input.Handle(ctrlP);
+
+        Assert.Equal(5, Assert.IsType<Later>(row.Action).Number);
+        Assert.Equal(5, picked[^1]);
+        Assert.Equal(runs + 1, picked.Count);
+    }
+
+    /// <summary>
+    /// Each public way that adds a handler of an action registers the action's group, and a query by the action's type does not
+    /// (design §7, "登録する口").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An action type whose <see cref="IAction.RegisterGroup"/> counts its calls.
+    ///
+    /// Steps:
+    /// - Show a column with <c>OnAction</c> of the action over a focused leaf with <c>OnActionsOf</c> of it.
+    /// - On the leaf, ask <c>CanDispatch</c> and <c>KeyBindingFor</c> of the action; then call <c>UiTree.AddActionHandler</c> of it.
+    ///
+    /// Expected:
+    /// - The count is 2 after the first step, the queries leave it so, and the last call makes it 3.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task HandlerOfAnAction_RegistersItsGroup_AndAQuery_DoesNot()
+    {
+        Counted.Calls = 0;
+        Element leaf = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+        {
+            leaf = Box().Width(10).Height(10).Focusable().OnActionsOf((in ActionEvent<Counted> _) => { });
+            return Column(leaf).OnAction((in ActionEvent<Counted> _) => { });
+        });
+        Assert.True(app.Focus(leaf));
+        _ = app.PumpAndSettle();
+        Assert.Equal(2, Counted.Calls);
+
+        Assert.True(leaf.CanDispatch<Counted>());
+        Assert.Null(leaf.KeyBindingFor<Counted>());
+        Assert.Equal(2, Counted.Calls);
+        app.Tree.AddActionHandler(leaf.Node, EventPhase.Bubble, static (in ActionEvent<Counted> _) => { });
+
+        Assert.Equal(3, Counted.Calls);
+    }
+
+    private static bool SetLater(ref IAction action, ReadOnlySpan<char> name, ReadOnlySpan<char> value)
+    {
+        if (!name.Equals("Number", StringComparison.OrdinalIgnoreCase) || !int.TryParse(value, out int number))
+        {
+            return false;
+        }
+
+        ((Later)action).Number = number;
+        return true;
+    }
+
     private static void Package(Keymap keymap) => _ = keymap.Bind("ctrl-p", new Pick(0), "Editor");
+
+    private static void SecondPackage(Keymap keymap) => _ = keymap.Bind("ctrl-r", new Pick(50), "Editor");
 
     private static void GroupOne(Keymap keymap)
     {
@@ -172,7 +284,12 @@ public sealed class KeymapDefaultsTests
             () =>
             {
                 leaf = Box().Width(10).Height(10).Focusable().KeyContext("Editor");
-                return Column(Column(leaf).KeyContext("Pane").OnAction((in ActionEvent<Pick> e) => picked.Add(e.Action.Number)));
+                return Column(
+                    Column(leaf)
+                        .KeyContext("Pane")
+                        .OnAction((in ActionEvent<Pick> e) => picked.Add(e.Action.Number))
+                        .OnAction((in ActionEvent<Later> e) => picked.Add(e.Action.Number))
+                );
             },
             new HeadlessOptions { Keymap = keymap }
         );
@@ -182,4 +299,16 @@ public sealed class KeymapDefaultsTests
     }
 
     private sealed record Pick(int Number) : IAction;
+
+    private sealed class Later : IAction
+    {
+        public int Number { get; set; }
+    }
+
+    private sealed class Counted : IAction
+    {
+        public static int Calls { get; set; }
+
+        static void IAction.RegisterGroup() => Calls++;
+    }
 }

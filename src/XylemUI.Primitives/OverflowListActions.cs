@@ -24,6 +24,9 @@ internal enum OverflowListStep
 /// </summary>
 public abstract class OverflowListAction : IAction
 {
+    /// <inheritdoc/>
+    static void IAction.RegisterGroup() => PrimitiveGroups.OverflowList();
+
     /// <summary>
     /// Initializes a new instance of the <see cref="OverflowListAction"/> class.
     /// </summary>
