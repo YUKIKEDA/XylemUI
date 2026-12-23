@@ -4168,14 +4168,16 @@ Rejected:
 ## PropertyGrid の行の見た目（行 B4 の実装の 13f）
 
 Decision（2026-12-23 にオーナーが決定、[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7983177074)。設計書 §13.1「PropertyGrid の値」）:
-  PropertyGrid の項目の行は、設定の行（`Fluent.SettingsCard`）と同じ形にする。分類の見出しは 13a の一覧の見出しにそろえる（コーディネーターの指示。提案）。
+  PropertyGrid の項目の行は、設定の行（`Fluent.SettingsCard`）と同じ形にする。分類の見出しは、Toolkit の設定の画面の例の節の見出し（BodyStrong、余白 `1,30,0,6`、線は無い）にする（[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7991705226)）。見出しはスクロールしても上に残さず、部品が一覧の `StickyGroupHeaders` を切る。「既定に戻す」ボタンは Subtle の形で、ポインタを乗せると薄い地を出す。検索の欄と一覧の間は 12（[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7993915009)）。
 
 Reason:
   WinUI にも Fluent v9 にも PropertyGrid は無い。PropertyGrid の機能は zed の設定の画面を手本にしており（設計書 §13.1「PropertyGrid」）、同じテーマの中の設定の行と見た目がそろう。
 
 Rejected:
   - 区切り線のある平らな 2 列の行（WinForms の PropertyGrid の形）。Fluent にも WinUI にも値の出所が無い
-  - 分類の見出しを、Toolkit の設定の画面の例の節の見出し（BodyStrong、上 30・下 6。`SettingsPageExample.xaml` 18〜24 行目）にする。PropertyGrid の分類は ListBox のグループで、一覧の見出しとそろわなくなる
+  - 分類の見出しを、13a の一覧のグループの見出しにそろえる（設定の画面の見た目から外れる。7991705226）
+  - 分類の見出しを、ListBox の既定のとおり上に残す（上の 30 を含めた高さ 56 の帯が、下を流れる行を隠す。Toolkit の例と Windows 11 の設定の画面は残さない。7993915009）
+  - 「既定に戻す」ボタンを、ポインタを乗せても地を出さない Transparent の形にする（押せることが見えにくい。7993915009）
 
 ## 親の状態に従う子の見た目（行 P02d5）
 

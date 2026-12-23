@@ -228,68 +228,68 @@ public sealed class FluentPropertyGridTests
     }
 
     /// <summary>
-    /// A category's header is the settings page's section header: Body1Strong with no line, 1 in from the start, 30 above and 6
-    /// under the text in its box on the list's ground, then the 4 between rows; the first one's text is 30 under the search
-    /// field's 12. A header that stays at the list's start puts its box, the 30 included, at the viewport's start.
+    /// A category's header is the settings page's section header: Body1Strong with no line or ground, 1 in from the start, 30 above
+    /// and 6 under the text, then the 4 between rows; the first one's text is 30 under the search field's 12. The headers scroll
+    /// away with their rows and do not stay at the list's start.
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - As in the test of the rows; then the grid 200 high.
     ///
     /// Steps:
-    /// - Settle; read the header "Appearance", its text, the search box, and the row "Title". In the short grid, scroll the list to
-    ///   100; read the header's box and the list's viewport.
+    /// - Settle; read the header "Appearance", the search box, and the row "Title". In the short grid, scroll the list to 100;
+    ///   read the header's box and the list's viewport.
     ///
     /// Expected:
-    /// - The text 14 in the theme's Body1Strong in colorNeutralForeground1, at (1, 30) in the header's box, which is 30, the text's
-    ///   height, and 6 high, on colorNeutralBackground1, with one child (no line); the header's top 12 and its text's 42 below the
-    ///   search box's bottom; the row's top 4 below the header's bottom. In the short grid, the header's top at the viewport's top.
+    /// - The header is the text alone, 14 in the theme's Body1Strong in colorNeutralForeground1 with no ground; its start 1 after
+    ///   the row's, its top 42 below the search box's bottom; the row's top 10 below the text's bottom. In the short grid, the
+    ///   header is gone or wholly above the viewport's top.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
-    public async Task Headers_AreTheSettingsPagesSectionHeaders_30AboveAndStaying()
+    public async Task Headers_AreTheSettingsPagesSectionHeaders_30AboveAndScrollingAway()
     {
         FluentTheme theme = FluentTheme.Create(ThemeVariant.Light, Density.Standard, null);
-        Rect box;
-        Rect content;
+        Rect text;
         Rect title;
         Rect search;
-        NodeVisual visual;
+        Paint? ground;
+        Color? color;
         bool alone;
         float size;
         await using (HeadlessApp app = await HeadlessApp.StartAsync(() => Grid(), Options(Light) with { Width = 680, Height = 600 }))
         {
             _ = app.PumpAndSettle();
-            NodeHandle text = Text(app, "Appearance");
-            NodeHandle header = app.Tree.Nodes.GetRef(text).Parent;
-            (box, content, title, search) = (
+            NodeHandle header = Text(app, "Appearance");
+            (text, title, search) = (
                 BoxOf(app, header),
-                BoxOf(app, text),
                 BoxOf(app, RowOf(app, "Title", theme.Colors.ColorNeutralCardBackground)),
                 BoxOf(app, SearchField(app))
             );
-            (visual, size) = (Visual(app, header), app.Tree.TextStyleOf(text).Size);
-            alone = app.Tree.Nodes.GetRef(header).FirstChild == text && app.Tree.Nodes.GetRef(text).NextSibling.IsNone;
-            Assert.Equal(theme.Typography.Body1Strong.Weight, app.Tree.TextStyleOf(text).Font.Weight);
+            (ground, color, size) = (
+                app.Tree.Nodes.GetRef(header).Visual?.Background,
+                app.Tree.TextStyleOf(header).Color,
+                app.Tree.TextStyleOf(header).Size
+            );
+            alone = app.Tree.Nodes.GetRef(header).FirstChild.IsNone;
+            Assert.Equal(theme.Typography.Body1Strong.Weight, app.Tree.TextStyleOf(header).Font.Weight);
         }
 
         await using HeadlessApp low = await HeadlessApp.StartAsync(() => Grid(height: 200), Options(Light) with { Width = 680, Height = 600 });
         _ = low.PumpAndSettle();
-        NodeHandle stuckHeader = low.Tree.Nodes.GetRef(Text(low, "Appearance")).Parent;
-        NodeHandle list = ScrollBoxOf(low, stuckHeader);
+        NodeHandle scrolled = Text(low, "Appearance");
+        NodeHandle list = ScrollBoxOf(low, scrolled);
         low.Tree.ScrollStateOf(list)!.ScrollTo(new Vector2(0, 100));
         _ = low.PumpAndSettle();
 
         Assert.Equal(theme.Typography.Body1Strong.FontSize, size);
-        Assert.Equal((Paint?)theme.Colors.ColorNeutralBackground1, visual.Background);
-        Assert.Equal((Color?)theme.Colors.ColorNeutralForeground1, visual.Foreground);
+        Assert.Null(ground);
+        Assert.Equal((Color?)theme.Colors.ColorNeutralForeground1, color);
         Assert.True(alone);
-        Assert.Equal(box.X + 1, content.X, 0.5f);
-        Assert.Equal(box.Y + 30, content.Y, 0.5f);
-        Assert.Equal(30 + content.Height + 6, box.Height, 0.5f);
-        Assert.Equal(search.Y + search.Height + 12, box.Y, 0.5f);
-        Assert.Equal(box.Y + box.Height + 4, title.Y, 0.5f);
-        Assert.Equal(BoxOf(low, list).Y, BoxOf(low, stuckHeader).Y, 0.5f);
+        Assert.Equal(title.X + 1, text.X, 0.5f);
+        Assert.Equal(search.Y + search.Height + 12 + 30, text.Y, 0.5f);
+        Assert.Equal(text.Y + text.Height + 6 + 4, title.Y, 0.5f);
+        Assert.True(!low.Tree.Nodes.IsAlive(scrolled) || BoxOf(low, scrolled).Y + BoxOf(low, scrolled).Height <= BoxOf(low, list).Y + 0.5f);
     }
 
     /// <summary>

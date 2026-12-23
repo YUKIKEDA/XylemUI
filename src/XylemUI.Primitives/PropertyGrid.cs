@@ -18,7 +18,7 @@ public static partial class Primitive
     /// Makes a property grid (design §13.1, "PropertyGrid"): the items the app writes out, each a row with its name, its description,
     /// its editor, and, while its value is not the default, a "Reset to default" button, under the header of its category. The
     /// categories and the items are in the order of <paramref name="items"/>, and the rows are a list box's with groups that take no
-    /// focus: the headers stay at the start of the viewport while their rows scroll, and Tab walks the editors and the buttons in the
+    /// focus: the headers scroll with their rows and do not stay at the start of the viewport, as on a settings page, and Tab walks the editors and the buttons in the
     /// order of the items, making the rows it reaches. A search field above the items hides the items that do not match what is
     /// typed, and the categories left empty: each word typed starts a word of the item's name, description, or category, compared
     /// as ordinal text with the case ignored. While none matches, the grid shows "No results found", which assistive technology
@@ -208,7 +208,7 @@ public static partial class Primitive
                 selection,
                 Row,
                 header,
-                new ListBoxOptions<PropertyItem, ShownKey<TKey>> { ScrollBars = options.ScrollBars }
+                new ListBoxOptions<PropertyItem, ShownKey<TKey>> { ScrollBars = options.ScrollBars, StickyGroupHeaders = false }
             )
                 .FromSpliced(_shown)
                 .Build();

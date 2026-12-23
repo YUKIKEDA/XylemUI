@@ -14,7 +14,7 @@ public static partial class Fluent
     /// in Fluent's looks: each item's row is a settings row (<see cref="SettingsCard"/>) that is not a button, 4 above the next, with
     /// the "Reset to default" button 4 after the name, a subtle small button of <see cref="FluentIcons.ArrowReset20Regular"/>;
     /// each category's header is a settings page's section header, <see cref="FluentTypography.Body1Strong"/> 30 below what is
-    /// above it and 6 above its first row, the 30 and the 6 on the list's ground, also while it stays at the list's start; the
+    /// above it and 6 above the 4 before its first row; the
     /// search field is <see cref="SearchField"/>, 12 above the list; the text shown while nothing matches is
     /// <see cref="FluentTypography.Body1"/> in <see cref="FluentColors.ColorNeutralForeground3"/>
     /// with the padding <see cref="FluentSpacing.SpacingVerticalM"/> and <see cref="FluentSpacing.SpacingHorizontalM"/>; the list
@@ -97,25 +97,18 @@ public static partial class Fluent
         }
 
         // A category's header: the settings page's section header (SettingsPageExample.xaml lines 17 to 24), BodyStrong, with no
-        // line. The 30 above and the 6 under the text are in the header's box, on the list's ground, so that the rows going under a
-        // header that stays at the list's start do not show through: the list keeps a row's margin when it holds the row there, and a
-        // margin of 30 would leave a band the rows show through above the text. The first category's header is 30 below the search
-        // field's 12, and a header that stays shows the 30 above its text too. The 4 of the stack's spacing is under it, as under
-        // each row.
+        // line, its margin 1,30,0,6, and the 4 of the stack's spacing under it, as under each row (lines 14, 15, 29, and 30). The
+        // first category's header is 30 below the search field's 12. The headers do not stay at the list's start (the owner's
+        // decision in Issue #1095's comment 7993915009), as the settings page's do not.
         private Element Header(string category)
         {
-            Element header = Elements.Column(Elements.Text(category)).Padding(HeaderStart, HeaderAbove, 0, HeaderBelow).Margin(0, 0, 0, RowSpacing);
+            Element header = Elements.Text(category).Margin(HeaderStart, HeaderAbove, 0, HeaderBelow + RowSpacing);
             _ = Effect.Create(() =>
             {
                 FluentTheme t = theme.Get();
                 ListLooks looks = ListLooks.Of(t);
                 FluentTextStyle text = t.Typography.Body1Strong;
-                _ = header
-                    .Background(looks.HeaderGround)
-                    .Foreground(looks.HeaderText)
-                    .FontSize(text.FontSize)
-                    .LineHeight(text.LineHeight)
-                    .FontWeight(text.Weight);
+                _ = header.Foreground(looks.HeaderText).FontSize(text.FontSize).LineHeight(text.LineHeight).FontWeight(text.Weight);
             });
             return header;
         }
