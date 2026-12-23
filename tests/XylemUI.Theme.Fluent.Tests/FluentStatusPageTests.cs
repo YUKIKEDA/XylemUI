@@ -312,8 +312,8 @@ public sealed class FluentStatusPageTests
     }
 
     /// <summary>
-    /// The parts refuse an empty title, key, or label, a severity or a time's position out of their enums, and a value signal or
-    /// format that is null.
+    /// The parts refuse an empty title, key, or label, a severity, a time's position, or a list's layout out of their enums, a largest
+    /// width of the keys that is negative or not a number, and a value signal or format that is null.
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -324,7 +324,7 @@ public sealed class FluentStatusPageTests
     ///
     /// Expected:
     /// - An empty title, key, or label throws ArgumentException whose message names it ("The title is empty.", "The label is
-    ///   empty.", "The key is empty."); a value out of an enum ArgumentOutOfRangeException; a null signal or format
+    ///   empty.", "The key is empty."); a value out of an enum or a wrong width ArgumentOutOfRangeException; a null signal or format
     ///   ArgumentNullException.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
