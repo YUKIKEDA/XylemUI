@@ -428,7 +428,7 @@ return SceneErrors.Finish(
         "startup-child" => Startup.Child(idle: args.Contains("--idle"), gray: args.Contains("--gray"), scopes: Scopes()),
         "idle" => Startup.Idle(Number(1, 3), gray: args.Contains("--gray")),
         "startup-check" => Startup.Check(Number(1, 5)),
-        "frames" when Option("--windows", 1) is int windows and > 1 => StaThread.Run(() =>
+        "frames" when Option("--windows", 0) is int windows and > 0 => StaThread.Run(() =>
             SeveralWindows.Run(Number(1, 600), windows, warp: args.Contains("--warp"))
         ),
         "frames" => RunFrames(wmSize: false),

@@ -8,8 +8,10 @@ namespace XylemUI.E2E;
 // scene, whose boxes all move in every frame. The windows run on one loop, each paced by its own swap chain, and draw on one device.
 // For each window the report has the time from its Scene to the end of its first frame (open_ms) and the shaders compiled meanwhile
 // (open_compiles; the first window's go on after its first frame, on threads, so the scene waits for them before the second opens),
-// the intervals between its frames, the frames longer than 1.5 of its median, the CPU time of its frames, and the waits that ended on
-// their deadline. loop_bytes is what the UI thread allocated from the frame where every window is warm to the first window's last,
+// the intervals between its frames, the frames longer than 1.5 of its median, the CPU time of its frames by stage, and the waits that ended on
+// their deadline. The stages are those of `frames --tree`: layout_ms and a11y_ms are timed apart, and build_ms, draw_ms, and present_ms
+// make up cpu_frame_ms, so that a window's figures compare with that scene's. step_ms is the whole callback, the moves of the boxes
+// included. `--windows 1` gives the same figures for one window. loop_bytes is what the UI thread allocated from the frame where every window is warm to the first window's last,
 // the loop and every window included.
 internal static class SeveralWindows
 {
@@ -86,7 +88,13 @@ internal static class SeveralWindows
                 report.Number(name + "open_compiles", window.OpenCompiles);
                 report.Series(name + "interval_ms", intervals);
                 report.Number(name + "missed_frames", intervals.Count(ms => ms > 1.5 * median));
+                report.Series(name + "layout_ms", [.. window.Layout.Skip(Warm)]);
+                report.Series(name + "a11y_ms", [.. window.Accessibility.Skip(Warm)]);
+                report.Series(name + "build_ms", [.. window.Build.Skip(Warm)]);
+                report.Series(name + "draw_ms", [.. window.Draw.Skip(Warm)]);
+                report.Series(name + "present_ms", [.. window.Present.Skip(Warm)]);
                 report.Series(name + "cpu_frame_ms", [.. window.Cpu.Skip(Warm)]);
+                report.Series(name + "step_ms", [.. window.Steps.Skip(Warm)]);
                 report.Number(name + "frame_clock_timeouts", window.Scene.Frames.ClockTimeouts);
                 report.Number(name + "frames_not_presented", window.NotPresented);
             }
@@ -119,7 +127,13 @@ internal static class SeveralWindows
             _count = count;
             _all = all;
             Intervals = new List<double>(count);
+            Layout = new List<double>(count);
+            Accessibility = new List<double>(count);
+            Build = new List<double>(count);
+            Draw = new List<double>(count);
+            Present = new List<double>(count);
             Cpu = new List<double>(count);
+            Steps = new List<double>(count);
             _tree = new TreeScene(scene, noText: false);
             _step = Step;
             _tree.SendFrameRequestsTo(_step);
@@ -129,7 +143,19 @@ internal static class SeveralWindows
 
         public List<double> Intervals { get; }
 
+        public List<double> Layout { get; }
+
+        public List<double> Accessibility { get; }
+
+        public List<double> Build { get; }
+
+        public List<double> Draw { get; }
+
+        public List<double> Present { get; }
+
         public List<double> Cpu { get; }
+
+        public List<double> Steps { get; }
 
         public double OpenMilliseconds { get; set; }
 
@@ -169,11 +195,20 @@ internal static class SeveralWindows
                 _last = start;
             }
 
-            _ = _tree.Update(Frames);
+            double layout = _tree.Update(Frames);
+            double accessibility = _tree.UpdateAccessibility();
+            long frame = Stopwatch.GetTimestamp();
             _tree.RunFrame();
             if (Frames < _count)
             {
-                Cpu.Add(Stopwatch.GetElapsedTime(start).TotalMilliseconds);
+                Steps.Add(Stopwatch.GetElapsedTime(start).TotalMilliseconds);
+                Layout.Add(layout);
+                Accessibility.Add(accessibility);
+                TreeScene.TimingTarget target = _tree.Target;
+                Build.Add(Stopwatch.GetElapsedTime(frame, target.DrawStart).TotalMilliseconds);
+                Draw.Add(Stopwatch.GetElapsedTime(target.DrawStart, target.DrawEnd).TotalMilliseconds);
+                Present.Add(Stopwatch.GetElapsedTime(target.DrawEnd, target.PresentEnd).TotalMilliseconds);
+                Cpu.Add(Stopwatch.GetElapsedTime(frame, target.PresentEnd).TotalMilliseconds);
                 NotPresented += _tree.Target.PresentEnd < start ? 1 : 0;
                 if (Frames == _count - 1)
                 {
