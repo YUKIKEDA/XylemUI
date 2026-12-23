@@ -210,7 +210,8 @@ public sealed class SampleSpeechTests
     /// <remarks>
     /// Preconditions:
     /// - samples/Selection: after the parts of row B2a and the selects Fruit and Drink, a transfer of Apple, Banana, Cherry
-    ///   (disabled), Date, and Elderberry with the search, the titles Available and Chosen, and Date chosen.
+    ///   (disabled), Date, and Elderberry with the search, the titles Available and Chosen, and Date chosen; then the tree select
+    ///   Folders.
     /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
     ///
     /// Steps:
@@ -240,6 +241,60 @@ public sealed class SampleSpeechTests
         log.AssertSaid(all, "すべて選択 チェックボックス チェックなし", "Select all check box not checked");
         log.AssertSaid(apple, "Apple 選択なし 1の4", "Apple not selected 1 of 4");
         log.AssertSaid(right, "選んだ項目を右へ移す ボタン", "Move selected right button");
+    }
+
+    /// <summary>
+    /// Row B2b's tree select of many (PR #1643, design §13.1, "Fluent のツリーから選ぶ Select") is a combo box that opens a tree,
+    /// whose rows hold check boxes read with their states, and whose checks a person changes, and takes the tags off, from the keys.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/Selection, whose last part is the tree select "Folders" with 2026 checked and the folder Archive that cannot be
+    ///   chosen.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Shift+Tab from the start, which enters the last part; Alt+Down; read the row's check box (NVDA+Shift+Down) and come back
+    ///   (NVDA+Shift+Up); Space and read the check box again; Space and read it again; Escape.
+    ///
+    /// Expected:
+    /// - Folders is a collapsed combo box whose value is its tag, 2026 (Issue #1660: a named select gives what it shows as its value);
+    ///   Alt+Down moves into the tree to Documents at level 1, 1 of 3, collapsed.
+    /// - Documents' check box is half checked (2026 below it is checked); Space checks it, and the next Space clears it, which takes
+    ///   the tags off the box.
+    /// - Escape comes back to Folders, collapsed, with no value: no tag is left and the box has no placeholder.
+    /// </remarks>
+    /// <param name="locale">The case's locale.</param>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void Selection_TreeSelect_ReadsTheTreeAndItsChecks(string locale)
+    {
+        var keys = new KeySteps();
+        int folders = keys.Add("shift+tab");
+        int documents = keys.Add("alt+down");
+        _ = keys.Add("wait:400");
+        int mixed = keys.Add("nvda+shift+down");
+        _ = keys.Add("nvda+shift+up");
+        _ = keys.Add("space");
+        _ = keys.Add("wait:400");
+        int on = keys.Add("nvda+shift+down");
+        _ = keys.Add("nvda+shift+up");
+        _ = keys.Add("space");
+        _ = keys.Add("wait:400");
+        int off = keys.Add("nvda+shift+down");
+        _ = keys.Add("nvda+shift+up");
+        int closed = keys.Add("escape");
+
+        SpeechLog log = NvdaRun.Run("Selection", locale, keys.Text);
+
+        log.AssertSaid(folders, "Folders コンボボックス 2026 折りたたみ", "Folders combo box 2026 collapsed");
+        log.AssertSaid(documents, "ツリービュー", "tree view");
+        log.AssertSaid(documents, "レベル1 Documents 折りたたみ 1の3", "level 1 Documents collapsed 1 of 3");
+        log.AssertSaid(mixed, "Documents チェックボックス 一部チェック", "Documents check box half checked");
+        log.AssertSaid(on, "Documents チェックボックス チェック", "Documents check box checked");
+        log.AssertSaid(off, "Documents チェックボックス チェックなし", "Documents check box not checked");
+        log.AssertSaid(closed, "Folders コンボボックス 折りたたみ", "Folders combo box collapsed");
     }
 
     /// <summary>
@@ -788,6 +843,61 @@ public sealed class SampleSpeechTests
         log.AssertSaid(homeAgain, "Home 選択なし 1の2 レベル1", "Home not selected 1 of 2 level 1");
         log.AssertSaid(groups, "Music 1の2 レベル1", "Music 1 of 2 level 1");
         log.AssertSaid(settings, "Settings 選択なし 1の1 レベル1", "Settings not selected 1 of 1 level 1");
+    }
+
+    /// <summary>
+    /// Row B5's tab overview: the cards are read as a list with the tabs' titles, their selection, and their places, and the search
+    /// field and the new-tab button by their names.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/TabOverview, with Home selected and the overview closed.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Tab to the button that shows all tabs and press Enter; Right to Report; Tab to the new-tab button; Shift+Tab back.
+    /// - Press Ctrl+F and type a letter that no title holds; press Escape, which clears the field, and Escape again.
+    ///
+    /// Expected:
+    /// - Opening reads a list and its selected card Home, 1 of 3; Report is not selected, 2 of 3; the button is "新しいタブ" ("New
+    ///   tab" in en).
+    /// - Ctrl+F reads the edit "タブを検索" ("Search tabs"); the letter reads that no tab was found; the second Escape gives the
+    ///   focus back to the button that opened the overview.
+    /// </remarks>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void TabOverview_WalkedWithTheKeys_ReadsTheCardsTheFieldAndTheButton(string locale)
+    {
+        var keys = new KeySteps();
+        int opener = keys.Add("tab");
+        int opened = keys.Add("enter");
+        _ = keys.Add("wait:600");
+        int report = keys.Add("right");
+        int create = keys.Add("tab");
+        _ = keys.Add("shift+tab");
+        int search = keys.Add("ctrl+f");
+        int typed = keys.Add("z");
+        int waited = keys.Add("wait:1000");
+        _ = keys.Add("escape");
+        int closed = keys.Add("escape");
+        int closedEnd = keys.Add("wait:600");
+
+        SpeechLog log = NvdaRun.Run("TabOverview", locale, keys.Text);
+
+        log.AssertSaid(opener, "Show all tabs ボタン", "Show all tabs button");
+        log.AssertSaid(opened, opened + 1, "リスト", "list");
+        log.AssertSaid(opened, opened + 1, "Home 1の3", "Home 1 of 3");
+        log.AssertSaid(report, "Report 選択なし 2の3", "Report not selected 2 of 3");
+        log.AssertSaid(create, "新しいタブ ボタン", "New tab button");
+        AssertSaidWith(log, search, log.InLocale("タブを検索", "Search tabs"), log.InLocale("エディット", "edit"));
+        string notFound = log.InLocale("タブが見つかりません", "No Tabs Found");
+        if (!log[typed].Concat(log[waited]).Any(said => said.Contains(notFound, StringComparison.Ordinal)))
+        {
+            log.Fail($"After the letter, NVDA did not say \"{notFound}\".");
+        }
+
+        log.AssertSaid(closed, closedEnd, "Show all tabs ボタン", "Show all tabs button");
     }
 
     /// <summary>
