@@ -2787,6 +2787,7 @@ Rejected:
   - ポップアップの中のポインタのイベントを開いた側へ伝える（Avalonia。開いた側の Click が、メニューの項目の押下でも走る。Flutter と GPUI は伝えない。P02d の Q14）
   - 外を押したときの押下を、既定で消費する（Avalonia の flyout。Flutter の `MenuAnchor`・Avalonia の `ContextMenu`・GPUI は下へ届ける。`ConsumeOutsidePress` で選べる。P02d の Q4）
   - モーダルの背景を押したら既定で閉じる（GPUI の `ModalLayer`、`workspace/src/modal_layer.rs` 288〜330 行目。Avalonia の `ShowDialog` は持ち主の窓を OS の側で使えなくし、外を押しても閉じない。`DismissOnBackdropPress` で選べる。P02d の Q4）
+  - 最初に描く前のモーダルも、外の押下で閉じる（WinUI の light dismiss の `Popup`。描いたかどうかを見ずに当たり、押下で閉じる。`dxaml/xcp/core/core/elements/Popup.cpp` 5171〜5191・5342〜5351 行目、3f2cbed9）。最初の描画が遅い時に、開いたダイアログが一度も見えずに消える（[PR #1734 でオーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1734#issuecomment-7990139213)）
   - 右クリックのメニューで、使えない項目を出さない（Flutter。Avalonia は灰色で出す。項目の位置が開くたびに変わる。P02d の Q7）
   - 部品に既定の見た目を付ける（§13.1 の見た目を持たない部品の方針に反する。見た目は Theme.Fluent で付ける。P02d の Q7）
   - Tooltip を待たずに出す（Flutter の既定、`material/tooltip.dart` 394 行目）。ポインタが通り過ぎるだけで出る。Avalonia は 400 ms、GPUI は 500 ms 待つ。P02d2 の Q2

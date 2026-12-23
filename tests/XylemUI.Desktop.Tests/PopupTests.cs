@@ -984,7 +984,7 @@ public sealed partial class PopupTests
 
     /// <summary>
     /// A press before the frame that draws a modal popup first does not close it, though it closes on a press on its backdrop: the
-    /// second press of a double click that opens it (design §7.3, "Closing", Issue #1160).
+    /// user has not seen it yet (design §7.3, "Closing"; the owner's decision on PR #1734).
     /// </summary>
     /// <remarks>
     /// Preconditions:

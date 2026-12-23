@@ -451,8 +451,8 @@ internal sealed class OverlayPopupHost(UiTree tree) : IPopupHost
     {
         if (onBackdrop && pressed is not null)
         {
-            // A popup not drawn yet has no backdrop a user could have pressed, and its root is hit everywhere: the second press of a
-            // double click that opens it does not close it.
+            // A popup not drawn yet is not closed (design §7.3, "Closing", the owner's decision on PR #1734): its root is hit
+            // everywhere then, and a dialog the user has not seen would be gone without being shown.
             if (pressed.List.Build != 0 && pressed.Options.DismissesOnOutsidePress && pressed.Block.KeepsOpen?.Invoke() != true)
             {
                 pressed.Block.Dismiss();
