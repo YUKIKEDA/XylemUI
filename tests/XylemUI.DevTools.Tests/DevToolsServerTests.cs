@@ -55,8 +55,8 @@ public sealed class DevToolsServerTests
     /// - Ask for the tree; then with the depth 0; then from the node of "b".
     ///
     /// Expected:
-    /// - The column with no parent, then "a" and "b" with the column as theirs; "b" at (0, 10) with its size, the role Button, and its
-    ///   name. With the depth 0, the column only. From "b", that node only, with its layout's width and its look.
+    /// - The window's root with no parent, the column in it, then "a" and "b" in the column; "b" at (0, 10) with its size, the
+    ///   role Button, and its name. With the depth 0, the root only. From "b", that node only, with its layout's width and its look.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -82,8 +82,10 @@ public sealed class DevToolsServerTests
 
         Assert.Equal(7, reply.GetProperty("id").GetInt64());
         Assert.Equal(1, reply.GetProperty("result").GetProperty("window").GetInt32());
-        JsonElement column = nodes[0];
-        Assert.False(column.TryGetProperty("parent", out _));
+        JsonElement root = nodes[0];
+        Assert.False(root.TryGetProperty("parent", out _));
+        JsonElement column = nodes[1];
+        Assert.Equal(IdOf(root), column.GetProperty("parent").GetString());
         JsonElement a = nodes.Single(node => TestIdOf(node) == "a");
         JsonElement b = nodes.Single(node => TestIdOf(node) == "b");
         string columnId = IdOf(column);
@@ -103,12 +105,13 @@ public sealed class DevToolsServerTests
         Assert.Equal("Save", b.GetProperty("name").GetString());
         Assert.False(b.TryGetProperty("layout", out _));
 
-        Assert.Equal(columnId, IdOf(Assert.Single(NodesOf(await client.AskAsync("""{"id":8,"command":"tree","depth":0}""")))));
+        Assert.Equal(IdOf(root), IdOf(Assert.Single(NodesOf(await client.AskAsync("""{"id":8,"command":"tree","depth":0}""")))));
 
         JsonElement one = Assert.Single(NodesOf(await client.AskAsync("{\"id\":9,\"command\":\"tree\",\"node\":\"" + IdOf(b) + "\"}")));
         Assert.Equal(IdOf(b), IdOf(one));
         Assert.Equal("40px", one.GetProperty("layout").GetProperty("width").GetString());
         Assert.Equal("#102030", one.GetProperty("look").GetProperty("background").GetString());
+        Assert.False(one.GetProperty("look").TryGetProperty("textStyle", out _));
     }
 
     /// <summary>
@@ -356,7 +359,11 @@ public sealed class DevToolsServerTests
         Assert.Null(await client.ReadLineAsync());
     }
 
-    private static JsonElement[] NodesOf(JsonElement reply) => [.. reply.GetProperty("result").GetProperty("nodes").EnumerateArray()];
+    private static JsonElement[] NodesOf(JsonElement reply)
+    {
+        Assert.False(reply.TryGetProperty("error", out _), reply.GetRawText());
+        return [.. reply.GetProperty("result").GetProperty("nodes").EnumerateArray()];
+    }
 
     private static string IdOf(JsonElement node) => node.GetProperty("id").GetString()!;
 
