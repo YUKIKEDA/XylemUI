@@ -622,6 +622,69 @@ public sealed unsafe class D3D11RendererTests(UiThreadFixture ui)
             Assert.Equal(Blue, corner);
         });
 
+    /// <summary>
+    /// A thread that makes a stated shader and fails with an exception that is neither the compiler's nor the device's, as
+    /// DllNotFoundException, is still counted: Wait ends and throws it, and does not wait for ever (Issue #1172).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A WARP device; the stated shaders started with the hook that makes the first pixel shader's thread throw a
+    ///   DllNotFoundException.
+    ///
+    /// Steps:
+    /// - Wait for the shaders on another thread, for up to 30 s.
+    ///
+    /// Expected:
+    /// - The wait ends within the time and throws the DllNotFoundException.
+    /// </remarks>
+    [Fact]
+    public void StatedShaders_ThreadThatFailsWithAnyException_EndsTheWait()
+    {
+        ID3D11Device* device;
+        Assert.True(
+            DirectX.D3D11CreateDevice(
+                null,
+                D3D_DRIVER_TYPE.D3D_DRIVER_TYPE_WARP,
+                HMODULE.NULL,
+                (uint)D3D11_CREATE_DEVICE_FLAG.D3D11_CREATE_DEVICE_BGRA_SUPPORT,
+                null,
+                0,
+                TerraFX.Interop.DirectX.D3D11.D3D11_SDK_VERSION,
+                &device,
+                null,
+                null
+            ) >= 0
+        );
+        try
+        {
+            var fault = new DllNotFoundException("test fault");
+            nint made = (nint)device;
+            Exception? thrown = null;
+            var waiter = new Thread(() =>
+            {
+                try
+                {
+                    D3D11Renderer.StartAndWaitForStatedShaders((ID3D11Device*)made, fault);
+                }
+                catch (DllNotFoundException exception)
+                {
+                    thrown = exception;
+                }
+            })
+            {
+                IsBackground = true,
+            };
+            waiter.Start();
+
+            Assert.True(waiter.Join(TimeSpan.FromSeconds(30)), "The wait did not end.");
+            Assert.Same(fault, thrown);
+        }
+        finally
+        {
+            _ = device->Release();
+        }
+    }
+
     private static void Frame(D3D11Renderer renderer, DisplayList list, int frame)
     {
         list.Reset();

@@ -363,7 +363,9 @@ internal static class QuadShaders
                     float a = dot(p - u, v);
                     float c = dot(p - u, u) + dot(v, v);
                     float b = sqrt(max(c * c - a * a, 0));
-                    cs = float2(cs.x * b - cs.y * a, cs.y * b + cs.x * a) / c;
+                    // At the center of a circle every angle is nearest and c and a are both 0: the angle is kept, not
+                    // divided by 0 into NaN (Issue #1172).
+                    cs = c != 0 ? float2(cs.x * b - cs.y * a, cs.y * b + cs.x * a) / c : cs;
                 }
                 float d = length(p - ab * cs);
                 return dot(p / ab, p / ab) > 1 ? d : -d;

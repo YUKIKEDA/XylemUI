@@ -256,6 +256,56 @@ public sealed class ErrorReportingTests
     }
 
     /// <summary>
+    /// A draw function that ends its scope twice ends only its own: the second Dispose throws, as Avalonia's PushedState does, and
+    /// is reported as the function's exception; the group of the parent stays open for the parent, and the frame is drawn (Issue
+    /// #1172).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An app of a column at opacity 0.5 that holds a box 10 x 10 whose draw function counts its calls, pushes a clip, and
+    ///   disposes its scope twice.
+    ///
+    /// Steps:
+    /// - Start the app; take the reports; mark the box and pump a frame.
+    ///
+    /// Expected:
+    /// - One report, of the source Paint, an <see cref="InvalidOperationException"/>; the second frame runs and calls the
+    ///   function again, whose repeated exception is not reported again.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task DrawFunction_ThatEndsItsScopeTwice_EndsOnlyItsOwn()
+    {
+        Element drawn = default;
+        int draws = 0;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+        {
+            drawn = Box()
+                .Width(10)
+                .Height(10)
+                .Draw(
+                    (context, box) =>
+                    {
+                        draws++;
+                        DrawingScope scope = context.PushClip(box.X, box.Y, box.Width, box.Height, default);
+                        scope.Dispose();
+                        scope.Dispose();
+                    }
+                );
+            return Column(drawn).Opacity(0.5f);
+        });
+        ErrorReport first = Assert.Single(app.TakeExceptions());
+
+        Invalidation.Invalidate(app.Tree, drawn.Node, ChangeKind.Color);
+        app.Pump(TimeSpan.FromMilliseconds(16));
+
+        Assert.Equal(ExceptionSource.Paint, first.Source);
+        Assert.IsType<InvalidOperationException>(first.Exception);
+        Assert.Empty(app.TakeExceptions());
+        Assert.Equal(2, draws);
+    }
+
+    /// <summary>
     /// A node's handler that keeps throwing is reported once, while the node's other handlers, of the same kind and of another,
     /// run without throwing between its throws: each handler is a place of its own (design §2.2.2, question 8; PR #1078's review).
     /// </summary>

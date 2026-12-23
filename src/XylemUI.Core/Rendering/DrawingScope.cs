@@ -7,22 +7,36 @@ namespace XylemUI;
 public readonly ref struct DrawingScope
 {
     private readonly DisplayList? _list;
+    private readonly int _depth;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="DrawingScope"/> struct that pops the last push of <paramref name="list"/>.
     /// </summary>
     /// <param name="list">The display list that was pushed.</param>
-    internal DrawingScope(DisplayList list) => _list = list;
+    internal DrawingScope(DisplayList list)
+    {
+        _list = list;
+        _depth = list.ScopeDepth;
+    }
 
     /// <summary>
-    /// Ends the scope: pops the group, the clip, or the transform it started.
+    /// Ends the scope: pops the group, the clip, or the transform it started. Only the innermost scope open ends, so that a scope
+    /// ended twice, or out of order, never pops a scope of the frame around the draw function (Issue #1172).
     /// </summary>
-    /// <exception cref="InvalidOperationException">The scope was not returned by a push of a <see cref="DrawingContext"/>.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// The scope was not returned by a push of a <see cref="DrawingContext"/>, or it is not the innermost scope open: it was
+    /// already ended, or a scope pushed after it is still open.
+    /// </exception>
     public void Dispose()
     {
         if (_list is null)
         {
             throw new InvalidOperationException("The scope was not returned by a push of a DrawingContext.");
+        }
+
+        if (_list.ScopeDepth != _depth)
+        {
+            throw new InvalidOperationException("The scope is not the innermost one open: it was ended already, or a later one is open.");
         }
 
         _list.Pop();
