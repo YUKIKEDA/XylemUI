@@ -417,7 +417,7 @@ public sealed class Win32PlatformAppTests(UiThreadFixture ui)
             using var app = new Win32PlatformApp();
             using var watchdog = new LoopWatchdog();
             bool set = false;
-            Thread? worker = null;
+            TestThread? worker = null;
             Win32MessageLoop.IterationHook = () =>
             {
                 if (watchdog.Expired)
@@ -434,12 +434,11 @@ public sealed class Win32PlatformAppTests(UiThreadFixture ui)
 
                 if (worker is null)
                 {
-                    worker = new Thread(() =>
+                    worker = TestThread.Start(() =>
                     {
                         Volatile.Write(ref set, true);
                         app.Wake();
                     });
-                    worker.Start();
                 }
             };
 
