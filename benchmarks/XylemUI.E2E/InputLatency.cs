@@ -70,7 +70,20 @@ internal static unsafe class InputLatency
             for (int run = 0; run < runs; run++)
             {
                 string csv = Path.Combine(work, $"input{run}.csv");
-                lost += MeasureRun(presentMon, app, appArgs, covered, presses, seed: run, csv, toDisplay, presentMonInput, modes, presentRates, windowTimes);
+                lost += MeasureRun(
+                    presentMon,
+                    app,
+                    appArgs,
+                    covered,
+                    presses,
+                    seed: run,
+                    csv,
+                    toDisplay,
+                    presentMonInput,
+                    modes,
+                    presentRates,
+                    windowTimes
+                );
             }
         }
         catch (InvalidOperationException stopped)

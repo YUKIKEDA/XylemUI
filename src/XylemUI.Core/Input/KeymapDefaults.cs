@@ -19,6 +19,10 @@ internal sealed class KeymapDefaults
 
     private readonly Lock _gate = new();
     private readonly List<WeakReference<Keymap>> _keymaps = [];
+
+    // The groups registered for a package before the package: an app built without the generator registers its packages itself,
+    // maybe after a part was made.
+    private readonly List<(Action<Keymap> Package, int Number, Action<Keymap> Add)> _early = [];
     private Action<Keymap>[] _packages = [];
     private Group[] _groups = [];
 
@@ -54,6 +58,14 @@ internal sealed class KeymapDefaults
 
             _packages = [.. _packages, add];
             Insert(new Group(_packages.Length - 1, 0, add));
+            for (int i = 0; i < _early.Count; i++)
+            {
+                if (_early[i].Package == add)
+                {
+                    Insert(new Group(_packages.Length - 1, _early[i].Number, _early[i].Add));
+                    _early.RemoveAt(i--);
+                }
+            }
         }
     }
 
@@ -61,11 +73,12 @@ internal sealed class KeymapDefaults
     /// Registers another group of a registered package's rows, which every keymap made before and after gets at its fixed place.
     /// A group registered again is left as it was.
     /// </summary>
-    /// <param name="package">The method the package was registered with.</param>
+    /// <param name="package">The method the package is registered with; a group of a package not registered yet is added when the
+    /// package is.</param>
     /// <param name="number">The group's number in the package, from 1; a greater one wins at one depth.</param>
     /// <param name="add">Adds the group's rows.</param>
     /// <exception cref="ArgumentOutOfRangeException">The number is below 1 or above the limit.</exception>
-    /// <exception cref="InvalidOperationException">The package is not registered, or the number has another method.</exception>
+    /// <exception cref="InvalidOperationException">The number has another method.</exception>
     public void RegisterGroup(Action<Keymap> package, int number, Action<Keymap> add)
     {
         ArgumentNullException.ThrowIfNull(package);
@@ -77,7 +90,21 @@ internal sealed class KeymapDefaults
             int index = Array.IndexOf(_packages, package);
             if (index < 0)
             {
-                throw new InvalidOperationException("A group of default rows is registered for a package that is not.");
+                foreach ((Action<Keymap> early, int earlyNumber, Action<Keymap> earlyAdd) in _early)
+                {
+                    if (early == package && earlyNumber == number)
+                    {
+                        if (earlyAdd != add)
+                        {
+                            throw new InvalidOperationException($"The group {number} of a package's default rows has another method.");
+                        }
+
+                        return;
+                    }
+                }
+
+                _early.Add((package, number, add));
+                return;
             }
 
             foreach (Group group in _groups)

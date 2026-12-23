@@ -378,13 +378,13 @@ public sealed class DrawerTests
     }
 
     // The surface of the drawer or dialog the content is in: its nearest ancestor of role Dialog, found by role rather than by
-    // counting parents.
+    // counting parents. Read from the tree itself, which holds what a modal popup hides from assistive technology too.
     private static NodeHandle SurfaceOf(HeadlessApp app, Element content)
     {
-        var surfaces = app.FindByRole(SemanticsRole.Dialog).Select(e => e.Node).ToHashSet();
+        AccessibilityTree accessibility = app.AccessibilityTree();
         for (NodeHandle at = content.Node; !at.IsNone; at = app.Tree.Nodes.GetRef(at).Parent)
         {
-            if (surfaces.Contains(at))
+            if (accessibility.Find(at) is { Role: SemanticsRole.Dialog })
             {
                 return at;
             }
