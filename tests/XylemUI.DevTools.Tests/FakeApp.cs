@@ -1,0 +1,85 @@
+using System.IO.Pipes;
+using System.Text;
+using System.Text.Json;
+using XylemUI.DevToolsCli;
+
+namespace XylemUI.DevToolsTests;
+
+// An app at the other end of the pipe that answers what a test tells it, without a window or a tree. It takes connections until it is
+// disposed.
+internal sealed class FakeApp : IAsyncDisposable
+{
+    private readonly CancellationTokenSource _stop = new();
+    private readonly Func<JsonElement, string> _answer;
+    private readonly string _pipeName;
+    private readonly string _greeting;
+    private readonly Task _serving;
+
+    // The answer is a reply without its number: "result":… or "error":….
+    public FakeApp(string prefix, int process, string name, Func<JsonElement, string>? answer = null, int protocol = 1)
+    {
+        _pipeName = prefix + process.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        _answer = answer ?? (_ => "\"result\":{}");
+        _greeting =
+            $$"""{"protocol":{{protocol}},"version":"1.2.3","app":"{{name}}","process":{{process}},"windows":[{"id":1,"title":"Main"}],"commands":["tree"]}""";
+        NamedPipeServerStream first = Open();
+        _serving = Task.Run(() => ServeAsync(first));
+    }
+
+    // The requests, in the order they came.
+    public List<JsonElement> Requests { get; } = [];
+
+    public static string NewPrefix() => "xylemui-test-" + Guid.NewGuid().ToString("N")[..12] + "-";
+
+    public static AppFinder Finder(string prefix) => new(TimeProvider.System, prefix);
+
+    public async ValueTask DisposeAsync()
+    {
+        await _stop.CancelAsync();
+        await _serving;
+        _stop.Dispose();
+    }
+
+    private NamedPipeServerStream Open() =>
+        new(
+            _pipeName,
+            PipeDirection.InOut,
+            NamedPipeServerStream.MaxAllowedServerInstances,
+            PipeTransmissionMode.Byte,
+            PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly
+        );
+
+    private async Task ServeAsync(NamedPipeServerStream pipe)
+    {
+        while (true)
+        {
+            await using (pipe)
+            {
+                try
+                {
+                    await pipe.WaitForConnectionAsync(_stop.Token);
+                    await pipe.WriteAsync(Encoding.UTF8.GetBytes(_greeting + "\n"), _stop.Token);
+                    using var reader = new StreamReader(pipe, Encoding.UTF8);
+                    while (await reader.ReadLineAsync(_stop.Token) is { } line)
+                    {
+                        using var json = JsonDocument.Parse(line);
+                        JsonElement request = json.RootElement.Clone();
+                        Requests.Add(request);
+                        string reply = "{\"id\":" + request.GetProperty("id").GetRawText() + "," + _answer(request) + "}\n";
+                        await pipe.WriteAsync(Encoding.UTF8.GetBytes(reply), _stop.Token);
+                    }
+                }
+                catch (OperationCanceledException)
+                {
+                    return;
+                }
+                catch (IOException)
+                {
+                    // The tool left.
+                }
+            }
+
+            pipe = Open();
+        }
+    }
+}

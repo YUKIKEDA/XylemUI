@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <!-- Not XylemUI.DevTools.Cli: XylemUI.DevTools is a type of the apps' package. -->
+    <RootNamespace>XylemUI.DevToolsCli</RootNamespace>
+    <PackAsTool>true</PackAsTool>
+    <ToolCommandName>xylemui-devtools</ToolCommandName>
+    <Description>Looks into a running XylemUI app from a terminal or an AI agent: its tree, a search, a click, a key, a text, and a picture (design §12.6). The app takes it in with DevTools.Enable().</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="XylemUI.DevTools.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The package of a tool carries the assemblies it runs with, and so their licences and notices. -->
+    <None Include="LICENSE-ModelContextProtocol.txt" Pack="true" PackagePath="\" />
+    <None Include="NOTICES-ModelContextProtocol.txt" Pack="true" PackagePath="\" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The server of the command "mcp". This project alone may have it: no app and no package of an app takes it in (design §0,
+         the matrix; Issue #1771). -->
+    <PackageReference Include="ModelContextProtocol.Core" />
+  </ItemGroup>
+</Project>

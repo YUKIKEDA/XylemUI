@@ -10,8 +10,8 @@ namespace XylemUI;
 /// <param name="windows">Returns the app's open windows.</param>
 internal sealed class DevToolsCommands(Func<IReadOnlyList<InspectedWindow>> windows)
 {
-    // Each command with its fields; "window" chooses the window in all of them.
-    private static readonly (string Name, string[] Fields)[] Table =
+    // Each command with its fields; "window" chooses the window in all of them. The tool xylemui-devtools has the same.
+    internal static readonly (string Name, string[] Fields)[] Table =
     [
         ("tree", ["window", "node", "depth"]),
         ("find", ["window", "key"]),
