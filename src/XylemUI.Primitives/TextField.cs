@@ -1586,6 +1586,7 @@ public static partial class Primitive
             start = Math.Clamp(start, 0, length);
             end = Math.Clamp(end, start, length);
             string inserted = text.ToString();
+            string? copy = WholePairs(ref start, ref end, inserted);
             if (_composition is { } composition)
             {
                 // Committed text that comes inside a composition is the composition's, recorded when it ends.
@@ -1594,7 +1595,7 @@ public static partial class Primitive
                 _editor.Compose(start, end, inserted, start + inserted.Length);
                 _composition = (from, Math.Max(from, to));
                 _clauseCount = 0;
-                FromInputMethod(selectionOnly: false);
+                Written(copy);
                 return;
             }
 
@@ -1605,14 +1606,36 @@ public static partial class Primitive
                 // Text the formatters changed (MaxLength among them), or refused, is told back, as a commit's is: from the text the
                 // input method wrote in its copy.
                 _preferredX = null;
-                _known = string.Concat(before.AsSpan(0, start), inserted, before.AsSpan(end));
+                _known = copy ?? string.Concat(before.AsSpan(0, start), inserted, before.AsSpan(end));
                 Changed(selectionOnly: false);
             }
             else if (changed)
             {
                 _preferredX = null;
-                FromInputMethod(selectionOnly: false);
+                Written(copy);
             }
+        }
+
+        // Grows a range that would leave half of a character (TextEditor.KeepPairs). Returns the text the input method then has in
+        // its copy, which differs from the field's, or null when the range stayed.
+        private string? WholePairs(ref int start, ref int end, ReadOnlySpan<char> inserted)
+        {
+            (int from, int to) = (start, end);
+            TextEditor.KeepPairs(_editor.Text, ref start, ref end, inserted);
+            return (from, to) == (start, end) ? null : string.Concat(_editor.Text.AsSpan(0, from), inserted, _editor.Text.AsSpan(to));
+        }
+
+        // After an input method's write: told nothing, as its copy has the text, or told the difference from the copy given.
+        private void Written(string? copy)
+        {
+            if (copy is null)
+            {
+                FromInputMethod(selectionOnly: false);
+                return;
+            }
+
+            _known = copy;
+            Changed(selectionOnly: false);
         }
 
         void ITextInputClient.Compose(int start, int end, ReadOnlySpan<char> text, int cursor, ReadOnlySpan<ImeAttributeRun> clauses)
@@ -1631,6 +1654,7 @@ public static partial class Primitive
             int length = _editor.Text.Length;
             start = Math.Clamp(start, 0, length);
             end = Math.Clamp(end, start, length);
+            string? copy = WholePairs(ref start, ref end, text);
             _editor.Compose(start, end, text.ToString(), start + Math.Clamp(cursor, 0, text.Length));
             _composition = (start, start + text.Length);
             if (_clauses.Length < clauses.Length)
@@ -1647,7 +1671,7 @@ public static partial class Primitive
             }
 
             _preferredX = null;
-            FromInputMethod(selectionOnly: false);
+            Written(copy);
         }
 
         void ITextInputClient.EndComposition()

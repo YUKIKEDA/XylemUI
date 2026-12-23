@@ -338,7 +338,8 @@ internal sealed class TextEditor(bool multiline)
     }
 
     /// <summary>
-    /// Replaces a range with committed text from an input method, as typing: the range is the one given, not the selection.
+    /// Replaces a range with committed text from an input method, as typing: the range is the one given, not the selection, grown
+    /// where it would leave half of a character (<see cref="KeepPairs"/>).
     /// </summary>
     /// <param name="start">The start of the range.</param>
     /// <param name="end">The end of the range.</param>
@@ -348,13 +349,47 @@ internal sealed class TextEditor(bool multiline)
     public bool ReplaceRange(int start, int end, string text, TimeSpan now)
     {
         start = Math.Clamp(start, 0, Text.Length);
-        return Replace(start, Math.Clamp(end, start, Text.Length), text, now, joins: true);
+        end = Math.Clamp(end, start, Text.Length);
+        KeepPairs(Text, ref start, ref end, text);
+        return Replace(start, end, text, now, joins: true);
     }
+
+    /// <summary>
+    /// Grows a range an input method gave where replacing it would leave one unit of a surrogate pair, half of a character. It does
+    /// not grow to graphemes: an input method may write from inside one, and its copy of the text would then differ from the
+    /// field's (design §4.7, the owner's decision). An empty range inside a pair moves to the pair's start, so that nothing it
+    /// did not name goes away.
+    /// </summary>
+    /// <param name="text">The text before the edit.</param>
+    /// <param name="start">The start of the range, in the text.</param>
+    /// <param name="end">The end of the range, at or after the start.</param>
+    /// <param name="inserted">The text that takes the range's place: one that brings the missing unit leaves no half.</param>
+    public static void KeepPairs(string text, ref int start, ref int end, ReadOnlySpan<char> inserted)
+    {
+        bool cutsStart = InPair(text, start) && !(inserted.Length > 0 && char.IsLowSurrogate(inserted[0]));
+        bool cutsEnd = InPair(text, end) && !(inserted.Length > 0 && char.IsHighSurrogate(inserted[^1]));
+        if (start == end)
+        {
+            // With no text there is no edit, and with text both ends of the empty range are the same place.
+            if (cutsStart && cutsEnd)
+            {
+                start--;
+                end--;
+                return;
+            }
+        }
+
+        start -= cutsStart ? 1 : 0;
+        end += cutsEnd ? 1 : 0;
+    }
+
+    private static bool InPair(string text, int position) =>
+        position > 0 && position < text.Length && char.IsSurrogatePair(text[position - 1], text[position]);
 
     /// <summary>
     /// Replaces a range with text an input method is composing, and puts the selection, with no undo, no formatter, and no move of
     /// the atomic ranges: what a composition writes passes them once, when it ends (<see cref="EndComposition"/>, design §4.7, "The
-    /// maximum length and undo").
+    /// maximum length and undo"). The range grows as <see cref="ReplaceRange"/>'s, and the caret moves with its start.
     /// </summary>
     /// <param name="start">The start of the range.</param>
     /// <param name="end">The end of the range.</param>
@@ -364,6 +399,9 @@ internal sealed class TextEditor(bool multiline)
     {
         start = Math.Clamp(start, 0, Text.Length);
         end = Math.Clamp(end, start, Text.Length);
+        int given = start;
+        KeepPairs(Text, ref start, ref end, text);
+        caret -= given - start;
         Text = string.Concat(Text.AsSpan(0, start), text, Text.AsSpan(end));
         Selection = TextSelection.Collapsed(Math.Clamp(caret, 0, Text.Length));
         _groupOpen = false;
