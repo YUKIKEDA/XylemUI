@@ -165,6 +165,7 @@ public sealed class AppRunTests(UiThreadFixture ui)
     ///
     /// Expected:
     /// - The log is "second out", "first in", after the batch, and nothing for the minimizing. The state in the batch is still normal.
+    /// - PlacementChanged came once for each of the two states.
     /// </remarks>
     [Fact]
     public void SetState_ActivatesTheWindow_AfterTheBatch() =>
@@ -176,11 +177,14 @@ public sealed class AppRunTests(UiThreadFixture ui)
             WindowState inside = default;
             bool asking = false;
             string[] moves = [];
+            var placed = new List<WindowState>();
             _ = RunApp(
                 () =>
                 {
                     first = Open("first");
                     second = Open("second");
+                    first.PlacementChanged += (_, _) => placed.Add(first.Placement.State);
+                    second.PlacementChanged += (_, _) => placed.Add(second.Placement.State);
                 },
                 log.Clear,
                 () =>
@@ -204,6 +208,7 @@ public sealed class AppRunTests(UiThreadFixture ui)
 
             Assert.Equal(WindowState.Normal, inside);
             Assert.Equal(["second out", "first in"], moves);
+            Assert.Equal([WindowState.Maximized, WindowState.Minimized], placed);
 
             WindowHandle Open(string name)
             {

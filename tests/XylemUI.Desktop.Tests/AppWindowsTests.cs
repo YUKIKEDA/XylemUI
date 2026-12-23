@@ -188,6 +188,161 @@ public sealed class AppWindowsTests
     }
 
     /// <summary>
+    /// A window that closes another one while it closes does not end the app before its own handlers of Closed, one of which opens
+    /// the next window.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An app of two windows: the root of the second closes the first when it is disposed, and the second's handler of Closed opens a
+    ///   third.
+    ///
+    /// Steps:
+    /// - Close the second.
+    ///
+    /// Expected:
+    /// - The app has not ended, and the third is its only window.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task ClosingAnotherWindowInACleanup_DoesNotEndTheApp()
+    {
+        await using HeadlessApp app = await HeadlessApp.StartAsync(Box);
+        WindowHandle first = app.Windows[0].Handle;
+        WindowHandle second = XylemApp.OpenWindow(() =>
+        {
+            Scope.OnCleanup(first.Close);
+            return Box();
+        });
+        WindowHandle? third = null;
+        second.Closed += (_, _) => third = XylemApp.OpenWindow(Box);
+
+        second.Close();
+
+        Assert.False(first.IsOpen);
+        Assert.Null(app.ExitCode);
+        Assert.Equal([third!], XylemApp.Windows);
+    }
+
+    /// <summary>
+    /// The start function ends the app only when it opened windows and closed them all; closing one in the middle of it ends nothing.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The rules of an app (<see cref="AppCore"/>) over the windows of a headless one, ending with the last window.
+    ///
+    /// Steps:
+    /// - Start with a function that opens a window, closes it, and opens another one if asked to; or with one that opens none.
+    ///
+    /// Expected:
+    /// - With a window open, or none opened, the app goes on. With all of them closed it ended with 0.
+    /// </remarks>
+    /// <param name="opened">How many windows the function opens; it closes the first.</param>
+    /// <param name="exitCode">The exit code after it; -1 for none.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(0, -1)]
+    [InlineData(1, 0)]
+    [InlineData(2, -1)]
+    public async Task StartFunction_EndsTheApp_WhenItClosedAllItOpened(int opened, int exitCode)
+    {
+        await using HeadlessApp host = await HeadlessApp.StartAsync(Box);
+        using var app = new AppCore("AppWindowsTests", host, QuitMode.LastWindowClosed);
+
+        app.Start(() =>
+        {
+            for (int i = 0; i < opened; i++)
+            {
+                WindowHandle window = XylemApp.OpenWindow(Box);
+                if (i == 0)
+                {
+                    window.Close();
+                }
+            }
+        });
+
+        Assert.Equal(exitCode, app.ExitCode ?? -1);
+    }
+
+    /// <summary>
+    /// A window closed inside a batch closes at once for the app, and the OS's window goes after the batch, so that the focus of the
+    /// window that becomes active does not move in the middle of it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Two windows, the first with a focused box that logs its focus; the second opened last, so it is active.
+    ///
+    /// Steps:
+    /// - Close the second in a batch; read the log and whether it is open at the batch's end. Settle.
+    ///
+    /// Expected:
+    /// - In the batch the second is closed and the first heard nothing. After it, the first has the focus.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Close_InABatch_ActivatesTheNextWindowAfterIt()
+    {
+        int focused = 0;
+        Element box = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            box = Box().Focusable().On(FocusEventKind.FocusIn, EventPhase.Bubble, (in FocusEvent _) => focused++)
+        );
+        Assert.True(app.Windows[0].Focus(box));
+        WindowHandle second = XylemApp.OpenWindow(Box);
+        focused = 0;
+        (bool Open, int Focused) inside = default;
+
+        ReactiveRuntime.Batch(() =>
+        {
+            second.Close();
+            inside = (second.IsOpen, focused);
+        });
+        _ = app.PumpAndSettle();
+
+        Assert.Equal((false, 0), inside);
+        Assert.Equal(1, focused);
+        Assert.True(app.Windows[0].IsActive);
+    }
+
+    /// <summary>
+    /// What the root function of a window reads is not read by the effect that opened the window.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A window with an effect that opens another window each time it runs, whose root function reads a signal.
+    ///
+    /// Steps:
+    /// - Settle; change the signal; settle.
+    ///
+    /// Expected:
+    /// - The effect opened one window, and no second one.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task WindowOpenedInAnEffect_DoesNotRunItAgain()
+    {
+        Signal<int> read = Signal.Create(0);
+        await using HeadlessApp app = await HeadlessApp.StartAsync(Box);
+        ScopeHandle scope = Scope.Create(() =>
+            Effect.Create(() =>
+                _ = XylemApp.OpenWindow(() =>
+                {
+                    _ = read.Get();
+                    return Box();
+                })
+            )
+        );
+        _ = app.PumpAndSettle();
+        int opened = app.Windows.Count;
+
+        read.Set(1);
+        _ = app.PumpAndSettle();
+        int after = app.Windows.Count;
+        Scope.Dispose(scope);
+
+        Assert.Equal((2, 2), (opened, after));
+    }
+
+    /// <summary>
     /// Quit asks every window, also after one cancelled, and closes all of them or none.
     /// </summary>
     /// <remarks>
