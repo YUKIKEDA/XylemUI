@@ -296,7 +296,7 @@ internal static class ThemeLayout
     /// </summary>
     /// <remarks>
     /// On one line: the start, the text, the actions, and the end, centered across it. Wrapped: the start, the text, and the end, at
-    /// the top, then the actions on a line of their own, at its end. The actions move after the end among the bar's children, as
+    /// the top, each part of the text on its own line, then the actions on a line of their own, at its end. The actions move after the end among the bar's children, as
     /// Fluent v9 renders its dismiss button before the actions then (<c>renderMessageBarActions.tsx</c> lines 24 to 26), so the
     /// keyboard follows what is seen; a move keeps the focus. Both layouts are made when this is, so a change between them allocates
     /// nothing. The widths are measured, not laid out: a bar that stays as it is costs no layout pass.
@@ -317,7 +317,7 @@ internal static class ThemeLayout
         /// <summary>Initializes a new instance of the <see cref="BarWrap"/> class and lays the bar out on one line.</summary>
         /// <param name="bar">The bar, a row of the parts in the order of the parameters.</param>
         /// <param name="start">The part at the start, such as the icon.</param>
-        /// <param name="text">The text, which takes the room the others leave.</param>
+        /// <param name="text">The text, a row of its parts that wraps, which takes the room the others leave.</param>
         /// <param name="actions">The actions, a row; <see langword="null"/> for none.</param>
         /// <param name="end">The part at the end, such as the close button; <see langword="null"/> for none.</param>
         /// <param name="spacing">The space at the bar's start and the space around the wrapped lines.</param>
@@ -376,8 +376,16 @@ internal static class ThemeLayout
                 );
             }
 
-            // The text starts the wrapped line from a width of 0, so that the end part stays on its line; the text wraps inside itself.
+            // The text starts the wrapped line from a width of 0, so that the end part stays on its line, and each of its parts after the
+            // first takes a whole line. That is a share of the text's width, not a column: the width the content asks for stays that of
+            // one line, and a bar as wide as its content sees when there is room again.
             tree.SetStyle(_text.Node, tree.Nodes.GetRef(_text.Node).Layout.Style with { FlexBasis = _wrapped ? Length.Px(0) : Length.Auto });
+            NodeHandle part = tree.Nodes.GetRef(_text.Node).FirstChild;
+            while (!(part = tree.Nodes.GetRef(part).NextSibling).IsNone)
+            {
+                tree.SetStyle(part, tree.Nodes.GetRef(part).Layout.Style with { FlexBasis = _wrapped ? Length.Percent(1) : Length.Auto });
+            }
+
             _ = _bar.Padding(_spacing.Start, _wrapped ? _spacing.Top : 0, 0, _wrapped && _actions is null ? _spacing.Bottom : 0);
             LayoutStyle style = tree.Nodes.GetRef(_bar.Node).Layout.Style;
             tree.SetStyle(_bar.Node, style with { Algorithm = _wrapped ? Wrapped : OneLine });

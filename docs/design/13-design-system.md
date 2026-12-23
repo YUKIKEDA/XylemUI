@@ -3197,10 +3197,10 @@ public sealed record InfoBadgeOptions
   - 問い 7 で決定: 通知の見た目は、`Fluent.ToastHostOptions()` を `Toasts.Use` に渡して入れる
   - 問い 8 で決定: InfoBar・通知・TeachingTip の閉じるボタンは、アイコンだけの透明のボタンにする
   - 問い 9 で決定: InfoBar は、1 行に入らない時に自動で折り返す（Fluent v9 の自動の reflow）
-    - 折り返した形: 上の行に、アイコン・題と本文・閉じるボタンを上端でそろえて置き、その下の行の終わりに操作を置く。上の余白は 10、操作の上は 10、下の余白は 8、終わりの余白は 12 である（`useMessageBarStyles.styles.ts` 44〜60 行目、`useMessageBarActionsStyles.styles.ts` 28〜35 行目）。操作が無い時も、下の 8 は残す（`bottomReflowSpacer`、`useMessageBarStyles.styles.ts` 38〜41 行目と `useMessageBar.ts` 63〜66 行目）
+    - 折り返した形: 上の行に、アイコン・題・閉じるボタンを上端でそろえて置き、本文を題の下に、操作をその下の行の終わりに置く。上の余白は 10、操作の上は 10、下の余白は 8、終わりの余白は 12 である（`useMessageBarStyles.styles.ts` 44〜60 行目、`useMessageBarActionsStyles.styles.ts` 28〜35 行目）。操作が無い時も、下の 8 は残す（`bottomReflowSpacer`、`useMessageBarStyles.styles.ts` 38〜41 行目と `useMessageBar.ts` 63〜66 行目）
     - 順: 折り返した時は、閉じるボタンの後に操作が来る。キーボードも同じ順に進む（`renderMessageBarActions.tsx` 24〜26 行目）。操作にフォーカスがある時に形が替わっても、フォーカスは残る
-    - 決め方: 全部の部品を中身の幅で並べた時の幅より、InfoBar の幅が狭ければ折り返す。Fluent v9 は、はみ出した時の幅を覚えて使う（`useMessageBarReflow.ts` 48〜60 行目）。ここでは、InfoBar か操作の大きさが変わった時だけ部品の幅を測るので、形が替わらないフレームに layout のやり直しは無い。替わるフレームは、同じフレームの中で 1 回だけやり直す
-    - Fluent v9 と違う所: Fluent v9 は題と本文を 1 つの文として続けて折り返す。ここでは別の部品なので、題の行に入らない本文は、次の行の頭から始まる
+    - 決め方: 全部の部品を中身の幅で並べた時の幅より、InfoBar の幅が狭ければ折り返す。Fluent v9 は、はみ出した時の幅を覚えて使う（`useMessageBarReflow.ts` 48〜60 行目）。ここでは、InfoBar の大きさか操作の中身の大きさが変わった時だけ部品の幅を測るので、形が替わらないフレームに layout のやり直しは無い。替わるフレームは、同じフレームの中で 1 回だけやり直す
+    - 決定（[PR #1726 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1726#issuecomment-7989298024)）: 折り返した形では、本文をいつも題の下の行から始める。題の行に入る短い本文でも同じである。WinUI も、入らない時は題・本文・操作を縦に並べる（`3f2cbed9` の `InfoBarPanel.cpp` 69〜75・93〜110 行目）。Fluent v9 とはここだけが違う。Fluent v9 は題と本文を 1 つの文として続けて折り返す（`useMessageBarTitleStyles.styles.ts` 15〜20 行目）
   - 問い 10 で決定: 動きを減らす設定は、公開の `ProgressView.ReduceMotion` で見た目に渡す。Fluent の見た目は、その間 Fluent v9 の動きを減らした形を、止まった `Phase` で描く
   - 問い 11 で決定: InfoBadge は Fluent v9 の CounterBadge の値を写す。見た目だけで、役を持たない
   - 問い 12 で決定: `Fluent.Skeleton` は役 ProgressBar のまとまりで、不定として読まれる。`Fluent.SkeletonItem` は形・大きさ・動き・見た目を取る。まとまりの項目は 1 つの光の時計を分け合い、時計は動きを減らす設定の間は止まる

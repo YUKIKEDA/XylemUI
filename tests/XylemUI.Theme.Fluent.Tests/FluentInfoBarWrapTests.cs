@@ -39,15 +39,17 @@ public sealed class FluentInfoBarWrapTests
     /// Expected:
     /// - 500 wide: the title and the message on one line, then the action, then the close button, each across the bar's middle; the
     ///   bar is 36 high.
-    /// - 180 wide: the icon, the title, and the close button at 11 (the border of 1 and the padding of 10); the message at the
-    ///   title's start, right below it; the action 10 below the higher of the text and the close button, ending 13 before the bar's
-    ///   end (the padding of 12 and the border), with 8 and the border below it.
+    /// - 300 and 180 wide: the icon, the title, and the close button at 11 (the border of 1 and the padding of 10); the message at the
+    ///   title's start, right below it, also at 300, where it would fit after the title (the owner's decision); the action 10 below
+    ///   the higher of the text and the close button, ending 13 before the bar's end (the padding of 12 and the border), with 8 and
+    ///   the border below it.
     /// </remarks>
     /// <param name="width">The bar's width.</param>
     /// <param name="wraps">Whether the action goes below.</param>
     /// <returns>A task that completes when the test ends.</returns>
     [UiTheory]
     [InlineData(500, false)]
+    [InlineData(300, true)]
     [InlineData(180, true)]
     public async Task Bar_PutsItsPartsOnOneLineOrTheActionBelow(float width, bool wraps)
     {
@@ -165,6 +167,38 @@ public sealed class FluentInfoBarWrapTests
         }
 
         Assert.Equal([(true, false), (true, true)], seen);
+    }
+
+    /// <summary>
+    /// An action that gets narrower or wider changes the bar's layout as the bar's own width does, from the wrapped layout too, where
+    /// the action's line stays as wide as the bar.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The scene at 300 wide, wrapped: one line would take about 344 with the action of 80.
+    ///
+    /// Steps:
+    /// - Make the action 20, 30, and 80 wide, one frame each; read the action's place and the frame's layout passes.
+    ///
+    /// Expected:
+    /// - One line and two passes; the same and one pass; the action below and two passes.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Action_ChangingItsWidth_ChangesTheLayoutBothWays()
+    {
+        await using Scene scene = await Scene.StartAsync(300);
+        Assert.True(scene.Action.Y > scene.Close.Y + scene.Close.Height);
+        var seen = new List<(bool Below, int Passes)>();
+        foreach (float width in new[] { 20f, 30f, 80f })
+        {
+            scene.ActionWidth.Set(width);
+            scene.App.Pump(TimeSpan.FromMilliseconds(16));
+            seen.Add((scene.Action.Y > scene.Close.Y + scene.Close.Height, scene.App.Frames.LayoutPasses));
+        }
+
+        _ = scene.App.PumpAndSettle();
+        Assert.Equal([(false, 2), (false, 1), (true, 2)], seen);
     }
 
     /// <summary>
@@ -304,15 +338,17 @@ public sealed class FluentInfoBarWrapTests
     {
         private readonly NodeHandle _bar;
 
-        private Scene(HeadlessApp app, Signal<float> width, Element bar, Element action)
+        private Scene(HeadlessApp app, Signal<float> width, Signal<float> actionWidth, Element bar, Element action)
         {
-            (App, Width, ActionNode) = (app, width, action);
+            (App, Width, ActionWidth, ActionNode) = (app, width, actionWidth, action);
             _bar = Find(bar.Node, n => app.Tree.Nodes.GetRef(n).Visual?.Background is not null);
         }
 
         public HeadlessApp App { get; }
 
         public Signal<float> Width { get; }
+
+        public Signal<float> ActionWidth { get; }
 
         public Element ActionNode { get; }
 
@@ -365,6 +401,7 @@ public sealed class FluentInfoBarWrapTests
         public static async Task<Scene> StartAsync(float width, bool action = true, bool stretch = true)
         {
             Signal<float> size = Signal.Create(width);
+            Signal<float> actionWidth = Signal.Create(80f);
             Element bar = default;
             Element button = default;
             HeadlessApp app = await HeadlessApp.StartAsync(
@@ -375,17 +412,22 @@ public sealed class FluentInfoBarWrapTests
                         new InfoBarContent("Offline")
                         {
                             Message = "Check the cable.",
-                            Action = action ? () => button = Box().Width(80).Height(24).Focusable() : null,
+                            Action = action ? () => button = Box().Height(24).Focusable() : null,
                         }
                     );
                     Element box = stretch ? Column(bar) : Row(bar);
                     _ = Effect.Create(() => box.Width(size.Get()));
+                    if (action)
+                    {
+                        _ = Effect.Create(() => button.Width(actionWidth.Get()));
+                    }
+
                     return Column(box).AlignItems(AlignItems.FlexStart);
                 },
                 Options(Light)
             );
             _ = app.PumpAndSettle();
-            return new Scene(app, size, bar, button);
+            return new Scene(app, size, actionWidth, bar, button);
         }
 
         public ValueTask DisposeAsync() => App.DisposeAsync();

@@ -47,8 +47,9 @@ public static partial class Fluent
         return Primitive.InfoBar(isOpen, content, new InfoBarOptions { Panel = parts => MessageBarPanel(theme, parts) });
     }
 
-    // The message bar's panel: the icon, the title and the message in a row that wraps, the action, and the close button; on one line
-    // while they fit, and with the action below when they do not (Fluent v9's singleline and multiline layouts).
+    // The message bar's panel: the icon, the title and the message, the action, and the close button; on one line while they fit, and
+    // with the message below the title and the action below both when they do not (Fluent v9's singleline and multiline layouts; the
+    // message on a line of its own is the owner's decision, design §13.1, and WinUI's InfoBarPanel.cpp lines 93 to 110).
     private static Element MessageBarPanel(IReadOnlySignal<FluentTheme> theme, InfoBarParts parts)
     {
         Element icon = Elements.Box(Primitive.Icon(SeverityIcon(parts.Severity), MessageBarIconSize)).Padding(0, 0, 8, 0);
@@ -57,7 +58,8 @@ public static partial class Fluent
         // The space after the title is a character in Fluent v9 (useMessageBarTitleStyles.styles.ts line 18), so there is none between
         // the lines when the message goes below the title.
         _ = ThemeLayout.WrapRow(ThemeLayout.ColumnGap(body, MessageBarTitleSpace)).Padding(0, 0, 12, 0);
-        Element? actions = parts.Action is { } action ? Elements.Row(action).JustifyContent(JustifyContent.FlexEnd).Padding(0, 0, 12, 0) : null;
+        Element? held = parts.Action is { } action ? Elements.Box(action) : null;
+        Element? actions = held is { } box ? Elements.Row(box).JustifyContent(JustifyContent.FlexEnd).Padding(0, 0, 12, 0) : null;
         Element? end = parts.CloseButton is { } close ? Elements.Box(DressCloseButton(theme, close)).Padding(0, 0, 12, 0) : null;
         Element row = (actions, end) switch
         {
@@ -68,13 +70,13 @@ public static partial class Fluent
         };
         _ = row.MinHeight(MessageBarMinHeight);
 
-        // The bar's width and the action's size are what can change whether one line holds the parts. The size is read from the action's
-        // row, not from the action, which may have a size state of the app's.
+        // The bar's width and the action's size are what can change whether one line holds the parts. The size is read from a box around
+        // the action: its row is as wide as the bar while it is wrapped, and the action may have a size state of the app's.
         var wrap = new ThemeLayout.BarWrap(row, icon, body, actions, end, MessageBarSpacing);
         var size = new LayoutSizeState();
         var actionSize = new LayoutSizeState();
         _ = row.LayoutSize(size);
-        _ = actions?.LayoutSize(actionSize);
+        _ = held?.LayoutSize(actionSize);
         _ = Effect.Create(() =>
         {
             _ = actionSize.Size.Get();
