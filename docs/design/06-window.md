@@ -1291,7 +1291,7 @@ public readonly record struct NotificationActivation(string Arguments, bool Laun
 
 問い 1 のとおり、次の 4 つに分け、この順に入れる。どの PR も単独で入れられ、公開の機能を半分だけ出さない。
 
-1. **ファイルのダイアログ:** `IFileDialogs`・`FileDialogs.Current`・3 つのオプションの型・`FileTypeChoice`、Win32 の STA のスレッドと `IFileOpenDialog`・`IFileSaveDialog`、窓ごとの待ち、取り消し、`HeadlessFileDialogs`。サンプル: Todo に「書き出す」と「読み込む」を足す
+1. **ファイルのダイアログ:** `IFileDialogs`・`FileDialogs.Current`・3 つのオプションの型・`FileTypeChoice`、Win32 の STA のスレッドと `IFileOpenDialog`・`IFileSaveDialog`、窓ごとの待ち、取り消し、`HeadlessFileDialogs`。サンプル: Todo に「書き出す」と「読み込む」を足す。この PR に入れず、行 MW1 の後に足す物が 2 つある。`HeadlessFileDialogRequest.Window`（どの窓の頼みか）は、公開の `HeadlessWindow` を足す行 MW1 の実装の 2 つ目の後に足す。それまでヘッドレスの窓は 1 つなので、テストから見て困ることは無い。窓の核の、持ち主を使えなくしている物の数は、`IsModal` を入れる行 MW1 の実装の 3 つ目で足す。それまで持ち主を使えなくする物はダイアログだけで、窓のダイアログは 1 つずつ開くので、`Show` が使えなくして戻すだけで足りる
 2. **OS の終了:** 見えない一番上の窓、`WindowCloseReason.OSShutdown`、`ShutdownBlockReason`、`HeadlessApp.EndSession`。行 MW1 の実装の 2 つ目の後
 3. **トレイ:** `XylemApp.AddTrayIcon`・`TrayIconOptions`・`TrayIcon`、`HMENU` のメニュー、`TaskbarCreated`、`HeadlessApp.TrayIcons`。行 MW1 の実装の 2 つ目と、行 B8 のメニューのデータの型の後
 4. **通知:** `AppOptions.AppId`・`AppDisplayName`・`NotificationActivated`、`ShowNotification`・`RemoveNotificationRegistration`、HKCU の登録、COM の起動、`HeadlessApp.Notifications`。行 MW1 の実装の 2 つ目の後
