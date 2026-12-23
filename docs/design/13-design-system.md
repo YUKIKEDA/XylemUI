@@ -3917,6 +3917,63 @@ PR #1489 の問い 1〜5 は、2026-12-20 にオーナーが決めた（[PR #148
 - zed は、アプリのメニューバーをデータ（`Menu`・`MenuItem`、`crates/gpui/src/platform/app_menu.rs` 4〜12・76〜107 行目）で持ち、macOS では OS へ渡し、Windows と Linux では同じデータから窓の中のメニューを作る（`crates/title_bar/src/application_menu.rs` 55・126〜147 行目）。Flutter は `PlatformMenuBar`（`widgets/platform_menu_bar.dart` 453 行目）、Avalonia は `NativeMenu`（`Avalonia.Controls/NativeMenu.cs` 10 行目）を、窓の中のメニューとは別の型で持つ
 - **決定（問い 11）:** zed の形にする。アプリのメニューバーをデータ（題名・動作・キー・チェック・区切り・サブメニュー）で書き、Windows では同じデータから窓の中の `MenuBar` を作り、行 P06 で macOS へ書き出す。題名は問い 6 の辞書から読む。データの型の名前と形は、実装の 6 つ目の PR で書く（提案）
 
+**アプリのメニューのデータ（実装の 6 つ目の PR、Issue #1324。名前と形は提案（オーナーの確認待ち））**
+
+問い 11 の形の細部である。同じデータを使う所は 3 つある。窓の中の `MenuBar`（この行）、トレイの OS のメニュー（行 D6、§6.0.3「トレイ」の `TrayIconOptions.Menu`。そこでは仮の名前 `AppMenuItem` で書いている）、macOS の OS のメニューバー（行 P06）である。
+
+```csharp
+// XylemUI（Core）。トレイを出す XylemUI.Desktop は XylemUI.Primitives を参照しないので、型は Core に置く（提案）
+public abstract class AppMenuItem;                                   // 提案（オーナーの確認待ち）
+
+public sealed class AppMenuAction(IAction action) : AppMenuItem      // 提案（オーナーの確認待ち）
+{
+    public IAction Action { get; } = action;
+    public Func<string>? Title { get; init; }                        // null なら ActionRegistry.TitleOf（パレットと同じ題名）
+    public IReadOnlySignal<bool>? Checked { get; init; }             // null ならチェックの印を持たない
+}
+
+public sealed class AppMenuCommand(Func<string> title) : AppMenuItem // 提案（オーナーの確認待ち）。動作を持たない項目
+{
+    public Func<string> Title { get; } = title;
+    public Action? OnSelect { get; init; }                           // null なら文字だけの項目（「接続中」など）
+    public bool Enabled { get; init; } = true;                       // 提案（オーナーの確認待ち）
+    public IReadOnlySignal<bool>? Checked { get; init; }
+}
+
+public sealed class AppSubmenu(Func<string> title, Func<IReadOnlyList<AppMenuItem>> items) : AppMenuItem // 提案（オーナーの確認待ち）
+{
+    public Func<string> Title { get; } = title;
+    public Func<IReadOnlyList<AppMenuItem>> Items { get; } = items;  // 開くたびに呼ぶ
+    public bool Enabled { get; init; } = true;                       // 提案（オーナーの確認待ち）
+}
+
+public sealed class AppMenuSeparator : AppMenuItem                   // 提案（オーナーの確認待ち）
+{
+    public static AppMenuSeparator Instance { get; } = new();
+}
+
+// XylemUI.Primitives。メニューバーの 1 つの段は、題名と、開くたびに呼ぶ項目の関数
+public static Element MenuBar(IReadOnlyList<AppSubmenu> menus);     // 提案（オーナーの確認待ち）
+```
+
+- **キーはデータに持たない（提案）:** 問い 11 の「キー」は、データに書く値ではなく、動作の行をキーマップから引いて見せるものと読む。窓の中では、今の `MenuItem(IAction, …)` と同じく `KeyBindingFor` で引く（§7「メニューの項目が動作を指す形」）。利用者がキーを変えると、表示も変わる。データにキーを書くと、キーマップと食い違った時にどちらも正しく見えてしまう。zed の `MenuItem::Action` もキーを持たず、表示の時にキーマップから引く（`crates/gpui/src/platform/app_menu.rs` 87〜103 行目）。トレイのメニューはキーを出さない（§6.0.3「トレイ」の「メニュー」）。macOS の `keyEquivalent` は、行 P06 で、メニューを作る時と作り直す時に同じ道で引く
+- **使えない項目（決まり。新しく足す欄は提案（オーナーの確認待ち））:** 今の `MenuItem` と `SubmenuItem` と同じ形にする（§7「メニューの項目が動作を指す形」と、その細部の Issue #818 の決定）
+  - 動作のある項目（`AppMenuAction`）は、メニューを開いた時に `CanDispatch` が受け手を見つけた時だけ使える。2 つ目の欄は持たない。アプリが「今は使えない」と言う時は、`OnAction` の `can` で言う
+  - 動作の無い項目（`AppMenuCommand`）とサブメニュー（`AppSubmenu`）は、`Enabled`（既定 true）で決める。`MenuItem(content, onSelect, enabled = true)` と `SubmenuItem(content, panel, enabled = true)` と同じである。`OnSelect` も動作も無い文字だけの項目は、`Enabled` によらず選べない（提案）。Flutter も、呼ぶ物の無い項目を使えないものとして OS へ渡す（下の退けた案の 2 つ目）
+- **題名と言語:** 題名は `Func<string>` で、問い 6 の辞書を読む関数を渡す（`() => AppStrings.Use().Get().FileMenu` など）。窓の中の `MenuBar` は、段の題名を計算の中で読むので、言語が変わると書き直す。開いたメニューの項目は、開くたびに読む。トレイと macOS のメニューは、OS のメニューを作る時と作り直す時に読む。`AppMenuAction` の `Title` が null の時は `ActionRegistry.TitleOf` を読み、コマンドパレットの題名と同じになる（§13.1「コマンドパレット」の「題名」）
+- **チェック:** `Checked` はシグナルである。窓の中のメニューは、開いている間、シグナルに従って印を書き直す。トレイのメニューは開いている間は OS のものなので、開いた時の値を出す（提案）。macOS は、行 P06 で、開く時に読む
+- **開いた時に作る、作り直す:** どの所も、項目はメニューを開く時に読む。窓の中のメニューは、`MenuBarItem` の `panel` と同じく、開く時に `Items` を呼んで中身を作る。トレイは、`WM_CONTEXTMENU` を受けるたびに `TrayIconOptions.Menu` と `Items` を呼び、`HMENU` を作り直して `TrackPopupMenuEx` で出す（§6.0.3「トレイ」）。使えるかどうかの `CanDispatch` も、そのたびに聞く。macOS は、行 P06 で、データが変わった時に `NSMenu` を作り、開く時（`validateMenuItem:` と `menuNeedsUpdate:`）に使えるかどうかと題名とチェックを読み直す
+- **`CanDispatch` を聞くノード:**
+  - 窓の中のメニューバー: 今と同じく、一番外のメニューが開く前にフォーカスがあったノード（文脈のノード）から聞き、選んだらそこから送る（§7「文脈のノード」）
+  - トレイ（提案（オーナーの確認待ち））: アプリの段だけに聞く。経路は `XylemApp.OnAction` の受け手だけで（§6.0.1、`AppCore` の一覧）、選んだ時もそこへ送る。トレイのメニューを出す時は、見えない窓が前に出るので（§6.0.3「トレイ」の `SetForegroundWindow`）、アプリの窓にフォーカスは無い。窓が 1 つも開いていないこともある（`QuitMode.Explicit`）。最後に使った窓のフォーカスから聞く形は退けた。トレイの同じ項目が、どの窓を最後に使ったかで使えたり使えなかったりするからである
+  - macOS のメニューバー: 行 P06 で、前にある窓のフォーカスから聞き、窓が無ければアプリの段に聞く。GPUI も、前にある窓が無ければアプリの段に送る（`cx.dispatch_action`、`app_menu.rs` 350〜357 行目）
+- **フレームごとの費用:** 0 である。データはアプリが一度作って渡し、項目の関数はメニューを開く時だけ呼ぶ。窓の中の `MenuBar` が毎フレーム読むものは無い。段の題名の計算が走るのは言語が変わった時だけで、チェックのシグナルを読むのは開いたメニューだけである。メニューを開く時の割り当て（項目と要素を作る）は、今のメニューと同じく認める
+- **コマンドパレット（PR #1582）との関係:** 重ならない。パレットは `ActionRegistry.Names` のすべての動作から作り、`CanDispatch` で絞る（§13.1「コマンドパレット」）。メニューのデータは、アプリが選んだ動作を並べる。2 つが同じ動作を並べた時は、題名（`ActionRegistry.TitleOf`、動作の名前で引く）とキー（`KeyBindingFor`）が同じ道から来るので、同じに見える。メニューのデータはパレットに何も足さず、パレットもメニューのデータを読まない
+- **退けた案:**
+  - データの `Enabled` と動作の `CanDispatch` を両方使い、両方が true の時だけ使える形（Avalonia と WinUI の形）。Avalonia の `NativeMenuItem` は `IsEnabled` を持ち（`src/Avalonia.Controls/NativeMenuItem.cs` 140〜148 行目）、`Command` があれば `CanExecute` の答えで書き直す（166〜172 行目）。WinUI の `MenuFlyoutItem` は、`Command` の `CanExecute` が false の間 `SuppressIsEnabled` で使えなくする（`dxaml/xcp/dxaml/lib/MenuFlyoutItem_Partial.cpp` 652〜666 行目）。退けたのは、動作のある項目が「使えない」を言う道が 2 つになり、`OnAction` の `can` と食い違うからである。今の `MenuItem(IAction, …)` に `enabled` が無いのと同じ理由である（Issue #818 の決定）
+  - 呼ぶ物があれば使える形（Flutter 3.47.8 の形）。`PlatformMenuItem`（`packages/flutter/lib/src/widgets/platform_menu_bar.dart` 718 行目）は使えない欄を持たず、`onSelected` か `onSelectedIntent` があれば使えるものとして OS へ渡す（821 行目）。`Intent` を今受けられるかは聞かず、選ばれた時に呼ぶだけである（400 行目）。退けたのは、受け手の無い動作の項目が、使える見た目のまま何もしないからである
+  - GPUI のデータの `disabled`（`crates/gpui/src/platform/app_menu.rs` 98〜102 行目）は、両方を組み合わせる形ではない。macOS では、`disabled` を `setEnabled_` で渡す（`crates/gpui_macos/src/platform.rs` 460・479 行目）が、メニューを開く時の `validateMenuItem:`（同じファイルの 137・1517〜1537 行目）は `is_action_available` だけを聞く（`app_menu.rs` 341〜348 行目）。そのため、開く時に使えるかどうかを決めるのは `disabled` ではない。XylemUI の動作のある項目は、この開く時の形と同じである
+
 **文言（行 LC4 に足すことは決定（6 巡目）。鍵と文は提案）**
 
 | 鍵 | 英語 | 日本語 | 使う所 | 出典 |
