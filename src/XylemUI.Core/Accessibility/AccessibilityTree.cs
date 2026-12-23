@@ -2008,7 +2008,7 @@ internal sealed class AccessibilityTree(UiTree tree)
     }
 
     // The text runs of a text field (design §4.4.1, "The shape P02g2 adds", row P02g2): a container node under the field's node, in
-    // the leaf's box, so that a scroll moves the container alone, and one run node under it for each run of the leaf's text. A run the
+    // the leaf's box, so that a scroll moves the container alone, groups under it, and one run node for each run of the leaf's text. A run the
     // same as before keeps its node and its id: the runs the same from the start and from the end are kept, those between are written
     // again in place, and the rest are added or taken away. Returns whether the field's own node changed: its runs made or taken away,
     // or its selection.
@@ -2113,7 +2113,7 @@ internal sealed class AccessibilityTree(UiTree tree)
             }
 
             nodes.RemoveRange(at, gone);
-            Changed(runs.Container);
+            TakeFromGroups(runs, at, gone);
         }
         else if (added > replaced.Length)
         {
@@ -2125,18 +2125,14 @@ internal sealed class AccessibilityTree(UiTree tree)
             all[at..before].CopyTo(all[(at + more)..]);
             for (int i = at; i < at + more; i++)
             {
-                var run = new AccessibilityNode(new AccessibilityNodeId(_nextId++), runs.Container.Node)
-                {
-                    Parent = runs.Container,
-                    TextPart = TextRunPart.Run,
-                };
+                var run = new AccessibilityNode(new AccessibilityNodeId(_nextId++), runs.Container.Node) { TextPart = TextRunPart.Run };
                 run.Stamp = _stamp;
                 _byId[run.Id.Value] = run;
                 _changes.Add(new AccessibilityChange(run.Id, AccessibilityChangeKind.Added));
                 all[i] = run;
             }
 
-            Changed(runs.Container);
+            GiveToGroup(runs, at, more);
         }
 
         // The runs on each side of those written again name a new run as the next or the previous on their line.
@@ -2153,21 +2149,144 @@ internal sealed class AccessibilityTree(UiTree tree)
         }
 
         int last = built.RestMoved || added != replaced.Length ? built.Count : first + added;
-        for (int i = first; i < last; i++)
+        PlaceRuns(runs, first, last);
+    }
+
+    // Takes runs away from the groups that held them, after their nodes left the list; a group with none left goes.
+    private void TakeFromGroups(AccessibilityTextRuns runs, int at, int gone)
+    {
+        List<AccessibilityNode> groups = runs.Groups;
+        int before = runs.Nodes.Count + gone;
+        int kept = 0;
+        for (int i = 0; i < groups.Count; i++)
         {
-            AccessibilityNode run = nodes[i];
-            run.TextRunIndex = i;
-            Rect bounds = built[i].Bounds;
-            if (run.Bounds != bounds)
+            AccessibilityNode group = groups[i];
+            int start = group.TextRunIndex;
+            int end = i + 1 < groups.Count ? groups[i + 1].TextRunIndex : before;
+            int lost = Math.Min(end, at + gone) - Math.Max(start, at);
+            if (lost == end - start)
             {
-                run.Bounds = bounds;
-                Changed(run);
+                _ = _byId.Remove(group.Id.Value);
+                _changes.Add(new AccessibilityChange(group.Id, AccessibilityChangeKind.Removed));
+                continue;
+            }
+
+            if (lost > 0)
+            {
+                Changed(group);
+            }
+
+            group.TextRunIndex = start <= at ? start : Math.Max(at, start - gone);
+            groups[kept++] = group;
+        }
+
+        if (kept < groups.Count)
+        {
+            groups.RemoveRange(kept, groups.Count - kept);
+            Changed(runs.Container);
+        }
+    }
+
+    // Gives new runs, whose nodes are in the list, to the group at their place, and cuts the group in groups of GroupSize when it then
+    // holds more than twice as many.
+    private void GiveToGroup(AccessibilityTextRuns runs, int at, int more)
+    {
+        List<AccessibilityNode> groups = runs.Groups;
+        if (groups.Count == 0)
+        {
+            groups.Add(MakeGroup(runs, 0));
+            Changed(runs.Container);
+        }
+
+        int holder = runs.GroupOf(at);
+        for (int i = holder + 1; i < groups.Count; i++)
+        {
+            groups[i].TextRunIndex += more;
+        }
+
+        Changed(groups[holder]);
+        int start = groups[holder].TextRunIndex;
+        int count = runs.EndOf(holder) - start;
+        if (count <= 2 * AccessibilityTextRuns.GroupSize)
+        {
+            return;
+        }
+
+        // Room for all the new groups at once, as for the runs.
+        int cuts = (count - 1) / AccessibilityTextRuns.GroupSize;
+        int held = groups.Count;
+        CollectionsMarshal.SetCount(groups, held + cuts);
+        Span<AccessibilityNode> all = CollectionsMarshal.AsSpan(groups);
+        all[(holder + 1)..held].CopyTo(all[(holder + 1 + cuts)..]);
+        for (int i = 1; i <= cuts; i++)
+        {
+            all[holder + i] = MakeGroup(runs, start + (i * AccessibilityTextRuns.GroupSize));
+        }
+
+        Changed(runs.Container);
+    }
+
+    private AccessibilityNode MakeGroup(AccessibilityTextRuns runs, int start)
+    {
+        var group = new AccessibilityNode(new AccessibilityNodeId(_nextId++), runs.Container.Node)
+        {
+            Parent = runs.Container,
+            TextPart = TextRunPart.Group,
+            TextRunIndex = start,
+        };
+        group.Stamp = _stamp;
+        _byId[group.Id.Value] = group;
+        _changes.Add(new AccessibilityChange(group.Id, AccessibilityChangeKind.Added));
+        return group;
+    }
+
+    // Gives the runs of a range, and the others of their groups, their place and their box in their group. A group's box starts at the
+    // top of its first run, so that the runs of a group that moves as a whole keep theirs.
+    private void PlaceRuns(AccessibilityTextRuns runs, int first, int last)
+    {
+        // A box in a group is the difference of two places in the field: in a tall field it comes out up to a float's step off each
+        // time the group moves (1/64 px at 200,000 px), which alone does not send the run again.
+        const float Step = 1 / 32f;
+        TextRuns built = runs.Builder;
+        for (int g = runs.GroupOf(first); g < runs.Groups.Count && runs.Groups[g].TextRunIndex < last; g++)
+        {
+            AccessibilityNode group = runs.Groups[g];
+            int start = group.TextRunIndex;
+            int end = runs.EndOf(g);
+            float top = built[start].Bounds.Y;
+            Rect bottom = built[end - 1].Bounds;
+            var box = new Rect(0, top, runs.Container.Bounds.Width, bottom.Y + bottom.Height - top);
+            if (group.Bounds != box)
+            {
+                group.Bounds = box;
+                Changed(group);
+            }
+
+            for (int i = start; i < end; i++)
+            {
+                AccessibilityNode run = runs.Nodes[i];
+                run.Parent = group;
+                run.TextRunIndex = i;
+                Rect bounds = built[i].Bounds;
+                bounds = new Rect(bounds.X, bounds.Y - top, bounds.Width, bounds.Height);
+                Rect had = run.Bounds;
+                if (had.X != bounds.X || had.Width != bounds.Width || had.Height != bounds.Height || Math.Abs(had.Y - bounds.Y) > Step)
+                {
+                    run.Bounds = bounds;
+                    Changed(run);
+                }
             }
         }
     }
 
     private void RemoveTextRuns(AccessibilityTextRuns runs)
     {
+        foreach (AccessibilityNode group in runs.Groups)
+        {
+            _ = _byId.Remove(group.Id.Value);
+            _changes.Add(new AccessibilityChange(group.Id, AccessibilityChangeKind.Removed));
+        }
+
         foreach (AccessibilityNode run in runs.Nodes)
         {
             _ = _byId.Remove(run.Id.Value);

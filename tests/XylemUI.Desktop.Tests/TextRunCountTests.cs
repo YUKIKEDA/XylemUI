@@ -13,7 +13,7 @@ public sealed class TextRunCountTests
 
     /// <summary>
     /// A move of the caret sends the field's node alone and builds no run; a character sends its run and the field's node; an Enter
-    /// sends the runs below, which move down a line; a scroll sends the container and builds no run.
+    /// sends the runs below in its group and the groups below, which move down a line; a scroll sends the container and builds no run.
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -25,7 +25,7 @@ public sealed class TextRunCountTests
     ///
     /// Expected:
     /// - The caret: 1 node updated, no build. The character: 2 nodes updated (the run, the field), 1 build. The Enter: 1 node added and
-    ///   the runs from line 5,000 down updated, 1 build. Page Down: no node added or removed, no build of the runs for the scroll
+    ///   at most a full group of runs (200), the 100 groups, and 5 other nodes updated, not the 5,000 lines below; 1 build. Page Down: no node added or removed, no build of the runs for the scroll
     ///   alone. The counts are written to the test's output.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
@@ -67,7 +67,7 @@ public sealed class TextRunCountTests
         Assert.Equal(("caret", 0, 1, 0, 0), steps[0]);
         Assert.Equal(("character", 0, 2, 0, 1), steps[1]);
         Assert.Equal(1, steps[2].Added);
-        Assert.InRange(steps[2].Updated, 1, Lines - 4_999 + 2);
+        Assert.InRange(steps[2].Updated, 1, (2 * AccessibilityTextRuns.GroupSize) + (Lines / AccessibilityTextRuns.GroupSize) + 5);
         Assert.Equal((0, 0), (steps[3].Added, steps[3].Removed));
     }
 

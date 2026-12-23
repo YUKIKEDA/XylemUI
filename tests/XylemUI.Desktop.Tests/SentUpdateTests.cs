@@ -27,7 +27,7 @@ public sealed partial class SentUpdateTests
     ///   fields away and bring them back; after each, make the native update of the changes, and again of the whole tree.
     ///
     /// Expected:
-    /// - The consumer takes every update; the whole tree has 4 GenericContainer nodes (each field's runs, the window's content) and 4
+    /// - The consumer takes every update; the whole tree has 7 GenericContainer nodes (two for each field's runs, the window's content) and 4
     ///   TextRun nodes at first, the second field holding two lines.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
@@ -72,8 +72,8 @@ public sealed partial class SentUpdateTests
             sent.TakeWhole();
         }
 
-        // The container of each field's runs, and the node that holds the window's own content.
-        Assert.Equal(3 + 1, whole.Split("role: GenericContainer").Length - 1);
+        // The container of each field's runs and the group in it, and the node that holds the window's own content.
+        Assert.Equal((2 * 3) + 1, whole.Split("role: GenericContainer").Length - 1);
         Assert.Equal(4, whole.Split("role: TextRun").Length - 1);
     }
 

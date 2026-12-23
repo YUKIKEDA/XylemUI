@@ -41,7 +41,8 @@ public sealed partial class AccessibilityTests
         AccessibilityTextRuns runs = RunsOf(app, field);
         AccessibilityNode run = Assert.Single(runs.Nodes);
         TextRuns.Run shown = runs.Builder[0];
-        Assert.Equal(runs.Container, run.Parent);
+        Assert.Equal(Assert.Single(runs.Groups), run.Parent);
+        Assert.Equal(runs.Container, runs.Groups[0].Parent);
         Assert.Equal("hello world", Encoding.UTF8.GetString(runs.Builder.Value(shown)));
         Assert.Equal([0, 6], runs.Builder.WordStarts(shown).ToArray());
         Assert.True(run.Bounds.Width > 0);
@@ -269,7 +270,10 @@ public sealed partial class AccessibilityTests
         return (read, boxes, app.Tree.Nodes.GetRef(leaf).Layout.Rect.Width, app.Tree.ScrollOffsetOf(field.Node).X);
 
         static IEnumerable<AccessibilityNode> All(AccessibilityNode node) =>
-            node.Children.Concat(node.TextRuns is { } runs ? runs.Nodes.Prepend(runs.Container) : []).SelectMany(All).Prepend(node);
+            node
+                .Children.Concat(node.TextRuns is { } runs ? runs.Groups.Concat(runs.Nodes).Prepend(runs.Container) : [])
+                .SelectMany(All)
+                .Prepend(node);
 
         static string Boxes(AccessibilityNode root) =>
             string.Join(
@@ -341,10 +345,10 @@ public sealed partial class AccessibilityTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A field of many lines, 150 px wide, holding 20 paragraphs, focused; the tree made; a random generator with a fixed seed.
+    /// - A field of many lines, 150 px wide, holding 150 paragraphs, focused; the tree made; a random generator with a fixed seed.
     ///
     /// Steps:
-    /// - 200 times: put the caret or a selection at random places, and type a piece, press Enter, press Backspace, paste two paragraphs,
+    /// - 200 times: put the caret or a selection at random places, and type a piece, press Enter, press Backspace, paste two or 250 paragraphs,
     ///   undo, or redo; settle.
     ///
     /// Expected:
@@ -355,7 +359,7 @@ public sealed partial class AccessibilityTests
     [UiFact]
     public async Task RandomEditsOfAField_KeepTheRunsOfItsWholeText()
     {
-        string text = string.Join('\n', Enumerable.Range(0, 20).Select(i => $"paragraph {i} of the field, which wraps"));
+        string text = string.Join('\n', Enumerable.Range(0, 150).Select(i => $"paragraph {i} of the field, which wraps"));
         Element field = default;
         await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
             field = TextField(Signal.Create(text), new TextFieldOptions { Multiline = true, MaxLines = 8 }).Width(150)
@@ -364,13 +368,17 @@ public sealed partial class AccessibilityTests
         AccessibilityTree tree = app.AccessibilityTree();
         Assert.True(app.Focus(field));
         _ = app.PumpAndSettle();
-        app.Clipboard.SetText("one\ntwo\n");
+        string many = string.Concat(Enumerable.Repeat("line\n", 250));
+        int mostGroups = 0;
+        int leastGroups = int.MaxValue;
         ITextInputClient client = app.Tree.TextInputClientOf(field.Node)!;
         var random = new Random(1594);
         for (int step = 0; step < 200; step++)
         {
             int at = random.Next(client.Length + 1);
-            client.Select(new TextSelection(at, random.Next(3) == 0 ? Math.Min(client.Length, at + random.Next(60)) : at));
+            client.Select(
+                new TextSelection(at, random.Next(3) == 0 ? Math.Min(client.Length, at + random.Next(random.Next(4) == 0 ? 6000 : 60)) : at)
+            );
             switch (random.Next(8))
             {
                 case 0:
@@ -381,6 +389,7 @@ public sealed partial class AccessibilityTests
                     _ = app.Keyboard.Press(Key.Back);
                     break;
                 case 3:
+                    app.Clipboard.SetText(random.Next(4) == 0 ? many : "one\ntwo\n");
                     _ = app.Keyboard.Press(Key.V, KeyModifiers.Control);
                     break;
                 case 4:
@@ -406,10 +415,26 @@ public sealed partial class AccessibilityTests
                 TextRuns.Run b = runs.Builder[i];
                 Assert.Equal((step, i, a.Start, a.End, a.Bounds, a.Hash), (step, i, b.Start, b.End, b.Bounds, b.Hash));
                 AccessibilityNode node = runs.Nodes[i];
-                Assert.Equal((step, i, a.Bounds), (step, node.TextRunIndex, node.Bounds));
+                AccessibilityNode group = node.Parent!;
+                Assert.Equal((step, i, a.Bounds.X, a.Bounds.Width), (step, node.TextRunIndex, node.Bounds.X, node.Bounds.Width));
+                Assert.Equal(a.Bounds.Height, node.Bounds.Height);
+                Assert.Equal(a.Bounds.Y, group.Bounds.Y + node.Bounds.Y, 1 / 16f);
+                Assert.Same(group, runs.Groups[runs.GroupOf(i)]);
                 Assert.Same(node, tree.Find(node.Id));
             }
+
+            Assert.Equal(0, runs.Groups[0].TextRunIndex);
+            for (int g = 0; g < runs.Groups.Count; g++)
+            {
+                Assert.InRange(runs.EndOf(g) - runs.Groups[g].TextRunIndex, 1, 2 * AccessibilityTextRuns.GroupSize);
+                Assert.Same(runs.Groups[g], tree.Find(runs.Groups[g].Id));
+            }
+
+            mostGroups = Math.Max(mostGroups, runs.Groups.Count);
+            leastGroups = Math.Min(leastGroups, runs.Groups.Count);
         }
+
+        Assert.True(leastGroups < mostGroups, "No edit made or took away a group.");
     }
 
     /// <summary>
