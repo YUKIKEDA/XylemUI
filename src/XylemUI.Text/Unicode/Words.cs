@@ -1,3 +1,5 @@
+using System.Buffers;
+
 namespace XylemUI.Text.Unicode;
 
 /// <summary>
@@ -7,6 +9,9 @@ namespace XylemUI.Text.Unicode;
 /// </summary>
 internal static class Words
 {
+    // CR, LF, and Newline (U+000B, U+000C, U+0085, U+2028, U+2029): a word boundary follows each but a CR before an LF (WB3, WB3a).
+    private static readonly SearchValues<char> LineBreaks = SearchValues.Create("\n\v\f\r\u0085\u2028\u2029");
+
     /// <summary>
     /// Returns the next word boundary after a boundary.
     /// </summary>
@@ -89,10 +94,25 @@ internal static class Words
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(index, 1);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(index, text.Length);
-        int from = index - 1;
-        while (from > 0 && !IsAfterLineBreak(text, from))
+        // The last line break before the position, found with a vectorized search: the walk back reads each character once and
+        // fast, and only the walk forward from it reads the word break rules.
+        int from = 0;
+        for (int end = index - 1; end > 0; )
         {
-            from--;
+            int k = text[..end].LastIndexOfAny(LineBreaks);
+            if (k < 0)
+            {
+                break;
+            }
+
+            // A CR before an LF is no boundary (WB3); the LF after it is outside the part searched only when the position follows it.
+            if (text[k] != '\r' || text[k + 1] != '\n')
+            {
+                from = k + 1;
+                break;
+            }
+
+            end = k;
         }
 
         int previous = from;
@@ -104,16 +124,6 @@ internal static class Words
 
         return previous;
     }
-
-    // Whether a position follows CR, LF, or Newline (U+000B, U+000C, U+0085, U+2028, U+2029) and is not between CR and LF: a word
-    // boundary whatever comes before it (WB3, WB3a).
-    private static bool IsAfterLineBreak(ReadOnlySpan<char> text, int position) =>
-        text[position - 1] switch
-        {
-            '\n' or '\v' or '\f' or '\u0085' or '\u2028' or '\u2029' => true,
-            '\r' => text[position] != '\n',
-            _ => false,
-        };
 
     // The word break of the first code point at or after a position that WB4 does not skip; Other at the end.
     private static WordBreak After(ReadOnlySpan<char> text, int position)
