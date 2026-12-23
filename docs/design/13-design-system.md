@@ -1132,6 +1132,47 @@ public static partial class Primitive
 
 引数の順は、行 B4 の `Tree` と `ColumnView` に合わせた。1 つを選ぶ形では、行 B1 の Select と同じく、値に合う項目が無い時は何も選んでいない形で出し、シグナルを書き換えない。名前と形は提案（オーナーの確認待ち）である。
 
+**Fluent のツリーから選ぶ Select（`Fluent.TreeSelect`・`Fluent.TreeMultiSelect`）**
+
+Fluent v9 にも WinUI にもこの部品は無い。上の TreeSelect に、Fluent の部品の見た目を組み合わせて被せる。箱は上の「Fluent の Select」の箱で、開いた一覧は Select の一覧の面と高さで、中の行は行 B4 の `Fluent.Tree` の行である。タグは行 B9 の `Fluent.TokenField` のチップである。Ant Design の TreeSelect も、Select の箱とタグを使う（rc-select v14.16.8 の `MultipleSelector.tsx`）。動作・キー・a11y は上の TreeSelect のまま変えない。
+
+```csharp
+namespace XylemUI.Theme.Fluent;
+
+public static partial class Fluent
+{
+    public static Element TreeSelect<T, TKey>(
+        IReadOnlySignal<IReadOnlyList<T>> roots, Func<T, TKey> key,
+        Func<T, IReadOnlySignal<IReadOnlyList<T>>> children, Func<T, bool> hasChildren,
+        Signal<TKey> value, Func<T, string> textOf, Func<TreeRowLook<T>, Element> row,
+        TreeSelectOptions<T, TKey>? options = null,
+        InputAppearance appearance = InputAppearance.Outline, InputSize? size = null) where TKey : notnull;
+
+    public static Element TreeMultiSelect<T, TKey>(
+        IReadOnlySignal<IReadOnlyList<T>> roots, Func<T, TKey> key,
+        Func<T, IReadOnlySignal<IReadOnlyList<T>>> children, Func<T, bool> hasChildren,
+        Signal<IReadOnlySet<TKey>> checkedKeys, Func<T, string> textOf, Func<TreeRowLook<T>, Element> row,
+        Func<T, Element> tag, TreeSelectOptions<T, TKey>? options = null,
+        InputAppearance appearance = InputAppearance.Outline, InputSize? size = null) where TKey : notnull;
+}
+```
+
+`row` と `tag` は中身だけを作り、行とチップはテーマが作る。`appearance` と `size` は `Fluent.Select` と同じである。名前と引数の形は提案（オーナーの確認待ち）である。
+
+| 部分 | 値 | 決め方 |
+| --- | --- | --- |
+| 箱 | `Fluent.Select` の箱（`InputDress` の Select の形）、最小の幅 250、後ろに chevron | 提案（オーナーの確認待ち） |
+| 一覧の面と場所 | Select の一覧の面（`CandidateLook.Surface`）で、箱の 2 下 | 提案（オーナーの確認待ち） |
+| 一覧の幅 | 面の外側の幅を箱の幅にし、それより広げない。Ant の `popupMatchSelectWidth` の既定（`true`）と同じである。ツリーは仮想の一覧なので、中身の幅では広がらない | 提案（オーナーの確認待ち） |
+| 一覧の高さ | Select と同じで、面の外側で窓の高さの 80% まで。アプリが `MaxDropDownHeight` を渡せばその値。窓の高さが変われば追う | 提案（オーナーの確認待ち） |
+| 行 | `Fluent.Tree` の行。1 つを選ぶ形は値の行に、検索の形は今の行に、選んだ地と棒を出す。複数を選ぶ形はチェックの箱を出す | 提案（オーナーの確認待ち） |
+| タグ | `Fluent.TokenField` のチップ（高さ 20、`colorNeutralBackground3`、`FilledDarker` の箱では枠のチップ）。間は `spacingHorizontalXS` | 提案（オーナーの確認待ち） |
+| タグの × | 付ける。押すと、その節のチェックを、ツリーの行の切り替えと同じ形で外す。選べない節のタグには付けない（rc-select v14.16.8 の `MultipleSelector.tsx` 115〜123・156 行目）。× はフォーカスを受けず、Tab で止まらない。押してもツリーは開かず、フォーカスも動かない。キーボードでは、開いたツリーの行でチェックを外す | [決定](https://github.com/YUKIKEDA/XylemUI/issues/1595#issuecomment-7976544104)（細部は提案（オーナーの確認待ち）） |
+| 「+N」 | × の無いチップに入れる（rc-select の同じファイルの 181〜193 行目は、残りの数も同じタグの形で出す） | 提案（オーナーの確認待ち） |
+| 結果が無い時の文字 | Body1 で `colorNeutralForeground2`。横に 16、上下に 6 の余白 | 提案（オーナーの確認待ち） |
+
+Select の箱と一覧の面を使うので、テーマが Primitive の TreeSelect に渡す口が要る。`TreeSelectOptions` に、Select と同じ internal の口を足す。足すのは、箱の見た目（`Dress`・`Trailing`）、開く場所（`Placement`）、開いたツリーの幅と高さ（`TreeDress`）、スクロールバー（`ScrollBars`）、タグ（`Chip`・`RemoveContent`・`ChipsDress`）、「+N」（`Rest`）、結果が無い時の文字（`EmptyDress`）である。アプリには見えない。
+
 **多段の Select（Cascader）**
 
 - **途中の段を選べるか（問い 13 で決定）:** 既定では、一番下の項目まで進んだ時だけ値が決まる。設定で、途中の段でも決められる。Ant の `changeOnSelect`（`cascader/index.en-US.md` 56 行目、既定は false）である。rc-cascader v3.34.0 は、葉の時か、`changeOnSelect` の時か、複数を選ぶ時に選べる（`List.tsx` 126〜134 行目）。 途中の段をクリックすると、値をその道筋に決め、一覧は開いたまま次の列を出す。Enter は、どの段でも値を決めて一覧を閉じる。一番下の項目のクリックは、値を決めて閉じる（決定（15）、[Issue #1595 のコメント 7973406246](https://github.com/YUKIKEDA/XylemUI/issues/1595#issuecomment-7973406246)）。
