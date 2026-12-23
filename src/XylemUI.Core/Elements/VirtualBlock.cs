@@ -857,12 +857,14 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
     {
         Computation? running = ReactiveRuntime.Current;
         ReactiveRuntime.Current = null;
+        _tree.Focus.HoldMoves();
         try
         {
             Reconcile(items);
         }
         finally
         {
+            _tree.Focus.ReleaseMoves();
             ReactiveRuntime.Current = running;
         }
     }
@@ -1121,6 +1123,7 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
         _ = items;
         Computation? running = ReactiveRuntime.Current;
         ReactiveRuntime.Current = null;
+        _tree.Focus.HoldMoves();
         try
         {
             if (_goneRows > 0)
@@ -1182,6 +1185,7 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
         }
         finally
         {
+            _tree.Focus.ReleaseMoves();
             ReactiveRuntime.Current = running;
         }
     }
@@ -1837,13 +1841,7 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
             return;
         }
 
-        NodeHandle focused = _tree.Focus.Focused;
-        if (_tree.Nodes.IsAlive(focused) && focused != _box && _tree.IsInSubtree(focused, _box))
-        {
-            _tree.Focus.Lose(focused);
-        }
-
-        _tree.DetachChildren(_box);
+        _tree.DropChildren(_box);
         _tree.SetVirtualHost(_box, null);
     }
 
