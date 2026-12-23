@@ -603,6 +603,53 @@ public sealed class SampleSpeechTests
     }
 
     /// <summary>
+    /// The Fluent menu bar made from data (Issue #1324) is a menu bar whose items are read by their titles without the access keys'
+    /// marks, and whose menus hold their entries, a check entry with its state.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/Commands, 640 wide, whose menu bar holds "File" (New, Open, a separator, Connected, Recent) and "表示" (折り返し not
+    ///   checked, 太字 checked).
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - F10; Down, which opens "File"; Down; Escape; Right; Down, which opens "表示"; Down; Escape twice.
+    ///
+    /// Expected:
+    /// - F10 reads "File" in the menu bar; the open "File" reads New, then Open; Escape back on the bar reads "File"; Right reads
+    ///   "表示"; its menu reads 折り返し as a check box not checked, then 太字 as one checked.
+    /// </remarks>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void Commands_FluentMenuBar_ReadsItsItemsAndEntries(string locale)
+    {
+        var keys = new KeySteps();
+        int chosen = keys.Add("f10");
+        int opened = keys.Add("down");
+        _ = keys.Add("wait:600");
+        int open = keys.Add("down");
+        int back = keys.Add("escape");
+        int view = keys.Add("right");
+        int wrap = keys.Add("down");
+        _ = keys.Add("wait:600");
+        int bold = keys.Add("down");
+        _ = keys.Add("escape");
+        _ = keys.Add("escape");
+
+        SpeechLog log = NvdaRun.Run("Commands", locale, keys.Text);
+
+        log.AssertSaid(chosen, "メニューバー", "menu bar");
+        log.AssertSaid(chosen, "File");
+        log.AssertSaid(opened, "New");
+        log.AssertSaid(open, "Open");
+        log.AssertSaid(back, "File");
+        log.AssertSaid(view, "表示");
+        log.AssertSaid(wrap, "折り返し チェックボックス チェックなし", "折り返し check box not checked");
+        log.AssertSaid(bold, "太字 チェックボックス チェック", "太字 check box checked");
+    }
+
+    /// <summary>
     /// Row B10's column view (PR #1407's checklist) is a tree view whose items hold the items of the column they open, each read with
     /// its level and its place among its siblings, and whose roots come before its horizontal scroll bar (design §13.1,
     /// "列をまたぐ a11y の入れ子"; Issue #1445).

@@ -4132,6 +4132,11 @@ WinUI は上と同じコミット `3f2cbed9` で読んだ。ファイルの略�
 - **開いたメニューの項目（Fluent v9 の MenuItem）:** 上の表の Theme.Fluent の項目に、データの形が使う 2 つの項目を足す。どちらも Fluent v9 の値である
   - 動作の項目: 動作のキーを、行の右の端に caption1 の `colorNeutralForeground3` で出す（MI 96〜108 行目の `secondaryContent`。コマンドパレットのキーの表記と同じ）
   - サブメニューの項目: 右の端に 20 の箱で `ChevronRight20Regular` を出し、ホバーの間は `ChevronRight20Filled` に替える（MI 121〜129 行目と 47〜52 行目、`useMenuItem.tsx` 16・27〜28 行目）。サブメニューの開いている間は、ホバーと同じ見た目にする（MI 156〜183 行目の `submenuOpen`）
+  - キーの置き場所: Fluent v9 は中身とキーを横に並べ、どちらも左右に 2 の余白を持ち、間は 4 である（MI 41 行目の `gap`、89〜90 行目と 97〜98 行目）。XylemUI では、キーは中身の箱（左右 2）の中に入るので、題名の右に 2、キーの左に 2 を足す。題名の文字からキーの文字までは 8、キーの右の端は項目の端から 8 内側で、Fluent v9 と同じになる。中身の箱は行の残りを取る（MI 92 行目の `flexGrow: 1`）。チェックの項目とラジオの項目の中身も同じく伸びるが、地を持たないので見た目は変わらない
+  - キーの色: 平常は `colorNeutralForeground3`、キーの上にポインタが乗っている間は `colorNeutralForeground3Hover`（MI 101〜104 行目）。明と暗では、項目にポインタが乗っても変わらない
+  - ハイコントラストのキーの色: 項目にポインタが乗っている間は `HighlightText`（`colorNeutralForeground1Hover`）にする。Fluent v9 は、強制の色の時に項目のホバーで、キーを含む中の部分を `HighlightText` にする（MI 73〜80 行目の `slotsSelector`）。平常は `colorNeutralForeground3` で、ハイコントラストのトークンでは `CanvasText` になる（`FluentTokens.g.cs` 1887 行目）
+  - 使えない動作の項目のキー: 平常の色のまま。Fluent v9 の `disabled` は、キーの色を変えない（MI 184〜244 行目。強制の色の時に `GrayText` にするのはホバーの間だけで、227〜229 行目）。強制の色の時、ブラウザは書いた色を `CanvasText` に替えるので、Fluent v9 も平常は `CanvasText` である
+  - サブメニューの印の色: 印は項目の文字の色を取る（Fluent v9 の `submenuIndicator` は色を持たない。MI 121〜129 行目）。そのため、ハイコントラストではホバーで `HighlightText`、使えない時は `GrayText` になる。使えない項目では、ホバーでも `ChevronRight20Regular` のままにする（MI 190〜195 行目）
 
 ```csharp
 // XylemUI.Theme.Fluent の Fluent に足す（提案（オーナーの確認待ち））
