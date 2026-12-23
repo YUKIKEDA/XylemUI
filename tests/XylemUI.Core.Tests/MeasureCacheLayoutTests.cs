@@ -21,6 +21,5 @@ public sealed class MeasureCacheLayoutTests
     ///   without the baseline, whose place the alignment of 8 left empty. A field more in the entry, or one moved, shows here.
     /// </remarks>
     [Fact]
-    public void Sizes_KeepTheBaselineInThePadding() =>
-        Assert.Equal((64, 576), (Unsafe.SizeOf<LayoutCacheKey>(), Unsafe.SizeOf<MeasureCache>()));
+    public void Sizes_KeepTheBaselineInThePadding() => Assert.Equal((64, 576), (Unsafe.SizeOf<LayoutCacheKey>(), Unsafe.SizeOf<MeasureCache>()));
 }
