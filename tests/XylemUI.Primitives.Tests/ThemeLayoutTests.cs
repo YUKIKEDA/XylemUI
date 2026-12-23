@@ -8,6 +8,39 @@ namespace XylemUI.Primitives.Tests;
 public sealed class ThemeLayoutTests
 {
     /// <summary>
+    /// The gaps a theme gives a layout from its spacing tokens, which an app can write, are refused when negative or not finite, as
+    /// <see cref="ElementExtensions.Gap(Element, float)"/> refuses them (Issue #1188): the row keeps its gap.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A headless app of a row with an icon, whose gap is 4.
+    ///
+    /// Steps:
+    /// - Give the gap to ThemeLayout.ColumnGap, to a new ThemeLayout.RowWrap, and to Primitive.GapIcons; read the row's gap.
+    ///
+    /// Expected:
+    /// - Each throws ArgumentOutOfRangeException; the row's gap is still 4.
+    /// </remarks>
+    /// <param name="gap">The gap.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(-1f)]
+    [InlineData(float.NaN)]
+    [InlineData(float.PositiveInfinity)]
+    public async Task Gap_NegativeOrNotFinite_IsRefused(float gap)
+    {
+        Element row = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() => row = Row(Primitive.Icon(new IconGlyph("Segoe UI", 0x41, 16))).Gap(4));
+        _ = app.PumpAndSettle();
+
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => ThemeLayout.ColumnGap(row, gap));
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => new ThemeLayout.RowWrap(row, gap));
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => Primitive.GapIcons(row, gap));
+        var flex = (LayoutAlgorithm.Flex)app.Tree.Nodes.GetRef(row.Node).Layout.Style.Algorithm;
+        Assert.Equal(LengthPercentage.Px(4), flex.Props.ColumnGap);
+    }
+
+    /// <summary>
     /// <see cref="ThemeLayout.Siblings"/> says whether a sibling comes before and after an element, and a row whose siblings change
     /// is drawn again in the next frame with the new answer, as the Fluent timeline's rail needs (row B6, PR #1539).
     /// </summary>

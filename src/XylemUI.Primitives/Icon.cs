@@ -168,8 +168,10 @@ public static partial class Primitive
     /// </summary>
     /// <param name="root">The node whose subtree is searched, itself included.</param>
     /// <param name="gap">The gap, finite and at or above 0.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="gap"/> is negative or not a finite number.</exception>
     internal static void GapIcons(Element root, float gap)
     {
+        _ = ThemeLayout.CheckGap(gap, nameof(gap));
         if (root.Tree is not { } tree || !tree.Nodes.IsAlive(root.Node) || !IconsOf.TryGetValue(tree, out IconMarks? marks) || marks.Count == 0)
         {
             return;

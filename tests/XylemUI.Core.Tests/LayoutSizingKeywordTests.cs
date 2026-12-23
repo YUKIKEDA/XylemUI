@@ -8,6 +8,40 @@ namespace XylemUI.Tests;
 public sealed class LayoutSizingKeywordTests(UiThreadFixture ui)
 {
     /// <summary>
+    /// A grid item takes its keyword limits, as an item of a column or a row does (Issue #1188): a minimum width of max-content
+    /// overflows its track, and a maximum width of min-content caps its width.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A column of 300 x 100 holding a grid 100 wide with one column of 20; two leaves of 60 x 10 in it, the first with a minimum
+    ///   width of max-content, the second 80 wide with a maximum width of min-content.
+    ///
+    /// Steps:
+    /// - Lay it out; read the leaves' widths.
+    ///
+    /// Expected:
+    /// - 60 and 60. Without the limits, 20 (the track) and 80.
+    /// </remarks>
+    [Fact]
+    public void GridItem_KeywordLimits_BoundItsWidth() =>
+        ui.Invoke(() =>
+        {
+            var tree = new UiTree();
+            NodeHandle root = tree.CreateNode(Column());
+            NodeHandle grid = Box(
+                tree,
+                root,
+                new LayoutStyle { Width = Length.Px(100), Algorithm = new LayoutAlgorithm.Grid(new GridProps { Columns = [Track.Px(20)] }) }
+            );
+            NodeHandle wide = Leaf(tree, grid, 60, 10, new LayoutStyle { MinWidth = Length.MaxContent });
+            NodeHandle capped = Leaf(tree, grid, 60, 10, new LayoutStyle { Width = Length.Px(80), MaxWidth = Length.MinContent });
+
+            LayOut(tree, root, 300, 100);
+
+            Assert.Equal((60f, 60f), (tree.GetRect(wide).Width, tree.GetRect(capped).Width));
+        });
+
+    /// <summary>
     /// A block root takes its keyword limits against the window: a maximum width of min-content and a minimum height of stretch.
     /// </summary>
     /// <remarks>
