@@ -98,6 +98,21 @@ ctrl-alt-shift-pagedown | NumberBox | slider::DecreaseLarge
 home | NumberBox | slider::ToMinimum
 end | NumberBox | slider::ToMaximum
 escape | NumberBox | numberbox::Revert
+down | TreeSelectSearch && !TreeSelectOpen | select::Open
+alt-down | TreeSelectSearch && !TreeSelectOpen | select::Open
+tab | TreeSelectSearch && TreeSelectOpen | select::CloseAndFocusNext
+shift-tab | TreeSelectSearch && TreeSelectOpen | select::CloseAndFocusPrevious
+tab | TreeSelectList | select::CloseAndFocusNext
+shift-tab | TreeSelectList | select::CloseAndFocusPrevious
+up | TreeSelectSearch && TreeSelectOpen | list::SelectPrevious Extend=False,Keep=False
+down | TreeSelectSearch && TreeSelectOpen | list::SelectNext Extend=False,Keep=False
+pageup | TreeSelectSearch && TreeSelectOpen | list::SelectPageUp Extend=False,Keep=False
+pagedown | TreeSelectSearch && TreeSelectOpen | list::SelectPageDown Extend=False,Keep=False
+right | TreeSelectSearch && TreeSelectOpen | tree::Expand
+left | TreeSelectSearch && TreeSelectOpen | tree::Collapse
+enter | TreeSelectSearch && TreeSelectOpen | list::Invoke Extend=False,Keep=False
+escape | TreeSelectSearch && TreeSelectOpen | candidates::Close
+alt-up | TreeSelectSearch && TreeSelectOpen | candidates::Close
 alt-f8 | PasswordField | password::ToggleReveal
 alt-up | EditableComboBox | select::Toggle
 alt-down | EditableComboBox | select::Toggle

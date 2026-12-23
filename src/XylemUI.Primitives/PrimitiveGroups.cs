@@ -22,39 +22,40 @@ internal static class PrimitiveGroups
     private const int EditableLabelRows = 2;
     private const int TextFieldRows = 3;
     private const int NumberBoxRows = 4;
-    private const int PasswordFieldRows = 5;
-    private const int EditableComboBoxRows = 6;
-    private const int TokenFieldRows = 7;
-    private const int SelectionAreaRows = 8;
-    private const int MenuRows = 9;
-    private const int SelectRows = 10;
-    private const int MenuBarRows = 11;
-    private const int RadioGroupRows = 12;
-    private const int DropDownButtonRows = 13;
-    private const int SplitButtonRows = 14;
-    private const int SegmentedButtonRows = 15;
-    private const int CommandBarRows = 16;
-    private const int CommandBarFlyoutRows = 17;
-    private const int SliderRows = 18;
-    private const int DialogRows = 19;
-    private const int RatingRows = 20;
-    private const int SwatchPickerRows = 21;
-    private const int CalendarRows = 22;
-    private const int DatePickerRows = 23;
-    private const int RollingPickerRows = 24;
-    private const int DateTimeFieldRows = 25;
-    private const int ListBoxRows = 26;
-    private const int GridViewRows = 27;
-    private const int TableRows = 28;
-    private const int TabsRows = 29;
-    private const int SplitterRows = 30;
-    private const int PageStackRows = 31;
-    private const int NavigationViewRows = 32;
-    private const int OverflowListRows = 33;
-    private const int BreadcrumbBarRows = 34;
-    private const int PagersRows = 35;
-    private const int FlipViewRows = 36;
-    private const int TabOverviewRows = 37;
+    private const int TreeSelectSearchRows = 5;
+    private const int PasswordFieldRows = 6;
+    private const int EditableComboBoxRows = 7;
+    private const int TokenFieldRows = 8;
+    private const int SelectionAreaRows = 9;
+    private const int MenuRows = 10;
+    private const int SelectRows = 11;
+    private const int MenuBarRows = 12;
+    private const int RadioGroupRows = 13;
+    private const int DropDownButtonRows = 14;
+    private const int SplitButtonRows = 15;
+    private const int SegmentedButtonRows = 16;
+    private const int CommandBarRows = 17;
+    private const int CommandBarFlyoutRows = 18;
+    private const int SliderRows = 19;
+    private const int DialogRows = 20;
+    private const int RatingRows = 21;
+    private const int SwatchPickerRows = 22;
+    private const int CalendarRows = 23;
+    private const int DatePickerRows = 24;
+    private const int RollingPickerRows = 25;
+    private const int DateTimeFieldRows = 26;
+    private const int ListBoxRows = 27;
+    private const int GridViewRows = 28;
+    private const int TableRows = 29;
+    private const int TabsRows = 30;
+    private const int SplitterRows = 31;
+    private const int PageStackRows = 32;
+    private const int NavigationViewRows = 33;
+    private const int OverflowListRows = 34;
+    private const int BreadcrumbBarRows = 35;
+    private const int PagersRows = 36;
+    private const int FlipViewRows = 37;
+    private const int TabOverviewRows = 38;
 
     private static readonly Lock Gate = new();
 
@@ -187,6 +188,7 @@ internal static class PrimitiveGroups
             (EditableLabelRows, PrimitiveKeyBindings.AddEditableLabel),
             (TextFieldRows, PrimitiveKeyBindings.AddTextField),
             (NumberBoxRows, PrimitiveKeyBindings.AddNumberBox),
+            (TreeSelectSearchRows, PrimitiveKeyBindings.AddTreeSelectSearch),
             (PasswordFieldRows, PrimitiveKeyBindings.AddPasswordField),
             (EditableComboBoxRows, PrimitiveKeyBindings.AddEditableComboBox),
             (TokenFieldRows, PrimitiveKeyBindings.AddTokenField),
@@ -296,6 +298,7 @@ internal static class PrimitiveGroups
                 MenuBarActions();
                 Rows(EditableComboBoxRows, PrimitiveKeyBindings.AddEditableComboBox);
                 Rows(SelectRows, PrimitiveKeyBindings.AddSelect);
+                Rows(TreeSelectSearchRows, PrimitiveKeyBindings.AddTreeSelectSearch);
                 Rows(DatePickerRows, PrimitiveKeyBindings.AddDatePicker);
                 Rows(RollingPickerRows, PrimitiveKeyBindings.AddRollingPicker);
             });

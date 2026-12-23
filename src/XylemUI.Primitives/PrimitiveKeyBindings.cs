@@ -239,6 +239,24 @@ public static class PrimitiveKeyBindings
     public const string NumberBoxContext = "NumberBox";
 
     /// <summary>
+    /// The name a tree select's search adds to its field's <see cref="TextFieldContext"/> (design §13.1, "ツリーから選ぶ Select"): Down
+    /// and Alt+Down open the tree.
+    /// </summary>
+    public const string TreeSelectSearchContext = "TreeSelectSearch";
+
+    /// <summary>
+    /// The name a tree select's search field adds while its tree is open: the arrows, the page keys, and Enter act on the tree's
+    /// active row, and Esc and Alt+Up close it, while the focus stays in the field (Issue #1595's decision 14).
+    /// </summary>
+    public const string TreeSelectOpenContext = "TreeSelectOpen";
+
+    /// <summary>
+    /// The context of the open tree of a tree select that takes no search (design §13.1, "ツリーから選ぶ Select"), whose Tab and
+    /// Shift+Tab close the tree and move the focus on from the box.
+    /// </summary>
+    public const string TreeSelectListContext = "TreeSelectList";
+
+    /// <summary>
     /// The name a password field adds to its field's <see cref="TextFieldContext"/>, whose key shows the text (design §13.1,
     /// "パスワードの欄").
     /// </summary>
@@ -1057,6 +1075,34 @@ public static class PrimitiveKeyBindings
         _ = keymap.Bind("home", new SliderActions.ToMinimum(), Box);
         _ = keymap.Bind("end", new SliderActions.ToMaximum(), Box);
         _ = keymap.Bind("escape", new NumberBoxActions.Revert(), Box);
+    }
+
+    /// <summary>
+    /// The rows of a tree select's search field and open tree (design §13.1, "ツリーから選ぶ Select"), after the field's, so that they
+    /// win over its rows of the same keys. While the tree is open the field sends the keys to it, as rc-tree-select v5.27.0's
+    /// OptionList.tsx does (lines 274 to 300): the arrows the left and the right ones included, Enter, and Esc; Home and End stay
+    /// the field's.
+    /// </summary>
+    /// <param name="keymap">The keymap.</param>
+    internal static void AddTreeSelectSearch(Keymap keymap)
+    {
+        const string Closed = TreeSelectSearchContext + " && !" + TreeSelectOpenContext;
+        const string Open = TreeSelectSearchContext + " && " + TreeSelectOpenContext;
+        _ = keymap.Bind("down", new SelectActions.Open(), Closed);
+        _ = keymap.Bind("alt-down", new SelectActions.Open(), Closed);
+        _ = keymap.Bind("tab", new SelectActions.CloseAndFocusNext(), Open);
+        _ = keymap.Bind("shift-tab", new SelectActions.CloseAndFocusPrevious(), Open);
+        _ = keymap.Bind("tab", new SelectActions.CloseAndFocusNext(), TreeSelectListContext);
+        _ = keymap.Bind("shift-tab", new SelectActions.CloseAndFocusPrevious(), TreeSelectListContext);
+        _ = keymap.Bind("up", new ListActions.SelectPrevious(), Open);
+        _ = keymap.Bind("down", new ListActions.SelectNext(), Open);
+        _ = keymap.Bind("pageup", new ListActions.SelectPageUp(), Open);
+        _ = keymap.Bind("pagedown", new ListActions.SelectPageDown(), Open);
+        _ = keymap.Bind("right", new TreeActions.Expand(), Open);
+        _ = keymap.Bind("left", new TreeActions.Collapse(), Open);
+        _ = keymap.Bind("enter", new ListActions.Invoke(), Open);
+        _ = keymap.Bind("escape", new CandidatesActions.Close(), Open);
+        _ = keymap.Bind("alt-up", new CandidatesActions.Close(), Open);
     }
 
     /// <summary>

@@ -56,6 +56,9 @@ internal static class Probe
             ["AutoComplete"] = ("candidates", static () => AutoComplete(Signal.Create(string.Empty), Items(), static _ => Box(), static s => s)),
             ["Menu"] = ("menu", static () => Box().Menu(Signal.Create(true), static () => Column(MenuItem(Box(), static () => { })))),
             ["Select"] = ("select", static () => Select(Signal.Create("a"), ["a", "b"], static _ => Box())),
+            ["TreeSelect"] = ("select", static () =>
+                TreeSelect(Items(), static s => s, static _ => NoChildren(), static _ => false, Signal.Create("a"), static s => s, static _ => Box())
+            ),
             ["MenuBar"] = ("menubar", static () => MenuBar(MenuBarItem(Box(), static () => Column()))),
             ["SearchField"] = ("search", static () => SearchField(Signal.Create(string.Empty))),
             ["EditableLabel"] = ("editablelabel", static () => EditableLabel(Signal.Create(string.Empty))),
@@ -147,13 +150,17 @@ internal static class Probe
 
     /// <summary>
     /// Gets the contexts of the rows that name a part's actions but come with another part's group, and not with the part's: the
-    /// candidates of a text field, the list of a select, the columns of a rolling picker, a number box, and a swatch picker.
+    /// candidates of a text field, the list of a select, the columns of a rolling picker, a number box, a swatch picker, and the
+    /// open tree of a tree select.
     /// </summary>
     public static Dictionary<string, string[]> Elsewhere { get; } =
         new()
         {
             ["Menu"] = ["TextField && candidates", "SelectList", "PickerColumn"],
             ["Select"] = ["TextField && candidates"],
+            ["TreeSelect"] = ["TextField && candidates"],
+            ["ListBox"] = ["TreeSelectSearch && TreeSelectOpen"],
+            ["Tree"] = ["TreeSelectSearch && TreeSelectOpen"],
             ["MenuBar"] = ["PickerColumn"],
             ["Slider"] = ["NumberBox", "DateTimeField"],
             ["RadioGroup"] = ["SwatchPicker"],
