@@ -115,6 +115,7 @@ public readonly record struct BoxShadow(Color Color, Vector2 Offset, float BlurR
 - **表示リスト:** `DisplayList.FillRect` は、論理座標の矩形・`Paint`・`CornerRadii`・`Border?` を受け取る。今の `FillRect(x, y, width, height, Color)` は、単色・角丸なし・ボーダーなしの形として残す。`DisplayList.DrawShadow` は、論理座標の矩形・`CornerRadii`・`BoxShadow` を受け取る
   - 描く順は呼び出し側が決める。外側の影は形の前に、内側の影は塗りの後でボーダーの前に書く（Avalonia の順、`DrawingContextImpl.cs` 416〜540 行目）
   - 表示リストは、`GradientBrush` の参照を参照の並びに入れる。同じブラシが同じフレームに何度出ても、色の並びは GPU に 1 回だけ送る
+  - 遷移の途中のブラシ（行 AN2、§2.14「グラデーションの混ぜ方」）は、内部の書き換えられるブラシである。書き換えるのは、そのノードを描く時だけなので、描き直していない表示リストが指すブラシの中身は変わらない。種類か色空間の違う 2 つを重ねる時は、層のブラシの行と割合を並べた行を GPU に送り、グラデーションの色を求める関数が、層ごとの色を割合で足す。今のグラデーションの場面の GPU の時間が main のばらつきを超えて延びる時は、重ねる画素シェーダを分ける
 - **グラデーションの位置:** 塗る形の箱に対する割合で持つ（CSS と Avalonia の `RelativePoint` の既定と同じ）。大きさの変わる部品に、そのまま使える
 - **グラデーションの細部（PR #243 のレビュー、オーナー決定）:**
   - 補間は、アルファを掛けた値（premultiplied）で行う（CSS と同じ）。透明へ向かうフェードが灰色にくすまない。Oklab を選んだときも、アルファを掛けた Oklab で補間する。Skia・Flutter・GPUI の既定は掛けない値で補間する
