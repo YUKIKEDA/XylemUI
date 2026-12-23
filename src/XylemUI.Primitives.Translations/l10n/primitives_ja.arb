@@ -245,6 +245,7 @@
   "transferMoveRightLabel": "選んだ項目を右へ移す",
   "transferRemoveLabel": "削除",
   "transferSelectAllLabel": "すべて選択",
+  "treeSelectMoreTagsLabel": "+{count}",
   "viewLicensesButtonLabel": "ライセンスを表示",
   "@viewLicensesButtonLabel": {"x-xylem-flutter": "material"}
 }
