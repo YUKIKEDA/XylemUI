@@ -337,7 +337,8 @@ internal sealed class TextEditor(bool multiline)
     }
 
     /// <summary>
-    /// Replaces a range with committed text from an input method, as typing: the range is the one given, not the selection.
+    /// Replaces a range with committed text from an input method, as typing: the range is the one given, not the selection, grown
+    /// where it would leave half of a character (<see cref="KeepPairs"/>).
     /// </summary>
     /// <param name="start">The start of the range.</param>
     /// <param name="end">The end of the range.</param>
@@ -347,13 +348,47 @@ internal sealed class TextEditor(bool multiline)
     public bool ReplaceRange(int start, int end, string text, TimeSpan now)
     {
         start = Math.Clamp(start, 0, Text.Length);
-        return Replace(start, Math.Clamp(end, start, Text.Length), text, now, joins: true);
+        end = Math.Clamp(end, start, Text.Length);
+        KeepPairs(Text, ref start, ref end, text);
+        return Replace(start, end, text, now, joins: true);
     }
+
+    /// <summary>
+    /// Grows a range an input method gave where replacing it would leave one unit of a surrogate pair, half of a character. It does
+    /// not grow to graphemes: an input method may write from inside one, and its copy of the text would then differ from the
+    /// field's (design §4.7, the owner's decision). An empty range inside a pair moves to the pair's start, so that nothing it
+    /// did not name goes away.
+    /// </summary>
+    /// <param name="text">The text before the edit.</param>
+    /// <param name="start">The start of the range, in the text.</param>
+    /// <param name="end">The end of the range, at or after the start.</param>
+    /// <param name="inserted">The text that takes the range's place: one that brings the missing unit leaves no half.</param>
+    public static void KeepPairs(string text, ref int start, ref int end, ReadOnlySpan<char> inserted)
+    {
+        bool cutsStart = InPair(text, start) && !(inserted.Length > 0 && char.IsLowSurrogate(inserted[0]));
+        bool cutsEnd = InPair(text, end) && !(inserted.Length > 0 && char.IsHighSurrogate(inserted[^1]));
+        if (start == end)
+        {
+            // With no text there is no edit, and with text both ends of the empty range are the same place.
+            if (cutsStart && cutsEnd)
+            {
+                start--;
+                end--;
+                return;
+            }
+        }
+
+        start -= cutsStart ? 1 : 0;
+        end += cutsEnd ? 1 : 0;
+    }
+
+    private static bool InPair(string text, int position) =>
+        position > 0 && position < text.Length && char.IsSurrogatePair(text[position - 1], text[position]);
 
     /// <summary>
     /// Replaces a range with text an input method is composing, and puts the selection, with no undo, no formatter, and no move of
     /// the atomic ranges: what a composition writes passes them once, when it ends (<see cref="EndComposition"/>, design §4.7, "The
-    /// maximum length and undo").
+    /// maximum length and undo"). The range grows as <see cref="ReplaceRange"/>'s, and the caret moves with its start.
     /// </summary>
     /// <param name="start">The start of the range.</param>
     /// <param name="end">The end of the range.</param>
@@ -363,6 +398,9 @@ internal sealed class TextEditor(bool multiline)
     {
         start = Math.Clamp(start, 0, Text.Length);
         end = Math.Clamp(end, start, Text.Length);
+        int given = start;
+        KeepPairs(Text, ref start, ref end, text);
+        caret -= given - start;
         Text = string.Concat(Text.AsSpan(0, start), text, Text.AsSpan(end));
         Selection = TextSelection.Collapsed(Math.Clamp(caret, 0, Text.Length));
         _groupOpen = false;
@@ -371,28 +409,42 @@ internal sealed class TextEditor(bool multiline)
     /// <summary>
     /// Ends a composition that started from a text: what it changed passes the formatters (the maximum length among them) and moves
     /// the atomic ranges as one edit, one group of undo of its own (design §4.7, "The maximum length and undo"; design §13.1,
-    /// "formatter"). A composition that changed nothing records nothing.
+    /// "formatter"). The edit is the part the input method composed, as typing there would be: a text put before an atomic range that
+    /// starts with the same character moves the range. A composition that changed nothing records nothing.
     /// </summary>
     /// <param name="before">The text when the composition started.</param>
     /// <param name="selectionBefore">The selection when it started.</param>
+    /// <param name="start">Where the composition starts in the text now.</param>
+    /// <param name="end">Where it ends in the text now.</param>
     /// <param name="now">The time of the commit.</param>
     /// <returns>Whether the formatters changed what the input method committed.</returns>
-    public bool EndComposition(string before, TextSelection selectionBefore, TimeSpan now)
+    public bool EndComposition(string before, TextSelection selectionBefore, int start, int end, TimeSpan now)
     {
         ArgumentNullException.ThrowIfNull(before);
         string composed = Text;
         TextSelection selection = Selection;
-        EditSpan part = EditSpan.Of(before, composed, int.MaxValue, int.MaxValue);
         Text = before;
         Selection = selectionBefore;
         _groupOpen = false;
-        if (part.Start == part.BeforeEnd && part.Start == part.AfterEnd)
+        if (string.Equals(before, composed, StringComparison.Ordinal))
         {
             Selection = selection;
             return false;
         }
 
-        _ = Apply(new TextEdit(composed, selection), part.Start, part.BeforeEnd, now, joins: false, format: true, added: null);
+        // A composition may take text that was there (a reconversion): what it left as it was at its ends is no part of the edit, so an
+        // atomic range there stays.
+        EditSpan taken = EditSpan.Of(before, composed, start, composed.Length - end);
+        EditSpan part = EditSpan.Of(before[taken.Start..taken.BeforeEnd], composed[taken.Start..taken.AfterEnd], int.MaxValue, int.MaxValue);
+        _ = Apply(
+            new TextEdit(composed, selection),
+            taken.Start + part.Start,
+            taken.Start + part.BeforeEnd,
+            now,
+            joins: false,
+            format: true,
+            added: null
+        );
         _groupOpen = false;
         return Reshaped;
     }
@@ -458,6 +510,13 @@ internal sealed class TextEditor(bool multiline)
     /// <returns>The first line.</returns>
     internal static string FirstLine(string text)
     {
+        int line = LineBreakIn(text);
+        return line < 0 ? text : text[..line];
+    }
+
+    // The offset of the first hard line break, or -1.
+    private static int LineBreakIn(ReadOnlySpan<char> text)
+    {
         for (int i = 0; i < text.Length; i++)
         {
             if (
@@ -468,11 +527,11 @@ internal sealed class TextEditor(bool multiline)
                     or LineBreakClass.NL
             )
             {
-                return text[..i];
+                return i;
             }
         }
 
-        return text;
+        return -1;
     }
 
     private void SetMaxLength(int? value)
@@ -544,7 +603,7 @@ internal sealed class TextEditor(bool multiline)
     {
         var before = new TextEdit(Text, Selection);
         _forget = false;
-        TextEdit after = format ? Format(in before, raw) : raw;
+        TextEdit after = format ? Format(in before, multiline ? raw : InOneLine(in before, raw, start, end)) : raw;
         bool changed = Record(raw, after, start, end, now, joins, added, text);
         if (_forget)
         {
@@ -553,6 +612,28 @@ internal sealed class TextEditor(bool multiline)
         }
 
         return changed;
+    }
+
+    // A single-line field's edit with the text before the first line break of what it puts in, as a paste keeps: typing and an input
+    // method can carry one too (Issue #1191). An edit whose text starts with a break is refused, and keeps what it would replace. A
+    // break the app wrote, around the edit, stays.
+    private static TextEdit InOneLine(in TextEdit before, TextEdit raw, int start, int end)
+    {
+        int length = raw.Text.Length - (before.Text.Length - (end - start));
+        int line = LineBreakIn(raw.Text.AsSpan(start, length));
+        if (line < 0)
+        {
+            return raw;
+        }
+
+        if (line == 0)
+        {
+            return before;
+        }
+
+        int cut = start + line;
+        string text = string.Concat(raw.Text.AsSpan(0, cut), raw.Text.AsSpan(start + length));
+        return new TextEdit(text, new TextSelection(Math.Min(raw.Selection.Anchor, cut), Math.Min(raw.Selection.Caret, cut)));
     }
 
     // Writes an edit the formatters made and records it for undo; an edit they refused moves at most the selection.

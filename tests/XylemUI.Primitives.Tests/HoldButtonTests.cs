@@ -57,6 +57,48 @@ public sealed class HoldButtonTests
     }
 
     /// <summary>
+    /// The pointer pressed and released while Space holds the button does nothing: the hold of Space goes on to the delay, and its up
+    /// ends it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A focused hold button with the default delay of 3000 ms, whose run counts, with a progress signal.
+    ///
+    /// Steps:
+    /// - Down of Space; pump 1000 ms; press and release at (50, 15); pump 500 ms; read; pump 1500 ms; read; up of Space; read.
+    ///
+    /// Expected:
+    /// - (0.5, 0 runs, pressed), (1, 1 run, pressed), (0, 1 run, not pressed).
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task HoldButton_PointerWhileSpaceHoldsIt_DoesNothing()
+    {
+        int runs = 0;
+        var progress = Signal.Create(0.0);
+        Element button = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() => button = HoldButton(Box().Width(100).Height(30), () => runs++, progress));
+        _ = app.PumpAndSettle();
+        Assert.True(app.Focus(button));
+        var seen = new List<(double, int, bool)>();
+        void Read() => seen.Add((progress.Get(), runs, (app.Tree.Nodes.GetRef(button.Node).Pseudo & PseudoState.Pressed) != 0));
+
+        _ = app.Keyboard.Down(Key.Space);
+        app.Pump(1000 * Ms);
+        app.Pointer.Move(50, 15);
+        app.Pointer.Down();
+        app.Pointer.Up();
+        app.Pump(500 * Ms);
+        Read();
+        app.Pump(1500 * Ms);
+        Read();
+        _ = app.Keyboard.Up(Key.Space);
+        Read();
+
+        Assert.Equal([(0.5, 0, true), (1, 1, true), (0, 1, false)], seen);
+    }
+
+    /// <summary>
     /// The button acts on the first frame at or past the delay, the frame that writes the progress 1, and sets no timer for it
     /// (design §13.1, "The frame clock").
     /// </summary>

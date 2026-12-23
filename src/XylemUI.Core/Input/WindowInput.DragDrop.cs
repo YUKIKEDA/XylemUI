@@ -146,6 +146,7 @@ internal sealed partial class WindowInput : IExternalDropTarget
         if (!_arm.Mouse)
         {
             _arm.Ui = SynchronizationContext.Current;
+            _arm.DueAt = _tree.Time.GetElapsedTime(0) + LongPressDelay;
             if (_arm.Timer is null)
             {
                 _arm.Timer = _tree.Time.CreateTimer(
@@ -520,6 +521,13 @@ internal sealed partial class WindowInput : IExternalDropTarget
             return;
         }
 
+        // A callback posted before this press finds time left, and waits for it.
+        if (TimerWait.Left(_arm.DueAt, _tree.Time.GetElapsedTime(0)) is { } left)
+        {
+            _ = _arm.Timer?.Change(left, Timeout.InfiniteTimeSpan);
+            return;
+        }
+
         PointerState pointer = _pointers[_arm.PointerId];
         if (!pointer.Live || (pointer.Last.Buttons & PointerButtons.Left) == 0)
         {
@@ -715,6 +723,7 @@ internal sealed partial class WindowInput : IExternalDropTarget
         public DragSourceEntry? Entry;
         public Vector2 DownAt;
         public bool Mouse;
+        public TimeSpan DueAt;
         public SynchronizationContext? Ui;
         public ITimer? Timer;
     }

@@ -47,6 +47,10 @@ internal sealed class FocusManager
     // while it is no deeper than the array.
     private TabFrame[] _tabFrames = new TabFrame[4];
 
+    // Whether the end of a key capture is being told: no capture begins then, so that a part cannot take back the keys a user has
+    // just got free of.
+    private bool _endingKeyCapture;
+
     /// <summary>
     /// Initializes a new instance of the <see cref="FocusManager"/> class.
     /// </summary>
@@ -62,6 +66,18 @@ internal sealed class FocusManager
     /// Gets the focused node, kept while the window is not active; none when no node has the focus.
     /// </summary>
     public NodeHandle Focused { get; private set; }
+
+    /// <summary>
+    /// Gets the capture of the keys by the focused node (design §7, "Taking the keys as they come"); <see langword="null"/> until a
+    /// node of the window first captures them.
+    /// </summary>
+    public KeyCapture? KeyCapture { get; private set; }
+
+    /// <summary>
+    /// Gets or sets what runs when a key capture begins or ends, before the part is told: the window's input forgets what it kept of
+    /// the keys before.
+    /// </summary>
+    internal Action? KeyCaptureChanged { get; set; }
 
     // The client of the text input attached to the tree's platform: the focused node's (design §4.7).
     private ITextInputClient? _attached;
@@ -777,8 +793,9 @@ internal sealed class FocusManager
             ref UiNode n = ref Tree.Nodes.GetRef(node);
             bool enabled = (n.Pseudo & PseudoState.Disabled) == 0;
 
-            // A disabled subtree is passed over, but for its top node when it takes the focus while disabled (design §13.1).
-            if (!n.HidesSubtree && (enabled || FocusableWhileDisabled(ref n)))
+            // A disabled subtree is passed over, but for its top node when it takes the focus while disabled (design §13.1); so is one
+            // that takes no input (UiTree.SetInert), whose nodes CanFocus refuses.
+            if (!n.HidesSubtree && !n.IsInert && (enabled || FocusableWhileDisabled(ref n)))
             {
                 if (n.Input is { Focusable: true } input)
                 {
@@ -862,6 +879,7 @@ internal sealed class FocusManager
             NodeHandle focused = Focused;
             if (!active)
             {
+                EndKeyCapture(KeyCaptureEnd.FocusLost);
                 if (Tree.Nodes.IsAlive(focused))
                 {
                     SetStates(focused, on: false, keepWithin: default);
@@ -880,6 +898,73 @@ internal sealed class FocusManager
         }
         finally
         {
+            ReactiveRuntime.ExitBatch();
+        }
+    }
+
+    /// <summary>
+    /// Has the focused node capture the keys (<see cref="ElementExtensions.CaptureKeys"/>).
+    /// </summary>
+    /// <param name="node">The node.</param>
+    /// <param name="onKey">The handler of the keys.</param>
+    /// <param name="onEnded">Called when the capture ends.</param>
+    /// <returns>Whether the capture began.</returns>
+    public bool BeginKeyCapture(NodeHandle node, KeyHandler onKey, Action<KeyCaptureEnd>? onEnded)
+    {
+        // A node that takes text has the input method, whose composition takes keys before they are the window's.
+        if (
+            !IsWindowActive
+            || _endingKeyCapture
+            || node != Focused
+            || !Tree.Nodes.IsAlive(node)
+            || (Tree.Nodes.GetRef(node).Pseudo & PseudoState.Disabled) != 0
+            || Tree.TextInputClientOf(node) is not null
+            || KeyCapture is { Active: true }
+        )
+        {
+            return false;
+        }
+
+        ReactiveRuntime.EnterBatch();
+        try
+        {
+            (KeyCapture ??= new KeyCapture(Tree)).Begin(node, onKey, onEnded);
+            KeyCaptureChanged?.Invoke();
+            Tree.HideAccessKeyCues();
+        }
+        finally
+        {
+            ReactiveRuntime.ExitBatch();
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Ends the capture of the keys, if a node has it, and tells the part.
+    /// </summary>
+    /// <param name="end">How it ends.</param>
+    public void EndKeyCapture(KeyCaptureEnd end)
+    {
+        if (KeyCapture is not { Active: true } capture)
+        {
+            return;
+        }
+
+        // A move of the focus the part asks for while the focus is moving waits, as one a focus handler asks for does.
+        bool sending = _sending;
+        _sending |= end == KeyCaptureEnd.FocusLost;
+        _endingKeyCapture = true;
+        ReactiveRuntime.EnterBatch();
+        try
+        {
+            KeyCaptureChanged?.Invoke();
+            capture.End(end);
+        }
+        finally
+        {
+            _endingKeyCapture = false;
+            _sending = sending;
             ReactiveRuntime.ExitBatch();
         }
     }
@@ -926,6 +1011,14 @@ internal sealed class FocusManager
     {
         if (Tree.FocusableWhenDisabledNodes > 0 && Tree.Nodes.IsAlive(Focused) && CanFocus(Focused))
         {
+            // It keeps the focus, but its handlers are not called any more. No focus event follows the capture's end, so the move
+            // that end asked for is made here.
+            if ((Tree.Nodes.GetRef(Focused).Pseudo & PseudoState.Disabled) != 0)
+            {
+                EndKeyCapture(KeyCaptureEnd.FocusLost);
+                RunPending();
+            }
+
             return;
         }
 
@@ -971,6 +1064,7 @@ internal sealed class FocusManager
             Tree.Actions.FocusChanged();
             Tree.Popups.FocusMoved(default);
             SyncTextInput();
+            EndKeyCapture(KeyCaptureEnd.FocusLost);
             if (IsWindowActive)
             {
                 SetStates(focused, on: false, keepWithin: default);
@@ -1150,6 +1244,11 @@ internal sealed class FocusManager
     public void SyncTextInput()
     {
         ITextInputClient? client = Tree.TextInputClientOf(Focused);
+        if (client is not null && KeyCapture is { Active: true } capture && capture.Node == Focused)
+        {
+            EndKeyCapture(KeyCaptureEnd.Released);
+        }
+
         if (ReferenceEquals(client, _attached))
         {
             return;
@@ -1202,6 +1301,7 @@ internal sealed class FocusManager
             return;
         }
 
+        EndKeyCapture(KeyCaptureEnd.FocusLost);
         bool hadPrevious = Tree.Nodes.IsAlive(previous);
         if (hadPrevious)
         {

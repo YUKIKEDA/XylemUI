@@ -116,6 +116,7 @@ public sealed unsafe class TextShaper : IDisposable
     /// defaults.</param>
     /// <returns>The glyphs in visual order. The span is valid until the next call.</returns>
     /// <exception cref="ArgumentException"><paramref name="language"/> is the default value.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The part is not inside the text.</exception>
     /// <exception cref="ObjectDisposedException">The shaper or the font was disposed.</exception>
     internal ReadOnlySpan<ShapedGlyph> ShapeRange(
         Font font,
@@ -151,6 +152,7 @@ public sealed unsafe class TextShaper : IDisposable
     /// <param name="at">The index in <paramref name="unsafeToBreak"/> of the flag of the first glyph.</param>
     /// <returns>The glyphs in visual order. The span is valid until the next call.</returns>
     /// <exception cref="ArgumentException"><paramref name="language"/> is the default value.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The part is not inside the text.</exception>
     /// <exception cref="ObjectDisposedException">The shaper or the font was disposed.</exception>
     internal ReadOnlySpan<ShapedGlyph> ShapeRange(
         Font font,
@@ -208,6 +210,12 @@ public sealed unsafe class TextShaper : IDisposable
         {
             throw new ArgumentException("The language is the default value; use TextLanguage.FromTag.", nameof(language));
         }
+
+        // HarfBuzz checks neither end against the text: a part outside it would be read past the span.
+        ArgumentOutOfRangeException.ThrowIfNegative(start);
+        ArgumentOutOfRangeException.ThrowIfNegative(length);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(start, text.Length);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(length, text.Length - start);
 
         ObjectDisposedException.ThrowIf(_disposed, this);
         nint harfBuzzFont = font.HarfBuzzFont;

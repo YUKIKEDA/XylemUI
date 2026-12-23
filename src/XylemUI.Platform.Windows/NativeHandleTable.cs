@@ -53,9 +53,11 @@ internal static class NativeHandleTable
     /// <param name="id">The id <see cref="Register"/> returned.</param>
     /// <param name="target">The target when the id resolves; otherwise <see langword="null"/>.</param>
     /// <returns><see langword="true"/> when <paramref name="id"/> is registered and its target is a <typeparamref name="T"/>.</returns>
+    /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
     public static bool TryResolve<T>(nint id, [NotNullWhen(true)] out T? target)
         where T : class
     {
+        UiThread.VerifyAccess();
         if (TryFind(id, out int index) && _entries[index].Target is T found)
         {
             target = found;

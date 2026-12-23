@@ -7,6 +7,45 @@ public sealed class ReactiveDependencyTests(UiThreadFixture ui)
     private static long _sink;
 
     /// <summary>
+    /// A signal read again and again in a row by one run is one edge: the reads after the first add none (Issue #1187).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A signal a; an effect that reads a 1,000 times in a loop.
+    ///
+    /// Steps:
+    /// - Create the effect; set a, which runs it again.
+    ///
+    /// Expected:
+    /// - After each run, the effect has one source, a, and a has one observer, the effect; setting a ran the effect once.
+    /// </remarks>
+    [Fact]
+    public void SameSignalReadInARow_IsOneEdge() =>
+        ui.Invoke(() =>
+        {
+            Signal<int> a = Signal.Create(0);
+            int runs = 0;
+            using Effect effect = Effect.Create(() =>
+            {
+                runs++;
+                for (int i = 0; i < 1000; i++)
+                {
+                    _sink += a.Get();
+                }
+            });
+
+            Assert.Equal(1, effect.SourceCount);
+            Assert.Equal(1, a.ObserverCount);
+
+            a.Set(1);
+
+            Assert.Equal(2, runs);
+            Assert.Equal(1, effect.SourceCount);
+            Assert.Same(a, effect.Sources[0].Source);
+            Assert.Equal(1, a.ObserverCount);
+        });
+
+    /// <summary>
     /// When a branch changes what an effect reads, only the edges from the changed position on are relinked.
     /// </summary>
     /// <remarks>

@@ -34,7 +34,9 @@ public sealed class MyStrings(LocaleData tables) : AppStringsJa(tables)
 The rule finds a dictionary's base by the attribute the generator puts on it,
 `[GeneratedCode("XylemUI.Generators", ...)]`, in the app's compilation or in a referenced assembly (`PrimitiveStrings`). The class
 may derive from the base or from a locale's class (`PrimitiveStringsJa`). A message without placeholders is a property and has one
-form.
+form. A method is a form of a message only when the base declares the other form beside it: the string form returns a `string`, and
+the writer form returns nothing and takes a `NodeTextWriter` by `ref` first, then as many arguments. A virtual method the app adds
+to the dictionary's partial class is no message, and its override is not reported.
 
 ## What it does not see
 

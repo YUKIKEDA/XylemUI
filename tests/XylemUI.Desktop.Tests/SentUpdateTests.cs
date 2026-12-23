@@ -27,8 +27,8 @@ public sealed partial class SentUpdateTests
     ///   fields away and bring them back; after each, make the native update of the changes, and again of the whole tree.
     ///
     /// Expected:
-    /// - The consumer takes every update; the whole tree has 3 GenericContainer nodes and 4 TextRun nodes at first, the second field
-    ///   holding two lines.
+    /// - The consumer takes every update; the whole tree has 4 GenericContainer nodes (each field's runs, the window's content) and 4
+    ///   TextRun nodes at first, the second field holding two lines.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -72,7 +72,8 @@ public sealed partial class SentUpdateTests
             sent.TakeWhole();
         }
 
-        Assert.Equal(3, whole.Split("role: GenericContainer").Length - 1);
+        // The container of each field's runs, and the node that holds the window's own content.
+        Assert.Equal(3 + 1, whole.Split("role: GenericContainer").Length - 1);
         Assert.Equal(4, whole.Split("role: TextRun").Length - 1);
     }
 
@@ -162,20 +163,16 @@ public sealed partial class SentUpdateTests
     }
 
     // Makes the native updates of an app's accessibility tree, and gives each to a consumer as AccessKit reads it.
-    private sealed partial class Sent : IAccessibilityBridge, IDisposable
+    private sealed partial class Sent : IDisposable
     {
-        private readonly AccessibilityTree _tree;
         private readonly Win32Accessibility _maker;
         private readonly AccessibilityConsumer _consumer;
 
         public Sent(HeadlessApp app)
         {
-            _tree = app.Tree.Accessibility;
-            _tree.Start();
-            _maker = new Win32Accessibility(app.Tree);
-            _consumer = new AccessibilityConsumer(_tree);
-            TakeWhole();
-            _tree.Bridge = this;
+            _consumer = new AccessibilityConsumer(app.Tree.Accessibility);
+            _maker = new Win32Accessibility(app.Tree, Take);
+            _maker.StartIfAsked();
         }
 
         public List<string> All { get; } = [];
@@ -186,13 +183,7 @@ public sealed partial class SentUpdateTests
 
         public void TakeWhole() => Take(_maker.MakeWholeUpdate());
 
-        public void NodesChanged(ReadOnlySpan<AccessibilityChange> changes) => Take(_maker.MakeUpdateOf(changes));
-
-        public void Dispose()
-        {
-            _tree.Bridge = null;
-            _maker.Dispose();
-        }
+        public void Dispose() => _maker.Dispose();
 
         [LibraryImport("accesskit", EntryPoint = "accesskit_tree_update_debug")]
         private static partial nint Debug(nint update);

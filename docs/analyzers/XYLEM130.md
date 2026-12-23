@@ -13,7 +13,8 @@ Column().For(a, i => i, Row).For(b, i => i, Row);        // XYLEM130: a second F
 ```
 
 From the receiver of `For` the rule follows the chain of extension methods that take an `Element` and return one
-(`.Width(50)`, `.Padding(4)`). The box has children when the chain starts at a call of a static method of `Elements` given at least
+(`.Width(50)`, `.Padding(4)`), also when they are called as static methods (`ElementExtensions.For(Column(header), ...)`, whose
+receiver is the first argument). The box has children when the chain starts at a call of a static method of `Elements` given at least
 one `Element` argument (`Column(header)`, `Box(child)`). It is a second `For` when the chain passes through `For` or `VirtualFor`.
 
 Put the fixed children and the rows in boxes of their own: `Column(header, Column().For(items, i => i, Row))`.

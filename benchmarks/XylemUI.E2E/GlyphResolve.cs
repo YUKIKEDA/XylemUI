@@ -293,6 +293,53 @@ internal static class GlyphResolve
         return text.ToString();
     }
 
+    // The frame that forgets the glyphs with no plot (Issue #1174): the time and the bytes of BeginFrame when the atlas holds
+    // PlotlessLimit + 1 spaces of Segoe UI at as many sizes, and, beside it, when it holds PlotlessLimit of them and keeps them. 31
+    // samples after one warm one; the spaces are got again before each sample, outside the time.
+    public static int ForgetCost()
+    {
+        using var report = new Report("atlas-forget");
+        using var font = new Font(File.ReadAllBytes(@"C:\Windows\Fonts\segoeui.ttf"));
+        using var shaper = new TextShaper();
+        uint space = shaper.Shape(font, " ", TextLanguage.FromTag("en"))[0].GlyphId;
+        using var atlas = new GlyphAtlas(() => new DirectWriteGlyphRasterizer());
+        foreach (
+            (string name, int count) in (ReadOnlySpan<(string, int)>)[("forget", GlyphAtlas.PlotlessLimit + 1), ("keep", GlyphAtlas.PlotlessLimit)]
+        )
+        {
+            double[] times = new double[31];
+            long bytes = 0;
+            for (int sample = -1; sample < times.Length; sample++)
+            {
+                atlas.BeginFrame();
+                for (int i = 0; i < count; i++)
+                {
+                    _ = atlas.TryGet(new GlyphKey(font, space, 8 + (i * 0.01f), 0), out _);
+                }
+
+                long allocated = GC.GetAllocatedBytesForCurrentThread();
+                long start = Stopwatch.GetTimestamp();
+                atlas.BeginFrame();
+                double time = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+                allocated = GC.GetAllocatedBytesForCurrentThread() - allocated;
+                if (sample >= 0)
+                {
+                    times[sample] = time;
+                    bytes += allocated;
+                }
+            }
+
+            report.Values(name + "_ms", times);
+            Array.Sort(times);
+            report.Number(name + "_p50_ms", times[times.Length / 2]);
+            report.Number(name + "_max_ms", times[^1]);
+            report.Number(name + "_bytes", bytes);
+            report.Number(name + "_left", atlas.PlotlessCount);
+        }
+
+        return 0;
+    }
+
     private static JsonDocument RunChild(string arguments)
     {
         using var process = Process.Start(

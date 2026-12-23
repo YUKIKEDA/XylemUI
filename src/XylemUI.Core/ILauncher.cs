@@ -22,6 +22,11 @@ public interface ILauncher
     /// OS took the URI, not that an app could open it: for a scheme no app handles, Windows shows its window to choose an app and
     /// the result is <see langword="true"/>.
     /// </returns>
+    /// <remarks>
+    /// The launcher does not limit the other schemes: Windows opens Explorer, Settings, a diagnostic tool, or any installed app for
+    /// its scheme (<c>shell:</c>, <c>search-ms:</c>, <c>ms-settings:</c>, <c>ms-msdt:</c>). An app that makes the URI from data it
+    /// does not trust, such as a link in a document it received, checks the scheme before the call (design §6.0, "URI を開く口").
+    /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="uri"/> is <see langword="null"/>.</exception>
     /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
     [UiThreadOnly]
