@@ -42,7 +42,11 @@ public static partial class Primitive
         AccessKeyRegistry registry = RegistryOf(tree);
         registry.Bars.Add(state);
         tree.MenuBarKeys ??= MenuBarKeyOf;
-        Scope.OnCleanup(() => registry.Bars.Remove(state));
+        Scope.OnCleanup(() =>
+        {
+            _ = registry.Bars.Remove(state);
+            state.Removed();
+        });
         return bar.On(FocusEventKind.FocusOut, EventPhase.Bubble, state.FocusOut);
     }
 
@@ -198,6 +202,16 @@ public static partial class Primitive
 
             SetFocusable(false);
             tree.ReleaseMenuCues();
+        }
+
+        // The bar is gone: its hold on the access keys ends. Its menus close and the focus moves with the nodes that go.
+        public void Removed()
+        {
+            if (Selected)
+            {
+                Selected = false;
+                tree.ReleaseMenuCues();
+            }
         }
 
         // Opens an item's menu, closing another one open; a selected bar gives the item the focus first, so that the menu gives it

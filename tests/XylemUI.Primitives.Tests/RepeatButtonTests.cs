@@ -414,6 +414,145 @@ public sealed class RepeatButtonTests
     }
 
     /// <summary>
+    /// Space pressed and released while the pointer holds the button does nothing: the pointer's hold goes on at its own times, and
+    /// its release ends it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A focused repeat button whose run counts, with a delay of 300 ms and an interval of 100 ms.
+    ///
+    /// Steps:
+    /// - Press at (50, 15); pump 200 ms; down of Space; pump 100 ms; read the runs; up of Space; read the pressed state; pump 100 ms;
+    ///   read the runs; release; pump 1 s; read the pressed state.
+    ///
+    /// Expected:
+    /// - 1 run at 300 ms and 2 at 400 ms; pressed after the up of Space; 2 runs and not pressed at the end.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task RepeatButton_SpaceWhileThePointerHoldsIt_DoesNothing()
+    {
+        int runs = 0;
+        Element button = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            button = RepeatButton(Box().Width(100).Height(30), () => runs++, new RepeatButtonOptions { Delay = 300 * Ms, Interval = 100 * Ms })
+        );
+        _ = app.PumpAndSettle();
+        Assert.True(app.Focus(button));
+        bool Pressed() => (app.Tree.Nodes.GetRef(button.Node).Pseudo & PseudoState.Pressed) != 0;
+
+        app.Pointer.Move(50, 15);
+        app.Pointer.Down();
+        Frames(app, 200 * Ms);
+        _ = app.Keyboard.Down(Key.Space);
+        Frames(app, 100 * Ms);
+        int first = runs;
+        _ = app.Keyboard.Up(Key.Space);
+        bool held = Pressed();
+        Frames(app, 100 * Ms);
+        int second = runs;
+        app.Pointer.Up();
+        Frames(app, TimeSpan.FromSeconds(1));
+
+        Assert.Equal((1, 2, 2), (first, second, runs));
+        Assert.Equal((true, false), (held, Pressed()));
+    }
+
+    /// <summary>
+    /// The pointer pressed while Space holds the button starts no delay of its own; its release ends the pressed state, and the hold
+    /// with it, and no pressed state stays when Space comes up.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A focused repeat button whose run counts, with a delay of 300 ms and an interval of 100 ms.
+    ///
+    /// Steps:
+    /// - Down of Space; pump 200 ms; press at (50, 15); pump 100 ms; read the runs; release; pump 1 s; up of Space; read the pressed
+    ///   state; press at (50, 15) again; pump 300 ms; release.
+    ///
+    /// Expected:
+    /// - 1 run at 300 ms, 1 after the release and the up of Space, not pressed; 2 runs after the new press: it is not refused.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task RepeatButton_PointerWhileSpaceHoldsIt_StartsNoDelayAndLeavesNoPressedState()
+    {
+        int runs = 0;
+        Element button = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            button = RepeatButton(Box().Width(100).Height(30), () => runs++, new RepeatButtonOptions { Delay = 300 * Ms, Interval = 100 * Ms })
+        );
+        _ = app.PumpAndSettle();
+        Assert.True(app.Focus(button));
+
+        app.Pointer.Move(50, 15);
+        _ = app.Keyboard.Down(Key.Space);
+        Frames(app, 200 * Ms);
+        app.Pointer.Down();
+        Frames(app, 100 * Ms);
+        int first = runs;
+        app.Pointer.Up();
+        Frames(app, TimeSpan.FromSeconds(1));
+        _ = app.Keyboard.Up(Key.Space);
+        (int Runs, bool Pressed) released = (runs, (app.Tree.Nodes.GetRef(button.Node).Pseudo & PseudoState.Pressed) != 0);
+        app.Pointer.Down();
+        Frames(app, 300 * Ms);
+        app.Pointer.Up();
+        _ = app.PumpAndSettle();
+
+        Assert.Equal(1, first);
+        Assert.Equal((1, false), released);
+        Assert.Equal(2, runs);
+    }
+
+    /// <summary>
+    /// A button whose own run removes it, or disables it, runs no more: no animation of it stays.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A repeat button (delay 300 ms, interval 100 ms) shown while a signal is true and disabled while another is; its run counts,
+    ///   and removes it or disables it.
+    ///
+    /// Steps:
+    /// - Press at (50, 15); pump 1 s; read the animations; release; settle.
+    ///
+    /// Expected:
+    /// - 1 run; no animation.
+    /// </remarks>
+    /// <param name="removes">Whether the run removes the button; it disables it otherwise.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task RepeatButton_ItsRunEndsIt_RunsNoMore(bool removes)
+    {
+        int runs = 0;
+        var shown = Signal.Create(true);
+        var disabled = Signal.Create(false);
+        void Run()
+        {
+            runs++;
+            (removes ? shown : disabled).Set(!removes);
+        }
+
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Show(shown, () =>
+                RepeatButton(Box().Width(100).Height(30), Run, new RepeatButtonOptions { Delay = 300 * Ms, Interval = 100 * Ms }).Disabled(disabled)
+            )
+        );
+        _ = app.PumpAndSettle();
+
+        app.Pointer.Move(50, 15);
+        app.Pointer.Down();
+        Frames(app, TimeSpan.FromSeconds(1));
+        int running = app.Tree.Animations.Count;
+        app.Pointer.Up();
+        _ = app.PumpAndSettle();
+
+        Assert.Equal((1, 0), (runs, running));
+    }
+
+    /// <summary>
     /// Space holds the button as the pointer does, and a down of the OS's repeat does nothing more; Enter runs it once on each down,
     /// repeats included; a modifier makes neither the button's.
     /// </summary>

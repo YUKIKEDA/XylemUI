@@ -99,7 +99,8 @@ public static partial class Primitive
 
         private void PointerDown(in PointerEvent e)
         {
-            if (e.Button == PointerButton.Left)
+            // While Space holds it, the pointer's press starts no delay of its own.
+            if (e.Button == PointerButton.Left && !(_held && _spaceDown))
             {
                 Hold();
                 _byPointer = true;
@@ -169,7 +170,11 @@ public static partial class Primitive
             else if (e.Key == Key.Space)
             {
                 e.StopPropagation();
-                if (!e.IsRepeat)
+
+                // While the pointer holds it, Space does nothing: its up would end the pointer's hold. The pressed state tells a
+                // hold that a disabled button lost with the pointer outside, which no frame ended.
+                bool heldByPointer = _held && _byPointer && (_tree.Nodes.GetRef(_node).Pseudo & PseudoState.Pressed) != 0;
+                if (!e.IsRepeat && !heldByPointer)
                 {
                     _spaceDown = true;
                     _tree.SetPseudoState(_node, PseudoState.Pressed, on: true);
