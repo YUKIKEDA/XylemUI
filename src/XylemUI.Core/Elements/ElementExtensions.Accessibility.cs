@@ -208,7 +208,8 @@ public static partial class ElementExtensions
     /// view nests each column's items under the item chosen in the column before. The owner holds the count of the items of a
     /// virtualized list it owns when it gives none of its own. <c>default</c>, an element of another tree, a node gone, a node inside
     /// this one, and an owner that is not in the accessibility tree or whose role holds no children own nothing, and the nodes stay
-    /// under the node above. It replaces what was set before.
+    /// under the node above. A row of a virtualized list that nests its rows (<see cref="VirtualOptions.AccessibleParent"/>) stays
+    /// where the list puts it, whatever its owner. It replaces what was set before.
     /// </summary>
     /// <param name="element">The node that is owned, such as a column's list.</param>
     /// <param name="owner">The signal of the owner.</param>

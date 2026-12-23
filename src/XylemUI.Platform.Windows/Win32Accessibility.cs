@@ -216,19 +216,19 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
     [UnmanagedCallersOnly]
     private static nint OnActivate(nint userData)
     {
-        if (!NativeHandleTable.TryResolve(userData, out Win32Accessibility? self))
-        {
-            return 0;
-        }
-
+        Win32Accessibility? self = null;
         try
         {
-            return self.Activate();
+            return NativeHandleTable.TryResolve(userData, out self) ? self.Activate() : 0;
         }
         catch (Exception exception)
         {
             ErrorReporting.Report(exception, ExceptionSource.Window);
-            self._asked = true;
+            if (self is not null)
+            {
+                self._asked = true;
+            }
+
             return 0;
         }
     }
@@ -239,18 +239,19 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
     [UnmanagedCallersOnly]
     private static nint OnUpdate(nint userData)
     {
-        if (!NativeHandleTable.TryResolve(userData, out Win32Accessibility? self))
-        {
-            return OneNodeTree(FallbackRootId);
-        }
-
+        Win32Accessibility? self = null;
         try
         {
-            return self.MakeUpdate();
+            return NativeHandleTable.TryResolve(userData, out self) ? self.MakeUpdate() : OneNodeTree(FallbackRootId);
         }
         catch (Exception exception)
         {
             ErrorReporting.Report(exception, ExceptionSource.Window);
+            if (self is null)
+            {
+                return OneNodeTree(FallbackRootId);
+            }
+
             self._whole = true;
             return OneNodeTree(self._rootId != 0 ? self._rootId : FallbackRootId);
         }

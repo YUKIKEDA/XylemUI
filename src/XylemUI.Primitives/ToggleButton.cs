@@ -98,6 +98,9 @@ public static partial class Primitive
     /// <param name="onClick">What a click runs before the URI is opened, in the scope current now; none when
     /// <see langword="null"/>.</param>
     /// <returns>The hyperlink button.</returns>
+    /// <remarks>
+    /// An app that makes the URI from data it does not trust checks its scheme first (<see cref="ILauncher.LaunchUriAsync"/>).
+    /// </remarks>
     /// <exception cref="InvalidOperationException">No window's root function is running, there is no current scope, or no window
     /// provides a launcher to it.</exception>
     /// <exception cref="ArgumentException">The content is no node, is of another tree, or has a parent.</exception>
@@ -138,6 +141,9 @@ public static partial class Primitive
     /// <param name="onClick">What a click runs before the URI is opened, in the scope current now; none when
     /// <see langword="null"/>.</param>
     /// <returns>The hyperlink button.</returns>
+    /// <remarks>
+    /// An app that makes the URI from data it does not trust checks its scheme first (<see cref="ILauncher.LaunchUriAsync"/>).
+    /// </remarks>
     /// <exception cref="InvalidOperationException">No window's root function is running, there is no current scope, or no window
     /// provides a launcher to it.</exception>
     public static Element HyperlinkButton(string label, Uri navigateUri, Action? onClick = null)
