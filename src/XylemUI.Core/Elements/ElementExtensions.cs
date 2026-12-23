@@ -1189,7 +1189,8 @@ public static partial class ElementExtensions
     /// <typeparam name="T">The value's type.</typeparam>
     /// <param name="element">The node.</param>
     /// <param name="property">The value, one of <see cref="NodeProperties"/>' paint values.</param>
-    /// <param name="duration">The duration of a move; 0 stops the value following.</param>
+    /// <param name="duration">The duration of a move; 0 stops the value following (a move under way ends at its target), and a later
+    /// duration follows again from the value drawn last.</param>
     /// <param name="curve">The curve of a move; <see cref="Curve.Linear"/> when <see langword="null"/>.</param>
     /// <returns>The same node, for the next call of the chain.</returns>
     /// <exception cref="ArgumentException">The property is not a paint value.</exception>

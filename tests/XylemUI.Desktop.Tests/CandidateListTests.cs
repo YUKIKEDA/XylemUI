@@ -619,7 +619,7 @@ public sealed class CandidateListTests
     ///   and settle; read them, and the places of the rows. Type "7" and settle; read them.
     ///
     /// Expected:
-    /// - 1 and then 2 of 100; 100 of 100, in rows 90 to 100 (11 rows); 1 of 19, the items with a 7.
+    /// - 1 and then 2 of 100; 100 of 100, in rows 90 to 100 (11 rows); 1 of 11, item 7 and items 70 to 79.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -649,7 +649,7 @@ public sealed class CandidateListTests
 
         Assert.Equal(((1, 100), (2, 100), (100, 100)), (opened, next, last));
         Assert.Equal(Enumerable.Range(90, 11), places);
-        Assert.Equal((1, 19), filtered);
+        Assert.Equal((1, 11), filtered);
     }
 
     /// <summary>
