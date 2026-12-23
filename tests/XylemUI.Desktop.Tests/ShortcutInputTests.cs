@@ -212,7 +212,7 @@ public sealed class ShortcutInputTests
 
     /// <summary>
     /// To assistive technology the field is an edit whose value is the keys as a menu shows them and whose description, while it
-    /// records, says how to end it; the field shows the same words, and a hint while it is empty.
+    /// records, says how to end it; the same words show below the field, which shows a hint while it is empty.
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -224,7 +224,7 @@ public sealed class ShortcutInputTests
     ///
     /// Expected:
     /// - An edit named "Save": no value and no description, with the hint shown; no value, with the recording's words as the description
-    ///   and the text; "Ctrl+K Ctrl+S" with both; and the keys alone.
+    ///   and shown; "Ctrl+K Ctrl+S" shown, with both; and the keys alone, with no popup.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -245,15 +245,79 @@ public sealed class ShortcutInputTests
         Read("Press a shortcut");
         _ = app.Keyboard.Press(Key.Enter);
         Read(Recording);
+        _ = app.Find("Press a shortcut");
         _ = app.Keyboard.Press(Key.K, KeyModifiers.Control);
         _ = app.Keyboard.Press(Key.S, KeyModifiers.Control);
-        Read($"Ctrl+K Ctrl+S {Recording}");
+        Read("Ctrl+K Ctrl+S");
+        _ = app.Find(Recording);
         _ = app.Keyboard.Press(Key.Escape);
         _ = app.Keyboard.Press(Key.Escape);
         _ = app.Keyboard.Press(Key.Escape);
         Read("Ctrl+K Ctrl+S");
+        Assert.Empty(app.Tree.Popups.Opened);
 
         Assert.Equal([(string.Empty, string.Empty), (string.Empty, Recording), ("Ctrl+K Ctrl+S", Recording), ("Ctrl+K Ctrl+S", string.Empty)], read);
+    }
+
+    /// <summary>
+    /// The words below the field stay while it records when the field scrolls, and go with the field; a press on them is a press on what
+    /// is under them.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A box of 300 by 100 that scrolls, holding an empty shortcut input with no look 40 below its top, and a focusable box of 300 by
+    ///   300 under it. The field records.
+    ///
+    /// Steps:
+    /// - Read how far the words are below the field; scroll by 20 and read it again; click the words.
+    ///
+    /// Expected:
+    /// - The same distance, 4 below the field, both times, with the field 20 higher; after the click the box under the words has the
+    ///   focus, and no words show.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Words_WhileTheFieldScrolls_StayBelowIt()
+    {
+        Element under = default;
+        var scroll = new ScrollState();
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+                Box(
+                        Column(
+                            Box().Height(40).FlexShrink(0),
+                            ShortcutInput(Signal.Create<IReadOnlyList<Keystroke>>([])),
+                            under = Box().Width(300).Height(300).FlexShrink(0).Focusable()
+                        )
+                    )
+                    .Width(300)
+                    .Height(100)
+                    .Overflow(Overflow.Visible, Overflow.Scroll)
+                    .ScrollState(scroll),
+            new HeadlessOptions { Width = 300, Height = 100 }
+        );
+        _ = app.PumpAndSettle();
+        Element field = Assert.Single(app.FindByRole(SemanticsRole.Edit));
+        _ = app.Focus(field);
+        _ = app.Keyboard.Press(Key.Enter);
+
+        (float Top, float Gap) before = Read();
+        scroll.ScrollTo(new System.Numerics.Vector2(0, 20));
+        (float Top, float Gap) after = Read();
+        app.Pointer.Click(app.Find(Recording));
+        _ = app.PumpAndSettle();
+
+        Assert.Equal((before.Top - 20, 4f, 4f), (after.Top, before.Gap, after.Gap));
+        Assert.Equal(under.Node, app.Tree.Focus.Focused);
+        Assert.Empty(app.Tree.Popups.Opened);
+
+        (float Top, float Gap) Read()
+        {
+            _ = app.PumpAndSettle();
+            Rect box = app.Frames.WindowBox(field.Node);
+            Rect words = app.Frames.WindowBox(Assert.Single(app.Tree.Popups.Opened).Frame);
+            return (box.Y, MathF.Round(words.Y - box.Y - box.Height, 3));
+        }
     }
 
     /// <summary>

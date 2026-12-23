@@ -286,7 +286,7 @@
   "shortcutInputHint": "Press a shortcut",
   "@shortcutInputHint": {"description": "What an empty shortcut input shows (design §13.1, \"ショートカットの入力\"); English and Japanese only."},
   "shortcutInputRecording": "Recording. Press Esc three times to stop.",
-  "@shortcutInputRecording": {"description": "What a shortcut input shows while it records, which is also its description to assistive technology (design §13.1, \"ショートカットの入力\"); English and Japanese only."},
+  "@shortcutInputRecording": {"description": "What a shortcut input shows below it while it records, which is also its description to assistive technology (design §13.1, \"ショートカットの入力\"); English and Japanese only."},
   "shortcutInputStopLabel": "Stop recording",
   "@shortcutInputStopLabel": {"description": "The name of a shortcut input's button that ends the recording, which assistive technology reads (design §13.1, \"ショートカットの入力\"); English and Japanese only."},
   "shortcutInputClearLabel": "Clear shortcut",

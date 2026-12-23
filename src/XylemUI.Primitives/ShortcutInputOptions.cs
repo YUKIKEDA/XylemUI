@@ -34,7 +34,7 @@ public sealed record ShortcutInputOptions
 
     /// <summary>
     /// Gets the function that makes what the field shows, once; <see langword="null"/>, the default, for a line of text: the keys, or
-    /// while there are none a hint, and while the field records how to end it.
+    /// a hint while there are none. How to end the recording is not the look's: the field shows it on a surface below it.
     /// </summary>
     public Func<ShortcutInputView, Element>? Look { get; init; }
 
@@ -63,6 +63,12 @@ public sealed record ShortcutInputOptions
     /// here.
     /// </summary>
     public Action<IReadOnlyList<Keystroke>>? OnRecorded { get; init; }
+
+    /// <summary>
+    /// Gets the function that puts the words that say how to end the recording on the theme's surface; <see langword="null"/> for the
+    /// words alone.
+    /// </summary>
+    internal Func<Element, Element>? HintFrame { get; init; }
 
     /// <summary>
     /// Gets what a theme runs to give the field its box; <see langword="null"/> for no look. It gets no placeholder.

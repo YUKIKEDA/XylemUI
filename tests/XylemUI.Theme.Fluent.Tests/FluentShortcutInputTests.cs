@@ -28,18 +28,20 @@ public sealed class FluentShortcutInputTests
 
     /// <summary>
     /// The box is as high as the text field of its size, and does not change its height as it records; it shows a box for each key
-    /// recorded and for each modifier held, and the words for the field's state after them.
+    /// recorded and for each modifier held. While it records, a board right below the box says how to end it.
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - A wrapped app, light, of an empty small, medium, and large shortcut input, each 400 wide.
     ///
     /// Steps:
-    /// - Read each height. Focus the medium one and press Enter; press Control+K; hold Control and Shift; read the texts it shows and
-    ///   its height. Release both and press Esc three times; read them.
+    /// - Read each height. Focus the medium one and press Enter; press Control+K; hold Control and Shift; read the texts it shows, its
+    ///   height, and the open popups: their texts, and how far below the box and from its left they are. Release both and press Esc
+    ///   three times; read them.
     ///
     /// Expected:
-    /// - 24, 32, and 40. "Ctrl", "K", "Ctrl", "Shift", and the recording's words, 32 high; then "Ctrl", "K", and no words, 32 high.
+    /// - 24, 32, and 40. "Ctrl", "K", "Ctrl", and "Shift", 32 high, and one popup of the recording's words, 4 below the box, at its left;
+    ///   then "Ctrl" and "K", 32 high, and no popup.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -67,6 +69,9 @@ public sealed class FluentShortcutInputTests
         _ = app.Keyboard.Down(Key.LeftShift, KeyModifiers.Control | KeyModifiers.Shift);
         _ = app.PumpAndSettle();
         (string[], float) recording = (Texts(app, fields[1].Node), app.Tree.GetRect(fields[1].Node).Height);
+        NodeHandle hint = Assert.Single(app.Tree.Popups.Opened).Frame;
+        string[] words = Texts(app, hint);
+        (Rect box, Rect board) = (app.Frames.WindowBox(fields[1].Node), app.Frames.WindowBox(hint));
         _ = app.Keyboard.Up(Key.LeftShift);
         _ = app.Keyboard.Press(Key.Escape);
         _ = app.Keyboard.Press(Key.Escape);
@@ -75,7 +80,10 @@ public sealed class FluentShortcutInputTests
         (string[], float) ended = (Texts(app, fields[1].Node), app.Tree.GetRect(fields[1].Node).Height);
 
         Assert.Equal([24f, 32f, 40f], heights);
-        Assert.Equal(["Ctrl", "K", "Ctrl", "Shift", "Recording. Press Esc three times to stop."], recording.Item1);
+        Assert.Equal(["Ctrl", "K", "Ctrl", "Shift"], recording.Item1);
+        Assert.Equal(["Recording. Press Esc three times to stop."], words);
+        Assert.Equal((box.X, box.Y + 32 + 4), (board.X, board.Y));
+        Assert.Empty(app.Tree.Popups.Opened);
         Assert.Equal(["Ctrl", "K"], ended.Item1);
         Assert.Equal((32f, 32f), (recording.Item2, ended.Item2));
     }
@@ -85,7 +93,7 @@ public sealed class FluentShortcutInputTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A wrapped app of 460 by 176 in the locale "en" drawn by WARP, in the variant's appearance, of an empty shortcut input, one
+    /// - A wrapped app of 460 by 208 in the locale "en" drawn by WARP, in the variant's appearance, of an empty shortcut input, one
     ///   holding Ctrl+K Ctrl+S, and one with the focus.
     ///
     /// Steps:
@@ -123,7 +131,7 @@ public sealed class FluentShortcutInputTests
             {
                 SupportedLocales = [CldrLocales.En],
                 Width = 460,
-                Height = 176,
+                Height = 208,
                 Renderer = () => new WarpRenderer(),
             }
         );

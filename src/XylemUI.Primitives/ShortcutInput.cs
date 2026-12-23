@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Text;
 using static XylemUI.Elements;
 
@@ -18,7 +19,8 @@ public static partial class Primitive
     /// <remarks>
     /// A step is a key that went down with the modifiers held; a modifier key alone is shown while it is held and is not recorded. A key
     /// after <see cref="ShortcutInputOptions.MaxKeystrokes"/> steps begins the recording again from that key, but for Esc, which
-    /// changes nothing then. To record Esc last with the keyboard alone, press Esc, Shift, and Esc three times. To assistive technology
+    /// changes nothing then. To record Esc last with the keyboard alone, press Esc, Shift, and Esc three times. While the field records,
+    /// a surface right below it, which takes neither the focus nor the pointer, says how to end it. To assistive technology
     /// the field is an edit whose value is the keys and whose description, while it records, says how to end it. It has no look of its
     /// own.
     /// </remarks>
@@ -60,7 +62,13 @@ public static partial class Primitive
     {
         private const KeyModifiers NoModifiers = KeyModifiers.None;
 
+        // Between the field and the surface that says how to end the recording.
+        private const float HintDistance = 4;
+
         private readonly Signal<bool> _recording = Signal.Create(false);
+
+        // The popup writes its own signal when it closes, which does not end the recording.
+        private readonly Signal<bool> _hintOpen = Signal.Create(false);
         private readonly Signal<KeyModifiers> _held = Signal.Create(NoModifiers);
         private IReadOnlySignal<PrimitiveStrings> _strings = null!;
         private Element _field;
@@ -114,6 +122,21 @@ public static partial class Primitive
             Element buttons = Row(stop, clear).On(PointerEventKind.Click, EventPhase.Bubble, (in PointerEvent e) => e.StopPropagation());
             Element frame = Row(field, buttons).KeepsFocusOnPress().OnClick(Pressed);
             options.Dress?.Invoke(frame, field, default);
+
+            // How to end the recording, in view for as long as it runs, since Tab does not leave the field (WCAG 2.2, 2.1.2): a popup that
+            // a press, a scroll, and other popups leave open.
+            _ = PopupBlock.Create(
+                frame.Tree!,
+                frame.Node,
+                _hintOpen,
+                () => options.HintFrame?.Invoke(RecordingText()) ?? RecordingText(),
+                new PopupOptions
+                {
+                    ShowMode = PopupShowMode.Transient,
+                    PassesPointer = true,
+                    Placement = PopupPlacement.Below with { Offset = new Vector2(0, HintDistance) },
+                }
+            );
             return frame;
         }
 
@@ -130,16 +153,15 @@ public static partial class Primitive
             return named || e.KeyChar.Value == 0 ? step : new Keystroke(e.KeyChar, e.Modifiers);
         }
 
+        private Element RecordingText() => Elements.Text(() => _strings.Get().ShortcutInputRecording);
+
         // The keys as text, or what to do.
         private Element Text(ShortcutInputView view) =>
             Elements.Text(() =>
             {
                 PrimitiveStrings strings = _strings.Get();
                 IReadOnlyList<Keystroke> steps = view.Keystrokes.Get();
-                string recording = view.IsRecording.Get() ? strings.ShortcutInputRecording : string.Empty;
-                return steps.Count > 0 ? $"{ShortcutText(steps, strings)} {recording}".TrimEnd()
-                    : recording.Length > 0 ? recording
-                    : strings.ShortcutInputHint;
+                return steps.Count > 0 ? ShortcutText(steps, strings) : strings.ShortcutInputHint;
             });
 
         private void Pressed()
@@ -172,6 +194,7 @@ public static partial class Primitive
             _beforeEscapes = null;
             value.Set([]);
             _recording.Set(true);
+            _hintOpen.Set(true);
             return true;
         }
 
@@ -246,6 +269,7 @@ public static partial class Primitive
 
             _beforeEscapes = null;
             _recording.Set(false);
+            _hintOpen.Set(false);
             options.OnRecorded?.Invoke(value.Peek());
         }
     }

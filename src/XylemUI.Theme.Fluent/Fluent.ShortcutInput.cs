@@ -9,8 +9,8 @@ public static partial class Fluent
     /// <summary>
     /// Makes a shortcut input (<see cref="Primitive.ShortcutInput(Signal{IReadOnlyList{Keystroke}}, ShortcutInputOptions?)"/>) in the box
     /// of <see cref="TextField(Signal{string}, TextFieldOptions?, InputAppearance, InputSize?)"/>: the keys recorded and the modifiers
-    /// held are the boxes of <see cref="Keys(Keystroke)"/>, and after them, in the placeholder's color, stands a hint while the field is
-    /// empty and how to end it while it records. The button at the end is the search field's, with
+    /// held are the boxes of <see cref="Keys(Keystroke)"/>, and an empty field shows a hint in the placeholder's color. How to end the
+    /// recording stands below the box on the tooltip's board, in <c>caption1</c>. The button at the end is the search field's, with
     /// <see cref="FluentIcons.RecordStop20Regular"/> while the field records and <see cref="FluentIcons.Dismiss20Regular"/> while it holds
     /// keys (16 and 24 for the small and large sizes).
     /// </summary>
@@ -61,25 +61,18 @@ public static partial class Fluent
                     Element dressed = dress.IconButton(button);
                     return given.Button?.Invoke(dressed) ?? dressed;
                 },
+                HintFrame = text => TooltipBoard(theme, Elements.Box(text), static at => at.Typography.Caption1),
                 Dress = (frame, field, _) => dress.Dress(frame, field, words),
             }
         );
 
-        // The boxes, then the words, spacingHorizontalS after them.
+        // The boxes, or the hint while there are none.
         Element Look(ShortcutInputView view)
         {
             words = Elements.Text(() =>
-                view.IsRecording.Get() ? strings.Get().ShortcutInputRecording
-                : view.Keystrokes.Get().Count == 0 ? strings.Get().ShortcutInputHint
-                : string.Empty
+                view.Keystrokes.Get().Count == 0 && view.HeldModifiers.Get() == KeyModifiers.None ? strings.Get().ShortcutInputHint : string.Empty
             );
-            Element row = Elements.Row(KeyBoxes(_ => [.. view.Keystrokes.Get()], view.HeldModifiers), words).AlignItems(AlignItems.Center);
-            _ = Effect.Create(() =>
-            {
-                bool keys = view.Keystrokes.Get().Count > 0 || view.HeldModifiers.Get() != KeyModifiers.None;
-                _ = row.Gap(keys ? theme.Get().Spacing.SpacingHorizontalS : 0);
-            });
-            return row;
+            return Elements.Row(KeyBoxes(_ => [.. view.Keystrokes.Get()], view.HeldModifiers), words).AlignItems(AlignItems.Center);
         }
     }
 
