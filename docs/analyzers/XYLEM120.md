@@ -31,6 +31,13 @@ after its arguments (`Text(await LoadTitleAsync())` makes the text in the contin
 where the resource ends: what is written after an `await using (...) { }` statement, or after the block that holds an
 `await using var` declaration, comes after it.
 
+## What it reports that does not fail
+
+- A call after an `await using` whose `DisposeAsync` completes at once (returns a completed `ValueTask`): no continuation runs,
+  as after any `await` that completes at once.
+- A call in a later `case` of a `switch` whose earlier `case` holds an `await using var` declaration: the end of that `case` is
+  where the resource ends, and a later `case` is written after it.
+
 ## What it does not see
 
 - A call inside a lambda or a local function, a lambda given to `Scope.Run` included: it runs when it is called, in its caller's
