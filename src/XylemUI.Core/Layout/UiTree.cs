@@ -2944,6 +2944,24 @@ internal sealed partial class UiTree
     }
 
     /// <summary>
+    /// Gets the node a key holds pressed (<see cref="PressByKey"/>), or none: the end of a pointer's press leaves it pressed (design
+    /// §13.1, "RepeatButton", Issue #1183).
+    /// </summary>
+    internal NodeHandle PressedByKey { get; private set; }
+
+    /// <summary>
+    /// Sets the pressed state of a node that a key holds, or clears it when the key lets it go. The key's node has the focus, so there
+    /// is one at most.
+    /// </summary>
+    /// <param name="node">The live node.</param>
+    /// <param name="on">Whether the key holds the node.</param>
+    internal void PressByKey(NodeHandle node, bool on)
+    {
+        PressedByKey = on ? node : default;
+        SetPseudoState(node, PseudoState.Pressed, on);
+    }
+
+    /// <summary>
     /// Calls <see cref="FrameNeeded"/> once since the last <see cref="ClearFrameRequest"/>: work was queued.
     /// </summary>
     internal void NoteWork()
@@ -3986,6 +4004,10 @@ internal sealed partial class UiTree
         if (disabled)
         {
             SetPseudoState(node, PseudoState.Pressed, on: false);
+            if (PressedByKey == node)
+            {
+                PressedByKey = default;
+            }
         }
 
         NodeHandle child = Nodes.GetRef(node).FirstChild;

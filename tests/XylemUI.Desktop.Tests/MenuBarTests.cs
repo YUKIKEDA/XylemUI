@@ -419,6 +419,58 @@ public sealed class MenuBarTests
         Assert.Equal("content", bar.NameOf(app.Tree.Focus.Focused));
     }
 
+    /// <summary>
+    /// A menu bar removed while it is selected, or while its menu is open, lets go of the access keys it showed: the window hides
+    /// them again.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A menu bar of "_File" (New), shown while a signal is true, above a focusable box, focused.
+    ///
+    /// Steps:
+    /// - F10, which selects the bar (Alt alone would show the access keys until a press, whatever the bar does), and Down in the
+    ///   second case, which opens the menu; read whether the window shows the access keys. Write false to the signal; settle; read
+    ///   it again, and the open popups.
+    ///
+    /// Expected:
+    /// - Shown while the bar is selected; hidden after it is removed. No popup.
+    /// </remarks>
+    /// <param name="opens">Whether the menu is open when the bar is removed.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task MenuBar_RemovedWhileSelected_HidesTheAccessKeys(bool opens)
+    {
+        var shown = Signal.Create(true);
+        Element content = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+                Column(
+                    Show(shown, () => MenuBar(MenuBarItem(AccessText("_File"), () => Column(MenuItem(Elements.Text("New"), () => { }))))),
+                    content = Box().Width(100).Height(20).Focusable()
+                ),
+            new HeadlessOptions { Width = 400, Height = 300 }
+        );
+        _ = app.PumpAndSettle();
+        Assert.True(app.Focus(content));
+
+        _ = app.Keyboard.Press(Key.F10);
+        _ = app.PumpAndSettle();
+        if (opens)
+        {
+            _ = app.Keyboard.Press(Key.Down);
+            _ = app.PumpAndSettle();
+        }
+
+        (bool Cues, int Popups) selected = (app.Tree.AccessKeyCues.Get(), app.Popups.Count);
+        shown.Set(false);
+        _ = app.PumpAndSettle();
+
+        Assert.Equal((true, opens ? 1 : 0), selected);
+        Assert.Equal((false, 0), (app.Tree.AccessKeyCues.Get(), app.Popups.Count));
+    }
+
     // A popup that takes no focus, beside its anchor.
     private static readonly PopupOptions Transient = new() { ShowMode = PopupShowMode.Transient, Placement = PopupPlacement.Right };
 
