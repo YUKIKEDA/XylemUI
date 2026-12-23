@@ -208,7 +208,9 @@ public sealed class FluentThemeSwitchTests
         {
             "MenuSeparator" => style.Height.Equals(Length.Px(2)),
             "NumberBox" => style.Width.Equals(Length.Px(22)),
-            "Timeline" or "DescriptionList" => (style.Algorithm as LayoutAlgorithm.Flex)?.Props.RowGap.Equals(LengthPercentage.Px(7)) == true,
+            "DescriptionList" => (style.Algorithm as LayoutAlgorithm.Grid)?.Props is { } grid
+                && (grid.RowGap, grid.ColumnGap) == (LengthPercentage.Px(7), LengthPercentage.Px(8)),
+            "Timeline" => (style.Algorithm as LayoutAlgorithm.Flex)?.Props.RowGap.Equals(LengthPercentage.Px(7)) == true,
             _ => style.Border.Left.Equals(LengthPercentage.Px(2)),
         };
 
@@ -238,6 +240,7 @@ public sealed class FluentThemeSwitchTests
         return string.Join(
             " ",
             (s.Algorithm as LayoutAlgorithm.Flex)?.Props.RowGap,
+            (s.Algorithm as LayoutAlgorithm.Grid)?.Props.RowGap,
             s.Width,
             s.MinWidth,
             s.MinHeight,
