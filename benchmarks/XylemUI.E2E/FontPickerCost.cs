@@ -40,9 +40,9 @@ internal static class FontPickerCost
         using var process = Process.GetCurrentProcess();
         using var scene = new PickerScene();
         (double privateBefore, double workingBefore, double managedBefore) = Memory(process);
-        report.Number("make_us", scene.Time(scene.Make).Us);
+        report.Number("make_us", PickerScene.Time(scene.Make).Us);
         report.Number("families", scene.Families);
-        (double openUs, long openBytes) = scene.Time(() => scene.Press(Key.Enter));
+        (double openUs, long openBytes) = PickerScene.Time(() => scene.Press(Key.Enter));
         scene.CheckOpen();
         report.Number("open_first_us", openUs);
         report.Number("open_first_bytes", openBytes);
@@ -54,7 +54,7 @@ internal static class FontPickerCost
         while (true)
         {
             int fonts = scene.OpenFonts;
-            double us = scene.Time(() => scene.Press(pages ? Key.PageDown : Key.Down)).Us;
+            double us = PickerScene.Time(() => scene.Press(pages ? Key.PageDown : Key.Down)).Us;
             if (!scene.Moved)
             {
                 break;
@@ -89,7 +89,7 @@ internal static class FontPickerCost
         long bytes = 0;
         for (int i = 1; i < scene.Families; i++)
         {
-            (double us, long frame) = scene.Time(() => scene.Press(Key.Up));
+            (double us, long frame) = PickerScene.Time(() => scene.Press(Key.Up));
             back.Add(us);
             bytes += frame;
         }
@@ -104,7 +104,7 @@ internal static class FontPickerCost
         for (int i = -3; i < Opens; i++)
         {
             scene.Press(Key.Escape);
-            (double us, long frame) = scene.Time(() => scene.Press(Key.Enter));
+            (double us, long frame) = PickerScene.Time(() => scene.Press(Key.Enter));
             scene.CheckOpen();
             if (i >= 0)
             {
@@ -242,7 +242,7 @@ internal static class FontPickerCost
             _frames.RunFrame();
         }
 
-        public (double Us, long Bytes) Time(Action frame)
+        public static (double Us, long Bytes) Time(Action frame)
         {
             long before = GC.GetAllocatedBytesForCurrentThread();
             long start = Stopwatch.GetTimestamp();
