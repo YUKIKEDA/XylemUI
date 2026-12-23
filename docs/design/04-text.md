@@ -695,6 +695,10 @@ public interface IFontProvider
     // OS に入っているフォントのファミリーの一覧（アプリが登録したフォントは入れない。Issue #1595 の決定（9））。DisplayName は language の名前（無ければ英語）。行 B2b の FontPicker が読む
     // （§13.1「選ぶ組の残り」。Issue #1595 の問い 20 で必須のメンバーに決定）。ResolveFont と同じスレッドで呼ぶ
     IReadOnlyList<FontFamilyName> FontFamilies(TextLanguage language);
+
+    // OS のフォントが入った・消えた・更新された後、ResolveFont と FontFamilies が新しい集まりを見るようになった時に、ResolveFont と
+    // 同じスレッドで 1 回知らせる（下の「OS のフォントの変化」、Issue #1750。名前は提案（オーナーの確認待ち））
+    event Action? FontsChanged;
 }
 
 // Name は英語の名前（FontRequest.Family に渡す値）、DisplayName は画面の言語の名前
@@ -742,6 +746,18 @@ public static class AppFonts
 - **読めないデータ:** フォントとして読めないバイト列には `ArgumentException` を投げる
 - **テスト:** テストのフォント（下）だけで描くテストモードでも、登録したフォントは使う。アプリが持つフォントは、OS が変わっても変わらないためである
 - **OS:** Windows は、DirectWrite の `IDWriteInMemoryFontFileLoader`（写さずに読む。グリフのラスタライザがすでに使う）と `IDWriteFontSetBuilder` でコレクションを作る（GPUI と同じ。`direct_write.rs` 360〜395 行目）。macOS は行 P06、Linux は行 P04 で、同じ契約を入れる
+
+**OS のフォントの変化（行 T20、Issue #1750）:** アプリを起動したまま OS にフォントを入れたり、消したり、更新したりすると、XylemUI はそれに付いていく。開いている窓の文字は次のフレームで測り直し、消えたフォントで描いていた文字は、残ったフォントから選び直す。FontPicker の一覧も、開いている間でもその場で作り直す（2026-12-23 にオーナーが決定、[Issue #1750 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1750#issuecomment-7993018937)）。行 T20 の前は、`DirectWriteFontProvider` が作った時に取った集まりを使い続け、新しいフォントは、アプリを起動し直すまで一覧にも描画にも出なかった。
+
+- **比べたもの:** Flutter 3.47.8 は付いていく。アプリのひな形の窓が `WM_FONTCHANGE` を受けると `ReloadSystemFonts` を呼ぶ（`packages/flutter_tools/templates/app/windows.tmpl/runner/flutter_window.cpp` 65〜67 行目）。エンジンは、OS のフォントの管理役を作り直し、ファミリーのキャッシュを捨て、フレームワークに `fontsChange` を送る（`engine/src/flutter/shell/common/shell.cc` 2394〜2407 行目、`engine/src/flutter/txt/src/txt/font_collection.cc` 34〜38 行目と 85〜89 行目）。フレームワークは、文字を描く RenderObject の `systemFontsDidChange` を次のフレームの初めに呼び、配置をやり直す（`packages/flutter/lib/src/rendering/object.dart` 4687〜4752 行目の `RelayoutWhenSystemFontsChangeMixin`、`paragraph.dart` 884〜887 行目）。WinUI（microsoft-ui-xaml）は、最初に取った OS の集まりを持ち続ける（`dxaml/xcp/pal/win/DWriteFontAndScriptServices.cpp` 101〜104 行目。捨てるのは 209〜216 行目のテスト用の差し替えの時だけ）。Chromium（`efc05156aa`）のブラウザーのプロセスのフォントの窓口は、つながりごとに作られ、最初の 1 回に取った OS の集まりを持ち続ける（`content/browser/renderer_host/dwrite_font_proxy_impl_win.cc` 126〜131 行目、201〜205 行目、580〜603 行目）。Avalonia 12.1.4 は `WM_FONTCHANGE` の番号を定義するだけで（`UnmanagedMethods.cs` 611 行目）、GPUI（zed v1.25.3）には扱うコードが見つからない
+- **知り方（内部の選択。アプリから見える違いは無い）:** Windows は、窓の `WM_FONTCHANGE` でなく、DirectWrite の OS の集まりの期限切れのイベント（`IDWriteFontCollection3::GetExpirationEvent`）で知る。Windows SDK 10.0.26100 の `dwrite_3.h` 3492〜3526 行目は、このイベントを「フォントが入った・消えた・更新されて古くなった時に立つ」とし、新しい組を取り直すよう書く。窓が 1 つも無い間も受けられ、フォントの更新も拾える。集まりは、取った時の写しで、それ自身は変わらない（同じヘッダーの 505〜515 行目の `checkForUpdates` の説明）
+- **待ち方:** イベントは `RegisterWaitForSingleObject`（.NET の `ThreadPool.RegisterWaitForSingleObject`、1 回だけ）で待つ。OS の待ちのスレッドが 1 つで多くのハンドルを待つので、何も変わらない間は、XylemUI のスレッドも CPU も使わない。イベントのハンドルは集まりが持つので、閉じない（`dwrite_3.h` の同じ行の注意）。待ちの関数はスレッドプールのスレッドで呼ばれるので、そこでは UI スレッドの列に 1 つの作業を積むことしかしない（§2.12）。集まりを取り直すのも、知らせるのも、UI スレッドの作業の中である
+- **UI スレッドの作業:** `DirectWriteFontProvider` は、OS の集まりを取り直し（`GetSystemFontCollection` の `checkForUpdates` は TRUE。古くなったと知った後なので、すぐに確かめる）、フォールバック（`GetSystemFontFallback`）も取り直す。フォールバックが、作った後に入ったフォントを選ぶかは確かめていないので、両方を同じ時に替える。言語ごとのファミリーの一覧は捨て、次に読んだ時に作る。新しい集まりの期限切れのイベントを待ち直してから、`FontsChanged` を 1 回知らせる。続けて何度も変わった時は、待ちが 1 回なので、作業も 1 回にまとまる
+- **測り直し:** Core は `FontsChanged` を受けると、アプリのフォントを登録した時（上の「アプリのフォント」）と同じく、開いている窓のすべての木の文字の葉のキャッシュを捨て、次のフレームで測り直す（`UiTree.MeasureTextAgain`）。ほかのスレッドの木が次に測る時に気づく印（`ShapedTextCache.FontGeneration`）は、アプリのフォントと OS のフォントの両方の変化で進む 1 つの数にする。行 T20 の前は、アプリのフォントの数だけだった
+- **退いたフォント:** 変化の時、提供元が開いていたフォント（`Font`）は、捨てずに「退いた」組に移す。測り直しで同じファイルと面がまた選ばれれば、退いた組から戻して使う（開き直さない）。開いているすべての窓が変化の後のフレームを描き終えた時に、戻らなかったフォントのグリフをアトラスから捨て、フォントを閉じる（ファイルのマップを外す）。それまでの間は、前のフレームの表示リストが同じフォントのグリフを指しうるためである。最小化した窓がフレームを描かない間は、その窓が描くまで待つ。開いたフォントを閉じないと、マップしたファイルを OS が消せないことがある（確かめていない。行 T20 の実装で、フォントを消す操作と同じ形のテストで確かめる）
+- **FontPicker:** 一覧（§13.1「フォントの選択」）は、`FontsChanged` で進む Core の内部のシグナルを読む `Computed` にし、開いている間でもその場で作り直す。見本の描き方（`FontSamples`）も捨てて作り直す。行 B2b の FontPicker の PR（#1683）が入った後に入れる
+- **テスト:** テストはフォントを入れない。Core と FontPicker のテストは、`FontsChanged` を自分で知らせるテストの提供元を使う。`DirectWriteFontProvider` のテストは、待つイベントを内部の口で差し替え、テストが立てたイベントで、UI スレッドで取り直して 1 回知らせることを確かめる
+- **ほかの OS:** macOS（行 P06）は Core Text の `kCTFontManagerRegisteredFontsChangedNotification`、Linux（行 P04）は fontconfig の `FcConfigUptoDate` で、同じ契約を入れる（どちらも、その行で読んでから決める）
 
 同梱フォントは SIL Open Font License（OFL、静的リンク・改変・同梱に制約なし）のもので、OS のフォールバックがどのフォントも返さなかったときの終点にだけ使う（F1 の Grill で決定）。中身は `.notdef`（幅 1 em の矩形）と基本ラテン文字（U+0020–007E）だけで、Regular の 1 つ。Noto Sans（`notofonts/latin-greek-cyrillic`、OFL 1.1、Reserved Font Name なし）の Regular から fontTools で抜き、`.notdef` を幅 1 em の矩形に描き直し、ファミリー名を「XylemUI Fallback」に変える。作り方のコマンドと元のファイルの SHA-256 は、テスト用のフォントと同じ形で README に書く。CJK・絵文字・キリル文字などは同梱しない。比べる相手のどれも CJK のフォールバック用のフォントを同梱せず、デスクトップ版の Windows は日本語（Yu Gothic など）と絵文字（Segoe UI Emoji）のフォントを持つ（Server Core やコンテナの Windows は持たないことがあり、そこでは日本語が豆腐になる）。CJK の基本範囲（約 2 万字）のサブセットだけで数 MB になり、配布物の目安（§11.3 の受け入れ、5 MB 以下、今は 4.1 MB）を超える。同梱フォントは埋め込みリソースとして実行ファイルに含め、リソースのストリームから `byte[]` へ 1 回だけ写し、その配列を写さずに HarfBuzz とラスタライザに渡す（Windows は DirectWrite の `IDWriteInMemoryFontFileLoader`、Linux は FreeType の `FT_New_Memory_Face`、§5.0.3）。OS のフォントは、ファイルを読み取り専用で写像して開き（`Font.FromFile`）、バイト列を写さない。日本語・韓国語・絵文字のフォントは 1 つ 13〜14 MB あり、読んで写すと、最初のフォールバックで private bytes が 65.0 MB 増え、39.7 ms かかった。写像すると、ページはファイルのもので DirectWrite の写像とも共有され、+0.6 MB（プロバイダを作る分を含む）、1.2 ms 前後になった（NativeAOT、`XylemUI.E2E` の `font-fallback`、`docs/benchmarks/f1-fallback.md`）。
 
