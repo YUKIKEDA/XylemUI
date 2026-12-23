@@ -603,8 +603,8 @@ public sealed class SampleSpeechTests
     }
 
     /// <summary>
-    /// The Fluent menu bar made from data (Issue #1324) is a menu bar whose items are read by their titles without the access keys'
-    /// marks, and whose menus hold their entries, a check entry with its state.
+    /// The Fluent menu bar made from data (Issue #1324) is a menu bar whose items are read by their titles as drawn, the underscore
+    /// of an access key left out, and with their open state, and whose menus hold their entries, a check entry with its state.
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -617,8 +617,11 @@ public sealed class SampleSpeechTests
     ///   twice.
     ///
     /// Expected:
-    /// - F10 reads "File"; its parent is the menu bar. The open "File" reads New, then Open; Escape back on the bar reads "File";
-    ///   Right reads "表示"; its menu reads 折り返し as a check box not checked, then 太字 as one checked.
+    /// - F10 reads "File" collapsed; its parent is the menu bar. The open "File" reads New, then Open; Escape back on the bar reads
+    ///   "File" collapsed; Right reads "表示(V)" collapsed; its menu reads 折り返し(W) as a check box not checked, then 太字(B) as one
+    ///   checked. A Japanese title keeps the "(V)" it draws, as Win32's menus read it; an item that opens a menu is collapsed while
+    ///   its menu is closed, as WinUI's MenuBarItem, which offers ExpandCollapse, and as every popup's anchor (design §4.4.1,
+    ///   "Expandable anchors").
     ///
     /// NVDA says nothing of a menu bar the focus enters, in any app: NVDAObject.event_focusEntered cancels the speech and returns
     /// for the roles menu bar, popup menu and menu item (nvaccess/nvda@41a081d3, release-2026.3.2,
@@ -646,14 +649,14 @@ public sealed class SampleSpeechTests
 
         SpeechLog log = NvdaRun.Run("Commands", locale, keys.Text);
 
-        log.AssertSaid(chosen, "File");
+        log.AssertSaid(chosen, "File 折りたたみ", "File collapsed");
         log.AssertSaid(bar, "メニューバー", "menu bar");
         log.AssertSaid(opened, "New");
         log.AssertSaid(open, "Open");
-        log.AssertSaid(back, "File");
-        log.AssertSaid(view, "表示");
-        log.AssertSaid(wrap, "折り返し チェックボックス チェックなし", "折り返し check box not checked");
-        log.AssertSaid(bold, "太字 チェックボックス チェック", "太字 check box checked");
+        log.AssertSaid(back, "File 折りたたみ", "File collapsed");
+        log.AssertSaid(view, "表示(V) 折りたたみ", "表示(V) collapsed");
+        log.AssertSaid(wrap, "折り返し(W) チェックボックス チェックなし", "折り返し(W) check box not checked");
+        log.AssertSaid(bold, "太字(B) チェックボックス チェック", "太字(B) check box checked");
     }
 
     /// <summary>

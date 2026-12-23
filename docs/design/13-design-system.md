@@ -4219,7 +4219,7 @@ public static Element SubmenuItem(Element content, Func<Element> panel, bool ena
 - **データから作る形:** Primitives の `MenuBar(IReadOnlyList<AppSubmenu>)` と同じ作り方を使い、写しは作らない。Primitives の内部の作り方が項目を作る関数の組を受け取り、Theme.Fluent は Fluent の項目を作る組を渡す（提案）。項目の種類の選び方（動作・チェック・コマンド・サブメニュー・区切り）、`CanDispatch`、アクセスキーの印は、どちらの形でも同じ道を通る
 - **確かめ方（提案）:**
   - golden: バーの平常、メニューの開いている項目、選んだ状態（フォーカスの輪とアクセスキーの下線）、使えない項目を、明・暗・ハイコントラストで撮る
-  - NVDA: データから作った Fluent のメニューバーで、バーと項目の役と名前（アクセスキーの印を取り除いた題名）を読み上げる。バーの役は、項目の親として読ませる（NVDA+Shift+↑）。NVDA は、フォーカスが入ったメニューバーをどのアプリでも読まない。`NVDAObject.event_focusEntered` が、メニューバー・ポップアップメニュー・メニュー項目の役では読み上げを止めて戻る（nvaccess/nvda@41a081d3、release-2026.3.2、`source/NVDAObjects/__init__.py` 1358〜1361 行目）
+  - NVDA: データから作った Fluent のメニューバーで、バーと項目の役と名前（`_` を取り除いた、描いたとおりの題名。日本語の題名は「表示(V)」のように括弧の字も読む）と、メニューを開く項目の閉じた状態（「折りたたみ」。WinUI の `MenuBarItem` も ExpandCollapse を持ち（microsoft-ui-xaml@b9cfd10e の `controls/dev/MenuBar/MenuBarItemAutomationPeer.h` 25〜28 行目）、§4.4.1 のポップアップのアンカーと同じ）を読み上げる。バーの役は、項目の親として読ませる（NVDA+Shift+↑）。NVDA は、フォーカスが入ったメニューバーをどのアプリでも読まない。`NVDAObject.event_focusEntered` が、メニューバー・ポップアップメニュー・メニュー項目の役では読み上げを止めて戻る（nvaccess/nvda@41a081d3、release-2026.3.2、`source/NVDAObjects/__init__.py` 1358〜1361 行目）
   - 大きさ: Fluent のメニューバーを使う見本の exe を NativeAOT で出し、使う前との差を書く
 
 **確かめ方（提案）**
