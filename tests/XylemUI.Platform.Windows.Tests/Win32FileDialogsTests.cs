@@ -102,14 +102,15 @@ public sealed class Win32FileDialogsTests(UiThreadFixture ui)
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A Windows host and a shown window on the UI thread; the watchdog stops each loop after 5 s.
+    /// - A Windows host and a shown window on the UI thread; the watchdog stops each loop 5 s after the dialog's first folder (5 s
+    ///   after the start for a dialog that reports none): before the first folder the OS is still loading the dialog.
     ///
     /// Steps:
     /// - Five times: open a file dialog owned by the window with a token; cancel the token the given time after the dialog's
     ///   thread started; run the loop until the task completes.
     ///
     /// Expected:
-    /// - Every task completed before the watchdog with null, and the dialog's thread has no visible window left.
+    /// - Every task completed within 5 s of the dialog's first folder with null, and the dialog's thread has no visible window left.
     /// </remarks>
     /// <param name="delay">The time from the start of the dialog's thread to the cancel, in milliseconds.</param>
     [Theory]
@@ -130,6 +131,7 @@ public sealed class Win32FileDialogsTests(UiThreadFixture ui)
                 using var close = new CancellationTokenSource();
                 Task<string[]?>? shown = null;
                 long cancelAt = 0;
+                bool readySeen = false;
                 using var watchdog = new LoopWatchdog();
                 using var ticker = new WakeTicker(TimeSpan.FromMilliseconds(10));
                 LoopTestHelpers.RunLoop(
@@ -137,6 +139,15 @@ public sealed class Win32FileDialogsTests(UiThreadFixture ui)
                     () =>
                     {
                         _ = trace.Windows();
+
+                        // The limit counts from the dialog's first folder, where a close takes effect (design §6.0.3): the time
+                        // before it is the OS loading the dialog, which a night run of PR #1641 on a loaded PC saw take 3.4 s.
+                        if (!readySeen && trace.Ready)
+                        {
+                            readySeen = true;
+                            watchdog.Restart();
+                        }
+
                         if (cancelAt == 0 && trace.Started)
                         {
                             cancelAt = Environment.TickCount64 + delay;
@@ -457,6 +468,7 @@ public sealed class Win32FileDialogsTests(UiThreadFixture ui)
                     Mark("dialog thread started");
                     _started.Set();
                 },
+                CloseCalling = () => Mark("Close called"),
                 CloseAttempted = result => Mark($"Close returned 0x{result:X8}"),
                 CancelPosted = posted => Mark("posted " + posted),
                 Ready = () =>

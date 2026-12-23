@@ -33,6 +33,13 @@ internal sealed class Win32FileDialogs(Win32Window owner) : IFileDialogHost
     internal Action<int>? CloseAttempted { get; init; }
 
     /// <summary>
+    /// Gets what runs on a dialog's thread just before each <c>IFileDialog::Close</c>: with <see cref="CloseAttempted"/>, the tests
+    /// tell the time the timer's message waited from the time the call took (a night run of PR #1641 on a loaded PC: a first Close
+    /// that returned 3.4 s after the dialog's first folder).
+    /// </summary>
+    internal Action? CloseCalling { get; init; }
+
+    /// <summary>
     /// Gets what runs on a dialog's thread at its first folder, from when its Close takes effect; for the tests.
     /// </summary>
     internal Action? Ready { get; init; }
@@ -56,6 +63,7 @@ internal sealed class Win32FileDialogs(Win32Window owner) : IFileDialogHost
         dialog.Completed = () => Complete(dialog, done);
         dialog.Started = DialogThreadStarted;
         dialog.CloseAttempted = CloseAttempted;
+        dialog.CloseCalling = CloseCalling;
         dialog.Ready = Ready;
         dialog.CancelPosted = CancelPosted;
         if (close.CanBeCanceled)
@@ -183,6 +191,9 @@ internal sealed unsafe class Win32FileDialog
     /// <summary>Gets or sets what runs on the dialog's thread after each close (<see cref="Win32FileDialogs.CloseAttempted"/>).</summary>
     public Action<int>? CloseAttempted { get; set; }
 
+    /// <summary>Gets or sets what runs on the dialog's thread before each close (<see cref="Win32FileDialogs.CloseCalling"/>).</summary>
+    public Action? CloseCalling { get; set; }
+
     /// <summary>Gets or sets what runs on the dialog's thread at its first folder (<see cref="Win32FileDialogs.Ready"/>).</summary>
     public Action? Ready { get; set; }
 
@@ -235,6 +246,7 @@ internal sealed unsafe class Win32FileDialog
             return;
         }
 
+        dialog.CloseCalling?.Invoke();
         HRESULT result = dialog._dialog->Close(Cancelled);
         if (result.SUCCEEDED)
         {
