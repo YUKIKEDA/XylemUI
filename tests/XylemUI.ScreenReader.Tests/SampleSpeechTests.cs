@@ -193,6 +193,45 @@ public sealed class SampleSpeechTests
     }
 
     /// <summary>
+    /// Row B2b's Fluent transfer (design §13.1, "選ぶ組の残り", "Transfer") is read by the names of its parts: the "all" check box,
+    /// the rows of the list, and the button that moves the checked items.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/Selection: after the parts of row B2a, a transfer of Apple, Banana, Cherry (disabled), Date, and Elderberry with the
+    ///   search, the titles Available and Chosen, and Date chosen.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Tab nine times, past the parts of row B2a, to the left list's "all" check box; Tab past the search field to the left list;
+    ///   Space; Tab to the button that moves right.
+    ///
+    /// Expected:
+    /// - The check box is read as "Select all", not checked; the list's row as "Apple"; the button as "Move selected right" (in
+    ///   Japanese "すべて選択" and "選んだ項目を右へ移す").
+    /// </remarks>
+    /// <param name="locale">The locale's name.</param>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void Selection_Transfer_ReadsTheNamesOfItsParts(string locale)
+    {
+        var keys = new KeySteps();
+        _ = keys.Add("tab", 9);
+        int all = keys.Add("tab");
+        _ = keys.Add("tab");
+        int apple = keys.Add("tab");
+        _ = keys.Add("space");
+        int right = keys.Add("tab");
+
+        SpeechLog log = NvdaRun.Run("Selection", locale, keys.Text);
+
+        log.AssertSaid(all, "すべて選択 チェックボックス チェックなし", "Select all check box not checked");
+        log.AssertSaid(apple, "Apple");
+        log.AssertSaid(right, "選んだ項目を右へ移す ボタン", "Move selected right button");
+    }
+
+    /// <summary>
     /// Row B6's progress, meter, info bars, and toasts (the checklists of PRs #1320, #1391, and #1418) are read with their values and
     /// announced when they open.
     /// </summary>

@@ -1160,6 +1160,33 @@ Transfer の型・引数・選択肢の名前と形は、提案（オーナー�
 
 - **キー（提案（オーナーの確認待ち））:** Tab は、左の一覧、移すボタン、右の一覧の順に進む。一覧の中は、行 B4 の ListBox のキー（矢印、Home、End、文字で探す）で動き、Space で行のチェックを切り替える。Ctrl+A は、その一覧の使える項目をすべてチェックする（見出しの「すべて」のチェックと同じ）。見えている項目に使えるものが 1 つも無い一覧では、「すべて」のチェックを使えなくする（Ant の `list.tsx` 265 行目も、使える項目が無い時にこのチェックを `disabled` にする。Ant は検索で隠れた項目も数えるが、ここでは、押して働く相手が見えている項目だけなので、見えている項目で決める）。移すボタンは Enter と Space で押す。移した後のフォーカスは、移した元の一覧に戻し、その一覧が空になった時は反対の一覧に置く（[決定（16）](https://github.com/YUKIKEDA/XylemUI/issues/1595#issuecomment-7973920233)）。フォーカスを置くのは、移した後の layout で一覧の行が作り直された後である。すぐに置くと、一覧はフォーカスを、移して消える行に渡してしまう（一覧は、フォーカスを受けると Tab の止まる行へ渡し、その行が消えるとフォーカスは無くなる）。Ant の Transfer は一覧に独自のキーを持たず、行のチェックボックスが Tab で 1 つずつ止まる。別の案はこの Ant の形で、項目が多いと Tab の回数が増える。
 
+**Transfer の見た目（Theme.Fluent。[決定（オーナー、Issue #1595 のコメント 7976315851）](https://github.com/YUKIKEDA/XylemUI/issues/1595#issuecomment-7976315851)）**
+
+`Fluent.Transfer(items, key, target, textOf, row, options)` は、Primitive の `Transfer` に Fluent の口を渡す。アプリが渡した口（`Header`・`Panel`・`Buttons`・`RemovableRow`・`SearchField`・`ScrollBars`・`RubberBandLook`）は、そちらを使う。Fluent v9 にも WinUI にも Transfer は無いので、形は Ant Design 5.29.3（`components/transfer`）に取り、色と部品は Fluent v9（microsoft/fluentui `f9720c35`）のものにする。
+
+- 決定: 一覧ごとに 1 の枠と角 4 を付け、見出し・検索の欄・行をその中に置く。数は「3/10 件」で、何もチェックしていない時は「10 件」と書く。移すボタンは 24 の 2 つで、矢印だけにして、一覧の間の上下中央に置く。幅が狭い時は、一覧を左右に並べたまま半分ずつにし、文字を省略記号で切る。
+- 提案（オーナーの確認待ち）: 色、見出しの下の線、題を右の端に置くこと、間隔の 4 と 8、数の文字の大きさ、および下の表で「提案」と書いたもの。
+
+| 所 | 値 | 元 |
+| --- | --- | --- |
+| 枠 | 1、`colorNeutralStroke1`、角 `borderRadiusMedium`（4）、地は `colorNeutralBackground1`（色は提案） | Fluent v9 `react-card` の `useCardStyles.styles.ts` 165・256〜262 行目（outline の Card）。Ant の `style/index.ts` 149〜150 行目 |
+| 見出し | 高さ 40、左右 12、下に 1 の線 `colorNeutralStroke2`（線と色は提案）。題は右の端（提案）。縦は中央 | Ant の `style/index.ts` 163〜189 行目（高さは `controlHeightLG`、374 行目）。線の色は Fluent v9 `react-divider` の `useDividerStyles.styles.ts` 92〜100 行目 |
+| 「すべて」のチェック | Fluent の Checkbox（16 の箱）で、数をその文字にする（提案）。箱の前の余白は Checkbox が持つ 8 で、見出しの左は 4 にして、箱の位置を Ant と同じ 12 にする | Ant の `list.tsx` 263〜274 行目。Fluent の Checkbox は §13.2 |
+| 数 | `Body1`（14/20。提案）。色は Fluent の Checkbox の文字の色（チェックが無い時は `colorNeutralForeground3`、ある時は `colorNeutralForeground1`。§13.2）。片方向の右の見出しの数は `colorNeutralForeground1`。チェックがある時は「3/10 件」、無い時は「10 件」。英語は CLDR の複数形で「1 item」「3 items」と書く | Ant の `list.tsx` 285〜290 行目 |
+| 検索の欄 | Fluent の SearchField、周りに 12（提案） | Ant の `style/index.ts` 212〜215 行目 |
+| 行 | Fluent の ListBox の行（チェック付き、複数を選ぶ一覧の形）。使えない項目は ListBox の使えない行の色 | §13.1「一覧とデータの組」のテーマ |
+| 片方向の右の行 | Fluent の ListBox の行で、チェックも選んだ印も出さない（提案）。中身の後ろに 8 空けて、透明の小さいボタン（24、削除のアイコン）を置く（提案） | Ant の `ListItem.tsx` 51〜62 行目（`DeleteOutlined` のボタン）。Fluent v9 `react-button` の `useButtonStyles.styles.ts` 502〜507 行目 |
+| 片方向の右の見出し | チェックの代わりに数（「2 件」）を出し、その後に題（提案） | Ant の右の一覧も数を出す（`list.tsx` 285〜290 行目） |
+| 移すボタン | Fluent の Primary の小さいボタンで、アイコンだけ（24 × 24、20 の山形の矢印）。間は 4、一覧との間は 8（間隔は提案）。列の上下中央 | Fluent v9 `useButtonStyles.styles.ts` 502〜507 行目。Ant の `operation.tsx` 38〜56 行目（`type="primary"`・`size="small"`）と `style/index.ts` 341〜348 行目 |
+| 空の一覧 | 「項目がありません」を一覧の中央に、`colorNeutralForeground3` で出す（提案） | Ant の `list.tsx` 245〜249 行目と `style/index.ts` 295〜301 行目（Ant は `colorTextDisabled` と Empty の絵） |
+| 幅 | 2 つの一覧が、中身の幅によらず半分ずつ（Transfer の `FlexGrow(1)`・`MinWidth(0)` に、Fluent が `FlexBasis(0)` を足す）。ボタンの列は縮まない。入らない文字は一覧の端で切る。省略記号「…」は、行 T17 の `TextTrimming`（§4.13）が入った時に、行の文字に付ける | 決定。Ant の customize の一覧も `flex: 1 1 50%`（`style/index.ts` 55〜60 行目） |
+| ハイコントラスト | 上のトークンの、ハイコントラストでの値（§13.2）。ほかの口は要らない | §13.2 |
+| スクロールバーと選ぶ四角 | Fluent の `ScrollBarOptions()` と、ListBox の選ぶ四角 | §13.1「一覧とデータの組」 |
+
+- 数の文言は、チェックがある時の `transferCheckedCountLabel`（`{checked}/{count} 件`）と無い時の `transferCountLabel`（`{count} 件`）の 2 つにする。英語は、Ant が「1 より大きい時に items」と書く（`list.tsx` 285 行目）のに対し、CLDR の複数形に従う。英語で 0 は「0 items」になり、Ant の「0 item」と違う。日本語は数の形が 1 つで、どの数も「件」である。
+- 数を「すべて」のチェックの文字にするので、数を押してもすべてをチェックする（提案）。Fluent の Checkbox は文字を押せる範囲に含める形で、Ant の数はチェックの外の文字で押せない。読み上げの名前は Transfer が付ける「すべて選択」で、数は読まない。
+- 片方向の右の行は、単一選択の一覧の行の見た目に、いつも「選んでいない」状態を渡して作る。押しても選んだ地と印は出ない。右の一覧の選択は Enter で消す相手を決めるだけで、見せる意味が無いからである。
+
 **フォントの選択（FontPicker）**
 
 - **形（問い 18 で決定）:** 押すと一覧が開く Select の形にする。Qt の `QFontComboBox` の形である。GTK の、検索・一覧・大きさ・見本を 1 つにまとめた大きな面の形にはしない。
@@ -1199,7 +1226,7 @@ public static partial class Primitive
 
 `FontFamilyName.Name` は英語の名前（値）、`DisplayName` は画面の言語の名前である。名前は提案（オーナーの確認待ち）である。
 
-**文言（行 LC4 に足すもの。提案（オーナーの確認待ち））:** 色の部品の 38 の文言は、「色の選択」の「文言」の表にある。ほかに足すのは、TreeSelect と Cascader の「結果がありません」、Transfer の 2 つの移すボタンと消すボタンの名前、FontPicker の見本の文字である。キーは、`transferMove*` のように、部品の名前で始める。
+**文言（行 LC4 に足すもの。提案（オーナーの確認待ち））:** 色の部品の 38 の文言は、「色の選択」の「文言」の表にある。ほかに足すのは、TreeSelect と Cascader の「結果がありません」、Transfer の 2 つの移すボタンと消すボタンの名前、Fluent の Transfer の見出しの数の 2 つと空の一覧の文字、FontPicker の見本の文字である。キーは、`transferMove*` のように、部品の名前で始める。
 
 **確かめ方:**
 

@@ -206,6 +206,9 @@ public sealed class PrimitiveStringsArbTests
         "transferMoveLeftLabel",
         "transferRemoveLabel",
         "transferSelectAllLabel",
+        "transferCountLabel",
+        "transferCheckedCountLabel",
+        "transferEmptyLabel",
     ];
 
     /// <summary>
