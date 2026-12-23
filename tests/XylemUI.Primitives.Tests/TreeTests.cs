@@ -993,6 +993,138 @@ public sealed class TreeTests
     }
 
     /// <summary>
+    /// A checked node that cannot be chosen passes its check to none of its children read for the first time (rc-tree v5.13.1's
+    /// conductUtil.ts, lines 47 to 53: only a node that can be chosen fills its children).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A single tree with checks, b not enabled, b checked by the set before its children were read.
+    ///
+    /// Steps:
+    /// - Open b; read the set and the check of b.
+    ///
+    /// Expected:
+    /// - {b}; Checked.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Checks_ChildrenReadLater_UnderAParentThatCannotBeChosen_StayUnchecked()
+    {
+        await using Scene scene = await Scene.StartAsync(
+            SelectionMode.Single,
+            checks: true,
+            focusFirst: false,
+            options: new TreeOptions<string, string> { IsEnabled = static k => k != "b" }
+        );
+        scene.Checked!.Set(new HashSet<string> { "b" });
+        _ = scene.App.PumpAndSettle();
+
+        scene.Expanded.Set(new HashSet<string> { "b" });
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal("{b}", scene.CheckedText());
+        Assert.Equal("Checked", scene.ChecksOf("b"));
+    }
+
+    /// <summary>
+    /// A parent that cannot be chosen has its own key's check, whatever its children's: it does not count them (rc-tree v5.13.1's
+    /// conductUtil.ts, lines 58 to 89, which skip such a parent).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A multiple tree with checks, a and a1 open, a not enabled: with a1, a1x, a1y, a2, and a3 checked and a not; with a checked
+    ///   and none of its children.
+    ///
+    /// Steps:
+    /// - Read a's check.
+    ///
+    /// Expected:
+    /// - Unchecked; Checked.
+    /// </remarks>
+    /// <param name="before">The keys checked.</param>
+    /// <param name="parent">a's check.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData("a1 a1x a1y a2 a3", "Unchecked")]
+    [InlineData("a", "Checked")]
+    public async Task Checks_AParentThatCannotBeChosen_HasItsOwnKeysCheck(string before, string parent)
+    {
+        await using Scene scene = await Scene.StartAsync(
+            SelectionMode.Multiple,
+            open: ["a", "a1"],
+            checks: true,
+            options: new TreeOptions<string, string> { IsEnabled = static k => k != "a" }
+        );
+        scene.Checked!.Set(new HashSet<string>(before.Split(' ')));
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal(parent, scene.ChecksOf("a"));
+    }
+
+    // Closed, b open, closed: the open sets a test gives in turn.
+    private static readonly string[][] ClosedOpenClosed =
+    [
+        [],
+        ["b"],
+        [],
+    ];
+
+    /// <summary>
+    /// With linked checks, the tree follows whether each node can be chosen node by node: opening a node for the first time asks
+    /// about its children once more than the rows made ask, and closing or opening a node read before asks no more than the rows do.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Two single trees with checks, linked and not, whose functions of the nodes that can be chosen count their calls, with nothing
+    ///   open and nothing checked.
+    ///
+    /// Steps:
+    /// - In each, open b; read the calls since the start. Close b, open it again, close it; read the calls since b was opened.
+    ///
+    /// Expected:
+    /// - The linked tree's calls at the open are the other's and 30 (b's children); after it, the same as the other's.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Checks_Linked_AskWhetherNodesCanBeChosen_NodeByNode()
+    {
+        (int Open, int After) linked = await CallsAsync(linked: true);
+        (int Open, int After) unlinked = await CallsAsync(linked: false);
+
+        Assert.Equal((unlinked.Open + 30, unlinked.After), linked);
+
+        static async Task<(int Open, int After)> CallsAsync(bool linked)
+        {
+            int calls = 0;
+            await using Scene scene = await Scene.StartAsync(
+                SelectionMode.Single,
+                checks: true,
+                linked: linked,
+                focusFirst: false,
+                options: new TreeOptions<string, string>
+                {
+                    IsEnabled = _ =>
+                    {
+                        calls++;
+                        return true;
+                    },
+                }
+            );
+            int start = calls;
+            scene.Expanded.Set(new HashSet<string> { "b" });
+            _ = scene.App.PumpAndSettle();
+            int opened = calls;
+            foreach (string[] open in ClosedOpenClosed)
+            {
+                scene.Expanded.Set(new HashSet<string>(open));
+                _ = scene.App.PumpAndSettle();
+            }
+
+            return (opened - start, calls - opened);
+        }
+    }
+
+    /// <summary>
     /// A parent's check follows a change of which children can be chosen, when the app's function reads a signal: the worked-out
     /// checks are not kept from before the change. The set is not written.
     /// </summary>

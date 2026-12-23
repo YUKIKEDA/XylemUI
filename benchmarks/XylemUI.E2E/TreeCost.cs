@@ -30,6 +30,8 @@ namespace XylemUI.E2E;
 //      In a tree of 100 closed roots whose first has 100 children of 99 children each (10,000 nodes below it), tree::ExpandSubtree
 //      on it (bound to Control+E in the scene), which opens it and its 100 children, and tree::CollapseAll (Control+W), by turns
 //      (expand_subtree, collapse_all).
+//      The tree of 1,000 closed roots whose first has 10,000 children with linked checks and a function of the nodes that can be
+//      chosen, which the tree follows: Right on the first, and Left, by turns (open_10k_enabled, close_10k_enabled; #1646).
 //   3. The checks (measure 5; 100 roots whose first, open, has 10,000 children, with linked checks): Space on the parent, which
 //      checks or clears it and its 10,000 children by turns (check_parent); Space on its first child while nothing else is checked
 //      (check_child), and while the parent and all its children are (check_child_full: the press clears the child and the parent,
@@ -52,7 +54,7 @@ internal static class TreeCost
     private const int HeavyWarm = 20;
     private const float RowHeight = 20;
 
-    // For a profile: the one part to run (keys, scale, big, series, subtree, checks, unlinked, or chain), and how many times the steps.
+    // For a profile: the one part to run (keys, scale, big, enabled, series, subtree, checks, unlinked, chain, or nodes), and how many times the steps.
     private static string? _part;
     private static int _repeat = 1;
 
@@ -89,6 +91,15 @@ internal static class TreeCost
             using var scene = new TreeScene(wideRoots, big, open: []);
             double rowBytes = MakeRowBytes(report, scene, "big_");
             Turns(report, scene, "open_10k", Key.Right, "close_10k", Key.Left, HeavySteps, HeavyWarm, rowBytes, expectFocus: 0);
+            scene.CheckOpen(0);
+        }
+
+        if (Part("enabled"))
+        {
+            // The tree of "big" with linked checks and a function of the nodes that can be chosen (#1646).
+            using var scene = new TreeScene(wideRoots, big, open: [], checks: true, enabled: static k => k != 100_005);
+            double rowBytes = MakeRowBytes(report, scene, "enabled_");
+            Turns(report, scene, "open_10k_enabled", Key.Right, "close_10k_enabled", Key.Left, HeavySteps, HeavyWarm, rowBytes, expectFocus: 0);
             scene.CheckOpen(0);
         }
 
@@ -687,7 +698,8 @@ internal static class TreeCost
             bool checks = false,
             bool linked = true,
             bool sticky = false,
-            Func<int, IReadOnlySignal<IReadOnlyList<int>>?>? listOf = null
+            Func<int, IReadOnlySignal<IReadOnlyList<int>>?>? listOf = null,
+            Func<int, bool>? enabled = null
         )
         {
             foreach ((int k, int[] list) in children)
@@ -714,6 +726,7 @@ internal static class TreeCost
                             Checked = _checked,
                             LinkChecks = linked,
                             StickyAncestors = sticky,
+                            IsEnabled = enabled,
                         };
                         _box = Tree(
                                 Signal.Create<IReadOnlyList<int>>(roots),

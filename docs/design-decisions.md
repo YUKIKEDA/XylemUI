@@ -4334,3 +4334,15 @@ Rejected:
   - アプリが自分のノードで受ける部品の動作の組を、アプリが呼び出しで登録する。呼び忘れても誤りにならない（[#1617 のレビューの後の記録](https://github.com/YUKIKEDA/XylemUI/issues/1604#issuecomment-7974822379)）
   - `text` の組だけを、モジュール初期化子で全部の時と同じく登録する。どのアプリにも入り、ほかの組には同じ問題が残る
   - まだ作っていない部品の動作を `TryCreate` で作ろうとした時に、例外を投げる。パレットが開くたびに、まだ作っていない部品の名前の数だけ例外を受ける
+
+## ツリーの選べない節のチェック（行 B4、Issue #1095）
+
+Decision（2026-12-23 にオーナーが決定。[Issue #1095 の記録](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7978198125)）:
+  ツリーのチェックをつなぐ時（`LinkChecks`）、親を切り替えても、選べない節（`IsEnabled` が `false`）のチェックは変えない。選べない節の下にも届かない。親の状態は選べる子だけで数え、選べない節と、読んだ子がすべて選べない節は、その節のキーが集合にあるかで決める。`IsEnabled` がシグナルを読む時は、読んだ節ごとに子の値を追い、変わったらチェックの状態を計算し直す。開いたことのある節を開き閉じしても、読み直さない。ツリーから選ぶ Select（#1606）と同じ規則である。
+
+Reason:
+  Ant Design の Tree と TreeSelect は、選べない子を飛ばす（rc-tree v5.13.1 の `src/utils/conductUtil.ts`。付ける時は 47〜53 行目、外す時は 119〜131 行目、親の状態は 58〜89・135〜162 行目）。選べないと示した節が、親の操作で変わってしまうことがない。
+
+Rejected:
+  - 選べない子も親と一緒に変える（WinUI の TreeView。`ViewModel.cpp` 1111〜1135 行目の `UpdateSelectionStateOfDescendants` が子孫をすべて変え、1158 行目からの `SelectionStateBasedOnChildren` がすべての子を数える。つなぐ計算をする `TreeViewNode` に、選べるかの印が無い（`TreeView.idl` 26〜44 行目））。選べないと示した節のチェックが、利用者の操作で変わる
+  - `IsEnabled` の変化を、ツリー全体で 1 つの Effect が、読んだすべての節を回って追う（#1646 の最初の形）。開き閉じのたびに、読んだ全部の節の `IsEnabled` を呼ぶ

@@ -246,21 +246,6 @@ public static partial class Primitive
             };
             _ = Effect.Create(Settle);
             _ = Effect.Create(Opened);
-            if (_checks is not null && _link && options.IsEnabled is not null)
-            {
-                bool first = true;
-                _ = Effect.Create(() =>
-                {
-                    FollowEnabled();
-                    if (!first)
-                    {
-                        _enabledVersion.Set(_enabledVersion.Peek() + 1);
-                    }
-
-                    first = false;
-                });
-            }
-
             Begin();
             try
             {
@@ -330,6 +315,10 @@ public static partial class Primitive
                 try
                 {
                     node.Watch = Effect.Create(() => Watch(node));
+                    if (_checks is not null && _link && _options.IsEnabled is not null)
+                    {
+                        node.Follow = Effect.Create(() => FollowEnabled(node));
+                    }
                 }
                 finally
                 {
@@ -752,8 +741,9 @@ public static partial class Primitive
         private void Dispose(TreeNode node)
         {
             node.Watch?.Dispose();
+            node.Follow?.Dispose();
             node.Spliced?.RemoveListener(node);
-            (node.Watch, node.Spliced) = (null, null);
+            (node.Watch, node.Follow, node.Spliced) = (null, null, null);
             if (node.Excluded)
             {
                 _excluded--;
@@ -1238,29 +1228,24 @@ public static partial class Primitive
             return _nodeOf.TryGetValue(k, out TreeNode? node) ? StateOf(node, set) : CheckState.Unchecked;
         }
 
-        // Reads whether each node read can be chosen, so that the effect that calls it runs again when one of them changes, and when
-        // the nodes read change.
-        private void FollowEnabled()
+        // A read node's second effect, with linked checks and a function of the items that can be chosen: reads whether each of its
+        // children can be chosen, so that a change of one, when the function reads a signal, works the checks out again. Each node
+        // read has its own, so that opening a node reads its children alone, and opening or closing one read before reads nothing.
+        // The first run only reads; a run after a change of the list also marks the checks, which the list's change marks anyway.
+        private void FollowEnabled(TreeNode node)
         {
-            _ = _version.Get();
-            Walk(_top);
-
-            void Walk(TreeNode node)
+            IReadOnlyList<T> list = node.Source!.Get();
+            for (int i = 0; i < list.Count; i++)
             {
-                if (node.Children is not { } children)
-                {
-                    return;
-                }
-
-                foreach (TreeNode child in CollectionsMarshal.AsSpan(children))
-                {
-                    if (!child.Excluded)
-                    {
-                        _ = Enabled(child);
-                        Walk(child);
-                    }
-                }
+                _ = _options.IsEnabled!(list[i]);
             }
+
+            if (node.Followed)
+            {
+                _enabledVersion.Set(_enabledVersion.Peek() + 1);
+            }
+
+            node.Followed = true;
         }
 
         private bool Enabled(TreeNode node) => _options.IsEnabled?.Invoke(node.Item) ?? true;
@@ -1424,6 +1409,7 @@ public static partial class Primitive
             public IReadOnlySignal<IReadOnlyList<T>>? Source;
             public ListSignal<T, TKey>? Spliced;
             public Effect? Watch;
+            public Effect? Follow;
             public IReadOnlyList<T>? Latest;
             public AccessibilityInfo? Info;
             public int Depth;
@@ -1441,6 +1427,7 @@ public static partial class Primitive
             public bool Dirty;
             public bool Excluded;
             public bool Inherited;
+            public bool Followed;
 
             void IListSpliceListener.Removing(int start, int count) { }
 
