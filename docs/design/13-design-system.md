@@ -1896,6 +1896,21 @@ public sealed record CheckRowOptions
   | ハイコントラスト | 行は普段 Window の地に WindowText、ホバー・押下・選んだ行は Highlight の地に HighlightText、棒は HighlightText、使えない行の棒は GrayText（LR 80〜155 行目）。タイルは塗りが無く、ホバーと押下で Highlight の線、選んだタイルは Highlight の枠と HighlightText の内側の線、チェックの地は ButtonFace（IR 20〜34 行目）。ドラッグ中の行は、選んだ行と同じく Highlight の地に HighlightText の文字である。行のチェックは ListViewItem の値で、選んでいない時は ButtonFace、選んだ時は Window の地に ButtonText の枠と WindowText の印、使えない時の印は GrayText（LR 98〜99・137〜149 行目）。タイルのチェックは CheckBox の平常の値で（タイルのポインタは箱に届かない）、選んでいない時は ButtonFace の地に ButtonText の枠、選んだ時は Highlight の地と枠に HighlightText の印、使えない時は Window の地に GrayText の枠、選んだ時は GrayText の地に Window の印（`CheckBox_themeresources.xaml` 129〜160 行目） |
 
   - アプリが options で渡した値（スクロールバー、`MoveTransition`、`RubberBandLook`）は、テーマの既定より優先する
+- **ツリーの値（実装の 13b。WinUI は `3f2cbed9f833c9ab660bb24172e98db9bf0f97d3`。TR は `controls/dev/TreeView/TreeView_themeresources.xaml`、TX は `controls/dev/TreeView/TreeViewItem.xaml`、TC は `controls/dev/TreeView/TreeViewItem.cpp`、TI は `controls/dev/TreeView/TreeView.idl`。色は上の「WinUI から写す部品の色」の対応で Fluent 2 のトークンに写す）:**
+
+  | 値 | 値の中身 |
+  | --- | --- |
+  | 行の高さ | 28 以上（TR 41 行目、TX 9 行目） |
+  | 行の地 | 行の端から横 4・縦 2 の内側（TR 38 行目、TX 15 行目）、角 4（`ControlCornerRadius`、TX 10 行目）。地の中は上 3・下 5（TR 39 行目）、中身の高さは 20 以上（TR 43 行目、TX 147 行目） |
+  | 字下げ | 深さ 1 つにつき 16（TC 534〜544 行目。13a の問い 3 と同じ）。開け閉めの印とチェックも、字下げの後に置く（TX 131 行目の `Indentation` は、チェックと印と中身を含む格子の内側の余白） |
+  | 開け閉めの印 | 閉じた節は `ChevronRight12Regular`、開いた節は `ChevronDown12Regular` を 8 画素で描く（WinUI は Segoe の E76C と E70D を 8 で描く。TI 201〜206 行目。Expander が E70D を `ChevronDown12Regular` に写したのと同じ対応）。印は 12 の箱の中に余白 2 で置き、箱の左右に 14（TX 143〜145 行目）。子の無い節も同じ幅を空けて印を描かない（`GlyphOpacity` 0、TC 342〜344 行目）。開け閉めは、回さずに 2 つの印を入れ替える（TX 144〜145 行目）。色は中身の文字と同じ（TX の各状態の `ExpandedGlyph.Foreground` と `CollapsedGlyph.Foreground`） |
+  | 行の地の色 | 普段 `colorSubtleBackground`、ホバー `colorSubtleBackgroundHover`、押下 `colorSubtleBackgroundPressed`。選んだ行は `colorSubtleBackgroundHover`、そのホバーは `colorSubtleBackgroundPressed`、その押下は `colorSubtleBackgroundHover`（TR 5〜12 行目） |
+  | 文字の色 | 普段・ホバー・選んだ行とそのホバーは `colorNeutralForeground1`、押下と選んだ行の押下は `colorNeutralForeground2`（TR 13〜20 行目） |
+  | 棒 | 幅 3、高さ 16、角 2 で、地の始まりに置き、縦は中央（TX 130 行目）。色は `colorCompoundBrandBackground`（TR 33〜35 行目）。選んだ行だけに出し、選んでいない行のホバーと押下では出さない（TX 19〜94 行目の `SelectionIndicator.Opacity`） |
+  | チェック（Multiple、三つの状態） | WinUI は、字下げの後に 32 の幅の CheckBox を左から 10 に置き、印の箱の左の 14 を外す（TX 103〜118・138 行目） |
+  | ハイコントラスト | 地は Window で、選んだ行のホバーと押下は ButtonFace（TR 87〜94 行目）。文字は普段 ButtonText、ホバー・押下・選んだ行は Highlight、選んだ行のホバーと押下は ButtonText、使えない行は GrayText（TR 95〜102 行目）。地の線は太さ 1 で、ホバーと選んだ行は Highlight、選んだ行のホバーは ButtonText、ほかは地と同じ色（TR 103〜110・119 行目）。棒は Highlight、ホバーと押下では ButtonText、使えない行は GrayText（TR 115〜118 行目） |
+  | 使えない行 | WinUI は、地を `SubtleFillColorDisabled`（透明の `#00FFFFFF`、`controls/dev/CommonStyles/Common_themeresources_any.xaml` 28・238 行目）、文字と印を `TextFillColorDisabled`、選んだ行の棒を `TextFillColorDisabled` にする（TR 8・12・16・20・36 行目） |
+
 - **見た目の口:** Primitives の部品は見た目を持たない（§13.1）。アプリが見た目を渡す所は、ListBox・ツリー・列で階層を見せる一覧の `row`、グループの `groupHeader`、表の列の `Header` と `Cell`、FlipView の `page` と `FlipViewOptions.Button`、PropertyGrid の項目の `Editor` である。選ばれた行の塗りは疑似状態 `Selected` で、行の構造を変える値は見え方の record のシグナルの欄で渡す（3 巡目の 4 で決定、[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7457329843)）
 - **options の record の `ToString`:** 上の options の record と見え方の record struct は、§0.1「record の文字」の形の `ToString` を書く（行 TH3）
 - **スレッド:** 部品の関数と `SelectionModel<TKey>` の書く口は、UI スレッドで呼ぶ（§2.12）。ほかのスレッドで読み込んだ子は、メッセージで UI スレッドへ渡してからシグナルに書く
