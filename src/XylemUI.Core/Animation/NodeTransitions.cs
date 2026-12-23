@@ -46,6 +46,11 @@ internal sealed class NodeTransitions(UiTree tree, NodeHandle node) : Ticking
     internal Matrix3x2? ShownTransform => _transform.Shown;
 
     /// <summary>
+    /// Gets the corner radii the last frame drew the box with, on their way to the node's own while they move.
+    /// </summary>
+    internal CornerRadii ShownRadii => _radii.Shown;
+
+    /// <summary>
     /// Gets the duration the opacity follows its changes over; 0 for none.
     /// </summary>
     internal TimeSpan OpacityDuration => _opacity.Duration;

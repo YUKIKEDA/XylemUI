@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using TerraFX.Interop.DirectX;
 using TerraFX.Interop.Windows;
 using XylemUI.Platform.Windows;
@@ -475,6 +476,84 @@ public sealed unsafe class GroupRenderTests(UiThreadFixture ui)
             Assert.Equal((layers, bytes), (renderer.LayerCount, renderer.LayerBytes));
         });
 
+    /// <summary>
+    /// The lists of one frame share the layers' frame: a full pool refuses the layer it has no room for, and keeps the textures the
+    /// lists before it in the frame used, instead of making them again in every frame.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An offscreen WARP renderer of 256 x 256 whose pool holds six times 64 x 64, and four lists (a window and three popups), each with a group that needs a layer, of 1, 2, 3, and 4 times 64 x 64.
+    ///
+    /// Steps:
+    /// - Draw the four lists as one frame, ten times, counting the textures made.
+    ///
+    /// Expected:
+    /// - Three textures are made in all, in the first frame; one layer is refused in each frame.
+    /// </remarks>
+    [Fact]
+    public void Layers_OfTheListsOfOneFrame_AreNotMadeAgain() =>
+        ui.Invoke(() =>
+        {
+            using D3D11Renderer renderer = D3D11Renderer.CreateOffscreen(256, 256);
+            renderer.LayerCapacityBytes = 6 * 64 * 64 * 4;
+            var made = new StrongBox<int>();
+            CountTextures(renderer, made);
+            var lists = new DisplayList[4];
+            for (int i = 0; i < lists.Length; i++)
+            {
+                // Two rectangles that overlap, so that the group needs a layer; each list's is a step wider than the one before.
+                lists[i] = new DisplayList();
+                lists[i].PushOpacity(0.5f);
+                lists[i].FillRect(0, 0, (i * 64) + 60, 30, Ink);
+                lists[i].FillRect(10, 10, 30, 30, Paper);
+                lists[i].Pop();
+            }
+
+            for (int frame = 1; frame <= 10; frame++)
+            {
+                renderer.Draw(lists, Clear);
+                Assert.Equal((3, frame), (made.Value, renderer.LayersRefused));
+            }
+        });
+
+    /// <summary>
+    /// A texture no frame uses is kept for 120 frames, however many lists a frame has.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An offscreen WARP renderer of 64 x 64 that drew one frame with a group that needs a layer.
+    ///
+    /// Steps:
+    /// - Draw 120 frames of two lists with a rectangle each, and one more.
+    ///
+    /// Expected:
+    /// - The texture is there after the 120 frames, and released in the one after them.
+    /// </remarks>
+    [Fact]
+    public void Layer_NoFrameUses_IsKeptByFramesNotLists() =>
+        ui.Invoke(() =>
+        {
+            using D3D11Renderer renderer = D3D11Renderer.CreateOffscreen(64, 64);
+            var grouped = new DisplayList();
+            grouped.PushOpacity(0.5f);
+            grouped.FillRect(0, 0, 30, 30, Ink);
+            grouped.FillRect(10, 10, 30, 30, Paper);
+            grouped.Pop();
+            renderer.Draw(grouped, Clear);
+            var plain = new DisplayList();
+            plain.FillRect(0, 0, 10, 10, Ink);
+            DisplayList[] lists = [plain, plain];
+
+            for (int frame = 0; frame < 120; frame++)
+            {
+                renderer.Draw(lists, Clear);
+            }
+
+            Assert.Equal(1, renderer.LayerCount);
+            renderer.Draw(lists, Clear);
+            Assert.Equal(0, renderer.LayerCount);
+        });
+
     // The frame of Group_WithText_IsAGrayscaleLayer, read back.
     private Color[] TextFrame(bool grouped)
     {
@@ -564,6 +643,14 @@ public sealed unsafe class GroupRenderTests(UiThreadFixture ui)
 
     // Premultiplied `top` over `bottom`.
     private static Vector4 Over(Vector4 top, Vector4 bottom) => top + (bottom * (1 - top.W));
+
+    // Counts the layer textures the device makes.
+    private static unsafe void CountTextures(D3D11Renderer renderer, StrongBox<int> made) =>
+        renderer.MakeLayerTexture = (device, description, texture) =>
+        {
+            made.Value++;
+            return device->CreateTexture2D(description, null, texture);
+        };
 
     // Makes every layer texture fail as a device without memory does.
     private static unsafe void WithoutMemory(D3D11Renderer renderer) => renderer.MakeLayerTexture = static (_, _, _) => E.E_OUTOFMEMORY;

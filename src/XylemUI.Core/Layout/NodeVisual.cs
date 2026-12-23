@@ -33,6 +33,12 @@ internal sealed class NodeVisual
     public CornerRadii Radii { get; internal set; }
 
     /// <summary>
+    /// Gets the corner radii the frame draws the box with, which its hit region, its content's clip, and its ring take: the ones on
+    /// their way to <see cref="Radii"/> while a transition moves them (design §2.14, "Transitions"). Read after the box is drawn.
+    /// </summary>
+    internal CornerRadii DrawnRadii => Transitions is { } moving ? moving.ShownRadii : Radii;
+
+    /// <summary>
     /// Gets or sets the paint of the box's border, drawn at the widths the layout gave it; <see langword="null"/> for none.
     /// </summary>
     public Paint? BorderPaint { get; internal set; }
