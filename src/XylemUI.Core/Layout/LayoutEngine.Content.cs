@@ -76,21 +76,15 @@ internal static partial class LayoutEngine
                 key.SizingMode,
                 axis
             );
-            Size now = Compute(tree, handle, in input, commit: false);
+            // A parent that read the baseline from the measurement keeps it as it keeps the size (Issue #1161): a text whose size
+            // stays but whose first line's baseline moves is a change. The run asks for the baseline only where one was read, so
+            // that its entry is as the kept one: an entry nobody asked has BaselineNotMeasured, and an unasked run beside an asked
+            // entry would compare that with a real baseline and take an unchanged text for a change.
+            bool asked = baseline != BaselineNotMeasured;
+            Size now = Compute(tree, handle, in input, commit: false, wantsBaseline: asked, out float nowBaseline);
             bool width = axis == RequestedAxis.Vertical || now.Width == size.Width;
             bool height = axis == RequestedAxis.Horizontal || now.Height == size.Height;
-            if (!width || !height)
-            {
-                return false;
-            }
-
-            // A parent that read the baseline from the measurement keeps it as it keeps the size (Issue #1161): a text whose size
-            // stays but whose first line's baseline moves is a change. The run just stored its entry under the same input.
-            ref UiNode measured = ref tree.Nodes.GetRef(handle);
-            if (
-                !tree.MeasuresOf(handle).TryGet(LayoutCacheKey.Of(in measured, in input), axis, out _, out float nowBaseline)
-                || !Maybe.Same(nowBaseline, baseline)
-            )
+            if (!width || !height || (asked && !Maybe.Same(nowBaseline, baseline)))
             {
                 return false;
             }

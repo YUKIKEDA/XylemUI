@@ -178,6 +178,53 @@ public sealed class LayoutMeasureBaselineTests(UiThreadFixture ui)
             Assert.Equal((37f, 37f), (measured.Height, tree.GetRect(row).Height));
         });
 
+    /// <summary>
+    /// A leaf whose content is marked changed but measures to the same size and baseline makes nothing above it run again, also
+    /// when its parent read the baseline from a measurement (PR #1766's review: the check measured again without asking for the
+    /// baseline, and compared the unasked entry with the real one it kept).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A column 200 wide holding a row that aligns its items by their baselines, measured by the column for its flex basis; the
+    ///   row holds a leaf 10 × 20 with a baseline at 8, and an item with a baseline at 8. Laid out: the leaf's measurements hold an
+    ///   entry with its baseline, read by the row's measuring run.
+    ///
+    /// Steps:
+    /// - Mark the leaf's content changed, with nothing changed; count the layout runs of each node in the next layout.
+    ///
+    /// Expected:
+    /// - The leaf's kept measurements hold a baseline of 8 before the step. In the layout only the leaf runs (the check measures
+    ///   it again); the row and the column run 0 times, and the other item 0 times.
+    /// </remarks>
+    [Fact]
+    public void UnchangedLeafBesideAMeasuredBaseline_MakesNothingAboveItRunAgain() =>
+        ui.Invoke(() =>
+        {
+            var tree = new UiTree();
+            NodeHandle root = tree.CreateNode(Column());
+            NodeHandle row = Box(tree, root, BaselineRow);
+            NodeHandle leaf = Item(tree, row, new LayoutStyle());
+            NodeHandle other = Item(tree, row, new LayoutStyle());
+            LayOut(tree, root, 200, 100);
+            bool keptABaseline = false;
+            ref MeasureCache kept = ref tree.MeasuresOf(leaf);
+            for (int i = 0; i < kept.Count; i++)
+            {
+                kept.GetEntry(i, out _, out _, out _, out float baseline);
+                keptABaseline |= baseline == 8;
+            }
+
+            var runs = new Dictionary<NodeHandle, int>();
+            tree.LayoutRunHook = node => runs[node] = runs.GetValueOrDefault(node) + 1;
+            Invalidation.Invalidate(tree, leaf, ChangeKind.TextContent);
+            LayOut(tree, root, 200, 100);
+            tree.LayoutRunHook = null;
+
+            Assert.True(keptABaseline);
+            Assert.Equal((0, 0, 0), (runs.GetValueOrDefault(root), runs.GetValueOrDefault(row), runs.GetValueOrDefault(other)));
+            Assert.True(runs.GetValueOrDefault(leaf) > 0);
+        });
+
     private static readonly LayoutInput Measuring = new(
         OptionalSize.None,
         true,
