@@ -164,6 +164,7 @@ public sealed class PrimitiveStringsArbTests
         "tabOverviewNotFoundHint",
         "newTabButtonLabel",
         "commandPaletteHint",
+        "cascaderNotFoundLabel",
         "colorNameRed",
         "colorNameLightRed",
         "colorNameDarkRed",
