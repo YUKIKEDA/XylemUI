@@ -3923,26 +3923,30 @@ PR #1489 の問い 1〜5 は、2026-12-20 にオーナーが決めた（[PR #148
 
 ```csharp
 // XylemUI（Core）。トレイを出す XylemUI.Desktop は XylemUI.Primitives を参照しないので、型は Core に置く（提案）
-// record にする。コマンドバーのデータ（CommandBarItem、§13.1「CommandBar」）と同じ形である
+// record にする。コマンドバーのデータ（CommandBarItem、§13.1「CommandBar」）と同じく、コンストラクターを書く形で、
+// 引数は公開の property にしない
 public abstract record AppMenuItem;                                  // 提案（オーナーの確認待ち）
 
-public sealed record AppMenuAction(IAction action) : AppMenuItem     // 提案（オーナーの確認待ち）
+public sealed record AppMenuAction : AppMenuItem                     // 提案（オーナーの確認待ち）
 {
+    public AppMenuAction(IAction action);
     public IAction Action { get; }
     public Func<string>? Title { get; init; }                        // null なら ActionRegistry.TitleOf（パレットと同じ題名）
     public IReadOnlySignal<bool>? Checked { get; init; }             // null ならチェックの印を持たない
 }
 
-public sealed record AppMenuCommand(Func<string> title) : AppMenuItem // 提案（オーナーの確認待ち）。動作を持たない項目
+public sealed record AppMenuCommand : AppMenuItem                    // 提案（オーナーの確認待ち）。動作を持たない項目
 {
+    public AppMenuCommand(Func<string> title);
     public Func<string> Title { get; }
     public Action? OnSelect { get; init; }                           // null なら文字だけの項目（「接続中」など）
     public bool Enabled { get; init; } = true;                       // 提案（オーナーの確認待ち）
     public IReadOnlySignal<bool>? Checked { get; init; }
 }
 
-public sealed record AppSubmenu(Func<string> title, Func<IReadOnlyList<AppMenuItem>> items) : AppMenuItem // 提案（オーナーの確認待ち）
+public sealed record AppSubmenu : AppMenuItem                        // 提案（オーナーの確認待ち）
 {
+    public AppSubmenu(Func<string> title, Func<IReadOnlyList<AppMenuItem>> items);
     public Func<string> Title { get; }
     public Func<IReadOnlyList<AppMenuItem>> Items { get; }           // 開くたびに呼ぶ
     public bool Enabled { get; init; } = true;                       // 提案（オーナーの確認待ち）
@@ -3961,6 +3965,11 @@ public static Element MenuBar(IReadOnlyList<AppSubmenu> menus);     // 提案（
 - **使えない項目（決まり。新しく足す欄は提案（オーナーの確認待ち））:** 今の `MenuItem` と `SubmenuItem` と同じ形にする（§7「メニューの項目が動作を指す形」と、その細部の Issue #818 の決定）
   - 動作のある項目（`AppMenuAction`）は、メニューを開いた時に `CanDispatch` が受け手を見つけた時だけ使える。2 つ目の欄は持たない。アプリが「今は使えない」と言う時は、`OnAction` の `can` で言う
   - 動作の無い項目（`AppMenuCommand`）とサブメニュー（`AppSubmenu`）は、`Enabled`（既定 true）で決める。`MenuItem(content, onSelect, enabled = true)` と `SubmenuItem(content, panel, enabled = true)` と同じである。`OnSelect` も動作も無い文字だけの項目は、`Enabled` によらず選べない（提案）。Flutter も、呼ぶ物の無い項目を使えないものとして OS へ渡す（下の退けた案の 2 つ目）
+- **アクセスキーの印（提案（オーナーの確認待ち））:** データから作るメニューバーも、今の `MenuBarItem` と同じく Alt+文字に答える。印の書き方は上の「アクセスキーの書き方」と同じで、`_` の次の文字がキー、`__` は `_` そのものである。日本語の題名も、「ファイル(_F)」と書けば同じに働く
+  - 印を読むのは、アプリがデータに書いた `Title` だけである。題名の代わりに使う名前（動作の `ActionRegistry.TitleOf`、型の名前）は印の無い文字として扱い、中の `_` もそのまま見せる。パレットは同じ名前を印なしで見せるからである
+  - 読む処理は 1 つにする。`AccessText` の今の処理（`AccessText.cs` の `AccessTextState`）を、Core・Primitives・Desktop から使える所へ移し、写しは作らない
+  - トレイの `HMENU`: `_x` は `&x` に、題名の中の `&` は `&&` に、`__` は `_` にする。macOS（行 P06）: 印を取り除く。Avalonia も、OS のメニューへ渡す時に取り除く（Avalonia 12.1.4 の `src/Avalonia.Native/IAvnMenu.cs` 55 行目と `IAvnMenuItem.cs` 30 行目の `AccessText.RemoveAccessKeyMarker`）。支援技術に渡す名前にも、印を入れない
+  - テスト: 窓の中、`HMENU` の文字、macOS の文字、支援技術の名前の 4 つ。`_` と `&` の両方を持つ題名を含める
 - **題名と言語:** 題名は `Func<string>` で、問い 6 の辞書を読む関数を渡す（`() => AppStrings.Use().Get().FileMenu` など）。窓の中の `MenuBar` は、段の題名を計算の中で読むので、言語が変わると書き直す。開いたメニューの項目は、開くたびに読む。トレイと macOS のメニューは、OS のメニューを作る時と作り直す時に読む。`AppMenuAction` の `Title` が null の時は `ActionRegistry.TitleOf` を読み、コマンドパレットの題名と同じになる（§13.1「コマンドパレット」の「題名」）
 - **チェック:** `Checked` はシグナルである。窓の中のメニューは、開いている間、シグナルに従って印を書き直す。トレイのメニューは開いている間は OS のものなので、開いた時の値を出す（提案）。macOS は、行 P06 で、開く時に読む
 - **開いた時に作る、作り直す:** どの所も、項目はメニューを開く時に読む。窓の中のメニューは、`MenuBarItem` の `panel` と同じく、開く時に `Items` を呼んで中身を作る。トレイは、`WM_CONTEXTMENU` を受けるたびに `TrayIconOptions.Menu` と `Items` を呼び、`HMENU` を作り直して `TrackPopupMenuEx` で出す（§6.0.3「トレイ」）。使えるかどうかの `CanDispatch` も、そのたびに聞く。macOS は、行 P06 で、データが変わった時に `NSMenu` を作り、開く時（`validateMenuItem:` と `menuNeedsUpdate:`）に使えるかどうかと題名とチェックを読み直す
@@ -3968,6 +3977,7 @@ public static Element MenuBar(IReadOnlyList<AppSubmenu> menus);     // 提案（
   - 窓の中のメニューバー: 今と同じく、一番外のメニューが開く前にフォーカスがあったノード（文脈のノード）から聞き、選んだらそこから送る（§7「文脈のノード」）
   - トレイ（提案（オーナーの確認待ち））: アプリの段だけに聞く。経路は `XylemApp.OnAction` の受け手だけで（§6.0.1、`AppCore` の一覧）、選んだ時もそこへ送る。トレイのメニューを出す時は、見えない窓が前に出るので（§6.0.3「トレイ」の `SetForegroundWindow`）、アプリの窓にフォーカスは無い。窓が 1 つも開いていないこともある（`QuitMode.Explicit`）。最後に使った窓のフォーカスから聞く形は退けた。トレイの同じ項目が、どの窓を最後に使ったかで使えたり使えなかったりするからである
   - macOS のメニューバー: 行 P06 で、前にある窓のフォーカスから聞き、窓が無ければアプリの段に聞く。GPUI も、前にある窓が無ければアプリの段に送る（`cx.dispatch_action`、`app_menu.rs` 350〜357 行目）
+- **マージの順:** `ActionRegistry.TitleOf` は main にある（main 19e38310 の `src/XylemUI.Core/Input/ActionRegistry.cs` 205 行目）ので、実装の PR はそれを待たない。`TrayIconOptions.Menu` は PR #1627（トレイの設計）にあり、まだ main に無い。#1627 は、この PR の後に、仮の名前 `AppMenuItem` をここで決めた型に合わせる。トレイの実装は、この行の実装の PR の型を使うので、その後に入れる
 - **フレームごとの費用:** 0 である。データはアプリが一度作って渡し、項目の関数はメニューを開く時だけ呼ぶ。窓の中の `MenuBar` が毎フレーム読むものは無い。段の題名の計算が走るのは言語が変わった時だけで、チェックのシグナルを読むのは開いたメニューだけである。メニューを開く時の割り当て（項目と要素を作る）は、今のメニューと同じく認める
 - **コマンドパレット（PR #1582）との関係:** 重ならない。パレットは `ActionRegistry.Names` のすべての動作から作り、`CanDispatch` で絞る（§13.1「コマンドパレット」）。メニューのデータは、アプリが選んだ動作を並べる。2 つが同じ動作を並べた時は、題名（`ActionRegistry.TitleOf`、動作の名前で引く）とキー（`KeyBindingFor`）が同じ道から来るので、同じに見える。メニューのデータはパレットに何も足さず、パレットもメニューのデータを読まない
 - **退けた案:**
