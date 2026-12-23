@@ -9,4 +9,8 @@
     <ProjectReference Include="..\XylemUI.Rendering.D3D11\XylemUI.Rendering.D3D11.csproj" />
     <ProjectReference Include="..\XylemUI.Platform.Windows\XylemUI.Platform.Windows.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- The recovery's pixel tests lose the device of the renderer's shared device (design §5.0.2). -->
+    <InternalsVisibleTo Include="XylemUI.Desktop.Tests" />
+  </ItemGroup>
 </Project>

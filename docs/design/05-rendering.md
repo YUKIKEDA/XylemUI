@@ -818,7 +818,7 @@ Metal / wgpu のバックエンド（§5.2）は`IGpuSync`を実装する責務�
     - 読み込み中も、layout の入力を何も変えない。`ImageBlock` の節は葉のままで、`Measure` は前の画像の自然な大きさ（`_width`・`_height`）を返し続ける。画像がくれた比（`_ratioSet`）も外さない。style は変えない。
     - そのため、箱の大きさは、画像を出していた時と同じ計算で決まる。アプリが決めた幅や高さ、padding と border、`FlexGrow` と `FlexShrink`、stretch、自動の最小、容器の幅が変わった時の動きのどれも、画像を出している時と同じになる。読み込み中に容器の幅が変わっても、画像を出している時と同じく付いていく。
     - `Loading` の中身は、layout の流れに入らない子として置く。`Position.Absolute` で `Inset` を 4 辺とも 0 にした箱に包み、`ImageBlock` の節の子にする。
-    - layout の側では、`Compute` が葉として計る節の条件を、「子が無い」から「流れに入る子が無く、計る関数を持つ」に広げる。その節は今の葉と同じく `ComputeLeaf` で大きさを決め、その後に、流れに入らない子を、ブロックと同じく `LayOutBlockOutOfFlowChildren` の形で箱に合わせて置く（`LayoutEngine.Positioned.cs` 107 行目）。今、計る関数を持つ節で子を持つのは Viewbox だけで、その子は流れに入るので、Viewbox の動きは変わらない。
+    - layout の側では、`Compute` が葉として計る節の条件を、「子が無い」から「流れに入る子が無く、計る関数を持つ」に広げる。その節は今の葉と同じく `ComputeLeaf` で大きさを決め、その後に、流れに入らない子を、ブロックと同じく `LayOutBlockOutOfFlowChildren` の形で箱に合わせて置く（`LayoutEngine.Positioned.cs` 107 行目）。計る関数を持ち、流れに入る子も持つ節は、今までどおり葉ではない。Viewbox の子と、`ImageBlock` が最初の読み込みや失敗の時に子に置く `Loading`・`Error` の中身がそれで、子の大きさが箱の大きさになる今の動きは変わらない（PR #1588 のレビューの指摘）。作り直しの読み込みの間だけ、`ImageBlock` は `Loading` の中身を流れに入らない箱（`Position.Absolute`、四辺 0）に包んで置くので、その節は葉になり、前の画像の大きさを保つ。
     - `Loading` の中身が箱より大きい時は、箱を広げずにはみ出す。初めの読み込みでは、箱が中身の大きさになるので、ここだけが初めの読み込みと違う。
     - デコードが済んで `Show` が画像を出したら、包みの子を外す。同じ元を同じデコードの大きさで読むので、自然な大きさは前と同じになり、layout は動かない。
     - デコードし直した画像の大きさが前と違う時（ファイルが変わった時）は、初めの読み込みと同じく、出した時に layout が動く。失敗して `Error` の中身を出す時は、初めの読み込みの失敗と同じく、自然な大きさと比を外す（今の `LetGo`）。
@@ -896,6 +896,19 @@ Metal / wgpu のバックエンド（§5.2）は`IGpuSync`を実装する責務�
   - 20 回戻した後に、private bytes とデバッグ層の生きた物（`ReportLiveDeviceObjects`）が増え続けないこと。
   - バイトコードを持つ分のメモリ。
   - 公開の大きさ。
+
+**行 R1 の実装の 1 つ目（Issue #1583）:**
+
+- 入れたもの:
+  - 見つけて作り直す 1 か所は `D3D11SharedDevice`（Rendering.D3D11）である。窓のホストの `Win32Graphics` と、テストの `WarpRenderer` がこれを持つ。
+  - レンダラの中身の入れ替え（`D3D11Renderer.ReleaseDevice`・`Rebuild`）、失った間のレンダラ、シェーダのバイトコードの保持、喪失のイベントとアダプターの知らせのループでの待ち、0.35 秒・0.1 秒・5 回・WARP・10 秒の数え方・`Run` の例外での終わり、ハードウェアへの戻りを入れた。
+  - Core の `WindowFrames.TargetLost`・`TargetRecreated` を入れた。画像のデコードのし直しと、読み込み中の中身を流れの外に置くこと、木の絵の作り直し、全体の描き直しも入れた。
+  - layout の葉の条件も変えた。
+  - テストの口は `DeviceLossFaults` と `RendererCreationFaults` である。ハードウェアの代わりには、ハードウェアと名乗る WARP のデバイスを使う（`D3D11DeviceResources.CreateWarpAsHardware`）。
+- 同じ行の次の PR に回すもの:
+  - 上の「測ること」の全部。
+  - 本物の喪失の spike。
+  - 画素のテストのうち、アニメーション・ポップアップ・TabOverview・Mica の窓（CI の窓）の場面。
 
 **比べた実装（上に引いたほか）:**
 

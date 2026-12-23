@@ -56,6 +56,7 @@ public sealed class HeadlessApp : IAsyncDisposable
         // A renderer that fails to size, or a part made after it that throws, does not leave its device behind (PR #469's review).
         try
         {
+            _renderer?.Connect(Time, () => _core!.Frames.TargetLost(), () => _core!.Frames.TargetRecreated());
             _renderer?.Resize((int)MathF.Ceiling(options.Width * options.Scale), (int)MathF.Ceiling(options.Height * options.Scale));
             _target = new HeadlessTarget(_renderer?.Target);
             _rasterizer = _renderer?.CreateRasterizer() ?? new HeadlessGlyphs();

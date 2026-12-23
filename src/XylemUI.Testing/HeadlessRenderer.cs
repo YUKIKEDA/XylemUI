@@ -32,6 +32,15 @@ public abstract class HeadlessRenderer : IDisposable
     internal abstract IGlyphRasterizer CreateRasterizer();
 
     /// <summary>
+    /// Tells the renderer the app's clock and what to tell when the renderer's GPU device is lost and made again (design §5.0.2): the
+    /// app calls it before the first <see cref="Resize"/>. A renderer with no device ignores it.
+    /// </summary>
+    /// <param name="time">The app's clock, on which the waits between the tries to make the device again run.</param>
+    /// <param name="lost">What the renderer calls when the device is lost.</param>
+    /// <param name="recreated">What the renderer calls when the device and the renderer were made again.</param>
+    internal virtual void Connect(TimeProvider time, Action lost, Action recreated) { }
+
+    /// <summary>
     /// Sets the size of the frames, in physical pixels; the app calls it first, right after making the renderer.
     /// </summary>
     /// <param name="width">The width.</param>

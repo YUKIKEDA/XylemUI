@@ -397,6 +397,12 @@ internal sealed class WindowImageCache
 
         entry.Request = null;
         Finish(entry, request.Result, request.Context);
+        CompleteWaiting(entry);
+    }
+
+    // Tells the elements that waited for the entry's decode, in the order they asked.
+    private static void CompleteWaiting(ImageEntry entry)
+    {
         ImageBlock? block = entry.FirstWaiting;
         entry.FirstWaiting = null;
         entry.LastWaiting = null;
@@ -630,6 +636,7 @@ internal sealed class WindowImageCache
         entry.Counted = false;
         entry.Older = null;
         entry.Newer = null;
+        _ = TakeShowing(entry, null);
 
         // The elements that wait live on when the tree lets every entry go (ReleaseAll), and can ask for another source. One that
         // kept its link would bring the elements behind it into that entry's waiting list, and the entry's result would end the
@@ -643,6 +650,162 @@ internal sealed class WindowImageCache
             block.NextWaiting = null;
             block = next;
         }
+    }
+
+    /// <summary>
+    /// Puts an element in the list of those that show the entry's image; <see cref="ImageBlock"/> calls it when it shows the image.
+    /// </summary>
+    /// <param name="entry">The entry.</param>
+    /// <param name="block">The element.</param>
+    public static void Showing(ImageEntry entry, ImageBlock block)
+    {
+        if (ReferenceEquals(block.ShowingEntry, entry))
+        {
+            return;
+        }
+
+        if (block.ShowingEntry is { } other)
+        {
+            StopShowing(other, block);
+        }
+
+        block.ShowingEntry = entry;
+        block.PreviousShowing = null;
+        block.NextShowing = entry.FirstShowing;
+        if (entry.FirstShowing is { } first)
+        {
+            first.PreviousShowing = block;
+        }
+
+        entry.FirstShowing = block;
+    }
+
+    /// <summary>
+    /// Takes an element out of the list of those that show the entry's image, when it is in it.
+    /// </summary>
+    /// <param name="entry">The entry.</param>
+    /// <param name="block">The element.</param>
+    public static void StopShowing(ImageEntry entry, ImageBlock block)
+    {
+        if (!ReferenceEquals(block.ShowingEntry, entry))
+        {
+            return;
+        }
+
+        if (block.PreviousShowing is { } previous)
+        {
+            previous.NextShowing = block.NextShowing;
+        }
+        else
+        {
+            entry.FirstShowing = block.NextShowing;
+        }
+
+        if (block.NextShowing is { } next)
+        {
+            next.PreviousShowing = block.PreviousShowing;
+        }
+
+        block.PreviousShowing = null;
+        block.NextShowing = null;
+        block.ShowingEntry = null;
+    }
+
+    /// <summary>
+    /// Decodes again the images whose textures the GPU device held, after it was lost and made again (design §5.0.2, "画像"). An
+    /// image that no element shows is let go, as <see cref="Clear"/> does. An image that elements show leaves the counted set, its
+    /// texture and its playing go, and it is decoded again from its source, from its first frame for an animation; its elements show
+    /// their loading parts over their boxes meanwhile, and take the image as on a first read when the decode ends, when it enters
+    /// the counted set at the newest end again. A still image whose upload is still queued keeps its pixels, which the next draw
+    /// uploads to the new device; a decode in flight goes on.
+    /// </summary>
+    public void TargetRecreated()
+    {
+        _drawn.Clear();
+        List<ImageEntry> entries = [.. _index.Values, .. _outside];
+        foreach (ImageEntry entry in entries)
+        {
+            if (entry.State != ImageEntryState.Ready || (entry.Playback is null && _images.IsUploadQueued(entry.Image)))
+            {
+                continue;
+            }
+
+            if (entry.FirstShowing is null)
+            {
+                if (entry.Elements == 0)
+                {
+                    if (entry.Counted)
+                    {
+                        Uncount(entry);
+                    }
+
+                    Release(entry);
+                }
+
+                continue;
+            }
+
+            Reload(entry);
+        }
+    }
+
+    // An entry that elements show, decoded again: its elements move from its showing list to its waiting list and show their loading
+    // parts, and the decode is asked for as a first one is.
+    private void Reload(ImageEntry entry)
+    {
+        if (entry.Counted)
+        {
+            Uncount(entry);
+        }
+
+        entry.Playback?.Close();
+        entry.Playback = null;
+        _images.Release(entry.Image);
+        entry.Image = default;
+        entry.State = ImageEntryState.Decoding;
+        Decodes++;
+        var blocks = new List<ImageBlock>();
+        SynchronizationContext? context = TakeShowing(entry, blocks);
+        foreach (ImageBlock block in blocks)
+        {
+            Wait(entry, block);
+        }
+
+        // After the lists are made: a loading part can run the app's code.
+        foreach (ImageBlock block in blocks)
+        {
+            block.Reload();
+        }
+
+        ImageKey key = entry.Key;
+        if (context is null)
+        {
+            Finish(entry, ImageDecodeQueue.Decode(key.Source, key.Width, key.Height), null);
+            CompleteWaiting(entry);
+            return;
+        }
+
+        var request = new ImageRequest(key.Source, key.Width, key.Height, context, _complete) { Entry = entry };
+        entry.Request = request;
+        ImageDecodeQueue.Enqueue(request);
+    }
+
+    // Empties the entry's list of the blocks that show it, into `blocks` when given, and returns the first block's context.
+    private static SynchronizationContext? TakeShowing(ImageEntry entry, List<ImageBlock>? blocks)
+    {
+        SynchronizationContext? context = null;
+        ImageBlock? block = entry.FirstShowing;
+        entry.FirstShowing = null;
+        while (block is not null)
+        {
+            ImageBlock? next = block.NextShowing;
+            (block.PreviousShowing, block.NextShowing, block.ShowingEntry) = (null, null, null);
+            context ??= block.Context;
+            blocks?.Add(block);
+            block = next;
+        }
+
+        return context;
     }
 
     private static void Wait(ImageEntry entry, ImageBlock block)

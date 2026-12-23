@@ -130,6 +130,10 @@ internal static unsafe class ShaderCompiler
         {
             return new ReadOnlySpan<byte>(code->GetBufferPointer(), (int)code->GetBufferSize()).ToArray();
         }
+        finally
+        {
+            _ = code->Release();
+        }
     }
 
     /// <summary>
@@ -146,10 +150,7 @@ internal static unsafe class ShaderCompiler
         {
             nuint size = (nuint)bytecode.Length;
             ID3D11VertexShader* shader;
-            HResults.ThrowIfFailed(
-                device->CreateVertexShader(code, size, null, &shader),
-                "ID3D11Device::CreateVertexShader"
-            );
+            HResults.ThrowIfFailed(device->CreateVertexShader(code, size, null, &shader), "ID3D11Device::CreateVertexShader");
 
             // The semantic names in one pinned literal: "RECT" at 0, "COLOR" at 5, "ATLAS" at 11, "PAGE" at 17, "SHAPE" at 22.
             fixed (byte* names = "RECT\0COLOR\0ATLAS\0PAGE\0SHAPE\0"u8)
@@ -186,10 +187,7 @@ internal static unsafe class ShaderCompiler
         {
             nuint size = (nuint)bytecode.Length;
             ID3D11VertexShader* shader;
-            HResults.ThrowIfFailed(
-                device->CreateVertexShader(code, size, null, &shader),
-                "ID3D11Device::CreateVertexShader"
-            );
+            HResults.ThrowIfFailed(device->CreateVertexShader(code, size, null, &shader), "ID3D11Device::CreateVertexShader");
 
             // "RECT" at 0, "COLOR" at 5, "ATLAS" at 11, "PAGE" at 17, "SHAPE" at 22, "STATE" at 28, "TEXELSCALE" at 34.
             fixed (byte* names = "RECT\0COLOR\0ATLAS\0PAGE\0SHAPE\0STATE\0TEXELSCALE\0"u8)
@@ -215,10 +213,7 @@ internal static unsafe class ShaderCompiler
                     InstanceDataStepRate = 1,
                 };
                 ID3D11InputLayout* layout;
-                HResults.ThrowIfFailed(
-                    device->CreateInputLayout(elements, 7, code, size, &layout),
-                    "ID3D11Device::CreateInputLayout"
-                );
+                HResults.ThrowIfFailed(device->CreateInputLayout(elements, 7, code, size, &layout), "ID3D11Device::CreateInputLayout");
                 inputLayout = layout;
                 return shader;
             }
@@ -283,10 +278,7 @@ internal static unsafe class ShaderCompiler
         {
             nuint size = (nuint)bytecode.Length;
             ID3D11PixelShader* shader;
-            HResults.ThrowIfFailed(
-                device->CreatePixelShader(code, size, null, &shader),
-                "ID3D11Device::CreatePixelShader"
-            );
+            HResults.ThrowIfFailed(device->CreatePixelShader(code, size, null, &shader), "ID3D11Device::CreatePixelShader");
             return shader;
         }
     }

@@ -86,6 +86,9 @@ internal sealed partial class WindowFrames
     private bool _visible = true;
     private bool _frameWanted;
 
+    // Whether the target lost its GPU device and is not made again yet (design §5.0.2): the frames wait as a hidden window's do.
+    private bool _targetLost;
+
     /// <summary>
     /// Initializes a new instance of the <see cref="WindowFrames"/> class, and asks the scheduler for a frame whenever the tree
     /// queues work.
@@ -248,7 +251,7 @@ internal sealed partial class WindowFrames
     {
         // A callback the scheduler held when the window was hidden, or a frame the window's timer runs during a drag: nothing runs,
         // not even the clock is read, and the frame is run when the window is back.
-        if (!_visible)
+        if (!_visible || _targetLost)
         {
             _frameWanted = true;
             return;
@@ -374,7 +377,7 @@ internal sealed partial class WindowFrames
     {
         // The new size's layout request would ask for a frame; this one runs it now, so no other is asked for until the frame
         // clears the request (RunFrame), after which a mark asks for the next one as usual.
-        if (_visible)
+        if (_visible && !_targetLost)
         {
             _resizing = true;
         }
@@ -397,7 +400,7 @@ internal sealed partial class WindowFrames
     public void SetVisible(bool visible)
     {
         _visible = visible;
-        if (visible && _frameWanted)
+        if (visible && !_targetLost && _frameWanted)
         {
             _frameWanted = false;
             RequestFrame();
@@ -792,11 +795,36 @@ internal sealed partial class WindowFrames
         value.IsAliased && value.Coverage == GlyphCoverage.Rgb ? throw new ArgumentException("Bilevel text has no ClearType coverage.", name) : value;
 
     /// <summary>
+    /// Tells the frames that the target lost its GPU device (design §5.0.2, "作り直しの時と回数"): until <see cref="TargetRecreated"/>,
+    /// a frame that is asked for is only remembered, as a hidden window's, and the input and the effects go on.
+    /// </summary>
+    internal void TargetLost() => _targetLost = true;
+
+    /// <summary>
+    /// Tells the frames that the target was made again on a new device (design §5.0.2, "Core との契約"): the images are decoded again
+    /// and show their loading parts meanwhile, the pictures of subtrees are drawn again, and the next frame builds and draws every
+    /// list, also when nothing changed ("描き直し").
+    /// </summary>
+    internal void TargetRecreated()
+    {
+        _targetLost = false;
+        _frameWanted = false;
+        _tree.CachedImages.TargetRecreated();
+        foreach (ISubtreePictures pictures in _tree.Pictures)
+        {
+            pictures.PicturesLost();
+        }
+
+        _tree.MarkRootsToBuild();
+        RequestFrame();
+    }
+
+    /// <summary>
     /// Asks the scheduler for the next frame, unless a resize runs one now.
     /// </summary>
     internal void RequestFrame()
     {
-        if (!_visible)
+        if (!_visible || _targetLost)
         {
             _frameWanted = true;
         }

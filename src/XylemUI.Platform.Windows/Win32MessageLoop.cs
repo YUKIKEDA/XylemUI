@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
 using TerraFX.Interop.Windows;
 using static TerraFX.Interop.Windows.Windows;
@@ -23,6 +24,7 @@ public static unsafe class Win32MessageLoop
     private static Win32FrameScheduler? _frameScheduler;
     private static UiDispatcher? _dispatcher;
     private static nint _wakeWindow;
+    private static Exception? _ending;
 
     /// <summary>
     /// Gets the loop's own frame scheduler, for a caller that opens its window and renderer itself. Its callbacks run inside
@@ -127,14 +129,37 @@ public static unsafe class Win32MessageLoop
         UiDispatcher dispatcher = GetDispatcher();
         SynchronizationContext? previousContext = SynchronizationContext.Current;
         SynchronizationContext.SetSynchronizationContext(dispatcher.SynchronizationContext);
+        int exitCode;
         try
         {
-            return RunLoop(clocks, dispatcher);
+            exitCode = RunLoop(clocks, dispatcher);
         }
         finally
         {
             SynchronizationContext.SetSynchronizationContext(previousContext);
         }
+
+        // The device could not be made again after a loss (design §5.0.2, "作り直しの時と回数", 4): the run ends with its exception.
+        if (_ending is { } ending)
+        {
+            _ending = null;
+            ExceptionDispatchInfo.Throw(ending);
+        }
+
+        return exitCode;
+    }
+
+    /// <summary>
+    /// Makes <see cref="Run"/> end by throwing <paramref name="exception"/>, once the messages already in the queue are handled.
+    /// </summary>
+    /// <param name="exception">The exception.</param>
+    /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
+    [UiThreadOnly]
+    internal static void End(Exception exception)
+    {
+        UiThread.VerifyAccess();
+        _ending ??= exception;
+        PostQuitMessage(1);
     }
 
     private static int RunLoop(Win32FrameClocks clocks, UiDispatcher dispatcher)
