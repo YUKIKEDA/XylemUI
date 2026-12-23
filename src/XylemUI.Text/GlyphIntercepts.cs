@@ -141,6 +141,8 @@ internal sealed unsafe class GlyphIntercepts
             return _outlines[kept]!;
         }
 
+        // Before a place is taken: a disposed font throws here.
+        nint harfBuzzFont = font.HarfBuzzFont;
         int slot;
         if (_count < _outlines.Length)
         {
@@ -165,16 +167,15 @@ internal sealed unsafe class GlyphIntercepts
         outline.Glyph = glyph;
         outline.BandCount = 0;
         outline.NextBand = 0;
-        Read(font, glyph, outline);
+        Read(harfBuzzFont, font.UnitsPerEm, glyph, outline);
         _index[(font.Id, glyph)] = slot;
         return outline;
     }
 
     // The glyph's outline as line segments in ems, y down. The callbacks write into the scratch array, pinned for the call, and
     // count what did not fit; then the array grows and the glyph is read again.
-    private void Read(Font font, uint glyph, Outline outline)
+    private void Read(nint harfBuzzFont, float em, uint glyph, Outline outline)
     {
-        nint harfBuzzFont = font.HarfBuzzFont;
         Sink sink;
         while (true)
         {
@@ -193,7 +194,6 @@ internal sealed unsafe class GlyphIntercepts
             _scratch = new float[Math.Max(sink.Count, _scratch.Length * 2)];
         }
 
-        float em = font.UnitsPerEm;
         if (outline.Segments.Length < sink.Count)
         {
             outline.Segments = new float[sink.Count];

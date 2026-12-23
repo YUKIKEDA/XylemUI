@@ -112,7 +112,7 @@ public static partial class Primitive
         // The change of Page Up and Page Down: the large step, else ten steps, else a tenth of the range.
         private double LargeStep =>
             _options.LargeStep > 0 ? _options.LargeStep
-            : _options.Step > 0 ? _options.Step * 10
+            : _options.Step > 0 ? RangeMath.TenOf(_options.Step)
             : RangeMath.PartOf(_options.Minimum, _options.Maximum, 10);
 
         /// <inheritdoc/>
