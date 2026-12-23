@@ -77,6 +77,41 @@ public sealed class ColorFieldTests
     }
 
     /// <summary>
+    /// A field that writes no alpha reads no alpha's digits: 8 and 4 digits go back to the color's text and leave the color, and 6
+    /// digits keep the color's alpha (design §13.1, "色の選択のテーマ").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A hex field that writes no alpha, of red at the alpha 0.5.
+    ///
+    /// Steps:
+    /// - Type "#11223344" and press Enter; read the color and the text; type "#1234" and press Enter; read them; type "#00FF00" and
+    ///   press Enter.
+    ///
+    /// Expected:
+    /// - Red at the alpha 128 and "#FF0000" twice; then green at the alpha 128 and "#00FF00".
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Hex_WithoutTheAlpha_RefusesTheAlphasDigits()
+    {
+        var color = Signal.Create(new HsvColor(0, 1, 1, 0.5f));
+        await using Scene scene = await Scene.StartAsync(() => ColorHexField(color));
+        _ = scene.App.Focus(scene.Field(SemanticsRole.Edit));
+        (Color, string?) Enter(string text)
+        {
+            ReplaceText(scene, text);
+            _ = scene.App.Keyboard.Press(Key.Enter);
+            _ = scene.App.PumpAndSettle();
+            return (color.Peek().ToColor(), scene.Text(SemanticsRole.Edit));
+        }
+
+        Assert.Equal((new Color(255, 0, 0, 128), "#FF0000"), Enter("#11223344"));
+        Assert.Equal((new Color(255, 0, 0, 128), "#FF0000"), Enter("#1234"));
+        Assert.Equal((new Color(0, 255, 0, 128), "#00FF00"), Enter("#00FF00"));
+    }
+
+    /// <summary>
     /// Digits without the alpha keep the color's alpha, digits with it set it, and a field that includes the alpha writes it last; a
     /// gray keeps the color's hue.
     /// </summary>
