@@ -21,6 +21,10 @@ internal enum Motion
 internal sealed class Item
 {
     public readonly Buf<Seg> Segs = new();
+
+    /// <summary>Of a stroked item: its middle line, and in <see cref="Width"/> its width. Segs is its outline.</summary>
+    public readonly Buf<Vector2> Middle = new();
+    public float Width;
     public bool IsBox;
     public Vector4 Box;
     public Vector4 Bounds;
@@ -110,6 +114,7 @@ internal sealed class Scene
         foreach (Item item in Items)
         {
             item.Segs.Count = 0;
+            item.Width = 0;
         }
 
         _shape(this, frame);
@@ -157,7 +162,7 @@ internal sealed class Scene
                 scene._points.Add(Vector2.Zero);
                 Geometry.Quad(scene._points, Vector2.Zero, new Vector2(40, 0), new Vector2(50, dip / 2), Tolerance);
                 Geometry.Quad(scene._points, new Vector2(50, dip / 2), new Vector2(60, dip), new Vector2(100, dip), Tolerance);
-                Geometry.Stroke(item.Segs, scene._points.Span, 1.5f);
+                Stroke(item, scene._points.Span, 1.5f);
             }
             else
             {
@@ -203,16 +208,16 @@ internal sealed class Scene
         Geometry.Polygon(items[0].Segs, star);
 
         // Two sharp angles, one inside and one past the miter limit.
-        Geometry.Stroke(items[1].Segs, [new(10, 150), new(60, 30), new(110, 150)], 8);
-        Geometry.Stroke(items[2].Segs, [new(10, 150), new(24, 30), new(38, 150)], 8);
+        Stroke(items[1], [new(10, 150), new(60, 30), new(110, 150)], 8);
+        Stroke(items[2], [new(10, 150), new(24, 30), new(38, 150)], 8);
 
         // Thinner than a pixel, at three slopes.
-        Geometry.Stroke(items[3].Segs, [new(5, 5), new(180, 12)], 0.5f);
-        Geometry.Stroke(items[4].Segs, [new(5, 5), new(180, 120)], 0.25f);
-        Geometry.Stroke(items[5].Segs, [new(5, 5), new(12, 180)], 0.5f);
+        Stroke(items[3], [new(5, 5), new(180, 12)], 0.5f);
+        Stroke(items[4], [new(5, 5), new(180, 120)], 0.25f);
+        Stroke(items[5], [new(5, 5), new(12, 180)], 0.5f);
 
         // A slope of 1 in 50, where steps show first; a thin wedge; a triangle; two squares that overlap.
-        Geometry.Stroke(items[6].Segs, [new(5, 5), new(255, 10)], 1.5f);
+        Stroke(items[6], [new(5, 5), new(255, 10)], 1.5f);
         Geometry.Polygon(items[7].Segs, [new(5, 5), new(200, 8), new(5, 11)]);
         Geometry.Polygon(items[8].Segs, [new(5.3f, 5.7f), new(150.2f, 40.1f), new(30.9f, 160.4f)]);
         Geometry.Polygon(items[9].Segs, [new(10.5f, 10.5f), new(110.5f, 10.5f), new(110.5f, 110.5f), new(10.5f, 110.5f)]);
@@ -223,11 +228,18 @@ internal sealed class Scene
         }
     }
 
+    private static void Stroke(Item item, ReadOnlySpan<Vector2> points, float width)
+    {
+        Geometry.Stroke(item.Segs, points, width);
+        points.CopyTo(item.Middle.Sized(points.Length));
+        item.Width = width;
+    }
+
     private void Line(int frame, int count)
     {
         Values(frame, count);
         Items[0].Position = new Vector2(200, 200);
-        Geometry.Stroke(Items[0].Segs, _points.Span, 1.5f);
+        Stroke(Items[0], _points.Span, 1.5f);
     }
 
     private void Area(int frame, int count)
@@ -247,7 +259,7 @@ internal sealed class Scene
         Geometry.Line(area, points[^1], right);
         Geometry.Line(area, right, left);
         Geometry.Line(area, left, points[0]);
-        Geometry.Stroke(Items[1].Segs, points, 1.5f);
+        Stroke(Items[1], points, 1.5f);
     }
 
     /// <summary>A series over 1,200 by 450 pixels: two slow waves, and noise that differs for each point and moves with the frame.</summary>

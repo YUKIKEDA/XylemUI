@@ -23,6 +23,7 @@ internal static class Kinds
     public const uint Solid = 0;
     public const uint Mask = 1;
     public const uint Cell = 2;
+    public const uint Stroke = 3;
 
     /// <summary>Added to a kind: the quad is cut by the scene's clip.</summary>
     public const uint Cut = 16;
@@ -471,7 +472,7 @@ internal sealed class MaskWay(bool strips, int scanLines = 0) : Way
 /// Written from the definition of the winding number, not from another program. The winding at a point p of a cell is that at the
 /// cell's top left corner (the backdrop), plus what the way down its left side crosses, plus what the way right from there to p crosses.
 /// </remarks>
-internal sealed class CellWay(int samples = 0) : Way
+internal sealed class CellWay(int samples = 0, bool strokes = false) : Way
 {
     private const float Cell = 16;
 
@@ -485,10 +486,13 @@ internal sealed class CellWay(int samples = 0) : Way
     private int[] _ends = [];
     private Vector4 _gridPlace;
 
-    public override string Name => "C cells" + (samples > 0 ? $" +{samples}" : "") + (ClipsByLayer ? " layer" : "");
+    public override string Name => (strokes ? "D strokes" : "C cells") + (samples > 0 ? $" +{samples}" : "") + (ClipsByLayer ? " layer" : "");
 
     /// <summary>The points tested in a pixel whose winding leaves 0 and 1; 0 trusts the sum of areas.</summary>
     public int Samples => samples;
+
+    /// <summary>Whether a stroked item is drawn by the distance to its middle line, as today's straight lines are.</summary>
+    public bool Strokes => strokes;
 
     /// <summary>For the clip: the start, count, and backdrop of each cell.</summary>
     public Buf<Vector4> Grid { get; } = new();
@@ -520,7 +524,14 @@ internal sealed class CellWay(int samples = 0) : Way
         {
             if (!scene.Items[i].IsBox)
             {
-                Sort(scene.Items[i]);
+                if (strokes && scene.Items[i].Width > 0)
+                {
+                    SortStroke(scene.Items[i]);
+                }
+                else
+                {
+                    Sort(scene.Items[i]);
+                }
             }
 
             _ends[i] = _kept.Count;
@@ -574,11 +585,108 @@ internal sealed class CellWay(int samples = 0) : Way
                         Edges = (k.Edges * scale) + move,
                         Aux = new Vector4(k.Edges.X, k.Edges.Y, 1 / scale, k.Edges.X - Margin),
                         Color = item.Color,
-                        Kind = (k.Count == 0 ? Kinds.Solid : Kinds.Cell) | (clip.IsClip ? Kinds.Layer : 0),
+                        Kind = (k.Count == 0 ? Kinds.Solid : strokes && item.Width > 0 ? Kinds.Stroke : Kinds.Cell) | (clip.IsClip ? Kinds.Layer : 0),
                         Start = (uint)k.Start,
                         CountAndBackdrop = (uint)k.Count | ((uint)(k.Backdrop + 0x8000) << 16),
                     }
                 );
+            }
+        }
+    }
+
+    // Every piece of the middle line goes whole to each cell its thick shape reaches, with the point after it: two rows a piece.
+    private void SortStroke(Item item)
+    {
+        ReadOnlySpan<Vector2> points = item.Middle.Span;
+        float half = item.Width / 2;
+        float reach = Math.Max(half, 0.7f) + Margin;
+        Vector4 b = item.Bounds;
+        float originX = MathF.Floor(b.X) - Margin - 1;
+        float originY = MathF.Floor(b.Y) - Margin - 1;
+        int columns = (int)((b.Z + reach - originX) / Cell) + 1;
+        int rows = (int)((b.W + reach - originY) / Cell) + 1;
+        Span<int> counts = _counts.Zeroed(columns * rows);
+        _pieces.Count = 0;
+        for (int i = 0; i + 1 < points.Length; i++)
+        {
+            Vector2 from = points[i];
+            Vector2 to = points[i + 1];
+            Reach(from, to, i, counts);
+            if (i + 2 < points.Length)
+            {
+                Vector2 way = Vector2.Normalize(to - from);
+                Vector2 next = Vector2.Normalize(points[i + 2] - to);
+                float cos = Vector2.Dot(way, next);
+                if ((1 + cos) / 2 * 16 >= 1 && cos < 0.9f)
+                {
+                    // The tip of the miter, on the outer side.
+                    Reach(to, to + ((way - next) * (half / MathF.Sqrt(Math.Max(1 - (cos * cos), 1e-6f)))), i, counts);
+                }
+            }
+        }
+
+        int start = Lines.Count / 2;
+        int total = start;
+        foreach (int count in counts)
+        {
+            total += count;
+        }
+
+        Lines.Sized(total * 2);
+        for (int row = 0; row < rows; row++)
+        {
+            for (int column = 0; column < columns; column++)
+            {
+                int cell = (row * columns) + column;
+                int count = counts[cell];
+                if (count > 0)
+                {
+                    _kept.Add(new Kept(Edges(originX, originY, column, column + 1, row), start, count, 0));
+                    Longest = Math.Max(Longest, count);
+                    counts[cell] = start;
+                    start += count;
+                }
+            }
+        }
+
+        Span<Seg> lines = Lines.Span;
+        foreach (ref readonly Piece piece in _pieces.Span)
+        {
+            int at = counts[piece.Cell]++ * 2;
+            int i = (int)piece.Line.X0;
+            bool last = i + 2 == points.Length;
+            Vector2 next = last ? points[i + 1] : points[i + 2];
+            lines[at] = new Seg(points[i].X, points[i].Y, points[i + 1].X, points[i + 1].Y);
+            lines[at + 1] = new Seg(next.X, next.Y, half, (i == 0 ? 1 : 0) + (last ? 2 : 0));
+        }
+
+        void Reach(Vector2 p, Vector2 q, int index, Span<int> counts)
+        {
+            float slope = q.Y == p.Y ? 0 : (q.X - p.X) / (q.Y - p.Y);
+            int firstRow = Math.Clamp((int)MathF.Floor((Math.Min(p.Y, q.Y) - reach - originY) / Cell), 0, rows - 1);
+            int lastRow = Math.Clamp((int)MathF.Floor((Math.Max(p.Y, q.Y) + reach - originY) / Cell), 0, rows - 1);
+            for (int row = firstRow; row <= lastRow; row++)
+            {
+                float x0 = Math.Min(p.X, q.X);
+                float x1 = Math.Max(p.X, q.X);
+                if (firstRow != lastRow && q.Y != p.Y)
+                {
+                    float top = originY + (row * Cell) - reach;
+                    float y0 = Math.Clamp(top, Math.Min(p.Y, q.Y), Math.Max(p.Y, q.Y));
+                    float y1 = Math.Clamp(top + Cell + (2 * reach), Math.Min(p.Y, q.Y), Math.Max(p.Y, q.Y));
+                    float a = p.X + ((y0 - p.Y) * slope);
+                    float c = p.X + ((y1 - p.Y) * slope);
+                    x0 = Math.Min(a, c);
+                    x1 = Math.Max(a, c);
+                }
+
+                int first = Math.Clamp((int)MathF.Floor((x0 - reach - originX) / Cell), 0, columns - 1);
+                int last = Math.Clamp((int)MathF.Floor((x1 + reach - originX) / Cell), 0, columns - 1);
+                for (int column = first; column <= last; column++)
+                {
+                    _pieces.Add(new Piece((row * columns) + column, new Seg(index, 0, 0, 0)));
+                    counts[(row * columns) + column]++;
+                }
             }
         }
     }

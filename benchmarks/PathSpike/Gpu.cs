@@ -26,7 +26,7 @@ internal sealed unsafe class Gpu : IDisposable
     private readonly ID3D11VertexShader* _quadVertex;
     private readonly ID3D11VertexShader* _fanVertex;
     private readonly ID3D11PixelShader* _maskPixel;
-    private readonly ID3D11PixelShader*[] _cellPixels = new ID3D11PixelShader*[3];
+    private readonly ID3D11PixelShader*[] _cellPixels = new ID3D11PixelShader*[4];
     private readonly ID3D11PixelShader* _fanPixel;
     private readonly ID3D11InputLayout* _quadLayout;
     private readonly ID3D11InputLayout* _fanLayout;
@@ -115,7 +115,7 @@ internal sealed unsafe class Gpu : IDisposable
         _maskPixel = Pixel(Shaders.Quads, "MaskPixel");
         for (int i = 0; i < _cellPixels.Length; i++)
         {
-            _cellPixels[i] = Pixel($"#define SAMPLES {i * 16}\n{Shaders.Quads}", "CellPixel");
+            _cellPixels[i] = Pixel($"#define SAMPLES {Math.Min(i, 2) * 16}\n#define STROKES {i / 3}\n{Shaders.Quads}", "CellPixel");
         }
 
         _fanPixel = Pixel(Shaders.Fans, "FanPixel");
@@ -277,7 +277,7 @@ internal sealed unsafe class Gpu : IDisposable
             }
         }
 
-        return DrawQuads(way, _cellPixels[way.Samples / 16], null, _lines.View);
+        return DrawQuads(way, _cellPixels[way.Strokes ? 3 : way.Samples / 16], null, _lines.View);
     }
 
     private int DrawQuads(Way way, ID3D11PixelShader* pixel, ID3D11ShaderResourceView* page, ID3D11ShaderResourceView* lines)

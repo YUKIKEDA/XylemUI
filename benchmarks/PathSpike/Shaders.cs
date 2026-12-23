@@ -156,6 +156,53 @@ internal static class Shaders
             return coverage;
         }
 
+        // The coverage as a straight line has it today: half a pixel less the distance to the nearest piece, all in units of a pixel.
+        float StrokeCoverage(float2 p, float unit, uint start, uint count)
+        {
+            float nearest = 1e9;
+            float thin = 1;
+            [loop]
+            for (uint n = 0; n < count; n++)
+            {
+                float4 s = lines.Load(2 * (start + n));
+                float4 more = lines.Load(2 * (start + n) + 1);
+                float half0 = more.z / unit;
+                float r = max(half0, 0.5);
+                thin = saturate(2 * half0);
+                float2 a = (s.xy - p) / unit;
+                float2 b = (s.zw - p) / unit;
+                float2 way = normalize(b - a);
+                float before = dot(a, way);
+                float after = -dot(b, way);
+                float across = abs(dot(b, float2(-way.y, way.x)));
+                float d = across - r;
+                uint ends = (uint)more.w;
+                if (before > 0) { d = ends & 1 ? max(d, before) : 1e9; }
+                if (after > 0)
+                {
+                    d = max(d, after);
+                    if (!(ends & 2))
+                    {
+                        d = 1e9;
+                        float2 next = normalize(more.xy - s.zw);
+                        if (dot(b, next) > 0)
+                        {
+                            // Outside the bend, between the two flat ends: the tip, or the straight cut past the limit.
+                            float cosine = dot(way, next);
+                            float tip = max(across, abs(dot(b, float2(-next.y, next.x))));
+                            float2 middle = normalize(way - next + 1e-9);
+                            float cut = abs(dot(b, middle)) - r * sqrt(saturate((1 + cosine) / 2));
+                            d = (1 + cosine) * 8 >= 1 ? tip - r : max(tip - r, cut);
+                        }
+                    }
+                }
+
+                nearest = min(nearest, d);
+            }
+
+            return saturate(0.5 - nearest) * thin;
+        }
+
         float4 CellPixel(Varying i) : SV_Target
         {
             float coverage = 1;
@@ -164,6 +211,13 @@ internal static class Shaders
                 float2 corner = i.aux.xy + (i.position.xy - 0.5 - i.origin) * i.aux.z;
                 coverage = CellCoverage(corner, i.aux.z, i.aux.w, i.data.y, i.data.z & 0xFFFF, int(i.data.z >> 16) - 32768);
             }
+
+            #if STROKES
+            if ((i.data.x & 15) == 3)
+            {
+                coverage = StrokeCoverage(i.aux.xy + (i.position.xy - i.origin) * i.aux.z, i.aux.z, i.data.y, i.data.z & 0xFFFF);
+            }
+            #endif
 
             [branch]
             if (i.data.x & 16)

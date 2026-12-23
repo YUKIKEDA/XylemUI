@@ -42,6 +42,7 @@ foreach (Scene scene in Scene.All())
             new CellWay(),
             new CellWay(16),
             new CellWay(32),
+            new CellWay(32, strokes: true),
             new FanWay(),
         ];
     if (command == "time")
