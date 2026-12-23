@@ -125,6 +125,7 @@ public sealed class SampleSpeechTests
     /// - Tab to Wrap lines and press Space; Tab to Select all and press Space three times; Tab to the radios and press Down twice.
     /// - Tab to Volume: Right, Page Up, Home, End. Tab to each thumb of Price; on the first, End.
     /// - Tab to Rating and press Right; Tab to Color and press Right; Tab to Angle and press Right.
+    /// - Tab to Fruit and press Down; Tab to Drink and press Down.
     /// - Tab to Font: Alt+Down opens its list, Down moves to the next family, and Escape closes it.
     ///
     /// Expected:
@@ -134,6 +135,8 @@ public sealed class SampleSpeechTests
     /// - Volume is a slider at 40 and reads 41, 51, 0, and 100; Price's thumbs are sliders at 20 and 80, and the first stops at 80.
     /// - Rating is a slider read as "評価、3 / 5" in ja ("Rating, 3 of 5" in en) and then 4; Color is a group with #0078D4 checked,
     ///   and Right checks #FFB900; Angle is a slider at 25, then 26.
+    /// - Fruit is a combo box with the value Apple, then Banana; Drink, with nothing chosen, reads its placeholder, then Tea
+    ///   (Issue #1660).
     /// - Font is a combo box at Consolas, collapsed; its list reads Symbol as 3 of 3, without its sample, "AaBbzZ".
     /// </remarks>
     [Theory]
@@ -165,6 +168,10 @@ public sealed class SampleSpeechTests
         int colorRight = keys.Add("right");
         int angle = keys.Add("tab");
         int angleRight = keys.Add("right");
+        int fruit = keys.Add("tab");
+        int fruitDown = keys.Add("down");
+        int drink = keys.Add("tab");
+        int drinkDown = keys.Add("down");
         int font = keys.Add("tab");
         _ = keys.Add("alt+down");
         int symbol = keys.Add("down");
@@ -196,6 +203,10 @@ public sealed class SampleSpeechTests
         log.AssertSaid(colorRight, "#FFB900 ラジオボタン チェック", "#FFB900 radio button checked");
         log.AssertSaid(angle, "Angle スライダー 25", "Angle slider 25");
         log.AssertSaid(angleRight, "26");
+        log.AssertSaid(fruit, "Fruit コンボボックス Apple 折りたたみ", "Fruit combo box Apple collapsed");
+        log.AssertSaid(fruitDown, "Banana");
+        log.AssertSaid(drink, "Drink コンボボックス Choose a drink 折りたたみ", "Drink combo box Choose a drink collapsed");
+        log.AssertSaid(drinkDown, "Tea");
         log.AssertSaid(font, "Font コンボボックス Consolas 折りたたみ", "Font combo box Consolas collapsed");
         log.AssertSaid(symbol, "Symbol 選択なし 3の3", "Symbol not selected 3 of 3");
         log.AssertNotSaid(symbol, "AaBbzZ");
