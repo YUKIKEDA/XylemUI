@@ -505,6 +505,46 @@ public sealed class HotReloadKeysTests(UiThreadFixture ui)
             Assert.Equal(0, HotReloadKeys.LiveCount);
         });
 
+    /// <summary>
+    /// With the switch off, an intercepted <c>Signal.Create</c> allocates what the signal's own constructor allocates, and no more.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Signals are not kept. An array of 100 signals made before, so that each signal is kept and allocated on the heap.
+    ///
+    /// Steps:
+    /// - Make one signal each way to warm up. Count the bytes the thread allocates for 100 signals made with the constructor, then
+    ///   for 100 made with the intercepted call.
+    ///
+    /// Expected:
+    /// - The two counts are equal.
+    /// </remarks>
+    [Fact]
+    public void SwitchOff_InterceptedCreate_AllocatesOnlyTheSignal() =>
+        ui.Invoke(() =>
+        {
+            var kept = new Signal<int>[100];
+            kept[0] = new Signal<int>(0, null);
+            kept[0] = Signal.Create(0);
+            long start = GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < kept.Length; i++)
+            {
+                kept[i] = new Signal<int>(i, null);
+            }
+
+            long direct = GC.GetAllocatedBytesForCurrentThread() - start;
+            start = GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < kept.Length; i++)
+            {
+                kept[i] = Signal.Create(i);
+            }
+
+            long intercepted = GC.GetAllocatedBytesForCurrentThread() - start;
+
+            Assert.False(KeptSignals.IsActive);
+            Assert.Equal(direct, intercepted);
+        });
+
     // A part's state: one signal, intercepted under XylemUI.Tests.HotReloadKeysTests.Count/count, recorded in the list.
     private static Signal<int> Count(List<Signal<int>> made)
     {
