@@ -211,6 +211,116 @@ public sealed class DecodeSizeTests
         Assert.Equal((0, 0), (width, height));
     }
 
+    /// <summary>
+    /// An ICO whose nearest entry is larger than the size asked for is shrunk to the size, as the other formats are (Issue #1179):
+    /// an icon file often has entries up to 48 and one of 256, and an image of 64 takes the one of 256.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An ICO made here, of two 32-bit bitmap entries of one color: 16 × 16 red and 256 × 256 blue.
+    ///
+    /// Steps:
+    /// - Read it at the size of the case with sides up to 1,024; then at 64 with sides up to 128.
+    ///
+    /// Expected:
+    /// - The size of the case and the color of the entry picked. An entry over the limit is refused, with a size of 0 × 0.
+    /// </remarks>
+    /// <param name="target">The width and height asked for; 0 for none.</param>
+    /// <param name="side">The side read.</param>
+    /// <param name="blue">Whether it is the entry of 256.</param>
+    [Theory]
+    [InlineData(64, 64, true)]
+    [InlineData(12, 12, false)]
+    [InlineData(16, 16, false)]
+    [InlineData(17, 17, true)]
+    [InlineData(256, 256, true)]
+    [InlineData(400, 256, true)]
+    [InlineData(0, 256, true)]
+    public void TryDecodeTo_Ico_ShrinksTheEntryPicked(int target, int side, bool blue)
+    {
+        byte[] ico = Icon((16, 0xFFFF0000), (256, 0xFF0000FF));
+        var decoder = new ImageDecoder();
+
+        Assert.True(decoder.TryDecodeTo(ico, target, target, 1024, out byte[]? pixels, out int width, out int height));
+        bool overLimit = decoder.TryDecodeTo(ico, 64, 64, 128, out _, out int refusedWidth, out int refusedHeight);
+
+        Assert.Equal((side, side), (width, height));
+        Assert.Equal(side * side * 4, pixels!.Length);
+        Assert.Equal(blue ? 0xFF0000FF : 0xFFFF0000, BitConverter.ToUInt32(pixels));
+        Assert.Equal((false, 0, 0), (overLimit, refusedWidth, refusedHeight));
+    }
+
+    /// <summary>
+    /// A bitmap entry of an ICO whose header says a size past the entry's bytes is refused without throwing (Issue #1179): the size
+    /// is any 32-bit number, read as an unsigned one.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An ICO made here of one 32-bit 16 × 16 bitmap entry, whose <c>biSize</c> is the value of the case.
+    ///
+    /// Steps:
+    /// - Read it with both decodes.
+    ///
+    /// Expected:
+    /// - Both return <see langword="false"/>.
+    /// </remarks>
+    /// <param name="headerSize">The header's size.</param>
+    [Theory]
+    [InlineData(0xFFFFFFF0u)]
+    [InlineData(0x80000000u)]
+    [InlineData(0x7FFFFFFFu)]
+    [InlineData(1105u)]
+    public void Ico_WithAHeaderPastTheEntry_IsRefused(uint headerSize)
+    {
+        byte[] ico = Icon((16, 0xFFFF0000));
+        BitConverter.TryWriteBytes(ico.AsSpan(6 + 16), headerSize);
+        var decoder = new ImageDecoder();
+
+        Assert.False(decoder.TryDecodeTo(ico, 16, 16, 1024, out _, out _, out _));
+        Assert.False(decoder.TryDecode(ico, 1024, out _, out _));
+    }
+
+    // An ICO of square 32-bit bitmap entries, each of one color (0xAARRGGBB), with an AND mask of zeros.
+    private static byte[] Icon(params (int Side, uint Color)[] entries)
+    {
+        using var file = new MemoryStream();
+        using var writer = new BinaryWriter(file);
+        writer.Write((ushort)0);
+        writer.Write((ushort)1);
+        writer.Write((ushort)entries.Length);
+        int offset = 6 + (16 * entries.Length);
+        foreach ((int side, _) in entries)
+        {
+            int length = 40 + (side * side * 4) + ((side + 31) / 32 * 4 * side);
+            writer.Write((byte)side);
+            writer.Write((byte)side);
+            writer.Write((ushort)0);
+            writer.Write((ushort)1);
+            writer.Write((ushort)32);
+            writer.Write(length);
+            writer.Write(offset);
+            offset += length;
+        }
+
+        foreach ((int side, uint color) in entries)
+        {
+            writer.Write(40);
+            writer.Write(side);
+            writer.Write(side * 2);
+            writer.Write((ushort)1);
+            writer.Write((ushort)32);
+            writer.Write(new byte[24]);
+            for (int i = 0; i < side * side; i++)
+            {
+                writer.Write(color);
+            }
+
+            writer.Write(new byte[(side + 31) / 32 * 4 * side]);
+        }
+
+        return file.ToArray();
+    }
+
     private static double Mean(byte[] pixels, int channel)
     {
         long sum = 0;

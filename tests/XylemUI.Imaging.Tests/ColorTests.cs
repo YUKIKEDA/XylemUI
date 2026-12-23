@@ -137,7 +137,53 @@ public sealed class ColorTests
         Assert.Equal(0.45455f, chunks.Gamma);
     }
 
-    // A JPEG's start and the given segments.
+    /// <summary>
+    /// A chunk of a WebP that says it is longer than the file ends the reading: no profile, no exception, and no array of the length
+    /// it says (Issue #1179).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A RIFF header, a chunk of the case with 8 bytes of data, and an ICCP chunk of 4 bytes after it.
+    ///
+    /// Steps:
+    /// - Read the color information; note the bytes allocated.
+    ///
+    /// Expected:
+    /// - None, with less than 1 KB allocated. With the length the chunk has, the ICCP after it gives its 4 bytes.
+    /// </remarks>
+    /// <param name="type">The chunk's fourcc.</param>
+    /// <param name="length">The length the chunk says.</param>
+    /// <param name="profile">The length of the profile read.</param>
+    [Theory]
+    [InlineData("VP8X", 8u, 4)]
+    [InlineData("VP8X", 0x7FFFFFFFu, 0)]
+    [InlineData("VP8X", 0x7FFFFFF0u, 0)]
+    [InlineData("VP8X", 0xFFFFFFFFu, 0)]
+    [InlineData("ICCP", 0x7FFFFFFFu, 0)]
+    [InlineData("ICCP", 0xFFFFFFFCu, 0)]
+    public void Read_WebPChunkLongerThanTheFile_GivesNoProfile(string type, uint length, int profile)
+    {
+        byte[] webp =
+        [
+            .. "RIFF"u8,
+            .. new byte[4],
+            .. "WEBP"u8,
+            .. System.Text.Encoding.ASCII.GetBytes(type),
+            .. BitConverter.GetBytes(length),
+            .. new byte[8],
+            .. "ICCP"u8,
+            .. BitConverter.GetBytes(4),
+            .. "icc!"u8,
+        ];
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        ColorInfo color = ColorReader.Read(webp, ImageFormat.WebP);
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.Equal(profile, color.IccLength);
+        Assert.InRange(allocated, 0, 1024);
+    }
+
     private static byte[] Jpeg(params byte[][] segments) => [0xFF, 0xD8, .. segments.SelectMany(s => s), 0xFF, 0xDA];
 
     // An APP2 segment with an ICC chunk.
