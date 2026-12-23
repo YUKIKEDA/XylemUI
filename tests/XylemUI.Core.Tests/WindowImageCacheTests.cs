@@ -985,7 +985,7 @@ public sealed class WindowImageCacheTests(UiThreadFixture ui)
                     Assert.True(scene.Tree.Focus.Focus(parts[0]));
 
                     Assert.True(SpinWait.SpinUntil(() => ImageDecodeQueue.InFlight == 0, TimeSpan.FromSeconds(30)));
-                    posts.RunAll();
+                    posts.RunOne();
                     NodeHandle child = scene.Tree.Nodes.GetRef(image.Node).FirstChild;
                     Assert.Equal((2, parts[^1], true), (parts.Count, child, scene.Tree.Nodes.GetRef(child).NextSibling.IsNone));
                     Assert.Empty(scene.Draw());
