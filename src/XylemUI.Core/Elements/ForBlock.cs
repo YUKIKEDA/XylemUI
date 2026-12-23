@@ -425,7 +425,7 @@ internal sealed class ForBlock<T, TKey>
         ScopeHandle scope;
         if (KeptSignals.IsActive)
         {
-            HotReloadKeys.NextIsRow("For row", _key(item));
+            HotReloadKeys.NextIsRow("For row", _key(item), 0);
         }
 
         try

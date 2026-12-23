@@ -90,7 +90,8 @@ internal static class HotReloadKeys
     /// </summary>
     /// <param name="kind">The maker's name of the row's scope.</param>
     /// <param name="item">The item's key, compared with <see cref="object.Equals(object?)"/>.</param>
-    internal static void NextIsRow(string kind, object item) => s_next = new Mark(kind, 0, item);
+    /// <param name="copy">The copy of the items the row is in: 0, but for a looping list's ring, which holds whole copies.</param>
+    internal static void NextIsRow(string kind, object item, int copy) => s_next = new Mark(kind, copy, item);
 
     /// <summary>
     /// Gives a scope just made its key, from the mark its maker gave or from its name among the scopes of the same keyed scope
@@ -333,7 +334,7 @@ internal static class HotReloadKeys
         /// <inheritdoc/>
         public override string ToString()
         {
-            string mark = Item is null ? $"{Kind}#{Number}" : $"{Kind}[{Item}]";
+            string mark = Item is null ? $"{Kind}#{Number}" : $"{Kind}[{Item}]#{Number}";
             return Parent is null ? mark : Parent + "/" + mark;
         }
     }

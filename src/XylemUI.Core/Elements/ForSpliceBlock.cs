@@ -201,7 +201,7 @@ internal sealed class ForSpliceBlock<T, TKey> : IListSpliceListener
         ScopeHandle scope;
         if (KeptSignals.IsActive)
         {
-            HotReloadKeys.NextIsRow("For row", _list.Key(item));
+            HotReloadKeys.NextIsRow("For row", _list.Key(item), 0);
         }
 
         try

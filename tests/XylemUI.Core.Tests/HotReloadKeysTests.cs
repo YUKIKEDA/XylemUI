@@ -1,4 +1,6 @@
+using XylemUI.Text;
 using static XylemUI.Elements;
+using static XylemUI.Tests.FrameDoubles;
 
 namespace XylemUI.Tests;
 
@@ -10,6 +12,8 @@ namespace XylemUI.Tests;
 [Collection(HotReloadGroup.Name)]
 public sealed class HotReloadKeysTests(UiThreadFixture ui)
 {
+    private static readonly Color Gray = Color.FromRgb(0x808080);
+
     /// <summary>
     /// A window's root made again under its serial number takes the signal made there before, with its value; a root under another
     /// window's number makes a new one.
@@ -240,6 +244,81 @@ public sealed class HotReloadKeysTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// A row of <c>VirtualFor</c> is keyed by its item's key: a list scrolled to its middle and rebuilt takes each shown row's signal
+    /// back, though the rows are made in another order; the rows of a looping list are keyed by their item and copy.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Signals are kept. A window of 200 x 100 whose root is a box of 200 x 100 with a <c>VirtualFor</c> of 50 items, rows 20
+    ///   high, each row making a signal recorded by its item; the list's state is the test's. Laid out and drawn.
+    ///
+    /// Steps:
+    /// - Without the loop: scroll to item 30 at the start; draw. With it: nothing. Record the rows' signals. Rebuild, drawing
+    ///   before the rebuild ends.
+    ///
+    /// Expected:
+    /// - Item 30's row was made, and holds its signal after the rebuild (without the loop). Each recorded item's row holds its recorded signal again.
+    /// </remarks>
+    /// <param name="loop">Whether the list loops.</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void VirtualForRow_IsKeyedByItsItem_InAScrolledList(bool loop) =>
+        ui.Invoke(() =>
+        {
+            using IDisposable keep = HotReloadGroup.KeepSignals();
+            Signal<IReadOnlyList<int>> items = Signal.Create<IReadOnlyList<int>>([.. Enumerable.Range(0, 50)]);
+            var state = new VirtualListState();
+            var rows = new Dictionary<int, Signal<int>>();
+            var made = new List<int>();
+            Element Root() =>
+                Box()
+                    .Width(200)
+                    .Height(100)
+                    .Overflow(Overflow.Visible, Overflow.Scroll)
+                    .VirtualFor(
+                        items,
+                        static item => item,
+                        row =>
+                        {
+                            // A looping list shows an item in each copy; the first copy's row is the one recorded.
+                            _ = rows.TryAdd(row.Peek(), Count([]));
+                            made.Add(row.Peek());
+                            return Box().Height(20);
+                        },
+                        state,
+                        new VirtualOptions { Loop = loop }
+                    );
+
+            using var scene = new Scene(1);
+            scene.Mount(Root);
+            scene.Start();
+            if (!loop)
+            {
+                state.ScrollToIndex(30, ScrollAlign.Start);
+                scene.Draw();
+            }
+
+            var first = new Dictionary<int, Signal<int>>(rows);
+            int[] shown = [.. made.Distinct()];
+            rows.Clear();
+            made.Clear();
+            scene.Rebuild(Root, draw: true);
+
+            if (!loop)
+            {
+                Assert.Contains(30, shown);
+                Assert.Same(first[30], rows[30]);
+            }
+
+            Assert.NotEmpty(made);
+            foreach (int item in made.Distinct().Where(first.ContainsKey))
+            {
+                Assert.Same(first[item], rows[item]);
+            }
+        });
+
+    /// <summary>
     /// Any other scope is keyed by its maker's name and its ordinal among the live scopes of that name: two take their own signals
     /// back, and a scope made after one of its name was disposed takes that one's key.
     /// </summary>
@@ -439,11 +518,15 @@ public sealed class HotReloadKeysTests(UiThreadFixture ui)
     private sealed class Scene : IDisposable
     {
         private readonly int _serial;
+        private readonly GlyphAtlas _atlas = new(new NoGlyphs());
+        private readonly CountingScheduler _scheduler = new();
+        private readonly WindowFrames _frames;
 
         public Scene(int serial)
         {
             _serial = serial;
             Root = Tree.CreateNode(new LayoutStyle());
+            _frames = new WindowFrames(Tree, Root, new CountingTarget(), _atlas, _scheduler, Gray);
         }
 
         public UiTree Tree { get; } = new();
@@ -470,8 +553,15 @@ public sealed class HotReloadKeysTests(UiThreadFixture ui)
             }
         }
 
-        // A rebuild as row H1b's will be: the signals moved aside, the old root disposed, the root made again.
-        public void Rebuild(Func<Element> root)
+        // Lays out and draws the window of 200 x 100 the first time.
+        public void Start() => _frames.Resize(new Size(200, 100), 1);
+
+        // Runs the frame the tree asked for.
+        public void Draw() => _scheduler.Run();
+
+        // A rebuild as row H1b's will be: the signals moved aside, the old root disposed, the root made again, and, when the
+        // scene has frames, the frame that lays it out run before the rebuild ends, since a virtualized list makes its rows there.
+        public void Rebuild(Func<Element> root, bool draw = false)
         {
             if (KeptSignals.IsActive)
             {
@@ -480,6 +570,11 @@ public sealed class HotReloadKeysTests(UiThreadFixture ui)
 
             DisposeRoot();
             Mount(root);
+            if (draw)
+            {
+                Draw();
+            }
+
             if (KeptSignals.IsActive)
             {
                 HotReloadKeys.EndRebuild();
@@ -494,6 +589,10 @@ public sealed class HotReloadKeysTests(UiThreadFixture ui)
             }
         }
 
-        public void Dispose() => DisposeRoot();
+        public void Dispose()
+        {
+            DisposeRoot();
+            _atlas.Dispose();
+        }
     }
 }

@@ -531,6 +531,13 @@ internal sealed class LoopBlock : IVirtualHost
         Computation? running = ReactiveRuntime.Current;
         ReactiveRuntime.Current = null;
         ScopeHandle scope;
+
+        // A slot is keyed by its item's key and the copy of the items it is in: the ring holds whole copies.
+        if (KeptSignals.IsActive)
+        {
+            HotReloadKeys.NextIsRow("VirtualFor row", _items.KeyOf(item), slot / _count);
+        }
+
         try
         {
             scope = Scope.Create(
@@ -692,6 +699,11 @@ internal abstract class LoopItems
     /// <summary>Makes room for the signals of a number of slots.</summary>
     /// <param name="slots">The number of slots of the ring.</param>
     internal abstract void Reserve(int slots);
+
+    /// <summary>Returns the key of an item, which keys its row for a hot reload (design §2.13).</summary>
+    /// <param name="item">The item's index in one cycle.</param>
+    /// <returns>The key.</returns>
+    internal abstract object KeyOf(int item);
 }
 
 /// <summary>
@@ -756,4 +768,7 @@ internal sealed class LoopItems<T, TKey>(Func<T, TKey> key, Func<IReadOnlySignal
 
     /// <inheritdoc/>
     internal override void Reserve(int slots) => _ = _values.EnsureCapacity(slots);
+
+    /// <inheritdoc/>
+    internal override object KeyOf(int item) => key(_items[item]);
 }

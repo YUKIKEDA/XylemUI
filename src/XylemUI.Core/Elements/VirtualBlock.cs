@@ -1421,6 +1421,11 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
         ScopeHandle scope;
         Signal<int>? asked = null;
         VirtualRowIndex.Making outer = VirtualRowIndex.Begin(index);
+        if (KeptSignals.IsActive)
+        {
+            HotReloadKeys.NextIsRow("VirtualFor row", _key(item), 0);
+        }
+
         try
         {
             scope = Scope.Create(
