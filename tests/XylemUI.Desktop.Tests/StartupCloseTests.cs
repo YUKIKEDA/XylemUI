@@ -269,7 +269,7 @@ public sealed class StartupCloseTests(UiThreadFixture ui)
 
         public float ScaleFactor => 1;
 
-        public bool IsShowing => Shows > 0 && !_closed;
+        public bool IsShowing => !_closed;
 
         public bool IsActive => false;
 
