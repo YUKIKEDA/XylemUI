@@ -34,6 +34,12 @@ public sealed class TextLayout
     internal bool Laid { get; set; }
 
     /// <summary>
+    /// Gets or sets the width <c>DrawingContext.LayoutText</c> last broke the lines at: a change of the fonts since lays the text
+    /// out again at it before it is drawn (design §4.5, "フォントを持つ物と、閉じた後も安全な形").
+    /// </summary>
+    internal float LaidWidth { get; set; }
+
+    /// <summary>
     /// Replaces the text; a text equal to the one there changes nothing. Lay it out again before drawing it.
     /// </summary>
     /// <param name="text">The text.</param>

@@ -241,6 +241,11 @@ public sealed class HeadlessApp : IAsyncDisposable
     internal WindowFrames Frames => _core.Frames;
 
     /// <summary>
+    /// Gets the app's font provider, which a test of a change of the OS's fonts raises the change on.
+    /// </summary>
+    internal TestFontProvider Fonts => _fonts;
+
+    /// <summary>
     /// Gets a value indicating whether a frame is asked for and not run yet (a part that says it runs no frame while it waits is
     /// tested with it).
     /// </summary>

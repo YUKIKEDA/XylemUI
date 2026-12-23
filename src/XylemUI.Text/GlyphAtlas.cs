@@ -507,6 +507,59 @@ public sealed class GlyphAtlas : IDisposable
     internal GlyphWorkers? RunningWorkers => _batch.Running;
 
     /// <summary>
+    /// Forgets the glyphs of fonts that are about to be closed, and has the rasterizers, the workers' too, let go of what they keep
+    /// for them (design §4.5, "退いたフォント"). The room of a forgotten glyph is taken until its plot is evicted. Called between frames,
+    /// when no worker runs.
+    /// </summary>
+    /// <param name="fonts">The fonts.</param>
+    internal void ForgetFonts(IReadOnlyCollection<Font> fonts)
+    {
+        ArgumentNullException.ThrowIfNull(fonts);
+        if (fonts.Count == 0)
+        {
+            return;
+        }
+
+        // A dictionary's Remove leaves its enumeration valid.
+        foreach (KeyValuePair<GlyphKey, (AtlasGlyph Glyph, int Plot)> entry in _glyphs)
+        {
+            if (!Contains(fonts, entry.Key.Font))
+            {
+                continue;
+            }
+
+            _ = _glyphs.Remove(entry.Key);
+            if (entry.Value.Plot >= 0)
+            {
+                _ = PagesOf(entry.Key.Coverage).PlotAt(entry.Value.Plot).Keys.Remove(entry.Key);
+            }
+            else if (_plotless > 0)
+            {
+                _plotless--;
+            }
+        }
+
+        _ = _batch.Refused.RemoveWhere(key => Contains(fonts, key.Font));
+        foreach (IGlyphRasterizer rasterizer in _batch.Rasterizers)
+        {
+            (rasterizer as IFontForgettingRasterizer)?.Forget(fonts);
+        }
+
+        static bool Contains(IReadOnlyCollection<Font> fonts, Font font)
+        {
+            foreach (Font each in fonts)
+            {
+                if (ReferenceEquals(each, font))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+    }
+
+    /// <summary>
     /// Stops the worker threads and disposes the rasterizers the atlas created. An atlas made with one rasterizer leaves it to the
     /// caller.
     /// </summary>

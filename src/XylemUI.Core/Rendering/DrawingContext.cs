@@ -57,6 +57,7 @@ public readonly ref struct DrawingContext
             ?? throw new InvalidOperationException("The window's tree has no text tools to lay the text out with.");
         Size size = LayoutEngine.LayOutText(context, layout.Leaf, maxWidth);
         layout.Laid = true;
+        layout.LaidWidth = maxWidth;
         return size;
     }
 
@@ -90,6 +91,14 @@ public readonly ref struct DrawingContext
         if (!layout.Laid || _frames is null)
         {
             throw new InvalidOperationException("The text is laid out with LayoutText before it is drawn.");
+        }
+
+        // A text the app keeps may have been shaped before the fonts changed: it is shaped and broken again at the width it was laid
+        // out at, so that it never draws with a font the OS removed, which is closed once the windows drew (design §4.5,
+        // "フォントを持つ物と、閉じた後も安全な形").
+        if (layout.Leaf.Shaped is { } shaped && shaped.FontGeneration != FontGeneration.Current && _frames.Tree.Text is { } context)
+        {
+            _ = LayoutEngine.LayOutText(context, layout.Leaf, layout.LaidWidth);
         }
 
         _frames.DrawLaidText(layout.Leaf, x, y, color);
