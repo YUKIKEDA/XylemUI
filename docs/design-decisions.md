@@ -4506,3 +4506,14 @@ Rejected:
   - 線を、行の下端に重ねた絶対位置の子で描く。作る行のたびにノードが 1 つ増え、スクロールの道で作る
   - 枠線を足したまま、間隔を 33 にする。WinUI より 1 だけ広い
   - 文字のセルの余白（上 5・下 7）を使う。セルが文字かどうかを表が知る口が要り、公開の API が増える
+
+---
+
+## アナライザー XYLEM120 の `await using`
+
+Decision（Issue #1186、PR #1694 でオーナーが決定: https://github.com/YUKIKEDA/XylemUI/pull/1694#issuecomment-7986779292 ）:
+  `await using` を、資源の終わりで `DisposeAsync` を await するものとして数える。文の後と、宣言を含むブロックが閉じた後に書いた呼び出しを知らせる（設計書 §2.2「アナライザー」）。
+Reason:
+  `await using (Open()) { } _ = Box();` の `Box()` は、`DisposeAsync` を await した後の継続で走る。継続には今のスコープが無いので、要素の生成は `InvalidOperationException` を投げる。数えないと、この誤りがビルドで見つからない。
+Rejected:
+  - `await using` を数えない（A1 の実装の Grill、Issue #850 の形。「破棄はスコープの終わりに走る」としていたが、スコープの終わりは `await` で、その後に書いた呼び出しは継続で走る）
