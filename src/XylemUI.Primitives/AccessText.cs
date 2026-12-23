@@ -45,7 +45,8 @@ public static partial class Primitive
 
     /// <summary>
     /// Makes a text with an access key that <paramref name="text"/> writes again whenever a signal it read changes (design §13.1,
-    /// "The app's menu as data"): the key is read as <see cref="AccessText(string)"/> reads it, again with each change.
+    /// "The app's menu as data"): the key is read as <see cref="AccessText(string)"/> reads it, again with each change. The function
+    /// runs in an effect of the current scope, so it may read a context, such as a dictionary's <c>Use()</c>.
     /// </summary>
     /// <param name="text">The text, with <c>_</c> before its key.</param>
     /// <returns>The text.</returns>
@@ -53,7 +54,12 @@ public static partial class Primitive
     internal static Element AccessTextOf(Func<string> text)
     {
         UiTree tree = UiTree.Current ?? throw new InvalidOperationException("AccessText is made while a window's root function runs.");
-        var access = new AccessTextState(tree, Computed.Create(text));
+
+        // The text is read in an effect, not in a computed value: a title reads a dictionary (AppStrings.Use(), or the action's
+        // title in ActionRegistry), and a context is not read while a computed value computes (Scope.FindContext).
+        Signal<string> source = Signal.Create(string.Empty);
+        _ = Effect.Create(() => source.Set(text()));
+        var access = new AccessTextState(tree, source);
         Element element = Elements.Text(access.Write);
         AccessKeyRegistry registry = RegistryOf(tree);
         NodeHandle node = element.Node;

@@ -65,13 +65,16 @@ public static partial class Primitive
             _ => MenuSeparator(),
         };
 
-    // An item that names an action: its title, then the keys that ask for the action, in the window's language.
+    // An item that names an action: its title, then the keys that ask for the action, in the window's language. The keys' text is
+    // left out of the item's name: the item gives assistive technology the keys as its keyboard shortcut (MenuItem).
     private static Element AppMenuActionContent(AppMenuAction action, Computed<KeyBinding?> keys)
     {
         IReadOnlySignal<PrimitiveStrings> strings = PrimitiveStrings.Use();
         return Row(
                 AccessTextOf(action.MarkedTitle),
-                Elements.Text(() => keys.Get() is { } bound ? bound.ToDisplayString(strings.Get()) : string.Empty)
+                Elements
+                    .Text(() => keys.Get() is { } bound ? bound.ToDisplayString(strings.Get()) : string.Empty)
+                    .Accessible(new AccessibilityInfo { Excluded = true })
             )
             .Gap(16);
     }

@@ -1,5 +1,7 @@
 using XylemUI.Primitives;
+using XylemUI.Testing;
 using XylemUI.Testing.XUnit;
+using XylemUI.Text;
 using static XylemUI.Elements;
 using static XylemUI.Primitives.Primitive;
 
@@ -212,6 +214,131 @@ public sealed class AppMenuBarTests
         Assert.Equal(["save", "undo"], log);
     }
 
+    /// <summary>
+    /// Titles that read dictionaries follow the window's language: a menu's title the app reads from its own dictionary, and the
+    /// title an action entry with no title takes from its action's dictionary entry. An action entry shows the keys of the row
+    /// that asks for its action.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An app that supports en and ja, with the OS's language en-US. The action <c>Shut</c> is registered, its title the
+    ///   primitives' <c>closeButtonLabel</c>. A menu bar of one menu titled <c>AppStrings.Greeting("_Ann")</c>, whose entries are an
+    ///   action entry with no title that names <c>Shut</c>, and an action entry "Copy" that names <c>TextActions.Copy</c>. Below it,
+    ///   a focused text field, which handles <c>Shut</c> too.
+    ///
+    /// Steps:
+    /// - Read the bar's item. Press F10 and Down; read the entries; press Esc twice. Change the OS's language to ja-JP; settle; read
+    ///   the bar's item. Press F10 and Down; read the entries.
+    ///
+    /// Expected:
+    /// - In en, the bar's item is "Hello, Ann!" with the key A, and the entries are "Close" and "Copy", the latter with the
+    ///   keyboard shortcut "Ctrl+C". In ja, the bar's item is "こんにちは、Ann さん" with the key A, and the first entry is "閉じる".
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task TitlesFromDictionaries_FollowTheLanguage_AndAnActionEntryShowsItsKeys()
+    {
+        ActionRegistry.Register("app_menu_bar_tests::Shut", typeof(Shut), static () => new Shut());
+        ActionRegistry.Title(typeof(Shut), static () => PrimitiveStrings.Use().Get().CloseButtonLabel);
+        Element focused = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+            {
+                Element bar = MenuBar([
+                    new AppSubmenu(
+                        () => AppStrings.Use().Get().Greeting("_Ann"),
+                        () => [new AppMenuAction(new Shut()), new AppMenuAction(new TextActions.Copy()) { Title = () => "Copy" }]
+                    ),
+                ]);
+                focused = TextField(Signal.Create("abc")).Width(200).OnAction((in ActionEvent<Shut> _) => { });
+                return Column(bar, focused);
+            },
+            new HeadlessOptions { SupportedLocales = [CldrLocales.En, CldrLocales.Ja], SystemLocales = ["en-US"] }
+        );
+        _ = app.PumpAndSettle();
+        Assert.True(app.Focus(focused));
+        _ = app.PumpAndSettle();
+
+        AccessibilityNodeInfo englishBar = BarItem(app);
+        Press(app, Key.F10, Key.Down);
+        AccessibilityNodeInfo[] english = Entries(app);
+        Press(app, Key.Escape, Key.Escape);
+        app.SetSystemLocales(["ja-JP"]);
+        _ = app.PumpAndSettle();
+        AccessibilityNodeInfo japaneseBar = BarItem(app);
+        Press(app, Key.F10, Key.Down);
+        AccessibilityNodeInfo[] japanese = Entries(app);
+
+        Assert.Equal(("Hello, Ann!", (char?)'A'), (englishBar.Name, englishBar.AccessKey));
+        Assert.Equal(["Close", "Copy"], english.Select(e => e.Name));
+        Assert.Equal([null, "Ctrl+C"], english.Select(e => e.KeyboardShortcut));
+        Assert.Equal(("こんにちは、Ann さん", (char?)'A'), (japaneseBar.Name, japaneseBar.AccessKey));
+        Assert.Equal("閉じる", japanese[0].Name);
+    }
+
+    /// <summary>
+    /// A check of a menu made from data follows its signal while the menu is open, for an action entry and a callback entry.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A menu bar of one menu whose entries are an action entry "Ping", which the focused box handles, and a callback entry
+    ///   "Wrap", both checked by one signal that is true.
+    ///
+    /// Steps:
+    /// - Press F10 and Down; settle; read the entries' Checked states. Set the signal to false; settle; read them again.
+    ///
+    /// Expected:
+    /// - Both are checked, then neither, with the menu still open.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task ChecksFromData_FollowTheirSignal_WhileTheMenuIsOpen()
+    {
+        Signal<bool> on = null!;
+        Element focused = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+            {
+                on = Signal.Create(true);
+                Element bar = MenuBar([
+                    new AppSubmenu(
+                        () => "File",
+                        () =>
+                            [
+                                new AppMenuAction(new Ping()) { Title = () => "Ping", Checked = on },
+                                new AppMenuCommand(() => "Wrap") { OnSelect = () => { }, Checked = on },
+                            ]
+                    ),
+                ]);
+                focused = Box().Width(60).Height(20).Focusable().OnAction((in ActionEvent<Ping> _) => { });
+                return Column(bar, focused);
+            },
+            new HeadlessOptions { Width = 400, Height = 300 }
+        );
+        _ = app.PumpAndSettle();
+        Assert.True(app.Focus(focused));
+        _ = app.PumpAndSettle();
+
+        Press(app, Key.F10, Key.Down);
+        bool[] before = Checks(app);
+        on.Set(false);
+        _ = app.PumpAndSettle();
+        bool[] after = Checks(app);
+
+        Assert.Equal([true, true], before);
+        Assert.Equal([false, false], after);
+        Assert.NotEmpty(app.Popups);
+    }
+
+    private static AccessibilityNodeInfo BarItem(HeadlessApp app) => app.AccessibilityOf(app.FindByRole(SemanticsRole.MenuItem)[0]);
+
+    // The entries of the open menu: the menu items after the bar's one item.
+    private static AccessibilityNodeInfo[] Entries(HeadlessApp app) =>
+        [.. app.FindByRole(SemanticsRole.MenuItem).Skip(1).Select(e => app.AccessibilityOf(e))];
+
+    private static bool[] Checks(HeadlessApp app) =>
+        [.. app.FindByRole(SemanticsRole.MenuItemCheckBox).Select(e => app.AccessibilityOf(e).States.HasFlag(SemanticsStates.Checked))];
+
     private static void Press(HeadlessApp app, params Key[] keys)
     {
         foreach (Key key in keys)
@@ -225,6 +352,8 @@ public sealed class AppMenuBarTests
     private sealed class Ping : IAction;
 
     private sealed class Other : IAction;
+
+    private sealed class Shut : IAction;
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage(
         "Naming",
