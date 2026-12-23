@@ -161,6 +161,9 @@
 //   tabs --closes <n>          n scenes of twenty tabs of 2,001 nodes, each tab closed by Delete, for a trace that counts the objects of a close
 //   tab-overview               no window: a tab overview of 20 and 50 tabs at 100, 150, and 200 % on the hardware's device: the frames that
 //                              draw the pictures, their stages and GPU time, the frames after them, and the memory (row B5, TabOverviewCost.cs)
+//   tile-clip [--first-unclipped]  no window: 100 dark Fluent tiles with pictures on the hardware's device, with and without the
+//                              rounded clip of their corners, alternating every 60 frames: the build stage, the draw, the GPU time,
+//                              the bytes, and the layers (row B4's 13a, TileClipCost.cs)
 //   page-stack                 ten pages of 1,001 nodes: the frames of going on to a new page and of Alt+Left back, their stages and
 //                              bytes (row NS1, PageStackCost.cs)
 //   select                     a 10-option select over the todo sample: the frame that opens it, and its key and hover frames (row P02d2)
@@ -476,6 +479,7 @@ return SceneErrors.Finish(
         : args.Length > 2 && args[1] == "--closes" ? TabsCost.Closes(Number(2, 1))
         : TabsCost.Run(),
         "tab-overview" => TabOverviewCost.Run(),
+        "tile-clip" => TileClipCost.Run(args.Contains("--first-unclipped")),
         "page-stack" => PageStackCost.Run(),
         "slider" => SliderCost.Run(),
         "number-box" => NumberBoxCost.Run(),

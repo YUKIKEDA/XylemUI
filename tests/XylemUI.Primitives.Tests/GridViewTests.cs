@@ -560,6 +560,51 @@ public sealed partial class GridViewTests
     }
 
     /// <summary>
+    /// With a move transition the tiles slide across the grid to their shifts, along both axes.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A multiple grid with OnMove that records the request, a preview of its own, and a slide of 100 ms, linear.
+    ///
+    /// Steps:
+    /// - Drag i1 (75, 30) to (160, 50), the first half of i7 across; a frame; 50 ms; read the drawn shifts of i3 and i4; settle; read
+    ///   them; press Esc; release; settle.
+    ///
+    /// Expected:
+    /// - i3 at (−25, 0) and i4 at (+75, −10) halfway; (−50, 0) and (+150, −20) at the end.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Drag_WithAMoveTransition_TilesSlideAcrossTheGrid()
+    {
+        var asked = new List<string>();
+        var options = new ListBoxOptions<string, string>
+        {
+            OnMove = (keys, target) => asked.Add("[" + string.Join(' ', keys) + "] " + (target.AtEnd ? "end" : target.Before)),
+            MovePreview = _ => Box().Width(10).Height(10),
+            MoveTransition = new MoveTransition(TimeSpan.FromMilliseconds(100), Curve.Linear),
+        };
+        await using Scene scene = await Scene.StartAsync(SelectionMode.Multiple, options, focus: null);
+
+        scene.App.Pointer.Move(75, 30);
+        scene.App.Pointer.Down(PointerButton.Left);
+        scene.App.Pointer.Move(110, 40);
+        scene.App.Pointer.Move(160, 50);
+        scene.App.Pump(TimeSpan.Zero);
+        scene.App.Pump(TimeSpan.FromMilliseconds(50));
+        Vector2[] half = [scene.Drawn("i3"), scene.Drawn("i4")];
+        _ = scene.App.PumpAndSettle();
+        Vector2[] end = [scene.Drawn("i3"), scene.Drawn("i4")];
+        _ = scene.App.Keyboard.Press(Key.Escape);
+        scene.App.Pointer.Up(PointerButton.Left);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal([new Vector2(-25, 0), new Vector2(75, -10)], half);
+        Assert.Equal([new Vector2(-50, 0), new Vector2(150, -20)], end);
+        Assert.Empty(asked);
+    }
+
+    /// <summary>
     /// The second half of a tile puts the place after it; past the last tile of a line the place is the line's end; and a drag back
     /// moves the tiles between on, the one at a line's end to the next line's start (the author's proposal 2, Issue #1095's comment
     /// 7906488679).
@@ -939,6 +984,10 @@ public sealed partial class GridViewTests
 
         // The translation the grid wrote on an item's tile.
         public Vector2 Shift(string item) => App.Tree.Nodes.GetRef(Row(item).Node).Visual?.Transform is { } m ? m.Translation : Vector2.Zero;
+
+        // The shift a frame drew: the transition's value on the screen, or the tile's own transform.
+        public Vector2 Drawn(string item) =>
+            App.Tree.Nodes.GetRef(Row(item).Node).Visual?.Transitions?.ShownTransform is { } m ? m.Translation : Shift(item);
 
         // A drag from a point to another, through a point between them: the shifts of the items read before the release.
         public Vector2[] Drag((int X, int Y) from, (int X, int Y) to, params string[] items)

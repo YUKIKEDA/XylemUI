@@ -125,7 +125,7 @@ public static partial class Primitive
             }
 
             _tree.SetNodeWatcher(_root, this);
-            Element = root.PartKeyContext(PrimitiveKeyBindings.SliderContext)
+            Element = root.PartKeyContext(options.KeyContext)
                 .OnActionsOf<SliderAction>(Act)
                 .On(PointerEventKind.Down, EventPhase.Bubble, Down)
                 .On(PointerEventKind.Move, EventPhase.Bubble, Move)
@@ -547,6 +547,17 @@ public static partial class Primitive
                 SliderStep.ToMinimum => low,
                 _ => high,
             };
+
+            // A slider that wraps goes on from the other end when a step would leave the range from its end, as WinUI's color
+            // spectrum (ColorHelpers.cpp lines 20 to 95, IncrementColorChannel).
+            if (_options.Wraps && e.Action.Step is not (SliderStep.ToMinimum or SliderStep.ToMaximum))
+            {
+                next =
+                    next > high && value >= high ? low
+                    : next < low && value <= low ? high
+                    : next;
+            }
+
             SetAndEnd(thumb.Kind, next);
             thumb.OpenTip(TipInput.Keyboard);
         }
@@ -599,7 +610,7 @@ public static partial class Primitive
         public string? ValueText => _slider.ValueTextOf(Kind);
 
         /// <inheritdoc/>
-        public string? Name => _slider.Tree.AppAccessibilityOf(_slider.Root)?.Name;
+        public string? Name => _slider.Tree.AppAccessibilityOf(_slider.Root)?.Name ?? _slider.Options.DefaultName?.Invoke();
 
         // Places the thumb over the track, takes the focus, and tells assistive technology it is a slider.
         public void Build()

@@ -1223,3 +1223,89 @@ public static class TokenFieldActions
     [Action("tokenfield::Remove")]
     public sealed class Remove : IAction;
 }
+
+/// <summary>
+/// An action of a color area (design §13.1, "選ぶ組の残り", "色の選択"; §7, "The default keys and actions"): the base type of the part's
+/// actions, so that the part has one handler for them all.
+/// </summary>
+public abstract class ColorAreaAction : IAction
+{
+    /// <summary>
+    /// Initializes a new instance of the <see cref="ColorAreaAction"/> class.
+    /// </summary>
+    private protected ColorAreaAction() { }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the move is the large one, 10 percent, as with Control; otherwise 1 percent.
+    /// </summary>
+    public bool Large { get; set; }
+
+    /// <summary>
+    /// Gets the direction of the move along the saturation: -1, 0, or 1.
+    /// </summary>
+    internal abstract int Saturation { get; }
+
+    /// <summary>
+    /// Gets the direction of the move along the value: -1, 0, or 1.
+    /// </summary>
+    internal abstract int Value { get; }
+}
+
+/// <summary>
+/// The actions of a color area (design §13.1, "選ぶ組の残り", "色の選択"; §7, "The default keys and actions"). The area stops at its
+/// edges.
+/// </summary>
+public static class ColorAreaActions
+{
+    /// <summary>
+    /// Lowers the saturation; the default of the left arrow, and with Control the large move.
+    /// </summary>
+    [Action("colorarea::Left")]
+    public sealed class Left : ColorAreaAction
+    {
+        /// <inheritdoc/>
+        internal override int Saturation => -1;
+
+        /// <inheritdoc/>
+        internal override int Value => 0;
+    }
+
+    /// <summary>
+    /// Raises the saturation; the default of the right arrow, and with Control the large move.
+    /// </summary>
+    [Action("colorarea::Right")]
+    public sealed class Right : ColorAreaAction
+    {
+        /// <inheritdoc/>
+        internal override int Saturation => 1;
+
+        /// <inheritdoc/>
+        internal override int Value => 0;
+    }
+
+    /// <summary>
+    /// Raises the value; the default of the up arrow, and with Control the large move.
+    /// </summary>
+    [Action("colorarea::Up")]
+    public sealed class Up : ColorAreaAction
+    {
+        /// <inheritdoc/>
+        internal override int Saturation => 0;
+
+        /// <inheritdoc/>
+        internal override int Value => 1;
+    }
+
+    /// <summary>
+    /// Lowers the value; the default of the down arrow, and with Control the large move.
+    /// </summary>
+    [Action("colorarea::Down")]
+    public sealed class Down : ColorAreaAction
+    {
+        /// <inheritdoc/>
+        internal override int Saturation => 0;
+
+        /// <inheritdoc/>
+        internal override int Value => -1;
+    }
+}

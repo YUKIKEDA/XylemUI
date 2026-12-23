@@ -719,7 +719,7 @@ public sealed class FluentStateGroupTests
 
     // The color of the first run of glyphs the frame drew whose first glyph starts inside a node's box: a tab's content shown,
     // before the content laid out under it in the strong text.
-    private static Color GlyphIn(HeadlessApp app, NodeHandle node)
+    internal static Color GlyphIn(HeadlessApp app, NodeHandle node)
     {
         Rect box = app.Frames.WindowBox(node);
         Color? found = null;

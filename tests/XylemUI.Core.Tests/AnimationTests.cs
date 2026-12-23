@@ -330,6 +330,52 @@ public sealed partial class AnimationTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// A transition stopped with a duration of 0 draws each target at once, and one started again moves from the value drawn last,
+    /// not from the value it showed before it stopped.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A box of 10 x 10 whose background is a signal at red, with a transition of the background, 100 ms, linear; drawn once.
+    ///
+    /// Steps:
+    /// - Set blue; frames at +0, +50. Stop the transition; set gray; a frame. Start it again at 100 ms; a frame; set red; frames at
+    ///   +0, +50.
+    ///
+    /// Expected:
+    /// - Halfway (0x80, 0, 0x80) at +50; gray at once after the stop; gray on the frame after the start; halfway between gray and red
+    ///   at +50 after red.
+    /// </remarks>
+    [Fact]
+    public void Transition_StoppedAndStartedAgain_MovesFromTheValueDrawnLast() =>
+        ui.Invoke(() =>
+        {
+            using var scene = new Scene();
+            var paint = Signal.Create<Paint>(Red);
+            Element box = default;
+            scene.Mount(() =>
+                box = Box().Width(10).Height(10).Background(paint).Transition(NodeProperties.Background, TimeSpan.FromMilliseconds(100))
+            );
+
+            paint.Set(Blue);
+            scene.Frame(0);
+            scene.Frame(50);
+            Assert.Equal([new Color(0x80, 0, 0x80)], scene.Fills());
+
+            _ = box.Transition(NodeProperties.Background, TimeSpan.Zero);
+            paint.Set(Gray);
+            scene.Frame(16);
+            Assert.Equal([Gray], scene.Fills());
+
+            _ = box.Transition(NodeProperties.Background, TimeSpan.FromMilliseconds(100));
+            scene.Frame(16);
+            Assert.Equal([Gray], scene.Fills());
+            paint.Set(Red);
+            scene.Frame(0);
+            scene.Frame(50);
+            Assert.Equal([new Color(0xC0, 0x40, 0x40)], scene.Fills());
+        });
+
+    /// <summary>
     /// A transition follows a pseudo-state's look too: the hovered background comes in over the duration and goes back the same way.
     /// </summary>
     /// <remarks>

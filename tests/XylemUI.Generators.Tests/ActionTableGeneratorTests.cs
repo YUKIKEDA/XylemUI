@@ -86,8 +86,16 @@ public sealed class ActionTableGeneratorTests
         Assert.Empty(result.CompilerErrors);
         string source = Assert.Single(result.Sources);
         Assert.Contains("public static class Demo_LibActions", source, StringComparison.Ordinal);
-        Assert.Contains("Register<global::Demo.Open>(\"demo::Open\", static () => new global::Demo.Open());", source, StringComparison.Ordinal);
-        Assert.Contains("Register<global::Demo.Close>(\"demo::Close\", static () => new global::Demo.Close());", source, StringComparison.Ordinal);
+        Assert.Contains(
+            "Register(\"demo::Open\", typeof(global::Demo.Open), static () => new global::Demo.Open());",
+            source,
+            StringComparison.Ordinal
+        );
+        Assert.Contains(
+            "Register(\"demo::Close\", typeof(global::Demo.Close), static () => new global::Demo.Close());",
+            source,
+            StringComparison.Ordinal
+        );
 
         // An action with no public property is compared by its type alone: the table gives it no comparison.
         Assert.DoesNotContain("ActionRegistry.Compare", source, StringComparison.Ordinal);
@@ -361,7 +369,7 @@ public sealed class ActionTableGeneratorTests
         Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
         Assert.True(diagnostic.Location.IsInSource || diagnostic.Location.Kind == LocationKind.ExternalFile);
         string table = Assert.Single(result.Sources);
-        Assert.Contains("\"demo::Good\", static () => new global::Good()", table, StringComparison.Ordinal);
+        Assert.Contains("\"demo::Good\", typeof(global::Good), static () => new global::Good()", table, StringComparison.Ordinal);
         Assert.DoesNotContain("Zap", table, StringComparison.Ordinal);
     }
 
@@ -434,14 +442,18 @@ public sealed class ActionTableGeneratorTests
         Assert.Empty(jump.GeneratorDiagnostics);
         Assert.Empty(jump.CompilerErrors);
         Assert.Contains(
-            "Register<global::Jump>(\"demo::Jump\", static () => new global::Jump(), Set0);",
+            "Register(\"demo::Jump\", typeof(global::Jump), static () => new global::Jump(), Set0);",
             Assert.Single(jump.Sources),
             StringComparison.Ordinal
         );
-        Assert.Contains("ActionRegistry.Compare<global::Jump>(Same0);", jump.Sources[0], StringComparison.Ordinal);
-        Assert.Contains("private static bool Same0(global::Jump left, global::Jump right) =>", jump.Sources[0], StringComparison.Ordinal);
+        Assert.Contains("ActionRegistry.Compare(typeof(global::Jump), Same0);", jump.Sources[0], StringComparison.Ordinal);
         Assert.Contains(
-            "global::System.Collections.Generic.EqualityComparer<int>.Default.Equals(left.Line, right.Line);",
+            "private static bool Same0(global::XylemUI.IAction left, global::XylemUI.IAction right) =>",
+            jump.Sources[0],
+            StringComparison.Ordinal
+        );
+        Assert.Contains(
+            "global::System.Collections.Generic.EqualityComparer<int>.Default.Equals(((global::Jump)left).Line, ((global::Jump)right).Line);",
             jump.Sources[0],
             StringComparison.Ordinal
         );
@@ -506,8 +518,8 @@ public sealed class ActionTableGeneratorTests
     ///
     /// Expected:
     /// - No diagnostic and no compiler error. <c>Jump</c> and <c>Scroll</c> are registered with a setter and <c>Plain</c>
-    ///   without. The source has <c>action = action with { Line = parsed };</c>, <c>parsed = global::Mode.Fast;</c>,
-    ///   <c>action.Lines = parsed;</c>, and reads the numbers with the invariant culture; it mentions neither <c>Kind</c> nor
+    ///   without. The source has <c>action = typed with { Line = parsed };</c>, <c>parsed = global::Mode.Fast;</c>,
+    ///   <c>typed.Lines = parsed;</c>, and reads the numbers with the invariant culture; it mentions neither <c>Kind</c> nor
     ///   <c>Hidden</c>.
     /// </remarks>
     [Fact]
@@ -542,12 +554,16 @@ public sealed class ActionTableGeneratorTests
         Assert.Empty(result.GeneratorDiagnostics);
         Assert.Empty(result.CompilerErrors);
         string table = Assert.Single(result.Sources);
-        Assert.Contains("Register<global::Jump>(\"demo::Jump\", static () => new global::Jump(), Set0);", table, StringComparison.Ordinal);
-        Assert.Contains("Register<global::Plain>(\"demo::Plain\", static () => new global::Plain());", table, StringComparison.Ordinal);
-        Assert.Contains("Register<global::Scroll>(\"demo::Scroll\", static () => new global::Scroll(), Set2);", table, StringComparison.Ordinal);
-        Assert.Contains("action = action with { Line = parsed };", table, StringComparison.Ordinal);
+        Assert.Contains("Register(\"demo::Jump\", typeof(global::Jump), static () => new global::Jump(), Set0);", table, StringComparison.Ordinal);
+        Assert.Contains("Register(\"demo::Plain\", typeof(global::Plain), static () => new global::Plain());", table, StringComparison.Ordinal);
+        Assert.Contains(
+            "Register(\"demo::Scroll\", typeof(global::Scroll), static () => new global::Scroll(), Set2);",
+            table,
+            StringComparison.Ordinal
+        );
+        Assert.Contains("action = typed with { Line = parsed };", table, StringComparison.Ordinal);
         Assert.Contains("parsed = global::Mode.Fast;", table, StringComparison.Ordinal);
-        Assert.Contains("action.Lines = parsed;", table, StringComparison.Ordinal);
+        Assert.Contains("typed.Lines = parsed;", table, StringComparison.Ordinal);
         Assert.Contains("global::System.Globalization.CultureInfo.InvariantCulture", table, StringComparison.Ordinal);
         Assert.DoesNotContain("Kind", table, StringComparison.Ordinal);
         Assert.DoesNotContain("Hidden", table, StringComparison.Ordinal);
@@ -583,7 +599,7 @@ public sealed class ActionTableGeneratorTests
         Assert.Equal(DiagnosticSeverity.Warning, diagnostic.Severity);
         Assert.Contains("Zap.When", diagnostic.GetMessage(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal);
         Assert.Contains(
-            "Register<global::Zap>(\"demo::Zap\", static () => new global::Zap());",
+            "Register(\"demo::Zap\", typeof(global::Zap), static () => new global::Zap());",
             Assert.Single(result.Sources),
             StringComparison.Ordinal
         );

@@ -2,7 +2,9 @@ namespace XylemUI;
 
 /// <summary>
 /// How a container distributes its free space (CSS's <c>justify-content</c>, design §2.13, "The alignment of a container"): in
-/// a row or a column, the space of a line along the main axis; in a grid, the space around and between the columns.
+/// a row or a column, the space of a line along the main axis; in a grid, the space around and between the columns. The same
+/// values give <see cref="ElementExtensions.AlignContent"/> its distribution across the lines, a grid's rows, or a block's
+/// children.
 /// </summary>
 public enum JustifyContent : byte
 {

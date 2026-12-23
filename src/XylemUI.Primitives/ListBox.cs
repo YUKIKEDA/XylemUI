@@ -5,14 +5,18 @@ using NodeHandle = XylemUI.Handle<XylemUI.UiNode>;
 namespace XylemUI.Primitives;
 
 /// <summary>
-/// What the function that makes a list box's row sees of it (design §13.1, "The list and data group", "The looks"): the item, and
-/// whether it is selected. A selected row also has the pseudo-state <c>Selected</c>, which a look shows with
-/// <see cref="ElementExtensions.Selected"/>; the signal is for the values that change the row's structure.
+/// What the function that makes a list box's row sees of it (design §13.1, "The list and data group", "The looks"): the item,
+/// whether it is selected, and whether a drag moves it. A selected row also has the pseudo-state <c>Selected</c>, which a look shows
+/// with <see cref="ElementExtensions.Selected"/>; the signal is for the values that change the row's structure.
 /// </summary>
 /// <typeparam name="T">The type of an item.</typeparam>
 /// <param name="Item">The item, written again when the item of the row's key changes.</param>
 /// <param name="IsSelected">Whether the row's item is selected.</param>
-public readonly record struct ListRowLook<T>(IReadOnlySignal<T> Item, IReadOnlySignal<bool> IsSelected)
+/// <param name="IsMoving">Whether a drag of <see cref="ListBoxOptions{T, TKey}.OnMove"/> moves the row (design §13.1, "Reordering",
+/// and the owner's decision 8 in Issue #1095's comment 7947790230): true from the drag's start to its end, dropped or cancelled, for
+/// each row that moves, a row made while the drag goes on included, and always for the preview made from the look. A drag ends the
+/// row's pressed state, so a theme shows the row that moves with this signal. Alt and an arrow move rows without it.</param>
+public readonly record struct ListRowLook<T>(IReadOnlySignal<T> Item, IReadOnlySignal<bool> IsSelected, IReadOnlySignal<bool> IsMoving)
 {
     /// <inheritdoc/>
     public override string ToString()
@@ -110,6 +114,27 @@ public sealed record ListBoxOptions<T, TKey>
     /// of the row dragged again for its item. It is called when a drag starts.
     /// </summary>
     public Func<IReadOnlyList<TKey>, Element>? MovePreview { get; init; }
+
+    /// <summary>
+    /// Gets how the rows slide to the shifts a drag of <see cref="OnMove"/> writes on them (design §13.1, "Reordering", and the
+    /// owner's decision 12 in Issue #1095); <see langword="null"/>, the default, moves them at once. From a drag's start the rows
+    /// follow their shifts over the duration: those that make room and the dragged row going to the place, along a list or across the
+    /// tiles of a grid view. After a drop the app answers by writing the moved items, and the rows take their new places at once, so
+    /// that a row does not slide again from its shift; when the items are not written in the call (the app refused the move, or
+    /// writes it later), and after a drag that drops nothing (Escape, or a release outside the list), the rows slide back, and items
+    /// written while they slide put them at their places at once. The OS's setting of reduced motion moves them at once. A list made
+    /// with groups moves no rows and reads none.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The duration is not more than 0.</exception>
+    public MoveTransition? MoveTransition
+    {
+        get;
+        init =>
+            field =
+                value is not { } motion || motion.Duration > TimeSpan.Zero
+                    ? value
+                    : throw new ArgumentOutOfRangeException(nameof(MoveTransition), value, "A slide lasts more than 0.");
+    }
 
     /// <summary>
     /// Gets a value indicating whether a drag from the list's empty room selects the rows of the rectangle it spans (design §13.1,
@@ -419,6 +444,17 @@ public static partial class Primitive
             var row = new Row(key(item.Get()));
             Computed<bool> isSelected = Computed.Create(() => _mode != SelectionMode.None && selection.IsSelected(row.Key));
 
+            // A list whose rows move gives each row its own signal of the drag; the others share one that stays false.
+            if (CanMove)
+            {
+                row.Moving = Signal.Create(_dragging && MovesKey(row.Key));
+                _makingMoving = row.Moving;
+            }
+            else
+            {
+                _makingMoving = _notMoving ??= Signal.Create(false);
+            }
+
             // The row keeps the focus where it is on a press, and the press's handler focuses it after selecting: the range of Shift with
             // no anchor starts at the row focused before the press (Down).
             Element element = MakeLook(item, row.Key, isSelected);
@@ -449,6 +485,14 @@ public static partial class Primitive
             NodeHandle node = element.Node;
             row.Node = node;
             _rowOf[row.Key] = row;
+
+            // A row of a list that slides follows its drawn shift from the start, so that a slide starts from where it is (a transition
+            // set on a node already drawn would take its next value at once).
+            if (CanMove)
+            {
+                Slide(node, _sliding);
+            }
+
             _rowAt[node] = row;
             _ = Effect.Create(() =>
             {
@@ -486,7 +530,7 @@ public static partial class Primitive
 
         // Makes the look of a row, before the list makes it take the focus.
         protected virtual Element MakeLook(IReadOnlySignal<T> item, TKey k, IReadOnlySignal<bool> isSelected) =>
-            look(new ListRowLook<T>(item, isSelected));
+            look(new ListRowLook<T>(item, isSelected, _makingMoving!));
 
         // The number of the items a selection of all counts from: the list's, or a tree's known nodes.
         protected virtual int ItemTotal(IReadOnlyList<T> list) => list.Count;
@@ -495,6 +539,9 @@ public static partial class Primitive
         // they are gone, and a list that requires a selection selects one.
         private void ItemsChanged()
         {
+            // Items written while rows slide put them at their places at once (ListBoxOptions.MoveTransition).
+            StopSliding();
+
             IReadOnlyList<T> list = items.Get();
             TakeItems(list);
             _items = list;
@@ -1308,6 +1355,9 @@ public static partial class Primitive
 
             // Whether a drag's gap moved the row from its place (ShowGap).
             public bool Shifted { get; set; }
+
+            // Whether a drag moves the row, in a list whose rows move (ListRowLook.IsMoving).
+            public Signal<bool>? Moving { get; set; }
         }
     }
 }

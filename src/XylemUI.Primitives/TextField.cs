@@ -318,6 +318,21 @@ public static partial class Primitive
                 });
             }
 
+            if (options.DefaultName is { } named)
+            {
+                // The part's name, under the app's and a label's (design §4.4.1, "Folding on Windows"), written over what the field's
+                // part wrote since; a change of the locale writes it again, a keystroke does not.
+                _ = Effect.Create(() =>
+                {
+                    string name = named();
+                    AccessibilityInfo now = _tree.PartAccessibilityOf(_field) ?? edit;
+                    if (!string.Equals(now.Name, name, StringComparison.Ordinal))
+                    {
+                        _tree.SetPartAccessibility(_field, now with { Name = name });
+                    }
+                });
+            }
+
             // Assistive technology's SetValue is a user's edit of the whole text: it passes the formatters, MaxLength among them, and a
             // field of one line keeps the first line (design §13.1, "編集の通り道"). The provider refuses it for a field that is
             // read-only or disabled (design §4.4.1).

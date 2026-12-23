@@ -249,7 +249,10 @@ public static partial class Fluent
         private static Element Text(Element header, Element? description) => description is { } help ? Column(header, help) : Column(header);
 
         // The text and the part in a row, the part at the end; the part wraps below the text while the row is narrower than the
-        // threshold (SC lines 313 to 326: the RightWrapped state).
+        // threshold (SC lines 313 to 326: the RightWrapped state). The text takes the room the part leaves from a basis of 0, so a
+        // long description wraps and the part keeps its width, as in SettingsCard's columns of Auto, *, Auto, and Auto (SC lines 199
+        // to 205), whose part is in an Auto column (lines 452 to 454). With the text's basis its content's width, a description
+        // wider than the row would shrink the part too (Issue #1584).
         private Element Lay(Element text, Element control)
         {
             if (control.IsNone)
@@ -257,7 +260,7 @@ public static partial class Fluent
                 return text;
             }
 
-            _ = ThemeLayout.Grow(text).Margin(0, 0, SettingsSizes.HeaderAfter, 0);
+            _ = ThemeLayout.Share(text, 1).Margin(0, 0, SettingsSizes.HeaderAfter, 0);
             Element row = Row(text, control).AlignItems(AlignItems.Center);
             if (_nested)
             {

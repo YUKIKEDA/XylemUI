@@ -36,12 +36,13 @@ internal abstract record LayoutAlgorithm
 
     /// <summary>
     /// Returns this layout with the container's alignments replaced where a value is given, this same object when nothing changes,
-    /// or <see langword="null"/> when it has no container alignment (a block or a virtualized list).
+    /// or <see langword="null"/> when it lacks one of the alignments given (design §2.13, "The alignment of one child, the lines,
+    /// and overflow"): a flex container has no <c>justify-items</c>, a block no <c>justify-content</c> or <c>align-items</c>, and
+    /// a virtualized list, a viewbox, and a table's row none.
     /// </summary>
-    /// <param name="justify">The new <c>justify-content</c>, or <see langword="null"/> to keep it.</param>
-    /// <param name="align">The new <c>align-items</c>, or <see langword="null"/> to keep it.</param>
+    /// <param name="alignment">The new alignments; a <see langword="null"/> field keeps its value.</param>
     /// <returns>The layout with the alignments, this object, or <see langword="null"/>.</returns>
-    internal virtual LayoutAlgorithm? WithContainerAlignment(ContentAlignment? justify, ItemAlignment? align) => null;
+    internal virtual LayoutAlgorithm? WithContainerAlignment(in ContainerAlignment alignment) => null;
 
     /// <summary>
     /// Returns this layout with its main axis reversed, this same object when it is already reversed, or <see langword="null"/>
@@ -73,6 +74,22 @@ internal abstract record LayoutAlgorithm
         /// Gets a block with CSS's initial values.
         /// </summary>
         public static Block Instance { get; } = new(default(BlockProps));
+
+        /// <inheritdoc/>
+        internal override LayoutAlgorithm? WithContainerAlignment(in ContainerAlignment alignment)
+        {
+            if (alignment.JustifyContent is not null || alignment.AlignItems is not null)
+            {
+                return null;
+            }
+
+            BlockProps props = Props with
+            {
+                JustifyItems = alignment.JustifyItems ?? Props.JustifyItems,
+                AlignContent = alignment.AlignContent ?? Props.AlignContent,
+            };
+            return props == Props ? this : new Block(props);
+        }
     }
 
     /// <summary>
@@ -108,9 +125,19 @@ internal abstract record LayoutAlgorithm
             Props.RowGap.Equals(gap) && Props.ColumnGap.Equals(gap) ? this : new Flex(Props with { RowGap = gap, ColumnGap = gap });
 
         /// <inheritdoc/>
-        internal override LayoutAlgorithm WithContainerAlignment(ContentAlignment? justify, ItemAlignment? align)
+        internal override LayoutAlgorithm? WithContainerAlignment(in ContainerAlignment alignment)
         {
-            FlexProps props = Props with { JustifyContent = justify ?? Props.JustifyContent, AlignItems = align ?? Props.AlignItems };
+            if (alignment.JustifyItems is not null)
+            {
+                return null;
+            }
+
+            FlexProps props = Props with
+            {
+                JustifyContent = alignment.JustifyContent ?? Props.JustifyContent,
+                AlignItems = alignment.AlignItems ?? Props.AlignItems,
+                AlignContent = alignment.AlignContent ?? Props.AlignContent,
+            };
             return props == Props ? this : new Flex(props);
         }
 
@@ -147,9 +174,15 @@ internal abstract record LayoutAlgorithm
             Props.RowGap.Equals(gap) && Props.ColumnGap.Equals(gap) ? this : new Grid(Props with { RowGap = gap, ColumnGap = gap });
 
         /// <inheritdoc/>
-        internal override LayoutAlgorithm WithContainerAlignment(ContentAlignment? justify, ItemAlignment? align)
+        internal override LayoutAlgorithm WithContainerAlignment(in ContainerAlignment alignment)
         {
-            GridProps props = Props with { JustifyContent = justify ?? Props.JustifyContent, AlignItems = align ?? Props.AlignItems };
+            GridProps props = Props with
+            {
+                JustifyContent = alignment.JustifyContent ?? Props.JustifyContent,
+                AlignItems = alignment.AlignItems ?? Props.AlignItems,
+                AlignContent = alignment.AlignContent ?? Props.AlignContent,
+                JustifyItems = alignment.JustifyItems ?? Props.JustifyItems,
+            };
             return props == Props ? this : new Grid(props);
         }
     }
@@ -226,6 +259,34 @@ internal abstract record LayoutAlgorithm
             var text = RecordText.Begin("Viewbox");
             return RecordText.End(text, PrintMembers(text));
         }
+    }
+}
+
+/// <summary>
+/// The container alignments one write gives (<see cref="LayoutAlgorithm.WithContainerAlignment"/>): each field is the new value,
+/// or <see langword="null"/> to keep the one there.
+/// </summary>
+/// <param name="JustifyContent">The new <c>justify-content</c>.</param>
+/// <param name="AlignItems">The new <c>align-items</c>.</param>
+/// <param name="AlignContent">The new <c>align-content</c>.</param>
+/// <param name="JustifyItems">The new <c>justify-items</c>.</param>
+internal readonly record struct ContainerAlignment(
+    ContentAlignment? JustifyContent = null,
+    ItemAlignment? AlignItems = null,
+    ContentAlignment? AlignContent = null,
+    ItemAlignment? JustifyItems = null
+)
+{
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "ContainerAlignment";
+        }
+
+        var text = RecordText.Begin("ContainerAlignment");
+        return RecordText.End(text, PrintMembers(text));
     }
 }
 

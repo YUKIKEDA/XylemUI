@@ -875,6 +875,7 @@ public sealed partial class ListBoxTests
         private readonly Dictionary<string, Element> _rows = [];
         private readonly Dictionary<NodeHandle, string> _names = [];
         private readonly Dictionary<string, int> _looks = [];
+        private readonly Dictionary<string, IReadOnlySignal<bool>> _moving = [];
         private bool _horizontal;
         private int _rootKeys;
 
@@ -910,7 +911,8 @@ public sealed partial class ListBoxTests
             float paddingRight = 0,
             bool horizontal = false,
             int groupItems = 10,
-            IEqualityComparer<IReadOnlyList<string>>? itemsComparer = null
+            IEqualityComparer<IReadOnlyList<string>>? itemsComparer = null,
+            HeadlessOptions? app = null
         )
         {
             var list = Signal.Create<IReadOnlyList<string>>(items ?? [.. Enumerable.Range(0, 100).Select(i => $"i{i}")], itemsComparer);
@@ -920,7 +922,7 @@ public sealed partial class ListBoxTests
                 options = (options ?? new ListBoxOptions<string, string>()) with { Orientation = SemanticsOrientation.Horizontal };
             }
 
-            scene.App = await HeadlessApp.StartAsync(() =>
+            Element Root()
             {
                 scene.Before = Box().Width(50).Height(20).Focusable();
                 scene.Box = (
@@ -933,7 +935,9 @@ public sealed partial class ListBoxTests
                     .Padding(0, 0, paddingRight, horizontal ? 20 : 0);
                 scene.After = Box().Width(50).Height(20).Focusable();
                 return Column(scene.Before, scene.Box, scene.After).On(KeyEventKind.Down, EventPhase.Bubble, (in KeyEvent e) => scene._rootKeys++);
-            });
+            }
+
+            scene.App = await HeadlessApp.StartAsync(Root, app);
             if (select is not null)
             {
                 scene.Selection.Select(select);
@@ -1009,6 +1013,13 @@ public sealed partial class ListBoxTests
 
         public bool LastLookSelected { get; private set; }
 
+        // The items of the given ones whose last look's IsMoving is true now.
+        public string MovingOf(string items) =>
+            string.Join(' ', items.Split(' ').Where(i => _moving.TryGetValue(i, out IReadOnlySignal<bool>? m) && m.Get()));
+
+        // The IsMoving of the last look made for an item.
+        public IReadOnlySignal<bool> MovingSignal(string item) => _moving[item];
+
         // The header of a group, "g0" to "g9".
         public Element Header(string group) => _rows["h:" + group];
 
@@ -1049,6 +1060,7 @@ public sealed partial class ListBoxTests
             string name = look.Item.Get();
             _looks[name] = LooksOf(name) + 1;
             LastLookSelected = look.IsSelected.Get();
+            _moving[name] = look.IsMoving;
 
             // No text: a text needs HarfBuzz, which the headless tests on Linux and macOS do not load. A horizontal list's rows are 20
             // wide and as tall as the list less its padding.

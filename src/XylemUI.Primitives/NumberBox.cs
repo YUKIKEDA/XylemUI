@@ -123,6 +123,7 @@ public static partial class Primitive
                 FieldMade = Made,
                 Trailing = options.SpinButtons ? Buttons : null,
                 Dress = options.Dress,
+                DefaultName = options.DefaultName,
             };
             Element box = FieldContext.Current.Provide(null, () => TextField(_text, settings));
             if (_field is { } field)

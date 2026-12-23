@@ -95,6 +95,17 @@ public static class PrimitiveKeyBindings
     public const string SliderContext = "Slider";
 
     /// <summary>
+    /// The context of a color slider's node (<see cref="Primitive.ColorSlider"/>): the keys of a slider, and Control with an arrow
+    /// for the large step.
+    /// </summary>
+    public const string ColorSliderContext = "ColorSlider";
+
+    /// <summary>
+    /// The context of a color area's node (<see cref="Primitive.ColorArea"/>).
+    /// </summary>
+    public const string ColorAreaContext = "ColorArea";
+
+    /// <summary>
     /// The context of a dialog's surface while its content has a row of buttons (<see cref="Primitive.DialogButtons{T}"/>).
     /// </summary>
     public const string DialogContext = "Dialog";
@@ -821,15 +832,37 @@ public static class PrimitiveKeyBindings
     // the ends.
     private static void AddSlider(Keymap keymap)
     {
-        const string Slider = SliderContext;
-        _ = keymap.Bind("right", new SliderActions.Increase(), Slider);
-        _ = keymap.Bind("up", new SliderActions.Increase(), Slider);
-        _ = keymap.Bind("left", new SliderActions.Decrease(), Slider);
-        _ = keymap.Bind("down", new SliderActions.Decrease(), Slider);
-        _ = keymap.Bind("pageup", new SliderActions.IncreaseLarge(), Slider);
-        _ = keymap.Bind("pagedown", new SliderActions.DecreaseLarge(), Slider);
-        _ = keymap.Bind("home", new SliderActions.ToMinimum(), Slider);
-        _ = keymap.Bind("end", new SliderActions.ToMaximum(), Slider);
+        AddSliderKeys(keymap, SliderContext);
+
+        // A color slider's large step is also Control with an arrow (design §13.1, "選ぶ組の残り", "色の選択", Issue #1595's decision 5).
+        AddSliderKeys(keymap, ColorSliderContext);
+        _ = keymap.Bind("ctrl-right", new SliderActions.IncreaseLarge(), ColorSliderContext);
+        _ = keymap.Bind("ctrl-up", new SliderActions.IncreaseLarge(), ColorSliderContext);
+        _ = keymap.Bind("ctrl-left", new SliderActions.DecreaseLarge(), ColorSliderContext);
+        _ = keymap.Bind("ctrl-down", new SliderActions.DecreaseLarge(), ColorSliderContext);
+
+        // A color area: the arrows move the saturation and the value by 1 percent, and with Control by 10 (Issue #1595's decision 5).
+        _ = keymap.Bind("left", new ColorAreaActions.Left(), ColorAreaContext);
+        _ = keymap.Bind("right", new ColorAreaActions.Right(), ColorAreaContext);
+        _ = keymap.Bind("up", new ColorAreaActions.Up(), ColorAreaContext);
+        _ = keymap.Bind("down", new ColorAreaActions.Down(), ColorAreaContext);
+        _ = keymap.Bind("ctrl-left", new ColorAreaActions.Left { Large = true }, ColorAreaContext);
+        _ = keymap.Bind("ctrl-right", new ColorAreaActions.Right { Large = true }, ColorAreaContext);
+        _ = keymap.Bind("ctrl-up", new ColorAreaActions.Up { Large = true }, ColorAreaContext);
+        _ = keymap.Bind("ctrl-down", new ColorAreaActions.Down { Large = true }, ColorAreaContext);
+    }
+
+    // The rows of a slider in a context: the four arrows whatever its orientation, the pages, and the ends.
+    private static void AddSliderKeys(Keymap keymap, string context)
+    {
+        _ = keymap.Bind("right", new SliderActions.Increase(), context);
+        _ = keymap.Bind("up", new SliderActions.Increase(), context);
+        _ = keymap.Bind("left", new SliderActions.Decrease(), context);
+        _ = keymap.Bind("down", new SliderActions.Decrease(), context);
+        _ = keymap.Bind("pageup", new SliderActions.IncreaseLarge(), context);
+        _ = keymap.Bind("pagedown", new SliderActions.DecreaseLarge(), context);
+        _ = keymap.Bind("home", new SliderActions.ToMinimum(), context);
+        _ = keymap.Bind("end", new SliderActions.ToMaximum(), context);
     }
 
     // The rows of a radio group (design §13.1, "The selection group", "Keys"): the arrows choose, and with Control only move the focus.

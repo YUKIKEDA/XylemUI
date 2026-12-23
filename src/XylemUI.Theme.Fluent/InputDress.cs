@@ -164,7 +164,7 @@ internal sealed class InputDress
     public void Dress(Element frame, Element input, Element placeholder)
     {
         (_frame, _input, _placeholder) = (frame, input, placeholder);
-        _ = ThemeLayout.StretchSelf(input);
+        _ = input.AlignSelf(AlignItems.Stretch);
         _ = frame
             .AlignItems(AlignItems.Center)
             .Draw(_one)

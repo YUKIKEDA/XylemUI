@@ -113,15 +113,7 @@ public static partial class Primitive
             }
         }
 
-        Element made = Row(elements);
-        UiTree tree = made.Tree!;
-        tree.SetStyle(
-            made.Node,
-            tree.Nodes.GetRef(made.Node).Layout.Style with
-            {
-                Algorithm = new LayoutAlgorithm.Flex(new FlexProps { JustifyContent = new ContentAlignment(AlignContentKeyword.FlexEnd) }),
-            }
-        );
+        Element made = Row(elements).JustifyContent(JustifyContent.FlexEnd);
         row.Node = made.Node;
         if (DialogRoot.Key.TryUse(out DialogRoot? root) && root is not null)
         {

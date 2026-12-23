@@ -555,13 +555,13 @@ public sealed class FluentSelectTests
     ///
     /// Steps:
     /// - Open the first with F4 on the focused box; read the surface's height; press PageDown and read the focused row. Resize the
-    ///   window to 300 high; read the height. Press Home and PageDown, and read the focused row; press End, and read the last row's
-    ///   middle; press Home, turn the wheel over the list by 100,000 down, and read the middle again. Pump 100 frames under
-    ///   <c>PerformanceAssert.DoesNotAllocate</c>. Resize to 600 and read the height.
+    ///   window to 300 high; read the height after the one frame the resize runs, and settled. Press Home and PageDown, and read
+    ///   the focused row; press End, and read the last row's middle; press Home, turn the wheel over the list by 100,000 down, and
+    ///   read the middle again. Pump 100 frames under <c>PerformanceAssert.DoesNotAllocate</c>. Resize to 600 and read the height.
     /// - Open the second; read the surface's height and the list's bottom; resize to 540 high; read both again.
     ///
     /// Expected:
-    /// - 480 and the row 13; 240 and the row 6; the last row's middle inside the list both times; no allocation; 480.
+    /// - 480 and the row 13; 240 both times and the row 6; the last row's middle inside the list both times; no allocation; 480.
     /// - 480, then 432, the bottom 2 above the box both times.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
@@ -576,6 +576,9 @@ public sealed class FluentSelectTests
             float before = Shown(app).Height;
             int paged = Press(app, Key.PageDown);
             app.Resize(400, 300);
+
+            // The resize runs one frame at once.
+            float sameFrame = Shown(app).Height;
             _ = app.PumpAndSettle();
             Rect low = Shown(app);
             _ = Press(app, Key.Home);
@@ -605,7 +608,7 @@ public sealed class FluentSelectTests
             app.Resize(400, 600);
             _ = app.PumpAndSettle();
 
-            Assert.Equal((480f, 240f, 480f), (before, low.Height, Shown(app).Height));
+            Assert.Equal((480f, 240f, 240f, 480f), (before, sameFrame, low.Height, Shown(app).Height));
             Assert.Equal((13, 6, 39), (paged, pagedLow, last));
             Assert.True(atTop > low.Y + low.Height);
             Assert.InRange(byKey, low.Y, low.Y + low.Height);
