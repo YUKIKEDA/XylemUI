@@ -642,7 +642,7 @@ internal sealed class FocusManager
 - ボタンの並び（`DialogButtons`）を持つダイアログは、内容の箱が文脈 `Dialog` を名乗り、`escape → dialog::Cancel` と `enter → dialog::Confirm` を持つ（§13.1「ダイアログとフライアウトの組」のキーの表、行 B7 の Grill の 1 巡目の 4、Issue #1065）。`Window` の `popup::Dismiss` より深いので、Esc は取り消しのボタンを押し、背景のポップアップをただ閉じはしない。`dialog::Confirm` は、フォーカスしたノードが Enter で押されるボタンの時は受けない（A1、2026-12-05 にオーナーが決定、[Issue #1065 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1065#issuecomment-7437500290)）。Popconfirm の中の `dialog::Cancel` は受けず、Esc は `popup::Dismiss` へ進む（§13.1「ダイアログとフライアウトの組」の「キー」）。並びを持たない `Dialog` は、今のとおり `popup::Dismiss` で閉じる。
 - **アクセスキーを隠す割り当て:** `alt-f` のような、ウィンドウのアクセスキーと重なる行を足したら、黙って行が勝つ。GPUI も Avalonia も、知らせる仕組みを持たない。
 
-**使わない部品の動作を exe に入れない（Issue #1604 でオーナーが決定、[決定の記録](https://github.com/YUKIKEDA/XylemUI/issues/1604)）:** 部品の動作の作る関数・引数・既定のキーは、その部品を初めて作る時に登録する。名前の表は、今と同じく全部持つ。
+**使わない部品の動作を exe に入れない（Issue #1604 でオーナーが決定、[決定の記録](https://github.com/YUKIKEDA/XylemUI/issues/1604#issuecomment-7973612270)）:** 部品の動作の作る関数・引数・既定のキーは、その部品を初めて作る時に登録する。名前の表は、今と同じく全部持つ。
 
 - **今の形と量:** アプリのモジュール初期化子が、Primitives の動作 178 個のすべてを登録し（上の「登録」と「既定の行を足す所」）、既定の行を足すメソッドが動作の型を `new` する。そのため、アプリが使わない部品の動作も exe に残る。見本 Buttons の NativeAOT の map（コミット dd4b01fd、`-p:IlcGenerateMapFile=true` が書く map.xml のノードを名前で数えた）で、動作の型の節が 78,812 B、生成した表が 45,858 B、`PrimitiveKeyBindings` が 15,324 B、合わせて約 140 KB で、exe（6,376,448 B）の約 2 % である。Buttons が使う動作は 12 個（`dropdownbutton` 1、`splitbutton` 1、`segmentedbutton` 2、`menu` 8）で、その節は 5,860 B である。
 - **名前の表:** 生成器は、Primitives の動作の名前だけの表（文字列の並び）を、今と同じくモジュール初期化子で登録する。表は型を名指さないので、表があっても使わない部品の型は exe に残らない。`ActionRegistry.Names` はこの表から作り、モジュール初期化子の後は変わらない。
@@ -656,7 +656,12 @@ internal sealed class FocusManager
 - **フレームの中の登録:** 部品の関数はフレームの組み立ての中で呼ばれるので、登録もフレームの中で起きる。割り当てるのは、部品の種類ごとにプロセスで初めて作る時だけである。2 回目からは割り当てない。登録は `ActionRegistry` の lock の中で行う。
 - **作る関数の形（実装に含める）:** 動作の表は、動作の型ごとの総称の関数（`Register<TAction>`）を使わず、`Func<IAction>` と型ごとの値を総称でない形で持つ。今は動作 1 個につき、`Func<TAction>` の型と、`Register<TAction>` が作るクロージャの型が exe に入る。アプリに見える形は変わらない。
 - **減る量:** 見積もりで、総称でない形にすることで Buttons が約 52.7 KB、部品を初めて作る時の登録で合わせて約 120 KB 減る（名前の表に残る文字列が約 10.9 KB）。どちらも上の map の節の大きさからの見積もりで、実装の PR で Buttons を publish して測った量に置き換える。
-- **アプリに見える細部（提案）:** 次の点は、オーナーに諮る。(1) まだ作っていない部品の動作を `ActionRegistry.TryCreate` で名前から作った時の答え。(2) まだ作っていない部品の動作の行を名前で足した時に、引数の打ち間違いをいつ誤りにするか。(3) その行の `KeyBinding.Action` が返すもの。(4) 部品を作る前の `Keymap.Bindings` に、その部品の既定の行が見えないこと。(5) XylemUI の外のライブラリ（部品を出すほかのパッケージ）の `[Action]` を、今のまま全部登録するか。
+- **引数の打ち間違い（決定、[細部の記録](https://github.com/YUKIKEDA/XylemUI/issues/1604#issuecomment-7973895244)）:** 名前の表は、引数を持つ動作の引数の名前と種類（整数、小数、真偽、文字列、列挙）も持つ。まだ作っていない部品の動作の行でも、`BindByName` が行を読んだ時に、今と同じく引数の打ち間違いを `FormatException` にする。GPUI も、キーマップを読んだ時に引数から動作を作り、失敗は `BuildError` になる（zed 8dd255c3 の `crates/gpui/src/action.rs` 363〜368 行目）。
+- **`KeyBinding.ActionName`（決定、同じ記録）:** 行は、動作の名前を返す公開のプロパティ `ActionName` を持つ。キーの設定の画面が、まだ出ていない部品の行も名前で出せるようにするためである。名前で足した行の `Action` は、部品が出るまで null を返す。その間も、動作を外す行（`Action` を null にして足した行）としては扱わない。GPUI の `KeyBinding` は、いつも作った動作を持つ（`crates/gpui/src/keymap/binding.rs` 11・48〜50 行目）。
+- **`Keymap.Bindings`（決定、同じ記録）:** 部品の既定の行は、その部品を初めて作った時に `Bindings` に現れる。それより前は並ばないので、アプリは既定の行を `Remove` で外せない。外したい既定の行は、動作を null にした行で外す。null の行は、いつ足しても効く。GPUI でも、行は `bind_keys` で足した時に現れる（`crates/gpui/src/app.rs` 2606 行目）。
+- **外のライブラリ（決定、同じ記録）:** XylemUI の外のライブラリ（部品を配るほかのパッケージ）の `[Action]` は、今のままモジュール初期化子で全部を登録する。部品を初めて作る時に登録する仕組みは、XylemUI のパッケージの中だけのもので、公開しない。生成器は、ライブラリの部品がいつ作られるかを知らない。GPUI は、リンクしたすべての動作を `inventory` で登録する（`action.rs` 282〜291 行目）。
+- **まだ作っていない部品の動作を名前から作る（提案）:** `ActionRegistry.TryCreate(name)` は false を返し、文の誤りに「その部品がまだ作られていない」と書く。Try の名前の口の決まり（作れなければ false）に従う。GPUI の `build_action` が `NotFound` を返すのは表に無い名前の時だけで、すべての動作が最初から表にある（`action.rs` 286〜291・351〜362 行目）。
+  - テストへの影響: 答えは、同じプロセスでその部品を前に作ったかどうかで変わり、登録は取り消さない。1 つのプロセスで走るテストは、別のテストがその部品を作ったかどうかに依ってしまう。`TryCreate` の答えを確かめるテストは、確かめる前にその部品を作る（作った後の答えを確かめる）か、部品の組を持たない別のテストのプロセスで走らせる。
 
 **メニューの項目が動作を指す形（同じ Grill）:** メニューとメニューバーの項目（§13.1）は、動作を指せる。
 
