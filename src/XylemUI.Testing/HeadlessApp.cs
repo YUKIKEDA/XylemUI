@@ -180,6 +180,41 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
     public int? ExitCode => _app.ExitCode;
 
     /// <summary>
+    /// Gets the text the window that kept the session open gave at the last <see cref="EndSession"/>
+    /// (<see cref="WindowClosingEventArgs.ShutdownBlockReason"/>), which Windows would show; <see langword="null"/> when none gave one,
+    /// or when the session ended.
+    /// </summary>
+    public string? ShutdownBlockReason { get; private set; }
+
+    /// <summary>
+    /// Ends the user's session, as Windows does at a sign-out or a shutdown (design §6.0.3, "OS の終了"): asks every window, in the
+    /// order they opened, with <see cref="WindowCloseReason.OSShutdown"/>. When none stays open, closes them in the reverse of that
+    /// order without asking again, and the app ends with the exit code 0. When one stays open, closes none and keeps the text of
+    /// the first window that gave one in <see cref="ShutdownBlockReason"/>.
+    /// </summary>
+    /// <returns><see langword="true"/> when the session ended, also when the app had ended or had no window; <see langword="false"/>
+    /// when a window kept it open.</returns>
+    /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
+    /// <exception cref="ObjectDisposedException">The app was disposed.</exception>
+    /// <exception cref="AggregateException">One or more cleanups or handlers of <see cref="WindowHandle.Closed"/> threw; the app
+    /// ends.</exception>
+    [UiThreadOnly]
+    public bool EndSession()
+    {
+        VerifyRunning();
+        ShutdownBlockReason = null;
+        if (!_app.QueryEndSession(out _, out string? reason))
+        {
+            ShutdownBlockReason = reason;
+            return false;
+        }
+
+        _app.EndSession();
+        _ = DrainQueue();
+        return true;
+    }
+
+    /// <summary>
     /// Opens another window, as the app's code does with <c>XylemApp.OpenWindow</c>, at the scale and with the root wrapper of the
     /// app's <see cref="HeadlessOptions"/>, and makes it the active one.
     /// </summary>

@@ -248,6 +248,8 @@ public sealed class StartupCloseTests(UiThreadFixture ui)
 
         public void Wake() { }
 
+        public ISessionEnd? SessionEnd { get; set; }
+
         public void Dispose() => _fonts.Dispose();
     }
 

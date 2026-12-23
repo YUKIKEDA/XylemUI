@@ -114,10 +114,20 @@ public static class XylemApp
                 // The app's root scope comes before the first window, whose root belongs to it; it goes after the loop, with the
                 // windows still open (design §6.0.1, "Scope の持ち主とアプリの根").
                 using var core = new AppCore("XylemApp.Run", host, mode);
-                core.Start(start);
 
-                // An app that ended in its start function runs no loop.
-                return core.ExitCode ?? host.RunLoop();
+                // The OS asks the windows when the user's session ends, while the loop runs (design §6.0.3, "OS の終了").
+                platform.SessionEnd = new SessionEnd(core);
+                try
+                {
+                    core.Start(start);
+
+                    // An app that ended in its start function runs no loop.
+                    return core.ExitCode ?? host.RunLoop();
+                }
+                finally
+                {
+                    platform.SessionEnd = null;
+                }
             }
             finally
             {
@@ -290,6 +300,19 @@ public static class XylemApp
             core.Dispose();
             throw;
         }
+    }
+
+    // What the host asks the app core when the user's session ends (design §6.0.3, "OS の終了").
+    private sealed class SessionEnd(AppCore core) : ISessionEnd
+    {
+        public bool Query(out IPlatformWindow? blocker, out string? reason)
+        {
+            bool agreed = core.QueryEndSession(out WindowHandle? window, out reason);
+            blocker = window?.Core.Window;
+            return agreed;
+        }
+
+        public void End() => core.EndSession();
     }
 
     // The app core's way to the OS: the host, with the UI thread's one set of text tools.

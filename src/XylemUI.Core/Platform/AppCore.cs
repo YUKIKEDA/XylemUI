@@ -257,13 +257,66 @@ internal sealed class AppCore : IDisposable
             return false;
         }
 
-        if (!AskAll(WindowCloseReason.AppQuit))
+        if (!AskAll(WindowCloseReason.AppQuit, out _, out _))
         {
             // The handlers may have closed the windows themselves.
             EndWithLastWindow();
             return ExitCode is not null;
         }
 
+        End(exitCode);
+        return true;
+    }
+
+    /// <summary>
+    /// Asks every window, in the order they opened, whether the user's session may end (design §6.0.3, "OS の終了", "聞く順"), and
+    /// closes none: the windows close when the session ends (<see cref="EndSession"/>).
+    /// </summary>
+    /// <param name="blocker">The first window that stayed open with a text for Windows to show; <see langword="null"/> for none.</param>
+    /// <param name="reason">That window's text (<see cref="WindowClosingEventArgs.ShutdownBlockReason"/>).</param>
+    /// <returns><see langword="true"/> when no window stays open, also when the app has ended or has no window;
+    /// <see langword="false"/> when one stays open, or when a window is being asked already, whose answer is not known yet.</returns>
+    [UiThreadOnly]
+    public bool QueryEndSession(out WindowHandle? blocker, out string? reason)
+    {
+        blocker = null;
+        reason = null;
+        if (ExitCode is not null)
+        {
+            return true;
+        }
+
+        if (_quitting || IsAskingAny())
+        {
+            return false;
+        }
+
+        bool agreed = AskAll(WindowCloseReason.OSShutdown, out blocker, out reason);
+
+        // The handlers may have closed the windows themselves.
+        EndWithLastWindow();
+        return agreed || ExitCode is not null;
+    }
+
+    /// <summary>
+    /// Ends the app as the user's session ends, without asking the windows again (design §6.0.3, "終わる時"): closes them in the
+    /// reverse of the order they opened, disposes the app's root, and ends the loop with the exit code 0. Does nothing once the app
+    /// has ended.
+    /// </summary>
+    /// <exception cref="AggregateException">One or more cleanups or handlers of <see cref="WindowHandle.Closed"/> threw; the app
+    /// ends.</exception>
+    [UiThreadOnly]
+    public void EndSession()
+    {
+        if (ExitCode is null)
+        {
+            End(0);
+        }
+    }
+
+    // Closes every window in the reverse of the order they opened, disposes the app's root, and ends the loop.
+    private void End(int exitCode)
+    {
         // Set first: the last window that closes ends nothing, and a handler of Closed opens none.
         ExitCode = exitCode;
         List<Exception>? errors = null;
@@ -283,8 +336,6 @@ internal sealed class AppCore : IDisposable
         {
             throw new AggregateException("Cleanups or handlers of Closed threw while the app ended.", errors);
         }
-
-        return true;
     }
 
     /// <summary>
@@ -521,18 +572,25 @@ internal sealed class AppCore : IDisposable
     }
 
     // Asks every window in the order they opened, also after one cancelled. A handler may open and close windows: each one open is
-    // asked once, also one that opened meanwhile. Returns whether none cancelled.
-    private bool AskAll(WindowCloseReason reason)
+    // asked once, also one that opened meanwhile. Returns whether none cancelled, and the first window that cancelled with a text to
+    // block the session's end with.
+    private bool AskAll(WindowCloseReason reason, out WindowHandle? blocker, out string? blockReason)
     {
         int question = ++_question;
         bool agreed = true;
+        blocker = null;
+        blockReason = null;
         _quitting = true;
         try
         {
             while (NextToAsk(question) is { } window)
             {
                 window.AskedBy = question;
-                agreed &= window.Ask(reason);
+                agreed &= window.Ask(reason, out string? text);
+                if (text is not null && blocker is null)
+                {
+                    (blocker, blockReason) = (window, text);
+                }
             }
         }
         finally

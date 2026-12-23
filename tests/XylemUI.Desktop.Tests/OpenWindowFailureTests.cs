@@ -182,6 +182,8 @@ public sealed class OpenWindowFailureTests(UiThreadFixture ui)
 
         public void Wake() { }
 
+        public ISessionEnd? SessionEnd { get; set; }
+
         public void Dispose() => _fonts.Dispose();
 
         public void ThrowAt(Step step)
