@@ -44,8 +44,8 @@ internal static class TaffyFixture
     }
 
     // Compares a tree that a test built through the public element methods and laid out with the test's input and Chrome's
-    // results: each node's inset, margin, largest sizes, and a flex container's direction, and the position of each node below
-    // the root, against the style the test's attributes give, and each node's rectangle as Run compares it. The root's position
+    // results: each node's inset, margin, largest sizes, own alignments, a container's alignments, and a flex container's
+    // direction, and the position of each node below the root, against the style the test's attributes give, and each node's rectangle as Run compares it. The root's position
     // is the scene's: Taffy's tests make every root absolute in its viewport. Empty when both match.
     public static IReadOnlyList<string> CompareBuilt(string name, UiTree tree, NodeHandle root)
     {
@@ -83,6 +83,16 @@ internal static class TaffyFixture
             differences.Add($"{path}: expected the direction {wanted.Props.Direction}, got {flex.Props.Direction}");
         }
 
+        if (actual.AlignSelf != want.AlignSelf || actual.JustifySelf != want.JustifySelf)
+        {
+            differences.Add($"{path}: expected the own alignments {want.AlignSelf} {want.JustifySelf}, got {actual.AlignSelf} {actual.JustifySelf}");
+        }
+
+        if (input.Elements().Any() && AlignmentsOf(actual.Algorithm) != AlignmentsOf(want.Algorithm))
+        {
+            differences.Add($"{path}: expected the container's alignments {AlignmentsOf(want.Algorithm)}, got {AlignmentsOf(actual.Algorithm)}");
+        }
+
         int index = 0;
         NodeHandle child = tree.Nodes.GetRef(node).FirstChild;
         foreach (XElement childInput in input.Elements())
@@ -92,6 +102,17 @@ internal static class TaffyFixture
             index++;
         }
     }
+
+    // The four alignments of a container that has children: a flex container's, a grid's, or a block's, with the fields it lacks
+    // at their default.
+    private static ContainerAlignment AlignmentsOf(LayoutAlgorithm algorithm) =>
+        algorithm switch
+        {
+            LayoutAlgorithm.Flex flex => new(flex.Props.JustifyContent, flex.Props.AlignItems, flex.Props.AlignContent, default),
+            LayoutAlgorithm.Grid grid => new(grid.Props.JustifyContent, grid.Props.AlignItems, grid.Props.AlignContent, grid.Props.JustifyItems),
+            LayoutAlgorithm.Block block => new(default(ContentAlignment), default(ItemAlignment), block.Props.AlignContent, block.Props.JustifyItems),
+            _ => default,
+        };
 
     private static Dictionary<string, XElement> Load()
     {
