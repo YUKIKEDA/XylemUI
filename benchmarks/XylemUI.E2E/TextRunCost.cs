@@ -50,7 +50,10 @@ internal static class TextRunCost
         {
             scope = Scope.Create(() =>
             {
-                field = Primitive.TextField(text, new TextFieldOptions { Multiline = true, MaxLines = 10 }).Width(300).Node;
+                Element view = Localization.Provide(Signal.Create(CldrLocales.En), () =>
+                    Primitive.TextField(text, new TextFieldOptions { Multiline = true, MaxLines = 10 }).Width(300)
+                );
+                field = view.Node;
                 tree.AppendChild(root, field);
             });
         }
@@ -152,7 +155,7 @@ internal static class TextRunCost
         Measure("enter", i => Press(Key.Enter), () => Press(Key.Back));
         ScrollState scroll = tree.ScrollStateOf(field)!;
         float line = scroll.MaxOffsetValue.Y / Math.Max(1, lines - 10);
-        Measure("scroll", i => scroll.ScrollTo(new System.Numerics.Vector2(0, (100 + i) * line)), null);
+        Measure("scroll", i => scroll.ScrollTo(new System.Numerics.Vector2(0, (5 + (i % 80)) * line)), null);
         Scope.Dispose(scope);
         return 0;
     }
