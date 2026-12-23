@@ -16,7 +16,9 @@ public sealed class AfterAwaitAnalyzerTests
     ///   <c>Scope.OnCleanup</c> after one; <c>Elements.Box()</c> after one; the app's own static function that returns an
     ///   <c>Element</c> after one; <c>Box()</c> in the body of an <c>await foreach</c>; a call after an await inside an async
     ///   lambda of a synchronous method; one inside an async local function of a synchronous method; <c>Text</c> whose argument
-    ///   is an <c>await</c>, and <c>Column</c> whose second argument is one (a call runs after its arguments).
+    ///   is an <c>await</c>, and <c>Column</c> whose second argument is one (a call runs after its arguments); <c>Box()</c> after
+    ///   an <c>await using</c> statement, and after the block of an <c>await using</c> declaration (the resource is disposed with
+    ///   an await at the end of the statement or of the block).
     ///
     /// Steps:
     /// - Run the analyzer on the case.
@@ -34,6 +36,8 @@ public sealed class AfterAwaitAnalyzerTests
     [InlineData("async Task M() { await foreach (int i in Items()) { _ = Box(); } }", "Box()", "Elements.Box")]
     [InlineData("void M() { Func<Task> f = async () => { await Task.Yield(); _ = Box(); }; }", "Box()", "Elements.Box")]
     [InlineData("void M() { async Task Local() { await Task.Yield(); _ = Box(); } _ = Local(); }", "Box()", "Elements.Box")]
+    [InlineData("async Task M() { await using (Open()) { } _ = Box(); }", "Box()", "Elements.Box")]
+    [InlineData("async Task M() { { await using Resource r = Open(); } _ = Box(); }", "Box()", "Elements.Box")]
     public async Task Call_AfterTheFirstAwait_IsReported(string member, string call, string method)
     {
         ImmutableArray<Diagnostic> diagnostics = await Harness.DiagnoseAsync(new AfterAwaitAnalyzer(), Code(member));
@@ -56,7 +60,8 @@ public sealed class AfterAwaitAnalyzerTests
     ///   after the await; another lambda that makes one after the await; a loop whose <c>Box()</c> is written before the await
     ///   in it; a synchronous method; <c>For</c> on a column made before the await (an extension method); a static method that
     ///   returns no element; an extension method called as a static method (<c>ElementExtensions.Width(box, 1)</c>); a generic
-    ///   method whose type argument is <c>Element</c> (<c>Same(box)</c>).
+    ///   method whose type argument is <c>Element</c> (<c>Same(box)</c>); <c>Box()</c> in the body of an <c>await using</c>
+    ///   statement, and after an <c>await using</c> declaration in the same block (both run before the resource is disposed).
     ///
     /// Steps:
     /// - Run the analyzer on the case.
@@ -77,6 +82,8 @@ public sealed class AfterAwaitAnalyzerTests
     [InlineData("async Task M() { await Task.Yield(); _ = Signal.Create(1); }")]
     [InlineData("async Task M() { Element box = Box(); await Task.Yield(); _ = ElementExtensions.Width(box, 1); }")]
     [InlineData("async Task M() { Element box = Box(); await Task.Yield(); _ = Same(box); }")]
+    [InlineData("async Task M() { await using (Open()) { _ = Box(); } }")]
+    [InlineData("async Task M() { await using Resource r = Open(); _ = Box(); }")]
     public async Task Call_TheRuleDoesNotLookAt_IsNotReported(string member)
     {
         Assert.Empty(await Harness.DiagnoseAsync(new AfterAwaitAnalyzer(), Code(member)));
@@ -105,10 +112,17 @@ public sealed class AfterAwaitAnalyzerTests
 
             private static T Same<T>(T value) => value;
 
+            private static Resource Open() => new();
+
             private static async IAsyncEnumerable<int> Items()
             {
                 await Task.Yield();
                 yield return 1;
+            }
+
+            private sealed class Resource : IAsyncDisposable
+            {
+                public ValueTask DisposeAsync() => default;
             }
         }
         """;

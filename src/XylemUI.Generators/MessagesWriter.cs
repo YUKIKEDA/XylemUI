@@ -30,7 +30,7 @@ internal static class MessagesWriter
     /// </summary>
     /// <param name="output">Where the files go.</param>
     /// <param name="dictionary">The dictionary.</param>
-    public static void Write(SourceProductionContext output, MessageDictionary dictionary)
+    public static void Write(GeneratorSink output, MessageDictionary dictionary)
     {
         string hint = dictionary.Namespace is null ? dictionary.Name : dictionary.Namespace + "." + dictionary.Name;
         bool hours = UsesHours(dictionary);
