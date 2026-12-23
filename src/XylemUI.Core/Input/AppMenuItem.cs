@@ -53,8 +53,9 @@ public sealed record AppMenuAction : AppMenuItem
     public IAction Action { get; }
 
     /// <summary>
-    /// Gets the title, read again when the signals it reads change; <see langword="null"/>, the default, reads the action's title
-    /// (<see cref="ActionRegistry.TitleOf"/>), the one the command palette shows.
+    /// Gets the title, read again when the signals it reads change, with <c>_</c> before its access key as for an access text
+    /// (<c>"_Save"</c>, <c>"保存(_S)"</c>); <see langword="null"/>, the default, reads the action's title
+    /// (<see cref="ActionRegistry.TitleOf"/>), the one the command palette shows, as plain text with no key.
     /// </summary>
     public Func<string>? Title { get; init; }
 
@@ -65,13 +66,19 @@ public sealed record AppMenuAction : AppMenuItem
     public IReadOnlySignal<bool>? Checked { get; init; }
 
     /// <summary>
-    /// Reads the title: <see cref="Title"/>, or the title of the action's name, or the action type's name when it has no name.
+    /// Reads the title with its access key mark (<see cref="AccessKeyMark"/>): <see cref="Title"/> as the app wrote it; or else
+    /// the title of the action's name, or the action type's name when it has no name, each <c>_</c> in it doubled, so that it is
+    /// shown as it is and has no key.
     /// </summary>
-    /// <returns>The title.</returns>
-    internal string ReadTitle() =>
-        Title is { } title ? title()
-        : ActionRegistry.TryGetName(Action.GetType(), out string? name) ? ActionRegistry.TitleOf(name)
-        : Action.GetType().Name;
+    /// <returns>The title with its mark.</returns>
+    internal string MarkedTitle() =>
+        Title is { } title
+            ? title()
+            : (ActionRegistry.TryGetName(Action.GetType(), out string? name) ? ActionRegistry.TitleOf(name) : Action.GetType().Name).Replace(
+                "_",
+                "__",
+                StringComparison.Ordinal
+            );
 
     /// <inheritdoc/>
     public override string ToString()
@@ -95,7 +102,8 @@ public sealed record AppMenuCommand : AppMenuItem
     /// <summary>
     /// Initializes a new instance of the <see cref="AppMenuCommand"/> class.
     /// </summary>
-    /// <param name="title">The title, read again when the signals it reads change.</param>
+    /// <param name="title">The title, read again when the signals it reads change, with <c>_</c> before its access key as for an
+    /// access text.</param>
     /// <exception cref="ArgumentNullException"><paramref name="title"/> is <see langword="null"/>.</exception>
     public AppMenuCommand(Func<string> title)
     {
@@ -152,7 +160,8 @@ public sealed record AppSubmenu : AppMenuItem
     /// <summary>
     /// Initializes a new instance of the <see cref="AppSubmenu"/> class.
     /// </summary>
-    /// <param name="title">The title, read again when the signals it reads change.</param>
+    /// <param name="title">The title, read again when the signals it reads change, with <c>_</c> before its access key as for an
+    /// access text.</param>
     /// <param name="items">Makes the entries; called each time the menu opens.</param>
     /// <exception cref="ArgumentNullException"><paramref name="title"/> or <paramref name="items"/> is <see langword="null"/>.</exception>
     public AppSubmenu(Func<string> title, Func<IReadOnlyList<AppMenuItem>> items)
