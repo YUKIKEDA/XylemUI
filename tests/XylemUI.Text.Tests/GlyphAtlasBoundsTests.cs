@@ -110,28 +110,30 @@ public sealed class GlyphAtlasBoundsTests
         Assert.Throws<ArgumentOutOfRangeException>(() => new GlyphAtlas(new TestRasterizer(), pageSize: 65_536, plotSize: 256, maxPages: 1));
 
     /// <summary>
-    /// A disposed atlas refuses to look a glyph up or rasterize it, as <see cref="GlyphAtlas.GetMany"/> does.
+    /// A disposed atlas refuses to rasterize a glyph, as <see cref="GlyphAtlas.GetMany"/> does, and still finds the glyphs it holds.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - The test font and an atlas of rasterizers it made, disposed.
+    /// - The test font and an atlas of rasterizers it made, with "H" in it, disposed.
     ///
     /// Steps:
-    /// - Get "H"; look "H" up.
+    /// - Get "I", which is not in the atlas; get and look up "H".
     ///
     /// Expected:
-    /// - ObjectDisposedException from both.
+    /// - ObjectDisposedException for "I"; "H" is found by both.
     /// </remarks>
     [Fact]
-    public void DisposedAtlas_TryGetAndLookup_Throw()
+    public void DisposedAtlas_TryGet_RefusesToRasterize()
     {
         using Font font = TestFont.Open();
         var atlas = new GlyphAtlas(() => new TestRasterizer(), pageSize: 256, plotSize: 128, maxPages: 1, threads: 1);
+        var held = new GlyphKey(font, 41, 32, 0);
+        Assert.True(atlas.TryGet(held, out _));
         atlas.Dispose();
-        var key = new GlyphKey(font, 41, 32, 0);
 
-        _ = Assert.Throws<ObjectDisposedException>(() => atlas.TryGet(key, out _));
-        _ = Assert.Throws<ObjectDisposedException>(() => atlas.Lookup(key, 0xFF000000, out _));
+        _ = Assert.Throws<ObjectDisposedException>(() => atlas.TryGet(new GlyphKey(font, 42, 32, 0), out _));
+        Assert.True(atlas.TryGet(held, out _));
+        Assert.Equal(GlyphLookup.Found, atlas.Lookup(held, 0xFF000000, out _));
     }
 
     // Gets the space of a font that is then disposed, and returns a weak reference to its bytes.
