@@ -37,6 +37,13 @@ public static partial class Primitive
         // The drag: its value, the key of the row dragged, and the place among the items where the rows would go (the index of the
         // item they would go before, the count for the end); -1 while the pointer is over no place of the list.
         private ListMoveDrag? _dragValue;
+
+        // The signal of the drag the row being made takes (MakeRow), and the one the rows of a list whose rows do not move share.
+        private IReadOnlySignal<bool>? _makingMoving;
+        private Signal<bool>? _notMoving;
+
+        // Whether the made rows follow their shifts (StartSliding).
+        private bool _sliding;
         private TKey _dragKey = default!;
         private bool _dragging;
         private int _gap = -1;
@@ -169,7 +176,7 @@ public static partial class Primitive
                     Preview = () =>
                         _settings.MovePreview is { } preview
                             ? preview(_moving)
-                            : look(new ListRowLook<T>(item, Signal.Create(selection.PeekSelected(row.Key)))),
+                            : look(new ListRowLook<T>(item, Signal.Create(selection.PeekSelected(row.Key)), Signal.Create(true))),
                     Allowed = DragEffects.Move,
                     Ended = _ => EndDrag(),
                 }
@@ -253,7 +260,60 @@ public static partial class Primitive
         {
             _ = Gather(k);
             (_dragKey, _dragging, _gap) = (k, true, -1);
+            StartSliding();
+            ShowMoving();
             return _dragValue ??= new ListMoveDrag(this);
+        }
+
+        // Whether the drag moves the row of a key: the gathered rows, the selected rows when the dragged row is selected.
+        private bool MovesKey(TKey k) => _moving.Count > 0 && (_movingSelected ? selection.PeekSelected(k) : Keys.Equals(k, _moving[0]));
+
+        // The rows follow their shifts while a drag goes on and while they slide back after it (ListBoxOptions.MoveTransition): the
+        // transition is set on the made rows, and on the rows made meanwhile (MakeRow), until items are written (ItemsChanged). A
+        // drag that starts while rows slide back goes on from where they are.
+        private void StartSliding()
+        {
+            if (_sliding || _settings.MoveTransition is null)
+            {
+                return;
+            }
+
+            _sliding = true;
+            foreach (KeyValuePair<TKey, Row> pair in _rowOf)
+            {
+                Slide(pair.Value.Node, on: true);
+            }
+        }
+
+        private void StopSliding()
+        {
+            if (!_sliding)
+            {
+                return;
+            }
+
+            _sliding = false;
+            foreach (KeyValuePair<TKey, Row> pair in _rowOf)
+            {
+                Slide(pair.Value.Node, on: false);
+            }
+        }
+
+        private void Slide(NodeHandle node, bool on)
+        {
+            if (_settings.MoveTransition is { } motion && _tree.Nodes.IsAlive(node))
+            {
+                _tree.SetTransition(node, NodeTransitions.Kind.Transform, on ? motion.Duration : TimeSpan.Zero, motion.Curve);
+            }
+        }
+
+        // Writes the made rows' signals of the drag, at its start and at its end.
+        private void ShowMoving()
+        {
+            foreach (KeyValuePair<TKey, Row> pair in _rowOf)
+            {
+                pair.Value.Moving?.Set(_dragging && MovesKey(pair.Key));
+            }
         }
 
         // The pointer over the list: the place where the rows would go, by the middles of the items' rows, and the rows moved to show
@@ -263,7 +323,9 @@ public static partial class Primitive
             int place = PlaceAt(e.Position);
             if (place != _gap)
             {
+                // Items written during the drag stopped the slides; the next place starts them again.
                 _gap = place;
+                StartSliding();
                 ShowGap();
             }
         }
@@ -293,6 +355,7 @@ public static partial class Primitive
             _dragging = false;
             _gap = -1;
             ShowGap();
+            ShowMoving();
         }
 
         // The place among the items under a point in the box's border box: the index of the item whose row's first half holds the

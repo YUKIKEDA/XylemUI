@@ -77,19 +77,6 @@ internal static class ThemeLayout
     }
 
     /// <summary>
-    /// Stretches an element across its row's height, whatever the row's alignment of its items (CSS's <c>align-self: stretch</c>): a
-    /// Fluent field's text in its box, whose frames are centered.
-    /// </summary>
-    /// <param name="element">The element.</param>
-    /// <returns>The same element.</returns>
-    public static Element StretchSelf(Element element)
-    {
-        UiTree tree = element.Tree!;
-        tree.SetStyle(element.Node, tree.Nodes.GetRef(element.Node).Layout.Style with { AlignSelf = new ItemAlignment(AlignItemsKeyword.Stretch) });
-        return element;
-    }
-
-    /// <summary>
     /// Makes an element a column whose height may go below its content's, so that a box that scrolls inside shrinks to the room.
     /// </summary>
     /// <param name="element">The element to lay out.</param>
