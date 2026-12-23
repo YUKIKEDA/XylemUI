@@ -425,6 +425,68 @@ public sealed class DialogButtonsTests
     }
 
     /// <summary>
+    /// A dialog that destroys something never focuses the destructive button first: a least harmful button that cannot be pressed
+    /// gives the place to the next, then to the body, and with none of them the dialog itself takes the focus, so that Esc and Tab
+    /// work (Issue #1191).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Three dialogs, opened one at a time, each with Remove (destructive): (1) Keep (negative), and Cancel, not enabled; (2) a
+    ///   focusable box in the body, and Cancel, not enabled; (3) Cancel, not enabled, alone.
+    ///
+    /// Steps:
+    /// - Open each, settle, and read the focused node; in the third, press Tab and read it again.
+    ///
+    /// Expected:
+    /// - (1) Keep; (2) the box; (3) a node that is not Remove; after Tab, Remove.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task FirstFocus_LeastHarmfulNotEnabled_PassesTheDestructive()
+    {
+        var made = new Dictionary<string, Element>();
+        Element body = default;
+        Signal<bool>[] open = [.. Enumerable.Range(0, 3).Select(_ => Signal.Create(false))];
+        Signal<bool> off = Signal.Create(false);
+        var options = new DialogButtonsOptions
+        {
+            Order = DialogButtonOrder.Windows,
+            Button = (look, press) => made[look.Label] = Button(look.Label, press),
+        };
+        Element Row(params DialogButton<int>[] buttons) => DialogButtons(buttons, _ => { }, options);
+        DialogButton<int> remove = new("Remove", 0) { IsDestructive = true };
+        DialogButton<int> cancel = new("Cancel", 1, DialogButtonKind.Cancel) { Enabled = off };
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Column(
+                Dialog(open[0], () => Row(remove, new("Keep", 2, DialogButtonKind.Negative), cancel)),
+                Dialog(open[1], () => Column(body = Box().Width(10).Height(10).Focusable(), Row(remove, cancel))),
+                Dialog(open[2], () => Row(remove, cancel))
+            )
+        );
+        var focused = new List<NodeHandle>();
+        var expected = new List<NodeHandle>();
+        for (int i = 0; i < open.Length; i++)
+        {
+            open[i].Set(true);
+            _ = app.PumpAndSettle();
+            focused.Add(app.Tree.Focus.Focused);
+            expected.Add(i == 0 ? made["Keep"].Node : body.Node);
+            if (i < 2)
+            {
+                open[i].Set(false);
+                _ = app.PumpAndSettle();
+            }
+        }
+
+        _ = app.Keyboard.Press(Key.Tab);
+        _ = app.PumpAndSettle();
+
+        Assert.Equal(expected[..2], focused[..2]);
+        Assert.NotEqual(made["Remove"].Node, focused[2]);
+        Assert.Equal(made["Remove"].Node, app.Tree.Focus.Focused);
+    }
+
+    /// <summary>
     /// A dialog is a modal dialog to assistive technology, or an alert dialog by its kind, named by its title and described by its
     /// description; with no title its name is the primitives' "Dialog" or "Alert"; the row has no role and its buttons are buttons.
     /// A title outside a dialog marks nothing.
