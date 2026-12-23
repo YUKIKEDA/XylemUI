@@ -72,6 +72,45 @@ public sealed unsafe class Win32FrameSchedulerTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// A scheduler disposed twice closes its timers once: the second time closes no handle that something else got since
+    /// (Issue #1178).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A scheduler disposed, then 64 events made, of which some take the values of the closed handles.
+    ///
+    /// Steps:
+    /// - Dispose the scheduler again.
+    ///
+    /// Expected:
+    /// - Every event is still open.
+    /// </remarks>
+    [Fact]
+    public void Dispose_Twice_ClosesNoOtherHandle() =>
+        ui.Invoke(() =>
+        {
+            var scheduler = new Win32FrameScheduler();
+            scheduler.Dispose();
+            var events = new HANDLE[64];
+            for (int i = 0; i < events.Length; i++)
+            {
+                events[i] = CreateEventW(null, BOOL.TRUE, BOOL.TRUE, null);
+            }
+
+            scheduler.Dispose();
+
+            int open = 0;
+            foreach (HANDLE handle in events)
+            {
+                uint flags;
+                open += GetHandleInformation(handle, &flags) ? 1 : 0;
+                _ = CloseHandle(handle);
+            }
+
+            Assert.Equal(events.Length, open);
+        });
+
+    /// <summary>
     /// A present outside any callback (the synchronous resize path) gives the clock back to the swap chain's object at once.
     /// </summary>
     /// <remarks>
