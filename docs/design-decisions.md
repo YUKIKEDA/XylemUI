@@ -2458,7 +2458,7 @@ Rejected:
   - 区切りに付けた `OverflowKeep` を効かせ、区切りを「隠さない」項目として扱う（行 B8 の実装の 3 つ目までの layout がそうしていた。`LayoutEngine.FlexOverflow.cs` の `DecideByPriority` は、区切りの印より先に「隠さない」の印を見ていた）（両隣の項目が隠れても区切りだけが残り、区切りが項目の幅を取る。問い 3 で決めた「両隣に見えている項目がある時だけ見せる」と食い違う。採った形の欠点は、区切りをいつも見せる書き方が無いことである。2026-12-21 にオーナーがセッションで推奨の「区切りでは効かせない」を選んだ。記録は https://github.com/YUKIKEDA/XylemUI/issues/1324#issuecomment-7906157425 ）
 
 Decision（動作の題名の細部。2026-12-22 にオーナーが 4 つとも推奨のとおりに決定。記録は https://github.com/YUKIKEDA/XylemUI/pull/1561#issuecomment-7948746984 ）:
-  同じアセンブリの辞書に無いメッセージと、差し込みの要るメッセージの誤りは、C# のコンパイラに任せる（CS0117 と CS0428）。XYLEM033〜035 はビルドの誤りにする。人の読める形の頭に空白を入れない。口は `ActionRegistry.Title<TAction>(Func<string>)` と `ActionRegistry.TitleOf(string)` にする（§13.1「コマンドパレット」の「題名」）。下の退けた理由は、記録に無いのでエージェントが書いた
+  同じアセンブリの辞書に無いメッセージと、差し込みの要るメッセージの誤りは、C# のコンパイラに任せる（CS0117 と CS0428）。XYLEM033〜035 はビルドの誤りにする。人の読める形の頭に空白を入れない。口は `ActionRegistry.Title<TAction>(Func<string>)` と `ActionRegistry.TitleOf(string)` にする（§13.1「コマンドパレット」の「題名」。前者は Issue #1604 で、総称でない `Title(Type, Func<string>)` に変えた）。下の退けた理由は、記録に無いのでエージェントが書いた
 
 Rejected:
   - 動作の表の生成器が雛形の ARB を自分で読み、同じアセンブリの誤りも属性の所に自前の番号で出す（メッセージの鍵からメンバーの名前を作る規則を、2 つの生成器が持つことになる）
