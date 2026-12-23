@@ -22,13 +22,15 @@ internal sealed partial class UiTree
         {
             changes = Signal.Create(0);
             _itemSets.Add(set, changes);
+            InputOf(set).IsItemSet = true;
         }
 
         _ = changes.Get();
     }
 
     // Tells the nearest set, from a node up, that a node below it was put in, taken out, hidden, shown, or left out of the
-    // accessibility tree. The readers may run here: the links are whole again when it is called.
+    // accessibility tree. The readers may run here: the links are whole again when it is called. The walk reads a mark of each node, not
+    // the table: each of the rows a list puts in walks up to the root.
     private void ItemsChanged(NodeHandle from)
     {
         if (_itemSets is not { Count: > 0 } sets)
@@ -38,8 +40,9 @@ internal sealed partial class UiTree
 
         for (NodeHandle at = from; !at.IsNone; at = Nodes.GetRef(at).Parent)
         {
-            if (sets.TryGetValue(at, out Signal<int>? changes))
+            if (Nodes.GetRef(at).Input is { IsItemSet: true })
             {
+                Signal<int> changes = sets[at];
                 changes.Set(unchecked(changes.Peek() + 1));
                 return;
             }
