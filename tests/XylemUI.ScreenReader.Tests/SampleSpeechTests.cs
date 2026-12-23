@@ -125,6 +125,7 @@ public sealed class SampleSpeechTests
     /// - Tab to Wrap lines and press Space; Tab to Select all and press Space three times; Tab to the radios and press Down twice.
     /// - Tab to Volume: Right, Page Up, Home, End. Tab to each thumb of Price; on the first, End.
     /// - Tab to Rating and press Right; Tab to Color and press Right; Tab to Angle and press Right.
+    /// - Tab to Fruit and press Down; Tab to Drink and press Down.
     ///
     /// Expected:
     /// - Wrap lines is a check box, not checked and then checked; Select all starts partly checked and goes round not checked,
@@ -133,6 +134,8 @@ public sealed class SampleSpeechTests
     /// - Volume is a slider at 40 and reads 41, 51, 0, and 100; Price's thumbs are sliders at 20 and 80, and the first stops at 80.
     /// - Rating is a slider read as "評価、3 / 5" in ja ("Rating, 3 of 5" in en) and then 4; Color is a group with #0078D4 checked,
     ///   and Right checks #FFB900; Angle is a slider at 25, then 26.
+    /// - Fruit is a combo box with the value Apple, then Banana; Drink, with nothing chosen, reads its placeholder, then Tea
+    ///   (Issue #1660).
     /// </remarks>
     [Theory]
     [InlineData("ja")]
@@ -163,6 +166,10 @@ public sealed class SampleSpeechTests
         int colorRight = keys.Add("right");
         int angle = keys.Add("tab");
         int angleRight = keys.Add("right");
+        int fruit = keys.Add("tab");
+        int fruitDown = keys.Add("down");
+        int drink = keys.Add("tab");
+        int drinkDown = keys.Add("down");
 
         SpeechLog log = NvdaRun.Run("Selection", locale, keys.Text);
 
@@ -190,6 +197,10 @@ public sealed class SampleSpeechTests
         log.AssertSaid(colorRight, "#FFB900 ラジオボタン チェック", "#FFB900 radio button checked");
         log.AssertSaid(angle, "Angle スライダー 25", "Angle slider 25");
         log.AssertSaid(angleRight, "26");
+        log.AssertSaid(fruit, "Fruit コンボボックス Apple 折りたたみ", "Fruit combo box Apple collapsed");
+        log.AssertSaid(fruitDown, "Banana");
+        log.AssertSaid(drink, "Drink コンボボックス Choose a drink 折りたたみ", "Drink combo box Choose a drink collapsed");
+        log.AssertSaid(drinkDown, "Tea");
     }
 
     /// <summary>
@@ -1279,6 +1290,39 @@ public sealed class SampleSpeechTests
     }
 
     /// <summary>
+    /// The selected row of a candidate list is read with its place among the candidates and their number (Issue #1611), while the focus
+    /// stays in the field.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/TextInput: the token field "Fruits", whose list has the candidates Apple, Banana, and Cherry and no filter.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Tab five times, past Quantity, Ratio, the empty Password, and the chips of Fruits (one stop), to its text; type "1", which
+    ///   opens the list; Down.
+    ///
+    /// Expected:
+    /// - Typing reads "Apple", 1 of 3, and Down "Banana", 2 of 3.
+    /// </remarks>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void TextInput_MovingAmongTheCandidates_ReadsEachRowsPlace(string locale)
+    {
+        var keys = new KeySteps();
+        _ = keys.Add("tab", 5);
+        int apple = keys.Add("1");
+        _ = keys.Add("wait:400");
+        int banana = keys.Add("down");
+
+        SpeechLog log = NvdaRun.Run("TextInput", locale, keys.Text);
+
+        log.AssertSaid(apple, "Apple 1の3", "Apple 1 of 3");
+        log.AssertSaid(banana, "Banana 2の3", "Banana 2 of 3");
+    }
+
+    /// <summary>
     /// Row B9's one-time code field (PR #1507's question 76) is one edit named by its label, whose description is the count of the
     /// characters left to type, read when the focus comes and again after typing.
     /// </summary>
@@ -1314,6 +1358,73 @@ public sealed class SampleSpeechTests
         string edit = log.InLocale("Code エディット", "Code edit");
         AssertSaidWith(log, code, edit, log.InLocale("残り 6 文字（半角相当）", "6 characters remaining"));
         AssertSaidWith(log, focus, edit, log.InLocale("残り 4 文字（半角相当）", "4 characters remaining"));
+    }
+
+    /// <summary>
+    /// Row B2b's color picker is read part by part: the area with the color's name and its numbers, each slider with its name and its
+    /// number, the select of the color model, the hex field, and the number fields.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/Colors: the picker of the blue of the hue 240 with its opacity.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Tab to the area: Left, Home, End. Tab to the hue: Right, Left. Tab to the opacity: Left, Right. Tab to the color model, the
+    ///   hex field, red, green, blue, and the opacity's field.
+    ///
+    /// Expected:
+    /// - The area is the slider "カラー ピッカー" ("Color picker" in en) at "青、色相 240、彩度 100、明度 100" ("Blue, Hue 240, Saturation
+    ///   100, Value 100"); Left reads the saturation 99, Home white at 0, and End blue at 100.
+    /// - The hue is a slider at 240, then 241 and 240; the opacity one at 100, then 99 and 100.
+    /// - The color model is a combo box at RGB; Hex an edit of #0000FFFF; red, green, blue, and the opacity spin buttons at 0, 0, 255,
+    ///   and 100.
+    /// </remarks>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void Colors_WalkedWithTheKeys_ReadsTheNamesAndValues(string locale)
+    {
+        var keys = new KeySteps();
+        int area = keys.Add("tab");
+        int areaLeft = keys.Add("left");
+        int areaHome = keys.Add("home");
+        int areaEnd = keys.Add("end");
+        int hue = keys.Add("tab");
+        int hueRight = keys.Add("right");
+        int hueLeft = keys.Add("left");
+        int opacity = keys.Add("tab");
+        int opacityLeft = keys.Add("left");
+        int opacityRight = keys.Add("right");
+        int model = keys.Add("tab");
+        int hex = keys.Add("tab");
+        int red = keys.Add("tab");
+        int green = keys.Add("tab");
+        int blue = keys.Add("tab");
+        int alpha = keys.Add("tab");
+
+        SpeechLog log = NvdaRun.Run("Colors", locale, keys.Text);
+
+        log.AssertSaid(
+            area,
+            "カラー ピッカー スライダー 青、色相 240、彩度 100、明度 100",
+            "Color picker slider Blue, Hue 240, Saturation 100, Value 100"
+        );
+        log.AssertSaid(areaLeft, "青、色相 240、彩度 99、明度 100", "Blue, Hue 240, Saturation 99, Value 100");
+        log.AssertSaid(areaHome, "白、色相 240、彩度 0、明度 100", "White, Hue 240, Saturation 0, Value 100");
+        log.AssertSaid(areaEnd, "青、色相 240、彩度 100、明度 100", "Blue, Hue 240, Saturation 100, Value 100");
+        log.AssertSaid(hue, "色相 スライダー 240", "Hue slider 240");
+        log.AssertSaid(hueRight, "241");
+        log.AssertSaid(hueLeft, "240");
+        log.AssertSaid(opacity, "不透明度 スライダー 100", "Opacity slider 100");
+        log.AssertSaid(opacityLeft, "99");
+        log.AssertSaid(opacityRight, "100");
+        AssertSaidWith(log, model, log.InLocale("カラー モデル コンボボックス", "Color model combo box"), "RGB");
+        AssertSaidWith(log, hex, log.InLocale("16 進数 エディット", "Hex edit"), "#0000FFFF");
+        log.AssertSaid(red, "赤 スピンボタン 0", "Red spin button 0");
+        log.AssertSaid(green, "緑 スピンボタン 0", "Green spin button 0");
+        log.AssertSaid(blue, "青 スピンボタン 255", "Blue spin button 255");
+        log.AssertSaid(alpha, "不透明度 スピンボタン 100", "Opacity spin button 100");
     }
 
     // Fails unless one utterance after the step holds both parts: NVDA reads an edit's name, role, states, and description in one

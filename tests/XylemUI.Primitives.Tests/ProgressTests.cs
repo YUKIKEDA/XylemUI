@@ -506,6 +506,50 @@ public sealed class ProgressTests
         }
     }
 
+    /// <summary>
+    /// A meter whose ends are farther apart than a double can hold shows the value's place, and its optimum point is in the middle
+    /// (Issue #1181).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A meter from -1e308 to 1e308 at 5e307, with the low boundary at 0 and the high one at 9e307.
+    ///
+    /// Steps:
+    /// - Read what assistive technology reads and the region.
+    ///
+    /// Expected:
+    /// - "75%"; the optimum region, as the middle, 0, is between the boundaries.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Meter_RangeWiderThanADouble_ShowsThePlace()
+    {
+        Element meter = default;
+        MeterView view = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Column(
+                meter = Meter(
+                    Signal.Create(5e307),
+                    new MeterOptions
+                    {
+                        Minimum = -1e308,
+                        Maximum = 1e308,
+                        Low = 0,
+                        High = 9e307,
+                        Indicator = v =>
+                        {
+                            view = v;
+                            return Box();
+                        },
+                    }
+                )
+            )
+        );
+        _ = app.PumpAndSettle();
+
+        Assert.Equal(("75%", MeterRegion.Optimum), (app.AccessibilityOf(meter).Value, view.Region.Get()));
+    }
+
     // A progress named "Copy" whose look is a DrawnLook.
     private sealed class Scene : IAsyncDisposable
     {

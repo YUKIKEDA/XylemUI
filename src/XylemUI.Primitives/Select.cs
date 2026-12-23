@@ -221,7 +221,7 @@ public static partial class Primitive
                     ConsumeOutsidePress = true,
                     Motion = settings.Motion,
                 },
-                _ => FocusRow(IndexOf(value.Peek()) is int at and >= 0 && Enabled(at) ? at : Next(-1, 1))
+                _ => FocusOpened()
             );
             _tree.SetPartAccessibility(_box, Roles.ComboBox);
             return box.Focusable()
@@ -266,11 +266,13 @@ public static partial class Primitive
                 _rows[i] = row.Node;
                 rows[i] = row;
                 _tree.SetPartAccessibility(row.Node, chosen ? Roles.SelectedListBoxItem : Roles.ListBoxItem);
+                _tree.SetAccessibilityPlace(row.Node, i + 1, count: 0);
             }
 
             Element list = ScrollView(Column(rows)).ScrollBars(settings.ScrollBars);
             _list = list.Node;
             _tree.SetPartAccessibility(list.Node, Roles.ListBox);
+            _tree.SetAccessibilityPlace(list.Node, place: 0, rows.Length);
             float width = _tree.Nodes.GetRef(_box).Layout.Rect.Width;
             _tree.SetStyle(
                 list.Node,
@@ -377,6 +379,9 @@ public static partial class Primitive
                 case MenuStep.Confirm when at >= 0:
                     Choose(at);
                     break;
+                case MenuStep.Confirm when e.TargetNode == _list:
+                    // Nothing can be chosen.
+                    break;
                 default:
                     e.Propagate();
                     break;
@@ -419,6 +424,22 @@ public static partial class Primitive
             T chosen = _listed[index];
             _block.Dismiss();
             value.Set(chosen);
+        }
+
+        // The value's row takes the focus, else the first that can be chosen, else the list itself, so that the list's keys work and
+        // none goes to the nodes behind it (Issue #1191).
+        private void FocusOpened()
+        {
+            int at = IndexOf(value.Peek());
+            int row = at >= 0 && Enabled(at) ? at : Next(-1, 1);
+            if (row >= 0)
+            {
+                FocusRow(row);
+            }
+            else
+            {
+                FocusSurface(_tree, _list);
+            }
         }
 
         private void FocusRow(int index)
