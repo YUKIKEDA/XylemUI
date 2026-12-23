@@ -113,6 +113,34 @@ public sealed class EmojiPresentationTests
     }
 
     /// <summary>
+    /// Symbols that are no emoji but lie among them, as "■" and "①", do not hide the emoji after them, wherever both stand.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A text of 80 kana with "■" and "①" at two positions and "⌚" at a third, and the same with no "⌚".
+    ///
+    /// Steps:
+    /// - Find the first emoji, for every position of "⌚" from 2 to 79 with the symbols at the start, right before it, and at the end.
+    ///
+    /// Expected:
+    /// - The position of "⌚"; the end where there is none.
+    /// </remarks>
+    [Fact]
+    public void Find_PassesOverSymbolsThatAreNoEmoji()
+    {
+        for (int watch = 2; watch < 80; watch++)
+        {
+            char[] text = new string('あ', 82).ToCharArray();
+            text[0] = '■';
+            text[watch - 1] = '①';
+            text[80] = '■';
+            Assert.Equal(82, EmojiPresentation.Find(text, 0, 82));
+            text[watch] = '\u231A';
+            Assert.Equal(watch, EmojiPresentation.Find(text, 0, 82));
+        }
+    }
+
+    /// <summary>
     /// Emoji that follow one another are one run, cut at the first character that is none.
     /// </summary>
     /// <remarks>

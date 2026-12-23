@@ -1,4 +1,3 @@
-using System.Buffers;
 using System.Numerics;
 using System.Runtime.InteropServices;
 
@@ -23,11 +22,6 @@ internal static class EmojiPresentation
     // The high surrogates of U+1F000 to U+1FBFF.
     private const char FirstSurrogate = '\uD83C';
     private const char LastSurrogate = '\uD83E';
-
-    // The code units that every emoji sequence has one of: U+FE0F, the characters below U+10000 whose default is the emoji, and the
-    // high surrogates of the ones above, which are U+1F004 to U+1FAFF. Find asks for
-    // them only in a text that has a character of their ranges.
-    private static readonly SearchValues<char> Marks = SearchValues.Create(FindMarks());
 
     /// <summary>
     /// Returns whether an emoji starts at a position of the text.
@@ -80,10 +74,10 @@ internal static class EmojiPresentation
     /// <returns>The position, or <paramref name="end"/> when the range has none.</returns>
     public static int Find(ReadOnlySpan<char> text, int start, int end)
     {
-        int at = MayHaveMarks(text[start..end]) ? start : end;
+        int at = start;
         while (at < end)
         {
-            int mark = text[at..end].IndexOfAny(Marks);
+            int mark = IndexOfMark(text[at..end]);
             if (mark < 0)
             {
                 // The mark may stand right after the range: a selector or a skin tone that makes an emoji of the last character.
@@ -132,35 +126,46 @@ internal static class EmojiPresentation
         return at;
     }
 
-    // Whether a text has a character in the ranges the marks are in: a text with none, as most Japanese text, is passed over many units
-    // at a time. One with a symbol that is no mark but lies between them, as U+25A0 or U+2460, goes on to the search for the marks.
-    private static bool MayHaveMarks(ReadOnlySpan<char> text)
+    // The first mark: a code unit that every emoji sequence has one of. The marks are U+FE0F, the characters below U+10000 whose default
+    // is the emoji, and the high surrogates of the ones above, which are U+1F004 to U+1FAFF. A block with nothing in their ranges, as
+    // most Japanese text, is passed over at once. A symbol that is no mark but lies in a range, as U+25A0 or U+2460, costs a look at
+    // its block alone: SearchValues took about 3.6 ns for each character of a text with one (design §4.5).
+    private static int IndexOfMark(ReadOnlySpan<char> text)
     {
         ReadOnlySpan<ushort> units = MemoryMarshal.Cast<char, ushort>(text);
-        while (units.Length >= Vector<ushort>.Count)
+        int at = 0;
+        for (; at <= units.Length - Vector<ushort>.Count; at += Vector<ushort>.Count)
         {
-            var next = new Vector<ushort>(units);
-            Vector<ushort> marks =
+            var next = new Vector<ushort>(units[at..]);
+            Vector<ushort> inRange =
                 Vector.LessThanOrEqual(next - new Vector<ushort>(FirstSymbol), new Vector<ushort>(LastSymbol - FirstSymbol))
                 | Vector.LessThanOrEqual(next - new Vector<ushort>(FirstSurrogate), new Vector<ushort>(LastSurrogate - FirstSurrogate))
                 | Vector.Equals(next, new Vector<ushort>(EmojiSelector));
-            if (marks != Vector<ushort>.Zero)
+            if (inRange != Vector<ushort>.Zero && MarkIn(text.Slice(at, Vector<ushort>.Count)) is >= 0 and int mark)
             {
-                return true;
+                return at + mark;
             }
-
-            units = units[Vector<ushort>.Count..];
         }
 
-        foreach (ushort unit in units)
+        int rest = MarkIn(text[at..]);
+        return rest < 0 ? -1 : at + rest;
+    }
+
+    private static int MarkIn(ReadOnlySpan<char> text)
+    {
+        for (int i = 0; i < text.Length; i++)
         {
-            if (unit is (>= FirstSymbol and <= LastSymbol) or (>= FirstSurrogate and <= LastSurrogate) or EmojiSelector)
+            char unit = text[i];
+            if (
+                unit is (>= FirstSurrogate and <= LastSurrogate) or EmojiSelector
+                || (unit is >= FirstSymbol and <= LastSymbol && UnicodeData.IsEmojiPresentation(UnicodeData.Properties(unit)))
+            )
             {
-                return true;
+                return i;
             }
         }
 
-        return false;
+        return -1;
     }
 
     // The boundary is looked at last, for the few characters that would start an emoji.
@@ -178,20 +183,5 @@ internal static class EmojiPresentation
         }
 
         return index - 1 >= start ? index - 1 : -1;
-    }
-
-    private static char[] FindMarks()
-    {
-        var marks = new List<char> { EmojiSelector, '\uD83C', '\uD83D', '\uD83E' };
-
-        for (int c = FirstSymbol; c <= LastSymbol; c++)
-        {
-            if (UnicodeData.IsEmojiPresentation(UnicodeData.Properties(c)))
-            {
-                marks.Add((char)c);
-            }
-        }
-
-        return [.. marks];
     }
 }
