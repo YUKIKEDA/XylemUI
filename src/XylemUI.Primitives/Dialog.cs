@@ -212,26 +212,20 @@ public static partial class Primitive
         });
 
         float margin = dialog.Margin ?? 0;
-        Element backdrop = Box(surface);
+        Element backdrop = (side is DrawerSide.Start or DrawerSide.End ? Row(surface) : Column(surface))
+            .JustifyContent(
+                side switch
+                {
+                    null => JustifyContent.Center,
+                    DrawerSide.Start => JustifyContent.FlexStart,
+                    _ => JustifyContent.FlexEnd,
+                }
+            )
+            .AlignItems(side is null ? AlignItems.Center : AlignItems.FlexStart);
         tree.SetStyle(
             backdrop.Node,
-            new LayoutStyle
+            tree.Nodes.GetRef(backdrop.Node).Layout.Style with
             {
-                Algorithm = new LayoutAlgorithm.Flex(
-                    new FlexProps
-                    {
-                        Direction = side is DrawerSide.Start or DrawerSide.End ? FlexDirection.Row : FlexDirection.Column,
-                        JustifyContent = new ContentAlignment(
-                            side switch
-                            {
-                                null => AlignContentKeyword.Center,
-                                DrawerSide.Start => AlignContentKeyword.FlexStart,
-                                _ => AlignContentKeyword.FlexEnd,
-                            }
-                        ),
-                        AlignItems = new ItemAlignment(side is null ? AlignItemsKeyword.Center : AlignItemsKeyword.FlexStart),
-                    }
-                ),
                 Width = Length.Percent(1),
                 Height = Length.Percent(1),
                 Padding = EdgeInsets.All(margin),
