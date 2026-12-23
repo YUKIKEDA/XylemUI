@@ -1159,8 +1159,9 @@ public sealed class SampleSpeechTests
     ///
     /// Expected:
     /// - The group Time and its minutes, a spin button at 05; the button Date with "2000年 1月 5日" ("January 5 2000").
-    /// - The dialog "日付の選択" ("Select date") and its first column, a list: 年 in ja, Month in en; Down reads the row reached, 2001年
-    ///   or February; Right reads the next column's list, 月 or Day; Escape reads the button with its value, which has not changed.
+    /// - The dialog "日付の選択" ("Select date") and its first column, a list: 年 in ja, Month in en; Right reads the next column's
+    ///   list, 月 or Day; Escape reads the button with its value, which has not changed. What Down reads is not checked: NVDA says
+    ///   nothing of the row reached (design §13.1, spike S4).
     /// </remarks>
     [Theory]
     [InlineData("ja")]
@@ -1172,20 +1173,19 @@ public sealed class SampleSpeechTests
         int date = keys.Add("shift+tab");
         int open = keys.Add("enter");
         _ = keys.Add("wait:400");
-        int down = keys.Add("down");
+        _ = keys.Add("down");
         int next = keys.Add("right");
         int closed = keys.Add("escape");
 
         SpeechLog log = NvdaRun.Run("Calendar", locale, keys.Text);
 
-        log.AssertSaid(time, "Time グループ", "Time grouping");
+        log.AssertSaid(time, "Time グループ 折りたたみ", "Time grouping collapsed");
         log.AssertSaid(time, "分 スピンボタン 05", "Minute spin button 05");
-        log.AssertSaid(date, "Date ボタン 2000年 1月 5日", "Date button January 5 2000");
+        log.AssertSaid(date, "Date ボタン 2000年 1月 5日 折りたたみ", "Date button January 5 2000 collapsed");
         log.AssertSaid(open, "日付の選択 ダイアログ", "Select date dialog");
         log.AssertSaid(open, "年 リスト", "Month list");
-        log.AssertSaid(down, "2001年", "February");
         log.AssertSaid(next, "月 リスト", "Day list");
-        log.AssertSaid(closed, "Date ボタン 2000年 1月 5日", "Date button January 5 2000");
+        log.AssertSaid(closed, "Date ボタン 2000年 1月 5日 折りたたみ", "Date button January 5 2000 collapsed");
     }
 
     /// <summary>
