@@ -120,6 +120,125 @@ public sealed class FluentPagerTests
     }
 
     /// <summary>
+    /// The buttons before and after the pips are WinUI's 24 around an arrow of 8, in the pips' colors: at 60 % of the text's color, 75 %
+    /// while hovered, and 100 % at 0.875 of the size while pressed, and in the disabled color while the pager is disabled. In high
+    /// contrast the arrow and the button's border are Highlight while hovered and pressed.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app, light or in a high-contrast theme of eight different colors, of a pips pager of three pages, the second
+    ///   selected, with both buttons shown.
+    ///
+    /// Steps:
+    /// - Pump; read the two buttons, their arrows, and the looks of the arrows' states.
+    ///
+    /// Expected:
+    /// - Each button is 24 by 24 and its arrow 8 by 8 in its middle, in the variant's text color and opacity; the states' looks are
+    ///   the summary's.
+    /// </remarks>
+    /// <param name="highContrast">Whether the OS is in high contrast.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task PipArrows_TakeWinUIsSizes_InThePipsColors(bool highContrast)
+    {
+        FluentColors light = FluentTheme.Create(ThemeVariant.Light, Density.Standard, null).Colors;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(static () => WithArrows(1), Options(highContrast ? HighContrast : Light));
+        _ = app.PumpAndSettle();
+        List<NodeHandle> buttons = [.. app.FindByRole(SemanticsRole.Button).Select(static e => e.Node)];
+
+        Assert.Equal(2, buttons.Count);
+        foreach (NodeHandle button in buttons)
+        {
+            NodeHandle arrow = app.Tree.Nodes.GetRef(button).FirstChild;
+            (Rect box, Rect inner) = (app.Tree.GetRect(button), app.Tree.GetRect(arrow));
+            NodeVisual look = VisualOf(app, arrow);
+            PaintStyle hovered = look.States!.GroupHovered!.Value;
+            PaintStyle pressed = look.States.GroupPressed!.Value;
+            PaintStyle disabled = look.States.Disabled!.Value;
+            Assert.Equal((24f, 24f), (box.Width, box.Height));
+            Assert.Equal(new Rect(8, 8, 8, 8), inner);
+            Assert.Equal(System.Numerics.Matrix3x2.CreateScale(0.875f), pressed.Transform);
+            if (highContrast)
+            {
+                Assert.Equal(((Color?)DarkContrast.WindowText, 1f), (app.Tree.TextStyleOf(arrow).Color, look.Opacity));
+                Assert.Equal(((Color?)DarkContrast.Highlight, (Color?)DarkContrast.Highlight), (hovered.Foreground, pressed.Foreground));
+                Assert.Equal((Paint?)DarkContrast.Highlight, VisualOf(app, button).States!.Hovered!.Value.BorderPaint);
+                Assert.Equal((Color?)DarkContrast.GrayText, disabled.Foreground);
+            }
+            else
+            {
+                Assert.Equal(((Color?)light.ColorNeutralForeground1, 0.6f), (app.Tree.TextStyleOf(arrow).Color, look.Opacity));
+                Assert.Equal((0.75f, 1f), (hovered.Opacity, pressed.Opacity));
+                Assert.Equal((Color?)light.ColorNeutralForegroundDisabled, disabled.Foreground);
+            }
+        }
+    }
+
+    /// <summary>
+    /// The pips and the buttons before and after them match their goldens at rest, hovered, pressed, and disabled, in light, dark, and
+    /// high contrast (WARP).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A window of 320 x 160 with WARP: four rows of a neutral and a brand pips pager of three pages, the second selected, with both
+    ///   buttons shown; the fourth row disabled. The OS's appearance is light, dark, or Windows' black high-contrast theme.
+    ///
+    /// Steps:
+    /// - Pump; set every pip and button of the second row hovered, and of the third hovered and pressed; pump; compare the frame with
+    ///   the golden.
+    ///
+    /// Expected:
+    /// - The frame matches fluent-pips-states-(light, dark, or high-contrast).png.
+    /// </remarks>
+    /// <param name="variant">The variant of the OS's appearance.</param>
+    /// <param name="look">The variant's part of the golden's name.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(ThemeVariant.Light, "light")]
+    [InlineData(ThemeVariant.Dark, "dark")]
+    [InlineData(ThemeVariant.HighContrast, "high-contrast")]
+    public async Task Pips_EachState_MatchesItsGolden(ThemeVariant variant, string look)
+    {
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            static () =>
+                Column(States(), States(), States(), States().Disabled(Signal.Create(true))).Gap(12).Padding(8).Width(320).Height(160),
+            Options(Os(variant)) with
+            {
+                Width = 320,
+                Height = 160,
+                Renderer = () => new WarpRenderer(),
+            }
+        );
+        _ = app.PumpAndSettle();
+        List<NodeHandle> parts =
+        [
+            .. app.FindByRole(SemanticsRole.ListItem).Concat(app.FindByRole(SemanticsRole.Button)).Select(static e => e.Node),
+        ];
+        foreach (NodeHandle node in parts)
+        {
+            // The rows are 24 high and 12 apart, from 8.
+            int row = (int)((app.Frames.WindowBox(node).Y - 8) / 36);
+            if (row is 1 or 2)
+            {
+                app.Tree.SetPseudoState(node, PseudoState.Hovered, on: true);
+            }
+
+            if (row == 2)
+            {
+                app.Tree.SetPseudoState(node, PseudoState.Pressed, on: true);
+            }
+        }
+
+        _ = app.PumpAndSettle();
+
+        await app.MatchesGoldenAsync($"fluent-pips-states-{look}.png");
+
+        static Element States() => Row(WithArrows(1), WithArrows(1, PipsPagerAppearance.Brand)).Gap(16);
+    }
+
+    /// <summary>
     /// The pager control's buttons take WinUI's sizes, and the bar under the selected page's button is as wide as the button.
     /// </summary>
     /// <remarks>
@@ -376,15 +495,9 @@ public sealed class FluentPagerTests
     [InlineData(ThemeVariant.HighContrast, "high-contrast")]
     public async Task Pagers_EachVariant_MatchesItsGolden(ThemeVariant variant, string look)
     {
-        SystemAppearance os = variant switch
-        {
-            ThemeVariant.Light => Light,
-            ThemeVariant.Dark => Dark,
-            _ => new SystemAppearance(ColorScheme.Dark, true, null, Black),
-        };
         await using HeadlessApp app = await HeadlessApp.StartAsync(
             static () => All().Width(480).Height(320),
-            Options(os) with
+            Options(Os(variant)) with
             {
                 Width = 480,
                 Height = 320,
@@ -396,8 +509,26 @@ public sealed class FluentPagerTests
         await app.MatchesGoldenAsync($"fluent-pager-{look}.png");
     }
 
+    private static SystemAppearance Os(ThemeVariant variant) =>
+        variant switch
+        {
+            ThemeVariant.Light => Light,
+            ThemeVariant.Dark => Dark,
+            _ => new SystemAppearance(ColorScheme.Dark, true, null, Black),
+        };
+
+    // A pips pager of three pages with both buttons shown.
+    private static Element WithArrows(int selected, PipsPagerAppearance appearance = PipsPagerAppearance.Neutral) =>
+        Fluent.PipsPager(
+            Signal.Create(3),
+            Signal.Create(selected),
+            new PipsPagerOptions { PreviousButton = PagerButtonVisibility.Visible, NextButton = PagerButtonVisibility.Visible },
+            appearance
+        );
+
     private static Element All() =>
         Column(
+                WithArrows(1),
                 Fluent.PipsPager(Signal.Create(5), Signal.Create(1)),
                 Fluent.PipsPager(Signal.Create(5), Signal.Create(2), appearance: PipsPagerAppearance.Brand),
                 Panel(Signal.Create(20), Signal.Create(2)),

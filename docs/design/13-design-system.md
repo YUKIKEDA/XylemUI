@@ -2464,20 +2464,21 @@ public sealed record TabOverviewOptions<T>
     | 前後のボタン | 24 × 24、字形 8、押下で 0.875 倍。色は点と同じ | WinUI |
 
     - 選んだ点は枠の中で伸びるので、選択が変わってもほかの点は動かない
-    - **ハイコントラスト:** ふだんの点は ButtonFace の上の ButtonText、選んだ点・ホバー・押下は枠を Highlight で塗って点を HighlightText にする。使えない点は ButtonFace の上の GrayText である。前後のボタンは、ホバーと押下で字形と枠線が Highlight になり、地は変わらない。塗る枠は上の 24 × 24 で、WinUI の点の枠（横の並びで 12 × 24、縦で 24 × 12。同 94〜97 行目）より広い
+    - **ハイコントラスト:** ふだんの点は ButtonFace の上の ButtonText、選んだ点・ホバー・押下は枠を Highlight で塗って点を HighlightText にする。使えない点は ButtonFace の上の GrayText である。前後のボタンは、ホバーと押下で字形と枠線が Highlight になり、地は変わらない。塗る枠は上の 24 × 24 で、WinUI の点の枠（横の並びで 12 × 24、縦で 24 × 12。同 94〜97 行目）より広い（[決定](https://github.com/YUKIKEDA/XylemUI/pull/1610#issuecomment-7973581658)、2026-12-23）。Fluent v9 の選んだ点は長さ 16 なので、幅 12 の枠からはみ出す
   - **PagerControl の見た目（実装の 9b）:** Fluent v9 に無いので、寸法は microsoft-ui-xaml 3f2cbed9 の `PagerControl/PagerControl.xaml`（X）と `PagerControl_themeresources.xaml`（R）から、色は Fluent の subtle のボタンから取る
 
     | 値 | 数 | 写す元 |
     | --- | --- | --- |
     | 端と前後のボタン | 40 × 40、地は透明 | R 40〜85 行目 |
-    | そのアイコン | 20（Fluent の `Previous`・`ChevronLeft`・`ChevronRight`・`Next`） | Fluent v9 の CarouselButton は、山形を subtle のボタンの既定の大きさ（medium）に入れる（`react-carousel/library/src/components/CarouselButton/useCarouselButton.tsx` 99〜117 行目、fluentui f9720c35）。medium のボタンのアイコンは 20（`useButtonStyles.styles.ts` 126〜136 行目）。X 146・147・171・172 行目は大きさを書いていない |
+    | そのアイコン | 20（Fluent の `Previous`・`ChevronLeft`・`ChevronRight`・`Next`） | WinUI より Fluent v9 の値を先に使う決まりによる。Fluent v9 の CarouselButton は、山形を subtle のボタンの既定の大きさ（medium）に入れる（`react-carousel/library/src/components/CarouselButton/useCarouselButton.tsx` 99〜117 行目、fluentui f9720c35）。medium のボタンのアイコンは 20（`useButtonStyles.styles.ts` 126〜136 行目）。X 146・147・171・172 行目は大きさを書いていない |
+    | 省略記号 | Fluent の `MoreHorizontal` を大きさ 20、colorNeutralForeground2、幅は最小 32 の中央。色は決定（[7973581658](https://github.com/YUKIKEDA/XylemUI/pull/1610#issuecomment-7973581658)） | X は `SymbolIcon` の More を使う（`PagerControl.cpp` 734〜738 行目）。大きさと色は書いていない |
     | 番号のボタン | 最小 32 × 20、間 5 | R 86 行目から |
     | 番号のボタンの余白 | 11,5,11,6 | `CommonStyles/Button_themeresources.xaml` 152〜168 行目。R のスタイルは余白を書いていない。書いていない値を既定のボタンのスタイルから取るのは、WinUI の仕組みの理解によるもので、ソースで読んだものではない |
     | 選んだ印 | 高さ 2、角 1、ボタンの下の辺に幅いっぱい。colorCompoundBrandBackground。文字の色と太さは変えない | X 163 行目、`PagerControl.cpp` 692〜733 行目 |
     | 文字 | body1 | R は書いていない |
     | ページの欄 | `Fluent.NumberBox` | |
 
-    - **印の動き:** 印は、前のボタンの位置と幅から選んだボタンの位置と幅へ、300 ms（durationSlow、curveDecelerateMax）で滑る。`Fluent.TabStrip` の選んだ印（行 B3 の Q2）と同じ、Fluent v9 の値である（`useTabAnimatedIndicator.styles.ts` 23〜34 行目）。WinUI は印を `RepositionThemeTransition` で動かすが、時間も曲線もソースに書いていない。番号の並びが入れ替わってボタンが動いた時も、印は描いてあった所から動く（選んだボタンが、そのフレームの layout の箱から描く）。OS が動きを減らす設定の時は、すぐに移る
+    - **印の動き:** 印は、前のボタンの位置と幅から選んだボタンの位置と幅へ、300 ms（durationSlow、curveDecelerateMax）で滑る。時間と曲線は決めてある（[決定](https://github.com/YUKIKEDA/XylemUI/pull/1610#issuecomment-7973581658)、2026-12-23）。`Fluent.TabStrip` の選んだ印（行 B3 の Q2）と同じ、Fluent v9 の値である（`useTabAnimatedIndicator.styles.ts` 23〜34 行目）。WinUI は印を `RepositionThemeTransition` で動かすが、時間も曲線もソースに書いていない。番号の並びが入れ替わってボタンが動いた時も、印は描いてあった所から動く（選んだボタンが、そのフレームの layout の箱から描く）。OS が動きを減らす設定の時は、すぐに移る
     - アプリが `PageButton` で番号のボタンを作る時は、選んだことを見せるのもアプリである。テーマの印は付かない
   - **ステータスバーの見た目（実装の 9b。[Issue #1258 のコメント 7950336670](https://github.com/YUKIKEDA/XylemUI/issues/1258#issuecomment-7950336670) で決定）:** 上の辺だけに strokeWidthThin（1）の colorNeutralStroke2 の線を引き、地は colorNeutralBackground3、文字は caption1 の colorNeutralForeground2、余白は左右 spacingHorizontalM（12）、上下 spacingVerticalXS（4）である。文字 1 行で高さ 25 になる
   - WinUI の値だけにする形（開いたペイン 320、`NavigationView.idl` 195〜200 行目。点 12 × 24、`PipsPager_themeresources.xaml` 92〜97 行目）は、行 B1 で写した Fluent v9 のボタンや文字の欄と寸法がそろわない（Q22）
