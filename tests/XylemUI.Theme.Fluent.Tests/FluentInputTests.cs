@@ -634,6 +634,7 @@ public sealed class FluentInputTests
     /// - A wrapped app, light, of a text field and a button.
     ///
     /// Steps:
+    /// - Focus the field and settle, then the button and settle.
     /// - Run 100 frames of 16 ms, focusing the field before the first of each 20 and the button before the eleventh, outside the
     ///   measure.
     ///
@@ -652,6 +653,14 @@ public sealed class FluentInputTests
         );
         _ = app.PumpAndSettle();
         var input = new Element(app.Tree, First(app, field.Node));
+
+        // The line's first two moves make what a process makes once: the runtime has two queues of effects, which take turns, and
+        // each makes its list for a depth when it first meets an effect of that depth (EffectQueue). The 10 runs that are not
+        // measured only focus the button, so without this the test passed only after another that had moved an effect of that depth.
+        _ = app.Focus(input);
+        _ = app.PumpAndSettle();
+        _ = app.Focus(other);
+        _ = app.PumpAndSettle();
 
         _ = PerformanceAssert.DoesNotAllocate(
             100,
@@ -823,8 +832,8 @@ public sealed class FluentInputTests
         (edges.Left.ResolveOrZero(0), edges.Top.ResolveOrZero(0), edges.Right.ResolveOrZero(0), edges.Bottom.ResolveOrZero(0));
 
     // What a text field's box draws over its border: each rectangle in the box's own space, its color, and the horizontal scale of
-    // the transform it is under.
-    private static List<Drawn> DrawBox(HeadlessApp app, NodeHandle box)
+    // the transform it is under. The select's tests read its box with it too.
+    internal static List<Drawn> DrawBox(HeadlessApp app, NodeHandle box)
     {
         Rect rect = app.Tree.GetRect(box);
         var list = new DisplayList();
@@ -863,5 +872,5 @@ public sealed class FluentInputTests
     }
 
     // A rectangle a draw function filled, with its color and the horizontal scale it is under.
-    private readonly record struct Drawn(float X, float Y, float Width, float Height, Color Color, float Scale);
+    internal readonly record struct Drawn(float X, float Y, float Width, float Height, Color Color, float Scale);
 }

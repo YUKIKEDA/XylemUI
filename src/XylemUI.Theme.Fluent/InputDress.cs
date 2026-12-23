@@ -8,7 +8,8 @@ namespace XylemUI.Theme.Fluent;
 // 80). The values are Fluent v9's at microsoft/fluentui 1f59fc2: I is react-input's Input/useInputStyles.styles.ts, T is
 // react-textarea's Textarea/useTextareaStyles.styles.ts, S is react-spinbutton's SpinButton/useSpinButtonStyles.styles.ts, and B is
 // react-search's SearchBox/useSearchBoxStyles.styles.ts; P is react-tag-picker's TagPickerControl/useTagPickerControlStyles.styles.ts
-// and Q its TagPickerInput/useTagPickerInputStyles.styles.ts at f9720c35.
+// and Q its TagPickerInput/useTagPickerInputStyles.styles.ts at f9720c35; D is
+// react-combobox's Dropdown/useDropdownStyles.styles.ts at f9720c35, a select's box.
 //
 // The field's frame row is the box (I's root): its background, its border, its height, its text, and the room of its frames; the
 // field's node inside it is I's input, with the room beside the text. The colors are written at each run, which allocates nothing.
@@ -47,6 +48,9 @@ internal sealed class InputDress
     private bool _flip;
     private bool _focused;
     private bool _showsError;
+
+    // Whether a select's list is open, while the focus is in the list and D's stays in the box; null for a field.
+    private Signal<bool>? _open;
 
     // The frame row's layout values and text written last.
     private bool _laid;
@@ -122,6 +126,12 @@ internal sealed class InputDress
         /// the box itself holds the focus.
         /// </summary>
         Columns,
+
+        /// <summary>
+        /// A select's box (D): I's box with a chevron after the value, which holds the focus itself and looks focused while its list
+        /// is open.
+        /// </summary>
+        Select,
     }
 
     /// <summary>
@@ -136,12 +146,14 @@ internal sealed class InputDress
     // The radius of the box's corners: the app's, else none for the underline appearance and borderRadiusMedium for the others.
     private float RadiusOf(FluentTheme theme) => _style?.Radius ?? (Underline ? 0 : theme.Radii.BorderRadiusMedium);
 
-    // The node that holds the field's focus: for a date picker's field the one its picker names, or the box until it does; else the
-    // input.
-    private Element Focused => _shape == Shape.Columns ? (_named ? _holder : _frame) : _input;
+    // The node that holds the field's focus: for a date picker's field the one its picker names, or the box until it does; a select's
+    // box; else the input.
+    private Element Focused => _shape is Shape.Columns or Shape.Select ? (_named ? _holder : _frame) : _input;
 
-    // Whether the field holds the focus: a segment inside its input, or its focused node.
-    private bool HoldsFocus() => _shape == Shape.Segments ? Primitive.HoldsFocusWithin(_input) : Primitive.HoldsFocus(Focused);
+    // Whether the field holds the focus: a segment inside its input, a select's open list, or its focused node.
+    private bool HoldsFocus() =>
+        (_open is { } open && Primitive.ValueOf(open))
+        || (_shape == Shape.Segments ? Primitive.HoldsFocusWithin(_input) : Primitive.HoldsFocus(Focused));
 
     /// <summary>
     /// Dresses the field once it is made: the frame row, the field's node, and its placeholder.
@@ -152,7 +164,7 @@ internal sealed class InputDress
     public void Dress(Element frame, Element input, Element placeholder)
     {
         (_frame, _input, _placeholder) = (frame, input, placeholder);
-        _ = ThemeLayout.StretchSelf(input);
+        _ = input.AlignSelf(AlignItems.Stretch);
         _ = frame
             .AlignItems(AlignItems.Center)
             .Draw(_one)
@@ -188,6 +200,27 @@ internal sealed class InputDress
     }
 
     /// <summary>
+    /// Makes a select's box look focused while its list is open: D's button keeps the focus then, and the primitive's list takes it.
+    /// </summary>
+    /// <param name="open">Whether the list is open.</param>
+    public void FocusedWhile(Signal<bool> open)
+    {
+        _open = open;
+        _ = Effect.Create(() =>
+        {
+            bool now = open.Get();
+            if (now && !_focused)
+            {
+                ShowFocus();
+            }
+            else if (!now && _focused && !HoldsFocus())
+            {
+                HideFocus();
+            }
+        });
+    }
+
+    /// <summary>
     /// Dresses a password field's button (design §13.1, question 65): B's dismiss, an icon with no background in
     /// colorNeutralForeground3 and colorNeutralForegroundDisabled while disabled, with the hand over it (B lines 86 to 110).
     /// </summary>
@@ -218,11 +251,7 @@ internal sealed class InputDress
     {
         if (!_focused && (_shape == Shape.Segments ? HoldsFocus() : e.Target == Focused))
         {
-            _focused = true;
-
-            // I's focus in: durationNormal (lines 97 to 108). I writes its curve, curveDecelerateMid, to transitionDelay, which takes no
-            // curve, so a browser drops it and eases the line with CSS's default ease.
-            _line.AnimateTo(1, FluentMotion.DurationNormal, Curve.Ease);
+            ShowFocus();
         }
     }
 
@@ -231,11 +260,23 @@ internal sealed class InputDress
         // The field keeps the focus, and its line, while its window is not active, as its pseudo-state focus within does.
         if (_focused && (_shape == Shape.Segments || e.Target == Focused) && !HoldsFocus())
         {
-            _focused = false;
-
-            // I's focus out: durationUltraFast (lines 86 to 91), eased as above.
-            _line.AnimateTo(0, FluentMotion.DurationUltraFast, Curve.Ease);
+            HideFocus();
         }
+    }
+
+    // I's focus in: durationNormal (lines 97 to 108). I writes its curve, curveDecelerateMid, to transitionDelay, which takes no curve,
+    // so a browser drops it and eases the line with CSS's default ease.
+    private void ShowFocus()
+    {
+        _focused = true;
+        _line.AnimateTo(1, FluentMotion.DurationNormal, Curve.Ease);
+    }
+
+    // I's focus out: durationUltraFast (lines 86 to 91), eased as above.
+    private void HideFocus()
+    {
+        _focused = false;
+        _line.AnimateTo(0, FluentMotion.DurationUltraFast, Curve.Ease);
     }
 
     private void Apply(FluentTheme theme, bool invalid)
@@ -268,6 +309,12 @@ internal sealed class InputDress
                 c.ColorTransparentStrokeInteractive
             ),
         };
+        if (_shape == Shape.Select && _appearance != InputAppearance.Outline)
+        {
+            // D's hover, press, and focus are the outline appearance's alone (D lines 151 to 179 and 273).
+            (hover, press, within) = (rest, rest, rest);
+        }
+
         if (invalid)
         {
             (rest, hover, press) = (c.ColorPaletteRedBorder2, c.ColorPaletteRedBorder2, c.ColorPaletteRedBorder2);
@@ -294,6 +341,12 @@ internal sealed class InputDress
             .Pressed(_style?.Pressed ?? new PaintStyle { BorderPaint = press })
             .FocusWithin(new PaintStyle { BorderPaint = within })
             .Disabled(_style?.Disabled ?? disabled with { Background = none, BorderPaint = c.ColorNeutralStrokeDisabled });
+        if (_shape == Shape.Select)
+        {
+            // D's focus within, which the open list's focus does not give the box.
+            _ = _frame.Open(new PaintStyle { BorderPaint = within });
+        }
+
         _ = _input.Foreground(_style?.Foreground ?? c.ColorNeutralForeground1).Disabled(disabled);
         if (!_placeholder.IsNone)
         {
@@ -404,7 +457,8 @@ internal sealed class InputDress
                 }
 
                 frame = new EdgeRoom(_leading ? box : 0, 0, _trailing ? box : 0, 0);
-                input = new EdgeRoom(_leading ? beside : box + beside, 0, _trailing ? beside : box + beside, 0);
+                float around = _shape == Shape.Select ? SelectAround(room, height, stroke, text, compact) : 0;
+                input = new EdgeRoom(_leading ? beside : box + beside, around, _trailing ? beside : box + beside, around);
                 break;
         }
 
@@ -479,6 +533,18 @@ internal sealed class InputDress
     /// <param name="size">The size.</param>
     /// <returns>The height.</returns>
     internal static float LineHeight(FluentTheme theme, InputSize size) => theme.Density == Density.Compact ? 24 : FieldHeight(size);
+
+    // D's room above and below the value, 3, 5, or 7 (lines 124 to 143), which a value higher than a line of text grows the box with;
+    // in Compact what the line leaves of the 24.
+    private static float SelectAround(InputSize size, float height, float stroke, FluentTextStyle text, bool compact) =>
+        compact
+            ? Math.Max(0, (height - (2 * stroke) - text.LineHeight) / 2)
+            : size switch
+            {
+                InputSize.Small => 3,
+                InputSize.Large => 7,
+                _ => 5,
+            };
 
     private static (float Box, float Beside) LineRoom(FluentSpacing s, InputSize room) =>
         room switch
