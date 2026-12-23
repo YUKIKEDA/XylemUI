@@ -114,6 +114,57 @@ public sealed class ImageDecodeQueueTests
         }
     }
 
+    /// <summary>
+    /// An image whose file cannot be asked for, or whose pixels no memory is left for, is one that could not be read: its request
+    /// completes with no pixels, and the decodes after it run (design §5.0.4, "Untrusted input"; Issue #1155). The exception would end
+    /// the process on the worker.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A path with a NUL character, for which <see cref="File.ReadAllBytes(string)"/> throws <see cref="ArgumentException"/>; and a
+    ///   test decode that throws <see cref="InsufficientMemoryException"/>, an <see cref="OutOfMemoryException"/>, as a canvas no array
+    ///   can be made for does.
+    ///
+    /// Steps:
+    /// - Queue 2 x Limit + 1 decodes of the case, so that a worker lost for each would leave none; wait until none is in flight. Queue
+    ///   one more decode of a source that reads; wait again.
+    ///
+    /// Expected:
+    /// - Each of the first requests completed once, with no pixels; the last completed with its pixels.
+    /// </remarks>
+    /// <param name="outOfMemory">Whether the decode runs out of memory, or the path is one no file has.</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Decode_ThatCannotRead_FailsAndLetsTheNextRun(bool outOfMemory)
+    {
+        try
+        {
+            var context = new CountingContext();
+            var completed = new ConcurrentBag<ImageRequest>();
+            ImageDecodeQueue.DecodeForTests = outOfMemory ? static (_, _, _) => throw new InsufficientMemoryException() : null;
+            int count = (2 * ImageDecodeQueue.Limit) + 1;
+            for (int i = 0; i < count; i++)
+            {
+                ImageDecodeQueue.Enqueue(new ImageRequest(ImageSource.FromFile($"no\0file{i}.png"), 0, 0, context, completed.Add));
+            }
+
+            Assert.True(SpinWait.SpinUntil(() => ImageDecodeQueue.InFlight == 0, TimeSpan.FromSeconds(30)));
+            Assert.Equal(count, completed.Count);
+            Assert.All(completed, request => Assert.Null(request.Result.Pixels));
+
+            ImageDecodeQueue.DecodeForTests = static (_, _, _) => new ImageResult(new byte[4], 1, 1);
+            var next = new ImageRequest(ImageSource.FromBytes(new byte[] { 1 }), 0, 0, context, static _ => { });
+            ImageDecodeQueue.Enqueue(next);
+            Assert.True(SpinWait.SpinUntil(() => ImageDecodeQueue.InFlight == 0, TimeSpan.FromSeconds(30)));
+            Assert.NotNull(next.Result.Pixels);
+        }
+        finally
+        {
+            ImageDecodeQueue.DecodeForTests = null;
+        }
+    }
+
     // Counts the posts, and runs each at once on the posting thread.
     private sealed class CountingContext : SynchronizationContext
     {
