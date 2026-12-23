@@ -2271,17 +2271,17 @@ public sealed record CheckRowOptions
 
   | 値 | 値の中身 |
   | --- | --- |
-  | 項目の行 | 設定の行の値をそのまま使う: 余白 16、高さ 68 以上、枠 1、角 4、地と枠と文字の色、説明は Caption1、476 未満で編集の部品を題の下へ折り返す（上の「設定の行」の 2〜4）。行は押せない（`OnClick` の無い設定の行と同じ）。名前の直後に「既定に戻す」ボタンを置く（実装の 11 番目の 6） |
-  | 行の間 | 4（SP 14〜15 行目の `SettingsCardSpacing`、Toolkit が Windows 11 の設定の画面の値として示す）。提案（オーナーの確認待ち）: 一覧の行の間は、行の下の余白 4 で作る |
-  | 分類の見出し | 13a の一覧のグループの見出しと同じ（上の「ListBox と GridView の値」の「グループの見出し」）。見出しを上に残す形も一覧と同じ。提案（オーナーの確認待ち）: Toolkit の設定の画面の例の節の見出し（SP 18〜24 行目の BodyStrong、上 30・下 6）は採らない。PropertyGrid の分類は ListBox のグループで、一覧のグループの見出しとそろえる |
-  | 「既定に戻す」ボタン | 提案（オーナーの確認待ち）: Fluent の Button の Subtle・Small・アイコンだけの形（XylemUI の `ButtonAppearance.Subtle`・`ButtonSize.Small`）に、`ArrowReset20Regular` を描く。置き場所は名前の直後（実装の 11 番目の 6）。名前と Tooltip は部品が付けた `resetToDefaultLabel` のまま |
-  | 検索の欄 | 提案（オーナーの確認待ち）: `Fluent.SearchField` を、一覧の上に置く。欄と一覧の間は `spacingVerticalM`（12）。欄の名前は部品が付ける（実装の 11 番目の 2） |
-  | 合う項目が無い時の文 | 提案（オーナーの確認待ち）: 文字 body1、色 `colorNeutralForeground3`、余白 `spacingVerticalM`・`spacingHorizontalM`（コマンドパレットの「合う動作が無い時」と同じ。そちらの表が「PropertyGrid の同じ文と同じ色」としている） |
-  | 一覧の棒 | 提案（オーナーの確認待ち）: Fluent のスクロールバー（`Fluent.ScrollBarOptions()`）。13a の一覧とツリーと同じである |
-  | ハイコントラスト | 行は設定の行のハイコントラストの値、見出しは一覧の見出しの値、ボタンと検索の欄はそれぞれの部品の値。合う項目が無い時の文は WindowText |
+  | 項目の行 | 設定の行の値をそのまま使う: 余白 16、高さ 68 以上、枠 1、角 4、地と枠と文字の色、説明は Caption1、476 未満で編集の部品を題の下へ折り返す（上の「設定の行」の 2〜4）。行は押せない（`OnClick` の無い設定の行と同じ）。名前の後に「既定に戻す」ボタンを置く（実装の 11 番目の 6） |
+  | 行の間 | 4（SP 14〜15 行目の `SettingsCardSpacing`、Toolkit が Windows 11 の設定の画面の値として示す）。提案（オーナーの確認待ち）: 一覧の行の間は、行の下の余白 4 で作る（テーマの中の選び方） |
+  | 分類の見出し | 決定（[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7991705226)）: Toolkit の設定の画面の例の節の見出し（SP 17〜24 行目の `SettingsSectionHeaderTextBlockStyle`）。BodyStrong、余白 `1,30,0,6`、線は無い。13a の一覧のグループの見出しは、一覧のためにそのまま残す。上の 30 と下の 6 は見出しの箱の中の余白で、箱の地は一覧の地（`colorNeutralBackground1`）である。最初の分類の見出しの文字は、検索の欄の下の 12 にこの 30 を足した所に来る。見出しを上に残す形は一覧と同じで、残る見出しは、上の 30 も含めた箱を表示域の始めに置き、下を通る行を透かさない。一覧は、上に残す行の外の余白も保つので、30 を箱の外の余白にすると、残る見出しの文字の上に、行の透ける帯ができるためである。見出しの下には、行の間と同じ 4 を足す（SP の `StackPanel` の `Spacing` 4 は、見出しと最初の行の間にも入る） |
+  | 「既定に戻す」ボタン | Fluent の Button の Subtle・Small・アイコンだけの形（XylemUI の `ButtonAppearance.Subtle`・`ButtonSize.Small`）に、`ArrowReset20Regular` を描く（提案（オーナーの確認待ち）。テーマの中の選び方）。置き場所は名前の後（実装の 11 番目の 6）で、決定（[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7991705226)）により名前との間を 4 空ける（Fluent v9 の InfoLabel のボタンが横 4 の余白を持つ形、`useInfoButtonStyles.styles.ts` 36 行目）。名前と Tooltip は部品が付けた `resetToDefaultLabel` のまま |
+  | 検索の欄 | 提案（オーナーの確認待ち）: `Fluent.SearchField` を、一覧の上に置く。欄と一覧の間は `spacingVerticalM`（12）。決定（[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7991705226)）: 幅は `Fluent.SearchField` の最大幅 468 のまま（Fluent v9 の SearchBox の `maxWidth`、`useSearchBoxStyles.styles.ts` 23・30・37 行目）で、一覧がそれより広い時は右が空く。欄の名前は部品が付ける（実装の 11 番目の 2） |
+  | 合う項目が無い時の文 | 提案（オーナーの確認待ち）: コマンドパレットの「合う動作が無い時」と同じ値: 文字 body1、色 `colorNeutralForeground3`、余白 `spacingVerticalM`・`spacingHorizontalM`（そちらの表が「PropertyGrid の同じ文と同じ色」としている） |
+  | 一覧の棒 | 提案（オーナーの確認待ち）: Fluent のスクロールバー（`Fluent.ScrollBarOptions()`）。13a の一覧とツリーと同じ |
+  | ハイコントラスト | 行は設定の行のハイコントラストの値、見出しは一覧の見出しの色、ボタンと検索の欄はそれぞれの部品の値。合う項目が無い時の文は WindowText |
 
-  - 見た目の口（提案（オーナーの確認待ち））: Primitives の `PropertyGridOptions` に、`Row`・`ResetButton`・`CategoryHeader`・`SearchField`・`NoResults`・`ScrollBars` の 6 つを足す（上の API）。今の口は項目の `Editor` だけで、行・見出し・ボタン・検索の欄・文・一覧の棒の見た目をテーマが付けられない。`ResetButton` は、中身だけでなくボタンそのものを受けるので、テーマがボタンの大きさとフォーカスの輪を付けられる。`Row` は、部品が作った名前・ボタン・説明・検証の文・編集の部品を受けて並べるだけで、名前と説明の名付け（labelled-by・described-by）とフォーカスの形（実装の 11 番目の 1）は部品が持ったままにする。どれも `null` が既定で、その時は今と同じ木を作る
-  - Fluent の関数（提案（オーナーの確認待ち））: `Fluent.PropertyGrid` の 2 つは、Primitives の `PropertyGrid` と同じ引数を取り、上の 6 つの口にテーマの値を渡す。アプリが options で渡した値は、テーマの既定より優先する
+  - 見た目の口（提案（オーナーの確認待ち）。下の「見た目の口」の規則に従う）: Primitives の `PropertyGridOptions` に、`Row`・`ResetButton`・`CategoryHeader`・`SearchField`・`NoResults`・`ScrollBars` の 6 つを足す（上の API）。今の口は項目の `Editor` だけで、行・見出し・ボタン・検索の欄・文・一覧の棒の見た目をテーマが付けられない。`ResetButton` は、中身だけでなくボタンそのものを受けるので、テーマがボタンの大きさとフォーカスの輪を付けられる。`Row` は、部品が作った名前・ボタン・説明・検証の文・編集の部品を受けて並べるだけで、名前と説明の名付け（labelled-by・described-by）とフォーカスの形（実装の 11 番目の 1）は部品が持ったままにする。どれも `null` が既定で、その時は今と同じ木を作る
+  - Fluent の関数（提案（オーナーの確認待ち）。ほかの部品の Fluent の関数と同じ形）: `Fluent.PropertyGrid` の 2 つは、Primitives の `PropertyGrid` と同じ引数を取り、上の 6 つの口にテーマの値を渡す。アプリが options で渡した値は、テーマの既定より優先する
 
 - **ツリーの値（実装の 13b。WinUI は `3f2cbed9f833c9ab660bb24172e98db9bf0f97d3`。TR は `controls/dev/TreeView/TreeView_themeresources.xaml`、TX は `controls/dev/TreeView/TreeViewItem.xaml`、TC は `controls/dev/TreeView/TreeViewItem.cpp`、TI は `controls/dev/TreeView/TreeView.idl`。色は上の「WinUI から写す部品の色」の対応で Fluent 2 のトークンに写す）:**
 
@@ -2319,7 +2319,7 @@ public sealed record CheckRowOptions
   - 表にはグループも、使えない行の設定も無い。並べ替えの印と固定した列の境目は、その仕組みが出る行で決める
   - Fluent の関数（提案（オーナーの確認待ち））: `Fluent.Table` と `Fluent.TreeTable` は、Primitives の `Table` と `TreeTable` と同じ引数に、最後の `TableStyle? style` を足す。`TableStyle` は `Density`・`GridLines`・`Banded`・`Borderless` を持つ。テーマは `TableOptions` の `Row`・`Cell`・`HeaderCell`・`HeaderRow` と、列のあるツリーの `Expander` と、スクロールバーを渡す。アプリが options で渡した値は、テーマの既定より優先する（一覧とツリーと同じ）
 
-- **見た目の口:** Primitives の部品は見た目を持たない（§13.1）。アプリが見た目を渡す所は、ListBox・ツリー・列で階層を見せる一覧の `row`、グループの `groupHeader`、表の列の `Header` と `Cell`（セルの中身）、表と列のあるツリーの `TableOptions.Row`・`Cell`・`HeaderCell`・`HeaderRow`（行とセルと見出しの形。上の「表の見た目の口」、提案（オーナーの確認待ち））、FlipView の `page` と `FlipViewOptions.Button`、PropertyGrid の項目の `Editor` である。選ばれた行の塗りは疑似状態 `Selected` で、行の構造を変える値は見え方の record のシグナルの欄で渡す（3 巡目の 4 で決定、[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7457329843)）
+- **見た目の口:** Primitives の部品は見た目を持たない（§13.1）。アプリが見た目を渡す所は、ListBox・ツリー・列で階層を見せる一覧の `row`、グループの `groupHeader`、表の列の `Header` と `Cell`（セルの中身）、表と列のあるツリーの `TableOptions.Row`・`Cell`・`HeaderCell`・`HeaderRow`（行とセルと見出しの形。上の「表の見た目の口」、提案（オーナーの確認待ち））、FlipView の `page` と `FlipViewOptions.Button`、PropertyGrid の項目の `Editor` と、`PropertyGridOptions` の `Row`・`ResetButton`・`CategoryHeader`・`SearchField`・`NoResults`・`ScrollBars`（上の「PropertyGrid の値」）である。選ばれた行の塗りは疑似状態 `Selected` で、行の構造を変える値は見え方の record のシグナルの欄で渡す（3 巡目の 4 で決定、[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7457329843)）
 - **options の record の `ToString`:** 上の options の record と見え方の record struct は、§0.1「record の文字」の形の `ToString` を書く（行 TH3）
 - **スレッド:** 部品の関数と `SelectionModel<TKey>` の書く口は、UI スレッドで呼ぶ（§2.12）。ほかのスレッドで読み込んだ子は、メッセージで UI スレッドへ渡してからシグナルに書く
 - **設計の PR で測ったこと（1 巡目の前提の 2 つ、1 巡目の 15、2 巡目の 1。記録は `docs/benchmarks/b4-design.md`）:** NativeAOT の Release で、論理プロセッサ 2 に固定し、比べる形を交互に流した。範囲は各回の中央値の最小〜最大である。場面は作業用で、`main` には入れていない（ブランチ `spike/1095-b4-measure`）

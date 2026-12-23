@@ -182,6 +182,9 @@ public static partial class Fluent
     // while the row is narrower than the threshold, and the row's fill, border, and text colors from the looks of its theme.
     private sealed class SettingsDress
     {
+        // A property grid's row: the room between the name and the reset button.
+        private const float ResetGap = 4;
+
         private readonly IReadOnlySignal<FluentTheme> _theme;
         private readonly bool _nested;
         private Element _header;
@@ -219,11 +222,12 @@ public static partial class Fluent
         }
 
         // A property grid's row (design §13.1, "PropertyGrid の値"): the parts the grid made and named, laid out as a row that is not
-        // a button, the reset button right after the name and the field's message under the description.
+        // a button, the reset button 4 after the name (the owner's decision in Issue #1095) and the field's message under the
+        // description.
         public Element PropertyRow(PropertyRowLook parts)
         {
             (_header, _description) = (parts.Name, parts.Description);
-            Element title = Row(parts.Name, parts.Reset).AlignItems(AlignItems.Center);
+            Element title = Row(parts.Name, parts.Reset).AlignItems(AlignItems.Center).Gap(ResetGap);
             Element text = parts.Message is { } message ? Column(title, parts.Description, message) : Column(title, parts.Description);
             Element body = Lay(text, parts.Editor);
             _ = Effect.Create(() => Apply(_theme.Get()));
