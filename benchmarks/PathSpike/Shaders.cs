@@ -62,7 +62,7 @@ internal static class Shaders
                 float2 corner = i.aux.xy + (i.position.xy - 0.5 - i.origin) * unit;
                 float left = i.aux.w;
                 uint count = i.data.z & 0xFFFF;
-                float sum = (float)((int)(i.data.z >> 16) - 0x8000);
+                float sum = (float)(int(i.data.z >> 16) - 32768);
                 [loop]
                 for (uint n = 0; n < count; n++)
                 {

@@ -35,6 +35,7 @@ internal sealed unsafe class Gpu : IDisposable
     private readonly ID3D11RasterizerState* _raster;
     private readonly ID3D11DepthStencilState* _count;
     private readonly ID3D11DepthStencilState* _cover;
+    private readonly ID3D11DepthStencilState* _plain;
     private readonly ID3D11Query* _disjoint;
     private readonly ID3D11Query* _start;
     private readonly ID3D11Query* _end;
@@ -131,6 +132,11 @@ internal sealed unsafe class Gpu : IDisposable
             D3D11_COMPARISON_FUNC.D3D11_COMPARISON_NOT_EQUAL,
             D3D11_STENCIL_OP.D3D11_STENCIL_OP_ZERO,
             D3D11_STENCIL_OP.D3D11_STENCIL_OP_ZERO
+        );
+        _plain = Stencil(
+            D3D11_COMPARISON_FUNC.D3D11_COMPARISON_ALWAYS,
+            D3D11_STENCIL_OP.D3D11_STENCIL_OP_KEEP,
+            D3D11_STENCIL_OP.D3D11_STENCIL_OP_KEEP
         );
         _disjoint = Query(D3D11_QUERY.D3D11_QUERY_TIMESTAMP_DISJOINT);
         _start = Query(D3D11_QUERY.D3D11_QUERY_TIMESTAMP);
@@ -329,7 +335,7 @@ internal sealed unsafe class Gpu : IDisposable
 
             _context->PSSetShader(_fanPixel, null, 0);
             _context->OMSetBlendState(_blend, null, uint.MaxValue);
-            _context->OMSetDepthStencilState(fan > 0 ? _cover : null, 0);
+            _context->OMSetDepthStencilState(fan > 0 ? _cover : _plain, 0);
             _context->Draw(6, (uint)(way.Start(i) + fan));
             draws++;
         }

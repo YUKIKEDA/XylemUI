@@ -23,12 +23,12 @@ internal sealed class Buf<T>
         Items[Count++] = item;
     }
 
-    /// <summary>Makes room for <paramref name="count"/> items and sets the count; what they hold is not defined.</summary>
+    /// <summary>Makes room for <paramref name="count"/> items and sets the count; what was in them stays.</summary>
     public Span<T> Sized(int count)
     {
         if (Items.Length < count)
         {
-            Items = new T[Math.Max(count, Items.Length * 2)];
+            Array.Resize(ref Items, Math.Max(count, Items.Length * 2));
         }
 
         Count = count;
