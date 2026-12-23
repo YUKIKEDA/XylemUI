@@ -75,9 +75,10 @@ internal sealed class AppConnection : IAsyncDisposable
     /// <param name="command">The command's name.</param>
     /// <param name="fields">Writes the command's fields.</param>
     /// <param name="cancellation">Stops the wait; no further request can be sent then.</param>
+    /// <param name="seconds">How long the app measures before it answers, which the wait is longer by.</param>
     /// <returns>The result.</returns>
     /// <exception cref="ToolException">The app answered with an error, speaks another protocol, or is gone.</exception>
-    public async Task<JsonElement> AskAsync(string command, Action<Utf8JsonWriter> fields, CancellationToken cancellation)
+    public async Task<JsonElement> AskAsync(string command, Action<Utf8JsonWriter> fields, CancellationToken cancellation, int seconds = 0)
     {
         if (Info.Protocol != ProtocolVersion)
         {
@@ -100,16 +101,17 @@ internal sealed class AppConnection : IAsyncDisposable
             fields(json);
             json.WriteEndObject();
         });
+        TimeSpan limit = ReplyLimit + TimeSpan.FromSeconds(seconds);
         string? line;
         try
         {
             await _pipe.WriteAsync(request, cancellation);
             await _pipe.WriteAsync("\n"u8.ToArray(), cancellation);
-            line = await _reader.ReadLineAsync(cancellation).AsTask().WaitAsync(ReplyLimit, _time, cancellation);
+            line = await _reader.ReadLineAsync(cancellation).AsTask().WaitAsync(limit, _time, cancellation);
         }
         catch (TimeoutException)
         {
-            throw ToolException.Disconnected("The app did not answer in 30 seconds.");
+            throw ToolException.Disconnected(string.Create(CultureInfo.InvariantCulture, $"The app did not answer in {limit.TotalSeconds} seconds."));
         }
         catch (IOException)
         {

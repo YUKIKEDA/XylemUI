@@ -421,7 +421,27 @@ internal static partial class LayoutEngine
         return horizontal ? size.Width : size.Height;
     }
 
-    private static Size Compute(UiTree tree, NodeHandle handle, in LayoutInput input, bool commit)
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Size Compute(UiTree tree, NodeHandle handle, in LayoutInput input, bool commit) =>
+        DevToolsSupport.IsSupported && tree.NodeTimes is { } times
+            ? ComputeTimed(times, tree, handle, in input, commit)
+            : ComputeNow(tree, handle, in input, commit);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static Size ComputeTimed(NodeTimes times, UiTree tree, NodeHandle handle, in LayoutInput input, bool commit)
+    {
+        times.Enter(handle);
+        try
+        {
+            return ComputeNow(tree, handle, in input, commit);
+        }
+        finally
+        {
+            times.Exit();
+        }
+    }
+
+    private static Size ComputeNow(UiTree tree, NodeHandle handle, in LayoutInput input, bool commit)
     {
         // Copy what the algorithm needs; the ref is taken again after the recursion (design §2.5).
         ref UiNode before = ref tree.Nodes.GetRef(handle);

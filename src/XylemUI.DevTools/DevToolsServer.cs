@@ -213,6 +213,7 @@ internal sealed class DevToolsServer : IDisposable
             DevToolsCommands.Check(request);
             return DevToolsInput.Has(request.Command) ? await InputAsync(request, stop)
                 : request.Command == "screenshot" ? await ScreenshotAsync(request, stop)
+                : request.Command == "frames" ? await FramesAsync(request, stop)
                 : await OnUiAsync(() => Result(request, json => _commands.Run(request, json)), stop);
         }
         catch (DevToolsException error)
@@ -325,6 +326,44 @@ internal sealed class DevToolsServer : IDisposable
         });
     }
 
+    // The times of the window's frames; with details, after the seconds asked for, in which each node is measured.
+    private async Task<ReadOnlyMemory<byte>> FramesAsync(DevToolsRequest request, CancellationToken stop)
+    {
+        DevToolsFrames.Check(request);
+        if (!request.Details)
+        {
+            return await OnUiAsync(() => Result(request, json => DevToolsFrames.Write(_commands.WindowOf(request), request, null, 0, json)), stop);
+        }
+
+        (InspectedWindow window, FrameLog log, int before) = await OnUiAsync(
+            () =>
+            {
+                InspectedWindow found = _commands.WindowOf(request);
+                FrameLog frames = DevToolsFrames.LogOf(found);
+                if (frames.IsDetailed)
+                {
+                    throw new DevToolsException(DevToolsError.Failed, "The nodes of the window are being measured for another request.");
+                }
+
+                frames.StartDetails();
+                return (found, frames, frames.Written);
+            },
+            stop
+        );
+        try
+        {
+            await Task.Delay(TimeSpan.FromSeconds(request.Seconds!.Value), _time, stop);
+        }
+        catch (OperationCanceledException)
+        {
+            // The app ends: the loop may run no more, and what was measured goes with it.
+            _dispatcher.PostCallback(static state => ((FrameLog)state!).StopDetails(), log, fromTools: true);
+            throw;
+        }
+
+        return await OnUiAsync(() => Result(request, json => DevToolsFrames.Write(window, request, log.StopDetails(), before, json)), stop);
+    }
+
     // Runs work on the UI thread, between two frames, and gives its result or its exception back.
     private Task<T> OnUiAsync<T>(Func<T> work, CancellationToken stop, bool batched = true)
     {
@@ -342,7 +381,8 @@ internal sealed class DevToolsServer : IDisposable
                 }
             },
             null,
-            batched
+            batched,
+            fromTools: true
         );
         return done.Task.WaitAsync(stop);
     }

@@ -38,7 +38,7 @@ public sealed class DevToolsServerTests
         Assert.False(string.IsNullOrEmpty(greeting.GetProperty("version").GetString()));
         Assert.Equal(1, Assert.Single(greeting.GetProperty("windows").EnumerateArray()).GetProperty("id").GetInt32());
         Assert.Equal(
-            ["tree", "find", "find_all", "find_by_role", "click", "press", "type", "screenshot"],
+            ["tree", "find", "find_all", "find_by_role", "click", "press", "type", "screenshot", "frames"],
             greeting.GetProperty("commands").EnumerateArray().Select(name => name.GetString())
         );
     }

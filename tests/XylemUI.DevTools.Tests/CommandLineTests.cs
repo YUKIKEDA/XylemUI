@@ -36,6 +36,9 @@ public sealed class CommandLineTests
     [InlineData("type|--|--json", """{"text":"--json"}""")]
     [InlineData("type|", """{"text":""}""")]
     [InlineData("screenshot|--out|a.png", "{}")]
+    [InlineData("frames", "{}")]
+    [InlineData("frames|--last|30", """{"last":30}""")]
+    [InlineData("frames|--details|--for|5|--top|3", """{"details":true,"seconds":5,"top":3}""")]
     public void Read_MakesTheRequestsFields(string line, string fields)
     {
         string[] arguments = line.Split('|');

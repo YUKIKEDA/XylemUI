@@ -16,7 +16,15 @@ internal sealed class FakeRenderer(List<string> log) : HeadlessRenderer
 
     private sealed class FakeTarget(List<string> log) : IRenderTarget
     {
-        public void Draw(ReadOnlySpan<DisplayList> lists, Color clearColor, GlyphAtlas atlas, TextureCache images) => log.Add("draw");
+        private bool _measures;
+        private int _draws;
+        private int _read;
+
+        public void Draw(ReadOnlySpan<DisplayList> lists, Color clearColor, GlyphAtlas atlas, TextureCache images)
+        {
+            log.Add("draw");
+            _draws++;
+        }
 
         public Color[]? ReadBack(out int width, out int height)
         {
@@ -26,6 +34,15 @@ internal sealed class FakeRenderer(List<string> log) : HeadlessRenderer
         }
 
         public void Present() => log.Add("present");
+
+        // Each measured draw took 3 ms, and is ready at once.
+        public void MeasureGpu(bool measure) => (_measures, _draws, _read) = (measure, 0, 0);
+
+        public bool TryReadGpu(out int draw, out double milliseconds)
+        {
+            (draw, milliseconds) = (_read, 3);
+            return _measures && _read < _draws && ++_read > 0;
+        }
     }
 
     private sealed class NoGlyphs : IGlyphRasterizer

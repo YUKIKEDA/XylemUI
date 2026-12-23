@@ -89,6 +89,9 @@ internal sealed partial class WindowFrames
     // What takes the picture of the next frame that draws (CaptureNextFrame); null but for the developer tools' screenshot.
     private FrameCaptured? _capture;
 
+    // The times of the last frames; null but for the developer tools.
+    private FrameLog? _log;
+
     /// <summary>
     /// Initializes a new instance of the <see cref="WindowFrames"/> class, and asks the scheduler for a frame whenever the tree
     /// queues work.
@@ -174,6 +177,26 @@ internal sealed partial class WindowFrames
     /// window shows is what its tree says (design §12.6, the wait after an input). A window that is hidden keeps it until it shows.
     /// </summary>
     internal bool IsFrameRequested { get; private set; }
+
+    /// <summary>
+    /// Gets or sets where the frames write their times (design §12.6): the developer tools set it, and <see langword="null"/>
+    /// writes none.
+    /// </summary>
+    internal FrameLog? Log
+    {
+        get => _log;
+        set => _log = value;
+    }
+
+    /// <summary>
+    /// Gets the time between two refreshes of the window's screen (<see cref="IFrameScheduler.RefreshInterval"/>).
+    /// </summary>
+    internal TimeSpan? RefreshInterval => _scheduler.RefreshInterval;
+
+    /// <summary>
+    /// Gets what the frames draw on, whose GPU time the developer tools measure.
+    /// </summary>
+    internal IRenderTarget Target => _target;
 
     /// <summary>
     /// Gets the window's scale, from logical to physical pixels, that the last <see cref="Resize"/> gave.
@@ -274,6 +297,35 @@ internal sealed partial class WindowFrames
             return;
         }
 
+        if (_log is not null && DevToolsSupport.IsSupported)
+        {
+            RunLogged(_log);
+        }
+        else
+        {
+            RunShown();
+        }
+    }
+
+    // A frame with its times written to the log, one that throws too.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void RunLogged(FrameLog log)
+    {
+        int presents = PresentCount;
+        log.Begin();
+        try
+        {
+            RunShown();
+        }
+        finally
+        {
+            log.End(PresentCount != presents, LayoutPasses);
+        }
+    }
+
+    // The frame of a window that shows.
+    private void RunShown()
+    {
         IsFrameRequested = false;
         FrameTime = _time.GetElapsedTime(0);
 
@@ -319,7 +371,9 @@ internal sealed partial class WindowFrames
         // fit (design §13.1, "Overflow"), after each pass, so that the frame ends with the last pass's. A scroll with no layout still
         // moves the rows that show. An effect that reads them and changes the tree is laid out again in this frame, up to MaxLayoutPasses passes;
         // the requests after the last, and any other work an effect asks for, ask for the next frame.
+        SkipToMark();
         layout |= Settle(layout, popups, ref mainLayout);
+        Mark(FrameStage.AfterLayout);
 
         // With the ranges written: a position it changes is a paint update of this frame (design §7, "Bring into view"), and a fling
         // that goes on asks for the next frame (design §7, "Touch and pen").
@@ -348,7 +402,9 @@ internal sealed partial class WindowFrames
         }
 
         // The accessibility tree, once made, takes this frame's changes after the layout and the popups' frames (design §2.10).
+        SkipToMark();
         _tree.UpdateAccessibility();
+        Mark(FrameStage.Accessibility);
 
         bool rootsChanged = _tree.TakePopupsChanged();
         if (!layout && _tree.PaintUpdates.Count == 0 && !rootsChanged && !captured)
@@ -381,7 +437,9 @@ internal sealed partial class WindowFrames
             ReadCapture();
         }
 
+        SkipToMark();
         _target.Present();
+        Mark(FrameStage.Present);
         _scheduler.FramePresented();
         PresentCount++;
 
@@ -487,6 +545,7 @@ internal sealed partial class WindowFrames
             // (the request was there, so the mark added none and asked for nothing): a later pass always runs with the next frame
             // asked for, so that what its watchers write joins that request (design §3.4.1).
             _tree.NoteWork();
+            Mark(FrameStage.AfterLayout);
             laidOut = LayOut(popups, ref mainLayout);
             layout |= laidOut;
             LayoutPasses++;
@@ -500,6 +559,7 @@ internal sealed partial class WindowFrames
     // Returns whether there was a request to lay out after the materialization stage, and notes the display lists its roots are in.
     private bool LayOut(bool popups, ref bool mainLayout)
     {
+        SkipToMark();
         _ = _tree.Materialize(0);
         bool layout = _tree.LayoutRoots.Count > 0;
         mainLayout |= layout && (!popups || NoteLayoutRoots());
@@ -523,6 +583,7 @@ internal sealed partial class WindowFrames
             _tree.TellWatchersAfterLayout();
         }
 
+        Mark(FrameStage.Layout);
         return layout;
     }
 
@@ -575,7 +636,9 @@ internal sealed partial class WindowFrames
             _tree.MarkRootsToBuild();
         }
 
+        SkipToMark();
         _target.Draw(_drawn.AsSpan(0, count), ClearColor, _atlas, _tree.Images);
+        Mark(FrameStage.Submit);
         _drawn.AsSpan(0, count).Clear();
         return true;
     }
@@ -586,6 +649,7 @@ internal sealed partial class WindowFrames
         list.Build = ++Builds;
         _building = list;
         IsBuilding = true;
+        SkipToMark();
         try
         {
             DrawNode(root, 0, 0, text, hitsOnly: false);
@@ -598,7 +662,27 @@ internal sealed partial class WindowFrames
             IsBuilding = false;
         }
 
+        Mark(FrameStage.DisplayList);
         list.ResolveGlyphs(_atlas);
+        Mark(FrameStage.Glyphs);
+    }
+
+    // The two marks of the developer tools' log (design §12.6): the time since the last one goes to no stage, or to the stage that
+    // ends. A publish without the tools has neither.
+    private void SkipToMark()
+    {
+        if (_log is not null && DevToolsSupport.IsSupported)
+        {
+            _log.Skip();
+        }
+    }
+
+    private void Mark(FrameStage stage)
+    {
+        if (_log is not null && DevToolsSupport.IsSupported)
+        {
+            _log.Mark(stage);
+        }
     }
 
     // Before the layout pass, while popups are open: marks the popups whose roots have a layout request to be built, and returns
@@ -840,6 +924,7 @@ internal sealed partial class WindowFrames
         FrameCaptured captured = _capture!;
         _capture = null;
         Color[]? pixels = _target.ReadBack(out int width, out int height);
+        _log?.NoteCapture();
         captured(pixels, width, height);
     }
 
@@ -864,7 +949,34 @@ internal sealed partial class WindowFrames
     // node's pseudo-states, the transform, the cut-out, and the opacity around the subtree, then the shadow, the background and
     // border, the hit region, the draw function, the text, and the children. Under an opacity of 0 only the hit regions are written.
     // The refs are taken again after each call that can run the user's code (design §2.5).
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private void DrawNode(NodeHandle handle, float parentX, float parentY, Color inheritedText, bool hitsOnly)
+    {
+        if (DevToolsSupport.IsSupported && _tree.NodeTimes is { } times)
+        {
+            DrawTimed(times, handle, parentX, parentY, inheritedText, hitsOnly);
+        }
+        else
+        {
+            DrawNodeNow(handle, parentX, parentY, inheritedText, hitsOnly);
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void DrawTimed(NodeTimes times, NodeHandle handle, float parentX, float parentY, Color inheritedText, bool hitsOnly)
+    {
+        times.Enter(handle);
+        try
+        {
+            DrawNodeNow(handle, parentX, parentY, inheritedText, hitsOnly);
+        }
+        finally
+        {
+            times.Exit();
+        }
+    }
+
+    private void DrawNodeNow(NodeHandle handle, float parentX, float parentY, Color inheritedText, bool hitsOnly)
     {
         ref UiNode node = ref _tree.Nodes.GetRef(handle);
 

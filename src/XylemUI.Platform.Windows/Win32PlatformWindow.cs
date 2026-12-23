@@ -358,7 +358,9 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
         _core.Resize(new Size(width / scale, height / scale), scale);
         if (_core.Frames.PresentCount != presents)
         {
+            WorkKind waiting = UiWork.Pause();
             WaitForComposition();
+            UiWork.Resume(waiting);
             Win32MessageLoop.Frames.TakeOwedSignals();
         }
     }

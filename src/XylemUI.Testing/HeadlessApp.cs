@@ -45,6 +45,7 @@ public sealed class HeadlessApp : IAsyncDisposable
     private HeadlessApp(Func<Element> root, HeadlessOptions options)
     {
         _options = options;
+        _scheduler.RefreshInterval = options.FrameInterval;
         _dispatcher = HeadlessSession.Dispatcher;
         _text = new TextContext(_fonts);
         _settings = new HeadlessSettings(options);

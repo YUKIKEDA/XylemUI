@@ -54,7 +54,9 @@ public sealed unsafe partial class Win32Window
             source = OleDropSource.Create();
             _ = SetTimer(_hwnd, DragFrameTimer, DragFrameMilliseconds, null);
             uint effect = 0;
+            WorkKind waiting = UiWork.Pause();
             int result = DoDragDrop(dataObject, (IDropSource*)source, (uint)allowed, &effect);
+            UiWork.Resume(waiting);
             return result == Ole.DragDropDrop ? (DragEffects)(effect & (uint)allowed) : DragEffects.None;
         }
         finally

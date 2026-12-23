@@ -665,6 +665,7 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         }
 
         _gpuTimer?.Dispose();
+        _gpuTimer = null;
         foreach (ref ImageTexture image in _images.AsSpan())
         {
             ReleaseImage(ref image);
@@ -724,6 +725,28 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     /// <inheritdoc/>
     void IRenderTarget.CaptureInto(DisplayList list, ImageHandle image, Color clearColor, GlyphAtlas atlas, TextureCache images) =>
         CaptureInto(list, image, clearColor, atlas, images);
+
+    /// <inheritdoc/>
+    void IRenderTarget.MeasureGpu(bool measure)
+    {
+        if (measure)
+        {
+            StartMeasuringFrames();
+        }
+        else
+        {
+            _gpuTimer?.Dispose();
+            _gpuTimer = null;
+        }
+    }
+
+    /// <inheritdoc/>
+    bool IRenderTarget.TryReadGpu(out int draw, out double milliseconds)
+    {
+        draw = 0;
+        milliseconds = 0;
+        return _gpuTimer is not null && _gpuTimer.TryRead(out draw, out milliseconds);
+    }
 
     /// <inheritdoc/>
     Color[]? IRenderTarget.ReadBack(out int width, out int height)

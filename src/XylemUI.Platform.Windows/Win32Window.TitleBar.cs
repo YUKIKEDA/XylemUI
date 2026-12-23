@@ -428,7 +428,9 @@ public sealed unsafe partial class Win32Window
         _ = EnableMenuItem(menu, SC.SC_SIZE, normalOnly);
         _ = SetMenuDefaultItem(menu, SC.SC_CLOSE, 0);
         _ = SetForegroundWindow(hwnd);
+        WorkKind waiting = UiWork.Pause();
         uint command = MenuTracker(menu, screen.x, screen.y, hwnd);
+        UiWork.Resume(waiting);
         _ = PostMessageW(hwnd, WM.WM_NULL, default, default);
         if (command != 0)
         {

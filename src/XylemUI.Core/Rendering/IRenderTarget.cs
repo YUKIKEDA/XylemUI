@@ -48,6 +48,26 @@ internal interface IRenderTarget
     }
 
     /// <summary>
+    /// Starts or stops measuring the GPU's time of each <see cref="Draw"/>, for the developer tools (design §12.6). A target that
+    /// draws nothing measures nothing.
+    /// </summary>
+    /// <param name="measure">Whether to measure.</param>
+    void MeasureGpu(bool measure) { }
+
+    /// <summary>
+    /// Returns the GPU's time of the oldest draw measured that the GPU has finished; the next call returns the next one's.
+    /// </summary>
+    /// <param name="draw">Which draw since <see cref="MeasureGpu"/> it was, from 0.</param>
+    /// <param name="milliseconds">The time.</param>
+    /// <returns>Whether one was ready.</returns>
+    bool TryReadGpu(out int draw, out double milliseconds)
+    {
+        draw = 0;
+        milliseconds = 0;
+        return false;
+    }
+
+    /// <summary>
     /// Shows the back buffer.
     /// </summary>
     void Present();

@@ -8,8 +8,17 @@ internal sealed class Tools : IDisposable
 {
     private readonly DevToolsServer _server;
 
-    public Tools(HeadlessApp app, Func<NamedPipeServerStream, bool>? isLocal = null, TimeProvider? time = null)
+    // With a clock of the frames, the app's frames and its work are timed on it, as in an app that enabled the tools.
+    public Tools(HeadlessApp app, Func<NamedPipeServerStream, bool>? isLocal = null, TimeProvider? time = null, TimeProvider? frames = null)
     {
+        if (frames is not null)
+        {
+            var work = new UiWork(frames);
+            UiWork.Current = work;
+            app.Core.Frames.Log = new FrameLog(app.Core.Frames, work);
+            work.Add(app.Core.Frames.Log);
+        }
+
         InspectedWindow[] windows = [new InspectedWindow(1, "Headless", app.Core)];
         _server = new DevToolsServer(Name, HeadlessSession.Dispatcher, () => windows, isLocal, time);
         _server.Start();
@@ -30,5 +39,9 @@ internal sealed class Tools : IDisposable
         return await reply;
     }
 
-    public void Dispose() => _server.Dispose();
+    public void Dispose()
+    {
+        _server.Dispose();
+        UiWork.Current = null;
+    }
 }
