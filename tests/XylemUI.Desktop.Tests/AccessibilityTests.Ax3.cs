@@ -651,6 +651,14 @@ public sealed partial class AccessibilityTests
                     Add(drawn, depth + 1);
                 }
             }
+
+            if (node.OutlineCount > 0)
+            {
+                foreach (AccessibilityNode item in node.Outline)
+                {
+                    Add(item, depth + 1);
+                }
+            }
         }
 
         string Ids(List<AccessibilityNodeId>? ids) => ids is not { Count: > 0 } ? "-" : string.Join(',', ids.Select(Id));
