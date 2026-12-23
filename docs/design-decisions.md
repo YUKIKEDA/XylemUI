@@ -3992,6 +3992,18 @@ Rejected:
   - 描く箱を読むのを、描く・ヒットテスト・a11y の矩形だけにし、変換の中心と 2 つの切り抜きは layout の箱のままにする（中心で拡大するつまみや角丸で切るつまみが、描く長さと違う箱で崩れる。(f)）
   - 長さの軸だけを渡す口 `SetDrawnLength(axis, length)` と、外す口 `ClearDrawnSize` に分ける。両方の軸を必ず渡し、外すのは別の口にする（後者は、横の太さが layout で変わるたびに棒が書き直す。どちらも軸ごとの「置かない」を表す慣習から外れる。(g)）
 
+## Pinned の後に Absolute を書いた時（Issue #1574）
+
+Decision（2026-12-23 にオーナーが推奨の「後に書いた方だけ」を選んで決定。記録は [PR #1591 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1591#issuecomment-7959378142)）:
+  `.Pinned()` と `.Absolute()` は、後に呼んだ方だけが効く。`.Absolute()` は、`.Pinned()` が付けた印を外す（設計書 §2.13 の API のコメント、§13.1「スクロールの組」）。
+
+Reason:
+  CSS では、2 つは同じ `position` の値（`sticky` と `absolute`）なので、後に書いた方だけが効く。PR #1591 の前は、`.Pinned()` の後に `.Absolute()` を呼んでも印が残り、子はスクロールしても動かなかった。
+
+Rejected:
+  - 両方を効かせる（印を残したまま、`.Absolute()` の辺で置く）。PR #1591 の前の振る舞いで、`.Absolute()` を後に書いても、スクロールで動かない子のままになる
+  - 例外にする（印のある要素への `.Absolute()` を誤りとして投げる）
+
 ## 表の列の幅をキーボードで変える（行 B4 の実装の 7）
 
 Decision（実装の 7 つ目の問い 10・12。2026-12-19 にオーナーが推奨の案を選んで決定。https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7861582584 と https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7861616183 ）:
