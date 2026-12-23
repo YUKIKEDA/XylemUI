@@ -724,6 +724,8 @@ MaterializationChanged
   → 仮想化した箱（`.VirtualFor` を付けた箱）を LayoutRequest に載せ、箱が持つ AvailableSpace を使う（§3.4）。
     同じフレームで Materialization と layout を繰り返すとき（§3.4「P02e で入れる形」の「フレームの中の段」）も、
     2 回目以降は同じ箱をこの理由で載せ直すだけで、作った行ごとには載せない。
+    自分の長さを持たない箱の長さが、行を測った後の内容の長さと違う時（同じ「フレームの中の段」、Issue #1188 の項目 5a）は、
+    箱の大きさが変わるので、IntrinsicSizeChanged として親へ伝え、親の layout の境界から載せ直す。
 ```
 
 layout が出す値（`ScrollState` の範囲、`LayoutSizeState` の大きさ）を書いた後の Effect が木を変えた時も、同じフレームで Materialization と layout を繰り返す（行 B5 の Grill の Q20。上限は 10 回で、残った要求は次のフレームに回す。§3.4.1「layout が出す値を Signal に書く時」）。繰り返しで載る根は、木を変えたノードが付けた印のとおりで、ほかの根は載せ直さない。
