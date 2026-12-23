@@ -129,6 +129,11 @@ public static unsafe class Win32MessageLoop
         UiDispatcher dispatcher = GetDispatcher();
         SynchronizationContext? previousContext = SynchronizationContext.Current;
         SynchronizationContext.SetSynchronizationContext(dispatcher.SynchronizationContext);
+
+        // The host opens the queue when it is made. A loop run with no host after one was disposed, as the benchmarks and the tests
+        // do, drains the queue too: it is open for as long as the loop runs.
+        bool wasClosed = dispatcher.IsClosed;
+        dispatcher.Open();
         int exitCode;
         try
         {
@@ -136,6 +141,11 @@ public static unsafe class Win32MessageLoop
         }
         finally
         {
+            if (wasClosed)
+            {
+                dispatcher.Close();
+            }
+
             SynchronizationContext.SetSynchronizationContext(previousContext);
         }
 

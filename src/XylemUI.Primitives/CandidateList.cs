@@ -548,6 +548,9 @@ public static partial class Primitive
                 return;
             }
 
+            // The list holds the number of the candidates the filter keeps, not of the rows made (design §4.4.1, "The count on the
+            // container").
+            tree.SetAccessibilityPlace(_list, place: 0, _count);
             float height = _rowHeight;
             int rows = _rows.Count;
             int first = height > 0 ? Math.Clamp((int)(_scroll.OffsetValue.Y / height), 0, Math.Max(0, _count - rows)) : 0;
@@ -560,6 +563,7 @@ public static partial class Primitive
                 if (used)
                 {
                     _rowItems[slot].Set(_source[_indices[index]]);
+                    tree.SetAccessibilityPlace(row, index + 1, count: 0);
                 }
 
                 LayoutStyle style = tree.Nodes.GetRef(row).Layout.Style;
@@ -703,19 +707,20 @@ public static partial class Primitive
             // A search field sends the text the choice left (design §13.1, "文字の入力の組", "候補を選んだ時").
             options.Editing.Chosen?.Invoke();
         }
+    }
 
-        private static void Untracked(Action body)
+    // Runs a body with no computation reading it, so that the signals it reads are no dependency.
+    private static void Untracked(Action body)
+    {
+        Computation? running = ReactiveRuntime.Current;
+        ReactiveRuntime.Current = null;
+        try
         {
-            Computation? running = ReactiveRuntime.Current;
-            ReactiveRuntime.Current = null;
-            try
-            {
-                body();
-            }
-            finally
-            {
-                ReactiveRuntime.Current = running;
-            }
+            body();
+        }
+        finally
+        {
+            ReactiveRuntime.Current = running;
         }
     }
 }

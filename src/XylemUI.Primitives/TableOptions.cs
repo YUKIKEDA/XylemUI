@@ -106,4 +106,35 @@ public sealed record TableOptions<T, TKey, TColumnKey>
     /// scroll bars"); <see langword="null"/> for the defaults.
     /// </summary>
     public ScrollBarOptions? ScrollBars { get; init; }
+
+    /// <summary>
+    /// Gets what makes a row around the row of its cells (design §13.1, "Table", "The table's looks"): the element it returns holds
+    /// <see cref="TableRowLook{T}.Cells"/> and is the row, which takes the focus, the pseudo-state <c>Selected</c>, the role Row, and
+    /// the row's name, and in a tree table the keys that open and close the node. <see langword="null"/>, the default, for the row of
+    /// the cells itself. It runs once for each row the table makes.
+    /// </summary>
+    public Func<TableRowLook<T>, Element>? Row { get; init; }
+
+    /// <summary>
+    /// Gets what makes a cell of a row around the content its column made (design §13.1, "Table", "The table's looks"): the element
+    /// it returns holds <see cref="TableCellLook.Content"/> and, in a tree table's expander column, <see cref="TableCellLook.Lead"/>,
+    /// and is the cell for assistive technology. <see langword="null"/>, the default, for the content itself, after the lead in a tree
+    /// table's expander column. It runs once for each cell the table makes.
+    /// </summary>
+    public Func<TableCellLook, Element>? Cell { get; init; }
+
+    /// <summary>
+    /// Gets what makes a column's header around the content its column made and the grip at its right edge (design §13.1, "Table",
+    /// "The table's looks"): the element it returns holds <see cref="TableHeaderLook.Content"/> and <see cref="TableHeaderLook.Grip"/>
+    /// and is the column header, which takes the focus, the role ColumnHeader, and the column menu. <see langword="null"/>, the
+    /// default, for a row of the content and the grip. It runs once for each header the table makes.
+    /// </summary>
+    public Func<TableHeaderLook, Element>? HeaderCell { get; init; }
+
+    /// <summary>
+    /// Gets what makes the header around the box that holds the row of the column headers and cuts it at the table's width (design
+    /// §13.1, "Table", "The table's looks"): the element it returns holds the box it receives. <see langword="null"/>, the default, for
+    /// the box itself. It runs once, when the table is made.
+    /// </summary>
+    public Func<Element, Element>? HeaderRow { get; init; }
 }

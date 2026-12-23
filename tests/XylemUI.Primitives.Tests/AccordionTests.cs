@@ -262,6 +262,42 @@ public sealed class AccordionTests
     }
 
     /// <summary>
+    /// A focus-out handler of a header that goes with every other section moves the focus to none of them.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Sections "a" to "c", none open. The focused header's focus-out focuses another header, which counts its focus events.
+    ///
+    /// Steps:
+    /// - Empty the items, with "a" focused and "b" the other one, and then in a new window the reverse.
+    ///
+    /// Expected:
+    /// - No node has the focus, and the other header got no focus event.
+    /// </remarks>
+    /// <param name="focused">The section whose header has the focus.</param>
+    /// <param name="other">The section whose header its focus-out focuses.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData("a", "b")]
+    [InlineData("b", "a")]
+    public async Task ItemsEmptied_AFocusOutHandlerFocusesAnotherHeader_MovesNowhere(string focused, string other)
+    {
+        await using Scene scene = await Scene.StartAsync();
+        int events = 0;
+        (Element from, Element to) = (scene.Button(focused), scene.Button(other));
+        _ = scene.App.Focus(from);
+        UiTree tree = scene.App.Tree;
+        tree.AddFocusHandler(from.Node, FocusEventKind.FocusOut, EventPhase.Bubble, (in FocusEvent _) => tree.Focus.Focus(to.Node));
+        tree.AddFocusHandler(to.Node, FocusEventKind.FocusIn, EventPhase.Bubble, (in FocusEvent _) => events++);
+
+        scene.Items.Set([]);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.True(scene.App.Tree.Focus.Focused.IsNone);
+        Assert.Equal(0, events);
+    }
+
+    /// <summary>
     /// Each header is a disclosure with its open state, inside a heading of the options' level; the accordion has no role.
     /// </summary>
     /// <remarks>

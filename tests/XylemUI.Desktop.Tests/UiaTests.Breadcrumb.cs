@@ -49,7 +49,11 @@ public sealed unsafe partial class UiaTests
                         crumbs = BreadcrumbBar(items, look => Box().Width(60).Height(20).TestId(look.Item.Get()), static (_, _) => { })
                             .TestId("crumbs")
                     ),
-                new WindowOptions("UIA breadcrumb", 160, 100),
+                new WindowOptions("UIA breadcrumb", 160, 100)
+                {
+                    SupportedLocales = [CldrLocales.En],
+                    ResolveLocale = static (_, supported) => supported[0],
+                },
                 useWarp: true
             );
             HWND hwnd = window.Window.Hwnd;
