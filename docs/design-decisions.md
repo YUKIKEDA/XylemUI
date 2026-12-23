@@ -848,6 +848,19 @@ Rejected:
 
 ---
 
+## 止まれないバネ（Issue #1162）
+
+Decision（PR #1720 のレビューの B1 でオーナーが決定）:
+  剛性・減衰・質量のどれかが 0 以下か、有限でない値のバネを `Fling` と `SpringTo` に渡すと、`ArgumentOutOfRangeException` を投げ、何も始めない。減衰が 0 のバネも、これに当たる（設計書 §2.14「バネの進め方」）。
+
+Reason:
+  減衰が 0 のバネは止まらずに揺れ続け、目標で静止しない。アニメーションは時計の一覧に残り、フレームを予約し続け、`PumpAndSettle` も終わらない。
+
+Rejected:
+  - 減衰が 0 のバネを受け付ける（Flutter 3.47.8 の形。`SpringDescription` の作り方は値を確かめず（`packages/flutter/lib/src/physics/spring_simulation.dart` 27 行目）、減衰が 0 なら `_UnderdampedSolution` の減り方 `r` が 0 になり、揺れが減らない（同 362〜369 行目）。GPUI は減衰を有限で 0 以上と決める（zed v1.25.3 の `crates/gpui/src/spring.rs` 10〜11 行目））（止まらない動きで、上の理由のとおりフレームを予約し続ける）
+
+---
+
 ## 入力
 
 Decision:
