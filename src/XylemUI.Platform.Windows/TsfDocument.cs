@@ -83,6 +83,7 @@ internal sealed unsafe class TsfDocument(
     private uint _pending;
     private bool _selectionChanged;
     private bool _layoutChanged;
+    private bool _telling;
     private ITfCompositionView* _view;
     private bool _scopeRequested;
     private ImeAttributeRun[] _clauses = [];
@@ -148,8 +149,9 @@ internal sealed unsafe class TsfDocument(
 
     /// <summary>
     /// Grants a lock, or answers that it comes later or not at all (<c>ITextStoreACP2::RequestLock</c>, design §4.7): while the
-    /// manager holds one, a synchronous request is refused and an asynchronous one is granted after it; the changes the field
-    /// told meanwhile are told after the lock.
+    /// manager holds one, or is told the changes held during one with more of them to tell, a synchronous request is refused and an
+    /// asynchronous one is granted after; the changes the field told meanwhile are told after the lock. The manager's calls may close
+    /// the document, whose sink is not called any more then.
     /// </summary>
     /// <param name="flags">The lock and whether it is synchronous.</param>
     /// <param name="session">Receives the manager's result, <c>TS_S_ASYNC</c>, or <c>TS_E_SYNCHRONOUS</c>.</param>
@@ -167,7 +169,7 @@ internal sealed unsafe class TsfDocument(
         }
 
         bool sync = (flags & LockSync) != 0;
-        if (_lock != 0)
+        if (Holds)
         {
             if (sync)
             {
@@ -182,23 +184,29 @@ internal sealed unsafe class TsfDocument(
             return S.S_OK;
         }
 
-        _lock = flags & LockReadWrite;
         try
         {
-            *session = sink.OnLockGranted(_lock);
-            while (_pending != 0)
+            *session = Grant(sink, flags & LockReadWrite);
+            while (_pending != 0 || HasHeld)
             {
-                _lock = _pending;
+                uint pending = _pending;
                 _pending = 0;
-                _ = sink.OnLockGranted(_lock);
+                if (pending != 0 && ReferenceEquals(Sink, sink))
+                {
+                    _ = Grant(sink, pending);
+                }
+                else
+                {
+                    TellHeld();
+                }
             }
         }
         finally
         {
-            _lock = 0;
+            // A request of a sink that is gone, or of one whose call threw, is granted to nobody.
+            _pending = 0;
         }
 
-        TellHeld();
         return S.S_OK;
     }
 
@@ -700,7 +708,7 @@ internal sealed unsafe class TsfDocument(
     /// <param name="newEnd">Where it ends now.</param>
     public void TextChanged(int start, int oldEnd, int newEnd)
     {
-        if (_lock != 0)
+        if (Holds)
         {
             _textChanges.Add((start, oldEnd, newEnd));
             return;
@@ -714,7 +722,7 @@ internal sealed unsafe class TsfDocument(
     /// </summary>
     public void SelectionChanged()
     {
-        if (_lock != 0)
+        if (Holds)
         {
             _selectionChanged = true;
             return;
@@ -728,7 +736,7 @@ internal sealed unsafe class TsfDocument(
     /// </summary>
     public void LayoutChanged()
     {
-        if (_lock != 0)
+        if (Holds)
         {
             _layoutChanged = true;
             return;
@@ -745,6 +753,12 @@ internal sealed unsafe class TsfDocument(
         ReleaseView();
         UnadviseSink();
     }
+
+    // Whether changes wait to be told: during a lock, and after it until the manager was told the last.
+    private bool HasHeld => _textChanges.Count > 0 || _selectionChanged || _layoutChanged;
+
+    // Whether a change of the field waits behind the ones held: during a lock, and while the manager is told them.
+    private bool Holds => _lock != 0 || (_telling && HasHeld);
 
     // Whether a range from the manager is inside the field's text.
     private bool Contains(int start, long end) => start >= 0 && start <= end && end <= Client.Length;
@@ -765,34 +779,57 @@ internal sealed unsafe class TsfDocument(
         }
     }
 
-    // The changes the field told while the manager held a lock, told now, in order.
+    // Grants a lock for the time of the manager's call.
+    private int Grant(ITsfSink sink, uint flags)
+    {
+        _lock = flags;
+        try
+        {
+            return sink.OnLockGranted(flags);
+        }
+        finally
+        {
+            _lock = 0;
+        }
+    }
+
+    // The changes the field told while the manager held a lock, told now: the text's in order, then the selection's, then the
+    // layout's. Each is taken out before it is told, and the sink is read again for each: the manager's call may change the field,
+    // ask for a lock (whose end tells what it held), or close the document.
     private void TellHeld()
     {
-        if (Sink is not { } sink)
+        bool outer = _telling;
+        _telling = true;
+        try
         {
-            _textChanges.Clear();
-            (_selectionChanged, _layoutChanged) = (false, false);
-            return;
+            while (HasHeld)
+            {
+                if (Sink is not { } sink)
+                {
+                    _textChanges.Clear();
+                    (_selectionChanged, _layoutChanged) = (false, false);
+                }
+                else if (_textChanges.Count > 0)
+                {
+                    (int start, int oldEnd, int newEnd) = _textChanges[0];
+                    _textChanges.RemoveAt(0);
+                    sink.OnTextChange(start, oldEnd, newEnd);
+                }
+                else if (_selectionChanged)
+                {
+                    _selectionChanged = false;
+                    sink.OnSelectionChange();
+                }
+                else
+                {
+                    _layoutChanged = false;
+                    sink.OnLayoutChange();
+                }
+            }
         }
-
-        // Taken out before they are told: the manager may ask for a lock while it is told one, and that lock's end tells its own.
-        (int Start, int OldEnd, int NewEnd)[] held = [.. _textChanges];
-        _textChanges.Clear();
-        foreach ((int start, int oldEnd, int newEnd) in held)
+        finally
         {
-            sink.OnTextChange(start, oldEnd, newEnd);
-        }
-
-        if (_selectionChanged)
-        {
-            _selectionChanged = false;
-            sink.OnSelectionChange();
-        }
-
-        if (_layoutChanged)
-        {
-            _layoutChanged = false;
-            sink.OnLayoutChange();
+            _telling = outer;
         }
     }
 
@@ -810,7 +847,14 @@ internal sealed unsafe class TsfDocument(
     {
         private ITextStoreACPSink* _sink = sink;
 
-        public int OnLockGranted(uint flags) => _sink->OnLockGranted(flags);
+        // Each call holds a reference of its own: the manager may close the document inside it, which releases the sink's.
+        public int OnLockGranted(uint flags)
+        {
+            ITextStoreACPSink* sink = Hold();
+            int result = sink->OnLockGranted(flags);
+            _ = sink->Release();
+            return result;
+        }
 
         public void OnTextChange(int start, int oldEnd, int newEnd)
         {
@@ -820,13 +864,32 @@ internal sealed unsafe class TsfDocument(
                 acpOldEnd = oldEnd,
                 acpNewEnd = newEnd,
             };
-            _ = _sink->OnTextChange(0, &change);
+            ITextStoreACPSink* sink = Hold();
+            _ = sink->OnTextChange(0, &change);
+            _ = sink->Release();
         }
 
-        public void OnSelectionChange() => _ = _sink->OnSelectionChange();
+        public void OnSelectionChange()
+        {
+            ITextStoreACPSink* sink = Hold();
+            _ = sink->OnSelectionChange();
+            _ = sink->Release();
+        }
 
-        public void OnLayoutChange() => _ = _sink->OnLayoutChange(TsLayoutCode.TS_LC_CHANGE, View);
+        public void OnLayoutChange()
+        {
+            ITextStoreACPSink* sink = Hold();
+            _ = sink->OnLayoutChange(TsLayoutCode.TS_LC_CHANGE, View);
+            _ = sink->Release();
+        }
 
         public void Dispose() => Com.Release(ref _sink);
+
+        private ITextStoreACPSink* Hold()
+        {
+            ITextStoreACPSink* sink = _sink;
+            _ = sink->AddRef();
+            return sink;
+        }
     }
 }

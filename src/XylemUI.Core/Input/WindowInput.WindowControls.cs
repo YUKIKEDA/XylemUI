@@ -77,8 +77,8 @@ internal sealed partial class WindowInput
     // content's box, or outside the surface a dialog names in its content (PopupBlock.Surface). The root's region covers the whole
     // window (design §7.3, "Closing"), and the frame's own region covers the content unless the popup fills the window
     // (PopupPlacement.Fill), when the frame takes no pointer; a dialog's surface with no region of its own is then hit as the root,
-    // and must stop the press, not move or close the window. The box is the layout's, its offsets in its parents up to the frame and
-    // the frame's in the root, in logical pixels.
+    // and must stop the press, not move or close the window. The box is the one the content is drawn in, in the window's logical
+    // pixels (UiTree.WindowBoxOf): a dialog's surface moved by its motion stops the point where it is drawn.
     private bool IsModalBackdrop(PopupHandle popup, int x, int y)
     {
         ref UiNode frame = ref _tree.Nodes.GetRef(popup.Frame);
@@ -93,19 +93,10 @@ internal sealed partial class WindowInput
             return true;
         }
 
-        Rect box = _tree.DrawnRectOf(content);
-        float left = box.X;
-        float top = box.Y;
-        for (NodeHandle at = _tree.Nodes.GetRef(content).Parent; !at.IsNone && at != popup.Root; at = _tree.Nodes.GetRef(at).Parent)
-        {
-            Rect parent = _tree.Nodes.GetRef(at).Layout.Rect;
-            left += parent.X;
-            top += parent.Y;
-        }
-
+        Rect box = _tree.WindowBoxOf(content);
         float scale = _frames.Scale;
-        float px = ((x + 0.5f) / scale) - left;
-        float py = ((y + 0.5f) / scale) - top;
+        float px = ((x + 0.5f) / scale) - box.X;
+        float py = ((y + 0.5f) / scale) - box.Y;
         return px < 0 || py < 0 || px >= box.Width || py >= box.Height;
     }
 

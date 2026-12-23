@@ -2898,6 +2898,23 @@ public sealed record TabOverviewOptions<T>
     - `Flush` は、閉じた時だけでなく、絵のテクスチャを放したどのフレームでも呼ぶ（タブが減った時、窓の大きさが変わって絵を作り直した時）
     - `CreateTab` だけを渡して `CreateTabIcon` を渡さない時は、新しいタブのボタンの中身を空にする（読み上げの名前は付く。絵は、実装の 9 つ目で Fluent の側が付ける）
   - キーの口の名前（アクションの 8 つは[決定](https://github.com/YUKIKEDA/XylemUI/pull/1557#issuecomment-7947748519)）: コンテキストは `PrimitiveKeyBindings.TabOverviewContext` と `TabOverviewGridContext`、アクションは `TabOverviewActions` の `Close`・`Search`・`FocusPrevious`・`FocusNext`・`FocusAbove`・`FocusBelow`・`Select`・`CloseTab`
+- **TabOverview の見た目（実装の 9c。1〜5 は 2026-12-23 にオーナーが決定。[1〜4](https://github.com/YUKIKEDA/XylemUI/issues/1258#issuecomment-7973513013)、[5](https://github.com/YUKIKEDA/XylemUI/issues/1258#issuecomment-7973554787)）:** 口は `Fluent.TabOverview(items, key, selected, isOpen, searchText, label, child, options)` である。Primitives の `TabOverview` に、部品が自分で作る所（探す欄・新しいタブのボタン・地・タブが無い時の文字・スクロールバー）の見た目を渡す internal の口 `TabOverviewDress` を足した
+  1. カードは Fluent v9 の Card（Filled、余白 12、角 borderRadiusMedium、影 4、ホバーで影 8）である。上の行にアプリの `label`（アイコンと題名）と閉じるボタンを、下に絵を置く。絵はカードの枠の内側まで届く
+  2. 選んだタブのカードは、選んだ Card の見た目の上に、幅 2（strokeWidthThick）の colorBrandStroke1 の枠を出す。枠は絵の上に描き、layout を変えない
+  3. 地は colorNeutralBackground3 である
+  4. 新しいタブのボタンは Primary で、`Add20Regular` と文字「New tab」を出す。`CreateTabIcon` はアイコンだけを替える
+  5. アプリが渡すのは題名とアイコンだけで、`label` は `DocumentTabStrip` の `label` と同じ役である。カードの形・絵・閉じるボタンはテーマが作る
+  6. 絵がまだ無いタブと一度も選んでいないタブは、題名の下の絵の場所を空のままにする（[決定](https://github.com/YUKIKEDA/XylemUI/issues/1258#issuecomment-7976065000)、2026-12-23）。libadwaita は既定のアイコンを描く（`src/adw-tab-view.c` 1322〜1325 行目）
+  - Fluent v9 の形をそのまま使う所:
+    - 題名は body1Strong（Card の見本の題名は `<b>`、`CardHeaderDefault.stories.tsx` 38 行目）
+    - ハイコントラストの選んだカードは Highlight の地（`useCardStyles.styles.ts` 355〜358 行目）。枠は colorBrandStroke1（CanvasText）である
+    - 探す欄は `Fluent.SearchField` で、幅の上限は 468（`useSearchBoxStyles.styles.ts` 23 行目）。中央に置く
+  - 決定（[2026-12-23](https://github.com/YUKIKEDA/XylemUI/pull/1696#issuecomment-7985422034)）: 閉じるボタンは Subtle の Small（24 × 24）に `Dismiss16Regular` を出す。`CloseButton` は中のアイコンだけを替える。大きさは Fluent v9 の Small のアイコンだけのボタンに従う（`useButtonStyles.styles.ts` 504〜509 行目）が、図像は同じ所の 20（526〜529 行目）でなく 16 にする。libadwaita も 24 × 24 の閉じるボタンで、絵の右上に重ねる（`src/stylesheet/widgets/_tab-view.scss` 235〜239 行目、`src/adw-tab-thumbnail.ui` 37〜53 行目）
+  - ハイコントラストで Highlight の地になったカード（選んだカードと、ポインタが乗った・押したカード）では、閉じるボタンは塗らず、× を HighlightText にする。ButtonText のままでは読めない。Fluent v9 は、強制色の時の選んだ Card で、見出しの中のボタンの色を決めていない（`useCardStyles.styles.ts` の `highContrastSelected`）。だから XylemUI の `DocumentTabStrip` の閉じるボタン（`CloseInHoveredTab`）に合わせる。× の色と塗らないことは WinUI のタブとも同じである（`TabView_themeresources.xaml` 206〜207・213〜214 行目）。枠は `DocumentTabStrip` と違う。`DocumentTabStrip` と WinUI は、ボタンにポインタが無い間は枠を出さない（同 217 行目）。決定（[2026-12-23](https://github.com/YUKIKEDA/XylemUI/pull/1696#issuecomment-7985566481)）: 枠も HighlightText で、いつも見せる。ほかの Subtle のボタンと同じく、押せる物だと枠で分かる。ボタン自身のホバーと押下は、ほかのボタンと同じ（HighlightText の地に Highlight）
+  - 決定（[2026-12-23](https://github.com/YUKIKEDA/XylemUI/pull/1696#issuecomment-7985422034)）: 一覧の余白は 16（spacingHorizontalL）、上下の間は 12（spacingVerticalM）である。Fluent v9 にも WinUI にもこの画面は無い。libadwaita は、格子の端の余白が 5（`src/adw-tab-grid.c` 23・518 行目）、新しいタブのボタンの周りが 18 で（`_tab-view.scss` 264〜266 行目）、どちらにも従わず Fluent の間の段を使う
+  - 決定（[2026-12-23](https://github.com/YUKIKEDA/XylemUI/pull/1696#issuecomment-7985422034)）: タブが無い時と、探して見つからない時の文字は、見出しを Subtitle1 と colorNeutralForeground1、説明を Body1 と colorNeutralForeground2 で、カードの場所の中央に出す。文字の組は `Fluent.EmptyState` と同じである。libadwaita は、128 の図像と大きな見出しを出す（`src/adw-tab-overview.ui` 91〜116 行目、`src/stylesheet/widgets/_misc.scss` 134〜149 行目）が、図像は出さない
+    - 読み上げ: 2 つの文を 1 つの Status のノードにまとめ、出た時に Polite で読ませる（InfoBar の Status と同じ形）。役の無い入れ物にライブリージョンの設定だけを付けても、a11y の木に入らないので読まれない
+  - 決定（[2026-12-23](https://github.com/YUKIKEDA/XylemUI/pull/1696#issuecomment-7985422034)）: フォーカスの輪は枠と同じ所に描くので、選んだカードにフォーカスがある間は、輪が枠を覆う。選んだ地は残る。Fluent v9 の Card に従う: 輪は幅 2 で、縁の内側に描く（`useCardStyles.styles.ts` 34〜37 行目）。libadwaita は、輪をカードの外側に描く（`_tab-view.scss` 171〜173 行目）
 
 - **a11y の役と状態:**
 
