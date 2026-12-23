@@ -4347,7 +4347,7 @@ Rejected:
 ## 命令で読ませる口（行 AX5、Issue #1768）
 
 Decision（2026-12-23 にオーナーが問い 1・2・4・5 で推奨の案を選んで決定。記録は [Issue #1768 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1768#issuecomment-7994726410)）:
-  画面に出ない知らせを読ませる口を窓ごとに持ち、重さは普通と重要の 2 つにする。前面に無い窓からも出す。次は作者の提案（オーナーの確認待ち）: 聞く client がいない時は出さないこと、OS への写し方、部品の場面の表、呼び方を `Announcer.Current` の鍵にすること。部品は、WinUI が通知を出す場面だけを通知の口に移し、画面に出る文字はライブリージョンのままにする。Windows でどの provider から出すか（問い 3）は、NVDA と Narrator で測ってから決める。
+  画面に出ない知らせを読ませる口を窓ごとに持ち、重さは普通と重要の 2 つにする。前面に無い窓からも出す。アプリは、窓の根が置く鍵 `Announcer.Current` を、部品を作る時か `await` の前に引いておき、後で `Announce` を呼ぶ（2026-12-23 にオーナーが推奨の案を選んで決定。記録は [Issue #1768 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1768#issuecomment-7997010199)）。次は作者の提案（オーナーの確認待ち）: 聞く client がいない時は出さないこと、OS への写し方、部品の場面の表。部品は、WinUI が通知を出す場面だけを通知の口に移し、画面に出る文字はライブリージョンのままにする。Windows でどの provider から出すか（問い 3）は、NVDA と Narrator で測ってから決める。
 
 Reason:
   Flutter は、窓を取らない口を複数の窓と両立しないとして非推奨にした。ARIA の重さは 2 つで、Core-AAM が UIA・AT-SPI・macOS への写し方を決めている。WinUI は場面ごとに Kind と Processing を選んで通知を出す（§4.4.1「命令で読ませる口」）。
@@ -4359,7 +4359,7 @@ Rejected:
   - 前面に無い窓の知らせを捨てる（同じアプリのほかの窓の知らせが届かなくなる。WinUI と Chromium は見ない。問い 4）
   - 部品の知らせをすべて通知の口に移す（画面に出る文字は、ライブリージョンなら出た節と読みが一致する。問い 5）
   - 部品を移さず、ライブリージョンだけで読ませる（閉じた InfoBar のように、消えた物を読めない。問い 5）
-  - static の `Announcer.Announce` が、今の Scope から窓を見つける（提案。オーナーの確認待ち）。`await` の後の継続には今の Scope が無く、主な使い方の「保存が終わった」知らせで投げる。ファイルのダイアログ・起動の口の鍵と形が分かれる
+  - static の `Announcer.Announce` が、今の Scope から窓を見つける（オーナーの決定で却下、[Issue #1768 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1768#issuecomment-7997010199)）。`await` の後の継続には今の Scope が無く、主な使い方の「保存が終わった」知らせで投げる。ファイルのダイアログ・起動の口の鍵と形が分かれる
   - Windows で、隠した alert の節で `EVENT_SYSTEM_ALERT` を出す（Flutter の Windows の形、`flutter_windows_view.cc` 876〜884 行目。隠したライブの節を却下したのと同じ形で、上の「アクセシビリティ（UIA）」の節）
 
 ## 候補の一覧の位置と数（Issue #1611）
