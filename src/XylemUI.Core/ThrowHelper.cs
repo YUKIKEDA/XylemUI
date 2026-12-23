@@ -62,6 +62,25 @@ internal static class ThrowHelper
         );
 
     /// <summary>
+    /// Throws <see cref="InvalidOperationException"/> when a scope, an effect, or a computed value is disposed while a computed
+    /// computes.
+    /// </summary>
+    [DoesNotReturn]
+    [StackTraceHidden]
+    internal static void ThrowDisposeInsideComputed() =>
+        throw new InvalidOperationException(
+            "A scope, an effect, or a computed value was disposed while a computed value computes; a computed value has no side effects."
+        );
+
+    /// <summary>
+    /// Throws <see cref="InvalidOperationException"/> when a cleanup is registered with a scope that is being disposed.
+    /// </summary>
+    [DoesNotReturn]
+    [StackTraceHidden]
+    internal static void ThrowCleanupWhileDisposing() =>
+        throw new InvalidOperationException("A cleanup was registered with a scope that is being disposed; that scope runs no more cleanups.");
+
+    /// <summary>
     /// Throws <see cref="InvalidOperationException"/> when a context is looked up while a computed computes.
     /// </summary>
     [DoesNotReturn]

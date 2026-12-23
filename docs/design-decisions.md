@@ -290,6 +290,7 @@ Decision:
   Effect は所有者。再実行の前と破棄で、子と後始末を片付ける（S9）。
   Scope の外の Effect は許し、`Dispose` で止める。`ScopeTracker` が所有者のない Effect も一覧にする（S9）。
   cleanup が例外を投げても残りを実行し、最後に `AggregateException` で報告する。
+  破棄の途中の Scope への `OnCleanup` と、Computed の計算中の `Dispose` は `InvalidOperationException`（Issue #1166 でオーナーが決定）。
   ファイナライザは後始末に使わない。
 
 Reason:
@@ -308,6 +309,9 @@ Rejected:
   - Scope の外で Effect を作ると例外にする（アプリの状態を Scope の外に置けない）
   - cleanup の例外を debug で `Debug.Fail` にする（デバッガが無いとプロセスが終わる）
   - ファイナライザ / `SafeHandle` の解放タイミングに後始末を任せる（実行時期・スレッドが不定）
+  - 破棄の途中の Scope への `OnCleanup` を、走らせずに捨てる（Solid 1.9.16。`packages/solid/src/reactive/signal.ts` 1731〜1734 行目の `cleanNode` は、配列を後ろから走らせ、終わりに null にするので、途中で足した物は走らない。誤りが黙って消える。Issue #1166）
+  - 破棄の途中の Scope への `OnCleanup` を、受け入れて同じ破棄の中で走らせる（#1166 の前の形。自分をまた登録する後始末が終わらない）
+  - Computed の計算中の `Dispose` を通す（#1166 の前の形。計算は副作用を持たない、という決まりの中で、破棄だけが通っていた）
 
 ---
 
