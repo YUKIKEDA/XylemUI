@@ -233,7 +233,7 @@ public sealed class FluentTableTests
     /// The grid lines are a line of 1 below each row and at the end of each cell; Horizontal keeps the rows' alone, Vertical the
     /// cells' alone, and None neither; the headers' lines between them show in every case. In a frame, the last column's and the
     /// last header's lines, and the line below the row whose end meets the frame's bottom, are left out while they meet the frame,
-    /// as WinUI's (the owner's decision in Issue #1751): they keep their width of 1 with no color. Without a frame they show.
+    /// as WinUI's (the owner's decision in Issue #1095's comment 7994914944): they keep their width of 1 with no color. Without a frame they show.
     /// </summary>
     /// <remarks>
     /// Preconditions:

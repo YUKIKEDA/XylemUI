@@ -191,7 +191,7 @@ public static partial class Fluent
 
         // A row (BX lines 276 to 571): at least the density's height, a line of 1 below it with the horizontal lines (BX line 290),
         // left out in a frame while the row's end meets the frame's bottom (BV lines 1804 to 1845 and 1847 to 2010; the owner's
-        // decision in Issue #1751). A line left out keeps its pixel, so that the row's height and its content do not move;
+        // decision in Issue #1095's comment 7994914944). A line left out keeps its pixel, so that the row's height and its content do not move;
         // its ground behind the cells and the selection's frame over them, both inset; every other row's ground the band's with the
         // banded style, from the second (BW line 2564).
         private Element Row(TableRowLook<T> look)
@@ -239,7 +239,7 @@ public static partial class Fluent
         // A cell: its content 12 in from the sides and the density's padding above and below (BR lines 198 to 200), after the lead
         // of a tree table's expander column, which the padding follows (BW lines 1623 to 1636); a line of 1 at its end with the
         // vertical lines, but the last column's in a frame while its end meets the frame's end (BV lines 1742 to 1803; the owner's
-        // decision in Issue #1751). A line left out keeps its pixel, so that the content does not move.
+        // decision in Issue #1095's comment 7994914944). A line left out keeps its pixel, so that the content does not move.
         private Element Cell(TableCellLook look)
         {
             float padding = Metrics.Padding;
@@ -270,7 +270,7 @@ public static partial class Fluent
 
         // A column's header (BX lines 97 to 268, BR lines 34 to 46 and 207 to 209): its content in the secondary text, 12 in from the
         // sides; a line of 1 at its end, but the last column's in a frame while its end meets the frame's end (TableView.cpp lines
-        // 1625 to 1642 and 1742 to 1803; the owner's decision in Issue #1751); the focus ring with the
+        // 1625 to 1642 and 1742 to 1803; the owner's decision in Issue #1095's comment 7994914944); the focus ring with the
         // corners 4; the grip's line of 1 at the end while it is dragged (GX lines 29 to 56, GR line 9). A header that cannot sort does
         // not change while hovered or pressed (TableViewColumnHeader.cpp lines 301 to 315).
         private Element HeaderCell(TableHeaderLook look)
