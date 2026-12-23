@@ -7,7 +7,8 @@ namespace Selection;
 
 /// <summary>
 /// The app of the real-machine check of row B2a (design §13.1, "選ぶ組"): one of each Fluent part of the row, and a line of text
-/// that says each value, so that what a screen reader reads and what each key does can be compared.
+/// that says each value, so that what a screen reader reads and what each key does can be compared. At the end, row B2b's tree
+/// select of many (§13.1, "選ぶ組の残り"), whose folder Archive cannot be chosen.
 /// </summary>
 public static class SelectionApp
 {
@@ -18,6 +19,13 @@ public static class SelectionApp
         Color.FromRgb(0x0078D4),
         Color.FromRgb(0xFFB900),
         Color.FromRgb(0x8764B8),
+    ];
+
+    private static readonly Folder[] Folders =
+    [
+        new("Documents", [new("Reports", [new("2026", [])]), new("Letters", [])]),
+        new("Archive", [new("Old", [])]),
+        new("Pictures", []),
     ];
 
     private static readonly string[] Fruits = ["Apple", "Banana", "Cherry"];
@@ -37,6 +45,7 @@ public static class SelectionApp
         var rating = Signal.Create<double?>(3);
         var color = Signal.Create<Color?>(Colors[2]);
         var angle = Signal.Create(25.0);
+        var folders = Signal.Create<IReadOnlySet<string>>(new HashSet<string> { "2026" });
 
         // Two selects the app names, one with nothing chosen: the name and what the box shows are both read (Issue #1660).
         var fruit = Signal.Create("Apple");
@@ -50,7 +59,8 @@ public static class SelectionApp
                             $"wrap {(wrap.Get() ? "on" : "off")}, all {(mixed.Get() is { } all ? (all ? "on" : "off") : "mixed")}, size {size.Get()}; "
                         );
                         SliderRange range = price.Get();
-                        text.Write($"volume {volume.Get()}, price {range.Start}-{range.End}, rating {rating.Get() ?? 0}, dial {angle.Get()}");
+                        text.Write($"volume {volume.Get()}, price {range.Start}-{range.End}, rating {rating.Get() ?? 0}, dial {angle.Get()}; ");
+                        text.Write($"folders {string.Join(' ', folders.Get().Order(StringComparer.Ordinal))}");
                     }
                 ),
                 Fluent.Checkbox(Text("Wrap lines"), wrap),
@@ -82,10 +92,25 @@ public static class SelectionApp
                             .MinWidth(200)
                             .Accessible(new AccessibilityInfo { Name = "Drink" })
                     )
-                    .Gap(12)
+                    .Gap(12),
+                Fluent
+                    .TreeMultiSelect(
+                        Signal.Create<IReadOnlyList<Folder>>(Folders),
+                        static f => f.Name,
+                        static f => Signal.Create<IReadOnlyList<Folder>>(f.Kids),
+                        static f => f.Kids.Length > 0,
+                        folders,
+                        static f => f.Name,
+                        static look => Text(() => look.Item.Get().Name),
+                        static f => Text(f.Name),
+                        new TreeSelectOptions<Folder, string> { Search = false, IsEnabled = static f => f.Name != "Archive" }
+                    )
+                    .Accessible(new AccessibilityInfo { Name = "Folders" })
             )
             .Padding(24)
             .Gap(12)
             .AlignItems(AlignItems.FlexStart);
     }
+
+    private sealed record Folder(string Name, Folder[] Kids);
 }

@@ -1132,6 +1132,47 @@ public static partial class Primitive
 
 引数の順は、行 B4 の `Tree` と `ColumnView` に合わせた。1 つを選ぶ形では、行 B1 の Select と同じく、値に合う項目が無い時は何も選んでいない形で出し、シグナルを書き換えない。名前と形は提案（オーナーの確認待ち）である。
 
+**Fluent のツリーから選ぶ Select（`Fluent.TreeSelect`・`Fluent.TreeMultiSelect`）**
+
+Fluent v9 にも WinUI にもこの部品は無い。上の TreeSelect に、Fluent の部品の見た目を組み合わせて被せる。箱は上の「Fluent の Select」の箱で、開いた一覧は Select の一覧の面と高さで、中の行は行 B4 の `Fluent.Tree` の行である。タグは行 B9 の `Fluent.TokenField` のチップである。Ant Design の TreeSelect も、Select の箱とタグを使う（rc-select v14.16.8 の `MultipleSelector.tsx`）。動作・キー・a11y は上の TreeSelect のまま変えない。
+
+```csharp
+namespace XylemUI.Theme.Fluent;
+
+public static partial class Fluent
+{
+    public static Element TreeSelect<T, TKey>(
+        IReadOnlySignal<IReadOnlyList<T>> roots, Func<T, TKey> key,
+        Func<T, IReadOnlySignal<IReadOnlyList<T>>> children, Func<T, bool> hasChildren,
+        Signal<TKey> value, Func<T, string> textOf, Func<TreeRowLook<T>, Element> row,
+        TreeSelectOptions<T, TKey>? options = null,
+        InputAppearance appearance = InputAppearance.Outline, InputSize? size = null) where TKey : notnull;
+
+    public static Element TreeMultiSelect<T, TKey>(
+        IReadOnlySignal<IReadOnlyList<T>> roots, Func<T, TKey> key,
+        Func<T, IReadOnlySignal<IReadOnlyList<T>>> children, Func<T, bool> hasChildren,
+        Signal<IReadOnlySet<TKey>> checkedKeys, Func<T, string> textOf, Func<TreeRowLook<T>, Element> row,
+        Func<T, Element> tag, TreeSelectOptions<T, TKey>? options = null,
+        InputAppearance appearance = InputAppearance.Outline, InputSize? size = null) where TKey : notnull;
+}
+```
+
+`row` と `tag` は中身だけを作り、行とチップはテーマが作る。`appearance` と `size` は `Fluent.Select` と同じである。名前と引数の形は提案（オーナーの確認待ち）である。
+
+| 部分 | 値 | 決め方 |
+| --- | --- | --- |
+| 箱 | `Fluent.Select` の箱（`InputDress` の Select の形）、最小の幅 250、後ろに chevron | 提案（オーナーの確認待ち） |
+| 一覧の面と場所 | Select の一覧の面（`CandidateLook.Surface`）で、箱の 2 下 | 提案（オーナーの確認待ち） |
+| 一覧の幅 | 面の外側の幅を箱の幅にし、それより広げない。Ant の `popupMatchSelectWidth` の既定（`true`）と同じである。ツリーは仮想の一覧なので、中身の幅では広がらない | 提案（オーナーの確認待ち） |
+| 一覧の高さ | Select と同じで、面の外側で窓の高さの 80% まで。アプリが `MaxDropDownHeight` を渡せばその値。窓の高さが変われば追う | 提案（オーナーの確認待ち） |
+| 行 | `Fluent.Tree` の行。1 つを選ぶ形は値の行に、検索の形は今の行に、選んだ地と棒を出す。複数を選ぶ形はチェックの箱を出す | 提案（オーナーの確認待ち） |
+| タグ | `Fluent.TokenField` のチップ（高さ 20、`colorNeutralBackground3`、`FilledDarker` の箱では枠のチップ）。間は `spacingHorizontalXS` | 提案（オーナーの確認待ち） |
+| タグの × | 付ける。押すと、その節のチェックを、ツリーの行の切り替えと同じ形で外す。選べない節のタグには付けない（rc-select v14.16.8 の `MultipleSelector.tsx` 115〜123・156 行目）。× はフォーカスを受けず、Tab で止まらない。押してもツリーは開かず、フォーカスも動かない。キーボードでは、開いたツリーの行でチェックを外す | [決定](https://github.com/YUKIKEDA/XylemUI/issues/1595#issuecomment-7976544104)（細部は提案（オーナーの確認待ち）） |
+| 「+N」 | × の無いチップに入れる（rc-select の同じファイルの 181〜193 行目は、残りの数も同じタグの形で出す） | 提案（オーナーの確認待ち） |
+| 結果が無い時の文字 | Body1 で `colorNeutralForeground2`。横に 16、上下に 6 の余白 | 提案（オーナーの確認待ち） |
+
+Select の箱と一覧の面を使うので、テーマが Primitive の TreeSelect に渡す口が要る。`TreeSelectOptions` に、Select と同じ internal の口を足す。足すのは、箱の見た目（`Dress`・`Trailing`）、開く場所（`Placement`）、開いたツリーの幅と高さ（`TreeDress`）、スクロールバー（`ScrollBars`）、タグ（`Chip`・`RemoveContent`・`ChipsDress`）、「+N」（`Rest`）、結果が無い時の文字（`EmptyDress`）である。アプリには見えない。
+
 **多段の Select（Cascader）**
 
 - **途中の段を選べるか（問い 13 で決定）:** 既定では、一番下の項目まで進んだ時だけ値が決まる。設定で、途中の段でも決められる。Ant の `changeOnSelect`（`cascader/index.en-US.md` 56 行目、既定は false）である。rc-cascader v3.34.0 は、葉の時か、`changeOnSelect` の時か、複数を選ぶ時に選べる（`List.tsx` 126〜134 行目）。 途中の段をクリックすると、値をその道筋に決め、一覧は開いたまま次の列を出す。Enter は、どの段でも値を決めて一覧を閉じる。一番下の項目のクリックは、値を決めて閉じる（決定（15）、[Issue #1595 のコメント 7973406246](https://github.com/YUKIKEDA/XylemUI/issues/1595#issuecomment-7973406246)）。
@@ -2855,6 +2896,23 @@ public sealed record TabOverviewOptions<T>
     - `Flush` は、閉じた時だけでなく、絵のテクスチャを放したどのフレームでも呼ぶ（タブが減った時、窓の大きさが変わって絵を作り直した時）
     - `CreateTab` だけを渡して `CreateTabIcon` を渡さない時は、新しいタブのボタンの中身を空にする（読み上げの名前は付く。絵は、実装の 9 つ目で Fluent の側が付ける）
   - キーの口の名前（アクションの 8 つは[決定](https://github.com/YUKIKEDA/XylemUI/pull/1557#issuecomment-7947748519)）: コンテキストは `PrimitiveKeyBindings.TabOverviewContext` と `TabOverviewGridContext`、アクションは `TabOverviewActions` の `Close`・`Search`・`FocusPrevious`・`FocusNext`・`FocusAbove`・`FocusBelow`・`Select`・`CloseTab`
+- **TabOverview の見た目（実装の 9c。1〜5 は 2026-12-23 にオーナーが決定。[1〜4](https://github.com/YUKIKEDA/XylemUI/issues/1258#issuecomment-7973513013)、[5](https://github.com/YUKIKEDA/XylemUI/issues/1258#issuecomment-7973554787)）:** 口は `Fluent.TabOverview(items, key, selected, isOpen, searchText, label, child, options)` である。Primitives の `TabOverview` に、部品が自分で作る所（探す欄・新しいタブのボタン・地・タブが無い時の文字・スクロールバー）の見た目を渡す internal の口 `TabOverviewDress` を足した
+  1. カードは Fluent v9 の Card（Filled、余白 12、角 borderRadiusMedium、影 4、ホバーで影 8）である。上の行にアプリの `label`（アイコンと題名）と閉じるボタンを、下に絵を置く。絵はカードの枠の内側まで届く
+  2. 選んだタブのカードは、選んだ Card の見た目の上に、幅 2（strokeWidthThick）の colorBrandStroke1 の枠を出す。枠は絵の上に描き、layout を変えない
+  3. 地は colorNeutralBackground3 である
+  4. 新しいタブのボタンは Primary で、`Add20Regular` と文字「New tab」を出す。`CreateTabIcon` はアイコンだけを替える
+  5. アプリが渡すのは題名とアイコンだけで、`label` は `DocumentTabStrip` の `label` と同じ役である。カードの形・絵・閉じるボタンはテーマが作る
+  6. 絵がまだ無いタブと一度も選んでいないタブは、題名の下の絵の場所を空のままにする（[決定](https://github.com/YUKIKEDA/XylemUI/issues/1258#issuecomment-7976065000)、2026-12-23）。libadwaita は既定のアイコンを描く（`src/adw-tab-view.c` 1322〜1325 行目）
+  - Fluent v9 の形をそのまま使う所:
+    - 題名は body1Strong（Card の見本の題名は `<b>`、`CardHeaderDefault.stories.tsx` 38 行目）
+    - ハイコントラストの選んだカードは Highlight の地（`useCardStyles.styles.ts` 355〜358 行目）。枠は colorBrandStroke1（CanvasText）である
+    - 探す欄は `Fluent.SearchField` で、幅の上限は 468（`useSearchBoxStyles.styles.ts` 23 行目）。中央に置く
+  - 決定（[2026-12-23](https://github.com/YUKIKEDA/XylemUI/pull/1696#issuecomment-7985422034)）: 閉じるボタンは Subtle の Small（24 × 24）に `Dismiss16Regular` を出す。`CloseButton` は中のアイコンだけを替える。大きさは Fluent v9 の Small のアイコンだけのボタンに従う（`useButtonStyles.styles.ts` 504〜509 行目）が、図像は同じ所の 20（526〜529 行目）でなく 16 にする。libadwaita も 24 × 24 の閉じるボタンで、絵の右上に重ねる（`src/stylesheet/widgets/_tab-view.scss` 235〜239 行目、`src/adw-tab-thumbnail.ui` 37〜53 行目）
+  - ハイコントラストで Highlight の地になったカード（選んだカードと、ポインタが乗った・押したカード）では、閉じるボタンは塗らず、× を HighlightText にする。ButtonText のままでは読めない。Fluent v9 は、強制色の時の選んだ Card で、見出しの中のボタンの色を決めていない（`useCardStyles.styles.ts` の `highContrastSelected`）。だから XylemUI の `DocumentTabStrip` の閉じるボタン（`CloseInHoveredTab`）に合わせる。× の色と塗らないことは WinUI のタブとも同じである（`TabView_themeresources.xaml` 206〜207・213〜214 行目）。枠は `DocumentTabStrip` と違う。`DocumentTabStrip` と WinUI は、ボタンにポインタが無い間は枠を出さない（同 217 行目）。決定（[2026-12-23](https://github.com/YUKIKEDA/XylemUI/pull/1696#issuecomment-7985566481)）: 枠も HighlightText で、いつも見せる。ほかの Subtle のボタンと同じく、押せる物だと枠で分かる。ボタン自身のホバーと押下は、ほかのボタンと同じ（HighlightText の地に Highlight）
+  - 決定（[2026-12-23](https://github.com/YUKIKEDA/XylemUI/pull/1696#issuecomment-7985422034)）: 一覧の余白は 16（spacingHorizontalL）、上下の間は 12（spacingVerticalM）である。Fluent v9 にも WinUI にもこの画面は無い。libadwaita は、格子の端の余白が 5（`src/adw-tab-grid.c` 23・518 行目）、新しいタブのボタンの周りが 18 で（`_tab-view.scss` 264〜266 行目）、どちらにも従わず Fluent の間の段を使う
+  - 決定（[2026-12-23](https://github.com/YUKIKEDA/XylemUI/pull/1696#issuecomment-7985422034)）: タブが無い時と、探して見つからない時の文字は、見出しを Subtitle1 と colorNeutralForeground1、説明を Body1 と colorNeutralForeground2 で、カードの場所の中央に出す。文字の組は `Fluent.EmptyState` と同じである。libadwaita は、128 の図像と大きな見出しを出す（`src/adw-tab-overview.ui` 91〜116 行目、`src/stylesheet/widgets/_misc.scss` 134〜149 行目）が、図像は出さない
+    - 読み上げ: 2 つの文を 1 つの Status のノードにまとめ、出た時に Polite で読ませる（InfoBar の Status と同じ形）。役の無い入れ物にライブリージョンの設定だけを付けても、a11y の木に入らないので読まれない
+  - 決定（[2026-12-23](https://github.com/YUKIKEDA/XylemUI/pull/1696#issuecomment-7985422034)）: フォーカスの輪は枠と同じ所に描くので、選んだカードにフォーカスがある間は、輪が枠を覆う。選んだ地は残る。Fluent v9 の Card に従う: 輪は幅 2 で、縁の内側に描く（`useCardStyles.styles.ts` 34〜37 行目）。libadwaita は、輪をカードの外側に描く（`_tab-view.scss` 171〜173 行目）
 
 - **a11y の役と状態:**
 
