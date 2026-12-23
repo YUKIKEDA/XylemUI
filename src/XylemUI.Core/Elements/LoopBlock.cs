@@ -12,6 +12,8 @@ namespace XylemUI;
 /// <see cref="VirtualOptions.ViewportRows"/>, the box's length along the axis is that many rows. A list with
 /// <see cref="VirtualOptions.ViewportRows"/> whose rows do not loop is made here too: one copy of the items, all made once, with half
 /// the viewport's rows of room before the first and after the last, so that either can come to the middle (a picker's year column).
+/// With <see cref="VirtualOptions.RowsReused"/> the ring holds only the rows that show and one on either side, which need not be whole
+/// copies of the items: a row that leaves the window goes to its other end and takes the item there (row B14, Issue #1662).
 /// Near either end the scroll position moves back to the middle by whole rings, as
 /// Avalonia's picker panel moves back by 50 cycles (DateTimePickerPanel.cs lines 240 to 241 and 254 to 255 at 12.1.4).
 /// The block is not generic: what depends on the items' type (their keys, and each row's signal) is in a <see cref="LoopItems"/>, so
@@ -34,6 +36,10 @@ internal sealed class LoopBlock : IVirtualHost
     private readonly int _viewportRows;
     private readonly bool _loop;
 
+    // Runs after the rows took their places and their items, for a list that reuses its rows; null for one that keeps a row for
+    // each of its items.
+    private readonly Action? _reused;
+
     // The rows of room before the first row and after the last of a list that does not loop.
     private readonly int _lead;
 
@@ -50,6 +56,16 @@ internal sealed class LoopBlock : IVirtualHost
     private ScrollAlign _pendingAlign;
     private ScopeRef _rowsOwner;
     private string? _maker;
+
+    // The number of the ring's rows, set before the rows of a ring that grows are made.
+    private int _size;
+
+    // The slot of position 0. It is 0 until a list that reuses its rows moves back from an end by copies of its items, which are no
+    // whole ring, or jumps to rows none of which it shows.
+    private int _phase;
+
+    // The slot of the row in the viewport's middle, -1 before the first placing.
+    private int _middleSlot = -1;
 
     private int _count;
     private float _gap;
@@ -69,6 +85,7 @@ internal sealed class LoopBlock : IVirtualHost
         _extent = options.FixedExtent ?? float.NaN;
         _viewportRows = options.ViewportRows;
         _loop = options.Loop;
+        _reused = options.RowsReused;
         _lead = _loop ? 0 : _viewportRows / 2;
         _horizontal = horizontal;
     }
@@ -222,13 +239,22 @@ internal sealed class LoopBlock : IVirtualHost
             return changed;
         }
 
-        // Until a row is measured, one copy of the items, laid out to give the rows' length; then the box takes its rows' length.
+        // Until a row is measured, one copy of the items, laid out to give the rows' length; then the box takes its rows' length. A
+        // list that reuses its rows makes those around the position it was asked to show, so that they keep their items.
         if (Stride <= 0)
         {
             if (_ring.Count == 0)
             {
-                Grow(_count);
+                int first = _count;
+                if (_reused is not null)
+                {
+                    first = Math.Min(Count, _viewportRows + 2);
+                    _window = Math.Clamp(Math.Max(_pendingIndex, 0) - (first / 2), 0, Count - first);
+                }
+
+                Grow(first);
                 Relink();
+                _reused?.Invoke();
                 Invalidation.MarkMaterialized(_tree, _box);
                 return true;
             }
@@ -254,28 +280,33 @@ internal sealed class LoopBlock : IVirtualHost
         }
 
         // The ring holds whole copies of the items, enough to fill the viewport and a row on either side; it grows with the viewport
-        // and does not shrink.
+        // and does not shrink. A list that reuses its rows holds those rows alone; the thousandth of a row keeps a viewport of whole
+        // rows, whose length is rounded, from asking for one more.
         float viewport = ViewportLength();
-        int needed = (int)MathF.Ceiling(viewport / Stride) + 2;
-        int size = _loop ? _count * Math.Max(1, (needed + _count - 1) / _count) : _count;
-        if (_ring.Count < size)
-        {
-            Grow(size);
-            changed = true;
-        }
-
-        size = _ring.Count;
+        int needed = (int)MathF.Ceiling((viewport / Stride) - 0.001f) + 2;
+        int size =
+            _reused is not null ? Math.Min(Count, needed)
+            : _loop ? _count * Math.Max(1, (needed + _count - 1) / _count)
+            : _count;
+        size = Math.Max(size, _ring.Count);
         float offset = OffsetOnAxis(_state.Scroll.OffsetValue);
         int middle = IndexAt(offset + (viewport / 2));
 
-        // Near an end the position moves back to the middle by whole rings, which keeps every row where it shows.
+        // Near an end the position moves back to the middle by whole rings, which keeps every row where it shows; by copies of the
+        // items for a list that reuses its rows, each row keeping its slot, and so its item.
         int margin = Math.Min(size, Count / 4);
         if (_loop && (middle < margin || middle >= Count - margin))
         {
             int shift = (Count / 2) - middle;
-            shift -= shift % size;
+            shift -= shift % (_reused is null ? size : _count);
             if (shift != 0)
             {
+                if (_reused is not null)
+                {
+                    _phase = Mod(_phase - shift, size);
+                    _window = _window < 0 ? _window : _window + shift;
+                }
+
                 offset += shift * Stride;
                 middle += shift;
                 Vector2 now = _state.Scroll.OffsetValue;
@@ -285,16 +316,30 @@ internal sealed class LoopBlock : IVirtualHost
             }
         }
 
-        int window = _loop ? Math.Clamp(middle - (size / 2), 0, Math.Max(0, Count - size)) : 0;
-        if (window != _window)
+        int window = _loop || _reused is not null ? Math.Clamp(middle - (size / 2), 0, Math.Max(0, Count - size)) : 0;
+        bool grows = _ring.Count < size;
+        if (window != _window || grows)
         {
+            // A jump past every row shown gives each row another item. The row that comes to the middle is then another than the one
+            // that was there: assistive technology is told of another row, and not of a row whose name changed.
+            if (_reused is not null && _window >= 0 && Math.Abs(window - _window) >= size && Mod(middle + _phase, size) == _middleSlot)
+            {
+                _phase = Mod(_phase + 1, size);
+            }
+
             _window = window;
             changed = true;
+            if (grows)
+            {
+                Grow(size);
+            }
         }
 
+        _middleSlot = Mod(middle + _phase, size);
         if (changed)
         {
             Relink();
+            _reused?.Invoke();
             Invalidation.MarkMaterialized(_tree, _box);
         }
 
@@ -391,7 +436,8 @@ internal sealed class LoopBlock : IVirtualHost
             return false;
         }
 
-        NodeHandle row = _ring[Mod(index, _ring.Count)].Node;
+        // A list that reuses its rows has none for a position outside the window until the next frame.
+        NodeHandle row = _reused is null ? _ring[Mod(index, _ring.Count)].Node : RowOf(index);
         return _tree.Nodes.IsAlive(row) && (_tree.Focus.Focus(row) || _tree.Focus.FocusFirstIn(row) || _tree.Focus.FocusAnyIn(row));
     }
 
@@ -437,7 +483,7 @@ internal sealed class LoopBlock : IVirtualHost
             return default;
         }
 
-        return _ring[Mod(index, _ring.Count)].Node;
+        return _ring[Mod(index + _phase, _ring.Count)].Node;
     }
 
     /// <inheritdoc/>
@@ -477,8 +523,21 @@ internal sealed class LoopBlock : IVirtualHost
         return r < 0 ? r + by : r;
     }
 
-    // The position a slot of the ring takes in the window: the one in the window whose remainder by the ring's size is the slot.
-    private int PlaceOf(int slot) => _window + Mod(slot - _window, _ring.Count);
+    // The position a slot of the ring takes in the window: the one in the window whose remainder by the ring's size, after the phase,
+    // is the slot.
+    private int PlaceOf(int slot) => _window + Mod(slot - _phase - _window, _size);
+
+    // The item a slot shows: its position's, or before the ring is placed the slot's own, which is the same for a ring of whole copies.
+    private int ItemOf(int slot) => (_window >= 0 ? PlaceOf(slot) : slot) % _count;
+
+    // Gives each row the item of its position; a row that has it already changes nothing.
+    private void Retarget()
+    {
+        for (int slot = 0; slot < _ring.Count; slot++)
+        {
+            _items.Set(slot, ItemOf(slot));
+        }
+    }
 
     // One update of the items: the keys are checked first, which throws before anything changes when a key comes twice. With as
     // many items as before, each row takes its slot's new item; otherwise the ring is made again at the next materialization.
@@ -505,12 +564,12 @@ internal sealed class LoopBlock : IVirtualHost
         _count = count;
         if (same)
         {
-            _items.Retarget(_ring.Count, _count);
+            Retarget();
         }
         else
         {
             DropAll();
-            _window = -1;
+            (_window, _middleSlot, _phase) = (-1, -1, 0);
         }
 
         _changed = true;
@@ -524,7 +583,7 @@ internal sealed class LoopBlock : IVirtualHost
     // that returns a node the box cannot take, is reported, and the row is the error node.
     private void Make(int slot)
     {
-        int item = slot % _count;
+        int item = ItemOf(slot);
         Element element = default;
         UiTree? previousTree = UiTree.Current;
         UiTree.Current = _tree;
@@ -570,6 +629,8 @@ internal sealed class LoopBlock : IVirtualHost
 
         try
         {
+            _size = size;
+
             // The ring and the signals take their size at once: no array is made and thrown away while they grow.
             _ = _ring.EnsureCapacity(size);
             _items.Reserve(size);
@@ -608,7 +669,8 @@ internal sealed class LoopBlock : IVirtualHost
     }
 
     // The box's children become the ring's rows in the order of their positions: from the slot at the window's start around the
-    // ring. Every child is taken out in one pass and put back after the one before it, which walks no siblings.
+    // ring. Every child is taken out in one pass and put back after the one before it, which walks no siblings. The rows of a list
+    // that reuses them take the items of their positions.
     private void Relink()
     {
         if (!_tree.Nodes.IsAlive(_box))
@@ -619,13 +681,18 @@ internal sealed class LoopBlock : IVirtualHost
         ReactiveRuntime.EnterBatch();
         try
         {
+            if (_reused is not null)
+            {
+                Retarget();
+            }
+
             _tree.DetachChildren(_box);
             NodeHandle previous = default;
             int size = _ring.Count;
             int start = Math.Max(_window, 0);
             for (int i = 0; i < size; i++)
             {
-                NodeHandle node = _ring[Mod(start + i, size)].Node;
+                NodeHandle node = _ring[Mod(start + i + _phase, size)].Node;
                 if (_tree.Nodes.IsAlive(node))
                 {
                     _tree.InsertAfter(_box, previous, node);
@@ -693,10 +760,10 @@ internal abstract class LoopItems
     /// <summary>Gives the signal of the last <see cref="Render"/> to the next slot of the ring, once the row is made.</summary>
     internal abstract void Keep();
 
-    /// <summary>Sets the signal of each slot to its item, slot <c>s</c> taking item <c>s mod count</c>.</summary>
-    /// <param name="slots">The number of slots of the ring.</param>
-    /// <param name="count">The number of items.</param>
-    internal abstract void Retarget(int slots, int count);
+    /// <summary>Sets the signal of a slot to an item.</summary>
+    /// <param name="slot">The slot of the ring.</param>
+    /// <param name="item">The index of the item.</param>
+    internal abstract void Set(int slot, int item);
 
     /// <summary>Forgets the signals of the ring's slots: the rows were dropped.</summary>
     internal abstract void Drop();
@@ -755,13 +822,7 @@ internal sealed class LoopItems<T, TKey>(Func<T, TKey> key, Func<IReadOnlySignal
     }
 
     /// <inheritdoc/>
-    internal override void Retarget(int slots, int count)
-    {
-        for (int slot = 0; slot < slots; slot++)
-        {
-            _values[slot].Set(_items[slot % count]);
-        }
-    }
+    internal override void Set(int slot, int item) => _values[slot].Set(_items[item]);
 
     /// <inheritdoc/>
     internal override void Drop() => _values.Clear();

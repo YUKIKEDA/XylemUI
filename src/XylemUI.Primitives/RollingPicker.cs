@@ -63,6 +63,9 @@ public static partial class Primitive
     // What a date picker and a time picker share: the popup of columns, its buttons, and its keys.
     private abstract class RollingPickerState
     {
+        // The widest item of each column that takes its width from its rows, kept from one opening to the next.
+        private readonly List<WidestItem> _widest = [];
+
         private readonly Signal<bool> _open = Signal.Create(false);
         private PopupBlock _block = null!;
         private PickerColumn[] _columns = [];
@@ -127,6 +130,26 @@ public static partial class Primitive
                 },
                 _ => FocusColumn(0)
             );
+        }
+
+        // The widest item found for a column at an opening before, or none when its texts or their font are not the same.
+        internal int WidestOf(int column, string[] labels, in TextStyleKey style) =>
+            column < _widest.Count
+            && _widest[column] is { Labels: { } known } kept
+            && kept.FontChanges == Tree.FontChanges
+            && TextStyleKey.Same(kept.Style, style)
+            && known.AsSpan().SequenceEqual(labels)
+                ? kept.Item
+                : -1;
+
+        internal void KeepWidest(int column, string[] labels, in TextStyleKey style, int item)
+        {
+            while (_widest.Count <= column)
+            {
+                _widest.Add(default);
+            }
+
+            _widest[column] = new WidestItem(labels, style, Tree.FontChanges, item);
         }
 
         protected void OpenPopup() => _open.Set(true);
@@ -304,7 +327,8 @@ public static partial class Primitive
     }
 
     // A rolling column (design §13.1, "列"): a list box of its items' rows in a virtualized list that loops or, with room at both
-    // ends, does not, whose row in the middle is its value. Each row holds the item's two looks, the chosen one over the other, and
+    // ends, does not, whose row in the middle is its value. The rows that show and one on either side are made, and take other items
+    // as the column turns (design §3.4, "行を使い回す列"). Each row holds the item's two looks, the chosen one over the other, and
     // shows one; the two accessibility objects of each item are made once, so a scroll that changes the value allocates nothing.
     // The row at the middle position alone is selected and shows the chosen look, though a column of few items shows the same item
     // in more rows, as WinUI's looping selector marks the row at its midpoint (LoopingSelector_Partial.cpp lines 1995 to 2008 at
@@ -331,9 +355,13 @@ public static partial class Primitive
         private Func<PickerPart, Element, bool, Element>? _partItem;
         private UiTree _tree = null!;
 
+        // The column's place among the columns, and whether its width was set or is the theme's.
+        private int _index;
+        private bool _wide;
+
         // The position in the middle, the row that shows the chosen look, and the wheel's delta that has not made a row yet.
         private int _middle;
-        private PickerRow _shown;
+        private PickerRow? _shown;
         private float _wheel;
 
         public PickerColumn(PickerPart part, string name, string[] labels, bool loop, int start)
@@ -371,7 +399,7 @@ public static partial class Primitive
 
         public Element Build(RollingPickerState owner, int index, PickerLook? look, Func<Element, bool, Element>? item)
         {
-            (_owner, _item, _partItem) = (owner, item, look?.Item);
+            (_owner, _item, _partItem, _index, _wide) = (owner, item, look?.Item, index, look is not null);
             var items = new int[_labels.Length];
             for (int i = 0; i < items.Length; i++)
             {
@@ -386,7 +414,12 @@ public static partial class Primitive
                 static i => i,
                 MakeRow,
                 _list,
-                new VirtualOptions { Loop = _loop, ViewportRows = look?.Rows ?? 7 }
+                new VirtualOptions
+                {
+                    Loop = _loop,
+                    ViewportRows = look?.Rows ?? 7,
+                    RowsReused = RowsPlaced,
+                }
             );
             look?.Column?.Invoke(_part, index, box);
             _list.ScrollToIndex(_middle, ScrollAlign.Center);
@@ -426,12 +459,15 @@ public static partial class Primitive
 
         private int Middle(Vector2 offset, Size viewport) => _list.IndexAt(offset.Y + (viewport.Height / 2));
 
-        // A row: the item's two looks, of which one shows; a press on the row, its whole width, brings it to the middle.
+        // A row: its item's two looks, of which one shows; a press on the row, its whole width, brings it to the middle. The row takes
+        // other items: its texts and its accessibility follow the item's signal.
         private Element MakeRow(IReadOnlySignal<int> value)
         {
             int item = value.Get();
-            Element plain = Look(Elements.Text(_labels[item]), false);
-            Element chosen = Look(Elements.Text(_labels[item]), true);
+            Element plainText = Elements.Text(_labels[item]);
+            Element chosenText = Elements.Text(_labels[item]);
+            Element plain = Look(plainText, false);
+            Element chosen = Look(chosenText, true);
             _tree.SetStyle(
                 chosen.Node,
                 _tree.Nodes.GetRef(chosen.Node).Layout.Style with
@@ -448,28 +484,117 @@ public static partial class Primitive
             Element row = Row(plain, chosen);
             NodeHandle node = row.Node;
             _ = row.OnClick(() => Press(node));
-            var made = new PickerRow(node, plain.Node, chosen.Node, item);
+            var made = new PickerRow
+            {
+                Node = node,
+                PlainText = plainText.Node,
+                ChosenText = chosenText.Node,
+                Plain = plain.Node,
+                Chosen = chosen.Node,
+                Item = item,
+            };
             _ring.Add(made);
             Mark(made, false);
-            Show();
+            _ = Effect.Create(() => Take(made, value.Get()));
             return row;
         }
 
-        // The chosen look moves to the row at the middle position: the ring's row of that position's remainder by the ring's size,
-        // which the ring keeps while it moves (design §3.4, "回る一覧"). The rows are made once in the order of their slots, and a
-        // column that does not loop has one copy of its items.
-        private void Show()
+        // A row takes another item; a press on it was on the item it showed, and makes no click.
+        private void Take(PickerRow row, int item)
         {
-            PickerRow row = _ring.Count > 0 ? _ring[_middle % _ring.Count] : default;
-            if (row.Node == _shown.Node)
+            if (item == row.Item || !_tree.Nodes.IsAlive(row.Node))
             {
                 return;
             }
 
-            Mark(_shown, false);
-            _shown = row;
-            Mark(row, true);
-            _active.Set(new Element(_tree, row.Node));
+            row.Item = item;
+            Write(row, item);
+            Mark(row, row == _shown);
+            _tree.ForgetPress?.Invoke(row.Node);
+        }
+
+        private void Write(PickerRow row, int item)
+        {
+            _tree.SetText(row.PlainText, _labels[item]);
+            _tree.SetText(row.ChosenText, _labels[item]);
+        }
+
+        // The list placed its rows: a jump's row in the middle is made only then.
+        private void RowsPlaced()
+        {
+            if (!_wide)
+            {
+                _wide = true;
+                TakeWidth();
+            }
+
+            Show();
+        }
+
+        // A column whose width no theme gives is as wide as its widest item, also one that does not show: the rows that show would
+        // change the width as the column turns. The items' texts are measured in a row made, in its plain look, which alone
+        // gives a row its width (the chosen one lies over it), and the widest item is kept for the next opening, which measures that
+        // one alone.
+        private void TakeWidth()
+        {
+            if (_ring.Count == 0 || _tree.Nodes.GetRef(_ring[0].PlainText).Text is not { } text)
+            {
+                return;
+            }
+
+            PickerRow row = _ring[0];
+            float width = 0;
+            int widest = _owner.WidestOf(_index, _labels, text.Style);
+            if (widest >= 0)
+            {
+                _tree.SetText(row.PlainText, _labels[widest]);
+                width = LayoutEngine.MaxContentWidth(_tree, row.Node);
+            }
+            else
+            {
+                for (int i = 0; i < _labels.Length; i++)
+                {
+                    _tree.SetText(row.PlainText, _labels[i]);
+                    float w = LayoutEngine.MaxContentWidth(_tree, row.Node);
+                    if (w > width || i == 0)
+                    {
+                        (width, widest) = (w, i);
+                    }
+                }
+
+                _owner.KeepWidest(_index, _labels, text.Style, widest);
+            }
+
+            _tree.SetText(row.PlainText, _labels[row.Item]);
+            _tree.SetStyle(Node, _tree.Nodes.GetRef(Node).Layout.Style with { Width = Length.Px(width) });
+        }
+
+        // The chosen look moves to the row at the middle position. A position the column jumped to has no row until the list placed
+        // its rows (RowsPlaced).
+        private void Show()
+        {
+            NodeHandle node = _list.Host?.RowOf(_middle) ?? default;
+            if (node.IsNone || node == _shown?.Node)
+            {
+                return;
+            }
+
+            foreach (PickerRow row in _ring)
+            {
+                if (row.Node == node)
+                {
+                    PickerRow? before = _shown;
+                    _shown = row;
+                    if (before is not null)
+                    {
+                        Mark(before, false);
+                    }
+
+                    Mark(row, true);
+                    _active.Set(new Element(_tree, node));
+                    return;
+                }
+            }
         }
 
         private void Mark(PickerRow row, bool chosen)
@@ -618,14 +743,30 @@ public static partial class Primitive
         }
     }
 
-    // The nodes of a row: the row and its two looks; and its item.
-    private readonly struct PickerRow(NodeHandle node, NodeHandle plain, NodeHandle chosen, int item)
+    // The nodes of a row: the row, its two looks, and their texts; and the item it shows now.
+    private sealed class PickerRow
     {
-        public NodeHandle Node { get; } = node;
+        public required NodeHandle Node { get; init; }
 
-        public NodeHandle Plain { get; } = plain;
+        public required NodeHandle PlainText { get; init; }
 
-        public NodeHandle Chosen { get; } = chosen;
+        public required NodeHandle ChosenText { get; init; }
+
+        public required NodeHandle Plain { get; init; }
+
+        public required NodeHandle Chosen { get; init; }
+
+        public required int Item { get; set; }
+    }
+
+    // A column's widest item, with what it was measured from: the items' texts, their style, and the app's fonts.
+    private readonly struct WidestItem(string[] labels, TextStyleKey style, int fontChanges, int item)
+    {
+        public string[]? Labels { get; } = labels;
+
+        public TextStyleKey Style { get; } = style;
+
+        public int FontChanges { get; } = fontChanges;
 
         public int Item { get; } = item;
     }

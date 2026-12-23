@@ -115,7 +115,7 @@ public sealed class TimePickerTests
     ///   and its chosen row; press Enter and read the value. Make options with steps 0 and 60.
     ///
     /// Expected:
-    /// - 00, 15, 30, 45, three times each (the ring of 12 rows); one selected row, one chosen look; 00; 10:00.
+    /// - 00, 15, 30, 45, among 9 rows (the viewport's 7 and one on either side); one selected row, one chosen look; 00; 10:00.
     ///   ArgumentOutOfRangeException for each.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
@@ -138,7 +138,7 @@ public sealed class TimePickerTests
         _ = scene.App.PumpAndSettle();
 
         Assert.Equal(["00", "15", "30", "45"], rows.Distinct().Order());
-        Assert.Equal((12, 1, 1), (rows.Count, selected, shown));
+        Assert.Equal((9, 1, 1), (rows.Count, selected, shown));
         Assert.Equal(("00", new TimeOnly(10, 0)), (chosen, value.Peek()));
         Assert.Throws<ArgumentOutOfRangeException>(() => new TimePickerOptions { MinuteIncrement = 0 });
         Assert.Throws<ArgumentOutOfRangeException>(() => new TimePickerOptions { MinuteIncrement = 60 });
@@ -158,7 +158,7 @@ public sealed class TimePickerTests
     ///   chosen row; read the active descendant of each column. Focus the minute column, press Down, and read them again.
     ///
     /// Expected:
-    /// - 10 rows (the ring of five copies for the viewport's 7 rows and one on either side), 1 selected, 1 chosen look, 00; after
+    /// - 9 rows (the viewport's 7 and one on either side), 1 selected, 1 chosen look, 00; after
     ///   Down 1, 1, and 30. The active descendants are 10, 00, AM, and then 10, 30, AM.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
@@ -182,10 +182,49 @@ public sealed class TimePickerTests
         _ = scene.App.Keyboard.Press(Key.Down);
         _ = scene.App.PumpAndSettle();
 
-        Assert.Equal((10, (1, 1), "00"), (rows, before, first));
+        Assert.Equal((9, (1, 1), "00"), (rows, before, first));
         Assert.Equal(((1, 1), "30"), (scene.Marked(minutes), scene.Chosen()[1]));
         Assert.Equal(["10", "00", "AM"], active);
         Assert.Equal(["10", "30", "AM"], scene.Active());
+    }
+
+    /// <summary>
+    /// A column turned on and on goes round its positions: near the end of the 100 copies of its items it moves back to the middle,
+    /// and each step still shows the next item in another row, also where the rows made are no whole copies of the items (design §3.4,
+    /// "行を使い回す列").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A picker of 10:00 with a minute increment of 20, open, the minute column (3 items, 300 positions, 9 rows made) focused.
+    ///
+    /// Steps:
+    /// - Press Down 200 times, past the 150 positions from the middle to the end; after each read the column's active descendant and
+    ///   its name.
+    ///
+    /// Expected:
+    /// - 20, 40, 00, and so on in turn; each step's row is another node than the one before.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task ColumnTurnedPastItsEnd_ShowsTheNextItemInAnotherRow()
+    {
+        await using Scene scene = await Scene.StartAsync(() =>
+            TimePicker(Signal.Create<TimeOnly?>(new TimeOnly(10, 0)), new TimePickerOptions { MinuteIncrement = 20 })
+        );
+        scene.Open();
+        Element minutes = scene.Columns()[1];
+        _ = scene.App.Focus(minutes);
+        string[] items = ["00", "20", "40"];
+        NodeHandle before = scene.App.AccessibilityOf(minutes).ActiveDescendant.Node;
+        for (int i = 1; i <= 200; i++)
+        {
+            _ = scene.App.Keyboard.Press(Key.Down);
+            _ = scene.App.PumpAndSettle();
+            Element row = scene.App.AccessibilityOf(minutes).ActiveDescendant;
+
+            Assert.Equal((i, items[i % 3], true), (i, scene.App.AccessibilityOf(row).Name, row.Node != before));
+            before = row.Node;
+        }
     }
 
     /// <summary>

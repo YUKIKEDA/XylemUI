@@ -332,6 +332,26 @@ internal static partial class LayoutEngine
         return horizontal ? measured.Height : measured.Width;
     }
 
+    /// <summary>
+    /// Measures the width a node's content asks for, before the layout pass: a picker's column takes the width of its widest item.
+    /// </summary>
+    /// <param name="tree">The tree.</param>
+    /// <param name="node">The node.</param>
+    /// <returns>The width of its border box, in logical pixels.</returns>
+    internal static float MaxContentWidth(UiTree tree, NodeHandle node)
+    {
+        var measure = new LayoutInput(
+            OptionalSize.None,
+            KnownWidthIsDefinite: false,
+            KnownHeightIsDefinite: false,
+            OptionalSize.None,
+            AvailableSize.MaxContent,
+            SizingMode.InherentSize,
+            RequestedAxis.Horizontal
+        );
+        return LayoutChild(tree, node, in measure, commit: false).Width;
+    }
+
     // The widest of the rows laid out, measured with their content's size, margins included: the size across of a box that is given
     // none.
     private static float WidestRow(UiTree tree, IVirtualHost? host, NodeHandle firstChild, bool horizontal)
