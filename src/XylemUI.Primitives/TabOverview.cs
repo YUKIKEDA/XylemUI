@@ -666,8 +666,8 @@ public static partial class Primitive
         public bool Stale { get; set; } = true;
 
         // Whether the renderer dropped the last drawing of a stale picture (a GPU buffer over its limit, design §5.0.2): the cards
-        // out of the selected tab wait for the next change of the pictures' size, since each try lays their tab out, which asks for
-        // the next frame, and would try again in every frame.
+        // out of the selected tab wait for the next change of the pictures' size or the next opening, which makes the pictures anew,
+        // since each try lays their tab out, which asks for the next frame, and would try again in every frame.
         public bool Dropped { get; set; }
     }
 

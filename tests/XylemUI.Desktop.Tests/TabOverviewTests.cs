@@ -218,6 +218,74 @@ public sealed class TabOverviewTests
     }
 
     /// <summary>
+    /// Pictures dropped once (the device's memory could not hold them) are drawn at the next opening: each opening makes the
+    /// pictures anew, and the frames settle (design §5.0.2, "インスタンスのバッファの上限").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Three tabs, each selected once; a renderer that drops the next 3 captures, the first of each picture.
+    ///
+    /// Steps:
+    /// - Open the overview and settle. Close it and settle; open it again and settle; read the images.
+    ///
+    /// Expected:
+    /// - The first opening settles with the selected tab's picture alone, tried again in the frame after it: one image. The two
+    ///   others wait for the next opening, which settles with three images, each drawn into.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task DroppedCapture_IsDrawnAtTheNextOpening()
+    {
+        await using Scene scene = await Scene.StartAsync(3);
+        scene.Renderer.DropsLeft = 3;
+
+        scene.Open();
+        Assert.Equal(1, scene.App.Tree.Images.Count);
+
+        scene.IsOpen.Set(false);
+        _ = scene.App.PumpAndSettle();
+        int taken = scene.Renderer.Taken.Length;
+        scene.Open();
+
+        Assert.Equal(3, scene.App.Tree.Images.Count);
+        Assert.Equal(taken + 3, scene.Renderer.Taken.Length);
+        Assert.All(scene.Renderer.Taken[^3..], image => Assert.True(scene.App.Tree.Images.IsAlive(image)));
+    }
+
+    /// <summary>
+    /// Pictures over a buffer's limit stay dropped at every opening, and the frames settle: no try asks for a frame of its own.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Three tabs, each selected once; a renderer that drops every capture.
+    ///
+    /// Steps:
+    /// - Open the overview and settle; close it and settle; open it again and settle.
+    ///
+    /// Expected:
+    /// - Each opening settles with no image held and none drawn into, and the second tries the captures again.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task CaptureOverTheLimit_StaysDroppedAndTheFramesSettle()
+    {
+        await using Scene scene = await Scene.StartAsync(3);
+        int taken = scene.Renderer.Taken.Length;
+        scene.Renderer.Drops = true;
+
+        scene.Open();
+        Assert.Equal(0, scene.App.Tree.Images.Count);
+        scene.IsOpen.Set(false);
+        _ = scene.App.PumpAndSettle();
+        int captures = scene.Renderer.Captures;
+        scene.Open();
+
+        Assert.Equal(0, scene.App.Tree.Images.Count);
+        Assert.True(scene.Renderer.Captures > captures);
+        Assert.Equal(taken, scene.Renderer.Taken.Length);
+    }
+
+    /// <summary>
     /// A change of the window's scale draws every picture again at the new scale (question E).
     /// </summary>
     /// <remarks>
@@ -1152,6 +1220,12 @@ public sealed class TabOverviewTests
             set => _target.Drops = value;
         }
 
+        public int DropsLeft
+        {
+            get => _target.DropsLeft;
+            set => _target.DropsLeft = value;
+        }
+
         internal override IRenderTarget Target => _target;
 
         internal override IGlyphRasterizer CreateRasterizer() => new EmptyGlyphs();
@@ -1175,7 +1249,10 @@ public sealed class TabOverviewTests
 
         public bool Drops { get; set; }
 
-        public bool DroppedLastCapture => Drops;
+        // How many of the next captures are dropped, as one that the device's memory could not hold.
+        public int DropsLeft { get; set; }
+
+        public bool DroppedLastCapture { get; private set; }
 
         public void Draw(ReadOnlySpan<DisplayList> lists, Color clearColor, GlyphAtlas atlas, TextureCache images)
         {
@@ -1194,7 +1271,9 @@ public sealed class TabOverviewTests
         {
             Captures++;
             Assert.True(images.IsAlive(image));
-            if (!Drops && image != _last)
+            DroppedLastCapture = Drops || DropsLeft > 0;
+            DropsLeft = Math.Max(0, DropsLeft - 1);
+            if (!DroppedLastCapture && image != _last)
             {
                 Taken.Add(image);
                 _last = image;
