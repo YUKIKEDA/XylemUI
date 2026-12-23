@@ -135,7 +135,7 @@ GitHub Issue は着手中の作業単位だけ切る。完了条件の詳細は 
 | D6l | Linux の OS 統合（行 D6 の Windows と同じ公開の API、設計書 §6.0.3「ほかの OS」）: xdg-desktop-portal の `FileChooser`、logind の inhibitor で窓の `Closing` に聞くこと、StatusNotifierItem、ポータルか `org.freedesktop.Notifications` の通知、テーマの検知（Issue #879）。行 P05 の後 | not-started | — | §6.0.3 |
 | D8  | 開発者の道具（実行中のアプリを調べる手順、アプリ内のインスペクタ、フレームのプロファイル）の Grill。`XylemUI.Testing` の木の検索と H1 との関係（Issue #174 で行にした） | done | [#171](https://github.com/YUKIKEDA/XylemUI/issues/171) | 決定 11 件。設計書 §12.6。実装は行 DT1〜DT5 |
 | DT1 | 開発者の道具の 1 つ目（D8 の設計、設計書 §12.6）: パッケージ `XylemUI.DevTools` と `DevTools.Enable()`、調べる層、同じ利用者だけの OS の口、端末と AI の道具 `xylemui-devtools`（木、検索、クリック、キー、文字、画面の写し）、普通の発行から外すスイッチ。端末の副命令と MCP の両方 | in-progress | [#1771](https://github.com/YUKIKEDA/XylemUI/issues/1771) | §12.6 |
-| DT2 | 開発者の道具の 2 つ目: フレームの段の時間と割り当ての記録（いつも）、ノードごとの時間と GPU の時間（頼んだ時）。`cpu-profile` スキルに、最初に見る道具として足す。行 DT1 の後 | not-started | — | §12.6 |
+| DT2 | 開発者の道具の 2 つ目: フレームの段の時間と割り当ての記録（いつも）、ノードごとの時間と GPU の時間（頼んだ時）。`cpu-profile` スキルに、最初に見る道具として足す。行 DT1 の後 | in-progress | [#1801](https://github.com/YUKIKEDA/XylemUI/issues/1801) | §12.6 |
 | DT3 | 開発者の道具の 3 つ目: 描き直した理由を書き換えたコードの場所まで、部品を作ったコードの行。行 DT1 の後 | not-started | — | §12.6 |
 | DT4 | 開発者の道具の画面: もう 1 つの窓（F12）と、アプリの窓に重ねる枠とグラフ。行 DT1〜DT3 と MW1 の後 | not-started | — | §12.6 |
 | DT5 | 開発者の道具から、動いているアプリの値（余白、色、大きさ）を変えて試す。上書きした値を次の更新でどう扱うかの Grill から始める。行 DT1 の後 | not-started | [#1744](https://github.com/YUKIKEDA/XylemUI/issues/1744) | — |
