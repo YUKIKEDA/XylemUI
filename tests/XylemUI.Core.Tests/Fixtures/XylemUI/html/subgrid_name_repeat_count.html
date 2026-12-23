@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <script src="../../scripts/gentest/test_helper.js"></script>
+  <link rel="stylesheet" type="text/css" href="../../scripts/gentest/test_base_style.css">
+  <title>
+    A repetition of names with a count names that many lines
+  </title>
+</head>
+<body>
+
+<div id="test-root" style="display: grid; grid-template-columns: 10px 20px 30px 40px; grid-auto-rows: 20px;">
+  <div style="display: grid; grid-column: 1 / span 4; grid-template-columns: subgrid repeat(2, [m] [n]);">
+    <div style="grid-column: n 2;"></div>
+  </div>
+</div>
+
+</body>
+</html>
