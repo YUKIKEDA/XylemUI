@@ -130,8 +130,8 @@ public sealed class TrayIconTests
     }
 
     /// <summary>
-    /// A click, a double click, Enter, and Space each call <c>Invoked</c> once, and the menu key opens the menu at the callback's
-    /// point (design §6.0.3, "キー操作").
+    /// A click, a double click, Enter, and Space each call <c>Invoked</c> once, and the menu key and the right button open the
+    /// menu at the callback's point, telling the keyboard's apart (design §6.0.3, "キー操作").
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -140,18 +140,19 @@ public sealed class TrayIconTests
     /// Steps:
     /// - Give icon 1 a click (<c>NIN_SELECT</c>); a double click (<c>NIN_SELECT</c>, <c>WM_LBUTTONDBLCLK</c>, <c>NIN_SELECT</c>);
     ///   Enter (<c>NIN_KEYSELECT</c> twice at 1,000 ms); Space twice, a second apart (<c>NIN_KEYSELECT</c> at 2,000 and 3,000 ms);
-    ///   then <c>WM_CONTEXTMENU</c> at (-5, 700). Give icon 2 a click.
+    ///   then <c>WM_CONTEXTMENU</c> at (-5, 700); then the right button (<c>WM_RBUTTONDOWN</c>, <c>WM_RBUTTONUP</c>,
+    ///   <c>WM_CONTEXTMENU</c> at (10, 20)). Give icon 2 a click.
     ///
     /// Expected:
     /// - <c>Invoked</c> saw icon 1 five times (the click, the double click, Enter, and each Space), then icon 2.
-    /// - The menu opened once, for icon 1 at (-5, 700).
+    /// - The menu opened twice for icon 1: at (-5, 700) from the keyboard, then at (10, 20) from the mouse.
     /// </remarks>
     [Fact]
     public void Callbacks_CallInvokedOncePerChoice()
     {
         var invoked = new List<ushort>();
-        var menus = new List<(ushort, int, int)>();
-        var input = new TrayIconInput { Invoked = invoked.Add, OpenMenu = (id, x, y) => menus.Add((id, x, y)) };
+        var menus = new List<(ushort, int, int, bool)>();
+        var input = new TrayIconInput { Invoked = invoked.Add, OpenMenu = (id, x, y, keyboard) => menus.Add((id, x, y, keyboard)) };
 
         input.Receive(1, NIN_SELECT, 0, 0, 0, 500);
         input.Receive(1, NIN_SELECT, 0, 0, 100, 500);
@@ -162,10 +163,13 @@ public sealed class TrayIconTests
         input.Receive(1, NIN_KEYSELECT, 0, 0, 2000, 500);
         input.Receive(1, NIN_KEYSELECT, 0, 0, 3000, 500);
         input.Receive(1, WM.WM_CONTEXTMENU, -5, 700, 4000, 500);
+        input.Receive(1, WM.WM_RBUTTONDOWN, 10, 20, 4100, 500);
+        input.Receive(1, WM.WM_RBUTTONUP, 10, 20, 4200, 500);
+        input.Receive(1, WM.WM_CONTEXTMENU, 10, 20, 4200, 500);
         input.Receive(2, NIN_SELECT, 0, 0, 5000, 500);
 
         Assert.Equal([1, 1, 1, 1, 1, 2], invoked);
-        Assert.Equal([(1, -5, 700)], menus);
+        Assert.Equal([(1, -5, 700, true), (1, 10, 20, false)], menus);
     }
 
     private static byte[] Picture(int side) => new byte[side * side * 4];
