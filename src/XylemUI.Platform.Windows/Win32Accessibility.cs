@@ -284,6 +284,14 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
     /// <param name="node">The node.</param>
     /// <returns>The role.</returns>
     internal static byte RoleOf(AccessibilityNode node) =>
+        node.TextPart switch
+        {
+            TextRunPart.Container => AccessKit.RoleGenericContainer,
+            TextRunPart.Run => AccessKit.RoleTextRun,
+            _ => RoleOfRole(node),
+        };
+
+    private static byte RoleOfRole(AccessibilityNode node) =>
         node.Role switch
         {
             SemanticsRole.Window => AccessKit.RoleWindow,
@@ -641,7 +649,78 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
         SetActions(made, node);
         SetPlace(made, node);
         SetChildren(made, node);
+        SetTextRuns(made, node);
         return made;
+    }
+
+    // A text field's selection in its runs and the action that sets it, and a run's text, characters, words, and line (design §4.4.1,
+    // "The shape P02g2 adds"). AccessKit copies each array before it returns.
+    private static void SetTextRuns(nint made, AccessibilityNode node)
+    {
+        if (node.TextRuns is { } field)
+        {
+            TextRunSelection selection = field.Selection;
+            AccessKit.NodeSetTextSelection(
+                made,
+                new AccessKit.TextSelection(
+                    new AccessKit.TextPosition(selection.Anchor.Value, (nuint)selection.AnchorCharacter),
+                    new AccessKit.TextPosition(selection.Focus.Value, (nuint)selection.FocusCharacter)
+                )
+            );
+            AccessKit.NodeAddAction(made, AccessKit.ActionSetTextSelection);
+            return;
+        }
+
+        if (node.TextPart != TextRunPart.Run || node.Parent?.Parent?.TextRuns is not { } runs)
+        {
+            return;
+        }
+
+        TextRuns built = runs.Builder;
+        int index = node.TextRunIndex;
+        TextRuns.Run run = built[index];
+        ReadOnlySpan<byte> value = built.Value(run);
+        ReadOnlySpan<byte> lengths = built.CharacterLengths(run);
+        ReadOnlySpan<byte> words = built.WordStarts(run);
+        ReadOnlySpan<float> positions = built.CharacterPositions(run);
+        ReadOnlySpan<float> widths = built.CharacterWidths(run);
+
+        // The references, not the spans, are pinned: an empty span pins to null, and Rust takes no null slice, also of no length; the
+        // builder's spans all point into its buffers.
+        fixed (byte* text = &MemoryMarshal.GetReference(value))
+        {
+            AccessKit.NodeSetValue(made, text, (nuint)value.Length);
+        }
+
+        fixed (byte* length = &MemoryMarshal.GetReference(lengths))
+        {
+            AccessKit.NodeSetCharacterLengths(made, (nuint)lengths.Length, length);
+        }
+
+        fixed (byte* word = &MemoryMarshal.GetReference(words))
+        {
+            AccessKit.NodeSetWordStarts(made, (nuint)words.Length, word);
+        }
+
+        fixed (float* position = &MemoryMarshal.GetReference(positions))
+        {
+            AccessKit.NodeSetCharacterPositions(made, (nuint)positions.Length, position);
+        }
+
+        fixed (float* width = &MemoryMarshal.GetReference(widths))
+        {
+            AccessKit.NodeSetCharacterWidths(made, (nuint)widths.Length, width);
+        }
+
+        if (run.ContinuesOnNext && index + 1 < runs.Nodes.Count)
+        {
+            AccessKit.NodeSetNextOnLine(made, runs.Nodes[index + 1].Id.Value);
+        }
+
+        if (index > 0 && built[index - 1].ContinuesOnNext)
+        {
+            AccessKit.NodeSetPreviousOnLine(made, runs.Nodes[index - 1].Id.Value);
+        }
     }
 
     // The actions a node takes (design §4.4.1, "States and actions"): Focus for a node that takes the focus, Click for one with
@@ -894,6 +973,16 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
             case AccessKit.ActionScrollRight:
                 accessibility.Scroll(node, ScrollStep.LineRight, UnitOf(request), Input);
                 break;
+            case AccessKit.ActionSetTextSelection when request->Data.HasValue != 0 && request->Data.Value.Tag == AccessKit.ActionDataSetTextSelection:
+                AccessKit.TextSelection selection = request->Data.Value.Value.Selection;
+                _ = accessibility.SelectText(
+                    node,
+                    new AccessibilityNodeId(selection.Anchor.Node),
+                    (int)Math.Min(selection.Anchor.CharacterIndex, int.MaxValue),
+                    new AccessibilityNodeId(selection.Focus.Node),
+                    (int)Math.Min(selection.Focus.CharacterIndex, int.MaxValue)
+                );
+                break;
             case AccessKit.ActionSetScrollOffset when request->Data.HasValue != 0 && request->Data.Value.Tag == AccessKit.ActionDataSetScrollOffset:
                 // The point is in the node's logical coordinates, as its scroll_x and scroll_y are written.
                 accessibility.SetScrollOffset(node, new Vector2((float)request->Data.Value.Value.X, (float)request->Data.Value.Value.Y), Input);
@@ -1053,9 +1142,17 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
 
     private void SetChildren(nint made, AccessibilityNode node)
     {
+        // A field's container of runs is its child, after the others; the container's children are the runs.
+        if (node.TextPart == TextRunPart.Container && node.Parent?.TextRuns is { } runs)
+        {
+            SetRunChildren(made, runs.Nodes);
+            return;
+        }
+
         int drawn = node.SyntheticCount;
         int nested = node.OutlineCount;
-        int count = node.Children.Count + node.Links.Count + drawn + nested;
+        int container = node.TextRuns is null ? 0 : 1;
+        int count = node.Children.Count + node.Links.Count + drawn + nested + container;
         if (count == 0)
         {
             return;
@@ -1087,7 +1184,31 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
             _children[node.Children.Count + node.Links.Count + drawn + i] = node.Outline[i].Id.Value;
         }
 
+        if (node.TextRuns is { } held)
+        {
+            _children[count - 1] = held.Container.Id.Value;
+        }
+
         // AccessKit copies the ids before it returns; the array is pinned for the call.
+        fixed (ulong* ids = _children)
+        {
+            AccessKit.NodeSetChildren(made, (nuint)count, ids);
+        }
+    }
+
+    private void SetRunChildren(nint made, List<AccessibilityNode> runs)
+    {
+        int count = runs.Count;
+        if (_children.Length < count)
+        {
+            _children = new ulong[Math.Max(count, _children.Length * 2)];
+        }
+
+        for (int i = 0; i < count; i++)
+        {
+            _children[i] = runs[i].Id.Value;
+        }
+
         fixed (ulong* ids = _children)
         {
             AccessKit.NodeSetChildren(made, (nuint)count, ids);

@@ -117,6 +117,35 @@ public sealed class TextRunsTests
     }
 
     /// <summary>
+    /// A cluster of more than 255 bytes is split at its code points, and one of more than 255 code points goes on in the next run: no
+    /// run holds more than 255 characters, and no character more than 255 bytes.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The text "b" then one cluster of "a" and 300 combining acute accents (U+0301, 2 bytes each), in one line.
+    ///
+    /// Steps:
+    /// - Build the runs; read each run's characters and lengths; locate the text's end.
+    ///
+    /// Expected:
+    /// - Two runs of 255 and 47 characters, the first continuing on the next; every length is at most 255; the runs' bytes are the
+    ///   text's 602; the end is after the second run's last character.
+    /// </remarks>
+    [Fact]
+    public void AVeryLongCluster_IsSplitSoThatNothingOverflowsAByte()
+    {
+        var runs = new TextRuns();
+        string text = "ba" + new string('\u0301', 300);
+
+        runs.Build(text, [0], words: false);
+
+        Assert.Equal([(255, true), (47, false)], new[] { runs[0], runs[1] }.Select(run => (run.CharacterCount, run.ContinuesOnNext)).ToArray());
+        Assert.All(new[] { runs[0], runs[1] }.SelectMany(run => runs.CharacterLengths(run).ToArray()), length => Assert.InRange(length, 1, 255));
+        Assert.Equal(602, runs[0].ByteCount + runs[1].ByteCount);
+        Assert.Equal((1, 47), runs.Locate(text.Length));
+    }
+
+    /// <summary>
     /// An empty text has one empty run, so that the field has a text range and a caret at 0.
     /// </summary>
     /// <remarks>
@@ -134,11 +163,37 @@ public sealed class TextRunsTests
     {
         var runs = new TextRuns();
 
-        runs.Build("", [], words: true);
+        runs.Build(string.Empty, [], words: true);
 
         Assert.Equal(1, runs.Count);
         Assert.Equal((0, 0), (runs[0].CharacterCount, runs[0].ByteCount));
-        Assert.Equal((0, 0), runs.Locate("", 0));
+        Assert.Equal((0, 0), runs.Locate(0));
+    }
+
+    /// <summary>
+    /// The caret after a last line break is on an empty run of its own, and a run's character maps back to its place in the text.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The text "ab\n" in one line.
+    ///
+    /// Steps:
+    /// - Build the runs; locate the place 3 (the text's end); map the run 0's character 2 and the run 1's character 0 back.
+    ///
+    /// Expected:
+    /// - Two runs, the second empty at 3; the place 3 is (1, 0); the characters are at 2 and 3; the run 0's character 4 is none (-1).
+    /// </remarks>
+    [Fact]
+    public void ALastLineBreak_EndsInAnEmptyRun()
+    {
+        var runs = new TextRuns();
+
+        runs.Build("ab\n", [0], words: false);
+
+        Assert.Equal(2, runs.Count);
+        Assert.Equal((3, 3, 0), (runs[1].Start, runs[1].End, runs[1].CharacterCount));
+        Assert.Equal((1, 0), runs.Locate(3));
+        Assert.Equal([2, 3, -1], new[] { runs.OffsetOf(0, 2), runs.OffsetOf(1, 0), runs.OffsetOf(0, 4) });
     }
 
     /// <summary>
@@ -161,10 +216,7 @@ public sealed class TextRunsTests
         const string text = "a\U0001F44Db\ncd";
         runs.Build(text, [0, 5], words: false);
 
-        Assert.Equal(
-            [(0, 0), (0, 2), (1, 0), (1, 2)],
-            new[] { runs.Locate(text, 0), runs.Locate(text, 3), runs.Locate(text, 5), runs.Locate(text, 7) }
-        );
+        Assert.Equal([(0, 0), (0, 2), (1, 0), (1, 2)], new[] { runs.Locate(0), runs.Locate(3), runs.Locate(5), runs.Locate(7) });
     }
 
     /// <summary>
@@ -175,10 +227,10 @@ public sealed class TextRunsTests
     /// - A text of 100 lines of 40 characters, its line starts made before; the runs built once.
     ///
     /// Steps:
-    /// - 1,000 iterations in the windows of <c>PerformanceAssert.DoesNotAllocate</c>: build the runs and locate the place 2,000.
+    /// - 1,000 iterations in the windows of <c>PerformanceAssert.DoesNotAllocate</c>: build the runs and locate the place of the iteration's number.
     ///
     /// Expected:
-    /// - No allocation; 100 runs.
+    /// - No allocation; 101 runs, the last the empty one after the last line break.
     /// </remarks>
     [Fact]
     public void BuildingAgain_AllocatesNothing()
@@ -188,12 +240,12 @@ public sealed class TextRunsTests
         var runs = new TextRuns();
         runs.Build(text, lines, words: true);
 
-        PerformanceAssert.DoesNotAllocate(1_000, _ =>
+        PerformanceAssert.DoesNotAllocate(1_000, iteration =>
         {
             runs.Build(text, lines, words: true);
-            _ = runs.Locate(text, 2_000);
+            _ = runs.Locate(iteration);
         });
 
-        Assert.Equal(100, runs.Count);
+        Assert.Equal(101, runs.Count);
     }
 }

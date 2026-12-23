@@ -1620,6 +1620,12 @@ internal sealed class AccessibilityTree(UiTree tree)
             }
         }
 
+        if (node.TextRuns is { } runs)
+        {
+            RemoveTextRuns(runs);
+            node.TextRuns = null;
+        }
+
         if (node.OutlineCount > 0)
         {
             foreach (AccessibilityNode item in node.Outline)
@@ -1867,7 +1873,210 @@ internal sealed class AccessibilityTree(UiTree tree)
             MoveOwned(node);
         }
 
+        // A field's runs follow its text, its layout, and its selection: a change of the text marks its leaf, a move of the selection
+        // marks the field's own node (design §4.4.1, "The shape P02g2 adds").
+        changed |= SyncTextRuns(node);
         return changed;
+    }
+
+    // The text runs of a text field (design §4.4.1, "The shape P02g2 adds", row P02g2): a container node under the field's node, in
+    // the leaf's box, so that a scroll moves the container alone, and one run node under it for each run of the leaf's text. A run the
+    // same as before keeps its node and its id: the runs the same from the start and from the end are kept, those between are written
+    // again in place, and the rest are added or taken away. Returns whether the field's own node changed: its runs made or taken away,
+    // or its selection.
+    private bool SyncTextRuns(AccessibilityNode node)
+    {
+        NodeHandle shown =
+            node.Role == SemanticsRole.Edit && node.ChildKey is null && tree.TextInputClientOf(node.Node) is { } found ? found.ShownText : default;
+        ITextInputClient? client = shown.IsNone ? null : tree.TextInputClientOf(node.Node);
+        if (client is null || !tree.Nodes.IsAlive(shown) || tree.Nodes.GetRef(shown).Text is not { } leaf)
+        {
+            if (node.TextRuns is not { } gone)
+            {
+                return false;
+            }
+
+            RemoveTextRuns(gone);
+            node.TextRuns = null;
+            return true;
+        }
+
+        bool changed = false;
+        if (node.TextRuns is not { } runs)
+        {
+            var container = new AccessibilityNode(new AccessibilityNodeId(_nextId++), node.Node) { Parent = node, TextPart = TextRunPart.Container };
+            container.Stamp = _stamp;
+            _byId[container.Id.Value] = container;
+            _changes.Add(new AccessibilityChange(container.Id, AccessibilityChangeKind.Added));
+            runs = new AccessibilityTextRuns(container);
+            node.TextRuns = runs;
+            changed = true;
+        }
+
+        Rect box = BoundsIn(shown, node.Node);
+        if (runs.Container.Bounds != box)
+        {
+            runs.Container.Bounds = box;
+            Changed(runs.Container);
+        }
+
+        bool hidden = client.ShowsHidden;
+        if (runs.Differs(leaf, hidden))
+        {
+            runs.Builder.Build(leaf, words: !hidden);
+            runs.Remember(leaf, hidden);
+            MatchRuns(runs);
+        }
+
+        TextSelection selection = client.ShownSelection;
+        int length = leaf.Length;
+        (int anchorRun, int anchor) = runs.Builder.Locate(Math.Clamp(selection.Anchor, 0, length));
+        (int focusRun, int focus) = runs.Builder.Locate(Math.Clamp(selection.Caret, 0, length));
+        var located = new TextRunSelection(runs.Nodes[anchorRun].Id, anchor, runs.Nodes[focusRun].Id, focus);
+        if (runs.Selection != located)
+        {
+            runs.Selection = located;
+            changed = true;
+        }
+
+        return changed;
+    }
+
+    // Matches the runs built to the run nodes there were: the same runs from the start and from the end keep their nodes, the nodes
+    // between take the runs between in order, and the rest are added or taken away. A run whose box moved is written again, and so is
+    // a run that continues on a line whose next run is new.
+    private void MatchRuns(AccessibilityTextRuns runs)
+    {
+        TextRuns built = runs.Builder;
+        List<AccessibilityNode> nodes = runs.Nodes;
+        int count = built.Count;
+        int before = nodes.Count;
+        runs.NewHashes(count);
+        Span<int> hashes = runs.Hashes;
+        for (int i = 0; i < count; i++)
+        {
+            hashes[i] = built.HashOf(built[i]);
+        }
+
+        int least = Math.Min(before, count);
+        int head = 0;
+        while (head < least && runs.OldHash(head) == hashes[head])
+        {
+            head++;
+        }
+
+        int tail = 0;
+        while (tail < least - head && runs.OldHash(before - 1 - tail) == hashes[count - 1 - tail])
+        {
+            tail++;
+        }
+
+        int reused = Math.Min(before - head - tail, count - head - tail);
+        for (int i = head; i < head + reused; i++)
+        {
+            Changed(nodes[i]);
+        }
+
+        if (before - tail > head + reused)
+        {
+            for (int i = head + reused; i < before - tail; i++)
+            {
+                _ = _byId.Remove(nodes[i].Id.Value);
+                _changes.Add(new AccessibilityChange(nodes[i].Id, AccessibilityChangeKind.Removed));
+            }
+
+            nodes.RemoveRange(head + reused, before - tail - head - reused);
+            Changed(runs.Container);
+        }
+        else if (count - tail > head + reused)
+        {
+            for (int i = head + reused; i < count - tail; i++)
+            {
+                var run = new AccessibilityNode(new AccessibilityNodeId(_nextId++), runs.Container.Node)
+                {
+                    Parent = runs.Container,
+                    TextPart = TextRunPart.Run,
+                };
+                run.Stamp = _stamp;
+                _byId[run.Id.Value] = run;
+                _changes.Add(new AccessibilityChange(run.Id, AccessibilityChangeKind.Added));
+                nodes.Insert(i, run);
+            }
+
+            Changed(runs.Container);
+        }
+
+        // The runs on each side of those written again name a new run as the next or the previous on their line.
+        if (head > 0 && built[head - 1].ContinuesOnNext)
+        {
+            Changed(nodes[head - 1]);
+        }
+
+        if (tail > 0 && count - tail - 1 >= 0 && built[count - tail - 1].ContinuesOnNext)
+        {
+            Changed(nodes[count - tail]);
+        }
+
+        for (int i = 0; i < count; i++)
+        {
+            AccessibilityNode run = nodes[i];
+            run.TextRunIndex = i;
+            Rect bounds = built[i].Bounds;
+            if (run.Bounds != bounds)
+            {
+                run.Bounds = bounds;
+                Changed(run);
+            }
+        }
+
+        runs.KeepHashes();
+    }
+
+    private void RemoveTextRuns(AccessibilityTextRuns runs)
+    {
+        foreach (AccessibilityNode run in runs.Nodes)
+        {
+            _ = _byId.Remove(run.Id.Value);
+            _changes.Add(new AccessibilityChange(run.Id, AccessibilityChangeKind.Removed));
+        }
+
+        _ = _byId.Remove(runs.Container.Id.Value);
+        _changes.Add(new AccessibilityChange(runs.Container.Id, AccessibilityChangeKind.Removed));
+    }
+
+    /// <summary>
+    /// Selects a range of a text field's text, as assistive technology's text selection asks (AccessKit's <c>SetTextSelection</c>):
+    /// only while the field has the focus, read-only or not (design §4.4.1, question 12). The selection is not an edit, and does not
+    /// scroll the range into view, which a separate ScrollIntoView asks for (proposal, waiting for the owner).
+    /// </summary>
+    /// <param name="node">The field's node.</param>
+    /// <param name="anchor">The id of the run of the selection's anchor.</param>
+    /// <param name="anchorCharacter">The anchor's character in its run.</param>
+    /// <param name="focus">The id of the run of the selection's focus, the caret.</param>
+    /// <param name="focusCharacter">The focus's character in its run.</param>
+    /// <returns>Whether the field took the selection.</returns>
+    public bool SelectText(AccessibilityNode node, AccessibilityNodeId anchor, int anchorCharacter, AccessibilityNodeId focus, int focusCharacter)
+    {
+        if (
+            node.TextRuns is not { } runs
+            || node.ChildKey is not null
+            || !tree.Nodes.IsAlive(node.Node)
+            || tree.Focus.Focused != node.Node
+            || tree.TextInputClientOf(node.Node) is not { } client
+        )
+        {
+            return false;
+        }
+
+        int start = runs.OffsetOf(anchor, anchorCharacter);
+        int end = runs.OffsetOf(focus, focusCharacter);
+        if (start < 0 || end < 0)
+        {
+            return false;
+        }
+
+        client.SelectShown(new TextSelection(start, end));
+        return true;
     }
 
     // The place, from 0 as AccessKit counts it, and the count of the node of an item of a list that nests its rows, -1 for none, and
@@ -2601,6 +2810,12 @@ internal sealed class AccessibilityTree(UiTree tree)
         if (child.Bounds != bounds)
         {
             child.Bounds = bounds;
+            Changed(child);
+        }
+
+        // A field that moved or took another size may have scrolled or wrapped its text again.
+        if (child.TextRuns is not null && SyncTextRuns(child))
+        {
             Changed(child);
         }
 

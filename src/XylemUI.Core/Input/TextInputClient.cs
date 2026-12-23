@@ -44,6 +44,29 @@ internal interface ITextInputClient
     void Select(TextSelection selection);
 
     /// <summary>
+    /// Gets the text leaf that shows the field's text, which the accessibility tree makes the field's text runs from (design §4.4.1,
+    /// "The shape P02g2 adds"); none for a client that shows no text of its own.
+    /// </summary>
+    NodeHandle ShownText => default;
+
+    /// <summary>
+    /// Gets a value indicating whether the leaf shows the text hidden, as bullets: its runs then give no word starts.
+    /// </summary>
+    bool ShowsHidden => false;
+
+    /// <summary>
+    /// Gets the selection in the positions of the text the leaf shows (<see cref="ShownText"/>): a hidden text's bullets and the
+    /// decorations' ghost texts counted.
+    /// </summary>
+    TextSelection ShownSelection => Selection;
+
+    /// <summary>
+    /// Selects a range given in the positions of the text the leaf shows, as assistive technology's text selection asks: not an edit.
+    /// </summary>
+    /// <param name="selection">The selection, in the shown text's positions.</param>
+    void SelectShown(TextSelection selection) => Select(selection);
+
+    /// <summary>
     /// Copies a range of the text.
     /// </summary>
     /// <param name="start">The first code unit.</param>

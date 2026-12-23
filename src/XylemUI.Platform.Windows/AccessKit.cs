@@ -43,6 +43,12 @@ internal static unsafe partial class AccessKit
     /// <summary><c>ACCESSKIT_ROLE_TEXT_INPUT</c>.</summary>
     public const byte RoleTextInput = 17;
 
+    /// <summary><c>ACCESSKIT_ROLE_TEXT_RUN</c>.</summary>
+    public const byte RoleTextRun = 1;
+
+    /// <summary><c>ACCESSKIT_ROLE_GENERIC_CONTAINER</c>.</summary>
+    public const byte RoleGenericContainer = 14;
+
     /// <summary><c>ACCESSKIT_ROLE_BUTTON</c>.</summary>
     public const byte RoleButton = 18;
 
@@ -260,6 +266,9 @@ internal static unsafe partial class AccessKit
     /// <summary><c>ACCESSKIT_ACTION_SET_VALUE</c>.</summary>
     public const byte ActionSetValue = 20;
 
+    /// <summary><c>ACCESSKIT_ACTION_SET_TEXT_SELECTION</c>.</summary>
+    public const byte ActionSetTextSelection = 18;
+
     /// <summary><c>ACCESSKIT_ACTION_DATA_VALUE</c> (accesskit.h line 1011): the data is a text.</summary>
     public const int ActionDataValue = 1;
 
@@ -271,6 +280,9 @@ internal static unsafe partial class AccessKit
 
     /// <summary><c>ACCESSKIT_ACTION_DATA_SET_SCROLL_OFFSET</c> (accesskit.h line 1021): the data is a point.</summary>
     public const int ActionDataSetScrollOffset = 6;
+
+    /// <summary><c>ACCESSKIT_ACTION_DATA_SET_TEXT_SELECTION</c>: the union holds a text selection.</summary>
+    public const int ActionDataSetTextSelection = 7;
 
     /// <summary><c>ACCESSKIT_SCROLL_UNIT_PAGE</c> (accesskit.h line 526); <c>ITEM</c> is 0.</summary>
     public const byte ScrollUnitPage = 1;
@@ -380,6 +392,18 @@ internal static unsafe partial class AccessKit
     /// <param name="values">One width for each character.</param>
     [LibraryImport(Library, EntryPoint = "accesskit_node_set_character_widths")]
     public static partial void NodeSetCharacterWidths(nint node, nuint length, float* values);
+
+    /// <summary>Sets the run that continues a run's line after it (<c>accesskit_node_set_next_on_line</c>).</summary>
+    /// <param name="node">The run's node.</param>
+    /// <param name="value">The next run's id.</param>
+    [LibraryImport(Library, EntryPoint = "accesskit_node_set_next_on_line")]
+    public static partial void NodeSetNextOnLine(nint node, ulong value);
+
+    /// <summary>Sets the run that a run continues the line of (<c>accesskit_node_set_previous_on_line</c>).</summary>
+    /// <param name="node">The run's node.</param>
+    /// <param name="value">The previous run's id.</param>
+    [LibraryImport(Library, EntryPoint = "accesskit_node_set_previous_on_line")]
+    public static partial void NodeSetPreviousOnLine(nint node, ulong value);
 
     /// <summary>Sets the selection in a text field's runs (<c>accesskit_node_set_text_selection</c>).</summary>
     /// <param name="node">The field's node.</param>
@@ -1211,6 +1235,10 @@ internal static unsafe partial class AccessKit
         /// <summary>The y of the point, for <see cref="ActionDataSetScrollOffset"/>.</summary>
         [FieldOffset(8)]
         public double Y;
+
+        /// <summary>The selection, for <see cref="ActionDataSetTextSelection"/>.</summary>
+        [FieldOffset(0)]
+        public TextSelection Selection;
     }
 
     /// <summary>An answer that may be absent (<c>accesskit_opt_lresult</c>: a one-byte bool, then the <c>LRESULT</c>).</summary>

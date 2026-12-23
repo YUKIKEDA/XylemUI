@@ -747,6 +747,10 @@ public static partial class Primitive
             PaintSelection();
             TellInputMethod();
 
+            // The selection is the field's text runs' (design §4.4.1, "The shape P02g2 adds"): its node is written again; a change of the
+            // text marks the leaf, which makes the runs again.
+            _tree.MarkAccessibilitySelf(_field);
+
             // The text the field shows, the text being composed included, goes to the app's TextEditing; then a user's edit is told.
             if (options.Editing is { } editing)
             {
@@ -1512,6 +1516,27 @@ public static partial class Primitive
         }
 
         (int Start, int End)? ITextInputClient.Composition => _composition;
+
+        NodeHandle ITextInputClient.ShownText => _leaf;
+
+        bool ITextInputClient.ShowsHidden => Hidden;
+
+        TextSelection ITextInputClient.ShownSelection => new(ToShown(_editor.Selection.Anchor), ToShown(_editor.Selection.Caret));
+
+        // Assistive technology's selection is the user's, as the selection of the app's TextEditing is (design §4.4.1, question 12):
+        // the text being composed is committed, and the input method is told.
+        void ITextInputClient.SelectShown(TextSelection selection)
+        {
+            int length = Leaf.Length;
+            var shown = new TextSelection(FromShown(Math.Clamp(selection.Anchor, 0, length)), FromShown(Math.Clamp(selection.Caret, 0, length)));
+            int forward =
+                shown.IsCollapsed ? 0
+                : shown.Caret > shown.Anchor ? 1
+                : -1;
+            CommitComposition();
+            _editor.Select(shown, -forward, forward);
+            Changed(selectionOnly: true);
+        }
 
         bool ITextInputClient.ReadOnly => options.ReadOnly;
 
