@@ -3492,6 +3492,9 @@ Decision（K2 の Grill、Issue #805）:
 Decision（行 K3、Grill の 12 巡目、Issue #927）:
   ショートカットの入力のために、フォーカスしたノードがキーを生で受ける「捕まえる」モードを Core に足す。モードの間は、キーマップ、アクセスキー、Alt のメニューバーを飛ばす。
 
+Decision（行 K3 の設計、[Issue #1637 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1637#issuecomment-7977866013)）:
+  Esc を続けて 3 回押すと、時間の制限なしにモードを抜ける。Tab、Alt+F4、Alt+Space は記録する。ほかの窓へ移ると終わる。
+
 Reason:
   名前があると、利用者が書き換えられるキーマップと、メニューやツールチップへのキーの表示を、同じ表から出せる（GPUI）。
   既定のキーを表に置くと、アプリが差し替えられる（Flutter）。
@@ -3511,6 +3514,11 @@ Rejected:
   - 文字の欄が、Space と Enter を止める割り当てを自分で持つ（Flutter。利用者が素の文字のキーを割り当てると、欄ごとに止める行が要る。文字を受ける欄では文字になるキーを先に文字の入力へ送る規則にした。KM1b の Grill）
   - 引数のある動作を、アプリが起動時に 1 つずつ登録する関数で作る（書き忘れが実行時まで見つからない。Source Generator がプロパティごとの設定を生成する。KM1b の Grill）
   - ショートカットの入力の部品が、自分の文脈の行で全部のキーを記録の動作に割り当てる（Alt だけの押下とアクセスキーを記録できない。Grill の問いはこれを zed の形としたが、zed v1.25.3 の `KeystrokeInput` は、動作を配る前に呼ばれる横取りの口 `intercept_keystrokes`（`crates/gpui/src/app.rs` 2579〜2583 行目）を中の要素にフォーカスがある間だけ付けて記録し（`crates/keymap_editor/src/ui_components/keystroke_input.rs` 343〜350 行目）、文脈の行（`assets/keymaps/default-windows.json` 1456〜1461 行目）は記録を始める・止める・消す動作にだけ使う。捕まえるモードは、この横取りの口と同じ役をする。Grill の 12 巡目、Issue #927）
+  - 記録の間、Tab と Shift+Tab は記録せず、いつもどおり次の欄へ移って抜ける（PowerToys v0.103.3551 の `src/settings-ui/Settings.UI/SettingsXAML/Controls/ShortcutControl/ShortcutControl.xaml.cs` 500〜526 行目の形。既定のキーマップにもある `tab` と `shift-tab` を、画面で設定し直せない。行 K3 の設計、Issue #1637）
+  - 記録の間の Alt+F4 で、いつもどおり窓を閉じる（Flutter は `WM_SYS*` を必ず OS に渡す。利用者が Alt+F4 を割り当てられず、設定の途中で窓が閉じる。行 K3 の設計、Issue #1637）
+  - キーを生で受ける口を、窓やアプリの全体に付ける（GPUI の `intercept_keystrokes`、Flutter の `addEarlyKeyEventHandler`。消し忘れると、キーを止め続ける。フォーカスしたノードに付ければ、フォーカスが離れた時に必ず終わる。行 K3 の提案、Issue #1637）
+  - 記録を止めるキーを、欄の文脈の既定の行にする（モードの間はキーマップを引かない。引いても、利用者やアプリが行を外すと、キーボードだけでは抜けにくくなる。行 K3 の提案、Issue #1637）
+  - 低いレベルのキーボードのフック（`WH_KEYBOARD_LL`）で、Windows キーを含む組も受ける（OS が予約する組である。GPUI・Flutter・Avalonia の Windows の層にもフックは無い。行 K3 の提案、Issue #1637）
 
 ---
 
