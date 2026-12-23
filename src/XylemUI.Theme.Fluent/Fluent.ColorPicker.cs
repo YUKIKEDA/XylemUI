@@ -38,9 +38,9 @@ public static partial class Fluent
         // (useColorPickerStyles.styles.ts lines 16 to 20, useColorAreaStyles.styles.ts line 33).
         Element area = ColorArea(color).FlexGrow(1).FlexShrink(0);
         Element top = options.ShowsPreview ? Row(area, ColorPreview(color, theme)) : Row(area);
-        Element hue = ColorSlider(color, ColorChannel.Hue);
+        Element hue = ColorSlider(color, HsvChannel.Hue);
         Element entry = ColorEntry(color, options.IncludeAlpha, theme);
-        Element picker = options.IncludeAlpha ? Column(top, hue, ColorSlider(color, ColorChannel.Alpha), entry) : Column(top, hue, entry);
+        Element picker = options.IncludeAlpha ? Column(top, hue, ColorSlider(color, HsvChannel.Alpha), entry) : Column(top, hue, entry);
         _ = Effect.Create(() => picker.Gap(theme.Get().Spacing.SpacingVerticalXS));
         return picker;
     }
@@ -96,7 +96,7 @@ public static partial class Fluent
     }
 
     /// <summary>
-    /// Makes a color slider (<see cref="Primitive.ColorSlider(Signal{HsvColor}, ColorChannel, ColorSliderOptions?)"/>) drawn as Fluent
+    /// Makes a color slider (<see cref="Primitive.ColorSlider(Signal{HsvColor}, HsvChannel, ColorSliderOptions?)"/>) drawn as Fluent
     /// v9's <c>ColorSlider</c> and <c>AlphaSlider</c>: at least 32 across and 200 along (280 when vertical), a rail of 20 with corners
     /// of <see cref="FluentRadii.BorderRadiusMedium"/> and a line of 1 in <see cref="FluentColors.ColorTransparentStroke"/> around it,
     /// and the thumb of <see cref="ColorArea(Signal{HsvColor})"/>. The hue's rail runs through the hues, the saturation's and the
@@ -109,22 +109,18 @@ public static partial class Fluent
     /// <param name="orientation">The orientation.</param>
     /// <returns>The slider.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="color"/> is <see langword="null"/>.</exception>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="channel"/> is no value of <see cref="ColorChannel"/>, or
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="channel"/> is no value of <see cref="HsvChannel"/>, or
     /// <paramref name="orientation"/> is neither horizontal nor vertical.</exception>
     /// <exception cref="InvalidOperationException">No theme is provided here; or no window's root function is running, or there is
     /// no current scope.</exception>
     [UiThreadOnly]
-    public static Element ColorSlider(
-        Signal<HsvColor> color,
-        ColorChannel channel,
-        SemanticsOrientation orientation = SemanticsOrientation.Horizontal
-    )
+    public static Element ColorSlider(Signal<HsvColor> color, HsvChannel channel, SemanticsOrientation orientation = SemanticsOrientation.Horizontal)
     {
         ArgumentNullException.ThrowIfNull(color);
         IReadOnlySignal<FluentTheme> theme = FluentTheme.UseForControl();
         bool vertical = orientation == SemanticsOrientation.Vertical;
         Computed<Paint> fill = Computed.Create<Paint>(() =>
-            channel == ColorChannel.Hue ? new HsvColor(color.Get().Hue, 1, 1).ToColor() : color.Get().ToColor()
+            channel == HsvChannel.Hue ? new HsvColor(color.Get().Hue, 1, 1).ToColor() : color.Get().ToColor()
         );
         return Primitive.ColorSlider(
             color,
@@ -214,15 +210,15 @@ public static partial class Fluent
     // A slider's rail, 20 thick and at least 200 long (280 when vertical), in the middle of a track at least 32 across
     // (useColorSliderStyles.styles.ts lines 37 to 56 and 73 to 110). Each rail is layers of solid colors that follow the color over
     // gradients made once, so that a change of the color allocates nothing.
-    private static Element ColorRail(Signal<HsvColor> color, ColorChannel channel, bool vertical, IReadOnlySignal<FluentTheme> theme)
+    private static Element ColorRail(Signal<HsvColor> color, HsvChannel channel, bool vertical, IReadOnlySignal<FluentTheme> theme)
     {
         Element rail;
         switch (channel)
         {
-            case ColorChannel.Hue:
+            case HsvChannel.Hue:
                 rail = Box().Background(vertical ? ColorLayers.HueUp : ColorLayers.HueRight);
                 break;
-            case ColorChannel.Saturation:
+            case HsvChannel.Saturation:
                 // V·((1−t)+t·H): the pure hue, white fading out along the rail, and black at 1 − V over it.
                 Computed<Paint> hue = Computed.Create<Paint>(() => new HsvColor(color.Get().Hue, 1, 1).ToColor());
                 Computed<Paint> dark = Computed.Create<Paint>(() => new Color(0, 0, 0, (byte)Math.Round((1 - color.Get().Value) * 255)));
@@ -232,7 +228,7 @@ public static partial class Fluent
                     )
                     .Background(hue);
                 break;
-            case ColorChannel.Value:
+            case HsvChannel.Value:
                 // t·C at the value 1: the color at the value 1, and black fading out along the rail.
                 Computed<Paint> bright = Computed.Create<Paint>(() =>
                 {
@@ -271,7 +267,7 @@ public static partial class Fluent
         {
             FluentTheme t = theme.Get();
             _ = rail.CornerRadius(t.Radii.BorderRadiusMedium);
-            if (channel != ColorChannel.Alpha)
+            if (channel != HsvChannel.Alpha)
             {
                 _ = rail.Border(t.Sizes.StrokeWidths.StrokeWidthThin, t.Colors.ColorTransparentStroke);
             }

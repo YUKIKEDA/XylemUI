@@ -119,7 +119,11 @@ public static class CandidatesActions
     /// Closes the candidate list the focused field shows; the default of Esc while it shows candidates.
     /// </summary>
     [Action("candidates::Close")]
-    public sealed class Close : IAction;
+    public sealed class Close : IAction
+    {
+        /// <inheritdoc/>
+        static void IAction.RegisterGroup() => PrimitiveGroups.Candidates();
+    }
 }
 
 /// <content>

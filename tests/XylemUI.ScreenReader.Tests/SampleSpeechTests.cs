@@ -528,6 +528,52 @@ public sealed class SampleSpeechTests
     }
 
     /// <summary>
+    /// A toast shown while a modal dialog is open is announced behind it, and not again when the dialog closes, which brings back
+    /// the toast's buttons (design §4.4.1, "Behind a modal popup"; Issue #1747).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/Status, whose button "Show files" after "Clear search" opens the dialog "Files"; the dialog's button "Move files"
+    ///   shows the toast "Moved" with the action "Undo" and leaves the dialog open.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Tab 16 times to Show files and press Enter; press Enter on Move files and wait 2.5 seconds; press Esc and wait 2.5 seconds.
+    ///
+    /// Expected:
+    /// - The dialog is read as "Files"; the toast's title and message are read before Esc, and "Undo" is not.
+    /// - After Esc the focus is back on Show files, the title and message are not read again, and "Undo" is: AccessKit's adapter
+    ///   raises a change of the live region for each of its nodes that comes back.
+    /// </remarks>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void Toast_BehindAModalDialog_IsReadOnce_AndItsActionWhenTheDialogCloses(string locale)
+    {
+        var keys = new KeySteps();
+        int opener = keys.Add("tab", 16);
+        int open = keys.Add("enter");
+        _ = keys.Add("wait:1000");
+        int moved = keys.Add("enter");
+        int movedEnd = keys.Add("wait:2500");
+        int close = keys.Add("escape");
+        int closeEnd = keys.Add("wait:2500");
+
+        SpeechLog log = NvdaRun.Run("Status", locale, keys.Text);
+        TestContext.Current.TestOutputHelper?.WriteLine(log.ToString());
+
+        log.AssertSaid(opener, "Show files ボタン", "Show files button");
+        log.AssertSaid(open, "Files ダイアログ", "Files dialog");
+        log.AssertSaid(moved, movedEnd, "Moved 3 files were moved.");
+        log.AssertNotSaid(moved, "Undo");
+        log.AssertNotSaid(movedEnd, "Undo");
+        log.AssertSaid(close, closeEnd, "Show files ボタン", "Show files button");
+        log.AssertNotSaid(close, "3 files were moved.");
+        log.AssertNotSaid(closeEnd, "3 files were moved.");
+        log.AssertSaid(close, closeEnd, "Undo");
+    }
+
+    /// <summary>
     /// Row B3's containers (PR #1398's checklist) are read with their roles, states, positions, and values.
     /// </summary>
     /// <remarks>
@@ -756,6 +802,44 @@ public sealed class SampleSpeechTests
         string barStart = log.InLocale("水平 スクロールバー", "Horizontal scroll bar");
         Assert.True(log[bar].Any(said => said.StartsWith(barStart, StringComparison.Ordinal)), $"The scroll bar is not read after the roots.\n{log}");
         log.AssertSaid(end, "次のオブジェクトがありません", "No next");
+    }
+
+    /// <summary>
+    /// Row B4's Fluent property grid (13f) reads an editor by its item's name and description, and the "Reset to default" button
+    /// that shows once the value changes by its own name.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/PropertyGrid: the search field above nine items, the first "Title", described "The text in the window's title bar",
+    ///   a text field holding "Untitled" with a reset.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Tab to the search field and on to Title's editor; type x; Shift+Tab to the reset button that shows.
+    ///
+    /// Expected:
+    /// - The search field is read by "検索" ("Search" in en); Title's editor by "Title" and its description; the button by "既定に戻す"
+    ///   ("Reset to default" in en).
+    /// </remarks>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void PropertyGrid_WalkedWithTheKeys_ReadsTheNamesAndTheResetButton(string locale)
+    {
+        var keys = new KeySteps();
+        int search = keys.Add("tab");
+        int editor = keys.Add("tab");
+        _ = keys.Add("x");
+        int reset = keys.Add("shift+tab");
+
+        SpeechLog log = NvdaRun.Run("PropertyGrid", locale, keys.Text);
+
+        void Heard(int step, string part) =>
+            Assert.True(log[step].Any(said => said.Contains(part, StringComparison.Ordinal)), $"Step {step} does not say \"{part}\".\n{log}");
+        Heard(search, log.InLocale("検索", "Search"));
+        Heard(editor, "Title");
+        Heard(editor, "The text in the window's title bar");
+        Heard(reset, log.InLocale("既定に戻す", "Reset to default"));
     }
 
     /// <summary>

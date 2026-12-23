@@ -2017,7 +2017,8 @@ public static partial class ElementExtensions
     /// source, or its <see cref="KeepAlive"/> signal is true. The rows fill the box's content box across, or, in a box that also
     /// scrolls across, take their content's length across when it is longer; they take their content's length along the axis, and
     /// are apart by the box's gap (<see cref="Gap"/>). The box's scroll position follows the row at the start of its viewport, which
-    /// stays in place when the rows above it are measured.
+    /// stays in place when the rows above it are measured. A box with no length and no maximum along the axis that scrolls, in a
+    /// place that bounds neither, is as long as all its rows and makes every row: give it a length or a maximum there.
     /// </summary>
     /// <typeparam name="T">The type of an item.</typeparam>
     /// <typeparam name="TKey">The type of an item's key; the keys of the items differ.</typeparam>

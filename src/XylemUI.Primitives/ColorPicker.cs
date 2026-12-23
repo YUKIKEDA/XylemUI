@@ -40,20 +40,20 @@ public static partial class Primitive
     /// <param name="channel">The channel the slider moves.</param>
     /// <param name="options">The orientation and the look; the defaults when <see langword="null"/>.</param>
     /// <returns>The slider.</returns>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="channel"/> is no value of <see cref="ColorChannel"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="channel"/> is no value of <see cref="HsvChannel"/>.</exception>
     /// <exception cref="ArgumentException">An element made for the slider is no node, is of another tree, or has a parent.</exception>
     /// <exception cref="InvalidOperationException">No window's root function is running, or there is no current scope.</exception>
-    public static Element ColorSlider(Signal<HsvColor> color, ColorChannel channel, ColorSliderOptions? options = null)
+    public static Element ColorSlider(Signal<HsvColor> color, HsvChannel channel, ColorSliderOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(color);
-        if (channel is not (ColorChannel.Hue or ColorChannel.Saturation or ColorChannel.Value or ColorChannel.Alpha))
+        if (channel is not (HsvChannel.Hue or HsvChannel.Saturation or HsvChannel.Value or HsvChannel.Alpha))
         {
-            throw new ArgumentOutOfRangeException(nameof(channel), channel, "The channel is not a value of ColorChannel.");
+            throw new ArgumentOutOfRangeException(nameof(channel), channel, "The channel is not a value of HsvChannel.");
         }
 
         RequireScope(nameof(ColorSlider));
         options ??= ColorDefaults.Slider;
-        bool hue = channel == ColorChannel.Hue;
+        bool hue = channel == HsvChannel.Hue;
         Signal<double> number = Signal.Create(ChannelOf(color.Peek(), channel));
         Bind(color, number, c => ChannelOf(c, channel), (c, n) => WithChannel(c, channel, n));
         var look = new ColorSliderLook(color, channel, options.Orientation);
@@ -74,9 +74,9 @@ public static partial class Primitive
                 DefaultName = () =>
                     channel switch
                     {
-                        ColorChannel.Hue => strings.Get().ColorChannelHueLabel,
-                        ColorChannel.Saturation => strings.Get().ColorChannelSaturationLabel,
-                        ColorChannel.Value => strings.Get().ColorChannelValueLabel,
+                        HsvChannel.Hue => strings.Get().ColorChannelHueLabel,
+                        HsvChannel.Saturation => strings.Get().ColorChannelSaturationLabel,
+                        HsvChannel.Value => strings.Get().ColorChannelValueLabel,
                         _ => strings.Get().ColorChannelAlphaLabel,
                     },
                 KeyContext = PrimitiveKeyBindings.ColorSliderContext,
@@ -196,23 +196,23 @@ public static partial class Primitive
 
     // A channel as a slider shows it: degrees, or whole percent. A hue from 359.5 rounds to 360, which is 0 on the circle and past the
     // slider's maximum of 359, as the number field shows it.
-    private static double ChannelOf(HsvColor color, ColorChannel channel) =>
+    private static double ChannelOf(HsvColor color, HsvChannel channel) =>
         channel switch
         {
-            ColorChannel.Hue => Math.Round(color.Hue) % 360,
-            ColorChannel.Saturation => Math.Round(color.Saturation * 100),
-            ColorChannel.Value => Math.Round(color.Value * 100),
+            HsvChannel.Hue => Math.Round(color.Hue) % 360,
+            HsvChannel.Saturation => Math.Round(color.Saturation * 100),
+            HsvChannel.Value => Math.Round(color.Value * 100),
             _ => Math.Round(color.Alpha * 100),
         };
 
-    private static HsvColor WithChannel(HsvColor color, ColorChannel channel, double number)
+    private static HsvColor WithChannel(HsvColor color, HsvChannel channel, double number)
     {
         float unit = (float)Math.Clamp(number / 100, 0, 1);
         return channel switch
         {
-            ColorChannel.Hue => new HsvColor(Hue(number), color.Saturation, color.Value, color.Alpha),
-            ColorChannel.Saturation => new HsvColor(color.Hue, unit, color.Value, color.Alpha),
-            ColorChannel.Value => new HsvColor(color.Hue, color.Saturation, unit, color.Alpha),
+            HsvChannel.Hue => new HsvColor(Hue(number), color.Saturation, color.Value, color.Alpha),
+            HsvChannel.Saturation => new HsvColor(color.Hue, unit, color.Value, color.Alpha),
+            HsvChannel.Value => new HsvColor(color.Hue, color.Saturation, unit, color.Alpha),
             _ => new HsvColor(color.Hue, color.Saturation, color.Value, unit),
         };
     }
@@ -231,11 +231,11 @@ public static partial class Primitive
             case ColorComponent.Hue:
                 return Math.Round(color.Hue) % 360;
             default:
-                ColorChannel channel = component switch
+                HsvChannel channel = component switch
                 {
-                    ColorComponent.Saturation => ColorChannel.Saturation,
-                    ColorComponent.Value => ColorChannel.Value,
-                    _ => ColorChannel.Alpha,
+                    ColorComponent.Saturation => HsvChannel.Saturation,
+                    ColorComponent.Value => HsvChannel.Value,
+                    _ => HsvChannel.Alpha,
                 };
                 return ChannelOf(color, channel);
         }
@@ -245,12 +245,12 @@ public static partial class Primitive
     {
         if (component is ColorComponent.Hue or ColorComponent.Saturation or ColorComponent.Value or ColorComponent.Alpha)
         {
-            ColorChannel channel = component switch
+            HsvChannel channel = component switch
             {
-                ColorComponent.Hue => ColorChannel.Hue,
-                ColorComponent.Saturation => ColorChannel.Saturation,
-                ColorComponent.Value => ColorChannel.Value,
-                _ => ColorChannel.Alpha,
+                ColorComponent.Hue => HsvChannel.Hue,
+                ColorComponent.Saturation => HsvChannel.Saturation,
+                ColorComponent.Value => HsvChannel.Value,
+                _ => HsvChannel.Alpha,
             };
             return WithChannel(color, channel, number);
         }
