@@ -182,6 +182,14 @@ public static partial class Primitive
             Computed<IReadOnlyList<T>> shownRoots = Computed.Create(() => _kept.Get() is { } kept ? kept.Roots : roots.Get());
             _ = Effect.Create(() => FollowSearch(_kept.Get()));
             Element box = Many ? ManyBox() : OneBox();
+            if (settings.Dress is { } dress)
+            {
+                // What the box shows takes the width the trailing part leaves, as in the select's box.
+                Element content = ThemeLayout.Grow(Row(ThemeLayout.Grow(box)));
+                box = settings.Trailing is { } trailing ? Row(content, trailing()) : Row(content);
+                dress(box, content, default, _open);
+            }
+
             _tree = box.Tree!;
             _box = box.Node;
             _block = PopupBlock.Create(
@@ -191,7 +199,7 @@ public static partial class Primitive
                 () => List(shownRoots),
                 new PopupOptions
                 {
-                    Placement = PopupPlacement.Below,
+                    Placement = settings.Placement,
                     ConsumeOutsidePress = true,
                     PlacementTarget = Searches ? _box : default,
                 },
@@ -258,13 +266,53 @@ public static partial class Primitive
                 int most = settings.MaxTags ?? int.MaxValue;
                 return _tags.Count <= most ? [.. _tags] : [.. _tags.GetRange(0, most)];
             });
-            Element rest = Elements.Text(() =>
+            Computed<int> more = Computed.Create(() => tags.Get().Count is int shown ? _tags.Count - shown : 0);
+            Func<Element> text = () =>
+                Elements.Text(() => more.Get() is int count and > 0 ? strings.Get().TreeSelectMoreTagsLabel(count) : string.Empty);
+            Element rest = settings.Rest is { } look ? Show(Computed.Create(() => more.Get() > 0), () => look(text())) : text();
+            Element chips = Row().For(tags, key, item => Chip(item.Get()));
+            Element all = Searches ? Row(chips, rest, SearchBox()) : Row(chips, rest);
+            settings.ChipsDress?.Invoke(all);
+            settings.ChipsDress?.Invoke(chips);
+            return all;
+        }
+
+        // A tag: the app's look, in the theme's chip with a button that unchecks the node when it can be chosen (rc-select v14.16.8's
+        // MultipleSelector.tsx lines 115 to 123 and 156: a disabled option's tag is not closable). The button takes no focus, and a
+        // press on it neither moves the focus nor opens the tree; the keys uncheck a node in the open tree.
+        private Element Chip(T item)
+        {
+            Element look = Tag!(item);
+            if (settings.Chip is not { } chip)
             {
-                int count = _tags.Count - tags.Get().Count;
-                return count > 0 ? strings.Get().TreeSelectMoreTagsLabel(count) : string.Empty;
-            });
-            Element chips = Row().For(tags, key, item => Tag!(item.Get()));
-            return Searches ? Row(chips, rest, SearchBox()) : Row(chips, rest);
+                return look;
+            }
+
+            Element remove = default;
+            if (Enabled(item))
+            {
+                TKey k = key(item);
+                remove = Box(settings.RemoveContent?.Invoke() ?? Elements.Text("✕"))
+                    .KeepsFocusOnPress()
+                    .On(PointerEventKind.Click, EventPhase.Bubble, (in PointerEvent e) =>
+                    {
+                        e.StopPropagation();
+                        Uncheck(k);
+                    });
+            }
+
+            return chip(item, look, remove);
+        }
+
+        // Unchecks a checked node over the whole tree, as a toggle of its row does.
+        private void Uncheck(TKey k)
+        {
+            bool on = false;
+            Untracked(() => on = _checks.Get().TryGetValue(k, out CheckState now) && now == CheckState.Checked);
+            if (on)
+            {
+                ToggleCheck(k);
+            }
         }
 
         // The field of the search, which fills the rest of the box; a user's edit opens the tree.
@@ -306,6 +354,7 @@ public static partial class Primitive
                     InvokeToggles = Many,
                     KeysOutside = Searches,
                     StopChanged = Searches ? ActiveMoved : null,
+                    ScrollBars = settings.ScrollBars,
                 }
             );
             _state = state;
@@ -320,6 +369,7 @@ public static partial class Primitive
                     MaxHeight = Length.Px(settings.MaxDropDownHeight),
                 }
             );
+            settings.TreeDress?.Invoke(tree);
             Element content = tree;
             if (Searches)
             {
@@ -334,7 +384,12 @@ public static partial class Primitive
                 });
                 IReadOnlySignal<PrimitiveStrings> strings = PrimitiveStrings.Use();
                 Computed<bool> none = Computed.Create(() => _kept.Get() is { Roots.Count: 0 });
-                content = Column(tree, Show(none, () => Elements.Text(() => strings.Get().NoResultsFound)));
+                content = Column(tree, Show(none, () =>
+                    {
+                        Element empty = Elements.Text(() => strings.Get().NoResultsFound);
+                        settings.EmptyDress?.Invoke(empty);
+                        return empty;
+                    }));
             }
             else
             {
