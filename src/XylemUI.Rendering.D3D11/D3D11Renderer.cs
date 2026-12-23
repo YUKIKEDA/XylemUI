@@ -2677,9 +2677,9 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         // both are made, so that the next draw grows them again.
         int capacity = Math.Max(needed, _instanceCapacity * 2);
         _instanceCapacity = 0;
-        Release((IUnknown*)_instances);
+        ComReference.Release((IUnknown*)_instances);
         _instances = null;
-        Release((IUnknown*)_stateStream);
+        ComReference.Release((IUnknown*)_stateStream);
         _stateStream = null;
         _instances = CreateBuffer(_device, capacity * sizeof(QuadInstance), D3D11_BIND_FLAG.D3D11_BIND_VERTEX_BUFFER);
         _stateStream = CreateBuffer(_device, capacity * sizeof(StateRef), D3D11_BIND_FLAG.D3D11_BIND_VERTEX_BUFFER);
