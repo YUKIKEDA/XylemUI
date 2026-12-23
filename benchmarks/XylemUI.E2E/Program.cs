@@ -317,6 +317,8 @@
 //                              animated; with --static, PresentMon can count fewer presents than the keys shown
 //   fluent-status [--reverse]  1,000 buttons with nothing, an indeterminate Fluent ring, bar, or skeleton: the steady frame's time,
 //                              bytes, and list builds (row B6's sixth PR, FluentStatusCost.cs)
+//   info-bar-resize [--reverse]   no window: a page of 20 Fluent info bars resized a frame at a time, on one line, wrapped, and
+//                              between the two: the frame's time, bytes, and layout passes (row B6, InfoBarResizeCost.cs)
 //   tilegrid                   no window: a grid of 10,000 tiles, 4 a line or counted from their least length: scrolls inside
 //                              the rows made and down, a resize that changes the count in a line, and a far ScrollToIndex, timed
 //                              by stage, with their bytes; and the line cache of 1,000,000 tiles, with and without headers (row
@@ -572,6 +574,7 @@ return SceneErrors.Finish(
         "app-startup" => AppStartup.Run(args),
         "input-latency" => InputLatency.Run(args),
         "fluent-status" => FluentStatusCost.Run(reverse: args.Contains("--reverse")),
+        "info-bar-resize" => InfoBarResizeCost.Run(reverse: args.Contains("--reverse")),
         "tilegrid" => args.Contains("--gridview") ? GridViewCost.Run() : TileGridCost.Run(minFirst: args.Contains("--min-first")),
         _ => Unknown(scenario),
     }

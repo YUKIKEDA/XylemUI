@@ -1,3 +1,6 @@
+using XylemUI.RecordTextSwitches.Primitives;
+using NodeHandle = XylemUI.Handle<XylemUI.UiNode>;
+
 namespace XylemUI.Primitives;
 
 /// <summary>
@@ -229,10 +232,11 @@ internal static class ThemeLayout
     }
 
     /// <summary>
-    /// Gives the empty close button of an info bar, a toast, or a teaching tip (<see cref="Primitive.CloseButton"/>) its face: the
-    /// face goes into the button's empty content.
+    /// Gives the empty close button of an info bar, a toast, or a teaching tip (<see cref="Primitive.CloseButton"/>), or a property
+    /// grid's empty "Reset to default" button (<see cref="PropertyGridOptions.ResetButton"/>), its face: the face goes into the
+    /// button's empty content.
     /// </summary>
-    /// <param name="close">The close button.</param>
+    /// <param name="close">The button.</param>
     /// <param name="face">The face, a node of the same tree with no parent.</param>
     /// <returns>The same close button.</returns>
     public static Element CloseFace(Element close, Element face)
@@ -328,6 +332,158 @@ internal static class ThemeLayout
             {
                 tree.SetStyle(_row.Node, style with { Algorithm = algorithm });
             }
+        }
+    }
+
+    /// <summary>
+    /// Lays a message bar out on one line while its parts fit at their own widths, or with its actions on a line below (Fluent v9's
+    /// MessageBar and its <c>useMessageBarReflow.ts</c>, whose <c>nowrap</c> line becomes <c>multiline</c> when it overflows).
+    /// </summary>
+    /// <remarks>
+    /// On one line: the start, the text, the actions, and the end, centered across it. Wrapped: the start, the text, and the end, at
+    /// the top, each part of the text on its own line, then the actions on a line of their own, at its end. The actions move after the end among the bar's children, as
+    /// Fluent v9 renders its dismiss button before the actions then (<c>renderMessageBarActions.tsx</c> lines 24 to 26), so the
+    /// keyboard follows what is seen; a move keeps the focus. Both layouts are made when this is, so a change between them allocates
+    /// nothing. The widths are measured, not laid out: a bar that stays as it is costs no layout pass.
+    /// </remarks>
+    internal sealed class BarWrap
+    {
+        // The rounding of the parts' widths, added here in another order than the layout adds them.
+        private const float Tolerance = 0.01f;
+
+        private readonly Element _bar;
+        private readonly Element _start;
+        private readonly Element _text;
+        private readonly Element? _actions;
+        private readonly Element? _end;
+        private readonly BarWrapSpacing _spacing;
+        private bool _wrapped;
+
+        /// <summary>Initializes a new instance of the <see cref="BarWrap"/> class and lays the bar out on one line.</summary>
+        /// <param name="bar">The bar, a row of the parts in the order of the parameters.</param>
+        /// <param name="start">The part at the start, such as the icon.</param>
+        /// <param name="text">The text, a row of its parts that wraps, which takes the room the others leave.</param>
+        /// <param name="actions">The actions, a row; <see langword="null"/> for none.</param>
+        /// <param name="end">The part at the end, such as the close button; <see langword="null"/> for none.</param>
+        /// <param name="spacing">The space at the bar's start and the space around the wrapped lines.</param>
+        public BarWrap(Element bar, Element start, Element text, Element? actions, Element? end, BarWrapSpacing spacing)
+        {
+            (_bar, _start, _text, _actions, _end, _spacing) = (bar, start, text, actions, end, spacing);
+            _ = Grow(text);
+            Lay();
+        }
+
+        /// <summary>
+        /// Lays the bar out on one line or wrapped, by the width the last layout gave it. It is called when that width or a part's own
+        /// width has changed, after a layout; one that changes the bar is laid out again in the same frame.
+        /// </summary>
+        /// <param name="width">The width of the bar's border box, in logical pixels.</param>
+        public void Fit(float width)
+        {
+            bool wrapped = width + Tolerance < WidthOnOneLine();
+            if (wrapped != _wrapped)
+            {
+                _wrapped = wrapped;
+                Lay();
+            }
+        }
+
+        // What the bar takes with every part at its content's width: its border, the space at its start, and the parts, whose own
+        // paddings are the spaces between them.
+        private float WidthOnOneLine()
+        {
+            Edges border = _bar.Tree!.Nodes.GetRef(_bar.Node).Layout.Border;
+            float width = border.Left + border.Right + _spacing.Start + ContentWidth(_start) + ContentWidth(_text);
+            return width + (_actions is { } actions ? ContentWidth(actions) : 0) + (_end is { } end ? ContentWidth(end) : 0);
+        }
+
+        private void Lay()
+        {
+            UiTree tree = _bar.Tree!;
+            NodeHandle beforeActions = _text.Node;
+            if (_actions is { } actions)
+            {
+                // Among the children, the actions are after the text on one line and after the end part when they wrap.
+                if (_end is { } end && tree.Nodes.GetRef(_wrapped ? end.Node : actions.Node).NextSibling.IsNone)
+                {
+                    (NodeHandle from, NodeHandle to) = _wrapped ? (beforeActions, end.Node) : (end.Node, beforeActions);
+                    tree.DetachAfter(_bar.Node, from, actions.Node);
+                    tree.InsertAfter(_bar.Node, to, actions.Node);
+                }
+
+                _ = actions.Margin(0, _wrapped ? _spacing.AboveActions : 0, 0, _wrapped ? _spacing.Bottom : 0);
+                tree.SetStyle(
+                    actions.Node,
+                    tree.Nodes.GetRef(actions.Node).Layout.Style with
+                    {
+                        FlexBasis = _wrapped ? Length.Percent(1) : Length.Auto,
+                    }
+                );
+            }
+
+            // The text starts the wrapped line from a width of 0, so that the end part stays on its line, and each of its parts after the
+            // first takes a whole line. That is a share of the text's width, not a column: the width the content asks for stays that of
+            // one line, and a bar as wide as its content sees when there is room again.
+            tree.SetStyle(_text.Node, tree.Nodes.GetRef(_text.Node).Layout.Style with { FlexBasis = _wrapped ? Length.Px(0) : Length.Auto });
+            NodeHandle part = tree.Nodes.GetRef(_text.Node).FirstChild;
+            while (!(part = tree.Nodes.GetRef(part).NextSibling).IsNone)
+            {
+                tree.SetStyle(part, tree.Nodes.GetRef(part).Layout.Style with { FlexBasis = _wrapped ? Length.Percent(1) : Length.Auto });
+            }
+
+            _ = _bar.Padding(_spacing.Start, _wrapped ? _spacing.Top : 0, 0, _wrapped && _actions is null ? _spacing.Bottom : 0);
+            LayoutStyle style = tree.Nodes.GetRef(_bar.Node).Layout.Style;
+            tree.SetStyle(_bar.Node, style with { Algorithm = _wrapped ? Wrapped : OneLine });
+        }
+
+        // The width of an element with all the room its content asks for, which writes nothing in the tree's layout.
+        private static float ContentWidth(Element element)
+        {
+            var input = new LayoutInput(
+                OptionalSize.None,
+                KnownWidthIsDefinite: false,
+                KnownHeightIsDefinite: false,
+                OptionalSize.None,
+                AvailableSize.MaxContent,
+                SizingMode.InherentSize,
+                RequestedAxis.Both
+            );
+            return LayoutEngine.LayoutChild(element.Tree!, element.Node, in input, commit: false).Width;
+        }
+
+        private static LayoutAlgorithm.Flex OneLine { get; } =
+            new(new FlexProps { Direction = FlexDirection.Row, AlignItems = new ItemAlignment(AlignItemsKeyword.Center) });
+
+        private static LayoutAlgorithm.Flex Wrapped { get; } =
+            new(
+                new FlexProps
+                {
+                    Direction = FlexDirection.Row,
+                    Wrap = FlexWrap.Wrap,
+                    AlignItems = new ItemAlignment(AlignItemsKeyword.Start),
+                }
+            );
+    }
+
+    /// <summary>
+    /// The spaces of a bar that <see cref="BarWrap"/> lays out, in logical pixels.
+    /// </summary>
+    /// <param name="Start">The space at the bar's start, on one line and wrapped.</param>
+    /// <param name="Top">The space above the first line while it is wrapped.</param>
+    /// <param name="AboveActions">The space above the line of the actions.</param>
+    /// <param name="Bottom">The space below the last line while it is wrapped, with actions or without.</param>
+    internal readonly record struct BarWrapSpacing(float Start, float Top, float AboveActions, float Bottom)
+    {
+        /// <inheritdoc/>
+        public override string ToString()
+        {
+            if (!RecordText.IsEnabled)
+            {
+                return "BarWrapSpacing";
+            }
+
+            var text = RecordText.Begin("BarWrapSpacing");
+            return RecordText.End(text, PrintMembers(text));
         }
     }
 
