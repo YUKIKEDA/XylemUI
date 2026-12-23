@@ -21,6 +21,8 @@ namespace XylemUI.E2E;
 //   are not timed. *_us_p50, *_us_mean, and *_us_max of 101 (or --samples N, an odd number, for a long text, whose every edit lays the
 //   whole of it out) after 10 unmeasured; *_bytes, the managed bytes the stage allocates in all of them; *_nodes, the nodes the last update handed AccessKit (0 with --a11y-tree); *_layout_us_p50, the layout pass before the
 //   stage, for comparison.
+// - first_gc_us, first_gcs, first_bytes: the pauses and the number of the collections, and the bytes allocated, in first_us.
+// - text_font_matches: the calls to the font provider that text_fonts makes.
 // - text_fonts, text_shape, text_widths, text_wrap, text_lay: the parts of the layout of the field's whole text, which each edit does
 //   again (LayoutEngine.Text.cs), each called alone on that text after the steps: the split into fonts, the shaping, the widest word and
 //   line, the lines at the field's width, and the lines' glyphs. *_us_p50 of as many samples.
@@ -80,6 +82,9 @@ internal static class TextRunCost
 
         using Win32Window? window = treeOnly ? null : new Win32Window("textruns", 800, 600);
         using Win32Accessibility? provider = window is null ? null : new Win32Accessibility(window, tree);
+        long firstBytes = GC.GetAllocatedBytesForCurrentThread();
+        int firstCollections = GC.CollectionCount(0);
+        TimeSpan firstPause = GC.GetTotalPauseDuration();
         long started = Stopwatch.GetTimestamp();
         if (window is null)
         {
@@ -92,6 +97,9 @@ internal static class TextRunCost
         }
 
         report.Number("first_us", Stopwatch.GetElapsedTime(started).TotalMicroseconds);
+        report.Number("first_gc_us", (GC.GetTotalPauseDuration() - firstPause).TotalMicroseconds);
+        report.Number("first_gcs", GC.CollectionCount(0) - firstCollections);
+        report.Number("first_bytes", GC.GetAllocatedBytesForCurrentThread() - firstBytes);
         if (!tree.AccessibilityActive)
         {
             throw new InvalidOperationException("The window's WM_GETOBJECT did not make the accessibility tree.");
@@ -203,6 +211,14 @@ internal static class TextRunCost
             }
         }
 
+        // How often the split asks the font provider: SplitRange's own loop, counted.
+        int matches = 0;
+        for (int at = 0; at < leaf.Length; matches++)
+        {
+            at += FontFallback.ResolveWithFallback(fonts, leaf.Text, at, style.Language, style.Font).Length;
+        }
+
+        report.Number("text_font_matches", matches);
         for (int part = 0; part < names.Length; part++)
         {
             Array.Sort(times[part]);
