@@ -219,7 +219,7 @@ internal sealed class AccessibilityTextRuns(AccessibilityNode container)
         int feed = text[end..].IndexOf('\n');
         int start = text[..same].LastIndexOf('\n') + 1;
 
-        // After a last line feed is only the empty run, which has no line: the part starts a paragraph before it.
+        // After a last line feed is only the empty run, which has no character to build from: the part starts a paragraph before it.
         if (start > 0 && (start == text.Length || start == was.Length))
         {
             start = text[..(start - 1)].LastIndexOf('\n') + 1;

@@ -175,7 +175,7 @@ public sealed class TextRunsTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - The text "ab\n" in one line.
+    /// - The text "ab" and a hard line break in one line: LF, VT, FF, CR, NEL, U+2028, or U+2029.
     ///
     /// Steps:
     /// - Build the runs; locate the place 3 (the text's end); map the run 0's character 2 and the run 1's character 0 back.
@@ -183,12 +183,20 @@ public sealed class TextRunsTests
     /// Expected:
     /// - Two runs, the second empty at 3; the place 3 is (1, 0); the characters are at 2 and 3; the run 0's character 4 is none (-1).
     /// </remarks>
-    [Fact]
-    public void ALastLineBreak_EndsInAnEmptyRun()
+    /// <param name="lineBreak">The hard line break.</param>
+    [Theory]
+    [InlineData('\n')]
+    [InlineData('\v')]
+    [InlineData('\f')]
+    [InlineData('\r')]
+    [InlineData('\u0085')]
+    [InlineData('\u2028')]
+    [InlineData('\u2029')]
+    public void ALastLineBreak_EndsInAnEmptyRun(char lineBreak)
     {
         var runs = new TextRuns();
 
-        runs.Build("ab\n", [0], words: false);
+        runs.Build("ab" + lineBreak, [0], words: false);
 
         Assert.Equal(2, runs.Count);
         Assert.Equal((3, 3, 0), (runs[1].Start, runs[1].End, runs[1].CharacterCount));

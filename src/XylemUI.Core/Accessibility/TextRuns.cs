@@ -591,9 +591,9 @@ internal sealed class TextRuns
             word = AddLine(text, start, lineEnd, _wordOffsets.AsSpan(0, offsets), word);
         }
 
-        // The caret after a last line break is on a line of its own, which only an empty run holds; the layout has no line for it, so
-        // its box is at the end of the line before.
-        if (end == text.Length && text[^1] == '\n')
+        // The caret after a last hard line break is on the empty line that the layout has there (ShapingResult.Wrap), which only an
+        // empty run holds.
+        if (end == text.Length && ShapingResult.IsHardBreak(text[^1]))
         {
             Add(new Run(end, end, _utf8Count, 0, _characterCount, 0, _wordCount, 0, false));
         }

@@ -19,6 +19,8 @@ public sealed class TextRunsRebuildTests(UiThreadFixture ui) : IDisposable
         " ",
         "\n",
         "\r\n",
+        "\r",
+        "\u2028",
         "e\u0301",
         "\u0301",
         "\u0434\u0430 ",
@@ -43,7 +45,7 @@ public sealed class TextRunsRebuildTests(UiThreadFixture ui) : IDisposable
     /// <remarks>
     /// Preconditions:
     /// - A text 120 px wide, which wraps, of 30 paragraphs of random pieces: Latin letters of two fonts, digits, spaces, Cyrillic, kana,
-    ///   combining marks, a family emoji, CRLF, and a lone surrogate.
+    ///   combining marks, a family emoji, CRLF, CR, a line separator, and a lone surrogate.
     ///
     /// Steps:
     /// - 300 edits, from a random generator with the seed given: insert a piece; delete a range of up to 6 UTF-16 units, which also cuts
@@ -126,6 +128,9 @@ public sealed class TextRunsRebuildTests(UiThreadFixture ui) : IDisposable
     [InlineData("a\n\n", "a\n", 2)]
     [InlineData("z\na\n", "z\na\nb", 2)]
     [InlineData("a\r\nb", "a\r\n", 2)]
+    [InlineData("a\r\n", "a\r", 2)]
+    [InlineData("z\na\u2028b", "z\na\u2028", 2)]
+    [InlineData("z\na\u2028", "z\na\u2028b", 2)]
     [InlineData("1\n2\n3\n4", "1\na\n3\n4", 4)]
     [InlineData("1\nb\n3\n4", "1\na\n3\n4", 1)]
     public void AnEdit_GivesTheRunsOfAWholeBuild(string was, string text, int built) =>
@@ -147,6 +152,42 @@ public sealed class TextRunsRebuildTests(UiThreadFixture ui) : IDisposable
             expected.Build(leaf, words: true);
             AssertSame(expected, runs.Builder, text, Escaped(text));
             Assert.Equal(built, runs.Builder.Added);
+        });
+
+    /// <summary>
+    /// The empty run after a last hard line break is on the empty line that the layout has there: the caret's box is below the text.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - "a" and a hard line break as given, 120 px wide.
+    ///
+    /// Steps:
+    /// - Build the runs.
+    ///
+    /// Expected:
+    /// - Two runs; the second is empty, at the left, with no width, as high as the first, and starts at the first one's bottom.
+    /// </remarks>
+    /// <param name="lineBreak">The hard line break.</param>
+    [Theory]
+    [InlineData("\n")]
+    [InlineData("\r\n")]
+    [InlineData("\r")]
+    [InlineData("\u2028")]
+    public void TheEmptyRun_IsOnTheEmptyLine(string lineBreak) =>
+        ui.Invoke(() =>
+        {
+            using var scene = new TextScene(_font);
+            Element node = default;
+            scene.Mount(() => node = Elements.Text("a" + lineBreak).Width(120));
+            var runs = new TextRuns();
+
+            runs.Build(scene.Leaf(node), words: true);
+
+            Assert.Equal(2, runs.Count);
+            Rect first = runs[0].Bounds;
+            Assert.True(first.Height > 0);
+            Assert.Equal(0, runs[1].CharacterCount);
+            Assert.Equal(new Rect(first.X, first.Y + first.Height, 0, first.Height), runs[1].Bounds);
         });
 
     /// <summary>

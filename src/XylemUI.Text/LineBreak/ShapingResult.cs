@@ -545,7 +545,12 @@ internal sealed class ShapingResult
         return end;
     }
 
-    private static bool IsHardBreak(char character) =>
+    /// <summary>
+    /// Returns whether a character is a hard line break (UAX #14, LB4 and LB5): a text that ends with one has an empty line after it.
+    /// </summary>
+    /// <param name="character">The character.</param>
+    /// <returns><see langword="true"/> for LF, VT, FF, CR, NEL, U+2028, and U+2029.</returns>
+    internal static bool IsHardBreak(char character) =>
         UnicodeData.LineBreak(UnicodeData.Properties(character)) is LineBreakClass.BK or LineBreakClass.CR or LineBreakClass.LF or LineBreakClass.NL;
 
     private bool EndsWithSoftHyphen(int position) => position > 0 && position < Length && _text[position - 1] == SoftHyphen;
