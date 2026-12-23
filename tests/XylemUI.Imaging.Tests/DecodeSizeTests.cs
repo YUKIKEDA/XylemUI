@@ -8,6 +8,8 @@ namespace XylemUI.Imaging.Tests;
 // the JPEG's DCT scale, and the shrink by the mean over each pixel's area.
 public sealed class DecodeSizeTests
 {
+    internal static readonly byte[] PngSignature = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
+
     private static readonly string Folder = Path.Combine(AppContext.BaseDirectory, "Images");
 
     /// <summary>
@@ -331,11 +333,11 @@ public sealed class DecodeSizeTests
             }
         }
 
-        return [0x89, .. "PNG\r\n"u8, 0x1A, 0x0A, .. Chunk("IHDR", header), .. Chunk("IDAT", data.ToArray()), .. Chunk("IEND", [])];
+        return [.. PngSignature, .. Chunk("IHDR", header), .. Chunk("IDAT", data.ToArray()), .. Chunk("IEND", [])];
     }
 
     // A chunk of a PNG: its length, type, data, and the CRC-32 of the type and the data.
-    private static byte[] Chunk(string type, byte[] data)
+    internal static byte[] Chunk(string type, byte[] data)
     {
         byte[] checkedBytes = [.. Encoding.ASCII.GetBytes(type), .. data];
         uint crc = uint.MaxValue;

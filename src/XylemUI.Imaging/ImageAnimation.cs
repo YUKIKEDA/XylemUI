@@ -62,7 +62,8 @@ internal sealed unsafe class ImageAnimation : IAnimationFrames
     private MemoryHandle _pin;
     private nint _native;
 
-    private ImageAnimation(nint native, MemoryHandle pin, int canvasWidth, int canvasHeight, int width, int height, bool converts)
+    // Takes over the native decoder and the pin; it allocates nothing, so that neither is left behind when there is no memory.
+    private ImageAnimation(nint native, MemoryHandle pin, int canvasWidth, int canvasHeight, int width, int height, bool converts, byte[]? converted)
     {
         _native = native;
         _pin = pin;
@@ -71,11 +72,8 @@ internal sealed unsafe class ImageAnimation : IAnimationFrames
         Width = width;
         Height = height;
         _converts = converts;
+        _converted = converted;
         _ = Interlocked.Increment(ref _open);
-        if (converts && Shrinks)
-        {
-            _converted = new byte[canvasWidth * canvasHeight * 4];
-        }
     }
 
     /// <summary>
@@ -133,7 +131,7 @@ internal sealed unsafe class ImageAnimation : IAnimationFrames
     /// <param name="targetHeight">The height asked for, in pixels; 0 for none.</param>
     /// <param name="maxSide">The longest side of a frame: the textures' limit.</param>
     /// <returns>The decoder, or <see langword="null"/> when the image is no animation, is broken, or has a canvas of more bytes
-    /// than an array holds.</returns>
+    /// than an array holds or than there is memory for.</returns>
     public static ImageAnimation? TryOpen(ReadOnlyMemory<byte> data, int targetWidth, int targetHeight, int maxSide)
     {
         if (data.IsEmpty)
@@ -142,43 +140,62 @@ internal sealed unsafe class ImageAnimation : IAnimationFrames
         }
 
         MemoryHandle pin = data.Pin();
-        nint native;
-        int format;
-        int width;
-        int height;
-        int converts;
-        int status;
-        if (ImageShim.Info((byte*)pin.Pointer, (nuint)data.Length, &format, &width, &height, &converts) != ImageShim.Ok || converts == 0)
+        nint native = 0;
+        bool opened = false;
+        try
         {
-            pin.Dispose();
+            int format;
+            int width;
+            int height;
+            int converts;
+            if (ImageShim.Info((byte*)pin.Pointer, (nuint)data.Length, &format, &width, &height, &converts) != ImageShim.Ok || converts == 0)
+            {
+                return null;
+            }
+
+            // A WebP's profile; a GIF has none to read, and its colors are taken as they are (ColorReader).
+            ColorInfo color = ColorReader.Read(data.Span, (ImageFormat)format);
+            fixed (byte* icc = color.Icc)
+            {
+                var nativeColor = new ImageShim.Color { Icc = icc, IccLength = (nuint)color.IccLength };
+                int status = ImageShim.AnimationOpen(
+                    (byte*)pin.Pointer,
+                    (nuint)data.Length,
+                    color.Icc is null ? null : &nativeColor,
+                    (nuint)Array.MaxLength,
+                    &native,
+                    &width,
+                    &height,
+                    &converts
+                );
+                if (status != ImageShim.Ok)
+                {
+                    return null;
+                }
+            }
+
+            (int w, int h) = ImageDecoder.TargetSize(width, height, targetWidth, targetHeight, maxSide);
+            byte[]? converted = converts != 0 && (w != width || h != height) ? new byte[width * height * 4] : null;
+            var animation = new ImageAnimation(native, pin, width, height, w, h, converts != 0, converted);
+            opened = true;
+            return animation;
+        }
+        catch (OutOfMemoryException)
+        {
             return null;
         }
-
-        // A WebP's profile; a GIF has none to read, and its colors are taken as they are (ColorReader).
-        ColorInfo color = ColorReader.Read(data.Span, (ImageFormat)format);
-        fixed (byte* icc = color.Icc)
+        finally
         {
-            var nativeColor = new ImageShim.Color { Icc = icc, IccLength = (nuint)color.IccLength };
-            status = ImageShim.AnimationOpen(
-                (byte*)pin.Pointer,
-                (nuint)data.Length,
-                color.Icc is null ? null : &nativeColor,
-                (nuint)Array.MaxLength,
-                &native,
-                &width,
-                &height,
-                &converts
-            );
-        }
+            if (!opened)
+            {
+                if (native != 0)
+                {
+                    ImageShim.AnimationClose(native);
+                }
 
-        if (status != ImageShim.Ok)
-        {
-            pin.Dispose();
-            return null;
+                pin.Dispose();
+            }
         }
-
-        (int w, int h) = ImageDecoder.TargetSize(width, height, targetWidth, targetHeight, maxSide);
-        return new ImageAnimation(native, pin, width, height, w, h, converts != 0);
     }
 
     /// <inheritdoc/>
