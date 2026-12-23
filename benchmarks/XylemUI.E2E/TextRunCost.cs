@@ -1,7 +1,9 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using XylemUI.Platform.Windows;
 using XylemUI.Primitives;
 using XylemUI.Text;
+using XylemUI.Text.LineBreak;
 using NodeHandle = XylemUI.Handle<XylemUI.UiNode>;
 
 namespace XylemUI.E2E;
@@ -19,6 +21,9 @@ namespace XylemUI.E2E;
 //   are not timed. *_us_p50, *_us_mean, and *_us_max of 101 (or --samples N, an odd number, for a long text, whose every edit lays the
 //   whole of it out) after 10 unmeasured; *_bytes, the managed bytes the stage allocates in all of them; *_nodes, the nodes the last update handed AccessKit (0 with --a11y-tree); *_layout_us_p50, the layout pass before the
 //   stage, for comparison.
+// - text_fonts, text_shape, text_widths, text_wrap, text_lay: the parts of the layout of the field's whole text, which each edit does
+//   again (LayoutEngine.Text.cs), each called alone on that text after the steps: the split into fonts, the shaping, the widest word and
+//   line, the lines at the field's width, and the lines' glyphs. *_us_p50 of as many samples.
 internal static class TextRunCost
 {
     private const int Warm = 10;
@@ -156,8 +161,55 @@ internal static class TextRunCost
         ScrollState scroll = tree.ScrollStateOf(field)!;
         float line = scroll.MaxOffsetValue.Y / Math.Max(1, lines - 10);
         Measure("scroll", i => scroll.ScrollTo(new System.Numerics.Vector2(0, (5 + (i % 80)) * line)), null);
+        MeasureLayout(report, tree, fonts, field, samples);
         Scope.Dispose(scope);
         return 0;
+    }
+
+    // The parts of the layout that a changed text needs, as LayoutEngine.Text.cs does them for a leaf of one style.
+    private static void MeasureLayout(Report report, UiTree tree, IFontProvider fonts, NodeHandle field, int samples)
+    {
+        TextLeaf leaf = tree.Nodes.GetRef(tree.TextInputClientOf(field)!.ShownText).Text!;
+        TextStyleKey style = leaf.Style;
+        using var shaper = new TextShaper();
+        var breaker = new LineBreaker();
+        var runs = new List<FontRun>();
+        var styles = new List<RunStyle>();
+        var shaped = new ShapingResult();
+        var lines = new LineBreakResult();
+        var laid = new LineLayoutResult();
+        string[] names = ["text_fonts", "text_shape", "text_widths", "text_wrap", "text_lay"];
+        double[][] times = [.. names.Select(_ => new double[samples])];
+        for (int i = -1; i < samples; i++)
+        {
+            runs.Clear();
+            styles.Clear();
+            long t0 = Stopwatch.GetTimestamp();
+            FontFallback.SplitRange(fonts, leaf.Text, 0, leaf.Length, style.Language, style.Font, runs);
+            long t1 = Stopwatch.GetTimestamp();
+            styles.AddRange(Enumerable.Repeat(new RunStyle(style.Size, style.Language, 0, null), runs.Count));
+            long t2 = Stopwatch.GetTimestamp();
+            shaped.Shape(leaf.Text, CollectionsMarshal.AsSpan(runs), CollectionsMarshal.AsSpan(styles), shaper, breaker);
+            long t3 = Stopwatch.GetTimestamp();
+            _ = shaped.IntrinsicWidths(shaper);
+            long t4 = Stopwatch.GetTimestamp();
+            shaped.Wrap(300, shaper, lines);
+            long t5 = Stopwatch.GetTimestamp();
+            shaped.Lay(lines, shaper, laid);
+            long t6 = Stopwatch.GetTimestamp();
+            if (i >= 0)
+            {
+                (times[0][i], times[1][i], times[2][i], times[3][i], times[4][i]) = (Us(t0, t1), Us(t2, t3), Us(t3, t4), Us(t4, t5), Us(t5, t6));
+            }
+        }
+
+        for (int part = 0; part < names.Length; part++)
+        {
+            Array.Sort(times[part]);
+            report.Number(names[part] + "_us_p50", times[part][samples / 2]);
+        }
+
+        static double Us(long from, long to) => Stopwatch.GetElapsedTime(from, to).TotalMicroseconds;
     }
 
     private sealed class NoTarget : IRenderTarget
