@@ -2701,7 +2701,7 @@ Rejected:
   - 開くたびに部品を作る（返す要素が開閉で替わり、アプリが付けた設定が残らない。WinUI もテンプレートを残す。問い 1）
   - 閉じるボタンの字形を Primitives が描く（Primitives は字形のフォントを持たない。問い 2）
   - `Panel` が null の時に、縦に積むなど WinUI のテンプレートと違う並びにする（問い 3）
-  - WinUI と同じく、閉じた時に訳した知らせ（「InfoBar dismissed」）を読ませる（WinUI は UIA の通知のイベントで出す。`InfoBar.cpp` 208〜212 行目、`InfoBarAutomationPeer.cpp` 33〜43 行目、`Strings/en-us/Resources.resw` 128〜130 行目。XylemUI にはその口が無い。行 AX5 で決め直す。問い 4 の (a)）
+  - WinUI と同じく、閉じた時に訳した知らせ（「InfoBar dismissed」）を読ませる（WinUI は UIA の通知のイベントで出す。`InfoBar.cpp` 208〜212 行目、`InfoBarAutomationPeer.cpp` 33〜43 行目、`Strings/en-us/Resources.resw` 128〜130 行目。XylemUI にはその口が無い。行 AX5 で決め直す。問い 4 の (a)。行 AX5 で、この形を取ることになった、§4.4.1「命令で読ませる口」）
 
 
 Decision（実装の PR #1418 の問い 1〜5。2026-12-19 にオーナーが 5 つとも推奨のとおりに決定、https://github.com/YUKIKEDA/XylemUI/issues/1302#issuecomment-7860172134 ）:
@@ -4427,6 +4427,28 @@ Rejected:
   - A: 文字の葉が、文字列から書かれた時にその文字列を持ち、名前が葉 1 つだけの時はその文字列を名前にする（Avalonia の `TextBlockAutomationPeer.GetNameCore` が部品の文字列を返す形、29 行目）。文字列の signal で書いた行は 0 B になったが、TextBuilder で書いた行は 461 B のままだった。`Text(Func<string>)` の説明は、よく変わる文字に TextBuilder を勧めている（`Elements.cs` 104〜105 行目）。葉が 2 つ以上の名前、labelled-by の名前、つないだ名前にも効かない。`TextLeaf` が 144 B から 152 B になり、アプリが手放した最後の文字列も生き続ける
   - C: コードを変えず、名前が変わった時の割り当てを §11.3 の例外として書く（a11y の木がある間、スクロールのたびに数百 B を割り当て、フレームの経路で割り当て 0 の規則に例外ができる）
   - 名前を聞かれた時に作る（WinUI の形）。AccessKit は、更新する節の値を全部載せて先に渡す形で、名前だけを後から渡す口が無い（`accesskit/src/lib.rs` 3209〜3214 行目）
+
+## 命令で読ませる口（行 AX5、Issue #1768）
+
+Decision（2026-12-23 にオーナーが問い 1・2・4・5 で推奨の案を選んで決定。記録は [Issue #1768 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1768#issuecomment-7994726410)）:
+  画面に出ない知らせを読ませる口を窓ごとに持ち、重さは普通と重要の 2 つにする。前面に無い窓からも出す。アプリは、窓の根が置く鍵 `Announcer.Current` を、部品を作る時か `await` の前に引いておき、後で `Announce` を呼ぶ（2026-12-23 にオーナーが推奨の案を選んで決定。記録は [Issue #1768 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1768#issuecomment-7997010199)）。普通の知らせが続けて出た時は順に全部読ませ（UIA の All。[Issue #1768 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1768#issuecomment-7997127720)）、重要の写し方と Kind は Core-AAM に従う。部品は WinUI と同じ 7 つの場面で読ませる（[Issue #1768 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1768#issuecomment-7997128621)）。macOS と AT-SPI も同じ行で出す（[Issue #1768 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1768#issuecomment-7997129361)）。閉じた窓への知らせは何もしない（[Issue #1768 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1768#issuecomment-7997130071)）。次は作者の提案: 聞く client がいない時は出さないこと、InfoBar の Live を Off にすること（12-24 に NVDA と Narrator で確かめる）、型と鍵の名前（オーナーの確認待ち）。部品は、WinUI が通知を出す場面だけを通知の口に移し、画面に出る文字はライブリージョンのままにする。Windows でどの provider から出すか（問い 3）は、NVDA と Narrator で測ってから決める。
+
+Reason:
+  Flutter は、窓を取らない口を複数の窓と両立しないとして非推奨にした。ARIA の重さは 2 つで、Core-AAM が UIA・AT-SPI・macOS への写し方を決めている。WinUI は場面ごとに Kind と Processing を選んで通知を出す（§4.4.1「命令で読ませる口」）。
+
+Rejected:
+  - アプリに 1 つの静的な口（Flutter の `SemanticsService.announce` の形。Flutter は 3.35 の後に非推奨にした。問い 1）
+  - UIA の 5 つの Processing をアプリがそのまま選ぶ（Windows にしか無い区別で、AT-SPI と macOS に写せない。問い 2）
+  - Chromium の、途中を切るかの指定（`interrupt`）を持つ（Chromium でもまだ実験のフラグの下にあり、ARIA に無い。問い 2）
+  - 前面に無い窓の知らせを捨てる（同じアプリのほかの窓の知らせが届かなくなる。WinUI と Chromium は見ない。問い 4）
+  - 部品の知らせをすべて通知の口に移す（画面に出る文字は、ライブリージョンなら出た節と読みが一致する。問い 5）
+  - 部品を移さず、ライブリージョンだけで読ませる（閉じた InfoBar のように、消えた物を読めない。問い 5）
+  - static の `Announcer.Announce` が、今の Scope から窓を見つける（オーナーの決定で却下、[Issue #1768 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1768#issuecomment-7997010199)）。`await` の後の継続には今の Scope が無く、主な使い方の「保存が終わった」知らせで投げる。ファイルのダイアログ・起動の口の鍵と形が分かれる
+  - 普通の知らせを、新しい物だけ読ませる（UIA の MostRecent。オーナーの決定で却下、[Issue #1768 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1768#issuecomment-7997127720)）。続けて出た「コピーしました」の前の物が捨てられ、Core-AAM の写し方とも違う
+  - 部品の知らせを、InfoBar の開閉と TeachingTip だけにする（オーナーの決定で却下、[Issue #1768 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1768#issuecomment-7997128621)）。WinUI が読ませるペインの開閉・`MaxLength`・Calendar・Table の列の幅が読まれない
+  - macOS と AT-SPI を後の別の行にする（オーナーの決定で却下、[Issue #1768 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1768#issuecomment-7997129361)）。AccessKit の adapter に知らせの事象がもうあり、その OS でだけ知らせが読まれない期間ができる
+  - 閉じた窓への知らせで `ObjectDisposedException` を投げる（オーナーの決定で却下、[Issue #1768 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1768#issuecomment-7997130071)）。`await` の後に窓が閉じていることがあり、アプリが毎回確かめることになる。閉じた後の `WindowHandle.SetState` も何もしない
+  - Windows で、隠した alert の節で `EVENT_SYSTEM_ALERT` を出す（Flutter の Windows の形、`flutter_windows_view.cc` 876〜884 行目。隠したライブの節を却下したのと同じ形で、上の「アクセシビリティ（UIA）」の節）
 
 ## 候補の一覧の位置と数（Issue #1611）
 
