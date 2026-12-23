@@ -200,6 +200,8 @@
 //                              a plain bar's (row B10, AnnotatedBarCost.cs); `annotated-bar fluent` with the Fluent looks
 //   selection                  no window: row B2a's Fluent parts over the todo sample: the input, layout, and frame stages of
 //                              drags and keys, the bytes per frame with a drag's press and move frames apart, and the layouts
+//   frame-times                no window: what the developer tools' times add to a frame, to an entry of the OS, and to a frame of
+//                              10,000 nodes measured one by one; publish it with -p:XylemUIDevToolsSupport=true (row DT2)
 //   card-hover                 no window: 20 selectable Fluent cards over the todo sample: the input, layout, and frame stages
 //                              of the pointer moved onto and off a card, the bytes per frame, the layouts, and the shadow's changes (row B11)
 //   fluent-dialog              no window: the Fluent confirm dialog over 1,000 buttons: the stages of the frame that opens it, the
@@ -513,6 +515,7 @@ return SceneErrors.Finish(
         "breadcrumb" => BreadcrumbCost.Run(),
         "pager" => PagerCost.Run(),
         "animations" => AnimationCost.Run(),
+        "frame-times" => FrameTimesCost.Run(),
         "show-motion" => ShowMotionCost.Run(),
         "frames-heavy" => Frames.Run(Number(2, 120), heavy: Number(1, 20_000), warp: false),
         "event-latency" => EventLatency.Run(Number(1, 100), External.Option(args, "--presentmon")),

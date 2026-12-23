@@ -952,7 +952,8 @@ internal sealed partial class WindowFrames
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private void DrawNode(NodeHandle handle, float parentX, float parentY, Color inheritedText, bool hitsOnly)
     {
-        if (DevToolsSupport.IsSupported && _tree.NodeTimes is { } times)
+        // The field first: AppContext looks the switch's name up at every read.
+        if (_tree.NodeTimes is { } times && DevToolsSupport.IsSupported)
         {
             DrawTimed(times, handle, parentX, parentY, inheritedText, hitsOnly);
         }

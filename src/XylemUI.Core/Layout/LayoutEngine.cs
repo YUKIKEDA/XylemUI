@@ -421,9 +421,10 @@ internal static partial class LayoutEngine
         return horizontal ? size.Width : size.Height;
     }
 
+    // For each node, so the field is read first: AppContext looks the switch's name up at every read.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static Size Compute(UiTree tree, NodeHandle handle, in LayoutInput input, bool commit) =>
-        DevToolsSupport.IsSupported && tree.NodeTimes is { } times
+        tree.NodeTimes is { } times && DevToolsSupport.IsSupported
             ? ComputeTimed(times, tree, handle, in input, commit)
             : ComputeNow(tree, handle, in input, commit);
 

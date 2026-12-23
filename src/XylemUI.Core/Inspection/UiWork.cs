@@ -5,7 +5,8 @@ namespace XylemUI;
 /// the loop calls into XylemUI is an entry: it begins a run and ends it. An entry inside another, or inside a frame, begins none.
 /// </summary>
 /// <remarks>
-/// It belongs to the UI thread and exists only in an app that enabled the developer tools; without it, an entry reads one field.
+/// It belongs to the UI thread and exists only in an app that enabled the developer tools; without it, an entry reads the
+/// switch and one field.
 /// </remarks>
 internal sealed class UiWork
 {
