@@ -129,6 +129,105 @@ public sealed class TextCaretTests(UiThreadFixture ui) : IDisposable
             }
         });
 
+    /// <summary>
+    /// A text that ends with a hard line break has a line of no characters after it (Issue #1655): the leaf is that line higher, and
+    /// the caret at the text's end, a height below the last characters, and a point there are on it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The text, in a row.
+    ///
+    /// Steps:
+    /// - Read the leaf's height; find the caret of the text's end upstream and downstream, and the caret before the last break
+    ///   upstream; find the line at the last line's middle, hit-test it at 50, and find the cluster there.
+    ///
+    /// Expected:
+    /// - The height is the lines times 20.272; both carets of the end at x 0 and the last line's top, 20.272 high; the caret before
+    ///   the break on the line before; the point gives the last line and the text's end, and no cluster.
+    /// </remarks>
+    /// <param name="text">The text.</param>
+    /// <param name="beforeBreak">The position before the last break.</param>
+    /// <param name="lines">The number of lines.</param>
+    [Theory]
+    [InlineData("nn\n", 2, 2)]
+    [InlineData("nn\nnn\n", 5, 3)]
+    [InlineData("nn\n\n", 3, 3)]
+    [InlineData("\n", 0, 2)]
+    [InlineData("nn\r\n", 2, 2)]
+    [InlineData("nn\r", 2, 2)]
+    public void FinalBreak_IsFollowedByALineOfNoCharacters(string text, int beforeBreak, int lines) =>
+        ui.Invoke(() =>
+        {
+            using var scene = new TextScene(_font);
+            Element node = default;
+            scene.Mount(() => Elements.Row(node = Elements.Text(text)));
+            TextLeaf leaf = scene.Leaf(node);
+            float top = (lines - 1) * Line;
+
+            Assert.Equal(lines * Line, scene.Tree.GetRect(node.Node).Height, 3);
+            foreach (Affinity affinity in new[] { Affinity.Upstream, Affinity.Downstream })
+            {
+                Rect caret = TextCaret.CaretGeometry(leaf, text.Length, affinity).Rect;
+                Assert.Equal(0f, caret.X);
+                Assert.Equal(top, caret.Y, 3);
+                Assert.Equal(Line, caret.Height, 3);
+            }
+
+            Assert.Equal(top - Line, TextCaret.CaretGeometry(leaf, beforeBreak, Affinity.Upstream).Rect.Y, 3);
+            int line = TextCaret.LineAt(leaf, top + (Line / 2), out float lineTop, out _);
+            Assert.Equal(lines - 1, line);
+            Assert.Equal(top, lineTop, 3);
+            Assert.Equal(text.Length, TextCaret.HitTestText(leaf, line, 50).TextOffset);
+            Assert.Equal(-1, TextCaret.ClusterAt(leaf, 1, top + (Line / 2)));
+        });
+
+    /// <summary>
+    /// The line after a final hard line break is placed by the leaf's alignment, takes the font size of the break, and draws nothing.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A column 100 px wide holding "nn\n" at Center and at End, and a text of the range "nn" at 14 px and the range "\n" at 28 px.
+    ///
+    /// Steps:
+    /// - Draw; read the glyph runs, the carets of the first two texts' ends, and the third text's last line.
+    ///
+    /// Expected:
+    /// - One glyph run for each text; the carets at x 50 and 100; the last line 40.544 high.
+    /// </remarks>
+    [Fact]
+    public void FinalBreak_ItsLine_TakesTheAlignmentAndTheBreaksSize() =>
+        ui.Invoke(() =>
+        {
+            using var scene = new TextScene(_font);
+            Element center = default;
+            Element end = default;
+            Element sized = default;
+            scene.Mount(() =>
+                Elements
+                    .Column(
+                        center = Elements.Text("nn\n").TextAlignment(TextAlignment.Center),
+                        end = Elements.Text("nn\n").TextAlignment(TextAlignment.End),
+                        sized = Elements.Text(Sized)
+                    )
+                    .Width(100)
+            );
+            scene.Draw();
+
+            Assert.Equal(3, scene.GlyphRuns().Count);
+            Assert.Equal(50f, TextCaret.CaretGeometry(scene.Leaf(center), 3, Affinity.Downstream).Rect.X);
+            Assert.Equal(100f, TextCaret.CaretGeometry(scene.Leaf(end), 3, Affinity.Downstream).Rect.X);
+            Assert.Equal(2 * Line, TextCaret.CaretGeometry(scene.Leaf(sized), 3, Affinity.Downstream).Rect.Height, 3);
+
+            static void Sized(ref NodeTextWriter w)
+            {
+                w.Write("nn".AsSpan());
+                using (w.Style(new SpanStyle(Size: 28)))
+                {
+                    w.Write("\n".AsSpan());
+                }
+            }
+        });
+
     private static float Round(float value) => MathF.Round(value, 3);
 
     private static CaretPosition Round(CaretPosition caret) => caret with { Rect = Round(caret.Rect) };

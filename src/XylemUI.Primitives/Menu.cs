@@ -204,6 +204,7 @@ public static partial class Primitive
         // A menu opened from the keys shows the access keys while it is open (design §13.1, "Access keys"): its part's scope, which
         // goes when the menu closes, ends what it began.
         MenuCues? cues = null;
+        NodeHandle made = default;
         return PopupBlock.Create(
             tree,
             anchor,
@@ -218,18 +219,19 @@ public static partial class Primitive
                         : ContextNode(tree, anchor, contextMenu),
                     panel
                 );
-                tree.SetPartAccessibility(menuPanel.Node, Roles.Menu);
-                TrackPlaces(tree, menuPanel.Node);
+                made = menuPanel.Node;
+                tree.SetPartAccessibility(made, Roles.Menu);
+                TrackPlaces(tree, made);
                 return menuPanel
                     .PartKeyContext(PrimitiveKeyBindings.MenuContext)
                     .On(KeyEventKind.Down, EventPhase.Bubble, PanelKeys)
                     .OnActionsOf<MenuAction>(PanelAction);
             },
             options,
-            root =>
+            _ =>
             {
                 cues?.Hold();
-                opened?.Invoke(root);
+                opened?.Invoke(made);
             },
             MenuMark
         );
@@ -259,7 +261,25 @@ public static partial class Primitive
 
     // A menu that opens focuses its first enabled item (Avalonia's flyout focuses its first tab stop, PopupFlyoutBase.cs lines 315
     // to 326). The popup's scope is the top one there, so the order of Tab is the panel's.
-    private static Action<NodeHandle> FocusFirst(UiTree tree) => _ => tree.Focus.MoveToTabEnd(last: false);
+    private static Action<NodeHandle> FocusFirst(UiTree tree) => panel => FocusMenu(tree, panel, last: false);
+
+    // The first or the last enabled item of the front menu takes the focus, or, with none, its panel, so that the menu's keys work
+    // and none goes to a node behind it (Issue #1191).
+    private static void FocusMenu(UiTree tree, NodeHandle panel, bool last)
+    {
+        if (!tree.Focus.MoveToTabEnd(last))
+        {
+            FocusSurface(tree, panel);
+        }
+    }
+
+    // Gives the focus to the box of a popup's content in which nothing takes it. Tab does not stop at the box, which takes the focus
+    // only here.
+    private static void FocusSurface(UiTree tree, NodeHandle surface)
+    {
+        _ = new Element(tree, surface).Focusable().TabStop(false);
+        _ = tree.Focus.Focus(surface);
+    }
 
     // The access keys of a panel's items (design §13.1, "Access keys"); the other keys of a panel are rows of the keymap.
     private static void PanelKeys(in KeyEvent e)
@@ -300,7 +320,8 @@ public static partial class Primitive
             case MenuStep.Confirm:
                 // Enter and Space on an item do what its access key does: a submenu opens with its first item focused; an item
                 // is chosen.
-                if (!ActivateItem(tree, e.TargetNode))
+                // With no item to choose, the focus is on the panel, whose keys end here.
+                if (!ActivateItem(tree, e.TargetNode) && e.TargetNode != e.CurrentNode)
                 {
                     e.Propagate();
                 }
@@ -510,6 +531,7 @@ public static partial class Primitive
         private readonly UiTree _tree;
         private readonly Signal<bool> _open = Signal.Create(false);
         private readonly PopupBlock _block;
+        private NodeHandle _panel;
         private bool _focusFirst;
 
         public Submenu(UiTree tree, NodeHandle item, Func<Element> panel)
@@ -527,7 +549,7 @@ public static partial class Primitive
                 if (focusFirst)
                 {
                     CloseSubmenus(_tree, popup, except: default);
-                    _ = _tree.Focus.MoveToTabEnd(last: false);
+                    FocusMenu(_tree, _panel, last: false);
                 }
 
                 return;
@@ -537,11 +559,12 @@ public static partial class Primitive
             _open.Set(true);
         }
 
-        private void Opened(NodeHandle root)
+        private void Opened(NodeHandle panel)
         {
+            _panel = panel;
             if (_focusFirst)
             {
-                _ = _tree.Focus.MoveToTabEnd(last: false);
+                FocusMenu(_tree, panel, last: false);
             }
         }
     }

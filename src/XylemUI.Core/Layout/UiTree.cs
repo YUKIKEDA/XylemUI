@@ -2776,7 +2776,7 @@ internal sealed partial class UiTree
             Actions.OrderChanged();
             if (!focusable)
             {
-                Focus.Lose(node);
+                Focus.Lose(node, subtree: false);
             }
 
             // A node that takes the focus has a node of the accessibility tree, a Group when it has no role of its own.
@@ -3232,6 +3232,30 @@ internal sealed partial class UiTree
         {
             Actions.LinkChanged(told);
             ItemsChanged(parent);
+        }
+    }
+
+    /// <summary>
+    /// Takes every child out of a parent as <see cref="DetachChildren"/> does, after the focus inside them is lost. A focus-out handler
+    /// that moves the focus moves it after they are out, so not to one of them (design §7, "Removed, hidden, or disabled").
+    /// </summary>
+    /// <param name="parent">The parent, which keeps the focus when it has it itself.</param>
+    internal void DropChildren(NodeHandle parent)
+    {
+        Focus.HoldMoves();
+        try
+        {
+            NodeHandle focused = Focus.Focused;
+            if (Nodes.IsAlive(focused) && focused != parent && IsInSubtree(focused, parent))
+            {
+                Focus.Lose(focused);
+            }
+
+            DetachChildren(parent);
+        }
+        finally
+        {
+            Focus.ReleaseMoves();
         }
     }
 
