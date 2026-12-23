@@ -51,35 +51,48 @@ internal sealed class FakeApp : IAsyncDisposable
 
     private async Task ServeAsync(NamedPipeServerStream pipe)
     {
-        while (true)
+        NamedPipeServerStream? next = pipe;
+        try
         {
-            await using (pipe)
+            while (true)
             {
+                await using NamedPipeServerStream current = next;
+                next = null;
                 try
                 {
-                    await pipe.WaitForConnectionAsync(_stop.Token);
-                    await pipe.WriteAsync(Encoding.UTF8.GetBytes(_greeting + "\n"), _stop.Token);
-                    using var reader = new StreamReader(pipe, Encoding.UTF8);
-                    while (await reader.ReadLineAsync(_stop.Token) is { } line)
-                    {
-                        using var json = JsonDocument.Parse(line);
-                        JsonElement request = json.RootElement.Clone();
-                        Requests.Add(request);
-                        string reply = "{\"id\":" + request.GetProperty("id").GetRawText() + "," + _answer(request) + "}\n";
-                        await pipe.WriteAsync(Encoding.UTF8.GetBytes(reply), _stop.Token);
-                    }
-                }
-                catch (OperationCanceledException)
-                {
-                    return;
+                    await current.WaitForConnectionAsync(_stop.Token);
+
+                    // Before this one closes, as the app does: the pipe is there at any time.
+                    next = Open();
+                    await AnswerAsync(current);
                 }
                 catch (IOException)
                 {
                     // The tool left.
+                    next ??= Open();
                 }
             }
+        }
+        catch (OperationCanceledException)
+        {
+            if (next is not null)
+            {
+                await next.DisposeAsync();
+            }
+        }
+    }
 
-            pipe = Open();
+    private async Task AnswerAsync(NamedPipeServerStream pipe)
+    {
+        await pipe.WriteAsync(Encoding.UTF8.GetBytes(_greeting + "\n"), _stop.Token);
+        using var reader = new StreamReader(pipe, Encoding.UTF8, leaveOpen: true);
+        while (await reader.ReadLineAsync(_stop.Token) is { } line)
+        {
+            using var json = JsonDocument.Parse(line);
+            JsonElement request = json.RootElement.Clone();
+            Requests.Add(request);
+            string reply = "{\"id\":" + request.GetProperty("id").GetRawText() + "," + _answer(request) + "}\n";
+            await pipe.WriteAsync(Encoding.UTF8.GetBytes(reply), _stop.Token);
         }
     }
 }

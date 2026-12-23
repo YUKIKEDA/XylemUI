@@ -145,6 +145,6 @@ public sealed class CommandLineTests
             )
         );
         Assert.Equal(DevToolsServer.ProtocolVersion, AppConnection.ProtocolVersion);
-        Assert.Equal(DevToolsHost.PipeName(42), AppFinder.PipePrefix + "42");
+        Assert.Equal(AppFinder.PipePrefix + "42", DevToolsHost.PipeName(42));
     }
 }
