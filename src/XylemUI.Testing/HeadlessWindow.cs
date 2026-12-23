@@ -14,15 +14,20 @@ namespace XylemUI.Testing;
 /// <param name="scheduler">The frame scheduler that <see cref="HeadlessApp.PumpAndSettle"/> runs.</param>
 /// <param name="pointer">The capture, the cursor, and the drags handed to the OS.</param>
 /// <param name="ime">The OS's input method.</param>
+/// <param name="fileDialogs">The recorder of the file dialogs the app opens.</param>
 /// <param name="options">The options whose size and scale the window has.</param>
 internal sealed class HeadlessWindow(
     HeadlessTarget target,
     HeadlessScheduler scheduler,
     HeadlessPlatform pointer,
     HeadlessIme ime,
+    HeadlessFileDialogs fileDialogs,
     HeadlessOptions options
 ) : IPlatformWindow
 {
+    /// <inheritdoc/>
+    public IFileDialogHost FileDialogs => fileDialogs;
+
     /// <inheritdoc/>
     public (int Width, int Height) ClientSize =>
         ((int)MathF.Ceiling(options.Width * options.Scale), (int)MathF.Ceiling(options.Height * options.Scale));

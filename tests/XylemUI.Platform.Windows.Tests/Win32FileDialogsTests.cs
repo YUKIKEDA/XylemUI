@@ -1,0 +1,166 @@
+using TerraFX.Interop.Windows;
+using static TerraFX.Interop.Windows.Windows;
+
+namespace XylemUI.Platform.Windows.Tests;
+
+// The Windows host's file dialogs (row D6, design §6.0.3, "ファイルのダイアログ"): the shell's dialog on a thread of its own, owned
+// by a real window, closed by the token, and the owner that is kept until the dialog has closed. Each test opens a real dialog,
+// which the token closes: the user never has to answer it.
+[Collection(UiThreadGroup.Name)]
+public sealed class Win32FileDialogsTests(UiThreadFixture ui)
+{
+    /// <summary>
+    /// The dialog runs on a thread of its own in the single-threaded apartment, with the process's Per Monitor v2 awareness, and a
+    /// token cancelled while it is open closes it: the task completes on the UI thread without a choice (design §6.0.3, "スレッド",
+    /// "DPI", and "取り消し").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A Windows host and a hidden window on the UI thread; the loop's watchdog stops it after 5 s.
+    ///
+    /// Steps:
+    /// - Open a file dialog owned by the window with a token; on the dialog's thread, record its ID, apartment, and DPI awareness.
+    /// - Run the loop; once the dialog's thread has started, cancel the token 300 ms later; stop the loop when the task completes.
+    ///
+    /// Expected:
+    /// - The dialog's thread is not the UI thread, is in the single-threaded apartment, and is Per Monitor v2 aware.
+    /// - The task completed before the watchdog, on the UI thread, with null.
+    /// </remarks>
+    [Fact]
+    [Trait("Category", "OsTiming")]
+    public void Dialog_RunsOnAnStaThreadWithPerMonitorV2_AndTheTokenClosesIt() =>
+        ui.Invoke(() =>
+        {
+            using var app = new Win32PlatformApp();
+            using var window = new Win32Window("owner", 200, 100);
+            int uiThread = Environment.CurrentManagedThreadId;
+            int dialogThread = 0;
+            ApartmentState apartment = ApartmentState.Unknown;
+            bool perMonitorV2 = false;
+            using var started = new ManualResetEventSlim();
+            var dialogs = new Win32FileDialogs(window)
+            {
+                DialogThreadStarted = () =>
+                {
+                    dialogThread = Environment.CurrentManagedThreadId;
+                    apartment = Thread.CurrentThread.GetApartmentState();
+                    perMonitorV2 = AreDpiAwarenessContextsEqual(GetThreadDpiAwarenessContext(), DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2)
+                        != BOOL.FALSE;
+                    started.Set();
+                },
+            };
+            using var close = new CancellationTokenSource();
+            Task<string[]?>? shown = null;
+            int completedOn = 0;
+            using var watchdog = new LoopWatchdog();
+            using var ticker = new WakeTicker(TimeSpan.FromMilliseconds(20));
+            long cancelAt = 0;
+            LoopTestHelpers.RunLoop(
+                watchdog,
+                () =>
+                {
+                    if (cancelAt == 0 && started.IsSet)
+                    {
+                        cancelAt = Environment.TickCount64 + 300;
+                    }
+
+                    if (cancelAt != 0 && Environment.TickCount64 >= cancelAt)
+                    {
+                        close.Cancel();
+                    }
+
+                    return completedOn != 0;
+                },
+                () =>
+                {
+                    shown = dialogs.ShowAsync(new FileDialogRequest(FileDialogKind.OpenFile, new OpenFileOptions()), close.Token);
+                    _ = shown.ContinueWith(
+                        _ => completedOn = Environment.CurrentManagedThreadId,
+                        CancellationToken.None,
+                        TaskContinuationOptions.ExecuteSynchronously,
+                        TaskScheduler.Default
+                    );
+                }
+            );
+
+            Assert.False(watchdog.Expired);
+            Assert.NotEqual(uiThread, dialogThread);
+            Assert.Equal(ApartmentState.STA, apartment);
+            Assert.True(perMonitorV2);
+            Assert.Equal(uiThread, completedOn);
+            Assert.True(shown!.IsCompletedSuccessfully);
+            Assert.Null(shown.Result);
+        });
+
+    /// <summary>
+    /// A window asked to be destroyed while its dialog is open is hidden and kept, the dialog closes, and the window is destroyed
+    /// once the dialog's thread has returned (design §6.0.3, "持ち主の窓が閉じる時").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A Windows host and a shown window on the UI thread whose destruction waits for its dialogs; the watchdog stops the loop
+    ///   after 5 s.
+    ///
+    /// Steps:
+    /// - Open a save dialog owned by the window; once its thread has started, wait 300 ms and dispose the window; read whether it
+    ///   still exists and is visible. Run the loop until the task completes.
+    ///
+    /// Expected:
+    /// - Right after the dispose, the window exists and is not visible.
+    /// - The task completed before the watchdog with null, and the window no longer exists.
+    /// </remarks>
+    [Fact]
+    [Trait("Category", "OsTiming")]
+    public void WindowDisposedWhileItsDialogIsOpen_IsHidden_ThenDestroyedAfterTheDialog() =>
+        ui.Invoke(() =>
+        {
+            using var app = new Win32PlatformApp();
+            var window = new Win32Window("owner", 200, 100);
+            window.Show();
+            using var started = new ManualResetEventSlim();
+            var dialogs = new Win32FileDialogs(window) { DialogThreadStarted = started.Set };
+            window.DestroyDeferral = dialogs.DeferDestroy;
+            HWND hwnd = window.Hwnd;
+            Task<string[]?>? shown = null;
+            bool existedAfterDispose = false;
+            bool visibleAfterDispose = true;
+            long disposeAt = 0;
+            using var watchdog = new LoopWatchdog();
+            using var ticker = new WakeTicker(TimeSpan.FromMilliseconds(20));
+            try
+            {
+                LoopTestHelpers.RunLoop(
+                    watchdog,
+                    () =>
+                    {
+                        if (disposeAt == 0 && started.IsSet)
+                        {
+                            disposeAt = Environment.TickCount64 + 300;
+                        }
+                        else if (disposeAt > 0 && Environment.TickCount64 >= disposeAt)
+                        {
+                            disposeAt = -1;
+                            window.Dispose();
+                            existedAfterDispose = IsWindow(hwnd) != BOOL.FALSE;
+                            visibleAfterDispose = IsWindowVisible(hwnd) != BOOL.FALSE;
+                        }
+
+                        return shown is { IsCompleted: true };
+                    },
+                    () => shown = dialogs.ShowAsync(new FileDialogRequest(FileDialogKind.SaveFile, new SaveFileOptions()), CancellationToken.None)
+                );
+            }
+            finally
+            {
+                window.DestroyDeferral = null;
+                window.Dispose();
+            }
+
+            Assert.False(watchdog.Expired);
+            Assert.True(existedAfterDispose);
+            Assert.False(visibleAfterDispose);
+            Assert.True(shown!.IsCompletedSuccessfully);
+            Assert.Null(shown.Result);
+            Assert.False(IsWindow(hwnd) != BOOL.FALSE);
+        });
+}

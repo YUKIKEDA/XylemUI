@@ -1895,6 +1895,12 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
 
     // A window tier whose target and scheduler count, whose values the test sets, and that records the operations it is asked for
     // and its disposal.
+    // A window's dialogs that close at once without a choice.
+    private sealed class NoFileDialogs : IFileDialogHost
+    {
+        public Task<string[]?> ShowAsync(FileDialogRequest request, CancellationToken close) => Task.FromResult<string[]?>(null);
+    }
+
     private sealed class FakeWindow(List<string>? disposals = null) : IPlatformWindow
     {
         public List<string> Disposals { get; } = disposals ?? [];
@@ -1924,6 +1930,9 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
         public ITextInputPlatform? TextInput { get; init; }
 
         IRenderTarget IPlatformWindow.Target => Target;
+
+        // The core makes the window's dialog queue in Connect; no test here opens a dialog.
+        public IFileDialogHost FileDialogs { get; } = new NoFileDialogs();
 
         public IFrameScheduler FrameScheduler => Scheduler;
 

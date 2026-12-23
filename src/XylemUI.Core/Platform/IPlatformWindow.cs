@@ -64,6 +64,12 @@ internal interface IPlatformWindow : IDisposable
     bool IsMaximized { get; }
 
     /// <summary>
+    /// Gets what shows the file dialogs this window owns (design §6.0.3, "ファイルのダイアログ"); the window core puts its queue in
+    /// front of it.
+    /// </summary>
+    IFileDialogHost FileDialogs { get; }
+
+    /// <summary>
     /// Gets what the window's frames draw on: the renderer the host paired with the window.
     /// </summary>
     IRenderTarget Target { get; }

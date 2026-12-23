@@ -67,7 +67,7 @@ public sealed class HeadlessApp : IAsyncDisposable
 
             // The headless parts as the window tier (design §6.0, "Headless"): from it the core gives the tree the input method, and
             // takes that the window shows and is active from the start. The core gives the tree the options' settings in Connect.
-            _window = new HeadlessWindow(_target, _scheduler, _platform, Ime, options);
+            _window = new HeadlessWindow(_target, _scheduler, _platform, Ime, FileDialogs, options);
 
             // The core owns the window and the atlas from Connect on, also when Connect throws (design §6.0).
             connected = true;
@@ -156,6 +156,12 @@ public sealed class HeadlessApp : IAsyncDisposable
     /// paths it is given and opens nothing (design §6.0, "URI を開く口" and "ファイルを開く口と選んで示す口").
     /// </summary>
     public HeadlessLauncher Launcher { get; } = new();
+
+    /// <summary>
+    /// Gets the file dialogs the window provides at its root under <see cref="XylemUI.FileDialogs.Current"/>: they record the dialogs
+    /// the app opens, which the test answers (design §6.0.3, "ヘッドレス").
+    /// </summary>
+    public HeadlessFileDialogs FileDialogs { get; } = new();
 
     /// <summary>
     /// Gets the OS's input method of the window, which sends the focused field the calls an input method sends (design §12.4, "IME").
@@ -911,12 +917,12 @@ public sealed class HeadlessApp : IAsyncDisposable
 
     /// <summary>
     /// Closes the window and frees what the app holds. A report the test did not take (<see cref="TakeExceptions"/>), and a frame
-    /// or a timer that is still due, fail the test (design §12.2, "The check at the end"): a timer left running moves another
-    /// test's clock.
+    /// or a timer that is still due, and a file dialog the test did not answer, fail the test (design §12.2, "The check at the end";
+    /// §6.0.3, "ヘッドレス"): a timer left running moves another test's clock.
     /// </summary>
     /// <returns>A task that has completed.</returns>
     /// <exception cref="AggregateException">Reports were left; what the app held is freed first.</exception>
-    /// <exception cref="InvalidOperationException">A frame or a timer was left; what the app held is freed first.</exception>
+    /// <exception cref="InvalidOperationException">A frame, a timer, or a file dialog was left; what the app held is freed first.</exception>
     [UiThreadOnly]
     public ValueTask DisposeAsync()
     {
@@ -927,6 +933,7 @@ public sealed class HeadlessApp : IAsyncDisposable
 
         bool frame = _scheduler.Pending;
         int timers = Time.PendingTimers;
+        int dialogs = FileDialogs.Requests.Count;
         Free();
 
         // What the framework reported in the test, work on the UI thread that no test awaited included: the test sees it here.
@@ -939,6 +946,13 @@ public sealed class HeadlessApp : IAsyncDisposable
                     CultureInfo.InvariantCulture,
                     $"The app ended with {(frame ? "a frame" : "no frame")} and {timers} timers still due; call PumpAndSettle first."
                 )
+            );
+        }
+
+        if (dialogs > 0)
+        {
+            throw new InvalidOperationException(
+                "The app ended with a file dialog open; answer it with HeadlessFileDialogRequest.Choose or Cancel first."
             );
         }
 

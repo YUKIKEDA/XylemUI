@@ -24,6 +24,7 @@ internal sealed class WindowCore : IDisposable
     private readonly Func<IReadOnlyList<Locale>, IReadOnlyList<Locale>, Locale>? _resolveLocale;
     private readonly ILauncher? _launcher;
     private IPlatformWindow? _window;
+    private FileDialogQueue? _fileDialogs;
     private GlyphAtlas? _atlas;
     private IFrameScheduler? _scheduler;
     private WindowLocale? _locale;
@@ -141,6 +142,7 @@ internal sealed class WindowCore : IDisposable
 
         _window = window;
         _atlas = atlas;
+        _fileDialogs = new FileDialogQueue(window.FileDialogs);
         IFrameScheduler scheduler = window.FrameScheduler;
 
         // A Mica window clears with transparency, so the OS's material shows behind the tree (design §6.0.2, "色").
@@ -227,7 +229,11 @@ internal sealed class WindowCore : IDisposable
         Func<Element> guarded = () => BuildRoot(root, scopeName);
         Func<Element> wrapped = wrapper is null ? guarded : () => Wrap(wrapper, guarded);
         ILauncher? launcher = _launcher;
-        Func<Element> body = launcher is null ? wrapped : () => Launcher.Current.Provide(launcher, wrapped);
+        Func<Element> launched = launcher is null ? wrapped : () => Launcher.Current.Provide(launcher, wrapped);
+
+        // The window's own dialogs: a part that reads the key opens them over this window (design §6.0.3, "持ち主").
+        FileDialogQueue? fileDialogs = _fileDialogs;
+        Func<Element> body = fileDialogs is null ? launched : () => FileDialogs.Current.Provide(fileDialogs, launched);
         UiTree? previous = UiTree.Current;
         UiTree.Current = Tree;
         try
@@ -436,6 +442,9 @@ internal sealed class WindowCore : IDisposable
     private void Close()
     {
         _scheduler?.CancelFrame();
+
+        // A dialog open over the window closes with it, and the ones waiting do not open (design §6.0.3, "持ち主の窓が閉じる時").
+        _fileDialogs?.WindowClosed();
         DisposeRoot();
     }
 
