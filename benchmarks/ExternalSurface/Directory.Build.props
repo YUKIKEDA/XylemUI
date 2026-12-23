@@ -1,0 +1,4 @@
+<Project>
+  <!-- A spike (row XS1, Issue #1754): it stops the repository's analyzers and generators here, as benchmarks/compare does, so that
+       it builds alone. It references no project of XylemUI. -->
+</Project>
