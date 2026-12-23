@@ -113,7 +113,9 @@ internal unsafe struct RowBuffer : IDisposable
         {
             Make(device, grown, out ID3D11Buffer* buffer, out ID3D11ShaderResourceView* view);
             Dispose();
-            (_buffer, _view, _rows) = (buffer, view, grown);
+            _buffer = buffer;
+            _view = view;
+            _rows = grown;
         }
         catch (InvalidOperationException exception) when (exception.HResult == E.E_OUTOFMEMORY)
         {
@@ -124,7 +126,9 @@ internal unsafe struct RowBuffer : IDisposable
     private void Allocate(ID3D11Device* device, int rows)
     {
         Make(device, rows, out ID3D11Buffer* buffer, out ID3D11ShaderResourceView* view);
-        (_buffer, _view, _rows) = (buffer, view, rows);
+        _buffer = buffer;
+        _view = view;
+        _rows = rows;
     }
 
     [DoesNotReturn]

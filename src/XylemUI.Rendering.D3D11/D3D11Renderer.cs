@@ -3005,7 +3005,9 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
             ID3D11Buffer* stream = CreateBuffer(_device, capacity * sizeof(StateRef), D3D11_BIND_FLAG.D3D11_BIND_VERTEX_BUFFER);
             Release((IUnknown*)_instances);
             Release((IUnknown*)_stateStream);
-            (_instances, _stateStream, _instanceCapacity) = (instances, stream, capacity);
+            _instances = instances;
+            _stateStream = stream;
+            _instanceCapacity = capacity;
         }
         catch (InvalidOperationException exception) when (exception.HResult == E.E_OUTOFMEMORY)
         {
