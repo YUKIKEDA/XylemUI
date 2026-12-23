@@ -94,6 +94,7 @@ internal static class Words
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(index, 1);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(index, text.Length);
+
         // The last line break before the position, found with a vectorized search: the walk back reads each character once and
         // fast, and only the walk forward from it reads the word break rules.
         int from = 0;
