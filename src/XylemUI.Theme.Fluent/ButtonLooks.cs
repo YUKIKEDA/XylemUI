@@ -288,10 +288,10 @@ internal sealed class ButtonLooks
 
     /// <summary>
     /// Returns the ring of the focus indicator inside a node's border (design §13.1, "focus-visible"): colorStrokeFocus2 of the
-    /// width given; in high contrast, a ring of HighlightText with one of Highlight inside it, each of the thin stroke, so that one
-    /// of the two shows on a face of Highlight (a primary, checked, or open button) and on one of HighlightText (a hovered one), where
-    /// a ring of Highlight alone vanished on the first (design §13.1, "ハイコントラストのフォーカス"; question 8 of row B1's fifth
-    /// PR, after WinUI's focus visual of two brushes).
+    /// width given; in high contrast, a ring of the window's text color (colorStrokeFocus2) with one of the window's color
+    /// (colorStrokeFocus1) inside it, each of the thin stroke, as WinUI's focus visual of two brushes (Common_themeresources_any.xaml
+    /// lines 484 and 485), so that one of the two shows on any face (Issue #1814; before, HighlightText and Highlight, question 8 of
+    /// row B1's fifth PR).
     /// </summary>
     /// <param name="theme">The theme.</param>
     /// <param name="width">The ring's width outside high contrast.</param>
@@ -300,7 +300,7 @@ internal sealed class ButtonLooks
     {
         FluentColors c = theme.Colors;
         return theme.Variant == ThemeVariant.HighContrast
-            ? new InnerRing(c.ColorNeutralForeground1Hover, theme.Sizes.StrokeWidths.StrokeWidthThin, c.ColorBrandBackgroundHover)
+            ? new InnerRing(c.ColorStrokeFocus2, theme.Sizes.StrokeWidths.StrokeWidthThin, c.ColorStrokeFocus1)
             : new InnerRing(c.ColorStrokeFocus2, width);
     }
 
