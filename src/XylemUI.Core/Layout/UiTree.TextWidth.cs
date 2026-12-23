@@ -53,10 +53,11 @@ internal sealed partial class UiTree
     /// <param name="text">The text.</param>
     /// <param name="language">The text's language, which chooses its fonts (design §4.5): a leaf takes its locale's.</param>
     /// <returns>The width, in logical pixels; 0 for an empty text.</returns>
-    /// <exception cref="InvalidOperationException">The tree has no <see cref="TextContext"/>.</exception>
+    /// <exception cref="InvalidOperationException">The tree has no <see cref="TextContext"/>, or the call is not on the UI thread.</exception>
     [UiThreadOnly]
     internal float TextWidth(NodeHandle parent, ReadOnlySpan<char> text, TextLanguage language)
     {
+        UiThread.VerifyAccess();
         TextContext context = Text ?? throw new InvalidOperationException("The UI tree has no text context, so it cannot measure a text.");
         TextLeaf leaf = _measured ??= new TextLeaf(Elements.DefaultTextStyle(language));
         TextStyleKey key = TextStyleGivenBy(parent).Resolve(TextStyleKey.Of(Elements.DefaultTextStyle(language)), TextStyleFields.None, float.NaN);
@@ -81,10 +82,11 @@ internal sealed partial class UiTree
     /// <param name="text">The text.</param>
     /// <param name="language">The text's language, which chooses its fonts.</param>
     /// <returns>The estimate, in logical pixels; 0 for an empty text.</returns>
-    /// <exception cref="InvalidOperationException">The tree has no <see cref="TextContext"/>.</exception>
+    /// <exception cref="InvalidOperationException">The tree has no <see cref="TextContext"/>, or the call is not on the UI thread.</exception>
     [UiThreadOnly]
     internal float TextEstimate(NodeHandle parent, ReadOnlySpan<char> text, TextLanguage language)
     {
+        UiThread.VerifyAccess();
         TextContext context = Text ?? throw new InvalidOperationException("The UI tree has no text context, so it cannot measure a text.");
         TextStyleKey key = TextStyleGivenBy(parent).Resolve(TextStyleKey.Of(Elements.DefaultTextStyle(language)), TextStyleFields.None, float.NaN);
         Dictionary<int, float> advances = _advances ??= [];

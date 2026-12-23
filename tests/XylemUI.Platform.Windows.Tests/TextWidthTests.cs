@@ -162,10 +162,12 @@ public sealed class TextWidthTests(UiThreadFixture ui)
             using var fonts = new DirectWriteFontProvider();
             using var context = new TextContext(fonts);
             (UiTree tree, _, NodeHandle row, _) = Build(context, 14);
-            foreach (
-                (int count, int expected) in (ReadOnlySpan<(int, int)>)
-                    [(UiTree.MeasuredWhole, UiTree.MeasuredWhole), (UiTree.MeasuredWhole + 1, UiTree.MeasuredOfEstimated)]
-            )
+            (int Count, int Expected)[] cases =
+            [
+                (UiTree.MeasuredWhole, UiTree.MeasuredWhole),
+                (UiTree.MeasuredWhole + 1, UiTree.MeasuredOfEstimated),
+            ];
+            foreach ((int count, int expected) in cases)
             {
                 string[] texts = new string[count];
                 for (int i = 0; i < count; i++)

@@ -11,7 +11,8 @@ namespace XylemUI.E2E;
 // UiTree.WidestText under a node in Fluent's body1 (14 px on 20, 400), as the cascader fits a column when it opens and when its
 // items change. The texts are "Item 1 市区町村" and so on, each narrower
 // than 300, so that no measuring stops early; a column whose first text reaches 300 stops there (stop_first). Each size is measured
-// 31 times after one warm run: the median and the largest time of the whole column, its bytes, and the first, cold, run.
+// 31 times after one warm run: the median and the largest time of the whole column, every time in its order, its bytes, and the
+// first, cold, run.
 internal static class CascaderFitCost
 {
     private const int Samples = 31;
@@ -80,6 +81,8 @@ internal static class CascaderFitCost
             most = Math.Max(most, GC.GetAllocatedBytesForCurrentThread() - before);
         }
 
+        // Every sample in its order, so that a slow sample at the same place in each run can be told from one at a random place.
+        report.Values(name + "_ms", times);
         Array.Sort(times);
         report.Number(name + "_ms_p50", times[Samples / 2]);
         report.Number(name + "_ms_max", times[^1]);
