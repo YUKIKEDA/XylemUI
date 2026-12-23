@@ -553,8 +553,8 @@ public sealed class TextLeafTests(UiThreadFixture ui) : IDisposable
         });
 
     /// <summary>
-    /// A character typed in a leaf asks for the fonts of its paragraph alone; a change of the font, of the language, or of the fonts
-    /// there are asks for those of the whole text, also when the text changes in the same frame.
+    /// A character typed in a leaf asks for the fonts of its paragraph alone; a change of the font or of the language, a call of
+    /// <c>MeasureTextAgain</c>, and a new app font ask for those of the whole text, also when the text changes in the same frame.
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -562,8 +562,8 @@ public sealed class TextLeafTests(UiThreadFixture ui) : IDisposable
     ///
     /// Steps:
     /// - Type "n" in line 50 and lay out. Empty the text and lay out; write the text back with one more "n" and lay out.
-    /// - Type "n" there and, before the layout, change the language; the font; call <c>MeasureTextAgain</c>, as a change of the OS's
-    ///   fonts does; register an app font (<c>AppFonts.Add</c>). Lay out after each. Type "n" once more.
+    /// - Type "n" there and, before the layout, change the language; the font; call <c>MeasureTextAgain</c>; register an app font
+    ///   (<c>AppFonts.Add</c>). Lay out after each. Type "n" once more.
     ///
     /// Expected:
     /// - The provider is asked once for the typed character, once for the empty text (the font of its line), and once for the text
@@ -608,6 +608,82 @@ public sealed class TextLeafTests(UiThreadFixture ui) : IDisposable
             }
 
             Assert.Equal(1, AskedAfter(Type));
+        });
+
+    /// <summary>
+    /// A text with a range of another language asks for the fonts of the whole text at each edit, and so does the edit that takes the
+    /// range away: the fonts chosen for the range's language are not kept for the text without it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A written text of 100 lines "nn", with lines 21 to 30 in a range of Simplified Chinese, laid out. The provider counts the
+    ///   times it is asked, and answers a whole range of the layout at once.
+    ///
+    /// Steps:
+    /// - Type "n" in line 50 and lay out, two times. Take the range away and type "n" in the same write, and lay out. Type "n" once
+    ///   more and lay out.
+    ///
+    /// Expected:
+    /// - The provider is asked 3 times for each of the first two, once for each part of the text (before, in, and after the range);
+    ///   100 times, one for each line, when the range goes away; and once for the last character.
+    /// </remarks>
+    [Fact]
+    public void RangeOfAnotherLanguage_AsksForTheFontsOfTheWholeText() =>
+        ui.Invoke(() =>
+        {
+            const int Lines = 100;
+            const int Start = 3 * 20;
+            const int End = 3 * 30;
+            var provider = new TestFontProvider(_font);
+            using var context = new TextContext(provider);
+            var chinese = new SpanStyle(Language: TextLanguage.FromTag("zh-Hans"));
+            string value = string.Join('\n', Enumerable.Repeat("nn", Lines));
+            Signal<(string Value, bool Ranged)> content = Signal.Create((value, true));
+            var tree = new UiTree(context);
+            NodeHandle root = tree.CreateNode(new LayoutStyle { Algorithm = LayoutAlgorithm.Flex.Column });
+            void Write(ref NodeTextWriter w)
+            {
+                (string text, bool ranged) = content.Get();
+                if (!ranged)
+                {
+                    w.Write(text.AsSpan());
+                    return;
+                }
+
+                w.Write(text.AsSpan(0, Start));
+                using (w.Style(chinese))
+                {
+                    w.Write(text.AsSpan(Start, End - Start));
+                }
+
+                w.Write(text.AsSpan(End));
+            }
+
+            UiTree.Current = tree;
+            ScopeHandle scope;
+            try
+            {
+                scope = Scope.Create(() => tree.AppendChild(root, Elements.Text(Write).Node));
+            }
+            finally
+            {
+                UiTree.Current = null;
+            }
+
+            LayOut(tree, root, 400);
+            int AskedAfterTyping(bool ranged)
+            {
+                int before = provider.Asked;
+                content.Set((value = value.Insert(3 * 49, "n"), ranged));
+                LayoutEngine.RunLayoutPass(tree);
+                return provider.Asked - before;
+            }
+
+            Assert.Equal(3, AskedAfterTyping(ranged: true));
+            Assert.Equal(3, AskedAfterTyping(ranged: true));
+            Assert.Equal(Lines, AskedAfterTyping(ranged: false));
+            Assert.Equal(1, AskedAfterTyping(ranged: false));
+            Scope.Dispose(scope);
         });
 
     /// <summary>
