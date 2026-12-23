@@ -11,6 +11,8 @@ namespace XylemUI.Primitives;
 public sealed record TreeSelectOptions<T, TKey>
     where TKey : notnull
 {
+    private readonly float _maxDropDownHeight = 360;
+
     /// <inheritdoc/>
     public override string ToString()
     {
@@ -61,7 +63,29 @@ public sealed record TreeSelectOptions<T, TKey>
     public Func<Element, Element>? Panel { get; init; }
 
     /// <summary>
-    /// Gets the most height of the open tree, in logical pixels, past which it scrolls; 360 by default.
+    /// Gets the most height of the open tree, in logical pixels, past which it scrolls; 360 by default. A theme gives its own
+    /// height to a tree select whose app gives none.
     /// </summary>
-    public float MaxDropDownHeight { get; init; } = 360;
+    /// <exception cref="ArgumentOutOfRangeException">The height is not positive, or is not a number.</exception>
+    public float MaxDropDownHeight
+    {
+        get => _maxDropDownHeight;
+        init => (_maxDropDownHeight, HasMaxDropDownHeight) = (Positive(value), true);
+    }
+
+    /// <summary>
+    /// Gets a value indicating whether the app gave <see cref="MaxDropDownHeight"/>, as <c>SelectOptions</c> tells it to a theme
+    /// (design §13.1, "Fluent の Select", "一覧の高さ").
+    /// </summary>
+    internal bool HasMaxDropDownHeight { get; private init; }
+
+    // The most height, when it is a positive, finite number.
+    private static float Positive(float value) =>
+        value > 0 && !float.IsPositiveInfinity(value)
+            ? value
+            : throw new ArgumentOutOfRangeException(
+                nameof(value),
+                value,
+                "The most height of a tree select's tree is a positive, finite number of pixels."
+            );
 }

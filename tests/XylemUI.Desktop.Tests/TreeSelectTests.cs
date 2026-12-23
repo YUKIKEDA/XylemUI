@@ -547,6 +547,75 @@ public sealed class TreeSelectTests
     }
 
     /// <summary>
+    /// In a select that takes the search in its box, Home and End stay the field's keys: they move the caret to the ends of the
+    /// search's text, and the tree stays open with its active row (design §13.1, "検索の文字を打つ場所").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A select of one with a search whose value is "a1", its field focused.
+    ///
+    /// Steps:
+    /// - Type "a"; read the active row; press Home; read the trees and the active row; type "x"; press End; read the trees and the
+    ///   active row; type "y"; read the field's text.
+    ///
+    /// Expected:
+    /// - The active row a after the typing, and after Home and End; one tree throughout; the text "xay".
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Search_HomeAndEnd_MoveTheCaret_AndKeepTheTree()
+    {
+        var value = Signal.Create("a1");
+        await using Scene scene = await Scene.StartAsync(s =>
+            TreeSelect(s.Roots, k => k, s.ChildrenOf, s.HasChildren, value, k => k, s.Row, new TreeSelectOptions<string, string> { Search = true })
+        );
+        Element field = scene.App.FindByRole(SemanticsRole.ComboBox)[0];
+        _ = scene.App.Focus(field);
+        string? Active() => scene.NameOf(scene.App.AccessibilityOf(field).ActiveDescendant);
+
+        _ = scene.App.Keyboard.Type("a");
+        _ = scene.App.PumpAndSettle();
+        string? typed = Active();
+        scene.Press(Key.Home);
+        (int, string?) home = (scene.Trees, Active());
+        _ = scene.App.Keyboard.Type("x");
+        _ = scene.App.PumpAndSettle();
+        scene.Press(Key.End);
+        (int, string?) end = (scene.Trees, Active());
+        _ = scene.App.Keyboard.Type("y");
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal("a", typed);
+        Assert.Equal((1, "a"), home);
+        Assert.Equal(1, end.Item1);
+        Assert.Equal("xay", scene.App.AccessibilityOf(field).Value);
+    }
+
+    /// <summary>
+    /// The tree's most height is a positive, finite number, as the select's.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - None.
+    ///
+    /// Steps:
+    /// - Make options of the heights 0, -1, NaN, and positive infinity, and of 100.
+    ///
+    /// Expected:
+    /// - The first four throw ArgumentOutOfRangeException; 100 is kept.
+    /// </remarks>
+    [Fact]
+    public void MaxDropDownHeight_IsAPositiveFiniteNumber()
+    {
+        foreach (float height in new[] { 0f, -1f, float.NaN, float.PositiveInfinity })
+        {
+            _ = Assert.Throws<ArgumentOutOfRangeException>(() => new TreeSelectOptions<string, string> { MaxDropDownHeight = height });
+        }
+
+        Assert.Equal(100f, new TreeSelectOptions<string, string> { MaxDropDownHeight = 100 }.MaxDropDownHeight);
+    }
+
+    /// <summary>
     /// Moving in the open tree allocates nothing in the steady state, while no assistive technology reads the window: the focus among
     /// the rows of a select with no search, and the active row of one that takes the search in its box.
     /// </summary>

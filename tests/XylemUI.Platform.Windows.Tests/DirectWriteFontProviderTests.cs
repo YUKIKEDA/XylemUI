@@ -220,6 +220,148 @@ public sealed class DirectWriteFontProviderTests(UiThreadFixture ui)
             PerformanceAssert.DoesNotAllocate(1_000, _ => FontFallback.Split(provider, text, Japanese, FontRequest.Default, runs));
         });
 
+    /// <summary>
+    /// The family list gives each family's English name as its value and its name in the language asked for as its shown name, in
+    /// the same order for every language.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The provider over the system fonts, with Meiryo (meiryo.ttc), Microsoft YaHei (msyh.ttc), and Microsoft JhengHei
+    ///   (msjh.ttc) installed. Their names carry a region (ja-jp, zh-cn, zh-tw, zh-hk); the tags asked for have none or a script.
+    ///
+    /// Steps:
+    /// - Read the families in Japanese, English, zh-Hans, zh-Hant, and zh-HK.
+    ///
+    /// Expected:
+    /// - Japanese has (Meiryo, メイリオ, not monospaced) and English (Meiryo, Meiryo, not monospaced).
+    /// - zh-Hans shows Microsoft YaHei as 微软雅黑; zh-Hant shows it as Microsoft YaHei (its only Chinese name is Simplified), and
+    ///   zh-Hant and zh-HK show Microsoft JhengHei as 微軟正黑體.
+    /// - Both lists have the same names in the same order, and every shown name in English is its name.
+    /// </remarks>
+    [Fact]
+    public void FontFamilies_GiveTheEnglishNameAndTheLanguagesName() =>
+        ui.Invoke(() =>
+        {
+            SkipWithout("Meiryo");
+            SkipWithout("Microsoft YaHei UI");
+            SkipWithout("Microsoft JhengHei UI");
+            using var provider = new DirectWriteFontProvider();
+
+            IReadOnlyList<FontFamilyName> japanese = provider.FontFamilies(Japanese);
+            IReadOnlyList<FontFamilyName> english = provider.FontFamilies(TextLanguage.FromTag("en"));
+
+            Assert.Contains(new FontFamilyName("Meiryo", "メイリオ", false), japanese);
+            Assert.Contains(new FontFamilyName("Microsoft YaHei", "微软雅黑", false), provider.FontFamilies(TextLanguage.FromTag("zh-Hans")));
+            Assert.Contains(new FontFamilyName("Microsoft YaHei", "Microsoft YaHei", false), provider.FontFamilies(TextLanguage.FromTag("zh-Hant")));
+            Assert.Contains(new FontFamilyName("Microsoft JhengHei", "微軟正黑體", false), provider.FontFamilies(TextLanguage.FromTag("zh-Hant")));
+            Assert.Contains(new FontFamilyName("Microsoft JhengHei", "微軟正黑體", false), provider.FontFamilies(TextLanguage.FromTag("zh-HK")));
+            Assert.Contains(new FontFamilyName("Meiryo", "Meiryo", false), english);
+            Assert.Equal(english.Select(family => family.Name), japanese.Select(family => family.Name));
+            Assert.All(english, family => Assert.Equal(family.Name, family.DisplayName));
+        });
+
+    /// <summary>
+    /// The family list names the families whose files the OS keeps, by the family name each file's own name table gives, and
+    /// tells the monospaced ones.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The provider over the system fonts; segoeui.ttf, consola.ttf, and cour.ttf in the Windows fonts folder.
+    ///
+    /// Steps:
+    /// - Read the families in English; open each of the three files with <c>Font.FromFile</c> and read its family name.
+    ///
+    /// Expected:
+    /// - The files name Segoe UI, Consolas, and Courier New, and the list has each once: Segoe UI not monospaced, Consolas and
+    ///   Courier New monospaced.
+    /// </remarks>
+    [Fact]
+    public void FontFamilies_NameTheFilesFamilies_AndTellTheMonospacedOnes() =>
+        ui.Invoke(() =>
+        {
+            using var provider = new DirectWriteFontProvider();
+            IReadOnlyList<FontFamilyName> families = provider.FontFamilies(TextLanguage.FromTag("en"));
+
+            var named = new List<FontFamilyName>();
+            foreach ((string file, bool monospace) in new[] { ("segoeui.ttf", false), ("consola.ttf", true), ("cour.ttf", true) })
+            {
+                using Font font = Font.FromFile(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), file));
+                named.Add(new FontFamilyName(font.FamilyName, font.FamilyName, monospace));
+            }
+
+            Assert.Equal(["Segoe UI", "Consolas", "Courier New"], named.Select(family => family.Name));
+            Assert.All(named, expected => Assert.Single(families, family => family == expected));
+        });
+
+    /// <summary>
+    /// A second read of a language's families returns the list of the first, and the list of a language with no names of its own
+    /// shows the English names.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The provider over the system fonts.
+    ///
+    /// Steps:
+    /// - Read the families in Japanese twice; read them in Swahili (sw), which no Windows font names.
+    ///
+    /// Expected:
+    /// - The two Japanese reads are the same object; every Swahili family shows its English name.
+    /// </remarks>
+    [Fact]
+    public void FontFamilies_ASecondRead_ReturnsTheFirstList() =>
+        ui.Invoke(() =>
+        {
+            using var provider = new DirectWriteFontProvider();
+
+            Assert.Same(provider.FontFamilies(Japanese), provider.FontFamilies(Japanese));
+            Assert.All(provider.FontFamilies(TextLanguage.FromTag("sw")), family => Assert.Equal(family.Name, family.DisplayName));
+        });
+
+    /// <summary>
+    /// The test font provider tells a monospaced font from a proportional one as DirectWrite does, for a font file and for the
+    /// faces of a collection.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The Windows fonts consola.ttf and segoeui.ttf, and the collection msgothic.ttc (faces 0 to 2: MS Gothic, MS UI Gothic, MS
+    ///   PGothic); the DirectWrite provider's families in English.
+    ///
+    /// Steps:
+    /// - Make a test font provider with each font and read its families.
+    ///
+    /// Expected:
+    /// - Each list is the font's family alone, and its IsMonospace is the one DirectWrite gives the same family: Consolas and MS
+    ///   Gothic monospaced, Segoe UI, MS UI Gothic, and MS PGothic not.
+    /// </remarks>
+    [Fact]
+    public void TestFontProvider_TellsAMonospacedFontAsDirectWriteDoes() =>
+        ui.Invoke(() =>
+        {
+            using var system = new DirectWriteFontProvider();
+            IReadOnlyList<FontFamilyName> families = system.FontFamilies(TextLanguage.FromTag("en"));
+            string fonts = Environment.GetFolderPath(Environment.SpecialFolder.Fonts);
+            var seen = new List<(string Family, bool Monospace)>();
+            foreach (
+                (string file, int face) in new[]
+                {
+                    ("consola.ttf", 0),
+                    ("segoeui.ttf", 0),
+                    ("msgothic.ttc", 0),
+                    ("msgothic.ttc", 1),
+                    ("msgothic.ttc", 2),
+                }
+            )
+            {
+                using Font font = Font.FromFile(Path.Combine(fonts, file), face);
+                using var provider = new XylemUI.Testing.TestFontProvider(font);
+                FontFamilyName listed = Assert.Single(provider.FontFamilies(TextLanguage.FromTag("en")));
+                Assert.Equal(families.Single(family => family.Name == font.FamilyName).IsMonospace, listed.IsMonospace);
+                seen.Add((listed.Name, listed.IsMonospace));
+            }
+
+            Assert.Equal([("Consolas", true), ("Segoe UI", false), ("MS Gothic", true), ("MS UI Gothic", false), ("MS PGothic", false)], seen);
+        });
+
     private static void SkipWithout(string family)
     {
         if (!Installed(family))
@@ -236,6 +378,7 @@ public sealed class DirectWriteFontProviderTests(UiThreadFixture ui)
             "Microsoft JhengHei UI" => File.Exists(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "msjh.ttc")),
             "Malgun Gothic" => File.Exists(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "malgun.ttf")),
             "Segoe UI Emoji" => File.Exists(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "seguiemj.ttf")),
+            "Meiryo" => File.Exists(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "meiryo.ttc")),
             _ => true,
         };
 
