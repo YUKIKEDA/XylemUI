@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using XylemUI.Text;
 
 namespace XylemUI.Testing;
@@ -66,13 +67,55 @@ public sealed class TestFontProvider : IFontProvider, IDisposable
 
     /// <inheritdoc />
     /// <remarks>
-    /// The test font's family alone, with its English name in every language, and proportional: the test font is a subset of
-    /// Noto Sans JP. A test reads the same list on every OS, as it draws with the same font.
+    /// The family of the provider's one font alone (the test font, or the font it was made with), with its own name in every
+    /// language. Whether it is monospaced is the <c>post</c> table's <c>isFixedPitch</c> (OpenType, "post — PostScript Table");
+    /// a font without that table counts as proportional. A test reads the same list on every OS, as it draws with the same font.
     /// </remarks>
     public IReadOnlyList<FontFamilyName> FontFamilies(TextLanguage language)
     {
         _font ??= new Font(TestFontData.Span);
-        return _families ??= [new FontFamilyName(_font.FamilyName, _font.FamilyName, IsMonospace: false)];
+        return _families ??= [new FontFamilyName(_font.FamilyName, _font.FamilyName, IsFixedPitch(_font.Data, _font.FaceIndex))];
+    }
+
+    // The post table's isFixedPitch (a uint32 at offset 12, not 0 when monospaced) of the face: the table directory of a font
+    // file, or of a collection's face (a 'ttcf' header with the offsets of its faces from offset 12). Every read is checked
+    // against the data's length; a font whose tables cannot be read counts as proportional.
+    private static bool IsFixedPitch(ReadOnlySpan<byte> data, int faceIndex)
+    {
+        int directory = 0;
+        if (data.Length >= 12 && data[..4].SequenceEqual("ttcf"u8))
+        {
+            int at = 12 + (4 * faceIndex);
+            if (faceIndex < 0 || at + 4 > data.Length)
+            {
+                return false;
+            }
+
+            directory = (int)Math.Min(BinaryPrimitives.ReadUInt32BigEndian(data[at..]), int.MaxValue);
+        }
+
+        if (directory + 12 > data.Length)
+        {
+            return false;
+        }
+
+        int tables = BinaryPrimitives.ReadUInt16BigEndian(data[(directory + 4)..]);
+        for (int i = 0; i < tables; i++)
+        {
+            int record = directory + 12 + (16 * i);
+            if (record + 16 > data.Length)
+            {
+                return false;
+            }
+
+            if (data.Slice(record, 4).SequenceEqual("post"u8))
+            {
+                long offset = BinaryPrimitives.ReadUInt32BigEndian(data[(record + 8)..]);
+                return offset + 16 <= data.Length && BinaryPrimitives.ReadUInt32BigEndian(data[(int)(offset + 12)..]) != 0;
+            }
+        }
+
+        return false;
     }
 
     // The code point at a position: a surrogate pair's, or a lone surrogate's own value.

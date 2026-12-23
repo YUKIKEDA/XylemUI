@@ -317,6 +317,51 @@ public sealed class DirectWriteFontProviderTests(UiThreadFixture ui)
             Assert.All(provider.FontFamilies(TextLanguage.FromTag("sw")), family => Assert.Equal(family.Name, family.DisplayName));
         });
 
+    /// <summary>
+    /// The test font provider tells a monospaced font from a proportional one as DirectWrite does, for a font file and for the
+    /// faces of a collection.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The Windows fonts consola.ttf and segoeui.ttf, and the collection msgothic.ttc (faces 0 to 2: MS Gothic, MS UI Gothic, MS
+    ///   PGothic); the DirectWrite provider's families in English.
+    ///
+    /// Steps:
+    /// - Make a test font provider with each font and read its families.
+    ///
+    /// Expected:
+    /// - Each list is the font's family alone, and its IsMonospace is the one DirectWrite gives the same family: Consolas and MS
+    ///   Gothic monospaced, Segoe UI, MS UI Gothic, and MS PGothic not.
+    /// </remarks>
+    [Fact]
+    public void TestFontProvider_TellsAMonospacedFontAsDirectWriteDoes() =>
+        ui.Invoke(() =>
+        {
+            using var system = new DirectWriteFontProvider();
+            IReadOnlyList<FontFamilyName> families = system.FontFamilies(TextLanguage.FromTag("en"));
+            string fonts = Environment.GetFolderPath(Environment.SpecialFolder.Fonts);
+            var seen = new List<(string Family, bool Monospace)>();
+            foreach (
+                (string file, int face) in new[]
+                {
+                    ("consola.ttf", 0),
+                    ("segoeui.ttf", 0),
+                    ("msgothic.ttc", 0),
+                    ("msgothic.ttc", 1),
+                    ("msgothic.ttc", 2),
+                }
+            )
+            {
+                using Font font = Font.FromFile(Path.Combine(fonts, file), face);
+                using var provider = new XylemUI.Testing.TestFontProvider(font);
+                FontFamilyName listed = Assert.Single(provider.FontFamilies(TextLanguage.FromTag("en")));
+                Assert.Equal(families.Single(family => family.Name == font.FamilyName).IsMonospace, listed.IsMonospace);
+                seen.Add((listed.Name, listed.IsMonospace));
+            }
+
+            Assert.Equal([("Consolas", true), ("Segoe UI", false), ("MS Gothic", true), ("MS UI Gothic", false), ("MS PGothic", false)], seen);
+        });
+
     private static void SkipWithout(string family)
     {
         if (!Installed(family))
