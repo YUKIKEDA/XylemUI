@@ -997,7 +997,7 @@ public sealed partial class DisplayList
             int subpixel = 0;
             int pixel = aliased ? GlyphPosition.Round(position) : GlyphPosition.Snap(position, out subpixel);
             var key = new GlyphKey(font, shaped.GlyphId, pixelSize, subpixel, coverage, Aliased: aliased);
-            int row = (int)MathF.Round(baseline - (shaped.YOffset * scale));
+            int row = (int)RoundToPixel(baseline - (shaped.YOffset * scale));
             GlyphLookup lookup = atlas.Lookup(key, color.Packed, out AtlasGlyph glyph);
             if (lookup == GlyphLookup.Found && glyph.Width > 0)
             {
@@ -1130,17 +1130,34 @@ public sealed partial class DisplayList
     /// <summary>Gets the gradients of the list, in the order of their first use.</summary>
     internal ReadOnlySpan<GradientBrush> Brushes => _shapeStreams is null ? default : _shapeStreams.Brushes.AsSpan(0, _brushCount);
 
-    /// <summary>Rounds a value to the nearest whole pixel, ties to even, as <see cref="MathF.Round(float)"/>.</summary>
+    /// <summary>
+    /// Rounds a value to the nearest whole pixel, a value halfway between two to the greater one (design §6.1.1, "Pixel snapping"):
+    /// floor(x + ½), as WinUI's layout rounding and Chromium's <c>LayoutUnit::Round</c>.
+    /// </summary>
     /// <param name="value">The value, in physical pixels.</param>
     /// <returns>The rounded value.</returns>
     /// <remarks>
-    /// In the NativeAOT build, the frames scene's display list took 32.1 to 32.7 µs to write at 125 % with MathF.Round, and 30.2 to
-    /// 30.7 µs with SSE4.1's ROUNDSS, the same rounding in one instruction, against 26.8 to 28.0 µs on main (row W1,
-    /// docs/benchmarks/w1-dpi.md).
+    /// Written as ⌈⌊2x⌋ / 2⌉, which is exact for every value. Adding ½ in float is not: 0.49999997 + 0.5 is 1, and past 2^23 the sum
+    /// of an odd number is the next even one, which a long list's virtual coordinates reach. Adding the float under ½ instead gives
+    /// −1 for −0.5 (Issue #247).
     /// </remarks>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal static float RoundToPixel(float value) =>
-        Sse41.IsSupported ? Sse41.RoundToNearestIntegerScalar(Vector128.CreateScalarUnsafe(value)).ToScalar() : MathF.Round(value);
+    internal static float RoundToPixel(float value)
+    {
+        // SSE4.1 rounds in one instruction (row W1, docs/benchmarks/w1-dpi.md); MathF is the path of a CPU without it.
+        if (!Sse41.IsSupported)
+        {
+            return RoundToPixelScalar(value);
+        }
+
+        Vector128<float> halves = Sse41.RoundToNegativeInfinityScalar(Vector128.CreateScalarUnsafe(value + value));
+        return Sse41.RoundToPositiveInfinityScalar(Vector128.CreateScalarUnsafe(halves.ToScalar() * 0.5f)).ToScalar();
+    }
+
+    /// <summary>Rounds as <see cref="RoundToPixel"/> does, on a CPU without SSE4.1.</summary>
+    /// <param name="value">The value, in physical pixels.</param>
+    /// <returns>The rounded value.</returns>
+    internal static float RoundToPixelScalar(float value) => MathF.Ceiling(MathF.Floor(value + value) * 0.5f);
 
     // A glyph's quad: on the whole pixel of its quarter, or, for a color glyph, on the nearest whole pixel; its top from the row of
     // its baseline.

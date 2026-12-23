@@ -63,6 +63,45 @@ public sealed unsafe class GlyphRenderTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// Text keeps its distance to the box around it as both move by whole pixels (Issue #247): the box's edge is rounded before the
+    /// move is added, and the text's row after it, which gave different rows with ties to even.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The test font, a shaper, an atlas, and a display list at scale 1.5.
+    ///
+    /// Steps:
+    /// - Under moves of 0, −2, −4, …, −40 logical pixels down (0, −3, −6, …, −60 physical), fill a box at y 21 and draw "H" on the
+    ///   baseline 21: both are at 31.5 pixels, halfway between two.
+    ///
+    /// Expected:
+    /// - The glyph's top less the box's is the same under every move.
+    /// </remarks>
+    [Fact]
+    public void DrawText_MovedByWholePixels_StaysWithItsBox()
+    {
+        using var font = new Font(FontBytes);
+        using var shaper = new TextShaper();
+        using var rasterizer = new DirectWriteGlyphRasterizer();
+        var atlas = new GlyphAtlas(rasterizer);
+        var list = new DisplayList();
+        var distances = new List<float>();
+        for (int move = 0; move >= -40; move -= 2)
+        {
+            list.Reset(1.5f);
+            list.PushTransform(System.Numerics.Matrix3x2.CreateTranslation(0, move));
+            list.FillRect(10, 21, 20, 10, Paper);
+            _ = list.DrawText(shaper.Shape(font, "H", Japanese), font, 32, atlas, 10, 21, Ink);
+            list.Pop();
+            list.ResolveGlyphs(atlas);
+            GlyphInstance glyph = Assert.Single(list.Glyphs.ToArray());
+            distances.Add(glyph.Y - list.Rects[1]);
+        }
+
+        _ = Assert.Single(distances.Distinct());
+    }
+
+    /// <summary>
     /// The display list's order is the painting order: an opaque rectangle written after a glyph run hides the glyphs under it,
     /// and the glyphs outside it are still drawn.
     /// </summary>
