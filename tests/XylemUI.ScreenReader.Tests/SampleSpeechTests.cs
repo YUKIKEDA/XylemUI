@@ -292,6 +292,44 @@ public sealed class SampleSpeechTests
     }
 
     /// <summary>
+    /// Row B6's progress with no value is read with the word for it before its name and with no percentage (design §13.1,
+    /// "進み具合", question 12; WinUI's ProgressBarAutomationPeer puts the word there).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/Status.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Tab to Indeterminate and press Enter; Shift+Tab to +10%, and read the object before it (NVDA+Shift+Left).
+    ///
+    /// Expected:
+    /// - "不定 Copying files" in ja and "Busy Copying files" in en, as a progress bar, with no percentage. NVDA's speech is written
+    ///   to the test's output.
+    /// </remarks>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void Status_IndeterminateProgress_IsReadAsBusyWithNoPercentage(string locale)
+    {
+        var keys = new KeySteps();
+        _ = keys.Add("tab", 2);
+        _ = keys.Add("enter");
+        _ = keys.Add("wait:400");
+        _ = keys.Add("shift+tab");
+        int progress = keys.Add("nvda+shift+left");
+
+        SpeechLog log = NvdaRun.Run("Status", locale, keys.Text);
+        TestContext.Current.TestOutputHelper?.WriteLine(log.ToString());
+
+        log.AssertSaid(progress, "不定 Copying files プログレスバー", "Busy Copying files progress bar");
+        if (log[progress].Any(static said => said.Contains('%', StringComparison.Ordinal)))
+        {
+            log.Fail("The progress with no value is read with a percentage.");
+        }
+    }
+
+    /// <summary>
     /// Row B6's progress dialog (the check of PR #1492) is read with its title, its message, and Cancel when it opens, and with a
     /// percentage after the work's first report; Cancel stops the work, and the dialog closes at once.
     /// </summary>
