@@ -21,10 +21,18 @@ internal static class FrameDoubles
 
         public List<byte> Uploads { get; } = [];
 
+        // Whether each draw is dropped, as a renderer drops a frame a GPU buffer cannot hold.
+        public bool Drops { get; set; }
+
+        public int Draws { get; private set; }
+
+        public bool DroppedLastDraw => Drops;
+
         public void Draw(ReadOnlySpan<DisplayList> lists, Color clearColor, GlyphAtlas atlas, TextureCache images)
         {
             Images = images;
             ClearColor = clearColor;
+            Draws++;
             if (!TakesUploads)
             {
                 return;
@@ -51,6 +59,8 @@ internal static class FrameDoubles
 
         public int Requests { get; set; }
 
+        public int Presented { get; private set; }
+
         // Whether a frame is asked for and has not run.
         public bool Pending => _callback is not null;
 
@@ -61,6 +71,8 @@ internal static class FrameDoubles
         }
 
         public void CancelFrame() => _callback = null;
+
+        public void FramePresented() => Presented++;
 
         public void Run()
         {

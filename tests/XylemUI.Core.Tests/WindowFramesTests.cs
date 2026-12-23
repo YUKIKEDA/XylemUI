@@ -63,6 +63,51 @@ public sealed class WindowFramesTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// A frame the target drops (a GPU buffer could not hold it) is not presented, and the scheduler is not told of a present, so
+    /// a swap chain clock does not wait on one (design §5.0.2, "インスタンスのバッファの上限").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The tree of the test above; a counting target that drops each draw, and a counting scheduler.
+    ///
+    /// Steps:
+    /// - Resize to 200 x 100, which runs a frame. Set the child's background red and run the frame. Let the target draw again;
+    ///   set the background gray and run the frame.
+    ///
+    /// Expected:
+    /// - The two dropped frames draw and present nothing: 2 draws, no present, no present told to the scheduler, a present count
+    ///   of 0. The frame after them presents once and tells the scheduler once.
+    /// </remarks>
+    [Fact]
+    public void Frame_TheTargetDrops_IsNotPresented() =>
+        ui.Invoke(() =>
+        {
+            (UiTree tree, NodeHandle root, NodeHandle box) = Boxes();
+            var target = new CountingTarget { Drops = true };
+            var scheduler = new CountingScheduler();
+            using var atlas = new GlyphAtlas(new NoGlyphs());
+            var frames = new WindowFrames(tree, root, target, atlas, scheduler, Gray);
+            tree.SetBackground(box, new Paint(Gray));
+
+            frames.Resize(new Size(200, 100), 1);
+            tree.SetBackground(box, new Paint(Red));
+            scheduler.Run();
+
+            Assert.Equal(2, target.Draws);
+            Assert.Equal(0, target.Presents);
+            Assert.Equal(0, scheduler.Presented);
+            Assert.Equal(0, frames.PresentCount);
+
+            target.Drops = false;
+            tree.SetBackground(box, new Paint(Gray));
+            scheduler.Run();
+
+            Assert.Equal(1, target.Presents);
+            Assert.Equal(1, scheduler.Presented);
+            Assert.Equal(1, frames.PresentCount);
+        });
+
+    /// <summary>
     /// A frame hands the target the tree's images with its lists (design §5.0.4, "Passing them to the renderer").
     /// </summary>
     /// <remarks>
