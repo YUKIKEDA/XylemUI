@@ -290,6 +290,7 @@ Decision:
   Effect は所有者。再実行の前と破棄で、子と後始末を片付ける（S9）。
   Scope の外の Effect は許し、`Dispose` で止める。`ScopeTracker` が所有者のない Effect も一覧にする（S9）。
   cleanup が例外を投げても残りを実行し、最後に `AggregateException` で報告する。
+  破棄の途中の Scope への `OnCleanup` と、Computed の計算中の `Dispose` は `InvalidOperationException`（Issue #1166 でオーナーが決定）。
   ファイナライザは後始末に使わない。
 
 Reason:
@@ -308,6 +309,9 @@ Rejected:
   - Scope の外で Effect を作ると例外にする（アプリの状態を Scope の外に置けない）
   - cleanup の例外を debug で `Debug.Fail` にする（デバッガが無いとプロセスが終わる）
   - ファイナライザ / `SafeHandle` の解放タイミングに後始末を任せる（実行時期・スレッドが不定）
+  - 破棄の途中の Scope への `OnCleanup` を、走らせずに捨てる（Solid 1.9.16。`packages/solid/src/reactive/signal.ts` 1731〜1734 行目の `cleanNode` は、配列を後ろから走らせ、終わりに null にするので、途中で足した物は走らない。誤りが黙って消える。Issue #1166）
+  - 破棄の途中の Scope への `OnCleanup` を、受け入れて同じ破棄の中で走らせる（#1166 の前の形。自分をまた登録する後始末が終わらない）
+  - Computed の計算中の `Dispose` を通す（#1166 の前の形。計算は副作用を持たない、という決まりの中で、破棄だけが通っていた）
 
 ---
 
@@ -339,6 +343,15 @@ Rejected:
   - Tab の先の行を、フォーカスできるノードが見つかるまで作る（フォーカスできない 1 万行で、1 回のキーが全部を作る）
   - フォーカスが Cached のまま a11y から外れる状態
   - `ForOp<T>` を record class にする（リスト更新のたびに大量に確保される）
+
+Decision（画面から消えた一覧。2026-12-23 にオーナーが推奨の案を選んで決定。記録は [PR #1706 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1706#issuecomment-7986780966)）:
+  画面から消えた一覧の `VirtualListState` の `ScrollToIndex` などは、`InvalidOperationException` を投げる。
+
+Reason:
+  一覧を作る前に呼んだ時と同じ扱いになる。Flutter 3.47.8 の `ScrollController.jumpTo` も、つながっていない時に assert で止まる（`scroll_controller.dart` 239〜240 行目）。
+
+Rejected:
+  - 何もしない（呼んだ側は、動かなかったことに気づけない）
 
 ---
 
@@ -425,6 +438,14 @@ Rejected:
   - アプリのフォントを持たず、OS のフォントだけを探す（Flutter・Avalonia・GPUI は、どれもバイト列からアプリのフォントを登録できる。ブランドの書体もアイコンのフォントも描けない。IC1 の Grill の Q6、Issue #708）
   - 登録したフォントを消す口を持つ（Avalonia の `RemoveFontCollection`。GPUI と Flutter は持たず、消す要件が無い。消すと、そのフォントを持つ測った文字とアトラスの字形を捨て直すことになる）
   - 登録の前に測った文字を測り直さない（測った文字が、登録の前に選んだ OS のフォントのまま残る。GPUI は登録で行の layout のキャッシュを捨てる）
+  - OS のフォントの変化に付いていかず、起動し直すまで作った時の集まりを使う（WinUI と Chromium のブラウザーのプロセスの形。Issue #1750 でオーナーが「付いていく」に決定。新しいフォントは、アプリを起動し直すまで一覧にも描画にも出ない。Flutter 3.47.8 は付いていく。§4.5「OS のフォントの変化」）
+  - 変化を窓の `WM_FONTCHANGE` で知る（Flutter のひな形の形。窓が 1 つも無い間は受けられない。DirectWrite の期限切れのイベントは、窓によらず、フォントの更新でも立つ。内部の選択、Issue #1750 のコメント）
+  - 毎フレームか、時間ごとに `GetSystemFontCollection` の `checkForUpdates` で確かめる（何も変わらない間も OS に尋ねる。イベントを待つ形は、変わるまで何もしない）
+  - `IFontProvider.FontsChanged` を必須にせず、書かない提供元には変化が無いものとする（既定の実装を持つメンバーにする形。Issue #1750 でオーナーが「必須にする」に決定、https://github.com/YUKIKEDA/XylemUI/issues/1750#issuecomment-7993573716 。`FontFamilies` も必須で、Skia と Avalonia も一覧の口を必ず実装させる。§13.1「フォントの選択」）
+  - 変化の時に、開いていたフォントをすぐに閉じる（前のフレームの表示リストがそのフォントのグリフを指しうる。退いたフォントは、すべての窓が次のフレームを描いた後に閉じる）
+  - アプリが持ち続ける `TextLayout` を、アプリが組み直すまで古いフォントで描く（Skia の参照の数で面を生かす形。Flutter のアプリの `TextPainter` は、`systemFonts` を聞いて組み直すまで古いままである。同じ窓で木の文字と描画関数の文字のフォントが食い違い、`TextLayout` に `Dispose` が無いので閉じる時が GC に依る。Issue #1750 でオーナーが「描く時に組み直す」に決定、https://github.com/YUKIKEDA/XylemUI/issues/1750#issuecomment-7994247635）
+  - OS から消されたフォントを、アプリが終わるまで開いておく（メモリが残り、写像したファイルを OS が消せないことがある。Issue #1750 でオーナーが「描き直したら閉じる」に決定、https://github.com/YUKIKEDA/XylemUI/issues/1750#issuecomment-7994247635）
+  - 起動中に入ったフォントを、代わりの文字には次の起動から使う（集まりだけ取り直し、フォールバックは作った時のまま。Issue #1750 でオーナーが「すぐ使う」に決定、https://github.com/YUKIKEDA/XylemUI/issues/1750#issuecomment-7994247635）
 
 ---
 
@@ -821,7 +842,6 @@ Decision:
   スタイルは `Element` の拡張メソッドで、ノードに直接書き込む。Signal 版は Binding 層に繋ぐ。
   疑似状態はノードのビットフラグ。疑似状態で変えられるのは Paint 系のプロパティだけ（`PaintStyle` 型で強制）。
   Context はノード作成時に1度だけ解決する静的な仕組み。変化させたい値は Signal を Provide する。
-  ホットリロードで保持するのは、コンポーネント関数の外にある Signal だけ。（見直し: 理由が規模なので、行 H1 で Flutter を基準に決め直す。Issue #54）
   MVVM 互換レイヤーは v1 では提供しない（D3 の Grill、Issue #441、オーナーが決定）。v1.0 の後の行 MV1 で作る。
   `Text` は `Func<string>`（簡便版）と `TextBuilder`（ノードの char バッファへ直接書く、補間文字列ハンドラ付き）の2つ。
   Block は margin collapsing・float・inline formatting context を持たず、常に border-box。
@@ -830,7 +850,6 @@ Reason:
   チェーンごとに中間オブジェクトを作るとアロケーションが増える。
   疑似状態でレイアウトが変わると、ホバーのたびに Layout が走る。
   Context の値に変更通知を持たせると、Reactive graph とは別の伝播経路ができる。
-  関数は1度しか実行されないので、ローカル変数の引き継ぎには位置メモ化が要る。
   CSS の歴史的挙動は人間にも AI にも結果を予測しにくくする。
   MVVM は要件に無い。Flutter と GPUI も MVVM の層を持たない。利用者は、`PropertyChanged` を購読して `Signal.Set` を呼べば、公開の API だけでつなげる。
 
@@ -839,12 +858,62 @@ Rejected:
   - 疑似状態ごとに Signal を作る
   - 疑似状態でサイズ・パディングを変えられるようにする
   - Context の値そのものを reactive にして子孫へ通知する
-  - Compose 式の位置メモ化でローカル状態をホットリロード後も保持する（v1）
   - `INotifyPropertyChanged` / CommunityToolkit.Mvvm との互換レイヤーを v1 に入れる（要件に無く、本体の作業を遅らせる。利用者は公開の API でつなげる。D3 の Grill、Issue #441）
   - テキストを `Func<string>` だけで更新する（頻繁に変わるテキストが毎回 string を確保する）
   - ZString をテキストの書き込みに使う（ビルダーが自分のバッファを持つのでノードのバッファへのコピーが残る。.NET 6 以降は補間文字列ハンドラで同じことができる）
   - Core に公開の木の検索 API を持つ（アプリは `Element` を保持しており不要。検索は `XylemUI.Testing` に置く）
   - CSS の margin collapsing / float / inline formatting context の再現
+
+
+---
+
+## ホットリロード（行 H1 の Grill、Issue #1752）
+
+Decision（問い 1〜4・6・7 と、戻す場所と乗せている印は 2026-12-23 にオーナーが推奨の案を選んで決定。記録は Issue #1752）:
+  書き換えた後も、コンポーネント関数の中で作った Signal を残す。同じ Signal は、作るメソッド・変数の名前・型のキーで見分け、生成器のインターセプターが付ける（Release では `MetadataUpdater.IsSupported` の外の枝だけが残る）。名前か型が合わない Signal だけを初めの値で作り直す。更新のたびに窓の根から作り直し、フォーカス・キャレット・スクロールを残し、作り直しの途中の例外では前の画面を残す。
+  初めの値だけを書き換えた時も、今の値を残す（2026-12-23 にオーナーが推奨の案を選んで決定。記録は [Issue #1752 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1752#issuecomment-7993572659)）。XylemUI の部品の中の Signal（開いた一覧など）も、同じキーで残す（2026-12-23 にオーナーが推奨の案を選んで決定。記録は [Issue #1752 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1752#issuecomment-7994084724)）。
+  Effect と Computed は作り直す。テーマの値は式の本体のプロパティで書く。キーには木の中の場所（Scope のキーと回数）を足し、変数に入れない呼び出しにも名前を決め、インターセプターのメソッドはキーで名付ける（どれも内部の選択。§2.13 の 2 つの表）。
+
+Reason:
+  書き換えるたびに画面が初めの状態に戻ると、深い画面を直すたびにたどり直すことになる。Flutter は `State` を残す（3.47.8 の `framework.dart` 5955〜5958 行目）。
+  Hot Reload が渡すのは型だけで、普通のメソッドの呼び出しはフレームワークから見えないので、部分木では取りこぼす。
+  名前のキーなら、作者は何も書かず、Signal を足しても並べ替えてもずれない。React は左辺の名前（`ReactFreshBabelPlugin.js` 423〜425 行目）、Compose は名前の道筋（`DurableFunctionKeyTransformer.kt` 134〜138 行目）で見分ける。
+  ホットリロードのコードは `MetadataUpdater.IsSupported` で囲む。インターセプターは部品のパッケージのために Release でも書き、NativeAOT ではその枝の中身が exe に残らない（Issue #1752 のスパイク。インターセプターごと畳まれることは行 H1a で確かめる）。
+
+Rejected:
+  - コンポーネント関数のローカルな Signal を残さない（前の設計。理由が仕組みの規模で、要件と比べていなかった。Issue #54）
+  - 関数の中で `Signal.Create` を呼んだ順番で見分ける（React のフックの形）。前に 1 つ足すと後ろがずれ、型が同じなら別の値が黙って入る。React は初めの値のソースもシグネチャに入れてずれを見つける（同 428〜436 行目）が、実行時の C# からはソースが読めない
+  - 初めの値を書き換えたら、新しい初めの値にする（React の形、同 428〜436 行目）。Flutter は `State` を残し、値を試しながら直す途中で、入力した値が消える
+  - 部品の中の状態を残さず、初めの状態に戻す（オーナーの決定で却下）。開いた一覧を直すたびに開き直すことになる。Flutter は、アプリとライブラリのウィジェットを区別せずに `State` を残す
+  - 生成器が Debug のビルドでだけインターセプターを書く。部品のパッケージは Release でビルドするので、部品の中の Signal にキーが付かない。本体を `MetadataUpdater.IsSupported` で囲めば、どの構成で書いても NativeAOT の exe には残らない（Issue #1752 のスパイク）
+  - Scope を、その中身を作るデリゲートのメソッドで見分ける。書き換えたラムダは `<Root>b__3#4` のように名前の変わるメソッドになり、合わなくなる（Issue #1752 のスパイク）
+  - `For` の行を、並びの中の位置で見分ける。並べ替えると、別の行の Signal を受け取る。項目のキーで見分ける
+  - キーをメソッド・変数・型だけにする。同じ関数を 2 か所で呼ぶと、両方が同じ Signal を受け取った（Issue #1752 のスパイク）
+  - 作者が書くキー（`Signal.Create(0, key: "count")`）。書いた Signal しか残らず、書き忘れると黙って初めの値に戻る
+  - `[CallerFilePath]`・`[CallerLineNumber]` を `Signal.Create` の省略できる引数にする。行の番号は書き換えでずれ、Release でも引数を渡し、パスの文字列が exe に残る
+  - インターセプターのメソッドの名前を、呼び出しのリストの順番で付ける。書き換えていないメソッドの IL が前の名前を呼び続け、別の場所の Signal を受け取った（Issue #1752 のスパイク）
+  - 合わない Signal があると、その関数の Signal をすべて捨てる（React の形、`ReactFreshRuntime.js` 145〜176 行目）。XylemUI の Signal は互いに独立した値で、1 つ変えただけで隣の入力まで消す理由が無い
+  - 変わった型の関数から作った `Show`・`For` の部分木だけを作り直す。届くのは型だけで、別の型の子の関数の書き換えを取りこぼす
+  - 前の Effect を残す。書き換えた本体を走らせないことがあり、替わったメソッドの前のデリゲートは呼べなくなる
+  - 作り直しの途中の例外で、その部分に赤いエラーの表示を出す（Flutter の ErrorWidget の形）。前の画面を触れなくなり、エラーの道が 2 つになる
+  - フォーカス・キャレット・スクロールを、キーを付けた部品にだけ戻す（オーナーの決定で却下、[Issue #1752 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1752#issuecomment-7996810103)）。キーを書いていない部品では、どれも戻らない。一覧の行は項目のキーで、ほかは並びの順で探す
+  - フォーカスなどを、ノードの番号で覚えて戻す。作り直すとノードの番号が変わるので、戻せない
+  - ポインタを乗せている見た目を、次にポインタを動かすまで戻さない（オーナーの決定で却下、[Issue #1752 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1752#issuecomment-7996810773)）。動かすまで、乗せた見た目が出ない
+  - 押している途中の押下を、作り直した後も続ける。押した時のノードが作り直しで無くなる
+  - 窓の根の Scope を、窓の一覧の中の位置で見分ける。前の窓を閉じると後ろの窓の位置がずれ、別の窓の Signal を受け取る。閉じた窓の番号を使い直さない通し番号にする
+  - テーマの値を `const` と `static readonly` のまま書く。書き換えるたびに `dotnet watch` が起動し直し、状態がすべて消える
+---
+
+## 止まれないバネ（Issue #1162）
+
+Decision（PR #1720 のレビューの B1 でオーナーが決定）:
+  剛性・減衰・質量のどれかが 0 以下か、有限でない値のバネを `Fling` と `SpringTo` に渡すと、`ArgumentOutOfRangeException` を投げ、何も始めない。減衰が 0 のバネも、これに当たる（設計書 §2.14「バネの進め方」）。
+
+Reason:
+  減衰が 0 のバネは止まらずに揺れ続け、目標で静止しない。アニメーションは時計の一覧に残り、フレームを予約し続け、`PumpAndSettle` も終わらない。
+
+Rejected:
+  - 減衰が 0 のバネを受け付ける（Flutter 3.47.8 の形。`SpringDescription` の作り方は値を確かめず（`packages/flutter/lib/src/physics/spring_simulation.dart` 27 行目）、減衰が 0 なら `_UnderdampedSolution` の減り方 `r` が 0 になり、揺れが減らない（同 362〜369 行目）。GPUI は減衰を有限で 0 以上と決める（zed v1.25.3 の `crates/gpui/src/spring.rs` 10〜11 行目））（止まらない動きで、上の理由のとおりフレームを予約し続ける）
 
 ---
 
@@ -2408,6 +2477,18 @@ Rejected:
     - 放した後に `IDXGIDevice3::Trim` を呼ぶ（13・18・25 MB で止まるが、中央値 0.46〜3.05 ms、最大 9.7 ms かかり、120 Hz の 1 フレーム 8.33 ms を超える）
     - 絵を放すだけにする（開閉の間に 20 フレームを置いても最大 145〜150・280・525 MB まで増える。間を置かないと 238〜245・464〜490・825〜875 MB）
     - 放さずに、次に開く時に使い回す（増え方は `Flush` と同じだが、閉じている間も絵を持ち、Q29 の決定に反する）
+  - 実装の 9c（TabOverview の Fluent の見た目）で退けた形（2026-12-23 にオーナーが決定。https://github.com/YUKIKEDA/XylemUI/issues/1258#issuecomment-7973513013 と https://github.com/YUKIKEDA/XylemUI/issues/1258#issuecomment-7973554787 ）
+    - カードを、閉じるボタンを絵の右上に重ねる libadwaita の形（`adw-tab-thumbnail.ui`）にする
+    - 選んだタブのカードを、Fluent の選んだ見た目だけで示す、または印を付けない
+    - 地を、カードと同じ colorNeutralBackground1 にする
+    - 新しいタブのボタンに ＋ だけを出す
+    - アプリがカード全体を渡す（`DocumentTabStrip` と同じく、題名とアイコンだけを受け取る）
+  - 実装の 9c の残りの見た目で退けた形（2026-12-23 にオーナーが決定。https://github.com/YUKIKEDA/XylemUI/pull/1696#issuecomment-7985422034 と https://github.com/YUKIKEDA/XylemUI/pull/1696#issuecomment-7985566481 ）
+    - 閉じるボタンの × を 20 にする（Fluent v9 の Small のアイコンだけのボタン、`useButtonStyles.styles.ts` 526〜529 行目）
+    - タブが無い時と見つからない時に、大きなアイコンも出す（libadwaita の `adw-tab-overview.ui` 91〜116 行目）
+    - フォーカスの輪をカードの外側に描く（libadwaita の `_tab-view.scss` 171〜173 行目）
+    - 画面の端の余白 16 と上下の間 12 を、もっと詰める
+    - ハイコントラストの閉じるボタンの枠を、ポインタが乗った時だけ出す（WinUI のタブ、`TabView_themeresources.xaml` 217〜219 行目）
   - 実装の 8 つ目の PR で出た 4 つの選択（2026-12-22 にオーナーが決定、https://github.com/YUKIKEDA/XylemUI/pull/1557#issuecomment-7947738634 ）とアクションの名前（https://github.com/YUKIKEDA/XylemUI/pull/1557#issuecomment-7947748519 ）で退けた形:
     - 探して選んだタブのカードが無い時に、フォーカスを探す欄に残す
     - 子が入れ替わる動きの間も、まだ用意できていない絵を描く
@@ -3823,6 +3904,8 @@ Rejected:
   - クリップボードの API を非同期にする（Flutter と Avalonia。Windows のクリップボードは同期で開く）
   - 開けないクリップボードを、待ちながらやり直す（Avalonia の 100 ms おきに 10 回。UI スレッドが止まる）
   - 1 行の欄への貼り付けで、`\n` だけを取り除く（Flutter。2 行が間に何も挟まずにつながる）
+  - IME が指定した範囲を、書記素の境界まで広げる（2026-12-23 にオーナーが推奨の案を選んで決定。記録は [PR #1710 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1710#issuecomment-7987553357)。IME の持つ写しと欄の文字がずれる。Chromium も Avalonia 12.1.4 も広げない）
+  - IME が指定した範囲の端がサロゲートの組の途中にある時、書き換えを断る（Chromium の `ui/gfx/render_text.cc`、bd1ea5fd、`SelectRange` 867〜883 行目と `IsValidLogicalIndex` 1195〜1207 行目。IME は書いたつもりなので、断っても写しとずれ、入れた文字も失う。同じ決定で、組の全体に広げる方を選んだ）
   - 元に戻すを、500 ms に 1 回までの保存にする（Flutter）、または 7 文字ごとの保存と 10 の上限にする（Avalonia）
   - 元に戻すの記録に、文字全体の写しを持つ（長い複数行の欄で、まとまりごとに文字全体を持つことになる）
   - 1 行の欄の Enter で、フォーカスを手放す（Flutter。Todo で続けて項目を足せない。Avalonia と zed はフォーカスを残す）
