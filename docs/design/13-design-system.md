@@ -3541,7 +3541,8 @@ public static class ActionRegistry
     public static IReadOnlyList<string> Names { get; }
 
     // PR #1561 で足す（決定、「コマンドパレット」の「題名」）。生成器が登録の後に呼ぶ。アプリは呼ばない
-    public static void Title<TAction>(Func<string> title) where TAction : class, IAction;
+    // Issue #1604（PR #1624）で総称でない形にした。前は Title<TAction>(Func<string>)
+    public static void Title(Type actionType, Func<string> title);
     // 題名を返す。辞書のメッセージなら、今の Scope が解くロケールの文。無ければ名前を人の読める形にした文
     public static string TitleOf(string name);
 }
@@ -3759,7 +3760,7 @@ PR #1489 の問い 1〜5 は、2026-12-20 にオーナーが決めた（[PR #148
     - 大文字は新しい語を始め、`_` も語を分ける（`WaterThePlants` と `water_the_plants` は `water the plants`）
     - 大文字が 2 字以上続く略語は、大文字のまま 1 語にする（`dimLED` は `dim LED`）。すぐ後に小文字が続けば、最後の大文字は次の語のものである（`LEDLamp` は `LED lamp`）
     - 数字とほかの字は、今いる語に残り、語を始めない（`Row12Seeds` は `row12 seeds`）
-  - **Core の口（決定）:** 生成器は、題名を名指した動作ごとに、登録の後で `ActionRegistry.Title<TAction>(static () => AppStrings.Use().Get().SaveCommandTitle)` を書く。`ActionRegistry.TitleOf(name)` がそれを呼び、無ければ人の読める形を返す。辞書の `Use()` は Scope の文脈からロケールの表を読むので、題名がメッセージの動作は、UI スレッドで、窓の Scope の中で読む。Effect の中で読めば、ロケールが変わった時に読み直される。Computed の中では、辞書の `Use()` と同じく例外になる（文脈は、Computed の計算の中では引けない）。パレットは開く時に 1 回だけ読む（下の「あいまい検索」）
+  - **Core の口（決定）:** 生成器は、題名を名指した動作ごとに、登録の後で `ActionRegistry.Title(typeof(TAction), static () => AppStrings.Use().Get().SaveCommandTitle)` を書く（前は `Title<TAction>(…)`。総称でない形は Issue #1604。NativeAOT で動作ごとに型が増えないようにした）。`ActionRegistry.TitleOf(name)` がそれを呼び、無ければ人の読める形を返す。辞書の `Use()` は Scope の文脈からロケールの表を読むので、題名がメッセージの動作は、UI スレッドで、窓の Scope の中で読む。Effect の中で読めば、ロケールが変わった時に読み直される。Computed の中では、辞書の `Use()` と同じく例外になる（文脈は、Computed の計算の中では引けない）。パレットは開く時に 1 回だけ読む（下の「あいまい検索」）
   - **ビルドの誤りにする所（決定。XYLEM036 と、辞書が見つからない時の XYLEM034 は [PR #1561 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1561#issuecomment-7951478859)で決定。同じ単純名の辞書を探す順は提案）:** 同じアセンブリの辞書は、同じビルドの別の生成器が作るので、動作の表の生成器からは型が見えない（`typeof(AppStrings)` は解けない型として届き、`nameof` は書いた名前の文字を返す）。生成器はその名前を、そのアセンブリの `[assembly: Messages]` の宣言（名前空間の決め方は §4.11 と同じ）から引いて表に書き、メッセージの確かめはコンパイラに任せる。同じ単純名の辞書が 2 つ以上あれば、属性に書いた名前を、C# と同じ順（内側の名前空間から外へ、それぞれの場所で名前空間の中、別名、`using` の順。ファイルの場所では `global using` も含む）で探して 1 つに決める。別のアセンブリに同じ単純名の型があっても、このアセンブリの辞書の方が近ければ、そちらを読む。コンパイラも、辞書が生成された後はそちらを選ぶ。辞書に無いメッセージは、属性の `nameof` の所で CS0117 になり、差し込みを取るメッセージ（生成されるのはメソッド）は、表の中の読み取りで CS0428 になる。別のアセンブリの辞書は型が見えるので、生成器が自分で確かめる。誤りはどれも Error で、4 つある。XYLEM033（`TitleMessages` と `Title` の片方だけを書いた）、XYLEM034（`TitleMessages` が辞書でない。自分の型を返す `public static IReadOnlySignal<T> Use()` を持たないか、その名前の型も辞書も無い）、XYLEM035（`Title` が、その辞書の差し込みの無いメッセージでない）、XYLEM036（同じ単純名の辞書が 2 つ以上あり、書いた名前からは 1 つに決まらない）である。どれも動作は登録し、題名は人の読める形に落とす。退けた案は `docs/design-decisions.md` にある
 - **あいまい検索（決定（12 巡目）。採点の形は問い 7 で決定）:** 自前で書き、1 打ごとの割り当てを 0 にする。採点は、zed v1.25.3 のパレットが使う nucleo の形にする（`command_palette.rs` 618〜627 行目、`crates/fuzzy_nucleo/Cargo.toml` 17 行目）。これは、12 巡目が退けた「nucleo のライブラリを使う」（`docs/design-decisions.md` の 12 巡目）とは別で、nucleo の採点の規則を XylemUI のコードに写し、ライブラリには頼らない。時間と割り当ては XylemUI のコードが決める。パレットの実装の PR（実装の 5 つ目）の最初に crates.io の版を固定して読み、規則を下に書いた。規則を書く変更は設計の更新なので、コードより先に設計の PR として出した（`design-docs.mdc` の「設計の PR が先」）。候補の配列と採点の作業の場所は開いた時に 1 回だけ作る（`docs/design-decisions.md` の 12 巡目）
   - **読んだ版（2026-12-22）:** nucleo-matcher 0.3.1（crates.io、zed v1.25.3 の `Cargo.lock` が固定する版。オーナーの許可は [Issue #1324 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1324#issuecomment-7947456665)）を `.repos/nucleo-matcher-0.3.1-dl/` に置き、`src/score.rs`・`src/config.rs`・`src/chars.rs`・`src/fuzzy_optimal.rs`・`src/exact.rs`・`src/prefilter.rs`・`src/pattern.rs`・`src/lib.rs`・`src/matrix.rs` を読んだ。ライセンスは MPL-2.0 なので、コードと表は写さず、規則を自分の言葉で書く。大文字と小文字の対応と、文字の正規化の表は、nucleo のものを使わず、.NET か Unicode のデータから作る。zed の使い方（`crates/fuzzy_nucleo` と `command_palette.rs`）は、親のセッションが zed v1.25.3 のオブジェクトから読んだ事実である
