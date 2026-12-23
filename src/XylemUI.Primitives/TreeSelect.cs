@@ -19,7 +19,7 @@ public static partial class Primitive
     /// in the box, which holds the focus while the tree is open: the arrows move the tree's active row, the left and the right ones
     /// close and open its node, and Enter chooses it. The search keeps the nodes whose text holds it, ignoring case, with their
     /// ancestors and descendants, and opens them all while it has text; emptying it opens the nodes that were open before, and closing
-    /// the tree empties it. Assistive technology reads a combo box that opens a tree. The tree select has no look of its own.
+    /// the tree empties it. Assistive technology reads a combo box that opens a tree, and the text that no node matches as it appears. The tree select has no look of its own.
     /// </summary>
     /// <typeparam name="T">The type of an item.</typeparam>
     /// <typeparam name="TKey">The type of an item's key, which tells the nodes apart in the whole tree.</typeparam>
@@ -362,7 +362,9 @@ public static partial class Primitive
                 });
                 IReadOnlySignal<PrimitiveStrings> strings = PrimitiveStrings.Use();
                 Computed<bool> none = Computed.Create(() => _kept.Get() is { Roots.Count: 0 });
-                content = Column(tree, Show(none, () => Elements.Text(() => strings.Get().NoResultsFound)));
+
+                // The focus stays in the field, so the text is read as it appears (Issue #1742).
+                content = Column(tree, Show(none, () => LiveText.Polite(() => strings.Get().NoResultsFound)));
             }
             else
             {

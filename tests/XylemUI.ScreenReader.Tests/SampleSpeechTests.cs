@@ -1329,7 +1329,7 @@ public sealed class SampleSpeechTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - samples/TextInput: after the token field "Fruits", the empty one-time code field "Code" of 6 slots, the last stop of Tab.
+    /// - samples/TextInput: after the token field "Fruits", the empty one-time code field "Code" of 6 slots.
     /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
     ///
     /// Steps:
@@ -1359,6 +1359,66 @@ public sealed class SampleSpeechTests
         string edit = log.InLocale("Code エディット", "Code edit");
         AssertSaidWith(log, code, edit, log.InLocale("残り 6 文字（半角相当）", "6 characters remaining"));
         AssertSaidWith(log, focus, edit, log.InLocale("残り 4 文字（半角相当）", "4 characters remaining"));
+    }
+
+    /// <summary>
+    /// The text of a search with no match in the two selects of row B2b that search a tree is read when it appears, while the focus
+    /// stays in the search field, and not again while the next letters match nothing either (Issue #1742).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/TextInput: after the one-time code field "Code", the tree select "Home", which takes the search in its box, and the
+    ///   cascader "Trip", whose open list has a search field; no place's name holds z or q.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Tab seven times, to Home; type "z", which opens the tree, and wait; type "q" and wait.
+    /// - Tab, which closes the tree, to Trip; press Enter, which opens its list on the search field; type "z" and wait; type "q" and
+    ///   wait.
+    ///
+    /// Expected:
+    /// - After Home's z, one utterance holds "一致する検索結果はありません" ("No results found" in en), and none after its q; after
+    ///   Trip's z, one holds "結果がありません" ("No results"), and none after its q.
+    /// </remarks>
+    /// <param name="locale">The case's locale.</param>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void TextInput_ASearchThatMatchesNothing_IsReadOnce(string locale)
+    {
+        var keys = new KeySteps();
+        int home = keys.Add("tab", 7);
+        int homeNone = keys.Add("z");
+        _ = keys.Add("wait:2500");
+        int homeStill = keys.Add("q");
+        int homeEnd = keys.Add("wait:2500");
+        int trip = keys.Add("tab");
+        _ = keys.Add("enter");
+        _ = keys.Add("wait:400");
+        int tripNone = keys.Add("z");
+        _ = keys.Add("wait:2500");
+        int tripStill = keys.Add("q");
+        int tripEnd = keys.Add("wait:2500");
+
+        SpeechLog log = NvdaRun.Run("TextInput", locale, keys.Text);
+        TestContext.Current.TestOutputHelper?.WriteLine(log.ToString());
+
+        AssertSaidWith(log, home, "Home", log.InLocale("コンボボックス", "combo box"));
+        AssertSaidWith(log, trip, "Trip", log.InLocale("コンボボックス", "combo box"));
+        int Said(int first, int last, string text) =>
+            Enumerable.Range(first, last - first + 1).Sum(step => log[step].Count(said => said.Contains(text, StringComparison.Ordinal)));
+        string nothing = log.InLocale("一致する検索結果はありません", "No results found");
+        string noPath = log.InLocale("結果がありません", "No results");
+        (int, int, int, int) said = (
+            Said(homeNone, homeStill - 1, nothing),
+            Said(homeStill, homeEnd, nothing),
+            Said(tripNone, tripStill - 1, noPath),
+            Said(tripStill, tripEnd, noPath)
+        );
+        if (said != (1, 0, 1, 0))
+        {
+            log.Fail($"NVDA spoke the text of no match {said} times after Home's z and q and Trip's z and q, not (1, 0, 1, 0).");
+        }
     }
 
     /// <summary>
