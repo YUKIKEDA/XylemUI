@@ -1207,8 +1207,8 @@ public sealed record TrayIconOptions(ImageSource Icon, string ToolTip)
 public sealed class TrayIcon
 {
     [UiThreadOnly] public bool IsAdded { get; }                                                   // 提案（オーナーの確認待ち）
-    [UiThreadOnly] public void SetIcon(ImageSource icon, ImageSource? highContrastIcon = null);   // 提案（オーナーの確認待ち）
-    [UiThreadOnly] public void SetToolTip(string toolTip);                                        // 提案（オーナーの確認待ち）
+    [UiThreadOnly] public void SetIcon(ImageSource icon, ImageSource? highContrastIcon = null);   // 決定、[Issue #164 のコメント 7996495756](https://github.com/YUKIKEDA/XylemUI/issues/164#issuecomment-7996495756)
+    [UiThreadOnly] public void SetToolTip(string toolTip);                                        // 決定、[Issue #164 のコメント 7996495756](https://github.com/YUKIKEDA/XylemUI/issues/164#issuecomment-7996495756)
     [UiThreadOnly] public void Remove();   // 2 回目は何もしない
 }
 ```
@@ -1235,10 +1235,10 @@ public sealed record AppOptions
 public static class XylemApp
 {
     [UiThreadOnly] public static bool ShowNotification(AppNotification notification);   // 出せなければ false（下の「権限の高いプロセス」）
-    [UiThreadOnly] public static void RemoveNotificationRegistration();                // 問い 8。HKCU の登録を消す。残っている通知も消すのは提案（オーナーの確認待ち）
+    [UiThreadOnly] public static void RemoveNotificationRegistration();                // 問い 8。HKCU の登録を消す。残っている通知も消すのは提案（オーナーの確認待ち）。上流の部品に同じ形は見つけていない
 }
 
-// 型の形（AppNotification と NotificationActivation）は提案（オーナーの確認待ち）
+// 型の名前（AppNotification と NotificationActivation）は決定、[Issue #164 のコメント 7996496481](https://github.com/YUKIKEDA/XylemUI/issues/164#issuecomment-7996496481)。型の中の項目は提案（オーナーの確認待ち）
 public sealed record AppNotification(string Title, string Body)
 {
     public string Arguments { get; init; } = "";   // 押された時に NotificationActivated へ渡す文字列
