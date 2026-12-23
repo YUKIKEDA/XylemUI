@@ -255,6 +255,39 @@ public sealed class TextEditorEditPathTests
     }
 
     /// <summary>
+    /// A composition that takes text that was there (a reconversion) and changes one side of an atomic range in it keeps the range: what
+    /// it left as it was at its ends is no part of the edit (Issue #1164).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - "ab @yy cd" with a range over "@yy" (3, 3).
+    ///
+    /// Steps:
+    /// - Compose the text of the case over the whole text, and end the composition.
+    ///
+    /// Expected:
+    /// - The text of the case, with the range where "@yy" is now; no range where the composition changed the inside of it.
+    /// </remarks>
+    /// <param name="composed">The text composed.</param>
+    /// <param name="start">Where the range is after it; -1 for none.</param>
+    [Theory]
+    [InlineData("ab @yy ce", 3)]
+    [InlineData("a @yy cd", 2)]
+    [InlineData("ab @yz cd", -1)]
+    public void Composition_OverARangeItLeavesAsItWas_KeepsTheRange(string composed, int start)
+    {
+        const string Text = "ab @yy cd";
+        (TextEditor editor, List<AtomicRange> ranges) = WithRange(Text, 3, 3, 1);
+        TextSelection selection = editor.Selection;
+
+        editor.Compose(0, Text.Length, composed, composed.Length);
+        _ = editor.EndComposition(Text, selection, 0, composed.Length, TimeSpan.Zero);
+
+        Assert.Equal(composed, editor.Text);
+        Assert.Equal(start < 0 ? [] : [new AtomicRange(start, 3, 1)], ranges);
+    }
+
+    /// <summary>
     /// A character typed at a range's start that is the range's first character moves the range: the edit is found where it was
     /// typed, not past the characters it shares with the range.
     /// </summary>

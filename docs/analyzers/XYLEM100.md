@@ -17,9 +17,10 @@ The body runs off the UI thread, and the member throws `InvalidOperationExceptio
 Task.Run(() => count.Set(1)); // XYLEM100: Signal<T>.Set carries [UiThreadOnly]
 ```
 
-A call counts when the member called carries the attribute: a method (the original definition of a generic one), a constructor, or
-a property whose accessor the call uses, when the property or that accessor carries it. A member that overrides or implements one
-with the attribute does not get it; a call through an interface is reported when the interface's member carries it.
+A call counts when the member called carries the attribute: a method (the original definition of a generic one), a constructor,
+a property whose accessor the call uses, when the property or that accessor carries it, or an event whose accessor `+=` or `-=` calls,
+when that accessor carries it. A target of a deconstruction (`(widget.Size, _) = ...`) uses the setter. A member that overrides or
+implements one with the attribute does not get it; a call through an interface is reported when the interface's member carries it.
 
 Hand the result to the UI thread instead: post a message to the dispatcher, or `await` the work on the UI thread and set the
 signal after it.

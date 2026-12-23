@@ -16,7 +16,7 @@ public sealed class RecordTextTests
     ///   SwatchPickerOptions, DialogButton, DialogRequest, CandidateListOptions,
     ///   AutoCompleteOptions, MentionFieldOptions, TokenFieldOptions, ListRowLook, ListBoxOptions, MoveTarget, TabStripOptions, TabLook, TreeRowLook, TreeOptions,
     ///   TreeSelectOptions, ColumnViewOptions, TableColumn, TableOptions, TableRowLook, ColumnChoice, FlipViewOptions, TabOverviewOptions,
-    ///   TabCardLook, CascaderOptions, and CascaderResultLook.
+    ///   TabCardLook, CascaderOptions, CascaderResultLook, and TransferOptions.
     ///
     /// Steps:
     /// - Run <see cref="RecordTextChecks.Check"/> on it.
@@ -62,6 +62,7 @@ public sealed class RecordTextTests
                 typeof(TabCardLook<int>),
                 typeof(CascaderOptions<int>),
                 typeof(CascaderResultLook<int>),
+                typeof(TransferOptions<int>),
             ]
         );
 }
