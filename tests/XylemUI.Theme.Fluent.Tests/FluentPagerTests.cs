@@ -154,8 +154,8 @@ public sealed class FluentPagerTests
             NodeHandle arrow = app.Tree.Nodes.GetRef(button).FirstChild;
             (Rect box, Rect inner) = (app.Tree.GetRect(button), app.Tree.GetRect(arrow));
             NodeVisual look = VisualOf(app, arrow);
-            PaintStyle hovered = look.States!.GroupHovered!.Value;
-            PaintStyle pressed = look.States.GroupPressed!.Value;
+            PaintStyle hovered = look.States!.Group!.Hovered!.Value;
+            PaintStyle pressed = look.States.Group.Pressed!.Value;
             PaintStyle disabled = look.States.Disabled!.Value;
             Assert.Equal((24f, 24f), (box.Width, box.Height));
             Assert.Equal(new Rect(8, 8, 8, 8), inner);
@@ -202,8 +202,7 @@ public sealed class FluentPagerTests
     public async Task Pips_EachState_MatchesItsGolden(ThemeVariant variant, string look)
     {
         await using HeadlessApp app = await HeadlessApp.StartAsync(
-            static () =>
-                Column(States(), States(), States(), States().Disabled(Signal.Create(true))).Gap(12).Padding(8).Width(320).Height(160),
+            static () => Column(States(), States(), States(), States().Disabled(Signal.Create(true))).Gap(12).Padding(8).Width(320).Height(160),
             Options(Os(variant)) with
             {
                 Width = 320,
@@ -212,10 +211,7 @@ public sealed class FluentPagerTests
             }
         );
         _ = app.PumpAndSettle();
-        List<NodeHandle> parts =
-        [
-            .. app.FindByRole(SemanticsRole.ListItem).Concat(app.FindByRole(SemanticsRole.Button)).Select(static e => e.Node),
-        ];
+        List<NodeHandle> parts = [.. app.FindByRole(SemanticsRole.ListItem).Concat(app.FindByRole(SemanticsRole.Button)).Select(static e => e.Node)];
         foreach (NodeHandle node in parts)
         {
             // The rows are 24 high and 12 apart, from 8.
@@ -385,7 +381,7 @@ public sealed class FluentPagerTests
     /// <remarks>
     /// Preconditions:
     /// - A wrapped app whose theme a signal gives, of a pips pager with its buttons, a pager control with a row of page buttons, one
-    ///   with a number box, and a status bar; both themes shown once.
+    ///   with a number box, one with a select, and a status bar; both themes shown once.
     ///
     /// Steps:
     /// - Set the dark theme and read whether a layout is queued; pump. Under <c>PerformanceAssert.DoesNotAllocate</c>, 50 runs: set
@@ -473,12 +469,58 @@ public sealed class FluentPagerTests
     }
 
     /// <summary>
+    /// Under ten pages, the field of the page is the theme's select: Fluent's box, 32 high, at least WinUI's 64 wide in place of the
+    /// 250 of a select of its own, with the pages as its options.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app, light, of a pager control of five pages, the third selected, and of a <see cref="Fluent.Select{T}(Signal{T}, IReadOnlyList{T}, Func{T, Element}, SelectOptions{T}?, InputAppearance, InputSize?)"/>.
+    ///
+    /// Steps:
+    /// - Pump; read the two boxes. Click the pager's; pump; click the option "5"; pump.
+    ///
+    /// Expected:
+    /// - The pager's box is as high as the select's, from 64 to less than 250 wide, and has its fill and border. The list offers the
+    ///   five pages, and the click selects the fifth.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task PagerControl_UnderTenPages_ShowsTheThemesSelect()
+    {
+        Signal<int> selected = Signal.Create(2);
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+                Column(Fluent.PagerControl(Signal.Create(5), selected), Fluent.Select(Signal.Create("A"), ["A", "B"], static s => Elements.Text(s)))
+                    .AlignItems(AlignItems.FlexStart),
+            Options(Light)
+        );
+        _ = app.PumpAndSettle();
+        List<NodeHandle> boxes = [.. app.FindByRole(SemanticsRole.ComboBox).Select(static e => e.Node)];
+        (Rect pager, Rect alone) = (app.Tree.GetRect(boxes[0]), app.Tree.GetRect(boxes[1]));
+        (NodeVisual look, NodeVisual theirs) = (VisualOf(app, boxes[0]), VisualOf(app, boxes[1]));
+
+        Assert.Equal(alone.Height, pager.Height);
+        Assert.InRange(pager.Width, 64, 249);
+        Assert.Equal((theirs.Background, theirs.BorderPaint), (look.Background, look.BorderPaint));
+
+        app.Pointer.Click(app.FindByRole(SemanticsRole.ComboBox)[0]);
+        _ = app.PumpAndSettle();
+        Element[] offered = app.FindByRole(SemanticsRole.ListBoxItem).ToArray();
+        Assert.Equal(5, offered.Length);
+        app.Pointer.Click(offered[4]);
+        _ = app.PumpAndSettle();
+
+        Assert.Equal(4, selected.Peek());
+    }
+
+    /// <summary>
     /// The pagers and the status bar match their goldens in light, dark, and high contrast (WARP).
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A window of 480 x 320 with WARP, of a neutral and a brand pips pager, a pager control with a row of page buttons, one with a
-    ///   number box, and a status bar under each other. The OS's appearance is light, dark, or Windows' black high-contrast theme.
+    /// - A window of 480 x 400 with WARP, of a pips pager with its buttons, a neutral and a brand one without them, a pager control
+    ///   with a row of page buttons, one with a number box, one of five pages, which shows a select, and a status bar under each
+    ///   other. The OS's appearance is light, dark, or Windows' black high-contrast theme.
     ///
     /// Steps:
     /// - Pump, and compare the frame with the golden.
@@ -496,11 +538,11 @@ public sealed class FluentPagerTests
     public async Task Pagers_EachVariant_MatchesItsGolden(ThemeVariant variant, string look)
     {
         await using HeadlessApp app = await HeadlessApp.StartAsync(
-            static () => All().Width(480).Height(320),
+            static () => All().Width(480).Height(400),
             Options(Os(variant)) with
             {
                 Width = 480,
-                Height = 320,
+                Height = 400,
                 Renderer = () => new WarpRenderer(),
             }
         );
@@ -533,6 +575,7 @@ public sealed class FluentPagerTests
                 Fluent.PipsPager(Signal.Create(5), Signal.Create(2), appearance: PipsPagerAppearance.Brand),
                 Panel(Signal.Create(20), Signal.Create(2)),
                 Fluent.PagerControl(Signal.Create(20), Signal.Create(2), new PagerControlOptions { DisplayMode = PagerDisplayMode.NumberBox }),
+                Fluent.PagerControl(Signal.Create(5), Signal.Create(2)),
                 Fluent.StatusBar(Elements.Text("Ready"))
             )
             .Gap(12);

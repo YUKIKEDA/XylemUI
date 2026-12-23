@@ -15,11 +15,17 @@ public static partial class Fluent
     // (useCarouselButton.tsx lines 99 to 117), whose icons are 20. X gives the glyphs no size.
     private const float PagerIcon = 20;
 
+    // The least width of the select of the page: WinUI's ComboBoxThemeMinWidth (ComboBox/ComboBox_themeresources.xaml lines 321 and 571),
+    // which X's combo box keeps. Fluent v9's 250 is for a field of its own line, not for one inside a sentence.
+    private const float PagerSelectWidth = 64;
+
     /// <summary>
     /// Makes a pager control (<see cref="Primitive.PagerControl(IReadOnlySignal{int}, Signal{int}, PagerControlOptions?)"/>) with WinUI's sizes in Fluent 2's colors, as Fluent v9 has no such
     /// part (design §13.1, "The navigation group", "Theme"): the buttons to the ends and the next pages are 40, with an icon of 20;
     /// the page buttons are at least 32 wide, 5 apart, and a bar of 2 in the brand's color under the selected one slides to the page
-    /// selected next; and the number box is <see cref="NumberBox"/>.
+    /// selected next; and the field of the page is <see cref="NumberBox"/> or
+    /// <see cref="Select{T}(Signal{T}, IReadOnlySignal{IReadOnlyList{T}}, Func{T, Element}, SelectOptions{T}?, InputAppearance, InputSize?)"/>,
+    /// at least 64 wide.
     /// </summary>
     /// <param name="pageCount">The number of pages; -1 when it is not known, when the next button never stops.</param>
     /// <param name="selected">The selected page, from 0, written both ways.</param>
@@ -58,6 +64,7 @@ public static partial class Fluent
                         DressPagerButton(theme, button);
                     },
                     NumberBox = static (value, range) => NumberBox(value, range),
+                    Select = static (value, pages, number) => Select(value, pages, number).MinWidth(PagerSelectWidth),
                     Text = text => DressPagerText(theme, text),
                     Panel = static panel => panel.Gap(5).AlignItems(AlignItems.Center),
                 }

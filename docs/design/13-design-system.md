@@ -2521,7 +2521,7 @@ public sealed record TabOverviewOptions<T>
     | 番号のボタンの余白 | 11,5,11,6 | `CommonStyles/Button_themeresources.xaml` 152〜168 行目。R のスタイルは余白を書いていない。書いていない値を既定のボタンのスタイルから取るのは、WinUI の仕組みの理解によるもので、ソースで読んだものではない |
     | 選んだ印 | 高さ 2、角 1、ボタンの下の辺に幅いっぱい。colorCompoundBrandBackground。文字の色と太さは変えない | X 163 行目、`PagerControl.cpp` 692〜733 行目 |
     | 文字 | body1 | R は書いていない |
-    | ページの欄 | `Fluent.NumberBox` | |
+    | ページの欄 | `Fluent.NumberBox`。10 ページ未満は `Fluent.Select`（#1580）で、最小の幅は 64（[決定](https://github.com/YUKIKEDA/XylemUI/pull/1610#issuecomment-7973706189)、2026-12-23） | X 154 行目は欄に幅を書いていないので、既定の `ComboBoxThemeMinWidth` の 64 になる（`controls/dev/ComboBox/ComboBox_themeresources.xaml` 321・571 行目）。Fluent v9 の Dropdown の最小は 250（`useDropdownStyles.styles.ts` 26 行目） |
 
     - **印の動き:** 印は、前のボタンの位置と幅から選んだボタンの位置と幅へ、300 ms（durationSlow、curveDecelerateMax）で滑る。時間と曲線は決めてある（[決定](https://github.com/YUKIKEDA/XylemUI/pull/1610#issuecomment-7973581658)、2026-12-23）。`Fluent.TabStrip` の選んだ印（行 B3 の Q2）と同じ、Fluent v9 の値である（`useTabAnimatedIndicator.styles.ts` 23〜34 行目）。WinUI は印を `RepositionThemeTransition` で動かすが、時間も曲線もソースに書いていない。番号の並びが入れ替わってボタンが動いた時も、印は描いてあった所から動く（選んだボタンが、そのフレームの layout の箱から描く）。OS が動きを減らす設定の時は、すぐに移る
     - アプリが `PageButton` で番号のボタンを作る時は、選んだことを見せるのもアプリである。テーマの印は付かない

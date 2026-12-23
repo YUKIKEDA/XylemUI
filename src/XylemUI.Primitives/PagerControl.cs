@@ -15,6 +15,9 @@ internal sealed class PagerControlDress
     /// <summary>Gets what makes the number box of the page, in place of the primitive's.</summary>
     public required Func<Signal<double?>, NumberBoxOptions, Element> NumberBox { get; init; }
 
+    /// <summary>Gets what makes the select of the page from its value, its pages, and what draws a page, in place of the primitive's.</summary>
+    public required Func<Signal<int>, IReadOnlySignal<IReadOnlyList<int>>, Func<int, Element>, Element> Select { get; init; }
+
     /// <summary>Gets what takes the text "Page [field] of N".</summary>
     public required Action<Element> Text { get; init; }
 
@@ -345,7 +348,9 @@ public static partial class Primitive
             });
             Signal<int> page = Signal.Create(Untracked(selected) + 1);
             Bind(page);
-            return Select(page, numbers, static n => Elements.Text(n.ToString(CultureInfo.InvariantCulture)));
+            return dress?.Select(page, numbers, Number) ?? Select(page, numbers, Number);
+
+            static Element Number(int page) => Elements.Text(page.ToString(CultureInfo.InvariantCulture));
         }
 
         // A number box of the page, from 1 to the number of pages, or with no top while it is not known, whose top follows the number
