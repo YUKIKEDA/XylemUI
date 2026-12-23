@@ -323,7 +323,7 @@ bool UpdateGestures(TimeSpan frameTime);
   - Core: `PointerInput` を直接入れる（§12.4 の注入の入口）。複数のポインタのキャプチャ・ホバー・primary、ペンの値、タッチの Enter と Leave が無いこと、タップの Click と `ClickCount`、ドラッグがスクロールに変わるときの Cancel、慣性のフレーム。I1b は、スクロールに変わる閾値を軸ごとに（横の箱の中の縦の動き）、越えた点から動くこと、中のハンドラが Move を止めたらスクロールしないこと、複数の指、決まった点の列から求めた速さ（Flutter の `velocity_tracker_test.dart` と同じ点の列で同じ値）、流す条件の境、偽の時計で進めたフレームごとの式の位置と終わり、流れている間の押下とホイールを確かめる。途中の点は、`PointerInput.HistoryCount` と、履歴を返す偽の `IPointerPlatform` を入れて、古い順に並ぶこと、最後が自身の点であること、配送の後に呼ぶと投げること、マウスが 1 点だけであることを確かめる。I1c は、PanStart から PanEnd を入れて、閾値を軸ごとに、PanStart で決めた箱へ配ること、中のハンドラが PanUpdate を止めたらスクロールしないこと、流れること、流れている間にマウスのクリックが中に届いて流れが止まらないこと、タッチの押下と新しい PanStart で止まることを確かめる。`UpdateGestures` が true を返す間フレームを頼み続けることは、偽の `IPointerPlatform` で確かめる
   - Platform: ポインタの情報を読む所（`GetPointerType`・`GetPointerInfo`・`GetPointerPenInfo`・`GetPointerTouchInfo`・履歴）を差し替えられる形にし、テストは偽の情報を入れて `WM_POINTER*` を `SendMessage` で送る。Flutter の `MockWindowsProcTable` と同じ形である（`flutter_window_unittests.cc` 86・291〜333 行目）。3 つとも `InjectSyntheticPointerInput` は使わない。DirectManipulation は、viewport と中身の呼び出しを差し替えられる形にし、偽物で確かめる。Flutter の `direct_manipulation_unittests.cc` と `window_unittests.cc` と同じ場面を持つ: `DM_POINTERHITTEST` で `PT_TOUCHPAD` なら 1 回 `SetContact` し、ほかの種類と `GetPointerType` の失敗ではしない。`SetContact` だけではフレームを頼まず、`INTERACTION_BEGIN` で頼み、`INTERACTION_END` の後（元に戻し終えた後）は `UpdateGestures` が false を返す。状態と変換の列から PanStart・PanUpdate・PanEnd が出て、量が `ScaleFactor` で割られる。INERTIA の間の変換は捨て、INERTIA から READY で `ZoomToRect` を 1 回呼び、それが起こす状態の変化を捨てる。始まりの変換が 0 でないときは差だけを渡す。作るのに失敗したウィンドウは、ホイールでスクロールする。本物の DirectManipulation の物は、STA のテストのスレッドで作れて、壊せることだけを確かめる。`XylemApp.Run` は MTA のスレッドで `InvalidOperationException` を投げる。スケジューラは、Present しなかったフレームの次がタイマーを待ち、Present したフレームの次がスワップチェーンの待機オブジェクトを待つことを確かめる。Present しなかったフレームが次を頼まずに終わり、その後にコールバックの外から頼んだフレームも、タイマーを待つことを確かめる
 
-**ジェスチャー（I2 の Grill でオーナーが決定、Issue #1803）:** Flutter 3.47.8、Avalonia 12.1.4（`.repos/avalonia12`）、GTK 4.18.6、WinUI（`.repos/microsoft-ui-xaml`）を読んで決めた。Flutter は `packages/flutter/lib/src/` と `engine/src/flutter/shell/platform/windows/` から引く。Avalonia は `src/Avalonia.Base/Input/` と `src/Avalonia.Controls/` から、GTK は `gtk/` から引く。WinUI は `dxaml/xcp/` と `controls/dev/` から引く。長押し、2 本の指のピンチ（回す角度を含む）、タッチパッドのピンチ（DirectManipulation の拡大）を、上の「タッチとペン」の統一したポインタの上に組み、スクロールする箱の拡大に使う。オーナーが決めたのは次の 11 個である（Issue #1803 の答え。2026-12-23 と 2026-12-24）。この段落で、決定と書かずに「提案（オーナーの確認待ち）」と書いたものは、オーナーに聞いていない。
+**ジェスチャー（I2 の Grill でオーナーが決定、Issue #1803）:** Flutter 3.47.8、Avalonia 12.1.4（`.repos/avalonia12`）、GTK 4.18.6、WinUI（`.repos/microsoft-ui-xaml`）を読んで決めた。Flutter は `packages/flutter/lib/src/` と `engine/src/flutter/shell/platform/windows/` から引く。Avalonia は `src/Avalonia.Base/Input/` と `src/Avalonia.Controls/` から、GTK は `gtk/` から引く。WinUI は `dxaml/xcp/` と `controls/dev/` から引く。長押し、2 本の指のピンチ（回す角度を含む）、タッチパッドのピンチ（DirectManipulation の拡大）を、上の「タッチとペン」の統一したポインタの上に組み、スクロールする箱の拡大に使う。オーナーが決めたのは次の 15 個である（Issue #1803 の答え。2026-12-23 と 2026-12-24）。この段落で、決定と書かずに「提案（オーナーの確認待ち）」と書いたものは、オーナーに聞いていない。
 
 1. 2 本の指で触った時は、スクロールと拡大のうち、閾値を先に超えた方にする
 2. 拡大は、スクロールする箱の設定にする。既定は切である
@@ -336,6 +336,10 @@ bool UpdateGestures(TimeSpan frameTime);
 9. アプリは、拡大を箱に `.Zoom(下限, 上限)` で付ける。倍率は箱の状態（`ScrollState`）から読み、変える
 10. 拡大は、キーボード（Ctrl+プラス・Ctrl+マイナス・Ctrl+0）でも操作できるようにする
 11. 読み上げソフトから直接拡大する操作（UIA の Zoom）は、上流の AccessKit に拡大が入るのを待つ。XylemUI で AccessKit を直して同梱しない。キーの操作は I2 で入れる
+12. 拡大できる箱をスクロールしている途中で 2 本目の指が下りたら、ピンチを始め、移動と拡大を一緒に行う。ピンチの間、中身は指の中心に付いて動く。決定 1 の「先に超えた方」は、操作の始まりだけに使う
+13. ドラッグもメニューもある物を長押しした時は、500 ms でドラッグを始め、動かないままさらに 500 ms たったらメニューを開く
+14. 指を離した後も、拡大は勢いで少し続く
+15. Ctrl+プラスと Ctrl+マイナスは、決まった段の表で倍率を上げ下げする
 
 ```csharp
 // PointerEventKind に足す（公開）
@@ -369,34 +373,37 @@ PinchStart, PinchUpdate, PinchEnd,
   - 成立した後の動きは、指を離すまで LongPressMove で配る。動ける距離に上限は付けない。配る先は、LongPress を受けたノードである。Flutter は、成立の後の動きを `onLongPressMoveUpdate` で送り（`gestures/long_press.dart` 682〜684・783〜795 行目）、既定では動ける距離に上限が無い（268〜272 行目）。Avalonia は、Holding の後に 4 px を超えて動くと Canceled を出す（`Gestures.cs` 160〜182 行目）。GTK は、ドラッグの閾値を超えると長押しを終える（`gtkgesturelongpress.c` 167〜177 行目）
   - 離したら LongPressEnd を配る。capture を失ったら、今の Cancel を配る
   - 提案（オーナーの確認待ち）: 長押しの後の動きは、ふつうの Move としても配る。今の Move のハンドラ（ドラッグ元の動きなど）が、そのまま動くためである
-- **長押しで開くメニュー（決定 5）:** `ContextMenu` を付けたノードは、タッチかペンの LongPress で、押した点にメニューを開く。今は、右ボタンの Up と、Shift+F10 とアプリケーションキーで開く（`Menu.cs` 155〜174 行目）
+- **長押しで開くメニュー（決定 5・13）:** `ContextMenu` を付けたノードは、タッチかペンの LongPress で、押した点にメニューを開く。今は、右ボタンの Up と、Shift+F10 とアプリケーションキーで開く（`Menu.cs` 155〜174 行目）
   - WinUI は、Holding の Started で `ContextRequested` を出す（`InputServices.cpp` 2431〜2459 行目）。ドラッグできる物とパンできる物の上では、500 ms のタイマーの後に出す（`ContextMenuProcessor.cpp` 21・78〜111 行目）。右タップで出すのはマウスとペンだけである（`InputServices.cpp` 2473〜2479 行目）。Avalonia の `Control` は、マウスの右ボタンの Up とキーでだけ開く（`Control.cs` 467〜478 行目）
-  - 提案（オーナーの確認待ち）: ドラッグ元（DD1）の上では、500 ms でドラッグが始まる今の動きを変えない。ドラッグ元に `ContextMenu` も付いている時は、ドラッグを始めた後、指が 18 を超えて動かずにさらに 500 ms たったら、ドラッグを取り消してメニューを開く。WinUI の待ち方に合わせる
+  - ドラッグ元（DD1）の上では、500 ms でドラッグが始まる今の動きを変えない。ドラッグ元に `ContextMenu` も付いている時は、ドラッグを始めた後、指が 18 を超えて動かずにさらに 500 ms たったら、ドラッグを取り消してメニューを開く（決定 13）。WinUI の待ち方に合わせる
   - 提案（オーナーの確認待ち）: メニューを開いた長押しは、その後の LongPressMove と LongPressEnd を配らない。指はメニューの上に移り、離した時にメニューの項目を押さない（開いた時の指の Up は、項目の Click にしない）
-- **ピンチと、スクロールとの取り合い（決定 1・4・8）:** 画面のピンチは、Core がタッチの入力から認める。Flutter のスケールの認識器と同じ量を使う
+- **ピンチと、スクロールとの取り合い（決定 1・4・8・12）:** 画面のピンチは、Core がタッチの入力から認める。Flutter のスケールの認識器と同じ量を使う
   - 指の中心は、押しているタッチの位置の平均である。広がりは、各指の中心からの距離の平均である。Flutter は、広がりの変化が `kScaleSlop`（18、`constants.dart` 80 行目）を超えたか、中心の動きが閾値を超えたか、倍率が 1.05 を超えたかで決める（`scale.dart` 743〜749 行目）
-  - 2 本目の指が下りた時、どちらの閾値もまだ超えていなければ、先に超えた方にする（決定 1）。広がりの変化が 18 を超えたか、倍率が 1.05 を超えたら、ピンチにする。中心が 18（I1b の閾値）を超えて動いたら、今のスクロールにする
-  - 提案（オーナーの確認待ち）: 1 本の指でスクロールが始まった後に下りた指は、ピンチを始めない。I1b の「複数の指」のとおり、スクロールに加わる。ピンチが始まった後は、指が 1 本になってもスクロールにしない。全部の指が離れたら終わる
+  - 2 本目の指が下りた時、どちらの閾値もまだ超えていなければ、先に超えた方にする（決定 1。操作の始まりだけに使う）。広がりの変化が 18 を超えたか、倍率が 1.05 を超えたら、ピンチにする。中心が 18（I1b の閾値）を超えて動いたら、今のスクロールにする
+  - 1 本の指でスクロールが始まった後に 2 本目の指が下りたら、拡大できる箱ではピンチを始める（決定 12）。それまでのスクロールの位置は、そのまま引き継ぐ。拡大できない箱では、I1b の「複数の指」のとおり、スクロールに加わる。Flutter の認識器は、指が増えると始まりの中心と広がりを今の値にし（`scale.dart` 557〜562・591〜592・677〜680 行目）、操作を終えて同じイベントで始め直す（695 行目から、755〜758 行目）。`InteractiveViewer` は、最初はパンと見た操作も、後で拡大に見直す（`interactive_viewer.dart` 733〜737 行目）。Chromium は、続いているスクロールの中でピンチを始め、スクロールの更新も続ける（main の c0255adc の `ui/events/gesture_detection/gesture_provider.cc` 278〜284 行目。ScrollEnd はピンチも終える、265〜272 行目）。WinUI の `ScrollPresenter` は、1 つの `VisualInteractionSource` に位置と拡大を両方入れる（`ScrollPresenter.cpp` 2350〜2358・2709〜2739 行目）
+  - 提案（オーナーの確認待ち）: 指が増えたり減ったりしたら、Flutter と同じく、始まりの中心・広がり・線を今の値にして倍率と角度を数え直す。PinchEnd と PinchStart は配り直さず、PinchScale と PinchRotation は前の累計に続けて積む。指が 1 本になったらピンチを終え、残った指でスクロールを続ける
   - 提案（オーナーの確認待ち）: ピンチを配る先は、両方の指のヒットテストの結果に共通する、いちばん深い祖先である。ピンチが始まったら、その指の押下を受けていたノードに Cancel を配る（I1b のドラッグがスクロールに変わる時と同じ）
   - 倍率は、PinchStart の時の広がりに対する今の広がりの比である。角度は、最初に下りた 2 本の指を結ぶ線の、PinchStart の時からの回転である（Flutter の `scale.dart` 487〜510 行目）。提案（オーナーの確認待ち）: 角度は度で、時計回りを正にする（ペンの傾きとひねりも度である）。Avalonia の `PinchEventArgs` も角度とその差を持つ（`PinchGestureRecognizer.cs` 43〜46 行目）。GTK には `GtkGestureRotate` がある（`gtkgesturerotate.c` 22〜27 行目）
   - スクロールする箱は、角度を使わない（決定 8）。Flutter の `InteractiveViewer` も回さない
-- **タッチパッドのピンチ（決定 4）:** I1c の DirectManipulation の構成に `SCALING` を足す。Flutter は構成に入れる（`direct_manipulation.cc` 188〜193 行目）
+- **タッチパッドのピンチ（決定 4・12）:** I1c の DirectManipulation の構成に `SCALING` を足す。Flutter は構成に入れる（`direct_manipulation.cc` 188〜193 行目）
   - 倍率は、中身の変換の 1 番目の値を、RUNNING になった時の値で割ったものにする（Flutter の 145 行目）。Windows のタッチパッドに回す角度は無く、角度は 0 である。Flutter も 0 を渡す（153〜154 行目）
-  - パンとピンチの取り合いは、画面のピンチと同じ規則で決める。パンの累計が先に 18 を超えて箱がパンを取ったら、その操作の拡大は捨てる。倍率が先に 1.05 を超えたら、PinchStart を配り、その操作のパンは配らない（提案（オーナーの確認待ち））
-  - 位置は、パンと同じく PinchStart の時のカーソルの位置を使う。`PointerId` もパンと同じく取って返す
+  - 始まりは、画面のピンチと同じ規則で決める（決定 1）。倍率が 1.05 を超えたら PinchStart を配る。パンの累計が先に 18 を超えて箱がパンを取った後でも、拡大できる箱の上なら、倍率が 1.05 を超えた時にピンチを始める（決定 12）
+  - ピンチの間は、パンを PanUpdate として配らず、PinchUpdate の位置を動かす。位置は、PinchStart の時のカーソルの位置に、そこからのパンの累計を足したもの（物理画素）である。中身は、画面のピンチと同じく、この位置に付いて動く。Flutter の組み込みも、パンと倍率を 1 回の更新で一緒に送る（`direct_manipulation.cc` 145〜154 行目）。`PointerId` はパンと同じく取って返す
   - DirectManipulation の無い窓は、OS が送る Ctrl 付きのホイールとして受け、決定 6 の Ctrl のホイールになる
-- **欄を足さない:** `PointerInput` と `PointerEvent` に欄を足さない。タッチパッドのピンチの累計の倍率と角度は、`PointerInput.Delta`（X が倍率、Y が角度）に入れる。1 つの入力は Wheel・PanUpdate・PinchUpdate のどれか 1 つなので、量が同時に要ることはない（I1c の Q13 と同じ理由。欄を足すと 72 バイトになり、NativeAOT のコピーが Memmove の呼び出しになる。`docs/benchmarks/i1a-touch-pen.md`）。DirectManipulation の 1 回の更新が倍率と平行移動を両方変えても、上の取り合いでどちらか一方だけを配る。`PointerEvent` も、`LongPressOffset`・`PinchScale`・`PinchRotation` を、今の `PanDelta` と同じく `Delta` の 1 つの欄から種類で読み分ける。画面のピンチは Core が指の入力から作るので、Platform の入力の形は変わらない
-- **箱の拡大（決定 2・9）:** `.Zoom(minimum, maximum)` を付けたスクロールする箱だけが拡大する。付けない箱は、今のまま拡大しない。WinUI の `ScrollView` は `ZoomMode`・`MinZoomFactor`・`MaxZoomFactor` を持ち（`ScrollView.idl` 64〜73 行目）、既定は Disabled・0.1・10 である（`ScrollView.h` 40・44・45 行目）。命令は `ZoomTo` と `ZoomBy` である（`ScrollView.cpp` 295〜346 行目）
+- **欄を足さない:** `PointerInput` と `PointerEvent` に欄を足さない。タッチパッドのピンチの累計の倍率と角度は、`PointerInput.Delta`（X が倍率、Y が角度）に入れる。1 つの入力は Wheel・PanUpdate・PinchUpdate のどれか 1 つなので、量が同時に要ることはない（I1c の Q13 と同じ理由。欄を足すと 72 バイトになり、NativeAOT のコピーが Memmove の呼び出しになる。`docs/benchmarks/i1a-touch-pen.md`）。DirectManipulation の 1 回の更新が倍率と平行移動を両方変えても、ピンチの間は平行移動を PinchUpdate の位置（`X`・`Y`）に入れるので、1 つの入力で足りる。`PointerEvent` も、`LongPressOffset`・`PinchScale`・`PinchRotation` を、今の `PanDelta` と同じく `Delta` の 1 つの欄から種類で読み分ける。画面のピンチは Core が指の入力から作るので、Platform の入力の形は変わらない
+- **箱の拡大（決定 2・9・12・14）:** `.Zoom(minimum, maximum)` を付けたスクロールする箱だけが拡大する。付けない箱は、今のまま拡大しない。WinUI の `ScrollView` は `ZoomMode`・`MinZoomFactor`・`MaxZoomFactor` を持ち（`ScrollView.idl` 64〜73 行目）、既定は Disabled・0.1・10 である（`ScrollView.h` 40・44・45 行目）。命令は `ZoomTo` と `ZoomBy` である（`ScrollView.cpp` 295〜346 行目）
   - 提案（オーナーの確認待ち）: `minimum` が 0 以下、どちらかが有限の数でない、`minimum` が `maximum` より大きい時は `ArgumentOutOfRangeException` を投げる。倍率の始まりは 1 を範囲に切った値である
   - 提案（オーナーの確認待ち）: 中身の layout は倍率 1 のまま変えない。箱は中身に倍率の変換（今の `Transform` の修飾子と同じ描き方）を掛け、スクロールの範囲は中身の大きさに倍率を掛けた大きさにする。スクロールの位置は、拡大した後の論理画素で持つ。WinUI も、拡大した後の大きさで位置を数える（`ScrollPresenterAutomationPeer.cpp` 294 行目の `GetZoomedExtentWidth`）。ヒットテストは変換を逆にたどる
-  - ピンチで拡大する時は、指の中心の下の中身が、指の中心の下に留まるようにスクロールの位置を変える。倍率は下限と上限に切る。端を越えて跳ね返らない（I1b の流れと同じ）
-  - 提案（オーナーの確認待ち）: 指を離した後に、倍率の慣性は付けない。位置の慣性も、ピンチの間は付けない
+  - ピンチの間は、PinchStart の時に指の中心の下にあった中身の点が、今の指の中心（`Position`）の下に来るように、倍率とスクロールの位置を変える。指の中心が動けば、中身もそれに付いて動く（決定 12）。Flutter の `InteractiveViewer` と同じである（`interactive_viewer.dart` 757〜771 行目）。倍率は下限と上限に切り、位置は範囲に切る。端に着いたら、その時の中心の下の点を新しい基準にする（771 行目までと同じ）。端を越えて跳ね返らない（I1b の流れと同じ）
+  - 指を離した後は、倍率を勢いで少し続ける（決定 14）。Flutter の `InteractiveViewer` は、離した時の倍率の速さが 0.1 以上なら、摩擦の式（係数は `_kDrag` の 0.0000135 に `scaleFactor` の 200 を掛けた値、速さは 1/10）で倍率を流し、最後の指の中心を基準にする（`interactive_viewer.dart` 392・855〜876・1003〜1006・1209〜1211 行目）
+  - 提案（オーナーの確認待ち）: 倍率の流し方は、この Flutter の数と式を写す。摩擦の式（`FrictionSimulation`）は、実装の PR で `physics/friction_simulation.dart` を読んで写す。ピンチを離した後のスクロールの位置は流さない（Flutter の拡大の終わりも、位置を流さない）
   - 中の文字は、変換の拡大率の大きさでアトラスに描き直すので、ぼけない（§5.0 の「変換の中のグリフ」）。拡大率が毎フレーム変わる間は、フレームごとに新しいグリフを描く。その費用は下の「測ること」で測る
 - **Ctrl のホイール（決定 6）:** 拡大できる箱の上で、Ctrl を押しながらのホイールは、ポインタの下の点を中心に拡大する。ほかのホイールは、今のままスクロールする。WinUI は、ホイールで拡大するかを `ZoomMode` に従わせる（`ScrollPresenter.cpp` 2773 行目。Ctrl を見るのは OS の `InteractionTracker` の中で、ソースは読めない）。Flutter の `InteractiveViewer` は、Ctrl が無くてもホイールの縦の量をそのまま拡大に使う（`interactive_viewer.dart` 930〜936 行目）
   - 提案（オーナーの確認待ち）: 倍率の変化は、Flutter と同じ $e^{-\Delta y / 200}$ にする（$\Delta y$ はホイールの縦の量、論理画素。200 は `kDefaultMouseScrollToScaleFactor`、`scale.dart` 24 行目）
   - 提案（オーナーの確認待ち）: Ctrl のホイールは、経路でいちばん内側の、拡大できる箱が取る。拡大できる箱が経路に無ければ、今のホイールとしてスクロールする
-- **キーボード（決定 10）:** フォーカスが拡大できる箱の中にある時、Ctrl+プラスで拡大し、Ctrl+マイナスで縮小し、Ctrl+0 で倍率 1 に戻す。中心は箱の中心である。WinUI の `ScrollView` のキーはスクロールだけを扱い（`ScrollView.cpp` 2285〜2386 行目）、Flutter の `InteractiveViewer` にもキーの扱いは無い。キーは KM2 の既定のキーと動作の表の行にし、アプリが置き換えられるようにする
-  - 提案（オーナーの確認待ち）: 1 回の倍率は 1.25 倍と 1/1.25 倍にする
+- **キーボード（決定 10・15）:** フォーカスが拡大できる箱の中にある時、Ctrl+プラスで拡大し、Ctrl+マイナスで縮小し、Ctrl+0 で倍率 1 に戻す。中心は箱の中心である。WinUI の `ScrollView` のキーはスクロールだけを扱い（`ScrollView.cpp` 2285〜2386 行目）、Flutter の `InteractiveViewer` にもキーの扱いは無い。キーは KM2 の既定のキーと動作の表の行にし、アプリが置き換えられるようにする
+  - 1 回ごとに、決まった段の表で次の段へ上げ下げする（決定 15）。表は Chromium と同じ 0.25・1/3・0.5・2/3・0.75・0.8・0.9・1・1.1・1.25・1.5・1.75・2・2.5・3・4・5 である（`third_party/blink/common/page/page_zoom.cc` 13〜15 行目）。箱の下限と上限の外の段は使わない
+  - 提案（オーナーの確認待ち）: 今の倍率が段と段の間にある時（ピンチの後など）は、上げる時はすぐ上の段へ、下げる時はすぐ下の段へ動かす。いちばん上の段より上で上げる時と、いちばん下の段より下で下げる時は、上限か下限へ動かす
   - 提案（オーナーの確認待ち）: 動作の名前は `ScrollActions.ZoomIn`・`ZoomOut`・`ZoomReset` にし、文脈は箱の文脈にする。欄の中の Ctrl+プラスなど、ほかの行が先に取るキーは取らない
 - **読み上げソフト（決定 11）:** UIA の Zoom（Transform のパターン）は、上流の AccessKit に拡大が入った時に出す。行 AX2 の上流待ちの一覧に足し、スクロールの操作と同じ扱いにする（§4「AX4 で足す形」、Issue #912）。同梱の AccessKit の操作の列挙（`accesskit/src/lib.rs` 289 行目から）に拡大は無く、`accesskit_windows` の `adapters/windows/src/node.rs` が出す UIA のパターンにも Transform は無い。キーは読み上げソフトを使う人も使えるので、それまでは決定 10 のキーで代わりにする
 - **認識器の費用:** 長押しのタイマーは、DD1 のドラッグ元の長押しと同じく、ポインタの状態の中の 1 つを使い回す。ピンチの認識は、押しているタッチの位置を今のポインタの表から読み、割り当てない。認識器はノードごとに持たず、窓の入力（`WindowInput`）に 1 組だけ持つ
