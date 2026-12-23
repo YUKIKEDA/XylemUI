@@ -15,7 +15,8 @@ public sealed class PartGroupsTests
     /// <remarks>
     /// Preconditions:
     /// - <c>DefaultKeyRows.txt</c>: the rows of a keymap made at main's commit f7dc0c88, without the groups, with every package's
-    ///   <c>AddDefaults</c>, one line a row (keys, condition, the action's name and its arguments).
+    ///   <c>AddDefaults</c>, one line a row (keys, condition, the action's name and its arguments). A row bound to
+    ///   <c>secondary</c> is written so, because its key is Control on Windows and Linux and the command key on macOS.
     /// - Every group registered, so that each action type has its name.
     ///
     /// Steps:
@@ -30,7 +31,12 @@ public sealed class PartGroupsTests
     public void EveryPartsRows_AreTheRowsBeforeTheGroups_InTheirOrder_WhicheverPartComesFirst()
     {
         PrimitiveGroups.RegisterAll();
-        string[] expected = File.ReadAllLines(Path.Combine(AppContext.BaseDirectory, "DefaultKeyRows.txt"));
+        string secondary = OperatingSystem.IsMacOS() ? "win-" : "ctrl-";
+        string[] expected =
+        [
+            .. File.ReadLines(Path.Combine(AppContext.BaseDirectory, "DefaultKeyRows.txt"))
+                .Select(row => row.Replace("secondary-", secondary, StringComparison.Ordinal)),
+        ];
 
         var first = new KeymapDefaults();
         first.RegisterPackage(CoreKeyBindings.AddDefaults);
