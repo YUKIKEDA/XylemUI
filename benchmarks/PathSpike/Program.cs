@@ -96,7 +96,13 @@ void Quality(Scene scene, Way[] ways)
 
 void Time(Scene scene, Way[] ways)
 {
-    const int Warm = 60;
+    // Sorting every line of 10,000 points on the CPU takes a tenth of a second and more: once is enough to know.
+    if (scene.Name.EndsWith("10000", StringComparison.Ordinal))
+    {
+        ways = [.. ways.Where(way => !way.Name.Contains("scan"))];
+    }
+
+    int warm = Math.Min(60, frames);
     var points = new double[frames];
     var build = new double[ways.Length][];
     var upload = new double[ways.Length][];
@@ -114,9 +120,9 @@ void Time(Scene scene, Way[] ways)
     }
 
     // The ways take turns within a frame, so that a change of the clocks falls on all of them.
-    for (int frame = 0; frame < Warm + frames; frame++)
+    for (int frame = 0; frame < warm + frames; frame++)
     {
-        int at = frame - Warm;
+        int at = frame - warm;
         long began = Stopwatch.GetTimestamp();
         scene.Update(frame);
         double made = Stopwatch.GetElapsedTime(began).TotalMicroseconds;
