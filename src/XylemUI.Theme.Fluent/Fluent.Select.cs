@@ -141,8 +141,24 @@ public static partial class Fluent
         Element box,
         Element list,
         float? height,
-        bool asWideAsBox,
+        bool matchBox,
         Func<Element, Element>? panel
+    )
+    {
+        FollowListRoom(theme, windowSize, box, list, height, panel is not null, matchBox);
+        return panel?.Invoke(list) ?? CandidateLook.Surface(theme, list);
+    }
+
+    // Gives a list its least width, the box's, and its most height, which follows the window's (SelectPanel); in L's surface unless
+    // the app gives the panel. A list that matches the box is as wide as the box, and not wider.
+    private static void FollowListRoom(
+        IReadOnlySignal<FluentTheme> theme,
+        IReadOnlySignal<Size>? windowSize,
+        Element box,
+        Element list,
+        float? height,
+        bool appPanel,
+        bool matchBox
     )
     {
         float width = Primitive.WidthOf(box);
@@ -151,7 +167,7 @@ public static partial class Fluent
         _ = Effect.Create(() =>
         {
             // Above and below, the rows' borders give back 1 of the surface's padding on each side (CandidateLook.Surface).
-            float across = panel is null ? 2 * theme.Get().Spacing.SpacingHorizontalXS : 0;
+            float across = appPanel ? 0 : 2 * theme.Get().Spacing.SpacingHorizontalXS;
             float down = Math.Max(0, across - 2);
             float window = windowSize?.Get().Height ?? opened;
             float most = height is { } given ? Math.Min(given, window - down) : (window * SelectListPart) - down;
@@ -160,11 +176,7 @@ public static partial class Fluent
             // Written when they change, so a value the app's panel chained on the list stays at a light and dark switch.
             if (now.Width != wrote.Width)
             {
-                _ = list.MinWidth(now.Width);
-                if (asWideAsBox)
-                {
-                    _ = list.MaxWidth(now.Width);
-                }
+                _ = matchBox ? list.MinWidth(now.Width).Width(now.Width) : list.MinWidth(now.Width);
             }
 
             if (now.Height != wrote.Height)
@@ -174,7 +186,6 @@ public static partial class Fluent
 
             wrote = now;
         });
-        return panel?.Invoke(list) ?? CandidateLook.Surface(theme, list);
     }
 
     // A row of a select's list: O's option with its checkmark before the content (O lines 74 to 90), CheckmarkFilled of fontSizeBase400

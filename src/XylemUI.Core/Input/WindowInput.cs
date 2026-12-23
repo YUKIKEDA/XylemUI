@@ -632,6 +632,13 @@ internal sealed partial class WindowInput
             // Before the route, from the node the press starts at (design §7, "Focus on a press", Avalonia's FocusManager). A tree
             // with a node that takes the focus while disabled starts from the node hit, which may be disabled (design §13.1).
             _tree.Focus.FocusFromPress(_tree.FocusableWhenDisabledNodes > 0 && !captured ? PressStart(input, target) : target);
+
+            // A part that a key holds pressed, and kept the focus: the first press alone counts, so this one makes no click (design
+            // §7, "The button's keys", Issue #1707).
+            if (!_tree.PressedByKey.IsNone && IsSelfOrDescendant(target, _tree.PressedByKey))
+            {
+                pointer.ClickOrigin = default;
+            }
         }
 
         Route(PointerEventKind.Down, target, input, bubbleOnly: false);

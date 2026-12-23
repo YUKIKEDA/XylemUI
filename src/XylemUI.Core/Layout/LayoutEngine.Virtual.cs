@@ -81,13 +81,17 @@ internal static partial class LayoutEngine
         float widest = 0;
         float startMain = horizontal ? border.Left + padding.Left : border.Top + padding.Top;
         float startCross = horizontal ? content.Top : content.Left;
+
+        // A row's margins are a share of the list's content box's width, as CSS's are of the containing block's, also across a
+        // horizontal list (design §3.3, "%"; Issue #1188).
+        float width = horizontal ? Math.Max(0, main - mainInset) : innerCross;
         if (tiles is not null)
         {
-            widest = LayOutTiles(tree, host, tiles, firstChild, horizontal, innerCross, startMain, startCross);
+            widest = LayOutTiles(tree, host, tiles, firstChild, horizontal, innerCross, width, startMain, startCross);
         }
         else
         {
-            LayOutRows(tree, host, firstChild, horizontal, innerCross, fixedExtent, crossScrolls, startMain, startCross, ref widest);
+            LayOutRows(tree, host, firstChild, horizontal, innerCross, width, fixedExtent, crossScrolls, startMain, startCross, ref widest);
         }
 
         // The columns of the rows count their positions from the content box's start (the owner's decision of Issue #1095). A box
@@ -132,6 +136,7 @@ internal static partial class LayoutEngine
         NodeHandle firstChild,
         bool horizontal,
         float innerCross,
+        float width,
         float? fixedExtent,
         bool crossScrolls,
         float startMain,
@@ -146,7 +151,7 @@ internal static partial class LayoutEngine
                 continue;
             }
 
-            Edges margin = EdgeInsets.ResolveOrZero(tree.Nodes.GetRef(child).Layout.Style.Margin, innerCross);
+            Edges margin = EdgeInsets.ResolveOrZero(tree.Nodes.GetRef(child).Layout.Style.Margin, width);
             float marginCross = horizontal ? margin.Vertical : margin.Horizontal;
             float marginMain = horizontal ? margin.Horizontal : margin.Vertical;
             float rowCross = Math.Max(0, innerCross - marginCross);
@@ -169,7 +174,7 @@ internal static partial class LayoutEngine
                 continue;
             }
 
-            Edges margin = EdgeInsets.ResolveOrZero(tree.Nodes.GetRef(child).Layout.Style.Margin, innerCross);
+            Edges margin = EdgeInsets.ResolveOrZero(tree.Nodes.GetRef(child).Layout.Style.Margin, width);
             float position = startMain + host.PositionOf(index);
             if (horizontal)
             {
@@ -194,6 +199,7 @@ internal static partial class LayoutEngine
         NodeHandle firstChild,
         bool horizontal,
         float innerCross,
+        float width,
         float startMain,
         float startCross
     )
@@ -206,7 +212,7 @@ internal static partial class LayoutEngine
                 continue;
             }
 
-            Edges margin = EdgeInsets.ResolveOrZero(tree.Nodes.GetRef(child).Layout.Style.Margin, innerCross);
+            Edges margin = EdgeInsets.ResolveOrZero(tree.Nodes.GetRef(child).Layout.Style.Margin, width);
             float marginCross = horizontal ? margin.Vertical : margin.Horizontal;
             float marginMain = horizontal ? margin.Horizontal : margin.Vertical;
             bool full = tiles.FullCount > 0 && tiles.IsFull(index);
@@ -227,7 +233,7 @@ internal static partial class LayoutEngine
                 continue;
             }
 
-            Edges margin = EdgeInsets.ResolveOrZero(tree.Nodes.GetRef(child).Layout.Style.Margin, innerCross);
+            Edges margin = EdgeInsets.ResolveOrZero(tree.Nodes.GetRef(child).Layout.Style.Margin, width);
             float position = startMain + host.PositionOf(index);
             float across = startCross + tiles.CrossOf(index, out _);
             if (horizontal)

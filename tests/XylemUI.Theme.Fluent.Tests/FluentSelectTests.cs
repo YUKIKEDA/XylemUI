@@ -306,7 +306,7 @@ public sealed class FluentSelectTests
         string[] listed = [.. Texts(app, box.Node).Select(t => TextOf(app, t))];
 
         Assert.Equal(["Pick"], first);
-        Assert.Equal((c.ColorNeutralForeground4, 1f), (app.Tree.Nodes.GetRef(texts[0]).Text!.Color, hint.Opacity));
+        Assert.Equal((c.ColorNeutralForeground4, 1f), (hint.Foreground, hint.Opacity));
         Assert.Equal(["banana"], chosen);
         Assert.Equal(["none"], listed);
     }
