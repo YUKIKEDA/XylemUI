@@ -4566,7 +4566,7 @@ public readonly record struct NumberBoxRange   // NaN の端と、Min が Max �
   - 整形した文字のシグナル（問い 5）: 部品が書くだけで、アプリの書き込みは読まない
   - 引数（問い 6）: 編集の位置の無いマスクは `ArgumentException`、`PromptChar` が制御文字かサロゲートなら init で `ArgumentOutOfRangeException`、`CurrencyCode` が大文字の ASCII 3 字でなければ init で `ArgumentException` にする。WinForms も、入力に使えない字の `PromptChar` を拒む（`MaskedTextBox.cs` 896〜899 行目）
   - 未完了の文言（問い 7）: `maskIncompleteError` を、英語「Enter every required character.」、日本語「必要な文字をすべて入力してください。」にする。Flutter に同じ意味の文が無いので、英語と日本語だけである
-  - OTP の欄の `OnSubmit` と `Placeholder`（問い 8・9）: Enter は、ふつうの欄と同じく `OtpFieldOptions.OnSubmit`（`Action<string>?`）へ届ける（問い 54）。`OtpFieldOptions.Placeholder` の書記素クラスターを、空の欄の枠ごとに 1 つずつ `OtpSlot.Placeholder` に渡し、欄のプレースホルダーとして a11y にも出す。input-otp の `placeholder` と同じである（`input.tsx` 434・491〜492 行目）
+  - OTP の欄の `OnSubmit` と `Placeholder`（問い 8・9）: Enter は、ふつうの欄と同じく `OtpFieldOptions.OnSubmit`（`Action<string>?`）へ届ける（問い 54）。`OtpFieldOptions.Placeholder` の書記素クラスターを、空の欄の枠ごとに 1 つずつ `OtpSlot.Placeholder` に渡し、欄のプレースホルダーとして a11y にも出す。input-otp の `placeholder` と同じである（`input.tsx` 434・491〜492 行目）。使えない欄の枠は、Fluent の Input の使えない時の値（透明の地、`colorNeutralStrokeDisabled`、`colorNeutralForegroundDisabled`）で描く（提案、Issue #1676、オーナーの確認待ち。Fluent に OTP の欄は無い）
   - OTP の欄の打鍵の種類（問い 10）: `Allow` が無い欄は、IME と画面のキーボードに数字の欄だと伝える（`TextInputKind.Number`）。input-otp の `inputMode` の既定も `numeric` である（`input.tsx` 23・432 行目）
   - OTP の欄の作り（問い 51 の続き）: 欄は透明にして枠の下に重ね、押下は枠が受ける。枠を押すと、欄にフォーカスを移し、その枠の字を選ぶ。字の無い枠ではキャレットを末尾に置く。枠ごとの状態を `Computed` で持ち、状態をキーにした `For` の 1 行で描くので、状態の変わった枠だけを作り直す
 
