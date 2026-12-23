@@ -65,6 +65,9 @@ internal sealed class EmojiSearch
             language = ReferenceEquals(language, EmojiNamesEn.Instance) ? null : EmojiNamesEn.Instance
         )
         {
+            // A table without a parent may say nothing of an emoji, which then has nothing of the table read before.
+            _byName.AsSpan().Clear();
+            _byKeyword.AsSpan().Clear();
             Look(language);
             for (int i = 0; i < EmojiTable.Count; i++)
             {

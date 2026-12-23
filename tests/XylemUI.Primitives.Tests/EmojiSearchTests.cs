@@ -106,6 +106,34 @@ public sealed class EmojiSearchTests
     }
 
     /// <summary>
+    /// An emoji that the picker's language does not name takes nothing from the search before.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A language that names the grinning face alone; one search, as a picker has.
+    ///
+    /// Steps:
+    /// - Search for "cat", then for "umbrella"; look whether the cat face and the umbrella match.
+    ///
+    /// Expected:
+    /// - The cat face alone, then the umbrella alone.
+    /// </remarks>
+    [Fact]
+    public void Find_AfterAnotherSearch_InALanguageWithGaps()
+    {
+        var search = new EmojiSearch();
+        var names = new OneName("にっこり");
+        bool[] matches = new bool[EmojiTable.Count];
+        Assert.True(EmojiTable.TryFind("\U0001F431", out int cat, out _));
+        Assert.True(EmojiTable.TryFind("\u2614", out int umbrella, out _));
+
+        _ = search.Find("cat", names, matches);
+        Assert.Equal((true, false), (matches[cat], matches[umbrella]));
+        _ = search.Find("umbrella", names, matches);
+        Assert.Equal((false, true), (matches[cat], matches[umbrella]));
+    }
+
+    /// <summary>
     /// A query with no word matches every emoji and says so.
     /// </summary>
     /// <remarks>

@@ -12,8 +12,8 @@ public static partial class Primitive
     /// <summary>
     /// Makes an emoji picker (design §13.1, "絵文字の選択"): a search field over a grid of Unicode's emoji in its groups, with the ones
     /// picked before first. The search looks in the names and the search words of the window's language and of English. A click,
-    /// Enter, or Space on an emoji picks it. One that has skin tones shows them in a small list at a press of the right button, and
-    /// at the application key or Shift+F10. A row of buttons under the grid goes to the groups; Tab stops in it once, and the
+    /// Enter, or Space on an emoji picks it. One that has skin tones shows them in a small list at a press of the right button, at
+    /// a long press of a touch or a pen, and at the application key or Shift+F10. A row of buttons under the grid goes to the groups; Tab stops in it once, and the
     /// arrows, Home, and End walk it. An emoji the fonts do not draw is not listed. The names are in the app's binary for the
     /// locales the app declares, and an app with no picker has none of them.
     /// </summary>
@@ -36,7 +36,11 @@ public static partial class Primitive
         private const int FirstRecent = EmojiTable.Count;
         private const int RecentGroup = -1;
 
-        // The emoji whose fonts are checked before the picker shows, more than a window of it shows at first, and in each turn after.
+        // The emoji whose fonts are checked before the picker shows, and the cells its first frame makes: twelve rows of a picker 400
+        // wide, more than one 500 high shows. The rows that a list keeps past its window come with the rest.
+        private const int CheckedFirst = 120;
+
+        // The emoji checked in each turn after.
         private const int CheckedAtOnce = 160;
         private const int Tones = EmojiTable.ToneCount + 1;
 
@@ -45,7 +49,7 @@ public static partial class Primitive
         private readonly Signal<IReadOnlyList<int>> _shown = Signal.Create<IReadOnlyList<int>>([]);
 
         // The number of emoji the list is made of: those of the first check, then all of them.
-        private readonly Signal<int> _listed = Signal.Create(CheckedAtOnce);
+        private readonly Signal<int> _listed = Signal.Create(CheckedFirst);
         private readonly EmojiPickerDress? _dress = options.Dress;
         private readonly EmojiSearch _search = new();
         private readonly bool[] _matches = new bool[EmojiTable.Count];
@@ -240,8 +244,9 @@ public static partial class Primitive
         }
 
         // The skin tones of an emoji open from its cell as a context menu does: at the up of the right button, the up of the
-        // application key, and the action of Shift+F10; a touch or a pen opens them by a long press. Assistive technology sees a cell that expands. The picker has one flyout and
-        // one set of handlers, on the grid, so that a cell made while the grid scrolls makes none.
+        // application key, and the action of Shift+F10; a touch or a pen opens them by a long press. Assistive technology sees a cell
+        // that expands. The picker has one flyout and one set of handlers, on the grid, so that a cell made while the grid scrolls
+        // makes none.
         private Element WithTones(Element grid)
         {
             _ = new LongPress(grid, node => OpenTones(node));
