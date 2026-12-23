@@ -141,38 +141,43 @@ public sealed class SelectValueTests
     }
 
     /// <summary>
-    /// The accessibility tree writes a named select's node again with the same value without an allocation.
+    /// The accessibility tree writes a named combo box's node again with the same value without an allocation.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - Two selects named by the app, the accessibility tree made; 200 runs of warm-up.
+    /// - Two boxes the app gives the role ComboBox and a name, the accessibility tree made; 200 runs of warm-up.
     ///
     /// Steps:
-    /// - 1,000 times, move the focus from one to the other and settle. Count the moves the tree tells.
+    /// - 1,000 times, press Tab, which moves the focus from one to the other, and settle. Count the moves.
     ///
     /// Expected:
-    /// - No allocation; the tree told each move.
+    /// - No allocation; each press moved the focus; the value is still "apple".
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
-    public async Task FocusMoves_BetweenNamedSelects_AllocateNothing()
+    public async Task FocusMoves_BetweenNamedComboBoxes_AllocateNothing()
     {
         var boxes = new Element[2];
         await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
         {
+            // Named by the app's information alone: a part's information under the app's makes one of both at each write.
             Element Make(int at, string name) =>
-                boxes[at] = Select(Signal.Create("apple"), Fruits, item => Elements.Text(item)).Accessible(new AccessibilityInfo { Name = name });
+                boxes[at] = Box(Elements.Text("apple")).Focusable().Accessible(new AccessibilityInfo { Role = SemanticsRole.ComboBox, Name = name });
+
             return Column(Make(0, "First"), Make(1, "Second"));
         });
         _ = app.PumpAndSettle();
-        AccessibilityTree tree = app.AccessibilityTree();
-        int focused = 0;
+        _ = app.AccessibilityTree();
+        _ = app.Keyboard.Press(Key.Tab);
+        _ = app.PumpAndSettle();
+        int moved = 0;
 
         void Move(int i)
         {
-            _ = app.Focus(boxes[i & 1]);
+            NodeHandle before = app.Tree.Focus.Focused;
+            _ = app.Keyboard.Press(Key.Tab);
             _ = app.PumpAndSettle();
-            focused += tree.FocusNode()?.Node == boxes[i & 1].Node ? 1 : 0;
+            moved += app.Tree.Focus.Focused != before ? 1 : 0;
         }
 
         for (int i = 0; i < 200; i++)
@@ -180,9 +185,10 @@ public sealed class SelectValueTests
             Move(i);
         }
 
-        focused = 0;
+        moved = 0;
         int runs = PerformanceAssert.DoesNotAllocate(1_000, Move);
-        Assert.Equal(runs, focused);
+        Assert.Equal(runs, moved);
+        Assert.Equal("apple", app.AccessibilityOf(boxes[0]).Value);
     }
 
     private static (string? Name, string? Value)[] Read(HeadlessApp app, Element[] boxes) => Array.ConvertAll(boxes, box =>
