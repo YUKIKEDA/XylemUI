@@ -607,7 +607,7 @@ public sealed class SampleSpeechTests
     /// Expected:
     /// - The focus is in the field, whose active descendant is the selected row, so that NVDA reads that row (design §13.1, question
     ///   13-8): the dialog by the text the empty field shows, and the first row, as the palette opens; the second after Down; the last
-    ///   with its key after Ctrl+End. After Escape the focus is back on Cut.
+    ///   with its key after Ctrl+End; each with its place among the nine (Issue #1611). After Escape the focus is back on Cut.
     /// </remarks>
     [Theory]
     [InlineData("ja")]
@@ -625,9 +625,9 @@ public sealed class SampleSpeechTests
         SpeechLog log = NvdaRun.Run("Commands", locale, keys.Text);
 
         log.AssertSaid(open, "コマンドを入力 ダイアログ", "Type a command dialog");
-        log.AssertSaid(open, "commands: copy");
-        log.AssertSaid(second, "commands: cut");
-        log.AssertSaid(last, "commands: toggle word wrap Alt+Z");
+        log.AssertSaid(open, "commands: copy 1の9", "commands: copy 1 of 9");
+        log.AssertSaid(second, "commands: cut 2の9", "commands: cut 2 of 9");
+        log.AssertSaid(last, "commands: toggle word wrap Alt+Z 9の9", "commands: toggle word wrap Alt+Z 9 of 9");
         log.AssertSaid(closed, "Cut ボタン", "Cut button");
     }
 
@@ -1316,6 +1316,39 @@ public sealed class SampleSpeechTests
         {
             log.AssertNotSaid(step, notSelected);
         }
+    }
+
+    /// <summary>
+    /// The selected row of a candidate list is read with its place among the candidates and their number (Issue #1611), while the focus
+    /// stays in the field.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/TextInput: the token field "Fruits", whose list has the candidates Apple, Banana, and Cherry and no filter.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Tab five times, past Quantity, Ratio, the empty Password, and the chips of Fruits (one stop), to its text; type "1", which
+    ///   opens the list; Down.
+    ///
+    /// Expected:
+    /// - Typing reads "Apple", 1 of 3, and Down "Banana", 2 of 3.
+    /// </remarks>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void TextInput_MovingAmongTheCandidates_ReadsEachRowsPlace(string locale)
+    {
+        var keys = new KeySteps();
+        _ = keys.Add("tab", 5);
+        int apple = keys.Add("1");
+        _ = keys.Add("wait:400");
+        int banana = keys.Add("down");
+
+        SpeechLog log = NvdaRun.Run("TextInput", locale, keys.Text);
+
+        log.AssertSaid(apple, "Apple 1の3", "Apple 1 of 3");
+        log.AssertSaid(banana, "Banana 2の3", "Banana 2 of 3");
     }
 
     /// <summary>

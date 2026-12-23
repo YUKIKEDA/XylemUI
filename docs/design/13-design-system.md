@@ -2240,6 +2240,22 @@ public sealed record CheckRowOptions
   | ハイコントラスト | 行は普段 Window の地に WindowText、ホバー・押下・選んだ行は Highlight の地に HighlightText、棒は HighlightText、使えない行の棒は GrayText（LR 80〜155 行目）。タイルは塗りが無く、ホバーと押下で Highlight の線、選んだタイルは Highlight の枠と HighlightText の内側の線、チェックの地は ButtonFace（IR 20〜34 行目）。ドラッグ中の行は、選んだ行と同じく Highlight の地に HighlightText の文字である。行のチェックは ListViewItem の値で、選んでいない時は ButtonFace、選んだ時は Window の地に ButtonText の枠と WindowText の印、使えない時の印は GrayText（LR 98〜99・137〜149 行目）。タイルのチェックは CheckBox の平常の値で（タイルのポインタは箱に届かない）、選んでいない時は ButtonFace の地に ButtonText の枠、選んだ時は Highlight の地と枠に HighlightText の印、使えない時は Window の地に GrayText の枠、選んだ時は GrayText の地に Window の印（`CheckBox_themeresources.xaml` 129〜160 行目） |
 
   - アプリが options で渡した値（スクロールバー、`MoveTransition`、`RubberBandLook`）は、テーマの既定より優先する
+- **ツリーの値（実装の 13b。WinUI は `3f2cbed9f833c9ab660bb24172e98db9bf0f97d3`。TR は `controls/dev/TreeView/TreeView_themeresources.xaml`、TX は `controls/dev/TreeView/TreeViewItem.xaml`、TC は `controls/dev/TreeView/TreeViewItem.cpp`、TI は `controls/dev/TreeView/TreeView.idl`。色は上の「WinUI から写す部品の色」の対応で Fluent 2 のトークンに写す）:**
+
+  | 値 | 値の中身 |
+  | --- | --- |
+  | 行の高さ | 28 以上（TR 41 行目、TX 9 行目） |
+  | 行の地 | 行の端から横 4・縦 2 の内側（TR 38 行目、TX 15 行目）、角 4（`ControlCornerRadius`、TX 10 行目）。地の中は上 3・下 5（TR 39 行目）、中身の高さは 20 以上（TR 43 行目、TX 147 行目）。チェックの箱がある行は、地の中の上下の余白を 0 にし、高さ 28 の CheckBox が地の高さを決める（TX 107・116 行目、TR 42 行目）。箱は地の中で縦の中央に来る |
+  | 字下げ | 深さ 1 つにつき 16（TC 534〜544 行目。13a の問い 3 と同じ）。開け閉めの印とチェックも、字下げの後に置く（TX 131 行目の `Indentation` は、チェックと印と中身を含む格子の内側の余白） |
+  | 開け閉めの印 | 閉じた節は `ChevronRight12Regular`、開いた節は `ChevronDown12Regular` を 8 画素で描く（WinUI は Segoe の E76C と E70D を 8 で描く。TI 201〜206 行目。Expander が E70D を `ChevronDown12Regular` に写したのと同じ対応）。印は 12 の箱の中に余白 2 で置き、箱の左右に 14（TX 143〜145 行目）。子の無い節も同じ幅を空けて印を描かない（`GlyphOpacity` 0、TC 342〜344 行目）。開け閉めは、回さずに 2 つの印を入れ替える（TX 144〜145 行目）。色は中身の文字と同じ（TX の各状態の `ExpandedGlyph.Foreground` と `CollapsedGlyph.Foreground`） |
+  | 行の地の色 | 普段 `colorSubtleBackground`、ホバー `colorSubtleBackgroundHover`、押下 `colorSubtleBackgroundPressed`。選んだ行は `colorSubtleBackgroundHover`、そのホバーは `colorSubtleBackgroundPressed`、その押下は `colorSubtleBackgroundHover`（TR 5〜12 行目） |
+  | 文字の色 | 普段・ホバー・選んだ行とそのホバーは `colorNeutralForeground1`、押下と選んだ行の押下は `colorNeutralForeground2`（TR 13〜20 行目） |
+  | 棒 | 幅 3、高さ 16、角 2 で、地の始まりに置き、縦は中央（TX 130 行目）。色は `colorCompoundBrandBackground`（TR 33〜35 行目）。選んだ行だけに出し、選んでいない行のホバーと押下では出さない（TX 19〜94 行目の `SelectionIndicator.Opacity`）。決定（[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7973535635)）: 動きを付けずにすぐ出し入れし、押しても縮めない。WinUI の Setter に動きが無い形で、一覧の棒（83 ms で現れ、押すと 0.625 倍）とは違う |
+  | チェック | WinUI は、字下げの後に 32 の幅の CheckBox を左から 10 に置いてその左に 20 の箱を描き、印の箱の左の 14 を外す（TX 103〜118・138 行目）。決定（[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7973535635)）: Fluent の 16 の箱を、WinUI の箱と同じ中心（字下げの後、左から 12）に置く。印の箱は字下げの後の 42 から始まり、中身はその 12 と 14 の後に来る。色は Fluent の Checkbox と同じ。決定（[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7973611554)）: 箱が示すものは、ツリーにチェック（`TreeOptions.Checked`）があればそのチェック（チェック・一部・なし）で、選択は地と棒で示す。チェックが無く選択が Multiple なら、一覧と同じく箱が選択を示し、棒は出さない。箱は 2 つにしない |
+  | ハイコントラスト | 地は Window で、選んだ行のホバーと押下は ButtonFace（TR 87〜94 行目）。文字は普段 ButtonText、ホバー・押下・選んだ行は Highlight、選んだ行のホバーと押下は ButtonText、使えない行は GrayText（TR 95〜102 行目）。地の線は太さ 1 で、ホバーと選んだ行は Highlight、選んだ行のホバーは ButtonText、ほかは地と同じ色（TR 103〜110・119 行目）。棒は Highlight、ホバーと押下では ButtonText、使えない行は GrayText（TR 115〜118 行目） |
+  | 使えない行 | WinUI は、地を `SubtleFillColorDisabled`（透明の `#00FFFFFF`、`controls/dev/CommonStyles/Common_themeresources_any.xaml` 28・238 行目）、文字と印を `TextFillColorDisabled`、選んだ行の棒を `TextFillColorDisabled` にする（TR 8・12・16・20・36 行目）。決定（[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7973535635)）: この形を写し、地を `colorSubtleBackground`、文字と印を `colorNeutralForegroundDisabled`、選んだ行の棒を `colorNeutralForegroundDisabled` にする。一覧（中身を 0.3 に薄くする）とは違い、薄くはしない |
+  | フォーカスの輪 | 決定（[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7973535635)）: 一覧と同じく、地（角 4 の板）の周りに描く。WinUI は行全体の周りに、上下へ 1 はみ出して描く（TX 11 行目の `FocusVisualMargin`）ので、WinUI とは違う形である |
+
 - **見た目の口:** Primitives の部品は見た目を持たない（§13.1）。アプリが見た目を渡す所は、ListBox・ツリー・列で階層を見せる一覧の `row`、グループの `groupHeader`、表の列の `Header` と `Cell`、FlipView の `page` と `FlipViewOptions.Button`、PropertyGrid の項目の `Editor` である。選ばれた行の塗りは疑似状態 `Selected` で、行の構造を変える値は見え方の record のシグナルの欄で渡す（3 巡目の 4 で決定、[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7457329843)）
 - **options の record の `ToString`:** 上の options の record と見え方の record struct は、§0.1「record の文字」の形の `ToString` を書く（行 TH3）
 - **スレッド:** 部品の関数と `SelectionModel<TKey>` の書く口は、UI スレッドで呼ぶ（§2.12）。ほかのスレッドで読み込んだ子は、メッセージで UI スレッドへ渡してからシグナルに書く
@@ -3866,7 +3882,7 @@ PR #1489 の問い 1〜5 は、2026-12-20 にオーナーが決めた（[PR #148
   - 開いている間にロケールが変わると、題名、キーの表記、欄の文を読み直す。打った文字は残し、候補を並べ直して、先頭の行を選ぶ（[#1582 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1582#issuecomment-7955887096) で決定。退けた案: 文字を消す、パレットを閉じる）。題名を読むのは、開いた時とロケールが変わった時だけで、1 打では読まない
 - **13-8 欄と一覧のキーと a11y（決定）:**
   - 行 PP1 の「候補の一覧」と同じ規則にする。フォーカスは欄に残す。上下キー、Ctrl+Home、Ctrl+End、PageUp、PageDown で選んでいる行を動かし、端で止まる。zed のピッカーは端で反対の端へ回る（`crates/picker/src/picker.rs` 923・950 行目。親のセッションが読んだ）が、XylemUI の候補の一覧と同じく止める。Enter で選ぶ。選んでいる行は、開いた時と問いが変わった時に先頭へ戻る
-  - 欄は役 ComboBox で、`Expanded`、一覧への controls、選んでいる行への active-descendant を持つ。一覧は役 ListBox、行は ListBoxItem で、名前は題名、説明はキーの表記の a11y の文字（行 B11）である。例: NVDA は「Save file, Ctrl+S」と読む
+  - 欄は役 ComboBox で、`Expanded`、一覧への controls、選んでいる行への active-descendant を持つ。一覧は役 ListBox、行は ListBoxItem で、名前は題名、説明はキーの表記の a11y の文字（行 B11）である。行は検索の後に残った動作の中の位置を、一覧はその数を持つ（§4.4.1「深さ・位置・数」）。例: NVDA は「Save file, Ctrl+S」と読む
   - ダイアログの名前は、欄が空の時の文（`commandPaletteHint`）である（[#1582 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1582#issuecomment-7973368300) で決定。退けた案: ほかの題の無いダイアログと同じ「ダイアログ」）。AccessKit は、active-descendant のある欄にフォーカスが来ると、選んでいる行のフォーカスとして知らせる（`accesskit_consumer/src/tree.rs` 538〜541 行目）。欄の名前は開いた時に読まれないので、ダイアログの名前で何の画面かを伝える
   - 支援技術の Collapse はパレットを閉じる（[#1582 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1582#issuecomment-7955887096) で決定。退けた案: 何もしない）。一覧だけを閉じる形は無い。合う動作が無い間は、`Expanded` は false である
   - 退けた案: フォーカスを一覧へ移し、一覧の中で上下に動かす（打つには欄へ戻る必要がある）

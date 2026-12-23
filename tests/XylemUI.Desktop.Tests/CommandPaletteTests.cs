@@ -410,6 +410,51 @@ public sealed class CommandPaletteTests
     }
 
     /// <summary>
+    /// The list tells assistive technology the number of the actions the search keeps, and each row its place among them, which follows
+    /// the search and the scroll (design §4.4.1, "Level, place, and count"; Issue #1611).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An open palette of four actions, Copy, Paste, Save, and Undo in some order, with rows 150 high, so that the list, 374 high,
+    ///   scrolls.
+    ///
+    /// Steps:
+    /// - Read the list's count and the place of the active descendant; press Down, then Ctrl+End, and read them after each. Type
+    ///   "paste" and read them.
+    ///
+    /// Expected:
+    /// - 1 of 4, 2 of 4, 4 of 4, and 1 of 1.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Accessibility_TheRowsPlaces_AreAmongTheActionsKept()
+    {
+        await using Palette palette = await Palette.StartAsync(
+            new CommandPaletteOptions { Row = static row => Box(Elements.Text(row.Title.Get)).Height(150) }
+        );
+
+        (int Place, int Count) Read()
+        {
+            AccessibilityNodeInfo field = palette.App.AccessibilityOf(palette.Field());
+            return (
+                palette.App.AccessibilityOf(field.ActiveDescendant).PositionInSet,
+                palette.App.AccessibilityOf(Assert.Single(field.Controls)).SizeOfSet
+            );
+        }
+
+        palette.Open();
+        (int, int) opened = Read();
+        palette.Press(Key.Down);
+        (int, int) next = Read();
+        palette.Press(Key.End, KeyModifiers.Control);
+        (int, int) last = Read();
+        palette.Type("paste");
+        (int, int) filtered = Read();
+
+        Assert.Equal(((1, 4), (2, 4), (4, 4), (1, 1)), (opened, next, last, filtered));
+    }
+
+    /// <summary>
     /// The titles follow the locale while the palette is open: the rows, their names, and the search read the new titles, and the text
     /// typed stays.
     /// </summary>

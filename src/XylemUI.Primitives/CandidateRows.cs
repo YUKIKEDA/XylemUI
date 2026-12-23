@@ -202,6 +202,9 @@ internal sealed class CandidateRows(
             return;
         }
 
+        // The list holds the number of the candidates the filter keeps, not of the rows made (design §4.4.1, "The count on the
+        // container").
+        tree.SetAccessibilityPlace(List, place: 0, Count);
         float height = _rowHeight;
         int rows = _rows.Count;
         int first = height > 0 ? Math.Clamp((int)(_scroll.OffsetValue.Y / height), 0, Math.Max(0, Count - rows)) : 0;
@@ -215,6 +218,7 @@ internal sealed class CandidateRows(
             if (used)
             {
                 bind(slot, index, selected);
+                tree.SetAccessibilityPlace(row, index + 1, count: 0);
             }
 
             LayoutStyle style = tree.Nodes.GetRef(row).Layout.Style;
