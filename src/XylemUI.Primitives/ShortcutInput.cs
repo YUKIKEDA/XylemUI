@@ -87,7 +87,7 @@ public static partial class Primitive
                 () => !_recording.Get() && value.Get().Count > 0
             );
 
-            Element field = Box(options.Look?.Invoke(view) ?? Text(view))
+            Element field = Row(options.Look?.Invoke(view) ?? Text(view))
                 .Focusable()
                 .FlexGrow(1)
                 .MinWidth(0)
