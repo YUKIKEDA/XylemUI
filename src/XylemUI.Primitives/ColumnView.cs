@@ -53,6 +53,24 @@ public sealed record ColumnViewOptions<T>
     /// such as Fluent's.
     /// </summary>
     public ScrollBarOptions? ScrollBars { get; init; }
+
+    /// <summary>
+    /// Gets whether a node can be chosen, for a cascader (design §13.1, "多段の Select（Cascader）"); <see langword="null"/> lets every
+    /// node be chosen. A row that cannot is disabled, and the keys pass over it.
+    /// </summary>
+    internal Func<T, bool>? IsEnabled { get; init; }
+
+    /// <summary>
+    /// Gets what Enter, a double click, and assistive technology's click on a row do in a cascader, from the depth of the row's
+    /// column, once the path ends at the row's node; <see langword="null"/> for nothing, when Enter goes on to the view's ancestors.
+    /// </summary>
+    internal Action<int>? OnInvoke { get; init; }
+
+    /// <summary>
+    /// Gets what gives the children of the path's node at a depth, in place of the view's function, for a cascader that reads them
+    /// by the path to the node (design §13.1, "多段の Select（Cascader）"); <see langword="null"/> for the view's function.
+    /// </summary>
+    internal Func<int, T, IReadOnlySignal<IReadOnlyList<T>>>? ChildrenAt { get; init; }
 }
 
 /// <content>
@@ -161,10 +179,14 @@ public static partial class Primitive
         private float _dragFrom;
         private float _dragWidth;
 
-        // The children's lists of the nodes on the path, by key, which the view follows while the node stays on it; the ones of the
-        // path before.
-        private Dictionary<TKey, IReadOnlySignal<IReadOnlyList<T>>> _childrenOf = [];
-        private Dictionary<TKey, IReadOnlySignal<IReadOnlyList<T>>> _childrenBefore = [];
+        // The keys of the path's nodes that have children and the children's lists, depth by depth, which the view follows while
+        // the path keeps the keys up to the node: a key is unique only among its siblings, so a node's list is read again when a key
+        // before it changed (Issue #1595). The ones of the path before.
+        private List<(TKey Key, IReadOnlySignal<IReadOnlyList<T>> List)> _childrenOf = [];
+        private List<(TKey Key, IReadOnlySignal<IReadOnlyList<T>> List)> _childrenBefore = [];
+
+        // The number of the last column made, which tells a column from one made later at the same depth after the same key.
+        private int _serial;
 
         // The path's length that its keys reach, and the column Tab stops in.
         private int _valid;
@@ -177,6 +199,9 @@ public static partial class Primitive
         // The scroll bars of the view's box and of each column; the columns read them here, as a primary constructor's parameter is
         // not a member of the view.
         private ScrollBarOptions? Bars => options.ScrollBars;
+
+        // The options, which the columns read here for the same reason.
+        private ColumnViewOptions<T> Settings => options;
 
         public Element Build()
         {
@@ -234,8 +259,9 @@ public static partial class Primitive
             (_childrenOf, _childrenBefore) = (_childrenBefore, _childrenOf);
             _childrenOf.Clear();
             _next.Clear();
-            _next.Add(ColumnOf(0, default!, source));
+            _next.Add(ColumnOf(0, default!, source, kept: true));
             int valid = 0;
+            bool kept = true;
             for (int depth = 0; depth < keys.Count; depth++)
             {
                 int at = Find(items, keys[depth]);
@@ -250,21 +276,21 @@ public static partial class Primitive
                 {
                     if (options.Preview is not null)
                     {
-                        _next.Add(PreviewOf(depth + 1, keys[depth], item));
+                        _next.Add(PreviewOf(depth + 1, keys[depth], item, kept));
                     }
 
                     break;
                 }
 
-                if (!_childrenBefore.TryGetValue(keys[depth], out IReadOnlySignal<IReadOnlyList<T>>? list))
-                {
-                    list = children(item);
-                }
-
-                _childrenOf[keys[depth]] = list;
+                kept = kept && depth < _childrenBefore.Count && Keys.Equals(_childrenBefore[depth].Key, keys[depth]);
+                IReadOnlySignal<IReadOnlyList<T>> list =
+                    kept ? _childrenBefore[depth].List
+                    : options.ChildrenAt is { } childrenAt ? childrenAt(depth, item)
+                    : children(item);
+                _childrenOf.Add((keys[depth], list));
                 source = list;
                 items = list.Get();
-                _next.Add(ColumnOf(depth + 1, keys[depth], source));
+                _next.Add(ColumnOf(depth + 1, keys[depth], source, kept));
             }
 
             _childrenBefore.Clear();
@@ -290,25 +316,25 @@ public static partial class Primitive
         }
 
         // The column of a depth and a parent, the one shown when it is the same.
-        private Column ColumnOf(int depth, TKey parent, IReadOnlySignal<IReadOnlyList<T>> source)
+        private Column ColumnOf(int depth, TKey parent, IReadOnlySignal<IReadOnlyList<T>> source, bool kept)
         {
             IReadOnlyList<Column> shown = _columns.Peek();
-            var id = new ColumnId(depth, parent);
-            return depth < shown.Count && shown[depth].Id.Equals(id) ? shown[depth] : new Column(id, source, null);
+            return kept && depth < shown.Count && shown[depth].Id.Matches(depth, parent, preview: false)
+                ? shown[depth]
+                : new Column(new ColumnId(depth, parent, preview: false, ++_serial), source, null);
         }
 
         // The preview column after a node with no children, the one shown when it is the same, with the node's item.
-        private Column PreviewOf(int depth, TKey parent, T item)
+        private Column PreviewOf(int depth, TKey parent, T item, bool kept)
         {
             IReadOnlyList<Column> shown = _columns.Peek();
-            var id = new ColumnId(depth, parent, preview: true);
-            if (depth < shown.Count && shown[depth].Id.Equals(id))
+            if (kept && depth < shown.Count && shown[depth].Id.Matches(depth, parent, preview: true))
             {
                 shown[depth].Item!.Set(item);
                 return shown[depth];
             }
 
-            return new Column(id, roots, Signal.Create(item));
+            return new Column(new ColumnId(depth, parent, preview: true, ++_serial), roots, Signal.Create(item));
         }
 
         // The width of the column at a depth.
@@ -503,6 +529,14 @@ public static partial class Primitive
             path.Set(next);
         }
 
+        // A row was invoked: the path ends at its node, and the view's owner is told the depth.
+        private void Invoked(int depth, TKey k)
+        {
+            Chose(depth, k, has: true);
+            Cut(depth + 1);
+            options.OnInvoke!(depth);
+        }
+
         // Cuts the path before a depth.
         private void Cut(int depth)
         {
@@ -571,7 +605,7 @@ public static partial class Primitive
         }
 
         // The place of a column: its depth, and the key of the node it shows the children of (none for the roots).
-        private readonly struct ColumnId(int depth, TKey parent, bool preview = false) : IEquatable<ColumnId>
+        private readonly struct ColumnId(int depth, TKey parent, bool preview, int serial) : IEquatable<ColumnId>
         {
             public int Depth { get; } = depth;
 
@@ -579,12 +613,18 @@ public static partial class Primitive
 
             public bool Preview { get; } = preview;
 
-            public bool Equals(ColumnId other) =>
-                Depth == other.Depth && Preview == other.Preview && (Depth == 0 || Keys.Equals(Parent, other.Parent));
+            // The column's number among the columns made, which keeps two columns after nodes of the same key apart.
+            public int Serial { get; } = serial;
+
+            // Whether the column is at a depth after a node of a key, a preview or not.
+            public bool Matches(int depth, TKey parent, bool preview) =>
+                Depth == depth && Preview == preview && (depth == 0 || Keys.Equals(Parent, parent));
+
+            public bool Equals(ColumnId other) => Serial == other.Serial;
 
             public override bool Equals(object? obj) => obj is ColumnId other && Equals(other);
 
-            public override int GetHashCode() => Depth == 0 ? 0 : HashCode.Combine(Depth, Keys.GetHashCode(Parent));
+            public override int GetHashCode() => Serial;
         }
 
         // A column the path shows.
@@ -614,6 +654,8 @@ public static partial class Primitive
                     new ListBoxOptions<T, TKey>
                     {
                         TextOf = view._textOf,
+                        IsEnabled = view.Settings.IsEnabled,
+                        OnInvoke = view.Settings.OnInvoke is null ? null : k => view.Invoked(depth, k),
                         RubberBand = false,
                         ScrollBars = view.Bars,
                         Virtual = new VirtualOptions { KeptIndex = () => view.KeptIndexAt(depth) },
