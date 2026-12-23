@@ -613,11 +613,17 @@ public sealed class SampleSpeechTests
     /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
     ///
     /// Steps:
-    /// - F10; Down, which opens "File"; Down; Escape; Right; Down, which opens "表示"; Down; Escape twice.
+    /// - F10; read the parent (NVDA+Shift+Up); Down, which opens "File"; Down; Escape; Right; Down, which opens "表示"; Down; Escape
+    ///   twice.
     ///
     /// Expected:
-    /// - F10 reads "File" in the menu bar; the open "File" reads New, then Open; Escape back on the bar reads "File"; Right reads
-    ///   "表示"; its menu reads 折り返し as a check box not checked, then 太字 as one checked.
+    /// - F10 reads "File"; its parent is the menu bar. The open "File" reads New, then Open; Escape back on the bar reads "File";
+    ///   Right reads "表示"; its menu reads 折り返し as a check box not checked, then 太字 as one checked.
+    ///
+    /// NVDA says nothing of a menu bar the focus enters, in any app: NVDAObject.event_focusEntered cancels the speech and returns
+    /// for the roles menu bar, popup menu and menu item (nvaccess/nvda@41a081d3, release-2026.3.2,
+    /// source/NVDAObjects/__init__.py lines 1358–1361), and the UIA objects do not override it. So the bar's role is read as the
+    /// item's parent, as NVDA reads any object it is asked for.
     /// </remarks>
     [Theory]
     [InlineData("ja")]
@@ -626,6 +632,7 @@ public sealed class SampleSpeechTests
     {
         var keys = new KeySteps();
         int chosen = keys.Add("f10");
+        int bar = keys.Add("nvda+shift+up");
         int opened = keys.Add("down");
         _ = keys.Add("wait:600");
         int open = keys.Add("down");
@@ -639,8 +646,8 @@ public sealed class SampleSpeechTests
 
         SpeechLog log = NvdaRun.Run("Commands", locale, keys.Text);
 
-        log.AssertSaid(chosen, "メニューバー", "menu bar");
         log.AssertSaid(chosen, "File");
+        log.AssertSaid(bar, "メニューバー", "menu bar");
         log.AssertSaid(opened, "New");
         log.AssertSaid(open, "Open");
         log.AssertSaid(back, "File");
