@@ -307,6 +307,43 @@ public sealed class FluentCandidatesTests
     }
 
     /// <summary>
+    /// A large auto-complete field in Compact is 24 high as the others, though its chevron of 24 is higher than the room inside its
+    /// border.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app, light, in Compact, of a large Fluent auto-complete field with the open button.
+    ///
+    /// Steps:
+    /// - Read the field's height, its chevron's width, and the middles of both.
+    ///
+    /// Expected:
+    /// - 24 and 24, and the same middle.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task AutoComplete_LargeInCompact_KeepsItsHeightAroundTheChevron()
+    {
+        Element field = default;
+        IReadOnlySignal<IReadOnlyList<string>> items = Signal.Create<IReadOnlyList<string>>(Fruits);
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+            {
+                FluentTheme.RequestForWindow(Signal.Create(FluentTheme.Create(ThemeVariant.Light, Density.Compact, null)));
+                var options = new AutoCompleteOptions<string> { DropDownButton = true };
+                return Column(field = Fluent.AutoComplete(Signal.Create(string.Empty), items, Item, static s => s, options, size: InputSize.Large));
+            },
+            Options(Light)
+        );
+        _ = app.PumpAndSettle();
+        NodeHandle button = app.Tree.Nodes.GetRef(field.Node).LastChild;
+        Rect icon = app.Tree.GetRect(First(app, button));
+
+        Assert.Equal((24f, 24f), (app.Tree.GetRect(field.Node).Height, icon.Width));
+        Assert.Equal(app.CenterOf(field).Y, app.CenterOf(new Element(app.Tree, First(app, button))).Y);
+    }
+
+    /// <summary>
     /// A chosen mention takes colorBrandForegroundLink, light and dark, and the app's own decorator takes the theme's place.
     /// </summary>
     /// <remarks>
