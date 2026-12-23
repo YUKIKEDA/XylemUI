@@ -332,6 +332,11 @@ public static class PrimitiveKeyBindings
     public const string PagerControlContext = "PagerControl";
 
     /// <summary>
+    /// The context of a shortcut input's node (<see cref="Primitive.ShortcutInput"/>), whose keys start a recording and empty the field.
+    /// </summary>
+    public const string ShortcutInputContext = "ShortcutInput";
+
+    /// <summary>
     /// The context of a flip view's box, which holds its pages (<see cref="Primitive.FlipView{T, TKey}(IReadOnlySignal{IReadOnlyList{T}}, Func{T, TKey}, Signal{TKey}, Func{IReadOnlySignal{T}, Element}, FlipViewOptions{T}?)"/>;
     /// design §13.1, "FlipView").
     /// </summary>
@@ -427,6 +432,8 @@ public static class PrimitiveKeyBindings
         AddPagers(keymap);
         AddFlipView(keymap);
         AddTabOverview(keymap);
+        _ = keymap.Bind("enter", new ShortcutInputActions.StartRecording(), ShortcutInputContext);
+        _ = keymap.Bind("delete", new ShortcutInputActions.ClearKeystrokes(), ShortcutInputContext);
     }
 
     // The rows of a tab overview (design §13.1, "The navigation group", the table of the keys, Q27): Esc and Control+F, Command+F on
@@ -869,6 +876,10 @@ public static class PrimitiveKeyBindings
         _ = keymap.Bind("ctrl-right", new ColorAreaActions.Right { Large = true }, ColorAreaContext);
         _ = keymap.Bind("ctrl-up", new ColorAreaActions.Up { Large = true }, ColorAreaContext);
         _ = keymap.Bind("ctrl-down", new ColorAreaActions.Down { Large = true }, ColorAreaContext);
+
+        // Home and End take the saturation to its edges, as a slider's ends (design §13.1, "色の選択", "キー").
+        _ = keymap.Bind("home", new ColorAreaActions.Home(), ColorAreaContext);
+        _ = keymap.Bind("end", new ColorAreaActions.End(), ColorAreaContext);
     }
 
     // The rows of a slider in a context: the four arrows whatever its orientation, the pages, and the ends.

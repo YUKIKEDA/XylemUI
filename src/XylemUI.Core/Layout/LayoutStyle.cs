@@ -59,9 +59,14 @@ internal readonly record struct LayoutStyle
 
     /// <summary>
     /// Gets the width divided by the height that an automatic size follows from the other axis (CSS's <c>aspect-ratio</c>);
-    /// NaN, the default, or a value that is not positive sets none.
+    /// NaN, the default, or a value that is not positive or not finite sets none, and is kept as NaN: an infinite ratio would make a
+    /// side infinite through it, and CSS takes a degenerate ratio for <c>auto</c> (Issue #1188).
     /// </summary>
-    public float AspectRatio { get; init; } = float.NaN;
+    public float AspectRatio
+    {
+        get;
+        init => field = float.IsFinite(value) && value > 0 ? value : float.NaN;
+    } = float.NaN;
 
     /// <summary>
     /// Gets a value indicating whether the node and its subtree take no part in the layout (CSS's <c>display: none</c>, row

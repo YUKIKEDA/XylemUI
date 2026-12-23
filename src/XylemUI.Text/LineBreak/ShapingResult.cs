@@ -366,6 +366,10 @@ internal sealed class ShapingResult
         float width = 0;
         float withSpaces = 0;
 
+        // The line's soft hyphen is shaped as a hyphen by the part that reaches the line's end: the tail, or the head when no place
+        // in the line is safe to break at.
+        int hyphenAt = line.Hyphenated ? line.End - 1 : -1;
+
         // The head: shaped from the line's start, with no text before it as context.
         if (headEnd > line.Start)
         {
@@ -374,7 +378,7 @@ internal sealed class ShapingResult
                 Math.Min(headEnd, tailStart),
                 contextStart: line.Start,
                 contextEnd: line.End,
-                hyphenAt: -1,
+                hyphenAt,
                 shaper,
                 result,
                 trimmed,
@@ -390,10 +394,9 @@ internal sealed class ShapingResult
             Append(_glyphs[g], result, trimmed, ref width, ref withSpaces);
         }
 
-        // The tail: shaped up to the line's end, with no text after it as context, and its soft hyphen as a hyphen.
+        // The tail: shaped up to the line's end, with no text after it as context.
         if (tailStart < line.End)
         {
-            int hyphenAt = line.Hyphenated ? line.End - 1 : -1;
             ShapeAgain(
                 tailStart,
                 line.End,

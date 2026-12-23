@@ -92,28 +92,37 @@ internal sealed unsafe class Win32Clipboard : IClipboardBackend
                 return null;
             }
 
-            var memory = (HGLOBAL)data.Value;
-            var text = (char*)GlobalLock(memory);
-            if (text == null)
-            {
-                return null;
-            }
-
-            try
-            {
-                // The text ends at its NUL, inside the memory's size.
-                var units = new ReadOnlySpan<char>(text, (int)(GlobalSize(memory) / sizeof(char)));
-                int end = units.IndexOf('\0');
-                return new string(end < 0 ? units : units[..end]);
-            }
-            finally
-            {
-                _ = GlobalUnlock(memory);
-            }
+            return ReadText((HGLOBAL)data.Value);
         }
         finally
         {
             _ = CloseClipboard();
+        }
+    }
+
+    /// <summary>
+    /// Reads the text of a <c>CF_UNICODETEXT</c> block that another process may have written: to its first null, and never past the
+    /// block's end.
+    /// </summary>
+    /// <param name="memory">The block.</param>
+    /// <returns>The text, or <see langword="null"/> when the block cannot be locked.</returns>
+    internal static string? ReadText(HGLOBAL memory)
+    {
+        var text = (char*)GlobalLock(memory);
+        if (text is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            var units = new ReadOnlySpan<char>(text, (int)Math.Min(GlobalSize(memory) / sizeof(char), int.MaxValue));
+            int end = units.IndexOf('\0');
+            return new string(end < 0 ? units : units[..end]);
+        }
+        finally
+        {
+            _ = GlobalUnlock(memory);
         }
     }
 

@@ -248,7 +248,18 @@ internal sealed partial class WindowInput
             timestamp,
             PointerType.Mouse
         );
-        Route(PointerEventKind.Click, node, input, bubbleOnly: true, fromKey: true);
+
+        // A batch, as for the pointer's and the keys' input: assistive technology's click comes in none, and a handler that removes the
+        // node must not remove it before the handlers above it ran (Issue #1182).
+        ReactiveRuntime.EnterBatch();
+        try
+        {
+            Route(PointerEventKind.Click, node, input, bubbleOnly: true, fromKey: true);
+        }
+        finally
+        {
+            ReactiveRuntime.ExitBatch();
+        }
     }
 
     /// <summary>
@@ -276,7 +287,15 @@ internal sealed partial class WindowInput
             timestamp,
             PointerType.Mouse
         );
-        RunLinkClick(ranges.Links[link], leaf, input);
+        ReactiveRuntime.EnterBatch();
+        try
+        {
+            RunLinkClick(ranges.Links[link], leaf, input);
+        }
+        finally
+        {
+            ReactiveRuntime.ExitBatch();
+        }
     }
 
     /// <summary>
@@ -613,6 +632,13 @@ internal sealed partial class WindowInput
             // Before the route, from the node the press starts at (design §7, "Focus on a press", Avalonia's FocusManager). A tree
             // with a node that takes the focus while disabled starts from the node hit, which may be disabled (design §13.1).
             _tree.Focus.FocusFromPress(_tree.FocusableWhenDisabledNodes > 0 && !captured ? PressStart(input, target) : target);
+
+            // A part that a key holds pressed, and kept the focus: the first press alone counts, so this one makes no click (design
+            // §7, "The button's keys", Issue #1707).
+            if (!_tree.PressedByKey.IsNone && IsSelfOrDescendant(target, _tree.PressedByKey))
+            {
+                pointer.ClickOrigin = default;
+            }
         }
 
         Route(PointerEventKind.Down, target, input, bubbleOnly: false);
@@ -1006,7 +1032,7 @@ internal sealed partial class WindowInput
         for (int i = 0; i < count; i++)
         {
             NodeHandle node = pointer.Pressed[i];
-            if (_tree.Nodes.IsAlive(node) && !HeldByAnother(pointer, node, pressed: true))
+            if (_tree.Nodes.IsAlive(node) && node != _tree.PressedByKey && !HeldByAnother(pointer, node, pressed: true))
             {
                 _tree.SetPseudoState(node, PseudoState.Pressed, on: false);
             }
