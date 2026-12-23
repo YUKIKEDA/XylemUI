@@ -363,12 +363,12 @@ public sealed class FluentCommandPaletteTests
 
         public static async Task<Palette> StartAsync(HeadlessOptions window, CommandPaletteOptions? options = null)
         {
-            ActionRegistry.Register(Copy.Name, static () => new Copy());
-            ActionRegistry.Register(Cafe.Name, static () => new Cafe());
-            ActionRegistry.Register(LongName.Name, static () => new LongName());
-            ActionRegistry.Title<Copy>(static () => "Copy");
-            ActionRegistry.Title<Cafe>(static () => Cafe.Title);
-            ActionRegistry.Title<LongName>(static () => LongName.Title);
+            ActionRegistry.Register(Copy.Name, typeof(Copy), static () => new Copy());
+            ActionRegistry.Register(Cafe.Name, typeof(Cafe), static () => new Cafe());
+            ActionRegistry.Register(LongName.Name, typeof(LongName), static () => new LongName());
+            ActionRegistry.Title(typeof(Copy), static () => "Copy");
+            ActionRegistry.Title(typeof(Cafe), static () => Cafe.Title);
+            ActionRegistry.Title(typeof(LongName), static () => LongName.Title);
             var isOpen = Signal.Create(false);
             Element target = default;
             HeadlessApp app = await HeadlessApp.StartAsync(
