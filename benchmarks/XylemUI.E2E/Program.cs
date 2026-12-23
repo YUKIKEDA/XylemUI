@@ -310,8 +310,9 @@
 //   titlebar [--mica]          a window whose tree draws its title bar, for the owner's checks on real hardware (row TB1);
 //                              --mica shows Mica behind it
 //   app-startup <exe> [--app-args <args>] [--at x,y | --at-logical x,y] [--runs N] [--idle]   an app's launch to its marker color on the display, and its close (row V1d)
-//   input-latency --presentmon <exe> --app <exe> [--app-args a] [--static] [--covered] [--presses N] [--runs N]
-//                              the space key, injected, to the display of the marker it switches (row R3, InputLatency.cs);
+//   input-latency --presentmon <exe> --app <exe> [--app-args a] [--static] [--covered] [--presses N] [--runs N] [--key k]
+//                              the space key (or T or C of the widget windows), injected, to the display of the marker it
+//                              switches (rows R3 and M1b, InputLatency.cs);
 //                              presents_seen (the app's presents PresentMon traced, all runs) and presents_per_second_min (the
 //                              lowest run's presents over its trace) show whether the app animated: about one a refresh when
 //                              animated; with --static, PresentMon can count fewer presents than the keys shown

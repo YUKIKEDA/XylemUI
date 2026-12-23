@@ -14,8 +14,10 @@ namespace XylemUI.E2E;
 // comparison apps (benchmarks/compare, and XylemUI.E2E's own `app`): each switches its marker between #3366CC and #CC6633 on the
 // space key. PresentMon traces the app in the same run, for its input-to-display columns and its present modes.
 //   input-latency --presentmon <exe> --app <exe> [--app-args <args>] [--name <label>] [--static] [--covered]
-//                 [--presses N] [--runs N]
+//                 [--presses N] [--runs N] [--key space|t|c]
 //     --static   the app draws once and stays idle (otherwise it animates its 1,000 rectangles)
+//     --key      the key pressed: space (the default) switches the marker alone; T and C are the theme switch and the change of
+//                every text of the widget windows (row M1b), which switch the marker in the same handler as their change
 //     --covered  XylemUI.E2E's animated app, topmost, covers the app window's lower right quarter, away from the marker
 // The keys reach only the app: the app window is made the foreground window with one click on it, after the window under the
 // click point is read and found to be the app's, and before each key the foreground window is read again; a run stops with an
@@ -50,6 +52,14 @@ internal static unsafe class InputLatency
         bool covered = args.Contains("--covered");
         int presses = int.Parse(External.Option(args, "--presses") ?? "200", CultureInfo.InvariantCulture);
         int runs = int.Parse(External.Option(args, "--runs") ?? "1", CultureInfo.InvariantCulture);
+        string keyName = External.Option(args, "--key") ?? "space";
+        ushort key = keyName switch
+        {
+            "space" => (ushort)VK.VK_SPACE,
+            "t" => (ushort)'T',
+            "c" => (ushort)'C',
+            _ => throw new ArgumentException($"--key is space, t, or c, not '{keyName}'."),
+        };
         string appArgs = (prefix + (isStatic ? " --static" : string.Empty)).Trim();
         _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
 
@@ -69,7 +79,7 @@ internal static unsafe class InputLatency
             for (int run = 0; run < runs; run++)
             {
                 string csv = Path.Combine(work, $"input{run}.csv");
-                lost += MeasureRun(presentMon, app, appArgs, covered, presses, seed: run, csv, toDisplay, presentMonInput, modes, presentRates);
+                lost += MeasureRun(presentMon, app, appArgs, covered, presses, key, seed: run, csv, toDisplay, presentMonInput, modes, presentRates);
             }
         }
         catch (InvalidOperationException stopped)
@@ -89,6 +99,7 @@ internal static unsafe class InputLatency
         report.Text("name", name);
         report.Text("app_args", appArgs);
         report.Text("scene", isStatic ? "static" : "animated");
+        report.Text("key", keyName);
         report.Number("covered", covered ? 1 : 0);
         report.Number("presses", presses * runs);
         report.Number("lost", lost);
@@ -112,6 +123,7 @@ internal static unsafe class InputLatency
         string appArgs,
         bool covered,
         int presses,
+        ushort key,
         int seed,
         string csv,
         List<double> toDisplay,
@@ -189,7 +201,7 @@ internal static unsafe class InputLatency
 
                 uint expected = shown == Marker ? PressedMarker : Marker;
                 long sent = Stopwatch.GetTimestamp();
-                Press();
+                Press(key);
                 if (WaitForMarker(duplication, context, pixel, point, expected, expected, out long presentQpc) == expected)
                 {
                     toDisplay.Add(Stopwatch.GetElapsedTime(sent, presentQpc).TotalMilliseconds);
@@ -321,14 +333,14 @@ internal static unsafe class InputLatency
         return color;
     }
 
-    // A space key down and up, injected into the OS input queue.
-    private static void Press()
+    // A key down and up, injected into the OS input queue.
+    private static void Press(ushort key)
     {
         INPUT* keys = stackalloc INPUT[2];
         keys[0] = default;
         keys[0].type = InputKeyboard;
-        keys[0].ki.wVk = VK.VK_SPACE;
-        keys[0].ki.wScan = (ushort)MapVirtualKeyW(VK.VK_SPACE, MAPVK_VK_TO_VSC);
+        keys[0].ki.wVk = key;
+        keys[0].ki.wScan = (ushort)MapVirtualKeyW(key, MAPVK_VK_TO_VSC);
         keys[1] = keys[0];
         keys[1].ki.dwFlags = KEYEVENTF_KEYUP;
         if (SendInput(2, keys, sizeof(INPUT)) != 2)

@@ -6,13 +6,17 @@ namespace XylemUI.E2E;
 // The windows of the widget scenarios (row M1b, Issue #1769) for the measurements from outside the process (`external`,
 // `input-latency`), as XylemApp.Run opens an app's window, with the Fluent theme as the root wrapper. Each window is 1,860 x 980
 // logical pixels, which fits a 1,920 x 1,080 panel at 100 % with the title bar and the taskbar, and starts with the marker of
-// M1a's scene: a box of 40 x 40 at the client area's top left in #3366CC, which the space key switches to #CC6633 and back.
+// M1a's scene: a box of 40 x 40 at the client area's top left in #3366CC, which the space key switches to #CC6633 and back. The
+// scene's own key (T or C) switches the marker too, in the same handler as its change, so that `input-latency --key` times the
+// key to the first present of the frame that shows the change.
 //
-//   app --buttons  1,000 Fluent.Buttons of the small size (64 x 24, Fluent v9's smallest button) over their numbers 000 to 999,
+//   app --buttons  1,000 Fluent.Buttons of the small size (64 x 24, Fluent v9's smallest button) over their numbers 000 to 999
+//                  in Segoe UI,
 //                  in rows of 28 with a gap of 2 under the marker, so that every button is on the screen. The theme is the light
 //                  one, asked for the window; the T key switches it to the dark one and back (the theme switch of design §11.3).
 //   app --texts    10,000 text leaves in 100 rows of 100 under the marker, the tree of resize-text with a text of its own for each
-//                  leaf ("日本語のテキスト" and its number) in Yu Gothic UI at 14 px; the leaves shrink with their row and wrap. The C
+//                  leaf ("日本語のテキスト" and its number) in Yu Gothic UI at 14 px. Each leaf is 1 % of its row wide (18.6 px), so
+//                  that every framework gives it the same width (a share of the row, not its content's minimum), and wraps. The C
 //                  key changes every leaf's text at once to another text of the same length and back.
 //
 // The comparison apps (benchmarks/compare) show the same trees in the same window size.
@@ -66,7 +70,9 @@ internal static class WidgetApps
             rows[r + 1] = Elements.Row(cells).Gap(2);
         }
 
-        return Keys(Elements.Column(rows).Gap(2), marked, Key.T, () => isDark.Set(!isDark.Get()));
+        // Segoe UI in every app: the OS's UI font, which XylemUI takes when no family is asked for, is Yu Gothic UI on a Japanese
+        // Windows.
+        return Keys(Elements.Column(rows).Gap(2).FontFamily("Segoe UI"), marked, Key.T, () => isDark.Set(!isDark.Get()));
     }
 
     private static Element TextsRoot()
@@ -83,7 +89,7 @@ internal static class WidgetApps
                 int index = (r * TextColumns) + c;
                 string first = $"日本語のテキスト{index:D5}";
                 string second = $"日本語の文字列で{index:D5}";
-                cells[c] = Elements.Text(() => other.Get() ? second : first);
+                cells[c] = Elements.Text(() => other.Get() ? second : first).WidthFraction(0.01f);
             }
 
             rows[r + 1] = Elements.Row(cells);
@@ -114,6 +120,7 @@ internal static class WidgetApps
             else if (e.Key == key)
             {
                 change();
+                marked.Set(!marked.Get());
             }
         });
 }

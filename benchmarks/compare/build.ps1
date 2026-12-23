@@ -25,7 +25,10 @@ Invoke-Step 'Avalonia (NativeAOT)' {
     dotnet publish (Join-Path $root 'Avalonia') -c Release -r win-x64 -o (Join-Path $Out 'avalonia')
 }
 
-# Flutter: the Windows runner comes from `flutter create`, with the window set to 800 x 600 like the others.
+# Flutter: the Windows runner comes from `flutter create`, with the window set to 800 x 600 like the others. The widget windows of
+# row M1b (--buttons, --texts) take a client area of 1,860 x 980 as the other apps do: the runner's size is the whole window's
+# (Win32Window::Create passes it to CreateWindow with WS_OVERLAPPEDWINDOW), so the frame is added with AdjustWindowRectEx at
+# 96 DPI, which the runner then scales by the monitor's DPI (exact at the measuring monitor's 100 %).
 $flutter = Join-Path $root 'flutter'
 Push-Location $flutter
 try {
@@ -36,7 +39,8 @@ try {
     }
 
     $main = Join-Path $flutter 'windows\runner\main.cpp'
-    (Get-Content $main -Raw) -replace 'Win32Window::Size size\(\d+, \d+\);', 'Win32Window::Size size(800, 600);' | Set-Content $main -NoNewline
+    $size = 'Win32Window::Size size(800, 600); if (wcsstr(command_line, L"--buttons") || wcsstr(command_line, L"--texts")) { RECT client{0, 0, 1860, 980}; ::AdjustWindowRectEx(&client, WS_OVERLAPPEDWINDOW, FALSE, 0); size = Win32Window::Size(client.right - client.left, client.bottom - client.top); }'
+    (Get-Content $main -Raw) -replace 'Win32Window::Size size\(\d+, \d+\);[^\r\n]*', $size.Replace('$', '$$') | Set-Content $main -NoNewline
     Invoke-Step 'Flutter (release)' { flutter build windows --release }
     $built = Join-Path $flutter 'build\windows\x64\runner\Release'
     Copy-Item -Recurse -Force (Join-Path $built '*') (New-Item -ItemType Directory -Force (Join-Path $Out 'flutter')).FullName
