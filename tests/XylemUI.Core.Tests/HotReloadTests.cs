@@ -141,8 +141,9 @@ public sealed class HotReloadTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - Signals are kept. A headless window whose root is a box of 200 x 100 with a <c>VirtualFor</c> of 50 items, rows 20 high,
-    ///   each row making a signal recorded by its item; the list's state is the test's. Scrolled to item 30 at the start.
+    /// - Signals are kept. A headless window whose root is a box of 200 x 100 with a <c>VirtualFor</c> of 50 items, rows 20 high
+    ///   (a fixed extent, so that the kept position is the same row), each row making a signal recorded by its item; the list's
+    ///   state is the test's. Scrolled to item 30 at the start.
     ///
     /// Steps:
     /// - Record the rows' signals; rebuild; pump.
@@ -172,7 +173,8 @@ public sealed class HotReloadTests
                         rows[row.Get()] = mark;
                         return Box().Height(20);
                     },
-                    state
+                    state,
+                    new VirtualOptions { FixedExtent = 20 }
                 )
         );
         state.ScrollToIndex(30, ScrollAlign.Top);
