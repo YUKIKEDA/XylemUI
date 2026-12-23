@@ -244,6 +244,10 @@
   "@timePickerHourLabel": {"x-xylem-flutter": "material"},
   "timePickerMinuteLabel": "分",
   "@timePickerMinuteLabel": {"x-xylem-flutter": "material"},
+  "transferMoveLeftLabel": "選んだ項目を左へ移す",
+  "transferMoveRightLabel": "選んだ項目を右へ移す",
+  "transferRemoveLabel": "削除",
+  "transferSelectAllLabel": "すべて選択",
   "treeSelectMoreTagsLabel": "+{count}",
   "viewLicensesButtonLabel": "ライセンスを表示",
   "@viewLicensesButtonLabel": {"x-xylem-flutter": "material"}

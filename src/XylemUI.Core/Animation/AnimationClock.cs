@@ -12,6 +12,12 @@ internal abstract class Ticking
     internal int Slot { get; set; } = -1;
 
     /// <summary>
+    /// Gets or sets how many times it was put in the list (<see cref="AnimationClock.Add"/>), also while it was there: a thing that
+    /// ends in its tick but was put in again during it, such as an animation an effect reverses on the value of its end, stays.
+    /// </summary>
+    internal int Starts { get; set; }
+
+    /// <summary>
     /// Moves it to a frame's time.
     /// </summary>
     /// <param name="now">The frame's time (<see cref="WindowFrames.FrameTime"/>).</param>
@@ -65,11 +71,12 @@ internal sealed class AnimationClock(UiTree tree)
     public bool Ticking { get; private set; }
 
     /// <summary>
-    /// Puts a thing in the list, if it is not there, and asks for a frame.
+    /// Puts a thing in the list, if it is not there, and asks for a frame; a thing that ends in the tick that puts it in again stays.
     /// </summary>
     /// <param name="item">The thing.</param>
     public void Add(Ticking item)
     {
+        item.Starts++;
         if (item.Slot >= 0)
         {
             return;
@@ -125,8 +132,10 @@ internal sealed class AnimationClock(UiTree tree)
                     continue;
                 }
 
+                // A thing put in again during its tick (by an effect that watches what it set) runs on from the next frame.
                 Ticking item = _running[i];
-                if (!item.Tick(now))
+                int starts = item.Starts;
+                if (!item.Tick(now) && item.Starts == starts)
                 {
                     Remove(item);
                 }

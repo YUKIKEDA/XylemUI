@@ -14,8 +14,8 @@ public static partial class Primitive
     /// Makes a button: a box that holds the content, takes clicks, has the pressed pseudo-state while the left button is down on it,
     /// and takes the focus, from a press and from Tab (design §2.13). While it has the focus, Enter clicks it on each down, repeats
     /// included, and Space presses it on the down and clicks it on the up; the focus lost while Space is down releases it without a
-    /// click (design §7, "The button's keys"). A key's click has a <see cref="PointerEvent.ClickCount"/> of 0. It sets no background
-    /// and no color of text.
+    /// click. Of Space and a pointer that press it together, the first alone counts (design §7, "The button's keys"). A key's click has
+    /// a <see cref="PointerEvent.ClickCount"/> of 0. It sets no background and no color of text.
     /// </summary>
     /// <param name="content">The content: a node of the current tree with no parent.</param>
     /// <param name="onClick">What a click runs, in the scope current now (<see cref="ElementExtensions.OnClick"/>).</param>
@@ -105,10 +105,12 @@ public static partial class Primitive
             else if (e.Key == Key.Space)
             {
                 e.StopPropagation();
-                if (!e.IsRepeat)
+
+                // The first press alone counts: while the pointer holds the button, Space does nothing (Issue #1707).
+                if (!e.IsRepeat && (tree.Nodes.GetRef(pressed).Pseudo & PseudoState.Pressed) == 0)
                 {
                     _spaceDown = true;
-                    tree.SetPseudoState(pressed, PseudoState.Pressed, on: true);
+                    tree.PressByKey(pressed, on: true);
                 }
             }
         }
@@ -141,7 +143,7 @@ public static partial class Primitive
             _spaceDown = false;
             if (tree.Nodes.IsAlive(pressed))
             {
-                tree.SetPseudoState(pressed, PseudoState.Pressed, on: false);
+                tree.PressByKey(pressed, on: false);
             }
         }
     }
@@ -351,8 +353,8 @@ internal static class Roles
     public static AccessibilityInfo Meter { get; } = new() { Role = SemanticsRole.Meter };
 
     /// <summary>
-    /// Gets the information of an informational or successful info bar, read when the person is idle (design §13.1, "The status and
-    /// notification group", "InfoBar").
+    /// Gets the information of an informational or successful info bar (design §13.1, "The status and notification group", "InfoBar")
+    /// and of the text a tab overview shows with no card, read when the person is idle.
     /// </summary>
     public static AccessibilityInfo Status { get; } = new() { Role = SemanticsRole.Status };
 

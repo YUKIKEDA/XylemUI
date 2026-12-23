@@ -479,6 +479,12 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
     public float ContentLength() => _tiles?.ContentLength() ?? (_count == 0 ? 0 : PositionOf(_count) - _gap);
 
     /// <inheritdoc/>
+    public bool SizedByContent { get; set; }
+
+    /// <inheritdoc/>
+    public bool LengthChanged { get; set; }
+
+    /// <inheritdoc/>
     public float ScrollableEnd() => _paddingStart + ContentLength() + _paddingEnd;
 
     /// <inheritdoc/>
@@ -743,6 +749,21 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
 
     /// <inheritdoc/>
     public bool FocusIndex(int index, ScrollAlign align)
+    {
+        // In a batch: an effect that reads the offset, or a handler of the focus, can change the items, which waits until the row is
+        // made and has the focus (Issue #1168).
+        ReactiveRuntime.EnterBatch();
+        try
+        {
+            return FocusRow(index, align);
+        }
+        finally
+        {
+            ReactiveRuntime.ExitBatch();
+        }
+    }
+
+    private bool FocusRow(int index, ScrollAlign align)
     {
         ScrollToIndex(index, align);
         if (!Scope.IsAlive(_rowsOwner))
@@ -1429,7 +1450,7 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
                     try
                     {
                         element = _render(value);
-                        ErrorNode.Verify(_tree, element, "A row of VirtualFor must return a node of the same tree with no parent.");
+                        ErrorNode.Verify(_tree, element, "A row of VirtualFor must return a node of the same tree with no parent.", _box);
                     }
                     catch (Exception exception) when (exception is not InvariantViolationException)
                     {
@@ -1836,6 +1857,13 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
     private void Teardown()
     {
         _list?.RemoveListener(this);
+
+        // The state can outlive the list, and can be another list's already (Issue #1168).
+        if (ReferenceEquals(_state.Host, this))
+        {
+            _state.Host = null;
+        }
+
         if (!_tree.Nodes.IsAlive(_box))
         {
             return;

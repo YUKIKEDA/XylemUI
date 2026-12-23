@@ -340,6 +340,9 @@ public static partial class Fluent
     /// <param name="style">The values of the look the app sets; <see langword="null"/> for the theme's alone.</param>
     /// <param name="size">The size.</param>
     /// <returns>The hyperlink button.</returns>
+    /// <remarks>
+    /// An app that makes the URI from data it does not trust checks its scheme first (<see cref="ILauncher.LaunchUriAsync"/>).
+    /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="navigateUri"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="size"/> is not a value of its enum.</exception>
     /// <exception cref="ArgumentException">The content is no node, is of another tree, or has a parent.</exception>

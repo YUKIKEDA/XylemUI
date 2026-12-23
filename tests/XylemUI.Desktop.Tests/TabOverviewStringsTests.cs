@@ -51,12 +51,11 @@ public sealed class TabOverviewStringsTests
         Assert.True(app.Focus(field));
         app.Keyboard.Type("x");
         _ = app.PumpAndSettle();
-        _ = Assert.Single(app.FindByRole(SemanticsRole.Text, "タブが見つかりません"));
-        _ = Assert.Single(app.FindByRole(SemanticsRole.Text, "他のキーワードを試してください"));
+        _ = Assert.Single(app.FindByRole(SemanticsRole.Status, "タブが見つかりません 他のキーワードを試してください"));
 
         _ = app.Keyboard.Press(Key.Escape);
         items.Set([]);
         _ = app.PumpAndSettle();
-        _ = Assert.Single(app.FindByRole(SemanticsRole.Text, "開いているタブはありません"));
+        _ = Assert.Single(app.FindByRole(SemanticsRole.Status, "開いているタブはありません"));
     }
 }

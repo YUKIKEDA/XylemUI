@@ -15,6 +15,7 @@ internal unsafe struct RowBuffer : IDisposable
     private ID3D11Buffer* _buffer;
     private ID3D11ShaderResourceView* _view;
     private int _rows;
+    private bool _mapped;
 
     /// <summary>
     /// Gets the view the pixel shader reads.
@@ -50,14 +51,23 @@ internal unsafe struct RowBuffer : IDisposable
 
         D3D11_MAPPED_SUBRESOURCE mapped;
         HResults.ThrowIfFailed(context->Map((ID3D11Resource*)_buffer, 0, D3D11_MAP.D3D11_MAP_WRITE_DISCARD, 0, &mapped), "ID3D11DeviceContext::Map");
+        _mapped = true;
         return new Span<Vector4>(mapped.pData, rows);
     }
 
     /// <summary>
-    /// Ends the writes of <see cref="Map"/>.
+    /// Ends the writes of <see cref="Map"/>; does nothing when the buffer is not mapped, as after a <see cref="Map"/> that failed
+    /// (Issue #1157).
     /// </summary>
     /// <param name="context">The immediate context.</param>
-    public readonly void Unmap(ID3D11DeviceContext* context) => context->Unmap((ID3D11Resource*)_buffer, 0);
+    public void Unmap(ID3D11DeviceContext* context)
+    {
+        if (_mapped)
+        {
+            context->Unmap((ID3D11Resource*)_buffer, 0);
+            _mapped = false;
+        }
+    }
 
     /// <summary>
     /// Releases the buffer and its view.
@@ -75,13 +85,18 @@ internal unsafe struct RowBuffer : IDisposable
             _ = _buffer->Release();
             _buffer = null;
         }
+
+        // With no buffer it holds no rows, so that the next Map makes one again after a grow that failed (Issue #1157).
+        _rows = 0;
+        _mapped = false;
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private void Grow(ID3D11Device* device, int rows)
     {
+        int grown = Math.Max(rows, _rows * 2);
         Dispose();
-        Allocate(device, Math.Max(rows, _rows * 2));
+        Allocate(device, grown);
     }
 
     private void Allocate(ID3D11Device* device, int rows)
@@ -93,6 +108,7 @@ internal unsafe struct RowBuffer : IDisposable
             BindFlags = (uint)D3D11_BIND_FLAG.D3D11_BIND_SHADER_RESOURCE,
             CPUAccessFlags = (uint)D3D11_CPU_ACCESS_FLAG.D3D11_CPU_ACCESS_WRITE,
         };
+        BufferCreationFaults.ThrowIfAsked();
         ID3D11Buffer* buffer;
         HResults.ThrowIfFailed(device->CreateBuffer(&description, null, &buffer), "ID3D11Device::CreateBuffer");
         var view = new D3D11_SHADER_RESOURCE_VIEW_DESC
