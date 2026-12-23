@@ -13,8 +13,9 @@ public static partial class Fluent
     /// Makes a date picker (<see cref="Primitive.DatePicker(Signal{DateOnly?}, DatePickerOptions?)"/>) in the box of
     /// <see cref="TextField(Signal{string}, TextFieldOptions?, InputAppearance, InputSize?)"/> of the outline appearance, in the size
     /// of the Fluent field around it and 296 wide at least: the day, the month, and the year share its width as WinUI's 78, 132, and
-    /// 78 with a line of <see cref="FluentColors.ColorNeutralStroke2"/> between them. Its popup, as wide as the field, is Fluent's
-    /// popup surface around columns of nine rows of 40, one band of <see cref="FluentColors.ColorBrandBackground"/> across them behind the row in the
+    /// 78 with a line of <see cref="FluentColors.ColorNeutralStroke2"/> between them, in
+    /// <see cref="FluentColors.ColorNeutralForeground4"/> while no date is chosen and they show the columns' names. Its popup, as wide
+    /// as the field, is Fluent's popup surface around columns of nine rows of 40, one band of <see cref="FluentColors.ColorBrandBackground"/> across them behind the row in the
     /// middle, and a confirm and a cancel button that show a checkmark and a cross.
     /// </summary>
     /// <param name="value">The date chosen, <see langword="null"/> for none, written both ways.</param>
@@ -37,13 +38,14 @@ public static partial class Fluent
         Func<Element, Element>? field = given.Field;
         Func<Element, Element>? panel = given.Panel;
         Func<PickerButton, Element, Element>? button = given.Button;
+        IReadOnlySignal<bool> empty = Computed.Create(() => value.Get() is null);
         return Primitive.DatePicker(
             value,
             given with
             {
                 Field = row =>
                 {
-                    Element framed = look.DateField(row);
+                    Element framed = look.DateField(row, empty);
                     return field?.Invoke(framed) ?? framed;
                 },
                 Panel = content =>
@@ -161,7 +163,8 @@ public static partial class Fluent
         public PickerLook Look { get; }
 
         // A date picker's field: Fluent's outline Input around the row of its texts, at least the picker's width (W line 238).
-        public Element DateField(Element texts)
+        // Without a value the texts are the columns' names, in the Input's placeholder color (the owner's decision, Issue #1002).
+        public Element DateField(Element texts, IReadOnlySignal<bool> empty)
         {
             Element frame = Elements.Row(ThemeLayout.Grow(texts)).MinWidth(_width);
             _frame = frame;
@@ -175,7 +178,10 @@ public static partial class Fluent
                 _field,
                 Signal.Create(false),
                 _style
-            );
+            )
+            {
+                Empty = empty,
+            };
             dress.Dress(frame, texts, default);
             _dress = dress;
             return frame;

@@ -121,7 +121,7 @@ internal static class KeymapLookup
     }
 
     // The order of the matching: the deeper condition, then the row added later.
-    private static bool Wins(int depth, int order, int otherDepth, int otherOrder) =>
+    private static bool Wins(int depth, long order, int otherDepth, long otherOrder) =>
         depth > otherDepth || (depth == otherDepth && order > otherOrder);
 
     // Whether a row's action is the one asked for: of the type alone when no value was given, and with the same arguments
