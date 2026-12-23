@@ -368,14 +368,22 @@ public static partial class Primitive
                 }
             }
 
-            foreach (Section section in _gone)
+            _tree.Focus.HoldMoves();
+            try
             {
-                if (_tree.Nodes.IsAlive(section.Root))
+                foreach (Section section in _gone)
                 {
-                    _tree.Focus.Lose(section.Root);
-                }
+                    if (_tree.Nodes.IsAlive(section.Root))
+                    {
+                        _tree.Focus.Lose(section.Root);
+                    }
 
-                Scope.Dispose(section.Scope);
+                    Scope.Dispose(section.Scope);
+                }
+            }
+            finally
+            {
+                _tree.Focus.ReleaseMoves();
             }
 
             moved |= _gone.Count > 0 || at != _order.Count;

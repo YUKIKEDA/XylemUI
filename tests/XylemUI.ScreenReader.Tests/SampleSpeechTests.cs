@@ -125,6 +125,7 @@ public sealed class SampleSpeechTests
     /// - Tab to Wrap lines and press Space; Tab to Select all and press Space three times; Tab to the radios and press Down twice.
     /// - Tab to Volume: Right, Page Up, Home, End. Tab to each thumb of Price; on the first, End.
     /// - Tab to Rating and press Right; Tab to Color and press Right; Tab to Angle and press Right.
+    /// - Tab to Fruit and press Down; Tab to Drink and press Down.
     ///
     /// Expected:
     /// - Wrap lines is a check box, not checked and then checked; Select all starts partly checked and goes round not checked,
@@ -133,6 +134,8 @@ public sealed class SampleSpeechTests
     /// - Volume is a slider at 40 and reads 41, 51, 0, and 100; Price's thumbs are sliders at 20 and 80, and the first stops at 80.
     /// - Rating is a slider read as "評価、3 / 5" in ja ("Rating, 3 of 5" in en) and then 4; Color is a group with #0078D4 checked,
     ///   and Right checks #FFB900; Angle is a slider at 25, then 26.
+    /// - Fruit is a combo box with the value Apple, then Banana; Drink, with nothing chosen, reads its placeholder, then Tea
+    ///   (Issue #1660).
     /// </remarks>
     [Theory]
     [InlineData("ja")]
@@ -163,6 +166,10 @@ public sealed class SampleSpeechTests
         int colorRight = keys.Add("right");
         int angle = keys.Add("tab");
         int angleRight = keys.Add("right");
+        int fruit = keys.Add("tab");
+        int fruitDown = keys.Add("down");
+        int drink = keys.Add("tab");
+        int drinkDown = keys.Add("down");
 
         SpeechLog log = NvdaRun.Run("Selection", locale, keys.Text);
 
@@ -190,6 +197,10 @@ public sealed class SampleSpeechTests
         log.AssertSaid(colorRight, "#FFB900 ラジオボタン チェック", "#FFB900 radio button checked");
         log.AssertSaid(angle, "Angle スライダー 25", "Angle slider 25");
         log.AssertSaid(angleRight, "26");
+        log.AssertSaid(fruit, "Fruit コンボボックス Apple 折りたたみ", "Fruit combo box Apple collapsed");
+        log.AssertSaid(fruitDown, "Banana");
+        log.AssertSaid(drink, "Drink コンボボックス Choose a drink 折りたたみ", "Drink combo box Choose a drink collapsed");
+        log.AssertSaid(drinkDown, "Tea");
     }
 
     /// <summary>
@@ -198,13 +209,13 @@ public sealed class SampleSpeechTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - samples/Selection: after the parts of row B2a, a transfer of Apple, Banana, Cherry (disabled), Date, and Elderberry with the
-    ///   search, the titles Available and Chosen, and Date chosen.
+    /// - samples/Selection: after the parts of row B2a and the selects Fruit and Drink, a transfer of Apple, Banana, Cherry
+    ///   (disabled), Date, and Elderberry with the search, the titles Available and Chosen, and Date chosen.
     /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
     ///
     /// Steps:
-    /// - Tab nine times, past the parts of row B2a, to the left list's "all" check box; Tab past the search field to the left list;
-    ///   Space; Tab to the button that moves right.
+    /// - Tab eleven times, past the parts of row B2a and the two selects, to the left list's "all" check box; Tab past the search
+    ///   field to the left list; Space; Tab to the button that moves right.
     ///
     /// Expected:
     /// - The check box is read as "Select all", not checked; the list's row as "Apple"; the button as "Move selected right" (in
@@ -217,7 +228,7 @@ public sealed class SampleSpeechTests
     public void Selection_Transfer_ReadsTheNamesOfItsParts(string locale)
     {
         var keys = new KeySteps();
-        _ = keys.Add("tab", 9);
+        _ = keys.Add("tab", 11);
         int all = keys.Add("tab");
         _ = keys.Add("tab");
         int apple = keys.Add("tab");
