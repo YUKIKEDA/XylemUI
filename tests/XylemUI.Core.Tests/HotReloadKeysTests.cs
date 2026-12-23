@@ -168,7 +168,7 @@ public sealed class HotReloadKeysTests(UiThreadFixture ui)
                         static item => item,
                         row =>
                         {
-                            rows[row.Peek()] = Count([]);
+                            rows[row.Get()] = Count([]);
                             return Box();
                         }
                     );
@@ -227,7 +227,7 @@ public sealed class HotReloadKeysTests(UiThreadFixture ui)
                 Column()
                     .For(items, row =>
                     {
-                        rows[row.Peek()] = Count([]);
+                        rows[row] = Count([]);
                         return Box();
                     });
 
@@ -282,8 +282,8 @@ public sealed class HotReloadKeysTests(UiThreadFixture ui)
                         row =>
                         {
                             // A looping list shows an item in each copy; the first copy's row is the one recorded.
-                            _ = rows.TryAdd(row.Peek(), Count([]));
-                            made.Add(row.Peek());
+                            _ = rows.TryAdd(row.Get(), Count([]));
+                            made.Add(row.Get());
                             return Box().Height(20);
                         },
                         state,
@@ -295,7 +295,7 @@ public sealed class HotReloadKeysTests(UiThreadFixture ui)
             scene.Start();
             if (!loop)
             {
-                state.ScrollToIndex(30, ScrollAlign.Start);
+                state.ScrollToIndex(30, ScrollAlign.Top);
                 scene.Draw();
             }
 
