@@ -1,5 +1,8 @@
+using TerraFX.Interop.Windows;
+using XylemUI.Platform.Windows;
 using XylemUI.Testing;
 using XylemUI.Text;
+using static TerraFX.Interop.Windows.Windows;
 using static XylemUI.Elements;
 
 namespace XylemUI.Desktop.Tests;
@@ -115,7 +118,77 @@ public sealed class StartupCloseTests(UiThreadFixture ui)
             Assert.Equal(0, code);
         });
 
-    // A host with no OS: its loop does not wait.
+    /// <summary>
+    /// A message loop that runs while the last window is destroyed, and drops what it takes, does not take the quit of the app's loop
+    /// (design §6.0.1, "アプリが終わる時").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A host that runs the real Win32 loop (<see cref="Win32MessageLoop"/>), with a window of the test's own, not the OS's, whose
+    ///   end empties the thread's message queue. It stands for code of the OS that runs messages there: the test does not say that
+    ///   Windows does so.
+    ///
+    /// Steps:
+    /// - Run an app with one window, and ask the window to close at the loop's first iteration.
+    ///
+    /// Expected:
+    /// - <c>Run</c> returns 0 before the watchdog. The window's end came once.
+    /// </remarks>
+    [Fact]
+    public void Run_MessagesRunInsideTheWindowsEnd_DoNotTakeTheQuit() =>
+        ui.Invoke(() =>
+        {
+            int emptied = 0;
+            using var watchdog = new LoopWatchdog();
+            var host = new ClosingHost("never")
+            {
+                Dispatcher = Win32MessageLoop.Dispatcher,
+                Loop = Win32MessageLoop.Run,
+                OnQuit = Win32MessageLoop.Quit,
+                OnWindowGone = () =>
+                {
+                    emptied++;
+                    EmptyMessageQueue();
+                },
+            };
+            bool asked = false;
+            Win32MessageLoop.IterationHook = () =>
+            {
+                if (watchdog.Expired)
+                {
+                    Win32MessageLoop.Quit(1);
+                }
+                else if (!asked)
+                {
+                    asked = true;
+                    Assert.True(host.Window!.Core.CloseRequested());
+                }
+            };
+            Func<IPlatformApp>? registered = PlatformHostRegistry.Factory;
+            PlatformHostRegistry.Factory = () => host;
+            int code;
+            try
+            {
+                code = XylemApp.Run(Box, new WindowOptions("Startup close test", 100, 80));
+            }
+            finally
+            {
+                PlatformHostRegistry.Factory = registered;
+                Win32MessageLoop.IterationHook = null;
+            }
+
+            Assert.False(watchdog.Expired);
+            Assert.Equal(0, code);
+            Assert.Equal(1, emptied);
+        });
+
+    private static unsafe void EmptyMessageQueue()
+    {
+        MSG message;
+        while (PeekMessageW(&message, HWND.NULL, 0, 0, PM.PM_REMOVE)) { }
+    }
+
+    // A host with no OS: its loop does not wait, unless the test gives it one.
     private sealed class ClosingHost(string at) : IPlatformApp
     {
         private int _exitCode = -1;
@@ -124,11 +197,17 @@ public sealed class StartupCloseTests(UiThreadFixture ui)
 
         public Action? InLoop { get; set; }
 
+        public Func<int>? Loop { get; init; }
+
+        public Action<int>? OnQuit { get; init; }
+
+        public Action? OnWindowGone { get; init; }
+
         private readonly TestFontProvider _fonts = new();
 
         public ClosingWindow? Window { get; private set; }
 
-        public UiDispatcher Dispatcher { get; } = new(static () => { });
+        public UiDispatcher Dispatcher { get; init; } = new(static () => { });
 
         public IFontProvider Fonts => _fonts;
 
@@ -146,10 +225,15 @@ public sealed class StartupCloseTests(UiThreadFixture ui)
 
         public IGlyphRasterizer CreateRasterizer() => new HeadlessGlyphs();
 
-        public IPlatformWindow OpenWindow(WindowCore core, WindowSpec spec) => Window = new ClosingWindow(core, spec.Title, at, Log);
+        public IPlatformWindow OpenWindow(WindowCore core, WindowSpec spec) => Window = new ClosingWindow(core, spec.Title, at, Log, OnWindowGone);
 
         public int Run()
         {
+            if (Loop is not null)
+            {
+                return Loop();
+            }
+
             InLoop?.Invoke();
             _ = Dispatcher.Drain();
             return _exitCode;
@@ -159,6 +243,7 @@ public sealed class StartupCloseTests(UiThreadFixture ui)
         {
             _exitCode = exitCode;
             Log.Add("quit " + exitCode);
+            OnQuit?.Invoke(exitCode);
         }
 
         public void Wake() { }
@@ -167,7 +252,7 @@ public sealed class StartupCloseTests(UiThreadFixture ui)
     }
 
     // A window that closes at one point of its opening.
-    private sealed class ClosingWindow(WindowCore core, string title, string at, List<string> log) : IPlatformWindow
+    private sealed class ClosingWindow(WindowCore core, string title, string at, List<string> log, Action? onGone) : IPlatformWindow
     {
         private readonly HeadlessTarget _target = new(null);
         private bool _closed;
@@ -246,6 +331,7 @@ public sealed class StartupCloseTests(UiThreadFixture ui)
         {
             IsDisposed = true;
             log.Add("window gone");
+            onGone?.Invoke();
         }
     }
 
