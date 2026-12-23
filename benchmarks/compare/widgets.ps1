@@ -8,13 +8,19 @@
 #            and C in --texts (every text changed); the scene's key switches the marker in the same handler as its change
 # Each run appends one JSON line to <Built>/widgets.jsonl.
 #   ./benchmarks/compare/widgets.ps1 -Built <build.ps1 -Out> -PresentMon <PresentMon-2.6.0-x64.exe> [-Rounds 6] [-Presses 100]
+#       [-Check] [-Until HH:MM]
+# -Check runs the size part alone and keeps a picture of each window's client area in <Built>/check (<app>-<scene>.png), to see
+# that the four draw the same scene (the texts break after every character in all four, WidgetApps.cs). -Until stops before a
+# window would open less than 20 s before that time of today, so that a run keeps to the window of time it was given.
 # The key runs click once on each app's window and send it keys: nobody uses the machine while they run. Run it at a monitor
 # at 100 %: the sizes are logical pixels, and Flutter's runner adds its frame at 96 DPI (build.ps1).
 param(
     [Parameter(Mandatory = $true)][string]$Built,
     [Parameter(Mandatory = $true)][string]$PresentMon,
     [int]$Rounds = 6,
-    [int]$Presses = 100
+    [int]$Presses = 100,
+    [switch]$Check,
+    [string]$Until
 )
 
 $ErrorActionPreference = 'Stop'
@@ -27,6 +33,13 @@ $apps = @(
 )
 $scenes = @(@{ Flag = '--buttons'; Keys = @('space', 't') }, @{ Flag = '--texts'; Keys = @('space', 'c') })
 $results = Join-Path $Built 'widgets.jsonl'
+$deadline = if ($Until) { [datetime]::ParseExact($Until, 'HH:mm', [Globalization.CultureInfo]::InvariantCulture) } else { [datetime]::MaxValue }
+if ((Get-Date).AddSeconds(20) -gt $deadline) { throw "It is past $Until less 20 s: no window opens." }
+
+# Stops the script when the next window would open less than 20 s before -Until.
+function Assert-Time([string]$What) {
+    if ((Get-Date).AddSeconds(20) -gt $deadline) { throw "Stopped before $What`: it would end after $Until." }
+}
 
 Add-Type -Namespace Widgets -Name Native -MemberDefinition @'
 [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
@@ -35,11 +48,18 @@ public struct Rect { public int Left, Top, Right, Bottom; }
 public static extern bool GetClientRect(System.IntPtr window, out Rect rect);
 [System.Runtime.InteropServices.DllImport("user32.dll")]
 public static extern bool SetProcessDpiAwarenessContext(System.IntPtr context);
+[System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+public struct Point { public int X, Y; }
+[System.Runtime.InteropServices.DllImport("user32.dll")]
+public static extern bool ClientToScreen(System.IntPtr window, ref Point point);
+[System.Runtime.InteropServices.DllImport("user32.dll")]
+public static extern bool SetForegroundWindow(System.IntPtr window);
 '@
 # Per-monitor aware v2, so that the client area reads in the monitor's pixels, not scaled to 96 DPI.
 [void][Widgets.Native]::SetProcessDpiAwarenessContext([IntPtr]-4)
 
-function Read-ClientSize([string]$App, [string]$Arguments) {
+function Read-ClientSize([string]$App, [string]$Arguments, [string]$Picture) {
+    Assert-Time "$App $Arguments"
     $process = Start-Process -FilePath $App -ArgumentList $Arguments -PassThru
     try {
         $deadline = (Get-Date).AddSeconds(10)
@@ -52,7 +72,27 @@ function Read-ClientSize([string]$App, [string]$Arguments) {
         Start-Sleep -Seconds 1
         $rect = New-Object Widgets.Native+Rect
         [void][Widgets.Native]::GetClientRect($process.MainWindowHandle, [ref]$rect)
-        return @($rect.Right - $rect.Left, $rect.Bottom - $rect.Top)
+        $width = $rect.Right - $rect.Left
+        $height = $rect.Bottom - $rect.Top
+        if ($Picture) {
+            # The scene has drawn by now in every app (10,000 texts take well under 3 s); the window is brought to the front first.
+            [void][Widgets.Native]::SetForegroundWindow($process.MainWindowHandle)
+            Start-Sleep -Seconds 3
+            $origin = New-Object Widgets.Native+Point
+            [void][Widgets.Native]::ClientToScreen($process.MainWindowHandle, [ref]$origin)
+            $bitmap = New-Object System.Drawing.Bitmap $width, $height
+            $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
+            try {
+                $graphics.CopyFromScreen($origin.X, $origin.Y, 0, 0, $bitmap.Size)
+                $bitmap.Save($Picture, [System.Drawing.Imaging.ImageFormat]::Png)
+            }
+            finally {
+                $graphics.Dispose()
+                $bitmap.Dispose()
+            }
+        }
+
+        return @($width, $height)
     }
     finally {
         if (-not $process.HasExited) { $process.Kill() }
@@ -66,24 +106,40 @@ function Get-Order([int]$Round) {
     return @($apps[$shift..($apps.Count - 1)]) + @(if ($shift -gt 0) { $apps[0..($shift - 1)] })
 }
 
+if ($Check) {
+    Add-Type -AssemblyName System.Drawing
+    $pictures = New-Item -ItemType Directory -Force (Join-Path $Built 'check')
+}
+
+$wrongSizes = @()
 $shell = New-Object -ComObject Shell.Application
 $shell.MinimizeAll()
 try {
     foreach ($scene in $scenes) {
         foreach ($app in $apps) {
-            $size = Read-ClientSize $app.App ($app.Prefix + $scene.Flag)
+            $picture = if ($Check) { Join-Path $pictures "$($app.Name)$($scene.Flag).png" } else { $null }
+            $size = Read-ClientSize $app.App ($app.Prefix + $scene.Flag) $picture
             $line = [ordered]@{ scenario = 'widgets-size'; name = $app.Name; scene = $scene.Flag; width = $size[0]; height = $size[1] } | ConvertTo-Json -Compress
             $line | Add-Content -Path $results -Encoding utf8
             if ($size[0] -ne 1860 -or $size[1] -ne 980) {
-                throw "$($app.Name) $($scene.Flag) has a client area of $($size[0]) x $($size[1]), not 1860 x 980."
+                $wrong = "$($app.Name) $($scene.Flag) has a client area of $($size[0]) x $($size[1]), not 1860 x 980."
+                # -Check reads every window before it stops, so that one short check shows all of them.
+                if (-not $Check) { throw $wrong }
+                $wrongSizes += $wrong
             }
         }
+    }
+
+    if ($Check) {
+        if ($wrongSizes.Count -gt 0) { throw ($wrongSizes -join ' ') }
+        return
     }
 
     for ($round = 1; $round -le $Rounds; $round++) {
         foreach ($scene in $scenes) {
             foreach ($app in (Get-Order $round)) {
                 $arguments = ($app.Prefix + $scene.Flag)
+                Assert-Time "round $round, $($app.Name) $($scene.Flag) external"
                 Write-Host "==> round $round, $($app.Name) $($scene.Flag) external"
                 $line = & $e2e external --presentmon $PresentMon --app $app.App --name "$($app.Name) $($scene.Flag)" --runs 1 --app-args $arguments @($app.Frames)
                 if ($LASTEXITCODE -ne 0) { throw "external failed for $($app.Name) $($scene.Flag) with exit code $LASTEXITCODE." }
@@ -93,6 +149,7 @@ try {
             foreach ($key in $scene.Keys) {
                 foreach ($app in (Get-Order $round)) {
                     $arguments = ($app.Prefix + $scene.Flag)
+                    Assert-Time "round $round, $($app.Name) $($scene.Flag) key $key"
                     Write-Host "==> round $round, $($app.Name) $($scene.Flag) key $key"
                     $line = & $e2e input-latency --presentmon $PresentMon --app $app.App --name "$($app.Name) $($scene.Flag)" --presses $Presses --key $key --app-args $arguments
                     if ($LASTEXITCODE -ne 0) { throw "input-latency failed for $($app.Name) $($scene.Flag) $key with exit code $LASTEXITCODE." }
