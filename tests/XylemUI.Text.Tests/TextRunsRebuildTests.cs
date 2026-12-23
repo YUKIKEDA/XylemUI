@@ -282,5 +282,7 @@ public sealed class TextRunsRebuildTests(UiThreadFixture ui) : IDisposable
 
             return new FontMatch(capital ? capitals : font, end - start, 1);
         }
+
+        public IReadOnlyList<FontFamilyName> FontFamilies(TextLanguage language) => [];
     }
 }
