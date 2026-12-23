@@ -15,6 +15,7 @@ using static TerraFX.Interop.Windows.Windows;
 //   share    an app thread (57 Hz or as fast as it can) and a UI thread at 60 Hz, with one texture (1) and with three (3):
 //              copy     copy on the notice                      frame    copy the newest at the start of the UI's frame
 //              direct   read in place while the frame is drawn  ...done  the app gives a frame once its GPU work is finished
+//              relay    a thread and a device of the UI library's own copy on the notice, and give the UI's frame a finished copy
 //              apart    the same load, with nothing shared
 //   d3d12    a D3D12 texture copied into the shared D3D11 one through a shared fence
 //   pixels   the CPU pixel buffer: UpdateSubresource, and a dynamic texture copied into the drawn one
@@ -42,7 +43,8 @@ switch (scene)
                 foreach (bool paced in (bool[])[true, false])
                 {
                     foreach (
-                        string form in (string[])["apart", "copy1", "frame1", "direct1", "copy3", "frame3", "direct3", "frame3done", "direct3done"]
+                        string form in (string[])
+                            ["apart", "copy1", "frame1", "direct1", "copy3", "frame3", "direct3", "frame3done", "direct3done", "relay1", "relay3"]
                     )
                     {
                         Scenes.Share(form, w, h, heavy, paced, seconds);
@@ -240,10 +242,23 @@ internal static unsafe class Scenes
         bool copiesInFrame = form.StartsWith("frame");
         bool apart = form == "apart";
         bool inPlace1 = form == "direct1";
+        bool relays = form.StartsWith("relay");
+        Gpu? relay = relays ? new Gpu(ui.Adapter(), false) : null;
         var slots = new SharedTexture[count];
         for (int i = 0; i < count; i++)
         {
-            slots[i] = new SharedTexture(app, ui, width, height);
+            slots[i] = new SharedTexture(app, relays ? relay! : ui, width, height);
+        }
+
+        // The relay's copies, which the UI reads in place.
+        SharedTexture[] read = slots;
+        if (relays)
+        {
+            read = new SharedTexture[3];
+            for (int i = 0; i < read.Length; i++)
+            {
+                read[i] = new SharedTexture(relay!, ui, width, height);
+            }
         }
 
         // The app's thread. The keys: 0 = the app may draw, 1 = a frame is ready; "direct1" is one texture both take with key 0, and
@@ -254,7 +269,10 @@ internal static unsafe class Scenes
         var appWait = new List<double>(65536);
         var appFrame = new List<double>(65536);
         var appGpu = new GpuTimer(app);
-        long[] begun = new long[count];
+        long[] begun = new long[3];
+        long[] copied = new long[3];
+        var ready1 = new ConcurrentQueue<int>();
+        var relayGpu = relays ? new GpuTimer(relay!) : null;
         ID3D11Query* appDone = app.Query(D3D11_QUERY.D3D11_QUERY_EVENT);
         bool stop = false;
         bool count0 = false;
@@ -323,6 +341,65 @@ internal static unsafe class Scenes
             }
         });
 
+        var relayThread = new Thread(() =>
+        {
+            try
+            {
+                ID3D11Query* relayDone = relay!.Query(D3D11_QUERY.D3D11_QUERY_EVENT);
+                for (int i = 0; !Volatile.Read(ref stop); )
+                {
+                    _ = notice.WaitOne(20);
+                    int newest = -1;
+                    while (frames.TryDequeue(out int index))
+                    {
+                        if (newest >= 0)
+                        {
+                            _ = SharedTexture.Take(slots[newest].UiMutex, 1, 1000);
+                            Gpu.Check(slots[newest].UiMutex->ReleaseSync(0), "ReleaseSync");
+                        }
+
+                        newest = index;
+                    }
+
+                    if (newest < 0)
+                    {
+                        continue;
+                    }
+
+                    // The oldest copy the UI has given back; the newest frame waits for it, as the app draws on.
+                    SharedTexture to = read[i % 3];
+                    while (!SharedTexture.Take(to.AppMutex, 0, 100))
+                    {
+                        if (Volatile.Read(ref stop))
+                        {
+                            return;
+                        }
+                    }
+
+                    _ = SharedTexture.Take(slots[newest].UiMutex, 1, 1000);
+                    copied[i % 3] = begun[newest];
+                    relayGpu!.Begin();
+                    relay.Context->CopyResource((ID3D11Resource*)to.AppTexture, (ID3D11Resource*)slots[newest].UiTexture);
+                    relayGpu.End();
+                    Gpu.Check(slots[newest].UiMutex->ReleaseSync(0), "ReleaseSync");
+                    relay.Context->End((ID3D11Asynchronous*)relayDone);
+                    relay.Context->Flush();
+                    while (!relay.Done(relayDone))
+                    {
+                        Thread.SpinWait(50);
+                    }
+
+                    Gpu.Check(to.AppMutex->ReleaseSync(1), "ReleaseSync");
+                    ready1.Enqueue(i % 3);
+                    i++;
+                }
+            }
+            catch (Exception e)
+            {
+                failure = e;
+            }
+        });
+
         ID3D11Texture2D* own = ui.Texture(width, height, Drawn);
         ID3D11ShaderResourceView* ownSource = ui.Source(own);
         ID3D11Texture2D* targetTexture = ui.Texture(width, height, Drawn);
@@ -366,12 +443,12 @@ internal static unsafe class Scenes
         int Newest()
         {
             int newest = -1;
-            while (frames.TryDequeue(out int index))
+            while ((relays ? ready1 : frames).TryDequeue(out int index))
             {
                 if (newest >= 0 && !inPlace1)
                 {
-                    TakeUi(slots[newest], 1);
-                    Gpu.Check(slots[newest].UiMutex->ReleaseSync(0), "ReleaseSync");
+                    TakeUi(read[newest], 1);
+                    Gpu.Check(read[newest].UiMutex->ReleaseSync(0), "ReleaseSync");
                     skipped++;
                 }
 
@@ -389,12 +466,12 @@ internal static unsafe class Scenes
             int newest = Newest();
             if (newest >= 0)
             {
-                TakeUi(slots[newest], 1);
+                TakeUi(read[newest], 1);
                 shown = begun[newest];
                 copyGpu.Begin();
-                ui.Context->CopyResource((ID3D11Resource*)own, (ID3D11Resource*)slots[newest].UiTexture);
+                ui.Context->CopyResource((ID3D11Resource*)own, (ID3D11Resource*)read[newest].UiTexture);
                 copyGpu.End();
-                Gpu.Check(slots[newest].UiMutex->ReleaseSync(0), "ReleaseSync");
+                Gpu.Check(read[newest].UiMutex->ReleaseSync(0), "ReleaseSync");
                 ui.Context->Flush();
                 copyCpu.Add(Ms(Stopwatch.GetTimestamp() - start));
             }
@@ -420,6 +497,11 @@ internal static unsafe class Scenes
         }
 
         thread.Start();
+        if (relays)
+        {
+            relayThread.Start();
+        }
+
         long uiPeriod = Stopwatch.Frequency / 60;
         long begin = Stopwatch.GetTimestamp();
         long warm = begin + (Stopwatch.Frequency / 2);
@@ -490,11 +572,11 @@ internal static unsafe class Scenes
             else if (inPlace1)
             {
                 frames.Clear();
-                TakeUi(slots[0], 0);
+                TakeUi(read[0], 0);
                 shown = begun[0];
                 Spin(0.3);
-                Quad(slots[0].UiSource);
-                Gpu.Check(slots[0].UiMutex->ReleaseSync(0), "ReleaseSync");
+                Quad(read[0].UiSource);
+                Gpu.Check(read[0].UiMutex->ReleaseSync(0), "ReleaseSync");
             }
             else
             {
@@ -503,8 +585,8 @@ internal static unsafe class Scenes
                 {
                     if (current >= 0)
                     {
-                        TakeUi(slots[current], 1);
-                        Gpu.Check(slots[current].UiMutex->ReleaseSync(0), "ReleaseSync");
+                        TakeUi(read[current], 1);
+                        Gpu.Check(read[current].UiMutex->ReleaseSync(0), "ReleaseSync");
                     }
 
                     current = newest;
@@ -512,11 +594,11 @@ internal static unsafe class Scenes
 
                 if (current >= 0)
                 {
-                    TakeUi(slots[current], 1);
-                    shown = begun[current];
+                    TakeUi(read[current], 1);
+                    shown = (relays ? copied : begun)[current];
                     Spin(0.3);
-                    Quad(slots[current].UiSource);
-                    Gpu.Check(slots[current].UiMutex->ReleaseSync(1), "ReleaseSync");
+                    Quad(read[current].UiSource);
+                    Gpu.Check(read[current].UiMutex->ReleaseSync(1), "ReleaseSync");
                 }
             }
 
@@ -532,6 +614,12 @@ internal static unsafe class Scenes
 
         Volatile.Write(ref stop, true);
         thread.Join();
+        if (relays)
+        {
+            relayThread.Join();
+            copyGpu.Times.AddRange(relayGpu!.Times);
+        }
+
         if (failure is not null)
         {
             throw failure;
@@ -544,7 +632,7 @@ internal static unsafe class Scenes
                 + $"{Us("app_acquire", appWait)},{Us("app_frame", appFrame)},{Us("app_gpu", appGpu.Times)},{Us("ui_acquire", uiWait)},{Us("ui_draw_gpu", drawGpu.Times)},"
                 + $"{Us("ui_copy_gpu", copyGpu.Times)},{Us("ui_draw_cpu", drawCpu)},{Us("ui_copy_cpu", copyCpu)},{Us("ui_frame_done", finished)},{Us("age", age)},\"pixel\":\"{pixel:X8}\"}}"
         );
-        foreach (SharedTexture slot in slots)
+        foreach (SharedTexture slot in relays ? [.. slots, .. read] : slots)
         {
             slot.Release();
         }
