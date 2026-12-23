@@ -1029,9 +1029,15 @@ public static partial class PrimitiveKeyBindings
 
 **ツリーから選ぶ Select（TreeSelect）**
 
-- **複数を選んだ時に箱に出すもの（問い 9 で決定）:** 3 通りから選べ、既定は下の項目だけを出す。Ant Design 5.29.3 の `showCheckedStrategy` と同じで、既定は `SHOW_CHILD` である（`tree-select/index.en-US.md` 69 行目、rc-tree-select v5.27.0 の `strategyUtil.ts` 5〜7 行目）。複数を選ぶ形は、行 B4 のツリーの三つの状態のチェック（`TreeOptions.Checked` と `LinkChecks`）を使う。箱の中は、行 B9 の TokenField のトークンで出す。
-- **読み上げ（問い 10 で決定）:** 箱は ComboBox で、開く一覧はツリーである。APG（`w3c/aria-practices` `cd214bd34a`）は、一覧がツリーの時に `aria-haspopup="tree"` にすると書く（`combobox-pattern.html` 410〜411 行目）。Ant は、箱を listbox の一覧を持つ combobox として伝える（rc-select v14.16.8 の `Input.tsx` 74〜76 行目）。その一覧の役は tree である（rc-tree v5.13.1 の `NodeList.tsx` 332 行目）。XylemUI は、APG のとおり、一覧がツリーであることを伝える。キーは、APG の「Tree Popup Keyboard Interaction」（同じファイル 312 行目から）に従う。
-- **検索（問い 11 の 2 つと決定（10）（Issue #1595 のコメント 7960052540）で決定。大文字と小文字の扱いは提案（オーナーの確認待ち））:** 合った項目の祖先を残し、合った項目の子孫もすべて残す（問い 11）。検索の間はすべてを開き、検索を消すと前の開き方に戻る（決定（10）（Issue #1595 のコメント 7960052540））。検索は部分一致で、大文字と小文字を区別しない（提案。別の案は区別する形で、その時は「tokyo」で「Tokyo」が見つからない）。Ant の形である（rc-tree-select の `useFilterTreeData.ts` 25〜42 行目、`OptionList.tsx` 155〜158 行目）。検索の欄は、1 つを選ぶ時は既定で出さず、複数を選ぶ時は出す（Ant の `tree-select/index.en-US.md` 70 行目）。欄は行 B9 の SearchField を使う。
+- **複数を選んだ時に箱に出すもの（問い 9 で決定）:** 3 通りから選べ、既定は下の項目だけを出す。Ant Design 5.29.3 の `showCheckedStrategy` と同じで、既定は `SHOW_CHILD` である（`tree-select/index.en-US.md` 69 行目、rc-tree-select v5.27.0 の `strategyUtil.ts` 5〜7 行目）。複数を選ぶ形は、行 B4 のツリーの三つの状態のチェック（`TreeOptions.Checked` と `LinkChecks`）を使う。箱の中のタグは、Primitive ではアプリが渡す関数（`tag`）で作る。テーマの `Fluent.TreeSelect` は、行 B9 の TokenField のトークンの見た目でタグを描く。
+- **読み上げ（問い 10 と[決定（12）](https://github.com/YUKIKEDA/XylemUI/issues/1595#issuecomment-7973288264)で決定。値の名前と形は提案（オーナーの確認待ち））:** 箱は ComboBox で、開く一覧はツリーである。APG（`w3c/aria-practices` `cd214bd34a`）は、一覧がツリーの時に `aria-haspopup="tree"` にすると書く（`combobox-pattern.html` 410〜411 行目）。Ant は、箱を listbox の一覧を持つ combobox として伝える（rc-select v14.16.8 の `Input.tsx` 74〜76 行目）。その一覧の役は tree である（rc-tree v5.13.1 の `NodeList.tsx` 332 行目）。XylemUI は、APG のとおり、一覧がツリーであることを箱にも書く（決定（12））。Core に `AccessibilityInfo.Popup`（`SemanticsPopup.Tree`）を足し、Windows は AccessKit の `has_popup` から UIA の AriaProperties の `haspopup=tree` を出す（§4.4.1「行の例外」）。キーは、APG の「Tree Popup Keyboard Interaction」（同じファイル 312 行目から）に従う。
+- **検索（問い 11 の 2 つと決定（10）（Issue #1595 のコメント 7960052540）で決定。大文字と小文字の扱いは提案（オーナーの確認待ち））:** 合った項目の祖先を残し、合った項目の子孫もすべて残す（問い 11）。検索の間はすべてを開き、検索を消すと前の開き方に戻る（決定（10）（Issue #1595 のコメント 7960052540））。検索は部分一致で、大文字と小文字を区別しない（提案。別の案は区別する形で、その時は「tokyo」で「Tokyo」が見つからない）。Ant の形である（rc-tree-select の `useFilterTreeData.ts` 25〜42 行目、`OptionList.tsx` 155〜158 行目）。検索は、1 つを選ぶ時は既定で使わず、複数を選ぶ時は使う（Ant の `tree-select/index.en-US.md` 70 行目）。
+- **検索の文字を打つ場所（[決定（14）](https://github.com/YUKIKEDA/XylemUI/issues/1595#issuecomment-7973367258)で決定。キーの細部は提案（オーナーの確認待ち））:** 検索が有効な時は、箱の中に文字を打つ。1 つを選ぶ形では値の表示の後ろに、複数を選ぶ形ではタグと「+N」の後ろに、行 B9 の TextField を置く。Ant の形である（rc-select の `BaseSelect/index.tsx` 496 行目）。文字がある間は、1 つを選ぶ形の値の表示を隠す（rc-select v14.16.8 の `SingleSelector.tsx` 61 行目と 119 行目）。この時の箱は、利用者が文字を打てる ComboBox（行 B9 の「候補の一覧を付けた欄の役」と同じく、欄自身が ComboBox で、`Editable`）で、`Popup` は Tree である。フォーカスは欄に残り、ツリーの行はフォーカスを取らない。欄の `ActiveDescendant` が、ツリーの「今の行」を指す。今の行は、行の見た目の `IsSelected` で示す。APG のツリーの一覧が「動いた先を選ぶ」と書く形である。キーは、Ant が欄から一覧へ渡すものに合わせる（rc-tree-select v5.27.0 の `OptionList.tsx` 274〜300 行目）。上下の矢印・PageUp・PageDown は今の行を動かし、左右の矢印は今の節を閉じる・開く（ツリーのキーと同じ）。Enter は、1 つを選ぶ形では今の行を選んで閉じ、複数を選ぶ形では今の行のチェックを切り替える。Esc と Alt+↑ は閉じる。Tab と Shift+Tab は、検索の有無によらず、ツリーを閉じて、箱から次（前）の部品へフォーカスを移す。Select の一覧と同じで、Avalonia の ComboBox も Tab で閉じる（`ComboBox.cs` 277〜280 行目）。Home と End は欄の文字のキーのままにする（提案。別の案は Home と End もツリーに渡す形で、その時は欄の中でキャレットを端に動かせない）。閉じた欄では、↓ と Alt+↓ と文字を打つことが開く。今の行は、開いた時と検索の文字が変わった時に決める。検索の文字があれば、合った最初の選べる節である。無ければ、1 つを選ぶ形では値の節、それ以外は最初の行である（rc-tree-select の `OptionList.tsx` 247〜266 行目）。閉じると検索の文字を空にする（提案。rc-select の既定の形）。合う節が無い時は、一覧に `noResultsFound` の文字（「No results found」/「一致する検索結果はありません」）を出す。
+- **検索の間のチェック（提案（オーナーの確認待ち））:** 複数を選ぶ形のチェックのつながりは、検索が隠した節を含めて、木の全体で数える。検索中に親をチェックすると、隠れた子孫もチェックされる。祖先の状態も、見えている子でなく、すべての子から決める。rc-tree-select は、絞る前のデータの全体でチェックをつなぐ（`TreeSelect.tsx` 228 行目の `useDataEntities(mergedTreeData)` と `useCheckedKeys.ts` 23〜27 行目）。ツリーに `LinkChecks` を渡すと、見えている子だけでつなぐことになるので、TreeSelect はツリーのつなぎを切り、自分で全体のチェックを数えてツリーに渡す（`TreeOptions` の内部の `CheckOf` と `ToggleCheck`）。
+- **選べない節のチェック（[決定](https://github.com/YUKIKEDA/XylemUI/pull/1606#issuecomment-7978007153)）:** 複数を選ぶ形で親のチェックを切り替えても、選べない節（`IsEnabled` が `false`）のチェックは変えない。選べない節の下の節にも、親の切り替えは届かない。親の状態は、選べる子だけで数える。選べない節と、子がすべて選べない節の状態は、その節のキーがチェックの集合にあるかで決める。親を外しても、チェックされた選べない子はそのまま残り、箱にはそのタグが出る（× は付かない）。Ant Design の形である（rc-tree-select v5.27.0 が使う rc-tree v5.13.1 の `src/utils/conductUtil.ts`。付ける時は 47〜53 行目、外す時は 119〜131 行目で、選べない子を飛ばす。親の状態は 58〜89 行目・135〜162 行目で、選べない子を除いて数え、選べない親は数えない）。行 B4 のツリーの `LinkChecks` は、この行では変えない
+- **開いた時のフォーカス（提案（オーナーの確認待ち））:** 検索を使わない形では、開くとフォーカスがツリーに入る。1 つを選ぶ形では値の行、それ以外は最初の行である。行 B1 の Select が値の行にフォーカスを置く形と同じである。値の節が閉じた節の下にある時は、その祖先を開いてから開く（別の案は、Ant のように祖先を開かず、最初の行に置く形。rc-tree-select は値の行へスクロールするだけで、`OptionList.tsx` 99〜103 行目、閉じた節の下の行は見えない）。
+- **箱に出すもの（[決定（13）](https://github.com/YUKIKEDA/XylemUI/issues/1595#issuecomment-7973326363)で決定。設定の名前は提案（オーナーの確認待ち））:** 1 つを選ぶ形の箱は、既定で値の節の文字を出す。アプリは、設定の関数（`Label`）で、出すものを替えられる。Ant の TreeSelect は `treeNodeLabelProp`（`tree-select/index.en-US.md` 90 行目）で出す項目を替え、Select は `labelRender`（`select/index.en-US.md` 132 行目）で出すものを関数で作る。XylemUI は、Select の形の関数にする。複数を選ぶ形で `MaxTags` を超えた分は、部品が「+3」の形で出す（文言 `treeSelectMoreTagsLabel`。Ant の `maxTagPlaceholder` の既定と同じ）。タグは横に並べる。
+- **名前の付け方（提案（オーナーの確認待ち））:** 検索を使わない形では、アプリが箱に付けた名前が ComboBox の名前になる。検索を使う形では、ComboBox は箱の中の欄なので、名前はフォームの欄（行 B12 の `Field`）のラベルで付ける。行 B9 の枠付きの TextField や NumberBox と同じである。
 
 ```csharp
 namespace XylemUI.Primitives;
@@ -1041,7 +1047,8 @@ public enum TreeSelectShown : byte { Children, Parents, All } // 既定は Child
 public sealed record TreeSelectOptions<T, TKey> where TKey : notnull
 {
     public TreeSelectShown Shown { get; init; }
-    public bool? Search { get; init; }        // null は「複数の時だけ出す」
+    public bool? Search { get; init; }        // null は「複数の時だけ」。true の時、文字は箱の中に打つ（決定（14））
+    public Func<T, Element>? Label { get; init; } // 1 つを選ぶ形の箱に出すもの。null は節の文字（決定（13））
     public int? MaxTags { get; init; }
     public Func<T, bool>? IsEnabled { get; init; }
     public Func<Element, Element>? Panel { get; init; }
@@ -1618,7 +1625,7 @@ public static Element Viewbox(Element content, ImageFit fit = ImageFit.Contain);
   - **Stepper の誤りの段のハイコントラスト（決定）:** Canvas の塗りに、`ButtonText` の枠と「!」を描く
   - **区切りの太い線（決定）:** ドラッグ中とフォーカス中の太さ 2 の線は、layout の幅 1 を変えずに中心をそろえて重ね、両側に 0.5 ずつはみ出して描く。区画は動かず、layout は走らない
 - **実装の 7a の作り（作者の判断。internal の口の名前と置き場で、オーナーの決定ではない）:**
-  - テーマが帯の中に届く口として、Primitives に internal の欄を足した。`TabStripOptions.Gap`（タブの間。円の形のタブの間を react-tabs の `useTabListStyles.styles.ts` 31〜54 行目の値で書く）、`TabStripOptions.ShrinkTabs`（横の帯の list の最小幅を外し、`Equal` のタブを最小の幅まで縮める。WinUI の `TabView.cpp` 1180〜1230 行目の clamp と同じ幅になる）、`Primitive.TryLaidOutBox`（滑る印が選ばれたタブの矩形を読む）、`Icon.cs` の `IconsMade`・`SizeIcons`（後から作られたアイコンにも、作られた時に大きさと間と色を書く）である。Primitives の公開の API は増やしていない
+  - テーマが帯の中に届く口として、Primitives に internal の欄を足した。`TabStripOptions.Gap`（タブの間。円の形のタブの間を react-tabs の `useTabListStyles.styles.ts` 31〜54 行目の値で書く）、`TabStripOptions.ShrinkTabs`（横の帯の list の最小幅を外し、`Equal` のタブを最小の幅まで縮める。WinUI の `TabView.cpp` 1180〜1230 行目の clamp と同じ幅になる）、`Primitive.TryLaidOutBox`（滑る印が選ばれたタブの矩形を読む）、`Icon.cs` の `IconsMade`・`SizeIcons`（後から作られたアイコンにも、作られた時に大きさと間と色を書く。走るのは、そのアイコンを中に持つ部品の Effect だけで、木のほかの部品の Effect は走らない。別の部品へ移したアイコンは新しいアイコンと数えず、移った先の部品が次に変わる時に書く。Issue #1614）である。Primitives の公開の API は増やしていない
   - `SplitViewOptions.HitThickness` の既定は Primitives で 8 なので、テーマは当たりの幅を書かない。アプリが渡した値はそのまま使う
   - 文書のタブの帯の背景と下の線は、テーマが `Leading` の中に置く横に広い背景の箱で描き、帯の根で横を切る（テーマは帯の list のノードに見た目を書けない）
 - **UIA で読んで直したこと（行 B3 の 7b の UIA のテストで見つけた。作者の判断で、オーナーの決定ではない）:**
@@ -4085,6 +4092,76 @@ public static Element MenuBar(IReadOnlyList<AppSubmenu> menus);     // 提案（
   | チェックとラジオの項目 | Fluent v9 の値 | `MenuItemCheckbox`・`MenuItemRadio` の styles（行は実装の 2 つ目の前にこの表へ書く） |
   | パレット、ショートカットの入力、絵文字の格子 | Fluent v9 に部品が無い | Fluent 2 のトークン（面、線、余白、文字の大きさ）から組み、どのトークンから作ったかを書く |
 
+**メニューバーの見た目（Issue #1324。値と名前は提案（オーナーの確認待ち））**
+
+窓の中のメニューバーに Theme.Fluent の見た目を付ける。対象は、§13.1「窓全体のアクセスキー・Label・メニューバー」の `MenuBar` と `MenuBarItem`、上の「アプリのメニューのデータ」の `MenuBar(IReadOnlyList<AppSubmenu>)` である。今の main の Theme.Fluent には、メニューバーの見た目が無い。Fluent v9 には MenuBar が無いので、バーと上の段の項目は WinUI の `controls/dev/MenuBar` から写す（行 B1〜B3 の規則、行 B5 の Q22）。開いたメニューは、上の表の Theme.Fluent のメニュー（`MenuList` と項目）を使う。
+
+WinUI は上と同じコミット `3f2cbed9` で読んだ。ファイルの略は次のとおりである。
+
+- `MB`: `controls/dev/MenuBar/MenuBar.xaml`
+- `MBI`: `controls/dev/MenuBar/MenuBarItem.xaml`
+- `MBT`: `controls/dev/MenuBar/MenuBar_themeresources.xaml`。暗は `Default` の辞書（4〜16 行目）、明は `Light`（17〜29 行目）、ハイコントラストは `HighContrast`（30〜42 行目）である
+- `MBC`: `controls/dev/MenuBar/MenuBarItem.cpp`
+- `BT`: `controls/dev/CommonStyles/Button_themeresources.xaml`。上の段の項目の文字は、項目の中の `Button`（MBI 56 行目）が描くので、文字の色は Button の資源から来る。暗は 34〜37 行目、ハイコントラストは 82〜85 行目、明は 132〜135 行目である
+- `G`: `dxaml/xcp/dxaml/themes/generic.xaml`。ハイコントラストの System の色（2021〜2099 行目）
+- `MI`: Fluent v9（`1f59fc2`）の `react-menu/library/src/components/MenuItem/useMenuItemStyles.styles.ts`
+
+寸法と文字:
+
+| 値 | 値の中身 | 元 |
+| --- | --- | --- |
+| バーの高さ | 40 以上 | MB 7 行目、MBT 44 行目 |
+| バーの地 | `colorSubtleBackground`（透明）。ハイコントラストも透明 | MB 5 行目、MBT 5・18・31 行目 |
+| 項目の並び | 左から横に並べる | MB 13〜17 行目 |
+| 項目の外の余白 | 四方に 4。バーの左の端から最初の項目まで 4、項目の間は 8 になる。項目の高さは、バーの 40 から上下の 4 を引いた 32 | MBI 8 行目、MBT 46 行目 |
+| 項目の中の余白 | 左右 10、上下 4。文字は上下の中央に置く | MBI 56 行目、MBT 45 行目 |
+| 項目の角丸 | `borderRadiusMedium`（4。WinUI の `ControlCornerRadius`） | MBI 9 行目 |
+| 文字 | Body1（14、Regular） | BT 163〜165 行目（`ControlContentThemeFontSize` の 14、`Normal`） |
+| 項目の枠 | 明と暗は無い。ハイコントラストは太さ 2 | MBT 11・24・37 行目 |
+| フォーカスの輪 | Fluent のボタンと同じ輪（`strokeWidthThick` の `colorStrokeFocus2` を項目の内側に描く）。WinUI は既定のフォーカスの輪を項目の外側 3 に描く（MBI 13〜14 行目）が、行 B3 の Expander の見出しと同じく、Fluent の輪にそろえる | 上の「Expander の色」の「見出しのフォーカスの輪」（行 B3） |
+
+色（明と暗の列の左は WinUI の資源で、右がそれを写した Fluent 2 のトークン）:
+
+| 状態 | 明と暗 | ハイコントラスト | 元 |
+| --- | --- | --- | --- |
+| 平常 | 地 `SubtleFillColorTransparent` → `colorSubtleBackground`。文字 `TextFillColorPrimary` → `colorNeutralForeground1` | 地は透明。文字は `ButtonText`。太さ 2 の枠も `ButtonText` | MBT 6〜7・12、19〜20・25、32〜33・38 行目。BT 34・82・132 行目。G 2043 行目 |
+| ホバー | 地 `SubtleFillColorSecondary` → `colorSubtleBackgroundHover`。文字 `TextFillColorPrimary` → `colorNeutralForeground1` | 地 `ButtonFace`。枠と文字 `Highlight` | MBT 8・13、21・26、34・39 行目。BT 35・83・133 行目。G 2021・2069・2071 行目 |
+| 押下 | 地 `SubtleFillColorTertiary` → `colorSubtleBackgroundPressed`。文字 `TextFillColorSecondary` → `colorNeutralForeground2` | 地 `ButtonFace`。枠と文字 `Highlight` | MBT 9・14、22・27、35・40 行目。BT 36・84・134 行目。G 2022・2069・2073 行目 |
+| 開いている（WinUI の `Selected`） | 地 `SubtleFillColorTertiary` → `colorSubtleBackgroundPressed`。文字は平常のまま | 地 `ButtonFace`。枠 `Highlight`。文字は平常のまま `ButtonText` | MBT 10・15、23・28、36・41 行目。G 2022・2073 行目。MBC 427〜430 行目 |
+| 使えない | 地は平常のまま。文字 `TextFillColorDisabled` → `colorNeutralForegroundDisabled` | 文字 `GrayText`。地と枠は平常のまま | BT 37・85・135 行目。G 2026 行目 |
+
+- **状態の重なり（提案（オーナーの確認待ち））:** XylemUI の疑似状態は、平常、ホバー、押下、開いている、の順に重なる（§2.13「親の状態に従う子の見た目」の重ねる順）。WinUI は押下とホバーを、開いているより強くする（MBC 417〜433 行目）。そのため、メニューの開いている項目にポインタが乗ると、WinUI はホバーの地になり、XylemUI は開いている地のままになる。違いは地の色の段 1 つ（明で #F5F5F5 と #E0E0E0）だけである。メニューのアンカーや選択の箱など、ほかの部品の Open とそろえるため、§2.13 の順に従う。開いている見た目（§7.3 の `.Open(PaintStyle)`）は地と枠だけを書き、文字の色は書かない。文字の色は、ホバーと押下の見た目のものがそのまま残る
+- **使えない項目:** WinUI の `MenuBarItem` は自分の Disabled の状態を持たない（MBI 33〜53 行目の `CommonStates` は 4 つだけ）。中の Button の Disabled（BT 211〜225 行目）が文字の色だけを変えるので、ハイコントラストの枠は平常の `ButtonText` のまま残る
+- **Alt か F10 で選んだ状態:** 選んだ項目にはフォーカスがある（§13.1「窓全体のアクセスキー・Label・メニューバー」の「選んだ状態」）ので、平常の見た目にフォーカスの輪を描く。WinUI の `Selected` はメニューの開いている間だけで（MBC 427〜430 行目）、選んだ状態の見た目を別に持たない
+- **トークンへの写し方:** 明と暗は、行 B5 の Q10 の対応表（`SubtleFillColor*` と `TextFillColor*`）をそのまま使う。ハイコントラストは、行 B3 の Expander と同じく、OS の色を持つトークンから読む。`ButtonFace` は `colorBrandBackground`、`ButtonText` は `colorNeutralForegroundOnBrand`、`Highlight` は `colorBrandBackgroundHover`、`GrayText` は `colorNeutralForegroundDisabled` である（`FluentColors.HighContrast`）
+- **アクセスキーの下線:** 下線は文字の範囲の色で描く（§4.8 の `TextDecoration` の `Color` が null）。そのため、どのテーマでも文字と同じ色になる。ハイコントラストでは、平常と開いている時は `ButtonText`、ホバーと押下では `Highlight`、使えない時は `GrayText` である。太さはフォントの下線の太さのまま（`Thickness` が 1）にする。WinUI はアクセスキーを下線ではなく、キーの印（KeyTips）で見せるので、写す元は無い
+- **開いたメニューの項目（Fluent v9 の MenuItem）:** 上の表の Theme.Fluent の項目に、データの形が使う 2 つの項目を足す。どちらも Fluent v9 の値である
+  - 動作の項目: 動作のキーを、行の右の端に caption1 の `colorNeutralForeground3` で出す（MI 96〜108 行目の `secondaryContent`。コマンドパレットのキーの表記と同じ）
+  - サブメニューの項目: 右の端に 20 の箱で `ChevronRight20Regular` を出し、ホバーの間は `ChevronRight20Filled` に替える（MI 121〜129 行目と 47〜52 行目、`useMenuItem.tsx` 16・27〜28 行目）。サブメニューの開いている間は、ホバーと同じ見た目にする（MI 156〜183 行目の `submenuOpen`）
+
+```csharp
+// XylemUI.Theme.Fluent の Fluent に足す（提案（オーナーの確認待ち））
+public static Element MenuBar(IReadOnlyList<AppSubmenu> menus);              // データから作る。開いたメニューは MenuList と Fluent の項目
+public static Element MenuBar(params ReadOnlySpan<Element> items);            // 手で並べる。items は下の MenuBarItem で作る
+public static Element MenuBarItem(Element content, Func<Element> panel);      // panel は MenuList で作る
+public static Element MenuItem(IAction action, Func<Computed<KeyBinding?>, Element> content);  // 動作の項目
+public static Element SubmenuItem(Element content, Func<Element> panel, bool enabled = true);
+```
+
+- **退けた案: 上の段の項目を Fluent v9 の MenuItem の値にする形。** Fluent v9 の Menu は開いたメニューの項目で、バーの項目の部品ではない。Fluent v9 に無い部品は WinUI から写す規則（行 B1〜B3、行 B5 の Q22）によって、バーは WinUI の値にする。Fluent v9 の MenuItem の値は次のとおりである
+  - 文字: 平常は `colorNeutralForeground2`（明 #424242、暗 #D6D6D6）。ホバーと押下は `colorNeutralForeground2Hover` と `colorNeutralForeground2Pressed`（明 #242424、暗 #FFFFFF）（MI 27・45・64 行目）
+  - 地: `colorNeutralBackground1`。ホバーと押下は `colorNeutralBackground1Hover` と `colorNeutralBackground1Pressed`（MI 28・44・63 行目）
+  - 左右の余白: 項目の 6 と中身の 2 を足した 8（MI 29〜30・90〜91 行目）
+  - ハイコントラスト: 枠は無い。ホバーで地が `Highlight`、文字が `HighlightText` になる（MI 72〜83 行目）
+- **下に開くメニューとの見た目の違い:** バーは WinUI の値、開いたメニューは Fluent v9 の値なので、次の 2 つが目に見えて違う
+  - 暗のホバー: バーの項目は `colorSubtleBackgroundHover`（#383838）、メニューの項目は `colorNeutralBackground1Hover`（#3D3D3D）。明では同じ #F5F5F5 である
+  - ハイコントラスト: バーの項目は太さ 2 の枠を持ち、ホバーで `ButtonFace` の地と `Highlight` の枠と文字になる。メニューの項目は枠が無く、ホバーで `Highlight` の地と `HighlightText` の文字になる
+- **データから作る形:** Primitives の `MenuBar(IReadOnlyList<AppSubmenu>)` と同じ作り方を使い、写しは作らない。Primitives の内部の作り方が項目を作る関数の組を受け取り、Theme.Fluent は Fluent の項目を作る組を渡す（提案）。項目の種類の選び方（動作・チェック・コマンド・サブメニュー・区切り）、`CanDispatch`、アクセスキーの印は、どちらの形でも同じ道を通る
+- **確かめ方（提案）:**
+  - golden: バーの平常、メニューの開いている項目、選んだ状態（フォーカスの輪とアクセスキーの下線）、使えない項目を、明・暗・ハイコントラストで撮る
+  - NVDA: データから作った Fluent のメニューバーで、バーと項目の役と名前（アクセスキーの印を取り除いた題名）を読み上げる
+  - 大きさ: Fluent のメニューバーを使う見本の exe を NativeAOT で出し、使う前との差を書く
+
 **確かめ方（提案）**
 
 - `XylemUI.Primitives.Tests`: CommandBar のキーの各行（端、Tab の入る所、隠した項目と使えない項目を飛ばすこと）、隠した項目がメニューに帯の順で出ること、区切りの扱い、動作の項目が `CanDispatch` で使えなくなること、トグルの値。CommandBarFlyout の帯が収まらない主の項目を一覧の先頭に出すこと、一覧へ移った主の項目を選ぶと Flyout が閉じること（PR #1497 の問い）、`Transient` の Flyout が一覧を開くと `Standard` に変わること（PR #1489 の問い 1・3）。切り替えの Core の口は、`XylemUI.Desktop.Tests` の `PopupTests` で、フォーカスが外にある時（積む）と中にある時（種類 1 のスコープが標準になり、閉じるとフォーカスを元へ戻し、種類 1 のスコープの数が残らない）の両方を確かめる。この 2 つのテストは「その他」を支援技術の Expand で開き、ポインタを「その他」に残さない。残すと Tooltip の文字が出て、HarfBuzz の無い Linux の CI で落ちる。メニューのチェックとラジオの値と閉じ方、区切りと見出しを上下キーが飛ばすこと。パレットの絞り込み、題名、選んだ後の閉じる順とフォーカス、最近使った項目。ショートカットの入力の終わり方の 3 つ（止める動作、フォーカスが離れた時、300 ms で途中の並びを忘れること）
@@ -4128,7 +4205,7 @@ Flutter のパスは `packages/flutter/lib/src/` から、Avalonia は `src/Aval
 
 - **部品:** TextField、パスワードの欄、NumberBox、MaskedTextBox、AutoComplete（打てる ComboBox を含む）、検索の欄、トークンの欄、OTP の欄、`@` で候補を出す欄、内容で伸びる複数行の欄、欄の前後の付属物、その場で編集できるラベル、フォームの枠（`Field`・`Form`・検証の手助け）、情報ボタン付きのラベル。どれも振る舞いを持つので、Primitives とテーマの両方に置く。リッチテキストの欄と表示は行 RT1 に分けた（Grill の 3 巡目、Issue #863）。見た目の無い候補の一覧は行 PP1 に移した（§13.1「候補の一覧」）
 - **前に要る行:** IME（行 P02c）、a11y の関係と状態（行 AX1）、キーマップ（行 KM1〜KM3）、数値の解析（行 LC2）、部品の文言（行 LC4）、テーマの土台（行 TH1〜TH3）は済んでいる。行 PP1 の候補の一覧（実装の 2 つ目）、行 B1 の RepeatButton（NumberBox の増減のボタン）、行 B7 の Flyout（情報ボタン付きのラベル）は、下の「実装の PR の分け方」のとおり、それぞれを使う PR の前に入る
-- **後の行が待つもの:** 行 B7 の実装の 5 つ目（`PromptAsync`）と行 B12 の欄は、下の実装の 1 つ目（フォームの枠）を待つ。行 B2b は検索の欄を部品として使う（問い 4）。TreeSelect と Transfer の検索の欄である（§13.1「選ぶ組の残り」）
+- **後の行が待つもの:** 行 B7 の実装の 5 つ目（`PromptAsync`）と行 B12 の欄は、下の実装の 1 つ目（フォームの枠）を待つ。行 B2b は検索の欄を部品として使う（問い 4）。Transfer の検索の欄である。TreeSelect は、Issue #1595 の決定（14）で、検索の文字を箱の中の TextField に打つ（§13.1「選ぶ組の残り」）
 
 ```csharp
 // XylemUI.Primitives の Primitive に足す
@@ -5261,13 +5338,13 @@ public sealed record DateTimeFieldOptions
   - 確定と取り消しのボタンは役 Button で、名前は行 LC4 の「確定」「取り消し」（Flutter の `okButtonLabel`・`cancelButtonLabel`。この 2 つは行 B7 が足し、この行は使うだけである）である。確定のボタンは、範囲の外か存在しない日の組み合わせで Disabled になる（上の「使える範囲」）
   - 採らない案: 列を役 SpinButton にする形。SpinButton は UIA の RangeValue（数の値）を持つ役で（§4.4.1 の役の表）、月の名前の列の値が数として出る。ListBox なら、行の名前（「11 月」）がそのまま読まれ、Select の一覧と同じ役になる
 - **実装の 4 つ目で決めた細部（スパイク S2 の答えと問い 3〜6。2026-12-12、オーナーが推奨のとおりに決定、[Issue #1002 のコメント 7646496854](https://github.com/YUKIKEDA/XylemUI/issues/1002#issuecomment-7646496854) と [7646513026](https://github.com/YUKIKEDA/XylemUI/issues/1002#issuecomment-7646513026)）:**
-  - 列は Core の回る一覧（§3.4「回る一覧」、`VirtualOptions.Loop`）で作る（S2 の問い 1）。a11y の差分の割り当て（Issue #1124）は別の PR で直し、列のスクロールの割り当て 0 は a11y の木ありで測る（S2 の問い 2）
+  - 列は Core の回る一覧（§3.4「回る一覧」、`VirtualOptions.Loop`）で作る（S2 の問い 1）。行 B14 で、見える行とその前後だけを作って使い回す形にし、a11y の木に載せるのは作った行だけにする（2026-12-23 にオーナーが決定、[Issue #1662](https://github.com/YUKIKEDA/XylemUI/issues/1662)）。提案（オーナーの確認待ち）: 前後に持つ行は 1 行ずつにする（ほかの提案と一緒に §3.4「行を使い回す列」）。a11y の差分の割り当て（Issue #1124）は別の PR で直し、列のスクロールの割り当て 0 は a11y の木ありで測る（S2 の問い 2）
   - DatePicker の欄は、見せる列（日・月・年）を列の順に、列ごとの書式で別々の文字として見せる。値が無い時は列の名前（行 LC4 の `dateTimeDayLabel`・`dateTimeMonthLabel`・`dateTimeYearLabel`）を見せる（問い 3。Avalonia の `DatePicker.cs` 382〜402 行目）。欄の値の文字（`AccessibilityInfo.Value`）は、見せる文字を空白でつないだものである
   - 行の高さは最初の行で測って固定し、列は 7 行ぶんの高さを持つ（問い 4）。7 は作者が選んだ数で、テーマの PR で WinUI の寸法を読んで合わせる。テーマの PR で 9 行にした（下の「テーマの PR で決めた細部（DatePicker と TimePicker）」の問い 3）。Primitives だけの既定は 7 のままである
   - ホイールは 1 刻み（Windows の 1 行ぶん以上の量）で 1 行動かし、タッチパッドの小さな量は行の長さまで足してから動かす。行の押下はその行を真ん中に置いて値にし、タッチのドラッグとフリングは止まった所で真ん中の行に合わせる（問い 5）
   - 誤りの文と行 B9 の `Field` とのつなぎ、テーマは、実装の 2 つ目と 3 つ目と同じく後の PR で入れる（問い 6）。テーマと、開いた DatePicker と TimePicker の golden は、CalendarDatePicker と区切られた欄のテーマと同じ、行 B9 の実装の 7 つ目の後の PR で入れる（[PR #1296 のレビュー](https://github.com/YUKIKEDA/XylemUI/pull/1296#issuecomment-7652391014)の B8）。CalendarDatePicker と区切られた欄のテーマとは別の、その次の PR にする（決定、2026-12-21、[Issue #1002 のコメント 7909368822](https://github.com/YUKIKEDA/XylemUI/issues/1002#issuecomment-7909368822)。下の「テーマの PR で決めた細部」の問い 1）
   - 決定（P2、2026-12-12、オーナーが推奨のとおりに決定、[Issue #1002 のコメント 7648426740](https://github.com/YUKIKEDA/XylemUI/issues/1002#issuecomment-7648426740)）: 真ん中の行が列の値である。キーは列を 1 行か 4 行動かし、値はスクロールの位置から決まる。行ごとに `Item` の見た目を選ばれた形とそうでない形の 2 つ作り、片方だけを見せる。行の 2 つの a11y の情報も項目ごとに 1 度だけ作るので、値が変わるスクロールも割り当てない
-  - 決定（P3、同じコメント）: 年と午前午後の列も、回る一覧と同じ形（`ViewportRows`）で行を 1 度だけ作り、両端に 3 行ぶんの余白を持つ
+  - 決定（P3、同じコメント）: 年と午前午後の列も、回る一覧と同じ形（`ViewportRows`）で作り、両端に 3 行ぶんの余白を持つ。行を 1 度だけ作ることは、行 B14 で、見える行を使い回す形に替えた（§3.4「行を使い回す列」）
   - 決定（P4、同じコメント）: `ShowDay` などで隠した列の値は、開いた時の日付（値か今日）のものを使う。隠した日が月に無い時は月末にする（Avalonia の `DatePickerPresenter.cs` 541〜543 行目）
   - 決定（P5、同じコメント）: 刻みの倍数でない分（欄に打った 10:07 と刻み 15）は、開いた時にその前の倍数（00）の行を真ん中に置く
   - 決定（P6、同じコメント）: ポップアップの中の Alt＋Up・Alt＋Down・F4 は、CalendarDatePicker と同じく、値を変えずに閉じる。Tab はポップアップの中の次のもの（列、確定、取り消し）へ移り、取り消しの後の Tab は閉じて欄の後ろへ、最初の列の前の Shift+Tab は閉じて欄へ移る。キーは CalendarDatePicker と同じ `select::CloseAndFocusNext`・`CloseAndFocusPrevious` で、文脈は DatePicker の欄が `PrimitiveKeyBindings.PickerFieldContext`（`"PickerField"`、Enter と Space も開く）、TimePicker の区切りの欄が CalendarDatePicker と同じ `DatePickerContext`、列が `PickerColumnContext`（`"PickerColumn"`）、ポップアップが `PickerPopupContext`（`"PickerPopup"`）である
@@ -5414,7 +5491,7 @@ public sealed record PickerStyle
 
 **確かめ方:** 入力は §12.4 のキーとポインタの注入で入れる。
 
-- `XylemUI.Primitives.Tests`: 格子のキーの表の各行（年と 10 年の表示を含む）、4 つの選択のモード、範囲の作り方（入れ替え、使えない日をまたぐ範囲を拒むこと、Shift＋押す・Shift＋矢印）、使えない日でフォーカスが止まること、`Min`・`Max` と既定の ±100 年、`DisplayMonth`、今日のタイマー（`TestTime` で深夜を越える）、CalendarDatePicker の開閉の各道と戻す先、誤りの各種類、回る列のキーとループ、確定と取り消し、区切られた欄のキーと誤り、a11y の役と名前と状態（格子、欄、開くボタンの Expandable と Expanded、ポップアップの Dialog、回る列の ListBox と Selected と 1 周の中の位置、確定と取り消しのボタン）、`Min`・`Max` の端のキーと前と次のボタン、窓が活性になった時の今日の読み直し、使えない日にフォーカスがある時の格子のキー
+- `XylemUI.Primitives.Tests`: 格子のキーの表の各行（年と 10 年の表示を含む）、4 つの選択のモード、範囲の作り方（入れ替え、使えない日をまたぐ範囲を拒むこと、Shift＋押す・Shift＋矢印）、使えない日でフォーカスが止まること、`Min`・`Max` と既定の ±100 年、`DisplayMonth`、今日のタイマー（`TestTime` で深夜を越える）、CalendarDatePicker の開閉の各道と戻す先、誤りの各種類、回る列のキーとループ、回る列の作る行の数（年の範囲を変えても変わらない）、矢印で端から端まで進んだ時の値と行の文字と位置、Home と End で真ん中の行の節が替わること、回しても列の幅が変わらないこと、押している間に回した行が Click にならないこと、確定と取り消し、区切られた欄のキーと誤り、a11y の役と名前と状態（格子、欄、開くボタンの Expandable と Expanded、ポップアップの Dialog、回る列の ListBox と Selected と 1 周の中の位置、確定と取り消しのボタン）、`Min`・`Max` の端のキーと前と次のボタン、窓が活性になった時の今日の読み直し、使えない日にフォーカスがある時の格子のキー
 - `XylemUI.Core.Tests`: `WithMinimumYearDigits` の 4 桁の年（26 年、999 年、2026 年、ロケールの数字のロケール）、`TryParse(out TimeOnly)`
 - `XylemUI.Desktop.Tests`（文字を使うので Windows）: 月・年・10 年の表示の格子の直下に行の節が無く、見出しとセルが順に並ぶこと（Issue #1459）、解析と書式を通す欄の文字、`ko` の列の順、12 時間と 24 時間
 - golden: 月の表示の Calendar（今日・選ばれた日・範囲・使えない日・月の外）、開いた CalendarDatePicker、開いた DatePicker と TimePicker、区切られた欄の 1 枚ずつ（`HeadlessPixelTests`）。開いた DatePicker と TimePicker の golden は、回る列の見た目を足すテーマの PR（行 B9 の実装の 7 つ目の後。上の「実装の 4 つ目で決めた細部」の問い 6）で入れる。区切られた欄（`DateTimeField`・`DateTimeRangeField`）の golden は、見た目を足すテーマの PR（`Fluent.DateTimeField`。行 B9 の実装の 7 つ目の後、上の「行 B9 とつなぐ PR で決めた細部」の問い 1）で入れる。Calendar（PR #1140）と CalendarDatePicker（PR #1216）の前例のとおり、見た目の無い Primitives の欄の画像では文字の並びしか比べられないためである。開いた CalendarDatePicker と区切られた欄の golden は、テーマの PR で入れた（上の「テーマの PR で決めた細部」）。開いた DatePicker と TimePicker の golden は、その次の PR で入れた（上の「テーマの PR で決めた細部（DatePicker と TimePicker）」）
