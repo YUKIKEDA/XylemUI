@@ -19,6 +19,7 @@ namespace XylemUI.E2E;
 //             also change their value; without it, a run keeps the id it was made with.
 //   scroll    a scroll of one line: without --container, every run's transform takes the offset (10,000 runs again); with
 //             --container, the runs are under a GenericContainer whose transform alone takes it (the container's node again).
+// "whole" is the whole tree, made as at the first WM_GETOBJECT; "whole_first_us" is the first such build of the process alone.
 // Reports the mean, median, and the managed bytes each update allocates (AccessKit's native allocations are not counted).
 internal static unsafe partial class TextRunCost
 {
@@ -158,21 +159,28 @@ internal static unsafe partial class TextRunCost
         report.Number("container", container ? 1 : 0);
         report.Number("positions", positions ? 1 : 0);
 
+        void PushWhole()
+        {
+            nint update = AccessKit.TreeUpdateWithCapacityAndFocus(Lines + 2, FieldId);
+            PushField(update);
+            if (container)
+            {
+                PushContainer(update);
+            }
+
+            for (int i = 0; i < Lines; i++)
+            {
+                PushRun(update, i, container ? 0 : scroll);
+            }
+
+            TreeUpdateFree(update);
+        }
+
+        // The first build of the process, alone (cold), then the same build timed as the other cases.
         long t0 = Stopwatch.GetTimestamp();
-        nint first = AccessKit.TreeUpdateWithCapacityAndFocus(Lines + 2, FieldId);
-        PushField(first);
-        if (container)
-        {
-            PushContainer(first);
-        }
-
-        for (int i = 0; i < Lines; i++)
-        {
-            PushRun(first, i, container ? 0 : scroll);
-        }
-
-        TreeUpdateFree(first);
-        report.Number("whole_us", Stopwatch.GetElapsedTime(t0).TotalMicroseconds);
+        PushWhole();
+        report.Number("whole_first_us", Stopwatch.GetElapsedTime(t0).TotalMicroseconds);
+        Measure(report, "whole", PushWhole);
 
         Measure(report, "caret", () =>
         {
