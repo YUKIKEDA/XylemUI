@@ -215,7 +215,7 @@ public static partial class Primitive
             if (!e.IsRepeat && !Holding)
             {
                 _spaceDown = true;
-                _tree.SetPseudoState(_node, PseudoState.Pressed, on: true);
+                _tree.PressByKey(_node, on: true);
                 Hold();
             }
         }
@@ -266,7 +266,7 @@ public static partial class Primitive
                 _spaceDown = false;
                 if (_tree.Nodes.IsAlive(_node))
                 {
-                    _tree.SetPseudoState(_node, PseudoState.Pressed, on: false);
+                    _tree.PressByKey(_node, on: false);
                 }
             }
 

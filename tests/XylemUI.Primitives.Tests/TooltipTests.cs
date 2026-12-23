@@ -383,6 +383,46 @@ public sealed class TooltipTests
     }
 
     /// <summary>
+    /// A touch the window cancels (a scroll that takes it over, a capture lost) is no long press: the tooltip does not show later,
+    /// and one the long press showed hides, as on the release.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A 100 × 30 anchor at (0, 0) with a tooltip.
+    ///
+    /// Steps:
+    /// - A touch down at (50, 15); pump 100 ms; the touch loses its capture; pump 600 ms; read the popups. A touch down at (50, 15);
+    ///   pump 500 ms; read the popups; the touch loses its capture; pump 0 ms; read the popups.
+    ///
+    /// Expected:
+    /// - None for the touch cancelled early; one at the long press, none after its cancel.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Tooltip_TouchCancelled_EndsTheLongPress()
+    {
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() => Box().Width(100).Height(30).Tooltip(() => Box().Width(80).Height(20)));
+        _ = app.PumpAndSettle();
+        var seen = new List<int>();
+
+        Send(app, PointerInputKind.Down, 50, 15, PointerType.Touch);
+        app.Pump(100 * Ms);
+        Send(app, PointerInputKind.CaptureLost, 50, 15, PointerType.Touch);
+        app.Pump(600 * Ms);
+        app.Pump(TimeSpan.Zero);
+        seen.Add(app.Popups.Count);
+        Send(app, PointerInputKind.Down, 50, 15, PointerType.Touch);
+        app.Pump(500 * Ms);
+        seen.Add(app.Popups.Count);
+        Send(app, PointerInputKind.CaptureLost, 50, 15, PointerType.Touch);
+        app.Pump(TimeSpan.Zero);
+        _ = app.PumpAndSettle();
+        seen.Add(app.Popups.Count);
+
+        Assert.Equal([0, 1, 0], seen);
+    }
+
+    /// <summary>
     /// A touch's press on a shown tooltip hides it, and starts no long press that would show it again.
     /// </summary>
     /// <remarks>

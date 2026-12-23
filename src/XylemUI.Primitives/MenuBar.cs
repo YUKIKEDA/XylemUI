@@ -42,12 +42,16 @@ public static partial class Primitive
         AccessKeyRegistry registry = RegistryOf(tree);
         registry.Bars.Add(state);
         tree.MenuBarKeys ??= MenuBarKeyOf;
-        Scope.OnCleanup(() => registry.Bars.Remove(state));
+        Scope.OnCleanup(() =>
+        {
+            _ = registry.Bars.Remove(state);
+            state.Removed();
+        });
         return bar.On(FocusEventKind.FocusOut, EventPhase.Bubble, state.FocusOut);
     }
 
     /// <summary>
-    /// Makes an item of a <see cref="MenuBar"/> (design §13.1, "The menu bar"): a box that holds the content and opens the menu of
+    /// Makes an item of a <see cref="MenuBar(ReadOnlySpan{Element})"/> (design §13.1, "The menu bar"): a box that holds the content and opens the menu of
     /// the panel below it. A press on it opens the menu, and a press while it is open closes it; the pointer coming over it while
     /// another item's menu is open opens its menu in place of that one. The access key of an <see cref="AccessText"/> in the content
     /// (Alt and its letter, from anywhere in the window) selects the bar and opens the menu with its first item focused.
@@ -198,6 +202,16 @@ public static partial class Primitive
 
             SetFocusable(false);
             tree.ReleaseMenuCues();
+        }
+
+        // The bar is gone: its hold on the access keys ends. Its menus close and the focus moves with the nodes that go.
+        public void Removed()
+        {
+            if (Selected)
+            {
+                Selected = false;
+                tree.ReleaseMenuCues();
+            }
         }
 
         // Opens an item's menu, closing another one open; a selected bar gives the item the focus first, so that the menu gives it

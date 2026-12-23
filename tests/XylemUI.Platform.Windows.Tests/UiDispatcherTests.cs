@@ -656,6 +656,49 @@ public sealed class UiDispatcherTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// A loop that runs with no host, after a host was disposed, takes what a worker sends; once it has ended, a Send is given up as
+    /// it was before the loop.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A host was made and disposed. The loop then runs; a worker thread starts at the first iteration.
+    ///
+    /// Steps:
+    /// - The worker sends a callback. After the loop, another worker sends one.
+    ///
+    /// Expected:
+    /// - The first callback ran and its Send threw nothing. The second Send throws OperationCanceledException within 30 s.
+    /// </remarks>
+    [Fact]
+    public void Send_InALoopWithNoHost_AfterAHostWasDisposed_Runs() =>
+        ui.Invoke(() =>
+        {
+            using (new Win32PlatformApp()) { }
+
+            SynchronizationContext context = Win32MessageLoop.Dispatcher.SynchronizationContext;
+            bool ran = false;
+            Exception? inLoop = null;
+            bool returned = false;
+            RunWorkerDuringLoop(
+                () =>
+                {
+                    inLoop = Xunit.Record.Exception(() => context.Send(_ => Volatile.Write(ref ran, true), null));
+                    Volatile.Write(ref returned, true);
+                },
+                () => Volatile.Read(ref returned)
+            );
+            Exception? afterLoop = null;
+            var worker = new Thread(() => afterLoop = Xunit.Record.Exception(() => context.Send(static _ => { }, null))) { IsBackground = true };
+            worker.Start();
+            bool ended = worker.Join(TimeSpan.FromSeconds(30));
+
+            Assert.Null(inLoop);
+            Assert.True(ran);
+            Assert.True(ended, "The worker's Send did not return.");
+            _ = Assert.IsType<OperationCanceledException>(afterLoop);
+        });
+
+    /// <summary>
     /// Send from another thread throws the callback's exception to the caller, not to the callback exception handler.
     /// </summary>
     /// <remarks>

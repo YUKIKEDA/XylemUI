@@ -139,6 +139,20 @@ internal static unsafe class TsfAttributes
         return new ImeAttributeRun(start, end, line, attribute.fBoldLine != false, ColorOf(attribute.crLine), ColorOf(attribute.crText));
     }
 
+    /// <summary>
+    /// Returns the part of a range inside the composition, in the composition's positions.
+    /// </summary>
+    /// <param name="at">The range's start in the document, as the manager gives it.</param>
+    /// <param name="count">Its length, as the manager gives it.</param>
+    /// <param name="start">The composition's start in the document.</param>
+    /// <param name="length">Its length.</param>
+    /// <returns>The part; empty for a range outside it.</returns>
+    internal static (int From, int To) Inside(int at, int count, int start, int length)
+    {
+        long from = Math.Clamp((long)at - start, 0, length);
+        return ((int)from, (int)Math.Clamp((long)at + count - start, from, length));
+    }
+
     // The color of a TF_DA_COLOR: none, a system color, or a COLORREF (0x00BBGGRR).
     private static Color? ColorOf(in TF_DA_COLOR color)
     {
@@ -166,8 +180,7 @@ internal static unsafe class TsfAttributes
             return null;
         }
 
-        int from = Math.Clamp(at - start, 0, length);
-        int to = Math.Clamp(at + count - start, from, length);
+        (int from, int to) = Inside(at, count, start, length);
         if (to == from)
         {
             return null;

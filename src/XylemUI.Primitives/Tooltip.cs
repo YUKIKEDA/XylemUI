@@ -96,6 +96,7 @@ public static partial class Primitive
             .OnPassive(PointerEventKind.Move, EventPhase.Bubble, tooltip.AnchorMove)
             .OnPassive(PointerEventKind.Down, EventPhase.Bubble, tooltip.Down)
             .OnPassive(PointerEventKind.Up, EventPhase.Bubble, tooltip.Up)
+            .OnPassive(PointerEventKind.Cancel, EventPhase.Bubble, tooltip.Up)
             .OnPassive(PointerEventKind.Wheel, EventPhase.Bubble, tooltip.Wheel);
     }
 
@@ -256,7 +257,8 @@ public static partial class Primitive
             }
         }
 
-        // The release ends a long press, and hides the tooltip it showed.
+        // The release ends a long press, and hides the tooltip it showed; so does a cancel, after which no release comes (a scroll
+        // took the touch, or the window lost its capture).
         public void Up(in PointerEvent e)
         {
             if (!_pressing && !_shownByPress)

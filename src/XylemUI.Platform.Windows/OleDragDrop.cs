@@ -127,6 +127,11 @@ internal unsafe struct OleDropTarget
     [UnmanagedCallersOnly]
     private static int QueryInterface(OleDropTarget* self, Guid* iid, void** result)
     {
+        if (iid is null || result is null)
+        {
+            return E.E_POINTER;
+        }
+
         if (*iid == IID.IID_IUnknown || *iid == __uuidof<IDropTarget>())
         {
             *result = self;
@@ -147,6 +152,11 @@ internal unsafe struct OleDropTarget
     [UnmanagedCallersOnly]
     private static int DragEnter(OleDropTarget* self, IDataObject* data, uint keyState, POINTL point, uint* effect)
     {
+        if (data is null || effect is null)
+        {
+            return E.E_INVALIDARG;
+        }
+
         try
         {
             *effect = NativeHandleTable.TryResolve(self->_windowId, out Win32Window? window) ? window.DropEnter(data, keyState, point, *effect) : 0;
@@ -163,6 +173,11 @@ internal unsafe struct OleDropTarget
     [UnmanagedCallersOnly]
     private static int DragOver(OleDropTarget* self, uint keyState, POINTL point, uint* effect)
     {
+        if (effect is null)
+        {
+            return E.E_INVALIDARG;
+        }
+
         try
         {
             *effect = NativeHandleTable.TryResolve(self->_windowId, out Win32Window? window) ? window.DropOver(keyState, point, *effect) : 0;
@@ -197,6 +212,11 @@ internal unsafe struct OleDropTarget
     [UnmanagedCallersOnly]
     private static int Drop(OleDropTarget* self, IDataObject* data, uint keyState, POINTL point, uint* effect)
     {
+        if (data is null || effect is null)
+        {
+            return E.E_INVALIDARG;
+        }
+
         try
         {
             *effect = NativeHandleTable.TryResolve(self->_windowId, out Win32Window? window) ? window.DropDrop(data, keyState, point, *effect) : 0;
@@ -278,6 +298,11 @@ internal unsafe struct OleDropSource
     [UnmanagedCallersOnly]
     private static int QueryInterface(OleDropSource* self, Guid* iid, void** result)
     {
+        if (iid is null || result is null)
+        {
+            return E.E_POINTER;
+        }
+
         if (*iid == IID.IID_IUnknown || *iid == __uuidof<IDropSource>())
         {
             *result = self;
