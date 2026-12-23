@@ -144,6 +144,83 @@ public sealed class BehindModalTests
     }
 
     /// <summary>
+    /// What changes behind modal dialogs, however many are open, is not left hidden in what the OS holds once it is in front again.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A window with a text; three closed dialogs, each with a text, a button, and a group with a button in it, whose texts are the
+    ///   same signal; a bridge that keeps, as the OS's adapter does, whether each node was hidden itself when it was handed on last.
+    ///
+    /// Steps:
+    /// - Open the three one after another; set the signal and make the groups clickable; close the three from the last. After each,
+    ///   compare the nodes held hidden with those the tree says are.
+    ///
+    /// Expected:
+    /// - The two are the same each time. There are some with two and three open, and none once the first alone is open or none is.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task ChangesBehindModalDialogs_AreNotLeftHidden_AsTheyClose()
+    {
+        Signal<bool>[] open = [Signal.Create(false), Signal.Create(false), Signal.Create(false)];
+        var text = Signal.Create("Copying 1 of 2");
+        var groups = new Element[open.Length];
+        var clicks = new List<ScopeHandle>();
+        Element Content(int at)
+        {
+            var details = new AccessibilityInfo { Role = SemanticsRole.Group, Name = "Details" };
+            groups[at] = Box(Primitive.Button("More", static () => { })).Accessible(details);
+            return Column(Elements.Text(() => text.Get()), Primitive.Button(Elements.Text(() => text.Get()), static () => { }), groups[at]);
+        }
+
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Column(
+                Elements.Text(() => text.Get()),
+                Primitive.Dialog(open[0], () => Content(0)),
+                Primitive.Dialog(open[1], () => Content(1)),
+                Primitive.Dialog(open[2], () => Content(2))
+            )
+        );
+        _ = app.PumpAndSettle();
+        AccessibilityTree tree = app.AccessibilityTree();
+        var held = new HeldByTheOS(tree);
+        tree.Bridge = held;
+        var counts = new List<int>();
+
+        void Check()
+        {
+            _ = app.PumpAndSettle();
+            var hidden = new HashSet<ulong>();
+            AddHidden(tree, tree.Root!, hidden);
+            Assert.Equal(hidden.Order(), held.Hidden.Order());
+            counts.Add(hidden.Count);
+        }
+
+        foreach (Signal<bool> dialog in open)
+        {
+            dialog.Set(true);
+            Check();
+        }
+
+        text.Set("Copying 2 of 2");
+        foreach (Element group in groups)
+        {
+            clicks.Add(Scope.Create(() => _ = group.OnClick(static () => { })));
+        }
+
+        Check();
+        foreach (Signal<bool> dialog in open.Reverse())
+        {
+            dialog.Set(false);
+            Check();
+        }
+
+        clicks.ForEach(Scope.Dispose);
+        _ = app.PumpAndSettle();
+        Assert.Equal([false, true, true, true, true, false, false], counts.Select(static count => count > 0));
+    }
+
+    /// <summary>
     /// The window's minimize, maximize, and close buttons stay while a modal dialog is open, and the rest of the title bar goes.
     /// </summary>
     /// <remarks>
@@ -304,5 +381,33 @@ public sealed class BehindModalTests
     {
         AccessibilityTree accessibility = app.AccessibilityTree();
         return [.. elements.Select(element => accessibility.Find(element.Node)!.Id.Value)];
+    }
+
+    // Adds the ids of the nodes at and below a node that are hidden by a mark of their own.
+    private static void AddHidden(AccessibilityTree tree, AccessibilityNode node, HashSet<ulong> hidden)
+    {
+        if (tree.HidesItself(node))
+        {
+            _ = hidden.Add(node.Id.Value);
+        }
+
+        foreach (AccessibilityNode child in node.Children)
+        {
+            AddHidden(tree, child, hidden);
+        }
+    }
+
+    // Keeps the ids of the nodes that were hidden themselves when the tree handed them on last, as an adapter of the OS holds them.
+    private sealed class HeldByTheOS(AccessibilityTree tree) : IAccessibilityBridge
+    {
+        public HashSet<ulong> Hidden { get; } = [];
+
+        public void NodesChanged(ReadOnlySpan<AccessibilityChange> changes)
+        {
+            foreach (AccessibilityChange change in changes)
+            {
+                _ = tree.Find(change.Id) is { } node && tree.HidesItself(node) ? Hidden.Add(change.Id.Value) : Hidden.Remove(change.Id.Value);
+            }
+        }
     }
 }

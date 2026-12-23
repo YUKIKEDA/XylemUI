@@ -114,10 +114,6 @@ internal sealed class AccessibilityTree(UiTree tree)
     private readonly Dictionary<NodeHandle, Owned> _owned = [];
     private readonly Dictionary<NodeHandle, List<NodeHandle>> _ownedBy = [];
     private readonly HashSet<NodeHandle> _ownersChanged = [];
-
-    // The root of the top modal popup when the tree was brought up to date last; none for none.
-    private NodeHandle _topModal;
-
     private Action<NodeHandle>? _ownerChanged;
 
     // Whether a part taken again met a node owned, which makes its owner whole (RefreshPart).
@@ -131,6 +127,9 @@ internal sealed class AccessibilityTree(UiTree tree)
     private Rect _buildBounds;
     private ulong _nextId = 1;
     private int _stamp;
+
+    // The root of the top modal popup when the tree was brought up to date last; none for none.
+    private NodeHandle _topModal;
 
     /// <summary>
     /// Gets a value indicating whether the tree was made: assistive technology asked for it.
@@ -3847,13 +3846,30 @@ internal sealed class AccessibilityTree(UiTree tree)
         tree.Popups.IsBehindModal(node.Node) && (tree.TopOf(node.Node) == tree.Root || HiddenInPopup(node));
 
     /// <summary>
-    /// Returns whether a node of a popup is hidden by a mark of its own or of a node above it in the popup; the window's own content
-    /// is hidden as one, with none.
+    /// Returns whether a node of a popup is hidden by a mark of its own, which hides what is below it too: the popup's top node when it
+    /// is no live region, and each node that is operated. The mark depends on nothing between the two, so that the nodes marked again
+    /// when a modal popup opens or closes are all that had it (ChangedOperated). The window's own content is hidden as one, with none.
     /// </summary>
     /// <param name="node">The node.</param>
-    /// <returns>Whether it is hidden.</returns>
-    public bool HidesItself(AccessibilityNode node) =>
-        HidesContent && node.Parent is not null && tree.Popups.IsBehindModal(node.Node) && tree.TopOf(node.Node) != tree.Root && HiddenInPopup(node);
+    /// <returns>Whether it has the mark.</returns>
+    public bool HidesItself(AccessibilityNode node)
+    {
+        if (!HidesContent || node.Parent is null || !tree.Popups.IsBehindModal(node.Node))
+        {
+            return false;
+        }
+
+        AccessibilityNode top = node;
+        while (top.Parent is { Parent: not null } above)
+        {
+            top = above;
+        }
+
+        return tree.TopOf(top.Node) != tree.Root && tree.Popups.IsBehindModal(top.Node) && (top == node ? !IsLive(top) : IsOperated(node));
+    }
+
+    // Whether a popup's top node makes it a live region.
+    private static bool IsLive(AccessibilityNode top) => top.Live is not (SemanticsLive.Inherit or SemanticsLive.Off);
 
     // A popup behind a modal one that is a live region (a toast, a teaching tip) keeps its text, which the eye sees through the modal
     // popup's backdrop, and hides what is operated in it, which nothing can operate before the modal popup closes. Another is hidden.
@@ -3867,7 +3883,7 @@ internal sealed class AccessibilityTree(UiTree tree)
             at = above;
         }
 
-        return operated || at.Live is SemanticsLive.Inherit or SemanticsLive.Off;
+        return operated || !IsLive(at);
     }
 
     // Whether a node is there to be operated. A box that takes the focus only to be scrolled or read is not.
@@ -3878,24 +3894,33 @@ internal sealed class AccessibilityTree(UiTree tree)
             && node.Role is not (SemanticsRole.Group or SemanticsRole.Text)
         );
 
-    // Records the nodes below a popup's that are operated: they are hidden, or shown again, when a modal popup opens or closes.
+    // Records the nodes below a popup's that are operated, those below another too: they are marked hidden, or no longer, when a modal
+    // popup opens or closes (HidesItself).
     private void ChangedOperated(AccessibilityNode node)
     {
-        foreach (AccessibilityNode child in node.Children)
+        ChangedOperated(node.Children);
+        ChangedOperated(node.Links);
+        if (node.SyntheticCount > 0)
         {
-            if (IsOperated(child))
-            {
-                Changed(child);
-            }
-            else
-            {
-                ChangedOperated(child);
-            }
+            ChangedOperated(node.Synthetic);
         }
 
-        foreach (AccessibilityNode link in node.Links)
+        if (node.OutlineCount > 0)
         {
-            Changed(link);
+            ChangedOperated(node.Outline);
+        }
+    }
+
+    private void ChangedOperated(List<AccessibilityNode> nodes)
+    {
+        foreach (AccessibilityNode node in nodes)
+        {
+            if (IsOperated(node))
+            {
+                Changed(node);
+            }
+
+            ChangedOperated(node);
         }
     }
 

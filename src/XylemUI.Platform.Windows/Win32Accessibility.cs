@@ -20,12 +20,13 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
     // The name of the toolkit the tree comes from, which UIA reads as its framework (UTF-8).
     private static ReadOnlySpan<byte> ToolkitName => "XylemUI"u8;
 
+    // The id of the node that holds the window's own content (MakeContentNode), which no node of the tree has: they count
+    // up from 1.
+    private const ulong ContentId = ulong.MaxValue - 1;
+
     // The id of the window's node in an update that failed before the tree had one: no node of the tree has it (they count up
     // from 1).
     private const ulong FallbackRootId = ulong.MaxValue;
-
-    // The id of the node that holds the window's own content (MakeContentNode), which no node of the tree has either.
-    private const ulong ContentId = ulong.MaxValue - 1;
 
     private readonly Win32Window _window;
     private readonly UiTree _tree;
