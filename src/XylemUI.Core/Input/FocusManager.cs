@@ -29,6 +29,7 @@ internal sealed class FocusManager
     // Whether focus events are being sent, and the move a handler asked for meanwhile, which waits for them to end.
     private bool _sending;
     private bool _hasPending;
+    private int _holds;
     private NodeHandle _pending;
 
     // The node Tab or Focus moved the focus to, which the next frame scrolls into view; or any node, when _revealAny is set.
@@ -131,6 +132,12 @@ internal sealed class FocusManager
             }
 
             top = at;
+        }
+
+        // A child taken out of its parent keeps its depth: it, and what is in it, is in no window until it is put back.
+        if (Tree.Nodes.GetRef(top).Depth > 0)
+        {
+            return false;
         }
 
         // The content of an attached popup takes no focus: the focus stays in its field (design §7.3, "The focus of the second kind").
@@ -980,6 +987,32 @@ internal sealed class FocusManager
         }
     }
 
+    /// <summary>
+    /// Makes the moves the focus handlers ask for wait until <see cref="ReleaseMoves"/>: for a removal of several nodes, none of which a
+    /// handler can move the focus to, as they are out of the tree by then.
+    /// </summary>
+    internal void HoldMoves() => _holds++;
+
+    /// <summary>
+    /// Ends a <see cref="HoldMoves"/>, and makes the move that waits, if its node can still take the focus.
+    /// </summary>
+    internal void ReleaseMoves()
+    {
+        _holds--;
+        if (_hasPending && _holds == 0 && !_sending)
+        {
+            ReactiveRuntime.EnterBatch();
+            try
+            {
+                RunPending();
+            }
+            finally
+            {
+                ReactiveRuntime.ExitBatch();
+            }
+        }
+    }
+
     // Drops the move that waits when it goes to a node, or to one of its descendants with `subtree`.
     private void DropPendingIn(NodeHandle node, bool subtree)
     {
@@ -1074,6 +1107,8 @@ internal sealed class FocusManager
             return;
         }
 
+        // This move is the later one when another waits for a removal to end (HoldMoves).
+        _hasPending = false;
         ReactiveRuntime.EnterBatch();
         try
         {
@@ -1090,7 +1125,7 @@ internal sealed class FocusManager
     // events around these are still being sent, the move waits for those to end too.
     private void RunPending()
     {
-        if (_sending)
+        if (_sending || _holds > 0)
         {
             return;
         }

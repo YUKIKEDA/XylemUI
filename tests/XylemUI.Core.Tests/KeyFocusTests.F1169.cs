@@ -134,6 +134,160 @@ public sealed partial class KeyFocusTests
             Assert.Equal(box, scene.Tree.Focus.Focused);
         });
 
+    /// <summary>
+    /// A focus-out handler of a row that goes with other rows moves the focus to none of them, whichever is taken out first: not when
+    /// the list becomes empty, and not when the block goes away.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - For each list, a window with a box filled from 12 items by For or VirtualFor, over a signal, a ListSignal, or as a loop. Each
+    ///   row is 20 high and focusable. The focused row's focus-out focuses another row: the second one's the first, or the first one's
+    ///   the second. The other row logs.
+    ///
+    /// Steps:
+    /// - Empty the items, or dispose the list's scope; run the frame asked for.
+    ///
+    /// Expected:
+    /// - No node has the focus, and the other row got no focus event.
+    /// </remarks>
+    /// <param name="list">The list.</param>
+    /// <param name="way">How the rows go.</param>
+    /// <param name="first">Whether the first row has the focus, not the second.</param>
+    [Theory]
+    [MemberData(nameof(RemovedRows))]
+    public void Lose_AFocusOutHandlerFocusesARowThatGoesToo_MovesNowhere(string list, string way, bool first) =>
+        ui.Invoke(() =>
+        {
+            (Scene scene, List<NodeHandle> rows, Action<int[]> set, ScopeHandle scope) = WithRows(list);
+            (NodeHandle focused, NodeHandle other) = first ? (rows[0], rows[1]) : (rows[1], rows[0]);
+            var log = new List<string>();
+            scene.LogFocus(other, "other", log);
+            Assert.True(scene.Tree.Focus.Focus(focused));
+            scene.Tree.AddFocusHandler(focused, FocusEventKind.FocusOut, EventPhase.Bubble, (in FocusEvent _) => scene.Tree.Focus.Focus(other));
+
+            if (way == "empty")
+            {
+                set([]);
+            }
+            else
+            {
+                Scope.Dispose(scope);
+            }
+
+            scene.Draw();
+
+            Assert.True(scene.Tree.Focus.Focused.IsNone);
+            Assert.Empty(log);
+        });
+
+    /// <summary>
+    /// A focus-out handler of a row that goes moves the focus to a row that stays.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - For each list but the loop, which makes all its rows again, the window of the test above. The first row has the focus, and its
+    ///   focus-out focuses the third one, which logs.
+    ///
+    /// Steps:
+    /// - Set the items to the third one alone; run the frame asked for.
+    ///
+    /// Expected:
+    /// - The third row has the focus, and got one focus-in.
+    /// </remarks>
+    /// <param name="list">The list.</param>
+    [Theory]
+    [InlineData("For")]
+    [InlineData("For, list signal")]
+    [InlineData("VirtualFor")]
+    [InlineData("VirtualFor, list signal")]
+    public void Lose_AFocusOutHandlerFocusesARowThatStays_MovesToIt(string list) =>
+        ui.Invoke(() =>
+        {
+            (Scene scene, List<NodeHandle> rows, Action<int[]> set, _) = WithRows(list);
+            var log = new List<string>();
+            scene.LogFocus(rows[2], "third", log);
+            Assert.True(scene.Tree.Focus.Focus(rows[0]));
+            scene.Tree.AddFocusHandler(rows[0], FocusEventKind.FocusOut, EventPhase.Bubble, (in FocusEvent _) => scene.Tree.Focus.Focus(rows[2]));
+
+            set([2]);
+            scene.Draw();
+
+            Assert.Equal(rows[2], scene.Tree.Focus.Focused);
+            Assert.Equal(["in third"], log);
+        });
+
+    // The lists, the ways their rows go, and which row has the focus.
+    public static TheoryData<string, string, bool> RemovedRows()
+    {
+        var data = new TheoryData<string, string, bool>();
+        foreach (string list in (string[])["For", "For, list signal", "VirtualFor", "VirtualFor, list signal", "VirtualFor, loop"])
+        {
+            foreach (string way in (string[])["empty", "dispose"])
+            {
+                data.Add(list, way, true);
+                data.Add(list, way, false);
+            }
+        }
+
+        return data;
+    }
+
+    // An active window with a list of 12 focusable rows 20 high in a box of 200 x 100: the rows in the order they were made, what sets
+    // the items, and the list's scope.
+    private static (Scene Scene, List<NodeHandle> Rows, Action<int[]> Set, ScopeHandle Scope) WithRows(string list)
+    {
+        var scene = new Scene();
+        var rows = new List<NodeHandle>();
+        int[] start = [.. Enumerable.Range(0, 12)];
+        Signal<IReadOnlyList<int>> items = Signal.Create<IReadOnlyList<int>>(start);
+        ListSignal<int, int> spliced = Signal.CreateList<int, int>(start, static i => i);
+        UiTree.Current = scene.Tree;
+        ScopeHandle scope;
+        try
+        {
+            scope = Scope.Create(() =>
+            {
+                Element box = Elements.Box().Width(200).Height(100);
+                Element Scroller() => box.Overflow(Overflow.Visible, Overflow.Scroll);
+                _ = list switch
+                {
+                    "For" => box.For(items, static i => i, Row),
+                    "For, list signal" => box.For(spliced, Row),
+                    "VirtualFor" => Scroller().VirtualFor(items, static i => i, Row),
+                    "VirtualFor, list signal" => Scroller().VirtualFor(spliced, Row),
+                    _ => Scroller().VirtualFor(items, static i => i, Row, options: new VirtualOptions { Loop = true }),
+                };
+                scene.Tree.AppendChild(scene.Root, box.Node);
+            });
+        }
+        finally
+        {
+            UiTree.Current = null;
+        }
+
+        scene.Start();
+        return (scene, rows, Set, scope);
+
+        Element Row(IReadOnlySignal<int> item)
+        {
+            Element row = Elements.Box().Height(20).Focusable();
+            rows.Add(row.Node);
+            return row;
+        }
+
+        void Set(int[] next)
+        {
+            if (list.EndsWith("list signal", StringComparison.Ordinal))
+            {
+                spliced.Set(next);
+            }
+            else
+            {
+                items.Set(next);
+            }
+        }
+    }
+
     // An active window with three focusable boxes, the first of which has the focus.
     private static (Scene Scene, NodeHandle Box, NodeHandle Second, NodeHandle Third) ThreeBoxes()
     {
