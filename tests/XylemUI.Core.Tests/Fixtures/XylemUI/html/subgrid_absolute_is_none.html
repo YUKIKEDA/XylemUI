@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <script src="../../scripts/gentest/test_helper.js"></script>
+  <link rel="stylesheet" type="text/css" href="../../scripts/gentest/test_base_style.css">
+  <title>
+    An absolutely positioned subgrid has no explicit tracks in that axis
+  </title>
+</head>
+<body>
+
+<div id="test-root" style="display: grid; grid-template-columns: 40px 60px; grid-auto-rows: 30px; width: 100px; height: 100px;">
+  <div style="display: grid; position: absolute; grid-column: 1 / span 2; grid-template-columns: subgrid; grid-auto-columns: 15px;">
+    <div style="height: 10px;"></div>
+    <div style="height: 10px;"></div>
+  </div>
+</div>
+
+</body>
+</html>
