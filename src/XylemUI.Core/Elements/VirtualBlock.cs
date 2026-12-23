@@ -157,6 +157,27 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
     /// <inheritdoc/>
     public TileLines? Tiles => _tiles;
 
+    /// <summary>
+    /// Gets how many rows are made and how many of them hold a signal of their index, which only a row whose render asked for it
+    /// holds (design §13.1, "The table's looks").
+    /// </summary>
+    internal (int Made, int WithIndex) IndexSignals
+    {
+        get
+        {
+            int with = 0;
+            foreach (Row row in _rows.Values)
+            {
+                if (row.IndexSignal is not null)
+                {
+                    with++;
+                }
+            }
+
+            return (_rows.Count, with);
+        }
+    }
+
     // The length a row not measured yet takes: the option's, the mean of the rows measured, or 0 when neither is known yet.
     private float Estimate => _options.EstimatedExtent ?? (MeasuredRows > 0 ? (float)(MeasuredTotal / MeasuredRows) : 0);
 

@@ -21,10 +21,12 @@ public sealed class TableLooksTests
     ///
     /// Steps:
     /// - Read r0's look's node: whether it is the parent of r0's cells, its role, and its pseudo-state. Select r0; settle; read the
-    ///   pseudo-state, the role's selected state, and what the look saw. Focus r0's look; read the focus.
+    ///   pseudo-state, the role's selected state, and what the look saw. Focus r0's look; read the focus, the node's name, and how
+    ///   many times the row's look ran.
     ///
     /// Expected:
-    /// - The parent of the cells; Row; not selected. Selected, Selected, true. The look's node focused.
+    /// - The parent of the cells; Row; not selected. Selected, Selected, true. The look's node focused, named by the made cells'
+    ///   names in the columns' order ("r0.0, r0.1, r0.2", ...), and the look ran once.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -42,8 +44,11 @@ public sealed class TableLooksTests
         AccessibilityStates states = scene.App.AccessibilityTree().Find(row.Node)!.States;
         _ = scene.App.Focus(row);
         _ = scene.App.PumpAndSettle();
+        string? name = scene.App.AccessibilityTree().Find(row.Node)!.Name;
 
         Assert.True(holds);
+        Assert.StartsWith("r0.0, r0.1, r0.2", name, StringComparison.Ordinal);
+        Assert.Equal(1, scene.RowCalls["r0"]);
         Assert.Equal(SemanticsRole.Row, role);
         Assert.False(before);
         Assert.True(after);
@@ -98,8 +103,8 @@ public sealed class TableLooksTests
     }
 
     /// <summary>
-    /// The element a header's look returns holds the content and the grip and is the column header, which takes the focus; the grip
-    /// is pressed while a press on it lasts; the header row's look holds the box of the headers.
+    /// The element a header's look returns holds the content and the grip and is the column header, which takes the focus and the
+    /// column's menu; the grip is pressed while a press on it lasts; the header row's look holds the box of the headers.
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -107,12 +112,12 @@ public sealed class TableLooksTests
     ///
     /// Steps:
     /// - Read column 0's header look: the parent of the content and of the grip, its role and index, IsLast. Read whether the header
-    ///   row's look holds the box of the headers. Focus the header; read the focus. Press column 0's grip at (97, 10); read its
-    ///   pressed state; release; read it.
+    ///   row's look holds the box of the headers. Focus the header; read the focus. Shift+F10; Esc; read the columns whose menu
+    ///   opened. Press column 0's grip at (97, 10); read its pressed state; release; read it.
     ///
     /// Expected:
     /// - Both parents the look's node, a ColumnHeader of index 0, not last. The header row's look the box's parent. The look's node
-    ///   focused. Pressed, then not.
+    ///   focused. Column 0's menu opened once. Pressed, then not.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -128,6 +133,10 @@ public sealed class TableLooksTests
         _ = scene.App.Focus(header);
         _ = scene.App.PumpAndSettle();
         NodeHandle focused = scene.App.Tree.Focus.Focused;
+        _ = scene.App.Keyboard.Press(Key.F10, KeyModifiers.Shift);
+        _ = scene.App.PumpAndSettle();
+        _ = scene.App.Keyboard.Press(Key.Escape);
+        _ = scene.App.PumpAndSettle();
         scene.App.Pointer.Move(97, 10);
         scene.App.Pointer.Down();
         _ = scene.App.PumpAndSettle();
@@ -140,24 +149,27 @@ public sealed class TableLooksTests
         Assert.False(look.IsLast.Get());
         Assert.True(rowHolds);
         Assert.Equal(header.Node, focused);
+        Assert.Equal([0], scene.Menus);
         Assert.True(pressed);
         Assert.False(scene.IsPressed(look.Grip.Node));
     }
 
     /// <summary>
-    /// In a tree table, the row's look is the row, which opens and closes the node, and the expander column's cell look sees the
-    /// expander's part as its lead, apart from the content; the other cells see none.
+    /// In a tree table, the row's look is the row, which opens and closes the node by the keys and has its expandable and expanded
+    /// states, and the expander column's cell look sees the expander's part as its lead, apart from the content; the other cells see
+    /// none.
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - A single tree table of roots a (with child a1) and b, two columns 100 wide, the four looks, and an expander of a 20 × 20 box.
     ///
     /// Steps:
-    /// - Read a's cell look of column 0 and of column 1, and whether a's row look holds its cells. Focus a's row look; Right; settle;
-    ///   read the open nodes and a1's row.
+    /// - Read a's cell look of column 0 and of column 1, and whether a's row look holds its cells. Focus a's row look; read its
+    ///   state; Right; settle; read its state, the open nodes, and a1's row; Left; settle; read the open nodes.
     ///
     /// Expected:
-    /// - Column 0's lead is the expander's part, column 1's none; the row look holds the cells. a open, and a1's row made by its look.
+    /// - Column 0's lead is the expander's part, column 1's none; the row look holds the cells. Expandable, then also expanded, a
+    ///   open, and a1's row made by its look; then a closed.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -231,20 +243,29 @@ public sealed class TableLooksTests
         bool holds = app.Tree.Nodes.GetRef(cellsOf["a"]).Parent == rows["a"].Node;
         _ = app.Focus(rows["a"]);
         _ = app.PumpAndSettle();
+        AccessibilityStates closed = app.AccessibilityTree().Find(rows["a"].Node)!.States;
         _ = app.Keyboard.Press(Key.Right);
+        _ = app.PumpAndSettle();
+        AccessibilityStates open = app.AccessibilityTree().Find(rows["a"].Node)!.States;
+        bool a1Made = rows.ContainsKey("a1") && app.Tree.Nodes.IsAlive(rows["a1"].Node);
+        bool opened = expanded.Get().Contains("a");
+        _ = app.Keyboard.Press(Key.Left);
         _ = app.PumpAndSettle();
 
         Assert.Equal(expanders["a"].Node, first.Lead?.Node);
         Assert.Null(second.Lead);
         Assert.True(holds);
-        Assert.Contains("a", expanded.Get());
-        Assert.True(rows.ContainsKey("a1") && app.Tree.Nodes.IsAlive(rows["a1"].Node));
+        const AccessibilityStates openable = AccessibilityStates.Expandable | AccessibilityStates.Expanded;
+        Assert.Equal((AccessibilityStates.Expandable, openable), (closed & openable, open & openable));
+        Assert.True(opened);
+        Assert.True(a1Made);
+        Assert.DoesNotContain("a", expanded.Get());
     }
 
     /// <summary>
     /// A row's look reads the row's index as a signal: an item inserted before the rows made moves each made row's index by one, so
-    /// that the parity flips, by a new list of the items and by a splice; the same items again notify no row; no row is being made
-    /// outside a look, so that nothing asks.
+    /// that the parity flips, by a new list of the items and by a splice; the same items again notify no row; items removed before a
+    /// made row move its index back; no row is being made outside a look, so that nothing asks.
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -253,10 +274,11 @@ public sealed class TableLooksTests
     ///
     /// Steps:
     /// - Read r0's and r5's indices and runs. Insert "new" at 0 (a new list, or a splice); settle; read them again. Set the same items
-    ///   again (a new list of the same keys, in the case of the signal); settle; read the runs. Ask for an index outside a look.
+    ///   again (a new list of the same keys, in the case of the signal); settle; read the runs. Remove the first two items ("new"
+    ///   and r0); settle; read r5's index and runs. Ask for an index outside a look.
     ///
     /// Expected:
-    /// - 0 and 5, one run each. 1 and 6, two runs each. Still two runs. No index outside a look.
+    /// - 0 and 5, one run each. 1 and 6, two runs each. Still two runs. r5 at 4, with three runs. No index outside a look.
     /// </remarks>
     /// <param name="spliced">Whether the items are a list signal, which a splice changes.</param>
     /// <returns>A task that completes when the test ends.</returns>
@@ -286,10 +308,52 @@ public sealed class TableLooksTests
             _ = scene.App.PumpAndSettle();
         }
 
+        (int, int) runs = (scene.IndexRuns["r0"], scene.IndexRuns["r5"]);
+        if (spliced)
+        {
+            scene.Spliced!.Splice(0, 2, []);
+        }
+        else
+        {
+            scene.Items.Set([.. scene.Items.Get().Skip(2)]);
+        }
+
+        _ = scene.App.PumpAndSettle();
+        int r5 = scene.IndexOf["r5"].Get();
+
         Assert.Equal((0, 1, 5, 1), before);
         Assert.Equal((1, 2, 6, 2), after);
-        Assert.Equal((2, 2), (scene.IndexRuns["r0"], scene.IndexRuns["r5"]));
+        Assert.Equal((2, 2), runs);
+        Assert.Equal((4, 3), (r5, scene.IndexRuns["r5"]));
         Assert.Null(VirtualRowIndex.Ask());
+    }
+
+    /// <summary>
+    /// Only a row whose look asks for its index holds a signal of it: a table whose row look does not ask makes none, and one that
+    /// asks makes one for each made row.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The table with the four looks; once with a row look that does not call <c>RowIndex</c>, once with one that does.
+    ///
+    /// Steps:
+    /// - Settle; read the number of made rows and of those with a signal of the index, from the table's virtualized list.
+    ///
+    /// Expected:
+    /// - Made rows in both; none with a signal when the look does not ask, all of them when it does.
+    /// </remarks>
+    /// <param name="ask">Whether the row look calls <c>RowIndex</c>.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RowIndex_OnlyARowThatAsks_HoldsASignal(bool ask)
+    {
+        await using Scene scene = await Scene.StartAsync(ask: ask);
+        (int made, int withIndex) = scene.IndexSignals;
+
+        Assert.True(made > 0);
+        Assert.Equal(ask ? made : 0, withIndex);
     }
 
     /// <summary>
@@ -368,6 +432,14 @@ public sealed class TableLooksTests
 
         public Dictionary<string, int> IndexRuns { get; } = [];
 
+        public Dictionary<string, int> RowCalls { get; } = [];
+
+        public List<int> Menus { get; } = [];
+
+        // The made rows of the table's virtualized list, and how many of them hold a signal of their index.
+        public (int Made, int WithIndex) IndexSignals =>
+            ((VirtualBlock<string, string>)App.Tree.VirtualHostOf(Parent(Rows["r0"].Node))!).IndexSignals;
+
         public Signal<IReadOnlyList<string>> Items { get; private set; } = null!;
 
         public ListSignal<string, string>? Spliced { get; private set; }
@@ -380,7 +452,7 @@ public sealed class TableLooksTests
 
         public ScrollState Scroll => App.Tree.ScrollStateOf(App.Tree.Nodes.GetRef(Rows["r0"].Node).Parent)!;
 
-        public static async Task<Scene> StartAsync(bool spliced = false)
+        public static async Task<Scene> StartAsync(bool spliced = false, bool ask = true)
         {
             var scene = new Scene();
             var list = new TableColumn<string, int>[10];
@@ -397,7 +469,7 @@ public sealed class TableLooksTests
                     },
                     item =>
                     {
-                        Element content = Box().Height(20);
+                        Element content = Box(Elements.Text(() => $"{item.Get()}.{column}")).Height(20);
                         scene.Contents[(item.Get(), column)] = content.Node;
                         return content;
                     },
@@ -408,11 +480,22 @@ public sealed class TableLooksTests
             scene.Columns = Signal.Create<IReadOnlyList<TableColumn<string, int>>>(list);
             var options = new TableOptions<string, string, int>
             {
+                ColumnMenu = column =>
+                {
+                    scene.Menus.Add(column);
+                    return Box().Width(100).Height(20);
+                },
                 Row = look =>
                 {
                     Element row = Box(look.Cells);
                     string key = look.Item.Get();
                     (scene.Rows[key], scene.CellsOf[key], scene.SeenSelected[key]) = (row, look.Cells.Node, look.IsSelected);
+                    scene.RowCalls[key] = scene.RowCalls.GetValueOrDefault(key) + 1;
+                    if (!ask)
+                    {
+                        return row;
+                    }
+
                     IReadOnlySignal<int> index = look.RowIndex();
                     scene.IndexOf[key] = index;
                     _ = Effect.Create(() =>
