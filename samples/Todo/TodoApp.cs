@@ -200,7 +200,12 @@ public static class TodoApp
     {
         IFileDialogs dialogs = FileDialogs.Current.Use();
         string? path = await dialogs.SaveFileAsync(
-            new SaveFileOptions { FileTypeChoices = TextFiles, DefaultFileExtension = ".txt", SuggestedFileName = "todos" }
+            new SaveFileOptions
+            {
+                FileTypeChoices = TextFiles,
+                DefaultFileExtension = ".txt",
+                SuggestedFileName = "todos",
+            }
         );
         if (path is not null)
         {

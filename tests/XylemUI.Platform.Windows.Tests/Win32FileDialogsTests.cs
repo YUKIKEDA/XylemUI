@@ -44,8 +44,8 @@ public sealed class Win32FileDialogsTests(UiThreadFixture ui)
                 {
                     dialogThread = Environment.CurrentManagedThreadId;
                     apartment = Thread.CurrentThread.GetApartmentState();
-                    perMonitorV2 = AreDpiAwarenessContextsEqual(GetThreadDpiAwarenessContext(), DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2)
-                        != BOOL.FALSE;
+                    perMonitorV2 =
+                        AreDpiAwarenessContextsEqual(GetThreadDpiAwarenessContext(), DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) != BOOL.FALSE;
                     started.Set();
                 },
             };
