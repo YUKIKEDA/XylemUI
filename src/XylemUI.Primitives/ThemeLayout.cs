@@ -172,10 +172,11 @@ internal static class ThemeLayout
     }
 
     /// <summary>
-    /// Gives the empty close button of an info bar, a toast, or a teaching tip (<see cref="Primitive.CloseButton"/>) its face: the
-    /// face goes into the button's empty content.
+    /// Gives the empty close button of an info bar, a toast, or a teaching tip (<see cref="Primitive.CloseButton"/>), or a property
+    /// grid's empty "Reset to default" button (<see cref="PropertyGridOptions.ResetButton"/>), its face: the face goes into the
+    /// button's empty content.
     /// </summary>
-    /// <param name="close">The close button.</param>
+    /// <param name="close">The button.</param>
     /// <param name="face">The face, a node of the same tree with no parent.</param>
     /// <returns>The same close button.</returns>
     public static Element CloseFace(Element close, Element face)

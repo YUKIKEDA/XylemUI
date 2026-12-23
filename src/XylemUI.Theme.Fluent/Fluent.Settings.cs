@@ -218,6 +218,18 @@ public static partial class Fluent
             return Row(body, _chevron).AlignItems(AlignItems.Center);
         }
 
+        // A property grid's row (design §13.1, "PropertyGrid の値"): the parts the grid made and named, laid out as a row that is not
+        // a button, the reset button right after the name and the field's message under the description.
+        public Element PropertyRow(PropertyRowLook parts)
+        {
+            (_header, _description) = (parts.Name, parts.Description);
+            Element title = Row(parts.Name, parts.Reset).AlignItems(AlignItems.Center);
+            Element text = parts.Message is { } message ? Column(title, parts.Description, message) : Column(title, parts.Description);
+            Element body = Lay(text, parts.Editor);
+            _ = Effect.Create(() => Apply(_theme.Get()));
+            return body;
+        }
+
         // The row's box: its padding, sizes, and corners, and its colors as the theme changes. A row among a settings expander's
         // rows has a border above it alone, square corners, and the item's padding and least height (SE lines 25 to 42).
         public void Frame(Element row, bool clickable, bool item)
