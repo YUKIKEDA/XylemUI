@@ -462,8 +462,8 @@ internal sealed class FocusManager
   - Windows は AltGr を左の Ctrl と右の Alt の 2 つの Down で送る。K1 はそのまま 2 つを配る（`Modifiers` は Control と Alt）。Flutter は偽の Ctrl の Up を作り（`keyboard_manager.cc` 20〜42・256〜279 行目）、GPUI は文字の入力を優先する印を立てる（`gpui/src/interactive.rs` 25〜35 行目）。文字の入力では、修飾キーを外した `ToUnicodeEx`（キーボードの状態を変えない印で呼ぶ）と比べて `PrefersCharacter` を立て、TextField はその印のキーを命令にしない（P02b の Grill、§4.9）
   - メッセージを `KeyInput` に直す関数は、修飾キーの状態と `ToUnicodeEx` の結果を引数で受ける。`SendMessage` ではキーの状態と配列を作れないので、本物のウィンドウのテストではその関数を直接確かめる（上の「ポインタの入力」の Alt と同じ）
 - **OS に返す値:** `Handle` が止めた（`StopPropagation` された）キーには 0 を返し（「処理したら 0」、文書）、止めなかったものは `DefWindowProc` に渡す（Avalonia の `AppWndProc.cs` 987〜993 行目、GPUI の `events.rs` 417〜442 行目）。Flutter は止めなかったキーを送り直して `DefWindowProc` に届け、`WM_SYS*` は答えによらず OS に渡す（`keyboard_manager.cc` 109〜121・218〜220 行目）。P02b から、メッセージループは `WM_KEYDOWN` と `WM_SYSKEYDOWN` を `TranslateMessage` の前に配り、止めたキーは翻訳しないので、止めた Down からは `WM_CHAR` が生まれない（GPUI の形、§4.9）。K1 の間は、すべてのキーを `TranslateMessage` してから配り、`WM_CHAR` と `WM_SYSCHAR` を `DefWindowProc` に渡していた。`WM_CHAR` は `TextInputEvent` になり、`WM_SYSCHAR` は今のまま `DefWindowProc` に渡す
-- **Alt とメニューのキー:** XylemUI のウィンドウにはメニューが無いので、`WM_SYSCOMMAND` の `wParam & 0xFFF0`（下の 4 ビットはシステムが使う、文書）が `SC_KEYMENU`（キーで開くウィンドウメニュー）なら 0 を返し、`DefWindowProc` に渡さない。Alt を押して離したとき、F10（`WM_KEYDOWN` の文書の Remarks）、Alt と文字のどれも開かない。`SC_KEYMENU` の `lParam` は Alt と押した文字の文字コードである（文書）。Avalonia も上の語が 0 以下の `SC_KEYMENU` に 0 を返す（`AppWndProc.cs` 239〜243 行目）が、文字コードの上の語は常に 0 なので同じになる。`WM_MENUCHAR` には `MNC_CLOSE` を上の語にして返し、警告音を止める（Avalonia の 245〜249 行目、文書）。マウスで開く `SC_MOUSEMENU` は止めない。Alt+F4 は `WM_SYSKEYDOWN` を `DefWindowProc` に渡すと閉じる（アプリが止めれば閉じない。Avalonia と同じ）。ただし、`lParam` が空白の `SC_KEYMENU`（Alt+Space）だけは、自前と OS のタイトルバーのどちらの窓でも `DefWindowProc` に渡し、システムメニューを開かせる（行 TB1 の PR 2。PR #1012 の問い 23 でオーナーが決定。§6.0.2「システムメニュー、ダブルクリック、キー」）。ここで止める理由は窓にメニューバーが無いことで、Alt+Space が開くシステムメニューは窓に在るためである
-- **配る経路:** 元は、ウィンドウがアクティブでフォーカスしたノードがあればそのノード、なければ根である（Avalonia の `KeyboardDevice.cs` 238 行目、GPUI の `gpui/src/window.rs` 6463〜6471 行目）。ウィンドウ（デスクトップとヘッドレスの両方が使う窓の核 `WindowCore`、§6.0。行 PL1 の前は `DesktopWindow` と `HeadlessApp`）は、根の関数が返したノードを自分の根の子に付けるので、フォーカスが無いときの元は、木の根でなく、根の関数が返したノード（`UiTree.KeyRoot`）にする。アプリが自分の根に付けたキーと動作のハンドラが、フォーカスが無くても経路に入る（行 KM1a で直した。それまでは木の根が元で、アプリのハンドラはフォーカスが無いと呼ばれなかった）。ポインタと同じく、capture のフェーズを根から元へ、bubble のフェーズを元から根へ呼び、`StopPropagation` で止める（Avalonia の Tunnel と Bubble、`InputElement.cs` 109 行目。GPUI の `window.rs` 6260〜6289 行目。Flutter は葉から根の bubble だけ、`fm` 2273〜2303 行目）。届ける時機、`Batch`、ハンドラの例外、ハンドラを動かす Scope は、上の「ポインタの入力」と同じ。止められなかった Down には、次の既定の動作をこの順で行う
+- **Alt とメニューのキー:** XylemUI のウィンドウにはメニューが無いので、`WM_SYSCOMMAND` の `wParam & 0xFFF0`（下の 4 ビットはシステムが使う、文書）が `SC_KEYMENU`（キーで開くウィンドウメニュー）なら 0 を返し、`DefWindowProc` に渡さない。Alt を押して離したとき、F10（`WM_KEYDOWN` の文書の Remarks）、Alt と文字のどれも開かない。`SC_KEYMENU` の `lParam` は Alt と押した文字の文字コードである（文書）。Avalonia も上の語が 0 以下の `SC_KEYMENU` に 0 を返す（`AppWndProc.cs` 239〜243 行目）が、文字コードの上の語は常に 0 なので同じになる。`WM_MENUCHAR` には `MNC_CLOSE` を上の語にして返し、警告音を止める（Avalonia の 245〜249 行目、文書）。マウスで開く `SC_MOUSEMENU` は止めない。Alt+F4 は `WM_SYSKEYDOWN` を `DefWindowProc` に渡すと閉じる（アプリが止めれば閉じない。Avalonia と同じ）。ただし、`lParam` が空白の `SC_KEYMENU`（Alt+Space）だけは、自前と OS のタイトルバーのどちらの窓でも `DefWindowProc` に渡し、システムメニューを開かせる（行 TB1 の PR 2。PR #1012 の問い 23 でオーナーが決定。§6.0.2「システムメニュー、ダブルクリック、キー」）。ここで止める理由は窓にメニューバーが無いことで、Alt+Space が開くシステムメニューは窓に在るためである。下の「キーを生で受けるモード」（行 K3）の間は、Alt、F10、Alt+F4、Alt+Space もノードに渡り、OS には渡らない
+- **配る経路:** フォーカスしたノードが下の「キーを生で受けるモード」（行 K3）の時は、この経路も既定の動作も通らない。それ以外の時、元は、ウィンドウがアクティブでフォーカスしたノードがあればそのノード、なければ根である（Avalonia の `KeyboardDevice.cs` 238 行目、GPUI の `gpui/src/window.rs` 6463〜6471 行目）。ウィンドウ（デスクトップとヘッドレスの両方が使う窓の核 `WindowCore`、§6.0。行 PL1 の前は `DesktopWindow` と `HeadlessApp`）は、根の関数が返したノードを自分の根の子に付けるので、フォーカスが無いときの元は、木の根でなく、根の関数が返したノード（`UiTree.KeyRoot`）にする。アプリが自分の根に付けたキーと動作のハンドラが、フォーカスが無くても経路に入る（行 KM1a で直した。それまでは木の根が元で、アプリのハンドラはフォーカスが無いと呼ばれなかった）。ポインタと同じく、capture のフェーズを根から元へ、bubble のフェーズを元から根へ呼び、`StopPropagation` で止める（Avalonia の Tunnel と Bubble、`InputElement.cs` 109 行目。GPUI の `window.rs` 6260〜6289 行目。Flutter は葉から根の bubble だけ、`fm` 2273〜2303 行目）。届ける時機、`Batch`、ハンドラの例外、ハンドラを動かす Scope は、上の「ポインタの入力」と同じ。止められなかった Down には、次の既定の動作をこの順で行う
   1. スクロールする箱のキー（下の「キーボードでのスクロール」）は、bubble の各ノードのハンドラの後に、そのノードで行う（ホイールと同じ場所）
   2. Tab（下の「Tab の順」）は、既定のキーマップの行 `tab`・`shift-tab` が動作 `focus::Next`・`focus::Previous` を頼み、木が受ける（行 KM2a、下の「既定のキーと動作」。キーのハンドラより先になった）。K1 では、bubble の最後、根の後で行っていた（Avalonia の `KeyboardNavigationHandler` は TopLevel の bubble のハンドラ、`KeyboardNavigationHandler.cs` 36・127〜133 行目）
   3. ボタンの Enter と Space は、`Primitive.Button` が自分に付けるふつうのハンドラである（下の「ボタンのキー」）
@@ -523,7 +523,7 @@ internal sealed class FocusManager
 - **動作:** 動作は型で書く（引数を持てる）。名前は `XylemUI.Generators` の Source Generator が登録する。リフレクションは使わない（§0.1）。`XylemUI.Generators` のプロジェクトは、行 KM1a が最初の Source Generator として作った（`src/XylemUI.Generators`、PR #810）。ローカライズの行 LC3（§4.11 の ARB の生成器）がそこへ足す。名前から動作を作る口を持つ（利用者のキーマップ、メニュー）。
 - **届け方:** 動作のハンドラはノードに付ける。フォーカスしたノードから根へたどり、最初に受けたハンドラで止まる。ハンドラは「受けない」と返して上へ送れる。Flutter の、最も近い対応が無効なら外側を試さずに終わる動きは採らない。
 - **キーマップ:** 行は「キーの並び、動作、文脈の条件」。文脈は、ノードが名前で名乗る（GPUI の `key_context`）。フォーカスに近い文脈の行が勝ち、同じ深さでは後から足した行が勝つ。動作を `null` にした行は、その割り当てを外す。
-- **順:** キーが押されたら、キーマップ、キーのハンドラ（`KeyEvent`、上）、文字の入力（§4.9）の順に試す。修飾キーを外すと文字が変わるキー（`PrefersCharacter`）は、文字の欄がフォーカスにあれば、先に文字の入力へ送る（GPUI の `prefer_character_input`）。
+- **順:** キーが押されたら、キーマップ、キーのハンドラ（`KeyEvent`、上）、文字の入力（§4.9）の順に試す。修飾キーを外すと文字が変わるキー（`PrefersCharacter`）は、文字の欄がフォーカスにあれば、先に文字の入力へ送る（GPUI の `prefer_character_input`）。フォーカスしたノードが下の「キーを生で受けるモード」（行 K3）の時は、この 3 つのどれも試さず、キーをそのノードに渡す。
 - **照合:** 論理キー（`Key`）と修飾キーで照合する。記号のために、文字（`KeyChar`）で照合する指定も持つ。修飾キーに、Windows と Linux で Ctrl、macOS で Cmd になる `secondary` を持つ。
 - **続けて押す形:** 複数のキーを続けて押す割り当てを持つ（Ctrl+K の後に Ctrl+S）。途中まで合った状態で 1 秒待ち、合わなければ、溜めたキーをキーのハンドラと文字の入力へ流し直す。溜めている間にフォーカスが動いたら、溜めたキーは流さずに捨てる（GPUI も、フォーカスを移す時と外す時に溜めた入力を捨てる。zed v1.25.3 の `crates/gpui/src/window.rs` の `focus` と `blur`。PR #811 のレビュー）。
 - **既定のキー:** K1 が既定のハンドラとして組み込んだ Tab と Shift+Tab、Enter と Space、Esc、スクロールのキー（上の「キーの入力とフォーカス」）と、文字の欄の編集のキー（§4.9）を、既定のキーマップと動作に載せ直す。アプリは差し替えられる。載せ直す前と後で、キーの配送の時間と割り当て（§11.3 の Zero-Alloc の場面）を測り、遅くなれば PR に書いてオーナーに諮る。
@@ -546,7 +546,7 @@ internal sealed class FocusManager
     - **文字を読む口（決定（[PR #1059 の問い 8](https://github.com/YUKIKEDA/XylemUI/pull/1059#issuecomment-7436324240)））:** アプリの段の契約 `IPlatformApp` に `Rune KeyCharacter(Key key)` を足す。打つ文字が無いキーは `default` を返す。`IPlatformSettings` には置かない。そこは、OS が変えた時に印を付けて知らせる値（§6.0「OS の設定」）の置き場で、これは表示を組み立てる時に引く問い合わせだからである。WinUI も、表示の文字列を求める時に `MapVirtualKeyW` を呼ぶ（`KeyboardAccelerator_Partial.cpp` 138〜160 行目）。そのため、配列を切り替えても、表示は次に組み立て直す時（キーマップの行、フォーカス、文脈が変わった時。上の「組み立てる所」）まで前の文字のままである。ヘッドレスのホスト（§12）は US 配列の文字を返す。Primitives は、Core の内部の口から引く（Primitives は今も `InternalsVisibleTo` で Core の内部を見る。行 C0 まで）。
       - **実装の 1 つ目が置いた形（Issue #1058）:** Core の内部の口は静的なクラス `KeyCharacters` で、文字を返す関数を 1 つ持つ。`XylemApp.Run` は、ホストを作ってからループを抜けるまで、ホストの `KeyCharacter` を置く。ヘッドレスのアプリ（`HeadlessApp`）は、作ってから捨てるまで US 配列の表（`HeadlessKeyCharacters`）を置く。表が持つのは、メニューが文字を読むキー（名前が無く、文字・上の段の数字・ファンクションキーでもないキー。OEM キーなど）だけである。どちらも、終わる時に前の関数を戻す（`UiDispatcher.Current` と同じ形）。どちらも置いていない間は、どのキーも文字を持たず、名前の無いキーは英語の名前で出る。Windows のホストは、`Win32Keys.FromVirtualKey` の逆の表で `Key` を仮想キーのコードに戻し、WinUI と同じく `MapVirtualKeyW(MAPVK_VK_TO_CHAR)` の下位の語を、空白以上の文字の時だけ取る。テンキーの数字と演算子は、名前のあるキーとして先に名前で出るので、ここには来ない。`MapVirtualKeyW` は `VK_NUMPAD1` に `1` を返し（Windows 11 26300）、文字で出すと上の段の数字と区別できない。デッドキー（ドイツ語の配列の `^` など）は、`MapVirtualKeyW` が最上位のビットを立てて返すが、下位の語の文字をそのまま出す。WinUI も、同じく下位の語だけを見る（`KeyboardAccelerator_Partial.cpp` 149〜158 行目。最上位のビットがデッドキーの印だとコメントに書いたうえで、印を見ない）。修飾キーそのものを 1 歩のキーにした時（`Key.LeftShift`、`Key.LWin` など）は、OS が文字を返さないので英語の名前（`LeftShift`）で出る。既定の `Keystroke` は `None`、`Key` に無い値は数（`999`）で出る。
       - **文字を読む口が空の時（決定（[PR #1063 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1063#issuecomment-7438875171) の問い 2、2026-12-05 にオーナーが決定））:** ホストもヘッドレスのアプリも口に関数を置いていない間（`XylemApp.Run` の外でキーの表示を作った時など）は、名前の無いキーを `Key` の英語の名前（`OemComma` など）で出す。Flutter も、名前の表に無く文字も生まないキーは、英語の `keyLabel` に落とす（`packages/flutter/lib/src/material/menu_anchor.dart` 2578 行目）。WinUI は、名前も文字も無いキーを表示から省く（`KeyboardAccelerator_Partial.cpp` 161〜167 行目）が、省くと修飾キーだけが残り、どのキーで動くのかが読めない。
-- **アクセスキーとの順:** キーマップを、ウィンドウのアクセスキー（Alt+文字）とメニューバーのキー（上の「Alt とメニューのキー」）より先に試す。`alt-f` を割り当てたら、そちらが勝つ。Avalonia も、`KeyBindings` を KeyDown の配送より前に試す。
+- **アクセスキーとの順:** キーマップを、ウィンドウのアクセスキー（Alt+文字）とメニューバーのキー（上の「Alt とメニューのキー」）より先に試す。`alt-f` を割り当てたら、そちらが勝つ。Avalonia も、`KeyBindings` を KeyDown の配送より前に試す。下の「キーを生で受けるモード」（行 K3）は、キーマップより先に受ける。
 - **実行できるかの読み取り:** 「今のフォーカスから、その動作のハンドラが見つかるか」を、リアクティブな読み取りにする。フォーカスが移るか、ハンドラが増減したときにだけ、読んだ所が再実行される。
 - **受け入れ:** 割り当てに合うキーを押して動作が届くまでの割り当てが 0（Zero-Alloc のテスト、§11.3）。キーの配送の時間を、今の値（`docs/benchmarks/k1a-keys-focus.md`）と同じ回の中で比べる。
 - **PR:** 2 つに分ける。KM1a は、`XylemUI.Generators`、動作、ハンドラ、配送、`Dispatch`、実行できるかの読み取り。KM1b は、キーマップ、照合、続けて押す形、キーの並びの文字列。公開の型の名前は、それぞれの PR で出す。
@@ -734,6 +734,70 @@ public static bool Dispatch(this Element element, IAction action, Element? from)
   - 載せ替える前は、開いた後の項目のために、ポップアップの根ごとの表を持ち、項目は木に付いた時の知らせで読み直していた（項目は、木に付く前の自分のノードから根まで印を付けた）。載せ替えた後は、項目は作る時に値を引けるので、表も、木に付く前の印も無い。
 
 **受け入れ:** それぞれの PR で、キーの配送の時間を、載せ直す前と同じ回の中で比べる（`input` の `us_per_key_depth_*`・`us_per_tab_*`・`us_per_scroll_key_*`、`keymap`）。既定の行が入った状態での、合わないキーの時間を測る（行 KM1b は 200 行で約 0.62 µs）。KM2b で、IME の変換中に Esc と Enter が変換を壊さないことをテストにする。アプリの起動の時間を、既定の行と動作の表を足す前と比べる。
+
+**キーを生で受けるモード（行 K3、Issue #1637）:** フォーカスしたノードが、キーを生で受けるモードを Core に足す。モードの間は、キーマップ、アクセスキー、Alt のメニューバーを飛ばし、キーの事象をそのノードに渡す（Grill の 12 巡目、Issue #927 でオーナーが決定）。使うのは、行 B8 のショートカットの入力（§13.1「メニューとツールバーの組」）である。抜け方（Esc を 3 回）と Alt+F4・Alt+Space の扱いは、オーナーが決定した（[Issue #1637 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1637#issuecomment-7977866013)）。「提案」と書いた所は、オーナーの確認待ちである。
+
+**今の道で足りないもの:** キーのハンドラは、アクセスキーとメニューバーの既定の動作より先に呼ばれる（上の「配る経路」の 4）。したがって、フォーカスしたノードのハンドラが止めれば、Alt だけの押下とアクセスキーの組は今も受けられる。今の道で困るのは、次の 4 つである。
+
+- キーマップが取ったキー（上の「順」。Tab、Esc、アプリの `ctrl-s` など）は、ノードに届かない
+- 祖先の capture のハンドラが先に止めたキーも、届かない
+- 続けて押す形の途中のキーは、キーマップが溜めるので、すぐには届かない
+- Alt を押した時のアクセスキーの下線（`ShowAccessKeyCues`）は、ハンドラより前に出るので、止められない
+
+比べた 4 つ（パスの頭は、GPUI が zed v1.25.3 の `crates/`、Avalonia が 12.1.4 の `src/`、Flutter が 3.47.8 の `packages/flutter/lib/src/`、WinUI が microsoft-ui-xaml の 3f2cbed9 の `dxaml/xcp/components/`）:
+
+- **GPUI:** 動作を配る前に呼ばれる横取りの口 `intercept_keystrokes` を持つ（`gpui/src/app.rs` 2579〜2583 行目）。横取りが伝わるのを止めると、キーマップの照合も、溜めることも行わない（`gpui/src/window.rs` 6076〜6093 行目）。口に渡るのは押下だけで、解放は渡らない。修飾キーだけの押下は、1 つの修飾キーを押し、ほかのキーを押さずに離した時に、1 つのキーストロークになる（同 6019〜6048 行目）。
+- **Flutter:** フォーカスしたノードのハンドラより先に呼ばれる口 `FocusManager.addEarlyKeyEventHandler` を持つ（`widgets/focus_manager.dart` 1787 行目）。どれかが「受けた」と返すと、ノードのハンドラは呼ばれない（同 2247〜2273 行目）。`HardwareKeyboard.addHandler` は、結果によらず全部のハンドラと次の段に配るので、横取りにはならない（`services/hardware_keyboard.dart` 615〜650・990〜995 行目）。
+- **Avalonia:** 横取りだけのための口は無い。`KeyBindings` は、KeyDown を配る前に、フォーカスした要素から親へたどって試す（`Avalonia.Base/Input/KeyboardDevice.cs` 261〜294 行目）。アクセスキーの下線と Alt の記録は、窓の根の Tunnel のハンドラが行う（`Avalonia.Base/Input/AccessKeyHandler.cs` 115〜118・177〜220 行目）。
+- **WinUI:** アクセスキーを、要素のキーのイベントよりも先に処理し、アクセスキーが受けたキーは要素に届かない（`ContentRoot/KeyboardInputProcessor.cpp` 142〜152 行目）。
+
+XylemUI は、GPUI と Flutter の「照合より先に受ける」形にする。ただし、受ける相手はフォーカスしたノードだけで、窓やアプリの全体に付ける口は持たない（提案）。フォーカスが離れれば必ず終わるので、消し忘れた横取りがキーを止め続けることが無い。
+
+```csharp
+public static class ElementExtensions
+{
+    // フォーカスしたノードで、モードを始める。始められなければ、何もせず false を返す
+    public static bool CaptureKeys(this Element element, KeyHandler onKey, Action<KeyCaptureEnd>? onEnded = null);
+
+    // このノードのモードを終える。モードでなければ何もしない
+    public static void ReleaseKeys(this Element element);
+}
+
+public enum KeyCaptureEnd : byte
+{
+    Released,    // ReleaseKeys を呼んだ
+    Escaped,     // Esc を続けて 3 回押した
+    FocusLost,   // フォーカスがノードから離れた。窓が非アクティブになった時を含む
+}
+```
+
+- **公開の口にする（提案）:** GPUI と Flutter の口も公開である。アプリが、キーボードの設定の画面を自分の部品で作れる。どちらの関数も UI スレッドで呼ぶ（§2.12）。
+- **始める条件（提案）:** ノードにフォーカスがあり、窓がアクティブで、そのノードが文字の入力の相手（§4.7 の `ITextInputClient`）を持たず、まだモードでない時だけ始まる。文字の入力の相手を持たないノードには IME がつながらない（`FocusManager.SyncTextInput`）ので、モードの間は変換が起きない。文字の欄で始められないのは、このためである。モードの間にノードが文字の入力の相手を持ったら、モードを終える（`Released`）。
+- **始めた時（提案）:** 続けて押す形の途中で溜めたキーを捨て、アクセスキーの下線を消し、Alt だけの押下の記録を消す。
+- **終わる道:** 次の 4 つである。どれも、モードを終えてから `onEnded` を 1 回呼ぶ（`onEnded` の形は提案）。`onEnded` の中から新しいモードは始められない（false を返す）。3 回の Esc で抜けた利用者を、部品がすぐ捕まえ直せないようにするためである。
+  1. ノードが `ReleaseKeys` を呼ぶ（提案）。ハンドラの中から呼べる。その時のキーは、モードが受けたままにする
+  2. Esc を続けて 3 回押す（決定。下の「必ず抜けられること」）
+  3. フォーカスがノードから離れる（決定、12 巡目）。ほかの所の押下、`Element.Focus()`、フォーカスを取るポップアップやダイアログが開いた時、ノードが木から外れた・隠れた・Disabled になった・`.Focusable(false)` になった時である。`onEnded` は FocusOut より先に呼ぶ。破棄している途中の Scope のものは、フォーカスのハンドラと同じく呼ばない（上の「外す・隠す・Disabled にする」）
+  4. Alt+Tab などでほかの窓へ移り、窓が非アクティブになる（決定）。アクティブに戻るとフォーカスは戻るが、モードは戻らない（提案）
+- **必ず抜けられること（決定）:** Esc を続けて 3 回押すと、モードが終わる。時間の制限は無く、ゆっくり押しても効く。Tab と Shift+Tab は抜ける道にせず、ノードに渡す。既定のキーマップは `tab` と `shift-tab` の行を持つ（上の「既定のキーと動作」）ので、キーの設定の画面でこの 2 つを記録できるようにするためである。数え方は次のとおり（提案）。
+  - 部品でなく、Core が数える。ハンドラの書き方によらず、ハンドラが例外を投げても数える。キーマップの行にもしないので、利用者やアプリが行を外して、抜けられなくなることも無い。
+  - 数えるのは、修飾キーの無い Esc の Down である。押したままの繰り返しは数えない。間にほかのキーの Down（修飾キーだけの Down を含む）が 1 つでも入ると、0 から数え直す。
+  - 初めの 2 回の Esc は、ふつうのキーとしてノードに渡す。3 回目が来るかは分からないので、溜めずにすぐ渡す。3 回目は渡さず、`Escaped` で終える。
+  - 渡した 2 回の Esc を記録からどう除くかは、記録を持つ部品が決める。ショートカットの入力の決まりは §13.1「ショートカットの入力」にある。
+  - 出方を画面に出し、読み上げでも伝える（決定）。WCAG 2.2 の達成基準 2.1.2 も、矢印や Tab などの普通の方法で出られない時は、出方を利用者に知らせるように求める。Core は知らせる手段を持たないので、伝えるのは使う部品であり、`CaptureKeys` の XML の文書にそのことを書く。
+- **渡すキーの事象（提案）:** 今の `KeyEvent` をそのまま使い、そのノードの `onKey` 1 つだけに渡す。capture も bubble も通さず、`StopPropagation` は何も変えない。どのキーも、ほかの所では何も起こさない。
+  - Down と Up の両方、修飾キーそのものの Down と Up、繰り返しの Down（`IsRepeat`）を渡す。修飾キーの Down と Up は、押している間だけ部品が見せるために渡す。ショートカットの入力は、修飾キーだけの押下を記録しない（§13.1）。
+  - モードを始めたキーの Up（Enter で始めた時の Enter の Up など）は、Down の無い Up として届く。モードを終えたキーの Up は、普通の道を通る。Alt だけの押下の記録は、終わる時にも消すので、モードの中で押した Alt をモードの後で離しても、メニューバーは選ばれない。
+  - AltGr は、今と同じく左の Ctrl と右の Alt の 2 つの Down で届き、文字のキーには `PrefersCharacter` が立つ（上の「Win32 のメッセージ」）。
+  - 受けた Down は翻訳しないので、`WM_CHAR` は生まれない（上の「OS に返す値」）。キーを経ずに届く文字（`SendInput` の `VK_PACKET` など）は、モードの間は捨てる。
+- **ほかの状態との関係（提案）:** アプリ内のドラッグの間の Esc は、今と同じくドラッグが先に受けて取り消す。上の 3 回にも数えない。開いているポップアップやダイアログの中のノードがモードの時、Esc はポップアップを閉じず、ノードに渡る。
+- **Alt+F4 と Alt+Space（決定）:** ほかのキーと同じくノードに渡し、窓を閉じず、システムメニューも開かない。受けた `WM_SYSKEYDOWN` は、翻訳もせず `DefWindowProc` にも渡さない。GPUI（`gpui_windows/src/events.rs` 437〜441 行目、`gpui_windows/src/platform.rs` 502〜516 行目）と Avalonia（`Windows/Avalonia.Win32/WindowImpl.AppWndProc.cs` 987〜990 行目）も、受けたキーを OS に渡さない。Flutter は、`WM_SYS*` を、受けたかどうかによらず OS に渡す（`engine/src/flutter/shell/platform/windows/keyboard_manager.cc` 96〜99・218〜220 行目）。窓を閉じたい利用者は、先にモードを抜ける。
+- **OS が先に取るキー（提案）:** Ctrl+Alt+Del、Alt+Tab、Windows キーを含む組のうち OS が使うものは、届かない。Windows キーを含む組は OS のために予約されている（Microsoft Learn の `RegisterHotKey` の頁の `MOD_WIN`）。低いレベルのキーボードのフック（`WH_KEYBOARD_LL`）で取ることはしない。GPUI・Flutter・Avalonia の、上の版の Windows の層にも、フックを付ける所は無い。Alt+Tab では、Alt の Up が届かないまま終わることがあるので、部品は `FocusLost` で、押している途中の修飾キーを捨てる。
+- **読み上げソフトが先に取るキー（提案）:** NVDA の操作（既定では Insert を修飾キーにする組）は、NVDA が取るので届かない。NVDA+F2 を押すと、NVDA は次のキーをアプリに渡す（NVDA のユーザーガイド「Pass next key through」）。XylemUI からは変えられない。
+- **費用（提案）:** 窓ごとの `WindowInput` が、モードのノードと 2 つの関数を 1 組だけ持つ。ノードごとの欄は足さない。モードを使わないアプリの、キー 1 回の割り当ては増やさない。モードの間のキー 1 回も 0 B にする（始める時の関数の分は割り当てる）。
+- **確かめ方（§12.1 の層。提案）:**
+  - `XylemUI.Core.Tests`: モードの間、キーマップの行のキー、続けて押す形の初めのキー、Alt だけの押下、Alt+文字、F10、Tab、Esc がノードに届き、動作、祖先のハンドラ、アクセスキー、メニューバー、下線のどれも働かないこと。終わった後は、どれも元どおりに働くこと。4 つの終わる道と `KeyCaptureEnd` の値、`onEnded` が 1 回だけで FocusOut より先であること。Esc の 3 回は、間を何秒空けても終わり、ハンドラが投げても終わり、間に別のキーを挟むと数え直し、繰り返しでは終わらないこと。始められない場合。モードを使わない時と、モードの間のキー 1 回の割り当て
+  - `XylemUI.Platform.Windows.Tests`（窓を開くので CI）: この行で OS の層は変えない。Core が受けたと返した `WM_SYSKEYDOWN` の Alt+F4 で窓が閉じないことは、今ある `Win32WindowKeyboardTests.KeyMessage_Handled_ReturnsZero` が確かめている。受けなかった Alt+F4 で窓が閉じることは、`DefWindowProc` が本物のキーボードの状態を読むので、`SendMessage` のテストでは確かめられない（同じテストの注記）
 
 ### 7.1 フォーカス順序
 
