@@ -1055,7 +1055,7 @@ public static partial class PrimitiveKeyBindings
 | 文字の欄 | 左上に RGB と HSV を切り替える `Fluent.Select`（幅 120、既定は RGB）、右上に 16 進の欄（幅 132）。その下に、幅 120 の数値の欄を 12 ずつ空けて並べ、右に 8 空けて名前の文字を置く。不透明度の欄は、出す時に最後に置く | WinUI `ColorPicker.xaml` 352〜419 行目 |
 | ハイコントラスト | 色の面・レール・つまみの色は、ハイコントラストでも変えない。枠と線は、トークンのハイコントラストの値（`colorNeutralStroke1` と `colorTransparentStroke` は CanvasText、`colorStrokeFocus2` は Highlight）で描く | Fluent `useColorAreaStyles.styles.ts` 27・49 行目と `useColorSliderStyles.styles.ts` 81・126 行目の `forcedColorAdjust: 'none'` |
 
-- **市松模様の描き方（提案（オーナーの確認待ち））:** Core の塗りには、模様を繰り返す種類が無い。4 の幅の縦の帯を並べ、帯ごとに、4 ごとに色が切り替わる線形の勾配（色の点を同じ位置に 2 つ置く）で塗る。帯は 1 つおきに、切り替えを 4 ずらす。幅 200 のレールで帯は 50 である。
+- **市松模様の描き方（提案（オーナーの確認待ち））:** Core の塗りには、模様を繰り返す種類が無い。部品の描く関数（`Draw`）で、角を丸めた切り抜き（`PushClip`）の中に、4 の四角を 1 つおきに `FillRect` で塗る。幅 200・高さ 20 のレールで 125 個、色の面の高さ 300 の見本で 413 個である。描く関数は、大きさとテーマが変わった時だけ呼ばれ、値が変わっても呼ばれない（色の層は別の要素に置く）。
 - **使えない時（提案（オーナーの確認待ち））:** Fluent v9 の色の部品には、使えない時の見た目が無い。WinUI はつまみを `ControlStrongFillColorDisabled` で塗る（`ColorPicker_themeresources.xaml` 8 行目）。XylemUI は、`Fluent.Slider` の使えない時と同じく、つまみを `colorNeutralForegroundDisabled` で塗り、色の面とレールの色はそのまま残す。
 - **不透明度の欄:** WinUI は「100%」と `%` を付けて書く（`ColorPicker.cpp` 624 行目）。XylemUI の数値の欄は数だけを書き、名前の「不透明度」で単位を伝える（提案（オーナーの確認待ち））。
 
