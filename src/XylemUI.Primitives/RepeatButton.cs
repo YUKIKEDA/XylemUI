@@ -62,6 +62,7 @@ public static partial class Primitive
         private bool _repeated;
         private bool _spaceDown;
         private bool _byPointer;
+        private bool _ignored;
         private bool _outside;
         private TimeSpan _interval;
         private TimeSpan _due;
@@ -99,8 +100,14 @@ public static partial class Primitive
 
         private void PointerDown(in PointerEvent e)
         {
-            // While Space holds it, the pointer's press starts no delay of its own.
-            if (e.Button == PointerButton.Left && !(_held && _spaceDown))
+            if (e.Button != PointerButton.Left)
+            {
+                return;
+            }
+
+            // While Space holds it, the pointer's press does nothing, its release and its click included: the first hold counts.
+            _ignored = _held && _spaceDown;
+            if (!_ignored)
             {
                 Hold();
                 _byPointer = true;
@@ -137,17 +144,17 @@ public static partial class Primitive
 
         private void PointerUp(in PointerEvent e)
         {
-            if (e.Kind == PointerEventKind.Cancel || e.Button == PointerButton.Left)
+            if (_byPointer && (e.Kind == PointerEventKind.Cancel || e.Button == PointerButton.Left))
             {
                 Release();
             }
         }
 
-        // A click of the pointer runs it once when the press made no repeat; a click with no count (a key's, the access key's,
+        // A click of the pointer runs it once when the press made no repeat and Space did not hold the button at it; a click with no count (a key's, the access key's,
         // assistive technology's) always runs it once.
         private void Click(in PointerEvent e)
         {
-            if (e.ClickCount == 0 || !_repeated)
+            if (e.ClickCount == 0 || !(_ignored || _repeated))
             {
                 _onRepeat();
             }
@@ -177,7 +184,7 @@ public static partial class Primitive
                 if (!e.IsRepeat && !heldByPointer)
                 {
                     _spaceDown = true;
-                    _tree.SetPseudoState(_node, PseudoState.Pressed, on: true);
+                    _tree.PressByKey(_node, on: true);
                     Hold();
                 }
             }
@@ -217,7 +224,7 @@ public static partial class Primitive
             Release();
             if (_tree.Nodes.IsAlive(_node))
             {
-                _tree.SetPseudoState(_node, PseudoState.Pressed, on: false);
+                _tree.PressByKey(_node, on: false);
             }
         }
 
