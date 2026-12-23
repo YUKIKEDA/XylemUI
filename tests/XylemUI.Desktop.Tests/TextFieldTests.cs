@@ -500,6 +500,107 @@ public sealed class TextFieldTests
     }
 
     /// <summary>
+    /// Enter at the end of a field of many lines puts the caret at the start of a new line, which the keys, the pointer, a selection,
+    /// the input method, and the field's height and scroll take as they do another line (Issue #1655).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A field of many lines, as high as its text, holding "nnn", with the focus, a red caret, and a blue selection.
+    ///
+    /// Steps:
+    /// - Press Control+End and Enter; pump; read the caret, the field's height, and the input method's box of the caret. Press Up,
+    ///   Down, Up, End, Down, Home, and End; click in the first line, then in the last one; select all and pump. Type "n" after
+    ///   Control+End.
+    ///
+    /// Expected:
+    /// - The caret is 1 px wide at (0, 20), the height 40.544, and the input method's box at (0, 20.272). The carets are 0, 4, 0, 3,
+    ///   4, 4, and 4; then 0 and 4. One selected rectangle, on the first line. The text is "nnn\nn", and the field as high as before.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Enter_AtTheEndOfAMultilineField_StartsANewLine()
+    {
+        const float Line = 1.448f * 14;
+        Color red = Color.FromRgb(0xFF0000);
+        Color blue = Color.FromRgb(0x0000FF);
+        Signal<string> text = Signal.Create("nnn");
+        var selection = Signal.Create(default(TextSelection));
+        await using Field field = await Field.StartAsync(
+            text,
+            new TextFieldOptions
+            {
+                Multiline = true,
+                Selection = selection,
+                CaretColor = red,
+                SelectionBackground = blue,
+            }
+        );
+        HeadlessApp app = field.App;
+        float Height() => app.Tree.GetRect(field.Element.Node).Height;
+
+        _ = app.Keyboard.Press(Key.End, KeyModifiers.Control);
+        _ = app.Keyboard.Press(Key.Enter);
+        _ = app.PumpAndSettle();
+        FillRectCommand caret = Assert.Single(field.Fills().FindAll(fill => fill.Color == red));
+        Assert.Equal("nnn\n", text.Get());
+        Assert.Equal((0f, 20f, 1f), (caret.X, caret.Y, caret.Width));
+        Assert.Equal(2 * Line, Height(), 3);
+        Assert.True(app.Tree.TextInputClientOf(field.Element.Node)!.BoundsOf(4, 4, out Rect bounds));
+        Assert.Equal(0f, bounds.X);
+        Assert.Equal(Line, bounds.Y, 3);
+
+        var carets = new List<int>();
+        foreach (Key key in new[] { Key.Up, Key.Down, Key.Up, Key.End, Key.Down, Key.Home, Key.End })
+        {
+            _ = app.Keyboard.Press(key);
+            carets.Add(selection.Get().Caret);
+        }
+
+        field.Click(1, 5);
+        carets.Add(selection.Get().Caret);
+        field.Click(50, 30);
+        carets.Add(selection.Get().Caret);
+        Assert.Equal([0, 4, 0, 3, 4, 4, 4, 0, 4], carets);
+
+        _ = app.Keyboard.Press(Key.A, KeyModifiers.Control);
+        _ = app.PumpAndSettle();
+        Assert.Equal(new TextSelection(0, 4), selection.Get());
+        FillRectCommand selected = Assert.Single(field.Fills().FindAll(fill => fill.Color == blue));
+        Assert.Equal(0f, selected.Y);
+
+        _ = app.Keyboard.Press(Key.End, KeyModifiers.Control);
+        _ = app.Keyboard.Type("n");
+        _ = app.PumpAndSettle();
+        Assert.Equal("nnn\nn", text.Get());
+        Assert.Equal(2 * Line, Height(), 3);
+    }
+
+    /// <summary>
+    /// A field of many lines lower than its text scrolls to the empty line after a final line break, which its scroll range holds.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A field of many lines 30 px high holding "nnn\n", with the focus.
+    ///
+    /// Steps:
+    /// - Press Control+End and pump; read the scroll offset.
+    ///
+    /// Expected:
+    /// - The two lines' 40.544 less 30.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Scroll_MultilineFieldEndingWithABreak_ShowsItsLastLine()
+    {
+        await using Field field = await Field.StartAsync(Signal.Create("nnn\n"), new TextFieldOptions { Multiline = true }, height: 30);
+
+        _ = field.App.Keyboard.Press(Key.End, KeyModifiers.Control);
+        _ = field.App.PumpAndSettle();
+
+        Assert.Equal((2 * 1.448f * 14) - 30, field.ScrollOffset.Y, 2);
+    }
+
+    /// <summary>
     /// A field of one line narrower than its text scrolls sideways to keep the caret in view, to the nearest offset.
     /// </summary>
     /// <remarks>

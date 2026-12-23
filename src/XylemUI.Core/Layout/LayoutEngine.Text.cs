@@ -461,21 +461,22 @@ internal static partial class LayoutEngine
         return (height, ((height - content) / 2) + metrics.Ascent);
     }
 
-    // The largest ascent, descent, line gap, and size of the font runs a line takes, its hard line break included. An empty span
-    // (none is made today) takes the run at its position.
+    // The largest ascent, descent, line gap, and size of the font runs a line takes, its hard line break included. The empty line
+    // after the text's last hard line break takes the run of that break.
     private static LineMetrics LineMetricsOf(ShapingResult result, LineSpan span)
     {
         float ascent = 0;
         float descent = 0;
         float gap = 0;
         float size = 0;
-        int end = Math.Max(span.End, span.Start + 1);
+        int start = span.End > span.Start ? span.Start : Math.Max(span.Start - 1, 0);
+        int end = Math.Max(span.End, start + 1);
         ReadOnlySpan<FontRun> runs = result.Runs;
         ReadOnlySpan<RunStyle> styles = result.Styles;
         for (int r = 0; r < runs.Length; r++)
         {
             FontRun run = runs[r];
-            if (run.Start >= end || run.Start + run.Length <= span.Start)
+            if (run.Start >= end || run.Start + run.Length <= start)
             {
                 continue;
             }
