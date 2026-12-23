@@ -420,7 +420,7 @@ public sealed class CommandPaletteTests
     ///
     /// Steps:
     /// - Read the list's count and the place of the active descendant; press Down, then Ctrl+End, and read them after each. Type
-    ///   "paste" and read them.
+    ///   "copy", which only Copy matches, and read them.
     ///
     /// Expected:
     /// - 1 of 4, 2 of 4, 4 of 4, and 1 of 1.
@@ -448,7 +448,7 @@ public sealed class CommandPaletteTests
         (int, int) next = Read();
         palette.Press(Key.End, KeyModifiers.Control);
         (int, int) last = Read();
-        palette.Type("paste");
+        palette.Type("copy");
         (int, int) filtered = Read();
 
         Assert.Equal(((1, 4), (2, 4), (4, 4), (1, 1)), (opened, next, last, filtered));
