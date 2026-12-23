@@ -3961,6 +3961,11 @@ public static Element MenuBar(IReadOnlyList<AppSubmenu> menus);     // 提案（
 - **使えない項目（決まり。新しく足す欄は提案（オーナーの確認待ち））:** 今の `MenuItem` と `SubmenuItem` と同じ形にする（§7「メニューの項目が動作を指す形」と、その細部の Issue #818 の決定）
   - 動作のある項目（`AppMenuAction`）は、メニューを開いた時に `CanDispatch` が受け手を見つけた時だけ使える。2 つ目の欄は持たない。アプリが「今は使えない」と言う時は、`OnAction` の `can` で言う
   - 動作の無い項目（`AppMenuCommand`）とサブメニュー（`AppSubmenu`）は、`Enabled`（既定 true）で決める。`MenuItem(content, onSelect, enabled = true)` と `SubmenuItem(content, panel, enabled = true)` と同じである。`OnSelect` も動作も無い文字だけの項目は、`Enabled` によらず選べない（提案）。Flutter も、呼ぶ物の無い項目を使えないものとして OS へ渡す（下の退けた案の 2 つ目）
+- **アクセスキーの印（提案（オーナーの確認待ち））:** データから作るメニューバーも、今の `MenuBarItem` と同じく Alt+文字に答える。印の書き方は上の「アクセスキーの書き方」と同じで、`_` の次の文字がキー、`__` は `_` そのものである。日本語の題名も、「ファイル(_F)」と書けば同じに働く
+  - 印を読むのは、アプリがデータに書いた `Title` だけである。題名の代わりに使う名前（動作の `ActionRegistry.TitleOf`、型の名前）は印の無い文字として扱い、中の `_` もそのまま見せる。パレットは同じ名前を印なしで見せるからである
+  - 読む処理は 1 つにする。`AccessText` の今の処理（`AccessText.cs` の `AccessTextState`）を、Core・Primitives・Desktop から使える所へ移し、写しは作らない
+  - トレイの `HMENU`: `_x` は `&x` に、題名の中の `&` は `&&` に、`__` は `_` にする。macOS（行 P06）: 印を取り除く。Avalonia も、OS のメニューへ渡す時に取り除く（Avalonia 12.1.4 の `src/Avalonia.Native/IAvnMenu.cs` 55 行目と `IAvnMenuItem.cs` 30 行目の `AccessText.RemoveAccessKeyMarker`）。支援技術に渡す名前にも、印を入れない
+  - テスト: 窓の中、`HMENU` の文字、macOS の文字、支援技術の名前の 4 つ。`_` と `&` の両方を持つ題名を含める
 - **題名と言語:** 題名は `Func<string>` で、問い 6 の辞書を読む関数を渡す（`() => AppStrings.Use().Get().FileMenu` など）。窓の中の `MenuBar` は、段の題名を計算の中で読むので、言語が変わると書き直す。開いたメニューの項目は、開くたびに読む。トレイと macOS のメニューは、OS のメニューを作る時と作り直す時に読む。`AppMenuAction` の `Title` が null の時は `ActionRegistry.TitleOf` を読み、コマンドパレットの題名と同じになる（§13.1「コマンドパレット」の「題名」）
 - **チェック:** `Checked` はシグナルである。窓の中のメニューは、開いている間、シグナルに従って印を書き直す。トレイのメニューは開いている間は OS のものなので、開いた時の値を出す（提案）。macOS は、行 P06 で、開く時に読む
 - **開いた時に作る、作り直す:** どの所も、項目はメニューを開く時に読む。窓の中のメニューは、`MenuBarItem` の `panel` と同じく、開く時に `Items` を呼んで中身を作る。トレイは、`WM_CONTEXTMENU` を受けるたびに `TrayIconOptions.Menu` と `Items` を呼び、`HMENU` を作り直して `TrackPopupMenuEx` で出す（§6.0.3「トレイ」）。使えるかどうかの `CanDispatch` も、そのたびに聞く。macOS は、行 P06 で、データが変わった時に `NSMenu` を作り、開く時（`validateMenuItem:` と `menuNeedsUpdate:`）に使えるかどうかと題名とチェックを読み直す
