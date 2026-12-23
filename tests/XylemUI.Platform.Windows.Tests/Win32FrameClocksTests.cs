@@ -411,9 +411,16 @@ public sealed unsafe class Win32FrameClocksTests(UiThreadFixture ui)
 
         // The loop's wait. Every wait of these tests has an object signaled or a deadline; one that has neither, by a fault, waits
         // until the timer posts a message after 10 seconds, and fails here, so that no test hangs. The limit is each wait's own: a
-        // slow machine may take long for all of a test's.
+        // slow machine may take long for all of a test's. The queue is emptied first, as Win32MessageLoop.Run does before each wait:
+        // the tests share the UI thread with those that open windows, and a message one of them left ends a wait before the objects.
         public bool Wait()
         {
+            MSG message;
+            while (PeekMessageW(&message, HWND.NULL, 0, 0, PM.PM_REMOVE) != BOOL.FALSE)
+            {
+                _ = DispatchMessageW(&message);
+            }
+
             _ = _limit.Change(10_000, Timeout.Infinite);
             bool input = Clocks.Wait();
             _ = _limit.Change(Timeout.Infinite, Timeout.Infinite);
