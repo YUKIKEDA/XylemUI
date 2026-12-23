@@ -204,6 +204,60 @@ public sealed class SampleSpeechTests
     }
 
     /// <summary>
+    /// Row B2b's tree select of many (PR #1643, design §13.1, "Fluent のツリーから選ぶ Select") is a combo box that opens a tree,
+    /// whose rows hold check boxes read with their states, and whose checks a person changes, and takes the tags off, from the keys.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/Selection, whose last part is the tree select "Folders" with 2026 checked and the folder Archive that cannot be
+    ///   chosen.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Shift+Tab from the start, which enters the last part; Alt+Down; read the row's check box (NVDA+Shift+Down) and come back
+    ///   (NVDA+Shift+Up); Space and read the check box again; Space and read it again; Escape.
+    ///
+    /// Expected:
+    /// - Folders is a collapsed combo box whose value is its tag, 2026 (Issue #1660: a named select gives what it shows as its value);
+    ///   Alt+Down moves into the tree to Documents at level 1, 1 of 3, collapsed.
+    /// - Documents' check box is half checked (2026 below it is checked); Space checks it, and the next Space clears it, which takes
+    ///   the tags off the box.
+    /// - Escape comes back to Folders, collapsed, with no value: no tag is left and the box has no placeholder.
+    /// </remarks>
+    /// <param name="locale">The case's locale.</param>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void Selection_TreeSelect_ReadsTheTreeAndItsChecks(string locale)
+    {
+        var keys = new KeySteps();
+        int folders = keys.Add("shift+tab");
+        int documents = keys.Add("alt+down");
+        _ = keys.Add("wait:400");
+        int mixed = keys.Add("nvda+shift+down");
+        _ = keys.Add("nvda+shift+up");
+        _ = keys.Add("space");
+        _ = keys.Add("wait:400");
+        int on = keys.Add("nvda+shift+down");
+        _ = keys.Add("nvda+shift+up");
+        _ = keys.Add("space");
+        _ = keys.Add("wait:400");
+        int off = keys.Add("nvda+shift+down");
+        _ = keys.Add("nvda+shift+up");
+        int closed = keys.Add("escape");
+
+        SpeechLog log = NvdaRun.Run("Selection", locale, keys.Text);
+
+        log.AssertSaid(folders, "Folders コンボボックス 2026 折りたたみ", "Folders combo box 2026 collapsed");
+        log.AssertSaid(documents, "ツリービュー", "tree view");
+        log.AssertSaid(documents, "レベル1 Documents 折りたたみ 1の3", "level 1 Documents collapsed 1 of 3");
+        log.AssertSaid(mixed, "Documents チェックボックス 一部チェック", "Documents check box half checked");
+        log.AssertSaid(on, "Documents チェックボックス チェック", "Documents check box checked");
+        log.AssertSaid(off, "Documents チェックボックス チェックなし", "Documents check box not checked");
+        log.AssertSaid(closed, "Folders コンボボックス 折りたたみ", "Folders combo box collapsed");
+    }
+
+    /// <summary>
     /// Row B6's progress, meter, info bars, and toasts (the checklists of PRs #1320, #1391, and #1418) are read with their values and
     /// announced when they open.
     /// </summary>

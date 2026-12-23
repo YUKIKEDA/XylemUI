@@ -216,7 +216,7 @@ static void Reevaluate(ComputationState computation)
 
 **依存辺の差分維持:** 大半の再評価は前回と同じ依存を同じ順に読むので、`ReadCursor` が前回の `Sources` と一致している間は辺を張り替えない。条件分岐で読む依存が変わったときだけ、食い違った位置から先を付け替える（Preact Signals のノード再利用と同じ考え方）。1回の実行で同じ依存を2度読んだ場合は辺を2本持つ。dirty 化は冪等なので結果は変わらない。辺を外すときは、相手側の配列で末尾の辺を空いた位置へ移し、移した辺の相手が持つ `Slot*` を書き換える。
 
-**同じ値の `Set`:** `Signal<T>.Set(value)` は、比較器（既定は `EqualityComparer<T>.Default`、`Signal.Create(value, comparer)` で差し替え可）で現在値と等しければ何もしない。dirty にもせず、`Version` も進めない。強制的に通知する API は持たない。同じ値でも通知が必要な場合は、値の型の側で区別できるようにする（R3 の `ReactiveProperty` と同じ扱い）。
+**同じ値の `Set`:** `Signal<T>.Set(value)` は、比較器（既定は `EqualityComparer<T>.Default`、`Signal.Create(value, comparer)` で差し替え可）で現在値と等しければ何もしない。dirty にもせず、`Version` も進めない。強制的に通知する API は持たない。同じ値でも通知が必要な場合は、値の型の側で区別できるようにする（R3 の `ReactiveProperty` と同じ扱い）。例外は、文字を変換している間の入力欄の文字のシグナルだけである。欄は、変換が終わるまで、同じ値の `Set` も読み手に知らせる内部の印を付ける（§4.7「今と同じ値を書いた時」）。
 
 **例外:**
 
@@ -1251,6 +1251,8 @@ src/
   XylemUI.Testing/             # ヘッドレスホスト・仮想クロック・入力注入・PNG（§12）。製品バイナリには含めない
   XylemUI.Testing.XUnit/       # xUnit v3 の [UiFact] / [UiTheory]（§12.5「スレッド」）
   XylemUI.Testing.D3D11/       # ヘッドレスのアプリに差し込む WARP の描画（§12.3「差し込み」、Windows）
+  XylemUI.DevTools/            # 動いているアプリを調べる道具（§12.6、行 DT1〜DT4）。普通の発行には残らない
+  XylemUI.DevTools.Cli/        # 端末と AI から使う .NET tool `xylemui-devtools`（§12.6、行 DT1。名前は提案）。アプリには入らない
   XylemUI.Rendering.D3D11/     # GPU バックエンド（Windows）
   XylemUI.Rendering.Metal/     # GPU バックエンド（macOS）
   XylemUI.Rendering.Wgpu/      # GPU バックエンド（Linux）
@@ -1883,7 +1885,7 @@ public sealed class Animation
     public void Stop();
 }
 
-public readonly record struct Spring(float Stiffness, float Damping, float Mass = 1);   // Default は臨界減衰、stiffness 300
+public readonly record struct Spring(float Stiffness, float Damping, float Mass = 1);   // Default は臨界減衰、stiffness 300。止まれないバネは例外
 
 public sealed class Curve
 {
@@ -2177,7 +2179,7 @@ static Element Preview()
 - **起動の口:** 窓の根は、URI とファイルを OS の既定のアプリで開き、ファイルをエクスプローラで選んで示す口を、鍵 `Launcher.Current`（`Context<ILauncher>`、既定値なし）で置く。HyperlinkButton と文の中のリンクはこれを引き、テストは偽物を `Provide` で木の一部に置ける（§6.0「URI を開く口」は行 PL2、「ファイルを開く口と選んで示す口」は行 PL3。行 PL2 の名前 `IUriLauncher`・`UriLauncher.Current` を、行 PL3 で改めた）
 - **テストとウィンドウ:** テスト用の入口は足さない。テストは、アプリと同じ書き方で根の関数を包む（`HeadlessApp.StartAsync(() => FluentTheme.Current.Provide(sig, () => …))`）。テーマの根の包みは、`HeadlessOptions.RootWrapper` で渡す（行 TH1、§13.2「テーマの鍵」）。ウィンドウは、根でロケールと OS の見た目と、窓ごとの `WindowSurface` を置く（行 LC1 と TH1。§4.11「配り方」、§13.2「OS の見た目（Core）」と「根の箱」）。値がシグナルの鍵（上の「値が無い時」）を根で置く所は、デスクトップとヘッドレスの両方が使う窓の核の根（`src/XylemUI.Core/Platform/WindowCore.cs` 161〜211 行目の `Mount`。行 PL1 の前は `DesktopWindow` と `HeadlessApp` がそれぞれ `Mount` を持っていた）であり、テストはアプリと同じ値を引く。ウィンドウが置くには、鍵と値の型が `XylemUI.Desktop` と `XylemUI.Testing` から見える層に要る。ロケールと OS の見た目（`SystemAppearance`）は Core の型である。テーマの鍵と値の型（`FluentTheme`）は Theme.Fluent に置く。デスクトップの窓は、アプリが `[assembly: WindowTheme(typeof(FluentRoot))]` で選んだ時だけ、生成したモジュール初期化子が書いた根の包みを通して置き、ヘッドレスの窓は `HeadlessOptions.RootWrapper` の包みを通して置く（行 TH1、§13.2「テーマの鍵」。層を決めるのは行 TH1 だと PR #839 のレビューで決め、Issue #879 の Grill でオーナーが決定。包みの付け方は PR #882 のレビューの後、同じ Grill でオーナーが決定）
 
-**ホットリロード:** 開発時の JIT 実行で .NET Hot Reload を使う。`[MetadataUpdateHandler]` で更新通知を受け取り、変更された型のメソッドから作られた部分木を作り直す（部分木を特定できない場合はウィンドウのルートから作り直す）。**保持されるのは、コンポーネント関数の外（アプリ側の状態オブジェクト等）で持っている Signal だけ**で、コンポーネント関数内のローカル Signal は作り直しで失われる。関数は1度しか実行されないため、ローカル変数を再実行をまたいで引き継ぐには Compose の位置メモ化のような仕組みが必要になり、v1 の対象外とする。入力中のフォームの内容を保ちたい場合は、その Signal を関数の外に置く。**見直し（Issue #54）:** ローカル状態を残さない理由が仕組みの規模で、要件と比べていない。Flutter のホットリロードは `State` を保ったまま差し替えるので、行 H1 で Flutter を基準に決め直す。
+**ホットリロード:** 開発時の JIT 実行で .NET Hot Reload を使う。`[MetadataUpdateHandler]` で更新通知を受け取り、変更された型のメソッドから作られた部分木を作り直す（部分木を特定できない場合はウィンドウのルートから作り直す）。**保持されるのは、コンポーネント関数の外（アプリ側の状態オブジェクト等）で持っている Signal だけ**で、コンポーネント関数内のローカル Signal は作り直しで失われる。関数は1度しか実行されないため、ローカル変数を再実行をまたいで引き継ぐには Compose の位置メモ化のような仕組みが必要になり、v1 の対象外とする。入力中のフォームの内容を保ちたい場合は、その Signal を関数の外に置く。**見直し（Issue #54）:** ローカル状態を残さない理由が仕組みの規模で、要件と比べていない。Flutter のホットリロードは `State` を保ったまま差し替えるので、行 H1 で Flutter を基準に決め直す。動いているアプリの木とフレームを見る道具は §12.6 にある。
 
 **MVVM との互換:** `INotifyPropertyChanged` や CommunityToolkit.Mvvm / ReactiveProperty との橋渡しは v1 では提供しない（D3 の Grill でオーナーが決定、Issue #441）。理由は 3 つある。§0 の要件に、MVVM も Avalonia からの移行も無い。比べた 3 つのうち Flutter と GPUI は MVVM の層を持たず、それぞれの状態の仕組みで書く（Flutter の `ChangeNotifier`、`packages/flutter/lib/src/foundation/change_notifier.dart` 139 行目。GPUI の `Entity` と `notify`、`crates/gpui/src/app/context.rs` 221 行目）。XylemUI では Signal がそれに当たる。利用者は公開の API だけでつなげる。`PropertyChanged` を購読し、受けた値で `Signal.Set` を呼べばよい（UI スレッドの外の通知は `IUiDispatcher.Post` を通す）。互換のパッケージは、v1.0 の後の行 MV1 で作る。
 
@@ -2202,6 +2204,10 @@ static Element Preview()
 - **隠した窓と最小化した窓（行 IM1 の 3b、§2.11「隠した窓と最小化した窓のフレーム」）:** 一覧に何かがあっても、フレームを回さない。フレームが要ることだけを覚え、窓が戻った最初のフレームが、その時刻で一覧を進める
 
 **途中で目標が変わったとき:** 遷移は、今出ている値から新しい目標へ、長さを初めからにして進み直す。速度は引き継がない。Flutter の implicit アニメーションと Avalonia の Transition が同じ動きである（上の引用の行）。速度を引き継ぐのはバネだけで、`Fling` の途中で目標が変わっても、そのときの位置と速度から新しい目標へ向かう（GPUI の `SpringAnimationElement` と同じ）。
+
+**終わりのフレームで動きを始め直したとき（Issue #1162）:** 値を見る Effect が、終わりの値を書いたフレームの中で `Reverse` などを呼ぶと、その動きは次のフレームから始まり、アニメーションはフレームの時計の一覧に残る。時計は、進めている間に一覧へ入れ直されたもの（その時に一覧にいても数える）を、そのフレームで終わったと返しても外さない。`Expander` の開き閉じと、ポップアップの出入りも、終わりの知らせの中で動きを始め直せば同じく残る。
+
+**バネの進め方（Issue #1162）:** バネは、減衰振動の厳密な解で進める。フレームの長さによらず同じ動きになり、長いフレームも短いフレームと同じ手間で済む。GPUI の `SpringConfig::step` と同じで、減衰の小さい・臨界・大きいの 3 つの場合の状態遷移の行列を使う（zed v1.25.3 の `crates/gpui/src/spring.rs` 43〜51 行目の `step` と 87〜140 行目の `propagator`）。以前は 1/1,000 秒ずつ足し上げていたので、眠りから戻った後の 1 週間のフレームでは 6 億回あまり回り、UI スレッドが止まった。止まれないバネは受け付けない。剛性か減衰か質量が 0 以下、または有限でない値のバネ（型の既定の値は質量が 0 なので、これに当たる）と、有限でない速度や目標を `Fling` や `SpringTo` に渡すと、`ArgumentOutOfRangeException` を投げ、何も始めない。減衰が 0 のバネは止まらずに揺れ続け、時計がフレームを予約し続けるので、これも受け付けない（PR #1720 のレビューの B1 でオーナーが決定）。GPUI は、剛性と質量は有限で正、減衰は有限で 0 以上と決めている（同じファイルの 10〜11 行目）。
 
 **カーブ:** Core に `Curve` を置く。3 次ベジェ（`Curve.CubicBezier(x1, y1, x2, y2)`）と、よく使う定数（`Linear`、`EaseInOut` など）を持つ。Fluent 2 の 9 つのカーブはどれも 3 次ベジェである（microsoft/fluentui のコミット `1f59fc2` の `packages/tokens/src/global/curves.ts` 4〜12 行目）。Fluent 2 の 8 つの長さ（50〜500 ms、同じコミットの `durations.ts` 4〜11 行目）と 9 つのカーブは、`XylemUI.Theme.Fluent` のトークンとして置く（§13.2）。
 

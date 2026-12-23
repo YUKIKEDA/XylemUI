@@ -395,8 +395,19 @@ internal sealed class TextEditor(bool multiline)
             return false;
         }
 
-        EditSpan part = EditSpan.Of(before, composed, start, composed.Length - end);
-        _ = Apply(new TextEdit(composed, selection), part.Start, part.BeforeEnd, now, joins: false, format: true, added: null);
+        // A composition may take text that was there (a reconversion): what it left as it was at its ends is no part of the edit, so an
+        // atomic range there stays.
+        EditSpan taken = EditSpan.Of(before, composed, start, composed.Length - end);
+        EditSpan part = EditSpan.Of(before[taken.Start..taken.BeforeEnd], composed[taken.Start..taken.AfterEnd], int.MaxValue, int.MaxValue);
+        _ = Apply(
+            new TextEdit(composed, selection),
+            taken.Start + part.Start,
+            taken.Start + part.BeforeEnd,
+            now,
+            joins: false,
+            format: true,
+            added: null
+        );
         _groupOpen = false;
         return Reshaped;
     }
