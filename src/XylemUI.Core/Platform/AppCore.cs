@@ -303,11 +303,13 @@ internal sealed class AppCore : IDisposable
     /// reverse of the order they opened, disposes the app's root, and ends the loop with the exit code 0. Does nothing once the app
     /// has ended.
     /// </summary>
+    /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
     /// <exception cref="AggregateException">One or more cleanups or handlers of <see cref="WindowHandle.Closed"/> threw; the app
     /// ends.</exception>
     [UiThreadOnly]
     public void EndSession()
     {
+        UiThread.VerifyAccess();
         if (ExitCode is null)
         {
             End(0);
