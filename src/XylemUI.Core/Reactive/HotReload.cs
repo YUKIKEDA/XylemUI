@@ -61,7 +61,7 @@ internal static class HotReload
     internal static void UpdateApplication(Type[]? types)
     {
         _ = types;
-        if (!UiDispatcher.TryGetCurrent(out IUiDispatcher? current) || current is not UiDispatcher dispatcher)
+        if (UiDispatcher.CurrentOrNull is not UiDispatcher dispatcher)
         {
             return;
         }
