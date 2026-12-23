@@ -604,6 +604,75 @@ public sealed class SegmentedButtonTests
         Assert.Equal((3, 2), (nulls, others));
     }
 
+    /// <summary>
+    /// A choice does not count the places again: the count takes work for each segment, and a choice moves none.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Segments "a" to "d", "a" chosen and focused, settled; the place of "a" is written over with 9, which a new count would put back to 1.
+    ///
+    /// Steps:
+    /// - Press Right, and settle.
+    ///
+    /// Expected:
+    /// - "b" is chosen; the place of "a" is still 9.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Accessibility_AChoice_DoesNotCountThePlacesAgain()
+    {
+        await using Scene scene = await Scene.StartAsync(new SegmentedButtonOptions<string>(), "a");
+        _ = scene.App.Focus(scene.Segment("a"));
+        _ = scene.App.PumpAndSettle();
+        scene.App.Tree.SetAccessibilityPlace(scene.Segment("a").Node, place: 9, count: 0);
+
+        _ = scene.App.Keyboard.Press(Key.Right);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal("b", scene.Chosen());
+        Assert.Equal(9, scene.App.AccessibilityOf(scene.Segment("a")).PositionInSet);
+    }
+
+    /// <summary>
+    /// The arrows of a segmented button of one choice allocate nothing: the set of each value is made once (design §13.1).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Segments "a" to "d" with one chosen, "a" focused, the accessibility tree made; 200 runs of warm-up.
+    ///
+    /// Steps:
+    /// - 1,000 times, press Right or Left in turn and settle. Count the keys that changed the value.
+    ///
+    /// Expected:
+    /// - No allocation; each key changed the value.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task SteadyState_Arrows_AllocateNothing()
+    {
+        await using Scene scene = await Scene.StartAsync(new SegmentedButtonOptions<string>(), "a");
+        _ = scene.App.Focus(scene.Segment("a"));
+        _ = scene.App.AccessibilityTree();
+        int changed = 0;
+
+        void Arrow(int i)
+        {
+            IReadOnlySet<string> before = scene.Selected.Peek();
+            _ = scene.App.Keyboard.Press((i & 1) == 0 ? Key.Right : Key.Left);
+            _ = scene.App.PumpAndSettle();
+            changed += ReferenceEquals(scene.Selected.Peek(), before) ? 0 : 1;
+        }
+
+        for (int i = 0; i < 200; i++)
+        {
+            Arrow(i);
+        }
+
+        changed = 0;
+        int runs = PerformanceAssert.DoesNotAllocate(1_000, Arrow);
+        Assert.Equal(runs, changed);
+    }
+
     private sealed class Scene : IAsyncDisposable
     {
         private readonly Dictionary<string, Element> _segments = [];

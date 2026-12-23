@@ -533,6 +533,82 @@ public sealed class RadioGroupTests
     }
 
     /// <summary>
+    /// A radio left out of the accessibility tree by the app is not counted, from the time it is left out to the time it is back; and
+    /// the app's own count of the group wins over the one counted.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Radios "a", "b", and "c" in a group, "c" chosen; a signal gives the information of "a", and another the group's.
+    ///
+    /// Steps:
+    /// - Read the group's count and the radios' places; leave "a" out; put it back; give the group a <c>SizeOfSet</c> of 9.
+    ///
+    /// Expected:
+    /// - 3 and 1, 2, 3; 2 and 1, 2; 3 and 1, 2, 3; 9 and 1, 2, 3.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Accessibility_ARadioLeftOut_IsNotCounted_AndTheAppsCountWins()
+    {
+        var left = Signal.Create(new AccessibilityInfo());
+        var given = Signal.Create(new AccessibilityInfo());
+        Element group = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            group = RadioGroup(Signal.Create<string?>("c"), () =>
+                    Column(Radio("a", Content()).Accessible(left), Radio("b", Content()), Radio("c", Content()))
+                )
+                .Accessible(given)
+        );
+
+        string Read()
+        {
+            _ = app.PumpAndSettle();
+            IEnumerable<int> places = app.FindByRole(SemanticsRole.RadioButton).Select(radio => app.AccessibilityOf(radio).PositionInSet);
+            return app.AccessibilityOf(group).SizeOfSet + ": " + string.Join(' ', places);
+        }
+
+        string first = Read();
+        left.Set(new AccessibilityInfo { Excluded = true });
+        string without = Read();
+        left.Set(new AccessibilityInfo());
+        string back = Read();
+        given.Set(new AccessibilityInfo { SizeOfSet = 9 });
+        string app9 = Read();
+
+        Assert.Equal(["3: 1 2 3", "2: 1 2", "3: 1 2 3", "9: 1 2 3"], [first, without, back, app9]);
+    }
+
+    /// <summary>
+    /// A choice does not count the places again: the count takes work for each radio, and a choice moves none.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Radios "a" to "d", "a" chosen and focused, settled; the place of "a" is written over with 9, which a new count would put back to 1.
+    ///
+    /// Steps:
+    /// - Press Right, and settle.
+    ///
+    /// Expected:
+    /// - "b" is chosen; the place of "a" is still 9.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Accessibility_AChoice_DoesNotCountThePlacesAgain()
+    {
+        var value = Signal.Create<string?>("a");
+        await using Scene scene = await Scene.StartAsync(value, ["a", "b", "c", "d"]);
+        _ = scene.App.Focus(scene.RadioOf("a"));
+        _ = scene.App.PumpAndSettle();
+        scene.App.Tree.SetAccessibilityPlace(scene.RadioOf("a").Node, place: 9, count: 0);
+
+        _ = scene.App.Keyboard.Press(Key.Right);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal("b", value.Peek());
+        Assert.Equal(9, scene.App.AccessibilityOf(scene.RadioOf("a")).PositionInSet);
+    }
+
+    /// <summary>
     /// The arrows of a radio group allocate nothing (design §13.1, "The selection group", "What is measured", 3).
     /// </summary>
     /// <remarks>

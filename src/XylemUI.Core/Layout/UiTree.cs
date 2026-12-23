@@ -384,8 +384,9 @@ internal sealed partial class UiTree
     internal void SetAccessibility(NodeHandle node, AccessibilityInfo info)
     {
         _a11y.Info[node] = info;
-        Note(_a11y.ExcludedByApp, node, info.Excluded);
+        bool changed = Note(_a11y.ExcludedByApp, node, info.Excluded);
         MarkAccessibility(node);
+        TellExcluded(node, changed);
     }
 
     /// <summary>
@@ -396,8 +397,9 @@ internal sealed partial class UiTree
     internal void SetPartAccessibility(NodeHandle node, AccessibilityInfo info)
     {
         _a11y.Part[node] = info;
-        Note(_a11y.ExcludedByPart, node, info.Excluded);
+        bool changed = Note(_a11y.ExcludedByPart, node, info.Excluded);
         MarkAccessibility(node);
+        TellExcluded(node, changed);
     }
 
     /// <summary>
@@ -422,8 +424,19 @@ internal sealed partial class UiTree
     {
         if (_a11y.Part.Remove(node))
         {
-            _ = _a11y.ExcludedByPart.Remove(node);
+            bool changed = _a11y.ExcludedByPart.Remove(node);
             MarkAccessibility(node);
+            TellExcluded(node, changed);
+        }
+    }
+
+    // A node left out of the accessibility tree, or put back, is an item less or more of its set (a menu's, a radio group's). One that
+    // is in no tree yet is told when it is put in.
+    private void TellExcluded(NodeHandle node, bool changed)
+    {
+        if (changed && !Nodes.GetRef(node).Parent.IsNone)
+        {
+            Actions.ItemsChanged();
         }
     }
 
@@ -3336,7 +3349,7 @@ internal sealed partial class UiTree
         // that tracks the order runs at once and reads whether the node is hidden (the stop of Tab in a radio group, for one).
         if (orderChanges)
         {
-            Actions.OrderChanged();
+            Actions.ShownChanged();
         }
     }
 
@@ -3611,7 +3624,7 @@ internal sealed partial class UiTree
 
         input.Invisible = invisible;
         Invalidation.Invalidate(this, node, ChangeKind.Color);
-        Actions.OrderChanged();
+        Actions.ShownChanged();
 
         // The focus goes where it goes from a removed node: nowhere, so the keys go to the root and the next Tab starts from the first
         // node (design §7, "Removed, hidden, or disabled").
@@ -3988,17 +4001,8 @@ internal sealed partial class UiTree
 
     // The accessibility information of the tree's nodes and the tree made from it (design §4.4.1).
     // Adds a node to a set of the excluded nodes, or takes it out.
-    private static void Note(HashSet<NodeHandle> excluded, NodeHandle node, bool isExcluded)
-    {
-        if (isExcluded)
-        {
-            _ = excluded.Add(node);
-        }
-        else if (excluded.Count > 0)
-        {
-            _ = excluded.Remove(node);
-        }
-    }
+    private static bool Note(HashSet<NodeHandle> excluded, NodeHandle node, bool isExcluded) =>
+        isExcluded ? excluded.Add(node) : excluded.Count > 0 && excluded.Remove(node);
 
     // The watchers of the nodes, and the lists they are read into before they run.
     private sealed class NodeWatchers

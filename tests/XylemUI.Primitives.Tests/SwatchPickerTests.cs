@@ -409,6 +409,36 @@ public sealed class SwatchPickerTests
     }
 
     /// <summary>
+    /// A choice does not count the places again: the count takes work for each swatch, and a choice moves none.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Swatches "a" to "f", "a" chosen and focused, settled; the place of "a" is written over with 9, which a new count would put back to 1.
+    ///
+    /// Steps:
+    /// - Press Right, and settle.
+    ///
+    /// Expected:
+    /// - "b" is chosen; the place of "a" is still 9.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Accessibility_AChoice_DoesNotCountThePlacesAgain()
+    {
+        Signal<string?> value = Signal.Create<string?>("a");
+        await using Scene scene = await Scene.StartAsync(value, ["a", "b", "c", "d", "e", "f"], columns: 3);
+        _ = scene.App.Focus(scene.SwatchOf("a"));
+        _ = scene.App.PumpAndSettle();
+        scene.App.Tree.SetAccessibilityPlace(scene.SwatchOf("a").Node, place: 9, count: 0);
+
+        _ = scene.App.Keyboard.Press(Key.Right);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal("b", value.Peek());
+        Assert.Equal(9, scene.App.AccessibilityOf(scene.SwatchOf("a")).PositionInSet);
+    }
+
+    /// <summary>
     /// The arrows of a picker in its steady state allocate nothing, with names from NameOf.
     /// </summary>
     /// <remarks>

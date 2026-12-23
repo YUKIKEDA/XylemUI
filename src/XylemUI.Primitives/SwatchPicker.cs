@@ -176,7 +176,6 @@ public static partial class Primitive
         // allocates nothing.
         private readonly AccessibilityInfo[] _roles = new AccessibilityInfo[items.Count * 2];
         private UiTree _tree = null!;
-        private NodeHandle _picker;
 
         public Element Build(Func<T, Element> swatch, Action<Element, int>? part)
         {
@@ -207,9 +206,9 @@ public static partial class Primitive
 
             int columns = options.Columns;
             Element picker = columns > 0 ? Grid([Track.Repeat(columns, Track.Auto)], [], elements) : Row(elements);
-            _picker = picker.Node;
-            _tree.SetPartAccessibility(_picker, Roles.RadioGroup(SemanticsOrientation.None));
+            _tree.SetPartAccessibility(picker.Node, Roles.RadioGroup(SemanticsOrientation.None));
             _ = Effect.Create(Show);
+            TrackPlaces(_tree, picker.Node);
             return picker
                 .PartKeyContext(PrimitiveKeyBindings.SwatchPickerContext)
                 .OnActionsOf<RadioGroupAction>(Act)
@@ -272,8 +271,6 @@ public static partial class Primitive
             {
                 tree.SetTabStop(_swatches[i], i == stop);
             }
-
-            PlaceItems(tree, _picker);
         }
 
         private int FirstEnabled(bool byMarks)

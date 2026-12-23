@@ -259,7 +259,7 @@ internal sealed partial class UiTree
             left.Clear();
             if (orderChanged)
             {
-                Actions.OrderChanged();
+                Actions.ShownChanged();
             }
         }
         finally
