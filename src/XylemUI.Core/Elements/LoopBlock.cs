@@ -647,15 +647,9 @@ internal sealed class LoopBlock : IVirtualHost
 
     private void DropAll()
     {
-        NodeHandle focused = _tree.Focus.Focused;
-        if (_tree.Nodes.IsAlive(focused) && focused != _box && _tree.Nodes.IsAlive(_box) && _tree.IsInSubtree(focused, _box))
-        {
-            _tree.Focus.Lose(focused);
-        }
-
         if (_tree.Nodes.IsAlive(_box))
         {
-            _tree.DetachChildren(_box);
+            _tree.DropChildren(_box);
         }
 
         foreach (Row row in _ring)
@@ -727,13 +721,7 @@ internal sealed class LoopBlock : IVirtualHost
             return;
         }
 
-        NodeHandle focused = _tree.Focus.Focused;
-        if (_tree.Nodes.IsAlive(focused) && focused != _box && _tree.IsInSubtree(focused, _box))
-        {
-            _tree.Focus.Lose(focused);
-        }
-
-        _tree.DetachChildren(_box);
+        _tree.DropChildren(_box);
         _tree.SetVirtualHost(_box, null);
     }
 

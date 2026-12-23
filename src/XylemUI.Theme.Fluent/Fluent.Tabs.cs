@@ -364,8 +364,8 @@ public static partial class Fluent
         /// </summary>
         /// <param name="theme">The theme.</param>
         /// <param name="on">Whether the tab is selected.</param>
-        /// <param name="icons">The count of icons made in the tree (<see cref="Primitive.IconsMade"/>): the icons are dressed again when
-        /// it changes, so that one the content makes later takes its size, gap, and color at once.</param>
+        /// <param name="icons">The count that goes up when icons are made under the tab (<see cref="Primitive.IconsMade"/>): the icons
+        /// are dressed again when it changes, so that one the content makes later takes its size, gap, and color at once.</param>
         public void Apply(FluentTheme theme, bool on, int icons)
         {
             TabListAppearance appearance = _strip.Appearance;

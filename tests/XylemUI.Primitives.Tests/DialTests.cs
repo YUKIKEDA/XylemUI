@@ -477,6 +477,120 @@ public sealed class DialTests
         Assert.Equal(keys, changed);
     }
 
+    /// <summary>
+    /// A dial that turns counter-clockwise (its end angle below its start angle) is the mirror image of the clockwise one, with Wrap
+    /// and without, also in the gap between the two ends (Issue #1181).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A dial from -140 to 140 degrees and one from 140 to -140, each at 50, each with and without Wrap.
+    ///
+    /// Steps:
+    /// - Write 50 and click at 24 points around the center, 15 degrees apart from 7 degrees; on the second dial, at each point's
+    ///   mirror image across the vertical. Read the values.
+    ///
+    /// Expected:
+    /// - The same values on both, and with Wrap both ends among them.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task CounterClockwise_MirrorsTheClockwiseDial()
+    {
+        foreach (bool wrap in new[] { false, true })
+        {
+            List<double>[] seen =
+            [
+                [],
+                [],
+            ];
+            for (int side = 0; side < 2; side++)
+            {
+                int mirror = side == 0 ? 1 : -1;
+                var value = Signal.Create(50.0);
+                await using Scene scene = await Scene.StartAsync(
+                    value,
+                    new DialOptions
+                    {
+                        Step = 1,
+                        Wrap = wrap,
+                        StartAngle = -140 * mirror,
+                        EndAngle = 140 * mirror,
+                    }
+                );
+                for (int degrees = 7; degrees < 360; degrees += 15)
+                {
+                    value.Set(50);
+                    double angle = degrees * Math.PI / 180;
+                    scene.App.Pointer.Click(50 + (mirror * (int)Math.Round(40 * Math.Sin(angle))), 50 - (int)Math.Round(40 * Math.Cos(angle)));
+                    _ = scene.App.PumpAndSettle();
+                    seen[side].Add(value.Peek());
+                }
+            }
+
+            Assert.Equal(seen[0], seen[1]);
+            Assert.Equal((0.0, 100.0), (seen[0].Min(), seen[0].Max()));
+        }
+    }
+
+    /// <summary>
+    /// A range whose ends are farther apart than a double can hold works as any other (Issue #1181).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A dial at 0 from -1e308 to 1e308; the same with a horizontal drag.
+    ///
+    /// Steps:
+    /// - Click at the top, at 90 degrees, and past the end; press Left at 0. On the horizontal one, drag from x 50 to x 100.
+    ///
+    /// Expected:
+    /// - 0; 6.42857e307 (90 / 140 of the way to the end); 1e308; -2e306. On the horizontal one, 5e307.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task RangeWiderThanADouble_StaysFinite()
+    {
+        List<double> seen = [];
+        var value = Signal.Create(0.0);
+        await using (Scene scene = await Scene.StartAsync(value, new DialOptions { Minimum = -1e308, Maximum = 1e308 }))
+        {
+            foreach ((int x, int y) in new[] { (50, 10), (90, 50), (55, 95) })
+            {
+                scene.App.Pointer.Click(x, y);
+                _ = scene.App.PumpAndSettle();
+                seen.Add(value.Peek() / 1e308);
+            }
+
+            value.Set(0);
+            _ = scene.App.Keyboard.Press(Key.Left);
+            _ = scene.App.PumpAndSettle();
+            seen.Add(value.Peek() / 1e308);
+        }
+
+        value.Set(0);
+        await using (
+            Scene scene = await Scene.StartAsync(
+                value,
+                new DialOptions
+                {
+                    Minimum = -1e308,
+                    Maximum = 1e308,
+                    InputMode = DialInputMode.Horizontal,
+                }
+            )
+        )
+        {
+            scene.App.Pointer.Move(50, 50);
+            scene.App.Pointer.Down();
+            scene.App.Pointer.Move(100, 50);
+            seen.Add(value.Peek() / 1e308);
+            scene.App.Pointer.Up();
+            _ = scene.App.PumpAndSettle();
+        }
+
+        double[] expected = [0, 0.642857, 1, -0.02, 0.5];
+        Assert.Equal(expected, seen.ConvertAll(v => Math.Round(v, 6)));
+    }
+
     // A dial whose face is a 100 × 100 box at (0, 0) that reads the value in its draw function, with a count of its ends of a change.
     private sealed class Scene : IAsyncDisposable
     {
