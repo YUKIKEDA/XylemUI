@@ -68,6 +68,8 @@ internal sealed class Win32FileDialogs(Win32Window owner) : IFileDialogHost
     [UiThreadOnly]
     public bool DeferDestroy()
     {
+        // The open dialog and the destruction that waits for it are the UI thread's state, which Complete reads there.
+        UiThread.VerifyAccess();
         if (_open is null)
         {
             return false;
