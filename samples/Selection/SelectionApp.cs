@@ -6,7 +6,7 @@ using static XylemUI.Elements;
 namespace Selection;
 
 /// <summary>
-/// The app of the real-machine check of row B2a (design §13.1, "選ぶ組"): one of each Fluent part of the row, and a line of text
+/// The app of the real-machine check of rows B2a and B2b (design §13.1, "選ぶ組"): one of each Fluent part of the rows, and a line of text
 /// that says each value, so that what a screen reader reads and what each key does can be compared.
 /// </summary>
 public static class SelectionApp
@@ -34,6 +34,10 @@ public static class SelectionApp
         var rating = Signal.Create<double?>(3);
         var color = Signal.Create<Color?>(Colors[2]);
         var angle = Signal.Create(25.0);
+        var font = Signal.Create<string?>("Consolas");
+
+        // Three families that every Windows has, so that the places a screen reader reads are the same on each: one with a sample.
+        var fonts = new FontPickerOptions { Filter = static family => family.Name is "Arial" or "Consolas" or "Symbol" };
 
         return Column(
                 Text(
@@ -43,7 +47,9 @@ public static class SelectionApp
                             $"wrap {(wrap.Get() ? "on" : "off")}, all {(mixed.Get() is { } all ? (all ? "on" : "off") : "mixed")}, size {size.Get()}; "
                         );
                         SliderRange range = price.Get();
-                        text.Write($"volume {volume.Get()}, price {range.Start}-{range.End}, rating {rating.Get() ?? 0}, dial {angle.Get()}");
+                        text.Write(
+                            $"volume {volume.Get()}, price {range.Start}-{range.End}, rating {rating.Get() ?? 0}, dial {angle.Get()}, font {font.Get()}"
+                        );
                     }
                 ),
                 Fluent.Checkbox(Text("Wrap lines"), wrap),
@@ -62,7 +68,8 @@ public static class SelectionApp
                     .Accessible(new AccessibilityInfo { Name = "Price" }),
                 Fluent.Rating(rating).Accessible(new AccessibilityInfo { Name = "Rating" }),
                 Fluent.ColorSwatchPicker(color, Colors).Accessible(new AccessibilityInfo { Name = "Color" }),
-                Fluent.Dial(angle).Accessible(new AccessibilityInfo { Name = "Angle" })
+                Fluent.Dial(angle).Accessible(new AccessibilityInfo { Name = "Angle" }),
+                Fluent.FontPicker(font, fonts).Accessible(new AccessibilityInfo { Name = "Font" })
             )
             .Padding(24)
             .Gap(12)
