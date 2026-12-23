@@ -44,9 +44,9 @@ public static class TodoApp
     public static string Placeholder => "What needs doing?";
 
     /// <summary>
-    /// Gets the height of the scroll view that holds the items.
+    /// Gets the height of the scroll view that holds the items: with the row of Export and Import, the app fits a window 360 high.
     /// </summary>
-    public static float ListHeight => 200;
+    public static float ListHeight => 160;
 
     /// <summary>
     /// Gets the background of the menu's panel and of the dialog.
@@ -112,11 +112,10 @@ public static class TodoApp
                             FilterButton(model, TodoFilter.All, "All"),
                             FilterButton(model, TodoFilter.Active, "Active"),
                             FilterButton(model, TodoFilter.Done, "Done"),
-                            Styled(Text((ref text) => text.Write(model.NewestFirst.Get() ? "Newest first" : "Oldest first")), model.Reverse),
-                            Styled(Text("Export…"), () => _ = ExportAsync(model)),
-                            Styled(Text("Import…"), () => _ = ImportAsync(model))
+                            Styled(Text((ref text) => text.Write(model.NewestFirst.Get() ? "Newest first" : "Oldest first")), model.Reverse)
                         )
                         .Gap(6),
+                    Row(Styled(Text("Export"), () => _ = ExportAsync(model)), Styled(Text("Import"), () => _ = ImportAsync(model))).Gap(6),
                     Box()
                         .Overflow(Overflow.Visible, Overflow.Scroll)
                         .VirtualFor(model.Shown, item => item.Id, item => ItemRow(model, item))
