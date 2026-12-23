@@ -16,24 +16,24 @@ namespace XylemUI.E2E;
 // - first_us: the making of the whole tree, once a process.
 // - caret, character, enter, scroll: the accessibility stage after the caret moves by one character; after "x" is typed in the middle
 //   line; after Enter there; and after the field scrolls by one line. The Backspace after a character and after an Enter, and its frame,
-//   are not timed. *_us_p50, *_us_mean, and *_us_max of 101 after 10 unmeasured; *_bytes, the managed bytes the stage allocates in
-//   all 101; *_nodes, the nodes the last update handed AccessKit (0 with --a11y-tree); *_layout_us_p50, the layout pass before the
+//   are not timed. *_us_p50, *_us_mean, and *_us_max of 101 (or --samples N, an odd number, for a long text, whose every edit lays the
+//   whole of it out) after 10 unmeasured; *_bytes, the managed bytes the stage allocates in all of them; *_nodes, the nodes the last update handed AccessKit (0 with --a11y-tree); *_layout_us_p50, the layout pass before the
 //   stage, for comparison.
 internal static class TextRunCost
 {
-    private const int Samples = 101;
     private const int Warm = 10;
 
     // UIA's object id of the provider of a window's root (UiaRootObjectId, UIAutomationCoreApi.h).
     private const int UiaRootObjectId = -25;
 
-    public static int Run(int lines, bool treeOnly)
+    public static int Run(int lines, int samples, bool treeOnly)
     {
         UiThread.Initialize();
         _ = Stopwatch.GetTimestamp();
         using var report = new Report("textruns");
         report.Text("accesskit", treeOnly ? "no" : "yes");
         report.Number("lines", lines);
+        report.Number("samples", samples);
 
         using var fonts = new DirectWriteFontProvider();
         var tree = new UiTree(new TextContext(fonts));
@@ -106,10 +106,10 @@ internal static class TextRunCost
         // Runs one step and its stages after the unmeasured ones; `undo` and its frame follow each, untimed.
         void Measure(string name, Action<int> step, Action? undo)
         {
-            var stage = new double[Samples];
-            var layout = new double[Samples];
+            var stage = new double[samples];
+            var layout = new double[samples];
             long bytes = 0;
-            for (int i = -Warm; i < Samples; i++)
+            for (int i = -Warm; i < samples; i++)
             {
                 step(i + Warm);
                 long t0 = Stopwatch.GetTimestamp();
@@ -127,7 +127,7 @@ internal static class TextRunCost
                     bytes += after - before;
                 }
 
-                if (i == Samples - 1)
+                if (i == samples - 1)
                 {
                     report.Number(name + "_nodes", provider?.LastUpdateNodes ?? 0);
                 }
@@ -143,11 +143,11 @@ internal static class TextRunCost
             double mean = stage.Average();
             Array.Sort(stage);
             Array.Sort(layout);
-            report.Number(name + "_us_p50", stage[Samples / 2]);
+            report.Number(name + "_us_p50", stage[samples / 2]);
             report.Number(name + "_us_mean", mean);
             report.Number(name + "_us_max", stage[^1]);
             report.Number(name + "_bytes", bytes);
-            report.Number(name + "_layout_us_p50", layout[Samples / 2]);
+            report.Number(name + "_layout_us_p50", layout[samples / 2]);
         }
 
         Measure("caret", i => Press(i % 10 < 5 ? Key.Right : Key.Left), null);
