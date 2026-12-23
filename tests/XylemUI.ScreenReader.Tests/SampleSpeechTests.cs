@@ -816,6 +816,61 @@ public sealed class SampleSpeechTests
     }
 
     /// <summary>
+    /// Row B5's tab overview: the cards are read as a list with the tabs' titles, their selection, and their places, and the search
+    /// field and the new-tab button by their names.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/TabOverview, with Home selected and the overview closed.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Tab to the button that shows all tabs and press Enter; Right to Report; Tab to the new-tab button; Shift+Tab back.
+    /// - Press Ctrl+F and type a letter that no title holds; press Escape, which clears the field, and Escape again.
+    ///
+    /// Expected:
+    /// - Opening reads a list and its selected card Home, 1 of 3; Report is not selected, 2 of 3; the button is "新しいタブ" ("New
+    ///   tab" in en).
+    /// - Ctrl+F reads the edit "タブを検索" ("Search tabs"); the letter reads that no tab was found; the second Escape gives the
+    ///   focus back to the button that opened the overview.
+    /// </remarks>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void TabOverview_WalkedWithTheKeys_ReadsTheCardsTheFieldAndTheButton(string locale)
+    {
+        var keys = new KeySteps();
+        int opener = keys.Add("tab");
+        int opened = keys.Add("enter");
+        _ = keys.Add("wait:600");
+        int report = keys.Add("right");
+        int create = keys.Add("tab");
+        _ = keys.Add("shift+tab");
+        int search = keys.Add("ctrl+f");
+        int typed = keys.Add("z");
+        int waited = keys.Add("wait:1000");
+        _ = keys.Add("escape");
+        int closed = keys.Add("escape");
+        int closedEnd = keys.Add("wait:600");
+
+        SpeechLog log = NvdaRun.Run("TabOverview", locale, keys.Text);
+
+        log.AssertSaid(opener, "Show all tabs ボタン", "Show all tabs button");
+        log.AssertSaid(opened, opened + 1, "リスト", "list");
+        log.AssertSaid(opened, opened + 1, "Home 1の3", "Home 1 of 3");
+        log.AssertSaid(report, "Report 選択なし 2の3", "Report not selected 2 of 3");
+        log.AssertSaid(create, "新しいタブ ボタン", "New tab button");
+        AssertSaidWith(log, search, log.InLocale("タブを検索", "Search tabs"), log.InLocale("エディット", "edit"));
+        string notFound = log.InLocale("タブが見つかりません", "No Tabs Found");
+        if (!log[typed].Concat(log[waited]).Any(said => said.Contains(notFound, StringComparison.Ordinal)))
+        {
+            log.Fail($"After the letter, NVDA did not say \"{notFound}\".");
+        }
+
+        log.AssertSaid(closed, closedEnd, "Show all tabs ボタン", "Show all tabs button");
+    }
+
+    /// <summary>
     /// Row B7's openers and the modal dialogs (PR #1440's checklist, items 1 to 7 and 10) are read with their names, descriptions,
     /// and buttons, and Tab stays inside a modal dialog.
     /// </summary>
