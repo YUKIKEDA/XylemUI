@@ -16,6 +16,7 @@ namespace XylemUI;
 /// <param name="LayoutStyleVersion">The node's <see cref="NodeVersions.LayoutStyle"/>.</param>
 /// <param name="ChildStructureVersion">The node's <see cref="NodeVersions.Children"/>.</param>
 /// <param name="DescendantLayoutVersion">The node's <see cref="NodeVersions.DescendantLayout"/>.</param>
+/// <param name="KnownHeightIsContentSize">Whether the known height came from the node's own content; <see langword="false"/> when the height is not known.</param>
 internal readonly record struct LayoutCacheKey(
     OptionalSize Known,
     bool KnownWidthIsDefinite,
@@ -25,7 +26,8 @@ internal readonly record struct LayoutCacheKey(
     SizingMode SizingMode,
     ulong LayoutStyleVersion,
     ulong ChildStructureVersion,
-    ulong DescendantLayoutVersion
+    ulong DescendantLayoutVersion,
+    bool KnownHeightIsContentSize
 )
 {
     /// <inheritdoc/>
@@ -65,7 +67,8 @@ internal readonly record struct LayoutCacheKey(
             input.SizingMode,
             node.Versions.LayoutStyle,
             node.Versions.Children,
-            node.Versions.DescendantLayout
+            node.Versions.DescendantLayout,
+            knownHeight && input.KnownHeightIsContentSize
         );
     }
 
@@ -97,6 +100,7 @@ internal readonly record struct LayoutCacheKey(
         && Same(Parent.Height, other.Parent.Height)
         && KnownWidthIsDefinite == other.KnownWidthIsDefinite
         && KnownHeightIsDefinite == other.KnownHeightIsDefinite
+        && KnownHeightIsContentSize == other.KnownHeightIsContentSize
         && SizingMode == other.SizingMode;
 
     /// <summary>
@@ -122,6 +126,7 @@ internal readonly record struct LayoutCacheKey(
             && (!node.Layout.UsesPercentOfParentHeight || Same(Parent.Height, input.ParentSize.Height))
             && KnownWidthIsDefinite == (!knownWidth || input.KnownWidthIsDefinite)
             && KnownHeightIsDefinite == (!knownHeight || input.KnownHeightIsDefinite)
+            && KnownHeightIsContentSize == (knownHeight && input.KnownHeightIsContentSize)
             && SizingMode == input.SizingMode;
     }
 

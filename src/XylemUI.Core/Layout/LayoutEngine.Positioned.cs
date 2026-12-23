@@ -332,7 +332,8 @@ internal static partial class LayoutEngine
             area,
             available,
             SizingMode.ContentSize,
-            RequestedAxis.Both
+            RequestedAxis.Both,
+            KnownHeightIsContentSize: !heightIsDefinite
         );
         _ = LayoutChild(tree, child, in input, commit: true);
         (float marginLeft, float marginRight) = horizontal.ResolveMargins(final.Width);

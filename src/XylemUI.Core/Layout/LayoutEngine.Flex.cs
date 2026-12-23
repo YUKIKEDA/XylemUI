@@ -262,6 +262,7 @@ internal static partial class LayoutEngine
             NodeOuterSize = known,
             NodeInnerSize = inner,
             KnownMainSizeIsDefinite = mainIsDefinite,
+            KnownMainIsContentSize = !row && input.KnownHeightIsContentSize && !float.IsNaN(known.Height),
             HasDefiniteMainSize = mainIsDefinite && !float.IsNaN(known.Main(row)),
             HasDefiniteCrossSize = hasDefiniteCross,
             CrossAvailableSpaceIsDefinite = hasDefiniteCross || input.Available.Cross(row).IsDefinite,
@@ -616,18 +617,23 @@ internal static partial class LayoutEngine
     private static int CollectFlexLines(in FlexConstants constants, AvailableSize available, Span<FlexItem> items, Span<FlexLine> lines)
     {
         bool row = constants.Row;
-        // A known main size that is not definite is the container's size from its content: a row's items keep one line, and a
-        // column breaks at its maximum if it has one (CSS Flexbox §9.3; Chrome, Issue #1333).
-        if (!constants.Wrap || (!constants.KnownMainSizeIsDefinite && (row || float.IsNaN(constants.Max.Main(row)))))
+        float maxMain = constants.Max.Main(row);
+        bool contentSize = constants.KnownMainIsContentSize;
+        if (!constants.Wrap || (!constants.KnownMainSizeIsDefinite && !contentSize) || (contentSize && float.IsNaN(maxMain)))
         {
             lines[0] = new FlexLine { Start = 0, Count = items.Length };
             return 1;
         }
 
+        // A main size that came from the container's own content does not bound the lines: a column of automatic height breaks at
+        // its maximum, or not at all (CSS Flexbox §9.3; Chrome, Issue #1333).
         AvailableSpace mainSpace;
-        float maxMain = constants.Max.Main(row);
         AvailableSpace availableMain = available.Main(row);
-        if (!float.IsNaN(maxMain))
+        if (contentSize)
+        {
+            mainSpace = AvailableSpace.Definite(Maybe.Max(maxMain, constants.Min.Main(row)));
+        }
+        else if (!float.IsNaN(maxMain))
         {
             // Without a definite main size the container is at most its maximum, so the maximum is the limit items wrap at.
             float space = Maybe.Or(availableMain.ToOption(), maxMain);
@@ -1515,6 +1521,10 @@ internal static partial class LayoutEngine
         public OptionalSize NodeOuterSize;
         public OptionalSize NodeInnerSize;
         public bool KnownMainSizeIsDefinite;
+
+        // The known main size came from the container's own content (LayoutInput.KnownHeightIsContentSize): it does not bound
+        // the lines.
+        public bool KnownMainIsContentSize;
         public bool HasDefiniteMainSize;
         public bool HasDefiniteCrossSize;
         public bool CrossAvailableSpaceIsDefinite;
