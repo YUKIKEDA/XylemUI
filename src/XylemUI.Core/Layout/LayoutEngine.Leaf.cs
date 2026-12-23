@@ -259,7 +259,7 @@ internal static partial class LayoutEngine
         {
             if (text?.Ranges is { HasInlines: true } ranges)
             {
-                MeasureInlines(tree, handle, text, ranges, known.Width, available.Width);
+                MeasureInlines(tree, handle, text, ranges, known.Width, available.Width, commit);
             }
 
             return text is not null ? MeasureText(tree.Text!, text, known, available, commit) : measure!(known, available);

@@ -135,7 +135,7 @@ internal static partial class LayoutEngine
 
             if (constants.AnyBaseline)
             {
-                CalculateChildrenBaselines(tree, items, lines, in constants, known, available);
+                CalculateChildrenBaselines(tree, items, lines, in constants, known, available, commit);
             }
 
             // 9.4.8 The cross size of each line, 9.4.9 `align-content: stretch`, and 9.4.11 the used cross size of each item.
@@ -1085,7 +1085,8 @@ internal static partial class LayoutEngine
         Span<FlexLine> lines,
         in FlexConstants constants,
         OptionalSize known,
-        AvailableSize available
+        AvailableSize available,
+        bool commit
     )
     {
         if (!constants.Row)
@@ -1127,8 +1128,20 @@ internal static partial class LayoutEngine
                     RequestedAxis.Both
                 );
 
-                // Measured, not laid out: a measuring run of the container leaves the item where it was (Issue #1161).
-                Size size = MeasureBaseline(tree, item.Node, in input, out float baseline);
+                // A measuring run of the container measures the item, which leaves it where it was (Issue #1161); a layout lays it
+                // out, as its final pass then finds it laid out with the same input when the sizes stay.
+                float baseline;
+                Size size;
+                if (commit)
+                {
+                    size = LayoutChild(tree, item.Node, in input, commit: true);
+                    baseline = ReadBaseline(tree, item.Node);
+                }
+                else
+                {
+                    size = MeasureBaseline(tree, item.Node, in input, out baseline);
+                }
+
                 item.Baseline = Maybe.Or(baseline, size.Height) + item.Margin.Top;
             }
         }
