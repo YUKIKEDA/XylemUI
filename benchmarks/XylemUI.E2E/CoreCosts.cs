@@ -174,6 +174,7 @@ internal static class CoreCosts
         FontRequest segoe = FontRequest.Default with { Family = "Segoe UI" };
         report.Number("han_match_us", Time(splits, () => provider.ResolveFont("中文", 0, japanese, segoe)));
         report.Number("latin_match_us", Time(splits, () => provider.ResolveFont("Abc", 0, japanese, segoe)));
+        report.Number("emoji_match_us", Time(splits, () => provider.ResolveFont("\U0001F603", 0, japanese, segoe)));
         string paragraph = string.Concat(Enumerable.Repeat("XylemUI は C# で書いた GUI の部品です。The text wraps where a line is full. ", 8));
         FontFallback.Split(provider, paragraph, japanese, FontRequest.Default, runs);
         report.Number("paragraph_runs", runs.Count);

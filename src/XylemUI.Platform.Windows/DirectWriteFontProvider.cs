@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using System.Text;
 using TerraFX.Interop.DirectX;
 using TerraFX.Interop.Windows;
 using XylemUI.Text;
@@ -29,6 +30,8 @@ public sealed unsafe class DirectWriteFontProvider : IFontProvider, IDisposable
     // for the UI font, gives a text font for some of them, and none for the emoji of the newest Unicode this font has.
     private const string EmojiFamily = "Segoe UI Emoji";
     private const int GrinningFace = 0x1F600;
+    private const int ZeroWidthJoiner = 0x200D;
+    private const int EmojiSelector = 0xFE0F;
 
     // The fonts DirectWrite returned, by the reference key of the font's file (the local loader's key holds the path) and the
     // face index, compared in place so that finding one allocates nothing. DirectWrite returns a new IDWriteFont for every match
@@ -49,6 +52,10 @@ public sealed unsafe class DirectWriteFontProvider : IFontProvider, IDisposable
     private IDWriteFontFallback* _fallback;
     private IDWriteFontCollection* _collection;
     private IDWriteTextAnalysisSource* _sourcePointer;
+
+    // The emoji font of Windows once DirectWrite gave it, with its scale; null until then, and where Windows has none.
+    private Font? _emoji;
+    private float _emojiScale;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="DirectWriteFontProvider"/> class with the system's font fallback and fonts.
@@ -111,12 +118,43 @@ public sealed unsafe class DirectWriteFontProvider : IFontProvider, IDisposable
                 }
             }
 
-            return Match(text, start, end, language, request, EmojiFamily, app: false);
+            return MatchEmoji(text, start, end, language, request);
         }
 
         FontMatch match = Match(text, start, text.Length, language, request, request.Family, app);
         int emoji = EmojiPresentation.Find(text, start, start + match.Length);
         return emoji < start + match.Length ? match with { Length = emoji - start } : match;
+    }
+
+    // The font of a run of emoji: the emoji font of Windows when it has every character of them, as DirectWrite answers with it as the
+    // first family, without asking DirectWrite again; the characters' own lookup is most of what showing many emoji takes.
+    private FontMatch MatchEmoji(ReadOnlySpan<char> text, int start, int end, TextLanguage language, in FontRequest request)
+    {
+        if (_emoji is not null && HasAll(_emoji, text[start..end]))
+        {
+            return new FontMatch(_emoji, end - start, _emojiScale);
+        }
+
+        FontMatch match = Match(text, start, end, language, request, EmojiFamily, app: false);
+        if (_emoji is null && match.Font is { FamilyName: EmojiFamily } font)
+        {
+            (_emoji, _emojiScale) = (font, match.Scale);
+        }
+
+        return match;
+    }
+
+    private static bool HasAll(Font font, ReadOnlySpan<char> emoji)
+    {
+        foreach (Rune character in emoji.EnumerateRunes())
+        {
+            if (character.Value is not (ZeroWidthJoiner or EmojiSelector) && !font.HasGlyph(character.Value))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     // Asks the system's fallback for the font of the characters from start, with a family that comes first, null for the default one.
@@ -189,6 +227,7 @@ public sealed unsafe class DirectWriteFontProvider : IFontProvider, IDisposable
         }
 
         _fonts.Clear();
+        _emoji = null;
         Release(ref _appCollection);
         foreach (nint file in _appFiles)
         {

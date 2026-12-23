@@ -147,6 +147,46 @@ public sealed class DirectWriteFontProviderTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// A provider that knows the emoji font of Windows answers for an emoji as DirectWrite does, which a provider asks for its first.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A provider that resolved the grinning face, and a new one for each text.
+    ///
+    /// Steps:
+    /// - Resolve the text with both, at a normal weight and at a bold one.
+    ///
+    /// Expected:
+    /// - The same family, length, and scale: also for a text the font has a part of, a face and then a code point with the property that
+    ///   no emoji has yet.
+    /// </remarks>
+    /// <param name="text">The text.</param>
+    [Theory]
+    [InlineData("\U0001F603")]
+    [InlineData("1\uFE0F\u20E3")]
+    [InlineData("\U0001F468\u200D\U0001F469\u200D\U0001F467")]
+    [InlineData("\U0001F1EF\U0001F1F5")]
+    [InlineData("\U0001F3F4\U000E0067\U000E0062\U000E0065\U000E006E\U000E0067\U000E007F")]
+    [InlineData("\U0001F603\U0001FAFF\uFE0F")]
+    public void Emoji_AfterTheFirst_MatchesAsDirectWriteDoes(string text) =>
+        ui.Invoke(() =>
+        {
+            SkipWithout("Segoe UI Emoji");
+            using var provider = new DirectWriteFontProvider();
+            _ = provider.ResolveFont("\U0001F600", 0, Japanese, FontRequest.Default);
+            foreach (FontWeight weight in new[] { FontWeight.Normal, FontWeight.Bold })
+            {
+                using var fresh = new DirectWriteFontProvider();
+                FontRequest request = FontRequest.Default with { Weight = weight };
+
+                FontMatch expected = fresh.ResolveFont(text, 0, Japanese, request);
+                FontMatch match = provider.ResolveFont(text, 0, Japanese, request);
+
+                Assert.Equal((expected.Font?.FamilyName, expected.Length, expected.Scale), (match.Font?.FamilyName, match.Length, match.Scale));
+            }
+        });
+
+    /// <summary>
     /// A cluster that starts as text and is joined to an emoji by a ZWJ stays one run of one font (design §4.5, "The font of an
     /// emoji"): the person bouncing a ball without the U+FE0F of the first character, as some keyboards write it.
     /// </summary>
