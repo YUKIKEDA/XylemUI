@@ -3930,6 +3930,11 @@ PR #1489 の問い 1〜5 は、2026-12-20 にオーナーが決めた（[PR #148
 - **止めるための Esc は、記録に残さない（提案）:** 1 回目と 2 回目の Esc は、普通のキーとして記録に出る（記録が 3 つある時は出ない。下の「長さと、いっぱいの時のキー」）。続けて 3 回目を押すと、欄は、続けて押した Esc の 1 回目より前の長さまで記録を戻して終わる。`ctrl-k` の後に Esc を 3 回押せば、`ctrl-k` だけが残る。Esc を 3 回押しただけなら、記録は空になる
   - Esc 1 回か 2 回の割り当ても記録できる。押した後に、ほかの所を押すか、止めるボタンを押すか、Alt+Tab でほかの窓へ移ると、Esc を残したまま終わる。キーボードだけで、窓を離れずに残すには、Esc、Shift、Esc を 3 回、の順に押す。Shift は Esc の数え方を 0 に戻し、記録には何も足さないので、初めの Esc だけが残る（記録が 3 つある時は、Esc は入らない）。画面の文は「Esc を 3 回押すと終わります」のままにし、この手順は部品の文書に書く。時間で見分ける形は、ゆっくり押す利用者の止める Esc が記録に残るので採らない
 - **始める・消す（提案）:** zed と同じく、欄の文脈で Enter が記録を始める動作（`shortcut_input::StartRecording`）、Delete が記録を消す動作（`shortcut_input::ClearKeystrokes`）である（`default-windows.json` 1456〜1461 行目）
+- **マウスでの始め方とボタン（[決定](https://github.com/YUKIKEDA/XylemUI/issues/1324#issuecomment-7982850165)）:** 欄をクリックすると、フォーカスが来て記録が始まる。右端のボタンは、状態に応じて 1 つだけ出す。記録中は「止める」、記録していなくてキーが入っている時は「消す」で、空の時は無い。ボタンを押しても記録は始まらない。PowerToys も 1 回のクリックで記録のダイアログを開く。zed は記録のボタンを別に持つ。ボタンをいつも 2 つ並べる形は、クリックが 1 回増え、欄も狭くなるので採らない
+- **公開の形（提案（オーナーの確認待ち））:** `Primitive.ShortcutInput(Signal<IReadOnlyList<Keystroke>> value, ShortcutInputOptions? options)`。`Fluent.ShortcutInput` は、これに `InputAppearance` と `InputSize` を足す
+  - `value` には、キーを 1 つ記録するごとに書く。終わりを待つアプリは `ShortcutInputOptions.OnRecorded` を使う。記録が終わるごとに 1 回、その時のキーを渡す
+  - `ShortcutInputOptions` は `MaxKeystrokes`（既定は 3）・`Look`・`StopContent`・`ClearContent`・`Button`・`OnRecorded` を持つ。`Look` には `ShortcutInputView`（キー、押している修飾キー、記録中かどうか）を渡す
+- **記号のキー（提案（オーナーの確認待ち））:** キーマップの文字に名前のあるキー（文字、数字、F キー、Enter など）とテンキーは、キーとして記録する。ほかのキーは、キーマップが比べる文字（§7「照合」）で記録する。Ctrl+/ は `ctrl-/` になり、`Keystroke.Parse` で読み戻せる。文字の無いキーは、キーのまま残る
 - **修飾キーだけの押下（[行 K3 の決定](https://github.com/YUKIKEDA/XylemUI/issues/1637#issuecomment-7978025528)）:** 記録しない。Alt や Ctrl を押している間だけ、それを欄に見せ、ほかのキーを押さずに離すと消す。今のキーマップは修飾キーだけの割り当てを持てないので（`src/XylemUI.Core/Input/WindowInput.Keymap.cs` 46 行目）、欄に残るのは、割り当てられる組だけになる。PowerToys も離した修飾キーを消し（v0.103.3551 の `ShortcutControl.xaml.cs` 410〜466 行目）、Flutter の `SingleActivator` も修飾キーを引き金に取らない（3.47.8 の `packages/flutter/lib/src/widgets/shortcuts.dart` 466〜479 行目）
 - **長さと、いっぱいの時のキー（提案（オーナーの確認待ち）。4 つ目のキーの扱いは決定）:** 記録するキーは 3 つまでにする。zed の `KEYSTROKE_COUNT_MAX` も 3 である（`keystroke_input.rs` 71 行目）。§7 の「続けて押す形」は長さを決めていないので、ここで部品の上限として書く。「キー」は、修飾キー以外のキーの Down を、押していた修飾キーと合わせて 1 つと数える。押したままの繰り返しは数えず、記録もしない
   - **始めた時:** 記録を空にしてから始める（zed も同じ、`keystroke_input.rs` 385〜393 行目）。前の割り当ての続きには足さない
@@ -3948,7 +3953,10 @@ PR #1489 の問い 1〜5 は、2026-12-20 にオーナーが決めた（[PR #148
   | `x y z` | Esc、Esc、Esc | `x y z` のまま終わる |
   | `x y z` | Esc、Esc、A | `a` |
   | `x y z` | A | `a` |
-- **表示（決定（行 B11 の問い 17））:** 記録したキーは行 B11 のキーの表記で見せる。記録中の印と、空の時の文言（`shortcutInputHint`）を行 LC4 の辞書に足す（提案）
+- **表示（決定（行 B11 の問い 17））:** 記録したキーは行 B11 のキーの表記で見せる。空の時の文言（`shortcutInputHint`）と、終わり方の案内（`shortcutInputRecording`）と、ボタンの名前（`shortcutInputStopLabel`・`shortcutInputClearLabel`）を行 LC4 の辞書に足す（提案）
+- **終わり方の案内の場所（[決定](https://github.com/YUKIKEDA/XylemUI/issues/1324#issuecomment-7982850165)）:** 「記録中。Esc を 3 回押すと終わります」を、記録中だけ、箱のすぐ下に小さな面で浮かせて出す。記録中は Tab で欄を出られないので、狭い欄でも全文が読める必要がある（WCAG 2.2 の 2.1.2）。箱の中に出すと、幅 428 でも 2 行に折り返し、箱の高さが 32 から 42 に伸びたので採らない
+  - `Transient` のポップアップ（§7.3）で、フォーカスもポインタも取らない。スクロールすると欄に付いて動き、記録が終わるまで閉じない。下に場所が無ければ上に出る（提案）
+- **Fluent の値（提案（オーナーの確認待ち））:** Fluent v9 と WinUI に、この部品は無い。箱と右端のボタンは、検索の欄と同じにする（高さは 24・32・40）。記録したキーと押している修飾キーは、`Fluent.Keys` の箱で並べる。止めるボタンのアイコンは RecordStop、消すボタンは Dismiss である。案内の面はツールチップの板（`TooltipBoard`、`caption1`）で、箱との間は 4 である
 - **a11y（提案）:** 役 Edit で、値は記録したキーの `ToDisplayString` の文字である。記録中は `Busy` でなく、名前の後ろの説明に、記録中であることと、Esc を 3 回押すと終わることを入れる。後の方は画面にも出す（[行 K3 の決定](https://github.com/YUKIKEDA/XylemUI/issues/1637#issuecomment-7977866013)）
 
 **絵文字の選択（決定（12 巡目）。行 P02e2 の後）**

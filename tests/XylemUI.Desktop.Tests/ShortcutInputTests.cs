@@ -321,7 +321,8 @@ public sealed class ShortcutInputTests
     }
 
     /// <summary>
-    /// A symbol is recorded as the character it types, so that the step is the same text in every layout; one that types none, a digit,
+    /// A symbol is recorded as the character it types, so that the step is the same text in every layout, with Control too, with which
+    /// Windows gives no character; a key that types none, a digit,
     /// and a key of the number pad are recorded as the key. Each step matches the key that made it.
     /// </summary>
     /// <remarks>
@@ -329,10 +330,11 @@ public sealed class ShortcutInputTests
     /// - An empty shortcut input with the focus, that takes five steps.
     ///
     /// Steps:
-    /// - Press Enter; send Shift+"/" typing "?", Control+"/" typing none, Shift+1 typing "!", the number pad's 1, and the repeat of it.
+    /// - Press Enter; send Shift+"/" typing "?", Control+"/" typing none but "/" without Control, a symbol's key typing none at all,
+    ///   Shift+1 typing "!", the number pad's 1, and the repeat of it. Read the second step's text back.
     ///
     /// Expected:
-    /// - The character "?", the key OemQuestion with Control, the key D1 with Shift, and the key NumPad1, once.
+    /// - The character "?", the character "/" with Control, whose text reads back, the key Oem8, the key D1 with Shift, and the key NumPad1, once.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -341,15 +343,26 @@ public sealed class ShortcutInputTests
         await using Scene scene = await Scene.StartAsync(max: 5);
         _ = scene.App.Keyboard.Press(Key.Enter);
 
-        void Send(Key key, char character, KeyModifiers modifiers, bool repeat = false)
+        void Send(Key key, char character, KeyModifiers modifiers, bool repeat = false, char without = '\0')
         {
-            Rune rune = character == '\0' ? default : new Rune(character);
-            _ = scene.App.Input.Handle(new KeyInput(KeyEventKind.Down, key, PhysicalKey.None, rune, modifiers, repeat, TimeSpan.Zero));
-            Assert.True(scene.Value.Peek()[^1].Matches(key, rune, modifiers));
+            static Rune Of(char typed) => typed == '\0' ? default : new Rune(typed);
+            var input = new KeyInput(
+                KeyEventKind.Down,
+                key,
+                PhysicalKey.None,
+                Of(character),
+                modifiers,
+                repeat,
+                TimeSpan.Zero,
+                CharWithoutModifiers: Of(without)
+            );
+            _ = scene.App.Input.Handle(input);
+            Assert.True(scene.Value.Peek()[^1].Matches(key, input.BindingChar, modifiers));
         }
 
         Send(Key.OemQuestion, '?', KeyModifiers.Shift);
-        Send(Key.OemQuestion, '\0', KeyModifiers.Control);
+        Send(Key.OemQuestion, '\0', KeyModifiers.Control, without: '/');
+        Send(Key.Oem8, '\0', KeyModifiers.None);
         Send(Key.D1, '!', KeyModifiers.Shift);
         Send(Key.NumPad1, '1', KeyModifiers.None);
         Send(Key.NumPad1, '1', KeyModifiers.None, repeat: true);
@@ -357,12 +370,14 @@ public sealed class ShortcutInputTests
         Assert.Equal(
             [
                 new Keystroke(new Rune('?')),
-                new Keystroke(Key.OemQuestion, KeyModifiers.Control),
+                new Keystroke(new Rune('/'), KeyModifiers.Control),
+                new Keystroke(Key.Oem8),
                 new Keystroke(Key.D1, KeyModifiers.Shift),
                 new Keystroke(Key.NumPad1),
             ],
             scene.Value.Peek()
         );
+        Assert.Equal(scene.Value.Peek()[1], Keystroke.Parse(scene.Value.Peek()[1].ToString()));
     }
 
     // A shortcut input beside a focusable box, in a headless window.

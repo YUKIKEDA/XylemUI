@@ -144,13 +144,13 @@ public static partial class Primitive
             key is Key.LeftShift or Key.RightShift or Key.LeftCtrl or Key.RightCtrl or Key.LeftAlt or Key.RightAlt or Key.LWin or Key.RWin;
 
         // The step of a key that went down: the key itself when a keymap's text has a name for it or it is on the number pad, and the
-        // character it types otherwise, since a symbol sits on different keys in different layouts (design §7, "Shortcuts and actions").
-        // A symbol that types no character with its modifiers held stays a key, which is what the keymap matches it by.
+        // character the keymap compares it with otherwise, since a symbol sits on different keys in different layouts (design §7,
+        // "Shortcuts and actions"). A key that types none stays a key.
         private static Keystroke StepOf(in KeyEvent e)
         {
             var step = new Keystroke(e.Key, e.Modifiers);
             bool named = e.Key is >= Key.NumPad0 and <= Key.Divide || (Keystroke.TryParse(step.ToString(), out Keystroke read) && read == step);
-            return named || e.KeyChar.Value == 0 ? step : new Keystroke(e.KeyChar, e.Modifiers);
+            return named || e.BindingChar.Value == 0 ? step : new Keystroke(e.BindingChar, e.Modifiers);
         }
 
         private Element RecordingText() => Elements.Text(() => _strings.Get().ShortcutInputRecording);
