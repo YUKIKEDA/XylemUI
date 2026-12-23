@@ -524,6 +524,43 @@ internal sealed partial class UiTree
     }
 
     /// <summary>
+    /// Sets a node's place in its set and the number of the items of the set the node holds, as numbers apart from the part's
+    /// information: a list whose rows take other items as it scrolls or filters gives them without a new record for each row (design
+    /// §4.4.1, "Level, place, and count"). The app's and the part's information win over them. Freeing the node takes them away.
+    /// </summary>
+    /// <param name="node">The node.</param>
+    /// <param name="place">The node's place in its set, from 1; 0 for none.</param>
+    /// <param name="count">The number of the items of the set the node holds; 0 for none.</param>
+    internal void SetAccessibilityPlace(NodeHandle node, int place, int count)
+    {
+        // A stale handle throws here, as the other setters' InputOf does.
+        _ = Nodes.GetRef(node);
+        if (AccessibilityPlaceOf(node) == (place, count))
+        {
+            return;
+        }
+
+        if (place == 0 && count == 0)
+        {
+            _ = _a11y.Places.Remove(node);
+        }
+        else
+        {
+            _a11y.Places[node] = (place, count);
+        }
+
+        MarkAccessibilitySelf(node);
+    }
+
+    /// <summary>
+    /// Returns a node's place and the number of the items it holds (<see cref="SetAccessibilityPlace"/>).
+    /// </summary>
+    /// <param name="node">The node.</param>
+    /// <returns>The place, from 1, and the count; 0 for none.</returns>
+    internal (int Place, int Count) AccessibilityPlaceOf(NodeHandle node) =>
+        _a11y.Places.Count > 0 && _a11y.Places.TryGetValue(node, out (int Place, int Count) place) ? place : default;
+
+    /// <summary>
     /// Returns the states a wrapping part adds to a node (<see cref="SetAddedAccessibilityStates"/>).
     /// </summary>
     /// <param name="node">The node.</param>
@@ -1528,6 +1565,7 @@ internal sealed partial class UiTree
                 HasKeywordLimits = style.HasSizingKeywordLimit,
                 IsBare = style.IsBare,
                 IsPlainGridItem = style.IsPlainGridItem,
+                IsSubgrid = style.IsSubgrid,
                 Measure = measure,
                 IntrinsicWidths = intrinsicWidths,
                 FirstBaseline = float.NaN,
@@ -3277,6 +3315,7 @@ internal sealed partial class UiTree
         changed.Layout.HasKeywordLimits = style.HasSizingKeywordLimit;
         changed.Layout.IsBare = style.IsBare;
         changed.Layout.IsPlainGridItem = style.IsPlainGridItem;
+        changed.Layout.IsSubgrid = style.IsSubgrid;
         changed.Versions.LayoutStyle++;
         NodeHandle parent = changed.Parent;
         Invalidation.Invalidate(this, node, ChangeKind.Size);
@@ -3794,6 +3833,11 @@ internal sealed partial class UiTree
             _ = _a11y.Added.Remove(node);
         }
 
+        if (_a11y.Places.Count > 0)
+        {
+            _ = _a11y.Places.Remove(node);
+        }
+
         if (_watchers.Map.Count > 0)
         {
             _ = _watchers.Map.Remove(node);
@@ -4017,6 +4061,9 @@ internal sealed partial class UiTree
 
         // The states a part that wraps the nodes' parts adds to them (a field's Invalid and Required).
         public Dictionary<NodeHandle, SemanticsStates> Added { get; } = [];
+
+        // The nodes' places in their sets, and the numbers of the items they hold (a candidate list's rows and the list).
+        public Dictionary<NodeHandle, (int Place, int Count)> Places { get; } = [];
 
         // The anchors of the popups, with the popup each opens.
         public Dictionary<NodeHandle, PopupBlock> Anchors { get; } = [];
