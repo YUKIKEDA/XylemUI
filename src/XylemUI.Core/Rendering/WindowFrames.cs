@@ -371,7 +371,7 @@ internal sealed partial class WindowFrames
         // Before the present, after which the back buffer has no defined content.
         if (_capture is not null)
         {
-            Capture();
+            ReadCapture();
         }
 
         _target.Present();
@@ -826,7 +826,7 @@ internal sealed partial class WindowFrames
 
     // Out of line: a frame draws without it.
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private void Capture()
+    private void ReadCapture()
     {
         FrameCaptured captured = _capture!;
         _capture = null;

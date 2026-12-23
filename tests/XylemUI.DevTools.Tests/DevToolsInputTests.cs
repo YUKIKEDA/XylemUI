@@ -112,7 +112,7 @@ public sealed class DevToolsInputTests
         int clicks = 0;
         await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
             Column(
-                    Box(
+                    Column(
                             Box().Width(40).Height(20).TestId("under").OnClick(() => clicks++),
                             Box().Absolute(left: 10, top: 0).Width(20).Height(20).TestId("over").OnClick(() => { })
                         )
@@ -201,7 +201,7 @@ public sealed class DevToolsInputTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A focusable box that logs each key pressed with its modifiers, and each text, and stops both.
+    /// - In a column, a focusable box that logs each key pressed with its modifiers, and each text, and stops both.
     ///
     /// Steps:
     /// - Type "x" with the tools; focus the box; press Ctrl+S and type "a😀" and a Tab with the tools, then with the harness.
@@ -216,20 +216,22 @@ public sealed class DevToolsInputTests
         var log = new List<string>();
         Element field = default;
         await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
-            field = Box()
-                .Width(20)
-                .Height(20)
-                .Focusable()
-                .On(KeyEventKind.Down, EventPhase.Bubble, (in KeyEvent e) =>
-                {
-                    log.Add(e.Key + " " + e.Modifiers);
-                    e.StopPropagation();
-                })
-                .OnTextInput(EventPhase.Bubble, (in TextInputEvent e) =>
-                {
-                    log.Add(e.Text);
-                    e.StopPropagation();
-                })
+            Column(
+                field = Box()
+                    .Width(20)
+                    .Height(20)
+                    .Focusable()
+                    .On(KeyEventKind.Down, EventPhase.Bubble, (in KeyEvent e) =>
+                    {
+                        log.Add(e.Key + " " + e.Modifiers);
+                        e.StopPropagation();
+                    })
+                    .OnTextInput(EventPhase.Bubble, (in TextInputEvent e) =>
+                    {
+                        log.Add(e.Text);
+                        e.StopPropagation();
+                    })
+            )
         );
         using var tools = new Tools(app);
         await using PipeClient client = await PipeClient.ConnectAsync(tools.Name);
@@ -274,7 +276,7 @@ public sealed class DevToolsInputTests
         bool atRelease = false;
         await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
         {
-            Effect.Create(() => copy = pressed.Value);
+            Effect.Create(() => copy = pressed.Get());
             return Box()
                 .Width(20)
                 .Height(20)
@@ -308,9 +310,9 @@ public sealed class DevToolsInputTests
     [UiFact]
     public async Task Click_InAWindowThatDoesNotRest_IsAnsweredAtTheLimit()
     {
-        var wide = Signal.Create(false);
+        var shown = Signal.Create(false);
         await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
-            Box().Width(() => wide.Value ? 60 : 40).Height(20).TestId("a").OnClick(() => wide.Set(true))
+            Column(Box().Width(40).Height(20).TestId("a").OnClick(() => shown.Set(true)), Show(shown, () => Box().Width(10).Height(10)))
         );
         using var tools = new Tools(app, time: new SteppingTime());
         await using PipeClient client = await PipeClient.ConnectAsync(tools.Name);
