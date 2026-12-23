@@ -415,6 +415,10 @@ async Task LoadAsync()
 
 **破棄の途中（S9 のレビューで追加）:** 破棄の途中の Scope は新しい子を取らない。破棄の途中の Scope が今の Scope のまま（たとえば `Create` の本体が自分の Scope を破棄した）その後始末が Scope や Effect を作ると、それは所有者のない物になり、破棄された Scope より長く生きる。実行中の Effect が自分を破棄した場合、その実行の残りには今の Scope がなく、`OnCleanup` は例外になり、作った Effect は所有者のない物になる。
 
+**破棄の途中の登録（Issue #1166 でオーナーが決定、[コメント 7987464256](https://github.com/YUKIKEDA/XylemUI/issues/1166#issuecomment-7987464256)）:** 後始末の中で、破棄の途中の Scope（今の Scope のまま）へ `Scope.OnCleanup` で登録すると、`InvalidOperationException` になる。その例外は、ほかの後始末の例外と同じく、破棄の `AggregateException` に入る。その Scope のほかの後始末は、そのまま全部走る。受け入れると、登録した物が同じ破棄の中で走り、自分をまた登録する後始末は終わらないからである。
+
+**Computed の計算中の破棄（Issue #1166 でオーナーが決定、同じコメント）:** Computed の計算中に `Scope.Dispose`・`Effect.Dispose`・`Computed<T>.Dispose` を呼ぶと、`InvalidOperationException` になる。計算中の `Signal.Set`・`OnCleanup`・`Scope.Create`・`Effect.Create` と同じく、Computed は副作用を持たないからである。例外は Computed に保持され、`Get` で投げ直す。破棄するはずだった物は残る。ランタイムが自分で行う破棄（Effect の再実行の前の片付け、読み手のいなくなった Computed が上流から外れること）は、アプリの呼び出しではないので、例外にしない。
+
 **後始末の例外の行き先（S9 のレビューで追加）:** `Scope.Dispose` と `Effect.Dispose` は、後始末の例外を `AggregateException` として呼び出し元に投げる。Effect の再実行の前の片付けは呼び出し元がいない（flush の中で起きる）ので、`ErrorReporting` に出どころ `Cleanup` で渡す（§2.2.2「未処理の例外の行き先」）。`using` の中で `Dispose` が例外を投げると、`using` の本体の例外を隠すので、後始末は例外を投げないように書く。`Create` の本体と後始末の両方が例外を投げたときは、本体の例外を先頭にした `AggregateException` にする（本体の例外を失わない）。
 
 **Scope の外の Effect（S9 の Grill でオーナーが決定）:** どの Scope の中でもないところで作った Effect（アプリの起動時の処理など）は許し、`Dispose` で止める。アプリの状態を Scope の外に置けるようにするためである。`ScopeTracker` を有効にしているときは、所有者のない Effect も一覧に出す（Solid は root の外の computation を開発時に警告するだけで、作ることは許している）。
@@ -445,6 +449,7 @@ public readonly record struct TrackedScope(int Id, string Owner, bool IsEffect, 
 - Effect が作った子の Scope と cleanup は、再実行の前と Scope の破棄で片付く。Scope の外の Effect は自分の `Dispose` で cleanup が走る。
 - `Create` の本体が例外を投げると、その Scope は作った物と一緒に破棄され、例外はそのまま出る。
 - 今の Scope のない `OnCleanup` と、Computed の計算中の `OnCleanup` / `Scope.Create` / `Effect.Create` は `InvalidOperationException`。
+- 破棄の途中の Scope への `OnCleanup` と、Computed の計算中の `Scope.Dispose` / `Effect.Dispose` / `Computed<T>.Dispose` は `InvalidOperationException`（Issue #1166）。
 - `ScopeTracker` は有効な間、所有者の名前（既定は `[CallerMemberName]` の呼び出し元）・Effect か・所有されているかを一覧にし、破棄で外れる。無効な間は記録しない。
 - `static` のラムダだけで Scope を作って破棄する定常状態はアロケーション 0（1,000 回）。
 
