@@ -37,6 +37,9 @@ public sealed partial class DisplayList
     private const int Transformed = 4;
     private const int Clipped = 8;
 
+    /// <summary>How far under the middle of two pixels a value still counts as the middle: 1/256 pixel, in halves of a pixel.</summary>
+    private const float HalvesTolerance = 1f / 128;
+
     // The rectangle of no clip: its edges past every pixel.
     private static readonly Color Opaque = Color.FromRgb(0xFFFFFF);
 
@@ -1132,14 +1135,20 @@ public sealed partial class DisplayList
 
     /// <summary>
     /// Rounds a value to the nearest whole pixel, a value halfway between two to the greater one (design §6.1.1, "Pixel snapping"):
-    /// floor(x + ½), as WinUI's layout rounding and Chromium's <c>LayoutUnit::Round</c>.
+    /// floor(x + ½), as WinUI's layout rounding and Chromium's <c>LayoutUnit::Round</c>. A value at most 1/256 pixel under the
+    /// middle counts as the middle.
     /// </summary>
     /// <param name="value">The value, in physical pixels.</param>
     /// <returns>The rounded value.</returns>
     /// <remarks>
-    /// Written as ⌈⌊2x⌋ / 2⌉, which is exact for every value. Adding ½ in float is not: 0.49999997 + 0.5 is 1, and past 2^23 the sum
-    /// of an odd number is the next even one, which a long list's virtual coordinates reach. Adding the float under ½ instead gives
-    /// −1 for −0.5 (Issue #247).
+    /// <para>
+    /// The tolerance is for the last bits of a float: at 125 % a baseline of 45.2 is 56.5 pixels, and 56.499996 when the font's ascent
+    /// was summed another way. A scroll changes those bits too, so without it a row of text moved a pixel against its box.
+    /// </para>
+    /// <para>
+    /// Written as ⌈⌊2x + 1/128⌋ / 2⌉, which keeps every whole number and every half. Adding ½ in float does not: past 2^23 the sum of
+    /// an odd number is the next even one, which a long list's virtual coordinates reach (Issue #247).
+    /// </para>
     /// </remarks>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal static float RoundToPixel(float value)
@@ -1150,14 +1159,14 @@ public sealed partial class DisplayList
             return RoundToPixelScalar(value);
         }
 
-        Vector128<float> halves = Sse41.RoundToNegativeInfinityScalar(Vector128.CreateScalarUnsafe(value + value));
+        Vector128<float> halves = Sse41.RoundToNegativeInfinityScalar(Vector128.CreateScalarUnsafe(value + value + HalvesTolerance));
         return Sse41.RoundToPositiveInfinityScalar(Vector128.CreateScalarUnsafe(halves.ToScalar() * 0.5f)).ToScalar();
     }
 
     /// <summary>Rounds as <see cref="RoundToPixel"/> does, on a CPU without SSE4.1.</summary>
     /// <param name="value">The value, in physical pixels.</param>
     /// <returns>The rounded value.</returns>
-    internal static float RoundToPixelScalar(float value) => MathF.Ceiling(MathF.Floor(value + value) * 0.5f);
+    internal static float RoundToPixelScalar(float value) => MathF.Ceiling(MathF.Floor(value + value + HalvesTolerance) * 0.5f);
 
     // A glyph's quad: on the whole pixel of its quarter, or, for a color glyph, on the nearest whole pixel; its top from the row of
     // its baseline.

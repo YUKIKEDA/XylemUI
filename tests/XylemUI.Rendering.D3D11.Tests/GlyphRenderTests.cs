@@ -68,17 +68,20 @@ public sealed unsafe class GlyphRenderTests(UiThreadFixture ui)
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - The test font, a shaper, an atlas, and a display list at scale 1.5.
+    /// - The test font, a shaper, an atlas, and a display list at the scale.
     ///
     /// Steps:
-    /// - Under moves of 0, −2, −4, …, −40 logical pixels down (0, −3, −6, …, −60 physical), fill a box at y 21 and draw "H" on the
-    ///   baseline 21: both are at 31.5 pixels, halfway between two.
+    /// - Under moves of 0, −1, −2, …, −60 physical pixels down, fill a box at y and draw "H" on the baseline y: at 150 % both are at
+    ///   31.5 pixels, halfway between two; at 125 % both are at 56.499996, which is 56.5 less the last bit of a font's ascent, and
+    ///   which the sum with the move rounds to the middle itself for some moves.
     ///
     /// Expected:
     /// - The glyph's top less the box's is the same under every move.
     /// </remarks>
-    [Fact]
-    public void DrawText_MovedByWholePixels_StaysWithItsBox()
+    [Theory]
+    [InlineData(1.5f, 21f)]
+    [InlineData(1.25f, 45.199997f)]
+    public void DrawText_MovedByWholePixels_StaysWithItsBox(float scale, float y)
     {
         using var font = new Font(FontBytes);
         using var shaper = new TextShaper();
@@ -86,12 +89,12 @@ public sealed unsafe class GlyphRenderTests(UiThreadFixture ui)
         var atlas = new GlyphAtlas(rasterizer);
         var list = new DisplayList();
         var distances = new List<float>();
-        for (int move = 0; move >= -40; move -= 2)
+        for (int move = 0; move >= -60; move--)
         {
-            list.Reset(1.5f);
-            list.PushTransform(System.Numerics.Matrix3x2.CreateTranslation(0, move));
-            list.FillRect(10, 21, 20, 10, Paper);
-            _ = list.DrawText(shaper.Shape(font, "H", Japanese), font, 32, atlas, 10, 21, Ink);
+            list.Reset(scale);
+            list.PushTransform(System.Numerics.Matrix3x2.CreateTranslation(0, move / scale));
+            list.FillRect(10, y, 20, 10, Paper);
+            _ = list.DrawText(shaper.Shape(font, "H", Japanese), font, 32, atlas, 10, y, Ink);
             list.Pop();
             list.ResolveGlyphs(atlas);
             GlyphInstance glyph = Assert.Single(list.Glyphs.ToArray());
