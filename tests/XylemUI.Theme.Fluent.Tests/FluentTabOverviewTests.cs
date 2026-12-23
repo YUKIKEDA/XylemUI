@@ -119,7 +119,7 @@ public sealed class FluentTabOverviewTests
         Assert.Equal(468, box.Width, 0.01f);
         Assert.Equal(400, box.X + (box.Width / 2), 0.51f);
 
-        app.Click(button);
+        app.Input.Click(button);
         _ = app.PumpAndSettle();
         Assert.Equal((1, false), (scene.Created, scene.IsOpen.Peek()));
     }
