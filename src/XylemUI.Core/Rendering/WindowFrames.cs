@@ -498,7 +498,7 @@ internal sealed partial class WindowFrames
 
     // Builds the lists that changed and draws them all, the window's first. With the window's, every popup's is built too, since
     // their frames were placed again; with a popup's alone, the atlas does not start a frame, so that the glyphs the other lists drew
-    // with stay in it (design §7.3, "Display lists"). Returns whether a list was built and drawn.
+    // with stay in it (design §7.3, "Display lists"). Returns whether a list was built and drawn, the target holding the frame.
     private bool Build(bool main)
     {
         IReadOnlyList<PopupHandle> open = _tree.Popups.Opened;
@@ -547,7 +547,9 @@ internal sealed partial class WindowFrames
 
         _target.Draw(_drawn.AsSpan(0, count), ClearColor, _atlas, _tree.Images);
         _drawn.AsSpan(0, count).Clear();
-        return true;
+
+        // A frame the target could not hold is not presented: the window keeps its last picture (design §5.0.2).
+        return !_target.DroppedLastDraw;
     }
 
     private void BuildList(DisplayList list, NodeHandle root, Color text)
