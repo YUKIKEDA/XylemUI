@@ -246,7 +246,18 @@ internal sealed partial class WindowInput
             timestamp,
             PointerType.Mouse
         );
-        Route(PointerEventKind.Click, node, input, bubbleOnly: true, fromKey: true);
+
+        // A batch, as for the pointer's and the keys' input: assistive technology's click comes in none, and a handler that removes the
+        // node must not remove it before the handlers above it ran (Issue #1182).
+        ReactiveRuntime.EnterBatch();
+        try
+        {
+            Route(PointerEventKind.Click, node, input, bubbleOnly: true, fromKey: true);
+        }
+        finally
+        {
+            ReactiveRuntime.ExitBatch();
+        }
     }
 
     /// <summary>
@@ -274,7 +285,15 @@ internal sealed partial class WindowInput
             timestamp,
             PointerType.Mouse
         );
-        RunLinkClick(ranges.Links[link], leaf, input);
+        ReactiveRuntime.EnterBatch();
+        try
+        {
+            RunLinkClick(ranges.Links[link], leaf, input);
+        }
+        finally
+        {
+            ReactiveRuntime.ExitBatch();
+        }
     }
 
     /// <summary>

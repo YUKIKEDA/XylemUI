@@ -294,6 +294,26 @@ public static partial class Primitive
             return index >= 0;
         }
 
+        // A node is there while its parent's children hold it now, and its parent is there: the nodes take a change of the lists when
+        // the batch ends (Settle).
+        protected override bool Holds(TKey k)
+        {
+            if (!_nodeOf.TryGetValue(k, out TreeNode? node))
+            {
+                return false;
+            }
+
+            for (; node.Parent is { } parent; node = parent)
+            {
+                if (!HoldsKey(parent.Source!, node.Key))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
         // Reads a node's children: an effect of the node's own reads its list now, and again when it changes (question 19).
         private void Read(TreeNode node)
         {

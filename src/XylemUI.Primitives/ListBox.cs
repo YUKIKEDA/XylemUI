@@ -714,8 +714,8 @@ public static partial class Primitive
                 return;
             }
 
-            // A handler inside the row took the item out of a list signal before the press came here: the row goes with the frame.
-            if (!HasKey(row.Key))
+            // A handler inside the row took the item out of the list before the press came here: the row goes with the frame.
+            if (!Holds(row.Key))
             {
                 return;
             }
@@ -777,7 +777,7 @@ public static partial class Primitive
         {
             Row? pending = _pending;
             _pending = null;
-            if (RowOf(e.TargetNode) is not { } row || !HasKey(row.Key) || ClickPart(row.Key, e))
+            if (RowOf(e.TargetNode) is not { } row || !Holds(row.Key) || ClickPart(row.Key, e))
             {
                 return;
             }
@@ -1064,10 +1064,19 @@ public static partial class Primitive
             Rect rect = _tree.Nodes.GetRef(_box).Layout.Rect;
             float viewport = _settings.Orientation == SemanticsOrientation.Horizontal ? rect.Width : rect.Height;
             float position = _list.PositionOf(RowIndex(at)) + (step * viewport);
-            int target = ItemIndex(_list.IndexAt(position), step);
+            int reached = _list.IndexAt(position);
+
+            // Above, the row at that position fits only when it starts there: one that starts before it is cut, so a page up goes to the
+            // row after it, and moves by as many rows as a page down. Half a pixel is for positions that are sums of heights.
+            if (step < 0 && _list.PositionOf(reached) + 0.5f < position)
+            {
+                reached++;
+            }
+
+            int target = ItemIndex(reached, step);
             if (target < 0)
             {
-                target = ItemIndex(_list.IndexAt(position), -step);
+                target = ItemIndex(reached, -step);
             }
 
             if (target == at)
@@ -1151,7 +1160,15 @@ public static partial class Primitive
             Rect rect = _tree.Nodes.GetRef(_box).Layout.Rect;
             float viewport = host.Horizontal ? rect.Width : rect.Height;
             IndexRange own = lines.LineOf(RowIndex(at));
-            int row = host.IndexAt(host.PositionOf(own.Start) + (step * viewport));
+            float position = host.PositionOf(own.Start) + (step * viewport);
+            int row = host.IndexAt(position);
+
+            // Above, a line that is cut is not on the page, as in Page.
+            if (step < 0 && host.PositionOf(row) + 0.5f < position)
+            {
+                row = lines.LineOf(row).End;
+            }
+
             int target =
                 lines.LineOf(row).Start == own.Start
                     ? Across(host, lines, at, step, column, enabledOnly: true)
@@ -1305,6 +1322,39 @@ public static partial class Primitive
         }
 
         private bool HasKey(TKey k) => TryIndexOf(k, out _);
+
+        // Whether the items hold a key now. A handler runs in a batch, so the index the list keeps does not know yet what an earlier
+        // handler of the same event wrote: a list the list box has not read is searched, in proportion to the items, at such a press
+        // alone (Issue #1182).
+        protected virtual bool Holds(TKey k)
+        {
+            if (_spliced is not null || ItemsUnchanged())
+            {
+                return HasKey(k);
+            }
+
+            return HoldsKey(items, k);
+        }
+
+        // Whether a signal's list holds the key now.
+        protected bool HoldsKey(IReadOnlySignal<IReadOnlyList<T>> source, TKey k)
+        {
+            if (source is ListSignal<T, TKey> spliced)
+            {
+                return spliced.IndexOf(k) >= 0;
+            }
+
+            IReadOnlyList<T> list = source.Get();
+            for (int i = 0; i < list.Count; i++)
+            {
+                if (Keys.Equals(key(list[i]), k))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
 
         // Whether the items are the ones the list read last: the version of a list signal, which stays the same object; else the same
         // list at the same version of the signal, since a signal with a comparer that lets it notify can be set again with the list it

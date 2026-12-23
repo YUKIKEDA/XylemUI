@@ -70,12 +70,12 @@ public sealed partial class ListBoxTests
 
     /// <summary>
     /// A row whose own press takes its item out of the list, before the list's press runs, is not selected: the press does nothing,
-    /// whatever the mode and the modifier, and throws nothing.
+    /// whatever the mode, the modifier, and what holds the items, and throws nothing.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A list box of the mode over a list signal of i0 to i9; the look of the row i3 removes i3 on a press; i1 is selected (the
-    ///   anchor).
+    /// - A list box of the mode over i0 to i9 in a list signal, in a signal of a list, or as the roots of a tree, in either signal; the
+    ///   look of the row i3 removes i3 on a press; i1 is selected (the anchor).
     ///
     /// Steps:
     /// - Press and release the left button over i3 with the modifiers; settle; read the selection.
@@ -93,39 +93,87 @@ public sealed partial class ListBoxTests
     [InlineData(SelectionMode.Multiple, KeyModifiers.Shift)]
     [InlineData(SelectionMode.Multiple, KeyModifiers.None)]
     [InlineData(SelectionMode.Single, KeyModifiers.None)]
-    public async Task ListSignal_PressOnARowItsOwnPressRemoves_SelectsNothing(SelectionMode mode, KeyModifiers modifiers)
+    public async Task PressOnARowItsOwnPressRemoves_SelectsNothing(SelectionMode mode, KeyModifiers modifiers)
     {
-        ListSignal<string, string> items = Signal.CreateList<string, string>([.. Enumerable.Range(0, 10).Select(i => $"i{i}")], static s => s);
-        var selection = new SelectionModel<string>(mode);
-        var rows = new Dictionary<string, Element>();
-        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
-            ListBox(items, selection, look =>
-                {
-                    string item = look.Item.Get();
-                    Element part = Box().Width(200).Height(20);
-                    if (item == "i3")
-                    {
-                        part = part.On(PointerEventKind.Down, EventPhase.Bubble, (in PointerEvent _) => items.Splice(3, 1, []));
-                    }
+        foreach (RemovedFrom from in Enum.GetValues<RemovedFrom>())
+        {
+            await using RemovingScene scene = await RemovingScene.StartAsync(from, mode, PointerEventKind.Down);
+            (int x, int y) = scene.App.CenterOf(scene.Part);
+            scene.App.Pointer.Move(x, y);
+            scene.App.Pointer.Down(modifiers: modifiers);
+            scene.App.Pointer.Up(modifiers: modifiers);
+            _ = scene.App.PumpAndSettle();
 
-                    return rows[item] = Box(part).Width(200).Height(20);
-                })
-                .Width(200)
-                .Height(200)
-        );
-        _ = app.PumpAndSettle();
-        selection.Select("i1");
-        _ = app.PumpAndSettle();
+            Assert.Equal((from, false, "i1"), (from, scene.Items.Contains("i3"), string.Join(' ', scene.Selected)));
+        }
+    }
 
-        (int x, int y) = app.CenterOf(rows["i3"]);
-        app.Pointer.Move(x, y);
-        app.Pointer.Down(modifiers: modifiers);
-        app.Pointer.Up(modifiers: modifiers);
-        _ = app.PumpAndSettle();
+    /// <summary>
+    /// A row whose own click takes its item out of the list, before the list's click runs, is neither selected nor invoked: by a
+    /// touch, by assistive technology, and by the mouse in a list that selects nothing.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A list box over i0 to i9, as in the test above; the look of the row i3 removes i3 on a click; i1 is selected unless the list
+    ///   selects nothing; the list notes what it invokes.
+    ///
+    /// Steps:
+    /// - Tap i3, or click it with no count (assistive technology's), or click it with the mouse; settle; read the selection and what
+    ///   was invoked.
+    ///
+    /// Expected:
+    /// - i1 alone, or nothing in a list that selects nothing; nothing invoked; i3 is gone from the items.
+    /// </remarks>
+    /// <param name="mode">The mode.</param>
+    /// <param name="by">What clicks.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(SelectionMode.Extended, "touch")]
+    [InlineData(SelectionMode.Extended, "assistive")]
+    [InlineData(SelectionMode.None, "touch")]
+    [InlineData(SelectionMode.None, "assistive")]
+    [InlineData(SelectionMode.None, "mouse")]
+    public async Task ClickOnARowItsOwnClickRemoves_SelectsAndInvokesNothing(SelectionMode mode, string by)
+    {
+        foreach (RemovedFrom from in Enum.GetValues<RemovedFrom>())
+        {
+            await using RemovingScene scene = await RemovingScene.StartAsync(from, mode, PointerEventKind.Click);
+            (int x, int y) = scene.App.CenterOf(scene.Part);
+            if (by == "assistive")
+            {
+                scene.App.Input.ClickFromKey(scene.Part.Node, TimeSpan.Zero);
+            }
+            else if (by == "touch")
+            {
+                Send(PointerInputKind.Down);
+                Send(PointerInputKind.Up);
+            }
+            else
+            {
+                scene.App.Pointer.Click(scene.Part);
+            }
 
-        Assert.DoesNotContain("i3", items);
-        Assert.Equal(["i1"], selection.SelectedKeys(items, static s => s));
-        Assert.False(selection.IsSelected("i3"));
+            _ = scene.App.PumpAndSettle();
+            string selected = mode == SelectionMode.None ? string.Empty : "i1";
+
+            Assert.Equal((from, false, selected), (from, scene.Items.Contains("i3"), string.Join(' ', scene.Selected)));
+            Assert.Empty(scene.Invoked);
+
+            void Send(PointerInputKind kind) =>
+                scene.App.Input.Handle(
+                    new PointerInput(
+                        kind,
+                        x,
+                        y,
+                        PointerButton.Left,
+                        kind == PointerInputKind.Down ? PointerButtons.Left : PointerButtons.None,
+                        KeyModifiers.None,
+                        1,
+                        TimeSpan.Zero,
+                        PointerType.Touch
+                    )
+                );
+        }
     }
 
     /// <summary>
@@ -515,5 +563,102 @@ public sealed partial class ListBoxTests
         _ = PerformanceAssert.DoesNotAllocate(1_000, Keys);
         _ = PerformanceAssert.DoesNotAllocate(1_000, Scroll);
         Assert.Equal(rows["i0"], app.Tree.Focus.Focused);
+    }
+
+    // What holds the items of a RemovingScene.
+    private enum RemovedFrom
+    {
+        ListSignal,
+        Signal,
+        TreeOfListSignal,
+        TreeOfSignal,
+    }
+
+    // A list box, or a tree, of i0 to i9, whose row i3 takes its own item out at an event, and i1 selected unless it selects nothing.
+    private sealed class RemovingScene : IAsyncDisposable
+    {
+        private readonly ListSignal<string, string> _list = Signal.CreateList<string, string>(
+            [.. Enumerable.Range(0, 10).Select(i => $"i{i}")],
+            static s => s
+        );
+
+        private readonly Signal<IReadOnlyList<string>> _plain = Signal.Create<IReadOnlyList<string>>([
+            .. Enumerable.Range(0, 10).Select(i => $"i{i}"),
+        ]);
+
+        private RemovedFrom _from;
+        private SelectionModel<string> _selection = null!;
+
+        public HeadlessApp App { get; private set; } = null!;
+
+        // The row i3.
+        public Element Part { get; private set; }
+
+        public List<string> Invoked { get; } = [];
+
+        public IReadOnlyList<string> Items => _from is RemovedFrom.ListSignal or RemovedFrom.TreeOfListSignal ? [.. _list] : _plain.Peek();
+
+        public IEnumerable<string> Selected => _selection.Mode == SelectionMode.None ? [] : _selection.SelectedKeys(Items, static s => s);
+
+        public static async Task<RemovingScene> StartAsync(RemovedFrom from, SelectionMode mode, PointerEventKind at)
+        {
+            var scene = new RemovingScene { _from = from, _selection = new SelectionModel<string>(mode) };
+            scene.App = await HeadlessApp.StartAsync(() => scene.Make(at).Width(200).Height(200));
+            _ = scene.App.PumpAndSettle();
+            if (mode != SelectionMode.None)
+            {
+                scene._selection.Select("i1");
+                _ = scene.App.PumpAndSettle();
+            }
+
+            return scene;
+        }
+
+        public ValueTask DisposeAsync() => App.DisposeAsync();
+
+        private Element Make(PointerEventKind at)
+        {
+            IReadOnlySignal<IReadOnlyList<string>> items = _from is RemovedFrom.ListSignal or RemovedFrom.TreeOfListSignal ? _list : _plain;
+            var options = new ListBoxOptions<string, string> { OnInvoke = Invoked.Add };
+            return _from switch
+            {
+                RemovedFrom.ListSignal => ListBox(_list, _selection, look => Row(look.Item.Get(), at), options),
+                RemovedFrom.Signal => ListBox(_plain, static s => s, _selection, look => Row(look.Item.Get(), at), options),
+                _ => Tree(
+                    items,
+                    static s => s,
+                    static _ => throw new InvalidOperationException("No node opens."),
+                    static _ => false,
+                    Signal.Create<IReadOnlySet<string>>(new HashSet<string>()),
+                    _selection,
+                    static s => s,
+                    look => Row(look.Item.Get(), at),
+                    new TreeOptions<string, string> { OnInvoke = Invoked.Add }
+                ),
+            };
+        }
+
+        private Element Row(string item, PointerEventKind at)
+        {
+            Element row = Box().Width(200).Height(20);
+            if (item == "i3")
+            {
+                Part = row = row.On(at, EventPhase.Bubble, (in PointerEvent _) => Remove());
+            }
+
+            return row;
+        }
+
+        private void Remove()
+        {
+            if (_from is RemovedFrom.ListSignal or RemovedFrom.TreeOfListSignal)
+            {
+                _list.Splice(3, 1, []);
+            }
+            else
+            {
+                _plain.Set([.. _plain.Peek().Where(s => s != "i3")]);
+            }
+        }
     }
 }
