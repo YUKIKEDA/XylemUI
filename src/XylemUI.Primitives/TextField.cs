@@ -824,15 +824,8 @@ public static partial class Primitive
             {
                 if (!ReferenceEquals(now, _known) && now != _known)
                 {
-                    int prefix = now.AsSpan().CommonPrefixLength(_known);
-                    int rest = Math.Min(now.Length, _known.Length) - prefix;
-                    int suffix = 0;
-                    while (suffix < rest && now[^(suffix + 1)] == _known[^(suffix + 1)])
-                    {
-                        suffix++;
-                    }
-
-                    platform.TextChanged(prefix, _known.Length - suffix, now.Length - suffix);
+                    EditSpan change = EditSpan.Of(_known, now, int.MaxValue, int.MaxValue);
+                    platform.TextChanged(change.Start, change.BeforeEnd, change.AfterEnd);
                 }
 
                 if (selection != _knownSelection)
@@ -1666,14 +1659,14 @@ public static partial class Primitive
 
         void ITextInputClient.EndComposition()
         {
-            if (_composition is null)
+            if (_composition is not { } composition)
             {
                 return;
             }
 
             SetComposition(null);
             _clauseCount = 0;
-            bool reshaped = _editor.EndComposition(_composeBase, _composeBaseSelection, Now());
+            bool reshaped = _editor.EndComposition(_composeBase, _composeBaseSelection, composition.Start, composition.End, Now());
             _composeBase = string.Empty;
 
             // A commit the formatters changed (MaxLength among them) is told back: the input method's copy holds what it composed

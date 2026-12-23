@@ -46,7 +46,7 @@ public sealed class TextEditorEditPathTests
         editor.Compose(2, 2, "f", 3);
         texts.Add(editor.Text);
         int callsWhileComposing = calls;
-        _ = editor.EndComposition(before, selectionBefore, Start);
+        _ = editor.EndComposition(before, selectionBefore, 2, 3, Start);
         texts.Add(editor.Text);
         _ = editor.SetValue("gh", Start);
         texts.Add(editor.Text);
@@ -184,7 +184,7 @@ public sealed class TextEditorEditPathTests
                 break;
             default:
                 editor.Compose(2, 5, "x", 3);
-                _ = editor.EndComposition("abcdefg", selected, Start);
+                _ = editor.EndComposition("abcdefg", selected, 2, 3, Start);
                 break;
         }
 
@@ -252,6 +252,39 @@ public sealed class TextEditorEditPathTests
         Assert.Equal([3, 5, 6, 6], starts);
         Assert.Equal(new AtomicRange(6, 3, 1), Assert.Single(ranges));
         Assert.Equal(2, told);
+    }
+
+    /// <summary>
+    /// A composition that takes text that was there (a reconversion) and changes one side of an atomic range in it keeps the range: what
+    /// it left as it was at its ends is no part of the edit (Issue #1164).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - "ab @yy cd" with a range over "@yy" (3, 3).
+    ///
+    /// Steps:
+    /// - Compose the text of the case over the whole text, and end the composition.
+    ///
+    /// Expected:
+    /// - The text of the case, with the range where "@yy" is now; no range where the composition changed the inside of it.
+    /// </remarks>
+    /// <param name="composed">The text composed.</param>
+    /// <param name="start">Where the range is after it; -1 for none.</param>
+    [Theory]
+    [InlineData("ab @yy ce", 3)]
+    [InlineData("a @yy cd", 2)]
+    [InlineData("ab @yz cd", -1)]
+    public void Composition_OverARangeItLeavesAsItWas_KeepsTheRange(string composed, int start)
+    {
+        const string Text = "ab @yy cd";
+        (TextEditor editor, List<AtomicRange> ranges) = WithRange(Text, 3, 3, 1);
+        TextSelection selection = editor.Selection;
+
+        editor.Compose(0, Text.Length, composed, composed.Length);
+        _ = editor.EndComposition(Text, selection, 0, composed.Length, TimeSpan.Zero);
+
+        Assert.Equal(composed, editor.Text);
+        Assert.Equal(start < 0 ? [] : [new AtomicRange(start, 3, 1)], ranges);
     }
 
     /// <summary>
@@ -551,6 +584,81 @@ public sealed class TextEditorEditPathTests
         Assert.Equal([new AtomicRange(2, 2, null), new AtomicRange(5, 2, null)], editor.RangesIn(1, 8)!);
         Assert.Equal([new AtomicRange(0, 2, null)], editor.RangesIn(3, 5)!);
         Assert.Null(editor.RangesIn(4, 5));
+    }
+
+    /// <summary>
+    /// A composition that replaces an emoji by another whose UTF-16 code units start or end the same passes the formatters as whole
+    /// characters: what they drop or cut leaves no half of a character (Issue #1164).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An editor holding "a" and U+1F600 with the caret at its end, and one of: a formatter that keeps the ASCII letters alone; a
+    ///   formatter that drops U+1F601; a MaxLength of 1, which the app's text is already over.
+    ///
+    /// Steps:
+    /// - Compose U+1F601, which shares its first code unit with U+1F600, in the place of U+1F600; end the composition.
+    ///
+    /// Expected:
+    /// - "a" with the caret at 1 in each, and the editor reports itself reshaped.
+    /// </remarks>
+    /// <param name="formatter">What cuts the emoji.</param>
+    [Theory]
+    [InlineData("allow")]
+    [InlineData("deny")]
+    [InlineData("length")]
+    public void Composition_OverAnEmoji_ThatIsCut_LeavesNoHalf(string formatter)
+    {
+        const string before = "a\U0001F600";
+        var editor = new TextEditor(multiline: false)
+        {
+            Formatters = formatter switch
+            {
+                "allow" => [TextFormatters.Allow(static rune => rune.IsAscii)],
+                "deny" => [TextFormatters.Deny(static rune => rune.Value == 0x1F601)],
+                _ => null,
+            },
+            MaxLength = formatter == "length" ? 1 : null,
+        };
+        editor.Reset(before);
+
+        editor.Compose(1, 3, "\U0001F601", 3);
+        bool reshaped = editor.EndComposition(before, TextSelection.Collapsed(3), 1, 3, Start);
+
+        Assert.Equal(("a", TextSelection.Collapsed(1), true), (editor.Text, editor.Selection, reshaped));
+    }
+
+    /// <summary>
+    /// A composition at an atomic range's start moves the range, as typing there does, also when its text starts as the range does:
+    /// the edit is found where the input method composed (Issue #1164).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A text that is one atomic range tagged 1: "@yy", or U+1F600.
+    ///
+    /// Steps:
+    /// - Compose at 0, with the caret there, a text whose first code unit is the range's ("@", or U+1F601); end the composition; undo.
+    ///
+    /// Expected:
+    /// - The range moved by the text's length, and back at 0 after the undo.
+    /// </remarks>
+    /// <param name="text">The text of the range.</param>
+    /// <param name="composed">The text composed before it.</param>
+    [Theory]
+    [InlineData("@yy", "@")]
+    [InlineData("\U0001F600", "\U0001F601")]
+    public void Composition_AtARangesStart_ThatStartsAsTheRange_MovesIt(string text, string composed)
+    {
+        (TextEditor editor, List<AtomicRange> ranges) = WithRange(text, 0, text.Length, 1);
+        editor.Select(TextSelection.Collapsed(0));
+
+        editor.Compose(0, 0, composed, composed.Length);
+        _ = editor.EndComposition(text, TextSelection.Collapsed(0), 0, composed.Length, Start);
+        AtomicRange[] after = [.. ranges];
+        _ = editor.Undo();
+
+        Assert.Equal([new AtomicRange(composed.Length, text.Length, 1)], after);
+        Assert.Equal(text, editor.Text);
+        Assert.Equal([new AtomicRange(0, text.Length, 1)], ranges);
     }
 
     private static (TextEditor Editor, List<AtomicRange> Ranges) WithRange(string text, int start, int length, object? tag)

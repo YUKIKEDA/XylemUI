@@ -859,6 +859,7 @@ internal interface ITextInputPlatform
 
 - 変換中の文字は `MaxLength` を超えてよく、確定のときに収まる分で切る。切ったら、IME の写しが古くならないよう、欄は `TextChanged` と `SelectionChanged` で知らせる（キャレットも切った位置へ動く）。Avalonia（`TextBox.cs` 1190〜1215 行目、12.1.4）・WPF（`TextStore.cs` 1944〜1955 行目、6e82b1f8）・Blink（`typing_command.cc` 437〜444 行目、e8b9ab62）も確定のときに切る。Flutter の Windows の既定は、変換中も打つたびに切る（`services/text_formatter.dart` 517〜531・578〜584 行目、3.47.8）
   - 行 B9 の formatter（§13.1「編集の通り道」）も同じで、確定した文字を formatter が変えたか拒んだら、同じく知らせる（行 B9 の実装の 2 つ目の問い 8 で決定、[Issue #1151 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7646785764)）
+  - 切る所は、サロゲートペアの間にしない。確定で変わった部分は、変換の範囲から求める。前と後の文字の比べだけでは、`@` の前に `@` を入れた時に、どちらが新しいか決まらず、分けない範囲（§13.1「編集の通り道」）が動かない（Issue #1164）
 - 1 回の変換（始まりから確定まで）を、元に戻す 1 回分にまとめる。直前に打った文字とはまとめず、変換の途中の文字は履歴に入れない。取り消した変換は履歴に残さない。WPF は 1 回の変換の記録を 1 つにまとめ（`TextStore.cs` 4040〜4077 行目の `MergeCompositionUndoUnits`）、zed も変換の更新と確定を 1 つの記録にまとめる（`crates/editor/src/input.rs` 2858〜2946・2948〜3086 行目の `ime_transaction`、v1.25.3）。Flutter は変換中の値を履歴に入れない（`widgets/editable_text.dart` 5863〜5890 行目）
 
 **フォーカスとアプリの書き込み:**

@@ -74,18 +74,8 @@ public sealed class Signal<T> : ReactiveNode, IReadOnlySignal<T>
     /// </remarks>
     internal bool TellsEqualWrites
     {
-        get
-        {
-            return _comparer is NothingEqual;
-        }
-
-        set
-        {
-            if (value != TellsEqualWrites)
-            {
-                _comparer = value ? new NothingEqual(_comparer) : ((NothingEqual)_comparer!).Own;
-            }
-        }
+        get => _comparer is NothingEqual;
+        set => _comparer = value == TellsEqualWrites ? _comparer : OtherComparer();
     }
 
     /// <inheritdoc />
@@ -147,6 +137,9 @@ public sealed class Signal<T> : ReactiveNode, IReadOnlySignal<T>
             ReactiveRuntime.ExitBatch();
         }
     }
+
+    // The comparer to change to when the mark is set or taken away.
+    private IEqualityComparer<T>? OtherComparer() => _comparer is NothingEqual marked ? marked.Own : new NothingEqual(_comparer);
 
     // Finds no two values equal. It keeps the signal's own comparer.
     private sealed class NothingEqual(IEqualityComparer<T>? own) : IEqualityComparer<T>

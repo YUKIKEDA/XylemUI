@@ -372,28 +372,42 @@ internal sealed class TextEditor(bool multiline)
     /// <summary>
     /// Ends a composition that started from a text: what it changed passes the formatters (the maximum length among them) and moves
     /// the atomic ranges as one edit, one group of undo of its own (design §4.7, "The maximum length and undo"; design §13.1,
-    /// "formatter"). A composition that changed nothing records nothing.
+    /// "formatter"). The edit is the part the input method composed, as typing there would be: a text put before an atomic range that
+    /// starts with the same character moves the range. A composition that changed nothing records nothing.
     /// </summary>
     /// <param name="before">The text when the composition started.</param>
     /// <param name="selectionBefore">The selection when it started.</param>
+    /// <param name="start">Where the composition starts in the text now.</param>
+    /// <param name="end">Where it ends in the text now.</param>
     /// <param name="now">The time of the commit.</param>
     /// <returns>Whether the formatters changed what the input method committed.</returns>
-    public bool EndComposition(string before, TextSelection selectionBefore, TimeSpan now)
+    public bool EndComposition(string before, TextSelection selectionBefore, int start, int end, TimeSpan now)
     {
         ArgumentNullException.ThrowIfNull(before);
         string composed = Text;
         TextSelection selection = Selection;
-        EditSpan part = EditSpan.Of(before, composed, int.MaxValue, int.MaxValue);
         Text = before;
         Selection = selectionBefore;
         _groupOpen = false;
-        if (part.Start == part.BeforeEnd && part.Start == part.AfterEnd)
+        if (string.Equals(before, composed, StringComparison.Ordinal))
         {
             Selection = selection;
             return false;
         }
 
-        _ = Apply(new TextEdit(composed, selection), part.Start, part.BeforeEnd, now, joins: false, format: true, added: null);
+        // A composition may take text that was there (a reconversion): what it left as it was at its ends is no part of the edit, so an
+        // atomic range there stays.
+        EditSpan taken = EditSpan.Of(before, composed, start, composed.Length - end);
+        EditSpan part = EditSpan.Of(before[taken.Start..taken.BeforeEnd], composed[taken.Start..taken.AfterEnd], int.MaxValue, int.MaxValue);
+        _ = Apply(
+            new TextEdit(composed, selection),
+            taken.Start + part.Start,
+            taken.Start + part.BeforeEnd,
+            now,
+            joins: false,
+            format: true,
+            added: null
+        );
         _groupOpen = false;
         return Reshaped;
     }
