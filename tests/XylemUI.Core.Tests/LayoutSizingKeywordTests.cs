@@ -8,6 +8,56 @@ namespace XylemUI.Tests;
 public sealed class LayoutSizingKeywordTests(UiThreadFixture ui)
 {
     /// <summary>
+    /// An auto column takes its items' keyword limits (Issue #1188): a minimum width of max-content raises the item's contribution,
+    /// and a maximum width of min-content lowers it, so the column is as wide as its item.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A column of 300 x 100 holding a grid 300 wide with an auto column and a column of 10, packed at the start (so that the auto
+    ///   column does not stretch); in two runs, a leaf of 60 x 10 in the
+    ///   auto column, 20 wide with a minimum width of max-content, then 80 wide with a maximum width of min-content; a leaf of
+    ///   10 x 10 in the column of 10.
+    ///
+    /// Steps:
+    /// - Lay each out; read the first leaf's width and the second leaf's x.
+    ///
+    /// Expected:
+    /// - (60, 60) in both runs. Without the limits in the track sizing, the column is 20 and then 80 wide.
+    /// </remarks>
+    [Fact]
+    public void GridAutoColumn_ItemKeywordLimits_SizeTheColumn() =>
+        ui.Invoke(() =>
+        {
+            LayoutStyle[] firsts =
+            [
+                new LayoutStyle { Width = Length.Px(20), MinWidth = Length.MaxContent },
+                new LayoutStyle { Width = Length.Px(80), MaxWidth = Length.MinContent },
+            ];
+            foreach (LayoutStyle first in firsts)
+            {
+                var tree = new UiTree();
+                NodeHandle root = tree.CreateNode(Column());
+                NodeHandle grid = Box(
+                    tree,
+                    root,
+                    new LayoutStyle
+                    {
+                        Width = Length.Px(300),
+                        Algorithm = new LayoutAlgorithm.Grid(
+                            new GridProps { Columns = [Track.Auto, Track.Px(10)], JustifyContent = new ContentAlignment(AlignContentKeyword.Start) }
+                        ),
+                    }
+                );
+                NodeHandle item = Leaf(tree, grid, 60, 10, first);
+                NodeHandle next = Leaf(tree, grid, 10, 10);
+
+                LayOut(tree, root, 300, 100);
+
+                Assert.Equal((60f, 60f), (tree.GetRect(item).Width, tree.GetRect(next).X));
+            }
+        });
+
+    /// <summary>
     /// A grid item takes its keyword limits, as an item of a column or a row does (Issue #1188): a minimum width of max-content
     /// overflows its track, and a maximum width of min-content caps its width.
     /// </summary>
