@@ -133,7 +133,7 @@ public sealed record DevToolsOptions
 }
 ```
 
-- **提案（オーナーの確認待ち）:** 設定の型の名前 `DevToolsOptions` と、2 つの項目の名前 `OpenKey`・`AllowConnections`。F12 と、それを変えられることは決まっている（[2 巡目の問い 10](https://github.com/YUKIKEDA/XylemUI/issues/171#issuecomment-7991008783)）。`OpenKey` は、開く画面と一緒に行 DT4 で入れる
+- **設定の 2 つの項目の名前（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/171#issuecomment-7996498192)）:** `OpenKey` と `AllowConnections`。設定の型の名前 `DevToolsOptions` は**提案（オーナーの確認待ち）** である。F12 と、それを変えられることは決まっている（[2 巡目の問い 10](https://github.com/YUKIKEDA/XylemUI/issues/171#issuecomment-7991008783)）。`OpenKey` は、開く画面と一緒に行 DT4 で入れる
 - **つなげるかの既定（[使い方の 4 件](https://github.com/YUKIKEDA/XylemUI/issues/171#issuecomment-7993426224) でオーナーが決定）:** `DevTools.Enable()` だけの開発中のアプリに、端末と AI の道具がつなげる。つなげるのは、同じ PC の同じ利用者だけである
 - 公開の型はこの 2 つだけで、木、フレーム、記録の型は internal である。アプリのコードが読む口ではないので、公開の契約にしない
 - `Enable` は UI スレッドになるスレッドで呼ぶ。2 回目の呼び出しと、`XylemApp.Run` が始まった後の呼び出しは `InvalidOperationException` を投げる（途中から始めると、先に作った部品に作った場所が無い）
