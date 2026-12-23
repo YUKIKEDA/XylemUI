@@ -45,6 +45,11 @@ internal static class AnimationCost
             {
                 using var scene = new AnimationScene(0, widthAnimated: false, count, from, to);
                 (_, double frame, _) = scene.Time(Samples);
+                if (!scene.Moves)
+                {
+                    throw new InvalidOperationException($"The {name} transitions ended before the last sample.");
+                }
+
                 report.Number($"{name}_frame_us_p50_{count}", frame);
             }
         }
@@ -122,9 +127,13 @@ internal static class AnimationCost
             paint.Set(to);
         }
 
+        // Whether something still moves: a frame that moves nothing is not what the fields name.
+        public bool Moves => _tree.Animations.Count > 0;
+
         // The medians of the list's move, of the frame (the move included), and of the layout pass, in microseconds. Each sample is
         // a frame 16 ms after the one before; the frame runs the list's move itself, so the move is timed apart on a frame of its
-        // own first, and the frame after it is timed whole.
+        // own first, and the frame after it is timed whole. A scene of transitions alone has no move of its own: a transition whose node no
+        // frame drew since the last move ends, so a second move between two frames would end every one.
         public (double Tick, double Frame, double Layout) Time(int samples)
         {
             var ticks = new double[samples];
@@ -134,7 +143,11 @@ internal static class AnimationCost
             {
                 _time.Now += TimeSpan.FromMilliseconds(16);
                 long start = Stopwatch.GetTimestamp();
-                _tree.Animations.Tick(_time.Now);
+                if (_animations.Count > 0)
+                {
+                    _tree.Animations.Tick(_time.Now);
+                }
+
                 long ticked = Stopwatch.GetTimestamp();
                 LayoutEngine.RunLayoutPass(_tree);
                 long laidOut = Stopwatch.GetTimestamp();
