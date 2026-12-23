@@ -268,19 +268,7 @@ public static partial class Primitive
         return backdrop;
     }
 
-    // The first focusable node of the dialog takes the focus; with none, the focus behind it is emptied, so that no key goes to a
-    // node the dialog covers.
-    private static void FocusContent(UiTree tree)
-    {
-        if (tree.Focus.MoveToTabEnd(last: false))
-        {
-            return;
-        }
-
-        NodeHandle focused = tree.Focus.Focused;
-        if (tree.Nodes.IsAlive(focused))
-        {
-            tree.Focus.Lose(focused);
-        }
-    }
+    // The first focusable node of the dialog takes the focus; with none, the focus stays empty, as the dialog's modal scope left it when it
+    // opened (design §7.2, IsModal).
+    private static void FocusContent(UiTree tree) => _ = tree.Focus.MoveToTabEnd(last: false);
 }
