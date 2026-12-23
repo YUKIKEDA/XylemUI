@@ -1813,7 +1813,7 @@ public static class ElementExtensions
     public static Element FontStretch(this Element e, FontStretch value);
     public static Element FontFamily(this Element e, string? family);        // null は OS の UI のフォント（§4.5）
     public static Element LineHeight(this Element e, float height);          // 論理画素。有限で 0 より大きい
-    public static Element TextAlignment(this Element e, TextAlignment value); // 行の揃え方（§4.12、Issue #1527）。Start（既定）・Center・End
+    public static Element TextAlignment(this Element e, TextAlignment value); // 行の揃え方（§4.12、Issue #1527）。Start（既定）・Center・End。Justify は行 T19 で足す
     public static Element TextTrimming(this Element e, TextTrimming value, int maxLines = 1); // 省略記号で切る（§4.13、行 T17）。None（既定）・End・Start・Middle
     public static Element TextTrimmed(this Element e, TextTrimmedState state); // 部分木の文字が切れたかを読む状態を付ける（§4.13）
     public static Element Language(this Element e, TextLanguage language);   // 文字の葉だけ（言語は Reactive Context で渡す、§4.11）

@@ -72,7 +72,7 @@ public sealed unsafe class ComCallbackTests
     ///
     /// Steps:
     /// - Call <c>QueryInterface</c> of both with no place for the object; <c>GetInputScopes</c>, <c>GetPhrase</c>, and
-    ///   <c>GetRegularExpression</c> with a null. Advise a document with no sink.
+    ///   <c>GetRegularExpression</c> with a null.
     ///
     /// Expected:
     /// - <c>E_POINTER</c> from <c>QueryInterface</c>, and <c>E_INVALIDARG</c> from the others.

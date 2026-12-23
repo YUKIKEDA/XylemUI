@@ -302,6 +302,11 @@ v1: UiTree（§2.5） → ノードの上の AccessibilityInfo → 支援技術�
 - **作る時:** 窓を作る時に、AccessKit の Windows の adapter（subclassing しない形、`accesskit_windows_adapter_new`）を作る。窓の `WM_GETOBJECT` を `accesskit_windows_adapter_handle_wm_getobject` に渡し、窓のフォーカスの変化（`WM_SETFOCUS`・`WM_KILLFOCUS`、初期値は `accesskit_windows_adapter_new` の引数）を `accesskit_windows_adapter_update_window_focus_state` に渡して、返ったイベントを `accesskit_windows_queued_events_raise` で出す（subclassing する adapter は自分で行う）。AccessKit が最初の問い合わせで活性化の関数を呼んだ時に、a11y の木を作り始めて全部を渡す。窓が閉じるまで持つ。AccessKit は UIA の問い合わせ（`UiaRootObjectId`）だけでなく、MSAA の窓のクライアント領域の問い合わせ（`OBJID_CLIENT`）でも活性化する（`adapters/windows/src/adapter.rs` の `handle_wm_getobject`）ので、読み上げソフトが無くても、常駐のアプリが表示したばかりの窓に問い合わせれば作る。木の根ができる前（窓を表示してから中身を載せる。§6.0「作る順」）の問い合わせには、用意ができていないと答える（活性化の関数が null を返す）。AccessKit は仮の木を出し、活性化の関数をもう呼ばず、次の `update_if_active` で丸ごとの木を受け取る。窓は根を作った後にそれを渡す。そのあとの `WM_GETOBJECT` も、AccessKit に答えさせる前に、頼まれたままの木を丸ごと渡す。木を作る途中で例外が出た時も、頼まれたものとして覚え、次の `WM_GETOBJECT` で渡す。更新を作る途中で例外が出た時は、AccessKit がどちらの状態でも受け取れる、木の情報と窓の節だけの更新を返し、次の受け渡しで丸ごとの木を渡し直す。AccessKit は受け取れない更新で Rust の側から落ちる（#633 の実装）。それまでは何も作らず、費用は 0 である。Flutter は MSAA か UIA の問い合わせで semantics を有効にし、止めない（`flutter_window.cc` 898〜904 行目）。Avalonia も最初の `WM_GETOBJECT` で peer を作る（`Windows/Avalonia.Win32/WindowImpl.AppWndProc.cs` 931〜937 行目）。GPUI は同じ adapter の関数を呼び、借りを返してから答えを返す（`events.rs` 846〜848 行目。答えの中から `WM_GETOBJECT` がまた来ることがあるため）
 - **スレッド:** 活性化の関数は窓のスレッド（UI スレッド）で呼ばれる。操作の関数（Click など）は、UI スレッドで呼ばれるとは限らない（accesskit_windows 0.35.1 の `adapters/windows/src/adapter.rs` 413〜414 行目。UIA の呼び出しのスレッドで同期に呼ぶ）。`NativeHandleTable` は UI スレッドだけのもので鍵を持たないので、操作の関数は表を引かない。要求のポインタを、窓の HWND への `PostMessage`（`WM_APP` の番号）で UI スレッドへ送り、窓の手続きが配ってから `accesskit_action_request_free` で解放する。adapter に渡す利用者のデータは HWND である。窓を壊す前に、窓のキューに残った自分のメッセージを読み出して解放する（`PeekMessage` の `PM_REMOVE`）（P02g の実装の 3 つ目の PR の Grill でオーナーが決定、Issue #637）。鍵つきの共有のキューに積む案は、窓ごとの順を Windows のメッセージの順に任せられず、鍵が要るので採らない
 - **a11y の木:** 役を持つノード（部品の既定の役か `.Accessible` の役）ごとに 1 つの節を作る。親は、役を持つ最も近い祖先の節である。役の無いノードは落とし、その子は親の節につく（GPUI の `a11y.rs` 429〜440 行目と同じ）。ただし、役が無くてもフォーカスを取れるノード（`.Focusable()`）は Group の節にする。フォーカスが a11y の木に無いノードにあると、AccessKit には根のフォーカスとして渡り、窓はもうフォーカスを持つのでイベントが出ず、読み上げソフトは何も言わない（Todo の `SelectionArea` で Narrator が最初の Tab を読まなかった）。Avalonia の `SelectableTextBlock` はフォーカスを取り（`SelectableTextBlock.cs` 52 行目）、自分の peer を持つ。Flutter の `SelectableRegion` は Tab で止まるが、`includeSemantics: false` で semantics を持たない（`widgets/selectable_region.dart` 446・1995〜1996 行目）。`.Accessible` で役を None にしたノードは、フォーカスを取っても落とす（P02g の実装の 3 つ目の PR でオーナーが決定、Issue #641）。`Hidden` の部分木は載せない。根は窓（Window、名前は窓の題）で、開いているポップアップの根は、主の木の後に奥から順に根の子にする（§12.5 の `Find` と同じ順）。行 P10 で別ウィンドウに出すポップアップも、持ち主の窓のこの木に入れ、ポップアップの HWND には adapter を作らない（Grill の 8 巡目でオーナーが決定、Issue #914。§6.0.1「ポップアップの窓の a11y」）。持ち主のある窓（行 MW1）は、自分の木と adapter を持つ。順は木の前順（§4.4）
+- **モーダルの後ろ（Issue #1747 でオーナーが決定）:** 去り始めていない一番上のモーダルのポップアップが開いている間、その後ろを支援技術に見せない。去り始めたら、元の番号の節で見せる（後ろのフォーカスが戻るのもこの時である）。操作は、見せている物も含めて後ろには届かない（§7.2 の `IsModal`）。モーダルが重なった時に見えるのは、一番上のモーダルと、そこから開いたポップアップである
+  - **例外 1、窓のボタン:** 自前のタイトルバーの最小化・最大化・閉じるのボタン（`WindowControlArea` の印）は、見せて、押せる。OS のタイトルバーの窓では、モーダルの間も OS のボタンが読めて、ポインタも背景を越えて押せる（§6.0.2 の「モーダルのポップアップ」）のにそろえる。題名の棒のほかの物は見せない
+  - **例外 2、後ろの知らせ:** モーダルの後ろにあるポップアップの根の節が `Live` を持てば（Toast、TeachingTip）、文を見せ、出た時に読み上げる。中の操作する物（クリックを受ける節と、フォーカスを取る節）は、モーダルが去り始めるまで見せない。背景を透かして見える知らせを、読み上げの利用者にも同じ時に届けるためである。主の木の中のライブリージョン（欄の誤りの文、InfoBar）には当てない
+  - **渡し方:** Core の木は、隠す節も今までどおり持って直し、`AccessibilityTree.IsHidden` で見えるかを答える。Windows の adapter には、窓の中身を 1 つの入れ物の節（GenericContainer。UIA には出ない）に入れて渡し、隠す時はその節に `hidden` を付ける。中身の節を渡し直さないので、費用は中身の大きさによらない。窓のボタンは、その間だけ窓の節の直の子として渡す。窓の子の 1 つずつに `hidden` を付けないのは、adapter が、自分に付いた `hidden` の取れたライブリージョンを読み直すためである（accesskit_windows 0.35.1 の `adapters/windows/src/adapter.rs` 313〜326 行目）。後ろのポップアップでは、知らせでない根と、操作する節の 1 つずつに `hidden` を付ける。下の節は、上の節の `hidden` で隠れる（accesskit_consumer の `src/filters.rs` の `common_filter`）ので、自分には付けない。付ける節は間にある節によらず決まるので、モーダルが開くか去り始めた時に、ポップアップの根と操作する節だけを渡し直せば、間に変わった文も戻る。`hidden` の取れたライブリージョンを読み直すので、後ろの Toast のボタンは、モーダルが閉じて見える時に、Toast の `Live` を継いで名前が読まれる。文は読み直さない
+  - 上流: Flutter は、背景の `ModalBarrier` が先に描いた物を semantics の木から外す（3.47.8 の `widgets/modal_barrier.dart` 264〜268 行目、`widgets/basic.dart` 8034〜8046 行目の `BlockSemantics`）。Fluent v9 は、モーダルの外を `aria-hidden` にし、知らせの要素だけを外せる（`react-tabster/src/hooks/useDangerousNeverHidden.ts`、`useModalAttributes.ts` 38〜43 行目）
 - **名前のたたみ:** 中身の文字から名前を作る役（Button・CheckBox・RadioButton・ComboBox・Hyperlink・ListItem・MenuItem・TabItem・ToolTip・Text）を持ち、名前の無いノードは、役の無い子孫の文字の葉の文字を、前順に空白 1 つでつないで名前にする。ボタンの中の「OK」がボタンの名前になる。その役の下の文字の葉は、自分の節にならない。入れ物の役（Window・Dialog・Group・List・Menu・MenuBar・ScrollViewer・Tab）は名前を作らず、下の文字の葉はそれぞれ Text の節になる（ダイアログの名前がダイアログの文字の全部にならない）。中身を値として持つ役（Edit・Image・Slider・ProgressBar・Separator）は子の節を持たない（#627 の実装）。ただし行 P02g2 から、Edit は子に文字の run の節を持つ（下の「P02g2 で入れる形」）。Flutter はボタンの子をまとめ（`isMergingSemanticsOfDescendants`）、Avalonia は Content の文字列を名前にする。GPUI は `aria_label` を明示する。行 AX1 で足す役の、名前をたたむか・子の節を持つかは、下の「AX1 で足す形」の役の表に書く。labelled-by の相手がある時は、部品の名前とたたみより先に相手の文字を名前にする（同じ所の「Windows での折り込み」）
 - **選択の箱の値（Issue #1660。この形は提案で、オーナーの確認待ち。決定した分は下に分けて書く）:** 役 ComboBox で状態 `Editable` を持たないノード（Select・Cascader・ツリーから選ぶ Select の箱と、アプリが役 ComboBox を付けた箱）は、中身の文字を、名前か値のどちらか一方に出す。名前がほかに無ければ、たたんだ文字が名前になり、値は持たない。同じ文字を 2 回読ませないためである。アプリの名前・labelled-by の相手の文字・部品の名前のどれかがあれば、それを名前にし、中身の文字を値にする。アプリか部品が値を与えた時は、その値が勝つ。値は AccessKit の値の文字として渡り、UIA の Value のパターンになる（`adapters/windows/src/node.rs` 592〜597 行目）。文字は木を書く時に作り、前と同じなら前の文字列を使うので、値が変わらない更新は割り当てない。それまでは、名前を付けた箱の選んだ値がどこにも出ず、NVDA は「カラー モデル コンボボックス」とだけ読んだ（PR #1632）。上流: Avalonia の ComboBox は、選んだ項目の名前を Value のパターンで出す（12.1.4 の `ComboBoxAutomationPeer.cs` の `IValueProvider.Value`）。Fluent v9 の Dropdown は、選んだ値を役 combobox のボタンの中身に置く（`useDropdown.tsx` 82 行目）。WinUI は打てない ComboBox に Value のパターンを付けず、選んだ項目を Selection で出す（`ComboBoxAutomationPeer_Partial.cpp` の `GetPatternCore`）。AccessKit で選んだ項目を Selection に出すには、閉じた箱の下にも項目の節が要るので、値で出す
   - 決定（2026-12-23 にオーナーが推奨のとおりに決定、https://github.com/YUKIKEDA/XylemUI/issues/1660#issuecomment-7981946778 ）: 何も選んでいない時は、箱に見えている placeholder の文字を、選んだ値と同じ所（名前があれば値、無ければ名前）に出す。Fluent v9 の Dropdown と同じで、placeholder がボタンの中身になる（同じ 82 行目の `baseState.value || props.placeholder`）。WinUI は placeholder を HelpText に出す（同じファイルの 219〜244 行目の `GetHelpTextCore`）。この形は採らない。補足を読まない設定の人には、何も出ないからである
@@ -521,6 +526,7 @@ AccessKit の Windows の adapter がどう決めるか（下の表のもと）:
 
 **ライブリージョン:** `AccessibilityInfo.Live` で宣言する。画面に出ない知らせを命令でその場に読ませる口は、下の「命令で読ませる口」（行 AX5）に書く。
 
+- **役の無いノード:** 役の無いノードは a11y の木に入らないので、`Live` を付けてもどこにも届かない。`Polite` か `Assertive` を付けたノードに役が無い時は、Debug のビルドで不変条件の失敗にし、Release のビルドでは何もしない。中身の文字から名前を作るノードの下は調べない。その中の文字のノードは、役が無くても、上のノードの名前として読まれる（Issue #1740）
 - **値:** `Off`・`Polite`・`Assertive` は `accesskit_node_set_live`（ヘッダー 2162 行目、値は 240〜242 行目）で書く。`Inherit`（既定）は、Alert なら Assertive、Status と Log なら Polite を書き、ほかの役では書かない。書かない節は、AccessKit が親の節の値を継ぐ（consumer 906〜910 行目）。AccessKit は役から既定の値を作らない（同じ行）ので、役の既定は XylemUI が書く。既定の値は WAI-ARIA 1.2 の alert・status・log の役の「Implicit Value for Role」（aria-live がそれぞれ assertive・polite・polite）に合わせた
 - **UIA:** 値は LiveSetting に出る（`node.rs` 546〜553・1319 行目）。LiveRegionChanged のイベントは、名前を持ちライブの設定がオフでない節が足された時（`adapter.rs` 256〜263 行目）と、そういう節の名前かライブの設定が変わった時（同 313〜324 行目）に出る。名前の変化だけが引き金である
 - **名前をたたむ理由:** Status と Alert は中身の文字をたたんで名前にする（上の役の表）。知らせの文字が変わると名前が変わり、イベントが出て、知らせの全部が読まれる。Log はたたまず、足された行の Text の節が親から Polite を継ぎ、足された時にイベントが出る。WAI-ARIA 1.2 で alert と status の aria-atomic の既定が true なのと同じ読まれ方になる
@@ -668,7 +674,7 @@ public static Element ActiveDescendant(this Element element, IReadOnlySignal<int
   - 番号・数・広がり・並び・ショートカット・アクセスキーが上の関数で節に書かれ、スクロールの操作が宣言される
   - ScrollUp などの要求（単位の付いたものと無いもの）と SetScrollOffset の要求（点の付いたもの）が、Core の受け手に届く
 
-**行 AX2 まで待つもの:** 次は、AccessKit の Windows の adapter に無く、上流の変更と同梱する版の更新が要る（行 AX2、Grill の 5 巡目でオーナーが決定、Issue #872）。上流は外の人のプルリクエストを受けないので、オーナーが書く issue とコメントで、見出し、ランドマーク、フォームと関係のプロパティ、表、スクロールの順に進め、今はフォークしない（Grill の 7 巡目でオーナーが決定、Issue #912）。XylemUI が上流を待たずに木に書けるもの（表の番号・数・広がり・並び、ショートカットとアクセスキー、スクロールの操作）は行 AX4 で書き（上の「AX4 で足す形」）、Windows で読まれるのは下の上流の変更が入ってからである。同梱の macOS と Linux の adapter も読まない（同じ所の「前提の訂正」）。通知のイベントは行 AX5、独自の操作は行 P06 と P04、埋め込みの fragment root は行 D12 に移した（同じ決定）。
+**行 AX2 まで待つもの:** 次は、AccessKit の Windows の adapter に無く、上流の変更と同梱する版の更新が要る（行 AX2、Grill の 5 巡目でオーナーが決定、Issue #872）。上流は外の人のプルリクエストを受けないので、オーナーが書く issue とコメントで、見出し、ランドマーク、フォームと関係のプロパティ、表、スクロールの順に進め、今はフォークしない（Grill の 7 巡目でオーナーが決定、Issue #912）。XylemUI が上流を待たずに木に書けるもの（表の番号・数・広がり・並び、ショートカットとアクセスキー、スクロールの操作）は行 AX4 で書き（上の「AX4 で足す形」）、Windows で読まれるのは下の上流の変更が入ってからである。同梱の macOS と Linux の adapter も読まない（同じ所の「前提の訂正」）。通知のイベントは行 AX5、独自の操作は行 P06 と P04、埋め込みの fragment root は行 D12 に移した（同じ決定）。行 D12 は、WebView の頁の中身を WebView のノードの下に置く変更を、AccessKit の上流に同じ形（オーナーが書く issue）で出すと決めた（§5.0.6 の決定 8、行 NV2）。`accesskit_windows` 0.35.1 の `GetEmbeddedFragmentRoots` は null を返し（`adapters/windows/src/node.rs` 1125〜1127 行目）、`IRawElementProviderHwndOverride` を実装しない（790 行目からの `#[implement]`）。変更を出すまで、頁の中身は窓の直下に AccessKit の木と並んで出る見込みで、行 NV0 で測る（Issue #912 の決定）。
 
 - 表とグリッドのパターン（Grid・GridItem・Table・TableItem。`node.rs` 790〜804 行目に無く、650 行目に `TODO: tables (#29)`）。表の行と列の番号・数・広がり・並び（`RowIndex`・`ColumnIndex`・`RowCount`・`ColumnCount`・`RowSpan`・`ColumnSpan`・`SortDirection`）の公開の欄は、上流を待たずに行 AX4 で入れる（Grill の 7 巡目でオーナーが決定、Issue #912）。今の adapter は、並びを AriaProperties の `sort` にしか書かず（`node.rs` 514〜525 行目）、番号と数はどこにも出さない。上流には自分のパッチを出さず、上流の #10 と #29 の計画を支える（先頭の列の見出しの行は、#10 のコメントの計画どおり行の数に入れない。同じ決定）
   - 申し送り（Issue #1459 の決定。[コメント](https://github.com/YUKIKEDA/XylemUI/issues/1459#issuecomment-7870379305)）: Calendar の格子は行の節を持たない（§13.1「Calendar」の a11y）。上流の表の写し方がセルの行と列の位置を役 Row の節から作るなら、ここで Calendar の行の扱いを見直す。そうでなければ、WinUI のように、セルの位置を計算で渡すかを決める（WinUI 3f2cbed9 の `CalendarViewDayItemAutomationPeer_Partial.cpp` 236〜282 行目の `get_ColumnImpl` は、日の番号と見えている最初の番号の差を列の数で割った余りを列にし、284〜332 行目の `get_RowImpl` は商を行にする）
@@ -2230,7 +2236,7 @@ public enum TextAlignment : byte { Start, Center, End }   // 既定は Start
 public static Element TextAlignment(this Element e, TextAlignment value);   // 値の外は ArgumentOutOfRangeException。UI スレッドから呼ぶ
 ```
 
-  - Start は行を始まりの辺に、End は終わりの辺に寄せ、Center は内容の箱の中央に置く。左右で決まる値（Flutter の `left`・`right`）は持たない（決定（[問い 1](https://github.com/YUKIKEDA/XylemUI/pull/1530#issuecomment-7910127187)））。両端揃え（Justify）は今は持たず、日本語の字の間も広げる両端揃えを行 T19 で決める（決定（[問い 2](https://github.com/YUKIKEDA/XylemUI/pull/1530#issuecomment-7910127187)））
+  - Start は行を始まりの辺に、End は終わりの辺に寄せ、Center は内容の箱の中央に置く。左右で決まる値（Flutter の `left`・`right`）は持たない（決定（[問い 1](https://github.com/YUKIKEDA/XylemUI/pull/1530#issuecomment-7910127187)））。両端揃え（Justify）は、行 T18 では持たず（決定（[問い 2](https://github.com/YUKIKEDA/XylemUI/pull/1530#issuecomment-7910127187)））、行 T19 で足す（下の「両端揃え」）
 - **書字の向き（決定（[問い 3](https://github.com/YUKIKEDA/XylemUI/pull/1530#issuecomment-7910127187)））:** 左から右の葉では、Start が左で End が右である。右から左の葉では、Start が右で End が左になる。Center は向きによらない。葉の向きは、葉を作った所でいちばん近くに置かれたロケールの向き（§4.11「書字の向き」の `Localization.DirectionOf`）で、ロケールが変わればそれに従う。ロケールの無い所で作った葉は、左から右である。葉に言語を付けても（`.Language`）、向きは変わらない。行 P03b がノードの向き（`LayoutStyle.Direction`）を入れたら、葉はその値を読む
 - **基準の幅（決定（[問い 4](https://github.com/YUKIKEDA/XylemUI/pull/1530#issuecomment-7910127187)））:** 行を置く幅は、layout が確定した葉の内容の箱の幅 $W$（border box の幅から padding と border を引いた幅）である。行 $i$ の幅を $w_i$（行末の空白を除いた幅、`LaidLine.Width`。決定（[問い 5](https://github.com/YUKIKEDA/XylemUI/pull/1530#issuecomment-7910127187)））とすると、行の左端 $x_i$ は、内容の箱の左端から測って次のとおりになる。
 
@@ -2255,6 +2261,52 @@ $$
 - **TextField（決定（[問い 10](https://github.com/YUKIKEDA/XylemUI/pull/1530#issuecomment-7910127187)））:** 欄の葉も、受け継いだ揃え方に従う。1 行の欄の葉は、内容の幅より縮まず（`FlexShrink = 0`）、欄の見える幅まで伸びる（`FlexGrow = 1`、`src/XylemUI.Primitives/TextField.cs` 163〜170 行目）。見える幅より短い文字は、欄の幅からキャレットの分を引いた幅の中で揃う。広い文字は、葉が内容の幅になり、揃え方によらず始まり（$x_i = 0$）から並べて、今のままキャレットが見えるようにスクロールする。プレースホルダーも、キャレットの分を同じだけ空け（172〜176 行目）、同じ幅の中で同じ揃え方で置く。文字が空の時のキャレットは、幅 0 の行を揃えた位置に置く。Avalonia の `TextBox.TextAlignment` も、`TextBlock` の受け継ぐプロパティを持ち直したものである（`TextBox.cs` 168〜169 行目）
 - **費用:** $x_i$ は、読む時に $W$ と $w_i$ から求め、行ごとの配列を持たない。葉は揃え方と向きを 1 バイトで持ち、確定した内容の箱の幅は `LineBreakCache` が持つ。どの物も大きくならない（行 T18 の実装で測った、§3.2「メモリ」）。layout の時間は、§11.3 の 10,101 個の文字の葉のリサイズ（`resize-text`）を main と並べて測り、既定（Start）の葉で見分けられないことと、すべてを Center にした葉の値を報告する。描く段の時間も同じ場面で報告する。揃え方を変えた葉の layout、描画、キャレットと点からの位置は割り当て 0 である（割り当て 0 のテスト）
 - **確かめ方（第 2 層、Core）:** 同梱のフォントで、折り返した各行の $x_i$ を、3 つの値と 2 つの向きのそれぞれで確かめる（伸ばした箱、幅を指定した箱、max-content の葉、強制改行で分けた行、箱より広い行、行末の空白）。`CaretGeometry`・`HitTestText`・`ClusterAt` が同じ $x_i$ に従うこと、行末の空白の後のキャレットが箱に収まること、インラインオブジェクトの位置、受け継ぎの順、等しい値で印が付かないこと、変えた時に折り返しをやり直さないこと（キャッシュが当たる）、ロケールの向きが変わった時に Start と End が入れ替わることを確かめる。`TextLayout` と TextField（決定（[問い 9・10](https://github.com/YUKIKEDA/XylemUI/pull/1530#issuecomment-7910127187)））も、同じ表で確かめる
+
+#### 両端揃え（行 T19、Issue #1787）
+
+折り返した行の字の間を広げ、行の両端を内容の箱の両端に合わせる。空白の無い日本語の行も揃う。オーナーが 2026-12-23 に問い 1〜9 を決めた。退けた案は `docs/design-decisions.md` の「両端揃え」に書いた。比べた上流は、Chromium `87b2475f`、Skia `fae1d2bd`、Avalonia `2d79ba55`、CSS Text 3（csswg-drafts `59cadb25`）、JLREQ `ba7b2b7c`、zed `8dd255c3` である。
+
+- **公開の口（決定（[問い 6](https://github.com/YUKIKEDA/XylemUI/issues/1787#issuecomment-7997606445)））:** `TextAlignment` の末尾に `Justify` を足す。既定は Start のままで、受け継ぎと印（`ChangeKind.Layout`）はほかの値と同じである。広げる場所を選ぶ口は持たない。Flutter、Avalonia、WinUI、DirectWrite も揃え方の値 1 つで表す。GPUI は両端揃えを持たない（`crates/gpui/src/style.rs` 423〜433 行目）
+
+```csharp
+public enum TextAlignment : byte { Start, Center, End, Justify }
+```
+
+- **広げる行（決定（[問い 3](https://github.com/YUKIKEDA/XylemUI/issues/1787#issuecomment-7997543195)、[問い 5](https://github.com/YUKIKEDA/XylemUI/issues/1787#issuecomment-7997605739)、[問い 8](https://github.com/YUKIKEDA/XylemUI/issues/1787#issuecomment-7997607826)））:** 折り返しで終わる行だけを広げる。次に挙げる行は広げず、始まりに寄せる
+  - 葉の最後の行と、強制改行で終わる行（`LineSpan.Mandatory`）。そのため、折り返さない文字と 1 行の文字はいつも Start と同じになる
+  - 省略記号で切った行（§4.13）。SkParagraph と Avalonia も広げない（`TextLine.cpp` 1328〜1334 行目、`TextLayout.cs` 692〜707 行目）
+  - 広げる所が 1 つも無い行と、余りが無い行（$W \le w_i$）
+- **行の左端:** 広げた行は内容の箱を埋めるので、左から右でも右から左でも、箱の左端から始まる。広げない行は Start と同じ式（上の「基準の幅」）で決まり、右から左では右に寄る
+
+$$
+x_i = \begin{cases} 0 & \text{広げた行（どちらの向きも）} \\ 0 & \text{広げない行、左から右} \\ W - w_i & \text{広げない行、右から左} \end{cases}
+$$
+
+  - $w_i$ は広げる前の幅である。広げた行は幅の値（`LaidLine.Width`）も $W$ に書き換えるので、同じ式 $W - \text{Width}$ が 0 になる。描画、キャレット、当たり判定、インラインオブジェクトは、広げた後の値を読む。広げる前の $w_i$ で置くと、右から左の行が箱の右へ余りの分だけはみ出す
+- **広げる所（決定（[問い 1](https://github.com/YUKIKEDA/XylemUI/issues/1787#issuecomment-7997541721)、[問い 2](https://github.com/YUKIKEDA/XylemUI/issues/1787#issuecomment-7997542332)））:** 行の中で隣り合う 2 つの書記素の境のうち、次のどちらかに当たるもの。行の最初の字の前、最後の字の後、行末の空白の中には無い
+  - 前の書記素が、語を区切る空白（U+0020、U+00A0）である
+  - どちらかが漢字、仮名、日本語の約物、全角の字、絵文字で、そこが折り返せる位置である。折り返せるかは UAX #14 の候補で決めるので、閉じる括弧と句読点の前、開く括弧の後、「――」と「……」の間は広がらない
+  - 小さい仮名と「ー」（UAX #14 の CJ）は、普通の仮名として扱い、前も後も広げる。折り返す位置は変えない
+  - **ほかの、行の頭に置けない字（決定（[問い 9](https://github.com/YUKIKEDA/XylemUI/issues/1787#issuecomment-7997717886)））:** 繰り返しの記号「々」「〻」「ゝ」「ゞ」「ヽ」「ヾ」は、小さい仮名と同じく前も後も広げる。UAX #14 の NS の残り（中黒「・」、全角の「：」「；」、「〜」など）は、前も後も広げない。後だけを広げると、記号が前の字に寄って見える
+  - 英単語の中、合字、アラビア文字のつながる字の間は広げない。CSS Text 3 も、つながる字の間に隙間を作ることを禁じる
+- **量（決定（[問い 1](https://github.com/YUKIKEDA/XylemUI/issues/1787#issuecomment-7997541721)、[問い 5](https://github.com/YUKIKEDA/XylemUI/issues/1787#issuecomment-7997605739)））:** 余りを、広げる所の数 $n_i$ で等しく分ける。上限は無い。最後の所は、丸めの残りも受け取る
+
+$$
+e_i = \frac{W - w_i}{n_i} \qquad (n_i > 0,\ W > w_i)
+$$
+
+  - 上流は、Chromium の `auto` が空白の後と漢字・仮名の前後に等しく配り（`justification_opportunity.cc` 34〜124 行目）、Avalonia が折り返せる所に等しく配る（`InterWordJustification.cs`）。SkParagraph は、余りに元の空白の幅も合わせて配り直し、語の間と漢字の前後を同じ幅にする（`TextLine.cpp` 488〜600 行目）。ICU を使うビルドの漢字の判定は Unicode の Ideographic なので（`SkUnicode_icu.cpp` 462〜463 行目）、仮名どうしの間は広がらない。JLREQ は、語の間、和欧の間、日本語の字の間の順に限りを付けて広げる。XylemUI には、その前提になる和欧の間の四分アキが無い
+- **縮めない（決定（[問い 4](https://github.com/YUKIKEDA/XylemUI/issues/1787#issuecomment-7997543950)））:** 約物の空きを詰めて次の行の字を入れる調整は、折り返す位置を変え、揃え方によらず日本語の文すべてに効く。行 T22 で決める
+- **広げた分の置き場所（作り手の選択）:** layout が $W$ を確定した時に、広げる所の前の書記素の最後の字形の送り（`LaidGlyph.Advance`）に $e_i$ を足す。描画、範囲の背景、下線、選択、キャレット、当たり判定、リンクの矩形、インラインオブジェクトは、どれも送りを足して位置を求めるので、同じ隙間に従う。選択の背景と下線は、隙間でも途切れない。隙間を押した時は、前の書記素と隙間を合わせた幅の半分より左なら前、右なら後のキャレットになる
+  - 折り返しと計測は変えない。葉の返す大きさ、内容の幅、`LineBreakCache` の鍵は、広げる前の値で決まる
+  - 広げた記録は、その時の $W$ を持つ。同じ $W$ で確定し直した時は何もしない。$W$ か揃え方が変わった時は、`ShapingResult` から行を書き直してから広げる。足した分を引いて戻すと、浮動小数点の誤差が残るためである
+  - 広げた行の行末の空白は箱の外に出るので、その後のキャレットは Center と同じく箱の中に収める。広げない行では、左から右の Start と同じく収めない
+- **入力欄（決定（[問い 7](https://github.com/YUKIKEDA/XylemUI/issues/1787#issuecomment-7997607190)））:** 欄の葉も従う。1 行の欄は、いつも最後の行なので始まりに寄る。複数行の欄では、折り返した行が広がり、段落の最後の行を打つ間は字が動かない
+- **`TextLayout`:** `SetAlignment` が `Justify` も受ける。基準の幅は、行 T18 の問い 9 の決定のとおり、最も広い行の幅である
+- **右から左:** 行の左端は上の「行の左端」のとおりに決まる。複数の向きが混ざる行の並べ替えは、行 P03b で BiDi と一緒に確かめる
+- **a11y:** 名前と読み上げの順は変わらない。文字の位置を返す口は、同じ送りから求める
+- **費用:** 両端揃えを付けた葉だけが、確定の時に行の字形を 1 回歩く。割り当ては 0 である。日本語の字は、広げると横の位置が端数になり、¼ 画素の 4 段（§5.0.3）に散るので、同じ字のアトラスの絵が最大 4 枚になる。実装の PR では、付けない葉の `resize-text` が main と見分けられないこと、付けた葉の layout の時間、日本語の本文でのアトラスの使用量と初めて描くフレームの時間を報告する
+- **確かめ方（第 2 層、Core）:** 日本語だけ、英語だけ、混在の行で、広げた行の終わりが $W$ に合うこと、広げる所の一覧（句読点、括弧、小さい仮名、「々」、中黒と「〜」、「――」、空白の種類）、広げない行の一覧、右から左の広げた行が 0 から始まり、最後の行が右に寄ること、キャレットと当たり判定が隙間に従うこと、選択と下線が途切れないこと、$W$ を往復させた後の送りが初めと 1 ビットも違わないこと、折り返しの位置が Start と同じこと、割り当て 0 を確かめる
 
 ---
 
@@ -2317,7 +2369,7 @@ public static Element TextTrimmed(this Element e, TextTrimmedState state);   // 
   - **繰り返しにならない理由:** ビットは、確定した内容の箱の幅だけで決まる。吹き出しはポップアップの層（§7.3）に出て、窓の木の幅を変えないので、吹き出しを出しても値は変わらない。値を読んだ Effect が木の幅を変えた時は、§3.4.1 のとおり同じフレームで layout をやり直す（上限 10 回）。`LayoutSizeState` と同じく、layout が自分で決められること（入る文字の数）を決めるための値ではない
 - **読み上げ（決定、問い 6）:** a11y の名前は、葉の全文のままで、変わらない（WinUI の `TextBlock_Partial.cpp` 46〜54 行目、Avalonia の `TextBlockAutomationPeer.cs` 29 行目、GPUI の `elements/text.rs` 189〜199 行目と同じ）。外した部分のリンクの矩形（§4.4.1）は、記号の矩形にする（提案（オーナーの確認待ち）。上流の部品に同じ形は見つけていない）
 - **選択とコピー（コピーは決定、[切り方の細部の決定](https://github.com/YUKIKEDA/XylemUI/pull/1566#issuecomment-7949547282)。記号を外した範囲の全体として選ぶことは [PR #1576 のコメント 7995415737](https://github.com/YUKIKEDA/XylemUI/pull/1576#issuecomment-7995415737) で決定。点の位置とキャレットの細部は提案（オーナーの確認待ち））:** 選べる領域（§4.10）では、記号を、外した範囲の全体を持つ 1 つの書記素として扱う。点が記号の前半にあれば外した範囲の始まり、後半にあれば終わりの位置になる。選択が外した範囲に掛かれば、記号の上に選択の背景を描く。コピーは、選択の範囲の元の文字で、外した部分も含む（WinUI の `TextSelectionManager.cpp` 2032〜2043 行目、Avalonia の `SelectableTextBlock.cs` 569〜594 行目と同じ）。キャレットの形（`TextCaret.CaretGeometry`）も、外した範囲の中の位置を記号の端に置く
-- **揃え方（§4.12）:** 切った行の幅 $w_i$ は、記号を含む幅である。切った行は $W$ に収まるので、揃え方はそのまま効く。両端揃えは行 T19 で決めるので、切った行を両端揃えから外すかどうかも、行 T19 の Grill で決める。XylemUI の文字はタブ文字の位置揃えを持たないので、タブとの関係は無い
+- **揃え方（§4.12）:** 切った行の幅 $w_i$ は、記号を含む幅である。切った行は $W$ に収まるので、揃え方はそのまま効く。両端揃えでは、切った行を広げず、始まりに寄せる（§4.12「両端揃え」）。XylemUI の文字はタブ文字の位置揃えを持たないので、タブとの関係は無い
 - **受け継ぎ（決定、問い 7）:** 切り方と行の数は、1 つの値として、§4.12 の揃え方と同じ順で受け継ぐ。葉が自分で付けた値、最も近い容器の値、それより遠い容器の値、既定（None）の順である。Flutter の `DefaultTextStyle` の `overflow` と `maxLines`（3.47.8 の `widgets/text.dart` 158・169 行目）、Avalonia の受け継ぐ添付プロパティ（`TextBlock.cs` 138〜141 行目）と同じである。TextField の葉とプレースホルダーには効かせない（決定、問い 7）。Primitives が、欄の葉に自分の値として None を書く
 - **変えた時:** 切り方か行の数が変わった葉には、layout の印（`ChangeKind.Layout`）を付け、`LineBreakCache` の項目を捨てる（配列は使い回す）。整形の結果（`ShapedTextCache`）は残す。等しい値なら何もしない
 - **キャッシュと費用（作り手の選択）:**
