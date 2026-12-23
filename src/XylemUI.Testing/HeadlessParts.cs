@@ -104,6 +104,9 @@ internal sealed class HeadlessTarget(IRenderTarget? inner) : IRenderTarget
     public bool DroppedLastDraw => inner?.DroppedLastDraw ?? false;
 
     /// <inheritdoc/>
+    public bool DroppedLastCapture => inner?.DroppedLastCapture ?? false;
+
+    /// <inheritdoc/>
     public void Present()
     {
         inner?.Present();

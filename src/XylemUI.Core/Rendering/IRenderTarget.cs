@@ -41,6 +41,12 @@ internal interface IRenderTarget
     bool DroppedLastDraw => false;
 
     /// <summary>
+    /// Gets a value indicating whether the last <see cref="CaptureInto"/> drew nothing because the target could not hold the list, as
+    /// <see cref="DroppedLastDraw"/> for a draw: the image keeps the picture it showed, and its owner draws it again later.
+    /// </summary>
+    bool DroppedLastCapture => false;
+
+    /// <summary>
     /// Shows the back buffer.
     /// </summary>
     void Present();

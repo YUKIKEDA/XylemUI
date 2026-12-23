@@ -29,7 +29,11 @@ internal sealed partial class WindowFrames
     /// <param name="node">The subtree's root, laid out and not hidden itself.</param>
     /// <param name="image">The image.</param>
     /// <param name="scale">The picture's scale, from the subtree's logical pixels to the image's pixels.</param>
-    internal void Capture(NodeHandle node, ImageHandle image, float scale)
+    /// <returns>
+    /// Whether the picture was drawn: <see langword="false"/> when the target could not hold it (a GPU buffer over its limit, design
+    /// §5.0.2), and the image keeps what it showed.
+    /// </returns>
+    internal bool Capture(NodeHandle node, ImageHandle image, float scale)
     {
         DisplayList list = _pictureList ??= new DisplayList();
         list.Reset(scale);
@@ -59,6 +63,7 @@ internal sealed partial class WindowFrames
         _atlas.BeginFrame();
         list.ResolveGlyphs(_atlas);
         _target.CaptureInto(list, image, ClearColor, _atlas, _tree.Images);
+        return !_target.DroppedLastCapture;
     }
 
     // The color of text a node gives its children: its look's, in the state it is in, else the one it inherits.

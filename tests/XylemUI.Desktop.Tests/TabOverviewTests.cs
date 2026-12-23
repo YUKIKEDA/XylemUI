@@ -166,6 +166,55 @@ public sealed class TabOverviewTests
     }
 
     /// <summary>
+    /// A picture the renderer drops (a GPU buffer could not hold it) keeps the one it showed and stays stale: the next frame draws it
+    /// again (design §5.0.2, "インスタンスのバッファの上限").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Three tabs, each selected once; an open overview in a window of 800 x 600; a renderer that drops each capture.
+    ///
+    /// Steps:
+    /// - Resize to 900 x 400; settle; read the images. Mark the selected content to be drawn again and settle: the captures
+    ///   are tried again. Let the renderer draw; mark it again and settle; read the images.
+    ///
+    /// Expected:
+    /// - While dropped: the three earlier images are still the pictures, no new image is held, and the second frame tries the
+    ///   captures again. After: three images of 508 x 200, none of the earlier ones.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task DroppedCapture_KeepsTheEarlierPicture_AndIsDrawnAgain()
+    {
+        await using Scene scene = await Scene.StartAsync(3);
+        scene.Open();
+        ImageHandle[] before = scene.Renderer.Taken;
+        scene.Renderer.Drops = true;
+
+        scene.App.Resize(900, 400);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal(3, scene.App.Tree.Images.Count);
+        Assert.All(before, image => Assert.True(scene.App.Tree.Images.IsAlive(image)));
+        int captures = scene.Renderer.Captures;
+        Invalidation.Invalidate(scene.App.Tree, scene.Contents["t2"].Node, ChangeKind.Color);
+        _ = scene.App.PumpAndSettle();
+        Assert.True(scene.Renderer.Captures > captures);
+        Assert.Equal(before, scene.Renderer.Taken);
+
+        scene.Renderer.Drops = false;
+        Invalidation.Invalidate(scene.App.Tree, scene.Contents["t2"].Node, ChangeKind.Color);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal(3, scene.App.Tree.Images.Count);
+        Assert.DoesNotContain(before, scene.App.Tree.Images.IsAlive);
+        foreach (ImageHandle image in scene.Renderer.Taken[^3..])
+        {
+            scene.App.Tree.Images.GetSize(image, out int width, out int height);
+            Assert.Equal((508, 200), (width, height));
+        }
+    }
+
+    /// <summary>
     /// A change of the window's scale draws every picture again at the new scale (question E).
     /// </summary>
     /// <remarks>
@@ -1093,6 +1142,13 @@ public sealed class TabOverviewTests
 
         public int Captures => _target.Captures;
 
+        // Whether each capture is dropped, as a renderer drops one that a GPU buffer cannot hold.
+        public bool Drops
+        {
+            get => _target.Drops;
+            set => _target.Drops = value;
+        }
+
         internal override IRenderTarget Target => _target;
 
         internal override IGlyphRasterizer CreateRasterizer() => new EmptyGlyphs();
@@ -1114,6 +1170,10 @@ public sealed class TabOverviewTests
 
         public int Captures { get; private set; }
 
+        public bool Drops { get; set; }
+
+        public bool DroppedLastCapture => Drops;
+
         public void Draw(ReadOnlySpan<DisplayList> lists, Color clearColor, GlyphAtlas atlas, TextureCache images)
         {
             foreach (DisplayList list in lists)
@@ -1131,7 +1191,7 @@ public sealed class TabOverviewTests
         {
             Captures++;
             Assert.True(images.IsAlive(image));
-            if (image != _last)
+            if (!Drops && image != _last)
             {
                 Taken.Add(image);
                 _last = image;
