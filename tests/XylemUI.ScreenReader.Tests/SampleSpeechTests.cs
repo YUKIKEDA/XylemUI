@@ -627,8 +627,7 @@ public sealed class SampleSpeechTests
         log.AssertSaid(open, "コマンドを入力 ダイアログ", "Type a command dialog");
         log.AssertSaid(open, "commands: copy");
         log.AssertSaid(second, "commands: cut");
-        log.AssertSaid(last, "commands: toggle word wrap");
-        log.AssertSaid(last, "Alt+Z");
+        log.AssertSaid(last, "commands: toggle word wrap Alt+Z");
         log.AssertSaid(closed, "Cut ボタン", "Cut button");
     }
 
