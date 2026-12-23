@@ -21,7 +21,9 @@ namespace XylemUI.E2E;
 // "text-align start", "center", "end", or "justify" runs one alignment in a process of its own.
 //
 // "text-align-body start" or "text-align-body justify" is one screen of Japanese body text (row T19): 40 paragraphs, 640 px wide.
-// Widened characters stand at fractions of a pixel, so the atlas keeps up to four images of one character.
+// A widened character stands at a fraction of a pixel, so the atlas keeps up to four images of it. In the default font, whose
+// kana have widths of their own, the characters do so at Start too; a third argument names another font, such as "Yu Gothic", whose
+// characters are all 14 px wide and stand on whole pixels at Start.
 //
 // - body_layout_ms: the first layout pass.
 // - body_first_draw_ms: the first frame, which rasterizes every glyph of the text.
@@ -130,7 +132,7 @@ internal static class TextAlignCost
     }
 
     /// <summary>One screen of Japanese body text at Start or justified: the layout, the first frame, and the atlas.</summary>
-    public static int Body(string? which)
+    public static int Body(string? which, string? family)
     {
         TextAlignment alignment = which == "justify" ? TextAlignment.Justify : TextAlignment.Start;
         UiThread.Initialize();
@@ -139,7 +141,7 @@ internal static class TextAlignCost
         using var context = new TextContext(provider);
         using var rasterizer = new DirectWriteGlyphRasterizer();
         using var atlas = new GlyphAtlas(rasterizer);
-        var style = new TextStyle(FontRequest.Default, 14, TextLanguage.FromTag("ja"), float.NaN);
+        var style = new TextStyle(FontRequest.Default with { Family = family }, 14, TextLanguage.FromTag("ja"), float.NaN);
         var tree = new UiTree(context);
         NodeHandle root = tree.CreateNode(new LayoutStyle { Algorithm = LayoutAlgorithm.Flex.Column });
         int characters = 0;
@@ -185,6 +187,7 @@ internal static class TextAlignCost
 
         report.Series("body_draw_us", draw);
         report.Number("alignment", (int)alignment);
+        report.Text("font", family ?? "default");
         report.Number("characters", characters);
         GC.KeepAlive(tree);
         return 0;
