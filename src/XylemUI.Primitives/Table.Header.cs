@@ -81,7 +81,29 @@ public static partial class Primitive
                 _ = made.Get();
                 FocusLater();
             });
-            return Box(row).Overflow(Overflow.Clip, Overflow.Visible);
+            Element clip = Box(row).Overflow(Overflow.Clip, Overflow.Visible);
+            if (_options.HeaderRow is not { } look)
+            {
+                return clip;
+            }
+
+            Element header = look(clip);
+            ErrorNode.Verify(Tree, header, "The header a table's look makes must be a node of the same tree with no parent.");
+            return header;
+        }
+
+        // The header TableOptions.HeaderCell makes around a header's content and its grip (design §13.1, "Table", "The table's
+        // looks"); a row of the two when the options give no look.
+        private Element LookHeader(Element content, Element grip, TColumnKey columnKey)
+        {
+            if (_options.HeaderCell is not { } look)
+            {
+                return Row(content, grip);
+            }
+
+            Element cell = look(new TableHeaderLook(content, grip, IsLast(columnKey)));
+            ErrorNode.Verify(Tree, cell, "The header a table's look makes must be a node of the same tree with no parent.");
+            return cell;
         }
 
         private Element MakeHeaderCell(IReadOnlySignal<TableColumn<T, TColumnKey>> column)
@@ -105,7 +127,7 @@ public static partial class Primitive
                 }
             );
             _ = Effect.Create(() => grip.Cursor(column.Get().IsResizable ? CursorKind.ResizeEW : CursorKind.Arrow));
-            Element cell = Row(content, grip).Focusable();
+            Element cell = LookHeader(content, grip, made.Key).Focusable();
             var header = new HeaderCell(made.Key, cell.Node, grip.Node);
             _headerOf[made.Key] = header;
             _headerAt[cell.Node] = header;

@@ -1714,6 +1714,18 @@ internal sealed class AccessibilityTree(UiTree tree)
             }
         }
 
+        // What is chosen in a combo box the user types in, after its name: its value is the text typed (Issue #1660).
+        if (info?.Chosen is { Length: > 0 } chosen && IsEditableComboBox(role, info.PartStates))
+        {
+            if (!built)
+            {
+                _ = _name.Clear().Append(name);
+            }
+
+            Append(text, chosen);
+            (built, name) = (true, null);
+        }
+
         // A node given a separator and no name joins its children's names once they are written (JoinNames): until then it keeps
         // the name it has. A node's write may change its name, so the node above that joins its children's joins them again.
         bool joins = !built && name is null && tree.AccessibilityNameSeparatorOf(handle) is not null;
@@ -1729,7 +1741,12 @@ internal sealed class AccessibilityTree(UiTree tree)
         }
 
         string? value = info?.Value ?? source?.ValueText ?? tree.AccessibilityValueOf(handle);
-        if (value is null && !folded && ShowsValueInContent(role, info?.PartStates ?? AccessibilityStates.None) && FoldText(_value, handle))
+        if (
+            value is null
+            && !folded
+            && ShowsValueInContent(role, info?.PartStates ?? AccessibilityStates.None)
+            && FoldText(_value, handle, info?.Chosen)
+        )
         {
             value = Kept(_value, node.Value);
         }
@@ -2030,7 +2047,7 @@ internal sealed class AccessibilityTree(UiTree tree)
 
         folded =
             TakesNameFromContent(role, (app?.PartStates ?? AccessibilityStates.None) | (part?.PartStates ?? AccessibilityStates.None))
-            && FoldText(_name, handle);
+            && FoldText(_name, handle, role == SemanticsRole.ComboBox ? part?.Chosen : null);
         built = folded;
         return null;
     }
@@ -3408,11 +3425,18 @@ internal sealed class AccessibilityTree(UiTree tree)
         return n.Input is { Focusable: true } || tree.AccessibleChildrenOf(handle) is not null ? SemanticsRole.Group : SemanticsRole.None;
     }
 
-    // The text of the leaves of a node's subtree that have no role, in preorder, joined by one space, built in a buffer: returns
-    // whether there is any, so that a name of text makes no string (design §4.4.1, "The buffer of a name").
-    private bool FoldText(StringBuilder text, NodeHandle handle)
+    // The text of the leaves of a node's subtree that have no role, in preorder, joined by one space, or the text the part gives in
+    // its place, built in a buffer: returns whether there is any, so that a name of text makes no string (design §4.4.1, "The buffer of
+    // a name").
+    private bool FoldText(StringBuilder text, NodeHandle handle, string? given)
     {
         text.Clear();
+        if (given is not null)
+        {
+            _ = text.Append(given);
+            return text.Length > 0;
+        }
+
         AppendText(text, handle, top: true);
         return text.Length > 0;
     }
