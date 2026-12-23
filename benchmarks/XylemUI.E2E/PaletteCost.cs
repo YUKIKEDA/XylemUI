@@ -223,13 +223,13 @@ internal static class PaletteCost
         private readonly ScopeHandle _scope;
         private readonly Signal<bool> _open = Signal.Create(false);
         private readonly NodeHandle _target;
+        private readonly bool _counts;
         private TimeSpan _now = TimeSpan.FromSeconds(1);
         private int _typed;
         private int _highlighted;
         private int _layouts;
         private int _rowsMade;
         private int _titles;
-        private readonly bool _counts;
 
         public PaletteScene(Kind kind, bool counts = false)
         {
@@ -399,13 +399,11 @@ internal static class PaletteCost
             return (_layouts, _rowsMade, _titles);
         }
 
-        // The actions listed: the rows Down selects from the first until the selection stays, by the names assistive technology reads;
-        // 0 when the palette shows that nothing matches.
+        // The actions listed: the rows Down selects from the first, which an edit of the text selects, until the selection stays, by the
+        // names assistive technology reads; 0 when the palette shows that nothing matches.
         public int Matches()
         {
             _tree.Accessibility.Start();
-            Press(Key.Home, KeyModifiers.Control);
-            _frames.RunFrame();
             int count = 0;
             string? last = null;
             while (SelectedName() is { } name && name != last)
