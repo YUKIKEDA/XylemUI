@@ -317,13 +317,13 @@ public sealed class FluentTreeSelectTests
     /// <remarks>
     /// Preconditions:
     /// - A wrapped app of 560 by 360 drawn by WARP, in the variant's appearance, of the scene: "one", on the left a select of one with
-    ///   no value, one of many with Reports, 2026, and Pictures checked and at most 2 tags, and a disabled one, and on the right one of
-    ///   "Reports" with Archive not enabled; "many", a select of many with 2026 and Letters checked and Archive not enabled; "none", a
-    ///   select of one with a search.
+    ///   no value, one of many with 2026, Letters, and Pictures checked and at most 2 tags, and a disabled one, and on the right one of
+    ///   "Reports" with Archive not enabled; "many", a select of many with 2026 checked and Archive not enabled; "none", a select of
+    ///   one with a search.
     ///
     /// Steps:
-    /// - "one": focus the right select and press F4. "many": focus the select's field and press Down. "none": focus the field and
-    ///   type "zzz". Settle; compare the frame with the golden.
+    /// - "one": focus the right select and press F4. "many": focus the select's field, press Down, and press Right to open
+    ///   Documents. "none": focus the field and type "zzz". Settle; compare the frame with the golden.
     ///
     /// Expected:
     /// - The frame matches fluent-tree-select-{scene}-{variant}.png.
@@ -360,7 +360,7 @@ public sealed class FluentTreeSelectTests
                             Column(
                                     One(Signal.Create(string.Empty), folders),
                                     Many(
-                                        Signal.Create<IReadOnlySet<string>>(new HashSet<string> { "Reports", "2026", "Pictures" }),
+                                        Signal.Create<IReadOnlySet<string>>(new HashSet<string> { "2026", "Letters", "Pictures" }),
                                         folders,
                                         new TreeSelectOptions<Node, string> { MaxTags = 2 }
                                     ),
@@ -372,7 +372,7 @@ public sealed class FluentTreeSelectTests
                         .Gap(16)
                         .Padding(16)
                         .AlignItems(AlignItems.FlexStart),
-                    "many" => Left(target = Many(Signal.Create<IReadOnlySet<string>>(new HashSet<string> { "2026", "Letters" }), folders, noArchive))
+                    "many" => Left(target = Many(Signal.Create<IReadOnlySet<string>>(new HashSet<string> { "2026" }), folders, noArchive))
                         .Padding(16),
                     _ => Left(target = One(Signal.Create("Reports"), folders, new TreeSelectOptions<Node, string> { Search = true })).Padding(16),
                 },
@@ -396,6 +396,8 @@ public sealed class FluentTreeSelectTests
             if (scene == "many")
             {
                 _ = app.Keyboard.Press(Key.Down);
+                _ = app.PumpAndSettle();
+                _ = app.Keyboard.Press(Key.Right);
             }
             else
             {
