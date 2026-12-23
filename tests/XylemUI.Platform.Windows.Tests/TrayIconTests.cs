@@ -1,7 +1,10 @@
+using TerraFX.Interop.Windows;
+using static TerraFX.Interop.Windows.Windows;
+
 namespace XylemUI.Platform.Windows.Tests;
 
 // The tray's parts that need no OS call (row D6, design §6.0.3, "トレイ"): the icon's pixels at each scale, and the list of icons
-// through TaskbarCreated and an icon the notification area did not take.
+// through TaskbarCreated and an icon the notification area did not take, and what the icon's callbacks call.
 public sealed class TrayIconTests
 {
     /// <summary>
@@ -124,6 +127,45 @@ public sealed class TrayIconTests
         Assert.Same(exact, TrayIconList.Cut(exact));
         Assert.Equal(longer[..127], TrayIconList.Cut(longer));
         Assert.Equal(pair[..126], TrayIconList.Cut(pair));
+    }
+
+    /// <summary>
+    /// A click, a double click, Enter, and Space each call <c>Invoked</c> once, and the menu key opens the menu at the callback's
+    /// point (design §6.0.3, "キー操作").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A reader of the callbacks with a double-click time of 500 ms.
+    ///
+    /// Steps:
+    /// - Give icon 1 a click (<c>NIN_SELECT</c>); a double click (<c>NIN_SELECT</c>, <c>WM_LBUTTONDBLCLK</c>, <c>NIN_SELECT</c>);
+    ///   Enter (<c>NIN_KEYSELECT</c> twice at 1,000 ms); Space twice, a second apart (<c>NIN_KEYSELECT</c> at 2,000 and 3,000 ms);
+    ///   then <c>WM_CONTEXTMENU</c> at (-5, 700). Give icon 2 a click.
+    ///
+    /// Expected:
+    /// - <c>Invoked</c> saw icon 1 five times (the click, the double click, Enter, and each Space), then icon 2.
+    /// - The menu opened once, for icon 1 at (-5, 700).
+    /// </remarks>
+    [Fact]
+    public void Callbacks_CallInvokedOncePerChoice()
+    {
+        var invoked = new List<ushort>();
+        var menus = new List<(ushort, int, int)>();
+        var input = new TrayIconInput { Invoked = invoked.Add, OpenMenu = (id, x, y) => menus.Add((id, x, y)) };
+
+        input.Receive(1, NIN_SELECT, 0, 0, 0, 500);
+        input.Receive(1, NIN_SELECT, 0, 0, 100, 500);
+        input.Receive(1, WM.WM_LBUTTONDBLCLK, 0, 0, 200, 500);
+        input.Receive(1, NIN_SELECT, 0, 0, 250, 500);
+        input.Receive(1, NIN_KEYSELECT, 0, 0, 1000, 500);
+        input.Receive(1, NIN_KEYSELECT, 0, 0, 1000, 500);
+        input.Receive(1, NIN_KEYSELECT, 0, 0, 2000, 500);
+        input.Receive(1, NIN_KEYSELECT, 0, 0, 3000, 500);
+        input.Receive(1, WM.WM_CONTEXTMENU, -5, 700, 4000, 500);
+        input.Receive(2, NIN_SELECT, 0, 0, 5000, 500);
+
+        Assert.Equal([1, 1, 1, 1, 1, 2], invoked);
+        Assert.Equal([(1, -5, 700)], menus);
     }
 
     private static byte[] Picture(int side) => new byte[side * side * 4];
