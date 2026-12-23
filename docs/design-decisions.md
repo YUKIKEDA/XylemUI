@@ -425,6 +425,14 @@ Rejected:
   - アプリのフォントを持たず、OS のフォントだけを探す（Flutter・Avalonia・GPUI は、どれもバイト列からアプリのフォントを登録できる。ブランドの書体もアイコンのフォントも描けない。IC1 の Grill の Q6、Issue #708）
   - 登録したフォントを消す口を持つ（Avalonia の `RemoveFontCollection`。GPUI と Flutter は持たず、消す要件が無い。消すと、そのフォントを持つ測った文字とアトラスの字形を捨て直すことになる）
   - 登録の前に測った文字を測り直さない（測った文字が、登録の前に選んだ OS のフォントのまま残る。GPUI は登録で行の layout のキャッシュを捨てる）
+  - OS のフォントの変化に付いていかず、起動し直すまで作った時の集まりを使う（WinUI と Chromium のブラウザーのプロセスの形。Issue #1750 でオーナーが「付いていく」に決定。新しいフォントは、アプリを起動し直すまで一覧にも描画にも出ない。Flutter 3.47.8 は付いていく。§4.5「OS のフォントの変化」）
+  - 変化を窓の `WM_FONTCHANGE` で知る（Flutter のひな形の形。窓が 1 つも無い間は受けられない。DirectWrite の期限切れのイベントは、窓によらず、フォントの更新でも立つ。内部の選択、Issue #1750 のコメント）
+  - 毎フレームか、時間ごとに `GetSystemFontCollection` の `checkForUpdates` で確かめる（何も変わらない間も OS に尋ねる。イベントを待つ形は、変わるまで何もしない）
+  - `IFontProvider.FontsChanged` を必須にせず、書かない提供元には変化が無いものとする（既定の実装を持つメンバーにする形。Issue #1750 でオーナーが「必須にする」に決定、https://github.com/YUKIKEDA/XylemUI/issues/1750#issuecomment-7993573716 。`FontFamilies` も必須で、Skia と Avalonia も一覧の口を必ず実装させる。§13.1「フォントの選択」）
+  - 変化の時に、開いていたフォントをすぐに閉じる（前のフレームの表示リストがそのフォントのグリフを指しうる。退いたフォントは、すべての窓が次のフレームを描いた後に閉じる）
+  - アプリが持ち続ける `TextLayout` を、アプリが組み直すまで古いフォントで描く（Skia の参照の数で面を生かす形。Flutter のアプリの `TextPainter` は、`systemFonts` を聞いて組み直すまで古いままである。同じ窓で木の文字と描画関数の文字のフォントが食い違い、`TextLayout` に `Dispose` が無いので閉じる時が GC に依る。Issue #1750 でオーナーが「描く時に組み直す」に決定、https://github.com/YUKIKEDA/XylemUI/issues/1750#issuecomment-7994247635）
+  - OS から消されたフォントを、アプリが終わるまで開いておく（メモリが残り、写像したファイルを OS が消せないことがある。Issue #1750 でオーナーが「描き直したら閉じる」に決定、https://github.com/YUKIKEDA/XylemUI/issues/1750#issuecomment-7994247635）
+  - 起動中に入ったフォントを、代わりの文字には次の起動から使う（集まりだけ取り直し、フォールバックは作った時のまま。Issue #1750 でオーナーが「すぐ使う」に決定、https://github.com/YUKIKEDA/XylemUI/issues/1750#issuecomment-7994247635）
 
 ---
 
@@ -845,6 +853,19 @@ Rejected:
   - ZString をテキストの書き込みに使う（ビルダーが自分のバッファを持つのでノードのバッファへのコピーが残る。.NET 6 以降は補間文字列ハンドラで同じことができる）
   - Core に公開の木の検索 API を持つ（アプリは `Element` を保持しており不要。検索は `XylemUI.Testing` に置く）
   - CSS の margin collapsing / float / inline formatting context の再現
+
+---
+
+## 止まれないバネ（Issue #1162）
+
+Decision（PR #1720 のレビューの B1 でオーナーが決定）:
+  剛性・減衰・質量のどれかが 0 以下か、有限でない値のバネを `Fling` と `SpringTo` に渡すと、`ArgumentOutOfRangeException` を投げ、何も始めない。減衰が 0 のバネも、これに当たる（設計書 §2.14「バネの進め方」）。
+
+Reason:
+  減衰が 0 のバネは止まらずに揺れ続け、目標で静止しない。アニメーションは時計の一覧に残り、フレームを予約し続け、`PumpAndSettle` も終わらない。
+
+Rejected:
+  - 減衰が 0 のバネを受け付ける（Flutter 3.47.8 の形。`SpringDescription` の作り方は値を確かめず（`packages/flutter/lib/src/physics/spring_simulation.dart` 27 行目）、減衰が 0 なら `_UnderdampedSolution` の減り方 `r` が 0 になり、揺れが減らない（同 362〜369 行目）。GPUI は減衰を有限で 0 以上と決める（zed v1.25.3 の `crates/gpui/src/spring.rs` 10〜11 行目））（止まらない動きで、上の理由のとおりフレームを予約し続ける）
 
 ---
 
@@ -2408,6 +2429,18 @@ Rejected:
     - 放した後に `IDXGIDevice3::Trim` を呼ぶ（13・18・25 MB で止まるが、中央値 0.46〜3.05 ms、最大 9.7 ms かかり、120 Hz の 1 フレーム 8.33 ms を超える）
     - 絵を放すだけにする（開閉の間に 20 フレームを置いても最大 145〜150・280・525 MB まで増える。間を置かないと 238〜245・464〜490・825〜875 MB）
     - 放さずに、次に開く時に使い回す（増え方は `Flush` と同じだが、閉じている間も絵を持ち、Q29 の決定に反する）
+  - 実装の 9c（TabOverview の Fluent の見た目）で退けた形（2026-12-23 にオーナーが決定。https://github.com/YUKIKEDA/XylemUI/issues/1258#issuecomment-7973513013 と https://github.com/YUKIKEDA/XylemUI/issues/1258#issuecomment-7973554787 ）
+    - カードを、閉じるボタンを絵の右上に重ねる libadwaita の形（`adw-tab-thumbnail.ui`）にする
+    - 選んだタブのカードを、Fluent の選んだ見た目だけで示す、または印を付けない
+    - 地を、カードと同じ colorNeutralBackground1 にする
+    - 新しいタブのボタンに ＋ だけを出す
+    - アプリがカード全体を渡す（`DocumentTabStrip` と同じく、題名とアイコンだけを受け取る）
+  - 実装の 9c の残りの見た目で退けた形（2026-12-23 にオーナーが決定。https://github.com/YUKIKEDA/XylemUI/pull/1696#issuecomment-7985422034 と https://github.com/YUKIKEDA/XylemUI/pull/1696#issuecomment-7985566481 ）
+    - 閉じるボタンの × を 20 にする（Fluent v9 の Small のアイコンだけのボタン、`useButtonStyles.styles.ts` 526〜529 行目）
+    - タブが無い時と見つからない時に、大きなアイコンも出す（libadwaita の `adw-tab-overview.ui` 91〜116 行目）
+    - フォーカスの輪をカードの外側に描く（libadwaita の `_tab-view.scss` 171〜173 行目）
+    - 画面の端の余白 16 と上下の間 12 を、もっと詰める
+    - ハイコントラストの閉じるボタンの枠を、ポインタが乗った時だけ出す（WinUI のタブ、`TabView_themeresources.xaml` 217〜219 行目）
   - 実装の 8 つ目の PR で出た 4 つの選択（2026-12-22 にオーナーが決定、https://github.com/YUKIKEDA/XylemUI/pull/1557#issuecomment-7947738634 ）とアクションの名前（https://github.com/YUKIKEDA/XylemUI/pull/1557#issuecomment-7947748519 ）で退けた形:
     - 探して選んだタブのカードが無い時に、フォーカスを探す欄に残す
     - 子が入れ替わる動きの間も、まだ用意できていない絵を描く
@@ -2971,6 +3004,31 @@ Rejected:
   - 入力をウィンドウへ `PostMessage` で直に送る（OS の入力のキューを通らず、フレームワークによって受け取る経路が違う。R3 の Grill）
 
 ---
+
+## 動いているアプリを調べる道具（行 D8）
+
+Decision（2026-12-23 にオーナーが推奨の案を選んで決定。記録は [Issue #171](https://github.com/YUKIKEDA/XylemUI/issues/171)）:
+  アプリの中の画面と外からの口を、1 つの調べる層の上に作る。開発中と、頼んだ発行だけで動く。パッケージ `XylemUI.DevTools` と `DevTools.Enable()` の 1 行で入れる。見ることと入力を送ることができる。設計書 §12.6。
+
+Rejected:
+  - アプリの中の画面だけ: AI のループ（§0）が使えない
+  - 外からの口と、別のアプリの画面: 配る物が増える
+  - 開発中の実行だけ: 配る物に近い NativeAOT で時間を測れない
+  - いつも入れておく: 普通の発行に、入力を受ける口と大きさが残る
+  - 何も書かずに入る: 使わないアプリに通信と画面のコードが入る
+  - PC 内のポートと合い言葉: 合い言葉を渡す手順が増え、OS の権限で守れない
+  - 記録をすべて頼んだ時だけにする: カクついた後に開いても、何も残っていない
+  - 記録をすべていつもする: 調べていない時も遅くなる
+  - 描き直した理由を部品と種類だけにする: 直す行が分からない
+  - 描き直した理由に、状態に付けた名前を出す: アプリが状態に名前を書く手間が要る
+  - 部品の場所を、はじめからビルドの時に埋め込む: 開発中の記録で足りるかを先に測る。遅すぎれば比べ直す
+  - 道具の画面をアプリの窓の右側に出す: アプリの大きさと配置が変わる
+  - 道具の画面をアプリの上に重ねる: アプリの一部が見えない
+  - 命令の名前を、ほかの開発者ツールにそろえる: 試した手順をテストに写す時に、名前を直す
+  - `click` を足さず、フォーカスを移して Enter を送る: ポインタで押した時の動きを試せない
+  - 端末の出力をいつも JSON にする: 人が読みにくい
+  - アプリが 2 つ以上なら、最後に使ったアプリを相手にする: 違うアプリに入力を送ることがある
+  - 外からの口を、アプリが頼むまで閉じておく: `DevTools.Enable()` の 1 行だけでは、端末と AI から使えない
 
 ## デザインシステム / Gallery
 
