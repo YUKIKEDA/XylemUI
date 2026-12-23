@@ -334,6 +334,9 @@ internal sealed class AppCore : IDisposable
         }
 
         Current = current;
+
+        // What a cleanup closes is destroyed below, after the root it belongs to (CloseNow).
+        _closing++;
         List<Exception>? errors = null;
         Try(() => Scope.Dispose(RootScope), ref errors);
 
@@ -398,13 +401,19 @@ internal sealed class AppCore : IDisposable
         {
             _closing--;
             EndWithLastWindow();
-            if (inFlow)
+
+            // Not for a window that a cleanup or a handler of Closed closes: the root of the one that is closing is not gone yet, and
+            // the outermost close destroys both.
+            if (_closing == 0)
             {
-                _host!.Post(DestroyClosed);
-            }
-            else
-            {
-                DestroyClosed();
+                if (inFlow)
+                {
+                    _host!.Post(DestroyClosed);
+                }
+                else
+                {
+                    DestroyClosed();
+                }
             }
         }
     }

@@ -224,6 +224,94 @@ public sealed class AppWindowsTests
     }
 
     /// <summary>
+    /// The OS's window of a window that is closing goes after its root, also when a cleanup of the root closes another window: the next
+    /// window becomes active, and runs its focus handlers, only then.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An app of three windows: the first has a focused box that counts the focus it gets; the root of the third, which is active,
+    ///   closes the second when it is disposed.
+    ///
+    /// Steps:
+    /// - Close the third; in the cleanup, after the second closed, read the count and whether the first window is active.
+    ///
+    /// Expected:
+    /// - In the cleanup no focus came and the first window is not active; after it one came, and the first window is active.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task ClosingAnotherWindowInACleanup_KeepsTheOSWindowUntilTheRootIsGone()
+    {
+        int focused = 0;
+        Element box = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            box = Box().Focusable().On(FocusEventKind.FocusIn, EventPhase.Bubble, (in FocusEvent _) => focused++)
+        );
+        Assert.True(app.Windows[0].Focus(box));
+        WindowHandle second = XylemApp.OpenWindow(Box);
+        (bool Open, int Focused, bool Active)? inside = null;
+        WindowHandle third = XylemApp.OpenWindow(() =>
+        {
+            Scope.OnCleanup(() =>
+            {
+                second.Close();
+                inside = (second.IsOpen, focused, app.Windows[0].IsActive);
+            });
+            return Box();
+        });
+        focused = 0;
+
+        third.Close();
+        _ = app.PumpAndSettle();
+
+        Assert.Equal((false, 0, false), inside);
+        Assert.Equal(1, focused);
+        Assert.True(app.Windows[0].IsActive);
+    }
+
+    /// <summary>
+    /// An app that ends with windows open keeps the OS's window of each until its root is gone, also when a cleanup of the root closes
+    /// the window.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The rules of an app (<see cref="AppCore"/>) over the windows of a headless one. Its one window, which is active, closes itself
+    ///   when its root is disposed.
+    ///
+    /// Steps:
+    /// - Dispose the app with the window open; in the cleanup, after the close, read whether the headless app's own window is active.
+    ///
+    /// Expected:
+    /// - Not in the cleanup; after it the window is.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Dispose_WithAWindowThatClosesItself_KeepsTheOSWindowUntilTheRootIsGone()
+    {
+        await using HeadlessApp host = await HeadlessApp.StartAsync(Box);
+        bool? inside = null;
+        using (var app = new AppCore("AppWindowsTests", host, QuitMode.Explicit))
+        {
+            WindowHandle window = null!;
+            window = app.OpenWindow(
+                () =>
+                {
+                    Scope.OnCleanup(() =>
+                    {
+                        window.Close();
+                        inside = host.Windows[0].IsActive;
+                    });
+                    return Box();
+                },
+                null
+            );
+        }
+
+        Assert.False(inside);
+        Assert.True(host.Windows[0].IsActive);
+    }
+
+    /// <summary>
     /// The start function ends the app only when it opened windows and closed them all; closing one in the middle of it ends nothing.
     /// </summary>
     /// <remarks>
