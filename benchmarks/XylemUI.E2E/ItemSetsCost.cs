@@ -12,19 +12,22 @@ namespace XylemUI.E2E;
 // What the places of the items of a menu and of radio groups cost the rest of a window (Issue #1623, design §4.4.1, "Level, place, and
 // count"; PR #1629's review, B1): a list that scrolls beside them puts nodes in and takes them out each frame. No window opens and
 // nothing is drawn: 800 x 600 at scale 1, text by DirectWrite. A list of 400 x 600 over 10,000 rows 20 high, each a row of two boxes,
-// made with VirtualFor; beside it, in one scene (none_) nothing, and in the other (sets_) ten radio groups of five radios and an open
-// menu of ten items. The scene uses what main had before PR #1629, so the same file builds there.
+// made with VirtualFor; beside it nothing (none_), one radio group of five radios (one_), or ten such groups and an open menu of ten
+// items (sets_). The scene uses what main had before PR #1629, so the same file builds there.
 //
 // Each workload is 2,000 frames timed after 400 unmeasured, the position set and the frame together: *_us_p50 and *_us_p95, and the
 // bytes of a frame.
 // - row: the list moves by one row a frame: a row or two is made and dropped.
 // - page: the list moves by its height a frame: thirty rows are.
+// - add: 1,000 empty boxes are put, one by one, into a box ten boxes deep in no group, in one batch as a For puts its rows in, and
+//   taken out with one call; the boxes are kept. In a tree with a group each box put in looks up its parents for the nearest group.
 // - item (sets_ only): the second radio of the first group is hidden and shown by turns: the places of one group are counted.
 internal static class ItemSetsCost
 {
     private const int Warm = 400;
     private const int Frames = 2_000;
     private const int Rows = 10_000;
+    private const int Added = 1_000;
     private const float RowHeight = 20;
     private const float Height = 600;
 
@@ -36,13 +39,13 @@ internal static class ItemSetsCost
         _ = Stopwatch.GetTimestamp();
         _ = Stopwatch.Frequency;
         using var report = new Report("item-sets");
-        foreach (bool sets in new[] { false, true })
+        foreach ((string prefix, int groups) in new[] { ("none_", 0), ("one_", 1), ("sets_", 10) })
         {
-            string prefix = sets ? "sets_" : "none_";
-            using var scene = new SetsScene(sets);
+            using var scene = new SetsScene(groups);
             scene.Write(report, prefix + "row", () => scene.Scroll(RowHeight));
             scene.Write(report, prefix + "page", () => scene.Scroll(Height));
-            if (sets)
+            scene.Write(report, prefix + "add", scene.AddAndTakeOut);
+            if (groups > 1)
             {
                 scene.Write(report, prefix + "item", scene.Toggle);
             }
@@ -57,13 +60,15 @@ internal static class ItemSetsCost
         private readonly GlyphAtlas _atlas = new(static () => new DirectWriteGlyphRasterizer());
         private readonly VirtualListState _list = new();
         private readonly Signal<Visibility> _shown = Signal.Create(Visibility.Visible);
+        private readonly NodeHandle[] _added = new NodeHandle[Added];
         private readonly UiTree _tree;
         private readonly WindowFrames _frames;
         private readonly ScopeHandle _scope;
+        private NodeHandle _deep;
         private float _offset;
         private int _made;
 
-        public SetsScene(bool sets)
+        public SetsScene(int groups)
         {
             _tree = new UiTree(new TextContext(_fonts));
             NodeHandle root = _tree.CreateNode(new LayoutStyle());
@@ -91,7 +96,20 @@ internal static class ItemSetsCost
                                 },
                                 _list
                             );
-                        return sets ? Row(list, Column([.. Enumerable.Range(0, 10).Select(Group)]).Menu(open, Items)) : Row(list);
+                        for (int i = 0; i < Added; i++)
+                        {
+                            _added[i] = Box().Node;
+                        }
+
+                        Element deep = Box();
+                        _deep = deep.Node;
+                        for (int i = 0; i < 9; i++)
+                        {
+                            deep = Box(deep);
+                        }
+
+                        Element beside = Column([.. Enumerable.Range(0, groups).Select(Group)]);
+                        return Row(list, deep, groups > 1 ? beside.Menu(open, Items) : beside);
                     };
                     _tree.AppendChild(root, Localization.Provide(Signal.Create(CldrLocales.En), window).Node);
                 });
@@ -104,7 +122,7 @@ internal static class ItemSetsCost
             _frames.RunFrame();
             open.Set(true);
             _frames.RunFrame();
-            if (_tree.Popups.Count != (sets ? 1 : 0))
+            if (_tree.Popups.Count != (groups > 1 ? 1 : 0))
             {
                 throw new InvalidOperationException("The menu did not open.");
             }
@@ -115,6 +133,18 @@ internal static class ItemSetsCost
         {
             _offset = _offset + by > (Rows * RowHeight) - Height ? 0 : _offset + by;
             _list.Scroll.ScrollTo(new Vector2(0, _offset));
+        }
+
+        public void AddAndTakeOut()
+        {
+            ReactiveRuntime.Batch(() =>
+            {
+                foreach (NodeHandle node in _added)
+                {
+                    _tree.AppendChild(_deep, node);
+                }
+            });
+            _tree.DetachChildren(_deep);
         }
 
         public void Toggle() => _shown.Set(_shown.Peek() == Visibility.Visible ? Visibility.Hidden : Visibility.Visible);

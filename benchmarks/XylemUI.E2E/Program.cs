@@ -100,8 +100,9 @@
 //                              (row B4, FlipViewCost.cs)
 //   layout-roots [leaves]      no window: a root column of text leaves (10,000 by default) whose size the root sets, set to another
 //                              value and back: the setter's time and the layout pass after it (Issue #1558, LayoutRootsCost.cs)
-//   item-sets                  no window: a list of 10,000 rows that scrolls a row and a page a frame, alone and beside ten radio
-//                              groups and an open menu, and one radio hidden and shown (Issue #1623, ItemSetsCost.cs)
+//   item-sets                  no window: a list of 10,000 rows that scrolls a row and a page a frame, and 1,000 boxes added
+//                              and taken out: beside no radio group, one, and ten with an open menu; and one radio hidden and
+//                              shown (Issue #1623, ItemSetsCost.cs)
 //   swipe                      no window: a set of tabs of twenty pages of 2,002 nodes whose stack swipes: the frames of the
 //                              drag's start, its moves, the release, the spring, and the rest, on and back, and the app's switch,
 //                              timed by stage, with their bytes (row B5, SwipeCost.cs)
