@@ -10,7 +10,7 @@ namespace XylemUI;
 /// <param name="colorSpace">The color space its colors are interpolated in.</param>
 internal sealed class GradientLayer(GradientKind kind, GradientColorSpace colorSpace)
 {
-    // Fewer stops than these are kept whatever they add, and a stop that changes a color by less than Unseen is dropped (Thin).
+    // How many stops a picture may keep at least while each is seen, and the change of a channel below which none is (Thin).
     private const int StopsKept = 32;
     private const float Unseen = 1f / 4096;
 
