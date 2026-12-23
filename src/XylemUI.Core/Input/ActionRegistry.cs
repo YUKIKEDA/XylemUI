@@ -26,23 +26,28 @@ public static class ActionRegistry
     /// </summary>
     /// <remarks>
     /// The list is made again only after a registration adds a name; reading it again returns the same list and allocates nothing.
-    /// A list read before a registration keeps the names it had.
+    /// A list read before a registration keeps the names it had. A read of the made list takes no lock, so that another thread in
+    /// the registry does not make it wait: the first wait on a lock makes the lock's wait event, which a CI run counted as 280
+    /// bytes in one read (Issue #1781).
     /// </remarks>
-    public static IReadOnlyList<string> Names
-    {
-        get
-        {
-            lock (Gate)
-            {
-                if (_names is null)
-                {
-                    string[] names = [.. ByName.Keys];
-                    Array.Sort(names, StringComparer.Ordinal);
-                    _names = Array.AsReadOnly(names);
-                }
+    public static IReadOnlyList<string> Names => Volatile.Read(ref _names) ?? MakeNames();
 
-                return _names;
+    // Makes the list under the lock; a registration that adds a name sets it to null under the same lock, and a list made after
+    // that registration holds its name.
+    private static System.Collections.ObjectModel.ReadOnlyCollection<string> MakeNames()
+    {
+        lock (Gate)
+        {
+            System.Collections.ObjectModel.ReadOnlyCollection<string>? made = _names;
+            if (made is null)
+            {
+                string[] names = [.. ByName.Keys];
+                Array.Sort(names, StringComparer.Ordinal);
+                made = Array.AsReadOnly(names);
+                Volatile.Write(ref _names, made);
             }
+
+            return made;
         }
     }
 
@@ -93,7 +98,7 @@ public static class ActionRegistry
 
             ByName.Add(name, create);
             ByType.Add(actionType, name);
-            _names = null;
+            Volatile.Write(ref _names, null);
             if (set is not null)
             {
                 Setters.Add(name, set);
