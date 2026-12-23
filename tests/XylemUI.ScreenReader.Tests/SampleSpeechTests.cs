@@ -749,6 +749,44 @@ public sealed class SampleSpeechTests
     }
 
     /// <summary>
+    /// Row B4's Fluent property grid (13f) reads an editor by its item's name and description, and the "Reset to default" button
+    /// that shows once the value changes by its own name.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/PropertyGrid: the search field above nine items, the first "Title", described "The text in the window's title bar",
+    ///   a text field holding "Untitled" with a reset.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Tab to the search field and on to Title's editor; type x; Shift+Tab to the reset button that shows.
+    ///
+    /// Expected:
+    /// - The search field is read by "検索" ("Search" in en); Title's editor by "Title" and its description; the button by "既定に戻す"
+    ///   ("Reset to default" in en).
+    /// </remarks>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void PropertyGrid_WalkedWithTheKeys_ReadsTheNamesAndTheResetButton(string locale)
+    {
+        var keys = new KeySteps();
+        int search = keys.Add("tab");
+        int editor = keys.Add("tab");
+        _ = keys.Add("x");
+        int reset = keys.Add("shift+tab");
+
+        SpeechLog log = NvdaRun.Run("PropertyGrid", locale, keys.Text);
+
+        void Heard(int step, string part) =>
+            Assert.True(log[step].Any(said => said.Contains(part, StringComparison.Ordinal)), $"Step {step} does not say \"{part}\".\n{log}");
+        Heard(search, log.InLocale("検索", "Search"));
+        Heard(editor, "Title");
+        Heard(editor, "The text in the window's title bar");
+        Heard(reset, log.InLocale("既定に戻す", "Reset to default"));
+    }
+
+    /// <summary>
     /// Row B5's navigation view (PR #1394's checklist) is a navigation group whose items are read with their selection, position,
     /// level, and expand state.
     /// </summary>

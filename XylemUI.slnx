@@ -27,6 +27,7 @@
     <Project Path="samples/Calendar/Calendar.csproj" />
     <Project Path="samples/TreeList/TreeList.csproj" />
     <Project Path="samples/Table/Table.csproj" />
+    <Project Path="samples/PropertyGrid/PropertyGrid.csproj" />
     <Project Path="samples/TitleBar/TitleBar.csproj" />
   </Folder>
   <Folder Name="/src/">
