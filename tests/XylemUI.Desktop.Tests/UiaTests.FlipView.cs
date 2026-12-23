@@ -44,7 +44,11 @@ public sealed unsafe partial class UiaTests
                             .Width(200)
                             .Height(100)
                     ),
-                new WindowOptions("UIA flip view", 400, 300),
+                new WindowOptions("UIA flip view", 400, 300)
+                {
+                    SupportedLocales = [CldrLocales.En],
+                    ResolveLocale = static (_, supported) => supported[0],
+                },
                 useWarp: true
             );
             HWND hwnd = window.Window.Hwnd;
