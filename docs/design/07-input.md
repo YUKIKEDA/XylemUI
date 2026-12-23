@@ -797,7 +797,7 @@ public enum KeyCaptureEnd : byte
 - **費用（提案）:** 窓ごとの `WindowInput` が、モードのノードと 2 つの関数を 1 組だけ持つ。ノードごとの欄は足さない。モードを使わないアプリの、キー 1 回の割り当ては増やさない。モードの間のキー 1 回も 0 B にする（始める時の関数の分は割り当てる）。
 - **確かめ方（§12.1 の層。提案）:**
   - `XylemUI.Core.Tests`: モードの間、キーマップの行のキー、続けて押す形の初めのキー、Alt だけの押下、Alt+文字、F10、Tab、Esc がノードに届き、動作、祖先のハンドラ、アクセスキー、メニューバー、下線のどれも働かないこと。終わった後は、どれも元どおりに働くこと。4 つの終わる道と `KeyCaptureEnd` の値、`onEnded` が 1 回だけで FocusOut より先であること。Esc の 3 回は、間を何秒空けても終わり、ハンドラが投げても終わり、間に別のキーを挟むと数え直し、繰り返しでは終わらないこと。始められない場合。モードを使わない時と、モードの間のキー 1 回の割り当て
-  - `XylemUI.Platform.Windows.Tests`（窓を開くので CI）: モードの間の Alt+F4 で窓が閉じず、Alt+Space でシステムメニューが開かないこと。モードの後の Alt+F4 で閉じること
+  - `XylemUI.Platform.Windows.Tests`（窓を開くので CI）: この行で OS の層は変えない。Core が受けたと返した `WM_SYSKEYDOWN` の Alt+F4 で窓が閉じないことは、今ある `Win32WindowKeyboardTests.KeyMessage_Handled_ReturnsZero` が確かめている。受けなかった Alt+F4 で窓が閉じることは、`DefWindowProc` が本物のキーボードの状態を読むので、`SendMessage` のテストでは確かめられない（同じテストの注記）
 
 ### 7.1 フォーカス順序
 
