@@ -248,6 +248,72 @@ public sealed class FontPickerTests
         _ = PerformanceAssert.DoesNotAllocate(1_000, Step);
     }
 
+    /// <summary>
+    /// A list with no family takes the keys all the same: none goes on to the nodes behind it, and Esc and Tab close it, as those of
+    /// a select do (Issue #1191).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A font picker of 300 families whose filter keeps none, focused, in a node that counts the downs of keys that come to it; a
+    ///   focusable box after the picker.
+    ///
+    /// Steps:
+    /// - Enter, which opens the list. Down, Up, Home, End, PageDown, PageUp, Enter, Space; settle; read the count, the popups, and the
+    ///   value. Esc; read the popups and the focus. Enter, then Tab; read the popups and the focus.
+    ///
+    /// Expected:
+    /// - No down came to the node behind while the list was open; one popup; the value kept. After Esc, no popup and the picker
+    ///   focused. After Tab, no popup and the box after it focused.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task List_WithNoFamily_KeepsTheKeys()
+    {
+        Signal<string?> value = Signal.Create<string?>("F150");
+        int behind = 0;
+        Element box = default;
+        Element after = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+                Column(
+                        box = FontPicker(
+                                value,
+                                family => Elements.Text(family.DisplayName).Height(20),
+                                new FontPickerOptions { Filter = static _ => false }
+                            )
+                            .Width(150),
+                        after = Box().Width(300).Height(30).Focusable()
+                    )
+                    .On(KeyEventKind.Down, EventPhase.Bubble, (in KeyEvent _) => behind++),
+            new HeadlessOptions { Fonts = static () => new ListedFonts(Many()) }
+        );
+        _ = app.PumpAndSettle();
+        Assert.True(app.Focus(box));
+
+        Press(Key.Enter);
+        behind = 0;
+        foreach (Key key in new[] { Key.Down, Key.Up, Key.Home, Key.End, Key.PageDown, Key.PageUp, Key.Enter, Key.Space })
+        {
+            Press(key);
+        }
+
+        (int Behind, int Popups, string? Value) opened = (behind, app.Popups.Count, value.Peek());
+        Press(Key.Escape);
+        (int Popups, NodeHandle Focused) escaped = (app.Popups.Count, app.Tree.Focus.Focused);
+        Press(Key.Enter);
+        Press(Key.Tab);
+
+        Assert.Equal((0, 1, "F150"), opened);
+        Assert.Equal((0, box.Node), escaped);
+        Assert.Equal((0, after.Node), (app.Popups.Count, app.Tree.Focus.Focused));
+
+        void Press(Key key)
+        {
+            _ = app.Keyboard.Press(key);
+            _ = app.PumpAndSettle();
+        }
+    }
+
     private static FontFamilyName[] Many() =>
         [
             .. Enumerable

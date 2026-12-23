@@ -83,6 +83,7 @@ internal sealed partial class WindowInput
         tree.Popups.ModalOpened = ReleaseCapturesBehind;
         tree.HoldsPointer = HoldsPointerIn;
         tree.Actions.Fallback = RunCoreAction;
+        tree.Focus.KeyCaptureChanged = ForgetKeys;
         tree.Actions.FallbackCan = CanRunCoreAction;
     }
 
@@ -163,7 +164,8 @@ internal sealed partial class WindowInput
         ReactiveRuntime.EnterBatch();
         try
         {
-            return RouteText(_tree.Focus.KeyTarget, input);
+            // Text that no key made (SendInput's) is dropped while a node captures the keys (design §7).
+            return _tree.Focus.KeyCapture is { Active: true } || RouteText(_tree.Focus.KeyTarget, input);
         }
         finally
         {
@@ -358,7 +360,15 @@ internal sealed partial class WindowInput
         if (input.Kind == KeyEventKind.Down)
         {
             focus.SetLastInputWasKeyboard(true);
+        }
 
+        if (TakeCaptured(input))
+        {
+            return true;
+        }
+
+        if (input.Kind == KeyEventKind.Down)
+        {
             // Alt shows the access keys (design §13.1, "Access keys"), as Windows' menus do.
             if (input.Key is Key.LeftAlt or Key.RightAlt)
             {
@@ -388,6 +398,31 @@ internal sealed partial class WindowInput
         }
 
         return DeliverKey(input, altUpAlone);
+    }
+
+    // Gives a key to the node that captures the keys, and to nothing else (design §7, "Taking the keys as they come"). Returns whether
+    // a node does.
+    private bool TakeCaptured(in KeyInput input)
+    {
+        if (_tree.Focus.KeyCapture is not { Active: true } capture)
+        {
+            return false;
+        }
+
+        if (capture.Deliver(this, input))
+        {
+            _tree.Focus.EndKeyCapture(KeyCaptureEnd.Escaped);
+        }
+
+        return true;
+    }
+
+    // Forgets the keys kept for a longer binding, and an Alt that went down alone, as a key capture begins or ends: a key of one side
+    // does not act on the other.
+    private void ForgetKeys()
+    {
+        ClearPendingKeys();
+        _altAlone = false;
     }
 
     // The rest of a key's delivery, after the keymap: the key handlers, then the defaults no handler stopped. Tab, Esc, and the
