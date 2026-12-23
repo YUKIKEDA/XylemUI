@@ -115,6 +115,38 @@ public sealed class LayoutGuardTests(UiThreadFixture ui)
     private static readonly IntrinsicWidthsFunc TenWide = static _ => new IntrinsicWidths(10, 10, DependsOnHeight: false);
 
     /// <summary>
+    /// An aspect ratio that is not finite is none, as one that is not positive is (Issue #1188): through it, a side would be infinite.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A column of 300 x 100 holding a row with a leaf of 10 x 10, 10 high with an aspect ratio of +Infinity, and a leaf of
+    ///   10 x 10 after it.
+    ///
+    /// Steps:
+    /// - Read the style's ratio; lay it out; read the leaves' rectangles.
+    ///
+    /// Expected:
+    /// - The ratio is NaN; (0, 0, 10 x 10) and (10, 0, 10 x 10). With the ratio, the first was infinitely wide and the second at x
+    ///   Infinity.
+    /// </remarks>
+    [Fact]
+    public void AspectRatio_NotFinite_IsNone() =>
+        ui.Invoke(() =>
+        {
+            var style = new LayoutStyle { AspectRatio = float.PositiveInfinity, Height = Length.Px(10) };
+            var tree = new UiTree();
+            NodeHandle root = tree.CreateNode(Column());
+            NodeHandle row = Box(tree, root, new LayoutStyle { Algorithm = LayoutAlgorithm.Flex.Row });
+            NodeHandle first = Leaf(tree, row, 10, 10, style);
+            NodeHandle second = Leaf(tree, row, 10, 10);
+
+            LayOut(tree, root, 300, 100);
+
+            Assert.True(float.IsNaN(style.AspectRatio));
+            Assert.Equal((new Rect(0, 0, 10, 10), new Rect(10, 0, 10, 10)), (tree.GetRect(first), tree.GetRect(second)));
+        });
+
+    /// <summary>
     /// Reading or setting a signal, or reading a computed value, during layout fails the invariant, and the pass is closed
     /// afterwards.
     /// </summary>

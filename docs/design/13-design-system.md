@@ -401,7 +401,7 @@ public static class Fluent
   | Button・ToggleButton・Switch | Enter・Space | 決定。§7「ボタンのキー（K1b）」のまま。ToggleButton と Switch は値を変えてからクリックを呼ぶ | 部品のハンドラ（今のまま） |
   | HyperlinkButton | Enter | 決定。§7「ボタンのキー（K1b）」の Enter のまま | 部品のハンドラ（今のまま） |
   | HyperlinkButton | Space | 問い 15 で決定。Button と同じく働く（下の「HyperlinkButton の Space」） | 部品のハンドラ |
-  | RepeatButton | Space | 決定。Down で押し、繰り返しを始める。Up で止め、1 回も繰り返していなければ 1 回呼ぶ。提案（オーナーの確認待ち、Issue #1183）: ポインタで押している間の Space は何もせず、Space で押している間のポインタの押下は遅れを始め直さない。先に押した方だけが効く。後から押した方は、離しても、クリックになっても、先の押下と押した見た目を終わらせない。HoldButton も同じである | 部品のハンドラ |
+  | RepeatButton | Space | 決定。Down で押し、繰り返しを始める。Up で止め、1 回も繰り返していなければ 1 回呼ぶ（Issue #1183、重ね押しは [PR #1721 でオーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1721#issuecomment-7988471219)）。ポインタで押している間の Space は何もせず、Space で押している間のポインタの押下は遅れを始め直さない。先に押した方だけが効く。後から押した方は、離しても、クリックになっても、先の押下と押した見た目を終わらせない。HoldButton も同じである | 部品のハンドラ |
   | RepeatButton | Enter | 決定。Down とその繰り返しごとに 1 回呼ぶ | 部品のハンドラ |
   | 長押しで働くボタン | Space | 決定。Down で進み始め、Up で、働く前なら 0 に戻る | 部品のハンドラ |
   | DropDownButton | Enter・Space | 決定。開閉する（ボタンのクリック）。キーで開いた時は、ポップアップの中の最初のフォーカスできるノードにフォーカスし、押下で開いた時はフォーカスを動かさない（問い 13 で決定。メニューバーの Enter・Space と、`SubmenuItem` の押下と同じ）。アプリが `isOpen` を書いた時と、支援技術の Expand で開いた時も動かさない（PR #1061 の問い 4、オーナーが決定、https://github.com/YUKIKEDA/XylemUI/pull/1061#issuecomment-7435407296 ） | 部品のハンドラ |
@@ -1132,6 +1132,47 @@ public static partial class Primitive
 
 引数の順は、行 B4 の `Tree` と `ColumnView` に合わせた。1 つを選ぶ形では、行 B1 の Select と同じく、値に合う項目が無い時は何も選んでいない形で出し、シグナルを書き換えない。名前と形は提案（オーナーの確認待ち）である。
 
+**Fluent のツリーから選ぶ Select（`Fluent.TreeSelect`・`Fluent.TreeMultiSelect`）**
+
+Fluent v9 にも WinUI にもこの部品は無い。上の TreeSelect に、Fluent の部品の見た目を組み合わせて被せる。箱は上の「Fluent の Select」の箱で、開いた一覧は Select の一覧の面と高さで、中の行は行 B4 の `Fluent.Tree` の行である。タグは行 B9 の `Fluent.TokenField` のチップである。Ant Design の TreeSelect も、Select の箱とタグを使う（rc-select v14.16.8 の `MultipleSelector.tsx`）。動作・キー・a11y は上の TreeSelect のまま変えない。
+
+```csharp
+namespace XylemUI.Theme.Fluent;
+
+public static partial class Fluent
+{
+    public static Element TreeSelect<T, TKey>(
+        IReadOnlySignal<IReadOnlyList<T>> roots, Func<T, TKey> key,
+        Func<T, IReadOnlySignal<IReadOnlyList<T>>> children, Func<T, bool> hasChildren,
+        Signal<TKey> value, Func<T, string> textOf, Func<TreeRowLook<T>, Element> row,
+        TreeSelectOptions<T, TKey>? options = null,
+        InputAppearance appearance = InputAppearance.Outline, InputSize? size = null) where TKey : notnull;
+
+    public static Element TreeMultiSelect<T, TKey>(
+        IReadOnlySignal<IReadOnlyList<T>> roots, Func<T, TKey> key,
+        Func<T, IReadOnlySignal<IReadOnlyList<T>>> children, Func<T, bool> hasChildren,
+        Signal<IReadOnlySet<TKey>> checkedKeys, Func<T, string> textOf, Func<TreeRowLook<T>, Element> row,
+        Func<T, Element> tag, TreeSelectOptions<T, TKey>? options = null,
+        InputAppearance appearance = InputAppearance.Outline, InputSize? size = null) where TKey : notnull;
+}
+```
+
+`row` と `tag` は中身だけを作り、行とチップはテーマが作る。`appearance` と `size` は `Fluent.Select` と同じである。名前と引数の形は提案（オーナーの確認待ち）である。
+
+| 部分 | 値 | 決め方 |
+| --- | --- | --- |
+| 箱 | `Fluent.Select` の箱（`InputDress` の Select の形）、最小の幅 250、後ろに chevron | 提案（オーナーの確認待ち） |
+| 一覧の面と場所 | Select の一覧の面（`CandidateLook.Surface`）で、箱の 2 下 | 提案（オーナーの確認待ち） |
+| 一覧の幅 | 面の外側の幅を箱の幅にし、それより広げない。Ant の `popupMatchSelectWidth` の既定（`true`）と同じである。ツリーは仮想の一覧なので、中身の幅では広がらない | 提案（オーナーの確認待ち） |
+| 一覧の高さ | Select と同じで、面の外側で窓の高さの 80% まで。アプリが `MaxDropDownHeight` を渡せばその値。窓の高さが変われば追う | 提案（オーナーの確認待ち） |
+| 行 | `Fluent.Tree` の行。1 つを選ぶ形は値の行に、検索の形は今の行に、選んだ地と棒を出す。複数を選ぶ形はチェックの箱を出す | 提案（オーナーの確認待ち） |
+| タグ | `Fluent.TokenField` のチップ（高さ 20、`colorNeutralBackground3`、`FilledDarker` の箱では枠のチップ）。間は `spacingHorizontalXS` | 提案（オーナーの確認待ち） |
+| タグの × | 付ける。押すと、その節のチェックを、ツリーの行の切り替えと同じ形で外す。選べない節のタグには付けない（rc-select v14.16.8 の `MultipleSelector.tsx` 115〜123・156 行目）。× はフォーカスを受けず、Tab で止まらない。押してもツリーは開かず、フォーカスも動かない。キーボードでは、開いたツリーの行でチェックを外す | [決定](https://github.com/YUKIKEDA/XylemUI/issues/1595#issuecomment-7976544104)（細部は提案（オーナーの確認待ち）） |
+| 「+N」 | × の無いチップに入れる（rc-select の同じファイルの 181〜193 行目は、残りの数も同じタグの形で出す） | 提案（オーナーの確認待ち） |
+| 結果が無い時の文字 | Body1 で `colorNeutralForeground2`。横に 16、上下に 6 の余白 | 提案（オーナーの確認待ち） |
+
+Select の箱と一覧の面を使うので、テーマが Primitive の TreeSelect に渡す口が要る。`TreeSelectOptions` に、Select と同じ internal の口を足す。足すのは、箱の見た目（`Dress`・`Trailing`）、開く場所（`Placement`）、開いたツリーの幅と高さ（`TreeDress`）、スクロールバー（`ScrollBars`）、タグ（`Chip`・`RemoveContent`・`ChipsDress`）、「+N」（`Rest`）、結果が無い時の文字（`EmptyDress`）である。アプリには見えない。
+
 **多段の Select（Cascader）**
 
 - **途中の段を選べるか（問い 13 で決定）:** 既定では、一番下の項目まで進んだ時だけ値が決まる。設定で、途中の段でも決められる。Ant の `changeOnSelect`（`cascader/index.en-US.md` 56 行目、既定は false）である。rc-cascader v3.34.0 は、葉の時か、`changeOnSelect` の時か、複数を選ぶ時に選べる（`List.tsx` 126〜134 行目）。 途中の段をクリックすると、値をその道筋に決め、一覧は開いたまま次の列を出す。Enter は、どの段でも値を決めて一覧を閉じる。一番下の項目のクリックは、値を決めて閉じる（決定（15）、[Issue #1595 のコメント 7973406246](https://github.com/YUKIKEDA/XylemUI/issues/1595#issuecomment-7973406246)）。
@@ -1179,30 +1220,52 @@ public static partial class Primitive
 ```csharp
 namespace XylemUI.Primitives;
 
-public enum TransferMove : byte { ToTarget, ToSource }
+public enum TransferMove : byte { ToTarget, ToSource, Remove }
+public enum TransferSide : byte { Source, Target }
 public readonly record struct TransferButtonLook(TransferMove Move, IReadOnlySignal<bool> IsEnabled);
+public readonly record struct TransferHeaderLook(
+    TransferSide Side, IReadOnlySignal<bool?> Checked, IReadOnlySignal<int> CheckedCount, IReadOnlySignal<int> Count);
+public readonly record struct TransferPanelLook(
+    TransferSide Side, Element Header, Element Search, Element List, IReadOnlySignal<int> Count);
+public readonly record struct TransferButtonsLook(Element ToTarget, Element ToSource);
 
 public sealed record TransferOptions<T>
 {
     public bool OneWay { get; init; }
     public bool Search { get; init; }
+    public Func<Signal<string>, Element>? SearchField { get; init; }
+    public ScrollBarOptions? ScrollBars { get; init; }
+    public Func<Element>? RubberBandLook { get; init; }
     public Func<T, bool>? IsEnabled { get; init; }
     public Element SourceTitle { get; init; }
     public Element TargetTitle { get; init; }
+    public Func<TransferHeaderLook, Signal<bool?>, Element>? Header { get; init; }
+    public Func<TransferPanelLook, Element>? Panel { get; init; }
+    public Func<TransferButtonsLook, Element>? Buttons { get; init; }
+    public Func<ListRowLook<T>, Element, Element>? RemovableRow { get; init; }
 }
 
 public static partial class Primitive
 {
     public static Element Transfer<T, TKey>(
         IReadOnlySignal<IReadOnlyList<T>> items, Func<T, TKey> key, Signal<IReadOnlySet<TKey>> target,
-        Func<T, string> textOf, Func<ListRowLook<T>, Element> row, Func<TransferButtonLook, Element> button,
+        Func<T, string> textOf, Func<ListRowLook<T>, Element> row, Func<TransferButtonLook, Action, Element> button,
         TransferOptions<T>? options = null) where TKey : notnull;
 }
 ```
 
-Transfer の型・引数・選択肢の名前と形は、提案（オーナーの確認待ち）である。
+Transfer の型・引数・選択肢の名前と形は、提案（オーナーの確認待ち）である。実装の 7 つ目（Issue #1595）で、次の 4 つを足した。テーマが部品を整えられるように、ボタン、「すべて」のチェック、検索の欄は、テーマが部品の全体を作る（`DialogButtonsOptions.Button` の `Func<DialogButtonLook, Action, Element>` と同じ形。Fluent のボタン・チェック・欄は、部品の外側の node に hover・押下・フォーカスの枠・使えない時の色を付けるので、中身だけでは描けない）。Transfer は、作られた要素の中で最初にフォーカスを受ける node を部品の node とし、使えない状態と読み上げの名前をその node に付ける。移した時にフォーカスがその node にあれば、フォーカスを返す。片方向の消すボタンは、テーマが何を返しても Tab で止まらないようにする。`SearchField` は `Search` が true の時だけ呼ぶ。`ScrollBars` は 2 つの ListBox に渡す（`ListBoxOptions.ScrollBars` と同じ名前と型）。`Panel` と `Buttons` は、一覧の部品（見出し・検索の欄・ListBox）と 2 つのボタンを、テーマが並べるための口である（決めていただいた一覧の枠と、間の列に並べるボタンを描くため）。どちらも組み立ての時に 1 回だけ呼ぶ。null の時は、今と同じ列にする。渡された部品は、無いもの（None）を除いて、渡した順にすべて置く。置かない部品があるか、順が違う時は `InvalidOperationException` を投げる（その順が Tab の順なので、黙って崩さない）。名前、一覧とボタンの間の Tab の順、移した後のフォーカスは、テーマが何を描いても Transfer が持つ。型の 3 つと片方向の右の一覧は提案（オーナーの確認待ち）で、検索の 2 点と右の一覧の並びは [決定（16）](https://github.com/YUKIKEDA/XylemUI/issues/1595#issuecomment-7973920233) で決まった。
 
-- **キー（提案（オーナーの確認待ち））:** Tab は、左の一覧、移すボタン、右の一覧の順に進む。一覧の中は、行 B4 の ListBox のキー（矢印、Home、End、文字で探す）で動き、Space で行のチェックを切り替える。Ctrl+A は、その一覧の使える項目をすべてチェックする（見出しの「すべて」のチェックと同じ）。移すボタンは Enter と Space で押す。移した後のフォーカスは、移した側の一覧に残す。Ant の Transfer は一覧に独自のキーを持たず、行のチェックボックスが Tab で 1 つずつ止まる。別の案はこの Ant の形で、項目が多いと Tab の回数が増える。
+- `TransferHeaderLook` と `Header`: 「すべて」のチェックを、テーマが作るための口である。チェックの値（すべて・一部・なし）と数と、両方向に書く `Signal<bool?>` を渡す。値はチェックに従う。true を書くと使える項目をすべてチェックし、false を書くと外す。null を書いた時はチェックを変えず、値をチェックの状態に戻す（すべてチェックした後で 1 行を外すと、値は null になるが、この書き込みはチェックを変えないので、繰り返さない）。
+- `TransferMove.Remove`: 片方向の時に右の一覧の各行に付く、消すボタンを作る時の値である。
+- `RemovableRow`（提案（オーナーの確認待ち））: 片方向の右の一覧の行を、テーマが作るための口である。行の look と消すボタンを渡し、ボタンを中に置いた行を返してもらう。TokenField の `Chip`（`Func<IReadOnlySignal<T>, Element, Element>`。値と消すボタンを受けて、ボタンを中に置いたチップを返す）と同じ形にした。行の中身は、テーマが自分の行の関数で作る。テーマが `row` に渡す関数は、左右の一覧のチェック付きの行を描くので、それで作った中身を渡すと、右の一覧にもチェックが出てしまうからである。行を作るたびに 1 回呼ぶ。null の時は、今と同じ行（`row` の行を伸ばし、その後にボタン）にする。ボタンを置かない時は `InvalidOperationException` を投げる。消すボタンの名前、使えない状態、Tab で止まらないこと、消した後のフォーカスは、テーマが何を描いても Transfer が持つ。
+- `TransferPanelLook.Count` と `RubberBandLook`（提案（オーナーの確認待ち））: `Count` は、一覧が見せている項目の数（検索の間は合う項目の数）で、テーマが空の一覧に「項目がありません」などを出すための値である。`RubberBandLook` は 2 つの ListBox に渡す（`ListBoxOptions.RubberBandLook` と同じ名前と型）。チェックの一覧は複数選びなので、空いた所からのドラッグで行を選ぶ四角が出る。
+- Fluent の見た目のために要る口（実装の 7 つ目で、両方向、片方向、検索、見出し、空の一覧、使えない項目、ハイコントラストを見て数えた）: 枠と見出しの下の線は `Panel`、見出しの数は `Header` の `CheckedCount` と `Count`、題名を右の端に置くのは `Header` が返すチェックを伸ばすこと（見出しの行は縦の中央にそろえる）、矢印のボタンとその間隔は `button` と `Buttons`、検索の欄は `SearchField`、棒は `ScrollBars`、選ぶ四角は `RubberBandLook`、片方向の右の行は `RemovableRow`、空の一覧は `Count` で描く。使えない項目とボタンとチェックの色は、Transfer が node に付ける使えない状態から、テーマの部品が自分で描く。ハイコントラストは色だけの違いで、口は要らない。
+- 片方向の右の一覧: チェックも「すべて」のチェックも無い。Ant の `oneWay` の右の一覧も、チェックの代わりに消すボタンを出す（`ListItem.tsx` 51〜62 行目）。消すボタンは Tab で止まらず、行で Enter を押すか、行をダブルクリックしても消える。行で Enter を押して消した後のフォーカスは、右の一覧に残し、右の一覧が空になった時は左の一覧に置く（提案（オーナーの確認待ち）。[決定（16）](https://github.com/YUKIKEDA/XylemUI/issues/1595#issuecomment-7973920233) は移した後のフォーカスだけを決めた。これはその形を消す時に広げたもの）。Tab で止まらなくても、消すボタンは押下（タッチとペンを含む）で押せ、読み上げソフトには名前（行 LC4 の文言）の付いたボタンとして伝わる。
+- 検索（[決定（16）](https://github.com/YUKIKEDA/XylemUI/issues/1595#issuecomment-7973920233)）: 打った文字を、大文字と小文字を区別せずに、項目の文字の途中にも合わせる（`CompareInfo.IndexOf` の `IgnoreCase`）。「すべて」のチェックと移すボタンは、見えている項目にだけ働く。見えなくなった項目のチェックは外れる（ListBox が、無い項目をチェックから外すため）。Ant Design 5.29.3 は大文字と小文字を区別し（`components/transfer/list.tsx` 150〜155 行目の `matchFilter` は `text.includes(filterValue)`）、見えなくなった項目のチェックを残し、移す時にはそれも移す（`index.tsx` 249〜265 行目の `moveTo` は、チェックした鍵をすべて移す）。
+- 右の一覧の並び（[決定（16）](https://github.com/YUKIKEDA/XylemUI/issues/1595#issuecomment-7973920233)）: `target` が集合なので、右の一覧も `items` の順に並べる。Ant は、右の一覧を `targetKeys` の順に並べ（`hooks/useData.ts` 24〜39 行目）、移した項目を前に足す（`index.tsx` 255〜258 行目の `newMoveKeys.concat(targetKeys)`）。
+
+- **キー（提案（オーナーの確認待ち））:** Tab は、左の一覧、移すボタン、右の一覧の順に進む。一覧の中は、行 B4 の ListBox のキー（矢印、Home、End、文字で探す）で動き、Space で行のチェックを切り替える。Ctrl+A は、その一覧の使える項目をすべてチェックする（見出しの「すべて」のチェックと同じ）。見えている項目に使えるものが 1 つも無い一覧では、「すべて」のチェックを使えなくする（Ant の `list.tsx` 265 行目も、使える項目が無い時にこのチェックを `disabled` にする。Ant は検索で隠れた項目も数えるが、ここでは、押して働く相手が見えている項目だけなので、見えている項目で決める）。移すボタンは Enter と Space で押す。移した後のフォーカスは、移した元の一覧に戻し、その一覧が空になった時は反対の一覧に置く（[決定（16）](https://github.com/YUKIKEDA/XylemUI/issues/1595#issuecomment-7973920233)）。フォーカスを置くのは、移した後の layout で一覧の行が作り直された後である。すぐに置くと、一覧はフォーカスを、移して消える行に渡してしまう（一覧は、フォーカスを受けると Tab の止まる行へ渡し、その行が消えるとフォーカスは無くなる）。Ant の Transfer は一覧に独自のキーを持たず、行のチェックボックスが Tab で 1 つずつ止まる。別の案はこの Ant の形で、項目が多いと Tab の回数が増える。
 
 **フォントの選択（FontPicker）**
 
@@ -2229,7 +2292,7 @@ public sealed record CheckRowOptions
   - 実装の 11 番目で、Theme.Fluent に `Fluent.SettingsCard` と `Fluent.SettingsExpander` を入れた。形は下の API のとおりで、名前は Toolkit の 2 つの部品の名前である（PR #1496 の問い 9 でオーナーが決定、[PR #1496 のコメント 7897228475](https://github.com/YUKIKEDA/XylemUI/pull/1496#issuecomment-7897228475)）。次の 4 項のうち、1 は問い 11、3 は問い 10 でオーナーが推奨のとおりに決めた。2 と 4 は、2026-12-21 にオーナーが Toolkit の値を写すと決めた（[PR #1496 のコメント 7898129145](https://github.com/YUKIKEDA/XylemUI/pull/1496#issuecomment-7898129145)）
     1. 押せる行は `SettingsCardOptions.OnClick` を持つ行で、行そのものが Button（名前は題、説明は説明）になり、右に `ChevronRight12Regular` を 13 で出す（`SettingsCard.cs` 73 行目の E974、`SettingsCard.xaml` 107〜108 行目）。中の部品は自分の押下とキーを受ける。子の行を開く行の見出しも同じで、見出しの部品を押しても子の行は開かない
     2. 大きさは SettingsCard と SettingsExpander の値を写す（`SettingsCard.xaml` 98〜110 行目と 124・411 行目: 余白 16、高さ 68 以上、幅 148 以上、枠 1、角 4、説明は Caption1、題の後ろ 24、折り返した部品は 8 下、閾値 476。`SettingsExpander.xaml` 15〜19・30 行目: 子の行は上だけの枠、余白 58・8・44・8（押せる子の行は右 16）、高さ 52 以上、子の行の箱は余白なしで高さ 16 以上）。見出しは行 B3 の Expander の見出しの形（左の余白 16、矢印のボタン 32）に、SettingsCard の右の余白 4 と上下の余白 16 を足す
-    3. 色は SettingsCard の WinUI の資源を、行 B3 の Expander と同じ対応で Fluent 2 のトークンへ写す: 地は `colorNeutralCardBackground`、ポインタの下は `colorNeutralCardBackgroundHover`（`ControlFillColorSecondary`）、押した時は `colorNeutralCardBackgroundPressed`（`ControlFillColorTertiary`）、枠は `colorNeutralStroke2`、題は `colorNeutralForeground1`（押した時は `colorNeutralForeground2`）、説明は `colorNeutralForeground2`（`TextFillColorSecondary`）。ハイコントラストは ButtonFace・ButtonText・Highlight・HighlightText（`SettingsCard.xaml` 68〜96 行目）を、Expander と同じトークンから読む。上の「テーマ」の値の表と golden は実装の 13 番目で書き、その時に見直す
+    3. 色は SettingsCard の WinUI の資源を、行 B3 の Expander と同じ対応で Fluent 2 のトークンへ写す: 地は `colorNeutralCardBackground`、ポインタの下は `colorNeutralCardBackgroundHover`（`ControlFillColorSecondary`）、押した時は `colorNeutralCardBackgroundPressed`（`ControlFillColorTertiary`）、枠は `colorNeutralStroke2`、題は `colorNeutralForeground1`（押した時は `colorNeutralForeground2`）、説明は `colorNeutralForeground2`（`TextFillColorSecondary`）。ハイコントラストは ButtonFace・ButtonText・Highlight・HighlightText（`SettingsCard.xaml` 68〜96 行目）を、Expander と同じトークンから読む。使えない行は、題・説明・矢印を `colorNeutralForegroundDisabled`（`TextFillColorDisabled`。ハイコントラストは GrayText）で描き、地と枠は変えない（`SettingsCard.xaml` 268〜295 行目。使えない時の地と枠の資源は 17・18・35・36 行目にあるが、どの状態も使わない）。題の色は行に付け、文字の葉の自分の色にしない。自分の色は状態の色より先なので、使えない時と、ポインタの下と押した時の題の色が届かなくなる（Issue #1095）。上の「テーマ」の値の表と golden は実装の 13 番目で書き、その時に見直す
     4. 折り返しは行の幅（`LayoutSizeState`）で決め、476 未満（`SettingsCard.xaml` 110 行目の `SettingsCardWrapThreshold`）で部品を題の下の左に置く。Toolkit の 286 未満の段（111 行目の `SettingsCardWrapNoIconThreshold`、313〜342 行目の `RightWrappedNoIcon`）も部品を題の下に置いたまま、題の前の印を隠す段で、印を持たない XylemUI の行には無い。折り返さない時は、題と説明の列が、basis 0 から部品の残りの幅を取り、部品は自分の幅を保つ（`ThemeLayout.Share(text, 1)`）。Toolkit は列を Auto・*・Auto・Auto に分け（`SettingsCard.xaml` 199〜205 行目）、部品を Auto の列に置く（452〜454 行目）ので、長い説明は折り返し、部品は縮まない。basis を中身の幅にすると、行に入りきらない説明の横で部品も縮む（Issue #1584）
 - **a11y の役と状態:**
 
@@ -3300,7 +3363,7 @@ public sealed record InfoBadgeOptions
 | ProgressRing | 幅は 16 + 4 × 大きさの番号（Medium は 32）、線は Small まで 2、Huge は 4、ほかは 3。溝 `colorBrandStroke2Contrast`、弧 `colorBrandStroke1`。高コントラストは溝 HighlightText、弧 Highlight。値がある時は上から時計回りに値の分を描く（WinUI の決まった値の輪） | `react-spinner` の `useSpinnerStyles.styles.ts` 50〜56・139〜185 行目、`useSpinner.tsx` 20 行目 |
 | ProgressRing の不定 | 1 回転 1.5 秒。弧は回転の半分ごとに `curveEasyEase` で 30° から 255° へ開いて戻る。動きを減らした形は、120° から 360° へ濃くなる止まった尾（円錐の勾配）を、止まった回転で描く（問い 10） | 同 39〜121 行目 |
 | Meter | ProgressBar の溝と棒で、動かない。区分の色は、最適が棒の色、準最適が `colorPaletteDarkOrangeBackground3`、悪いが `colorPaletteRedBackground3`（問い 6） | ProgressBar と同じ |
-| InfoBar | MessageBar: 高さ 36 以上、始まりの余白 12、枠 1、角 `borderRadiusMedium`。情報は `colorNeutralBackground3` と `colorNeutralStroke1`、成功・警告・誤りは状態の色の Background1 と Border1。重さの塗りの図像 20（Info・CheckmarkCircle・Warning・DiamondDismiss）の後に 8 の間。題は body1Strong、本文は body1 で、題の後に 4 の間。本文・操作・閉じるボタンの終わりに 12 の余白。1 行に入らない時は、本文と操作を次の行へ回す（問い 9） | `react-message-bar` の `useMessageBarStyles.styles.ts` 14〜36 行目、`useMessageBarBodyStyles.styles.ts` 15 行目、`useMessageBarActionsStyles.styles.ts` 19〜25 行目、`useMessageBarTitleStyles.styles.ts` 17〜19 行目、`getIntentIcon.tsx` 6〜20 行目 |
+| InfoBar | MessageBar: 高さ 36 以上、始まりの余白 12、枠 1、角 `borderRadiusMedium`。情報は `colorNeutralBackground3` と `colorNeutralStroke1`、成功・警告・誤りは状態の色の Background1 と Border1。重さの塗りの図像 20（Info・CheckmarkCircle・Warning・DiamondDismiss）の後に 8 の間。題は body1Strong、本文は body1 で、題の後に 4 の間。本文・操作・閉じるボタンの終わりに 12 の余白。1 行に入らない時は、本文と操作を次の行へ回す（問い 9）。題の後の 4 は Fluent v9 では空白の文字なので、折り返した行の間には空けない（`useMessageBarTitleStyles.styles.ts` 17〜19 行目） | `react-message-bar` の `useMessageBarStyles.styles.ts` 14〜36 行目、`useMessageBarBodyStyles.styles.ts` 15 行目、`useMessageBarActionsStyles.styles.ts` 19〜25 行目、`useMessageBarTitleStyles.styles.ts` 17〜19 行目、`getIntentIcon.tsx` 6〜20 行目 |
 | 閉じるボタン | InfoBar・通知・TeachingTip で共通。中くらいの透明のアイコンボタンに Dismiss20Regular（問い 8） | MessageBar のストーリーの `<Button appearance="transparent" icon={<DismissRegular />} />` |
 | 通知 | 幅 292、余白 12、枠 1（`colorTransparentStroke`）、`colorNeutralBackground1`、角 `borderRadiusMedium`、shadow8。窓の端から横に 20（中央は 0）、縦に 16、各通知の上に 16。題は semibold 14・行 20 で、重さの塗りの図像 16 の後に 8 の間。本文は 6 下、操作はリンクの見た目で 16 下。出る時と消える時は 400 ms の `curveEasyEase` で薄れる（Fluent v9 の出る前の 200 ms の待ちは持たない）。閉じるボタンは題の行の終わり（Fluent v9 の `ToastTitle` の `action` の枠）に置くので、木の順と Tab の順は「閉じる → 操作」になり、F6 で通知に入ると閉じるボタンに着く（`renderToastTitle.tsx` 16〜18 行目。`ToastFooter` は題の後。[PR #1509 の指摘 B1 のオーナーの決定](https://github.com/YUKIKEDA/XylemUI/pull/1509#issuecomment-7903453581)）。InfoBar の「操作 → 閉じる」とは違う | `react-toast` の `useToasterStyles.styles.ts` 17 行目、`getPositionStyles.ts` 21 行目、`useToastContainerStyles.styles.ts` 16 行目、`useToastStyles.styles.ts` 12〜24 行目、`useToastTitleStyles.styles.ts` 14〜36 行目、`useToastBodyStyles.styles.ts` 13〜22 行目、`useToastFooterStyles.styles.ts` 14〜21 行目、`useToastTitle.tsx` 62〜76 行目、`Collapse.ts` 112〜125 行目 |
 | TeachingTip | ポップオーバーの板（`colorNeutralBackground1`、枠 1、shadow16、body1）に、角 `borderRadiusXLarge`、余白 16、幅 320 以上。閉じるボタンは中身の後の上に、8 の間をあけて置く。動きはフライアウトと同じ。指す三角（tail）は、ポップオーバーの中くらいの矢印で、高さ 8 である。一辺 8 × √2 の正方形を 45° 回し、中心を板の枠の内側の端に置く（Fluent v9 の矢印は、位置を板の padding box から数えるため。PR #1549 の提案 1 は採らず、Fluent に合わせた。[PR #1549 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1549#issuecomment-7932953305)、[決定の記録](https://github.com/YUKIKEDA/XylemUI/pull/1549#issuecomment-7933316754)）。塗りは板と同じ `colorNeutralBackground1`、枠は 1 の `colorTransparentStroke`、先の角は `borderRadiusSmall` である。描くのは、正方形のうち枠の内側の端より外の半分だけである（Fluent v9 は `::before` を三角に切り抜く）。塗りは板の上に描き、枠の内側の端まで板の枠を覆う。高コントラストでも、板の枠の線は三角の根元で切れ、三角の枠に続く。影は板の下に描き、三角も板と同じ shadow16 の 2 つの影を落とす（Fluent v9 は板と矢印の全体に drop-shadow を掛ける。PR #1549 のレビューの B1）。影は枠の内側の端でだけ切り、ほかの 3 方は、ぼかしが消えるところ（オフセットとぼかしの標準偏差の 3 倍）まで描く。三角は、`PopupPlacedSide` の辺に、対象の中心の位置（`AnchorAt`）で描く。中心は辺の端から 8 + 4√2 より内に寄せない。三角の分だけ、板を対象から 8 遠ざける。辺が `None` の時（角から角への置き方、対象の無い形）は描かず、遠ざけもしない（問い 3。遠ざけないことは PR #1549 の提案 2 でオーナーが決定）。三角は板の一部で、押すと板を押したことになる。light dismiss がオンでも閉じず、三角の下の部品にも届かない。WinUI の `TailPolygon` も板と同じ入れ物の中にあり、`IsHitTestVisible` を外していない（`TeachingTip.xaml` 353 行目）。描く関数が三角の形のヒット領域（`DrawingContext.HitRegion`、§5.0）を書く（PR #1549 の提案 3 をオーナーが変えて決定。[PR #1549 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1549#issuecomment-7932953305)） | `react-teaching-popover` の `useTeachingPopoverSurfaceStyles.styles.ts` 15〜17 行目、`react-popover` の `usePopoverSurfaceStyles.styles.ts` 14〜17 行目と `usePopover.ts` 269・280〜282 行目、`react-positioning` の `createArrowStyles.ts` 73〜139 行目 |
@@ -3351,10 +3414,9 @@ public sealed record InfoBadgeOptions
       - 狭い幅: 上に置く形へ自動では替えない。値は自分の列の中で折り返す。替えたいアプリは `Layout` を書き分ける。Ant Design 5.29.3 が幅で変えるのは 1 行の組の数だけで（`components/descriptions/constant.ts` 3〜10 行目、`index.tsx` 103〜114 行目）、Fluent v9 の Field の横の形も幅によらず `33% 1fr` である（`useFieldStyles.styles.ts` 29〜32 行目）
       - 縦の位置: 名前と値の 1 行目の文字の下端（baseline）をそろえる。値がボタンの時は、名前がボタンの文字と同じ高さになる。Fluent v9 の Field も、ラベルを入力欄の文字の高さに合わせる（同 73〜78 行目）。文字の無い値（絵など）の baseline は下端なので、名前は絵の下端に来る
       - 作り方: 項目は一覧より先に作られ、`For` で後からも来るので、項目は自分がどちらの形に入るかを知らない。そこで、項目が親から形を受け取るようにした。項目の列は `Track.Subgrid()` で、横の形（Grid の `auto 1fr`）では親の 2 列になる。上に置く形（縦の Flex）では親が Grid でないので、subgrid は auto の 1 列になり（§3.3「subgrid にならない時」）、値が名前の下に来る。名前の文字の大きさは一覧に書き、名前がそれを継ぐ（横の形は `Body1`、上に置く形は `Caption1`）。値の `Body1` の置き場は、次の項の 2 つ目にある
-      - 提案（オーナーの確認待ち）: 次の 3 つは、上の決定に含まれない、作者の選択である。
+      - 残りの 2 つ（[2026-12-23 のオーナーの決定](https://github.com/YUKIKEDA/XylemUI/issues/1302#issuecomment-7985301849)）:
         - 上限より長い 1 語は切らず、列がその語の幅まで広がる（CSS の `fit-content()` と同じ。`Track.FitContent`）
-        - 値を 1 つの箱で包み、値の `Body1` をその箱に書く
-        - その結果、アプリが項目に書いた `FontSize` は名前だけに効き、値には効かない
+        - アプリが項目に書いた `FontSize` は名前だけに効き、値には効かない。中の作り: 値を 1 つの箱で包み、値の `Body1` をその箱に書く
   - 確かめ方（決定（[2026-12-21 のオーナーの決定](https://github.com/YUKIKEDA/XylemUI/pull/1525#issuecomment-7913122721)））: `XylemUI.Theme.Fluent.Tests` で、5 つの並び・色・型の段・`tnum`、役と名前と説明（空の状態と結果の画面の Group、時系列とキーと値の一覧の List と ListItem）、明暗と高コントラストの色、テーマの切り替えの割り当て 0 を確かめる。golden は 5 つを明・暗・高コントラストで撮る。NVDA の読み上げは、空の状態の中のボタンにフォーカスが入った時に名前と説明が読まれることを NVDA のテストで確かめる
 - **文言（行 LC4 に足す）:** 閉じる（InfoBar・通知・TeachingTip の閉じるボタン）、キャンセル（進み具合のダイアログ）、不定・一時停止・エラー（進み具合の名前の前、問い 11・12）。Flutter の訳がある鍵は、行 LC4 の取り込みの道具で Flutter の訳を使う
 - **確かめ方:** 第 1 層（`XylemUI.Primitives.Tests`）で、進み具合の値の丸めと NaN、不定の時の `Range` の無いこと、動きを減らす設定で `Phase` が止まりフレームを予約しないこと、Meter の区分、InfoBar の重さごとの役とライブの値、通知の待ち行列・時間・ホバーとフォーカスで止めること・`Key`・閉じ方、TeachingTip の種類 1 の閉じ方とフォーカス、進み具合のダイアログの取り消しと閉じ方。時間は `TestTime` で進める（§12）。InfoBar と通知は題が文字の葉で、文字の葉は HarfBuzz を要る（行 P04・P06 までは Windows だけ）ので、そのテストは CI が Linux と macOS でも走らせる `XylemUI.Primitives.Tests` でなく、`XylemUI.Desktop.Tests` の headless の窓に置く（行 B9 の `FieldTests` と同じ）。費用（`XylemUI.E2E`）は、不定の輪を 1 つ置いた定常のフレームの時間と割り当て 0、通知を開くフレームと閉じるフレームの段ごとの時間と割り当てである
@@ -4066,6 +4128,11 @@ PR #1489 の問い 1〜5 は、2026-12-20 にオーナーが決めた（[PR #148
 - **止めるための Esc は、記録に残さない（提案）:** 1 回目と 2 回目の Esc は、普通のキーとして記録に出る（記録が 3 つある時は出ない。下の「長さと、いっぱいの時のキー」）。続けて 3 回目を押すと、欄は、続けて押した Esc の 1 回目より前の長さまで記録を戻して終わる。`ctrl-k` の後に Esc を 3 回押せば、`ctrl-k` だけが残る。Esc を 3 回押しただけなら、記録は空になる
   - Esc 1 回か 2 回の割り当ても記録できる。押した後に、ほかの所を押すか、止めるボタンを押すか、Alt+Tab でほかの窓へ移ると、Esc を残したまま終わる。キーボードだけで、窓を離れずに残すには、Esc、Shift、Esc を 3 回、の順に押す。Shift は Esc の数え方を 0 に戻し、記録には何も足さないので、初めの Esc だけが残る（記録が 3 つある時は、Esc は入らない）。画面の文は「Esc を 3 回押すと終わります」のままにし、この手順は部品の文書に書く。時間で見分ける形は、ゆっくり押す利用者の止める Esc が記録に残るので採らない
 - **始める・消す（提案）:** zed と同じく、欄の文脈で Enter が記録を始める動作（`shortcut_input::StartRecording`）、Delete が記録を消す動作（`shortcut_input::ClearKeystrokes`）である（`default-windows.json` 1456〜1461 行目）
+- **マウスでの始め方とボタン（[決定](https://github.com/YUKIKEDA/XylemUI/issues/1324#issuecomment-7982850165)）:** 欄をクリックすると、フォーカスが来て記録が始まる。右端のボタンは、状態に応じて 1 つだけ出す。記録中は「止める」、記録していなくてキーが入っている時は「消す」で、空の時は無い。ボタンを押しても記録は始まらない。PowerToys も 1 回のクリックで記録のダイアログを開く。zed は記録のボタンを別に持つ。ボタンをいつも 2 つ並べる形は、クリックが 1 回増え、欄も狭くなるので採らない
+- **公開の形（提案（オーナーの確認待ち））:** `Primitive.ShortcutInput(Signal<IReadOnlyList<Keystroke>> value, ShortcutInputOptions? options)`。`Fluent.ShortcutInput` は、これに `InputAppearance` と `InputSize` を足す
+  - `value` には、キーを 1 つ記録するごとに書く。終わりを待つアプリは `ShortcutInputOptions.OnRecorded` を使う。記録が終わるごとに 1 回、その時のキーを渡す
+  - `ShortcutInputOptions` は `MaxKeystrokes`（既定は 3）・`Look`・`StopContent`・`ClearContent`・`Button`・`OnRecorded` を持つ。`Look` には `ShortcutInputView`（キー、押している修飾キー、記録中かどうか）を渡す
+- **記号のキー（提案（オーナーの確認待ち））:** 記号のキー（`Oem…`）は、キーマップが比べる文字（§7「照合」）で記録する。Ctrl+/ は `ctrl-/` になる。文字を打たない記号のキーと、ほかのキー（文字、数字、F キー、Enter、テンキーなど）は、キーとして記録する。記録した組は、どれも `Keystroke.Parse` で同じ組に読み戻せる。読み戻せないもの（OS が名前を付けず、文字も打たないキー）は、記録しない
 - **修飾キーだけの押下（[行 K3 の決定](https://github.com/YUKIKEDA/XylemUI/issues/1637#issuecomment-7978025528)）:** 記録しない。Alt や Ctrl を押している間だけ、それを欄に見せ、ほかのキーを押さずに離すと消す。今のキーマップは修飾キーだけの割り当てを持てないので（`src/XylemUI.Core/Input/WindowInput.Keymap.cs` 46 行目）、欄に残るのは、割り当てられる組だけになる。PowerToys も離した修飾キーを消し（v0.103.3551 の `ShortcutControl.xaml.cs` 410〜466 行目）、Flutter の `SingleActivator` も修飾キーを引き金に取らない（3.47.8 の `packages/flutter/lib/src/widgets/shortcuts.dart` 466〜479 行目）
 - **長さと、いっぱいの時のキー（提案（オーナーの確認待ち）。4 つ目のキーの扱いは決定）:** 記録するキーは 3 つまでにする。zed の `KEYSTROKE_COUNT_MAX` も 3 である（`keystroke_input.rs` 71 行目）。§7 の「続けて押す形」は長さを決めていないので、ここで部品の上限として書く。「キー」は、修飾キー以外のキーの Down を、押していた修飾キーと合わせて 1 つと数える。押したままの繰り返しは数えず、記録もしない
   - **始めた時:** 記録を空にしてから始める（zed も同じ、`keystroke_input.rs` 385〜393 行目）。前の割り当ての続きには足さない
@@ -4084,7 +4151,10 @@ PR #1489 の問い 1〜5 は、2026-12-20 にオーナーが決めた（[PR #148
   | `x y z` | Esc、Esc、Esc | `x y z` のまま終わる |
   | `x y z` | Esc、Esc、A | `a` |
   | `x y z` | A | `a` |
-- **表示（決定（行 B11 の問い 17））:** 記録したキーは行 B11 のキーの表記で見せる。記録中の印と、空の時の文言（`shortcutInputHint`）を行 LC4 の辞書に足す（提案）
+- **表示（決定（行 B11 の問い 17））:** 記録したキーは行 B11 のキーの表記で見せる。空の時の文言（`shortcutInputHint`）と、終わり方の案内（`shortcutInputRecording`）と、ボタンの名前（`shortcutInputStopLabel`・`shortcutInputClearLabel`）を行 LC4 の辞書に足す（提案）
+- **終わり方の案内の場所（[決定](https://github.com/YUKIKEDA/XylemUI/issues/1324#issuecomment-7982850165)）:** 「記録中。Esc を 3 回押すと終わります」を、記録中だけ、箱のすぐ下に小さな面で浮かせて出す。記録中は Tab で欄を出られないので、狭い欄でも全文が読める必要がある（WCAG 2.2 の 2.1.2）。箱の中に出すと、幅 428 でも 2 行に折り返し、箱の高さが 32 から 42 に伸びたので採らない
+  - `Transient` のポップアップ（§7.3）で、フォーカスもポインタも取らない。スクロールすると欄に付いて動き、記録が終わるまで閉じない。下に場所が無ければ上に出る（提案）
+- **Fluent の値（提案（オーナーの確認待ち））:** Fluent v9 と WinUI に、この部品は無い。箱と右端のボタンは、検索の欄と同じにする（高さは 24・32・40）。記録したキーと押している修飾キーは、`Fluent.Keys` の箱で並べる。止めるボタンのアイコンは RecordStop、消すボタンは Dismiss である。案内の面はツールチップの板（`TooltipBoard`、`caption1`）で、箱との間は 4 である
 - **a11y（提案）:** 役 Edit で、値は記録したキーの `ToDisplayString` の文字である。記録中は `Busy` でなく、名前の後ろの説明に、記録中であることと、Esc を 3 回押すと終わることを入れる。後の方は画面にも出す（[行 K3 の決定](https://github.com/YUKIKEDA/XylemUI/issues/1637#issuecomment-7977866013)）
 
 **絵文字の選択（決定（12 巡目）。行 P02e2 の後）**
@@ -4687,7 +4757,7 @@ public readonly record struct NumberBoxRange   // NaN の端と、Min が Max �
   - 整形した文字のシグナル（問い 5）: 部品が書くだけで、アプリの書き込みは読まない
   - 引数（問い 6）: 編集の位置の無いマスクは `ArgumentException`、`PromptChar` が制御文字かサロゲートなら init で `ArgumentOutOfRangeException`、`CurrencyCode` が大文字の ASCII 3 字でなければ init で `ArgumentException` にする。WinForms も、入力に使えない字の `PromptChar` を拒む（`MaskedTextBox.cs` 896〜899 行目）
   - 未完了の文言（問い 7）: `maskIncompleteError` を、英語「Enter every required character.」、日本語「必要な文字をすべて入力してください。」にする。Flutter に同じ意味の文が無いので、英語と日本語だけである
-  - OTP の欄の `OnSubmit` と `Placeholder`（問い 8・9）: Enter は、ふつうの欄と同じく `OtpFieldOptions.OnSubmit`（`Action<string>?`）へ届ける（問い 54）。`OtpFieldOptions.Placeholder` の書記素クラスターを、空の欄の枠ごとに 1 つずつ `OtpSlot.Placeholder` に渡し、欄のプレースホルダーとして a11y にも出す。input-otp の `placeholder` と同じである（`input.tsx` 434・491〜492 行目）
+  - OTP の欄の `OnSubmit` と `Placeholder`（問い 8・9）: Enter は、ふつうの欄と同じく `OtpFieldOptions.OnSubmit`（`Action<string>?`）へ届ける（問い 54）。`OtpFieldOptions.Placeholder` の書記素クラスターを、空の欄の枠ごとに 1 つずつ `OtpSlot.Placeholder` に渡し、欄のプレースホルダーとして a11y にも出す。input-otp の `placeholder` と同じである（`input.tsx` 434・491〜492 行目）。使えない欄の枠は、Fluent の Input の使えない時の値（透明の地、`colorNeutralStrokeDisabled`、`colorNeutralForegroundDisabled`）で描く（提案、Issue #1676、オーナーの確認待ち。Fluent に OTP の欄は無い）
   - OTP の欄の打鍵の種類（問い 10）: `Allow` が無い欄は、IME と画面のキーボードに数字の欄だと伝える（`TextInputKind.Number`）。input-otp の `inputMode` の既定も `numeric` である（`input.tsx` 23・432 行目）
   - OTP の欄の作り（問い 51 の続き）: 欄は透明にして枠の下に重ね、押下は枠が受ける。枠を押すと、欄にフォーカスを移し、その枠の字を選ぶ。字の無い枠ではキャレットを末尾に置く。枠ごとの状態を `Computed` で持ち、状態をキーにした `For` の 1 行で描くので、状態の変わった枠だけを作り直す
 

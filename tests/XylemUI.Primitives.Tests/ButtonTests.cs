@@ -235,6 +235,109 @@ public sealed class ButtonTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// Of Space and a pointer that press a button together, the first alone counts: a pointer that presses and lets go while Space is
+    /// down makes no click and leaves the button pressed, and the up of Space clicks it (Issue #1707).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A window of 200 x 100 holding a focused button or check box with a content of 40 x 20, whose action or changes
+    ///   count. The window is active.
+    ///
+    /// Steps:
+    /// - Down of Space; press the pointer on the button and release it, on the button or outside it; up of Space. Then a click of the
+    ///   pointer alone.
+    ///
+    /// Expected:
+    /// - No click before the up of Space, and pressed still; one after it, and not pressed. The pointer's click counts again.
+    /// </remarks>
+    /// <param name="part">The part: those that take Space as a button does share its code.</param>
+    /// <param name="x">Where the pointer lets go.</param>
+    [Theory]
+    [InlineData("button", 10)]
+    [InlineData("button", 100)]
+    [InlineData("check box", 10)]
+    [InlineData("check box", 100)]
+    public void Button_PointerWhileSpaceIsDown_LeavesTheClickToSpace(string part, int x) =>
+        ui.Invoke(() =>
+        {
+            using var scene = new Scene();
+            int clicks = 0;
+            bool last = false;
+            Element button = default;
+            Element content = default;
+            var isChecked = Signal.Create(false);
+            scene.Mount(() =>
+            {
+                content = Box().Width(40).Height(20);
+                button = part == "button" ? Button(content, () => clicks++) : Checkbox(content, isChecked);
+                return Row(button);
+            });
+            scene.Input.SetActive(true);
+            Assert.True(button.Focus());
+            bool Pressed() => (scene.Tree.Nodes.GetRef(scene.Tree.Nodes.GetRef(content.Node).Parent).Pseudo & PseudoState.Pressed) != 0;
+
+            // A check box has no action: its changes are its clicks.
+            int Clicks()
+            {
+                clicks += isChecked.Peek() == last ? 0 : 1;
+                last = isChecked.Peek();
+                return clicks;
+            }
+
+            _ = scene.Key(Key.Space);
+            scene.Send(PointerInputKind.Down, 10, 10, PointerButtons.Left);
+            scene.Send(PointerInputKind.Up, x, 10, PointerButtons.None);
+            (int, bool) between = (Clicks(), Pressed());
+            _ = scene.Key(Key.Space, KeyEventKind.Up);
+            (int, bool) after = (Clicks(), Pressed());
+            scene.Send(PointerInputKind.Down, 10, 10, PointerButtons.Left);
+            scene.Send(PointerInputKind.Up, 10, 10, PointerButtons.None);
+
+            Assert.Equal((0, true), between);
+            Assert.Equal((1, false), after);
+            Assert.Equal(2, Clicks());
+        });
+
+    /// <summary>
+    /// Space that goes down and up while the pointer holds a button does nothing, and the pointer's release clicks it (Issue #1707).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A window of 200 x 100 holding a focused button of 40 x 20, whose action counts. The window is active.
+    ///
+    /// Steps:
+    /// - Press the pointer on the button; down and up of Space; release the pointer on the button. Then Space alone.
+    ///
+    /// Expected:
+    /// - No click before the release, and pressed still; one after it, and not pressed. Space clicks again.
+    /// </remarks>
+    [Fact]
+    public void Button_SpaceWhileThePointerHoldsIt_LeavesTheClickToThePointer() =>
+        ui.Invoke(() =>
+        {
+            using var scene = new Scene();
+            int clicks = 0;
+            Element button = default;
+            scene.Mount(() => Row(button = Button(Box().Width(40).Height(20), () => clicks++)));
+            scene.Input.SetActive(true);
+            Assert.True(button.Focus());
+            bool Pressed() => (scene.Tree.Nodes.GetRef(button.Node).Pseudo & PseudoState.Pressed) != 0;
+
+            scene.Send(PointerInputKind.Down, 10, 10, PointerButtons.Left);
+            _ = scene.Key(Key.Space);
+            _ = scene.Key(Key.Space, KeyEventKind.Up);
+            (int, bool) between = (clicks, Pressed());
+            scene.Send(PointerInputKind.Up, 10, 10, PointerButtons.None);
+            (int, bool) after = (clicks, Pressed());
+            _ = scene.Key(Key.Space);
+            _ = scene.Key(Key.Space, KeyEventKind.Up);
+
+            Assert.Equal((0, true), between);
+            Assert.Equal((1, false), after);
+            Assert.Equal(2, clicks);
+        });
+
+    /// <summary>
     /// A button disabled while Space is down is released: enabled again it is not pressed, and the next up of Space makes no click
     /// (PR #360's review). Its own focus-out handler is not called, as a disabled node's handlers are not.
     /// </summary>

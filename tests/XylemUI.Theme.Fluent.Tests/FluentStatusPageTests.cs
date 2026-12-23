@@ -527,6 +527,57 @@ public sealed class FluentStatusPageTests
     }
 
     /// <summary>
+    /// A timeline filled with <c>For</c> keeps its roles and its rail when items come and go: the frame after each change is the one
+    /// of a timeline made with those items.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app, light, of 200 × 200 with WARP and a timeline filled with <c>For</c> from "Created" and "Merged"; and for each
+    ///   set of titles, an app of the same options whose timeline is given the items.
+    ///
+    /// Steps:
+    /// - Settle; capture the frame. Add "Released" and capture; remove "Created" and capture; compare each with the given one's.
+    ///   Read the roles.
+    ///
+    /// Expected:
+    /// - The three frames are the same as the given ones', pixel by pixel; the timeline is a list and its two items list items.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Timeline_ItemsOfFor_KeepTheRailAsTheyComeAndGo()
+    {
+        HeadlessOptions options = Options(Light) with { Width = 200, Height = 200, Renderer = () => new WarpRenderer() };
+        string[][] steps =
+        [
+            ["Created", "Merged"],
+            ["Created", "Merged", "Released"],
+            ["Merged", "Released"],
+        ];
+        ListSignal<string, string> titles = Signal.CreateList<string, string>(steps[0], static title => title);
+        Element timeline = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () => Column(timeline = Fluent.Timeline().For(titles, static title => Fluent.TimelineItem(new TimelineItemOptions(title.Get())))),
+            options
+        );
+
+        foreach (string[] step in steps)
+        {
+            titles.Set(step);
+            _ = app.PumpAndSettle();
+            Color[] frame = app.Capture(out _, out _);
+            await using HeadlessApp given = await HeadlessApp.StartAsync(
+                () => Column(Fluent.Timeline(Array.ConvertAll(step, static title => Fluent.TimelineItem(new TimelineItemOptions(title))))),
+                options
+            );
+            _ = given.PumpAndSettle();
+            Assert.Equal(given.Capture(out _, out _), frame);
+        }
+
+        Assert.Equal(SemanticsRole.List, app.AccessibilityOf(timeline).Role);
+        Assert.Equal(2, app.FindByRole(SemanticsRole.ListItem).Count);
+    }
+
+    /// <summary>
     /// An item whose time is on the other side (D8) is three columns, the time's and the body's of the same width and the gutter of
     /// 16 between them, 12 apart; the time is at the end of its column, centered on the title's line.
     /// </summary>

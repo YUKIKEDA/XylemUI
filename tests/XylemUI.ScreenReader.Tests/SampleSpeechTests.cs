@@ -204,6 +204,60 @@ public sealed class SampleSpeechTests
     }
 
     /// <summary>
+    /// Row B2b's tree select of many (PR #1643, design §13.1, "Fluent のツリーから選ぶ Select") is a combo box that opens a tree,
+    /// whose rows hold check boxes read with their states, and whose checks a person changes, and takes the tags off, from the keys.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/Selection, whose last part is the tree select "Folders" with 2026 checked and the folder Archive that cannot be
+    ///   chosen.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Shift+Tab from the start, which enters the last part; Alt+Down; read the row's check box (NVDA+Shift+Down) and come back
+    ///   (NVDA+Shift+Up); Space and read the check box again; Space and read it again; Escape.
+    ///
+    /// Expected:
+    /// - Folders is a collapsed combo box whose value is its tag, 2026 (Issue #1660: a named select gives what it shows as its value);
+    ///   Alt+Down moves into the tree to Documents at level 1, 1 of 3, collapsed.
+    /// - Documents' check box is half checked (2026 below it is checked); Space checks it, and the next Space clears it, which takes
+    ///   the tags off the box.
+    /// - Escape comes back to Folders, collapsed, with no value: no tag is left and the box has no placeholder.
+    /// </remarks>
+    /// <param name="locale">The case's locale.</param>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void Selection_TreeSelect_ReadsTheTreeAndItsChecks(string locale)
+    {
+        var keys = new KeySteps();
+        int folders = keys.Add("shift+tab");
+        int documents = keys.Add("alt+down");
+        _ = keys.Add("wait:400");
+        int mixed = keys.Add("nvda+shift+down");
+        _ = keys.Add("nvda+shift+up");
+        _ = keys.Add("space");
+        _ = keys.Add("wait:400");
+        int on = keys.Add("nvda+shift+down");
+        _ = keys.Add("nvda+shift+up");
+        _ = keys.Add("space");
+        _ = keys.Add("wait:400");
+        int off = keys.Add("nvda+shift+down");
+        _ = keys.Add("nvda+shift+up");
+        int closed = keys.Add("escape");
+
+        SpeechLog log = NvdaRun.Run("Selection", locale, keys.Text);
+
+        log.AssertSaid(folders, "Folders コンボボックス 2026 折りたたみ", "Folders combo box 2026 collapsed");
+        log.AssertSaid(documents, "ツリービュー", "tree view");
+        log.AssertSaid(documents, "レベル1 Documents 折りたたみ 1の3", "level 1 Documents collapsed 1 of 3");
+        log.AssertSaid(mixed, "Documents チェックボックス 一部チェック", "Documents check box half checked");
+        log.AssertSaid(on, "Documents チェックボックス チェック", "Documents check box checked");
+        log.AssertSaid(off, "Documents チェックボックス チェックなし", "Documents check box not checked");
+        log.AssertSaid(closed, "Folders コンボボックス 折りたたみ", "Folders combo box collapsed");
+    }
+
+    /// <summary>
     /// Row B6's progress, meter, info bars, and toasts (the checklists of PRs #1320, #1391, and #1418) are read with their values and
     /// announced when they open.
     /// </summary>
@@ -289,6 +343,44 @@ public sealed class SampleSpeechTests
         log.AssertSaid(toastClose, "Deleted 3 files were deleted. ステータスバー", "Deleted 3 files were deleted. status bar");
         log.AssertSaid(toastClose, "閉じる ボタン", "Close button");
         log.AssertSaid(undo, "Undo ボタン", "Undo button");
+    }
+
+    /// <summary>
+    /// Row B6's progress with no value is read with the word for it before its name and with no percentage (design §13.1,
+    /// "進み具合", question 12; WinUI's ProgressBarAutomationPeer puts the word there).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/Status.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Tab to Indeterminate and press Enter; Shift+Tab to +10%, and read the object before it (NVDA+Shift+Left).
+    ///
+    /// Expected:
+    /// - "不定 Copying files" in ja and "Busy Copying files" in en, as a progress bar, with no percentage. NVDA's speech is written
+    ///   to the test's output.
+    /// </remarks>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void Status_IndeterminateProgress_IsReadAsBusyWithNoPercentage(string locale)
+    {
+        var keys = new KeySteps();
+        _ = keys.Add("tab", 2);
+        _ = keys.Add("enter");
+        _ = keys.Add("wait:400");
+        _ = keys.Add("shift+tab");
+        int progress = keys.Add("nvda+shift+left");
+
+        SpeechLog log = NvdaRun.Run("Status", locale, keys.Text);
+        TestContext.Current.TestOutputHelper?.WriteLine(log.ToString());
+
+        log.AssertSaid(progress, "不定 Copying files プログレスバー", "Busy Copying files progress bar");
+        if (log[progress].Any(static said => said.Contains('%', StringComparison.Ordinal)))
+        {
+            log.Fail("The progress with no value is read with a percentage.");
+        }
     }
 
     /// <summary>
@@ -977,13 +1069,14 @@ public sealed class SampleSpeechTests
     }
 
     /// <summary>
-    /// Row B4's table reads each row the focus moves to by its cells' text, joined by the locale's separator (the ideographic comma
-    /// in ja, ", " in en), the empty cell left out, and no nameless data item for the header row (design §13.1, "Table", Issue
-    /// #1460 and the owner's decision on PR #1475).
+    /// Row B4's table, in the Fluent look (13c), reads each row the focus moves to by its cells' text, joined by the locale's
+    /// separator (the ideographic comma in ja, ", " in en), the empty cell left out, and no nameless data item for the header row
+    /// (design §13.1, "Table", Issue #1460 and the owner's decision on PR #1475): the theme's looks of the rows, the cells, and the
+    /// headers keep the names, the roles, and the positions.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - samples/Table: four files with the columns Name, Kind, and Size; the folder Reports has no size.
+    /// - samples/Table: a Fluent table of four files with the columns Name, Kind, and Size; the folder Reports has no size.
     /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
     ///
     /// Steps:

@@ -870,6 +870,7 @@ internal interface ITextInputPlatform
 
 - 変換中にフォーカスが移ったら、変換中の文字を確定する。Avalonia と GPUI も確定する（GPUI は `CPS_COMPLETE`、同じ 683〜711 行目）。Flutter は取り消すので、打った文字が消える（`text_input_manager.cc` 126〜143 行目の `CPS_CANCEL`）。TSF では `ITfContextOwnerCompositionServices::TerminateComposition` で確定する。確定は呼び出しの中で終わり、`OnEndComposition` は戻る前に届く（スパイク #510）
 - 変換中にアプリが文字のシグナルに書いたら、先に変換を確定してから、アプリの値を置く（§4.9「値の流れ」）。欄だけで確定すると、IME は変換を続けたままになるので、欄は `ITextInputPlatform.CommitComposition` で IME に確定させる。TSF では `TerminateComposition` に当たり、`EndComposition` は呼び出しが戻る前に欄へ届く（スパイク #510）
+  - **今と同じ値を書いた時（決定、[Issue #1164 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1164#issuecomment-7985265304)）:** 違う値を書いた時と同じく、変換を終えて、アプリの値を置く。空の欄で変換中に、消すボタンが `text.Set("")` を呼ぶ時などである。シグナルは変換中の文字を持たないので、同じ値でも、欄に見える文字は変わる。シグナルは、ふだん同じ値の書き込みを知らせないので、欄が、変換している間だけ、同じ値も知らせる内部の印（`Signal<T>.TellsEqualWrites`）を付ける。この間は、同じ値の書き込みで、シグナルを読む Effect も走る。欄が自分で書いた値では、変換は終わらない。Flutter も、`text` への書き込みと `clear()` で変換の範囲を空にする（`editable_text.dart` 276〜282・364〜366 行目、3.47.8）。Avalonia は `Text` が変わった時だけ `PreeditText` を消すので、同じ値では残る（`TextPresenter.cs` 1091〜1097 行目、12.1.4）
 - 変換中に欄を押したときも、キャレットを動かす前に `CommitComposition` で確定させる。押すと選択が IME を通さずに動くので、変換を続けたままにすると、IME の写しと欄がずれる（P02c の 1 つ目の PR）
 
 **候補の窓:** TSF の IME は、範囲の画面の位置を問い合わせる（`ITextStoreACP2::GetTextExt`）。欄は `BoundsOf` で、葉の行とグリフから求めた位置を返し、プラットフォームが画面の物理の画素に直す。レイアウトが済む前は `TS_E_NOLAYOUT` を返す。`OnLayoutChange` を送ると、TSF は位置を問い合わせ直し、候補の窓は欄についてくる（スパイク #510）。
