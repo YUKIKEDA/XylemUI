@@ -915,20 +915,20 @@ public sealed class CommandPaletteTests
             bool ranked = false
         )
         {
-            ActionRegistry.Register(Copy.Name, static () => new Copy());
-            ActionRegistry.Register(Paste.Name, static () => new Paste());
-            ActionRegistry.Register(Undo.Name, static () => new Undo());
-            ActionRegistry.Register(Save.Name, static () => new Save());
-            ActionRegistry.Register(Lonely.Name, static () => new Lonely());
-            ActionRegistry.Register(More.Name, static () => new More());
-            ActionRegistry.Register(ZipIt.Name, static () => new ZipIt());
-            ActionRegistry.Register(Zebra.Name, static () => new Zebra());
-            ActionRegistry.Register(ZooIp.Name, static () => new ZooIp());
-            ActionRegistry.Title<Save>(static () => Save.Title);
-            ActionRegistry.Title<ZipIt>(static () => ZipIt.Title);
-            ActionRegistry.Title<Zebra>(static () => Zebra.Title);
-            ActionRegistry.Title<ZooIp>(static () => ZooIp.Title);
-            ActionRegistry.Title<More>(static () => PrimitiveStrings.Use().Get().MoreButtonTooltip);
+            ActionRegistry.Register(Copy.Name, typeof(Copy), static () => new Copy());
+            ActionRegistry.Register(Paste.Name, typeof(Paste), static () => new Paste());
+            ActionRegistry.Register(Undo.Name, typeof(Undo), static () => new Undo());
+            ActionRegistry.Register(Save.Name, typeof(Save), static () => new Save());
+            ActionRegistry.Register(Lonely.Name, typeof(Lonely), static () => new Lonely());
+            ActionRegistry.Register(More.Name, typeof(More), static () => new More());
+            ActionRegistry.Register(ZipIt.Name, typeof(ZipIt), static () => new ZipIt());
+            ActionRegistry.Register(Zebra.Name, typeof(Zebra), static () => new Zebra());
+            ActionRegistry.Register(ZooIp.Name, typeof(ZooIp), static () => new ZooIp());
+            ActionRegistry.Title(typeof(Save), static () => Save.Title);
+            ActionRegistry.Title(typeof(ZipIt), static () => ZipIt.Title);
+            ActionRegistry.Title(typeof(Zebra), static () => Zebra.Title);
+            ActionRegistry.Title(typeof(ZooIp), static () => ZooIp.Title);
+            ActionRegistry.Title(typeof(More), static () => PrimitiveStrings.Use().Get().MoreButtonTooltip);
 
             var isOpen = Signal.Create(false);
             var log = new List<string>();

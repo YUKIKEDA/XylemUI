@@ -539,7 +539,7 @@ internal static class PaletteCost
             if (_left-- > 0)
             {
                 string title = $"{Verbs[v]} {Nouns[noun].ToLowerInvariant()} in the {Namespaces[n]}";
-                ActionRegistry.Register($"{Namespaces[n]}::{Verbs[v]}{Nouns[noun]}", static () => new TAction());
+                ActionRegistry.Register($"{Namespaces[n]}::{Verbs[v]}{Nouns[noun]}", typeof(TAction), static () => new TAction());
                 ActionRegistry.Title(typeof(TAction), () => title);
             }
         }
