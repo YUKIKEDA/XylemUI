@@ -4517,3 +4517,14 @@ Reason:
   `await using (Open()) { } _ = Box();` の `Box()` は、`DisposeAsync` を await した後の継続で走る。継続には今のスコープが無いので、要素の生成は `InvalidOperationException` を投げる。数えないと、この誤りがビルドで見つからない。
 Rejected:
   - `await using` を数えない（A1 の実装の Grill、Issue #850 の形。「破棄はスコープの終わりに走る」としていたが、スコープの終わりは `await` で、その後に書いた呼び出しは継続で走る）
+
+---
+
+## 一覧の行の最小と最大（2026-12-23 のオーナーの決定）
+
+Decision（2026-12-23 にオーナーが推奨の案を選んで決定）:
+  見える行だけを作る一覧（VirtualFor）の行とタイルは、自分に書いた最小と最大を、両方の軸で効かせる（設計 §3.4「行の並べ方」「タイルの長さ」）。
+Reason:
+  CSS のブロックの子とグリッドの項目は、伸ばした大きさを自分の min と max に収める。決める前の XylemUI では、行の種類によって効いたり効かなかったりした（Box と縦の Flex は幅を効かせ、横の Flex は効かせなかった）。
+Rejected:
+  - Flutter の形にする。`SliverList` は交差軸を固定した制約（tight）で子を layout し（Flutter 3.47.8 の `rendering/sliver_list.dart` 55 行目の `asBoxConstraints`、`rendering/sliver.dart` 488〜502 行目で、交差軸の最小と最大がどちらも交差軸の長さ）、子は自分の幅を選べない。XylemUI の行は CSS の style を持ち、ほかの所では min と max が効くので、一覧の中だけ効かないと予測しにくい
