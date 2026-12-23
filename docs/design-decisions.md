@@ -344,6 +344,15 @@ Rejected:
   - フォーカスが Cached のまま a11y から外れる状態
   - `ForOp<T>` を record class にする（リスト更新のたびに大量に確保される）
 
+Decision（画面から消えた一覧。2026-12-23 にオーナーが推奨の案を選んで決定。記録は [PR #1706 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1706#issuecomment-7986780966)）:
+  画面から消えた一覧の `VirtualListState` の `ScrollToIndex` などは、`InvalidOperationException` を投げる。
+
+Reason:
+  一覧を作る前に呼んだ時と同じ扱いになる。Flutter 3.47.8 の `ScrollController.jumpTo` も、つながっていない時に assert で止まる（`scroll_controller.dart` 239〜240 行目）。
+
+Rejected:
+  - 何もしない（呼んだ側は、動かなかったことに気づけない）
+
 ---
 
 ## Text
