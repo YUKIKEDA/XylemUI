@@ -137,14 +137,15 @@ public static partial class Fluent
     /// </summary>
     /// <param name="theme">The theme the surface follows.</param>
     /// <param name="content">The content.</param>
+    /// <param name="padding">The room between the border and the content.</param>
     /// <returns>The surface.</returns>
     // It is 600 wide at most and as wide as the room below that, as Fluent's surface is
     // (a fixed box with an inset of 0 and a margin of auto, useDialogSurfaceStyles.styles.ts lines 24 to 39; the sixth
     // implementation's question 3); its height may go below its content's, so that a box that scrolls inside shrinks to the room.
     // The box around it casts shadow64's ambient shadow and the surface the key one, as the menu's panel does.
-    internal static Element DialogSurfaceBox(IReadOnlySignal<FluentTheme> theme, Element content)
+    internal static Element DialogSurfaceBox(IReadOnlySignal<FluentTheme> theme, Element content, float padding = DialogPadding)
     {
-        Element surface = ThemeLayout.ShrinkingColumn(Box(content).Padding(DialogPadding).Border(DialogBorder, default(Color)));
+        Element surface = ThemeLayout.ShrinkingColumn(Box(content).Padding(padding).Border(DialogBorder, default(Color)));
         Element wrap = ThemeLayout.FillUpTo(Box(surface), DialogMaxWidth);
         _ = Effect.Create(() =>
         {

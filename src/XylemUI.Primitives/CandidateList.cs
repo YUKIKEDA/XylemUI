@@ -1,4 +1,3 @@
-using System.Numerics;
 using XylemUI.RecordTextSwitches.Primitives;
 using static XylemUI.Elements;
 using NodeHandle = XylemUI.Handle<XylemUI.UiNode>;
@@ -189,12 +188,7 @@ public static partial class Primitive
         // The name the field's context has while the list shows candidates (design §7.3, "The keys of the second kind").
         private const string Flag = PrimitiveKeyBindings.CandidatesContext;
 
-        // The rows made when the list opens, before the height of a row is known.
-        private const int FirstRows = 8;
-
         private readonly Signal<bool> _open = options.IsOpen ?? Signal.Create(false);
-        private readonly Signal<Element> _active = Signal.Create(default(Element));
-        private readonly List<NodeHandle> _rows = [];
         private readonly List<Signal<T>> _rowItems = [];
         private PopupBlock _block = null!;
         private KeyContext? _plain;
@@ -203,35 +197,28 @@ public static partial class Primitive
         // The candidates, and the indices of those the filter keeps, in their order; the array grows when a new list is longer.
         private IReadOnlyList<T> _source = [];
         private int[] _indices = [];
-        private int _count;
-        private int _selected = -1;
 
-        // The open list's nodes: the box that scrolls, the spacers above and below the rows, the node that holds the rows, and the
-        // content the popup shows (the app's panel around the list); and the scope the rows are made in.
-        private NodeHandle _list;
-        private NodeHandle _above;
-        private NodeHandle _below;
-        private NodeHandle _holder;
+        // The rows the open list shows, and the content the popup shows (the app's panel around the list).
+        private CandidateRows _rows = null!;
         private NodeHandle _content;
-        private ScrollState _scroll = null!;
-        private ScopeHandle _part;
-
-        // The height of a row, from the first row's layout; 0 before it is known. The first candidate the rows show.
-        private float _rowHeight;
-        private int _first;
-        private bool _shown;
 
         // The list was opened with every candidate, and shows them all until the user's next edit (design §13.1, "文字の入力の組",
         // "打てる ComboBox"; Flutter's dropdown_menu.dart, lines 1098 to 1112).
         private bool _all;
 
-        // Laid, as one delegate for the effect that runs it at each scroll: a method group would make a delegate at each run.
-        private Action? _laid;
-
         private bool IsOpen => _block.Popup is { Closing: false };
 
         public void Build()
         {
+            _rows = new CandidateRows(
+                tree,
+                options.MaxDropDownHeight,
+                () => IsOpen,
+                Row,
+                (slot, index, _) => _rowItems[slot].Set(_source[_indices[index]]),
+                Choose,
+                static (_, selected) => selected ? Roles.SelectedListBoxItem : Roles.ListBoxItem
+            );
             KeyContext? plain = tree.Nodes.GetRef(field).Input?.PartKeyContext;
             _plain = plain;
             _flagged = plain?.WithName(Flag) ?? KeyContext.Parse(Flag);
@@ -309,10 +296,10 @@ public static partial class Primitive
             tree.SetPartAccessibility(field, own with { Role = SemanticsRole.ComboBox, PartStates = own.PartStates | AccessibilityStates.Editable });
 
             _ = new Element(tree, field)
-                .OnActionsOf<MenuAction>(MenuAct, _ => _shown)
-                .OnActionsOf<SelectAction>(SelectAct, _ => _shown)
+                .OnActionsOf<MenuAction>(MenuAct, _ => _rows.Shown)
+                .OnActionsOf<SelectAction>(SelectAct, _ => _rows.Shown)
                 .OnAction<CandidatesActions.Close>(CloseAct)
-                .ActiveDescendant(_active);
+                .ActiveDescendant(_rows.Active);
         }
 
         // The user changed the text the field shows: the list opens, while the field has the focus (design §13.1, "When it opens").
@@ -349,46 +336,12 @@ public static partial class Primitive
         // past the most height, at least as wide as the field, in the app's panel.
         private Element List()
         {
-            _rows.Clear();
             _rowItems.Clear();
-            _rowHeight = 0;
-            _first = 0;
-            _part = Scope.Current;
-            _scroll = new ScrollState();
-
-            Element above = Box();
-            Element below = Box();
-            Element holder = Column();
-            _above = above.Node;
-            _below = below.Node;
-            _holder = holder.Node;
-            Element list = Box(Column(above, holder, below))
-                .Overflow(XylemUI.Overflow.Visible, XylemUI.Overflow.Scroll)
-                .ScrollState(_scroll)
-                .ScrollBars(options.ScrollBars);
-            _list = list.Node;
-            tree.SetPartAccessibility(_list, Roles.ListBox);
-            tree.SetStyle(
-                _list,
-                tree.Nodes.GetRef(_list).Layout.Style with
-                {
-                    MinWidth = Length.Px(tree.Nodes.GetRef(anchor).Layout.Rect.Width),
-                    MaxHeight = Length.Px(options.MaxDropDownHeight),
-                }
-            );
-
+            Element list = _rows.Make(Length.Px(tree.Nodes.GetRef(anchor).Layout.Rect.Width), options.ScrollBars);
             Element content = options.Panel?.Invoke(list) ?? list;
             _content = content.Node;
             Refilter(show: false);
-
-            // After a layout: the height of a row is known, and a scroll shows other candidates in the same rows.
-            Action laid = _laid ??= Laid;
-            _ = Effect.Create(() =>
-            {
-                _ = _scroll.Offset.Get();
-                _ = _scroll.Viewport.Get();
-                Untracked(laid);
-            });
+            _rows.Follow();
             return content;
         }
 
@@ -409,14 +362,14 @@ public static partial class Primitive
         // The popup opened: the field controls the list, and shows that it is open while the list shows candidates.
         private void Opened(NodeHandle root)
         {
-            tree.AddAccessibilityRelation(field, AccessibilityRelation.Controls, _list);
-            Show(_count > 0);
+            tree.AddAccessibilityRelation(field, AccessibilityRelation.Controls, _rows.List);
+            Show(_rows.Count > 0);
         }
 
         private void Closed()
         {
             _all = false;
-            tree.RemoveAccessibilityRelation(field, AccessibilityRelation.Controls, _list);
+            tree.RemoveAccessibilityRelation(field, AccessibilityRelation.Controls, _rows.List);
         }
 
         // Keeps the candidates the filter keeps for the text the field shows, selects the first, and scrolls to it (design §13.1, "The
@@ -435,18 +388,10 @@ public static partial class Primitive
                 }
             }
 
-            _count = count;
-            _selected = count > 0 ? 0 : -1;
-            if (_scroll.OffsetValue != Vector2.Zero)
-            {
-                _scroll.ScrollTo(Vector2.Zero);
-            }
-
-            Grow();
-            Rebind();
+            _rows.Take(count);
             if (show)
             {
-                Show(_count > 0);
+                Show(_rows.Count > 0);
             }
         }
 
@@ -455,7 +400,6 @@ public static partial class Primitive
         private void Show(bool shown)
         {
             shown &= IsOpen;
-            _shown = shown;
             if (IsOpen && tree.Nodes.IsAlive(_content))
             {
                 LayoutStyle style = tree.Nodes.GetRef(_content).Layout.Style;
@@ -471,196 +415,53 @@ public static partial class Primitive
                 tree.SetPartKeyContext(field, shown ? _flagged : _plain);
             }
 
-            Activate();
+            _rows.Show(shown);
         }
 
-        // After a layout or a scroll: the height of a row from the first row, the rows the most height needs, and the candidates the
-        // rows show from the scroll position.
-        private void Laid()
+        // The look of a row, from the signal of the candidate it shows.
+        private Element Row(int index)
         {
-            if (!IsOpen)
-            {
-                return;
-            }
-
-            if (_rowHeight == 0 && _rows.Count > 0 && tree.Nodes.IsAlive(_rows[0]))
-            {
-                _rowHeight = tree.Nodes.GetRef(_rows[0]).Layout.Rect.Height;
-                Grow();
-            }
-
-            Rebind();
-        }
-
-        // Makes rows until there are as many as the most height shows and one more, or as many as the candidates kept, if fewer; the
-        // rows are kept until the list closes. Before the height of a row is known, the first few.
-        private void Grow()
-        {
-            int needed = _rowHeight > 0 ? (int)MathF.Ceiling(options.MaxDropDownHeight / _rowHeight) + 1 : FirstRows;
-            needed = Math.Min(needed, _count);
-            if (_rows.Count < needed && tree.Nodes.IsAlive(_holder))
-            {
-                AddRows(needed);
-            }
-        }
-
-        // Makes rows up to a number in the list's part. Apart from Grow, whose test runs at each keystroke: a lambda that captures a
-        // local makes its closure where the local's scope starts, so in Grow it would allocate at each call.
-        private void AddRows(int needed)
-        {
-            UiTree? previousTree = UiTree.Current;
-            Computation? running = ReactiveRuntime.Current;
-            UiTree.Current = tree;
-            ReactiveRuntime.Current = null;
-            try
-            {
-                _ = Scope.Run(_part, () =>
-                {
-                    while (_rows.Count < needed)
-                    {
-                        AddRow();
-                    }
-                });
-            }
-            finally
-            {
-                ReactiveRuntime.Current = running;
-                UiTree.Current = previousTree;
-            }
-        }
-
-        // A row, in a scope of its own: the app's look from its candidate's signal, a list box item, which chooses its candidate.
-        private void AddRow()
-        {
-            int slot = _rows.Count;
-            Signal<T> candidate = Signal.Create(_source[_indices[Math.Min(slot, _count - 1)]]);
-            Element row = default;
-            _ = Scope.Create(() => row = item(candidate), "Candidate row");
-            _ = row.OnClick(() => Choose(_first + slot));
-            tree.SetPartAccessibility(row.Node, Roles.ListBoxItem);
-            tree.AppendChild(_holder, row.Node);
-            _rows.Add(row.Node);
+            Signal<T> candidate = Signal.Create(_source[_indices[index]]);
             _rowItems.Add(candidate);
-        }
-
-        // Gives the rows the candidates from the first one the scroll position shows, hides the rows past the last candidate, marks
-        // the selected row, and sizes the spacers for the candidates above and below the rows.
-        private void Rebind()
-        {
-            if (!tree.Nodes.IsAlive(_holder))
-            {
-                return;
-            }
-
-            // The list holds the number of the candidates the filter keeps, not of the rows made (design §4.4.1, "The count on the
-            // container").
-            tree.SetAccessibilityPlace(_list, place: 0, _count);
-            float height = _rowHeight;
-            int rows = _rows.Count;
-            int first = height > 0 ? Math.Clamp((int)(_scroll.OffsetValue.Y / height), 0, Math.Max(0, _count - rows)) : 0;
-            _first = first;
-            for (int slot = 0; slot < rows; slot++)
-            {
-                NodeHandle row = _rows[slot];
-                int index = first + slot;
-                bool used = index < _count;
-                if (used)
-                {
-                    _rowItems[slot].Set(_source[_indices[index]]);
-                    tree.SetAccessibilityPlace(row, index + 1, count: 0);
-                }
-
-                LayoutStyle style = tree.Nodes.GetRef(row).Layout.Style;
-                if (style.Hidden == used)
-                {
-                    tree.SetStyle(row, style with { Hidden = !used });
-                }
-
-                bool selected = used && index == _selected;
-                if (((tree.Nodes.GetRef(row).Pseudo & PseudoState.Selected) != 0) != selected)
-                {
-                    tree.SetPseudoState(row, PseudoState.Selected, selected);
-                    tree.SetPartAccessibility(row, selected ? Roles.SelectedListBoxItem : Roles.ListBoxItem);
-                }
-            }
-
-            int shownRows = Math.Min(rows, Math.Max(0, _count - first));
-            Spacer(_above, first * height);
-            Spacer(_below, Math.Max(0, _count - first - shownRows) * height);
-            Activate();
-        }
-
-        private void Spacer(NodeHandle node, float height)
-        {
-            LayoutStyle style = tree.Nodes.GetRef(node).Layout.Style;
-            Length length = Length.Px(height);
-            if (style.Height != length)
-            {
-                tree.SetStyle(node, style with { Height = length, FlexShrink = 0 });
-            }
-        }
-
-        // The field's active descendant: the selected row while the list shows it, none otherwise (design §4.4.1, "Relations").
-        private void Activate()
-        {
-            int slot = _selected - _first;
-            Element active = _shown && slot >= 0 && slot < _rows.Count ? new Element(tree, _rows[slot]) : default;
-            if (_active.Peek() != active)
-            {
-                _active.Set(active);
-            }
+            return item(candidate);
         }
 
         // The moves of the selection and the choice, a menu's actions on the field while the list shows candidates: the moves stop
         // at the ends.
         private void MenuAct(in ActionEvent<MenuAction> e)
         {
-            if (!_shown)
+            if (!_rows.Shown)
             {
                 e.Propagate();
                 return;
             }
 
-            switch (e.Action.Step)
+            if (_rows.Move(e.Action.Step))
             {
-                case MenuStep.SelectPrevious:
-                    Select(Math.Max(0, _selected - 1));
-                    break;
-                case MenuStep.SelectNext:
-                    Select(Math.Min(_count - 1, _selected + 1));
-                    break;
-                case MenuStep.SelectFirst:
-                    Select(0);
-                    break;
-                case MenuStep.SelectLast:
-                    Select(_count - 1);
-                    break;
-                case MenuStep.Confirm when _selected >= 0:
-                    Choose(_selected);
-                    break;
-                default:
-                    e.Propagate();
-                    break;
+                return;
             }
+
+            if (e.Action.Step == MenuStep.Confirm && _rows.Selected >= 0)
+            {
+                Choose(_rows.Selected);
+                return;
+            }
+
+            e.Propagate();
         }
 
         // A page of candidates up or down: as many as the list's viewport shows, stopping at the ends.
         private void SelectAct(in ActionEvent<SelectAction> e)
         {
-            if (!_shown || e.Action.Step is not (SelectStep.PageUp or SelectStep.PageDown))
+            if (!_rows.Shown || !_rows.Page(e.Action.Step))
             {
                 e.Propagate();
-                return;
             }
-
-            int page = _rowHeight > 0 ? Math.Max(1, (int)(_scroll.ViewportValue.Height / _rowHeight)) : 1;
-            int step = e.Action.Step == SelectStep.PageDown ? page : -page;
-            Select(Math.Clamp(_selected + step, 0, _count - 1));
         }
 
         private void CloseAct(in ActionEvent<CandidatesActions.Close> e)
         {
-            if (!_shown)
+            if (!_rows.Shown)
             {
                 e.Propagate();
                 return;
@@ -669,32 +470,10 @@ public static partial class Primitive
             _block.Dismiss();
         }
 
-        // Selects a candidate and scrolls the least that shows its row.
-        private void Select(int index)
-        {
-            _selected = index;
-            if (_rowHeight > 0)
-            {
-                float top = index * _rowHeight;
-                float offset = _scroll.OffsetValue.Y;
-                float viewport = _scroll.ViewportValue.Height;
-                float next =
-                    top < offset ? top
-                    : top + _rowHeight > offset + viewport ? top + _rowHeight - viewport
-                    : offset;
-                if (next != offset)
-                {
-                    _scroll.ScrollTo(new Vector2(0, next));
-                }
-            }
-
-            Rebind();
-        }
-
         // The list closes, the field's text takes the candidate's when TextOf is given, and the app hears of the choice.
         private void Choose(int index)
         {
-            if (index < 0 || index >= _count)
+            if (index < 0 || index >= _rows.Count)
             {
                 return;
             }
@@ -713,8 +492,11 @@ public static partial class Primitive
         }
     }
 
-    // Runs a body with no computation reading it, so that the signals it reads are no dependency.
-    private static void Untracked(Action body)
+    /// <summary>
+    /// Runs a body with no computation reading it, so that the signals it reads are no dependency.
+    /// </summary>
+    /// <param name="body">The body.</param>
+    internal static void Untracked(Action body)
     {
         Computation? running = ReactiveRuntime.Current;
         ReactiveRuntime.Current = null;

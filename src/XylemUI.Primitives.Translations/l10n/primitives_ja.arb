@@ -63,6 +63,7 @@
   "colorNameRed": "赤",
   "colorNameWhite": "白",
   "colorNameYellow": "黄",
+  "commandPaletteHint": "コマンドを入力",
   "currentDateLabel": "今日",
   "@currentDateLabel": {"x-xylem-flutter": "material"},
   "dateDisabledError": "この日付は選べません。",
