@@ -1,4 +1,7 @@
+using System.Diagnostics;
+using System.Globalization;
 using System.Runtime.InteropServices;
+using System.Text;
 using TerraFX.Interop.Windows;
 using static TerraFX.Interop.Windows.Windows;
 
@@ -198,20 +201,12 @@ public sealed class Win32FileDialogsTests(UiThreadFixture ui)
             {
                 using var app = new Win32PlatformApp();
                 using var window = new Win32Window("owner", 200, 100);
-                uint dialogThread = 0;
-                using var started = new ManualResetEventSlim();
-                var dialogs = new Win32FileDialogs(window)
-                {
-                    DialogThreadStarted = () =>
-                    {
-                        dialogThread = GetCurrentThreadId();
-                        started.Set();
-                    },
-                };
+                using var trace = new DialogTrace();
+                Win32FileDialogs dialogs = trace.Dialogs(window);
                 var options = new SaveFileOptions { SuggestedFolder = folder, SuggestedFileName = "existing.txt" };
                 using var close = new CancellationTokenSource();
                 Task<string[]?>? shown = null;
-                bool pressed = false;
+                long pressedAt = 0;
                 bool questionShown = false;
                 using var watchdog = new LoopWatchdog();
                 using var ticker = new WakeTicker(TimeSpan.FromMilliseconds(20));
@@ -219,31 +214,41 @@ public sealed class Win32FileDialogsTests(UiThreadFixture ui)
                     watchdog,
                     () =>
                     {
-                        if (started.IsSet && !close.IsCancellationRequested)
+                        List<HWND> shownWindows = trace.Windows();
+                        if (!close.IsCancellationRequested)
                         {
-                            List<HWND> shownWindows = VisibleWindows(dialogThread);
-                            if (!pressed && shownWindows.Count == 1)
+                            // A press that came before the dialog could take it is lost, so the button is pressed again each
+                            // second while the dialog is alone and can be used.
+                            if (
+                                shownWindows.Count == 1
+                                && IsWindowEnabled(shownWindows[0]) != BOOL.FALSE
+                                && Environment.TickCount64 - pressedAt >= 1000
+                            )
                             {
-                                pressed = true;
+                                pressedAt = Environment.TickCount64;
+                                trace.Mark("Save pressed");
                                 _ = PostMessageW(shownWindows[0], WM.WM_COMMAND, IDOK, 0);
                             }
-                            else if (pressed && shownWindows.Count >= 2)
+                            else if (shownWindows.Count >= 2)
                             {
                                 questionShown = true;
+                                trace.Mark("token cancelled");
                                 close.Cancel();
                             }
                         }
 
-                        return shown is { IsCompleted: true };
+                        return trace.Completed(shown);
                     },
                     () => shown = dialogs.ShowAsync(new FileDialogRequest(FileDialogKind.SaveFile, options), close.Token)
                 );
 
-                Assert.True(questionShown);
-                Assert.False(watchdog.Expired);
-                Assert.True(shown!.IsCompletedSuccessfully);
+                bool expired = watchdog.Expired;
+                trace.CloseLeftOpen(close, shown);
+                Assert.True(questionShown, trace.ToString());
+                Assert.False(expired, trace.ToString());
+                Assert.True(shown!.IsCompletedSuccessfully, trace.ToString());
                 Assert.Null(shown.Result);
-                Assert.Empty(VisibleWindows(dialogThread));
+                Assert.Empty(trace.Windows());
                 Assert.Equal("kept", File.ReadAllText(file));
             }
             finally
@@ -274,16 +279,8 @@ public sealed class Win32FileDialogsTests(UiThreadFixture ui)
             using var app = new Win32PlatformApp();
             using var window = new Win32Window("owner", 200, 100);
             window.Show();
-            uint dialogThread = 0;
-            using var started = new ManualResetEventSlim();
-            var dialogs = new Win32FileDialogs(window)
-            {
-                DialogThreadStarted = () =>
-                {
-                    dialogThread = GetCurrentThreadId();
-                    started.Set();
-                },
-            };
+            using var trace = new DialogTrace();
+            Win32FileDialogs dialogs = trace.Dialogs(window);
             using var close = new CancellationTokenSource();
             Task<string[]?>? shown = null;
             bool enabledBefore = IsWindowEnabled(window.Hwnd) != BOOL.FALSE;
@@ -294,21 +291,24 @@ public sealed class Win32FileDialogsTests(UiThreadFixture ui)
                 watchdog,
                 () =>
                 {
-                    if (started.IsSet && enabledWhileShown is null && VisibleWindows(dialogThread).Count > 0)
+                    if (enabledWhileShown is null && trace.Windows().Count > 0)
                     {
                         enabledWhileShown = IsWindowEnabled(window.Hwnd) != BOOL.FALSE;
+                        trace.Mark("token cancelled");
                         close.Cancel();
                     }
 
-                    return shown is { IsCompleted: true };
+                    return trace.Completed(shown);
                 },
                 () => shown = dialogs.ShowAsync(new FileDialogRequest(FileDialogKind.OpenFile, new OpenFileOptions()), close.Token)
             );
 
-            Assert.False(watchdog.Expired);
+            bool expired = watchdog.Expired;
+            trace.CloseLeftOpen(close, shown);
+            Assert.False(expired, trace.ToString());
             Assert.True(enabledBefore);
-            Assert.False(enabledWhileShown);
-            Assert.True(shown!.IsCompletedSuccessfully);
+            Assert.False(enabledWhileShown, trace.ToString());
+            Assert.True(shown!.IsCompletedSuccessfully, trace.ToString());
             Assert.True(IsWindowEnabled(window.Hwnd) != BOOL.FALSE);
         });
 
@@ -338,5 +338,100 @@ public sealed class Win32FileDialogsTests(UiThreadFixture ui)
         }
 
         return BOOL.TRUE;
+    }
+
+    // What a test saw of its dialog, each with the time since the trace began: the failure messages say how far the test came.
+    private sealed class DialogTrace : IDisposable
+    {
+        private readonly Stopwatch _clock = Stopwatch.StartNew();
+        private readonly StringBuilder _lines = new();
+        private readonly ManualResetEventSlim _started = new();
+        private uint _thread;
+        private int _windowCount = -1;
+        private bool _completed;
+
+        // The host, whose dialog's thread and every close are marked.
+        public Win32FileDialogs Dialogs(Win32Window owner) =>
+            new(owner)
+            {
+                DialogThreadStarted = () =>
+                {
+                    _thread = GetCurrentThreadId();
+                    Mark("dialog thread started");
+                    _started.Set();
+                },
+                CloseAttempted = result => Mark($"Close returned 0x{result:X8}"),
+            };
+
+        // The visible windows of the dialog's thread; a change of their number is marked.
+        public List<HWND> Windows()
+        {
+            List<HWND> windows = _started.IsSet ? VisibleWindows(_thread) : [];
+            if (windows.Count != _windowCount)
+            {
+                _windowCount = windows.Count;
+                Mark($"{windows.Count} visible windows");
+            }
+
+            return windows;
+        }
+
+        // Whether the task has completed; its completion is marked.
+        public bool Completed(Task<string[]?>? shown)
+        {
+            if (!_completed && shown is { IsCompleted: true })
+            {
+                _completed = true;
+                Mark($"task {shown.Status}");
+            }
+
+            return _completed;
+        }
+
+        // Closes a dialog that a failed test left open, so that it does not reach the next test; marks whether it ended within the
+        // watchdog's 5 s.
+        public void CloseLeftOpen(CancellationTokenSource close, Task<string[]?>? shown)
+        {
+            if (shown is null || shown.IsCompleted)
+            {
+                return;
+            }
+
+            Mark("left open: token cancelled");
+            close.Cancel();
+            using var watchdog = new LoopWatchdog();
+            using var ticker = new WakeTicker(TimeSpan.FromMilliseconds(20));
+            LoopTestHelpers.RunLoop(
+                watchdog,
+                () =>
+                {
+                    _ = Windows();
+                    return Completed(shown);
+                },
+                () => { }
+            );
+            if (!_completed)
+            {
+                Mark("still open 5 s after the cancel");
+            }
+        }
+
+        public void Mark(string text)
+        {
+            lock (_lines)
+            {
+                _ = _lines.Append(CultureInfo.InvariantCulture, $"{_clock.ElapsedMilliseconds} ms: {text}; ");
+            }
+        }
+
+        public override string ToString()
+        {
+            lock (_lines)
+            {
+                return _lines.ToString();
+            }
+        }
+
+        public void Dispose() => _started.Dispose();
     }
 }

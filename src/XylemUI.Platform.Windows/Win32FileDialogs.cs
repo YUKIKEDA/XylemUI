@@ -26,6 +26,12 @@ internal sealed class Win32FileDialogs(Win32Window owner) : IFileDialogHost
     /// </summary>
     internal Action? DialogThreadStarted { get; init; }
 
+    /// <summary>
+    /// Gets what runs on a dialog's thread after each <c>IFileDialog::Close</c>, with its result: the tests say how a dialog that
+    /// stayed open was asked to close.
+    /// </summary>
+    internal Action<int>? CloseAttempted { get; init; }
+
     /// <inheritdoc/>
     [UiThreadOnly]
     public Task<string[]?> ShowAsync(FileDialogRequest request, CancellationToken close)
@@ -38,6 +44,7 @@ internal sealed class Win32FileDialogs(Win32Window owner) : IFileDialogHost
         var done = new TaskCompletionSource<string[]?>();
         dialog.Completed = () => Complete(dialog, done);
         dialog.Started = DialogThreadStarted;
+        dialog.CloseAttempted = CloseAttempted;
         if (close.CanBeCanceled)
         {
             dialog.Registration = close.Register(static state => ((Win32FileDialog)state!).RequestClose(), dialog);
@@ -146,6 +153,9 @@ internal sealed unsafe class Win32FileDialog
     /// <summary>Gets or sets what runs on the dialog's thread first (<see cref="Win32FileDialogs.DialogThreadStarted"/>).</summary>
     public Action? Started { get; set; }
 
+    /// <summary>Gets or sets what runs on the dialog's thread after each close (<see cref="Win32FileDialogs.CloseAttempted"/>).</summary>
+    public Action<int>? CloseAttempted { get; set; }
+
     /// <summary>Gets the chosen paths; <see langword="null"/> when the dialog closed without a choice.</summary>
     public string[]? Paths { get; private set; }
 
@@ -183,7 +193,9 @@ internal sealed unsafe class Win32FileDialog
         // A Close that failed left the dialog open, so it is asked again at the next tick; one that succeeded is not repeated.
         if (dialog is { _closeRequested: true, _closed: false } && dialog._dialog is not null)
         {
-            dialog._closed = dialog._dialog->Close(Cancelled).SUCCEEDED;
+            HRESULT result = dialog._dialog->Close(Cancelled);
+            dialog._closed = result.SUCCEEDED;
+            dialog.CloseAttempted?.Invoke(result.Value);
         }
     }
 
