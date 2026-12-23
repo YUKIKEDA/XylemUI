@@ -101,7 +101,7 @@ app.AssertNoLeakedScopes();                            // ScopeTracker（§2.3�
 
 ### 12.6 動いているアプリを調べる道具（行 D8）
 
-人と AI エージェントが、動いているアプリの部品の木、箱、フレームの時間、描き直した理由を見て、入力を送るための道具である。パッケージは `XylemUI.DevTools`。オーナーが 2026-12-23 に Issue #171 で決めたのは、[1 巡目の 5 件](https://github.com/YUKIKEDA/XylemUI/issues/171#issuecomment-7990885083)、[2 巡目の 6 件](https://github.com/YUKIKEDA/XylemUI/issues/171#issuecomment-7991008783)、[名前の 3 件](https://github.com/YUKIKEDA/XylemUI/issues/171#issuecomment-7992259218)（`XylemUI.DevTools`、`DevTools.Enable()`、`xylemui-devtools`）である。下で「提案（オーナーの確認待ち）」と書いた物は、まだ決まっていない。「作り手の選択」は、使う人から見えない物である。
+人と AI エージェントが、動いているアプリの部品の木、箱、フレームの時間、描き直した理由を見て、入力を送るための道具である。パッケージは `XylemUI.DevTools`。オーナーが 2026-12-23 に Issue #171 で決めたのは、[1 巡目の 5 件](https://github.com/YUKIKEDA/XylemUI/issues/171#issuecomment-7990885083)、[2 巡目の 6 件](https://github.com/YUKIKEDA/XylemUI/issues/171#issuecomment-7991008783)、[名前の 3 件](https://github.com/YUKIKEDA/XylemUI/issues/171#issuecomment-7992259218)（`XylemUI.DevTools`、`DevTools.Enable()`、`xylemui-devtools`）、[使い方の 4 件](https://github.com/YUKIKEDA/XylemUI/issues/171#issuecomment-7993426224)である。下で「提案（オーナーの確認待ち）」と書いた物は、まだ決まっていない。「作り手の選択」は、使う人から見えない物である。
 
 - **形:** アプリの中の画面と、外からつなぐ口の 2 つ。どちらも同じ 1 つの「調べる層」の上に載せるので、同じ物を見た時の数は食い違わない
 - **できること:** 見ることと、入力を送ること。動いている値の書き換え（余白、色など）は入れない（行 DT5、Issue #1744）
@@ -132,7 +132,8 @@ public sealed record DevToolsOptions
 }
 ```
 
-- **提案（オーナーの確認待ち）:** 設定の型の名前 `DevToolsOptions` と、2 つの項目の名前 `OpenKey`・`AllowConnections`、`AllowConnections` の既定が true であること。F12 と、それを変えられることは決まっている（[2 巡目の問い 10](https://github.com/YUKIKEDA/XylemUI/issues/171#issuecomment-7991008783)）
+- **提案（オーナーの確認待ち）:** 設定の型の名前 `DevToolsOptions` と、2 つの項目の名前 `OpenKey`・`AllowConnections`。F12 と、それを変えられることは決まっている（[2 巡目の問い 10](https://github.com/YUKIKEDA/XylemUI/issues/171#issuecomment-7991008783)）
+- **つなげるかの既定（[使い方の 4 件](https://github.com/YUKIKEDA/XylemUI/issues/171#issuecomment-7993426224) でオーナーが決定）:** `DevTools.Enable()` だけの開発中のアプリに、端末と AI の道具がつなげる。つなげるのは、同じ PC の同じ利用者だけである
 - 公開の型はこの 2 つだけで、木、フレーム、記録の型は internal である。アプリのコードが読む口ではないので、公開の契約にしない
 - `Enable` は UI スレッドになるスレッドで呼ぶ。2 回目の呼び出しと、`XylemApp.Run` が始まった後の呼び出しは `InvalidOperationException` を投げる（途中から始めると、先に作った部品に作った場所が無い）
 - `DevTools` は Core の内部を `InternalsVisibleTo` で読む（作り手の選択）。`XylemUI.Testing` と同じ形で、Core に公開の検索 API を置かない（§12.5）
@@ -191,14 +192,15 @@ Core の中に、フレームの段と無効化の道から呼ぶ口を 1 つ置
 
 - 入力は、窓の核の `WindowInput` に渡す。`XylemUI.Testing` と同じ入口で、当たり判定、モーダルの遮り、フォーカスの規則も同じである。OS の入力は作らないので、ほかのアプリには届かず、窓が前に無くても動く。非活性の窓では、窓が覚えているフォーカスのノードにキーを配る
 - `click` は、ノードの真ん中に別の物が重なっている時、押さずに、重なっている物を答える
+- `find_by_role` は支援技術と同じ木（§4.4.1）を読む。支援技術が動いていない窓では、最初の 1 回がその木を作り、後のフレームに a11y の段の時間が加わる。フレームの時間を測る時は、先に使わない
 - 入力の命令は、起きたフレームが終わり、次のフレームの頼みが無くなるか 1 秒たつまで待ってから答える。続けて `find` を呼んでも、前の木を見ない
-- **提案（オーナーの確認待ち）:** 命令に `click` を足す。オーナーが選んだ名前の一覧には無い。テストの `Press` はキーを押す命令なので、ボタンをポインタで押す命令が要る。名前は、テストの `Pointer.Click` にそろえる
+- **`click`（[使い方の 4 件](https://github.com/YUKIKEDA/XylemUI/issues/171#issuecomment-7993426224) でオーナーが決定）:** 2 巡目で選んだ名前の一覧には無かったが、足す。テストの `Press` はキーを押す命令なので、ボタンをポインタで押す命令が要る。名前は、テストの `Pointer.Click` にそろえた
 - `screenshot` は、最後に描いたフレームを写す。PNG の書き手は、今 `XylemUI.Testing` にある物を、両方が使える所に移す。描かない窓（隠れている窓）では、誤りを返す
 - **`apps` も提案（オーナーの確認待ち）である。** アプリが 2 つ以上動く時に、相手を選ぶために要る
 
 #### 端末と AI から使うコマンド
 
-コマンドの名前 `xylemui-devtools` は決まっている（[名前の 3 件](https://github.com/YUKIKEDA/XylemUI/issues/171#issuecomment-7992259218)）。この節のほかの物は、**提案（オーナーの確認待ち）** である。
+コマンドの名前 `xylemui-devtools` は決まっている（[名前の 3 件](https://github.com/YUKIKEDA/XylemUI/issues/171#issuecomment-7992259218)）。出力の既定と、アプリが 2 つ以上ある時の動きも、[使い方の 4 件](https://github.com/YUKIKEDA/XylemUI/issues/171#issuecomment-7993426224) でオーナーが決めた。この節のほかの物は、**提案（オーナーの確認待ち）** である。
 
 - **配り方:** .NET tool。パッケージの名前は `XylemUI.DevTools.Cli`。端末と MCP の両方が入るので、`Mcp` とは付けない。アプリの依存には入らない
 - **形:** 上の表の命令が、同じつづりの副命令になる。`mcp` は、標準入出力の MCP のサーバーを始める。端末でも MCP でも、名前が 1 つで済む
@@ -220,8 +222,8 @@ xylemui-devtools mcp
 すべての副命令: [--app <プロセスの番号 | アプリの名前>] [--json]
 ```
 
-- **相手のアプリ:** 1 つだけ動いていれば、それを使う。2 つ以上なら、`--app` を求め、一覧を出して終わる。`--app` の無い時は、環境変数 `XYLEMUI_DEVTOOLS_APP` を読む。同じ名前のアプリが 2 つある時は、番号で選ぶ
-- **出力:** 既定は人が読む文字で、木は字下げで、一覧は表で出す。`--json` を付けると、答えを 1 つの JSON で標準出力に出す。失敗も JSON で出す。文字の形は変わることがあるので、スクリプトは `--json` を使う。`--json` の無い時の誤りの文は、標準エラーに出す
+- **相手のアプリ:** 1 つだけ動いていれば、それを使う。2 つ以上なら、一覧を出して止まり、`--app` で選ばせる（決定）。`--app` の無い時は、環境変数 `XYLEMUI_DEVTOOLS_APP` を読む。同じ名前のアプリが 2 つある時は、番号で選ぶ
+- **出力:** 既定は人が読む文字（決定）で、木は字下げで、一覧は表で出す。`--json` を付けると、答えを 1 つの JSON で標準出力に出す。失敗も JSON で出す。文字の形は変わることがあるので、スクリプトは `--json` を使う。`--json` の無い時の誤りの文は、標準エラーに出す
 - **終わりの番号:** 0 は成功、1 は命令の失敗（見つからない、2 つ以上見つかった、押す所に別の物が重なっている）、2 は書き方の誤り、3 はつなぐ相手が決まらない（動いていない、2 つ以上ある、つながらない）
 - **1 回ごとにつなぐ:** 副命令は、つないで、1 つ頼み、終わる。ノードの番号は世代を含むので、次の回でも使え、消えたノードなら失敗になる。記録は口がつながっている間だけなので、端末の `invalidations` は、`--for` の秒だけ記録して結果を出す。MCP はつないだままなので、始めと終わりを別に頼める
 - `screenshot` は、`--out` が無ければ、今のフォルダーに時刻の付いた名前で書き、その名前を出す
@@ -235,7 +237,7 @@ xylemui-devtools mcp
 | `flutter` 3.47.8 | `-d`（`runner/flutter_command_runner.dart` 105 行目）。2 つ以上なら指定を求める（`base/user_messages.dart` 180〜184 行目） | 副命令ごとの `--machine` | 書き方の誤りは 64、ほかは 1（`packages/flutter_tools/lib/runner.dart` 197〜211 行目） |
 | `playwright-cli` 0.1.27（README） | `-s` か環境変数 `PLAYWRIGHT_CLI_SESSION` | どの副命令も `--json`。失敗も JSON | |
 
-相手の選び方は 3 つに共通なので合わせ、機械が読む形は `playwright-cli` に合わせた。
+指定か環境変数で相手を選ぶ形は `adb` と `playwright-cli` に、2 つ以上ある時に止まる形は `adb` と `flutter` に合わせ、機械が読む形は `playwright-cli` に合わせた。
 
 #### 画面
 
