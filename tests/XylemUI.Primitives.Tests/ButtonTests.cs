@@ -235,26 +235,25 @@ public sealed class ButtonTests(UiThreadFixture ui)
         });
 
     /// <summary>
-    /// A pointer that presses a button and lets go while Space is down leaves the key's press: the button stays pressed, and the up of
-    /// Space clicks it.
+    /// Of Space and a pointer that press a button together, the first alone counts: a pointer that presses and lets go while Space is
+    /// down makes no click and leaves the button pressed, and the up of Space clicks it (Issue #1707).
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - A window of 200 x 100 holding a focused button of 40 x 20, whose action counts. The window is active.
     ///
     /// Steps:
-    /// - Down of Space; press the pointer on the button and release it, on the button or outside it; read the clicks and the pressed
-    ///   state; up of Space.
+    /// - Down of Space; press the pointer on the button and release it, on the button or outside it; up of Space. Then a click of the
+    ///   pointer alone.
     ///
     /// Expected:
-    /// - The pointer's click only for the release on the button; pressed still. After the up, one click more, and not pressed.
+    /// - No click before the up of Space, and pressed still; one after it, and not pressed. The pointer's click counts again.
     /// </remarks>
     /// <param name="x">Where the pointer lets go.</param>
-    /// <param name="pointer">The clicks of the pointer.</param>
     [Theory]
-    [InlineData(10, 1)]
-    [InlineData(100, 0)]
-    public void Button_PointerLetsGoWhileSpaceIsDown_TheUpOfSpaceClicks(int x, int pointer) =>
+    [InlineData(10)]
+    [InlineData(100)]
+    public void Button_PointerWhileSpaceIsDown_LeavesTheClickToSpace(int x) =>
         ui.Invoke(() =>
         {
             using var scene = new Scene();
@@ -270,9 +269,52 @@ public sealed class ButtonTests(UiThreadFixture ui)
             scene.Send(PointerInputKind.Up, x, 10, PointerButtons.None);
             (int, bool) between = (clicks, Pressed());
             _ = scene.Key(Key.Space, KeyEventKind.Up);
+            (int, bool) after = (clicks, Pressed());
+            scene.Send(PointerInputKind.Down, 10, 10, PointerButtons.Left);
+            scene.Send(PointerInputKind.Up, 10, 10, PointerButtons.None);
 
-            Assert.Equal((pointer + 1, false), (clicks, Pressed()));
-            Assert.Equal((pointer, true), between);
+            Assert.Equal((0, true), between);
+            Assert.Equal((1, false), after);
+            Assert.Equal(2, clicks);
+        });
+
+    /// <summary>
+    /// Space that goes down and up while the pointer holds a button does nothing, and the pointer's release clicks it (Issue #1707).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A window of 200 x 100 holding a focused button of 40 x 20, whose action counts. The window is active.
+    ///
+    /// Steps:
+    /// - Press the pointer on the button; down and up of Space; release the pointer on the button. Then Space alone.
+    ///
+    /// Expected:
+    /// - No click before the release, and pressed still; one after it, and not pressed. Space clicks again.
+    /// </remarks>
+    [Fact]
+    public void Button_SpaceWhileThePointerHoldsIt_LeavesTheClickToThePointer() =>
+        ui.Invoke(() =>
+        {
+            using var scene = new Scene();
+            int clicks = 0;
+            Element button = default;
+            scene.Mount(() => Row(button = Button(Box().Width(40).Height(20), () => clicks++)));
+            scene.Input.SetActive(true);
+            Assert.True(button.Focus());
+            bool Pressed() => (scene.Tree.Nodes.GetRef(button.Node).Pseudo & PseudoState.Pressed) != 0;
+
+            scene.Send(PointerInputKind.Down, 10, 10, PointerButtons.Left);
+            _ = scene.Key(Key.Space);
+            _ = scene.Key(Key.Space, KeyEventKind.Up);
+            (int, bool) between = (clicks, Pressed());
+            scene.Send(PointerInputKind.Up, 10, 10, PointerButtons.None);
+            (int, bool) after = (clicks, Pressed());
+            _ = scene.Key(Key.Space);
+            _ = scene.Key(Key.Space, KeyEventKind.Up);
+
+            Assert.Equal((0, true), between);
+            Assert.Equal((1, false), after);
+            Assert.Equal(2, clicks);
         });
 
     /// <summary>
