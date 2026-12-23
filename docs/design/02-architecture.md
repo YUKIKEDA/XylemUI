@@ -216,7 +216,7 @@ static void Reevaluate(ComputationState computation)
 
 **依存辺の差分維持:** 大半の再評価は前回と同じ依存を同じ順に読むので、`ReadCursor` が前回の `Sources` と一致している間は辺を張り替えない。条件分岐で読む依存が変わったときだけ、食い違った位置から先を付け替える（Preact Signals のノード再利用と同じ考え方）。1回の実行で同じ依存を2度読んだ場合は辺を2本持つ。dirty 化は冪等なので結果は変わらない。辺を外すときは、相手側の配列で末尾の辺を空いた位置へ移し、移した辺の相手が持つ `Slot*` を書き換える。
 
-**同じ値の `Set`:** `Signal<T>.Set(value)` は、比較器（既定は `EqualityComparer<T>.Default`、`Signal.Create(value, comparer)` で差し替え可）で現在値と等しければ何もしない。dirty にもせず、`Version` も進めない。強制的に通知する API は持たない。同じ値でも通知が必要な場合は、値の型の側で区別できるようにする（R3 の `ReactiveProperty` と同じ扱い）。
+**同じ値の `Set`:** `Signal<T>.Set(value)` は、比較器（既定は `EqualityComparer<T>.Default`、`Signal.Create(value, comparer)` で差し替え可）で現在値と等しければ何もしない。dirty にもせず、`Version` も進めない。強制的に通知する API は持たない。同じ値でも通知が必要な場合は、値の型の側で区別できるようにする（R3 の `ReactiveProperty` と同じ扱い）。例外は、文字を変換している間の入力欄の文字のシグナルだけである。欄は、変換が終わるまで、同じ値の `Set` も読み手に知らせる内部の印を付ける（§4.7「今と同じ値を書いた時」）。
 
 **例外:**
 
@@ -1251,6 +1251,8 @@ src/
   XylemUI.Testing/             # ヘッドレスホスト・仮想クロック・入力注入・PNG（§12）。製品バイナリには含めない
   XylemUI.Testing.XUnit/       # xUnit v3 の [UiFact] / [UiTheory]（§12.5「スレッド」）
   XylemUI.Testing.D3D11/       # ヘッドレスのアプリに差し込む WARP の描画（§12.3「差し込み」、Windows）
+  XylemUI.DevTools/            # 動いているアプリを調べる道具（§12.6、行 DT1〜DT4）。普通の発行には残らない
+  XylemUI.DevTools.Cli/        # 端末と AI から使う .NET tool `xylemui-devtools`（§12.6、行 DT1。名前は提案）。アプリには入らない
   XylemUI.Rendering.D3D11/     # GPU バックエンド（Windows）
   XylemUI.Rendering.Metal/     # GPU バックエンド（macOS）
   XylemUI.Rendering.Wgpu/      # GPU バックエンド（Linux）
@@ -2228,6 +2230,7 @@ static Element Preview()
 - **発行した exe:** ホットリロードのコードは、すべて `MetadataUpdater.IsSupported` で囲む。この値は、NativeAOT では常に false である（dotnet/runtime の nativeaot の `MetadataUpdater.cs` 15〜16 行目）。SDK は Debug 以外でこの機能を切る（dotnet/sdk の `Microsoft.NET.Sdk.targets` 156〜157 行目）。その時、トリマーは `MetadataUpdateHandlerAttribute` を取り除く（`ILLink.LinkAttributes.Shared.xml` 45〜48 行目）。スパイクで Release の NativeAOT として発行すると、`IsSupported` の枝の中身とハンドラーは exe に残らなかった。Release でもインターセプターは書く（部品のパッケージのため）。その本体は、`IsSupported` の外の枝で今の `Signal.Create` を呼ぶだけである。NativeAOT では `IsSupported` が定数の false に畳まれるので、インターセプターは `Signal.Create` の 1 回の呼び出しになる見込みである。スパイクは枝の中身が消えることだけを確かめたので、インターセプターごと畳まれることと、`Signal.Create` の速さが変わらないことは、行 H1a の終わりの条件で、発行した exe の地図のファイルとベンチで確かめる。
 - **実装の PR:** 5 つに分ける（roadmap の H1a〜H1e）。実装の 1 つ目は生成器とインターセプター、2 つ目は窓の根から作り直す更新のハンドラー、3 つ目はフォーカス・キャレット・スクロールを残すこと、4 つ目はテーマの値のプロパティ、5 つ目は作り直しの途中の例外で前の画面を残すことである。1 つ目、2 つ目の順に入れ、3 つ目と 5 つ目は 2 つ目の後に入れる。4 つ目は 2 つ目と並べて入れられる
 - **ほかのフレームワーク:** Avalonia 12.1.4（Avalonia.Base、Avalonia.Controls、Skia、Windows）と GPUI（zed の crates/gpui）には、ホットリロードの仕組みが無い（`MetadataUpdateHandler`、`subsecond`、`hot_reload` を検索して 0 件）。Compose のホットリロードは、中身を捨ててから作り直すので、`remember` の状態は残らない（androidx-main の `Recomposer.kt` 459〜464・471〜489 行目）。
+- **道具:** 動いているアプリの木とフレームを見る道具は §12.6 にある。
 
 **MVVM との互換:** `INotifyPropertyChanged` や CommunityToolkit.Mvvm / ReactiveProperty との橋渡しは v1 では提供しない（D3 の Grill でオーナーが決定、Issue #441）。理由は 3 つある。§0 の要件に、MVVM も Avalonia からの移行も無い。比べた 3 つのうち Flutter と GPUI は MVVM の層を持たず、それぞれの状態の仕組みで書く（Flutter の `ChangeNotifier`、`packages/flutter/lib/src/foundation/change_notifier.dart` 139 行目。GPUI の `Entity` と `notify`、`crates/gpui/src/app/context.rs` 221 行目）。XylemUI では Signal がそれに当たる。利用者は公開の API だけでつなげる。`PropertyChanged` を購読し、受けた値で `Signal.Set` を呼べばよい（UI スレッドの外の通知は `IUiDispatcher.Post` を通す）。互換のパッケージは、v1.0 の後の行 MV1 で作る。
 
