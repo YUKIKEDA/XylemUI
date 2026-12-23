@@ -2671,7 +2671,7 @@ Rejected:
   - 警告と成功をどちらも Status にする、または情報だけを Status にする（Fluent v9。`react-message-bar/library/src/components/MessageBar/useMessageBar.ts` 22〜23 行目、`react-toast/library/src/components/ToastContainer/useToastContainer.ts` 14〜19 行目）（WinUI の InfoBar は誤りと警告を `ImportantAll`、情報と成功を `CurrentThenMostRecent` で知らせる、`controls/dev/InfoBar/InfoBarAutomationPeer.cpp` 45〜56 行目。問い 9 の (b)・(c)）
   - 通知の操作を走らせる既定のキーに zed の `shift-alt-enter` を足す（`assets/keymaps/default-windows.json` 654 行目）（中へは §7.3 の Tab と F6 で入れる。既定の行を増やすと、アプリのキーと重なりうる。問い 10 の (b)）
   - 進み具合に一時停止と誤りの状態を持たせない（色だけでは読み上げに伝わらない。WinUI の ProgressBar は `ShowPaused`・`ShowError` を名前に出す、`controls/dev/ProgressBar/ProgressBarAutomationPeer.cpp` 42〜63 行目。問い 11 の (b)）
-  - 不定の時に `Range` を書かないだけにする（Fluent v9、`react-progress/library/src/components/ProgressBar/useProgressBar.tsx` 83〜85 行目）（役と名前だけが読まれ、不定であることが伝わらないと見ている。未確認で、実装の 1 つ目の PR でオーナーが Narrator で確かめる。WinUI は名前の前に状態の文言を付ける、`ProgressBarAutomationPeer.cpp` 57〜59 行目。問い 12 の (b)）
+  - 不定の時に `Range` を書かないだけにする（Fluent v9、`react-progress/library/src/components/ProgressBar/useProgressBar.tsx` 83〜85 行目）（役と名前だけが読まれ、不定であることが伝わらないと見ている。Narrator では未確認で、確かめることは行 B6 に残す。WinUI は名前の前に状態の文言を付ける、`ProgressBarAutomationPeer.cpp` 57〜59 行目。問い 12 の (b)）
   - Meter に範囲だけを持たせる、または 0〜1 だけにする（行 CH1 のゲージが色の帯を要る。GTK の `GtkLevelBar` は low・high・full の区切りを持つ、`gtk/gtklevelbar.c` 1052〜1054 行目。問い 13 の (b)・(c)）
   - TeachingTip の対象を必須にする（WinUI の `Target` は省ける、`controls/dev/TeachingTip/TeachingTip.idl` 104 行目。問い 14 の (b)）
   - TeachingTip の役を WinUI の形（light dismiss がオンなら Window、オフなら Pane、`controls/dev/TeachingTip/TeachingTipAutomationPeer.cpp` 17〜26 行目）にする（同じ部品の役が設定で変わる。WinUI が開いた時に出す通知のイベントは、XylemUI では行 AX5 まで出せない。問い 15 の (b)）
@@ -2703,6 +2703,15 @@ Rejected:
   - `Panel` が null の時に、縦に積むなど WinUI のテンプレートと違う並びにする（問い 3）
   - WinUI と同じく、閉じた時に訳した知らせ（「InfoBar dismissed」）を読ませる（WinUI は UIA の通知のイベントで出す。`InfoBar.cpp` 208〜212 行目、`InfoBarAutomationPeer.cpp` 33〜43 行目、`Strings/en-us/Resources.resw` 128〜130 行目。XylemUI にはその口が無い。行 AX5 で決め直す。問い 4 の (a)。行 AX5 で、この形を取ることになった、§4.4.1「命令で読ませる口」）
 
+
+Decision（実装の PR #1726 の問い。2026-12-23 にオーナーが推奨のとおりに決定、https://github.com/YUKIKEDA/XylemUI/pull/1726#issuecomment-7989298024 ）:
+  Fluent の InfoBar を狭い幅で折り返した時は、本文をいつも題の下の行から始める。題の行に入る短い本文でも同じである。
+
+Reason:
+  題が見出しとして読め、本文の行の頭がそろう。WinUI（`3f2cbed9`）も、入らない時は題・本文・操作を縦に並べる（`controls/dev/InfoBar/InfoBarPanel.cpp` 69〜75・93〜110 行目）。
+
+Rejected:
+  - 本文を題に続ける（Fluent v9。題は後ろに空白を付けた文字で、本文と同じ行に続く、`useMessageBarTitleStyles.styles.ts` 15〜20 行目）（題と本文の境が行の途中に来て、題が見出しとして読みにくい）
 
 Decision（実装の PR #1418 の問い 1〜5。2026-12-19 にオーナーが 5 つとも推奨のとおりに決定、https://github.com/YUKIKEDA/XylemUI/issues/1302#issuecomment-7860172134 ）:
   `ToastHost.CloseAll` は窓の待ち行列の全部を閉じる。`ToastHandle.Closed` は、通知が消える動きを終えて消えた時に終わる。操作のボタンは、先に操作を走らせてから通知を閉じる。次の通知は、前の通知が消える動きを終えた後に出す。`SPI_GETMESSAGEDURATION` が 0 秒を返した時は、読めなかった時と同じく前の値（初めは 5 秒）を使う。設計書 §13.1「通知（Toast）」。
