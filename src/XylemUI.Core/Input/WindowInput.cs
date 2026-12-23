@@ -1006,7 +1006,7 @@ internal sealed partial class WindowInput
         for (int i = 0; i < count; i++)
         {
             NodeHandle node = pointer.Pressed[i];
-            if (_tree.Nodes.IsAlive(node) && !HeldByAnother(pointer, node, pressed: true))
+            if (_tree.Nodes.IsAlive(node) && node != _tree.PressedByKey && !HeldByAnother(pointer, node, pressed: true))
             {
                 _tree.SetPseudoState(node, PseudoState.Pressed, on: false);
             }
