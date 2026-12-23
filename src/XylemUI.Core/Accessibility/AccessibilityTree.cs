@@ -744,7 +744,7 @@ internal sealed class AccessibilityTree(UiTree tree)
         // A node taken from a node's children that no other node took leaves the tree.
         foreach (AccessibilityNode node in _moving)
         {
-            if (node.Parent is null)
+            if (node.Parent is null && _byId.ContainsKey(node.Id.Value))
             {
                 RemoveTree(node);
             }
@@ -1010,7 +1010,7 @@ internal sealed class AccessibilityTree(UiTree tree)
                         continue;
                     }
 
-                    if (_owned.Count > 0 && tree.Nodes.IsAlive(old.Node) && Shown(old.Node, old.Node, follow: false))
+                    if (_owned.Count > 0 && MayMove(old.Node))
                     {
                         old.Parent = null;
                         _moving.Add(old);
@@ -2661,12 +2661,15 @@ internal sealed class AccessibilityTree(UiTree tree)
     }
 
     // An owner may have moved: the nodes it holds stay where they are in the window, so their boxes in its coordinates change, and so
-    // on below.
+    // on below. A child whose node of the UI tree is gone has no box: the owner's own turn in this update takes it out.
     private void MoveOwned(AccessibilityNode owner)
     {
         foreach (AccessibilityNode child in owner.Children)
         {
-            SetBounds(child);
+            if (tree.Nodes.IsAlive(child.Node))
+            {
+                SetBounds(child);
+            }
         }
     }
 
@@ -3108,6 +3111,17 @@ internal sealed class AccessibilityTree(UiTree tree)
 
         return Shown(owner, node, follow: true) ? owner : default;
     }
+
+    // Whether a node taken from a node's children still has a node of its own, wherever it goes. A node with no role now gives its
+    // children to the node above, and so leaves the tree at once: its own update would take them back. A text that a role above folds
+    // into its name does the same, so a text goes on only when nothing is below it.
+    private bool MayMove(NodeHandle node) =>
+        tree.Nodes.IsAlive(node)
+        && (
+            RoleOf(node, folding: true) != SemanticsRole.None
+            || (tree.Nodes.GetRef(node).FirstChild.IsNone && RoleOf(node, folding: false) != SemanticsRole.None)
+        )
+        && Shown(node, node, follow: false);
 
     // Whether a node is a row of a list that nests its rows (VirtualOptions.AccessibleParent).
     private bool IsNestedRow(NodeHandle node)
