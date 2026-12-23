@@ -749,6 +749,29 @@ public sealed class NumberBoxTests
     }
 
     /// <summary>
+    /// A step of which ten are above the largest double gives a finite large step (Issue #1181).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A number box holding 0 with Step 5e307 and no large step.
+    ///
+    /// Steps:
+    /// - Read the accessibility range.
+    ///
+    /// Expected:
+    /// - The step 5e307, and the largest double as the large step.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task HugeStep_HasAFiniteLargeStep()
+    {
+        await using Scene scene = await Scene.StartAsync(() => Column(NumberBox(Signal.Create<double?>(0), new NumberBoxOptions { Step = 5e307 })));
+
+        Assert.Equal(new SemanticsRange(double.MinValue, double.MaxValue, 0, 5e307, double.MaxValue), scene.App.AccessibilityOf(scene.Field()).Range);
+        _ = scene.App.PumpAndSettle();
+    }
+
+    /// <summary>
     /// The options refuse a step or a large step that is not above 0 and finite, and the part a Min above Max.
     /// </summary>
     /// <remarks>
