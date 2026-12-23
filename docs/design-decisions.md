@@ -4363,7 +4363,7 @@ Decision（設計の PR #1530 の問い 1〜10。2026-12-21 にオーナーが�
 
 Rejected:
   - 左右で決まる値（Left・Right）も持つ（部品が Left を書くと、右から左の画面で反転しない。WinUI と Fluent v9 も持たない。問い 1）
-  - 語の間（空白）だけを広げる Justify を今入れる（空白の無い日本語の行で両端が揃わない。行 T19 で決める。問い 2）
+  - 語の間（空白）だけを広げる Justify を今入れる（空白の無い日本語の行で両端が揃わない。行 T19 で決めた。上流がこの形だとしたのは誤りで、下の「両端揃え」で直した。問い 2）
   - Justify を入れない（Intentionally out of scope。比べた上流のすべてが持つ。問い 2）
   - 葉の向きを書く口（`.TextDirection`）を今足す（行 P03b のノードの向きと口が 2 つになる。問い 3）
   - 中身の最初の強い文字で向きを決める（BiDi の段落の向きの決め方 UAX #9 の P2・P3 がまだ無い。問い 3）
@@ -4389,6 +4389,26 @@ Decision（PR #1550 のレビューの任意の指摘への答え。2026-12-22 �
 
 Rejected:
   - 欄では行末の空白も揃える幅に数える（Avalonia の形。右に寄せる時は空白を含む幅で置く、`src/Avalonia.Base/Media/TextFormatting/TextLineImpl.cs` 1466〜1467 行目、11.3.0）（欄と欄でない文字で、同じ揃え方の行の置き方が変わる。問い 5 で退けた「右に寄せる時だけ行末の空白を揃える幅に入れる」と同じく、空白で終わる行の文字がほかの行より内側に寄る）
+
+### 両端揃え（行 T19、Issue #1787）
+
+Decision（問い 1〜9。2026-12-23 にオーナーがセッションで、すべて推奨の案を選んで決定。記録は [問い 1](https://github.com/YUKIKEDA/XylemUI/issues/1787#issuecomment-7997541721)、[問い 2](https://github.com/YUKIKEDA/XylemUI/issues/1787#issuecomment-7997542332)、[問い 3](https://github.com/YUKIKEDA/XylemUI/issues/1787#issuecomment-7997543195)、[問い 4](https://github.com/YUKIKEDA/XylemUI/issues/1787#issuecomment-7997543950)、[問い 5](https://github.com/YUKIKEDA/XylemUI/issues/1787#issuecomment-7997605739)、[問い 6](https://github.com/YUKIKEDA/XylemUI/issues/1787#issuecomment-7997606445)、[問い 7](https://github.com/YUKIKEDA/XylemUI/issues/1787#issuecomment-7997607190)、[問い 8](https://github.com/YUKIKEDA/XylemUI/issues/1787#issuecomment-7997607826)、[問い 9](https://github.com/YUKIKEDA/XylemUI/issues/1787#issuecomment-7997717886)）:
+  `TextAlignment.Justify` を足し、語の間と日本語の字の間を等しく広げる。最後の行、強制改行で終わる行、「…」で切った行は始まりに寄せる。形は設計書 §4.12「両端揃え」。
+
+前提の訂正:
+  行 T18 の問い 2 と行 T19 の題は、SkParagraph と Avalonia が語の間だけを広げるとした。読んだ版では、SkParagraph（`fae1d2bd`）が漢字の前後を、Avalonia（`2d79ba55`）が折り返せる所をすべて広げる。空白の無い日本語の行も、この 2 つで広がる。
+
+Rejected:
+  - JLREQ の順と限りで配る（問い 1。和欧の間の四分アキが前提で、XylemUI にはまだ無い。1 か所の広がりも大きくなる）
+  - 折り返せる所だけを広げる（問い 2。小さい仮名の前だけ詰まり、語の中の間隔がそろわない）
+  - 句読点と括弧の前後も広げる（問い 2。句読点が前の字から離れる）
+  - 最後の行も広げる指定を足す（問い 3。要る場面が見出しなどに限られる）
+  - 約物の空きを詰める調整も一緒に入れる（問い 4。折り返す位置が変わり、揃え方によらない。行 T22）
+  - 広がりに上限を付ける（問い 5。段落の途中に、端の揃わない行が混ざる）
+  - 広げる場所を選ぶ口を足す（問い 6。文字の種類で決まり、後から足せる）
+  - 入力欄では効かせない（問い 7。ほかの揃え方と決まりが分かれる）
+  - 「…」で切った行も広げる（問い 8。見えている最後の行だけ、最後の行の決まりと違う）
+  - 「々」などの繰り返しの記号と「・」「：」「；」「〜」を、どれも折り返せる後だけ広げる（問い 9。「人々」の 2 字だけが詰まり、「ア・イ」の中黒が左の字に寄る）
 
 ## 省略記号で切る（行 T17）
 
