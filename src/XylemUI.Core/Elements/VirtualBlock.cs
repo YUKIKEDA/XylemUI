@@ -479,7 +479,7 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
     public float ContentLength() => _tiles?.ContentLength() ?? (_count == 0 ? 0 : PositionOf(_count) - _gap);
 
     /// <inheritdoc/>
-    public float SizedLength { get; set; } = float.NaN;
+    public bool SizedByContent { get; set; }
 
     /// <inheritdoc/>
     public bool LengthChanged { get; set; }

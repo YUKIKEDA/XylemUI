@@ -110,16 +110,16 @@ internal interface IVirtualHost : IVirtualizedFocusHost
     float ContentLength();
 
     /// <summary>
-    /// Gets or sets the content length that a layout pass first used for the box's own length along the axis that scrolls, or NaN
-    /// when no run of the pass took the box's length from its content (design §3.4, "フレームの中の段", Issue #1188's item 5a). The
-    /// materialization stage sets it to NaN before each pass.
+    /// Gets or sets a value indicating whether a run of the layout pass took the box's own length along the axis that scrolls from
+    /// its content length (design §3.4, "フレームの中の段", Issue #1188's item 5a). The materialization stage clears it before each
+    /// pass.
     /// </summary>
-    float SizedLength { get; set; }
+    bool SizedByContent { get; set; }
 
     /// <summary>
-    /// Gets or sets a value indicating whether a layout of the box found its content length, once its rows were measured, different from
-    /// <see cref="SizedLength"/>: the box's own length is then stale, and the next round of the materialization stage lays it out
-    /// again from its parent.
+    /// Gets or sets a value indicating whether the box's layout, in a pass that sized the box by its content, found its content
+    /// length changed by the rows it measured: the box's own length is then stale, and the next round of the materialization stage
+    /// lays it out again from its parent.
     /// </summary>
     bool LengthChanged { get; set; }
 

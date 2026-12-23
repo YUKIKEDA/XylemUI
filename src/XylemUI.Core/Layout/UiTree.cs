@@ -1513,7 +1513,7 @@ internal sealed partial class UiTree
                     changed = true;
                 }
 
-                host.SizedLength = float.NaN;
+                host.SizedByContent = false;
                 changed |= host.Materialize(round);
             }
         }

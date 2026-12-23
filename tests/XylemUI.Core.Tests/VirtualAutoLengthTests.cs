@@ -64,6 +64,70 @@ public sealed class VirtualAutoLengthTests(UiThreadFixture ui)
             Assert.Equal((100f, true, 0), (scene.BoxHeight, first < 32, scene.Frames.MaterializationRounds));
         });
 
+    /// <summary>
+    /// A list whose content length depends on the length its box is given stops repeating once its rows are measured: a gap in
+    /// percent, which a run that does not know the box's length takes as 0; rows that fill the viewport; and tiles.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A column 100 high holding a list box with no length that may shrink, 10 items, no cache extent: (0) rows 40 high with an
+    ///   estimate of 40 and a gap of 10 %; (1) rows that fill the viewport; (2) in a column that aligns at the start, tiles of 2
+    ///   columns 40 long, in a box with no width.
+    ///
+    /// Steps:
+    /// - Run the first frame, then another after the root's layout is marked; read the rounds of each.
+    ///
+    /// Expected:
+    /// - The first frame runs 1 round, which makes the rows, and the second none. Before PR #1724's review, the gap's case ran the
+    ///   limit of 32 rounds in every frame: the run that sized the box took the gap as 0, and its layout as 10 % of the box.
+    /// </remarks>
+    /// <param name="form">Which list: 0, 1, or 2 above.</param>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void ContentLengthThatFollowsTheBox_StopsRepeating(int form) =>
+        ui.Invoke(() =>
+        {
+            using Scene scene = form switch
+            {
+                0 => new Scene(
+                    10,
+                    40,
+                    box => box.FlexShrink(1),
+                    columnHeight: 100,
+                    options: new VirtualOptions { EstimatedExtent = 40, CacheExtent = 0 },
+                    edit: static (tree, box) =>
+                    {
+                        LayoutStyle style = tree.Nodes.GetRef(box).Layout.Style;
+                        tree.SetStyle(box, style with { Algorithm = style.Algorithm.WithGap(LengthPercentage.Percent(0.1f))! });
+                    }
+                ),
+                1 => new Scene(
+                    10,
+                    40,
+                    box => box.FlexShrink(1),
+                    columnHeight: 100,
+                    options: new VirtualOptions { FillsViewport = true, CacheExtent = 0 }
+                ),
+                _ => new Scene(
+                    10,
+                    40,
+                    static box => box,
+                    options: new VirtualOptions
+                    {
+                        CacheExtent = 0,
+                        Tiles = new TileLayout { Columns = 2, TileExtent = 40 },
+                    },
+                    edit: static (tree, box) => tree.SetStyle(box, tree.Nodes.GetRef(box).Layout.Style with { Width = Length.Auto }),
+                    startAligned: true
+                ),
+            };
+            int first = scene.Frames.MaterializationRounds;
+            scene.Invalidate();
+            Assert.Equal((1, 0), (first, scene.Frames.MaterializationRounds));
+        });
+
     // A window 400 × 300 whose root holds a column (of the given height, or of its content's) that holds the list box.
     private sealed class Scene : IDisposable
     {
@@ -76,7 +140,15 @@ public sealed class VirtualAutoLengthTests(UiThreadFixture ui)
         private readonly TestTime _time = new();
         private NodeHandle _box;
 
-        public Scene(int count, float row, Func<Element, Element> dress, float? columnHeight = null)
+        public Scene(
+            int count,
+            float row,
+            Func<Element, Element> dress,
+            float? columnHeight = null,
+            VirtualOptions? options = null,
+            Action<UiTree, NodeHandle>? edit = null,
+            bool startAligned = false
+        )
         {
             _root = Tree.CreateNode(new LayoutStyle());
             Frames = new WindowFrames(Tree, _root, new CountingTarget(), _atlas, _scheduler, Gray, time: _time);
@@ -92,10 +164,10 @@ public sealed class VirtualAutoLengthTests(UiThreadFixture ui)
                             static i => i,
                             _ => Box().Height(row),
                             new VirtualListState(),
-                            new VirtualOptions { EstimatedExtent = 20, CacheExtent = 0 }
+                            options ?? new VirtualOptions { EstimatedExtent = 20, CacheExtent = 0 }
                         );
                     _box = box.Node;
-                    Element column = Column(box);
+                    Element column = startAligned ? Column(box).AlignItems(AlignItems.FlexStart) : Column(box);
                     Tree.AppendChild(_root, (columnHeight is { } height ? column.Height(height) : column).Node);
                 });
             }
@@ -104,6 +176,7 @@ public sealed class VirtualAutoLengthTests(UiThreadFixture ui)
                 UiTree.Current = null;
             }
 
+            edit?.Invoke(Tree, _box);
             Frames.Resize(new Size(400, 300), 1);
         }
 
