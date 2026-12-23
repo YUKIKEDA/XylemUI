@@ -111,7 +111,8 @@ internal sealed class CandidateLook
     /// <returns>The row.</returns>
     internal static Element RowOf(Element option)
     {
-        // The box around an option: a border of 1 above and below, which makes the rows' gap of 2, L's row gap. A ring of the row lies
+        // The box around an option: a border of 1 above and below, which makes the rows' gap of 2, L's row gap. O has no
+        // border, so this one has no color: colorTransparentStroke shows in high contrast (Issue #1598). A ring of the row lies
         // inside the border, so it goes around the option and over its hovered background, as O's ::after lies over the option (O line
         // 51).
         return Elements.Box(option).Border(new BorderWidths(0, 1, 0, 1), default(Color));
@@ -149,7 +150,7 @@ internal sealed class CandidateLook
                 .Pressed(new PaintStyle { Background = c.ColorNeutralBackground1Pressed, Foreground = c.ColorNeutralForeground1Pressed });
         }
 
-        _ = row.BorderPaint(c.ColorTransparentStroke).CornerRadius(radius + 1);
+        _ = row.CornerRadius(radius + 1);
     }
 
     // A row (O lines 17 to 61), with the hand over it, whose ring is its selected look.

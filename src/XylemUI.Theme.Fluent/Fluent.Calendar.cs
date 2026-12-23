@@ -310,7 +310,9 @@ public static partial class Fluent
         // chosen alone or at a range's end; today colorBrandBackground with colorNeutralForegroundOnBrand and semibold, a day's in a
         // circle (WinUI's today fills the day's circle, CalendarViewBaseItemChrome.cpp lines 2102 to 2115); the hover and the press
         // colorBrandBackgroundInvertedHover and Pressed, on a cell that can be pressed. A chosen cell keeps its color under both, as
-        // Fluent v9's (useCalendarDayGridStyles.styles.ts lines 119 to 126 at microsoft/fluentui 1f59fc2).
+        // Fluent v9's (useCalendarDayGridStyles.styles.ts lines 119 to 126 at microsoft/fluentui 1f59fc2). A cell that is not chosen
+        // has no border (line 218), so its paint is no color: colorTransparentStroke shows in high contrast (Issue #1598). Today in
+        // high contrast is the window's text color with the window's color on it (lines 270 to 275).
         private void DressCell(Element box, CalendarDayState state, FluentTheme theme, bool day)
         {
             FluentColors c = theme.Colors;
@@ -320,7 +322,7 @@ public static partial class Fluent
             var look = new PaintStyle
             {
                 Background = c.ColorTransparentBackground,
-                BorderPaint = c.ColorTransparentStroke,
+                BorderPaint = default(Color),
                 Foreground = state.IsWeekend && _style?.WeekendForeground is { } weekend ? weekend : null,
             };
             if (state.IsOutsideMonth)
@@ -351,11 +353,11 @@ public static partial class Fluent
             FontWeight weight = theme.Typography.Body1.Weight;
             if (state.IsToday)
             {
-                look = Over(
-                    look,
-                    new PaintStyle { Background = c.ColorBrandBackground, Foreground = c.ColorNeutralForegroundOnBrand },
-                    _style?.Today
-                );
+                PaintStyle today =
+                    theme.Variant == ThemeVariant.HighContrast
+                        ? new() { Background = c.ColorNeutralForeground1, Foreground = c.ColorNeutralBackground1 }
+                        : new() { Background = c.ColorBrandBackground, Foreground = c.ColorNeutralForegroundOnBrand };
+                look = Over(look, today, _style?.Today);
                 weight = theme.Typography.Body1Strong.Weight;
                 if (day)
                 {
@@ -364,7 +366,7 @@ public static partial class Fluent
             }
 
             _ = box.Background(look.Background ?? c.ColorTransparentBackground)
-                .Border(sizes.StrokeWidths.StrokeWidthThin, look.BorderPaint ?? c.ColorTransparentStroke)
+                .Border(sizes.StrokeWidths.StrokeWidthThin, look.BorderPaint ?? default(Color))
                 .CornerRadius(radius)
                 .FontWeight(weight)
                 .Opacity(look.Opacity ?? 1);

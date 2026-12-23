@@ -183,7 +183,7 @@ public static Element Select<T>(Signal<T> value, IReadOnlyList<T> options, Func<
   | 一覧の面 | 候補の一覧と同じ（背景 `colorNeutralBackground1`、余白 4、枠 `colorTransparentStroke`、角 `borderRadiusMedium`、影 `shadow16`、最小の幅 160、行の間 2） | L 16〜26 行目、D 83〜88 行目 |
   | 箱と一覧の間 | 2。上に開く時も同じ | P 23 行目 |
   | 一覧の幅 | 面の外側の幅を箱の幅にする。中身が広ければ広がる（上の「開く場所と幅」） | P 25 行目 |
-  | 一覧の高さ | 面の外側で窓の高さの 80% まで。アプリが `MaxDropDownHeight` を渡せばその値で、窓からはみ出さない | D 87 行目、P 26 行目 |
+  | 一覧の高さ | 面の外側で窓の高さの 80% まで。アプリが `MaxDropDownHeight` を渡せばその値で、窓に収まらない時だけ低くする（[決定](https://github.com/YUKIKEDA/XylemUI/pull/1580#issuecomment-7960081806)） | D 87 行目、P 26 行目 |
   | 項目 | 候補の一覧の行と同じ（文字 body1、余白 6 と 8、角 `borderRadiusMedium`、ホバー `colorNeutralBackground1Hover`、押下 `colorNeutralBackground1Pressed`） | O 18〜44 行目 |
   | 選んだ印 | 値の項目の前に、16 の Checkmark を文字の色で出す。ほかの項目も、同じ幅の場所を空ける。印の前は 2 詰め、後ろは 2 足す（項目の間隔 4 と合わせて、文字まで 6） | O 22・74〜90 行目、`useOption.tsx` 48 行目 |
   | キーで動かしている項目 | 2 px の `colorStrokeFocus2` の輪。最後の入力がキーボードの間だけ出す | O 46〜61 行目 |
@@ -1582,6 +1582,9 @@ public static Element Viewbox(Element content, ImageFit fit = ImageFit.Contain);
     | `SubtleFillColorTransparent`・`Secondary`・`Tertiary` | `colorSubtleBackground`・`colorSubtleBackgroundHover`・`colorSubtleBackgroundPressed` |
     | `LayerOnMicaBaseAltFillColorTransparent`・`Secondary`・`Default` | `colorTransparentBackground`・`colorSubtleBackgroundHover`・`colorSubtleBackgroundPressed` |
     | `SolidBackgroundFillColorTertiary` | `colorNeutralBackground1` |
+    | `ControlSolidFillColorDefault` | `colorNeutralBackground1`（行 B4 の実装の 13a の問い 10 で決定、[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7947790230)） |
+    | `ControlOnImageFillColorDefault` | `colorNeutralBackground1`（透けない地。WinUI は明 `#C9FFFFFF`・暗 `#B31C1C1C` の透ける地で、Fluent 2 に当たるトークンが無い。行 B4 の実装の 13a で決定、[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7948858369)） |
+    | `AccentFillColorDefault` | `colorCompoundBrandBackground`（PR 7 の問い 5） |
 
     - ハイコントラストは、WinUI の HighContrast の辞書の System 色（`TabView_themeresources.xaml` 161〜236 行目、`Expander_themeresources.xaml` 53〜74 行目）を、§13.2 の 8 色に写す
   - 実装の 7b の決定（Q3〜Q6）は、7b の項に書く。Q3 は Accordion の大きさ 4 種と印の位置（Start と End。`AccordionHeader.types.ts` 5〜6 行目）、Q4 は Accordion の開け閉めを高さだけ 200 ms・(0.8, 0, 0.2, 1) で動かすこと、Q5 は Expander の印の下向きの字を開け閉めと同じ動きで 180 度回すこと、Q6 は GroupBox を Card の outline の形の枠にし、見出しを枠の中の上に置くことである
@@ -1854,7 +1857,8 @@ public static Element ListBox<T, TKey, TGroupKey>(ListSignal<T, TKey> items, Sel
     ListBoxOptions<T, TKey>? options = null) where TKey : notnull where TGroupKey : notnull;
 
 // 行の見え方: 選ばれた塗りは疑似状態 Selected（§2.13。行 PP1 で入る）、中身を変える値はシグナルの欄（3 巡目の 4 で決定）
-public readonly record struct ListRowLook<T>(IReadOnlySignal<T> Item, IReadOnlySignal<bool> IsSelected);
+// IsMoving: ドラッグで動く行と、その行から作るプレビューで真（実装の 13a の問い 8 で決定。下の「テーマ」）
+public readonly record struct ListRowLook<T>(IReadOnlySignal<T> Item, IReadOnlySignal<bool> IsSelected, IReadOnlySignal<bool> IsMoving);
 
 public sealed record ListBoxOptions<T, TKey> where TKey : notnull
 {
@@ -1865,6 +1869,7 @@ public sealed record ListBoxOptions<T, TKey> where TKey : notnull
     public Action<TKey>? OnInvoke { get; init; }                 // 1 巡目の 7
     public Action<IReadOnlyList<TKey>, MoveTarget<TKey>>? OnMove { get; init; }   // null でなければ並べ替えられる（3 巡目の 16 で決定）。行き先は MoveTarget（3 巡目の 21 で決定）
     public Func<IReadOnlyList<TKey>, Element>? MovePreview { get; init; }        // 並べ替えのドラッグの像。null は行の見た目をもう 1 つ作る（実装の 5 つ目の問い 30 で決定）
+    public MoveTransition? MoveTransition { get; init; }         // ドラッグ中に行がずれる動き。null は動かさずに移す（実装の 13a の問い 12 で決定。下の「並べ替え」）
     public bool RubberBand { get; init; } = true;                // 囲んで選ぶ（1 巡目の 10。Multiple と Extended で働く）
     public Func<Element>? RubberBandLook { get; init; }          // 囲みの四角の見た目。null は描かない（実装の 4b の問い 24 で決定）
     public bool StickyGroupHeaders { get; init; } = true;        // 2 巡目の 9
@@ -1872,6 +1877,7 @@ public sealed record ListBoxOptions<T, TKey> where TKey : notnull
 }
 
 public readonly record struct MoveTarget<TKey>(TKey Before, bool AtEnd);   // 3 巡目の 21 で決定。AtEnd が真の時の Before は default
+public readonly record struct MoveTransition(TimeSpan Duration, Curve Curve);   // 長さは 0 より大きい
 
 public static Element Tree<T, TKey>(IReadOnlySignal<IReadOnlyList<T>> roots, Func<T, TKey> key,
     Func<T, IReadOnlySignal<IReadOnlyList<T>>> children, Func<T, bool> hasChildren, Signal<IReadOnlySet<TKey>> expanded,
@@ -2020,6 +2026,7 @@ public sealed record CheckRowOptions
   - 矢印で作った範囲の外の行へ動く時は、`VirtualListState.FocusIndex` でその場で作ってフォーカスする（10 巡目。次のフレームでフォーカスする形は退けた）。PageUp・PageDown は、`PositionOf` と `IndexAt` で画面の高さだけ離れた行を引く
 - **開く動作（1 巡目の 7 で決定）:** 部品の設定に `OnInvoke(TKey)` を持つ。モードが None 以外なら Enter とダブルクリックで、None ならクリック（離した時）・Enter・Space で働く。支援技術の Click は、選ぶ一覧では行を選び、None の一覧では開く（実装の 4 つ目の問い 21 で決定、[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7473855505)。AccessKit は UIA の Select と Invoke をどちらも Click にし（accesskit `adapters/windows/src/node.rs` 980〜994・1341〜1343 行目）、選択の状態を持つノードには Invoke のパターンを出さない（`accesskit_consumer/src/node.rs` 670〜684 行目））。WinUI の ItemsView の `ItemInvoked` と同じ規則である（`controls/dev/ItemsView/ItemsView.cpp` 424〜427 行目、`ItemsView.idl` 42・60 行目）
 - **並べ替え（1 巡目の 11 で決定）:** 部品は並べ替えず、動かすキーと行き先を知らせる要求 `OnMove` を出し、並べ替えるのはアプリである（Flutter の `ReorderableListView` の `onReorderItem`、`material/reorderable_list.dart` 25〜27・87 行目と同じく要求にする）。行き先は番号でなくキーにする（§3.4 の行をキーで見分ける決まり）。ドラッグした行が選ばれていれば、選んだ行をすべて元の順で動かす（WinUI の `ListViewBase_Partial_Reorder.cpp` 624 行目）。Alt+Up・Alt+Down も同じ要求を出す（10 巡目）。支援技術の独自の操作（Flutter の move to start・up・down・end）は、行 P06 と行 P04 の後にこの部品に足す（10 巡目）
+  - **ドラッグ中の行の知らせと動き（実装の 13a の問い 8 と 12 で決定、[Issue #1095 のコメント 7947790230](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7947790230)）:** ドラッグが始まると押した状態は消える（`WindowInput.DragDrop.cs` の `StartDrag`）。そこで、動く行は `ListRowLook.IsMoving` で見た目に伝える。ドラッグの始まりから終わり（置いた時、Esc、一覧の外で離した時）まで、動く行（選んだ行をつかめば選んだ行すべて、ほかは 1 行）で真になる。ドラッグ中に作った行も、作った時から真で、行の見た目から作るプレビューはいつも真である。Alt と矢印で動かす時は真にならない。ずれる動きは `MoveTransition` で一覧が付ける。ドラッグの始まりから、行は書かれたずれへ、長さと曲線に沿って動く。置いて、アプリがその呼び出しの中で項目を書き換えた時は、行は新しい場所へすぐ移る（ずれから滑り直さない）。アプリが書き換えない時（断った時、後で書く時）と、何も置かずに終わった時は、行は元の場所へ滑って戻り、戻る途中に項目が書き換わると、その場で新しい場所へ移る。戻る途中に次のドラッグが始まると、行はいまの位置から動く。OS の動きを減らす設定では、すぐ移る。グループのある一覧は行を動かさないので、どちらも働かない。テーマが動きを付けられないのは、置いた時と取り消した時の区別を一覧だけが知るためである（テーマの側で動きを付けると、置いた時に行が一度ずれから滑り直して見える）
   - **実装の 5 つ目が問うた 8 つ（問い 29〜36）:** 2026-12-12 にオーナーがすべて推奨のとおりに決めた（[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7642646852)）。上流は Flutter 3.47.8 の `widgets/reorderable_list.dart`、WinUI は microsoft-ui-xaml の `3f2cbed9` の `dxaml/xcp/dxaml/lib/ListViewBase_Partial_Reorder.cpp` で読んだ
     - **ドラッグ中の見せ方（問い 29）:** 元の場所から行き先までの間の行を、ドラッグした行の長さだけずらして隙間を開ける。Primitives は行に平行移動（`UiTree.SetTransform`）を書くだけで、動きの時間は持たない（見た目の側が行の `Transition` で付ける）。Flutter は間の行をずらし（`updateForGap`、1315〜1340 行目。250 ms の easeInOut は 1339・1309 行目）、WinUI の ListView も間の行を動かす（1028〜1035 行目、待ちは 50 行目の 200 ms）
     - **ドラッグの像（問い 30）:** `ListBoxOptions.MovePreview` に動かすキーを渡して像を作る。null なら、ドラッグした行の見た目を `row` でもう 1 つ作る（Flutter の像は項目の子をもう一度置く、1607〜1620 行目）。WinUI は複数の行を動かす時に像に数を出す（164 行目の `SetDragItemsCountDisplay`）
@@ -2133,7 +2140,7 @@ public sealed record CheckRowOptions
     1. 押せる行は `SettingsCardOptions.OnClick` を持つ行で、行そのものが Button（名前は題、説明は説明）になり、右に `ChevronRight12Regular` を 13 で出す（`SettingsCard.cs` 73 行目の E974、`SettingsCard.xaml` 107〜108 行目）。中の部品は自分の押下とキーを受ける。子の行を開く行の見出しも同じで、見出しの部品を押しても子の行は開かない
     2. 大きさは SettingsCard と SettingsExpander の値を写す（`SettingsCard.xaml` 98〜110 行目と 124・411 行目: 余白 16、高さ 68 以上、幅 148 以上、枠 1、角 4、説明は Caption1、題の後ろ 24、折り返した部品は 8 下、閾値 476。`SettingsExpander.xaml` 15〜19・30 行目: 子の行は上だけの枠、余白 58・8・44・8（押せる子の行は右 16）、高さ 52 以上、子の行の箱は余白なしで高さ 16 以上）。見出しは行 B3 の Expander の見出しの形（左の余白 16、矢印のボタン 32）に、SettingsCard の右の余白 4 と上下の余白 16 を足す
     3. 色は SettingsCard の WinUI の資源を、行 B3 の Expander と同じ対応で Fluent 2 のトークンへ写す: 地は `colorNeutralCardBackground`、ポインタの下は `colorNeutralCardBackgroundHover`（`ControlFillColorSecondary`）、押した時は `colorNeutralCardBackgroundPressed`（`ControlFillColorTertiary`）、枠は `colorNeutralStroke2`、題は `colorNeutralForeground1`（押した時は `colorNeutralForeground2`）、説明は `colorNeutralForeground2`（`TextFillColorSecondary`）。ハイコントラストは ButtonFace・ButtonText・Highlight・HighlightText（`SettingsCard.xaml` 68〜96 行目）を、Expander と同じトークンから読む。上の「テーマ」の値の表と golden は実装の 13 番目で書き、その時に見直す
-    4. 折り返しは行の幅（`LayoutSizeState`）で決め、476 未満（`SettingsCard.xaml` 110 行目の `SettingsCardWrapThreshold`）で部品を題の下の左に置く。Toolkit の 286 未満の段（111 行目の `SettingsCardWrapNoIconThreshold`、313〜342 行目の `RightWrappedNoIcon`）も部品を題の下に置いたまま、題の前の印を隠す段で、印を持たない XylemUI の行には無い
+    4. 折り返しは行の幅（`LayoutSizeState`）で決め、476 未満（`SettingsCard.xaml` 110 行目の `SettingsCardWrapThreshold`）で部品を題の下の左に置く。Toolkit の 286 未満の段（111 行目の `SettingsCardWrapNoIconThreshold`、313〜342 行目の `RightWrappedNoIcon`）も部品を題の下に置いたまま、題の前の印を隠す段で、印を持たない XylemUI の行には無い。折り返さない時は、題と説明の列が、basis 0 から部品の残りの幅を取り、部品は自分の幅を保つ（`ThemeLayout.Share(text, 1)`）。Toolkit は列を Auto・*・Auto・Auto に分け（`SettingsCard.xaml` 199〜205 行目）、部品を Auto の列に置く（452〜454 行目）ので、長い説明は折り返し、部品は縮まない。basis を中身の幅にすると、行に入りきらない説明の横で部品も縮む（Issue #1584）
 - **a11y の役と状態:**
 
   | 部品 | 役 | 状態・関係 |
@@ -2213,7 +2220,26 @@ public sealed record CheckRowOptions
 
   - 日本語の訳は、Flutter に鍵があるものは `material_ja.arb`・`widgets_ja.arb` の文をそのまま使う。上の表の日本語は、実装の PR がその文と突き合わせる
   - ツリーの開閉の印、選んだ数、空の一覧、並べ替えの独自の操作には文言を足さない（2 巡目の 15）。開閉と選んだ数は UIA の ExpandCollapse と Selection が伝え、空の一覧はアプリが中身を渡す。並べ替えの 6 つ（Flutter の `reorderItemUp` など、`widgets_en.arb` 2〜12 行目）は、独自の操作を足す時（行 P06 と行 P04 の後）に Flutter の訳と一緒に足す
-- **テーマ:** 行 B3 と同じく、写す元のファイルと行をこの節の表に書いてから実装の 13 番目に入れ、ハイコントラストは §13.2 の 8 色で上書きする。写す元は、ListBox・ツリー・表の行が WinUI の `ItemContainer` と `TreeViewItem` の themeresources、FlipView が WinUI の `FlipView_themeresources.xaml`、設定の行が Toolkit の SettingsCard と SettingsExpander である。表を書くのは実装の 13 番目で、その PR の最初に読む
+- **テーマ:** 行 B3 と同じく、写す元のファイルと行をこの節の表に書いてから実装の 13 番目に入れ、ハイコントラストは §13.2 の 8 色で上書きする。写す元は部品ごとの WinUI である（実装の 13a の問い 2 で決定、[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7947455628)）。ListBox の行は `ListViewItem`、GridView のタイルは `ItemContainer`、グループの見出しは `ListViewHeaderItem`、ツリーは `TreeViewItem`、表は `TableView`、FlipView は `FlipView_themeresources.xaml`、設定の行は Toolkit の SettingsCard と SettingsExpander である。表は部品の PR（13a〜13f）がその最初に書く。選んだ行は薄い地と左の短い棒で見せ、3 の太さの枠は GridView のタイルだけに付ける（問い 1）。木の 1 段の字下げは 16（問い 3）、囲んで選ぶ四角は `colorBrandStroke1` の枠と 20 % のブランドの塗りで、ハイコントラストでは枠だけにする（問い 4）
+- **ListBox と GridView の値（実装の 13a。WinUI は `3f2cbed9`。LR は `controls/dev/CommonStyles/ListViewItem_themeresources.xaml`、LC は `dxaml/xcp/core/core/elements/ListViewBaseItemChrome.cpp`、LP は `dxaml/xcp/dxaml/lib/ListViewBaseItemPresenter_Partial.cpp`、IR と IX は `controls/dev/ItemContainer/` の `ItemContainer_themeresources.xaml` と `ItemContainer.xaml`、G は `dxaml/xcp/dxaml/themes/generic.xaml`）:**
+
+  | 値 | 値の中身 |
+  | --- | --- |
+  | 行の高さ | 40 以上（LR 14 行目） |
+  | 行の地 | 行の端から横 4・縦 2 の内側（LC 79 行目、4002〜4013 行目）、角 4（LR 58 行目） |
+  | 行の中身 | 行の始まりから 16、終わりから 12（LR 241 行目。地の中では 12 と 8）。文字は body1 |
+  | 行の地の色 | 普段 `colorSubtleBackground`、ホバー `colorSubtleBackgroundHover`、押下 `colorSubtleBackgroundPressed`。選んだ行は `colorSubtleBackgroundHover`、そのホバーは `colorSubtleBackgroundPressed`、その押下は `colorSubtleBackgroundHover`（LR 16〜22 行目）。文字は `colorNeutralForeground1` |
+  | 棒 | 幅 3、高さ max(16, 行の高さ − 40) で地の始まりに置き、縦は中央（LC 52〜58 行目、1749〜1757 行目、3937〜3967 行目）。角 1.5（LR 60 行目）。中身の上に重ね、中身はずらさない（Overlay の形、`DependencyProperty.cpp` 578 行目）。Single と Extended で選んだ行だけに出し、Multiple では出さない（LC 1617〜1640 行目）。色は `colorCompoundBrandBackground`。使えない行では `colorNeutralForegroundDisabled` にする（決定（[PR #1569 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1569#issuecomment-7959043226)）: WinUI は `AccentFillColorDisabled` で、§13.2 の対応の表に写す先のトークンが無い）。押している間、WinUI は棒を 6 短くする（LC 55 行目、2587〜2604 行目）。XylemUI は棒を縦に 0.625 倍にする。高さ 16 の棒（行の高さ 56 まで）では WinUI と同じ 10 になり、それより高い行では WinUI より短くなる（決定（[PR #1569 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1569#issuecomment-7959043226)）: 高さを変えずに変形の倍率で縮めるので、押してもレイアウトをやり直さない）。出る時は 83 ms で現れ、縮みは 167 ms・(0, 0, 0, 1)（LP 958〜975 行目）。WinUI の出る時の伸び（0 から、(0.167, 0.167, 0, 1)）は写さず、曲線は押下の 1 つにする（決定（[PR #1569 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1569#issuecomment-7959043226)）: 棒の変形には長さと曲線を 1 組しか付けられない） |
+  | ドラッグ中の行 | `colorSubtleBackgroundPressed`。ホバーしても変えない（問い 6） |
+  | 使えない行 | 中身を 0.3 に薄くし、地は薄くしない（LR 6 行目。WinUI も、薄くするのは中身だけで、地と棒は薄くしない。`ListViewBaseItemChrome.cpp` 3308〜3326 行目、4841 行目）。（決定（[PR #1569 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1569#issuecomment-7959043226)）: 問い 11 の「0.3 に薄くする」を、WinUI のとおり中身だけに当てた。地も薄くすると、中身が二重に薄くなる） |
+  | チェック（Multiple） | Fluent の 16 の箱を行の始まりに置き、中身との間は 12（問い 7）。色は Fluent の Checkbox と同じ |
+  | タイル | 角 4。ホバーと押下の塗り `colorSubtleBackgroundHover`・`colorSubtleBackgroundPressed` を中身の上に重ねる（IR 4〜18 行目、IX 13〜34 行目）。選んだタイルは太さ 3 の `colorCompoundBrandBackground` の枠と、端から 2 の内側に太さ 1 の `colorNeutralBackground1` の線（IR 17・57〜58 行目、問い 10）。使えないタイルは全体を 0.3 にし、枠を隠す。内側の線は残す（IR 54 行目、IX 103〜110 行目。DisabledStates が畳むのは PART_SelectionVisual だけで、線を描く PART_CommonVisual は残る）。タイルは、選んでいてもいなくても、中身を角 4 で切る（IX 11 行目の PART_ContainerRoot の CornerRadius。角の丸い要素には丸く切る見た目が付く、`HWCompNodeWinRT.cpp` 3189〜3250 行目） |
+  | タイルのチェック（Multiple） | Fluent の 16 の箱を、右から 4、上から 4 に置く（問い 9）。WinUI の CheckBox は右から 4、上から −2 に置かれ（IR 56・59〜60 行目）、既定のスタイルの MinHeight 32（`CheckBox_themeresources.xaml` 272・291 行目）の中で 20 の箱を中央に置くので、箱は上から 4 になる。選んでいない時の地は透けない `colorNeutralBackground1` |
+  | グループの見出し | 高さ 44 以上（G 103 行目）、中身は横 12・上 8 の内側で subtitle2（16/22・semibold）、中身の 8 下に 1 の区切り線 `colorNeutralStroke2`、次の行まで 4（G 9448〜9474 行目）。地は一覧と同じ `colorNeutralBackground1`（問い 5） |
+  | 並べ替え | ずれる動きは 200 ms・`curveEasyEase`（`ListBoxOptions.MoveTransition` の既定。問い 6 と 12） |
+  | ハイコントラスト | 行は普段 Window の地に WindowText、ホバー・押下・選んだ行は Highlight の地に HighlightText、棒は HighlightText、使えない行の棒は GrayText（LR 80〜155 行目）。タイルは塗りが無く、ホバーと押下で Highlight の線、選んだタイルは Highlight の枠と HighlightText の内側の線、チェックの地は ButtonFace（IR 20〜34 行目）。ドラッグ中の行は、選んだ行と同じく Highlight の地に HighlightText の文字である。行のチェックは ListViewItem の値で、選んでいない時は ButtonFace、選んだ時は Window の地に ButtonText の枠と WindowText の印、使えない時の印は GrayText（LR 98〜99・137〜149 行目）。タイルのチェックは CheckBox の平常の値で（タイルのポインタは箱に届かない）、選んでいない時は ButtonFace の地に ButtonText の枠、選んだ時は Highlight の地と枠に HighlightText の印、使えない時は Window の地に GrayText の枠、選んだ時は GrayText の地に Window の印（`CheckBox_themeresources.xaml` 129〜160 行目） |
+
+  - アプリが options で渡した値（スクロールバー、`MoveTransition`、`RubberBandLook`）は、テーマの既定より優先する
 - **見た目の口:** Primitives の部品は見た目を持たない（§13.1）。アプリが見た目を渡す所は、ListBox・ツリー・列で階層を見せる一覧の `row`、グループの `groupHeader`、表の列の `Header` と `Cell`、FlipView の `page` と `FlipViewOptions.Button`、PropertyGrid の項目の `Editor` である。選ばれた行の塗りは疑似状態 `Selected` で、行の構造を変える値は見え方の record のシグナルの欄で渡す（3 巡目の 4 で決定、[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7457329843)）
 - **options の record の `ToString`:** 上の options の record と見え方の record struct は、§0.1「record の文字」の形の `ToString` を書く（行 TH3）
 - **スレッド:** 部品の関数と `SelectionModel<TKey>` の書く口は、UI スレッドで呼ぶ（§2.12）。ほかのスレッドで読み込んだ子は、メッセージで UI スレッドへ渡してからシグナルに書く
@@ -2281,7 +2307,13 @@ public sealed record CheckRowOptions
   10. Primitives: FlipView。3 の後。PR #1493
   11. Primitives: PropertyGrid と設定の行。4 の後
   12. Primitives: GridView（キー、a11y、並べ替え。G1〜G9）。行 P02e2 と 4 の後
-  13. Theme.Fluent: 全部の部品の見た目と golden、Narrator での実機の確認
+  13. Theme.Fluent: 全部の部品の見た目と golden、Narrator での実機の確認。6 つの PR に分ける（実装の 13 の問い、[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7947556660)）
+      - 13a: ListBox と GridView（グループの見出し、囲んで選ぶ四角、並べ替えの動きを含む）
+      - 13b: ツリー
+      - 13c: 表と列のあるツリー
+      - 13d: 列で階層を見せる一覧
+      - 13e: FlipView
+      - 13f: PropertyGrid と設定の行
   - 1・2・3 は互いにファイルが重ならないので、別々の worktree で並べて進める。行 AX4 はこの行の数に入れず、7 の前に入る（1 巡目の 20）
 - **名前のある行が決めること:** GridView のキーと a11y は、行 P02e2 の Grill の後の巡（G1〜G9）で決めた（上の「GridView」）。並べ替えの独自の操作は行 P06 と行 P04 の後に足す。ロケールに合わせた打って探す比べ方は行 CL1 である。表の行の番号と数の公開の欄は行 AX4、UIA の Grid と Table のパターンは行 AX2 で出る
 
@@ -5018,6 +5050,8 @@ public sealed record DateTimeFieldOptions
 - **Fluent のテーマの 1 つ目で決めた細部:** `Fluent.Calendar` の 4 つの形と `CalendarStyle` を、上の「テーマ」の決定のとおりに足した。決定が書いていなかった所を、次のようにした。「決定（問い N）」の項は PR #1150 の問い 1〜3 で、2026-12-07 にオーナーが推奨のとおりに決めた（[PR #1150 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1150#issuecomment-7476340359)）。印の無い 2 つの項は作者の提案である
   - 寸法（提案）は WinUI の `CalendarView`（microsoft-ui-xaml 3f2cbed の `CalendarView_themeresources.xaml`）から取る。日は 40×40 で周りに 1（244〜246 行目）で、`FluentSizes.CalendarDay` と `CalendarDayMargin` に足した。曜日と週の番号の見出しも同じ大きさにする。Compact は同じ値である（`DensityStyles/Compact.xaml` に CalendarView の値が無い）。年と 10 年の表示のセルは、月の表示の 7 段（見出しと 6 週）の高さを 3 段に分け、表示を替えても大きさが変わらない
   - 決定（問い 1）: 色は Fluent v9 の `react-calendar-compat`（fluentui `1f59fc2` の `useCalendarDayGridStyles.styles.ts`・`useCalendarPickerStyles.styles.ts`・`useCalendarDayStyles.styles.ts`）のトークンで書く。コミットは §13.2「トークンの元」と同じ `1f59fc2` で、`react-calendar-compat` はそこから PR #1150 が読んだ `f9720c3` まで変わっていない（`git diff 1f59fc2 f9720c3 -- packages/react-components/react-calendar-compat` が空）。テーマのほかの部品と同じく Fluent v9 の style を読み、WinUI の色の資源は Fluent 2 のトークンに無い名前なので使わない。選ばれた日は `colorBrandBackgroundInvertedSelected` と `colorBrandStroke1` の枠、範囲の間は枠なし、今日は `colorBrandBackground` と `colorNeutralForegroundOnBrand`、月の外は `colorNeutralForeground4`、使えない日は `colorNeutralForegroundDisabled`、ホバーと押下は `colorBrandBackgroundInvertedHover`・`Pressed` である。今日の日は、WinUI の今日と同じく日の円にする（`CalendarViewBaseItemChrome.cpp` 2102〜2115 行目。セルの短い辺の半分の角）
+  - 決定（2026-12-23、オーナーが推奨のとおりに決定、[PR #1605 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1605#issuecomment-7973367777)）: ハイコントラストの今日の日は、円を `WindowText` で塗り、数字を `Window` にする。Fluent v9 の今日の印と同じである（`useCalendarDayGridStyles.styles.ts` 270〜275 行目）
+  - 選んでいない日の枠: Fluent v9 の日に枠は無い（同じファイルの 218 行目）ので、枠の 1 px は色を付けずに残す。`colorTransparentStroke` はハイコントラストで `WindowText` になり、すべての日を四角で囲むためである（Issue #1598）
   - 決定（PR #1359 の問い、2026-12-13、オーナーが推奨のとおりに決定、[PR #1359 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1359#issuecomment-7669518637)）: 選んだ日は、ホバーでも押しても選んだ色のままにし、ホバーと押した見た目を重ねない。Fluent v9 の選んだ日は、`:hover`・hover の印・pressed の印でも `colorBrandBackgroundInvertedSelected` と `colorNeutralForeground1Static` のままである（fluentui `1f59fc2` の `useCalendarDayGridStyles.styles.ts` 119〜126 行目）。今日も同じく重ねない
   - 決定（問い 2）: 見出しは、見出しのボタンを左に、前と次のボタンを右に置く。WinUI（`CalendarView_themeresources.xaml` 680〜683 行目）、Fluent v9（`useCalendarDayStyles.styles.ts` の `monthComponents`）、Avalonia 12.1.4 の Fluent テーマ（`CalendarItem.xaml` 79〜98 行目）と同じである。見た目のない部品の並びが Tab と a11y の木の順でもあるので、Primitives の並び自体を見出し、前、次にした（Avalonia の Simple テーマは前、見出し、次、`CalendarItem.xaml` 69〜94 行目）。矢印は Fluent のアイコン（`ChevronLeft16Regular`・`ChevronRight16Regular`）で、ボタンは `IconButtonMedium` の正方形である
   - 決定（問い 3）: アプリが `CalendarOptions.Day` などを渡した時は、その中身がテーマの中身に替わる。セルの大きさとフォーカスの輪は、テーマのままである
