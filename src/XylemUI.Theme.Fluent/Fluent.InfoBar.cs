@@ -47,7 +47,10 @@ public static partial class Fluent
     {
         Element icon = Elements.Box(Primitive.Icon(SeverityIcon(parts.Severity), MessageBarIconSize)).Padding(0, 0, 8, 0);
         Element body = parts.Message is { } message ? Elements.Row(parts.Title, message) : Elements.Row(parts.Title);
-        _ = ThemeLayout.WrapRow(body.Gap(MessageBarTitleSpace)).Padding(0, 0, 12, 0);
+
+        // The space after the title is a character in Fluent v9 (useMessageBarTitleStyles.styles.ts line 18), so there is none between
+        // the lines when the message goes below the title.
+        _ = ThemeLayout.WrapRow(ThemeLayout.ColumnGap(body, MessageBarTitleSpace)).Padding(0, 0, 12, 0);
         Element text = ThemeLayout.Grow(body);
         Element inner;
         if (parts.Action is { } action)

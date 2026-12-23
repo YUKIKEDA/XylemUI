@@ -378,6 +378,40 @@ public sealed class ProgressTests
     }
 
     /// <summary>
+    /// A meter's <see cref="MeterOptions.ValueText"/> is what assistive technology reads for its value, in place of the percent, and it
+    /// is given the value as it is shown.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A meter from 0 to 100 at 40, whose ValueText writes the value and " GB".
+    ///
+    /// Steps:
+    /// - Read the value; set 60 and read it; set 130 and read it.
+    ///
+    /// Expected:
+    /// - "40 GB", "60 GB", and "100 GB".
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Meter_ValueText_IsReadInPlaceOfThePercent()
+    {
+        Signal<double> value = Signal.Create(40.0);
+        Element meter = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Column(meter = Meter(value, new MeterOptions { Maximum = 100, ValueText = static shown => FormattableString.Invariant($"{shown} GB") }))
+        );
+        var read = new List<string?>();
+        foreach (double next in new[] { 40.0, 60, 130 })
+        {
+            value.Set(next);
+            _ = app.PumpAndSettle();
+            read.Add(app.AccessibilityOf(meter).Value);
+        }
+
+        Assert.Equal(["40 GB", "60 GB", "100 GB"], read);
+    }
+
+    /// <summary>
     /// A meter is read as a read-only meter with the value in its range and, by default, the value's place in the range as a percent;
     /// a value outside the range is shown at its end and NaN at the minimum, reported once; a Maximum not above the Minimum throws
     /// (design §13.1, "Meter").
