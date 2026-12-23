@@ -7,6 +7,9 @@ namespace XylemUI.Primitives;
 /// </summary>
 public abstract class PagerAction : IAction
 {
+    /// <inheritdoc/>
+    static void IAction.RegisterGroup() => PrimitiveGroups.Pager();
+
     /// <summary>
     /// Initializes a new instance of the <see cref="PagerAction"/> class.
     /// </summary>

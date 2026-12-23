@@ -30,6 +30,9 @@ internal enum TabStep
 /// </summary>
 public abstract class TabStripAction : IAction
 {
+    /// <inheritdoc/>
+    static void IAction.RegisterGroup() => PrimitiveGroups.TabStrip();
+
     /// <summary>
     /// Initializes a new instance of the <see cref="TabStripAction"/> class.
     /// </summary>
@@ -137,6 +140,9 @@ internal enum TabsVerb
 /// </summary>
 public abstract class TabsAction : IAction
 {
+    /// <inheritdoc/>
+    static void IAction.RegisterGroup() => PrimitiveGroups.Tabs();
+
     /// <summary>
     /// Initializes a new instance of the <see cref="TabsAction"/> class.
     /// </summary>

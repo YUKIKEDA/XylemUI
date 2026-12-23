@@ -7,6 +7,9 @@ namespace XylemUI.Primitives;
 /// </summary>
 public abstract class TreeAction : IAction
 {
+    /// <inheritdoc/>
+    static void IAction.RegisterGroup() => PrimitiveGroups.Tree();
+
     /// <summary>
     /// Initializes a new instance of the <see cref="TreeAction"/> class.
     /// </summary>

@@ -30,6 +30,9 @@ internal enum SplitterStep
 /// </summary>
 public abstract class SplitterAction : IAction
 {
+    /// <inheritdoc/>
+    static void IAction.RegisterGroup() => PrimitiveGroups.Splitter();
+
     /// <summary>
     /// Initializes a new instance of the <see cref="SplitterAction"/> class.
     /// </summary>

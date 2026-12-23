@@ -11,5 +11,9 @@ public static class PageStackActions
     /// key to the stacks around it.
     /// </summary>
     [Action("pagestack::GoBack")]
-    public sealed class GoBack : IAction;
+    public sealed class GoBack : IAction
+    {
+        /// <inheritdoc/>
+        static void IAction.RegisterGroup() => PrimitiveGroups.PageStack();
+    }
 }

@@ -56,8 +56,8 @@ public sealed class KeymapDefaultsTests
     }
 
     /// <summary>
-    /// A group registered again adds nothing, a group comes to a keymap once (so a default row the app took out stays out), and a
-    /// group of a package that is not registered, or a second method for a group's number, is refused.
+    /// A group registered again adds nothing, a group comes to a keymap once (so a default row the app took out stays out), a group
+    /// of a package that is not registered yet comes when the package does, and a second method for a group's number is refused.
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -65,14 +65,18 @@ public sealed class KeymapDefaultsTests
     ///
     /// Steps:
     /// - Take the group's <c>ctrl-q</c> row out of the keymap. Register the group 1 again, then the group 2.
-    /// - Register a group for a method that names no package; register the group 1 with the method of the group 2.
+    /// - Register the group 1 of a second package, whose method adds the rows of the group 3, before the package; then the package.
+    /// - Register the group 1 with the method of the group 2.
     ///
     /// Expected:
-    /// - The keymap has the package's row, the group 1's <c>ctrl-p</c> row, and the group 2's row: no <c>ctrl-q</c> row came back.
-    /// - The last two throw <see cref="InvalidOperationException"/>.
+    /// - After the first step, the keymap has the package's row, the group 1's <c>ctrl-p</c> row, and the group 2's row: no
+    ///   <c>ctrl-q</c> row came back.
+    /// - The second package's group adds nothing before the package, and its rows after the package's own, below none of the first
+    ///   package's.
+    /// - The last throws <see cref="InvalidOperationException"/>.
     /// </remarks>
     [UiFact]
-    public void Group_RegisteredAgain_IsAddedOnce_AndANameless_OrASecondMethod_IsRefused()
+    public void Group_RegisteredAgain_IsAddedOnce_BeforeItsPackage_Waits_AndASecondMethod_IsRefused()
     {
         var defaults = new KeymapDefaults();
         defaults.RegisterPackage(Package);
@@ -82,9 +86,13 @@ public sealed class KeymapDefaultsTests
 
         defaults.RegisterGroup(Package, 1, GroupOne);
         defaults.RegisterGroup(Package, 2, GroupTwo);
-
         Assert.Equal([0, 1, 2], keymap.Bindings.Select(static row => ((Pick)row.Action!).Number));
-        _ = Assert.Throws<InvalidOperationException>(() => defaults.RegisterGroup(GroupThree, 1, GroupOne));
+
+        defaults.RegisterGroup(SecondPackage, 1, GroupThree);
+        Assert.Equal(3, keymap.Bindings.Count);
+        defaults.RegisterPackage(SecondPackage);
+
+        Assert.Equal([0, 1, 2, 50, 3, 30], keymap.Bindings.Select(static row => ((Pick)row.Action!).Number));
         _ = Assert.Throws<InvalidOperationException>(() => defaults.RegisterGroup(Package, 1, GroupTwo));
     }
 
@@ -137,6 +145,8 @@ public sealed class KeymapDefaultsTests
     }
 
     private static void Package(Keymap keymap) => _ = keymap.Bind("ctrl-p", new Pick(0), "Editor");
+
+    private static void SecondPackage(Keymap keymap) => _ = keymap.Bind("ctrl-r", new Pick(50), "Editor");
 
     private static void GroupOne(Keymap keymap)
     {

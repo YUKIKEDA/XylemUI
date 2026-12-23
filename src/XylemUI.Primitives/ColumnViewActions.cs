@@ -6,6 +6,9 @@ namespace XylemUI.Primitives;
 /// </summary>
 public abstract class ColumnViewAction : IAction
 {
+    /// <inheritdoc/>
+    static void IAction.RegisterGroup() => PrimitiveGroups.ColumnView();
+
     /// <summary>
     /// Initializes a new instance of the <see cref="ColumnViewAction"/> class.
     /// </summary>

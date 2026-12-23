@@ -7,6 +7,9 @@ namespace XylemUI.Primitives;
 /// </summary>
 public abstract class ListAction : IAction
 {
+    /// <inheritdoc/>
+    static void IAction.RegisterGroup() => PrimitiveGroups.List();
+
     /// <summary>
     /// Initializes a new instance of the <see cref="ListAction"/> class.
     /// </summary>
