@@ -8,7 +8,8 @@ namespace XylemUI.Desktop.Tests;
 /// <summary>
 /// The samples a person checks with a screen reader on a Japanese system (docs/conventions.md: samples/Buttons,
 /// samples/Selection, samples/Status, samples/Containers, samples/PageStack, samples/Commands, samples/Columns,
-/// samples/Navigation, samples/Dialogs, samples/People, samples/Calendar, samples/TitleBar, samples/Todo, and samples/TextInput)
+/// samples/Navigation, samples/Dialogs, samples/People, samples/Calendar, samples/TitleBar, samples/Todo, samples/TextInput, and
+/// samples/Colors)
 /// declare Japanese, so that their windows give UIA the parts' words and the dates in Japanese.
 /// </summary>
 public sealed class NarratorSampleTests
@@ -20,8 +21,8 @@ public sealed class NarratorSampleTests
     /// <remarks>
     /// Preconditions:
     /// - Buttons.dll, Selection.dll, Status.dll, Containers.dll, PageStack.dll, Commands.dll, Columns.dll, Navigation.dll,
-    ///   Dialogs.dll, People.dll, Calendar.dll, TitleBar.dll, TextInput.dll, and Todo.dll beside the tests, read as files: loading
-    ///   them would run their module initializers, which set the windows' root wrapper once in a process.
+    ///   Dialogs.dll, People.dll, Calendar.dll, TitleBar.dll, TextInput.dll, Todo.dll, and Colors.dll beside the tests, read as files:
+    ///   loading them would run their module initializers, which set the windows' root wrapper once in a process.
     ///
     /// Steps:
     /// - Decode the arguments of each assembly's MessageLocales attribute from its metadata.
@@ -35,6 +36,7 @@ public sealed class NarratorSampleTests
     [InlineData("Selection.dll")]
     [InlineData("Status.dll")]
     [InlineData("Containers.dll")]
+    [InlineData("Colors.dll")]
     [InlineData("Commands.dll")]
     [InlineData("Columns.dll")]
     [InlineData("Navigation.dll")]
@@ -86,7 +88,8 @@ public sealed class NarratorSampleTests
     /// <remarks>
     /// Preconditions:
     /// - Buttons.dll, Selection.dll, Status.dll, Containers.dll, PageStack.dll, Commands.dll, Columns.dll, Navigation.dll,
-    ///   Dialogs.dll, People.dll, Calendar.dll, TitleBar.dll, TextInput.dll, and Todo.dll beside the tests, read as files, as above.
+    ///   Dialogs.dll, People.dll, Calendar.dll, TitleBar.dll, TextInput.dll, Todo.dll, and Colors.dll beside the tests, read as files, as
+    ///   above.
     ///
     /// Steps:
     /// - In each method body of the assembly, find the call of <c>CldrLocales.get_Ja</c> and of <c>WindowOptions.set_SupportedLocales</c>
@@ -102,6 +105,7 @@ public sealed class NarratorSampleTests
     [InlineData("Selection.dll")]
     [InlineData("Status.dll")]
     [InlineData("Containers.dll")]
+    [InlineData("Colors.dll")]
     [InlineData("Commands.dll")]
     [InlineData("Columns.dll")]
     [InlineData("Navigation.dll")]

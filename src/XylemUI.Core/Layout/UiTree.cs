@@ -2763,7 +2763,7 @@ internal sealed partial class UiTree
             Actions.OrderChanged();
             if (!focusable)
             {
-                Focus.Lose(node);
+                Focus.Lose(node, subtree: false);
             }
 
             // A node that takes the focus has a node of the accessibility tree, a Group when it has no role of its own.
@@ -2941,6 +2941,24 @@ internal sealed partial class UiTree
         {
             MarkAccessibilitySelf(node);
         }
+    }
+
+    /// <summary>
+    /// Gets the node a key holds pressed (<see cref="PressByKey"/>), or none: the end of a pointer's press leaves it pressed (design
+    /// §13.1, "RepeatButton", Issue #1183).
+    /// </summary>
+    internal NodeHandle PressedByKey { get; private set; }
+
+    /// <summary>
+    /// Sets the pressed state of a node that a key holds, or clears it when the key lets it go. The key's node has the focus, so there
+    /// is one at most.
+    /// </summary>
+    /// <param name="node">The live node.</param>
+    /// <param name="on">Whether the key holds the node.</param>
+    internal void PressByKey(NodeHandle node, bool on)
+    {
+        PressedByKey = on ? node : default;
+        SetPseudoState(node, PseudoState.Pressed, on);
     }
 
     /// <summary>
@@ -3216,6 +3234,30 @@ internal sealed partial class UiTree
         if (!told.IsNone)
         {
             Actions.LinkChanged(told);
+        }
+    }
+
+    /// <summary>
+    /// Takes every child out of a parent as <see cref="DetachChildren"/> does, after the focus inside them is lost. A focus-out handler
+    /// that moves the focus moves it after they are out, so not to one of them (design §7, "Removed, hidden, or disabled").
+    /// </summary>
+    /// <param name="parent">The parent, which keeps the focus when it has it itself.</param>
+    internal void DropChildren(NodeHandle parent)
+    {
+        Focus.HoldMoves();
+        try
+        {
+            NodeHandle focused = Focus.Focused;
+            if (Nodes.IsAlive(focused) && focused != parent && IsInSubtree(focused, parent))
+            {
+                Focus.Lose(focused);
+            }
+
+            DetachChildren(parent);
+        }
+        finally
+        {
+            Focus.ReleaseMoves();
         }
     }
 
@@ -3962,6 +4004,10 @@ internal sealed partial class UiTree
         if (disabled)
         {
             SetPseudoState(node, PseudoState.Pressed, on: false);
+            if (PressedByKey == node)
+            {
+                PressedByKey = default;
+            }
         }
 
         NodeHandle child = Nodes.GetRef(node).FirstChild;

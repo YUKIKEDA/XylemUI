@@ -188,8 +188,45 @@ public sealed class ActionTableGenerator : IIncrementalGenerator
             .CompilationProvider.Combine(rootNamespace)
             .Select(static (pair, cancellationToken) => ReadAssembly(pair.Left, pair.Right, cancellationToken));
 
-        context.RegisterSourceOutput(actions.Collect().Combine(assembly), static (output, pair) => Write(output, pair.Left, pair.Right));
+        IncrementalValueProvider<(ImmutableArray<ActionInfo> Left, AssemblyInfo Right)> model = actions.Collect().Combine(assembly);
+
+        // The sources come from the model with no place in the source, so that an edit that only moves an attribute writes
+        // nothing again; the diagnostics come from the places (GeneratorSink).
+        context.RegisterSourceOutput(
+            model.Select(
+                static (pair, _) =>
+                    (
+                        Actions: new EquatableArray<ActionInfo>([.. pair.Left.Select(static a => a with { Location = null })]),
+                        Assembly: Unplaced(pair.Right)
+                    )
+            ),
+            static (output, pair) => Write(GeneratorSink.ForSources(output), [.. pair.Actions], pair.Assembly)
+        );
+        context.RegisterSourceOutput(
+            model.Select(
+                static (pair, _) =>
+                {
+                    GeneratorSink sink = GeneratorSink.ForDiagnostics();
+                    Write(sink, pair.Left, pair.Right);
+                    return sink.Diagnostics;
+                }
+            ),
+            static (output, diagnostics) =>
+            {
+                foreach (DiagnosticInfo diagnostic in diagnostics)
+                {
+                    output.ReportDiagnostic(diagnostic.ToDiagnostic());
+                }
+            }
+        );
     }
+
+    // The assembly's model with no place in the source: the places serve the diagnostics alone.
+    private static AssemblyInfo Unplaced(AssemblyInfo assembly) =>
+        assembly with
+        {
+            WindowThemes = new([.. assembly.WindowThemes.Select(static t => t with { Location = null })]),
+        };
 
     // A record is a class too, and is not a ClassDeclarationSyntax; an action with arguments is naturally one.
     private static bool IsClassOrRecord(SyntaxNode node) => node is ClassDeclarationSyntax or RecordDeclarationSyntax;
@@ -628,7 +665,8 @@ public sealed class ActionTableGenerator : IIncrementalGenerator
             }
 
             // The method the module initializer names: of a class neither generic nor nested in a generic class (as for
-            // HasRegister), static, with a keymap as its one parameter, and one the app's code can call (public, or internal in the
+            // HasRegister), static and neither abstract nor virtual nor generic (as for HasRegister), with a keymap as its one
+            // parameter, taken by value as the method group's delegate takes it, and one the app's code can call (public, or internal in the
             // app itself and in an assembly that shows the app its internals).
             bool callable =
                 !type.IsGenericType
@@ -636,8 +674,12 @@ public sealed class ActionTableGenerator : IIncrementalGenerator
                     .OfType<IMethodSymbol>()
                     .Any(m =>
                         m.IsStatic
+                        && !m.IsAbstract
+                        && !m.IsVirtual
+                        && !m.IsGenericMethod
                         && m.ReturnsVoid
                         && m.Parameters.Length == 1
+                        && m.Parameters[0].RefKind == RefKind.None
                         && m.Parameters[0].Type.ToDisplayString() == "XylemUI.Keymap"
                         && compilation.IsSymbolAccessibleWithin(m, compilation.Assembly)
                     );
@@ -678,7 +720,7 @@ public sealed class ActionTableGenerator : IIncrementalGenerator
         return seen.Contains(to);
     }
 
-    private static void Write(SourceProductionContext output, ImmutableArray<ActionInfo> actions, AssemblyInfo assembly)
+    private static void Write(GeneratorSink output, ImmutableArray<ActionInfo> actions, AssemblyInfo assembly)
     {
         var valid = new List<ActionInfo>();
         var byName = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -691,7 +733,7 @@ public sealed class ActionTableGenerator : IIncrementalGenerator
                 {
                     // Two of the assemblies this one references give the name: neither is this assembly's, so the error has no
                     // place in its source. Without it the app would build and throw in its module initializer.
-                    output.ReportDiagnostic(Diagnostic.Create(DuplicateName, Location.None, name, first, owner));
+                    output.Report(DuplicateName, Location.None, name, first, owner);
                 }
                 else
                 {
@@ -705,37 +747,37 @@ public sealed class ActionTableGenerator : IIncrementalGenerator
             Location location = action.Location?.ToLocation() ?? Location.None;
             if (!action.IsAction)
             {
-                output.ReportDiagnostic(Diagnostic.Create(NotAnAction, location, action.DisplayName));
+                output.Report(NotAnAction, location, action.DisplayName);
                 continue;
             }
 
             if (!action.Reachable)
             {
-                output.ReportDiagnostic(Diagnostic.Create(NotReachable, location, action.DisplayName));
+                output.Report(NotReachable, location, action.DisplayName);
                 continue;
             }
 
             if (!action.HasConstructor)
             {
-                output.ReportDiagnostic(Diagnostic.Create(NoConstructor, location, action.DisplayName));
+                output.Report(NoConstructor, location, action.DisplayName);
                 continue;
             }
 
             if (action.Name.Length == 0)
             {
-                output.ReportDiagnostic(Diagnostic.Create(EmptyName, location, action.DisplayName));
+                output.Report(EmptyName, location, action.DisplayName);
                 continue;
             }
 
             if (byName.TryGetValue(action.Name, out string? other))
             {
-                output.ReportDiagnostic(Diagnostic.Create(DuplicateName, location, action.Name, other, action.DisplayName));
+                output.Report(DuplicateName, location, action.Name, other, action.DisplayName);
                 continue;
             }
 
             foreach (string property in action.Unsupported)
             {
-                output.ReportDiagnostic(Diagnostic.Create(UnsupportedArgument, location, action.DisplayName, property));
+                output.Report(UnsupportedArgument, location, action.DisplayName, property);
             }
 
             TitleInfo? title = action.Title is null ? null : Locate(action.Title, assembly);
@@ -744,17 +786,17 @@ public sealed class ActionTableGenerator : IIncrementalGenerator
                 switch (title.Kind)
                 {
                     case TitleKind.Half:
-                        output.ReportDiagnostic(Diagnostic.Create(HalfTitle, location, action.DisplayName));
+                        output.Report(HalfTitle, location, action.DisplayName);
                         break;
                     case TitleKind.NotMessages:
-                        output.ReportDiagnostic(Diagnostic.Create(NotMessages, location, action.DisplayName, title.DisplayName));
+                        output.Report(NotMessages, location, action.DisplayName, title.DisplayName);
                         break;
                     case TitleKind.NotTitleMessage:
-                        output.ReportDiagnostic(Diagnostic.Create(NotTitleMessage, location, action.DisplayName, title.DisplayName, title.Message));
+                        output.Report(NotTitleMessage, location, action.DisplayName, title.DisplayName, title.Message);
                         break;
                     case TitleKind.Ambiguous:
                         string several = string.Join("', '", DictionariesNamed(title, assembly));
-                        output.ReportDiagnostic(Diagnostic.Create(AmbiguousMessages, location, action.DisplayName, title.DisplayName, several));
+                        output.Report(AmbiguousMessages, location, action.DisplayName, title.DisplayName, several);
                         break;
                     default:
                         break;
@@ -769,7 +811,7 @@ public sealed class ActionTableGenerator : IIncrementalGenerator
         {
             if (!defaults.Callable)
             {
-                output.ReportDiagnostic(Diagnostic.Create(NoAddDefaults, Location.None, defaults.DisplayName, defaults.Assembly));
+                output.Report(NoAddDefaults, Location.None, defaults.DisplayName, defaults.Assembly);
             }
         }
 
@@ -778,14 +820,14 @@ public sealed class ActionTableGenerator : IIncrementalGenerator
         {
             Location second = assembly.WindowThemes.ElementAt(1).Location?.ToLocation() ?? Location.None;
             string named = string.Join("', '", assembly.WindowThemes.Select(static t => t.DisplayName));
-            output.ReportDiagnostic(Diagnostic.Create(TwoWindowThemes, second, named));
+            output.Report(TwoWindowThemes, second, named);
         }
 
         foreach (WindowThemeInfo theme in assembly.WindowThemes)
         {
             if (!theme.Callable)
             {
-                output.ReportDiagnostic(Diagnostic.Create(NoWrap, theme.Location?.ToLocation() ?? Location.None, theme.DisplayName));
+                output.Report(NoWrap, theme.Location?.ToLocation() ?? Location.None, theme.DisplayName);
             }
         }
 
@@ -796,14 +838,14 @@ public sealed class ActionTableGenerator : IIncrementalGenerator
         if (assembly.Hosts.Count > 1)
         {
             string named = string.Join("', '", assembly.Hosts.Select(static h => h.DisplayName));
-            output.ReportDiagnostic(Diagnostic.Create(TwoPlatformHosts, Location.None, named));
+            output.Report(TwoPlatformHosts, Location.None, named);
         }
 
         foreach (HostInfo host in assembly.Hosts)
         {
             if (!host.Callable)
             {
-                output.ReportDiagnostic(Diagnostic.Create(NoRegister, Location.None, host.DisplayName, host.Assembly));
+                output.Report(NoRegister, Location.None, host.DisplayName, host.Assembly);
             }
         }
 
@@ -818,6 +860,12 @@ public sealed class ActionTableGenerator : IIncrementalGenerator
                 && (assembly.Tables.Count > 0 || assembly.Defaults.Count > 0 || wrapper is { Callable: true } || platformHost is { Callable: true })
             )
         )
+        {
+            return;
+        }
+
+        // A run that keeps the diagnostics makes no text.
+        if (!output.WritesSources)
         {
             return;
         }
@@ -944,8 +992,13 @@ public sealed class ActionTableGenerator : IIncrementalGenerator
         {
             _ = text.Append("            ").Append(i == 0 ? string.Empty : "&& ");
             _ = text.Append("global::System.Collections.Generic.EqualityComparer<").Append(property.TypeName).Append(">.Default.Equals(((");
-            _ = text.Append(action.TypeName).Append(")left).").Append(property.Name).Append(", ((").Append(action.TypeName).Append(")right).");
-            _ = text.Append(property.Name).Append(')');
+            _ = text.Append(action.TypeName)
+                .Append(")left).")
+                .Append(Escaped(property.Name))
+                .Append(", ((")
+                .Append(action.TypeName)
+                .Append(")right).");
+            _ = text.Append(Escaped(property.Name)).Append(')');
             _ = text.Append(++i == action.Compared.Count ? ";\n" : "\n");
         }
     }
@@ -985,7 +1038,7 @@ public sealed class ActionTableGenerator : IIncrementalGenerator
                         _ = text.Append("                    parsed = ")
                             .Append(argument.TypeName)
                             .Append('.')
-                            .Append(member)
+                            .Append(Escaped(member))
                             .Append(";\n                }\n");
                         keyword = "else if";
                     }
@@ -1014,8 +1067,8 @@ public sealed class ActionTableGenerator : IIncrementalGenerator
 
             _ = text.Append(
                 argument.UseWith
-                    ? "                action = typed with { " + argument.Name + " = " + parsed + " };\n"
-                    : "                typed." + argument.Name + " = " + parsed + ";\n"
+                    ? "                action = typed with { " + Escaped(argument.Name) + " = " + parsed + " };\n"
+                    : "                typed." + Escaped(argument.Name) + " = " + parsed + ";\n"
             );
             _ = text.Append("                return true;\n            }\n\n");
         }
@@ -1031,6 +1084,9 @@ public sealed class ActionTableGenerator : IIncrementalGenerator
     /// <returns>Whether its output is an executable.</returns>
     internal static bool IsApp(Compilation compilation) =>
         compilation.Options.OutputKind is OutputKind.ConsoleApplication or OutputKind.WindowsApplication or OutputKind.WindowsRuntimeApplication;
+
+    // A name of the app's code as C# writes it: a keyword gets its '@' back (the symbol's name has none).
+    private static string Escaped(string name) => SyntaxFacts.GetKeywordKind(name) == SyntaxKind.None ? name : "@" + name;
 
     /// <summary>
     /// Returns the assembly's name as a C# identifier: the generated class of each assembly (its actions, its locales of messages)

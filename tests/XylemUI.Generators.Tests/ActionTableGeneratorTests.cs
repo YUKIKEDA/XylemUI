@@ -276,7 +276,10 @@ public sealed class ActionTableGeneratorTests
     /// <remarks>
     /// Preconditions:
     /// - For each row, a library that names a class: one with no <c>AddDefaults</c>; one whose <c>AddDefaults</c> is not static;
-    ///   one whose <c>AddDefaults</c> takes no parameter; one whose <c>AddDefaults</c> takes a string; one whose <c>AddDefaults</c> is internal; an internal class. A
+    ///   one whose <c>AddDefaults</c> takes no parameter; one whose <c>AddDefaults</c> takes a string; one whose <c>AddDefaults</c> is internal; an internal class;
+    ///   one whose <c>AddDefaults</c> is generic; one that takes the keymap by <c>ref</c>; an interface whose <c>AddDefaults</c> is
+    ///   <c>static abstract</c>, and one whose <c>AddDefaults</c> is <c>static virtual</c> (neither can be called through the
+    ///   interface). A
     ///   generic class with a valid <c>AddDefaults</c>, named open (<c>BadKeys&lt;&gt;</c>, whose method group would not compile)
     ///   and closed (<c>BadKeys&lt;int&gt;</c>), and a class nested in a generic one (<c>Outer&lt;int&gt;.BadKeys</c>). An app that
     ///   references the library.
@@ -298,6 +301,10 @@ public sealed class ActionTableGeneratorTests
     [InlineData("public static class BadKeys { public static void AddDefaults(string keymap) { } }")]
     [InlineData("public static class BadKeys { internal static void AddDefaults(XylemUI.Keymap keymap) { } }")]
     [InlineData("internal static class BadKeys { public static void AddDefaults(XylemUI.Keymap keymap) { } }")]
+    [InlineData("public static class BadKeys { public static void AddDefaults<T>(XylemUI.Keymap keymap) { } }")]
+    [InlineData("public static class BadKeys { public static void AddDefaults(ref XylemUI.Keymap keymap) { } }")]
+    [InlineData("public interface BadKeys { static abstract void AddDefaults(XylemUI.Keymap keymap); }")]
+    [InlineData("public interface BadKeys { static virtual void AddDefaults(XylemUI.Keymap keymap) { } }")]
     [InlineData("public static class BadKeys<T> { public static void AddDefaults(XylemUI.Keymap keymap) { } }", "BadKeys<>")]
     [InlineData("public static class BadKeys<T> { public static void AddDefaults(XylemUI.Keymap keymap) { } }", "BadKeys<int>")]
     [InlineData(
@@ -570,6 +577,57 @@ public sealed class ActionTableGeneratorTests
     }
 
     /// <summary>
+    /// Actions whose properties, enum, and enum members are named with C# keywords get setters that name them escaped with
+    /// <c>@</c>, and the table compiles: both where the setter writes the record with <c>with</c> and where it sets the property.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A library with an enum <c>@class</c> of <c>@default</c> and <c>@event</c>, and a record <c>Jump</c> whose init-only
+    ///   properties are <c>@event</c> of that enum and <c>@int</c>, an int; and a class <c>Step</c> with a settable int
+    ///   <c>@base</c>.
+    ///
+    /// Steps:
+    /// - Run the generator; compile the result.
+    ///
+    /// Expected:
+    /// - No diagnostic and no compiler error. The source has <c>action = typed with { @event = parsed };</c>,
+    ///   <c>parsed = global::@class.@default;</c>, <c>action = typed with { @int = parsed };</c>, and
+    ///   <c>typed.@base = parsed;</c>.
+    /// </remarks>
+    [Fact]
+    public void Action_WithNamesThatAreKeywords_GetsASetterThatEscapesThem()
+    {
+        const string Source = """
+            using XylemUI;
+
+            public enum @class { @default, @event }
+
+            [Action("demo::Jump")]
+            public sealed record Jump : IAction
+            {
+                public @class @event { get; init; } = @class.@default;
+                public int @int { get; init; }
+            }
+
+            [Action("demo::Step")]
+            public sealed class Step : IAction
+            {
+                public int @base { get; set; }
+            }
+            """;
+
+        Result result = Run("Demo.Lib", OutputKind.DynamicallyLinkedLibrary, Source);
+
+        Assert.Empty(result.GeneratorDiagnostics);
+        Assert.Empty(result.CompilerErrors);
+        string table = Assert.Single(result.Sources);
+        Assert.Contains("action = typed with { @event = parsed };", table, StringComparison.Ordinal);
+        Assert.Contains("parsed = global::@class.@default;", table, StringComparison.Ordinal);
+        Assert.Contains("action = typed with { @int = parsed };", table, StringComparison.Ordinal);
+        Assert.Contains("typed.@base = parsed;", table, StringComparison.Ordinal);
+    }
+
+    /// <summary>
     /// A property that can be set and that an argument cannot give is a warning at the action, and the action is registered
     /// without it.
     /// </summary>
@@ -630,6 +688,62 @@ public sealed class ActionTableGeneratorTests
         driver = driver.RunGenerators(compilation, TestContext.Current.CancellationToken);
         CSharpCompilation edited = compilation.AddSyntaxTrees(
             CSharpSyntaxTree.ParseText("public sealed class Unrelated;", Options, cancellationToken: TestContext.Current.CancellationToken)
+        );
+
+        driver = driver.RunGenerators(edited, TestContext.Current.CancellationToken);
+
+        GeneratorRunResult run = Assert.Single(driver.GetRunResult().Results);
+        IncrementalStepRunReason[] reasons =
+        [
+            .. run.TrackedOutputSteps.SelectMany(static step => step.Value).SelectMany(static step => step.Outputs).Select(static o => o.Reason),
+        ];
+        Assert.NotEmpty(reasons);
+        Assert.All(reasons, static reason =>
+            Assert.True(reason is IncrementalStepRunReason.Cached or IncrementalStepRunReason.Unchanged, reason.ToString())
+        );
+    }
+
+    /// <summary>
+    /// A second run after an edit above the actions or the window's theme, which moves them and changes nothing the table says,
+    /// gives the table from the cache: what the output reads holds no place in the source.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - For each row, with the generator's steps tracked: the library of the first test; an app with
+    ///   <c>[assembly: WindowTheme]</c> of the Fluent theme's root.
+    ///
+    /// Steps:
+    /// - Run the generator; put a comment line above the source's first line; run it again.
+    ///
+    /// Expected:
+    /// - The second run's output steps are <c>Cached</c> or <c>Unchanged</c>, not <c>Modified</c> or <c>New</c>.
+    /// </remarks>
+    /// <param name="app">Whether the source is the app with the window's theme, not the library of actions.</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void EditAbove_DoesNotWriteTheTableAgain(bool app)
+    {
+        string source = app ? FluentTheme + AppMain : TwoActions;
+        CSharpCompilation compilation = app
+            ? Compile(
+                "Demo.App",
+                OutputKind.ConsoleApplication,
+                source,
+                Run("XylemUI.Theme.Fluent", OutputKind.DynamicallyLinkedLibrary, ThemeLibrary).Emit()
+            )
+            : Compile("Demo.Lib", OutputKind.DynamicallyLinkedLibrary, source);
+        GeneratorDriver driver = CSharpGeneratorDriver.Create(
+            [new ActionTableGenerator().AsSourceGenerator()],
+            parseOptions: Options,
+            driverOptions: new GeneratorDriverOptions(IncrementalGeneratorOutputKind.None, trackIncrementalGeneratorSteps: true)
+        );
+        driver = driver.RunGenerators(compilation, TestContext.Current.CancellationToken);
+        Assert.Empty(driver.GetRunResult().Diagnostics);
+        SyntaxTree tree = Assert.Single(compilation.SyntaxTrees);
+        CSharpCompilation edited = compilation.ReplaceSyntaxTree(
+            tree,
+            CSharpSyntaxTree.ParseText("// A comment.\n" + source, Options, cancellationToken: TestContext.Current.CancellationToken)
         );
 
         driver = driver.RunGenerators(edited, TestContext.Current.CancellationToken);

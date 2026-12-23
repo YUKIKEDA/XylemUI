@@ -394,7 +394,7 @@ internal sealed class InputDress
         _ = _input.Foreground(text).Disabled(disabled);
         if (!_placeholder.IsNone)
         {
-            _ = _placeholder.Opacity(1).Foreground(c.ColorNeutralForeground4).Disabled(disabled);
+            _ = ThemeLayout.Ink(_placeholder.Opacity(1), c.ColorNeutralForeground4).Disabled(disabled);
         }
 
         Lay(theme, border);
