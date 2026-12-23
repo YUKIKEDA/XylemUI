@@ -517,16 +517,18 @@ public static partial class Fluent
         }
     }
 
-    // The check box of a row or a tile of a multiple list, which shows whether it is selected: Fluent's box of 16 with its colors
-    // (CheckLooks), hovered and pressed with the row's mark; a tile's on a ground of its own while not checked.
+    // The check box of a row or a tile of a multiple list, which shows whether it is selected, or of a tree's row, which shows its
+    // check: Fluent's box of 16 with its colors (CheckLooks), hovered and pressed with the row's mark; a tile's on a ground of its own
+    // while not checked; mixed with Fluent's dash.
     private sealed class RowCheck
     {
         private readonly StateGroup _group;
         private readonly GlyphText _check = new(FluentIcons.Checkmark12Filled, 12);
+        private readonly GlyphText _dash = new(FluentIcons.Square12Filled, 12);
         private readonly DrawFunc _one;
         private readonly DrawFunc _other;
         private FluentTheme? _theme;
-        private bool _selected;
+        private bool? _value;
         private Color _mark;
         private bool _flip;
         private bool _drawn;
@@ -541,10 +543,12 @@ public static partial class Fluent
 
         public Element Box { get; }
 
-        // Paints the box for its value: Fluent's check box's colors, or in high contrast the colors given (WinUI's own, which keep
-        // the box apart from the Highlight ground of its row).
-        public void Apply(FluentTheme theme, bool selected, bool off, Paint? clear, CheckColors? contrast)
+        // Paints the box for its value (null for mixed): Fluent's check box's colors, or in high contrast the colors given (WinUI's
+        // own, which keep the box apart from the Highlight ground of its row). A box whose row is dimmed as a whole keeps its colors
+        // while disabled; a tree's row, which is not dimmed, gives `dim` false, and its disabled box takes Fluent's disabled colors.
+        public void Apply(FluentTheme theme, bool? value, bool off, Paint? clear, CheckColors? contrast, bool dim = true)
         {
+            bool selected = value != false;
             Color mark;
             if (contrast is { } hc)
             {
@@ -566,19 +570,32 @@ public static partial class Fluent
             }
             else
             {
-                CheckLooks check = CheckLooks.Of(theme, radio: false, selected);
+                CheckLooks check = CheckLooks.Of(theme, radio: false, value);
                 Paint ground = !selected && clear is { } own ? own : check.Background;
-                _ = Box.Background(ground)
-                    .BorderPaint(check.Border)
-                    .CornerRadius(theme.Radii.BorderRadiusSmall)
-                    .GroupHovered(_group, check.Hovered with { Background = selected ? check.Hovered.Background : null })
-                    .GroupPressed(_group, check.Pressed with { Background = selected ? check.Pressed.Background : null });
-                mark = check.Mark;
+                if (off && !dim)
+                {
+                    PaintStyle still = default;
+                    _ = Box.Background(check.Disabled.Background ?? ground)
+                        .BorderPaint(check.Disabled.BorderPaint ?? check.Border)
+                        .CornerRadius(theme.Radii.BorderRadiusSmall)
+                        .GroupHovered(_group, still)
+                        .GroupPressed(_group, still);
+                    mark = check.DisabledMark;
+                }
+                else
+                {
+                    _ = Box.Background(ground)
+                        .BorderPaint(check.Border)
+                        .CornerRadius(theme.Radii.BorderRadiusSmall)
+                        .GroupHovered(_group, check.Hovered with { Background = selected ? check.Hovered.Background : null })
+                        .GroupPressed(_group, check.Pressed with { Background = selected ? check.Pressed.Background : null });
+                    mark = check.Mark;
+                }
             }
 
-            if (!_drawn || !ReferenceEquals(theme, _theme) || selected != _selected || mark != _mark)
+            if (!_drawn || !ReferenceEquals(theme, _theme) || value != _value || mark != _mark)
             {
-                (_drawn, _theme, _selected, _mark) = (true, theme, selected, mark);
+                (_drawn, _theme, _value, _mark) = (true, theme, value, mark);
                 _flip = !_flip;
                 _ = Box.Draw(_flip ? _other : _one);
             }
@@ -590,9 +607,9 @@ public static partial class Fluent
 
         private void Draw(DrawingContext context, Rect box)
         {
-            if (_theme is not null && _selected)
+            if (_theme is not null && _value != false)
             {
-                _check.Draw(context, box.X + 2, box.Y + 2, 12, 12, _mark);
+                (_value == true ? _check : _dash).Draw(context, box.X + 2, box.Y + 2, 12, 12, _mark);
             }
         }
     }
