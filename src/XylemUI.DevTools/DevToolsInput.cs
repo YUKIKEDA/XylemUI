@@ -105,12 +105,8 @@ internal static class DevToolsInput
         string text = DevToolsCommands.Required(request.Stroke, "stroke", request);
         if (!TryParse(text, out Key key, out KeyModifiers modifiers))
         {
-            throw new DevToolsException(
-                DevToolsError.BadRequest,
-                "\""
-                    + text
-                    + "\" is no key of the US layout with its modifiers; write it as ctrl-s, Ctrl+S, enter, or f5. The command \"type\" types a text."
-            );
+            const string Hint = "write it as ctrl-s, Ctrl+S, enter, or f5. The command \"type\" types a text.";
+            throw new DevToolsException(DevToolsError.BadRequest, "\"" + text + "\" is no key of the US layout with its modifiers; " + Hint);
         }
 
         WindowCore core = window.Core;
