@@ -14,7 +14,8 @@ public interface IAction
     /// <summary>
     /// Registers the group of default rows and actions the action belongs to (design §7, "使わない部品の動作を exe に入れない"): a
     /// part's group is registered when a handler of one of its actions is first added, so the actions and the default keys of a
-    /// part an app never makes are not in its executable. The implementation here does nothing: an app's actions need none.
+    /// part an app never makes are not in its executable. The implementation here does nothing: an app's actions need none. It is
+    /// internal: only Core calls it, and only <c>XylemUI.Primitives</c>, which sees Core's internals, implements it.
     /// </summary>
     /// <remarks>
     /// <see cref="UiTree.AddActionHandler{TAction}"/> calls it, which <see cref="ElementExtensions.OnAction{TAction}"/> and
@@ -22,8 +23,7 @@ public interface IAction
     /// implement it, and the types that derive from them inherit the implementation. It runs once a group in a process; a call after
     /// the first reads one static field.
     /// </remarks>
-    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
-    static virtual void RegisterGroup() { }
+    internal static virtual void RegisterGroup() { }
 }
 
 /// <summary>
