@@ -117,7 +117,7 @@ internal sealed class CandidateRows(
         {
             _ = _scroll.Offset.Get();
             _ = _scroll.Viewport.Get();
-            Untracked(laid);
+            Primitive.Untracked(laid);
         });
     }
 
@@ -244,20 +244,6 @@ internal sealed class CandidateRows(
         Spacer(_above, first * height);
         Spacer(_below, Math.Max(0, Count - first - shownRows) * height);
         Activate();
-    }
-
-    private static void Untracked(Action body)
-    {
-        Computation? running = ReactiveRuntime.Current;
-        ReactiveRuntime.Current = null;
-        try
-        {
-            body();
-        }
-        finally
-        {
-            ReactiveRuntime.Current = running;
-        }
     }
 
     // After a layout or a scroll: the height of a row from the first row, the rows the most height needs, and the candidates the rows

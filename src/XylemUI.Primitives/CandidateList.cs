@@ -487,4 +487,19 @@ public static partial class Primitive
             options.Editing.Chosen?.Invoke();
         }
     }
+
+    // Runs a body with no computation reading it, so that the signals it reads are no dependency.
+    internal static void Untracked(Action body)
+    {
+        Computation? running = ReactiveRuntime.Current;
+        ReactiveRuntime.Current = null;
+        try
+        {
+            body();
+        }
+        finally
+        {
+            ReactiveRuntime.Current = running;
+        }
+    }
 }
