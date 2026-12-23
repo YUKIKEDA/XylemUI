@@ -4757,3 +4757,24 @@ Reason:
   `await using (Open()) { } _ = Box();` の `Box()` は、`DisposeAsync` を await した後の継続で走る。継続には今のスコープが無いので、要素の生成は `InvalidOperationException` を投げる。数えないと、この誤りがビルドで見つからない。
 Rejected:
   - `await using` を数えない（A1 の実装の Grill、Issue #850 の形。「破棄はスコープの終わりに走る」としていたが、スコープの終わりは `await` で、その後に書いた呼び出しは継続で走る）
+
+---
+
+## ネイティブの部品の置き方（行 D12）
+
+Decision（Issue #172 の Grill。2026-12-23 にオーナーが 8 つとも決定: https://github.com/YUKIKEDA/XylemUI/issues/172#issuecomment-7993550979 ）:
+  Windows の WebView は、WebView2 を visual の形（`CreateCoreWebView2CompositionController`）で作り、窓の DirectComposition の木に置く。WebView の上に描くのは、窓の中に描くポップアップの層だけ。窓は、WebView を初めて置いた時に自動で DirectComposition に移す（「不透明の窓は移さない」（Issue #995 の問い 6）の唯一の例外）。切り抜き・変形・不透明度は画像と同じにすべて効かせる。WebView にフォーカスがある間もアプリのショートカットを効かせる。HWND を持つほかの部品の汎用の口は今は公開しない。ローダーは公式の静的ライブラリ。頁の a11y は AccessKit の上流に変更を出す（設計書 §5.0.6）。
+Reason:
+  XylemUI はポップアップ（メニュー、吹き出し、ダイアログ、選択の箱の一覧）を窓の中に描く（§7.3、行 P10 の後も窓の中の形は残る）。子の窓に置くと、Avalonia（avalonia-docs `docs/app-development/native-interop.md` 99〜107 行目）と gpui-component（v1.1.0 の `crates/webview/README.md` 14 行目）と同じく、WebView の上でメニューが開けない。WebView2 には頁の絵をテクスチャで渡す公開の口が無い（REF `icorewebview2.md` 1425〜1431 行目の `CapturePreview` は PNG と JPEG だけ）ので、写す形は Windows.Graphics.Capture（jnschulze/flutter-webview-windows@ed81bbe の `windows/texture_bridge.cc` 20 行目）か文書に無い API（Avalonia.Controls.WebView 12.1.2 の `Win/WebView2/WebView2CompAdapter.cs` 22〜27 行目）に頼り、絵が遅れ、写す費用を毎フレーム払う。visual の形は WinUI 3 がいつも使う形である（microsoft-ui-xaml@316f5db7 の `controls/dev/WebView2/WebView2.cpp` 917〜931 行目）。
+Rejected:
+  - 子の窓（HWND）に置く（Avalonia の既定、gpui-component と wry。上の理由。祖先の切り抜きも窓の形で切る手間が要り、Avalonia は切らない（`src/Avalonia.Controls/NativeControlHost.cs` 146〜169 行目））
+  - 絵を写してテクスチャにし、外部サーフェス（§5.0.5）に載せる（Flutter の外部パッケージと Avalonia の `ExperimentalOffscreen`。上の理由。キーと日本語入力は結局 WebView2 の窓に行く）
+  - WebView より後に描く物をすべて上に描く（WinUI の見え方。WebView の数だけ絵を分け、WebView のある窓で毎フレーム描き分けるので、GPU の時間とメモリがいつも増える。上に要る UI のほとんどはポップアップ）
+  - 窓を作る時に、アプリが `WindowOptions` で DirectComposition を指定する（アプリに新しい選択を求め、指定し忘れると WebView が出ない）
+  - 切り抜きと位置だけを効かせる（外部サーフェスの「描く形」（§5.0.5）の、画像と同じに効く線から外れる）
+  - WebView にフォーカスがある間、キーをすべて頁に渡す（メニューバーとコマンドのショートカットが、頁を押しただけで効かなくなる）
+  - HWND を持つ部品を置く汎用の口を今公開する（visual を持たない HWND は子の窓にしか置けず、ポップアップの下になり切り抜きも効かない制限つきの口になり、後で直すと互換を壊す）
+  - WebView2 の COM を source-generated COM（`[GeneratedComInterface]`、`[GeneratedComClass]` と `StrategyBasedComWrappers`）で宣言する（行 F1 と同じ理由。インターフェイスの属性をリフレクションで読み、F1 では実行ファイルが 0.43 MB 増え、値を `object` に箱詰めした。上の「OS から呼ばれる COM を source-generated COM で書く」と「source-generated COM（Avalonia の形）」、`.cursor/rules/interop.mdc` 23 行目。設計書 §5.0.6 の 11）
+  - NuGet の .NET の包み `Microsoft.Web.WebView2.Core` で COM を呼ぶ（2026-12-23 にオーナーが決定、https://github.com/YUKIKEDA/XylemUI/issues/172#issuecomment-7999008541 。行 NV0 で、包みを使う exe は NativeAOT で発行できたが、ILC が包みの中に IL2104・IL3000・IL3002 を出し、走らせると環境を作る最初の呼び出しが「COM Interop requires ComWrapper instance registered for marshalling.」の `NotSupportedException` を投げた。動かすには `ComWrappers.RegisterForMarshalling` の COM ラッパーを書き、包みが型を変える先のインターフェイスをすべて実装し、handler ごとに vtable を作る。包み 1.0.3912.50 には `ICoreWebView2` で始まる名前が 443 個、うち handler が 89 個ある。試作は、関数ポインターと `[UnmanagedCallersOnly]` の handler で自分で宣言し、7 つのインターフェイス、429 行で足りた。Microsoft の公式の NativeAOT の対応は検索で見つからず、WebView2Feedback の issue の一覧は読んでいない。Avalonia も包みを使わず COM を直に呼ぶ。設計書 §5.0.6 の 11）
+  - ローダーを C# で書き直す（公式のローダーのソースは無く、書き直した例の jchv/OpenWebView2Loader@fb3a1687 は文書に無い `EmbeddedBrowserWebView.dll` の出口を呼ぶ（`Source/WebView2Loader.cpp` 633〜665 行目）。ランタイムの更新で壊れうる）
+  - XylemUI の中で AccessKit の根を包む provider を持つ（根の provider は外に出ない作りで、`accesskit_windows` 0.35.1 の `adapters/windows/src/adapter.rs` 618〜626 行目。`WM_GETOBJECT` の答え方から書き直し、AccessKit を上げるたびに確かめる。同じ問題は macOS にもある、AccessKit の issue #859）
