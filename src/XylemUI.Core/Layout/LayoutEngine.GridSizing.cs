@@ -235,8 +235,10 @@ internal static partial class LayoutEngine
                             SizingMode.InherentSize,
                             RequestedAxis.Both
                         );
-                        Size size = LayoutChild(tree, item.Node, in input, commit: true);
-                        item.Baseline = Maybe.Or(ReadBaseline(tree, item.Node), size.Height);
+
+                        // Measured, not laid out: a measuring run of the grid leaves the item where it was (Issue #1161).
+                        Size size = MeasureBaseline(tree, item.Node, in input, out float baseline);
+                        item.Baseline = Maybe.Or(baseline, size.Height);
                         rowBaseline = Math.Max(rowBaseline, MarginBoxBaseline(tree, in item, innerNodeSize.Width));
                     }
 
