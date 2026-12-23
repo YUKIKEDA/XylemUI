@@ -115,6 +115,7 @@ public static class TodoApp
                             Styled(Text((ref text) => text.Write(model.NewestFirst.Get() ? "Newest first" : "Oldest first")), model.Reverse)
                         )
                         .Gap(6),
+                    Row(Styled(Text("Export…"), () => _ = ExportAsync(model)), Styled(Text("Import…"), () => _ = ImportAsync(model))).Gap(6),
                     Box()
                         .Overflow(Overflow.Visible, Overflow.Scroll)
                         .VirtualFor(model.Shown, item => item.Id, item => ItemRow(model, item))
@@ -190,6 +191,37 @@ public static class TodoApp
             .CornerRadius(8);
 
     // Files dropped from the OS anywhere on the app: an item for each, named after the file (design §7, "Drag and drop").
+    // The text files the two buttons write and read: one item's name on each line.
+    private static readonly FileTypeChoice[] TextFiles = [new("Text", ["*.txt"])];
+
+    // Writes the items' names to a file the user chooses in the OS's save dialog, owned by this window (design §6.0.3). The dialogs
+    // are read before the first await, while the click's handler runs in its scope.
+    private static async Task ExportAsync(TodoModel model)
+    {
+        IFileDialogs dialogs = FileDialogs.Current.Use();
+        string? path = await dialogs.SaveFileAsync(
+            new SaveFileOptions { FileTypeChoices = TextFiles, DefaultFileExtension = ".txt", SuggestedFileName = "todos" }
+        );
+        if (path is not null)
+        {
+            await File.WriteAllLinesAsync(path, model.Items.Get().Select(item => item.Name));
+        }
+    }
+
+    // Adds an item for each line of a text file the user picks in the OS's open dialog.
+    private static async Task ImportAsync(TodoModel model)
+    {
+        IFileDialogs dialogs = FileDialogs.Current.Use();
+        string? path = await dialogs.OpenFileAsync(new OpenFileOptions { FileTypeChoices = TextFiles });
+        if (path is not null)
+        {
+            foreach (string line in await File.ReadAllLinesAsync(path))
+            {
+                _ = model.Add(line);
+            }
+        }
+    }
+
     private static void AddFiles(TodoModel model, DroppedFiles files)
     {
         foreach (string path in files.Paths)
