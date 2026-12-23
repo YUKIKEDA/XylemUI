@@ -276,7 +276,10 @@ public sealed class ActionTableGeneratorTests
     /// <remarks>
     /// Preconditions:
     /// - For each row, a library that names a class: one with no <c>AddDefaults</c>; one whose <c>AddDefaults</c> is not static;
-    ///   one whose <c>AddDefaults</c> takes no parameter; one whose <c>AddDefaults</c> takes a string; one whose <c>AddDefaults</c> is internal; an internal class. A
+    ///   one whose <c>AddDefaults</c> takes no parameter; one whose <c>AddDefaults</c> takes a string; one whose <c>AddDefaults</c> is internal; an internal class;
+    ///   one whose <c>AddDefaults</c> is generic; one that takes the keymap by <c>ref</c>; an interface whose <c>AddDefaults</c> is
+    ///   <c>static abstract</c>, and one whose <c>AddDefaults</c> is <c>static virtual</c> (neither can be called through the
+    ///   interface). A
     ///   generic class with a valid <c>AddDefaults</c>, named open (<c>BadKeys&lt;&gt;</c>, whose method group would not compile)
     ///   and closed (<c>BadKeys&lt;int&gt;</c>), and a class nested in a generic one (<c>Outer&lt;int&gt;.BadKeys</c>). An app that
     ///   references the library.
@@ -298,6 +301,10 @@ public sealed class ActionTableGeneratorTests
     [InlineData("public static class BadKeys { public static void AddDefaults(string keymap) { } }")]
     [InlineData("public static class BadKeys { internal static void AddDefaults(XylemUI.Keymap keymap) { } }")]
     [InlineData("internal static class BadKeys { public static void AddDefaults(XylemUI.Keymap keymap) { } }")]
+    [InlineData("public static class BadKeys { public static void AddDefaults<T>(XylemUI.Keymap keymap) { } }")]
+    [InlineData("public static class BadKeys { public static void AddDefaults(ref XylemUI.Keymap keymap) { } }")]
+    [InlineData("public interface BadKeys { static abstract void AddDefaults(XylemUI.Keymap keymap); }")]
+    [InlineData("public interface BadKeys { static virtual void AddDefaults(XylemUI.Keymap keymap) { } }")]
     [InlineData("public static class BadKeys<T> { public static void AddDefaults(XylemUI.Keymap keymap) { } }", "BadKeys<>")]
     [InlineData("public static class BadKeys<T> { public static void AddDefaults(XylemUI.Keymap keymap) { } }", "BadKeys<int>")]
     [InlineData(
@@ -567,6 +574,48 @@ public sealed class ActionTableGeneratorTests
         Assert.Contains("global::System.Globalization.CultureInfo.InvariantCulture", table, StringComparison.Ordinal);
         Assert.DoesNotContain("Kind", table, StringComparison.Ordinal);
         Assert.DoesNotContain("Hidden", table, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// An action whose property, enum, and enum members are named with C# keywords gets a setter that names them escaped with
+    /// <c>@</c>, and the table compiles.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A library with an enum <c>@class</c> of <c>@default</c> and <c>@event</c>, and a record <c>Jump</c> whose init-only
+    ///   properties are <c>@event</c> of that enum and <c>@int</c>, an int.
+    ///
+    /// Steps:
+    /// - Run the generator; compile the result.
+    ///
+    /// Expected:
+    /// - No diagnostic and no compiler error. The source has <c>action = typed with { @event = parsed };</c>,
+    ///   <c>parsed = global::@class.@default;</c>, and <c>action = typed with { @int = parsed };</c>.
+    /// </remarks>
+    [Fact]
+    public void Action_WithNamesThatAreKeywords_GetsASetterThatEscapesThem()
+    {
+        const string Source = """
+            using XylemUI;
+
+            public enum @class { @default, @event }
+
+            [Action("demo::Jump")]
+            public sealed record Jump : IAction
+            {
+                public @class @event { get; init; } = @class.@default;
+                public int @int { get; init; }
+            }
+            """;
+
+        Result result = Run("Demo.Lib", OutputKind.DynamicallyLinkedLibrary, Source);
+
+        Assert.Empty(result.GeneratorDiagnostics);
+        Assert.Empty(result.CompilerErrors);
+        string table = Assert.Single(result.Sources);
+        Assert.Contains("action = typed with { @event = parsed };", table, StringComparison.Ordinal);
+        Assert.Contains("parsed = global::@class.@default;", table, StringComparison.Ordinal);
+        Assert.Contains("action = typed with { @int = parsed };", table, StringComparison.Ordinal);
     }
 
     /// <summary>
