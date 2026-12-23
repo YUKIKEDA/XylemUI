@@ -7,9 +7,9 @@ namespace XylemUI.Platform.Windows;
 
 /// <summary>
 /// The window tier of the Windows host (design §6.0): a <see cref="Win32Window"/>, its UIA provider (<see cref="Win32Accessibility"/>),
-/// the <see cref="D3D11Renderer"/> that draws into it, whose swap chain is the loop's frame clock, and the OS's input method
-/// (<see cref="TsfTextInput"/>). The window core sees the renderer as its target and the loop's scheduler as its scheduler, and
-/// nothing of the clock.
+/// the <see cref="D3D11Renderer"/> that draws into it, the frame scheduler whose clock is the renderer's swap chain, and the OS's
+/// input method (<see cref="TsfTextInput"/>). The window core sees the renderer as its target and the scheduler, and nothing of the
+/// clock.
 /// </summary>
 /// <remarks>
 /// It belongs to the UI thread. It makes its parts in the order the design gives (window, provider, renderer, clock, TSF), and
@@ -24,7 +24,7 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
     private const int MicaBuild = 22621;
 
     private readonly WindowCore _core;
-    private readonly Action? _onDisposed;
+    private readonly Win32FrameScheduler? _frames;
     private TsfTextInput? _textInput;
     private Win32Accessibility? _accessibility;
     private bool _disposed;
@@ -32,7 +32,8 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
     /// <summary>
     /// Initializes a new instance of the <see cref="Win32PlatformWindow"/> class: makes the window, hidden, binds its setting
     /// messages to <paramref name="settings"/> and reads them again once, for a change no window received, makes its UIA provider,
-    /// then makes the renderer at the client size, sets the swap chain as the loop's frame clock, and makes the input method. What
+    /// then makes the renderer at the client size, sets the swap chain as the clock of the window's frame
+    /// scheduler, and makes the input method. What
     /// was made is disposed when a later step throws.
     /// </summary>
     /// <remarks>
@@ -43,10 +44,8 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
     /// <param name="core">The window core, whose tree the provider reads.</param>
     /// <param name="settings">The app tier's settings, which the window's setting messages read again.</param>
     /// <param name="title">The title bar's text.</param>
-    /// <param name="width">The width of the client area, in logical pixels; rounded up.</param>
-    /// <param name="height">The height of the client area, in logical pixels; rounded up.</param>
-    /// <param name="useWarp"><see langword="true"/> to draw with the WARP software rasterizer, for the tests.</param>
-    /// <param name="onDisposed">Called once when the window is disposed; <see langword="null"/> for nothing.</param>
+    /// <param name="width">The width of the client area, in logical pixels; rounded to physical ones.</param>
+    /// <param name="height">The height of the client area, in logical pixels; rounded to physical ones.</param>
     /// <param name="wrapTarget">
     /// Makes the target the core draws on from the renderer, for the end-to-end benchmark, which times the draw and the present
     /// through it (Issue #933); <see langword="null"/> for the renderer itself.
@@ -54,6 +53,11 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
     /// <param name="titleBar">Who draws the title bar, which the window reports (<see cref="TitleBar"/>).</param>
     /// <param name="backdrop">What the window shows behind its tree: with <see cref="WindowBackdrop.Mica"/> from build 22621 on,
     /// the OS's material behind a composition swap chain, which the window reports (<see cref="UsesMica"/>).</param>
+    /// <param name="graphics">The host's device, which the window's renderer borrows; <see langword="null"/> for a renderer with a
+    /// WARP device of its own, for the tests.</param>
+    /// <param name="position">The window's corner, in physical pixels of the virtual screen; <see langword="null"/> for where
+    /// Windows puts it.</param>
+    /// <param name="state">How the window is shown at first.</param>
     /// <exception cref="InvalidOperationException">The calling thread is not the UI thread, or the renderer could not be
     /// made.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="titleBar"/> is neither <see cref="TitleBarKind.System"/> nor
@@ -66,11 +70,12 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
         string title,
         float width,
         float height,
-        bool useWarp,
-        Action? onDisposed = null,
         Func<IRenderTarget, IRenderTarget>? wrapTarget = null,
         TitleBarKind titleBar = TitleBarKind.System,
-        WindowBackdrop backdrop = WindowBackdrop.Solid
+        WindowBackdrop backdrop = WindowBackdrop.Solid,
+        Win32Graphics? graphics = null,
+        ScreenPoint? position = null,
+        WindowState state = WindowState.Normal
     )
     {
         ArgumentNullException.ThrowIfNull(core);
@@ -94,13 +99,11 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
         bool mica = backdrop == WindowBackdrop.Mica && ReadsSystemBackdrop();
 
         _core = core;
-        _onDisposed = onDisposed;
-        DisposeParts = DisposeOwnParts;
         Title = title;
         TitleBar = titleBar;
         try
         {
-            Window = new Win32Window(title, (int)MathF.Ceiling(width), (int)MathF.Ceiling(height), titleBar, mica);
+            Window = new Win32Window(title, width, height, titleBar, mica, position, state);
             Window.SettingsMessageReceived = settings.ReadAgain;
 
             // The settings were read when the app was made; a message that came before the window existed reached no window.
@@ -108,7 +111,9 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
             _accessibility = new Win32Accessibility(Window, core.Tree);
             Window.Accessibility = _accessibility;
             (int pixelWidth, int pixelHeight) = Window.ClientSize;
-            Renderer = D3D11Renderer.Create(Window.Handle, pixelWidth, pixelHeight, useWarp, composed: Window.UsesMica);
+            Renderer = graphics is null
+                ? D3D11Renderer.Create(Window.Handle, pixelWidth, pixelHeight, useWarp: true, composed: Window.UsesMica)
+                : graphics.CreateRenderer(Window.Handle, pixelWidth, pixelHeight, composed: Window.UsesMica);
 
             // A composition swap chain that could not be made leaves the window opaque: no Mica, and the theme's color (design
             // §6.0.2, "寿命").
@@ -122,7 +127,9 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
             Target = wrapTarget is null ? Renderer : wrapTarget(Renderer);
 
             // The frames are paced by the swap chain, and each starts late (design §2.11, "Frames that start late").
-            Win32MessageLoop.SetFrameClock(Renderer.FrameLatencyWaitableObject, Renderer.TryReadLastRefresh, Renderer.RefreshRate);
+            _frames = Win32MessageLoop.AddFrameScheduler();
+            Window.Frames = _frames;
+            _frames.SetFrameClock((HANDLE)Renderer.FrameLatencyWaitableObject, Renderer.TryReadLastRefresh, Renderer.RefreshRate);
 
             // The OS's input method through TSF (design §4.7); without it, the fields take WM_CHAR's committed text (§4.9).
             _textInput = TsfTextInput.TryCreate(Window);
@@ -175,6 +182,9 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
     public bool IsMaximized => Window.IsMaximized;
 
     /// <inheritdoc/>
+    public WindowPlacement Placement => Window.Placement;
+
+    /// <inheritdoc/>
     public TextRenderingParameters TextRendering => Window.TextRendering;
 
     /// <inheritdoc/>
@@ -184,7 +194,12 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
     public IRenderTarget Target { get; } = null!;
 
     /// <inheritdoc/>
-    public IFrameScheduler FrameScheduler => Win32MessageLoop.FrameScheduler;
+    public IFrameScheduler FrameScheduler => Frames;
+
+    /// <summary>
+    /// Gets the window's frame scheduler as its own type, for the tests and the benchmarks' counts.
+    /// </summary>
+    internal Win32FrameScheduler Frames => _frames!;
 
     /// <inheritdoc/>
     public IPointerPlatform Pointer => Window;
@@ -203,6 +218,7 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
         Window.TextInputReceived = input.Handle;
         Window.ActivationChanged = _core.SetActive;
         Window.MaximizedChanged = _core.SetMaximized;
+        Window.PlacementChanged = _core.PlacementChanged;
 
         // A window whose tree draws its title bar answers the OS's hit test with the tree's marks, and the input over its buttons
         // passes a modal popup's backdrop (design §6.0.2, "当たり判定", "クライアント領域でない所の入力").
@@ -219,7 +235,34 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
         Window.GestureFrameNeeded = frames.RequestFrame;
         Window.SynchronousRender = Render;
         Window.TextRenderingChanged += OnTextRenderingChanged;
+        Window.CloseRequested = _core.CloseRequested;
         Window.Closed += OnClosed;
+    }
+
+    /// <inheritdoc/>
+    public void Detach()
+    {
+        if (Window is null)
+        {
+            return;
+        }
+
+        Window.Closed -= OnClosed;
+        Window.CloseRequested = null;
+        Window.TextRenderingChanged -= OnTextRenderingChanged;
+        Window.SettingsMessageReceived = null;
+        Window.SynchronousRender = null;
+        Window.PointerInputReceived = null;
+        Window.KeyInputReceived = null;
+        Window.ExternalDrops = null;
+        Window.TextInputReceived = null;
+        Window.ActivationChanged = null;
+        Window.MaximizedChanged = null;
+        Window.PlacementChanged = null;
+        Window.WindowControlHitTest = null;
+        Window.WindowControlInputReceived = null;
+        Window.VisibilityChanged = null;
+        Window.GestureFrameNeeded = null;
     }
 
     /// <inheritdoc/>
@@ -232,6 +275,12 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
     /// <c>ShowWindow</c> of a process takes the show command its starter gave, maximized for one) runs the synchronous resize path.
     /// </remarks>
     public void Show() => Window.Show();
+
+    /// <inheritdoc/>
+    public void Activate() => Window.Activate();
+
+    /// <inheritdoc/>
+    public void SetState(WindowState state) => Window.SetState(state);
 
     /// <inheritdoc/>
     public void RequestClose() => Window.RequestClose();
@@ -259,8 +308,8 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
 
     /// <summary>
     /// Takes the notices back from the core and the settings, lets TSF go of the window, takes the provider out, destroys the window,
-    /// sets the loop's frame clock back to its timer, and releases the renderer. The callback given to the constructor runs also when
-    /// a step throws. A second call does nothing.
+    /// takes the window out of the loop's wait, and releases the renderer, which happens also when a step before it throws. A second
+    /// call does nothing.
     /// </summary>
     public void Dispose()
     {
@@ -271,15 +320,16 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
 
         _disposed = true;
 
-        // The callback runs whatever a step throws: the app counts the window as open until it runs, and would refuse every later
-        // window (Win32PlatformApp.OpenWindow).
+        // The other windows' frames go on after this one: the loop does not wait on for a window that a step threw for.
         try
         {
-            DisposeParts();
+            DisposeWindow();
         }
         finally
         {
-            _onDisposed?.Invoke();
+            // The frame clock is the swap chain's object, which the renderer closes: the loop stops waiting for it first.
+            _frames?.Dispose();
+            Renderer?.Dispose();
         }
     }
 
@@ -288,24 +338,11 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
     private static unsafe bool ReadsSystemBackdrop() => SystemBackdropSupported();
 
     // The order of the design (§6.0, "What the host owns"), as the desktop window before row PL1 disposed its parts.
-    private void DisposeOwnParts()
+    private void DisposeWindow()
     {
         if (Window is not null)
         {
-            Window.Closed -= OnClosed;
-            Window.TextRenderingChanged -= OnTextRenderingChanged;
-            Window.SettingsMessageReceived = null;
-            Window.SynchronousRender = null;
-            Window.PointerInputReceived = null;
-            Window.KeyInputReceived = null;
-            Window.ExternalDrops = null;
-            Window.TextInputReceived = null;
-            Window.ActivationChanged = null;
-            Window.MaximizedChanged = null;
-            Window.WindowControlHitTest = null;
-            Window.WindowControlInputReceived = null;
-            Window.VisibilityChanged = null;
-            Window.GestureFrameNeeded = null;
+            Detach();
 
             // TSF lets go of the window before it is destroyed: an AssociateFocus on a destroyed window fails (spike #510).
             _core.Tree.SetTextInput(null);
@@ -318,20 +355,7 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
             _accessibility = null;
             Window.Dispose();
         }
-
-        // The frame clock is the swap chain's object, which the renderer closes: the loop stops waiting on it first.
-        if (Renderer is not null)
-        {
-            Win32MessageLoop.SetFrameClock(0);
-            Renderer.Dispose();
-        }
     }
-
-    /// <summary>
-    /// Gets or sets what <see cref="Dispose"/> runs before the callback given to the constructor: the disposal of the window's parts,
-    /// in the order of the design (§6.0, "What the host owns"). The tests wrap it to make it throw after the parts are disposed.
-    /// </summary>
-    internal Action DisposeParts { get; set; }
 
     /// <summary>
     /// Gets or sets what waits for DWM's next composition after the synchronous resize path presented (design §2.11.1, "画面に出る時期",
@@ -359,7 +383,7 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
         if (_core.Frames.PresentCount != presents)
         {
             WaitForComposition();
-            Win32MessageLoop.Frames.TakeOwedSignals();
+            Frames.TakeOwedSignals();
         }
     }
 

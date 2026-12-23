@@ -71,8 +71,22 @@ public static class Scope
     {
         ArgumentNullException.ThrowIfNull(body);
         UiThread.VerifyAccess();
+        return CreateUnder(CurrentRef, body, owner);
+    }
+
+    /// <summary>
+    /// Runs <paramref name="body"/> in a new scope under <paramref name="parent"/>, not under the current scope: an app's root,
+    /// which has none, and a window's, which belongs to the app wherever the window was opened from (design §6.0.1).
+    /// </summary>
+    /// <param name="parent">The parent's handle in the arena; none for a scope with no parent.</param>
+    /// <param name="body">The code whose effects, scopes, and cleanups belong to the new scope.</param>
+    /// <param name="owner">The name <see cref="ScopeTracker"/> shows for the scope.</param>
+    /// <returns>The scope.</returns>
+    /// <exception cref="InvalidOperationException">A computed value is computing.</exception>
+    internal static ScopeHandle CreateUnder(ScopeRef parent, Action body, string owner)
+    {
         VerifyNotInComputed();
-        ScopeRef scope = Allocate(CurrentRef, null, owner);
+        ScopeRef scope = Allocate(parent, null, owner);
         ScopeRef previous = CurrentRef;
         CurrentRef = scope;
         try
@@ -123,6 +137,34 @@ public static class Scope
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// Runs <paramref name="body"/> with no current scope and no running effect: what it makes belongs to nothing here, and what it
+    /// reads is tracked by nothing. For an app's callback that no scope owns, and for a window opened inside another one's code
+    /// (design §6.0.1).
+    /// </summary>
+    /// <param name="body">The code.</param>
+    /// <exception cref="InvalidOperationException">
+    /// The calling thread is not the UI thread, or a computed value is computing.
+    /// </exception>
+    internal static void RunOutside(Action body)
+    {
+        UiThread.VerifyAccess();
+        VerifyNotInComputed();
+        ScopeRef previous = CurrentRef;
+        Computation? running = ReactiveRuntime.Current;
+        CurrentRef = default;
+        ReactiveRuntime.Current = null;
+        try
+        {
+            body();
+        }
+        finally
+        {
+            ReactiveRuntime.Current = running;
+            CurrentRef = previous;
+        }
     }
 
     /// <summary>
@@ -509,8 +551,8 @@ public static class Scope
     private static ScopeRef Allocate(ScopeRef parent, Effect? effect, string owner)
     {
         // A parent that is gone (an effect that disposed itself while it runs) or being disposed takes no new children: what is
-        // made then belongs to nothing. So does an effect made with no current scope. A scope made with no current scope is a
-        // root (a window's), which belongs to itself.
+        // made then belongs to nothing. So does an effect made with no current scope. A scope made with no parent is a root (an
+        // app's, or that of a window with no app, in a test), which belongs to itself.
         bool unowned = parent.IsNone && effect is not null;
         if (!parent.IsNone && (!Scopes.IsAlive(parent) || Scopes.GetRef(parent).Disposing))
         {

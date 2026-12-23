@@ -37,6 +37,9 @@ internal sealed partial class WindowFrames
     private readonly GlyphAtlas _atlas;
     private readonly IFrameScheduler _scheduler;
     private readonly Action _runFrame;
+
+    // The frames that run now, of every window of the UI thread.
+    private static int _running;
     private readonly TimeProvider _time;
     private static readonly Color RootText = Color.FromRgb(0x000000);
 
@@ -157,6 +160,17 @@ internal sealed partial class WindowFrames
     internal DisplayList List => _list;
 
     /// <summary>
+    /// Gets a value indicating whether a frame of any window runs: the frames share the work arrays of the text, so another window's
+    /// frame does not run inside one (design §6.0.1, "フレームの中の OpenWindow").
+    /// </summary>
+    internal static bool IsRunning => _running > 0;
+
+    /// <summary>
+    /// Gets or sets what runs once after the next frame of the window: a host shows a window whose first frame had to wait.
+    /// </summary>
+    internal Action? AfterFrame { get; set; }
+
+    /// <summary>
     /// Gets the window's tree.
     /// </summary>
     internal UiTree Tree => _tree;
@@ -189,6 +203,12 @@ internal sealed partial class WindowFrames
     /// tree from a value the layout wrote (<see cref="MaxLayoutPasses"/> at most).
     /// </summary>
     internal int LayoutPasses { get; private set; }
+
+    /// <summary>
+    /// Gets the number of rounds of the materialization stage and the layout that the last frame's passes ran after their first
+    /// (design §3.4, "フレームの中の段"): 0 when every list's rows filled its range and measured to the length its box was given.
+    /// </summary>
+    internal int MaterializationRounds { get; private set; }
 
     /// <summary>
     /// Returns the display list of a build, if it is still the list's last: the window's, or an open popup's.
@@ -254,6 +274,25 @@ internal sealed partial class WindowFrames
             return;
         }
 
+        _running++;
+        try
+        {
+            RunStages();
+        }
+        finally
+        {
+            _running--;
+        }
+
+        if (AfterFrame is { } after)
+        {
+            AfterFrame = null;
+            after();
+        }
+    }
+
+    private void RunStages()
+    {
         FrameTime = _time.GetElapsedTime(0);
 
         // The popups asked for while their anchors were in no root open now, and are laid out in this frame (design §7.3).
@@ -272,6 +311,7 @@ internal sealed partial class WindowFrames
         // The materialization stage and the layout pass, after the changes of this frame's positions.
         bool popups = _tree.Popups.Count > 0;
         bool mainLayout = false;
+        MaterializationRounds = 0;
         bool layout = LayOut(popups, ref mainLayout);
         LayoutPasses = layout ? 1 : 0;
 
@@ -298,6 +338,12 @@ internal sealed partial class WindowFrames
         // moves the rows that show. An effect that reads them and changes the tree is laid out again in this frame, up to MaxLayoutPasses passes;
         // the requests after the last, and any other work an effect asks for, ask for the next frame.
         layout |= Settle(layout, popups, ref mainLayout);
+
+        // An effect of this frame closed the window.
+        if (!_visible)
+        {
+            return;
+        }
 
         // With the ranges written: a position it changes is a paint update of this frame (design §7, "Bring into view"), and a fling
         // that goes on asks for the next frame (design §7, "Touch and pen").
@@ -379,11 +425,21 @@ internal sealed partial class WindowFrames
             _resizing = true;
         }
 
+        SetSize(size, scale);
+        RunFrame();
+    }
+
+    /// <summary>
+    /// Gives the window's new size to the tree, whose next frame lays it out: the part of <see cref="Resize"/> before its frame.
+    /// </summary>
+    /// <param name="size">The client size, in logical pixels.</param>
+    /// <param name="scale">The window's scale, from logical to physical pixels.</param>
+    internal void SetSize(Size size, float scale)
+    {
         _scale = scale;
         _tree.Scale = scale;
         Invalidation.NotifyWindowResized(_tree, _root, size);
         _tree.Popups.ResizeAll(size);
-        RunFrame();
     }
 
     /// <summary>
@@ -478,10 +534,12 @@ internal sealed partial class WindowFrames
         LayoutEngine.RunLayoutPass(_tree);
 
         // Rows shorter than their estimate may leave a list's range unfilled: the list makes more and lays its box out again, in
-        // this frame (design §3.4, "The frame's stages"). Each round makes twice as many more rows as the one before.
+        // this frame (design §3.4, "The frame's stages"). Each round makes twice as many more rows as the one before. A box whose
+        // length the pass took from its content's, which its measured rows changed, is laid out again from its parent too.
         for (int round = 1; round <= MaxMaterializationRounds && _tree.Materialize(round); round++)
         {
             LayoutEngine.RunLayoutPass(_tree);
+            MaterializationRounds++;
         }
 
         // The parts that place what they draw from the new boxes (a slider's thumbs, design §13.1) write it after each pass. After the

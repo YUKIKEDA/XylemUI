@@ -1,0 +1,340 @@
+using XylemUI.Platform.Windows;
+using XylemUI.Text;
+using static XylemUI.Elements;
+
+namespace XylemUI.Desktop.Tests;
+
+// A second window that cannot be opened leaves nothing behind, whichever step of the order of creation throws (row MW1, design
+// §6.0.1 and §5.0.2). The host is a fake one with no native window, so the test needs no display; SeveralWindowsTests has the
+// failure of a real window's renderer.
+[Collection(UiThreadGroup.Name)]
+public sealed class OpenWindowFailureTests(UiThreadFixture ui)
+{
+    /// <summary>
+    /// The steps of the order of creation at which the host, the window, or the root wrapper can throw.
+    /// </summary>
+    public enum Step
+    {
+        /// <summary>The host opens no window.</summary>
+        Open,
+
+        /// <summary>The host makes no rasterizer for the atlas.</summary>
+        Rasterizer,
+
+        /// <summary>The window does not follow the OS's notices.</summary>
+        Attach,
+
+        /// <summary>The root wrapper throws in the mount.</summary>
+        Wrapper,
+
+        /// <summary>The target does not draw the first frame.</summary>
+        Draw,
+
+        /// <summary>The window does not give its tree to assistive technology.</summary>
+        RootMounted,
+
+        /// <summary>The window does not show.</summary>
+        Show,
+    }
+
+    /// <summary>
+    /// A second window whose creation throws at any step gives that exception to its caller and leaves nothing registered; the
+    /// window that was open draws on, and another opens after it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An app core and a fake host with one window open. The scope tracker is on.
+    ///
+    /// Steps:
+    /// - Make <paramref name="step"/> throw and open a second window. Read the live scopes, the handlers of the settings' changes,
+    ///   the windows and the rasterizers not disposed, and the app core, before and after.
+    /// - Give the first window's root a background and run its pending frame. Open a third window, then close both.
+    ///
+    /// Expected:
+    /// - The second open throws the step's exception. What was read did not change, and the failed window holds no frame.
+    /// - The first window drew one more frame, and the third drew its first.
+    /// - After both closed, no window, rasterizer, handler, or scope of a window is left.
+    /// </remarks>
+    /// <param name="step">The step that throws.</param>
+    [Theory]
+    [InlineData(Step.Open)]
+    [InlineData(Step.Rasterizer)]
+    [InlineData(Step.Attach)]
+    [InlineData(Step.Wrapper)]
+    [InlineData(Step.Draw)]
+    [InlineData(Step.RootMounted)]
+    [InlineData(Step.Show)]
+    public void OpenWindow_WhoseCreationThrows_LeavesNothingRegistered(Step step) =>
+        ui.Invoke(() =>
+        {
+            bool tracked = ScopeTracker.IsEnabled;
+            ScopeTracker.IsEnabled = true;
+            try
+            {
+                using var app = new AppCore("OpenWindowFailureTests");
+                using var host = new FakeHost();
+                using var text = new TextContext(host.Fonts);
+                (int, int, int, int) none = Registered(host);
+                WindowCore first = Open(host, text);
+                FakeWindow firstWindow = host.Windows[0];
+                (int, int, int, int) before = Registered(host);
+
+                host.Fails = step;
+                TestRootWrapper.Inner = step == Step.Wrapper ? static _ => throw new StepException(Step.Wrapper) : null;
+                StepException thrown;
+                try
+                {
+                    thrown = Assert.Throws<StepException>(() => Open(host, text));
+                }
+                finally
+                {
+                    TestRootWrapper.Inner = null;
+                    host.Fails = null;
+                }
+
+                Assert.Equal(step, thrown.Step);
+                Assert.Equal(before, Registered(host));
+                Assert.Same(app, AppCore.Current);
+                Assert.All(host.Windows.Skip(1), static window => Assert.False(window.Scheduler.HasFrame));
+
+                int draws = firstWindow.Drawing.Draws;
+                first.Tree.SetBackground(first.Tree.Root, new Paint(Color.FromRgb(0x336699)));
+                firstWindow.Scheduler.RunFrame();
+                Assert.Equal(draws + 1, firstWindow.Drawing.Draws);
+
+                WindowCore third = Open(host, text);
+                Assert.Equal(1, host.Windows[^1].Drawing.Draws);
+
+                third.Dispose();
+                first.Dispose();
+                Assert.Equal(none, Registered(host));
+            }
+            finally
+            {
+                ScopeTracker.IsEnabled = tracked;
+            }
+        });
+
+    private static WindowCore Open(FakeHost host, TextContext text) =>
+        XylemApp.OpenWindow(host, text, Box, new WindowOptions("fake", 320, 200), show: true);
+
+    // What an opened window registers outside itself: its scopes, its handler of the settings, its window, and its rasterizers.
+    private static (int Scopes, int Handlers, int Windows, int Rasterizers) Registered(FakeHost host)
+    {
+        int scopes = 0;
+        ScopeTracker.ForEachActiveScope(_ => scopes++);
+        return (scopes, host.FakeSettings.Handlers, host.Windows.Count(static window => !window.IsDisposed), host.Rasterizers);
+    }
+
+    private sealed class StepException(Step step) : Exception("The step " + step + " failed.")
+    {
+        public Step Step { get; } = step;
+    }
+
+    // A host that opens fake windows, and throws at the step the test names.
+    private sealed class FakeHost : IPlatformApp
+    {
+        private readonly DirectWriteFontProvider _fonts = new();
+
+        public Step? Fails { get; set; }
+
+        public List<FakeWindow> Windows { get; } = [];
+
+        // The rasterizers made and not disposed.
+        public int Rasterizers { get; set; }
+
+        public FakeSettings FakeSettings { get; } = new();
+
+        public IPlatformSettings Settings => FakeSettings;
+
+        public IFontProvider Fonts => _fonts;
+
+        public UiDispatcher Dispatcher => throw new NotSupportedException();
+
+        public IClipboardBackend Clipboard { get; } = new Win32Clipboard();
+
+        public System.Text.Rune KeyCharacter(Key key) => default;
+
+        public Task<bool> LaunchUriAsync(Uri uri) => Task.FromResult(false);
+
+        public Task<bool> LaunchFileAsync(string path) => Task.FromResult(false);
+
+        public Task<bool> RevealPathAsync(string path) => Task.FromResult(false);
+
+        public IGlyphRasterizer CreateRasterizer()
+        {
+            ThrowAt(Step.Rasterizer);
+            Rasterizers++;
+            return new FakeGlyphs(this);
+        }
+
+        public IPlatformWindow OpenWindow(WindowCore core, WindowSpec spec)
+        {
+            ThrowAt(Step.Open);
+            var window = new FakeWindow(this, spec);
+            Windows.Add(window);
+            return window;
+        }
+
+        public int Run() => throw new NotSupportedException();
+
+        public void Quit(int exitCode) => throw new NotSupportedException();
+
+        public void Wake() { }
+
+        public ISessionEnd? SessionEnd { get; set; }
+
+        public void Dispose() => _fonts.Dispose();
+
+        public void ThrowAt(Step step)
+        {
+            if (Fails == step)
+            {
+                throw new StepException(step);
+            }
+        }
+    }
+
+    private sealed class FakeWindow(FakeHost host, WindowSpec spec) : IPlatformWindow
+    {
+        public FakeTarget Drawing { get; } = new(host);
+
+        public FakeScheduler Scheduler { get; } = new();
+
+        public bool IsDisposed { get; private set; }
+
+        public (int Width, int Height) ClientSize => ((int)spec.Width, (int)spec.Height);
+
+        public float ScaleFactor => 1;
+
+        public bool IsShowing => true;
+
+        public bool IsActive => false;
+
+        public TextRenderingParameters TextRendering => TextRenderingParameters.Default;
+
+        public string Title => spec.Title;
+
+        public TitleBarKind TitleBar => spec.TitleBar;
+
+        public bool UsesMica => false;
+
+        public bool IsMaximized => false;
+
+        public WindowPlacement Placement => default;
+
+        public void SetState(WindowState state) { }
+
+        public IRenderTarget Target => Drawing;
+
+        public IFrameScheduler FrameScheduler => Scheduler;
+
+        public IPointerPlatform Pointer { get; } = new FakePointer();
+
+        public ITextInputPlatform? TextInput => null;
+
+        public void Attach() => host.ThrowAt(Step.Attach);
+
+        public void RootMounted() => host.ThrowAt(Step.RootMounted);
+
+        public void Show() => host.ThrowAt(Step.Show);
+
+        public void Detach() { }
+
+        public void Activate() { }
+
+        public void RequestClose() { }
+
+        public void Minimize() { }
+
+        public void ToggleMaximize() { }
+
+        public void SetDarkTitleBar(bool dark) { }
+
+        public void Dispose() => IsDisposed = true;
+    }
+
+    private sealed class FakeTarget(FakeHost host) : IRenderTarget
+    {
+        public int Draws { get; private set; }
+
+        public void Draw(ReadOnlySpan<DisplayList> lists, Color clearColor, GlyphAtlas atlas, TextureCache images)
+        {
+            host.ThrowAt(Step.Draw);
+            Draws++;
+        }
+
+        public void Present() { }
+    }
+
+    // Keeps the frame asked for until the test runs it.
+    private sealed class FakeScheduler : IFrameScheduler
+    {
+        private Action? _frame;
+
+        public bool HasFrame => _frame is not null;
+
+        public void RequestFrame(Action callback) => _frame = callback;
+
+        public void CancelFrame() => _frame = null;
+
+        public void RunFrame()
+        {
+            Action? frame = _frame;
+            _frame = null;
+            frame?.Invoke();
+        }
+    }
+
+    private sealed class FakePointer : IPointerPlatform
+    {
+        public void Capture() { }
+
+        public void ReleaseCapture() { }
+
+        public void SetCursor(CursorKind cursor) { }
+    }
+
+    private sealed class FakeGlyphs(FakeHost host) : IGlyphRasterizer, IDisposable
+    {
+        public GlyphBox Measure(in GlyphKey glyph) => throw new InvalidOperationException("No glyph is drawn in these tests.");
+
+        public void Rasterize(in GlyphKey glyph, Span<byte> destination, int stride) =>
+            throw new InvalidOperationException("No glyph is drawn in these tests.");
+
+        public void Dispose() => host.Rasterizers--;
+    }
+
+    // Settings that never change, and count who listens.
+    private sealed class FakeSettings : IPlatformSettings
+    {
+        private Action<PlatformSettingsChanges>? _changed;
+
+        // A window that never connected takes away a handler it never added, which an event ignores.
+        public event Action<PlatformSettingsChanges>? Changed
+        {
+            add => _changed += value;
+            remove => _changed -= value;
+        }
+
+        public int Handlers => _changed?.GetInvocationList().Length ?? 0;
+
+        public bool ReducesMotion => true;
+
+        public TextEditingSettings TextEditing => TextEditingSettings.Default;
+
+        public IReadOnlyList<string> UiLanguages => ["en-US"];
+
+        public bool Use24HourFormat => false;
+
+        public SystemAppearance Appearance => default;
+
+        public KeyboardRepeat KeyboardRepeat => KeyboardRepeat.Default;
+
+        public TimeSpan MessageDuration => IPlatformSettings.DefaultMessageDuration;
+
+        public bool AutoHideScrollBars => true;
+
+        public bool PasswordRevealDisabled => false;
+    }
+}

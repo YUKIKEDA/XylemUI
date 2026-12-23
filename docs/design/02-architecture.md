@@ -1368,7 +1368,7 @@ public interface IFrameScheduler
 
 保留できるコールバックは1つだけで、フレームの前に `RequestFrame` を再度呼ぶと置き換わる。コールバックは1回だけ走り、次のフレームが要るならその中で `RequestFrame` を呼ぶ。要求ごとに確保しないよう、デリゲートは一度だけ作って渡す。コールバックの例外は `ErrorReporting` に出どころ `Window` で渡し、ループは続ける（§2.11.1、§2.2.2「未処理の例外の行き先」）。フレームクロックは、要求がある間だけ動かす（アイドルの UI スレッドを起こす原因を作らない）。
 
-**スケジューラの単位（行 PL1、Grill の 5 巡目でオーナーが決定、Issue #872）:** 契約はウィンドウごと（`IPlatformWindow.FrameScheduler`、§6.0）で、Windows の実装はループごとに 1 つ（`Win32FrameScheduler`）である。macOS と Wayland の時計は窓（ビュー）にあるので、窓ごとの契約にそのまま載る。Windows の時計（下の S7 のスワップチェーンの待機オブジェクト）は、ホストがレンダラを作った所で渡し、窓の核と `XylemUI.Desktop` は見ない。2 つ目の窓の予約（1 つのループが窓ごとの時計を待つ形）は §6.0.1「フレームの段」に書く（行 MW1。時計は窓ごとで、PR #921 でオーナーが決定）。
+**スケジューラの単位（行 PL1、Grill の 5 巡目でオーナーが決定、Issue #872）:** 契約はウィンドウごと（`IPlatformWindow.FrameScheduler`、§6.0）で、Windows の実装も窓ごとの `Win32FrameScheduler` である（行 MW1。その前はループごとに 1 つだった）。ループは、それらを `Win32FrameClocks` に集めて 1 回で待つ。macOS と Wayland の時計は窓（ビュー）にあるので、窓ごとの契約にそのまま載る。Windows の時計（下の S7 のスワップチェーンの待機オブジェクト）は、ホストがレンダラを作った所で渡し、窓の核と `XylemUI.Desktop` は見ない。1 つのループが窓ごとの時計を待つ形は §6.0.1「フレームの段」に書く（行 MW1。時計は窓ごとで、PR #921 でオーナーが決定）。
 
 **フレームの時刻（I1b の Grill でオーナーが決定、Issue #392）:** ウィンドウのフレームは、コールバックの始めに `TimeProvider`（§12.2）から時刻を 1 回読み、そのフレームの時刻として持つ。そのフレームの中で時間で動くもの（I1b のタッチの慣性、§7「タッチとペン」）は、この時刻で位置を決める。同じフレームの中では、どれも同じ時刻を見る。今は Core の内部の値で、公開しない。アニメーションの API（行 D7）は、この時刻を使う
   - Flutter の Ticker は、フレームの時刻（`SchedulerBinding.currentFrameTimeStamp`）から始めの時刻を引いた経過時間で進む（`scheduler/ticker.dart` 205・272〜278 行目）
@@ -1498,6 +1498,7 @@ public interface IFrameScheduler
 
 - **Windows**: ウィンドウ端のドラッグリサイズ中や、タイトルバードラッグ移動中、OSは`WM_ENTERSIZEMOVE`〜`WM_EXITSIZEMOVE`の間、Win32内部のブロッキングループに入り、通常のメインループは一切回らない。
 - **Windows の OLE の `DoDragDrop`**（行 DD1、§7「ドラッグ＆ドロップ」の「OS への持ち出し」）: 終わるまで戻らず、中で自分のメッセージループを回すので、フレームの時計は待たれない。間だけ窓のタイマー（`WM_TIMER`）で、待っているフレームを走らせる
+- **Windows の窓が複数の時（行 MW1、提案（オーナーの確認待ち））**: 1 つの窓の `WM_ENTERSIZEMOVE`〜`WM_EXITSIZEMOVE` と、メニューの `WM_ENTERMENULOOP`〜`WM_EXITMENULOOP` の間も、ほかの窓は描き続ける。`DoDragDrop` と同じく、ループに入った窓のタイマー（16 ms）で、ほかの窓の待っているフレームを走らせる。ループに入った窓自身は、窓が 1 つの時と同じく `WM_SIZE` の同期の描画だけで描く。窓が 1 つならタイマーを掛けない。走らせる前に、待たずに出した Present の余った合図をタイムアウト 0 で取る（§2.11「待たずに出した Present」）。待機オブジェクトは合図を決まった数までしか持てず、長いドラッグの後に数が合わなくなるためである。Avalonia 12.1.4 は、`WM_ENTERSIZEMOVE` で大きさの変わった理由を書き留めるだけで、専用のタイマーは持たない（`WindowImpl.AppWndProc.cs` 712〜714 行目）。UI スレッドの仕事を、アプリに 1 つの見えない窓への `PostMessage` で起こす（`Win32DispatcherImpl.cs` 25〜32 行目、受けるのは `Win32Platform.cs` 146〜149 行目）ので、OS のループの中でも全部の窓の仕事が走る。WinUI（316f5db7）も、`WM_ENTERSIZEMOVE` では印を立てるだけで（`DesktopWindowImpl.cpp` 1698〜1700 行目）、フレームは `DispatcherQueue` のタイマーで起こす（`xcpwindow.cpp` 1176〜1209 行目）。このタイマーが OS のループの中で鳴るかは、公開のコードからは確かめていない
 - **macOS**: ライブリサイズ中、AppKitは`[NSWindow displayIfNeeded]`相当を同期的にコールバックとして呼び出し、通常の`nextEventMatchingMask`ループは停止する。
 
 **採用: `WndProc`内で`WM_SIZE`を受け取った際（`WM_SIZING` では描画しない。下記）、メインループの再開を待たずその場でスワップチェーン再作成→（必要なら Materialization）→`RunLayoutPass`→`BuildDisplayList`→GPU Present までを直接呼び出す「同期リサイズ描画パス」をプラットフォーム層に設ける。** macOSは`NSView`の`drawRect:`/`viewWillDraw`コールバック内で同様に即座にフレームを完結させるパイプラインを保証する。この経路は§2.11の通常のEvent Loop Waiterとは別の、同期呼び出し専用の経路として扱う。順序は §2.10 と同じく invalidation → materialization → layout → paint とする。仮想化画面では Materialization を省略しない。
