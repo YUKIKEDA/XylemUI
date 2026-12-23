@@ -25,10 +25,13 @@ internal sealed class Win32Graphics(bool useWarp) : IDisposable
     /// renderer.</exception>
     /// <exception cref="GpuDeviceLostException">The device was lost.</exception>
     [UiThreadOnly]
-    public D3D11Renderer CreateRenderer(nint window, int width, int height, bool composed) =>
-        _resources is null
+    public D3D11Renderer CreateRenderer(nint window, int width, int height, bool composed)
+    {
+        UiThread.VerifyAccess();
+        return _resources is null
             ? D3D11Renderer.CreateFirst(window, width, height, useWarp, featureLevel10: false, composed, out _resources)
             : D3D11Renderer.Create(_resources, window, width, height, composed);
+    }
 
     /// <summary>
     /// Releases the device and what it shares. The renderers are disposed before.
