@@ -642,6 +642,7 @@ internal sealed partial class WindowInput
         }
 
         Route(PointerEventKind.Down, target, input, bubbleOnly: false);
+        ArmLongPress(pointer, input, target);
     }
 
     private void Up(PointerState pointer, in PointerInput input)
@@ -651,6 +652,7 @@ internal sealed partial class WindowInput
         // The drop goes before the release's route, to the capture's source (design §7, "Drag and drop").
         DragUp(input);
         Route(PointerEventKind.Up, Target(pointer), input, bubbleOnly: false);
+        LongPressUp(pointer, input);
         if (input.Button == PointerButton.Left)
         {
             ClearPressed(pointer);
@@ -729,6 +731,7 @@ internal sealed partial class WindowInput
     private void CaptureLost(PointerState pointer, in PointerInput input)
     {
         CancelDrag(input.PointerId);
+        EndLongPress(input.PointerId);
         if (pointer.Drag is not null)
         {
             EndDrag(pointer, input, fling: false);

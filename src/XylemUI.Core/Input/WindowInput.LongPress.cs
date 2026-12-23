@@ -1,0 +1,175 @@
+using System.Numerics;
+
+namespace XylemUI;
+
+// The long press of a touch or a pen (row I2, design §7, "Gestures"): a press of the left button held within the touch slop for 500
+// ms gives the node pressed a LongPress at the press's point; its later moves give LongPressMove and its release LongPressEnd, with
+// the offset from the press, and the press gives no click. The mouse gives none (Avalonia's IsHoldWithMouseEnabled, false by
+// default). A drag source's press arms its drag instead (row DD1). One long press at a time in a window.
+internal sealed partial class WindowInput
+{
+    private readonly LongPressArm _longPress = new();
+
+    // After the route of a press: a touch's or a pen's press of the left button on a node arms the long press, unless the press
+    // armed a drag.
+    private void ArmLongPress(PointerState pointer, in PointerInput input, NodeHandle target)
+    {
+        if (
+            pointer.Type == PointerType.Mouse
+            || input.Button != PointerButton.Left
+            || target.IsNone
+            || _longPress.Active
+            || (_arm.Active && _arm.PointerId == input.PointerId)
+        )
+        {
+            return;
+        }
+
+        _longPress.Active = true;
+        _longPress.Fired = false;
+        _longPress.PointerId = input.PointerId;
+        _longPress.Target = target;
+        _longPress.DownAt = new Vector2(input.X, input.Y);
+        _longPress.Ui = SynchronizationContext.Current;
+        _longPress.DueAt = _tree.Time.GetElapsedTime(0) + LongPressDelay;
+        if (_longPress.Timer is null)
+        {
+            _longPress.Timer = _tree.Time.CreateTimer(
+                static state => ((WindowInput)state!).HoldTimerTick(),
+                this,
+                LongPressDelay,
+                Timeout.InfiniteTimeSpan
+            );
+        }
+        else
+        {
+            _ = _longPress.Timer.Change(LongPressDelay, Timeout.InfiniteTimeSpan);
+        }
+    }
+
+    // A move of the pointer that pressed: past the slop before the 500 ms it ends the long press; after it, it is a LongPressMove.
+    private void LongPressMove(PointerState pointer, in PointerInput input)
+    {
+        if (!_longPress.Active || _longPress.PointerId != input.PointerId)
+        {
+            return;
+        }
+
+        if (_longPress.Fired)
+        {
+            RouteLongPress(PointerEventKind.LongPressMove, pointer, input);
+            return;
+        }
+
+        if (Vector2.Distance(new Vector2(input.X, input.Y), _longPress.DownAt) > TouchSlop * _frames.Scale)
+        {
+            DisarmLongPress();
+        }
+    }
+
+    // After the route of a release: a long press that fired ends with LongPressEnd at the release's point.
+    private void LongPressUp(PointerState pointer, in PointerInput input)
+    {
+        if (!_longPress.Active || _longPress.PointerId != input.PointerId || input.Button != PointerButton.Left)
+        {
+            return;
+        }
+
+        bool fired = _longPress.Fired;
+        if (fired)
+        {
+            RouteLongPress(PointerEventKind.LongPressEnd, pointer, input);
+        }
+
+        DisarmLongPress();
+    }
+
+    // The pointer's press ended without a release (a lost capture, a leave, the scroll that took it): no long press.
+    private void EndLongPress(int pointerId)
+    {
+        if (_longPress.Active && _longPress.PointerId == pointerId)
+        {
+            DisarmLongPress();
+        }
+    }
+
+    private void DisarmLongPress()
+    {
+        _longPress.Active = false;
+        _longPress.Fired = false;
+        _longPress.Target = default;
+        _ = _longPress.Timer?.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+    }
+
+    // The timer may ring on another thread: its work runs on the UI thread.
+    private void HoldTimerTick()
+    {
+        if (_longPress.Ui is { } ui && SynchronizationContext.Current != ui)
+        {
+            ui.Post(static state => ((WindowInput)state!).HoldElapsed(), this);
+            return;
+        }
+
+        HoldElapsed();
+    }
+
+    private void HoldElapsed()
+    {
+        if (!_longPress.Active || _longPress.Fired)
+        {
+            return;
+        }
+
+        // A tick posted before this press finds time left, and waits for it (the drag's long press, Issue #1191).
+        if (TimerWait.Left(_longPress.DueAt, _tree.Time.GetElapsedTime(0)) is { } left)
+        {
+            _ = _longPress.Timer?.Change(left, Timeout.InfiniteTimeSpan);
+            return;
+        }
+
+        PointerState pointer = _pointers[_longPress.PointerId];
+        if (!pointer.Live || (pointer.Last.Buttons & PointerButtons.Left) == 0 || !_tree.Nodes.IsAlive(_longPress.Target))
+        {
+            DisarmLongPress();
+            return;
+        }
+
+        // The press is a long press now: its release clicks nothing.
+        _longPress.Fired = true;
+        pointer.ClickOrigin = default;
+        PointerInput at = pointer.Last with { X = (int)_longPress.DownAt.X, Y = (int)_longPress.DownAt.Y, Delta = default };
+        ReactiveRuntime.EnterBatch();
+        try
+        {
+            Route(PointerEventKind.LongPress, _longPress.Target, at, bubbleOnly: false);
+        }
+        finally
+        {
+            ReactiveRuntime.ExitBatch();
+        }
+    }
+
+    // A LongPressMove or a LongPressEnd at the input's point, with its offset from the press in logical pixels.
+    private void RouteLongPress(PointerEventKind kind, PointerState pointer, in PointerInput input)
+    {
+        if (!_tree.Nodes.IsAlive(_longPress.Target))
+        {
+            return;
+        }
+
+        Vector2 offset = (new Vector2(input.X, input.Y) - _longPress.DownAt) / _frames.Scale;
+        Route(kind, _longPress.Target, input with { Delta = offset }, bubbleOnly: false);
+    }
+
+    private sealed class LongPressArm
+    {
+        public bool Active;
+        public bool Fired;
+        public int PointerId;
+        public TimeSpan DueAt;
+        public NodeHandle Target;
+        public Vector2 DownAt;
+        public SynchronizationContext? Ui;
+        public ITimer? Timer;
+    }
+}
