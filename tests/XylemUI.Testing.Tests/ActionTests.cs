@@ -490,6 +490,33 @@ public sealed class ActionTests
         );
     }
 
+#if DEBUG
+    /// <summary>
+    /// In a debug build, the registry refuses a type that is not the one the function makes (Issue #1604): only the generated table
+    /// registers, so a release build does not make an action to check it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A debug build; <c>Mismatched</c> is registered by no one.
+    ///
+    /// Steps:
+    /// - Register <c>test::Mismatched</c> with the type <c>Mismatched</c> and a function that makes an <c>Unregistered</c>.
+    ///
+    /// Expected:
+    /// - It throws <see cref="ArgumentException"/> for <c>create</c>, and the name makes no action.
+    /// </remarks>
+    [Fact]
+    public void ActionRegistry_TypeThatTheFunctionDoesNotMake_IsRefusedInADebugBuild()
+    {
+        ArgumentException thrown = Assert.Throws<ArgumentException>(static () =>
+            ActionRegistry.Register("test::Mismatched", typeof(Mismatched), static () => new Unregistered())
+        );
+
+        Assert.Equal("create", thrown.ParamName);
+        Assert.False(ActionRegistry.TryCreate("test::Mismatched", out _));
+    }
+#endif
+
     /// <summary>
     /// The registry lists the names of its actions in ordinal order, makes the list again only when a registration adds a name, and
     /// reading the list again allocates nothing (design §13.1, "the menu and toolbar group": the command palette lists the actions
@@ -623,4 +650,6 @@ public sealed class ActionTests
     private sealed class Registered : IAction;
 
     private sealed class Unregistered : IAction;
+
+    private sealed class Mismatched : IAction;
 }
