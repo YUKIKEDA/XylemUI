@@ -177,6 +177,35 @@ public sealed class AppFontsTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// The test font provider lists the test font's family alone, in every language, and not a family an app registered: the list
+    /// holds the OS's fonts (design §4.5), which the test font stands for.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The regular test app font is registered; a test font provider.
+    ///
+    /// Steps:
+    /// - Read the families in Japanese and in English.
+    ///
+    /// Expected:
+    /// - Both lists are one family, the test font's, with its own name as the shown name and not monospaced; "XylemUI Test App" is
+    ///   in neither.
+    /// </remarks>
+    [Fact]
+    public void TestFontProvider_FontFamilies_ListTheTestFontAlone() =>
+        ui.Invoke(() =>
+        {
+            AppFonts.Add(Regular);
+            using var provider = new TestFontProvider();
+            using var font = new Font(TestFontProvider.TestFontData.Span);
+            var expected = new FontFamilyName(font.FamilyName, font.FamilyName, IsMonospace: false);
+
+            Assert.Equal([expected], provider.FontFamilies(TextLanguage.FromTag("ja")));
+            Assert.Equal([expected], provider.FontFamilies(TextLanguage.FromTag("en")));
+            Assert.NotEqual(Family, font.FamilyName);
+        });
+
+    /// <summary>
     /// A text leaf measured before its family was registered is measured again with the registered font after it is, without a
     /// change of its own.
     /// </summary>

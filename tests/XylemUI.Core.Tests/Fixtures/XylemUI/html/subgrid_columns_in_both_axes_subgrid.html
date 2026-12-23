@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <script src="../../scripts/gentest/test_helper.js"></script>
+  <link rel="stylesheet" type="text/css" href="../../scripts/gentest/test_base_style.css">
+  <title>
+    A subgrid of columns inside a subgrid of both axes: its items size the outer grid's columns, and its height comes from them
+  </title>
+</head>
+<body>
+
+<div id="test-root" style="display: grid; width: 70px; grid-template-columns: auto 40px;">
+  <div style="display: grid; grid-column: 1 / span 2; grid-row: 1 / span 2; grid-template-columns: subgrid; grid-template-rows: subgrid;">
+    <div style="width: 30px; height: 10px;"></div>
+    <div style="display: grid; grid-column: 1 / span 2; grid-template-columns: subgrid;">
+      <div>HH​HH</div>
+      <div style="height: 5px;"></div>
+    </div>
+  </div>
+</div>
+
+</body>
+</html>
