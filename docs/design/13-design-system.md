@@ -552,7 +552,7 @@ public sealed record SliderOptions
     public double Minimum { get; init; }                     // 既定 0
     public double Maximum { get; init; } = 100;              // 既定 100
     public double Step { get; init; }                        // 値の合わせと矢印の量。0 は連続で、矢印は範囲の 1/100
-    public double LargeStep { get; init; }                   // PageUp・PageDown の量。0 は Step の 10 倍、連続なら範囲の 1/10
+    public double LargeStep { get; init; }                   // PageUp・PageDown の量。0 は Step の 10 倍（有限の最大の数まで）、連続なら範囲の 1/10
     public SemanticsOrientation Orientation { get; init; } = SemanticsOrientation.Horizontal;   // None は ArgumentOutOfRangeException
     public bool IsDirectionReversed { get; init; }
     public Action? ChangeEnd { get; init; }                  // 変更の終わり。型は PR #1047 の問い 2
