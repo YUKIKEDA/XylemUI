@@ -6,6 +6,58 @@ namespace XylemUI.Tests;
 public sealed class ReactiveSchedulerTests(UiThreadFixture ui)
 {
     /// <summary>
+    /// A write of an equal value runs the readers only while the signal is marked for it, which a text field does while text is
+    /// composed (design §4.7, Issue #1164); no write allocates.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A signal of 5, and an effect that counts its runs.
+    ///
+    /// Steps:
+    /// - Write 5; mark the signal and write 5 twice; take the mark away and write 5.
+    /// - Then, in the windows of <c>PerformanceAssert.DoesNotAllocate</c>, write the iteration's number twice to a signal without the
+    ///   mark, and to one with it.
+    ///
+    /// Expected:
+    /// - The effect ran 0, 2, and 0 times. The windows allocate nothing.
+    /// </remarks>
+    [Fact]
+    public void Set_AnEqualValue_RunsTheReadersOnlyWhileMarked() =>
+        ui.Invoke(() =>
+        {
+            Signal<int> signal = Signal.Create(5);
+            int runs = 0;
+            using var effect = Effect.Create(() => runs += signal.Get() > 0 ? 1 : 0);
+            int Runs(Action write)
+            {
+                int before = runs;
+                write();
+                return runs - before;
+            }
+
+            int plain = Runs(() => signal.Set(5));
+            signal.TellsEqualWrites = true;
+            int marked = Runs(() =>
+            {
+                signal.Set(5);
+                signal.Set(5);
+            });
+            signal.TellsEqualWrites = false;
+            int after = Runs(() => signal.Set(5));
+
+            Assert.Equal((0, 2, 0), (plain, marked, after));
+            Signal<int> other = Signal.Create(0);
+            other.TellsEqualWrites = true;
+            PerformanceAssert.DoesNotAllocate(1_000, i =>
+            {
+                signal.Set(i);
+                signal.Set(i);
+                other.Set(i);
+                other.Set(i);
+            });
+        });
+
+    /// <summary>
     /// Several sets inside one batch run an effect that reads them once, after the batch.
     /// </summary>
     /// <remarks>
