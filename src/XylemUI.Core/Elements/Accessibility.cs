@@ -733,6 +733,7 @@ public sealed record AccessibilityInfo
                 PartStates = PartStates | under.PartStates,
                 Placeholder = Placeholder ?? under.Placeholder,
                 Url = Url ?? under.Url,
+                Chosen = Chosen ?? under.Chosen,
             };
 
     /// <summary>
@@ -751,6 +752,13 @@ public sealed record AccessibilityInfo
     /// "HyperlinkButton の URI"). Windows gives it as the UIA Value of the link.
     /// </summary>
     internal string? Url { get; init; }
+
+    /// <summary>
+    /// Gets the text of what a combo box has chosen, empty for nothing, which only a part gives, or <see langword="null"/> when the
+    /// box's content is that text (design §4.4.1, "The value of a select", Issue #1660). A box the user does not type in has it in
+    /// the place of its content's text; one the user types in, whose value is the text typed, has it after its name.
+    /// </summary>
+    internal string? Chosen { get; init; }
 
     /// <summary>
     /// Gets a value indicating whether the information gives a value the accessibility tree keeps apart from its nodes

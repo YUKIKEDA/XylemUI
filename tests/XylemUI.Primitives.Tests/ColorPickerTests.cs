@@ -118,6 +118,44 @@ public sealed class ColorPickerTests
     }
 
     /// <summary>
+    /// Home takes the saturation to 0 and End to 1, keeping the value and the hue, as a slider's ends.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A focused area of the hue 120 at the saturation 0.5 and the value 0.3.
+    ///
+    /// Steps:
+    /// - Press Home; Home again; End; Home.
+    ///
+    /// Expected:
+    /// - The saturation 0, 0, 1, then 0; the value 0.3 and the hue 120 throughout.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task AreaHomeAndEnd_TakeTheSaturationToItsEdges()
+    {
+        var color = Signal.Create(new HsvColor(120, 0.5f, 0.3f));
+        await using Scene scene = await Scene.StartAsync(color);
+        _ = scene.App.Focus(scene.Area);
+        var read = new List<(float, float, float)>();
+
+        void Press(Key key)
+        {
+            _ = scene.App.Keyboard.Press(key);
+            _ = scene.App.PumpAndSettle();
+            HsvColor c = color.Peek();
+            read.Add((c.Hue, MathF.Round(c.Saturation, 2), MathF.Round(c.Value, 2)));
+        }
+
+        Press(Key.Home);
+        Press(Key.Home);
+        Press(Key.End);
+        Press(Key.Home);
+
+        Assert.Equal([(120f, 0f, 0.3f), (120f, 0f, 0.3f), (120f, 1f, 0.3f), (120f, 0f, 0.3f)], read);
+    }
+
+    /// <summary>
     /// The area is a focusable slider to assistive technology, whose value is the color's name and its hue, saturation, and value,
     /// read again when the color changes.
     /// </summary>
@@ -294,6 +332,28 @@ public sealed class ColorPickerTests
         IEnumerable<string?> names = app.FindByRole(SemanticsRole.Slider).Select(e => app.AccessibilityOf(e).Name);
 
         Assert.Equal(["Hue", "Saturation", "Value", "Opacity", "Transparency"], names);
+    }
+
+    /// <summary>
+    /// The area is named "Color picker" when the app gives it no name.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An area with no name of the app's.
+    ///
+    /// Steps:
+    /// - Read its name.
+    ///
+    /// Expected:
+    /// - "Color picker".
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Area_WithoutTheAppsName_HasItsOwn()
+    {
+        await using Scene scene = await Scene.StartAsync(Signal.Create(new HsvColor(0, 1, 1)));
+
+        Assert.Equal("Color picker", scene.App.AccessibilityOf(scene.Area).Name);
     }
 
     /// <summary>

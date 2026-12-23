@@ -75,7 +75,7 @@ public static partial class Primitive
         // The wheel's delta that adds up to a notch.
         private float _wheel;
 
-        private double LargeStep => options.LargeStep ?? options.Step * 10;
+        private double LargeStep => options.LargeStep ?? RangeMath.TenOf(options.Step);
 
         // Whether an empty value is a problem: the box's option or the form field's (design §13.1, "必須").
         private bool Required => options.Required || _field?.Required == true;

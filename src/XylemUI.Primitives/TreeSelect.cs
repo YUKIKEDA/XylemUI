@@ -156,6 +156,7 @@ public static partial class Primitive
         private PopupBlock _block = null!;
         private NodeHandle _list;
         private NodeHandle _field;
+        private Func<string> _chosenText = null!;
         private KeyContext? _plain;
         private KeyContext? _flagged;
         private TreeState<T, TKey>? _state;
@@ -204,6 +205,7 @@ public static partial class Primitive
             if (!Searches)
             {
                 _tree.SetPartAccessibility(_box, Roles.ComboBox with { Popup = SemanticsPopup.Tree });
+                GiveChosen(_box);
                 return box.Focusable().PartKeyContext(PrimitiveKeyBindings.SelectContext).OnClick(Toggle).OnActionsOf<SelectAction>(BoxAction);
             }
 
@@ -219,6 +221,7 @@ public static partial class Primitive
                     Popup = SemanticsPopup.Tree,
                 }
             );
+            GiveChosen(_field);
             _plain = _tree.Nodes.GetRef(_field).Input?.PartKeyContext;
             _flagged = _plain?.WithName(PrimitiveKeyBindings.TreeSelectOpenContext);
             _ = new Element(_tree, _field)
@@ -230,15 +233,26 @@ public static partial class Primitive
             return box.OnClick(PressBox);
         }
 
+        // Gives assistive technology the text of what is chosen, whatever the app draws for it (design §4.4.1, "The value of a select",
+        // Issue #1660): the box's name or value, or, in a box that takes the search, more of the field's name.
+        private void GiveChosen(NodeHandle node)
+        {
+            Computed<string> text = Computed.Create(_chosenText);
+            _ = Effect.Create(() =>
+            {
+                string chosen = text.Get();
+                _tree.SetPartAccessibility(node, (_tree.PartAccessibilityOf(node) ?? Roles.ComboBox) with { Chosen = chosen });
+            });
+        }
+
         // The box of a select of one: what shows the value's node, or nothing, and the field of the search when there is one. The value
         // does not show while the search has text (rc-select v14.16.8's SingleSelector.tsx lines 61 and 119).
         private Element OneBox()
         {
             Computed<IReadOnlyList<T>> chosen = Computed.Create<IReadOnlyList<T>>(() => Find(Value!.Get()) is (true, T item) ? [item] : []);
+            _chosenText = () => chosen.Get() is [T item] ? textOf(item) : string.Empty;
             Func<T, Element>? label = settings.Label;
-            Func<Element> shown = label is null
-                ? () => Elements.Text(() => chosen.Get() is [T item] ? textOf(item) : string.Empty)
-                : () => Row().For(chosen, key, item => label(item.Get()));
+            Func<Element> shown = label is null ? () => Elements.Text(_chosenText) : () => Row().For(chosen, key, item => label(item.Get()));
             if (!Searches)
             {
                 return Row(shown());
@@ -261,11 +275,14 @@ public static partial class Primitive
                 int most = settings.MaxTags ?? int.MaxValue;
                 return _tags.Count <= most ? [.. _tags] : [.. _tags.GetRange(0, most)];
             });
-            Element rest = Elements.Text(() =>
+            string More()
             {
                 int count = _tags.Count - tags.Get().Count;
                 return count > 0 ? strings.Get().TreeSelectMoreTagsLabel(count) : string.Empty;
-            });
+            }
+
+            _chosenText = () => string.Join(' ', tags.Get().Select(textOf).Append(More()).Where(static text => text.Length > 0));
+            Element rest = Elements.Text(More);
             Element chips = Row().For(tags, key, item => Tag!(item.Get()));
             return Searches ? Row(chips, rest, SearchBox()) : Row(chips, rest);
         }
@@ -282,6 +299,14 @@ public static partial class Primitive
                     FieldMade = made => _field = made.Node,
                 }
             );
+
+            // A form field around the select names and describes the field, which holds the focus, not the box. A theme's framed field
+            // passes itself.
+            if (FieldContext.Current.Use() is { CanAttach: true } wrapping)
+            {
+                wrapping.Attach(field);
+            }
+
             return field.FlexGrow(1);
         }
 
