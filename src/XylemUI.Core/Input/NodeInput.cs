@@ -91,6 +91,11 @@ internal sealed class NodeInput
     public WindowControlArea WindowControl { get; internal set; }
 
     /// <summary>
+    /// Gets a value indicating whether the node is the window's minimize, maximize, or close button.
+    /// </summary>
+    public bool IsWindowButton => WindowControl >= WindowControlArea.Minimize;
+
+    /// <summary>
     /// Gets or sets a value indicating whether the node takes the focus: from a press on it or a descendant, from Tab, and from
     /// <see cref="ElementExtensions.Focus"/>, while neither it nor an ancestor is hidden (design §7, "Keys and the focus").
     /// </summary>

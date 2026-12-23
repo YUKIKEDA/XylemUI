@@ -20,6 +20,10 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
     // The name of the toolkit the tree comes from, which UIA reads as its framework (UTF-8).
     private static ReadOnlySpan<byte> ToolkitName => "XylemUI"u8;
 
+    // The id of the node that holds the window's own content (MakeContentNode), which no node of the tree has: they count
+    // up from 1.
+    private const ulong ContentId = ulong.MaxValue - 1;
+
     // The id of the window's node in an update that failed before the tree had one: no node of the tree has it (they count up
     // from 1).
     private const ulong FallbackRootId = ulong.MaxValue;
@@ -489,7 +493,7 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
         {
             if (accessibility.Find(id) is { } node)
             {
-                AccessKit.TreeUpdatePushNode(update, id.Value, MakeSentNode(node));
+                PushNode(update, node);
                 pushed++;
             }
         }
@@ -502,7 +506,7 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
 
     private void PushTree(nint update, AccessibilityNode node)
     {
-        AccessKit.TreeUpdatePushNode(update, node.Id.Value, MakeSentNode(node));
+        PushNode(update, node);
         foreach (AccessibilityNode child in node.Children)
         {
             PushTree(update, child);
@@ -529,6 +533,33 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
             }
         }
     }
+
+    private void PushNode(nint update, AccessibilityNode node)
+    {
+        AccessKit.TreeUpdatePushNode(update, node.Id.Value, MakeSentNode(node));
+        if (IsWindow(node))
+        {
+            AccessKit.TreeUpdatePushNode(update, ContentId, MakeContentNode(node));
+        }
+    }
+
+    // The node that holds the window's own content, which a modal popup hides as one (design §4.4.1, "Behind a modal popup"). Its
+    // role is one AccessKit leaves out, putting the children under the window's node. Hiding each child instead would have the live
+    // regions among them read out again when the popup closes: the adapter raises LiveRegionChanged for a node that was hidden
+    // itself (accesskit_windows 0.35.1's `adapters/windows/src/adapter.rs`, lines 313 to 326).
+    private nint MakeContentNode(AccessibilityNode root)
+    {
+        nint made = AccessKit.NodeNew(AccessKit.RoleGenericContainer);
+        if (_tree.Accessibility.HidesContent)
+        {
+            AccessKit.NodeSetHidden(made);
+        }
+
+        SetChildren(made, root, _tree.Accessibility.ContentCount);
+        return made;
+    }
+
+    private bool IsWindow(AccessibilityNode node) => _tree.HasAccessibilityTree && ReferenceEquals(node, _tree.Accessibility.Root);
 
     // Makes the node an update hands AccessKit, and notes whether AccessKit has it as expanded; the first of an update handed in two
     // keeps the expanded state AccessKit had.
@@ -641,7 +672,18 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
 
         SetActions(made, node);
         SetPlace(made, node);
-        SetChildren(made, node);
+        if (IsWindow(node))
+        {
+            SetWindowChildren(made, node);
+            return made;
+        }
+
+        if (_tree.HasAccessibilityTree && _tree.Accessibility.HidesItself(node))
+        {
+            AccessKit.NodeSetHidden(made);
+        }
+
+        SetChildren(made, node, node.Children.Count);
         return made;
     }
 
@@ -850,6 +892,12 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
 
         NodeHandle handle = node.Node;
 
+        // Nothing reaches what is behind a modal popup (design §7.2, IsModal), also not a request made with a node read before.
+        if (_tree.Popups.IsBehindModal(handle))
+        {
+            return;
+        }
+
         // A node a draw function added takes no action but ScrollIntoView, which shows the node that draws it.
         if (!_tree.Nodes.IsAlive(handle) || (node.ChildKey is not null && request->Action != AccessKit.ActionScrollIntoView))
         {
@@ -1052,45 +1100,106 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
             return;
         }
 
+        // A button of the window that a modal popup leaves is right under the window's node.
+        if (KeptIndex(node) is >= 0 and int kept)
+        {
+            bounds = _tree.Accessibility.KeptButtons[kept].Bounds;
+        }
+
         Vector2 offset = node.ChildOffset;
         AccessKit.NodeSetTransform(made, new AccessKit.Affine(1, 0, 0, 1, bounds.X + offset.X, bounds.Y + offset.Y));
         AccessKit.NodeSetBounds(made, new AccessKit.Rect(-offset.X, -offset.Y, bounds.Width - offset.X, bounds.Height - offset.Y));
     }
 
-    private void SetChildren(nint made, AccessibilityNode node)
+    // The place of a node among the window's buttons that a modal popup leaves, or -1.
+    private int KeptIndex(AccessibilityNode node)
+    {
+        if (_tree.HasAccessibilityTree)
+        {
+            ReadOnlySpan<AccessibilityTree.KeptNode> kept = _tree.Accessibility.KeptButtons;
+            for (int i = 0; i < kept.Length; i++)
+            {
+                if (ReferenceEquals(kept[i].Node, node))
+                {
+                    return i;
+                }
+            }
+        }
+
+        return -1;
+    }
+
+    // The window's node holds the node of its own content, the window's buttons that a modal popup leaves, and the open popups' nodes.
+    private void SetWindowChildren(nint made, AccessibilityNode root)
+    {
+        ReadOnlySpan<AccessibilityTree.KeptNode> kept = _tree.Accessibility.KeptButtons;
+        int content = _tree.Accessibility.ContentCount;
+        int count = 1 + kept.Length + root.Children.Count - content;
+        GrowChildren(count);
+        int at = 0;
+        _children[at++] = ContentId;
+        foreach (AccessibilityTree.KeptNode button in kept)
+        {
+            _children[at++] = button.Node.Id.Value;
+        }
+
+        for (int i = content; i < root.Children.Count; i++)
+        {
+            _children[at++] = root.Children[i].Id.Value;
+        }
+
+        fixed (ulong* ids = _children)
+        {
+            AccessKit.NodeSetChildren(made, (nuint)count, ids);
+        }
+    }
+
+    private void GrowChildren(int count)
+    {
+        if (_children.Length < count)
+        {
+            _children = new ulong[Math.Max(count, _children.Length * 2)];
+        }
+    }
+
+    // Gives a node of AccessKit the first children of a node, and all it holds besides its children.
+    private void SetChildren(nint made, AccessibilityNode node, int children)
     {
         int drawn = node.SyntheticCount;
         int nested = node.OutlineCount;
-        int count = node.Children.Count + node.Links.Count + drawn + nested;
+        int count = children + node.Links.Count + drawn + nested;
         if (count == 0)
         {
             return;
         }
 
-        if (_children.Length < count)
+        GrowChildren(count);
+        bool someKept = _tree.HasAccessibilityTree && _tree.Accessibility.KeptButtons.Length > 0;
+        int held = 0;
+        for (int i = 0; i < children; i++)
         {
-            _children = new ulong[Math.Max(count, _children.Length * 2)];
+            if (!someKept || KeptIndex(node.Children[i]) < 0)
+            {
+                _children[held++] = node.Children[i].Id.Value;
+            }
         }
 
-        for (int i = 0; i < node.Children.Count; i++)
-        {
-            _children[i] = node.Children[i].Id.Value;
-        }
+        count -= children - held;
 
         for (int i = 0; i < node.Links.Count; i++)
         {
-            _children[node.Children.Count + i] = node.Links[i].Id.Value;
+            _children[held + i] = node.Links[i].Id.Value;
         }
 
         for (int i = 0; i < drawn; i++)
         {
-            _children[node.Children.Count + node.Links.Count + i] = node.Synthetic[i].Id.Value;
+            _children[held + node.Links.Count + i] = node.Synthetic[i].Id.Value;
         }
 
         // A virtualized list's items nested under the node (design §4.4.1, "A flattened tree") come last.
         for (int i = 0; i < nested; i++)
         {
-            _children[node.Children.Count + node.Links.Count + drawn + i] = node.Outline[i].Id.Value;
+            _children[held + node.Links.Count + drawn + i] = node.Outline[i].Id.Value;
         }
 
         // AccessKit copies the ids before it returns; the array is pinned for the call.
