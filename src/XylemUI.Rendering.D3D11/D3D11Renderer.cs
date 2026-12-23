@@ -1565,7 +1565,7 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
             BindFlags = (uint)bind,
             CPUAccessFlags = (uint)D3D11_CPU_ACCESS_FLAG.D3D11_CPU_ACCESS_WRITE,
         };
-        BufferCreationFaults.ThrowIfAsked();
+        CreationFaults.ThrowIfAsked(FaultedObject.Buffer);
         ID3D11Buffer* buffer;
         HResults.ThrowIfFailed(device->CreateBuffer(&description, null, &buffer), "ID3D11Device::CreateBuffer");
         return buffer;
