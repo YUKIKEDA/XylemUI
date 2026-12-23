@@ -6,6 +6,9 @@ namespace XylemUI.Primitives;
 /// </summary>
 public abstract class TextAction : IAction
 {
+    /// <inheritdoc/>
+    static void IAction.RegisterGroup() => PrimitiveGroups.Text();
+
     /// <summary>
     /// Initializes a new instance of the <see cref="TextAction"/> class.
     /// </summary>

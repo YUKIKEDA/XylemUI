@@ -111,6 +111,17 @@ internal static partial class LayoutEngine
             Math.Max(area.Height - Maybe.Or(marginTop, 0) - Maybe.Or(marginBottom, 0) - item.BaselineShim, 0)
         );
 
+        // The sizing keywords of the minimum and the maximum (row L3, Issue #1188), as an absolutely positioned child's: stretch takes
+        // the area less the margins, and a content keyword measures the item. The limits are copied out of the style before the
+        // item is measured, and the style is not read after it (design §2.5).
+        if (tree.Nodes.GetRef(item.Node).Layout.HasKeywordLimits)
+        {
+            var areaSize = new OptionalSize(area.Width, area.Height);
+            OptionalSize styleMin = MinSize(in s, areaSize);
+            ResolveKeywordLimits(tree, item.Node, KeywordLimits.Of(in s), inherent, areaSize, stretch, contentHeights: false, ref styleMin, ref max);
+            min = styleMin.Or(new OptionalSize(paddingBorder.Width, paddingBorder.Height)).AtLeast(paddingBorder);
+        }
+
         // A size that is a sizing keyword resolves to a size, or measures the item under the keyword's space; one measurement when
         // both axes measure.
         bool keywordWidth = float.IsNaN(inherent.Width) && widthStyle.IsSizingKeyword;
