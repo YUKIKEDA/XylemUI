@@ -40,7 +40,7 @@ public sealed class LoopTestHelpersTests(UiThreadFixture ui)
                 new WindowOptions("Loop helper", 200, 100),
                 useWarp: true
             );
-            var scheduler = (Win32FrameScheduler)Win32MessageLoop.FrameScheduler;
+            Win32FrameScheduler scheduler = window.Scheduler;
             int builds = window.Frames.Builds;
             Assert.False(scheduler.HasPendingFrame);
 

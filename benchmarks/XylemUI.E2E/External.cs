@@ -123,18 +123,22 @@ internal static class External
     // The scene as an app, for the external measurements of XylemUI itself: animated, or drawn once with --static. With
     // `period` > 0 it draws one frame every `period` ms at most (waiting on the UI thread before it draws), to compare at another
     // framework's frame rate (M1a: Flutter drew the scene every 46 ms on the measuring machine, whatever the scene).
-    public static int App(bool isStatic, int period, bool tree = false, bool mica = false)
+    public static int App(bool isStatic, int period, bool tree = false, bool mica = false, bool beside = false)
     {
         UiThread.Initialize();
 
         // With `tree`, the scene is drawn from a UI tree by WindowFrames, the path of an app (row R3, Issue #683), in a window of
-        // the Windows host through its window core (row PL1, Issue #933), whose WindowFrames tells the loop's scheduler of each
+        // the Windows host through its window core (row PL1, Issue #933), whose WindowFrames tells the window's scheduler of each
         // present, the first frame's on the synchronous resize path included (design §2.11). The host sets the swap chain as the
-        // loop's clock when it makes its renderer; the plain scene sets it here.
-        using var scene = new Scene("XylemUI E2E app", hosted: tree, backdrop: mica ? WindowBackdrop.Mica : WindowBackdrop.Solid);
+        // clock of the window's frames when it makes its renderer; the plain scene sets the loop's here. With `beside`, a second window
+        // of the same host animates its own tree scene to the right all the time (row MW1, design §6.0.1): it opens first, so that
+        // the measured window is the active one, above it.
+        using Scene? other = beside ? new Scene("XylemUI E2E beside", hosted: true) : null;
+        using Animation? animation = other is null ? null : new Animation(other);
+        using var scene = new Scene("XylemUI E2E app", hosted: tree, backdrop: mica ? WindowBackdrop.Mica : WindowBackdrop.Solid, beside: other);
         if (!tree)
         {
-            Win32MessageLoop.SetFrameClock(scene.Renderer.FrameLatencyWaitableObject, scene.Renderer.TryReadLastRefresh, scene.Renderer.RefreshRate);
+            scene.StartFrameClock();
         }
 
         using TreeScene? treeScene = tree ? new TreeScene(scene, noText: false) : null;
@@ -169,12 +173,12 @@ internal static class External
 
                 // A callback that presents says so, or the next frame waits on the 16 ms timer in place of the swap chain and the
                 // presents queue up (design §2.11, docs/benchmarks/q2-frames-clock.md).
-                Win32MessageLoop.FrameScheduler.FramePresented();
+                scene.Frames.FramePresented();
             }
 
             if (!isStatic)
             {
-                Win32MessageLoop.FrameScheduler.RequestFrame(step!);
+                scene.Frames.RequestFrame(step!);
             }
         };
 
@@ -197,14 +201,41 @@ internal static class External
                 treeScene?.SetPressed(scene.Pressed);
                 if (isStatic)
                 {
-                    Win32MessageLoop.FrameScheduler.RequestFrame(step);
+                    scene.Frames.RequestFrame(step);
                 }
             }
 
             return false;
         };
-        Win32MessageLoop.FrameScheduler.RequestFrame(step);
+        scene.Frames.RequestFrame(step);
         return Win32MessageLoop.Run();
+    }
+
+    // A window whose tree scene animates until the app ends.
+    private sealed class Animation : IDisposable
+    {
+        private readonly Scene _scene;
+        private readonly TreeScene _tree;
+        private readonly Action _step;
+        private int _frame;
+
+        public Animation(Scene scene)
+        {
+            _scene = scene;
+            _tree = new TreeScene(scene, noText: false);
+            _step = Step;
+            _tree.SendFrameRequestsTo(_step);
+            _scene.Frames.RequestFrame(_step);
+        }
+
+        public void Dispose() => _tree.Dispose();
+
+        private void Step()
+        {
+            _ = _tree.Update(_frame++);
+            _tree.RunFrame();
+            _scene.Frames.RequestFrame(_step);
+        }
     }
 
     private static void Measure(List<double> into, double? milliseconds, Process process)

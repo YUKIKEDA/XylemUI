@@ -232,7 +232,10 @@ internal sealed class WindowCore : IDisposable
         UiTree.Current = Tree;
         try
         {
-            _rootScope = Scope.Create(
+            // Under the app's root wherever the window was opened from: under a button's handler, the window would go when the part
+            // that has the button is made again (design §6.0.1, "Scope の持ち主とアプリの根").
+            _rootScope = Scope.CreateUnder(
+                AppCore.Current?.RootScope.Value ?? default,
                 () =>
                 {
                     Element content = locale.Provide(Tree, () =>

@@ -28,5 +28,7 @@
     <InternalsVisibleTo Include="XylemUI.Desktop.Tests" />
     <!-- The headless WARP renderer draws offscreen and reads the frame back (CreateOffscreen, CaptureFrame; design §12.3). -->
     <InternalsVisibleTo Include="XylemUI.Testing.D3D11" />
+    <!-- The Windows host owns the device's resources that its windows' renderers borrow (D3D11DeviceResources, design §6.0.1). -->
+    <InternalsVisibleTo Include="XylemUI.Platform.Windows" />
   </ItemGroup>
 </Project>

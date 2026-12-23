@@ -20,7 +20,7 @@ internal static class ImagePlay
     {
         UiThread.Initialize();
         using var scene = new Scene("XylemUI E2E image play", warp);
-        Win32MessageLoop.SetFrameClock(scene.Renderer.FrameLatencyWaitableObject, scene.Renderer.TryReadLastRefresh, scene.Renderer.RefreshRate);
+        scene.StartFrameClock();
         using var report = new Report("image-play");
         report.Text("gpu", scene.Renderer.IsWarp ? "warp" : "hardware");
         report.Text("file", Path.GetFileName(path));
@@ -32,7 +32,7 @@ internal static class ImagePlay
         var tree = new UiTree();
         NodeHandle root = tree.CreateNode(new LayoutStyle());
         var target = new TreeScene.TimingTarget(scene.Renderer);
-        var frames = new WindowFrames(tree, root, target, scene.Atlas, Win32MessageLoop.FrameScheduler, scene.Clear, scene.Renderer.TextRendering);
+        var frames = new WindowFrames(tree, root, target, scene.Atlas, scene.Frames, scene.Clear, scene.Renderer.TextRendering);
         UiTree.Current = tree;
         try
         {
@@ -78,7 +78,7 @@ internal static class ImagePlay
         _ = Win32MessageLoop.Run();
         long bytes = GC.GetAllocatedBytesForCurrentThread() - bytesAtFirst;
         Win32MessageLoop.IterationHook = null;
-        Win32MessageLoop.SetFrameClock(0);
+        Scene.StopFrameClock();
 
         // The durations of the frames that showed, from a decoder of its own: frame k + 1 followed frame k after frame k's.
         var late = new List<double>();
@@ -128,8 +128,8 @@ internal static class ImagePlay
         report.Number("iterations_per_second", (iterations - firstIteration) / played);
         report.Number("iterations_per_advance", (double)(iterations - firstIteration) / (shownAt.Count - 1));
         report.Number("presents", frames.PresentCount);
-        report.Number("frame_clock_timeouts", Win32MessageLoop.Frames.ClockTimeouts);
-        report.Number("late_starts", Win32MessageLoop.Frames.LateStarts);
+        report.Number("frame_clock_timeouts", scene.Frames.ClockTimeouts);
+        report.Number("late_starts", scene.Frames.LateStarts);
         for (int i = 0; i < 6 && i < late.Count; i++)
         {
             report.Number($"late_{i}_ms", late[i]);

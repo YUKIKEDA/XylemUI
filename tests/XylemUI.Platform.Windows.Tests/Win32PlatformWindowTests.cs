@@ -6,7 +6,7 @@ namespace XylemUI.Platform.Windows.Tests;
 
 // The window tier of the Windows host (row PL1, design §6.0): the window paired with its renderer, whose swap chain is the loop's
 // frame clock; the notices it binds to the window core; the synchronous resize; the setting messages, which read the app tier's
-// settings again; what its disposal takes back; the request to close; and the app tier's check for a second window. The windows are
+// settings again; what its disposal takes back; the request to close; and several windows of one host (the MW1 part). The windows are
 // hidden, on WARP, and no loop runs: the messages are sent, so they run before SendMessageW returns, and the test dispatches the one
 // RequestClose posts.
 [Collection(UiThreadGroup.Name)]
@@ -15,40 +15,46 @@ public sealed partial class Win32PlatformWindowTests(UiThreadFixture ui)
     private const uint ResizeFlags = (uint)(SWP.SWP_NOMOVE | SWP.SWP_NOZORDER | SWP.SWP_NOACTIVATE);
 
     /// <summary>
-    /// Opening a window pairs it with a renderer and sets the renderer's swap chain as the loop's frame clock; the window's target is
-    /// the renderer and its scheduler the loop's. Disposing it sets the clock back to the loop's timer (design §6.0, "The frame clock
-    /// and the scheduler").
+    /// Opening a window pairs it with a renderer and sets the renderer's swap chain as the clock of the window's frame scheduler, one
+    /// of those the loop waits for; the window's target is the renderer. Disposing it takes the scheduler out of the loop's wait
+    /// (design §6.0, "The frame clock and the scheduler"; §6.0.1, "フレームの段").
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - A window core, not connected.
     ///
     /// Steps:
-    /// - Open a hidden window on WARP for it; read the handle the loop's scheduler waits on. Dispose the window; read it again.
+    /// - Open a hidden window on WARP for it; read the handle its scheduler waits on, and how many schedulers the loop has. Dispose
+    ///   the window; read the number again.
     ///
     /// Expected:
-    /// - While the window is open, the loop waits on the renderer's frame latency waitable object; after, on another handle.
-    /// - The window's target is its renderer, and its scheduler is the loop's.
+    /// - While the window is open, its scheduler waits on the renderer's frame latency waitable object. The loop has one scheduler
+    ///   less after.
+    /// - The window's target is its renderer. The core gets the window's scheduler, which is not the loop's own.
     /// </remarks>
     [Fact]
-    public void Open_SetsTheSwapChainAsTheClock_DisposeSetsTheTimerBack() =>
+    public void Open_SetsTheSwapChainAsTheClock_DisposeLeavesTheLoopsWait() =>
         ui.Invoke(() =>
         {
             using var settings = new Win32PlatformSettings();
             using var core = new WindowCore(null, settings, null, null, null, null);
-            var window = new Win32PlatformWindow(core, settings, "clock", 200, 100, useWarp: true);
+            var window = new Win32PlatformWindow(core, settings, "clock", 200, 100);
             HANDLE clock = (HANDLE)window.Renderer.FrameLatencyWaitableObject;
-            HANDLE during = Win32MessageLoop.Frames.WaitHandle;
+            Win32FrameScheduler scheduler = window.Frames;
+            HANDLE during = scheduler.WaitHandle;
             bool targetIsRenderer = ReferenceEquals(window.Renderer, window.Target);
-            bool schedulerIsLoops = ReferenceEquals(Win32MessageLoop.FrameScheduler, window.FrameScheduler);
+            bool coreGetsIt = ReferenceEquals(scheduler, window.FrameScheduler);
+            bool isLoopsOwn = ReferenceEquals(scheduler, Win32MessageLoop.FrameScheduler);
+            int openClocks = Win32MessageLoop.Clocks.Count;
 
             window.Dispose();
-            HANDLE after = Win32MessageLoop.Frames.WaitHandle;
+            int closedClocks = Win32MessageLoop.Clocks.Count;
 
             Assert.Equal(clock, during);
-            Assert.NotEqual(clock, after);
+            Assert.Equal(openClocks - 1, closedClocks);
             Assert.True(targetIsRenderer);
-            Assert.True(schedulerIsLoops);
+            Assert.True(coreGetsIt);
+            Assert.False(isLoopsOwn);
         });
 
     /// <summary>
@@ -85,7 +91,13 @@ public sealed partial class Win32PlatformWindowTests(UiThreadFixture ui)
                 },
             };
             using var core = new WindowCore(null, app.Settings, app.Clipboard, null, null, null);
-            var window = (Win32PlatformWindow)app.OpenWindow(core, "wrapped", 200, 100, TitleBarKind.System, WindowBackdrop.Solid);
+            var spec = new WindowSpec
+            {
+                Title = "wrapped",
+                Width = 200,
+                Height = 100,
+            };
+            var window = (Win32PlatformWindow)app.OpenWindow(core, spec);
             core.Connect(window, new GlyphAtlas(app.CreateRasterizer, threads: 1), Color.FromRgb(0xFFFFFF));
             window.Attach();
             (int width, int height) = window.ClientSize;
@@ -103,46 +115,6 @@ public sealed partial class Win32PlatformWindowTests(UiThreadFixture ui)
         });
 
     /// <summary>
-    /// While a window of the host is open, a second <c>OpenWindow</c> throws, naming row MW1; once the first is disposed, another
-    /// opens (Issue #928). Every window the host opens reads the host's one settings object again on its setting messages (design
-    /// §6.0, "OS settings").
-    /// </summary>
-    /// <remarks>
-    /// Preconditions:
-    /// - A Windows host whose windows draw on WARP, and two window cores.
-    ///
-    /// Steps:
-    /// - Open a hidden window for the first core; read what its setting messages call; open one for the second. Dispose the first
-    ///   window; open a window for the second core again, and read what its setting messages call.
-    ///
-    /// Expected:
-    /// - The second open throws <see cref="InvalidOperationException"/> whose message names MW1.
-    /// - The open after the disposal gives a window.
-    /// - The setting messages of both windows read the host's settings again.
-    /// </remarks>
-    [Fact]
-    public void OpenWindow_WhileOneIsOpen_ThrowsNamingMw1_AndOpensAfterItIsDisposed() =>
-        ui.Invoke(() =>
-        {
-            using var app = new Win32PlatformApp { UseWarp = true };
-            using var first = new WindowCore(null, app.Settings, app.Clipboard, null, null, null);
-            using var second = new WindowCore(null, app.Settings, app.Clipboard, null, null, null);
-            IPlatformWindow opened = app.OpenWindow(first, "first", 200, 100, TitleBarKind.System, WindowBackdrop.Solid);
-            object? firstReads = ((Win32PlatformWindow)opened).Window.SettingsMessageReceived?.Target;
-            Exception? thrown = Record.Exception(() => app.OpenWindow(second, "second", 200, 100, TitleBarKind.System, WindowBackdrop.Solid));
-            opened.Dispose();
-
-            IPlatformWindow again = app.OpenWindow(second, "second", 200, 100, TitleBarKind.System, WindowBackdrop.Solid);
-            object? againReads = ((Win32PlatformWindow)again).Window.SettingsMessageReceived?.Target;
-            again.Dispose();
-
-            InvalidOperationException invalid = Assert.IsType<InvalidOperationException>(thrown);
-            Assert.Contains("MW1", invalid.Message, StringComparison.Ordinal);
-            Assert.Same(app.Settings, firstReads);
-            Assert.Same(app.Settings, againReads);
-        });
-
-    /// <summary>
     /// Attach binds the window's notices to the core (design §6.0, "The window and its notices"): the input and the
     /// accessibility adapter's actions to the core's input, the drops from the OS to it, the touchpad's frames to the core's
     /// frames, and the activation; the core's tree has the window's input method.
@@ -153,14 +125,14 @@ public sealed partial class Win32PlatformWindowTests(UiThreadFixture ui)
     ///
     /// Steps:
     /// - Read what the window's notices are bound to. Send <c>WM_ACTIVATE</c> with <c>WA_ACTIVE</c>, then with
-    ///   <c>WA_INACTIVE</c>, reading the tree's activation after each. Cancel the loop's frame, then raise the touchpad's
+    ///   <c>WA_INACTIVE</c>, reading the tree's activation after each. Cancel the window's frame, then raise the touchpad's
     ///   <c>GestureFrameNeeded</c>.
     ///
     /// Expected:
     /// - The pointer's, the keys', and the text's handlers are the core's input's, the drops go to the core's input, and the
     ///   adapter's input is the core's. The tree's input method is the window's.
     /// - The tree is active after the first message and not after the second.
-    /// - The loop's scheduler holds a frame after the touchpad's notice.
+    /// - The window's scheduler holds a frame after the touchpad's notice.
     /// </remarks>
     [Fact]
     public void Attach_BindsTheWindowsNoticesToTheCore() =>
@@ -175,10 +147,10 @@ public sealed partial class Win32PlatformWindowTests(UiThreadFixture ui)
                 bool activeAfterFirst = core.Tree.Focus.IsWindowActive;
                 _ = SendMessageW(native.Hwnd, WM.WM_ACTIVATE, WA_INACTIVE, 0);
                 bool activeAfterSecond = core.Tree.Focus.IsWindowActive;
-                Win32MessageLoop.FrameScheduler.CancelFrame();
+                window.Frames.CancelFrame();
                 native.GestureFrameNeeded!();
-                bool frameAsked = Win32MessageLoop.Frames.HasPendingFrame;
-                Win32MessageLoop.FrameScheduler.CancelFrame();
+                bool frameAsked = window.Frames.HasPendingFrame;
+                window.Frames.CancelFrame();
 
                 Assert.Same(core.Input, native.PointerInputReceived!.Target);
                 Assert.Same(core.Input, native.KeyInputReceived!.Target);
@@ -314,19 +286,19 @@ public sealed partial class Win32PlatformWindowTests(UiThreadFixture ui)
                         waits++;
                         Assert.True(ReleaseSemaphore(clock, 1, null));
                     };
-                    Win32MessageLoop.SetFrameClock(clock);
+                    window.Frames.SetFrameClock(clock);
                     int presents = core.Frames.PresentCount;
-                    long taken = Win32MessageLoop.Frames.SignalsOwed;
+                    long taken = window.Frames.SignalsOwed;
 
                     Assert.True(SetWindowPos(window.Window.Hwnd, HWND.NULL, 0, 0, 360, 240, ResizeFlags));
 
                     int held;
                     Assert.True(ReleaseSemaphore(clock, 1, &held));
-                    Assert.Equal((presents + 1, 1, 0, taken + 1), (core.Frames.PresentCount, waits, held, Win32MessageLoop.Frames.SignalsOwed));
+                    Assert.Equal((presents + 1, 1, 0, taken + 1), (core.Frames.PresentCount, waits, held, window.Frames.SignalsOwed));
                 }
                 finally
                 {
-                    Win32MessageLoop.SetFrameClock(window.Renderer.FrameLatencyWaitableObject);
+                    window.Frames.SetFrameClock((HANDLE)window.Renderer.FrameLatencyWaitableObject);
                     _ = CloseHandle(clock);
                 }
             }
@@ -496,7 +468,15 @@ public sealed partial class Win32PlatformWindowTests(UiThreadFixture ui)
                 use24HourForm = true;
                 int beforeOpen = notices.Count;
 
-                IPlatformWindow window = app.OpenWindow(core, "late setting", 200, 100, TitleBarKind.System, WindowBackdrop.Solid);
+                IPlatformWindow window = app.OpenWindow(
+                    core,
+                    new WindowSpec
+                    {
+                        Title = "late setting",
+                        Width = 200,
+                        Height = 100,
+                    }
+                );
                 window.Dispose();
 
                 Assert.Equal(0, beforeOpen);
@@ -571,7 +551,7 @@ public sealed partial class Win32PlatformWindowTests(UiThreadFixture ui)
     /// - The handler ran once; when it ran, the tree had no input method, the window had no provider, and the loop still waited on
     ///   the renderer's frame latency waitable object.
     /// - After: the window has no synchronous render, no reader of its setting messages, no input handlers, no drops, no provider,
-    ///   and is not alive; the tree has no input method; the loop waits on another handle.
+    ///   and is not alive; the tree has no input method; the loop has one scheduler less.
     /// </remarks>
     [Fact]
     public void Dispose_TakesTheNoticesBack_AndDestroysTheWindowAfterTheInputMethodAndTheProvider() =>
@@ -584,12 +564,14 @@ public sealed partial class Win32PlatformWindowTests(UiThreadFixture ui)
             ITextInputPlatform? inputMethodAtDestroy = null;
             Win32Accessibility? providerAtDestroy = null;
             HANDLE waitedAtDestroy = default;
+            int clocksAtDestroy = 0;
             native.Closed += (_, _) =>
             {
                 destroyed++;
                 inputMethodAtDestroy = core.Tree.TextInput;
                 providerAtDestroy = native.Accessibility;
-                waitedAtDestroy = Win32MessageLoop.Frames.WaitHandle;
+                waitedAtDestroy = window.Frames.WaitHandle;
+                clocksAtDestroy = Win32MessageLoop.Clocks.Count;
             };
 
             bool hadBoth = core.Tree.TextInput is not null && native.Accessibility is not null;
@@ -602,7 +584,7 @@ public sealed partial class Win32PlatformWindowTests(UiThreadFixture ui)
             Assert.Null(inputMethodAtDestroy);
             Assert.Null(providerAtDestroy);
             Assert.Equal(clock, waitedAtDestroy);
-            Assert.NotEqual(clock, Win32MessageLoop.Frames.WaitHandle);
+            Assert.Equal(clocksAtDestroy - 1, Win32MessageLoop.Clocks.Count);
             Assert.Null(native.SynchronousRender);
             Assert.Null(native.SettingsMessageReceived);
             Assert.Null(native.PointerInputReceived);
@@ -614,49 +596,6 @@ public sealed partial class Win32PlatformWindowTests(UiThreadFixture ui)
             Assert.Null(native.Accessibility);
             Assert.False(native.IsAlive);
             Assert.Null(core.Tree.TextInput);
-        });
-
-    /// <summary>
-    /// The callback given to the window runs once also when disposing its parts throws, and the exception reaches the caller: the
-    /// app counts the window as open until the callback runs (Win32PlatformApp.OpenWindow; PR #937's review).
-    /// </summary>
-    /// <remarks>
-    /// Preconditions:
-    /// - A window core, not connected, and a hidden window on WARP for it with a callback that counts its calls; the disposal of
-    ///   the window's parts is wrapped so that it throws an <see cref="InvalidOperationException"/> after the parts are disposed.
-    ///
-    /// Steps:
-    /// - Dispose the window; dispose it again.
-    ///
-    /// Expected:
-    /// - The first disposal throws the wrapper's exception; the callback ran once and the window is not alive.
-    /// - The second disposal throws nothing and does not call the callback again.
-    /// </remarks>
-    [Fact]
-    public void Dispose_WhenThePartsThrow_StillCallsTheCallbackOnce() =>
-        ui.Invoke(() =>
-        {
-            using var settings = new Win32PlatformSettings();
-            using var core = new WindowCore(null, settings, null, null, null, null);
-            int disposed = 0;
-            var window = new Win32PlatformWindow(core, settings, "throwing parts", 200, 100, useWarp: true, onDisposed: () => disposed++);
-            var thrown = new InvalidOperationException("A part threw.");
-            Action parts = window.DisposeParts;
-            window.DisposeParts = () =>
-            {
-                parts();
-                throw thrown;
-            };
-
-            Exception? first = Record.Exception(window.Dispose);
-            int afterFirst = disposed;
-            Exception? second = Record.Exception(window.Dispose);
-
-            Assert.Same(thrown, first);
-            Assert.Equal(1, afterFirst);
-            Assert.False(window.Window.IsAlive);
-            Assert.Null(second);
-            Assert.Equal(1, disposed);
         });
 
     /// <summary>
@@ -784,7 +723,7 @@ public sealed partial class Win32PlatformWindowTests(UiThreadFixture ui)
 
         try
         {
-            var window = new Win32PlatformWindow(core, settings, "host window", 200, 100, useWarp: true, titleBar: titleBar);
+            var window = new Win32PlatformWindow(core, settings, "host window", 200, 100, titleBar: titleBar);
             GlyphAtlas atlas;
             try
             {

@@ -109,7 +109,7 @@ public sealed class InvisibleWindowTests(UiThreadFixture ui)
         ui.Invoke(() =>
         {
             using var window = new TestWindow(CounterApp.Counter, Options, useWarp: true);
-            var scheduler = (Win32FrameScheduler)Win32MessageLoop.FrameScheduler;
+            Win32FrameScheduler scheduler = window.Scheduler;
             NodeHandle column = window.Tree.Nodes.GetRef(window.Tree.Root).FirstChild;
             int presents = window.Frames.PresentCount;
             Assert.True(window.Window.IsShowing);

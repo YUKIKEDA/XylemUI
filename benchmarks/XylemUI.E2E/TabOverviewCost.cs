@@ -149,7 +149,7 @@ internal static class TabOverviewCost
     }
 
     // The process's video memory on the first adapter, the local segment, and its private memory, in MB.
-    private static unsafe (double Video, double Private) Read()
+    internal static unsafe (double Video, double Private) Read()
     {
         GC.Collect();
         GC.WaitForPendingFinalizers();
