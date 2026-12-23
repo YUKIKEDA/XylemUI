@@ -4,7 +4,8 @@ namespace XylemUI.Primitives;
 
 /// <summary>
 /// Which nodes of a cascader can be chosen, how its next column opens, and whether it searches (design §13.1, "選ぶ組の残り",
-/// "多段の Select（Cascader）"). The names and the shape are a proposal the owner has still to confirm.
+/// "多段の Select（Cascader）"). The names and the shape, apart from
+/// <see cref="ResultRow"/>, are a proposal the owner has still to confirm.
 /// </summary>
 /// <typeparam name="T">The type of an item.</typeparam>
 public sealed record CascaderOptions<T>
@@ -22,7 +23,8 @@ public sealed record CascaderOptions<T>
     }
 
     /// <summary>
-    /// Gets a value indicating whether a node with children can be chosen too, as Ant Design's <c>changeOnSelect</c>; by default,
+    /// Gets a value indicating whether a node with children can be chosen too, as Ant Design's <c>changeOnSelect</c>: a click on it
+    /// chooses its path and keeps the list open on its children, and Enter chooses it and closes the list. By default,
     /// <see langword="false"/>, only a node with no children is.
     /// </summary>
     public bool ChooseAnyLevel { get; init; }
@@ -61,19 +63,32 @@ public sealed record CascaderOptions<T>
     public Func<Element, Element>? Panel { get; init; }
 
     /// <summary>
-    /// Gets what makes the look of a result of the search (a proposal the owner has still to confirm); <see langword="null"/>, the
-    /// default, shows the result's text alone.
+    /// Gets what makes the look of a result of the search (Issue #1595's decision 15); <see langword="null"/>, the default, shows the
+    /// result's text alone.
     /// </summary>
     public Func<CascaderResultLook<T>, Element>? ResultRow { get; init; }
 }
 
 /// <summary>
-/// What the look of a result of a cascader's search shows (design §13.1, "多段の Select（Cascader）"; a proposal the owner has still
-/// to confirm): the nodes of its path, from a root down, and their texts joined by the separator.
+/// What the look of a result of a cascader's search shows (design §13.1, "多段の Select（Cascader）"; Issue #1595's decision 15): the
+/// nodes of its path, from a root down, and their texts joined by the separator.
 /// </summary>
 /// <typeparam name="T">The type of an item.</typeparam>
 /// <param name="Path">The nodes of the path, from a root down.</param>
 /// <param name="Text">The nodes' texts joined by <see cref="CascaderOptions{T}.Separator"/>.</param>
 /// <param name="IsSelected">Whether the path is the cascader's value.</param>
 /// <param name="IsEnabled">Whether the result can be chosen: every node of its path can be.</param>
-public readonly record struct CascaderResultLook<T>(IReadOnlyList<T> Path, string Text, IReadOnlySignal<bool> IsSelected, bool IsEnabled);
+public readonly record struct CascaderResultLook<T>(IReadOnlyList<T> Path, string Text, IReadOnlySignal<bool> IsSelected, bool IsEnabled)
+{
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "CascaderResultLook";
+        }
+
+        var text = RecordText.Begin("CascaderResultLook");
+        return RecordText.End(text, PrintMembers(text));
+    }
+}

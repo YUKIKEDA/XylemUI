@@ -14,7 +14,8 @@ public static partial class Primitive
     /// (<see cref="ColumnView{T, TKey}"/>) of the nodes. Enter, Space, F4, Alt+Down, and the arrows open it on the value's path, and
     /// Alt+Up and F4 close it again; in the open view the keys are the view's, and moving in a column shows the node's children
     /// after it, without choosing it. A click or Enter on a node with no children chooses its path, closes the view, and gives the
-    /// focus back to the box; with <see cref="CascaderOptions{T}.ChooseAnyLevel"/>, a node with children can be chosen too. Esc and a
+    /// focus back to the box; with <see cref="CascaderOptions{T}.ChooseAnyLevel"/>, a click on a node with children chooses its path
+    /// and keeps the view open on its children, and Enter on it chooses its path and closes the view. Esc and a
     /// press outside close it with the value kept. With <see cref="CascaderOptions{T}.OpenOnHover"/>, the pointer over a node opens
     /// its children's column. A value whose keys no path has shows an empty box, and the signal is not written. The search field,
     /// when the options ask for one, shows in place of the columns, while it has text, the paths a node of which holds it, ignoring
@@ -244,8 +245,8 @@ public static partial class Primitive
             }
         }
 
-        // A click on a node with children when any level can be chosen (a proposal the owner has still to confirm): the value is its
-        // path, and the list stays open on its children's column, as rc-cascader v3.34.0 does (List.tsx lines 126 to 134).
+        // A click on a node with children when any level can be chosen: the value is its path, and the list stays open on its
+        // children's column (Issue #1595's decision 15).
         private void MiddleClicked(TKey[] chosen)
         {
             if (!SamePath(value.Peek(), chosen))
@@ -343,22 +344,26 @@ public static partial class Primitive
         // useSearchOptions.ts lines 26 to 86); every node's children are read, as Ant's search reads its whole data.
         private Element Results()
         {
-            Computed<IReadOnlyList<CascaderResult<T, TKey>>> results = Computed.Create(FindResults);
+            Computed<IReadOnlyList<CascaderResult<T, TKey>>> results = Computed.Create<IReadOnlyList<CascaderResult<T, TKey>>>(FindResults);
             IReadOnlySignal<PrimitiveStrings> strings = PrimitiveStrings.Use();
-            Element list = ListBox(
-                results,
-                static r => r.Key,
-                new SelectionModel<CascaderPath<TKey>>(SelectionMode.None),
-                ResultLook,
-                new ListBoxOptions<CascaderResult<T, TKey>, CascaderPath<TKey>>
-                {
-                    IsEnabled = static r => r.IsEnabled,
-                    TextOf = static r => r.Text,
-                    OnInvoke = k => Choose(k.Keys),
-                }
-            );
             Computed<bool> none = Computed.Create(() => results.Get().Count == 0);
-            return Show(none, () => Elements.Text(() => strings.Get().CascaderNotFoundLabel), () => list);
+            return Show(
+                none,
+                () => Elements.Text(() => strings.Get().CascaderNotFoundLabel),
+                () =>
+                    ListBox(
+                        results,
+                        static r => r.Key,
+                        new SelectionModel<CascaderPath<TKey>>(SelectionMode.None),
+                        ResultLook,
+                        new ListBoxOptions<CascaderResult<T, TKey>, CascaderPath<TKey>>
+                        {
+                            IsEnabled = static r => r.IsEnabled,
+                            TextOf = static r => r.Text,
+                            OnInvoke = k => Choose(k.Keys),
+                        }
+                    )
+            );
         }
 
         private List<CascaderResult<T, TKey>> FindResults()
@@ -403,7 +408,7 @@ public static partial class Primitive
             }
         }
 
-        // A result's look: the app's, or its text alone (a proposal the owner has still to confirm).
+        // A result's look: the app's, or its text alone (Issue #1595's decision 15).
         private Element ResultLook(ListRowLook<CascaderResult<T, TKey>> look)
         {
             CascaderResult<T, TKey> result = look.Item.Peek();
@@ -460,8 +465,17 @@ public static partial class Primitive
     }
 
     // A result of a cascader's search: its path's keys and nodes, their texts joined, and whether it can be chosen.
-    private sealed record CascaderResult<T, TKey>(CascaderPath<TKey> Key, T[] Path, string Text, bool IsEnabled)
-        where TKey : notnull;
+    private sealed class CascaderResult<T, TKey>(CascaderPath<TKey> key, T[] path, string text, bool isEnabled)
+        where TKey : notnull
+    {
+        public CascaderPath<TKey> Key { get; } = key;
+
+        public T[] Path { get; } = path;
+
+        public string Text { get; } = text;
+
+        public bool IsEnabled { get; } = isEnabled;
+    }
 
     // The keys of a path, equal to another path of the same keys: a result's key in the list of results.
     private readonly struct CascaderPath<TKey>(TKey[] keys) : IEquatable<CascaderPath<TKey>>
