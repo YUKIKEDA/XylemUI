@@ -1235,7 +1235,7 @@ public sealed record AppOptions
 public static class XylemApp
 {
     [UiThreadOnly] public static bool ShowNotification(AppNotification notification);   // 出せなければ false（下の「権限の高いプロセス」）
-    [UiThreadOnly] public static void RemoveNotificationRegistration();                // 問い 8。HKCU の登録を消す。残っている通知も消すのは提案（オーナーの確認待ち）
+    [UiThreadOnly] public static void RemoveNotificationRegistration();                // 問い 8。HKCU の登録を消す。残っている通知も消すのは提案（オーナーの確認待ち）。上流の部品に同じ形は見つけていない
 }
 
 // 型の形（AppNotification と NotificationActivation）は提案（オーナーの確認待ち）
