@@ -6,6 +6,10 @@ namespace XylemUI.Text.Unicode;
 /// </summary>
 internal static class Graphemes
 {
+    // The code points the rules looking back have read on this thread, added once a call: tests count the work of a walk with it.
+    [ThreadStatic]
+    private static long _lookedBack;
+
     /// <summary>
     /// Returns the end of the grapheme cluster that starts at a position.
     /// </summary>
@@ -69,6 +73,12 @@ internal static class Graphemes
     }
 
     /// <summary>
+    /// Gets the code points the rules looking back have read on this thread, for the tests that check that a walk reads each run
+    /// once.
+    /// </summary>
+    internal static long LookedBack => _lookedBack;
+
+    /// <summary>
     /// Returns the start of the grapheme cluster that ends at a position: the boundary before it.
     /// </summary>
     /// <remarks>
@@ -108,6 +118,7 @@ internal static class Graphemes
             return false;
         }
 
+        int read = 0;
         int before = PreviousStart(text, index);
         uint previous = UnicodeData.Properties(UnicodeData.CodePointAt(text, before, out _));
         uint next = UnicodeData.Properties(UnicodeData.CodePointAt(text, index, out _));
@@ -129,6 +140,7 @@ internal static class Graphemes
                 }
 
                 k = start;
+                read++;
             }
 
             (runs.RegionalFrom, runs.RegionalTo) = (k, index);
@@ -145,6 +157,7 @@ internal static class Graphemes
             while (k > 0)
             {
                 k = PreviousStart(text, k);
+                read++;
                 properties = UnicodeData.Properties(UnicodeData.CodePointAt(text, k, out _));
                 if (UnicodeData.Grapheme(properties) != GraphemeClusterBreak.Extend)
                 {
@@ -172,11 +185,13 @@ internal static class Graphemes
                 }
 
                 k = start;
+                read++;
             }
 
             (runs.ExtendFrom, runs.ExtendTo) = (k, index);
         }
 
+        _lookedBack += read;
         return IsBreak(previous, next, regional, pictographicZwj, runs.Linker);
     }
 

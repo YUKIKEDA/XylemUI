@@ -1,3 +1,6 @@
+using XylemUI.Text.Unicode;
+
+
 namespace XylemUI.Text.Tests;
 
 // The end of the font fallback (design §4.5, roadmap row F1): the bundled font and the split of a text into font runs. The
@@ -197,6 +200,36 @@ public sealed class FontFallbackTests
 
         Assert.Equal([new FontRun(a, 0, 2, 1), new FontRun(b, 2, 9, 1)], runs);
         Assert.Equal([0, 2, 3], provider.Starts);
+    }
+
+    /// <summary>
+    /// A match that ends inside a long cluster takes it on to its end reading the cluster's code points a bounded number of times,
+    /// not once for each of them (Issue #1190): the work is counted, not timed.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A provider that answers 1 character in the test font; the text "a" and 10,000 U+0301 (one cluster).
+    ///
+    /// Steps:
+    /// - Split the text, counting the code points the grapheme rules read looking back.
+    ///
+    /// Expected:
+    /// - One run of the whole text; at most twice the text's length read back (the walk before the fix read about 50 million).
+    /// </remarks>
+    [Fact]
+    public void Split_MatchEndingInsideALongCluster_ReadsItBoundedTimes()
+    {
+        using Font font = TestFont.Open();
+        var provider = new ScriptedProvider([new(font, 1, 1)]);
+        var runs = new List<FontRun>();
+        string text = "a" + new string('\u0301', 10_000);
+
+        long before = Graphemes.LookedBack;
+        FontFallback.Split(provider, text, TestFont.Japanese, FontRequest.Default, runs);
+        long read = Graphemes.LookedBack - before;
+
+        Assert.Equal([new FontRun(font, 0, text.Length, 1)], runs);
+        Assert.InRange(read, 0, 2 * text.Length);
     }
 
     private sealed class ScriptedProvider(FontMatch[] script) : IFontProvider
