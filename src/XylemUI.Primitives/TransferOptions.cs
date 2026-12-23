@@ -41,7 +41,7 @@ public enum TransferSide : byte
 
 /// <summary>
 /// What the function that makes a transfer's button sees of it (design §13.1, "Transfer"): what it does, and whether it can be
-/// pressed. The transfer makes the button around the content the function returns, and names it.
+/// pressed. The function makes the whole button; the transfer disables it while it cannot be pressed and names it.
 /// </summary>
 /// <param name="Move">What the button does.</param>
 /// <param name="IsEnabled">Whether the button can be pressed: a move button while its list has a checked item that can be chosen, a
@@ -62,8 +62,8 @@ public readonly record struct TransferButtonLook(TransferMove Move, IReadOnlySig
 }
 
 /// <summary>
-/// What the function that makes the box and the mark of a transfer list's "all" check box sees of it (design §13.1, "Transfer",
-/// decision (9)): the list, the check of all its items that can be chosen, and the numbers a header shows.
+/// What the function that makes a transfer list's "all" check box sees of it (design §13.1, "Transfer", decision (9)): the list,
+/// the check of all its items that can be chosen, and the numbers a header shows.
 /// </summary>
 /// <param name="Side">The list.</param>
 /// <param name="Checked">Whether all the items of the list that can be chosen are checked: <see langword="true"/> for all,
@@ -119,9 +119,23 @@ public sealed record TransferOptions<T>
 
     /// <summary>
     /// Gets a value indicating whether each list has a search field above it that shows only the items whose text contains what is
-    /// typed, in either case. <see langword="false"/> by default.
+    /// typed, in either case. <see langword="false"/> by default. While it is <see langword="false"/>,
+    /// <see cref="SearchField"/> is not called.
     /// </summary>
     public bool Search { get; init; }
+
+    /// <summary>
+    /// Gets what makes a list's search field from the text typed in it, written both ways, while <see cref="Search"/> is
+    /// <see langword="true"/>; <see langword="null"/>, the default, makes
+    /// <see cref="Primitive.SearchField(Signal{string}, SearchFieldOptions?)"/>. It is called once for each list.
+    /// </summary>
+    public Func<Signal<string>, Element>? SearchField { get; init; }
+
+    /// <summary>
+    /// Gets when the lists' scroll bars show, how thick they are, and what draws them, as
+    /// <see cref="ListBoxOptions{T, TKey}.ScrollBars"/> gives a list box's; <see langword="null"/> for the defaults.
+    /// </summary>
+    public ScrollBarOptions? ScrollBars { get; init; }
 
     /// <summary>
     /// Gets whether an item can be chosen; <see langword="null"/>, the default, lets every item be chosen. An item that cannot is
@@ -141,8 +155,13 @@ public sealed record TransferOptions<T>
     public Element TargetTitle { get; init; }
 
     /// <summary>
-    /// Gets what makes the content of a list's "all" check box, its box and its mark; <see langword="null"/>, the default, makes an
-    /// empty box. It is called once for each list that has the check box.
+    /// Gets what makes a list's "all" check box from what it looks like and its value, written both ways; <see langword="null"/>,
+    /// the default, makes <see cref="Primitive.Checkbox(Element, Signal{bool?}, CheckboxOptions?)"/> around an empty box. It is
+    /// called once for each list that has the check box. The value follows <see cref="TransferHeaderLook.Checked"/>; a write of
+    /// <see langword="true"/> checks all the list's items that can be chosen, of <see langword="false"/> unchecks them, and of
+    /// <see langword="null"/> changes no check and shows the checks again. The first node of the element made that takes the focus
+    /// is the check box's node, which the transfer disables while the list has no item that can be chosen and names "Select all":
+    /// return a check box, or an element that only wraps one.
     /// </summary>
-    public Func<TransferHeaderLook, Element>? Header { get; init; }
+    public Func<TransferHeaderLook, Signal<bool?>, Element>? Header { get; init; }
 }

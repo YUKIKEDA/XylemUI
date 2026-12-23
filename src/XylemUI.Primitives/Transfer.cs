@@ -21,7 +21,7 @@ public static partial class Primitive
     /// or to the other when that one is empty. The items of each list keep the order of <paramref name="items"/>. Assistive technology
     /// reads the lists as list boxes that select many items, named by their titles, the buttons by the window's language ("Move
     /// selected right", "Move selected left", "Remove"), and the "all" check box as "Select all". It has no look of its own: the
-    /// functions give the rows', the buttons', and the check boxes' content.
+    /// functions make the rows' looks and the buttons, and the options the check boxes and the search fields.
     /// </summary>
     /// <typeparam name="T">The type of an item.</typeparam>
     /// <typeparam name="TKey">The type of an item's key, which tells the items apart.</typeparam>
@@ -31,7 +31,10 @@ public static partial class Primitive
     /// shows nowhere.</param>
     /// <param name="textOf">The text of an item, which typing finds a row by and the search matches.</param>
     /// <param name="row">Makes the look of a row, as a list box's; a checked row has the pseudo-state <c>Selected</c>.</param>
-    /// <param name="button">Makes the content of a button.</param>
+    /// <param name="button">Makes a button from what it looks like and what a press runs. The first node of the element made that
+    /// takes the focus is the button's node, which the transfer disables while it cannot be pressed, names, and gives the focus back
+    /// from: return a <see cref="Button(Element, Action)"/>, or an element that only wraps one. A one-way row's remove button is
+    /// taken out of the order of Tab.</param>
     /// <param name="options">The settings; the defaults when <see langword="null"/>.</param>
     /// <returns>The transfer.</returns>
     /// <exception cref="InvalidOperationException">No window's root function is running, or there is no current scope.</exception>
@@ -41,7 +44,7 @@ public static partial class Primitive
         Signal<IReadOnlySet<TKey>> target,
         Func<T, string> textOf,
         Func<ListRowLook<T>, Element> row,
-        Func<TransferButtonLook, Element> button,
+        Func<TransferButtonLook, Action, Element> button,
         TransferOptions<T>? options = null
     )
         where TKey : notnull
@@ -70,7 +73,7 @@ public static partial class Primitive
         Signal<IReadOnlySet<TKey>> target,
         Func<T, string> textOf,
         Func<ListRowLook<T>, Element> row,
-        Func<TransferButtonLook, Element> button,
+        Func<TransferButtonLook, Action, Element> button,
         TransferOptions<T> options
     ) : INodeWatcher
         where TKey : notnull
@@ -150,7 +153,7 @@ public static partial class Primitive
 
             if (query is not null)
             {
-                parts.Add(SearchField(query));
+                parts.Add(options.SearchField is { } field ? field(query) : SearchField(query));
             }
 
             Element list = ListBox(
@@ -163,6 +166,7 @@ public static partial class Primitive
                         IsEnabled = options.IsEnabled,
                         TextOf = textOf,
                         OnInvoke = checks ? null : Remove,
+                        ScrollBars = options.ScrollBars,
                     }
                 )
                 .FlexGrow(1)
@@ -296,40 +300,45 @@ public static partial class Primitive
                 {
                     CheckAll(side, Untracked(side.Shown));
                 }
-                else
+                else if (pressed == false)
                 {
                     side.Checks.Clear();
                 }
 
-                // A press that changed no check (a list whose items are all disabled) shows the checks again.
+                // A write of null, or one that changed no check (a list whose items are all disabled), shows the checks again.
                 box.Set(Untracked(side.All));
             });
             var look = new TransferHeaderLook(side.Which, side.All, side.CheckedCount, Computed.Create(() => side.Shown.Get().Count));
             IReadOnlySignal<PrimitiveStrings> strings = _strings;
 
             // A list with no item that can be chosen has its check box disabled, as Ant Design's (list.tsx line 265).
-            Element check = Checkbox(options.Header?.Invoke(look) ?? Box(), box)
+            Element made = options.Header is { } header ? header(look, box) : Checkbox(Box(), box);
+            var check = new Element(tree, FirstFocusable(tree, made.Node));
+            _ = check
                 .Disabled(Computed.Create(() => EnabledCount(side) == 0))
                 .Accessible(Computed.Create(() => new AccessibilityInfo { Name = strings.Get().TransferSelectAllLabel }));
-            return title.IsNone ? Row(check) : Row(check, title);
+            return title.IsNone ? Row(made) : Row(made, title);
         }
 
         // A button that moves the checked items of a list to the other.
         private Element MoveButton(Side from, TransferMove move)
         {
             Computed<bool> enabled = Computed.Create(() => from.CheckedCount.Get() > 0);
-            Element element = Button(button(new TransferButtonLook(move, enabled)), () => Move(from, move))
-                .Disabled(Computed.Create(() => !enabled.Get()));
+            Element made = button(new TransferButtonLook(move, enabled), () => Move(from, move));
+            var element = new Element(tree, FirstFocusable(tree, made.Node));
             from.Button = element.Node;
             IReadOnlySignal<PrimitiveStrings> strings = _strings;
-            return element.Accessible(
-                Computed.Create(() =>
-                    new AccessibilityInfo
-                    {
-                        Name = move == TransferMove.ToTarget ? strings.Get().TransferMoveRightLabel : strings.Get().TransferMoveLeftLabel,
-                    }
-                )
-            );
+            _ = element
+                .Disabled(Computed.Create(() => !enabled.Get()))
+                .Accessible(
+                    Computed.Create(() =>
+                        new AccessibilityInfo
+                        {
+                            Name = move == TransferMove.ToTarget ? strings.Get().TransferMoveRightLabel : strings.Get().TransferMoveLeftLabel,
+                        }
+                    )
+                );
+            return made;
         }
 
         // Moves the checked items of a list that can be chosen to the other list, empties the list's checks, and gives the focus
@@ -376,13 +385,17 @@ public static partial class Primitive
         {
             IReadOnlySignal<T> item = look.Item;
             Computed<bool> enabled = Computed.Create(() => Enabled(item.Get()));
-            Element remove = Box(button(new TransferButtonLook(TransferMove.Remove, enabled)))
-                .OnClick(() => Remove(key(Untracked(item))))
-                .Disabled(Computed.Create(() => !enabled.Get()));
-            NodeHandle node = remove.Node;
+            Element made = button(new TransferButtonLook(TransferMove.Remove, enabled), () => Remove(key(Untracked(item))));
+
+            // The row takes the focus and Enter, so the button is no stop of Tab, whatever the function made: a press still presses
+            // it, and assistive technology still reads it as a named button.
+            var remove = new Element(tree, FirstFocusable(tree, made.Node));
             IReadOnlySignal<PrimitiveStrings> strings = _strings;
-            _ = Effect.Create(() => tree.SetPartAccessibility(node, Roles.Button with { Name = strings.Get().TransferRemoveLabel }));
-            return Row(row(look).FlexGrow(1), remove);
+            _ = remove
+                .Focusable(false)
+                .Disabled(Computed.Create(() => !enabled.Get()))
+                .Accessible(Computed.Create(() => new AccessibilityInfo { Name = strings.Get().TransferRemoveLabel }));
+            return Row(row(look).FlexGrow(1), made);
         }
 
         // Takes an item out of the target list, when it can be chosen.
