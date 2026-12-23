@@ -206,6 +206,7 @@ public static partial class Primitive
             Computed<IReadOnlyList<T>> shown = Computed.Create<IReadOnlyList<T>>(() => Shown(which, query));
             var side = new Side(which, shown, new SelectionModel<TKey>(checks ? SelectionMode.Multiple : SelectionMode.Single));
             side.CheckedCount = Computed.Create(() => CountChecked(side));
+            side.ShownCount = Computed.Create(() => side.Shown.Get().Count);
             side.All = Computed.Create(() => AllOf(side));
             if (checks)
             {
@@ -233,6 +234,7 @@ public static partial class Primitive
                         TextOf = textOf,
                         OnInvoke = checks ? null : Remove,
                         ScrollBars = options.ScrollBars,
+                        RubberBandLook = options.RubberBandLook,
                     }
                 )
                 .FlexGrow(1)
@@ -246,7 +248,7 @@ public static partial class Primitive
             Element panel;
             if (options.Panel is { } arrange)
             {
-                panel = arrange(new TransferPanelLook(which, header, search, list));
+                panel = arrange(new TransferPanelLook(which, header, search, list, side.ShownCount));
                 RequirePlaced(panel, nameof(TransferOptions<T>.Panel), header, search, list);
             }
             else
@@ -393,7 +395,7 @@ public static partial class Primitive
                 // A write of null, or one that changed no check (a list whose items are all disabled), shows the checks again.
                 box.Set(Untracked(side.All));
             });
-            var look = new TransferHeaderLook(side.Which, side.All, side.CheckedCount, Computed.Create(() => side.Shown.Get().Count));
+            var look = new TransferHeaderLook(side.Which, side.All, side.CheckedCount, side.ShownCount);
             IReadOnlySignal<PrimitiveStrings> strings = _strings;
 
             // A list with no item that can be chosen has its check box disabled, as Ant Design's (list.tsx line 265).
@@ -402,7 +404,7 @@ public static partial class Primitive
             _ = check
                 .Disabled(Computed.Create(() => EnabledCount(side) == 0))
                 .Accessible(Computed.Create(() => new AccessibilityInfo { Name = strings.Get().TransferSelectAllLabel }));
-            return title.IsNone ? Row(made) : Row(made, title);
+            return (title.IsNone ? Row(made) : Row(made, title)).AlignItems(AlignItems.Center);
         }
 
         // A button that moves the checked items of a list to the other.
@@ -480,6 +482,13 @@ public static partial class Primitive
                 .Focusable(false)
                 .Disabled(Computed.Create(() => !enabled.Get()))
                 .Accessible(Computed.Create(() => new AccessibilityInfo { Name = strings.Get().TransferRemoveLabel }));
+            if (options.RemovableRow is { } arrange)
+            {
+                Element arranged = arrange(look, made);
+                RequirePlaced(arranged, nameof(TransferOptions<T>.RemovableRow), made);
+                return arranged;
+            }
+
             return Row(row(look).FlexGrow(1), made);
         }
 
@@ -535,6 +544,8 @@ public static partial class Primitive
             public SelectionModel<TKey> Checks => checks;
 
             public Computed<int> CheckedCount { get; set; } = null!;
+
+            public Computed<int> ShownCount { get; set; } = null!;
 
             public Computed<bool?> All { get; set; } = null!;
 

@@ -99,7 +99,9 @@ public readonly record struct TransferHeaderLook(
 /// when that list has no title.</param>
 /// <param name="Search">The search field, or none while <see cref="TransferOptions{T}.Search"/> is off.</param>
 /// <param name="List">The list box.</param>
-public readonly record struct TransferPanelLook(TransferSide Side, Element Header, Element Search, Element List)
+/// <param name="Count">The number of the items the list shows, the search's matches while it has one: 0 for a panel that may show
+/// that it is empty.</param>
+public readonly record struct TransferPanelLook(TransferSide Side, Element Header, Element Search, Element List, IReadOnlySignal<int> Count)
 {
     /// <inheritdoc/>
     public override string ToString()
@@ -180,6 +182,22 @@ public sealed record TransferOptions<T>
     /// <see cref="ListBoxOptions{T, TKey}.ScrollBars"/> gives a list box's; <see langword="null"/> for the defaults.
     /// </summary>
     public ScrollBarOptions? ScrollBars { get; init; }
+
+    /// <summary>
+    /// Gets what makes the rectangle a rubber band draws over a list's rows, as
+    /// <see cref="ListBoxOptions{T, TKey}.RubberBandLook"/> gives a list box's; <see langword="null"/>, the default, draws none.
+    /// </summary>
+    public Func<Element>? RubberBandLook { get; init; }
+
+    /// <summary>
+    /// Gets the look of a row of a one-way target list, as <see cref="TokenFieldOptions{T}.Chip"/> gives a chip's: given the row's
+    /// look and its remove button, it returns the row, the node the list makes take the focus, with the button in it;
+    /// <see langword="null"/>, the default, makes a row of the row function's look, grown, and the button. It is called once for each
+    /// row the list makes, and makes the row's content itself, since a theme's row function draws the rows of a list with check
+    /// boxes. A row without the button throws <see cref="InvalidOperationException"/> when the list makes it. The button's name, its disabled state, that
+    /// Tab does not stop at it, and where the focus goes after a removal stay the transfer's.
+    /// </summary>
+    public Func<ListRowLook<T>, Element, Element>? RemovableRow { get; init; }
 
     /// <summary>
     /// Gets whether an item can be chosen; <see langword="null"/>, the default, lets every item be chosen. An item that cannot is
