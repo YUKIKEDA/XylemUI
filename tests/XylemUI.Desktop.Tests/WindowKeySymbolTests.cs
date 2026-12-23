@@ -64,6 +64,9 @@ public sealed class WindowKeySymbolTests
 
         keyboard.Press(window, new SymbolKey(VK.VK_F12, Shift: false, AltGr: false), control: true, alt: false);
 
+        // The app's frame ends before the assertions: one left would throw from the app's disposal in the place of theirs.
+        _ = app.PumpAndSettle();
+
         Assert.True(symbols.Count >= 5, $"The layout types {symbols.Count} of the symbols.");
         Assert.Equal(symbols, picked);
         Assert.Equal(["F12 "], keys);
@@ -105,6 +108,9 @@ public sealed class WindowKeySymbolTests
 
         keyboard.Press(window, at, control: true, alt: true);
         keyboard.Press(window, keyboard.KeyOf('-')!.Value, control: true, alt: true);
+
+        // The app's frame ends before the assertions: one left would throw from the app's disposal in the place of theirs.
+        _ = app.PumpAndSettle();
 
         Assert.Equal(["Q @"], keys);
         Assert.Equal([true, false], prefers);
