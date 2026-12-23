@@ -68,10 +68,13 @@ public sealed class FluentPropertyGridTests
 
         Assert.Equal(titleBox.X + titleBox.Width - 17, editor.X + editor.Width, 0.5f);
         Assert.Equal(titleBox.Y + titleBox.Height + 4, BoxOf(app, size).Y, 0.5f);
-        TextStyle name = app.Tree.TextStyleOf(Text(app, "Title"));
-        TextStyle description = app.Tree.TextStyleOf(Text(app, "The text in the window's title bar"));
-        Assert.Equal((14f, c.ColorNeutralForeground1), (name.Size, name.Color));
-        Assert.Equal((12f, c.ColorNeutralForeground2), (description.Size, description.Color));
+
+        // The colors are on the boxes, which pass them to the text: the name takes the row's, the description its box's.
+        NodeHandle descriptionText = Text(app, "The text in the window's title bar");
+        Assert.Equal(14f, app.Tree.TextStyleOf(Text(app, "Title")).Size);
+        Assert.Equal((Color?)c.ColorNeutralForeground1, Visual(app, title).Foreground);
+        Assert.Equal(12f, app.Tree.TextStyleOf(descriptionText).Size);
+        Assert.Equal((Color?)c.ColorNeutralForeground2, Visual(app, app.Tree.Nodes.GetRef(descriptionText).Parent).Foreground);
     }
 
     /// <summary>
@@ -152,6 +155,76 @@ public sealed class FluentPropertyGridTests
         Assert.Equal((24f, 24f), (button.Width, button.Height));
         Assert.Equal(name.X + name.Width + 4, button.X, 0.5f);
         Assert.True(button.X + button.Width <= editor.X, $"{button} {editor}");
+    }
+
+    /// <summary>
+    /// A row narrower than 476 wraps its editor below its name and description, as a settings row does: 8 below the text, at the
+    /// row's content start.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The grid of the rows' test, 440 wide.
+    ///
+    /// Steps:
+    /// - Settle; read the row "Title", its description, and its editor.
+    ///
+    /// Expected:
+    /// - The editor 17 from the row's start (the padding 16 and the border 1), its top 8 below the description's bottom.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task NarrowRow_WrapsTheEditorBelowTheText()
+    {
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() => Grid(width: 440), Options(Light) with { Width = 680, Height = 600 });
+        _ = app.PumpAndSettle();
+        FluentColors c = FluentTheme.Create(ThemeVariant.Light, Density.Standard, null).Colors;
+        Rect row = BoxOf(app, RowOf(app, "Title", c.ColorNeutralCardBackground));
+        Rect description = BoxOf(app, Text(app, "The text in the window's title bar"));
+        Rect editor = BoxOf(app, app.Find("Title").Node);
+
+        Assert.Equal(row.X + 17, editor.X, 0.5f);
+        Assert.Equal(description.Y + description.Height + 8, editor.Y, 0.5f);
+    }
+
+    /// <summary>
+    /// By default the list takes Fluent's scroll bars: the track and the thumb of its vertical bar are drawn by the theme.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The grid of the rows' test, 200 high, so that its list scrolls; no options.
+    ///
+    /// Steps:
+    /// - Settle; read the nodes under the list's vertical scroll bar.
+    ///
+    /// Expected:
+    /// - At least two of them (the track and the thumb) have a draw function, which the Primitives' plain boxes do not have.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task ScrollBars_ByDefault_AreFluents()
+    {
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() => Grid(height: 200), Options(Light) with { Width = 680, Height = 600 });
+        _ = app.PumpAndSettle();
+        NodeHandle bar = app.FindByRole(SemanticsRole.ScrollBar)
+            .Single(e => app.Frames.WindowBox(e.Node).Height > app.Frames.WindowBox(e.Node).Width)
+            .Node;
+        int drawn = 0;
+        Count(app.Tree.Nodes.GetRef(bar).FirstChild);
+
+        Assert.True(drawn >= 2, $"{drawn}");
+
+        void Count(NodeHandle node)
+        {
+            for (NodeHandle at = node; !at.IsNone; at = app.Tree.Nodes.GetRef(at).NextSibling)
+            {
+                if (app.Tree.Nodes.GetRef(at).Visual?.Draw is not null)
+                {
+                    drawn++;
+                }
+
+                Count(app.Tree.Nodes.GetRef(at).FirstChild);
+            }
+        }
     }
 
     /// <summary>
@@ -265,7 +338,7 @@ public sealed class FluentPropertyGridTests
     /// - Settle; read "Title"'s row and name.
     ///
     /// Expected:
-    /// - The row on ButtonFace with a border of ButtonText; the name ButtonText.
+    /// - The row on ButtonFace with a border of ButtonText; the row's text ButtonText.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -283,7 +356,7 @@ public sealed class FluentPropertyGridTests
         NodeVisual row = Visual(app, RowOf(app, "Title", Black.ButtonFace));
 
         Assert.Equal((Paint?)Black.ButtonText, row.BorderPaint);
-        Assert.Equal(Black.ButtonText, app.Tree.TextStyleOf(Text(app, "Title")).Color);
+        Assert.Equal((Color?)Black.ButtonText, row.Foreground);
     }
 
     /// <summary>
@@ -388,7 +461,7 @@ public sealed class FluentPropertyGridTests
         await app.MatchesGoldenAsync(golden);
     }
 
-    private static Element Grid(PropertyGridOptions? options = null, float height = 560)
+    private static Element Grid(PropertyGridOptions? options = null, float height = 560, float width = 640)
     {
         Signal<string> title = Signal.Create("Draft");
         PropertyItem[] items =
@@ -405,7 +478,7 @@ public sealed class FluentPropertyGridTests
             },
             new("Encoding", "Files", () => Fluent.TextField(Signal.Create("UTF-8")).TestId("Encoding")),
         ];
-        return Fluent.PropertyGrid(Signal.Create<IReadOnlyList<PropertyItem>>(items), item => item.Name, options).Width(640).Height(height);
+        return Fluent.PropertyGrid(Signal.Create<IReadOnlyList<PropertyItem>>(items), item => item.Name, options).Width(width).Height(height);
     }
 
     private static SystemAppearance Appearance(ThemeVariant variant) =>

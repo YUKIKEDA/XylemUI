@@ -230,8 +230,11 @@ public static partial class Fluent
         public Element PropertyRow(PropertyRowLook parts)
         {
             (_header, _description) = (parts.Name, parts.Description);
+
+            // The description in the box that Apply gives its color and its disabled look, as in Body.
+            _descriptionBox = Box(parts.Description);
             Element title = Row(parts.Name, parts.Reset).AlignItems(AlignItems.Center).Gap(ResetGap);
-            Element text = parts.Message is { } message ? Column(title, parts.Description, message) : Column(title, parts.Description);
+            Element text = parts.Message is { } message ? Column(title, _descriptionBox, message) : Column(title, _descriptionBox);
             Element body = Lay(text, parts.Editor);
             _ = Effect.Create(() => Apply(_theme.Get()));
             return body;
