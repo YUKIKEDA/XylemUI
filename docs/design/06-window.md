@@ -462,6 +462,7 @@ public static class XylemApp
     [UiThreadOnly] public static void Provide<T>(Context<T> key, T value);         // MW1-b。start の中で、最初の窓の前だけ
     [UiThreadOnly] public static void OnAction<TAction>(ActionHandler<TAction> handler, Func<TAction, bool>? can = null)
         where TAction : class, IAction;   // MW1-f。can は行 B1 の OnActionsOf<T> と同じ形（PR #921 でオーナーが決定）。下の「キーとフォーカス」
+        // 受け手を付けると、TAction の組も登録する（Issue #1604。§7「使わない部品の動作を exe に入れない」の「登録する口」）
 }
 
 // XylemUI（Core）。XylemUI.Testing の HeadlessApp も使うので、XylemUI.Desktop から Core へ移す
