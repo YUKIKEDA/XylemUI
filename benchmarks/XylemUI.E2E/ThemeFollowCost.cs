@@ -402,6 +402,7 @@ internal static class ThemeFollowCost
             _core = new WindowCore(_text, _settings, null, null, null, null);
             _tree = _core.Tree;
             _body = () => _tree.AppendChild(_holder.Node, MakeGrid().Node);
+
             // In one batch, as an app's parts are made by its root function, a Show, a For, or a handler (Issue #1614).
             Action make = () => _scope = Scope.Create(_body);
             _build = () => ReactiveRuntime.Batch(make);
