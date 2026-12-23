@@ -1159,7 +1159,7 @@ public readonly record struct GlyphBox(int Left, int Top, int Width, int Height,
 
 ### 5.0.6 ネイティブの部品（D12 の Grill、Issue #172）
 
-WebView のように、OS が自分で描く部品を UI の木の矩形に置く形を決める。外部サーフェス（§5.0.5）は、アプリが自分で描いた絵を渡す口で、ここで扱うのは、絵を XylemUI が受け取れない部品である。Windows の WebView2 には、頁の絵を D3D のテクスチャで渡す公開の口が無い（下の「WebView2 の 2 つの置き方」）。v1 で公開するのは WebView の部品だけで、パッケージ `XylemUI.WebView`（行 WV1）に置く。
+WebView のように、OS が自分で描く部品を UI の木の矩形に置く形を決める。外部サーフェス（§5.0.5）は、アプリが自分で描いた絵を渡す口で、ここで扱うのは、絵を XylemUI が受け取れない部品である。Windows の WebView2 には、頁の絵を D3D のテクスチャで渡す公開の口が無い（下の「WebView2 の 2 つの置き方」）。v1 で公開するのは WebView の部品だけで、別のパッケージ `XylemUI.WebView`（行 WV1）に置く（決定 9）。
 
 **決定（2026-12-23 にオーナーが決定、[Issue #172 の記録](https://github.com/YUKIKEDA/XylemUI/issues/172#issuecomment-7993550979)）:**
 
@@ -1171,6 +1171,11 @@ WebView のように、OS が自分で描く部品を UI の木の矩形に置�
 6. **汎用の口:** HWND を持つほかのネイティブ部品（地図の SDK など）を置く口は、今は公開しない。置く仕組みは内部に持ち、要る時に行を足して公開する。
 7. **ローダー:** 公式の静的ライブラリ `WebView2LoaderStatic.lib`（パッケージ `Microsoft.Web.WebView2` 1.0.3912.50 の `build/native/x64` にある名前。EDGE の文書は `WebView2Loader.lib` と書く）を、`XylemUI.WebView` に静的にリンクする。配る物は exe 1 つのままである（EDGE `how-to/static.md` 11〜38 行目、`concepts/distribution.md` 341〜350 行目）。
 8. **a11y:** 頁の中身を、読み上げソフトに WebView のノードの下で伝えるため、AccessKit に変更を出す（下の「AccessKit と UIA」）。XylemUI の中で AccessKit の根を包む形は採らない。上流は外の人のプルリクエストを受けないので、行 AX2 と同じく、オーナーが書く issue とコメントで出し、今はフォークしない（§4.4.1「行 AX2 まで待つもの」、決定（Issue #912））。
+
+**決定（2026-12-23 にオーナーが決定。9 は [Issue #172 のパッケージの記録](https://github.com/YUKIKEDA/XylemUI/issues/172#issuecomment-7996765487)、10 は [Issue #172 の入力から画面までの記録](https://github.com/YUKIKEDA/XylemUI/issues/172#issuecomment-7996808806)）:**
+
+9. **パッケージ:** WebView の部品は、Primitives でなく別のパッケージ `XylemUI.WebView` に置く。WebView を使わないアプリの exe は変わらない（§11.3 の配布物の大きさの目標）。
+10. **入力から画面まで:** WebView を置いた窓は、Mica の窓と同じく §11.3 の入力から画面までの目標の対象から外す。DirectComposition で描く不透明の窓は、行 TB1 で中央値 25.8・25.9 ms、p95 33.1・33.6 ms だった（§6.0.2「遅れ」の表）。目標は中央値 20.0 ms 以下、p95 33.3 ms 以下である。
 
 **オーナーに改めて伺うこと（同じ記録の「改めて伺う条件」）:**
 
@@ -1222,10 +1227,9 @@ WebView のように、OS が自分で描く部品を UI の木の矩形に置�
 
 **作りの形（提案（オーナーの確認待ち））:**
 
-- 部品は `XylemUI.WebView` に置き、WebView を使わないアプリの exe を変えない（§11.3 の配布物の大きさの目標）。COM は TerraFX と同じく vtable を自分の宣言で呼び、NuGet の .NET の包み（`Microsoft.Web.WebView2.Core`）は使わない（§2.9、反射を使わない規則）。
+- COM は TerraFX と同じく vtable を自分の宣言で呼び、NuGet の .NET の包み（`Microsoft.Web.WebView2.Core`）は使わない（§2.9、反射を使わない規則）。この点は、包みが NativeAOT で動くかを行 NV0 で確かめてから伺う。
 - WebView の公開 API は UI スレッドだけで呼べる（§2.12）。WebView2 の知らせは UI スレッドに届く。
 - 窓が最後の WebView を外しても、閉じるまで DirectComposition のままにする（2 度目の切り替えのちらつきを避ける）。
-- WebView を置いた窓は、Mica の窓と同じく DirectComposition で描くので、§11.3 の入力から画面までの目標（Mica の窓は決定（Issue #995 の問い 7）で外した）との関係を行 NV0 で測る。外れるなら、Mica と同じ扱いにするかを伺う。
 - 任意の形の切り抜き（行 R5 の `Path`）は DirectComposition の visual に無いので、WebView には、その形を囲む角の丸い矩形で切る。
 - WebView にフォーカスがある間、アプリのキーマップに無いキーと、窓の既定の動作（§7）は頁に渡す。メニューバーに入る Alt と F10（§7「Alt とメニューのキー」）は、キーマップと同じに XylemUI が受ける。
 - `HWND_MESSAGE` の窓は使わない（REF `icorewebview2environment3.md` 51 行目）。
@@ -1239,6 +1243,7 @@ WebView のように、OS が自分で描く部品を UI の木の矩形に置�
 - visual の形で、キーと日本語入力が WebView2 自身の窓に行くこと。
 - WebView2 自身のポップアップ（`select` の一覧、右クリックのメニュー）がどう出るか。
 - 何もしない時に、頁の中身が UIA の木のどこに出るか（Issue #912）。
+- NuGet の .NET の包み（`Microsoft.Web.WebView2.Core`）が、NativeAOT の発行で警告なく作れて動くか（上の「作りの形」の COM の呼び方を伺う前に）。
 - macOS（WKWebView）と Linux（WebKitGTK）の置き方。今夜は読んでいない。行 WV2・WV3 で読む。
 
 **行:** NV0（spike）→ NV1（Windows のネイティブ部品の土台、内部）→ NV2（a11y の埋め込み）と WV1（`XylemUI.WebView`、Windows）→ WV2（macOS）・WV3（Linux）。`docs/roadmap.md` の表に書く。
