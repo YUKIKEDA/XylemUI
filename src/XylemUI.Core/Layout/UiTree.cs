@@ -2763,7 +2763,7 @@ internal sealed partial class UiTree
             Actions.OrderChanged();
             if (!focusable)
             {
-                Focus.Lose(node);
+                Focus.Lose(node, subtree: false);
             }
 
             // A node that takes the focus has a node of the accessibility tree, a Group when it has no role of its own.
