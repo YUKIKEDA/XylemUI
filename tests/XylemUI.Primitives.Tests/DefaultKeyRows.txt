@@ -465,3 +465,5 @@ up | TabOverviewGrid | taboverview::FocusAbove
 down | TabOverviewGrid | taboverview::FocusBelow
 enter | TabOverviewGrid | taboverview::Select
 delete | TabOverviewGrid | taboverview::CloseTab
+enter | ShortcutInput | shortcut_input::StartRecording
+delete | ShortcutInput | shortcut_input::ClearKeystrokes
