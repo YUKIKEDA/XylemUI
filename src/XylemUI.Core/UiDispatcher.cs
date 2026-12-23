@@ -30,6 +30,9 @@ public sealed class UiDispatcher : IUiDispatcher
     private readonly ConcurrentQueue<WorkItem> _queue = new();
     private readonly Action _wake;
 
+    // Whether the host that drained the queue has ended (Close): nothing drains it until a host opens it again.
+    private volatile bool _closed;
+
     /// <summary>
     /// Initializes a new instance of the <see cref="UiDispatcher"/> class.
     /// </summary>
@@ -176,6 +179,69 @@ public sealed class UiDispatcher : IUiDispatcher
     /// <param name="batched">Whether it runs in a batch of its own; <see langword="false"/> only for <see cref="UnbatchedSynchronizationContext"/>.</param>
     internal void PostCallback(SendOrPostCallback callback, object? state, bool batched = true) =>
         Enqueue(new WorkItem(null, null, callback, state, batched));
+
+    /// <summary>
+    /// Queues a callback as <see cref="PostCallback"/> does and waits until the UI thread has run it. Called off the UI thread
+    /// (<see cref="UiSynchronizationContext.Send"/>).
+    /// </summary>
+    /// <param name="callback">The callback.</param>
+    /// <param name="state">The object passed to <paramref name="callback"/>.</param>
+    /// <param name="batched">Whether it runs in a batch of its own.</param>
+    /// <exception cref="OperationCanceledException">The host ended before the callback ran: it never runs.</exception>
+    internal void SendCallback(SendOrPostCallback callback, object? state, bool batched)
+    {
+        var request = new SendRequest(callback, state);
+        try
+        {
+            PostCallback(SendRequest.RunCallback, request, batched);
+        }
+        catch
+        {
+            // The wake threw, and the caller gets its exception: the callback queued does not run behind its back.
+            request.Cancel();
+            throw;
+        }
+
+        // Close sets the flag and then reads the queue, and here the request is queued and then the flag is read: with a fence
+        // between the two on each side, one of them sees the other.
+        Interlocked.MemoryBarrier();
+        if (_closed)
+        {
+            request.Cancel();
+        }
+
+        request.Wait();
+    }
+
+    /// <summary>
+    /// Tells the queue that a host drains it again after <see cref="Close"/>. A queue is open when it is made, before its host's loop
+    /// runs: what is sent to it then waits for the loop.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
+    [UiThreadOnly]
+    internal void Open()
+    {
+        UiThread.VerifyAccess();
+        _closed = false;
+    }
+
+    /// <summary>
+    /// Tells the queue that its host has ended, so that no worker waits for the UI thread for ever: each
+    /// <see cref="UiSynchronizationContext.Send"/> that waits, and each made until <see cref="Open"/>, ends with
+    /// <see cref="OperationCanceledException"/>. What was posted stays queued.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
+    [UiThreadOnly]
+    internal void Close()
+    {
+        UiThread.VerifyAccess();
+        _closed = true;
+        Interlocked.MemoryBarrier();
+        foreach (WorkItem item in _queue)
+        {
+            (item.State as SendRequest)?.Cancel();
+        }
+    }
 
     private void Enqueue(WorkItem item)
     {
