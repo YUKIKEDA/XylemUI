@@ -4043,7 +4043,7 @@ PR #1489 の問い 1〜5 は、2026-12-20 にオーナーが決めた（[PR #148
 - zed は、アプリのメニューバーをデータ（`Menu`・`MenuItem`、`crates/gpui/src/platform/app_menu.rs` 4〜12・76〜107 行目）で持ち、macOS では OS へ渡し、Windows と Linux では同じデータから窓の中のメニューを作る（`crates/title_bar/src/application_menu.rs` 55・126〜147 行目）。Flutter は `PlatformMenuBar`（`widgets/platform_menu_bar.dart` 453 行目）、Avalonia は `NativeMenu`（`Avalonia.Controls/NativeMenu.cs` 10 行目）を、窓の中のメニューとは別の型で持つ
 - **決定（問い 11）:** zed の形にする。アプリのメニューバーをデータ（題名・動作・キー・チェック・区切り・サブメニュー）で書き、Windows では同じデータから窓の中の `MenuBar` を作り、行 P06 で macOS へ書き出す。題名は問い 6 の辞書から読む。データの型の名前と形は、実装の 6 つ目の PR で書く（提案）
 
-**アプリのメニューのデータ（実装の 6 つ目の PR、Issue #1324。名前と形は提案（オーナーの確認待ち））**
+**アプリのメニューのデータ（実装の 6 つ目の PR、Issue #1324。型の名前はオーナーが決定（[#1723 の記録](https://github.com/YUKIKEDA/XylemUI/pull/1723#issuecomment-7990768128)）。ほかの名前と形は提案（オーナーの確認待ち））**
 
 問い 11 の形の細部である。同じデータを使う所は 3 つある。窓の中の `MenuBar`（この行）、トレイの OS のメニュー（行 D6、§6.0.3「トレイ」の `TrayIconOptions.Menu`。そこでは仮の名前 `AppMenuItem` で書いている）、macOS の OS のメニューバー（行 P06）である。
 
@@ -4052,9 +4052,9 @@ PR #1489 の問い 1〜5 は、2026-12-20 にオーナーが決めた（[PR #148
 // record にする。コマンドバーのデータ（CommandBarItem、§13.1「CommandBar」）と同じく、コンストラクターを自分で書く形にする。
 // positional record（record AppMenuAction(IAction action)）にはしない。その形では、コンストラクターの引数が、そのまま
 // 公開の property（action）になる。公開の property は、下に書いた Action・Title などだけである
-public abstract record AppMenuItem;                                  // 提案（オーナーの確認待ち）
+public abstract record AppMenuItem;                                  // 決定（PR #1723 の記録）
 
-public sealed record AppMenuAction : AppMenuItem                     // 提案（オーナーの確認待ち）
+public sealed record AppMenuAction : AppMenuItem                     // 決定（PR #1723 の記録）
 {
     public AppMenuAction(IAction action);
     public IAction Action { get; }
@@ -4062,7 +4062,7 @@ public sealed record AppMenuAction : AppMenuItem                     // 提案�
     public IReadOnlySignal<bool>? Checked { get; init; }             // null ならチェックの印を持たない
 }
 
-public sealed record AppMenuCommand : AppMenuItem                    // 提案（オーナーの確認待ち）。動作を持たない項目
+public sealed record AppMenuCommand : AppMenuItem                    // 決定（PR #1723 の記録）。動作を持たない項目
 {
     public AppMenuCommand(Func<string> title);
     public Func<string> Title { get; }
@@ -4071,7 +4071,7 @@ public sealed record AppMenuCommand : AppMenuItem                    // 提案�
     public IReadOnlySignal<bool>? Checked { get; init; }
 }
 
-public sealed record AppSubmenu : AppMenuItem                        // 提案（オーナーの確認待ち）
+public sealed record AppSubmenu : AppMenuItem                        // 決定（PR #1723 の記録）
 {
     public AppSubmenu(Func<string> title, Func<IReadOnlyList<AppMenuItem>> items);
     public Func<string> Title { get; }
@@ -4079,7 +4079,7 @@ public sealed record AppSubmenu : AppMenuItem                        // 提案�
     public bool Enabled { get; init; } = true;                       // 提案（オーナーの確認待ち）
 }
 
-public sealed record AppMenuSeparator : AppMenuItem                  // 提案（オーナーの確認待ち）
+public sealed record AppMenuSeparator : AppMenuItem                  // 決定（PR #1723 の記録）
 {
     public static AppMenuSeparator Instance { get; }
 }

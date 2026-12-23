@@ -131,7 +131,8 @@ public sealed class FluentMenuBarTests
     /// <remarks>
     /// Preconditions:
     /// - A wrapped app, light, with a data menu bar of one menu "Edit": an action entry "Copy" that names TextActions.Copy, a
-    ///   separator, a command entry "Wrap" checked, and a submenu "More" with one command entry. Below it, a focused text field.
+    ///   separator, a command entry "Wrap" checked, a submenu "More" with one command entry, and a disabled submenu "Gone". Below
+    ///   it, a focused text field.
     ///
     /// Steps:
     /// - Press F10 and Down; read the entries and their parts.
@@ -139,8 +140,11 @@ public sealed class FluentMenuBarTests
     /// Expected:
     /// - The entries are read as "Copy" with the keyboard shortcut "Ctrl+C", "Wrap" checked, and "More". "Copy" is at least 32 high,
     ///   colorNeutralForeground2 on colorNeutralBackground1; its keys end 8 before its right edge (its padding of 6 and the content's 2,
-    ///   as Fluent's secondary content), in caption1's size of colorNeutralForeground3, colorNeutralForeground3Hover under the pointer. "More" holds two chevrons of 20, the filled one hidden;
-    ///   its open look is the hovered one.
+    ///   as Fluent's secondary content), in caption1's size of colorNeutralForeground3, colorNeutralForeground3Hover under the
+    ///   pointer, and colorNeutralForeground3 still while the item is hovered. "More" holds two chevrons of 20 on each other, the
+    ///   filled one hidden at rest; while the item is hovered or its submenu open, the filled one shows (opacity 1) and the regular
+    ///   one hides (opacity 0); its open look is the hovered one. The disabled "Gone" keeps its regular chevron: neither has a look
+    ///   that follows the item.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -163,6 +167,7 @@ public sealed class FluentMenuBarTests
                                     static () => "More",
                                     static () => [new AppMenuCommand(static () => "Less") { OnSelect = static () => { } }]
                                 ),
+                                new AppSubmenu(static () => "Gone", static () => []) { Enabled = false },
                             ]
                     ),
                 ]);
@@ -194,6 +199,7 @@ public sealed class FluentMenuBarTests
         Assert.Equal(light.Typography.Caption1.FontSize, app.Tree.TextStyleOf(keys).Size);
         Assert.Equal(c.ColorNeutralForeground3, VisualOf(app, shown).Foreground);
         Assert.Equal(c.ColorNeutralForeground3Hover, VisualOf(app, shown).States!.Hovered!.Value.Foreground);
+        Assert.Equal(c.ColorNeutralForeground3, VisualOf(app, shown).States!.Group!.Hovered!.Value.Foreground);
 
         NodeVisual moreLook = Visual(app, more);
         Assert.Equal(moreLook.States!.Hovered, moreLook.States.Rare!.Open);
@@ -203,6 +209,69 @@ public sealed class FluentMenuBarTests
         Assert.Equal((20f, 20f), (app.Tree.GetRect(chevrons).Width, app.Tree.GetRect(chevrons).Height));
         Assert.Equal((1f, 0f), (VisualOf(app, regular).Opacity, VisualOf(app, filled).Opacity));
         Assert.Equal(app.Tree.GetRect(regular), app.Tree.GetRect(filled));
+        GroupStyles filledLooks = VisualOf(app, filled).States!.Group!;
+        GroupStyles regularLooks = VisualOf(app, regular).States!.Group!;
+        Assert.Equal((1f, 1f), (filledLooks.Hovered!.Value.Opacity, filledLooks.Rare!.Open!.Value.Opacity));
+        Assert.Equal((0f, 0f), (regularLooks.Hovered!.Value.Opacity, regularLooks.Rare!.Open!.Value.Opacity));
+
+        Element gone = Assert.Single(app.FindByRole(SemanticsRole.MenuItem, "Gone"));
+        NodeHandle goneRegular = First(app, app.Tree.Nodes.GetRef(First(app, gone.Node)).LastChild);
+        NodeHandle goneFilled = app.Tree.Nodes.GetRef(goneRegular).NextSibling;
+
+        // A node with no look of its own has no visual: the regular chevron of the disabled item is drawn as it is.
+        NodeVisual? goneRegularLook = app.Tree.Nodes.GetRef(goneRegular).Visual;
+        NodeVisual goneFilledLook = VisualOf(app, goneFilled);
+        Assert.Equal((1f, 0f), (goneRegularLook?.Opacity ?? 1f, goneFilledLook.Opacity));
+        Assert.Null(goneRegularLook?.States?.Group);
+        Assert.Null(goneFilledLook.States?.Group);
+    }
+
+    /// <summary>
+    /// In high contrast, an action entry's keys turn HighlightText while the entry is hovered, as Fluent v9's slots under forced
+    /// colors.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app in high contrast with a data menu bar of one menu "Edit" holding an action entry "Copy" that names
+    ///   TextActions.Copy. Below it, a focused text field.
+    ///
+    /// Steps:
+    /// - Press F10 and Down; read the keys' look.
+    ///
+    /// Expected:
+    /// - The keys are colorNeutralForeground3 (the OS's WindowText), and HighlightText (colorNeutralForeground1Hover) while the entry
+    ///   is hovered.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task ActionKeys_InHighContrast_TurnHighlightTextWhileTheEntryIsHovered()
+    {
+        Element focused = default;
+        IReadOnlySignal<FluentTheme> theme = default!;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+            {
+                theme = FluentTheme.UseForControl();
+                Element bar = Fluent.MenuBar([
+                    new AppSubmenu(static () => "_Edit", static () => [new AppMenuAction(new TextActions.Copy()) { Title = static () => "Copy" }]),
+                ]);
+                focused = Primitive.TextField(Signal.Create("abc")).Width(200);
+                return Column(bar, focused);
+            },
+            Options(HighContrast)
+        );
+        _ = app.PumpAndSettle();
+        Assert.True(app.Focus(focused));
+        _ = app.Keyboard.Press(Key.F10);
+        _ = app.Keyboard.Press(Key.Down);
+        _ = app.PumpAndSettle();
+
+        Element copy = Assert.Single(app.FindByRole(SemanticsRole.MenuItem, "Copy"));
+        NodeHandle shown = app.Tree.Nodes.GetRef(First(app, First(app, First(app, copy.Node)))).LastChild;
+        FluentColors c = theme.Get().Colors;
+        Assert.Equal((DarkContrast.WindowText, DarkContrast.HighlightText), (c.ColorNeutralForeground3, c.ColorNeutralForeground1Hover));
+        Assert.Equal(c.ColorNeutralForeground3, VisualOf(app, shown).Foreground);
+        Assert.Equal(c.ColorNeutralForeground1Hover, VisualOf(app, shown).States!.Group!.Hovered!.Value.Foreground);
     }
 
     /// <summary>
