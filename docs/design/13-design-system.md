@@ -984,11 +984,11 @@ public readonly record struct HsvColor
 
 namespace XylemUI.Primitives;
 
-public enum ColorChannel : byte { Hue, Saturation, Value, Alpha }
+public enum HsvChannel : byte { Hue, Saturation, Value, Alpha }
 public enum ColorComponent : byte { Red, Green, Blue, Hue, Saturation, Value, Alpha }
 
 public readonly record struct ColorAreaLook(IReadOnlySignal<HsvColor> Color);
-public readonly record struct ColorSliderLook(IReadOnlySignal<HsvColor> Color, ColorChannel Channel, SemanticsOrientation Orientation);
+public readonly record struct ColorSliderLook(IReadOnlySignal<HsvColor> Color, HsvChannel Channel, SemanticsOrientation Orientation);
 
 public sealed record ColorAreaOptions
 {
@@ -1011,7 +1011,7 @@ public sealed record ColorHexFieldOptions
 public static partial class Primitive
 {
     public static Element ColorArea(Signal<HsvColor> color, ColorAreaOptions? options = null);
-    public static Element ColorSlider(Signal<HsvColor> color, ColorChannel channel, ColorSliderOptions? options = null);
+    public static Element ColorSlider(Signal<HsvColor> color, HsvChannel channel, ColorSliderOptions? options = null);
     public static Element ColorHexField(Signal<HsvColor> color, ColorHexFieldOptions? options = null);
     public static Element ColorNumberField(Signal<HsvColor> color, ColorComponent component);
 }
@@ -1027,7 +1027,7 @@ public static partial class PrimitiveKeyBindings
 }
 ```
 
-`ColorArea`、`ColorHexField`、`ColorNumberField` の名前と、スライダーで動かすもの（`ColorChannel`）と数値の欄で編むもの（`ColorComponent`）を別の型にすることは、決定（11）（Issue #1595 のコメント 7960148475）で決めた。`ColorSlider`、`HsvColor`、`ColorChannel`、`ColorComponent` という名前そのものは、提案（オーナーの確認待ち）である。別の案は、`ColorChannelSlider`（スライダー）、`ColorHsv`（値）、`ColorSliderChannel`（スライダーで動かすもの）、`ColorNumberChannel`（数値の欄で編むもの）である。`ColorArea`・`ColorSlider` は Fluent v9 と、`HsvColor` は Avalonia と同じ名前である。
+`ColorArea`、`ColorHexField`、`ColorNumberField` の名前と、スライダーで動かすもの（`HsvChannel`）と数値の欄で編むもの（`ColorComponent`）を別の型にすることは、決定（11）（Issue #1595 のコメント 7960148475）で決めた。スライダーで動かすものの名前 `HsvChannel` は、[Issue #1595 のコメント 7996461398](https://github.com/YUKIKEDA/XylemUI/issues/1595#issuecomment-7996461398)で決めた（WinUI の `ColorPickerHsvChannel` と同じ考えで、7 つを持つ `ColorComponent` と名前で見分けられる）。`ColorSlider`、`HsvColor`、`ColorComponent` という名前そのものは、提案（オーナーの確認待ち）である。別の案は、`ColorChannelSlider`（スライダー）、`ColorHsv`（値）、`ColorNumberChannel`（数値の欄で編むもの）である。`ColorArea`・`ColorSlider` は Fluent v9 と、`HsvColor` は Avalonia と同じ名前である。
 
 **色の選択のテーマ（Fluent.ColorPicker）**
 
@@ -1040,7 +1040,7 @@ public static partial class Fluent
 {
     public static Element ColorPicker(Signal<HsvColor> color, ColorPickerOptions? options = null);
     public static Element ColorArea(Signal<HsvColor> color);
-    public static Element ColorSlider(Signal<HsvColor> color, ColorChannel channel,
+    public static Element ColorSlider(Signal<HsvColor> color, HsvChannel channel,
         SemanticsOrientation orientation = SemanticsOrientation.Horizontal);
     public static Element ColorHexField(Signal<HsvColor> color, ColorHexFieldOptions? options = null);
     public static Element ColorNumberField(Signal<HsvColor> color, ColorComponent component);
@@ -1089,13 +1089,13 @@ public sealed record ColorPickerOptions
 **ツリーから選ぶ Select（TreeSelect）**
 
 - **複数を選んだ時に箱に出すもの（問い 9 で決定）:** 3 通りから選べ、既定は下の項目だけを出す。Ant Design 5.29.3 の `showCheckedStrategy` と同じで、既定は `SHOW_CHILD` である（`tree-select/index.en-US.md` 69 行目、rc-tree-select v5.27.0 の `strategyUtil.ts` 5〜7 行目）。複数を選ぶ形は、行 B4 のツリーの三つの状態のチェック（`TreeOptions.Checked` と `LinkChecks`）を使う。箱の中のタグは、Primitive ではアプリが渡す関数（`tag`）で作る。テーマの `Fluent.TreeSelect` は、行 B9 の TokenField のトークンの見た目でタグを描く。
-- **読み上げ（問い 10 と[決定（12）](https://github.com/YUKIKEDA/XylemUI/issues/1595#issuecomment-7973288264)で決定。値の名前と形は提案（オーナーの確認待ち））:** 箱は ComboBox で、開く一覧はツリーである。APG（`w3c/aria-practices` `cd214bd34a`）は、一覧がツリーの時に `aria-haspopup="tree"` にすると書く（`combobox-pattern.html` 410〜411 行目）。Ant は、箱を listbox の一覧を持つ combobox として伝える（rc-select v14.16.8 の `Input.tsx` 74〜76 行目）。その一覧の役は tree である（rc-tree v5.13.1 の `NodeList.tsx` 332 行目）。XylemUI は、APG のとおり、一覧がツリーであることを箱にも書く（決定（12））。Core に `AccessibilityInfo.Popup`（`SemanticsPopup.Tree`）を足し、Windows は AccessKit の `has_popup` から UIA の AriaProperties の `haspopup=tree` を出す（§4.4.1「行の例外」）。キーは、APG の「Tree Popup Keyboard Interaction」（同じファイル 312 行目から）に従う。
+- **読み上げ（問い 10 と[決定（12）](https://github.com/YUKIKEDA/XylemUI/issues/1595#issuecomment-7973288264)で決定。値の名前と形は作り手の選択で、§4.4.1 の `Current` と同じ形に従う）:** 箱は ComboBox で、開く一覧はツリーである。APG（`w3c/aria-practices` `cd214bd34a`）は、一覧がツリーの時に `aria-haspopup="tree"` にすると書く（`combobox-pattern.html` 410〜411 行目）。Ant は、箱を listbox の一覧を持つ combobox として伝える（rc-select v14.16.8 の `Input.tsx` 74〜76 行目）。その一覧の役は tree である（rc-tree v5.13.1 の `NodeList.tsx` 332 行目）。XylemUI は、APG のとおり、一覧がツリーであることを箱にも書く（決定（12））。Core に `AccessibilityInfo.Popup`（`SemanticsPopup.Tree`）を足し、Windows は AccessKit の `has_popup` から UIA の AriaProperties の `haspopup=tree` を出す（§4.4.1「行の例外」）。キーは、APG の「Tree Popup Keyboard Interaction」（同じファイル 312 行目から）に従う。
 - **検索（問い 11 の 2 つと決定（10）（Issue #1595 のコメント 7960052540）で決定。大文字と小文字の扱いは提案（オーナーの確認待ち））:** 合った項目の祖先を残し、合った項目の子孫もすべて残す（問い 11）。検索の間はすべてを開き、検索を消すと前の開き方に戻る（決定（10）（Issue #1595 のコメント 7960052540））。検索は部分一致で、大文字と小文字を区別しない（提案。別の案は区別する形で、その時は「tokyo」で「Tokyo」が見つからない）。Ant の形である（rc-tree-select の `useFilterTreeData.ts` 25〜42 行目、`OptionList.tsx` 155〜158 行目）。検索は、1 つを選ぶ時は既定で使わず、複数を選ぶ時は使う（Ant の `tree-select/index.en-US.md` 70 行目）。
 - **検索の文字を打つ場所（[決定（14）](https://github.com/YUKIKEDA/XylemUI/issues/1595#issuecomment-7973367258)で決定。キーの細部は提案（オーナーの確認待ち））:** 検索が有効な時は、箱の中に文字を打つ。1 つを選ぶ形では値の表示の後ろに、複数を選ぶ形ではタグと「+N」の後ろに、行 B9 の TextField を置く。Ant の形である（rc-select の `BaseSelect/index.tsx` 496 行目）。文字がある間は、1 つを選ぶ形の値の表示を隠す（rc-select v14.16.8 の `SingleSelector.tsx` 61 行目と 119 行目）。この時の箱は、利用者が文字を打てる ComboBox（行 B9 の「候補の一覧を付けた欄の役」と同じく、欄自身が ComboBox で、`Editable`）で、`Popup` は Tree である。フォーカスは欄に残り、ツリーの行はフォーカスを取らない。欄の `ActiveDescendant` が、ツリーの「今の行」を指す。今の行は、行の見た目の `IsSelected` で示す。APG のツリーの一覧が「動いた先を選ぶ」と書く形である。キーは、Ant が欄から一覧へ渡すものに合わせる（rc-tree-select v5.27.0 の `OptionList.tsx` 274〜300 行目）。上下の矢印・PageUp・PageDown は今の行を動かし、左右の矢印は今の節を閉じる・開く（ツリーのキーと同じ）。Enter は、1 つを選ぶ形では今の行を選んで閉じ、複数を選ぶ形では今の行のチェックを切り替える。Esc と Alt+↑ は閉じる。Tab と Shift+Tab は、検索の有無によらず、ツリーを閉じて、箱から次（前）の部品へフォーカスを移す。Select の一覧と同じで、Avalonia の ComboBox も Tab で閉じる（`ComboBox.cs` 277〜280 行目）。Home と End は欄の文字のキーのままにする（提案。別の案は Home と End もツリーに渡す形で、その時は欄の中でキャレットを端に動かせない）。閉じた欄では、↓ と Alt+↓ と文字を打つことが開く。今の行は、開いた時と検索の文字が変わった時に決める。検索の文字があれば、合った最初の選べる節である。無ければ、1 つを選ぶ形では値の節、それ以外は最初の行である（rc-tree-select の `OptionList.tsx` 247〜266 行目）。閉じると検索の文字を空にする（提案。rc-select の既定の形）。合う節が無い時は、一覧に `noResultsFound` の文字（「No results found」/「一致する検索結果はありません」）を出す。
 - **検索の間のチェック（決定、[Issue #1595 のコメント 7994891644](https://github.com/YUKIKEDA/XylemUI/issues/1595#issuecomment-7994891644)）:** 複数を選ぶ形のチェックのつながりは、検索が隠した節を含めて、木の全体で数える。検索中に親をチェックすると、隠れた子孫もチェックされる。祖先の状態も、見えている子でなく、すべての子から決める。rc-tree-select は、絞る前のデータの全体でチェックをつなぐ（`TreeSelect.tsx` 228 行目の `useDataEntities(mergedTreeData)` と `useCheckedKeys.ts` 23〜27 行目）。ツリーに `LinkChecks` を渡すと、見えている子だけでつなぐことになるので、TreeSelect はツリーのつなぎを切り、自分で全体のチェックを数えてツリーに渡す（`TreeOptions` の内部の `CheckOf` と `ToggleCheck`）。
 - **選べない節のチェック（[決定](https://github.com/YUKIKEDA/XylemUI/pull/1606#issuecomment-7978007153)）:** 複数を選ぶ形で親のチェックを切り替えても、選べない節（`IsEnabled` が `false`）のチェックは変えない。選べない節の下の節にも、親の切り替えは届かない。親の状態は、選べる子だけで数える。選べない節と、子がすべて選べない節の状態は、その節のキーがチェックの集合にあるかで決める。親を外しても、チェックされた選べない子はそのまま残り、箱にはそのタグが出る（× は付かない）。Ant Design の形である（rc-tree-select v5.27.0 が使う rc-tree v5.13.1 の `src/utils/conductUtil.ts`。付ける時は 47〜53 行目、外す時は 119〜131 行目で、選べない子を飛ばす。親の状態は 58〜89 行目・135〜162 行目で、選べない子を除いて数え、選べない親は数えない）。行 B4 のツリーの `LinkChecks` は、この行では変えない
 - **開いた時のフォーカス（決定、[Issue #1595 のコメント 7994938836](https://github.com/YUKIKEDA/XylemUI/issues/1595#issuecomment-7994938836)）:** 検索を使わない形では、開くとフォーカスがツリーに入る。1 つを選ぶ形では値の行、それ以外は最初の行である。行 B1 の Select が値の行にフォーカスを置く形と同じである。値の節が閉じた節の下にある時は、その祖先を開いてから開く（退けた案は、Ant のように祖先を開かず、最初の行に置く形。rc-tree-select は値の行へスクロールするだけで、`OptionList.tsx` 99〜103 行目、閉じた節の下の行は見えない）。
-- **箱に出すもの（[決定（13）](https://github.com/YUKIKEDA/XylemUI/issues/1595#issuecomment-7973326363)で決定。設定の名前は提案（オーナーの確認待ち））:** 1 つを選ぶ形の箱は、既定で値の節の文字を出す。アプリは、設定の関数（`Label`）で、出すものを替えられる。Ant の TreeSelect は `treeNodeLabelProp`（`tree-select/index.en-US.md` 90 行目）で出す項目を替え、Select は `labelRender`（`select/index.en-US.md` 132 行目）で出すものを関数で作る。XylemUI は、Select の形の関数にする。複数を選ぶ形で `MaxTags` を超えた分は、部品が「+3」の形で出す（文言 `treeSelectMoreTagsLabel`。Ant の `maxTagPlaceholder` の既定と同じ）。タグは横に並べる。
+- **箱に出すもの（[決定（13）](https://github.com/YUKIKEDA/XylemUI/issues/1595#issuecomment-7973326363)で決定。設定の名前は作り手の選択で、決定（13）の Select の形の関数に従う）:** 1 つを選ぶ形の箱は、既定で値の節の文字を出す。アプリは、設定の関数（`Label`）で、出すものを替えられる。Ant の TreeSelect は `treeNodeLabelProp`（`tree-select/index.en-US.md` 90 行目）で出す項目を替え、Select は `labelRender`（`select/index.en-US.md` 132 行目）で出すものを関数で作る。XylemUI は、Select の形の関数にする。複数を選ぶ形で `MaxTags` を超えた分は、部品が「+3」の形で出す（文言 `treeSelectMoreTagsLabel`。Ant の `maxTagPlaceholder` の既定と同じ）。タグは横に並べる。
 - **名前の付け方（提案（オーナーの確認待ち））:** 検索を使わない形では、アプリが箱に付けた名前が ComboBox の名前になる。検索を使う形では、ComboBox は箱の中の欄なので、名前はフォームの欄（行 B12 の `Field`）のラベルで付ける。行 B9 の枠付きの TextField や NumberBox と同じである。選んである項目は、名前か値で読み上げに伝える（§4.4.1「選択の箱の値」）。
 
 ```csharp
@@ -1130,7 +1130,7 @@ public static partial class Primitive
 }
 ```
 
-引数の順は、行 B4 の `Tree` と `ColumnView` に合わせた。1 つを選ぶ形では、行 B1 の Select と同じく、値に合う項目が無い時は何も選んでいない形で出し、シグナルを書き換えない。名前と形は提案（オーナーの確認待ち）である。
+引数の順は、行 B4 の `Tree` と `ColumnView` に合わせた。1 つを選ぶ形では、行 B1 の Select と同じく、値に合う項目が無い時は何も選んでいない形で出し、シグナルを書き換えない。名前と形は作り手の選択で、行 B4 の `Tree` と `ColumnView` の引数の順と、Select の options の形に従う。
 
 **Fluent のツリーから選ぶ Select（`Fluent.TreeSelect`・`Fluent.TreeMultiSelect`）**
 
@@ -1209,7 +1209,7 @@ public static partial class Primitive
 }
 ```
 
-検索の結果の行の見た目は、アプリが `ResultRow` で作れる。渡さない時は、つないだ文字だけを出す（決定（15）、[Issue #1595 のコメント 7973406246](https://github.com/YUKIKEDA/XylemUI/issues/1595#issuecomment-7973406246)）。`CascaderResultLook<T>` は、道筋の項目、つないだ文字、値の道筋かどうか、選べるかどうかを持つ。Cascader の型・引数・選択肢の名前と形は、ほかは提案（オーナーの確認待ち）である。
+検索の結果の行の見た目は、アプリが `ResultRow` で作れる。渡さない時は、つないだ文字だけを出す（決定（15）、[Issue #1595 のコメント 7973406246](https://github.com/YUKIKEDA/XylemUI/issues/1595#issuecomment-7973406246)）。`CascaderResultLook<T>` は、道筋の項目、つないだ文字、値の道筋かどうか、選べるかどうかを持つ。Cascader の型・引数・選択肢の名前と形は、ほかは作り手の選択で、一覧の `…Look` の名付けと Primitives の options の形に従う。
 
 **2 つの一覧の間で移す部品（Transfer）**
 
@@ -1254,12 +1254,12 @@ public static partial class Primitive
 }
 ```
 
-Transfer の型・引数・選択肢の名前と形は、提案（オーナーの確認待ち）である。実装の 7 つ目（Issue #1595）で、次の 4 つを足した。テーマが部品を整えられるように、ボタン、「すべて」のチェック、検索の欄は、テーマが部品の全体を作る（`DialogButtonsOptions.Button` の `Func<DialogButtonLook, Action, Element>` と同じ形。Fluent のボタン・チェック・欄は、部品の外側の node に hover・押下・フォーカスの枠・使えない時の色を付けるので、中身だけでは描けない）。Transfer は、作られた要素の中で最初にフォーカスを受ける node を部品の node とし、使えない状態と読み上げの名前をその node に付ける。移した時にフォーカスがその node にあれば、フォーカスを返す。片方向の消すボタンは、テーマが何を返しても Tab で止まらないようにする。`SearchField` は `Search` が true の時だけ呼ぶ。`ScrollBars` は 2 つの ListBox に渡す（`ListBoxOptions.ScrollBars` と同じ名前と型）。`Panel` と `Buttons` は、一覧の部品（見出し・検索の欄・ListBox）と 2 つのボタンを、テーマが並べるための口である（決めていただいた一覧の枠と、間の列に並べるボタンを描くため）。どちらも組み立ての時に 1 回だけ呼ぶ。null の時は、今と同じ列にする。渡された部品は、無いもの（None）を除いて、渡した順にすべて置く。置かない部品があるか、順が違う時は `InvalidOperationException` を投げる（その順が Tab の順なので、黙って崩さない）。名前、一覧とボタンの間の Tab の順、移した後のフォーカスは、テーマが何を描いても Transfer が持つ。型の 3 つと片方向の右の一覧は提案（オーナーの確認待ち）で、検索の 2 点と右の一覧の並びは [決定（16）](https://github.com/YUKIKEDA/XylemUI/issues/1595#issuecomment-7973920233) で決まった。
+Transfer の型・引数・選択肢の名前と形は、作り手の選択で、Primitives の部品の値と options の形に従う。実装の 7 つ目（Issue #1595）で、次の 4 つを足した。テーマが部品を整えられるように、ボタン、「すべて」のチェック、検索の欄は、テーマが部品の全体を作る（`DialogButtonsOptions.Button` の `Func<DialogButtonLook, Action, Element>` と同じ形。Fluent のボタン・チェック・欄は、部品の外側の node に hover・押下・フォーカスの枠・使えない時の色を付けるので、中身だけでは描けない）。Transfer は、作られた要素の中で最初にフォーカスを受ける node を部品の node とし、使えない状態と読み上げの名前をその node に付ける。移した時にフォーカスがその node にあれば、フォーカスを返す。片方向の消すボタンは、テーマが何を返しても Tab で止まらないようにする。`SearchField` は `Search` が true の時だけ呼ぶ。`ScrollBars` は 2 つの ListBox に渡す（`ListBoxOptions.ScrollBars` と同じ名前と型）。`Panel` と `Buttons` は、一覧の部品（見出し・検索の欄・ListBox）と 2 つのボタンを、テーマが並べるための口である（決めていただいた一覧の枠と、間の列に並べるボタンを描くため）。どちらも組み立ての時に 1 回だけ呼ぶ。null の時は、今と同じ列にする。渡された部品は、無いもの（None）を除いて、渡した順にすべて置く。置かない部品があるか、順が違う時は `InvalidOperationException` を投げる（その順が Tab の順なので、黙って崩さない）。名前、一覧とボタンの間の Tab の順、移した後のフォーカスは、テーマが何を描いても Transfer が持つ。型の 3 つと片方向の右の一覧は提案（オーナーの確認待ち）で、検索の 2 点と右の一覧の並びは [決定（16）](https://github.com/YUKIKEDA/XylemUI/issues/1595#issuecomment-7973920233) で決まった。
 
 - `TransferHeaderLook` と `Header`: 「すべて」のチェックを、テーマが作るための口である。チェックの値（すべて・一部・なし）と数と、両方向に書く `Signal<bool?>` を渡す。値はチェックに従う。true を書くと使える項目をすべてチェックし、false を書くと外す。null を書いた時はチェックを変えず、値をチェックの状態に戻す（すべてチェックした後で 1 行を外すと、値は null になるが、この書き込みはチェックを変えないので、繰り返さない）。
 - `TransferMove.Remove`: 片方向の時に右の一覧の各行に付く、消すボタンを作る時の値である。
-- `RemovableRow`（提案（オーナーの確認待ち））: 片方向の右の一覧の行を、テーマが作るための口である。行の look と消すボタンを渡し、ボタンを中に置いた行を返してもらう。TokenField の `Chip`（`Func<IReadOnlySignal<T>, Element, Element>`。値と消すボタンを受けて、ボタンを中に置いたチップを返す）と同じ形にした。行の中身は、テーマが自分の行の関数で作る。テーマが `row` に渡す関数は、左右の一覧のチェック付きの行を描くので、それで作った中身を渡すと、右の一覧にもチェックが出てしまうからである。行を作るたびに 1 回呼ぶ。null の時は、今と同じ行（`row` の行を伸ばし、その後にボタン）にする。ボタンを置かない時は `InvalidOperationException` を投げる。消すボタンの名前、使えない状態、Tab で止まらないこと、消した後のフォーカスは、テーマが何を描いても Transfer が持つ。
-- `TransferPanelLook.Count` と `RubberBandLook`（提案（オーナーの確認待ち））: `Count` は、一覧が見せている項目の数（検索の間は合う項目の数）で、テーマが空の一覧に「項目がありません」などを出すための値である。`RubberBandLook` は 2 つの ListBox に渡す（`ListBoxOptions.RubberBandLook` と同じ名前と型）。チェックの一覧は複数選びなので、空いた所からのドラッグで行を選ぶ四角が出る。
+- `RemovableRow`（作り手の選択。TokenField の `Chip` と同じ形）: 片方向の右の一覧の行を、テーマが作るための口である。行の look と消すボタンを渡し、ボタンを中に置いた行を返してもらう。TokenField の `Chip`（`Func<IReadOnlySignal<T>, Element, Element>`。値と消すボタンを受けて、ボタンを中に置いたチップを返す）と同じ形にした。行の中身は、テーマが自分の行の関数で作る。テーマが `row` に渡す関数は、左右の一覧のチェック付きの行を描くので、それで作った中身を渡すと、右の一覧にもチェックが出てしまうからである。行を作るたびに 1 回呼ぶ。null の時は、今と同じ行（`row` の行を伸ばし、その後にボタン）にする。ボタンを置かない時は `InvalidOperationException` を投げる。消すボタンの名前、使えない状態、Tab で止まらないこと、消した後のフォーカスは、テーマが何を描いても Transfer が持つ。
+- `TransferPanelLook.Count` と `RubberBandLook`（作り手の選択。`RubberBandLook` は `ListBoxOptions` と同じ名前と型）: `Count` は、一覧が見せている項目の数（検索の間は合う項目の数）で、テーマが空の一覧に「項目がありません」などを出すための値である。`RubberBandLook` は 2 つの ListBox に渡す（`ListBoxOptions.RubberBandLook` と同じ名前と型）。チェックの一覧は複数選びなので、空いた所からのドラッグで行を選ぶ四角が出る。
 - Fluent の見た目のために要る口（実装の 7 つ目で、両方向、片方向、検索、見出し、空の一覧、使えない項目、ハイコントラストを見て数えた）: 枠と見出しの下の線は `Panel`、見出しの数は `Header` の `CheckedCount` と `Count`、題名を右の端に置くのは `Header` が返すチェックを伸ばすこと（見出しの行は縦の中央にそろえる）、矢印のボタンとその間隔は `button` と `Buttons`、検索の欄は `SearchField`、棒は `ScrollBars`、選ぶ四角は `RubberBandLook`、片方向の右の行は `RemovableRow`、空の一覧は `Count` で描く。使えない項目とボタンとチェックの色は、Transfer が node に付ける使えない状態から、テーマの部品が自分で描く。ハイコントラストは色だけの違いで、口は要らない。
 - 片方向の右の一覧: チェックも「すべて」のチェックも無い。Ant の `oneWay` の右の一覧も、チェックの代わりに消すボタンを出す（`ListItem.tsx` 51〜62 行目）。消すボタンは Tab で止まらず、行で Enter を押すか、行をダブルクリックしても消える。行で Enter を押して消した後のフォーカスは、右の一覧に残し、右の一覧が空になった時は左の一覧に置く（提案（オーナーの確認待ち）。[決定（16）](https://github.com/YUKIKEDA/XylemUI/issues/1595#issuecomment-7973920233) は移した後のフォーカスだけを決めた。これはその形を消す時に広げたもの）。Tab で止まらなくても、消すボタンは押下（タッチとペンを含む）で押せ、読み上げソフトには名前（行 LC4 の文言）の付いたボタンとして伝わる。
 - 検索（[決定（16）](https://github.com/YUKIKEDA/XylemUI/issues/1595#issuecomment-7973920233)）: 打った文字を、大文字と小文字を区別せずに、項目の文字の途中にも合わせる（`CompareInfo.IndexOf` の `IgnoreCase`）。「すべて」のチェックと移すボタンは、見えている項目にだけ働く。見えなくなった項目のチェックは外れる（ListBox が、無い項目をチェックから外すため）。Ant Design 5.29.3 は大文字と小文字を区別し（`components/transfer/list.tsx` 150〜155 行目の `matchFilter` は `text.includes(filterValue)`）、見えなくなった項目のチェックを残し、移す時にはそれも移す（`index.tsx` 249〜265 行目の `moveTo` は、チェックした鍵をすべて移す）。
@@ -1959,7 +1959,7 @@ public static Element VirtualCells<TColumn, TColumnKey>(this Element row, Virtua
 ```csharp
 // XylemUI.Primitives に足す。モードの 4 つ（10 巡目）、補集合を持つ自分の型と読む口（1 巡目の 2）、
 // OnInvoke（1 巡目の 7）、OnMove の要求（1 巡目の 11）、SelectionRequired（1 巡目の 5）、注に「3 巡目の N」と書いた形は決定。
-// それ以外の名前・引数の並び・既定は提案（オーナーの確認待ち）
+// それ以外の名前・引数の並び・既定は作り手の選択（3 巡目で決めた形に従う）
 public enum SelectionMode : byte { Single, Multiple, Extended, None }
 
 public sealed class SelectionModel<TKey> where TKey : notnull
@@ -2129,7 +2129,7 @@ public static Element PropertyGrid<TKey>(ListSignal<PropertyItem, TKey> items, P
 public sealed record PropertyGridOptions
 {
     public bool Search { get; init; } = true;   // 検索の欄（2 巡目の 13）
-    // 以下の 6 つは見た目の口（実装の 13f。提案（オーナーの確認待ち））。null は今の形
+    // 以下の 6 つは見た目の口（実装の 13f。作り手の選択。ListBox の行の見た目の口と同じ形）。null は今の形
     public Func<PropertyRowLook, Element>? Row { get; init; }                       // 項目の行の形。部品が作った部分を受けて並べる
     public Func<Element, Element>? ResetButton { get; init; }                       // 「既定に戻す」ボタンの見た目。部品が作り、名前と Tooltip と押した時の動きを付けたボタン（中身は空の箱）を受け、大きさ・中身・状態の見た目・フォーカスの輪を付けて返す
     public Func<string, Element>? CategoryHeader { get; init; }                     // 分類の見出しの中身（ListBox の groupHeader と同じ形）
@@ -2227,7 +2227,7 @@ public sealed record CheckRowOptions
     3. 打って探すのは `textOf` の文字で、`TableOptions.TextOf` を渡すと `ArgumentException` にする（ツリーと同じく、文字は節から読む）
     4. a11y: 行は Row で、ツリーの項目と同じ Level・Expanded・兄弟の組の位置と数を持ち、子の行は親の行の下に入れ子にする（2 巡目の 11）。行の名前は表の行と同じで、`TableOptions.RowName`、無ければセルの名前をつなぐ（上の「行の名前」）。作っていない祖先の行は `textOf` の文字で書く。行の箱は役を書かない（表と同じ）ので、AccessKit では List の節として TreeGrid と行の間に残る。根の数はこの節に書く。役を None にすると箱が木から外れ、根の行の入れ子が切れる。Core に RowGroup の役を足して箱をその役にするかは、行 AX9 で決める（問い 5）
     5. 列のあるツリーには、チェック、上に残る祖先の行、使えない行が無い（`TableOptions` が持たない）
-  - **表の見た目の口（行 B4 の実装の 13c。提案（オーナーの確認待ち））:** 行の地・選んだ印・ホバー・罫線は行全体とセルの間に描くもので、列の `Header` と `Cell` の関数（アプリが渡す中身）からは描けない。そこで、ListBox とツリーが行の見た目の関数を受けるのと同じく、`TableOptions` に見た目の関数を 4 つ足す。どれも既定は null で、null の時は今と同じ形（行はセルの並びの箱、見出しのセルは中身とつまみの箱）にし、今の呼び出し側は変わらない。WinUI の TableView も、行と見出しの形をテンプレートで替えさせる（`controls/dev/TableView/TableView.xaml` 97〜268・276〜571 行目、見出しは `TableView.idl` の `ColumnHeaderStyle`）
+  - **表の見た目の口（行 B4 の実装の 13c。作り手の選択。ListBox とツリーの行の見た目の口と同じ形）:** 行の地・選んだ印・ホバー・罫線は行全体とセルの間に描くもので、列の `Header` と `Cell` の関数（アプリが渡す中身）からは描けない。そこで、ListBox とツリーが行の見た目の関数を受けるのと同じく、`TableOptions` に見た目の関数を 4 つ足す。どれも既定は null で、null の時は今と同じ形（行はセルの並びの箱、見出しのセルは中身とつまみの箱）にし、今の呼び出し側は変わらない。WinUI の TableView も、行と見出しの形をテンプレートで替えさせる（`controls/dev/TableView/TableView.xaml` 97〜268・276〜571 行目、見出しは `TableView.idl` の `ColumnHeaderStyle`）
     1. `Row`（`Func<TableRowLook<T>, Element>?`）: 行を作る。`TableRowLook<T>` は `Item`（`IReadOnlySignal<T>`）・`IsSelected`（`IReadOnlySignal<bool>`）・`Cells`（セルの並びの要素）を持つ値の型で、返す要素は `Cells` を中に持つ。返した要素が行になり、フォーカス・疑似状態 `Selected`・役 Row・行の名前を受ける（関数が無い時の `Cells` と同じ）。列のあるツリーでも同じで、開け閉めのキーと Expanded の状態も返した要素が受ける。`TableRowLook<T>.RowIndex()` は、行の番号（0 から）のシグナルを返す。番号は Core の仮想化の行が持つ番号で、作った行の番号を書く所（項目が替わった時の照らし合わせ、差し込みと取り除きの splice、行を作る時。`VirtualBlock.cs`）が、そのシグナルにも書く。等しい値は誰にも知らせない。シグナルは、見た目の関数が呼んだ行にだけ作るので、呼ばない一覧と表は行ごとのシグナルを持たない。差し込み 1 回の仕事は、もともと作った行をたどる所で、呼んだ行のシグナルに 1 回ずつ書く分だけ増える。1 行おきの地は、この番号の偶奇で描く
     2. `Cell`（`Func<TableCellLook, Element>?`）: 本体のセルを作る。`TableCellLook` は `Content`（列の `Cell` が作った中身）・`Lead`（列のあるツリーの開閉の列で `Expander` が作った部分。ほかは null）・`IsLast`（その列が最後の列か、`IReadOnlySignal<bool>`）を持つ。返す要素は `Content` と `Lead` を中に持ち、役 Cell と列の番号を受ける。関数が無い時は今と同じく、`Lead` と `Content` を横に並べる。セルの余白を `Lead` の後に置けるように（WinUI は開閉の区画の後にセルの余白を置く。`TableViewRow.cpp` 1512〜1527・1623〜1636 行目）、`Lead` を `Content` と分けて渡す
     3. `HeaderCell`（`Func<TableHeaderLook, Element>?`）: 見出しのセルを作る。`TableHeaderLook` は `Content`（列の `Header` が作った中身）・`Grip`（右の端のつまみ。幅 8 の、右の端に重ねて置いた箱）・`IsLast` を持つ。返す要素は `Content` と `Grip` を中に持ち、フォーカス・役 ColumnHeader・列のメニューを受ける。`Grip` は押している間、疑似状態 Pressed を持つ（§7 の押下の状態は、押した節とその祖先に付く）ので、テーマはドラッグの間だけ線を見せられる
@@ -2459,7 +2459,7 @@ public sealed record CheckRowOptions
   | ハイコントラスト | 表の地と見出しは Window の地に WindowText、線と罫線と枠は GrayText（BR 122・144〜146・171〜172 行目）。行はどの状態でも地を塗らず、ホバー・押下・選んだ行は枠だけを Highlight で、選んだ行のホバーと押下は ButtonText で描く（BX 304〜334 行目、BW 1375〜1384 行目）。つまみの線は Highlight（GR 22 行目） |
 
   - 表にはグループも、使えない行の設定も無い。並べ替えの印と固定した列の境目は、その仕組みが出る行で決める
-  - Fluent の関数（提案（オーナーの確認待ち））: `Fluent.Table` と `Fluent.TreeTable` は、Primitives の `Table` と `TreeTable` と同じ引数に、最後の `TableStyle? style` を足す。`TableStyle` は `Density`・`GridLines`・`Banded`・`Borderless` を持つ。テーマは `TableOptions` の `Row`・`Cell`・`HeaderCell`・`HeaderRow` と、列のあるツリーの `Expander` と、スクロールバーを渡す。アプリが options で渡した値は、テーマの既定より優先する（一覧とツリーと同じ）
+  - Fluent の関数（作り手の選択。Fluent の部品が Primitives と同じ引数に最後の style を足す形）: `Fluent.Table` と `Fluent.TreeTable` は、Primitives の `Table` と `TreeTable` と同じ引数に、最後の `TableStyle? style` を足す。`TableStyle` は `Density`・`GridLines`・`Banded`・`Borderless` を持つ。テーマは `TableOptions` の `Row`・`Cell`・`HeaderCell`・`HeaderRow` と、列のあるツリーの `Expander` と、スクロールバーを渡す。アプリが options で渡した値は、テーマの既定より優先する（一覧とツリーと同じ）
 
 - **FlipView の値（実装の 13e。WinUI は `3f2cbed9f833c9ab660bb24172e98db9bf0f97d3`。FR は `controls/dev/CommonStyles/FlipView_themeresources.xaml`、FI は `controls/dev/CommonStyles/FlipViewItem_themeresources.xaml`、CA は `controls/dev/CommonStyles/Common_themeresources_any.xaml`。色は上の「WinUI から写す部品の色」の対応で Fluent 2 のトークンに写し、対応に無い色は ScrollBar（§13.1「棒を付ける部品」の Theme.Fluent の見た目）と同じ扱いにする）:**
 
@@ -4146,7 +4146,7 @@ PR #1489 の問い 1〜5 は、2026-12-20 にオーナーが決めた（[PR #148
   - Esc 1 回か 2 回の割り当ても記録できる。押した後に、ほかの所を押すか、止めるボタンを押すか、Alt+Tab でほかの窓へ移ると、Esc を残したまま終わる。キーボードだけで、窓を離れずに残すには、Esc、Shift、Esc を 3 回、の順に押す。Shift は Esc の数え方を 0 に戻し、記録には何も足さないので、初めの Esc だけが残る（記録が 3 つある時は、Esc は入らない）。画面の文は「Esc を 3 回押すと終わります」のままにし、この手順は部品の文書に書く。時間で見分ける形は、ゆっくり押す利用者の止める Esc が記録に残るので採らない
 - **始める・消す（提案）:** zed と同じく、欄の文脈で Enter が記録を始める動作（`shortcut_input::StartRecording`）、Delete が記録を消す動作（`shortcut_input::ClearKeystrokes`）である（`default-windows.json` 1456〜1461 行目）
 - **マウスでの始め方とボタン（[決定](https://github.com/YUKIKEDA/XylemUI/issues/1324#issuecomment-7982850165)）:** 欄をクリックすると、フォーカスが来て記録が始まる。右端のボタンは、状態に応じて 1 つだけ出す。記録中は「止める」、記録していなくてキーが入っている時は「消す」で、空の時は無い。ボタンを押しても記録は始まらない。PowerToys も 1 回のクリックで記録のダイアログを開く。zed は記録のボタンを別に持つ。ボタンをいつも 2 つ並べる形は、クリックが 1 回増え、欄も狭くなるので採らない
-- **公開の形（提案（オーナーの確認待ち））:** `Primitive.ShortcutInput(Signal<IReadOnlyList<Keystroke>> value, ShortcutInputOptions? options)`。`Fluent.ShortcutInput` は、これに `InputAppearance` と `InputSize` を足す
+- **公開の形（作り手の選択。Primitives の部品の「値の Signal と options」の形）:** `Primitive.ShortcutInput(Signal<IReadOnlyList<Keystroke>> value, ShortcutInputOptions? options)`。`Fluent.ShortcutInput` は、これに `InputAppearance` と `InputSize` を足す
   - `value` には、キーを 1 つ記録するごとに書く。終わりを待つアプリは `ShortcutInputOptions.OnRecorded` を使う。記録が終わるごとに 1 回、その時のキーを渡す
   - `ShortcutInputOptions` は `MaxKeystrokes`（既定は 3）・`Look`・`StopContent`・`ClearContent`・`Button`・`OnRecorded` を持つ。`Look` には `ShortcutInputView`（キー、押している修飾キー、記録中かどうか）を渡す
 - **記号のキー（提案（オーナーの確認待ち））:** 記号のキー（`Oem…`）は、キーマップが比べる文字（§7「照合」）で記録する。Ctrl+/ は `ctrl-/` になる。文字を打たない記号のキーと、ほかのキー（文字、数字、F キー、Enter、テンキーなど）は、キーとして記録する。記録した組は、どれも `Keystroke.Parse` で同じ組に読み戻せる。読み戻せないもの（OS が名前を付けず、文字も打たないキー）は、記録しない
@@ -4231,7 +4231,7 @@ public sealed record AppMenuSeparator : AppMenuItem                  // 提案�
 }
 
 // XylemUI.Primitives。メニューバーの 1 つの段は、題名と、開くたびに呼ぶ項目の関数
-public static Element MenuBar(IReadOnlyList<AppSubmenu> menus);     // 提案（オーナーの確認待ち）
+public static Element MenuBar(IReadOnlyList<AppSubmenu> menus);     // 作り手の選択。今の MenuBar の重ね定義
 ```
 
 - **キーはデータに持たない（提案）:** 問い 11 の「キー」は、データに書く値ではなく、動作の行をキーマップから引いて見せるものと読む。窓の中では、今の `MenuItem(IAction, …)` と同じく `KeyBindingFor` で引く（§7「メニューの項目が動作を指す形」）。利用者がキーを変えると、表示も変わる。データにキーを書くと、キーマップと食い違った時にどちらも正しく見えてしまう。zed の `MenuItem::Action` もキーを持たず、表示の時にキーマップから引く（`crates/gpui/src/platform/app_menu.rs` 87〜103 行目）。トレイのメニューはキーを出さない（§6.0.3「トレイ」の「メニュー」）。macOS の `keyEquivalent` は、行 P06 で、メニューを作る時と作り直す時に同じ道で引く
@@ -4341,7 +4341,7 @@ WinUI は上と同じコミット `3f2cbed9` で読んだ。ファイルの略�
   - サブメニューの項目: 右の端に 20 の箱で `ChevronRight20Regular` を出し、ホバーの間は `ChevronRight20Filled` に替える（MI 121〜129 行目と 47〜52 行目、`useMenuItem.tsx` 16・27〜28 行目）。サブメニューの開いている間は、ホバーと同じ見た目にする（MI 156〜183 行目の `submenuOpen`）
 
 ```csharp
-// XylemUI.Theme.Fluent の Fluent に足す（提案（オーナーの確認待ち））
+// XylemUI.Theme.Fluent の Fluent に足す（作り手の選択。Primitives と同じ名前と引数）
 public static Element MenuBar(IReadOnlyList<AppSubmenu> menus);              // データから作る。開いたメニューは MenuList と Fluent の項目
 public static Element MenuBar(params ReadOnlySpan<Element> items);            // 手で並べる。items は下の MenuBarItem で作る
 public static Element MenuBarItem(Element content, Func<Element> panel);      // panel は MenuList で作る

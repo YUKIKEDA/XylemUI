@@ -4496,6 +4496,26 @@ Rejected:
   - Transfer の「すべて」を、隠れた項目も数えて押せるままにする（Ant 5.29.3 の `transfer/list.tsx` 265 行目）。
   - つまみの線を、ふつうの線の `colorNeutralStroke1` にする。
 
+## 色のスライダー・トレイ・通知・開発者の道具の名前（2026-12-23）
+
+Decision（オーナーが推奨の案を選んで決定。記録は [Issue #1595 のコメント 7996461398](https://github.com/YUKIKEDA/XylemUI/issues/1595#issuecomment-7996461398)、[Issue #164 のコメント 7996495756](https://github.com/YUKIKEDA/XylemUI/issues/164#issuecomment-7996495756)、[Issue #164 のコメント 7996496481](https://github.com/YUKIKEDA/XylemUI/issues/164#issuecomment-7996496481)、[Issue #171 のコメント 7996498192](https://github.com/YUKIKEDA/XylemUI/issues/171#issuecomment-7996498192)）:
+  - 色のスライダーが動かすもの（色相・彩度・明度・不透明度）の型は `HsvChannel` にする。
+  - トレイのアイコンは、関数 `SetIcon(icon, highContrastIcon)` と `SetToolTip` で変える。
+  - 通知の型の名前は `AppNotification` と `NotificationActivation` にする。
+  - 開発者の道具の設定の 2 つの項目は `OpenKey` と `AllowConnections` にする。
+
+Reason:
+  - `ColorChannel` は 4 つ、`ColorComponent` は赤・緑・青も含む 7 つで、名前だけでは見分けられない。WinUI はスライダーの側を `ColorPickerHsvChannel` と呼ぶ（`ColorPickerSlider.idl` 11 行目）。
+  - `SetIcon` は、ふつうの絵とハイコントラストの絵を一度に受け取る。
+  - Windows App SDK も `AppNotification` と `AppNotificationActivatedEventArgs` である（`AppNotifications.idl` 13・83 行目）。XylemUI の受け口の名前は `NotificationActivated` である。
+  - F12 のキーを、Avalonia の `Gesture` の語ではなく、何をするキーかで呼ぶ。
+
+Rejected:
+  - スライダーで動かすものの型を `ColorChannel` のままにする。
+  - トレイのアイコンをプロパティ `Icon` と `ToolTip` で変える（Avalonia の `TrayIcon.cs` の `Icon` と `ToolTipText`）。
+  - 通知の 2 つの型の両方に App を付ける。
+  - 開いて閉じるキーの項目を `Gesture` にする（Avalonia 11.3.0 の `DevToolsOptions.cs` 15 行目）。
+
 ## OS の統合（行 D6）
 
 Decision（2026-12-23 にオーナーが決定。問い 1〜8 は [Issue #164 のコメント 7975442041](https://github.com/YUKIKEDA/XylemUI/issues/164#issuecomment-7975442041)、問い 9〜12 は [コメント 7975609777](https://github.com/YUKIKEDA/XylemUI/issues/164#issuecomment-7975609777)）:
