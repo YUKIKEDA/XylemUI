@@ -250,7 +250,8 @@ public sealed class HotReloadKeysTests(UiThreadFixture ui)
     /// <remarks>
     /// Preconditions:
     /// - Signals are kept. A window of 200 x 100 whose root is a box of 200 x 100 with a <c>VirtualFor</c> of 50 items, rows 20
-    ///   high with a fixed extent (so that the position the state keeps is the same row), each row making a signal recorded by its item; the list's state is the test's. Laid out and drawn.
+    ///   high with a fixed extent (so that the position the state keeps is the same row), each row making a signal recorded by its
+    ///   item; the list's state is the test's. Laid out and drawn.
     ///
     /// Steps:
     /// - Without the loop: scroll to item 30 at the start; draw. With it: nothing. Record the rows' signals. Rebuild, drawing
