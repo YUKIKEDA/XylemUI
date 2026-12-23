@@ -755,7 +755,8 @@ internal sealed class LoopItems<T, TKey>(Func<T, TKey> key, Func<IReadOnlySignal
     /// <inheritdoc/>
     internal override Element Render(int item)
     {
-        _made = Signal.Create(_items[item]);
+        // The row's item and place are the block's, not state of the row: made with no key, they are never kept by a hot reload.
+        _made = new(_items[item], null);
         return render(_made);
     }
 

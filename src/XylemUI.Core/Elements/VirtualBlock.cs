@@ -1428,7 +1428,9 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
     private void Make(int index)
     {
         T item = ItemAt(index);
-        Signal<T> value = Signal.Create(item);
+
+        // The row's item and place are the block's, not state of the row: made with no key, they are never kept by a hot reload.
+        Signal<T> value = new(item, null);
         Element element = default;
         UiTree? previousTree = UiTree.Current;
         if (!Scope.TryEnter(_rowsOwner, out ScopeRef previousScope))
