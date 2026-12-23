@@ -589,8 +589,8 @@ public sealed partial class MessagesGeneratorTests
     }
 
     /// <summary>
-    /// XYLEM028: translations whose class of a locale is the class of a dictionary the assembly declares, or of a locale of one, which
-    /// C# does not allow (CS0101, Issue #1192).
+    /// XYLEM028: translations whose class of a locale is the class of a dictionary the assembly declares, or of a locale of one
+    /// (Issue #1192): both would be parts of one type, which C# does not take (CS0260 and others).
     /// </summary>
     /// <remarks>
     /// Preconditions:

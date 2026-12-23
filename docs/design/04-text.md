@@ -1683,7 +1683,7 @@ Primitives の英語の辞書と、行 LC4 の翻訳のパッケージは、モ�
   | XYLEM025 | Warning | 雛形に無いメッセージが訳にある。`@@x-xylem-untranslated` が雛形に無い鍵を挙げた時も含める | 鍵、ロケール | 前半は下の「警告」。後半は推奨 |
   | XYLEM026 | Warning | 翻訳漏れ（訳に無く、`@@x-xylem-untranslated` にも無い）。`MissingKeysAreUntranslated` の翻訳には出さない | 鍵、ロケール | 下の「翻訳漏れ」 |
   | XYLEM027 | Warning | ARB のロケールが CLDR の表の組に当たらない | ロケール | 上の「ARB のロケールと `CldrLocales`」 |
-  | XYLEM028 | Error | `[assembly: MessageTranslations]` の誤り（型が別のアセンブリの辞書の基底でない、同じ辞書を 2 度挙げた、基底のアセンブリに整った `Template` が無い、`Directory` か `TemplateDirectory` が無い、プロジェクトのフォルダが分からない、`TemplateDirectory` に雛形の ARB が無い、`Directory` に ARB が無い、翻訳のロケールのクラスが、このアセンブリの宣言する辞書か、そのロケールのクラスと同じ名前（そのまま生成すると CS0101 になる。Issue #1192）） | 型、条件 | 決定（[PR #1044 の問い 4](https://github.com/YUKIKEDA/XylemUI/pull/1044#issuecomment-7432966344)） |
+  | XYLEM028 | Error | `[assembly: MessageTranslations]` の誤り（型が別のアセンブリの辞書の基底でない、同じ辞書を 2 度挙げた、基底のアセンブリに整った `Template` が無い、`Directory` か `TemplateDirectory` が無い、プロジェクトのフォルダが分からない、`TemplateDirectory` に雛形の ARB が無い、`Directory` に ARB が無い、翻訳のロケールのクラスが、このアセンブリの宣言する辞書か、そのロケールのクラスと同じ名前（そのまま生成すると、2 つのクラスが 1 つの型に重なって CS0260 などになる。Issue #1192）） | 型、条件 | 決定（[PR #1044 の問い 4](https://github.com/YUKIKEDA/XylemUI/pull/1044#issuecomment-7432966344)） |
   | XYLEM029 | Error | `[assembly: MessageLocales]` のタグが整った形でない | タグ | 決定（[PR #1044 の問い 4](https://github.com/YUKIKEDA/XylemUI/pull/1044#issuecomment-7432966344)） |
   | XYLEM030 | Error | 2 つのアセンブリが、1 つの辞書に同じロケール（文字体系を補うと同じ地域も）を与える | 2 つのアセンブリ、辞書、ロケール | 決定（[PR #1044 の問い 4](https://github.com/YUKIKEDA/XylemUI/pull/1044#issuecomment-7432966344)） |
   | XYLEM031 | Error | `Element` の差し込みが、文の最上位に無い（`plural`・`select`・`selectordinal` の中にある）か、あるロケールの訳に無いか、2 回以上ある | 鍵、ロケール、差し込み | 決定（行 B5 の設計の 3 つ目の PR #1352 の問い 3。上の「要素の差し込み」） |

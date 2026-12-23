@@ -595,7 +595,7 @@ public sealed class MessagesGenerator : IIncrementalGenerator
                 return null;
             }
 
-            // The assembly's own dictionaries come first, so a name taken is one of theirs (CS0101).
+            // The assembly's own dictionaries come first, so a name taken is one of theirs.
             foreach (Bundle bundle in bundles.Where(bundle => !ReferenceEquals(bundle, templateBundle)))
             {
                 string locale = MessagesWriter.ClassOf(shownName, bundle);
