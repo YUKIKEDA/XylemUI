@@ -577,20 +577,22 @@ public sealed class ActionTableGeneratorTests
     }
 
     /// <summary>
-    /// An action whose property, enum, and enum members are named with C# keywords gets a setter that names them escaped with
-    /// <c>@</c>, and the table compiles.
+    /// Actions whose properties, enum, and enum members are named with C# keywords get setters that name them escaped with
+    /// <c>@</c>, and the table compiles: both where the setter writes the record with <c>with</c> and where it sets the property.
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - A library with an enum <c>@class</c> of <c>@default</c> and <c>@event</c>, and a record <c>Jump</c> whose init-only
-    ///   properties are <c>@event</c> of that enum and <c>@int</c>, an int.
+    ///   properties are <c>@event</c> of that enum and <c>@int</c>, an int; and a class <c>Step</c> with a settable int
+    ///   <c>@base</c>.
     ///
     /// Steps:
     /// - Run the generator; compile the result.
     ///
     /// Expected:
     /// - No diagnostic and no compiler error. The source has <c>action = typed with { @event = parsed };</c>,
-    ///   <c>parsed = global::@class.@default;</c>, and <c>action = typed with { @int = parsed };</c>.
+    ///   <c>parsed = global::@class.@default;</c>, <c>action = typed with { @int = parsed };</c>, and
+    ///   <c>typed.@base = parsed;</c>.
     /// </remarks>
     [Fact]
     public void Action_WithNamesThatAreKeywords_GetsASetterThatEscapesThem()
@@ -606,6 +608,12 @@ public sealed class ActionTableGeneratorTests
                 public @class @event { get; init; } = @class.@default;
                 public int @int { get; init; }
             }
+
+            [Action("demo::Step")]
+            public sealed class Step : IAction
+            {
+                public int @base { get; set; }
+            }
             """;
 
         Result result = Run("Demo.Lib", OutputKind.DynamicallyLinkedLibrary, Source);
@@ -616,6 +624,7 @@ public sealed class ActionTableGeneratorTests
         Assert.Contains("action = typed with { @event = parsed };", table, StringComparison.Ordinal);
         Assert.Contains("parsed = global::@class.@default;", table, StringComparison.Ordinal);
         Assert.Contains("action = typed with { @int = parsed };", table, StringComparison.Ordinal);
+        Assert.Contains("typed.@base = parsed;", table, StringComparison.Ordinal);
     }
 
     /// <summary>
