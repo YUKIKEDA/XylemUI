@@ -291,6 +291,33 @@ public sealed partial class KeyFocusTests
         });
 
     /// <summary>
+    /// The move of the focus that a capture's end asks for is made at once when the node that captured keeps the focus as it becomes
+    /// disabled: no focus event follows there that would make it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A focused box that stays focusable while it is disabled, and another focusable box.
+    ///
+    /// Steps:
+    /// - Capture the keys with an end that focuses the other box; disable the box.
+    ///
+    /// Expected:
+    /// - The other box has the focus.
+    /// </remarks>
+    [Fact]
+    public void CaptureKeys_FocusableWhenDisabled_TheEndsMoveIsMade() =>
+        ui.Invoke(() =>
+        {
+            (Scene scene, NodeHandle box, NodeHandle other) = CaptureScene();
+            scene.Tree.SetFocusableWhenDisabled(box);
+            Assert.True(new Element(scene.Tree, box).CaptureKeys((in KeyEvent _) => { }, _ => scene.Tree.Focus.Focus(other)));
+
+            scene.Tree.SetDisabled(box, true);
+
+            Assert.Equal(other, scene.Tree.Focus.Focused);
+        });
+
+    /// <summary>
     /// A capture begins and ends within a key's handler: the first key of a longer binding kept before it is dropped, an Alt held at
     /// either end does not select the menu bar, and the end's move of the focus is made.
     /// </summary>

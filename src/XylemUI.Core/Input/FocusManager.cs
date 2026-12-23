@@ -1010,10 +1010,12 @@ internal sealed class FocusManager
     {
         if (Tree.FocusableWhenDisabledNodes > 0 && Tree.Nodes.IsAlive(Focused) && CanFocus(Focused))
         {
-            // It keeps the focus, but its handlers are not called any more.
+            // It keeps the focus, but its handlers are not called any more. No focus event follows the capture's end, so the move
+            // that end asked for is made here.
             if ((Tree.Nodes.GetRef(Focused).Pseudo & PseudoState.Disabled) != 0)
             {
                 EndKeyCapture(KeyCaptureEnd.FocusLost);
+                RunPending();
             }
 
             return;
