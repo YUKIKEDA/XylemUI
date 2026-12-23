@@ -27,7 +27,9 @@ Run the code in a lambda given to `Scope.Run` with the scope it belongs to, or s
 
 "After the first `await`" is the order in which the code runs as it is written: the operand of an `await` comes before it, the
 body of an `await foreach` comes after it, and a call whose argument holds the `await` comes after it too, since a call runs
-after its arguments (`Text(await LoadTitleAsync())` makes the text in the continuation).
+after its arguments (`Text(await LoadTitleAsync())` makes the text in the continuation). An `await using` awaits `DisposeAsync`
+where the resource ends: what is written after an `await using (...) { }` statement, or after the block that holds an
+`await using var` declaration, comes after it.
 
 ## What it does not see
 
