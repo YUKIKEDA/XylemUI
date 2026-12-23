@@ -107,7 +107,9 @@ public sealed unsafe partial class Win32Window
     // The messages of a window whose tree draws its title bar. Returns whether the message was handled, with the result it returns.
     private bool HandleTitleBarMessage(HWND hwnd, uint message, WPARAM wParam, LPARAM lParam, ref LRESULT result)
     {
-        if (_titleBar != TitleBarKind.Custom)
+        // In the full screen the window has no frame: the OS answers for it, the client area is the whole window, and the bar's
+        // buttons are plain buttons of the client area (design §6.0.2, "全画面（行 MW1）との関係").
+        if (_titleBar != TitleBarKind.Custom || _fullScreen)
         {
             return false;
         }

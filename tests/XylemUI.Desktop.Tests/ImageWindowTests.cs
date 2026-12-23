@@ -41,7 +41,7 @@ public sealed class ImageWindowTests(UiThreadFixture ui)
             );
             source.Set(second);
             Assert.Equal(2, window.Tree.Images.Count);
-            XylemApp.Open(window.Core, app);
+            window.Closed += (_, _) => app.Quit(0);
 
             using (var watchdog = new LoopWatchdog())
             {

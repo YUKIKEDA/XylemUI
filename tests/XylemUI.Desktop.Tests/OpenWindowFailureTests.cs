@@ -219,6 +219,10 @@ public sealed class OpenWindowFailureTests(UiThreadFixture ui)
 
         public bool IsMaximized => false;
 
+        public WindowPlacement Placement => default;
+
+        public void SetState(WindowState state) { }
+
         public IRenderTarget Target => Drawing;
 
         public IFrameScheduler FrameScheduler => Scheduler;
@@ -232,6 +236,10 @@ public sealed class OpenWindowFailureTests(UiThreadFixture ui)
         public void RootMounted() => host.ThrowAt(Step.RootMounted);
 
         public void Show() => host.ThrowAt(Step.Show);
+
+        public void Detach() { }
+
+        public void Activate() { }
 
         public void RequestClose() { }
 

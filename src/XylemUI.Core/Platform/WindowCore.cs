@@ -29,6 +29,7 @@ internal sealed class WindowCore : IDisposable
     private WindowLocale? _locale;
     private WindowAppearance? _appearance;
     private ScopeHandle _rootScope;
+    private bool _firstFrameWaits;
     private bool _disposed;
 
     /// <summary>
@@ -67,6 +68,22 @@ internal sealed class WindowCore : IDisposable
     /// Occurs on the UI thread after the window closed and the root scope was disposed.
     /// </summary>
     public event EventHandler? Closed;
+
+    /// <summary>
+    /// Gets or sets the handle the app holds of the window (<see cref="AppCore.OpenWindow"/>); <see langword="null"/> while the window
+    /// opens, and for a window that belongs to no app.
+    /// </summary>
+    public WindowHandle? Handle { get; set; }
+
+    /// <summary>
+    /// Takes the host's notice that the user or the OS moved the window, changed its size, or changed its state.
+    /// </summary>
+    public void PlacementChanged() => Handle?.OnPlacementChanged();
+
+    /// <summary>
+    /// Gets the window, from <see cref="Connect"/> on.
+    /// </summary>
+    public IPlatformWindow Window => _window!;
 
     /// <summary>
     /// Gets the window's tree.
@@ -272,7 +289,34 @@ internal sealed class WindowCore : IDisposable
         }
 
         _scheduler!.CancelFrame();
+        if (WindowFrames.IsRunning || SynchronousRenderGuard.IsActive)
+        {
+            // Another window's frame runs: the frames share the work arrays of the text and of the atlas, so this window's first one
+            // comes after it, from the loop (design §6.0.1, "フレームの中の OpenWindow").
+            _firstFrameWaits = true;
+            Frames.SetSize(size, scale);
+            Frames.RequestFrame();
+            return;
+        }
+
         Frames.Resize(size, scale);
+    }
+
+    /// <summary>
+    /// Runs what the host does once the first frame is drawn, as showing the window: now, or after that frame when
+    /// <see cref="Mount"/> left it to the loop.
+    /// </summary>
+    /// <param name="action">What the host does.</param>
+    public void AfterFirstFrame(Action action)
+    {
+        if (_firstFrameWaits)
+        {
+            Frames.AfterFrame = action;
+        }
+        else
+        {
+            action();
+        }
     }
 
     /// <summary>
@@ -348,8 +392,31 @@ internal sealed class WindowCore : IDisposable
     /// </summary>
     public void WindowClosed()
     {
-        Close();
-        Closed?.Invoke(this, EventArgs.Empty);
+        // A cleanup that throws does not keep the window counted as open.
+        try
+        {
+            Close();
+        }
+        finally
+        {
+            Closed?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    /// <summary>
+    /// Takes the user's request to close the window from the host (<c>WM_CLOSE</c>), which does nothing else with it when the window
+    /// belongs to an app: the app asks its handle and closes it (design §6.0.1, "OS の閉じる要求").
+    /// </summary>
+    /// <returns><see langword="false"/> when the window belongs to no app, as in a benchmark: the host destroys it.</returns>
+    public bool CloseRequested()
+    {
+        if (Handle is not { } handle)
+        {
+            return false;
+        }
+
+        handle.CloseByUser();
+        return true;
     }
 
     /// <summary>
@@ -452,6 +519,14 @@ internal sealed class WindowCore : IDisposable
     private void Close()
     {
         _scheduler?.CancelFrame();
+        if (_window is not null)
+        {
+            // The OS's window may stay a moment longer (AppCore.CloseNow): it gives the tree nothing more, and a frame of the window
+            // that runs now presents nothing, so the window keeps its last picture.
+            _window.Detach();
+            Frames?.SetVisible(false);
+        }
+
         DisposeRoot();
     }
 

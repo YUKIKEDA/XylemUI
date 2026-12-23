@@ -64,6 +64,13 @@ internal interface IPlatformWindow : IDisposable
     bool IsMaximized { get; }
 
     /// <summary>
+    /// Gets where the window is and how it is shown (design §6.0.1, "窓の位置と状態"): the corner and the client size it has or
+    /// returns to, also in the full screen, and its state. After the window is destroyed, it is the last one. When the user or the
+    /// OS changes it, the host calls <see cref="WindowCore.PlacementChanged"/> once.
+    /// </summary>
+    WindowPlacement Placement { get; }
+
+    /// <summary>
     /// Gets what the window's frames draw on: the renderer the host paired with the window.
     /// </summary>
     IRenderTarget Target { get; }
@@ -103,6 +110,24 @@ internal interface IPlatformWindow : IDisposable
     /// order of creation"; Issue #907).
     /// </summary>
     void Show();
+
+    /// <summary>
+    /// Stops telling the window core anything, the input and the window's changes, when the window closes; it may stay on the screen
+    /// until it is disposed (design §6.0.1, "反応の流れの中で閉じる時"). A second call does nothing.
+    /// </summary>
+    void Detach();
+
+    /// <summary>
+    /// Brings the window to the front and activates it, as far as the OS allows it; a minimized window is restored first.
+    /// </summary>
+    void Activate();
+
+    /// <summary>
+    /// Changes how the window is shown, and activates it unless it is minimized. Before the window shows, it is the state it opens
+    /// with. The OS tells the app's windows of the change inside the call, so it is not called in the reactive flow or in a frame.
+    /// </summary>
+    /// <param name="state">The state, another than the window has.</param>
+    void SetState(WindowState state);
 
     /// <summary>
     /// Asks the window to close, as its close button does.

@@ -1984,6 +1984,10 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
 
         public bool IsMaximized { get; init; }
 
+        public WindowPlacement Placement => default;
+
+        public void SetState(WindowState state) { }
+
         public TextRenderingParameters TextRendering { get; init; } = TextRenderingParameters.Default;
 
         public ITextInputPlatform? TextInput { get; init; }
@@ -2004,6 +2008,12 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
 
         // The operations the window was asked for, in order: "close", "minimize", and "toggle maximize".
         public List<string> Requests { get; } = [];
+
+        public int Detaches { get; private set; }
+
+        public void Detach() => Detaches++;
+
+        public void Activate() => Requests.Add("activate");
 
         public void RequestClose() => Requests.Add("close");
 
