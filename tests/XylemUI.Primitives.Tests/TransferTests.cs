@@ -29,11 +29,14 @@ public sealed class TransferTests
     ///   target i0 i2, the focus in the source list. After the move back: target {i0}, source i1 i2 i3 … i9, the focus in the target
     ///   list.
     /// </remarks>
+    /// <param name="arranged">Whether a theme's functions arrange the panels in frames and the buttons in a box.</param>
     /// <returns>A task that completes when the test ends.</returns>
-    [UiFact]
-    public async Task Move_CheckedItemsGoAcross_ChecksEmpty_FocusStaysInTheList()
+    [UiTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Move_CheckedItemsGoAcross_ChecksEmpty_FocusStaysInTheList(bool arranged)
     {
-        await using Scene scene = await Scene.StartAsync();
+        await using Scene scene = await Scene.StartAsync(arranged: arranged);
         _ = scene.App.Focus(scene.Row("i0"));
         scene.Press(Key.Down, Key.Down, Key.Space, Key.Up, Key.Up, Key.Space);
         (bool rightDisabled, bool leftDisabled) = (scene.IsDisabled(scene.MoveRight), scene.IsDisabled(scene.MoveLeft));
@@ -172,11 +175,14 @@ public sealed class TransferTests
     /// - The source's "all" check box, the source list (its row i0), the button that moves right, the target's "all" check box;
     ///   one more Tab reaches the target list (its row i9), the button that moves left being disabled.
     /// </remarks>
+    /// <param name="arranged">Whether a theme's functions arrange the panels in frames and the buttons in a box.</param>
     /// <returns>A task that completes when the test ends.</returns>
-    [UiFact]
-    public async Task Tab_GoesFromTheSourceToTheButtonsToTheTarget()
+    [UiTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Tab_GoesFromTheSourceToTheButtonsToTheTarget(bool arranged)
     {
-        await using Scene scene = await Scene.StartAsync(chosen: ["i9"]);
+        await using Scene scene = await Scene.StartAsync(chosen: ["i9"], arranged: arranged);
         _ = scene.App.Focus(scene.Row("i0"));
         scene.Press(Key.Space);
         _ = scene.App.Focus(scene.Before);
@@ -206,11 +212,14 @@ public sealed class TransferTests
     /// - The source list: ListBox, multiselectable, labelled by the title "Available"; the buttons "Move selected right" and "Move
     ///   selected left"; the "all" check box: CheckBox, "Select all", mixed; the one-way row's button: Button, "Remove".
     /// </remarks>
+    /// <param name="arranged">Whether a theme's functions arrange the panels in frames and the buttons in a box.</param>
     /// <returns>A task that completes when the test ends.</returns>
-    [UiFact]
-    public async Task Accessibility_ReadsTheListsTheButtonsAndTheCheckBox()
+    [UiTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Accessibility_ReadsTheListsTheButtonsAndTheCheckBox(bool arranged)
     {
-        await using Scene scene = await Scene.StartAsync(titles: true);
+        await using Scene scene = await Scene.StartAsync(titles: true, arranged: arranged);
         _ = scene.App.Focus(scene.Row("i0"));
         scene.Press(Key.Space);
         AccessibilityNodeInfo list = scene.App.AccessibilityOf(scene.SourceList);
@@ -370,16 +379,19 @@ public sealed class TransferTests
     ///
     /// Steps:
     /// - In the windows of <c>PerformanceAssert.DoesNotAllocate</c>: 1,000 presses of Down and Up in turn, each settled; then 1,000
-    ///   settled frames with nothing changed.
+    ///   settled frames with nothing changed. Count the calls of the functions that arrange.
     ///
     /// Expected:
-    /// - No allocation.
+    /// - No allocation; the functions were called once for each panel and once for the buttons, 3 times, when they are given.
     /// </remarks>
+    /// <param name="arranged">Whether a theme's functions arrange the panels in frames and the buttons in a box.</param>
     /// <returns>A task that completes when the test ends.</returns>
-    [UiFact]
-    public async Task SteadyState_MovingAndIdleFrames_AllocateNothing()
+    [UiTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SteadyState_MovingAndIdleFrames_AllocateNothing(bool arranged)
     {
-        await using Scene scene = await Scene.StartAsync();
+        await using Scene scene = await Scene.StartAsync(arranged: arranged);
         _ = scene.App.Focus(scene.Row("i0"));
 
         void Arrow(int i)
@@ -398,6 +410,50 @@ public sealed class TransferTests
 
         _ = PerformanceAssert.DoesNotAllocate(1_000, Arrow);
         _ = PerformanceAssert.DoesNotAllocate(1_000, Idle);
+        Assert.Equal(arranged ? 3 : 0, scene.Arranged);
+    }
+
+    /// <summary>
+    /// A function that arranges a panel or the buttons and leaves out a part it was given, or places the parts out of their order,
+    /// makes the transfer throw.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Transfers whose Panel returns the list alone, whose Panel puts the list before the header, and whose Buttons puts the
+    ///   button that moves left first.
+    ///
+    /// Steps:
+    /// - Make each.
+    ///
+    /// Expected:
+    /// - InvalidOperationException each time.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Arranging_ThatLeavesOutOrReordersAPart_Throws()
+    {
+        var items = Signal.Create<IReadOnlyList<string>>(["a", "b"]);
+        var target = Signal.Create<IReadOnlySet<string>>(new HashSet<string>());
+        TransferOptions<string>[] broken =
+        [
+            new() { Panel = look => look.List },
+            new() { Panel = look => Column(look.List, look.Header) },
+            new() { Buttons = look => Column(look.ToSource, look.ToTarget) },
+        ];
+        var thrown = new List<bool>();
+        foreach (TransferOptions<string> options in broken)
+        {
+            await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            {
+                thrown.Add(
+                    Record.Exception(() => Transfer(items, s => s, target, s => s, l => Box(), (b, p) => Button(Box(), p), options))
+                        is InvalidOperationException
+                );
+                return Box();
+            });
+        }
+
+        Assert.Equal([true, true, true], thrown);
     }
 
     /// <summary>
@@ -460,7 +516,12 @@ public sealed class TransferTests
         // The source list: the parent of a source row.
         public Element SourceList => ParentOf(_rows[Shown(TransferSide.Source).First()]);
 
-        public static async Task<Scene> StartAsync(TransferOptions<string>? options = null, string[]? chosen = null, bool titles = false)
+        public static async Task<Scene> StartAsync(
+            TransferOptions<string>? options = null,
+            string[]? chosen = null,
+            bool titles = false,
+            bool arranged = false
+        )
         {
             var target = Signal.Create<IReadOnlySet<string>>(new HashSet<string>(chosen ?? []));
             var scene = new Scene(target) { _oneWay = options?.OneWay == true };
@@ -470,6 +531,11 @@ public sealed class TransferTests
             {
                 scene.Before = Box().Width(50).Height(20).Focusable();
                 TransferOptions<string> made = options with { Header = scene.MakeHeader };
+                if (arranged)
+                {
+                    made = made with { Panel = scene.Frame, Buttons = scene.Stack };
+                }
+
                 if (titles)
                 {
                     scene.SourceTitle = Box()
@@ -578,6 +644,24 @@ public sealed class TransferTests
             _rows[item] = row.Node;
             _checked[item] = look.IsSelected;
             return row;
+        }
+
+        // The number of calls of the functions that arrange the panels and the buttons.
+        public int Arranged { get; private set; }
+
+        // A panel as a theme arranges one: a frame of a padded box around a column of the parts.
+        private Element Frame(TransferPanelLook look)
+        {
+            Arranged++;
+            Element[] parts = [.. new[] { look.Header, look.Search, look.List }.Where(e => !e.IsNone)];
+            return Box(Column(parts).FlexGrow(1)).Padding(4);
+        }
+
+        // The buttons as a theme arranges them: a padded box around a column.
+        private Element Stack(TransferButtonsLook look)
+        {
+            Arranged++;
+            return Box(look.ToSource.IsNone ? Column(look.ToTarget) : Column(look.ToTarget, look.ToSource)).Padding(8);
         }
 
         // A button as a theme makes one: a box that only wraps the button, which the transfer finds inside it.

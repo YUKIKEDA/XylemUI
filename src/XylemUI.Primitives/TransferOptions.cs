@@ -91,6 +91,50 @@ public readonly record struct TransferHeaderLook(
 }
 
 /// <summary>
+/// The parts of one of a transfer's lists that the function that arranges its panel places (design §13.1, "Transfer"): the header,
+/// the search field, and the list box, which the transfer made, named, and joined to the order of Tab.
+/// </summary>
+/// <param name="Side">The list.</param>
+/// <param name="Header">The header: the "all" check box and the title after it, the title alone in a one-way target list, or none
+/// when that list has no title.</param>
+/// <param name="Search">The search field, or none while <see cref="TransferOptions{T}.Search"/> is off.</param>
+/// <param name="List">The list box.</param>
+public readonly record struct TransferPanelLook(TransferSide Side, Element Header, Element Search, Element List)
+{
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "TransferPanelLook";
+        }
+
+        var text = RecordText.Begin("TransferPanelLook");
+        return RecordText.End(text, PrintMembers(text));
+    }
+}
+
+/// <summary>
+/// The buttons between a transfer's lists that the function that arranges them places (design §13.1, "Transfer").
+/// </summary>
+/// <param name="ToTarget">The button that moves the checked items to the target list.</param>
+/// <param name="ToSource">The button that moves them back, or none in a one-way transfer.</param>
+public readonly record struct TransferButtonsLook(Element ToTarget, Element ToSource)
+{
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "TransferButtonsLook";
+        }
+
+        var text = RecordText.Begin("TransferButtonsLook");
+        return RecordText.End(text, PrintMembers(text));
+    }
+}
+
+/// <summary>
 /// Which ways a transfer moves, whether its lists have a search, which items can be chosen, and its titles (design §13.1,
 /// "Transfer").
 /// </summary>
@@ -164,4 +208,21 @@ public sealed record TransferOptions<T>
     /// return a check box, or an element that only wraps one.
     /// </summary>
     public Func<TransferHeaderLook, Signal<bool?>, Element>? Header { get; init; }
+
+    /// <summary>
+    /// Gets what arranges one list's panel from its parts, such as a frame around them; <see langword="null"/>, the default, puts
+    /// them in a column. It is called once for each list when the transfer is made. It places every part it is given that is not
+    /// none, in the order given (the header, the search field, the list box), which is the order of Tab; a part left out or out of
+    /// that order throws <see cref="InvalidOperationException"/>. The names, the order of Tab between the lists and the buttons,
+    /// and where the focus goes after a move stay the transfer's. The transfer makes what it returns grow to share the width with
+    /// the other list.
+    /// </summary>
+    public Func<TransferPanelLook, Element>? Panel { get; init; }
+
+    /// <summary>
+    /// Gets what arranges the buttons between the lists; <see langword="null"/>, the default, puts them in a column. It is called
+    /// once when the transfer is made, and places each button it is given that is not none, in the order given; a button left out
+    /// or out of that order throws <see cref="InvalidOperationException"/>.
+    /// </summary>
+    public Func<TransferButtonsLook, Element>? Buttons { get; init; }
 }

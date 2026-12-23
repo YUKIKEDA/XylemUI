@@ -93,7 +93,18 @@ public static partial class Primitive
             _source = MakeSide(TransferSide.Source);
             _target = MakeSide(TransferSide.Target);
             Element toTarget = MoveButton(_source, TransferMove.ToTarget);
-            Element buttons = options.OneWay ? Column(toTarget) : Column(toTarget, MoveButton(_target, TransferMove.ToSource));
+            Element toSource = options.OneWay ? default : MoveButton(_target, TransferMove.ToSource);
+            Element buttons;
+            if (options.Buttons is { } arrange)
+            {
+                buttons = arrange(new TransferButtonsLook(toTarget, toSource));
+                RequirePlaced(buttons, nameof(TransferOptions<T>.Buttons), toTarget, toSource);
+            }
+            else
+            {
+                buttons = options.OneWay ? Column(toTarget) : Column(toTarget, toSource);
+            }
+
             Element transfer = Row(_source.Panel, buttons, _target.Panel);
             tree.SetNodeWatcher(transfer.Node, this);
             return transfer;
@@ -112,6 +123,63 @@ public static partial class Primitive
         }
 
         void INodeWatcher.DisabledChanged() { }
+
+        // A theme's function placed each part it was given in what it returned, in the order given, which is the order of Tab and of
+        // assistive technology: a part left out would leave a list without its header's name or a button nowhere.
+        private void RequirePlaced(Element made, string function, params ReadOnlySpan<Element> parts)
+        {
+            int last = -1;
+            foreach (Element part in parts)
+            {
+                if (part.IsNone)
+                {
+                    continue;
+                }
+
+                int at = PlaceIn(made.Node, part.Node);
+                if (at <= last)
+                {
+                    throw new InvalidOperationException(
+                        at < 0
+                            ? $"The transfer's {function} function left out a part it was given; it places each one in what it returns."
+                            : $"The transfer's {function} function placed its parts out of the order given, which is the order of Tab."
+                    );
+                }
+
+                last = at;
+            }
+        }
+
+        // The place of a node in the preorder of a subtree, or -1 when it is not in it.
+        private int PlaceIn(NodeHandle top, NodeHandle node)
+        {
+            int at = 0;
+            NodeHandle current = top;
+            while (!current.IsNone)
+            {
+                if (current == node)
+                {
+                    return at;
+                }
+
+                at++;
+                ref UiNode n = ref tree.Nodes.GetRef(current);
+                if (!n.FirstChild.IsNone)
+                {
+                    current = n.FirstChild;
+                    continue;
+                }
+
+                while (!current.IsNone && current != top && tree.Nodes.GetRef(current).NextSibling.IsNone)
+                {
+                    current = tree.Nodes.GetRef(current).Parent;
+                }
+
+                current = current.IsNone || current == top ? default : tree.Nodes.GetRef(current).NextSibling;
+            }
+
+            return -1;
+        }
 
         // Reads a signal without making the running computation depend on it.
         private static TValue Untracked<TValue>(IReadOnlySignal<TValue> signal)
@@ -145,16 +213,14 @@ public static partial class Primitive
             }
 
             Element title = which == TransferSide.Source ? options.SourceTitle : options.TargetTitle;
-            var parts = new List<Element>(3);
-            if (checks || !title.IsNone)
-            {
-                parts.Add(checks ? Header(side, title) : title);
-            }
-
-            if (query is not null)
-            {
-                parts.Add(options.SearchField is { } field ? field(query) : SearchField(query));
-            }
+            Element header =
+                checks ? Header(side, title)
+                : title.IsNone ? default
+                : title;
+            Element search =
+                query is null ? default
+                : options.SearchField is { } field ? field(query)
+                : SearchField(query);
 
             Element list = ListBox(
                     shown,
@@ -177,8 +243,27 @@ public static partial class Primitive
             }
 
             side.List = list.Node;
-            parts.Add(list);
-            side.Panel = Column(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(parts)).FlexGrow(1).MinWidth(0);
+            Element panel;
+            if (options.Panel is { } arrange)
+            {
+                panel = arrange(new TransferPanelLook(which, header, search, list));
+                RequirePlaced(panel, nameof(TransferOptions<T>.Panel), header, search, list);
+            }
+            else
+            {
+                var parts = new List<Element>(3);
+                foreach (Element part in (ReadOnlySpan<Element>)[header, search, list])
+                {
+                    if (!part.IsNone)
+                    {
+                        parts.Add(part);
+                    }
+                }
+
+                panel = Column(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(parts));
+            }
+
+            side.Panel = panel.FlexGrow(1).MinWidth(0);
             return side;
         }
 
