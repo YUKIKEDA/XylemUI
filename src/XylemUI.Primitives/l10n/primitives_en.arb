@@ -291,6 +291,8 @@
   "@shortcutInputStopLabel": {"description": "The name of a shortcut input's button that ends the recording, which assistive technology reads (design §13.1, \"ショートカットの入力\"); English and Japanese only."},
   "shortcutInputClearLabel": "Clear shortcut",
   "@shortcutInputClearLabel": {"description": "The name of a shortcut input's button that empties it, which assistive technology reads (design §13.1, \"ショートカットの入力\"); English and Japanese only."},
+  "treeSelectMoreTagsLabel": "+{count}",
+  "@treeSelectMoreTagsLabel": {"description": "The text after the tags a tree select that chooses many shows in its box, for the checked nodes past its most tags (design §13.1, \"選ぶ組の残り\", \"ツリーから選ぶ Select\"); Ant Design's maxTagPlaceholder; English and Japanese only.", "placeholders": {"count": {"type": "int"}}},
   "cascaderNotFoundLabel": "No results",
   "@cascaderNotFoundLabel": {"description": "What a cascader's open list shows when no path matches the search (design §13.1, \"選ぶ組の残り\", \"文言\"); Ant Design's empty list; English and Japanese only."},
   "colorNameRed": "Red",

@@ -253,6 +253,71 @@ public sealed partial class KeyFocusTests
         });
 
     /// <summary>
+    /// A node that keeps the focus while it is disabled does not capture the keys then: its handlers are not called (design §7).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A focused box that stays focusable while it is disabled.
+    ///
+    /// Steps:
+    /// - Capture the keys and disable the box. Send a down of A and capture again. Enable the box and capture once more.
+    ///
+    /// Expected:
+    /// - The capture ends once as <see cref="KeyCaptureEnd.FocusLost"/>, the box keeps the focus with no focus-out, and the handler
+    ///   does not get A. The capture of the disabled box is false; that of the enabled one is true.
+    /// </remarks>
+    [Fact]
+    public void CaptureKeys_FocusableWhenDisabled_OnlyWhileEnabled() =>
+        ui.Invoke(() =>
+        {
+            (Scene scene, NodeHandle box, _) = CaptureScene();
+            scene.Tree.SetFocusableWhenDisabled(box);
+            Element element = new(scene.Tree, box);
+            var log = new List<string>();
+            scene.LogFocus(box, "box", log);
+            KeyHandler onKey = (in KeyEvent e) => log.Add($"key {e.Key}");
+
+            Assert.True(element.CaptureKeys(onKey, end => log.Add($"end {end}")));
+            scene.Tree.SetDisabled(box, true);
+            _ = scene.Key(Key.A);
+            bool whileDisabled = element.CaptureKeys(onKey);
+            NodeHandle focused = scene.Tree.Focus.Focused;
+            scene.Tree.SetDisabled(box, false);
+
+            Assert.Equal(["end FocusLost"], log);
+            Assert.False(whileDisabled);
+            Assert.Equal(box, focused);
+            Assert.True(element.CaptureKeys(onKey));
+        });
+
+    /// <summary>
+    /// The move of the focus that a capture's end asks for is made at once when the node that captured keeps the focus as it becomes
+    /// disabled: no focus event follows there that would make it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A focused box that stays focusable while it is disabled, and another focusable box.
+    ///
+    /// Steps:
+    /// - Capture the keys with an end that focuses the other box; disable the box.
+    ///
+    /// Expected:
+    /// - The other box has the focus.
+    /// </remarks>
+    [Fact]
+    public void CaptureKeys_FocusableWhenDisabled_TheEndsMoveIsMade() =>
+        ui.Invoke(() =>
+        {
+            (Scene scene, NodeHandle box, NodeHandle other) = CaptureScene();
+            scene.Tree.SetFocusableWhenDisabled(box);
+            Assert.True(new Element(scene.Tree, box).CaptureKeys((in KeyEvent _) => { }, _ => scene.Tree.Focus.Focus(other)));
+
+            scene.Tree.SetDisabled(box, true);
+
+            Assert.Equal(other, scene.Tree.Focus.Focused);
+        });
+
+    /// <summary>
     /// A capture begins and ends within a key's handler: the first key of a longer binding kept before it is dropped, an Alt held at
     /// either end does not select the menu bar, and the end's move of the focus is made.
     /// </summary>

@@ -394,6 +394,15 @@ internal sealed class AccessibilityNode(AccessibilityNodeId id, NodeHandle node)
     }
 
     /// <summary>
+    /// Gets or sets what kind of popup the node opens; <see cref="SemanticsPopup.None"/> for none, which is not written.
+    /// </summary>
+    public SemanticsPopup Popup
+    {
+        get => More?.Popup ?? SemanticsPopup.None;
+        set => SetPopup(value);
+    }
+
+    /// <summary>
     /// Gets or sets the text of what kind of part the node is, over its role's own; <see langword="null"/> for none.
     /// </summary>
     public string? RoleDescription
@@ -703,6 +712,14 @@ internal sealed class AccessibilityNode(AccessibilityNodeId id, NodeHandle node)
         }
     }
 
+    private void SetPopup(SemanticsPopup value)
+    {
+        if (More is not null || value != SemanticsPopup.None)
+        {
+            MoreOf().Popup = value;
+        }
+    }
+
     private void SetRoleDescription(string? value)
     {
         if (More is not null || value is not null)
@@ -801,6 +818,11 @@ internal sealed class AccessibilityNodeMore
     /// Gets or sets which current item of its set the node is; <see cref="SemanticsCurrent.None"/> for none.
     /// </summary>
     public SemanticsCurrent Current { get; set; }
+
+    /// <summary>
+    /// Gets or sets what kind of popup the node opens; <see cref="SemanticsPopup.None"/> for none.
+    /// </summary>
+    public SemanticsPopup Popup { get; set; }
 
     /// <summary>
     /// Gets or sets the text of what kind of part the node is; <see langword="null"/> for none.
