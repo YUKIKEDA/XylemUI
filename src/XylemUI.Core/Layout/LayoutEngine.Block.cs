@@ -312,6 +312,7 @@ internal static partial class LayoutEngine
                 SizingMode.InherentSize,
                 RequestedAxis.Both
             );
+
             // Until a child gives one, a measuring run asked for the baseline measures the child's too; a relative shift does not
             // move the block's baseline.
             Size laidOut;

@@ -131,7 +131,8 @@ internal static partial class LayoutEngine
 
         if (!commit && (!TKind.Subgrids || mode == SubgridMode.Layout))
         {
-            if (c.OuterNodeSize.IsComplete)
+            // A known size is the answer, unless the run is asked for the baseline, which the steps below find.
+            if (c.OuterNodeSize.IsComplete && !(wantsBaseline && !TKind.Subgrids && input.Axis != RequestedAxis.Horizontal))
             {
                 return ToSize(c.OuterNodeSize);
             }
@@ -442,6 +443,7 @@ internal static partial class LayoutEngine
             }
 
             Size contentBox = new(Math.Max(0, borderBox.Width - c.ContentInset.Horizontal), Math.Max(0, borderBox.Height - c.ContentInset.Vertical));
+
             // A measuring run that is asked for the baseline goes on to the second sizing of the tracks and their alignment, and
             // measures the baseline item where the layout would place it (Issue #1161); a subgrid's steps share their frames with
             // the parent's layout, so a subgrid, or a grid with one, leaves its baseline to MeasureBaseline's layout.
