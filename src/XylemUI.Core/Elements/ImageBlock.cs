@@ -207,7 +207,7 @@ internal sealed class ImageBlock
             // The app's loading part failed: the block waits for the decode with no part and no error node, and the other blocks and
             // the window go on. A part of Image reports as an effect, as it does when the source changes (design §2.2.2, question E9;
             // §5.0.2, "画像").
-            ErrorReporting.Report(exception, ExceptionSource.Effect, "Image part");
+            ErrorReporting.Report(exception, ExceptionSource.Effect, Scope.NameOf(_owner));
         }
 
         Repaint();
