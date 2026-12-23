@@ -198,7 +198,7 @@ public sealed class TreeSelectTests
         scene.Press(Key.Right);
         scene.App.Pointer.Click(scene.Item("a2"));
         _ = scene.App.PumpAndSettle();
-        (string[] after, string rest, int open) = (scene.Tags(), scene.RestText(), scene.App.FindByRole(SemanticsRole.Tree).Count);
+        (string[] after, string name, int open) = (scene.Tags(), scene.BoxText(), scene.App.FindByRole(SemanticsRole.Tree).Count);
         _ = scene.App.Focus(scene.Item("a2"));
         scene.Press(Key.Space);
         bool off = !checkedKeys.Peek().Contains("a2");
@@ -207,7 +207,7 @@ public sealed class TreeSelectTests
         Assert.Equal(["a1x", "b1"], before);
         Assert.Equal((places[0].Y, places[0].X + 30), (places[1].Y, places[1].X));
         Assert.Equal(["a1x", "a2"], after);
-        Assert.Equal(("+1", 1), (rest, open));
+        Assert.Equal(("a1x a2 +1", 1), (name, open));
         Assert.Equal((true, true), (off, checkedKeys.Peek().Contains("a2")));
     }
 
@@ -877,8 +877,6 @@ public sealed class TreeSelectTests
         public string[] Tags() => [.. App.FindByRole(SemanticsRole.Button).Select(e => App.AccessibilityOf(e).Name ?? string.Empty)];
 
         public string BoxText() => App.AccessibilityOf(Box).Name ?? string.Empty;
-
-        public string RestText() => BoxText();
 
         public string? FocusedName() => _names.GetValueOrDefault(App.Tree.Focus.Focused);
 
