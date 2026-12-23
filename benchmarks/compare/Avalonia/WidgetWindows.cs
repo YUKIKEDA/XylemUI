@@ -7,8 +7,8 @@
 //   --buttons  1,000 Fluent Buttons of 64 x 24 over their numbers 000 to 999 in Segoe UI at 12 px (Fluent v9's small button,
 //              which XylemUI's ButtonSize.Small is), in rows of 28 with a gap of 2 under the marker. The theme is the light one;
 //              the T key switches the application's theme variant to the dark one and back.
-//   --texts    10,000 TextBlocks in 100 rows of 100 under the marker, each with a text of its own ("日本語のテキスト" and its
-//              number) in Yu Gothic UI at 14 px, wrapped, in a Grid row of 100 star columns, so that each is 1 % of its row wide
+//   --texts    10,000 TextBlocks in 100 rows of 100 under the marker, each with a text of its own ("日本語の文字" and its
+//              number in kanji digits, 〇 to 九, so that every framework breaks after every character: see WidgetApps.cs) in Yu Gothic UI at 14 px, wrapped, in a Grid row of 100 star columns, so that each is 1 % of its row wide
 //              (18.6 px) as in XylemUI. The C key changes every text at once to another of the same length and back.
 //
 // The keys are read in the tunnel phase, so that a focused button does not take them.
@@ -87,8 +87,8 @@ internal static class WidgetWindows
             {
                 row.ColumnDefinitions.Add(new ColumnDefinition(1, GridUnitType.Star));
                 int index = (r * TextColumns) + c;
-                first[index] = $"日本語のテキスト{index:D5}";
-                second[index] = $"日本語の文字列で{index:D5}";
+                first[index] = "日本語の文字" + KanjiDigits(index);
+                second[index] = "日本語の言葉" + KanjiDigits(index);
                 var block = new TextBlock
                 {
                     Text = first[index],
@@ -114,6 +114,20 @@ internal static class WidgetWindows
                 blocks[i].Text = texts[i];
             }
         });
+    }
+
+    // The number in five kanji digits, 〇〇〇〇〇 to 九九九九九 (as WidgetApps.cs).
+    private static string KanjiDigits(int number)
+    {
+        const string digits = "〇一二三四五六七八九";
+        var text = new char[5];
+        for (int i = 4; i >= 0; i--)
+        {
+            text[i] = digits[number % 10];
+            number /= 10;
+        }
+
+        return new string(text);
     }
 
     private static Border MarkerBox() =>

@@ -8,8 +8,8 @@
 //   --buttons  1,000 FilledButtons of 64 x 24 over their numbers 000 to 999 in Segoe UI at 12 px, in rows of 28 with a gap of 2
 //              under the marker. The theme is the light one; the T key switches it to the dark one and back, with no animation
 //              (MaterialApp animates a theme change for 200 ms unless told otherwise; XylemUI and Avalonia switch at once).
-//   --texts    10,000 Texts in 100 rows of 100 under the marker, each with a text of its own ("日本語のテキスト" and its number)
-//              in Yu Gothic UI at 14 px, wrapped, each Expanded in its Row, so that each is 1 % of its row wide (18.6 px) as in
+//   --texts    10,000 Texts in 100 rows of 100 under the marker, each with a text of its own ("日本語の文字" and its number in
+//              kanji digits, 〇 to 九, so that every framework breaks after every character: see WidgetApps.cs) in Yu Gothic UI at 14 px, wrapped, each Expanded in its Row, so that each is 1 % of its row wide (18.6 px) as in
 //              XylemUI. The C key changes every text at once to another of the same length and back.
 //
 // The keys are read by a handler of HardwareKeyboard, before the focused widget: a focused button would take the space key as
@@ -91,6 +91,18 @@ class _WidgetScenesState extends State<WidgetScenes> {
         home: Scaffold(body: widget.buttons ? _buttons() : _texts()),
       );
 
+  // The number in five kanji digits, 〇〇〇〇〇 to 九九九九九 (as WidgetApps.cs).
+  static String _kanjiDigits(int number) {
+    const String digits = '〇一二三四五六七八九';
+    final List<String> text = List<String>.filled(5, '');
+    for (int i = 4; i >= 0; i--) {
+      text[i] = digits[number % 10];
+      number ~/= 10;
+    }
+
+    return text.join();
+  }
+
   Widget _markerBox() => Container(width: 40, height: 40, color: _marked ? _switched : _marker);
 
   Widget _buttons() {
@@ -120,8 +132,8 @@ class _WidgetScenesState extends State<WidgetScenes> {
 
   Widget _texts() {
     const TextStyle style = TextStyle(fontFamily: 'Yu Gothic UI', fontSize: 14, locale: Locale('ja'));
-    final String first = '日本語のテキスト';
-    final String second = '日本語の文字列で';
+    const String first = '日本語の文字';
+    const String second = '日本語の言葉';
     final List<Widget> rows = <Widget>[_markerBox()];
     for (int r = 0; r < _textRows; r++) {
       rows.add(Row(
@@ -130,7 +142,7 @@ class _WidgetScenesState extends State<WidgetScenes> {
           for (int c = 0; c < _textColumns; c++)
             Expanded(
               child: Text(
-                '${_other ? second : first}${((r * _textColumns) + c).toString().padLeft(5, '0')}',
+                '${_other ? second : first}${_kanjiDigits((r * _textColumns) + c)}',
                 style: style,
                 softWrap: true,
               ),

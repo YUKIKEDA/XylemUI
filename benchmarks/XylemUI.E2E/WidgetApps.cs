@@ -15,7 +15,10 @@ namespace XylemUI.E2E;
 //                  in rows of 28 with a gap of 2 under the marker, so that every button is on the screen. The theme is the light
 //                  one, asked for the window; the T key switches it to the dark one and back (the theme switch of design §11.3).
 //   app --texts    10,000 text leaves in 100 rows of 100 under the marker, the tree of resize-text with a text of its own for each
-//                  leaf ("日本語のテキスト" and its number) in Yu Gothic UI at 14 px. Each leaf is 1 % of its row wide (18.6 px), so
+//                  leaf ("日本語の文字" and its number in kanji digits, 〇 to 九) in Yu Gothic UI at 14 px. Every character is an
+//                  ideograph or a kana with a break opportunity before it (UAX #14, ID), and one fits the leaf, so every framework
+//                  breaks after every character: a run of ASCII digits has none inside, and the frameworks differ on a run wider than
+//                  its line (some break it, some let it overflow). Each leaf is 1 % of its row wide (18.6 px), so
 //                  that every framework gives it the same width (a share of the row, not its content's minimum), and wraps. The C
 //                  key changes every leaf's text at once to another text of the same length and back.
 //
@@ -87,8 +90,8 @@ internal static class WidgetApps
             for (int c = 0; c < TextColumns; c++)
             {
                 int index = (r * TextColumns) + c;
-                string first = $"日本語のテキスト{index:D5}";
-                string second = $"日本語の文字列で{index:D5}";
+                string first = "日本語の文字" + KanjiDigits(index);
+                string second = "日本語の言葉" + KanjiDigits(index);
                 cells[c] = Elements.Text(() => other.Get() ? second : first).WidthFraction(0.01f);
             }
 
@@ -97,6 +100,20 @@ internal static class WidgetApps
 
         Element column = Elements.Column(rows).FontFamily("Yu Gothic UI").FontSize(14).Language(TextLanguage.FromTag("ja"));
         return Keys(column, marked, Key.C, () => other.Set(!other.Get()));
+    }
+
+    // The number in five kanji digits, 〇〇〇〇〇 to 九九九九九.
+    private static string KanjiDigits(int number)
+    {
+        const string digits = "〇一二三四五六七八九";
+        Span<char> text = stackalloc char[5];
+        for (int i = 4; i >= 0; i--)
+        {
+            text[i] = digits[number % 10];
+            number /= 10;
+        }
+
+        return new string(text);
     }
 
     // The marker of M1a's scene, at the client area's top left.

@@ -11,8 +11,8 @@
 //              colorNeutralBackground1 and its Hover and Pressed, colorNeutralStroke1, colorNeutralForeground1), the tokens of
 //              XylemUI's Fluent.Button; it shows no focus ring, since it takes no focus. GPUI has no theme either: the T key
 //              switches the view's palette between the light and the dark one and draws again.
-//   --texts    10,000 text divs in 100 rows of 100 under the marker, each with a text of its own ("日本語のテキスト" and its
-//              number) in Yu Gothic UI at 14 px, each 1 % of its row wide (18.6 px) as in XylemUI, wrapped. The C key changes
+//   --texts    10,000 text divs in 100 rows of 100 under the marker, each with a text of its own ("日本語の文字" and its
+//              number in kanji digits, 〇 to 九, so that every framework breaks after every character: see WidgetApps.cs) in Yu Gothic UI at 14 px, each 1 % of its row wide (18.6 px) as in XylemUI, wrapped. The C key changes
 //              every text at once to another of the same length and back.
 //
 // The keys are read in the capture phase of the root, which holds the focus, as XylemUI reads them.
@@ -34,6 +34,18 @@ pub struct Widgets {
     labels: Vec<SharedString>,
     first: Vec<SharedString>,
     second: Vec<SharedString>,
+}
+
+// The number in five kanji digits, 〇〇〇〇〇 to 九九九九九 (as WidgetApps.cs).
+fn kanji_digits(mut number: usize) -> String {
+    const DIGITS: [char; 10] = ['〇', '一', '二', '三', '四', '五', '六', '七', '八', '九'];
+    let mut text = ['〇'; 5];
+    for slot in text.iter_mut().rev() {
+        *slot = DIGITS[number % 10];
+        number /= 10;
+    }
+
+    text.iter().collect()
 }
 
 #[derive(Clone, Copy)]
@@ -78,8 +90,8 @@ impl Widgets {
             other: false,
             focus,
             labels: (0..BUTTON_COUNT).map(|i| SharedString::from(format!("{i:03}"))).collect(),
-            first: (0..count).map(|i| SharedString::from(format!("日本語のテキスト{i:05}"))).collect(),
-            second: (0..count).map(|i| SharedString::from(format!("日本語の文字列で{i:05}"))).collect(),
+            first: (0..count).map(|i| SharedString::from(format!("日本語の文字{}", kanji_digits(i)))).collect(),
+            second: (0..count).map(|i| SharedString::from(format!("日本語の言葉{}", kanji_digits(i)))).collect(),
         }
     }
 
