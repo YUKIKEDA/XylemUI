@@ -1739,8 +1739,13 @@ internal sealed class AccessibilityTree(UiTree tree)
         AccessibilityStates states = StatesOf(handle, info, range);
         string? description = relations is null ? info?.Description : DescriptionOf(info, relations, states, node.Description);
         ref UiNode n = ref tree.Nodes.GetRef(handle);
-        Vector2 childOffset = n.Layout.Style.IsScrollContainer ? -tree.ScrollOffsetOf(handle) : Vector2.Zero;
-        Size scrollRange = n.Layout.Style.IsScrollContainer ? tree.MaxScrollOffsetOf(handle) : default;
+
+        // A password field that shows its text scrolls by the widths of its characters, which would tell them (design §4.4.1, question
+        // 9): its node does not scroll.
+        bool scrolls =
+            n.Layout.Style.IsScrollContainer && !(role == SemanticsRole.Edit && tree.TextInputClientOf(handle) is { MaskedText: not null });
+        Vector2 childOffset = scrolls ? -tree.ScrollOffsetOf(handle) : Vector2.Zero;
+        Size scrollRange = scrolls ? tree.MaxScrollOffsetOf(handle) : default;
         Rect bounds =
             node.Parent is null ? tree.DrawnRectOf(handle)
             : node.InOutline ? node.Bounds
@@ -1913,28 +1918,20 @@ internal sealed class AccessibilityTree(UiTree tree)
             changed = true;
         }
 
-        Rect box = BoundsIn(shown, node.Node);
+        // A password field's runs are its bullets, with no word starts and no characters' places, whether its part shows the text or
+        // not, and their box is the field's: the leaf's is as wide as the text, so its change would tell the width of each character
+        // typed (design §4.4.1, question 9).
+        string? masked = client.MaskedText;
+        Rect box = masked is null ? BoundsIn(shown, node.Node) : new Rect(0, 0, node.Bounds.Width, node.Bounds.Height);
         if (runs.Container.Bounds != box)
         {
             runs.Container.Bounds = box;
             Changed(runs.Container);
         }
 
-        // A password field's runs are its bullets, with no word starts and no characters' places, whether its part shows the text or
-        // not (design §4.4.1, question 9).
-        string? masked = client.MaskedText;
-        if (runs.Differs(leaf, masked))
+        if (runs.Differs(leaf, masked, box))
         {
-            if (masked is null)
-            {
-                runs.Builder.Build(leaf, words: true);
-            }
-            else
-            {
-                runs.Builder.BuildMasked(masked, new Rect(0, 0, box.Width, box.Height));
-            }
-
-            runs.Remember(leaf, masked);
+            runs.Build(leaf, masked, box);
             MatchRuns(runs);
         }
 
@@ -1952,55 +1949,58 @@ internal sealed class AccessibilityTree(UiTree tree)
         return changed;
     }
 
-    // Matches the runs built to the run nodes there were: the same runs from the start and from the end keep their nodes, the nodes
-    // between take the runs between in order, and the rest are added or taken away. A run whose box moved is written again, and so is
-    // a run that continues on a line whose next run is new.
+    // Matches the runs built last to the nodes of the runs they replaced: the same runs from the start and from the end keep their
+    // nodes, the nodes between take the runs between in order, and the rest are added or taken away. A run whose box moved is written
+    // again, and so is a run that continues on a line whose next run is new. The nodes of the runs outside the build are not looked at
+    // unless they moved.
     private void MatchRuns(AccessibilityTextRuns runs)
     {
         TextRuns built = runs.Builder;
         List<AccessibilityNode> nodes = runs.Nodes;
-        int count = built.Count;
-        int before = nodes.Count;
-        runs.NewHashes(count);
-        Span<int> hashes = runs.Hashes;
-        for (int i = 0; i < count; i++)
-        {
-            hashes[i] = built.HashOf(built[i]);
-        }
-
-        int least = Math.Min(before, count);
+        ReadOnlySpan<int> replaced = built.Replaced;
+        int first = built.First;
+        int added = built.Added;
+        int least = Math.Min(replaced.Length, added);
         int head = 0;
-        while (head < least && runs.OldHash(head) == hashes[head])
+        while (head < least && replaced[head] == built[first + head].Hash)
         {
             head++;
         }
 
         int tail = 0;
-        while (tail < least - head && runs.OldHash(before - 1 - tail) == hashes[count - 1 - tail])
+        while (tail < least - head && replaced[^(tail + 1)] == built[first + added - 1 - tail].Hash)
         {
             tail++;
         }
 
-        int reused = Math.Min(before - head - tail, count - head - tail);
-        for (int i = head; i < head + reused; i++)
+        for (int i = first + head; i < first + least - tail; i++)
         {
             Changed(nodes[i]);
         }
 
-        if (before - tail > head + reused)
+        // From here on, the nodes that are too many or missing, after those written again and before those kept at the end.
+        int at = first + least - tail;
+        if (replaced.Length > added)
         {
-            for (int i = head + reused; i < before - tail; i++)
+            int gone = replaced.Length - added;
+            for (int i = at; i < at + gone; i++)
             {
                 _ = _byId.Remove(nodes[i].Id.Value);
                 _changes.Add(new AccessibilityChange(nodes[i].Id, AccessibilityChangeKind.Removed));
             }
 
-            nodes.RemoveRange(head + reused, before - tail - head - reused);
+            nodes.RemoveRange(at, gone);
             Changed(runs.Container);
         }
-        else if (count - tail > head + reused)
+        else if (added > replaced.Length)
         {
-            for (int i = head + reused; i < count - tail; i++)
+            // Room for all the new nodes at once: inserted one by one, each would move the nodes after it.
+            int more = added - replaced.Length;
+            int before = nodes.Count;
+            CollectionsMarshal.SetCount(nodes, before + more);
+            Span<AccessibilityNode> all = CollectionsMarshal.AsSpan(nodes);
+            all[at..before].CopyTo(all[(at + more)..]);
+            for (int i = at; i < at + more; i++)
             {
                 var run = new AccessibilityNode(new AccessibilityNodeId(_nextId++), runs.Container.Node)
                 {
@@ -2010,24 +2010,27 @@ internal sealed class AccessibilityTree(UiTree tree)
                 run.Stamp = _stamp;
                 _byId[run.Id.Value] = run;
                 _changes.Add(new AccessibilityChange(run.Id, AccessibilityChangeKind.Added));
-                nodes.Insert(i, run);
+                all[i] = run;
             }
 
             Changed(runs.Container);
         }
 
         // The runs on each side of those written again name a new run as the next or the previous on their line.
-        if (head > 0 && built[head - 1].ContinuesOnNext)
+        int previous = first + head - 1;
+        if (previous >= 0 && built[previous].ContinuesOnNext)
         {
-            Changed(nodes[head - 1]);
+            Changed(nodes[previous]);
         }
 
-        if (tail > 0 && count - tail - 1 >= 0 && built[count - tail - 1].ContinuesOnNext)
+        int after = first + added - tail;
+        if (after > 0 && after < built.Count && built[after - 1].ContinuesOnNext)
         {
-            Changed(nodes[count - tail]);
+            Changed(nodes[after]);
         }
 
-        for (int i = 0; i < count; i++)
+        int last = built.RestMoved || added != replaced.Length ? built.Count : first + added;
+        for (int i = first; i < last; i++)
         {
             AccessibilityNode run = nodes[i];
             run.TextRunIndex = i;
@@ -2038,8 +2041,6 @@ internal sealed class AccessibilityTree(UiTree tree)
                 Changed(run);
             }
         }
-
-        runs.KeepHashes();
     }
 
     private void RemoveTextRuns(AccessibilityTextRuns runs)

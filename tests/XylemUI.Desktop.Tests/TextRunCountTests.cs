@@ -71,6 +71,51 @@ public sealed class TextRunCountTests
         Assert.Equal((0, 0), (steps[3].Added, steps[3].Removed));
     }
 
+    /// <summary>
+    /// A character typed makes and writes as many runs in a field of 10,000 lines as in one of 100.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A field of many lines, 300 wide, holding the number of lines given, of 40 characters, the caret in the middle one; focused; the
+    ///   tree made.
+    ///
+    /// Steps:
+    /// - Type "x" three times, settling after each; count the runs made or written again one by one, and the nodes sent.
+    ///
+    /// Expected:
+    /// - Each time: 1 run, and 2 nodes updated (the run, the field), for both numbers of lines.
+    /// </remarks>
+    /// <param name="lines">The number of lines.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(100)]
+    [InlineData(Lines)]
+    public async Task ACharacter_TouchesOneRun_HoweverLongTheText(int lines)
+    {
+        string text = string.Join('\n', Enumerable.Range(0, lines).Select(i => $"line {i:D5}: the quick brown fox jumps ok"));
+        Element field = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            field = TextField(Signal.Create(text), new TextFieldOptions { Multiline = true, MaxLines = 10 }).Width(300)
+        );
+        _ = app.PumpAndSettle();
+        AccessibilityTree tree = app.AccessibilityTree();
+        var counts = new Counts();
+        tree.Bridge = counts;
+        Assert.True(app.Focus(field));
+        app.Tree.TextInputClientOf(field.Node)!.Select(TextSelection.Collapsed(lines / 2 * 41));
+        _ = app.PumpAndSettle();
+        TextRuns runs = tree.Find(field.Node)!.TextRuns!.Builder;
+
+        for (int i = 0; i < 3; i++)
+        {
+            counts.Clear();
+            int touched = runs.Touched;
+            app.Keyboard.Type("x");
+            _ = app.PumpAndSettle();
+            Assert.Equal((1, 0, 2, 0), (runs.Touched - touched, counts.Added, counts.Updated, counts.Removed));
+        }
+    }
+
     private sealed class Counts : IAccessibilityBridge
     {
         public int Added { get; private set; }

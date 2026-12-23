@@ -210,6 +210,78 @@ public sealed partial class AccessibilityTests
     }
 
     /// <summary>
+    /// No value in the tree tells the width of a character of a password whose part shows the text, also when the text is wider than the
+    /// field and scrolls it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Two windows, each a column of a password field 100 px wide whose part shows the text, empty and focused, and a text; the trees
+    ///   made. "i" and "W" have other widths.
+    ///
+    /// Steps:
+    /// - Type "i" 60 times into the one and "W" 60 times into the other, settling after each key; read every node of the trees, their
+    ///   runs included: role, name, value, description, states, box, children's offset, scroll range, and selection.
+    ///
+    /// Expected:
+    /// - After each key, the two trees read the same. The boxes and offsets are those of the empty field. The shown texts are wider than
+    ///   the field, with other widths, and the fields are scrolled by other offsets.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task APasswordShown_TellsNoCharactersWidth()
+    {
+        (List<string> narrow, List<string> narrowBoxes, float narrowWidth, float narrowScroll) = await TypePassword("i");
+        (List<string> wide, List<string> wideBoxes, float wideWidth, float wideScroll) = await TypePassword("W");
+
+        Assert.Equal(narrow, wide);
+        Assert.Single(narrowBoxes.Distinct());
+        Assert.Equal(narrowBoxes, wideBoxes);
+        Assert.True(narrowWidth > 100 && wideWidth > narrowWidth, $"The texts are {narrowWidth} and {wideWidth} px wide.");
+        Assert.True(narrowScroll > 0 && wideScroll > narrowScroll, $"The fields are scrolled by {narrowScroll} and {wideScroll} px.");
+    }
+
+    // Types a character 60 times into a password field that shows its text. Returns what the tree reads after each key, its boxes and
+    // offsets alone, and at the end the leaf's width and the field's scroll position.
+    private static async Task<(List<string> Read, List<string> Boxes, float Width, float Scroll)> TypePassword(string character)
+    {
+        Element field = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Column(
+                field = TextField(Signal.Create(string.Empty), new TextFieldOptions { Password = true, Revealed = Signal.Create(true) }).Width(100),
+                Elements.Text("below")
+            )
+        );
+        _ = app.PumpAndSettle();
+        AccessibilityTree tree = app.AccessibilityTree();
+        Assert.True(app.Focus(field));
+        _ = app.PumpAndSettle();
+        var read = new List<string>();
+        var boxes = new List<string> { Boxes(tree.Root!) };
+        for (int i = 0; i < 60; i++)
+        {
+            app.Keyboard.Type(character);
+            _ = app.PumpAndSettle();
+            read.Add(Read(tree.Root!));
+            boxes.Add(Boxes(tree.Root!));
+        }
+
+        NodeHandle leaf = app.Tree.TextInputClientOf(field.Node)!.ShownText;
+        return (read, boxes, app.Tree.Nodes.GetRef(leaf).Layout.Rect.Width, app.Tree.ScrollOffsetOf(field.Node).X);
+
+        static IEnumerable<AccessibilityNode> All(AccessibilityNode node) =>
+            node.Children.Concat(node.TextRuns is { } runs ? runs.Nodes.Prepend(runs.Container) : []).SelectMany(All).Prepend(node);
+
+        static string Boxes(AccessibilityNode root) =>
+            string.Join(
+                '\n',
+                All(root).Select(n => FormattableString.Invariant($"{n.Role} {n.TextPart} {n.Bounds} {n.ChildOffset} {n.ScrollRange}"))
+            );
+
+        static string Read(AccessibilityNode root) =>
+            Boxes(root) + string.Join('\n', All(root).Select(n => $"{n.Name}|{n.Value}|{n.Description}|{n.States}|{n.TextRuns?.Selection}"));
+    }
+
+    /// <summary>
     /// A frame in which only the caret of a field with runs moves allocates nothing, and so does a frame in which nothing changes.
     /// </summary>
     /// <remarks>
@@ -261,6 +333,167 @@ public sealed partial class AccessibilityTests
         _ = PerformanceAssert.DoesNotAllocate(1_000, Move);
         _ = PerformanceAssert.DoesNotAllocate(1_000, idle);
         Assert.Equal(builds, RunsOf(app, field).Builder.Builds);
+    }
+
+    /// <summary>
+    /// After each of many random edits of a field, its runs are those of a build of its whole text, and each run node is that of the run
+    /// at its place.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A field of many lines, 150 px wide, holding 20 paragraphs, focused; the tree made; a random generator with a fixed seed.
+    ///
+    /// Steps:
+    /// - 200 times: put the caret or a selection at random places, and type a piece, press Enter, press Backspace, paste two paragraphs,
+    ///   undo, or redo; settle.
+    ///
+    /// Expected:
+    /// - After each: as many runs as a new builder makes from the whole leaf, with the same places, boxes, and hashes; as many run nodes,
+    ///   each with its own index, the box of its run, and an id of its own that the tree finds.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task RandomEditsOfAField_KeepTheRunsOfItsWholeText()
+    {
+        string text = string.Join('\n', Enumerable.Range(0, 20).Select(i => $"paragraph {i} of the field, which wraps"));
+        Element field = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            field = TextField(Signal.Create(text), new TextFieldOptions { Multiline = true, MaxLines = 8 }).Width(150)
+        );
+        _ = app.PumpAndSettle();
+        AccessibilityTree tree = app.AccessibilityTree();
+        Assert.True(app.Focus(field));
+        _ = app.PumpAndSettle();
+        app.Clipboard.SetText("one\ntwo\n");
+        ITextInputClient client = app.Tree.TextInputClientOf(field.Node)!;
+        var random = new Random(1594);
+        for (int step = 0; step < 200; step++)
+        {
+            int at = random.Next(client.Length + 1);
+            client.Select(new TextSelection(at, random.Next(3) == 0 ? Math.Min(client.Length, at + random.Next(60)) : at));
+            switch (random.Next(8))
+            {
+                case 0:
+                    _ = app.Keyboard.Press(Key.Enter);
+                    break;
+                case 1:
+                case 2:
+                    _ = app.Keyboard.Press(Key.Back);
+                    break;
+                case 3:
+                    _ = app.Keyboard.Press(Key.V, KeyModifiers.Control);
+                    break;
+                case 4:
+                    _ = app.Keyboard.Press(Key.Z, KeyModifiers.Control);
+                    break;
+                case 5:
+                    _ = app.Keyboard.Press(Key.Y, KeyModifiers.Control);
+                    break;
+                default:
+                    app.Keyboard.Type(random.Next(2) == 0 ? "x" : "a\U0001F44D, ");
+                    break;
+            }
+
+            _ = app.PumpAndSettle();
+            AccessibilityTextRuns runs = RunsOf(app, field);
+            var whole = new TextRuns();
+            whole.Build(app.Tree.Nodes.GetRef(client.ShownText).Text!, words: true);
+            Assert.Equal((step, whole.Count, whole.Count), (step, runs.Builder.Count, runs.Nodes.Count));
+            Assert.Equal(whole.Count, runs.Nodes.Select(n => n.Id).Distinct().Count());
+            for (int i = 0; i < whole.Count; i++)
+            {
+                TextRuns.Run a = whole[i];
+                TextRuns.Run b = runs.Builder[i];
+                Assert.Equal((step, i, a.Start, a.End, a.Bounds, a.Hash), (step, i, b.Start, b.End, b.Bounds, b.Hash));
+                AccessibilityNode node = runs.Nodes[i];
+                Assert.Equal((step, i, a.Bounds), (step, node.TextRunIndex, node.Bounds));
+                Assert.Same(node, tree.Find(node.Id));
+            }
+        }
+    }
+
+    /// <summary>
+    /// Every update of fields that come, go, and change their text gives AccessKit only nodes it can place, and so does the whole tree.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A column of three text fields, the second of many lines and the third a password's, shown by a signal; the tree made with the
+    ///   consumer that takes each update by AccessKit's rules, and throws where AccessKit ends the process.
+    ///
+    /// Steps:
+    /// - Read the whole tree; make the second's text longer, shorter, and empty; show the password and hide it again.
+    /// - Take the fields away; bring them back; take them away and bring them back in one frame, with another text.
+    /// - After each, settle, count the nodes, and take the whole tree again.
+    ///
+    /// Expected:
+    /// - No update throws, and the consumer holds as many nodes as the tree each time: 3 containers and at least 3 runs with the
+    ///   fields, none without them.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task FieldsThatComeAndGo_GiveOnlyNodesAccessKitCanPlace()
+    {
+        Signal<string> lines = Signal.Create("a\nb");
+        Signal<bool> revealed = Signal.Create(false);
+        Signal<bool> shown = Signal.Create(true);
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Column(
+                Show(shown, () =>
+                    Column(
+                        TextField(Signal.Create("one")).Width(100),
+                        TextField(lines, new TextFieldOptions { Multiline = true, MaxLines = 3 }).Width(100),
+                        TextField(Signal.Create("pw!"), new TextFieldOptions { Password = true, Revealed = revealed }).Width(100)
+                    )
+                )
+            )
+        );
+        _ = app.PumpAndSettle();
+        AccessibilityTree tree = app.AccessibilityTree();
+        AccessibilityConsumer consumer = Assert.IsType<AccessibilityConsumer>(tree.Bridge);
+        Check(fields: true);
+
+        foreach (string text in (string[])["a\nb\nc\nd", "a", string.Empty, "x\n"])
+        {
+            lines.Set(text);
+            Check(fields: true);
+        }
+
+        revealed.Set(true);
+        Check(fields: true);
+        revealed.Set(false);
+        Check(fields: true);
+        shown.Set(false);
+        Check(fields: false);
+        shown.Set(true);
+        Check(fields: true);
+        shown.Set(false);
+        lines.Set("made\nagain");
+        shown.Set(true);
+        Check(fields: true);
+
+        void Check(bool fields)
+        {
+            _ = app.PumpAndSettle();
+            (int all, int containers, int runs) = CountNodes(tree.Root!);
+            Assert.Equal(all, consumer.Count);
+            Assert.Equal(fields ? 3 : 0, containers);
+            Assert.True(fields ? runs >= 3 : runs == 0, $"The tree has {runs} runs.");
+            consumer.TakeWhole();
+            Assert.Equal(all, consumer.Count);
+        }
+    }
+
+    // The nodes at and under a node, the containers of runs among them, and the runs.
+    private static (int All, int Containers, int Runs) CountNodes(AccessibilityNode node)
+    {
+        (int all, int containers, int runs) = (1, node.TextPart == TextRunPart.Container ? 1 : 0, node.TextPart == TextRunPart.Run ? 1 : 0);
+        for (int i = 0; i < node.SentCount; i++)
+        {
+            (int a, int c, int r) = CountNodes(node.SentAt(i));
+            (all, containers, runs) = (all + a, containers + c, runs + r);
+        }
+
+        return (all, containers, runs);
     }
 
     private static AccessibilityTextRuns RunsOf(HeadlessApp app, Element field) =>
