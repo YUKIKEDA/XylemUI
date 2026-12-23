@@ -90,7 +90,7 @@ public sealed class DeviceRecoveryPixelTests
     ///   pass. Settle; read the frame.
     ///
     /// Expected:
-    /// - After 350 ms one report came, the loading part's exception, from a part of the tree, and the second image shows its loading
+    /// - After 350 ms one report came, the loading part's exception, from an effect, and the second image shows its loading
     ///   part. After the decodes end, the frame equals the one before.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
@@ -136,7 +136,7 @@ public sealed class DeviceRecoveryPixelTests
 
             ErrorReport report = Assert.Single(reports);
             Assert.Same(thrown, report.Exception);
-            Assert.Equal(ExceptionSource.Build, report.Source);
+            Assert.Equal(ExceptionSource.Effect, report.Source);
             Assert.Equal(second.Node, app.Tree.Nodes.GetRef(app.Tree.Nodes.GetRef(loading.Node).Parent).Parent);
 
             Settle(app);
