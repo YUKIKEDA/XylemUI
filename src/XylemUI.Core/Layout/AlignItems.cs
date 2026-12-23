@@ -3,6 +3,8 @@ namespace XylemUI;
 /// <summary>
 /// Where a container puts its children across (CSS's <c>align-items</c>, design §2.13, "The alignment of a container"): in a row
 /// or a column, each child across its line; in a grid, each child along the height of its cell. A child's own alignment wins.
+/// The same values give <see cref="ElementExtensions.JustifyItems"/>, <see cref="ElementExtensions.AlignSelf"/>, and
+/// <see cref="ElementExtensions.JustifySelf"/> theirs.
 /// </summary>
 public enum AlignItems : byte
 {
