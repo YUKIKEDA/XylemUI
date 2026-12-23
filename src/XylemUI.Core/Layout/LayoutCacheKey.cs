@@ -42,8 +42,9 @@ internal readonly record struct LayoutCacheKey(
 
     /// <summary>
     /// Returns the key of <paramref name="input"/> for <paramref name="node"/>. The available space of an axis whose size is
-    /// known does not change the result (Taffy keys the same way), and neither does the parent size on an axis where the node
-    /// uses no percentage of it (design §3.2).
+    /// known and definite does not change the result (Taffy keys the same way), and neither does the parent size on an axis where
+    /// the node uses no percentage of it (design §3.2). A known size that is not definite keeps the space: a flex container reads
+    /// whether its cross space is definite then (Issue #1171).
     /// </summary>
     /// <param name="node">The node the input is for.</param>
     /// <param name="input">The layout input.</param>
@@ -53,6 +54,8 @@ internal readonly record struct LayoutCacheKey(
         OptionalSize known = input.KnownDimensions;
         bool knownWidth = !float.IsNaN(known.Width);
         bool knownHeight = !float.IsNaN(known.Height);
+        bool spaceWidth = !knownWidth || !input.KnownWidthIsDefinite;
+        bool spaceHeight = !knownHeight || !input.KnownHeightIsDefinite;
         return new(
             known,
             !knownWidth || input.KnownWidthIsDefinite,
@@ -61,7 +64,7 @@ internal readonly record struct LayoutCacheKey(
                 node.Layout.UsesPercentOfParentWidth ? input.ParentSize.Width : float.NaN,
                 node.Layout.UsesPercentOfParentHeight ? input.ParentSize.Height : float.NaN
             ),
-            new AvailableSize(knownWidth ? default : input.Available.Width, knownHeight ? default : input.Available.Height),
+            new AvailableSize(spaceWidth ? input.Available.Width : default, spaceHeight ? input.Available.Height : default),
             input.SizingMode,
             node.Versions.LayoutStyle,
             node.Versions.Children,
@@ -116,8 +119,14 @@ internal readonly record struct LayoutCacheKey(
             && ChildStructureVersion == node.Versions.Children
             && Same(Known.Width, known.Width)
             && Same(Known.Height, known.Height)
-            && (knownWidth || (Available.Width.Kind == input.Available.Width.Kind && Available.Width.Value == input.Available.Width.Value))
-            && (knownHeight || (Available.Height.Kind == input.Available.Height.Kind && Available.Height.Value == input.Available.Height.Value))
+            && (
+                (knownWidth && input.KnownWidthIsDefinite)
+                || (Available.Width.Kind == input.Available.Width.Kind && Available.Width.Value == input.Available.Width.Value)
+            )
+            && (
+                (knownHeight && input.KnownHeightIsDefinite)
+                || (Available.Height.Kind == input.Available.Height.Kind && Available.Height.Value == input.Available.Height.Value)
+            )
             && (!node.Layout.UsesPercentOfParentWidth || Same(Parent.Width, input.ParentSize.Width))
             && (!node.Layout.UsesPercentOfParentHeight || Same(Parent.Height, input.ParentSize.Height))
             && KnownWidthIsDefinite == (!knownWidth || input.KnownWidthIsDefinite)

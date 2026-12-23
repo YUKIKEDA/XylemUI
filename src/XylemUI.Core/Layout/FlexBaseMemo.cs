@@ -40,6 +40,12 @@ internal struct FlexBaseMemo
     public float CrossValue;
 
     /// <summary>
+    /// The container's cross size is definite: an item with an aspect ratio takes its base from it then (CSS Flexbox §9.2.3 B;
+    /// Issue #1171).
+    /// </summary>
+    public bool DefiniteCross;
+
+    /// <summary>
     /// The width of the container's content box, which an item's percentage margins and padding resolve against, where the
     /// item uses a percentage; NaN elsewhere. A row's width can be known but not definite, and then it is not in
     /// <see cref="PercentMain"/> (PR #103's review).
