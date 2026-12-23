@@ -430,6 +430,9 @@ Rejected:
   - 毎フレームか、時間ごとに `GetSystemFontCollection` の `checkForUpdates` で確かめる（何も変わらない間も OS に尋ねる。イベントを待つ形は、変わるまで何もしない）
   - `IFontProvider.FontsChanged` を必須にせず、書かない提供元には変化が無いものとする（既定の実装を持つメンバーにする形。Issue #1750 でオーナーが「必須にする」に決定、https://github.com/YUKIKEDA/XylemUI/issues/1750#issuecomment-7993573716 。`FontFamilies` も必須で、Skia と Avalonia も一覧の口を必ず実装させる。§13.1「フォントの選択」）
   - 変化の時に、開いていたフォントをすぐに閉じる（前のフレームの表示リストがそのフォントのグリフを指しうる。退いたフォントは、すべての窓が次のフレームを描いた後に閉じる）
+  - アプリが持ち続ける `TextLayout` を、アプリが組み直すまで古いフォントで描く（Skia の参照の数で面を生かす形。Flutter のアプリの `TextPainter` は、`systemFonts` を聞いて組み直すまで古いままである。同じ窓で木の文字と描画関数の文字のフォントが食い違い、`TextLayout` に `Dispose` が無いので閉じる時が GC に依る。Issue #1750 でオーナーが「描く時に組み直す」に決定、https://github.com/YUKIKEDA/XylemUI/issues/1750#issuecomment-7994247635）
+  - OS から消されたフォントを、アプリが終わるまで開いておく（メモリが残り、写像したファイルを OS が消せないことがある。Issue #1750 でオーナーが「描き直したら閉じる」に決定、https://github.com/YUKIKEDA/XylemUI/issues/1750#issuecomment-7994247635）
+  - 起動中に入ったフォントを、代わりの文字には次の起動から使う（集まりだけ取り直し、フォールバックは作った時のまま。Issue #1750 でオーナーが「すぐ使う」に決定、https://github.com/YUKIKEDA/XylemUI/issues/1750#issuecomment-7994247635）
 
 ---
 
