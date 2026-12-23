@@ -517,6 +517,7 @@ return SceneErrors.Finish(
         "layout-loop" => LayoutCost.Loop(args.Length > 1 ? args[1] : "s6b", args.Length > 2 ? args[2] : "change", Number(3, 10_000)),
         "glyph-refused" => CoreCosts.GlyphRefused(Number(1, 2_000)),
         "glyph-resolve" => GlyphResolve.Run(Number(1, 5)),
+        "atlas-forget" => GlyphResolve.ForgetCost(),
         "dpi-awareness" => DpiAwareness.Run(),
         "fill-rect" => GlyphResolve.FillRectCost(
             args.Length > 1 && !args[1].StartsWith("--", StringComparison.Ordinal) ? float.Parse(args[1], CultureInfo.InvariantCulture) : 1,

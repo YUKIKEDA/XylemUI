@@ -67,12 +67,15 @@ public sealed class Effect : Computation, IDisposable
     /// Stops the effect: what it owns is disposed (children first, then its cleanups, each in LIFO order), it no longer reads
     /// its sources, and it never runs again.
     /// </summary>
-    /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// The calling thread is not the UI thread, or a computed value is computing (a computed value has no side effects).
+    /// </exception>
     /// <exception cref="AggregateException">One or more of its cleanups threw; every cleanup still ran.</exception>
     [UiThreadOnly]
     public void Dispose()
     {
         UiThread.VerifyAccess();
+        Scope.VerifyDisposeNotInComputed();
         Scope.DisposeForEffect(_scope);
         DisposeSources();
         ErrorReporting.Forget(this);

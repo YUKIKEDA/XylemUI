@@ -10,8 +10,9 @@ internal static class UiThreadOnly
 {
     /// <summary>
     /// Returns the member that <paramref name="operation"/> calls when that member carries the attribute: the method itself (the
-    /// original definition of a generic one), the constructor, or a property whose accessor the operation calls, when the
-    /// property or that accessor carries it. A member that overrides or implements one with the attribute does not get it.
+    /// original definition of a generic one), the constructor, a property whose accessor the operation calls, when the
+    /// property or that accessor carries it, or an event whose accessor <c>+=</c> or <c>-=</c> calls, when that accessor carries
+    /// it. A member that overrides or implements one with the attribute does not get it.
     /// </summary>
     /// <param name="operation">An operation of a function's body.</param>
     /// <param name="attribute">The attribute's type in the compilation.</param>
@@ -38,6 +39,10 @@ internal static class UiThreadOnly
                     || (sets && property.SetMethod is { } setter && Carries(setter, attribute))
                     ? property
                     : null;
+            case IEventReferenceOperation { Parent: IEventAssignmentOperation assignment } reference:
+                IEventSymbol @event = reference.Event.OriginalDefinition;
+                IMethodSymbol? accessor = assignment.Adds ? @event.AddMethod : @event.RemoveMethod;
+                return accessor is not null && Carries(accessor, attribute) ? @event : null;
             default:
                 return null;
         }
@@ -56,8 +61,8 @@ internal static class UiThreadOnly
         return false;
     }
 
-    // Which accessors a reference calls: an assignment's target sets, a compound assignment or an increment gets and sets, and
-    // anything else gets.
+    // Which accessors a reference calls: an assignment's target sets, also in the tuple of a deconstruction, a compound
+    // assignment or an increment gets and sets, and anything else gets.
     private static (bool Gets, bool Sets) Accessors(IPropertyReferenceOperation reference) =>
         reference.Parent switch
         {
@@ -65,6 +70,19 @@ internal static class UiThreadOnly
             ICompoundAssignmentOperation compound when compound.Target == reference => (true, true),
             ICoalesceAssignmentOperation coalesce when coalesce.Target == reference => (true, true),
             IIncrementOrDecrementOperation => (true, true),
+            ITupleOperation tuple when IsDeconstructed(tuple) => (false, true),
             _ => (true, false),
         };
+
+    // Whether a tuple, or the one it is written in, is what a deconstruction assigns to.
+    private static bool IsDeconstructed(ITupleOperation tuple)
+    {
+        IOperation target = tuple;
+        while (target.Parent is ITupleOperation outer)
+        {
+            target = outer;
+        }
+
+        return target.Parent is IDeconstructionAssignmentOperation assignment && assignment.Target == target;
+    }
 }
