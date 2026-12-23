@@ -1376,7 +1376,7 @@ public static partial class Primitive
         // (TableGrid.TrackEnd); neither reads a signal.
         public TKey KeyAtIndex(int index) => KeyAt(index);
 
-        public int RowCount => _items.Count;
+        public int ItemCountRead => _items.Count;
 
         protected int IndexOf(TKey k) => TryIndexOf(k, out int index) ? index : -1;
 

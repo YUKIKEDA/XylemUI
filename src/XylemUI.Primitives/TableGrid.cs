@@ -17,7 +17,13 @@ public static partial class Primitive
         where TKey : notnull
         where TColumnKey : notnull
     {
+        // WinUI's TerminalEdgeTolerance at the scale of 1 (TableView.cpp lines 398 to 423): half a pixel, widened by a 64th for the
+        // rounding of the layout.
+        private const float EdgeTolerance = 0.5f + (1f / 64);
+
         public static readonly Func<TableColumn<T, TColumnKey>, TColumnKey> ColumnKey = static column => column.Key;
+
+        private static readonly EqualityComparer<TKey> Keys = EqualityComparer<TKey>.Default;
 
         private readonly IReadOnlySignal<IReadOnlyList<TableColumn<T, TColumnKey>>> _columns = columns;
         private readonly TableOptions<T, TKey, TColumnKey> _options = options;
@@ -29,6 +35,10 @@ public static partial class Primitive
         // cells in every row.
         private readonly List<AccessibilityInfo> _cellInfo = [];
         private readonly List<AccessibilityInfo> _headerInfo = [];
+
+        // The signals of TableRowLook.MeetsBottom, by the made rows' keys: when the row whose end meets the box's bottom changes,
+        // only the row that left and the row that came are told (TrackBottom).
+        private readonly Dictionary<TKey, Signal<bool>> _bottomOf = [];
 
         // The made rows that TableOptions.RowName names, by key.
         private readonly Dictionary<TKey, NamedRow> _namedOf = [];
@@ -53,9 +63,7 @@ public static partial class Primitive
         // made with _last.
         private Computed<bool>? _meetsEnd;
 
-        // The signals of TableRowLook.MeetsBottom, by the made rows' keys, and the key of the one row whose end meets the box's
-        // bottom: when that row changes, only the row that left and the row that came are told (TrackBottom).
-        private readonly Dictionary<TKey, Signal<bool>> _bottomOf = [];
+        // The key of the one row whose end meets the box's bottom (TrackBottom).
         private bool _hasBottom;
         private TKey _bottomKey = default!;
 
@@ -227,7 +235,7 @@ public static partial class Primitive
 
         private (bool Has, TKey Key) BottomRow(float offset, float max, float viewport)
         {
-            int count = _rows.RowCount;
+            int count = _rows.ItemCountRead;
             if (count == 0 || viewport <= 0 || !Tree.Nodes.IsAlive(_body) || Tree.Nodes.GetRef(_body).Layout.Style.ScrollbarGutter.Height > 0)
             {
                 return (false, default!);
@@ -264,12 +272,6 @@ public static partial class Primitive
 
             return MathF.Abs(RowsStart() + total - offset - viewport) <= EdgeTolerance;
         }
-
-        // WinUI's TerminalEdgeTolerance at the scale of 1 (TableView.cpp lines 398 to 423): half a pixel, widened by a 64th for the
-        // rounding of the layout.
-        private const float EdgeTolerance = 0.5f + (1f / 64);
-
-        private static readonly EqualityComparer<TKey> Keys = EqualityComparer<TKey>.Default;
 
         // Whether a column is the last, from the one key of the last column that the table keeps.
         public Computed<bool> IsLast(TColumnKey columnKey)
