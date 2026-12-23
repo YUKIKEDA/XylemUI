@@ -373,15 +373,14 @@ internal sealed class TextEditor(bool multiline)
     /// Ends a composition that started from a text: what it changed passes the formatters (the maximum length among them) and moves
     /// the atomic ranges as one edit, one group of undo of its own (design §4.7, "The maximum length and undo"; design §13.1,
     /// "formatter"). The edit is the part the input method composed, as typing there would be: a text put before an atomic range that
-    /// starts with the same character moves the range. A single-line field keeps the part's first line, as of a paste. A composition
-    /// that changed nothing records nothing.
+    /// starts with the same character moves the range. A composition that changed nothing records nothing.
     /// </summary>
     /// <param name="before">The text when the composition started.</param>
     /// <param name="selectionBefore">The selection when it started.</param>
     /// <param name="start">Where the composition starts in the text now.</param>
     /// <param name="end">Where it ends in the text now.</param>
     /// <param name="now">The time of the commit.</param>
-    /// <returns>Whether the text kept is not what the input method committed: the formatters changed it, or a line break cut it.</returns>
+    /// <returns>Whether the formatters changed what the input method committed.</returns>
     public bool EndComposition(string before, TextSelection selectionBefore, int start, int end, TimeSpan now)
     {
         ArgumentNullException.ThrowIfNull(before);
@@ -397,22 +396,9 @@ internal sealed class TextEditor(bool multiline)
         }
 
         EditSpan part = EditSpan.Of(before, composed, start, composed.Length - end);
-        bool cut = false;
-        if (!multiline)
-        {
-            string inserted = composed[part.Start..part.AfterEnd];
-            int kept = FirstLine(inserted).Length;
-            cut = kept < inserted.Length;
-            if (cut)
-            {
-                composed = string.Concat(composed.AsSpan(0, part.Start + kept), composed.AsSpan(part.AfterEnd));
-                selection = new TextSelection(part.Shorten(selection.Anchor, kept), part.Shorten(selection.Caret, kept));
-            }
-        }
-
         _ = Apply(new TextEdit(composed, selection), part.Start, part.BeforeEnd, now, joins: false, format: true, added: null);
         _groupOpen = false;
-        return cut || Reshaped;
+        return Reshaped;
     }
 
     /// <summary>

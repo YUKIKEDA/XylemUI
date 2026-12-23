@@ -408,55 +408,6 @@ public sealed class ImeTests
     }
 
     /// <summary>
-    /// A field of one line keeps the text before the first line break of what an input method puts in, as it does of a paste and of
-    /// assistive technology's SetValue, and tells the input method of the cut (Issue #1164).
-    /// </summary>
-    /// <remarks>
-    /// Preconditions:
-    /// - A field of one line holding "ab" with the caret at 1, and a field of many lines with the same.
-    ///
-    /// Steps:
-    /// - Commit "x", a line break, and "y" with no composition; in the second case, compose "x" first and commit the same.
-    ///
-    /// Expected:
-    /// - "axb" with the caret at 2 in the field of one line, told one change of the text, from 2 to 4 becoming 2 to 2; the whole text
-    ///   in the field of many lines, told nothing.
-    /// </remarks>
-    /// <param name="composing">Whether the text comes at the end of a composition.</param>
-    /// <returns>A task that completes when the test ends.</returns>
-    [UiTheory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task LineBreak_FromTheInputMethod_IsCutInAFieldOfOneLine(bool composing)
-    {
-        var results = new List<(string, TextSelection, (int, int, int)[])>();
-        foreach (bool multiline in (bool[])[false, true])
-        {
-            results.Add(await RunAsync(multiline, composing));
-        }
-
-        Assert.Equal(("axb", TextSelection.Collapsed(2)), (results[0].Item1, results[0].Item2));
-        Assert.Equal([(2, 4, 2)], results[0].Item3);
-        Assert.Equal(("ax\nyb", TextSelection.Collapsed(4)), (results[1].Item1, results[1].Item2));
-        Assert.Empty(results[1].Item3);
-
-        static async Task<(string, TextSelection, (int, int, int)[])> RunAsync(bool multiline, bool composing)
-        {
-            var text = Signal.Create("ab");
-            await using Field field = await Field.StartAsync(text, new TextFieldOptions { Multiline = multiline });
-            field.Client.Select(TextSelection.Collapsed(1));
-            if (composing)
-            {
-                _ = field.App.Ime.Compose("x", cursor: 1);
-            }
-
-            field.App.Ime.ClearChanges();
-            _ = field.App.Ime.Commit("x\ny");
-            return (text.Get(), field.Client.Selection, [.. field.App.Ime.TextChanges]);
-        }
-    }
-
-    /// <summary>
     /// The position under a point of the window is the field's, the nearest one beside the text, for an input method that asks
     /// for a press on the text being composed.
     /// </summary>

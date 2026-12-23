@@ -1590,14 +1590,12 @@ public static partial class Primitive
                 return;
             }
 
-            // A field of one line keeps the text before the first line break, as of a paste (design §4.7, "The maximum length and undo").
             string before = _editor.Text;
-            string kept = options.Multiline ? inserted : TextEditor.FirstLine(inserted);
-            bool changed = _editor.ReplaceRange(start, end, kept, Now());
-            if (_editor.Reshaped || kept.Length < inserted.Length)
+            bool changed = _editor.ReplaceRange(start, end, inserted, Now());
+            if (_editor.Reshaped)
             {
-                // Text the formatters changed (MaxLength among them), refused, or a line break cut is told back, as a commit's is:
-                // from the text the input method wrote in its copy.
+                // Text the formatters changed (MaxLength among them), or refused, is told back, as a commit's is: from the text the
+                // input method wrote in its copy.
                 _preferredX = null;
                 _known = string.Concat(before.AsSpan(0, start), inserted, before.AsSpan(end));
                 Changed(selectionOnly: false);
@@ -1656,8 +1654,8 @@ public static partial class Primitive
             bool reshaped = _editor.EndComposition(_composeBase, _composeBaseSelection, composition.Start, composition.End, Now());
             _composeBase = string.Empty;
 
-            // A commit the formatters changed (MaxLength among them) or a line break cut is told back: the input method's copy holds
-            // what it composed (design §4.7).
+            // A commit the formatters changed (MaxLength among them) is told back: the input method's copy holds what it composed
+            // (design §4.7).
             if (reshaped)
             {
                 Changed(selectionOnly: false);
