@@ -309,7 +309,10 @@ internal sealed unsafe class D3D11SharedDevice : IDisposable
         }
     }
 
-    /// <summary>Gets or sets when the last try to make the device again started (<see cref="Stopwatch"/>); for the benchmarks.</summary>
+    /// <summary>
+    /// Gets or sets when the last try to make the device again started, on <see cref="TimeProvider.System"/>, as the two marks
+    /// after it; for the benchmarks.
+    /// </summary>
     internal long TimingStart { get; set; }
 
     /// <summary>Gets when the last try had made the device and its shared objects; for the benchmarks.</summary>
@@ -522,19 +525,19 @@ internal sealed unsafe class D3D11SharedDevice : IDisposable
 
         _tries++;
         D3D11DeviceResources? made = null;
-        TimingStart = Stopwatch.GetTimestamp();
+        TimingStart = TimeProvider.System.GetTimestamp();
         try
         {
             made = _tryWarp
                 ? D3D11DeviceResources.CreateOn(D3D_DRIVER_TYPE_WARP, _featureLevel10)
                 : CreateHardware(_featureLevel10) ?? throw new InvalidOperationException("There is no hardware device.");
-            TimingMade = Stopwatch.GetTimestamp();
+            TimingMade = TimeProvider.System.GetTimestamp();
             foreach (D3D11Renderer renderer in _renderers)
             {
                 renderer.Rebuild(made);
             }
 
-            TimingRebuilt = Stopwatch.GetTimestamp();
+            TimingRebuilt = TimeProvider.System.GetTimestamp();
         }
         catch (Exception exception) when (exception is InvalidOperationException or GpuDeviceLostException)
         {

@@ -20,9 +20,11 @@ internal sealed class Win32Graphics : IDisposable
     /// <param name="useWarp"><see langword="true"/> to draw with the WARP software rasterizer, for the tests.</param>
     /// <param name="time">The clock of the waits between the tries to make the device again, which rings its timers on the UI
     /// thread; the system's when not given, whose timers post the tries to the loop.</param>
+    /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
     [UiThreadOnly]
     public Win32Graphics(bool useWarp, TimeProvider? time = null)
     {
+        UiThread.VerifyAccess();
         _device = new D3D11SharedDevice(useWarp, time, time is null ? Win32MessageLoop.PostFromAnyThread : null)
         {
             RendererLost = renderer => WindowOf(renderer)?.DeviceLost(),

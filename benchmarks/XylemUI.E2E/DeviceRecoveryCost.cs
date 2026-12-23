@@ -195,12 +195,14 @@ internal static class DeviceRecoveryCost
         private int Settle()
         {
             int frames = 0;
-            do
+            bool again = true;
+            while (again && frames < 100)
             {
                 _held.Requested = false;
                 _frames.RunFrame();
                 frames++;
-            } while (_held.Requested && frames < 100);
+                again = _held.Requested;
+            }
 
             return frames;
         }
