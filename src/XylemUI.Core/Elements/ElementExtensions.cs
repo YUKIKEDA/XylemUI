@@ -1648,10 +1648,10 @@ public static partial class ElementExtensions
     /// </summary>
     /// <remarks>
     /// The capture ends when <see cref="ReleaseKeys"/> is called; when Esc goes down three times with no other key between, however
-    /// slowly (the handler gets the first two, and a field that records takes them back out when the capture ends as <see
-    /// cref="KeyCaptureEnd.Escaped"/>); when the focus leaves the node; and when the window stops being active. As Tab does not leave the
-    /// node, show the user how to leave it, and tell assistive technology too (WCAG 2.2, 2.1.2). Keys that the OS or a screen reader
-    /// takes first (Ctrl+Alt+Del, Alt+Tab) do not come, nor may the up of a modifier held when the window stops being active.
+    /// slowly (the handler gets the first two, and a field that records takes them back out when the capture ends as
+    /// <see cref="KeyCaptureEnd.Escaped"/>); when the focus leaves the node; and when the window stops being active. As Tab does not
+    /// leave the node, show the user how to leave it, and tell assistive technology too (WCAG 2.2, 2.1.2). Keys that the OS or a screen
+    /// reader takes first (Ctrl+Alt+Del, Alt+Tab) do not come, nor may the up of a modifier held when the window stops being active.
     /// </remarks>
     /// <param name="element">The focused node.</param>
     /// <param name="onKey">The handler of the keys; stopping an event changes nothing. The up of the key that began the capture comes
