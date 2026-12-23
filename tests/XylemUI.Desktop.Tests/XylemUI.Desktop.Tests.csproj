@@ -34,6 +34,13 @@
          Primitive that the tests call (CS0118). -->
     <ProjectReference Include="..\..\samples\Calendar\Calendar.csproj" Aliases="CalendarSample" />
     <ProjectReference Include="..\..\samples\TitleBar\TitleBar.csproj" Aliases="TitleBarSample" />
+    <!-- Built, not referenced: a test runs the probe (it shapes text, so it runs on Windows only) of the parts' groups, one process for each part (Issue #1604). -->
+    <ProjectReference
+      Include="..\Fixtures\XylemUI.Fixtures.PartGroups\XylemUI.Fixtures.PartGroups.csproj"
+      ReferenceOutputAssembly="false"
+      Private="false"
+      SkipGetTargetFrameworkProperties="true"
+    />
     <!-- The app tests run headless, as [UiFact] tests (design §12, row P02a). -->
     <ProjectReference Include="..\..\src\XylemUI.Testing.XUnit\XylemUI.Testing.XUnit.csproj" />
     <!-- The pixels and the goldens are drawn headless on WARP (design §12.3, row P02a2). -->

@@ -11,13 +11,6 @@
     <ProjectReference Include="..\..\src\XylemUI.Testing.XUnit\XylemUI.Testing.XUnit.csproj" />
     <!-- Built, not referenced: the tests run the import tool of the primitives' translations on files they make (design §4.11,
          "取り込みの道具"). -->
-    <!-- Built, not referenced: a test runs the probe of the parts' groups, one process for each part (Issue #1604). -->
-    <ProjectReference
-      Include="..\Fixtures\XylemUI.Fixtures.PartGroups\XylemUI.Fixtures.PartGroups.csproj"
-      ReferenceOutputAssembly="false"
-      Private="false"
-      SkipGetTargetFrameworkProperties="true"
-    />
     <ProjectReference
       Include="..\..\tools\FlutterArbImport\FlutterArbImport.csproj"
       ReferenceOutputAssembly="false"
