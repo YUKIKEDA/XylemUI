@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <script src="../../scripts/gentest/test_helper.js"></script>
+  <link rel="stylesheet" type="text/css" href="../../scripts/gentest/test_base_style.css">
+  <title>
+    A row subgrid's padding over empty auto edge tracks
+  </title>
+</head>
+<body>
+
+<div id="test-root" style="display: grid; grid-template-columns: 40px; grid-template-rows: auto auto auto;">
+  <div style="display: grid; grid-row: 1 / span 3; grid-template-rows: subgrid; padding-top: 12px; padding-bottom: 8px;">
+    <div style="grid-row: 2; height: 10px;"></div>
+  </div>
+</div>
+
+</body>
+</html>
