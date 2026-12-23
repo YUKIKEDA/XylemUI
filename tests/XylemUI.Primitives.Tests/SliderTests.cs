@@ -1042,6 +1042,139 @@ public sealed class SliderTests
     }
 
     // A slider in a row at (0, 0), settled, with a count of its ends of a change.
+    /// <summary>
+    /// A range whose ends are farther apart than a double can hold works as any other: the thumb, a press, the keys, the step, and
+    /// what assistive technology reads are finite numbers (Issue #1181).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A slider at 0 from -1e308 to 1e308, whose span is above the largest double; the same with the step 5e307.
+    ///
+    /// Steps:
+    /// - Read the thumb's x; press the track at x 10, 55, 100, and 190 in turn and read each value; write 0 and press Right, then
+    ///   Page Up; read the steps of the accessibility range. With the step, press at x 60 (0.28 of the track).
+    ///
+    /// Expected:
+    /// - The thumb at x 90; -1e308, -5e307, 0, and 1e308; 2e306, a hundredth of the range, then 2.2e307, a tenth more; those two as
+    ///   the steps. With the step, -5e307.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task RangeWiderThanADouble_StaysFinite()
+    {
+        var value = Signal.Create(0.0);
+        List<double> seen = [];
+        await using (Scene scene = await Scene.StartAsync(value, new SliderOptions { Minimum = -1e308, Maximum = 1e308 }))
+        {
+            Assert.Equal(90, scene.App.Frames.WindowBox(scene.Thumb.Node).X);
+            foreach (int x in new[] { 10, 55, 100, 190 })
+            {
+                scene.App.Pointer.Move(x, 10);
+                scene.App.Pointer.Down();
+                seen.Add(value.Peek() / 1e308);
+                scene.App.Pointer.Up();
+                _ = scene.App.PumpAndSettle();
+            }
+
+            value.Set(0);
+            _ = scene.App.Focus(scene.Thumb);
+            foreach (Key key in new[] { Key.Right, Key.PageUp })
+            {
+                _ = scene.App.Keyboard.Press(key);
+                _ = scene.App.PumpAndSettle();
+                seen.Add(value.Peek() / 1e308);
+            }
+
+            SemanticsRange read = scene.App.AccessibilityOf(scene.Thumb).Range!.Value;
+            seen.AddRange([read.Step / 1e308, read.LargeStep / 1e308]);
+        }
+
+        var stepped = Signal.Create(0.0);
+        await using (
+            Scene scene = await Scene.StartAsync(
+                stepped,
+                new SliderOptions
+                {
+                    Minimum = -1e308,
+                    Maximum = 1e308,
+                    Step = 5e307,
+                }
+            )
+        )
+        {
+            scene.App.Pointer.Click(60, 10);
+            seen.Add(stepped.Peek() / 1e308);
+            _ = scene.App.PumpAndSettle();
+        }
+
+        double[] expected = [-1, -0.5, 0, 1, 0.02, 0.22, 0.02, 0.2, -0.5];
+        Assert.Equal(expected, seen.ConvertAll(v => Math.Round(v, 6)));
+    }
+
+    /// <summary>
+    /// A step so small that the number of steps in the range is above the largest double leaves the value where the user puts it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A slider at 0 from 0 to 1e10 with the step 1e-300.
+    ///
+    /// Steps:
+    /// - Press the track at x 100, the middle.
+    ///
+    /// Expected:
+    /// - 5e9.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task StepTooSmallToCount_LeavesTheValue()
+    {
+        var value = Signal.Create(0.0);
+        await using Scene scene = await Scene.StartAsync(value, new SliderOptions { Maximum = 1e10, Step = 1e-300 });
+
+        scene.App.Pointer.Click(100, 10);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal(5e9, value.Peek());
+    }
+
+    /// <summary>
+    /// A slider that leaves the tree during a drag gives the pointer back: the moves and the release after it change nothing, and the
+    /// window holds no capture (Issue #1181).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A slider at 0 that a signal shows.
+    ///
+    /// Steps:
+    /// - Press the track at x 100; hide the slider and settle; move to x 150 and release.
+    ///
+    /// Expected:
+    /// - No captured node after the slider is gone, and the window's capture ended at the release; the value stays 50.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Unmount_DuringADrag_GivesThePointerBack()
+    {
+        var value = Signal.Create(0.0);
+        var shown = Signal.Create(true);
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Column(Show(shown, () => Row(Primitive.Slider(value, Options(null, _ => { })))))
+        );
+        _ = app.PumpAndSettle();
+
+        app.Pointer.Move(100, 10);
+        app.Pointer.Down();
+        bool captured = !app.Input.Capture.IsNone;
+        shown.Set(false);
+        _ = app.PumpAndSettle();
+        bool after = !app.Input.Capture.IsNone;
+        app.Pointer.Move(150, 10);
+        app.Pointer.Up();
+        _ = app.PumpAndSettle();
+
+        Assert.Equal((true, false, false, 50.0), (captured, after, app.Platform.Captured, value.Peek()));
+    }
+
     private sealed class Scene : IAsyncDisposable
     {
         private readonly StrongBox<int> _ends;

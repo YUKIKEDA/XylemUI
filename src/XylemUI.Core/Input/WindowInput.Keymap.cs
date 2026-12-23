@@ -131,7 +131,7 @@ internal sealed partial class WindowInput
         foreach (KeyBinding row in rows)
         {
             Keystroke[] steps = row.Steps;
-            if (steps.Length <= before.Length || !steps[before.Length].Matches(input.Key, input.KeyChar, input.Modifiers))
+            if (steps.Length <= before.Length || !steps[before.Length].Matches(input.Key, input.BindingChar, input.Modifiers))
             {
                 continue;
             }
@@ -139,7 +139,7 @@ internal sealed partial class WindowInput
             bool same = true;
             for (int i = 0; i < before.Length && same; i++)
             {
-                same = steps[i].Matches(before[i].Key, before[i].KeyChar, before[i].Modifiers);
+                same = steps[i].Matches(before[i].Key, before[i].BindingChar, before[i].Modifiers);
             }
 
             if (!same)
