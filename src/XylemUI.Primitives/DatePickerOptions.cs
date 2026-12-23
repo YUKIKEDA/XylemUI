@@ -77,9 +77,10 @@ public sealed record DatePickerOptions
     /// <summary>
     /// Gets the look of a column's row: given the row's text and whether it holds the column's value, it returns a node that holds
     /// it. <see langword="null"/>, the default, shows the text with no look. It is called for each row made, not for each item: a
-    /// column makes the rows that show and one on either side, and a row takes other items as the column turns. What the function
-    /// makes for a row (a signal, a count) therefore stays with the row, and keeps nothing of an item; write a look that follows the
-    /// pointer with <c>Hovered</c> and <c>Pressed</c>, and what follows the value from the picker's value outside the rows.
+    /// column makes the rows that show and one on either side, and a row takes other items as the column turns. State belongs to the
+    /// item, not to the row: keep none in what the function makes (a signal, a count), which stays with the row when the row takes
+    /// another item. Write a look that follows the pointer with <c>Hovered</c> and <c>Pressed</c>, and what follows the value from
+    /// the picker's value outside the rows.
     /// </summary>
     public Func<Element, bool, Element>? Item { get; init; }
 
