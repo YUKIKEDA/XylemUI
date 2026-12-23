@@ -132,8 +132,8 @@ internal static class EmojiPresentation
         return at;
     }
 
-    // Whether a text has a character in the ranges the marks are in. It passes over other text many units at a time, Japanese text too,
-    // where the search for the scattered marks themselves is slower.
+    // Whether a text has a character in the ranges the marks are in: a text with none, as most Japanese text, is passed over many units
+    // at a time. One with a symbol that is no mark but lies between them, as U+25A0 or U+2460, goes on to the search for the marks.
     private static bool MayHaveMarks(ReadOnlySpan<char> text)
     {
         ReadOnlySpan<ushort> units = MemoryMarshal.Cast<char, ushort>(text);
