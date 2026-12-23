@@ -151,11 +151,11 @@ public sealed record DevToolsOptions
 Core の中に、フレームの段と無効化の道から呼ぶ口を 1 つ置く。道具を入れない開発中の実行では、口は null で、段の境ごとに null かどうかを見るだけである。
 
 - **いつも記録する物（道具を入れた時）:** 窓ごとに、フレームの合計。1 フレームに 1 つの struct で、番号、始まりの時刻、§2.10 の段ごとの時間（materialization と layout、layout の後の書き込み、a11y の木、表示リスト、グリフ、GPU への発行、Present）、UI スレッドの割り当てのバイト数、layout の回数、描いたかを持つ。長さを固定した輪の配列に置き、フレームの間は割り当てない。残す長さは 600 フレーム（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1771#issuecomment-7999130195)）。カクついた後に開いても、直前の 10 秒（60 Hz。144 Hz なら約 4 秒）が残る
-  - **画面の更新間隔:** 窓が今ある画面の間隔も、フレームごとに持つ。窓を別の画面へ動かすと変わるからである。公開の型 `IFrameScheduler` に、読むだけのプロパティ `RefreshInterval`（`TimeSpan?`、既定は `null`）を足し、Windows では `Win32FrameScheduler` が持つ値を返す（**提案、オーナーの確認待ち**）。`null` の時は「遅い」の印を付けない
+  - **画面の更新間隔:** 窓が今ある画面の間隔も、フレームごとに持つ。窓を別の画面へ動かすと変わるからである。公開の型 `IFrameScheduler` に、読むだけのプロパティ `RefreshInterval`（`TimeSpan?`、既定は `null`）を足し、Windows では `Win32FrameScheduler` が持つ値を返す（作り手の選択）。`FramePresented` と同じく既定の実装を持つので、今ある実装は書き換えずに動く。`null` の時は「遅い」の印を付けない
 - **フレームの外で画面を止めた時間（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1771#issuecomment-7998927014)）:** UI スレッドがフレームの外で走らせたアプリの処理も記録する。クリックの処理が 200 ms かかると、画面は 200 ms 止まるが、フレームの段には何も出ないからである
   - **測る場所:** OS とループが XylemUI を呼ぶ入口である。1 回の呼び出しを 1 つの単位とし、その中で走る handler、Effect、`SynchronousRenderGuard` が後へ回した callback をすべて含む。単位の中でもう 1 つの入口に入った時は、外側の 1 つだけを数え、フレームの中で入った時は数えない。アプリの handler を 1 つずつ測らないのは、handler を足した時に測り忘れるからである。入口は次の表がすべてで、Windows の `UnmanagedCallersOnly` の関数と、ループが直に呼ぶ関数を数え上げた
 
-    | 入口 | ここを通って走る アプリのコード | 種類の名前 |
+    | 入口 | ここを通って走るアプリのコード | 種類の名前（**提案、オーナーの確認待ち**） |
     | --- | --- | --- |
     | 窓のメッセージ（`Win32Window.HandleMessage`） | ポインタ、タッチパッド、キー、`WM_CHAR` の文字 | `pointer`、`key`、`text` |
     | 同じ | UIA の操作（`WmAccessKitAction`）と、木を初めて渡す時（`WM_GETOBJECT`） | `accessibility` |
@@ -168,13 +168,13 @@ Core の中に、フレームの段と無効化の道から呼ぶ口を 1 つ置
 
   - **単位にしない物:** フレームの中で走る物（動き、慣性のスクロール、端でのスクロール、描いた後の hover の見直し、layout の値を読む Effect）は、フレームの時間に入っている。最初の窓を開く前の処理は、止まる画面がまだ無いので測らない。フォントを読む callback（`FontDataOwner`、`TextAnalysisSource`、`GlyphIntercepts`）と COM の `AddRef` などは、アプリのコードを呼ばず、ほかの単位かフレームの中で走る
   - **引く時間:** 単位の中でフレームが走った時は、そのフレームの時間を引く。引かないと、同じ時間を 2 回数える。単位の中から OS を待つ 3 か所（`DoDragDrop`、`TrackPopupMenu`、大きさを変えた後の `DwmFlush`）では時計を止める。その間に来た呼び出しは、別の単位として測る。大きさを変える OS の輪は `DefWindowProcW` の中で回り、`HandleMessage` の外なので、待つ時間は入らない
-  - **道具の命令を分ける:** 道具の命令も `UiDispatcher` を通る。`DevToolsServer` は自分の仕事に印を付けて渡し、`Drain` は印のある仕事を単位にしない。道具の `await` の続きは UI スレッドの外で走るので、印が要るのは渡す仕事だけである。`tree` の a11y の木を作る時間も、答えを書く時間も入らない（**提案、オーナーの確認待ち**）
+  - **道具の命令を分ける:** 道具の命令も `UiDispatcher` を通る。`DevToolsServer` は自分の仕事に印を付けて渡し、`Drain` は印のある仕事を単位にしない。道具の `await` の続きは UI スレッドの外で走るので、印が要るのは渡す仕事だけである。`tree` の a11y の木を作る時間も、答えを書く時間も入らない（作り手の選択）。道具が無ければ起きない時間で、入れると、調べるたびにアプリが遅く見えるからである
     - `click`・`type`・`press` が `WindowInput` に渡す入力は、アプリの handler を走らせるので、`DevToolsInput` が、人の入力と同じ種類の単位を開く。道具で押してから `frames` で遅さを見る、という使い方のためである（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1802#issuecomment-8000767883)）
-    - `screenshot` が頼んだフレームは、画素を読み戻す分だけ遅いので、印を付けてまとめに入れない（**提案、オーナーの確認待ち**）。除いた枚数を書く
+    - `screenshot` が頼んだフレームは、画素を読み戻す分だけ遅いので、印を付けてまとめに入れない（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1802#issuecomment-8001257865)）。除いた枚数を書く
   - 前のフレームが終わってから次のフレームが始まるまでの、合計と、一番長い 1 つの長さと種類を、次のフレームの記録に入れる。割り当てない
-  - フレームを頼まない処理は、次のフレームが来るまで記録に出ない。そこで、更新間隔を超えた処理だけを、別の輪の配列に 100 件まで残す（**提案、オーナーの確認待ち**）
+  - フレームを頼まない処理は、次のフレームが来るまで記録に出ない。そこで、更新間隔を超えた処理だけを、別の輪の配列に 100 件まで残す（作り手の選択）。1 秒に 1 回止まるアプリでも 1 分以上前まで残り、1 件 32 バイトまでなので 4 KiB に収まるからである
   - OS やほかの部品が UI スレッドを使った時間は入らない。XylemUI の入口の内側だけを測るからで、`frames` の説明にもそう書く
-- **「遅い」の印（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1771#issuecomment-7998931399)）:** 画面の更新間隔を超えたフレームに付ける。60 Hz なら 16.7 ms、144 Hz なら 6.9 ms である。比べる時間は、フレームの時間に、その前の一番長い処理 1 つを足した物である（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1802#issuecomment-8000764939)）。押してから画面が変わるまで、利用者が続けて待つ時間だからである。合計は使わない。小さい仕事が何秒もかけて積もった時に、待っていないのに遅いと出るからである。GPU の時間は足さず、超えた時に別に示す（**提案、オーナーの確認待ち**）。CPU と GPU は並んで進むからである
+- **「遅い」の印（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1771#issuecomment-7998931399)）:** 画面の更新間隔を超えたフレームに付ける。60 Hz なら 16.7 ms、144 Hz なら 6.9 ms である。比べる時間は、フレームの時間に、その前の一番長い処理 1 つを足した物である（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1802#issuecomment-8000764939)）。押してから画面が変わるまで、利用者が続けて待つ時間だからである。合計は使わない。小さい仕事が何秒もかけて積もった時に、待っていないのに遅いと出るからである。GPU の時間は足さず、別の欄に示す（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1802#issuecomment-8001255556)）。CPU と GPU は並んで進むからである
 - **頼まれた間だけ記録する物:** ノードごとの layout と描画の時間、描き直した理由、GPU の時間。頼みが終わると止め、記録を捨てる。GPU の時間は、D3D11 では今ある `GpuFrameTimer`（timestamp の query。結果を待って止まらない）を使い、数フレーム後に埋まる。測れなかったフレームは「無し」と出し、0 にしない
 - **描き直した理由:** 無効化（§2.4）を 1 つ 1 件で、フレーム、ノード、変化の種類、書き換えたコードの場所を残す。長さを固定した輪の配列に置き、残す数は 4,096 件（**提案、オーナーの確認待ち**）で、あふれたら古い物から捨て、捨てた数を出す
   - 書き換えた場所は、`Signal.Set` の呼び出しのスタックである。無効化は、ふつう Effect の中で起き、Effect は batch の終わりに走る（§2.2.1）ので、無効化の所のスタックには書いた行が無い。そこで、`Set` が読み手に印を付ける間（Computed を通っても同じ呼び出しの中で届く）、待ち行列に入った Effect と、その `Set` の番号を結び、Effect が走る間に起きた無効化に、その番号を付ける。1 つの Effect を 2 つの `Set` が起こしたら、両方を残す
@@ -262,10 +262,10 @@ xylemui-devtools mcp
 - **`frames` の中身（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1771#issuecomment-7998929391)）:** 何も指定しない時は、まとめと、遅かった 5 枚を出す。まとめは、段ごと、フレームの合計、フレームの外の処理の、中央の値・95 % の値・最大と、割り当ての最大、更新間隔を超えた枚数である。5 枚は、「遅い」の印と同じ時間で、長い順に並べる。全部の表は `--last <数>` で出し、新しい物を後に置く
   - 描かなかったフレーム（layout だけで終わったもの）も記録には残すが、まとめの値には入れない（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1802#issuecomment-8000770465)）。すぐ終わる物が多く混ざると、中央の値が下がり、描く時の遅さが見えなくなるからである。除いた枚数を書く
   - 更新間隔を超えたフレームの外の処理は、始まりの時刻、種類、長さを、長い順に 5 件まで出す（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1802#issuecomment-8000772737)）
-- **`frames` の答えの形（提案、オーナーの確認待ち）:** 時間はミリ秒の数で、無い値は欄ごと書かない。`window`、`interval`（画面の更新間隔）、`summary`（段の名前ごとの `p50`・`p95`・`max`、`frames`、`slow`、`notDrawn`、`detailed`、`captured`）、`frames`（1 枚ごとの `number`、`start`、`total`、段の名前ごとの時間、`outside` の `total`・`longest`・`kind`、`allocated`、`layouts`、`gpu`、`slow`）、`work`（フレームの外の長い処理の `start`・`kind`・`duration`）を持つ。`details` では `nodes`（ノードの番号、テスト ID、`self`、`total`、`count`、`max`、`share`）が加わる
+- **`frames` の答えの形（項目の名前は、提案、オーナーの確認待ち）:** 時間はミリ秒の数で、名前に単位を付けない（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1802#issuecomment-8001261168)）。単位は説明に書く。無い値は欄ごと書かない。`window`、`interval`（画面の更新間隔）、`summary`（段の名前ごとの `p50`・`p95`・`max`、`frames`、`slow`、`notDrawn`、`detailed`、`captured`）、`frames`（1 枚ごとの `number`、`start`、`total`、段の名前ごとの時間、`outside` の `total`・`longest`・`kind`、`allocated`、`layouts`、`gpu`、`slow`）、`work`（フレームの外の長い処理の `start`・`kind`・`duration`）を持つ。`details` では `nodes`（ノードの番号、テスト ID、`self`、`total`、`count`、`max`、`share`）が加わる
 - **ノードごとの時間:** `--for` の秒だけ記録し（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1771#issuecomment-7999128781)）、自分だけの時間が長い順に 20 個を出す（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1771#issuecomment-7999131608)）。`--top <数>` で変えられる。端末は 1 回ごとに口を閉じるので、始めと終わりを別の命令に分けると、記録を止める物が無くなる
   - 自分だけの時間は、そのノードの layout と描画の時間から、子の分を引いた物である。1 つのノードに、測った間の合計、回数、最大の 1 回を出し、全体に占める割合も付ける
-  - 記録の間は、ノードごとに時計を読むので、フレームが遅くなる。その間のフレームには印を付け、まとめに入れない（**提案、オーナーの確認待ち**）。`--for` は 1〜60 秒とする（**提案、オーナーの確認待ち**）
+  - 記録の間は、ノードごとに時計を読むので、フレームが遅くなる。その間のフレームには印を付け、まとめに入れない（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1802#issuecomment-8001257865)）。`--for` は 60 秒まで（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1802#issuecomment-8001258683)）で、1 秒より短い値は断る
 - `screenshot` は、`--out` が無ければ、今のフォルダーに時刻の付いた名前で書き、その名前を出す
 - MCP の口を手で書くか、パッケージを使うかは、行 DT1 で `dependencies` の規則に照らして決める
 
