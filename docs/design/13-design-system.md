@@ -76,7 +76,7 @@ public sealed record DialogOptions
 - **見た目:** `panel` が返す要素が、メニューの見た目（背景・枠・影と、`MenuItem` を並べた列）である。部品は見た目を付けない。項目の見た目は、`.Hovered`・`.Focused`・`.Disabled` の `PaintStyle` でアプリが付ける
 - **`MenuItem`:** フォーカスでき、押すか Enter か Space で選ばれる。`enabled: false` の項目は Disabled（§7「キーの入力とフォーカス」）で、押しても選ばれず、キーの移動でも止まらない（Tab が Disabled を飛ばすのと同じ、§7.1）。選ばれたら、メニューの組を全部閉じ、フォーカスを開いた側に戻してから `onSelect` を走らせる。GPUI も、開いたときのフォーカスに戻してから命令を送る（`ui/src/components/context_menu.rs` 717〜720・751〜754 行目）。ポインタが入った項目はフォーカスを取る
 - **キー:** 上下キーで前後の項目へ移り、端では反対の端へ回る（Avalonia の `DefaultMenuInteractionHandler.cs` 418〜545 行目、GPUI の `context_menu.rs` 1093〜1109 行目）。Home と End で最初と最後の項目へ移る（zed の `assets/keymaps/default-windows.json` 6〜21 行目）。Enter と Space で選ぶ。Esc で、サブメニューなら自分だけを閉じて親の項目にフォーカスを戻し、根のメニューならメニューを閉じる。右キーでサブメニューを開いて最初の項目にフォーカスし、左キーでサブメニューを閉じる。左右は、右から左に書く向き（P03b）では入れ替える
-- **開いたとき:** 最初の使える項目にフォーカスする（Avalonia の flyout は最初のタブストップにフォーカスする、`Avalonia.Controls/Flyouts/PopupFlyoutBase.cs` 315〜326 行目）。ポインタで開いたときは最後の入力がポインタなので、フォーカスの輪（FocusVisible）は出ない
+- **開いたとき:** 最初の使える項目にフォーカスする（Avalonia の flyout は最初のタブストップにフォーカスする、`Avalonia.Controls/Flyouts/PopupFlyoutBase.cs` 315〜326 行目）。ポインタで開いたときは最後の入力がポインタなので、フォーカスの輪（FocusVisible）は出ない。使える項目が 1 つも無ければ、パネルがフォーカスを取り、キーを後ろのノードへ渡さない。中が何もフォーカスできない Flyout と同じ形で、Tab はパネルに止まらない（提案、Issue #1191、オーナーの確認待ち）
 - **`SubmenuItem`:** ポインタが入るか右キーで、`PopupPlacement.Right` に子のポップアップを開く（Flutter の既定の `hoverOpenDelay` は 0、`material/menu_anchor.dart` 1768 行目）。兄弟の項目にポインタが入ると閉じる（§7.3「入れ子」）
 - **`ContextMenu`:** 付けたノードの上で右ボタンの Up があったら、そのポインタの位置（`PopupPlacement.AtPoint`）に開く。フォーカスがあるときの Shift+F10 の Down とアプリケーションキー（`Key.Apps`）の Up では、ノードの箱の下に開く（Avalonia の `ContextMenu` はポインタ以外の要求で `PlacementMode.Bottom`、`Avalonia.Controls/ContextMenu.cs` 427〜430 行目）。欄と選べる領域は、キャレットか選択の位置に開く（§4.9・§4.10）。Windows も、右ボタンの Up、Shift+F10、アプリケーションキーで `WM_CONTEXTMENU` を出す（`WM_CONTEXTMENU` の文書）
 - **`Dialog`:** 置いた所に大きさ 0 のノードを置き、それをアンカーにしてモーダル（`IsModal`、`PopupPlacement.Fill`）で開く。背景（`Backdrop`）の上の中央に `content` を置く。開いたら、`content` の中で最初のフォーカスできるノードにフォーカスする。ただし、行 B7 の壊す確認のダイアログは、ボタンの並びのうち一番害の少ないボタンに最初のフォーカスを置く（APG。Grill の 11 巡目でオーナーが決定、Issue #918）。Esc で閉じる（§7.3「閉じ方」）。役の `Modal`、題と本文による名前（`Primitive.DialogTitle`・`DialogDescription`）、最初のフォーカスの順、背景の動きは、下の「ダイアログとフライアウトの組（行 B7）」で足す
@@ -139,7 +139,7 @@ public sealed record SelectOptions<T>
   - Flutter の `DropdownButton` は Enter と Space で開くだけで、GPUI には標準の Select が無い（チェック付きの項目を並べたメニュー、`ui/src/components/dropdown_menu.rs`）
 - **開いているとき:**
   - 選ばれている選択肢にフォーカスを置き、見える所までスクロールする（Avalonia の `ComboBox.cs` 525〜537 行目、Flutter の `DropdownButton`）。値が無いときは、最初の使える選択肢に置く
-  - 上下キーで次と前の使える選択肢へフォーカスを移し、端で止まる（Avalonia は `WrapFocus` が false）。Home・End で最初と最後、PageUp・PageDown で一覧の高さ分だけ移る。§13.1 のメニューは端で回るが、Select は Windows のリストと同じく止める
+  - 上下キーで次と前の使える選択肢へフォーカスを移し、端で止まる（Avalonia は `WrapFocus` が false）。Home・End で最初と最後、PageUp・PageDown で一覧の高さ分だけ移る。§13.1 のメニューは端で回るが、Select は Windows のリストと同じく止める。選べる選択肢が 1 つも無ければ、一覧の箱がフォーカスを取り、キーを後ろのノードへ渡さない（提案、Issue #1191、オーナーの確認待ち）
   - フォーカスを動かしても値は変えない。Enter・Space・押下で値を決めて閉じ、フォーカスを箱に戻す
   - Esc と外の押下は、値を変えずに閉じる。外の押下は消費し、下のノードに届けない（`PopupOptions.ConsumeOutsidePress`）。Avalonia の `ComboBox` も、一覧の外の押下を後ろへ届けない。届けると、一覧が開いている間に箱を押したとき、閉じた直後の押下が箱を開き直す（P02d2 の 2 つ目の PR で決めた）。Tab は、閉じてから箱からフォーカスを次へ進める（Avalonia は Tab を処理済みにしない、`ComboBox.cs` 277〜280 行目）
   - ポインタが入った選択肢はフォーカスを取る（§13.1 の `MenuItem` と同じ）
@@ -3437,7 +3437,7 @@ public readonly record struct DialogSurface(Element? Title, Element? Message, El
   - Enter をキーのハンドラで受けるほかのノード（行 B1 の表に登録しない、アプリの部品）は、キーマップが先に試されるので `dialog::Confirm` に負ける。そうしたノードは、自分の文脈の行で `enter` を自分の動作に割り当てる。文脈が `Dialog` より深いので勝つ（§7「既定のキーと動作」の、欄の Esc と同じ形）。1 巡目の 4 の「フォーカスしたノードが Enter を止めた時は届かない」が成り立つのは、キーマップの行を持つノードと、行 B1 の表に登録したボタンである
   - Esc の `dialog::Cancel` は文脈 `Dialog` の行で、Core の `popup::Dismiss` より深いので勝つ。ダイアログの中で開いたメニューや Select の一覧は、その一覧のスコープが一番上なので、`popup::Dismiss` が先にそれを閉じる（その一覧の内容の箱は文脈 `Dialog` を持たない）
   - Win32 の `MessageBox` は、取り消しのボタンが無い時、`MB_OK` なら Esc で `IDOK` を返し、ほかの組では Esc を受けない（MicrosoftDocs/sdk-api のコミット `656e9656` の `nf-winuser-messagebox.md` 494 行目）。上のキーの表の `escape` の行（取り消しが無ければ、ボタンが 1 つの時だけそのボタンを呼び、2 つ以上なら何もしない）と同じである。GNOME の HIG も、ボタンが 1 つのダイアログは Esc でそのボタンと同じに閉じると書く（`dialogs.rst` 65 行目）（スパイク S3）
-- **最初のフォーカス（1 巡目の 7 で決定）:** 開いた時は、本文の中で最初にフォーカスできるノード、`IsDefault` のボタン、並びの最初のボタンの順に試す（WinUI、`ContentDialog_Partial.cpp` 2008〜2069 行目）。ただし壊す確認（`IsDestructive` のボタンを持つ並び）は、一番害の少ないボタン（`Cancel`、無ければ `Negative`、無ければ壊す印の無いボタン）に置く（APG、Grill の 11 巡目、Issue #918）。閉じた時に戻す先は §7.2 の `RestoreTo` である
+- **最初のフォーカス（1 巡目の 7 で決定）:** 開いた時は、本文の中で最初にフォーカスできるノード、`IsDefault` のボタン、並びの最初のボタンの順に試す（WinUI、`ContentDialog_Partial.cpp` 2008〜2069 行目）。ただし壊す確認（`IsDestructive` のボタンを持つ並び）は、一番害の少ないボタン（`Cancel`、無ければ `Negative`、無ければ壊す印の無いボタン）に置く（APG、Grill の 11 巡目、Issue #918）。フォーカスを取れないボタン（使えないボタン）と、壊す印のボタンは候補にしない。候補が無ければ本文の中で最初にフォーカスできるノード、それも無ければダイアログの面に置き、壊すボタンには置かない（提案、Issue #1191、オーナーの確認待ち）。閉じた時に戻す先は §7.2 の `RestoreTo` である
   - 「本文」はボタンの並びの外の内容である。`ConfirmAsync`・`MessageAsync` の本文は文字だけで、フォーカスできるノードを持たないので、既定のボタンか取り消しのボタンに置かれる
 - **閉じ方（1 巡目の 11 で決定）:**
 
