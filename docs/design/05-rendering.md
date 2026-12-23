@@ -1183,7 +1183,7 @@ GPUドライバの不具合対応は「一度作れば終わり」ではなく�
 
 **Mica の窓のスワップチェーン（行 TB1、Issue #995 の Grill の 2 巡目でオーナーが決定）:** Mica の窓（22621 から。窓ごとに選ぶ口は §6.0.2 の `WindowOptions.Backdrop` で、決定（PR #1012 の問い 2））だけは、`CreateSwapChainForHwnd` でなく、DirectComposition の premultiplied のスワップチェーン（`CreateSwapChainForComposition`、`DXGI_ALPHA_MODE_PREMULTIPLIED`）で描き、透明で消す。ほかの窓は上の flip モデルの不透明のスワップチェーンのままである。不透明の窓は DirectComposition に移さない（決定（Issue #995 の問い 6）、2026-12-06）。作り方、測った値、移さない理由は §6.0.2「Mica の描き方」に書く。
 
-**失敗の後の後始末（S7 のレビューで追加）:** コンストラクタが途中で失敗したら（ウィンドウがすでにスワップチェーンを持っている、シェーダがコンパイルできない）、作ったものを解放してから投げる。`Resize` の `ResizeBuffers` が失敗すると（デバイス消失が典型）、レンダラはビューを持たないまま残る。`Draw` は `InvalidOperationException` を投げ、`Dispose` はすべての COM 参照を解放できる（R1 の作り直しの前提。作り直しは §5.0.2「デバイスの喪失からの復帰」）。`DXGI_ERROR_DRIVER_INTERNAL_ERROR` もデバイス消失として扱う
+**失敗の後の後始末（S7 のレビューで追加）:** コンストラクタが途中で失敗したら（ウィンドウがすでにスワップチェーンを持っている、シェーダがコンパイルできない）、作ったものを解放してから投げる。`Resize` の `ResizeBuffers` が失敗すると（デバイス消失が典型）、レンダラはビューを持たないまま残る。`Draw` は `InvalidOperationException` を投げ、`Dispose` はすべての COM 参照を解放できる（R1 の作り直しの前提。作り直しは §5.0.2「デバイスの喪失からの復帰」）。描く途中でバッファを大きくし直すのに失敗した時（デバイスの喪失やメモリ不足）も同じで、`Draw` はその失敗を投げる。放した古いバッファは、すぐにフィールドから外すので、`Dispose` や次の拡大がもう一度放すことはない。マップしたバッファだけをアンマップする。次の `Draw` は、バッファを作り直して描く（Issue #1157）。`DXGI_ERROR_DRIVER_INTERNAL_ERROR` もデバイス消失として扱う
 
 **作成にかかる時間（S7、M1a の起動時間の材料）:** NativeAOT・ハードウェアで `D3D11Renderer.Create` は 161〜167 ms。そのうち `D3D11CreateDevice` が 160〜175 ms（プロセスで最初の作成。別に測った値）で、実行時の `D3DCompile` は頂点 3.2 ms・ピクセル 1.3 ms（最初の呼び出し、DLL の読み込みを含む）。C0 でビルド時のコンパイルに替えて削れるのは数 ms で、起動時間の大部分はデバイスの作成
 
