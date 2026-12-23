@@ -292,6 +292,47 @@ public sealed class FluentStatusTests
     }
 
     /// <summary>
+    /// Every size of the progress ring has the width and the stroke of Fluent v9's Spinner (useSpinnerStyles.styles.ts): 16 to 44 in
+    /// steps of 4, and a stroke of 2 up to small, 4 at huge, and 3 between.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app, light, of a ring of the case's size at 0.5.
+    ///
+    /// Steps:
+    /// - Settle; read the ring's size; draw its look.
+    ///
+    /// Expected:
+    /// - The ring is as wide and as high as the case says, and both of its arcs have the case's stroke.
+    /// </remarks>
+    /// <param name="size">The ring's size.</param>
+    /// <param name="width">Its width and height.</param>
+    /// <param name="stroke">Its stroke's width.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(ProgressRingSize.ExtraTiny, 16, 2)]
+    [InlineData(ProgressRingSize.Tiny, 20, 2)]
+    [InlineData(ProgressRingSize.ExtraSmall, 24, 2)]
+    [InlineData(ProgressRingSize.Small, 28, 2)]
+    [InlineData(ProgressRingSize.Medium, 32, 3)]
+    [InlineData(ProgressRingSize.Large, 36, 3)]
+    [InlineData(ProgressRingSize.ExtraLarge, 40, 3)]
+    [InlineData(ProgressRingSize.Huge, 44, 4)]
+    public async Task ProgressRing_EachSize_HasItsWidthAndStroke(ProgressRingSize size, float width, float stroke)
+    {
+        Element ring = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () => Row(ring = Fluent.ProgressRing(Signal.Create<double?>(0.5), size: size)),
+            Options(Light)
+        );
+        _ = app.PumpAndSettle();
+
+        NodeHandle look = Look(app, ring.Node);
+        Assert.Equal((width, width), Size(app, look));
+        Assert.Equal([stroke, stroke], Draw(app, look).ConvertAll(d => d.Width));
+    }
+
+    /// <summary>
     /// An indeterminate progress ring draws Fluent v9's spinner: an arc of 30° at the start of a turn that opens to 255° at its
     /// middle along curveEasyEase; while the OS asks for less motion, the still tail is a whole circle in a conic gradient.
     /// </summary>
@@ -503,6 +544,68 @@ public sealed class FluentStatusTests
     }
 
     /// <summary>
+    /// An info bar that is too narrow for one line puts its message below its title and its action below the message (design §13.1,
+    /// "InfoBar"), as Fluent v9's MessageBar goes from one line to more (useMessageBar.ts lines 22 to 26).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app, light, of the case's width with an open info bar titled "Offline", with the message "Check the cable." and
+    ///   an action, a box of 80 × 24.
+    ///
+    /// Steps:
+    /// - Settle; read the boxes of the title, the message, the action, and the bar in the window.
+    ///
+    /// Expected:
+    /// - 500 wide: the title and the message on one line, and the action beside them, across their middle.
+    /// - 180 wide: the message starts at the title's start, below it; the action is below the message.
+    /// - Every part is inside the bar in both.
+    /// </remarks>
+    /// <param name="width">The bar's width.</param>
+    /// <param name="wraps">Whether the parts go below each other.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(500, false)]
+    [InlineData(180, true)]
+    public async Task InfoBar_TooNarrow_PutsTheMessageAndTheActionBelow(float width, bool wraps)
+    {
+        Element bar = default;
+        Element action = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+                Column(
+                        bar = Fluent.InfoBar(
+                            Signal.Create(true),
+                            new InfoBarContent("Offline") { Message = "Check the cable.", Action = () => action = Box().Width(80).Height(24) }
+                        )
+                    )
+                    .Width(width),
+            Options(Light)
+        );
+        _ = app.PumpAndSettle();
+
+        Rect panel = InWindow(app, Find(app, bar.Node, v => v.Background is not null));
+        Rect title = InWindow(app, TextLeaf(app, bar.Node, "Offline"));
+        Rect message = InWindow(app, TextLeaf(app, bar.Node, "Check the cable."));
+        Rect button = InWindow(app, action.Node);
+        Rect[] parts = [title, message, button];
+        Assert.Equal(width, panel.Width);
+        Assert.All(parts, part => Assert.True(part.X >= panel.X && part.X + part.Width <= panel.X + panel.Width));
+        Assert.All(parts, part => Assert.True(part.Y >= panel.Y && part.Y + part.Height <= panel.Y + panel.Height));
+        if (wraps)
+        {
+            Assert.Equal((title.X, title.Y + title.Height), (message.X, message.Y));
+            Assert.True(button.Y >= message.Y + message.Height);
+        }
+        else
+        {
+            Assert.Equal(title.Y, message.Y);
+            Assert.True(message.X >= title.X + title.Width);
+            Assert.True(button.X >= message.X + message.Width);
+            Assert.Equal(title.Y + (title.Height / 2), button.Y + (button.Height / 2));
+        }
+    }
+
+    /// <summary>
     /// The toast of <see cref="Fluent.ToastHostOptions"/> is Fluent v9's Toast: 292 wide with a padding of 12 and a border of 1, on
     /// colorNeutralBackground1 with the corners borderRadiusMedium, 20 from the window's side and 16 from its bottom at the bottom
     /// end; it fades in and out. The close button is at the end of the title's row, before the action in the tree, so that the
@@ -573,6 +676,65 @@ public sealed class FluentStatusTests
         Assert.True(app.Tree.GetRect(closeBox).X > app.Tree.GetRect(app.Tree.Nodes.GetRef(head).FirstChild).X);
         Assert.NotNull(bottom!.Motion);
         Assert.Equal((ToastPlacement.BottomEnd, ToastPlacement.TopStart), (bottom.Placement, top!.Placement));
+    }
+
+    /// <summary>
+    /// The Fluent teaching tip opens with the motion the app gave, and with the popover's motion when it gave none.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app, light, of two closed teaching tips: one with a linear fade of 1 s, one with no motion given.
+    ///
+    /// Steps:
+    /// - Open both; pump 30 frames of 1/60 s; read how much of each shows.
+    ///
+    /// Expected:
+    /// - Half of the first shows (0.4 to 0.6); all of the second does, as the popover's motion is over.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task TeachingTip_MotionOfTheApp_ReplacesThePopovers()
+    {
+        Signal<bool> open = Signal.Create(false);
+        Element own = default;
+        Element popover = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+                Row(
+                    Fluent.TeachingTip(
+                        Box().Width(20).Height(20),
+                        open,
+                        () => own = Box().Width(40).Height(20),
+                        new TeachingTipOptions { Motion = ShowMotion.Fade(TimeSpan.FromSeconds(1), Curve.Linear) }
+                    ),
+                    Fluent.TeachingTip(Box().Width(20).Height(20), open, () => popover = Box().Width(40).Height(20))
+                ),
+            Options(Light)
+        );
+        _ = app.PumpAndSettle();
+        open.Set(true);
+        for (int i = 0; i < 30; i++)
+        {
+            app.Pump(TimeSpan.FromSeconds(1.0 / 60));
+        }
+
+        (float Own, float Popover) shown = (Shown(own.Node), Shown(popover.Node));
+        _ = app.PumpAndSettle();
+
+        Assert.InRange(shown.Own, 0.4f, 0.6f);
+        Assert.Equal(1f, shown.Popover);
+
+        // How much of a node shows: the least presence from it up to the root.
+        float Shown(NodeHandle node)
+        {
+            float least = 1;
+            for (NodeHandle at = node; !at.IsNone; at = app.Tree.Nodes.GetRef(at).Parent)
+            {
+                least = Math.Min(least, VisualOf(app, at)?.Presence ?? 1);
+            }
+
+            return least;
+        }
     }
 
     /// <summary>
@@ -731,6 +893,39 @@ public sealed class FluentStatusTests
             ((Paint?)LightColors.ColorBrandBackground, new CornerRadii(10000)),
             (VisualOf(app, badges[0].Node)!.Background, VisualOf(app, badges[0].Node)!.Radii)
         );
+    }
+
+    /// <summary>
+    /// The badge shows a count above <see cref="InfoBadgeOptions.OverflowCount"/> as that count and "+", and one that is not above it
+    /// as it is.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app, light, of three badges: 10 and 9 with the overflow count 9, and 120 with 999.
+    ///
+    /// Steps:
+    /// - Settle; read the texts.
+    ///
+    /// Expected:
+    /// - "9+", "9", and "120".
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task InfoBadge_OverflowCount_SaysWhereThePlusBegins()
+    {
+        var badges = new Element[3];
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+                Row(
+                    badges[0] = Fluent.InfoBadge(Signal.Create(10), new InfoBadgeOptions { OverflowCount = 9 }),
+                    badges[1] = Fluent.InfoBadge(Signal.Create(9), new InfoBadgeOptions { OverflowCount = 9 }),
+                    badges[2] = Fluent.InfoBadge(Signal.Create(120), new InfoBadgeOptions { OverflowCount = 999 })
+                ),
+            Options(Light)
+        );
+        _ = app.PumpAndSettle();
+
+        Assert.Equal(["9+", "9", "120"], Array.ConvertAll(badges, b => TextOf(app, b.Node)));
     }
 
     /// <summary>
@@ -1164,6 +1359,39 @@ public sealed class FluentStatusTests
 
     private static Drawn Shape(float x, float y, float width, float height, Color color, float radius) =>
         new(CommandTag.Shape, x, y, width, height, color, -1, new CornerRadii(radius), 0, 0, 0);
+
+    // The text leaf under a node that holds a text.
+    private static NodeHandle TextLeaf(HeadlessApp app, NodeHandle node, string text)
+    {
+        if (app.Tree.Nodes.GetRef(node).Text is not null && TextOf(app, node) == text)
+        {
+            return node;
+        }
+
+        for (NodeHandle child = app.Tree.Nodes.GetRef(node).FirstChild; !child.IsNone; child = app.Tree.Nodes.GetRef(child).NextSibling)
+        {
+            NodeHandle found = TextLeaf(app, child, text);
+            if (!found.IsNone)
+            {
+                return found;
+            }
+        }
+
+        return default;
+    }
+
+    // A node's box in the window.
+    private static Rect InWindow(HeadlessApp app, NodeHandle node)
+    {
+        Rect box = app.Tree.GetRect(node);
+        for (NodeHandle parent = app.Tree.Nodes.GetRef(node).Parent; !parent.IsNone; parent = app.Tree.Nodes.GetRef(parent).Parent)
+        {
+            Rect outer = app.Tree.GetRect(parent);
+            box = new Rect(box.X + outer.X, box.Y + outer.Y, box.Width, box.Height);
+        }
+
+        return box;
+    }
 
     // The node under a part that draws its look: the first with a draw function, depth first.
     private static NodeHandle Look(HeadlessApp app, NodeHandle node) => Find(app, node, v => v.Draw is not null);

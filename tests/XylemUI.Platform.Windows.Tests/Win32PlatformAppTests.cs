@@ -69,6 +69,60 @@ public sealed class Win32PlatformAppTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// A worker's <c>Send</c> to the loop ends when the host is disposed: the callback will never run, and the worker is not left
+    /// waiting (Issue #1163).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A host whose loop does not run.
+    ///
+    /// Steps:
+    /// - Send to the host's context from a worker; dispose the host. Send from another worker after that.
+    ///
+    /// Expected:
+    /// - Both workers end within 30 s, each with OperationCanceledException, and neither callback ran.
+    /// </remarks>
+    /// <param name="before">Whether the worker sends before the disposal; after it otherwise.</param>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Dispose_EndsAWorkersSend(bool before) =>
+        ui.Invoke(() =>
+        {
+            Exception? error = null;
+            bool ran = false;
+            SynchronizationContext context;
+            using var sending = new ManualResetEventSlim();
+            Thread worker;
+            using (var app = new Win32PlatformApp())
+            {
+                context = app.Dispatcher.SynchronizationContext;
+                worker = new Thread(() =>
+                {
+                    sending.Set();
+                    error = Xunit.Record.Exception(() => context.Send(_ => ran = true, null));
+                })
+                {
+                    IsBackground = true,
+                };
+                if (before)
+                {
+                    worker.Start();
+                    sending.Wait();
+                }
+            }
+
+            if (!before)
+            {
+                worker.Start();
+            }
+
+            Assert.True(worker.Join(TimeSpan.FromSeconds(30)), "The worker's Send did not return.");
+            _ = Assert.IsType<OperationCanceledException>(error);
+            Assert.False(ran);
+        });
+
+    /// <summary>
     /// A second disposal of a host does nothing: it does not take the dispatcher, the context, or OLE from a host made after the
     /// first disposal.
     /// </summary>

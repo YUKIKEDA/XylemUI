@@ -186,6 +186,9 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     private RowBuffer _brushRows;
     private int[] _brushStarts = new int[16];
     private GpuFrameTimer? _gpuTimer;
+
+    // Whether the state stream is mapped in WriteInstances, so that its finally unmaps only a stream that was.
+    private bool _streamMapped;
     private (uint Count, long Qpc)[] _presents = [];
 
     // The texture of each slot of the window's TextureCache (row IM1).
@@ -435,6 +438,12 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     internal ID3D11RenderTargetView* RenderTargetView => _renderTarget;
 
     /// <summary>
+    /// Gets the instance buffer, for the test of a grow that fails (Issue #1157): a test holds references to it and counts the
+    /// renderer's releases.
+    /// </summary>
+    internal nint InstanceBuffer => (nint)_instances;
+
+    /// <summary>
     /// Gets a value indicating whether frames are measured (see <see cref="StartMeasuringFrames"/>).
     /// </summary>
     internal bool MeasuresFrames => _gpuTimer is not null;
@@ -506,12 +515,6 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     /// Gets the number of draws and captures that were dropped because a buffer could not hold them.
     /// </summary>
     internal int DroppedFrames { get; private set; }
-
-    /// <summary>
-    /// Gets or sets how many of the next growths of the instance buffer fail as if the device were out of memory: the tests' hook
-    /// for <c>E_OUTOFMEMORY</c> (design §5.0.2, "確かめ方").
-    /// </summary>
-    internal int FailingGrowths { get; set; }
 
     /// <summary>
     /// Gets a value indicating whether the last <see cref="Draw(ReadOnlySpan{DisplayList}, Color, GlyphAtlas?, TextureCache?)"/>
@@ -1886,6 +1889,7 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
             BindFlags = (uint)bind,
             CPUAccessFlags = (uint)D3D11_CPU_ACCESS_FLAG.D3D11_CPU_ACCESS_WRITE,
         };
+        BufferCreationFaults.ThrowIfAsked();
         ID3D11Buffer* buffer;
         HResults.ThrowIfFailed(device->CreateBuffer(&description, null, &buffer), "ID3D11Device::CreateBuffer");
         return buffer;
@@ -2282,17 +2286,17 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         }
         finally
         {
+            // Only what was mapped is unmapped: a map that failed, or one not reached after a failure, has nothing to end, and the
+            // buffer of a row buffer that failed to grow is gone (Issue #1157).
             _context->Unmap((ID3D11Resource*)_instances, 0);
-            if (list.ShapeCount > 0)
-            {
-                _shapeRows.Unmap(_context);
-            }
-
-            if (TMode.States && list.StateCount > 0)
+            _shapeRows.Unmap(_context);
+            if (_streamMapped)
             {
                 _context->Unmap((ID3D11Resource*)_stateStream, 0);
-                _stateRows.Unmap(_context);
+                _streamMapped = false;
             }
+
+            _stateRows.Unmap(_context);
         }
     }
 
@@ -2756,6 +2760,7 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
             _context->Map((ID3D11Resource*)_stateStream, 0, D3D11_MAP.D3D11_MAP_WRITE_DISCARD, 0, &mapped),
             "ID3D11DeviceContext::Map"
         );
+        _streamMapped = true;
         return new Span<StateRef>(mapped.pData, bound);
     }
 
@@ -3014,17 +3019,13 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
             throw new FrameTooLargeException("instance", bytes, BufferLimit);
         }
 
-        // The state stream has an entry per instance and is smaller, so the instances' limit bounds both.
+        // The state stream has an entry per instance and is smaller, so the instances' limit bounds both. The new buffers are made
+        // before the old ones are let go: a failure to make one (out of memory, a device lost) releases only what it made and keeps
+        // the fields as they were, so no buffer is released twice (Issue #1157).
         int capacity = (int)Math.Min(Math.Max(needed, (long)_instanceCapacity * 2), BufferLimit / sizeof(QuadInstance));
         ID3D11Buffer* instances = null;
         try
         {
-            if (FailingGrowths > 0)
-            {
-                FailingGrowths--;
-                HResults.ThrowIfFailed(E.E_OUTOFMEMORY, "ID3D11Device::CreateBuffer (test fault)");
-            }
-
             instances = CreateBuffer(_device, capacity * sizeof(QuadInstance), D3D11_BIND_FLAG.D3D11_BIND_VERTEX_BUFFER);
             ID3D11Buffer* stream = CreateBuffer(_device, capacity * sizeof(StateRef), D3D11_BIND_FLAG.D3D11_BIND_VERTEX_BUFFER);
             Release((IUnknown*)_instances);

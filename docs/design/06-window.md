@@ -390,8 +390,9 @@ E2E の場面とホスト（4b、Issue #933 でオーナーが決定）:
 | 機能                               | Windows                                              | macOS               | Linux(Wayland)                              | Linux(X11)                      |
 | ---------------------------------- | ---------------------------------------------------- | ------------------- | ------------------------------------------- | ------------------------------- |
 | カスタムタイトルバー               | Supported（§6.0.2、行 TB1）                          | Supported           | Best effort（コンポジタ依存）               | Supported                       |
-| システムトレイ                     | Supported                                            | Supported           | Requires compositor support（§8.6）         | Supported                       |
-| ファイルダイアログ                 | Supported                                            | Supported           | Requires portal（xdg-desktop-portal）       | Best effort                     |
+| システムトレイ                     | Supported（§6.0.3、行 D6）                           | Supported           | Requires compositor support（§8.6）         | Supported                       |
+| ファイルダイアログ                 | Supported（§6.0.3、行 D6）                           | Supported           | Requires portal（xdg-desktop-portal）       | Best effort                     |
+| 通知                               | Supported（§6.0.3、行 D6）                           | Supported（行 D6m） | ポータルか `org.freedesktop.Notifications`（行 D6l） | 同じ（行 D6l）                  |
 | Fractional Scaling                 | Supported(Per-Monitor DPI v2)                        | N/A(2x固定)         | Supported(`wp_fractional_scale_v1`、§6.1.1) | Unsupported（整数スケールのみ） |
 | ウィンドウ背景 Mica                | Supported（Windows 11 22H2+、§6.0.2・§13.2）。それ以前は単色 | Unsupported（単色） | Unsupported（単色）                         | Unsupported（単色）             |
 | 別ウィンドウのポップアップ（§7.3） | v1.0 で Supported                                    | v1.0（P06）         | v1.0（P04・P05）                            | v1.0（P04・P05）                |
@@ -510,6 +511,7 @@ public sealed class WindowClosingEventArgs : EventArgs
 {
     public WindowCloseReason Reason { get; }
     public bool Cancel { get; set; }
+    public string? ShutdownBlockReason { get; set; }   // 行 D6（§6.0.3「OS の終了」）。OSShutdown で取り消す時に OS の画面に出す文
 }
 
 public enum WindowCloseReason : byte
@@ -518,6 +520,7 @@ public enum WindowCloseReason : byte
     Code,           // WindowHandle.Close
     OwnerClosing,   // 持ち主の窓が閉じる
     AppQuit,        // XylemApp.Quit
+    OSShutdown,     // 行 D6。サインアウト、シャットダウン（§6.0.3「OS の終了」）
 }
 
 // XylemUI（Core）。Elements に足す。持ち主のある窓
@@ -525,7 +528,7 @@ public enum WindowCloseReason : byte
 
 public sealed record OwnedWindowOptions(string Title = "", float Width = 400, float Height = 300)
 {
-    public Action<WindowClosingEventArgs>? Closing { get; init; }   // MW1-i。User・OwnerClosing・AppQuit で呼ぶ
+    public Action<WindowClosingEventArgs>? Closing { get; init; }   // MW1-i。User・OwnerClosing・AppQuit・OSShutdown（行 D6、§6.0.3）で呼ぶ
     public ScreenPoint? Position { get; init; }                     // MW1-h。null は持ち主の中央
     public Signal<WindowState>? State { get; init; }                // 両方向。開く時の値が初めの状態、null は Normal（PR #921 でオーナーが決定）
     public Action<WindowPlacement>? PlacementChanged { get; init; } // PR #921 でオーナーが決定。下の「窓の位置と状態」
@@ -607,7 +610,7 @@ sequenceDiagram
     end
 ```
 
-- **聞く順:** 閉じる窓の持ち主のある窓（子）に、開いた順に 1 つずつ聞く。子に聞く時は、先にその子の子に同じ順で聞き、最後にその子自身の `Closing` を上げる（子の部分木ごとに深さ優先）。子の理由は、閉じる窓の理由が `User` か `Code` なら `OwnerClosing`、`AppQuit` なら `AppQuit` のままである（Avalonia も、`WindowClosing` の時だけ子に `OwnerWindowClosing` を渡す、`Window.cs` 650〜652 行目）。ある部分木で誰かが取り消せば、その部分木の上の窓には聞かない。1 つの子が取り消しても、残りの子の部分木には聞き続ける。子のどれも取り消さなければ、閉じる窓自身の `Closing` を聞く。1 つでも取り消しがあれば、何も閉じず、閉じる窓自身の `Closing` は上げない。Avalonia の既定（`WindowClosingBehavior.OwnerAndChildWindows`、`Window.cs` 73〜86 行目）の `ShouldCancelClose`（641〜680 行目）と同じ順である。Avalonia も、子のループ（654〜660 行目）で取り消しを覚えたまま残りの子に聞き続け、各子の `ShouldCancelClose` がその子の子に先に聞く。聞き続けるので、保存していない窓が 2 つあれば、利用者は 2 つの問いを 1 度に見る。テスト（層 5）: 子 2 つ（1 つ目が取り消す）と孫 1 つで、`Closing` を受けた窓の順（孫、1 つ目の子、2 つ目の子）と、持ち主の `Closing` が上がらないこと
+- **聞く順:** 閉じる窓の持ち主のある窓（子）に、開いた順に 1 つずつ聞く。子に聞く時は、先にその子の子に同じ順で聞き、最後にその子自身の `Closing` を上げる（子の部分木ごとに深さ優先）。子の理由は、閉じる窓の理由が `User` か `Code` なら `OwnerClosing`、`AppQuit` なら `AppQuit`、`OSShutdown`（行 D6、§6.0.3「OS の終了」）なら `OSShutdown` のままである（Avalonia も、`WindowClosing` の時だけ子に `OwnerWindowClosing` を渡す、`Window.cs` 650〜652 行目）。ある部分木で誰かが取り消せば、その部分木の上の窓には聞かない。1 つの子が取り消しても、残りの子の部分木には聞き続ける。子のどれも取り消さなければ、閉じる窓自身の `Closing` を聞く。1 つでも取り消しがあれば、何も閉じず、閉じる窓自身の `Closing` は上げない。Avalonia の既定（`WindowClosingBehavior.OwnerAndChildWindows`、`Window.cs` 73〜86 行目）の `ShouldCancelClose`（641〜680 行目）と同じ順である。Avalonia も、子のループ（654〜660 行目）で取り消しを覚えたまま残りの子に聞き続け、各子の `ShouldCancelClose` がその子の子に先に聞く。聞き続けるので、保存していない窓が 2 つあれば、利用者は 2 つの問いを 1 度に見る。テスト（層 5）: 子 2 つ（1 つ目が取り消す）と孫 1 つで、`Closing` を受けた窓の順（孫、1 つ目の子、2 つ目の子）と、持ち主の `Closing` が上がらないこと
 - **閉じる順:** 聞き終えたら、持ち主のある窓を深い方から閉じ、最後に自分を閉じる。Avalonia の `CloseInternal` も子を先に閉じる（`Window.cs` 627〜639 行目）。窓 1 つを閉じる手順は §6.0 の窓の核の `DisposeRoot` とホストの壊す順のとおりで、`Closed` は根の Scope を破棄した後に上げる
 - **取り消された時の子:** 子の `Closing` が呼ばれた後に、別の子か持ち主が取り消すと、先の子は `Closing` を受けたまま閉じない。Avalonia と同じで、`Closing` は「閉じてよいか」の問いであり、閉じたことの知らせは `Closed` だけである
 - **Signal で閉じる時:** `Window` の Signal に false を書いた時と、開いた側の Scope が破棄された時は、`Closing` を聞かずに閉じる（その窓の子も聞かずに閉じる）。アプリのコードがすでに閉じると決めているためである。`Popup` も同じ
@@ -621,7 +624,7 @@ sequenceDiagram
 - **数え方:** 数えるのは一番上の窓だけである。持ち主のある窓が残っていても、一番上の窓が 0 になれば終える（その時には、持ち主のある窓は持ち主と一緒に閉じている）。GPUI は窓が空になったら `quit` を呼ぶ（`app.rs` 3186〜3188 行目）
 - **最後の窓で終える時:** 最後の窓の `Closed` の後に `IPlatformApp.Quit` を呼ぶ。`Closing` を聞き直すことはしない（その窓は聞き終えて閉じている）
 - **`XylemApp.Quit`（MW1-e、PR #921 でオーナーが決定）:** 開いている一番上の窓すべてに、開いた順に、上の「聞く順」の手順で `Closing`（理由 `AppQuit`）を聞く。ある窓が取り消しても、残りの窓には聞き続ける。1 つでも取り消せば、どの窓も閉じず `false` を返す。どれも取り消さなければ、開いた順の逆に窓を閉じ、アプリの根を破棄し、ループを終えて `true` を返す（`Run` は `exitCode` を返す）。聞かずに終える形は持たない。Avalonia は、聞く `TryShutdown` と聞かない `Shutdown` の 2 つを持ち（`ClassicDesktopStyleApplicationLifetime.cs` 67〜75 行目）、`TryShutdown` は取り消さなかった窓から順に閉じてしまう（201〜211 行目）。GPUI の `quit` は窓に聞かずにプラットフォームを終える（`app.rs` 1231〜1233 行目）。ここは、聞いて全部か無しかにする。途中まで閉じたアプリは、利用者から見て半端だからである
-- **OS の終了（MW1-g、PR #921 でオーナーが決定）:** サインアウトやシャットダウンの `WM_QUERYENDSESSION` で窓に聞くかは、行 MW1 に入れず、行 D6（OS の統合）の Grill の問いにする（行 D6 の文）。Avalonia は `OSShutdown` の理由で聞く（同 206〜208 行目）。D6 が聞くと決めたら、`WindowCloseReason` に理由を 1 つ足すことになる
+- **OS の終了（MW1-g、PR #921 でオーナーが決定）:** サインアウトやシャットダウンの `WM_QUERYENDSESSION` で窓に聞くかは、行 MW1 に入れず、行 D6（OS の統合）の Grill の問いにする（行 D6 の文）。Avalonia は `OSShutdown` の理由で聞く（同 206〜208 行目）。行 D6 の Grill の問い 4 で聞くと決まり（2026-12-23、Issue #164）、`WindowCloseReason` に `OSShutdown` を足した（§6.0.3「OS の終了」）
 - **Explicit で窓が無い時:** ループは窓が無くても回る（メッセージ専用の窓、§2.11）。Windows では見える物が無くなるので、Explicit を選んだアプリは、トレイ（行 D6）か自分の `Quit` で終える
 
 #### フレームの段（ループ 1 つで窓がいくつも）
@@ -773,7 +776,7 @@ public sealed class HeadlessWindow
 - macOS と Linux のホスト: 行 P06（macOS の `QuitMode.Default` の振る舞いを含む）と行 P04・P05
 - 別ウィンドウのポップアップと、その節の実機の確かめ: 行 P10
 - モーダルの持ち主のある窓: 行 MW1 の実装の 3 つ目（`OwnedWindowOptions.IsModal`。行 B7 の Grill の 1 巡目の 5、Issue #1065）。ダイアログは窓に出さない（同じ問い）
-- トレイ、OS の終了の問い合わせ: 行 D6（OS の終了は D6 の Grill の問い、MW1-g）
+- トレイ、OS の終了の問い合わせ: 行 D6（§6.0.3。OS の終了は D6 の Grill の問い 4 で聞くと決まった、MW1-g）
 
 #### 実装の PR
 
@@ -933,6 +936,7 @@ public static class ElementExtensions
   - スパイク: A の窓（`SC_KEYMENU` を止めない GDI の窓）では、`SC_KEYMENU` の後に `WM_ENTERMENULOOP` が 1 回来た（記録の「3. `WS_CAPTION` の有無と OS の動き」の表）。押したキーを記録していないので、それが Alt+Space だったとは言えない（記録の「設計への意味」）。実装の PR 2 で、自前のタイトルバーの窓で Alt+Space がメニューを出し、項目が働くことを確かめる。`DefWindowProc` が出さなければ、ホストが右クリックと同じ形で、窓の左上に出す
 - **キーボードだけの道:** 自前のボタンは Tab で止まらず（下の「a11y」）、支援技術の Invoke には支援技術が要る。キーボードで窓を操作する道は、上の Alt+Space のシステムメニューと、OS のショートカットである: Win+↑（最大化）、Win+↓（元に戻す、最小化）、Alt+F4（閉じる、下の「Alt+F4」）。Win+↑ と Win+↓ は OS が窓に対して行い、ホストは何も足さない。実装の PR 2 の実機で、3 つが OS のタイトルバーの窓と同じに働くことを確かめる
 - **Alt+F4:** 今どおり `DefWindowProc` が `WM_CLOSE` を送る
+- **Alt+F4 と Alt+Space の例外:** フォーカスしたノードが「キーを生で受けるモード」（§7、行 K3）の間は、2 つともそのノードに渡し、OS には渡さない。窓は閉じず、システムメニューも開かない（[行 K3 の決定](https://github.com/YUKIKEDA/XylemUI/issues/1637#issuecomment-7977866013)）
 
 #### 窓の操作と状態（WindowControls）
 
@@ -1060,6 +1064,244 @@ Core の印、`WindowControls`、部品と見た目は OS によらない。macO
 
 - **実装の PR 2 の前に読むこと:** Microsoft Learn の `WM_NCPOINTERUPDATE` の頁で、`wParam` の上の語が当たりの値であること。`TrackPopupMenu` の頁の Remarks（上の「出す前後」）
 - **実機:** 上の「確かめ方」の「実機」
+
+### 6.0.3 ファイルのダイアログ、OS の終了、トレイ、通知（行 D6 の Windows）
+
+Windows の v1.0 に、OS の 4 つの仕組みを入れる。ファイルのダイアログ、サインアウトとシャットダウンの問い合わせ、通知領域のアイコン（以下、トレイ）、トースト通知（以下、通知）である。macOS は行 D6m、Linux は行 D6l で、同じ公開の API に OS の実装を足す。
+
+**決まったこと:** 行 D6 の Grill の 1 巡目（問い 1〜8、[Issue #164 のコメント 7975442041](https://github.com/YUKIKEDA/XylemUI/issues/164#issuecomment-7975442041)）と 2 巡目（問い 9〜12、[コメント 7975609777](https://github.com/YUKIKEDA/XylemUI/issues/164#issuecomment-7975609777)）で、2026-12-23 にオーナーが決めた。次の文の問いの番号は、このコメントの番号である。問いに無く、この設計が足した細部は「提案」と書く。
+
+| # | 決めたこと |
+| --- | --- |
+| 1 | 4 つとも v1.0 に入れる。この順に、別々の PR で作る |
+| 2 | ダイアログで選んだ物は、パスの文字列で返す |
+| 3 | アプリが指定できる項目は、Windows App SDK のピッカーと同じ組にする |
+| 4 | OS の終了の時に窓の `Closing` に聞き、取り消したら、止める理由を OS の画面に出す |
+| 5 | ダイアログの持ち主の窓は、呼んだ部品のある窓にする（窓ごとの Context の鍵） |
+| 6 | アプリは `CancellationToken` で、開いているダイアログを閉じられる |
+| 7 | トレイのメニューは Windows のメニュー（`TrackPopupMenu`）で出す |
+| 8 | アプリが閉じた後に通知を押されたら、アプリを起動して伝える。登録は HKCU に書き、消す口も持つ |
+| 9 | `CancellationToken` で閉じた時は `OperationCanceledException` で終える。利用者が閉じた時は null（複数なら空の一覧） |
+| 10 | 同じ窓で 2 つ目のダイアログを頼まれたら、1 つ目が閉じてから開く |
+| 11 | 通知のアプリの ID は、アプリが文字列で渡す。渡さずに通知を出すと投げる |
+| 12 | トレイのアイコンは関数で足し、返った持ち手の `Remove()` で消す（`OpenWindow` と同じ形） |
+
+**ほかの行との順:** ファイルのダイアログは、今の 1 つの窓の上で入れられる。残りの 3 つは、行 MW1 の実装の 2 つ目（`AppOptions`、`WindowHandle.Closing`、`XylemApp.Quit`、`QuitMode`、§6.0.1「実装の PR」）の後に入れる。OS の終了は `Closing` と `Quit` の手順を使い、トレイは `QuitMode.Explicit` のアプリが窓なしで残るための物で、通知の ID は `AppOptions` に置くためである。行 MW1 の実装の 1 つ目と 2 つ目は、2026-12-23 にオーナーが今から並行で書くと決めた（[Issue #1630](https://github.com/YUKIKEDA/XylemUI/issues/1630)）。残りの 3 つは行 G1 の後のままなので、この 3 つの PR は行 G1 を待たない。トレイのメニューの項目は、行 B8 がアプリのメニューバーのために決めたデータの型（§13.1「macOS へ書き出せる項目の形」の問い 11。型の名前は行 B8 の実装の 6 つ目が書く）を使う。
+
+#### ファイルのダイアログ
+
+```csharp
+// XylemUI（Core、公開）
+public interface IFileDialogs
+{
+    [UiThreadOnly] Task<string?> OpenFileAsync(OpenFileOptions? options = null, CancellationToken cancellationToken = default);
+    [UiThreadOnly] Task<IReadOnlyList<string>> OpenFilesAsync(OpenFileOptions? options = null, CancellationToken cancellationToken = default);
+    [UiThreadOnly] Task<string?> SaveFileAsync(SaveFileOptions? options = null, CancellationToken cancellationToken = default);
+    [UiThreadOnly] Task<string?> PickFolderAsync(PickFolderOptions? options = null, CancellationToken cancellationToken = default);
+    [UiThreadOnly] Task<IReadOnlyList<string>> PickFoldersAsync(PickFolderOptions? options = null, CancellationToken cancellationToken = default);
+}
+
+public static class FileDialogs
+{
+    public static Context<IFileDialogs> Current { get; }   // 窓が根で置く。その窓が持ち主になる。既定値なし（窓の外の Use は投げる）
+}
+
+public sealed record FileTypeChoice(string Name, IReadOnlyList<string> Patterns);   // ("画像", ["*.png", "*.jpg"])
+
+public sealed record OpenFileOptions
+{
+    public string? Title { get; init; }
+    public string? CommitButtonText { get; init; }
+    public IReadOnlyList<FileTypeChoice> FileTypeChoices { get; init; } = [];   // 空なら絞らない
+    public int InitialFileTypeIndex { get; init; }                               // FileTypeChoices の添字（0 から）
+    public string? SuggestedFolder { get; init; }        // いつもこのフォルダで開く（IFileDialog::SetFolder）
+    public string? SuggestedStartFolder { get; init; }   // 前に使ったフォルダが無い時だけ（SetDefaultFolder）
+    public string? SettingsIdentifier { get; init; }     // 前に使ったフォルダなどを、この名前ごとに覚える（SetClientGuid）
+}
+
+public sealed record SaveFileOptions
+{
+    // OpenFileOptions と同じ 7 つに、次の 3 つを足す
+    public string? DefaultFileExtension { get; init; }   // ".txt"。利用者が拡張子を打たなかった時に付ける
+    public string? SuggestedFileName { get; init; }
+    public bool ShowOverwritePrompt { get; init; } = true;
+}
+
+public sealed record PickFolderOptions
+{
+    // Title、CommitButtonText、SuggestedFolder、SuggestedStartFolder、SettingsIdentifier
+}
+
+// XylemUI.Testing（公開）。HeadlessApp.FileDialogs が持つ
+public sealed class HeadlessFileDialogs   // 窓の待ちの列（本物と同じ）の後ろで、頼みを記録する
+{
+    public IReadOnlyList<HeadlessFileDialogRequest> Requests { get; }   // 開いている頼み。窓は 1 つずつ開くので、多くて 1 つ
+}
+
+public sealed class HeadlessFileDialogRequest
+{
+    public FileDialogKind Kind { get; }        // OpenFile・OpenFiles・SaveFile・PickFolder・PickFolders
+    public object Options { get; }             // 渡した options。null なら既定の値
+    public void Choose(params string[] paths); // 利用者が選んだことにする
+    public void Cancel();                      // 利用者が閉じたことにする
+}
+```
+
+- **名前（提案）:** メソッドとオプションの名前は、Windows App SDK のピッカー（`dev/Interop/StoragePickers/Microsoft.Windows.Storage.Pickers.idl`、188f36c9 の 33〜133 行目）に合わせる。ピッカーは種類ごとに型を分ける（`FileOpenPicker`・`FileSavePicker`・`FolderPicker`）が、ここでは窓ごとに 1 つの鍵から引けるように、1 つのインターフェースのメソッドにする。鍵が 1 つなのは `Launcher.Current`（§6.0「URI を開く口」の問い 6）と同じ理由である
+- **項目（問い 3）:** ピッカーの項目のうち、ファイルの種類の絞り込みは、開く時の `FileTypeFilter`（名前の無い拡張子の一覧）と `FileTypeChoices`（名前の付いた組）の 2 つを、`FileTypeChoices` 1 つにまとめる（提案）。名前の無い絞り込みは、組が 1 つの `FileTypeChoices` で書ける。ピッカーの `ViewMode` と `SuggestedStartLocation` は持たない（提案）。`IFileDialog` には表示の形を決めるメソッドが無い。`SuggestedStartLocation` は既知のフォルダの列挙で、アプリが `Environment.GetFolderPath` で得たパスを `SuggestedStartFolder` に渡せば同じになる（ピッカーも、両方あれば `SuggestedStartFolder` を先に使う。`PickerCommon.cpp` 645〜654 行目）。`SettingsIdentifier` は、ピッカーと同じく、アプリの ID（無ければ実行ファイルのパス）と名前をつないだ文字列の hash を `SetClientGuid` に渡す（同 680〜691 行目）
+- **持ち主（問い 5）:** 窓の核が根で `FileDialogs.Current` に、その窓の HWND を持ち主にする `IFileDialogs` を置く。持ち主のある窓（§6.0.1）の中の部品が引けば、その持ち主のある窓が持ち主になる。部品は `Launcher.Current` と同じく、作る時か、ハンドラの中の `await` の前に引く
+- **スレッド（Grill で聞かずに伝えたこと。1 巡目の記録の「聞かずに伝えたこと」）:** 呼ぶたびに STA のスレッドを作り、その上で `IFileOpenDialog` か `IFileSaveDialog` を作って `Show(owner)` を呼ぶ。`Show` が戻るとスレッドは終わる。行 PL2 の `ShellExecuteExW` のスレッド（§6.0「URI を開く口」の問い 13）と同じ形である。UI スレッドで `Show` を呼ぶと、OS のモーダルループの間、ディスパッチャの取り出しが止まる（§2.12「取り出し」）。別のスレッドなら、ほかの窓のフレームとアニメーションは止まらない。Avalonia は呼ぶたびにスレッドを作り（`Win32StorageProvider.cs` 109〜115 行目）、Windows App SDK は `resume_background` で UI スレッドを離れ（`FileOpenPicker.cpp` 136 行目）、GPUI は専用のスレッドで出す（`crates/gpui_windows/src/dialog.rs` 81〜90 行目）。`Task` は、UI スレッドへ積んだ仕事が完了させる（`IUiDispatcher.Post`）。続きは UI スレッドで走る
+- **DPI（提案）:** プロセスは Per Monitor v2 にしてある（`Win32Window.cs` 653 行目の `SetProcessDpiAwarenessContext`）。新しいスレッドは、プロセスの既定の DPI の扱いで始まる（Microsoft Learn の `SetThreadDpiAwarenessContext` は、このメソッドがアプリの既定の値から変えると書く）。窓は作ったスレッドの DPI の扱いを持つ（Learn の「Mixed-Mode DPI Scaling」）。そのため、ダイアログのスレッドでは DPI の扱いを設定しない。GPUI も設定せず、manifest の Per Monitor v2 に頼る（`crates/gpui/resources/windows/gpui.manifest.xml` 18 行目）。実装の PR の本物の窓のテストで、ダイアログのスレッドの `GetThreadDpiAwarenessContext` が Per Monitor v2 であることを確かめる
+- **結果（問い 2・9）:** 選んだ物の絶対パスを返す。利用者が閉じた時（`Show` が `HRESULT_FROM_WIN32(ERROR_CANCELLED)` を返した時、Learn の `IModalWindow::Show`）は、1 つを選ぶメソッドが null、複数のメソッドが空の一覧を返す。どの結果もパスを持つように、`FOS_FORCEFILESYSTEM` を付ける（提案）。付けないと、ファイルシステムに無い項目（携帯の中など）を選べ、`SIGDN_FILESYSPATH` で名前を取れない。保存のダイアログはファイルを作らない。`Show` が取り消し以外の失敗を返したら、その HRESULT の例外で `Task` を終える（提案）
+- **取り消し（問い 6・9）:** `CancellationToken` で閉じると、`Task` は `OperationCanceledException` で終わる。.NET の `CancellationToken` を取るメソッドの決まりで、アプリは利用者が閉じたのか自分が閉じたのかを区別できる。Windows App SDK は `Show` の後に取り消しを見て null を返す（`FileOpenPicker.cpp` 148 行目）が、ここではそうしない。場面ごとの振る舞いは次のとおり
+  - 呼んだ時にもう取り消されていれば、スレッドを作らず、すぐ `OperationCanceledException` で終える
+  - 下の「2 つ目」で待っている間に取り消されたら、待つのをやめ、開かずに `OperationCanceledException` で終える（オーナーが 2 巡目で書くように指示した）
+  - 開いている間に取り消されたら、ダイアログのスレッドで `IFileDialog::Close(HRESULT_FROM_WIN32(ERROR_CANCELLED))` を呼ぶ。Learn の `IFileDialog::Close` は、開いている間にコールバックから呼べると書く。ダイアログのスレッドは、OS のモーダルループの中にいるので、そのスレッドの `SetTimer`（窓なし、`TIMERPROC`）を 100 ms ごとに回し、取り消しの印を見たら `Close` を呼ぶ（提案）。GPUI も、ダイアログのスレッドで 100 ms のタイマーを回して取り消しを見る（`dialog.rs` 175〜194 行目）。GPUI はダイアログの窓（クラス `#32770`）に `WM_CLOSE` を送る（同 196〜204・234〜244 行目）が、ここでは文書のある `Close` を使う。上書きの確認のように、ダイアログがさらに開いた窓も閉じるかは、実装の PR の本物の窓のテストで確かめる
+  - 取り消しの印がダイアログのスレッドに届く前に、利用者が選んで `Show` が戻ったら、選んだ物を返す（提案）。利用者の選んだ結果を捨てないためである。GPUI はこの時も取り消しにする（`dialog.rs` 121〜127 行目）
+- **2 つ目（問い 10）:** 窓ごとに、開いているダイアログを 1 つにする。開いている間に同じ窓で頼まれた物は、頼まれた順に待ち、前の物の `Show` が戻ってから開く。UI スレッドは止めない。違う窓のダイアログは、同時に開ける。GPUI は持ち主ごとの非同期の鍵で同じことをする（`dialog.rs` 32〜36・101〜108 行目）。理由は GPUI の注釈（同 99〜100 行目）のとおりで、モーダルループが重なると、先に閉じた方が持ち主を使えるように戻してしまう
+- **持ち主を使えなくすること:** `Show(owner)` は、開いている間、持ち主を使えなくし、閉じる時に戻す。行 MW1 の `OwnedWindowOptions.IsModal`（§6.0.1「モーダルの持ち主のある窓」）も、持ち主を `EnableWindow(false)` にする。片方が閉じた時にもう片方の分まで戻さないように、窓の核は、持ち主を使えなくしている物の数（モーダルの持ち主のある窓と、開いているダイアログ）を持つ（提案）。この数は、`IsModal` を入れる行 MW1 の実装の 3 つ目が足す。それまでは、窓のダイアログは 1 つずつしか開かないので、`Show` が自分で使えなくして戻すだけで足りる。`Show` が戻ったら、UI スレッドで、数が 0 でなければもう一度 `EnableWindow(false)` にする。`Show` が戻してから UI スレッドが直すまでの間、持ち主は使える状態になる。この間に入力が届くかを、実装の PR の本物の窓のテストで確かめる
+- **持ち主の窓が閉じる時（提案）:** ダイアログが開いている間に持ち主が閉じたら（コードの `Close`、`Window` の要素の Signal、OS の終了）、上の取り消しと同じ道でダイアログを閉じる。`Task` は利用者が閉じた時と同じ値（null か空の一覧）で終える。アプリが取り消したのではないので、`OperationCanceledException` にはしない。持ち主の HWND は、隠してから、ダイアログのスレッドが終わった後に壊す。GPUI も、隠して、ダイアログが終わるのを待ってから `DestroyWindow` を呼ぶ（`window.rs` 611〜631 行目）。開いている間に持ち主を壊すと、ダイアログの持ち主が無くなるためである
+- **ヘッドレス（提案）:** 本物の窓とヘッドレスの窓は、同じ待ちの列（2 つ目、取り消し、持ち主が閉じる時の決まり）を通り、その後ろの OS の口だけが違う。ヘッドレスの窓の口は `HeadlessFileDialogs` で、`HeadlessApp.FileDialogs` から読める。どの窓の頼みかを示す `Window` は、行 MW1 の実装の 2 つ目が公開の `HeadlessWindow` を足す時に足す。頼まれた物は `Requests` に積まれ、テストが `Choose` か `Cancel` で答えるまで、`Task` は終わらない。2 つ目と取り消しの決まりは本物と同じにする（同じ窓の 2 つ目は `Requests` に入らずに待ち、取り消すと `Requests` から消える）。`DisposeAsync` の時に答えていない頼みが残っていれば、終わりの検査（§12.2）の失敗にする。Avalonia のヘッドレスの層には、ストレージの偽物が無い（`src/Headless/Avalonia.Headless` に `IStorageProvider` の実装が無い）
+
+#### OS の終了
+
+```csharp
+// XylemUI（Core）。§6.0.1 の型に足す
+public enum WindowCloseReason : byte
+{
+    User, Code, OwnerClosing, AppQuit,
+    OSShutdown,   // 行 D6。サインアウト、シャットダウン、再起動、インストーラーの再起動マネージャー
+}
+
+public sealed class WindowClosingEventArgs : EventArgs
+{
+    public WindowCloseReason Reason { get; }
+    public bool Cancel { get; set; }
+    public string? ShutdownBlockReason { get; set; }   // 行 D6（提案）。OSShutdown で取り消す時に、OS の画面に出す文。ほかの理由では使わない
+}
+```
+
+- **受ける窓（提案）:** `Win32PlatformApp` は、`Run` の初めに、見えない一番上の窓（`WS_POPUP`、一度も見せない）を 1 つ作る。ループの起床の窓はメッセージ専用の窓（§2.11）だが、Learn の「Window Features」は、メッセージ専用の窓はブロードキャストを受けないと書く。`WM_QUERYENDSESSION` と下のトレイの `TaskbarCreated` は一番上の窓に送られる。GPUI も同じ理由で、見えない一番上の窓を作る（`crates/gpui_windows/src/platform.rs` 220〜222 行目）。アプリの窓も `WM_QUERYENDSESSION` を受けるので、どの窓が先に受けても、1 回の問い合わせでは 1 回だけ窓に聞き、その答えを全部の窓で返す。`WM_ENDSESSION` を受けたら、覚えた答えを消す
+- **聞く順（問い 4）:** `XylemApp.Quit`（§6.0.1「アプリが終わる時」）と同じ手順で、開いている一番上の窓すべてに、開いた順に `Closing`（理由 `OSShutdown`）を聞く。持ち主のある窓は、§6.0.1「聞く順」のとおり持ち主より先に聞き、子にも理由 `OSShutdown` を渡す（`OwnerClosing` にしない。閉じる元は持ち主ではなく OS であるため）。1 つでも取り消せば `FALSE` を返し、どの窓も閉じない。どれも取り消さなければ `TRUE` を返し、その時は窓を閉じない。Avalonia も `WM_QUERYENDSESSION` で窓に聞き、取り消せば 0 を返す（`Win32Platform.cs` 151〜175 行目）。GPUI は聞かずに 1 を返す（`platform.rs` 1198〜1199 行目）
+- **止める理由（問い 4）:** 取り消したハンドラが `ShutdownBlockReason` に文を入れていれば、最初に入れた窓の HWND で `ShutdownBlockReasonCreate` を呼んでから `FALSE` を返す（提案）。文が無ければ、XylemUI は理由を作らない。理由は、次の問い合わせの初め、`WM_ENDSESSION` を受けた時、その窓が閉じた時に `ShutdownBlockReasonDestroy` で消す。Learn の `ShutdownBlockReasonCreate` は、窓を作ったスレッドから呼ぶこと（ほかのスレッドからは `ERROR_ACCESS_DENIED`）と、長い文は `MAX_STR_BLOCKREASON` 文字で切って表示することを書く。Learn は、止める作業を始める時に呼ぶように勧めるが、XylemUI が理由を知るのは `Closing` の中なので、問い合わせの中で呼ぶ。この形で OS の画面に文が出るかは、実装の PR の手の確かめ（実機でサインアウトを試す）で見る
+- **時間:** Learn の「Shutdown Changes for Windows Vista」は、`WM_QUERYENDSESSION` と、`TRUE` を返した後の `WM_ENDSESSION` に、それぞれ 5 秒まで待つと書く。その後は利用者が、続けるか取り消すかを選ぶ。`Closing` は同期のハンドラなので、アプリはその中で重い仕事をしない。この決まりを `OSShutdown` の XML の文書に書く
+- **終わる時:** `WM_ENDSESSION` の `wParam` が `TRUE` なら、`Closing` を聞き直さずに、開いた順の逆に窓を閉じ（`Closed` を上げる）、トレイのアイコンを消し、アプリの根を破棄して 0 を返す。その後 OS がプロセスを終えるので、`Run` は戻らないことがある（Learn の `WM_ENDSESSION` は、戻った後いつでもセッションが終わると書く）。GPUI の注釈も、この時点の終了は取り消せないと書く（`crates/gpui/src/app.rs` 2713 行目）。`FALSE`（ほかのアプリが止めた）なら、止める理由を消すだけにする
+- **開いているファイルのダイアログ（提案、オーナーの確認待ち）:** ダイアログが開いているだけでは、終了を止めない。窓には上の順で聞く。ダイアログの窓は別のスレッドにあり、`WM_QUERYENDSESSION` には Windows のダイアログ自身が答える。`WM_ENDSESSION` で窓を閉じる時は、上の「持ち主の窓が閉じる時」のとおり、待っている呼び出しは null で終わり、窓は隠れて、ダイアログが閉じた後に壊れる。その前に OS がプロセスを終えることがあるが、Learn の `WM_ENDSESSION` のとおり、それで構わない
+- **`lParam` の印（提案）:** `ENDSESSION_LOGOFF`・`ENDSESSION_CLOSEAPP`・0（シャットダウンと再起動）は、どれも同じに聞く。`ENDSESSION_CRITICAL` が立っていれば、窓に聞かずに `TRUE` を返し、`WM_ENDSESSION` で上と同じに閉じる。Learn はこの印を「The application is forced to shut down」と書き、取り消せるかは書いていない。Avalonia は `lParam` が 0 かどうかだけを見る（`Win32Platform.cs` 151〜175 行目）
+- **窓が無い時:** `QuitMode.Explicit` で窓が 1 つも無ければ、聞く窓が無いので `TRUE` を返す。Learn は、見える窓の無いアプリは終了を取り消せないと書く（「Shutdown Changes for Windows Vista」）ので、トレイだけのアプリが取り消せないのは OS の決まりのとおりである
+- **ヘッドレス（提案）:** `HeadlessApp.EndSession()` が、上の聞く順で聞き、取り消されなければ窓を閉じて `true` を返す。取り消されれば、窓を残して `false` を返し、`HeadlessApp.ShutdownBlockReason` に文を残す
+
+#### トレイ
+
+```csharp
+// XylemUI.Desktop。XylemApp に足す
+[UiThreadOnly] public static TrayIcon AddTrayIcon(TrayIconOptions options);   // 問い 12
+
+public sealed record TrayIconOptions(ImageSource Icon, string ToolTip)
+{
+    public ImageSource? HighContrastIcon { get; init; }   // 提案。ハイコントラストの間はこれを出す。null なら Icon
+    public Func<IReadOnlyList<AppMenuItem>>? Menu { get; init; }   // 開くたびに呼ぶ。型の名前は行 B8 の実装の 6 つ目が決める（ここでは仮の名前）
+    public Action? Invoked { get; init; }   // 左クリック、Enter、Space（NIN_SELECT・NIN_KEYSELECT）
+}
+
+public sealed class TrayIcon
+{
+    [UiThreadOnly] public bool IsAdded { get; }                                                   // 提案（オーナーの確認待ち）
+    [UiThreadOnly] public void SetIcon(ImageSource icon, ImageSource? highContrastIcon = null);   // 提案（オーナーの確認待ち）
+    [UiThreadOnly] public void SetToolTip(string toolTip);                                        // 提案（オーナーの確認待ち）
+    [UiThreadOnly] public void Remove();   // 2 回目は何もしない
+}
+```
+
+- **形（問い 12）:** アプリの段の関数で足し、返った持ち手で変えて消す。トレイは窓が無くても残るので、窓の木の中には置かない。`XylemApp.Run` の外で呼ぶと、`OpenWindow` と同じく `InvalidOperationException` を投げる（§6.0.1 MW1-c）。アプリが終わる時（`Run` が戻る時と、上の `WM_ENDSESSION`）は、残っているアイコンを全部消す
+- **Win32（提案）:** 上の見えない一番上の窓を、`NOTIFYICONDATAW.hWnd` にする。アイコンは `uID`（アプリの中の連番。版 4 では 16 ビットまで、Learn の `NOTIFYICONDATAW`）で区別し、`NIF_GUID` は使わない。Learn の `NOTIFYICONDATAW` は、GUID の登録が実行ファイルのパスに結び付き、変えられないと書く。1 つのファイルの実行ファイルは、利用者が動かせる。`NIM_ADD` のたびに `NIM_SETVERSION` で `NOTIFYICON_VERSION_4` にする（Learn の `Shell_NotifyIconW` は、版は `NIM_ADD` のたびに設定すると書く）。版 4 の既定では標準のツールチップが出ないので、`NIF_SHOWTIP` を付ける。`szTip` は終端を含めて 128 文字で、長い文は 127 文字で切る
+- **キー操作:** 版 4 では、通知領域でキーで選んで Enter か Space を押すと `NIN_KEYSELECT`、マウスで選ぶと `NIN_SELECT`、メニューのキー（Shift+F10 など）で `WM_CONTEXTMENU` が届く（Learn の `Shell_NotifyIconW`）。`NIN_SELECT` と `NIN_KEYSELECT` は `Invoked` を呼び、`WM_CONTEXTMENU` はメニューを出す。メニューの位置は `wParam` の座標で、キーで出した時はアイコンの左上になる（Learn の `NOTIFYICONDATAW`）。メニューを Esc で閉じたら、`NIM_SETFOCUS` で通知領域にフォーカスを返す。Avalonia は `WM_LBUTTONUP` と `WM_RBUTTONUP` だけを受け（`TrayIconImpl.cs` 206〜214 行目）、キーでは使えない
+- **メニュー（問い 7）:** `Menu` が返したデータから `HMENU` を作り、`SetForegroundWindow`（見えない窓）、`TrackPopupMenuEx`（`TPM_RETURNCMD`）、`PostMessageW(WM_NULL)` の順に呼ぶ。システムメニュー（§6.0.2「システムメニュー、ダブルクリック、キー」）と同じ形である。選んだ項目は、戻った後に UI スレッドで動作を送る（`XylemApp.OnAction` の道、§6.0.1 MW1-f）。チェック、区切り、サブメニュー、使えない項目はメニューの印で出し、キーの表示は付けない（トレイのメニューでは、そのキーは効かないため。提案）。`TrackPopupMenuEx` は UI スレッドでモーダルループを回すので、メニューが開いている間はディスパッチャの取り出しが止まる（§2.12「取り出し」）。システムメニューと同じで、メニューを閉じれば続きが走る
+- **DPI とハイコントラスト（提案）:** アイコンの絵は、`GetSystemMetricsForDpi(SM_CXSMICON, dpi)` の大きさに縮めて `CreateIconIndirect` で作る。dpi は、見えない窓を置いた主のモニターの値である。`TaskbarCreated`（`RegisterWindowMessageW`）を受けたら、アイコンを作り直して全部を足し直す。Learn の「The Taskbar」は、エクスプローラーが作り直された時と、Windows 10 では主のモニターの DPI が変わった時にもこれを送ると書く。Avalonia は、この知らせを `ChangeWindowMessageFilterEx` で窓に通す（`TrayIconImpl.cs` 32〜37 行目）ので、同じにする。`SystemAppearance.HighContrast`（§13.2）が変わったら、`HighContrastIcon` と取り替える
+- **ヘッドレス（提案）:** `HeadlessApp.TrayIcons` が今あるアイコン（`HeadlessTrayIcon`: `Icon`、`ToolTip`、`Invoke()`、`OpenMenu()` がデータを返し、`Choose(item)` が動作を送る）を持つ。Avalonia のヘッドレスの層は、トレイを作らない（`AvaloniaHeadlessPlatform.cs` 24 行目の `CreateTrayIcon() => null`）
+
+#### 通知
+
+```csharp
+// XylemUI.Desktop
+public sealed record AppOptions
+{
+    public QuitMode QuitMode { get; init; } = QuitMode.Default;   // 行 MW1
+    public string? AppId { get; init; }            // 問い 11（名前は仮）。"Contoso.Notes" の形
+    public string? AppDisplayName { get; init; }   // 提案。通知に出すアプリの名前。null なら実行ファイルの名前
+    public Action<NotificationActivation>? NotificationActivated { get; init; }   // 提案。押された通知を受ける 1 つの口
+}
+
+public static class XylemApp
+{
+    [UiThreadOnly] public static bool ShowNotification(AppNotification notification);   // 出せなければ false（下の「権限の高いプロセス」）
+    [UiThreadOnly] public static void RemoveNotificationRegistration();                // 問い 8。HKCU の登録を消す。残っている通知も消すのは提案（オーナーの確認待ち）
+}
+
+// 型の形（AppNotification と NotificationActivation）は提案（オーナーの確認待ち）
+public sealed record AppNotification(string Title, string Body)
+{
+    public string Arguments { get; init; } = "";   // 押された時に NotificationActivated へ渡す文字列
+    public string? Tag { get; init; }              // 同じ Tag の通知を置き換える
+}
+
+public readonly record struct NotificationActivation(string Arguments, bool LaunchedByNotification);
+```
+
+- **ID（問い 11）:** `AppId` を、Windows のアプリの ID（AUMID）として使う。`AppId` が null のまま `ShowNotification` か `RemoveNotificationRegistration` を呼ぶと、`InvalidOperationException` を投げる。Windows App SDK は、実行ファイルのパスの `\` を `.` に替えた名前のキーに GUID を作って ID にする（`dev/AppNotifications/AppNotificationUtility.cpp` 54〜94 行目、`AppNotificationUtility.h` 22〜32 行目）。この形では、実行ファイルを動かすと別のアプリになり、古いキーが残る。全部を消す `UnregisterAll` が消すのは `AppUserModelId\{ID}` のキーで（同 160〜175 行目）、パスの名前のキーを消す所は見つからない。GPUI は、アプリが渡した名前で通知を出す（`crates/gpui_windows/src/system_notifications.rs` 133〜153 行目）。プロセスの AUMID（`SetCurrentProcessExplicitAppUserModelID`）は設定しない（提案）。設定すると、タスクバーのボタンのまとまり方も変わるためである。通知は `CreateToastNotifierWithId(AppId)` で出す（GPUI と同じ）
+- **HKCU に書く物（問い 8、提案）:** プロセスの中で初めて `ShowNotification` を呼んだ時に、次を書く。`Run` の起動の時には書かない（下の「消す口」が次の起動で戻らないように）。どれも HKCU の下だけで、管理者の権限は要らない
+  - `Software\Classes\AppUserModelId\{AppId}` の `DisplayName`（`AppDisplayName`）と `CustomActivator`（下の CLSID）。Windows App SDK の `RegisterAssets` と同じ値である（`AppNotificationUtility.cpp` 298〜327 行目）。`IconUri` は書かない
+  - `Software\Classes\CLSID\{CLSID}\LocalServer32` に、`"<実行ファイルのパス>" -XylemNotificationActivated`。CLSID は `AppId` から名前で決まる UUID（RFC 9562 の版 5）にするので、何度起動しても同じ値になる
+- **動かした実行ファイル（提案）:** `AppId` のある `Run` の起動のたびに `LocalServer32` を読み、キーがあって今の実行ファイルのパスと違えば書き直す。キーが無ければ、何も書かない。読むのはレジストリの値 1 つである。Windows App SDK は、CLSID が新しい時にだけ書く（`AppNotificationUtility.cpp` 246〜268 行目）ので、アプリが自分の ID を渡した時は、動かした後も古いパスが残る
+- **消す口（問い 8。消えている間の決まりは提案、オーナーの確認待ち）:** `RemoveNotificationRegistration` は、上の 2 つのキーを消し、通知センターに残っているこのアプリの通知を消す（`IToastNotificationHistory::Clear`）。消した後は、アプリが次に `ShowNotification` を呼ぶまで、登録は無いままである。起動しても戻らない（上の 2 つ）。次の `ShowNotification` は、初めての時と同じに登録し直してから出す。Windows App SDK の、レジストリから COM のサーバーとアプリの ID を消す `UnregisterAll`（`dev/AppNotifications/AppNotificationManager.cpp` 275 行目）も、消したことを覚えない。アプリが次に `Register` を呼べば、登録し直す（`Unregister` は 252 行目で、走っているプロセスの COM の登録を外すだけで、レジストリは消さない）。消す口の使い道は、アンインストールの代わり（1 つのファイルの実行ファイルにはアンインストーラーが無い）と、アプリの設定の「通知を止める」である。止めている間に出さないことは、アプリが `ShowNotification` を呼ばないことで守る。XML の文書にそう書く
+- **押された時（問い 8、提案）:** `AppId` のある `Run` は、アプリの始めの関数が戻った後、ループを回す前に、UI スレッドで `CoRegisterClassObject(CLSID, CLSCTX_LOCAL_SERVER, REGCLS_MULTIPLEUSE)` を呼んで `INotificationActivationCallback` の工場を登録し、`Run` が戻る時に `CoRevokeClassObject` で外す。UI スレッドは STA である（ホストが UI スレッドで `OleInitialize` を呼ぶ、§7 の「COM の初期化」）。Learn の「Single-Threaded Apartments」は、STA の中の物への呼び出しは、COM が STA ごとに作る見えない窓へのメッセージとして届き、その STA のスレッドがメッセージを取り出して配った時に呼ばれると書く。なので `Activate` は COM のスレッドではなく、UI スレッドのループ（`PeekMessageW` と `DispatchMessageW`）の中で呼ばれる。`REGCLS_AGILE` は付けない。Windows App SDK は付けて（`AppNotificationManager.cpp` 195〜207 行目）、別のスレッドで受ける。Windows App SDK は、起動した時に主のスレッドを止めて引数を待つ（同 93〜103 行目）ので、STA に結び付けると止まるためである。XylemUI は引数を待って止まらないので、UI スレッドで受けてよい
+  - **受け取り:** `Activate(appUserModelId, invokedArgs, data, count)` の `invokedArgs` が、出した通知の `Arguments` である。`Activate` は、引数を写して UI のディスパッチャに積み（§2.12）、すぐ `S_OK` を返す。`NotificationActivated` は、積んだ物を取り出した時に呼ぶ。メニューやウィンドウの移動のモーダルループの中でも COM の呼び出しは配られる（同じページの、メッセージを取り出すと入れ子で呼ばれることがあるという記述）が、ハンドラはディスパッチャの順で、入れ子にならずに走る
+  - **起動していない時:** COM は `LocalServer32` の値 `"<実行ファイルのパス>" -XylemNotificationActivated` の後ろに ` -Embedding` を付けて、実行ファイルを起動する（Learn の「LocalServer32」）。引数（`Arguments`）はコマンドラインには載らず、起動したプロセスが工場を登録した後の `Activate` で届く。Learn の「LocalServer32」は、COM が起動したサーバーは既定で 60 秒以内に工場を登録しないと、時間切れになると書く。XylemUI は、アプリの始めの関数（最初の窓を開く）が戻った直後に登録するので、始めの関数が 60 秒より長くかかる時は届かない。この決まりを `NotificationActivated` の XML の文書に書く。コマンドラインに `-XylemNotificationActivated` があるプロセスでは、最初の `Activate` の知らせを `LaunchedByNotification` が true で出し、それより後の知らせは false で出す。印の無いプロセスの知らせは、どれも false である。Windows App SDK も、コマンドラインの印で、通知から起動されたことを見分ける（`AppNotificationManager.cpp` 376〜379 行目）
+  - **二重の呼び出し:** 1 回の `Activate` から、`NotificationActivated` を 1 回だけ呼ぶ。コマンドラインからは引数を読まないので、起動していない時にも 2 回にはならない。走っている間に 2 つ押されれば、`Activate` が 2 回届き、押された順に 2 回呼ぶ。`AppId` があっても `NotificationActivated` が null なら、受けた物は捨てる
+- **2 つのプロセス（提案）:** 同じアプリが 2 つ走っていれば、どちらも同じ CLSID を登録し、どちらに届くかは COM が決める。どちらに届くかを、実装の PR の本物のテストで確かめて書く。1 つのプロセスにまとめる仕組みは、XylemUI には無い。Windows App SDK にも、2 つ目のプロセスのための処理は見つからない
+- **権限の高いプロセス（提案）:** 管理者として走っている時は、`ShowNotification` は何もせずに false を返す。Windows App SDK は、権限が高い時を対象外にし（`IsSupported = !IsElevated()`、`AppNotificationManager.cpp` 105〜109 行目）、Learn の手引きは、その時は何も出ずに失敗すると書く
+- **呼び方（提案）:** WinRT の型は、TerraFX の vtable（`IToastNotificationManagerStatics`、`IToastNotificationFactory`、`IXmlDocumentIO`、`INotificationActivationCallback`）で呼ぶ。COM を TerraFX の vtable で呼ぶ決まり（`.cursor/rules/interop.mdc`）のとおりで、CsWinRT は入れない（実行ファイルが MB の単位で増えるため、下の「費用」）。通知の XML は、文字列をつないで組み立て、`IXmlDocumentIO::LoadXml` で読む。`Title` と `Body` は `<text>` の中に、`Arguments` は `<toast>` の `launch` の属性に入れる。どれも `&`・`<`・`>`・`"`・`'` を `&amp;` などの文字参照に直す（属性は `"` で囲む）。XML 1.0 で使えない文字（タブ・改行・復帰を除く U+0000〜U+001F、対にならないサロゲート）を含む時は、`ShowNotification` が `ArgumentException` を投げる（提案、オーナーの確認待ち）。`Activate` に届く `invokedArgs` は、文字参照を戻した元の文字列である。組み立ては層 2 のテストで、`& < > " '` と日本語を含む `Arguments` が、`XmlReader` で読み直して同じ文字列に戻ることを確かめる
+- **ヘッドレス（提案）:** `HeadlessApp.Notifications` が出した通知を持ち、`Activate(notification)` が `NotificationActivated` を呼ぶ。`HeadlessOptions.LaunchedByNotification` に文字列を渡すと、起動の時に `LaunchedByNotification` が true の知らせを 1 回出す
+
+#### 変わる契約（§6.0）
+
+- `IPlatformApp` に足す（どれも internal）: ファイルのダイアログを持ち主の窓で出す口、OS の終了の問い合わせを `AppCore` に渡す口（聞く、閉じる）、トレイのアイコンを足す・変える・消す口、通知を出す口と登録を消す口
+- `IPlatformWindow` は変えない。持ち主の HWND は、今の窓の持ち手から取れる
+- 見えない一番上の窓は `Win32PlatformApp` が持ち、`Run` の初めに作り、終わりに壊す。メッセージ専用の起床の窓（§2.11）とクリップボードの窓はそのままにする
+
+#### 費用（見積もり。測っていない）
+
+| 機能 | 実行ファイル | ほか | 実装の PR で測ること |
+| --- | --- | --- | --- |
+| ファイルのダイアログ | +10〜30 KB（TerraFX の vtable） | 呼ぶたびにスレッド 1 つ（既定のスタック） | ボタンの見本の NativeAOT の大きさ（前と後、ILC の map の内訳）、開くまでの時間（`Show` を呼んでから窓が見えるまで） |
+| OS の終了 | 数 KB | 見えない窓 1 つ | 大きさ。窓を 1 つ足しても、起動の時間が変わらないこと |
+| トレイ | +5〜15 KB | アイコン 1 つに HICON 1 つ | 大きさ、`AddTrayIcon` の時間 |
+| 通知 | +30〜80 KB（WinRT の vtable） | レジストリの値 1 つを起動ごとに読む | 大きさ、起動の時間の差、最初の `ShowNotification` の時間 |
+
+- どれもフレームの道に入らない。フレームの割り当て 0 の検査（`perf`）は変わらない
+- CsWinRT を使えば通知の呼び出しは短く書けるが、実行ファイルが MB の単位で増える（`design-decisions.md` の「OS の統合（行 D6）」）
+
+#### 確かめ方
+
+- **層 2（Core）:** 窓の核の、持ち主を使えなくしている物の数（行 MW1 の実装の 3 つ目）。`OSShutdown` の聞く順（取り消しの全部か無しか、持ち主のある窓が先、子にも `OSShutdown`）。通知の XML の組み立て（文字参照と、使えない文字で投げること）
+- **層 5（`XylemUI.Desktop.Tests`、ヘッドレス）:** ダイアログの頼み、2 つ目が待つこと、待っている間の取り消しで開かないこと、開いている間の取り消しが `OperationCanceledException` になること、持ち主が閉じると null になること、`EndSession`、トレイのメニューの動作、通知の起動
+- **本物の窓（`XylemUI.Platform.Windows.Tests`）:** ダイアログのスレッドの DPI、`Close` で閉じること（上書きの確認が開いている時を含む）、`Show` が戻った後の持ち主の使える・使えない、`WM_QUERYENDSESSION` を窓に送った時の答え、`Shell_NotifyIcon` の足す・消す（通知領域に出たかは見ず、呼び出しの結果を見る）、HKCU の書き込みと消去（テスト用の `AppId` を使い、テストの終わりに消す）
+- **手の確かめ（CI では試せない）:** 実機でサインアウトを試し、止める理由が OS の画面に出ること。通知を押して、走っているアプリと閉じたアプリの両方に届くこと（`Activate` が UI スレッドで呼ばれること、閉じたアプリでは `LaunchedByNotification` が true の知らせが 1 回だけ出ること）。`RemoveNotificationRegistration` の後、起動し直してもキーが無いこと。通知領域のアイコンをキーで選んで Enter とメニューのキーを試すこと
+
+#### 実装の PR
+
+問い 1 のとおり、次の 4 つに分け、この順に入れる。どの PR も単独で入れられ、公開の機能を半分だけ出さない。
+
+1. **ファイルのダイアログ:** `IFileDialogs`・`FileDialogs.Current`・3 つのオプションの型・`FileTypeChoice`、Win32 の STA のスレッドと `IFileOpenDialog`・`IFileSaveDialog`、窓ごとの待ち、取り消し、`HeadlessFileDialogs`。サンプル: Todo に「書き出す」と「読み込む」を足す。この PR に入れず、行 MW1 の後に足す物が 2 つある。`HeadlessFileDialogRequest.Window`（どの窓の頼みか）は、公開の `HeadlessWindow` を足す行 MW1 の実装の 2 つ目の後に足す。それまでヘッドレスの窓は 1 つなので、テストから見て困ることは無い。窓の核の、持ち主を使えなくしている物の数は、`IsModal` を入れる行 MW1 の実装の 3 つ目で足す。それまで持ち主を使えなくする物はダイアログだけで、窓のダイアログは 1 つずつ開くので、`Show` が使えなくして戻すだけで足りる
+2. **OS の終了:** 見えない一番上の窓、`WindowCloseReason.OSShutdown`、`ShutdownBlockReason`、`HeadlessApp.EndSession`。行 MW1 の実装の 2 つ目の後
+3. **トレイ:** `XylemApp.AddTrayIcon`・`TrayIconOptions`・`TrayIcon`、`HMENU` のメニュー、`TaskbarCreated`、`HeadlessApp.TrayIcons`。行 MW1 の実装の 2 つ目と、行 B8 のメニューのデータの型の後
+4. **通知:** `AppOptions.AppId`・`AppDisplayName`・`NotificationActivated`、`ShowNotification`・`RemoveNotificationRegistration`、HKCU の登録、COM の起動、`HeadlessApp.Notifications`。行 MW1 の実装の 2 つ目の後
+
+#### ほかの OS
+
+- **macOS（行 D6m）:** `NSOpenPanel`・`NSSavePanel`、`applicationShouldTerminate:`、`NSStatusItem`、`UNUserNotificationCenter`。行 P06 の後。ID は、macOS ではバンドルの ID になるので、`AppId` との関係を行 D6m で決める
+- **Linux（行 D6l）:** xdg-desktop-portal の `FileChooser`（§6.0 の表の「Requires portal」）、logind の inhibitor、StatusNotifierItem、ポータルか `org.freedesktop.Notifications` の通知。行 P05 の後
+- テーマの検知の macOS と Linux（行 D6 にあった分、Issue #879）も、行 D6m と D6l に移す
 
 ### 6.1 Linuxプラットフォーム層の構造化
 

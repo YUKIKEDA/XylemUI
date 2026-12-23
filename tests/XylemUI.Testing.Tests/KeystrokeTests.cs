@@ -117,7 +117,8 @@ public sealed class KeystrokeTests
     ///
     /// Steps:
     /// - Parse each text: empty; an unknown modifier; a modifier written twice; a modifier with no key; a key of two characters
-    ///   that is no name; <c>f0</c> and <c>f25</c>; a space; a control character.
+    ///   that is no name; <c>f0</c> and <c>f25</c>; a space; a control character; a modifier's own key; no key; a key's number and a
+    ///   list of keys; the enum's name of a key with a name of its own.
     ///
     /// Expected:
     /// - <c>TryParse</c> is false and <c>Parse</c> throws <see cref="FormatException"/>.
@@ -133,6 +134,13 @@ public sealed class KeystrokeTests
     [InlineData("f25")]
     [InlineData(" ")]
     [InlineData("\u0007")]
+    [InlineData("leftshift")]
+    [InlineData("ctrl-rwin")]
+    [InlineData("none")]
+    [InlineData("75")]
+    [InlineData("add,clear")]
+    [InlineData("d1")]
+    [InlineData("browserback")]
     public void Parse_NotAStep_IsRefused(string text)
     {
         Assert.False(Keystroke.TryParse(text, out _));
@@ -208,5 +216,36 @@ public sealed class KeystrokeTests
 
         Assert.Equal(roundTrip, keystroke.ToString());
         Assert.Equal(keystroke, Keystroke.Parse(keystroke.ToString()));
+    }
+
+    /// <summary>
+    /// Every key has a text form that reads back, but a modifier's own, which is no step.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - None.
+    ///
+    /// Steps:
+    /// - Write a step of each value of <see cref="Key"/> with Control and Shift, and parse the text.
+    ///
+    /// Expected:
+    /// - The texts that do not parse to their step are those of no key and of the eight modifiers. The number pad's 1 is
+    ///   <c>ctrl-shift-numpad1</c>.
+    /// </remarks>
+    [Fact]
+    public void ToString_EveryKey_ReadsBackUnlessItIsAModifier()
+    {
+        const KeyModifiers modifiers = KeyModifiers.Control | KeyModifiers.Shift;
+
+        Key[] refused =
+        [
+            .. Enum.GetValues<Key>()
+                .Where(key =>
+                    !Keystroke.TryParse(new Keystroke(key, modifiers).ToString(), out Keystroke read) || read != new Keystroke(key, modifiers)
+                ),
+        ];
+
+        Assert.Equal([Key.None, Key.LWin, Key.RWin, Key.LeftShift, Key.RightShift, Key.LeftCtrl, Key.RightCtrl, Key.LeftAlt, Key.RightAlt], refused);
+        Assert.Equal("ctrl-shift-numpad1", new Keystroke(Key.NumPad1, modifiers).ToString());
     }
 }

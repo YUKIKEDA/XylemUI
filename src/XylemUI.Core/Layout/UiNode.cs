@@ -48,7 +48,9 @@ internal struct UiNode
 
     /// <summary>
     /// Gets or sets a value indicating whether the node hangs from the tree's root. A node that is not attached yet (created, styled,
-    /// and not appended) keeps its dirty flags but makes no layout root; appending it marks its new parent.
+    /// and not appended) keeps its dirty flags but makes no layout root; appending it marks its new parent. A node taken out of its
+    /// parent keeps the value, so that a move walks no subtree: <see cref="FocusManager.CanFocus"/> tells it from its
+    /// <see cref="Depth"/>, and a layout root inside it is laid out for nothing at worst.
     /// </summary>
     public bool IsAttached
     {
