@@ -1,4 +1,5 @@
 using XylemUI.Primitives;
+using XylemUI.Testing.D3D11;
 using XylemUI.Testing.XUnit;
 using static XylemUI.Elements;
 using static XylemUI.Theme.Fluent.Tests.FluentHeadless;
@@ -13,6 +14,18 @@ public sealed class FluentTreeSelectTests
     private static readonly Node[] Data = [N("a", N("a1"), N("a2")), N("b", N("b1"))];
 
     private static readonly string[] Keys = ["a", "a1", "a2", "b", "b1"];
+
+    // Windows' black high-contrast theme, for the golden images, as the select's goldens take it.
+    private static readonly HighContrastColors Black = new(
+        Window: Color.FromRgb(0x000000),
+        WindowText: Color.FromRgb(0xFFFFFF),
+        Hotlight: Color.FromRgb(0x75E9FC),
+        GrayText: Color.FromRgb(0xA6A6A6),
+        Highlight: Color.FromRgb(0x8EE3F0),
+        HighlightText: Color.FromRgb(0x263B50),
+        ButtonFace: Color.FromRgb(0x000000),
+        ButtonText: Color.FromRgb(0xFFFFFF)
+    );
 
     private static readonly string[] OpenRows = ["a", "a1", "a2"];
 
@@ -296,6 +309,111 @@ public sealed class FluentTreeSelectTests
         );
     }
 
+    /// <summary>
+    /// The tree selects, closed and open, in the light, dark, and high-contrast themes, match their goldens: the boxes empty, with a
+    /// value, with tags and "+N", and disabled, with the open tree of a select of one that has a node that cannot be chosen; the open
+    /// tree of a select of many with its checks; and the search that finds nothing.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app of 560 by 360 drawn by WARP, in the variant's appearance, of the scene: "one", on the left a select of one with
+    ///   no value, one of many with Reports, 2026, and Pictures checked and at most 2 tags, and a disabled one, and on the right one of
+    ///   "Reports" with Archive not enabled; "many", a select of many with 2026 and Letters checked and Archive not enabled; "none", a
+    ///   select of one with a search.
+    ///
+    /// Steps:
+    /// - "one": focus the right select and press F4. "many": focus the select's field and press Down. "none": focus the field and
+    ///   type "zzz". Settle; compare the frame with the golden.
+    ///
+    /// Expected:
+    /// - The frame matches fluent-tree-select-{scene}-{variant}.png.
+    /// </remarks>
+    /// <param name="variant">The variant of the OS's appearance.</param>
+    /// <param name="scene">The scene.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(ThemeVariant.Light, "one")]
+    [InlineData(ThemeVariant.Dark, "one")]
+    [InlineData(ThemeVariant.HighContrast, "one")]
+    [InlineData(ThemeVariant.Light, "many")]
+    [InlineData(ThemeVariant.Dark, "many")]
+    [InlineData(ThemeVariant.HighContrast, "many")]
+    [InlineData(ThemeVariant.Light, "none")]
+    [InlineData(ThemeVariant.Dark, "none")]
+    [InlineData(ThemeVariant.HighContrast, "none")]
+    public async Task TreeSelects_EachVariant_MatchTheirGoldens(ThemeVariant variant, string scene)
+    {
+        SystemAppearance os = variant switch
+        {
+            ThemeVariant.Light => Light,
+            ThemeVariant.Dark => Dark,
+            _ => new SystemAppearance(ColorScheme.Dark, true, null, Black),
+        };
+        Node[] folders = [N("Documents", N("Reports", N("2026")), N("Letters")), N("Archive", N("Old")), N("Pictures")];
+        var noArchive = new TreeSelectOptions<Node, string> { IsEnabled = static n => n.Key != "Archive" };
+        Element target = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+                scene switch
+                {
+                    "one" => Row(
+                            Column(
+                                    One(Signal.Create(string.Empty), folders),
+                                    Many(
+                                        Signal.Create<IReadOnlySet<string>>(new HashSet<string> { "Reports", "2026", "Pictures" }),
+                                        folders,
+                                        new TreeSelectOptions<Node, string> { MaxTags = 2 }
+                                    ),
+                                    One(Signal.Create("Letters"), folders).Disabled(true)
+                                )
+                                .Gap(12),
+                            target = One(Signal.Create("Reports"), folders, noArchive)
+                        )
+                        .Gap(16)
+                        .Padding(16)
+                        .AlignItems(AlignItems.FlexStart),
+                    "many" => Left(target = Many(Signal.Create<IReadOnlySet<string>>(new HashSet<string> { "2026", "Letters" }), folders, noArchive))
+                        .Padding(16),
+                    _ => Left(target = One(Signal.Create("Reports"), folders, new TreeSelectOptions<Node, string> { Search = true })).Padding(16),
+                },
+            Options(os) with
+            {
+                SupportedLocales = [CldrLocales.En],
+                Width = 560,
+                Height = 360,
+                Renderer = () => new WarpRenderer(),
+            }
+        );
+        _ = app.PumpAndSettle();
+        if (scene == "one")
+        {
+            _ = app.Focus(new Element(app.Tree, target.Node));
+            _ = app.Keyboard.Press(Key.F4);
+        }
+        else
+        {
+            _ = app.Focus(app.FindByRole(SemanticsRole.ComboBox)[^1]);
+            if (scene == "many")
+            {
+                _ = app.Keyboard.Press(Key.Down);
+            }
+            else
+            {
+                _ = app.Keyboard.Type("zzz");
+            }
+        }
+
+        _ = app.PumpAndSettle();
+
+        string name = variant switch
+        {
+            ThemeVariant.Light => "light",
+            ThemeVariant.Dark => "dark",
+            _ => "high-contrast",
+        };
+        await app.MatchesGoldenAsync($"fluent-tree-select-{scene}-{name}.png");
+    }
+
     private static Node N(string key, params Node[] kids) => new(key, kids);
 
     private static Element One(Signal<string> value, Node[]? roots = null, TreeSelectOptions<Node, string>? options = null) =>
@@ -310,9 +428,11 @@ public sealed class FluentTreeSelectTests
             options
         );
 
-    private static Element Many(Signal<IReadOnlySet<string>> checks, TreeSelectOptions<Node, string>? options = null) =>
+    private static Element Many(Signal<IReadOnlySet<string>> checks, TreeSelectOptions<Node, string>? options = null) => Many(checks, Data, options);
+
+    private static Element Many(Signal<IReadOnlySet<string>> checks, Node[] roots, TreeSelectOptions<Node, string>? options) =>
         Fluent.TreeMultiSelect(
-            Signal.Create<IReadOnlyList<Node>>(Data),
+            Signal.Create<IReadOnlyList<Node>>(roots),
             static n => n.Key,
             static n => Signal.Create<IReadOnlyList<Node>>(n.Kids),
             static n => n.Kids.Length > 0,
