@@ -604,6 +604,10 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
                 SetText(made, node.NameText, TextProperty.Value);
             }
         }
+        else if (node.Value is { } value && node.Role == SemanticsRole.Edit && (node.States & AccessibilityStates.Password) != 0)
+        {
+            SetPasswordValue(made, value);
+        }
         else
         {
             SetText(made, node.Value, TextProperty.Value);
@@ -1232,6 +1236,49 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
                     AccessKit.NodeSetAuthorId(made, bytes, (nuint)length);
                     break;
             }
+        }
+    }
+
+    // Writes the value the app gives a password field masked: a value of one repeated character as it is, any other as one U+2022 for
+    // each character. AccessKit masks by that rule only while the field has no runs, or runs whose characters differ
+    // (accesskit_consumer 0.39.2's `accesskit_consumer/src/node.rs`, lines 873 to 891): beside runs of bullets, or of an empty text, it
+    // gives the value as it is.
+    private void SetPasswordValue(nint made, string value)
+    {
+        int count = 0;
+        bool differs = false;
+        Rune first = default;
+        foreach (Rune character in value.EnumerateRunes())
+        {
+            if (count++ == 0)
+            {
+                first = character;
+            }
+
+            differs |= character != first;
+        }
+
+        if (!differs)
+        {
+            SetText(made, value, TextProperty.Value);
+            return;
+        }
+
+        ReadOnlySpan<byte> bullet = "\u2022"u8;
+        int length = count * bullet.Length;
+        if (_text.Length < length)
+        {
+            _text = new byte[Math.Max(length, _text.Length * 2)];
+        }
+
+        for (int i = 0; i < length; i += bullet.Length)
+        {
+            bullet.CopyTo(_text.AsSpan(i));
+        }
+
+        fixed (byte* bytes = _text)
+        {
+            AccessKit.NodeSetValue(made, bytes, (nuint)length);
         }
     }
 

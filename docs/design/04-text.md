@@ -321,7 +321,7 @@ v1: UiTree（§2.5） → ノードの上の AccessibilityInfo → 支援技術�
   - Window → `Window`、Dialog → `Dialog`（Window）、Group → `Group`、ScrollViewer → `ScrollView`（Pane）、Separator → `Splitter`（Separator）
   - Text → `Label`（Text）、Hyperlink → `Link`、Image → `Image`
   - Button → `Button`、CheckBox → `CheckBox`、RadioButton → `RadioButton`、ComboBox → `ComboBox`、Slider → `Slider`、ProgressBar → `ProgressIndicator`（ProgressBar）
-  - Edit → `TextInput`（Edit）。複数行の欄は `MultilineTextInput`、パスワードの欄は `PasswordInput` にする。どちらも同じ Edit で出る。欄の種類は、部品が内部の状態（`AccessibilityStates.Multiline`・`Password`）として節に書く（#633 の実装）。パスワードの欄は、部品が値を書かない。アプリが `AccessibilityInfo.Value` で値を与えた時は、AccessKit が UIA に出す値を伏せる。同じ文字だけの値（伏せ字）はそのまま出し、ほかは文字の数だけ `•`（U+2022）にする（accesskit_consumer 0.39.2 の `write_password_value`、上流 #841。0.23.1 までは与えた値がそのまま出た。Issue #913）
+  - Edit → `TextInput`（Edit）。複数行の欄は `MultilineTextInput`、パスワードの欄は `PasswordInput` にする。どちらも同じ Edit で出る。欄の種類は、部品が内部の状態（`AccessibilityStates.Multiline`・`Password`）として節に書く（#633 の実装）。パスワードの欄は、部品が値を書かない。アプリが `AccessibilityInfo.Value` で値を与えた時は、AccessKit が UIA に出す値を伏せる。同じ文字だけの値（伏せ字）はそのまま出し、ほかは文字の数だけ `•`（U+2022）にする（accesskit_consumer 0.39.2 の `write_password_value`、上流 #841。0.23.1 までは与えた値がそのまま出た。Issue #913）。ただし AccessKit は、欄の run が伏せ字だけか空なら、値をそのまま出す。run を持つ欄（行 P02g2）のために、`Win32Accessibility` が同じ規則で先に伏せて渡す。アプリが値を与えない時は、AccessKit が run の伏せ字を値として出す（空の欄は空の値）
   - List → `List`、ListItem → `ListItem`。Select の一覧と選択肢は、行 AX1 から公開の役 ListBox・ListBoxItem で `ListBox`・`ListBoxOption` にする。UIA の制御の種類は同じ List と ListItem だが、UIA の Selection はこちらにしか付かない（「選択」、Issue #637）
   - 行 AX1 で足す役の対応は、下の「AX1 で足す形」の役の表に書く
   - Menu → `Menu`、MenuBar → `MenuBar`、MenuItem → `MenuItem`、Tab → `TabList`（Tab）、TabItem → `Tab`（TabItem）、ToolTip → `Tooltip`

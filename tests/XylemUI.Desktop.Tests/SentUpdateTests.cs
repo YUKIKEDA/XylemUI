@@ -100,6 +100,45 @@ public sealed partial class SentUpdateTests
         Assert.Equal(narrow, wide);
     }
 
+    /// <summary>
+    /// The value an app gives a password field is given to AccessKit masked, whatever the field holds: beside the field's runs, which
+    /// are bullets already, AccessKit gives a value as it is.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A column of a password field holding "pw", an empty one, and one that shows its text "pw", to each of which the app gives the
+    ///   value "hunter2", and a password field holding "pw" with the value "●●●".
+    ///
+    /// Steps:
+    /// - Read the update of the whole tree.
+    ///
+    /// Expected:
+    /// - "hunter2" and "pw" are nowhere in it. "•••••••" (seven U+2022) is the value of three nodes, and "●●●" of one.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task APasswordFieldsValue_IsSentMasked()
+    {
+        var password = new TextFieldOptions { Password = true };
+        TextFieldOptions shown = password with { Revealed = Signal.Create(true) };
+        var value = new AccessibilityInfo { Name = "Secret", Value = "hunter2" };
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Column(
+                TextField(Signal.Create("pw"), password).Accessible(value),
+                TextField(Signal.Create(string.Empty), password).Accessible(value),
+                TextField(Signal.Create("pw"), shown).Accessible(value),
+                TextField(Signal.Create("pw"), password).Accessible(value with { Value = "●●●" })
+            )
+        );
+        _ = app.PumpAndSettle();
+        using var sent = new Sent(app);
+
+        Assert.DoesNotContain("hunter2", sent.Last, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"pw\"", sent.Last, StringComparison.Ordinal);
+        Assert.Equal(3, sent.Last.Split("value: \"•••••••\"").Length - 1);
+        Assert.Equal(1, sent.Last.Split("value: \"●●●\"").Length - 1);
+    }
+
     private static async Task<List<string>> TypePassword(string character)
     {
         Element field = default;
