@@ -3185,7 +3185,7 @@ internal sealed class AccessibilityTree(UiTree tree)
     }
 
     // The nodes the list's outline held before this update, under it and under each other.
-    private void CollectOld(AccessibilityNode node, List<AccessibilityNode> old)
+    private static void CollectOld(AccessibilityNode node, List<AccessibilityNode> old)
     {
         if (node.OutlineCount == 0)
         {
