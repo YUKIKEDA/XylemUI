@@ -312,6 +312,51 @@ public sealed class AppWindowsTests
     }
 
     /// <summary>
+    /// A request to close a window that comes while it opens is not lost: the window is asked once it has opened, and the caller can
+    /// keep it open (design §6.0.1, "OS の閉じる要求"; Issue #1180).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An app with one window. The root function of a second one asks its own controls to close it, and runs the queue of the UI
+    ///   thread, as a message box's loop does.
+    ///
+    /// Steps:
+    /// - Open the second window, add a handler of Closing that cancels or not, and settle.
+    ///
+    /// Expected:
+    /// - The window was open when the call returned; the handler ran once, with the user as the reason; the window is open after it only
+    ///   when the handler cancelled.
+    /// </remarks>
+    /// <param name="cancels">Whether the handler cancels.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CloseRequest_WhileTheWindowOpens_IsAskedAfterIt(bool cancels)
+    {
+        await using HeadlessApp app = await HeadlessApp.StartAsync(Box);
+        var reasons = new List<WindowCloseReason>();
+        WindowHandle second = XylemApp.OpenWindow(() =>
+        {
+            WindowControls.Current.Use()!.Close();
+            _ = app.DrainQueue();
+            return Box();
+        });
+        bool opened = second.IsOpen;
+        second.Closing += (_, question) =>
+        {
+            reasons.Add(question.Reason);
+            question.Cancel = cancels;
+        };
+
+        _ = app.PumpAndSettle();
+
+        Assert.True(opened);
+        Assert.Equal([WindowCloseReason.User], reasons);
+        Assert.Equal(cancels, second.IsOpen);
+    }
+
+    /// <summary>
     /// The start function ends the app only when it opened windows and closed them all; closing one in the middle of it ends nothing.
     /// </summary>
     /// <remarks>

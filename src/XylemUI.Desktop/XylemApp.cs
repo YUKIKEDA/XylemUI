@@ -277,7 +277,7 @@ public static class XylemApp
             core.AfterFirstFrame(() =>
             {
                 window.RootMounted();
-                if (show)
+                if (show && !core.IsClosed)
                 {
                     window.Show();
                 }

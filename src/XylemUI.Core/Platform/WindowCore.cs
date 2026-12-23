@@ -76,6 +76,17 @@ internal sealed class WindowCore : IDisposable
     public WindowHandle? Handle { get; set; }
 
     /// <summary>
+    /// Gets a value indicating whether the OS window closed (<see cref="WindowClosed"/>), which it can also do while it opens.
+    /// </summary>
+    public bool IsClosed { get; private set; }
+
+    /// <summary>
+    /// Gets a value indicating whether a request to close the window came while it opened (<see cref="CloseRequested"/>): the app asks
+    /// its handle once it has one.
+    /// </summary>
+    public bool CloseWaits { get; private set; }
+
+    /// <summary>
     /// Takes the host's notice that the user or the OS moved the window, changed its size, or changed its state.
     /// </summary>
     public void PlacementChanged() => Handle?.OnPlacementChanged();
@@ -288,6 +299,14 @@ internal sealed class WindowCore : IDisposable
             UiTree.Current = previous;
         }
 
+        if (IsClosed)
+        {
+            // The window closed inside the root function, before there was a root scope to dispose: a root function that runs a loop of
+            // its own, as a message box does, can handle the window's close.
+            DisposeRoot();
+            return;
+        }
+
         _scheduler!.CancelFrame();
         if (WindowFrames.IsRunning || SynchronousRenderGuard.IsActive)
         {
@@ -304,11 +323,16 @@ internal sealed class WindowCore : IDisposable
 
     /// <summary>
     /// Runs what the host does once the first frame is drawn, as showing the window: now, or after that frame when
-    /// <see cref="Mount"/> left it to the loop.
+    /// <see cref="Mount"/> left it to the loop. It does nothing when the window closed while it opened.
     /// </summary>
     /// <param name="action">What the host does.</param>
     public void AfterFirstFrame(Action action)
     {
+        if (IsClosed)
+        {
+            return;
+        }
+
         if (_firstFrameWaits)
         {
             Frames.AfterFrame = action;
@@ -388,10 +412,17 @@ internal sealed class WindowCore : IDisposable
 
     /// <summary>
     /// Tells the core that the OS window closed: the frame asked for is cancelled, the root is disposed (<see cref="DisposeRoot"/>),
-    /// and <see cref="Closed"/> is raised. The window and the atlas stay until <see cref="Dispose"/>.
+    /// and <see cref="Closed"/> is raised. The window and the atlas stay until <see cref="Dispose"/>. A second call does nothing.
     /// </summary>
     public void WindowClosed()
     {
+        if (IsClosed)
+        {
+            return;
+        }
+
+        IsClosed = true;
+
         // A cleanup that throws does not keep the window counted as open.
         try
         {
@@ -405,14 +436,16 @@ internal sealed class WindowCore : IDisposable
 
     /// <summary>
     /// Takes the user's request to close the window from the host (<c>WM_CLOSE</c>), which does nothing else with it when the window
-    /// belongs to an app: the app asks its handle and closes it (design §6.0.1, "OS の閉じる要求").
+    /// belongs to an app: the app asks its handle and closes it (design §6.0.1, "OS の閉じる要求"). A request that comes while the
+    /// window opens waits until the app has the handle.
     /// </summary>
     /// <returns><see langword="false"/> when the window belongs to no app, as in a benchmark: the host destroys it.</returns>
     public bool CloseRequested()
     {
         if (Handle is not { } handle)
         {
-            return false;
+            CloseWaits = AppCore.Current is { IsOpening: true };
+            return CloseWaits;
         }
 
         handle.CloseByUser();

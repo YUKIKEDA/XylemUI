@@ -28,6 +28,7 @@ internal sealed class AppCore : IDisposable
     private bool _starting;
     private bool _opened;
     private bool _quitting;
+    private bool _quitWaits;
     private bool _disposed;
 
     /// <summary>
@@ -67,6 +68,11 @@ internal sealed class AppCore : IDisposable
     /// Gets the top-level windows that are open, in the order they opened.
     /// </summary>
     public IReadOnlyList<WindowHandle> Windows => _windows;
+
+    /// <summary>
+    /// Gets a value indicating whether a window opens now: the app has no handle of it yet.
+    /// </summary>
+    public bool IsOpening => _opening > 0;
 
     /// <summary>
     /// Gets the app's exit code; <see langword="null"/> while the app has not ended.
@@ -172,7 +178,7 @@ internal sealed class AppCore : IDisposable
     /// </summary>
     /// <param name="root">The root function.</param>
     /// <param name="options">The window; <see langword="null"/> for the defaults.</param>
-    /// <returns>The window; closed already when the app ended while it opened.</returns>
+    /// <returns>The window; closed already when it closed, or the app ended, while it opened.</returns>
     /// <exception cref="InvalidOperationException">The app ended, a computed value is computing, or the window, its renderer, or the
     /// root wrapper failed.</exception>
     [UiThreadOnly]
@@ -201,7 +207,7 @@ internal sealed class AppCore : IDisposable
             EndWithLastWindow();
         }
 
-        if (ExitCode is not null)
+        if (ExitCode is not null && handle.IsOpen)
         {
             CloseNow(handle);
         }
@@ -272,7 +278,7 @@ internal sealed class AppCore : IDisposable
             Try(() => Scope.Dispose(RootScope), ref errors);
         }
 
-        _host?.Quit(exitCode);
+        EndLoop();
         if (errors is not null)
         {
             throw new AggregateException("Cleanups or handlers of Closed threw while the app ended.", errors);
@@ -335,6 +341,9 @@ internal sealed class AppCore : IDisposable
 
         Current = current;
 
+        // The loop has ended: a quit now would end the next one.
+        _quitWaits = false;
+
         // What a cleanup closes is destroyed below, after the root it belongs to (CloseNow).
         _closing++;
         List<Exception>? errors = null;
@@ -377,8 +386,22 @@ internal sealed class AppCore : IDisposable
     {
         var handle = new WindowHandle(this, core);
         core.Handle = handle;
+        if (core.IsClosed)
+        {
+            // The OS's window went while the host opened it, before anything listened (Issue #1180).
+            handle.SetClosed();
+            DestroyLater(core);
+            return handle;
+        }
+
         core.Closed += (_, _) => OnClosed(handle);
         _windows.Add(handle);
+        if (core.CloseWaits)
+        {
+            // From the queue, as a request that comes just after the window opened: the caller can listen to Closing first.
+            Post(handle.CloseByUser);
+        }
+
         return handle;
     }
 
@@ -418,18 +441,54 @@ internal sealed class AppCore : IDisposable
         }
     }
 
+    // For a window the OS destroyed itself, inside whose message or call this runs: its renderer and atlas go after it.
+    private void DestroyLater(WindowCore core)
+    {
+        _toDestroy.Enqueue(core);
+        _host?.Post(DestroyClosed);
+    }
+
     private void DestroyClosed()
     {
-        while (_toDestroy.TryDequeue(out WindowCore? core))
+        try
         {
-            core.Dispose();
+            while (_toDestroy.TryDequeue(out WindowCore? core))
+            {
+                core.Dispose();
+            }
+        }
+        finally
+        {
+            if (_quitWaits)
+            {
+                _quitWaits = false;
+                _host!.Quit(ExitCode!.Value);
+            }
+        }
+    }
+
+    // Ends the host's loop, after the OS's windows of the closed ones went: what runs messages while Windows destroys a window could
+    // take the loop's quit message, and the loop would wait for ever (design §6.0.1, "アプリが終わる時").
+    private void EndLoop()
+    {
+        if (_toDestroy.Count == 0)
+        {
+            _host?.Quit(ExitCode!.Value);
+        }
+        else
+        {
+            _quitWaits = true;
         }
     }
 
     // The core disposed the root: for CloseNow, and for a window that something else destroyed, which is not asked.
     private void OnClosed(WindowHandle handle)
     {
-        _windows.Remove(handle);
+        if (_windows.Remove(handle))
+        {
+            DestroyLater(handle.Core);
+        }
+
         handle.SetClosed();
         try
         {
@@ -457,7 +516,7 @@ internal sealed class AppCore : IDisposable
         )
         {
             ExitCode = 0;
-            _host?.Quit(0);
+            EndLoop();
         }
     }
 

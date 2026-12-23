@@ -239,7 +239,11 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
             throw;
         }
 
-        _windows.Add(window);
+        if (!window.Core.IsClosed)
+        {
+            _windows.Add(window);
+        }
+
         return window.Core;
     }
 

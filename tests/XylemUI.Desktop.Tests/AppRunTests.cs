@@ -318,11 +318,21 @@ public sealed class AppRunTests(UiThreadFixture ui)
     {
         Exception? error = null;
         int next = 0;
-        int exitCode = XylemApp.Run(() =>
+        bool ended = false;
+        int exitCode;
+        try
         {
-            start();
-            Post();
-        });
+            exitCode = XylemApp.Run(() =>
+            {
+                start();
+                Post();
+            });
+        }
+        finally
+        {
+            ended = true;
+        }
+
         if (error is not null)
         {
             ExceptionDispatchInfo.Throw(error);
@@ -334,6 +344,12 @@ public sealed class AppRunTests(UiThreadFixture ui)
 
         void Step()
         {
+            // The step posted after the one that ended the app: the loop's queue is the process's, and the next app would run it.
+            if (ended)
+            {
+                return;
+            }
+
             try
             {
                 if (next < steps.Length)
