@@ -280,10 +280,11 @@ public sealed class TextPlacesTests(UiThreadFixture ui) : IDisposable
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - An atlas of one page of 4 plots, at most 2 pages; a box that draws "nH" after filling the 8 plots, while a flag is set.
+    /// - An atlas of one page of 4 plots, at most 2 pages; a box that draws "nH". While a flag is set it first fills the 8 plots and
+    ///   asks for the text's glyphs, which the atlas refuses.
     ///
     /// Steps:
-    /// - Draw 3 frames with the flag. Clear it; draw 2 frames.
+    /// - Draw 3 frames with the flag. Clear it; draw a frame.
     ///
     /// Expected:
     /// - With the flag no glyph of the text is drawn; without it both are.
@@ -293,6 +294,8 @@ public sealed class TextPlacesTests(UiThreadFixture ui) : IDisposable
         ui.Invoke(() =>
         {
             var layout = new TextLayout("nH", Style);
+            using var shaper = new TextShaper();
+            uint n = shaper.Shape(_font, "n", TestFont.Japanese)[0].GlyphId;
             bool full = true;
             using var atlas = new GlyphAtlas(new TestRasterizer(), pageSize: 256, plotSize: 128, maxPages: 1);
             using var scene = new TextScene(_font, atlas);
@@ -303,6 +306,13 @@ public sealed class TextPlacesTests(UiThreadFixture ui) : IDisposable
                     Assert.True(atlas.TryGet(new GlyphKey(_font, GlyphH, 150 + i, 0), out _));
                 }
 
+                // Refused before the text is drawn, as by a list drawn earlier in the frame: the text has no glyph waiting.
+                for (int step = 0; full && step < 4; step++)
+                {
+                    Assert.False(atlas.TryGet(new GlyphKey(_font, GlyphH, 20, step), out _));
+                    Assert.False(atlas.TryGet(new GlyphKey(_font, n, 20, step), out _));
+                }
+
                 Draw(context, layout, new Vector2(10, 10), 0);
             });
             Redraw(scene);
@@ -310,7 +320,6 @@ public sealed class TextPlacesTests(UiThreadFixture ui) : IDisposable
             Assert.Empty(Runs(scene));
 
             full = false;
-            Redraw(scene);
             Redraw(scene);
 
             Assert.Equal(2, Assert.Single(Runs(scene)).Length);
