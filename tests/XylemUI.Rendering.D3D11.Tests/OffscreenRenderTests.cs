@@ -1,3 +1,4 @@
+using System.Numerics;
 using XylemUI.Platform.Windows;
 using XylemUI.Text;
 
@@ -71,6 +72,60 @@ public sealed class OffscreenRenderTests(UiThreadFixture ui)
             }
 
             Assert.True(ink);
+        });
+
+    /// <summary>
+    /// The picture of a transition between two gradients of different kinds or color spaces is the sum of both, each by its share,
+    /// and that of two of a kind is one gradient (design §2.14, "グラデーションの混ぜ方").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A <c>GradientMix</c> from one brush of <see cref="ShapeRenderTests.Brush"/> to another, a quarter of the way.
+    ///
+    /// Steps:
+    /// - Fill a rectangle of 60 x 40 in an offscreen frame of 120 x 80 with the mix's brush.
+    ///
+    /// Expected:
+    /// - Each pixel is within 2 of three quarters of the first gradient's premultiplied sRGB color and a quarter of the second's: for
+    ///   other kinds, for another color space, and with a stop of no alpha. The two linear ones of the same angle, stops, and
+    ///   offsets give the same sum.
+    /// </remarks>
+    /// <param name="from">The brush the move starts from.</param>
+    /// <param name="to">The brush the move goes to.</param>
+    [Theory]
+    [InlineData("linear 45", "radial")]
+    [InlineData("conic", "fade")]
+    [InlineData("fade", "oklab")]
+    [InlineData("linear 90", "hard")]
+    public void GradientMix_AQuarterOfTheWay_IsTheSumOfBoth(string from, string to) =>
+        ui.Invoke(() =>
+        {
+            GradientBrush first = ShapeRenderTests.Brush(from);
+            GradientBrush second = ShapeRenderTests.Brush(to);
+            var mix = new GradientMix();
+            mix.Start(first, second);
+            mix.Move(0.25f);
+            var rect = new Vector4(30, 20, 60, 40);
+            using D3D11Renderer renderer = D3D11Renderer.CreateOffscreen(120, 80);
+            var list = new DisplayList();
+            list.FillRect(30, 20, 60, 40, mix.Brush, default);
+            renderer.Draw(list, Clear);
+            Color[] frame = renderer.CaptureFrame();
+            for (int y = 0; y < 80; y++)
+            {
+                for (int x = 0; x < 120; x++)
+                {
+                    var p = new Vector2(x + 0.5f, y + 0.5f);
+                    Vector4 sum = Vector4.Lerp(ShapeReference.Gradient(first, p, rect), ShapeReference.Gradient(second, p, rect), 0.25f);
+                    Color expected = ShapeReference.Over(sum * ShapeReference.Coverage(p, rect, Vector4.Zero), Clear);
+                    Color actual = frame[(y * 120) + x];
+                    int difference = Math.Max(
+                        Math.Abs(expected.R - actual.R),
+                        Math.Max(Math.Abs(expected.G - actual.G), Math.Abs(expected.B - actual.B))
+                    );
+                    Assert.True(difference <= 2, $"pixel ({x}, {y}): expected {expected}, got {actual}");
+                }
+            }
         });
 
     /// <summary>

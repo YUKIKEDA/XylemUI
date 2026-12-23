@@ -214,7 +214,7 @@ internal static class QuadShaders
             float Noise(float2 p) { return frac(sin(dot(p, float2(12.9898, 78.233))) * 43758.5453); }
             // A gradient's premultiplied sRGB color at p in box: header rows (kind, space, stops, angle) and (center, radius), then a
             // premultiplied color and an offset per stop.
-            float4 GradientColor(int row, float2 p, float4 box)
+            float4 OneGradient(int row, float2 p, float4 box)
             {
                 float4 head = Brushes.Load(row);
                 float4 shape = Brushes.Load(row + 1);
@@ -259,6 +259,26 @@ internal static class QuadShaders
                 if (head.y > 0.5 && color.a > 0)
                 {
                     color = float4(LinearToSrgb(saturate(OklabToLinear(color.rgb / color.a))) * color.a, color.a);
+                }
+                return color;
+            }
+            // A brush's color with the dither: one gradient's, or (kind 3, the gradients of a transition: their number, then a row for
+            // each with its first row and its share) the sum of each one's by its share.
+            float4 GradientColor(int row, float2 p, float4 box)
+            {
+                float4 head = Brushes.Load(row);
+                float4 color = 0;
+                if (head.x > 2.5)
+                {
+                    for (int i = 1; i <= int(head.y); i++)
+                    {
+                        float4 one = Brushes.Load(row + i);
+                        color += OneGradient(int(one.x), p, box) * one.y;
+                    }
+                }
+                else
+                {
+                    color = OneGradient(row, p, box);
                 }
                 float dither = (Noise(p) - Noise(p + 17.3)) / 255;
                 return float4(clamp(color.rgb + dither * color.a, 0, color.a), color.a);

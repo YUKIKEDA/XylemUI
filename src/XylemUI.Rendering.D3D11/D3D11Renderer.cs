@@ -2544,7 +2544,7 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         int rows = 0;
         foreach (GradientBrush brush in brushes)
         {
-            rows += 2 + (2 * brush.Stops.Length);
+            rows += RowsOf(brush);
         }
 
         if (_brushStarts.Length < brushes.Length)
@@ -2558,6 +2558,12 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         {
             GradientBrush brush = brushes[b];
             _brushStarts[b] = row;
+            if (brush.Mix is { } mix)
+            {
+                row = WriteMix(destination, row, mix);
+                continue;
+            }
+
             ReadOnlySpan<GradientStop> stops = brush.Stops;
             bool oklab = brush.ColorSpace == GradientColorSpace.Oklab;
             destination[row++] = new Vector4((float)brush.Kind, oklab ? 1 : 0, stops.Length, brush.Angle * (MathF.PI / 180));
@@ -2570,6 +2576,70 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         }
 
         _brushRows.Unmap(_context);
+    }
+
+    private static int RowsOf(GradientBrush brush)
+    {
+        if (brush.Mix is not { } mix)
+        {
+            return 2 + (2 * brush.Stops.Length);
+        }
+
+        int rows = 0;
+        int drawn = 0;
+        foreach (GradientLayer? layer in mix.Layers)
+        {
+            if (layer is { Weight: > 0 })
+            {
+                rows += 2 + (2 * layer.Rows.Length);
+                drawn++;
+            }
+        }
+
+        return drawn == 1 ? rows : 1 + drawn + rows;
+    }
+
+    // A transition's picture (design §2.14, "グラデーションの混ぜ方"): one gradient alone as a brush's rows; otherwise a header (3 for the
+    // kind, and the number of gradients), a row for each with where its rows start and its share, and the rows of each.
+    private static int WriteMix(Span<Vector4> destination, int row, GradientMix mix)
+    {
+        int drawn = 0;
+        foreach (GradientLayer? layer in mix.Layers)
+        {
+            drawn += layer is { Weight: > 0 } ? 1 : 0;
+        }
+
+        int entry = row + 1;
+        if (drawn != 1)
+        {
+            destination[row] = new Vector4(3, drawn, 0, 0);
+            row += 1 + drawn;
+        }
+
+        foreach (GradientLayer? layer in mix.Layers)
+        {
+            if (layer is not { Weight: > 0 })
+            {
+                continue;
+            }
+
+            if (drawn != 1)
+            {
+                destination[entry++] = new Vector4(row, layer.Weight, 0, 0);
+            }
+
+            ReadOnlySpan<GradientRow> stops = layer.Rows;
+            float oklab = layer.ColorSpace == GradientColorSpace.Oklab ? 1 : 0;
+            destination[row++] = new Vector4((float)layer.Kind, oklab, stops.Length, layer.Angle * (MathF.PI / 180));
+            destination[row++] = new Vector4(layer.Center.X, layer.Center.Y, layer.Radius, 0);
+            foreach (ref readonly GradientRow stop in stops)
+            {
+                destination[row++] = stop.Color;
+                destination[row++] = new Vector4(stop.Offset, 0, 0, 0);
+            }
+        }
+
+        return row;
     }
 
     // The draw of the instance at `start`: the last one when its pixel shader (and, for a composite, its layer) is the same, else
