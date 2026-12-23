@@ -13,30 +13,31 @@ public sealed class ThemeLayoutTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A headless app of a row with an icon, whose gap is 4.
+    /// - A tree, without a window or an app (so that no font is loaded), holding a row whose gap is 4.
     ///
     /// Steps:
     /// - Give the gap to ThemeLayout.ColumnGap, to a new ThemeLayout.RowWrap, and to Primitive.GapIcons; read the row's gap.
     ///
     /// Expected:
-    /// - Each throws ArgumentOutOfRangeException; the row's gap is still 4.
+    /// - Each throws ArgumentOutOfRangeException, and the row's gap is still 4.
     /// </remarks>
     /// <param name="gap">The gap.</param>
-    /// <returns>A task that completes when the test ends.</returns>
     [UiTheory]
     [InlineData(-1f)]
     [InlineData(float.NaN)]
     [InlineData(float.PositiveInfinity)]
-    public async Task Gap_NegativeOrNotFinite_IsRefused(float gap)
+    public void Gap_NegativeOrNotFinite_IsRefused(float gap)
     {
-        Element row = default;
-        await using HeadlessApp app = await HeadlessApp.StartAsync(() => row = Row(Primitive.Icon(new IconGlyph("Segoe UI", 0x41, 16))).Gap(4));
-        _ = app.PumpAndSettle();
+        var tree = new UiTree();
+        var row = new Element(
+            tree,
+            tree.CreateNode(new LayoutStyle { Algorithm = new LayoutAlgorithm.Flex(new FlexProps { ColumnGap = LengthPercentage.Px(4) }) })
+        );
 
         _ = Assert.Throws<ArgumentOutOfRangeException>(() => ThemeLayout.ColumnGap(row, gap));
         _ = Assert.Throws<ArgumentOutOfRangeException>(() => new ThemeLayout.RowWrap(row, gap));
         _ = Assert.Throws<ArgumentOutOfRangeException>(() => Primitive.GapIcons(row, gap));
-        var flex = (LayoutAlgorithm.Flex)app.Tree.Nodes.GetRef(row.Node).Layout.Style.Algorithm;
+        var flex = (LayoutAlgorithm.Flex)tree.Nodes.GetRef(row.Node).Layout.Style.Algorithm;
         Assert.Equal(LengthPercentage.Px(4), flex.Props.ColumnGap);
     }
 
