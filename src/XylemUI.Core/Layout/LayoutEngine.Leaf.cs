@@ -16,10 +16,14 @@ internal static partial class LayoutEngine
         TextLeaf? text,
         in LayoutInput input,
         bool commit,
+        bool wantsBaseline,
         out float baseline
     )
     {
-        baseline = float.NaN;
+        // A measuring run gives the baseline only when it is asked for it, measured as the layout measures the content, so that
+        // the two agree (Issue #1161); otherwise its entry keeps none measured.
+        bool measuresLikeALayout = commit || wantsBaseline;
+        baseline = measuresLikeALayout ? float.NaN : BaselineNotMeasured;
         Edges paddingBorder = PaddingBorder(in style, input.ParentSize.Width);
         Size inset = paddingBorder.Sum();
         Size contentInset = inset;
@@ -40,7 +44,7 @@ internal static partial class LayoutEngine
             max = MaxSizeIgnoringAspectRatio(in style, input.ParentSize);
         }
 
-        if (!commit && nodeSize.IsComplete)
+        if (!measuresLikeALayout && nodeSize.IsComplete)
         {
             return ToSize(nodeSize.Clamp(min, max).AtLeast(inset));
         }
@@ -53,11 +57,14 @@ internal static partial class LayoutEngine
         float contentHeight = 0;
         if (measure is not null || text is not null)
         {
-            OptionalSize knownContent = commit ? OptionalSize.None : input.KnownDimensions.Minus(contentInset);
+            OptionalSize knownContent = measuresLikeALayout ? OptionalSize.None : input.KnownDimensions.Minus(contentInset);
             MeasureResult measured = MeasureContent(tree, handle, measure, text, knownContent, available, commit);
             content = measured.Size;
             contentHeight = text is { MinLines: > 0 } ? LinesHigh(text, content.Height) : content.Height;
-            baseline = paddingBorder.Top + measured.FirstBaseline;
+            if (measuresLikeALayout)
+            {
+                baseline = paddingBorder.Top + measured.FirstBaseline;
+            }
         }
 
         OptionalSize size = nodeSize.Or(new OptionalSize(content.Width + contentInset.Width, contentHeight + contentInset.Height)).Clamp(min, max);

@@ -24,10 +24,13 @@ internal static partial class LayoutEngine
         NodeHandle firstChild,
         in LayoutInput input,
         bool commit,
-        out NodeHandle baselineItem
+        bool wantsBaseline,
+        out NodeHandle baselineItem,
+        out float measuredBaseline
     )
     {
         baselineItem = default;
+        measuredBaseline = commit ? float.NaN : BaselineNotMeasured;
         OptionalSize parent = input.ParentSize;
         Size inset = PaddingBorder(in style, parent.Width).Sum();
         OptionalSize min = MinSize(in style, parent);
@@ -35,7 +38,7 @@ internal static partial class LayoutEngine
         OptionalSize clampedStyleSize = input.SizingMode == SizingMode.InherentSize ? StyleSize(in style, parent).Clamp(min, max) : OptionalSize.None;
         OptionalSize known = input.KnownDimensions.Or(MinMaxDefinite(min, max).Or(clampedStyleSize).AtLeast(inset));
 
-        if (!commit)
+        if (!commit && !wantsBaseline)
         {
             if (known.IsComplete)
             {
@@ -184,6 +187,14 @@ internal static partial class LayoutEngine
             Size containerSize = row ? new Size(constants.ContainerMain, outerCross) : new Size(outerCross, constants.ContainerMain);
             if (!commit)
             {
+                // The baseline, for a parent that reads it: the lines aligned as the layout aligns them, and the baseline item
+                // measured at its final size (Issue #1161).
+                if (wantsBaseline)
+                {
+                    AlignLines(lines, innerCross, totalLineCross, in constants);
+                    measuredBaseline = MeasuredFlexBaseline(tree, items, lines, containerSize, in constants);
+                }
+
                 return containerSize;
             }
 
@@ -1115,8 +1126,10 @@ internal static partial class LayoutEngine
                     SizingMode.ContentSize,
                     RequestedAxis.Both
                 );
-                Size size = LayoutChild(tree, item.Node, in input, commit: true);
-                item.Baseline = Maybe.Or(ReadBaseline(tree, item.Node), size.Height) + item.Margin.Top;
+
+                // Measured, not laid out: a measuring run of the container leaves the item where it was (Issue #1161).
+                Size size = MeasureBaseline(tree, item.Node, in input, out float baseline);
+                item.Baseline = Maybe.Or(baseline, size.Height) + item.Margin.Top;
             }
         }
     }
@@ -1343,6 +1356,24 @@ internal static partial class LayoutEngine
 
     // The final layout of each item at its target size, placed along the main axis after the items before it (in reverse
     // order for a reversed direction) and across after the lines before it (in reverse order for `wrap-reverse`).
+    // The input of an item's final layout (9.6.16).
+    private static LayoutInput FinalItemInput(in FlexItem item, Size containerSize, in FlexConstants constants)
+    {
+        bool row = constants.Row;
+        return new LayoutInput(
+            row ? new OptionalSize(item.TargetMain, item.TargetCross) : new OptionalSize(item.TargetCross, item.TargetMain),
+            row ? IsKnownMainDefinite(in constants, in item) : IsKnownCrossDefinite(in constants, in item),
+            row ? IsKnownCrossDefinite(in constants, in item) : IsKnownMainDefinite(in constants, in item),
+            constants.NodeInnerSize,
+            new AvailableSize(
+                AvailableSpace.Definite(Math.Max(0, containerSize.Width - item.Margin.Horizontal)),
+                AvailableSpace.Definite(Math.Max(0, containerSize.Height - item.Margin.Vertical))
+            ),
+            SizingMode.ContentSize,
+            RequestedAxis.Both
+        );
+    }
+
     private static void FinalLayoutPass(UiTree tree, Span<FlexItem> items, Span<FlexLine> lines, Size containerSize, in FlexConstants constants)
     {
         bool row = constants.Row;
@@ -1357,18 +1388,7 @@ internal static partial class LayoutEngine
             {
                 int index = constants.Reverse ? lineItems.Length - 1 - i : i;
                 ref FlexItem item = ref lineItems[index];
-                var input = new LayoutInput(
-                    row ? new OptionalSize(item.TargetMain, item.TargetCross) : new OptionalSize(item.TargetCross, item.TargetMain),
-                    row ? IsKnownMainDefinite(in constants, in item) : IsKnownCrossDefinite(in constants, in item),
-                    row ? IsKnownCrossDefinite(in constants, in item) : IsKnownMainDefinite(in constants, in item),
-                    constants.NodeInnerSize,
-                    new AvailableSize(
-                        AvailableSpace.Definite(Math.Max(0, containerSize.Width - item.Margin.Horizontal)),
-                        AvailableSpace.Definite(Math.Max(0, containerSize.Height - item.Margin.Vertical))
-                    ),
-                    SizingMode.ContentSize,
-                    RequestedAxis.Both
-                );
+                LayoutInput input = FinalItemInput(in item, containerSize, in constants);
                 Size size = LayoutChild(tree, item.Node, in input, commit: true);
                 float main = totalMain + item.OffsetMain + item.Margin.MainStart(row);
                 float crossOffset = totalCross + item.OffsetCross + line.OffsetCross;
@@ -1391,6 +1411,36 @@ internal static partial class LayoutEngine
 
             totalCross += line.OffsetCross + line.CrossSize;
         }
+    }
+
+    // The first baseline a layout with the same input gives the container (ReadBaseline after FinalLayoutPass), from a measuring
+    // run: the baseline item's top, from the container's border box, as FinalLayoutPass places it before its relative offset (design
+    // §3.3, "baseline と相対位置"), plus the item's own baseline, or its height when it has none. The item is on the startmost line,
+    // which the pass places first; in a column it is the startmost item, which the pass places at the line's start.
+    private static float MeasuredFlexBaseline(UiTree tree, Span<FlexItem> items, Span<FlexLine> lines, Size containerSize, in FlexConstants constants)
+    {
+        bool row = constants.Row;
+        FlexLine line = lines[constants.WrapReverse ? lines.Length - 1 : 0];
+        if (line.Count == 0)
+        {
+            return float.NaN;
+        }
+
+        NodeHandle node = BaselineItem(items, lines, in constants);
+        Span<FlexItem> lineItems = items.Slice(line.Start, line.Count);
+        int index = 0;
+        while (lineItems[index].Node != node)
+        {
+            index++;
+        }
+
+        ref FlexItem item = ref lineItems[index];
+        LayoutInput input = FinalItemInput(in item, containerSize, in constants);
+        float top = row
+            ? constants.Inset.CrossStart(row) + item.OffsetCross + line.OffsetCross + item.Margin.CrossStart(row)
+            : constants.Inset.MainStart(row) + item.OffsetMain + item.Margin.MainStart(row);
+        Size size = MeasureBaseline(tree, node, in input, out float baseline);
+        return top + Maybe.Or(baseline, size.Height);
     }
 
     // CSS Flexbox §8.5: the item whose first baseline gives the container's, on the startmost line (the last for
