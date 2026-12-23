@@ -583,6 +583,40 @@ public sealed class TokenFieldTests
         _ = Assert.Throws<ArgumentOutOfRangeException>(() => new TokenFieldOptions<int> { NameOf = static v => string.Empty, MaxDropDownHeight = 0 });
     }
 
+    /// <summary>
+    /// A candidate pressed while its word is composed becomes a chip, and nothing of the word stays in the field, whose committed text
+    /// was empty all along (Issue #1164).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An empty token field with the focus, that filters by the start of the text; composing "ap".
+    ///
+    /// Steps:
+    /// - Click the first row of the list.
+    ///
+    /// Expected:
+    /// - The chip "apple"; the field's text is empty and composes nothing.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Choosing_WhileComposing_LeavesNoText()
+    {
+        await using Scene scene = await Scene.StartAsync(new TokenFieldOptions<string> { NameOf = static v => v, Filter = ByStart });
+        _ = scene.App.Ime.Compose("ap", cursor: 2);
+        _ = scene.App.PumpAndSettle();
+        string[] shown = scene.Shown();
+
+        NodeHandle content = scene.App.Tree.Nodes.GetRef(scene.App.Tree.Nodes.GetRef(scene.App.Popups[^1].Node).FirstChild).FirstChild;
+        NodeHandle column = scene.App.Tree.Nodes.GetRef(content).FirstChild;
+        NodeHandle holder = scene.App.Tree.Nodes.GetRef(scene.App.Tree.Nodes.GetRef(column).FirstChild).NextSibling;
+        scene.App.Pointer.Click(new Element(scene.App.Tree, scene.App.Tree.Nodes.GetRef(holder).FirstChild));
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal(["apple", "apricot"], shown);
+        Assert.Equal(["apple"], scene.Values.Peek());
+        Assert.Equal((0, false), (scene.App.Tree.TextInputClientOf(scene.Field.Node)!.Length, scene.App.Ime.IsComposing));
+    }
+
     private static Element Row(IReadOnlySignal<string> c) => Box(Elements.Text(c.Get)).Height(20);
 
     // A token field 300 wide in a Field labelled "To", with the focus in its text, and a focusable box after it.

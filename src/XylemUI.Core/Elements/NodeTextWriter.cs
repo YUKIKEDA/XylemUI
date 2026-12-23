@@ -211,6 +211,9 @@ public static class NodeTextWriterExtensions
     /// <param name="hovered">The look of the link while a pointer is over it, over its own: only its color, background, decoration,
     /// and shadow are read.</param>
     /// <returns>The scope that closes the range.</returns>
+    /// <remarks>
+    /// An app that makes the URI from data it does not trust checks its scheme first (<see cref="ILauncher.LaunchUriAsync"/>).
+    /// </remarks>
     /// <exception cref="InvalidOperationException">No window provides a launcher to the scope that made the text.</exception>
     public static TextSpanScope Link(
         this ref NodeTextWriter writer,

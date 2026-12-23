@@ -954,6 +954,12 @@ internal sealed partial class UiTree
         if (state.Tree is { } previousTree && previousTree.Nodes.IsAlive(state.Node))
         {
             _ = previousTree._scrollStates.Remove(state.Node);
+
+            // The node it leaves is drawn again, at no scroll.
+            if (previousTree != this || state.Node != node)
+            {
+                Invalidation.Invalidate(previousTree, state.Node, ChangeKind.TransformProp);
+            }
         }
 
         if (_scrollStates.Remove(node, out ScrollState? replaced))

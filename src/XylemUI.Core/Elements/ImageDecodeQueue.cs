@@ -60,8 +60,23 @@ internal static class ImageDecodeQueue
     /// <param name="source">The source.</param>
     /// <param name="width">The width asked for, in pixels; 0 for the image's.</param>
     /// <param name="height">The height asked for, in pixels; 0 for the image's.</param>
-    /// <returns>The result.</returns>
+    /// <returns>The result; one with no pixels when the image could not be read, or when no memory is left for its bytes or its
+    /// pixels (design §5.0.4, "Untrusted input").</returns>
     public static ImageResult Decode(ImageSource source, int width, int height)
+    {
+        try
+        {
+            return ReadAndDecode(source, width, height);
+        }
+        catch (OutOfMemoryException)
+        {
+            // The array of an image's bytes or pixels could not be made: the image fails, and the app goes on. The exception would
+            // end the process on this thread.
+            return default;
+        }
+    }
+
+    private static ImageResult ReadAndDecode(ImageSource source, int width, int height)
     {
         if (DecodeForTests is { } decode)
         {
@@ -103,7 +118,18 @@ internal static class ImageDecodeQueue
             return default;
         }
 
-        byte[] pixels = new byte[animation.Width * animation.Height * 4];
+        byte[] pixels;
+        try
+        {
+            pixels = new byte[animation.Width * animation.Height * 4];
+        }
+        catch (OutOfMemoryException)
+        {
+            // The decoder's canvases go now, not when its finalizer runs: memory is short.
+            animation.Dispose();
+            return default;
+        }
+
         if (animation.Next(pixels, out TimeSpan duration) != AnimationStep.Frame)
         {
             animation.Dispose();

@@ -151,7 +151,7 @@ internal sealed class ImageBlock
         if (entry.State == ImageEntryState.Failed)
         {
             _entry = null;
-            ShowPart(_options.Error);
+            ShowErrorPart();
             return;
         }
 
@@ -173,7 +173,7 @@ internal sealed class ImageBlock
         _entry = null;
         ShowingIndex = -1;
         LetGo();
-        ShowPart(_options.Error);
+        ShowErrorPart();
     }
 
     /// <summary>
@@ -267,6 +267,21 @@ internal sealed class ImageBlock
         _partNode = default;
         _tree.DetachChildren(Node);
         Scope.Dispose(old);
+    }
+
+    // The error part, when the cache tells the elements one after another: what its function throws is reported here, with the source
+    // the image's effect reports it with, and the elements after this one are told too (Issue #1168). No part shows then, and no
+    // error node (Issue #1069's question E9).
+    private void ShowErrorPart()
+    {
+        try
+        {
+            ShowPart(_options.Error);
+        }
+        catch (Exception exception) when (exception is not InvariantViolationException)
+        {
+            ErrorReporting.Report(exception, ExceptionSource.Effect, Scope.NameOf(_owner));
+        }
     }
 
     // Makes `part` the node's child in place of the one there: nothing for null.
