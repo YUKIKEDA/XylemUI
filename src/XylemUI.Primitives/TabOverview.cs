@@ -308,7 +308,8 @@ public static partial class Primitive
             Element search = dress?.Search(_query, searchOptions) ?? SearchField(_query, searchOptions);
 
             // What shows in the grid's place with no card (libadwaita's adw-tab-overview.c lines 786 to 792): no tab at all, or none that
-            // matches, which assistive technology reads politely as it appears, as a property grid's.
+            // matches: a status, one node named by both texts, which assistive technology reads politely as it appears. A live setting on a
+            // box with no role would reach no node of the accessibility tree.
             Computed<bool> none = Computed.Create(() => _count.Get() == 0);
             Computed<bool> noMatch = Computed.Create(() => _count.Get() > 0 && _shown.Get().Count == 0);
             Element title = Elements.Text(() =>
@@ -319,7 +320,7 @@ public static partial class Primitive
             Element hint = Elements.Text(() => noMatch.Get() ? strings.Get().TabOverviewNotFoundHint : string.Empty);
             Element empty = Column(title, hint);
             dress?.Empty(title, hint);
-            _tree.SetPartAccessibility(empty.Node, new AccessibilityInfo { Live = SemanticsLive.Polite });
+            _tree.SetPartAccessibility(empty.Node, Roles.Status);
             Element middle = empty.AlignItems(AlignItems.Center).JustifyContent(JustifyContent.Center);
             GrowDown(middle);
             _ = Effect.Create(() =>

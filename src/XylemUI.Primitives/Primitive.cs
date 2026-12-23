@@ -351,8 +351,8 @@ internal static class Roles
     public static AccessibilityInfo Meter { get; } = new() { Role = SemanticsRole.Meter };
 
     /// <summary>
-    /// Gets the information of an informational or successful info bar, read when the person is idle (design §13.1, "The status and
-    /// notification group", "InfoBar").
+    /// Gets the information of an informational or successful info bar (design §13.1, "The status and notification group", "InfoBar")
+    /// and of the text a tab overview shows with no card, read when the person is idle.
     /// </summary>
     public static AccessibilityInfo Status { get; } = new() { Role = SemanticsRole.Status };
 

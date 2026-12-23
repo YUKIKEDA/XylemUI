@@ -464,12 +464,13 @@ public sealed class FluentTabOverviewTests
         _ = app.PumpAndSettle();
         FluentTheme theme = LightTheme;
 
-        AssertText("No Tabs Found", theme.Typography.Subtitle1, theme.Colors.ColorNeutralForeground1);
-        AssertText("Try a different search", theme.Typography.Body1, theme.Colors.ColorNeutralForeground2);
+        Element none = Assert.Single(app.FindByRole(SemanticsRole.Status, "No Tabs Found Try a different search"));
+        NodeHandle title = app.Tree.Nodes.GetRef(none.Node).FirstChild;
+        AssertText(title, theme.Typography.Subtitle1, theme.Colors.ColorNeutralForeground1);
+        AssertText(app.Tree.Nodes.GetRef(title).NextSibling, theme.Typography.Body1, theme.Colors.ColorNeutralForeground2);
 
-        void AssertText(string text, FluentTextStyle expected, Color color)
+        void AssertText(NodeHandle leaf, FluentTextStyle expected, Color color)
         {
-            NodeHandle leaf = Assert.Single(app.FindByRole(SemanticsRole.Text, text)).Node;
             TextStyle style = app.Tree.TextStyleOf(leaf);
             Assert.Equal((expected.FontSize, expected.Weight), (style.Size, style.Font.Weight));
             Assert.Equal((Color?)color, style.Color);
