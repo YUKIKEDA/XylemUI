@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <script src="../../scripts/gentest/test_helper.js"></script>
+  <link rel="stylesheet" type="text/css" href="../../scripts/gentest/test_base_style.css">
+  <title>
+    A subgrid stretches in its subgridded axis whatever its width and justify-self
+  </title>
+</head>
+<body>
+
+<div id="test-root" style="display: grid; grid-template-columns: 40px 60px; grid-auto-rows: 20px;">
+  <div style="display: grid; grid-column: 1 / span 2; grid-template-columns: subgrid; width: 30px; justify-self: start; justify-content: end;">
+    <div></div>
+    <div></div>
+  </div>
+</div>
+
+</body>
+</html>

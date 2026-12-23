@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <script src="../../scripts/gentest/test_helper.js"></script>
+  <link rel="stylesheet" type="text/css" href="../../scripts/gentest/test_base_style.css">
+  <title>
+    A subgrid without a placement spans as many tracks as its line names give
+  </title>
+</head>
+<body>
+
+<div id="test-root" style="display: grid; grid-template-columns: 30px 40px 50px 60px; grid-auto-rows: 20px;">
+  <div style="display: grid; grid-template-columns: subgrid [a] [b] [c];">
+    <div style="grid-column: b;"></div>
+  </div>
+  <div style="width: 5px;"></div>
+</div>
+
+</body>
+</html>

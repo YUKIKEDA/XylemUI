@@ -75,14 +75,38 @@ public static class Elements
     /// its <see cref="ElementExtensions.GridColumn(Element, int, int)"/> and <see cref="ElementExtensions.GridRow(Element, int, int)"/>
     /// put it, and the auto-placement algorithm places the others in the next free cells, row by row, adding rows as needed.
     /// </summary>
-    /// <param name="columns">The explicit grid's columns, such as <c>[Track.Px(120), Track.Fr(1)]</c>; empty for none.</param>
-    /// <param name="rows">The explicit grid's rows; empty for none, which makes a row for each line of items.</param>
+    /// <param name="columns">The explicit grid's columns, such as <c>[Track.Px(120), Track.Fr(1)]</c>; empty for none;
+    /// <c>[Track.Subgrid()]</c> for the parent grid's columns that the grid spans.</param>
+    /// <param name="rows">The explicit grid's rows; empty for none, which makes a row for each line of items; <c>[Track.Subgrid()]</c>
+    /// for the parent grid's rows.</param>
     /// <param name="children">The children: nodes of the same tree with no parent.</param>
     /// <returns>The grid.</returns>
     /// <exception cref="InvalidOperationException">No window's root function is running, or there is no current scope.</exception>
-    /// <exception cref="ArgumentException">A child is no node, is of another tree, or has a parent.</exception>
-    public static Element Grid(ReadOnlySpan<GridTrack> columns, ReadOnlySpan<GridTrack> rows, params ReadOnlySpan<Element> children) =>
-        Container(new LayoutAlgorithm.Grid(new GridProps { Columns = [.. columns], Rows = [.. rows] }), children);
+    /// <exception cref="ArgumentException">A child is no node, is of another tree, or has a parent; or a track list holds
+    /// <see cref="Track.Subgrid"/> with another entry, or a repetition of line names alone.</exception>
+    public static Element Grid(ReadOnlySpan<GridTrack> columns, ReadOnlySpan<GridTrack> rows, params ReadOnlySpan<Element> children)
+    {
+        CheckTrackList(columns, nameof(columns));
+        CheckTrackList(rows, nameof(rows));
+        return Container(new LayoutAlgorithm.Grid(new GridProps { Columns = [.. columns], Rows = [.. rows] }), children);
+    }
+
+    // A subgrid's entry stands alone in its track list, and a repetition of line names alone belongs to its line names.
+    private static void CheckTrackList(ReadOnlySpan<GridTrack> template, string parameter)
+    {
+        foreach (GridTrack entry in template)
+        {
+            if (entry.IsSubgrid && template.Length > 1)
+            {
+                throw new ArgumentException("Track.Subgrid is the only entry of its track list.", parameter);
+            }
+
+            if (entry.IsNameRepeat)
+            {
+                throw new ArgumentException("A repetition of line names alone goes in the line names of Track.Subgrid.", parameter);
+            }
+        }
+    }
 
     /// <summary>
     /// Makes text that does not change, at <see cref="DefaultFontSize"/>, in the OS's UI language (the one the window's host reads), with the color its ancestors give

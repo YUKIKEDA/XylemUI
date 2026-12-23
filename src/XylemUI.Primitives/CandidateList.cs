@@ -548,6 +548,9 @@ public static partial class Primitive
                 return;
             }
 
+            // The list holds the number of the candidates the filter keeps, not of the rows made (design §4.4.1, "The count on the
+            // container").
+            tree.SetAccessibilityPlace(_list, place: 0, _count);
             float height = _rowHeight;
             int rows = _rows.Count;
             int first = height > 0 ? Math.Clamp((int)(_scroll.OffsetValue.Y / height), 0, Math.Max(0, _count - rows)) : 0;
@@ -560,6 +563,7 @@ public static partial class Primitive
                 if (used)
                 {
                     _rowItems[slot].Set(_source[_indices[index]]);
+                    tree.SetAccessibilityPlace(row, index + 1, count: 0);
                 }
 
                 LayoutStyle style = tree.Nodes.GetRef(row).Layout.Style;

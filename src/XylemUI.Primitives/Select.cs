@@ -266,11 +266,13 @@ public static partial class Primitive
                 _rows[i] = row.Node;
                 rows[i] = row;
                 _tree.SetPartAccessibility(row.Node, chosen ? Roles.SelectedListBoxItem : Roles.ListBoxItem);
+                _tree.SetAccessibilityPlace(row.Node, i + 1, count: 0);
             }
 
             Element list = ScrollView(Column(rows)).ScrollBars(settings.ScrollBars);
             _list = list.Node;
             _tree.SetPartAccessibility(list.Node, Roles.ListBox);
+            _tree.SetAccessibilityPlace(list.Node, place: 0, rows.Length);
             float width = _tree.Nodes.GetRef(_box).Layout.Rect.Width;
             _tree.SetStyle(
                 list.Node,

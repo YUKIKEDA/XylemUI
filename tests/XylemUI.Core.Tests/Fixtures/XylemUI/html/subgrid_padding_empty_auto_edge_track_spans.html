@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <script src="../../scripts/gentest/test_helper.js"></script>
+  <link rel="stylesheet" type="text/css" href="../../scripts/gentest/test_base_style.css">
+  <title>
+    Hypothetical items at an empty auto edge track, one for each span size and the largest of each
+  </title>
+</head>
+<body>
+
+<div id="test-root" style="display: grid; grid-template-columns: auto auto auto auto; grid-auto-rows: 20px;">
+  <div style="display: grid; grid-column: 1 / span 4; grid-template-columns: subgrid; padding-left: 25px;">
+    <div style="grid-column: 2; width: 20px;"></div>
+    <div style="grid-column: 2; grid-row: 2; width: 15px;"></div>
+    <div style="grid-column: 2 / span 2; grid-row: 3; width: 70px;"></div>
+    <div style="grid-column: 2 / span 2; grid-row: 4; width: 50px;"></div>
+  </div>
+</div>
+
+</body>
+</html>

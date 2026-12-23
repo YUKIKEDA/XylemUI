@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <script src="../../scripts/gentest/test_helper.js"></script>
+  <link rel="stylesheet" type="text/css" href="../../scripts/gentest/test_base_style.css">
+  <title>
+    Sibling subgrids in the rows share the parent's auto rows
+  </title>
+</head>
+<body>
+
+<div id="test-root" style="display: grid; grid-template-columns: 50px 50px; grid-template-rows: auto auto;">
+  <div style="display: grid; grid-row: 1 / span 2; grid-template-rows: subgrid;">
+    <div style="height: 10px;"></div>
+    <div style="height: 40px;"></div>
+  </div>
+  <div style="display: grid; grid-row: 1 / span 2; grid-template-rows: subgrid;">
+    <div style="height: 30px;"></div>
+    <div style="height: 5px;"></div>
+  </div>
+</div>
+
+</body>
+</html>

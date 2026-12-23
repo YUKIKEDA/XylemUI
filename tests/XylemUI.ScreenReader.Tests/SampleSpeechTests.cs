@@ -1280,6 +1280,39 @@ public sealed class SampleSpeechTests
     }
 
     /// <summary>
+    /// The selected row of a candidate list is read with its place among the candidates and their number (Issue #1611), while the focus
+    /// stays in the field.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/TextInput: the token field "Fruits", whose list has the candidates Apple, Banana, and Cherry and no filter.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Tab five times, past Quantity, Ratio, the empty Password, and the chips of Fruits (one stop), to its text; type "1", which
+    ///   opens the list; Down.
+    ///
+    /// Expected:
+    /// - Typing reads "Apple", 1 of 3, and Down "Banana", 2 of 3.
+    /// </remarks>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void TextInput_MovingAmongTheCandidates_ReadsEachRowsPlace(string locale)
+    {
+        var keys = new KeySteps();
+        _ = keys.Add("tab", 5);
+        int apple = keys.Add("1");
+        _ = keys.Add("wait:400");
+        int banana = keys.Add("down");
+
+        SpeechLog log = NvdaRun.Run("TextInput", locale, keys.Text);
+
+        log.AssertSaid(apple, "Apple 1の3", "Apple 1 of 3");
+        log.AssertSaid(banana, "Banana 2の3", "Banana 2 of 3");
+    }
+
+    /// <summary>
     /// Row B9's one-time code field (PR #1507's question 76) is one edit named by its label, whose description is the count of the
     /// characters left to type, read when the focus comes and again after typing.
     /// </summary>

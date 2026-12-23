@@ -2168,6 +2168,15 @@ Rejected:
   - 確定と取り消しを文字の Fluent のボタンにする（同じ決定の問い 4）
   - WinUI の acrylic と角 8（`OverlayCornerRadius`）の面（CalendarDatePicker の面と分かれる。同じ決定の問い 5）
 
+Decision（ハイコントラストの今日の日。2026-12-23、オーナーが推奨のとおりに決定。https://github.com/YUKIKEDA/XylemUI/pull/1605#issuecomment-7973367777 ）:
+  ハイコントラストのカレンダーでは、今日の日の円を `WindowText` で塗り、数字を `Window` にする（設計書 §13.1「日付と時刻の組」）。
+
+Reason:
+  Fluent v9 の今日の印と同じ見た目である（`useCalendarDayGridStyles.styles.ts` の `useDayTodayMarkerStyles`）。
+
+Rejected:
+  - 今日の日を線の円で囲む（同じ決定の選択肢。Fluent v9 の見た目と違う）
+
 Decision（PR #1544 の直し方。オーナーが推奨の案 A を選んだ。https://github.com/YUKIKEDA/XylemUI/pull/1544#issuecomment-7912458058 ）:
   区切られた欄の区切りの間の文字は、葉に置く時だけ空白（U+0020）を U+00A0 に替える。Core の §4.1「折り返し」（行末の空白は幅に入れずぶら下げる）は変えない（設計書 §13.1「区切られた欄」の「形」）。
 
@@ -3349,9 +3358,14 @@ Rejected:
   - subgrid の gap をいつも無視する、または既定を 0 のままにする（Chrome と結果が違う。問い 4）
   - span が自動の subgrid を親の残りのトラックすべてにまたがらせる（CSS に無い既定。問い 5）
   - subgrid の余白をトラックの計算に入れない（辺のトラックが足りず中身がはみ出す。問い 6）
+  - 辺の子に余白を足すだけで、空の辺のトラックに仮の子を足さない（問い 6 の (b)。2026-12-21 に「Chrome は足さない」として一度選んだが、根拠の fixture は辺のトラックが固定の 5px で見分けられなかった。辺を `auto` にすると Chrome 159 は仮の子を足すので、2026-12-22 に (a) に戻した。https://github.com/YUKIKEDA/XylemUI/pull/1532#issuecomment-7933379913 ）
+  - 仮の子を、仕様の文のとおり、辺にいちばん近い子のあるトラックの子を span の数ごとに写し、span を辺まで伸ばして作る（Chrome 159 と結果が違う。辺のトラックが固定の 5px の fixture `subgrid_padding_empty_edge_track` で、親が Chrome の 70 でなく 90 になる）
+  - 中身が空の subgrid は辺の余白をトラックに入れない（CSS Grid 2 §9 の文は「空でない subgrid」にだけ仮の子を足す。Chrome 159 は空でも入れるので、オーナーが Chrome に合わせた。https://github.com/YUKIKEDA/XylemUI/pull/1543#issuecomment-7934862154 ）
   - subgrid の中だけで baseline を揃える（隣の組と baseline がずれる。問い 7）
   - subgrid になれない時に例外を投げる（CSS で正しい木が例外になる。問い 8）
   - 親のトラックの世代を鍵にして subgrid の結果をキャッシュに持つ（subgrid ごとに鍵が増える。実装の PR で 1 か所の変更を測り、差が大きければ問い直す。問い 9）
+  - subgrid の最小と最大の寄与を 1 回の layout で出し、測る回数を減らす（入れ子の深さで倍になることは止まらない。PR #1543 の決定の選択肢 2）
+  - subgrid の測定を親の 1 回の走りの中だけで使い回す今の形を保ち、文書に書く（入れ子が 1 段深くなるごとに計算がほぼ 2 倍になる。5 段の 250 組で 1 か所の変更が 40.7 ms。PR #1543 の決定の選択肢 3）
   - subgrid の fixture を別のファイルに分け、今の 60 件を Chrome 157 のまま残す（Chrome の版が 2 つになる。問い 10）
   - main との比較だけを測る（subgrid の速さと Avalonia との差が分からない。問い 11）
 
@@ -3478,6 +3492,12 @@ Decision（K2 の Grill、Issue #805）:
 Decision（行 K3、Grill の 12 巡目、Issue #927）:
   ショートカットの入力のために、フォーカスしたノードがキーを生で受ける「捕まえる」モードを Core に足す。モードの間は、キーマップ、アクセスキー、Alt のメニューバーを飛ばす。
 
+Decision（行 K3 の設計、[Issue #1637 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1637#issuecomment-7977866013)）:
+  Esc を続けて 3 回押すと、時間の制限なしにモードを抜ける。Tab、Alt+F4、Alt+Space は記録する。ほかの窓へ移ると終わる。
+
+Decision（修飾キーだけの押下、[Issue #1637 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1637#issuecomment-7978025528)）:
+  Alt や Shift だけの押下は記録しない。押している間だけ見せ、離すと消す。12 巡目の「Alt だけの押下も記録する」という目的を、この決定で替えた。
+
 Reason:
   名前があると、利用者が書き換えられるキーマップと、メニューやツールチップへのキーの表示を、同じ表から出せる（GPUI）。
   既定のキーを表に置くと、アプリが差し替えられる（Flutter）。
@@ -3496,7 +3516,17 @@ Rejected:
   - メニューのキーの表示と有効・無効を、アプリが項目ごとに渡す（表示と割り当てが食い違う。項目は動作を指す。KM2 の Grill）
   - 文字の欄が、Space と Enter を止める割り当てを自分で持つ（Flutter。利用者が素の文字のキーを割り当てると、欄ごとに止める行が要る。文字を受ける欄では文字になるキーを先に文字の入力へ送る規則にした。KM1b の Grill）
   - 引数のある動作を、アプリが起動時に 1 つずつ登録する関数で作る（書き忘れが実行時まで見つからない。Source Generator がプロパティごとの設定を生成する。KM1b の Grill）
-  - ショートカットの入力の部品が、自分の文脈の行で全部のキーを記録の動作に割り当てる（Alt だけの押下とアクセスキーを記録できない。Grill の問いはこれを zed の形としたが、zed v1.25.3 の `KeystrokeInput` は、動作を配る前に呼ばれる横取りの口 `intercept_keystrokes`（`crates/gpui/src/app.rs` 2579〜2583 行目）を中の要素にフォーカスがある間だけ付けて記録し（`crates/keymap_editor/src/ui_components/keystroke_input.rs` 343〜350 行目）、文脈の行（`assets/keymaps/default-windows.json` 1456〜1461 行目）は記録を始める・止める・消す動作にだけ使う。捕まえるモードは、この横取りの口と同じ役をする。Grill の 12 巡目、Issue #927）
+  - ショートカットの入力の部品が、自分の文脈の行で全部のキーを記録の動作に割り当てる（キーと修飾キーの組を 1 つずつ行に書くことになる。修飾キーだけの押下はどの行にも当たらないので、押している修飾キーも見せられない。Grill の問いはこれを zed の形としたが、zed v1.25.3 の `KeystrokeInput` は、動作を配る前に呼ばれる横取りの口 `intercept_keystrokes`（`crates/gpui/src/app.rs` 2579〜2583 行目）を中の要素にフォーカスがある間だけ付けて記録し（`crates/keymap_editor/src/ui_components/keystroke_input.rs` 343〜350 行目）、文脈の行（`assets/keymaps/default-windows.json` 1456〜1461 行目）は記録を始める・止める・消す動作にだけ使う。捕まえるモードは、この横取りの口と同じ役をする。Grill の 12 巡目、Issue #927）
+  - 記録の間、Tab と Shift+Tab は記録せず、いつもどおり次の欄へ移って抜ける（PowerToys v0.103.3551 の `src/settings-ui/Settings.UI/SettingsXAML/Controls/ShortcutControl/ShortcutControl.xaml.cs` 500〜526 行目の形。既定のキーマップにもある `tab` と `shift-tab` を、画面で設定し直せない。行 K3 の設計、Issue #1637）
+  - 記録の間の Alt+F4 で、いつもどおり窓を閉じる（Flutter は `WM_SYS*` を必ず OS に渡す。利用者が Alt+F4 を割り当てられず、設定の途中で窓が閉じる。行 K3 の設計、Issue #1637）
+  - 修飾キーだけの押下を記録し、割り当てられないことをアプリに伝える（利用者は、記録できたのに使えないと言われる。行 K3 の設計、Issue #1637）
+  - キーマップに、修飾キーだけの割り当てを足す（GPUI の形。zed v1.25.3 の `crates/gpui/src/platform/keystroke.rs` 191〜209 行目が `shift` だけの文字を読み、`crates/gpui/src/window.rs` 6019〜6048・6100〜6104 行目が、離した時にキーマップで引く。オーナーが選ばなかった。行 K3 の設計、Issue #1637）
+  - キーを生で受ける口を、窓やアプリの全体に付ける（GPUI の `intercept_keystrokes`、Flutter の `addEarlyKeyEventHandler`。消し忘れると、キーを止め続ける。フォーカスしたノードに付ければ、フォーカスが離れた時に必ず終わる。行 K3 の提案、Issue #1637）
+  - 記録を止めるキーを、欄の文脈の既定の行にする（モードの間はキーマップを引かない。引いても、利用者やアプリが行を外すと、キーボードだけでは抜けにくくなる。行 K3 の提案、Issue #1637）
+  - 低いレベルのキーボードのフック（`WH_KEYBOARD_LL`）で、Windows キーを含む組も受ける（OS が予約する組である。GPUI・Flutter・Avalonia の Windows の層にもフックは無い。行 K3 の提案、Issue #1637）
+  - ショートカットの入力で、4 つ目のキーを無視する（打ち直すのに、消すか止めるかが要る。行 K3 の提案、Issue #1637）
+  - ショートカットの入力で、4 つ目のキーを最後のキーと入れ替える（押したキーが 1 つ目になるのか最後になるのか、利用者に見分けにくい。調べた VS Code・PowerToys・zed に、この形は無い。行 K3 の提案、Issue #1637）
+  - ショートカットの入力で、4 つ目のキーで空にし、そのキーは記録しない（zed。押したキーが出ない。オーナーが選ばなかった。行 K3 の設計、Issue #1637）
 
 ---
 
@@ -4218,6 +4248,17 @@ Rejected:
   - C: コードを変えず、名前が変わった時の割り当てを §11.3 の例外として書く（a11y の木がある間、スクロールのたびに数百 B を割り当て、フレームの経路で割り当て 0 の規則に例外ができる）
   - 名前を聞かれた時に作る（WinUI の形）。AccessKit は、更新する節の値を全部載せて先に渡す形で、名前だけを後から渡す口が無い（`accesskit/src/lib.rs` 3209〜3214 行目）
 
+## 候補の一覧の位置と数（Issue #1611）
+
+Decision（作り手の案。内部の作りで、公開 API は変わらない）:
+  候補の一覧と Select の一覧の行の位置と、一覧の数は、部品が Core の内部の口に int で渡す（設計書 §4.4.1「深さ・位置・数」）。
+
+Reason:
+  候補の一覧は、見える分の行を使い回す。スクロールで 1 行進むたびに、すべての行の位置が変わる。
+
+Rejected（作り手が退けた案）:
+  - 行ごとに `AccessibilityInfo` を作り直して渡す。変えられない型なので、スクロールのたびに見えている行の数だけ割り当て、フレームの経路で割り当て 0 の規則に反する
+
 ## デバイスの喪失からの復帰（行 R1）
 
 Decision（20 をオーナーが推奨のとおりに決定。4 つは 2026-12-22（[Issue #1583 のコメント 7955847832](https://github.com/YUKIKEDA/XylemUI/issues/1583#issuecomment-7955847832)）、16 は 2026-12-23（[コメント 7959469056](https://github.com/YUKIKEDA/XylemUI/issues/1583#issuecomment-7959469056)、[コメント 7958999562](https://github.com/YUKIKEDA/XylemUI/issues/1583#issuecomment-7958999562) と [コメント 7957604414](https://github.com/YUKIKEDA/XylemUI/issues/1583#issuecomment-7957604414) と [コメント 7958598921](https://github.com/YUKIKEDA/XylemUI/issues/1583#issuecomment-7958598921)）。ほかは設計の PR の提案で、オーナーの確認待ち）:
@@ -4290,6 +4331,43 @@ Rejected:
   - run の id を行の番号から作る（作り手が退けた案。問い 7）。Enter の時間は鍵の id と同じ桁だったが、下の run のすべての文字が変わったことになり、adapter が TextChanged を出す
   - スクロールのたびに run の変形を全部書き直す（作り手が退けた案。問い 8）。1 万行の欄で、1 行のスクロールが 6〜12 ms かかった。入れ物の節を置くと 9〜28 µs になった（spike `spike/p02g2-textruns`、設計書 §4.4.1「run の形」）
 
+## OS の統合（行 D6）
+
+Decision（2026-12-23 にオーナーが決定。問い 1〜8 は [Issue #164 のコメント 7975442041](https://github.com/YUKIKEDA/XylemUI/issues/164#issuecomment-7975442041)、問い 9〜12 は [コメント 7975609777](https://github.com/YUKIKEDA/XylemUI/issues/164#issuecomment-7975609777)）:
+  Windows の v1.0 に、ファイルのダイアログ、OS の終了の問い合わせ、トレイ、通知を入れる（設計書 §6.0.3）。
+  - ダイアログは窓ごとの `FileDialogs.Current` から呼び、パスの文字列を返す。項目は Windows App SDK のピッカーの組。アプリは `CancellationToken` で閉じられ、その時は `OperationCanceledException` で終わる。同じ窓の 2 つ目は、1 つ目が閉じるまで待つ。
+  - サインアウトとシャットダウンでは、窓の `Closing`（理由 `OSShutdown`）に聞き、取り消したら止める理由を OS の画面に出す。
+  - トレイは `XylemApp.AddTrayIcon` で足し、持ち手の `Remove()` で消す。メニューは Windows のメニューで出す。
+  - 通知はアプリが渡す `AppId` で出し、アプリが閉じた後に押されたらアプリを起動して伝える。登録は HKCU に書き、消す口を持つ。
+  - 行 PL3 が行 D6 に任せた保存場所の型（上の「ファイルを開く口と選んで示す口（行 PL3）」の Rejected の 5 つ目）は、型を作らずパスの文字列にした。
+
+Reason:
+  - 要件はトレイと通知を挙げている（`01-requirements.md` 10 行目）。
+  - パスの文字列は、すでにある `ILauncher.LaunchFileAsync(string)` とそろう。Windows App SDK のピッカーも、結果は `Path` だけである（`Microsoft.Windows.Storage.Pickers.idl` 188f36c9 の 33〜35 行目）。
+  - ダイアログを別のスレッドで出すのは、Avalonia、Windows App SDK、GPUI の 3 つとも同じで、開いている間もほかの窓のフレームが止まらない。
+  - 同じ窓の 2 つ目を待たせるのは GPUI と同じで（`crates/gpui_windows/src/dialog.rs` 99〜108 行目）、重なったモーダルループが持ち主を使えるように戻してしまうのを防ぐ。
+  - `AppId` をアプリが渡すのは GPUI と同じで、実行ファイルを動かしても同じアプリのままでいられる。
+
+Rejected:
+  - 4 つのうちダイアログと OS の終了だけを v1.0 に入れる（問い 1 の (b)）。要件のトレイと通知が v1.0 に入らない。
+  - 専用のファイルの型（Avalonia の `IStorageFile`、WinUI の `StorageFile`）で返す（問い 2 の (b)）。`LaunchFileAsync` に渡す時にパスへ戻すことになり、呼ぶたびに型を割り当てる。
+  - 項目を GPUI の最小の組にする（問い 3 の (b)）。GPUI の保存のダイアログは種類を「All files」しか持たない（`crates/gpui_windows/src/platform.rs` 1612 行目）ので、種類の絞り込みや既定の拡張子を書けない。
+  - OS の終了で、聞くだけにして理由を出さない、または聞かない（問い 4 の (b) と (c)）。聞かないと、保存していない書類が黙って失われる（GPUI は聞かずに 1 を返す、`platform.rs` 1198〜1199 行目）。理由が無いと、利用者は OS の画面で、なぜ止まったかが分からない。
+  - 呼ぶ時に窓を渡す、または今の活性の窓を持ち主にする（問い 5 の (b) と (c)）。窓を渡す形は、部品が自分の窓の持ち手を持たないので書けない。活性の窓は、ほかの窓が前に出た時に違う窓が持ち主になる。
+  - アプリの側からダイアログを閉じられない（問い 6 の (b)）。ダイアログを開いたまま画面を閉じたいアプリ（時間切れ、ほかの操作で状況が変わった時）が書けない。
+  - トレイのメニューを XylemUI で描く（問い 7 の (b)、Avalonia の `TrayPopupRoot`、`TrayIconImpl.cs` 223〜246 行目）。窓をもう 1 つ作って位置と活性を自分で扱うことになり、読み上げとキー操作を OS のメニューと同じにするには行 P10 の別ウィンドウのポップアップが要る。
+  - 閉じた後に押された通知で何もしない、または登録をアプリに任せる（問い 8 の (b) と (c)）。何もしないと、通知センターに残った通知が押しても動かない。アプリに任せると、どのアプリも同じ COM とレジストリの手順を書くことになる。
+  - アプリが閉じた時に null を返す（問い 9 の (b)、Windows App SDK の `FileOpenPicker.cpp` 148 行目）。.NET の `CancellationToken` の決まりと違い、利用者が閉じたのかアプリが閉じたのかを区別できない。
+  - 同じ窓の 2 つ目をすぐ投げる、または両方開く（問い 10 の (b) と (c)。両方開くのは Avalonia の形、`Win32StorageProvider.cs` 109〜115 行目）。投げる形は、アプリが自分で待つ処理を書くことになる。両方開くと、先に閉じたダイアログが持ち主を使えるように戻す。
+  - 通知の ID を実行ファイルのパスから作る（問い 11 の (b)、Windows App SDK の `AppNotificationUtility.cpp` 54〜94 行目）。実行ファイルを動かすと別のアプリになり、古いキーが残る。
+  - トレイのアイコンを窓の木の中の要素にする（問い 12 の (c)）。トレイは窓が 1 つも無いアプリ（`QuitMode.Explicit`）のためにもあり、窓と一緒に消えては困る。
+  - トレイのアイコンをアプリの設定の一覧で書く（問い 12 の (b)、Avalonia の `TrayIcon.Icons` を `Application` に付ける形、`src/Avalonia.Controls/TrayIcon.cs` 14〜51 行目）。一覧を変えて足し消しする形と、持ち手で消す形の 2 つの道ができ、`OpenWindow` と形がそろわない。
+  - `AppId` のある `Run` の起動のたびに、通知の登録を書く（設計の PR #1627 の初めの版）。`RemoveNotificationRegistration` で消しても、次の起動で戻る（PR #1627 のレビューの B2）
+  - 消したことを覚え、アプリが戻すまで `ShowNotification` が false を返す（提案、オーナーの確認待ち）。止めている間に出さないことは、アプリが `ShowNotification` を呼ばなければ守れる。覚えた物を消す口がもう 1 つ要る。Windows App SDK の、レジストリから COM のサーバーとアプリの ID を消す `UnregisterAll`（`AppNotificationManager.cpp` 275 行目）も、消したことを覚えず、アプリが次に `Register` を呼べば登録し直す
+  - 通知の工場を `REGCLS_AGILE` で登録し、`Activate` を COM のスレッドで受ける（Windows App SDK の形、`AppNotificationManager.cpp` 195〜207 行目）。Windows App SDK は起動の時に主のスレッドを止めて引数を待つので、別のスレッドで受ける必要がある。XylemUI は待たないので、UI スレッドで受け、スレッドを渡す手間を省く
+  - 通知を CsWinRT で呼ぶ（提案）。呼び出しは短く書けるが、実行ファイルが MB の単位で増え、COM を TerraFX の vtable で呼ぶ決まり（`.cursor/rules/interop.mdc`）とも違う。
+  - トレイのアイコンを `NIF_GUID` で区別する（提案）。Learn の `NOTIFYICONDATAW` は、GUID の登録が実行ファイルのパスに結び付くと書き、1 つのファイルの実行ファイルは利用者が動かせる。
+
 ## 使わない部品の動作の登録（Issue #1604）
 
 Decision（2026-12-23 にオーナーが決定。形は [Issue #1604 の記録](https://github.com/YUKIKEDA/XylemUI/issues/1604#issuecomment-7973612270)、アプリに見える細部の 4 点は [2 つ目の記録](https://github.com/YUKIKEDA/XylemUI/issues/1604#issuecomment-7973895244)、アプリが受ける部品の動作と `TryCreate` は [3 つ目の記録](https://github.com/YUKIKEDA/XylemUI/issues/1604#issuecomment-7974822379)）:
@@ -4309,6 +4387,24 @@ Rejected:
   - アプリが自分のノードで受ける部品の動作の組を、アプリが呼び出しで登録する。呼び忘れても誤りにならない（[#1617 のレビューの後の記録](https://github.com/YUKIKEDA/XylemUI/issues/1604#issuecomment-7974822379)）
   - `text` の組だけを、モジュール初期化子で全部の時と同じく登録する。どのアプリにも入り、ほかの組には同じ問題が残る
   - まだ作っていない部品の動作を `TryCreate` で作ろうとした時に、例外を投げる。パレットが開くたびに、まだ作っていない部品の名前の数だけ例外を受ける
+
+## アプリのメニューのデータ（行 B8 の実装の 6 つ目、Issue #1324）
+
+Decision（提案（オーナーの確認待ち）、PR #1645。設計書 §13.1「アプリのメニューのデータ」）:
+  アプリのメニューを、項目の record（`AppMenuAction`・`AppMenuCommand`・`AppSubmenu`・`AppMenuSeparator`）で書く。窓の中のメニューバー、トレイのメニュー、macOS のメニューバーは同じデータから作る。
+  動作のある項目は、メニューを開いた時の `CanDispatch` だけで使えるかを決める。動作の無い項目とサブメニューは `Enabled`（既定 true）で決める。
+  トレイは、アプリの段の `XylemApp.OnAction` の受け手に聞く。アプリが書いた題名は `_` の印でアクセスキーを持ち、動作から取った題名は印を持たない。
+
+Reason:
+  今の `MenuItem(IAction, …)` と `SubmenuItem(…, enabled)` と同じ決まりにすれば、動作のある項目が「使えない」を言う道は `OnAction` の `can` だけになる（Issue #818 の決定）。
+  トレイのメニューを出す時、アプリの窓にはフォーカスが無く、窓が 1 つも無いこともある。
+
+Rejected:
+  - データの `Enabled` と動作の `CanDispatch` を両方使い、両方が true の時だけ使える形（Avalonia 12.1.4 の `NativeMenuItem.cs` 140〜148・166〜172 行目、WinUI の `MenuFlyoutItem_Partial.cpp` 652〜666 行目）。動作のある項目が「使えない」を言う道が 2 つになり、`OnAction` の `can` と食い違う
+  - 呼ぶ物があれば使える形（Flutter 3.47.8 の `platform_menu_bar.dart` 400・718・821 行目）。受け手の無い動作の項目が、使える見た目のまま何もしない
+  - データにキーを書く形。キーマップと食い違った時に、どちらも正しく見える
+  - トレイの `CanDispatch` を、最後に使った窓のフォーカスから聞く形。同じ項目が、どの窓を最後に使ったかで使えたり使えなかったりする
+  - 小文字の引数の positional record（`record AppMenuAction(IAction action)`）。引数も公開の property になる。`CommandBarItem` と同じく、コンストラクターを書く形にした（PR #1645 のレビュー）
 
 ## 表の選んだ行の見た目（行 B4 の実装の 13c）
 

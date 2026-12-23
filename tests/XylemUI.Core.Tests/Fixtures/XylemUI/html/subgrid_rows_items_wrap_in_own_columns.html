@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <script src="../../scripts/gentest/test_helper.js"></script>
+  <link rel="stylesheet" type="text/css" href="../../scripts/gentest/test_base_style.css">
+  <title>
+    A subgrid in the rows sizes the parent's rows from text wrapped in its own columns
+  </title>
+</head>
+<body>
+
+<div id="test-root" style="display: grid; grid-template-columns: 60px 40px; grid-template-rows: auto auto;">
+  <div style="display: grid; grid-row: 1 / span 2; grid-template-rows: subgrid; grid-template-columns: 30px 30px;">
+    <div>HH&#8203;HH&#8203;HH</div>
+    <div>H</div>
+    <div>HH&#8203;HH</div>
+  </div>
+  <div style="height: 15px;"></div>
+</div>
+
+</body>
+</html>
