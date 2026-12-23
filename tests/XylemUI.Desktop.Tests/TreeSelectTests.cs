@@ -8,7 +8,7 @@ namespace XylemUI.Desktop.Tests;
 
 // The tree selects (row B2b, design §13.1, "選ぶ組の残り", "ツリーから選ぶ Select") in a headless window of the "en" locale: opening
 // and closing, choosing one node, checking many and the tags, the search, and the roles. The roots are a and b; a has a1 and a2, a1
-// has a1x and a1y, and b has b1. Each row is a 200 × 20 box; a focusable box comes after the select.
+// has a1x and a1y, and b has b1. Each row is a 200 × 20 box; a focusable box comes before the select and one after it.
 public sealed class TreeSelectTests
 {
     /// <summary>
@@ -355,6 +355,198 @@ public sealed class TreeSelectTests
     }
 
     /// <summary>
+    /// A check on a node while the search hides some of its descendants checks the hidden ones too.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A select of many, which takes the search by default, with nothing checked.
+    ///
+    /// Steps:
+    /// - Press the box; type "a1x"; read the rows; press Up twice and Enter on a; read the set; empty the search; read a's check and the set.
+    ///
+    /// Expected:
+    /// - a a1 a1x shown, a1y and a2 hidden; then a, a1, a1x, a1y, and a2 checked; after, a checked and the same set.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Many_CheckWhileSearching_ChecksTheHiddenDescendants()
+    {
+        var checkedKeys = Signal.Create<IReadOnlySet<string>>(new HashSet<string>());
+        await using Scene scene = await Scene.StartAsync(s =>
+            TreeMultiSelect(
+                s.Roots,
+                k => k,
+                s.ChildrenOf,
+                s.HasChildren,
+                checkedKeys,
+                k => k,
+                s.Row,
+                k => Box().Width(30).Height(20).Accessible(new AccessibilityInfo { Role = SemanticsRole.Button, Name = k })
+            )
+        );
+
+        scene.App.Pointer.Click(scene.Box);
+        _ = scene.App.PumpAndSettle();
+        _ = scene.App.Keyboard.Type("a1x");
+        _ = scene.App.PumpAndSettle();
+        string[] shown = scene.Rows();
+        scene.Press(Key.Up);
+        scene.Press(Key.Up);
+        scene.Press(Key.Enter);
+        string[] set = [.. checkedKeys.Peek().Order(StringComparer.Ordinal)];
+        for (int i = 0; i < 3; i++)
+        {
+            _ = scene.App.Keyboard.Press(Key.Back);
+        }
+
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal(["a", "a1", "a1x"], shown);
+        Assert.Equal(["a", "a1", "a1x", "a1y", "a2"], set);
+        Assert.Equal(CheckState.Checked, scene.Check("a"));
+        Assert.Equal(["a", "a1", "a1x", "a1y", "a2"], checkedKeys.Peek().Order(StringComparer.Ordinal));
+    }
+
+    /// <summary>
+    /// The keys of a select with no search: F4, Alt+Down, Enter, Space, and Down open the tree; F4, Alt+Up, and Esc close it with the
+    /// value kept; Left goes to the parent and closes it; Page Down and Page Up go to the last and the first row; Tab and Shift+Tab
+    /// close the tree and move the focus on from the box.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A focused select of one whose value is "a1y".
+    ///
+    /// Steps:
+    /// - Press F4, F4, Alt+Down, Alt+Up, Enter, Esc, Space, Esc, reading the trees after each; press Down, Left, Left; read the focused
+    ///   row and the rows; press Page Down, Page Up, reading the focused row; press Tab; read the trees and the focus; focus the box, press
+    ///   Down and Shift+Tab; read the trees and the focus.
+    /// - Read the value.
+    ///
+    /// Expected:
+    /// - 1 0 1 0 1 0 1 0; a1, with a a1 a2 b; b, then a; no tree and the focus on the box after the select; no tree and the focus on the
+    ///   box before it; the value a1y.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task One_KeysOfTheDesign()
+    {
+        var value = Signal.Create("a1y");
+        await using Scene scene = await Scene.StartAsync(s => TreeSelect(s.Roots, k => k, s.ChildrenOf, s.HasChildren, value, k => k, s.Row));
+        _ = scene.App.Focus(scene.Box);
+
+        var trees = new List<int>();
+        foreach (
+            (Key key, KeyModifiers modifiers) in new[]
+            {
+                (Key.F4, KeyModifiers.None),
+                (Key.F4, KeyModifiers.None),
+                (Key.Down, KeyModifiers.Alt),
+                (Key.Up, KeyModifiers.Alt),
+                (Key.Enter, KeyModifiers.None),
+                (Key.Escape, KeyModifiers.None),
+                (Key.Space, KeyModifiers.None),
+                (Key.Escape, KeyModifiers.None),
+            }
+        )
+        {
+            scene.Press(key, modifiers);
+            trees.Add(scene.Trees);
+        }
+
+        scene.Press(Key.Down);
+        scene.Press(Key.Left);
+        scene.Press(Key.Left);
+        (string? parent, string[] rows) = (scene.FocusedName(), scene.Rows());
+        scene.Press(Key.PageDown);
+        string? last = scene.FocusedName();
+        scene.Press(Key.PageUp);
+        string? first = scene.FocusedName();
+        scene.Press(Key.Tab);
+        (int afterTab, bool onAfter) = (scene.Trees, scene.App.Tree.Focus.Focused == scene.After.Node);
+        _ = scene.App.Focus(scene.Box);
+        scene.Press(Key.Down);
+        scene.Press(Key.Tab, KeyModifiers.Shift);
+
+        Assert.Equal([1, 0, 1, 0, 1, 0, 1, 0], trees);
+        Assert.Equal("a1", parent);
+        Assert.Equal(["a", "a1", "a2", "b"], rows);
+        Assert.Equal(("b", "a"), (last, first));
+        Assert.Equal((0, true), (afterTab, onAfter));
+        Assert.Equal((0, true), (scene.Trees, scene.App.Tree.Focus.Focused == scene.Before.Node));
+        Assert.Equal("a1y", value.Peek());
+    }
+
+    /// <summary>
+    /// The keys of a select that takes the search in its box: Down and Alt+Down open the tree; Esc and Alt+Up close it; Page Down and
+    /// Page Up move the active row to the last and the first row; Left goes to the parent and closes it; Tab and Shift+Tab close the tree and
+    /// move the focus on from the field.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A select of one with a search whose value is "a1", its field focused.
+    ///
+    /// Steps:
+    /// - Press Down, Esc, Alt+Down, Alt+Up, reading the trees after each; press Down; read the active row; press Left twice (a1 is
+    ///   closed, so the first goes to a); read the rows and the active row; press Page Down, Page Up, reading the active row; press Tab; read the trees and the focus; press Shift+Tab
+    ///   (back in the field), Down, Shift+Tab; read the trees and the focus.
+    ///
+    /// Expected:
+    /// - 1 0 1 0; a1; then a, with a b; b, then a; no tree and the focus on the box after the select; no tree and the focus on the
+    ///   box before it; the value a1 still.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Search_KeysOfTheDesign()
+    {
+        var value = Signal.Create("a1");
+        await using Scene scene = await Scene.StartAsync(s =>
+            TreeSelect(s.Roots, k => k, s.ChildrenOf, s.HasChildren, value, k => k, s.Row, new TreeSelectOptions<string, string> { Search = true })
+        );
+        Element field = scene.App.FindByRole(SemanticsRole.ComboBox)[0];
+        _ = scene.App.Focus(field);
+        string? Active() => scene.NameOf(scene.App.AccessibilityOf(field).ActiveDescendant);
+
+        var trees = new List<int>();
+        foreach (
+            (Key key, KeyModifiers modifiers) in new[]
+            {
+                (Key.Down, KeyModifiers.None),
+                (Key.Escape, KeyModifiers.None),
+                (Key.Down, KeyModifiers.Alt),
+                (Key.Up, KeyModifiers.Alt),
+            }
+        )
+        {
+            scene.Press(key, modifiers);
+            trees.Add(scene.Trees);
+        }
+
+        scene.Press(Key.Down);
+        string? start = Active();
+        scene.Press(Key.Left);
+        scene.Press(Key.Left);
+        (string[] rows, string? parent) = (scene.Rows(), Active());
+        scene.Press(Key.PageDown);
+        string? last = Active();
+        scene.Press(Key.PageUp);
+        string? first = Active();
+        scene.Press(Key.Tab);
+        (int afterTab, bool onAfter) = (scene.Trees, scene.App.Tree.Focus.Focused == scene.After.Node);
+        scene.Press(Key.Tab, KeyModifiers.Shift);
+        scene.Press(Key.Down);
+        scene.Press(Key.Tab, KeyModifiers.Shift);
+
+        Assert.Equal([1, 0, 1, 0], trees);
+        Assert.Equal("a1", start);
+        Assert.Equal(["a", "b"], rows);
+        Assert.Equal("a", parent);
+        Assert.Equal(("b", "a"), (last, first));
+        Assert.Equal((0, true), (afterTab, onAfter));
+        Assert.Equal((0, true), (scene.Trees, scene.App.Tree.Focus.Focused == scene.Before.Node));
+        Assert.Equal("a1", value.Peek());
+    }
+
+    /// <summary>
     /// Moving in the open tree allocates nothing in the steady state, while no assistive technology reads the window: the focus among
     /// the rows of a select with no search, and the active row of one that takes the search in its box.
     /// </summary>
@@ -421,6 +613,12 @@ public sealed class TreeSelectTests
 
         public Element Box { get; private set; }
 
+        public Element Before { get; private set; }
+
+        public Element After { get; private set; }
+
+        public int Trees => App.FindByRole(SemanticsRole.Tree).Count;
+
         public Signal<IReadOnlyList<string>> Roots { get; } = Signal.Create<IReadOnlyList<string>>(["a", "b"]);
 
         public Dictionary<string, Signal<IReadOnlyList<string>>> Children { get; } =
@@ -439,7 +637,9 @@ public sealed class TreeSelectTests
                 () =>
                 {
                     box = select(holder).Width(200).Height(24);
-                    return Column(box, Elements.Box().Width(20).Height(20).Focusable());
+                    holder.Before = Elements.Box().Width(20).Height(20).Focusable();
+                    holder.After = Elements.Box().Width(20).Height(20).Focusable();
+                    return Column(holder.Before, box, holder.After);
                 },
                 new HeadlessOptions
                 {
@@ -491,9 +691,9 @@ public sealed class TreeSelectTests
 
         public string? FocusedName() => _names.GetValueOrDefault(App.Tree.Focus.Focused);
 
-        public void Press(Key key)
+        public void Press(Key key, KeyModifiers modifiers = KeyModifiers.None)
         {
-            _ = App.Keyboard.Press(key);
+            _ = App.Keyboard.Press(key, modifiers);
             _ = App.PumpAndSettle();
         }
 

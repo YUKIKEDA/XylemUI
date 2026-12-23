@@ -240,6 +240,12 @@ public static class PrimitiveKeyBindings
     public const string TreeSelectOpenContext = "TreeSelectOpen";
 
     /// <summary>
+    /// The context of the open tree of a tree select that takes no search (design §13.1, "ツリーから選ぶ Select"), whose Tab and
+    /// Shift+Tab close the tree and move the focus on from the box.
+    /// </summary>
+    public const string TreeSelectListContext = "TreeSelectList";
+
+    /// <summary>
     /// The name a password field adds to its field's <see cref="TextFieldContext"/>, whose key shows the text (design §13.1,
     /// "パスワードの欄").
     /// </summary>
@@ -908,6 +914,10 @@ public static class PrimitiveKeyBindings
         const string Open = TreeSelectSearchContext + " && " + TreeSelectOpenContext;
         _ = keymap.Bind("down", new SelectActions.Open(), Closed);
         _ = keymap.Bind("alt-down", new SelectActions.Open(), Closed);
+        _ = keymap.Bind("tab", new SelectActions.CloseAndFocusNext(), Open);
+        _ = keymap.Bind("shift-tab", new SelectActions.CloseAndFocusPrevious(), Open);
+        _ = keymap.Bind("tab", new SelectActions.CloseAndFocusNext(), TreeSelectListContext);
+        _ = keymap.Bind("shift-tab", new SelectActions.CloseAndFocusPrevious(), TreeSelectListContext);
         _ = keymap.Bind("up", new ListActions.SelectPrevious(), Open);
         _ = keymap.Bind("down", new ListActions.SelectNext(), Open);
         _ = keymap.Bind("pageup", new ListActions.SelectPageUp(), Open);

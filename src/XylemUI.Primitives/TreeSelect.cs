@@ -336,6 +336,12 @@ public static partial class Primitive
                 Computed<bool> none = Computed.Create(() => _kept.Get() is { Roots.Count: 0 });
                 content = Column(tree, Show(none, () => Elements.Text(() => strings.Get().NoResultsFound)));
             }
+            else
+            {
+                // Tab and Shift+Tab close the tree and move on from the box, as the select's list does (Avalonia's ComboBox.cs
+                // lines 277 to 280); the popup's focus scope would keep them inside it.
+                content = Column(content).PartKeyContext(PrimitiveKeyBindings.TreeSelectListContext).OnActionsOf<SelectAction>(BoxAction);
+            }
 
             return settings.Panel?.Invoke(content) ?? content;
         }
@@ -530,13 +536,19 @@ public static partial class Primitive
         }
 
         // The closed box's keys open the tree (APG's combobox pattern, "Combobox Keyboard Interaction", Down Arrow and Alt + Down
-        // Arrow); Alt+Up, Alt+Down, and F4 also close it.
+        // Arrow); Alt+Up, Alt+Down, and F4 also close it; Tab and Shift+Tab close the open tree and move the focus on from the box.
         private void BoxAction(in ActionEvent<SelectAction> e)
         {
             SelectStep step = e.Action.Step;
             if (step == SelectStep.Toggle)
             {
                 Toggle();
+            }
+            else if (IsOpen && step is SelectStep.CloseAndFocusNext or SelectStep.CloseAndFocusPrevious)
+            {
+                _block.Dismiss();
+                IAction move = step == SelectStep.CloseAndFocusNext ? new FocusActions.Next() : new FocusActions.Previous();
+                _ = _tree.Actions.Dispatch(_tree.Focus.KeyTarget, move);
             }
             else if (!IsOpen && e.TargetNode == (Searches ? _field : _box) && step is SelectStep.Open or SelectStep.Previous or SelectStep.Next)
             {
