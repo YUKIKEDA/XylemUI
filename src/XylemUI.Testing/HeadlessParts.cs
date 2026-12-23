@@ -84,8 +84,8 @@ internal sealed class HeadlessPlatform : IPointerPlatform
 /// Counts the presents of a headless app's frames, and hands each frame to the renderer's target when the app has one; with none,
 /// it draws nothing (design §12.3).
 /// </summary>
-/// <param name="inner">The renderer's target, or <see langword="null"/>.</param>
-internal sealed class HeadlessTarget(IRenderTarget? inner) : IRenderTarget
+/// <param name="renderer">The renderer, whose target is read when a frame draws: it has none before its first size. Or <see langword="null"/>.</param>
+internal sealed class HeadlessTarget(HeadlessRenderer? renderer) : IRenderTarget
 {
     /// <summary>
     /// Gets the number of frames presented.
@@ -94,16 +94,16 @@ internal sealed class HeadlessTarget(IRenderTarget? inner) : IRenderTarget
 
     /// <inheritdoc/>
     public void Draw(ReadOnlySpan<DisplayList> lists, Color clearColor, GlyphAtlas atlas, TextureCache images) =>
-        inner?.Draw(lists, clearColor, atlas, images);
+        renderer?.Target.Draw(lists, clearColor, atlas, images);
 
     /// <inheritdoc/>
     public void CaptureInto(DisplayList list, ImageHandle image, Color clearColor, GlyphAtlas atlas, TextureCache images) =>
-        inner?.CaptureInto(list, image, clearColor, atlas, images);
+        renderer?.Target.CaptureInto(list, image, clearColor, atlas, images);
 
     /// <inheritdoc/>
     public void Present()
     {
-        inner?.Present();
+        renderer?.Target.Present();
         Presents++;
     }
 }

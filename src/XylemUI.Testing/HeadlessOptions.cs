@@ -35,6 +35,19 @@ public sealed record HeadlessOptions
     public WindowBackdrop Backdrop { get; init; } = WindowBackdrop.Solid;
 
     /// <summary>
+    /// Gets the headless screen's one monitor, in physical pixels, whose work area is all of it: a maximized or full screen window
+    /// has its size (<see cref="HeadlessWindow.Placement"/>). (0, 0) to 1920 × 1080 by default.
+    /// </summary>
+    public Rect Screen { get; init; } = new(0, 0, 1920, 1080);
+
+    /// <summary>
+    /// Gets when the app ends by itself, as <see cref="AppOptions.QuitMode"/> of a desktop app (design §6.0.1, "ヘッドレス"):
+    /// <see cref="HeadlessApp.ExitCode"/> then has the code. <see cref="QuitMode.LastWindowClosed"/> by default, so that a test does
+    /// not depend on the OS it runs on.
+    /// </summary>
+    public QuitMode QuitMode { get; init; } = QuitMode.LastWindowClosed;
+
+    /// <summary>
     /// Gets how far one frame of <see cref="HeadlessApp.PumpAndSettle"/> advances the clock; 1/60 of a second by default.
     /// </summary>
     public TimeSpan FrameInterval { get; init; } = TimeSpan.FromTicks(TimeSpan.TicksPerSecond / 60);
