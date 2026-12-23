@@ -415,6 +415,10 @@ async Task LoadAsync()
 
 **破棄の途中（S9 のレビューで追加）:** 破棄の途中の Scope は新しい子を取らない。破棄の途中の Scope が今の Scope のまま（たとえば `Create` の本体が自分の Scope を破棄した）その後始末が Scope や Effect を作ると、それは所有者のない物になり、破棄された Scope より長く生きる。実行中の Effect が自分を破棄した場合、その実行の残りには今の Scope がなく、`OnCleanup` は例外になり、作った Effect は所有者のない物になる。
 
+**破棄の途中の登録（Issue #1166 でオーナーが決定、[コメント 7987464256](https://github.com/YUKIKEDA/XylemUI/issues/1166#issuecomment-7987464256)）:** 後始末の中で、破棄の途中の Scope（今の Scope のまま）へ `Scope.OnCleanup` で登録すると、`InvalidOperationException` になる。その例外は、ほかの後始末の例外と同じく、破棄の `AggregateException` に入る。その Scope のほかの後始末は、そのまま全部走る。受け入れると、登録した物が同じ破棄の中で走り、自分をまた登録する後始末は終わらないからである。
+
+**Computed の計算中の破棄（Issue #1166 でオーナーが決定、同じコメント）:** Computed の計算中に `Scope.Dispose`・`Effect.Dispose`・`Computed<T>.Dispose` を呼ぶと、`InvalidOperationException` になる。計算中の `Signal.Set`・`OnCleanup`・`Scope.Create`・`Effect.Create` と同じく、Computed は副作用を持たないからである。例外は Computed に保持され、`Get` で投げ直す。破棄するはずだった物は残る。ランタイムが自分で行う破棄（Effect の再実行の前の片付け、読み手のいなくなった Computed が上流から外れること）は、アプリの呼び出しではないので、例外にしない。
+
 **後始末の例外の行き先（S9 のレビューで追加）:** `Scope.Dispose` と `Effect.Dispose` は、後始末の例外を `AggregateException` として呼び出し元に投げる。Effect の再実行の前の片付けは呼び出し元がいない（flush の中で起きる）ので、`ErrorReporting` に出どころ `Cleanup` で渡す（§2.2.2「未処理の例外の行き先」）。`using` の中で `Dispose` が例外を投げると、`using` の本体の例外を隠すので、後始末は例外を投げないように書く。`Create` の本体と後始末の両方が例外を投げたときは、本体の例外を先頭にした `AggregateException` にする（本体の例外を失わない）。
 
 **Scope の外の Effect（S9 の Grill でオーナーが決定）:** どの Scope の中でもないところで作った Effect（アプリの起動時の処理など）は許し、`Dispose` で止める。アプリの状態を Scope の外に置けるようにするためである。`ScopeTracker` を有効にしているときは、所有者のない Effect も一覧に出す（Solid は root の外の computation を開発時に警告するだけで、作ることは許している）。
@@ -445,6 +449,7 @@ public readonly record struct TrackedScope(int Id, string Owner, bool IsEffect, 
 - Effect が作った子の Scope と cleanup は、再実行の前と Scope の破棄で片付く。Scope の外の Effect は自分の `Dispose` で cleanup が走る。
 - `Create` の本体が例外を投げると、その Scope は作った物と一緒に破棄され、例外はそのまま出る。
 - 今の Scope のない `OnCleanup` と、Computed の計算中の `OnCleanup` / `Scope.Create` / `Effect.Create` は `InvalidOperationException`。
+- 破棄の途中の Scope への `OnCleanup` と、Computed の計算中の `Scope.Dispose` / `Effect.Dispose` / `Computed<T>.Dispose` は `InvalidOperationException`（Issue #1166）。
 - `ScopeTracker` は有効な間、所有者の名前（既定は `[CallerMemberName]` の呼び出し元）・Effect か・所有されているかを一覧にし、破棄で外れる。無効な間は記録しない。
 - `static` のラムダだけで Scope を作って破棄する定常状態はアロケーション 0（1,000 回）。
 
@@ -2179,7 +2184,58 @@ static Element Preview()
 - **起動の口:** 窓の根は、URI とファイルを OS の既定のアプリで開き、ファイルをエクスプローラで選んで示す口を、鍵 `Launcher.Current`（`Context<ILauncher>`、既定値なし）で置く。HyperlinkButton と文の中のリンクはこれを引き、テストは偽物を `Provide` で木の一部に置ける（§6.0「URI を開く口」は行 PL2、「ファイルを開く口と選んで示す口」は行 PL3。行 PL2 の名前 `IUriLauncher`・`UriLauncher.Current` を、行 PL3 で改めた）
 - **テストとウィンドウ:** テスト用の入口は足さない。テストは、アプリと同じ書き方で根の関数を包む（`HeadlessApp.StartAsync(() => FluentTheme.Current.Provide(sig, () => …))`）。テーマの根の包みは、`HeadlessOptions.RootWrapper` で渡す（行 TH1、§13.2「テーマの鍵」）。ウィンドウは、根でロケールと OS の見た目と、窓ごとの `WindowSurface` を置く（行 LC1 と TH1。§4.11「配り方」、§13.2「OS の見た目（Core）」と「根の箱」）。値がシグナルの鍵（上の「値が無い時」）を根で置く所は、デスクトップとヘッドレスの両方が使う窓の核の根（`src/XylemUI.Core/Platform/WindowCore.cs` 161〜211 行目の `Mount`。行 PL1 の前は `DesktopWindow` と `HeadlessApp` がそれぞれ `Mount` を持っていた）であり、テストはアプリと同じ値を引く。ウィンドウが置くには、鍵と値の型が `XylemUI.Desktop` と `XylemUI.Testing` から見える層に要る。ロケールと OS の見た目（`SystemAppearance`）は Core の型である。テーマの鍵と値の型（`FluentTheme`）は Theme.Fluent に置く。デスクトップの窓は、アプリが `[assembly: WindowTheme(typeof(FluentRoot))]` で選んだ時だけ、生成したモジュール初期化子が書いた根の包みを通して置き、ヘッドレスの窓は `HeadlessOptions.RootWrapper` の包みを通して置く（行 TH1、§13.2「テーマの鍵」。層を決めるのは行 TH1 だと PR #839 のレビューで決め、Issue #879 の Grill でオーナーが決定。包みの付け方は PR #882 のレビューの後、同じ Grill でオーナーが決定）
 
-**ホットリロード:** 開発時の JIT 実行で .NET Hot Reload を使う。`[MetadataUpdateHandler]` で更新通知を受け取り、変更された型のメソッドから作られた部分木を作り直す（部分木を特定できない場合はウィンドウのルートから作り直す）。**保持されるのは、コンポーネント関数の外（アプリ側の状態オブジェクト等）で持っている Signal だけ**で、コンポーネント関数内のローカル Signal は作り直しで失われる。関数は1度しか実行されないため、ローカル変数を再実行をまたいで引き継ぐには Compose の位置メモ化のような仕組みが必要になり、v1 の対象外とする。入力中のフォームの内容を保ちたい場合は、その Signal を関数の外に置く。**見直し（Issue #54）:** ローカル状態を残さない理由が仕組みの規模で、要件と比べていない。Flutter のホットリロードは `State` を保ったまま差し替えるので、行 H1 で Flutter を基準に決め直す。動いているアプリの木とフレームを見る道具は §12.6 にある。
+**ホットリロード（行 H1 の Grill、Issue #1752。問い 1〜4・6・7 と、戻す場所と乗せている印は 2026-12-23 にオーナーが決定）:** 開発時の JIT 実行で .NET Hot Reload（`dotnet watch`）を使い、書き換えた後もコンポーネント関数のローカルな Signal を残す。決め直す前は、ローカルな Signal を残さなかった。その理由は仕組みの規模で、要件と比べていなかった（Issue #54）。
+
+- **届くもの:** 更新は `[MetadataUpdateHandler]` の `ClearCache`・`UpdateApplication` で受ける（dotnet/runtime release/10.0 の `MetadataUpdateHandlerAttribute.cs` 13〜23 行目）。渡されるのは変えた型と足した型だけで、メソッドは渡されない（dotnet/sdk release/10.0.1xx の `HotReloadAgent.cs` 231〜250 行目）。Issue #1752 のスパイクでも、ラムダとローカル関数は、外の型か入れ子のクロージャの型として届いた。
+- **どこから作り直すか（問い 4）:** 更新のたびに、開いている窓すべてを窓の根から作り直す。届くのは型だけで、`Child()` のような普通のメソッドの呼び出しは、フレームワークから見えない。そのため、部分木だけを作り直すと、別の型にある子の関数の書き換えを取りこぼす。Flutter も木全体を build し直す（`Element.reassemble`、Flutter 3.47.8 の `framework.dart` 3767〜3772 行目）。
+- **残す Signal（問い 1）:** コンポーネント関数の中で `Signal.Create`・`Signal.CreateList` で作った Signal を残す。Flutter は要素が持つ `State` を残す（同 5955〜5958 行目）。作り直した関数が同じ Signal を作る所では、新しい Signal を作らず、前の Signal を値ごと返す。変数の名前と型はそのままで初めの値だけを書き換えた時も、今の値を残す（2026-12-23 にオーナーが決定、[Issue #1752 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1752#issuecomment-7993572659)）。Flutter は `State` を残したまま、reassemble の後に `build` を呼び直す（`framework.dart` 1040〜1042 行目、`StatefulElement.reassemble` は 5955〜5958 行目）。React は、`useState` の初めの値の文字列が変わると状態を捨てる（facebook/react main の `ReactFreshBabelPlugin.js` 428〜436 行目）。
+- **同じ Signal の見分け方（問い 2）:** 見分ける名前は、それを作るメソッドの名前、作った Signal を入れる変数の名前、値の型である。React も、フックの呼び出しを左辺の名前で見分ける（facebook/react main の `ReactFreshBabelPlugin.js` 423〜425 行目）。Compose は、関数のキーを名前の道筋から作る（JetBrains/kotlin master の `DurableFunctionKeyTransformer.kt` 134〜138 行目）。
+  - **キーの形（内部の選択）:** キーは、次の 3 つの組である。
+    1. 呼び出しの名前: 生成器がビルドの時に、呼び出しの場所ごとに決める（下の表）
+    2. Scope のキー: その `Signal.Create` を呼んだ時の、今の Scope のキー（下の表）
+    3. 回数: 同じ Scope の中で、同じ呼び出しの名前の Signal を作った何回目か（0 から数える）
+  - アプリから見えるのは「呼んだ場所ごとに、それぞれの Signal が残る」ことだけで、問い 2 の見分け方は変わらない。Scope のキーと回数を足すのは、同じ関数を 2 か所で呼んだ時と、ループの中で呼んだ時に、別々の Signal にするためである。スパイクでは、名前だけのキーで 2 回呼んだ `Child()` が、同じ Signal を受け取った（[Issue #1752 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1752#issuecomment-7993572659)）。
+  - **呼び出しの名前（内部の選択）:** 「型.メンバー/名前:値の型」と書く。メンバーは、呼び出しを囲むメソッド・プロパティ・コンストラクターで、ラムダとローカル関数は、その外のメンバーにまとめる。
+
+    | 書き方 | 名前 | 例のキー |
+    | --- | --- | --- |
+    | `var count = Signal.Create(0);` | 変数の名前 | `Counter.Root/count:int` |
+    | フィールドかプロパティの初期化子（`private readonly Signal<bool> _open = Signal.Create(false);`） | フィールドかプロパティの名前。メンバーは型そのもの | `AutoCompleteState/_open:bool` |
+    | 代入（`x = Signal.Create(…)`、`_f ??= Signal.Create(…)`） | 代入する先の名前 | `TextFieldState.Can/_canEpoch:int` |
+    | 引数（`F(Signal.Create(0))`） | 呼ぶメソッドの名前と、引数の名前 | `Counter.Root/F.value:int` |
+    | `return Signal.Create(…)` と、式の本体（`=> Signal.Create(…)`） | `return` | `Counter.Make/return:int` |
+    | ほか（配列の要素、条件の式の中など） | そのメンバーの中で、名前の無い呼び出しを、ソースの順に数えた番号 | `Counter.Root/#1:int` |
+
+    最後の行だけは、前に名前の無い呼び出しを足すと番号がずれる。ずれても、値の型が違えば初めの値で作り直す。型が同じなら、別の値が入ることがある。
+  - **Scope のキー（内部の選択）:** Scope のキーは、親の Scope のキーに、その Scope を作った物の印を足したものである。
+
+    | Scope | 足す印 | 並べ替えた時 |
+    | --- | --- | --- |
+    | 窓の根 | 窓を開いた時に振る通し番号。アプリの中で 1 から数え、閉じた窓の番号は使い直さない。窓の一覧（行 MW1）の中の位置は使わない | 前の窓を閉じても、後ろの窓の番号は変わらない。一覧の位置にすると、閉じた窓より後ろの窓の位置が 1 つずつ前にずれ、別の窓の Signal を受け取る |
+    | `Show` の分かれ（`render` と `fallback`） | 親の中で、その種類の Scope を作った何番目か、と分かれ | 前に `Show` を足すとずれる。ずれた Scope の Signal は、呼び出しの名前が合う物だけが前の値を受け取る |
+    | `For` の行 | `For` の何番目かと、行の項目のキー（`For` と `ListSignal` が持つ `key` の値。`Equals` で比べる） | 並べ替えても、項目のキーで同じ行の Signal を受け取る。消えた項目の行の Signal は捨てる |
+    | `Popup` の中身、ほかの部品が作る Scope | 親の中で、その種類の Scope を作った何番目か | `Show` と同じ |
+    | Effect の Scope | 持たない（Effect は作り直すので、中で作った Signal は残さない） | — |
+
+    Compose も、関数の中のグループを、関数の始まりからのソースの位置で見分ける（`ComposableFunctionBodyTransformer.kt` 2002〜2023 行目）。前にグループを足すと位置がずれるのは、Compose も同じである。
+  - **Scope の外の Signal:** 窓の根の関数の外（`XylemApp.Run` の `start` や、静的なフィールド）で作った Signal は、作り直しで作り直されないので、そのまま残る。Scope の外で作り直しの間に呼ばれた `Signal.Create` は、前の Signal を探さずに新しく作る。
+  - **キーを付ける所（2026-12-23 にオーナーが推奨の案を選んで決定、[Issue #1752 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1752#issuecomment-7994084724)）:** アプリのコードだけでなく、XylemUI の部品の中の `Signal.Create`（例: AutoComplete の候補の一覧の `_open`、`src/XylemUI.Primitives/AutoComplete.cs` 161 行目）にもキーを付け、部品が中に持つ状態も残す。Flutter は、アプリとライブラリのウィジェットを区別せず、どの `State` も型と位置で残す（`Widget.canUpdate`、`framework.dart` 382〜384 行目）。
+  - **生成器が書く物（内部の選択。部品の中の状態を残す決定から決まる）:** XylemUI の生成器が、`Signal.Create`・`Signal.CreateList` の呼び出しごとに `[InterceptsLocation]` を書き、キーを渡して前の Signal を探す関数へ呼び替える。部品のパッケージは Release でビルドするので、インターセプターはどの構成でも書く。その本体は `if (MetadataUpdater.IsSupported)` で囲み、外では今の `Signal.Create` を呼ぶ。NativeAOT ではこの枝の中身とキーの文字列が exe に残らない（Issue #1752 のスパイク `HotReloadAot1752`）。Scope のキーと回数は、Scope の横の表に持ち、この表も `IsSupported` の時だけ作る。
+  - インターセプターのメソッドの名前は、キーから作る（内部の選択）。リストの順番から作ると、書き換えていないメソッドの IL が前と同じ名前を呼び続けるので、別の場所の Signal を受け取る（スパイクで、前に Signal を 1 つ足すと、書き換えていない `Child()` が別の関数の Signal を受け取った。[Issue #1752 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1752#issuecomment-7993572659)）。
+  - スパイクでは、次の書き換えで `dotnet watch` が差分を当て、Signal が残った: ラムダの書き換え、呼び出しの上の行の書き換え、前への Signal の追加、`Show` に渡したラムダの中の Signal。変数の名前と型を変えた Signal だけが、初めの値で作り直された。
+- **合わない Signal（問い 3）:** 変数の名前か型が変わった Signal だけを、初めの値で作り直す。同じ関数のほかの Signal は残す。React は、シグネチャが変わると部品の状態をすべて捨てる（`ReactFreshRuntime.js` 145〜176 行目）。React のフックは順番でつながっているが、XylemUI の Signal は互いに独立した値である。前の木にあって、作り直した木に無い Signal は捨てる。
+- **Effect と Computed（内部の選択）:** 作り直しでは、前の木の Effect と Computed の後始末をして、新しいコードで作り直す。理由は 2 つある。書き換えた所がその中身かもしれないこと。もう 1 つは、書き換えたラムダが新しいメソッドに替わることがあり、その時は前のデリゲートを呼べなくなること（スパイクの #2 で `<Child>b__0#2` と `HotReloadException` が届いた）。値を持つのは Signal なので、作り直しても見える状態は変わらない。前の Effect を残す形は、書き換えた本体を走らせないことがあるので、使える 2 つ目の形にならない。
+- **フォーカス、キャレット、スクロール（問い 6）:** 残す。作り直す前に、フォーカスのあるノード、文字の欄のキャレットと選択の範囲、スクロールの位置を、木の中の場所で覚える。作り直した後、同じ場所に同じ種類のノードがあれば、その値を戻す（2026-12-23 にオーナーが推奨の案を選んで決定、[Issue #1752 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1752#issuecomment-7996810103)）。場所は、Scope のキーと、その Scope の中のノードの子の順の道筋である。一覧の行（`For` の行）は項目のキーで探し（上の Scope のキーの表）、ほかは並びの順で探す。そのため、前に部品を足すと、戻らないことがある。Flutter も、同じ場所の部品を、種類とキーが同じなら同じ物とみなす（`Widget.canUpdate`、Flutter 3.47.8 の `framework.dart` 382〜384 行目）。ポインタを乗せている・押しているは、Signal でなくノードの印（`src/XylemUI.Core/Input/PseudoState.cs` 18・23 行目）なので、作り直すと消える。乗せている印は、作り直した後に最後のポインタの位置で当たり判定をやり直して、すぐに戻し、押している途中の押下は取り消す（2026-12-23 にオーナーが推奨の案を選んで決定、[Issue #1752 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1752#issuecomment-7996810773)）。押下は、押した時のノードが作り直しで無くなるので続けられない。Flutter も、描いた後に `updateAllDevices` でポインタの下を調べ直す（Flutter 3.47.8 の `packages/flutter/lib/src/rendering/binding.dart` 559〜575 行目）。開いているポップアップは、その開閉の Signal が残るので、何もしなくても開いたまま残る。
+- **例外（問い 7）:** 作り直しの途中で例外が出たら、作りかけの木を捨てて、前の画面と前の Signal を残す。例外は今のエラーの知らせ（§2.2「未処理の例外の行き先」の `ErrorReporting`）に渡す。新しい公開 API は足さない。
+- **受け付けない書き換え:** 次の書き換えは Roslyn が受け付けず、`dotnet watch` がアプリを起動し直す。起動し直すと、状態はすべて消える。これは XylemUI からは変えられない。
+  - 構造体へのフィールドの追加（dotnet/roslyn main の `RudeEditKind.cs` 47 行目 `InsertOrMoveStructMember`）。
+  - 静的なフィールドの初期化子と、静的コンストラクターの書き換え（`AbstractEditAndContinueAnalyzer.cs` 4134〜4148 行目）。
+  - スパイクでは、`const` の値の書き換えと、メッセージの ARB への新しいキーの追加も、起動し直しになった。ARB の既存の値の書き換えは、生成された型の差分として当たった。
+- **テーマの値（内部の選択）:** Fluent のテーマの大きさと色は、`const` と `static readonly` をやめ、式の本体のプロパティ（`public static float Height => 44;`）で書く。`const` や静的な初期化子の書き換えは起動し直しになるが、プロパティの書き換えはメソッドの書き換えとして当たり、作り直しで新しい値を読む（スパイクの #20・21）。NativeAOT の Release では、定数を返すプロパティの getter は呼び出し元にインライン化され、exe にメソッドとして残らない（Issue #1752 のスパイク `HotReloadAot1752` の map ファイル）。アプリから見える振る舞いは変わらない。
+- **発行した exe:** ホットリロードのコードは、すべて `MetadataUpdater.IsSupported` で囲む。この値は、NativeAOT では常に false である（dotnet/runtime の nativeaot の `MetadataUpdater.cs` 15〜16 行目）。SDK は Debug 以外でこの機能を切る（dotnet/sdk の `Microsoft.NET.Sdk.targets` 156〜157 行目）。その時、トリマーは `MetadataUpdateHandlerAttribute` を取り除く（`ILLink.LinkAttributes.Shared.xml` 45〜48 行目）。スパイクで Release の NativeAOT として発行すると、`IsSupported` の枝の中身とハンドラーは exe に残らなかった。Release でもインターセプターは書く（部品のパッケージのため）。その本体は、`IsSupported` の外の枝で今の `Signal.Create` を呼ぶだけである。NativeAOT では `IsSupported` が定数の false に畳まれるので、インターセプターは `Signal.Create` の 1 回の呼び出しになる見込みである。スパイクは枝の中身が消えることだけを確かめたので、インターセプターごと畳まれることと、`Signal.Create` の速さが変わらないことは、行 H1a の終わりの条件で、発行した exe の地図のファイルとベンチで確かめる。
+- **実装の PR:** 5 つに分ける（roadmap の H1a〜H1e）。実装の 1 つ目は生成器とインターセプター、2 つ目は窓の根から作り直す更新のハンドラー、3 つ目はフォーカス・キャレット・スクロールを残すこと、4 つ目はテーマの値のプロパティ、5 つ目は作り直しの途中の例外で前の画面を残すことである。1 つ目、2 つ目の順に入れ、3 つ目と 5 つ目は 2 つ目の後に入れる。4 つ目は 2 つ目と並べて入れられる
+- **ほかのフレームワーク:** Avalonia 12.1.4（Avalonia.Base、Avalonia.Controls、Skia、Windows）と GPUI（zed の crates/gpui）には、ホットリロードの仕組みが無い（`MetadataUpdateHandler`、`subsecond`、`hot_reload` を検索して 0 件）。Compose のホットリロードは、中身を捨ててから作り直すので、`remember` の状態は残らない（androidx-main の `Recomposer.kt` 459〜464・471〜489 行目）。
+- **道具:** 動いているアプリの木とフレームを見る道具は §12.6 にある。
 
 **MVVM との互換:** `INotifyPropertyChanged` や CommunityToolkit.Mvvm / ReactiveProperty との橋渡しは v1 では提供しない（D3 の Grill でオーナーが決定、Issue #441）。理由は 3 つある。§0 の要件に、MVVM も Avalonia からの移行も無い。比べた 3 つのうち Flutter と GPUI は MVVM の層を持たず、それぞれの状態の仕組みで書く（Flutter の `ChangeNotifier`、`packages/flutter/lib/src/foundation/change_notifier.dart` 139 行目。GPUI の `Entity` と `notify`、`crates/gpui/src/app/context.rs` 221 行目）。XylemUI では Signal がそれに当たる。利用者は公開の API だけでつなげる。`PropertyChanged` を購読し、受けた値で `Signal.Set` を呼べばよい（UI スレッドの外の通知は `IUiDispatcher.Post` を通す）。互換のパッケージは、v1.0 の後の行 MV1 で作る。
 

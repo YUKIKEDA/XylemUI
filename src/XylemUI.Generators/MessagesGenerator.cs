@@ -361,14 +361,8 @@ public sealed class MessagesGenerator : IIncrementalGenerator
         string shownName
     )
     {
-        private static readonly HashSet<string> Reserved = new(StringComparer.Ordinal)
+        private static readonly HashSet<string> Reserved = new(MessagesWriter.PublicMembers, StringComparer.Ordinal)
         {
-            "Use",
-            "SupportedLocales",
-            "UntranslatedFor",
-            "Tables",
-            "Use24HourFormat",
-            "Override",
             "Equals",
             "GetHashCode",
             "ToString",
@@ -398,7 +392,14 @@ public sealed class MessagesGenerator : IIncrementalGenerator
                 return null;
             }
 
-            string full = space is null ? name! : space + "." + name;
+            // C# allows no member with the name of its class (CS0542).
+            if (MessagesWriter.IsMemberOfBase(name!))
+            {
+                Report(MessageDiagnostics.BadDeclaration, attribute, shown, "names the class '" + name + "' as the generator names a member of it");
+                return null;
+            }
+
+            string full = Full(space, name!);
             if (!names.Add(full))
             {
                 Report(MessageDiagnostics.BadDeclaration, attribute, shown, "names the class '" + full + "' of another dictionary of the assembly");
@@ -461,6 +462,18 @@ public sealed class MessagesGenerator : IIncrementalGenerator
                 return null;
             }
 
+            foreach (Bundle bundle in bundles)
+            {
+                string locale = MessagesWriter.ClassOf(full, bundle);
+                if (!names.Add(locale))
+                {
+                    string wrong =
+                        "has the locale '" + bundle.Locale.Tag + "', whose class '" + locale + "' is one of another dictionary of the assembly";
+                    Report(MessageDiagnostics.BadDeclaration, attribute, shown, wrong);
+                    return null;
+                }
+            }
+
             CheckLanguages(bundles);
 
             // The entry of each bundle comes first: a plural's categories are those of the locale's rules (XYLEM023, XYLEM024).
@@ -473,7 +486,7 @@ public sealed class MessagesGenerator : IIncrementalGenerator
                 }
             }
 
-            List<MessageDefinition> messages = ReadTemplate(templateBundle, name!);
+            List<MessageDefinition> messages = ReadTemplate(templateBundle, name!, bundles);
             if (_failed)
             {
                 return null;
@@ -592,7 +605,7 @@ public sealed class MessagesGenerator : IIncrementalGenerator
                 }
             }
 
-            List<MessageDefinition> messages = ReadTemplate(templateBundle, translations.Name);
+            List<MessageDefinition> messages = ReadTemplate(templateBundle, translations.Name, bundles);
             if (_failed)
             {
                 return null;
@@ -800,7 +813,7 @@ public sealed class MessagesGenerator : IIncrementalGenerator
             }
         }
 
-        private List<MessageDefinition> ReadTemplate(Bundle template, string className)
+        private List<MessageDefinition> ReadTemplate(Bundle template, string className, List<Bundle> bundles)
         {
             var messages = new List<MessageDefinition>();
             var members = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -821,6 +834,18 @@ public sealed class MessagesGenerator : IIncrementalGenerator
                         location,
                         message.Key,
                         "makes the member name '" + member + "', which the dictionary's class has already"
+                    );
+                    continue;
+                }
+
+                // The class would override a member of its own name (CS0542). The template's class overrides nothing.
+                if (bundles.Find(bundle => !ReferenceEquals(bundle, template) && MessagesWriter.ClassOf(className, bundle) == member) is { } locale)
+                {
+                    Report(
+                        MessageDiagnostics.BadKey,
+                        location,
+                        message.Key,
+                        "makes the member name '" + member + "', which the class of the locale '" + locale.Locale.Tag + "' has already"
                     );
                     continue;
                 }
