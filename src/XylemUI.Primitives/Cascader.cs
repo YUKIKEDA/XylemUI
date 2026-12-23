@@ -1,3 +1,4 @@
+using XylemUI.Text;
 using static XylemUI.Elements;
 using NodeHandle = XylemUI.Handle<XylemUI.UiNode>;
 
@@ -90,9 +91,21 @@ public static partial class Primitive
         // The columns' node, whose height the search's results take, as Ant Design's results are one column of the columns' height.
         private NodeHandle _columns;
 
+        // The locale provided where the cascader is made, whose language its columns measure their texts in.
+        private IReadOnlySignal<Locale>? _locale;
+
         public Element Build()
         {
             Element box = Box(Elements.Text(BoxText));
+            _ = Localization.Locale.TryUseInside(out _locale);
+            if (settings.Dress is { } dress)
+            {
+                // The path's text takes the width the trailing part leaves, as a select's value does.
+                Element content = Row(box.FlexGrow(1).MinWidth(0)).FlexGrow(1).MinWidth(0);
+                box = settings.Trailing is { } trailing ? Row(content, trailing()) : Row(content);
+                dress(box, content, default, _open);
+            }
+
             _tree = box.Tree!;
             _box = box.Node;
             _block = PopupBlock.Create(
@@ -100,7 +113,7 @@ public static partial class Primitive
                 _box,
                 _open,
                 List,
-                new PopupOptions { Placement = PopupPlacement.Below, ConsumeOutsidePress = true },
+                new PopupOptions { Placement = settings.Placement, ConsumeOutsidePress = true },
                 _ => _tree.Focus.FocusFirstIn(_list)
             );
             _tree.SetPartAccessibility(_box, Roles.ComboBox);
@@ -149,7 +162,7 @@ public static partial class Primitive
             if (settings.Search)
             {
                 Computed<bool> searching = Computed.Create(() => _search.Get().Length > 0);
-                content = Column(SearchField(_search), Show(searching, Results, Columns));
+                content = Column(settings.SearchField?.Invoke(_search) ?? SearchField(_search), Show(searching, Results, Columns));
             }
             else
             {
@@ -177,10 +190,30 @@ public static partial class Primitive
                     IsEnabled = settings.IsEnabled,
                     OnInvoke = Invoked,
                     ChildrenAt = (depth, item) => Source(_shown.Peek(), depth + 1, item),
+                    ScrollBars = settings.ScrollBars,
+                    DressColumn = settings.DressColumn,
+                    FitWidth = settings.FitColumns is { } fit ? (box, items) => FitWidth(fit, box, items) : null,
                 }
             );
+            settings.DressColumns?.Invoke(view);
             _columns = view.Node;
             return view;
+        }
+
+        // A column's width from its texts: the widest with what a row adds, between the least and the most. The measuring stops at
+        // the first text that reaches the most, and keeps nothing for an item; it runs again for the locale's new language.
+        private float FitWidth(CascaderColumnFit fit, NodeHandle box, IReadOnlyList<T> items)
+        {
+            TextLanguage language = _locale is { } locale ? TextLanguage.FromTag(locale.Get().ToLanguageTag()) : TextLanguage.FromTag("und");
+            float around = fit.Around();
+            float room = fit.Most - around;
+            float widest = 0;
+            for (int i = 0; i < items.Count && widest < room; i++)
+            {
+                widest = Math.Max(widest, _tree.TextWidth(box, textOf(items[i]), language));
+            }
+
+            return Math.Clamp(widest + around, fit.Least, fit.Most);
         }
 
         // A row of the columns: the app's look, which a click chooses and, with the option, the pointer opens.
@@ -374,7 +407,11 @@ public static partial class Primitive
             return Column(
                 Show(
                     none,
-                    () => Elements.Text(() => strings.Get().CascaderNotFoundLabel),
+                    () =>
+                    {
+                        Element text = Elements.Text(() => strings.Get().CascaderNotFoundLabel);
+                        return settings.NotFound?.Invoke(text) ?? text;
+                    },
                     () =>
                         ListBox(
                                 results,
@@ -386,6 +423,7 @@ public static partial class Primitive
                                     IsEnabled = static r => r.IsEnabled,
                                     TextOf = static r => r.Text,
                                     OnInvoke = k => Choose(k.Keys),
+                                    ScrollBars = settings.ScrollBars,
                                 }
                             )
                             .Height(height)

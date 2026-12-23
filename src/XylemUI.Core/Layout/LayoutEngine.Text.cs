@@ -66,6 +66,15 @@ internal static partial class LayoutEngine
         return size;
     }
 
+/// <summary>
+    /// Returns the width of a text leaf's lines at a max-content space, as the layout measures it, without committing an entry.
+    /// </summary>
+    /// <param name="context">The text tools.</param>
+    /// <param name="leaf">The text and its caches.</param>
+    /// <returns>The width.</returns>
+    internal static float MaxContentWidth(TextContext context, TextLeaf leaf) =>
+        MeasureText(context, leaf, OptionalSize.None, new AvailableSize(AvailableSpace.MaxContent, AvailableSpace.MaxContent), commit: false).Size.Width;
+
 #if DEBUG
     // The width of a text leaf's lines at a min-content or max-content space, broken into an entry of the context's own: the
     // Debug check of the content widths (VerifyIntrinsicWidths) leaves the leaf's cache as the layout made it.
