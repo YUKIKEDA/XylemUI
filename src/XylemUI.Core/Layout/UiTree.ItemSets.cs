@@ -1,5 +1,3 @@
-using NodeHandle = XylemUI.Handle<XylemUI.UiNode>;
-
 namespace XylemUI;
 
 /// <content>
