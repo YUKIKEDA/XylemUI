@@ -82,6 +82,93 @@ public sealed class LayoutAbsoluteFlexFitTests(UiThreadFixture ui)
             Assert.Equal((expectedStartOfC, 6f), row ? (item.X, item.Width) : (item.Y, item.Height));
         });
 
+    /// <summary>
+    /// A wrapping container breaks its lines at a definite main size; a main size from its content breaks them at its maximum,
+    /// or not at all (CSS Flexbox §9.3).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - F as above, wrapping, with the styles of the case; absolute in the 800 x 600 window, or in a block 50 wide for the cases
+    ///   that start with "block". The items' outer lengths are 100, -10, and -4: 86 in all.
+    ///
+    /// Steps:
+    /// - Lay the tree out.
+    ///
+    /// Expected (Chrome):
+    /// - A definite main size of 86 (a height of 86, the insets top 0 and bottom 514, left 0 and right 714) or a maximum of 50
+    ///   breaks the line after A: B and C start a second line at -10 and -20.
+    /// - An automatic height, a maximum of 200, an inset on one side only, and fit-content keep one line: C at 80.
+    /// - In a block, a keyword minimum (min-content, the largest item: 100) with a maximum of 50 makes F 100 high, broken at 50.
+    /// </remarks>
+    [Theory]
+    [InlineData("column max-height 200", 86, 80)]
+    [InlineData("column max-height 50", 50, -20)]
+    [InlineData("column height 86", 86, -20)]
+    [InlineData("column top and bottom", 86, -20)]
+    [InlineData("column top", 86, 80)]
+    [InlineData("column height fit-content", 86, 80)]
+    [InlineData("row left and right", 86, -20)]
+    [InlineData("block column min-content max-height 200", 86, 80)]
+    [InlineData("block column min-content max-height 50", 100, -20)]
+    public void WrappingContainer_BreaksAtADefiniteSizeOrItsMaximum(string scene, float expectedLength, float expectedStartOfC) =>
+        ui.Invoke(() =>
+        {
+            bool row = scene.StartsWith("row", StringComparison.Ordinal);
+            bool inBlock = scene.StartsWith("block", StringComparison.Ordinal);
+            LayoutStyle style = new()
+            {
+                Algorithm = new LayoutAlgorithm.Flex(
+                    new FlexProps { Direction = row ? FlexDirection.Row : FlexDirection.Column, Wrap = FlexWrap.Wrap }
+                ),
+                Position = inBlock ? Position.Relative : Position.Absolute,
+                Width = inBlock ? Length.Px(50) : Length.Auto,
+            };
+            style = scene switch
+            {
+                "column max-height 200" => style with { MaxHeight = Length.Px(200) },
+                "column max-height 50" => style with { MaxHeight = Length.Px(50) },
+                "column height 86" => style with { Height = Length.Px(86) },
+                "column top and bottom" => style with
+                {
+                    Inset = new(LengthPercentageAuto.Auto, LengthPercentageAuto.Px(0), LengthPercentageAuto.Auto, LengthPercentageAuto.Px(514)),
+                },
+                "column top" => style with
+                {
+                    Inset = new(LengthPercentageAuto.Auto, LengthPercentageAuto.Px(0), LengthPercentageAuto.Auto, LengthPercentageAuto.Auto),
+                },
+                "column height fit-content" => style with { Height = Length.FitContent },
+                "row left and right" => style with
+                {
+                    Inset = new(LengthPercentageAuto.Px(0), LengthPercentageAuto.Auto, LengthPercentageAuto.Px(714), LengthPercentageAuto.Auto),
+                },
+                "block column min-content max-height 200" => style with { MinHeight = Length.MinContent, MaxHeight = Length.Px(200) },
+                "block column min-content max-height 50" => style with { MinHeight = Length.MinContent, MaxHeight = Length.Px(50) },
+                _ => throw new ArgumentOutOfRangeException(nameof(scene), scene, null),
+            };
+            var tree = new UiTree();
+            NodeHandle root = tree.CreateNode(inBlock ? new LayoutStyle() : Row());
+            NodeHandle f = Box(tree, root, style);
+            Box(tree, f, Long(row, 100, start: 0));
+            Box(tree, f, Long(row, 0, start: -10));
+            NodeHandle c = Box(
+                tree,
+                f,
+                new LayoutStyle
+                {
+                    Margin = row ? EdgeInsets.Margin(-10, 0, 0, 0) : EdgeInsets.Margin(0, -10, 0, 0),
+                    Padding = row ? EdgeInsets.Px(5, 0, 0, 0) : EdgeInsets.Px(0, 5, 0, 0),
+                    Border = row ? EdgeInsets.Px(0, 0, 1, 0) : EdgeInsets.Px(0, 0, 0, 1),
+                }
+            );
+
+            LayOut(tree, root, 800, 600);
+
+            Rect container = tree.GetRect(f);
+            Rect item = tree.GetRect(c);
+            Assert.Equal(expectedLength, row ? container.Width : container.Height);
+            Assert.Equal(expectedStartOfC, row ? item.X : item.Y);
+        });
+
     // A box `length` long along the main axis with a start margin.
     private static LayoutStyle Long(bool row, float length, float start) =>
         row

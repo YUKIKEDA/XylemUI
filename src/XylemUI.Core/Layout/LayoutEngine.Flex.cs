@@ -616,7 +616,9 @@ internal static partial class LayoutEngine
     private static int CollectFlexLines(in FlexConstants constants, AvailableSize available, Span<FlexItem> items, Span<FlexLine> lines)
     {
         bool row = constants.Row;
-        if (!constants.Wrap || !constants.KnownMainSizeIsDefinite)
+        // A known main size that is not definite is the container's size from its content: a row's items keep one line, and a
+        // column breaks at its maximum if it has one (CSS Flexbox §9.3; Chrome, Issue #1333).
+        if (!constants.Wrap || (!constants.KnownMainSizeIsDefinite && (row || float.IsNaN(constants.Max.Main(row)))))
         {
             lines[0] = new FlexLine { Start = 0, Count = items.Length };
             return 1;
