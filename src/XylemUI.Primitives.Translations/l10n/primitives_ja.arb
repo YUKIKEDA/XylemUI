@@ -18,6 +18,7 @@
   "calendarWeekNumberLabel": "週",
   "cancelButtonLabel": "キャンセル",
   "@cancelButtonLabel": {"x-xylem-flutter": "material"},
+  "cascaderNotFoundLabel": "結果がありません",
   "clearButtonTooltip": "テキストを消去",
   "@clearButtonTooltip": {"x-xylem-flutter": "material"},
   "closeButtonLabel": "閉じる",

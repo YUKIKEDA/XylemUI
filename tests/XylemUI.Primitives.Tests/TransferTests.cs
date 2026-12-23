@@ -1,3 +1,4 @@
+using System.Numerics;
 using XylemUI.Testing;
 using XylemUI.Testing.XUnit;
 using static XylemUI.Elements;
@@ -114,7 +115,8 @@ public sealed class TransferTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A one-way transfer whose item i3 cannot be chosen, with i1, i2, and i3 chosen.
+    /// - A one-way transfer whose item i3 cannot be chosen, with i1, i2, and i3 chosen; with and without a function that makes the
+    ///   target rows.
     ///
     /// Steps:
     /// - Read whether the button that moves left and the target's check box exist, and whether i1's remove button takes the focus,
@@ -124,14 +126,19 @@ public sealed class TransferTests
     ///
     /// Expected:
     /// - Neither exists, and the remove button takes no focus; {i2 i3}; {i3} with the focus in the target list; {i3}, disabled; {i3}.
+    ///   The function, when given, made the target rows; without it, it was not called.
     /// </remarks>
+    /// <param name="arranged">Whether a theme's function makes the target rows.</param>
     /// <returns>A task that completes when the test ends.</returns>
-    [UiFact]
-    public async Task OneWay_RowsHaveRemoveButtons_EnterRemoves_NotWhatCannotBeChosen()
+    [UiTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task OneWay_RowsHaveRemoveButtons_EnterRemoves_NotWhatCannotBeChosen(bool arranged)
     {
         await using Scene scene = await Scene.StartAsync(
             new TransferOptions<string> { OneWay = true, IsEnabled = s => s != "i3" },
-            chosen: ["i1", "i2", "i3"]
+            chosen: ["i1", "i2", "i3"],
+            arranged: arranged
         );
         bool noLeft = scene.MoveLeft.IsNone;
         bool removeTakesFocus = scene.IsFocusable(scene.Remove("i1"));
@@ -159,6 +166,7 @@ public sealed class TransferTests
         Assert.Equal("{i3}", third);
         Assert.True(scene.IsDisabled(scene.Remove("i3")));
         Assert.Equal("{i3}", scene.Target());
+        Assert.Equal(arranged, scene.Arranged > 0);
     }
 
     /// <summary>
@@ -420,13 +428,13 @@ public sealed class TransferTests
     /// <remarks>
     /// Preconditions:
     /// - Transfers whose Panel returns the list alone, whose Panel puts the list before the header, and whose Buttons puts the
-    ///   button that moves left first.
+    ///   button that moves left first; a one-way transfer with "a" chosen whose RemovableRow returns a row without the button.
     ///
     /// Steps:
-    /// - Make each.
+    /// - Make each, and lay it out.
     ///
     /// Expected:
-    /// - InvalidOperationException each time.
+    /// - InvalidOperationException each time: when the transfer is made, or, for the row, when the list makes it in layout.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -434,26 +442,156 @@ public sealed class TransferTests
     {
         var items = Signal.Create<IReadOnlyList<string>>(["a", "b"]);
         var target = Signal.Create<IReadOnlySet<string>>(new HashSet<string>());
+        var chosen = Signal.Create<IReadOnlySet<string>>(new HashSet<string> { "a" });
         TransferOptions<string>[] broken =
         [
             new() { Panel = look => look.List },
             new() { Panel = look => Column(look.List, look.Header) },
             new() { Buttons = look => Column(look.ToSource, look.ToTarget) },
+            new() { OneWay = true, RemovableRow = (look, button) => Row(Box()) },
         ];
         var thrown = new List<bool>();
         foreach (TransferOptions<string> options in broken)
         {
             await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
             {
-                thrown.Add(
-                    Record.Exception(() => Transfer(items, s => s, target, s => s, l => Box(), (b, p) => Button(Box(), p), options))
-                        is InvalidOperationException
-                );
+                Signal<IReadOnlySet<string>> set = options.OneWay ? chosen : target;
+                Exception? made = Record.Exception(() => Transfer(items, s => s, set, s => s, l => Box(), (b, p) => Button(Box(), p), options));
+                thrown.Add(made is InvalidOperationException);
                 return Box();
             });
+            _ = app.PumpAndSettle();
+
+            // The list makes its rows in layout, where the exception goes to the error reports.
+            bool reported = app.TakeExceptions().Any(e => e.Exception is InvalidOperationException);
+            thrown[^1] = thrown[^1] || reported;
         }
 
-        Assert.Equal([true, true, true], thrown);
+        Assert.Equal([true, true, true, true], thrown);
+    }
+
+    /// <summary>
+    /// Scrolling a one-way target list of many rows allocates nothing per frame, whether a theme's function makes its rows or not.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A one-way transfer of 600 × 300 over 30 items, all chosen, its rows 20 high, so that the list's default cache extent of 250
+    ///   holds all the rows at the offsets below and no scroll makes or drops one, as in the list box's test; with and without
+    ///   RemovableRow.
+    ///
+    /// Steps:
+    /// - Warm up with 100 scrolls of the target list to 100, 210, 230, or 150 by the iteration's number; then, in the window of
+    ///   <c>PerformanceAssert.DoesNotAllocate</c>, 1,000 more, each settled.
+    ///
+    /// Expected:
+    /// - No allocation.
+    /// </remarks>
+    /// <param name="arranged">Whether a theme's function makes the target rows.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task OneWay_SteadyState_ScrollingTheTargetList_AllocatesNothing(bool arranged)
+    {
+        string[] names = [.. Enumerable.Range(0, 30).Select(i => $"i{i}")];
+        var items = Signal.Create<IReadOnlyList<string>>(names);
+        var target = Signal.Create<IReadOnlySet<string>>(new HashSet<string>(names));
+        NodeHandle first = default;
+        Element Look(ListRowLook<string> look)
+        {
+            Element row = Box().Width(200).Height(20);
+            if (first.IsNone)
+            {
+                first = row.Node;
+            }
+
+            return row;
+        }
+
+        var options = new TransferOptions<string>
+        {
+            OneWay = true,
+            RemovableRow = arranged ? (look, button) => Row(Look(look).FlexGrow(1), button).Gap(4) : null,
+        };
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Transfer(items, s => s, target, s => s, Look, (b, p) => Button(Box().Width(20).Height(20), p), options).Width(600).Height(300)
+        );
+        _ = app.PumpAndSettle();
+        NodeHandle node = first;
+        while (app.Tree.ScrollStateOf(node) is null)
+        {
+            node = app.Tree.Nodes.GetRef(node).Parent;
+        }
+
+        ScrollState scroll = app.Tree.ScrollStateOf(node)!;
+
+        void Scroll(int i)
+        {
+            scroll.ScrollTo(
+                new Vector2(
+                    0,
+                    (i & 3) switch
+                    {
+                        0 => 100,
+                        1 => 210,
+                        2 => 230,
+                        _ => 150,
+                    }
+                )
+            );
+            _ = app.PumpAndSettle();
+        }
+
+        for (int i = 0; i < 100; i++)
+        {
+            Scroll(i);
+        }
+
+        _ = PerformanceAssert.DoesNotAllocate(1_000, Scroll);
+    }
+
+    /// <summary>
+    /// The scroll bars' options go to both lists: each list's bar is made with the function the options give.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A transfer of two ways of 600 × 300 over 30 items, i0 to i14 chosen, its rows 20 high, so that both lists overflow; scroll
+    ///   bars that always show, whose thumb function counts its calls and marks the thumb it makes.
+    ///
+    /// Steps:
+    /// - Settle; read which half of the transfer each thumb the function made is in.
+    ///
+    /// Expected:
+    /// - Two thumbs: one in the source list's half, one in the target's.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task ScrollBars_GoToBothLists()
+    {
+        string[] names = [.. Enumerable.Range(0, 30).Select(i => $"i{i}")];
+        var items = Signal.Create<IReadOnlyList<string>>(names);
+        var target = Signal.Create<IReadOnlySet<string>>(new HashSet<string>(names.Take(15)));
+        var thumbs = new List<NodeHandle>();
+        var options = new TransferOptions<string>
+        {
+            ScrollBars = new ScrollBarOptions
+            {
+                Visibility = ScrollBarVisibility.Always,
+                Thumb = look =>
+                {
+                    Element thumb = Box();
+                    thumbs.Add(thumb.Node);
+                    return thumb;
+                },
+            },
+        };
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Transfer(items, s => s, target, s => s, look => Box().Width(200).Height(20), (b, p) => Button(Box(), p), options).Width(600).Height(300)
+        );
+        _ = app.PumpAndSettle();
+        string[] sides = [.. thumbs.Select(t => app.CenterOf(new Element(app.Tree, t)).X < 300 ? "source" : "target").Order()];
+
+        Assert.Equal(["source", "target"], sides);
     }
 
     /// <summary>
@@ -533,7 +671,7 @@ public sealed class TransferTests
                 TransferOptions<string> made = options with { Header = scene.MakeHeader };
                 if (arranged)
                 {
-                    made = made with { Panel = scene.Frame, Buttons = scene.Stack };
+                    made = made with { Panel = scene.Frame, Buttons = scene.Stack, RemovableRow = scene.TargetRow };
                 }
 
                 if (titles)
@@ -662,6 +800,13 @@ public sealed class TransferTests
         {
             Arranged++;
             return Box(look.ToSource.IsNone ? Column(look.ToTarget) : Column(look.ToTarget, look.ToSource)).Padding(8);
+        }
+
+        // A one-way target row as a theme makes one: the row's look and the button, 4 apart; the button stays after the look.
+        private Element TargetRow(ListRowLook<string> look, Element button)
+        {
+            Arranged++;
+            return Elements.Row(MakeRow(look).FlexGrow(1), button).Gap(4);
         }
 
         // A button as a theme makes one: a box that only wraps the button, which the transfer finds inside it.
