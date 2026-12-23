@@ -27,6 +27,8 @@
 //                              --bars puts the Fluent scroll bars that always show on the scroll container or the list, row B10;
 //                              --avatars N draws N Fluent avatars whose ring moves, alternating with the same avatars
 //                              without it every 60 frames, row B11;
+//                              --tiles N draws a Fluent GridView of N tiles with pictures, all made and still, each with the
+//                              rounded clip of its corners, or none with --no-tile-clip, row B4 13a;
 //                              --resizes N presents N frames on the synchronous resize path first, as a resize drag does, row R3;
 //                              --resizes-late N presents N of them after frame 300 while a frame waits for its late start)
 //                              (with --tree the window is the Windows host's and the tree its window core's, on a thread in COM's
@@ -161,6 +163,9 @@
 //   tabs --closes <n>          n scenes of twenty tabs of 2,001 nodes, each tab closed by Delete, for a trace that counts the objects of a close
 //   tab-overview               no window: a tab overview of 20 and 50 tabs at 100, 150, and 200 % on the hardware's device: the frames that
 //                              draw the pictures, their stages and GPU time, the frames after them, and the memory (row B5, TabOverviewCost.cs)
+//   tile-clip [--first-unclipped]  no window: 100 dark Fluent tiles with pictures on the hardware's device, with and without the
+//                              rounded clip of their corners, alternating every 60 frames: the build stage, the draw, the GPU time,
+//                              the bytes, and the layers (row B4's 13a, TileClipCost.cs)
 //   page-stack                 ten pages of 1,001 nodes: the frames of going on to a new page and of Alt+Left back, their stages and
 //                              bytes (row NS1, PageStackCost.cs)
 //   select                     a 10-option select over the todo sample: the frame that opens it, and its key and hover frames (row P02d2)
@@ -372,6 +377,8 @@ int RunFrames(bool wmSize)
             scroll: args.Contains("--scroll"),
             bars: args.Contains("--bars"),
             avatars: Option("--avatars", 0),
+            tiles: Option("--tiles", 0),
+            tileClip: !args.Contains("--no-tile-clip"),
             list: Array.IndexOf(args, "--list") is int listAt and >= 0 && listAt + 1 < args.Length ? args[listAt + 1] : string.Empty,
             resizes: resizes,
             resizesLate: resizesLate,
@@ -472,6 +479,7 @@ return SceneErrors.Finish(
         : args.Length > 2 && args[1] == "--closes" ? TabsCost.Closes(Number(2, 1))
         : TabsCost.Run(),
         "tab-overview" => TabOverviewCost.Run(),
+        "tile-clip" => TileClipCost.Run(args.Contains("--first-unclipped")),
         "page-stack" => PageStackCost.Run(),
         "slider" => SliderCost.Run(),
         "number-box" => NumberBoxCost.Run(),

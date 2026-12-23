@@ -846,9 +846,11 @@ public sealed class ActionTableGenerator : IIncrementalGenerator
             _ = text.Append("        public static void Register()\n        {\n");
             foreach (ActionInfo action in valid)
             {
-                _ = text.Append("            global::XylemUI.ActionRegistry.Register<").Append(action.TypeName).Append(">(");
+                _ = text.Append("            global::XylemUI.ActionRegistry.Register(");
                 _ = text.Append(SymbolDisplay.FormatLiteral(action.Name, quote: true))
-                    .Append(", static () => new ")
+                    .Append(", typeof(")
+                    .Append(action.TypeName)
+                    .Append("), static () => new ")
                     .Append(action.TypeName)
                     .Append(
                         action.Arguments.Count > 0
@@ -857,13 +859,13 @@ public sealed class ActionTableGenerator : IIncrementalGenerator
                     );
                 if (action.Title is { Kind: TitleKind.Resolved } title)
                 {
-                    _ = text.Append("            global::XylemUI.ActionRegistry.Title<").Append(action.TypeName).Append(">(static () => ");
+                    _ = text.Append("            global::XylemUI.ActionRegistry.Title(typeof(").Append(action.TypeName).Append("), static () => ");
                     _ = text.Append(title.TypeName).Append(".Use().Get().").Append(title.Message).Append(");\n");
                 }
 
                 if (action.Compared.Count > 0)
                 {
-                    _ = text.Append("            global::XylemUI.ActionRegistry.Compare<").Append(action.TypeName).Append(">(Same");
+                    _ = text.Append("            global::XylemUI.ActionRegistry.Compare(typeof(").Append(action.TypeName).Append("), Same");
                     _ = text.Append(valid.IndexOf(action).ToString(System.Globalization.CultureInfo.InvariantCulture)).Append(");\n");
                 }
             }
@@ -934,14 +936,16 @@ public sealed class ActionTableGenerator : IIncrementalGenerator
     // keymap asks to show the keys of an action with arguments (design §7, "Menu items that name actions").
     private static void WriteComparison(StringBuilder text, ActionInfo action, int index)
     {
-        _ = text.Append("\n        private static bool Same").Append(index).Append('(').Append(action.TypeName).Append(" left, ");
-        _ = text.Append(action.TypeName).Append(" right) =>\n");
+        _ = text.Append("\n        private static bool Same")
+            .Append(index)
+            .Append("(global::XylemUI.IAction left, global::XylemUI.IAction right) =>\n");
         int i = 0;
         foreach (ComparedInfo property in action.Compared)
         {
             _ = text.Append("            ").Append(i == 0 ? string.Empty : "&& ");
-            _ = text.Append("global::System.Collections.Generic.EqualityComparer<").Append(property.TypeName).Append(">.Default.Equals(left.");
-            _ = text.Append(property.Name).Append(", right.").Append(property.Name).Append(')');
+            _ = text.Append("global::System.Collections.Generic.EqualityComparer<").Append(property.TypeName).Append(">.Default.Equals(((");
+            _ = text.Append(action.TypeName).Append(")left).").Append(property.Name).Append(", ((").Append(action.TypeName).Append(")right).");
+            _ = text.Append(property.Name).Append(')');
             _ = text.Append(++i == action.Compared.Count ? ";\n" : "\n");
         }
     }
@@ -953,8 +957,9 @@ public sealed class ActionTableGenerator : IIncrementalGenerator
         const string Span = "global::System.ReadOnlySpan<char>";
         const string Same = ", global::System.StringComparison.OrdinalIgnoreCase)";
         const string Culture = "global::System.Globalization.CultureInfo.InvariantCulture";
-        _ = text.Append("\n        private static bool Set").Append(index).Append("(ref ").Append(action.TypeName);
-        _ = text.Append(" action, ").Append(Span).Append(" name, ").Append(Span).Append(" value)\n        {\n");
+        _ = text.Append("\n        private static bool Set").Append(index).Append("(ref global::XylemUI.IAction action, ");
+        _ = text.Append(Span).Append(" name, ").Append(Span).Append(" value)\n        {\n");
+        _ = text.Append("            var typed = (").Append(action.TypeName).Append(")action;\n");
         foreach (ArgumentInfo argument in action.Arguments)
         {
             _ = text.Append("            if (global::System.MemoryExtensions.Equals(name, ");
@@ -1009,8 +1014,8 @@ public sealed class ActionTableGenerator : IIncrementalGenerator
 
             _ = text.Append(
                 argument.UseWith
-                    ? "                action = action with { " + argument.Name + " = " + parsed + " };\n"
-                    : "                action." + argument.Name + " = " + parsed + ";\n"
+                    ? "                action = typed with { " + argument.Name + " = " + parsed + " };\n"
+                    : "                typed." + argument.Name + " = " + parsed + ";\n"
             );
             _ = text.Append("                return true;\n            }\n\n");
         }
