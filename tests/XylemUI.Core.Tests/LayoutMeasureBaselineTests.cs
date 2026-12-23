@@ -292,6 +292,84 @@ public sealed class LayoutMeasureBaselineTests(UiThreadFixture ui)
             Assert.True(IsLayoutClean(tree, row));
         });
 
+    /// <summary>
+    /// A layout pass that skips a clean row after a measuring run of it finds the row's items as the last layout left them: the
+    /// measuring run laid none of them out at its own size (Issue #1161).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A column 200 wide holding a row that aligns its items by their baselines; its two items grow, each as wide as it is given
+    ///   and 10 wide at its content's size, with a baseline at 8. Laid out: each item is 100 wide.
+    ///
+    /// Steps:
+    /// - With nothing marked, measure the row under a max-content width; run the layout pass, recording the nodes that run.
+    ///
+    /// Expected:
+    /// - Nothing runs and the row is clean, and the first item is 100 wide at x 0, as before the measurement. Laid out at the
+    ///   measurement's size, it was 10 wide, and the pass, which has nothing to run, left it so.
+    /// </remarks>
+    [Fact]
+    public void SkippedLayoutAfterAMeasurement_LeavesTheItemsAtTheirSize() =>
+        ui.Invoke(() =>
+        {
+            var tree = new UiTree();
+            NodeHandle root = tree.CreateNode(Column());
+            NodeHandle row = Box(tree, root, BaselineRow);
+            NodeHandle first = Item(tree, row, new LayoutStyle { FlexGrow = 1 });
+            _ = Item(tree, row, new LayoutStyle { FlexGrow = 1 });
+            LayOut(tree, root, 200, 100);
+            Rect before = tree.GetRect(first);
+
+            _ = LayoutEngine.LayoutChild(tree, row, in Measuring, commit: false);
+            var ran = new List<NodeHandle>();
+            tree.LayoutRunHook = ran.Add;
+            LayoutEngine.RunLayoutPass(tree);
+            tree.LayoutRunHook = null;
+
+            Assert.Equal((0, true, 100f, before), (ran.Count, IsLayoutClean(tree, row), before.Width, tree.GetRect(first)));
+        });
+
+    /// <summary>
+    /// A leaf whose size and baseline change gives the new baseline to the next measuring run: the mark of the change drops the
+    /// measurements that held the old one (Issue #1161).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A column 200 wide holding a row that aligns its items by their baselines: a leaf whose size and baseline variables give,
+    ///   10 × 20 with a baseline at 8 at first, and an item 20 high with a baseline at 8. Laid out, so the row's run kept the
+    ///   leaf's baseline of 8 in the leaf's measurements.
+    ///
+    /// Steps:
+    /// - Make the leaf 10 × 30 with a baseline at 25; mark its size changed. Measure the row under a max-content width; lay the tree
+    ///   out and read the row.
+    ///
+    /// Expected:
+    /// - Both are 37 high: the baselines line up at 25, so the item is at y 17 and ends at 37. Kept measurements of the old leaf
+    ///   (20 high, baseline 8) made the row 20 high.
+    /// </remarks>
+    [Fact]
+    public void LeafWhoseSizeChanges_GivesItsNewBaselineToTheNextMeasurement() =>
+        ui.Invoke(() =>
+        {
+            var tree = new UiTree();
+            NodeHandle root = tree.CreateNode(Column());
+            NodeHandle row = Box(tree, root, BaselineRow with { AlignSelf = new ItemAlignment(AlignItemsKeyword.FlexStart) });
+            float height = 20;
+            float baseline = 8;
+            NodeHandle leaf = tree.CreateNode(new LayoutStyle(), (known, available) => new MeasureResult(new Size(10, height), baseline));
+            tree.AppendChild(row, leaf);
+            _ = Item(tree, row, new LayoutStyle());
+            LayOut(tree, root, 200, 100);
+
+            height = 30;
+            baseline = 25;
+            Invalidation.Invalidate(tree, leaf, ChangeKind.Size);
+            Size measured = LayoutEngine.LayoutChild(tree, row, in Measuring, commit: false);
+            LayOut(tree, root, 200, 100);
+
+            Assert.Equal((37f, 37f), (measured.Height, tree.GetRect(row).Height));
+        });
+
     // A leaf 40 x 10 with a baseline at 8 and content widths of 40, as a text leaf has.
     private static NodeHandle TextLike(UiTree tree, NodeHandle parent)
     {
