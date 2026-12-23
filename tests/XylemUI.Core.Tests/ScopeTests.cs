@@ -322,6 +322,167 @@ public sealed class ScopeTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// A cleanup that registers another with the scope being disposed is refused: <see cref="Scope.OnCleanup"/> throws, the
+    /// exception joins the others of the disposal, and the scope's other cleanups still run (owner's decision, Issue #1166).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A scope with two cleanups, "first" and then "late"; "late" registers "never" with the current scope. An effect whose
+    ///   cleanup does the same, and which disposes itself when a signal is 1.
+    ///
+    /// Steps:
+    /// - Dispose the scope while it is current (<see cref="Scope.Run"/>). Set the signal to 1.
+    ///
+    /// Expected:
+    /// - The scope's disposal throws an <see cref="AggregateException"/> of one <see cref="InvalidOperationException"/>; "late"
+    ///   and "first" ran, newest first, and "never" did not. The effect's cleanup was refused the same way, and the effect is
+    ///   gone.
+    /// </remarks>
+    [Fact]
+    public void Dispose_CleanupRegistersWithTheScopeBeingDisposed_IsRefused_AndTheOthersRun() =>
+        ui.Invoke(() =>
+        {
+            var order = new List<string>();
+            ScopeHandle scope = Scope.Create(() =>
+            {
+                Scope.OnCleanup(() => order.Add("first"));
+                Scope.OnCleanup(() =>
+                {
+                    order.Add("late");
+                    Scope.OnCleanup(() => order.Add("never"));
+                });
+            });
+
+            var error = Assert.Throws<AggregateException>(() => Scope.Run(scope, () => Scope.Dispose(scope)));
+
+            Assert.IsType<InvalidOperationException>(Assert.Single(error.InnerExceptions));
+            Assert.Equal(["late", "first"], order);
+            Assert.False(Scope.IsAlive(scope));
+
+            Exception? refused = null;
+            Effect? effect = null;
+            Signal<int> trigger = Signal.Create(0);
+            effect = Effect.Create(() =>
+            {
+                Scope.OnCleanup(() => refused = Record.Exception(() => Scope.OnCleanup(() => order.Add("never"))));
+                if (trigger.Get() == 1)
+                {
+                    effect!.Dispose();
+                }
+            });
+            trigger.Set(1);
+
+            Assert.IsType<InvalidOperationException>(refused);
+            Assert.Equal(["late", "first"], order);
+            Assert.Equal(0, trigger.ObserverCount);
+        });
+
+    /// <summary>
+    /// Disposing a scope, an effect, or a computed value while a computed value computes throws: a computed value has no side
+    /// effects (owner's decision, Issue #1166). What was to be disposed stays.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A live scope, an effect that counts its runs of a signal, and a computed value of 7. One computed value for each that
+    ///   disposes it.
+    ///
+    /// Steps:
+    /// - Read each of the three computed values; set the signal; read the computed value of 7.
+    ///
+    /// Expected:
+    /// - Each read throws <see cref="InvalidOperationException"/>. The scope is alive, the effect ran again (2 runs), and the
+    ///   computed value reads 7.
+    /// </remarks>
+    [Fact]
+    public void Dispose_WhileAComputedComputes_Throws_AndKeepsWhatItWasToDispose() =>
+        ui.Invoke(() =>
+        {
+            ScopeHandle scope = Scope.Create(() => { });
+            Signal<int> source = Signal.Create(0);
+            int runs = 0;
+            using Effect effect = Effect.Create(() =>
+            {
+                _ = source.Get();
+                runs++;
+            });
+            Computed<int> seven = Computed.Create(() => 7);
+
+            Assert.Throws<InvalidOperationException>(() =>
+                Computed
+                    .Create(() =>
+                    {
+                        Scope.Dispose(scope);
+                        return 0;
+                    })
+                    .Get()
+            );
+            Assert.Throws<InvalidOperationException>(() =>
+                Computed
+                    .Create(() =>
+                    {
+                        effect.Dispose();
+                        return 0;
+                    })
+                    .Get()
+            );
+            Assert.Throws<InvalidOperationException>(() =>
+                Computed
+                    .Create(() =>
+                    {
+                        seven.Dispose();
+                        return 0;
+                    })
+                    .Get()
+            );
+            source.Set(1);
+
+            Assert.True(Scope.IsAlive(scope));
+            Assert.Equal(2, runs);
+            Assert.Equal(7, seven.Get());
+            Scope.Dispose(scope);
+        });
+
+    /// <summary>
+    /// What the runtime disposes itself is not refused: when a computed value an effect reads changes, the effect's run before
+    /// is cleared (its scope and cleanup), and a computed value that no one reads any more leaves its sources.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A signal s = 1; computed values a = s and b = a + 1; an effect that reads b while s is 1 and only s after, and that
+    ///   makes a scope with a cleanup on each run.
+    ///
+    /// Steps:
+    /// - Set s to 2.
+    ///
+    /// Expected:
+    /// - No exception; the first run's cleanup ran once; b no longer reads a (a has no observers).
+    /// </remarks>
+    [Fact]
+    public void Dispose_ThatTheRuntimeDoesWhenAComputedChanges_IsNotRefused() =>
+        ui.Invoke(() =>
+        {
+            Signal<int> s = Signal.Create(1);
+            Computed<int> a = Computed.Create(s.Get);
+            Computed<int> b = Computed.Create(() => a.Get() + 1);
+            int cleaned = 0;
+            using Effect effect = Effect.Create(() =>
+            {
+                if (s.Get() == 1)
+                {
+                    _ = b.Get();
+                }
+
+                _ = Scope.Create(() => Scope.OnCleanup(() => cleaned++));
+            });
+
+            Exception? error = Record.Exception(() => s.Set(2));
+
+            Assert.Null(error);
+            Assert.Equal(1, cleaned);
+            Assert.Equal(0, a.ObserverCount);
+        });
+
+    /// <summary>
     /// An effect that disposes itself while it runs has no current scope for the rest of that run: a cleanup is refused and
     /// an effect made then belongs to nothing.
     /// </summary>

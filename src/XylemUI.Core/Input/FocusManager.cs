@@ -793,8 +793,9 @@ internal sealed class FocusManager
             ref UiNode n = ref Tree.Nodes.GetRef(node);
             bool enabled = (n.Pseudo & PseudoState.Disabled) == 0;
 
-            // A disabled subtree is passed over, but for its top node when it takes the focus while disabled (design §13.1).
-            if (!n.HidesSubtree && (enabled || FocusableWhileDisabled(ref n)))
+            // A disabled subtree is passed over, but for its top node when it takes the focus while disabled (design §13.1); so is one
+            // that takes no input (UiTree.SetInert), whose nodes CanFocus refuses.
+            if (!n.HidesSubtree && !n.IsInert && (enabled || FocusableWhileDisabled(ref n)))
             {
                 if (n.Input is { Focusable: true } input)
                 {
