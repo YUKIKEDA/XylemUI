@@ -53,6 +53,14 @@ public sealed record ColumnViewOptions<T>
     /// such as Fluent's.
     /// </summary>
     public ScrollBarOptions? ScrollBars { get; init; }
+
+    // Whether a node can be chosen, for a cascader (design §13.1, "多段の Select（Cascader）"); null lets every node be chosen. A row
+    // that cannot is disabled, and the keys pass over it.
+    internal Func<T, bool>? IsEnabled { get; init; }
+
+    // What Enter, a double click, and assistive technology's click on a row do in a cascader, from the depth of the row's column, once
+    // the path ends at the row's node; null for nothing, when Enter goes on to the view's ancestors.
+    internal Action<int>? OnInvoke { get; init; }
 }
 
 /// <content>
@@ -177,6 +185,9 @@ public static partial class Primitive
         // The scroll bars of the view's box and of each column; the columns read them here, as a primary constructor's parameter is
         // not a member of the view.
         private ScrollBarOptions? Bars => options.ScrollBars;
+
+        // The options, which the columns read here for the same reason.
+        private ColumnViewOptions<T> Settings => options;
 
         public Element Build()
         {
@@ -503,6 +514,14 @@ public static partial class Primitive
             path.Set(next);
         }
 
+        // A row was invoked: the path ends at its node, and the view's owner is told the depth.
+        private void Invoked(int depth, TKey k)
+        {
+            Chose(depth, k, has: true);
+            Cut(depth + 1);
+            options.OnInvoke!(depth);
+        }
+
         // Cuts the path before a depth.
         private void Cut(int depth)
         {
@@ -614,6 +633,8 @@ public static partial class Primitive
                     new ListBoxOptions<T, TKey>
                     {
                         TextOf = view._textOf,
+                        IsEnabled = view.Settings.IsEnabled,
+                        OnInvoke = view.Settings.OnInvoke is null ? null : k => view.Invoked(depth, k),
                         RubberBand = false,
                         ScrollBars = view.Bars,
                         Virtual = new VirtualOptions { KeptIndex = () => view.KeptIndexAt(depth) },
