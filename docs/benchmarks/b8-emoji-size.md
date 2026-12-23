@@ -22,6 +22,8 @@ dotnet publish samples/Todo -c Release -r win-x64 -o <scratch>\todo -p:IlcGenera
 | 同じく `all`（全部の言語を宣言） | 1,643,520 | 1,643,520 | 0 |
 | `samples/Todo` | 6,725,120 | 6,725,120 | 0 |
 
+`samples/Todo` は、main を取り込んだ `468e2ba9` でも、取り込んだ main の `1c8cfdc0` と比べた。6,739,968 から 6,740,480 バイトで、512 バイト大きい。1 つの Flyout を多くのセルに向けて開けるようにした、Core の変更（`PopupBlock.OpenAt`）の後の値である。英語の表だけでも 77,287 バイトあるので、絵文字の表は入っていない。
+
 ## 使うアプリ
 
 `benchmarks/EmojiPickerSize` は、窓に絵文字の選択を 1 つ置くアプリである。`none` は、代わりに検索の欄と、見出しのある格子と、Flyout を置く。絵文字の選択が使う部品はそろっていて、絵文字の表だけが無い。
