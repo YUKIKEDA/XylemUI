@@ -167,6 +167,38 @@ public sealed class KeymapTests
     }
 
     /// <summary>
+    /// A key that starts only rows taken away with no action is not kept: it reaches the handlers at once, as GPUI's keymap drops
+    /// such rows from what is pending (<c>crates/gpui/src/keymap.rs</c> lines 255 to 267 of zed v1.25.3; Issue #1187).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A focused leaf with a key handler; its parent handles <c>Save</c>. The keymap has <c>ctrl-k ctrl-s</c> for <c>Save</c>,
+    ///   then <c>ctrl-k ctrl-s</c> with no action.
+    ///
+    /// Steps:
+    /// - Press Ctrl+K; press Ctrl+S.
+    ///
+    /// Expected:
+    /// - Neither key is handled and no key is kept; the key handler got K and then S, and <c>Save</c> did not run.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Key_ThatStartsOnlyRowsWithNoAction_IsNotKept()
+    {
+        var log = new List<string>();
+        await using HeadlessApp app = await Start(log, (leaf, parent) => parent.OnAction((in ActionEvent<Save> e) => log.Add("save")));
+        _ = app.Keymap.Bind("ctrl-k ctrl-s", new Save());
+        _ = app.Keymap.Bind("ctrl-k ctrl-s", null);
+
+        Assert.False(app.Keyboard.Press(Key.K, KeyModifiers.Control));
+        Assert.Equal(0, app.Input.PendingKeyCount);
+        Assert.False(app.Keyboard.Press(Key.S, KeyModifiers.Control));
+        Assert.Equal(0, app.Input.PendingKeyCount);
+
+        Assert.Equal(["key K", "key S"], log);
+    }
+
+    /// <summary>
     /// When the next key is no part of a binding, the keys kept are delivered as plain keys, with the text they type, and the next
     /// key is looked up from the start.
     /// </summary>

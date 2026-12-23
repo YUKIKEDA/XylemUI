@@ -32,6 +32,10 @@ internal sealed partial class WindowInput
     private int _contextCount;
     private KeyBinding[] _matches = new KeyBinding[4];
     private int[] _matchDepths = new int[4];
+
+    // The rows whose keys go on after the ones pressed, from the last Match: whether keys are kept is read from them.
+    private KeyBinding[] _longer = new KeyBinding[4];
+    private int _longerCount;
     private int _matchCount;
 
     /// <summary>
@@ -117,6 +121,7 @@ internal sealed partial class WindowInput
     {
         longer = false;
         _matchCount = 0;
+        _longerCount = 0;
         _matchGeneration++;
         KeyBinding[] rows = _tree.Keymap.Rows;
         if (rows.Length == 0)
@@ -168,12 +173,52 @@ internal sealed partial class WindowInput
 
             if (steps.Length > before.Length + 1)
             {
-                longer = true;
+                AddLonger(row);
                 continue;
             }
 
             AddMatch(row, depth);
         }
+
+        longer = HasLongerBinding();
+    }
+
+    private void AddLonger(KeyBinding row)
+    {
+        if (_longerCount == _longer.Length)
+        {
+            Array.Resize(ref _longer, _longerCount * 2);
+        }
+
+        _longer[_longerCount++] = row;
+    }
+
+    // Whether a longer row is still a binding: of the rows with the same keys, the one added last decides, and one with no action
+    // takes the keys away, so that a key that starts only such rows is not kept (GPUI's keymap.rs lines 255 to 267, zed v1.25.3).
+    private bool HasLongerBinding()
+    {
+        for (int i = 0; i < _longerCount; i++)
+        {
+            KeyBinding row = _longer[i];
+            if (row.Action is null)
+            {
+                continue;
+            }
+
+            bool takenAway = false;
+            for (int j = 0; j < _longerCount && !takenAway; j++)
+            {
+                KeyBinding other = _longer[j];
+                takenAway = other.Action is null && other.Order > row.Order && other.Steps.AsSpan().SequenceEqual(row.Steps);
+            }
+
+            if (!takenAway)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private void AddMatch(KeyBinding row, int depth)
