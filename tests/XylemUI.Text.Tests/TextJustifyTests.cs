@@ -94,6 +94,51 @@ public sealed class TextJustifyTests(UiThreadFixture ui) : IDisposable
         });
 
     /// <summary>
+    /// Under a right-to-left language too, a widened line fills the box from its left edge, and is not moved by the room it had
+    /// before; the last line and a line with no gap are placed at the right edge, where lines start.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Under "ar": the Japanese text 52 px wide, and "nn nnnn" 40 px wide, whose first line has no gap; both justified.
+    ///
+    /// Steps:
+    /// - Read the carets of the first and the last Japanese line, the position under a point in the first line's first gap, and the
+    ///   start of each line of the words. Select the whole Japanese text in red, draw, and read the red rectangles.
+    ///
+    /// Expected:
+    /// - The first line's at 0, 19, 38, and 52, as left to right; the point at 18 is position 1; the last line's at 24, 38, and 52.
+    ///   The words' lines start at 22.92 and 5.84: the room, all of it on the left. The rectangles of the two widened lines start
+    ///   at 0 and are 52 wide, and the last line's starts at 24 and is 28 wide.
+    /// </remarks>
+    [Fact]
+    public void RightToLeft_WidenedLineStartsAtTheLeftEdge_AndTheLastLineIsAtTheRight() =>
+        ui.Invoke(() =>
+        {
+            Color red = Color.FromRgb(0xFF0000);
+            using var scene = new TextScene(_font) { UiLocale = Locale.Parse("ar") };
+            Element text = default;
+            scene.Mount(() => text = Elements.Text(Japanese).Width(52).TextAlignment(TextAlignment.Justify));
+            TextLeaf leaf = scene.Leaf(text);
+
+            Assert.True(leaf.RightToLeft);
+            Assert.Equal([0f, 19f, 38f], [Caret(leaf, 0), Caret(leaf, 1), Caret(leaf, 2)]);
+            Assert.Equal(52f, Caret(leaf, 3, Affinity.Upstream));
+            Assert.Equal(1, TextCaret.HitTestText(leaf, 0, 18).TextOffset);
+            Assert.Equal([24f, 38f, 52f], [Caret(leaf, 6), Caret(leaf, 7), Caret(leaf, 8, Affinity.Upstream)]);
+
+            scene.Tree.SetTextSelection(text.Node, 0, Japanese.Length, red, red);
+            scene.Draw();
+            Assert.Equal(
+                [(0f, 52f), (0f, 52f), (24f, 28f)],
+                scene.Commands().Where(c => c.Tag == CommandTag.FillRect && c.Color == red).Select(c => (c.A, c.C))
+            );
+
+            using var words = new TextScene(_font) { UiLocale = Locale.Parse("ar") };
+            TextLeaf wordLeaf = Mount(words, "nn nnnn", 40);
+            Assert.Equal([Round(40 - (2 * N)), Round(40 - (4 * N))], [Caret(wordLeaf, 0), Caret(wordLeaf, 3)]);
+        });
+
+    /// <summary>
     /// A line of words widens after its spaces alone, and the space it wraps at takes none of the room.
     /// </summary>
     /// <remarks>
