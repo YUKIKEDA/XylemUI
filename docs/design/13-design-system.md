@@ -907,7 +907,7 @@ public sealed record CandidateListOptions<T>(TextEditing Editing)   // Editing �
 - **形（問い 2 で決定）:** 部分に分けて出し、テーマが既定の並びも出す。Primitive は、色の面 `ColorArea`、1 つの値を動かすスライダー `ColorSlider`、16 進の欄 `ColorHexField`、数値の欄 `ColorNumberField` の 4 つである。どれも同じ `Signal<HsvColor>` を受けるので、アプリは好きに並べられる。テーマの `Fluent.ColorPicker` は、この 4 つを WinUI と同じ順に並べ、WinUI と同じく見本の箱も置く（下の「色の選択のテーマ」、決定（17））。Fluent v9 も、部分を別々に出す（`microsoft/fluentui` `f9720c35ba` の `react-color-picker` の `renderColorPicker.tsx` 19〜23 行目は、文脈と子だけを描く）。WinUI（`microsoft-ui-xaml` `63a885f3d6`）は、1 つの部品の中で `Is*Visible` の 9 つの設定（`ColorPicker.idl` 15〜30 行目）を使い、要らない部分を隠す。
 - **値（問い 3 で決定）:** 値は HSV で持つ。RGB との変換も出す。RGB で持つと、灰色の色相が消える。WinUI は値を RGB で持ち、色が変わるたびに HSV を作り直す（`ColorPicker.cpp` 310〜321 行目）。そのとき、灰色の色相は 0 になる（`ColorConversion.cpp` 74〜78 行目）。Fluent v9 の値は `HsvColor`（`types/color.ts` 1〜6 行目）である。Avalonia 12.1.4 は 2 つの値を交互に同期させる（`ColorView.cs` 113〜139 行目）。
 - **色の面（問い 4 で決定）:** 四角だけを作る。横が彩度、縦が明度で、色相は別のスライダーで動かす。Fluent v9 も同じ軸である（`useColorArea.ts` 61〜65 行目）。輪の形と、軸の組み合わせを選ぶ設定（WinUI の `ColorSpectrumShape`・`ColorSpectrumComponents`、`ColorPicker.idl` 43〜46 行目）は作らない。既定の見た目の大きさは 300 × 300 で、面の根に置くので、アプリが大きさを渡せばそれに替わる（提案（オーナーの確認待ち）。Fluent v9 の最小の大きさ、`useColorAreaStyles.styles.ts` 33〜34 行目。Fluent v9 は最小なので小さくできないが、XylemUI はアプリが小さくできる）。
-- **キー（問い 7 で決定し、決定（5）で大きな刻みを決め直した）:** 矢印で 1 ずつ動く。単位は、彩度と明度が 1%、色相が 1 度である。Ctrl と矢印では、決まった量だけ動く。彩度と明度は 10、色相は 30 である。WinUI は、色の名前が変わる所まで飛ぶ（`ColorHelpers.cpp` 89〜90 行目と 106 行目からの `FindNextNamedColor`）。Avalonia 12.1.4 も、画面の言語が英語の時だけ名前の変わる所まで飛ぶ。ほかの言語では、XylemUI と同じ 30 と 10 の決まった量で動く（`ColorPickerHelpers.cs` 334 行目と 349〜385 行目、`ColorHelper.cs` 53〜56 行目）。XylemUI は、言語で動きを変えない。端を越えて反対の端へ回るのは色相だけで、彩度と明度は端で止まる（決定（10）（Issue #1595 のコメント 7960052540））。WinUI の色の面は 3 つとも回る（`ColorSpectrum.cpp` 204 行目）が、彩度と明度は輪ではないので、回ると白から黒へ飛ぶ。Fluent v9 は 1% ずつ動くだけで、端で止まる（`useColorArea.ts` 108〜152 行目）。Home と End で端へ行くのは、行 B2a の Slider と同じにする（提案（オーナーの確認待ち））。
+- **キー（問い 7 で決定し、決定（5）で大きな刻みを決め直した）:** 矢印で 1 ずつ動く。単位は、彩度と明度が 1%、色相が 1 度である。Ctrl と矢印では、決まった量だけ動く。彩度と明度は 10、色相は 30 である。WinUI は、色の名前が変わる所まで飛ぶ（`ColorHelpers.cpp` 89〜90 行目と 106 行目からの `FindNextNamedColor`）。Avalonia 12.1.4 も、画面の言語が英語の時だけ名前の変わる所まで飛ぶ。ほかの言語では、XylemUI と同じ 30 と 10 の決まった量で動く（`ColorPickerHelpers.cs` 334 行目と 349〜385 行目、`ColorHelper.cs` 53〜56 行目）。XylemUI は、言語で動きを変えない。端を越えて反対の端へ回るのは色相だけで、彩度と明度は端で止まる（決定（10）（Issue #1595 のコメント 7960052540））。WinUI の色の面は 3 つとも回る（`ColorSpectrum.cpp` 204 行目）が、彩度と明度は輪ではないので、回ると白から黒へ飛ぶ。Fluent v9 は 1% ずつ動くだけで、端で止まる（`useColorArea.ts` 108〜152 行目）。Home と End は、行 B2a の Slider の両端と同じく、彩度を 0 と 100 にする。明度と色相は変えない（提案（オーナーの確認待ち））。横の軸を動かすのは React Aria と同じだが、React Aria は端までではなく、大きな刻みの 10 だけ動かす（`adobe/react-spectrum` `5b5b089cd8` の `packages/react-aria/src/color/useColorArea.ts` 143〜164 行目、刻みは `packages/react-stately/src/color/Color.ts` 601 行目）。WinUI の色の面は矢印のほかのキーを受けない（`ColorSpectrum.cpp` 92〜97 行目）。Fluent v9 も矢印だけである（`useColorArea.ts` 113〜135 行目）。
 - **16 進の欄（問い 5 と 6b で決定。桁の数は決定（7）の 6a で、確定の時は決定（9）で決定。`#` と大文字小文字は提案（オーナーの確認待ち））:** 透明度は後ろに書く（`#RRGGBBAA`）。読む時も、後ろの 2 桁を透明度として読む。行 B2a の SwatchPicker と同じ書き方である。WinUI は透明度を前に書く（`ColorConversion.cpp` 295〜307 行目の `#%08X`）。Avalonia の既定も、WinUI に合わせて前に書く（`ColorView.Properties.cs` 51 行目）。読める桁の数は、3・4・6・8 の 4 通りである（6a）。ただし、透明度を書かない欄（`IncludeAlpha` が `false`）は、4 桁と 8 桁を読まない（下の「色の選択のテーマ」の提案）。3 桁と 4 桁は、1 桁ずつ 2 倍に広げて読む。`#` の有無と、大文字か小文字かは問わない。値は、Enter を押した時と、フォーカスが離れた時に決まる（決定（9））。WinUI は 1 文字打つたびに読める値を色にする（`ColorPicker.cpp` 963〜1003 行目の `OnHexTextChanging`）が、3 桁を読むので、「#123456」を打つ途中の「#123」で色が飛ぶ。読めない文字は、今の色の文字に戻す。3 桁と 6 桁の時は、今の透明度を残す。Avalonia も、この 4 通りを読み（`ColorToHexConverter.cs` 157〜240 行目）、読めない時は戻す（`ColorView.cs` 37〜51 行目、245〜260 行目）。
 - **数値の欄（問い 5 で決定）:** 赤・緑・青（0〜255）、色相（0〜359）、彩度・明度（0〜100）、不透明度（0〜100%）の欄を、行 B9 の NumberBox の上に作る。どの欄を出すかは、アプリが決める。テーマの既定の並びは、WinUI と同じく、16 進の欄と数値の欄をどちらも出す（WinUI の既定は `ColorPicker.idl` 26〜30 行目。決定（9）で決定）。RGB の欄を書き換えた結果が灰色になる時は、今の色相を残す。
 - **読み上げ（問い 8 で決定）:** 色の面は、色の名前と、色相・彩度・明度の数値を読ませる。WinUI は役を Slider にして「2D slider」と伝え、値を「名前, Hue H, Saturation S, Value V」の 1 つの文にする（`ColorSpectrumAutomationPeer.cpp` 30〜59 行目、109〜129 行目、`Resources.resw` の `ValueStringColorSpectrumWithColorName`）。XylemUI も、役を Slider にして、同じ形の文を値に入れる。文の形は、行 LC4 の差し込みのある 1 つのメッセージにする（提案（オーナーの確認待ち））。スライダーは、行 B2a の Slider の範囲の値を使い、名前を「色相」「彩度」「明度」「不透明度」（英語は Hue、Saturation、Value、Opacity）にする。値の 100 が不透明なので、「透明度」ではなく「不透明度」とする（決定（11）（Issue #1595 のコメント 7960148475））。アプリが名前を付けた時は、アプリの名前を使う。
@@ -1032,6 +1032,27 @@ public static partial class PrimitiveKeyBindings
 部品の見た目は Fluent v9（`microsoft/fluentui` `f9720c35ba` の `packages/react-components/react-color-picker/library/src`。下の表の「Fluent」はこの下のファイル）から取る。Fluent v9 の ColorPicker は、部品を縦に並べる入れ物だけで（`ColorPicker/useColorPickerStyles.styles.ts` 16〜20 行目）、見本の箱と数値の欄を持たない。既定の並びと、Fluent v9 に無いものは、WinUI（`microsoft-ui-xaml` `63a885f3d6` の `controls/dev/ColorPicker`。表の「WinUI」）から取る。
 
 - **出すもの:** `Fluent.ColorPicker` が既定の並びを出す。並べた部分を 1 つずつ使えるように、`Fluent.ColorArea`・`Fluent.ColorSlider`・`Fluent.ColorHexField`・`Fluent.ColorNumberField` も出す（名前は Primitive と同じ。提案（オーナーの確認待ち））。
+
+```csharp
+public static partial class Fluent
+{
+    public static Element ColorPicker(Signal<HsvColor> color, ColorPickerOptions? options = null);
+    public static Element ColorArea(Signal<HsvColor> color);
+    public static Element ColorSlider(Signal<HsvColor> color, ColorChannel channel,
+        SemanticsOrientation orientation = SemanticsOrientation.Horizontal);
+    public static Element ColorHexField(Signal<HsvColor> color, ColorHexFieldOptions? options = null);
+    public static Element ColorNumberField(Signal<HsvColor> color, ColorComponent component);
+}
+
+public sealed record ColorPickerOptions
+{
+    public bool ShowsPreview { get; init; } = true;   // 見本の箱（決定（17））
+    public bool IncludeAlpha { get; init; }           // 不透明度のスライダーと欄、16 進の 8 桁（決定（17））
+}
+```
+
+テーマの部分は、Primitive の部分に見た目を渡して作る。16 進の欄と数値の欄の箱は `Fluent.TextField` と `Fluent.NumberBox` で描く。そのため、Primitive の `ColorHexFieldOptions` と `ColorNumberField` に、箱を作る関数を受ける internal の口を足す（`ColorHexFieldOptions.Field`、`ColorNumberField` の引数 `box`）。
+
 - **見本の箱（[決定（17）](https://github.com/YUKIKEDA/XylemUI/issues/1595#issuecomment-7974525929)の問い 1）:** 既定で出す。色の面の右に、幅 44 で、間を 12 空けて置き、高さは色の面と同じにする（WinUI の `ColorPicker.idl` 18〜19 行目の `IsColorPreviewVisible` の既定 true、`ColorPicker.xaml` 219 行目）。透明度のある色では、下に市松模様を敷く（同じファイルの 230 行目）。アプリは設定で消せる。
 - **不透明度（決定（17）の問い 2）:** 不透明度のスライダーと欄は、既定では出さない。アプリが設定で出す（WinUI の `IsAlphaEnabled` は既定が false で、`ColorPicker.cpp` 462 行目と 473 行目で、どちらも出さない）。
 - **不透明度を出さない時の値（提案（オーナーの確認待ち）。WinUI に合わせる）:**
@@ -1057,7 +1078,7 @@ public static partial class PrimitiveKeyBindings
 | 文字の欄 | 左上に RGB と HSV を切り替える `Fluent.Select`（幅 120、既定は RGB）、右上に 16 進の欄（幅 132）。その下に、幅 120 の数値の欄を 12 ずつ空けて並べ、右に 8 空けて名前の文字を置く。不透明度の欄は、出す時に最後に置く | WinUI `ColorPicker.xaml` 352〜419 行目 |
 | ハイコントラスト | 色の面・レール・つまみの色は、ハイコントラストでも変えない。枠と線は、トークンのハイコントラストの値（`colorNeutralStroke1` と `colorTransparentStroke` は CanvasText、`colorStrokeFocus2` は Highlight）で描く | Fluent `useColorAreaStyles.styles.ts` 27・49 行目と `useColorSliderStyles.styles.ts` 81・126 行目の `forcedColorAdjust: 'none'` |
 
-- **市松模様の描き方（提案（オーナーの確認待ち））:** Core の塗りには、模様を繰り返す種類が無い。部品の描く関数（`Draw`）で、角を丸めた切り抜き（`PushClip`）の中に、長い向きに沿った帯を並べる。帯の幅は 4 で、帯ごとに、4 ごとに透明と `SystemListLowColor` が切り替わる線形の勾配（同じ位置に色の点を 2 つ置く）で塗り、隣の帯は切り替えを 4 ずらす。四角を 1 つずつ塗ると、44 × 300 の見本で 11 × 75 ÷ 2 ≒ 413 個、200 × 20 のレールで 125 個になるが、帯なら 11 個と 5 個で済む。勾配は、長さと位相の組ごとに 1 度だけ作り、大きさが変わるまで使い回す。描く関数は、大きさとテーマが変わった時だけ呼ばれ、値が変わっても呼ばれない（色の層は別の要素に置く）。フレームの割り当ては 0 B である。
+- **市松模様の描き方（提案（オーナーの確認待ち））:** Core の塗りには、模様を繰り返す種類が無い。部品の描く関数（`Draw`）で、長い向きに沿った帯を並べる。帯は、入れ物の `Overflow` の切り抜きで角に合わせて切る（この切り抜きは、枠の内側の角の丸みに従う。`WindowFrames.cs` の切り抜きを積む所）。帯の幅は 4 で、帯ごとに、4 ごとに透明と `SystemListLowColor` が切り替わる線形の勾配（同じ位置に色の点を 2 つ置く）で塗り、隣の帯は切り替えを 4 ずらす。四角を 1 つずつ塗ると、44 × 300 の見本で 11 × 75 ÷ 2 ≒ 413 個、200 × 20 のレールで 125 個になるが、帯なら 11 個と 5 個で済む。2 つの位相の勾配は、描く関数ごとに最後の長さの分を持ち、長さか向きが変わった時だけ作り直す。値が変わっても描く関数は変わらない（色の層は別の要素に置く）。色の面とスライダーのキーで色を動かすフレームの割り当ては、0 B である（`FluentColorPickerTests`）。
 - **使えない時（提案（オーナーの確認待ち））:** Fluent v9 の色の部品には、使えない時の見た目が無い。WinUI はつまみを `ControlStrongFillColorDisabled` で塗る（`ColorPicker_themeresources.xaml` 8 行目）。XylemUI は、`Fluent.Slider` の使えない時と同じく、つまみを `colorNeutralForegroundDisabled` で塗り、色の面とレールの色はそのまま残す。
 - **不透明度の欄:** WinUI は「100%」と `%` を付けて書く（`ColorPicker.cpp` 624 行目）。XylemUI の数値の欄は数だけを書き、名前の「不透明度」で伝える（提案（オーナーの確認待ち））。値は 0〜100 の数（上の「数値の欄」の「不透明度（0〜100%）」）で、`%` を欄の文字に入れると、打つ時に `%` を消すか残すかの決まりが要り、数を読む NumberBox の規則から外れる。単位は、欄の右に置く名前の文字の側で伝える。
 
