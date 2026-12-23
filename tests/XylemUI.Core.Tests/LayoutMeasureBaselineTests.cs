@@ -58,6 +58,136 @@ public sealed class LayoutMeasureBaselineTests(UiThreadFixture ui)
     [Fact]
     public void MeasuringABaselineGrid_LeavesItsItemsAsTheyWere() => ui.Invoke(() => MeasuringLeavesTheItems(BaselineGrid, new LayoutStyle()));
 
+    /// <summary>
+    /// Measuring a row whose item is a column takes the column's baseline from its first item, measured, and leaves the column's
+    /// item as it was (Issue #1161).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A column 200 wide holding a row that aligns its items by their baselines: a column with a padding of 5 at its top, holding
+    ///   an item 10 wide at its content's size, 20 high, with a baseline at 8; and such an item. Laid out. Then the inner item is
+    ///   marked dirty.
+    ///
+    /// Steps:
+    /// - Measure the row under a max-content width; read the inner item. Lay the tree out again.
+    ///
+    /// Expected:
+    /// - After the measurement the inner item's rectangle is the same and it is still dirty. The row's measured size is the laid-out
+    ///   size: the column's baseline is 5 + 8 = 13 and the item's 8, so the item is 5 lower, and the row is 25 high, as the column
+    ///   (5 + 20) and the item (5 + 20). After the layout, the second item is at y 5 and the row 25 high.
+    /// </remarks>
+    [Fact]
+    public void MeasuringARowOfAColumn_ReadsTheColumnsBaseline_AndLeavesItsItem() =>
+        ui.Invoke(() =>
+        {
+            var tree = new UiTree();
+            NodeHandle root = tree.CreateNode(Column());
+            NodeHandle row = Box(tree, root, BaselineRow with { AlignSelf = new ItemAlignment(AlignItemsKeyword.FlexStart) });
+            NodeHandle column = Box(
+                tree,
+                row,
+                Column() with
+                {
+                    Padding = new EdgeInsets<LengthPercentage>(default, LengthPercentage.Px(5), default, default),
+                }
+            );
+            NodeHandle inner = Item(tree, column, new LayoutStyle());
+            NodeHandle second = Item(tree, row, new LayoutStyle());
+            LayOut(tree, root, 200, 100);
+            Rect before = tree.GetRect(inner);
+            Invalidation.Invalidate(tree, inner, ChangeKind.TextContent);
+
+            Size measured = LayoutEngine.LayoutChild(tree, row, in Measuring, commit: false);
+            (Rect, bool) innerAfter = (tree.GetRect(inner), IsLayoutClean(tree, inner));
+            LayOut(tree, root, 200, 100);
+
+            Assert.Equal(
+                (before, false, 25f, 5f, 25f),
+                (innerAfter.Item1, innerAfter.Item2, measured.Height, tree.GetRect(second).Y, tree.GetRect(row).Height)
+            );
+        });
+
+    /// <summary>
+    /// A leaf whose content changes its baseline, not its size, still moves the items aligned with it (Issue #1161): the check of a
+    /// content change compares the measured baselines too.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A column 200 wide holding a row that aligns its items by their baselines: an item whose baseline a variable gives, 8 at
+    ///   first, and an item with a baseline at 8; both 20 high. Laid out.
+    ///
+    /// Steps:
+    /// - Set the variable to 12; mark the first item's content changed; lay out.
+    ///
+    /// Expected:
+    /// - The second item, at y 0 before, is at y 4 (12 − 8).
+    /// </remarks>
+    [Fact]
+    public void BaselineThatMovesInASizeThatStays_MovesTheOtherItems() =>
+        ui.Invoke(() =>
+        {
+            var tree = new UiTree();
+            NodeHandle root = tree.CreateNode(Column());
+            NodeHandle row = Box(tree, root, BaselineRow);
+            float first = 8;
+            NodeHandle moving = tree.CreateNode(new LayoutStyle(), (known, available) => new MeasureResult(new Size(10, 20), first));
+            tree.AppendChild(row, moving);
+            NodeHandle second = Item(tree, row, new LayoutStyle());
+            LayOut(tree, root, 200, 100);
+            float yBefore = tree.GetRect(second).Y;
+
+            first = 12;
+            Invalidation.Invalidate(tree, moving, ChangeKind.TextContent);
+            LayOut(tree, root, 200, 100);
+
+            Assert.Equal((0f, 4f), (yBefore, tree.GetRect(second).Y));
+        });
+
+    /// <summary>
+    /// A leaf whose width and height are both fixed still gives its baseline to a measuring run that asks for it: it is not taken
+    /// as a leaf without one (PR #1766's review).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A row that aligns its items by their baselines, holding two leaves of fixed size: 10 × 20 with a baseline at 8, and
+    ///   10 × 30 with a baseline at 25.
+    ///
+    /// Steps:
+    /// - Measure the row under a max-content width; then lay the tree out and read the row.
+    ///
+    /// Expected:
+    /// - Both are 37 high: the baselines line up at 25, so the first leaf is at y 17 and ends at 37. Leaves taken as ones without
+    ///   a baseline line up their bottoms, and made the measured row 30 high.
+    /// </remarks>
+    [Fact]
+    public void LeafOfFixedSize_GivesItsBaselineToAMeasurement() =>
+        ui.Invoke(() =>
+        {
+            var tree = new UiTree();
+            NodeHandle root = tree.CreateNode(Column());
+            NodeHandle row = Box(tree, root, BaselineRow with { AlignSelf = new ItemAlignment(AlignItemsKeyword.FlexStart) });
+            foreach ((float height, float baseline) in (ReadOnlySpan<(float, float)>)[(20, 8), (30, 25)])
+            {
+                NodeHandle leaf = tree.CreateNode(Fixed(10, height), (known, available) => new MeasureResult(new Size(10, height), baseline));
+                tree.AppendChild(row, leaf);
+            }
+
+            Size measured = LayoutEngine.LayoutChild(tree, row, in Measuring, commit: false);
+            LayOut(tree, root, 200, 100);
+
+            Assert.Equal((37f, 37f), (measured.Height, tree.GetRect(row).Height));
+        });
+
+    private static readonly LayoutInput Measuring = new(
+        OptionalSize.None,
+        true,
+        true,
+        new OptionalSize(200, 100),
+        new AvailableSize(AvailableSpace.MaxContent, AvailableSpace.MaxContent),
+        SizingMode.InherentSize,
+        RequestedAxis.Both
+    );
+
     private static void MeasuringLeavesTheItems(LayoutStyle container, LayoutStyle item)
     {
         var tree = new UiTree();

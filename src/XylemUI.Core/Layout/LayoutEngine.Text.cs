@@ -245,8 +245,11 @@ internal static partial class LayoutEngine
                 if (inlines[i].Alignment == PlaceholderAlignment.Baseline)
                 {
                     LayoutInput exact = input with { KnownDimensions = new OptionalSize(size.Width, size.Height) };
-                    _ = LayoutChild(tree, child, in exact, commit: true);
-                    baseline = ReadBaseline(tree, child) + margin.Top;
+
+                    // Measured, not laid out: measuring the text leaves the child where it was (Issue #1161); the text's layout
+                    // lays it out when it places it.
+                    _ = MeasureBaseline(tree, child, in exact, out float childBaseline);
+                    baseline = childBaseline + margin.Top;
                 }
 
                 box = new InlineBox(size.Width + margin.Horizontal, size.Height + margin.Vertical, baseline);
