@@ -83,7 +83,7 @@ public static void Batch(Action f) { ... }  // 戻り値なし版
 ウィンドウの根の関数も、根の包みと合わせて 1 つの `Batch` で走る（`WindowCore.Mount`。[Issue #1614](https://github.com/YUKIKEDA/XylemUI/issues/1614) でオーナーが決定、2026-12-23）。包まないと、根の関数がシグナルを 1 回書くたびに、先に作った部品の Effect がその場ですべて走り、回数が部品の数の 2 乗で増える。SolidJS の `createRoot` も、関数を更新のまとまりの中で走らせる（`packages/solid/src/reactive/signal.ts` 150〜185 行目）。
 
 - Effect の 1 回目は、これまでどおり作った時に走る。根の関数の中で書いた値を読む Effect がもう一度走るのは、根の関数が戻った後、最初のフレームの前である。バッチか flush の途中で呼ばれた `Mount` では、外側のバッチの終わりか、その flush の次の周で走る
-- 根の関数は、`Show` の中身や `For` の行と同じく、自分の Scope の中で走る。投げた時は、エラーのノードを作る前にその Scope を破棄するので、途中まで作った部品の Effect は、バッチが終わっても走らない。包みが投げた時は、根の Scope ごと破棄してから例外を渡す
+- 根の関数は、`Show` の中身や `For` の行と同じく、自分の Scope の中で走る。投げた時は、エラーのノードを作る前にその Scope を破棄するので、途中まで作った部品の Effect は、バッチが終わっても走らない（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1614#issuecomment-7974820630)、2026-12-23。SolidJS の `ErrorBoundary` も、エラーの画面に替える時に作りかけを片付ける。`packages/solid/src/render/flow.ts` 284〜293 行目）。包みが投げた時は、根の Scope ごと破棄してから例外を渡す
 
 ### 2.2.2 Reactive Scheduler
 
