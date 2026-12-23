@@ -12,11 +12,13 @@ namespace XylemUI.Primitives;
 /// <param name="Create">Makes the button that makes a tab from what its click runs; the overview names it.</param>
 /// <param name="Surface">Writes the look of the overview's box, which covers the content.</param>
 /// <param name="Empty">Writes the looks of the title and the hint that show with no card.</param>
+/// <param name="ScrollBars">Makes the settings of the scroll bar over the cards.</param>
 internal sealed record TabOverviewDress(
     Func<Signal<string>, SearchFieldOptions, Element> Search,
     Func<Action, Element> Create,
     Action<Element> Surface,
-    Action<Element, Element> Empty
+    Action<Element, Element> Empty,
+    Func<ScrollBarOptions> ScrollBars
 )
 {
     /// <inheritdoc/>
@@ -122,7 +124,9 @@ public static partial class Primitive
         ArgumentNullException.ThrowIfNull(searchText);
         ArgumentNullException.ThrowIfNull(card);
         RequireScope(nameof(TabOverview));
-        return new TabOverviewState<T, TKey>(items, key, selected, isOpen, searchText, card, options ?? new TabOverviewOptions<T>(), dress).Build(child);
+        return new TabOverviewState<T, TKey>(items, key, selected, isOpen, searchText, card, options ?? new TabOverviewOptions<T>(), dress).Build(
+            child
+        );
     }
 
     /// <summary>
@@ -273,6 +277,11 @@ public static partial class Primitive
             Element viewport = ScrollView(Column(grid).AlignItems(AlignItems.Center).Padding(0, TabOverviewLayout.Spacing), scroll).LayoutSize(size);
             pictures.Viewport = viewport.Node;
             GrowDown(viewport);
+            if (dress is not null)
+            {
+                _ = viewport.ScrollBars(dress.ScrollBars());
+            }
+
             _ = Effect.Create(() => Arrange(size.Size.Get().Width, _count.Get()));
             _ = Effect.Create(() =>
             {
