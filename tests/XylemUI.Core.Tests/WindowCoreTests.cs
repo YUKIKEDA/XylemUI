@@ -1893,14 +1893,14 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
         }
     }
 
-    // A window tier whose target and scheduler count, whose values the test sets, and that records the operations it is asked for
-    // and its disposal.
     // A window's dialogs that close at once without a choice.
     private sealed class NoFileDialogs : IFileDialogHost
     {
         public Task<string[]?> ShowAsync(FileDialogRequest request, CancellationToken close) => Task.FromResult<string[]?>(null);
     }
 
+    // A window tier whose target and scheduler count, whose values the test sets, and that records the operations it is asked for
+    // and its disposal.
     private sealed class FakeWindow(List<string>? disposals = null) : IPlatformWindow
     {
         public List<string> Disposals { get; } = disposals ?? [];
