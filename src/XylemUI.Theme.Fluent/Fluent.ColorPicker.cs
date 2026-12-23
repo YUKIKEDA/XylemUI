@@ -18,7 +18,8 @@ public static partial class Fluent
     /// Makes a color picker laid out as WinUI's <c>ColorPicker</c>, its parts drawn as Fluent v9's: the area and, unless the options
     /// leave it out, the box of the color at its right; the hue slider; the opacity slider when the options include the alpha; then a
     /// select of RGB or HSV with the hex field at its right, and the number fields of the chosen form, each with its name at its right,
-    /// and the opacity's last when the options include the alpha. The parts are 4 apart (Fluent v9's <c>spacingVerticalXS</c>).
+    /// and the opacity's last when the options include the alpha. The parts are 4 apart (Fluent v9's <c>spacingVerticalXS</c>). The
+    /// area and the sliders are as wide as the picker, the area at least 300 wide, as in Fluent v9's column.
     /// </summary>
     /// <param name="color">The color, written both ways.</param>
     /// <param name="options">What the picker shows; the defaults when <see langword="null"/>.</param>
@@ -32,7 +33,10 @@ public static partial class Fluent
         ArgumentNullException.ThrowIfNull(color);
         options ??= new ColorPickerOptions();
         IReadOnlySignal<FluentTheme> theme = FluentTheme.UseForControl();
-        Element area = ColorArea(color);
+
+        // Fluent v9's root is a column that stretches its parts, and the area has a least width alone
+        // (useColorPickerStyles.styles.ts lines 16 to 20, useColorAreaStyles.styles.ts line 33).
+        Element area = ColorArea(color).FlexGrow(1).FlexShrink(0);
         Element top = options.ShowsPreview ? Row(area, ColorPreview(color, theme)) : Row(area);
         Element hue = ColorSlider(color, ColorChannel.Hue);
         Element entry = ColorEntry(color, options.IncludeAlpha, theme);
@@ -294,7 +298,9 @@ public static partial class Fluent
     {
         IReadOnlySignal<PrimitiveStrings> strings = PrimitiveStrings.Use();
         Signal<ColorForm> form = Signal.Create(ColorForm.Rgb);
-        Element select = Select(form, ColorLayers.Forms, static f => Elements.Text(f == ColorForm.Rgb ? "RGB" : "HSV")).Width(120);
+        Element select = Select(form, ColorLayers.Forms, static f => Elements.Text(f == ColorForm.Rgb ? "RGB" : "HSV"))
+            .Width(120)
+            .Accessible(Computed.Create(() => new AccessibilityInfo { Name = strings.Get().ColorModelLabel }));
         Element hex = ColorHexField(color, new ColorHexFieldOptions { IncludeAlpha = alpha }).Width(132);
         Element head = Row(select, Box().FlexGrow(1), hex);
 

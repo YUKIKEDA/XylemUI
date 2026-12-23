@@ -335,6 +335,28 @@ public sealed class ColorPickerTests
     }
 
     /// <summary>
+    /// The area is named "Color picker" when the app gives it no name.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An area with no name of the app's.
+    ///
+    /// Steps:
+    /// - Read its name.
+    ///
+    /// Expected:
+    /// - "Color picker".
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Area_WithoutTheAppsName_HasItsOwn()
+    {
+        await using Scene scene = await Scene.StartAsync(Signal.Create(new HsvColor(0, 1, 1)));
+
+        Assert.Equal("Color picker", scene.App.AccessibilityOf(scene.Area).Name);
+    }
+
+    /// <summary>
     /// The default look is 300 by 300 unless the app gives the area a size, smaller or larger; its layers fill the area, and a press
     /// at its corners and its center picks the color under the press.
     /// </summary>

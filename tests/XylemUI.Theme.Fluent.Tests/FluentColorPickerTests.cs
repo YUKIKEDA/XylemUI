@@ -96,6 +96,133 @@ public sealed class FluentColorPickerTests
     }
 
     /// <summary>
+    /// In a wide parent the picker's area grows with its sliders, as Fluent v9's column stretches both, and the preview stays at the
+    /// right end; in a parent narrower than the parts the area keeps Fluent v9's least width of 300.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app, light, of a default color picker in a column of the width.
+    ///
+    /// Steps:
+    /// - Pump; read the boxes of the area, the preview, and the hue slider.
+    ///
+    /// Expected:
+    /// - The area as wide as the parent less the preview's 44 and the 12 before it, and at least 300; 300 high; the preview 44 wide;
+    ///   the slider as wide as the parent.
+    /// </remarks>
+    /// <param name="parent">The parent's width.</param>
+    /// <param name="expected">The area's width.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(600, 544)]
+    [InlineData(320, 300)]
+    public async Task ParentsWidth_IsTheSlidersAndTheAreas(int parent, int expected)
+    {
+        Element picker = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () => Column(picker = Fluent.ColorPicker(Signal.Create(new HsvColor(0, 1, 1)))).Width(parent),
+            Options(Light)
+        );
+        _ = app.PumpAndSettle();
+
+        NodeHandle top = First(app, picker.Node);
+        NodeHandle area = First(app, top);
+        Rect areaBox = app.Tree.GetRect(area);
+        Rect previewBox = app.Tree.GetRect(app.Tree.Nodes.GetRef(area).NextSibling);
+        Rect hueBox = app.Tree.GetRect(app.Tree.Nodes.GetRef(top).NextSibling);
+
+        Assert.Equal((expected, 300f, 44f, (float)parent), (areaBox.Width, areaBox.Height, previewBox.Width, hueBox.Width));
+    }
+
+    /// <summary>
+    /// Assistive technology reads a name for the area and for the select of RGB or HSV, which show none.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app, light, of a default color picker.
+    ///
+    /// Steps:
+    /// - Read the names of the first slider, which is the area, and of the combo box.
+    ///
+    /// Expected:
+    /// - "Color picker" and "Color model".
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task AreaAndSelect_AreNamed()
+    {
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() => Fluent.ColorPicker(Signal.Create(new HsvColor(0, 1, 1))), Options(Light));
+        _ = app.PumpAndSettle();
+
+        Assert.Equal("Color picker", app.AccessibilityOf(app.FindByRole(SemanticsRole.Slider)[0]).Name);
+        Assert.Equal("Color model", app.AccessibilityOf(app.FindByRole(SemanticsRole.ComboBox)[0]).Name);
+    }
+
+    /// <summary>
+    /// The picker drawn with WARP in light, dark, and high contrast: on the left the default one, of an opaque blue; on the right one
+    /// of a translucent orange with its opacity, whose hue slider has the focus, with a disabled hue slider under it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app of 800 × 680 with WARP that asks for less motion: the two pickers. The OS's appearance is light, dark, or
+    ///   Windows' black high-contrast theme, with no accent color.
+    ///
+    /// Steps:
+    /// - Settle; move the focus to the second picker's hue slider with Tab; compare the frame with the variant's golden.
+    ///
+    /// Expected:
+    /// - The frame matches fluent-color-picker-light.png, fluent-color-picker-dark.png, or fluent-color-picker-high-contrast.png.
+    /// </remarks>
+    /// <param name="variant">The variant of the OS's appearance.</param>
+    /// <param name="golden">The golden's file name.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(ThemeVariant.Light, "fluent-color-picker-light.png")]
+    [InlineData(ThemeVariant.Dark, "fluent-color-picker-dark.png")]
+    [InlineData(ThemeVariant.HighContrast, "fluent-color-picker-high-contrast.png")]
+    public async Task EachVariant_MatchesItsGolden(ThemeVariant variant, string golden)
+    {
+        Element second = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+                Row(
+                        Fluent.ColorPicker(Signal.Create(new HsvColor(210, 0.8f, 0.9f))),
+                        Column(
+                                second = Fluent.ColorPicker(
+                                    Signal.Create(new HsvColor(30, 0.6f, 0.7f, 0.5f)),
+                                    new ColorPickerOptions { IncludeAlpha = true }
+                                ),
+                                Fluent.ColorSlider(Signal.Create(new HsvColor(120, 1, 1)), ColorChannel.Hue).Disabled(true)
+                            )
+                            .Gap(8)
+                    )
+                    .Padding(16)
+                    .Gap(32)
+                    .AlignItems(AlignItems.FlexStart),
+            Options(
+                variant switch
+                {
+                    ThemeVariant.Light => Light,
+                    ThemeVariant.Dark => Dark,
+                    _ => HighContrast,
+                }
+            ) with
+            {
+                Width = 800,
+                Height = 680,
+                ReduceMotion = true,
+                Renderer = () => new WarpRenderer(),
+            }
+        );
+        _ = app.PumpAndSettle();
+        _ = app.Focus(new Element(app.Tree, First(app, First(app, second.Node))));
+        _ = app.Keyboard.Press(Key.Tab);
+        _ = app.PumpAndSettle();
+
+        await app.MatchesGoldenAsync(golden);
+    }
+
+    /// <summary>
     /// The parts take Fluent v9's values through the theme's tokens: the area's border and corners, the thumb's disc, edge, and ring,
     /// the rails' thickness, corners, and lines, and the preview's border; in high contrast the same, with the tokens' high-contrast
     /// colors, and the rails' colors unchanged.

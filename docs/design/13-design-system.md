@@ -916,7 +916,7 @@ public sealed record CandidateListOptions<T>(TextEditing Editing)   // Editing �
   - それぞれに「明るい」と「暗い」の 2 つを足して、24 になる。明度 80% 以上で彩度 50% 未満を「明るい」、明度 45% 未満を「暗い」とする。
   - 色みの無い 5 つ: 黒、暗い灰色、灰色、明るい灰色、白。彩度が 15% 未満の時は、明度で 5 つに分ける（15% 未満が黒、40% 未満が暗い灰色、65% 未満が灰色、85% 未満が明るい灰色、85% 以上が白。区切りは提案（オーナーの確認待ち）。別の案は、15% から 85% までを 3 つの灰色に等しく分ける形（38%・62%）で、その時は暗い灰色が少し狭くなる）。色みのある色でも、明度が 15% 未満なら黒とする。
   - **形容詞の変わる言語:** 「明るい」と「緑」を差し込みで組み合わせない。29 の名前は、それぞれ 1 つのメッセージにする。ロシア語の「светло-зелёный」や、ドイツ語・ポーランド語の性による語尾の変化は、訳す人が 1 つの語句として書く。組み合わせの数が少ないので、メッセージを分けても数は増えすぎない。
-- **文言（行 LC4。英語と日本語だけ。決定（8）で決定。色の名前の区切りは上の提案のとおり）:** 38 の鍵を足す。ほかの言語は英語に落とす（§4.11「Flutter に対応する文が無いメッセージ」）。
+- **文言（行 LC4。英語と日本語だけ。決定（8）で決定。色の名前の区切りは上の提案のとおり）:** 40 の鍵を足す。ほかの言語は英語に落とす（§4.11「Flutter に対応する文が無いメッセージ」）。
 
   | 鍵 | 英語 | 日本語 | 使う所 |
   | --- | --- | --- | --- |
@@ -949,6 +949,8 @@ public sealed record CandidateListOptions<T>(TextEditing Editing)   // Editing �
   | `colorNameGray` | "Gray" | 「灰色」 | 色の面の値の文の {name} |
   | `colorNameLightGray` | "Light gray" | 「明るい灰色」 | 色の面の値の文の {name} |
   | `colorNameWhite` | "White" | 「白」 | 色の面の値の文の {name} |
+  | `colorAreaLabel` | "Color picker" | 「カラー ピッカー」 | 色の面の既定の名前（提案（オーナーの確認待ち）。WinUI の `AutomationNameColorSpectrum`） |
+  | `colorModelLabel` | "Color model" | 「カラー モデル」 | RGB と HSV を切り替える欄の名前（提案（オーナーの確認待ち）。WinUI の `AutomationNameColorModelComboBox`） |
   | `colorAreaValueLabel` | "{name}, Hue {hue}, Saturation {saturation}, Value {value}" | 「{name}、色相 {hue}、彩度 {saturation}、明度 {value}」 | 色の面の値（読み上げ） |
   | `colorChannelHueLabel` | "Hue" | 「色相」 | スライダーと数値の欄の既定の名前 |
   | `colorChannelSaturationLabel` | "Saturation" | 「彩度」 | スライダーと数値の欄の既定の名前 |
@@ -1080,6 +1082,8 @@ public sealed record ColorPickerOptions
 
 - **市松模様の描き方（提案（オーナーの確認待ち））:** Core の塗りには、模様を繰り返す種類が無い。部品の描く関数（`Draw`）で、長い向きに沿った帯を並べる。帯は、入れ物の `Overflow` の切り抜きで角に合わせて切る（この切り抜きは、枠の内側の角の丸みに従う。`WindowFrames.cs` の切り抜きを積む所）。帯の幅は 4 で、帯ごとに、4 ごとに透明と `SystemListLowColor` が切り替わる線形の勾配（同じ位置に色の点を 2 つ置く）で塗り、隣の帯は切り替えを 4 ずらす。四角を 1 つずつ塗ると、44 × 300 の見本で 11 × 75 ÷ 2 ≒ 413 個、200 × 20 のレールで 125 個になるが、帯なら 11 個と 5 個で済む。2 つの位相の勾配は、描く関数ごとに最後の長さの分を持ち、長さか向きが変わった時だけ作り直す。値が変わっても描く関数は変わらない（色の層は別の要素に置く）。色の面とスライダーのキーで色を動かすフレームの割り当ては、0 B である（`FluentColorPickerTests`）。
 - **使えない時（提案（オーナーの確認待ち））:** Fluent v9 の色の部品には、使えない時の見た目が無い。WinUI はつまみを `ControlStrongFillColorDisabled` で塗る（`ColorPicker_themeresources.xaml` 8 行目）。XylemUI は、`Fluent.Slider` の使えない時と同じく、つまみを `colorNeutralForegroundDisabled` で塗り、色の面とレールの色はそのまま残す。
+- **幅:** 色の面とスライダーは、`Fluent.ColorPicker` の幅いっぱいに伸びる。色の面は 300 より狭くならず、高さは 300 のままである。見本の箱は 44 のまま右の端に置く。Fluent v9 の `ColorPicker` は子を幅いっぱいに伸ばす縦の並びで、色の面が持つのは最小の幅だけである（Fluent `ColorPicker/useColorPickerStyles.styles.ts` 16〜20 行目、`ColorArea/useColorAreaStyles.styles.ts` 33 行目）。1 つで使う `Fluent.ColorArea` は 300 × 300 で、アプリが大きさを替えられる。
+- **確かめ方:** `FluentColorPickerTests` が、並び・幅・値・割り当て 0 と、明・暗・ハイコントラストの golden（`fluent-color-picker-*.png`）を確かめる。読み上げは、`SampleSpeechTests.Colors_WalkedWithTheKeys_ReadsTheNamesAndValues` が `samples/Colors` を NVDA で日本語と英語で読む。
 - **不透明度の欄:** WinUI は「100%」と `%` を付けて書く（`ColorPicker.cpp` 624 行目）。XylemUI の数値の欄は数だけを書き、名前の「不透明度」で伝える（提案（オーナーの確認待ち））。値は 0〜100 の数（上の「数値の欄」の「不透明度（0〜100%）」）で、`%` を欄の文字に入れると、打つ時に `%` を消すか残すかの決まりが要り、数を読む NumberBox の規則から外れる。単位は、欄の右に置く名前の文字の側で伝える。
 
 **ツリーから選ぶ Select（TreeSelect）**
@@ -1228,7 +1232,7 @@ public static partial class Primitive
 
 `FontFamilyName.Name` は英語の名前（値）、`DisplayName` は画面の言語の名前である。名前は提案（オーナーの確認待ち）である。
 
-**文言（行 LC4 に足すもの。提案（オーナーの確認待ち））:** 色の部品の 38 の文言は、「色の選択」の「文言」の表にある。ほかに足すのは、TreeSelect と Cascader の「結果がありません」、Transfer の 2 つの移すボタンと消すボタンの名前、FontPicker の見本の文字である。キーは、`transferMove*` のように、部品の名前で始める。
+**文言（行 LC4 に足すもの。提案（オーナーの確認待ち））:** 色の部品の 40 の文言は、「色の選択」の「文言」の表にある。ほかに足すのは、TreeSelect と Cascader の「結果がありません」、Transfer の 2 つの移すボタンと消すボタンの名前、FontPicker の見本の文字である。キーは、`transferMove*` のように、部品の名前で始める。
 
 **確かめ方:**
 

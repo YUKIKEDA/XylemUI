@@ -428,7 +428,7 @@ public static partial class Primitive
         }
 
         /// <inheritdoc/>
-        public string? Name => null;
+        public string? Name => _strings.Get().ColorAreaLabel;
 
         /// <inheritdoc/>
         public void AfterLayout() => Place();

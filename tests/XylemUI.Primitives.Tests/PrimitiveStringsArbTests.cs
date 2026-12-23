@@ -192,6 +192,8 @@ public sealed class PrimitiveStringsArbTests
         "colorNameGray",
         "colorNameLightGray",
         "colorNameWhite",
+        "colorAreaLabel",
+        "colorModelLabel",
         "colorAreaValueLabel",
         "colorChannelHueLabel",
         "colorChannelSaturationLabel",
