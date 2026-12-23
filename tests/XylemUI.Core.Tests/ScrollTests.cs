@@ -284,6 +284,90 @@ public sealed class ScrollTests(UiThreadFixture ui)
     }
 
     /// <summary>
+    /// A state taken off its node has no range again: until it is attached, a position is only kept at 0 or more, and the next
+    /// node's range keeps it in itself (Issue #1187).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Two scroll views of 200 x 100 over ten boxes 50 high (largest position (0, 400)); the first has the state, laid out.
+    ///
+    /// Steps:
+    /// - Give the first view a second state, which takes the first state off it. Scroll the first state to (0, 1,000).
+    /// - Attach the first state to the second view.
+    ///
+    /// Expected:
+    /// - Taken off, the state has no range and is at (0, 1,000). Attached to the second view, it is at (0, 400).
+    /// </remarks>
+    [Fact]
+    public void ScrollTo_AfterTheStateIsTakenOff_IsNotKeptInTheOldRange()
+    {
+        ui.Invoke(() =>
+        {
+            var scene = new Scene(height: 200);
+            var first = new ScrollState();
+            Element firstView = default;
+            Element secondView = default;
+            scene.Mount(() =>
+            {
+                firstView = ScrollView(Column(Boxes(10)), first).Width(200).Height(100);
+                secondView = ScrollView(Column(Boxes(10))).Width(200).Height(100);
+                return Column(firstView, secondView);
+            });
+            Assert.True(first.HasRange);
+
+            _ = firstView.ScrollState(new ScrollState());
+            first.ScrollTo(new Vector2(0, 1_000));
+
+            Assert.False(first.HasRange);
+            Assert.Equal(new Vector2(0, 1_000), first.Offset.Get());
+
+            _ = secondView.ScrollState(first);
+            Assert.Equal(new Vector2(0, 400), first.Offset.Get());
+            scene.Dispose();
+        });
+    }
+
+    /// <summary>
+    /// A state moved to another node has the node it left drawn again, at no scroll (Issue #1187).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Two scroll views of 200 x 100 over ten boxes 50 high; the first has the state, laid out and scrolled to (0, 50); its
+    ///   marks are cleared.
+    ///
+    /// Steps:
+    /// - Attach the state to the second view.
+    ///
+    /// Expected:
+    /// - The first view is marked for its transform, and its scroll position is (0, 0).
+    /// </remarks>
+    [Fact]
+    public void StateMovedToAnotherNode_HasTheNodeItLeftDrawnAgain()
+    {
+        ui.Invoke(() =>
+        {
+            var scene = new Scene(height: 200);
+            var state = new ScrollState();
+            Element firstView = default;
+            Element secondView = default;
+            scene.Mount(() =>
+            {
+                firstView = ScrollView(Column(Boxes(10)), state).Width(200).Height(100);
+                secondView = ScrollView(Column(Boxes(10))).Width(200).Height(100);
+                return Column(firstView, secondView);
+            });
+            state.ScrollTo(new Vector2(0, 50));
+            scene.Tree.Nodes.GetRef(firstView.Node).Dirty.SelfDirty = DirtyFlags.None;
+
+            _ = secondView.ScrollState(state);
+
+            Assert.True(scene.Tree.Nodes.GetRef(firstView.Node).Dirty.SelfDirty.HasFlag(DirtyFlags.Transform));
+            Assert.Equal(Vector2.Zero, scene.Tree.ScrollOffsetOf(firstView.Node));
+            scene.Dispose();
+        });
+    }
+
+    /// <summary>
     /// A scroll container at the end of its range lets the wheel go on to the one outside it (scroll chaining), and one that moves
     /// stops it there.
     /// </summary>

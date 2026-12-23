@@ -80,8 +80,9 @@ jobs:
           key: nuget-${{ runner.os }}-${{ hashFiles('Directory.Packages.props', '**/*.csproj', '.config/dotnet-tools.json') }}
           restore-keys: nuget-${{ runner.os }}-
 
-      # The native libraries built by vendor/build.ps1 (Windows only until P04 / P06). The key covers the pinned versions and
-      # the script, so a change to either builds them again.
+      # The native libraries built by vendor/build.ps1 (Windows only until P04 / P06). The key covers the pinned versions,
+      # the script, and the source of the image decoders' shim, so a change to any of them builds all of them again: the shim's
+      # source includes the headers of libjpeg-turbo and libwebp, which are under vendor/.build and not in this cache (PR #1725).
       - uses: actions/cache/restore@v6
         id: vendor
         if: runner.os == 'Windows'
@@ -89,7 +90,7 @@ jobs:
           path: |
             vendor/.cache
             vendor/out
-          key: vendor-${{ runner.os }}-${{ hashFiles('vendor/versions.lock', 'vendor/build.ps1') }}
+          key: vendor-${{ runner.os }}-${{ hashFiles('vendor/versions.lock', 'vendor/build.ps1', 'native/imaging/**') }}
 
       # A run with no cache builds the libraries in a step of its own and saves them at once, before the gate: the build took
       # 9 minutes 51 seconds to 14 minutes 26 seconds (Issue #770, PR #778), which the gate's limit has no room for, and a run whose gate fails or is stopped

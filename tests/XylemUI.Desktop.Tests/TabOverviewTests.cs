@@ -658,17 +658,19 @@ public sealed class TabOverviewTests
     }
 
     /// <summary>
-    /// The search keeps the tabs whose text holds what was typed, whatever the case; none shows two texts; Esc empties the field first and then closes; the new-tab button hides while there is text (question 4).
+    /// The search keeps the tabs whose text holds what was typed, whatever the case; none shows two texts as one polite status; Esc empties the field first and then closes; the new-tab button hides while there is text (question 4).
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - Tabs "t0" to "t11", searched as "Tab t0" and so on, and a new-tab button; the overview open.
     ///
     /// Steps:
-    /// - Ctrl+F; type "TAB T1"; read the cards and the button. Type "x"; read the texts. Esc; read the cards. Esc.
+    /// - Ctrl+F; type "TAB T1"; read the cards, the button, and the statuses. Type "x"; read the status. Esc; read the cards and the
+    ///   statuses. Esc.
     ///
     /// Expected:
-    /// - t1, t10, and t11, no button; "No Tabs Found" and "Try a different search"; all twelve, open; closed.
+    /// - t1, t10, and t11, no button, no status; "No Tabs Found Try a different search", polite, so that it is read as it is added; all
+    ///   twelve, open, no status; closed.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -681,16 +683,18 @@ public sealed class TabOverviewTests
         _ = scene.App.PumpAndSettle();
         Assert.Equal(["t1", "t10", "t11"], scene.CardNames());
         Assert.Empty(scene.App.FindByRole(SemanticsRole.Button, "New tab"));
+        Assert.Empty(scene.App.FindByRole(SemanticsRole.Status));
 
         scene.App.Keyboard.Type("x");
         _ = scene.App.PumpAndSettle();
         Assert.Empty(scene.CardNames());
-        _ = Assert.Single(scene.App.FindByRole(SemanticsRole.Text, "No Tabs Found"));
-        _ = Assert.Single(scene.App.FindByRole(SemanticsRole.Text, "Try a different search"));
+        Element none = Assert.Single(scene.App.FindByRole(SemanticsRole.Status, "No Tabs Found Try a different search"));
+        Assert.Equal(SemanticsLive.Polite, scene.App.AccessibilityOf(none).Live);
 
         _ = scene.App.Keyboard.Press(Key.Escape);
         _ = scene.App.PumpAndSettle();
         Assert.Equal((12, true), (scene.CardNames().Count, scene.IsOpen.Peek()));
+        Assert.Empty(scene.App.FindByRole(SemanticsRole.Status));
         _ = scene.App.Keyboard.Press(Key.Escape);
         Assert.False(scene.IsOpen.Peek());
     }
@@ -745,7 +749,7 @@ public sealed class TabOverviewTests
     {
         await using Scene scene = await Scene.StartAsync(0, visit: false);
         scene.Open();
-        _ = Assert.Single(scene.App.FindByRole(SemanticsRole.Text, "No Open Tabs"));
+        _ = Assert.Single(scene.App.FindByRole(SemanticsRole.Status, "No Open Tabs"));
         Assert.Equal("search", scene.Focused());
         Assert.True(scene.App.Keyboard.Press(Key.Escape));
         Assert.False(scene.IsOpen.Peek());
