@@ -1,5 +1,6 @@
 using XylemUI.Platform.Windows;
 using XylemUI.Rendering.D3D11;
+using XylemUI.Text;
 using static XylemUI.Elements;
 
 namespace XylemUI.Desktop.Tests;
@@ -27,7 +28,8 @@ public sealed class DeviceRecoveryWindowTests(UiThreadFixture ui)
     /// - Ring the device's event of a loss and run the loop until the renderer is lost.
     /// - Paint the root another color, and run the loop through five rounds of posted work.
     /// - Advance the device's clock by 350 ms. Run the loop until a frame is presented, then through five rounds of posted work.
-    ///   Read the frame back.
+    ///   Take the frame as it was presented: read in the present, before it (after the present, the flip model's buffer 0 is the
+    ///   next one, which a swap chain made again has not drawn).
     /// - Paint the root the first color again and run the loop until a frame is presented.
     ///
     /// Expected:
@@ -42,7 +44,10 @@ public sealed class DeviceRecoveryWindowTests(UiThreadFixture ui)
         ui.Invoke(() =>
         {
             var time = new TestTime();
-            using var window = new TestWindow(Box, new WindowOptions("recovery", 160, 120), useWarp: true, host: new TestHost(true, time: time));
+            PresentReadingTarget? presented = null;
+            TestHost? host = null;
+            host = new TestHost(true, wrapTarget: inner => presented = new PresentReadingTarget(inner, () => host!.Window!.Renderer), time: time);
+            using var window = new TestWindow(Box, new WindowOptions("recovery", 160, 120), useWarp: true, host: host);
             D3D11SharedDevice device = window.Host.Graphics.Device;
             D3D11Renderer renderer = window.Host.Window!.Renderer;
             Win32FrameClocks clocks = Win32MessageLoop.Clocks;
@@ -66,10 +71,10 @@ public sealed class DeviceRecoveryWindowTests(UiThreadFixture ui)
             RunRounds(5);
             Assert.Equal(presents + 1, window.Frames.PresentCount);
             Assert.False(window.Scheduler.HasPendingFrame);
-            Assert.All(renderer.CaptureFrame(), pixel => Assert.Equal(Changed, pixel));
+            Assert.All(presented!.Last!, pixel => Assert.Equal(Changed, pixel));
 
             PaintAndPresent(window, Before);
-            Assert.All(renderer.CaptureFrame(), pixel => Assert.Equal(Before, pixel));
+            Assert.All(presented.Last!, pixel => Assert.Equal(Before, pixel));
         });
 
     /// <summary>
@@ -153,6 +158,26 @@ public sealed class DeviceRecoveryWindowTests(UiThreadFixture ui)
             {
                 Win32MessageLoop.PostFromAnyThread(Next, null);
             }
+        }
+    }
+
+    // Reads each frame in its present, before passing it on: what the window drew, which the back buffer no longer holds after it.
+    // A present while the renderer is lost has no frame to read.
+    private sealed class PresentReadingTarget(IRenderTarget inner, Func<D3D11Renderer> renderer) : IRenderTarget
+    {
+        public Color[]? Last { get; private set; }
+
+        public void Draw(ReadOnlySpan<DisplayList> lists, Color clearColor, GlyphAtlas atlas, TextureCache images) =>
+            inner.Draw(lists, clearColor, atlas, images);
+
+        public void CaptureInto(DisplayList list, ImageHandle image, Color clearColor, GlyphAtlas atlas, TextureCache images) =>
+            inner.CaptureInto(list, image, clearColor, atlas, images);
+
+        public void Present()
+        {
+            D3D11Renderer target = renderer();
+            Last = target.IsLost ? null : target.CaptureFrame();
+            inner.Present();
         }
     }
 }
