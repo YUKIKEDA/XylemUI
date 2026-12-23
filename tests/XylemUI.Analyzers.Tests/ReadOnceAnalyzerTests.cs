@@ -23,6 +23,34 @@ public sealed class ReadOnceAnalyzerTests
             public static Element Count(string text) => Text(text);
 
             public static Element Count(Func<int> count) => Text(() => count().ToString());
+
+            public static Element Show<T>(T value) => Text($"{value}");
+
+            public static Element Show<T>(Func<T> value) => Text(() => $"{value()}");
+
+            public static Element Named<TKey, T>(TKey key, T value, int size = 0) => Text($"{key} {value} {size}");
+
+            public static Element Named<TKey, T>(TKey key, IReadOnlySignal<T> value, int size = 0, bool bold = false) => Text($"{key} {size} {bold}");
+
+            public static Element Sum(int left, int right) => Text($"{left + right}");
+
+            public static Element Sum(Func<int> left, Func<int> right) => Text(() => $"{left() + right()}");
+
+            public static Element Title(string text) => Text(text);
+
+            public static Element Title(Func<string> text, int level) => Text(text);
+
+            public static Element Pair(string text, int level) => Text($"{text} {level}");
+
+            public static Element Pair(Func<string> text, string note) => Text(text);
+
+            public static Element Sized(string text, int level = 1) => Text($"{text} {level}");
+
+            public static Element Sized(Func<string> text) => Text(text);
+
+            public static Element Kind<T>(string text) => Text(text);
+
+            public static Element Kind(Func<string> text) => Text(text);
         }
 
         public sealed class Store
@@ -41,7 +69,9 @@ public sealed class ReadOnceAnalyzerTests
     /// - Cases: <c>Text(count.Get().ToString())</c>; <c>Text</c> of an interpolated string with a read of a computed value;
     ///   <c>Image(source.Get())</c>; <c>Background(new Paint(color.Get()))</c> (the read inside an object creation);
     ///   <c>Foreground(color.Get())</c>; <c>Disabled(flag.Get())</c> through <c>IReadOnlySignal&lt;bool&gt;</c>;
-    ///   <c>Accessible(info.Get())</c>; the app's <c>Label(count.Get().ToString())</c>, whose pair takes <c>Func&lt;string&gt;</c>.
+    ///   <c>Accessible(info.Get())</c>; the app's <c>Label(count.Get().ToString())</c>, whose pair takes <c>Func&lt;string&gt;</c>;
+    ///   the app's generic pairs, one of a function and one of a signal whose reactive side has another optional parameter; a pair
+    ///   that takes both its values as functions; and <c>Sized</c> without the argument its reactive side does not take.
     ///
     /// Steps:
     /// - Run the analyzer on a method whose body is the case.
@@ -58,6 +88,10 @@ public sealed class ReadOnceAnalyzerTests
     [InlineData("_ = Box().Disabled(flag.Get());", "flag.Get()", "Disabled")]
     [InlineData("_ = Box().Accessible(info.Get());", "info.Get()", "Accessible")]
     [InlineData("_ = Labels.Label(count.Get().ToString());", "count.Get().ToString()", "Label")]
+    [InlineData("_ = Labels.Show(count.Get());", "count.Get()", "Show")]
+    [InlineData("_ = Labels.Named(\"a\", count.Get(), 3);", "count.Get()", "Named")]
+    [InlineData("_ = Labels.Sum(count.Get(), 1);", "count.Get()", "Sum")]
+    [InlineData("_ = Labels.Sized(name.Get());", "name.Get()", "Sized")]
     public async Task Get_InTheArgumentOfAPairsNonReactiveSide_IsReported(string body, string argument, string method)
     {
         ImmutableArray<Diagnostic> diagnostics = await Harness.DiagnoseAsync(new ReadOnceAnalyzer(), Code(body));
@@ -78,7 +112,9 @@ public sealed class ReadOnceAnalyzerTests
     /// - Cases: <c>Text(() =&gt; ...)</c>; <c>Text</c> with a text builder that reads the signal; a string read into a variable and
     ///   then passed; <c>Width(size.Get())</c> and <c>TestId(name.Get())</c>, which have no reactive overload;
     ///   <c>Background(color)</c> with the signal itself; <c>Text</c> of another type's <c>Get()</c>; a read outside any call;
-    ///   an app's <c>Count(string)</c> whose other overload takes <c>Func&lt;int&gt;</c>, a function of another type.
+    ///   an app's <c>Count(string)</c> whose other overload takes <c>Func&lt;int&gt;</c>, a function of another type; the app's
+    ///   overloads that take the value as a function but not the call's other arguments: one that needs one more, one whose other
+    ///   parameter has another type, one without the parameter an argument is given for, and one that takes no type argument.
     ///
     /// Steps:
     /// - Run the analyzer on a method whose body is the case.
@@ -96,6 +132,10 @@ public sealed class ReadOnceAnalyzerTests
     [InlineData("_ = Text(other.Get().ToString());")]
     [InlineData("int n = count.Get();")]
     [InlineData("_ = Labels.Count(name.Get());")]
+    [InlineData("_ = Labels.Title(name.Get());")]
+    [InlineData("_ = Labels.Pair(name.Get(), 2);")]
+    [InlineData("_ = Labels.Sized(name.Get(), 2);")]
+    [InlineData("_ = Labels.Kind<int>(name.Get());")]
     public async Task Get_TheRuleDoesNotLookAt_IsNotReported(string body)
     {
         Assert.Empty(await Harness.DiagnoseAsync(new ReadOnceAnalyzer(), Code(body)));

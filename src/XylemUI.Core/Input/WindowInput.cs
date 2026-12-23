@@ -632,6 +632,13 @@ internal sealed partial class WindowInput
             // Before the route, from the node the press starts at (design §7, "Focus on a press", Avalonia's FocusManager). A tree
             // with a node that takes the focus while disabled starts from the node hit, which may be disabled (design §13.1).
             _tree.Focus.FocusFromPress(_tree.FocusableWhenDisabledNodes > 0 && !captured ? PressStart(input, target) : target);
+
+            // A part that a key holds pressed, and kept the focus: the first press alone counts, so this one makes no click (design
+            // §7, "The button's keys", Issue #1707).
+            if (!_tree.PressedByKey.IsNone && IsSelfOrDescendant(target, _tree.PressedByKey))
+            {
+                pointer.ClickOrigin = default;
+            }
         }
 
         Route(PointerEventKind.Down, target, input, bubbleOnly: false);
@@ -1773,7 +1780,8 @@ internal sealed partial class WindowInput
     }
 
     // The popup whose list holds the point, the front popup first, and the front node of its list there; null and none when no
-    // popup's region holds it. A popup that leaves takes no pointer, and one not yet drawn has no list. The pointer's hit test and
+    // popup's region holds it. A popup that leaves takes no pointer, and one not yet drawn has no list: a modal one's root is hit
+    // everywhere then, and another one nowhere. The pointer's hit test and
     // the OS's (HitTestWindowControl) share it, so that both find the same popup.
     private PopupHandle? FrontPopupAt(int x, int y, out NodeHandle hit)
     {
@@ -1781,8 +1789,21 @@ internal sealed partial class WindowInput
         for (int i = open.Count - 1; i >= 0; i--)
         {
             PopupHandle popup = open[i];
-            if (popup.Closing || popup.List.Build == 0)
+            if (popup.Closing)
             {
+                continue;
+            }
+
+            if (popup.List.Build == 0)
+            {
+                // A modal popup takes the pointer from the moment it opens (design §7.3, "Closing"): with no list yet to say where
+                // its content is, its root takes every point.
+                if (popup.Options.IsModal)
+                {
+                    hit = popup.Root;
+                    return popup;
+                }
+
                 continue;
             }
 

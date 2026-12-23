@@ -84,6 +84,13 @@ public abstract class Computation : ReactiveNode
             return;
         }
 
+        // A source read again right after itself is the edge it already has: a loop that reads one signal many times adds one
+        // edge, as alien-signals' link stops at the last dependency it linked (Issue #1187).
+        if (_readCursor > 0 && ReferenceEquals(_sources[_readCursor - 1].Source, source))
+        {
+            return;
+        }
+
         int position = _readCursor++;
         if (position < SourceCount && ReferenceEquals(_sources[position].Source, source))
         {

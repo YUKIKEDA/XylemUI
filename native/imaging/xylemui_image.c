@@ -724,7 +724,8 @@ static int32_t xi_webp_next(xi_animation* animation, uint8_t* converted, const u
     return XI_BROKEN;
   }
 
-  *duration = end > animation->webp_previous ? end - animation->webp_previous : 0;
+  // The end is a sum of 24-bit durations that wraps in libwebp past 2^31 ms: the unsigned difference is the duration there too.
+  *duration = (int32_t)((uint32_t)end - (uint32_t)animation->webp_previous);
   animation->webp_previous = end;
   animation->frames++;
   if (!animation->converts) {

@@ -59,6 +59,7 @@ internal static unsafe class InputLatency
         var presentMonInput = new List<double>();
         var modes = new Dictionary<string, int>();
         var presentRates = new List<double>();
+        var windowTimes = new List<double>();
         int lost = 0;
 
         // The waits between keys sleep in steps of 1 ms: at the default timer resolution (15.6 ms) the random part of the interval
@@ -69,7 +70,7 @@ internal static unsafe class InputLatency
             for (int run = 0; run < runs; run++)
             {
                 string csv = Path.Combine(work, $"input{run}.csv");
-                lost += MeasureRun(presentMon, app, appArgs, covered, presses, seed: run, csv, toDisplay, presentMonInput, modes, presentRates);
+                lost += MeasureRun(presentMon, app, appArgs, covered, presses, seed: run, csv, toDisplay, presentMonInput, modes, presentRates, windowTimes);
             }
         }
         catch (InvalidOperationException stopped)
@@ -92,6 +93,7 @@ internal static unsafe class InputLatency
         report.Number("covered", covered ? 1 : 0);
         report.Number("presses", presses * runs);
         report.Number("lost", lost);
+        report.Series("launch_to_window_ms", windowTimes);
         report.Series("input_to_display_ms", toDisplay);
         report.Series("presentmon_input_to_photon_ms", presentMonInput);
         report.Text("present_modes", string.Join("; ", modes.OrderByDescending(m => m.Value).Select(m => $"{m.Key}={m.Value}")));
@@ -117,9 +119,11 @@ internal static unsafe class InputLatency
         List<double> toDisplay,
         List<double> presentMonInput,
         Dictionary<string, int> modes,
-        List<double> presentRates
+        List<double> presentRates,
+        List<double> windowTimes
     )
     {
+        long launched = Stopwatch.GetTimestamp();
         using Process process = Process.Start(new ProcessStartInfo(app, appArgs) { UseShellExecute = false })!;
         Process? coverProcess = null;
         Process? monitor = null;
@@ -131,8 +135,9 @@ internal static unsafe class InputLatency
         ID3D11Texture2D* pixel = null;
         try
         {
-            ScreenWatch.BringToFront(process);
-            var window = (HWND)process.MainWindowHandle;
+            // `app --beside` opens the other window first, which shows no key: the measured one is told by its title (row MW1).
+            HWND window = ScreenWatch.BringToFront(process, appArgs.Split(' ').Contains("--beside") ? External.AppTitle : null);
+            windowTimes.Add(Stopwatch.GetElapsedTime(launched).TotalMilliseconds);
             MonitorChoice.Place(window);
             MonitorChoice.KeepOnTop(window);
             Pump(TimeSpan.FromSeconds(1));
