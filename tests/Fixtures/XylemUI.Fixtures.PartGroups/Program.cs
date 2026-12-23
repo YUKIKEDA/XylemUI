@@ -146,6 +146,7 @@ internal static class Probe
             ["TabOverview"] = ("taboverview", static () =>
                 TabOverview(Items(), static s => s, Signal.Create("a"), Signal.Create(true), static s => s, static _ => Box(), Box())
             ),
+            ["ShortcutInput"] = ("shortcut_input", static () => ShortcutInput(Signal.Create<IReadOnlyList<Keystroke>>([]))),
         };
 
     /// <summary>

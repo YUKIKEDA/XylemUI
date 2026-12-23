@@ -56,6 +56,7 @@ internal static class PrimitiveGroups
     private const int PagersRows = 36;
     private const int FlipViewRows = 37;
     private const int TabOverviewRows = 38;
+    private const int ShortcutInputRows = 39;
 
     private static readonly Lock Gate = new();
 
@@ -94,6 +95,7 @@ internal static class PrimitiveGroups
     private static bool _pager;
     private static bool _flipView;
     private static bool _tabOverview;
+    private static bool _shortcutInput;
 
     private static bool _breadcrumbBarActions;
     private static bool _calendarActions;
@@ -124,6 +126,7 @@ internal static class PrimitiveGroups
     private static bool _splitterActions;
     private static bool _swatchPickerActions;
     private static bool _tabOverviewActions;
+    private static bool _shortcutInputActions;
     private static bool _tabStripActions;
     private static bool _tableActions;
     private static bool _tabsActions;
@@ -172,6 +175,7 @@ internal static class PrimitiveGroups
         Pager();
         FlipView();
         TabOverview();
+        ShortcutInput();
     }
 
     /// <summary>
@@ -222,6 +226,7 @@ internal static class PrimitiveGroups
             (PagersRows, PrimitiveKeyBindings.AddPagers),
             (FlipViewRows, PrimitiveKeyBindings.AddFlipView),
             (TabOverviewRows, PrimitiveKeyBindings.AddTabOverview),
+            (ShortcutInputRows, PrimitiveKeyBindings.AddShortcutInput),
         ];
         if (reverse)
         {
@@ -784,6 +789,21 @@ internal static class PrimitiveGroups
         }
     }
 
+    /// <summary>
+    /// Registers the group of the actions of <c>ShortcutInput</c> once a process.
+    /// </summary>
+    internal static void ShortcutInput()
+    {
+        if (!Volatile.Read(ref _shortcutInput))
+        {
+            Register(ref _shortcutInput, static () =>
+            {
+                ShortcutInputActions();
+                Rows(ShortcutInputRows, PrimitiveKeyBindings.AddShortcutInput);
+            });
+        }
+    }
+
     // Registers a group once, under the lock: a second thread that adds a handler of the group's actions meanwhile waits until the
     // group is in. The flag is read without the lock first, so that a part made again reads one field.
     private static void Register(ref bool done, Action register)
@@ -860,6 +880,8 @@ internal static class PrimitiveGroups
     private static void SegmentedButtonActions() => Table(ref _segmentedButtonActions, XylemUI_PrimitivesActions.RegisterSegmentedButtonActions);
 
     private static void SelectActions() => Table(ref _selectActions, XylemUI_PrimitivesActions.RegisterSelectActions);
+
+    private static void ShortcutInputActions() => Table(ref _shortcutInputActions, XylemUI_PrimitivesActions.RegisterShortcutInputActions);
 
     private static void SliderActions() => Table(ref _sliderActions, XylemUI_PrimitivesActions.RegisterSliderActions);
 

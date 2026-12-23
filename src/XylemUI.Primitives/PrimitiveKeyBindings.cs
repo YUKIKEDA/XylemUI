@@ -332,6 +332,11 @@ public static class PrimitiveKeyBindings
     public const string PagerControlContext = "PagerControl";
 
     /// <summary>
+    /// The context of a shortcut input's node (<see cref="Primitive.ShortcutInput"/>), whose keys start a recording and empty the field.
+    /// </summary>
+    public const string ShortcutInputContext = "ShortcutInput";
+
+    /// <summary>
     /// The context of a flip view's box, which holds its pages (<see cref="Primitive.FlipView{T, TKey}(IReadOnlySignal{IReadOnlyList{T}}, Func{T, TKey}, Signal{TKey}, Func{IReadOnlySignal{T}, Element}, FlipViewOptions{T}?)"/>;
     /// design §13.1, "FlipView").
     /// </summary>
@@ -465,6 +470,16 @@ public static class PrimitiveKeyBindings
     {
         _ = keymap.Bind("enter", new DialogActions.Confirm(), DialogContext);
         _ = keymap.Bind("escape", new DialogActions.Cancel(), DialogContext);
+    }
+
+    /// <summary>
+    /// The rows of a shortcut input: Enter starts a recording and Delete empties the field.
+    /// </summary>
+    /// <param name="keymap">The keymap.</param>
+    internal static void AddShortcutInput(Keymap keymap)
+    {
+        _ = keymap.Bind("enter", new ShortcutInputActions.StartRecording(), ShortcutInputContext);
+        _ = keymap.Bind("delete", new ShortcutInputActions.ClearKeystrokes(), ShortcutInputContext);
     }
 
     /// <summary>
