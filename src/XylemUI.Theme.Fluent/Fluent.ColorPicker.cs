@@ -294,7 +294,7 @@ public static partial class Fluent
     {
         IReadOnlySignal<PrimitiveStrings> strings = PrimitiveStrings.Use();
         Signal<ColorForm> form = Signal.Create(ColorForm.Rgb);
-        Element select = Select(form, ColorForms, static f => Elements.Text(f == ColorForm.Rgb ? "RGB" : "HSV")).Width(120);
+        Element select = Select(form, ColorLayers.Forms, static f => Elements.Text(f == ColorForm.Rgb ? "RGB" : "HSV")).Width(120);
         Element hex = ColorHexField(color, new ColorHexFieldOptions { IncludeAlpha = alpha }).Width(132);
         Element head = Row(select, Box().FlexGrow(1), hex);
 
@@ -333,8 +333,6 @@ public static partial class Fluent
     private static Color CheckerColor(FluentTheme theme) =>
         theme.Variant == ThemeVariant.Light ? new Color(0, 0, 0, 0x19) : new Color(0xFF, 0xFF, 0xFF, 0x19);
 
-    private static readonly ColorForm[] ColorForms = [ColorForm.Rgb, ColorForm.Hsv];
-
     // The form of the number fields, as WinUI's ColorRepresentationComboBox (ColorPicker.xaml lines 363 to 365).
     private enum ColorForm : byte
     {
@@ -342,9 +340,12 @@ public static partial class Fluent
         Hsv,
     }
 
-    // The gradients of the rails and the area, made once.
+    // The gradients of the rails and the area, made once, and the forms of the number fields; in a class of their own, so that an
+    // app without a color part does not keep them in Fluent's static constructor.
     private static class ColorLayers
     {
+        internal static readonly ColorForm[] Forms = [ColorForm.Rgb, ColorForm.Hsv];
+
         internal static readonly GradientBrush White = GradientBrush.Linear(
             90,
             [new(0, new Color(255, 255, 255)), new(1, new Color(255, 255, 255, 0))]
