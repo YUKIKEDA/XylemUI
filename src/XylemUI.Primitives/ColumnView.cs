@@ -86,6 +86,12 @@ public sealed record ColumnViewOptions<T>
 public static partial class Primitive
 {
     /// <summary>
+    /// The width of a column view's grip, inside each column at its right edge, after the column's list: a theme that insets a
+    /// column's rows alike on both sides takes it off the inset at the end (design §13.1, "列で階層を見せる一覧の値").
+    /// </summary>
+    internal const float ColumnViewGripWidth = 6;
+
+    /// <summary>
     /// Makes a column view, the Miller columns of Qt's <c>QColumnView</c> (design §13.1, "The list and data group", "Column view"): the
     /// roots in the first column, and after each node of the path the node's children in a column of their own, side by side in a box
     /// that scrolls across and shows a column as it comes. Each column is a list box of <see cref="SelectionMode.Single"/>
@@ -152,9 +158,6 @@ public static partial class Primitive
     {
         // The width a drag leaves a column at least (Qt's QColumnView::initializeColumn, qcolumnview.cpp line 770).
         private const float MinimumWidth = 100;
-
-        // The width of a column's grip, inside the column at its right edge.
-        private const float GripWidth = 6;
 
         // The width of a column when neither the app nor a theme gives one.
         private const float DefaultWidth = 220;
@@ -440,7 +443,7 @@ public static partial class Primitive
             );
 
             // The grip at the column's right edge: no look of its own, and no node of the accessibility tree.
-            Element grip = Box().Width(GripWidth).Cursor(CursorKind.ResizeEW);
+            Element grip = Box().Width(ColumnViewGripWidth).Cursor(CursorKind.ResizeEW);
             tree.SetPartAccessibility(grip.Node, Roles.Excluded);
             Element element = Row(list, grip)
                 .Width(width)

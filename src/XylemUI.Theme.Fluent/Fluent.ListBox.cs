@@ -318,7 +318,8 @@ public static partial class Fluent
     private sealed class ListLook<T, TKey>(IReadOnlySignal<FluentTheme> theme, SelectionMode mode, ListBoxOptions<T, TKey>? app)
         where TKey : notnull
     {
-        // ColumnLayoutPage.xaml line 196 of the Files app: the column's ListView has the padding 8, 0, 8, 0.
+        // ColumnLayoutPage.xaml line 196 of the Files app: the column's ListView has the padding 8, 0, 8, 0. The column's grip lies
+        // after the list, inside the 8 at the end, so that the rows end 8 before the column's line as they start 8 after its start.
         private const float ColumnPadding = 8;
 
         // The marks the rows and the tiles read their hover, press, and focus from: one for each kind of part.
@@ -359,7 +360,7 @@ public static partial class Fluent
         // 196 of the Files app's ColumnLayoutPage.xaml) added to the row's own, the chevron after the content, and the bar only while
         // the row's node ends the path; a row of the path before it keeps the selected ground alone.
         public Element ColumnRow(ListRowLook<T> look, Element content, IReadOnlySignal<bool> pathEnd, Element chevron) =>
-            Row(look, content, pathEnd, chevron, ColumnPadding);
+            Row(look, content, pathEnd, chevron, ColumnPadding, ColumnPadding - Primitive.ColumnViewGripWidth);
 
         public Func<ListRowLook<T>, Element> Tiles(Func<ListRowLook<T>, Element> tile) => look => Tile(look, tile(look));
 
@@ -382,7 +383,14 @@ public static partial class Fluent
         // 12 and 8 inside the ground; the pill of 3 at the ground's start, max(16, H − 40) high and centered (LC lines 52 to 58,
         // 1749 to 1757, and 3937 to 3967), over the content (the Overlay mode, DependencyProperty.cpp line 578); the check box of
         // 16 at the row's start in a multiple list, 12 before the content (decision 7).
-        private Element Row(ListRowLook<T> look, Element content, IReadOnlySignal<bool>? barShown = null, Element after = default, float inset = 0)
+        private Element Row(
+            ListRowLook<T> look,
+            Element content,
+            IReadOnlySignal<bool>? barShown = null,
+            Element after = default,
+            float inset = 0,
+            float insetEnd = 0
+        )
         {
             RowCheck? check = HasCheck ? new RowCheck(RowGroup) : null;
             Element body = check is { } c ? Elements.Row(c.Box, content) : Elements.Row(content);
@@ -410,7 +418,7 @@ public static partial class Fluent
                 .CornerRadius(4)
                 .Padding(12, 0, 8, 0);
             _ = ThemeLayout.Grow(ground);
-            Element root = Elements.Row(ground).MinHeight(40).Padding(4 + inset, 2, 4 + inset, 2).StateGroup(RowGroup);
+            Element root = Elements.Row(ground).MinHeight(40).Padding(4 + inset, 2, 4 + insetEnd, 2).StateGroup(RowGroup);
             Computed<bool>? disabled = _isEnabled is { } isEnabled ? Computed.Create(() => !isEnabled(look.Item.Get())) : null;
             bool hasPill = HasPill;
             _ = Effect.Create(() =>
