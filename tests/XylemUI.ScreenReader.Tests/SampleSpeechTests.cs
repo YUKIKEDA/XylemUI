@@ -292,6 +292,44 @@ public sealed class SampleSpeechTests
     }
 
     /// <summary>
+    /// Row B6's progress with no value is read with the word for it before its name and with no percentage (design §13.1,
+    /// "進み具合", question 12; WinUI's ProgressBarAutomationPeer puts the word there).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/Status.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Tab to Indeterminate and press Enter; Shift+Tab to +10%, and read the object before it (NVDA+Shift+Left).
+    ///
+    /// Expected:
+    /// - "不定 Copying files" in ja and "Busy Copying files" in en, as a progress bar, with no percentage. NVDA's speech is written
+    ///   to the test's output.
+    /// </remarks>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void Status_IndeterminateProgress_IsReadAsBusyWithNoPercentage(string locale)
+    {
+        var keys = new KeySteps();
+        _ = keys.Add("tab", 2);
+        _ = keys.Add("enter");
+        _ = keys.Add("wait:400");
+        _ = keys.Add("shift+tab");
+        int progress = keys.Add("nvda+shift+left");
+
+        SpeechLog log = NvdaRun.Run("Status", locale, keys.Text);
+        TestContext.Current.TestOutputHelper?.WriteLine(log.ToString());
+
+        log.AssertSaid(progress, "不定 Copying files プログレスバー", "Busy Copying files progress bar");
+        if (log[progress].Any(static said => said.Contains('%', StringComparison.Ordinal)))
+        {
+            log.Fail("The progress with no value is read with a percentage.");
+        }
+    }
+
+    /// <summary>
     /// Row B6's progress dialog (the check of PR #1492) is read with its title, its message, and Cancel when it opens, and with a
     /// percentage after the work's first report; Cancel stops the work, and the dialog closes at once.
     /// </summary>
@@ -977,13 +1015,14 @@ public sealed class SampleSpeechTests
     }
 
     /// <summary>
-    /// Row B4's table reads each row the focus moves to by its cells' text, joined by the locale's separator (the ideographic comma
-    /// in ja, ", " in en), the empty cell left out, and no nameless data item for the header row (design §13.1, "Table", Issue
-    /// #1460 and the owner's decision on PR #1475).
+    /// Row B4's table, in the Fluent look (13c), reads each row the focus moves to by its cells' text, joined by the locale's
+    /// separator (the ideographic comma in ja, ", " in en), the empty cell left out, and no nameless data item for the header row
+    /// (design §13.1, "Table", Issue #1460 and the owner's decision on PR #1475): the theme's looks of the rows, the cells, and the
+    /// headers keep the names, the roles, and the positions.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - samples/Table: four files with the columns Name, Kind, and Size; the folder Reports has no size.
+    /// - samples/Table: a Fluent table of four files with the columns Name, Kind, and Size; the folder Reports has no size.
     /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
     ///
     /// Steps:
@@ -1358,6 +1397,73 @@ public sealed class SampleSpeechTests
         string edit = log.InLocale("Code エディット", "Code edit");
         AssertSaidWith(log, code, edit, log.InLocale("残り 6 文字（半角相当）", "6 characters remaining"));
         AssertSaidWith(log, focus, edit, log.InLocale("残り 4 文字（半角相当）", "4 characters remaining"));
+    }
+
+    /// <summary>
+    /// Row B2b's color picker is read part by part: the area with the color's name and its numbers, each slider with its name and its
+    /// number, the select of the color model, the hex field, and the number fields.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/Colors: the picker of the blue of the hue 240 with its opacity.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Tab to the area: Left, Home, End. Tab to the hue: Right, Left. Tab to the opacity: Left, Right. Tab to the color model, the
+    ///   hex field, red, green, blue, and the opacity's field.
+    ///
+    /// Expected:
+    /// - The area is the slider "カラー ピッカー" ("Color picker" in en) at "青、色相 240、彩度 100、明度 100" ("Blue, Hue 240, Saturation
+    ///   100, Value 100"); Left reads the saturation 99, Home white at 0, and End blue at 100.
+    /// - The hue is a slider at 240, then 241 and 240; the opacity one at 100, then 99 and 100.
+    /// - The color model is a combo box at RGB; Hex an edit of #0000FFFF; red, green, blue, and the opacity spin buttons at 0, 0, 255,
+    ///   and 100.
+    /// </remarks>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void Colors_WalkedWithTheKeys_ReadsTheNamesAndValues(string locale)
+    {
+        var keys = new KeySteps();
+        int area = keys.Add("tab");
+        int areaLeft = keys.Add("left");
+        int areaHome = keys.Add("home");
+        int areaEnd = keys.Add("end");
+        int hue = keys.Add("tab");
+        int hueRight = keys.Add("right");
+        int hueLeft = keys.Add("left");
+        int opacity = keys.Add("tab");
+        int opacityLeft = keys.Add("left");
+        int opacityRight = keys.Add("right");
+        int model = keys.Add("tab");
+        int hex = keys.Add("tab");
+        int red = keys.Add("tab");
+        int green = keys.Add("tab");
+        int blue = keys.Add("tab");
+        int alpha = keys.Add("tab");
+
+        SpeechLog log = NvdaRun.Run("Colors", locale, keys.Text);
+
+        log.AssertSaid(
+            area,
+            "カラー ピッカー スライダー 青、色相 240、彩度 100、明度 100",
+            "Color picker slider Blue, Hue 240, Saturation 100, Value 100"
+        );
+        log.AssertSaid(areaLeft, "青、色相 240、彩度 99、明度 100", "Blue, Hue 240, Saturation 99, Value 100");
+        log.AssertSaid(areaHome, "白、色相 240、彩度 0、明度 100", "White, Hue 240, Saturation 0, Value 100");
+        log.AssertSaid(areaEnd, "青、色相 240、彩度 100、明度 100", "Blue, Hue 240, Saturation 100, Value 100");
+        log.AssertSaid(hue, "色相 スライダー 240", "Hue slider 240");
+        log.AssertSaid(hueRight, "241");
+        log.AssertSaid(hueLeft, "240");
+        log.AssertSaid(opacity, "不透明度 スライダー 100", "Opacity slider 100");
+        log.AssertSaid(opacityLeft, "99");
+        log.AssertSaid(opacityRight, "100");
+        AssertSaidWith(log, model, log.InLocale("カラー モデル コンボボックス", "Color model combo box"), "RGB");
+        AssertSaidWith(log, hex, log.InLocale("16 進数 エディット", "Hex edit"), "#0000FFFF");
+        log.AssertSaid(red, "赤 スピンボタン 0", "Red spin button 0");
+        log.AssertSaid(green, "緑 スピンボタン 0", "Green spin button 0");
+        log.AssertSaid(blue, "青 スピンボタン 255", "Blue spin button 255");
+        log.AssertSaid(alpha, "不透明度 スピンボタン 100", "Opacity spin button 100");
     }
 
     // Fails unless one utterance after the step holds both parts: NVDA reads an edit's name, role, states, and description in one
