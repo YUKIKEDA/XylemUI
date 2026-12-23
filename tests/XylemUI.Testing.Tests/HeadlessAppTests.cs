@@ -963,4 +963,54 @@ public sealed class HeadlessAppTests
 
         public void Dispose() => disposed.Add("rasterizer");
     }
+
+    /// <summary>
+    /// A click on a node goes to the place the node is drawn at: its own transform and its ancestors' are applied (design §12.4).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A box of 200 by 200, at the window's origin, that holds a box of 20 by 20 at its top left, whose clicks are counted; the
+    ///   transforms of the case are on the outer and on the inner box.
+    ///
+    /// Steps:
+    /// - Click the inner box.
+    ///
+    /// Expected:
+    /// - The pointer is at the center of the inner box as it is drawn, and the inner box has one click.
+    /// </remarks>
+    /// <param name="outerScale">The outer box's scale, about its center.</param>
+    /// <param name="innerX">How far the inner box is moved to the right by its transform.</param>
+    /// <param name="x">The x where the inner box's center is drawn.</param>
+    /// <param name="y">The y.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(1, 0, 10, 10)]
+    [InlineData(1, 60, 70, 10)]
+    [InlineData(0.5f, 0, 55, 55)]
+    [InlineData(0.5f, 60, 85, 55)]
+    public async Task Click_ANodeWithATransform_LandsWhereItIsDrawn(float outerScale, float innerX, int x, int y)
+    {
+        int clicks = 0;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Column(
+                Column(
+                        Box()
+                            .Width(20)
+                            .Height(20)
+                            .Background(Red)
+                            .Transform(Matrix3x2.CreateTranslation(innerX, 0))
+                            .TestId("inner")
+                            .OnClick(() => clicks++)
+                    )
+                    .Width(200)
+                    .Height(200)
+                    .Transform(Matrix3x2.CreateScale(outerScale))
+            )
+        );
+
+        app.Pointer.Click(app.Find("inner"));
+
+        Assert.Equal((x, y), app.Pointer.Position);
+        Assert.Equal(1, clicks);
+    }
 }
