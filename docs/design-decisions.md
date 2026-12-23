@@ -433,8 +433,8 @@ Rejected:
 
 文字の影（行 T14、Issue #1799、設計書 §4.8「文字の影」）:
 
-Decision（問い 1〜10。2026-12-23 にオーナーがセッションで、すべて推奨の案を選んで決定。記録は [問い 1](https://github.com/YUKIKEDA/XylemUI/issues/1799#issuecomment-7999551361)、[問い 2](https://github.com/YUKIKEDA/XylemUI/issues/1799#issuecomment-7999555265)、[問い 3](https://github.com/YUKIKEDA/XylemUI/issues/1799#issuecomment-7999558309)、[問い 4](https://github.com/YUKIKEDA/XylemUI/issues/1799#issuecomment-7999563026)、[問い 5](https://github.com/YUKIKEDA/XylemUI/issues/1799#issuecomment-7999886830)、[問い 6](https://github.com/YUKIKEDA/XylemUI/issues/1799#issuecomment-7999889309)、[問い 7](https://github.com/YUKIKEDA/XylemUI/issues/1799#issuecomment-7999891209)、[問い 8](https://github.com/YUKIKEDA/XylemUI/issues/1799#issuecomment-7999895208)、[問い 9](https://github.com/YUKIKEDA/XylemUI/issues/1799#issuecomment-7999896479)、[問い 10](https://github.com/YUKIKEDA/XylemUI/issues/1799#issuecomment-7999900773)）:
-  文字と装飾の線に、影をいくつでも付けられる。字形を 1 つずつぼかした絵をアトラスに置いて描く。影は文字の色と同じ所に書け、受け継ぐ。先に書いた影が上に重なる。ハイコントラストと選択した文字では描かない。色・位置・ぼかしのすべてが遷移し、ぼかしの大きさに上限は無い。
+Decision（問い 1〜12。2026-12-23 にオーナーがセッションで、すべて推奨の案を選んで決定。記録は [問い 1](https://github.com/YUKIKEDA/XylemUI/issues/1799#issuecomment-7999551361)、[問い 2](https://github.com/YUKIKEDA/XylemUI/issues/1799#issuecomment-7999555265)、[問い 3](https://github.com/YUKIKEDA/XylemUI/issues/1799#issuecomment-7999558309)、[問い 4](https://github.com/YUKIKEDA/XylemUI/issues/1799#issuecomment-7999563026)、[問い 5](https://github.com/YUKIKEDA/XylemUI/issues/1799#issuecomment-7999886830)、[問い 6](https://github.com/YUKIKEDA/XylemUI/issues/1799#issuecomment-7999889309)、[問い 7](https://github.com/YUKIKEDA/XylemUI/issues/1799#issuecomment-7999891209)、[問い 8](https://github.com/YUKIKEDA/XylemUI/issues/1799#issuecomment-7999895208)、[問い 9](https://github.com/YUKIKEDA/XylemUI/issues/1799#issuecomment-7999896479)、[問い 10](https://github.com/YUKIKEDA/XylemUI/issues/1799#issuecomment-7999900773)、[問い 11](https://github.com/YUKIKEDA/XylemUI/issues/1799#issuecomment-8000694225)、[問い 12](https://github.com/YUKIKEDA/XylemUI/issues/1799#issuecomment-8000695653)）:
+  文字と装飾の線に、影をいくつでも付けられる。字形を 1 つずつぼかした絵をアトラスに置いて描く。影は文字の色と同じ所に書け、受け継ぐ。先に書いた影が上に重なる。ハイコントラストと選択した文字では描かない。色・位置・ぼかしのすべてが遷移し、ぼかしの大きさに上限は無い。内側に書いた影は受け継いだ影を置き換え、空の並びは影を消す。絵文字の影は影の色 1 つで描く。
 
 Reason:
   字形ごとの絵は文字と同じ命令で描け、層を使わない（層は 1 つで GPU が約 8 µs かかる、行 Q4）。同じ字の影は 1 枚の絵を使い回せる。
@@ -450,6 +450,8 @@ Rejected:
   - 影の並びを `TextShadow[]` で受ける（問い 8。渡した後に中身を変えられ、変わったことに気づけない）
   - 後に書いた影を上に描く（問い 9。Flutter の形。CSS の値を写すと、重なりが逆になる）
   - ぼかしの大きさに上限を付ける（問い 10。上限を超えた値の見た目が、書いた値と変わる）
+  - 受け継いだ影と内側の影を重ねる（問い 11。内側の文字だけ影を変えることができない）
+  - 絵文字の影を絵文字の色のまま描く（問い 12。影が、ぼけた絵文字に見える）
   - 波線を、範囲のスタイルの行の中で専用の命令にする（行 R5 の曲線と同じ物を 2 度作る）、円弧をつないで描く（Flutter の 2 次ベジェと形が違う）
   - 文字の影を、範囲のスタイルの行の中で層とぼかしで描く（ぼかし方は行 T14 で別に決めた。下の「文字の影」）
   - リンクの a11y を `SemanticsTree` の行まで出さない（P02g の UIA の provider が、テキストのノードの子の部分として出せる）
