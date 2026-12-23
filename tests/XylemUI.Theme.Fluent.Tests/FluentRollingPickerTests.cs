@@ -551,6 +551,75 @@ public sealed class FluentRollingPickerTests
     }
 
     /// <summary>
+    /// The app's Foreground colors the values of the other fields that take a <see cref="PickerStyle"/>, and what they show without
+    /// one keeps the placeholder's color, as a date picker's field does (design §13.1, "PickerStyle").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app, light, in "en", of an empty calendar date picker, time picker, and segmented date and time field, each with the
+    ///   app's red Foreground.
+    ///
+    /// Steps:
+    /// - Pump; read the text color of the calendar date picker's hint, of the time picker's hour, and of the field's month. Choose a
+    ///   value in each; read the text color of the calendar date picker's text and of the two segments.
+    ///
+    /// Expected:
+    /// - colorNeutralForeground4 three times; the app's red three times.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task AppsForeground_ColorsTheValues_NotTheHints()
+    {
+        FluentColors c = FluentTheme.Create(ThemeVariant.Light, Density.Standard, null).Colors;
+        var style = new PickerStyle { Foreground = Red };
+        Signal<DateOnly?> date = Signal.Create<DateOnly?>(null);
+        Signal<TimeOnly?> time = Signal.Create<TimeOnly?>(null);
+        Signal<DateTime?> moment = Signal.Create<DateTime?>(null);
+        Element calendar = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+                Row(
+                    calendar = Fluent.CalendarDatePicker(date, style: style),
+                    Fluent.TimePicker(time, style: style),
+                    Fluent.DateTimeField(moment, style: style)
+                ),
+            English(Light) with
+            {
+                Width = 1200,
+            }
+        );
+        _ = app.PumpAndSettle();
+        IReadOnlyList<Element> segments = app.FindByRole(SemanticsRole.SpinButton);
+        NodeHandle hour = segments[0].Node;
+        NodeHandle month = segments[3].Node;
+        Color? TextColor(string text)
+        {
+            NodeHandle at = Leaves(calendar.Node).Single(n => app.Tree.Nodes.GetRef(n).Text is { } leaf && leaf.Text.ToString() == text);
+            Color? color = app.Tree.Nodes.GetRef(at).Text!.Color;
+            while (color is null)
+            {
+                at = app.Tree.Nodes.GetRef(at).Parent;
+                color = app.Tree.Nodes.GetRef(at).Visual?.Foreground;
+            }
+
+            return color;
+        }
+
+        IEnumerable<NodeHandle> Leaves(NodeHandle node) => Children(app, node) is { Length: > 0 } under ? under.SelectMany(Leaves) : [node];
+
+        (Color?, Color?, Color?) empty = (TextColor("mm/dd/yyyy"), Resolve(app, hour).Foreground, Resolve(app, month).Foreground);
+        date.Set(new DateOnly(2000, 1, 10));
+        time.Set(new TimeOnly(10, 30));
+        moment.Set(new DateTime(2000, 1, 5, 13, 5, 0));
+        _ = app.PumpAndSettle();
+        (Color?, Color?, Color?) chosen = (TextColor("1/10/2000"), Resolve(app, hour).Foreground, Resolve(app, month).Foreground);
+
+        Color hint = c.ColorNeutralForeground4;
+        Assert.Equal(((Color?)hint, (Color?)hint, (Color?)hint), empty);
+        Assert.Equal(((Color?)Red, (Color?)Red, (Color?)Red), chosen);
+    }
+
+    /// <summary>
     /// The columns' names a date picker's field shows without a value take the Fluent Input's placeholder color, and so do the empty
     /// segments of a time picker's; a value chosen takes the text's color, or the app's. In high contrast both are the OS's text
     /// color.
