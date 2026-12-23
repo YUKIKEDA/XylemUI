@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <script src="../../scripts/gentest/test_helper.js"></script>
+  <link rel="stylesheet" type="text/css" href="../../scripts/gentest/test_base_style.css">
+  <title>
+    A subgrid without a gap has the parent's gap between its items
+  </title>
+</head>
+<body>
+
+<div id="test-root" style="display: grid; grid-template-columns: 40px 60px; column-gap: 20px; grid-auto-rows: 20px;">
+  <div style="display: grid; grid-column: 1 / span 2; grid-template-columns: subgrid;">
+    <div></div>
+    <div></div>
+  </div>
+</div>
+
+</body>
+</html>

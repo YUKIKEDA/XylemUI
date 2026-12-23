@@ -54,11 +54,11 @@ public sealed class TransferSearchTests
                             isChecked[look.Item.Get()] = look.IsSelected;
                             return row;
                         },
-                        look => Box().Width(40).Height(20),
+                        (look, press) => Button(Box().Width(40).Height(20), press),
                         new TransferOptions<string>
                         {
                             Search = true,
-                            Header = look =>
+                            Header = (look, value) =>
                             {
                                 Element content = Box().Width(20).Height(20);
                                 if (look.Side == TransferSide.Source)
@@ -66,7 +66,7 @@ public sealed class TransferSearchTests
                                     all = content;
                                 }
 
-                                return content;
+                                return Checkbox(content, value);
                             },
                         }
                     )

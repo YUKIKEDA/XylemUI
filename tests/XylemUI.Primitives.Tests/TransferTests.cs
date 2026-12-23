@@ -114,12 +114,13 @@ public sealed class TransferTests
     /// - A one-way transfer whose item i3 cannot be chosen, with i1, i2, and i3 chosen.
     ///
     /// Steps:
-    /// - Read whether the button that moves left and the target's check box exist. Press the remove button of i1's row; read the
+    /// - Read whether the button that moves left and the target's check box exist, and whether i1's remove button takes the focus,
+    ///   which the function made as a focusable button. Press the remove button of i1's row; read the
     ///   target. Focus the row of i2 and press Enter; read, and the list the focus is in. Press the remove button of i3's row;
     ///   read, and whether it is disabled. Choose i4 and double click its row; read.
     ///
     /// Expected:
-    /// - Neither exists; {i2 i3}; {i3} with the focus in the target list; {i3}, disabled; {i3}.
+    /// - Neither exists, and the remove button takes no focus; {i2 i3}; {i3} with the focus in the target list; {i3}, disabled; {i3}.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -130,6 +131,7 @@ public sealed class TransferTests
             chosen: ["i1", "i2", "i3"]
         );
         bool noLeft = scene.MoveLeft.IsNone;
+        bool removeTakesFocus = scene.IsFocusable(scene.Remove("i1"));
         bool noTargetAll = scene.TargetAll.IsNone;
 
         scene.App.Pointer.Click(scene.Remove("i1"));
@@ -147,6 +149,7 @@ public sealed class TransferTests
         scene.DoubleClick("i4");
 
         Assert.True(noLeft);
+        Assert.False(removeTakesFocus);
         Assert.True(noTargetAll);
         Assert.Equal("{i2 i3}", first);
         Assert.Equal(("{i3}", "target"), (second, focusedAfterEnter));
@@ -285,6 +288,80 @@ public sealed class TransferTests
     }
 
     /// <summary>
+    /// The value the transfer gives the function that makes the "all" check box follows the checks, and a write of null changes no
+    /// check: unchecking a row of a list all checked gives null with no loop of writes.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A transfer of two ways with nothing chosen.
+    ///
+    /// Steps:
+    /// - Press the source's check box; read the value. Focus the row of i0 and press Space; read the value and the header. Write
+    ///   null; read. Press the check box again; write null; read the value and the checks.
+    ///
+    /// Expected:
+    /// - true; null and "null 9"; null and "null 9"; true and all ten checked.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task AllCheckBox_ValueFollowsTheChecks_NullChangesNoCheck()
+    {
+        await using Scene scene = await Scene.StartAsync();
+        Signal<bool?> value = scene.Values[TransferSide.Source];
+        scene.App.Pointer.Click(scene.SourceAll);
+        _ = scene.App.PumpAndSettle();
+        bool? afterAll = value.Get();
+        _ = scene.App.Focus(scene.Row("i0"));
+        scene.Press(Key.Space);
+        (bool? Value, string Header) afterRow = (value.Get(), scene.SourceHeader());
+        value.Set(null);
+        _ = scene.App.PumpAndSettle();
+        (bool? Value, string Header) afterNull = (value.Get(), scene.SourceHeader());
+        scene.App.Pointer.Click(scene.SourceAll);
+        _ = scene.App.PumpAndSettle();
+        value.Set(null);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.True(afterAll);
+        Assert.Equal(((bool?)null, "null 9"), afterRow);
+        Assert.Equal(((bool?)null, "null 9"), afterNull);
+        Assert.Equal((true, "[i0 i1 i2 i3 i4 i5 i6 i7 i8 i9]"), (value.Get(), scene.Checks(TransferSide.Source)));
+    }
+
+    /// <summary>
+    /// The function that makes a search field is called only while the search is on, once for each list.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A transfer whose options have a search field's function and no search; another with both.
+    ///
+    /// Steps:
+    /// - Count the calls of the function in each.
+    ///
+    /// Expected:
+    /// - 0, then 2.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task SearchField_IsMadeOnlyWhileTheSearchIsOn()
+    {
+        int calls = 0;
+        Element Field(Signal<string> text)
+        {
+            calls++;
+            return Box().Width(100).Height(20);
+        }
+
+        await using (Scene off = await Scene.StartAsync(new TransferOptions<string> { SearchField = Field }))
+        {
+            Assert.Equal(0, calls);
+        }
+
+        await using Scene on = await Scene.StartAsync(new TransferOptions<string> { Search = true, SearchField = Field });
+        Assert.Equal(2, calls);
+    }
+
+    /// <summary>
     /// The steady frames of moving in a list and of checking a row allocate nothing (design §13.1, "選ぶ組の残り", "確かめ方").
     /// </summary>
     /// <remarks>
@@ -342,9 +419,9 @@ public sealed class TransferTests
         var items = Signal.Create<IReadOnlyList<string>>(["a"]);
         var target = Signal.Create<IReadOnlySet<string>>(new HashSet<string>());
 
-        _ = Assert.Throws<ArgumentNullException>(() => Transfer<string, string>(null!, s => s, target, s => s, l => Box(), b => Box()));
-        _ = Assert.Throws<ArgumentNullException>(() => Transfer<string, string>(items, s => s, null!, s => s, l => Box(), b => Box()));
-        _ = Assert.Throws<InvalidOperationException>(() => Transfer(items, s => s, target, s => s, l => Box(), b => Box()));
+        _ = Assert.Throws<ArgumentNullException>(() => Transfer<string, string>(null!, s => s, target, s => s, l => Box(), (b, p) => Box()));
+        _ = Assert.Throws<ArgumentNullException>(() => Transfer<string, string>(items, s => s, null!, s => s, l => Box(), (b, p) => Box()));
+        _ = Assert.Throws<InvalidOperationException>(() => Transfer(items, s => s, target, s => s, l => Box(), (b, p) => Box()));
     }
 
     private sealed class Scene : IAsyncDisposable
@@ -357,6 +434,9 @@ public sealed class TransferTests
         private readonly Dictionary<TransferSide, IReadOnlySignal<bool?>> _all = [];
         private readonly Dictionary<TransferSide, IReadOnlySignal<int>> _count = [];
         private bool _oneWay;
+
+        // The values of the "all" check boxes the transfer gave the function that made them.
+        public Dictionary<TransferSide, Signal<bool?>> Values { get; } = [];
 
         private Scene(Signal<IReadOnlySet<string>> target) => Chosen = target;
 
@@ -411,8 +491,10 @@ public sealed class TransferTests
         // The row the list made for an item: a one-way target row is the parent of the row's look and its remove button.
         public Element ListRow(string item) => _oneWay && Chosen.Get().Contains(item) ? ParentOf(_rows[item]) : Row(item);
 
-        // The remove button of a one-way target row: the sibling after the row's look.
-        public Element Remove(string item) => new(App.Tree, App.Tree.Nodes.GetRef(_rows[item]).NextSibling);
+        // The remove button of a one-way target row: in the box after the row's look, which only wraps it.
+        public Element Remove(string item) => new(App.Tree, App.Tree.Nodes.GetRef(App.Tree.Nodes.GetRef(_rows[item]).NextSibling).FirstChild);
+
+        public bool IsFocusable(Element element) => App.Tree.Nodes.GetRef(element.Node).Input is { Focusable: true };
 
         public void Press(params Key[] keys)
         {
@@ -498,7 +580,8 @@ public sealed class TransferTests
             return row;
         }
 
-        private Element MakeButton(TransferButtonLook look)
+        // A button as a theme makes one: a box that only wraps the button, which the transfer finds inside it.
+        private Element MakeButton(TransferButtonLook look, Action press)
         {
             Element content = Box().Width(40).Height(20);
             if (look.Move != TransferMove.Remove)
@@ -506,16 +589,17 @@ public sealed class TransferTests
                 _buttons[look.Move] = content.Node;
             }
 
-            return content;
+            return Box(Button(content, press));
         }
 
-        private Element MakeHeader(TransferHeaderLook look)
+        private Element MakeHeader(TransferHeaderLook look, Signal<bool?> value)
         {
             _all[look.Side] = look.Checked;
             _count[look.Side] = look.CheckedCount;
+            Values[look.Side] = value;
             Element content = Box().Width(20).Height(20);
             _headers[look.Side] = content.Node;
-            return content;
+            return Box(Checkbox(content, value));
         }
     }
 }
