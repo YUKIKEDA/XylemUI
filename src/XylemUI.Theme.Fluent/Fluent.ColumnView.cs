@@ -15,7 +15,7 @@ public static partial class Fluent
     /// 8 further in from the column's sides and at least 32 high, as the Files app's rows, with <see cref="FluentIcons.ChevronRight12Regular"/> at 12 in
     /// <see cref="FluentColors.ColorNeutralForeground2"/> after the content of a node with children. The row the path ends at has
     /// the selected ground and the bar; a row of the path before it has the selected ground alone. In high contrast the line is
-    /// GrayText and the chevron takes the row's text color. The columns take Fluent's scroll bars; the options' own values win.
+    /// WindowText and the chevron takes the row's text color. The columns take Fluent's scroll bars; the options' own values win.
     /// </summary>
     /// <typeparam name="T">The type of an item.</typeparam>
     /// <typeparam name="TKey">The type of an item's key.</typeparam>
@@ -85,7 +85,8 @@ public static partial class Fluent
             };
 
         // A column's line at its right edge (CS lines 20 and 21: BorderThickness 0, 0, 1, 0 in DividerStrokeColorDefaultBrush), which
-        // is colorNeutralStroke2, or GrayText in high contrast as a table's lines.
+        // is colorNeutralStroke2; in high contrast WindowText, the brush's high-contrast value (Common_themeresources_any.xaml line 483;
+        // the owner's decision in Issue #1095's comment 7998703825).
         private void Dress(Element column)
         {
             _ = column.Border(new BorderWidths(0, 0, 1, 0), default(Color));
@@ -93,7 +94,7 @@ public static partial class Fluent
             {
                 FluentTheme t = theme.Get();
                 FluentColors c = t.Colors;
-                _ = column.BorderPaint(t.Variant == ThemeVariant.HighContrast ? c.ColorNeutralForegroundDisabled : c.ColorNeutralStroke2);
+                _ = column.BorderPaint(t.Variant == ThemeVariant.HighContrast ? c.ColorNeutralForeground1 : c.ColorNeutralStroke2);
             });
         }
 

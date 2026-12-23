@@ -166,7 +166,7 @@ public sealed class FluentColumnViewTests
 
     /// <summary>
     /// In high contrast the rows of the path take Highlight under HighlightText, the bar on the path's end alone; the columns' line
-    /// is GrayText; the chevron takes the row's text, WindowText off the path and HighlightText on it.
+    /// is WindowText, the divider brush's high-contrast value; the chevron takes the row's text, WindowText off the path and HighlightText on it.
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -177,7 +177,7 @@ public sealed class FluentColumnViewTests
     ///
     /// Expected:
     /// - "Documents"'s ground Highlight with the text HighlightText, its bar at opacity 0; "Reports"'s ground's text WindowText;
-    ///   the chevrons with no color of their own, so that they take their grounds' text; the line GrayText.
+    ///   the chevrons with no color of their own, so that they take their grounds' text; the line WindowText.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -204,7 +204,7 @@ public sealed class FluentColumnViewTests
             (app.Tree.Nodes.GetRef(documents.Chevron).Visual?.Foreground, app.Tree.Nodes.GetRef(reports.Chevron).Visual?.Foreground)
         );
         Assert.Equal((Color?)Black.WindowText, Visual(app, reports.Ground).Foreground);
-        Assert.Equal((Paint?)Black.GrayText, Visual(app, ColumnOf(app, made["Documents"])).BorderPaint);
+        Assert.Equal((Paint?)Black.WindowText, Visual(app, ColumnOf(app, made["Documents"])).BorderPaint);
     }
 
     /// <summary>
