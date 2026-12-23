@@ -277,6 +277,13 @@ public static partial class Primitive
             Element list = (settings.IsVirtual ? VirtualRows() : AllRows()).ScrollBars(settings.ScrollBars);
             _list = list.Node;
             _tree.SetPartAccessibility(list.Node, Roles.ListBox);
+
+            // A virtual list tells the places of its rows and their number itself.
+            if (!settings.IsVirtual)
+            {
+                _tree.SetAccessibilityPlace(list.Node, place: 0, _listed.Count);
+            }
+
             float width = _tree.Nodes.GetRef(_box).Layout.Rect.Width;
             LayoutStyle style = _tree.Nodes.GetRef(list.Node).Layout.Style;
             _tree.SetStyle(
@@ -304,6 +311,7 @@ public static partial class Primitive
             {
                 rows[i] = MakeRow(i);
                 _rows[i] = rows[i].Node;
+                _tree.SetAccessibilityPlace(_rows[i], i + 1, count: 0);
             }
 
             return ScrollView(Column(rows));
