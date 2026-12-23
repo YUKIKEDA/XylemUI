@@ -612,13 +612,15 @@ internal static partial class LayoutEngine
         return true;
     }
 
-    // 9.3.5: one line unless the container wraps against a definite main size; then as many items on each line as fit, at
-    // least one. Under a min-content constraint every item takes its own line; under a max-content constraint, one line.
+    // 9.3.5: one line unless the container wraps against a definite or a known main size; then as many items on each line as
+    // fit, at least one. Under a min-content constraint every item takes its own line; under a max-content constraint, one line.
     private static int CollectFlexLines(in FlexConstants constants, AvailableSize available, Span<FlexItem> items, Span<FlexLine> lines)
     {
         bool row = constants.Row;
         float maxMain = constants.Max.Main(row);
-        if (!constants.Wrap || (constants.KnownMainIsContentSize && float.IsNaN(maxMain)))
+        bool knownMain = !float.IsNaN(constants.NodeOuterSize.Main(row));
+        bool contentSize = constants.KnownMainIsContentSize;
+        if (!constants.Wrap || (contentSize && float.IsNaN(maxMain)))
         {
             lines[0] = new FlexLine { Start = 0, Count = items.Length };
             return 1;
@@ -629,8 +631,7 @@ internal static partial class LayoutEngine
         // not at all (CSS Flexbox §9.3; Chrome, Issue #1333).
         AvailableSpace mainSpace;
         AvailableSpace availableMain = available.Main(row);
-        bool knownMain = !float.IsNaN(constants.NodeOuterSize.Main(row));
-        if (constants.KnownMainIsContentSize)
+        if (contentSize)
         {
             mainSpace = AvailableSpace.Definite(Maybe.Max(maxMain, constants.Min.Main(row)));
         }
@@ -641,9 +642,11 @@ internal static partial class LayoutEngine
             space = constants.HasDefiniteMainSize ? space : Math.Min(space, maxMain);
             mainSpace = AvailableSpace.Definite(Maybe.Max(space, constants.Min.Main(row)));
         }
-        else if (!row && !knownMain && availableMain.IsDefinite)
+        else if (!row && !knownMain)
         {
-            // A column's automatic main size is its content's, so a definite space from an ancestor does not make it wrap.
+            // A column's automatic main size is its content's, so neither a definite space from an ancestor nor a content
+            // constraint makes it wrap: a block axis has one content size, as when an item's basis or minimum is measured
+            // (Issue #1782).
             mainSpace = AvailableSpace.MaxContent;
         }
         else
