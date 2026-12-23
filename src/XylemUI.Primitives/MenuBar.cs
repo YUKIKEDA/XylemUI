@@ -51,7 +51,7 @@ public static partial class Primitive
     }
 
     /// <summary>
-    /// Makes an item of a <see cref="MenuBar"/> (design §13.1, "The menu bar"): a box that holds the content and opens the menu of
+    /// Makes an item of a <see cref="MenuBar(ReadOnlySpan{Element})"/> (design §13.1, "The menu bar"): a box that holds the content and opens the menu of
     /// the panel below it. A press on it opens the menu, and a press while it is open closes it; the pointer coming over it while
     /// another item's menu is open opens its menu in place of that one. The access key of an <see cref="AccessText"/> in the content
     /// (Alt and its letter, from anywhere in the window) selects the bar and opens the menu with its first item focused.

@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using TerraFX.Interop.Windows;
 using XylemUI.Platform.Windows;
 using XylemUI.TestSupport;
@@ -36,6 +37,101 @@ public sealed unsafe class OleDragDropTests(UiThreadFixture ui)
             Assert.Equal("日本語 and text", Assert.IsType<DroppedText>(text).Text);
             Assert.True(none is null);
         });
+
+    /// <summary>
+    /// A dropped text whose source wrote no null after it ends with its memory block: nothing after the block is read
+    /// (Issue #1175).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A block of 16 bytes full of "x", made 6 bytes long, so that "x"s are left after its end; given as <c>CF_UNICODETEXT</c>.
+    ///
+    /// Steps:
+    /// - Read the dropped value.
+    ///
+    /// Expected:
+    /// - "xxx".
+    /// </remarks>
+    [Fact]
+    public void ReadDropped_TextWithNoNull_EndsWithItsBlock()
+    {
+        HGLOBAL block = Block("xxxxxxxx", bytes: 6);
+        try
+        {
+            Assert.Equal("xxx", Assert.IsType<DroppedText>(ReadGiven(CF.CF_UNICODETEXT, TYMED.TYMED_HGLOBAL, block)).Text);
+        }
+        finally
+        {
+            _ = GlobalFree(block);
+        }
+    }
+
+    /// <summary>
+    /// A source that says it gives files or text and gives no memory block, or a medium of another kind than the one asked for, drops
+    /// nothing (Issue #1175).
+    /// </summary>
+    /// <param name="format">The clipboard format the source has.</param>
+    /// <param name="block">Whether it gives a block: the medium is then marked as none, not as global memory.</param>
+    /// <remarks>
+    /// Preconditions:
+    /// - A data object of <c>CF_HDROP</c> or <c>CF_UNICODETEXT</c> whose medium is global memory with no handle, or a block with a
+    ///   valid value of the format, marked <c>TYMED_NULL</c>.
+    ///
+    /// Steps:
+    /// - Read the dropped value.
+    ///
+    /// Expected:
+    /// - None.
+    /// </remarks>
+    [Theory]
+    [InlineData(CF.CF_HDROP, false)]
+    [InlineData(CF.CF_HDROP, true)]
+    [InlineData(CF.CF_UNICODETEXT, false)]
+    [InlineData(CF.CF_UNICODETEXT, true)]
+    public void ReadDropped_NoBlockOrAnotherMedium_GivesNothing(int format, bool block)
+    {
+        string value = format == CF.CF_HDROP ? new string(MemoryMarshal.Cast<byte, char>(Win32Window.DropFiles([@"C:\x"]).AsSpan())) : "text\0";
+        HGLOBAL memory = block ? Block(value, value.Length * sizeof(char)) : HGLOBAL.NULL;
+        try
+        {
+            Assert.Null(ReadGiven((ushort)format, block ? TYMED.TYMED_NULL : TYMED.TYMED_HGLOBAL, memory));
+        }
+        finally
+        {
+            _ = GlobalFree(memory);
+        }
+    }
+
+    /// <summary>
+    /// Dropped files whose source wrote no null after the last path end with their memory block (Issue #1175).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A <c>CF_HDROP</c> of one path whose block ends in the middle of the path, the rest of the path left after its end.
+    ///
+    /// Steps:
+    /// - Read the dropped value.
+    ///
+    /// Expected:
+    /// - No path has a character from after the block.
+    /// </remarks>
+    [Fact]
+    public void ReadDropped_FilesWithNoNull_EndWithTheirBlock()
+    {
+        byte[] files = Win32Window.DropFiles([@"C:\abcdefghijklmnopqrstuvwxyz"]);
+        string value = new(MemoryMarshal.Cast<byte, char>(files.AsSpan()));
+        HGLOBAL block = Block(value, bytes: files.Length - (12 * sizeof(char)));
+        try
+        {
+            object? dropped = ReadGiven(CF.CF_HDROP, TYMED.TYMED_HGLOBAL, block);
+
+            Assert.DoesNotContain((dropped as DroppedFiles)?.Paths ?? [], static path => path.Contains('z', StringComparison.Ordinal));
+        }
+        finally
+        {
+            _ = GlobalFree(block);
+        }
+    }
 
     /// <summary>
     /// The window's drop target hands a drag from the OS to the input: the value read from the data object, the point in the client
@@ -105,6 +201,37 @@ public sealed unsafe class OleDragDropTests(UiThreadFixture ui)
             [OleDropSource.Continue(true, Ole.LeftButton), OleDropSource.Continue(false, 0), OleDropSource.Continue(false, Ole.LeftButton)]
         );
 
+    // Global memory holding the text, then made smaller in place, so that the rest of the text is left after its end.
+    private static HGLOBAL Block(string text, int bytes)
+    {
+        HGLOBAL block = GlobalAlloc(GMEM.GMEM_MOVEABLE, (nuint)(text.Length * sizeof(char)));
+        Assert.True(block != HGLOBAL.NULL);
+        text.CopyTo(new Span<char>(GlobalLock(block), text.Length));
+        _ = GlobalUnlock(block);
+        if (bytes < text.Length * sizeof(char))
+        {
+            block = GlobalReAlloc(block, (nuint)bytes, GMEM.GMEM_MOVEABLE);
+            Assert.Equal((nuint)bytes, GlobalSize(block));
+        }
+
+        return block;
+    }
+
+    // What the window reads from a data object of one format that gives this medium, as another process's may.
+    private static object? ReadGiven(ushort format, TYMED kind, HGLOBAL block)
+    {
+        GivenData* given = GivenData.Create(format, kind, block);
+        try
+        {
+            return Win32Window.ReadDropped((IDataObject*)given);
+        }
+        finally
+        {
+            Assert.Equal(1, given->References);
+            NativeMemory.Free(given);
+        }
+    }
+
     private static object? Read(ExternalDragData data)
     {
         IDataObject* made = Win32Window.CreateDataObject(data);
@@ -149,6 +276,60 @@ public sealed unsafe class OleDragDropTests(UiThreadFixture ui)
         {
             Calls.Add($"drop {x} {y} {modifiers}");
             return DragEffects.Link;
+        }
+    }
+
+    // A data object of one format whose medium is what the test says. The medium names the object as its owner (pUnkForRelease), so
+    // ReleaseStgMedium gives back a reference and does not free the block. Only the methods ReadDropped calls are in the table.
+    private struct GivenData
+    {
+        private static readonly void** Table = CreateTable();
+
+        private void** _table;
+        private ushort _format;
+        private uint _kind;
+        private HGLOBAL _block;
+
+        public int References;
+
+        public static GivenData* Create(ushort format, TYMED kind, HGLOBAL block)
+        {
+            var given = (GivenData*)NativeMemory.AllocZeroed((nuint)sizeof(GivenData));
+            given->_table = Table;
+            given->_format = format;
+            given->_kind = (uint)kind;
+            given->_block = block;
+            given->References = 1;
+            return given;
+        }
+
+        private static void** CreateTable()
+        {
+            void** table = (void**)NativeMemory.AllocZeroed((nuint)(12 * sizeof(void*)));
+            table[1] = (delegate* unmanaged<GivenData*, uint>)&AddRef;
+            table[2] = (delegate* unmanaged<GivenData*, uint>)&Release;
+            table[3] = (delegate* unmanaged<GivenData*, FORMATETC*, STGMEDIUM*, int>)&GetData;
+            return table;
+        }
+
+        [UnmanagedCallersOnly]
+        private static uint AddRef(GivenData* self) => (uint)++self->References;
+
+        [UnmanagedCallersOnly]
+        private static uint Release(GivenData* self) => (uint)--self->References;
+
+        [UnmanagedCallersOnly]
+        private static int GetData(GivenData* self, FORMATETC* format, STGMEDIUM* medium)
+        {
+            if (format->cfFormat != self->_format)
+            {
+                return DV.DV_E_FORMATETC;
+            }
+
+            *medium = new STGMEDIUM { tymed = self->_kind, pUnkForRelease = (IUnknown*)self };
+            medium->hGlobal = self->_block;
+            self->References++;
+            return S.S_OK;
         }
     }
 }
