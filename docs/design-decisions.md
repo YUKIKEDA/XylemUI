@@ -4322,7 +4322,7 @@ Rejected:
   - トレイのアイコンを窓の木の中の要素にする（問い 12 の (c)）。トレイは窓が 1 つも無いアプリ（`QuitMode.Explicit`）のためにもあり、窓と一緒に消えては困る。
   - トレイのアイコンをアプリの設定の一覧で書く（問い 12 の (b)、Avalonia の `TrayIcon.Icons` を `Application` に付ける形、`src/Avalonia.Controls/TrayIcon.cs` 14〜51 行目）。一覧を変えて足し消しする形と、持ち手で消す形の 2 つの道ができ、`OpenWindow` と形がそろわない。
   - `AppId` のある `Run` の起動のたびに、通知の登録を書く（設計の PR #1627 の初めの版）。`RemoveNotificationRegistration` で消しても、次の起動で戻る（PR #1627 のレビューの B2）
-  - 消したことを覚え、アプリが戻すまで `ShowNotification` が false を返す（提案、オーナーの確認待ち）。止めている間に出さないことは、アプリが `ShowNotification` を呼ばなければ守れる。覚えた物を消す口がもう 1 つ要る。Windows App SDK も、`Unregister` の後はアプリが次に `Register` を呼べば登録し直す
+  - 消したことを覚え、アプリが戻すまで `ShowNotification` が false を返す（提案、オーナーの確認待ち）。止めている間に出さないことは、アプリが `ShowNotification` を呼ばなければ守れる。覚えた物を消す口がもう 1 つ要る。Windows App SDK の、レジストリから COM のサーバーとアプリの ID を消す `UnregisterAll`（`AppNotificationManager.cpp` 275 行目）も、消したことを覚えず、アプリが次に `Register` を呼べば登録し直す
   - 通知の工場を `REGCLS_AGILE` で登録し、`Activate` を COM のスレッドで受ける（Windows App SDK の形、`AppNotificationManager.cpp` 195〜207 行目）。Windows App SDK は起動の時に主のスレッドを止めて引数を待つので、別のスレッドで受ける必要がある。XylemUI は待たないので、UI スレッドで受け、スレッドを渡す手間を省く
   - 通知を CsWinRT で呼ぶ（提案）。呼び出しは短く書けるが、実行ファイルが MB の単位で増え、COM を TerraFX の vtable で呼ぶ決まり（`.cursor/rules/interop.mdc`）とも違う。
   - トレイのアイコンを `NIF_GUID` で区別する（提案）。Learn の `NOTIFYICONDATAW` は、GUID の登録が実行ファイルのパスに結び付くと書き、1 つのファイルの実行ファイルは利用者が動かせる。
