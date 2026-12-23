@@ -710,7 +710,21 @@ internal static partial class LayoutEngine
         {
             AvailableSpace mainSpace = available.Main(row);
             float longest = 0;
-            if (mainSpace.IsDefinite || (mainSpace.Kind == AvailableSpaceKind.MinContent && constants.Wrap))
+            if (mainSpace.IsDefinite && !constants.Wrap)
+            {
+                // One line in a definite space, as Chrome sizes it (Issue #1716): a row fits its content to the space (CSS Sizing
+                // §5.1, fit-content: the max-content size, at most the space and at least the min-content size), and a column is as
+                // long as its max-content size. Both take the items' contributions, which their minimums and maximums bound.
+                AvailableSpace cross = available.Cross(row);
+                float most = LineContribution(tree, items, AvailableSize.FromAxes(row, AvailableSpace.MaxContent, cross), in constants);
+                outerMain = most + insetMain;
+                if (row)
+                {
+                    float least = LineContribution(tree, items, AvailableSize.FromAxes(row, AvailableSpace.MinContent, cross), in constants);
+                    outerMain = Math.Min(outerMain, Math.Max(least + insetMain, mainSpace.Value));
+                }
+            }
+            else if (mainSpace.IsDefinite || (mainSpace.Kind == AvailableSpaceKind.MinContent && constants.Wrap))
             {
                 foreach (ref FlexLine line in lines)
                 {
@@ -757,6 +771,19 @@ internal static partial class LayoutEngine
         outerMain = Math.Max(Maybe.Clamp(outerMain, constants.Min.Main(row), constants.Max.Main(row)), insetMain - constants.GutterMain);
         constants.ContainerMain = outerMain;
         constants.InnerContainerMain = Math.Max(outerMain - insetMain, 0);
+    }
+
+    // The length the items of a line that does not wrap add to their container under the space given: their contributions and the
+    // gaps between them.
+    private static float LineContribution(UiTree tree, Span<FlexItem> items, AvailableSize available, in FlexConstants constants)
+    {
+        float sum = GapSum(constants.GapMain, items.Length);
+        foreach (ref FlexItem item in items)
+        {
+            sum += ContentContribution(tree, ref item, available, in constants);
+        }
+
+        return sum;
     }
 
     // The size an item adds to its container's min- or max-content size: its content contribution clamped by its sizes and its
