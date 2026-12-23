@@ -418,6 +418,52 @@ public sealed class TextFieldEditPathTests
     }
 
     /// <summary>
+    /// A range the input method gives that cuts a character's two units in half is grown to all of it, committed and composed, and the
+    /// input method, whose copy holds the other half, is told the text the field has.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A field of one line holding U+1F600 and "n", with the focus.
+    ///
+    /// Steps:
+    /// - Replace the range 0 to 1, the character's first unit, with "x", or compose "x" there; end the composition.
+    ///
+    /// Expected:
+    /// - The field holds "xn", the composition is 0 to 1 while it composes, the input method was told one change,
+    ///   the half in its copy taken out (1 to 2), and the text is
+    ///   "xn" after the composition.
+    /// </remarks>
+    /// <param name="compose">Whether the text is composed; otherwise it is committed.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task InputMethodRange_InHalfOfACharacter_TakesAllOfItAndTellsBack(bool compose)
+    {
+        Signal<string> text = Signal.Create("\U0001F600n");
+        await using Field field = await Field.StartAsync(text, new TextFieldOptions());
+        int told = field.App.Ime.TextChanges.Count;
+
+        if (compose)
+        {
+            field.Client.Compose(0, 1, "x", 1, []);
+        }
+        else
+        {
+            field.Client.Replace(0, 1, "x");
+        }
+
+        char[] shown = new char[field.Client.Length];
+        field.Client.CopyText(0, shown);
+        Assert.Equal("xn", new string(shown));
+        Assert.Equal([(1, 2, 1)], field.App.Ime.TextChanges.Skip(told));
+        Assert.Equal(compose ? (0, 1) : null, field.Client.Composition);
+        field.Client.EndComposition();
+        _ = field.App.PumpAndSettle();
+        Assert.Equal("xn", text.Get());
+    }
+
+    /// <summary>
     /// While the input method composes, the decorator gets the committed text and its looks move past the composition.
     /// </summary>
     /// <remarks>

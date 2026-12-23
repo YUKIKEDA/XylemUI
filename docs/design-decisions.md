@@ -290,6 +290,7 @@ Decision:
   Effect は所有者。再実行の前と破棄で、子と後始末を片付ける（S9）。
   Scope の外の Effect は許し、`Dispose` で止める。`ScopeTracker` が所有者のない Effect も一覧にする（S9）。
   cleanup が例外を投げても残りを実行し、最後に `AggregateException` で報告する。
+  破棄の途中の Scope への `OnCleanup` と、Computed の計算中の `Dispose` は `InvalidOperationException`（Issue #1166 でオーナーが決定）。
   ファイナライザは後始末に使わない。
 
 Reason:
@@ -308,6 +309,9 @@ Rejected:
   - Scope の外で Effect を作ると例外にする（アプリの状態を Scope の外に置けない）
   - cleanup の例外を debug で `Debug.Fail` にする（デバッガが無いとプロセスが終わる）
   - ファイナライザ / `SafeHandle` の解放タイミングに後始末を任せる（実行時期・スレッドが不定）
+  - 破棄の途中の Scope への `OnCleanup` を、走らせずに捨てる（Solid 1.9.16。`packages/solid/src/reactive/signal.ts` 1731〜1734 行目の `cleanNode` は、配列を後ろから走らせ、終わりに null にするので、途中で足した物は走らない。誤りが黙って消える。Issue #1166）
+  - 破棄の途中の Scope への `OnCleanup` を、受け入れて同じ破棄の中で走らせる（#1166 の前の形。自分をまた登録する後始末が終わらない）
+  - Computed の計算中の `Dispose` を通す（#1166 の前の形。計算は副作用を持たない、という決まりの中で、破棄だけが通っていた）
 
 ---
 
@@ -339,6 +343,15 @@ Rejected:
   - Tab の先の行を、フォーカスできるノードが見つかるまで作る（フォーカスできない 1 万行で、1 回のキーが全部を作る）
   - フォーカスが Cached のまま a11y から外れる状態
   - `ForOp<T>` を record class にする（リスト更新のたびに大量に確保される）
+
+Decision（画面から消えた一覧。2026-12-23 にオーナーが推奨の案を選んで決定。記録は [PR #1706 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1706#issuecomment-7986780966)）:
+  画面から消えた一覧の `VirtualListState` の `ScrollToIndex` などは、`InvalidOperationException` を投げる。
+
+Reason:
+  一覧を作る前に呼んだ時と同じ扱いになる。Flutter 3.47.8 の `ScrollController.jumpTo` も、つながっていない時に assert で止まる（`scroll_controller.dart` 239〜240 行目）。
+
+Rejected:
+  - 何もしない（呼んだ側は、動かなかったことに気づけない）
 
 ---
 
@@ -425,6 +438,14 @@ Rejected:
   - アプリのフォントを持たず、OS のフォントだけを探す（Flutter・Avalonia・GPUI は、どれもバイト列からアプリのフォントを登録できる。ブランドの書体もアイコンのフォントも描けない。IC1 の Grill の Q6、Issue #708）
   - 登録したフォントを消す口を持つ（Avalonia の `RemoveFontCollection`。GPUI と Flutter は持たず、消す要件が無い。消すと、そのフォントを持つ測った文字とアトラスの字形を捨て直すことになる）
   - 登録の前に測った文字を測り直さない（測った文字が、登録の前に選んだ OS のフォントのまま残る。GPUI は登録で行の layout のキャッシュを捨てる）
+  - OS のフォントの変化に付いていかず、起動し直すまで作った時の集まりを使う（WinUI と Chromium のブラウザーのプロセスの形。Issue #1750 でオーナーが「付いていく」に決定。新しいフォントは、アプリを起動し直すまで一覧にも描画にも出ない。Flutter 3.47.8 は付いていく。§4.5「OS のフォントの変化」）
+  - 変化を窓の `WM_FONTCHANGE` で知る（Flutter のひな形の形。窓が 1 つも無い間は受けられない。DirectWrite の期限切れのイベントは、窓によらず、フォントの更新でも立つ。内部の選択、Issue #1750 のコメント）
+  - 毎フレームか、時間ごとに `GetSystemFontCollection` の `checkForUpdates` で確かめる（何も変わらない間も OS に尋ねる。イベントを待つ形は、変わるまで何もしない）
+  - `IFontProvider.FontsChanged` を必須にせず、書かない提供元には変化が無いものとする（既定の実装を持つメンバーにする形。Issue #1750 でオーナーが「必須にする」に決定、https://github.com/YUKIKEDA/XylemUI/issues/1750#issuecomment-7993573716 。`FontFamilies` も必須で、Skia と Avalonia も一覧の口を必ず実装させる。§13.1「フォントの選択」）
+  - 変化の時に、開いていたフォントをすぐに閉じる（前のフレームの表示リストがそのフォントのグリフを指しうる。退いたフォントは、すべての窓が次のフレームを描いた後に閉じる）
+  - アプリが持ち続ける `TextLayout` を、アプリが組み直すまで古いフォントで描く（Skia の参照の数で面を生かす形。Flutter のアプリの `TextPainter` は、`systemFonts` を聞いて組み直すまで古いままである。同じ窓で木の文字と描画関数の文字のフォントが食い違い、`TextLayout` に `Dispose` が無いので閉じる時が GC に依る。Issue #1750 でオーナーが「描く時に組み直す」に決定、https://github.com/YUKIKEDA/XylemUI/issues/1750#issuecomment-7994247635）
+  - OS から消されたフォントを、アプリが終わるまで開いておく（メモリが残り、写像したファイルを OS が消せないことがある。Issue #1750 でオーナーが「描き直したら閉じる」に決定、https://github.com/YUKIKEDA/XylemUI/issues/1750#issuecomment-7994247635）
+  - 起動中に入ったフォントを、代わりの文字には次の起動から使う（集まりだけ取り直し、フォールバックは作った時のまま。Issue #1750 でオーナーが「すぐ使う」に決定、https://github.com/YUKIKEDA/XylemUI/issues/1750#issuecomment-7994247635）
 
 ---
 
@@ -821,7 +842,6 @@ Decision:
   スタイルは `Element` の拡張メソッドで、ノードに直接書き込む。Signal 版は Binding 層に繋ぐ。
   疑似状態はノードのビットフラグ。疑似状態で変えられるのは Paint 系のプロパティだけ（`PaintStyle` 型で強制）。
   Context はノード作成時に1度だけ解決する静的な仕組み。変化させたい値は Signal を Provide する。
-  ホットリロードで保持するのは、コンポーネント関数の外にある Signal だけ。（見直し: 理由が規模なので、行 H1 で Flutter を基準に決め直す。Issue #54）
   MVVM 互換レイヤーは v1 では提供しない（D3 の Grill、Issue #441、オーナーが決定）。v1.0 の後の行 MV1 で作る。
   `Text` は `Func<string>`（簡便版）と `TextBuilder`（ノードの char バッファへ直接書く、補間文字列ハンドラ付き）の2つ。
   Block は margin collapsing・float・inline formatting context を持たず、常に border-box。
@@ -830,7 +850,6 @@ Reason:
   チェーンごとに中間オブジェクトを作るとアロケーションが増える。
   疑似状態でレイアウトが変わると、ホバーのたびに Layout が走る。
   Context の値に変更通知を持たせると、Reactive graph とは別の伝播経路ができる。
-  関数は1度しか実行されないので、ローカル変数の引き継ぎには位置メモ化が要る。
   CSS の歴史的挙動は人間にも AI にも結果を予測しにくくする。
   MVVM は要件に無い。Flutter と GPUI も MVVM の層を持たない。利用者は、`PropertyChanged` を購読して `Signal.Set` を呼べば、公開の API だけでつなげる。
 
@@ -839,13 +858,50 @@ Rejected:
   - 疑似状態ごとに Signal を作る
   - 疑似状態でサイズ・パディングを変えられるようにする
   - Context の値そのものを reactive にして子孫へ通知する
-  - Compose 式の位置メモ化でローカル状態をホットリロード後も保持する（v1）
   - `INotifyPropertyChanged` / CommunityToolkit.Mvvm との互換レイヤーを v1 に入れる（要件に無く、本体の作業を遅らせる。利用者は公開の API でつなげる。D3 の Grill、Issue #441）
   - テキストを `Func<string>` だけで更新する（頻繁に変わるテキストが毎回 string を確保する）
   - ZString をテキストの書き込みに使う（ビルダーが自分のバッファを持つのでノードのバッファへのコピーが残る。.NET 6 以降は補間文字列ハンドラで同じことができる）
   - Core に公開の木の検索 API を持つ（アプリは `Element` を保持しており不要。検索は `XylemUI.Testing` に置く）
   - CSS の margin collapsing / float / inline formatting context の再現
 
+
+---
+
+## ホットリロード（行 H1 の Grill、Issue #1752）
+
+Decision（問い 1〜4・6・7 と、戻す場所と乗せている印は 2026-12-23 にオーナーが推奨の案を選んで決定。記録は Issue #1752）:
+  書き換えた後も、コンポーネント関数の中で作った Signal を残す。同じ Signal は、作るメソッド・変数の名前・型のキーで見分け、生成器のインターセプターが付ける（Release では `MetadataUpdater.IsSupported` の外の枝だけが残る）。名前か型が合わない Signal だけを初めの値で作り直す。更新のたびに窓の根から作り直し、フォーカス・キャレット・スクロールを残し、作り直しの途中の例外では前の画面を残す。
+  初めの値だけを書き換えた時も、今の値を残す（2026-12-23 にオーナーが推奨の案を選んで決定。記録は [Issue #1752 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1752#issuecomment-7993572659)）。XylemUI の部品の中の Signal（開いた一覧など）も、同じキーで残す（2026-12-23 にオーナーが推奨の案を選んで決定。記録は [Issue #1752 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1752#issuecomment-7994084724)）。
+  Effect と Computed は作り直す。テーマの値は式の本体のプロパティで書く。キーには木の中の場所（Scope のキーと回数）を足し、変数に入れない呼び出しにも名前を決め、インターセプターのメソッドはキーで名付ける（どれも内部の選択。§2.13 の 2 つの表）。
+
+Reason:
+  書き換えるたびに画面が初めの状態に戻ると、深い画面を直すたびにたどり直すことになる。Flutter は `State` を残す（3.47.8 の `framework.dart` 5955〜5958 行目）。
+  Hot Reload が渡すのは型だけで、普通のメソッドの呼び出しはフレームワークから見えないので、部分木では取りこぼす。
+  名前のキーなら、作者は何も書かず、Signal を足しても並べ替えてもずれない。React は左辺の名前（`ReactFreshBabelPlugin.js` 423〜425 行目）、Compose は名前の道筋（`DurableFunctionKeyTransformer.kt` 134〜138 行目）で見分ける。
+  ホットリロードのコードは `MetadataUpdater.IsSupported` で囲む。インターセプターは部品のパッケージのために Release でも書き、NativeAOT ではその枝の中身が exe に残らない（Issue #1752 のスパイク。インターセプターごと畳まれることは行 H1a で確かめる）。
+
+Rejected:
+  - コンポーネント関数のローカルな Signal を残さない（前の設計。理由が仕組みの規模で、要件と比べていなかった。Issue #54）
+  - 関数の中で `Signal.Create` を呼んだ順番で見分ける（React のフックの形）。前に 1 つ足すと後ろがずれ、型が同じなら別の値が黙って入る。React は初めの値のソースもシグネチャに入れてずれを見つける（同 428〜436 行目）が、実行時の C# からはソースが読めない
+  - 初めの値を書き換えたら、新しい初めの値にする（React の形、同 428〜436 行目）。Flutter は `State` を残し、値を試しながら直す途中で、入力した値が消える
+  - 部品の中の状態を残さず、初めの状態に戻す（オーナーの決定で却下）。開いた一覧を直すたびに開き直すことになる。Flutter は、アプリとライブラリのウィジェットを区別せずに `State` を残す
+  - 生成器が Debug のビルドでだけインターセプターを書く。部品のパッケージは Release でビルドするので、部品の中の Signal にキーが付かない。本体を `MetadataUpdater.IsSupported` で囲めば、どの構成で書いても NativeAOT の exe には残らない（Issue #1752 のスパイク）
+  - Scope を、その中身を作るデリゲートのメソッドで見分ける。書き換えたラムダは `<Root>b__3#4` のように名前の変わるメソッドになり、合わなくなる（Issue #1752 のスパイク）
+  - `For` の行を、並びの中の位置で見分ける。並べ替えると、別の行の Signal を受け取る。項目のキーで見分ける
+  - キーをメソッド・変数・型だけにする。同じ関数を 2 か所で呼ぶと、両方が同じ Signal を受け取った（Issue #1752 のスパイク）
+  - 作者が書くキー（`Signal.Create(0, key: "count")`）。書いた Signal しか残らず、書き忘れると黙って初めの値に戻る
+  - `[CallerFilePath]`・`[CallerLineNumber]` を `Signal.Create` の省略できる引数にする。行の番号は書き換えでずれ、Release でも引数を渡し、パスの文字列が exe に残る
+  - インターセプターのメソッドの名前を、呼び出しのリストの順番で付ける。書き換えていないメソッドの IL が前の名前を呼び続け、別の場所の Signal を受け取った（Issue #1752 のスパイク）
+  - 合わない Signal があると、その関数の Signal をすべて捨てる（React の形、`ReactFreshRuntime.js` 145〜176 行目）。XylemUI の Signal は互いに独立した値で、1 つ変えただけで隣の入力まで消す理由が無い
+  - 変わった型の関数から作った `Show`・`For` の部分木だけを作り直す。届くのは型だけで、別の型の子の関数の書き換えを取りこぼす
+  - 前の Effect を残す。書き換えた本体を走らせないことがあり、替わったメソッドの前のデリゲートは呼べなくなる
+  - 作り直しの途中の例外で、その部分に赤いエラーの表示を出す（Flutter の ErrorWidget の形）。前の画面を触れなくなり、エラーの道が 2 つになる
+  - フォーカス・キャレット・スクロールを、キーを付けた部品にだけ戻す（オーナーの決定で却下、[Issue #1752 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1752#issuecomment-7996810103)）。キーを書いていない部品では、どれも戻らない。一覧の行は項目のキーで、ほかは並びの順で探す
+  - フォーカスなどを、ノードの番号で覚えて戻す。作り直すとノードの番号が変わるので、戻せない
+  - ポインタを乗せている見た目を、次にポインタを動かすまで戻さない（オーナーの決定で却下、[Issue #1752 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1752#issuecomment-7996810773)）。動かすまで、乗せた見た目が出ない
+  - 押している途中の押下を、作り直した後も続ける。押した時のノードが作り直しで無くなる
+  - 窓の根の Scope を、窓の一覧の中の位置で見分ける。前の窓を閉じると後ろの窓の位置がずれ、別の窓の Signal を受け取る。閉じた窓の番号を使い直さない通し番号にする
+  - テーマの値を `const` と `static readonly` のまま書く。書き換えるたびに `dotnet watch` が起動し直し、状態がすべて消える
 ---
 
 ## 止まれないバネ（Issue #1162）
@@ -2421,6 +2477,18 @@ Rejected:
     - 放した後に `IDXGIDevice3::Trim` を呼ぶ（13・18・25 MB で止まるが、中央値 0.46〜3.05 ms、最大 9.7 ms かかり、120 Hz の 1 フレーム 8.33 ms を超える）
     - 絵を放すだけにする（開閉の間に 20 フレームを置いても最大 145〜150・280・525 MB まで増える。間を置かないと 238〜245・464〜490・825〜875 MB）
     - 放さずに、次に開く時に使い回す（増え方は `Flush` と同じだが、閉じている間も絵を持ち、Q29 の決定に反する）
+  - 実装の 9c（TabOverview の Fluent の見た目）で退けた形（2026-12-23 にオーナーが決定。https://github.com/YUKIKEDA/XylemUI/issues/1258#issuecomment-7973513013 と https://github.com/YUKIKEDA/XylemUI/issues/1258#issuecomment-7973554787 ）
+    - カードを、閉じるボタンを絵の右上に重ねる libadwaita の形（`adw-tab-thumbnail.ui`）にする
+    - 選んだタブのカードを、Fluent の選んだ見た目だけで示す、または印を付けない
+    - 地を、カードと同じ colorNeutralBackground1 にする
+    - 新しいタブのボタンに ＋ だけを出す
+    - アプリがカード全体を渡す（`DocumentTabStrip` と同じく、題名とアイコンだけを受け取る）
+  - 実装の 9c の残りの見た目で退けた形（2026-12-23 にオーナーが決定。https://github.com/YUKIKEDA/XylemUI/pull/1696#issuecomment-7985422034 と https://github.com/YUKIKEDA/XylemUI/pull/1696#issuecomment-7985566481 ）
+    - 閉じるボタンの × を 20 にする（Fluent v9 の Small のアイコンだけのボタン、`useButtonStyles.styles.ts` 526〜529 行目）
+    - タブが無い時と見つからない時に、大きなアイコンも出す（libadwaita の `adw-tab-overview.ui` 91〜116 行目）
+    - フォーカスの輪をカードの外側に描く（libadwaita の `_tab-view.scss` 171〜173 行目）
+    - 画面の端の余白 16 と上下の間 12 を、もっと詰める
+    - ハイコントラストの閉じるボタンの枠を、ポインタが乗った時だけ出す（WinUI のタブ、`TabView_themeresources.xaml` 217〜219 行目）
   - 実装の 8 つ目の PR で出た 4 つの選択（2026-12-22 にオーナーが決定、https://github.com/YUKIKEDA/XylemUI/pull/1557#issuecomment-7947738634 ）とアクションの名前（https://github.com/YUKIKEDA/XylemUI/pull/1557#issuecomment-7947748519 ）で退けた形:
     - 探して選んだタブのカードが無い時に、フォーカスを探す欄に残す
     - 子が入れ替わる動きの間も、まだ用意できていない絵を描く
@@ -2603,7 +2671,7 @@ Rejected:
   - 警告と成功をどちらも Status にする、または情報だけを Status にする（Fluent v9。`react-message-bar/library/src/components/MessageBar/useMessageBar.ts` 22〜23 行目、`react-toast/library/src/components/ToastContainer/useToastContainer.ts` 14〜19 行目）（WinUI の InfoBar は誤りと警告を `ImportantAll`、情報と成功を `CurrentThenMostRecent` で知らせる、`controls/dev/InfoBar/InfoBarAutomationPeer.cpp` 45〜56 行目。問い 9 の (b)・(c)）
   - 通知の操作を走らせる既定のキーに zed の `shift-alt-enter` を足す（`assets/keymaps/default-windows.json` 654 行目）（中へは §7.3 の Tab と F6 で入れる。既定の行を増やすと、アプリのキーと重なりうる。問い 10 の (b)）
   - 進み具合に一時停止と誤りの状態を持たせない（色だけでは読み上げに伝わらない。WinUI の ProgressBar は `ShowPaused`・`ShowError` を名前に出す、`controls/dev/ProgressBar/ProgressBarAutomationPeer.cpp` 42〜63 行目。問い 11 の (b)）
-  - 不定の時に `Range` を書かないだけにする（Fluent v9、`react-progress/library/src/components/ProgressBar/useProgressBar.tsx` 83〜85 行目）（役と名前だけが読まれ、不定であることが伝わらないと見ている。未確認で、実装の 1 つ目の PR でオーナーが Narrator で確かめる。WinUI は名前の前に状態の文言を付ける、`ProgressBarAutomationPeer.cpp` 57〜59 行目。問い 12 の (b)）
+  - 不定の時に `Range` を書かないだけにする（Fluent v9、`react-progress/library/src/components/ProgressBar/useProgressBar.tsx` 83〜85 行目）（役と名前だけが読まれ、不定であることが伝わらないと見ている。Narrator では未確認で、確かめることは行 B6 に残す。WinUI は名前の前に状態の文言を付ける、`ProgressBarAutomationPeer.cpp` 57〜59 行目。問い 12 の (b)）
   - Meter に範囲だけを持たせる、または 0〜1 だけにする（行 CH1 のゲージが色の帯を要る。GTK の `GtkLevelBar` は low・high・full の区切りを持つ、`gtk/gtklevelbar.c` 1052〜1054 行目。問い 13 の (b)・(c)）
   - TeachingTip の対象を必須にする（WinUI の `Target` は省ける、`controls/dev/TeachingTip/TeachingTip.idl` 104 行目。問い 14 の (b)）
   - TeachingTip の役を WinUI の形（light dismiss がオンなら Window、オフなら Pane、`controls/dev/TeachingTip/TeachingTipAutomationPeer.cpp` 17〜26 行目）にする（同じ部品の役が設定で変わる。WinUI が開いた時に出す通知のイベントは、XylemUI では行 AX5 まで出せない。問い 15 の (b)）
@@ -2633,8 +2701,17 @@ Rejected:
   - 開くたびに部品を作る（返す要素が開閉で替わり、アプリが付けた設定が残らない。WinUI もテンプレートを残す。問い 1）
   - 閉じるボタンの字形を Primitives が描く（Primitives は字形のフォントを持たない。問い 2）
   - `Panel` が null の時に、縦に積むなど WinUI のテンプレートと違う並びにする（問い 3）
-  - WinUI と同じく、閉じた時に訳した知らせ（「InfoBar dismissed」）を読ませる（WinUI は UIA の通知のイベントで出す。`InfoBar.cpp` 208〜212 行目、`InfoBarAutomationPeer.cpp` 33〜43 行目、`Strings/en-us/Resources.resw` 128〜130 行目。XylemUI にはその口が無い。行 AX5 で決め直す。問い 4 の (a)）
+  - WinUI と同じく、閉じた時に訳した知らせ（「InfoBar dismissed」）を読ませる（WinUI は UIA の通知のイベントで出す。`InfoBar.cpp` 208〜212 行目、`InfoBarAutomationPeer.cpp` 33〜43 行目、`Strings/en-us/Resources.resw` 128〜130 行目。XylemUI にはその口が無い。行 AX5 で決め直す。問い 4 の (a)。行 AX5 で、この形を取ることになった、§4.4.1「命令で読ませる口」）
 
+
+Decision（実装の PR #1726 の問い。2026-12-23 にオーナーが推奨のとおりに決定、https://github.com/YUKIKEDA/XylemUI/pull/1726#issuecomment-7989298024 ）:
+  Fluent の InfoBar を狭い幅で折り返した時は、本文をいつも題の下の行から始める。題の行に入る短い本文でも同じである。
+
+Reason:
+  題が見出しとして読め、本文の行の頭がそろう。WinUI（`3f2cbed9`）も、入らない時は題・本文・操作を縦に並べる（`controls/dev/InfoBar/InfoBarPanel.cpp` 69〜75・93〜110 行目）。
+
+Rejected:
+  - 本文を題に続ける（Fluent v9。題は後ろに空白を付けた文字で、本文と同じ行に続く、`useMessageBarTitleStyles.styles.ts` 15〜20 行目）（題と本文の境が行の途中に来て、題が見出しとして読みにくい）
 
 Decision（実装の PR #1418 の問い 1〜5。2026-12-19 にオーナーが 5 つとも推奨のとおりに決定、https://github.com/YUKIKEDA/XylemUI/issues/1302#issuecomment-7860172134 ）:
   `ToastHost.CloseAll` は窓の待ち行列の全部を閉じる。`ToastHandle.Closed` は、通知が消える動きを終えて消えた時に終わる。操作のボタンは、先に操作を走らせてから通知を閉じる。次の通知は、前の通知が消える動きを終えた後に出す。`SPI_GETMESSAGEDURATION` が 0 秒を返した時は、読めなかった時と同じく前の値（初めは 5 秒）を使う。設計書 §13.1「通知（Toast）」。
@@ -2804,6 +2881,7 @@ Rejected:
   - ポップアップの中のポインタのイベントを開いた側へ伝える（Avalonia。開いた側の Click が、メニューの項目の押下でも走る。Flutter と GPUI は伝えない。P02d の Q14）
   - 外を押したときの押下を、既定で消費する（Avalonia の flyout。Flutter の `MenuAnchor`・Avalonia の `ContextMenu`・GPUI は下へ届ける。`ConsumeOutsidePress` で選べる。P02d の Q4）
   - モーダルの背景を押したら既定で閉じる（GPUI の `ModalLayer`、`workspace/src/modal_layer.rs` 288〜330 行目。Avalonia の `ShowDialog` は持ち主の窓を OS の側で使えなくし、外を押しても閉じない。`DismissOnBackdropPress` で選べる。P02d の Q4）
+  - 最初に描く前のモーダルも、外の押下で閉じる（WinUI の light dismiss の `Popup`。描いたかどうかを見ずに当たり、押下で閉じる。`dxaml/xcp/core/core/elements/Popup.cpp` 5171〜5191・5342〜5351 行目、3f2cbed9）。最初の描画が遅い時に、開いたダイアログが一度も見えずに消える（[PR #1734 でオーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1734#issuecomment-7990139213)）
   - 右クリックのメニューで、使えない項目を出さない（Flutter。Avalonia は灰色で出す。項目の位置が開くたびに変わる。P02d の Q7）
   - 部品に既定の見た目を付ける（§13.1 の見た目を持たない部品の方針に反する。見た目は Theme.Fluent で付ける。P02d の Q7）
   - Tooltip を待たずに出す（Flutter の既定、`material/tooltip.dart` 394 行目）。ポインタが通り過ぎるだけで出る。Avalonia は 400 ms、GPUI は 500 ms 待つ。P02d2 の Q2
@@ -3811,6 +3889,24 @@ Rejected:
   - 入りの遅れ（Fluent v9 の presence の `delay`）を、行 B7 で足す（問い 5 の (a)）（行 B7 に使い手が無い。行 NS1 の PR が、WinUI のページの遷移を写す時に足す）
   - `ShowMotion` に影の度合いを足し、Drawer の影を 0 から `shadow64` へ動かす（問い 6 の (b)。Fluent v9 の `drawerMotions.ts` 86〜101 行目）（描く値を 1 つ増やす。違いは動きの間の影の濃さだけである）
 
+Decision（グラデーションの遷移、行 AN2、2026-12-24 にオーナーがすべて推奨のとおりに決定。[種類](https://github.com/YUKIKEDA/XylemUI/issues/478#issuecomment-7997949095)・[点の色](https://github.com/YUKIKEDA/XylemUI/issues/478#issuecomment-7998082410)・[色の点](https://github.com/YUKIKEDA/XylemUI/issues/478#issuecomment-7997950757)・[色空間](https://github.com/YUKIKEDA/XylemUI/issues/478#issuecomment-7997952971)・[角度](https://github.com/YUKIKEDA/XylemUI/issues/478#issuecomment-7997954090)）:
+  種類か色空間が違う 2 つは重ねて入れ替える。色の点は、数が同じなら順番どおりに組にして位置も動かし、違えば両方の位置を合わせて色だけを混ぜる。点の途中の色は、グラデーションの中と同じく、その色空間でアルファを掛けて混ぜる。単色どうしの遷移の混ぜ方（sRGB、アルファを掛けない）は変えない。角度は書いた数のとおりに動かす。
+
+Reason:
+  重ねると、途中で後ろが余分に透けず、急に変わる所も無い。位置を動かすと、光の帯などが滑らかに動く。角度を数のとおりにすると、1 周する動きも、近い方へ回る動きも書ける。
+
+Rejected:
+  - 種類が違う時、前を消してから次を出す（Flutter 3.47.8 の `gradient.dart` 347 行目。真ん中で完全に透明になり、後ろが見える）
+  - 種類が違う時、長さの半分で切り替える（Avalonia 12.1.4 の `GradientBrushAnimator.cs` 64〜65 行目。急に変わる）
+  - いつも両方の位置を合わせて色だけを混ぜる（Flutter の 45〜66 行目。位置を変えても、帯が動かずに消えて別の場所に出る）
+  - いつも順番どおりに組にし、足りない分は最後の点を繰り返す（Avalonia の 98〜121 行目。数が違うと、余った点が端から広がるように動く）
+  - 色空間が違う時、色空間だけを半分で切り替える（Flutter が `tileMode` を扱う形、548 行目。真ん中で色が飛ぶ）
+  - 点の途中の色を、今の単色の遷移と同じく、sRGB でアルファを掛けずに混ぜる（Flutter の `Color.lerp` の形。透明な黒へ変わる途中が黒ずみ、グラデーションの中の塗り方ともそろわない）
+  - 角度をいつも近い方へ回す（1 周する動きが書けない）
+  - フレームごとに新しい `GradientBrush` を作る（フレームの経路で確保する）
+  - 塗りの命令を 2 回重ねて入れ替える（半透明の色で、途中の濃さがずれる）
+  - 重ねる層の数に上限を置き、超えたら割合の小さい層を捨てる（捨てた時に色が飛ぶ。種類と色空間の組ごとに 1 つの層なら、多くても 6 つで、捨てる層が無い）
+
 ---
 
 ## 文字の入力
@@ -3836,6 +3932,8 @@ Rejected:
   - クリップボードの API を非同期にする（Flutter と Avalonia。Windows のクリップボードは同期で開く）
   - 開けないクリップボードを、待ちながらやり直す（Avalonia の 100 ms おきに 10 回。UI スレッドが止まる）
   - 1 行の欄への貼り付けで、`\n` だけを取り除く（Flutter。2 行が間に何も挟まずにつながる）
+  - IME が指定した範囲を、書記素の境界まで広げる（2026-12-23 にオーナーが推奨の案を選んで決定。記録は [PR #1710 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1710#issuecomment-7987553357)。IME の持つ写しと欄の文字がずれる。Chromium も Avalonia 12.1.4 も広げない）
+  - IME が指定した範囲の端がサロゲートの組の途中にある時、書き換えを断る（Chromium の `ui/gfx/render_text.cc`、bd1ea5fd、`SelectRange` 867〜883 行目と `IsValidLogicalIndex` 1195〜1207 行目。IME は書いたつもりなので、断っても写しとずれ、入れた文字も失う。同じ決定で、組の全体に広げる方を選んだ）
   - 元に戻すを、500 ms に 1 回までの保存にする（Flutter）、または 7 文字ごとの保存と 10 の上限にする（Avalonia）
   - 元に戻すの記録に、文字全体の写しを持つ（長い複数行の欄で、まとまりごとに文字全体を持つことになる）
   - 1 行の欄の Enter で、フォーカスを手放す（Flutter。Todo で続けて項目を足せない。Avalonia と zed はフォーカスを残す）
@@ -4265,7 +4363,7 @@ Decision（設計の PR #1530 の問い 1〜10。2026-12-21 にオーナーが�
 
 Rejected:
   - 左右で決まる値（Left・Right）も持つ（部品が Left を書くと、右から左の画面で反転しない。WinUI と Fluent v9 も持たない。問い 1）
-  - 語の間（空白）だけを広げる Justify を今入れる（空白の無い日本語の行で両端が揃わない。行 T19 で決める。問い 2）
+  - 語の間（空白）だけを広げる Justify を今入れる（空白の無い日本語の行で両端が揃わない。行 T19 で決めた。上流がこの形だとしたのは誤りで、下の「両端揃え」で直した。問い 2）
   - Justify を入れない（Intentionally out of scope。比べた上流のすべてが持つ。問い 2）
   - 葉の向きを書く口（`.TextDirection`）を今足す（行 P03b のノードの向きと口が 2 つになる。問い 3）
   - 中身の最初の強い文字で向きを決める（BiDi の段落の向きの決め方 UAX #9 の P2・P3 がまだ無い。問い 3）
@@ -4291,6 +4389,26 @@ Decision（PR #1550 のレビューの任意の指摘への答え。2026-12-22 �
 
 Rejected:
   - 欄では行末の空白も揃える幅に数える（Avalonia の形。右に寄せる時は空白を含む幅で置く、`src/Avalonia.Base/Media/TextFormatting/TextLineImpl.cs` 1466〜1467 行目、11.3.0）（欄と欄でない文字で、同じ揃え方の行の置き方が変わる。問い 5 で退けた「右に寄せる時だけ行末の空白を揃える幅に入れる」と同じく、空白で終わる行の文字がほかの行より内側に寄る）
+
+### 両端揃え（行 T19、Issue #1787）
+
+Decision（問い 1〜9。2026-12-23 にオーナーがセッションで、すべて推奨の案を選んで決定。記録は [問い 1](https://github.com/YUKIKEDA/XylemUI/issues/1787#issuecomment-7997541721)、[問い 2](https://github.com/YUKIKEDA/XylemUI/issues/1787#issuecomment-7997542332)、[問い 3](https://github.com/YUKIKEDA/XylemUI/issues/1787#issuecomment-7997543195)、[問い 4](https://github.com/YUKIKEDA/XylemUI/issues/1787#issuecomment-7997543950)、[問い 5](https://github.com/YUKIKEDA/XylemUI/issues/1787#issuecomment-7997605739)、[問い 6](https://github.com/YUKIKEDA/XylemUI/issues/1787#issuecomment-7997606445)、[問い 7](https://github.com/YUKIKEDA/XylemUI/issues/1787#issuecomment-7997607190)、[問い 8](https://github.com/YUKIKEDA/XylemUI/issues/1787#issuecomment-7997607826)、[問い 9](https://github.com/YUKIKEDA/XylemUI/issues/1787#issuecomment-7997717886)）:
+  `TextAlignment.Justify` を足し、語の間と日本語の字の間を等しく広げる。最後の行、強制改行で終わる行、「…」で切った行は始まりに寄せる。形は設計書 §4.12「両端揃え」。
+
+前提の訂正:
+  行 T18 の問い 2 と行 T19 の題は、SkParagraph と Avalonia が語の間だけを広げるとした。読んだ版では、SkParagraph（`fae1d2bd`）が漢字の前後を、Avalonia（`2d79ba55`）が折り返せる所をすべて広げる。空白の無い日本語の行も、この 2 つで広がる。
+
+Rejected:
+  - JLREQ の順と限りで配る（問い 1。和欧の間の四分アキが前提で、XylemUI にはまだ無い。1 か所の広がりも大きくなる）
+  - 折り返せる所だけを広げる（問い 2。小さい仮名の前だけ詰まり、語の中の間隔がそろわない）
+  - 句読点と括弧の前後も広げる（問い 2。句読点が前の字から離れる）
+  - 最後の行も広げる指定を足す（問い 3。要る場面が見出しなどに限られる）
+  - 約物の空きを詰める調整も一緒に入れる（問い 4。折り返す位置が変わり、揃え方によらない。行 T22）
+  - 広がりに上限を付ける（問い 5。段落の途中に、端の揃わない行が混ざる）
+  - 広げる場所を選ぶ口を足す（問い 6。文字の種類で決まり、後から足せる）
+  - 入力欄では効かせない（問い 7。ほかの揃え方と決まりが分かれる）
+  - 「…」で切った行も広げる（問い 8。見えている最後の行だけ、最後の行の決まりと違う）
+  - 「々」などの繰り返しの記号と「・」「：」「；」「〜」を、どれも折り返せる後だけ広げる（問い 9。「人々」の 2 字だけが詰まり、「ア・イ」の中黒が左の字に寄る）
 
 ## 省略記号で切る（行 T17）
 
@@ -4356,6 +4474,28 @@ Rejected:
   - A: 文字の葉が、文字列から書かれた時にその文字列を持ち、名前が葉 1 つだけの時はその文字列を名前にする（Avalonia の `TextBlockAutomationPeer.GetNameCore` が部品の文字列を返す形、29 行目）。文字列の signal で書いた行は 0 B になったが、TextBuilder で書いた行は 461 B のままだった。`Text(Func<string>)` の説明は、よく変わる文字に TextBuilder を勧めている（`Elements.cs` 104〜105 行目）。葉が 2 つ以上の名前、labelled-by の名前、つないだ名前にも効かない。`TextLeaf` が 144 B から 152 B になり、アプリが手放した最後の文字列も生き続ける
   - C: コードを変えず、名前が変わった時の割り当てを §11.3 の例外として書く（a11y の木がある間、スクロールのたびに数百 B を割り当て、フレームの経路で割り当て 0 の規則に例外ができる）
   - 名前を聞かれた時に作る（WinUI の形）。AccessKit は、更新する節の値を全部載せて先に渡す形で、名前だけを後から渡す口が無い（`accesskit/src/lib.rs` 3209〜3214 行目）
+
+## 命令で読ませる口（行 AX5、Issue #1768）
+
+Decision（2026-12-23 にオーナーが問い 1・2・4・5 で推奨の案を選んで決定。記録は [Issue #1768 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1768#issuecomment-7994726410)）:
+  画面に出ない知らせを読ませる口を窓ごとに持ち、重さは普通と重要の 2 つにする。前面に無い窓からも出す。アプリは、窓の根が置く鍵 `Announcer.Current` を、部品を作る時か `await` の前に引いておき、後で `Announce` を呼ぶ（2026-12-23 にオーナーが推奨の案を選んで決定。記録は [Issue #1768 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1768#issuecomment-7997010199)）。普通の知らせが続けて出た時は順に全部読ませ（UIA の All。[Issue #1768 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1768#issuecomment-7997127720)）、重要の写し方と Kind は Core-AAM に従う。部品は WinUI と同じ 7 つの場面で読ませる（[Issue #1768 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1768#issuecomment-7997128621)）。macOS と AT-SPI も同じ行で出す（[Issue #1768 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1768#issuecomment-7997129361)）。閉じた窓への知らせは何もしない（[Issue #1768 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1768#issuecomment-7997130071)）。次は作者の提案: 聞く client がいない時は出さないこと、InfoBar の Live を Off にすること（12-24 に NVDA と Narrator で確かめる）、型と鍵の名前（オーナーの確認待ち）。部品は、WinUI が通知を出す場面だけを通知の口に移し、画面に出る文字はライブリージョンのままにする。Windows でどの provider から出すか（問い 3）は、NVDA と Narrator で測ってから決める。
+
+Reason:
+  Flutter は、窓を取らない口を複数の窓と両立しないとして非推奨にした。ARIA の重さは 2 つで、Core-AAM が UIA・AT-SPI・macOS への写し方を決めている。WinUI は場面ごとに Kind と Processing を選んで通知を出す（§4.4.1「命令で読ませる口」）。
+
+Rejected:
+  - アプリに 1 つの静的な口（Flutter の `SemanticsService.announce` の形。Flutter は 3.35 の後に非推奨にした。問い 1）
+  - UIA の 5 つの Processing をアプリがそのまま選ぶ（Windows にしか無い区別で、AT-SPI と macOS に写せない。問い 2）
+  - Chromium の、途中を切るかの指定（`interrupt`）を持つ（Chromium でもまだ実験のフラグの下にあり、ARIA に無い。問い 2）
+  - 前面に無い窓の知らせを捨てる（同じアプリのほかの窓の知らせが届かなくなる。WinUI と Chromium は見ない。問い 4）
+  - 部品の知らせをすべて通知の口に移す（画面に出る文字は、ライブリージョンなら出た節と読みが一致する。問い 5）
+  - 部品を移さず、ライブリージョンだけで読ませる（閉じた InfoBar のように、消えた物を読めない。問い 5）
+  - static の `Announcer.Announce` が、今の Scope から窓を見つける（オーナーの決定で却下、[Issue #1768 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1768#issuecomment-7997010199)）。`await` の後の継続には今の Scope が無く、主な使い方の「保存が終わった」知らせで投げる。ファイルのダイアログ・起動の口の鍵と形が分かれる
+  - 普通の知らせを、新しい物だけ読ませる（UIA の MostRecent。オーナーの決定で却下、[Issue #1768 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1768#issuecomment-7997127720)）。続けて出た「コピーしました」の前の物が捨てられ、Core-AAM の写し方とも違う
+  - 部品の知らせを、InfoBar の開閉と TeachingTip だけにする（オーナーの決定で却下、[Issue #1768 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1768#issuecomment-7997128621)）。WinUI が読ませるペインの開閉・`MaxLength`・Calendar・Table の列の幅が読まれない
+  - macOS と AT-SPI を後の別の行にする（オーナーの決定で却下、[Issue #1768 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1768#issuecomment-7997129361)）。AccessKit の adapter に知らせの事象がもうあり、その OS でだけ知らせが読まれない期間ができる
+  - 閉じた窓への知らせで `ObjectDisposedException` を投げる（オーナーの決定で却下、[Issue #1768 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1768#issuecomment-7997130071)）。`await` の後に窓が閉じていることがあり、アプリが毎回確かめることになる。閉じた後の `WindowHandle.SetState` も何もしない
+  - Windows で、隠した alert の節で `EVENT_SYSTEM_ALERT` を出す（Flutter の Windows の形、`flutter_windows_view.cc` 876〜884 行目。隠したライブの節を却下したのと同じ形で、上の「アクセシビリティ（UIA）」の節）
 
 ## 候補の一覧の位置と数（Issue #1611）
 
@@ -4451,6 +4591,73 @@ Reason:
 Rejected:
   - 不透明度を出さない時に、16 進の欄で打った色を不透明にする（WinUI の形。`ColorPicker.cpp` 990 行目で 6 桁として読み、1001 行目で透明度を 1 にする）。テーマから Primitive の欄に internal の設定を渡して切り替える案も、この形と一緒に退けた
   - 色の面と、RGB と HSV を切り替える欄を、読み上げで「色」/ Color と「色の表し方」/ Color format と呼ぶ。WinUI の ColorPicker と違う言葉になる。「カラー ピッカー」/ Color picker と「カラー モデル」/ Color model をオーナーが選んだ（[2026-12-23 の決定](https://github.com/YUKIKEDA/XylemUI/pull/1632#issuecomment-7979978462)）
+
+## 色の選択・TreeSelect・Transfer・ShortcutInput・表の細部（行 B2b と行 B4、2026-12-23）
+
+Decision（オーナーが推奨の案を選んで決定。記録は [Issue #1595 のコメント 7994891644](https://github.com/YUKIKEDA/XylemUI/issues/1595#issuecomment-7994891644)、[Issue #1595 のコメント 7994938836](https://github.com/YUKIKEDA/XylemUI/issues/1595#issuecomment-7994938836)、[Issue #1595 のコメント 7995314811](https://github.com/YUKIKEDA/XylemUI/issues/1595#issuecomment-7995314811)、[Issue #1095 のコメント 7995362930](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7995362930)、[PR #1576 のコメント 7996899752](https://github.com/YUKIKEDA/XylemUI/pull/1576#issuecomment-7996899752)、[PR #1679 のコメント 7996960133](https://github.com/YUKIKEDA/XylemUI/pull/1679#issuecomment-7996960133)）:
+  - 色の面の既定の大きさは 300 × 300 で、単体で置く `Fluent.ColorArea` は、アプリがそれより小さくできる。`Fluent.ColorPicker` の中では 300 が下限のまま。
+  - TreeSelect で検索の間に親をチェックすると、検索で隠れた子孫にもチェックを付ける。
+  - 不透明度の欄は数だけを書き、「%」を付けない。
+  - ShortcutInput は、指定が無ければ、続けて押すキーを 3 つまで記録する。
+  - TreeSelect を開いた時、値が閉じた節の下にあれば、祖先を開いて値の行を見せる。
+  - 色の名前は、彩度 15% 未満の色を、明度の 15・40・65・85% で黒・暗い灰色・灰色・明るい灰色・白に分ける。
+  - Transfer で、見えている項目に使えるものが無い一覧では、「すべて」のチェックを押せなくする。
+  - 表の列の幅のつまみをドラッグしている間の線は、Fluent 2 の太い線の `colorNeutralStrokeAccessible` で描く。
+  - 「…」で切る時は、「…」の幅を空けて、入るだけ多くの文字を残す。
+  - ShortcutInput の Fluent の見た目は、検索の欄と同じ箱で、右端にボタンを 1 つ出す今の形にする。
+  - 使えない色の部品は、つまみだけを灰色にし、色の面とレールの色は残す（[Issue #1595 のコメント 7995415039](https://github.com/YUKIKEDA/XylemUI/issues/1595#issuecomment-7995415039)）。
+  - 開いているメニューバーの項目にポインタが乗っても、地は開いている時の色のままにする（[Issue #1324 のコメント 7995413524](https://github.com/YUKIKEDA/XylemUI/issues/1324#issuecomment-7995413524)）。
+  - 「…」で切った文字では、「…」を、隠れた範囲の全体として選べる 1 つの文字として扱う（[PR #1576 のコメント 7995415737](https://github.com/YUKIKEDA/XylemUI/pull/1576#issuecomment-7995415737)）。
+
+Reason:
+  - Ant Design の TreeSelect は、絞る前の木の全体でチェックをつなぐ（rc-tree-select v5.27.0 の `TreeSelect.tsx` 228 行目）。
+  - Fluent v9 の 300 は最小の大きさで（`useColorAreaStyles.styles.ts` 33〜34 行目）、狭い場所に置けない。
+  - 不透明度は 0〜100 の数で、「%」を欄の文字に入れると、打つ時の決まりが NumberBox の規則から外れる。
+  - zed のキーを記録する欄も 3 つまでである（`keystroke_input.rs` 71 行目）。
+  - 祖先を開かないと、値の行が見えない。
+  - 灰色の区切りは、どの上流にも無い。
+  - 「すべて」を押して働く相手は、見えている項目だけである。
+  - WinUI のつまみの線は `ControlStrongStrokeColorDefault`（`ResizeGripper_themeresources.xaml` 15 行目）で、Fluent 2 の太い線に当たる。
+  - 「…」の幅を空ける形: 最後に見える文字が「…」に隠れない。Avalonia の `TextEllipsisHelper.cs` 24・38 行目も、記号の幅を先に引いて文字を測る。
+  - ShortcutInput: Fluent v9 と WinUI にこの部品は無く、オーナーはライトとハイコントラストの golden を見て決めた。
+  - 使えない色の部品: Fluent v9 には使えない時の見た目が無く、WinUI はつまみを `ControlStrongFillColorDisabled` で塗る（`ColorPicker_themeresources.xaml` 8 行目）。`Fluent.Slider` の使えない時と同じ形になる。
+  - 開いているメニューバーの項目: §2.13 の疑似状態を重ねる順に従い、メニューのアンカーや選択の箱の Open とそろえる。WinUI の `MenuBarItem.cpp` は、押下とホバーを開いているより先に見る。
+  - 「…」で切った文字: コピーで隠れた部分も含めることは決定済みで、選ぶ範囲もそれにそろう。
+
+Rejected:
+  - 色の面の 300 を最小にする（Fluent v9）。
+  - 検索で見えている子だけにチェックを付ける。
+  - 不透明度の欄に「%」を付ける（WinUI の `ColorPicker.cpp` 624 行目）。
+  - ShortcutInput の既定を、2 つまでか 1 つだけにする。
+  - TreeSelect を開いた時に祖先を開かず、最初の行に置く（rc-tree-select の `OptionList.tsx` 97〜102 行目）。
+  - 灰色の区切りを 15・38・62・85% にする。
+  - Transfer の「すべて」を、隠れた項目も数えて押せるままにする（Ant 5.29.3 の `transfer/list.tsx` 265 行目）。
+  - つまみの線を、ふつうの線の `colorNeutralStroke1` にする。
+  - 「…」を、箱の幅いっぱいに残した文字の末尾に重ねる。
+  - ShortcutInput を zed に近い形にする（箱の中に記録中の印といくつかのボタン。`keystroke_input.rs` 478・530〜532 行目）。
+  - 使えない色の部品の全体を薄くする。
+  - 開いているメニューバーの項目にポインタが乗ったら、乗っている時の色に変える（WinUI）。
+  - 「…」を選べない場所にする。
+
+## 色のスライダー・トレイ・通知・開発者の道具の名前（2026-12-23）
+
+Decision（オーナーが推奨の案を選んで決定。記録は [Issue #1595 のコメント 7996461398](https://github.com/YUKIKEDA/XylemUI/issues/1595#issuecomment-7996461398)、[Issue #164 のコメント 7996495756](https://github.com/YUKIKEDA/XylemUI/issues/164#issuecomment-7996495756)、[Issue #164 のコメント 7996496481](https://github.com/YUKIKEDA/XylemUI/issues/164#issuecomment-7996496481)、[Issue #171 のコメント 7996498192](https://github.com/YUKIKEDA/XylemUI/issues/171#issuecomment-7996498192)）:
+  - 色のスライダーが動かすもの（色相・彩度・明度・不透明度）の型は `HsvChannel` にする。
+  - トレイのアイコンは、関数 `SetIcon(icon, highContrastIcon)` と `SetToolTip` で変える。
+  - 通知の型の名前は `AppNotification` と `NotificationActivation` にする。
+  - 開発者の道具の設定の 2 つの項目は `OpenKey` と `AllowConnections` にする。
+
+Reason:
+  - `ColorChannel` は 4 つ、`ColorComponent` は赤・緑・青も含む 7 つで、名前だけでは見分けられない。WinUI はスライダーの側を `ColorPickerHsvChannel` と呼ぶ（`ColorPickerSlider.idl` 11 行目）。
+  - `SetIcon` は、ふつうの絵とハイコントラストの絵を一度に受け取る。
+  - Windows App SDK も `AppNotification` と `AppNotificationActivatedEventArgs` である（`AppNotifications.idl` 13・83 行目）。XylemUI の受け口の名前は `NotificationActivated` である。
+  - F12 のキーを、Avalonia の `Gesture` の語ではなく、何をするキーかで呼ぶ。
+
+Rejected:
+  - スライダーで動かすものの型を `ColorChannel` のままにする。
+  - トレイのアイコンをプロパティ `Icon` と `ToolTip` で変える（Avalonia の `TrayIcon.cs` の `Icon` と `ToolTipText`）。
+  - 通知の 2 つの型の両方に App を付ける。
+  - 開いて閉じるキーの項目を `Gesture` にする（Avalonia 11.3.0 の `DevToolsOptions.cs` 15 行目）。
 
 ## OS の統合（行 D6）
 
@@ -4549,6 +4756,17 @@ Rejected:
   - 枠線を足したまま、間隔を 33 にする。WinUI より 1 だけ広い
   - 文字のセルの余白（上 5・下 7）を使う。セルが文字かどうかを表が知る口が要り、公開の API が増える
 
+## 長さの限りが無い場所の一覧（Issue #1188 の項目 5a、PR #1724）
+
+Decision（2026-12-23 にオーナーが推奨の案を選んで決定。記録は [PR #1724](https://github.com/YUKIKEDA/XylemUI/pull/1724)）:
+  長さも上限も持たない一覧の箱を、長さの決まらない親（スクロールする列の中など）に置くと、箱は全部の行の長さになり、全部の行を作る。仮想化を効かせるには、箱に長さか上限を書く。
+
+Reason:
+  箱の長さが、見積もりでなく測った行の長さになる。Flutter 3.47.8 の `shrinkWrap` の viewport も、長さに上限が無ければ全部の子を作り、その和を自分の長さにする（`rendering/viewport.dart` 2105・2117・2156・2185 行目）。
+
+Rejected:
+  - 実際に見える範囲の行だけを作り、箱の長さを、作った行の終わりに残りの数 × 見積もりを足した値にする（Avalonia 12.1.4 の `VirtualizingStackPanel.cs` 781 行目と 1389 行目）。行を作る数は抑えられるが、箱の長さが見積もりのままで、行の高さが見積もりと違うと、一覧の下の物の位置が、スクロールするたびに動く
+
 ---
 
 ## アナライザー XYLEM120 の `await using`
@@ -4559,3 +4777,24 @@ Reason:
   `await using (Open()) { } _ = Box();` の `Box()` は、`DisposeAsync` を await した後の継続で走る。継続には今のスコープが無いので、要素の生成は `InvalidOperationException` を投げる。数えないと、この誤りがビルドで見つからない。
 Rejected:
   - `await using` を数えない（A1 の実装の Grill、Issue #850 の形。「破棄はスコープの終わりに走る」としていたが、スコープの終わりは `await` で、その後に書いた呼び出しは継続で走る）
+
+---
+
+## ネイティブの部品の置き方（行 D12）
+
+Decision（Issue #172 の Grill。2026-12-23 にオーナーが 8 つとも決定: https://github.com/YUKIKEDA/XylemUI/issues/172#issuecomment-7993550979 ）:
+  Windows の WebView は、WebView2 を visual の形（`CreateCoreWebView2CompositionController`）で作り、窓の DirectComposition の木に置く。WebView の上に描くのは、窓の中に描くポップアップの層だけ。窓は、WebView を初めて置いた時に自動で DirectComposition に移す（「不透明の窓は移さない」（Issue #995 の問い 6）の唯一の例外）。切り抜き・変形・不透明度は画像と同じにすべて効かせる。WebView にフォーカスがある間もアプリのショートカットを効かせる。HWND を持つほかの部品の汎用の口は今は公開しない。ローダーは公式の静的ライブラリ。頁の a11y は AccessKit の上流に変更を出す（設計書 §5.0.6）。
+Reason:
+  XylemUI はポップアップ（メニュー、吹き出し、ダイアログ、選択の箱の一覧）を窓の中に描く（§7.3、行 P10 の後も窓の中の形は残る）。子の窓に置くと、Avalonia（avalonia-docs `docs/app-development/native-interop.md` 99〜107 行目）と gpui-component（v1.1.0 の `crates/webview/README.md` 14 行目）と同じく、WebView の上でメニューが開けない。WebView2 には頁の絵をテクスチャで渡す公開の口が無い（REF `icorewebview2.md` 1425〜1431 行目の `CapturePreview` は PNG と JPEG だけ）ので、写す形は Windows.Graphics.Capture（jnschulze/flutter-webview-windows@ed81bbe の `windows/texture_bridge.cc` 20 行目）か文書に無い API（Avalonia.Controls.WebView 12.1.2 の `Win/WebView2/WebView2CompAdapter.cs` 22〜27 行目）に頼り、絵が遅れ、写す費用を毎フレーム払う。visual の形は WinUI 3 がいつも使う形である（microsoft-ui-xaml@316f5db7 の `controls/dev/WebView2/WebView2.cpp` 917〜931 行目）。
+Rejected:
+  - 子の窓（HWND）に置く（Avalonia の既定、gpui-component と wry。上の理由。祖先の切り抜きも窓の形で切る手間が要り、Avalonia は切らない（`src/Avalonia.Controls/NativeControlHost.cs` 146〜169 行目））
+  - 絵を写してテクスチャにし、外部サーフェス（§5.0.5）に載せる（Flutter の外部パッケージと Avalonia の `ExperimentalOffscreen`。上の理由。キーと日本語入力は結局 WebView2 の窓に行く）
+  - WebView より後に描く物をすべて上に描く（WinUI の見え方。WebView の数だけ絵を分け、WebView のある窓で毎フレーム描き分けるので、GPU の時間とメモリがいつも増える。上に要る UI のほとんどはポップアップ）
+  - 窓を作る時に、アプリが `WindowOptions` で DirectComposition を指定する（アプリに新しい選択を求め、指定し忘れると WebView が出ない）
+  - 切り抜きと位置だけを効かせる（外部サーフェスの「描く形」（§5.0.5）の、画像と同じに効く線から外れる）
+  - WebView にフォーカスがある間、キーをすべて頁に渡す（メニューバーとコマンドのショートカットが、頁を押しただけで効かなくなる）
+  - HWND を持つ部品を置く汎用の口を今公開する（visual を持たない HWND は子の窓にしか置けず、ポップアップの下になり切り抜きも効かない制限つきの口になり、後で直すと互換を壊す）
+  - WebView2 の COM を source-generated COM（`[GeneratedComInterface]`、`[GeneratedComClass]` と `StrategyBasedComWrappers`）で宣言する（行 F1 と同じ理由。インターフェイスの属性をリフレクションで読み、F1 では実行ファイルが 0.43 MB 増え、値を `object` に箱詰めした。上の「OS から呼ばれる COM を source-generated COM で書く」と「source-generated COM（Avalonia の形）」、`.cursor/rules/interop.mdc` 23 行目。設計書 §5.0.6 の 11）
+  - NuGet の .NET の包み `Microsoft.Web.WebView2.Core` で COM を呼ぶ（2026-12-23 にオーナーが決定、https://github.com/YUKIKEDA/XylemUI/issues/172#issuecomment-7999008541 。行 NV0 で、包みを使う exe は NativeAOT で発行できたが、ILC が包みの中に IL2104・IL3000・IL3002 を出し、走らせると環境を作る最初の呼び出しが「COM Interop requires ComWrapper instance registered for marshalling.」の `NotSupportedException` を投げた。動かすには `ComWrappers.RegisterForMarshalling` の COM ラッパーを書き、包みが型を変える先のインターフェイスをすべて実装し、handler ごとに vtable を作る。包み 1.0.3912.50 には `ICoreWebView2` で始まる名前が 443 個、うち handler が 89 個ある。試作は、関数ポインターと `[UnmanagedCallersOnly]` の handler で自分で宣言し、7 つのインターフェイス、429 行で足りた。Microsoft の公式の NativeAOT の対応は検索で見つからず、WebView2Feedback の issue の一覧は読んでいない。Avalonia も包みを使わず COM を直に呼ぶ。設計書 §5.0.6 の 11）
+  - ローダーを C# で書き直す（公式のローダーのソースは無く、書き直した例の jchv/OpenWebView2Loader@fb3a1687 は文書に無い `EmbeddedBrowserWebView.dll` の出口を呼ぶ（`Source/WebView2Loader.cpp` 633〜665 行目）。ランタイムの更新で壊れうる）
+  - XylemUI の中で AccessKit の根を包む provider を持つ（根の provider は外に出ない作りで、`accesskit_windows` 0.35.1 の `adapters/windows/src/adapter.rs` 618〜626 行目。`WM_GETOBJECT` の答え方から書き直し、AccessKit を上げるたびに確かめる。同じ問題は macOS にもある、AccessKit の issue #859）
