@@ -149,10 +149,12 @@ internal sealed class AppCore : IDisposable
     /// <typeparam name="T">The type of the value.</typeparam>
     /// <param name="key">The context.</param>
     /// <param name="value">The value.</param>
-    /// <exception cref="InvalidOperationException">The start function does not run, or it opened a window already.</exception>
+    /// <exception cref="InvalidOperationException">The calling thread is not the UI thread, the start function does not run, or it opened
+    /// a window already.</exception>
     [UiThreadOnly]
     public void Provide<T>(Context<T> key, T value)
     {
+        UiThread.VerifyAccess();
         ArgumentNullException.ThrowIfNull(key);
         if (!_starting || _opened)
         {

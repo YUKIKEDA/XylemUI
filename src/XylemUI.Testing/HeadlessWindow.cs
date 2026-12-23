@@ -50,7 +50,7 @@ public sealed class HeadlessWindow
         try
         {
             float scale = app.Options.Scale;
-            _target = new HeadlessTarget(_renderer?.Target);
+            _target = new HeadlessTarget(_renderer);
             _rasterizer = _renderer?.CreateRasterizer() ?? new HeadlessGlyphs();
             _atlas = new GlyphAtlas(_rasterizer);
             _core = new WindowCore(app.Text, app.Settings, app.Clipboard, app.Launcher, options.SupportedLocales, options.ResolveLocale);

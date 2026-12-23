@@ -31,7 +31,7 @@ public sealed class WindowPlacementTests
     {
         await using HeadlessApp app = await HeadlessApp.StartAsync(Box, new HeadlessOptions { Screen = new Rect(0, 0, 1000, 800), Scale = 2 });
         var size = new LayoutSizeState();
-        HeadlessWindow window = app.OpenWindow(() => Box().LayoutSize(size), Placed);
+        HeadlessWindow window = app.OpenWindow(() => Box().HeightFraction(1).LayoutSize(size), Placed);
         int raised = 0;
         window.Handle.PlacementChanged += (_, _) => raised++;
         (WindowState State, int Raised, Size Size)[] steps =
@@ -261,6 +261,7 @@ public sealed class WindowPlacementTests
             }
         };
         handle.SetState(WindowState.Maximized);
+        _ = app.PumpAndSettle();
 
         Assert.Equal([WindowState.Maximized, WindowState.Normal], log);
     }
