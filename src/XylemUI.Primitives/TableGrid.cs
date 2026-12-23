@@ -45,6 +45,10 @@ public static partial class Primitive
         private NodeHandle _root;
         private NodeHandle _body;
 
+        // The key of the last column, which the cells and the headers that a look function makes read (TableCellLook.IsLast and
+        // TableHeaderLook.IsLast); made only for a table with such a function.
+        private Computed<(bool Has, TColumnKey Key)>? _last;
+
         // The tree and the list state of the rows' box.
         private UiTree Tree => _rows.Tree;
 
@@ -61,6 +65,11 @@ public static partial class Primitive
             _cells = new VirtualColumns(rows.List);
             _strings = PrimitiveStrings.Use();
             _ = Effect.Create(() => _columnList = _columns.Get());
+            if (_options.Cell is not null || _options.HeaderCell is not null)
+            {
+                _last = Computed.Create(LastColumn);
+            }
+
             Element body = makeBody();
             _body = body.Node;
             _ = Effect.Create(TrackFit);
@@ -76,14 +85,22 @@ public static partial class Primitive
         // The rows' box scrolls down and across; the rows run down.
         public static Element MakeBox() => Box().Overflow(Overflow.Scroll, Overflow.Scroll);
 
-        // A row of the table: the cells of the columns' range, which it tells apart by the columns' keys, with its name (NameRow). The
-        // cells' function and the separator's effect share one closure, as one row of the table made them before the tree table.
-        public Element MakeRow(TKey k, IReadOnlySignal<T> item)
+        // A row of the table: the cells of the columns' range, which it tells apart by the columns' keys, in the row the options' look
+        // makes around them (LookRow), with its name (NameRow).
+        public Element MakeRow(TKey k, IReadOnlySignal<T> item, IReadOnlySignal<bool> isSelected) =>
+            NameRow(LookRow(Box().VirtualCells(_cells, _columns, ColumnKey, column => MakeCell(column, item)), item, isSelected), k, item);
+
+        // The row TableOptions.Row makes around a row's cells, which is the row (design §13.1, "Table", "The table's looks"); the
+        // cells themselves when the options give no look.
+        public Element LookRow(Element cells, IReadOnlySignal<T> item, IReadOnlySignal<bool> isSelected)
         {
-            Element row = Box().VirtualCells(_cells, _columns, ColumnKey, column => MakeCell(column, item));
-            NodeHandle node = row.Node;
-            _ = Effect.Create(() => Tree.SetAccessibilityNameSeparator(node, _strings.Get().TableCellSeparator));
-            NameByOptions(k, item);
+            if (_options.Row is not { } look)
+            {
+                return cells;
+            }
+
+            Element row = look(new TableRowLook<T>(item, isSelected, cells));
+            ErrorNode.Verify(Tree, row, "The row a table's look makes must be a node of the same tree with no parent.");
             return row;
         }
 
@@ -128,8 +145,38 @@ public static partial class Primitive
             _namedOf.TryGetValue(k, out NamedRow? named) && named.InfoOf(info) is { } withName ? withName : info;
 
         // A column's cell from the row's item, a cell of its column for assistive technology.
-        public Element MakeCell(IReadOnlySignal<TableColumn<T, TColumnKey>> column, IReadOnlySignal<T> item) =>
-            MarkCell(MadeCell(column, item), column.Get().Key);
+        public Element MakeCell(IReadOnlySignal<TableColumn<T, TColumnKey>> column, IReadOnlySignal<T> item)
+        {
+            TColumnKey columnKey = column.Get().Key;
+            return MarkCell(LookCell(MadeCell(column, item), null, columnKey), columnKey);
+        }
+
+        // The cell TableOptions.Cell makes around a cell's content and the part before it (design §13.1, "Table", "The table's
+        // looks"); the content, after the part when there is one, when the options give no look.
+        public Element LookCell(Element content, Element? lead, TColumnKey columnKey)
+        {
+            if (_options.Cell is not { } look)
+            {
+                return lead is { } before ? Row(before, content) : content;
+            }
+
+            Element cell = look(new TableCellLook(content, lead, IsLast(columnKey)));
+            ErrorNode.Verify(Tree, cell, "The cell a table's look makes must be a node of the same tree with no parent.");
+            return cell;
+        }
+
+        // Whether a column is the last, from the one key of the last column that the table keeps.
+        public Computed<bool> IsLast(TColumnKey columnKey)
+        {
+            Computed<(bool Has, TColumnKey Key)> last = _last!;
+            return Computed.Create(() => last.Get() is (true, var key) && EqualityComparer<TColumnKey>.Default.Equals(key, columnKey));
+        }
+
+        private (bool Has, TColumnKey Key) LastColumn()
+        {
+            IReadOnlyList<TableColumn<T, TColumnKey>> list = _columns.Get();
+            return list.Count > 0 ? (true, list[^1].Key) : (false, default!);
+        }
 
         // The content of a column's cell from the row's item, which the column's function makes.
         public Element MadeCell(IReadOnlySignal<TableColumn<T, TColumnKey>> column, IReadOnlySignal<T> item)

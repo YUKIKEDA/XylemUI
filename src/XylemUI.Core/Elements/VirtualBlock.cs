@@ -1394,6 +1394,8 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
         Computation? running = ReactiveRuntime.Current;
         ReactiveRuntime.Current = null;
         ScopeHandle scope;
+        Signal<int>? asked = null;
+        VirtualRowIndex.Making outer = VirtualRowIndex.Begin(index);
         try
         {
             scope = Scope.Create(
@@ -1414,12 +1416,18 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
         }
         finally
         {
+            asked = VirtualRowIndex.End(outer);
             ReactiveRuntime.Current = running;
             UiTree.Current = previousTree;
             Scope.Exit(previousScope);
         }
 
-        var row = new Row(KeyAt(index), element.Node, scope, value, item) { Index = index, Live = true };
+        var row = new Row(KeyAt(index), element.Node, scope, value, item)
+        {
+            Index = index,
+            Live = true,
+            IndexSignal = asked,
+        };
         _rows[row.Key] = row;
         _rowOf[row.Node] = row;
         _order.Add(row);
@@ -1831,7 +1839,22 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
 
         public T Item { get; set; } = item;
 
-        public int Index { get; set; }
+        // The index now, -1 for a row whose item left; a row whose render asked for its index (VirtualRowIndex.Ask) has it in a signal
+        // too, which each write of an index of 0 or more sets (an equal one notifies nobody).
+        public int Index
+        {
+            get;
+            set
+            {
+                field = value;
+                if (value >= 0)
+                {
+                    IndexSignal?.Set(value);
+                }
+            }
+        }
+
+        public Signal<int>? IndexSignal { get; init; }
 
         public bool Live { get; set; }
 

@@ -16,7 +16,7 @@ public static partial class Primitive
     /// stops once in the header and once in the rows. In the header, the arrows across, Home, and End move among the column headers,
     /// scrolling the column into view; Alt and an arrow across change the focused column's width by
     /// <see cref="TableOptions{T, TKey, TColumnKey}.KeyboardStep"/>, four times as much with Shift; and a press on a header's right
-    /// edge drags the width, as a second press of a double click there fits it to the cells made. The table has no look of its own.
+    /// edge drags the width, as a second press of a double click there fits it to the cells made. The table has no look of its own: the options' <see cref="TableOptions{T, TKey, TColumnKey}.Row"/>, <see cref="TableOptions{T, TKey, TColumnKey}.Cell"/>, <see cref="TableOptions{T, TKey, TColumnKey}.HeaderCell"/>, and <see cref="TableOptions{T, TKey, TColumnKey}.HeaderRow"/> give one.
     /// </summary>
     /// <typeparam name="T">The type of a row's item.</typeparam>
     /// <typeparam name="TKey">The type of a row's key, which tells the rows apart.</typeparam>
@@ -130,9 +130,9 @@ public static partial class Primitive
             return _grid.NamedInfo(k, info);
         }
 
-        // A row holds the cells of the columns' range, which it tells apart by the columns' keys, and has the name of
+        // A row holds the cells of the columns' range, which it tells apart by the columns' keys, in the row of TableOptions.Row, and has the name of
         // TableOptions.RowName or of its cells (TableGrid.NameRow).
-        protected override Element MakeLook(IReadOnlySignal<T> item, TKey k, IReadOnlySignal<bool> isSelected) => _grid.MakeRow(k, item);
+        protected override Element MakeLook(IReadOnlySignal<T> item, TKey k, IReadOnlySignal<bool> isSelected) => _grid.MakeRow(k, item, isSelected);
 
         // The table's settings as a list box's: the rows run down, and the box takes the table's scroll bars.
         private static ListBoxOptions<T, TKey> ListOptions(TableOptions<T, TKey, TColumnKey> options) =>
