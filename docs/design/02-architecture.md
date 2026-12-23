@@ -1878,7 +1878,7 @@ public sealed class Animation
     public void Stop();
 }
 
-public readonly record struct Spring(float Stiffness, float Damping, float Mass = 1);   // Default は臨界減衰、stiffness 300
+public readonly record struct Spring(float Stiffness, float Damping, float Mass = 1);   // Default は臨界減衰、stiffness 300。止まれないバネは例外
 
 public sealed class Curve
 {
@@ -2197,6 +2197,10 @@ static Element Preview()
 - **隠した窓と最小化した窓（行 IM1 の 3b、§2.11「隠した窓と最小化した窓のフレーム」）:** 一覧に何かがあっても、フレームを回さない。フレームが要ることだけを覚え、窓が戻った最初のフレームが、その時刻で一覧を進める
 
 **途中で目標が変わったとき:** 遷移は、今出ている値から新しい目標へ、長さを初めからにして進み直す。速度は引き継がない。Flutter の implicit アニメーションと Avalonia の Transition が同じ動きである（上の引用の行）。速度を引き継ぐのはバネだけで、`Fling` の途中で目標が変わっても、そのときの位置と速度から新しい目標へ向かう（GPUI の `SpringAnimationElement` と同じ）。
+
+**終わりのフレームで動きを始め直したとき（Issue #1162）:** 値を見る Effect が、終わりの値を書いたフレームの中で `Reverse` などを呼ぶと、その動きは次のフレームから始まり、アニメーションはフレームの時計の一覧に残る。時計は、進めている間に一覧へ入れ直されたもの（その時に一覧にいても数える）を、そのフレームで終わったと返しても外さない。`Expander` の開き閉じと、ポップアップの出入りも、終わりの知らせの中で動きを始め直せば同じく残る。
+
+**バネの進め方（Issue #1162）:** バネは、減衰振動の厳密な解で進める。フレームの長さによらず同じ動きになり、長いフレームも短いフレームと同じ手間で済む。GPUI の `SpringConfig::step` と同じで、減衰の小さい・臨界・大きいの 3 つの場合の状態遷移の行列を使う（zed v1.25.3 の `crates/gpui/src/spring.rs` 43〜51 行目の `step` と 87〜140 行目の `propagator`）。以前は 1/1,000 秒ずつ足し上げていたので、眠りから戻った後の 1 週間のフレームでは 6 億回あまり回り、UI スレッドが止まった。止まれないバネは受け付けない。剛性か質量が 0 以下、減衰が負、または有限でない値のバネ（型の既定の値は質量が 0 なので、これに当たる）と、有限でない速度や目標を `Fling` や `SpringTo` に渡すと、`ArgumentOutOfRangeException` を投げ、何も始めない（提案）。GPUI も、剛性と質量は有限で正、減衰は有限で 0 以上と決めている（同じファイルの 10〜11 行目）。
 
 **カーブ:** Core に `Curve` を置く。3 次ベジェ（`Curve.CubicBezier(x1, y1, x2, y2)`）と、よく使う定数（`Linear`、`EaseInOut` など）を持つ。Fluent 2 の 9 つのカーブはどれも 3 次ベジェである（microsoft/fluentui のコミット `1f59fc2` の `packages/tokens/src/global/curves.ts` 4〜12 行目）。Fluent 2 の 8 つの長さ（50〜500 ms、同じコミットの `durations.ts` 4〜11 行目）と 9 つのカーブは、`XylemUI.Theme.Fluent` のトークンとして置く（§13.2）。
 
