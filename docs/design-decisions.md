@@ -425,6 +425,14 @@ Rejected:
   - アプリのフォントを持たず、OS のフォントだけを探す（Flutter・Avalonia・GPUI は、どれもバイト列からアプリのフォントを登録できる。ブランドの書体もアイコンのフォントも描けない。IC1 の Grill の Q6、Issue #708）
   - 登録したフォントを消す口を持つ（Avalonia の `RemoveFontCollection`。GPUI と Flutter は持たず、消す要件が無い。消すと、そのフォントを持つ測った文字とアトラスの字形を捨て直すことになる）
   - 登録の前に測った文字を測り直さない（測った文字が、登録の前に選んだ OS のフォントのまま残る。GPUI は登録で行の layout のキャッシュを捨てる）
+  - OS のフォントの変化に付いていかず、起動し直すまで作った時の集まりを使う（WinUI と Chromium のブラウザーのプロセスの形。Issue #1750 でオーナーが「付いていく」に決定。新しいフォントは、アプリを起動し直すまで一覧にも描画にも出ない。Flutter 3.47.8 は付いていく。§4.5「OS のフォントの変化」）
+  - 変化を窓の `WM_FONTCHANGE` で知る（Flutter のひな形の形。窓が 1 つも無い間は受けられない。DirectWrite の期限切れのイベントは、窓によらず、フォントの更新でも立つ。内部の選択、Issue #1750 のコメント）
+  - 毎フレームか、時間ごとに `GetSystemFontCollection` の `checkForUpdates` で確かめる（何も変わらない間も OS に尋ねる。イベントを待つ形は、変わるまで何もしない）
+  - `IFontProvider.FontsChanged` を必須にせず、書かない提供元には変化が無いものとする（既定の実装を持つメンバーにする形。Issue #1750 でオーナーが「必須にする」に決定、https://github.com/YUKIKEDA/XylemUI/issues/1750#issuecomment-7993573716 。`FontFamilies` も必須で、Skia と Avalonia も一覧の口を必ず実装させる。§13.1「フォントの選択」）
+  - 変化の時に、開いていたフォントをすぐに閉じる（前のフレームの表示リストがそのフォントのグリフを指しうる。退いたフォントは、すべての窓が次のフレームを描いた後に閉じる）
+  - アプリが持ち続ける `TextLayout` を、アプリが組み直すまで古いフォントで描く（Skia の参照の数で面を生かす形。Flutter のアプリの `TextPainter` は、`systemFonts` を聞いて組み直すまで古いままである。同じ窓で木の文字と描画関数の文字のフォントが食い違い、`TextLayout` に `Dispose` が無いので閉じる時が GC に依る。Issue #1750 でオーナーが「描く時に組み直す」に決定、https://github.com/YUKIKEDA/XylemUI/issues/1750#issuecomment-7994247635）
+  - OS から消されたフォントを、アプリが終わるまで開いておく（メモリが残り、写像したファイルを OS が消せないことがある。Issue #1750 でオーナーが「描き直したら閉じる」に決定、https://github.com/YUKIKEDA/XylemUI/issues/1750#issuecomment-7994247635）
+  - 起動中に入ったフォントを、代わりの文字には次の起動から使う（集まりだけ取り直し、フォールバックは作った時のまま。Issue #1750 でオーナーが「すぐ使う」に決定、https://github.com/YUKIKEDA/XylemUI/issues/1750#issuecomment-7994247635）
 
 ---
 
