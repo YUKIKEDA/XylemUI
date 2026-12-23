@@ -5,6 +5,8 @@
     <RootNamespace>XylemUI.Desktop.Tests</RootNamespace>
     <!-- A test finds the app's window by its title through TerraFX's pointers. -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- The allocation tests measure under JIT; tiered compilation adds one-off allocations (.cursor/rules/bench.mdc). -->
+    <TieredCompilation>false</TieredCompilation>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\XylemUI.Desktop\XylemUI.Desktop.csproj" />

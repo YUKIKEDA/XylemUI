@@ -210,5 +210,7 @@ public sealed class FontFallbackTests
             Starts.Add(start);
             return script[_next++];
         }
+
+        public IReadOnlyList<FontFamilyName> FontFamilies(TextLanguage language) => [];
     }
 }
