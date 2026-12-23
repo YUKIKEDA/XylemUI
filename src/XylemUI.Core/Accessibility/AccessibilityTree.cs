@@ -114,6 +114,9 @@ internal sealed class AccessibilityTree(UiTree tree)
 
     private Action<NodeHandle>? _ownerChanged;
 
+    // Whether a node named an owner once: the node of one that is freed stays with its owner's until the next update.
+    private bool _hadOwned;
+
     // Whether a part taken again met a node owned, which makes its owner whole (RefreshPart).
     private bool _partMetOwned;
 
@@ -319,6 +322,7 @@ internal sealed class AccessibilityTree(UiTree tree)
         var owned = new Owned(owner);
         owned.Watch = new AccessibilityWatch(tree, node, owned.ReadOwner(tree), _ownerChanged ??= OwnerChanged);
         _owned[node] = owned;
+        _hadOwned = true;
         owned.Watch.Track();
         Own(node, owned.Read);
         if (Root is not null)
@@ -2909,22 +2913,33 @@ internal sealed class AccessibilityTree(UiTree tree)
             }
         }
 
-        CollectOld(list, scratch.Old);
-        if (_owned.Count > 0)
-        {
-            foreach (OutlineRow outlineRow in scratch.Rows)
-            {
-                if (_owned.ContainsKey(outlineRow.Row) && _nodes.TryGetValue(outlineRow.Row, out AccessibilityNode? held) && !held.InOutline)
-                {
-                    CollectOld(held, scratch.Old);
-                }
-            }
-        }
-
         if (!_outlineItems.TryGetValue(list.Node, out Dictionary<int, AccessibilityNode>? items))
         {
             items = [];
             _outlineItems[list.Node] = items;
+        }
+
+        CollectOld(list, scratch);
+        if (_hadOwned)
+        {
+            // The items below a row that an owner holds, or held until the row was freed, are not below the list's node.
+            foreach (OutlineRow outlineRow in scratch.Rows)
+            {
+                if (_nodes.TryGetValue(outlineRow.Row, out AccessibilityNode? below))
+                {
+                    CollectOld(below, scratch);
+                }
+            }
+
+            foreach (AccessibilityNode item in items.Values)
+            {
+                if (scratch.Seen.Add(item))
+                {
+                    scratch.Old.Add(item);
+                }
+
+                CollectOld(item, scratch);
+            }
         }
 
         // The rows' places across, and where the first row would start: a node written for an item takes its box from them.
@@ -3184,8 +3199,8 @@ internal sealed class AccessibilityTree(UiTree tree)
         return changed;
     }
 
-    // The nodes the list's outline held before this update, under it and under each other.
-    private static void CollectOld(AccessibilityNode node, List<AccessibilityNode> old)
+    // The nodes a node's outline held before this update, under it and under each other, that are not collected yet.
+    private static void CollectOld(AccessibilityNode node, OutlineScratch scratch)
     {
         if (node.OutlineCount == 0)
         {
@@ -3194,8 +3209,11 @@ internal sealed class AccessibilityTree(UiTree tree)
 
         foreach (AccessibilityNode item in node.Outline)
         {
-            old.Add(item);
-            CollectOld(item, old);
+            if (scratch.Seen.Add(item))
+            {
+                scratch.Old.Add(item);
+                CollectOld(item, scratch);
+            }
         }
     }
 
@@ -4330,6 +4348,9 @@ internal sealed class AccessibilityTree(UiTree tree)
 
         public List<AccessibilityNode> Old { get; } = [];
 
+        // The nodes in Old, each of them once.
+        public HashSet<AccessibilityNode> Seen { get; } = [];
+
         // How many nodes each parent's outline has so far.
         public Dictionary<AccessibilityNode, int> Cursor { get; } = [];
 
@@ -4340,6 +4361,7 @@ internal sealed class AccessibilityTree(UiTree tree)
             Chain.Clear();
             New.Clear();
             Old.Clear();
+            Seen.Clear();
             Cursor.Clear();
         }
     }

@@ -83,6 +83,63 @@ public sealed partial class AccessibilityTests
     }
 
     /// <summary>
+    /// The items below a row that an owner holds leave the tree with their rows when the row leaves in the same update.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A column of a group "owner" and a virtualized list of the role Tree with three rows, each the parent of the next; row 0 owned
+    ///   by the group. The tree made, and a bridge that keeps what the Platform was last told of each node.
+    ///
+    /// Steps:
+    /// - Take the items 0 and 2 away, so that item 1 is the list's only one; settle; walk the tree, and compare it with what the bridge
+    ///   keeps and with a tree made from scratch.
+    ///
+    /// Expected:
+    /// - Row 1 under the list, and no node of row 0 or row 2: the Platform was told that they left.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task NestedRowOwned_Freed_TakesTheItemsBelowItsOwnOutToo()
+    {
+        Signal<IReadOnlyList<int>> items = Signal.Create<IReadOnlyList<int>>([0, 1, 2]);
+        Element list = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+        {
+            Element group = Named("owner", SemanticsRole.Group);
+            list = Box()
+                .Width(200)
+                .Height(100)
+                .Overflow(Overflow.Visible, Overflow.Scroll)
+                .Accessible(new AccessibilityInfo { Role = SemanticsRole.Tree, Name = "list" })
+                .VirtualFor(
+                    items,
+                    static i => i,
+                    item =>
+                    {
+                        int key = item.Get();
+                        Element row = Named($"n{key}", SemanticsRole.TreeItem);
+                        return key == 0 ? row.AccessibleOwner(Signal.Create(group)) : row;
+                    },
+                    new VirtualListState(),
+                    new VirtualOptions { AccessibleParent = static i => i - 1 }
+                );
+            return Column(group, list);
+        });
+        _ = app.PumpAndSettle();
+        AccessibilityTree tree = app.AccessibilityTree();
+        var mirror = new Mirror(tree);
+        tree.Bridge = mirror;
+
+        items.Set([1]);
+        _ = app.PumpAndSettle();
+
+        AssertEachNodeOnce(tree);
+        mirror.AssertIsTheTree();
+        AssertSameAsATreeMadeFromScratch(app);
+        Assert.Equal(["n1"], tree.Find(list.Node)!.Outline.Select(item => item.Name));
+    }
+
+    /// <summary>
     /// A row of a list that nests its rows whose owner is the row of an item below its own stays where the list puts it: no chain of
     /// nodes leads back to itself.
     /// </summary>
