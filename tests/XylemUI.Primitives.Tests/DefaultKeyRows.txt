@@ -212,6 +212,8 @@ ctrl-left | ColorArea | colorarea::Left Large=True
 ctrl-right | ColorArea | colorarea::Right Large=True
 ctrl-up | ColorArea | colorarea::Up Large=True
 ctrl-down | ColorArea | colorarea::Down Large=True
+home | ColorArea | colorarea::Home Large=False
+end | ColorArea | colorarea::End Large=False
 enter | Dialog | dialog::Confirm
 escape | Dialog | dialog::Cancel
 right | Rating | slider::Increase

@@ -14,7 +14,7 @@ public sealed class PartGroupsTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - <c>DefaultKeyRows.txt</c>: the rows of a keymap made at commit e2943291, before the groups, with every package's
+    /// - <c>DefaultKeyRows.txt</c>: the rows of a keymap made at main's commit 5daffdeb, without the groups, with every package's
     ///   <c>AddDefaults</c>, one line a row (keys, condition, the action's name and its arguments).
     /// - Every group registered, so that each action type has its name.
     ///

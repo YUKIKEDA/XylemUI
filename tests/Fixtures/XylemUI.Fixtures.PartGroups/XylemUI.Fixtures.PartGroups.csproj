@@ -16,7 +16,7 @@
     <ProjectReference Include="..\..\..\src\XylemUI.Testing\XylemUI.Testing.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <!-- The default rows before the groups (commit e2943291), which a part's rows are compared with. -->
+    <!-- The default rows without the groups (main's commit 5daffdeb), which a part's rows are compared with. -->
     <None Include="..\..\XylemUI.Primitives.Tests\DefaultKeyRows.txt" Link="DefaultKeyRows.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
