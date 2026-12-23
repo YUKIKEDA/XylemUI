@@ -305,7 +305,7 @@ public sealed class Win32FileDialogsTests(UiThreadFixture ui)
                             {
                                 pressed = true;
                                 trace.Mark("Save pressed");
-                                _ = PostMessageW(shownWindows[0], WM.WM_COMMAND, IDOK | (BN_CLICKED << 16), (nint)save);
+                                _ = PostMessageW(shownWindows[0], WM.WM_COMMAND, IDOK | (BN.BN_CLICKED << 16), (nint)save);
                             }
                             else if (shownWindows.Count >= 2)
                             {
