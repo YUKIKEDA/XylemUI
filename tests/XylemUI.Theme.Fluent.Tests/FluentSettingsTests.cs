@@ -125,6 +125,70 @@ public sealed class FluentSettingsTests
     }
 
     /// <summary>
+    /// A description longer than the row wraps in the room the part leaves, and the part keeps the width it has beside a short
+    /// description, as in SettingsCard's Auto column (Issue #1584).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app, light, of four rows 600 wide titled "Theme": two whose part is the text "Version 1.2.3 of the app" and two
+    ///   whose part is a button of the text "Check for updates now"; of each pair, one described "Short", the other by a text of
+    ///   about 1,400 characters.
+    ///
+    /// Steps:
+    /// - Pump; read the parts' rectangles and the long descriptions' heights.
+    ///
+    /// Expected:
+    /// - Each part as wide and as high beside the long description as beside the short one, its end 17 from the row's end; each
+    ///   long description higher than one line of 16 and ending before its part.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Card_LongDescription_WrapsAndThePartKeepsItsWidth()
+    {
+        string longText = string.Concat(Enumerable.Repeat("A long description of the setting. ", 40));
+        var rows = new Element[4];
+        var parts = new Element[4];
+        var descriptions = new Element[4];
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+            {
+                for (int i = 0; i < 4; i++)
+                {
+                    int index = i;
+                    descriptions[i] = Elements.Text(i % 2 == 0 ? "Short" : longText);
+                    rows[i] = Fluent
+                        .SettingsCard(
+                            Elements.Text("Theme"),
+                            () =>
+                                parts[index] =
+                                    index < 2
+                                        ? Elements.Text("Version 1.2.3 of the app")
+                                        : Fluent.Button(Elements.Text("Check for updates now"), () => { }),
+                            new SettingsCardOptions { Description = descriptions[i] }
+                        )
+                        .Width(600);
+                }
+
+                return Column(rows);
+            },
+            Options(Light)
+        );
+        _ = app.PumpAndSettle();
+
+        for (int i = 0; i < 4; i += 2)
+        {
+            Rect row = Absolute(app, rows[i + 1].Node);
+            Rect shortPart = Absolute(app, parts[i].Node);
+            Rect longPart = Absolute(app, parts[i + 1].Node);
+            Rect description = Absolute(app, descriptions[i + 1].Node);
+            Assert.Equal((shortPart.Width, shortPart.Height), (longPart.Width, longPart.Height));
+            Assert.Equal(17f, row.X + row.Width - (longPart.X + longPart.Width));
+            Assert.True(description.Height > 16, $"The description is {description.Height} high.");
+            Assert.True(description.X + description.Width <= longPart.X, $"The description ends at {description.X + description.Width}.");
+        }
+    }
+
+    /// <summary>
     /// A settings row with an action is a button named by the title and described by the description, with a chevron at its end;
     /// a click, Enter, and Space run the action, and it takes the card's fills under the pointer and pressed.
     /// </summary>
