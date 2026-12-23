@@ -67,6 +67,7 @@ internal sealed class AccessibilityTree(UiTree tree)
     // A name built with a range's prefix before it (Write): the prefix is appended first, so that the name is not moved in _name.
     private readonly StringBuilder _prefixed = new();
     private readonly StringBuilder _description = new();
+    private readonly StringBuilder _value = new();
     private readonly List<AccessibilityNodeId> _ids = [];
 
     // The nodes that hold a relation, by the node it names (design §4.4.1, "Relations"): kept while the tree is made, so that a change
@@ -1685,7 +1686,7 @@ internal sealed class AccessibilityTree(UiTree tree)
 
         // A name built from text (built) is in text, _name or _prefixed, and goes to the node's buffer; one given is a string (design
         // §4.4.1, "The buffer of a name").
-        string? name = NameOf(handle, app, part, role, relations, out bool built);
+        string? name = NameOf(handle, app, part, role, relations, out bool built, out bool folded);
         StringBuilder text = _name;
         if (handle == tree.Root && !built)
         {
@@ -1728,6 +1729,11 @@ internal sealed class AccessibilityTree(UiTree tree)
         }
 
         string? value = info?.Value ?? source?.ValueText ?? tree.AccessibilityValueOf(handle);
+        if (value is null && !folded && ShowsValueInContent(role, info?.PartStates ?? AccessibilityStates.None) && FoldText(_value, handle))
+        {
+            value = Kept(_value, node.Value);
+        }
+
         string? url = info?.Url;
         SemanticsRange? range = info?.Range ?? source?.Range;
         AccessibilityStates states = StatesOf(handle, info, range);
@@ -1973,16 +1979,18 @@ internal sealed class AccessibilityTree(UiTree tree)
     // A node's name (design §4.4.1, "Folding on Windows"): the app's name, the text of the nodes that name it, its part's name, and
     // the text of its content for a role that takes its name from it, the first there is. A name of text (the labels', the
     // content's) is built in _name and makes no string: it returns null with built true then (design §4.4.1, "The buffer of a name").
+    // folded tells that the name is the content's text.
     private string? NameOf(
         NodeHandle handle,
         AccessibilityInfo? app,
         AccessibilityInfo? part,
         SemanticsRole role,
         AccessibilityRelations? relations,
-        out bool built
+        out bool built,
+        out bool folded
     )
     {
-        built = false;
+        (built, folded) = (false, false);
         if (app?.Name is { } own)
         {
             return own;
@@ -2020,9 +2028,10 @@ internal sealed class AccessibilityTree(UiTree tree)
             return partName;
         }
 
-        built =
+        folded =
             TakesNameFromContent(role, (app?.PartStates ?? AccessibilityStates.None) | (part?.PartStates ?? AccessibilityStates.None))
-            && FoldName(handle);
+            && FoldText(_name, handle);
+        built = folded;
         return null;
     }
 
@@ -3399,13 +3408,13 @@ internal sealed class AccessibilityTree(UiTree tree)
         return n.Input is { Focusable: true } || tree.AccessibleChildrenOf(handle) is not null ? SemanticsRole.Group : SemanticsRole.None;
     }
 
-    // The text of the leaves of a node's subtree that have no role, in preorder, joined by one space, built in _name: returns whether
-    // there is any, so that a name of text makes no string (design §4.4.1, "The buffer of a name").
-    private bool FoldName(NodeHandle handle)
+    // The text of the leaves of a node's subtree that have no role, in preorder, joined by one space, built in a buffer: returns
+    // whether there is any, so that a name of text makes no string (design §4.4.1, "The buffer of a name").
+    private bool FoldText(StringBuilder text, NodeHandle handle)
     {
-        _name.Clear();
-        AppendText(_name, handle, top: true);
-        return _name.Length > 0;
+        text.Clear();
+        AppendText(text, handle, top: true);
+        return text.Length > 0;
     }
 
     private void AppendText(StringBuilder text, NodeHandle handle, bool top)
@@ -3725,6 +3734,11 @@ internal sealed class AccessibilityTree(UiTree tree)
                 or SemanticsRole.DateInput
                 or SemanticsRole.TimeInput
                 or SemanticsRole.DateTimeInput;
+
+    // A box that shows the option chosen (a select's): its content is its name while nothing else names it, and its value when
+    // something does, so that a screen reader reads both and neither twice (design §4.4.1, "The value of a select", Issue #1660).
+    private static bool ShowsValueInContent(SemanticsRole role, AccessibilityStates states) =>
+        role == SemanticsRole.ComboBox && !IsEditableComboBox(role, states);
 
     // A text field with a list of candidates (design §13.1, "文字の入力の組", "候補の一覧を付けた欄の役").
     private static bool IsEditableComboBox(SemanticsRole role, AccessibilityStates states) =>
