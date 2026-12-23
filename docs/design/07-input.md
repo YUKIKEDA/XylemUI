@@ -549,6 +549,7 @@ internal sealed class FocusManager
       - **実装の 1 つ目が置いた形（Issue #1058）:** Core の内部の口は静的なクラス `KeyCharacters` で、文字を返す関数を 1 つ持つ。`XylemApp.Run` は、ホストを作ってからループを抜けるまで、ホストの `KeyCharacter` を置く。ヘッドレスのアプリ（`HeadlessApp`）は、作ってから捨てるまで US 配列の表（Core の `UsKeyboard`。開発者の道具も同じ表で打つ、§12.6）を置く。表が持つのは、メニューが文字を読むキー（名前が無く、文字・上の段の数字・ファンクションキーでもないキー。OEM キーなど）だけである。どちらも、終わる時に前の関数を戻す（`UiDispatcher.Current` と同じ形）。どちらも置いていない間は、どのキーも文字を持たず、名前の無いキーは英語の名前で出る。Windows のホストは、`Win32Keys.FromVirtualKey` の逆の表で `Key` を仮想キーのコードに戻し、WinUI と同じく `MapVirtualKeyW(MAPVK_VK_TO_CHAR)` の下位の語を、空白以上の文字の時だけ取る。テンキーの数字と演算子は、名前のあるキーとして先に名前で出るので、ここには来ない。`MapVirtualKeyW` は `VK_NUMPAD1` に `1` を返し（Windows 11 26300）、文字で出すと上の段の数字と区別できない。デッドキー（ドイツ語の配列の `^` など）は、`MapVirtualKeyW` が最上位のビットを立てて返すが、下位の語の文字をそのまま出す。WinUI も、同じく下位の語だけを見る（`KeyboardAccelerator_Partial.cpp` 149〜158 行目。最上位のビットがデッドキーの印だとコメントに書いたうえで、印を見ない）。修飾キーそのものを 1 歩のキーにした時（`Key.LeftShift`、`Key.LWin` など）は、OS が文字を返さないので英語の名前（`LeftShift`）で出る。既定の `Keystroke` は `None`、`Key` に無い値は数（`999`）で出る。
       - **文字を読む口が空の時（決定（[PR #1063 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1063#issuecomment-7438875171) の問い 2、2026-12-05 にオーナーが決定））:** ホストもヘッドレスのアプリも口に関数を置いていない間（`XylemApp.Run` の外でキーの表示を作った時など）は、名前の無いキーを `Key` の英語の名前（`OemComma` など）で出す。Flutter も、名前の表に無く文字も生まないキーは、英語の `keyLabel` に落とす（`packages/flutter/lib/src/material/menu_anchor.dart` 2578 行目）。WinUI は、名前も文字も無いキーを表示から省く（`KeyboardAccelerator_Partial.cpp` 161〜167 行目）が、省くと修飾キーだけが残り、どのキーで動くのかが読めない。
 - **アクセスキーとの順:** キーマップを、ウィンドウのアクセスキー（Alt+文字）とメニューバーのキー（上の「Alt とメニューのキー」）より先に試す。`alt-f` を割り当てたら、そちらが勝つ。Avalonia も、`KeyBindings` を KeyDown の配送より前に試す。下の「キーを生で受けるモード」（行 K3）は、キーマップより先に受ける。
+- **WebView にフォーカスがある時（§5.0.6 の決定 5、2026-12-23 にオーナーが決定、[Issue #172 の記録](https://github.com/YUKIKEDA/XylemUI/issues/172#issuecomment-7993550979)）:** キーは WebView2 自身の窓に入り、XylemUI の窓のメッセージには来ない。WebView2 が `AcceleratorKeyPressed` で知らせるキー（Ctrl か Alt の組み合わせ、文字にならないキー、Esc）をキーマップに通し、割り当てがあれば頁に渡さずに動作を行う。無ければ頁が使う。窓の既定の動作は頁に渡し、メニューバーに入る Alt と F10 は XylemUI が受ける（提案（オーナーの確認待ち））。
 - **実行できるかの読み取り:** 「今のフォーカスから、その動作のハンドラが見つかるか」を、リアクティブな読み取りにする。フォーカスが移るか、ハンドラが増減したときにだけ、読んだ所が再実行される。
 - **受け入れ:** 割り当てに合うキーを押して動作が届くまでの割り当てが 0（Zero-Alloc のテスト、§11.3）。キーの配送の時間を、今の値（`docs/benchmarks/k1a-keys-focus.md`）と同じ回の中で比べる。
 - **PR:** 2 つに分ける。KM1a は、`XylemUI.Generators`、動作、ハンドラ、配送、`Dispatch`、実行できるかの読み取り。KM1b は、キーマップ、照合、続けて押す形、キーの並びの文字列。公開の型の名前は、それぞれの PR で出す。
@@ -812,6 +813,7 @@ public enum KeyCaptureEnd : byte
 - 求め方は、木を §2.6 の走査器で 1 回たどり、(TabIndex, 前順の番号) が今のノードの組より大きいものの最小（Shift+Tab は小さいものの最大）を覚えるだけにする。並べた一覧を作らず、割り当てない。費用は木のノードの数に比例し、10,101 ノードでの 1 回を `input` で測る（Tab は 1 回のキーで 1 回）
 - `.TabStop(false)`（行 B1）のノードは、Tab と Shift+Tab では止まらないが、今のノードとしては順の中の位置を持つ。そのノードから押した Tab は、順の続きへ進む。走査は Disabled の部分木へ降りない。`.FocusableWhenDisabled()` を付けた Disabled のノードは止まる先になるが、その下の Disabled の部分木へは降りない。その部分木の子の上の押下は、印の付いたノードにフォーカスを渡す（行 B1 の実装でオーナーが決定、Issue #996 のコメント 7432082885）
 - 仮想化のコンテナの境界（§3.4.2 の `IVirtualizedFocusHost`）は、仮想化を入れる行 P02e で、この走査に足す。走査が仮想化した箱を出ようとして、作った範囲の先にまだ項目があるときは、箱に次の行を作らせてから走査を続ける（§3.4「P02e で入れる形」の「キーボードでの移動」）
+- WebView（§5.0.6）は 1 つのフォーカスできるノードとして順に入る。Tab で入る時は、WebView2 の `MoveFocus` に向き（NEXT か PREVIOUS）を渡して頁の最初か最後の要素に入れ、頁から Tab で出る時は `MoveFocusRequested` を受けて、このノードの次か前へ移す（WinUI 3 と同じ形。microsoft-ui-xaml@316f5db7 の `controls/dev/WebView2/WebView2.cpp` 632〜694 行目。提案（オーナーの確認待ち））
 
 ### 7.2 FocusManager
 
@@ -864,7 +866,9 @@ XylemUI の規則:
 | `OverlayPopupHost`  | メインウィンドウと同じスワップチェーンに重ねて描く。ウィンドウ外へははみ出せない         | v0.2 / G1                                     |
 | `WindowedPopupHost` | 枠なしの別 OS ウィンドウ（Windows ではアクティブにならないポップアップウィンドウ）に描く | v1.0 までに 3 つの OS。デスクトップの既定にする |
 
-ポップアップごとに出す先を指定できる（Avalonia の `OverlayPopups` 相当）。別ウィンドウを作れない環境では自動的にオーバーレイへフォールバックする（§11.2）。
+ポップアップごとに出す先を指定できる（Avalonia の `OverlayPopups` 相当）。
+
+**WebView の上（§5.0.6 の決定 2、2026-12-23 にオーナーが決定、[Issue #172 の記録](https://github.com/YUKIKEDA/XylemUI/issues/172#issuecomment-7993550979)）:** WebView のある窓では、窓の中に描くポップアップ（`OverlayPopupHost`）の根を、WebView の visual の上に置く 2 枚目の透明のスワップチェーンに描く。主の木の中で WebView より後に描く兄弟は、WebView の下になる。別ウィンドウのポップアップは、もともと上に出る。別ウィンドウを作れない環境では自動的にオーバーレイへフォールバックする（§11.2）。
 
 **3 つの OS とも v1.0 で別ウィンドウ（D3 の Grill、Issue #441）:** Windows で別ウィンドウを既定にした理由（メニューがウィンドウの端で切れる）は、どの OS にも当てはまる。Avalonia は 4 つのバックエンドすべてで別ウィンドウのポップアップを持つ（Win32 の `WindowImpl.cs` 654 行目、X11 の `X11Window.cs` 1431〜1432 行目、macOS の `native/.../OSX/PopupImpl.mm`、Wayland の `src/Avalonia.Wayland/PopupImpl.cs`）。Flutter 3.47.8 も、実験として 3 つのデスクトップに同時に入れた（`widgets/_window.dart` 779・921 行目）。GPUI は Wayland だけで、ほかは「まだ入れていない」として窓の中に描く（`crates/gpui_windows/src/window.rs` 443〜446 行目）。macOS は行 P06、Linux（Wayland の xdg_popup、X11）は行 P04 と P05 で、それぞれの OS の窓の扱いと一緒に入れる。行 P10 で既定にする。
 
