@@ -7,11 +7,12 @@ namespace XylemUI;
 /// </content>
 internal sealed partial class UiTree
 {
-    // The number of the changes in each set, by the set's node; null until the first.
+    // The number of the last change in each set, by the set's node; null until the first. The numbers go up over all the sets.
     private Dictionary<NodeHandle, Signal<int>>? _itemSets;
+    private int _itemChanges;
 
     /// <summary>
-    /// Reads the count of the changes of which nodes show in a set and in what order, so that the reading computation runs again after
+    /// Reads the number of the last change of which nodes show in a set and in what order, so that the reading computation runs again after
     /// the next one. A change in a set inside it is that set's own. Freeing the node forgets the set.
     /// </summary>
     /// <param name="set">The set's node.</param>
@@ -42,8 +43,8 @@ internal sealed partial class UiTree
         {
             if (Nodes.GetRef(at).Input is { IsItemSet: true })
             {
-                Signal<int> changes = sets[at];
-                changes.Set(unchecked(changes.Peek() + 1));
+                _itemChanges = unchecked(_itemChanges + 1);
+                sets[at].Set(_itemChanges);
                 return;
             }
         }
