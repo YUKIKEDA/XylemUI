@@ -20,7 +20,7 @@ namespace XylemUI.Testing;
 public sealed class HeadlessApp : IAppHost, IAsyncDisposable
 {
     // What the apps give for the keys' characters, made once so that each app sets the same function.
-    private static readonly Func<Key, Rune> UsKeys = HeadlessKeyCharacters.Of;
+    private static readonly Func<Key, Rune> UsKeys = static key => HeadlessKeyCharacters.Of(key);
 
     private readonly TestFontProvider _fonts = new();
     private readonly UiDispatcher _dispatcher;

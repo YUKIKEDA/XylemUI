@@ -199,19 +199,14 @@ public sealed class HeadlessKeyboard
         return handled;
     }
 
-    // The character a letter, a digit key, the space bar, the plus and the minus key, or the keypad's add and subtract types on a US
-    // layout, with Shift too; none for the other keys and with Control.
-    private static Rune CharOf(Key key, KeyModifiers modifiers)
+    // The character a letter, a digit key, the space bar, a symbol's key, or the keypad's add and subtract types on a US layout, with
+    // Shift or not; none for the other keys. Shift and a digit of the top row, whose symbol no test needs, gives none too.
+    private static Rune CharOf(Key key, bool shift)
     {
-        if ((modifiers & KeyModifiers.Control) != 0)
-        {
-            return default;
-        }
-
         if (key is >= Key.A and <= Key.Z)
         {
             char letter = (char)('a' + (key - Key.A));
-            return new Rune((modifiers & KeyModifiers.Shift) != 0 ? char.ToUpperInvariant(letter) : letter);
+            return new Rune(shift ? char.ToUpperInvariant(letter) : letter);
         }
 
         // The space bar types a space with or without Shift, as ToUnicodeEx says for it (row KM1b: the keymap reads the character).
@@ -220,27 +215,36 @@ public sealed class HeadlessKeyboard
             return new Rune(' ');
         }
 
-        // The keys a check box reads by their characters (design §13.1, "The selection group", "Keys").
-        bool shift = (modifiers & KeyModifiers.Shift) != 0;
-        switch (key)
+        if (key is >= Key.D0 and <= Key.D9)
         {
-            case Key.OemPlus:
-                return new Rune(shift ? '+' : '=');
-            case Key.OemMinus:
-                return new Rune(shift ? '_' : '-');
-            case Key.Add:
-                return new Rune('+');
-            case Key.Subtract:
-                return new Rune('-');
+            return shift ? default : new Rune((char)('0' + (key - Key.D0)));
         }
 
-        return key is >= Key.D0 and <= Key.D9 && (modifiers & KeyModifiers.Shift) == 0 ? new Rune((char)('0' + (key - Key.D0))) : default;
+        return key switch
+        {
+            Key.Add => new Rune('+'),
+            Key.Subtract => new Rune('-'),
+            _ => HeadlessKeyCharacters.Of(key, shift),
+        };
     }
 
     private bool Send(KeyEventKind kind, Key key, KeyModifiers modifiers, bool isRepeat)
     {
         _window.VerifyOpen();
-        var input = new KeyInput(kind, key, PhysicalKey.None, CharOf(key, modifiers), modifiers, isRepeat, _window.Time.Elapsed);
+        Rune typed = CharOf(key, (modifiers & KeyModifiers.Shift) != 0);
+
+        // With Control no key types a character, as ToUnicodeEx says; the keymap still reads the symbol (KeyInput.CharWithoutModifiers).
+        bool control = (modifiers & KeyModifiers.Control) != 0;
+        var input = new KeyInput(
+            kind,
+            key,
+            PhysicalKey.None,
+            control ? default : typed,
+            modifiers,
+            isRepeat,
+            _window.Time.Elapsed,
+            CharWithoutModifiers: control ? typed : default
+        );
         bool handled = _window.Input.Handle(input);
         _ = _window.DrainQueue();
         return handled;
