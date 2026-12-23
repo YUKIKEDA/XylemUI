@@ -176,6 +176,42 @@ public sealed class FluentCandidatesTests
     }
 
     /// <summary>
+    /// The border that makes the gap between the rows has no color in high contrast either, where colorTransparentStroke is the
+    /// window's text color and its corners would show as arcs (Issue #1598).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app, in Windows' black high-contrast theme, of a Fluent auto-complete field of four fruits.
+    ///
+    /// Steps:
+    /// - Focus the field and type "a"; read the border's paint of each row, and the surface's.
+    ///
+    /// Expected:
+    /// - Transparent on every row; colorTransparentStroke, the window's text color, on the surface.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task CandidateList_HighContrast_DrawsNoBorderOnTheRows()
+    {
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+                Column(
+                    Fluent.AutoComplete(Signal.Create(string.Empty), Signal.Create<IReadOnlyList<string>>(Fruits), Item, static s => s).Width(200)
+                ),
+            Options(new SystemAppearance(ColorScheme.Dark, true, null, Black))
+        );
+        _ = app.PumpAndSettle();
+        _ = app.Focus(app.FindByRole(SemanticsRole.ComboBox)[0]);
+        _ = app.Keyboard.Type("a");
+        _ = app.PumpAndSettle();
+        Element[] rows = Shown(app);
+
+        Assert.NotEmpty(rows);
+        Assert.All(rows, row => Assert.Equal((Paint?)default(Color), VisualOf(app, row.Node).BorderPaint));
+        Assert.Equal((Paint?)Black.WindowText, VisualOf(app, Surface(app)).BorderPaint);
+    }
+
+    /// <summary>
     /// The list keeps the height, the panel, and the scroll bars the options give, and the Fluent candidate list dresses a search
     /// field's list the same way.
     /// </summary>
