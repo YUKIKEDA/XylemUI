@@ -383,6 +383,32 @@ public sealed class SwatchPickerTests
     }
 
     /// <summary>
+    /// Each swatch tells assistive technology its place among the swatches, and the picker their number, in a grid too (design §4.4.1,
+    /// "Level, place, and count"; Issue #1623).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Swatches "a" to "f" in 3 columns, "b" disabled.
+    ///
+    /// Steps:
+    /// - Read the picker's count and the places of "a", "b", and "f".
+    ///
+    /// Expected:
+    /// - 6; 1, 2, and 6.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Accessibility_TheSwatchesHaveTheirPlaces()
+    {
+        await using Scene scene = await Scene.StartAsync(Signal.Create<string?>("a"), ["a", "b", "c", "d", "e", "f"], disabled: "b", columns: 3);
+
+        int[] places = [.. new[] { "a", "b", "f" }.Select(name => scene.App.AccessibilityOf(scene.SwatchOf(name)).PositionInSet)];
+
+        Assert.Equal(6, scene.App.AccessibilityOf(scene.Picker).SizeOfSet);
+        Assert.Equal([1, 2, 6], places);
+    }
+
+    /// <summary>
     /// The arrows of a picker in its steady state allocate nothing, with names from NameOf.
     /// </summary>
     /// <remarks>

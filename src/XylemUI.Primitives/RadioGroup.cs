@@ -280,6 +280,8 @@ public static partial class Primitive
                     tree.SetTabStop(node, node == stop);
                 }
             }
+
+            PlaceItems(tree, _group);
         }
 
         // The first radio in the order of Tab inside the group (the smallest Tab index, the first in the tree of those) that is enabled

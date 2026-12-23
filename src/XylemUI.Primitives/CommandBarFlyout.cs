@@ -212,6 +212,7 @@ public static partial class Primitive
             _ = Effect.Create(() => ShowStops(flyout.ListStops, flyout.ListLast));
             Element list = flyout.List?.Invoke(entries) ?? Column(entries);
             _tree.SetPartAccessibility(list.Node, Roles.Menu);
+            TrackPlaces(_tree, list.Node);
             return list.PartKeyContext(PrimitiveKeyBindings.MenuContext)
                 .On(KeyEventKind.Down, EventPhase.Bubble, PanelKeys)
                 .OnActionsOf<MenuAction>(ListAction);

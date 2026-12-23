@@ -93,6 +93,7 @@ public static partial class Primitive
         // The segment focused last, where several can be chosen: Tab stops there (APG's toolbar).
         private readonly Signal<int> _lastFocused = Signal.Create(-1);
         private UiTree _tree = null!;
+        private NodeHandle _row;
 
         public SegmentedButtonState(Signal<IReadOnlySet<T>> selected, IReadOnlyList<T> values, SegmentedButtonOptions<T> options)
         {
@@ -147,6 +148,7 @@ public static partial class Primitive
             }
 
             Element row = Row(items);
+            _row = row.Node;
             _tree.SetPartAccessibility(row.Node, IsRadioGroup ? Roles.RadioGroup(SemanticsOrientation.Horizontal) : Roles.HorizontalToolbar);
             _ = Effect.Create(Show);
             return row.PartKeyContext(PrimitiveKeyBindings.SegmentedButtonContext).OnActionsOf<SegmentedButtonAction>(Act);
@@ -225,6 +227,12 @@ public static partial class Primitive
             for (int i = 0; i < _items.Length; i++)
             {
                 tree.SetTabStop(_items[i], i == stop);
+            }
+
+            // The toggle buttons of a toolbar are no set.
+            if (IsRadioGroup)
+            {
+                PlaceItems(tree, _row);
             }
         }
 

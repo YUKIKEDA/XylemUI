@@ -517,8 +517,9 @@ public sealed class SegmentedButtonTests
     /// - Read the row, "a", and "b" in each.
     ///
     /// Expected:
-    /// - A horizontal radio group, "a" a checked radio button, "b" a radio button with no state; a horizontal toolbar, "a" a checked
-    ///   button that can be checked, "b" a button that can be checked, in the other two.
+    /// - A horizontal radio group of 4, "a" a checked radio button, the first, "b" a radio button with no state, the second; a
+    ///   horizontal toolbar, "a" a checked button that can be checked, "b" a button that can be checked, with no count and no places,
+    ///   in the other two.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -546,6 +547,7 @@ public sealed class SegmentedButtonTests
             Assert.Equal((row, SemanticsOrientation.Horizontal), (group.Role, group.Orientation));
             Assert.Equal((item, off | SemanticsStates.Checked), (a.Role, a.States));
             Assert.Equal((item, off), (b.Role, b.States));
+            Assert.Equal(row == SemanticsRole.RadioGroup ? (4, 1, 2) : (0, 0, 0), (group.SizeOfSet, a.PositionInSet, b.PositionInSet));
         }
     }
 

@@ -483,6 +483,56 @@ public sealed class RadioGroupTests
     }
 
     /// <summary>
+    /// Each radio tells assistive technology its place among the radios that show, and the group their number, which follow the radios
+    /// put in, taken out, and hidden (design §4.4.1, "Level, place, and count"; Issue #1623).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Radios "a", "b" (disabled), and "c" in a group, "c" chosen; a signal hides "a", and one puts "d" in after "c".
+    ///
+    /// Steps:
+    /// - Read the group's count and the radios' places; put "d" in; hide "a"; take "d" out; read them after each.
+    ///
+    /// Expected:
+    /// - 3 and 1, 2, 3; 4 and 1, 2, 3, 4; 3 and 1, 2, 3; 2 and 1, 2.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Accessibility_TheRadiosPlaces_AreAmongTheRadiosThatShow()
+    {
+        var shown = Signal.Create(Visibility.Visible);
+        var more = Signal.Create(false);
+        Element group = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            group = RadioGroup(Signal.Create<string?>("c"), () =>
+                Column(
+                    Radio("a", Content()).Visibility(shown),
+                    Radio("b", Content(), enabled: false),
+                    Radio("c", Content()),
+                    Show(more, () => Radio("d", Content()))
+                )
+            )
+        );
+
+        string Read()
+        {
+            _ = app.PumpAndSettle();
+            IEnumerable<int> places = app.FindByRole(SemanticsRole.RadioButton).Select(radio => app.AccessibilityOf(radio).PositionInSet);
+            return app.AccessibilityOf(group).SizeOfSet + ": " + string.Join(' ', places);
+        }
+
+        string first = Read();
+        more.Set(true);
+        string added = Read();
+        shown.Set(Visibility.Hidden);
+        string hidden = Read();
+        more.Set(false);
+        string removed = Read();
+
+        Assert.Equal(["3: 1 2 3", "4: 1 2 3 4", "3: 1 2 3", "2: 1 2"], [first, added, hidden, removed]);
+    }
+
+    /// <summary>
     /// The arrows of a radio group allocate nothing (design §13.1, "The selection group", "What is measured", 3).
     /// </summary>
     /// <remarks>
