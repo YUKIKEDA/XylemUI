@@ -528,19 +528,19 @@ AccessKit の Windows の adapter がどう決めるか（下の表のもと）:
 - **費用:** 木がある間だけで、文字が変わった時だけ節を 1 つ直す（変わった節のある受け渡し 1 回で約 25 µs、上の「イベント」）
 - **比べたもの（GPUI は読んでいない）:** Flutter は `liveRegion` を bool で持つ（3.47.8 の `packages/flutter/lib/src/semantics/semantics.dart` 1960 行目）。Avalonia の `AutomationLiveSetting` は Off・Polite・Assertive の 3 つである（12.1.4 の `src/Avalonia.Controls/Automation/AutomationLiveSetting.cs` 6〜26 行目）。XylemUI は、役の既定と親から継ぐことを残すために `Inherit` を足す
 
-**命令で読ませる口（行 AX5、Issue #1768。問い 1・2・4・5 は 2026-12-23 にオーナーが推奨の案を選んで決定、[Issue #1768 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1768#issuecomment-7994726410)）:** 画面に出ない知らせ（「コピーしました」、閉じた InfoBar など）を、読み上げソフトにその場で読ませる。画面に出る文字は、今のとおりライブリージョンで読ませる。
+**命令で読ませる口（行 AX5、Issue #1768。問い 1・2・4・5 は 2026-12-23 にオーナーが推奨の案を選んで決定、[Issue #1768 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1768#issuecomment-7994726410)。オーナーが決めたのは各項目の「決定」の文だけで、「提案」と書いた所は作者の案である）:** 画面に出ない知らせ（「コピーしました」、閉じた InfoBar など）を、読み上げソフトにその場で読ませる。画面に出る文字は、今のとおりライブリージョンで読ませる。
 
-- **呼ぶ相手（問い 1）:** 窓ごとに呼ぶ。Flutter は、窓を渡さない `SemanticsService.announce` を「複数の窓と両立しない」として非推奨にし、窓を渡す `sendAnnouncement(FlutterView view, …)` に替えた（flutter/flutter 3.47.8 の `packages/flutter/lib/src/semantics/semantics_service.dart` 51〜56・81〜95 行目）。ARIA の `ariaNotify` も、要素と document に付く（w3c/aria main の `index.html` 16827 行目からの `ARIANotifyMixin`。w3c/aria PR #2577 で 2026-02-11 に入った）。
-- **重さ（問い 2）:** 普通と重要の 2 つ。ARIA の `priority`（"normal"・"high"）と同じで、OS への写し方は Core-AAM（w3c/aria main の `core-aam/index.html` 13207 行目から）に合わせる。
+- **呼ぶ相手（問い 1）:** 決定: 窓ごとに呼ぶ。Flutter は、窓を渡さない `SemanticsService.announce` を「複数の窓と両立しない」として非推奨にし、窓を渡す `sendAnnouncement(FlutterView view, …)` に替えた（flutter/flutter 3.47.8 の `packages/flutter/lib/src/semantics/semantics_service.dart` 51〜56・81〜95 行目）。ARIA の `ariaNotify` も、要素と document に付く（w3c/aria main の `index.html` 16827 行目からの `ARIANotifyMixin`。w3c/aria PR #2577 で 2026-02-11 に入った）。
+- **重さ（問い 2）:** 決定: 普通と重要の 2 つ。ARIA の `priority`（"normal"・"high"）と同じである。提案: OS への写し方は Core-AAM（w3c/aria main の `core-aam/index.html` 13207 行目から）に合わせる。
 
   | 重さ | UIA の NotificationProcessing | AT-SPI の announcement | macOS の priority |
   | --- | --- | --- | --- |
   | 普通 | All | POLITE | Medium |
   | 重要 | ImportantAll | ASSERTIVE | High |
 
-  UIA の Kind は Core-AAM と同じ ActionCompleted で、activityId は空である。Chromium の、途中を切るかの指定（`interrupt`）は、Chromium でもまだ実験のフラグ `AriaNotifyV2` の下にあり（chromium main の `third_party/blink/renderer/core/accessibility/aria_notification_options.idl`）、ARIA に無いので持たない。NVDA は、ImportantAll を今の話の次に読み（NVDA 2027.1 から、nvaccess/nvda master の `source/NVDAObjects/UIA/__init__.py` 2592〜2596 行目）、All を待ち行列の後ろに足す。
-- **前面に無い窓（問い 4）:** 前面に無い窓からも出す。読むかどうかは読み上げソフトが決める。WinUI と Chromium も窓が前面かどうかを見ない。NVDA は、フォーカスのあるアプリと同じプロセスの通知は、どの窓からでも読み、違うアプリの通知は捨てる（同 2576〜2578 行目）。聞いている client がいない時は出さず、文字の確保も呼び出しもしない。Windows では `UiaClientsAreListening` が false の時である。WPF（dotnet/wpf main の `AutomationPeer.cs` 368〜384 行目の `HasRegisteredEvent`）と Chromium（chromium main の `ui/accessibility/platform/browser_accessibility_manager_win.cc` 181〜184 行目）も、聞く client がいない時は出さない。
-- **部品（問い 5）:** WinUI が UIA の通知のイベントを出す場面は通知の口で出し、画面に出る文字はライブリージョンのままにする。部品は、WinUI と同じ Kind と Processing を、公開しない部品用の口で選ぶ（公開の口の重さは 2 つのまま）。
+  提案: UIA の Kind は Core-AAM と同じ ActionCompleted で、activityId は空である。Chromium の、途中を切るかの指定（`interrupt`）は、Chromium でもまだ実験のフラグ `AriaNotifyV2` の下にあり（chromium main の `third_party/blink/renderer/core/accessibility/aria_notification_options.idl`）、ARIA に無いので持たない。NVDA は、ImportantAll を今の話の次に読み（NVDA 2027.1 から、nvaccess/nvda master の `source/NVDAObjects/UIA/__init__.py` 2592〜2596 行目）、All を待ち行列の後ろに足す。
+- **前面に無い窓（問い 4）:** 決定: 前面に無い窓からも出す。読むかどうかは読み上げソフトが決める。WinUI と Chromium も窓が前面かどうかを見ない。NVDA は、フォーカスのあるアプリと同じプロセスの通知は、どの窓からでも読み、違うアプリの通知は捨てる（同 2576〜2578 行目）。提案: 聞いている client がいない時は出さず、文字の確保も呼び出しもしない。Windows では `UiaClientsAreListening` が false の時である。WPF（dotnet/wpf main の `AutomationPeer.cs` 368〜384 行目の `HasRegisteredEvent`）と Chromium（chromium main の `ui/accessibility/platform/browser_accessibility_manager_win.cc` 181〜184 行目）も、聞く client がいない時は出さない。
+- **部品（問い 5）:** 決定: WinUI と同じ分け方にする。WinUI が UIA の通知のイベントを出す場面は通知の口で出し、画面に出る文字はライブリージョンのままにする。提案: 次の表とライブリージョンのままの一覧は、作者が WinUI のソースを読んで作った物である。部品は、WinUI と同じ Kind と Processing を、公開しない部品用の口で選ぶ（公開の口の重さは 2 つのまま）。
 
   | 部品の場面 | Kind | Processing | WinUI の行（microsoft-ui-xaml main 316f5db7） |
   | --- | --- | --- | --- |
@@ -553,7 +553,10 @@ AccessKit の Windows の adapter がどう決めるか（下の表のもと）:
   | Table の列の幅をキーで変えた時（新しい幅） | Other | MostRecent | `controls/dev/TableView/TableView_Keyboard.cpp` 179〜200 行目、`TableViewAutomationHelpers.h` 240〜253 行目 |
 
   ライブリージョンのまま: PropertyGrid・TabOverview（と、PR #1765 の TreeSelect・Cascader）の「見つからない」、StatusPage（§13.1）、Status・Alert・Log の役の節。通知の口へ移す部品は、前のライブリージョン（TeachingTip の Polite、Calendar の表の名前の Polite）をやめる。
-- **提案 1（名前）:** 窓の中のコードからは `Announcer.Announce(string message, AnnouncePriority priority = AnnouncePriority.Normal)` で呼び、今の窓の根の関数か Scope の窓に出す。窓の根の関数と Scope の外で呼ぶと `InvalidOperationException` を投げる。窓の外からは `WindowHandle.Announce(string message, AnnouncePriority priority = AnnouncePriority.Normal)` で呼ぶ。`AnnouncePriority` は `Normal`・`Important` の列挙である。呼ぶのは UI スレッドだけで、フレームの道には入らない。
+- **呼び方（提案 1。形はオーナーの確認待ち）:** ファイルのダイアログと同じく、窓の根が鍵 `Announcer.Current`（`Context<IAnnouncer>`、既定値なし）に、その窓へ出す `IAnnouncer` を置く。`IAnnouncer` のメソッドは `Announce(string message, AnnouncePriority priority = AnnouncePriority.Normal)` の 1 つで、`AnnouncePriority` は `Normal`・`Important` の列挙である。アプリは、`FileDialogs.Current`・`Launcher.Current` と同じく、部品を作る時か、ハンドラの中の `await` の前に引き（§6.0「ファイルのダイアログ」の「持ち主」、§2.13「引ける所」）、引いた物は `await` の後も呼べる。窓の外のコード（`XylemApp.Run` の `start` など）からは `WindowHandle.Announce(string message, AnnouncePriority priority = AnnouncePriority.Normal)` で呼ぶ。呼ぶのは UI スレッドだけで、フレームの道には入らない。閉じた窓の `IAnnouncer` と `WindowHandle` の `Announce` は、何もしない（提案）。
+  - なぜ鍵か: 主な使い方は、保存やコピーが終わった時の知らせで、`await` の後に呼ぶ。ハンドラは登録した Scope の中で動く（`src/XylemUI.Core/Input/WindowInput.cs` 1321 行目、`ActionDispatch.cs` 353 行目の `Scope.TryEnter`）が、`await` の後の継続には今の Scope が無い（§2.3「`await` の後」）。今の Scope から窓を探す static の口は、`await` の後で投げる。
+  - 比べた形: Flutter は、呼ぶ側が窓（`FlutterView`）を渡す（`semantics_service.dart` 81〜95 行目の `sendAnnouncement`）。WinUI と WPF は、部品の automation peer で出す（WPF の `AutomationPeer.cs` 368〜384 行目の `RaiseNotificationEvent`）。Avalonia 12.1.4 と GPUI には命令で読ませる口が無い（下の「ほかのフレームワーク」）。
+  - もう 1 つの形（作者は推さない）: static の `Announcer.Announce(message, priority)` が、今の Scope から窓を見つける。同期のハンドラと部品の関数では、何も引かずに呼べる。`await` の後では `InvalidOperationException` を投げ、アプリは `await` の前に `Scope.Current` を取って `Scope.Run` の中で呼ぶ（§2.3）。ほかの文脈の口（ファイルのダイアログ、起動の口）と形が分かれる。
 - **提案 2（ほかの OS）:** macOS と AT-SPI も、この行で命令から出す。AccessKit の macOS の adapter には `NSAccessibilityAnnouncementRequestedNotification` を出す事象が（accesskit の `adapters/macos/src/event.rs` 28〜99 行目）、AT-SPI には `Announcement(String, Politeness)` が（`adapters/atspi-common/src/events.rs` 48 行目）もうある。どちらも今はライブリージョンの変化からしか作らないので、命令から作る口を足す。写し方は上の表である。
 - **提案 3（InfoBar の二重の読み）:** InfoBar を開いた時に通知を出すので、InfoBar の節の Live は Off にし、役（Alert・Status）が継がせるライブの読みで二重に読まれないようにする。二重に読まれないことは、窓の時間に NVDA と Narrator で確かめる。
 - **Windows で出す provider（問い 3。オーナーの確認待ち、測ってから聞く）:** UIA の `UiaRaiseNotificationEvent` は、通知が起きた節の provider を取る（Microsoft Learn の `UiaRaiseNotificationEvent`）。WinUI（`dxaml/xcp/win/shared/UIAWindow.cpp` 1953〜2001 行目）、WPF（`AutomationPeer.cs` 368〜384 行目）、Chromium（`browser_accessibility_manager_win.cc` 165〜174 行目）は、どれも読ませたい節の provider で出す。AccessKit 0.35.1 の節の provider は `pub(crate)`（`adapters/windows/src/node.rs` 805 行目）で、accesskit-c 0.23.2 の `accesskit.h`（3062〜3108 行目）にも provider を返す関数が無い。XylemUI は accesskit-c の発行物をそのまま使う（`vendor/versions.lock` 27 行目）。案は 3 つである。
@@ -561,9 +564,13 @@ AccessKit の Windows の adapter がどう決めるか（下の表のもと）:
   - (b) 窓のホストの provider（`UiaHostProviderFromHwnd`）。上流を待たない。どの節の知らせかは伝わらない。
   - (c) XylemUI が作る、どの木にも入らない小さな provider（UIA チームのブログ "Can your desktop app leverage the new UIA Notification event…" の WinForms の例の形）。上流を待たない。窓のホストを持たせるかどうかで 2 つに分ける。
   - 測ること: AccessKit が WM_GETOBJECT に答える XylemUI の窓で、(b) と (c) の 2 つの形の知らせを NVDA と Narrator が読むか、重要な知らせの次に来た普通の知らせを切るか。プローブと台本は `.dev/night/ax5-notify`（組む前。窓の時間はオーナーに頼む）。(b) か (c) を両方が読むなら、それを今の形にし、同時に (a) の変更を上流に出す見込みである。読まないなら (a) だけになる。
+- **ほかのフレームワーク（Issue #1768 の比べる点）:**
+  - Avalonia 12.1.4: 命令で読ませる口は無い。部品の `AutomationProperties.LiveSetting`（`src/Avalonia.Controls/Automation/AutomationProperties.cs` 239 行目）が Off でない時、名前が変わると `LiveRegionChanged` を出すだけである（`src/Windows/Avalonia.Win32.Automation/AutomationNode.cs` 267〜271・296〜299 行目）。`UiaRaiseNotificationEvent` は呼ばない（`UiaCoreProviderApi.cs` に無い）。
+  - GPUI（zed 8dd255c3 の `crates/gpui`、0.2.2）: 命令で読ませる口も、ライブリージョンを付ける口も無い。`div` の読み上げの口（`src/elements/div.rs` 1310〜1475 行目の `role`・`aria_label` など）に live の口は無い。
+  - Flutter: 窓を渡す `sendAnnouncement`（上の問い 1）。WinUI・WPF: 部品の peer の `RaiseNotificationEvent`（上の Windows の provider）。
 - **試験（文ごと）:**
   - 重さの写し方: 普通と重要が、UIA・AT-SPI・macOS の上の表の値になる単体の試験。
-  - 呼ぶ相手: `Announcer.Announce` が今の窓に、`WindowHandle.Announce` がその窓に出し、窓の根の関数と Scope の外で `Announcer.Announce` を呼ぶと例外になる、ヘッドレスの試験。UI スレッドの外から呼ぶと例外になる試験。
+  - 呼ぶ相手: 部品を作る時に引いた `Announcer.Current` を、ハンドラの `await` の後に呼んでも、その窓に出る試験。持ち主のある窓の中で引けば、その窓に出る試験。`WindowHandle.Announce` がその窓に出る試験。窓の外で `Announcer.Current` を引くと例外になる試験。閉じた窓の `IAnnouncer` が何もしない試験。UI スレッドの外から呼ぶと例外になる試験（どれもヘッドレス）。
   - 聞く client がいない時: 何も確保しない Zero-Alloc の試験と、OS の口を呼ばない試験（呼び出しを数える偽の OS の口）。
   - 前面に無い窓: 前面でない窓から呼んでも出る試験（偽の OS の口）。
   - 部品: 表の各場面が、その Kind・Processing・文字で 1 回だけ出す試験と、ライブリージョンのままの部品が通知を出さない試験。Windows では、CI で UIA の client（`AddNotificationEventHandler`）が、表の場面の通知を受ける試験。NVDA の試験（行 Q27 の形）で、InfoBar の開閉と TeachingTip の知らせが読まれ、二重に読まれないこと。
