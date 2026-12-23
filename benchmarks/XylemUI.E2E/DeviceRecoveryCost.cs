@@ -15,7 +15,8 @@ namespace XylemUI.E2E;
 // device is not removed, and no other program's device is touched. The clock of the waits is the scene's, advanced at once.
 //
 // Scenes: "rows" (40 rows of a text and 23 boxes, 1,001 nodes), "tabs20" (an open tab overview of 20 tabs, whose pictures are
-// drawn), and "images" (60 images decoded from the JPEG file given, 64 x 48 each).
+// drawn, each tab selected once before), and "images" (60 images of 64 x 48 from the JPEG file given, each decoded to a width of
+// its own, so that each is a decode of its own).
 //
 // 1. For 11 recoveries of each: the time to make the device and its shared objects, to make each renderer's own again, the host's
 //    part (the window's TargetRecreated: the images to decode again, the pictures dropped, the roots marked), and the frames from
@@ -110,6 +111,7 @@ internal static class DeviceRecoveryCost
         private readonly ScopeHandle _scope;
         private readonly HeldFrames _held = new();
         private readonly string _imagePath;
+        private readonly Signal<int> _selected = Signal.Create(0);
         private long _hostStart;
         private long _hostEnd;
 
@@ -147,6 +149,16 @@ internal static class DeviceRecoveryCost
 
             _frames.Resize(new Size(1280, 800), 1);
             Settle();
+
+            // Each tab is selected once, so that its content is made and the overview has its picture to draw again.
+            if (kind == "tabs20")
+            {
+                for (int k = 1; k <= 20; k++)
+                {
+                    _selected.Set(k % 20);
+                    Settle();
+                }
+            }
         }
 
         public bool OnWarp => _device.Resources!.IsWarp;
@@ -215,18 +227,27 @@ internal static class DeviceRecoveryCost
             kind switch
             {
                 "rows" => Column([.. Enumerable.Range(0, 40).Select(row => RowOf(0, row))]),
-                "tabs20" => Overview(),
+                "tabs20" => Overview(_selected),
                 _ => Column([
                     .. Enumerable
                         .Range(0, 6)
-                        .Select(r => Row([.. Enumerable.Range(0, 10).Select(_ => Image(ImageSource.FromFile(_imagePath)).Width(64).Height(48))])),
+                        .Select(r =>
+                            Row([
+                                .. Enumerable
+                                    .Range(0, 10)
+                                    .Select(c =>
+                                        Image(ImageSource.FromFile(_imagePath), new ImageOptions { DecodeWidth = 40 + (r * 10) + c })
+                                            .Width(64)
+                                            .Height(48)
+                                    ),
+                            ])
+                        ),
                 ]),
             };
 
-        private static Element Overview()
+        private static Element Overview(Signal<int> selected)
         {
             Signal<IReadOnlyList<int>> items = Signal.Create<IReadOnlyList<int>>([.. Enumerable.Range(0, 20)]);
-            Signal<int> selected = Signal.Create(0);
             Signal<bool> open = Signal.Create(true);
             return TabOverview(
                 items,
