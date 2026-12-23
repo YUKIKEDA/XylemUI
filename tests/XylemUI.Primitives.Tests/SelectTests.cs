@@ -372,6 +372,46 @@ public sealed class SelectTests
     }
 
     /// <summary>
+    /// The open list tells assistive technology the number of the options, and each row its place among them, unless the app's own look
+    /// gives one (design §4.4.1, "Level, place, and count"; Issue #1611).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A select of "apple", "banana", and "cherry", the look of "cherry" with the app's place 9, focused.
+    ///
+    /// Steps:
+    /// - Enter to open; read the count of the list box and the places of its rows.
+    ///
+    /// Expected:
+    /// - 3; places 1, 2, and the app's 9.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Accessibility_TheRowsHaveTheirPlaces_AndTheListTheCount()
+    {
+        Element select = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Column(
+                select = Select(Signal.Create("apple"), ["apple", "banana", "cherry"], fruit =>
+                    fruit == "cherry"
+                        ? Box().Width(60).Height(20).Accessible(new AccessibilityInfo { PositionInSet = 9 })
+                        : Box().Width(60).Height(20)
+                )
+            )
+        );
+        _ = app.PumpAndSettle();
+        _ = app.Focus(select);
+        _ = app.Keyboard.Press(Key.Enter);
+        _ = app.PumpAndSettle();
+
+        int count = app.AccessibilityOf(Assert.Single(app.FindByRole(SemanticsRole.ListBox))).SizeOfSet;
+        int[] places = [.. app.FindByRole(SemanticsRole.ListBoxItem).Select(row => app.AccessibilityOf(row).PositionInSet)];
+
+        Assert.Equal(3, count);
+        Assert.Equal([1, 2, 9], places);
+    }
+
+    /// <summary>
     /// With the list open, the frames of the keys and of a hover that move the focus between its rows allocate nothing (design §13.1,
     /// "Checks").
     /// </summary>
