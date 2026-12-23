@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <script src="../../scripts/gentest/test_helper.js"></script>
+  <link rel="stylesheet" type="text/css" href="../../scripts/gentest/test_base_style.css">
+  <title>
+    A repetition of names fills a subgrid's lines
+  </title>
+</head>
+<body>
+
+<div id="test-root" style="display: grid; grid-template-columns: 10px 20px 30px 40px; grid-auto-rows: 20px;">
+  <div style="display: grid; grid-column: 1 / span 4; grid-template-columns: subgrid [a] repeat(auto-fill, [b]) [c];">
+    <div style="grid-column: b 3;"></div>
+    <div style="grid-column: c;"></div>
+  </div>
+</div>
+
+</body>
+</html>

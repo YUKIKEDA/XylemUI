@@ -46,6 +46,67 @@ public sealed class ColumnViewTests
     }
 
     /// <summary>
+    /// A key is unique only among its siblings: when the path goes from one node to a node of the same key under another parent, the
+    /// next column shows the new node's children, not the ones of the node of the same key before (Issue #1595).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The roots a and b; a has a.x, whose child is a.x.1; b has b.x, whose child is b.x.2. An item's key is its last part (a, x,
+    ///   1), so that a.x and b.x have the same key x. The path a, x.
+    ///
+    /// Steps:
+    /// - Read the rows column by column; write the path b, x; read them again.
+    ///
+    /// Expected:
+    /// - a b | a.x | a.x.1; then a b | b.x | b.x.2.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Columns_TheSameKeyUnderAnotherParent_ShowsItsOwnChildren()
+    {
+        var children = new Dictionary<string, Signal<IReadOnlyList<string>>>
+        {
+            ["a"] = Signal.Create<IReadOnlyList<string>>(["a.x"]),
+            ["b"] = Signal.Create<IReadOnlyList<string>>(["b.x"]),
+            ["a.x"] = Signal.Create<IReadOnlyList<string>>(["a.x.1"]),
+            ["b.x"] = Signal.Create<IReadOnlyList<string>>(["b.x.2"]),
+        };
+        var path = Signal.Create<IReadOnlyList<string>>(["a", "x"]);
+        var rows = new Dictionary<string, Element>();
+        static string Last(string item) => item[(item.LastIndexOf('.') + 1)..];
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            ColumnView(
+                    Signal.Create<IReadOnlyList<string>>(["a", "b"]),
+                    Last,
+                    s => children[s],
+                    children.ContainsKey,
+                    path,
+                    Last,
+                    look => rows[look.Item.Get()] = Box().Width(100).Height(20),
+                    new ColumnViewOptions<string> { ColumnWidth = 100 }
+                )
+                .Width(400)
+                .Height(200)
+        );
+        _ = app.PumpAndSettle();
+
+        string Columns() =>
+            string.Join(
+                " | ",
+                rows.Where(r => app.Tree.Nodes.IsAlive(r.Value.Node))
+                    .GroupBy(r => app.Frames.WindowBox(r.Value.Node).X)
+                    .OrderBy(g => g.Key)
+                    .Select(g => string.Join(' ', g.OrderBy(r => app.Frames.WindowBox(r.Value.Node).Y).Select(r => r.Key)))
+            );
+
+        string before = Columns();
+        path.Set(["b", "x"]);
+        _ = app.PumpAndSettle();
+
+        Assert.Equal(("a b | a.x | a.x.1", "a b | b.x | b.x.2"), (before, Columns()));
+    }
+
+    /// <summary>
     /// The arrows along a column select the node reached and show its children after it; the right arrow moves to the first child and
     /// adds it to the path; the left arrow moves to the parent and takes the child off the path; the right arrow on a node with no
     /// children does nothing (the answer to question 44 asked on Issue #1323, (a)).

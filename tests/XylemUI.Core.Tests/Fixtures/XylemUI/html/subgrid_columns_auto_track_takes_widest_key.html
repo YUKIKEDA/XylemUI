@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <script src="../../scripts/gentest/test_helper.js"></script>
+  <link rel="stylesheet" type="text/css" href="../../scripts/gentest/test_base_style.css">
+  <title>
+    Sibling subgrids share the parent's auto column, as wide as the widest key
+  </title>
+</head>
+<body>
+
+<div id="test-root" style="display: grid; grid-template-columns: auto 1fr; width: 200px; column-gap: 8px;">
+  <div style="display: grid; grid-column: 1 / span 2; grid-template-columns: subgrid;">
+    <div style="width: 30px; height: 10px;"></div>
+    <div style="height: 10px;"></div>
+  </div>
+  <div style="display: grid; grid-column: 1 / span 2; grid-template-columns: subgrid;">
+    <div style="width: 70px; height: 20px;"></div>
+    <div style="height: 10px;"></div>
+  </div>
+</div>
+
+</body>
+</html>

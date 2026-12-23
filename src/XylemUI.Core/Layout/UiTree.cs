@@ -524,6 +524,43 @@ internal sealed partial class UiTree
     }
 
     /// <summary>
+    /// Sets a node's place in its set and the number of the items of the set the node holds, as numbers apart from the part's
+    /// information: a list whose rows take other items as it scrolls or filters gives them without a new record for each row (design
+    /// §4.4.1, "Level, place, and count"). The app's and the part's information win over them. Freeing the node takes them away.
+    /// </summary>
+    /// <param name="node">The node.</param>
+    /// <param name="place">The node's place in its set, from 1; 0 for none.</param>
+    /// <param name="count">The number of the items of the set the node holds; 0 for none.</param>
+    internal void SetAccessibilityPlace(NodeHandle node, int place, int count)
+    {
+        // A stale handle throws here, as the other setters' InputOf does.
+        _ = Nodes.GetRef(node);
+        if (AccessibilityPlaceOf(node) == (place, count))
+        {
+            return;
+        }
+
+        if (place == 0 && count == 0)
+        {
+            _ = _a11y.Places.Remove(node);
+        }
+        else
+        {
+            _a11y.Places[node] = (place, count);
+        }
+
+        MarkAccessibilitySelf(node);
+    }
+
+    /// <summary>
+    /// Returns a node's place and the number of the items it holds (<see cref="SetAccessibilityPlace"/>).
+    /// </summary>
+    /// <param name="node">The node.</param>
+    /// <returns>The place, from 1, and the count; 0 for none.</returns>
+    internal (int Place, int Count) AccessibilityPlaceOf(NodeHandle node) =>
+        _a11y.Places.Count > 0 && _a11y.Places.TryGetValue(node, out (int Place, int Count) place) ? place : default;
+
+    /// <summary>
     /// Returns the states a wrapping part adds to a node (<see cref="SetAddedAccessibilityStates"/>).
     /// </summary>
     /// <param name="node">The node.</param>
@@ -1528,6 +1565,7 @@ internal sealed partial class UiTree
                 HasKeywordLimits = style.HasSizingKeywordLimit,
                 IsBare = style.IsBare,
                 IsPlainGridItem = style.IsPlainGridItem,
+                IsSubgrid = style.IsSubgrid,
                 Measure = measure,
                 IntrinsicWidths = intrinsicWidths,
                 FirstBaseline = float.NaN,
@@ -2725,7 +2763,7 @@ internal sealed partial class UiTree
             Actions.OrderChanged();
             if (!focusable)
             {
-                Focus.Lose(node);
+                Focus.Lose(node, subtree: false);
             }
 
             // A node that takes the focus has a node of the accessibility tree, a Group when it has no role of its own.
@@ -2906,6 +2944,24 @@ internal sealed partial class UiTree
     }
 
     /// <summary>
+    /// Gets the node a key holds pressed (<see cref="PressByKey"/>), or none: the end of a pointer's press leaves it pressed (design
+    /// §13.1, "RepeatButton", Issue #1183).
+    /// </summary>
+    internal NodeHandle PressedByKey { get; private set; }
+
+    /// <summary>
+    /// Sets the pressed state of a node that a key holds, or clears it when the key lets it go. The key's node has the focus, so there
+    /// is one at most.
+    /// </summary>
+    /// <param name="node">The live node.</param>
+    /// <param name="on">Whether the key holds the node.</param>
+    internal void PressByKey(NodeHandle node, bool on)
+    {
+        PressedByKey = on ? node : default;
+        SetPseudoState(node, PseudoState.Pressed, on);
+    }
+
+    /// <summary>
     /// Calls <see cref="FrameNeeded"/> once since the last <see cref="ClearFrameRequest"/>: work was queued.
     /// </summary>
     internal void NoteWork()
@@ -2974,6 +3030,11 @@ internal sealed partial class UiTree
             Invariant.Fail("AppendChild was given a node that already has a parent.");
         }
 
+        if (WouldCycle(parent, child))
+        {
+            Invariant.Fail("AppendChild was given the parent, or a node around it, as the child.");
+        }
+
         c.Parent = parent;
         ref UiNode p = ref Nodes.GetRef(parent);
         if (p.LastChild.IsNone)
@@ -3029,6 +3090,11 @@ internal sealed partial class UiTree
         if (!c.Parent.IsNone)
         {
             Invariant.Fail("InsertAfter was given a node that already has a parent.");
+        }
+
+        if (WouldCycle(parent, child))
+        {
+            Invariant.Fail("InsertAfter was given the parent, or a node around it, as the child.");
         }
 
         c.Parent = parent;
@@ -3182,6 +3248,45 @@ internal sealed partial class UiTree
     }
 
     /// <summary>
+    /// Takes every child out of a parent as <see cref="DetachChildren"/> does, after the focus inside them is lost. A focus-out handler
+    /// that moves the focus moves it after they are out, so not to one of them (design §7, "Removed, hidden, or disabled").
+    /// </summary>
+    /// <param name="parent">The parent, which keeps the focus when it has it itself.</param>
+    internal void DropChildren(NodeHandle parent)
+    {
+        Focus.HoldMoves();
+        try
+        {
+            NodeHandle focused = Focus.Focused;
+            if (Nodes.IsAlive(focused) && focused != parent && IsInSubtree(focused, parent))
+            {
+                Focus.Lose(focused);
+            }
+
+            DetachChildren(parent);
+        }
+        finally
+        {
+            Focus.ReleaseMoves();
+        }
+    }
+
+    /// <summary>
+    /// Returns whether a node with no parent, put under another, would be under itself. The parents are walked only when the
+    /// depths and the attachment allow it: a new node under an attached parent, and a move, which goes back under the parent it came
+    /// from, walk none.
+    /// </summary>
+    /// <param name="parent">The node to put it under.</param>
+    /// <param name="child">The node, with no parent.</param>
+    /// <returns>Whether <paramref name="parent"/> is the node or in its subtree.</returns>
+    internal bool WouldCycle(NodeHandle parent, NodeHandle child)
+    {
+        ref UiNode c = ref Nodes.GetRef(child);
+        ref UiNode p = ref Nodes.GetRef(parent);
+        return parent == child || (p.Depth > c.Depth && p.IsAttached == c.IsAttached && IsInSubtree(parent, child));
+    }
+
+    /// <summary>
     /// Returns whether a node is <paramref name="ancestor"/> or one of its descendants.
     /// </summary>
     /// <param name="node">The node to check, or <see langword="default"/>.</param>
@@ -3277,6 +3382,7 @@ internal sealed partial class UiTree
         changed.Layout.HasKeywordLimits = style.HasSizingKeywordLimit;
         changed.Layout.IsBare = style.IsBare;
         changed.Layout.IsPlainGridItem = style.IsPlainGridItem;
+        changed.Layout.IsSubgrid = style.IsSubgrid;
         changed.Versions.LayoutStyle++;
         NodeHandle parent = changed.Parent;
         Invalidation.Invalidate(this, node, ChangeKind.Size);
@@ -3587,8 +3693,8 @@ internal sealed partial class UiTree
     }
 
     /// <summary>
-    /// Sets whether a node's subtree takes neither the pointer nor the focus: a popup that leaves (design §7.3, "Motion"). A focused
-    /// node in it loses the focus.
+    /// Sets whether a node's subtree takes neither the pointer nor the focus: a popup that leaves (design §7.3, "Motion"). The caller
+    /// moves the focus out of it, or lets it go: a popup's goes back where it came from.
     /// </summary>
     /// <param name="node">The node.</param>
     /// <param name="inert">Whether the subtree is inert.</param>
@@ -3794,6 +3900,11 @@ internal sealed partial class UiTree
             _ = _a11y.Added.Remove(node);
         }
 
+        if (_a11y.Places.Count > 0)
+        {
+            _ = _a11y.Places.Remove(node);
+        }
+
         if (_watchers.Map.Count > 0)
         {
             _ = _watchers.Map.Remove(node);
@@ -3853,6 +3964,12 @@ internal sealed partial class UiTree
         if (ForContainers.Count > 0)
         {
             _ = ForContainers.Remove(node);
+        }
+
+        // The scope that made the node a drop target can live on: it is where DropTarget was called.
+        if (DropTargets is { Count: > 0 } targets)
+        {
+            _ = targets.Remove(node);
         }
 
         if (_virtualHosts.Count > 0)
@@ -3918,6 +4035,10 @@ internal sealed partial class UiTree
         if (disabled)
         {
             SetPseudoState(node, PseudoState.Pressed, on: false);
+            if (PressedByKey == node)
+            {
+                PressedByKey = default;
+            }
         }
 
         NodeHandle child = Nodes.GetRef(node).FirstChild;
@@ -4017,6 +4138,9 @@ internal sealed partial class UiTree
 
         // The states a part that wraps the nodes' parts adds to them (a field's Invalid and Required).
         public Dictionary<NodeHandle, SemanticsStates> Added { get; } = [];
+
+        // The nodes' places in their sets, and the numbers of the items they hold (a candidate list's rows and the list).
+        public Dictionary<NodeHandle, (int Place, int Count)> Places { get; } = [];
 
         // The anchors of the popups, with the popup each opens.
         public Dictionary<NodeHandle, PopupBlock> Anchors { get; } = [];

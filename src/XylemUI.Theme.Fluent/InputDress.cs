@@ -52,6 +52,12 @@ internal sealed class InputDress
     // Whether a select's list is open, while the focus is in the list and D's stays in the box; null for a field.
     private Signal<bool>? _open;
 
+    // The colors of the box's sides that Apply read last: at rest, under the pointer, pressed, and with the focus.
+    private Paint _rest;
+    private PaintStyle _hover;
+    private PaintStyle _press;
+    private Paint _within;
+
     // The frame row's layout values and text written last.
     private bool _laid;
     private float _laidHeight;
@@ -141,6 +147,12 @@ internal sealed class InputDress
     /// </summary>
     public bool SearchBox { get; init; }
 
+    /// <summary>
+    /// Gets whether a date picker's field has no value, when its texts are the columns' names in the placeholder's color (design
+    /// §13.1, "テーマの PR で決めた細部（DatePicker と TimePicker）"); <see langword="null"/> for a field that shows its own placeholder.
+    /// </summary>
+    public IReadOnlySignal<bool>? Empty { get; init; }
+
     private bool Underline => _appearance == InputAppearance.Underline;
 
     // The radius of the box's corners: the app's, else none for the underline appearance and borderRadiusMedium for the others.
@@ -149,6 +161,10 @@ internal sealed class InputDress
     // The node that holds the field's focus: for a date picker's field the one its picker names, or the box until it does; a select's
     // box; else the input.
     private Element Focused => _shape is Shape.Columns or Shape.Select ? (_named ? _holder : _frame) : _input;
+
+    // Whether an app's look around the box holds the focus, which gives the box no focus within: that state is the focused node's and
+    // its ancestors'.
+    private bool Wrapped => _named && _holder != _frame;
 
     // Whether the field holds the focus: a segment inside its input, a select's open list, or its focused node.
     private bool HoldsFocus() =>
@@ -187,13 +203,13 @@ internal sealed class InputDress
 
     /// <summary>
     /// Names the node that holds a date picker's field's focus: the field's box, or an app's look around it, which the box does not
-    /// hear the focus of otherwise, so that the box draws the line of the focus whichever holds it.
+    /// hear the focus of otherwise, so that the box draws the line of the focus and colors its sides whichever holds it.
     /// </summary>
     /// <param name="holder">The node.</param>
     public void FocusOn(Element holder)
     {
         (_holder, _named) = (holder, true);
-        if (holder != _frame)
+        if (Wrapped)
         {
             _ = holder.On(FocusEventKind.FocusIn, EventPhase.Bubble, FocusIn).On(FocusEventKind.FocusOut, EventPhase.Bubble, FocusOut);
         }
@@ -269,6 +285,7 @@ internal sealed class InputDress
     private void ShowFocus()
     {
         _focused = true;
+        PaintWrapped();
         _line.AnimateTo(1, FluentMotion.DurationNormal, Curve.Ease);
     }
 
@@ -276,7 +293,30 @@ internal sealed class InputDress
     private void HideFocus()
     {
         _focused = false;
+        PaintWrapped();
         _line.AnimateTo(0, FluentMotion.DurationUltraFast, Curve.Ease);
+    }
+
+    // The box's sides at a change of the focus of an app's look around it.
+    private void PaintWrapped()
+    {
+        if (Wrapped)
+        {
+            _ = PaintSides();
+        }
+    }
+
+    // Writes the colors of the box's sides at rest, under the pointer, and pressed. A box that holds the focus takes the focus's color
+    // from its focus within, which lies over the three; one whose app's look holds it has all three in that color while it does.
+    private Paint PaintSides()
+    {
+        bool within = Wrapped && _focused;
+        Paint border = within ? _within : _rest;
+        _ = _frame
+            .BorderPaint(border)
+            .Hovered(within ? _hover with { BorderPaint = _within } : _hover)
+            .Pressed(within ? _press with { BorderPaint = _within } : _press);
+        return border;
     }
 
     private void Apply(FluentTheme theme, bool invalid)
@@ -332,13 +372,14 @@ internal sealed class InputDress
         // while disabled (I lines 293 to 300 and 312 to 314).
         // The app's values take the theme's (PickerStyle); its border at rest is not the error's.
         var disabled = new PaintStyle { Foreground = c.ColorNeutralForegroundDisabled };
-        Paint border = invalid || _style?.Border is not { } app ? rest : app;
+        _rest = invalid || _style?.Border is not { } app ? rest : app;
+        _hover = _style?.Hovered ?? new PaintStyle { BorderPaint = hover };
+        _press = _style?.Pressed ?? new PaintStyle { BorderPaint = press };
+        _within = within;
+        Paint border = PaintSides();
         _ = _frame
             .Background(_style?.Background ?? background)
-            .BorderPaint(border)
             .Foreground(c.ColorNeutralForeground3)
-            .Hovered(_style?.Hovered ?? new PaintStyle { BorderPaint = hover })
-            .Pressed(_style?.Pressed ?? new PaintStyle { BorderPaint = press })
             .FocusWithin(new PaintStyle { BorderPaint = within })
             .Disabled(_style?.Disabled ?? disabled with { Background = none, BorderPaint = c.ColorNeutralStrokeDisabled });
         if (_shape == Shape.Select)
@@ -347,10 +388,13 @@ internal sealed class InputDress
             _ = _frame.Open(new PaintStyle { BorderPaint = within });
         }
 
-        _ = _input.Foreground(_style?.Foreground ?? c.ColorNeutralForeground1).Disabled(disabled);
+        // The columns' names of an empty date picker's field are its placeholder; in high contrast the token is the OS's text color, as
+        // the value's is.
+        Color text = Empty?.Get() == true ? c.ColorNeutralForeground4 : _style?.Foreground ?? c.ColorNeutralForeground1;
+        _ = _input.Foreground(text).Disabled(disabled);
         if (!_placeholder.IsNone)
         {
-            _ = _placeholder.Opacity(1).Foreground(c.ColorNeutralForeground4).Disabled(disabled);
+            _ = ThemeLayout.Ink(_placeholder.Opacity(1), c.ColorNeutralForeground4).Disabled(disabled);
         }
 
         Lay(theme, border);

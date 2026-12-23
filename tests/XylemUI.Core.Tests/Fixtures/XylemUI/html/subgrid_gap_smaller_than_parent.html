@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <script src="../../scripts/gentest/test_helper.js"></script>
+  <link rel="stylesheet" type="text/css" href="../../scripts/gentest/test_base_style.css">
+  <title>
+    A subgrid gap below the parent's widens the items by half the difference
+  </title>
+</head>
+<body>
+
+<div id="test-root" style="display: grid; grid-template-columns: 100px 1fr; column-gap: 50px; width: 300px; grid-auto-rows: 20px;">
+  <div style="display: grid; grid-column: 1 / span 2; grid-template-columns: subgrid; column-gap: 0;">
+    <div></div>
+    <div></div>
+  </div>
+  <div style="display: grid; grid-column: 1 / span 2; grid-template-columns: subgrid; column-gap: 75px;">
+    <div></div>
+    <div></div>
+  </div>
+</div>
+
+</body>
+</html>

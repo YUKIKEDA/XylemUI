@@ -676,12 +676,14 @@ public sealed partial class ElementsTests(UiThreadFixture ui)
     /// - None.
     ///
     /// Steps:
-    /// - Call each factory with a name or a number out of its range, a repetition with no track, a repetition inside another, and
-    ///   an automatic repetition of no kind; make the same placements by name twice.
+    /// - Call each factory with a name or a number out of its range, a repetition of nothing, an auto-fit repetition of line
+    ///   names alone, a repetition inside another, a subgrid inside a repetition, and an automatic repetition of no kind; make the
+    ///   same placements by name twice.
     ///
     /// Expected:
     /// - <see cref="ArgumentNullException"/> for a null name, <see cref="ArgumentException"/> for an empty name, <c>span</c>,
-    ///   <c>auto</c>, no name, no track, and a nested repetition, and <see cref="ArgumentOutOfRangeException"/> for the numbers;
+    ///   <c>auto</c>, no name, no entry, line names alone in auto-fit, a nested repetition, and a repeated subgrid, and
+    ///   <see cref="ArgumentOutOfRangeException"/> for the numbers;
     ///   the same placement gives the same line, and the name alone a line apart from its first line.
     /// </remarks>
     [Fact]
@@ -699,7 +701,9 @@ public sealed partial class ElementsTests(UiThreadFixture ui)
         Assert.Throws<ArgumentOutOfRangeException>(() => GridLine.Span("a", 10_001));
         Assert.Throws<ArgumentException>(() => Track.Line());
         Assert.Throws<ArgumentException>(() => Track.Line("a", string.Empty));
-        Assert.Throws<ArgumentException>(() => Track.Repeat(2, Track.Line("a")));
+        Assert.Throws<ArgumentException>(() => Track.Repeat(Repeat.AutoFit, Track.Line("a")));
+        Assert.Throws<ArgumentException>(() => Track.Repeat(2));
+        Assert.Throws<ArgumentException>(() => Track.Repeat(2, Track.Subgrid()));
         Assert.Throws<ArgumentException>(() => Track.Repeat(2, Track.Repeat(2, Track.Auto)));
         Assert.Throws<ArgumentException>(() => Track.Repeat(Repeat.AutoFill));
         Assert.Throws<ArgumentOutOfRangeException>(() => Track.Repeat((Repeat)0, Track.Px(10)));
@@ -710,6 +714,92 @@ public sealed partial class ElementsTests(UiThreadFixture ui)
         Assert.NotEqual(GridLine.Named("a", 2), GridLine.Span("a", 2));
         Assert.Equal(GridLineKind.Named, GridLine.Named("a", -10_000).Kind);
     }
+
+    /// <summary>
+    /// A subgrid's entry takes line names and repetitions of them only, with one automatic repetition at most, and stands alone in
+    /// its track list; a repetition of line names alone belongs to a subgrid's names, not to a track list (design §3.3, "P02f2
+    /// で入れる形").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - None.
+    ///
+    /// Steps:
+    /// - Make subgrid entries with a track, with a repetition of tracks, and with two automatic repetitions of names; make grids
+    ///   whose columns hold a subgrid and a track, and a repetition of line names; make a subgrid entry with names, two counted
+    ///   repetitions, and one automatic repetition.
+    ///
+    /// Expected:
+    /// - <see cref="ArgumentException"/> for each but the last, which is a subgrid entry.
+    /// </remarks>
+    [Fact]
+    public void SubgridApi_OutOfRange_Throws()
+    {
+        Assert.Throws<ArgumentException>(() => Track.Subgrid(Track.Px(10)));
+        Assert.Throws<ArgumentException>(() => Track.Subgrid(Track.Repeat(2, Track.Px(10))));
+        Assert.Throws<ArgumentException>(() =>
+            Track.Subgrid(Track.Repeat(Repeat.AutoFill, Track.Line("a")), Track.Repeat(Repeat.AutoFill, Track.Line("b")))
+        );
+        Assert.Throws<ArgumentException>(() => Grid([Track.Subgrid(), Track.Px(10)], []));
+        Assert.Throws<ArgumentException>(() => Grid([], [Track.Repeat(2, Track.Line("a"))]));
+
+        GridTrack subgrid = Track.Subgrid(
+            Track.Line("a"),
+            Track.Repeat(2, Track.Line("b"), Track.Line("c")),
+            Track.Repeat(3, Track.Line("d")),
+            Track.Repeat(Repeat.AutoFill, Track.Line("e"))
+        );
+        Assert.True(GridProps.IsSubgrid([subgrid]));
+    }
+
+    /// <summary>
+    /// Sibling subgrids of a grid's columns share them: the widest key of any row sizes the auto column of every row, and when a
+    /// key inside one subgrid widens, the values of the other rows move with it in the next layout pass (design §3.3, "P02f2
+    /// で入れる形": a subgrid is no layout boundary).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A window of 200 x 100 whose root is a grid of an auto and a 1fr column holding two rows, each a subgrid of both
+    ///   columns with a key and a value 10 high: the keys 30 and 50 wide; laid out.
+    ///
+    /// Steps:
+    /// - Read the first row's value; set the first key's width to 80; run the layout pass; read the second row's value.
+    ///
+    /// Expected:
+    /// - (50, 0, 150 x 10) first: the widest key sets the column; then (80, 0, 120 x 10).
+    /// </remarks>
+    [Fact]
+    public void SubgridKeys_OneWidens_MovesEveryRowsValue() =>
+        ui.Invoke(() =>
+        {
+            var scene = new Scene();
+            Element firstKey = default;
+            Element firstValue = default;
+            Element secondValue = default;
+            scene.Mount(() =>
+                Grid(
+                    [Track.Auto, Track.Fr(1)],
+                    [],
+                    Grid([Track.Subgrid()], [], firstKey = Box().Width(30).Height(10), firstValue = Box().Height(10)).GridColumn(1, 2),
+                    Grid([Track.Subgrid()], [], Box().Width(50).Height(10), secondValue = Box().Height(10)).GridColumn(1, 2)
+                )
+            );
+            Assert.Equal(new Rect(50, 0, 150, 10), scene.Tree.GetRect(firstValue.Node));
+
+            UiTree.Current = scene.Tree;
+            try
+            {
+                _ = firstKey.Width(80);
+            }
+            finally
+            {
+                UiTree.Current = null;
+            }
+
+            LayoutEngine.RunLayoutPass(scene.Tree);
+            Assert.Equal(new Rect(80, 0, 120, 10), scene.Tree.GetRect(secondValue.Node));
+            scene.Dispose();
+        });
 
     /// <summary>
     /// The table of named placements gives each distinct placement a number until it is full, and then throws; each number is a

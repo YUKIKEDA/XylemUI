@@ -46,10 +46,20 @@ internal static partial class LayoutEngine
         in GridConstants c
     )
     {
+        // A subgrid's extra margins (CSS Grid 2 §9) narrow the area the item aligns in, as margins would.
         float left = columns[item.ColumnIndexStart + 1].Offset;
         float right = columns[item.ColumnIndexEnd].Offset;
         float top = rows[item.RowIndexStart + 1].Offset;
         float bottom = rows[item.RowIndexEnd].Offset;
+        if (item.Side != 0)
+        {
+            Edges extra = SideOf(in item).Extra;
+            left += extra.Left;
+            right -= extra.Right;
+            top += extra.Top;
+            bottom -= extra.Bottom;
+        }
+
         var area = new Size(right - left, bottom - top);
         if (item.Bare && !tree.Nodes.GetRef(item.Node).Layout.HasInset)
         {
@@ -100,6 +110,17 @@ internal static partial class LayoutEngine
             Math.Max(area.Width - Maybe.Or(marginLeft, 0) - Maybe.Or(marginRight, 0), 0),
             Math.Max(area.Height - Maybe.Or(marginTop, 0) - Maybe.Or(marginBottom, 0) - item.BaselineShim, 0)
         );
+
+        // The sizing keywords of the minimum and the maximum (row L3, Issue #1188), as an absolutely positioned child's: stretch takes
+        // the area less the margins, and a content keyword measures the item. The limits are copied out of the style before the
+        // item is measured, and the style is not read after it (design §2.5).
+        if (tree.Nodes.GetRef(item.Node).Layout.HasKeywordLimits)
+        {
+            var areaSize = new OptionalSize(area.Width, area.Height);
+            OptionalSize styleMin = MinSize(in s, areaSize);
+            ResolveKeywordLimits(tree, item.Node, KeywordLimits.Of(in s), inherent, areaSize, stretch, contentHeights: false, ref styleMin, ref max);
+            min = styleMin.Or(new OptionalSize(paddingBorder.Width, paddingBorder.Height)).AtLeast(paddingBorder);
+        }
 
         // A size that is a sizing keyword resolves to a size, or measures the item under the keyword's space; one measurement when
         // both axes measure.
@@ -180,6 +201,19 @@ internal static partial class LayoutEngine
         }
 
         size = WithAspectRatio(size with { Height = height }, ratio).Clamp(min, max);
+
+        // A subgrid fills its area in an axis it shares, whatever its size, its limits, and its alignment (CSS Grid 2 §9).
+        byte shared = item.Side == 0 ? (byte)0 : SideOf(in item).SubgridAxes;
+        bool sharesColumns = (shared & ColumnAxis) != 0;
+        bool sharesRows = (shared & RowAxis) != 0;
+        if (sharesColumns || sharesRows)
+        {
+            size = new OptionalSize(sharesColumns ? stretch.Width : size.Width, sharesRows ? stretch.Height : size.Height);
+            horizontal = sharesColumns ? new ItemAlignment(AlignItemsKeyword.Stretch) : horizontal;
+            vertical = sharesRows ? new ItemAlignment(AlignItemsKeyword.Stretch) : vertical;
+            min = new OptionalSize(sharesColumns ? float.NaN : min.Width, sharesRows ? float.NaN : min.Height);
+            max = new OptionalSize(sharesColumns ? float.NaN : max.Width, sharesRows ? float.NaN : max.Height);
+        }
 
         // Not stretched, and no height that gives it through the aspect ratio: the fit-content width in the area.
         if (float.IsNaN(size.Width) && !keywordWidth)
