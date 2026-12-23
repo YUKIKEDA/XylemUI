@@ -4798,3 +4798,20 @@ Rejected:
   - NuGet の .NET の包み `Microsoft.Web.WebView2.Core` で COM を呼ぶ（2026-12-23 にオーナーが決定、https://github.com/YUKIKEDA/XylemUI/issues/172#issuecomment-7999008541 。行 NV0 で、包みを使う exe は NativeAOT で発行できたが、ILC が包みの中に IL2104・IL3000・IL3002 を出し、走らせると環境を作る最初の呼び出しが「COM Interop requires ComWrapper instance registered for marshalling.」の `NotSupportedException` を投げた。動かすには `ComWrappers.RegisterForMarshalling` の COM ラッパーを書き、包みが型を変える先のインターフェイスをすべて実装し、handler ごとに vtable を作る。包み 1.0.3912.50 には `ICoreWebView2` で始まる名前が 443 個、うち handler が 89 個ある。試作は、関数ポインターと `[UnmanagedCallersOnly]` の handler で自分で宣言し、7 つのインターフェイス、429 行で足りた。Microsoft の公式の NativeAOT の対応は検索で見つからず、WebView2Feedback の issue の一覧は読んでいない。Avalonia も包みを使わず COM を直に呼ぶ。設計書 §5.0.6 の 11）
   - ローダーを C# で書き直す（公式のローダーのソースは無く、書き直した例の jchv/OpenWebView2Loader@fb3a1687 は文書に無い `EmbeddedBrowserWebView.dll` の出口を呼ぶ（`Source/WebView2Loader.cpp` 633〜665 行目）。ランタイムの更新で壊れうる）
   - XylemUI の中で AccessKit の根を包む provider を持つ（根の provider は外に出ない作りで、`accesskit_windows` 0.35.1 の `adapters/windows/src/adapter.rs` 618〜626 行目。`WM_GETOBJECT` の答え方から書き直し、AccessKit を上げるたびに確かめる。同じ問題は macOS にもある、AccessKit の issue #859）
+
+## XylemUI Gallery の作り（行 G1、Issue #1795）
+
+Decision（2026-12-23 にオーナーが決定、[Issue #1795 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1795#issuecomment-8001030936) ほか。設計書 §13.3「G1 の実装の Grill」）:
+  見本のコードは動いているコードそのものをビルドの時に取り出す。実行ファイルの最初の大きさを記録して守る。一覧の行のボタンはマウスかフォーカスの間だけ見せ、見えない間は押せず支援技術にも出さない。検索の欄はタイトルバーに置き、Ctrl+F で入る。テーマはアプリ全体を設定で、1 つのページの見本だけを見出しのボタンで替える。日本語と英語を再起動せずに替える。アプリ全体の向きを右から左に替えられる。
+
+Reason:
+  見本帳の役は、部品を試すことと、正しい書き方の見本になること（§13.3「役割」）である。手で書き写したコードは動くコードとずれる。タイトルバーの検索は、ナビゲーションを畳んでも使える（WinUI Gallery の `MainWindow.xaml` 24〜62 行目）。見本だけのテーマは、周りと違うテーマで部品を見比べられる（WinUI Gallery の `ItemPage.xaml.cs` 160〜181 行目）。言語と向きの切り替えは、部品の訳と右から左の見た目を 1 か所で確かめられる。
+
+Rejected:
+  - 見本のコードを別に手で書いた文字で持つ。動くコードとずれても気づけない
+  - 大きさをほかの見本帳と比べて目標にする。入っている部品と画像が枠組みごとに違う。比較は中身をそろえた M1a の場面でする
+  - 行のボタンをマウスの間だけ見せる。キーボードで動く人がボタンに届かない
+  - 検索の欄を左のナビゲーションの上に置く（Avalonia の ControlCatalog、`MainView.xaml` 170〜182 行目）。ナビゲーションを畳むと見えない
+  - テーマをアプリ全体の 1 つだけにする（flutter/samples の `material_3_demo`、`home.dart` 141〜148 行目）。周りと違うテーマで見本を見比べられない
+  - 言語を OS に従うだけにする（WinUI Gallery の形）。訳とロケールが替わった時の整形し直しを、Gallery で試せない
+  - 右から左の切り替えを持たない（WinUI Gallery の形）。右から左の見た目のずれを、部品ごとに 1 か所で見つけられない
