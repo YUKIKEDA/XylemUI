@@ -49,6 +49,16 @@ public static partial class Primitive
         // TableHeaderLook.IsLast); made only for a table with such a function.
         private Computed<(bool Has, TColumnKey Key)>? _last;
 
+        // Whether the last column's end meets the end of the rows' box across (TableCellLook.MeetsEnd and TableHeaderLook.MeetsEnd);
+        // made with _last.
+        private Computed<bool>? _meetsEnd;
+
+        // The signals of TableRowLook.MeetsBottom, by the made rows' keys, and the key of the one row whose end meets the box's
+        // bottom: when that row changes, only the row that left and the row that came are told (TrackBottom).
+        private readonly Dictionary<TKey, Signal<bool>> _bottomOf = [];
+        private bool _hasBottom;
+        private TKey _bottomKey = default!;
+
         // The tree and the list state of the rows' box.
         private UiTree Tree => _rows.Tree;
 
@@ -68,6 +78,12 @@ public static partial class Primitive
             if (_options.Cell is not null || _options.HeaderCell is not null)
             {
                 _last = Computed.Create(LastColumn);
+                _meetsEnd = Computed.Create(EndMeetsBox);
+            }
+
+            if (_options.Row is not null)
+            {
+                _ = Effect.Create(TrackBottom);
             }
 
             Element body = makeBody();
@@ -88,18 +104,18 @@ public static partial class Primitive
         // A row of the table: the cells of the columns' range, which it tells apart by the columns' keys, in the row the options' look
         // makes around them (LookRow), with its name (NameRow).
         public Element MakeRow(TKey k, IReadOnlySignal<T> item, IReadOnlySignal<bool> isSelected) =>
-            NameRow(LookRow(Box().VirtualCells(_cells, _columns, ColumnKey, column => MakeCell(column, item)), item, isSelected), k, item);
+            NameRow(LookRow(Box().VirtualCells(_cells, _columns, ColumnKey, column => MakeCell(column, item)), k, item, isSelected), k, item);
 
         // The row TableOptions.Row makes around a row's cells, which is the row (design §13.1, "Table", "The table's looks"); the
         // cells themselves when the options give no look.
-        public Element LookRow(Element cells, IReadOnlySignal<T> item, IReadOnlySignal<bool> isSelected)
+        public Element LookRow(Element cells, TKey k, IReadOnlySignal<T> item, IReadOnlySignal<bool> isSelected)
         {
             if (_options.Row is not { } look)
             {
                 return cells;
             }
 
-            Element row = look(new TableRowLook<T>(item, isSelected, cells));
+            Element row = look(new TableRowLook<T>(item, isSelected, cells, MeetsBottom(k)));
             ErrorNode.Verify(Tree, row, "The row a table's look makes must be a node of the same tree with no parent.");
             return row;
         }
@@ -160,10 +176,100 @@ public static partial class Primitive
                 return lead is { } before ? Row(before, content) : content;
             }
 
-            Element cell = look(new TableCellLook(content, lead, IsLast(columnKey)));
+            Element cell = look(new TableCellLook(content, lead, IsLast(columnKey), _meetsEnd!));
             ErrorNode.Verify(Tree, cell, "The cell a table's look makes must be a node of the same tree with no parent.");
             return cell;
         }
+
+        // Whether a made row's end meets the bottom of the rows' box, a signal of its own that lives with the row's scope.
+        private Signal<bool> MeetsBottom(TKey k)
+        {
+            var meets = Signal.Create(_hasBottom && Keys.Equals(_bottomKey, k));
+            _bottomOf[k] = meets;
+            Scope.OnCleanup(() =>
+            {
+                if (_bottomOf.TryGetValue(k, out Signal<bool>? kept) && kept == meets)
+                {
+                    _ = _bottomOf.Remove(k);
+                }
+            });
+            return meets;
+        }
+
+        // Finds the row whose end meets the bottom of the rows' box, as WinUI's table finds it by its bounds after the layout
+        // (TableView.cpp lines 1876 to 1912, 1804 to 1845): of the rows, the one whose end is nearest the box's bottom, when it is
+        // within the tolerance, twice the tolerance at the end of the scroll. Its bottom is read from the rows' positions, the scroll
+        // position, and the viewport, which a change of the layout writes, so that no row's bounds are read. The row that left and
+        // the row that came are told; the others are not.
+        private void TrackBottom()
+        {
+            float offset = List.Scroll.Offset.Get().Y;
+            float max = List.Scroll.MaxOffset.Get().Y;
+            float viewport = List.Scroll.Viewport.Get().Height;
+            _ = List.VisibleRange.Get();
+            (bool has, TKey k) = BottomRow(offset, max, viewport);
+            if (has == _hasBottom && (!has || Keys.Equals(k, _bottomKey)))
+            {
+                return;
+            }
+
+            if (_hasBottom && _bottomOf.TryGetValue(_bottomKey, out Signal<bool>? left))
+            {
+                left.Set(false);
+            }
+
+            (_hasBottom, _bottomKey) = (has, k);
+            if (has && _bottomOf.TryGetValue(k, out Signal<bool>? came))
+            {
+                came.Set(true);
+            }
+        }
+
+        private (bool Has, TKey Key) BottomRow(float offset, float max, float viewport)
+        {
+            int count = _rows.RowCount;
+            if (count == 0 || viewport <= 0 || !Tree.Nodes.IsAlive(_body) || Tree.Nodes.GetRef(_body).Layout.Style.ScrollbarGutter.Height > 0)
+            {
+                return (false, default!);
+            }
+
+            Edges padding = PaddingOf(_body);
+            float bottom = offset + viewport - padding.Top;
+            int at = List.IndexAt(bottom);
+            int nearest = at;
+            float distance = MathF.Abs(List.PositionOf(at + 1) - bottom);
+            if (at > 0 && MathF.Abs(List.PositionOf(at) - bottom) < distance)
+            {
+                nearest = at - 1;
+                distance = MathF.Abs(List.PositionOf(at) - bottom);
+            }
+
+            float tolerance = max > 0 && MathF.Abs(offset - max) <= EdgeTolerance ? 2 * EdgeTolerance : EdgeTolerance;
+            return padding.Bottom <= 0 && distance <= tolerance ? (true, _rows.KeyAtIndex(nearest)) : (false, default!);
+        }
+
+        // Whether the last column's end meets the end of the rows' box across, as WinUI's table reads it from the last cell's bounds
+        // after the layout (TableView.cpp lines 1742 to 1803): the columns' widths after the box's padding at the start, less the
+        // scroll position, end within the tolerance of the viewport's end. A box that keeps room for its scroll bar across ends at the
+        // bar, not at the frame.
+        private bool EndMeetsBox()
+        {
+            float total = _cells.TotalWidth;
+            float offset = List.Scroll.Offset.Get().X;
+            float viewport = List.Scroll.Viewport.Get().Width;
+            if (total <= 0 || !Tree.Nodes.IsAlive(_body) || Tree.Nodes.GetRef(_body).Layout.Style.ScrollbarGutter.Width > 0)
+            {
+                return false;
+            }
+
+            return MathF.Abs(RowsStart() + total - offset - viewport) <= EdgeTolerance;
+        }
+
+        // WinUI's TerminalEdgeTolerance at the scale of 1 (TableView.cpp lines 398 to 423): half a pixel, widened by a 64th for the
+        // rounding of the layout.
+        private const float EdgeTolerance = 0.5f + (1f / 64);
+
+        private static readonly EqualityComparer<TKey> Keys = EqualityComparer<TKey>.Default;
 
         // Whether a column is the last, from the one key of the last column that the table keeps.
         public Computed<bool> IsLast(TColumnKey columnKey)

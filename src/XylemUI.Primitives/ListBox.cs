@@ -1372,6 +1372,12 @@ public static partial class Primitive
 
         private TKey KeyAt(int index) => key(_items[index]);
 
+        // The key of the row at an index and the number of rows, read last, which the table reads to find the row at the box's end
+        // (TableGrid.TrackEnd); neither reads a signal.
+        public TKey KeyAtIndex(int index) => KeyAt(index);
+
+        public int RowCount => _items.Count;
+
         protected int IndexOf(TKey k) => TryIndexOf(k, out int index) ? index : -1;
 
         // The items the list reads.
