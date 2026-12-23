@@ -351,6 +351,54 @@ internal static unsafe partial class AccessKit
     [LibraryImport(Library, EntryPoint = "accesskit_node_set_value_with_length")]
     public static partial void NodeSetValue(nint node, byte* value, nuint length);
 
+    /// <summary>Sets the UTF-8 length of each character of a text run (<c>accesskit_node_set_character_lengths</c>).</summary>
+    /// <param name="node">The run's node.</param>
+    /// <param name="length">The number of characters.</param>
+    /// <param name="values">One length in bytes for each character.</param>
+    [LibraryImport(Library, EntryPoint = "accesskit_node_set_character_lengths")]
+    public static partial void NodeSetCharacterLengths(nint node, nuint length, byte* values);
+
+    /// <summary>Sets the characters of a text run at which a word starts (<c>accesskit_node_set_word_starts</c>).</summary>
+    /// <param name="node">The run's node.</param>
+    /// <param name="length">The number of word starts.</param>
+    /// <param name="values">The characters' indices in the run, in order.</param>
+    [LibraryImport(Library, EntryPoint = "accesskit_node_set_word_starts")]
+    public static partial void NodeSetWordStarts(nint node, nuint length, byte* values);
+
+    /// <summary>
+    /// Sets where each character of a text run starts along its line, from the run's box (<c>accesskit_node_set_character_positions</c>).
+    /// </summary>
+    /// <param name="node">The run's node.</param>
+    /// <param name="length">The number of characters.</param>
+    /// <param name="values">One position for each character.</param>
+    [LibraryImport(Library, EntryPoint = "accesskit_node_set_character_positions")]
+    public static partial void NodeSetCharacterPositions(nint node, nuint length, float* values);
+
+    /// <summary>Sets the width of each character of a text run (<c>accesskit_node_set_character_widths</c>).</summary>
+    /// <param name="node">The run's node.</param>
+    /// <param name="length">The number of characters.</param>
+    /// <param name="values">One width for each character.</param>
+    [LibraryImport(Library, EntryPoint = "accesskit_node_set_character_widths")]
+    public static partial void NodeSetCharacterWidths(nint node, nuint length, float* values);
+
+    /// <summary>Sets the selection in a text field's runs (<c>accesskit_node_set_text_selection</c>).</summary>
+    /// <param name="node">The field's node.</param>
+    /// <param name="value">The selection's anchor and focus.</param>
+    [LibraryImport(Library, EntryPoint = "accesskit_node_set_text_selection")]
+    public static partial void NodeSetTextSelection(nint node, TextSelection value);
+
+    /// <summary>A place in a text run (<c>accesskit_text_position</c>).</summary>
+    /// <param name="Node">The run's node id.</param>
+    /// <param name="CharacterIndex">The character's index in the run; the run's character count is after its last.</param>
+    [StructLayout(LayoutKind.Sequential)]
+    public readonly record struct TextPosition(ulong Node, nuint CharacterIndex);
+
+    /// <summary>A selection in text runs (<c>accesskit_text_selection</c>).</summary>
+    /// <param name="Anchor">Where the selection started.</param>
+    /// <param name="Focus">Where it ends, at the caret.</param>
+    [StructLayout(LayoutKind.Sequential)]
+    public readonly record struct TextSelection(TextPosition Anchor, TextPosition Focus);
+
     /// <summary>
     /// Sets the text a text input shows while it is empty (<c>accesskit_node_set_placeholder_with_length</c>); the Windows adapter
     /// gives it as the UIA HelpText while the input is empty.
