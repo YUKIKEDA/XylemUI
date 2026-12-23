@@ -219,6 +219,11 @@ internal sealed class OverlayPopupHost(UiTree tree) : IPopupHost
         if (options.IsModal)
         {
             ModalOpened?.Invoke(root);
+
+            // The keys do not reach what is behind either (design §7.2, IsModal): the node focused there loses the focus now, so that
+            // a popup with nothing to focus, or one opened while the window is not active, does not leave the keys and the input
+            // method to it. Its scope, pushed above, gives the focus back when the popup closes.
+            tree.Focus.Lose(tree.Focus.Focused, subtree: false);
         }
 
         tree.NoteWork();
@@ -449,7 +454,9 @@ internal sealed class OverlayPopupHost(UiTree tree) : IPopupHost
     {
         if (onBackdrop && pressed is not null)
         {
-            if (pressed.Options.DismissesOnOutsidePress && pressed.Block.KeepsOpen?.Invoke() != true)
+            // A popup not drawn yet is not closed (design §7.3, "Closing", the owner's decision on PR #1734): its root is hit
+            // everywhere then, and a dialog the user has not seen would be gone without being shown.
+            if (pressed.List.Build != 0 && pressed.Options.DismissesOnOutsidePress && pressed.Block.KeepsOpen?.Invoke() != true)
             {
                 pressed.Block.Dismiss();
             }
@@ -676,6 +683,38 @@ internal sealed class OverlayPopupHost(UiTree tree) : IPopupHost
     {
         int index = _open.IndexOf(popup);
         return index >= 0 && TopModalBelow(_open.Count) is int modal && modal > index;
+    }
+
+    /// <summary>
+    /// Gets the root of the top modal popup that is not leaving, or none.
+    /// </summary>
+    public NodeHandle TopModalRoot => TopModalBelow(_open.Count) is int modal ? _open[modal].Root : default;
+
+    /// <summary>
+    /// Returns whether a modal popup that is not leaving is in front of a node: the node is in the window's own tree, or in a popup
+    /// behind the modal one. No action of assistive technology reaches such a node (design §7.2, IsModal). The window's minimize,
+    /// maximize, and close buttons count as not behind: the pointer reaches them through the modal popup's backdrop (design §6.0.2),
+    /// and so does assistive technology.
+    /// </summary>
+    /// <param name="node">The node.</param>
+    /// <returns>Whether a modal popup is in front of it.</returns>
+    public bool IsBehindModal(NodeHandle node)
+    {
+        if (TopModalBelow(_open.Count) is not int modal || !tree.Nodes.IsAlive(node) || tree.Nodes.GetRef(node).Input is { IsWindowButton: true })
+        {
+            return false;
+        }
+
+        NodeHandle top = tree.TopOf(node);
+        for (int i = modal; i < _open.Count; i++)
+        {
+            if (_open[i].Root == top)
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     // The index of the top modal popup that is not leaving below an index, or null.
