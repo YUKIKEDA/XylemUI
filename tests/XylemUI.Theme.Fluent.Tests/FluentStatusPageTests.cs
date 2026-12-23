@@ -312,8 +312,8 @@ public sealed class FluentStatusPageTests
     }
 
     /// <summary>
-    /// The parts refuse an empty title, key, or label, a severity or a time's position out of their enums, and a value signal or
-    /// format that is null.
+    /// The parts refuse an empty title, key, or label, a severity, a time's position, or a list's layout out of their enums, a largest
+    /// width of the keys that is negative or not a number, and a value signal or format that is null.
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -324,7 +324,7 @@ public sealed class FluentStatusPageTests
     ///
     /// Expected:
     /// - An empty title, key, or label throws ArgumentException whose message names it ("The title is empty.", "The label is
-    ///   empty.", "The key is empty."); a value out of an enum ArgumentOutOfRangeException; a null signal or format
+    ///   empty.", "The key is empty."); a value out of an enum or a wrong width ArgumentOutOfRangeException; a null signal or format
     ///   ArgumentNullException.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
@@ -361,6 +361,11 @@ public sealed class FluentStatusPageTests
                 );
                 Assert.StartsWith("The key is empty.", Assert.Throws<ArgumentException>(() => Fluent.DescriptionItem(string.Empty, "V")).Message);
                 _ = Assert.Throws<ArgumentNullException>(() => Fluent.DescriptionItem("K", (string)null!));
+                _ = Assert.Throws<ArgumentOutOfRangeException>(() =>
+                    Fluent.DescriptionList(new DescriptionListOptions { Layout = (DescriptionListLayout)2 })
+                );
+                _ = Assert.Throws<ArgumentOutOfRangeException>(() => Fluent.DescriptionList(new DescriptionListOptions { MaxKeyWidth = -1 }));
+                _ = Assert.Throws<ArgumentOutOfRangeException>(() => Fluent.DescriptionList(new DescriptionListOptions { MaxKeyWidth = float.NaN }));
                 return Column();
             },
             Options(Light)
@@ -579,8 +584,8 @@ public sealed class FluentStatusPageTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A wrapped app, light, of a description list of "Owner" with the text "Ada", and "Size" with an element, a text "12 MB" in a
-    ///   row.
+    /// - A wrapped app, light, of a stacked description list of "Owner" with the text "Ada", and "Size" with an element, a text
+    ///   "12 MB" in a row.
     ///
     /// Steps:
     /// - Settle; read the roles, the boxes, the styles, and the colors.
@@ -602,6 +607,7 @@ public sealed class FluentStatusPageTests
             () =>
                 Column(
                         list = Fluent.DescriptionList(
+                            new DescriptionListOptions { Layout = DescriptionListLayout.Stacked },
                             owner = Fluent.DescriptionItem("Owner", "Ada"),
                             size = Fluent.DescriptionItem("Size", Row(sizeText = Elements.Text("12 MB")))
                         )
@@ -615,9 +621,9 @@ public sealed class FluentStatusPageTests
         Assert.Equal((SemanticsRole.ListItem, SemanticsRole.ListItem), (app.AccessibilityOf(owner).Role, app.AccessibilityOf(size).Role));
         Assert.Equal(Bottom(app, owner.Node) + 16, app.Tree.GetRect(size.Node).Y);
         NodeHandle key = Child(app, owner.Node, 0);
-        NodeHandle value = Child(app, owner.Node, 1);
+        NodeHandle value = Child(app, Child(app, owner.Node, 1), 0);
         Assert.Equal(("Owner", "Ada"), (TextOf(app, key), TextOf(app, value)));
-        Assert.Equal(Bottom(app, key) + 2, app.Tree.GetRect(value).Y);
+        Assert.Equal(Bottom(app, key) + 2, app.Tree.GetRect(Child(app, owner.Node, 1)).Y);
         Assert.Equal(Bottom(app, Child(app, size.Node, 0)) + 2, app.Tree.GetRect(Child(app, size.Node, 1)).Y);
         Assert.Equal((400, 12f, 16f), Typography(app, key));
         Assert.Equal((400, 14f, 20f), Typography(app, value));
@@ -733,7 +739,7 @@ public sealed class FluentStatusPageTests
     /// The five parts in each variant match their goldens: an empty state with an icon and an action and a result screen of success,
     /// each with a description that wraps in centered lines (question 7),
     /// two statistics, a timeline of two items with the time on the other side, a timeline of a dot, an error, and an icon, and a
-    /// description list.
+    /// stacked description list.
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -834,6 +840,7 @@ public sealed class FluentStatusPageTests
                     Fluent.TimelineItem(new TimelineItemOptions("Merged") { Icon = FluentIcons.Checkmark16Filled })
                 ),
                 Fluent.DescriptionList(
+                    new DescriptionListOptions { Layout = DescriptionListLayout.Stacked },
                     Fluent.DescriptionItem("Owner", "Ada Lovelace"),
                     Fluent.DescriptionItem("Size", "12 MB"),
                     Fluent.DescriptionItem("Created", "2026-12-21")

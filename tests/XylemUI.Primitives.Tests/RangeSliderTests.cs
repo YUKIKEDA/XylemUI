@@ -281,6 +281,32 @@ public sealed class RangeSliderTests
     }
 
     // A focusable 20 × 20 box and, below it, a range slider at (0, 20), settled, with a count of its ends of a change.
+    /// <summary>
+    /// A press moves the nearer thumb also when the sum of the two values is above the largest double (Issue #1181).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A range slider from 0 to 1.6e308 with the thumbs at 8e307 and 1.2e308 (x 100 and 145).
+    ///
+    /// Steps:
+    /// - Click the track at x 190, its end.
+    ///
+    /// Expected:
+    /// - The end thumb moved to 1.6e308; the start is as it was.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task TrackPress_AmongLargeValues_MovesTheNearerThumb()
+    {
+        var value = Signal.Create(new SliderRange(8e307, 1.2e308));
+        await using Scene scene = await Scene.StartAsync(value, maximum: 1.6e308);
+
+        scene.App.Pointer.Click(190, 30);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal(new SliderRange(8e307, 1.6e308), value.Peek());
+    }
+
     private sealed class Scene : IAsyncDisposable
     {
         private readonly StrongBox<int> _ends;

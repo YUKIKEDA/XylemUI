@@ -936,6 +936,7 @@ public static class ElementExtensions
   - スパイク: A の窓（`SC_KEYMENU` を止めない GDI の窓）では、`SC_KEYMENU` の後に `WM_ENTERMENULOOP` が 1 回来た（記録の「3. `WS_CAPTION` の有無と OS の動き」の表）。押したキーを記録していないので、それが Alt+Space だったとは言えない（記録の「設計への意味」）。実装の PR 2 で、自前のタイトルバーの窓で Alt+Space がメニューを出し、項目が働くことを確かめる。`DefWindowProc` が出さなければ、ホストが右クリックと同じ形で、窓の左上に出す
 - **キーボードだけの道:** 自前のボタンは Tab で止まらず（下の「a11y」）、支援技術の Invoke には支援技術が要る。キーボードで窓を操作する道は、上の Alt+Space のシステムメニューと、OS のショートカットである: Win+↑（最大化）、Win+↓（元に戻す、最小化）、Alt+F4（閉じる、下の「Alt+F4」）。Win+↑ と Win+↓ は OS が窓に対して行い、ホストは何も足さない。実装の PR 2 の実機で、3 つが OS のタイトルバーの窓と同じに働くことを確かめる
 - **Alt+F4:** 今どおり `DefWindowProc` が `WM_CLOSE` を送る
+- **Alt+F4 と Alt+Space の例外:** フォーカスしたノードが「キーを生で受けるモード」（§7、行 K3）の間は、2 つともそのノードに渡し、OS には渡さない。窓は閉じず、システムメニューも開かない（[行 K3 の決定](https://github.com/YUKIKEDA/XylemUI/issues/1637#issuecomment-7977866013)）
 
 #### 窓の操作と状態（WindowControls）
 

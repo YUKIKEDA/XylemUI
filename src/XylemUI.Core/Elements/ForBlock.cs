@@ -92,12 +92,14 @@ internal sealed class ForBlock<T, TKey>
     {
         Computation? running = ReactiveRuntime.Current;
         ReactiveRuntime.Current = null;
+        _tree.Focus.HoldMoves();
         try
         {
             Reconcile(items);
         }
         finally
         {
+            _tree.Focus.ReleaseMoves();
             ReactiveRuntime.Current = running;
         }
     }
@@ -463,13 +465,7 @@ internal sealed class ForBlock<T, TKey>
             return;
         }
 
-        NodeHandle focused = _tree.Focus.Focused;
-        if (_tree.Nodes.IsAlive(focused) && focused != _container && _tree.IsInSubtree(focused, _container))
-        {
-            _tree.Focus.Lose(focused);
-        }
-
-        _tree.DetachChildren(_container);
+        _tree.DropChildren(_container);
     }
 
     private static void Grow<TItem>(ref TItem[] array, int length)

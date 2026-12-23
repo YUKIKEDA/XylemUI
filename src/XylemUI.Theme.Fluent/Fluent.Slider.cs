@@ -152,28 +152,38 @@ public static partial class Fluent
         }
     }
 
-    // How many tick marks along a length of pixels to step over at each one drawn: 1, or k so that the drawn ones are at least
-    // TickRoom apart (question 5 of PR #1047).
-    private static int TickStride(double room)
+    // The tick marks of a range drawn along a length of pixels: one at each frequency from the minimum, or at every k-th so that
+    // the drawn ones are at least TickRoom apart (question 5 of PR #1047). Their number is a double, as a range can have more than
+    // an integer counts; where the marks have no room at all, the one at the minimum is drawn (Issue #1181).
+    private readonly struct TickMarks
     {
-        if (room >= TickRoom || room <= 0)
+        private readonly double _frequency;
+        private readonly double _span;
+        private readonly double _last;
+        private readonly double _stride;
+
+        public TickMarks(double minimum, double maximum, double frequency, double length)
         {
-            return 1;
+            // A span that a double does not hold is taken by halves, and the frequency with it.
+            double span = maximum - minimum;
+            (_span, _frequency) = double.IsFinite(span) ? (span, frequency) : ((maximum / 2) - (minimum / 2), frequency / 2);
+            _last = Math.Floor((_span / _frequency) + 1e-9);
+            double room = _frequency / _span * length;
+            _stride = room >= TickRoom ? 1 : Math.Ceiling(TickRoom / room);
         }
 
-        return (int)Math.Ceiling(TickRoom / room);
+        // The place in the range of the n-th mark drawn, 0 at the minimum and 1 at the maximum; NaN when there are no more.
+        public double At(int n)
+        {
+            double i = n == 0 ? 0 : n * _stride;
+            return double.IsFinite(i) && i <= _last ? i * _frequency / _span : double.NaN;
+        }
     }
 
     // The fraction of the range a value is at; NaN at the minimum, as the primitive shows it.
     private static double FractionOf(double value, double minimum, double maximum)
     {
-        double span = maximum - minimum;
-        if (span <= 0 || double.IsNaN(value))
-        {
-            return 0;
-        }
-
-        return Math.Clamp((value - minimum) / span, 0, 1);
+        return double.IsNaN(value) ? 0 : RangeMath.FractionOf(Math.Clamp(value, minimum, maximum), minimum, maximum);
     }
 
     // A slider's track and thumbs (useSliderStyles.styles.ts): the track is the box the slider's size comes from, 32 high (24 when
@@ -370,21 +380,18 @@ public static partial class Fluent
         // to 160), at each mark 1 wide ending at each mark inside the rail's ends; outside ones are lines of 1 by 4 in the rail's color, 4 from the thumb's row.
         private void DrawTicks(DrawingContext context, Rect box, SliderLooks looks, bool disabled, float length, float across, float thickness)
         {
-            double span = _options.Maximum - _options.Minimum;
-            if (_tickFrequency <= 0 || span <= 0)
+            if (_tickFrequency <= 0 || _options.Maximum <= _options.Minimum)
             {
                 return;
             }
 
-            int count = (int)Math.Floor((span / _tickFrequency) + 1e-9);
-            int stride = TickStride(_tickFrequency / span * length);
+            var ticks = new TickMarks(_options.Minimum, _options.Maximum, _tickFrequency, length);
             float thumb = ThumbSize;
             float start = thumb / 2;
             bool fromEnd = _vertical != _options.IsDirectionReversed;
             Color outside = disabled ? looks.TickDisabled : looks.Tick;
-            for (int i = 0; i <= count; i += stride)
+            for (int i = 0; ticks.At(i) is var fraction && !double.IsNaN(fraction); i++)
             {
-                double fraction = i * _tickFrequency / span;
                 float at = start + (float)((fromEnd ? 1 - fraction : fraction) * length);
                 if (_tickPlacement == TickPlacement.Inline)
                 {
@@ -551,17 +558,14 @@ public static partial class Fluent
                 context.DrawArc(cx, cy, radius, start, at - start, new Stroke(progress, thickness, LineCap.Round));
             }
 
-            double span = options.Maximum - options.Minimum;
-            if (tickFrequency > 0 && span > 0 && sweep != 0)
+            if (tickFrequency > 0 && options.Maximum > options.Minimum && sweep != 0)
             {
-                int count = (int)Math.Floor((span / tickFrequency) + 1e-9);
-                double room = Math.Abs(tickFrequency / span * sweep * Math.PI / 180 * radius);
-                int stride = TickStride(room);
+                var ticks = new TickMarks(options.Minimum, options.Maximum, tickFrequency, Math.Abs(sweep * Math.PI / 180 * radius));
                 float inner = radius + (thickness / 2) + 2;
                 Color tick = disabled ? looks.TickDisabled : looks.Tick;
-                for (int i = 0; i <= count; i += stride)
+                for (int i = 0; ticks.At(i) is var fractionAt && !double.IsNaN(fractionAt); i++)
                 {
-                    double angle = (start + (i * tickFrequency / span * sweep)) * Math.PI / 180;
+                    double angle = (start + (fractionAt * sweep)) * Math.PI / 180;
                     var along = new Vector2((float)Math.Sin(angle), (float)-Math.Cos(angle));
                     Vector2 from = new Vector2(cx, cy) + (along * inner);
                     Vector2 to = new Vector2(cx, cy) + (along * (inner + TickLength));

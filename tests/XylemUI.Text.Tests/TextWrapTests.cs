@@ -452,7 +452,7 @@ public sealed class TextWrapTests : IDisposable
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A Japanese and English text with spaces, a soft hyphen, and a kerned break, shaped once and laid out at both widths once.
+    /// - A Japanese and English text with spaces, a soft hyphen, a kerned break, and a line break at its end, shaped once and laid out at both widths once.
     ///
     /// Steps:
     /// - 1,000 times, in the windows of <c>PerformanceAssert.DoesNotAllocate</c>: wrap at 3,000 px and at 7,000 px, laying out each.
@@ -464,7 +464,7 @@ public sealed class TextWrapTests : IDisposable
     [Fact]
     public void SteadyState_WrapAndLay_AllocateNothing()
     {
-        const string Text = "日本語のテキスト nn-TT and nn\u00ADnn 日本語のテキスト nn-TT and more text";
+        const string Text = "日本語のテキスト nn-TT and nn\u00ADnn 日本語のテキスト nn-TT and more text\n";
         Shape(Text);
 
         void Run(int index)

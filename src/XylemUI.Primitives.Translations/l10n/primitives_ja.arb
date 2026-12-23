@@ -240,6 +240,7 @@
   "@timePickerHourLabel": {"x-xylem-flutter": "material"},
   "timePickerMinuteLabel": "分",
   "@timePickerMinuteLabel": {"x-xylem-flutter": "material"},
+  "treeSelectMoreTagsLabel": "+{count}",
   "viewLicensesButtonLabel": "ライセンスを表示",
   "@viewLicensesButtonLabel": {"x-xylem-flutter": "material"}
 }
