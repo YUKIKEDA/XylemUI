@@ -1,0 +1,469 @@
+tab | Window | focus::Next
+shift-tab | Window | focus::Previous
+escape | Window | popup::Dismiss
+f6 | Window | popup::ToggleFocus
+shift-f6 | Window | popup::ToggleFocus
+up | Window | scroll::LineUp
+down | Window | scroll::LineDown
+left | Window | scroll::LineLeft
+right | Window | scroll::LineRight
+pageup | Window | scroll::PageUp
+pagedown | Window | scroll::PageDown
+home | Window | scroll::ToStart
+end | Window | scroll::ToEnd
+escape | SearchField | search::Clear
+escape | EditableLabelField | editablelabel::Cancel
+f2 | EditableLabel | editablelabel::Edit
+left | TextField | text::MoveLeft
+right | TextField | text::MoveRight
+shift-left | TextField | text::SelectLeft
+shift-right | TextField | text::SelectRight
+ctrl-left | TextField | text::MoveWordLeft
+ctrl-right | TextField | text::MoveWordRight
+ctrl-shift-left | TextField | text::SelectWordLeft
+ctrl-shift-right | TextField | text::SelectWordRight
+home | TextField | text::MoveToLineStart
+end | TextField | text::MoveToLineEnd
+shift-home | TextField | text::SelectToLineStart
+shift-end | TextField | text::SelectToLineEnd
+ctrl-home | TextField | text::MoveToStart
+ctrl-end | TextField | text::MoveToEnd
+ctrl-shift-home | TextField | text::SelectToStart
+ctrl-shift-end | TextField | text::SelectToEnd
+up | TextField && multiline | text::MoveUp
+down | TextField && multiline | text::MoveDown
+shift-up | TextField && multiline | text::SelectUp
+shift-down | TextField && multiline | text::SelectDown
+pageup | TextField && multiline | text::MovePageUp
+pagedown | TextField && multiline | text::MovePageDown
+shift-pageup | TextField && multiline | text::SelectPageUp
+shift-pagedown | TextField && multiline | text::SelectPageDown
+backspace | TextField | text::DeleteBackward
+delete | TextField | text::DeleteForward
+ctrl-backspace | TextField | text::DeleteWordBackward
+ctrl-delete | TextField | text::DeleteWordForward
+shift-delete | TextField | text::Cut
+ctrl-x | TextField | text::Cut
+ctrl-insert | TextField | text::Copy
+ctrl-c | TextField | text::Copy
+shift-insert | TextField | text::Paste
+ctrl-v | TextField | text::Paste
+ctrl-a | TextField | text::SelectAll
+ctrl-z | TextField | text::Undo
+ctrl-shift-z | TextField | text::Redo
+ctrl-y | TextField | text::Redo
+shift-enter | TextField && multiline | text::InsertNewline
+enter | TextField && multiline | text::InsertNewline
+enter | TextField && !multiline | text::Submit
+up | TextField && candidates | menu::SelectPrevious
+down | TextField && candidates | menu::SelectNext
+ctrl-home | TextField && candidates | menu::SelectFirst
+ctrl-end | TextField && candidates | menu::SelectLast
+pageup | TextField && candidates | select::PageUp
+pagedown | TextField && candidates | select::PageDown
+enter | TextField && candidates | menu::Confirm
+escape | TextField && candidates | candidates::Close
+up | NumberBox | slider::Increase
+down | NumberBox | slider::Decrease
+pageup | NumberBox | slider::IncreaseLarge
+pagedown | NumberBox | slider::DecreaseLarge
+shift-up | NumberBox | slider::Increase
+shift-down | NumberBox | slider::Decrease
+shift-pageup | NumberBox | slider::IncreaseLarge
+shift-pagedown | NumberBox | slider::DecreaseLarge
+ctrl-up | NumberBox | slider::Increase
+ctrl-down | NumberBox | slider::Decrease
+ctrl-pageup | NumberBox | slider::IncreaseLarge
+ctrl-pagedown | NumberBox | slider::DecreaseLarge
+alt-up | NumberBox | slider::Increase
+alt-down | NumberBox | slider::Decrease
+alt-pageup | NumberBox | slider::IncreaseLarge
+alt-pagedown | NumberBox | slider::DecreaseLarge
+ctrl-shift-up | NumberBox | slider::Increase
+ctrl-shift-down | NumberBox | slider::Decrease
+ctrl-shift-pageup | NumberBox | slider::IncreaseLarge
+ctrl-shift-pagedown | NumberBox | slider::DecreaseLarge
+alt-shift-up | NumberBox | slider::Increase
+alt-shift-down | NumberBox | slider::Decrease
+alt-shift-pageup | NumberBox | slider::IncreaseLarge
+alt-shift-pagedown | NumberBox | slider::DecreaseLarge
+ctrl-alt-up | NumberBox | slider::Increase
+ctrl-alt-down | NumberBox | slider::Decrease
+ctrl-alt-pageup | NumberBox | slider::IncreaseLarge
+ctrl-alt-pagedown | NumberBox | slider::DecreaseLarge
+ctrl-alt-shift-up | NumberBox | slider::Increase
+ctrl-alt-shift-down | NumberBox | slider::Decrease
+ctrl-alt-shift-pageup | NumberBox | slider::IncreaseLarge
+ctrl-alt-shift-pagedown | NumberBox | slider::DecreaseLarge
+home | NumberBox | slider::ToMinimum
+end | NumberBox | slider::ToMaximum
+escape | NumberBox | numberbox::Revert
+down | TreeSelectSearch && !TreeSelectOpen | select::Open
+alt-down | TreeSelectSearch && !TreeSelectOpen | select::Open
+tab | TreeSelectSearch && TreeSelectOpen | select::CloseAndFocusNext
+shift-tab | TreeSelectSearch && TreeSelectOpen | select::CloseAndFocusPrevious
+tab | TreeSelectList | select::CloseAndFocusNext
+shift-tab | TreeSelectList | select::CloseAndFocusPrevious
+up | TreeSelectSearch && TreeSelectOpen | list::SelectPrevious Extend=False,Keep=False
+down | TreeSelectSearch && TreeSelectOpen | list::SelectNext Extend=False,Keep=False
+pageup | TreeSelectSearch && TreeSelectOpen | list::SelectPageUp Extend=False,Keep=False
+pagedown | TreeSelectSearch && TreeSelectOpen | list::SelectPageDown Extend=False,Keep=False
+right | TreeSelectSearch && TreeSelectOpen | tree::Expand
+left | TreeSelectSearch && TreeSelectOpen | tree::Collapse
+enter | TreeSelectSearch && TreeSelectOpen | list::Invoke Extend=False,Keep=False
+escape | TreeSelectSearch && TreeSelectOpen | candidates::Close
+alt-up | TreeSelectSearch && TreeSelectOpen | candidates::Close
+alt-f8 | PasswordField | password::ToggleReveal
+alt-up | EditableComboBox | select::Toggle
+alt-down | EditableComboBox | select::Toggle
+f4 | EditableComboBox | select::Toggle
+backspace | TextField && TokenField | tokenfield::FocusLastChip Deletes=True
+left | TextField && TokenField | tokenfield::FocusLastChip Deletes=False
+enter | TextField && TokenField && !candidates | tokenfield::Commit
+left | TokenChips | tokenfield::FocusPrevious
+up | TokenChips | tokenfield::FocusPrevious
+right | TokenChips | tokenfield::FocusNext
+down | TokenChips | tokenfield::FocusNext
+backspace | TokenChips | tokenfield::Remove
+delete | TokenChips | tokenfield::Remove
+ctrl-a | SelectionArea | text::SelectAll
+ctrl-insert | SelectionArea | text::Copy
+ctrl-c | SelectionArea | text::Copy
+up | Menu | menu::SelectPrevious
+down | Menu | menu::SelectNext
+home | Menu | menu::SelectFirst
+end | Menu | menu::SelectLast
+enter | Menu | menu::Confirm
+space | Menu | menu::Confirm
+right | Menu | menu::OpenSubmenu
+left | Menu | menu::CloseSubmenu
+shift-f10 | Window | menu::OpenContextMenu
+alt-up | Select | select::Toggle
+alt-down | Select | select::Toggle
+f4 | Select | select::Toggle
+enter | Select | select::Open
+space | Select | select::Open
+up | Select | select::Previous
+down | Select | select::Next
+up | SelectList | menu::SelectPrevious
+down | SelectList | menu::SelectNext
+home | SelectList | menu::SelectFirst
+end | SelectList | menu::SelectLast
+pageup | SelectList | select::PageUp
+pagedown | SelectList | select::PageDown
+enter | SelectList | menu::Confirm
+space | SelectList | menu::Confirm
+tab | SelectList | select::CloseAndFocusNext
+shift-tab | SelectList | select::CloseAndFocusPrevious
+left | MenuBar | menubar::Previous
+right | MenuBar | menubar::Next
+down | MenuBar | menubar::Open Last=False
+enter | MenuBar | menubar::Open Last=False
+space | MenuBar | menubar::Open Last=False
+up | MenuBar | menubar::Open Last=True
+left | RadioGroup | radio::SelectPrevious
+up | RadioGroup | radio::SelectPrevious
+right | RadioGroup | radio::SelectNext
+down | RadioGroup | radio::SelectNext
+ctrl-left | RadioGroup | radio::FocusPrevious
+ctrl-up | RadioGroup | radio::FocusPrevious
+ctrl-right | RadioGroup | radio::FocusNext
+ctrl-down | RadioGroup | radio::FocusNext
+down | DropDownButton | dropdown::Open Last=False
+up | DropDownButton | dropdown::Open Last=True
+f4 | SplitButton | splitbutton::Open
+alt-down | SplitButton | splitbutton::Open
+down | SplitButton | splitbutton::Open
+left | SegmentedButton | segmented::Previous
+up | SegmentedButton | segmented::Previous
+right | SegmentedButton | segmented::Next
+down | SegmentedButton | segmented::Next
+left | CommandBar | commandbar::Previous
+right | CommandBar | commandbar::Next
+up | VerticalCommandBar | commandbar::Previous
+down | VerticalCommandBar | commandbar::Next
+up | CommandBarFlyout | commandbarflyout::Previous
+down | CommandBarFlyout | commandbarflyout::Next
+right | Slider | slider::Increase
+up | Slider | slider::Increase
+left | Slider | slider::Decrease
+down | Slider | slider::Decrease
+pageup | Slider | slider::IncreaseLarge
+pagedown | Slider | slider::DecreaseLarge
+home | Slider | slider::ToMinimum
+end | Slider | slider::ToMaximum
+right | ColorSlider | slider::Increase
+up | ColorSlider | slider::Increase
+left | ColorSlider | slider::Decrease
+down | ColorSlider | slider::Decrease
+pageup | ColorSlider | slider::IncreaseLarge
+pagedown | ColorSlider | slider::DecreaseLarge
+home | ColorSlider | slider::ToMinimum
+end | ColorSlider | slider::ToMaximum
+ctrl-right | ColorSlider | slider::IncreaseLarge
+ctrl-up | ColorSlider | slider::IncreaseLarge
+ctrl-left | ColorSlider | slider::DecreaseLarge
+ctrl-down | ColorSlider | slider::DecreaseLarge
+left | ColorArea | colorarea::Left Large=False
+right | ColorArea | colorarea::Right Large=False
+up | ColorArea | colorarea::Up Large=False
+down | ColorArea | colorarea::Down Large=False
+ctrl-left | ColorArea | colorarea::Left Large=True
+ctrl-right | ColorArea | colorarea::Right Large=True
+ctrl-up | ColorArea | colorarea::Up Large=True
+ctrl-down | ColorArea | colorarea::Down Large=True
+home | ColorArea | colorarea::Home Large=False
+end | ColorArea | colorarea::End Large=False
+enter | Dialog | dialog::Confirm
+escape | Dialog | dialog::Cancel
+right | Rating | slider::Increase
+up | Rating | slider::Increase
+left | Rating | slider::Decrease
+down | Rating | slider::Decrease
+home | Rating | slider::ToMinimum
+end | Rating | slider::ToMaximum
+left | SwatchPicker | radio::SelectPrevious
+right | SwatchPicker | radio::SelectNext
+up | SwatchPicker | swatch::SelectUp
+down | SwatchPicker | swatch::SelectDown
+ctrl-left | SwatchPicker | radio::FocusPrevious
+ctrl-right | SwatchPicker | radio::FocusNext
+ctrl-up | SwatchPicker | swatch::FocusUp
+ctrl-down | SwatchPicker | swatch::FocusDown
+left | Calendar | calendar::Previous Extend=False
+right | Calendar | calendar::Next Extend=False
+up | Calendar | calendar::Up Extend=False
+down | Calendar | calendar::Down Extend=False
+home | Calendar | calendar::First Extend=False
+end | Calendar | calendar::Last Extend=False
+shift-left | Calendar | calendar::Previous Extend=True
+shift-right | Calendar | calendar::Next Extend=True
+shift-up | Calendar | calendar::Up Extend=True
+shift-down | Calendar | calendar::Down Extend=True
+shift-home | Calendar | calendar::First Extend=True
+shift-end | Calendar | calendar::Last Extend=True
+pageup | Calendar | calendar::PreviousPage
+pagedown | Calendar | calendar::NextPage
+shift-pageup | Calendar | calendar::PreviousYear
+shift-pagedown | Calendar | calendar::NextYear
+ctrl-up | Calendar | calendar::UpperView
+ctrl-down | Calendar | calendar::LowerView
+enter | Calendar | calendar::Choose Extend=False
+space | Calendar | calendar::Choose Extend=False
+shift-enter | Calendar | calendar::Choose Extend=True
+shift-space | Calendar | calendar::Choose Extend=True
+alt-up | DatePicker | select::Toggle
+alt-down | DatePicker | select::Toggle
+f4 | DatePicker | select::Toggle
+alt-up | DatePickerPopup | select::Toggle
+alt-down | DatePickerPopup | select::Toggle
+f4 | DatePickerPopup | select::Toggle
+tab | DatePickerPopup | select::CloseAndFocusNext
+shift-tab | DatePickerPopup | select::CloseAndFocusPrevious
+alt-up | PickerField | select::Toggle
+alt-down | PickerField | select::Toggle
+f4 | PickerField | select::Toggle
+enter | PickerField | select::Open
+space | PickerField | select::Open
+up | PickerColumn | menu::SelectPrevious
+down | PickerColumn | menu::SelectNext
+home | PickerColumn | menu::SelectFirst
+end | PickerColumn | menu::SelectLast
+pageup | PickerColumn | select::PageUp
+pagedown | PickerColumn | select::PageDown
+left | PickerColumn | menubar::Previous
+right | PickerColumn | menubar::Next
+enter | PickerColumn | menu::Confirm
+alt-up | PickerPopup | select::Toggle
+alt-down | PickerPopup | select::Toggle
+f4 | PickerPopup | select::Toggle
+tab | PickerPopup | select::CloseAndFocusNext
+shift-tab | PickerPopup | select::CloseAndFocusPrevious
+left | DateTimeField | text::MoveLeft
+right | DateTimeField | text::MoveRight
+up | DateTimeField | slider::Increase
+down | DateTimeField | slider::Decrease
+backspace | DateTimeField | text::DeleteBackward
+delete | DateTimeField | text::DeleteForward
+enter | DateTimeField | text::Submit
+ctrl-v | DateTimeField | text::Paste
+shift-insert | DateTimeField | text::Paste
+ctrl-c | DateTimeField | text::Copy
+ctrl-insert | DateTimeField | text::Copy
+up | ListBox && !horizontal | list::SelectPrevious Extend=False,Keep=False
+down | ListBox && !horizontal | list::SelectNext Extend=False,Keep=False
+left | ListBox && horizontal | list::SelectPrevious Extend=False,Keep=False
+right | ListBox && horizontal | list::SelectNext Extend=False,Keep=False
+ctrl-up | ListBox && !horizontal | list::SelectPrevious Extend=False,Keep=True
+ctrl-down | ListBox && !horizontal | list::SelectNext Extend=False,Keep=True
+ctrl-left | ListBox && horizontal | list::SelectPrevious Extend=False,Keep=True
+ctrl-right | ListBox && horizontal | list::SelectNext Extend=False,Keep=True
+shift-up | ListBox && !horizontal | list::SelectPrevious Extend=True,Keep=False
+shift-down | ListBox && !horizontal | list::SelectNext Extend=True,Keep=False
+shift-left | ListBox && horizontal | list::SelectPrevious Extend=True,Keep=False
+shift-right | ListBox && horizontal | list::SelectNext Extend=True,Keep=False
+ctrl-shift-up | ListBox && !horizontal | list::SelectPrevious Extend=True,Keep=True
+ctrl-shift-down | ListBox && !horizontal | list::SelectNext Extend=True,Keep=True
+ctrl-shift-left | ListBox && horizontal | list::SelectPrevious Extend=True,Keep=True
+ctrl-shift-right | ListBox && horizontal | list::SelectNext Extend=True,Keep=True
+home | ListBox | list::SelectFirst Extend=False,Keep=False
+end | ListBox | list::SelectLast Extend=False,Keep=False
+ctrl-home | ListBox | list::SelectFirst Extend=False,Keep=True
+ctrl-end | ListBox | list::SelectLast Extend=False,Keep=True
+shift-home | ListBox | list::SelectFirst Extend=True,Keep=False
+shift-end | ListBox | list::SelectLast Extend=True,Keep=False
+ctrl-shift-home | ListBox | list::SelectFirst Extend=True,Keep=True
+ctrl-shift-end | ListBox | list::SelectLast Extend=True,Keep=True
+pageup | ListBox | list::SelectPageUp Extend=False,Keep=False
+pagedown | ListBox | list::SelectPageDown Extend=False,Keep=False
+shift-pageup | ListBox | list::SelectPageUp Extend=True,Keep=False
+shift-pagedown | ListBox | list::SelectPageDown Extend=True,Keep=False
+space | ListBox | list::SelectFocused Extend=False,Keep=False
+ctrl-space | ListBox | list::SelectFocused Extend=False,Keep=True
+shift-space | ListBox | list::SelectFocused Extend=True,Keep=False
+ctrl-a | ListBox | list::SelectAll Extend=False,Keep=False
+enter | ListBox | list::Invoke Extend=False,Keep=False
+alt-up | ListBox && !horizontal | list::MovePrevious Extend=False,Keep=False
+alt-down | ListBox && !horizontal | list::MoveNext Extend=False,Keep=False
+alt-left | ListBox && horizontal | list::MovePrevious Extend=False,Keep=False
+alt-right | ListBox && horizontal | list::MoveNext Extend=False,Keep=False
+right | ListBox && tree | tree::Expand
+left | ListBox && tree | tree::Collapse
+* | ListBox && tree | tree::ExpandSiblings
+left | ListBox && columnview | columnview::Parent
+right | ListBox && columnview | columnview::Child
+left | GridView && !horizontal | list::SelectPrevious Extend=False,Keep=False
+right | GridView && !horizontal | list::SelectNext Extend=False,Keep=False
+up | GridView && !horizontal | list::SelectAbove Extend=False,Keep=False
+down | GridView && !horizontal | list::SelectBelow Extend=False,Keep=False
+up | GridView && horizontal | list::SelectPrevious Extend=False,Keep=False
+down | GridView && horizontal | list::SelectNext Extend=False,Keep=False
+left | GridView && horizontal | list::SelectAbove Extend=False,Keep=False
+right | GridView && horizontal | list::SelectBelow Extend=False,Keep=False
+ctrl-left | GridView && !horizontal | list::SelectPrevious Extend=False,Keep=True
+ctrl-right | GridView && !horizontal | list::SelectNext Extend=False,Keep=True
+ctrl-up | GridView && !horizontal | list::SelectAbove Extend=False,Keep=True
+ctrl-down | GridView && !horizontal | list::SelectBelow Extend=False,Keep=True
+ctrl-up | GridView && horizontal | list::SelectPrevious Extend=False,Keep=True
+ctrl-down | GridView && horizontal | list::SelectNext Extend=False,Keep=True
+ctrl-left | GridView && horizontal | list::SelectAbove Extend=False,Keep=True
+ctrl-right | GridView && horizontal | list::SelectBelow Extend=False,Keep=True
+shift-left | GridView && !horizontal | list::SelectPrevious Extend=True,Keep=False
+shift-right | GridView && !horizontal | list::SelectNext Extend=True,Keep=False
+shift-up | GridView && !horizontal | list::SelectAbove Extend=True,Keep=False
+shift-down | GridView && !horizontal | list::SelectBelow Extend=True,Keep=False
+shift-up | GridView && horizontal | list::SelectPrevious Extend=True,Keep=False
+shift-down | GridView && horizontal | list::SelectNext Extend=True,Keep=False
+shift-left | GridView && horizontal | list::SelectAbove Extend=True,Keep=False
+shift-right | GridView && horizontal | list::SelectBelow Extend=True,Keep=False
+ctrl-shift-left | GridView && !horizontal | list::SelectPrevious Extend=True,Keep=True
+ctrl-shift-right | GridView && !horizontal | list::SelectNext Extend=True,Keep=True
+ctrl-shift-up | GridView && !horizontal | list::SelectAbove Extend=True,Keep=True
+ctrl-shift-down | GridView && !horizontal | list::SelectBelow Extend=True,Keep=True
+ctrl-shift-up | GridView && horizontal | list::SelectPrevious Extend=True,Keep=True
+ctrl-shift-down | GridView && horizontal | list::SelectNext Extend=True,Keep=True
+ctrl-shift-left | GridView && horizontal | list::SelectAbove Extend=True,Keep=True
+ctrl-shift-right | GridView && horizontal | list::SelectBelow Extend=True,Keep=True
+home | GridView | list::SelectFirst Extend=False,Keep=False
+end | GridView | list::SelectLast Extend=False,Keep=False
+ctrl-home | GridView | list::SelectFirst Extend=False,Keep=True
+ctrl-end | GridView | list::SelectLast Extend=False,Keep=True
+shift-home | GridView | list::SelectFirst Extend=True,Keep=False
+shift-end | GridView | list::SelectLast Extend=True,Keep=False
+ctrl-shift-home | GridView | list::SelectFirst Extend=True,Keep=True
+ctrl-shift-end | GridView | list::SelectLast Extend=True,Keep=True
+pageup | GridView | list::SelectPageUp Extend=False,Keep=False
+pagedown | GridView | list::SelectPageDown Extend=False,Keep=False
+shift-pageup | GridView | list::SelectPageUp Extend=True,Keep=False
+shift-pagedown | GridView | list::SelectPageDown Extend=True,Keep=False
+space | GridView | list::SelectFocused Extend=False,Keep=False
+ctrl-space | GridView | list::SelectFocused Extend=False,Keep=True
+shift-space | GridView | list::SelectFocused Extend=True,Keep=False
+ctrl-a | GridView | list::SelectAll Extend=False,Keep=False
+enter | GridView | list::Invoke Extend=False,Keep=False
+alt-left | GridView && !horizontal | list::MovePrevious Extend=False,Keep=False
+alt-right | GridView && !horizontal | list::MoveNext Extend=False,Keep=False
+alt-up | GridView && !horizontal | list::MoveAbove Extend=False,Keep=False
+alt-down | GridView && !horizontal | list::MoveBelow Extend=False,Keep=False
+alt-up | GridView && horizontal | list::MovePrevious Extend=False,Keep=False
+alt-down | GridView && horizontal | list::MoveNext Extend=False,Keep=False
+alt-left | GridView && horizontal | list::MoveAbove Extend=False,Keep=False
+alt-right | GridView && horizontal | list::MoveBelow Extend=False,Keep=False
+left | TableHeader && !resizing | table::PreviousColumn Large=False
+right | TableHeader && !resizing | table::NextColumn Large=False
+home | TableHeader && !resizing | table::FirstColumn Large=False
+end | TableHeader && !resizing | table::LastColumn Large=False
+alt-left | TableHeader && !resizing | table::NarrowColumn Large=False
+alt-right | TableHeader && !resizing | table::WidenColumn Large=False
+alt-shift-left | TableHeader && !resizing | table::NarrowColumn Large=True
+alt-shift-right | TableHeader && !resizing | table::WidenColumn Large=True
+left | TableHeader && resizing | table::NarrowColumn Large=False
+right | TableHeader && resizing | table::WidenColumn Large=False
+shift-left | TableHeader && resizing | table::NarrowColumn Large=True
+shift-right | TableHeader && resizing | table::WidenColumn Large=True
+enter | TableHeader && resizing | table::CommitResize Large=False
+escape | TableHeader && resizing | table::CancelResize Large=False
+left | TabStrip && horizontal | tabstrip::SelectPrevious
+right | TabStrip && horizontal | tabstrip::SelectNext
+up | TabStrip && !horizontal | tabstrip::SelectPrevious
+down | TabStrip && !horizontal | tabstrip::SelectNext
+home | TabStrip | tabstrip::SelectFirst
+end | TabStrip | tabstrip::SelectLast
+ctrl-pagedown | Tabs | tabs::SelectNext
+ctrl-tab | Tabs | tabs::SelectNext
+ctrl-pageup | Tabs | tabs::SelectPrevious
+ctrl-shift-tab | Tabs | tabs::SelectPrevious
+delete | TabStrip | tabstrip::Close
+enter | TabStrip && manual | tabstrip::Select
+space | TabStrip && manual | tabstrip::Select
+ctrl-shift-pageup | Tabs | tabs::MovePrevious
+ctrl-shift-pagedown | Tabs | tabs::MoveNext
+ctrl-f4 | Tabs | tabs::Close
+left | Splitter && horizontal | splitter::MoveBackward
+right | Splitter && horizontal | splitter::MoveForward
+up | Splitter && !horizontal | splitter::MoveBackward
+down | Splitter && !horizontal | splitter::MoveForward
+home | Splitter | splitter::ToMinimum
+end | Splitter | splitter::ToMaximum
+enter | Splitter | splitter::ToggleCollapse
+escape | Splitter | splitter::CancelDrag
+alt-left | PageStack | pagestack::GoBack
+back | PageStack | pagestack::GoBack
+up | NavigationView && !horizontal | navigationview::FocusPrevious
+down | NavigationView && !horizontal | navigationview::FocusNext
+left | NavigationView && horizontal | navigationview::FocusPrevious
+right | NavigationView && horizontal | navigationview::FocusNext
+home | NavigationView | navigationview::FocusFirst
+end | NavigationView | navigationview::FocusLast
+enter | NavigationView | navigationview::Invoke
+space | NavigationView | navigationview::Invoke
+up | OverflowList | overflowlist::FocusPrevious
+down | OverflowList | overflowlist::FocusNext
+home | OverflowList | overflowlist::FocusFirst
+end | OverflowList | overflowlist::FocusLast
+left | BreadcrumbBar | breadcrumbbar::FocusPrevious
+right | BreadcrumbBar | breadcrumbbar::FocusNext
+left | PipsPager | pager::FocusPrevious
+right | PipsPager | pager::FocusNext
+up | PipsPagerVertical | pager::FocusPrevious
+down | PipsPagerVertical | pager::FocusNext
+left | PagerControl | pager::FocusPrevious
+right | PagerControl | pager::FocusNext
+left | FlipView | flipview::Previous
+up | FlipView | flipview::Previous
+pageup | FlipView | flipview::Previous
+right | FlipView | flipview::Next
+down | FlipView | flipview::Next
+pagedown | FlipView | flipview::Next
+home | FlipView | flipview::First
+end | FlipView | flipview::Last
+escape | TabOverview | taboverview::Close
+ctrl-f | TabOverview | taboverview::Search
+left | TabOverviewGrid | taboverview::FocusPrevious
+right | TabOverviewGrid | taboverview::FocusNext
+up | TabOverviewGrid | taboverview::FocusAbove
+down | TabOverviewGrid | taboverview::FocusBelow
+enter | TabOverviewGrid | taboverview::Select
+delete | TabOverviewGrid | taboverview::CloseTab
+enter | ShortcutInput | shortcut_input::StartRecording
+delete | ShortcutInput | shortcut_input::ClearKeystrokes
