@@ -81,9 +81,9 @@ public sealed class TrayIconTests
         var area = new RecordingArea { RefuseNext = [2] };
         var list = new TrayIconList(area);
 
-        ushort first = list.Add(16, "First");
-        ushort second = list.Add(16, "Second");
-        list.Change(second, 16, "Second, changed");
+        ushort first = list.Add(Picture, 16, "First");
+        ushort second = list.Add(Picture, 16, "Second");
+        list.Change(second, null, 16, "Second, changed");
         bool heldBefore = list.IsHeld(second);
         list.TaskbarCreated(24);
         bool heldAfter = list.IsHeld(second);
@@ -93,7 +93,10 @@ public sealed class TrayIconTests
         Assert.Equal((1, 2), (first, second));
         Assert.False(heldBefore);
         Assert.True(heldAfter);
-        Assert.Equal(["add 1 16 First", "add 2 16 Second", "add 1 24 First", "add 2 24 Second, changed", "delete 1", "delete 2"], area.Calls);
+        Assert.Equal(
+            ["add 1 16 1024 First", "add 2 16 1024 Second", "add 1 24 2304 First", "add 2 24 2304 Second, changed", "delete 1", "delete 2"],
+            area.Calls
+        );
         Assert.Equal(0, list.Count);
     }
 
@@ -123,19 +126,21 @@ public sealed class TrayIconTests
         Assert.Equal(pair[..126], TrayIconList.Cut(pair));
     }
 
+    private static byte[] Picture(int side) => new byte[side * side * 4];
+
     private sealed class RecordingArea : INotifyArea
     {
         public List<string> Calls { get; } = [];
 
         public HashSet<ushort> RefuseNext { get; init; } = [];
 
-        public bool Add(ushort id, int side, string toolTip)
+        public bool Add(ushort id, int side, byte[] pixels, string toolTip)
         {
-            Calls.Add($"add {id} {side} {toolTip}");
+            Calls.Add($"add {id} {side} {pixels.Length} {toolTip}");
             return !RefuseNext.Remove(id);
         }
 
-        public bool Modify(ushort id, int side, string toolTip)
+        public bool Modify(ushort id, int side, byte[] pixels, string toolTip)
         {
             Calls.Add($"modify {id} {side} {toolTip}");
             return true;

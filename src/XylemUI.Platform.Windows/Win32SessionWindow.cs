@@ -13,6 +13,9 @@ namespace XylemUI.Platform.Windows;
 /// </summary>
 internal sealed unsafe class Win32SessionWindow : IDisposable
 {
+    /// <summary>The message the tray icons' callbacks come as (<c>uCallbackMessage</c>, design §6.0.3, "トレイ").</summary>
+    public const uint TrayMessage = WM.WM_APP + 1;
+
     private const string ClassName = "XylemUI.Session";
 
     [ThreadStatic]
@@ -58,11 +61,36 @@ internal sealed unsafe class Win32SessionWindow : IDisposable
             throw new InvalidOperationException($"CreateWindowExW failed for the session window (error {Marshal.GetLastSystemError()}).");
         }
 
+        fixed (char* name = "TaskbarCreated")
+        {
+            TaskbarCreatedMessage = RegisterWindowMessageW(name);
+        }
+
+        // Explorer runs at medium integrity; an app run as administrator lets its message through, as Avalonia does
+        // (src/Windows/Avalonia.Win32/TrayIconImpl.cs lines 32 to 37).
+        _ = ChangeWindowMessageFilterEx(Hwnd, TaskbarCreatedMessage, MSGFLT_ALLOW, null);
         _current = this;
     }
 
     /// <summary>Gets the window's handle.</summary>
     public HWND Hwnd { get; private set; }
+
+    /// <summary>Gets the message <c>TaskbarCreated</c> comes as (<c>RegisterWindowMessageW</c>).</summary>
+    public uint TaskbarCreatedMessage { get; }
+
+    /// <summary>
+    /// Gets or sets what <c>TaskbarCreated</c> calls: Explorer made the taskbar again, or on Windows 10 the primary monitor's DPI
+    /// changed, and every tray icon is to be added again (Microsoft Learn, "The Taskbar").
+    /// </summary>
+    public Action? TaskbarCreated { get; set; }
+
+    /// <summary>
+    /// Gets or sets what a tray icon's callback calls, with version 4's parts: the icon's ID (the high word of <c>lParam</c>), the
+    /// event (its low word: <c>NIN_SELECT</c>, <c>NIN_KEYSELECT</c>, <c>WM_CONTEXTMENU</c>, and the mouse messages), and the
+    /// point in screen coordinates (<c>wParam</c>), which is the icon's top-left corner when the keyboard opened the menu
+    /// (Microsoft Learn, <c>NOTIFYICONDATAW</c>).
+    /// </summary>
+    public Action<ushort, uint, int, int>? TrayCallback { get; set; }
 
     /// <summary>
     /// Gets or sets what answers <c>WM_QUERYENDSESSION</c>: it receives the message's <c>lParam</c> (the <c>ENDSESSION_*</c> bits)
@@ -149,7 +177,21 @@ internal sealed unsafe class Win32SessionWindow : IDisposable
                     window.Unblock();
                     window.EndSession?.Invoke(wParam != 0);
                     return 0;
+                case TrayMessage:
+                    window.TrayCallback?.Invoke(
+                        (ushort)((nuint)lParam >> 16),
+                        (uint)((nuint)lParam & 0xFFFF),
+                        (short)((nuint)wParam & 0xFFFF),
+                        (short)(((nuint)wParam >> 16) & 0xFFFF)
+                    );
+                    return 0;
                 default:
+                    if (message == window.TaskbarCreatedMessage && message != 0)
+                    {
+                        window.TaskbarCreated?.Invoke();
+                        return 0;
+                    }
+
                     break;
             }
         }

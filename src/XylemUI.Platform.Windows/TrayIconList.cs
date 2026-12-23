@@ -9,16 +9,18 @@ internal interface INotifyArea
     /// <summary>Adds the icon and sets its version to <c>NOTIFYICON_VERSION_4</c>, as each <c>NIM_ADD</c> needs.</summary>
     /// <param name="id">The icon's <c>uID</c>.</param>
     /// <param name="side">The side of the icon's square, for the DPI of the primary monitor.</param>
+    /// <param name="pixels">The icon's pixels: <paramref name="side"/> by <paramref name="side"/>, BGRA with straight alpha.</param>
     /// <param name="toolTip">The tooltip, at most 127 characters.</param>
     /// <returns><see langword="true"/> when the notification area took the icon.</returns>
-    bool Add(ushort id, int side, string toolTip);
+    bool Add(ushort id, int side, byte[] pixels, string toolTip);
 
     /// <summary>Changes the icon's picture or tooltip.</summary>
     /// <param name="id">The icon's <c>uID</c>.</param>
     /// <param name="side">The side of the icon's square.</param>
+    /// <param name="pixels">The icon's pixels, as <see cref="Add"/> takes them.</param>
     /// <param name="toolTip">The tooltip, at most 127 characters.</param>
     /// <returns><see langword="true"/> when the notification area took the change.</returns>
-    bool Modify(ushort id, int side, string toolTip);
+    bool Modify(ushort id, int side, byte[] pixels, string toolTip);
 
     /// <summary>Removes the icon.</summary>
     /// <param name="id">The icon's <c>uID</c>.</param>
@@ -61,16 +63,18 @@ internal sealed class TrayIconList(INotifyArea area)
     }
 
     /// <summary>Adds an icon and gives it to the notification area.</summary>
+    /// <param name="picture">What makes the icon's pixels for a side (<see cref="TrayIconPixels"/>), called again at each DPI.</param>
     /// <param name="side">The side of the icon's square.</param>
     /// <param name="toolTip">The tooltip.</param>
     /// <returns>The icon's ID.</returns>
     /// <exception cref="InvalidOperationException">The app has 65,535 icons.</exception>
-    public ushort Add(int side, string toolTip)
+    public ushort Add(Func<int, byte[]> picture, int side, string toolTip)
     {
+        ArgumentNullException.ThrowIfNull(picture);
         ushort id = NextId();
-        var entry = new Entry(Cut(toolTip));
+        var entry = new Entry(picture, Cut(toolTip));
         _icons.Add(id, entry);
-        entry.Held = area.Add(id, side, entry.ToolTip);
+        entry.Held = area.Add(id, side, picture(side), entry.ToolTip);
         return id;
     }
 
@@ -84,15 +88,17 @@ internal sealed class TrayIconList(INotifyArea area)
     /// is added.
     /// </summary>
     /// <param name="id">The icon's ID.</param>
+    /// <param name="picture">What makes the icon's pixels now; null keeps the one it has.</param>
     /// <param name="side">The side of the icon's square.</param>
     /// <param name="toolTip">The tooltip.</param>
-    public void Change(ushort id, int side, string toolTip)
+    public void Change(ushort id, Func<int, byte[]>? picture, int side, string toolTip)
     {
         Entry entry = _icons[id];
+        entry.Picture = picture ?? entry.Picture;
         entry.ToolTip = Cut(toolTip);
         if (entry.Held)
         {
-            entry.Held = area.Modify(id, side, entry.ToolTip);
+            entry.Held = area.Modify(id, side, entry.Picture(side), entry.ToolTip);
         }
     }
 
@@ -116,7 +122,7 @@ internal sealed class TrayIconList(INotifyArea area)
         foreach (ushort id in _icons.Keys.Order())
         {
             Entry entry = _icons[id];
-            entry.Held = area.Add(id, side, entry.ToolTip);
+            entry.Held = area.Add(id, side, entry.Picture(side), entry.ToolTip);
         }
     }
 
@@ -148,8 +154,10 @@ internal sealed class TrayIconList(INotifyArea area)
 
     private static ushort Following(ushort id) => id == ushort.MaxValue ? (ushort)1 : (ushort)(id + 1);
 
-    private sealed class Entry(string toolTip)
+    private sealed class Entry(Func<int, byte[]> picture, string toolTip)
     {
+        public Func<int, byte[]> Picture { get; set; } = picture;
+
         public string ToolTip { get; set; } = toolTip;
 
         public bool Held { get; set; }
