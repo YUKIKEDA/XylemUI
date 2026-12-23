@@ -409,6 +409,36 @@ public sealed class EmojiPickerTests
     }
 
     /// <summary>
+    /// The first frame of a picker 400 wide and 500 high fills the grid to its lower edge, at a scale of 100 % and of 200 %, though it
+    /// lists the first emoji alone; so does the end of that list, scrolled to before the rest is listed.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A picker of 400 by 500, with fonts it has not checked.
+    ///
+    /// Steps:
+    /// - Draw one frame; read the lower edge of the grid and of its last cell. Scroll to the end, and read them again after a frame.
+    ///
+    /// Expected:
+    /// - The last cell reaches the grid's lower edge or goes past it, both times.
+    /// </remarks>
+    /// <param name="scale">The window's scale.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public async Task FirstFrame_HasNoEmptyRow(float scale)
+    {
+        await using Scene scene = await Scene.StartAsync(settle: false, scale: scale);
+
+        Assert.InRange(scene.EmptyBelow(), float.NegativeInfinity, 0);
+        ScrollState grid = scene.Grid();
+        grid.ScrollTo(grid.MaxOffset.Get());
+        scene.App.Pump(TimeSpan.FromMilliseconds(16));
+        Assert.InRange(scene.EmptyBelow(), float.NegativeInfinity, 0);
+    }
+
+    /// <summary>
     /// Tab stops once in the row of groups, at the current group's button; the arrows, Home, and End walk the buttons that can be
     /// pressed, round the ends, and go nowhere in the grid until Enter.
     /// </summary>
@@ -619,16 +649,20 @@ public sealed class EmojiPickerTests
             Action<string>? onPick = null,
             EmojiPickerOptions? options = null,
             LocaleData? locale = null,
-            bool settle = true
+            bool settle = true,
+            float width = 400,
+            float height = 500,
+            float scale = 1
         )
         {
             HeadlessApp app = await HeadlessApp.StartAsync(
-                () => EmojiPicker(onPick ?? (static _ => { }), options).Width(400).Height(500),
+                () => EmojiPicker(onPick ?? (static _ => { }), options).Width(width).Height(height),
                 new HeadlessOptions
                 {
                     SupportedLocales = [locale ?? CldrLocales.En],
-                    Width = 400,
-                    Height = 500,
+                    Width = width,
+                    Height = height,
+                    Scale = scale,
                     CaretBlink = false,
                 }
             );
@@ -652,6 +686,19 @@ public sealed class EmojiPickerTests
         public List<string?> Groups() => [.. App.FindByRole(SemanticsRole.Group).Select(g => App.AccessibilityOf(g).Name)];
 
         public List<string> Cells() => [.. App.FindByRole(SemanticsRole.ListItem).Select(c => App.AccessibilityOf(c).Name!)];
+
+        // How far the grid goes on under its last cell; less than 0 when that cell goes past its lower edge.
+        public float EmptyBelow()
+        {
+            float bottom = App.FindByRole(SemanticsRole.ListItem).Max(BottomOf);
+            return BottomOf(App.FindByRole(SemanticsRole.List)[0]) - bottom;
+
+            float BottomOf(Element element)
+            {
+                Rect box = App.Tree.WindowBoxOf(element.Node);
+                return box.Y + box.Height;
+            }
+        }
 
         public ScrollState Grid() => App.Tree.ScrollStateOf(App.FindByRole(SemanticsRole.List)[0].Node)!;
 
