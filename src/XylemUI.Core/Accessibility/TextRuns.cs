@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using System.Text;
+using XylemUI.RecordTextSwitches.Core;
 using XylemUI.Text.LineBreak;
 using XylemUI.Text.Unicode;
 
@@ -35,6 +36,11 @@ internal sealed class TextRuns
     private int _runBytes;
     private int _runCharacters;
     private int _runWords;
+
+    /// <summary>
+    /// Gets the number of times the runs were built from a leaf, which the tests count to see that a move of the caret builds none.
+    /// </summary>
+    public int Builds { get; private set; }
 
     /// <summary>
     /// Gets the number of runs that the last build made.
@@ -100,6 +106,7 @@ internal sealed class TextRuns
     /// <param name="words">Whether to give the words' starts (<see cref="Build(ReadOnlySpan{char}, ReadOnlySpan{int}, bool)"/>).</param>
     public void Build(TextLeaf leaf, bool words)
     {
+        Builds++;
         ReadOnlySpan<char> text = leaf.Text;
         LineLayoutResult? layout = TextCaret.CommittedLayout(leaf);
         ReadOnlySpan<LaidLine> lines = layout is null ? default : layout.Lines;
@@ -124,9 +131,35 @@ internal sealed class TextRuns
         }
 
         Build(text, _lineStarts.AsSpan(0, count), words);
+        Masked = false;
         if (layout is not null && !lines.IsEmpty)
         {
             Place(leaf, layout);
+        }
+    }
+
+    /// <summary>
+    /// Gets a value indicating whether the last build was of a password field's bullets (<see cref="BuildMasked"/>): its runs give no
+    /// characters' places.
+    /// </summary>
+    public bool Masked { get; private set; }
+
+    /// <summary>
+    /// Makes the runs of a password field's bullets: one line, no word starts, and each run the box given, so that neither the places
+    /// nor the widths of the characters tell what they are (design §4.4.1, question 9).
+    /// </summary>
+    /// <param name="bullets">One bullet for each cluster of the field's text.</param>
+    /// <param name="box">The runs' box, the leaf's in the container's coordinates.</param>
+    public void BuildMasked(string bullets, Rect box)
+    {
+        Builds++;
+        Grow(ref _lineStarts, 1);
+        _lineStarts[0] = 0;
+        Build(bullets, _lineStarts.AsSpan(0, bullets.Length == 0 ? 0 : 1), words: false);
+        Masked = true;
+        for (int i = 0; i < Count; i++)
+        {
+            _runs[i] = _runs[i] with { Bounds = box };
         }
     }
 
@@ -506,5 +539,17 @@ internal sealed class TextRuns
         /// Gets the run's box in its leaf's border box; empty for runs made from a text alone.
         /// </summary>
         public Rect Bounds { get; init; }
+
+        /// <inheritdoc/>
+        public override string ToString()
+        {
+            if (!RecordText.IsEnabled)
+            {
+                return "Run";
+            }
+
+            var text = RecordText.Begin("Run");
+            return RecordText.End(text, PrintMembers(text));
+        }
     }
 }

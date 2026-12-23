@@ -1,3 +1,5 @@
+using XylemUI.RecordTextSwitches.Core;
+
 namespace XylemUI;
 
 /// <summary>
@@ -22,7 +24,20 @@ internal enum TextRunPart : byte
 /// <param name="AnchorCharacter">The anchor's character in its run.</param>
 /// <param name="Focus">The run of the selection's focus, the caret.</param>
 /// <param name="FocusCharacter">The focus's character in its run.</param>
-internal readonly record struct TextRunSelection(AccessibilityNodeId Anchor, int AnchorCharacter, AccessibilityNodeId Focus, int FocusCharacter);
+internal readonly record struct TextRunSelection(AccessibilityNodeId Anchor, int AnchorCharacter, AccessibilityNodeId Focus, int FocusCharacter)
+{
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "TextRunSelection";
+        }
+
+        var text = RecordText.Begin("TextRunSelection");
+        return RecordText.End(text, PrintMembers(text));
+    }
+}
 
 /// <summary>
 /// The text runs of a text field's node (design §4.4.1, "The shape P02g2 adds"): the container node, the run nodes in the text's
@@ -71,32 +86,33 @@ internal sealed class AccessibilityTextRuns(AccessibilityNode container)
     /// Returns whether a leaf shows another text or layout than the runs were built from.
     /// </summary>
     /// <param name="leaf">The field's text leaf.</param>
-    /// <param name="hidden">Whether the leaf shows its text hidden.</param>
+    /// <param name="masked">The bullets that stand for a password field's text; <see langword="null"/> for another field.</param>
     /// <returns><see langword="true"/> when the runs are to be built again.</returns>
-    public bool Differs(TextLeaf leaf, bool hidden) =>
-        _length != leaf.Length
-        || _hidden != hidden
+    public bool Differs(TextLeaf leaf, string? masked) =>
+        _length != (masked?.Length ?? leaf.Length)
+        || _hidden != masked is not null
         || _width != leaf.ContentWidth
         || _lines != LinesOf(leaf)
         || _style != leaf.Style
         || _edges != leaf.PaddingBorder
-        || !leaf.Text.SequenceEqual(_text.AsSpan(0, _length));
+        || !(masked is null ? leaf.Text : masked.AsSpan()).SequenceEqual(_text.AsSpan(0, _length));
 
     /// <summary>
     /// Keeps what the runs were built from.
     /// </summary>
     /// <param name="leaf">The field's text leaf.</param>
-    /// <param name="hidden">Whether the leaf shows its text hidden.</param>
-    public void Remember(TextLeaf leaf, bool hidden)
+    /// <param name="masked">The bullets that stand for a password field's text; <see langword="null"/> for another field.</param>
+    public void Remember(TextLeaf leaf, string? masked)
     {
-        if (_text.Length < leaf.Length)
+        ReadOnlySpan<char> text = masked is null ? leaf.Text : masked.AsSpan();
+        if (_text.Length < text.Length)
         {
-            _text = new char[Math.Max(leaf.Length, _text.Length * 2)];
+            _text = new char[Math.Max(text.Length, _text.Length * 2)];
         }
 
-        leaf.Text.CopyTo(_text);
-        _length = leaf.Length;
-        _hidden = hidden;
+        text.CopyTo(_text);
+        _length = text.Length;
+        _hidden = masked is not null;
         _width = leaf.ContentWidth;
         _lines = LinesOf(leaf);
         _style = leaf.Style;

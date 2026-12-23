@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using XylemUI.RecordTextSwitches.PlatformWindows;
 
 namespace XylemUI.Platform.Windows;
 
@@ -415,13 +416,39 @@ internal static unsafe partial class AccessKit
     /// <param name="Node">The run's node id.</param>
     /// <param name="CharacterIndex">The character's index in the run; the run's character count is after its last.</param>
     [StructLayout(LayoutKind.Sequential)]
-    public readonly record struct TextPosition(ulong Node, nuint CharacterIndex);
+    public readonly record struct TextPosition(ulong Node, nuint CharacterIndex)
+    {
+        /// <inheritdoc/>
+        public override string ToString()
+        {
+            if (!RecordText.IsEnabled)
+            {
+                return "TextPosition";
+            }
+
+            var text = RecordText.Begin("TextPosition");
+            return RecordText.End(text, PrintMembers(text));
+        }
+    }
 
     /// <summary>A selection in text runs (<c>accesskit_text_selection</c>).</summary>
     /// <param name="Anchor">Where the selection started.</param>
     /// <param name="Focus">Where it ends, at the caret.</param>
     [StructLayout(LayoutKind.Sequential)]
-    public readonly record struct TextSelection(TextPosition Anchor, TextPosition Focus);
+    public readonly record struct TextSelection(TextPosition Anchor, TextPosition Focus)
+    {
+        /// <inheritdoc/>
+        public override string ToString()
+        {
+            if (!RecordText.IsEnabled)
+            {
+                return "TextSelection";
+            }
+
+            var text = RecordText.Begin("TextSelection");
+            return RecordText.End(text, PrintMembers(text));
+        }
+    }
 
     /// <summary>
     /// Sets the text a text input shows while it is empty (<c>accesskit_node_set_placeholder_with_length</c>); the Windows adapter

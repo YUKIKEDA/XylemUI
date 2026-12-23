@@ -174,6 +174,95 @@ public sealed partial class AccessibilityTests
         Assert.Equal(otherBefore, RunsOf(app, other).Selection);
     }
 
+    /// <summary>
+    /// A password field whose part shows the text gives its bullets all the same: no character, no place or width of one, and the
+    /// selection counted in clusters.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A password field holding "pw!" whose part shows the text, the caret at its end; the tree made.
+    ///
+    /// Steps:
+    /// - Read the field's runs.
+    ///
+    /// Expected:
+    /// - One run of three U+25CF bullets, built masked (no places nor widths), with no word start; the selection at its character 3.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task APasswordShown_StillGivesBullets()
+    {
+        Element field = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            field = TextField(Signal.Create("pw!"), new TextFieldOptions { Password = true, Revealed = Signal.Create(true) }).Width(200)
+        );
+        _ = app.PumpAndSettle();
+        _ = app.AccessibilityTree();
+        _ = app.PumpAndSettle();
+
+        AccessibilityTextRuns runs = RunsOf(app, field);
+        AccessibilityNode run = Assert.Single(runs.Nodes);
+        Assert.Equal("pw!", app.Tree.Nodes.GetRef(app.Tree.TextInputClientOf(field.Node)!.ShownText).Text!.Text.ToString());
+        Assert.Equal(new string('\u25CF', 3), Encoding.UTF8.GetString(runs.Builder.Value(runs.Builder[0])));
+        Assert.True(runs.Builder.Masked);
+        Assert.Empty(runs.Builder.WordStarts(runs.Builder[0]).ToArray());
+        Assert.Equal(new TextRunSelection(run.Id, 3, run.Id, 3), runs.Selection);
+    }
+
+    /// <summary>
+    /// A frame in which only the caret of a field with runs moves allocates nothing, and so does a frame in which nothing changes.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A field of many lines holding 100 lines of 40 characters, focused, the tree made; warmed up with 100 of each step.
+    ///
+    /// Steps:
+    /// - 1,000 iterations in the windows of <c>PerformanceAssert.DoesNotAllocate</c>: Right for 5 of every 10 iterations and Left for
+    ///   the rest, and pump 16 ms. Then 1,000 iterations of a pump of 16 ms alone.
+    ///
+    /// Expected:
+    /// - No allocation in either; the runs were not built again.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task ACaretMove_AndAnIdleFrame_AllocateNothing()
+    {
+        string text = string.Join('\n', Enumerable.Range(0, 100).Select(i => $"line {i:D3}: the quick brown fox jumps over"));
+        Element field = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () => field = TextField(Signal.Create(text), new TextFieldOptions { Multiline = true }).Width(300),
+            new HeadlessOptions
+            {
+                Width = 400,
+                Height = 300,
+                CaretBlink = false,
+            }
+        );
+        _ = app.PumpAndSettle();
+        _ = app.AccessibilityTree();
+        Assert.True(app.Focus(field));
+        _ = app.PumpAndSettle();
+        int builds = RunsOf(app, field).Builder.Builds;
+
+        void Move(int i)
+        {
+            _ = app.Keyboard.Press(i % 10 < 5 ? Key.Right : Key.Left);
+            app.Pump(TimeSpan.FromMilliseconds(16));
+        }
+
+        Action<int> idle = _ => app.Pump(TimeSpan.FromMilliseconds(16));
+
+        for (int i = 0; i < 100; i++)
+        {
+            Move(i);
+            idle(i);
+        }
+
+        _ = PerformanceAssert.DoesNotAllocate(1_000, Move);
+        _ = PerformanceAssert.DoesNotAllocate(1_000, idle);
+        Assert.Equal(builds, RunsOf(app, field).Builder.Builds);
+    }
+
     private static AccessibilityTextRuns RunsOf(HeadlessApp app, Element field) =>
         app.AccessibilityTree().Find(field.Node)?.TextRuns ?? throw new InvalidOperationException("The field has no text runs.");
 }

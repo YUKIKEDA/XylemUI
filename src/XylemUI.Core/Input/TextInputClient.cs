@@ -50,20 +50,23 @@ internal interface ITextInputClient
     NodeHandle ShownText => default;
 
     /// <summary>
-    /// Gets a value indicating whether the leaf shows the text hidden, as bullets: its runs then give no word starts.
+    /// Gets the text that stands for a password field's text, one bullet for each cluster, which the field's runs give in place of the
+    /// leaf's text whether the leaf shows the text or not, with no word starts and no characters' places; <see langword="null"/> for a
+    /// field that hides nothing.
     /// </summary>
-    bool ShowsHidden => false;
+    string? MaskedText => null;
 
     /// <summary>
-    /// Gets the selection in the positions of the text the leaf shows (<see cref="ShownText"/>): a hidden text's bullets and the
-    /// decorations' ghost texts counted.
+    /// Gets the selection in the positions of the text the runs give: the leaf's (<see cref="ShownText"/>), its bullets and the
+    /// decorations' ghost texts counted, or the clusters of <see cref="MaskedText"/>.
     /// </summary>
     TextSelection ShownSelection => Selection;
 
     /// <summary>
-    /// Selects a range given in the positions of the text the leaf shows, as assistive technology's text selection asks: not an edit.
+    /// Selects a range given in the positions of the text the runs give (<see cref="ShownSelection"/>), as assistive technology's text
+    /// selection asks: not an edit.
     /// </summary>
-    /// <param name="selection">The selection, in the shown text's positions.</param>
+    /// <param name="selection">The selection, in the runs' text's positions.</param>
     void SelectShown(TextSelection selection) => Select(selection);
 
     /// <summary>

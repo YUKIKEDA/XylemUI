@@ -1920,16 +1920,26 @@ internal sealed class AccessibilityTree(UiTree tree)
             Changed(runs.Container);
         }
 
-        bool hidden = client.ShowsHidden;
-        if (runs.Differs(leaf, hidden))
+        // A password field's runs are its bullets, with no word starts and no characters' places, whether its part shows the text or
+        // not (design §4.4.1, question 9).
+        string? masked = client.MaskedText;
+        if (runs.Differs(leaf, masked))
         {
-            runs.Builder.Build(leaf, words: !hidden);
-            runs.Remember(leaf, hidden);
+            if (masked is null)
+            {
+                runs.Builder.Build(leaf, words: true);
+            }
+            else
+            {
+                runs.Builder.BuildMasked(masked, new Rect(0, 0, box.Width, box.Height));
+            }
+
+            runs.Remember(leaf, masked);
             MatchRuns(runs);
         }
 
         TextSelection selection = client.ShownSelection;
-        int length = leaf.Length;
+        int length = masked?.Length ?? leaf.Length;
         (int anchorRun, int anchor) = runs.Builder.Locate(Math.Clamp(selection.Anchor, 0, length));
         (int focusRun, int focus) = runs.Builder.Locate(Math.Clamp(selection.Caret, 0, length));
         var located = new TextRunSelection(runs.Nodes[anchorRun].Id, anchor, runs.Nodes[focusRun].Id, focus);

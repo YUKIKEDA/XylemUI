@@ -702,14 +702,18 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
             AccessKit.NodeSetWordStarts(made, (nuint)words.Length, word);
         }
 
-        fixed (float* position = &MemoryMarshal.GetReference(positions))
+        // A password field's runs give no characters' places: their widths would tell the characters a shown text has.
+        if (!built.Masked)
         {
-            AccessKit.NodeSetCharacterPositions(made, (nuint)positions.Length, position);
-        }
+            fixed (float* position = &MemoryMarshal.GetReference(positions))
+            {
+                AccessKit.NodeSetCharacterPositions(made, (nuint)positions.Length, position);
+            }
 
-        fixed (float* width = &MemoryMarshal.GetReference(widths))
-        {
-            AccessKit.NodeSetCharacterWidths(made, (nuint)widths.Length, width);
+            fixed (float* width = &MemoryMarshal.GetReference(widths))
+            {
+                AccessKit.NodeSetCharacterWidths(made, (nuint)widths.Length, width);
+            }
         }
 
         if (run.ContinuesOnNext && index + 1 < runs.Nodes.Count)
