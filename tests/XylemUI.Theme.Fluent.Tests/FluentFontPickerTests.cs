@@ -124,9 +124,9 @@ public sealed class FluentFontPickerTests
     /// <param name="golden">The golden's name.</param>
     /// <returns>A task that completes when the test ends.</returns>
     [UiTheory]
-    [InlineData(ThemeVariant.Light, "fluent-font-picker-light")]
-    [InlineData(ThemeVariant.Dark, "fluent-font-picker-dark")]
-    [InlineData(ThemeVariant.HighContrast, "fluent-font-picker-high-contrast")]
+    [InlineData(ThemeVariant.Light, "fluent-font-picker-light.png")]
+    [InlineData(ThemeVariant.Dark, "fluent-font-picker-dark.png")]
+    [InlineData(ThemeVariant.HighContrast, "fluent-font-picker-high-contrast.png")]
     public async Task FontPicker_EachVariant_MatchesItsGolden(ThemeVariant variant, string golden)
     {
         SystemAppearance os = variant switch
