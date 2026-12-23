@@ -97,8 +97,9 @@ public sealed class PartGroupsTests
     /// Expected:
     /// - The exit code is 0, and the output ends with "failed: 0".
     /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
     [Fact]
-    public void EveryPart_MadeFirstInItsProcess_BringsItsRowsAndActions()
+    public async Task EveryPart_MadeFirstInItsProcess_BringsItsRowsAndActions()
     {
 #if DEBUG
         const string Configuration = "Debug";
@@ -118,12 +119,13 @@ public sealed class PartGroupsTests
         var start = new ProcessStartInfo("dotnet") { RedirectStandardOutput = true, RedirectStandardError = true };
         start.ArgumentList.Add("exec");
         start.ArgumentList.Add(probe);
+        CancellationToken cancel = TestContext.Current.CancellationToken;
         using Process process = Process.Start(start)!;
-        Task<string> error = process.StandardError.ReadToEndAsync();
-        string output = process.StandardOutput.ReadToEnd();
-        process.WaitForExit();
+        Task<string> error = process.StandardError.ReadToEndAsync(cancel);
+        string output = await process.StandardOutput.ReadToEndAsync(cancel);
+        await process.WaitForExitAsync(cancel);
 
-        Assert.True(process.ExitCode == 0, output + error.Result);
+        Assert.True(process.ExitCode == 0, output + await error);
         Assert.EndsWith("failed: 0", output.TrimEnd(), StringComparison.Ordinal);
     }
 
