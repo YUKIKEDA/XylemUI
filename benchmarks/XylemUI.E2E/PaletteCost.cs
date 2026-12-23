@@ -17,8 +17,9 @@ namespace XylemUI.E2E;
 //
 // Figures, each sample the input's delivery (the search, the sort, and the rows' signals are in it) and the frame it asks for, timed in
 // three stages (*_input_us_p50, *_layout_us_p50, *_draw_us_p50) after 20 unmeasured, of 400 samples, with the 95th percentile and the
-// longest of the sums; *_bytes are the bytes of 1,000 such samples, each counted around its delivery and frame, and *_matches the
-// actions that match after the input, read in a scene of their own, since reading the accessibility tree adds its upkeep to each frame:
+// longest of the sums; *_bytes are the bytes of 1,000 such samples, each counted around its delivery and frame. Read once, in scenes of their own, since the
+// counters and the accessibility tree add their upkeep to each frame: *_matches, the actions listed after the input; *_layouts, the nodes
+// the layout algorithm runs for; and in palette_ *_rows_made and *_titles_written, the rows made and the titles written into rows:
 // - type_first: "e" typed in the empty field; type_more: "o" after "cl"; type_word: "f" after "close "; type_none: "z" after "close",
 //   which no action matches. An untimed Backspace follows each.
 // - erase_last: the Backspace back to the empty field, every action listed again.
@@ -58,26 +59,51 @@ internal static class PaletteCost
             Keystrokes(report, scene, "plain_");
         }
 
-        using (var scene = new PaletteScene(Kind.Primitive))
+        foreach ((Kind kind, string prefix) in new[] { (Kind.Primitive, "palette_"), (Kind.Fluent, "fluent_") })
         {
-            scene.Open();
-            foreach (
-                (string name, string text) in new[]
-                {
-                    ("empty", string.Empty),
-                    ("type_first", "e"),
-                    ("type_more", "clo"),
-                    ("type_word", "close f"),
-                    ("type_none", "closez"),
-                }
-            )
-            {
-                scene.TypeAll(text);
-                report.Number(name + "_matches", scene.Matches());
-            }
+            using var scene = new PaletteScene(kind, counts: true);
+            Counts(report, scene, prefix);
         }
 
         return 0;
+    }
+
+    // What an input makes the engine do, in a scene whose counters no timed scene has: no clock is read, so the load of the machine
+    // changes nothing.
+    private static void Counts(Report report, PaletteScene scene, string prefix)
+    {
+        Write("open", scene.OpenIt);
+        report.Number(prefix + "open_matches", scene.Matches());
+        foreach (
+            (string name, string before, string typed) in new[]
+            {
+                ("type_first", string.Empty, "e"),
+                ("type_more", "cl", "o"),
+                ("type_word", "close ", "f"),
+                ("type_none", "close", "z"),
+            }
+        )
+        {
+            scene.TypeAll(before);
+            Write(name, () => scene.Type(typed));
+            report.Number(prefix + name + "_matches", scene.Matches());
+        }
+
+        scene.TypeAll("e");
+        Write("erase_last", scene.Back);
+        Write("down", () => scene.Press(Key.Down));
+        Write("end", () => scene.Press(Key.End, KeyModifiers.Control));
+
+        void Write(string name, Action deliver)
+        {
+            (int layouts, int rows, int titles) = scene.Count(deliver);
+            report.Number(prefix + name + "_layouts", layouts);
+            if (prefix == "palette_")
+            {
+                report.Number(prefix + name + "_rows_made", rows);
+                report.Number(prefix + name + "_titles_written", titles);
+            }
+        }
     }
 
     private static void Keystrokes(Report report, PaletteScene scene, string prefix)
@@ -200,9 +226,14 @@ internal static class PaletteCost
         private TimeSpan _now = TimeSpan.FromSeconds(1);
         private int _typed;
         private int _highlighted;
+        private int _layouts;
+        private int _rowsMade;
+        private int _titles;
+        private readonly bool _counts;
 
-        public PaletteScene(Kind kind)
+        public PaletteScene(Kind kind, bool counts = false)
         {
+            _counts = counts;
             _context = new TextContext(_fonts);
             _tree = new UiTree(_context);
             _tree.SetTextEditing(TextEditingSettings.Default with { CaretBlink = null });
@@ -357,6 +388,17 @@ internal static class PaletteCost
             return (samples, bytes);
         }
 
+        // The layouts the algorithm runs for a delivery and its frame, the rows it makes, and the titles it writes into rows.
+        public (int Layouts, int RowsMade, int Titles) Count(Action deliver)
+        {
+            (_layouts, _rowsMade, _titles) = (0, 0, 0);
+            _tree.LayoutRunHook = _ => _layouts++;
+            deliver();
+            _frames.RunFrame();
+            _tree.LayoutRunHook = null;
+            return (_layouts, _rowsMade, _titles);
+        }
+
         // The actions listed: the rows Down selects from the first until the selection stays, by the names assistive technology reads;
         // 0 when the palette shows that nothing matches.
         public int Matches()
@@ -426,6 +468,16 @@ internal static class PaletteCost
                 {
                     // A highlight reads the positions when they change.
                     _ = Effect.Create(() => _highlighted += row.Matches.Get().Count);
+                    if (_counts)
+                    {
+                        _rowsMade++;
+                        _ = Effect.Create(() =>
+                        {
+                            _ = row.Title.Get();
+                            _titles++;
+                        });
+                    }
+
                     return Box(Elements.Text(row.Title.Get)).Height(32).Selected(Look);
                 },
             };

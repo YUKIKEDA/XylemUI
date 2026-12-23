@@ -67,7 +67,8 @@ public sealed record CommandPaletteOptions
     /// <summary>
     /// Gets the namespaces, the part of an action's name before its first <c>::</c>, whose actions the palette does not list; by
     /// default those of every action that the engine and the primitives bring to work a part (<c>focus</c>, <c>commandbar</c>,
-    /// <c>tree</c>), without <c>text</c>, whose actions edit a text (Copy, Undo). An app that hides more keeps the default ones by
+    /// <c>tree</c>), without <c>text</c>, whose actions edit a text (Copy, Undo). A namespace hides an app's own actions too: an app
+    /// that names one <c>search::Everywhere</c> or <c>list::Sort</c> gives it another namespace, or gives a list here. An app that hides more keeps the default ones by
     /// <c>[.. new CommandPaletteOptions().HiddenNamespaces, "internal"]</c>.
     /// </summary>
     public IReadOnlyList<string> HiddenNamespaces { get; init; } = PartNamespaces;
