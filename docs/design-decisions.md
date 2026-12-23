@@ -4388,6 +4388,24 @@ Rejected:
   - `text` の組だけを、モジュール初期化子で全部の時と同じく登録する。どのアプリにも入り、ほかの組には同じ問題が残る
   - まだ作っていない部品の動作を `TryCreate` で作ろうとした時に、例外を投げる。パレットが開くたびに、まだ作っていない部品の名前の数だけ例外を受ける
 
+## アプリのメニューのデータ（行 B8 の実装の 6 つ目、Issue #1324）
+
+Decision（提案（オーナーの確認待ち）、PR #1645。設計書 §13.1「アプリのメニューのデータ」）:
+  アプリのメニューを、項目の record（`AppMenuAction`・`AppMenuCommand`・`AppSubmenu`・`AppMenuSeparator`）で書く。窓の中のメニューバー、トレイのメニュー、macOS のメニューバーは同じデータから作る。
+  動作のある項目は、メニューを開いた時の `CanDispatch` だけで使えるかを決める。動作の無い項目とサブメニューは `Enabled`（既定 true）で決める。
+  トレイは、アプリの段の `XylemApp.OnAction` の受け手に聞く。アプリが書いた題名は `_` の印でアクセスキーを持ち、動作から取った題名は印を持たない。
+
+Reason:
+  今の `MenuItem(IAction, …)` と `SubmenuItem(…, enabled)` と同じ決まりにすれば、動作のある項目が「使えない」を言う道は `OnAction` の `can` だけになる（Issue #818 の決定）。
+  トレイのメニューを出す時、アプリの窓にはフォーカスが無く、窓が 1 つも無いこともある。
+
+Rejected:
+  - データの `Enabled` と動作の `CanDispatch` を両方使い、両方が true の時だけ使える形（Avalonia 12.1.4 の `NativeMenuItem.cs` 140〜148・166〜172 行目、WinUI の `MenuFlyoutItem_Partial.cpp` 652〜666 行目）。動作のある項目が「使えない」を言う道が 2 つになり、`OnAction` の `can` と食い違う
+  - 呼ぶ物があれば使える形（Flutter 3.47.8 の `platform_menu_bar.dart` 400・718・821 行目）。受け手の無い動作の項目が、使える見た目のまま何もしない
+  - データにキーを書く形。キーマップと食い違った時に、どちらも正しく見える
+  - トレイの `CanDispatch` を、最後に使った窓のフォーカスから聞く形。同じ項目が、どの窓を最後に使ったかで使えたり使えなかったりする
+  - 小文字の引数の positional record（`record AppMenuAction(IAction action)`）。引数も公開の property になる。`CommandBarItem` と同じく、コンストラクターを書く形にした（PR #1645 のレビュー）
+
 ## 表の選んだ行の見た目（行 B4 の実装の 13c）
 
 Decision（2026-12-23 にオーナーが推奨の案を選んで決定。記録は [Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7977088267)）:
