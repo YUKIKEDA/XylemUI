@@ -1429,7 +1429,7 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
                     try
                     {
                         element = _render(value);
-                        ErrorNode.Verify(_tree, element, "A row of VirtualFor must return a node of the same tree with no parent.");
+                        ErrorNode.Verify(_tree, element, "A row of VirtualFor must return a node of the same tree with no parent.", _box);
                     }
                     catch (Exception exception) when (exception is not InvariantViolationException)
                     {

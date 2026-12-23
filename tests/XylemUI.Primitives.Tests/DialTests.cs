@@ -591,6 +591,43 @@ public sealed class DialTests
         Assert.Equal(expected, seen.ConvertAll(v => Math.Round(v, 6)));
     }
 
+    /// <summary>
+    /// A step of which ten are above the largest double gives a finite large step, and Page Up goes to the end of the range
+    /// (Issue #1181).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A dial at 0 from -1e308 to 1e308 with the step 5e307 and no large step.
+    ///
+    /// Steps:
+    /// - Read the accessibility range; press Page Up.
+    ///
+    /// Expected:
+    /// - The large step is the largest double; the value is 1e308.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task HugeStep_HasAFiniteLargeStep()
+    {
+        var value = Signal.Create(0.0);
+        await using Scene scene = await Scene.StartAsync(
+            value,
+            new DialOptions
+            {
+                Minimum = -1e308,
+                Maximum = 1e308,
+                Step = 5e307,
+            }
+        );
+
+        SemanticsRange read = scene.App.AccessibilityOf(scene.Dial).Range!.Value;
+        _ = scene.App.Focus(scene.Dial);
+        _ = scene.App.Keyboard.Press(Key.PageUp);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal((5e307, double.MaxValue, 1e308), (read.Step, read.LargeStep, value.Peek()));
+    }
+
     // A dial whose face is a 100 × 100 box at (0, 0) that reads the value in its draw function, with a count of its ends of a change.
     private sealed class Scene : IAsyncDisposable
     {

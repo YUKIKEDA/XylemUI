@@ -957,6 +957,9 @@ Decision（PR #1061 の 2 回目の問い 1・2、オーナーが決定。https:
 Decision（Issue #1450、PR #1454 のオーナーの決定、https://github.com/YUKIKEDA/XylemUI/pull/1454#issuecomment-7868348619 ）:
   ToggleSplitButton では、フォーカスを持つ親の節も中の主の部分も、トグルの状態を持つ（Fluent v8 の形、fluentui `f9720c35` の `packages/react/src/components/Button/BaseButton.tsx` 251・633 行目）。親は Toggle と ExpandCollapse の両方を出す（設計書 §13.1「SplitButton と ToggleSplitButton の a11y」）。
 
+Decision（Issue #1707、PR #1721 のオーナーの決定、https://github.com/YUKIKEDA/XylemUI/pull/1721#issuecomment-7988471219 ）:
+  同じボタンを Space とポインタで重ねて押した時は、先に押した方だけが効く。Button のほか、RepeatButton と HoldButton も同じである。WinUI `3f2cbed9` も、ポインタを捕まえている間の Space を無視し（`ButtonBaseKeyProcess.h` の `KeyDown`）、Space が押されている間のポインタの離しで Click を起こさない（`ButtonBase_Partial.cpp` 757 行目）。
+
 Reason:
   動作を今受けられるかを、Flutter（`Action.isEnabled`、3.47.8 の `packages/flutter/lib/src/widgets/actions.dart` 267 行目）と Avalonia（`ICommand.CanExecute`、12.1.4 の `src/Avalonia.Controls/Button.cs` 205・371 行目が読む）は、どのパッケージの部品にも公開する。B1 の部品だけが内部の口を使うと、ほかのパッケージの部品は同じ部品を同じ費用で作れない。
   ToggleSplitButton の親にもトグルの状態を持たせるのは、スクリーンリーダーがフォーカスのある親を読むからである。子だけが状態を持っていた時、NVDA 2026.3.2 は Space で変わった状態を読まなかった（Issue #1450）。WinUI の `ToggleSplitButtonAutomationPeer` も、フォーカスを持つ 1 つの節に Toggle と ExpandCollapse を出す（microsoft-ui-xaml `3f2cbed9` の `controls/dev/SplitButton/ToggleSplitButtonAutomationPeer.cpp` 19〜28 行目）。
@@ -1009,6 +1012,7 @@ Rejected:
   - フレームの時計で動く RepeatButton を、時機を過ぎた最初のフレームで呼ぶ（早めの許しを置かない。WinUI と Avalonia の「早く呼ばない」形）（フレームの時刻は vblank の揺れで時機のわずか手前に来ることがあり、60 Hz で 33 ms の間隔が 3 フレーム後の 50 ms に揺れる。オーナーが引っかかりとして見た揺れが戻る。WinUI と Avalonia はタイマーで数えるので、この揺れを持たない。PR #1122 の問 15、2026-12-07 にオーナーが (a) に決めた。[PR #1122 のコメント 7468163567](https://github.com/YUKIKEDA/XylemUI/pull/1122#issuecomment-7468163567)）
   - 同じく、次の時機を前の時機に間隔を足して決める（`_due += interval`）（平均の速さは間隔どおりになるが、フレームが落ちた後に遅れを取り戻そうとして続けて呼ぶ。WinUI は刻みの後に SetTimer を掛け直し（microsoft-ui-xaml `63a885f` の `dxaml/xcp/dxaml/lib/TimelineTimer.cpp` 86〜107 行目）、Avalonia は `DueTimeInMs = Now + interval` とする（`src/Avalonia.Base/Threading/DispatcherTimer.cs` 288〜312 行目）。どちらも遅れを取り戻さない。同じ問 15）
   - ToggleSplitButton を、WinUI と同じく中の主の部分を読み上げの対象から外し、1 つの節にする（WinUI の `SplitButton.xaml` 227 行目の `AccessibilityView="Raw"`）。外すと、名前を主の部分から `LabelledBy` で取る今の仕組みと、SplitButton との組み立ての対称が変わる。Fluent v8 は外側と中の両方に `aria-pressed` を付けるので、今の 2 つの節のまま親にも状態を持たせれば足りる。Issue #1450、PR #1454 のオーナーの決定、https://github.com/YUKIKEDA/XylemUI/pull/1454#issuecomment-7868348619 ）
+  - Space とポインタで重ねて押した時、それぞれの押下を 1 回と数える（Avalonia 12.1.4 の `src/Avalonia.Controls/Button.cs` 333〜347 行目と 439〜454 行目。`OnKeyUp` は `IsPressed` を見ずに `OnClick` を呼ぶので、2 回になり得る）（送信や削除のボタンが、重ね押しで 2 回動く。Issue #1707、PR #1721 のオーナーの決定、https://github.com/YUKIKEDA/XylemUI/pull/1721#issuecomment-7988471219 ）
 
 ---
 
@@ -4135,6 +4139,19 @@ Rejected:
   - `TableOptions.TextOf` を黙って無視する（渡した関数が使われないことに気づけない。問い 4）
   - 行の箱の役を None にする（箱が a11y の木から外れ、根の行の入れ子と根の数が切れる。試して確かめた。問い 5）
 
+## 列で階層を見せる一覧の見た目（行 B4 の実装の 13d）
+
+Decision（2026-12-23 にオーナーが決定、[Issue #1323 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1323#issuecomment-7982251128)。設計書 §13.1「列で階層を見せる一覧の値」）:
+  Fluent の見た目は、WinUI で作られた Files アプリの列の表示に合わせる。列の幅は 200、列の右に太さ 1 の線、列の中の左右の余白は 8、子を持つ行の右端に 12 の山形の印。道筋の最後の節の行（今の行）は地と左の短い棒、途中の行は地だけにする。行そのものを 13a の一覧の行にすることと、途中の行のホバーと押下の地は、提案（オーナーの確認待ち）である。
+
+Reason:
+  WinUI にも Fluent v9 にもこの部品は無い。Files は WinUI の `ListViewItem` で列を作るので、行の見た目が 13a とそろう（`ColumnsLayoutPage.xaml` 17〜23 行目、`ColumnLayoutPage.xaml` 196・350〜358 行目）。途中の行の見せ方も Files と同じである（`ColumnLayoutPage.xaml` 150〜152 行目の `PathTracedRowStyle`）。
+
+Rejected:
+  - 手本を置かず、今の一覧を並べる（幅は前の提案の 220、線と印の値は提案で決める）。値の出所が無い
+  - Qt の `QColumnView`。描き方を OS のスタイルに任せ、Fluent の値を持たない
+  - 道筋の行をすべて同じ選んだ見た目にする。公開の API は増えないが、どの行が今の行かが見えない
+
 ## PropertyGrid と設定の行の形（行 B4 の実装の 11）
 
 Decision（実装の 11 番目の PR #1496 の問い 1〜13。2026-12-21 にオーナーがすべて推奨の案を選んで決定。記録は [PR #1496 のコメント 7897228475](https://github.com/YUKIKEDA/XylemUI/pull/1496#issuecomment-7897228475)）:
@@ -4390,6 +4407,18 @@ Rejected:
   - run の id を行の番号から作る（作り手が退けた案。問い 7）。Enter の時間は鍵の id と同じ桁だったが、下の run のすべての文字が変わったことになり、adapter が TextChanged を出す
   - スクロールのたびに run の変形を全部書き直す（作り手が退けた案。問い 8）。1 万行の欄で、1 行のスクロールが 6〜12 ms かかった。入れ物の節を置くと 9〜28 µs になった（spike `spike/p02g2-textruns`、設計書 §4.4.1「run の形」）
 
+## 色の選択のテーマ（行 B2b）
+
+Decision（2026-12-23。見本の箱と不透明度の既定は、オーナーが決定（17）で決めた。[Issue #1595 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1595#issuecomment-7974525929)）:
+  `Fluent.ColorPicker` は、既定で見本の箱を出し、不透明度のスライダーと欄は出さない。不透明度を出さない時も、値の透明度はそのまま残す。16 進の欄で打った 3 桁と 6 桁は、今の透明度を残す。
+
+Reason:
+  スライダーと色の面は、値の透明度を変えない（WinUI も値の透明度を持ち続ける。`ColorPicker.cpp` 319 行目）。16 進の欄だけが透明度を 1 にすると、アプリの透明度が、利用者が打った時だけ消え、引いた時には消えない。
+
+Rejected:
+  - 不透明度を出さない時に、16 進の欄で打った色を不透明にする（WinUI の形。`ColorPicker.cpp` 990 行目で 6 桁として読み、1001 行目で透明度を 1 にする）。テーマから Primitive の欄に internal の設定を渡して切り替える案も、この形と一緒に退けた
+  - 色の面と、RGB と HSV を切り替える欄を、読み上げで「色」/ Color と「色の表し方」/ Color format と呼ぶ。WinUI の ColorPicker と違う言葉になる。「カラー ピッカー」/ Color picker と「カラー モデル」/ Color model をオーナーが選んだ（[2026-12-23 の決定](https://github.com/YUKIKEDA/XylemUI/pull/1632#issuecomment-7979978462)）
+
 ## OS の統合（行 D6）
 
 Decision（2026-12-23 にオーナーが決定。問い 1〜8 は [Issue #164 のコメント 7975442041](https://github.com/YUKIKEDA/XylemUI/issues/164#issuecomment-7975442041)、問い 9〜12 は [コメント 7975609777](https://github.com/YUKIKEDA/XylemUI/issues/164#issuecomment-7975609777)）:
@@ -4486,3 +4515,14 @@ Rejected:
   - 線を、行の下端に重ねた絶対位置の子で描く。作る行のたびにノードが 1 つ増え、スクロールの道で作る
   - 枠線を足したまま、間隔を 33 にする。WinUI より 1 だけ広い
   - 文字のセルの余白（上 5・下 7）を使う。セルが文字かどうかを表が知る口が要り、公開の API が増える
+
+---
+
+## アナライザー XYLEM120 の `await using`
+
+Decision（Issue #1186、PR #1694 でオーナーが決定: https://github.com/YUKIKEDA/XylemUI/pull/1694#issuecomment-7986779292 ）:
+  `await using` を、資源の終わりで `DisposeAsync` を await するものとして数える。文の後と、宣言を含むブロックが閉じた後に書いた呼び出しを知らせる（設計書 §2.2「アナライザー」）。
+Reason:
+  `await using (Open()) { } _ = Box();` の `Box()` は、`DisposeAsync` を await した後の継続で走る。継続には今のスコープが無いので、要素の生成は `InvalidOperationException` を投げる。数えないと、この誤りがビルドで見つからない。
+Rejected:
+  - `await using` を数えない（A1 の実装の Grill、Issue #850 の形。「破棄はスコープの終わりに走る」としていたが、スコープの終わりは `await` で、その後に書いた呼び出しは継続で走る）

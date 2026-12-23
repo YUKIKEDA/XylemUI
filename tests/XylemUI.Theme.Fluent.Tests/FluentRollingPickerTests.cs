@@ -595,7 +595,7 @@ public sealed class FluentRollingPickerTests
         Color? TextColor(string text)
         {
             NodeHandle at = Leaves(calendar.Node).Single(n => app.Tree.Nodes.GetRef(n).Text is { } leaf && leaf.Text.ToString() == text);
-            Color? color = app.Tree.Nodes.GetRef(at).Text!.Color;
+            Color? color = app.Tree.Nodes.GetRef(at).Text!.Color ?? app.Tree.Nodes.GetRef(at).Visual?.Foreground;
             while (color is null)
             {
                 at = app.Tree.Nodes.GetRef(at).Parent;

@@ -59,39 +59,27 @@ public static partial class Fluent
         return KeyBoxes(root => root.KeyBindingFor(action, from) is { } binding ? [.. binding.Keystrokes] : []);
     }
 
-    // The boxes of the steps that steps reads, given the root, in a row that takes them again when what steps reads changes.
-    private static Element KeyBoxes(Func<Element, Keystroke[]> steps)
+    // The boxes of the steps that steps reads, given the root, in a row that takes them again when what steps reads changes; then those
+    // of the modifiers held with no key yet, which a shortcut input shows and the text does not have.
+    private static Element KeyBoxes(Func<Element, Keystroke[]> steps, IReadOnlySignal<KeyModifiers>? held = null)
     {
         IReadOnlySignal<FluentTheme> theme = FluentTheme.UseForControl();
         IReadOnlySignal<PrimitiveStrings> strings = PrimitiveStrings.Use();
         Element root = Elements.Row().AlignItems(AlignItems.Center);
         Computed<Keystroke[]> shown = Computed.Create(() => steps(root));
-        Computed<IReadOnlyList<KeyCap>> caps = Computed.Create<IReadOnlyList<KeyCap>>(() => KeyCaps(shown.Get(), strings.Get()));
+        Computed<IReadOnlyList<KeyCap>> caps = Computed.Create<IReadOnlyList<KeyCap>>(() =>
+            KeyCaps(shown.Get(), held?.Get() ?? KeyModifiers.None, strings.Get())
+        );
         _ = root.For(caps, static cap => cap.Index, cap => KeyBox(theme, cap));
-        _ = root.Accessible(Computed.Create(() => new AccessibilityInfo { Role = SemanticsRole.Text, Name = KeyText(shown.Get(), strings.Get()) }));
+        _ = root.Accessible(
+            Computed.Create(() => new AccessibilityInfo { Role = SemanticsRole.Text, Name = Primitive.ShortcutText(shown.Get(), strings.Get()) })
+        );
         return root;
     }
 
-    // The whole text, as a menu shows it.
-    private static string KeyText(Keystroke[] steps, PrimitiveStrings strings)
-    {
-        var text = new System.Text.StringBuilder();
-        for (int i = 0; i < steps.Length; i++)
-        {
-            if (i > 0)
-            {
-                _ = text.Append(' ');
-            }
-
-            _ = text.Append(steps[i].ToDisplayString(strings));
-        }
-
-        return text.ToString();
-    }
-
-    // A box for each modifier and for the key of each step, with the names and in the order the display text has them
-    // (KeyDisplayExtensions.AddKeyNames).
-    private static KeyCap[] KeyCaps(Keystroke[] steps, PrimitiveStrings strings)
+    // A box for each modifier and for the key of each step, then for each modifier held, with the names and in the order the display
+    // text has them (KeyDisplayExtensions.AddKeyNames).
+    private static KeyCap[] KeyCaps(Keystroke[] steps, KeyModifiers held, PrimitiveStrings strings)
     {
         var caps = new List<KeyCap>();
         var names = new List<string>(5);
@@ -99,13 +87,21 @@ public static partial class Fluent
         {
             names.Clear();
             KeyDisplayExtensions.AddKeyNames(step, strings, names);
+            Add();
+        }
+
+        names.Clear();
+        KeyDisplayExtensions.AddModifierNames(held, strings, names);
+        Add();
+        return [.. caps];
+
+        void Add()
+        {
             for (int i = 0; i < names.Count; i++)
             {
                 caps.Add(new KeyCap(caps.Count, names[i], StartsStep: i == 0 && caps.Count > 0));
             }
         }
-
-        return [.. caps];
     }
 
     // One box, after a room of spacingHorizontalXS from the box before it, or spacingHorizontalS when it starts a step. The box is

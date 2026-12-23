@@ -419,6 +419,12 @@ public static partial class Fluent
         return look;
     }
 
+    // A box's own chevron, dressed as the open button. The icon is a text leaf, whose own color wins over the color its states give
+    // (design §5.0, "The color of text"), so it is put in a box that takes the colors and passes them down: the icon itself would keep
+    // its rest color while disabled (Issue #1658).
+    private static Element OpenChevron(IReadOnlySignal<FluentTheme> theme, InputSize size) =>
+        OpenButton(theme, Elements.Box(Primitive.Icon(ChevronGlyph(size))), size);
+
     // C's expand icon (lines 228 to 262): colorNeutralStrokeAccessible, colorNeutralForegroundDisabled while disabled, with the hand
     // over it. The room before it is the box's gap and the text's room, spacingHorizontalXXS each, as C's column gap and margin are.
     // Compact's box leaves 22 inside its border, which the large size's icon of 24 passes by 1 on each side. The margin is written when

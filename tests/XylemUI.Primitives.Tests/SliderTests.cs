@@ -1112,6 +1112,43 @@ public sealed class SliderTests
     }
 
     /// <summary>
+    /// A step of which ten are above the largest double gives a finite large step, and Page Up goes to the end of the range
+    /// (Issue #1181).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A slider at 0 from -1e308 to 1e308 with the step 5e307 and no large step.
+    ///
+    /// Steps:
+    /// - Read the accessibility range; press Page Up.
+    ///
+    /// Expected:
+    /// - The large step is the largest double; the value is 1e308.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task HugeStep_HasAFiniteLargeStep()
+    {
+        var value = Signal.Create(0.0);
+        await using Scene scene = await Scene.StartAsync(
+            value,
+            new SliderOptions
+            {
+                Minimum = -1e308,
+                Maximum = 1e308,
+                Step = 5e307,
+            }
+        );
+
+        SemanticsRange read = scene.App.AccessibilityOf(scene.Thumb).Range!.Value;
+        _ = scene.App.Focus(scene.Thumb);
+        _ = scene.App.Keyboard.Press(Key.PageUp);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal((5e307, double.MaxValue, 1e308), (read.Step, read.LargeStep, value.Peek()));
+    }
+
+    /// <summary>
     /// A step so small that the number of steps in the range is above the largest double leaves the value where the user puts it.
     /// </summary>
     /// <remarks>
