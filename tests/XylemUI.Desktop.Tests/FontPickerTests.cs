@@ -203,7 +203,6 @@ public sealed class FontPickerTests
         {
             _ = picker.App.Keyboard.Press((i & 1) == 0 ? Key.Down : Key.Up);
             _ = picker.App.PumpAndSettle();
-            picker.App.Pump();
         }
 
         for (int i = 0; i < 100; i++)
