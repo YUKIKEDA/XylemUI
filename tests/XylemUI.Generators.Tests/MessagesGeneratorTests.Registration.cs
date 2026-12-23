@@ -14,6 +14,13 @@ public sealed partial class MessagesGeneratorTests
 
     private const string Main = "public static class Program { public static void Main() { } }";
 
+    // Translations of LibStrings with the template's copy in their own folder.
+    private const string Translated =
+        "[assembly: XylemUI.MessageTranslations(typeof(Lib.LibStrings), Directory = \"l10n\", TemplateDirectory = \"l10n\")]";
+
+    // An app that declares a locale its references give.
+    private const string Locales = "[assembly: XylemUI.MessageLocales(\"ja\")]\n" + Main;
+
     private static readonly string LibraryProject = Path.Combine(Path.GetTempPath(), "xylemui-messages", "Lib");
 
     private static readonly string TranslationsProject = Path.Combine(Path.GetTempPath(), "xylemui-messages", "Tr");
@@ -1066,30 +1073,54 @@ public sealed partial class MessagesGeneratorTests
     }
 
     /// <summary>
-    /// A second run after an edit above the dictionary's attribute, which moves it and changes nothing the output says, gives the
-    /// output from the cache: what the output reads holds no place in the source.
+    /// A second run after an edit above an assembly's attribute of the messages, which moves it and changes nothing the output
+    /// says, gives the output from the cache: what the output reads holds no place in the source.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - The library Demo.Lib with LibStrings of en (the template) and ja, with the generator's steps tracked.
+    /// - For each row, with the generator's steps tracked: the library Demo.Lib with <c>[assembly: Messages]</c> of LibStrings of
+    ///   en (the template) and ja; translations Demo.Tr with <c>[assembly: MessageTranslations]</c> of LibStrings, of en and zh;
+    ///   the app Demo.App with <c>[assembly: MessageLocales("ja")]</c> that references the library of en and ja.
     ///
     /// Steps:
     /// - Run the generator; put a comment line above the attribute; run it again.
     ///
     /// Expected:
-    /// - The second run's output steps are <c>Cached</c> or <c>Unchanged</c>, not <c>Modified</c> or <c>New</c>.
+    /// - The first run reports nothing. The second run's output steps are <c>Cached</c> or <c>Unchanged</c>, not
+    ///   <c>Modified</c> or <c>New</c>.
     /// </remarks>
-    [Fact]
-    public void EditAboveTheDeclaration_DoesNotWriteItAgain()
+    /// <param name="attribute">The attribute's name.</param>
+    [Theory]
+    [InlineData("Messages")]
+    [InlineData("MessageTranslations")]
+    [InlineData("MessageLocales")]
+    public void EditAboveTheAttribute_DoesNotWriteItAgain(string attribute)
     {
-        (string Name, string Text)[] files = [("lib_en.arb", Text("en", "Library")), ("lib_ja.arb", Text("ja", "ライブラリ"))];
-        CSharpCompilation compilation = Compile("Demo.Lib", OutputKind.DynamicallyLinkedLibrary, LibraryDeclaration, []);
-        GeneratorDriver driver = Driver(LibraryProject, "Lib", files, track: true);
-        driver = driver.RunGenerators(compilation, TestContext.Current.CancellationToken);
+        (string Name, string Text)[] english = [("lib_en.arb", Text("en", "Library"))];
+        (string Name, string Text)[] both = [.. english, ("lib_ja.arb", Text("ja", "ライブラリ"))];
+        (string Source, CSharpCompilation Compilation, GeneratorDriver Driver) setup = attribute switch
+        {
+            "Messages" => (
+                LibraryDeclaration,
+                Compile("Demo.Lib", OutputKind.DynamicallyLinkedLibrary, LibraryDeclaration, []),
+                Driver(LibraryProject, "Lib", both, track: true)
+            ),
+            "MessageTranslations" => (
+                Translated,
+                Compile("Demo.Tr", OutputKind.DynamicallyLinkedLibrary, Translated, [Library(english).Compilation.ToMetadataReference()]),
+                Driver(TranslationsProject, "Tr", [("tr_en.arb", Text("en", "Library")), ("tr_zh.arb", Text("zh", "库"))], track: true)
+            ),
+            _ => (
+                Locales,
+                Compile("Demo.App", OutputKind.ConsoleApplication, Locales, [Library(both).Compilation.ToMetadataReference()]),
+                Driver(Project, "Demo", [], track: true)
+            ),
+        };
+        GeneratorDriver driver = setup.Driver.RunGenerators(setup.Compilation, TestContext.Current.CancellationToken);
         Assert.Empty(driver.GetRunResult().Diagnostics);
-        CSharpCompilation edited = compilation.ReplaceSyntaxTree(
-            Assert.Single(compilation.SyntaxTrees),
-            CSharpSyntaxTree.ParseText("// A comment.\n" + LibraryDeclaration, Options, cancellationToken: TestContext.Current.CancellationToken)
+        CSharpCompilation edited = setup.Compilation.ReplaceSyntaxTree(
+            Assert.Single(setup.Compilation.SyntaxTrees),
+            CSharpSyntaxTree.ParseText("// A comment.\n" + setup.Source, Options, cancellationToken: TestContext.Current.CancellationToken)
         );
 
         driver = driver.RunGenerators(edited, TestContext.Current.CancellationToken);

@@ -646,33 +646,46 @@ public sealed class ActionTableGeneratorTests
     }
 
     /// <summary>
-    /// A second run after an edit above the actions, which moves them and changes nothing the table says, gives the table from the
-    /// cache: what the output reads holds no place in the source.
+    /// A second run after an edit above the actions or the window's theme, which moves them and changes nothing the table says,
+    /// gives the table from the cache: what the output reads holds no place in the source.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - The library of the first test, with the generator's steps tracked.
+    /// - For each row, with the generator's steps tracked: the library of the first test; an app with
+    ///   <c>[assembly: WindowTheme]</c> of the Fluent theme's root.
     ///
     /// Steps:
-    /// - Run the generator; put a comment line above the library's first line; run it again.
+    /// - Run the generator; put a comment line above the source's first line; run it again.
     ///
     /// Expected:
     /// - The second run's output steps are <c>Cached</c> or <c>Unchanged</c>, not <c>Modified</c> or <c>New</c>.
     /// </remarks>
-    [Fact]
-    public void EditAboveTheActions_DoesNotWriteTheTableAgain()
+    /// <param name="app">Whether the source is the app with the window's theme, not the library of actions.</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void EditAbove_DoesNotWriteTheTableAgain(bool app)
     {
-        CSharpCompilation compilation = Compile("Demo.Lib", OutputKind.DynamicallyLinkedLibrary, TwoActions);
+        string source = app ? FluentTheme + AppMain : TwoActions;
+        CSharpCompilation compilation = app
+            ? Compile(
+                "Demo.App",
+                OutputKind.ConsoleApplication,
+                source,
+                Run("XylemUI.Theme.Fluent", OutputKind.DynamicallyLinkedLibrary, ThemeLibrary).Emit()
+            )
+            : Compile("Demo.Lib", OutputKind.DynamicallyLinkedLibrary, source);
         GeneratorDriver driver = CSharpGeneratorDriver.Create(
             [new ActionTableGenerator().AsSourceGenerator()],
             parseOptions: Options,
             driverOptions: new GeneratorDriverOptions(IncrementalGeneratorOutputKind.None, trackIncrementalGeneratorSteps: true)
         );
         driver = driver.RunGenerators(compilation, TestContext.Current.CancellationToken);
+        Assert.Empty(driver.GetRunResult().Diagnostics);
         SyntaxTree tree = Assert.Single(compilation.SyntaxTrees);
         CSharpCompilation edited = compilation.ReplaceSyntaxTree(
             tree,
-            CSharpSyntaxTree.ParseText("// A comment.\n" + TwoActions, Options, cancellationToken: TestContext.Current.CancellationToken)
+            CSharpSyntaxTree.ParseText("// A comment.\n" + source, Options, cancellationToken: TestContext.Current.CancellationToken)
         );
 
         driver = driver.RunGenerators(edited, TestContext.Current.CancellationToken);
