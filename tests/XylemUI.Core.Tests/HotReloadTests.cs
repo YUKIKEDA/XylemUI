@@ -169,13 +169,13 @@ public sealed class HotReloadTests
                     row =>
                     {
                         var mark = Signal.Create(0);
-                        rows[row.Peek()] = mark;
+                        rows[row.Get()] = mark;
                         return Box().Height(20);
                     },
                     state
                 )
         );
-        state.ScrollToIndex(30, ScrollAlign.Start);
+        state.ScrollToIndex(30, ScrollAlign.Top);
         _ = app.PumpAndSettle();
         var first = new Dictionary<int, Signal<int>>(rows);
         rows.Clear();
