@@ -203,6 +203,65 @@ public sealed class EmojiPickerTests
     }
 
     /// <summary>
+    /// A touch opens the skin tones by a long press on the cell, whose release picks nothing; a tap on a tone picks it. A touch that
+    /// moves first, as a scroll does, opens none, and a tap on the cell picks the emoji.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A picker searched for "waving", so that the hand is the first cell.
+    ///
+    /// Steps:
+    /// - A touch down on the hand; pump 499 ms; pump 1 ms; release. Tap the medium tone.
+    /// - A touch down on the hand; move by 30; pump 600 ms; release. Tap the hand.
+    ///
+    /// Expected:
+    /// - No popup at 499 ms, one at 500 ms and after the release with nothing picked; then the hand with the medium skin tone.
+    /// - No popup for the touch that moved; then the hand.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task SkinTones_OpenByALongPressOfATouch()
+    {
+        var picked = new List<string>();
+        await using Scene scene = await Scene.StartAsync(picked.Add);
+        scene.Type("waving");
+        Element cell = scene.Cell("waving hand");
+        var popups = new List<int>();
+
+        scene.Touch(PointerInputKind.Down, cell);
+        scene.App.Pump(TimeSpan.FromMilliseconds(499));
+        popups.Add(scene.App.Popups.Count);
+        scene.App.Pump(TimeSpan.FromMilliseconds(1));
+        popups.Add(scene.App.Popups.Count);
+        scene.Touch(PointerInputKind.Up, cell);
+        _ = scene.App.PumpAndSettle();
+        popups.Add(scene.App.Popups.Count);
+        Assert.Equal([0, 1, 1], popups);
+        Assert.Empty(picked);
+
+        Element tone = scene.Cell("waving hand: medium skin tone");
+        scene.Touch(PointerInputKind.Down, tone);
+        scene.Touch(PointerInputKind.Up, tone);
+        _ = scene.App.PumpAndSettle();
+        Assert.Equal([MediumHand], picked);
+        Assert.Empty(scene.App.Popups);
+
+        scene.Touch(PointerInputKind.Down, cell);
+        scene.Touch(PointerInputKind.Move, cell, 30);
+        scene.App.Pump(TimeSpan.FromMilliseconds(600));
+        Assert.Empty(scene.App.Popups);
+        scene.Touch(PointerInputKind.Up, cell, 30);
+        _ = scene.App.PumpAndSettle();
+        picked.Clear();
+
+        cell = scene.Cell("waving hand");
+        scene.Touch(PointerInputKind.Down, cell);
+        scene.Touch(PointerInputKind.Up, cell);
+        _ = scene.App.PumpAndSettle();
+        Assert.Equal([Hand], picked);
+    }
+
+    /// <summary>
     /// The picker has one list of skin tones for all its cells: assistive technology's Expand on a cell opens it against that cell,
     /// with that emoji's tones, also while it is open against another, and Collapse on a cell it is not open against leaves it.
     /// </summary>
@@ -609,6 +668,25 @@ public sealed class EmojiPickerTests
         public bool IsDisabled(Element button) => App.AccessibilityOf(button).IsDisabled;
 
         private Handle<UiNode> Row => App.FindByRole(SemanticsRole.Toolbar)[0].Node;
+
+        // A touch's input at the middle of a node, moved down by some pixels.
+        public void Touch(PointerInputKind kind, Element node, int down = 0)
+        {
+            Rect box = App.Tree.WindowBoxOf(node.Node);
+            App.Input.Handle(
+                new PointerInput(
+                    kind,
+                    (int)(box.X + (box.Width / 2)),
+                    (int)(box.Y + (box.Height / 2)) + down,
+                    kind == PointerInputKind.Move ? PointerButton.None : PointerButton.Left,
+                    kind == PointerInputKind.Up ? PointerButtons.None : PointerButtons.Left,
+                    KeyModifiers.None,
+                    kind == PointerInputKind.Down ? 1 : 0,
+                    App.Time.Elapsed,
+                    PointerType.Touch
+                )
+            );
+        }
 
         public Element Cell(string name) => App.FindByRole(SemanticsRole.ListItem, name)[0];
 

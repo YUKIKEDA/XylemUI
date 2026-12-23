@@ -77,7 +77,7 @@ public static partial class Primitive
                 Cell,
                 GroupOfItem,
                 GroupHeader,
-                new ListBoxOptions<int, int> { OnInvoke = item => Pick(IndexOf(item), ToneOf(item)), ScrollBars = _dress?.ScrollBars }
+                new ListBoxOptions<int, int> { OnInvoke = Invoke, ScrollBars = _dress?.ScrollBars }
             );
             Element grid = WithTones(_grid.Tiled(new TileLayout { MinTileExtent = CellSize, TileExtent = CellSize }).Build());
             _tree.SetStyle(grid.Node, _tree.Nodes.GetRef(grid.Node).Layout.Style with { FlexGrow = 1, MinHeight = Length.Px(0) });
@@ -240,10 +240,12 @@ public static partial class Primitive
         }
 
         // The skin tones of an emoji open from its cell as a context menu does: at the up of the right button, the up of the
-        // application key, and the action of Shift+F10. Assistive technology sees a cell that expands. The picker has one flyout and
+        // application key, and the action of Shift+F10; a touch or a pen opens them by a long press. Assistive technology sees a cell that expands. The picker has one flyout and
         // one set of handlers, on the grid, so that a cell made while the grid scrolls makes none.
-        private Element WithTones(Element grid) =>
-            grid.On(PointerEventKind.Up, EventPhase.Bubble, (in PointerEvent e) =>
+        private Element WithTones(Element grid)
+        {
+            _ = new LongPress(grid, node => OpenTones(node));
+            return grid.On(PointerEventKind.Up, EventPhase.Bubble, (in PointerEvent e) =>
                 {
                     if (e.Button == PointerButton.Right && OpenTones(e.TargetNode))
                     {
@@ -266,6 +268,16 @@ public static partial class Primitive
                         e.StopPropagation();
                     }
                 });
+        }
+
+        // The release of a long press that opened the skin tones is a click on the cell under them, which picks nothing.
+        private void Invoke(int item)
+        {
+            if (!_tonesOpen.Peek())
+            {
+                Pick(IndexOf(item), ToneOf(item));
+            }
+        }
 
         // Opens the skin tones of the cell a node is in, when it has them.
         private bool OpenTones(NodeHandle node)
