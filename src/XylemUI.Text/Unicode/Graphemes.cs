@@ -64,6 +64,40 @@ internal static class Graphemes
     {
         ArgumentOutOfRangeException.ThrowIfNegative(index);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(index, text.Length);
+        var runs = default(Runs);
+        return IsBoundary(text, index, ref runs);
+    }
+
+    /// <summary>
+    /// Returns the start of the grapheme cluster that ends at a position: the boundary before it.
+    /// </summary>
+    /// <remarks>
+    /// It takes time in proportion to the cluster before the position and the runs that end it: the runs of regional indicators
+    /// and of InCB Extend that the positions it tries read are walked once, not once a position (Issue #1190).
+    /// </remarks>
+    /// <param name="text">The text, in UTF-16.</param>
+    /// <param name="index">The position, from 1 to the text's length.</param>
+    /// <returns>The last boundary before the position: 0 if there is none other.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="index"/> is not from 1 to the text's length.</exception>
+    public static int PreviousBoundary(ReadOnlySpan<char> text, int index)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(index, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(index, text.Length);
+        var runs = default(Runs);
+        for (int position = index - 1; position > 0; position--)
+        {
+            if (IsBoundary(text, position, ref runs))
+            {
+                return position;
+            }
+        }
+
+        return 0;
+    }
+
+    // IsBoundary, with the runs found for a later position of the same text.
+    private static bool IsBoundary(ReadOnlySpan<char> text, int index, ref Runs runs)
+    {
         if (index == 0 || index == text.Length)
         {
             return true; // GB1, GB2
@@ -78,18 +112,29 @@ internal static class Graphemes
         uint previous = UnicodeData.Properties(UnicodeData.CodePointAt(text, before, out _));
         uint next = UnicodeData.Properties(UnicodeData.CodePointAt(text, index, out _));
 
-        // The regional indicators that end the text before the position.
-        int regional = 0;
-        for (int k = index; k > 0; )
+        // The regional indicators that end the text before the position. A run found for a later position holds them when the
+        // position is in it: every regional indicator takes two UTF-16 units.
+        if (!(runs.RegionalFrom <= index && index <= runs.RegionalTo))
         {
-            k = PreviousStart(text, k);
-            if (UnicodeData.Grapheme(UnicodeData.Properties(UnicodeData.CodePointAt(text, k, out _))) != GraphemeClusterBreak.Regional_Indicator)
+            int k = index;
+            while (k > 0)
             {
-                break;
+                int start = PreviousStart(text, k);
+                if (
+                    UnicodeData.Grapheme(UnicodeData.Properties(UnicodeData.CodePointAt(text, start, out _)))
+                    != GraphemeClusterBreak.Regional_Indicator
+                )
+                {
+                    break;
+                }
+
+                k = start;
             }
 
-            regional++;
+            (runs.RegionalFrom, runs.RegionalTo) = (k, index);
         }
+
+        int regional = (index - runs.RegionalFrom) / 2;
 
         // An extended pictographic, Extend*, and a ZWJ just before the position (GB11).
         bool pictographicZwj = false;
@@ -110,42 +155,41 @@ internal static class Graphemes
             pictographicZwj = k < before && UnicodeData.IsPictographic(properties);
         }
 
-        // An InCB linker and InCB Extend* just before the position (GB9c).
-        bool linker = false;
-        for (int k = index; k > 0; )
+        // An InCB linker and InCB Extend* just before the position (GB9c). A run of InCB Extend found for a later position gives the
+        // same answer when the position is in it.
+        if (!(runs.ExtendFrom <= index && index <= runs.ExtendTo))
         {
-            k = PreviousStart(text, k);
-            IndicConjunctBreak indic = UnicodeData.Indic(UnicodeData.Properties(UnicodeData.CodePointAt(text, k, out _)));
-            if (indic != IndicConjunctBreak.Extend)
+            int k = index;
+            runs.Linker = false;
+            while (k > 0)
             {
-                linker = indic == IndicConjunctBreak.Linker;
-                break;
+                int start = PreviousStart(text, k);
+                IndicConjunctBreak indic = UnicodeData.Indic(UnicodeData.Properties(UnicodeData.CodePointAt(text, start, out _)));
+                if (indic != IndicConjunctBreak.Extend)
+                {
+                    runs.Linker = indic == IndicConjunctBreak.Linker;
+                    break;
+                }
+
+                k = start;
             }
+
+            (runs.ExtendFrom, runs.ExtendTo) = (k, index);
         }
 
-        return IsBreak(previous, next, regional, pictographicZwj, linker);
+        return IsBreak(previous, next, regional, pictographicZwj, runs.Linker);
     }
 
-    /// <summary>
-    /// Returns the start of the grapheme cluster that ends at a position: the boundary before it.
-    /// </summary>
-    /// <param name="text">The text, in UTF-16.</param>
-    /// <param name="index">The position, from 1 to the text's length.</param>
-    /// <returns>The last boundary before the position: 0 if there is none other.</returns>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="index"/> is not from 1 to the text's length.</exception>
-    public static int PreviousBoundary(ReadOnlySpan<char> text, int index)
+    // The runs that end the text before a position, for the rules that look back: regional indicators from RegionalFrom to
+    // RegionalTo, and InCB Extend from ExtendFrom to ExtendTo with whether an InCB linker is just before them. A default holds
+    // only position 0, which IsBoundary answers before it reads them.
+    private struct Runs
     {
-        ArgumentOutOfRangeException.ThrowIfLessThan(index, 1);
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(index, text.Length);
-        for (int position = index - 1; position > 0; position--)
-        {
-            if (IsBoundary(text, position))
-            {
-                return position;
-            }
-        }
-
-        return 0;
+        public int RegionalFrom;
+        public int RegionalTo;
+        public int ExtendFrom;
+        public int ExtendTo;
+        public bool Linker;
     }
 
     // The start of the code point that ends at `index`.

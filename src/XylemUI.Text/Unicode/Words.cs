@@ -78,8 +78,8 @@ internal static class Words
     /// Returns the word boundary before a position.
     /// </summary>
     /// <remarks>
-    /// It walks the boundaries from the text's start, so it takes time in proportion to the text before the position. A text field
-    /// asks once a key; the text of a field is short next to the time of a frame.
+    /// It walks the boundaries from the last line break before the position (WB3a: a boundary always follows CR, LF, and Newline,
+    /// but between CR and LF), so it takes time in proportion to the line before the position, not to the text (Issue #1190).
     /// </remarks>
     /// <param name="text">The text, in UTF-16.</param>
     /// <param name="index">The position, from 1 to the text's length.</param>
@@ -89,8 +89,14 @@ internal static class Words
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(index, 1);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(index, text.Length);
-        int previous = 0;
-        for (int position = 0; position < index; )
+        int from = index - 1;
+        while (from > 0 && !IsAfterLineBreak(text, from))
+        {
+            from--;
+        }
+
+        int previous = from;
+        for (int position = from; position < index; )
         {
             previous = position;
             position = NextBoundary(text, position);
@@ -98,6 +104,16 @@ internal static class Words
 
         return previous;
     }
+
+    // Whether a position follows CR, LF, or Newline (U+000B, U+000C, U+0085, U+2028, U+2029) and is not between CR and LF: a word
+    // boundary whatever comes before it (WB3, WB3a).
+    private static bool IsAfterLineBreak(ReadOnlySpan<char> text, int position) =>
+        text[position - 1] switch
+        {
+            '\n' or '\v' or '\f' or '\u0085' or '\u2028' or '\u2029' => true,
+            '\r' => text[position] != '\n',
+            _ => false,
+        };
 
     // The word break of the first code point at or after a position that WB4 does not skip; Other at the end.
     private static WordBreak After(ReadOnlySpan<char> text, int position)
