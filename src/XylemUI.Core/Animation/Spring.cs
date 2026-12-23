@@ -7,7 +7,7 @@ namespace XylemUI;
 /// (design §2.14): Flutter's <c>SpringDescription</c> and GPUI's <c>SpringConfig</c>.
 /// </summary>
 /// <param name="Stiffness">How hard the spring pulls, per unit of distance; finite and above 0.</param>
-/// <param name="Damping">How much it slows, per unit of speed; finite and 0 or more.</param>
+/// <param name="Damping">How much it slows, per unit of speed; finite and above 0. Without damping a spring swings forever.</param>
 /// <param name="Mass">The mass it moves; finite and above 0. The default value of the type has 0, and an animation refuses it.</param>
 public readonly record struct Spring(float Stiffness, float Damping, float Mass = 1)
 {
@@ -30,21 +30,17 @@ public readonly record struct Spring(float Stiffness, float Damping, float Mass 
     public static Spring Default { get; } = new(300, 2 * MathF.Sqrt(300), 1);
 
     /// <summary>
-    /// Throws when the spring cannot settle: a stiffness or a mass of 0 or less, a negative damping, or a value that is not finite.
+    /// Throws when the spring cannot settle: a stiffness, a damping, or a mass of 0 or less, or a value that is not finite.
     /// The default value of the type is such a spring, with a mass of 0.
     /// </summary>
     /// <param name="name">The name of the parameter that gave the spring.</param>
     /// <exception cref="ArgumentOutOfRangeException">The spring cannot settle.</exception>
     internal void Verify(string name)
     {
-        bool valid = float.IsFinite(Stiffness) && Stiffness > 0 && float.IsFinite(Damping) && Damping >= 0 && float.IsFinite(Mass) && Mass > 0;
+        bool valid = float.IsFinite(Stiffness) && Stiffness > 0 && float.IsFinite(Damping) && Damping > 0 && float.IsFinite(Mass) && Mass > 0;
         if (!valid)
         {
-            throw new ArgumentOutOfRangeException(
-                name,
-                this,
-                "A spring has a finite stiffness and a finite mass above 0, and a finite damping of 0 or more."
-            );
+            throw new ArgumentOutOfRangeException(name, this, "A spring has a finite stiffness, a finite damping, and a finite mass, each above 0.");
         }
     }
 

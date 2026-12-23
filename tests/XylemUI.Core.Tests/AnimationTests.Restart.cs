@@ -88,8 +88,8 @@ public sealed partial class AnimationTests
         });
 
     /// <summary>
-    /// A spring that cannot settle (a stiffness or a mass of 0 or less, a negative damping, or a value that is not finite, such as
-    /// the default spring's mass of 0), a speed that is not finite, and a target that is not finite are refused, and nothing starts.
+    /// A spring that cannot settle (a stiffness, a damping, or a mass of 0 or less, or a value that is not finite, such as the
+    /// default spring's mass of 0), a speed that is not finite, and a target that is not finite are refused, and nothing starts.
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -117,6 +117,7 @@ public sealed partial class AnimationTests
                 default,
                 new(0, 10),
                 new(-1, 10),
+                new(300, 0),
                 new(300, -1),
                 new(300, 10, 0),
                 new(float.NaN, 10),
@@ -176,6 +177,68 @@ public sealed partial class AnimationTests
 
             Assert.Equal(exact, moved, 1e-5);
             Assert.Equal((1f, false), (animation.Value.Get(), animation.IsAnimating));
+        });
+
+    /// <summary>
+    /// An underdamped and an overdamped spring move along their exact motion too, over a short frame and over a long one: flung at 5
+    /// a second from 0 toward 1, the value one frame on is where the solution of m x'' + c x' + k x = 0 with x(0) = −1 and x'(0) = 5
+    /// puts it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An animation of 100 ms at 0; a spring of mass 1 with the stiffness and the damping given: 300 and 10 (damping ratio 0.29),
+    ///   or 100 and 50 (damping ratio 2.5).
+    ///
+    /// Steps:
+    /// - Fling at 5 a second with the spring; run a frame at +0, then one at the time given (50 or 500 ms); read the value.
+    ///
+    /// Expected:
+    /// - The value is within 1e-5 of 1 + x(t), and the animation is still animating.
+    /// </remarks>
+    /// <param name="stiffness">The spring's stiffness.</param>
+    /// <param name="damping">The spring's damping.</param>
+    /// <param name="milliseconds">The length of the second frame.</param>
+    [Theory]
+    [InlineData(300, 10, 50)]
+    [InlineData(300, 10, 500)]
+    [InlineData(100, 50, 50)]
+    [InlineData(100, 50, 500)]
+    public void AnUnderOrOverdampedSpring_FollowsItsExactMotion(float stiffness, float damping, int milliseconds) =>
+        ui.Invoke(() =>
+        {
+            using var scene = new Scene();
+            Animation animation = null!;
+            scene.Mount(() =>
+            {
+                animation = Animation.Create(TimeSpan.FromMilliseconds(100));
+                return Box();
+            });
+            double t = milliseconds / 1000.0;
+            double x0 = -1;
+            double v0 = 5;
+            double discriminant = (damping * damping) - (4 * stiffness);
+            double exact;
+            if (discriminant < 0)
+            {
+                double decay = damping / 2.0;
+                double frequency = Math.Sqrt(-discriminant) / 2;
+                exact = 1 + (Math.Exp(-decay * t) * ((x0 * Math.Cos(frequency * t)) + ((v0 + (decay * x0)) / frequency * Math.Sin(frequency * t))));
+            }
+            else
+            {
+                double fast = (-damping - Math.Sqrt(discriminant)) / 2;
+                double slow = (-damping + Math.Sqrt(discriminant)) / 2;
+                double c2 = (v0 - (fast * x0)) / (slow - fast);
+                double c1 = x0 - c2;
+                exact = 1 + (c1 * Math.Exp(fast * t)) + (c2 * Math.Exp(slow * t));
+            }
+
+            animation.Fling(5, new Spring(stiffness, damping));
+            scene.Frame(0);
+            scene.Frame(milliseconds);
+
+            Assert.Equal(exact, animation.Value.Get(), 1e-5);
+            Assert.True(animation.IsAnimating);
         });
 
     // A thing on the clock that ends in each tick, and is put in again in its first one when asked.
