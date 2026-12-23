@@ -88,5 +88,39 @@ public sealed class DirectWriteAppFontTests(UiThreadFixture ui)
 
     private static Font Face(int weight) => AppFontSet.Find(Family, new FontWeight(weight), FontSlant.Normal, FontStretch.Normal)!.Font;
 
+    /// <summary>
+    /// A family the app registered is not in the family list, which holds the OS's fonts alone (design §4.5, Issue #1595's
+    /// decision 9), while a text asked for in it is drawn with the registered font.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A provider whose list was read in English before the regular test app font is registered; then the font is registered
+    ///   and a second provider is made.
+    ///
+    /// Steps:
+    /// - Read the second provider's families in English; resolve "Ab" asked for in "XylemUI Test App".
+    ///
+    /// Expected:
+    /// - The text takes the registered font (its family is "XylemUI Test App"), so the registration is in effect.
+    /// - No family of the list is named "XylemUI Test App", and the list has the same names in the same order as the list read
+    ///   before the registration.
+    /// </remarks>
+    [Fact]
+    public void FontFamilies_LeaveOutAFamilyTheAppRegistered() =>
+        ui.Invoke(() =>
+        {
+            using var before = new DirectWriteFontProvider();
+            string[] names = [.. before.FontFamilies(TextLanguage.FromTag("en")).Select(family => family.Name)];
+            AppFonts.Add(Read("XylemUITestApp-Regular.ttf"));
+            using var provider = new DirectWriteFontProvider();
+
+            IReadOnlyList<FontFamilyName> families = provider.FontFamilies(TextLanguage.FromTag("en"));
+            FontMatch match = provider.ResolveFont("Ab", 0, Japanese, FontRequest.Default with { Family = Family });
+
+            Assert.Equal(Family, match.Font!.FamilyName);
+            Assert.DoesNotContain(families, family => family.Name == Family || family.DisplayName == Family);
+            Assert.Equal(names, families.Select(family => family.Name));
+        });
+
     private static byte[] Read(string name) => File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Fonts", name));
 }
