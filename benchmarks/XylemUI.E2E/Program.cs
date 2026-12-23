@@ -288,6 +288,10 @@
 //                              the space key switches its marker's color (for `input-latency`); --tree draws it from a UI tree with
 //                              WindowFrames, the path of an app (row R3), in a window of the Windows host (row PL1); --mica
 //                              with --tree shows Mica behind it (row TB1)
+//   app --buttons | --texts    the windows of row M1b (WidgetApps.cs): 1,000 small Fluent.Buttons whose theme the T key
+//                              switches, or 10,000 Japanese text leaves whose texts the C key changes, with the marker of `app`
+//   node-size                  the size of a node and its parts, the managed heap of 10,000 text leaves, and every leaf's text
+//                              changed at once (row M1b, NodeSizeCost.cs)
 //   actions                    an action made by its name from the generated table, and the cost of dispatching it through
 //                              chains of boxes 1 and 50 deep (row KM1a, ActionCost.cs)
 //   keymap                     a key through the chain of 50 boxes with no row in the keymap, with 200 rows it does not match,
@@ -388,6 +392,16 @@ int RunFrames(bool wmSize)
 
 int RunApp()
 {
+    if (args.Contains("--buttons"))
+    {
+        return WidgetApps.Buttons();
+    }
+
+    if (args.Contains("--texts"))
+    {
+        return WidgetApps.Texts();
+    }
+
     int Run() =>
         External.App(
             isStatic: args.Contains("--static"),
@@ -552,6 +566,7 @@ return SceneErrors.Finish(
         "font-fallback" => CoreCosts.FontFallbackCost(Number(1, 2_000)),
         "dependency-order" => CoreCosts.DependencyOrder(Number(1, 10_000)),
         "scope-cost" => ScopeCost.Run(),
+        "node-size" => NodeSizeCost.Run(),
         "text" => TextQuality.Run(
             dark: args.Contains("--dark"),
             gray: args.Contains("--gray"),

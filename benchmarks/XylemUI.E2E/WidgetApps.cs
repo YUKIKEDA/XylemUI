@@ -1,0 +1,119 @@
+using XylemUI.Text;
+using XylemUI.Theme.Fluent;
+
+namespace XylemUI.E2E;
+
+// The windows of the widget scenarios (row M1b, Issue #1769) for the measurements from outside the process (`external`,
+// `input-latency`), as XylemApp.Run opens an app's window, with the Fluent theme as the root wrapper. Each window is 1,860 x 980
+// logical pixels, which fits a 1,920 x 1,080 panel at 100 % with the title bar and the taskbar, and starts with the marker of
+// M1a's scene: a box of 40 x 40 at the client area's top left in #3366CC, which the space key switches to #CC6633 and back.
+//
+//   app --buttons  1,000 Fluent.Buttons of the small size (64 x 24, Fluent v9's smallest button) over their numbers 000 to 999,
+//                  in rows of 28 with a gap of 2 under the marker, so that every button is on the screen. The theme is the light
+//                  one, asked for the window; the T key switches it to the dark one and back (the theme switch of design §11.3).
+//   app --texts    10,000 text leaves in 100 rows of 100 under the marker, the tree of resize-text with a text of its own for each
+//                  leaf ("日本語のテキスト" and its number) in Yu Gothic UI at 14 px; the leaves shrink with their row and wrap. The C
+//                  key changes every leaf's text at once to another text of the same length and back.
+//
+// The comparison apps (benchmarks/compare) show the same trees in the same window size.
+internal static class WidgetApps
+{
+    private const float Width = 1_860;
+    private const float Height = 980;
+    private const int ButtonCount = 1_000;
+    private const int ButtonsPerRow = 28;
+    private const int TextRows = 100;
+    private const int TextColumns = 100;
+
+    private static readonly Color Marker = Color.FromRgb(0x3366CC);
+    private static readonly Color Switched = Color.FromRgb(0xCC6633);
+
+    public static int Buttons() => Run(ButtonsRoot, "XylemUI E2E buttons");
+
+    public static int Texts() => Run(TextsRoot, "XylemUI E2E texts");
+
+    private static int Run(Func<Element> root, string title)
+    {
+        WindowRoot.SetWrapper(FluentRoot.Wrap);
+        return StaThread.Run(() => XylemApp.Run(root, new WindowOptions(title, Width, Height)));
+    }
+
+    private static Element ButtonsRoot()
+    {
+        FluentTheme light = FluentTheme.Create(ThemeVariant.Light, Density.Standard, accent: null);
+        FluentTheme dark = FluentTheme.Create(ThemeVariant.Dark, Density.Standard, accent: null);
+        Signal<bool> isDark = Signal.Create(false);
+        FluentTheme.RequestForWindow(Computed.Create(() => isDark.Get() ? dark : light));
+
+        int rowCount = (ButtonCount + ButtonsPerRow - 1) / ButtonsPerRow;
+        var rows = new Element[rowCount + 1];
+        Signal<bool> marked = Signal.Create(false);
+        rows[0] = MarkerBox(marked);
+        for (int r = 0; r < rowCount; r++)
+        {
+            int count = Math.Min(ButtonsPerRow, ButtonCount - (r * ButtonsPerRow));
+            var cells = new Element[count];
+            for (int c = 0; c < count; c++)
+            {
+                int index = (r * ButtonsPerRow) + c;
+                cells[c] = Fluent.Button(
+                    Elements.Text(index.ToString("D3", System.Globalization.CultureInfo.InvariantCulture)),
+                    static () => { },
+                    size: ButtonSize.Small
+                );
+            }
+
+            rows[r + 1] = Elements.Row(cells).Gap(2);
+        }
+
+        return Keys(Elements.Column(rows).Gap(2), marked, Key.T, () => isDark.Set(!isDark.Get()));
+    }
+
+    private static Element TextsRoot()
+    {
+        Signal<bool> other = Signal.Create(false);
+        Signal<bool> marked = Signal.Create(false);
+        var rows = new Element[TextRows + 1];
+        rows[0] = MarkerBox(marked);
+        for (int r = 0; r < TextRows; r++)
+        {
+            var cells = new Element[TextColumns];
+            for (int c = 0; c < TextColumns; c++)
+            {
+                int index = (r * TextColumns) + c;
+                string first = $"日本語のテキスト{index:D5}";
+                string second = $"日本語の文字列で{index:D5}";
+                cells[c] = Elements.Text(() => other.Get() ? second : first);
+            }
+
+            rows[r + 1] = Elements.Row(cells);
+        }
+
+        Element column = Elements.Column(rows).FontFamily("Yu Gothic UI").FontSize(14).Language(TextLanguage.FromTag("ja"));
+        return Keys(column, marked, Key.C, () => other.Set(!other.Get()));
+    }
+
+    // The marker of M1a's scene, at the client area's top left.
+    private static Element MarkerBox(Signal<bool> marked) =>
+        Elements.Box().Width(40).Height(40).Background(Computed.Create<Paint>(() => marked.Get() ? Switched : Marker));
+
+    // The space key switches the marker, and the scene's key runs its change; the keys are read in the capture phase, so that a
+    // focused button does not hide them.
+    private static Element Keys(Element root, Signal<bool> marked, Key key, Action change) =>
+        root.On(KeyEventKind.Down, EventPhase.Capture, (in KeyEvent e) =>
+        {
+            if (e.IsRepeat)
+            {
+                return;
+            }
+
+            if (e.Key == Key.Space)
+            {
+                marked.Set(!marked.Get());
+            }
+            else if (e.Key == key)
+            {
+                change();
+            }
+        });
+}
