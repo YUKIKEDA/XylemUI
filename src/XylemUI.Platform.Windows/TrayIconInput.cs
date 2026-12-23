@@ -5,7 +5,9 @@ namespace XylemUI.Platform.Windows;
 
 /// <summary>
 /// What a tray icon's version 4 callback does (design §6.0.3, "トレイ", "キー操作"): <c>NIN_SELECT</c> and <c>NIN_KEYSELECT</c>
-/// call <c>Invoked</c> once for each choice, and <c>WM_CONTEXTMENU</c> opens the menu at the point it carries. A choice that
+/// call <c>Invoked</c> once for each choice, and <c>WM_CONTEXTMENU</c> opens the menu at the point it carries, saying whether the
+/// keyboard opened it: the mouse's sends <c>WM_RBUTTONUP</c> just before, as Chromium reads it (<c>status_tray_win.cc</c>, the
+/// cases <c>WM_RBUTTONUP</c> and <c>WM_CONTEXTMENU</c>). A choice that
 /// Windows reports twice calls it once:
 /// <list type="bullet">
 /// <item>A double click sends <c>NIN_SELECT</c> for each release, with <c>WM_LBUTTONDBLCLK</c> between them; the second is not a
@@ -20,12 +22,16 @@ internal sealed class TrayIconInput
     private bool _skipSelect;
     private ushort _keyIcon;
     private long? _keyTime;
+    private ushort? _mouseMenu;
 
     /// <summary>Gets or sets what a choice of an icon calls, with the icon's ID.</summary>
     public Action<ushort>? Invoked { get; set; }
 
-    /// <summary>Gets or sets what opens an icon's menu, with the icon's ID and the point in screen coordinates.</summary>
-    public Action<ushort, int, int>? OpenMenu { get; set; }
+    /// <summary>
+    /// Gets or sets what opens an icon's menu, with the icon's ID, the point in screen coordinates, and whether the keyboard opened
+    /// it.
+    /// </summary>
+    public Action<ushort, int, int, bool>? OpenMenu { get; set; }
 
     /// <summary>Reads one callback.</summary>
     /// <param name="icon">The icon's ID.</param>
@@ -67,9 +73,16 @@ internal sealed class TrayIconInput
                 }
 
                 break;
+            case WM.WM_RBUTTONUP:
+                _mouseMenu = icon;
+                break;
+            case WM.WM_LBUTTONDOWN or WM.WM_RBUTTONDOWN:
+                _mouseMenu = null;
+                break;
             case WM.WM_CONTEXTMENU:
-                (_skipSelect, _keyTime) = (false, null);
-                OpenMenu?.Invoke(icon, x, y);
+                bool keyboard = _mouseMenu != icon;
+                (_skipSelect, _keyTime, _mouseMenu) = (false, null, null);
+                OpenMenu?.Invoke(icon, x, y, keyboard);
                 break;
             default:
                 break;
