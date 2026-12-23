@@ -48,8 +48,8 @@ public static class CommandsApp
                         () => "表示(_V)",
                         () =>
                             [
-                                new AppMenuCommand(() => "折り返し(_W)") { OnSelect = () => wrap.Set(!wrap.Peek()), Checked = wrap },
-                                new AppMenuCommand(() => "太字(_B)") { OnSelect = () => bold.Set(!bold.Peek()), Checked = bold },
+                                new AppMenuCommand(() => "折り返し(_W)") { OnSelect = () => wrap.Set(!wrap.Get()), Checked = wrap },
+                                new AppMenuCommand(() => "太字(_B)") { OnSelect = () => bold.Set(!bold.Get()), Checked = bold },
                             ]
                     ),
                 ]),

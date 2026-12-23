@@ -3972,8 +3972,9 @@ PR #1489 の問い 1〜5 は、2026-12-20 にオーナーが決めた（[PR #148
 
 ```csharp
 // XylemUI（Core）。トレイを出す XylemUI.Desktop は XylemUI.Primitives を参照しないので、型は Core に置く（提案）
-// record にする。コマンドバーのデータ（CommandBarItem、§13.1「CommandBar」）と同じく、コンストラクターを書く形で、
-// 引数は公開の property にしない
+// record にする。コマンドバーのデータ（CommandBarItem、§13.1「CommandBar」）と同じく、コンストラクターを自分で書く形にする。
+// positional record（record AppMenuAction(IAction action)）にはしない。その形では、コンストラクターの引数が、そのまま
+// 公開の property（action）になる。公開の property は、下に書いた Action・Title などだけである
 public abstract record AppMenuItem;                                  // 提案（オーナーの確認待ち）
 
 public sealed record AppMenuAction : AppMenuItem                     // 提案（オーナーの確認待ち）
