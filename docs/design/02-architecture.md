@@ -2179,7 +2179,7 @@ static Element Preview()
 - **起動の口:** 窓の根は、URI とファイルを OS の既定のアプリで開き、ファイルをエクスプローラで選んで示す口を、鍵 `Launcher.Current`（`Context<ILauncher>`、既定値なし）で置く。HyperlinkButton と文の中のリンクはこれを引き、テストは偽物を `Provide` で木の一部に置ける（§6.0「URI を開く口」は行 PL2、「ファイルを開く口と選んで示す口」は行 PL3。行 PL2 の名前 `IUriLauncher`・`UriLauncher.Current` を、行 PL3 で改めた）
 - **テストとウィンドウ:** テスト用の入口は足さない。テストは、アプリと同じ書き方で根の関数を包む（`HeadlessApp.StartAsync(() => FluentTheme.Current.Provide(sig, () => …))`）。テーマの根の包みは、`HeadlessOptions.RootWrapper` で渡す（行 TH1、§13.2「テーマの鍵」）。ウィンドウは、根でロケールと OS の見た目と、窓ごとの `WindowSurface` を置く（行 LC1 と TH1。§4.11「配り方」、§13.2「OS の見た目（Core）」と「根の箱」）。値がシグナルの鍵（上の「値が無い時」）を根で置く所は、デスクトップとヘッドレスの両方が使う窓の核の根（`src/XylemUI.Core/Platform/WindowCore.cs` 161〜211 行目の `Mount`。行 PL1 の前は `DesktopWindow` と `HeadlessApp` がそれぞれ `Mount` を持っていた）であり、テストはアプリと同じ値を引く。ウィンドウが置くには、鍵と値の型が `XylemUI.Desktop` と `XylemUI.Testing` から見える層に要る。ロケールと OS の見た目（`SystemAppearance`）は Core の型である。テーマの鍵と値の型（`FluentTheme`）は Theme.Fluent に置く。デスクトップの窓は、アプリが `[assembly: WindowTheme(typeof(FluentRoot))]` で選んだ時だけ、生成したモジュール初期化子が書いた根の包みを通して置き、ヘッドレスの窓は `HeadlessOptions.RootWrapper` の包みを通して置く（行 TH1、§13.2「テーマの鍵」。層を決めるのは行 TH1 だと PR #839 のレビューで決め、Issue #879 の Grill でオーナーが決定。包みの付け方は PR #882 のレビューの後、同じ Grill でオーナーが決定）
 
-**ホットリロード（行 H1 の Grill、Issue #1752。問い 1〜4・6・7 は 2026-12-23 にオーナーが決定）:** 開発時の JIT 実行で .NET Hot Reload（`dotnet watch`）を使い、書き換えた後もコンポーネント関数のローカルな Signal を残す。決め直す前は、ローカルな Signal を残さなかった。その理由は仕組みの規模で、要件と比べていなかった（Issue #54）。
+**ホットリロード（行 H1 の Grill、Issue #1752。問い 1〜4・6・7 と、戻す場所と乗せている印は 2026-12-23 にオーナーが決定）:** 開発時の JIT 実行で .NET Hot Reload（`dotnet watch`）を使い、書き換えた後もコンポーネント関数のローカルな Signal を残す。決め直す前は、ローカルな Signal を残さなかった。その理由は仕組みの規模で、要件と比べていなかった（Issue #54）。
 
 - **届くもの:** 更新は `[MetadataUpdateHandler]` の `ClearCache`・`UpdateApplication` で受ける（dotnet/runtime release/10.0 の `MetadataUpdateHandlerAttribute.cs` 13〜23 行目）。渡されるのは変えた型と足した型だけで、メソッドは渡されない（dotnet/sdk release/10.0.1xx の `HotReloadAgent.cs` 231〜250 行目）。Issue #1752 のスパイクでも、ラムダとローカル関数は、外の型か入れ子のクロージャの型として届いた。
 - **どこから作り直すか（問い 4）:** 更新のたびに、開いている窓すべてを窓の根から作り直す。届くのは型だけで、`Child()` のような普通のメソッドの呼び出しは、フレームワークから見えない。そのため、部分木だけを作り直すと、別の型にある子の関数の書き換えを取りこぼす。Flutter も木全体を build し直す（`Element.reassemble`、Flutter 3.47.8 の `framework.dart` 3767〜3772 行目）。
@@ -2206,7 +2206,7 @@ static Element Preview()
 
     | Scope | 足す印 | 並べ替えた時 |
     | --- | --- | --- |
-    | 窓の根 | 窓を開いた順の番号（行 MW1 の窓の一覧の順） | — |
+    | 窓の根 | 窓を開いた時に振る通し番号。アプリの中で 1 から数え、閉じた窓の番号は使い直さない。窓の一覧（行 MW1）の中の位置は使わない | 前の窓を閉じても、後ろの窓の番号は変わらない。一覧の位置にすると、閉じた窓より後ろの窓の位置が 1 つずつ前にずれ、別の窓の Signal を受け取る |
     | `Show` の分かれ（`render` と `fallback`） | 親の中で、その種類の Scope を作った何番目か、と分かれ | 前に `Show` を足すとずれる。ずれた Scope の Signal は、呼び出しの名前が合う物だけが前の値を受け取る |
     | `For` の行 | `For` の何番目かと、行の項目のキー（`For` と `ListSignal` が持つ `key` の値。`Equals` で比べる） | 並べ替えても、項目のキーで同じ行の Signal を受け取る。消えた項目の行の Signal は捨てる |
     | `Popup` の中身、ほかの部品が作る Scope | 親の中で、その種類の Scope を作った何番目か | `Show` と同じ |
@@ -2220,7 +2220,7 @@ static Element Preview()
   - スパイクでは、次の書き換えで `dotnet watch` が差分を当て、Signal が残った: ラムダの書き換え、呼び出しの上の行の書き換え、前への Signal の追加、`Show` に渡したラムダの中の Signal。変数の名前と型を変えた Signal だけが、初めの値で作り直された。
 - **合わない Signal（問い 3）:** 変数の名前か型が変わった Signal だけを、初めの値で作り直す。同じ関数のほかの Signal は残す。React は、シグネチャが変わると部品の状態をすべて捨てる（`ReactFreshRuntime.js` 145〜176 行目）。React のフックは順番でつながっているが、XylemUI の Signal は互いに独立した値である。前の木にあって、作り直した木に無い Signal は捨てる。
 - **Effect と Computed（内部の選択）:** 作り直しでは、前の木の Effect と Computed の後始末をして、新しいコードで作り直す。理由は 2 つある。書き換えた所がその中身かもしれないこと。もう 1 つは、書き換えたラムダが新しいメソッドに替わることがあり、その時は前のデリゲートを呼べなくなること（スパイクの #2 で `<Child>b__0#2` と `HotReloadException` が届いた）。値を持つのは Signal なので、作り直しても見える状態は変わらない。前の Effect を残す形は、書き換えた本体を走らせないことがあるので、使える 2 つ目の形にならない。
-- **フォーカス、キャレット、スクロール（問い 6）:** 残す。作り直す前に、フォーカスのあるノード、文字の欄のキャレットと選択の範囲、スクロールの位置を、木の中の場所で覚える。作り直した後、同じ場所に同じ種類のノードがあれば、その値を戻す（提案）。場所は、Scope のキーと、その Scope の中のノードの子の順の道筋である。ポインタを乗せている・押しているは、Signal でなくノードの印（`src/XylemUI.Core/Input/PseudoState.cs` 18・23 行目）なので、作り直すと消える。乗せている印は、作り直した後に最後のポインタの位置で当たり判定をやり直して戻し、押している途中の押下は取り消す（提案）。開いているポップアップは、その開閉の Signal が残るので、何もしなくても開いたまま残る。
+- **フォーカス、キャレット、スクロール（問い 6）:** 残す。作り直す前に、フォーカスのあるノード、文字の欄のキャレットと選択の範囲、スクロールの位置を、木の中の場所で覚える。作り直した後、同じ場所に同じ種類のノードがあれば、その値を戻す（2026-12-23 にオーナーが推奨の案を選んで決定、[Issue #1752 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1752#issuecomment-7996810103)）。場所は、Scope のキーと、その Scope の中のノードの子の順の道筋である。一覧の行（`For` の行）は項目のキーで探し（上の Scope のキーの表）、ほかは並びの順で探す。そのため、前に部品を足すと、戻らないことがある。Flutter も、同じ場所の部品を、種類とキーが同じなら同じ物とみなす（`Widget.canUpdate`、Flutter 3.47.8 の `framework.dart` 382〜384 行目）。ポインタを乗せている・押しているは、Signal でなくノードの印（`src/XylemUI.Core/Input/PseudoState.cs` 18・23 行目）なので、作り直すと消える。乗せている印は、作り直した後に最後のポインタの位置で当たり判定をやり直して、すぐに戻し、押している途中の押下は取り消す（2026-12-23 にオーナーが推奨の案を選んで決定、[Issue #1752 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1752#issuecomment-7996810773)）。押下は、押した時のノードが作り直しで無くなるので続けられない。Flutter も、描いた後に `updateAllDevices` でポインタの下を調べ直す（Flutter 3.47.8 の `packages/flutter/lib/src/rendering/binding.dart` 559〜575 行目）。開いているポップアップは、その開閉の Signal が残るので、何もしなくても開いたまま残る。
 - **例外（問い 7）:** 作り直しの途中で例外が出たら、作りかけの木を捨てて、前の画面と前の Signal を残す。例外は今のエラーの知らせ（§2.2「未処理の例外の行き先」の `ErrorReporting`）に渡す。新しい公開 API は足さない。
 - **受け付けない書き換え:** 次の書き換えは Roslyn が受け付けず、`dotnet watch` がアプリを起動し直す。起動し直すと、状態はすべて消える。これは XylemUI からは変えられない。
   - 構造体へのフィールドの追加（dotnet/roslyn main の `RudeEditKind.cs` 47 行目 `InsertOrMoveStructMember`）。
