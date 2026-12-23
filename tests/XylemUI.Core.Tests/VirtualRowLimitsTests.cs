@@ -246,6 +246,140 @@ public sealed class VirtualRowLimitsTests(UiThreadFixture ui)
             Assert.Equal((x, y, width, height), (rect.X, rect.Y, rect.Width, rect.Height));
         });
 
+    /// <summary>
+    /// A row's limits written as sizing keywords are resolved from its content, as a block child's are (PR #1761's review).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A window 400 × 300 whose root is a column holding a list box 200 wide and 100 high with a padding of 10 (a content box 180
+    ///   wide), of rows that are flex rows 20 high holding a box of the case's width; no cache extent. The case: (0) a maximum width
+    ///   of max-content, a box 50 wide; (1) a maximum width of fit-content, a box 50 wide; (2) a minimum width of min-content, a box
+    ///   250 wide; (3) a maximum width of min-content, a box 50 wide.
+    ///
+    /// Steps:
+    /// - Mount; read the first row's rectangle.
+    ///
+    /// Expected:
+    /// - The row is at x 10, 50, 50, 250, and 50 wide in turn: the content's size bounds the stretched 180.
+    /// </remarks>
+    /// <param name="form">The case above.</param>
+    /// <param name="width">The row's expected width.</param>
+    [Theory]
+    [InlineData(0, 50)]
+    [InlineData(1, 50)]
+    [InlineData(2, 250)]
+    [InlineData(3, 50)]
+    public void Row_ResolvesItsKeywordLimits_FromItsContent(int form, float width) =>
+        ui.Invoke(() =>
+        {
+            using var scene = new Scene();
+            Element first = default;
+            IReadOnlySignal<IReadOnlyList<int>> items = Signal.Create<IReadOnlyList<int>>(Enumerable.Range(0, 10).ToArray());
+            scene.Mount(() =>
+            {
+                Element rows = Box()
+                    .Width(200)
+                    .Height(100)
+                    .Padding(10)
+                    .Overflow(Overflow.Visible, Overflow.Scroll)
+                    .VirtualFor(
+                        items,
+                        static item => item,
+                        item =>
+                        {
+                            Element row = Row(Box().Width(form == 2 ? 250 : 50).Height(20)).Height(20);
+                            row = WithStyle(row, style =>
+                                form switch
+                                {
+                                    0 => style with { MaxWidth = Length.MaxContent },
+                                    1 => style with { MaxWidth = Length.FitContent },
+                                    2 => style with { MinWidth = Length.MinContent },
+                                    _ => style with { MaxWidth = Length.MinContent },
+                                }
+                            );
+                            if (item.Get() == 0)
+                            {
+                                first = row;
+                            }
+
+                            return row;
+                        },
+                        new VirtualListState(),
+                        new VirtualOptions { CacheExtent = 0 }
+                    );
+                return Column(rows);
+            });
+
+            Rect rect = scene.Tree.GetRect(first.Node);
+            Assert.Equal((10f, width), (rect.X, rect.Width));
+        });
+
+    /// <summary>
+    /// A row of a horizontal list is as high as the content box, kept to its own minimum and maximum height, and starts at the
+    /// content box's top (PR #1761's review).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A window 400 × 300 whose root is a column holding a list box 200 wide and 100 high that scrolls across, of rows that are
+    ///   flex columns holding a box 20 wide (a column, whose main axis is the list's cross axis, kept none of its limits before
+    ///   the decision); no cache extent. The case: (0) no limit; (1) a maximum height of 30; (2) a minimum height
+    ///   of 150; (3) a minimum height of 60 and a maximum of 20.
+    ///
+    /// Steps:
+    /// - Mount; read the first two rows' rectangles.
+    ///
+    /// Expected:
+    /// - The first row is at y 0, 100, 30, 150, and 60 high in turn; the second starts at x 20, after the first's width.
+    /// </remarks>
+    /// <param name="form">The case above.</param>
+    /// <param name="height">The first row's expected height.</param>
+    [Theory]
+    [InlineData(0, 100)]
+    [InlineData(1, 30)]
+    [InlineData(2, 150)]
+    [InlineData(3, 60)]
+    public void RowOfAHorizontalList_KeepsToItsHeightLimits(int form, float height) =>
+        ui.Invoke(() =>
+        {
+            using var scene = new Scene();
+            var made = new Element[2];
+            IReadOnlySignal<IReadOnlyList<int>> items = Signal.Create<IReadOnlyList<int>>(Enumerable.Range(0, 10).ToArray());
+            scene.Mount(() =>
+            {
+                Element rows = Box()
+                    .Width(200)
+                    .Height(100)
+                    .Overflow(Overflow.Scroll, Overflow.Visible)
+                    .VirtualFor(
+                        items,
+                        static item => item,
+                        item =>
+                        {
+                            Element row = Column(Box().Width(20).Height(10));
+                            row = form switch
+                            {
+                                1 => row.MaxHeight(30),
+                                2 => row.MinHeight(150),
+                                3 => row.MinHeight(60).MaxHeight(20),
+                                _ => row,
+                            };
+                            if (item.Get() < 2)
+                            {
+                                made[item.Get()] = row;
+                            }
+
+                            return row;
+                        },
+                        new VirtualListState(),
+                        new VirtualOptions { CacheExtent = 0 }
+                    );
+                return Column(rows);
+            });
+
+            Rect first = scene.Tree.GetRect(made[0].Node);
+            Assert.Equal((0f, height, 20f), (first.Y, first.Height, scene.Tree.GetRect(made[1].Node).X));
+        });
+
     private static Element WithStyle(Element element, Func<LayoutStyle, LayoutStyle> change)
     {
         UiTree tree = UiTree.Current!;
