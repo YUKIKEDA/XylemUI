@@ -415,13 +415,13 @@ public sealed class TableLooksTests
     /// - The table with the four looks; its box is 280 high under the header of 20, and 400 wide; the scroll bars hide.
     ///
     /// Steps:
-    /// - Settle; read r13's and r12's MeetsBottom and r0 0's MeetsEnd. Scroll to (600, 10); read r13's, and MeetsEnd. Scroll to the
-    ///   largest position; read r99's. Scroll to (0, 0); set the columns' widths to 30, then column 9's to 130; read MeetsEnd after
-    ///   each. Keep only r0 to r4; read r4's. Keep the 100 rows again; let the OS show the scroll bars; read r13's and MeetsEnd.
-    ///   Read how many times r5's effect ran.
+    /// - Settle; read r13's and r12's MeetsBottom and r0 0's MeetsEnd. Scroll to (600, 10); read r13's, MeetsEnd, and how many
+    ///   times r5's effect has run. Scroll to the largest position; read r99's. Scroll to (0, 0); set the columns' widths to 30,
+    ///   then column 9's to 130; read MeetsEnd after each. Keep only r0 to r4; read r4's. Keep the 100 rows again; let the OS show
+    ///   the scroll bars; read r13's and MeetsEnd.
     ///
     /// Expected:
-    /// - true, false, false. false, true. true. false, true. false. false, false. r5's once.
+    /// - true, false, false. false, true, r5's once (r13 left, and r5 was not told). true. false, true. false. false, false.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -434,7 +434,8 @@ public sealed class TableLooksTests
         scroll.ScrollTo(new Vector2(600, 10));
         _ = scene.App.PumpAndSettle();
         (bool between, bool endScrolled) = (scene.Bottom["r13"].Get(), end.Get());
-        scroll.ScrollTo(scroll.MaxOffset.Peek());
+        int r5Runs = scene.BottomRuns["r5"];
+        scroll.ScrollTo(scroll.MaxOffset.Get());
         _ = scene.App.PumpAndSettle();
         bool last = scene.Bottom["r99"].Get();
         scroll.ScrollTo(Vector2.Zero);
@@ -449,7 +450,6 @@ public sealed class TableLooksTests
         scene.Columns.Peek()[9].Width.Set(ColumnWidth.Fixed(130));
         _ = scene.App.PumpAndSettle();
         bool fills = end.Get();
-        int r5Runs = scene.BottomRuns["r5"];
         IReadOnlyList<string> all = scene.Items.Peek();
         scene.Items.Set([.. all.Take(5)]);
         _ = scene.App.PumpAndSettle();
