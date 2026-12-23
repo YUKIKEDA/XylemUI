@@ -1171,7 +1171,7 @@ WebView のように、OS が自分で描く部品を UI の木の矩形に置�
 4. **切り抜き・変形・不透明度:** 画像（§5.0.4）と同じに、すべて効かせる。WebView の visual に、祖先の切り抜き（角の丸みを含む。`IDCompositionRectangleClip` は角の丸みを持てる、Microsoft Learn の `nn-dcomp-idcompositionrectangleclip`）、位置・拡大・回転（`IDCompositionVisual3::SetTransform`）、不透明度（`IDCompositionVisual3::SetOpacity`）を写す。入力の座標は、同じ変形の逆で直す（下の見本の SAMP `ViewComponent.cpp` 875〜878 行目と同じ）。
 5. **ショートカット:** WebView にフォーカスがある間も、アプリのショートカットを効かせる。WebView2 は、Ctrl か Alt を押した組み合わせ、文字にならないキー、Esc を `AcceleratorKeyPressed` で知らせる（REF `icorewebview2controller.md` 87〜104 行目）。知らせたキーをアプリのキーマップ（§7「ショートカットと動作」）に通し、割り当てがあれば `put_Handled(TRUE)` で頁に渡さず、アプリの動作を行う（同 107 行目は、早く `put_Handled` を呼ぶことを勧める）。割り当てが無ければ、頁が使う。
 6. **汎用の口:** HWND を持つほかのネイティブ部品（地図の SDK など）を置く口は、今は公開しない。置く仕組みは内部に持ち、要る時に行を足して公開する。
-7. **ローダー:** 公式の静的ライブラリ `WebView2LoaderStatic.lib`（パッケージ `Microsoft.Web.WebView2` 1.0.3912.50 の `build/native/x64` にある名前。EDGE の文書は `WebView2Loader.lib` と書く）を、`XylemUI.WebView` に静的にリンクする。配る物は exe 1 つのままである（EDGE `how-to/static.md` 11〜38 行目、`concepts/distribution.md` 341〜350 行目）。
+7. **ローダー:** 公式の静的ライブラリ `WebView2LoaderStatic.lib`（パッケージ `Microsoft.Web.WebView2` 1.0.3912.50 の `build/native/x64` にある名前。EDGE の文書は `WebView2Loader.lib` と書く）を、`XylemUI.WebView` に静的にリンクする。配る物は exe 1 つのままである（EDGE `how-to/static.md` 11〜38 行目、`concepts/distribution.md` 341〜350 行目）。NativeAOT の発行では、AccessKit（`XylemUI.Platform.Windows.targets`）と画像の復号（`XylemUI.Imaging.targets`）と同じく、`DirectPInvoke` と `NativeLibrary` でこの静的ライブラリを exe に入れ、ローダーの関数を直に呼ぶ。JIT で走らせる時（`dotnet run`、デバッグ）は、パッケージの `WebView2Loader.dll` を exe の横に置いて使い、発行物からは外す。どちらもパッケージの targets が決め、アプリは何も書かない。ランタイムを探す処理を自分で書く形は、上の公式の静的ライブラリがあるので採らない（`docs/design-decisions.md`「ネイティブの部品の置き方（行 D12）」の「ローダーを C# で書き直す」）。
 8. **a11y:** 頁の中身を、読み上げソフトに WebView のノードの下で伝えるため、AccessKit に変更を出す（下の「AccessKit と UIA」）。XylemUI の中で AccessKit の根を包む形は採らない。上流は外の人のプルリクエストを受けないので、行 AX2 と同じく、オーナーが書く issue とコメントで出し、今はフォークしない（§4.4.1「行 AX2 まで待つもの」、決定（Issue #912））。
 
 **決定（2026-12-23 にオーナーが決定。9 は [Issue #172 のパッケージの記録](https://github.com/YUKIKEDA/XylemUI/issues/172#issuecomment-7996765487)、10 は [Issue #172 の入力から画面までの記録](https://github.com/YUKIKEDA/XylemUI/issues/172#issuecomment-7996808806)）:**
@@ -1227,9 +1227,12 @@ WebView のように、OS が自分で描く部品を UI の木の矩形に置�
 
 **AccessKit と UIA:** AK の `node.rs` の `GetEmbeddedFragmentRoots` はいつも null を返し（1125〜1127 行目）、`#[implement]` の一覧（790 行目から）に `IRawElementProviderHwndOverride` は無い。`HostRawElementProvider` は根だけが `UiaHostProviderFromHwnd(窓)` を返す（1061〜1069 行目）。根の provider は外に出ない（`adapter.rs` 618〜626 行目の private の型が `UiaReturnRawElementProvider` を呼ぶ）。Microsoft Learn の「Server-Side UI Automation Provider Implementation」は、窓の既定の provider が子の窓を親の窓の子として扱い、特定の節の下に置くには、その節の `HostRawElementProvider` と、fragment の根の `GetOverrideProviderForHwnd` が要ると書く。今の AccessKit のままでは、頁の中身は WebView のノードの下でなく、窓の直下に AccessKit の木と並んで出る見込みである。行 NV0 で、窓と NVDA で見え方を測り（Issue #912 の決定）、その結果から AccessKit に出す変更の文を書く。
 
+**決定（2026-12-23 にオーナーが決定、[Issue #172 の COM の呼び方の記録](https://github.com/YUKIKEDA/XylemUI/issues/172#issuecomment-7999008541)）:**
+
+11. **COM の呼び方:** WebView2 の COM は、使うインターフェイスだけを自分たちで `[GeneratedComInterface]` で宣言して呼ぶ。NuGet の .NET の包み（`Microsoft.Web.WebView2.Core`）は使わない（`docs/design-decisions.md`「ネイティブの部品の置き方（行 D12）」）。行 NV0 の確かめ（2026-12-23）で、包みを使う小さな exe は NativeAOT で発行できたが、ILC が包みの中に IL2104（トリムの警告）、IL3000（`CoreWebView2Environment.GetAssemblyLocationDirectory` が `Assembly.Location` を読む）、IL3002 を 2 件（`GetAssemblyCodeBaseDirectory` が `Assembly.CodeBase` を読む）出した。走らせると、環境を作る最初の呼び出しが `System.NotSupportedException`（「COM Interop requires ComWrapper instance registered for marshalling.」）を投げ、1.6 秒で終わった。包みは昔の COM の呼び方（`[ComImport]`）で書かれていて、NativeAOT はその呼び出し口を作らない。包みを動かすには、`ComWrappers.RegisterForMarshalling` に渡す COM ラッパーを自分たちで書く必要がある。このラッパーは、包みが型を変える先のインターフェイスをすべて実装し、包みがネイティブへ渡す handler ごとに vtable を作る。包み 1.0.3912.50 のメタデータには `ICoreWebView2` で始まる名前が 443 個あり、そのうち handler が 89 個ある。行 NV0 の試作が自分で宣言したのは 7 つのインターフェイス（`ICoreWebView2`、`Controller`、`CompositionController` と `2`、`Environment3` と `4`、`WebMessageReceivedEventArgs`）で、vtable を呼ぶ所は 23 か所、宣言の書類は 429 行だった。Microsoft の公式の NativeAOT の対応は、検索では見つからなかった。WebView2Feedback の issue の一覧は読んでいない。Avalonia の WebView も、包みを使わず、WebView2 の COM を直に呼ぶ（avalonia-docs の「native browser interop」は、2 つのアダプターがどちらも classic COM interop で動くと書き、宣言の元として WebView2 の IDL を指す）。
+
 **作りの形（提案（オーナーの確認待ち））:**
 
-- COM は TerraFX と同じく vtable を自分の宣言で呼び、NuGet の .NET の包み（`Microsoft.Web.WebView2.Core`）は使わない（§2.9、反射を使わない規則）。この点は、包みが NativeAOT で動くかを行 NV0 で確かめてから伺う。
 - WebView の公開 API は UI スレッドだけで呼べる（§2.12）。WebView2 の知らせは UI スレッドに届く。
 - 窓が最後の WebView を外しても、閉じるまで DirectComposition のままにする（2 度目の切り替えのちらつきを避ける）。
 - 任意の形の切り抜き（行 R5 の `Path`）は DirectComposition の visual に無いので、WebView には、その形を囲む角の丸い矩形で切る。
@@ -1245,7 +1248,6 @@ WebView のように、OS が自分で描く部品を UI の木の矩形に置�
 - visual の形で、キーと日本語入力が WebView2 自身の窓に行くこと。
 - WebView2 自身のポップアップ（`select` の一覧、右クリックのメニュー）がどう出るか。
 - 何もしない時に、頁の中身が UIA の木のどこに出るか（Issue #912）。
-- NuGet の .NET の包み（`Microsoft.Web.WebView2.Core`）が、NativeAOT の発行で警告なく作れて動くか（上の「作りの形」の COM の呼び方を伺う前に）。
 - macOS（WKWebView）と Linux（WebKitGTK）の置き方。今夜は読んでいない。行 WV2・WV3 で読む。
 
 **行:** NV0（spike）→ NV1（Windows のネイティブ部品の土台、内部）→ NV2（a11y の埋め込み）と WV1（`XylemUI.WebView`、Windows）→ WV2（macOS）・WV3（Linux）。`docs/roadmap.md` の表に書く。
