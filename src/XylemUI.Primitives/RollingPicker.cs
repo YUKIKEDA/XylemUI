@@ -508,15 +508,9 @@ public static partial class Primitive
             }
 
             row.Item = item;
-            Write(row, item);
+            _tree.SetText(row.PlainText, _labels[item]);
             Mark(row, row == _shown);
             _tree.ForgetPress?.Invoke(row.Node);
-        }
-
-        private void Write(PickerRow row, int item)
-        {
-            _tree.SetText(row.PlainText, _labels[item]);
-            _tree.SetText(row.ChosenText, _labels[item]);
         }
 
         // The list placed its rows: a jump's row in the middle is made only then.
@@ -602,6 +596,12 @@ public static partial class Primitive
             if (!_tree.Nodes.IsAlive(row.Node))
             {
                 return;
+            }
+
+            // The chosen look takes its text only when it shows: a jump then shapes one text for each row, not two.
+            if (chosen)
+            {
+                _tree.SetText(row.ChosenText, _labels[row.Item]);
             }
 
             _tree.SetVisibility(row.Plain, chosen ? Visibility.Hidden : Visibility.Visible);
