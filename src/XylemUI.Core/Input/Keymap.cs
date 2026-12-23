@@ -15,8 +15,8 @@ public sealed class KeyBinding
     /// <param name="action">The action; <see langword="null"/> takes the keys' binding away.</param>
     /// <param name="context">The condition's text; <see langword="null"/> for none.</param>
     /// <param name="predicate">The condition; <see langword="null"/> for none.</param>
-    /// <param name="order">The row's place in the order the rows were added.</param>
-    internal KeyBinding(Keystroke[] keystrokes, IAction? action, string? context, KeyContextPredicate? predicate, int order)
+    /// <param name="order">The row's place in the precedence at one depth (<see cref="Order"/>).</param>
+    internal KeyBinding(Keystroke[] keystrokes, IAction? action, string? context, KeyContextPredicate? predicate, long order)
     {
         _keystrokes = keystrokes;
         Action = action;
@@ -51,9 +51,11 @@ public sealed class KeyBinding
     internal KeyContextPredicate? Predicate { get; }
 
     /// <summary>
-    /// Gets the row's place in the order the rows were added: a later row wins over an earlier one at the same depth.
+    /// Gets the row's place in the precedence at one depth: a greater one wins. A default row's place is fixed by its package, its
+    /// group, and its index in the group, whenever the group is added (<see cref="KeymapDefaults"/>); a row added to the keymap comes
+    /// after every default row, in the order the rows were added.
     /// </summary>
-    internal int Order { get; }
+    internal long Order { get; }
 
     /// <summary>
     /// Returns the keys in the text form <see cref="Keymap.Bind"/> reads.
@@ -75,16 +77,29 @@ public sealed class KeyBinding
 /// </remarks>
 public sealed class Keymap
 {
-    private static readonly Lock DefaultsLock = new();
-    private static Action<Keymap>[] _defaults = [];
+    // The place of the first row added to the keymap: above every default row, whose place is below 2^60.
+    private const long AddedRows = 1L << 62;
+
     private static Keymap? _default;
 
+    // Taken by a change of the rows only: a key press reads the array, which a change replaces.
+    private readonly Lock _rowsGate = new();
     private KeyBinding[] _bindings = [];
-    private int _nextOrder;
+    private long _nextOrder = AddedRows;
+
+    // While a group of default rows is added: the place of its first row, and the count of its rows so far; -1 otherwise.
+    private long _groupPlace = -1;
+    private int _groupRows;
+
+    // While a group of default rows is added: its rows so far, shown when the group ends, and the rows do not tell their change
+    // one by one.
+    private KeyBinding[]? _staged;
+    private bool _quiet;
     private Signal<int>? _version;
     private int _versionValue;
 
-    // While the constructor adds the default rows: the keymap is not given to a tree yet, so any thread may make it.
+    // While a group of default rows is added: by the constructor, when the keymap is not given to a tree yet, so any thread may
+    // make it, or by a group registered later, under the lock of the default rows.
     private bool _building;
 
     /// <summary>
@@ -95,20 +110,14 @@ public sealed class Keymap
     /// Any thread can make a keymap. Its rows are added and taken out on the UI thread.
     /// </remarks>
     public Keymap()
-    {
-        _building = true;
-        try
-        {
-            foreach (Action<Keymap> add in _defaults)
-            {
-                add(this);
-            }
-        }
-        finally
-        {
-            _building = false;
-        }
-    }
+        : this(KeymapDefaults.Shared) { }
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="Keymap"/> class with the default rows of a set, which also gives it the groups
+    /// registered with the set later.
+    /// </summary>
+    /// <param name="defaults">The default rows.</param>
+    internal Keymap(KeymapDefaults defaults) => defaults.Fill(this);
 
     /// <summary>
     /// Gets the keymap of the app's windows. It is made when it is first read, on the UI thread.
@@ -123,20 +132,11 @@ public sealed class Keymap
     /// </summary>
     /// <param name="add">The method.</param>
     [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
-    public static void RegisterDefaults(Action<Keymap> add)
-    {
-        ArgumentNullException.ThrowIfNull(add);
-        lock (DefaultsLock)
-        {
-            if (Array.IndexOf(_defaults, add) < 0)
-            {
-                _defaults = [.. _defaults, add];
-            }
-        }
-    }
+    public static void RegisterDefaults(Action<Keymap> add) => KeymapDefaults.Shared.RegisterPackage(add);
 
     /// <summary>
-    /// Gets the rows, in the order they were added.
+    /// Gets the rows, in their precedence at one depth: the default rows by their package, their group, and their index in it, then
+    /// the rows added to the keymap, in the order they were added.
     /// </summary>
     public IReadOnlyList<KeyBinding> Bindings => _bindings;
 
@@ -159,7 +159,7 @@ public sealed class Keymap
     public KeyBinding Bind(string keystrokes, IAction? action, string? context = null)
     {
         ArgumentNullException.ThrowIfNull(keystrokes);
-        if (!_building)
+        if (!(_building && _rowsGate.IsHeldByCurrentThread))
         {
             UiThread.VerifyAccess();
         }
@@ -181,12 +181,41 @@ public sealed class Keymap
             throw new FormatException("A key binding has at least one keystroke; write it as 'ctrl-shift-p'.");
         }
 
-        var binding = new KeyBinding([.. steps], action, context, context is null ? null : KeyContextPredicate.Parse(context), _nextOrder++);
-        var added = new KeyBinding[_bindings.Length + 1];
-        _bindings.CopyTo(added, 0);
-        added[^1] = binding;
-        _bindings = added;
-        Changed();
+        KeyContextPredicate? predicate = context is null ? null : KeyContextPredicate.Parse(context);
+        KeyBinding binding;
+        lock (_rowsGate)
+        {
+            long order = _groupPlace < 0 ? _nextOrder++ : _groupPlace + _groupRows++;
+            binding = new KeyBinding([.. steps], action, context, predicate, order);
+
+            // A default row goes before the first row with a greater place; a row added to the keymap goes last. A group's rows
+            // are staged and shown together when the group ends, so a key never sees half a group.
+            KeyBinding[] rows = _staged ?? _bindings;
+            int at = rows.Length;
+            while (at > 0 && rows[at - 1].Order > order)
+            {
+                at--;
+            }
+
+            var added = new KeyBinding[rows.Length + 1];
+            Array.Copy(rows, added, at);
+            added[at] = binding;
+            Array.Copy(rows, at, added, at + 1, rows.Length - at);
+            if (_staged is not null)
+            {
+                _staged = added;
+            }
+            else
+            {
+                _bindings = added;
+            }
+        }
+
+        if (!_quiet)
+        {
+            Changed();
+        }
+
         return binding;
     }
 
@@ -226,23 +255,26 @@ public sealed class Keymap
     {
         ArgumentNullException.ThrowIfNull(binding);
         UiThread.VerifyAccess();
-        int index = Array.IndexOf(_bindings, binding);
-        if (index < 0)
+        lock (_rowsGate)
         {
-            return false;
-        }
+            int index = Array.IndexOf(_bindings, binding);
+            if (index < 0)
+            {
+                return false;
+            }
 
-        if (_bindings.Length == 1)
-        {
-            // The last row out leaves the shared empty array the keymap starts with, not a new one of length 0.
-            _bindings = [];
-        }
-        else
-        {
-            var removed = new KeyBinding[_bindings.Length - 1];
-            Array.Copy(_bindings, removed, index);
-            Array.Copy(_bindings, index + 1, removed, index, removed.Length - index);
-            _bindings = removed;
+            if (_bindings.Length == 1)
+            {
+                // The last row out leaves the shared empty array the keymap starts with, not a new one of length 0.
+                _bindings = [];
+            }
+            else
+            {
+                var removed = new KeyBinding[_bindings.Length - 1];
+                Array.Copy(_bindings, removed, index);
+                Array.Copy(_bindings, index + 1, removed, index, removed.Length - index);
+                _bindings = removed;
+            }
         }
 
         Changed();
@@ -254,7 +286,7 @@ public sealed class Keymap
     /// Esc, and no keys in its parts. An app's start calls it.
     /// </summary>
     /// <exception cref="InvalidOperationException">No method was registered with <see cref="RegisterDefaults"/>.</exception>
-    internal static void RequireDefaults() => RequireDefaults(_defaults.Length);
+    internal static void RequireDefaults() => RequireDefaults(KeymapDefaults.Shared.PackageCount);
 
     /// <summary>
     /// Throws when a count of registered methods is none; <see cref="RequireDefaults()"/> with the count given, for a test.
@@ -278,6 +310,48 @@ public sealed class Keymap
     /// Reads the count of the keymap's changes, so that the reading computation runs again when a row is added or taken out.
     /// </summary>
     internal void TrackChanges() => _ = (_version ??= Signal.Create(0)).Get();
+
+    /// <summary>
+    /// Adds the rows of a group of default rows, each at its fixed place (<see cref="KeyBinding.Order"/>). The set of default rows
+    /// calls it under its lock, once a group for each keymap.
+    /// </summary>
+    /// <param name="place">The place of the group's first row.</param>
+    /// <param name="add">Adds the group's rows.</param>
+    internal void AddGroup(long place, Action<Keymap> add)
+    {
+        // The whole group under the keymap's lock, which Bind takes again on this thread: a row the UI thread adds meanwhile waits,
+        // and does not take a default row's place. The rows are shown together at the end; a key press reads the rows from before
+        // until then. The change is told once, after the group, and on the UI thread alone: a keymap read by a tree is changed on
+        // it. A group whose method throws adds none of its rows.
+        bool changed;
+        lock (_rowsGate)
+        {
+            bool building = _building;
+            _building = true;
+            _groupPlace = place;
+            _groupRows = 0;
+            _quiet = true;
+            _staged = _bindings;
+            try
+            {
+                add(this);
+                changed = !ReferenceEquals(_staged, _bindings);
+                _bindings = _staged;
+            }
+            finally
+            {
+                _staged = null;
+                _quiet = false;
+                _groupPlace = -1;
+                _building = building;
+            }
+        }
+
+        if (changed && UiThread.CheckAccess())
+        {
+            Changed();
+        }
+    }
 
     private void Changed() => _version?.Set(unchecked(++_versionValue));
 }

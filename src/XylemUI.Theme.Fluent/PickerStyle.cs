@@ -21,7 +21,9 @@ public sealed record PickerStyle
     public Paint? Border { get; init; }
 
     /// <summary>
-    /// Gets the color of the text in the box; <see langword="null"/> for the theme's.
+    /// Gets the color of the value's text in the box; <see langword="null"/> for the theme's. What the box shows in place of a value
+    /// that is not there keeps the theme's placeholder color: the hint of a text field, the empty segments of a segmented field, and
+    /// the columns' names in a date picker's field.
     /// </summary>
     public Color? Foreground { get; init; }
 
