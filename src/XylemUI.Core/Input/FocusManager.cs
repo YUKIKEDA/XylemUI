@@ -29,6 +29,7 @@ internal sealed class FocusManager
     // Whether focus events are being sent, and the move a handler asked for meanwhile, which waits for them to end.
     private bool _sending;
     private bool _hasPending;
+    private int _holds;
     private NodeHandle _pending;
 
     // The node Tab or Focus moved the focus to, which the next frame scrolls into view; or any node, when _revealAny is set.
@@ -147,6 +148,12 @@ internal sealed class FocusManager
             }
 
             top = at;
+        }
+
+        // A child taken out of its parent keeps its depth: it, and what is in it, is in no window until it is put back.
+        if (Tree.Nodes.GetRef(top).Depth > 0)
+        {
+            return false;
         }
 
         // The content of an attached popup takes no focus: the focus stays in its field (design §7.3, "The focus of the second kind").
@@ -884,6 +891,9 @@ internal sealed class FocusManager
                 SetStates(focused, on: true, keepWithin: default);
                 Send(FocusEventKind.FocusIn, focused);
             }
+
+            // A node focused by a handler as the window stops being active is kept, as one focused while it is not active is.
+            RunPending();
         }
         finally
         {
@@ -1015,10 +1025,12 @@ internal sealed class FocusManager
     /// <summary>
     /// Empties the focus when the focused node is <paramref name="node"/> or one of its descendants, with a focus-out from the
     /// focused node while the window is active: the node is being removed or hidden, or stopped being focusable (design §7, "Removed,
-    /// hidden, or disabled"). The keys then go to the root, and the next Tab starts from the first node.
+    /// hidden, or disabled"). The focus then goes where a handler of the focus-out moved it; when none did, the keys go to the root, and
+    /// the next Tab starts from the first node.
     /// </summary>
     /// <param name="node">The node removed, hidden, or no longer focusable.</param>
-    public void Lose(NodeHandle node)
+    /// <param name="subtree">Whether the descendants stop taking the focus too: a handler cannot move the focus to one then.</param>
+    public void Lose(NodeHandle node, bool subtree = true)
     {
         NodeHandle focused = Focused;
         if (!Tree.Nodes.IsAlive(focused) || !IsSelfOrDescendant(focused, node))
@@ -1026,10 +1038,7 @@ internal sealed class FocusManager
             return;
         }
 
-        if (_hasPending && IsSelfOrDescendant(_pending, node))
-        {
-            _hasPending = false;
-        }
+        DropPendingIn(node, subtree);
 
         // The scopes of the popups of Transient the lost node is in go with the focus, as when the focus leaves them (design §7.3,
         // "Entering from the keyboard"); the focus moves nowhere.
@@ -1058,10 +1067,49 @@ internal sealed class FocusManager
                 SetStates(focused, on: false, keepWithin: default);
                 Send(FocusEventKind.FocusOut, focused);
             }
+
+            // A node about to be removed can still take the focus.
+            DropPendingIn(node, subtree);
+            RunPending();
         }
         finally
         {
             ReactiveRuntime.ExitBatch();
+        }
+    }
+
+    /// <summary>
+    /// Makes the moves the focus handlers ask for wait until <see cref="ReleaseMoves"/>: for a removal of several nodes, none of which a
+    /// handler can move the focus to, as they are out of the tree by then.
+    /// </summary>
+    internal void HoldMoves() => _holds++;
+
+    /// <summary>
+    /// Ends a <see cref="HoldMoves"/>, and makes the move that waits, if its node can still take the focus.
+    /// </summary>
+    internal void ReleaseMoves()
+    {
+        _holds--;
+        if (_hasPending && _holds == 0 && !_sending)
+        {
+            ReactiveRuntime.EnterBatch();
+            try
+            {
+                RunPending();
+            }
+            finally
+            {
+                ReactiveRuntime.ExitBatch();
+            }
+        }
+    }
+
+    // Drops the move that waits when it goes to a node, or to one of its descendants with `subtree`.
+    private void DropPendingIn(NodeHandle node, bool subtree)
+    {
+        if (_hasPending && (subtree ? IsSelfOrDescendant(_pending, node) : _pending == node))
+        {
+            _hasPending = false;
         }
     }
 
@@ -1150,25 +1198,39 @@ internal sealed class FocusManager
             return;
         }
 
+        // This move is the later one when another waits for a removal to end (HoldMoves).
+        _hasPending = false;
         ReactiveRuntime.EnterBatch();
         try
         {
             MoveTo(node);
-            for (int again = 0; _hasPending && again < PendingMoves; again++)
-            {
-                _hasPending = false;
-                if (CanFocus(_pending))
-                {
-                    MoveTo(_pending);
-                }
-            }
-
-            _hasPending = false;
+            RunPending();
         }
         finally
         {
             ReactiveRuntime.ExitBatch();
         }
+    }
+
+    // Makes the move a handler asked for while the focus events were sent, and the moves the handlers ask for in it, up to a limit. While
+    // events around these are still being sent, the move waits for those to end too.
+    private void RunPending()
+    {
+        if (_sending || _holds > 0)
+        {
+            return;
+        }
+
+        for (int again = 0; _hasPending && again < PendingMoves; again++)
+        {
+            _hasPending = false;
+            if (CanFocus(_pending))
+            {
+                MoveTo(_pending);
+            }
+        }
+
+        _hasPending = false;
     }
 
     /// <summary>

@@ -744,7 +744,18 @@ internal sealed partial class WindowInput
     }
 
     // The node a routed event starts from: the capture's while there is one, the node hit otherwise.
-    private NodeHandle Target(PointerState pointer) => CapturedNode(pointer) is { IsNone: false } captured ? captured : pointer.Hit;
+    private NodeHandle Target(PointerState pointer) => CapturedNode(pointer) is { IsNone: false } captured ? captured : LiveHit(pointer);
+
+    // The node hit, or none; a handler may have removed it since the hit test (Issue #1169).
+    private NodeHandle LiveHit(PointerState pointer)
+    {
+        if (!_tree.Nodes.IsAlive(pointer.Hit))
+        {
+            pointer.Hit = default;
+        }
+
+        return pointer.Hit;
+    }
 
     // The capture's node, or none; a capture whose node was removed is released.
     private NodeHandle CapturedNode(PointerState pointer)
@@ -848,10 +859,13 @@ internal sealed partial class WindowInput
 
         pointer.Hit = HitAt(input);
         bool enteredLink = FindLink(pointer, input);
+
+        // The leave of the link before may have removed the node.
+        NodeHandle hit = LiveHit(pointer);
         NodeHandle captured = CapturedNode(pointer);
         NodeHandle start =
-            captured.IsNone ? pointer.Hit
-            : IsSelfOrDescendant(pointer.Hit, captured) ? captured
+            captured.IsNone ? hit
+            : IsSelfOrDescendant(hit, captured) ? captured
             : default;
         int count = 0;
         for (NodeHandle node = start; !node.IsNone; node = _tree.Nodes.GetRef(node).Parent)
@@ -1036,7 +1050,7 @@ internal sealed partial class WindowInput
     [MethodImpl(MethodImplOptions.NoInlining)]
     private bool PressOutsidePopups(PointerState pointer, in PointerInput input)
     {
-        NodeHandle hit = pointer.Hit;
+        NodeHandle hit = LiveHit(pointer);
         PopupHandle? pressed = hit.IsNone ? null : _tree.Popups.PopupContaining(hit);
         bool onBackdrop = pressed is not null && hit == pressed.Root;
         int open = _tree.Popups.Count;
@@ -1129,6 +1143,7 @@ internal sealed partial class WindowInput
                 if (
                     dragger is not null
                     && !_stopped
+                    && _tree.Nodes.IsAlive(_route[i])
                     && (kind == PointerEventKind.Move ? TryStartDrag(_route[i], dragger, input) : TryStartPan(_route[i], dragger, input))
                 )
                 {
@@ -1674,6 +1689,12 @@ internal sealed partial class WindowInput
     // Moves a container's position as ScrollBy does, and returns how far it moved on each axis.
     private Vector2 MoveBy(NodeHandle node, Vector2 delta, ScrollSource source)
     {
+        // A handler of the event that moves it may have removed the container.
+        if (!_tree.Nodes.IsAlive(node))
+        {
+            return Vector2.Zero;
+        }
+
         ScrollState? state = _tree.ScrollStateOf(node);
         Vector2 current = state?.OffsetValue ?? Vector2.Zero;
         Vector2 max = state?.MaxOffsetValue ?? _tree.ScrollRangeOf(node);
