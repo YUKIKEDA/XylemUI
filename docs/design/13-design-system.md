@@ -1057,12 +1057,12 @@ public sealed record ColorPickerOptions
 
 - **見本の箱（[決定（17）](https://github.com/YUKIKEDA/XylemUI/issues/1595#issuecomment-7974525929)の問い 1）:** 既定で出す。色の面の右に、幅 44 で、間を 12 空けて置き、高さは色の面と同じにする（WinUI の `ColorPicker.idl` 18〜19 行目の `IsColorPreviewVisible` の既定 true、`ColorPicker.xaml` 219 行目）。透明度のある色では、下に市松模様を敷く（同じファイルの 230 行目）。アプリは設定で消せる。
 - **不透明度（決定（17）の問い 2）:** 不透明度のスライダーと欄は、既定では出さない。アプリが設定で出す（WinUI の `IsAlphaEnabled` は既定が false で、`ColorPicker.cpp` 462 行目と 473 行目で、どちらも出さない）。
-- **不透明度を出さない時の値（提案（オーナーの確認待ち）。WinUI に合わせる）:**
+- **不透明度を出さない時の値（WinUI に合わせる。4 桁と 8 桁の読み方は[2026-12-23 の決定](https://github.com/YUKIKEDA/XylemUI/issues/1595#issuecomment-7994938836)で決定。ほかは提案（オーナーの確認待ち））:**
   - 外から来た値の透明度は、そのまま残す。見本の箱と、色の面のつまみは、その透明度で描く。WinUI も、値の透明度をそのまま持ち（`ColorPicker.cpp` 319 行目）、見本を値の色で塗る（同じファイルの 564〜566 行目）。
   - 16 進の欄は 6 桁で書く（WinUI の `GetCurrentHexValue`、1017 行目）。
   - 16 進の欄で打った 3 桁と 6 桁は、ほかの所と同じく今の透明度を残す（上の「16 進の欄」の規則のまま。スライダーと色の面も値の透明度を変えないので、打った時だけアプリの透明度が消えることがない）。WinUI は、不透明度を出さない時に打った色を不透明にする（`ColorPicker.cpp` 990 行目と 1001 行目）。この形は退けた（`docs/design-decisions.md`「色の選択のテーマ（行 B2b）」）。
-  - 4 桁と 8 桁は、不透明度を出さない時は読めない文字として扱い、今の色の文字に戻す（提案（オーナーの確認待ち））。読むと、見えない透明度を変えてしまう。WinUI の欄は 7 文字までなので 8 桁を打てない（`ColorPicker.xaml` 419 行目）。WinUI の `HexToRgb` は、8 桁を渡されると、上の 2 桁（透明度）を捨てて残りの 6 桁を色として読む（`controls/dev/Common/ColorConversion.cpp` 250〜254 行目と 286〜292 行目）。
-  - このため、16 進の欄の設定 `ColorHexFieldOptions.IncludeAlpha` は、書き方と読み方の両方を決める。`false`（既定）では 6 桁で書き、3 桁と 6 桁だけを読む。`true` では 8 桁で書き、3・4・6・8 桁を読む。
+  - 4 桁と 8 桁は、不透明度を出さない時は色だけを読み、透明度の桁を捨てる（[2026-12-23 の決定](https://github.com/YUKIKEDA/XylemUI/issues/1595#issuecomment-7994938836)「色だけを読む」）。値の透明度は、3 桁と 6 桁の時と同じく今のまま残すので、見えない透明度は変わらない。WinUI の `HexToRgb` も、8 桁を渡されると透明度の 2 桁を捨て、残りの 6 桁を色として読む（`controls/dev/Common/ColorConversion.cpp` 250〜254 行目と 286〜292 行目）。WinUI の欄は 7 文字までなので、8 桁は打てない（`ColorPicker.xaml` 419 行目）。
+  - このため、16 進の欄の設定 `ColorHexFieldOptions.IncludeAlpha` は、書き方と読み方の両方を決める。`false`（既定）では 6 桁で書き、3・4・6・8 桁の色だけを読む。`true` では 8 桁で書き、4 桁と 8 桁の透明度も読む。
 
 | 部分 | 値 | 出どころ |
 | --- | --- | --- |
