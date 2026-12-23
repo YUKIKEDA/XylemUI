@@ -76,7 +76,7 @@ internal sealed partial class WindowInput
                 // The keys kept are no binding with this one: they are delivered as they would have been, and this key starts
                 // again.
                 FlushPendingKeys();
-                return TryKeymap(input);
+                return TakeCaptured(input) || TryKeymap(input);
             }
 
             ClearPendingKeys();
@@ -136,7 +136,7 @@ internal sealed partial class WindowInput
         foreach (KeyBinding row in rows)
         {
             Keystroke[] steps = row.Steps;
-            if (steps.Length <= before.Length || !steps[before.Length].Matches(input.Key, input.KeyChar, input.Modifiers))
+            if (steps.Length <= before.Length || !steps[before.Length].Matches(input.Key, input.BindingChar, input.Modifiers))
             {
                 continue;
             }
@@ -144,7 +144,7 @@ internal sealed partial class WindowInput
             bool same = true;
             for (int i = 0; i < before.Length && same; i++)
             {
-                same = steps[i].Matches(before[i].Key, before[i].KeyChar, before[i].Modifiers);
+                same = steps[i].Matches(before[i].Key, before[i].BindingChar, before[i].Modifiers);
             }
 
             if (!same)
@@ -350,7 +350,9 @@ internal sealed partial class WindowInput
         KeyInput[] keys = _pendingKeys.AsSpan(0, count).ToArray();
         ClearPendingKeys();
         int at = 0;
-        while (at < count)
+
+        // A key capture that one of the keys begins drops the rest, as one that begins while they are kept does.
+        while (at < count && _tree.Focus.KeyCapture is not { Active: true })
         {
             int taken = 0;
             for (int length = count - at; length > 0 && taken == 0; length--)
