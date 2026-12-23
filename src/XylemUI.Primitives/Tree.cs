@@ -148,6 +148,10 @@ public static partial class Primitive
         // Written when a node read can be chosen or not anew, so that the linked checks are worked out again.
         private readonly Signal<int> _enabledVersion = Signal.Create(0);
 
+        // With linked checks and a function of the items that can be chosen, the effect of each node read that follows its children
+        // (FollowEnabled); kept apart from the nodes, so that a tree without them gives no node a field more.
+        private readonly Dictionary<TreeNode, Effect>? _follows;
+
         // Written when a list of children changes, so that Settle takes the changes of a batch in one pass.
         private readonly Signal<int> _pending = Signal.Create(0);
         private readonly Func<T, IReadOnlySignal<IReadOnlyList<T>>> _children;
@@ -236,6 +240,7 @@ public static partial class Primitive
             _options = options;
             _checks = options.Checked;
             _link = options.LinkChecks;
+            _follows = _checks is not null && _link && options.IsEnabled is not null ? [] : null;
             _scope = Scope.CurrentRef;
             _shownFor = expanded.Peek();
             _top = new TreeNode(default!, default!)
@@ -315,9 +320,14 @@ public static partial class Primitive
                 try
                 {
                     node.Watch = Effect.Create(() => Watch(node));
-                    if (_checks is not null && _link && _options.IsEnabled is not null)
+                    if (_follows is not null)
                     {
-                        node.Follow = Effect.Create(() => FollowEnabled(node));
+                        bool first = true;
+                        _follows[node] = Effect.Create(() =>
+                        {
+                            FollowEnabled(node, first);
+                            first = false;
+                        });
                     }
                 }
                 finally
@@ -741,9 +751,13 @@ public static partial class Primitive
         private void Dispose(TreeNode node)
         {
             node.Watch?.Dispose();
-            node.Follow?.Dispose();
+            if (_follows is not null && _follows.Remove(node, out Effect? follow))
+            {
+                follow.Dispose();
+            }
+
             node.Spliced?.RemoveListener(node);
-            (node.Watch, node.Follow, node.Spliced) = (null, null, null);
+            (node.Watch, node.Spliced) = (null, null);
             if (node.Excluded)
             {
                 _excluded--;
@@ -1232,7 +1246,7 @@ public static partial class Primitive
         // children can be chosen, so that a change of one, when the function reads a signal, works the checks out again. Each node
         // read has its own, so that opening a node reads its children alone, and opening or closing one read before reads nothing.
         // The first run only reads; a run after a change of the list also marks the checks, which the list's change marks anyway.
-        private void FollowEnabled(TreeNode node)
+        private void FollowEnabled(TreeNode node, bool first)
         {
             IReadOnlyList<T> list = node.Source!.Get();
             for (int i = 0; i < list.Count; i++)
@@ -1240,12 +1254,10 @@ public static partial class Primitive
                 _ = _options.IsEnabled!(list[i]);
             }
 
-            if (node.Followed)
+            if (!first)
             {
                 _enabledVersion.Set(_enabledVersion.Peek() + 1);
             }
-
-            node.Followed = true;
         }
 
         private bool Enabled(TreeNode node) => _options.IsEnabled?.Invoke(node.Item) ?? true;
@@ -1409,7 +1421,6 @@ public static partial class Primitive
             public IReadOnlySignal<IReadOnlyList<T>>? Source;
             public ListSignal<T, TKey>? Spliced;
             public Effect? Watch;
-            public Effect? Follow;
             public IReadOnlyList<T>? Latest;
             public AccessibilityInfo? Info;
             public int Depth;
@@ -1427,7 +1438,6 @@ public static partial class Primitive
             public bool Dirty;
             public bool Excluded;
             public bool Inherited;
-            public bool Followed;
 
             void IListSpliceListener.Removing(int start, int count) { }
 
