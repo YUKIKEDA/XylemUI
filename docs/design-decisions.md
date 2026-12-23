@@ -4439,15 +4439,18 @@ Rejected:
   - 不透明度を出さない時に、16 進の欄で打った色を不透明にする（WinUI の形。`ColorPicker.cpp` 990 行目で 6 桁として読み、1001 行目で透明度を 1 にする）。テーマから Primitive の欄に internal の設定を渡して切り替える案も、この形と一緒に退けた
   - 色の面と、RGB と HSV を切り替える欄を、読み上げで「色」/ Color と「色の表し方」/ Color format と呼ぶ。WinUI の ColorPicker と違う言葉になる。「カラー ピッカー」/ Color picker と「カラー モデル」/ Color model をオーナーが選んだ（[2026-12-23 の決定](https://github.com/YUKIKEDA/XylemUI/pull/1632#issuecomment-7979978462)）
 
-## 色の選択・TreeSelect・ShortcutInput の細部（行 B2b と行 B4、2026-12-23）
+## 色の選択・TreeSelect・Transfer・ShortcutInput・表の細部（行 B2b と行 B4、2026-12-23）
 
-Decision（オーナーが推奨の案を選んで決定。記録は [Issue #1595 のコメント 7994891644](https://github.com/YUKIKEDA/XylemUI/issues/1595#issuecomment-7994891644)、[Issue #1595 のコメント 7994938836](https://github.com/YUKIKEDA/XylemUI/issues/1595#issuecomment-7994938836)）:
+Decision（オーナーが推奨の案を選んで決定。記録は [Issue #1595 のコメント 7994891644](https://github.com/YUKIKEDA/XylemUI/issues/1595#issuecomment-7994891644)、[Issue #1595 のコメント 7994938836](https://github.com/YUKIKEDA/XylemUI/issues/1595#issuecomment-7994938836)、[Issue #1595 のコメント 7995314811](https://github.com/YUKIKEDA/XylemUI/issues/1595#issuecomment-7995314811)、[Issue #1095 のコメント 7995362930](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7995362930)）:
   - 色の面の既定の大きさは 300 × 300 で、アプリはそれより小さくできる。
   - TreeSelect で検索の間に親をチェックすると、検索で隠れた子孫にもチェックを付ける。
   - 不透明度の欄は数だけを書き、「%」を付けない。
   - ShortcutInput は、指定が無ければ、続けて押すキーを 3 つまで記録する。
   - TreeSelect を開いた時、値が閉じた節の下にあれば、祖先を開いて値の行を見せる。
   - 色の名前は、彩度 15% 未満の色を、明度の 15・40・65・85% で黒・暗い灰色・灰色・明るい灰色・白に分ける。
+  - TreeSelect の検索の欄の Home と End は、欄の文字の先頭と末尾へ動かす。
+  - Transfer で、見えている項目に使えるものが無い一覧では、「すべて」のチェックを押せなくする。
+  - 表の列の幅のつまみをドラッグしている間の線は、Fluent 2 の太い線の `colorNeutralStrokeAccessible` で描く。
 
 Reason:
   - Ant Design の TreeSelect は、絞る前の木の全体でチェックをつなぐ（rc-tree-select v5.27.0 の `TreeSelect.tsx` 228 行目）。
@@ -4456,6 +4459,9 @@ Reason:
   - zed のキーを記録する欄も 3 つまでである（`keystroke_input.rs` 71 行目）。
   - 祖先を開かないと、値の行が見えない。
   - 灰色の区切りは、どの上流にも無い。
+  - rc-tree-select v5.27.0 は、Home と End をツリーに渡さない（`OptionList.tsx` 274〜300 行目）。
+  - 「すべて」を押して働く相手は、見えている項目だけである。
+  - WinUI のつまみの線は `ControlStrongStrokeColorDefault`（`ResizeGripper_themeresources.xaml` 15 行目）で、Fluent 2 の太い線に当たる。
 
 Rejected:
   - 色の面の 300 を最小にする（Fluent v9）。
@@ -4464,6 +4470,9 @@ Rejected:
   - ShortcutInput の既定を、2 つまでか 1 つだけにする。
   - TreeSelect を開いた時に祖先を開かず、最初の行に置く（rc-tree-select の `OptionList.tsx` 97〜102 行目）。
   - 灰色の区切りを 15・38・62・85% にする。
+  - TreeSelect の検索中の Home と End を、ツリーの最初と最後の行へ渡す。
+  - Transfer の「すべて」を、隠れた項目も数えて押せるままにする（Ant 5.29.3 の `transfer/list.tsx` 265 行目）。
+  - つまみの線を、ふつうの線の `colorNeutralStroke1` にする。
 
 ## OS の統合（行 D6）
 
