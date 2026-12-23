@@ -1,13 +1,15 @@
 using System.Numerics;
+using XylemUI.Primitives;
 using XylemUI.Testing;
 using XylemUI.Testing.XUnit;
 using static XylemUI.Elements;
 using static XylemUI.Primitives.Primitive;
 
-namespace XylemUI.Primitives.Tests;
+namespace XylemUI.Desktop.Tests;
 
 // The looks of a table's and a tree table's rows, cells, header cells, and header (design §13.1, "Table", "The table's looks") over
-// a headless window of 800 × 600. The table is 400 × 300; its rows are "r0" to "r99", 20 high, and its columns 0 to 9 are 100 wide,
+// a headless window of 800 × 600. The cells hold text, which the row's name joins, so the tests are here and not in
+// XylemUI.Primitives.Tests, which CI runs on Linux and macOS without HarfBuzz (testing rule). The table is 400 × 300; its rows are "r0" to "r99", 20 high, and its columns 0 to 9 are 100 wide,
 // with headers 20 high. Each look wraps what it receives in a box of its own, which the test keeps by the row's or the column's key.
 public sealed class TableLooksTests
 {
