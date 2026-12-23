@@ -166,7 +166,7 @@ public static partial class Primitive
         // The change of Page Up and Page Down: the large step, else ten steps, else a tenth of the range.
         public double LargeStep =>
             _options.LargeStep > 0 ? _options.LargeStep
-            : _options.Step > 0 ? _options.Step * 10
+            : _options.Step > 0 ? RangeMath.TenOf(_options.Step)
             : RangeMath.PartOf(_options.Minimum, _options.Maximum, 10);
 
         // The value shown: the app's, brought into the range; a range slider's start no further than its end.
@@ -777,7 +777,7 @@ public static partial class Primitive
             }
 
             // A callback posted before this wait started finds time left, and waits for it.
-            if (_ui is not null && _hideAt - _slider.Tree.Time.GetElapsedTime(0) is { Ticks: > 0 } left)
+            if (_ui is not null && TimerWait.Left(_hideAt, _slider.Tree.Time.GetElapsedTime(0)) is { } left)
             {
                 HideTipAfter(left);
                 return;

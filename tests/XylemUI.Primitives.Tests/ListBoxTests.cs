@@ -126,6 +126,68 @@ public sealed partial class ListBoxTests
     }
 
     /// <summary>
+    /// PageUp moves by as many rows as PageDown, those that fit whole in the viewport, also when the viewport cuts a row.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A list box of 100 rows of 20 high, or a grid view of 400 tiles in lines of 4, 20 high, in a viewport of the height; i40
+    ///   focused.
+    ///
+    /// Steps:
+    /// - PageDown; read the focused row; PageUp; read it; PageUp; read it; PageDown; read it.
+    ///
+    /// Expected:
+    /// - The row a page below, i40, the row a page above, and i40: a page is 5 rows in 100 and in 110, 1 in 30, and 1 in 10.
+    /// </remarks>
+    /// <param name="height">The viewport's height.</param>
+    /// <param name="page">The rows, or the lines, of a page.</param>
+    /// <param name="grid">Whether the list is a grid view.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(100, 5, false)]
+    [InlineData(110, 5, false)]
+    [InlineData(30, 1, false)]
+    [InlineData(10, 1, false)]
+    [InlineData(100, 5, true)]
+    [InlineData(110, 5, true)]
+    [InlineData(30, 1, true)]
+    [InlineData(10, 1, true)]
+    public async Task PageUp_MovesByAsManyRowsAsPageDown(int height, int page, bool grid)
+    {
+        int line = grid ? 4 : 1;
+        var items = Signal.Create<IReadOnlyList<string>>([.. Enumerable.Range(0, 100 * line).Select(i => $"i{i}")]);
+        var selection = new SelectionModel<string>(SelectionMode.Single);
+        var rows = new Dictionary<string, Element>();
+        Element Make(ListRowLook<string> look) => rows[look.Item.Get()] = Box().Height(20);
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            (
+                grid
+                    ? GridView(items, static s => s, selection, Make, new TileLayout { Columns = 4, TileExtent = 20 })
+                    : ListBox(items, static s => s, selection, Make)
+            )
+                .Width(200)
+                .Height(height)
+        );
+        _ = app.PumpAndSettle();
+        Assert.True(app.Focus(rows["i0"]));
+        for (int i = 0; i < 40 / line; i++)
+        {
+            _ = app.Keyboard.Press(Key.Down);
+            _ = app.PumpAndSettle();
+        }
+
+        var seen = new List<string>();
+        foreach (Key key in new[] { Key.PageDown, Key.PageUp, Key.PageUp, Key.PageDown })
+        {
+            _ = app.Keyboard.Press(key);
+            _ = app.PumpAndSettle();
+            seen.Add(Assert.Single(items.Get(), selection.IsSelected));
+        }
+
+        Assert.Equal([$"i{40 + (page * line)}", "i40", $"i{40 - (page * line)}", "i40"], seen);
+    }
+
+    /// <summary>
     /// The keys pass the rows that cannot be chosen and stop at the ends, in a list that selects and in one that does not; a row
     /// that cannot be chosen is disabled.
     /// </summary>

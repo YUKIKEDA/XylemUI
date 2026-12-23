@@ -337,6 +337,158 @@ public sealed class ImeTests
     }
 
     /// <summary>
+    /// An app's write of the value the text signal has already, while text is composed, ends the composition and puts that value, as a
+    /// write of another value does (Issue #1164). With nothing composed, such a write tells no reader.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A field holding the text of the case with the caret at its end, and an effect that notes the text; composing "にほ".
+    ///
+    /// Steps:
+    /// - Write the same text to the signal, twice. Then write it once more, and commit "日" as text that follows.
+    ///
+    /// Expected:
+    /// - After the first write the field shows the text of the case and composes nothing, and the input method was told to end. Each
+    ///   value the effect noted is that text, and the later writes note none. The commit adds "日" after it.
+    /// </remarks>
+    /// <param name="held">The text the field holds and the app writes.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData("")]
+    [InlineData("a")]
+    public async Task AppWrite_OfTheSameValueWhileComposing_EndsTheComposition(string held)
+    {
+        var text = Signal.Create(held);
+        await using Field field = await Field.StartAsync(text);
+        List<string> seen = [];
+        Effect? reader = null;
+        ReactiveRuntime.Batch(() => reader = Effect.Create(() => seen.Add(text.Get())));
+        field.Client.Select(TextSelection.Collapsed(held.Length));
+        _ = field.App.Ime.Compose("にほ", cursor: 2);
+        _ = field.App.PumpAndSettle();
+        string composing = field.Text;
+        seen.Clear();
+
+        text.Set(new string(held));
+        _ = field.App.PumpAndSettle();
+        (string, bool, string) after = (field.Text, field.App.Ime.IsComposing, string.Join(",", seen.Distinct()));
+        seen.Clear();
+        text.Set(held);
+        text.Set(held);
+        int more = seen.Count;
+        reader!.Dispose();
+        _ = field.App.Ime.Commit("日");
+        _ = field.App.PumpAndSettle();
+
+        Assert.Equal(held + "にほ", composing);
+        Assert.Equal((held, false, held), after);
+        Assert.Equal(0, more);
+        Assert.Equal(held + "日", text.Get());
+    }
+
+    /// <summary>
+    /// The field's own write of its text does not end the composition that begins before the signal's readers run (Issue #1164).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An empty field.
+    ///
+    /// Steps:
+    /// - In one batch, compose and commit "日" and compose "ほ".
+    ///
+    /// Expected:
+    /// - The signal has "日"; the field shows "日ほ" and still composes.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task OwnWrite_BeforeAComposition_DoesNotEndIt()
+    {
+        var text = Signal.Create(string.Empty);
+        await using Field field = await Field.StartAsync(text);
+
+        ReactiveRuntime.Batch(() =>
+        {
+            _ = field.App.Ime.Compose("にち", cursor: 2);
+            _ = field.App.Ime.Commit("日");
+            _ = field.App.Ime.Compose("ほ", cursor: 1);
+        });
+        _ = field.App.PumpAndSettle();
+
+        Assert.Equal(("日", "日ほ", true), (text.Get(), field.Text, field.App.Ime.IsComposing));
+    }
+
+    /// <summary>
+    /// An app's write while the input method composes tells the signals' readers the app's value alone: the text committed to make
+    /// room for it is never in the text signal, nor its caret in the selection signal (Issue #1164).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A field of one line holding "a" with the caret at its end, with a selection signal, and effects that note each value of the
+    ///   text and of the selection, made before the field and after it; composing "にほ".
+    ///
+    /// Steps:
+    /// - The app writes "xyz" to the text signal. In the second case, it writes the caret 0 to the selection signal.
+    ///
+    /// Expected:
+    /// - Every value the effects note after that is "xyz" and the caret 3; in the second case the committed text "aにほ" and the
+    ///   caret 0.
+    /// </remarks>
+    /// <param name="writesText">Whether the app writes the text; the selection otherwise.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AppWrite_WhileComposing_ReadersSeeNoComposedValue(bool writesText)
+    {
+        var text = Signal.Create("a");
+        var selection = Signal.Create(TextSelection.Collapsed(1));
+        List<string> texts = [];
+        List<string> lateTexts = [];
+        List<TextSelection> selections = [];
+        List<TextSelection> lateSelections = [];
+        Element field = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+            {
+                _ = Effect.Create(() => texts.Add(text.Get()));
+                _ = Effect.Create(() => selections.Add(selection.Get()));
+                field = TextField(text, new TextFieldOptions { Selection = selection }).Width(300);
+                _ = Effect.Create(() => lateTexts.Add(text.Get()));
+                _ = Effect.Create(() => lateSelections.Add(selection.Get()));
+                return Row(field);
+            },
+            new HeadlessOptions { CaretBlink = false }
+        );
+        _ = app.PumpAndSettle();
+        Assert.True(app.Focus(field));
+        app.Tree.TextInputClientOf(field.Node)!.Select(TextSelection.Collapsed(1));
+        _ = app.Ime.Compose("にほ", cursor: 2);
+        _ = app.PumpAndSettle();
+        texts.Clear();
+        lateTexts.Clear();
+        selections.Clear();
+        lateSelections.Clear();
+
+        if (writesText)
+        {
+            text.Set("xyz");
+        }
+        else
+        {
+            selection.Set(TextSelection.Collapsed(0));
+        }
+
+        _ = app.PumpAndSettle();
+
+        string expected = writesText ? "xyz" : "aにほ";
+        var caret = TextSelection.Collapsed(writesText ? 3 : 0);
+        Assert.Equal([expected], texts.Distinct());
+        Assert.Equal([expected], lateTexts.Distinct());
+        Assert.Equal([caret], selections.Distinct());
+        Assert.Equal([caret], lateSelections.Distinct());
+    }
+
+    /// <summary>
     /// The position under a point of the window is the field's, the nearest one beside the text, for an input method that asks
     /// for a press on the text being composed.
     /// </summary>

@@ -101,6 +101,31 @@ public sealed class GlyphInterceptsTests : IDisposable
     }
 
     /// <summary>
+    /// A glyph whose outline cannot be read takes no place among the outlines kept (Issue #1173).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An empty cache, and a disposed font.
+    ///
+    /// Steps:
+    /// - Intercept a band of a glyph of the disposed font.
+    ///
+    /// Expected:
+    /// - It throws ObjectDisposedException, and no outline is kept.
+    /// </remarks>
+    [Fact]
+    public void Intercept_OfADisposedFont_KeepsNoOutline()
+    {
+        var intercepts = new GlyphIntercepts();
+        Font disposed = TestFont.Open();
+        disposed.Dispose();
+
+        _ = Assert.Throws<ObjectDisposedException>(() => intercepts.Intercept(disposed, 1, -0.3f, -0.2f, out _, out _));
+
+        Assert.Equal(0, intercepts.Count);
+    }
+
+    /// <summary>
     /// Intercepting kept glyphs and bands allocates nothing.
     /// </summary>
     /// <remarks>

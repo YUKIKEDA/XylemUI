@@ -539,7 +539,7 @@ internal sealed class LoopBlock : IVirtualHost
                     try
                     {
                         element = _items.Render(item);
-                        ErrorNode.Verify(_tree, element, "A row of VirtualFor must return a node of the same tree with no parent.");
+                        ErrorNode.Verify(_tree, element, "A row of VirtualFor must return a node of the same tree with no parent.", _box);
                     }
                     catch (Exception exception) when (exception is not InvariantViolationException)
                     {
