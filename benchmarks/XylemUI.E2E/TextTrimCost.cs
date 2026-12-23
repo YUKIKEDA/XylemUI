@@ -8,7 +8,8 @@ namespace XylemUI.E2E;
 // The cost of text cut with an ellipsis (row T17, design §4.13), with no window: the tree of resize-text (a root column, 100 rows
 // of 100 text leaves of a short Japanese text that shrink with their row) at one trimming, which the root column gives every leaf,
 // in the Windows fonts, and the glyphs drawn by DirectWrite into the atlas. At None the leaves wrap as in resize-text; trimmed, a
-// leaf shows one line and its automatic minimum width is 0.
+// leaf shows one line and its automatic minimum width is 0. "end2" trims at End on 2 lines: a leaf wraps onto 2 lines and cuts the
+// second, and its content widths lay its lines out once more each (design §4.13, "The content widths").
 //
 // - first_layout_ms: the first layout pass.
 // - resize_hit_ms and resize_miss_ms: layouts again at two alternating sizes (cache hits) and at a new width each time (misses),
@@ -20,7 +21,8 @@ namespace XylemUI.E2E;
 // - move_walked: the nodes the states' walks visit in one of those frames.
 // - trimmed_rows: the rows whose state is true at the end.
 //
-// "text-trim none", "text-trim end", "text-trim start", or "text-trim middle" runs one trimming in a process of its own.
+// "text-trim none", "text-trim end", "text-trim end2", "text-trim start", or "text-trim middle" runs one trimming in a process of its
+// own.
 internal static class TextTrimCost
 {
     private const string Word = "日本語のテキスト";
@@ -30,7 +32,7 @@ internal static class TextTrimCost
     {
         TextTrimming trimming = which switch
         {
-            "end" => TextTrimming.End,
+            "end" or "end2" => TextTrimming.End,
             "start" => TextTrimming.Start,
             "middle" => TextTrimming.Middle,
             _ => TextTrimming.None,
@@ -65,7 +67,7 @@ internal static class TextTrimCost
             {
                 Fields = TextStyleFields.Trimming,
                 Trimming = trimming,
-                TrimLines = 1,
+                TrimLines = which == "end2" ? 2 : 1,
             }
         );
         var scheduler = new HeldFrames();
@@ -119,6 +121,7 @@ internal static class TextTrimCost
         report.Number("move_walked", walked);
         report.Number("trimmed_rows", states.Count(s => s.IsTrimmed.Get()));
         report.Number("trimming", (int)trimming);
+        report.Number("trim_lines", which == "end2" ? 2 : 1);
         report.Number("nodes", 10_101);
         GC.KeepAlive(tree);
         return 0;

@@ -7,7 +7,7 @@ namespace XylemUI.Desktop.Tests;
 
 // A text cut with an ellipsis (row T17, design §4.13) in a headless app: what assistive technology reads of it, the box of a link
 // its lines hid, the copy of a selection over the ellipsis, and the text fields it does not reach. The text is the test font's "n"
-// at 14 px, 8.54 px wide; the test font has no U+2026, so the ellipsis is its .notdef, 14 px wide.
+// at 14 px, 8.54 px wide; the ellipsis is the test font's U+2026, 14 px wide.
 public sealed class TextTrimmingTests
 {
     private const float N = 0.61f * 14;
