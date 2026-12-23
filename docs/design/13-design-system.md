@@ -2256,6 +2256,25 @@ public sealed record CheckRowOptions
   | 使えない行 | WinUI は、地を `SubtleFillColorDisabled`（透明の `#00FFFFFF`、`controls/dev/CommonStyles/Common_themeresources_any.xaml` 28・238 行目）、文字と印を `TextFillColorDisabled`、選んだ行の棒を `TextFillColorDisabled` にする（TR 8・12・16・20・36 行目）。決定（[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7973535635)）: この形を写し、地を `colorSubtleBackground`、文字と印を `colorNeutralForegroundDisabled`、選んだ行の棒を `colorNeutralForegroundDisabled` にする。一覧（中身を 0.3 に薄くする）とは違い、薄くはしない |
   | フォーカスの輪 | 決定（[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7973535635)）: 一覧と同じく、地（角 4 の板）の周りに描く。WinUI は行全体の周りに、上下へ 1 はみ出して描く（TX 11 行目の `FocusVisualMargin`）ので、WinUI とは違う形である |
 
+- **表と列のあるツリーの値（実装の 13c。WinUI は `3f2cbed9f833c9ab660bb24172e98db9bf0f97d3`。BR は `controls/dev/TableView/TableView_themeresources.xaml`、BX は `controls/dev/TableView/TableView.xaml`、BI は `controls/dev/TableView/TableView.idl`、BW は `controls/dev/TableView/TableViewRow.cpp`、BV は `controls/dev/TableView/TableView.cpp`、BH は `controls/dev/TableView/TableViewColumnHeader.cpp`、GX と GR は `controls/dev/ResizeGripper/` の `ResizeGripper.xaml` と `ResizeGripper_themeresources.xaml`。色は上の「WinUI から写す部品の色」の対応で Fluent 2 のトークンに写す）:**
+
+  | 値 | 値の中身 |
+  | --- | --- |
+  | 表の枠 | 太さ 1 の `colorNeutralStroke2`（WinUI は `DividerStrokeColorDefault`）、角 4（`ControlCornerRadius`。BX 24・27〜28 行目、BR 62 行目）。表の地は `colorSubtleBackground`（BR 12 行目） |
+  | 行の高さ | 32 以上（Standard。BR 195 行目）。セルの余白は横 12・縦 6、文字だけのセルは上 5・下 7（BR 199・203 行目）。文字は body1（14、BR 178 行目）。ほかの高さを選べるかは問い 3 |
+  | 行の地 | 行の端から横 3・縦 2 の内側、角 4（BX 8・502〜508 行目） |
+  | 行の地の色 | 普段 `colorSubtleBackground`、ホバー `colorSubtleBackgroundHover`、押下 `colorSubtleBackgroundPressed`。選んだ行は `colorSubtleBackgroundHover`、そのホバーは `colorSubtleBackgroundPressed`、その押下は `colorSubtleBackgroundHover`（BR 12〜18 行目）。文字はどの状態も `colorNeutralForeground1`（BR 25〜30 行目） |
+  | 選んだ印 | WinUI は、行の地と同じ内側に、太さ 1・角 4 の `AccentFillColorDefault`（`colorCompoundBrandBackground`）の枠を 83 ms で出す（BX 383〜401・561〜568 行目、BR 21 行目）。左の短い棒は無い。13a の問い 1 の「左の短い棒」とどちらにするかは問い 1 |
+  | 見出し | 地は `colorSubtleBackground`、文字は `colorNeutralForeground2` の 14・Regular（BR 34〜35・180・182 行目）、余白は横 12・縦 6（BR 208 行目）。並べ替えのできない見出しは、ホバーでも押下でも変わらない（BH 301〜315 行目）。XylemUI の表にはまだ並べ替えが無い（行 DG1）ので、見出しは状態で変わらない。外の端の見出しの角は 4（BR 189〜191 行目） |
+  | 見出しの線 | 見出しの行の下に太さ 1、見出しの間に太さ 1 の縦の線を、`colorNeutralStroke2` で引く（BX 58〜62・254〜260 行目、BR 36 行目）。縦の線は罫線の設定にかかわらず引き、外の枠に重なる最後の線だけを引かない（BV 1625〜1642 行目） |
+  | 罫線 | 既定は All で、行の下の横の線とセルの間の縦の線を、太さ 1 の `colorNeutralStroke2` で引く（BI 31〜37・300〜301 行目、BX 290 行目、BR 61 行目）。外の枠に重なる最後の線は引かない（BW 2437〜2528 行目、BV 1742〜1803 行目）。選べるようにするかは問い 4 |
+  | 列の幅のつまみ | 幅 8（BR 187 行目）。ドラッグしている間だけ、見出しの右の端に太さ 1 の線を出す（GX 29〜56 行目、GR 9 行目）。WinUI の色は `ControlStrongStrokeColorDefault`（GR 15 行目）で、写す先のトークンは問い 5 |
+  | 開け閉めの印（列のあるツリー） | 字下げの後の、幅 24 の区画の中央に、ツリーと同じ `ChevronRight12Regular` と `ChevronDown12Regular` を 12 で描く（BX 270・532〜545 行目。WinUI は E76C と E70D）。子の無い行も区画の幅を残す（BX 486〜492 行目）。字下げは深さ 1 つにつき 16（BX 274 行目。13a の問い 3） |
+  | フォーカスの輪 | 行に置く（セルにはフォーカスを置かない。上の「表」の 1 巡目の 17）。一覧とツリーと同じく、地の周りに描く |
+  | ハイコントラスト | 表の地と見出しは Window の地に WindowText、線と罫線と枠は GrayText（BR 122・144〜146・171〜172 行目）。行はどの状態でも地を塗らず、ホバー・押下・選んだ行は枠だけを Highlight で、選んだ行のホバーと押下は ButtonText で描く（BX 304〜334 行目、BW 1375〜1384 行目）。つまみの線は Highlight（GR 22 行目） |
+
+  - 表にはグループも、使えない行の設定も無い。並べ替えの印と固定した列の境目は、その仕組みが出る行で決める
+
 - **見た目の口:** Primitives の部品は見た目を持たない（§13.1）。アプリが見た目を渡す所は、ListBox・ツリー・列で階層を見せる一覧の `row`、グループの `groupHeader`、表の列の `Header` と `Cell`、FlipView の `page` と `FlipViewOptions.Button`、PropertyGrid の項目の `Editor` である。選ばれた行の塗りは疑似状態 `Selected` で、行の構造を変える値は見え方の record のシグナルの欄で渡す（3 巡目の 4 で決定、[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7457329843)）
 - **options の record の `ToString`:** 上の options の record と見え方の record struct は、§0.1「record の文字」の形の `ToString` を書く（行 TH3）
 - **スレッド:** 部品の関数と `SelectionModel<TKey>` の書く口は、UI スレッドで呼ぶ（§2.12）。ほかのスレッドで読み込んだ子は、メッセージで UI スレッドへ渡してからシグナルに書く
