@@ -1,4 +1,5 @@
 using XylemUI.Primitives;
+using XylemUI.Testing.D3D11;
 using XylemUI.Testing.XUnit;
 using static XylemUI.Elements;
 using static XylemUI.Theme.Fluent.Tests.FluentHeadless;
