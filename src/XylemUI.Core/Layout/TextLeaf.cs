@@ -656,6 +656,12 @@ internal sealed class LineBreakEntry
     public float Width { get; set; }
 
     /// <summary>
+    /// Gets or sets the width the laid out lines were widened to fill (design §4.12, "Justified text"); not a number while they are
+    /// as they were laid out.
+    /// </summary>
+    public float JustifiedWidth { get; set; } = float.NaN;
+
+    /// <summary>
     /// Gets the breaks.
     /// </summary>
     public LineBreakResult Lines { get; } = new();

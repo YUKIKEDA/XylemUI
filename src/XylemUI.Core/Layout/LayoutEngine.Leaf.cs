@@ -77,6 +77,7 @@ internal static partial class LayoutEngine
                 // The lines are aligned in the content box the layout committed (design §4.12, "The width"), the inline objects
                 // with them.
                 text.ContentWidth = Math.Max(0, result.Width - contentInset.Width);
+                JustifyLines(tree.Text!, text);
                 if (text.Ranges is { HasInlines: true } ranges)
                 {
                     PlaceInlines(tree, handle, text, ranges, paddingBorder);

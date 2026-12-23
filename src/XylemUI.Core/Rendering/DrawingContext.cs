@@ -92,6 +92,12 @@ public readonly ref struct DrawingContext
             throw new InvalidOperationException("The text is laid out with LayoutText before it is drawn.");
         }
 
+        // The alignment may have changed since, which needs no other layout (TextLayout.SetAlignment).
+        if (_frames.Tree.Text is { } context)
+        {
+            LayoutEngine.JustifyLines(context, layout.Leaf);
+        }
+
         _frames.DrawLaidText(layout.Leaf, x, y, color);
     }
 

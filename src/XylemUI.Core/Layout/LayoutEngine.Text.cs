@@ -63,7 +63,42 @@ internal static partial class LayoutEngine
 
         // The lines are aligned in the box returned (design §4.12, "A draw function"), which the draw function places.
         leaf.ContentWidth = size.Width;
+        JustifyLines(context, leaf);
         return size;
+    }
+
+    /// <summary>
+    /// Widens the committed lines of a justified text leaf to its content width, and lays out again as they were the lines of a leaf
+    /// that is justified no longer (design §4.12, "Justified text"). Nothing happens when neither the width nor the alignment changed.
+    /// </summary>
+    /// <param name="context">The text tools.</param>
+    /// <param name="leaf">The text and its caches, its content width written.</param>
+    internal static void JustifyLines(TextContext context, TextLeaf leaf)
+    {
+        if (leaf.Shaped?.Result is not { } result || leaf.LineBreaks is not { Committed: >= 0 } cache)
+        {
+            return;
+        }
+
+        LineBreakEntry entry = cache[cache.Committed];
+        float width = leaf.Alignment == TextAlignment.Justify ? leaf.ContentWidth : float.NaN;
+        if (width.Equals(entry.JustifiedWidth))
+        {
+            return;
+        }
+
+        // From the lines as laid out, not by taking the old room off again, which would leave a rounding error in the advances.
+        if (!float.IsNaN(entry.JustifiedWidth))
+        {
+            result.Lay(entry.Lines, context.Shaper, entry.Layout);
+        }
+
+        if (!float.IsNaN(width))
+        {
+            result.Justify(entry.Layout, width, context.Breaker);
+        }
+
+        entry.JustifiedWidth = width;
     }
 
 #if DEBUG
@@ -387,6 +422,7 @@ internal static partial class LayoutEngine
         TextRanges? rooms = leaf.Ranges is { HasInlines: true } ranges ? ranges : null;
         result.Wrap(entry.Width, context.Shaper, entry.Lines);
         result.Lay(entry.Lines, context.Shaper, entry.Layout);
+        entry.JustifiedWidth = float.NaN;
         float width = 0;
         float height = 0;
         float firstBaseline = float.NaN;

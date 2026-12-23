@@ -57,7 +57,7 @@ public sealed class TextLayout
     /// <paramref name="direction"/> is not a value of <see cref="Direction"/>.</exception>
     public void SetAlignment(TextAlignment alignment, Direction direction)
     {
-        if ((uint)alignment > (uint)TextAlignment.End)
+        if ((uint)alignment > (uint)TextAlignment.Justify)
         {
             throw new ArgumentOutOfRangeException(nameof(alignment), alignment, "The alignment is a value of TextAlignment.");
         }
