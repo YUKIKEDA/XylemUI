@@ -8,8 +8,8 @@ namespace XylemUI.Text.Tests;
 // Text cut with an ellipsis (row T17, design §4.13): the graphemes kept and where the ellipsis goes for End, Start, and Middle, the
 // lines shown, the hard line breaks joined, the sizes and content widths, the automatic minimum, the inheritance, the trimmed
 // state, the caret, the selection, the inline objects, a draw function's text, the argument checks, and the allocations. The text
-// is 14 px of the test font: "n" advances 8.54 px, a space 3.136 px, and a line is 20.272 px high. The test font has no U+2026,
-// and its fallback in the tests is the test font again, so the ellipsis is its .notdef, 14 px wide.
+// is 14 px of the test font: "n" advances 8.54 px, a space 3.136 px, and a line is 20.272 px high. The ellipsis is the test
+// font's U+2026 (glyph 472), 1 em and so 14 px wide.
 [Collection(UiThreadGroup.Name)]
 public sealed class TextTrimmingTests(UiThreadFixture ui) : IDisposable
 {
