@@ -869,6 +869,10 @@ public static class PrimitiveKeyBindings
         _ = keymap.Bind("ctrl-right", new ColorAreaActions.Right { Large = true }, ColorAreaContext);
         _ = keymap.Bind("ctrl-up", new ColorAreaActions.Up { Large = true }, ColorAreaContext);
         _ = keymap.Bind("ctrl-down", new ColorAreaActions.Down { Large = true }, ColorAreaContext);
+
+        // Home and End take the saturation to its edges, as a slider's ends (design §13.1, "色の選択", "キー").
+        _ = keymap.Bind("home", new ColorAreaActions.Home(), ColorAreaContext);
+        _ = keymap.Bind("end", new ColorAreaActions.End(), ColorAreaContext);
     }
 
     // The rows of a slider in a context: the four arrows whatever its orientation, the pages, and the ends.
