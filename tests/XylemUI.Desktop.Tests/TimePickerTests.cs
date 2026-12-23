@@ -211,7 +211,7 @@ public sealed class TimePickerTests
         await using Scene scene = await Scene.StartAsync(() =>
             TimePicker(Signal.Create<TimeOnly?>(new TimeOnly(10, 0)), new TimePickerOptions { MinuteIncrement = 20 })
         );
-        scene.Open();
+        scene.Open(scene.App.FindByRole(SemanticsRole.Group)[0]);
         Element minutes = scene.Columns()[1];
         _ = scene.App.Focus(minutes);
         string[] items = ["00", "20", "40"];
