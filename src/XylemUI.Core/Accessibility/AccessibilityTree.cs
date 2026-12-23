@@ -3018,6 +3018,21 @@ internal sealed class AccessibilityTree(UiTree tree)
 
     private void CollectBelow(NodeHandle parent, bool folding)
     {
+#if DEBUG
+        // A node with no role is no node of the tree, so its live setting says nothing (design §4.4.1, "Live regions"; Issue #1740).
+        // Below a node that takes its name from its content, a text leaf has no role either, and its text is that node's name.
+        if (
+            !folding
+            && tree.AccessibilityInfoOf(parent)?.Live is SemanticsLive.Polite or SemanticsLive.Assertive
+            && RoleOf(parent, folding: false) == SemanticsRole.None
+        )
+        {
+            Invariant.Fail(
+                "A node has a live setting (AccessibilityInfo.Live) and no role, so it is not in the accessibility tree and nothing is announced; give it a role, such as Status, Alert, or Group."
+            );
+        }
+#endif
+
         // A virtualized list's rows in the tree are those it lays out, and a row it keeps outside its range while the row holds
         // the focus; a row kept for the pointer's capture, a drag, or KeepAlive is not (design §4.4.1, "Virtualized lists"). A list
         // that nests its rows places their nodes itself (SyncOutline), after its children. The list's pinned children, such as its

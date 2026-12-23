@@ -521,6 +521,7 @@ AccessKit の Windows の adapter がどう決めるか（下の表のもと）:
 
 **ライブリージョン:** `AccessibilityInfo.Live` で宣言する。命令でその場に読ませる口（announce）は持たない。AccessKit の Windows の adapter は UIA の通知のイベントを出さず（`adapters/windows/src` に `Notification` が無い）、上流にも命令で読ませる口が無い。XylemUI が通知のイベントを自分で出すかは、Narrator と NVDA で測ってから行 AX5 で決める（行 AX2 から分けた。Grill の 7 巡目でオーナーが決定、Issue #912）。
 
+- **役の無いノード:** 役の無いノードは a11y の木に入らないので、`Live` を付けてもどこにも届かない。`Polite` か `Assertive` を付けたノードに役が無い時は、Debug のビルドで不変条件の失敗にし、Release のビルドでは何もしない。中身の文字から名前を作るノードの下は調べない。その中の文字のノードは、役が無くても、上のノードの名前として読まれる（Issue #1740）
 - **値:** `Off`・`Polite`・`Assertive` は `accesskit_node_set_live`（ヘッダー 2162 行目、値は 240〜242 行目）で書く。`Inherit`（既定）は、Alert なら Assertive、Status と Log なら Polite を書き、ほかの役では書かない。書かない節は、AccessKit が親の節の値を継ぐ（consumer 906〜910 行目）。AccessKit は役から既定の値を作らない（同じ行）ので、役の既定は XylemUI が書く。既定の値は WAI-ARIA 1.2 の alert・status・log の役の「Implicit Value for Role」（aria-live がそれぞれ assertive・polite・polite）に合わせた
 - **UIA:** 値は LiveSetting に出る（`node.rs` 546〜553・1319 行目）。LiveRegionChanged のイベントは、名前を持ちライブの設定がオフでない節が足された時（`adapter.rs` 256〜263 行目）と、そういう節の名前かライブの設定が変わった時（同 313〜324 行目）に出る。名前の変化だけが引き金である
 - **名前をたたむ理由:** Status と Alert は中身の文字をたたんで名前にする（上の役の表）。知らせの文字が変わると名前が変わり、イベントが出て、知らせの全部が読まれる。Log はたたまず、足された行の Text の節が親から Polite を継ぎ、足された時にイベントが出る。WAI-ARIA 1.2 で alert と status の aria-atomic の既定が true なのと同じ読まれ方になる
