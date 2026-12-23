@@ -115,6 +115,38 @@ public sealed class LayoutGuardTests(UiThreadFixture ui)
     private static readonly IntrinsicWidthsFunc TenWide = static _ => new IntrinsicWidths(10, 10, DependsOnHeight: false);
 
     /// <summary>
+    /// An aspect ratio that is not finite is none, as one that is not positive is (Issue #1188): through it, a side would be infinite.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A column of 300 x 100 holding a row with a leaf of 10 x 10, 10 high with an aspect ratio of +Infinity, and a leaf of
+    ///   10 x 10 after it.
+    ///
+    /// Steps:
+    /// - Read the style's ratio; lay it out; read the leaves' rectangles.
+    ///
+    /// Expected:
+    /// - The ratio is NaN; (0, 0, 10 x 10) and (10, 0, 10 x 10). With the ratio, the first was infinitely wide and the second at x
+    ///   Infinity.
+    /// </remarks>
+    [Fact]
+    public void AspectRatio_NotFinite_IsNone() =>
+        ui.Invoke(() =>
+        {
+            var style = new LayoutStyle { AspectRatio = float.PositiveInfinity, Height = Length.Px(10) };
+            var tree = new UiTree();
+            NodeHandle root = tree.CreateNode(Column());
+            NodeHandle row = Box(tree, root, new LayoutStyle { Algorithm = LayoutAlgorithm.Flex.Row });
+            NodeHandle first = Leaf(tree, row, 10, 10, style);
+            NodeHandle second = Leaf(tree, row, 10, 10);
+
+            LayOut(tree, root, 300, 100);
+
+            Assert.True(float.IsNaN(style.AspectRatio));
+            Assert.Equal((new Rect(0, 0, 10, 10), new Rect(10, 0, 10, 10)), (tree.GetRect(first), tree.GetRect(second)));
+        });
+
+    /// <summary>
     /// Reading or setting a signal, or reading a computed value, during layout fails the invariant, and the pass is closed
     /// afterwards.
     /// </summary>
@@ -211,6 +243,9 @@ public sealed class LayoutGuardTests(UiThreadFixture ui)
     ///   columns, and each row node a subgrid of both rows filled by columns. With subgrid-named, the parent names its lines,
     ///   each subgrid names them again, and its second leaf is placed by the parent's name. With subgrid-nested, each subgrid
     ///   holds one more subgrid of both columns, which holds the leaves. Warmed up with 20 changes.
+    /// - The four subgrid scenes have 10 rows of 20 leaves. There the changed key moves the tracks of every row, so one pass lays
+    ///   out every leaf again, not one row: with 10,000 leaves the four scenes took 13 to more than 29 minutes in Debug
+    ///   on the CI runner, whose limit is 45. The number of passes stays, since it is what shows storage that grows slowly.
     ///
     /// Steps:
     /// - 1,100 times: set one leaf's width to 10 or 20 in turn, and run the pass. Measure the bytes allocated on this thread in
@@ -245,7 +280,8 @@ public sealed class LayoutGuardTests(UiThreadFixture ui)
                 }
             );
             NodeHandle target = default;
-            for (int r = 0; r < 100; r++)
+            (int rows, int leaves) = scene.StartsWith("subgrid", StringComparison.Ordinal) ? (10, 20) : (100, 100);
+            for (int r = 0; r < rows; r++)
             {
                 LayoutStyle rowStyle = scene switch
                 {
@@ -263,7 +299,7 @@ public sealed class LayoutGuardTests(UiThreadFixture ui)
                     row = Box(tree, row, SubgridOfColumns);
                 }
 
-                for (int c = 0; c < 100; c++)
+                for (int c = 0; c < leaves; c++)
                 {
                     LayoutStyle style = scene switch
                     {
@@ -289,7 +325,7 @@ public sealed class LayoutGuardTests(UiThreadFixture ui)
                         }
                     }
 
-                    if (r == 50 && c == 50)
+                    if (r == rows / 2 && c == leaves / 2)
                     {
                         target = leaf;
                     }

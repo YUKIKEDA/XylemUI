@@ -17,7 +17,8 @@ internal sealed class UiSynchronizationContext(UiDispatcher dispatcher, bool bat
 
     /// <summary>
     /// Runs the callback on the UI thread and waits for it. On the UI thread it runs at once; from another thread it is queued and
-    /// the caller blocks until the UI thread has run it, and an exception from the callback is thrown again to the caller.
+    /// the caller blocks until the UI thread has run it, and an exception from the callback is thrown again to the caller. When the
+    /// host ends first, the callback never runs and the caller gets <see cref="OperationCanceledException"/>.
     /// </summary>
     /// <remarks>
     /// On the UI thread the callback runs even inside a synchronous render, where application callbacks are otherwise deferred
@@ -25,6 +26,7 @@ internal sealed class UiSynchronizationContext(UiDispatcher dispatcher, bool bat
     /// </remarks>
     /// <param name="d">The callback.</param>
     /// <param name="state">The object passed to <paramref name="d"/>.</param>
+    /// <exception cref="OperationCanceledException">The host ended before the UI thread ran the callback.</exception>
     public override void Send(SendOrPostCallback d, object? state)
     {
         ArgumentNullException.ThrowIfNull(d);
@@ -34,32 +36,7 @@ internal sealed class UiSynchronizationContext(UiDispatcher dispatcher, bool bat
             return;
         }
 
-        using var done = new ManualResetEventSlim();
-        Exception? error = null;
-        dispatcher.PostCallback(
-            _ =>
-            {
-                try
-                {
-                    d(state);
-                }
-                catch (Exception exception)
-                {
-                    error = exception;
-                }
-                finally
-                {
-                    done.Set();
-                }
-            },
-            null,
-            batched
-        );
-        done.Wait();
-        if (error is not null)
-        {
-            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(error);
-        }
+        dispatcher.SendCallback(d, state, batched);
     }
 
     /// <inheritdoc />

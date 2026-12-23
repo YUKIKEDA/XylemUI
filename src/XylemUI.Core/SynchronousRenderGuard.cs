@@ -82,7 +82,7 @@ public static class SynchronousRenderGuard
                 {
                     callback();
                 }
-                catch (Exception exception)
+                catch (Exception exception) when (exception is not InvariantViolationException)
                 {
                     (errors ??= []).Add(exception);
                 }

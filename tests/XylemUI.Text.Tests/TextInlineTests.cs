@@ -65,6 +65,71 @@ public sealed class TextInlineTests(UiThreadFixture ui) : IDisposable
         });
 
     /// <summary>
+    /// A focus-out handler of an inline object that a write leaves out moves the focus to one the write keeps, and to none that goes
+    /// with it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A text of three focusable inline boxes, written from a signal: all of them, or some. The focused one's focus-out focuses
+    ///   another one.
+    ///
+    /// Steps:
+    /// - With the first focused and the third as the other one: write the third alone. With the first focused and the second as the
+    ///   other one, then the reverse: write none.
+    ///
+    /// Expected:
+    /// - The third has the focus after the first way; no node has it after the others.
+    /// </remarks>
+    /// <param name="focused">The box that has the focus.</param>
+    /// <param name="other">The box its focus-out focuses.</param>
+    /// <param name="kept">The box the write keeps, or -1.</param>
+    [Theory]
+    [InlineData(0, 2, 2)]
+    [InlineData(0, 1, -1)]
+    [InlineData(1, 0, -1)]
+    public void Inline_FocusOutHandlerOfOneLeftOut_MovesOnlyToOneKept(int focused, int other, int kept) =>
+        ui.Invoke(() =>
+        {
+            using var scene = new TextScene(_font);
+            var only = Signal.Create(int.MaxValue);
+            var boxes = new Element[3];
+            scene.Mount(() =>
+            {
+                for (int i = 0; i < boxes.Length; i++)
+                {
+                    boxes[i] = Elements.Box().Width(10).Height(10).Focusable();
+                }
+
+                return Elements.Row(
+                    Elements.Text(
+                        (ref w) =>
+                        {
+                            w.Write("n".AsSpan());
+                            int one = only.Get();
+                            for (int i = 0; i < boxes.Length; i++)
+                            {
+                                if (one == int.MaxValue || one == i)
+                                {
+                                    w.Inline(boxes[i]);
+                                }
+                            }
+                        }
+                    )
+                );
+            });
+            FocusManager focus = scene.Tree.Focus;
+            Assert.True(focus.Focus(boxes[focused].Node));
+            scene.Tree.AddFocusHandler(boxes[focused].Node, FocusEventKind.FocusOut, EventPhase.Bubble, (in FocusEvent _) =>
+                focus.Focus(boxes[other].Node)
+            );
+            focus.SetActive(true);
+
+            only.Set(kept);
+
+            Assert.Equal(kept < 0 ? default : boxes[kept].Node, focus.Focused);
+        });
+
+    /// <summary>
     /// Each of the six alignments puts a room 10 high where the design gives it, and the line grows to hold it.
     /// </summary>
     /// <remarks>

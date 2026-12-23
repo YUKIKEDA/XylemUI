@@ -3,7 +3,7 @@ namespace XylemUI.Primitives;
 /// <summary>
 /// The layouts a theme's parts set that the elements' methods do not (design §13.1, "Theme"): a surface as wide as the room up to a
 /// width, a drawer's surface, a button row that stacks, a row whose end wraps below its start, an element that grows along its row,
-/// and an element taken out of the layout.
+/// a grid with a gap of its own on each axis, and an element taken out of the layout.
 /// </summary>
 internal static class ThemeLayout
 {
@@ -152,13 +152,15 @@ internal static class ThemeLayout
     /// (react-tag-picker's useTagPickerControlStyles.styles.ts line 30).
     /// </summary>
     /// <param name="element">The row.</param>
-    /// <param name="gap">The gap between the columns.</param>
+    /// <param name="gap">The gap between the columns, finite and at or above 0.</param>
     /// <returns>The same row.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="gap"/> is negative or not a finite number, as
+    /// <see cref="ElementExtensions.Gap(Element, float)"/> takes none (Issue #1188).</exception>
     public static Element ColumnGap(Element element, float gap)
     {
         UiTree tree = element.Tree!;
         LayoutStyle style = tree.Nodes.GetRef(element.Node).Layout.Style;
-        var column = LengthPercentage.Px(gap);
+        var column = LengthPercentage.Px(CheckGap(gap, nameof(gap)));
         var row = LengthPercentage.Px(0);
         if (style.Algorithm is LayoutAlgorithm.Flex { Props: var held } && held.ColumnGap.Equals(column) && held.RowGap.Equals(row))
         {
@@ -168,6 +170,33 @@ internal static class ThemeLayout
 
         FlexProps props = style.Algorithm is LayoutAlgorithm.Flex flex ? flex.Props : new FlexProps { Direction = FlexDirection.Row };
         tree.SetStyle(element.Node, style with { Algorithm = new LayoutAlgorithm.Flex(props with { ColumnGap = column, RowGap = row }) });
+        return element;
+    }
+
+    /// <summary>
+    /// Sets the gap between the columns of a grid and the gap between its rows, each its own (CSS's <c>column-gap</c> and
+    /// <c>row-gap</c>): a Fluent description list, whose values are nearer to their keys than its items to each other.
+    /// </summary>
+    /// <param name="element">The grid.</param>
+    /// <param name="column">The gap between the columns, in logical pixels.</param>
+    /// <param name="row">The gap between the rows, in logical pixels.</param>
+    /// <returns>The same grid.</returns>
+    /// <exception cref="InvalidOperationException">The element is not a grid.</exception>
+    public static Element GridGaps(Element element, float column, float row)
+    {
+        UiTree tree = element.Tree!;
+        LayoutStyle style = tree.Nodes.GetRef(element.Node).Layout.Style;
+        if (style.Algorithm is not LayoutAlgorithm.Grid grid)
+        {
+            throw new InvalidOperationException("Only a grid has gaps between columns and rows of their own.");
+        }
+
+        GridProps props = grid.Props with { ColumnGap = LengthPercentage.Px(column), RowGap = LengthPercentage.Px(row) };
+        if (props != grid.Props)
+        {
+            tree.SetStyle(element.Node, style with { Algorithm = new LayoutAlgorithm.Grid(props) });
+        }
+
         return element;
     }
 
@@ -210,6 +239,17 @@ internal static class ThemeLayout
     }
 
     /// <summary>
+    /// Takes a gap a theme gives a layout: finite and at or above 0, as <see cref="ElementExtensions.Gap(Element, float)"/> takes
+    /// it. A theme's spacing tokens are the app's to write (Issue #1188).
+    /// </summary>
+    /// <param name="gap">The gap to take.</param>
+    /// <param name="name">The parameter's name.</param>
+    /// <returns>The gap, unchanged.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="gap"/> is negative or not a finite number.</exception>
+    internal static float CheckGap(float gap, string name) =>
+        float.IsFinite(gap) && gap >= 0 ? gap : throw new ArgumentOutOfRangeException(name, gap, "A gap is a finite number at or above 0.");
+
+    /// <summary>
     /// Lays a row out across, its children centered across it, or wrapped: its children in a column at the start, a gap apart (the
     /// Windows Community Toolkit's SettingsCard, whose part goes below its title while the card is narrow).
     /// </summary>
@@ -224,9 +264,11 @@ internal static class ThemeLayout
 
         /// <summary>Initializes a new instance of the <see cref="RowWrap"/> class for the row, from its flex values now.</summary>
         /// <param name="row">The row.</param>
-        /// <param name="gap">The gap between the children while they are wrapped, in logical pixels.</param>
+        /// <param name="gap">The gap between the children while they are wrapped, in logical pixels, finite and at or above 0.</param>
+        /// <exception cref="ArgumentOutOfRangeException"><paramref name="gap"/> is negative or not a finite number.</exception>
         public RowWrap(Element row, float gap)
         {
+            _ = CheckGap(gap, nameof(gap));
             _row = row;
             LayoutStyle style = row.Tree!.Nodes.GetRef(row.Node).Layout.Style;
             FlexProps props = style.Algorithm is LayoutAlgorithm.Flex flex ? flex.Props : new FlexProps { Direction = FlexDirection.Row };
