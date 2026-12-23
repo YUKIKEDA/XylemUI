@@ -430,8 +430,28 @@ Rejected:
   - インラインオブジェクトの子を書き手の中で作り、位置で突き合わせる（Flutter の `WidgetSpan`。XylemUI には突き合わせの仕組みが無く、書き直しのたびに子を作り直して状態を失う。Issue #431）
   - 空きの下に、周りの範囲の装飾を描く（Flutter。下線の範囲に置いたボタンの下を線が通る。Avalonia と CSS の inline-block は描かない。Issue #431）、背景も描かない（Avalonia。CSS と Flutter は描く。Issue #431）
   - すべての葉に範囲の並びを持たせる（1 万の葉の場面で、範囲を持たない葉も大きくなる）
+
+文字の影（行 T14、Issue #1799、設計書 §4.8「文字の影」）:
+
+Decision（問い 1〜10。2026-12-23 にオーナーがセッションで、すべて推奨の案を選んで決定。記録は [問い 1](https://github.com/YUKIKEDA/XylemUI/issues/1799#issuecomment-7999551361)、[問い 2](https://github.com/YUKIKEDA/XylemUI/issues/1799#issuecomment-7999555265)、[問い 3](https://github.com/YUKIKEDA/XylemUI/issues/1799#issuecomment-7999558309)、[問い 4](https://github.com/YUKIKEDA/XylemUI/issues/1799#issuecomment-7999563026)、[問い 5](https://github.com/YUKIKEDA/XylemUI/issues/1799#issuecomment-7999886830)、[問い 6](https://github.com/YUKIKEDA/XylemUI/issues/1799#issuecomment-7999889309)、[問い 7](https://github.com/YUKIKEDA/XylemUI/issues/1799#issuecomment-7999891209)、[問い 8](https://github.com/YUKIKEDA/XylemUI/issues/1799#issuecomment-7999895208)、[問い 9](https://github.com/YUKIKEDA/XylemUI/issues/1799#issuecomment-7999896479)、[問い 10](https://github.com/YUKIKEDA/XylemUI/issues/1799#issuecomment-7999900773)）:
+  文字と装飾の線に、影をいくつでも付けられる。字形を 1 つずつぼかした絵をアトラスに置いて描く。影は文字の色と同じ所に書け、受け継ぐ。先に書いた影が上に重なる。ハイコントラストと選択した文字では描かない。色・位置・ぼかしのすべてが遷移し、ぼかしの大きさに上限は無い。
+
+Reason:
+  字形ごとの絵は文字と同じ命令で描け、層を使わない（層は 1 つで GPU が約 8 µs かかる、行 Q4）。同じ字の影は 1 枚の絵を使い回せる。
+
+Rejected:
+  - 文字の並びの全体を層に描いてぼかす（問い 1。Flutter の Impeller の形、`impeller/entity/contents/text_shadow_cache.h` 18〜30 行目。重なる所の濃さは正しいが、文字が変わるたびに全体をぼかし直し、層の費用もかかる）
+  - 影を 1 つだけにする（問い 2。縁取りと光彩を重ねる見た目が作れない）
+  - 文字だけに影を付け、線には付けない（問い 3。Flutter の形。下線だけが浮いて見える）
+  - 範囲と文字の部品だけに書けるようにする（問い 4。画像の上に置く文字の束に、部品ごとに書くことになる）
+  - ハイコントラストで消すかをアプリに任せる（問い 5。書き忘れると、文字の縁がにじんで読みにくい）
+  - 選択した文字にも影を残す（問い 6。選択の背景の上に影が載り、文字の色との差が減る）
+  - 色と位置だけを動かし、ぼかしは途中で切り替える（問い 7。ぼかしの変化が 1 フレームで跳ぶ。試作でぼかしを動かす費用が大きければ、数字と一緒に聞き直す）
+  - 影の並びを `TextShadow[]` で受ける（問い 8。渡した後に中身を変えられ、変わったことに気づけない）
+  - 後に書いた影を上に描く（問い 9。Flutter の形。CSS の値を写すと、重なりが逆になる）
+  - ぼかしの大きさに上限を付ける（問い 10。上限を超えた値の見た目が、書いた値と変わる）
   - 波線を、範囲のスタイルの行の中で専用の命令にする（行 R5 の曲線と同じ物を 2 度作る）、円弧をつないで描く（Flutter の 2 次ベジェと形が違う）
-  - 文字の影を、範囲のスタイルの行の中で層とぼかしで描く（ぼかしは行 R5 のパスの形の影とも共有する描き方で、別に決める）
+  - 文字の影を、範囲のスタイルの行の中で層とぼかしで描く（ぼかし方は行 T14 で別に決めた。下の「文字の影」）
   - リンクの a11y を `SemanticsTree` の行まで出さない（P02g の UIA の provider が、テキストのノードの子の部分として出せる）
   - リンクの範囲を Tab の順に入れ、Enter で押す（Issue #423。Flutter・Avalonia・GPUI のどれも、文の中のリンクにフォーカスを持たせない。フォーカスの対象がノードでなく範囲になり、K1 のフォーカスの仕組みを変える）
   - 字形との交わりを、グリフのアトラスの面と同じ寿命で覚える（Issue #423。アトラスの鍵がサブピクセルの段・塗りの種類・色を含み、同じ字形の交わりを何度も持つ）、覚えずに描くたびに輪郭から求める（XylemUI の下には、交わりを覚える Skia が無い）

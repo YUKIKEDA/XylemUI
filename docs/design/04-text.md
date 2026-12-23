@@ -977,7 +977,7 @@ internal interface ITextInputPlatform
 
 1 つのテキストの葉の中で、範囲ごとにスタイル・装飾・リンクを持ち、行の中に部品（インラインオブジェクト）を置く。Flutter 3.47.8・Avalonia 12.1.4・GPUI（zed v1.25.3）を読んで決めた。Flutter の枠組みは `packages/flutter/lib/src/` から、Flutter の engine は `engine/src/flutter/` から、SkParagraph は Flutter の `DEPS` の `skia_revision`（8df24be6）の `modules/skparagraph/` から、Avalonia は `src/` から、GPUI は `crates/` から書く。
 
-実装は 2 つの行に分ける。T12 は範囲のスタイル・装飾・リンク・文字の単位の当たり判定で、行 P02 の前に入れる。IME の変換中の下線（§4.7 の `ImeAttributeRun`）を、同じ範囲の仕組みで描けるためである。T13 はインラインオブジェクトで、T12 の後に入れる。型は 2 つとも、ここで決める（§10.4 の「型・フックは最初から」）。文字の影は行 T14、波線は行 R5、範囲をまたぐ選択は行 P02b で入れる。
+実装は 2 つの行に分ける。T12 は範囲のスタイル・装飾・リンク・文字の単位の当たり判定で、行 P02 の前に入れる。IME の変換中の下線（§4.7 の `ImeAttributeRun`）を、同じ範囲の仕組みで描けるためである。T13 はインラインオブジェクトで、T12 の後に入れる。型は 2 つとも、ここで決める（§10.4 の「型・フックは最初から」）。文字の影は行 T14（下の「文字の影」）、波線は行 R5、範囲をまたぐ選択は行 P02b で入れる。
 
 ```csharp
 // 範囲のスタイル（公開）。null の欄は外側を受け継ぐ: 外の範囲、無ければ葉の TextStyle と文字の色（§3.2）
@@ -990,7 +990,7 @@ public readonly record struct SpanStyle(
     Color? Color = null,
     Color? Background = null,
     TextDecoration? Decoration = null,
-    TextShadow? Shadow = null);         // 描くのは行 T14
+    TextShadows? Shadows = null);       // 文字の影の並び（行 T14、下の「文字の影」）
 
 [Flags] public enum DecorationLines : byte { None = 0, Underline = 1, Overline = 2, LineThrough = 4 }
 public enum DecorationStyle : byte { Solid, Double, Dotted, Dashed }   // 波線（Wavy）は、曲線を描く行 R5 で足す
@@ -1079,6 +1079,71 @@ Text((ref NodeTextWriter w) =>
   - Text: 範囲ごとの大きさと言語でシェーピングすること、字間、行の高さ、描画の範囲だけの違いでシェーピングの単位が分かれないこと
   - Core: 書き手の入れ子と受け継ぎ、閉じないスコープで投げること、描画の範囲だけの変更でレイアウトしないこと、リンクのホバー・カーソル・Click（マウスとタッチ）、リンクの Click が葉の Click に配られないこと、`HitTestText`
   - 画素（WARP）: 範囲の色、背景、下線・上線・取り消し線と 4 つの線の形、字形との重なりの空き、CPU で組んだ参照の画像と比べる（§12.1）
+
+#### 文字の影（行 T14、Issue #1799）
+
+文字と装飾の線の後ろに、ぼかした影を描く。オーナーが 2026-12-23 に問い 1〜10 を決めた。退けた案は `docs/design-decisions.md` の「文字の影」に書いた。比べた上流は、Chromium `c2942dd7`、Flutter `737ba8f8`、Skia `fae1d2bd`、WinUI `3f2cbed9`、Avalonia `2d79ba5`、zed `8dd255c`、CSS Text Decoration 3 である。Avalonia の効果（`DropShadowEffect`）は部品の絵の全体に影を 1 つ付け、GPUI の `TextStyle` は影を持たない。
+
+```csharp
+public readonly record struct TextShadow(Color Color, Vector2 Offset, float BlurRadius);
+
+// 影の並び（公開）。作った後は変わらない。先に書いた影が上に重なる。利用者が 1 度作って使い回す
+[CollectionBuilder(typeof(TextShadows), nameof(Create))]
+public sealed class TextShadows
+{
+    public static TextShadows None { get; }          // 空の並び。受け継いだ影を消す
+    public static TextShadows Create(ReadOnlySpan<TextShadow> shadows);
+}
+
+// SpanStyle.Shadow は Shadows に変わる（互換の無い変更）
+TextShadows? Shadows = null
+
+// 文字の部品と容器。文字の色（Foreground）と同じ所に足す
+public static Element TextShadows(this Element element, TextShadows? shadows);
+public static Element TextShadows(this Element element, IReadOnlySignal<TextShadows?> shadows);
+public static NodeProperty<TextShadows?> TextShadows { get; }   // NodeProperties
+// PaintStyle（ホバーなどの状態）にも TextShadows? TextShadows = null を足す
+
+// 書き方の例
+private static readonly TextShadows Glow = [new(Colors.Blue, Vector2.Zero, 8), new(Colors.Black, new(0, 1), 2)];
+```
+
+- **型（決定（[問い 2](https://github.com/YUKIKEDA/XylemUI/issues/1799#issuecomment-7999555265)、[問い 8](https://github.com/YUKIKEDA/XylemUI/issues/1799#issuecomment-7999895208)））:** 1 つの文字に影をいくつでも付けられる。並びは `FontFeatures` と同じく専用の型で持ち、`[a, b]` と書く。この書き方は、`TextShadows?` の引数へ直に書く形も含めて、試しの型でビルドして確かめた（.NET 10）。同じ中身の並びは等しい
+- **書ける所（決定（[問い 4](https://github.com/YUKIKEDA/XylemUI/issues/1799#issuecomment-7999563026)））:** 範囲（`SpanStyle`）、文字の部品、容器に書け、`Foreground` と同じ順で受け継ぐ。リンクのホバー中のスタイルと、状態の `PaintStyle` にも書ける。CSS の `text-shadow`（`css_properties.json5` 6612〜6615 行目）も Flutter の `TextStyle.shadows` も受け継ぐ
+  - null は「書いていない」で、外側の影を受け継ぐ。空の並び（`None`、`[]`）は「影を付けない」である（提案（オーナーの確認待ち））
+  - 内側で書いた並びは、外側の並びを置き換え、足し合わせない（CSS と同じ。提案（オーナーの確認待ち））
+  - 描く関数では、`DrawText` で `TextLayout` を描く時に、色と一緒に渡す（提案（オーナーの確認待ち））
+- **重なりの順（決定（[問い 9](https://github.com/YUKIKEDA/XylemUI/issues/1799#issuecomment-7999896479)））:** 先に書いた影を上に描く。CSS と同じ順で、Flutter の逆である（Chromium の `text_painter.cc` 83〜103 行目、SkParagraph の `TextLine.cpp` 447〜475 行目）。葉の中では、背景、影、文字、装飾の線の順に描く。葉のすべての影を先に描くので、影が隣の文字の上に載ることは無い
+- **ぼかし方（決定（[問い 1](https://github.com/YUKIKEDA/XylemUI/issues/1799#issuecomment-7999551361)））:** 字形を 1 つずつぼかす。ぼかした字形の絵をアトラスに置き、影の色を掛けて、文字と同じ形の命令で描く。層は要らない。Skia も字形ごとにぼかす（`SkScalerContext.cpp` 748〜756 行目）
+  - 隣り合う字の影が重なる所は、並びの全体をぼかした時より少し薄くなる。濃さ 50 % どうしが重なると、100 % でなく 75 % になる
+  - `BlurRadius` は `BoxShadow` と同じく、ガウス分布の標準偏差 σ の 2 倍である（CSS の定め。作り手の選択）。負の値と NaN は例外にする（作り手の選択。Flutter も 0 以上を求める）。0 はぼかさず、文字の絵をそのまま影の色で描く
+  - 影の絵は、ClearType の窓でも白黒の濃淡（`Gray`）で作る。色のグリフ（絵文字）の影は、形を影の色 1 つで塗る（提案（オーナーの確認待ち））
+- **大きさの上限は無い（決定（[問い 10](https://github.com/YUKIKEDA/XylemUI/issues/1799#issuecomment-7999900773)））:** 大きいぼかしは、縮めた絵で持ち、描く時に伸ばす。縮める割合 $1/k$ は、縮めた後の σ が 2 画素以上に残る最も小さい絵から決める。それでも 254 画素に収まらない時は、収まるまで $k$ を 2 倍にする。$g$ は字形の辺、$\sigma$ は物理画素の標準偏差である
+
+$$
+k = 2^{\max(0,\ \lfloor \log_2(\sigma / 2) \rfloor)}, \qquad \text{絵の辺} \approx \frac{g + 6\sigma}{k}
+$$
+
+  - $k > 1$ では $\sigma / k < 4$ なので、絵の辺は $g/k + 24$ 画素より小さい。ぼかしを大きくしても、絵は大きくならない。14 画素の字形は、ぼかし 4 で一辺 26 画素、ぼかし 80 で一辺約 16 画素になる（計算）
+  - 描く面積は減らない。ぼかし 80 では、1 字ごとに一辺 254 画素を塗る。GPU の時間は字の数と面積に比例するので、長い文に大きいぼかしを付けると重い。XML ドキュメントにこれを書く
+  - 影の無い字形が 254 画素を超えると描かないのは今と同じで（行 T3）、その影も描かない
+- **装飾の線（決定（[問い 3](https://github.com/YUKIKEDA/XylemUI/issues/1799#issuecomment-7999558309)））:** 下線・上線・取り消し線にも影を付ける（Chromium の `text_decoration_painter.cc` 161・237 行目）。線の影は、箱の影と同じシェーダの式（§5.0「形・塗り・影の API」）で描く。破線と点線は、線の 1 つ 1 つの影を描く。字形と重なる所を空けた線は、影も同じ所を空ける。範囲の背景と、変換中の下線には付けない（作り手の選択。CSS も背景には付けず、変換中の下線は IME の印だからである）
+- **ハイコントラスト（決定（[問い 5](https://github.com/YUKIKEDA/XylemUI/issues/1799#issuecomment-7999886830)））:** 窓がハイコントラストの間（`SystemAppearance.HighContrast`）は、どの影も描かない。アプリは何も書かなくてよく、書いた値も変わらない。Chromium の強制の配色（`style_adjuster.cc` 1144〜1151 行目）と CSS Color Adjust 1 §3.1 も影を消す
+- **選択した文字（決定（[問い 6](https://github.com/YUKIKEDA/XylemUI/issues/1799#issuecomment-7999889309)））:** 選択した文字の影は描かない。描く順は、選択していない文字の影、選択の背景、文字である。隣の文字の影が選択の範囲に入った分は、選択の背景の下になる
+- **遷移（決定（[問い 7](https://github.com/YUKIKEDA/XylemUI/issues/1799#issuecomment-7999891209)））:** 文字の部品と容器の影は、`.Transition(NodeProperties.TextShadows, …)` で、色・位置・ぼかしを動かす。書いた順に組にして混ぜる。数が違う時は、足りない側を見えない影で埋める。見えない影は、相手と同じ位置とぼかしで、色のアルファだけが 0 の影とする（提案（オーナーの確認待ち）。背景の遷移と同じ形で、ぼかしの絵が増えない）。範囲の影は、範囲の色と同じく遷移しない
+  - ぼかしを動かす間は、段ごとに新しい絵が要る。σ を段に丸めてキーに入れ、絵の数を抑える。段の幅は試作の数字で決める
+- **行 R5 との関係:** 文字の影は字形の絵のぼかしで済み、層をぼかす仕組みを使わない。行 R5 のパスの形の影とは共有しない。R5 のぼかし方は R5 の Grill で決める
+- **持ち方と費用（作り手の選択）:** `NodeVisual`、`PaintStyle`、`PaintRun` は、並びへの参照を 1 つ持つ。描く段は、`Foreground` と同じく、解いた影を木を下りながら渡す。影の命令は文字の命令と別の種類にし、伸ばす大きさはそちらだけが持つ。影を書いていない文字の命令と描く時間は、今と変わらない。影だけの変更は描画の印だけを付け、レイアウトもシェーピングもし直さない。割り当ては 0 である
+- **実装の前に試作で測ること:**
+  - ぼかしを動かす間の 1 フレームの費用。1 画面の字の絵を、新しいぼかしで作り直す時間で見る
+  - 縮めた絵を伸ばした時の、縮めない絵との差。画素ごとの差の最大で見る
+  - 影の絵の数と面積（ぼかし 2〜80、¼ 画素の 4 段と 1 段）。影の置き場所を ¼ 画素に合わせるかは、この数字で決める
+  - 初めの 2 つのどちらかが悪ければ、問い 7 か問い 10 の決定を、数字と一緒にオーナーに聞き直す
+- **実装の PR で測ること:** 影の無い本文の描く段と GPU の時間が main と見分けられないこと、影のある本文の描く段と GPU の時間、影の絵がアトラスに占める面積、実行ファイルの大きさ
+- **確かめ方:**
+  - 第 2 層（Core）: 命令の順（背景、影、選択の背景、文字、装飾の線）、影の重なりの順、受け継ぎと `None`、範囲と状態の影、選択した文字とハイコントラストで影が出ないこと、線の影、遷移の途中の値と数の違う並び、影だけの変更でレイアウトが走らないこと、割り当て 0 を確かめる
+  - 第 3 層（GPU、WARP）: ぼかし 0・小さいぼかし・縮めた絵のぼかしを、CPU で求めたガウスのぼかしと画素で比べる
+  - 見た目: 3 つのテーマの画像（影 1 つ、影 2 つ、下線、選択、絵文字）を付ける
 
 ### 4.9 文字の入力と TextField（P02b の Grill でオーナーが決定、Issue #481）
 
