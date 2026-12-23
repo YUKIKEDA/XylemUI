@@ -6,7 +6,7 @@ namespace XylemUI.Platform.Windows.Tests;
 
 // The loop's wait for the frames of several windows (row MW1, design §6.0.1, "フレームの段"): each window's scheduler has its clock,
 // its deadline, and its count; the wait is fair, and leaves no window out for more than one wait. Events stand in for the swap
-// chains' objects and a fake clock for the deadlines, so no window and no display is needed, and every wait returns at once.
+// chains' objects and a fake clock for the deadlines, so no window and no display is needed. A wait that would not end is ended by a timer and fails the test (Loop.Wait).
 [Collection(UiThreadGroup.Name)]
 public sealed unsafe class Win32FrameClocksTests(UiThreadFixture ui)
 {
@@ -33,10 +33,10 @@ public sealed unsafe class Win32FrameClocksTests(UiThreadFixture ui)
             loop.RequestAll();
 
             loop.Signal(1);
-            bool inputAfterFirst = loop.Clocks.Wait();
+            bool inputAfterFirst = loop.Wait();
             (int First, int Second) afterFirst = (loop.Runs[0], loop.Runs[1]);
             loop.Signal(0);
-            _ = loop.Clocks.Wait();
+            _ = loop.Wait();
 
             Assert.False(inputAfterFirst);
             Assert.Equal((0, 1), afterFirst);
@@ -65,7 +65,7 @@ public sealed unsafe class Win32FrameClocksTests(UiThreadFixture ui)
             using var loop = new Loop(4) { AsksAgain = true };
             loop.RequestAll();
             loop.Signal(2);
-            _ = loop.Clocks.Wait();
+            _ = loop.Wait();
             loop.Order.Clear();
 
             for (int i = 0; i < 4; i++)
@@ -73,7 +73,7 @@ public sealed unsafe class Win32FrameClocksTests(UiThreadFixture ui)
                 loop.Signal(i);
             }
 
-            _ = loop.Clocks.Wait();
+            _ = loop.Wait();
 
             Assert.Equal([0, 3, 1, 2], loop.Order);
         });
@@ -109,7 +109,7 @@ public sealed unsafe class Win32FrameClocksTests(UiThreadFixture ui)
                 int before = loop.Runs[0];
                 loop.Windows[1].RequestFrame(loop.Frames[1]);
                 loop.Signal(1);
-                _ = loop.Clocks.Wait();
+                _ = loop.Wait();
                 if (loop.Runs[0] > before)
                 {
                     firstRuns.Add(at);
@@ -148,13 +148,13 @@ public sealed unsafe class Win32FrameClocksTests(UiThreadFixture ui)
             using var loop = new Loop(2);
             loop.RequestAll();
             loop.Signal(0);
-            _ = loop.Clocks.Wait();
+            _ = loop.Wait();
             loop.Windows[0].RequestFrame(loop.Frames[0]);
 
             loop.Milliseconds = 60;
             loop.Signal(0);
             loop.Signal(1);
-            _ = loop.Clocks.Wait();
+            _ = loop.Wait();
 
             Assert.Equal((2, 1), (loop.Runs[0], loop.Runs[1]));
             Assert.Equal(0L, loop.Windows[1].ClockTimeouts);
@@ -171,10 +171,11 @@ public sealed unsafe class Win32FrameClocksTests(UiThreadFixture ui)
     ///
     /// Steps:
     /// - Signal every event and wait twice.
-    /// - For each window in turn, signal its event alone and wait twice.
+    /// - For each window in turn, signal its event alone and wait once.
     ///
     /// Expected:
-    /// - After the first two waits, every window's frame ran. Each signal given alone ran its window's frame within its two waits.
+    /// - After the first two waits, every window's frame ran. Each signal given alone ran its window's frame in that wait, the one
+    ///   whose wait left the window out included: its object is asked for after the wait.
     /// </remarks>
     [Fact]
     public void Wait_WithMoreWindowsThanTheSystemTakes_ServesEachWithinTwoWaits() =>
@@ -188,15 +189,14 @@ public sealed unsafe class Win32FrameClocksTests(UiThreadFixture ui)
                 loop.Signal(i);
             }
 
-            _ = loop.Clocks.Wait();
-            _ = loop.Clocks.Wait();
+            _ = loop.Wait();
+            _ = loop.Wait();
             bool all = loop.Runs.All(static runs => runs == 1);
             var missed = new List<int>();
             for (int i = 0; i < count; i++)
             {
                 loop.Signal(i);
-                _ = loop.Clocks.Wait();
-                _ = loop.Clocks.Wait();
+                _ = loop.Wait();
                 if (loop.Runs[i] != 2)
                 {
                     missed.Add(i);
@@ -206,6 +206,50 @@ public sealed unsafe class Win32FrameClocksTests(UiThreadFixture ui)
             Assert.Equal(62, count);
             Assert.True(all);
             Assert.Empty(missed);
+        });
+
+    /// <summary>
+    /// The window a wait left out is the first of the next one, and that wait lasts a frame of 60 Hz and not the 50 ms of the
+    /// deadline, so that a window left out is not late by more.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - 62 schedulers of one loop with a pending frame each, that ask for the next frame in each frame.
+    ///
+    /// Steps:
+    /// - Signal the first's event and wait: the last is left out. Signal the first's and the last's and wait.
+    /// - With no event signaled, wait 20 times and take the shortest time (a busy machine makes a wait longer, never shorter).
+    ///
+    /// Expected:
+    /// - The second wait ran the last's frame before the first's: the system returns the first signaled of the array.
+    /// - The shortest wait took less than 40 ms.
+    /// </remarks>
+    [Fact]
+    public void Wait_AfterOneThatLeftAWindowOut_StartsFromIt_AndIsShort() =>
+        ui.Invoke(() =>
+        {
+            const int last = Win32FrameClocks.MostWaited;
+            using var loop = new Loop(last + 1) { AsksAgain = true };
+            loop.RequestAll();
+            loop.Signal(0);
+            _ = loop.Wait();
+            loop.Order.Clear();
+            loop.Signal(0);
+            loop.Signal(last);
+            _ = loop.Wait();
+            int[] order = [.. loop.Order];
+
+            TimeSpan shortest = TimeSpan.MaxValue;
+            for (int i = 0; i < 20; i++)
+            {
+                long start = Stopwatch.GetTimestamp();
+                _ = loop.Wait();
+                TimeSpan took = Stopwatch.GetElapsedTime(start);
+                shortest = took < shortest ? took : shortest;
+            }
+
+            Assert.Equal([last, 0], order);
+            Assert.True(shortest < TimeSpan.FromMilliseconds(40), $"The shortest wait took {shortest.TotalMilliseconds} ms.");
         });
 
     /// <summary>
@@ -241,7 +285,7 @@ public sealed unsafe class Win32FrameClocksTests(UiThreadFixture ui)
             loop.Signal(1);
             loop.Signal(2);
 
-            _ = loop.Clocks.Wait();
+            _ = loop.Wait();
             loop.Windows[1].RequestFrame(loop.Frames[1]);
 
             Assert.Equal((1, 0, 1), (loop.Runs[0], loop.Runs[1], loop.Runs[2]));
@@ -298,7 +342,7 @@ public sealed unsafe class Win32FrameClocksTests(UiThreadFixture ui)
             {
                 loop.Signal(0);
                 loop.Signal(1);
-                _ = loop.Clocks.Wait();
+                _ = loop.Wait();
             });
             Assert.Equal((waits, waits), (loop.Runs[0], loop.Runs[1]));
         });
@@ -308,9 +352,17 @@ public sealed unsafe class Win32FrameClocksTests(UiThreadFixture ui)
     private sealed class Loop : IDisposable
     {
         private readonly bool[] _closed;
+        private readonly Timer _limit;
+        private volatile bool _expired;
 
         public Loop(int windows)
         {
+            uint uiThread = GetCurrentThreadId();
+            _limit = new Timer(_ =>
+            {
+                _expired = true;
+                _ = PostThreadMessageW(uiThread, WM.WM_NULL, default, default);
+            });
             Clocks.Now = () => 1 + (Milliseconds * Millisecond);
             _closed = new bool[windows];
             Runs = new int[windows];
@@ -357,6 +409,22 @@ public sealed unsafe class Win32FrameClocksTests(UiThreadFixture ui)
             }
         }
 
+        // The loop's wait. Every wait of these tests has an object signaled or a deadline; one that has neither, by a fault, waits
+        // until the timer posts a message after 10 seconds, and fails here, so that no test hangs. The limit is each wait's own: a
+        // slow machine may take long for all of a test's.
+        public bool Wait()
+        {
+            _ = _limit.Change(10_000, Timeout.Infinite);
+            bool input = Clocks.Wait();
+            _ = _limit.Change(Timeout.Infinite, Timeout.Infinite);
+            if (_expired)
+            {
+                Assert.Fail("The loop's wait did not end by itself.");
+            }
+
+            return input;
+        }
+
         public void Signal(int window) => Assert.True(SetEvent(Objects[window]));
 
         // The scheduler leaves the wait before its object is closed, as a window's host does.
@@ -372,6 +440,7 @@ public sealed unsafe class Win32FrameClocksTests(UiThreadFixture ui)
 
         public void Dispose()
         {
+            _limit.Dispose();
             for (int i = 0; i < Windows.Length; i++)
             {
                 Close(i);

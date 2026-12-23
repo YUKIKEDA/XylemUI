@@ -52,6 +52,7 @@ internal sealed class Win32Graphics : IDisposable
     [UiThreadOnly]
     public D3D11Renderer CreateRenderer(Win32PlatformWindow owner, nint window, int width, int height, bool composed)
     {
+        UiThread.VerifyAccess();
         D3D11Renderer renderer = _device.CreateRenderer(window, width, height, composed);
         _windows[renderer] = owner;
         return renderer;
