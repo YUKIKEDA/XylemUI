@@ -112,7 +112,6 @@ internal static class InfoBarResizeCost
             }
 
             _frames.Resize(new Size(_one, Height), 1);
-            _frames.RunFrame();
         }
 
         // The median microseconds of a frame, the bytes of 1,000 frames, and the most layout passes one of them took.
@@ -159,13 +158,13 @@ internal static class InfoBarResizeCost
             if (_one == _other)
             {
                 _mark.Set(new Paint(Color.FromRgb((_step & 1) != 0 ? 0x224466u : 0x336699u)));
+                _frames.RunFrame();
             }
             else
             {
+                // A resize runs its own frame.
                 _frames.Resize(new Size((_step & 1) != 0 ? _other : _one, Height), 1);
             }
-
-            _frames.RunFrame();
         }
     }
 

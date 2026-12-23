@@ -1,3 +1,4 @@
+using XylemUI.RecordTextSwitches.Primitives;
 using NodeHandle = XylemUI.Handle<XylemUI.UiNode>;
 
 namespace XylemUI.Primitives;
@@ -470,7 +471,20 @@ internal static class ThemeLayout
     /// <param name="Top">The space above the first line while it is wrapped.</param>
     /// <param name="AboveActions">The space above the line of the actions.</param>
     /// <param name="Bottom">The space below the last line while it is wrapped, with actions or without.</param>
-    internal readonly record struct BarWrapSpacing(float Start, float Top, float AboveActions, float Bottom);
+    internal readonly record struct BarWrapSpacing(float Start, float Top, float AboveActions, float Bottom)
+    {
+        /// <inheritdoc/>
+        public override string ToString()
+        {
+            if (!RecordText.IsEnabled)
+            {
+                return "BarWrapSpacing";
+            }
+
+            var text = RecordText.Begin("BarWrapSpacing");
+            return RecordText.End(text, PrintMembers(text));
+        }
+    }
 
     /// <summary>
     /// Lays a row of buttons out at the end of the row, or stacked and stretched across (Fluent v9's dialog actions in a narrow
