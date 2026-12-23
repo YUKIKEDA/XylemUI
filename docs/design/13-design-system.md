@@ -3923,33 +3923,34 @@ PR #1489 の問い 1〜5 は、2026-12-20 にオーナーが決めた（[PR #148
 
 ```csharp
 // XylemUI（Core）。トレイを出す XylemUI.Desktop は XylemUI.Primitives を参照しないので、型は Core に置く（提案）
-public abstract class AppMenuItem;                                   // 提案（オーナーの確認待ち）
+// record にする。コマンドバーのデータ（CommandBarItem、§13.1「CommandBar」）と同じ形である
+public abstract record AppMenuItem;                                  // 提案（オーナーの確認待ち）
 
-public sealed class AppMenuAction(IAction action) : AppMenuItem      // 提案（オーナーの確認待ち）
+public sealed record AppMenuAction(IAction action) : AppMenuItem     // 提案（オーナーの確認待ち）
 {
-    public IAction Action { get; } = action;
+    public IAction Action { get; }
     public Func<string>? Title { get; init; }                        // null なら ActionRegistry.TitleOf（パレットと同じ題名）
     public IReadOnlySignal<bool>? Checked { get; init; }             // null ならチェックの印を持たない
 }
 
-public sealed class AppMenuCommand(Func<string> title) : AppMenuItem // 提案（オーナーの確認待ち）。動作を持たない項目
+public sealed record AppMenuCommand(Func<string> title) : AppMenuItem // 提案（オーナーの確認待ち）。動作を持たない項目
 {
-    public Func<string> Title { get; } = title;
+    public Func<string> Title { get; }
     public Action? OnSelect { get; init; }                           // null なら文字だけの項目（「接続中」など）
     public bool Enabled { get; init; } = true;                       // 提案（オーナーの確認待ち）
     public IReadOnlySignal<bool>? Checked { get; init; }
 }
 
-public sealed class AppSubmenu(Func<string> title, Func<IReadOnlyList<AppMenuItem>> items) : AppMenuItem // 提案（オーナーの確認待ち）
+public sealed record AppSubmenu(Func<string> title, Func<IReadOnlyList<AppMenuItem>> items) : AppMenuItem // 提案（オーナーの確認待ち）
 {
-    public Func<string> Title { get; } = title;
-    public Func<IReadOnlyList<AppMenuItem>> Items { get; } = items;  // 開くたびに呼ぶ
+    public Func<string> Title { get; }
+    public Func<IReadOnlyList<AppMenuItem>> Items { get; }           // 開くたびに呼ぶ
     public bool Enabled { get; init; } = true;                       // 提案（オーナーの確認待ち）
 }
 
-public sealed class AppMenuSeparator : AppMenuItem                   // 提案（オーナーの確認待ち）
+public sealed record AppMenuSeparator : AppMenuItem                  // 提案（オーナーの確認待ち）
 {
-    public static AppMenuSeparator Instance { get; } = new();
+    public static AppMenuSeparator Instance { get; }
 }
 
 // XylemUI.Primitives。メニューバーの 1 つの段は、題名と、開くたびに呼ぶ項目の関数
