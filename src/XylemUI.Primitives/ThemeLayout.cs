@@ -3,7 +3,7 @@ namespace XylemUI.Primitives;
 /// <summary>
 /// The layouts a theme's parts set that the elements' methods do not (design §13.1, "Theme"): a surface as wide as the room up to a
 /// width, a drawer's surface, a button row that stacks, a row whose end wraps below its start, an element that grows along its row,
-/// an element taken out of the layout, and the color of a part's text.
+/// a grid with a gap of its own on each axis, an element taken out of the layout, and the color of a part's text.
 /// </summary>
 internal static class ThemeLayout
 {
@@ -181,6 +181,33 @@ internal static class ThemeLayout
 
         FlexProps props = style.Algorithm is LayoutAlgorithm.Flex flex ? flex.Props : new FlexProps { Direction = FlexDirection.Row };
         tree.SetStyle(element.Node, style with { Algorithm = new LayoutAlgorithm.Flex(props with { ColumnGap = column, RowGap = row }) });
+        return element;
+    }
+
+    /// <summary>
+    /// Sets the gap between the columns of a grid and the gap between its rows, each its own (CSS's <c>column-gap</c> and
+    /// <c>row-gap</c>): a Fluent description list, whose values are nearer to their keys than its items to each other.
+    /// </summary>
+    /// <param name="element">The grid.</param>
+    /// <param name="column">The gap between the columns, in logical pixels.</param>
+    /// <param name="row">The gap between the rows, in logical pixels.</param>
+    /// <returns>The same grid.</returns>
+    /// <exception cref="InvalidOperationException">The element is not a grid.</exception>
+    public static Element GridGaps(Element element, float column, float row)
+    {
+        UiTree tree = element.Tree!;
+        LayoutStyle style = tree.Nodes.GetRef(element.Node).Layout.Style;
+        if (style.Algorithm is not LayoutAlgorithm.Grid grid)
+        {
+            throw new InvalidOperationException("Only a grid has gaps between columns and rows of their own.");
+        }
+
+        GridProps props = grid.Props with { ColumnGap = LengthPercentage.Px(column), RowGap = LengthPercentage.Px(row) };
+        if (props != grid.Props)
+        {
+            tree.SetStyle(element.Node, style with { Algorithm = new LayoutAlgorithm.Grid(props) });
+        }
+
         return element;
     }
 
