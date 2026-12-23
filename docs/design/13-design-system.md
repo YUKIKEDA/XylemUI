@@ -401,7 +401,7 @@ public static class Fluent
   | Button・ToggleButton・Switch | Enter・Space | 決定。§7「ボタンのキー（K1b）」のまま。ToggleButton と Switch は値を変えてからクリックを呼ぶ | 部品のハンドラ（今のまま） |
   | HyperlinkButton | Enter | 決定。§7「ボタンのキー（K1b）」の Enter のまま | 部品のハンドラ（今のまま） |
   | HyperlinkButton | Space | 問い 15 で決定。Button と同じく働く（下の「HyperlinkButton の Space」） | 部品のハンドラ |
-  | RepeatButton | Space | 決定。Down で押し、繰り返しを始める。Up で止め、1 回も繰り返していなければ 1 回呼ぶ（Issue #1183、重ね押しは [PR #1721 でオーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1721#issuecomment-7988471219)）。ポインタで押している間の Space は何もせず、Space で押している間のポインタの押下は遅れを始め直さない。先に押した方だけが効く。後から押した方は、離しても、クリックになっても、先の押下と押した見た目を終わらせない。HoldButton も同じである | 部品のハンドラ |
+  | RepeatButton | Space | 決定。Down で押し、繰り返しを始める。Up で止め、1 回も繰り返していなければ 1 回呼ぶ（Issue #1183、重ね押しは [PR #1721 でオーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1721#issuecomment-7988471219)）。ポインタで押している間の Space は何もせず、Space で押している間のポインタの押下は遅れを始め直さない。先に押した方だけが効く。後から押した方は、離してもクリックにならず、先の押下と押した見た目を終わらせない。HoldButton も同じである | 部品のハンドラ |
   | RepeatButton | Enter | 決定。Down とその繰り返しごとに 1 回呼ぶ | 部品のハンドラ |
   | 長押しで働くボタン | Space | 決定。Down で進み始め、Up で、働く前なら 0 に戻る | 部品のハンドラ |
   | DropDownButton | Enter・Space | 決定。開閉する（ボタンのクリック）。キーで開いた時は、ポップアップの中の最初のフォーカスできるノードにフォーカスし、押下で開いた時はフォーカスを動かさない（問い 13 で決定。メニューバーの Enter・Space と、`SubmenuItem` の押下と同じ）。アプリが `isOpen` を書いた時と、支援技術の Expand で開いた時も動かさない（PR #1061 の問い 4、オーナーが決定、https://github.com/YUKIKEDA/XylemUI/pull/1061#issuecomment-7435407296 ） | 部品のハンドラ |
