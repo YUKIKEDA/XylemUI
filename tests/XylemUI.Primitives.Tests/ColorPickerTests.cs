@@ -297,36 +297,68 @@ public sealed class ColorPickerTests
     }
 
     /// <summary>
-    /// The area's default look is at least 300 by 300, as Fluent v9's, and fills the size the app gives the area.
+    /// The default look is 300 by 300 unless the app gives the area a size, smaller or larger; its layers fill the area, and a press
+    /// at its corners and its center picks the color under the press.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - An area with the default look, and an area with the default look that the app makes 400 by 350.
+    /// - Areas of the default look: one of no size, one of 200 by 120, and one of 400 by 350.
     ///
     /// Steps:
-    /// - Read the areas' bounds.
+    /// - Read the areas' and the layers' boxes; press the 200 by 120 area at its top left, at its bottom right (its last pixel, dragged past the edge), and at its center.
     ///
     /// Expected:
-    /// - 300 by 300; 400 by 350.
+    /// - 300 by 300, 200 by 120, and 400 by 350, each layer as large as its area; the saturation and the value 0 and 1, 1 and 0, and
+    ///   0.5 and 0.5.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
-    public async Task AreaDefaultLook_IsAtLeast300Square_AndFillsTheArea()
+    public async Task AreaDefaultLook_Is300Square_UnlessTheAppSizesIt_AndItsLayersFillIt()
     {
         var color = Signal.Create(new HsvColor(0, 1, 1));
+        Element plain = default;
         Element small = default;
         Element large = default;
         await using HeadlessApp app = await HeadlessApp.StartAsync(
-            () => Column(Row(small = ColorArea(color)), Row(large = ColorArea(color).Width(400).Height(350))),
-            new HeadlessOptions { Width = 800, Height = 800 }
+            () =>
+                Column(
+                    Row(small = ColorArea(color).Width(200).Height(120)),
+                    Row(plain = ColorArea(color)),
+                    Row(large = ColorArea(color).Width(400).Height(350))
+                ),
+            new HeadlessOptions { Width = 800, Height = 900 }
         );
         _ = app.PumpAndSettle();
 
-        Rect first = app.AccessibilityOf(small).Bounds;
-        Rect second = app.AccessibilityOf(large).Bounds;
+        foreach ((Element area, float width, float height) in new[] { (plain, 300f, 300f), (small, 200f, 120f), (large, 400f, 350f) })
+        {
+            Rect box = app.Frames.WindowBox(area.Node);
+            Assert.Equal((width, height), (box.Width, box.Height));
+            NodeHandle look = app.Tree.Nodes.GetRef(area.Node).FirstChild;
+            for (NodeHandle layer = app.Tree.Nodes.GetRef(look).FirstChild; !layer.IsNone; layer = app.Tree.Nodes.GetRef(layer).NextSibling)
+            {
+                Assert.Equal(box, app.Frames.WindowBox(layer));
+            }
+        }
 
-        Assert.Equal((300f, 300f), (first.Width, first.Height));
-        Assert.Equal((400f, 350f), (second.Width, second.Height));
+        Rect at = app.Frames.WindowBox(small.Node);
+
+        // A press at a point of the area; the bottom right corner is the area's last pixel, dragged on past the edge, since the
+        // pixel at (200, 120) is the next area's.
+        (float, float) PickAt(int x, int y)
+        {
+            app.Pointer.Move((int)at.X + Math.Min(x, 199), (int)at.Y + Math.Min(y, 119));
+            app.Pointer.Down();
+            app.Pointer.Move((int)at.X + x, (int)at.Y + y);
+            app.Pointer.Up();
+            _ = app.PumpAndSettle();
+            HsvColor c = color.Peek();
+            return (c.Saturation, c.Value);
+        }
+
+        Assert.Equal((0f, 1f), PickAt(0, 0));
+        Assert.Equal((1f, 0f), PickAt(200, 120));
+        Assert.Equal((0.5f, 0.5f), PickAt(100, 60));
     }
 
     /// <summary>

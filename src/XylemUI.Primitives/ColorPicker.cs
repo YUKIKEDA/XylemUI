@@ -362,6 +362,13 @@ public static partial class Primitive
             Element look = options.Look?.Invoke(new ColorAreaLook(color)) ?? DefaultLook(color);
             Element thumb = options.Thumb?.Invoke() ?? Box();
             Element root = Column(look, thumb);
+            if (options.Look is null)
+            {
+                // The default size of the default look, 300 by 300 (Fluent v9's minimum, useColorAreaStyles.styles.ts lines 33 and
+                // 34), is the root's, so that a size the app gives the area takes its place and the layers fill it.
+                _ = root.Width(300).Height(300);
+            }
+
             (_tree, _root, _thumb) = (root.Tree!, root.Node, thumb.Node);
             LayoutStyle style = _tree.Nodes.GetRef(_thumb).Layout.Style;
             _tree.SetStyle(
@@ -431,8 +438,7 @@ public static partial class Primitive
         }
 
         // The three layers of the default look, which fill the area; the hue's layer follows the color's hue. The layers are placed
-        // over the look and give it no size, so the look is at least 300 by 300, Fluent v9's minimum (useColorAreaStyles.styles.ts
-        // lines 33 and 34), and grows to the size the app gives the area.
+        // over the look and give it no size; the look grows to the area's size, whose default the root holds.
         private static Element DefaultLook(Signal<HsvColor> color)
         {
             Computed<Paint> hue = Computed.Create<Paint>(() => new HsvColor(color.Get().Hue, 1, 1).ToColor());
@@ -440,8 +446,6 @@ public static partial class Primitive
                     Box().Absolute(0, 0, 0, 0).Background(ColorDefaults.AreaWhite),
                     Box().Absolute(0, 0, 0, 0).Background(ColorDefaults.AreaBlack)
                 )
-                .MinWidth(300)
-                .MinHeight(300)
                 .FlexGrow(1)
                 .Background(hue);
         }
