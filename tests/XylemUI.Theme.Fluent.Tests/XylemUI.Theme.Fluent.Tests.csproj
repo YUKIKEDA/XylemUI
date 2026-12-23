@@ -5,6 +5,8 @@
     <RootNamespace>XylemUI.Theme.Fluent.Tests</RootNamespace>
     <!-- A test reads the length of a resource from an assembly file through a pointer. -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- The allocation tests measure under JIT; tiered compilation adds one-off allocations (.cursor/rules/bench.mdc). -->
+    <TieredCompilation>false</TieredCompilation>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\XylemUI.Theme.Fluent\XylemUI.Theme.Fluent.csproj" />
