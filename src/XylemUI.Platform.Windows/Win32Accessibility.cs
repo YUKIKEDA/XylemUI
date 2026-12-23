@@ -843,6 +843,11 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
             AccessKit.NodeSetAriaCurrent(made, (byte)(AccessKit.AriaCurrentTrue + (more.Current - SemanticsCurrent.True)));
         }
 
+        if (more.Popup != SemanticsPopup.None)
+        {
+            AccessKit.NodeSetHasPopup(made, (byte)(AccessKit.HasPopupMenu + (more.Popup - SemanticsPopup.Menu)));
+        }
+
         SetTable(made, more);
         SetRelations(made, more);
     }

@@ -18,6 +18,7 @@
   "calendarWeekNumberLabel": "週",
   "cancelButtonLabel": "キャンセル",
   "@cancelButtonLabel": {"x-xylem-flutter": "material"},
+  "cascaderNotFoundLabel": "結果がありません",
   "clearButtonTooltip": "テキストを消去",
   "@clearButtonTooltip": {"x-xylem-flutter": "material"},
   "closeButtonLabel": "閉じる",
@@ -237,6 +238,7 @@
   "@timePickerHourLabel": {"x-xylem-flutter": "material"},
   "timePickerMinuteLabel": "分",
   "@timePickerMinuteLabel": {"x-xylem-flutter": "material"},
+  "treeSelectMoreTagsLabel": "+{count}",
   "viewLicensesButtonLabel": "ライセンスを表示",
   "@viewLicensesButtonLabel": {"x-xylem-flutter": "material"}
 }

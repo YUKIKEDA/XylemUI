@@ -203,6 +203,7 @@ Input-to-photon latency  入力を OS に注入してから、画面の変わっ
 - NativeAOT（3プラットフォームとも trim / AOT 警告ゼロでリリースビルドが成立する）
 - ポップアップ（3 つの OS とも別ウィンドウ実装が既定として動く、§7.3）
 - Gallery（§13.3 の全ページが3プラットフォームで動き、Gallery の E2E と Zero-Alloc ゲートが CI で通る）
+- OS の統合（§6.0.3。行 D6 の Grill の問い 1 で 4 つとも v1.0 に入れると決定、Issue #164）: ファイルのダイアログ、サインアウトとシャットダウンで窓の Closing に聞くこと、トレイ、通知が Windows で動き、§6.0.3「確かめ方」のテストと手の確かめが通る。macOS（行 D6m）と Linux（行 D6l）をどこまで v1.0 に入れるかは、§6.0 の「機能ごとのサポート状況マトリクス」を出発点に、それぞれの行の Grill で決める
 ```
 
 **Vision と Engineering Requirement:** 「Flutter/Avalonia/GPUI級」は Vision として残す。工学的な受け入れ基準は§11.3・§11.4の表で切る。
