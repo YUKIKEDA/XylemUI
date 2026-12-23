@@ -677,8 +677,9 @@ public sealed class FluentCalendarTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A wrapped app of 360 by 420 drawn by WARP, in "en" and the variant's appearance, of a calendar of the range 2000-01-11 to
-    ///   2000-01-20 whose Sundays and the days from 2000-01-26 on cannot be chosen. Today is Saturday 2000-01-01.
+    /// - A wrapped app of 360 by 420 drawn by WARP, in "en" and the variant's appearance (Windows' black high contrast for that
+    ///   one), of a calendar of the range 2000-01-11 to 2000-01-20 whose Sundays and the days from 2000-01-26 on cannot be chosen.
+    ///   Today is Saturday 2000-01-01.
     ///
     /// Steps:
     /// - Settle; compare the frame with the golden.
@@ -699,7 +700,21 @@ public sealed class FluentCalendarTests
         {
             ThemeVariant.Light => Light,
             ThemeVariant.Dark => Dark,
-            _ => HighContrast,
+            _ => new SystemAppearance(
+                ColorScheme.Dark,
+                true,
+                null,
+                new HighContrastColors(
+                    Window: Color.FromRgb(0x000000),
+                    WindowText: Color.FromRgb(0xFFFFFF),
+                    Hotlight: Color.FromRgb(0x75E9FC),
+                    GrayText: Color.FromRgb(0xA6A6A6),
+                    Highlight: Color.FromRgb(0x8EE3F0),
+                    HighlightText: Color.FromRgb(0x263B50),
+                    ButtonFace: Color.FromRgb(0x000000),
+                    ButtonText: Color.FromRgb(0xFFFFFF)
+                )
+            ),
         };
         var range = new DateRange(new DateOnly(2000, 1, 11), new DateOnly(2000, 1, 20));
         var options = new CalendarOptions { DayDisabled = static d => d.DayOfWeek == DayOfWeek.Sunday || d >= new DateOnly(2000, 1, 26) };
