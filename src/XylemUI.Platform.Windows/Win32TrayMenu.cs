@@ -46,6 +46,7 @@ internal sealed unsafe class Win32TrayMenu : IDisposable
     /// focus back to the notification area (<c>NIM_SETFOCUS</c>).
     /// </summary>
     /// <param name="window">The host's hidden top-level window.</param>
+    /// <param name="scope">The scope the entries are read in (<see cref="Make"/>).</param>
     /// <param name="items">The menu's entries.</param>
     /// <param name="canDispatch">Whether the app's handlers would take an action now.</param>
     /// <param name="dispatch">Sends an action to the app's handlers.</param>
@@ -53,8 +54,10 @@ internal sealed unsafe class Win32TrayMenu : IDisposable
     /// <param name="y">The point's y.</param>
     /// <param name="keyboard">Whether the keyboard opened the menu.</param>
     /// <param name="returnFocus">Gives the focus back to the notification area.</param>
+    [UiThreadOnly]
     public static void Open(
         HWND window,
+        ScopeHandle scope,
         IReadOnlyList<AppMenuItem> items,
         Func<IAction, bool> canDispatch,
         Action<IAction> dispatch,
@@ -65,12 +68,35 @@ internal sealed unsafe class Win32TrayMenu : IDisposable
     )
     {
         AppMenuItem? chosen;
-        using (var menu = new Win32TrayMenu(items, canDispatch))
+        using (Win32TrayMenu? menu = Make(scope, items, canDispatch))
         {
+            // The app's scope ended (the app is closing): no menu opens.
+            if (menu is null)
+            {
+                return;
+            }
+
             chosen = menu.Chosen(Show(window, menu.Menu, x, y));
         }
 
         Act(chosen, keyboard, dispatch, returnFocus);
+    }
+
+    /// <summary>
+    /// Makes the menu with <paramref name="scope"/> as the current scope (design §13, "題名と言語"): a title that reads the app's
+    /// dictionaries finds them through the current scope, and <c>WM_CONTEXTMENU</c> comes from outside every scope.
+    /// </summary>
+    /// <param name="scope">A scope that sees the app's dictionaries, as the app's root scope does.</param>
+    /// <param name="items">The menu's entries.</param>
+    /// <param name="canDispatch">Whether the app's handlers would take an action now.</param>
+    /// <returns>The menu; null when <paramref name="scope"/> has been disposed.</returns>
+    /// <exception cref="InvalidOperationException">Windows could not make a menu or add an entry.</exception>
+    [UiThreadOnly]
+    public static Win32TrayMenu? Make(ScopeHandle scope, IReadOnlyList<AppMenuItem> items, Func<IAction, bool> canDispatch)
+    {
+        Win32TrayMenu? menu = null;
+        _ = Scope.Run(scope, () => menu = new Win32TrayMenu(items, canDispatch));
+        return menu;
     }
 
     /// <summary>Does what <see cref="Open"/> does once the menu has closed.</summary>

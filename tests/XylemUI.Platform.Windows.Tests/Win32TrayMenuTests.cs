@@ -77,6 +77,53 @@ public sealed class Win32TrayMenuTests(UiThreadFixture ui)
     }
 
     /// <summary>
+    /// The menu reads its titles and a submenu's entries in the app's scope, where a title that reads a dictionary finds it; made
+    /// outside every scope, as <c>WM_CONTEXTMENU</c> comes, the same title throws; a scope that has ended makes no menu (design §13,
+    /// "題名と言語").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A context that a scope provides with "Open", standing for the app's dictionaries; a command titled by the context, and a
+    ///   submenu titled by it whose entry is titled by it as well.
+    ///
+    /// Steps:
+    /// - Make the menu outside every scope; make it in the scope and read its texts; dispose the scope and make it again.
+    ///
+    /// Expected:
+    /// - Outside every scope, making it throws <see cref="InvalidOperationException"/>.
+    /// - In the scope, the texts are "Open" and "Open more", and the submenu's entry is "Open again".
+    /// - Once the scope is disposed, no menu is made.
+    /// </remarks>
+    [Fact]
+    public void Make_ReadsTheTitlesInTheAppsScope() =>
+        ui.Invoke(() =>
+        {
+            var strings = new Context<string>();
+            ScopeHandle app = default;
+            ScopeHandle root = Scope.Create(() => _ = strings.Provide("Open", () =>
+                {
+                    app = Scope.Current;
+                    return default;
+                }));
+            AppMenuItem[] items =
+            [
+                new AppMenuCommand(() => strings.Use()) { OnSelect = () => { } },
+                new AppSubmenu(() => strings.Use() + " more", () => [new AppMenuCommand(() => strings.Use() + " again") { OnSelect = () => { } }]),
+            ];
+
+            _ = Assert.Throws<InvalidOperationException>(() => new Win32TrayMenu(items, _ => true));
+            using (Win32TrayMenu? menu = Win32TrayMenu.Make(app, items, _ => true))
+            {
+                Assert.NotNull(menu);
+                Assert.Equal(["Open", "Open more"], [Text(menu.Menu, 0), Text(menu.Menu, 1)]);
+                Assert.Equal("Open again", Text(GetSubMenu(menu.Menu, 1), 0));
+            }
+
+            Scope.Dispose(root);
+            Assert.Null(Win32TrayMenu.Make(app, items, _ => true));
+        });
+
+    /// <summary>
     /// After the menu closes, a chosen action is sent, a chosen command runs its callback, and a menu the keyboard opened and closed
     /// without a choice gives the focus back; one the mouse opened does not (design §6.0.3, "メニュー", "キー操作").
     /// </summary>
