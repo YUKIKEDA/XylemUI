@@ -171,7 +171,7 @@ public static class Elements
         {
             if (tree.Nodes.IsAlive(node) && !tree.Nodes.GetRef(node).FirstChild.IsNone)
             {
-                DetachInlines(tree, node);
+                tree.DropChildren(node);
             }
         });
         _ = Effect.Create(() =>
@@ -402,7 +402,8 @@ public static class Elements
         });
 
     // Makes the inline objects of a text's ranges the children of its node, in the order of the text (design §4.8). The children
-    // the write left out are let go of, alive: their scopes remove them. A write with the same children changes nothing.
+    // the write left out lose the focus, as a node taken out of the tree does (design §7, "Removed, hidden, or disabled"), and are
+    // let go of, alive: their scopes remove them. A write with the same children changes nothing.
     private static void TakeInlines(UiTree tree, NodeHandle node, TextRanges? ranges)
     {
         ReadOnlySpan<InlineObject> inlines = ranges is { } r ? r.Inlines : default;
@@ -419,28 +420,30 @@ public static class Elements
             return;
         }
 
-        DetachInlines(tree, node, ranges);
-        NodeHandle previous = default;
-        foreach (InlineObject inline in inlines)
+        // A move a focus handler asks for waits until the children kept are back in the tree.
+        tree.Focus.HoldMoves();
+        try
         {
-            tree.InsertAfter(node, previous, inline.Child);
-            previous = inline.Child;
-        }
-    }
-
-    // Lets go of a text node's children, alive; one that the ranges do not keep loses the focus first, as a node taken out of the
-    // tree does (design §7, "Removed, hidden, or disabled").
-    private static void DetachInlines(UiTree tree, NodeHandle node, TextRanges? keep = null)
-    {
-        for (NodeHandle child = tree.Nodes.GetRef(node).FirstChild; !child.IsNone; child = tree.Nodes.GetRef(child).NextSibling)
-        {
-            if (keep?.HasInline(child) != true)
+            for (child = tree.Nodes.GetRef(node).FirstChild; !child.IsNone; child = tree.Nodes.GetRef(child).NextSibling)
             {
-                tree.Focus.Lose(child);
+                if (ranges?.HasInline(child) != true)
+                {
+                    tree.Focus.Lose(child);
+                }
+            }
+
+            tree.DetachChildren(node);
+            NodeHandle previous = default;
+            foreach (InlineObject inline in inlines)
+            {
+                tree.InsertAfter(node, previous, inline.Child);
+                previous = inline.Child;
             }
         }
-
-        tree.DetachChildren(node);
+        finally
+        {
+            tree.Focus.ReleaseMoves();
+        }
     }
 
     private static Element TextLeaf()

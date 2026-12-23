@@ -337,6 +337,77 @@ public sealed class ImeTests
     }
 
     /// <summary>
+    /// An app's write while the input method composes tells the signals' readers the app's value alone: the text committed to make
+    /// room for it is never in the text signal, nor its caret in the selection signal (Issue #1164).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A field of one line holding "a" with the caret at its end, with a selection signal, and effects that note each value of the
+    ///   text and of the selection, made before the field and after it; composing "にほ".
+    ///
+    /// Steps:
+    /// - The app writes "xyz" to the text signal. In the second case, it writes the caret 0 to the selection signal.
+    ///
+    /// Expected:
+    /// - Every value the effects note after that is "xyz" and the caret 3; in the second case the committed text "aにほ" and the
+    ///   caret 0.
+    /// </remarks>
+    /// <param name="writesText">Whether the app writes the text; the selection otherwise.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AppWrite_WhileComposing_ReadersSeeNoComposedValue(bool writesText)
+    {
+        var text = Signal.Create("a");
+        var selection = Signal.Create(TextSelection.Collapsed(1));
+        List<string> texts = [];
+        List<string> lateTexts = [];
+        List<TextSelection> selections = [];
+        List<TextSelection> lateSelections = [];
+        Element field = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+            {
+                _ = Effect.Create(() => texts.Add(text.Get()));
+                _ = Effect.Create(() => selections.Add(selection.Get()));
+                field = TextField(text, new TextFieldOptions { Selection = selection }).Width(300);
+                _ = Effect.Create(() => lateTexts.Add(text.Get()));
+                _ = Effect.Create(() => lateSelections.Add(selection.Get()));
+                return Row(field);
+            },
+            new HeadlessOptions { CaretBlink = false }
+        );
+        _ = app.PumpAndSettle();
+        Assert.True(app.Focus(field));
+        app.Tree.TextInputClientOf(field.Node)!.Select(TextSelection.Collapsed(1));
+        _ = app.Ime.Compose("にほ", cursor: 2);
+        _ = app.PumpAndSettle();
+        texts.Clear();
+        lateTexts.Clear();
+        selections.Clear();
+        lateSelections.Clear();
+
+        if (writesText)
+        {
+            text.Set("xyz");
+        }
+        else
+        {
+            selection.Set(TextSelection.Collapsed(0));
+        }
+
+        _ = app.PumpAndSettle();
+
+        string expected = writesText ? "xyz" : "aにほ";
+        var caret = TextSelection.Collapsed(writesText ? 3 : 0);
+        Assert.Equal([expected], texts.Distinct());
+        Assert.Equal([expected], lateTexts.Distinct());
+        Assert.Equal([caret], selections.Distinct());
+        Assert.Equal([caret], lateSelections.Distinct());
+    }
+
+    /// <summary>
     /// The position under a point of the window is the field's, the nearest one beside the text, for an input method that asks
     /// for a press on the text being composed.
     /// </summary>

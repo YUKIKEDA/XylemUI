@@ -31,7 +31,7 @@ internal readonly record struct EditSpan(int Start, int BeforeEnd, int AfterEnd)
     /// <summary>
     /// Returns the part two texts differ in, as the longest common start and end that the limits let stand: the limits anchor the
     /// part where the edit was, since the same text can be told apart in more than one way ("ab" to "abb" is an insertion at 1 or at
-    /// 2).
+    /// 2). Neither end of the part is inside a surrogate pair: two emoji that share one half differ as a whole.
     /// </summary>
     /// <param name="before">The text before the edit.</param>
     /// <param name="after">The text after it.</param>
@@ -43,6 +43,11 @@ internal readonly record struct EditSpan(int Start, int BeforeEnd, int AfterEnd)
         int shorter = Math.Min(before.Length, after.Length);
         int limit = Math.Clamp(maxPrefix, 0, shorter);
         int prefix = before.AsSpan(0, limit).CommonPrefixLength(after.AsSpan(0, limit));
+        if (prefix > 0 && char.IsHighSurrogate(before[prefix - 1]) && (LowAt(before, prefix) || LowAt(after, prefix)))
+        {
+            prefix--;
+        }
+
         int suffixLimit = Math.Clamp(maxSuffix, 0, shorter - prefix);
         int suffix = 0;
         while (suffix < suffixLimit && before[before.Length - 1 - suffix] == after[after.Length - 1 - suffix])
@@ -50,7 +55,20 @@ internal readonly record struct EditSpan(int Start, int BeforeEnd, int AfterEnd)
             suffix++;
         }
 
+        if (
+            suffix > 0
+            && char.IsLowSurrogate(before[^suffix])
+            && (HighAt(before, before.Length - suffix - 1) || HighAt(after, after.Length - suffix - 1))
+        )
+        {
+            suffix--;
+        }
+
         return new EditSpan(prefix, before.Length - suffix, after.Length - suffix);
+
+        static bool LowAt(string text, int index) => index < text.Length && char.IsLowSurrogate(text[index]);
+
+        static bool HighAt(string text, int index) => index >= 0 && char.IsHighSurrogate(text[index]);
     }
 
     /// <summary>
