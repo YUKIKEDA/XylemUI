@@ -64,6 +64,7 @@ public static partial class Primitive
         private ITimer? _timer;
         private SynchronizationContext? _ui;
         private bool _caretShown = true;
+        private TimeSpan _shownAt;
         private bool _textShown;
 
         // The caret's box the field last scrolled to show, in the content's coordinates; null while no caret is drawn.
@@ -1693,6 +1694,7 @@ public static partial class Primitive
         private void RestartBlink()
         {
             _caretShown = true;
+            _shownAt = Now();
             Invalidation.Invalidate(_tree, _caret, ChangeKind.Color);
             if (!Focused || _tree.TextEditing.CaretBlink is not { } interval)
             {
@@ -1741,6 +1743,13 @@ public static partial class Primitive
         private void Blink()
         {
             if (_timer is null || !_tree.Nodes.IsAlive(_caret))
+            {
+                return;
+            }
+
+            // A tick posted before the caret was shown again is no tick of this blink. The system's timer counts on a coarser clock
+            // than the timestamp and can tick a little early, so half of the interval tells the two apart.
+            if (_tree.TextEditing.CaretBlink is { } interval && Now() - _shownAt < interval / 2)
             {
                 return;
             }

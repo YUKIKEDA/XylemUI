@@ -583,6 +583,7 @@ public static partial class Primitive
         private PopupOptions[]? _tipOptions;
         private ITimer? _timer;
         private bool _hiding;
+        private TimeSpan _hideAt;
 
         public SliderThumbState(SliderState slider, SliderThumb kind, Element element)
         {
@@ -722,6 +723,7 @@ public static partial class Primitive
             }
 
             _hiding = true;
+            _hideAt = _slider.Tree.Time.GetElapsedTime(0) + delay;
             if (_ui is null)
             {
                 Elapsed();
@@ -773,6 +775,13 @@ public static partial class Primitive
         {
             if (!_hiding)
             {
+                return;
+            }
+
+            // A callback posted before this wait started finds time left, and waits for it.
+            if (_ui is not null && _hideAt - _slider.Tree.Time.GetElapsedTime(0) is { Ticks: > 0 } left)
+            {
+                HideTipAfter(left);
                 return;
             }
 
