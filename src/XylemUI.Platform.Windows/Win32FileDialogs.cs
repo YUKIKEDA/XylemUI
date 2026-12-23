@@ -37,6 +37,12 @@ internal sealed class Win32FileDialogs(Win32Window owner) : IFileDialogHost
     /// </summary>
     internal Action? Ready { get; init; }
 
+    /// <summary>
+    /// Gets what runs on a dialog's thread when it posts a cancel to the dialog's window, or to a window in front of it, after a
+    /// Close that succeeded left the dialog open, with what was posted to which window: the tests say how the dialog was closed.
+    /// </summary>
+    internal Action<string>? CancelPosted { get; init; }
+
     /// <inheritdoc/>
     [UiThreadOnly]
     public Task<string[]?> ShowAsync(FileDialogRequest request, CancellationToken close)
@@ -51,6 +57,7 @@ internal sealed class Win32FileDialogs(Win32Window owner) : IFileDialogHost
         dialog.Started = DialogThreadStarted;
         dialog.CloseAttempted = CloseAttempted;
         dialog.Ready = Ready;
+        dialog.CancelPosted = CancelPosted;
         if (close.CanBeCanceled)
         {
             dialog.Registration = close.Register(static state => ((Win32FileDialog)state!).RequestClose(), dialog);
@@ -129,6 +136,9 @@ internal sealed unsafe class Win32FileDialog
     // The ticks a Close that succeeded is asked again while Show has not returned: the safety net has an end.
     private const int RepeatTicks = 10;
 
+    // The Closes that succeeded before the dialog is also cancelled through its window (PostCancel).
+    private const int CancelAfterRepeats = 2;
+
     // The cancel the user's own gives: Show returns it, and the dialog has no result (Microsoft Learn's IModalWindow::Show).
     private static readonly HRESULT Cancelled = HRESULT_FROM_WIN32(TerraFX.Interop.Windows.ERROR.ERROR_CANCELLED);
 
@@ -175,6 +185,9 @@ internal sealed unsafe class Win32FileDialog
 
     /// <summary>Gets or sets what runs on the dialog's thread at its first folder (<see cref="Win32FileDialogs.Ready"/>).</summary>
     public Action? Ready { get; set; }
+
+    /// <summary>Gets or sets what runs on the dialog's thread after a cancel is posted (<see cref="Win32FileDialogs.CancelPosted"/>).</summary>
+    public Action<string>? CancelPosted { get; set; }
 
     /// <summary>Gets the chosen paths; <see langword="null"/> when the dialog closed without a choice.</summary>
     public string[]? Paths { get; private set; }
@@ -229,6 +242,53 @@ internal sealed unsafe class Win32FileDialog
         }
 
         dialog.CloseAttempted?.Invoke(result.Value);
+
+        // A Close that succeeded can leave the dialog open on a runner of GitHub Actions (run 51295729095 of PR #1641: S_OK every
+        // 100 ms for 10 s, long after the first folder, the window visible and enabled, nothing in front of it). From the second
+        // such Close, the dialog is cancelled as the user's Cancel or Esc is: a WM_COMMAND of IDCANCEL to its window, or WM_CLOSE to
+        // the window in front of it (the question whether to replace a file) first.
+        if (result.SUCCEEDED && dialog._repeats >= CancelAfterRepeats)
+        {
+            dialog.PostCancel();
+        }
+    }
+
+    // Posts the cancel to the dialog's window (IOleWindow), or to the enabled window it owns, in front of it.
+    private void PostCancel()
+    {
+        IOleWindow* ole = null;
+        Guid iid = __uuidof<IOleWindow>();
+        if (_dialog->QueryInterface(&iid, (void**)&ole) < 0)
+        {
+            CancelPosted?.Invoke("no IOleWindow");
+            return;
+        }
+
+        try
+        {
+            HWND window;
+            if (ole->GetWindow(&window) < 0 || window == HWND.NULL)
+            {
+                CancelPosted?.Invoke("no window");
+                return;
+            }
+
+            HWND front = GetWindow(window, GW_ENABLEDPOPUP);
+            if (front != HWND.NULL && front != window)
+            {
+                _ = PostMessageW(front, WM.WM_CLOSE, 0, 0);
+                CancelPosted?.Invoke("WM_CLOSE to the window in front");
+            }
+            else
+            {
+                _ = PostMessageW(window, WM.WM_COMMAND, IDCANCEL, 0);
+                CancelPosted?.Invoke("IDCANCEL to the dialog");
+            }
+        }
+        finally
+        {
+            _ = ole->Release();
+        }
     }
 
     /// <summary>

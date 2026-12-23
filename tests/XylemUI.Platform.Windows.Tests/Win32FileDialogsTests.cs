@@ -454,6 +454,7 @@ public sealed class Win32FileDialogsTests(UiThreadFixture ui)
                     _started.Set();
                 },
                 CloseAttempted = result => Mark($"Close returned 0x{result:X8}"),
+                CancelPosted = posted => Mark("posted " + posted),
                 Ready = () =>
                 {
                     Mark("first folder");
