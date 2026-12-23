@@ -2634,12 +2634,15 @@ public sealed record TabOverviewOptions<T>
   3. 地は colorNeutralBackground3 である
   4. 新しいタブのボタンは Primary で、`Add20Regular` と文字「New tab」を出す。`CreateTabIcon` はアイコンだけを替える
   5. アプリが渡すのは題名とアイコンだけで、`label` は `DocumentTabStrip` の `label` と同じ役である。カードの形・絵・閉じるボタンはテーマが作る
-  - 提案（まだ決まっていない細部）:
-    - 題名は body1Strong、閉じるボタンは Subtle の Small（24 × 24）に `Dismiss16Regular`。`CloseButton` は中のアイコンだけを替える
-    - 探す欄は `Fluent.SearchField`（最大の幅 468）を中央に置く。一覧の余白は 16（spacingHorizontalL）、上下の間は 12（spacingVerticalM）
-    - 絵がまだ無いタブと一度も選んでいないタブは、題名の下の絵の場所を空のままにする
-    - ハイコントラストの選んだカードは、Fluent の選んだ Card と同じ Highlight の地にし、枠は colorBrandStroke1（CanvasText）にする
-    - フォーカスの輪は枠と同じ所に描くので、選んだカードにフォーカスがある間は、輪が枠を覆う。選んだ地は残る
+  6. 絵がまだ無いタブと一度も選んでいないタブは、題名の下の絵の場所を空のままにする（[決定](https://github.com/YUKIKEDA/XylemUI/issues/1258#issuecomment-7976065000)、2026-12-23）。libadwaita は既定のアイコンを描く（`src/adw-tab-view.c` 1322〜1325 行目）
+  - Fluent v9 の形をそのまま使う所:
+    - 題名は body1Strong（Card の見本の題名は `<b>`、`CardHeaderDefault.stories.tsx` 38 行目）
+    - ハイコントラストの選んだカードは Highlight の地（`useCardStyles.styles.ts` 355〜358 行目）。枠は colorBrandStroke1（CanvasText）である
+    - 探す欄は `Fluent.SearchField` で、幅の上限は 468（`useSearchBoxStyles.styles.ts` 23 行目）。中央に置く
+  - 閉じるボタンは Subtle の Small（24 × 24）に `Dismiss16Regular` を出す。`CloseButton` は中のアイコンだけを替える
+  - ハイコントラストで Highlight の地になったカード（選んだカードと、ポインタが乗った・押したカード）では、閉じるボタンの × と枠は、塗らずに HighlightText にする。ButtonText のままでは読めない。Fluent v9 は、強制色の時の選んだ Card で、見出しの中のボタンの色を決めていない（`useCardStyles.styles.ts` の `highContrastSelected`）。だから XylemUI の `DocumentTabStrip` の閉じるボタン（`CloseInHoveredTab`）に合わせる。ボタン自身のホバーと押下は、ほかのボタンと同じ（HighlightText の地に Highlight）
+  - 一覧の余白は 16（spacingHorizontalL）、上下の間は 12（spacingVerticalM）である
+  - フォーカスの輪は枠と同じ所に描くので、選んだカードにフォーカスがある間は、輪が枠を覆う。選んだ地は残る
 
 - **a11y の役と状態:**
 

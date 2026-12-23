@@ -86,7 +86,7 @@ public static partial class Primitive
         Element child,
         TabOverviewOptions<T>? options = null
     )
-        where TKey : notnull => TabOverview(items, key, selected, isOpen, searchText, card, child, options, dress: null);
+        where TKey : notnull => DressedTabOverview(items, key, selected, isOpen, searchText, card, child, options, dress: null);
 
     /// <summary>
     /// Makes a tab overview as <see cref="TabOverview{T, TKey}(IReadOnlySignal{IReadOnlyList{T}}, Func{T, TKey}, Signal{TKey}, Signal{bool}, Func{T, string}, Func{TabCardLook{T}, Element}, Element, TabOverviewOptions{T})"/>
@@ -104,7 +104,7 @@ public static partial class Primitive
     /// <param name="options">The settings.</param>
     /// <param name="dress">The theme's looks; none when <see langword="null"/>.</param>
     /// <returns>The box that holds the content and the overview.</returns>
-    internal static Element TabOverview<T, TKey>(
+    internal static Element DressedTabOverview<T, TKey>(
         IReadOnlySignal<IReadOnlyList<T>> items,
         Func<T, TKey> key,
         Signal<TKey> selected,

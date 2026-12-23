@@ -59,7 +59,7 @@ public static partial class Fluent
             (title, hint) => DressEmpty(theme, title, hint),
             static () => ScrollBarOptions()
         );
-        return Primitive.TabOverview(
+        return Primitive.DressedTabOverview(
             items,
             key,
             selected,
@@ -69,7 +69,8 @@ public static partial class Fluent
             child,
             given with
             {
-                CloseButton = () => Centered(closeIcon()),
+                // As high as the icon of a small button, 20, so that the button is 24 square with the smaller cross in it.
+                CloseButton = () => Centered(closeIcon()).MinHeight(20),
             },
             dress
         );
@@ -137,7 +138,8 @@ public static partial class Fluent
                 ButtonSize.Small,
                 ButtonShape.Rounded,
                 ButtonKind.IconOnly,
-                joinable: false
+                joinable: false,
+                rest: t => look.IsSelected.Get() ? CloseOnHighlight(t) : null
             );
         }
 
@@ -177,6 +179,12 @@ public static partial class Fluent
                 .Foreground(looks.Foreground)
                 .GroupHovered(group, looks.Hovered!.Value)
                 .GroupPressed(group, looks.Pressed!.Value);
+            if (look.CloseButton is { } closing)
+            {
+                PaintStyle? lit = CloseOnHighlight(t);
+                Primitive.GroupHoveredAndPressed(closing, group, lit, lit);
+            }
+
             _ = frame.Border(thick, t.Colors.ColorBrandStroke1).CornerRadius(radius);
             _ = root.CornerRadius(radius).FocusVisible(new PaintStyle { InnerRing = ButtonLooks.FocusRing(t, thick) });
         });
@@ -189,4 +197,18 @@ public static partial class Fluent
         });
         return root;
     }
+
+    // The close button's colors on a card that is Highlight, as the selected one and a hovered or pressed one are in high contrast;
+    // null in the other variants. The button's ButtonText could not be read there, so the cross and the frame take HighlightText over
+    // no fill, as a document tab's close button does in a hovered tab (DocumentTabLooks.CloseInHoveredTab). The button's own hover and
+    // press, Highlight on HighlightText, lie over these. ButtonLooks tells which token holds HighlightText.
+    private static PaintStyle? CloseOnHighlight(FluentTheme theme) =>
+        theme.Variant == ThemeVariant.HighContrast
+            ? new PaintStyle
+            {
+                Background = theme.Colors.ColorTransparentBackground,
+                BorderPaint = theme.Colors.ColorNeutralForeground1Hover,
+                Foreground = theme.Colors.ColorNeutralForeground1Hover,
+            }
+            : null;
 }

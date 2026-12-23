@@ -34,7 +34,7 @@ public sealed class FluentTabOverviewTests
     /// - Pump; read the rectangles of a card, of its label, its close button, and its picture.
     ///
     /// Expected:
-    /// - The label starts 12 from the card's top left; the close button is 24 wide and ends 12 from the card's right; the picture is
+    /// - The label starts 12 from the card's top left; the close button is 24 square and ends 12 from the card's right; the picture is
     ///   1 from the card's left, right, and bottom, and 12 under the top row of 24.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
@@ -45,12 +45,12 @@ public sealed class FluentTabOverviewTests
         await using HeadlessApp app = await scene.StartAsync(Light);
 
         TabCardLook<string> look = scene.Looks["B"];
-        Rect card = app.Tree.GetRect(scene.CardOf(app, "B"));
-        Rect label = app.Tree.GetRect(scene.Labels["B"].Node);
-        Rect close = app.Tree.GetRect(look.CloseButton!.Value.Node);
-        Rect picture = app.Tree.GetRect(look.Thumbnail.Node);
+        Rect card = app.Frames.WindowBox(scene.CardOf(app, "B"));
+        Rect label = app.Frames.WindowBox(scene.Labels["B"].Node);
+        Rect close = app.Frames.WindowBox(look.CloseButton!.Value.Node);
+        Rect picture = app.Frames.WindowBox(look.Thumbnail.Node);
         Assert.Equal(card.X + 12, label.X, 0.01f);
-        Assert.Equal(24, close.Width, 0.01f);
+        Assert.Equal((24f, 24f), (close.Width, close.Height));
         Assert.Equal(card.X + card.Width - 12, close.X + close.Width, 0.01f);
         Assert.Equal(
             (card.X + 1, card.X + card.Width - 1, card.Y + card.Height - 1),
@@ -88,6 +88,97 @@ public sealed class FluentTabOverviewTests
     }
 
     /// <summary>
+    /// The title is in the theme's strong text: the weight reaches the leaf. The golden cannot show it, as the tests' font has one
+    /// weight.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app, light, of an open overview of the tabs "A" and "B".
+    ///
+    /// Steps:
+    /// - Pump; read the text style of the title's leaf.
+    ///
+    /// Expected:
+    /// - The size and the weight of body1Strong.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Title_TakesTheStrongText()
+    {
+        var scene = new Scene();
+        await using HeadlessApp app = await scene.StartAsync(Light);
+        FluentTextStyle strong = FluentTheme.Create(ThemeVariant.Light, Density.Standard, null).Typography.Body1Strong;
+
+        TextStyle style = app.Tree.TextStyleOf(scene.Titles["A"].Node);
+        Assert.Equal((strong.FontSize, strong.Weight), (style.Size, style.Font.Weight));
+    }
+
+    /// <summary>
+    /// In high contrast, the close button's cross and frame keep their contrast with what is under them, on the selected card and on
+    /// the other, at rest, while the pointer is over the card's title, and while it is over the button and presses it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app with WARP in Windows' black high-contrast theme of an open overview of the tabs "A" and "B", "A" selected.
+    ///
+    /// Steps:
+    /// - For each card: read the colors the button and the card's surface resolve to; move the pointer over the title; press there;
+    ///   release; move it over the button; press; read them after each. Move away before the release, so that nothing is clicked.
+    ///
+    /// Expected:
+    /// - The cross is at least 4.5:1 on the button's fill over the surface, and the frame at least 3:1 on the surface or, while the
+    ///   button is filled, the fill is.
+    /// </remarks>
+    /// <param name="tab">The tab of the card.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData("A")]
+    [InlineData("B")]
+    public async Task CloseButton_KeepsItsContrast_InHighContrast(string tab)
+    {
+        var scene = new Scene();
+        await using HeadlessApp app = await scene.StartAsync(new SystemAppearance(ColorScheme.Dark, true, null, Black), warp: true);
+        NodeHandle close = scene.Looks[tab].CloseButton!.Value.Node;
+        NodeHandle title = scene.Titles[tab].Node;
+        NodeHandle surface = scene.PartsOf(app, tab).Surface;
+
+        AssertReadable("rest");
+        Move(title);
+        AssertReadable("card hovered");
+        app.Pointer.Down();
+        _ = app.PumpAndSettle();
+        AssertReadable("card pressed");
+        app.Pointer.Move(1, 1);
+        app.Pointer.Up();
+        Move(close);
+        AssertReadable("button hovered");
+        app.Pointer.Down();
+        _ = app.PumpAndSettle();
+        AssertReadable("button pressed");
+        app.Pointer.Move(1, 1);
+        app.Pointer.Up();
+        _ = app.PumpAndSettle();
+
+        void Move(NodeHandle to)
+        {
+            Rect box = app.Frames.WindowBox(to);
+            app.Pointer.Move((int)(box.X + (box.Width / 2)), (int)(box.Y + (box.Height / 2)));
+            _ = app.PumpAndSettle();
+        }
+
+        void AssertReadable(string state)
+        {
+            Color ground = Assert.Single(FluentStateGroupTests.ShapesAt(app, surface), static shape => shape.Fill.A == byte.MaxValue).Fill;
+            (Color fill, Color border) = FluentStateGroupTests.ShapesAt(app, close)[^1];
+            Color under = fill.A == 0 ? ground : fill;
+            double cross = FluentButtonContrastTests.Contrast(FluentStateGroupTests.GlyphIn(app, close), under);
+            double edge = Math.Max(FluentButtonContrastTests.Contrast(border, ground), FluentButtonContrastTests.Contrast(under, ground));
+            Assert.True(cross >= 4.5, $"{state}: the cross has {cross:0.00}:1");
+            Assert.True(edge >= 3, $"{state}: the frame has {edge:0.00}:1");
+        }
+    }
+
+    /// <summary>
     /// The parts the overview makes itself have the theme's looks: the background, the search field, and the button that makes a tab.
     /// </summary>
     /// <remarks>
@@ -115,11 +206,11 @@ public sealed class FluentTabOverviewTests
         Assert.Equal(new Paint(colors.ColorBrandBackground), Visual(app, button).Background);
 
         NodeHandle field = app.Tree.Nodes.GetRef(app.Tree.Nodes.GetRef(overview).FirstChild).FirstChild;
-        Rect box = app.Tree.GetRect(field);
+        Rect box = app.Frames.WindowBox(field);
         Assert.Equal(468, box.Width, 0.01f);
         Assert.Equal(400, box.X + (box.Width / 2), 0.51f);
 
-        app.Input.Click(button);
+        app.Pointer.Click(button);
         _ = app.PumpAndSettle();
         Assert.Equal((1, false), (scene.Created, scene.IsOpen.Peek()));
     }
@@ -191,6 +282,8 @@ public sealed class FluentTabOverviewTests
 
         public Dictionary<string, Element> Labels { get; } = [];
 
+        public Dictionary<string, Element> Titles { get; } = [];
+
         public int Created { get; private set; }
 
         // Every tab but the last was selected once, so that each of those has a picture.
@@ -211,7 +304,9 @@ public sealed class FluentTabOverviewTests
                             {
                                 string name = look.Item.Get();
                                 Looks[name] = look;
-                                return Labels[name] = Row(Primitive.Icon(FluentIcons.Document16Regular), Elements.Text(name)).Gap(4);
+                                return Labels[name] = Row(Primitive.Icon(FluentIcons.Document16Regular), Titles[name] = Elements.Text(name))
+                                    .AlignItems(AlignItems.Center)
+                                    .Gap(4);
                             },
                             Primitive.Stack(items, static s => s, Selected, Page),
                             new TabOverviewOptions<string>
