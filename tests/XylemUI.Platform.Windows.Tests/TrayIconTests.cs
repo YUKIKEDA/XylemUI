@@ -1,0 +1,146 @@
+namespace XylemUI.Platform.Windows.Tests;
+
+// The tray's parts that need no OS call (row D6, design §6.0.3, "トレイ"): the icon's pixels at each scale, and the list of icons
+// through TaskbarCreated and an icon the notification area did not take.
+public sealed class TrayIconTests
+{
+    /// <summary>
+    /// The image is read with its longer side at the square's side and its ratio kept, at the small icon's side for 100, 125, 150,
+    /// and 200 percent (design §6.0.3, "DPI とハイコントラスト").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - None.
+    ///
+    /// Steps:
+    /// - Fit a 64 by 64 image, a 64 by 32 image, and a 30 by 64 image to 16, 20, 24, and 32.
+    ///
+    /// Expected:
+    /// - The square image is the side by the side; the wide one is the side by half of it; the tall one is the side's 30/64,
+    ///   rounded, by the side.
+    /// </remarks>
+    [Theory]
+    [InlineData(16, 8, 8)]
+    [InlineData(20, 10, 9)]
+    [InlineData(24, 12, 11)]
+    [InlineData(32, 16, 15)]
+    public void Fit_KeepsTheRatio_AtEachScale(int side, int half, int tallWidth)
+    {
+        Assert.Equal((side, side), TrayIconPixels.Fit(64, 64, side));
+        Assert.Equal((side, half), TrayIconPixels.Fit(64, 32, side));
+        Assert.Equal((tallWidth, side), TrayIconPixels.Fit(30, 64, side));
+    }
+
+    /// <summary>
+    /// A smaller image sits in the middle of a transparent square, its premultiplication undone (design §6.0.3, "DPI とハイコントラスト").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A 2 by 1 image: an opaque red pixel and a half transparent blue pixel, premultiplied (blue 128, alpha 128).
+    ///
+    /// Steps:
+    /// - Put it in a square of 4.
+    ///
+    /// Expected:
+    /// - The pixels at (1, 1) and (2, 1) are the image's, with the blue straight at 255 and alpha 128; every other pixel is 0.
+    /// </remarks>
+    [Fact]
+    public void Square_CentersTheImage_WithStraightAlpha()
+    {
+        byte[] image = [0, 0, 255, 255, 128, 0, 0, 128];
+
+        byte[] square = TrayIconPixels.Square(image, 2, 1, 4);
+
+        Assert.Equal(64, square.Length);
+        Assert.Equal([0, 0, 255, 255], square[20..24]);
+        Assert.Equal([255, 0, 0, 128], square[24..28]);
+        int others = square.Where((value, index) => index / 4 is not (5 or 6) && value != 0).Count();
+        Assert.Equal(0, others);
+    }
+
+    /// <summary>
+    /// The list gives each icon an ID from 1, adds again after <c>TaskbarCreated</c> every icon, the one the notification area did
+    /// not take included, keeps a change for an icon that is not held, and deletes only the icons that are held (design §6.0.3,
+    /// "Win32" and "DPI とハイコントラスト").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A notification area that records its calls and refuses the second icon's first add.
+    ///
+    /// Steps:
+    /// - Add two icons; change the second one's tooltip; send <c>TaskbarCreated</c> at side 24; remove the first; remove all.
+    ///
+    /// Expected:
+    /// - The IDs are 1 and 2; before <c>TaskbarCreated</c> only the first is held and the change made no call.
+    /// - <c>TaskbarCreated</c> adds 1 and then 2 at 24, the second with the changed tooltip, and both are held.
+    /// - The removes delete 1 and then 2, and the list is empty.
+    /// </remarks>
+    [Fact]
+    public void TaskbarCreated_AddsEveryIconAgain_TheLostOneIncluded()
+    {
+        var area = new RecordingArea { RefuseNext = [2] };
+        var list = new TrayIconList(area);
+
+        ushort first = list.Add(16, "First");
+        ushort second = list.Add(16, "Second");
+        list.Change(second, 16, "Second, changed");
+        bool heldBefore = list.IsHeld(second);
+        list.TaskbarCreated(24);
+        bool heldAfter = list.IsHeld(second);
+        list.Remove(first);
+        list.RemoveAll();
+
+        Assert.Equal((1, 2), (first, second));
+        Assert.False(heldBefore);
+        Assert.True(heldAfter);
+        Assert.Equal(["add 1 16 First", "add 2 16 Second", "add 1 24 First", "add 2 24 Second, changed", "delete 1", "delete 2"], area.Calls);
+        Assert.Equal(0, list.Count);
+    }
+
+    /// <summary>
+    /// A tooltip longer than <c>szTip</c> holds is cut at 127 characters, before a surrogate pair rather than inside it (design
+    /// §6.0.3, "Win32").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - None.
+    ///
+    /// Steps:
+    /// - Cut a tooltip of 127 characters, one of 200, and one whose 127th and 128th characters are a surrogate pair.
+    ///
+    /// Expected:
+    /// - The first is kept; the second is its first 127 characters; the third is its first 126.
+    /// </remarks>
+    [Fact]
+    public void Cut_KeepsAtMost127Characters_WithoutSplittingAPair()
+    {
+        string exact = new('a', 127);
+        string longer = new('b', 200);
+        string pair = new string('c', 126) + "\U0001F600" + "d";
+
+        Assert.Same(exact, TrayIconList.Cut(exact));
+        Assert.Equal(longer[..127], TrayIconList.Cut(longer));
+        Assert.Equal(pair[..126], TrayIconList.Cut(pair));
+    }
+
+    private sealed class RecordingArea : INotifyArea
+    {
+        public List<string> Calls { get; } = [];
+
+        public HashSet<ushort> RefuseNext { get; init; } = [];
+
+        public bool Add(ushort id, int side, string toolTip)
+        {
+            Calls.Add($"add {id} {side} {toolTip}");
+            return !RefuseNext.Remove(id);
+        }
+
+        public bool Modify(ushort id, int side, string toolTip)
+        {
+            Calls.Add($"modify {id} {side} {toolTip}");
+            return true;
+        }
+
+        public void Delete(ushort id) => Calls.Add($"delete {id}");
+    }
+}
