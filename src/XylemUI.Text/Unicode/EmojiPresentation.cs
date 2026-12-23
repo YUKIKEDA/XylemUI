@@ -1,4 +1,6 @@
 using System.Buffers;
+using System.Numerics;
+using System.Runtime.InteropServices;
 
 namespace XylemUI.Text.Unicode;
 
@@ -14,8 +16,17 @@ internal static class EmojiPresentation
     private const char EmojiSelector = '\uFE0F';
     private const char Keycap = '\u20E3';
 
+    // The first and the last character below U+10000 whose default is the emoji, in Unicode 18.0 (EmojiPresentationTests).
+    private const char FirstSymbol = '\u231A';
+    private const char LastSymbol = '\u2B55';
+
+    // The high surrogates of U+1F000 to U+1FBFF.
+    private const char FirstSurrogate = '\uD83C';
+    private const char LastSurrogate = '\uD83E';
+
     // The code units that every emoji sequence has one of: U+FE0F, the characters below U+10000 whose default is the emoji, and the
-    // high surrogates of the ones above, which are U+1F004 to U+1FAFF. A search for them passes over other text many units at a time.
+    // high surrogates of the ones above, which are U+1F004 to U+1FAFF. Find asks for
+    // them only in a text that has a character of their ranges.
     private static readonly SearchValues<char> Marks = SearchValues.Create(FindMarks());
 
     /// <summary>
@@ -69,7 +80,7 @@ internal static class EmojiPresentation
     /// <returns>The position, or <paramref name="end"/> when the range has none.</returns>
     public static int Find(ReadOnlySpan<char> text, int start, int end)
     {
-        int at = start;
+        int at = MayHaveMarks(text[start..end]) ? start : end;
         while (at < end)
         {
             int mark = text[at..end].IndexOfAny(Marks);
@@ -121,6 +132,37 @@ internal static class EmojiPresentation
         return at;
     }
 
+    // Whether a text has a character in the ranges the marks are in. It passes over other text many units at a time, Japanese text too,
+    // where the search for the scattered marks themselves is slower.
+    private static bool MayHaveMarks(ReadOnlySpan<char> text)
+    {
+        ReadOnlySpan<ushort> units = MemoryMarshal.Cast<char, ushort>(text);
+        while (units.Length >= Vector<ushort>.Count)
+        {
+            var next = new Vector<ushort>(units);
+            Vector<ushort> marks =
+                Vector.LessThanOrEqual(next - new Vector<ushort>(FirstSymbol), new Vector<ushort>(LastSymbol - FirstSymbol))
+                | Vector.LessThanOrEqual(next - new Vector<ushort>(FirstSurrogate), new Vector<ushort>(LastSurrogate - FirstSurrogate))
+                | Vector.Equals(next, new Vector<ushort>(EmojiSelector));
+            if (marks != Vector<ushort>.Zero)
+            {
+                return true;
+            }
+
+            units = units[Vector<ushort>.Count..];
+        }
+
+        foreach (ushort unit in units)
+        {
+            if (unit is (>= FirstSymbol and <= LastSymbol) or (>= FirstSurrogate and <= LastSurrogate) or EmojiSelector)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     // The boundary is looked at last, for the few characters that would start an emoji.
     private static bool StartsClusterAt(ReadOnlySpan<char> text, int index) => StartsAt(text, index) && Graphemes.IsBoundary(text, index);
 
@@ -142,8 +184,7 @@ internal static class EmojiPresentation
     {
         var marks = new List<char> { EmojiSelector, '\uD83C', '\uD83D', '\uD83E' };
 
-        // The first and the last of them below U+10000 are U+231A and U+2B55 in Unicode 18.0; the blocks of symbols end at U+3300.
-        for (int c = 0x2000; c < 0x3300; c++)
+        for (int c = FirstSymbol; c <= LastSymbol; c++)
         {
             if (UnicodeData.IsEmojiPresentation(UnicodeData.Properties(c)))
             {

@@ -77,6 +77,42 @@ public sealed class EmojiPresentationTests
     public void Find_GivesTheFirstEmoji(string text, int start, int end, int found) => Assert.Equal(found, EmojiPresentation.Find(text, start, end));
 
     /// <summary>
+    /// Every character below U+10000 whose default is the emoji is found, and no other: the ranges Find passes over text by have them all.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Each character from U+0080 to U+FFFF that is no surrogate, between two letters, and again after 40 kana.
+    ///
+    /// Steps:
+    /// - Find the first emoji.
+    ///
+    /// Expected:
+    /// - The character's position when it has Emoji_Presentation; else the end.
+    /// </remarks>
+    [Fact]
+    public void Find_HasEveryCharacterWhoseDefaultIsTheEmoji()
+    {
+        var wrong = new List<string>();
+        for (int c = 0x80; c <= 0xFFFF; c++)
+        {
+            if (char.IsSurrogate((char)c))
+            {
+                continue;
+            }
+
+            string text = $"a{(char)c}b";
+            string kana = new string('あ', 40) + (char)c + "b";
+            bool emoji = EmojiPresentation.IsDefault(text, 1);
+            if (EmojiPresentation.Find(text, 0, 3) != (emoji ? 1 : 3) || EmojiPresentation.Find(kana, 0, 42) != (emoji ? 40 : 42))
+            {
+                wrong.Add($"U+{c:X4}");
+            }
+        }
+
+        Assert.Empty(wrong);
+    }
+
+    /// <summary>
     /// Emoji that follow one another are one run, cut at the first character that is none.
     /// </summary>
     /// <remarks>
