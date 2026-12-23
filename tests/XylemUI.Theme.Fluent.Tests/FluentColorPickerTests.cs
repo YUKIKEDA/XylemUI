@@ -12,6 +12,18 @@ namespace XylemUI.Theme.Fluent.Tests;
 // and the opacity of Issue #1595's decision 17, the checkerboard's bands, and the frames of a drag.
 public sealed class FluentColorPickerTests
 {
+    // Windows' black high-contrast theme, for the golden images.
+    private static readonly HighContrastColors Black = new(
+        Window: Color.FromRgb(0x000000),
+        WindowText: Color.FromRgb(0xFFFFFF),
+        Hotlight: Color.FromRgb(0x75E9FC),
+        GrayText: Color.FromRgb(0xA6A6A6),
+        Highlight: Color.FromRgb(0x8EE3F0),
+        HighlightText: Color.FromRgb(0x263B50),
+        ButtonFace: Color.FromRgb(0x000000),
+        ButtonText: Color.FromRgb(0xFFFFFF)
+    );
+
     /// <summary>
     /// The default picker lays out the area of 300 with the preview box 44 wide 12 at its right, the hue slider 32 high under it, no
     /// opacity slider, and the select of RGB with the hex field of 6 digits, then the fields of red, green, and blue with their names;
@@ -19,13 +31,13 @@ public sealed class FluentColorPickerTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A wrapped app, light, of a default color picker of red at the alpha 0.5.
+    /// - A wrapped app, light, of a default color picker of red at the alpha 0.5, in a parent that leaves it its own width.
     ///
     /// Steps:
     /// - Pump; read the parts' boxes, the sliders, the hex field's text, the number fields' names, and the color.
     ///
     /// Expected:
-    /// - The area 300 by 300; the preview 44 by 300, 12 right of it; the hue slider at 300 + 6 + 4 down and at least 32 high; one
+    /// - The area 300 by 300; the select 120 wide; the preview 44 by 300, 12 right of it; the hue slider at 300 + 6 + 4 down and at least 32 high; one
     ///   slider besides the area; "#FF0000"; the fields Red, Green, and Blue; the alpha 0.5 kept.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
@@ -34,13 +46,17 @@ public sealed class FluentColorPickerTests
     {
         var color = Signal.Create(new HsvColor(0, 1, 1, 0.5f));
         Element picker = default;
-        await using HeadlessApp app = await HeadlessApp.StartAsync(() => Column(picker = Fluent.ColorPicker(color)), Options(Light));
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () => Column(picker = Fluent.ColorPicker(color)).AlignItems(AlignItems.FlexStart),
+            Options(Light)
+        );
         _ = app.PumpAndSettle();
 
         NodeHandle top = First(app, picker.Node);
         NodeHandle area = First(app, top);
         NodeHandle preview = app.Tree.Nodes.GetRef(area).NextSibling;
         NodeHandle hue = app.Tree.Nodes.GetRef(top).NextSibling;
+        NodeHandle select = app.FindByRole(SemanticsRole.ComboBox)[0].Node;
         Rect areaBox = app.Tree.GetRect(area);
         Rect previewBox = app.Tree.GetRect(preview);
         Rect hueBox = app.Tree.GetRect(hue);
@@ -48,6 +64,7 @@ public sealed class FluentColorPickerTests
         Assert.Equal((300f, 300f), (areaBox.Width, areaBox.Height));
         Assert.Equal((44f, 300f, 12f), (previewBox.Width, previewBox.Height, previewBox.X - areaBox.X - areaBox.Width));
         Assert.Equal(310f, hueBox.Y);
+        Assert.Equal(120f, app.Tree.GetRect(select).Width);
         Assert.True(hueBox.Height >= 32, $"The hue slider is {hueBox.Height} high.");
         Assert.Equal(2, app.FindByRole(SemanticsRole.Slider).Count);
         Assert.Equal("#FF0000", app.AccessibilityOf(app.FindByRole(SemanticsRole.Edit)[0]).Value);
@@ -205,7 +222,7 @@ public sealed class FluentColorPickerTests
                 {
                     ThemeVariant.Light => Light,
                     ThemeVariant.Dark => Dark,
-                    _ => HighContrast,
+                    _ => new SystemAppearance(ColorScheme.Dark, true, null, Black),
                 }
             ) with
             {
@@ -241,7 +258,7 @@ public sealed class FluentColorPickerTests
     ///   a border of 2 in colorNeutralBackground1 filled with the color, all circular; the hue's rail 20 high and at least 200 long
     ///   with corners of 4 and a line of 1 in colorTransparentStroke, filled with the hues; the opacity's rail with a border of 1 in
     ///   colorNeutralStroke1; the preview 44 wide with a border of 1 in colorNeutralStroke1 and corners of 4; the focus draws the
-    ///   discs' edges (the area's through its group, the slider's its own) in colorStrokeFocus2, and the disabled ring takes
+    ///   discs' edges through the group of the area or of the slider's thumb in colorStrokeFocus2, and the disabled ring takes
     ///   colorNeutralForegroundDisabled.
     /// </remarks>
     /// <param name="variant">The theme's variant.</param>
@@ -311,7 +328,7 @@ public sealed class FluentColorPickerTests
         Assert.Equal((1f, (Paint?)c.ColorNeutralStroke1), (Border(app, alphaRail), VisualOf(app, alphaRail).BorderPaint));
         NodeHandle hueDisc = Find(app, hue, n => app.Tree.Nodes.GetRef(n).Visual?.Shadow == theme.Shadows.Shadow4.Key);
         Assert.Equal((Paint?)c.ColorStrokeFocus2, VisualOf(app, disc).States!.Group!.Focus!.FocusVisible!.Value.BorderPaint);
-        Assert.Equal((Paint?)c.ColorStrokeFocus2, VisualOf(app, hueDisc).States!.Focus!.FocusVisible!.Value.BorderPaint);
+        Assert.Equal((Paint?)c.ColorStrokeFocus2, VisualOf(app, hueDisc).States!.Group!.Focus!.FocusVisible!.Value.BorderPaint);
         Assert.Equal((Paint?)c.ColorNeutralForegroundDisabled, VisualOf(app, ring).States!.Disabled!.Value.Background);
         Assert.Equal(
             (44f, 1f, (Paint?)c.ColorNeutralStroke1, four),

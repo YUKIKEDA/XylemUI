@@ -87,7 +87,7 @@ public static partial class Fluent
                     });
                     return look;
                 },
-                Thumb = () => ColorThumb(theme, fill, group, focusOfGroup: true),
+                Thumb = () => ColorThumb(theme, fill, group),
             }
         );
         _ = area.StateGroup(group).Width(300).Height(300);
@@ -133,7 +133,12 @@ public static partial class Fluent
             {
                 Orientation = orientation,
                 Track = look => ColorRail(color, look.Channel, vertical, theme),
-                Thumb = () => ColorThumb(theme, fill, group: null, focusOfGroup: false),
+                Thumb = () =>
+                {
+                    // The slider focuses the thumb's outer box, which the disc inside it follows.
+                    var group = new StateGroup();
+                    return ColorThumb(theme, fill, group).StateGroup(group);
+                },
             }
         );
     }
@@ -178,7 +183,7 @@ public static partial class Fluent
     // The disc's own background is colorNeutralBackground1, which a color with alpha shows through, as the alpha slider's thumb
     // (useAlphaSliderStyles.styles.ts lines 33 to 37). The focus draws the edge in colorStrokeFocus2 (useColorSliderStyles.styles.ts
     // lines 172 to 176); disabled, the ring takes colorNeutralForegroundDisabled, as Fluent.Slider's thumb.
-    private static Element ColorThumb(IReadOnlySignal<FluentTheme> theme, IReadOnlySignal<Paint> fill, StateGroup? group, bool focusOfGroup)
+    private static Element ColorThumb(IReadOnlySignal<FluentTheme> theme, IReadOnlySignal<Paint> fill, StateGroup group)
     {
         Element ring = Box().HitTestVisible(false).Width(ColorThumbSize - 2).Height(ColorThumbSize - 2).Background(fill);
         Element disc = Box(ring).HitTestVisible(false).Width(ColorThumbSize).Height(ColorThumbSize);
@@ -199,8 +204,8 @@ public static partial class Fluent
             _ = disc.Border(t.Sizes.StrokeWidths.StrokeWidthThin, c.ColorNeutralForeground4)
                 .Background(c.ColorNeutralBackground1)
                 .CornerRadius(circle)
-                .Shadow(t.Shadows.Shadow4.Key);
-            _ = focusOfGroup && group is { } g ? disc.GroupFocusVisible(g, focus) : disc.FocusVisible(focus);
+                .Shadow(t.Shadows.Shadow4.Key)
+                .GroupFocusVisible(group, focus);
             _ = thumb.CornerRadius(circle).Shadow(t.Shadows.Shadow4.Ambient);
         });
         return thumb;
@@ -281,7 +286,7 @@ public static partial class Fluent
         Computed<Paint> fill = Computed.Create<Paint>(() => color.Get().ToColor());
         Element checker = Box().Absolute(0, 0, 0, 0);
         Element shown = Box().Absolute(0, 0, 0, 0).Background(fill);
-        Element preview = Column(checker, shown).Width(44).Margin(12, 0, 0, 6).Overflow(XylemUI.Overflow.Clip, XylemUI.Overflow.Clip);
+        Element preview = Column(checker, shown).Width(44).FlexShrink(0).Margin(12, 0, 0, 6).Overflow(XylemUI.Overflow.Clip, XylemUI.Overflow.Clip);
         _ = Effect.Create(() =>
         {
             FluentTheme t = theme.Get();
@@ -299,6 +304,7 @@ public static partial class Fluent
         IReadOnlySignal<PrimitiveStrings> strings = PrimitiveStrings.Use();
         Signal<ColorForm> form = Signal.Create(ColorForm.Rgb);
         Element select = Select(form, ColorLayers.Forms, static f => Elements.Text(f == ColorForm.Rgb ? "RGB" : "HSV"))
+            .MinWidth(120)
             .Width(120)
             .Accessible(Computed.Create(() => new AccessibilityInfo { Name = strings.Get().ColorModelLabel }));
         Element hex = ColorHexField(color, new ColorHexFieldOptions { IncludeAlpha = alpha }).Width(132);
