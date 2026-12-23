@@ -220,7 +220,7 @@ public static Element Label(Element content, Element target);              // co
 - **探す範囲:** 窓全体（主の木と、開いているポップアップ）から探す。モーダルのダイアログが開いている間は、その中だけから探す。Avalonia は窓（TopLevel）全体から探し、モーダルかどうかで絞らない。絞らないと、ダイアログの外のボタンがキーで押される。開いたメニューと、選んだ状態のメニューバーの中では、上の節の「開いたメニューの中の文字」を先に使い、どの項目にも合わない文字は窓全体のアクセスキーにしない。メニューの後ろのボタンが、メニューを開いたまま押されないためである。Win32 も、メニューが開いている間に項目に合わないキーが来ると `WM_MENUCHAR` を送り、既定の戻り値（`MNC_IGNORE`）はその文字を捨てる（Microsoft Learn の「WM_MENUCHAR message」）
 - **Alt:** メニューの外では Alt+文字が要る。Ctrl+Alt（AltGr）は除く（Avalonia の `AccessKeyHandler.cs` 235〜238 行目）。文字だけでよいのは、開いたメニューと、選んだ状態のメニューバーの中だけである
 - **同じキーと、使えないもの:** 同じキーの相手が複数あるときは、何もせず、今のフォーカスの次の相手へフォーカスを回す。ボタンも押さない（Avalonia の 342〜346・357 行目）。Disabled と、見えていないものは飛ばす（401〜402 行目）。フォーカスを回す先には、フォーカスを取れる相手だけを入れる。選んでいないメニューバーの項目はフォーカスを取らないので入らない（PR #584 のレビュー）
-- **処理する時:** フォーカスのあるノードの経路を流し終えた後の、既定の動作として処理する（§7「キーの入力とフォーカス」の 4 つ目）。Alt+文字を自分で使う部品があれば、そちらが先に受ける。文字の欄は Alt+文字を命令にしないので、欄にフォーカスがあってもアクセスキーが効く
+- **処理する時:** フォーカスのあるノードの経路を流し終えた後の、既定の動作として処理する（§7「キーの入力とフォーカス」の 4 つ目）。Alt+文字を自分で使う部品があれば、そちらが先に受ける。文字の欄は Alt+文字を命令にしないので、欄にフォーカスがあってもアクセスキーが効く。フォーカスしたノードがキーを生で受けるモード（§7、行 K3）の間は、アクセスキーも、Alt と F10 のメニューバーも働かず、Alt を押しても下線は出ない
 - **メニューバーの形:** `MenuBar` は `MenuBarItem` を横に並べる。項目は見た目を付けず、パネルは §13.1 のメニューと同じもの（`panel` がメニューの見た目）である。開いている項目は、`.Open(PaintStyle)` で強調できる（§7.3「アンカーの Open」、行 P02d4）。Avalonia は `Menu` と上の段の `MenuItem`、Flutter は `MenuBar` と `SubmenuButton` の形である
 - **選んだ状態:** Alt だけを押して離すか F10 で、メニューバーを選んだ状態にし、最初の項目を強調して、メニューは開かない。Windows の標準のメニューバーと Avalonia（`AccessKeyHandler.cs` 256〜263 行目）の形である。zed の F10 は、最初のメニューを開く（`assets/keymaps/default-windows.json` 662 行目）。Alt が Down の間にほかのキーを押したら、Alt の Up では選ばない（Avalonia の `_ignoreAltUp`、`AccessKeyHandler.cs` 216〜218・256〜258 行目）
 - **抜けるとき:** Alt・F10・メニューの開いていないときの Esc で選んだ状態を抜け、選ぶ前にフォーカスしていたノードへフォーカスを戻す。メニューの開いているときの Esc は、メニューだけを閉じ、選んだ状態は残す。Avalonia は Esc でフォーカスを戻さない（`Platform/DefaultMenuInteractionHandler.cs` 496〜506 行目）。zed は閉じるときに前のフォーカスへ戻す（`ui/src/components/popover_menu.rs` 281〜292 行目）
@@ -3925,12 +3925,31 @@ PR #1489 の問い 1〜5 は、2026-12-20 にオーナーが決めた（[PR #148
 
 **ショートカットの入力（決定（12 巡目）。行 K3 の後）**
 
-- **作り方（決定（12 巡目））:** 行 K3 の「捕まえる」モードの上に作る。モードの間は、キーマップ、アクセスキー、Alt のメニューバーを飛ばし、キーの事象を欄が受ける（行 K3 の文）
-- **終わり方（決定（12 巡目）。zed に合わせる）:** 記録は、止める動作とフォーカスが離れた時に止める。動作の名前 `shortcut_input::StopRecording` と、欄の文脈の既定のキー `escape escape escape` は提案で、キーは zed と同じである（下の `default-windows.json`）。zed v1.25.3 の `KeystrokeInput` も、止める動作（`assets/keymaps/default-windows.json` 1456〜1461 行目）とフォーカスが離れた時（`crates/keymap_editor/src/ui_components/keystroke_input.rs` 352〜358 行目）に止める。300 ms のタイマー（同 24〜25 行目）は、止めるキーの途中まで打った並びを忘れるだけで、記録を止めない（行 B8 の文。12 巡目の問いの「タイマーと明示の停止」は、この読み方に直した）
+- **作り方（決定（12 巡目））:** 行 K3 の「捕まえる」モードの上に作る。モードの間は、キーマップ、アクセスキー、Alt のメニューバーを飛ばし、キーの事象を欄が受ける（行 K3 の文。形は §7「キーを生で受けるモード」）。Tab、Alt+F4、Alt+Space も記録する（[行 K3 の決定](https://github.com/YUKIKEDA/XylemUI/issues/1637#issuecomment-7977866013)）
+- **終わり方（決定（12 巡目）。zed に合わせる）:** 記録は、止める動作とフォーカスが離れた時に止める。止めるキーは、Esc を続けて 3 回である。時間の制限は無い（[行 K3 の決定](https://github.com/YUKIKEDA/XylemUI/issues/1637#issuecomment-7977866013)。zed の `escape escape escape` と同じキー、下の `default-windows.json`）。モードの間はキーマップを引かないので、キーマップの行にはせず、Core が数える（§7「キーを生で受けるモード」）。動作の名前 `shortcut_input::StopRecording` は提案で、欄の中の止めるボタンなどが頼む。zed v1.25.3 の `KeystrokeInput` も、止める動作（`assets/keymaps/default-windows.json` 1456〜1461 行目）とフォーカスが離れた時（`crates/keymap_editor/src/ui_components/keystroke_input.rs` 352〜358 行目）に止める。300 ms のタイマー（同 24〜25 行目）は、止めるキーの途中まで打った並びを忘れるだけで、記録を止めない（行 B8 の文。12 巡目の問いの「タイマーと明示の停止」は、この読み方に直した）
+- **止めるための Esc は、記録に残さない（提案）:** 1 回目と 2 回目の Esc は、普通のキーとして記録に出る（記録が 3 つある時は出ない。下の「長さと、いっぱいの時のキー」）。続けて 3 回目を押すと、欄は、続けて押した Esc の 1 回目より前の長さまで記録を戻して終わる。`ctrl-k` の後に Esc を 3 回押せば、`ctrl-k` だけが残る。Esc を 3 回押しただけなら、記録は空になる
+  - Esc 1 回か 2 回の割り当ても記録できる。押した後に、ほかの所を押すか、止めるボタンを押すか、Alt+Tab でほかの窓へ移ると、Esc を残したまま終わる。キーボードだけで、窓を離れずに残すには、Esc、Shift、Esc を 3 回、の順に押す。Shift は Esc の数え方を 0 に戻し、記録には何も足さないので、初めの Esc だけが残る（記録が 3 つある時は、Esc は入らない）。画面の文は「Esc を 3 回押すと終わります」のままにし、この手順は部品の文書に書く。時間で見分ける形は、ゆっくり押す利用者の止める Esc が記録に残るので採らない
 - **始める・消す（提案）:** zed と同じく、欄の文脈で Enter が記録を始める動作（`shortcut_input::StartRecording`）、Delete が記録を消す動作（`shortcut_input::ClearKeystrokes`）である（`default-windows.json` 1456〜1461 行目）
-- **長さ（提案）:** 記録するキーは 3 つまでにする。zed の `KEYSTROKE_COUNT_MAX` も 3 である（`keystroke_input.rs` 71 行目）。§7 の「続けて押す形」は長さを決めていないので、ここで部品の上限として書く
+- **修飾キーだけの押下（[行 K3 の決定](https://github.com/YUKIKEDA/XylemUI/issues/1637#issuecomment-7978025528)）:** 記録しない。Alt や Ctrl を押している間だけ、それを欄に見せ、ほかのキーを押さずに離すと消す。今のキーマップは修飾キーだけの割り当てを持てないので（`src/XylemUI.Core/Input/WindowInput.Keymap.cs` 46 行目）、欄に残るのは、割り当てられる組だけになる。PowerToys も離した修飾キーを消し（v0.103.3551 の `ShortcutControl.xaml.cs` 410〜466 行目）、Flutter の `SingleActivator` も修飾キーを引き金に取らない（3.47.8 の `packages/flutter/lib/src/widgets/shortcuts.dart` 466〜479 行目）
+- **長さと、いっぱいの時のキー（提案（オーナーの確認待ち）。4 つ目のキーの扱いは決定）:** 記録するキーは 3 つまでにする。zed の `KEYSTROKE_COUNT_MAX` も 3 である（`keystroke_input.rs` 71 行目）。§7 の「続けて押す形」は長さを決めていないので、ここで部品の上限として書く。「キー」は、修飾キー以外のキーの Down を、押していた修飾キーと合わせて 1 つと数える。押したままの繰り返しは数えず、記録もしない
+  - **始めた時:** 記録を空にしてから始める（zed も同じ、`keystroke_input.rs` 385〜393 行目）。前の割り当ての続きには足さない
+  - **3 つより少ない時:** 押したキーを後ろに足す。Esc も同じである
+  - **3 つある時の、Esc でないキー（[決定](https://github.com/YUKIKEDA/XylemUI/pull/1639#issuecomment-7979979260)）:** 記録を空にし、そのキーを 1 つ目にして始め直す。打ち間違えた利用者は、止めずにそのまま打ち直せる。VS Code 1.151.1 も、上限（2 つ）の時は空にしてからそのキーを足す（`src/vs/workbench/contrib/preferences/browser/keybindingWidgets.ts` 121〜124 行目）。PowerToys は 1 つだけを持ち、次の組が前の組に替わる（v0.103.3551 の `ShortcutControl.xaml.cs` 463・537〜545 行目）。zed は空にするだけで、そのキーは足さない（`keystroke_input.rs` 322〜325 行目）。押したキーが出ず、もう 1 回押すことになるので採らない
+  - **3 つある時の Esc（修飾キー無し）:** 記録も表示も変えない。Core の数には入る。いっぱいの時の Esc は、止める 3 回の 1 回目であることが多い。ここで始め直すと、止める途中で 3 つのキーが画面から消える。zed も、いっぱいの時の止めるキーは記録を変えない（同 315〜320 行目）。Esc から始まる割り当てに打ち直すには、記録を始め直す
+  - **3 回目の Esc:** 続けて押した Esc の 1 回目より前の記録に戻して終わる。前の 3 つは失われない
+  - **2 回の Esc の後に、ほかのキーを押した時:** Core は 0 から数え直す。記録に入った Esc は普通のキーとして残り、押したキーに上の決まりを使う
+  - **3 つある時に、修飾キーだけを押した時:** 表示を変えない。3 つより少ない時だけ、押している修飾キーを後ろに見せる
+
+  | 前の記録 | 押したキー | 結果 |
+  | --- | --- | --- |
+  | 空 | Esc、Esc、A | `escape escape a` |
+  | `x` | Esc、Esc、A | `a`（2 回目の Esc で 3 つになり、A で始め直す） |
+  | `x y` | Esc、Esc、Esc | `x y` で終わる（1 回目の Esc は記録に出て、2 回目は出ず、3 回目で戻る） |
+  | `x y z` | Esc、Esc、Esc | `x y z` のまま終わる |
+  | `x y z` | Esc、Esc、A | `a` |
+  | `x y z` | A | `a` |
 - **表示（決定（行 B11 の問い 17））:** 記録したキーは行 B11 のキーの表記で見せる。記録中の印と、空の時の文言（`shortcutInputHint`）を行 LC4 の辞書に足す（提案）
-- **a11y（提案）:** 役 Edit で、値は記録したキーの `ToDisplayString` の文字である。記録中は `Busy` でなく、名前の後ろの説明に「記録中」を入れる
+- **a11y（提案）:** 役 Edit で、値は記録したキーの `ToDisplayString` の文字である。記録中は `Busy` でなく、名前の後ろの説明に、記録中であることと、Esc を 3 回押すと終わることを入れる。後の方は画面にも出す（[行 K3 の決定](https://github.com/YUKIKEDA/XylemUI/issues/1637#issuecomment-7977866013)）
 
 **絵文字の選択（決定（12 巡目）。行 P02e2 の後）**
 
@@ -3953,7 +3972,7 @@ PR #1489 の問い 1〜5 は、2026-12-20 にオーナーが決めた（[PR #148
 | --- | --- | --- | --- | --- |
 | `commandPaletteHint` | "Type a command" | 「コマンドを入力」 | パレットの欄が空の時 | Flutter の ARB に無い（英語と日本語だけ） |
 | `shortcutInputHint` | "Press a shortcut" | 「ショートカットを押してください」 | ショートカットの入力が空の時 | Flutter の ARB に無い（英語と日本語だけ） |
-| `shortcutInputRecording` | "Recording" | 「記録中」 | 記録中の説明 | Flutter の ARB に無い（英語と日本語だけ） |
+| `shortcutInputRecording` | "Recording. Press Esc three times to stop." | 「記録中。Esc を 3 回押すと終わります」 | 記録中の、画面の文と読み上げの説明 | Flutter の ARB に無い（英語と日本語だけ） |
 | `emojiPickerSearchHint` | "Search emoji" | 「絵文字を検索」 | 絵文字の検索の欄 | Flutter の ARB に無い（英語と日本語だけ） |
 | `emojiPickerRecentLabel` | "Recently used" | 「最近使ったもの」 | 最近使った絵文字の組の見出し | Flutter の ARB に無い（英語と日本語だけ） |
 
