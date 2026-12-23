@@ -276,6 +276,53 @@ public sealed class FluentFlipViewTests
     }
 
     /// <summary>
+    /// The flip view of a list signal draws as the one of a list: a page added, removed, or moved while the flip view shows keeps
+    /// the current page with its focus ring, and the carets follow whether the current page is at an end.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The light horizontal flip view of the list signal p0 to p4, the current page p0, the pointer over it.
+    ///
+    /// Steps:
+    /// - Insert p5 before p0; settle; read the current key, the buttons' carets, and p0's focus ring. Remove p5; settle; read them.
+    ///   In one batch, move p0 to the end (remove it and insert it after p4); settle; read them.
+    ///
+    /// Expected:
+    /// - Each time the current key p0 and p0's page with the inner ring of strokeWidthThick. After the insert, neither caret
+    ///   disabled; after the remove, the previous caret disabled; after the move, the next caret disabled.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task ListSignal_PagesAddedRemovedAndMoved_KeepTheLooks()
+    {
+        await using Scene scene = await Scene.StartAsync(ThemeVariant.Light, SemanticsOrientation.Horizontal, spliced: true);
+        ListSignal<string, string> items = scene.Spliced!;
+        float thick = FluentTheme.Create(ThemeVariant.Light, Density.Standard, null, null).Sizes.StrokeWidths.StrokeWidthThick;
+
+        string Read()
+        {
+            _ = scene.App.PumpAndSettle();
+            Parts back = scene.Button("Previous page");
+            Parts next = scene.Button("Next page");
+            float ring = scene.Visual(scene.Pages["p0"]).States!.Focus!.FocusVisible!.Value.InnerRing!.Value.Width;
+            return $"{scene.Current.Get()} {scene.IsDisabled(back.Arrow)} {scene.IsDisabled(next.Arrow)} {ring}";
+        }
+
+        items.Splice(0, 0, ["p5"]);
+        string added = Read();
+        items.Splice(0, 1, []);
+        string removed = Read();
+        ReactiveRuntime.Batch(() =>
+        {
+            items.Splice(0, 1, []);
+            items.Splice(4, 0, ["p0"]);
+        });
+        string moved = Read();
+
+        Assert.Equal([$"p0 False False {thick}", $"p0 True False {thick}", $"p0 False True {thick}"], [added, removed, moved]);
+    }
+
+    /// <summary>
     /// The frames of the pointer moving on and off a button, which turn its face's and its caret's looks over, allocate nothing.
     /// </summary>
     /// <remarks>
@@ -403,31 +450,34 @@ public sealed class FluentFlipViewTests
 
         public Dictionary<string, NodeHandle> Pages => _pages.ToDictionary(p => p.Key, p => p.Value.Node);
 
-        public static async Task<Scene> StartAsync(ThemeVariant variant, SemanticsOrientation orientation, FlipViewOptions<string>? options = null)
+        public ListSignal<string, string>? Spliced { get; private set; }
+
+        public static async Task<Scene> StartAsync(
+            ThemeVariant variant,
+            SemanticsOrientation orientation,
+            FlipViewOptions<string>? options = null,
+            bool spliced = false
+        )
         {
             var scene = new Scene();
-            Signal<IReadOnlyList<string>> items = Signal.Create<IReadOnlyList<string>>(["p0", "p1", "p2", "p3", "p4"]);
+            string[] keys = ["p0", "p1", "p2", "p3", "p4"];
             Element made = default;
+            FlipViewOptions<string> given = (options ?? new FlipViewOptions<string>()) with { Orientation = orientation };
             scene.App = await HeadlessApp.StartAsync(
                 () =>
-                    made = Fluent
-                        .FlipView(
-                            items,
-                            static s => s,
-                            scene.Current,
-                            item =>
-                            {
-                                Element page = Elements.Box();
-                                scene._pages[item.Get()] = page;
-                                return page;
-                            },
-                            (options ?? new FlipViewOptions<string>()) with
-                            {
-                                Orientation = orientation,
-                            }
-                        )
-                        .Width(400)
-                        .Height(270),
+                {
+                    if (spliced)
+                    {
+                        scene.Spliced = Signal.CreateList<string, string>(keys, static s => s);
+                        made = Fluent.FlipView(scene.Spliced, scene.Current, scene.Page, given);
+                    }
+                    else
+                    {
+                        made = Fluent.FlipView(Signal.Create<IReadOnlyList<string>>(keys), static s => s, scene.Current, scene.Page, given);
+                    }
+
+                    return made.Width(400).Height(270);
+                },
                 Options(Appearance(variant)) with
                 {
                     Width = 500,
@@ -458,6 +508,13 @@ public sealed class FluentFlipViewTests
         public bool IsDisabled(NodeHandle node) => (App.Tree.Nodes.GetRef(node).Pseudo & PseudoState.Disabled) != 0;
 
         public ValueTask DisposeAsync() => App.DisposeAsync();
+
+        private Element Page(IReadOnlySignal<string> item)
+        {
+            Element page = Elements.Box();
+            _pages[item.Get()] = page;
+            return page;
+        }
     }
 
     // A button's face, the box that holds its caret's colors, and the caret.
