@@ -35,7 +35,13 @@ public sealed class Win32AccessibilityTests
         Element next = default;
         await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
             Column(
-                more = Box().Width(20).Height(20).Focusable().Accessible(Computed.Create(() => Info("more", open.Get()))),
+                more = Box()
+                    .Width(20)
+                    .Height(20)
+                    .Focusable()
+                    .Accessible(Computed.Create(() => Info("more", open.Get())))
+                    .OnExpand(() => open.Set(true))
+                    .OnCollapse(() => open.Set(false)),
                 next = Box().Width(20).Height(20).Focusable().Accessible(new AccessibilityInfo { Role = SemanticsRole.Button, Name = "next" }),
                 Elements.Text(() => text.Get())
             )
