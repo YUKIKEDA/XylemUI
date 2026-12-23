@@ -156,6 +156,10 @@ internal static class DeviceRecoveryCost
         public Recovery Recover()
         {
             int decodes = _tree.CachedImages.Decodes;
+
+            // Each loss more than 10 s after the one before: a run of losses within 10 s would end the recovery on WARP and leave
+            // the hardware for WARP (design §5.0.2, "喪失が続く時").
+            _time.Advance(TimeSpan.FromSeconds(11));
             DeviceLossFaults.RingLossEvent(_device);
             _device.LossEventSignaled();
             if (!_renderer.IsLost)

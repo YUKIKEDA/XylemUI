@@ -908,10 +908,12 @@ Metal / wgpu のバックエンド（§5.2）は`IGpuSync`を実装する責務�
   - Core の `WindowFrames.TargetLost`・`TargetRecreated` を入れた。画像のデコードのし直しと、読み込み中の中身を流れの外に置くこと、木の絵の作り直し、全体の描き直しも入れた。
   - layout の葉の条件も変えた。
   - テストの口は `DeviceLossFaults` と `RendererCreationFaults` である。ハードウェアの代わりには、ハードウェアと名乗る WARP のデバイスを使う（`D3D11DeviceResources.CreateWarpAsHardware`）。
+  - 窓のホストの側のテスト（CI の窓）: ループの待ちが喪失のイベントを見つけること、失った間はフレームを回さないこと、戻った後に 1 度だけ描くこと、失った間に Mica で開いた窓が Mica のまま戻ること（`DeviceRecoveryWindowTests`）。
+  - 測る口: E2E の場面 `device-recovery`（窓を使わない）と、`D3D11SharedDevice` の試しの時刻の印。結果はこの PR に足す。
 - 同じ行の次の PR に回すもの:
-  - 上の「測ること」の全部。
+  - 上の「測ること」のうち、デバッグ層の生きた物（`ReportLiveDeviceObjects`）。
   - 本物の喪失の spike。
-  - 画素のテストのうち、アニメーション・ポップアップ・TabOverview・Mica の窓（CI の窓）の場面。
+  - 画素のテストのうち、アニメーション・ポップアップ・TabOverview の場面。
 
 **比べた実装（上に引いたほか）:**
 
