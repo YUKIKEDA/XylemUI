@@ -192,6 +192,12 @@ internal sealed class LoopBlock : IVirtualHost
     public float ContentLength() => Count == 0 ? 0 : PositionOf(Count + _lead) - _gap;
 
     /// <inheritdoc/>
+    public float SizedLength { get; set; } = float.NaN;
+
+    /// <inheritdoc/>
+    public bool LengthChanged { get; set; }
+
+    /// <inheritdoc/>
     public float ScrollableEnd() => _paddingStart + ContentLength() + _paddingEnd;
 
     /// <inheritdoc/>

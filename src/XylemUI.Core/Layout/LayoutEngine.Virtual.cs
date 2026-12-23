@@ -59,7 +59,15 @@ internal static partial class LayoutEngine
         float main = horizontal ? known.Width : known.Height;
         if (float.IsNaN(main))
         {
-            main = mainInset + (host?.ContentLength() ?? 0);
+            // The length used here includes the estimates of the rows not measured yet: the first value a pass uses is kept, for the
+            // layout to compare with the length its rows measure to (design §3.4, "フレームの中の段", Issue #1188's item 5a).
+            float length = host?.ContentLength() ?? 0;
+            if (host is not null && float.IsNaN(host.SizedLength))
+            {
+                host.SizedLength = length;
+            }
+
+            main = mainInset + length;
             main = Math.Max(
                 Maybe.Clamp(main, horizontal ? min.Width : min.Height, horizontal ? max.Width : max.Height),
                 horizontal ? inset.Width : inset.Height
@@ -92,6 +100,13 @@ internal static partial class LayoutEngine
         else
         {
             LayOutRows(tree, host, firstChild, horizontal, innerCross, width, fixedExtent, crossScrolls, startMain, startCross, ref widest);
+        }
+
+        // A box whose length this pass took from its content compares the content lengths, not its own length: a box a flex
+        // container shrank is always shorter than its content, but its content's length stops changing once its rows are measured.
+        if (!float.IsNaN(host.SizedLength) && host.ContentLength() != host.SizedLength)
+        {
+            host.LengthChanged = true;
         }
 
         // The columns of the rows count their positions from the content box's start (the owner's decision of Issue #1095). A box
