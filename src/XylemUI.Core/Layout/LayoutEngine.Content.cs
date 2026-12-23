@@ -76,6 +76,7 @@ internal static partial class LayoutEngine
                 key.SizingMode,
                 axis
             );
+
             // A parent that read the baseline from the measurement keeps it as it keeps the size (Issue #1161): a text whose size
             // stays but whose first line's baseline moves is a change. The run asks for the baseline only where one was read, so
             // that its entry is as the kept one: an entry nobody asked has BaselineNotMeasured, and an unasked run beside an asked

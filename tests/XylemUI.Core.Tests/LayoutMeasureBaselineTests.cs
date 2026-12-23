@@ -185,16 +185,16 @@ public sealed class LayoutMeasureBaselineTests(UiThreadFixture ui)
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A column 200 wide holding a row that aligns its items by their baselines, measured by the column for its flex basis; the
-    ///   row holds a leaf 10 × 20 with a baseline at 8, and an item with a baseline at 8. Laid out: the leaf's measurements hold an
-    ///   entry with its baseline, read by the row's measuring run.
+    /// - root: column, window 300 x 100. A row R that aligns its items by their baselines holds leaf A and leaf B, each 40 x 10
+    ///   with a baseline at 8 and content widths of 40 (as a text leaf has). Laid out: R's measuring run read A's baseline, so
+    ///   A's measurements keep an entry with a baseline of 8.
     ///
     /// Steps:
-    /// - Mark the leaf's content changed, with nothing changed; count the layout runs of each node in the next layout.
+    /// - Mark A's content changed, with nothing changed, and run the pass, recording the nodes whose algorithm or measure function
+    ///   runs.
     ///
     /// Expected:
-    /// - The leaf's kept measurements hold a baseline of 8 before the step. In the layout only the leaf runs (the check measures
-    ///   it again); the row and the column run 0 times, and the other item 0 times.
+    /// - A's measurements held the baseline of 8 before the step. Only A runs: R, B, and the root do not, and R is clean.
     /// </remarks>
     [Fact]
     public void UnchangedLeafBesideAMeasuredBaseline_MakesNothingAboveItRunAgain() =>
@@ -203,27 +203,40 @@ public sealed class LayoutMeasureBaselineTests(UiThreadFixture ui)
             var tree = new UiTree();
             NodeHandle root = tree.CreateNode(Column());
             NodeHandle row = Box(tree, root, BaselineRow);
-            NodeHandle leaf = Item(tree, row, new LayoutStyle());
-            NodeHandle other = Item(tree, row, new LayoutStyle());
-            LayOut(tree, root, 200, 100);
+            NodeHandle a = TextLike(tree, row);
+            _ = TextLike(tree, row);
+            LayOut(tree, root, 300, 100);
             bool keptABaseline = false;
-            ref MeasureCache kept = ref tree.MeasuresOf(leaf);
+            ref MeasureCache kept = ref tree.MeasuresOf(a);
             for (int i = 0; i < kept.Count; i++)
             {
                 kept.GetEntry(i, out _, out _, out _, out float baseline);
                 keptABaseline |= baseline == 8;
             }
 
-            var runs = new Dictionary<NodeHandle, int>();
-            tree.LayoutRunHook = node => runs[node] = runs.GetValueOrDefault(node) + 1;
-            Invalidation.Invalidate(tree, leaf, ChangeKind.TextContent);
-            LayOut(tree, root, 200, 100);
+            var ran = new List<NodeHandle>();
+            tree.LayoutRunHook = ran.Add;
+            Invalidation.Invalidate(tree, a, ChangeKind.TextContent);
+            LayoutEngine.RunLayoutPass(tree);
             tree.LayoutRunHook = null;
 
             Assert.True(keptABaseline);
-            Assert.Equal((0, 0, 0), (runs.GetValueOrDefault(root), runs.GetValueOrDefault(row), runs.GetValueOrDefault(other)));
-            Assert.True(runs.GetValueOrDefault(leaf) > 0);
+            Assert.NotEmpty(ran);
+            Assert.All(ran, node => Assert.Equal(a, node));
+            Assert.True(IsLayoutClean(tree, row));
         });
+
+    // A leaf 40 x 10 with a baseline at 8 and content widths of 40, as a text leaf has.
+    private static NodeHandle TextLike(UiTree tree, NodeHandle parent)
+    {
+        NodeHandle node = tree.CreateNode(
+            new LayoutStyle(),
+            static (_, _) => new MeasureResult(new Size(40, 10), 8),
+            static _ => new IntrinsicWidths(40, 40, DependsOnHeight: false)
+        );
+        tree.AppendChild(parent, node);
+        return node;
+    }
 
     private static readonly LayoutInput Measuring = new(
         OptionalSize.None,
