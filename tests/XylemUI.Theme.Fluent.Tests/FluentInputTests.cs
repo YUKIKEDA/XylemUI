@@ -83,7 +83,7 @@ public sealed class FluentInputTests
                 (box.States!.Hovered!.Value.BorderPaint, box.States.Pressed!.Value.BorderPaint, box.States.Focus!.FocusWithin!.Value.BorderPaint)
             );
             NodeHandle hint = WithText(app, f.Node, "Hint");
-            Assert.Equal(((Color?)c.ColorNeutralForeground4, 1f), (ColorOf(app, hint), VisualOf(app, hint).Opacity));
+            Assert.Equal(((Color?)c.ColorNeutralForeground4, 1f), (VisualOf(app, hint).Foreground, VisualOf(app, hint).Opacity));
         });
     }
 
@@ -677,6 +677,66 @@ public sealed class FluentInputTests
             },
             _ => app.Pump(TimeSpan.FromMilliseconds(16))
         );
+    }
+
+    /// <summary>
+    /// The frame draws the placeholder of an empty text field and of a select with no value in colorNeutralForeground4 while the part
+    /// is enabled, and in colorNeutralForegroundDisabled while it is disabled, by its own mark or by an ancestor's (I lines 249 to 250
+    /// and 293 to 300; Issue #1676).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app of the variant, of three empty text fields and three selects of null, with the placeholder "Placeholder": of each
+    ///   part one enabled, one disabled, and one in a disabled column.
+    ///
+    /// Steps:
+    /// - Settle; read the color of the glyphs the frame drew in each.
+    ///
+    /// Expected:
+    /// - The enabled one's in colorNeutralForeground4; both others' in colorNeutralForegroundDisabled, in light, dark, and high
+    ///   contrast.
+    /// </remarks>
+    /// <param name="variant">The variant of the OS's appearance.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(ThemeVariant.Light)]
+    [InlineData(ThemeVariant.Dark)]
+    [InlineData(ThemeVariant.HighContrast)]
+    public async Task Placeholder_Disabled_DrawsInTheDisabledColor(ThemeVariant variant)
+    {
+        SystemAppearance os = variant switch
+        {
+            ThemeVariant.Light => Light,
+            ThemeVariant.Dark => Dark,
+            _ => new SystemAppearance(ColorScheme.Dark, true, null, Black),
+        };
+        FluentColors c = FluentTheme.Create(variant, Density.Standard, null, variant == ThemeVariant.HighContrast ? Black : null).Colors;
+        var hint = new TextFieldOptions { Placeholder = "Placeholder" };
+        var pick = new SelectOptions<string?> { Placeholder = "Placeholder" };
+        var parts = new Element[6];
+        Element Field() => Fluent.TextField(Signal.Create(string.Empty), hint);
+        Element Select() => Fluent.Select(Signal.Create<string?>(null), ["a"], static s => Elements.Text(s ?? string.Empty), pick);
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+                Column(
+                        parts[0] = Field(),
+                        parts[1] = Field().Disabled(true),
+                        parts[2] = Select(),
+                        parts[3] = Select().Disabled(true),
+                        Column(parts[4] = Field(), parts[5] = Select()).Gap(8).Disabled(true)
+                    )
+                    .Gap(8)
+                    .Width(200),
+            Options(os) with
+            {
+                Renderer = () => new WarpRenderer(),
+            }
+        );
+        _ = app.PumpAndSettle();
+
+        Color on = c.ColorNeutralForeground4;
+        Color off = c.ColorNeutralForegroundDisabled;
+        Assert.Equal([on, off, on, off, off, off], Array.ConvertAll(parts, part => FluentStateGroupTests.GlyphIn(app, part.Node)));
     }
 
     /// <summary>
