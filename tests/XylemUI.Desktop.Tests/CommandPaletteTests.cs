@@ -1,3 +1,4 @@
+using System.Reflection;
 using XylemUI.Primitives;
 using XylemUI.Testing;
 using XylemUI.Testing.XUnit;
@@ -364,19 +365,19 @@ public sealed class CommandPaletteTests
     }
 
     /// <summary>
-    /// Assistive technology reads the field as an editable combo box named by the hint, which controls the list and has the selected
-    /// row as its active descendant; a row is named by its title and described by the keys of its action, which follow the keymap.
+    /// Assistive technology reads the dialog and the field, an editable combo box, by the hint; the field controls the list and has the
+    /// selected row as its active descendant; a row is named by its title and described by the keys of its action, which follow the keymap.
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - A palette, and Copy bound to Ctrl+K.
     ///
     /// Steps:
-    /// - Open; read the field, the list, and the row of Copy. Press Down and read the active descendant. Bind Paste to Ctrl+L and
+    /// - Open; read the dialog, the field, the list, and the row of Copy. Press Down and read the active descendant. Bind Paste to Ctrl+L and
     ///   settle; read the row of Paste. Collapse the field as assistive technology does.
     ///
     /// Expected:
-    /// - The field: a combo box named "Type a command", expanded. One list box. Copy's row is described by its keys' text, and is the
+    /// - One dialog, named "Type a command". The field: a combo box of the same name, expanded. One list box. Copy's row is described by its keys' text, and is the
     ///   active descendant after Down; Paste's description is its keys' text after the binding, and empty before. After Collapse the
     ///   palette is closed.
     /// </remarks>
@@ -394,6 +395,7 @@ public sealed class CommandPaletteTests
         _ = palette.App.Keymap.Bind("ctrl-l", new Paste());
         _ = palette.App.PumpAndSettle();
 
+        Assert.Equal("Type a command", palette.App.AccessibilityOf(Assert.Single(palette.App.FindByRole(SemanticsRole.Dialog))).Name);
         Assert.Equal("Type a command", info.Name);
         Assert.True(info.IsExpanded);
         Assert.Single(palette.App.FindByRole(SemanticsRole.ListBox));
@@ -637,6 +639,38 @@ public sealed class CommandPaletteTests
         palette.Type("zip");
 
         Assert.Equal([Zebra.Title, ZipIt.Title, ZooIp.Title], palette.Shown());
+    }
+
+    /// <summary>
+    /// By default the palette hides every namespace of the engine's and the primitives' actions but <c>text</c>, whose actions edit a
+    /// text: a new part's namespace is put in one of the two groups.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - None.
+    ///
+    /// Steps:
+    /// - Read the names that <c>ActionAttribute</c> gives the types of XylemUI.Core and XylemUI.Primitives, and the default.
+    ///
+    /// Expected:
+    /// - The default and <c>text</c> are the namespaces of those names, each once. When this fails for a new part, add its namespace to
+    ///   the default, or here if its actions are of use to someone who does not have the part in mind.
+    /// </remarks>
+    [Fact]
+    public void HiddenNamespaces_ByDefault_AreAllThatWorkAPart()
+    {
+        string[] listed = ["text"];
+        IEnumerable<string> declared = new[] { typeof(ActionRegistry).Assembly, typeof(Primitive).Assembly }
+            .SelectMany(static assembly => assembly.GetTypes())
+            .Select(static type => type.GetCustomAttribute<ActionAttribute>()?.Name)
+            .OfType<string>()
+            .Select(static name => name[..name.IndexOf("::", StringComparison.Ordinal)])
+            .Distinct();
+
+        Assert.Equal(
+            declared.Order(StringComparer.Ordinal),
+            new CommandPaletteOptions().HiddenNamespaces.Concat(listed).Order(StringComparer.Ordinal)
+        );
     }
 
     /// <summary>

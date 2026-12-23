@@ -69,6 +69,13 @@ public sealed record DialogOptions
     /// <see langword="null"/>, the default, keeps the margin. The command palette is as wide as a narrow window (question 13-10).
     /// </summary>
     internal Func<float>? Sides { get; init; }
+
+    /// <summary>
+    /// Gets what gives the dialog's name to assistive technology in the window's locale while no title names it;
+    /// <see langword="null"/>, the default, is the primitives' "Dialog" or "Alert". The command palette is named by the text its empty
+    /// field shows (question 13-8).
+    /// </summary>
+    internal Func<PrimitiveStrings, string>? Label { get; init; }
 }
 
 /// <content>
@@ -210,6 +217,7 @@ public static partial class Primitive
         );
         root.Attach(surface.Node);
         DialogKind kind = dialog.Kind;
+        Func<PrimitiveStrings, string>? label = dialog.Label;
         NodeHandle node = surface.Node;
         _ = Effect.Create(() =>
         {
@@ -220,7 +228,10 @@ public static partial class Primitive
                 {
                     Role = kind == DialogKind.Alert ? SemanticsRole.AlertDialog : SemanticsRole.Dialog,
                     States = SemanticsStates.Modal,
-                    Name = kind == DialogKind.Alert ? text.AlertDialogLabel : text.DialogLabel,
+                    Name =
+                        label is not null ? label(text)
+                        : kind == DialogKind.Alert ? text.AlertDialogLabel
+                        : text.DialogLabel,
                 }
             );
         });

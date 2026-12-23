@@ -52,6 +52,7 @@ public static partial class Primitive
                 DismissOnBackdropPress = true,
                 Motion = options.Motion,
                 Top = Top,
+                Label = static text => text.CommandPaletteHint,
             };
             Func<DialogOptions, DialogOptions>? theme = options.Dress?.Dialog;
             _block = OpenDialog(tree, _anchor.Node, isOpen, Content, () => theme?.Invoke(dialog) ?? dialog, ofWindow: false);

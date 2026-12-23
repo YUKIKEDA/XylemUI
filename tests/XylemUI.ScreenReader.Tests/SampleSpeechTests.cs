@@ -592,13 +592,13 @@ public sealed class SampleSpeechTests
     }
 
     /// <summary>
-    /// Row B8's command palette (PR #1582) is read by its selected row: as it opens, and at each move of the selection, with the row's
-    /// keys.
+    /// Row B8's command palette (PR #1582) is read by its name and its selected row as it opens, and by the row, with its keys, at each
+    /// move of the selection.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - samples/Commands. The palette lists the actions the focus would handle by their names: in the bar, the bar's own two (next and
-    ///   previous) and then the nine commands, of which "toggle word wrap", the last, has the key Alt+Z.
+    /// - samples/Commands, whose nine commands the palette lists by their names, without the bar's own actions, which it hides: copy is
+    ///   the first, cut the second, and "toggle word wrap", the last, has the key Alt+Z.
     /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
     ///
     /// Steps:
@@ -606,13 +606,13 @@ public sealed class SampleSpeechTests
     ///
     /// Expected:
     /// - The focus is in the field, whose active descendant is the selected row, so that NVDA reads that row (design §13.1, question
-    ///   13-8): the list and its first row as the palette opens, the second after Down, the last with its key after Ctrl+End. After
-    ///   Escape the focus is back on Cut.
+    ///   13-8): the dialog by the text the empty field shows, and the first row, as the palette opens; the second after Down; the last
+    ///   with its key after Ctrl+End. After Escape the focus is back on Cut.
     /// </remarks>
     [Theory]
     [InlineData("ja")]
     [InlineData("en")]
-    public void CommandPalette_OpenedAndWalked_ReadsTheFieldAndTheRows(string locale)
+    public void CommandPalette_OpenedAndWalked_ReadsItsNameAndTheRows(string locale)
     {
         var keys = new KeySteps();
         _ = keys.Add("tab");
@@ -624,9 +624,9 @@ public sealed class SampleSpeechTests
 
         SpeechLog log = NvdaRun.Run("Commands", locale, keys.Text);
 
-        log.AssertSaid(open, "リスト", "list");
-        log.AssertSaid(open, "commandbar: next");
-        log.AssertSaid(second, "commandbar: previous");
+        log.AssertSaid(open, "コマンドを入力 ダイアログ", "Type a command dialog");
+        log.AssertSaid(open, "commands: copy");
+        log.AssertSaid(second, "commands: cut");
         log.AssertSaid(last, "commands: toggle word wrap");
         log.AssertSaid(last, "Alt+Z");
         log.AssertSaid(closed, "Cut ボタン", "Cut button");

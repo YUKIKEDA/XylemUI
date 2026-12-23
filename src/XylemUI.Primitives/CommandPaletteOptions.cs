@@ -7,6 +7,49 @@ namespace XylemUI.Primitives;
 /// </summary>
 public sealed record CommandPaletteOptions
 {
+    // The namespaces of the actions that only work a part. CommandPaletteTests fails for a namespace of the engine or of the primitives
+    // that is neither here nor among those it knows to be listed.
+    private static readonly string[] PartNamespaces =
+    [
+        "breadcrumbbar",
+        "calendar",
+        "candidates",
+        "columnview",
+        "commandbar",
+        "commandbarflyout",
+        "dialog",
+        "dropdown",
+        "editablelabel",
+        "flipview",
+        "focus",
+        "list",
+        "menu",
+        "menubar",
+        "navigationview",
+        "numberbox",
+        "overflowlist",
+        "pager",
+        "pagestack",
+        "palette",
+        "password",
+        "popup",
+        "radio",
+        "scroll",
+        "search",
+        "segmented",
+        "select",
+        "slider",
+        "splitbutton",
+        "splitter",
+        "swatch",
+        "table",
+        "taboverview",
+        "tabs",
+        "tabstrip",
+        "tokenfield",
+        "tree",
+    ];
+
     private readonly int _maxRecent = 30;
 
     /// <inheritdoc/>
@@ -23,10 +66,11 @@ public sealed record CommandPaletteOptions
 
     /// <summary>
     /// Gets the namespaces, the part of an action's name before its first <c>::</c>, whose actions the palette does not list; by
-    /// default those of the actions that the engine and the palette itself bring: <c>focus</c>, <c>palette</c>, <c>popup</c>, and
-    /// <c>scroll</c>.
+    /// default those of every action that the engine and the primitives bring to work a part (<c>focus</c>, <c>commandbar</c>,
+    /// <c>tree</c>), without <c>text</c>, whose actions edit a text (Copy, Undo). An app that hides more keeps the default ones by
+    /// <c>[.. new CommandPaletteOptions().HiddenNamespaces, "internal"]</c>.
     /// </summary>
-    public IReadOnlyList<string> HiddenNamespaces { get; init; } = ["focus", "palette", "popup", "scroll"];
+    public IReadOnlyList<string> HiddenNamespaces { get; init; } = PartNamespaces;
 
     /// <summary>
     /// Gets the types of the actions the palette does not list; none by default.
