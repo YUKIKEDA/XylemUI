@@ -4130,6 +4130,19 @@ Rejected:
   - `TableOptions.TextOf` を黙って無視する（渡した関数が使われないことに気づけない。問い 4）
   - 行の箱の役を None にする（箱が a11y の木から外れ、根の行の入れ子と根の数が切れる。試して確かめた。問い 5）
 
+## 列で階層を見せる一覧の見た目（行 B4 の実装の 13d）
+
+Decision（2026-12-23 にオーナーが決定、[Issue #1323 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1323#issuecomment-7982251128)。設計書 §13.1「列で階層を見せる一覧の値」）:
+  Fluent の見た目は、WinUI で作られた Files アプリの列の表示に合わせる。列の幅は 200、列の右に太さ 1 の線、列の中の左右の余白は 8、子を持つ行の右端に 12 の山形の印。道筋の最後の節の行（今の行）は地と左の短い棒、途中の行は地だけにする。行そのものを 13a の一覧の行にすることと、途中の行のホバーと押下の地は、提案（オーナーの確認待ち）である。
+
+Reason:
+  WinUI にも Fluent v9 にもこの部品は無い。Files は WinUI の `ListViewItem` で列を作るので、行の見た目が 13a とそろう（`ColumnsLayoutPage.xaml` 17〜23 行目、`ColumnLayoutPage.xaml` 196・350〜358 行目）。途中の行の見せ方も Files と同じである（`ColumnLayoutPage.xaml` 150〜152 行目の `PathTracedRowStyle`）。
+
+Rejected:
+  - 手本を置かず、今の一覧を並べる（幅は前の提案の 220、線と印の値は提案で決める）。値の出所が無い
+  - Qt の `QColumnView`。描き方を OS のスタイルに任せ、Fluent の値を持たない
+  - 道筋の行をすべて同じ選んだ見た目にする。公開の API は増えないが、どの行が今の行かが見えない
+
 ## PropertyGrid と設定の行の形（行 B4 の実装の 11）
 
 Decision（実装の 11 番目の PR #1496 の問い 1〜13。2026-12-21 にオーナーがすべて推奨の案を選んで決定。記録は [PR #1496 のコメント 7897228475](https://github.com/YUKIKEDA/XylemUI/pull/1496#issuecomment-7897228475)）:
