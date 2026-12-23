@@ -35,7 +35,7 @@
   <!-- The collection of the tests that keep signals for a hot reload (design §2.13, row H1a), for the test projects that have such
        tests only (xUnit1073). -->
   <PropertyGroup>
-    <XylemUIHotReloadTests>;XylemUI.Core.Tests;XylemUI.Primitives.Tests;XylemUI.Theme.Fluent.Tests;</XylemUIHotReloadTests>
+    <XylemUIHotReloadTests>;XylemUI.Core.Tests;XylemUI.Desktop.Tests;XylemUI.Primitives.Tests;XylemUI.Theme.Fluent.Tests;</XylemUIHotReloadTests>
   </PropertyGroup>
   <ItemGroup Condition="$(XylemUIHotReloadTests.Contains(';$(MSBuildProjectName);'))">
     <Compile Include="$(MSBuildThisFileDirectory)Shared/HotReloadGroup.cs" Link="HotReloadGroup.cs" />

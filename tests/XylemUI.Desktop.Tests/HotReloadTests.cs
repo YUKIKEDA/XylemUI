@@ -1,7 +1,8 @@
+using XylemUI.Testing;
 using XylemUI.Testing.XUnit;
 using static XylemUI.Elements;
 
-namespace XylemUI.Tests;
+namespace XylemUI.Desktop.Tests;
 
 // What a hot reload does (design §2.13, "ホットリロード", row H1b): the runtime's update, from the thread that applied it, makes
 // every open window again from its root on the UI thread; the old trees' effects stop, and the signals keep their values. The
