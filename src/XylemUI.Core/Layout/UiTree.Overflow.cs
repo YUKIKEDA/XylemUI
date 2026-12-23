@@ -244,6 +244,7 @@ internal sealed partial class UiTree
                     orderChanged = true;
                     PublishItems(node);
                     MoveFocusOutOfHidden(node);
+                    ItemsChanged(node);
                 }
 
                 state.Publish();
@@ -259,7 +260,7 @@ internal sealed partial class UiTree
             left.Clear();
             if (orderChanged)
             {
-                Actions.ShownChanged();
+                Actions.OrderChanged();
             }
         }
         finally

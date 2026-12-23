@@ -7,12 +7,13 @@ namespace XylemUI.Primitives;
 /// </content>
 public static partial class Primitive
 {
-    // Gives each item of a set its place among the items that show, and the set their number, now and each time a node is put in,
-    // taken out, hidden, shown, or left out of the accessibility tree; not when another item is chosen, which moves none.
+    // Gives each item of a set its place among the items that show, and the set their number, now and each time a node in the
+    // set is put in, taken out, hidden, shown, or left out of the accessibility tree; not for a change outside the set, such as a list
+    // that scrolls, and not when another item is chosen, which moves none.
     private static void TrackPlaces(UiTree tree, NodeHandle set) =>
         _ = Effect.Create(() =>
         {
-            tree.Actions.TrackItems();
+            tree.TrackItems(set);
             PlaceItems(tree, set);
         });
 

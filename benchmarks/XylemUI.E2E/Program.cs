@@ -100,6 +100,8 @@
 //                              (row B4, FlipViewCost.cs)
 //   layout-roots [leaves]      no window: a root column of text leaves (10,000 by default) whose size the root sets, set to another
 //                              value and back: the setter's time and the layout pass after it (Issue #1558, LayoutRootsCost.cs)
+//   item-sets                  no window: a list of 10,000 rows that scrolls a row and a page a frame, alone and beside ten radio
+//                              groups and an open menu, and one radio hidden and shown (Issue #1623, ItemSetsCost.cs)
 //   swipe                      no window: a set of tabs of twenty pages of 2,002 nodes whose stack swipes: the frames of the
 //                              drag's start, its moves, the release, the spring, and the rest, on and back, and the app's switch,
 //                              timed by stage, with their bytes (row B5, SwipeCost.cs)
@@ -441,6 +443,7 @@ return SceneErrors.Finish(
         "columnview" => ColumnViewCost.Run(),
         "flipview" => FlipViewCost.Run(),
         "layout-roots" => LayoutRootsCost.Run(Number(1, 10_000)),
+        "item-sets" => ItemSetsCost.Run(),
         "swipe" => SwipeCost.Run(),
         "dialog" => args.Length > 2 && args[1] == "--count" ? DialogCost.Count(args[2], Number(3, 1_000)) : DialogCost.Run(),
         "prompt" => args.Length > 2 && args[1] == "--count" ? PromptCost.Count(args[2], Number(3, 1_000)) : PromptCost.Run(),

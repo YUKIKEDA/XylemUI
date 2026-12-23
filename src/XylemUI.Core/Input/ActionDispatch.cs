@@ -38,8 +38,6 @@ internal sealed class ActionDispatch
     // Counts the changes of the nodes that can take the focus, for the readers of whether the focus can move.
     private Signal<int>? _orderEpoch;
     private int _orderEpochValue;
-    private Signal<int>? _itemsEpoch;
-    private int _itemsEpochValue;
 
     // The contexts of the route a reader asks the keys at; kept, so that a read of the keys allocates nothing (row KM3: an
     // array for each read was 88 bytes).
@@ -228,12 +226,6 @@ internal sealed class ActionDispatch
     public void TrackOrder() => _ = (_orderEpoch ??= Signal.Create(0)).Get();
 
     /// <summary>
-    /// Reads the count of the changes of which nodes show and in what order, so that the reading computation runs again after the
-    /// next one: what counts the items of a set. A move of the stop of Tab, which <see cref="TrackOrder"/> also tells, is none.
-    /// </summary>
-    public void TrackItems() => _ = (_itemsEpoch ??= Signal.Create(0)).Get();
-
-    /// <summary>
     /// Records a change that can change what an action does on every route: another keymap, or another node that a route starts
     /// from with no focus.
     /// </summary>
@@ -264,9 +256,9 @@ internal sealed class ActionDispatch
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void LinkChanged(NodeHandle node)
     {
-        // A tree nobody reads has none of the counts: a row put in or taken out pays for three loads and no call (the Todo scenes,
+        // A tree nobody reads has neither count: a row put in or taken out pays for two loads and no call (the Todo scenes,
         // row KM3).
-        if (_epoch is not null || _orderEpoch is not null || _itemsEpoch is not null)
+        if (_epoch is not null || _orderEpoch is not null)
         {
             TellLinkChanged(node);
         }
@@ -279,7 +271,6 @@ internal sealed class ActionDispatch
         {
             RouteChanged(node);
             OrderChanged();
-            ItemsChanged();
         }
         finally
         {
@@ -293,33 +284,6 @@ internal sealed class ActionDispatch
     public void OrderChanged()
     {
         _orderEpoch?.Set(unchecked(++_orderEpochValue));
-    }
-
-    /// <summary>
-    /// Records that a node was hidden or shown: a change of the nodes that can take the focus, and of the items of the sets. A reader
-    /// of both runs once.
-    /// </summary>
-    public void ShownChanged()
-    {
-        ReactiveRuntime.EnterBatch();
-        try
-        {
-            OrderChanged();
-            ItemsChanged();
-        }
-        finally
-        {
-            ReactiveRuntime.ExitBatch();
-        }
-    }
-
-    /// <summary>
-    /// Records a change of the items of the sets that leaves the nodes that can take the focus: a node left out of the accessibility
-    /// tree, or put back.
-    /// </summary>
-    public void ItemsChanged()
-    {
-        _itemsEpoch?.Set(unchecked(++_itemsEpochValue));
     }
 
     /// <summary>
