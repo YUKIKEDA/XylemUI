@@ -306,6 +306,60 @@ public sealed class ErrorReportingTests
     }
 
     /// <summary>
+    /// A scope ended again after a later push at the same depth does not end the later one: each push is told apart, so the second
+    /// Dispose of the first scope throws, as one ended twice does, and the frame ends the later scope (Issue #1172, PR #1731's
+    /// review).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An app of a column at opacity 0.5 that holds a box 10 x 10 whose draw function pushes a clip, disposes its scope, pushes a
+    ///   second clip, disposes the first scope again, and records whether that Dispose threw.
+    ///
+    /// Steps:
+    /// - Start the app; take the reports.
+    ///
+    /// Expected:
+    /// - The second Dispose of the first scope threw; one report, of the source Paint, an <see cref="InvalidOperationException"/>.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task DrawFunction_ThatEndsAScopeAgainAfterAnotherPush_DoesNotEndTheOther()
+    {
+        bool threw = false;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Column(
+                    Box()
+                        .Width(10)
+                        .Height(10)
+                        .Draw(
+                            (context, box) =>
+                            {
+                                DrawingScope first = context.PushClip(box.X, box.Y, box.Width, box.Height, default);
+                                first.Dispose();
+                                DrawingScope second = context.PushClip(box.X, box.Y, box.Width, box.Height, default);
+                                try
+                                {
+                                    first.Dispose();
+                                }
+                                catch (InvalidOperationException)
+                                {
+                                    threw = true;
+                                    throw;
+                                }
+                            }
+                        )
+                )
+                .Opacity(0.5f)
+        );
+
+        ErrorReport report = Assert.Single(app.TakeExceptions());
+
+        Assert.True(threw);
+        Assert.Equal(ExceptionSource.Paint, report.Source);
+        Assert.IsType<InvalidOperationException>(report.Exception);
+    }
+
+    /// <summary>
     /// A node's handler that keeps throwing is reported once, while the node's other handlers, of the same kind and of another,
     /// run without throwing between its throws: each handler is a place of its own (design §2.2.2, question 8; PR #1078's review).
     /// </summary>

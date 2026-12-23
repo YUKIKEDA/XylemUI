@@ -624,7 +624,9 @@ public sealed unsafe class D3D11RendererTests(UiThreadFixture ui)
 
     /// <summary>
     /// A thread that makes a stated shader and fails with an exception that is neither the compiler's nor the device's, as
-    /// DllNotFoundException, is still counted: Wait ends and throws it, and does not wait for ever (Issue #1172).
+    /// DllNotFoundException, is still counted: Wait ends and throws it on the waiting thread (Issue #1172). Before, the exception left
+    /// the thread unhandled, which ends an app's process; the xUnit runner catches it as a fatal error and goes on, so here the wait
+    /// did not end.
     /// </summary>
     /// <remarks>
     /// Preconditions:

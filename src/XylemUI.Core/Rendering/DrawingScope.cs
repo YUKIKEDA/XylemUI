@@ -7,7 +7,7 @@ namespace XylemUI;
 public readonly ref struct DrawingScope
 {
     private readonly DisplayList? _list;
-    private readonly int _depth;
+    private readonly int _push;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="DrawingScope"/> struct that pops the last push of <paramref name="list"/>.
@@ -16,16 +16,17 @@ public readonly ref struct DrawingScope
     internal DrawingScope(DisplayList list)
     {
         _list = list;
-        _depth = list.ScopeDepth;
+        _push = list.InnermostPush;
     }
 
     /// <summary>
-    /// Ends the scope: pops the group, the clip, or the transform it started. Only the innermost scope open ends, so that a scope
-    /// ended twice, or out of order, never pops a scope of the frame around the draw function (Issue #1172).
+    /// Ends the scope: pops the group, the clip, or the transform it started. It ends only while its own push is the innermost scope
+    /// open, so that a scope ended twice, out of order, or again after a later push at the same depth never pops another scope, of
+    /// the draw function or of the frame around it (Issue #1172).
     /// </summary>
     /// <exception cref="InvalidOperationException">
-    /// The scope was not returned by a push of a <see cref="DrawingContext"/>, or it is not the innermost scope open: it was
-    /// already ended, or a scope pushed after it is still open.
+    /// The scope was not returned by a push of a <see cref="DrawingContext"/>, or its push is not the innermost scope open: it was
+    /// already ended, or a scope pushed after it is open.
     /// </exception>
     public void Dispose()
     {
@@ -34,7 +35,7 @@ public readonly ref struct DrawingScope
             throw new InvalidOperationException("The scope was not returned by a push of a DrawingContext.");
         }
 
-        if (_list.ScopeDepth != _depth)
+        if (_list.InnermostPush != _push)
         {
             throw new InvalidOperationException("The scope is not the innermost one open: it was ended already, or a later one is open.");
         }

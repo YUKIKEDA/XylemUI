@@ -3149,8 +3149,8 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
             }
             catch (Exception exception)
             {
-                // Every failure is kept for Wait to throw, whatever its kind: one that left this thread uncounted would leave Wait
-                // waiting for ever (Issue #1172).
+                // Every failure is kept for Wait to throw, whatever its kind, so that it reaches the first draw of a state on the UI
+                // thread: one that left this thread was unhandled there and ended the process (Issue #1172).
                 failure = exception;
             }
 
