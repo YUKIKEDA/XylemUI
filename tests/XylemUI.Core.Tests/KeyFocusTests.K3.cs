@@ -352,28 +352,6 @@ public sealed partial class KeyFocusTests
             Assert.Equal(["box K", "capture B"], log);
         });
 
-    // PROBE
-    [Fact]
-    public void Probe_FocusFromFocusOutOfARemovedNode() =>
-        ui.Invoke(() =>
-        {
-            (Scene scene, NodeHandle box, NodeHandle other) = CaptureScene();
-            NodeHandle third = scene.Focusable(scene.Root, 60, 60, 20, 20);
-            scene.Tree.AddFocusHandler(box, FocusEventKind.FocusOut, EventPhase.Bubble, (in FocusEvent _) => scene.Tree.Focus.Focus(other));
-            scene.Tree.Remove(box);
-            string after =
-                scene.Tree.Focus.Focused == other ? "other"
-                : scene.Tree.Focus.Focused.IsNone ? "none"
-                : "?";
-            _ = scene.Tree.Focus.Focus(third);
-            string next =
-                scene.Tree.Focus.Focused == other ? "other"
-                : scene.Tree.Focus.Focused == third ? "third"
-                : "?";
-            Assert.Equal("other third", $"{after} {next}");
-        });
-
-    // ENDPROBE
     /// <summary>
     /// In a window whose keys no node captures, and while a node captures them, keys allocate nothing.
     /// </summary>
