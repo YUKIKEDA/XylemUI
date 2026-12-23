@@ -9,6 +9,7 @@ CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 bool warp = args.Contains("--warp");
 string command = args.Length > 0 ? args[0] : "quality";
 int frames = args.Skip(1).Select(a => int.TryParse(a, out int n) ? n : 0).FirstOrDefault(n => n > 0, 300);
+string? only = args.FirstOrDefault(a => a.StartsWith("--scene=", StringComparison.Ordinal))?[8..];
 if (command == "check")
 {
     Reference.Check();
@@ -19,7 +20,30 @@ using var gpu = new Gpu(warp);
 Console.WriteLine($"{(warp ? "WARP" : "hardware")}, {Scene.Width} x {Scene.Height}");
 foreach (Scene scene in Scene.All())
 {
-    Way[] ways = [new MaskWay(strips: false), new MaskWay(strips: true), new CellWay(), new FanWay()];
+    if (only is not null && !scene.Name.StartsWith(only, StringComparison.Ordinal))
+    {
+        continue;
+    }
+
+    Way[] ways = scene.Items[0].IsClip
+        ?
+        [
+            new MaskWay(strips: false),
+            new MaskWay(strips: false) { ClipsByLayer = true },
+            new MaskWay(strips: true) { ClipsByLayer = true },
+            new CellWay(16),
+            new CellWay(16) { ClipsByLayer = true },
+        ]
+        :
+        [
+            new MaskWay(strips: false),
+            new MaskWay(strips: true),
+            new MaskWay(strips: true, scanLines: 16),
+            new CellWay(),
+            new CellWay(16),
+            new CellWay(32),
+            new FanWay(),
+        ];
     if (command == "time")
     {
         Time(scene, ways);
@@ -66,7 +90,7 @@ void Quality(Scene scene, Way[] ways)
         apart.Sort();
         float At(double share) => apart.Count == 0 ? 0 : apart[(int)((apart.Count - 1) * share)];
         string longest = ways[i] is CellWay cells ? $"  longest cell {cells.Longest}, lines {cells.Lines.Count}" : "";
-        Console.WriteLine($"{ways[i].Name, -13} pixels {apart.Count, 7}  p50 {At(0.5), 6:F2}  p95 {At(0.95), 6:F2}  p99 {At(0.99), 6:F2}  max {At(1), 6:F2}{longest}");
+        Console.WriteLine($"{ways[i].Name, -16} pixels {apart.Count, 7}  p50 {At(0.5), 6:F2}  p95 {At(0.95), 6:F2}  p99 {At(0.99), 6:F2}  max {At(1), 6:F2}{longest}");
     }
 }
 
@@ -130,7 +154,7 @@ void Time(Scene scene, Way[] ways)
     for (int i = 0; i < ways.Length; i++)
     {
         Console.WriteLine(
-            $"{ways[i].Name, -13} build {Of(build[i])}  send {Of(upload[i])}  gpu {Of(onGpu[i])}  all {Of(wall[i])}  "
+            $"{ways[i].Name, -16} build {Of(build[i])}  send {Of(upload[i])}  gpu {Of(onGpu[i])}  all {Of(wall[i])}  "
                 + $"bytes {bytes[i] / frames, 9}  draws {draws[i], 5}  allocated {allocated[i]}"
         );
     }

@@ -27,6 +27,9 @@ internal sealed class Item
     public Vector2 Position;
     public float Scale = 1;
     public uint Color = 0xFFFFFFFF;
+
+    /// <summary>The path cuts every other item of the scene, and is not drawn itself. Only the first item.</summary>
+    public bool IsClip;
 }
 
 internal sealed class Scene
@@ -75,6 +78,8 @@ internal sealed class Scene
         yield return new Scene("4 links+boxes still", Motion.Still, 1000, Links);
         yield return new Scene("4 links+boxes morph", Motion.Morph, 1000, Links);
         yield return new Scene("5 edges", Motion.Still, 10, Edges);
+        yield return new Scene("6 clip still", Motion.Still, 602, Clip);
+        yield return new Scene("6 clip move", Motion.Move, 602, Clip);
     }
 
     /// <summary>Sets the frame. Only a morph makes the points again.</summary>
@@ -160,6 +165,28 @@ internal sealed class Scene
                 item.Box = new Vector4(cell.X + 30, cell.Y + 20, cell.X + 70, cell.Y + 44);
                 item.Color = 0xFF806040;
             }
+        }
+    }
+
+    // A picture and 600 boxes of a glyph's size over it, cut by a waved ring with a hole. The moving scene moves the clip alone.
+    private static void Clip(Scene scene, int frame)
+    {
+        Item clip = scene.Items[0];
+        clip.IsClip = true;
+        clip.Position = new Vector2(100.25f, 100.5f);
+        scene.Ring(clip.Segs, new Vector2(300), 270, 16, 0.08f, 0, reverse: false);
+        scene.Ring(clip.Segs, new Vector2(300), 90, 8, 0, 0, reverse: true);
+        Item picture = scene.Items[1];
+        picture.IsBox = true;
+        picture.Box = new Vector4(110, 110, 710, 710);
+        picture.Color = 0xFF3060FF;
+        for (int i = 2; i < scene.Items.Length; i++)
+        {
+            Item glyph = scene.Items[i];
+            int n = i - 2;
+            glyph.IsBox = true;
+            glyph.Box = new Vector4(120 + (n % 40 * 14), 120 + (n / 40 * 38), 129 + (n % 40 * 14), 134 + (n / 40 * 38));
+            glyph.Color = 0xFF202020;
         }
     }
 

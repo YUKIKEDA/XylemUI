@@ -26,7 +26,7 @@ internal sealed unsafe class Gpu : IDisposable
     private readonly ID3D11VertexShader* _quadVertex;
     private readonly ID3D11VertexShader* _fanVertex;
     private readonly ID3D11PixelShader* _maskPixel;
-    private readonly ID3D11PixelShader* _cellPixel;
+    private readonly ID3D11PixelShader*[] _cellPixels = new ID3D11PixelShader*[3];
     private readonly ID3D11PixelShader* _fanPixel;
     private readonly ID3D11InputLayout* _quadLayout;
     private readonly ID3D11InputLayout* _fanLayout;
@@ -49,6 +49,11 @@ internal sealed unsafe class Gpu : IDisposable
     private Dynamic _quads = new(D3D11_BIND_FLAG.D3D11_BIND_VERTEX_BUFFER);
     private Dynamic _corners = new(D3D11_BIND_FLAG.D3D11_BIND_VERTEX_BUFFER);
     private Dynamic _lines = new(D3D11_BIND_FLAG.D3D11_BIND_SHADER_RESOURCE);
+    private Dynamic _grid = new(D3D11_BIND_FLAG.D3D11_BIND_SHADER_RESOURCE);
+    private Dynamic _clip = new(D3D11_BIND_FLAG.D3D11_BIND_CONSTANT_BUFFER);
+    private ID3D11Texture2D* _layer;
+    private ID3D11RenderTargetView* _layerTarget;
+    private ID3D11ShaderResourceView* _layerView;
     private Dynamic _places = new(D3D11_BIND_FLAG.D3D11_BIND_SHADER_RESOURCE);
     private long _bytes;
 
@@ -108,7 +113,11 @@ internal sealed unsafe class Gpu : IDisposable
         _quadVertex = Vertex(Shaders.Quads, "QuadVertex", quads: true, out _quadLayout);
         _fanVertex = Vertex(Shaders.Fans, "FanVertex", quads: false, out _fanLayout);
         _maskPixel = Pixel(Shaders.Quads, "MaskPixel");
-        _cellPixel = Pixel(Shaders.Quads, "CellPixel");
+        for (int i = 0; i < _cellPixels.Length; i++)
+        {
+            _cellPixels[i] = Pixel($"#define SAMPLES {i * 16}\n{Shaders.Quads}", "CellPixel");
+        }
+
         _fanPixel = Pixel(Shaders.Fans, "FanPixel");
 
         _blend = Blend(write: true);
@@ -262,15 +271,36 @@ internal sealed unsafe class Gpu : IDisposable
         {
             way.LinesChanged = false;
             Send(ref _lines, way.Lines.Span);
+            if (way.Grid.Count > 0)
+            {
+                Send(ref _grid, way.Grid.Span);
+            }
         }
 
-        return DrawQuads(way, _cellPixel, null, _lines.View);
+        return DrawQuads(way, _cellPixels[way.Samples / 16], null, _lines.View);
     }
 
     private int DrawQuads(Way way, ID3D11PixelShader* pixel, ID3D11ShaderResourceView* page, ID3D11ShaderResourceView* lines)
     {
         Send(ref _quads, way.Quads.Span);
-        Begin(_targetView, null);
+        ReadOnlySpan<Vector4> clip = [way.Clip.Place, way.Clip.Grid];
+        Send(ref _clip, clip);
+        ID3D11ShaderResourceView* noLayer = null;
+        _context->PSSetShaderResources(3, 1, &noLayer);
+        if (way.LayerQuads > 0)
+        {
+            Layer();
+            Begin(_layerTarget, null, 0);
+        }
+        else
+        {
+            Begin(_targetView, null);
+        }
+
+        ID3D11Buffer* clipBuffer = _clip.Buffer;
+        _context->PSSetConstantBuffers(1, 1, &clipBuffer);
+        ID3D11ShaderResourceView* grid = _grid.View;
+        _context->PSSetShaderResources(4, 1, &grid);
         _context->IASetInputLayout(_quadLayout);
         _context->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY.D3D11_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
         uint stride = (uint)sizeof(Quad);
@@ -284,8 +314,35 @@ internal sealed unsafe class Gpu : IDisposable
         views[1] = lines;
         _context->PSSetShaderResources(0, 2, views);
         _context->OMSetBlendState(_blend, null, uint.MaxValue);
-        _context->DrawInstanced(4, (uint)way.Quads.Count, 0, 0);
-        return 1;
+        if (way.LayerQuads == 0)
+        {
+            _context->DrawInstanced(4, (uint)way.Quads.Count, 0, 0);
+            return 1;
+        }
+
+        _context->DrawInstanced(4, (uint)way.LayerQuads, 0, 0);
+        Begin(_targetView, null);
+        ID3D11ShaderResourceView* layer = _layerView;
+        _context->PSSetShaderResources(3, 1, &layer);
+        _context->DrawInstanced(4, (uint)(way.Quads.Count - way.LayerQuads), 0, (uint)way.LayerQuads);
+        return 2;
+    }
+
+    // As large as the frame; the framework's own is as large as the group.
+    private void Layer()
+    {
+        if (_layer is not null)
+        {
+            return;
+        }
+
+        _layer = Texture(Color, 1, Scene.Width, Scene.Height, D3D11_BIND_FLAG.D3D11_BIND_RENDER_TARGET | D3D11_BIND_FLAG.D3D11_BIND_SHADER_RESOURCE);
+        ID3D11RenderTargetView* target;
+        Check(_device->CreateRenderTargetView((ID3D11Resource*)_layer, null, &target));
+        _layerTarget = target;
+        ID3D11ShaderResourceView* view;
+        Check(_device->CreateShaderResourceView((ID3D11Resource*)_layer, null, &view));
+        _layerView = view;
     }
 
     private int DrawFans(FanWay way, Scene scene)
@@ -345,9 +402,9 @@ internal sealed unsafe class Gpu : IDisposable
         return draws;
     }
 
-    private void Begin(ID3D11RenderTargetView* target, ID3D11DepthStencilView* stencil)
+    private void Begin(ID3D11RenderTargetView* target, ID3D11DepthStencilView* stencil, float alpha = 1)
     {
-        float* black = stackalloc float[4] { 0, 0, 0, 1 };
+        float* black = stackalloc float[4] { 0, 0, 0, alpha };
         _context->OMSetRenderTargets(1, &target, stencil);
         _context->ClearRenderTargetView(target, black);
         var viewport = new D3D11_VIEWPORT

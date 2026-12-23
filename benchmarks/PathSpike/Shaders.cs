@@ -5,8 +5,14 @@ internal static class Shaders
     /// <summary>The quads of ways A and C. A's frame runs MaskPixel, C's CellPixel; each also fills solid quads, so a frame is one call.</summary>
     public const string Quads = """
         cbuffer Target : register(b0) { float2 toClip; float2 unused; };
+
+        // The path the marked quads are cut by. Mask: its first pixel, the page's texel there, its size. Grid: the path's position, its
+        // units per pixel, the first row of the grid; the grid's origin, columns, and rows.
+        cbuffer Clip : register(b1) { float4 clipPlace; float4 clipGrid; };
         Texture2D<float> page : register(t0);
         Buffer<float4> lines : register(t1);
+        Texture2D<float4> layer : register(t3);
+        Buffer<float4> grid : register(t4);
 
         struct Input
         {
@@ -38,63 +44,140 @@ internal static class Shaders
             return o;
         }
 
+        // 16: cut by the clip's path. 32: the color is the layer's.
+        float4 Shade(Varying i, float coverage)
+        {
+            float4 color = i.data.x & 32 ? layer.Load(int3(i.position.xy, 0)) : i.color;
+            return float4(color.rgb, color.a * coverage);
+        }
+
         float4 MaskPixel(Varying i) : SV_Target
         {
             float coverage = 1;
-            if (i.data.x == 1)
+            if ((i.data.x & 15) == 1)
             {
                 coverage = page.Load(int3(i.aux.xy + (i.position.xy - i.origin), 0));
             }
 
-            return float4(i.color.rgb, i.color.a * coverage);
+            if (i.data.x & 16)
+            {
+                float2 at = i.position.xy - clipPlace.xy;
+                coverage *= all(at >= 0) && all(at < clipGrid.xy) ? page.Load(int3(at + clipPlace.zw, 0)) : 0;
+            }
+
+            return Shade(i, coverage);
         }
 
         // The integral of clamp(v, 0, 1) from 0 to u.
         float H(float u) { return u <= 0 ? 0 : (u < 1 ? u * u * 0.5 : u - 0.5); }
 
+        #if SAMPLES
+        // One point in each of SAMPLES rows and columns of the pixel: the rows in order, the columns in the order of reversed bits.
+        static const float4 columns[8] =
+        {
+            float4(0, 8, 4, 12), float4(2, 10, 6, 14), float4(1, 9, 5, 13), float4(3, 11, 7, 15),
+            float4(0.5, 8.5, 4.5, 12.5), float4(2.5, 10.5, 6.5, 14.5), float4(1.5, 9.5, 5.5, 13.5), float4(3.5, 11.5, 7.5, 15.5),
+        };
+        #endif
+
+        // The coverage of the pixel whose top left corner is given, from the lines of its cell.
+        float CellCoverage(float2 corner, float unit, float left, uint start, uint count, int backdrop)
+        {
+            float sum = backdrop;
+            #if SAMPLES
+            int4 windings[SAMPLES / 4];
+            uint k;
+            [unroll] for (k = 0; k < SAMPLES / 4; k++) { windings[k] = backdrop; }
+            #endif
+            [loop]
+            for (uint n = 0; n < count; n++)
+            {
+                float4 s = lines.Load(start + n);
+
+                // What the way down the left side crosses: the winding there drops where a line goes right, and rises where one goes left.
+                bool enters = s.x == left && s.z > left;
+                bool leaves = s.z == left && s.x > left;
+                float2 a = (s.xy - corner) / unit;
+                float2 b = (s.zw - corner) / unit;
+                if (enters) { sum -= saturate(1 - a.y); }
+                if (leaves) { sum += saturate(1 - b.y); }
+
+                // The signed area to the right of the line, within the pixel.
+                float y0 = saturate(a.y);
+                float y1 = saturate(b.y);
+                float slope = a.y != b.y ? (b.x - a.x) / (b.y - a.y) : 0;
+                if (y0 != y1)
+                {
+                    float x0 = a.x + (y0 - a.y) * slope;
+                    float x1 = a.x + (y1 - a.y) * slope;
+                    float low = min(x0, x1);
+                    float high = max(x0, x1);
+                    float share = high - low > 0.001 ? (H(1 - low) - H(1 - high)) / (high - low) : saturate(1 - (low + high) * 0.5);
+                    sum += (y1 - y0) * share;
+                }
+
+                #if SAMPLES
+                [branch]
+                if (y0 != y1 || enters || leaves)
+                {
+                    int turn = b.y > a.y ? 1 : -1;
+                    [unroll]
+                    for (k = 0; k < SAMPLES / 4; k++)
+                    {
+                        float4 y = (float4(0, 1, 2, 3) + 4 * k + 0.5) / SAMPLES;
+                        float4 x = (columns[k] + 8.0 / SAMPLES) / 16;
+                        int4 crossed = ((a.y <= y) != (b.y <= y)) && (a.x + (y - a.y) * slope < x);
+                        windings[k] += turn * crossed;
+                        if (enters) { windings[k] -= int4(y >= a.y); }
+                        if (leaves) { windings[k] += int4(y >= b.y); }
+                    }
+                }
+                #endif
+            }
+
+            float coverage = min(abs(sum), 1);
+            #if SAMPLES
+            // The sum is the coverage while the winding within the pixel stays in 0 and 1, or in 0 and -1; else the points count.
+            int4 lowest = 0;
+            int4 highest = 0;
+            float inside = 0;
+            [unroll]
+            for (k = 0; k < SAMPLES / 4; k++)
+            {
+                lowest = min(lowest, windings[k]);
+                highest = max(highest, windings[k]);
+                inside += dot(float4(windings[k] != 0), 1);
+            }
+
+            int below = min(min(lowest.x, lowest.y), min(lowest.z, lowest.w));
+            int above = max(max(highest.x, highest.y), max(highest.z, highest.w));
+            if (above - below > 1) { coverage = inside / SAMPLES; }
+            #endif
+            return coverage;
+        }
+
         float4 CellPixel(Varying i) : SV_Target
         {
             float coverage = 1;
-            if (i.data.x == 2)
+            if ((i.data.x & 15) == 2)
             {
-                // In units of a pixel, from the pixel's top left corner.
-                float unit = i.aux.z;
-                float2 corner = i.aux.xy + (i.position.xy - 0.5 - i.origin) * unit;
-                float left = i.aux.w;
-                uint count = i.data.z & 0xFFFF;
-                float sum = (float)(int(i.data.z >> 16) - 32768);
-                [loop]
-                for (uint n = 0; n < count; n++)
-                {
-                    float4 s = lines.Load(i.data.y + n);
-
-                    // What the way down the left side crosses: the winding there drops where a line goes right, and rises where one goes left.
-                    bool enters = s.x == left && s.z > left;
-                    bool leaves = s.z == left && s.x > left;
-                    float2 a = (s.xy - corner) / unit;
-                    float2 b = (s.zw - corner) / unit;
-                    if (enters) { sum -= saturate(1 - a.y); }
-                    if (leaves) { sum += saturate(1 - b.y); }
-
-                    // The signed area to the right of the line, within the pixel.
-                    float y0 = saturate(a.y);
-                    float y1 = saturate(b.y);
-                    if (y0 != y1)
-                    {
-                        float slope = (b.x - a.x) / (b.y - a.y);
-                        float x0 = a.x + (y0 - a.y) * slope;
-                        float x1 = a.x + (y1 - a.y) * slope;
-                        float low = min(x0, x1);
-                        float high = max(x0, x1);
-                        float share = high - low > 0.001 ? (H(1 - low) - H(1 - high)) / (high - low) : saturate(1 - (low + high) * 0.5);
-                        sum += (y1 - y0) * share;
-                    }
-                }
-
-                coverage = min(abs(sum), 1);
+                float2 corner = i.aux.xy + (i.position.xy - 0.5 - i.origin) * i.aux.z;
+                coverage = CellCoverage(corner, i.aux.z, i.aux.w, i.data.y, i.data.z & 0xFFFF, int(i.data.z >> 16) - 32768);
             }
 
-            return float4(i.color.rgb, i.color.a * coverage);
+            [branch]
+            if (i.data.x & 16)
+            {
+                float unit = clipPlace.z;
+                float2 at = (i.position.xy - clipPlace.xy) * unit;
+                float2 cell = floor((at - clipGrid.xy) / 16);
+                float4 row = 0;
+                if (all(cell >= 0) && all(cell < clipGrid.zw)) { row = grid.Load(int(cell.y * clipGrid.z + cell.x)); }
+                float left = clipGrid.x + cell.x * 16 - 1;
+                coverage *= row.y > 0 ? CellCoverage(at - 0.5 * unit, unit, left, uint(row.x), uint(row.y), int(row.z)) : min(abs(row.z), 1);
+            }
+
+            return Shade(i, coverage);
         }
         """;
 

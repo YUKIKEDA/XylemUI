@@ -23,6 +23,12 @@ internal static class Kinds
     public const uint Solid = 0;
     public const uint Mask = 1;
     public const uint Cell = 2;
+
+    /// <summary>Added to a kind: the quad is cut by the scene's clip.</summary>
+    public const uint Cut = 16;
+
+    /// <summary>Added to a kind: the quad's color is the layer's.</summary>
+    public const uint Layer = 32;
 }
 
 /// <summary>A way to draw: what it keeps, what it makes again for a motion, and what it writes each frame.</summary>
@@ -32,6 +38,15 @@ internal abstract class Way
 
     /// <summary>The quads of the frame, for the ways drawn with quads.</summary>
     public Buf<Quad> Quads { get; } = new();
+
+    /// <summary>With a clip: whether the content goes to a layer that is then drawn through the path, or each quad is cut by itself.</summary>
+    public bool ClipsByLayer { get; init; }
+
+    /// <summary>How many of the first quads go to the layer.</summary>
+    public int LayerQuads { get; protected set; }
+
+    /// <summary>The two rows the shader finds the clip with.</summary>
+    public (Vector4 Place, Vector4 Grid) Clip { get; protected set; }
 
     /// <summary>Makes what the scene's change invalidates.</summary>
     public abstract void Build(Scene scene, bool first);
@@ -47,7 +62,7 @@ internal abstract class Way
 /// texture of one byte a pixel. Whole keeps the shape's box; strips keep only the 8 by 8 blocks an edge crosses, and draw the inside
 /// as solid quads. A mask holds for one place and one size, so any motion makes it again.
 /// </summary>
-internal sealed class MaskWay(bool strips) : Way
+internal sealed class MaskWay(bool strips, int scanLines = 0) : Way
 {
     public const int PageWidth = 4096;
     public const int PageHeight = 4096;
@@ -58,12 +73,15 @@ internal sealed class MaskWay(bool strips) : Way
     private readonly Buf<float> _area = new();
     private readonly Buf<byte> _rows = new();
     private readonly Buf<Quad> _kept = new();
+    private readonly Buf<int> _starts = new();
+    private readonly Buf<(float X, int Turn)> _crossings = new();
     private int _shelfX;
     private int _shelfY;
     private int _shelfHeight;
     private int _blocks;
+    private int _path;
 
-    public override string Name => strips ? "A strips" : "A mask";
+    public override string Name => (strips ? "A strips" : "A mask") + (scanLines > 0 ? $" scan{scanLines}" : "") + (ClipsByLayer ? " layer" : "");
 
     public byte[] Page { get; } = new byte[PageWidth * PageHeight];
 
@@ -99,7 +117,9 @@ internal sealed class MaskWay(bool strips) : Way
         {
             if (item.IsBox)
             {
-                _kept.Add(BoxQuad(item));
+                Quad box = BoxQuad(item);
+                box.Kind |= scene.Items[0].IsClip && !ClipsByLayer ? Kinds.Cut : 0;
+                _kept.Add(box);
                 continue;
             }
 
@@ -110,9 +130,16 @@ internal sealed class MaskWay(bool strips) : Way
             int width = (int)MathF.Ceiling(b.Z) - left + 1;
             int height = (int)MathF.Ceiling(b.W) - top + 1;
             Span<float> area = _area.Zeroed((width + 1) * height);
-            foreach (ref readonly Seg s in _placed.Span)
+            if (scanLines > 0)
             {
-                AddArea(area, width + 1, s.X0 - left, s.Y0 - top, s.X1 - left, s.Y1 - top);
+                Scan(area, width + 1, height, left, top);
+            }
+            else
+            {
+                foreach (ref readonly Seg s in _placed.Span)
+                {
+                    AddArea(area, width + 1, s.X0 - left, s.Y0 - top, s.X1 - left, s.Y1 - top);
+                }
             }
 
             if (strips)
@@ -125,13 +152,114 @@ internal sealed class MaskWay(bool strips) : Way
             }
         }
 
+        if (scene.Items[0].IsClip)
+        {
+            _path = _kept.Count - (scene.Items.Length - 1);
+            Quad whole = _kept.Items[0];
+            Clip = (
+                new Vector4(whole.Edges.X, whole.Edges.Y, whole.Aux.X, whole.Aux.Y),
+                new Vector4(whole.Edges.Z - whole.Edges.X, whole.Edges.W - whole.Edges.Y, 0, 0)
+            );
+        }
+
         if (strips && _blocks > 0)
         {
             Dirty.Add((0, 0, PageWidth, ((_blocks - 1) / BlocksPerRow * Block) + Block));
         }
     }
 
-    public override void Emit(Scene scene) => _kept.Span.CopyTo(Quads.Sized(_kept.Count));
+    public override void Emit(Scene scene)
+    {
+        LayerQuads = 0;
+        if (!scene.Items[0].IsClip)
+        {
+            _kept.Span.CopyTo(Quads.Sized(_kept.Count));
+            return;
+        }
+
+        // The content first, then, for a layer, the path's quads that draw it.
+        Quads.Count = 0;
+        ReadOnlySpan<Quad> kept = _kept.Span;
+        kept[_path..].CopyTo(Quads.Sized(kept.Length - _path));
+        if (ClipsByLayer)
+        {
+            LayerQuads = Quads.Count;
+            foreach (ref readonly Quad quad in kept[.._path])
+            {
+                Quads.Add(quad with { Kind = quad.Kind | Kinds.Layer });
+            }
+        }
+    }
+
+    // The nonzero spans of some lines in each row of pixels, with their exact ends in x: right for a shape that overlaps itself.
+    private void Scan(Span<float> area, int stride, int height, int left, int top)
+    {
+        int rows = height * scanLines;
+        Span<int> starts = _starts.Zeroed(rows + 2);
+        ReadOnlySpan<Seg> segs = _placed.Span;
+        foreach (ref readonly Seg s in segs)
+        {
+            (int from, int to) = Rows(s, top, rows);
+            for (int r = from; r < to; r++)
+            {
+                starts[r + 2]++;
+            }
+        }
+
+        for (int r = 2; r < starts.Length; r++)
+        {
+            starts[r] += starts[r - 1];
+        }
+
+        Span<(float X, int Turn)> crossings = _crossings.Sized(starts[^1]);
+        foreach (ref readonly Seg s in segs)
+        {
+            (int from, int to) = Rows(s, top, rows);
+            float slope = (s.X1 - s.X0) / (s.Y1 - s.Y0);
+            float x = s.X0 - left + ((((from + 0.5f) / scanLines) + top - s.Y0) * slope);
+            for (int r = from; r < to; r++, x += slope / scanLines)
+            {
+                crossings[starts[r + 1]++] = (Math.Clamp(x, 0, stride - 1), s.Y1 > s.Y0 ? 1 : -1);
+            }
+        }
+
+        float amount = 1f / scanLines;
+        for (int r = 0; r < rows; r++)
+        {
+            Span<(float X, int Turn)> line = crossings[starts[r]..starts[r + 1]];
+            line.Sort(static (a, b) => a.X.CompareTo(b.X));
+            Span<float> row = area.Slice(r / scanLines * stride, stride);
+            int winding = 0;
+            foreach ((float x, int turn) in line)
+            {
+                int before = winding;
+                winding += turn;
+                if (before == 0)
+                {
+                    Step(row, x, amount);
+                }
+                else if (winding == 0)
+                {
+                    Step(row, x, -amount);
+                }
+            }
+        }
+
+        static void Step(Span<float> row, float x, float amount)
+        {
+            int at = Math.Min((int)x, row.Length - 2);
+            float right = at + 1 - x;
+            row[at] += amount * right;
+            row[at + 1] += amount * (1 - right);
+        }
+    }
+
+    private (int From, int To) Rows(in Seg s, int top, int rows)
+    {
+        float from = ((Math.Min(s.Y0, s.Y1) - top) * scanLines) - 0.5f;
+        float to = ((Math.Max(s.Y0, s.Y1) - top) * scanLines) - 0.5f;
+        return (Math.Clamp((int)MathF.Ceiling(from), 0, rows), Math.Clamp((int)MathF.Ceiling(to), 0, rows));
+    }
 
     // Adds, to each pixel of the line's rows, the change of coverage from the pixel at its left, so that a running sum over the row is
     // the signed area to the right of the line. H(u) is the integral of clamp(v, 0, 1) from 0 to u.
@@ -343,7 +471,7 @@ internal sealed class MaskWay(bool strips) : Way
 /// Written from the definition of the winding number, not from another program. The winding at a point p of a cell is that at the
 /// cell's top left corner (the backdrop), plus what the way down its left side crosses, plus what the way right from there to p crosses.
 /// </remarks>
-internal sealed class CellWay : Way
+internal sealed class CellWay(int samples = 0) : Way
 {
     private const float Cell = 16;
 
@@ -355,8 +483,15 @@ internal sealed class CellWay : Way
     private readonly Buf<int> _counts = new();
     private readonly Buf<Kept> _kept = new();
     private int[] _ends = [];
+    private Vector4 _gridPlace;
 
-    public override string Name => "C cells";
+    public override string Name => "C cells" + (samples > 0 ? $" +{samples}" : "") + (ClipsByLayer ? " layer" : "");
+
+    /// <summary>The points tested in a pixel whose winding leaves 0 and 1; 0 trusts the sum of areas.</summary>
+    public int Samples => samples;
+
+    /// <summary>For the clip: the start, count, and backdrop of each cell.</summary>
+    public Buf<Vector4> Grid { get; } = new();
 
     /// <summary>The lines of every cell, one cell after the other.</summary>
     public Buf<Seg> Lines { get; } = new();
@@ -397,9 +532,29 @@ internal sealed class CellWay : Way
     public override void Emit(Scene scene)
     {
         Quads.Count = 0;
+        LayerQuads = 0;
         ReadOnlySpan<Kept> kept = _kept.Span;
         int at = 0;
-        for (int i = 0; i < scene.Items.Length; i++)
+        Item clip = scene.Items[0];
+        if (clip.IsClip)
+        {
+            foreach (Item item in scene.Items.AsSpan(1))
+            {
+                Quad box = BoxQuad(item);
+                box.Kind |= ClipsByLayer ? 0 : Kinds.Cut;
+                Quads.Add(box);
+            }
+
+            if (!ClipsByLayer)
+            {
+                Clip = (new Vector4(clip.Position, 1 / clip.Scale, 0), _gridPlace);
+                return;
+            }
+
+            LayerQuads = Quads.Count;
+        }
+
+        for (int i = 0; i < (clip.IsClip ? 1 : scene.Items.Length); i++)
         {
             Item item = scene.Items[i];
             if (item.IsBox)
@@ -419,7 +574,7 @@ internal sealed class CellWay : Way
                         Edges = (k.Edges * scale) + move,
                         Aux = new Vector4(k.Edges.X, k.Edges.Y, 1 / scale, k.Edges.X - Margin),
                         Color = item.Color,
-                        Kind = k.Count == 0 ? Kinds.Solid : Kinds.Cell,
+                        Kind = (k.Count == 0 ? Kinds.Solid : Kinds.Cell) | (clip.IsClip ? Kinds.Layer : 0),
                         Start = (uint)k.Start,
                         CountAndBackdrop = (uint)k.Count | ((uint)(k.Backdrop + 0x8000) << 16),
                     }
@@ -483,6 +638,13 @@ internal sealed class CellWay : Way
             total += count;
         }
 
+        bool keepsGrid = item.IsClip && !ClipsByLayer;
+        if (keepsGrid)
+        {
+            _gridPlace = new Vector4(originX, originY, columns, rows);
+            Grid.Count = 0;
+        }
+
         Lines.Sized(total);
         for (int row = 0; row < rows; row++)
         {
@@ -507,6 +669,11 @@ internal sealed class CellWay : Way
                 {
                     _kept.Add(new Kept(Edges(originX, originY, solid, column, row), 0, 0, 0));
                     solid = -1;
+                }
+
+                if (keepsGrid && column < columns)
+                {
+                    Grid.Add(new Vector4(start, count, winding, 0));
                 }
 
                 if (count > 0)

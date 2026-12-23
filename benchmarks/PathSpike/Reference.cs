@@ -19,6 +19,11 @@ internal sealed class Reference
         var image = new float[Scene.Width * Scene.Height];
         foreach (Item item in scene.Items)
         {
+            if (item.IsClip)
+            {
+                continue;
+            }
+
             _moved.Count = 0;
             if (item.IsBox)
             {
@@ -31,6 +36,18 @@ internal sealed class Reference
             }
 
             Fill(_moved.Span, lines, (item.Color & 0xFF) / 255f, image);
+        }
+
+        // The group is cut as a whole: what the content is, times how much of the pixel the path covers.
+        if (scene.Items[0].IsClip)
+        {
+            var cut = new float[image.Length];
+            MaskWay.Place(scene.Items[0], _moved);
+            Fill(_moved.Span, lines, 1, cut);
+            for (int i = 0; i < image.Length; i++)
+            {
+                image[i] *= cut[i];
+            }
         }
 
         return image;
