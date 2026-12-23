@@ -162,6 +162,8 @@
 //                              their stages and bytes (row B3, TabsCost.cs)
 //   tabs --count <n>           n tabs of 2,001 nodes, each selected for the first time, for a trace that counts their objects (row B3)
 //   tabs --closes <n>          n scenes of twenty tabs of 2,001 nodes, each tab closed by Delete, for a trace that counts the objects of a close
+//   palette                    no window: the command palette over 500 actions: a keystroke's frame beside that of the field alone, the
+//                              keys that move the selection, and the frames that open and close it (row B8, PaletteCost.cs)
 //   tab-overview               no window: a tab overview of 20 and 50 tabs at 100, 150, and 200 % on the hardware's device: the frames that
 //                              draw the pictures, their stages and GPU time, the frames after them, and the memory (row B5, TabOverviewCost.cs)
 //   tile-clip [--first-unclipped]  no window: 100 dark Fluent tiles with pictures on the hardware's device, with and without the
@@ -184,6 +186,9 @@
 //   propertygrid               no window: Primitive.PropertyGrid of 1,000 items in 10 categories: a letter typed and Backspace in
 //                              its search field that keep the items and that filter them, the list's scroll, and Tab across its
 //                              editors: the input, layout, and frame stages and the bytes of each step (row B4, PropertyGridCost.cs)
+//   modal-a11y [--accesskit]   the accessibility stage of the frames that open and close a modal dialog over 1,000 and 10,000
+//                              buttons, and that rename a button behind it: its time and bytes (Issue #1747, ModalA11yCost.cs);
+//                              with --accesskit, in a hidden window's tree
 //   table-a11y                 no window: the accessibility stage over a table of text cells (samples/Table's 4 rows, and 1,000
 //                              rows of 4 columns): its time and bytes in frames that change nothing, a cell's text, the selection,
 //                              and the scroll, with the first row's name (Issue #1460, TableA11yCost.cs); `table-a11y --pad N`
@@ -480,6 +485,7 @@ return SceneErrors.Finish(
         "tabs" => args.Length > 2 && args[1] == "--count" ? TabsCost.Count(Number(2, 21))
         : args.Length > 2 && args[1] == "--closes" ? TabsCost.Closes(Number(2, 1))
         : TabsCost.Run(),
+        "palette" => PaletteCost.Run(),
         "tab-overview" => TabOverviewCost.Run(),
         "tile-clip" => TileClipCost.Run(args.Contains("--first-unclipped")),
         "page-stack" => PageStackCost.Run(),
@@ -491,6 +497,7 @@ return SceneErrors.Finish(
         "table" => TableCost.Run(),
         "propertygrid" => PropertyGridCost.Run(),
         "tree-table" => TreeTableCost.Run(Option("--roots", 100), Option("--children", 1_000)),
+        "modal-a11y" => ModalA11yCost.Run(accessKit: args.Contains("--accesskit")),
         "table-a11y" => TableA11yCost.Run(args.Length > 2 && args[1] == "--pad" ? Number(2, 32) : 0),
         "annotated-bar" => AnnotatedBarCost.Run(args.Length > 1 && args[1] == "fluent"),
         "selection" => SelectionCost.Run(),

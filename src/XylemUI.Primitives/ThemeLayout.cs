@@ -125,6 +125,27 @@ internal static class ThemeLayout
     }
 
     /// <summary>
+    /// Keeps an element's size when its row or column has less room than its content needs (CSS's <c>flex-shrink: 0</c>): a text on one
+    /// line in a box that clips it.
+    /// </summary>
+    /// <param name="element">The element.</param>
+    /// <returns>The same element.</returns>
+    public static Element Keep(Element element)
+    {
+        UiTree tree = element.Tree!;
+        tree.SetStyle(element.Node, tree.Nodes.GetRef(element.Node).Layout.Style with { FlexShrink = 0 });
+        return element;
+    }
+
+    /// <summary>
+    /// Returns the font of a text as its own values and its ancestors' give it now, for a range of another weight: a range's style
+    /// takes a whole font.
+    /// </summary>
+    /// <param name="text">The text.</param>
+    /// <returns>The font.</returns>
+    public static XylemUI.Text.FontRequest FontOf(Element text) => text.Tree!.TextStyleOf(text.Node).Font;
+
+    /// <summary>
     /// Makes an element take a share of the room its row has, from a basis of 0 (CSS's <c>flex: weight 1 0</c>), and lets it shrink
     /// below its content's width: WinUI's date picker's columns, which share the picker's width as 78, 132, and 78 stars.
     /// </summary>
@@ -232,10 +253,11 @@ internal static class ThemeLayout
     }
 
     /// <summary>
-    /// Gives the empty close button of an info bar, a toast, or a teaching tip (<see cref="Primitive.CloseButton"/>) its face: the
-    /// face goes into the button's empty content.
+    /// Gives the empty close button of an info bar, a toast, or a teaching tip (<see cref="Primitive.CloseButton"/>), or a property
+    /// grid's empty "Reset to default" button (<see cref="PropertyGridOptions.ResetButton"/>), its face: the face goes into the
+    /// button's empty content.
     /// </summary>
-    /// <param name="close">The close button.</param>
+    /// <param name="close">The button.</param>
     /// <param name="face">The face, a node of the same tree with no parent.</param>
     /// <returns>The same close button.</returns>
     public static Element CloseFace(Element close, Element face)

@@ -163,7 +163,7 @@ internal static class TextEditCost
         private readonly TextEditing? _editing;
         private readonly NodeHandle _field;
         private readonly int _lastStart;
-        private TimeSpan _now = TimeSpan.FromSeconds(1);
+        private readonly InputClock _clock = new();
 
         public Scene(TextFieldOptions options, bool atStart, bool ranges, bool ownHeight)
         {
@@ -171,7 +171,7 @@ internal static class TextEditCost
             _context = new TextContext(_fonts);
             Tree = new UiTree(_context);
             NodeHandle root = Tree.CreateNode(new LayoutStyle());
-            var frames = new WindowFrames(Tree, root, new NoTarget(), _atlas, _scheduler, Color.FromRgb(0xFFFFFF));
+            var frames = new WindowFrames(Tree, root, new NoTarget(), _atlas, _scheduler, Color.FromRgb(0xFFFFFF), time: _clock);
             _text = Signal.Create(string.Concat(Enumerable.Repeat(Sentence, (1_000 / Sentence.Length) + 1))[..1_000]);
             _editing = options.Editing;
             NodeHandle field = default;
@@ -277,7 +277,7 @@ internal static class TextEditCost
         }
 
         // A second between inputs, so that no two edits are one group of the undo.
-        private TimeSpan Next() => _now += TimeSpan.FromSeconds(1);
+        private TimeSpan Next() => _clock.Next();
     }
 
     private sealed class HeldFrames : IFrameScheduler

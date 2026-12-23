@@ -86,7 +86,7 @@ internal sealed partial class WindowInput
     }
 
     // Dispatches the actions of the rows that match, best first, until one is handled. A row with no action ends it: the keys
-    // have no binding there.
+    // have no binding there. A row that waits for its part's action is passed over, as a row whose action nobody handles is.
     private bool DispatchMatches()
     {
         NodeHandle target = _tree.Focus.KeyTarget;
@@ -98,6 +98,11 @@ internal sealed partial class WindowInput
         {
             if (_matches[i].Action is not { } action)
             {
+                if (_matches[i].Waited)
+                {
+                    continue;
+                }
+
                 return false;
             }
 
