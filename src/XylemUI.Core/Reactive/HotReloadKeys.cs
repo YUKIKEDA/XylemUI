@@ -24,10 +24,10 @@ internal static class HotReloadKeys
     private const string WindowKind = "window";
 
     private static readonly Dictionary<ScopeRef, KeyedScope> Scopes = [];
-    private static Dictionary<SignalKey, Kept> s_live = [];
-    private static Dictionary<SignalKey, Kept>? s_previous;
-    private static Mark s_next;
-    private static int s_windows;
+    private static Dictionary<SignalKey, Kept> _live = [];
+    private static Dictionary<SignalKey, Kept>? _previous;
+    private static Mark _next;
+    private static int _windows;
 
     /// <summary>
     /// Gets the number of scopes that have a key, for the tests.
@@ -37,7 +37,7 @@ internal static class HotReloadKeys
     /// <summary>
     /// Gets the number of signals recorded in the live tree, for the tests.
     /// </summary>
-    internal static int LiveCount => s_live.Count;
+    internal static int LiveCount => _live.Count;
 
     /// <summary>
     /// Gets the call names of the signals recorded in the live tree, for the tests.
@@ -45,8 +45,8 @@ internal static class HotReloadKeys
     /// <returns>The names, one for each signal.</returns>
     internal static List<string> LiveCalls()
     {
-        var calls = new List<string>(s_live.Count);
-        foreach (SignalKey key in s_live.Keys)
+        var calls = new List<string>(_live.Count);
+        foreach (SignalKey key in _live.Keys)
         {
             calls.Add(key.Call);
         }
@@ -61,29 +61,29 @@ internal static class HotReloadKeys
     internal static void Clear()
     {
         Scopes.Clear();
-        s_live.Clear();
-        s_previous = null;
-        s_next = default;
+        _live.Clear();
+        _previous = null;
+        _next = default;
     }
 
     /// <summary>
     /// Returns the next window's serial number: from 1 in the order the windows open, never used again.
     /// </summary>
     /// <returns>The serial number.</returns>
-    internal static int TakeWindowSerial() => ++s_windows;
+    internal static int TakeWindowSerial() => ++_windows;
 
     /// <summary>
     /// Marks the next scope made as a window's root with the window's serial number. The window's core calls it right before it
     /// makes the root scope.
     /// </summary>
     /// <param name="serial">The window's serial number, from 1 in the app, never used again.</param>
-    internal static void NextIsWindow(int serial) => s_next = new Mark(WindowKind, serial, null);
+    internal static void NextIsWindow(int serial) => _next = new Mark(WindowKind, serial, null);
 
     /// <summary>
     /// Marks the next scope made as a part of <c>Show</c>, with its branch.
     /// </summary>
     /// <param name="fallback">Whether the part is the fallback, the false state's.</param>
-    internal static void NextIsShowPart(bool fallback) => s_next = new Mark("Show part", fallback ? 1 : 0, null);
+    internal static void NextIsShowPart(bool fallback) => _next = new Mark("Show part", fallback ? 1 : 0, null);
 
     /// <summary>
     /// Marks the next scope made as a row of a list, with its item's key.
@@ -91,7 +91,7 @@ internal static class HotReloadKeys
     /// <param name="kind">The maker's name of the row's scope.</param>
     /// <param name="item">The item's key, compared with <see cref="object.Equals(object?)"/>.</param>
     /// <param name="copy">The copy of the items the row is in: 0, but for a looping list's ring, which holds whole copies.</param>
-    internal static void NextIsRow(string kind, object item, int copy) => s_next = new Mark(kind, copy, item);
+    internal static void NextIsRow(string kind, object item, int copy) => _next = new Mark(kind, copy, item);
 
     /// <summary>
     /// Gives a scope just made its key, from the mark its maker gave or from its name among the scopes of the same keyed scope
@@ -102,8 +102,8 @@ internal static class HotReloadKeys
     /// <param name="owner">Its maker's name.</param>
     internal static void Made(ScopeRef scope, ScopeRef parent, string owner)
     {
-        Mark mark = s_next;
-        s_next = default;
+        Mark mark = _next;
+        _next = default;
         if (mark.Kind == WindowKind)
         {
             Scopes[scope] = new KeyedScope(new ScopeKey(null, WindowKind, mark.Number, null), null, null);
@@ -149,9 +149,9 @@ internal static class HotReloadKeys
 
         foreach (SignalKey key in signals)
         {
-            if (s_live.TryGetValue(key, out Kept kept) && kept.Owner == scope)
+            if (_live.TryGetValue(key, out Kept kept) && kept.Owner == scope)
             {
-                _ = s_live.Remove(key);
+                _ = _live.Remove(key);
             }
         }
     }
@@ -161,14 +161,14 @@ internal static class HotReloadKeys
     /// </summary>
     internal static void BeginRebuild()
     {
-        s_previous = s_live;
-        s_live = [];
+        _previous = _live;
+        _live = [];
     }
 
     /// <summary>
     /// Ends a rebuild: the signals of the tree before that no call took are dropped.
     /// </summary>
-    internal static void EndRebuild() => s_previous = null;
+    internal static void EndRebuild() => _previous = null;
 
     /// <summary>
     /// Finds the key of a call in the current scope, counts it, and takes the signal the tree before a rebuild made at that key.
@@ -188,7 +188,7 @@ internal static class HotReloadKeys
         }
 
         key = new SignalKey(current, scope.Key, call, scope.Count(call));
-        if (s_previous is { } previous && previous.Remove(key, out Kept found))
+        if (_previous is { } previous && previous.Remove(key, out Kept found))
         {
             kept = found.Signal;
             return true;
@@ -205,7 +205,7 @@ internal static class HotReloadKeys
     /// <param name="signal">The signal.</param>
     internal static void Keep(SignalKey key, object signal)
     {
-        if (key.Scope is null || !Scopes.TryGetValue(key.Owner, out KeyedScope? scope) || !s_live.TryAdd(key, new Kept(signal, key.Owner)))
+        if (key.Scope is null || !Scopes.TryGetValue(key.Owner, out KeyedScope? scope) || !_live.TryAdd(key, new Kept(signal, key.Owner)))
         {
             return;
         }
@@ -241,6 +241,10 @@ internal static class HotReloadKeys
     /// The key of a signal: the scope's key, the call's name, and how many signals of that name the scope made before. The scope
     /// that recorded it goes with it and is not compared.
     /// </summary>
+    /// <param name="owner">The scope that made the signal.</param>
+    /// <param name="scope">The scope's key; <see langword="null"/> for a call with no key.</param>
+    /// <param name="call">The call's name.</param>
+    /// <param name="count">How many signals of the name the scope made before.</param>
     internal readonly struct SignalKey(ScopeRef owner, ScopeKey? scope, string call, int count) : IEquatable<SignalKey>
     {
         /// <summary>Gets the scope that made the signal.</summary>

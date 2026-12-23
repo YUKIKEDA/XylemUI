@@ -25,20 +25,20 @@ public static class KeptSignals
 
     // Read on every call of the generated code, so a field and not the switch: the switch is a lookup in a table. The tests turn it
     // on and off (SetActive).
-    private static bool s_active = AppContext.TryGetSwitch(SwitchName, out bool on) ? on : MetadataUpdater.IsSupported;
+    private static bool _active = AppContext.TryGetSwitch(SwitchName, out bool on) ? on : MetadataUpdater.IsSupported;
 
     /// <summary>
     /// Gets a value indicating whether signals are kept for a hot reload: when the runtime can apply updates
     /// (<see cref="MetadataUpdater.IsSupported"/>, a JIT run under <c>dotnet watch</c>), unless the switch says otherwise.
     /// </summary>
     [FeatureSwitchDefinition(SwitchName)]
-    public static bool IsActive => s_active;
+    public static bool IsActive => _active;
 
     /// <summary>
     /// Sets whether signals are kept, for the tests; the scopes made while it was off have no key.
     /// </summary>
     /// <param name="on">Whether signals are kept.</param>
-    internal static void SetActive(bool on) => s_active = on;
+    internal static void SetActive(bool on) => _active = on;
 
     /// <summary>
     /// Returns the signal of the key, kept from the tree a hot reload rebuilds, or a new one that holds <paramref name="value"/>.
