@@ -269,6 +269,68 @@ public sealed class FluentTreeSelectTests
     }
 
     /// <summary>
+    /// The frame draws the chevron of a Fluent tree select in colorNeutralStrokeAccessible while the box is enabled, and the value and
+    /// the chevron in colorNeutralForegroundDisabled while the box is disabled, by its own mark or by an ancestor's, as the select's
+    /// (Issue #1658; Fluent's expand icon, useDropdownStyles.styles.ts lines 228 to 262).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app of the variant, of three tree selects of one whose value is "a1": one enabled, one disabled, and one in a
+    ///   disabled column.
+    ///
+    /// Steps:
+    /// - Settle; read the color of the glyphs the frame drew in each box's value and chevron.
+    ///
+    /// Expected:
+    /// - The enabled chevron in colorNeutralStrokeAccessible and its value in colorNeutralForeground1; both others' value and chevron
+    ///   in colorNeutralForegroundDisabled, in light, dark, and high contrast.
+    /// </remarks>
+    /// <param name="variant">The variant of the OS's appearance.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(ThemeVariant.Light)]
+    [InlineData(ThemeVariant.Dark)]
+    [InlineData(ThemeVariant.HighContrast)]
+    public async Task Disabled_TheValueAndTheChevron_DrawInTheDisabledColor(ThemeVariant variant)
+    {
+        SystemAppearance os = variant switch
+        {
+            ThemeVariant.Light => Light,
+            ThemeVariant.Dark => Dark,
+            _ => new SystemAppearance(ColorScheme.Dark, true, null, Black),
+        };
+        FluentColors c = FluentTheme.Create(variant, Density.Standard, null, variant == ThemeVariant.HighContrast ? Black : null).Colors;
+        Element enabled = default;
+        Element own = default;
+        Element below = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+                Left(
+                        enabled = One(Signal.Create("a1")),
+                        own = One(Signal.Create("a1")).Disabled(true),
+                        Column(below = One(Signal.Create("a1"))).Disabled(true)
+                    )
+                    .Gap(8),
+            Options(os) with
+            {
+                Renderer = () => new WarpRenderer(),
+            }
+        );
+        _ = app.PumpAndSettle();
+
+        Assert.Equal(
+            (c.ColorNeutralForeground1, c.ColorNeutralStrokeAccessible),
+            (FluentStateGroupTests.GlyphIn(app, First(app, enabled.Node)), FluentStateGroupTests.GlyphIn(app, Last(app, enabled.Node)))
+        );
+        Assert.All([own, below], box =>
+            Assert.Equal(
+                (c.ColorNeutralForegroundDisabled, c.ColorNeutralForegroundDisabled),
+                (FluentStateGroupTests.GlyphIn(app, First(app, box.Node)), FluentStateGroupTests.GlyphIn(app, Last(app, box.Node)))
+            )
+        );
+    }
+
+    /// <summary>
     /// Moving in the open tree of a Fluent tree select allocates nothing in the steady state, while no assistive technology reads the
     /// window.
     /// </summary>
@@ -477,6 +539,8 @@ public sealed class FluentTreeSelectTests
     private static bool HasIcon(HeadlessApp app, NodeHandle node) => !First(app, node).IsNone;
 
     private static NodeHandle First(HeadlessApp app, NodeHandle node) => app.Tree.Nodes.GetRef(node).FirstChild;
+
+    private static NodeHandle Last(HeadlessApp app, NodeHandle node) => app.Tree.Nodes.GetRef(node).LastChild;
 
     private static NodeHandle Parent(HeadlessApp app, NodeHandle node) => app.Tree.Nodes.GetRef(node).Parent;
 

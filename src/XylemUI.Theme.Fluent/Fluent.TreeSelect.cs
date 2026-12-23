@@ -151,7 +151,7 @@ public static partial class Fluent
             Element box = default;
             Options = given with
             {
-                Trailing = () => OpenButton(theme, Primitive.Icon(ChevronGlyph(at)), at),
+                Trailing = () => OpenChevron(theme, at),
                 Dress = (frame, content, placeholder, open) =>
                 {
                     box = frame;
