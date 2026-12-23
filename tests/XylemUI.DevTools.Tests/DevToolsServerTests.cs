@@ -1,0 +1,362 @@
+using System.IO.Pipes;
+using System.Text.Json;
+using XylemUI.Testing.XUnit;
+using static XylemUI.Elements;
+
+namespace XylemUI.DevToolsTests;
+
+// The pipe of the developer tools (design §12.6, "外からの口"): what the app says first, its commands on a headless app's tree, and what it
+// answers to a line it cannot take. The trees here hold no text, so these tests run on the three systems; the search by text is tested in
+// XylemUI.Desktop.Tests.
+public sealed class DevToolsServerTests
+{
+    /// <summary>
+    /// The app speaks first: the protocol's version, its process, its windows, and its commands.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The tools on an app with one window.
+    ///
+    /// Steps:
+    /// - Connect and read a line.
+    ///
+    /// Expected:
+    /// - Protocol 1, this process, one window with the number 1, and the commands tree, find, find_all, and find_by_role.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Connect_TheAppTellsWhatItIs()
+    {
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() => Box());
+        using var tools = new Tools(app);
+        await using PipeClient client = await PipeClient.ConnectAsync(tools.Name);
+
+        JsonElement greeting = await client.ReadAsync();
+
+        Assert.Equal(1, greeting.GetProperty("protocol").GetInt32());
+        Assert.Equal(Environment.ProcessId, greeting.GetProperty("process").GetInt32());
+        Assert.False(string.IsNullOrEmpty(greeting.GetProperty("app").GetString()));
+        Assert.False(string.IsNullOrEmpty(greeting.GetProperty("version").GetString()));
+        Assert.Equal(1, Assert.Single(greeting.GetProperty("windows").EnumerateArray()).GetProperty("id").GetInt32());
+        Assert.Equal(
+            ["tree", "find", "find_all", "find_by_role"],
+            greeting.GetProperty("commands").EnumerateArray().Select(name => name.GetString())
+        );
+    }
+
+    /// <summary>
+    /// The command tree lists the nodes in preorder, each with its number, its parent, its box in the window, its test ID, and its role
+    /// and name.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A column at the window's top left of a box "a" of 30 by 10 and a box "b" of 40 by 20, which is a button named "Save".
+    ///
+    /// Steps:
+    /// - Ask for the tree; then with the depth 0; then from the node of "b".
+    ///
+    /// Expected:
+    /// - The column with no parent, then "a" and "b" with the column as theirs; "b" at (0, 10) with its size, the role Button, and its
+    ///   name. With the depth 0, the column only. From "b", that node only, with its layout's width and its look.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Tree_ListsTheNodes()
+    {
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Column(
+                Box().TestId("a").Width(30).Height(10),
+                Box().TestId("b").Width(40).Height(20).Accessible(new AccessibilityInfo { Role = SemanticsRole.Button, Name = "Save" }).Background(Color.FromRgb(0x102030))
+            )
+        );
+        using var tools = new Tools(app);
+        await using PipeClient client = await PipeClient.ConnectAsync(tools.Name);
+        _ = await client.ReadAsync();
+
+        JsonElement reply = await client.AskAsync("""{"id":7,"command":"tree"}""");
+        JsonElement[] nodes = NodesOf(reply);
+
+        Assert.Equal(7, reply.GetProperty("id").GetInt64());
+        Assert.Equal(1, reply.GetProperty("result").GetProperty("window").GetInt32());
+        JsonElement column = nodes[0];
+        Assert.False(column.TryGetProperty("parent", out _));
+        JsonElement a = nodes.Single(node => TestIdOf(node) == "a");
+        JsonElement b = nodes.Single(node => TestIdOf(node) == "b");
+        string columnId = IdOf(column);
+        Assert.Equal(columnId, a.GetProperty("parent").GetString());
+        Assert.Equal(columnId, b.GetProperty("parent").GetString());
+        JsonElement box = b.GetProperty("box");
+        Assert.Equal(
+            (0f, 10f, 40f, 20f),
+            (box.GetProperty("x").GetSingle(), box.GetProperty("y").GetSingle(), box.GetProperty("width").GetSingle(), box.GetProperty("height").GetSingle())
+        );
+        Assert.Equal("Button", b.GetProperty("role").GetString());
+        Assert.Equal("Save", b.GetProperty("name").GetString());
+        Assert.False(b.TryGetProperty("layout", out _));
+
+        Assert.Equal(columnId, IdOf(Assert.Single(NodesOf(await client.AskAsync("""{"id":8,"command":"tree","depth":0}""")))));
+
+        JsonElement one = Assert.Single(NodesOf(await client.AskAsync("{\"id\":9,\"command\":\"tree\",\"node\":\"" + IdOf(b) + "\"}")));
+        Assert.Equal(IdOf(b), IdOf(one));
+        Assert.Equal("40px", one.GetProperty("layout").GetProperty("width").GetString());
+        Assert.Equal("#102030", one.GetProperty("look").GetProperty("background").GetString());
+    }
+
+    /// <summary>
+    /// The searches find by test ID and by role with the harness's rules: find wants one node, find_all lists them, and find_by_role
+    /// takes a name too.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A column of a box "one", which is a button named "Save", and two boxes "two", buttons named "Open".
+    ///
+    /// Steps:
+    /// - Find "one", "two", and "none"; find_all "two" and "none"; find_by_role the buttons, and those named "Save".
+    ///
+    /// Expected:
+    /// - find: the node of "one"; the errors ambiguous and not_found. find_all: 2 nodes and none. find_by_role: 3 nodes, and the node of
+    ///   "one".
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Find_FollowsTheHarness()
+    {
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Column(
+                Box().TestId("one").Accessible(new AccessibilityInfo { Role = SemanticsRole.Button, Name = "Save" }),
+                Box().TestId("two").Accessible(new AccessibilityInfo { Role = SemanticsRole.Button, Name = "Open" }),
+                Box().TestId("two").Accessible(new AccessibilityInfo { Role = SemanticsRole.Button, Name = "Open" })
+            )
+        );
+        using var tools = new Tools(app);
+        await using PipeClient client = await PipeClient.ConnectAsync(tools.Name);
+        _ = await client.ReadAsync();
+
+        JsonElement one = (await client.AskAsync("""{"id":1,"command":"find","key":"one"}""")).GetProperty("result").GetProperty("node");
+        Assert.Equal("one", TestIdOf(one));
+        Assert.Equal("ambiguous", await client.ErrorOfAsync("""{"id":2,"command":"find","key":"two"}"""));
+        Assert.Equal("not_found", await client.ErrorOfAsync("""{"id":3,"command":"find","key":"none"}"""));
+        Assert.Equal(2, NodesOf(await client.AskAsync("""{"id":4,"command":"find_all","key":"two"}""")).Length);
+        Assert.Empty(NodesOf(await client.AskAsync("""{"id":5,"command":"find_all","key":"none"}""")));
+        Assert.Equal(3, NodesOf(await client.AskAsync("""{"id":6,"command":"find_by_role","role":"button"}""")).Length);
+        JsonElement save = Assert.Single(NodesOf(await client.AskAsync("""{"id":7,"command":"find_by_role","role":"Button","name":"Save"}""")));
+        Assert.Equal(IdOf(one), IdOf(save));
+    }
+
+    /// <summary>
+    /// The number of a node that is gone names no other node: the tree from it is the error not_found.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A Show whose content is a box "a" while a signal is set.
+    ///
+    /// Steps:
+    /// - Read the number of "a"; clear the signal and run the frame; set it and run the frame, which makes a new box; ask for the tree
+    ///   from the old number.
+    ///
+    /// Expected:
+    /// - The error not_found.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Tree_FromANodeThatIsGone_IsNotFound()
+    {
+        var shown = Signal.Create(true);
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() => Column(Show(shown, () => Box().TestId("a"))));
+        using var tools = new Tools(app);
+        await using PipeClient client = await PipeClient.ConnectAsync(tools.Name);
+        _ = await client.ReadAsync();
+        JsonElement found = await client.AskAsync("""{"id":1,"command":"find","key":"a"}""");
+        string id = IdOf(found.GetProperty("result").GetProperty("node"));
+
+        shown.Set(false);
+        _ = app.PumpAndSettle();
+        shown.Set(true);
+        _ = app.PumpAndSettle();
+
+        Assert.Equal("not_found", await client.ErrorOfAsync("{\"id\":2,\"command\":\"tree\",\"node\":\"" + id + "\"}"));
+    }
+
+    /// <summary>
+    /// A line that is no request gets an error, with the request's number when it was read, and the connection goes on.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The tools on an app of one box.
+    ///
+    /// Steps:
+    /// - Send the line; then ask for the tree.
+    ///
+    /// Expected:
+    /// - The error's code and the number; then the tree.
+    /// </remarks>
+    /// <param name="line">The line.</param>
+    /// <param name="code">The error's code.</param>
+    /// <param name="id">The number in the reply; -1 for null.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData("", "bad_json", -1)]
+    [InlineData("tree", "bad_json", -1)]
+    [InlineData("""{"id":1,"command":"tree"} x""", "bad_json", 1)]
+    [InlineData("""{"id":1,"command":"tr""", "bad_json", 1)]
+    [InlineData("[]", "bad_request", -1)]
+    [InlineData("""{"command":"tree"}""", "bad_request", -1)]
+    [InlineData("""{"id":1}""", "bad_request", 1)]
+    [InlineData("""{"id":1,"command":2}""", "bad_request", 1)]
+    [InlineData("""{"id":1,"command":"tree","depth":-1}""", "bad_request", 1)]
+    [InlineData("""{"id":1,"command":"tree","deep":1}""", "bad_request", 1)]
+    [InlineData("""{"id":1,"command":"tree","node":"1"}""", "bad_request", 1)]
+    [InlineData("""{"id":1,"command":"tree","window":2}""", "not_found", 1)]
+    [InlineData("""{"id":1,"command":"find"}""", "bad_request", 1)]
+    [InlineData("""{"id":1,"command":"find_by_role","role":"3"}""", "bad_request", 1)]
+    [InlineData("""{"id":1,"command":"later","new":{"x":[1]}}""", "unknown_command", 1)]
+    public async Task ALineThatIsNoRequest_GetsAnError(string line, string code, long id)
+    {
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() => Box());
+        using var tools = new Tools(app);
+        await using PipeClient client = await PipeClient.ConnectAsync(tools.Name);
+        _ = await client.ReadAsync();
+
+        JsonElement reply = await client.AskAsync(line);
+
+        Assert.Equal(code, reply.GetProperty("error").GetProperty("code").GetString());
+        JsonElement number = reply.GetProperty("id");
+        Assert.Equal(id, number.ValueKind == JsonValueKind.Null ? -1 : number.GetInt64());
+        Assert.NotEmpty(NodesOf(await client.AskAsync("""{"id":2,"command":"tree"}""")));
+    }
+
+    /// <summary>
+    /// A line of more than 1 MiB gets the error line_too_long, and the app closes the connection; another program can still connect.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The tools on an app of one box.
+    ///
+    /// Steps:
+    /// - Send 1 MiB and one byte with no line end; read twice; connect again.
+    ///
+    /// Expected:
+    /// - The error, then the end; the second connection gets the app's first line.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task ALineOverTheLimit_ClosesTheConnection()
+    {
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() => Box());
+        using var tools = new Tools(app);
+        await using PipeClient client = await PipeClient.ConnectAsync(tools.Name);
+        _ = await client.ReadAsync();
+
+        await client.WriteAsync(new byte[(1 << 20) + 1]);
+
+        Assert.Equal("line_too_long", (await client.ReadAsync()).GetProperty("error").GetProperty("code").GetString());
+        Assert.Null(await client.ReadLineAsync());
+        await using PipeClient next = await PipeClient.ConnectAsync(tools.Name);
+        Assert.Equal(1, (await next.ReadAsync()).GetProperty("protocol").GetInt32());
+    }
+
+    /// <summary>
+    /// Two programs connected at once each get the replies to their own requests.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The tools on an app of one box; two connections.
+    ///
+    /// Steps:
+    /// - Send a request with the number 1 on the first and one with the number 2 on the second; read both replies.
+    ///
+    /// Expected:
+    /// - The number 1 on the first and 2 on the second.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task TwoPrograms_AreServedAtOnce()
+    {
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() => Box());
+        using var tools = new Tools(app);
+        await using PipeClient first = await PipeClient.ConnectAsync(tools.Name);
+        await using PipeClient second = await PipeClient.ConnectAsync(tools.Name);
+        _ = await first.ReadAsync();
+        _ = await second.ReadAsync();
+
+        await first.WriteAsync("""{"id":1,"command":"tree"}""" + "\n");
+        await second.WriteAsync("""{"id":2,"command":"tree"}""" + "\n");
+
+        Assert.Equal(2, (await second.ReadAsync()).GetProperty("id").GetInt64());
+        Assert.Equal(1, (await first.ReadAsync()).GetProperty("id").GetInt64());
+    }
+
+    /// <summary>
+    /// A program on another machine is told nothing: its connection is closed.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The tools with a check that takes every client for one of another machine.
+    ///
+    /// Steps:
+    /// - Connect and read.
+    ///
+    /// Expected:
+    /// - The end, with no line before it.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task AProgramOfAnotherMachine_IsRefused()
+    {
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() => Box());
+        using var tools = new Tools(app, static _ => false);
+        await using PipeClient client = await PipeClient.ConnectAsync(tools.Name);
+
+        Assert.Null(await client.ReadLineAsync());
+    }
+
+    /// <summary>
+    /// When the app ends, a program that is connected sees the end of the connection.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A connection that has read the app's first line.
+    ///
+    /// Steps:
+    /// - Dispose the server; read.
+    ///
+    /// Expected:
+    /// - The end.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task TheAppEnds_ClosesTheConnection()
+    {
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() => Box());
+        using var tools = new Tools(app);
+        await using PipeClient client = await PipeClient.ConnectAsync(tools.Name);
+        _ = await client.ReadAsync();
+
+        tools.Dispose();
+
+        Assert.Null(await client.ReadLineAsync());
+    }
+
+    private static JsonElement[] NodesOf(JsonElement reply) => [.. reply.GetProperty("result").GetProperty("nodes").EnumerateArray()];
+
+    private static string IdOf(JsonElement node) => node.GetProperty("id").GetString()!;
+
+    private static string? TestIdOf(JsonElement node) => node.TryGetProperty("testId", out JsonElement id) ? id.GetString() : null;
+
+    // The tools' pipe on a headless app, under a name of its own, so that tests of two processes do not meet.
+    private sealed class Tools : IDisposable
+    {
+        private readonly DevToolsServer _server;
+
+        public Tools(HeadlessApp app, Func<NamedPipeServerStream, bool>? isLocal = null)
+        {
+            InspectedWindow[] windows = [new InspectedWindow(1, "Headless", app.Core)];
+            _server = new DevToolsServer(Name, HeadlessSession.Dispatcher, () => windows, isLocal);
+            _server.Start();
+        }
+
+        public string Name { get; } = "xylemui-test-" + Guid.NewGuid().ToString("N")[..12];
+
+        public void Dispose() => _server.Dispose();
+    }
+}

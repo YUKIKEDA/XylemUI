@@ -50,6 +50,7 @@ docs/                        設計・判断・ロードマップ・規約（本
 | `samples/HelloWindow` | D3D11 で矩形と 1 行のテキストを描くウィンドウのサンプル。`--auto` で S1・S7・S8b の検査（120 フレーム、フレームの CPU 時間）をして終了する。画素とテキストのインクは `OffscreenRenderTests` が確かめる（P02a2）（`PublishAot`。フォントは埋め込みリソース） |
 | `src/XylemUI.Testing` | テスト基盤（設計書 §12、行 P02a）。UI スレッドを 1 つ持つ `HeadlessSession`、OS のウィンドウを作らない `HeadlessApp`（ポインタ・キーボード・フォーカスの注入、`PumpAndSettle`、`Find` / `FindAll`、`AssertNoLeakedScopes`、`SaveScreenshotAsync`、`MatchesGoldenAsync`）、描画を差し込む `HeadlessRenderer`、PNG の読み書き、仮想の時計 `TestTime`、テスト用のフォント（`TestFontProvider`、`Fonts/` の OFL のサブセットを埋め込む）、`PerformanceAssert.DoesNotAllocate`。Core の internal を `InternalsVisibleTo` で使う（`net10.0`。時計とスレッドを持つので `BannedSymbols.txt` の外） |
 | `src/XylemUI.Testing.D3D11` | ヘッドレスのアプリに差し込む WARP の描画（`WarpRenderer`、設計書 §12.3「差し込み」）。`D3D11Renderer` をウィンドウなしでテクスチャに描かせ、フレームを読み戻す。グリフは DirectWrite で描く（`net10.0-windows10.0.22000.0`） |
+| `src/XylemUI.DevTools` | 開発者の道具（設計書 §12.6、行 DT1）。アプリが `DevTools.Enable()` で入れ、同じ利用者の端末や AI の道具が、名前付きパイプから動いているアプリの木を見る。普通の発行では、スイッチ `XylemUI.DevTools.IsSupported` が外す（`net10.0`） |
 | `src/XylemUI.Testing.XUnit` | xUnit v3 の `[UiFact]` / `[UiTheory]`。テストのクラスと本体を `HeadlessSession` の UI スレッドで動かす（`net10.0`） |
 | `samples/Counter` | 部品の API の最初のアプリ（設計書 §2.13）。`Column` に `Text`（`clicks: N`）と `Button`。テストが根の関数（`CounterApp.Counter`）を使う（`PublishAot`、`WinExe`）。ホストは `samples/PlatformHost.targets` が RID で選んで参照する（`samples/Todo` も同じ。設計書 §6.0「ホストの選び方」） |
 | `samples/ThemeFollow` | OS の見た目に従う窓のサンプル（行 TH1）。Fluent のテーマで、窓が読んだ OS の見た目とテーマを 1 行ずつ出し、`Fluent.Button` の Standard と Primary を置く。明暗とハイコントラストを切り替えた実機の記録（`docs/benchmarks/th1-real-machine.md`）に使う（`PublishAot`、`WinExe`。ホストは `samples/PlatformHost.targets` が選ぶ） |
@@ -70,6 +71,7 @@ docs/                        設計・判断・ロードマップ・規約（本
 | `tests/Shared` | すべてのテストのプロジェクトが `tests/Directory.Build.props` でリンクするファイル。`UiThreadFixture` は、テストのコードを `HeadlessSession` の UI スレッドに渡す（プロセスで UI スレッドは 1 つ）。コレクションの定義 `UiThreadGroup`・`RecordTextGroup` は、そのコレクションのテストを持つプロジェクトにだけリンクする（使われない定義に xUnit1073 が出るため） |
 | `tests/Fixtures` | テストと計測が参照するライブラリ（テストのプロジェクトではない。`tests/Directory.Build.props` を取り込まない）。`XylemUI.Fixtures.Messages` は別のアセンブリのメッセージの辞書、`XylemUI.Fixtures.MessageTranslations` はその翻訳である（行 LC3） |
 | `tests/XylemUI.Testing.Tests` | テスト基盤のテスト。文字を使わない木で、3 つの OS で動く |
+| `tests/XylemUI.DevTools.Tests` | 開発者の道具のテスト。文字を使わない木で、3 つの OS で動く。文字の検索と `XylemApp` とのつなぎは `XylemUI.Desktop.Tests` で確かめる |
 | `tests/XylemUI.Core.Tests` | Core の単体テスト。UI スレッドが要るテストは `UiThreadFixture` の上で走る |
 | `tests/XylemUI.Platform.Windows.Tests` | Win32 バックエンドのテスト。UI スレッド（`UiThreadFixture`）で実行する |
 | `tests/XylemUI.Text.Tests` | テキストのテスト。テストのフォント（`src/XylemUI.Testing/Fonts/` と `Fonts/`、OFL のサブセット）の値を fontTools で読んだ独立の基準と比べる。Unicode の適合のテスト（`Unicode/`、生成器が UCD から写す）を 1 行 1 ケースで流す。文字の葉の layout（Core の内部の `UiTree` と `LayoutEngine`、行 V1a）も、HarfBuzz で整形するのでここで確かめる。UI スレッドは `UiThreadFixture` が持つ（ネイティブのビルドが Windows だけなので、P04 / P06 まで Windows のみ） |

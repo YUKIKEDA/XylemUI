@@ -235,6 +235,11 @@ public sealed class HeadlessApp : IAsyncDisposable
     internal UiTree Tree => _core.Tree;
 
     /// <summary>
+    /// Gets the window's core, for the tests of the developer tools, which join a window by it (design §12.6).
+    /// </summary>
+    internal WindowCore Core => _core;
+
+    /// <summary>
     /// Gets the frames.
     /// </summary>
     internal WindowFrames Frames => _core.Frames;

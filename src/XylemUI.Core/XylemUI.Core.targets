@@ -16,4 +16,63 @@
       <RuntimeHostConfigurationOption Include="XylemUI.RecordValueText.IsSupported" Value="false" Trim="true" />
     </ItemGroup>
   </Target>
+
+  <!--
+    A publish turns the developer tools' switch off (design §12.6, "普通の発行から外す"): an app keeps the line DevTools.Enable() in its
+    Main, and what it ships neither inspects itself nor takes input from another program. Under NativeAOT the item becomes one of ILC's
+    feature settings, and ILC leaves the tools out. It is added while the publish lists its files or, if that comes first, before
+    PrepareForILLink, so the build's own runtimeconfig.json, which a run from the IDE or dotnet run reads, does not have it. An app
+    that keeps the tools in a publish sets XylemUIDevToolsSupport to true.
+  -->
+  <Target
+    Name="XylemUITurnOffDevTools"
+    AfterTargets="ComputeResolvedFilesToPublishList"
+    BeforeTargets="PrepareForILLink"
+    Condition="'$(XylemUIDevToolsSupport)' != 'true'"
+  >
+    <ItemGroup>
+      <RuntimeHostConfigurationOption Include="XylemUI.DevTools.IsSupported" Value="false" Trim="true" />
+    </ItemGroup>
+  </Target>
+
+  <!--
+    A publish without NativeAOT copies the build's runtimeconfig.json, so it gets one of its own, made by the SDK's task as the SDK
+    makes the build's (Microsoft.NET.Sdk.targets, GenerateBuildRuntimeConfigurationFiles), with the switch above in it.
+  -->
+  <Target
+    Name="XylemUIWritePublishRuntimeConfig"
+    AfterTargets="XylemUITurnOffDevTools"
+    DependsOnTargets="ComputeResolvedFilesToPublishList"
+    Condition="'$(XylemUIDevToolsSupport)' != 'true' and '$(PublishAot)' != 'true' and '$(GenerateRuntimeConfigurationFiles)' == 'true'"
+  >
+    <PropertyGroup>
+      <_XylemUIPublishRuntimeConfig>$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', 'xylemui-publish', '$(ProjectRuntimeConfigFileName)'))</_XylemUIPublishRuntimeConfig>
+    </PropertyGroup>
+    <MakeDir Directories="$([System.IO.Path]::GetDirectoryName('$(_XylemUIPublishRuntimeConfig)'))" />
+    <GenerateRuntimeConfigurationFiles
+      AssetsFilePath="$(ProjectAssetsFile)"
+      TargetFramework="$(TargetFramework)"
+      TargetFrameworkMoniker="$(TargetFrameworkMoniker)"
+      RuntimeConfigPath="$(_XylemUIPublishRuntimeConfig)"
+      RuntimeIdentifier="$(RuntimeIdentifier)"
+      PlatformLibraryName="$(MicrosoftNETPlatformLibrary)"
+      RuntimeFrameworks="@(RuntimeFramework)"
+      RollForward="$(RollForward)"
+      UserRuntimeConfig="$(UserRuntimeConfig)"
+      HostConfigurationOptions="@(RuntimeHostConfigurationOption)"
+      AdditionalProbingPaths="@(AdditionalProbingPath)"
+      IsSelfContained="$(SelfContained)"
+      WriteIncludedFrameworks="$(SelfContained)"
+      GenerateRuntimeConfigDevFile="false"
+      AlwaysIncludeCoreFramework="$(AlwaysIncludeCoreFrameworkInRuntimeConfig)"
+    />
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="$(ProjectRuntimeConfigFilePath)" />
+      <ResolvedFileToPublish Include="$(_XylemUIPublishRuntimeConfig)">
+        <RelativePath>$(ProjectRuntimeConfigFileName)</RelativePath>
+        <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+      </ResolvedFileToPublish>
+      <FileWrites Include="$(_XylemUIPublishRuntimeConfig)" />
+    </ItemGroup>
+  </Target>
 </Project>

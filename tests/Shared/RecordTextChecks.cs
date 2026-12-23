@@ -25,7 +25,7 @@ internal static class RecordTextChecks
     /// Gets the assemblies an app ships whose records have the form, each with its <c>RecordText</c>.
     /// </summary>
     internal static IReadOnlyList<string> Shipped { get; } =
-    ["XylemUI.Core", "XylemUI.Text", "XylemUI.Imaging", "XylemUI.Primitives", "XylemUI.Desktop", "XylemUI.Platform.Windows", "XylemUI.Theme.Fluent"];
+    ["XylemUI.Core", "XylemUI.Text", "XylemUI.Imaging", "XylemUI.Primitives", "XylemUI.Desktop", "XylemUI.DevTools", "XylemUI.Platform.Windows", "XylemUI.Theme.Fluent"];
 
     /// <summary>
     /// Gets the assemblies whose records keep the compiler's <c>ToString</c>: those that run inside the compiler, and those only
