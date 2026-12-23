@@ -11,7 +11,9 @@ namespace XylemUI;
 /// </remarks>
 public static class ActionRegistry
 {
-    // Internal for the tests that hold it while another thread reads the names (Issue #1781).
+    /// <summary>
+    /// The lock of the tables; internal for the tests that hold it while another thread reads the names (Issue #1781).
+    /// </summary>
     internal static readonly Lock Gate = new();
     private static readonly Dictionary<string, Func<IAction>> ByName = new(StringComparer.Ordinal);
     private static readonly Dictionary<Type, string> ByType = [];
