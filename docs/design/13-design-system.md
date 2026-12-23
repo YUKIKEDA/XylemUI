@@ -2080,6 +2080,12 @@ public sealed record CheckRowOptions
     3. 打って探すのは `textOf` の文字で、`TableOptions.TextOf` を渡すと `ArgumentException` にする（ツリーと同じく、文字は節から読む）
     4. a11y: 行は Row で、ツリーの項目と同じ Level・Expanded・兄弟の組の位置と数を持ち、子の行は親の行の下に入れ子にする（2 巡目の 11）。行の名前は表の行と同じで、`TableOptions.RowName`、無ければセルの名前をつなぐ（上の「行の名前」）。作っていない祖先の行は `textOf` の文字で書く。行の箱は役を書かない（表と同じ）ので、AccessKit では List の節として TreeGrid と行の間に残る。根の数はこの節に書く。役を None にすると箱が木から外れ、根の行の入れ子が切れる。Core に RowGroup の役を足して箱をその役にするかは、行 AX9 で決める（問い 5）
     5. 列のあるツリーには、チェック、上に残る祖先の行、使えない行が無い（`TableOptions` が持たない）
+  - **表の見た目の口（行 B4 の実装の 13c。提案（オーナーの確認待ち））:** 行の地・選んだ印・ホバー・罫線は行全体とセルの間に描くもので、列の `Header` と `Cell` の関数（アプリが渡す中身）からは描けない。そこで、ListBox とツリーが行の見た目の関数を受けるのと同じく、`TableOptions` に見た目の関数を 4 つ足す。どれも既定は null で、null の時は今と同じ形（行はセルの並びの箱、見出しのセルは中身とつまみの箱）にし、今の呼び出し側は変わらない。WinUI の TableView も、行と見出しの形をテンプレートで替えさせる（`controls/dev/TableView/TableView.xaml` 97〜268・276〜571 行目、見出しは `TableView.idl` の `ColumnHeaderStyle`）
+    1. `Row`（`Func<TableRowLook<T>, Element>?`）: 行を作る。`TableRowLook<T>` は `Item`（`IReadOnlySignal<T>`）・`IsSelected`（`IReadOnlySignal<bool>`）・`Cells`（セルの並びの要素）を持つ値の型で、返す要素は `Cells` を中に持つ。返した要素が行になり、フォーカス・疑似状態 `Selected`・役 Row・行の名前を受ける（関数が無い時の `Cells` と同じ）。列のあるツリーでも同じで、開け閉めのキーと Expanded の状態も返した要素が受ける
+    2. `Cell`（`Func<TableCellLook, Element>?`）: 本体のセルを作る。`TableCellLook` は `Content`（列の `Cell` が作った中身）・`Lead`（列のあるツリーの開閉の列で `Expander` が作った部分。ほかは null）・`IsLast`（その列が最後の列か、`IReadOnlySignal<bool>`）を持つ。返す要素は `Content` と `Lead` を中に持ち、役 Cell と列の番号を受ける。関数が無い時は今と同じく、`Lead` と `Content` を横に並べる。セルの余白を `Lead` の後に置けるように（WinUI は開閉の区画の後にセルの余白を置く。`TableViewRow.cpp` 1512〜1527・1623〜1636 行目）、`Lead` を `Content` と分けて渡す
+    3. `HeaderCell`（`Func<TableHeaderLook, Element>?`）: 見出しのセルを作る。`TableHeaderLook` は `Content`（列の `Header` が作った中身）・`Grip`（右の端のつまみ。幅 8 の、右の端に重ねて置いた箱）・`IsLast` を持つ。返す要素は `Content` と `Grip` を中に持ち、フォーカス・役 ColumnHeader・列のメニューを受ける。`Grip` は押している間、疑似状態 Pressed を持つ（§7 の押下の状態は、押した節とその祖先に付く）ので、テーマはドラッグの間だけ線を見せられる
+    4. `HeaderRow`（`Func<Element, Element>?`）: 見出しの行の箱（列の幅で切る箱）を包む。見出しの地と下の線を描く。返す要素は受けた箱を中に持つ
+    - `IsLast` は表に 1 つの「最後の列のキー」の計算から読む。見た目の関数が無い表は、この計算も、セルごとのシグナルも作らない。関数はどれも行かセルを作る時に 1 回だけ呼び、スクロールして作るものが変わらないフレームでは何も作らない（下の「測ること」の割り当て 0）
 
 - **FlipView（1 巡目の 18、2 巡目の 12 で決定）:** 横の `VirtualFor`（行が箱の内容の長さを取る内部の `VirtualOptions.FillsViewport`。実装の 10 の問い 59 で `FixedExtent` から替えた）の上に作り、Core のスナップでページの境目に止める。ボタンと矢印は `ScrollToIndex` で動かす。WinUI の FlipView は ScrollViewer に `MandatorySingle` を置き（`controls/dev/CommonStyles/FlipView_themeresources.xaml` 94・297 行目）、Flutter の `PageView` は `PageScrollPhysics` を使う（`widgets/page_view.dart` 567 行目）
   - 前と次のボタンは、ポインタが上にある時かフォーカスがある時だけ見せ、見せる時だけ a11y の木に載せ、Tab では止めない（WinUI の `FlipView_themeresources.xaml` 300〜303 行目、`FlipView_Partial.cpp` 1242〜1277 行目）。a11y の役は ListBox で、今のページを選ばれた項目にする
@@ -2261,21 +2267,22 @@ public sealed record CheckRowOptions
   | 値 | 値の中身 |
   | --- | --- |
   | 表の枠 | 太さ 1 の `colorNeutralStroke2`（WinUI は `DividerStrokeColorDefault`）、角 4（`ControlCornerRadius`。BX 24・27〜28 行目、BR 62 行目）。表の地は `colorSubtleBackground`（BR 12 行目） |
-  | 行の高さ | 32 以上（Standard。BR 195 行目）。セルの余白は横 12・縦 6、文字だけのセルは上 5・下 7（BR 199・203 行目）。文字は body1（14、BR 178 行目）。ほかの高さを選べるかは問い 3 |
+  | 行の高さ | 32 以上（Standard。BR 195 行目）。セルの余白は横 12・縦 6、文字だけのセルは上 5・下 7（BR 199・203 行目）。文字は body1（14、BR 178 行目）。提案（オーナーの確認待ち）: WinUI の `Density` と同じく 3 つの高さを `TableStyle.Density`（`TableDensity`） で選べる。Compact は 24 以上で余白は縦 2、Comfortable は 40 以上で縦 10、既定は Standard（BI 41〜47・323〜324 行目、BR 194〜204・207〜213 行目）。見出しの余白も同じ値を取る |
   | 行の地 | 行の端から横 3・縦 2 の内側、角 4（BX 8・502〜508 行目） |
   | 行の地の色 | 普段 `colorSubtleBackground`、ホバー `colorSubtleBackgroundHover`、押下 `colorSubtleBackgroundPressed`。選んだ行は `colorSubtleBackgroundHover`、そのホバーは `colorSubtleBackgroundPressed`、その押下は `colorSubtleBackgroundHover`（BR 12〜18 行目）。文字はどの状態も `colorNeutralForeground1`（BR 25〜30 行目） |
-  | 選んだ印 | WinUI は、行の地と同じ内側に、太さ 1・角 4 の `AccentFillColorDefault`（`colorCompoundBrandBackground`）の枠を 83 ms で出す（BX 383〜401・561〜568 行目、BR 21 行目）。左の短い棒は無い。13a の問い 1 の「左の短い棒」とどちらにするかは問い 1 |
+  | 選んだ印 | WinUI は、行の地と同じ内側に、太さ 1・角 4 の `AccentFillColorDefault`（`colorCompoundBrandBackground`）の枠を 83 ms で出す（BX 383〜401・561〜568 行目、BR 21 行目）。左の短い棒は無い。決定（[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7977088267)）: 表と列のあるツリーは、この薄い地と細い枠にする。一覧とツリーは左の短い棒のまま（13a の問い 1）。棒と同じく、出る時は 83 ms で現れ、押しても縮めない（枠に押下の形は無い。BX 423〜442 行目） |
   | 見出し | 地は `colorSubtleBackground`、文字は `colorNeutralForeground2` の 14・Regular（BR 34〜35・180・182 行目）、余白は横 12・縦 6（BR 208 行目）。並べ替えのできない見出しは、ホバーでも押下でも変わらない（BH 301〜315 行目）。XylemUI の表にはまだ並べ替えが無い（行 DG1）ので、見出しは状態で変わらない。外の端の見出しの角は 4（BR 189〜191 行目） |
   | 見出しの線 | 見出しの行の下に太さ 1、見出しの間に太さ 1 の縦の線を、`colorNeutralStroke2` で引く（BX 58〜62・254〜260 行目、BR 36 行目）。縦の線は罫線の設定にかかわらず引き、外の枠に重なる最後の線だけを引かない（BV 1625〜1642 行目） |
-  | 罫線 | 既定は All で、行の下の横の線とセルの間の縦の線を、太さ 1 の `colorNeutralStroke2` で引く（BI 31〜37・300〜301 行目、BX 290 行目、BR 61 行目）。外の枠に重なる最後の線は引かない（BW 2437〜2528 行目、BV 1742〜1803 行目）。選べるようにするかは問い 4 |
-  | 列の幅のつまみ | 幅 8（BR 187 行目）。ドラッグしている間だけ、見出しの右の端に太さ 1 の線を出す（GX 29〜56 行目、GR 9 行目）。WinUI の色は `ControlStrongStrokeColorDefault`（GR 15 行目）で、写す先のトークンは問い 5 |
+  | 罫線 | 既定は All で、行の下の横の線とセルの間の縦の線を、太さ 1 の `colorNeutralStroke2` で引く（BI 31〜37・300〜301 行目、BX 290 行目、BR 61 行目）。外の枠に重なる最後の線は引かない（BW 2437〜2528 行目、BV 1742〜1803 行目）。提案（オーナーの確認待ち）: `TableStyle.GridLines`（`TableGridLines`） で WinUI の 4 つ（All・Horizontal・Vertical・None）を選べ、既定は All。`TableStyle.Banded` で 1 行おきの地を `colorSubtleBackgroundPressed`（WinUI は `SubtleFillColorTertiary`、BR 13・240〜242 行目）にし、`TableStyle.Borderless` で外の枠を消す（BR 63・244〜246 行目）。外の枠が無い時は、最後の線も引く（BV 1745〜1750 行目）。XylemUI は最後の列の縦の線を、その列が表の端に届かない時も引かない（WinUI は届かない時は引く。BV 1742〜1803 行目。届いたかを読むには、行のレイアウトの後の位置が要る） |
+  | 列の幅のつまみ | 幅 8（BR 187 行目）。ドラッグしている間だけ、見出しの右の端に太さ 1 の線を出す（GX 29〜56 行目、GR 9 行目）。WinUI の色は `ControlStrongStrokeColorDefault`（GR 15 行目）。提案（オーナーの確認待ち）: Fluent 2 の太い線の `colorNeutralStrokeAccessible` に写す。見せるのはドラッグの間（つまみの疑似状態 Pressed）だけで、キーボードで幅を変えるモードでは出さない（WinUI もフォーカスを見出しに置き、つまみには出さない。GX 8〜11 行目） |
   | 開け閉めの印（列のあるツリー） | 字下げの後の、幅 24 の区画の中央に、ツリーと同じ `ChevronRight12Regular` と `ChevronDown12Regular` を 12 で描く（BX 270・532〜545 行目。WinUI は E76C と E70D）。子の無い行も区画の幅を残す（BX 486〜492 行目）。字下げは深さ 1 つにつき 16（BX 274 行目。13a の問い 3） |
   | フォーカスの輪 | 行に置く（セルにはフォーカスを置かない。上の「表」の 1 巡目の 17）。一覧とツリーと同じく、地の周りに描く |
   | ハイコントラスト | 表の地と見出しは Window の地に WindowText、線と罫線と枠は GrayText（BR 122・144〜146・171〜172 行目）。行はどの状態でも地を塗らず、ホバー・押下・選んだ行は枠だけを Highlight で、選んだ行のホバーと押下は ButtonText で描く（BX 304〜334 行目、BW 1375〜1384 行目）。つまみの線は Highlight（GR 22 行目） |
 
   - 表にはグループも、使えない行の設定も無い。並べ替えの印と固定した列の境目は、その仕組みが出る行で決める
+  - Fluent の関数（提案（オーナーの確認待ち））: `Fluent.Table` と `Fluent.TreeTable` は、Primitives の `Table` と `TreeTable` と同じ引数に、最後の `TableStyle? style` を足す。`TableStyle` は `Density`・`GridLines`・`Banded`・`Borderless` を持つ。テーマは `TableOptions` の `Row`・`Cell`・`HeaderCell`・`HeaderRow` と、列のあるツリーの `Expander` と、スクロールバーを渡す。アプリが options で渡した値は、テーマの既定より優先する（一覧とツリーと同じ）
 
-- **見た目の口:** Primitives の部品は見た目を持たない（§13.1）。アプリが見た目を渡す所は、ListBox・ツリー・列で階層を見せる一覧の `row`、グループの `groupHeader`、表の列の `Header` と `Cell`、FlipView の `page` と `FlipViewOptions.Button`、PropertyGrid の項目の `Editor` である。選ばれた行の塗りは疑似状態 `Selected` で、行の構造を変える値は見え方の record のシグナルの欄で渡す（3 巡目の 4 で決定、[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7457329843)）
+- **見た目の口:** Primitives の部品は見た目を持たない（§13.1）。アプリが見た目を渡す所は、ListBox・ツリー・列で階層を見せる一覧の `row`、グループの `groupHeader`、表の列の `Header` と `Cell`（セルの中身）、表と列のあるツリーの `TableOptions.Row`・`Cell`・`HeaderCell`・`HeaderRow`（行とセルと見出しの形。上の「表の見た目の口」、提案（オーナーの確認待ち））、FlipView の `page` と `FlipViewOptions.Button`、PropertyGrid の項目の `Editor` である。選ばれた行の塗りは疑似状態 `Selected` で、行の構造を変える値は見え方の record のシグナルの欄で渡す（3 巡目の 4 で決定、[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7457329843)）
 - **options の record の `ToString`:** 上の options の record と見え方の record struct は、§0.1「record の文字」の形の `ToString` を書く（行 TH3）
 - **スレッド:** 部品の関数と `SelectionModel<TKey>` の書く口は、UI スレッドで呼ぶ（§2.12）。ほかのスレッドで読み込んだ子は、メッセージで UI スレッドへ渡してからシグナルに書く
 - **設計の PR で測ったこと（1 巡目の前提の 2 つ、1 巡目の 15、2 巡目の 1。記録は `docs/benchmarks/b4-design.md`）:** NativeAOT の Release で、論理プロセッサ 2 に固定し、比べる形を交互に流した。範囲は各回の中央値の最小〜最大である。場面は作業用で、`main` には入れていない（ブランチ `spike/1095-b4-measure`）
@@ -2345,7 +2352,7 @@ public sealed record CheckRowOptions
   13. Theme.Fluent: 全部の部品の見た目と golden、Narrator での実機の確認。6 つの PR に分ける（実装の 13 の問い、[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7947556660)）
       - 13a: ListBox と GridView（グループの見出し、囲んで選ぶ四角、並べ替えの動きを含む）
       - 13b: ツリー
-      - 13c: 表と列のあるツリー
+      - 13c: 表と列のあるツリー。先に Primitives の見た目の口（上の「表の見た目の口」）を 1 つの小さな PR で足し、見た目の PR をその上に重ねる（提案（オーナーの確認待ち））
       - 13d: 列で階層を見せる一覧
       - 13e: FlipView
       - 13f: PropertyGrid と設定の行
