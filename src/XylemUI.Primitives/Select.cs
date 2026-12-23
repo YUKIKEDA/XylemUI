@@ -593,7 +593,17 @@ public static partial class Primitive
             float viewport = _tree.Nodes.GetRef(_list).Layout.Rect.Height;
             if (_virtual is { } rows)
             {
-                return Math.Max(1, Math.Abs(rows.IndexAt(rows.PositionOf(at) + (step * viewport)) - at));
+                float target = rows.PositionOf(at) + (step * viewport);
+                int found = rows.IndexAt(target);
+
+                // Above, the row at that position fits only when it starts there: one that starts before it is cut, so a page up goes to
+                // the row after it, and moves by as many rows as a page down. Half a pixel is for positions that are sums of heights.
+                if (step < 0 && rows.PositionOf(found) + 0.5f < target)
+                {
+                    found++;
+                }
+
+                return Math.Max(1, Math.Abs(found - at));
             }
 
             float row = Math.Max(1, _tree.Nodes.GetRef(_rows[at]).Layout.Rect.Height);

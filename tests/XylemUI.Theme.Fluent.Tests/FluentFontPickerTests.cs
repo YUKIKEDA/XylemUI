@@ -10,8 +10,8 @@ using NodeHandle = XylemUI.Handle<XylemUI.UiNode>;
 namespace XylemUI.Theme.Fluent.Tests;
 
 // The Fluent font picker (row B2b, design §13.1, "フォントの選択（FontPicker）"): the select's box and list with each family's name in its own
-// font, or with a sample. The machine has a family with a font of letters ("App Sans"), one of icons alone ("Icons", the Fluent icons,
-// whose U+E700 to U+E703 are the sample), and others the test font draws, which have no file and so no sample.
+// font, or with a sample. The machine has a family with a font of letters ("App Sans"), one of icons alone ("Icons", four
+// shapes at U+E700 to U+E703, which are the sample), and others the test font draws, which have no file and so no sample.
 public sealed class FluentFontPickerTests
 {
     private const string Icons = "\uE700\uE701\uE702\uE703";
@@ -27,7 +27,7 @@ public sealed class FluentFontPickerTests
     private static readonly Dictionary<string, string> Files = new()
     {
         ["App Sans"] = Path.Combine(AppContext.BaseDirectory, "Fonts", "XylemUITestApp-Regular.ttf"),
-        ["Icons"] = Path.Combine(AppContext.BaseDirectory, "Fonts", "FluentSystemIcons-Regular.ttf"),
+        ["Icons"] = Path.Combine(AppContext.BaseDirectory, "Fonts", "XylemUITestIcons.ttf"),
     };
 
     /// <summary>

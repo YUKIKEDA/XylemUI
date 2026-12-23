@@ -180,6 +180,41 @@ public sealed class FontPickerTests
     }
 
     /// <summary>
+    /// PageUp moves by as many rows as PageDown in a list whose height is no whole number of rows.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - 300 families "F000" to "F299", rows 20 high, the list at most 210 high (ten rows and a half); the value F150.
+    ///
+    /// Steps:
+    /// - Open the list; press PageDown, then PageUp, then PageUp again, settling after each, and read the focused row.
+    ///
+    /// Expected:
+    /// - F160, F150, F140.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Pages_OfAListWithARowCut_MoveByTheRowsThatFit()
+    {
+        await using Picker picker = await Picker.StartAsync(
+            Signal.Create<string?>("F150"),
+            Many(),
+            "en",
+            new FontPickerOptions { MaxDropDownHeight = 210 }
+        );
+        picker.Open();
+        var seen = new List<string?>();
+        foreach (Key key in new[] { Key.PageDown, Key.PageUp, Key.PageUp })
+        {
+            _ = picker.App.Keyboard.Press(key);
+            _ = picker.App.PumpAndSettle();
+            seen.Add(picker.FocusedName());
+        }
+
+        Assert.Equal(["F160", "F150", "F140"], seen);
+    }
+
+    /// <summary>
     /// With the list open, a frame that changes nothing, and the keys that move among the rows made, allocate nothing.
     /// </summary>
     /// <remarks>
