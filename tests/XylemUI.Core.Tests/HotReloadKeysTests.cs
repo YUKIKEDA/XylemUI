@@ -190,7 +190,7 @@ public sealed class HotReloadKeysTests(UiThreadFixture ui)
             Signal<int> remade = rows["b"];
             scene.Rebuild(Root);
 
-            foreach (string item in new[] { "a", "b", "c" })
+            foreach (string item in first.Keys)
             {
                 Assert.Same(first[item], reordered[item]);
                 Assert.Same(first[item], moved[item]);
@@ -227,7 +227,7 @@ public sealed class HotReloadKeysTests(UiThreadFixture ui)
                 Column()
                     .For(items, row =>
                     {
-                        rows[row] = Count([]);
+                        rows[row.Get()] = Count([]);
                         return Box();
                     });
 
