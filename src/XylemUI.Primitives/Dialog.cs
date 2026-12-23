@@ -56,6 +56,26 @@ public sealed record DialogOptions
     /// (design §13.1, "The dialog and flyout group", "Size").
     /// </summary>
     public float? Margin { get; init; }
+
+    /// <summary>
+    /// Gets the distance from the window's top edge to the surface's, in logical pixels; <see langword="null"/>, the default, centers
+    /// the surface. The command palette's surface keeps its top edge as its list grows and shrinks (design §13.1, "The command
+    /// palette", question 13-7).
+    /// </summary>
+    internal float? Top { get; init; }
+
+    /// <summary>
+    /// Gets what reads the room to the window's left and right edges while the dialog is open, in place of <see cref="Margin"/> there;
+    /// <see langword="null"/>, the default, keeps the margin. The command palette is as wide as a narrow window (question 13-10).
+    /// </summary>
+    internal Func<float>? Sides { get; init; }
+
+    /// <summary>
+    /// Gets what gives the dialog's name to assistive technology in the window's locale while no title names it;
+    /// <see langword="null"/>, the default, is the primitives' "Dialog" or "Alert". The command palette is named by the text its empty
+    /// field shows (question 13-8).
+    /// </summary>
+    internal Func<PrimitiveStrings, string>? Label { get; init; }
 }
 
 /// <content>
@@ -163,7 +183,8 @@ public static partial class Primitive
         );
     }
 
-    // The backdrop fills the popup, inside the margin, and centers the surface, which holds the content and is at most the room left.
+    // The backdrop fills the popup, inside the margin, and centers the surface, or puts it at the options' distance from the top; the
+    // surface holds the content and is at most the room left.
     // The surface takes the pointer, so that a press on it is not a press on the backdrop, which the root's hit region is (design §7.3,
     // "Closing"). The surface is the dialog's root: its role, its relations, and its keys.
     private static Element Backdrop(
@@ -196,6 +217,7 @@ public static partial class Primitive
         );
         root.Attach(surface.Node);
         DialogKind kind = dialog.Kind;
+        Func<PrimitiveStrings, string>? label = dialog.Label;
         NodeHandle node = surface.Node;
         _ = Effect.Create(() =>
         {
@@ -206,7 +228,10 @@ public static partial class Primitive
                 {
                     Role = kind == DialogKind.Alert ? SemanticsRole.AlertDialog : SemanticsRole.Dialog,
                     States = SemanticsStates.Modal,
-                    Name = kind == DialogKind.Alert ? text.AlertDialogLabel : text.DialogLabel,
+                    Name =
+                        label is not null ? label(text)
+                        : kind == DialogKind.Alert ? text.AlertDialogLabel
+                        : text.DialogLabel,
                 }
             );
         });
@@ -216,7 +241,7 @@ public static partial class Primitive
             .JustifyContent(
                 side switch
                 {
-                    null => JustifyContent.Center,
+                    null => dialog.Top is null ? JustifyContent.Center : JustifyContent.FlexStart,
                     DrawerSide.Start => JustifyContent.FlexStart,
                     _ => JustifyContent.FlexEnd,
                 }
@@ -228,9 +253,19 @@ public static partial class Primitive
             {
                 Width = Length.Percent(1),
                 Height = Length.Percent(1),
-                Padding = EdgeInsets.All(margin),
+                Padding = EdgeInsets.All(margin) with { Top = LengthPercentage.Px(dialog.Top ?? margin) },
             }
         );
+
+        if (dialog.Sides is { } sides)
+        {
+            _ = Effect.Create(() =>
+            {
+                var side = LengthPercentage.Px(sides());
+                LayoutStyle style = tree.Nodes.GetRef(backdrop.Node).Layout.Style;
+                tree.SetStyle(backdrop.Node, style with { Padding = style.Padding with { Left = side, Right = side } });
+            });
+        }
 
         // Outside the surface is the backdrop, where the window's title bar still works (design §6.0.2, "モーダルのポップアップ").
         PopupBlock block = PopupBlock.Building!;
@@ -268,19 +303,7 @@ public static partial class Primitive
         return backdrop;
     }
 
-    // The first focusable node of the dialog takes the focus; with none, the focus behind it is emptied, so that no key goes to a
-    // node the dialog covers.
-    private static void FocusContent(UiTree tree)
-    {
-        if (tree.Focus.MoveToTabEnd(last: false))
-        {
-            return;
-        }
-
-        NodeHandle focused = tree.Focus.Focused;
-        if (tree.Nodes.IsAlive(focused))
-        {
-            tree.Focus.Lose(focused);
-        }
-    }
+    // The first focusable node of the dialog takes the focus; with none, the focus stays empty, as the dialog's modal scope left it when it
+    // opened (design §7.2, IsModal).
+    private static void FocusContent(UiTree tree) => _ = tree.Focus.MoveToTabEnd(last: false);
 }

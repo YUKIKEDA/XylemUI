@@ -19,10 +19,10 @@ public sealed unsafe class Font : IDisposable
 {
     private static int _nextId;
 
-    // The bytes the libraries read: a pinned copy, or a read-only view of a mapped file.
-    private readonly byte[]? _data;
+    // The bytes the libraries read: a read-only view of a mapped file, or a pinned copy, dropped at Dispose.
     private readonly MemoryMappedFile? _mapping;
     private readonly MemoryMappedViewAccessor? _view;
+    private byte[]? _data;
     private byte* _bytes;
     private int _length;
     private bool _acquired;
@@ -104,23 +104,36 @@ public sealed unsafe class Font : IDisposable
     {
         ArgumentNullException.ThrowIfNull(path);
         ArgumentOutOfRangeException.ThrowIfNegative(faceIndex);
-        long length = new FileInfo(path).Length;
-        if (length == 0)
-        {
-            throw new ArgumentException("The font file is empty.", nameof(path));
-        }
 
-        MemoryMappedFile mapping = MemoryMappedFile.CreateFromFile(path, FileMode.Open, null, 0, MemoryMappedFileAccess.Read);
+        // The length is read from the handle that is mapped, which lets no one else write the file, so the file cannot shrink
+        // between the two (Issue #1174).
+        var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        MemoryMappedFile? mapping = null;
         MemoryMappedViewAccessor? view = null;
         try
         {
+            long length = file.Length;
+            if (length == 0)
+            {
+                throw new ArgumentException("The font file is empty.", nameof(path));
+            }
+
+            mapping = MemoryMappedFile.CreateFromFile(file, null, 0, MemoryMappedFileAccess.Read, HandleInheritability.None, leaveOpen: false);
             view = mapping.CreateViewAccessor(0, 0, MemoryMappedFileAccess.Read);
             return new Font(Path.GetFullPath(path), mapping, view, length, faceIndex);
         }
         catch
         {
             view?.Dispose();
-            mapping.Dispose();
+            if (mapping is null)
+            {
+                file.Dispose();
+            }
+            else
+            {
+                mapping.Dispose();
+            }
+
             throw;
         }
     }
@@ -166,6 +179,11 @@ public sealed unsafe class Font : IDisposable
             return new ReadOnlySpan<byte>(_bytes, _length);
         }
     }
+
+    /// <summary>
+    /// Gets the pinned copy of the bytes a font made from bytes in memory holds: tests check that it goes with the font.
+    /// </summary>
+    internal byte[]? PinnedBytes => _data;
 
     /// <summary>
     /// Gets the font's units per em; shaped advances and offsets are in these units.
@@ -253,6 +271,9 @@ public sealed unsafe class Font : IDisposable
 
         _view?.Dispose();
         _mapping?.Dispose();
+
+        // A cache keyed by the font (a glyph atlas) may keep the font after it is disposed, but not its bytes.
+        _data = null;
     }
 
     // Opens HarfBuzz over bytes that stay valid until Dispose, and returns the family name.

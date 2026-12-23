@@ -1,5 +1,6 @@
 using XylemUI;
 using XylemUI.Primitives;
+using XylemUI.Theme.Fluent;
 using static XylemUI.Elements;
 
 namespace Table;
@@ -7,7 +8,7 @@ namespace Table;
 /// <summary>
 /// The app of the check of row B4's table with a screen reader (design §13.1, "Table"; Issue #1460): a table of four files with the
 /// columns Name, Kind, and Size, one of whose sizes is empty, so that what a screen reader reads at each row can be compared with the
-/// rows' cells.
+/// rows' cells. The table is the Fluent one (row B4's 13c), so that the check also reads the rows through the theme's looks.
 /// </summary>
 public static class TableApp
 {
@@ -27,12 +28,12 @@ public static class TableApp
     public static Element Root() => Column(Files(new SelectionModel<string>(SelectionMode.Single)).Width(420).Height(200)).Padding(24);
 
     /// <summary>
-    /// Makes the table of the files: a header and a cell of text in each column, 140 wide.
+    /// Makes the Fluent table of the files: a header and a cell of text in each column, 140 wide.
     /// </summary>
     /// <param name="selection">The selection of the rows, by the files' names.</param>
     /// <returns>The table.</returns>
     public static Element Files(SelectionModel<string> selection) =>
-        Primitive.Table(
+        Fluent.Table(
             Signal.Create<IReadOnlyList<FileRow>>(Rows),
             static file => file.Name,
             Signal.Create<IReadOnlyList<TableColumn<FileRow, string>>>([
@@ -43,9 +44,9 @@ public static class TableApp
             selection
         );
 
-    // A column of text from a file, under a header of the column's key.
+    // A column of text from a file, under a header of the column's key; the Fluent table pads the cells and the headers.
     private static TableColumn<FileRow, string> TextColumn(string key, Func<FileRow, string> text) =>
-        new(key, () => Box(Text(key)).Padding(8, 4), item => Box(Text(() => text(item.Get()))).Padding(8, 4), Signal.Create(ColumnWidth.Fixed(140)));
+        new(key, () => Text(key), item => Text(() => text(item.Get())), Signal.Create(ColumnWidth.Fixed(140)));
 
     /// <summary>
     /// A row of the table: a file.

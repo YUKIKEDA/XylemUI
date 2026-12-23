@@ -248,7 +248,8 @@ public sealed class InputReentrancyTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A drag source that counts its reads; the keymap has <c>ctrl-k</c> and <c>ctrl-k ctrl-t</c>.
+    /// - A drag source that counts its reads; the keymap has <c>ctrl-k</c> with no action and <c>ctrl-k ctrl-t</c> for an action
+    ///   (a longer row with no action keeps no key).
     ///
     /// Steps:
     /// - Touch down on the source; press Ctrl+K. Close the window, and settle.
@@ -277,7 +278,7 @@ public sealed class InputReentrancyTests
         {
             _ = app.PumpAndSettle();
             _ = app.Keymap.Bind("ctrl-k", null);
-            _ = app.Keymap.Bind("ctrl-k ctrl-t", null);
+            _ = app.Keymap.Bind("ctrl-k ctrl-t", new Later());
             int before = app.Time.PendingTimers;
             Touch(app, PointerInputKind.Down, 50, 0);
             Assert.True(app.Keyboard.Press(Key.K, KeyModifiers.Control));
@@ -292,6 +293,8 @@ public sealed class InputReentrancyTests
             Assert.Equal(0, reads);
         }
     }
+
+    private sealed class Later : IAction;
 
     private static bool Has(HeadlessApp app, Element element, PseudoState state) => (app.Tree.Nodes.GetRef(element.Node).Pseudo & state) == state;
 
