@@ -130,7 +130,7 @@ public sealed record SelectOptions<T>
 - **置き場所:** 既定は、出すときのポインタの位置の 20 px 下（`PopupPlacement.AtPoint`）。Avalonia は既定がポインタの位置で、縦に 20 px ずらす（`ToolTip.cs` 42・54 行目）。GPUI もポインタの位置から (1, 1) に出す（`window.rs` 3816〜3817 行目）。Flutter は、アンカーの中心の 24 px 下に出す（`material/tooltip.dart` 389 行目）。はみ出したときの反転とスライドは §7.3 の「置き場所」のまま。`TooltipOptions.Placement` を渡したときは、ポインタでなくアンカーに対して置き、ポインタでもタッチとペンの長押しでも同じ場所に出す
 - **ポップアップの形:** Tooltip のポップアップは一時のポップアップ（`PopupOptions.IsTooltip`、§7.3「入れ子」）である。フォーカスのスコープを積まず、開くときに兄弟のポップアップを閉じない。ほかのポップアップ（メニュー、Select、ダイアログ）が開くと閉じる。Tooltip はそれらの前置きの案内なので、開いたものの上に残さない。積むと、Tooltip が出ている間 Tab が空のスコープで回る。兄弟を閉じると、メニューの項目の Tooltip が、その項目のサブメニューを閉じる。Avalonia の Tooltip も、フォーカスを取らない（`ToolTip.cs` 435〜438 行目、`TakesFocusFromNativeControl = false`）
 - **テーマの見た目（決定（[行 B6 の答え (a)](https://github.com/YUKIKEDA/XylemUI/issues/1302#issuecomment-7863042019)））:** Primitives の `Tooltip` は、呼んだ所で `Primitive.TooltipFrame`（`Context<Func<Element, Element>?>`、既定は null）を引き、値があれば、出すたびに作った中身をその関数に渡し、返った要素を出す。null なら中身をそのまま出す（中身が見た目である）。テーマは根でこの関数を配り、アプリのツールチップも、部品が自分で作るツールチップ（戻るボタン、コマンドバーの「その他」、タブの帯の閉じるボタンとスクロールのボタン）も、テーマの板に載る。WinUI も、ToolTip でない中身をいつもテーマの ToolTip で包む（`dxaml/xcp/dxaml/lib/ToolTipService_Partial.cpp` 537〜571 行目の `ConvertToToolTip` が、`ctl::make<ToolTip>` を作り、`put_Content` で中身を入れる）。関数を引くのは `Tooltip` を呼ぶ時だけで、出すたびに引かず、フレームの道は変わらない。Theme.Fluent の形は、下の行 B6 の「Fluent のツールチップ」に書く。退けた案: 部品ごとの options にツールチップの中身の口を足す（口が部品の数だけ増え、アプリのツールチップには効かない）
-- **フォーカスとタッチ:** キーボードのフォーカスでは出さない（3 つとも出さない）。タッチとペンの長押しで、待たずに出し、離したら隠す（GPUI の `div.rs` 3759〜3790 行目。Flutter も長押しで出す）。長押しは、タッチかペンの押下が、押した所から §7 の「タッチとペンのドラッグ」の閾値（18 論理画素）を超えて動かずに 500 ms 続くことで、Tooltip が自分で判定する（Flutter の `kLongPressTimeout` は 500 ms、`gestures/constants.dart` 29 行目。GPUI の `long_press_duration` も 500 ms、`gpui/src/gestures.rs` 138 行目）。Core の長押しの判定（`WindowInput.DragDrop.cs` 17 行目の 500 ms）は、ドラッグの元の上のタッチとペンの押下だけに働く DD1 の内部のもので、部品からは使えない。そこで Tooltip は自分の判定を持つ。行 B1 の長押しで働くボタンは、自分の `Delay`（既定 3000 ms）を窓の時計で数え、Tooltip と判定を分け合わない。そのボタンの押下では Tooltip の長押しの判定を始めず、ボタンは押されている間、自分の Tooltip を出さない（Issue #996 でオーナーが決定。Grill の 7 巡目の「Core の判定にそろえる」を改めた。§13.1「ボタンの組」）。Tooltip がそれを知る仕組みは、§13.1「ボタンの組」の「長押しで働くボタン」の「Tooltip の仕組み」に書く（PR #997 の問い 28 で決定）。Disabled のアンカーには出さない（Avalonia の `ShowOnDisabled` の既定は false、`ToolTip.cs` 76 行目）
+- **フォーカスとタッチ:** キーボードのフォーカスでは出さない（3 つとも出さない）。タッチとペンの長押しで、待たずに出し、離したら隠す。押下の `Cancel`（スクロールがタッチを取った時、窓がキャプチャを失った時）も、離した時と同じに扱う。後に Up が来ないからである（Issue #1183）（GPUI の `div.rs` 3759〜3790 行目。Flutter も長押しで出す）。長押しは、タッチかペンの押下が、押した所から §7 の「タッチとペンのドラッグ」の閾値（18 論理画素）を超えて動かずに 500 ms 続くことで、Tooltip が自分で判定する（Flutter の `kLongPressTimeout` は 500 ms、`gestures/constants.dart` 29 行目。GPUI の `long_press_duration` も 500 ms、`gpui/src/gestures.rs` 138 行目）。Core の長押しの判定（`WindowInput.DragDrop.cs` 17 行目の 500 ms）は、ドラッグの元の上のタッチとペンの押下だけに働く DD1 の内部のもので、部品からは使えない。そこで Tooltip は自分の判定を持つ。行 B1 の長押しで働くボタンは、自分の `Delay`（既定 3000 ms）を窓の時計で数え、Tooltip と判定を分け合わない。そのボタンの押下では Tooltip の長押しの判定を始めず、ボタンは押されている間、自分の Tooltip を出さない（Issue #996 でオーナーが決定。Grill の 7 巡目の「Core の判定にそろえる」を改めた。§13.1「ボタンの組」）。Tooltip がそれを知る仕組みは、§13.1「ボタンの組」の「長押しで働くボタン」の「Tooltip の仕組み」に書く（PR #997 の問い 28 で決定）。Disabled のアンカーには出さない（Avalonia の `ShowOnDisabled` の既定は false、`ToolTip.cs` 76 行目）
 - **Select の箱:** 箱はフォーカスでき、選ばれている値を `item(value)` で作って中に見せる。値が変わったら作り直す。値が `options` に無いときも、その値を `item` で見せる。箱は見た目を付けない（§13.1）。一覧が開いている間、フォーカスは一覧の行へ移るので、箱の `Focused` の見た目は消える。開いている箱は `.Open(PaintStyle)` で示す（§7.3「アンカーの Open」、行 P02d4）
 - **一覧の見た目（P02d2 の 2 つ目の PR で決めた）:** 一覧の行は、`item(option)` が作る要素そのもので、部品が包まない。行はフォーカスでき、使えない選択肢の行は Disabled なので、行の見た目はアプリが `item` の `.Hovered`・`.Focused`・`.Disabled` で付ける。箱の中の要素はフォーカスできないので、`.Focused` の見た目は出ない。一覧全体の見た目（背景・枠・余白）は `SelectOptions.Panel` で付ける。設計の最初の版の API では、アプリが一覧の背景も行の強調も付けられなかった。§13.1 のメニューは `panel` が見た目で、同じ考え方である
 - **閉じているときのキー**（Avalonia の `ComboBox.cs` 258〜292 行目。Windows の標準のコンボボックスも同じ）:
@@ -401,7 +401,7 @@ public static class Fluent
   | Button・ToggleButton・Switch | Enter・Space | 決定。§7「ボタンのキー（K1b）」のまま。ToggleButton と Switch は値を変えてからクリックを呼ぶ | 部品のハンドラ（今のまま） |
   | HyperlinkButton | Enter | 決定。§7「ボタンのキー（K1b）」の Enter のまま | 部品のハンドラ（今のまま） |
   | HyperlinkButton | Space | 問い 15 で決定。Button と同じく働く（下の「HyperlinkButton の Space」） | 部品のハンドラ |
-  | RepeatButton | Space | 決定。Down で押し、繰り返しを始める。Up で止め、1 回も繰り返していなければ 1 回呼ぶ | 部品のハンドラ |
+  | RepeatButton | Space | 決定。Down で押し、繰り返しを始める。Up で止め、1 回も繰り返していなければ 1 回呼ぶ。提案（オーナーの確認待ち、Issue #1183）: ポインタで押している間の Space は何もせず、Space で押している間のポインタの押下は遅れを始め直さない。先に押した方だけが効く。後から押した方は、離しても、クリックになっても、先の押下と押した見た目を終わらせない。HoldButton も同じである | 部品のハンドラ |
   | RepeatButton | Enter | 決定。Down とその繰り返しごとに 1 回呼ぶ | 部品のハンドラ |
   | 長押しで働くボタン | Space | 決定。Down で進み始め、Up で、働く前なら 0 に戻る | 部品のハンドラ |
   | DropDownButton | Enter・Space | 決定。開閉する（ボタンのクリック）。キーで開いた時は、ポップアップの中の最初のフォーカスできるノードにフォーカスし、押下で開いた時はフォーカスを動かさない（問い 13 で決定。メニューバーの Enter・Space と、`SubmenuItem` の押下と同じ）。アプリが `isOpen` を書いた時と、支援技術の Expand で開いた時も動かさない（PR #1061 の問い 4、オーナーが決定、https://github.com/YUKIKEDA/XylemUI/pull/1061#issuecomment-7435407296 ） | 部品のハンドラ |
@@ -1037,7 +1037,7 @@ public static partial class PrimitiveKeyBindings
 - **選べない節のチェック（[決定](https://github.com/YUKIKEDA/XylemUI/pull/1606#issuecomment-7978007153)）:** 複数を選ぶ形で親のチェックを切り替えても、選べない節（`IsEnabled` が `false`）のチェックは変えない。選べない節の下の節にも、親の切り替えは届かない。親の状態は、選べる子だけで数える。選べない節と、子がすべて選べない節の状態は、その節のキーがチェックの集合にあるかで決める。親を外しても、チェックされた選べない子はそのまま残り、箱にはそのタグが出る（× は付かない）。Ant Design の形である（rc-tree-select v5.27.0 が使う rc-tree v5.13.1 の `src/utils/conductUtil.ts`。付ける時は 47〜53 行目、外す時は 119〜131 行目で、選べない子を飛ばす。親の状態は 58〜89 行目・135〜162 行目で、選べない子を除いて数え、選べない親は数えない）。行 B4 のツリーの `LinkChecks` は、この行では変えない
 - **開いた時のフォーカス（提案（オーナーの確認待ち））:** 検索を使わない形では、開くとフォーカスがツリーに入る。1 つを選ぶ形では値の行、それ以外は最初の行である。行 B1 の Select が値の行にフォーカスを置く形と同じである。値の節が閉じた節の下にある時は、その祖先を開いてから開く（別の案は、Ant のように祖先を開かず、最初の行に置く形。rc-tree-select は値の行へスクロールするだけで、`OptionList.tsx` 99〜103 行目、閉じた節の下の行は見えない）。
 - **箱に出すもの（[決定（13）](https://github.com/YUKIKEDA/XylemUI/issues/1595#issuecomment-7973326363)で決定。設定の名前は提案（オーナーの確認待ち））:** 1 つを選ぶ形の箱は、既定で値の節の文字を出す。アプリは、設定の関数（`Label`）で、出すものを替えられる。Ant の TreeSelect は `treeNodeLabelProp`（`tree-select/index.en-US.md` 90 行目）で出す項目を替え、Select は `labelRender`（`select/index.en-US.md` 132 行目）で出すものを関数で作る。XylemUI は、Select の形の関数にする。複数を選ぶ形で `MaxTags` を超えた分は、部品が「+3」の形で出す（文言 `treeSelectMoreTagsLabel`。Ant の `maxTagPlaceholder` の既定と同じ）。タグは横に並べる。
-- **名前の付け方（提案（オーナーの確認待ち））:** 検索を使わない形では、アプリが箱に付けた名前が ComboBox の名前になる。検索を使う形では、ComboBox は箱の中の欄なので、名前はフォームの欄（行 B12 の `Field`）のラベルで付ける。行 B9 の枠付きの TextField や NumberBox と同じである。
+- **名前の付け方（提案（オーナーの確認待ち））:** 検索を使わない形では、アプリが箱に付けた名前が ComboBox の名前になる。検索を使う形では、ComboBox は箱の中の欄なので、名前はフォームの欄（行 B12 の `Field`）のラベルで付ける。行 B9 の枠付きの TextField や NumberBox と同じである。選んである項目は、名前か値で読み上げに伝える（§4.4.1「選択の箱の値」）。
 
 ```csharp
 namespace XylemUI.Primitives;
@@ -4049,8 +4049,9 @@ PR #1489 の問い 1〜5 は、2026-12-20 にオーナーが決めた（[PR #148
 
 ```csharp
 // XylemUI（Core）。トレイを出す XylemUI.Desktop は XylemUI.Primitives を参照しないので、型は Core に置く（提案）
-// record にする。コマンドバーのデータ（CommandBarItem、§13.1「CommandBar」）と同じく、コンストラクターを書く形で、
-// 引数は公開の property にしない
+// record にする。コマンドバーのデータ（CommandBarItem、§13.1「CommandBar」）と同じく、コンストラクターを自分で書く形にする。
+// positional record（record AppMenuAction(IAction action)）にはしない。その形では、コンストラクターの引数が、そのまま
+// 公開の property（action）になる。公開の property は、下に書いた Action・Title などだけである
 public abstract record AppMenuItem;                                  // 提案（オーナーの確認待ち）
 
 public sealed record AppMenuAction : AppMenuItem                     // 提案（オーナーの確認待ち）
@@ -4096,7 +4097,7 @@ public static Element MenuBar(IReadOnlyList<AppSubmenu> menus);     // 提案（
   - 読む処理は 1 つにする。`AccessText` の今の処理（`AccessText.cs` の `AccessTextState`）を、Core・Primitives・Desktop から使える所へ移し、写しは作らない
   - トレイの `HMENU`: `_x` は `&x` に、題名の中の `&` は `&&` に、`__` は `_` にする。macOS（行 P06）: 印を取り除く。Avalonia も、OS のメニューへ渡す時に取り除く（Avalonia 12.1.4 の `src/Avalonia.Native/IAvnMenu.cs` 55 行目と `IAvnMenuItem.cs` 30 行目の `AccessText.RemoveAccessKeyMarker`）。支援技術に渡す名前にも、印を入れない
   - テスト: 窓の中、`HMENU` の文字、macOS の文字、支援技術の名前の 4 つ。`_` と `&` の両方を持つ題名を含める
-- **題名と言語:** 題名は `Func<string>` で、問い 6 の辞書を読む関数を渡す（`() => AppStrings.Use().Get().FileMenu` など）。窓の中の `MenuBar` は、段の題名を計算の中で読むので、言語が変わると書き直す。開いたメニューの項目は、開くたびに読む。トレイと macOS のメニューは、OS のメニューを作る時と作り直す時に読む。`AppMenuAction` の `Title` が null の時は `ActionRegistry.TitleOf` を読み、コマンドパレットの題名と同じになる（§13.1「コマンドパレット」の「題名」）
+- **題名と言語:** 題名は `Func<string>` で、問い 6 の辞書を読む関数を渡す（`() => AppStrings.Use().Get().FileMenu` など）。窓の中の `MenuBar` は、段と項目の題名を、部品のスコープのエフェクトの中で読み、言語が変わると書き直す。計算（`Computed`）の中では読まない。辞書の `Use()` も `ActionRegistry.TitleOf` が呼ぶ辞書も文脈を読み、文脈は計算の中では読めないからである（`Scope.FindContext`）。開いたメニューの項目は、開くたびに作る。トレイと macOS のメニューは、OS のメニューを作る時と作り直す時に読む。辞書を読む題名は今のスコープを要るので、そこでもスコープの中で呼ぶ。`AppMenuAction` の `Title` が null の時は `ActionRegistry.TitleOf` を読み、コマンドパレットの題名と同じになる（§13.1「コマンドパレット」の「題名」）
 - **チェック:** `Checked` はシグナルである。窓の中のメニューは、開いている間、シグナルに従って印を書き直す。トレイのメニューは開いている間は OS のものなので、開いた時の値を出す（提案）。macOS は、行 P06 で、開く時に読む
 - **開いた時に作る、作り直す:** どの所も、項目はメニューを開く時に読む。窓の中のメニューは、`MenuBarItem` の `panel` と同じく、開く時に `Items` を呼んで中身を作る。トレイは、`WM_CONTEXTMENU` を受けるたびに `TrayIconOptions.Menu` と `Items` を呼び、`HMENU` を作り直して `TrackPopupMenuEx` で出す（§6.0.3「トレイ」）。使えるかどうかの `CanDispatch` も、そのたびに聞く。macOS は、行 P06 で、データが変わった時に `NSMenu` を作り、開く時（`validateMenuItem:` と `menuNeedsUpdate:`）に使えるかどうかと題名とチェックを読み直す
 - **`CanDispatch` を聞くノード:**
