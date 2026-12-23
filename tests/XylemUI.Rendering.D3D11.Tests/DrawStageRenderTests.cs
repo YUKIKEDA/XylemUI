@@ -245,13 +245,14 @@ public sealed unsafe class DrawStageRenderTests(UiThreadFixture ui)
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A WARP renderer at scale 1.25. A button box (absolutely at 20, 20, 120 x 40, border 2, corner radius 6) has a gray
+    /// - A WARP renderer at scale 1.25. A button box (absolutely at 20, 21, 120 x 40, border 2, corner radius 6) has a gray
     ///   background, an ink border, and the ink text color; its hovered style sets a red background, a green border, and a white
-    ///   text color; its pressed style a green background. It holds a text leaf of "nn" at 20 px with no color.
+    ///   text color; its pressed style a green background. It holds a text leaf of "nn" at 20 px with no color, whose baseline is not
+    ///   halfway between two pixels (57.75), where the last bit of the font's ascent would choose the row.
     ///
     /// Steps:
     /// - Set the button's states (none, hovered, pressed, both); run the frames' resize; read the pixels. Write the background and
-    ///   border the states resolve, and the text in the color they resolve at the leaf's content box (22, 22 + 23.2), into another
+    ///   border the states resolve, and the text in the color they resolve at the leaf's content box (22, 23 + 23.2), into another
     ///   list; read its pixels.
     ///
     /// Expected:
@@ -279,7 +280,7 @@ public sealed unsafe class DrawStageRenderTests(UiThreadFixture ui)
 
             var tree = new UiTree(context);
             NodeHandle root = tree.CreateNode(new LayoutStyle());
-            NodeHandle button = Child(tree, root, At(20, 20, 120, 40) with { Border = EdgeInsets.All(2) });
+            NodeHandle button = Child(tree, root, At(20, 21, 120, 40) with { Border = EdgeInsets.All(2) });
             tree.SetBackground(button, new Paint(gray));
             tree.SetBorderPaint(button, new Paint(Ink));
             tree.SetCornerRadii(button, new CornerRadii(6));
@@ -314,8 +315,8 @@ public sealed unsafe class DrawStageRenderTests(UiThreadFixture ui)
             Color text = hovered ? white : Ink;
             var direct = new DisplayList();
             direct.Reset(Scale);
-            direct.FillRect(20, 20, 120, 40, new Paint(background), new CornerRadii(6), new Border(new BorderWidths(2, 2, 2, 2), new Paint(border)));
-            _ = direct.DrawText(context.Shaper.Shape(font, "nn", Japanese), font, 20, atlas, 22, 22 + 23.2f, text);
+            direct.FillRect(20, 21, 120, 40, new Paint(background), new CornerRadii(6), new Border(new BorderWidths(2, 2, 2, 2), new Paint(border)));
+            _ = direct.DrawText(context.Shaper.Shape(font, "nn", Japanese), font, 20, atlas, 22, 23 + 23.2f, text);
             direct.ResolveGlyphs(atlas);
             Color[] written = Draw(renderer, direct, width, height, atlas);
 
