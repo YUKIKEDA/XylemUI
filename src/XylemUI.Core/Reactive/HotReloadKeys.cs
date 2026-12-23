@@ -1,0 +1,399 @@
+namespace XylemUI;
+
+/// <summary>
+/// The keys of the signals a hot reload keeps (design §2.13, "ホットリロード", row H1a): the key of each scope, the signals made in
+/// the live tree by key, and, while a rebuild runs, the signals of the tree it replaces. Everything here is made only while
+/// <see cref="KeptSignals.IsActive"/>; a NativeAOT publish leaves it out.
+/// </summary>
+/// <remarks>
+/// <para>
+/// A scope's key is its parent's key and a mark (design §2.13, the table of scope keys): a window's root takes the window's serial
+/// number, a part of <c>Show</c> its branch, a row of <c>For</c> its item's key, and any other scope its maker's name and the number
+/// of live scopes of that name beside it. An effect's scope has no key: a signal made in it is not kept, and the scopes under it
+/// take the key of the nearest keyed scope above it.
+/// </para>
+/// <para>
+/// Outside a rebuild a signal is never given twice: each call makes a new one and records it. A rebuild (<see cref="BeginRebuild"/>)
+/// moves the recorded signals aside; a call of the new tree takes the one of its key, once, and the ones nobody took are dropped
+/// when it ends (<see cref="EndRebuild"/>).
+/// </para>
+/// </remarks>
+internal static class HotReloadKeys
+{
+    // The kinds of the marks the makers of scopes give.
+    private const string WindowKind = "window";
+
+    private static readonly Dictionary<ScopeRef, KeyedScope> Scopes = [];
+    private static Dictionary<SignalKey, Kept> s_live = [];
+    private static Dictionary<SignalKey, Kept>? s_previous;
+    private static Mark s_next;
+    private static int s_windows;
+
+    /// <summary>
+    /// Gets the number of scopes that have a key, for the tests.
+    /// </summary>
+    internal static int KeyedScopeCount => Scopes.Count;
+
+    /// <summary>
+    /// Gets the number of signals recorded in the live tree, for the tests.
+    /// </summary>
+    internal static int LiveCount => s_live.Count;
+
+    /// <summary>
+    /// Gets the call names of the signals recorded in the live tree, for the tests.
+    /// </summary>
+    /// <returns>The names, one for each signal.</returns>
+    internal static List<string> LiveCalls()
+    {
+        var calls = new List<string>(s_live.Count);
+        foreach (SignalKey key in s_live.Keys)
+        {
+            calls.Add(key.Call);
+        }
+
+        return calls;
+    }
+
+    /// <summary>
+    /// Forgets every key and signal, and the mark not taken yet, for the tests: a scope made while signals were kept and freed
+    /// after is not forgotten by itself.
+    /// </summary>
+    internal static void Clear()
+    {
+        Scopes.Clear();
+        s_live.Clear();
+        s_previous = null;
+        s_next = default;
+    }
+
+    /// <summary>
+    /// Returns the next window's serial number: from 1 in the order the windows open, never used again.
+    /// </summary>
+    /// <returns>The serial number.</returns>
+    internal static int TakeWindowSerial() => ++s_windows;
+
+    /// <summary>
+    /// Marks the next scope made as a window's root with the window's serial number. The window's core calls it right before it
+    /// makes the root scope.
+    /// </summary>
+    /// <param name="serial">The window's serial number, from 1 in the app, never used again.</param>
+    internal static void NextIsWindow(int serial) => s_next = new Mark(WindowKind, serial, null);
+
+    /// <summary>
+    /// Marks the next scope made as a part of <c>Show</c>, with its branch.
+    /// </summary>
+    /// <param name="fallback">Whether the part is the fallback, the false state's.</param>
+    internal static void NextIsShowPart(bool fallback) => s_next = new Mark("Show part", fallback ? 1 : 0, null);
+
+    /// <summary>
+    /// Marks the next scope made as a row of a list, with its item's key.
+    /// </summary>
+    /// <param name="kind">The maker's name of the row's scope.</param>
+    /// <param name="item">The item's key, compared with <see cref="object.Equals(object?)"/>.</param>
+    internal static void NextIsRow(string kind, object item) => s_next = new Mark(kind, 0, item);
+
+    /// <summary>
+    /// Gives a scope just made its key, from the mark its maker gave or from its name among the scopes of the same keyed scope
+    /// above. Called by <see cref="Scope"/> for every scope that is not an effect's, while signals are kept.
+    /// </summary>
+    /// <param name="scope">The scope, already linked under its parent.</param>
+    /// <param name="parent">Its parent; <see langword="default"/> for a root.</param>
+    /// <param name="owner">Its maker's name.</param>
+    internal static void Made(ScopeRef scope, ScopeRef parent, string owner)
+    {
+        Mark mark = s_next;
+        s_next = default;
+        if (mark.Kind == WindowKind)
+        {
+            Scopes[scope] = new KeyedScope(new ScopeKey(null, WindowKind, mark.Number, null), null, null);
+            return;
+        }
+
+        if (KeyedAbove(parent) is not { } above)
+        {
+            return;
+        }
+
+        if (mark.Kind is { } kind)
+        {
+            Scopes[scope] = new KeyedScope(new ScopeKey(above.Key, kind, mark.Number, mark.Item), above, null);
+            return;
+        }
+
+        int number = above.TakeOrdinal(owner);
+        Scopes[scope] = new KeyedScope(new ScopeKey(above.Key, owner, number, null), above, owner);
+    }
+
+    /// <summary>
+    /// Forgets a scope that is being freed, its ordinal among its kind, and the signals it recorded in the live tree: a removed
+    /// row's signals are dropped.
+    /// </summary>
+    /// <param name="scope">The scope.</param>
+    internal static void Freed(ScopeRef scope)
+    {
+        if (!Scopes.Remove(scope, out KeyedScope? keyed))
+        {
+            return;
+        }
+
+        if (keyed.OrdinalKind is { } kind)
+        {
+            keyed.Above!.ReturnOrdinal(kind, keyed.Key.Number);
+        }
+
+        if (keyed.Signals is not { } signals)
+        {
+            return;
+        }
+
+        foreach (SignalKey key in signals)
+        {
+            if (s_live.TryGetValue(key, out Kept kept) && kept.Owner == scope)
+            {
+                _ = s_live.Remove(key);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Starts a rebuild: the signals of the live tree are moved aside, for the calls of the new tree to take.
+    /// </summary>
+    internal static void BeginRebuild()
+    {
+        s_previous = s_live;
+        s_live = [];
+    }
+
+    /// <summary>
+    /// Ends a rebuild: the signals of the tree before that no call took are dropped.
+    /// </summary>
+    internal static void EndRebuild() => s_previous = null;
+
+    /// <summary>
+    /// Finds the key of a call in the current scope, counts it, and takes the signal the tree before a rebuild made at that key.
+    /// </summary>
+    /// <param name="call">The call's name.</param>
+    /// <param name="key">The key; <see langword="default"/> when the current scope has none.</param>
+    /// <param name="kept">The signal of the key from the tree before; <see langword="null"/> when there is none.</param>
+    /// <returns>Whether a signal was taken.</returns>
+    internal static bool TakeKept(string call, out SignalKey key, out object? kept)
+    {
+        kept = null;
+        ScopeRef current = Scope.CurrentRef;
+        if (current.IsNone || !Scopes.TryGetValue(current, out KeyedScope? scope))
+        {
+            key = default;
+            return false;
+        }
+
+        key = new SignalKey(current, scope.Key, call, scope.Count(call));
+        if (s_previous is { } previous && previous.Remove(key, out Kept found))
+        {
+            kept = found.Signal;
+            return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Records a signal in the live tree under its key; a call with no key records nothing. A second signal of the same key, made
+    /// beside the first, is not recorded.
+    /// </summary>
+    /// <param name="key">The key, from <see cref="TakeKept"/>.</param>
+    /// <param name="signal">The signal.</param>
+    internal static void Keep(SignalKey key, object signal)
+    {
+        if (key.Scope is null || !Scopes.TryGetValue(key.Owner, out KeyedScope? scope) || !s_live.TryAdd(key, new Kept(signal, key.Owner)))
+        {
+            return;
+        }
+
+        (scope.Signals ??= []).Add(key);
+    }
+
+    /// <summary>
+    /// Returns a scope's key, for the tests; <see langword="null"/> when it has none.
+    /// </summary>
+    /// <param name="scope">The scope.</param>
+    /// <returns>The key's text.</returns>
+    internal static string? KeyOf(ScopeRef scope) => Scopes.TryGetValue(scope, out KeyedScope? keyed) ? keyed.Key.ToString() : null;
+
+    // The nearest scope above that has a key; effects' scopes have none and are passed over.
+    private static KeyedScope? KeyedAbove(ScopeRef parent)
+    {
+        ScopeRef at = parent;
+        while (!at.IsNone && Scope.IsAlive(at))
+        {
+            if (Scopes.TryGetValue(at, out KeyedScope? keyed))
+            {
+                return keyed;
+            }
+
+            at = Scope.Get(at).Parent;
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// The key of a signal: the scope's key, the call's name, and how many signals of that name the scope made before. The scope
+    /// that recorded it goes with it and is not compared.
+    /// </summary>
+    internal readonly struct SignalKey(ScopeRef owner, ScopeKey? scope, string call, int count) : IEquatable<SignalKey>
+    {
+        /// <summary>Gets the scope that made the signal.</summary>
+        internal ScopeRef Owner { get; } = owner;
+
+        /// <summary>Gets the scope's key; <see langword="null"/> for a call with no key.</summary>
+        internal ScopeKey? Scope { get; } = scope;
+
+        /// <summary>Gets the call's name.</summary>
+        internal string Call { get; } = call;
+
+        /// <summary>Gets how many signals of the name the scope made before.</summary>
+        internal int Count { get; } = count;
+
+        /// <inheritdoc/>
+        public bool Equals(SignalKey other) =>
+            Count == other.Count && string.Equals(Call, other.Call, StringComparison.Ordinal) && Equals(Scope, other.Scope);
+
+        /// <inheritdoc/>
+        public override bool Equals(object? obj) => obj is SignalKey other && Equals(other);
+
+        /// <inheritdoc/>
+        public override int GetHashCode() => HashCode.Combine(Scope, StringComparer.Ordinal.GetHashCode(Call ?? string.Empty), Count);
+    }
+
+    /// <summary>
+    /// The key of a scope: its parent's key and its mark (a kind, a number, and an item's key).
+    /// </summary>
+    internal sealed class ScopeKey : IEquatable<ScopeKey>
+    {
+        private readonly int _hash;
+
+        /// <summary>
+        /// Initializes a new instance of the <see cref="ScopeKey"/> class.
+        /// </summary>
+        /// <param name="parent">The parent's key; <see langword="null"/> for a window's root.</param>
+        /// <param name="kind">The mark's kind.</param>
+        /// <param name="number">The mark's number: the window's serial, the branch, or the place among siblings.</param>
+        /// <param name="item">The item's key of a row; <see langword="null"/> otherwise.</param>
+        internal ScopeKey(ScopeKey? parent, string kind, int number, object? item)
+        {
+            Parent = parent;
+            Kind = kind;
+            Number = number;
+            Item = item;
+            _hash = HashCode.Combine(parent, StringComparer.Ordinal.GetHashCode(kind), number, item);
+        }
+
+        /// <summary>Gets the parent's key.</summary>
+        internal ScopeKey? Parent { get; }
+
+        /// <summary>Gets the mark's kind.</summary>
+        internal string Kind { get; }
+
+        /// <summary>Gets the mark's number.</summary>
+        internal int Number { get; }
+
+        /// <summary>Gets the item's key of a row.</summary>
+        internal object? Item { get; }
+
+        /// <inheritdoc/>
+        public bool Equals(ScopeKey? other)
+        {
+            ScopeKey? a = this;
+            ScopeKey? b = other;
+            while (a is not null && b is not null)
+            {
+                if (ReferenceEquals(a, b))
+                {
+                    return true;
+                }
+
+                if (a._hash != b._hash || a.Number != b.Number || !string.Equals(a.Kind, b.Kind, StringComparison.Ordinal) || !Equals(a.Item, b.Item))
+                {
+                    return false;
+                }
+
+                a = a.Parent;
+                b = b.Parent;
+            }
+
+            return a is null && b is null;
+        }
+
+        /// <inheritdoc/>
+        public override bool Equals(object? obj) => obj is ScopeKey other && Equals(other);
+
+        /// <inheritdoc/>
+        public override int GetHashCode() => _hash;
+
+        /// <inheritdoc/>
+        public override string ToString()
+        {
+            string mark = Item is null ? $"{Kind}#{Number}" : $"{Kind}[{Item}]";
+            return Parent is null ? mark : Parent + "/" + mark;
+        }
+    }
+
+    // The signal recorded at a key, and the scope that made it.
+    private readonly record struct Kept(object Signal, ScopeRef Owner);
+
+    // A mark a maker gives the next scope; a null kind is none.
+    private readonly record struct Mark(string? Kind, int Number, object? Item);
+
+    // A keyed scope: its key, the keyed scope above and the kind it holds an ordinal of there, the number of the signals of each
+    // call name it made, the keys it recorded, and the ordinals its keyed scopes below hold, by kind.
+    private sealed class KeyedScope(ScopeKey key, KeyedScope? above, string? ordinalKind)
+    {
+        private Dictionary<string, int>? _counts;
+        private Dictionary<string, List<int>>? _ordinals;
+
+        internal ScopeKey Key { get; } = key;
+
+        internal KeyedScope? Above { get; } = above;
+
+        internal string? OrdinalKind { get; } = ordinalKind;
+
+        internal List<SignalKey>? Signals { get; set; }
+
+        internal int Count(string call)
+        {
+            _counts ??= new Dictionary<string, int>(StringComparer.Ordinal);
+            _counts.TryGetValue(call, out int count);
+            _counts[call] = count + 1;
+            return count;
+        }
+
+        // The smallest ordinal of the kind that no live scope below holds: scopes made in order take 0, 1, 2, and one made again
+        // after its scope was disposed (a popup opened again) takes its number back.
+        internal int TakeOrdinal(string kind)
+        {
+            _ordinals ??= new Dictionary<string, List<int>>(StringComparer.Ordinal);
+            if (!_ordinals.TryGetValue(kind, out List<int>? held))
+            {
+                held = [];
+                _ordinals[kind] = held;
+            }
+
+            int number = 0;
+            while (held.Contains(number))
+            {
+                number++;
+            }
+
+            held.Add(number);
+            return number;
+        }
+
+        internal void ReturnOrdinal(string kind, int number)
+        {
+            if (_ordinals is not null && _ordinals.TryGetValue(kind, out List<int>? held))
+            {
+                _ = held.Remove(number);
+            }
+        }
+    }
+}

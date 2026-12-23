@@ -423,6 +423,11 @@ internal sealed class ForBlock<T, TKey>
 
         UiTree.Current = _tree;
         ScopeHandle scope;
+        if (KeptSignals.IsActive)
+        {
+            HotReloadKeys.NextIsRow("For row", _key(item));
+        }
+
         try
         {
             scope = Scope.Create(

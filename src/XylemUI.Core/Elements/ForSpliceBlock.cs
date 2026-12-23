@@ -199,6 +199,11 @@ internal sealed class ForSpliceBlock<T, TKey> : IListSpliceListener
         Computation? running = ReactiveRuntime.Current;
         ReactiveRuntime.Current = null;
         ScopeHandle scope;
+        if (KeptSignals.IsActive)
+        {
+            HotReloadKeys.NextIsRow("For row", _list.Key(item));
+        }
+
         try
         {
             scope = Scope.Create(

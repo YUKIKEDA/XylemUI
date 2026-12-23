@@ -234,6 +234,12 @@ internal sealed class WindowCore : IDisposable
         UiTree.Current = Tree;
         try
         {
+            // The root's scope is keyed by the window's serial number (design §2.13, the table of scope keys).
+            if (KeptSignals.IsActive)
+            {
+                HotReloadKeys.NextIsWindow(HotReloadKeys.TakeWindowSerial());
+            }
+
             // One batch around the scope: each signal the root writes would otherwise run every effect made before it, which grows
             // with the square of the parts (Issue #1614). A root that throws has its scope disposed before the batch ends, so none of
             // its effects runs again.
