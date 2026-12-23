@@ -77,7 +77,6 @@ public sealed class GlyphAtlas : IDisposable
     // The glyphs cached with no plot, which no eviction forgets: those with no ink and the keys that stand for a color glyph. Over
     // PlotlessLimit, the next frame forgets them all (ForgetPlotless).
     private int _plotless;
-    private List<GlyphKey>? _forgotten;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="GlyphAtlas"/> class.
@@ -196,9 +195,25 @@ public sealed class GlyphAtlas : IDisposable
     internal const int PlotlessLimit = 4096;
 
     /// <summary>
-    /// Gets the number of glyphs cached with no plot: tests check that they are bounded.
+    /// Gets the number of glyphs cached with no plot, counted in the cache and not taken from the count the atlas keeps, so that
+    /// tests check what is cached: a place that adds one and does not count it is found.
     /// </summary>
-    internal int PlotlessCount => _plotless;
+    internal int PlotlessCount
+    {
+        get
+        {
+            int count = 0;
+            foreach ((AtlasGlyph Glyph, int Plot) value in _glyphs.Values)
+            {
+                if (value.Plot < 0)
+                {
+                    count++;
+                }
+            }
+
+            return count;
+        }
+    }
 
     /// <summary>
     /// Returns the bytes of one pixel of a kind's pages: 1 for <see cref="GlyphCoverage.Gray"/>, 4 for
@@ -782,23 +797,17 @@ public sealed class GlyphAtlas : IDisposable
         };
 
     // Forgets every glyph cached with no plot: they hold no room, so nothing else changes. A color glyph's own key, in a plot, stays.
+    // A dictionary's Remove leaves its enumeration valid, so nothing is collected first and the frame allocates nothing.
     private void ForgetPlotless()
     {
-        List<GlyphKey> forgotten = _forgotten ??= [];
         foreach (KeyValuePair<GlyphKey, (AtlasGlyph Glyph, int Plot)> entry in _glyphs)
         {
             if (entry.Value.Plot < 0)
             {
-                forgotten.Add(entry.Key);
+                _ = _glyphs.Remove(entry.Key);
             }
         }
 
-        foreach (GlyphKey key in CollectionsMarshal.AsSpan(forgotten))
-        {
-            _ = _glyphs.Remove(key);
-        }
-
-        forgotten.Clear();
         _plotless = 0;
     }
 

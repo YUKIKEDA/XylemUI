@@ -67,6 +67,93 @@ public sealed class GlyphAtlasBoundsTests
     }
 
     /// <summary>
+    /// GetMany, the way a frame's text gets its glyphs, is bounded the same way: a space and a color glyph in grayscale asked for
+    /// together at many sizes, one size a frame, leave at most <see cref="GlyphAtlas.PlotlessLimit"/> glyphs with no plot after
+    /// the next frame starts.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The test font, an atlas of test rasterizers with glyph 300 a color glyph, on one thread.
+    ///
+    /// Steps:
+    /// - For 10,000 sizes from 8 px in steps of 0.01, start a frame and ask GetMany for the space and glyph 300 at that size; start
+    ///   a frame.
+    ///
+    /// Expected:
+    /// - At most PlotlessLimit glyphs with no plot are cached.
+    /// </remarks>
+    [Fact]
+    public void GlyphsWithNoPlot_FromGetMany_AreBounded()
+    {
+        using Font font = TestFont.Open();
+        using var atlas = new GlyphAtlas(
+            () =>
+            {
+                var rasterizer = new TestRasterizer();
+                rasterizer.ColorGlyphs[300] = false;
+                return rasterizer;
+            },
+            pageSize: 256,
+            plotSize: 128,
+            maxPages: 1,
+            threads: 1
+        );
+        var requests = new GlyphRequest[2];
+        var glyphs = new AtlasGlyph[2];
+        bool[] found = new bool[2];
+        for (int i = 0; i < 10_000; i++)
+        {
+            atlas.BeginFrame();
+            float size = 8 + (i * 0.01f);
+            requests[0] = new GlyphRequest(new GlyphKey(font, TestRasterizer.Space, size, 0), 0xFF000000);
+            requests[1] = new GlyphRequest(new GlyphKey(font, 300, size, 0), 0xFF000000);
+            atlas.GetMany(requests, glyphs, found);
+        }
+
+        atlas.BeginFrame();
+
+        Assert.InRange(atlas.PlotlessCount, 0, GlyphAtlas.PlotlessLimit);
+    }
+
+    /// <summary>
+    /// The frame that forgets the glyphs with no plot allocates nothing, and forgets them all.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The test font, the test rasterizer, and an atlas that has forgotten once (so that what runs is compiled).
+    ///
+    /// Steps:
+    /// - In one frame, get the space at PlotlessLimit + 1 sizes; start a frame, counting the bytes this thread allocates.
+    ///
+    /// Expected:
+    /// - 0 bytes; no glyph with no plot is left.
+    /// </remarks>
+    [Fact]
+    public void FrameThatForgets_AllocatesNothing()
+    {
+        using Font font = TestFont.Open();
+        var atlas = new GlyphAtlas(new TestRasterizer(), pageSize: 256, plotSize: 128, maxPages: 1);
+        Fill(atlas, font);
+        atlas.BeginFrame();
+        Fill(atlas, font);
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        atlas.BeginFrame();
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.Equal(0, allocated);
+        Assert.Equal(0, atlas.PlotlessCount);
+
+        static void Fill(GlyphAtlas atlas, Font font)
+        {
+            for (int i = 0; i <= GlyphAtlas.PlotlessLimit; i++)
+            {
+                Assert.True(atlas.TryGet(new GlyphKey(font, TestRasterizer.Space, 8 + (i * 0.01f), 0), out _));
+            }
+        }
+    }
+
+    /// <summary>
     /// A font's bytes go when it is disposed, even while the atlas keeps one of its glyphs with no ink.
     /// </summary>
     /// <remarks>
