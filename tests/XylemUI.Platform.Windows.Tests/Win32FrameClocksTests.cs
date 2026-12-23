@@ -115,12 +115,6 @@ public sealed unsafe class Win32FrameClocksTests(UiThreadFixture ui)
                     firstRuns.Add(at);
                 }
 
-                if (at == 50)
-                {
-                    // The clock of a frame that did not present is the timer: a present gives the object back.
-                    loop.Windows[0].FramePresented();
-                }
-
                 if (at == 60)
                 {
                     loop.Windows[0].RequestFrame(loop.Frames[0]);
@@ -155,7 +149,6 @@ public sealed unsafe class Win32FrameClocksTests(UiThreadFixture ui)
             loop.RequestAll();
             loop.Signal(0);
             _ = loop.Clocks.Wait();
-            loop.Windows[0].FramePresented();
             loop.Windows[0].RequestFrame(loop.Frames[0]);
 
             loop.Milliseconds = 60;
@@ -225,7 +218,7 @@ public sealed unsafe class Win32FrameClocksTests(UiThreadFixture ui)
     ///   event.
     ///
     /// Steps:
-    /// - Signal all three events and wait twice. Ask for a frame of the closed window.
+    /// - Signal all three events and wait once. Ask for a frame of the closed window.
     ///
     /// Expected:
     /// - The first's and the third's frames ran and the second's did not. The loop has two schedulers, and the closed one holds no
@@ -248,7 +241,6 @@ public sealed unsafe class Win32FrameClocksTests(UiThreadFixture ui)
             loop.Signal(1);
             loop.Signal(2);
 
-            _ = loop.Clocks.Wait();
             _ = loop.Clocks.Wait();
             loop.Windows[1].RequestFrame(loop.Frames[1]);
 
