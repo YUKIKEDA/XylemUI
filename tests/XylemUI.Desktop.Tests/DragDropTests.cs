@@ -350,6 +350,61 @@ public sealed class DragDropTests
     }
 
     /// <summary>
+    /// A touch that starts while the long press of the last one ends waits for its own: a timer's callback that waits for the
+    /// window's thread does nothing to a press that started after it (Issue #1191).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A source 100 x 30 dragging "a", pressed by a touch.
+    ///
+    /// Steps:
+    /// - The timer rings on another thread at 500 ms. Before the window's thread runs what it posted, lift the touch and press again.
+    ///   Give the thread back, pump 499 ms, read whether a drag runs; pump 1 ms, read it.
+    ///
+    /// Expected:
+    /// - No drag, then a drag.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Drag_TimerPostedBeforeTheNextTouch_DoesNotStartIt()
+    {
+        Element source = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() => source = Box().Width(100).Height(30).DragSource(() => "a"));
+        _ = app.PumpAndSettle();
+        (int x, int y) = app.CenterOf(source);
+        Touch(app, PointerInputKind.Down, x, y);
+
+        RingOnAnotherThread(app, TimeSpan.FromMilliseconds(500));
+        Touch(app, PointerInputKind.Up, x, y);
+        Touch(app, PointerInputKind.Down, x, y);
+        await Task.Yield();
+        app.Pump(TimeSpan.FromMilliseconds(499));
+        bool early = app.Input.Dragging;
+        app.Pump(TimeSpan.FromMilliseconds(1));
+        bool late = app.Input.Dragging;
+        Touch(app, PointerInputKind.Up, x, y);
+        _ = app.PumpAndSettle();
+
+        Assert.Equal((false, true), (early, late));
+    }
+
+    // Moves the clock as the system's timer does, on a thread that is not the window's: what is due posts itself to the window's
+    // thread, and runs there when the test gives the thread back.
+    private static void RingOnAnotherThread(HeadlessApp app, TimeSpan by)
+    {
+        SynchronizationContext? context = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(null);
+        try
+        {
+            app.Time.Advance(by);
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(context);
+        }
+    }
+
+    /// <summary>
     /// A press a node inside the source stops starts no drag (a text field stops its own); a drag that starts takes the capture from
     /// the node pressed, which gets a cancel.
     /// </summary>

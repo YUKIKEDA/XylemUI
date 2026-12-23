@@ -1762,6 +1762,19 @@ Rejected（GridView）:
 
 ---
 
+## FlipView の地の色（行 B4 の実装の 13e）
+
+Decision（提案（オーナーの確認待ち）。2026-12-23 にコーディネーターが、オーナーの規則 Q10「WinUI の色は役の同じ Fluent 2 のトークンに写す」から決めた。設計書 §13.1「FlipView の値」と「WinUI から写す部品の色」の表）:
+  WinUI の `SolidBackgroundFillColorBase`（FlipView の地）は、`colorNeutralBackground1` に写す。
+
+Reason:
+  `SolidBackgroundFillColorBase` は、WinUI の窓の土台の層の色である。XylemUI のテーマは、窓の土台（`FluentRoot` の根の箱と、Mica を使えない時の単色）をすでに `colorNeutralBackground1` で塗る（Fluent v9 の `FluentProvider` と同じ）。同じ役の色を別のトークンにすると、FlipView の地が窓の地と食い違う。
+
+Rejected:
+  - `colorNeutralBackground3`（Light #F5F5F5、Dark #141414）。Fluent の層の名前からは近いが、窓の地と違う色になる。暗は WinUI（#202020）より暗い
+  - `colorNeutralBackground2`（Light #FAFAFA、Dark #1F1F1F）。暗は WinUI に近いが、窓の地と違う色になる
+  - WinUI の値（Light #F3F3F3、Dark #202020）をそのまま描く。ブランドの色とトークンの上書きが効かない
+
 ## 揃えた段のタイル（行 P02e4）
 
 Decision（行 P02e4 の Grill、Issue #1554。2026-12-22 にオーナーが問い 1〜8 をすべて推奨のとおりに決定。答えは [Issue #1554 の本文](https://github.com/YUKIKEDA/XylemUI/issues/1554)）:
@@ -4117,6 +4130,19 @@ Rejected:
   - `TableOptions.TextOf` を黙って無視する（渡した関数が使われないことに気づけない。問い 4）
   - 行の箱の役を None にする（箱が a11y の木から外れ、根の行の入れ子と根の数が切れる。試して確かめた。問い 5）
 
+## 列で階層を見せる一覧の見た目（行 B4 の実装の 13d）
+
+Decision（2026-12-23 にオーナーが決定、[Issue #1323 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1323#issuecomment-7982251128)。設計書 §13.1「列で階層を見せる一覧の値」）:
+  Fluent の見た目は、WinUI で作られた Files アプリの列の表示に合わせる。列の幅は 200、列の右に太さ 1 の線、列の中の左右の余白は 8、子を持つ行の右端に 12 の山形の印。道筋の最後の節の行（今の行）は地と左の短い棒、途中の行は地だけにする。行そのものを 13a の一覧の行にすることと、途中の行のホバーと押下の地は、提案（オーナーの確認待ち）である。
+
+Reason:
+  WinUI にも Fluent v9 にもこの部品は無い。Files は WinUI の `ListViewItem` で列を作るので、行の見た目が 13a とそろう（`ColumnsLayoutPage.xaml` 17〜23 行目、`ColumnLayoutPage.xaml` 196・350〜358 行目）。途中の行の見せ方も Files と同じである（`ColumnLayoutPage.xaml` 150〜152 行目の `PathTracedRowStyle`）。
+
+Rejected:
+  - 手本を置かず、今の一覧を並べる（幅は前の提案の 220、線と印の値は提案で決める）。値の出所が無い
+  - Qt の `QColumnView`。描き方を OS のスタイルに任せ、Fluent の値を持たない
+  - 道筋の行をすべて同じ選んだ見た目にする。公開の API は増えないが、どの行が今の行かが見えない
+
 ## PropertyGrid と設定の行の形（行 B4 の実装の 11）
 
 Decision（実装の 11 番目の PR #1496 の問い 1〜13。2026-12-21 にオーナーがすべて推奨の案を選んで決定。記録は [PR #1496 のコメント 7897228475](https://github.com/YUKIKEDA/XylemUI/pull/1496#issuecomment-7897228475)）:
@@ -4134,6 +4160,18 @@ Rejected:
   - 「既定に戻す」ボタンを編集の部品の後に置く（問い 6）
   - 項目が変わるたびに編集の部品を作り直す（入力の途中のフォーカスと状態が消える。問い 7）
   - `Reset` を持たない項目でもボタンを作って隠しておく（`Reset` を持たない項目の 1 行に 4,616 B。問い 13）
+
+## PropertyGrid の行の見た目（行 B4 の実装の 13f）
+
+Decision（2026-12-23 にオーナーが決定、[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7983177074)。設計書 §13.1「PropertyGrid の値」）:
+  PropertyGrid の項目の行は、設定の行（`Fluent.SettingsCard`）と同じ形にする。分類の見出しは 13a の一覧の見出しにそろえる（コーディネーターの指示。提案）。
+
+Reason:
+  WinUI にも Fluent v9 にも PropertyGrid は無い。PropertyGrid の機能は zed の設定の画面を手本にしており（設計書 §13.1「PropertyGrid」）、同じテーマの中の設定の行と見た目がそろう。
+
+Rejected:
+  - 区切り線のある平らな 2 列の行（WinForms の PropertyGrid の形）。Fluent にも WinUI にも値の出所が無い
+  - 分類の見出しを、Toolkit の設定の画面の例の節の見出し（BodyStrong、上 30・下 6。`SettingsPageExample.xaml` 18〜24 行目）にする。PropertyGrid の分類は ListBox のグループで、一覧の見出しとそろわなくなる
 
 ## 親の状態に従う子の見た目（行 P02d5）
 

@@ -1641,6 +1641,48 @@ public static partial class ElementExtensions
     public static bool Focus(this Element element) => element.TreeOrThrow().Focus.Focus(element.Node);
 
     /// <summary>
+    /// Has the focused node take the keys as they come (design §7, "Taking the keys as they come"): until the capture ends, each
+    /// key's down, up, and repeat, the modifier keys' own included, goes to <paramref name="onKey"/> alone. The keymap, the other key
+    /// handlers, the access keys, the menu bar, and the OS do not get it: Tab does not move the focus, and Alt+F4 does not close the
+    /// window. A shortcut field records keys so.
+    /// </summary>
+    /// <remarks>
+    /// The capture ends when <see cref="ReleaseKeys"/> is called; when Esc goes down three times with no other key between, however
+    /// slowly (the handler gets the first two, and a field that records takes them back out when the capture ends as
+    /// <see cref="KeyCaptureEnd.Escaped"/>); when the focus leaves the node; and when the window stops being active. As Tab does not
+    /// leave the node, show the user how to leave it, and tell assistive technology too (WCAG 2.2, 2.1.2). Keys that the OS or a screen
+    /// reader takes first (Ctrl+Alt+Del, Alt+Tab) do not come, nor may the up of a modifier held when the window stops being active.
+    /// </remarks>
+    /// <param name="element">The focused node.</param>
+    /// <param name="onKey">The handler of the keys; stopping an event changes nothing. The up of the key that began the capture comes
+    /// with no down.</param>
+    /// <param name="onEnded">Called once when the capture has ended, before the focus-out; not when the scope it was given in is
+    /// disposed. No capture can begin in it.</param>
+    /// <returns>Whether the capture began. It does not, and nothing changes, when the node does not have the focus of an active
+    /// window, takes text, or is disabled, or when a node captures the keys already.</returns>
+    [UiThreadOnly]
+    public static bool CaptureKeys(this Element element, KeyHandler onKey, Action<KeyCaptureEnd>? onEnded = null)
+    {
+        ArgumentNullException.ThrowIfNull(onKey);
+        return element.TreeOrThrow().Focus.BeginKeyCapture(element.Node, onKey, onEnded);
+    }
+
+    /// <summary>
+    /// Ends the node's capture of the keys (<see cref="CaptureKeys"/>); nothing happens when it has none. A key whose handler calls
+    /// this still goes nowhere else.
+    /// </summary>
+    /// <param name="element">The node.</param>
+    [UiThreadOnly]
+    public static void ReleaseKeys(this Element element)
+    {
+        FocusManager focus = element.TreeOrThrow().Focus;
+        if (focus.KeyCapture is { Active: true } capture && capture.Node == element.Node)
+        {
+            focus.EndKeyCapture(KeyCaptureEnd.Released);
+        }
+    }
+
+    /// <summary>
     /// Returns a signal of whether the node has the focus: the value of its focused state, <see langword="false"/> while the window is
     /// not active. It is made the first time and dropped with the node.
     /// </summary>
