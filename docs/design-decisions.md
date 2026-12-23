@@ -4316,11 +4316,14 @@ Rejected:
   - アプリの側からダイアログを閉じられない（問い 6 の (b)）。ダイアログを開いたまま画面を閉じたいアプリ（時間切れ、ほかの操作で状況が変わった時）が書けない。
   - トレイのメニューを XylemUI で描く（問い 7 の (b)、Avalonia の `TrayPopupRoot`、`TrayIconImpl.cs` 223〜246 行目）。窓をもう 1 つ作って位置と活性を自分で扱うことになり、読み上げとキー操作を OS のメニューと同じにするには行 P10 の別ウィンドウのポップアップが要る。
   - 閉じた後に押された通知で何もしない、または登録をアプリに任せる（問い 8 の (b) と (c)）。何もしないと、通知センターに残った通知が押しても動かない。アプリに任せると、どのアプリも同じ COM とレジストリの手順を書くことになる。
-  - アプリが閉じた時に null を返す（問い 9 の (a)、Windows App SDK の `FileOpenPicker.cpp` 148 行目）。.NET の `CancellationToken` の決まりと違い、利用者が閉じたのかアプリが閉じたのかを区別できない。
+  - アプリが閉じた時に null を返す（問い 9 の (b)、Windows App SDK の `FileOpenPicker.cpp` 148 行目）。.NET の `CancellationToken` の決まりと違い、利用者が閉じたのかアプリが閉じたのかを区別できない。
   - 同じ窓の 2 つ目をすぐ投げる、または両方開く（問い 10 の (b) と (c)。両方開くのは Avalonia の形、`Win32StorageProvider.cs` 109〜115 行目）。投げる形は、アプリが自分で待つ処理を書くことになる。両方開くと、先に閉じたダイアログが持ち主を使えるように戻す。
   - 通知の ID を実行ファイルのパスから作る（問い 11 の (b)、Windows App SDK の `AppNotificationUtility.cpp` 54〜94 行目）。実行ファイルを動かすと別のアプリになり、古いキーが残る。
-  - トレイのアイコンを窓の木の中の要素にする（問い 12 の (b)）。トレイは窓が 1 つも無いアプリ（`QuitMode.Explicit`）のためにもあり、窓と一緒に消えては困る。
-  - トレイのアイコンをアプリの設定の一覧で書く（問い 12 の (c)、Avalonia の `TrayIcon.Icons` を `Application` に付ける形、`src/Avalonia.Controls/TrayIcon.cs` 14〜51 行目）。一覧を変えて足し消しする形と、持ち手で消す形の 2 つの道ができ、`OpenWindow` と形がそろわない。
+  - トレイのアイコンを窓の木の中の要素にする（問い 12 の (c)）。トレイは窓が 1 つも無いアプリ（`QuitMode.Explicit`）のためにもあり、窓と一緒に消えては困る。
+  - トレイのアイコンをアプリの設定の一覧で書く（問い 12 の (b)、Avalonia の `TrayIcon.Icons` を `Application` に付ける形、`src/Avalonia.Controls/TrayIcon.cs` 14〜51 行目）。一覧を変えて足し消しする形と、持ち手で消す形の 2 つの道ができ、`OpenWindow` と形がそろわない。
+  - `AppId` のある `Run` の起動のたびに、通知の登録を書く（設計の PR #1627 の初めの版）。`RemoveNotificationRegistration` で消しても、次の起動で戻る（PR #1627 のレビューの B2）
+  - 消したことを覚え、アプリが戻すまで `ShowNotification` が false を返す（提案、オーナーの確認待ち）。止めている間に出さないことは、アプリが `ShowNotification` を呼ばなければ守れる。覚えた物を消す口がもう 1 つ要る。Windows App SDK も、`Unregister` の後はアプリが次に `Register` を呼べば登録し直す
+  - 通知の工場を `REGCLS_AGILE` で登録し、`Activate` を COM のスレッドで受ける（Windows App SDK の形、`AppNotificationManager.cpp` 195〜207 行目）。Windows App SDK は起動の時に主のスレッドを止めて引数を待つので、別のスレッドで受ける必要がある。XylemUI は待たないので、UI スレッドで受け、スレッドを渡す手間を省く
   - 通知を CsWinRT で呼ぶ（提案）。呼び出しは短く書けるが、実行ファイルが MB の単位で増え、COM を TerraFX の vtable で呼ぶ決まり（`.cursor/rules/interop.mdc`）とも違う。
   - トレイのアイコンを `NIF_GUID` で区別する（提案）。Learn の `NOTIFYICONDATAW` は、GUID の登録が実行ファイルのパスに結び付くと書き、1 つのファイルの実行ファイルは利用者が動かせる。
 
