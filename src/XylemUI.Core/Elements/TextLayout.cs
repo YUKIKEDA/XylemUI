@@ -33,6 +33,9 @@ public sealed class TextLayout
     /// </summary>
     internal bool Laid { get; set; }
 
+    /// <summary>Gets or sets where the text was drawn last, or <see langword="null"/> before it is drawn.</summary>
+    internal PlacedLine? Placed { get; set; }
+
     /// <summary>
     /// Replaces the text; a text equal to the one there changes nothing. Lay it out again before drawing it.
     /// </summary>

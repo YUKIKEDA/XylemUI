@@ -188,6 +188,17 @@ public sealed class GlyphAtlas : IDisposable
     public int RefusedCount { get; private set; }
 
     /// <summary>
+    /// Gets the generation of the glyphs' places: a region returned holds its glyph until the generation changes, when a plot is
+    /// emptied or a page dropped (design §5.0.3, "The places a text layout keeps"). A caller that keeps regions marks their plots
+    /// used in each frame that draws them (<see cref="MarkUsed"/>), as asking for the glyph does. Whatever else comes to forget a
+    /// glyph's region changes it too.
+    /// </summary>
+    internal long Generation { get; private set; }
+
+    /// <summary>Gets a value indicating whether a glyph was refused in the current frame: a text drawn in it may miss a glyph the next frame has.</summary>
+    internal bool RefusedInFrame => _batch.RefusedFrame == Frame;
+
+    /// <summary>
     /// The most glyphs with no plot (no ink, or a key that stands for a color glyph) the atlas keeps from one frame to the next: over
     /// it, <see cref="BeginFrame"/> forgets them all, and a frame measures again the ones it asks for. A frame of text asks for few
     /// (a space, a tab, each color glyph once a size); a zoom asks for new sizes each frame, and they would add up without it.
@@ -269,6 +280,27 @@ public sealed class GlyphAtlas : IDisposable
     /// <param name="page">The page, among the pages of <paramref name="coverage"/>.</param>
     /// <returns>The id.</returns>
     public long GetPageId(GlyphCoverage coverage, int page) => PagesOf(coverage).Ids[page];
+
+    /// <summary>
+    /// Returns the plot that holds a region.
+    /// </summary>
+    /// <param name="coverage">The kind of the region's page.</param>
+    /// <param name="page">The page.</param>
+    /// <param name="x">The region's left edge on the page.</param>
+    /// <param name="y">The region's top edge.</param>
+    /// <returns>The plot's index among the kind's.</returns>
+    internal int PlotOf(GlyphCoverage coverage, int page, int x, int y)
+    {
+        int side = PagesOf(coverage).Side / PlotSize;
+        return (((page * side) + (y / PlotSize)) * side) + (x / PlotSize);
+    }
+
+    /// <summary>
+    /// Marks a plot used in the current frame, so that it is not emptied in it.
+    /// </summary>
+    /// <param name="coverage">The kind of the plot's page.</param>
+    /// <param name="plot">The plot, from <see cref="PlotOf"/>, of the current <see cref="Generation"/>.</param>
+    internal void MarkUsed(GlyphCoverage coverage, int plot) => PagesOf(coverage).PlotAt(plot).LastUsedFrame = Frame;
 
     /// <summary>
     /// Starts a new frame: glyphs asked for from now on protect their plots from eviction until the next call. Pages beyond
@@ -1009,6 +1041,7 @@ public sealed class GlyphAtlas : IDisposable
             plot.Reset();
             atlas._dirty.Add(new AtlasRegion(plot.Page, plot.X, plot.Y, plotSize, plotSize, coverage));
             atlas.EvictionCount++;
+            atlas.Generation++;
         }
 
         private bool PageUsedIn(int page, long frame)
@@ -1040,6 +1073,7 @@ public sealed class GlyphAtlas : IDisposable
 
             Pixels.RemoveAt(page);
             Ids.RemoveAt(page);
+            atlas.Generation++;
 
             // A loop rather than RemoveAll with a lambda, which would allocate a closure over `page`.
             List<AtlasRegion> dirty = atlas._dirty;
