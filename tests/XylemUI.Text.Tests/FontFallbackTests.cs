@@ -1,6 +1,5 @@
 using XylemUI.Text.Unicode;
 
-
 namespace XylemUI.Text.Tests;
 
 // The end of the font fallback (design §4.5, roadmap row F1): the bundled font and the split of a text into font runs. The
