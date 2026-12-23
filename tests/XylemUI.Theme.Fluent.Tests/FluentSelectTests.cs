@@ -141,7 +141,10 @@ public sealed class FluentSelectTests
                     )
                     .Gap(8)
                     .Width(200),
-            Options(os) with { Renderer = () => new WarpRenderer() }
+            Options(os) with
+            {
+                Renderer = () => new WarpRenderer(),
+            }
         );
         _ = app.PumpAndSettle();
 
@@ -149,13 +152,11 @@ public sealed class FluentSelectTests
             (c.ColorNeutralForeground1, c.ColorNeutralStrokeAccessible),
             (FluentStateGroupTests.GlyphIn(app, First(app, enabled.Node)), FluentStateGroupTests.GlyphIn(app, Last(app, enabled.Node)))
         );
-        Assert.All(
-            [own, below],
-            box =>
-                Assert.Equal(
-                    (c.ColorNeutralForegroundDisabled, c.ColorNeutralForegroundDisabled),
-                    (FluentStateGroupTests.GlyphIn(app, First(app, box.Node)), FluentStateGroupTests.GlyphIn(app, Last(app, box.Node)))
-                )
+        Assert.All([own, below], box =>
+            Assert.Equal(
+                (c.ColorNeutralForegroundDisabled, c.ColorNeutralForegroundDisabled),
+                (FluentStateGroupTests.GlyphIn(app, First(app, box.Node)), FluentStateGroupTests.GlyphIn(app, Last(app, box.Node)))
+            )
         );
     }
 
