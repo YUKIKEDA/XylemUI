@@ -66,7 +66,7 @@ public static partial class Primitive
             (double min, double max) = (options.Minimum, options.Maximum);
             _low = Math.Clamp(options.Low ?? min, min, max);
             _high = Math.Clamp(options.High ?? max, _low, max);
-            _optimum = Math.Clamp(options.Optimum ?? (min + ((max - min) / 2)), min, max);
+            _optimum = Math.Clamp(options.Optimum ?? RangeMath.ValueAt(0.5, min, max), min, max);
             _shown = min;
             Element root = options.Indicator is { } indicator ? Box(indicator(new MeterView(_fraction, _region))) : Box();
             (_tree, _root) = (root.Tree!, root.Node);
@@ -127,7 +127,7 @@ public static partial class Primitive
             _wasNaN = nan;
             (double min, double max) = (_options.Minimum, _options.Maximum);
             _shown = nan ? min : Math.Clamp(value, min, max);
-            double fraction = (_shown - min) / (max - min);
+            double fraction = RangeMath.FractionOf(_shown, min, max);
             if (_fraction.Peek() != fraction)
             {
                 _fraction.Set(fraction);
