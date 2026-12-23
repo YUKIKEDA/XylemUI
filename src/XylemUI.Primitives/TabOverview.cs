@@ -664,6 +664,11 @@ public static partial class Primitive
         public int Height { get; set; }
 
         public bool Stale { get; set; } = true;
+
+        // Whether the renderer dropped the last drawing of a stale picture (a GPU buffer over its limit, design §5.0.2): the cards
+        // out of the selected tab wait for the next change of the pictures' size, since each try lays their tab out, which asks for
+        // the next frame, and would try again in every frame.
+        public bool Dropped { get; set; }
     }
 
     /// <summary>
@@ -824,6 +829,7 @@ public static partial class Primitive
                         TabPicture picture = _pictures[k];
                         if (
                             !picture.Stale
+                            || picture.Dropped
                             || (hasLive && EqualityComparer<TKey>.Default.Equals(k, live))
                             || !stack.HasPage(k)
                             || (pass == 0 && !overview.IsInView(k, Viewport))
@@ -877,8 +883,8 @@ public static partial class Primitive
                 }
             }
 
-            // A picture the renderer dropped is tried again in the next frame something asks for, not in one asked for here: one
-            // over a buffer's limit would ask for frames without end.
+            // A picture the renderer dropped is not a reason to ask for a frame: one over a buffer's limit would ask for frames without
+            // end.
             if (left && !dropped)
             {
                 tree.NoteWork();
@@ -962,6 +968,7 @@ public static partial class Primitive
                 foreach (TabPicture picture in _pictures.Values)
                 {
                     picture.Stale = true;
+                    picture.Dropped = false;
                 }
             }
 
@@ -995,10 +1002,11 @@ public static partial class Primitive
                 }
 
                 picture.Stale = true;
+                picture.Dropped = true;
                 return false;
             }
 
-            (picture.Image, picture.Width, picture.Height, picture.Stale) = (image, _width, _height, false);
+            (picture.Image, picture.Width, picture.Height, picture.Stale, picture.Dropped) = (image, _width, _height, false, false);
             if (resized && !old.IsNone)
             {
                 tree.Images.Release(old);

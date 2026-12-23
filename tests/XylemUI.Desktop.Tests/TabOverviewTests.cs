@@ -166,20 +166,21 @@ public sealed class TabOverviewTests
     }
 
     /// <summary>
-    /// A picture the renderer drops (a GPU buffer could not hold it) keeps the one it showed and stays stale: the next frame draws it
-    /// again (design §5.0.2, "インスタンスのバッファの上限").
+    /// A picture the renderer drops (a GPU buffer could not hold it) keeps the one it showed and stays stale; the frames settle, as
+    /// the cards out of the selected tab wait for the next change of the pictures' size, and then draw (design §5.0.2,
+    /// "インスタンスのバッファの上限").
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - Three tabs, each selected once; an open overview in a window of 800 x 600; a renderer that drops each capture.
     ///
     /// Steps:
-    /// - Resize to 900 x 400; settle; read the images. Mark the selected content to be drawn again and settle: the captures
-    ///   are tried again. Let the renderer draw; mark it again and settle; read the images.
+    /// - Resize to 900 x 400; settle; read the images. Mark the selected content to be drawn again and settle. Let the renderer
+    ///   draw; resize to 800 x 600 and settle, then to 900 x 400 and settle; read the images.
     ///
     /// Expected:
-    /// - While dropped: the three earlier images are still the pictures, no new image is held, and the second frame tries the
-    ///   captures again. After: three images of 508 x 200, none of the earlier ones.
+    /// - While dropped: the frames settle, the three earlier images are still the pictures, no image is drawn into, and the
+    ///   selected tab's capture is tried again in the marked frame. After: three images of 508 x 200, none of the earlier ones.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -202,7 +203,9 @@ public sealed class TabOverviewTests
         Assert.Equal(before, scene.Renderer.Taken);
 
         scene.Renderer.Drops = false;
-        Invalidation.Invalidate(scene.App.Tree, scene.Contents["t2"].Node, ChangeKind.Color);
+        scene.App.Resize(800, 600);
+        _ = scene.App.PumpAndSettle();
+        scene.App.Resize(900, 400);
         _ = scene.App.PumpAndSettle();
 
         Assert.Equal(3, scene.App.Tree.Images.Count);
