@@ -8,7 +8,7 @@ namespace XylemUI.Platform.Windows.Tests;
 // holds while one is granted, the read-only status, the boxes for the candidate window, the display attributes as clauses, and
 // the window's input method on and off. The document is called directly, as TSF calls it; the sink of the manager is a test's.
 [Collection(UiThreadGroup.Name)]
-public sealed unsafe class TsfTests(UiThreadFixture ui)
+public sealed unsafe partial class TsfTests(UiThreadFixture ui)
 {
     private const int NoLock = unchecked((int)0x80040201);
     private const int NoLayout = unchecked((int)0x80040206);

@@ -239,6 +239,10 @@ public sealed unsafe class DirectWriteGlyphRasterizer : IGlyphRasterizer, IDispo
         }
 
         _faces.Clear();
+
+        // What names the last glyphs goes too, so that a rasterizer still referenced keeps no font and none of its bytes.
+        _colorFonts.Clear();
+        (_analysisKey, _colorKey, _decoded) = (default, default, default);
         if (_loader is not null && _factory is not null)
         {
             _ = _factory->UnregisterFontFileLoader((IDWriteFontFileLoader*)_loader);
