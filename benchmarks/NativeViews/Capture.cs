@@ -6,6 +6,7 @@ using static TerraFX.Interop.DirectX.D3D11_MAP;
 using static TerraFX.Interop.DirectX.D3D11_USAGE;
 using static TerraFX.Interop.DirectX.DirectX;
 using static TerraFX.Interop.DirectX.DXGI_FORMAT;
+using static TerraFX.Interop.Windows.Windows;
 
 namespace NativeViews;
 
@@ -130,7 +131,7 @@ internal sealed unsafe class Capture : IDisposable
                 void* access;
                 Native.Check(Native.QueryInterface(surface, Native.IID_IDirect3DDxgiInterfaceAccess, &access), "IDirect3DDxgiInterfaceAccess");
                 ID3D11Texture2D* texture;
-                Guid textureIid = *__uuidof<ID3D11Texture2D>();
+                Guid textureIid = __uuidof<ID3D11Texture2D>();
                 // IDirect3DDxgiInterfaceAccess: 3 GetInterface.
                 Native.Check(
                     ((delegate* unmanaged<void*, Guid*, void**, int>)Native.Slot(access, 3))(access, &textureIid, (void**)&texture),

@@ -30,7 +30,7 @@ internal static unsafe partial class AccessKitTree
     {
         s_button = button;
         s_host = host;
-        s_adapter = WindowsAdapterNew(window.Handle, 1, &OnAction, 0);
+        s_adapter = WindowsAdapterNew((nint)window.Handle, 1, &OnAction, 0);
         window.GetObject = (wParam, lParam) =>
         {
             OptionalLresult answer = WindowsAdapterHandleWmGetObject(s_adapter, (nuint)wParam.Value, lParam.Value, &OnActivate, 0);
@@ -125,7 +125,7 @@ internal static unsafe partial class AccessKitTree
 
     [LibraryImport(Library, EntryPoint = "accesskit_windows_adapter_new")]
     private static partial nint WindowsAdapterNew(
-        TerraFX.Interop.Windows.HWND hwnd,
+        nint hwnd,
         byte isWindowFocused,
         delegate* unmanaged<nint, nint, void> actionHandler,
         nint actionHandlerUserData
