@@ -2210,7 +2210,7 @@ $$
 
 #### 両端揃え（行 T19、Issue #1787）
 
-折り返した行の字の間を広げ、行の両端を内容の箱の両端に合わせる。空白の無い日本語の行も揃う。オーナーが 2026-12-23 に問い 1〜8 を決めた。退けた案は `docs/design-decisions.md` の「両端揃え」に書いた。比べた上流は、Chromium `87b2475f`、Skia `fae1d2bd`、Avalonia `2d79ba55`、CSS Text 3（csswg-drafts `59cadb25`）、JLREQ `ba7b2b7c`、zed `8dd255c3` である。
+折り返した行の字の間を広げ、行の両端を内容の箱の両端に合わせる。空白の無い日本語の行も揃う。オーナーが 2026-12-23 に問い 1〜9 を決めた。退けた案は `docs/design-decisions.md` の「両端揃え」に書いた。比べた上流は、Chromium `87b2475f`、Skia `fae1d2bd`、Avalonia `2d79ba55`、CSS Text 3（csswg-drafts `59cadb25`）、JLREQ `ba7b2b7c`、zed `8dd255c3` である。
 
 - **公開の口（決定（[問い 6](https://github.com/YUKIKEDA/XylemUI/issues/1787#issuecomment-7997606445)））:** `TextAlignment` の末尾に `Justify` を足す。既定は Start のままで、受け継ぎと印（`ChangeKind.Layout`）はほかの値と同じである。広げる場所を選ぶ口は持たない。Flutter、Avalonia、WinUI、DirectWrite も揃え方の値 1 つで表す。GPUI は両端揃えを持たない（`crates/gpui/src/style.rs` 423〜433 行目）
 
@@ -2226,7 +2226,7 @@ public enum TextAlignment : byte { Start, Center, End, Justify }
   - 前の書記素が、語を区切る空白（U+0020、U+00A0）である
   - どちらかが漢字、仮名、日本語の約物、全角の字、絵文字で、そこが折り返せる位置である。折り返せるかは UAX #14 の候補で決めるので、閉じる括弧と句読点の前、開く括弧の後、「――」と「……」の間は広がらない
   - 小さい仮名と「ー」（UAX #14 の CJ）は、普通の仮名として扱い、前も後も広げる。折り返す位置は変えない
-  - **ほかの、行の頭に置けない字（提案（オーナーの確認待ち）、問い 9）:** 繰り返しの記号「々」「〻」「ゝ」「ゞ」「ヽ」「ヾ」は、小さい仮名と同じく前も後も広げる。UAX #14 の NS の残り（中黒「・」、全角の「：」「；」、「〜」など）は、前も後も広げない。後だけを広げると、記号が前の字に寄って見える
+  - **ほかの、行の頭に置けない字（決定（[問い 9](https://github.com/YUKIKEDA/XylemUI/issues/1787#issuecomment-7997717886)））:** 繰り返しの記号「々」「〻」「ゝ」「ゞ」「ヽ」「ヾ」は、小さい仮名と同じく前も後も広げる。UAX #14 の NS の残り（中黒「・」、全角の「：」「；」、「〜」など）は、前も後も広げない。後だけを広げると、記号が前の字に寄って見える
   - 英単語の中、合字、アラビア文字のつながる字の間は広げない。CSS Text 3 も、つながる字の間に隙間を作ることを禁じる
 - **量（決定（[問い 1](https://github.com/YUKIKEDA/XylemUI/issues/1787#issuecomment-7997541721)、[問い 5](https://github.com/YUKIKEDA/XylemUI/issues/1787#issuecomment-7997605739)））:** 余りを、広げる所の数 $n_i$ で等しく分ける。上限は無い。最後の所は、丸めの残りも受け取る
 
