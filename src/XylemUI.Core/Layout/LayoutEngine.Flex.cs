@@ -712,17 +712,29 @@ internal static partial class LayoutEngine
             float longest = 0;
             if (mainSpace.IsDefinite && !constants.Wrap)
             {
-                // One line in a definite space, as Chrome sizes it (Issue #1716): a row fits its content to the space (CSS Sizing
-                // §5.1, fit-content: the max-content size, at most the space and at least the min-content size), and a column is as
-                // long as its max-content size. Both take the items' contributions, which their minimums and maximums bound.
-                AvailableSpace cross = available.Cross(row);
-                float most = LineContribution(tree, items, AvailableSize.FromAxes(row, AvailableSpace.MaxContent, cross), in constants);
-                outerMain = most + insetMain;
+                // One line in a definite space, as Chrome sizes it (Issue #1716). A row fits its content to the space (CSS Sizing
+                // §5.1, fit-content: the max-content size, at most the space and at least the min-content size), from the items'
+                // contributions, which their minimums and maximums bound. A column is as long as its items' hypothetical sizes: an
+                // item with a zero basis and no minimum adds nothing, though its content is longer (PR #1746's review). The space is
+                // the inner one: the insets are added after the content is fitted to it.
+                float most;
                 if (row)
                 {
+                    AvailableSpace cross = available.Cross(row);
+                    most = LineContribution(tree, items, AvailableSize.FromAxes(row, AvailableSpace.MaxContent, cross), in constants);
                     float least = LineContribution(tree, items, AvailableSize.FromAxes(row, AvailableSpace.MinContent, cross), in constants);
-                    outerMain = Math.Min(outerMain, Math.Max(least + insetMain, mainSpace.Value));
+                    most = Math.Min(most, Math.Max(least, mainSpace.Value));
                 }
+                else
+                {
+                    most = GapSum(constants.GapMain, items.Length);
+                    foreach (ref FlexItem item in items)
+                    {
+                        most += item.HypotheticalOuterMain;
+                    }
+                }
+
+                outerMain = most + insetMain;
             }
             else if (mainSpace.IsDefinite || (mainSpace.Kind == AvailableSpaceKind.MinContent && constants.Wrap))
             {
@@ -737,13 +749,13 @@ internal static partial class LayoutEngine
                     longest = Math.Max(longest, sum);
                 }
 
-                outerMain = longest + insetMain;
-
-                // Several lines fill the space they wrapped at.
+                // Several lines fill the space they wrapped at, which is the inner one (PR #1746's review).
                 if (mainSpace.IsDefinite && lines.Length > 1)
                 {
-                    outerMain = Math.Max(outerMain, mainSpace.Value);
+                    longest = Math.Max(longest, mainSpace.Value);
                 }
+
+                outerMain = longest + insetMain;
             }
             else
             {
