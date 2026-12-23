@@ -236,13 +236,7 @@ internal sealed class ForSpliceBlock<T, TKey> : IListSpliceListener
             return;
         }
 
-        NodeHandle focused = _tree.Focus.Focused;
-        if (_tree.Nodes.IsAlive(focused) && focused != _container && _tree.IsInSubtree(focused, _container))
-        {
-            _tree.Focus.Lose(focused);
-        }
-
-        _tree.DetachChildren(_container);
+        _tree.DropChildren(_container);
     }
 
     // A row: its node, its scope, its item's signal, its place's signal with the indexed render, and its item.

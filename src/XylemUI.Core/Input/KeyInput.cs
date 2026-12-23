@@ -17,6 +17,9 @@ namespace XylemUI;
 /// <param name="Timestamp">When the platform received the input.</param>
 /// <param name="PrefersCharacter">Whether the key types another character with the modifiers held than without them, or is a dead
 /// key (AltGr; design §4.9, "Text input on Windows"): a text field does not take it as a command.</param>
+/// <param name="CharWithoutModifiers">The character the key types with Shift alone of the modifiers held, when <paramref name="KeyChar"/>
+/// is none because of the others: Windows gives no character for Control and "/". A key binding of a symbol compares with it (Issue
+/// #1661).</param>
 internal readonly record struct KeyInput(
     KeyEventKind Kind,
     Key Key,
@@ -25,9 +28,15 @@ internal readonly record struct KeyInput(
     KeyModifiers Modifiers,
     bool IsRepeat,
     TimeSpan Timestamp,
-    bool PrefersCharacter = false
+    bool PrefersCharacter = false,
+    Rune CharWithoutModifiers = default
 )
 {
+    /// <summary>
+    /// Gets the character that a key binding of a symbol compares with (design §7, "The keymap").
+    /// </summary>
+    public Rune BindingChar => KeyChar.Value != 0 ? KeyChar : CharWithoutModifiers;
+
     /// <inheritdoc/>
     public override string ToString()
     {

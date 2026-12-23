@@ -474,6 +474,73 @@ public sealed class HoverCardTests
     }
 
     /// <summary>
+    /// A delay that ended while the pointer left does not end the next one: a timer's callback that waits for the window's thread
+    /// does nothing to a delay that started after it (Issue #1191).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A 100 × 30 anchor with a card that opens after 400 ms, the pointer over it.
+    ///
+    /// Steps:
+    /// - The timer rings on another thread at 400 ms. Before the window's thread runs what it posted, the pointer leaves the anchor
+    ///   and comes back. Give the thread back, pump 399 ms, read the popups; pump 1 ms, read them.
+    ///
+    /// Expected:
+    /// - None, then one.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task HoverCard_TimerPostedBeforeTheDelayStartedAgain_DoesNotEndIt()
+    {
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() => Box().Width(100).Height(30).HoverCard(() => Box().Width(80).Height(20)));
+        _ = app.PumpAndSettle();
+        app.Pointer.Move(50, 15);
+
+        RingOnAnotherThread(app, 400 * Ms);
+        Deliver(app, PointerInputKind.Move, 500, 500);
+        Deliver(app, PointerInputKind.Move, 50, 15);
+        await Task.Yield();
+        app.Pump(399 * Ms);
+        int early = app.Popups.Count;
+        app.Pump(Ms);
+
+        Assert.Equal((0, 1), (early, app.Popups.Count));
+    }
+
+    // A mouse's input as the system's message queue gives it: the window's loop handles every message there before the work posted to
+    // its thread.
+    private static void Deliver(HeadlessApp app, PointerInputKind kind, int x, int y) =>
+        app.Input.Handle(
+            new PointerInput(
+                kind,
+                x,
+                y,
+                kind == PointerInputKind.Move ? PointerButton.None : PointerButton.Left,
+                kind == PointerInputKind.Down ? PointerButtons.Left : PointerButtons.None,
+                KeyModifiers.None,
+                kind == PointerInputKind.Down ? 1 : 0,
+                app.Time.Elapsed,
+                PointerType.Mouse
+            )
+        );
+
+    // Moves the clock as the system's timer does, on a thread that is not the window's: what is due posts itself to the window's
+    // thread, and runs there when the test gives the thread back.
+    private static void RingOnAnotherThread(HeadlessApp app, TimeSpan by)
+    {
+        SynchronizationContext? context = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(null);
+        try
+        {
+            app.Time.Advance(by);
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(context);
+        }
+    }
+
+    /// <summary>
     /// The options refuse a negative delay.
     /// </summary>
     /// <remarks>
