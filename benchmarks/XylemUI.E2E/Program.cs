@@ -27,8 +27,6 @@
 //                              --bars puts the Fluent scroll bars that always show on the scroll container or the list, row B10;
 //                              --avatars N draws N Fluent avatars whose ring moves, alternating with the same avatars
 //                              without it every 60 frames, row B11;
-//                              --tiles N draws a Fluent GridView of N tiles with pictures, all made and still, each with the
-//                              rounded clip of its corners, or none with --no-tile-clip, row B4 13a;
 //                              --resizes N presents N frames on the synchronous resize path first, as a resize drag does, row R3;
 //                              --resizes-late N presents N of them after frame 300 while a frame waits for its late start)
 //                              (with --tree the window is the Windows host's and the tree its window core's, on a thread in COM's
@@ -74,7 +72,7 @@
 //                              its own, against one shared signal: the locale effects and heap they keep after they are
 //                              disposed, over 5 builds, and a change of one row's and of every row's locale (Issue #1345)
 //   layout [samples]           the four layout times of 10,101 nodes in three scenes (design §3.2, row L1a)
-//   layout-loop scene kind N   one of them (kind change, fixed_row, content, or width; scene absolute: its change) repeated N times on one tree, for a profile
+//   layout-loop scene kind N   one of them (kind change, fixed_row, content, or width; scene absolute: its change; scenes grid, subgrid, subgrid_flat, the same with _2500, and subgrid_depthN: change or width) repeated N times on one tree, for a profile
 //   glyph-refused [requests]   a request refused at the atlas's page limit, against a cached one
 //   glyph-resolve [runs]       ResolveGlyphs for a frame of 1 to 431 new glyphs, and of emoji, on 1, 2, and 4 threads (row T5)
 //   glyph-resolve-child N T [--emoji] [--from F]  one sample of it: N new glyphs on T threads, to the workers from F on
@@ -380,8 +378,6 @@ int RunFrames(bool wmSize)
             scroll: args.Contains("--scroll"),
             bars: args.Contains("--bars"),
             avatars: Option("--avatars", 0),
-            tiles: Option("--tiles", 0),
-            tileClip: !args.Contains("--no-tile-clip"),
             list: Array.IndexOf(args, "--list") is int listAt and >= 0 && listAt + 1 < args.Length ? args[listAt + 1] : string.Empty,
             resizes: resizes,
             resizesLate: resizesLate,

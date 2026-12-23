@@ -298,14 +298,24 @@ internal static class TaffyFixture
             AlignItems = ParseAlignItems(e, "align-items") ?? default,
             JustifyContent = ParseAlignContent(e, "justify-content"),
             AlignContent = ParseAlignContent(e, "align-content"),
-            ColumnGap = ParseLengthPercentage(e.Attribute("column-gap")?.Value),
-            RowGap = ParseLengthPercentage(e.Attribute("row-gap")?.Value),
+            ColumnGap = ParseGap(e.Attribute("column-gap")?.Value),
+            RowGap = ParseGap(e.Attribute("row-gap")?.Value),
         };
+
+    // A grid's gap: absent is `normal` (null), which a subgrid takes from its parent.
+    private static LengthPercentage? ParseGap(string? value) => value is null or "normal" ? null : ParseLengthPercentage(value);
 
     // A track list in CSS's syntax: sizes, line names in brackets, and repeat() with a count, auto-fill, or auto-fit, apart at
     // the spaces outside the parentheses and brackets.
     private static IEnumerable<GridTrack> ParseTrackList(string? value)
     {
+        // `subgrid` and its line names: line entries and repetitions of them.
+        if (value is not null && (value == "subgrid" || value.StartsWith("subgrid ", StringComparison.Ordinal)))
+        {
+            yield return Track.Subgrid([.. ParseTrackList(value[7..])]);
+            yield break;
+        }
+
         foreach (string token in SplitTopLevel(value ?? string.Empty, ' '))
         {
             if (token.StartsWith("repeat(", StringComparison.Ordinal))
