@@ -10,24 +10,27 @@ namespace XylemUI;
 /// <param name="Known">The known sizes.</param>
 /// <param name="KnownWidthIsDefinite">Whether the known width is definite; <see langword="true"/> when the width is not known.</param>
 /// <param name="KnownHeightIsDefinite">The same, for the height.</param>
+/// <param name="KnownHeightIsContentSize">
+/// Whether the known height came from the node's own content; <see langword="false"/> when the height is not known. Next to the
+/// other flags, in their padding, so that the key and the measurement cache keep their sizes.
+/// </param>
 /// <param name="Parent">The parent size, on the axes where the node's own style uses a percentage of it; NaN elsewhere.</param>
 /// <param name="Available">The available space, on the axes whose size is not known; a fixed value elsewhere.</param>
 /// <param name="SizingMode">Whether the node's size styles applied.</param>
 /// <param name="LayoutStyleVersion">The node's <see cref="NodeVersions.LayoutStyle"/>.</param>
 /// <param name="ChildStructureVersion">The node's <see cref="NodeVersions.Children"/>.</param>
 /// <param name="DescendantLayoutVersion">The node's <see cref="NodeVersions.DescendantLayout"/>.</param>
-/// <param name="KnownHeightIsContentSize">Whether the known height came from the node's own content; <see langword="false"/> when the height is not known.</param>
 internal readonly record struct LayoutCacheKey(
     OptionalSize Known,
     bool KnownWidthIsDefinite,
     bool KnownHeightIsDefinite,
+    bool KnownHeightIsContentSize,
     OptionalSize Parent,
     AvailableSize Available,
     SizingMode SizingMode,
     ulong LayoutStyleVersion,
     ulong ChildStructureVersion,
-    ulong DescendantLayoutVersion,
-    bool KnownHeightIsContentSize
+    ulong DescendantLayoutVersion
 )
 {
     /// <inheritdoc/>
@@ -59,6 +62,7 @@ internal readonly record struct LayoutCacheKey(
             known,
             !knownWidth || input.KnownWidthIsDefinite,
             !knownHeight || input.KnownHeightIsDefinite,
+            knownHeight && input.KnownHeightIsContentSize,
             new OptionalSize(
                 node.Layout.UsesPercentOfParentWidth ? input.ParentSize.Width : float.NaN,
                 node.Layout.UsesPercentOfParentHeight ? input.ParentSize.Height : float.NaN
@@ -67,8 +71,7 @@ internal readonly record struct LayoutCacheKey(
             input.SizingMode,
             node.Versions.LayoutStyle,
             node.Versions.Children,
-            node.Versions.DescendantLayout,
-            knownHeight && input.KnownHeightIsContentSize
+            node.Versions.DescendantLayout
         );
     }
 
