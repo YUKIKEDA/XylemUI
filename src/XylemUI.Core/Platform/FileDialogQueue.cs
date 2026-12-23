@@ -1,3 +1,5 @@
+using XylemUI.RecordTextSwitches.Core;
+
 namespace XylemUI;
 
 /// <summary>
@@ -7,6 +9,18 @@ namespace XylemUI;
 /// <param name="Options">The options the app passed, or the defaults of the kind's options type when it passed none.</param>
 internal sealed record FileDialogRequest(FileDialogKind Kind, object Options)
 {
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "FileDialogRequest";
+        }
+
+        var text = RecordText.Begin("FileDialogRequest");
+        return RecordText.End(text, PrintMembers(text));
+    }
+
     /// <summary>Gets the dialog's title.</summary>
     public string? Title { get; init; }
 

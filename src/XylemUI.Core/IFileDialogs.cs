@@ -1,3 +1,5 @@
+using XylemUI.RecordTextSwitches.Core;
+
 namespace XylemUI;
 
 /// <summary>
@@ -109,7 +111,20 @@ public enum FileDialogKind : byte
 /// </summary>
 /// <param name="Name">The name, as "Images".</param>
 /// <param name="Patterns">The patterns, as <c>*.png</c> and <c>*.jpg</c>; at least one.</param>
-public sealed record FileTypeChoice(string Name, IReadOnlyList<string> Patterns);
+public sealed record FileTypeChoice(string Name, IReadOnlyList<string> Patterns)
+{
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "FileTypeChoice";
+        }
+
+        var text = RecordText.Begin("FileTypeChoice");
+        return RecordText.End(text, PrintMembers(text));
+    }
+}
 
 /// <summary>
 /// What a dialog that opens files shows (design §6.0.3, "項目"; the names are those of the Windows App SDK's pickers).
@@ -121,6 +136,18 @@ public sealed record FileTypeChoice(string Name, IReadOnlyList<string> Patterns)
 /// </remarks>
 public sealed record OpenFileOptions
 {
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "OpenFileOptions";
+        }
+
+        var text = RecordText.Begin("OpenFileOptions");
+        return RecordText.End(text, PrintMembers(text));
+    }
+
     /// <summary>Gets the dialog's title; the OS's when <see langword="null"/>.</summary>
     public string? Title { get; init; }
 
@@ -152,6 +179,18 @@ public sealed record OpenFileOptions
 /// </remarks>
 public sealed record SaveFileOptions
 {
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "SaveFileOptions";
+        }
+
+        var text = RecordText.Begin("SaveFileOptions");
+        return RecordText.End(text, PrintMembers(text));
+    }
+
     /// <summary>Gets the dialog's title; the OS's when <see langword="null"/>.</summary>
     public string? Title { get; init; }
 
@@ -189,6 +228,18 @@ public sealed record SaveFileOptions
 /// <remarks>The options are not valid when a folder is not a fully qualified path.</remarks>
 public sealed record PickFolderOptions
 {
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "PickFolderOptions";
+        }
+
+        var text = RecordText.Begin("PickFolderOptions");
+        return RecordText.End(text, PrintMembers(text));
+    }
+
     /// <summary>Gets the dialog's title; the OS's when <see langword="null"/>.</summary>
     public string? Title { get; init; }
 
