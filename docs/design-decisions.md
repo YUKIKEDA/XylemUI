@@ -4546,3 +4546,34 @@ Reason:
   `await using (Open()) { } _ = Box();` の `Box()` は、`DisposeAsync` を await した後の継続で走る。継続には今のスコープが無いので、要素の生成は `InvalidOperationException` を投げる。数えないと、この誤りがビルドで見つからない。
 Rejected:
   - `await using` を数えない（A1 の実装の Grill、Issue #850 の形。「破棄はスコープの終わりに走る」としていたが、スコープの終わりは `await` で、その後に書いた呼び出しは継続で走る）
+
+---
+
+## 色の選択・TreeSelect・Cascader・ShortcutInput・FlipView の細部（行 B2b と行 B4、2026-12-23）
+
+Decision（オーナーが推奨の案を選んで決定。記録は [Issue #1595 のコメント 7994891644](https://github.com/YUKIKEDA/XylemUI/issues/1595#issuecomment-7994891644)、[Issue #1595 のコメント 7994938836](https://github.com/YUKIKEDA/XylemUI/issues/1595#issuecomment-7994938836)、[Issue #1095 のコメント 7993915009](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7993915009)）:
+  - Cascader の箱は、選んだ道筋の全体を区切りの文字でつないで出す。
+  - 色の面の既定の大きさは 300 × 300 で、アプリはそれより小さくできる。
+  - TreeSelect で検索の間に親をチェックすると、検索で隠れた子孫にもチェックを付ける。
+  - 不透明度の欄は数だけを書き、「%」を付けない。
+  - ShortcutInput は、指定が無ければ、続けて押すキーを 3 つまで記録する。
+  - TreeSelect を開いた時、値が閉じた節の下にあれば、祖先を開いて値の行を見せる。
+  - 色の名前は、彩度 15% 未満の色を、明度の 15・40・65・85% で黒・暗い灰色・灰色・明るい灰色・白に分ける。
+  - FlipView の端で使えないボタンの矢印は、ScrollBar の使えない矢印と同じ色にする。
+Reason:
+  - Ant Design の Cascader は道筋の全体を出す（rc-cascader の `useDisplayValues.ts` 24〜27 行目）。TreeSelect は、絞る前の木の全体でチェックをつなぐ（rc-tree-select v5.27.0 の `TreeSelect.tsx` 228 行目）。
+  - Fluent v9 の 300 は最小の大きさで（`useColorAreaStyles.styles.ts` 33〜34 行目）、狭い場所に置けない。
+  - 不透明度は 0〜100 の数で、「%」を欄の文字に入れると、打つ時の決まりが NumberBox の規則から外れる。
+  - zed のキーを記録する欄も 3 つまでである（`keystroke_input.rs` 71 行目）。
+  - 祖先を開かないと、値の行が見えない。
+  - 灰色の区切りは、どの上流にも無い。
+  - FlipView の矢印の色は、WinUI が端のボタンを隠すので、使えない時の色を持たない。
+Rejected:
+  - Cascader の箱に、最後の項目だけを出す。
+  - 色の面の 300 を最小にする（Fluent v9）。
+  - 検索で見えている子だけにチェックを付ける。
+  - 不透明度の欄に「%」を付ける（WinUI の `ColorPicker.cpp` 624 行目）。
+  - ShortcutInput の既定を、2 つまでか 1 つだけにする。
+  - TreeSelect を開いた時に祖先を開かず、最初の行に置く（rc-tree-select の `OptionList.tsx` 97〜102 行目）。
+  - 灰色の区切りを 15・38・62・85% にする。
+  - FlipView の矢印を、使えないボタンの色にする。
