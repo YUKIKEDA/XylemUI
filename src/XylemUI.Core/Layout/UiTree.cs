@@ -1578,6 +1578,7 @@ internal sealed partial class UiTree
                 HasKeywordLimits = style.HasSizingKeywordLimit,
                 IsBare = style.IsBare,
                 IsPlainGridItem = style.IsPlainGridItem,
+                IsSubgrid = style.IsSubgrid,
                 Measure = measure,
                 IntrinsicWidths = intrinsicWidths,
                 FirstBaseline = float.NaN,
@@ -3327,6 +3328,7 @@ internal sealed partial class UiTree
         changed.Layout.HasKeywordLimits = style.HasSizingKeywordLimit;
         changed.Layout.IsBare = style.IsBare;
         changed.Layout.IsPlainGridItem = style.IsPlainGridItem;
+        changed.Layout.IsSubgrid = style.IsSubgrid;
         changed.Versions.LayoutStyle++;
         NodeHandle parent = changed.Parent;
         Invalidation.Invalidate(this, node, ChangeKind.Size);
