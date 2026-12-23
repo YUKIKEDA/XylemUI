@@ -954,6 +954,12 @@ internal sealed partial class UiTree
         if (state.Tree is { } previousTree && previousTree.Nodes.IsAlive(state.Node))
         {
             _ = previousTree._scrollStates.Remove(state.Node);
+
+            // The node it leaves is drawn again, at no scroll.
+            if (previousTree != this || state.Node != node)
+            {
+                Invalidation.Invalidate(previousTree, state.Node, ChangeKind.TransformProp);
+            }
         }
 
         if (_scrollStates.Remove(node, out ScrollState? replaced))
@@ -1484,7 +1490,7 @@ internal sealed partial class UiTree
     /// </summary>
     /// <param name="round">The round of the frame, from 0: before the layout pass, then after each pass whose rows did not fill a
     /// list's range.</param>
-    /// <returns>Whether a list made or took out a row.</returns>
+    /// <returns>Whether a list made or took out a row, or must be laid out again since its length changed.</returns>
     internal bool Materialize(int round)
     {
         if (_virtualHosts.Count == 0)
@@ -1504,6 +1510,16 @@ internal sealed partial class UiTree
         {
             if (Nodes.IsAlive(node) && _virtualHosts.TryGetValue(node, out IVirtualHost? host))
             {
+                // A box whose own length the last pass took from a content length its rows then changed is laid out again from its
+                // parent, as a change of its size is (design §3.4, "フレームの中の段", Issue #1188's item 5a).
+                if (host.LengthChanged)
+                {
+                    host.LengthChanged = false;
+                    Invalidation.MarkStages(this, node, DirtyFlags.Layout);
+                    changed = true;
+                }
+
+                host.SizedByContent = false;
                 changed |= host.Materialize(round);
             }
         }

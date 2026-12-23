@@ -928,6 +928,170 @@ public sealed class WindowImageCacheTests(UiThreadFixture ui)
             })
         );
 
+    /// <summary>
+    /// A decode ends while the loading part has the focus, whose focus-out changes the element's source: the element goes on with the
+    /// new source, and shows its image (Issue #1168).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An active window whose context keeps the posts; an image whose source is a signal, first of 4 x 4, or one that cannot be
+    ///   read, with a focusable loading part that has the focus. Its focus-out sets the source to one of 6 x 6.
+    ///
+    /// Steps:
+    /// - Run the first decode's post; read the element's parts. Run the second's.
+    ///
+    /// Expected:
+    /// - After the first: no image of the element, and one child, the loading part of the second source. After the second: no child,
+    ///   and the image of 6 x 6.
+    /// </remarks>
+    /// <param name="broken">Whether the first source cannot be read.</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void DecodeEnds_AsTheLoadingPartsFocusOutChangesTheSource_ShowsTheNewSource(bool broken) =>
+        ui.Invoke(() =>
+        {
+            var posts = new KeepingContext();
+            WithDecode(
+                () =>
+                {
+                    using var scene = new ImageScene();
+                    scene.Tree.Focus.SetActive(true);
+                    ImageSource next = Sized(6, 6);
+                    Signal<ImageSource> source = Signal.Create(broken ? Broken : Sized(4, 4));
+                    List<NodeHandle> parts = [];
+                    Element image = scene
+                        .Show(() =>
+                            Image(
+                                () => source.Get(),
+                                new ImageOptions
+                                {
+                                    Loading = () =>
+                                    {
+                                        Element part = Box()
+                                            .Width(5)
+                                            .Height(5)
+                                            .Focusable()
+                                            .On(FocusEventKind.FocusOut, EventPhase.Bubble, (in FocusEvent _) => source.Set(next));
+                                        parts.Add(part.Node);
+                                        return part;
+                                    },
+                                    Error = () => Box().Width(9).Height(9),
+                                }
+                            )
+                        )
+                        .Element;
+                    _ = scene.Draw();
+                    Assert.True(scene.Tree.Focus.Focus(parts[0]));
+
+                    Assert.True(SpinWait.SpinUntil(() => ImageDecodeQueue.InFlight == 0, TimeSpan.FromSeconds(30)));
+                    posts.RunOne();
+                    NodeHandle child = scene.Tree.Nodes.GetRef(image.Node).FirstChild;
+                    Assert.Equal((2, parts[^1], true), (parts.Count, child, scene.Tree.Nodes.GetRef(child).NextSibling.IsNone));
+                    Assert.Empty(scene.Draw());
+
+                    posts.Settle();
+                    Assert.True(scene.Tree.Nodes.GetRef(image.Node).FirstChild.IsNone);
+                    ImageCommand drawn = Assert.Single(scene.Draw());
+                    Assert.Equal((6f, 6f), (drawn.Width, drawn.Height));
+                },
+                posts
+            );
+        });
+
+    /// <summary>
+    /// A part's function that throws, or that returns no node, is reported, and the elements after it are told of the decode too
+    /// (Issue #1168; design §2.2.2, "Where an unhandled exception goes", question E9).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A context that keeps the posts; a source that cannot be read, in three elements. The error part of the second throws, or
+    ///   returns no node; the others' are boxes.
+    ///
+    /// Steps:
+    /// - Run the decode's post.
+    ///
+    /// Expected:
+    /// - One exception reported, from an effect, as an image's own; the first and the third element have a child, the second none.
+    /// </remarks>
+    /// <param name="throws">Whether the second part throws.</param>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ErrorPartThatThrows_IsReported_AndTheOthersShowTheirs(bool throws) =>
+        ui.Invoke(() =>
+        {
+            var posts = new KeepingContext();
+            WithDecode(
+                () =>
+                {
+                    using var scene = new ImageScene();
+                    var fine = new ImageOptions { Error = () => Box().Width(5).Height(5) };
+                    var bad = new ImageOptions { Error = () => throws ? throw new InvalidOperationException("part") : default };
+                    Shown[] shown = [scene.Show(Broken, fine), scene.Show(Broken, bad), scene.Show(Broken, fine)];
+
+                    Exception? error = Record.Exception(posts.Settle);
+                    ErrorReport[] reports = [.. HeadlessSession.TakeExceptions()];
+
+                    Assert.Null(error);
+                    Assert.Equal(ExceptionSource.Effect, Assert.Single(reports).Source);
+                    bool[] parts = [.. shown.Select(one => !scene.Tree.Nodes.GetRef(one.Element.Node).FirstChild.IsNone)];
+                    Assert.Equal([true, false, true], parts);
+                },
+                posts
+            );
+        });
+
+    /// <summary>
+    /// The tree lets every image go while the elements are told of a decode: an element told after that shows no image, and keeps the
+    /// size it had (Issue #1168).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An active window whose context keeps the posts; two elements of one source of 4 x 4. The first's loading part has the focus,
+    ///   and its focus-out lets every entry of the cache go, as a window that closes does.
+    ///
+    /// Steps:
+    /// - Run the decode's post, and draw.
+    ///
+    /// Expected:
+    /// - Nothing throws; no image is drawn, and the window holds none.
+    /// </remarks>
+    [Fact]
+    public void EntriesReleased_WhileTheElementsAreTold_ShowNoImage() =>
+        ui.Invoke(() =>
+        {
+            var posts = new KeepingContext();
+            WithDecode(
+                () =>
+                {
+                    using var scene = new ImageScene();
+                    scene.Tree.Focus.SetActive(true);
+                    ImageSource source = Sized(4, 4);
+                    Element part = default;
+                    var releasing = new ImageOptions
+                    {
+                        Loading = () =>
+                            part = Box()
+                                .Width(5)
+                                .Height(5)
+                                .Focusable()
+                                .On(FocusEventKind.FocusOut, EventPhase.Bubble, (in FocusEvent _) => scene.Cache.ReleaseAll()),
+                    };
+                    _ = scene.Show(source, releasing);
+                    _ = scene.Show(source);
+                    _ = scene.Draw();
+                    Assert.True(scene.Tree.Focus.Focus(part.Node));
+
+                    posts.Settle();
+
+                    Assert.Empty(scene.Draw());
+                    Assert.Equal(0, scene.Tree.Images.Count);
+                },
+                posts
+            );
+        });
+
     // Shows an image and takes it away: with room in the limits, the cache keeps it as an image no element shows.
     private static void ShowAndLeave(ImageScene scene, ImageSource source, ImageOptions? options = null) =>
         Scope.Dispose(scene.Show(source, options).Scope);
