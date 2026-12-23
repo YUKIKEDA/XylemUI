@@ -1138,10 +1138,16 @@ Transfer の型・引数・選択肢の名前と形は、提案（オーナー�
 
 - **形（問い 18 で決定）:** 押すと一覧が開く Select の形にする。Qt の `QFontComboBox` の形である。GTK の、検索・一覧・大きさ・見本を 1 つにまとめた大きな面の形にはしない。
 - **名前の描き方（問い 19 で決定）:** Qt の形にする。ラテン文字を持つフォントだけ、名前をそのフォントで描く。持たないフォントは、普通の文字で名前を描き、そのフォントの見本を添える（Qt 6.10.1 の `qfontcombobox.cpp` 196〜211 行目で、ラテン文字を持つ時だけそのフォントを使い、249 行目で名前を描く）。
+  - **ラテン文字を持つかの見分け（提案（オーナーの確認待ち））:** 「A」をそのファミリーで探したフォントが、どの機械にも無い名前で探したフォント（フォールバックの答え）と違う時に、持つとみなす。フォントのファイルの中の名前は、ファミリーの名前と違うことが多いので（Franklin Gothic は「Franklin Gothic Medium」）、名前だけでは比べない。
+  - **記号のフォント（提案（オーナーの確認待ち））:** Symbol・Webdings・Wingdings は「A」にも絵で答える。U+F041 のグリフを持ち、U+2013 のグリフを持たないフォントを記号のフォントとみなし、名前は普通の文字で描く。私用領域のアイコンを足した文字のフォントは U+2013 を持つので、当てはまらない。
+  - **複数の文字体系を持つフォント（提案（オーナーの確認待ち））:** 決まりは 2 つである。(1) ラテン文字を持てば、ほかに何を持っていても、名前をそのフォントで描き、見本は出さない（日本語のフォントの多くはこれに当たる）。(2) 持たなければ、見本の文字を全部持つ文字体系のうち、Qt の並び（`QFontDatabase::WritingSystem`）で最後のものを 1 つ出す。日本語のフォントはギリシャ文字とキリル文字も持つことが多いが、日本語が後なので日本語になる。Qt も、ラテン文字が無い時は最後のものを取る（`qfontcombobox.cpp` 105〜139 行目）。
+    - Qt との違い: Qt は先に、OS の言語の文字体系を持つかを見て、あればそれを出す。XylemUI は、画面の言語で見本が変わらないように、これを入れない。Qt はラテン文字を持つフォントにも見本を添えることがあるが、問い 19 の決定は「持たないフォントに添える」なので、添えない。
+  - **見本（提案（オーナーの確認待ち））:** 名前の後に、8 空けて、そのフォントで描く。文字は、Qt が文字体系ごとに持つものと同じである（`qfontdatabase.cpp` 2098〜2176 行目。記号は「AaBbzZ」）。Qt に無いアイコンのフォントは、U+E700〜U+E703 の 4 つにする。フォントで決まり、画面の言語では変わらないので、辞書の文言にはしない。どの見本も出せないファミリーと、機械に無いファミリーは、名前だけを出す。読み上げソフトには、見本を伝えない。
 - **名前の言語（問い 21 で決定）:** 出す名前は画面の言語にし、値は英語の名前にする。DirectWrite のファミリーの名前は、言語ごとに持てる（「メイリオ」と「Meiryo」）。
 - **絞り込み（問い 22 で決定）:** アプリが条件の関数（`Func<FontFamilyName, bool>`）を渡す。Qt は、等幅や文字体系の絞り込みを部品の設定として持つ（同じファイルの 294〜318 行目）。
 - **一覧を読む口（問い 20 で決定）:** `IFontProvider` に、必須のメンバー `FontFamilies` を足す（§4.5）。Skia（`3a09006c2b`）は同じ口を純粋仮想として必ず実装させる（`include/core/SkFontMgr.h` 152〜153 行目）。Avalonia 12.1.4 の `IFontManagerImpl` でも必須である（`src/Avalonia.Base/Platform/IFontManagerImpl.cs` 10〜22 行目の `GetInstalledFontFamilyNames`）。
 - **一覧に入れるフォント（決定（9）で決定）:** OS に入っているフォントだけである。アプリが登録したフォント（§4.5 の `AppFonts`）は入れない。Avalonia 12.1.4 の一覧も OS のものだけである（`IFontManagerImpl.cs` 19〜22 行目の「Get all installed fonts in the system」）。
+- **一覧の中身（提案（オーナーの確認待ち））:** 出す名前の順（Ordinal。大文字と小文字は区別しない）に並べ、見えている行だけを作る（§4.6 の仮想の一覧）。何百ものフォントを、開いた時に全部は開かないためである。流すと幅が変わらないように、一覧の幅は箱の幅にそろえる。文字のキーは、出す名前の先頭で探す。値に無い名前（機械に無いファミリー）は、箱にその名前を出し、一覧ではどの行も選ばない。値が null の時は、`Placeholder` を出す（`SelectOptions.Placeholder` と同じ）。一覧の高さの上限は、テーマの付かない部品では既定で 360、`Fluent.FontPicker` では `Fluent.Select` と同じ窓の高さの 80 % で、アプリが指定した時はその値である。
 - **測ること（Issue #1595 の受け入れ条件）:** 一覧を最後まで流した後のメモリと、行が初めて出るフレームの時間である。
 - **spike で測った数字（2026-12-23、spike の枝 `spike/b2b-font-color` の commit `e2eaeb7035` の `tests/XylemUI.Rendering.D3D11.Tests/FontListSpike.cs`。merge しない枝）:** この機械（Windows 11、190 のファミリー）で、Release の build を xUnit v3 の in-process runner で実行した（JIT。NativeAOT ではない）。占有のゲートの中で、ほかの計測とは重ならない。ファミリーを高さ 32 の行で高さ 640 の一覧に出し、WARP の隠れた窓で、1 フレームに 1 行ずつ最後まで流した。どの行も、名前をそのファミリーのフォントで描く。Qt の形（ラテン文字を持つフォントだけを、そのフォントで描く）より重い側の上限である。
   - ファミリーの一覧を読む時間: 1.11 ms（2 回目は 0.17 ms）。フォントの提供元を作る時間は 28.62 ms。
@@ -1161,6 +1167,7 @@ namespace XylemUI.Primitives;
 public sealed record FontPickerOptions
 {
     public Func<FontFamilyName, bool>? Filter { get; init; }
+    public string? Placeholder { get; init; }   // 提案（オーナーの確認待ち）
     public Func<Element, Element>? Panel { get; init; }
     public float MaxDropDownHeight { get; init; } = 360;
 }
@@ -1169,11 +1176,19 @@ public static partial class Primitive
 {
     public static Element FontPicker(Signal<string?> family, Func<FontFamilyName, Element> row, FontPickerOptions? options = null);
 }
+
+namespace XylemUI.Theme.Fluent;
+
+public static partial class Fluent
+{
+    public static Element FontPicker(Signal<string?> family, FontPickerOptions? options = null,
+        InputAppearance appearance = InputAppearance.Outline, InputSize? size = null);   // 箱と一覧は Fluent.Select と同じ
+}
 ```
 
 `FontFamilyName.Name` は英語の名前（値）、`DisplayName` は画面の言語の名前である。名前は提案（オーナーの確認待ち）である。
 
-**文言（行 LC4 に足すもの。提案（オーナーの確認待ち））:** 色の部品の 38 の文言は、「色の選択」の「文言」の表にある。ほかに足すのは、TreeSelect と Cascader の「結果がありません」、Transfer の 2 つの移すボタンと消すボタンの名前、FontPicker の見本の文字である。キーは、`transferMove*` のように、部品の名前で始める。
+**文言（行 LC4 に足すもの。提案（オーナーの確認待ち））:** 色の部品の 38 の文言は、「色の選択」の「文言」の表にある。ほかに足すのは、TreeSelect と Cascader の「結果がありません」、Transfer の 2 つの移すボタンと消すボタンの名前である。キーは、`transferMove*` のように、部品の名前で始める。
 
 **確かめ方:**
 

@@ -125,7 +125,7 @@ public static partial class Fluent
             },
             Row = (content, chosen, enabled) => SelectRow(theme, content, chosen, enabled),
             Placement = SelectPlacement,
-            Panel = list => SelectPanel(theme, window, box, list, height, given.Panel),
+            Panel = list => SelectPanel(theme, window, box, list, height, given.IsVirtual, given.Panel),
             ScrollBars = given.ScrollBars ?? ScrollBarOptions(),
         };
     }
@@ -141,6 +141,7 @@ public static partial class Fluent
         Element box,
         Element list,
         float? height,
+        bool asWideAsBox,
         Func<Element, Element>? panel
     )
     {
@@ -160,6 +161,10 @@ public static partial class Fluent
             if (now.Width != wrote.Width)
             {
                 _ = list.MinWidth(now.Width);
+                if (asWideAsBox)
+                {
+                    _ = list.MaxWidth(now.Width);
+                }
             }
 
             if (now.Height != wrote.Height)

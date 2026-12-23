@@ -1,3 +1,5 @@
+using XylemUI.Text;
+
 namespace XylemUI.Testing;
 
 /// <summary>
@@ -153,6 +155,12 @@ public sealed record HeadlessOptions
     /// "見せるボタンのキーとポリシー"): <see langword="false"/>, Windows' default, so that a test does not depend on the machine it runs on.
     /// </summary>
     internal bool PasswordRevealDisabled { get; init; }
+
+    /// <summary>
+    /// Gets what makes the fonts the app draws with, which the app then owns; <see langword="null"/>, the default, for a
+    /// <see cref="TestFontProvider"/>. A test of a part that lists the OS's fonts gives a provider with the families it needs.
+    /// </summary>
+    internal Func<IFontProvider>? Fonts { get; init; }
 
     /// <summary>
     /// Gets the theme's function that wraps the app's root function, as the one an app's <c>[assembly: WindowTheme]</c> sets for
