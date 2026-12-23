@@ -57,6 +57,11 @@ internal sealed class ShapingResult
     public ReadOnlySpan<FontRun> Runs => _runs.AsSpan(0, _runCount);
 
     /// <summary>
+    /// Gets the text shaped last.
+    /// </summary>
+    public ReadOnlySpan<char> Text => _text.AsSpan(0, Length);
+
+    /// <summary>
     /// Gets the number of glyphs of the text shaped once.
     /// </summary>
     public int GlyphCount => _glyphCount;

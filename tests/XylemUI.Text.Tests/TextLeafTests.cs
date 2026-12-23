@@ -552,6 +552,100 @@ public sealed class TextLeafTests(UiThreadFixture ui) : IDisposable
             Assert.Equal(presents + runs, target.Presents);
         });
 
+    /// <summary>
+    /// A character typed in a leaf asks for the fonts of its paragraph alone; a change of the font, of the language, or of the fonts
+    /// there are asks for those of the whole text, also when the text changes in the same frame.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The fixture's leaf with a text of 100 lines "nn", laid out. The provider counts the times it is asked.
+    ///
+    /// Steps:
+    /// - Type "n" in line 50 and lay out. Empty the text and lay out; write the text back with one more "n" and lay out.
+    /// - Type "n" there and, before the layout, change the language; the font; call <c>MeasureTextAgain</c>, as a change of the OS's
+    ///   fonts does; register an app font (<c>AppFonts.Add</c>). Lay out after each. Type "n" once more.
+    ///
+    /// Expected:
+    /// - The provider is asked once for the typed character, once for the empty text (the font of its line), and once for the text
+    ///   written back; 100 times, one for each line, for each of the four changes; and once for the last character.
+    /// </remarks>
+    [Fact]
+    public void TypedCharacter_AsksForTheFontsOfItsParagraph() =>
+        ui.Invoke(() =>
+        {
+            const int Lines = 100;
+            var provider = new TestFontProvider(_font);
+            using var context = new TextContext(provider);
+            string text = string.Join('\n', Enumerable.Repeat("nn", Lines));
+            (UiTree tree, NodeHandle leaf) = Build(context, text, 400);
+            int AskedAfter(Action change)
+            {
+                int before = provider.Asked;
+                change();
+                LayoutEngine.RunLayoutPass(tree);
+                return provider.Asked - before;
+            }
+
+            void Type() => tree.SetText(leaf, text = text.Insert(3 * 49, "n"));
+
+            Assert.Equal(1, AskedAfter(Type));
+            Assert.Equal(1, AskedAfter(() => tree.SetText(leaf, string.Empty)));
+            Assert.Equal(1, AskedAfter(Type));
+
+            byte[] appFont = File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Fonts", "XylemUITestApp-Regular.ttf"));
+            TextStyle chinese = Style() with { Language = TextLanguage.FromTag("zh-Hans") };
+            TextStyle another = chinese with { Font = FontRequest.Default with { Family = "Another" } };
+            Action[] changes =
+            [
+                () => tree.SetTextStyle(leaf, chinese),
+                () => tree.SetTextStyle(leaf, another),
+                tree.MeasureTextAgain,
+                () => AppFonts.Add(appFont),
+            ];
+            foreach (Action change in changes)
+            {
+                Assert.Equal(Lines, AskedAfter(change + Type));
+            }
+
+            Assert.Equal(1, AskedAfter(Type));
+        });
+
+    /// <summary>
+    /// A character typed in a text of many paragraphs, and taken out again, allocates nothing.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The fixture's leaf with a text of 100 lines "n#", where "#" takes the bundled font, so that the text has 200 font runs. Both
+    ///   texts laid out 20 times.
+    ///
+    /// Steps:
+    /// - 200 times: write the text with one more "n" in line 50, or without it, in turn, and lay out.
+    ///
+    /// Expected:
+    /// - No allocation.
+    /// </remarks>
+    [Fact]
+    public void TypedCharacter_AllocatesNothing() =>
+        ui.Invoke(() =>
+        {
+            using var context = new TextContext(new TestFontProvider(_font, noFont: "#"));
+            string text = string.Join('\n', Enumerable.Repeat("n#", 100));
+            string typed = text.Insert(3 * 49, "n");
+            (UiTree tree, NodeHandle leaf) = Build(context, text, 400);
+            void Iteration(int index)
+            {
+                tree.SetText(leaf, index % 2 == 0 ? typed : text);
+                LayoutEngine.RunLayoutPass(tree);
+            }
+
+            for (int i = 0; i < 40; i++)
+            {
+                Iteration(i);
+            }
+
+            PerformanceAssert.DoesNotAllocate(200, Iteration);
+        });
+
     private static TextStyle Style(float lineHeight = float.NaN) => new(FontRequest.Default, Size, TestFont.Japanese, lineHeight);
 
     // A column as wide as the window, holding a row that holds the leaf: the leaf takes its max-content width, shrunk to the
@@ -624,8 +718,11 @@ public sealed class TextLeafTests(UiThreadFixture ui) : IDisposable
     // them).
     private sealed class TestFontProvider(Font font, string noFont = "") : IFontProvider
     {
+        public int Asked { get; private set; }
+
         public FontMatch ResolveFont(ReadOnlySpan<char> text, int start, TextLanguage language, in FontRequest request)
         {
+            Asked++;
             ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual((uint)start, (uint)text.Length, nameof(start));
             bool none = noFont.Contains(text[start], StringComparison.Ordinal);
             int end = start + 1;
