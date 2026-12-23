@@ -1902,7 +1902,7 @@ internal sealed class AccessibilityTree(UiTree tree)
 
     private static int CountOrNone(int count) => count > 0 ? count : -1;
 
-    // The level, the live setting, the orientation, the current item, the role's description, and the relations' ids of a node that
+    // The level, the live setting, the orientation, the current item, the popup's kind, the role's description, and the relations' ids of a node that
     // has or takes one of them; the error message's only while the node is invalid.
     private bool WriteMore(
         AccessibilityNode node,
@@ -1917,16 +1917,19 @@ internal sealed class AccessibilityTree(UiTree tree)
         SemanticsLive live = info is { Live: not SemanticsLive.Inherit } ? info.Live : LiveOf(role);
         SemanticsOrientation orientation = info?.Orientation ?? SemanticsOrientation.None;
         SemanticsCurrent current = info?.Current ?? SemanticsCurrent.None;
+        SemanticsPopup popup = info?.Popup ?? SemanticsPopup.None;
         bool changed =
             node.Level != level
             || node.Live != live
             || node.Orientation != orientation
             || node.Current != current
+            || node.Popup != popup
             || !string.Equals(node.RoleDescription, roleDescription, StringComparison.Ordinal);
         node.Level = level;
         node.Live = live;
         node.Orientation = orientation;
         node.Current = current;
+        node.Popup = popup;
         node.RoleDescription = roleDescription;
 
         // A node that never had a relation and has none writes no ids.
@@ -2476,6 +2479,7 @@ internal sealed class AccessibilityTree(UiTree tree)
             || node.Live != live
             || node.Orientation != info.Orientation
             || node.Current != info.Current
+            || node.Popup != info.Popup
             || node.Level != level
             || node.PositionInSet != position
             || node.SizeOfSet != size;
@@ -2489,6 +2493,7 @@ internal sealed class AccessibilityTree(UiTree tree)
         node.Live = live;
         node.Orientation = info.Orientation;
         node.Current = info.Current;
+        node.Popup = info.Popup;
         node.Level = level;
         node.PositionInSet = position;
         node.SizeOfSet = size;
