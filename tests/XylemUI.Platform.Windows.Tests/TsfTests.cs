@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.InteropServices;
 using TerraFX.Interop.Windows;
 using static TerraFX.Interop.Windows.Windows;
 
@@ -171,22 +172,126 @@ public sealed unsafe partial class TsfTests(UiThreadFixture ui)
         });
 
     /// <summary>
-    /// A manager that asks for a lock while it is told a held change gets it, and the changes are each told once, in order: the
-    /// held ones are taken out before they are told (PR #540's review).
+    /// While held changes are not told yet, a synchronous request is refused and an asynchronous one is granted after they are told,
+    /// so that the manager reads no text whose changes it does not know (design §4.7, Issue #1158). Once the last is being told, a
+    /// request is granted.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A document of a field holding "abc"; a sink that, when told the first change, asks for a synchronous lock in which the
-    ///   field tells a third change.
+    /// - A document of a field holding "abc"; a sink that asks for a synchronous lock when it is told each change, and for an
+    ///   asynchronous one when it is told the first.
     ///
     /// Steps:
-    /// - In a read lock, the field tells two changes.
+    /// - In a read lock, the field tells two changes; in the lock granted while the second is told, it tells a third.
     ///
     /// Expected:
-    /// - The sink was told the first change, the third (after the inner lock), and the second, each once.
+    /// - The first synchronous request is <c>TS_E_SYNCHRONOUS</c>, and the asynchronous one <c>TS_S_ASYNC</c>; the later synchronous
+    ///   ones are granted. The sink was told the three changes in order, each once.
     /// </remarks>
     [Fact]
-    public void HeldChanges_AManagerThatLocksWhileTold_TellsEachOnce() =>
+    public void HeldChanges_AManagerThatLocksWhileTold_WaitsForTheRest() =>
+        ui.Invoke(() =>
+        {
+            var client = new FakeClient("abc");
+            (TsfDocument document, FakeSink sink) = Make(client);
+            var results = new List<int>();
+            var events = new List<string>();
+            int locks = 0;
+            sink.Granted = flags =>
+            {
+                events.Add($"lock {flags}");
+                switch (++locks)
+                {
+                    case 1:
+                        document.TextChanged(0, 0, 1);
+                        document.TextChanged(1, 1, 2);
+                        break;
+                    case 2:
+                        document.TextChanged(2, 2, 3);
+                        break;
+                }
+            };
+            sink.OnTold = told =>
+            {
+                events.Add(told);
+                int inner;
+                _ = document.RequestLock(Read | Sync, &inner);
+                results.Add(inner);
+                if (told == "text 0 0 1")
+                {
+                    _ = document.RequestLock(ReadWrite, &inner);
+                    results.Add(inner);
+                }
+            };
+            int session;
+            _ = document.RequestLock(Read | Sync, &session);
+
+            Assert.Equal([Synchronous, Async, 0, 0], results);
+            Assert.Equal(["text 0 0 1", "text 1 1 2", "text 2 2 3"], sink.Told);
+            Assert.Equal($"lock {Read}|text 0 0 1|text 1 1 2|lock {Read}", string.Join('|', events.Take(4)));
+            Assert.Contains($"lock {ReadWrite}", events);
+            Assert.False(document.Locked);
+        });
+
+    /// <summary>
+    /// A change the field makes while the manager is told a held one is told after the others held before it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A document of a field holding "abc", whose text changes when the sink is told the first change.
+    ///
+    /// Steps:
+    /// - In a read lock, the field tells two changes and the selection.
+    ///
+    /// Expected:
+    /// - The sink was told the two changes, then the field's answer, then the selection.
+    /// </remarks>
+    [Fact]
+    public void HeldChanges_AFieldThatChangesWhileTold_IsToldLast() =>
+        ui.Invoke(() =>
+        {
+            var client = new FakeClient("abc");
+            (TsfDocument document, FakeSink sink) = Make(client);
+            sink.Granted = _ =>
+            {
+                document.TextChanged(0, 0, 1);
+                document.TextChanged(1, 1, 2);
+                document.SelectionChanged();
+            };
+            sink.OnTold = told =>
+            {
+                if (told == "text 0 0 1")
+                {
+                    document.TextChanged(2, 2, 3);
+                }
+            };
+            int session;
+            _ = document.RequestLock(Read | Sync, &session);
+
+            Assert.Equal(["text 0 0 1", "text 1 1 2", "text 2 2 3", "selection"], sink.Told);
+        });
+
+    /// <summary>
+    /// A document closed inside a lock, as a field taken away by the text committed in it, or while a change is told, calls the
+    /// manager's sink no more (Issue #1158).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A document of a field holding "abc".
+    ///
+    /// Steps:
+    /// - In a read lock, ask for an asynchronous one, and tell two changes of the text and one of the selection; close the document in
+    ///   the lock, or when the sink is told the first change.
+    ///
+    /// Expected:
+    /// - One lock was granted when it closes in the lock, two when it closes later; the sink was told nothing, or the first change
+    ///   alone. The document is not locked, and a request after is <c>E_UNEXPECTED</c>.
+    /// </remarks>
+    /// <param name="whileTold">Whether it closes while the sink is told, or in the lock.</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Close_InsideALock_EndsTheCallsOfTheSink(bool whileTold) =>
         ui.Invoke(() =>
         {
             var client = new FakeClient("abc");
@@ -194,29 +299,104 @@ public sealed unsafe partial class TsfTests(UiThreadFixture ui)
             int locks = 0;
             sink.Granted = flags =>
             {
-                if (++locks == 1)
+                if (++locks > 1)
                 {
-                    document.TextChanged(0, 0, 1);
-                    document.TextChanged(1, 1, 2);
+                    return;
                 }
-                else
+
+                int result;
+                _ = document.RequestLock(ReadWrite, &result);
+                document.TextChanged(0, 0, 1);
+                document.TextChanged(1, 1, 2);
+                document.SelectionChanged();
+                if (!whileTold)
                 {
-                    document.TextChanged(2, 2, 3);
+                    document.Close();
                 }
             };
-            sink.Told.Clear();
-            sink.OnTold = told =>
+            sink.OnTold = _ => document.Close();
+            int session;
+            Assert.Equal(0, document.RequestLock(Read | Sync, &session));
+
+            Assert.Equal(whileTold ? 2 : 1, locks);
+            Assert.Equal(whileTold ? ["text 0 0 1"] : Array.Empty<string>(), sink.Told);
+            Assert.False(document.Locked);
+            Assert.Equal(E.E_UNEXPECTED, document.RequestLock(Read | Sync, &session));
+        });
+
+    /// <summary>
+    /// A lock whose grant throws leaves no request behind: the next lock grants itself alone.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A document of a field holding "abc", whose sink asks for an asynchronous lock in the first lock, then throws.
+    ///
+    /// Steps:
+    /// - Ask for a read lock, which throws; ask for another.
+    ///
+    /// Expected:
+    /// - The second grants a read lock alone.
+    /// </remarks>
+    [Fact]
+    public void Lock_ThatThrows_LeavesNoRequest() =>
+        ui.Invoke(() =>
+        {
+            var client = new FakeClient("abc");
+            (TsfDocument document, FakeSink sink) = Make(client);
+            var granted = new List<uint>();
+            sink.Granted = flags =>
             {
-                if (told == "text 0 0 1")
+                granted.Add(flags);
+                if (granted.Count == 1)
                 {
-                    int inner;
-                    _ = document.RequestLock(Read | Sync, &inner);
+                    int result;
+                    _ = document.RequestLock(ReadWrite, &result);
+                    throw new InvalidOperationException("grant");
                 }
             };
+            _ = Assert.Throws<InvalidOperationException>(() =>
+            {
+                int session;
+                return document.RequestLock(Read | Sync, &session);
+            });
+            int next;
+            _ = document.RequestLock(Read | Sync, &next);
+
+            Assert.Equal([Read, Read], granted);
+        });
+
+    /// <summary>
+    /// The manager's sink keeps a reference while a call on it runs, though the document closes inside the call (Issue #1158).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A document that advised a COM sink of this test, which counts its references and holds none of its own.
+    ///
+    /// Steps:
+    /// - Ask for a lock; close the document in <c>OnLockGranted</c>, and read the count there.
+    ///
+    /// Expected:
+    /// - The count is at least 1 inside the call after the close, and 0 after it.
+    /// </remarks>
+    [Fact]
+    public void Close_InsideTheSinksCall_KeepsTheSinkUntilItReturns() =>
+        ui.Invoke(() =>
+        {
+            using var sink = new CountedSink();
+            var document = new TsfDocument(new FakeClient("abc"), box => default, () => default, point => default);
+            int inside = 0;
+            sink.Granted = () =>
+            {
+                document.Close();
+                inside = sink.References;
+            };
+            Guid iid = __uuidof<ITextStoreACPSink>();
+            Assert.Equal(0, document.AdviseSink(&iid, sink.Pointer));
             int session;
             _ = document.RequestLock(Read | Sync, &session);
 
-            Assert.Equal(["text 0 0 1", "text 2 2 3", "text 1 1 2"], sink.Told);
+            Assert.True(inside > 0, $"The sink had {inside} references inside its call.");
+            Assert.Equal(0, sink.References);
         });
 
     /// <summary>
@@ -595,6 +775,62 @@ public sealed unsafe partial class TsfTests(UiThreadFixture ui)
         public void OnSelectionChange() => Told.Add("selection");
 
         public void OnLayoutChange() => Told.Add("layout");
+    }
+
+    // A COM object of ITextStoreACPSink that counts its references and calls back when a lock is granted. It frees nothing at 0, so
+    // that a call after the last release is a failed assertion, not a crash.
+    private sealed class CountedSink : IDisposable
+    {
+        private readonly nint* _object;
+        private GCHandle _self;
+
+        public CountedSink()
+        {
+            _self = GCHandle.Alloc(this);
+            _object = (nint*)NativeMemory.AllocZeroed(13, (nuint)sizeof(nint));
+            nint* table = _object + 2;
+            _object[0] = (nint)table;
+            _object[1] = GCHandle.ToIntPtr(_self);
+            table[0] = (nint)(delegate* unmanaged<nint*, Guid*, void**, int>)&QueryInterface;
+            table[1] = (nint)(delegate* unmanaged<nint*, uint>)&AddRef;
+            table[2] = (nint)(delegate* unmanaged<nint*, uint>)&Release;
+            table[8] = (nint)(delegate* unmanaged<nint*, uint, int>)&OnLockGranted;
+        }
+
+        public IUnknown* Pointer => (IUnknown*)_object;
+
+        public int References { get; private set; }
+
+        public Action? Granted { get; set; }
+
+        public void Dispose()
+        {
+            NativeMemory.Free(_object);
+            _self.Free();
+        }
+
+        private static CountedSink Of(nint* self) => (CountedSink)GCHandle.FromIntPtr(self[1]).Target!;
+
+        [UnmanagedCallersOnly]
+        private static int QueryInterface(nint* self, Guid* iid, void** result)
+        {
+            *result = self;
+            Of(self).References++;
+            return 0;
+        }
+
+        [UnmanagedCallersOnly]
+        private static uint AddRef(nint* self) => (uint)++Of(self).References;
+
+        [UnmanagedCallersOnly]
+        private static uint Release(nint* self) => (uint)--Of(self).References;
+
+        [UnmanagedCallersOnly]
+        private static int OnLockGranted(nint* self, uint flags)
+        {
+            Of(self).Granted?.Invoke();
+            return 0;
+        }
     }
 
     // A field's client over a string, which records the edits it takes.
