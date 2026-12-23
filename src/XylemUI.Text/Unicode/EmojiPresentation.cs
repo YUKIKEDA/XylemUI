@@ -60,7 +60,8 @@ internal static class EmojiPresentation
         UnicodeData.IsEmojiPresentation(UnicodeData.Properties(UnicodeData.CodePointAt(text, index, out _)));
 
     /// <summary>
-    /// Returns where the first emoji of a range of the text starts.
+    /// Returns where the first emoji of a range of the text starts. An emoji starts at a grapheme cluster's start: a character that a
+    /// ZWJ joins to the one before it belongs to that one's cluster, which one font draws.
     /// </summary>
     /// <param name="text">The text.</param>
     /// <param name="start">The range's start, at the start of a character.</param>
@@ -80,12 +81,12 @@ internal static class EmojiPresentation
 
             mark += at;
             int before = CharacterBefore(text, start, mark);
-            if (before >= 0 && StartsAt(text, before))
+            if (before >= 0 && StartsClusterAt(text, before))
             {
                 return before;
             }
 
-            if (StartsAt(text, mark))
+            if (StartsClusterAt(text, mark))
             {
                 return mark;
             }
@@ -94,7 +95,7 @@ internal static class EmojiPresentation
         }
 
         int last = end < text.Length ? CharacterBefore(text, start, end) : -1;
-        return last >= 0 && StartsAt(text, last) ? last : end;
+        return last >= 0 && StartsClusterAt(text, last) ? last : end;
     }
 
     /// <summary>
@@ -119,6 +120,9 @@ internal static class EmojiPresentation
 
         return at;
     }
+
+    // The boundary is looked at last, for the few characters that would start an emoji.
+    private static bool StartsClusterAt(ReadOnlySpan<char> text, int index) => StartsAt(text, index) && Graphemes.IsBoundary(text, index);
 
     private static bool IsSkinTone(ReadOnlySpan<char> text, int index) =>
         text[index] == '\uD83C' && index + 1 < text.Length && text[index + 1] is >= '\uDFFB' and <= '\uDFFF';

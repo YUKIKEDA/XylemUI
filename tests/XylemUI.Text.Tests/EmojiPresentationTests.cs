@@ -44,7 +44,8 @@ public sealed class EmojiPresentationTests
     public void StartsAt_FollowsTheSequence(string text, bool emoji) => Assert.Equal(emoji, EmojiPresentation.StartsAt(text, 0));
 
     /// <summary>
-    /// The first emoji of a range is found where its first character starts, also when what makes it one is past the range's end.
+    /// The first emoji of a range is found where its first character starts, also when what makes it one is past the range's end, and
+    /// not inside a cluster that starts as text.
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -70,6 +71,9 @@ public sealed class EmojiPresentationTests
     [InlineData("\u2764 \u231A\uFE0E x", 0, 6, 6)]
     [InlineData("\U0001F600 b", 2, 4, 4)]
     [InlineData("\U00020BB7\U0001F321x", 0, 5, 5)]
+    [InlineData("\u26F9\u200D\u2642\uFE0F", 0, 4, 4)]
+    [InlineData("\u26F9\u200D\u2642\uFE0F", 0, 3, 3)]
+    [InlineData("\u2764\u200D\U0001F525 \U0001F525", 0, 7, 5)]
     public void Find_GivesTheFirstEmoji(string text, int start, int end, int found) => Assert.Equal(found, EmojiPresentation.Find(text, start, end));
 
     /// <summary>

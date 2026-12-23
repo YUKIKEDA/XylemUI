@@ -147,6 +147,34 @@ public sealed class DirectWriteFontProviderTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// A cluster that starts as text and is joined to an emoji by a ZWJ stays one run of one font (design §4.5, "The font of an
+    /// emoji"): the person bouncing a ball without the U+FE0F of the first character, as some keyboards write it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The provider.
+    ///
+    /// Steps:
+    /// - Resolve the cluster from 0 to its end; split it, with a letter on each side.
+    ///
+    /// Expected:
+    /// - One match of its four code units; one of the runs has the whole cluster.
+    /// </remarks>
+    [Fact]
+    public void JoinedClusterThatStartsAsText_KeepsOneFont() =>
+        ui.Invoke(() =>
+        {
+            const string cluster = "\u26F9\u200D\u2642\uFE0F";
+            using var provider = new DirectWriteFontProvider();
+            var runs = new List<FontRun>();
+
+            FontFallback.Split(provider, "a" + cluster + "b", Japanese, FontRequest.Default, runs);
+
+            Assert.Equal([(0, cluster.Length)], Matches(provider, cluster).Select(static m => (m.Start, m.Length)));
+            Assert.Contains(runs, static r => r.Start == 1 && r.Length == cluster.Length);
+        });
+
+    /// <summary>
     /// A request without a family gets the OS's UI font, the one <see cref="DirectWriteFontProvider.DefaultFamily"/> names.
     /// </summary>
     /// <remarks>
