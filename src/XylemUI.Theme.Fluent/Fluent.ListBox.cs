@@ -318,6 +318,9 @@ public static partial class Fluent
     private sealed class ListLook<T, TKey>(IReadOnlySignal<FluentTheme> theme, SelectionMode mode, ListBoxOptions<T, TKey>? app)
         where TKey : notnull
     {
+        // ColumnLayoutPage.xaml line 196 of the Files app: the column's ListView has the padding 8, 0, 8, 0.
+        private const float ColumnPadding = 8;
+
         // The marks the rows and the tiles read their hover, press, and focus from: one for each kind of part.
         private static readonly StateGroup RowGroup = new();
         private static readonly StateGroup TileGroup = new();
@@ -352,6 +355,12 @@ public static partial class Fluent
 
         public Func<ListRowLook<T>, Element> Rows(Func<ListRowLook<T>, Element> row) => look => Row(look, row(look));
 
+        // A column view's row (design §13.1, "列で階層を見せる一覧の値"): the list's row, the column's padding of 8 at the sides (CL line
+        // 196 of the Files app's ColumnLayoutPage.xaml) added to the row's own, the chevron after the content, and the bar only while
+        // the row's node ends the path; a row of the path before it keeps the selected ground alone.
+        public Element ColumnRow(ListRowLook<T> look, Element content, IReadOnlySignal<bool> pathEnd, Element chevron) =>
+            Row(look, content, pathEnd, chevron, ColumnPadding);
+
         public Func<ListRowLook<T>, Element> Tiles(Func<ListRowLook<T>, Element> tile) => look => Tile(look, tile(look));
 
         public Func<TGroupKey, Element> Headers<TGroupKey>(Func<TGroupKey, Element> header) => k => Header(header(k));
@@ -373,7 +382,7 @@ public static partial class Fluent
         // 12 and 8 inside the ground; the pill of 3 at the ground's start, max(16, H − 40) high and centered (LC lines 52 to 58,
         // 1749 to 1757, and 3937 to 3967), over the content (the Overlay mode, DependencyProperty.cpp line 578); the check box of
         // 16 at the row's start in a multiple list, 12 before the content (decision 7).
-        private Element Row(ListRowLook<T> look, Element content)
+        private Element Row(ListRowLook<T> look, Element content, IReadOnlySignal<bool>? barShown = null, Element after = default, float inset = 0)
         {
             RowCheck? check = HasCheck ? new RowCheck(RowGroup) : null;
             Element body = check is { } c ? Elements.Row(c.Box, content) : Elements.Row(content);
@@ -396,9 +405,12 @@ public static partial class Fluent
                 .Padding(0, 18, 0, 18)
                 .JustifyContent(JustifyContent.Center)
                 .HitTestVisible(false);
-            Element ground = Elements.Row(body, place).AlignItems(AlignItems.Center).CornerRadius(4).Padding(12, 0, 8, 0);
+            Element ground = (after.IsNone ? Elements.Row(body, place) : Elements.Row(body, after, place))
+                .AlignItems(AlignItems.Center)
+                .CornerRadius(4)
+                .Padding(12, 0, 8, 0);
             _ = ThemeLayout.Grow(ground);
-            Element root = Elements.Row(ground).MinHeight(40).Padding(4, 2, 4, 2).StateGroup(RowGroup);
+            Element root = Elements.Row(ground).MinHeight(40).Padding(4 + inset, 2, 4 + inset, 2).StateGroup(RowGroup);
             Computed<bool>? disabled = _isEnabled is { } isEnabled ? Computed.Create(() => !isEnabled(look.Item.Get())) : null;
             bool hasPill = HasPill;
             _ = Effect.Create(() =>
@@ -432,7 +444,7 @@ public static partial class Fluent
                 // A row that cannot be chosen dims its content to 0.3 (LR line 6) and its pill takes the disabled color; its ground
                 // keeps its own, so that nothing is dimmed twice (ListViewBaseItemChrome.cpp lines 3308 to 3326 and 4841).
                 _ = body.Opacity(off ? 0.3f : 1);
-                _ = pill.Background(off ? looks.DisabledPill : looks.Pill).Opacity(hasPill && selected ? 1 : 0);
+                _ = pill.Background(off ? looks.DisabledPill : looks.Pill).Opacity(hasPill && (barShown is null ? selected : barShown.Get()) ? 1 : 0);
                 check?.Apply(t, selected, off, clear: null, looks.RowCheck);
             });
             return root;

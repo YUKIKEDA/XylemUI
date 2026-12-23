@@ -24,18 +24,19 @@ public sealed record ColumnViewOptions<T>
     }
 
     /// <summary>
-    /// Gets the width of each column, in logical pixels; 220 by default, a value a theme gives.
+    /// Gets the width of each column, in logical pixels; <see langword="null"/>, the default, for a theme's, or 220 without one. A
+    /// width the app sets wins over a theme's (design §13.1, "列で階層を見せる一覧の値").
     /// </summary>
-    /// <exception cref="ArgumentOutOfRangeException">The value is not a finite number above 0.</exception>
-    public float ColumnWidth
+    /// <exception cref="ArgumentOutOfRangeException">The value is not <see langword="null"/> or a finite number above 0.</exception>
+    public float? ColumnWidth
     {
         get;
         init =>
             field =
-                float.IsFinite(value) && value > 0
+                value is null || (float.IsFinite(value.Value) && value.Value > 0)
                     ? value
                     : throw new ArgumentOutOfRangeException(nameof(ColumnWidth), value, "A column's width is a finite number above 0.");
-    } = 220;
+    }
 
     /// <summary>
     /// Gets what makes the column a node with no children shows after it while it ends the path (design §13.1, "Column view"; the
@@ -71,6 +72,12 @@ public sealed record ColumnViewOptions<T>
     /// by the path to the node (design §13.1, "多段の Select（Cascader）"); <see langword="null"/> for the view's function.
     /// </summary>
     internal Func<int, T, IReadOnlySignal<IReadOnlyList<T>>>? ChildrenAt { get; init; }
+
+    /// <summary>
+    /// Gets what a theme does to each column it shows, a preview's included, once when the column is made: Fluent draws the line at
+    /// its right edge (design §13.1, "列で階層を見せる一覧の値"); <see langword="null"/> for nothing.
+    /// </summary>
+    internal Action<Element>? DressColumn { get; init; }
 }
 
 /// <content>
@@ -149,6 +156,9 @@ public static partial class Primitive
         // The width of a column's grip, inside the column at its right edge.
         private const float GripWidth = 6;
 
+        // The width of a column when neither the app nor a theme gives one.
+        private const float DefaultWidth = 220;
+
         private static readonly EqualityComparer<TKey> Keys = EqualityComparer<TKey>.Default;
 
         // The column itself is no node of the accessibility tree: its rows are the tree's items.
@@ -202,6 +212,9 @@ public static partial class Primitive
 
         // The options, which the columns read here for the same reason.
         private ColumnViewOptions<T> Settings => options;
+
+        // The path, which a row reads to know whether its node ends it.
+        private Signal<IReadOnlyList<TKey>> Path => path;
 
         public Element Build()
         {
@@ -342,7 +355,7 @@ public static partial class Primitive
         {
             while (_widths.Count <= depth)
             {
-                _widths.Add(options.ColumnWidth);
+                _widths.Add(options.ColumnWidth ?? DefaultWidth);
             }
 
             return _widths[depth];
@@ -391,6 +404,12 @@ public static partial class Primitive
             return prefix;
         }
 
+        private Element Dressed(Element column)
+        {
+            options.DressColumn?.Invoke(column);
+            return column;
+        }
+
         private Element MakeColumn(IReadOnlySignal<Column> spec)
         {
             Column column = spec.Get();
@@ -398,7 +417,7 @@ public static partial class Primitive
             float width = WidthAt(depth);
             if (column.Item is { } preview)
             {
-                return Row(options.Preview!(preview)).Width(width).MinWidth(width);
+                return Dressed(Row(options.Preview!(preview)).Width(width).MinWidth(width));
             }
 
             var state = new ColumnState(this, depth, column.Items);
@@ -431,6 +450,7 @@ public static partial class Primitive
                     _focusedColumn = depth;
                     SetTab(depth);
                 });
+            _ = Dressed(element);
             Handle<UiNode> gripNode = grip.Node;
             Handle<UiNode> columnNode = element.Node;
             _ = grip.On(PointerEventKind.Down, EventPhase.Bubble, (in PointerEvent e) =>
@@ -678,10 +698,13 @@ public static partial class Primitive
             {
                 Func<T, bool> has = _view._hasChildren;
                 Computed<bool> open = Computed.Create(() => isSelected.Get() && has(item.Get()));
+                Signal<IReadOnlyList<TKey>> path = _view.Path;
+                int depth = _depth;
+                Computed<bool> end = Computed.Create(() => isSelected.Get() && path.Get().Count == depth + 1);
 
                 // Assistive technology's expand chooses the node, and its collapse cuts the path before it.
                 return _view
-                    ._look(new TreeRowLook<T>(item, _depth + 1, isSelected, open, null))
+                    ._look(new TreeRowLook<T>(item, _depth + 1, isSelected, open, null) { IsPathEnd = end })
                     .OnExpand(() => _view.Chose(_depth, k, has: true))
                     .OnCollapse(() => _view.Cut(_depth));
             }

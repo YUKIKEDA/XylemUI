@@ -172,6 +172,19 @@ internal static class ThemeLayout
     }
 
     /// <summary>
+    /// Sets the color of a node's text, or, with <see langword="null"/>, takes it away so that the node takes its parent's: the
+    /// chevron of a Fluent column view's row, colorNeutralForeground2 but the row's own text in high contrast.
+    /// </summary>
+    /// <param name="element">The node.</param>
+    /// <param name="color">The color; <see langword="null"/> for the parent's.</param>
+    /// <returns>The same node.</returns>
+    public static Element Foreground(Element element, Color? color)
+    {
+        element.Tree!.SetForeground(element.Node, color);
+        return element;
+    }
+
+    /// <summary>
     /// Gives the empty close button of an info bar, a toast, or a teaching tip (<see cref="Primitive.CloseButton"/>) its face: the
     /// face goes into the button's empty content.
     /// </summary>
