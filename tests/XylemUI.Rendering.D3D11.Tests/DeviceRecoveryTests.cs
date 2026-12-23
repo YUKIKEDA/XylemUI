@@ -108,6 +108,67 @@ public sealed class DeviceRecoveryTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// The host's code that throws for one renderer, when the device is lost or made again, is reported, and the other renderers are
+    /// still told: one window's failure leaves no other window unpainted.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Two offscreen renderers of the shared device on WARP, with a test clock; the host's callbacks of a loss and of the return
+    ///   record each renderer and throw for the first; the reports are recorded.
+    ///
+    /// Steps:
+    /// - Lose the device in a frame of the first. Advance the clock by 350 ms.
+    ///
+    /// Expected:
+    /// - Both renderers were told of the loss and of the return, in their order, and both are made again. Two reports came, the
+    ///   exceptions thrown for the first, from the window's host.
+    /// </remarks>
+    [Fact]
+    public void HostCodeThatThrowsForOneRenderer_IsReported_AndTheOthersAreStillTold() =>
+        ui.Invoke(() =>
+        {
+            var time = new TestTime();
+            using var device = new D3D11SharedDevice(useWarp: true, time);
+            using D3D11Renderer first = device.CreateRenderer(0, 64, 48, composed: false);
+            using D3D11Renderer second = device.CreateRenderer(0, 48, 32, composed: false);
+            var lost = new List<D3D11Renderer>();
+            var recreated = new List<D3D11Renderer>();
+            var thrown = new List<Exception>();
+            device.RendererLost = renderer => Record(lost, renderer);
+            device.RendererRecreated = renderer => Record(recreated, renderer);
+            var reports = new List<ErrorReport>();
+            Action<ErrorReport> handler = ErrorReporting.Handler;
+            ErrorReporting.Handler = reports.Add;
+            try
+            {
+                Lose(first, DXGI.DXGI_ERROR_DEVICE_RESET);
+                time.Advance(D3D11SharedDevice.FirstWait);
+
+                Assert.Equal([first, second], lost);
+                Assert.Equal([first, second], recreated);
+                Assert.False(first.IsLost || second.IsLost);
+                Assert.Equal(thrown, reports.Select(report => report.Exception));
+                Assert.Equal(2, thrown.Count);
+                Assert.All(reports, report => Assert.Equal(ExceptionSource.Window, report.Source));
+            }
+            finally
+            {
+                ErrorReporting.Handler = handler;
+            }
+
+            void Record(List<D3D11Renderer> told, D3D11Renderer renderer)
+            {
+                told.Add(renderer);
+                if (renderer == first)
+                {
+                    var exception = new InvalidOperationException("The host's code failed.");
+                    thrown.Add(exception);
+                    throw exception;
+                }
+            }
+        });
+
+    /// <summary>
     /// The event the driver sets when it removes the device is found by the loop's check, which starts the same recovery; a check of
     /// a device that was not removed changes nothing.
     /// </summary>

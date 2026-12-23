@@ -113,8 +113,9 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
                 : graphics.CreateRenderer(this, Window.Handle, pixelWidth, pixelHeight, composed: Window.UsesMica);
 
             // A composition swap chain that could not be made leaves the window opaque: no Mica, and the theme's color (design
-            // §6.0.2, "寿命").
-            UsesMica = Renderer.IsComposed;
+            // §6.0.2, "寿命"). A renderer made while the device is lost has no swap chain yet: the window keeps the Mica it asked for
+            // until the renderer is made again, which tells (DeviceRecreated).
+            UsesMica = Renderer.IsLost ? Window.UsesMica : Renderer.IsComposed;
             if (Window.UsesMica && !UsesMica)
             {
                 Window.StopMica();

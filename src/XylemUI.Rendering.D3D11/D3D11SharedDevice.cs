@@ -269,7 +269,7 @@ internal sealed unsafe class D3D11SharedDevice : IDisposable
         D3D11Renderer[] renderers = [.. _renderers];
         foreach (D3D11Renderer renderer in renderers)
         {
-            RendererLost?.Invoke(renderer);
+            Tell(RendererLost, renderer);
             renderer.ReleaseDevice();
         }
 
@@ -305,9 +305,18 @@ internal sealed unsafe class D3D11SharedDevice : IDisposable
         LossEventChanged?.Invoke();
         foreach (D3D11Renderer renderer in renderers)
         {
-            RendererRecreated?.Invoke(renderer);
+            Tell(RendererRecreated, renderer);
         }
     }
+
+    /// <summary>Gets or sets when the last try to make the device again started (<see cref="Stopwatch"/>); for the benchmarks.</summary>
+    internal long TimingStart { get; set; }
+
+    /// <summary>Gets when the last try had made the device and its shared objects; for the benchmarks.</summary>
+    internal long TimingMade { get; private set; }
+
+    /// <summary>Gets when the last try had made each renderer's own objects again; for the benchmarks.</summary>
+    internal long TimingRebuilt { get; private set; }
 
     /// <summary>
     /// Sets <see cref="AdaptersChangedEvent"/> as the system does; for the tests.
@@ -350,6 +359,20 @@ internal sealed unsafe class D3D11SharedDevice : IDisposable
     }
 
     private static bool IsHungOrInternal(int reason) => reason is DXGI.DXGI_ERROR_DEVICE_HUNG or DXGI.DXGI_ERROR_DRIVER_INTERNAL_ERROR;
+
+    // Runs the host's code for one renderer: an exception it throws is reported, and the other renderers are still told, so that
+    // one window's failure leaves no other window lost or unpainted (design §5.0.2, "作り直す形").
+    private static void Tell(Action<D3D11Renderer>? callback, D3D11Renderer renderer)
+    {
+        try
+        {
+            callback?.Invoke(renderer);
+        }
+        catch (Exception exception) when (exception is not InvariantViolationException)
+        {
+            ErrorReporting.Report(exception, ExceptionSource.Window);
+        }
+    }
 
     // On WARP because the GPU failed, the system's change of the adapters is waited for, to go back to the GPU.
     private void WatchAdapters()
@@ -439,7 +462,7 @@ internal sealed unsafe class D3D11SharedDevice : IDisposable
         D3D11Renderer[] renderers = [.. _renderers];
         foreach (D3D11Renderer renderer in renderers)
         {
-            RendererLost?.Invoke(renderer);
+            Tell(RendererLost, renderer);
             renderer.ReleaseDevice();
         }
 
@@ -499,15 +522,19 @@ internal sealed unsafe class D3D11SharedDevice : IDisposable
 
         _tries++;
         D3D11DeviceResources? made = null;
+        TimingStart = Stopwatch.GetTimestamp();
         try
         {
             made = _tryWarp
                 ? D3D11DeviceResources.CreateOn(D3D_DRIVER_TYPE_WARP, _featureLevel10)
                 : CreateHardware(_featureLevel10) ?? throw new InvalidOperationException("There is no hardware device.");
+            TimingMade = Stopwatch.GetTimestamp();
             foreach (D3D11Renderer renderer in _renderers)
             {
                 renderer.Rebuild(made);
             }
+
+            TimingRebuilt = Stopwatch.GetTimestamp();
         }
         catch (Exception exception) when (exception is InvalidOperationException or GpuDeviceLostException)
         {
@@ -549,7 +576,7 @@ internal sealed unsafe class D3D11SharedDevice : IDisposable
         D3D11Renderer[] renderers = [.. _renderers];
         foreach (D3D11Renderer renderer in renderers)
         {
-            RendererRecreated?.Invoke(renderer);
+            Tell(RendererRecreated, renderer);
         }
     }
 

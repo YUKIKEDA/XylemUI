@@ -198,7 +198,17 @@ internal sealed class ImageBlock
         _image = default;
         ShowingIndex = -1;
         _reloading = true;
-        ShowPart(_options.Loading, overBox: true);
+        try
+        {
+            ShowPart(_options.Loading, overBox: true);
+        }
+        catch (Exception exception) when (exception is not InvariantViolationException)
+        {
+            // The app's loading part failed: the block waits for the decode with no part, and the other blocks and the window go on
+            // (design §5.0.2, "画像").
+            ErrorReporting.Report(exception, ExceptionSource.Build, "Image part");
+        }
+
         Repaint();
     }
 

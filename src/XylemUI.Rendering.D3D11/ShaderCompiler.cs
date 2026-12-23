@@ -31,6 +31,26 @@ internal static unsafe class ShaderCompiler
     /// </summary>
     internal static int Compiles => Volatile.Read(ref _compiles);
 
+    /// <summary>
+    /// Gets the bytes of the bytecode the process keeps (design §5.0.2, "シェーダ"); for the benchmarks.
+    /// </summary>
+    internal static long CompiledBytes
+    {
+        get
+        {
+            lock (Compiled)
+            {
+                long bytes = 0;
+                foreach (byte[] code in Compiled.Values)
+                {
+                    bytes += code.Length;
+                }
+
+                return bytes;
+            }
+        }
+    }
+
     // The bytecode of an entry point of QuadShaders, compiled the first time the process asks for it; `faded` defines FADED, for
     // the variants of the groups that give their opacity to their children (row R4c), and `stated` defines STATED and the rows of a
     // state, for the commands inside a clip or a transform (R4d).

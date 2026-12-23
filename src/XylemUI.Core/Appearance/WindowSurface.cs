@@ -15,8 +15,9 @@ namespace XylemUI;
 public sealed class WindowSurface
 {
     // A signal, so that the root box that reads it paints the theme's color when a Mica window falls back to an opaque one after a
-    // loss of the GPU device (design §5.0.2, "作り直す形").
-    private readonly Signal<bool> _usesMica = Signal.Create(false);
+    // loss of the GPU device (design §5.0.2, "作り直す形"). Made without Signal.Create's check of the thread: a surface may be made
+    // on any thread, and only its members that change it check (SetBackdrop and the others).
+    private readonly Signal<bool> _usesMica = new(false, null);
 
     private Action<Color>? _paintBackdrop;
     private Action<bool>? _paintTitleBar;
