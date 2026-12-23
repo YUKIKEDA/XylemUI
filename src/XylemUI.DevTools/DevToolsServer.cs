@@ -166,7 +166,10 @@ internal sealed class DevToolsServer : IDisposable
 
                     if (status == LineStatus.TooLong)
                     {
-                        var error = new DevToolsException(DevToolsError.LineTooLong, "A request's line has at most 1 MiB; the app closes the connection.");
+                        var error = new DevToolsException(
+                            DevToolsError.LineTooLong,
+                            "A request's line has at most 1 MiB; the app closes the connection."
+                        );
                         await pipe.WriteAsync(Error(null, error), stop);
                         return;
                     }

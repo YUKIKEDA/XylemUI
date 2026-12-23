@@ -57,8 +57,7 @@ internal sealed class DevToolsHost(DevToolsOptions options) : IDevToolsHost
     }
 
     /// <inheritdoc/>
-    public void WindowOpened(WindowCore core) =>
-        _windows = [.. _windows, new InspectedWindow(++_lastWindow, core.Controls.Title, core)];
+    public void WindowOpened(WindowCore core) => _windows = [.. _windows, new InspectedWindow(++_lastWindow, core.Controls.Title, core)];
 
     /// <inheritdoc/>
     public void WindowClosed(WindowCore core) => _windows = Array.FindAll(_windows, window => window.Core != core);

@@ -49,8 +49,7 @@ internal sealed class PipeClient : IAsyncDisposable
     }
 
     // The reply's error code; fails when it is no error.
-    public async Task<string?> ErrorOfAsync(string request) =>
-        (await AskAsync(request)).GetProperty("error").GetProperty("code").GetString();
+    public async Task<string?> ErrorOfAsync(string request) => (await AskAsync(request)).GetProperty("error").GetProperty("code").GetString();
 
     public ValueTask DisposeAsync()
     {

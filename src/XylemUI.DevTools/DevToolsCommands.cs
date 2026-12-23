@@ -63,7 +63,10 @@ internal sealed class DevToolsCommands(Func<IReadOnlyList<InspectedWindow>> wind
         string name = Required(request.Role, "role", request);
 
         // Enum.TryParse also takes a number and a list of names, which are no role's name.
-        if (!Enum.TryParse(name, ignoreCase: true, out SemanticsRole role) || !string.Equals(role.ToString(), name, StringComparison.OrdinalIgnoreCase))
+        if (
+            !Enum.TryParse(name, ignoreCase: true, out SemanticsRole role)
+            || !string.Equals(role.ToString(), name, StringComparison.OrdinalIgnoreCase)
+        )
         {
             throw new DevToolsException(
                 DevToolsError.BadRequest,

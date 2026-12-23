@@ -128,7 +128,7 @@ internal sealed class NodeWriter
         if (details)
         {
             WriteLayout(n.Layout.Style);
-            WriteLook(node, n.Visual, n.Pseudo);
+            WriteLook(node, n.Visual, n.Pseudo, n.Text is not null);
         }
 
         _json.WriteEndObject();
@@ -281,7 +281,8 @@ internal sealed class NodeWriter
         _json.WriteEndArray();
     }
 
-    private static string Text(TrackSize track) => track.Min == track.Max ? Text(track.Max) : "minmax(" + Text(track.Min) + ", " + Text(track.Max) + ")";
+    private static string Text(TrackSize track) =>
+        track.Min == track.Max ? Text(track.Max) : "minmax(" + Text(track.Min) + ", " + Text(track.Max) + ")";
 
     private static string Text(TrackFunction track) =>
         track.Kind switch
@@ -303,7 +304,8 @@ internal sealed class NodeWriter
         _json.WriteEndObject();
     }
 
-    private void WriteLook(NodeHandle node, NodeVisual? visual, PseudoState states)
+    // Only a text leaf has a whole text style; a box holds at most the values it gives the texts in it.
+    private void WriteLook(NodeHandle node, NodeVisual? visual, PseudoState states, bool isText)
     {
         _json.WriteStartObject("look");
         if (visual?.Background is { } background)
@@ -350,22 +352,26 @@ internal sealed class NodeWriter
             _json.WriteEndArray();
         }
 
-        TextStyle text = _tree.TextStyleOf(node);
-        _json.WriteStartObject("textStyle");
-        if (text.Font.Family is { } family)
+        if (isText)
         {
-            _json.WriteString("family", family);
+            TextStyle text = _tree.TextStyleOf(node);
+            _json.WriteStartObject("textStyle");
+            if (text.Font.Family is { } family)
+            {
+                _json.WriteString("family", family);
+            }
+
+            Number("size", text.Size);
+            _json.WriteNumber("weight", text.Font.Weight.Value);
+            Number("lineHeight", text.LineHeight);
+            if (text.Color is { } color)
+            {
+                _json.WriteString("color", Text(color));
+            }
+
+            _json.WriteEndObject();
         }
 
-        Number("size", text.Size);
-        _json.WriteNumber("weight", text.Font.Weight.Value);
-        Number("lineHeight", text.LineHeight);
-        if (text.Color is { } color)
-        {
-            _json.WriteString("color", Text(color));
-        }
-
-        _json.WriteEndObject();
         if (states != PseudoState.None)
         {
             _json.WriteString("states", states.ToString());
