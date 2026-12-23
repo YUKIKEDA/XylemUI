@@ -402,10 +402,10 @@ public sealed class SwatchPickerTests
     {
         await using Scene scene = await Scene.StartAsync(Signal.Create<string?>("a"), ["a", "b", "c", "d", "e", "f"], disabled: "b", columns: 3);
 
-        int[] places = [.. new[] { "a", "b", "f" }.Select(name => scene.App.AccessibilityOf(scene.SwatchOf(name)).PositionInSet)];
+        int PlaceOf(string name) => scene.App.AccessibilityOf(scene.SwatchOf(name)).PositionInSet;
 
         Assert.Equal(6, scene.App.AccessibilityOf(scene.Picker).SizeOfSet);
-        Assert.Equal([1, 2, 6], places);
+        Assert.Equal((1, 2, 6), (PlaceOf("a"), PlaceOf("b"), PlaceOf("f")));
     }
 
     /// <summary>
