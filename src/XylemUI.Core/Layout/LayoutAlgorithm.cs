@@ -144,7 +144,7 @@ internal abstract record LayoutAlgorithm
 
         /// <inheritdoc/>
         internal override LayoutAlgorithm WithGap(LengthPercentage gap) =>
-            Props.RowGap.Equals(gap) && Props.ColumnGap.Equals(gap) ? this : new Grid(Props with { RowGap = gap, ColumnGap = gap });
+            Props.RowGap == gap && Props.ColumnGap == gap ? this : new Grid(Props with { RowGap = gap, ColumnGap = gap });
 
         /// <inheritdoc/>
         internal override LayoutAlgorithm WithContainerAlignment(ContentAlignment? justify, ItemAlignment? align)

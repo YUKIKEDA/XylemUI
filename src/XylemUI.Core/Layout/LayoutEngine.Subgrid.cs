@@ -1126,7 +1126,8 @@ internal static partial class LayoutEngine
 
         // Whether the subgrid's export and measurements under this frame are kept for the layout request: only where the grid
         // that gave the frame runs inside another subgrid's frame, and so may run again with the same tracks (design §3.3,
-        // question 9). Elsewhere keeping them cost 13 % of a one-level subgrid scene and saved no run (docs/benchmarks/p02f2.md).
+        // question 9). Elsewhere keeping them took 7.6 % of a one-level subgrid scene's time in four functions and saved no run
+        // (docs/benchmarks/p02f2.md).
         public bool Keep;
     }
 
