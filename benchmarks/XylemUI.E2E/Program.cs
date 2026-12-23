@@ -98,6 +98,9 @@
 //   flipview                   no window: a flip view of 1,000 pages: each frame of a swipe's spring to the next page and back,
 //                              of a wheel's notch, of the app's key, and of the arrows, timed, with their bytes and the pages made
 //                              (row B4, FlipViewCost.cs)
+//   virtual-auto-length        no window: a list of 10,000 rows in a box whose length its rows give, up to a MaxHeight of 300,
+//                              with an estimate right, too small, and too large: the first frame, a frame after a resize, its
+//                              bytes, and the rows made (Issue #1188's item 5a, VirtualAutoLengthCost.cs)
 //   layout-roots [leaves]      no window: a root column of text leaves (10,000 by default) whose size the root sets, set to another
 //                              value and back: the setter's time and the layout pass after it (Issue #1558, LayoutRootsCost.cs)
 //   swipe                      no window: a set of tabs of twenty pages of 2,002 nodes whose stack swipes: the frames of the
@@ -442,6 +445,7 @@ return SceneErrors.Finish(
         "tree" => args.Length > 1 ? TreeCost.Run(args[1], Number(2, 1)) : TreeCost.Run(),
         "columnview" => ColumnViewCost.Run(),
         "flipview" => FlipViewCost.Run(),
+        "virtual-auto-length" => VirtualAutoLengthCost.Run(),
         "layout-roots" => LayoutRootsCost.Run(Number(1, 10_000)),
         "swipe" => SwipeCost.Run(),
         "dialog" => args.Length > 2 && args[1] == "--count" ? DialogCost.Count(args[2], Number(3, 1_000)) : DialogCost.Run(),
