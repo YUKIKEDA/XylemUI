@@ -100,7 +100,7 @@ public static partial class Fluent
                 .Padding(check is null ? 14 : 0, 0, 14, 0)
                 .Background(new Paint(default(Color)))
                 .TreeDisclosure();
-            _ = ThemeLayout.StretchSelf(disclosure);
+            _ = disclosure.AlignSelf(AlignItems.Stretch);
             Element body = Elements.Row(content).AlignItems(AlignItems.Center).MinHeight(20);
             _ = ThemeLayout.Grow(body);
             if (check is { } c)
