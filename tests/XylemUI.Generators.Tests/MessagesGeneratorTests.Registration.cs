@@ -1065,6 +1065,46 @@ public sealed partial class MessagesGeneratorTests
         );
     }
 
+    /// <summary>
+    /// A second run after an edit above the dictionary's attribute, which moves it and changes nothing the output says, gives the
+    /// output from the cache: what the output reads holds no place in the source.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The library Demo.Lib with LibStrings of en (the template) and ja, with the generator's steps tracked.
+    ///
+    /// Steps:
+    /// - Run the generator; put a comment line above the attribute; run it again.
+    ///
+    /// Expected:
+    /// - The second run's output steps are <c>Cached</c> or <c>Unchanged</c>, not <c>Modified</c> or <c>New</c>.
+    /// </remarks>
+    [Fact]
+    public void EditAboveTheDeclaration_DoesNotWriteItAgain()
+    {
+        (string Name, string Text)[] files = [("lib_en.arb", Text("en", "Library")), ("lib_ja.arb", Text("ja", "ライブラリ"))];
+        CSharpCompilation compilation = Compile("Demo.Lib", OutputKind.DynamicallyLinkedLibrary, LibraryDeclaration, []);
+        GeneratorDriver driver = Driver(LibraryProject, "Lib", files, track: true);
+        driver = driver.RunGenerators(compilation, TestContext.Current.CancellationToken);
+        Assert.Empty(driver.GetRunResult().Diagnostics);
+        CSharpCompilation edited = compilation.ReplaceSyntaxTree(
+            Assert.Single(compilation.SyntaxTrees),
+            CSharpSyntaxTree.ParseText("// A comment.\n" + LibraryDeclaration, Options, cancellationToken: TestContext.Current.CancellationToken)
+        );
+
+        driver = driver.RunGenerators(edited, TestContext.Current.CancellationToken);
+
+        GeneratorRunResult run = Assert.Single(driver.GetRunResult().Results);
+        IncrementalStepRunReason[] reasons =
+        [
+            .. run.TrackedOutputSteps.SelectMany(static step => step.Value).SelectMany(static step => step.Outputs).Select(static o => o.Reason),
+        ];
+        Assert.NotEmpty(reasons);
+        Assert.All(reasons, static reason =>
+            Assert.True(reason is IncrementalStepRunReason.Cached or IncrementalStepRunReason.Unchanged, reason.ToString())
+        );
+    }
+
     // An ARB file of the locale with only a title.
     private static string Text(string locale, string title) => "{ \"@@locale\": \"" + locale + "\", \"title\": \"" + title + "\" }";
 

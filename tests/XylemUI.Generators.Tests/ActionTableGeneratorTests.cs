@@ -646,6 +646,49 @@ public sealed class ActionTableGeneratorTests
     }
 
     /// <summary>
+    /// A second run after an edit above the actions, which moves them and changes nothing the table says, gives the table from the
+    /// cache: what the output reads holds no place in the source.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The library of the first test, with the generator's steps tracked.
+    ///
+    /// Steps:
+    /// - Run the generator; put a comment line above the library's first line; run it again.
+    ///
+    /// Expected:
+    /// - The second run's output steps are <c>Cached</c> or <c>Unchanged</c>, not <c>Modified</c> or <c>New</c>.
+    /// </remarks>
+    [Fact]
+    public void EditAboveTheActions_DoesNotWriteTheTableAgain()
+    {
+        CSharpCompilation compilation = Compile("Demo.Lib", OutputKind.DynamicallyLinkedLibrary, TwoActions);
+        GeneratorDriver driver = CSharpGeneratorDriver.Create(
+            [new ActionTableGenerator().AsSourceGenerator()],
+            parseOptions: Options,
+            driverOptions: new GeneratorDriverOptions(IncrementalGeneratorOutputKind.None, trackIncrementalGeneratorSteps: true)
+        );
+        driver = driver.RunGenerators(compilation, TestContext.Current.CancellationToken);
+        SyntaxTree tree = Assert.Single(compilation.SyntaxTrees);
+        CSharpCompilation edited = compilation.ReplaceSyntaxTree(
+            tree,
+            CSharpSyntaxTree.ParseText("// A comment.\n" + TwoActions, Options, cancellationToken: TestContext.Current.CancellationToken)
+        );
+
+        driver = driver.RunGenerators(edited, TestContext.Current.CancellationToken);
+
+        GeneratorRunResult run = Assert.Single(driver.GetRunResult().Results);
+        IncrementalStepRunReason[] reasons =
+        [
+            .. run.TrackedOutputSteps.SelectMany(static step => step.Value).SelectMany(static step => step.Outputs).Select(static o => o.Reason),
+        ];
+        Assert.NotEmpty(reasons);
+        Assert.All(reasons, static reason =>
+            Assert.True(reason is IncrementalStepRunReason.Cached or IncrementalStepRunReason.Unchanged, reason.ToString())
+        );
+    }
+
+    /// <summary>
     /// An app's one <c>[assembly: WindowTheme]</c> makes its module initializer pass the named class's <c>Wrap</c> to
     /// <c>WindowRoot.SetWrapper</c> (design §13.2, "根で置くもの"), for a class of a library and for an internal class of the app.
     /// </summary>

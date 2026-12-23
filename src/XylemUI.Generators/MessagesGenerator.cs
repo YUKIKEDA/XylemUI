@@ -41,10 +41,43 @@ public sealed class MessagesGenerator : IIncrementalGenerator
             .AdditionalTextsProvider.Where(static file => file.Path.EndsWith(".arb", StringComparison.OrdinalIgnoreCase))
             .Select(static (file, cancellation) => ArbReader.Read(file, cancellation))
             .Collect();
-        context.RegisterSourceOutput(declarations.Combine(project).Combine(files), static (output, input) =>
-            Write(output, input.Left.Left, input.Left.Right, input.Right)
+        IncrementalValueProvider<((CompilationInfo Compilation, ProjectInfo Project) Left, ImmutableArray<ArbFile> Files)> input = declarations
+            .Combine(project)
+            .Combine(files);
+
+        // The sources come from the attributes with no place, so that an edit that only moves one writes nothing again; the
+        // diagnostics come from the places (GeneratorSink).
+        context.RegisterSourceOutput(
+            input.Select(static (input, _) => (Compilation: Unplaced(input.Left.Compilation), input.Left.Project, input.Files)),
+            static (output, input) => Write(GeneratorSink.ForSources(output), input.Compilation, input.Project, input.Files)
+        );
+        context.RegisterSourceOutput(
+            input.Select(
+                static (input, _) =>
+                {
+                    GeneratorSink sink = GeneratorSink.ForDiagnostics();
+                    Write(sink, input.Left.Compilation, input.Left.Project, input.Files);
+                    return sink.Diagnostics;
+                }
+            ),
+            static (output, diagnostics) =>
+            {
+                foreach (DiagnosticInfo diagnostic in diagnostics)
+                {
+                    output.ReportDiagnostic(diagnostic.ToDiagnostic());
+                }
+            }
         );
     }
+
+    // What the compilation gives with no place in the source: the places serve the diagnostics alone.
+    private static CompilationInfo Unplaced(CompilationInfo compilation) =>
+        compilation with
+        {
+            Declarations = new([.. compilation.Declarations.Select(static d => d with { Location = null })]),
+            Translations = new([.. compilation.Translations.Select(static t => t with { Location = null })]),
+            Locales = new([.. compilation.Locales.Select(static l => l with { Location = null })]),
+        };
 
     private static CompilationInfo ReadCompilation(Compilation compilation)
     {
@@ -277,7 +310,7 @@ public sealed class MessagesGenerator : IIncrementalGenerator
         return new ProjectInfo(string.IsNullOrEmpty(folder) ? null : folder, string.IsNullOrEmpty(rootNamespace) ? null : rootNamespace);
     }
 
-    private static void Write(SourceProductionContext output, CompilationInfo compilation, ProjectInfo project, ImmutableArray<ArbFile> files)
+    private static void Write(GeneratorSink output, CompilationInfo compilation, ProjectInfo project, ImmutableArray<ArbFile> files)
     {
         var names = new HashSet<string>(StringComparer.Ordinal);
         var written = new List<MessageDictionary>();
@@ -287,7 +320,11 @@ public sealed class MessagesGenerator : IIncrementalGenerator
             MessageDictionary? dictionary = builder.Build(declaration);
             if (dictionary is not null)
             {
-                MessagesWriter.Write(output, dictionary);
+                if (output.WritesSources)
+                {
+                    MessagesWriter.Write(output, dictionary);
+                }
+
                 written.Add(dictionary);
             }
         }
@@ -299,7 +336,11 @@ public sealed class MessagesGenerator : IIncrementalGenerator
             MessageDictionary? dictionary = builder.BuildTranslations(translations);
             if (dictionary is not null)
             {
-                MessagesWriter.Write(output, dictionary);
+                if (output.WritesSources)
+                {
+                    MessagesWriter.Write(output, dictionary);
+                }
+
                 written.Add(dictionary);
             }
         }
@@ -313,7 +354,7 @@ public sealed class MessagesGenerator : IIncrementalGenerator
     // no code is written that would not compile. The dictionary is one the assembly declares (Build), or the translations it gives a
     // dictionary of another assembly (BuildTranslations), whose base is not written.
     private sealed class DictionaryBuilder(
-        SourceProductionContext output,
+        GeneratorSink output,
         ProjectInfo project,
         ImmutableArray<ArbFile> files,
         HashSet<string> names,
@@ -1419,7 +1460,7 @@ public sealed class MessagesGenerator : IIncrementalGenerator
 
         private void Report(DiagnosticDescriptor descriptor, Location location, params object[] arguments)
         {
-            output.ReportDiagnostic(Diagnostic.Create(descriptor, location, arguments));
+            output.Report(descriptor, location, arguments);
             _failed |= descriptor.DefaultSeverity == DiagnosticSeverity.Error;
         }
 
