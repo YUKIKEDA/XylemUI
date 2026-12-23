@@ -19,17 +19,42 @@ internal static unsafe class ShaderCompiler
     /// </summary>
     public const int StateRows = 3 + (4 * DisplayList.MaxRoundedClips);
 
+    // The bytecode of each shader the process compiled, by its entry point, target, and macros: a device made after a lost one
+    // makes its shaders from it with no D3DCompile (design §5.0.2, "シェーダ"). The threads of the stated shaders add to it too.
+    private static readonly Dictionary<string, byte[]> Compiled = [];
+
     private static int _compiles;
 
     /// <summary>
     /// Gets how many times the process called <c>D3DCompile</c>, for the test that a second renderer on a device compiles nothing
-    /// (design §6.0.1).
+    /// (design §6.0.1), and that a device made again after a loss compiles nothing either (design §5.0.2).
     /// </summary>
     internal static int Compiles => Volatile.Read(ref _compiles);
 
-    // Compiles an entry point of QuadShaders; `faded` defines FADED, for the variants of the groups that give their opacity to their
-    // children (row R4c), and `stated` defines STATED and the rows of a state, for the commands inside a clip or a transform (R4d).
-    private static ID3DBlob* Compile(ReadOnlySpan<byte> entry, ReadOnlySpan<byte> target, bool faded = false, bool stated = false)
+    // The bytecode of an entry point of QuadShaders, compiled the first time the process asks for it; `faded` defines FADED, for
+    // the variants of the groups that give their opacity to their children (row R4c), and `stated` defines STATED and the rows of a
+    // state, for the commands inside a clip or a transform (R4d).
+    private static byte[] Compile(ReadOnlySpan<byte> entry, ReadOnlySpan<byte> target, bool faded = false, bool stated = false)
+    {
+        string key = $"{Encoding.ASCII.GetString(entry)}|{Encoding.ASCII.GetString(target)}|{faded}|{stated}";
+        lock (Compiled)
+        {
+            if (Compiled.TryGetValue(key, out byte[]? known))
+            {
+                return known;
+            }
+        }
+
+        byte[] code = CompileNow(entry, target, faded, stated);
+        lock (Compiled)
+        {
+            Compiled[key] = code;
+        }
+
+        return code;
+    }
+
+    private static byte[] CompileNow(ReadOnlySpan<byte> entry, ReadOnlySpan<byte> target, bool faded, bool stated)
     {
         ReadOnlySpan<byte> source = QuadShaders.Source;
         ReadOnlySpan<byte> fadedName = "FADED\0"u8;
@@ -101,7 +126,10 @@ internal static unsafe class ShaderCompiler
             _ = errors->Release();
         }
 
-        return code;
+        try
+        {
+            return new ReadOnlySpan<byte>(code->GetBufferPointer(), (int)code->GetBufferSize()).ToArray();
+        }
     }
 
     /// <summary>
@@ -113,12 +141,13 @@ internal static unsafe class ShaderCompiler
     /// <exception cref="InvalidOperationException">The shader does not compile, or Direct3D could not make it.</exception>
     public static ID3D11VertexShader* CreateVertexShader(ID3D11Device* device, out ID3D11InputLayout* inputLayout)
     {
-        ID3DBlob* code = Compile(QuadShaders.VertexEntry, QuadShaders.VertexTarget);
-        try
+        byte[] bytecode = Compile(QuadShaders.VertexEntry, QuadShaders.VertexTarget);
+        fixed (byte* code = bytecode)
         {
+            nuint size = (nuint)bytecode.Length;
             ID3D11VertexShader* shader;
             HResults.ThrowIfFailed(
-                device->CreateVertexShader(code->GetBufferPointer(), code->GetBufferSize(), null, &shader),
+                device->CreateVertexShader(code, size, null, &shader),
                 "ID3D11Device::CreateVertexShader"
             );
 
@@ -128,7 +157,7 @@ internal static unsafe class ShaderCompiler
                 D3D11_INPUT_ELEMENT_DESC* elements = stackalloc D3D11_INPUT_ELEMENT_DESC[5];
                 InstanceElements(elements, names);
                 ID3D11InputLayout* layout;
-                HRESULT made = device->CreateInputLayout(elements, 5, code->GetBufferPointer(), code->GetBufferSize(), &layout);
+                HRESULT made = device->CreateInputLayout(elements, 5, code, size, &layout);
                 if (made < 0)
                 {
                     // The shader is not stored by the caller yet, so its Dispose would not release it.
@@ -139,10 +168,6 @@ internal static unsafe class ShaderCompiler
                 inputLayout = layout;
                 return shader;
             }
-        }
-        finally
-        {
-            _ = code->Release();
         }
     }
 
@@ -156,12 +181,13 @@ internal static unsafe class ShaderCompiler
     /// <exception cref="InvalidOperationException">The shader does not compile, or Direct3D could not make it.</exception>
     public static ID3D11VertexShader* CreateStatedVertexShader(ID3D11Device* device, out ID3D11InputLayout* inputLayout)
     {
-        ID3DBlob* code = Compile(QuadShaders.StatedVertexEntry, QuadShaders.VertexTarget, stated: true);
-        try
+        byte[] bytecode = Compile(QuadShaders.StatedVertexEntry, QuadShaders.VertexTarget, stated: true);
+        fixed (byte* code = bytecode)
         {
+            nuint size = (nuint)bytecode.Length;
             ID3D11VertexShader* shader;
             HResults.ThrowIfFailed(
-                device->CreateVertexShader(code->GetBufferPointer(), code->GetBufferSize(), null, &shader),
+                device->CreateVertexShader(code, size, null, &shader),
                 "ID3D11Device::CreateVertexShader"
             );
 
@@ -190,16 +216,12 @@ internal static unsafe class ShaderCompiler
                 };
                 ID3D11InputLayout* layout;
                 HResults.ThrowIfFailed(
-                    device->CreateInputLayout(elements, 7, code->GetBufferPointer(), code->GetBufferSize(), &layout),
+                    device->CreateInputLayout(elements, 7, code, size, &layout),
                     "ID3D11Device::CreateInputLayout"
                 );
                 inputLayout = layout;
                 return shader;
             }
-        }
-        finally
-        {
-            _ = code->Release();
         }
     }
 
@@ -256,19 +278,16 @@ internal static unsafe class ShaderCompiler
     /// <exception cref="InvalidOperationException">The shader does not compile, or Direct3D could not make it.</exception>
     public static ID3D11PixelShader* CreatePixelShader(ID3D11Device* device, ReadOnlySpan<byte> entry, bool faded = false, bool stated = false)
     {
-        ID3DBlob* code = Compile(entry, QuadShaders.PixelTarget, faded, stated);
-        try
+        byte[] bytecode = Compile(entry, QuadShaders.PixelTarget, faded, stated);
+        fixed (byte* code = bytecode)
         {
+            nuint size = (nuint)bytecode.Length;
             ID3D11PixelShader* shader;
             HResults.ThrowIfFailed(
-                device->CreatePixelShader(code->GetBufferPointer(), code->GetBufferSize(), null, &shader),
+                device->CreatePixelShader(code, size, null, &shader),
                 "ID3D11Device::CreatePixelShader"
             );
             return shader;
-        }
-        finally
-        {
-            _ = code->Release();
         }
     }
 }
