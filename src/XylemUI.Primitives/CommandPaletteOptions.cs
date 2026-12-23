@@ -39,6 +39,7 @@ public sealed record CommandPaletteOptions
         "search",
         "segmented",
         "select",
+        "shortcut_input",
         "slider",
         "splitbutton",
         "splitter",

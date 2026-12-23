@@ -961,6 +961,12 @@ internal sealed partial class UiTree
         if (state.Tree is { } previousTree && previousTree.Nodes.IsAlive(state.Node))
         {
             _ = previousTree._scrollStates.Remove(state.Node);
+
+            // The node it leaves is drawn again, at no scroll.
+            if (previousTree != this || state.Node != node)
+            {
+                Invalidation.Invalidate(previousTree, state.Node, ChangeKind.TransformProp);
+            }
         }
 
         if (_scrollStates.Remove(node, out ScrollState? replaced))
@@ -3037,6 +3043,11 @@ internal sealed partial class UiTree
             Invariant.Fail("AppendChild was given a node that already has a parent.");
         }
 
+        if (WouldCycle(parent, child))
+        {
+            Invariant.Fail("AppendChild was given the parent, or a node around it, as the child.");
+        }
+
         c.Parent = parent;
         ref UiNode p = ref Nodes.GetRef(parent);
         if (p.LastChild.IsNone)
@@ -3092,6 +3103,11 @@ internal sealed partial class UiTree
         if (!c.Parent.IsNone)
         {
             Invariant.Fail("InsertAfter was given a node that already has a parent.");
+        }
+
+        if (WouldCycle(parent, child))
+        {
+            Invariant.Fail("InsertAfter was given the parent, or a node around it, as the child.");
         }
 
         c.Parent = parent;
@@ -3266,6 +3282,21 @@ internal sealed partial class UiTree
         {
             Focus.ReleaseMoves();
         }
+    }
+
+    /// <summary>
+    /// Returns whether a node with no parent, put under another, would be under itself. The parents are walked only when the
+    /// depths and the attachment allow it: a new node under an attached parent, and a move, which goes back under the parent it came
+    /// from, walk none.
+    /// </summary>
+    /// <param name="parent">The node to put it under.</param>
+    /// <param name="child">The node, with no parent.</param>
+    /// <returns>Whether <paramref name="parent"/> is the node or in its subtree.</returns>
+    internal bool WouldCycle(NodeHandle parent, NodeHandle child)
+    {
+        ref UiNode c = ref Nodes.GetRef(child);
+        ref UiNode p = ref Nodes.GetRef(parent);
+        return parent == child || (p.Depth > c.Depth && p.IsAttached == c.IsAttached && IsInSubtree(parent, child));
     }
 
     /// <summary>
@@ -3675,8 +3706,8 @@ internal sealed partial class UiTree
     }
 
     /// <summary>
-    /// Sets whether a node's subtree takes neither the pointer nor the focus: a popup that leaves (design §7.3, "Motion"). A focused
-    /// node in it loses the focus.
+    /// Sets whether a node's subtree takes neither the pointer nor the focus: a popup that leaves (design §7.3, "Motion"). The caller
+    /// moves the focus out of it, or lets it go: a popup's goes back where it came from.
     /// </summary>
     /// <param name="node">The node.</param>
     /// <param name="inert">Whether the subtree is inert.</param>
@@ -3946,6 +3977,12 @@ internal sealed partial class UiTree
         if (ForContainers.Count > 0)
         {
             _ = ForContainers.Remove(node);
+        }
+
+        // The scope that made the node a drop target can live on: it is where DropTarget was called.
+        if (DropTargets is { Count: > 0 } targets)
+        {
+            _ = targets.Remove(node);
         }
 
         if (_virtualHosts.Count > 0)

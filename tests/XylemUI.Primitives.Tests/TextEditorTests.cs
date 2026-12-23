@@ -196,7 +196,7 @@ public sealed class TextEditorTests
         TextEditor composed = Holding("ab", 1);
         TextSelection before = composed.Selection;
         composed.Compose(1, 1, "x\ny", 4);
-        _ = composed.EndComposition("ab", before, Start);
+        _ = composed.EndComposition("ab", before, 1, 4, Start);
         TextEditor alone = Holding("ab", 1);
         _ = alone.Type("\n", Start);
         TextEditor apps = Holding("a\nb", 3);
@@ -209,6 +209,74 @@ public sealed class TextEditorTests
         Assert.Equal(("xb", "axb", "ab"), (replaced.Text, composed.Text, alone.Text));
         Assert.Equal(("a\nbc", "ax\nyb"), (apps.Text, many.Text));
         Assert.Equal("ab", typed.Text);
+    }
+
+    /// <summary>
+    /// A range an input method gives is written as told, inside a grapheme too, and grows only where the edit would leave half of a
+    /// character: one unit of a surrogate pair. An empty range in a pair moves to the pair's start.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An editor holding the text given; "X" is a letter, U+1F600 a character of two units, and U+0301 a combining accent.
+    ///
+    /// Steps:
+    /// - Replace the range with the inserted text; in another editor with the same text, compose it there with the caret at its end.
+    ///
+    /// Expected:
+    /// - Both hold the text expected. The caret is after the inserted text, or at the end of the grapheme it is in after a
+    ///   replacement.
+    /// </remarks>
+    /// <param name="text">The text before.</param>
+    /// <param name="start">The start of the range.</param>
+    /// <param name="end">The end of the range.</param>
+    /// <param name="inserted">The text inserted.</param>
+    /// <param name="expected">The text after.</param>
+    /// <param name="caret">The caret after.</param>
+    [Theory]
+    [InlineData("a\uD83D\uDE00b", 2, 4, "X", "aX", 2)]
+    [InlineData("a\uD83D\uDE00b", 0, 2, "X", "Xb", 1)]
+    [InlineData("a\uD83D\uDE00b", 2, 2, "X", "aX\uD83D\uDE00b", 2)]
+    [InlineData("\uD83D\uDE00\uD83D\uDE01", 1, 3, "", "", 0)]
+    [InlineData("a\uD83D\uDE00b", 1, 3, "X", "aXb", 2)]
+    [InlineData("ae\u0301b", 2, 3, "\u0300", "ae\u0300b", 3)]
+    public void InputMethodRange_KeepsSurrogatePairsWhole(string text, int start, int end, string inserted, string expected, int caret)
+    {
+        var replaced = new TextEditor(multiline: false);
+        replaced.Reset(text);
+        _ = replaced.ReplaceRange(start, end, inserted, Start);
+        var composed = new TextEditor(multiline: false);
+        composed.Reset(text);
+        composed.Compose(start, end, inserted, start + inserted.Length);
+
+        Assert.Equal((expected, expected), (replaced.Text, composed.Text));
+        Assert.Equal((caret, caret), (replaced.Selection.Caret, composed.Selection.Caret));
+    }
+
+    /// <summary>
+    /// A range that cuts a character in half stays as told when the text put there brings the missing half, as an input method that
+    /// composes over the text that is there does.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Editors holding "a", U+1F600 (D83D DE00), and "b".
+    ///
+    /// Steps:
+    /// - Compose DE01 over the character's second unit (2 to 3); in another, compose D83D over its first (1 to 2).
+    ///
+    /// Expected:
+    /// - "a", U+1F601, "b"; and the text as it was.
+    /// </remarks>
+    [Fact]
+    public void InputMethodRange_WithTheMissingHalf_StaysAsTold()
+    {
+        var second = new TextEditor(multiline: false);
+        second.Reset("a\uD83D\uDE00b");
+        second.Compose(2, 3, "\uDE01", 3);
+        var first = new TextEditor(multiline: false);
+        first.Reset("a\uD83D\uDE00b");
+        first.Compose(1, 2, "\uD83D", 2);
+
+        Assert.Equal(("a\uD83D\uDE01b", "a\uD83D\uDE00b"), (second.Text, first.Text));
     }
 
     /// <summary>

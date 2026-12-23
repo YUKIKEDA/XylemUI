@@ -75,15 +75,25 @@ public static class KeyDisplayExtensions
     /// <param name="names">The list the names are added to.</param>
     internal static void AddKeyNames(Keystroke step, PrimitiveStrings strings, List<string> names)
     {
+        AddModifierNames(step.Modifiers, strings, names);
+        names.Add(KeyName(step, strings));
+    }
+
+    /// <summary>
+    /// Adds the names of modifier keys, in the order <see cref="AddKeyNames"/> adds those of a step.
+    /// </summary>
+    /// <param name="modifiers">The modifiers.</param>
+    /// <param name="strings">The strings whose names the keys take.</param>
+    /// <param name="names">The list the names are added to.</param>
+    internal static void AddModifierNames(KeyModifiers modifiers, PrimitiveStrings strings, List<string> names)
+    {
         foreach (KeyModifiers modifier in ModifierOrder)
         {
-            if ((step.Modifiers & modifier) != 0)
+            if ((modifiers & modifier) != 0)
             {
                 names.Add(ModifierName(modifier, strings));
             }
         }
-
-        names.Add(KeyName(step, strings));
     }
 
     private static void Append(StringBuilder text, Keystroke step, PrimitiveStrings strings)
