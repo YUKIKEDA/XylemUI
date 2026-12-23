@@ -14,6 +14,7 @@ public sealed record CommandPaletteOptions
         "breadcrumbbar",
         "calendar",
         "candidates",
+        "colorarea",
         "columnview",
         "commandbar",
         "commandbarflyout",
