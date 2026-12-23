@@ -69,6 +69,129 @@ public sealed partial class ListBoxTests
     }
 
     /// <summary>
+    /// A row whose own press takes its item out of the list, before the list's press runs, is not selected: the press does nothing,
+    /// whatever the mode and the modifier, and throws nothing.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A list box of the mode over a list signal of i0 to i9; the look of the row i3 removes i3 on a press; i1 is selected (the
+    ///   anchor).
+    ///
+    /// Steps:
+    /// - Press and release the left button over i3 with the modifiers; settle; read the selection.
+    ///
+    /// Expected:
+    /// - i1 alone; i3 is gone from the items.
+    /// </remarks>
+    /// <param name="mode">The mode.</param>
+    /// <param name="modifiers">The keys held at the press.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(SelectionMode.Extended, KeyModifiers.Shift)]
+    [InlineData(SelectionMode.Extended, KeyModifiers.Control)]
+    [InlineData(SelectionMode.Extended, KeyModifiers.None)]
+    [InlineData(SelectionMode.Multiple, KeyModifiers.Shift)]
+    [InlineData(SelectionMode.Multiple, KeyModifiers.None)]
+    [InlineData(SelectionMode.Single, KeyModifiers.None)]
+    public async Task ListSignal_PressOnARowItsOwnPressRemoves_SelectsNothing(SelectionMode mode, KeyModifiers modifiers)
+    {
+        ListSignal<string, string> items = Signal.CreateList<string, string>([.. Enumerable.Range(0, 10).Select(i => $"i{i}")], static s => s);
+        var selection = new SelectionModel<string>(mode);
+        var rows = new Dictionary<string, Element>();
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            ListBox(items, selection, look =>
+                {
+                    string item = look.Item.Get();
+                    Element part = Box().Width(200).Height(20);
+                    if (item == "i3")
+                    {
+                        part = part.On(PointerEventKind.Down, EventPhase.Bubble, (in PointerEvent _) => items.Splice(3, 1, []));
+                    }
+
+                    return rows[item] = Box(part).Width(200).Height(20);
+                })
+                .Width(200)
+                .Height(200)
+        );
+        _ = app.PumpAndSettle();
+        selection.Select("i1");
+        _ = app.PumpAndSettle();
+
+        (int x, int y) = app.CenterOf(rows["i3"]);
+        app.Pointer.Move(x, y);
+        app.Pointer.Down(modifiers: modifiers);
+        app.Pointer.Up(modifiers: modifiers);
+        _ = app.PumpAndSettle();
+
+        Assert.DoesNotContain("i3", items);
+        Assert.Equal(["i1"], selection.SelectedKeys(items, static s => s));
+        Assert.False(selection.IsSelected("i3"));
+    }
+
+    /// <summary>
+    /// A list that becomes empty ends the selection of all: the items added later are not selected. An item added while the list has
+    /// others is selected, as before (design §13.1, "Keys that are gone"; the owner's decision on Issue #1182).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A list box in Extended over i0 to i2, in a list signal or in a signal of a list, all selected with SelectAll.
+    ///
+    /// Steps:
+    /// - Add i3; settle; read the keys selected. Remove every item; settle; read the count. Add i4 and i5; settle; read the keys
+    ///   selected and the count.
+    ///
+    /// Expected:
+    /// - i0 to i3; 0; none, and 0.
+    /// </remarks>
+    /// <param name="splices">Whether the items are in a list signal, which tells its splices.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task SelectAll_AfterTheListBecameEmpty_DoesNotSelectTheItemsAdded(bool splices)
+    {
+        ListSignal<string, string> list = Signal.CreateList<string, string>(["i0", "i1", "i2"], static s => s);
+        Signal<IReadOnlyList<string>> plain = Signal.Create<IReadOnlyList<string>>(["i0", "i1", "i2"]);
+        var selection = new SelectionModel<string>(SelectionMode.Extended);
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            (
+                splices
+                    ? ListBox(list, selection, _ => Box().Width(200).Height(20))
+                    : ListBox(plain, static s => s, selection, _ => Box().Width(200).Height(20))
+            )
+                .Width(200)
+                .Height(200)
+        );
+        _ = app.PumpAndSettle();
+        selection.SelectAll();
+        IReadOnlyList<string> Now() => splices ? [.. list] : plain.Peek();
+        void Write(int start, int removed, params string[] added)
+        {
+            if (splices)
+            {
+                list.Splice(start, removed, added);
+            }
+            else
+            {
+                plain.Set([.. plain.Peek().Take(start), .. added, .. plain.Peek().Skip(start + removed)]);
+            }
+
+            _ = app.PumpAndSettle();
+        }
+
+        Write(3, 0, "i3");
+        string[] added = [.. selection.SelectedKeys(Now(), static s => s)];
+        Write(0, 4);
+        int empty = selection.Count;
+        Write(0, 0, "i4", "i5");
+
+        Assert.Equal(["i0", "i1", "i2", "i3"], added);
+        Assert.Equal(0, empty);
+        Assert.Empty(selection.SelectedKeys(Now(), static s => s));
+        Assert.Equal(0, selection.Count);
+    }
+
+    /// <summary>
     /// Alt and an arrow in a list box of a list signal moves the focused row when the app splices the list in the move's call, and
     /// leaves the focus on it: the list reads the list's version, which a splice changes, not its reference, which stays.
     /// </summary>

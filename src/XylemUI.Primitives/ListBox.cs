@@ -714,6 +714,12 @@ public static partial class Primitive
                 return;
             }
 
+            // A handler inside the row took the item out of a list signal before the press came here: the row goes with the frame.
+            if (!HasKey(row.Key))
+            {
+                return;
+            }
+
             if (PressPart(row.Key, e))
             {
                 // A part of the row (a tree's disclosure or check box) took the press: the selection stays.
@@ -771,7 +777,7 @@ public static partial class Primitive
         {
             Row? pending = _pending;
             _pending = null;
-            if (RowOf(e.TargetNode) is not { } row || ClickPart(row.Key, e))
+            if (RowOf(e.TargetNode) is not { } row || !HasKey(row.Key) || ClickPart(row.Key, e))
             {
                 return;
             }
