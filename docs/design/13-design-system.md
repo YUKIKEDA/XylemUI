@@ -3934,7 +3934,7 @@ PR #1489 の問い 1〜5 は、2026-12-20 にオーナーが決めた（[PR #148
 - **公開の形（提案（オーナーの確認待ち））:** `Primitive.ShortcutInput(Signal<IReadOnlyList<Keystroke>> value, ShortcutInputOptions? options)`。`Fluent.ShortcutInput` は、これに `InputAppearance` と `InputSize` を足す
   - `value` には、キーを 1 つ記録するごとに書く。終わりを待つアプリは `ShortcutInputOptions.OnRecorded` を使う。記録が終わるごとに 1 回、その時のキーを渡す
   - `ShortcutInputOptions` は `MaxKeystrokes`（既定は 3）・`Look`・`StopContent`・`ClearContent`・`Button`・`OnRecorded` を持つ。`Look` には `ShortcutInputView`（キー、押している修飾キー、記録中かどうか）を渡す
-- **記号のキー（提案（オーナーの確認待ち））:** キーマップの文字に名前のあるキー（文字、数字、F キー、Enter など）とテンキーは、キーとして記録する。ほかのキーは、キーマップが比べる文字（§7「照合」）で記録する。Ctrl+/ は `ctrl-/` になり、`Keystroke.Parse` で読み戻せる。文字の無いキーは、キーのまま残る
+- **記号のキー（提案（オーナーの確認待ち））:** 記号のキー（`Oem…`）は、キーマップが比べる文字（§7「照合」）で記録する。Ctrl+/ は `ctrl-/` になる。文字を打たない記号のキーと、ほかのキー（文字、数字、F キー、Enter、テンキーなど）は、キーとして記録する。記録した組は、どれも `Keystroke.Parse` で同じ組に読み戻せる。読み戻せないもの（OS が名前を付けず、文字も打たないキー）は、記録しない
 - **修飾キーだけの押下（[行 K3 の決定](https://github.com/YUKIKEDA/XylemUI/issues/1637#issuecomment-7978025528)）:** 記録しない。Alt や Ctrl を押している間だけ、それを欄に見せ、ほかのキーを押さずに離すと消す。今のキーマップは修飾キーだけの割り当てを持てないので（`src/XylemUI.Core/Input/WindowInput.Keymap.cs` 46 行目）、欄に残るのは、割り当てられる組だけになる。PowerToys も離した修飾キーを消し（v0.103.3551 の `ShortcutControl.xaml.cs` 410〜466 行目）、Flutter の `SingleActivator` も修飾キーを引き金に取らない（3.47.8 の `packages/flutter/lib/src/widgets/shortcuts.dart` 466〜479 行目）
 - **長さと、いっぱいの時のキー（提案（オーナーの確認待ち）。4 つ目のキーの扱いは決定）:** 記録するキーは 3 つまでにする。zed の `KEYSTROKE_COUNT_MAX` も 3 である（`keystroke_input.rs` 71 行目）。§7 の「続けて押す形」は長さを決めていないので、ここで部品の上限として書く。「キー」は、修飾キー以外のキーの Down を、押していた修飾キーと合わせて 1 つと数える。押したままの繰り返しは数えず、記録もしない
   - **始めた時:** 記録を空にしてから始める（zed も同じ、`keystroke_input.rs` 385〜393 行目）。前の割り当ての続きには足さない

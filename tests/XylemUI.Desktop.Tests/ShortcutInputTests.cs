@@ -322,8 +322,7 @@ public sealed class ShortcutInputTests
 
     /// <summary>
     /// A symbol is recorded as the character it types, so that the step is the same text in every layout, with Control too, with which
-    /// Windows gives no character; a key that types none, a digit,
-    /// and a key of the number pad are recorded as the key. Each step matches the key that made it.
+    /// Windows gives no character; a key that types none, a digit, and a key of the number pad are recorded as the key. Each step matches the key that made it.
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -331,10 +330,11 @@ public sealed class ShortcutInputTests
     ///
     /// Steps:
     /// - Press Enter; send Shift+"/" typing "?", Control+"/" typing none but "/" without Control, a symbol's key typing none at all,
-    ///   Shift+1 typing "!", the number pad's 1, and the repeat of it. Read the second step's text back.
+    ///   Shift+1 typing "!", the number pad's 1, and the repeat of it.
     ///
     /// Expected:
-    /// - The character "?", the character "/" with Control, whose text reads back, the key Oem8, the key D1 with Shift, and the key NumPad1, once.
+    /// - The character "?", the character "/" with Control, the key Oem8, the key D1 with Shift, and the key NumPad1,
+    ///   once.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -377,7 +377,78 @@ public sealed class ShortcutInputTests
             ],
             scene.Value.Peek()
         );
-        Assert.Equal(scene.Value.Peek()[1], Keystroke.Parse(scene.Value.Peek()[1].ToString()));
+    }
+
+    /// <summary>
+    /// Whatever key is pressed, what the field records is a text a keymap reads back as the same step, and matches the press; a key that
+    /// has no such text is not recorded.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An empty shortcut input with the focus, that takes one step, so that each key replaces the one before.
+    ///
+    /// Steps:
+    /// - Press Enter. For each value of <see cref="Key"/> but Escape and the modifiers, with no modifier, Shift, and Control with Alt:
+    ///   send its down typing nothing, then, for the symbols' keys and a key without a name, typing "@", "é", "a", and a no-break space.
+    ///
+    /// Expected:
+    /// - Each press but those of no key that type nothing, or the space, is the one step held: it matches the press, and
+    ///   <c>Keystroke.Parse</c> of its text is equal to it. The others leave what was held.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Record_EveryKey_ReadsBackFromItsText()
+    {
+        await using Scene scene = await Scene.StartAsync(max: 1);
+        _ = scene.App.Keyboard.Press(Key.Enter);
+        var wrong = new List<string>();
+        var ignored = new HashSet<(Key, char)>();
+        int sent = 0;
+        foreach (Key key in Enum.GetValues<Key>())
+        {
+            if (key is Key.Escape or (>= Key.LeftShift and <= Key.RightAlt) or Key.LWin or Key.RWin)
+            {
+                continue;
+            }
+
+            string typed = key is Key.None or (>= Key.OemSemicolon and <= Key.OemBackslash) ? "\0@éa\u00A0" : "\0";
+            foreach (KeyModifiers modifiers in (KeyModifiers[])[KeyModifiers.None, KeyModifiers.Shift, KeyModifiers.Control | KeyModifiers.Alt])
+            {
+                foreach (char character in typed)
+                {
+                    Rune rune = character == '\0' ? default : new Rune(character);
+                    var input = new KeyInput(
+                        KeyEventKind.Down,
+                        key,
+                        PhysicalKey.None,
+                        rune,
+                        modifiers,
+                        IsRepeat: false,
+                        TimeSpan.Zero,
+                        CharWithoutModifiers: rune
+                    );
+                    IReadOnlyList<Keystroke> before = scene.Value.Peek();
+                    _ = scene.App.Input.Handle(input);
+                    sent++;
+                    IReadOnlyList<Keystroke> after = scene.Value.Peek();
+                    if (ReferenceEquals(before, after))
+                    {
+                        _ = ignored.Add((key, character));
+                        continue;
+                    }
+
+                    Keystroke step = Assert.Single(after);
+                    if (!step.Matches(key, input.BindingChar, modifiers) || !Keystroke.TryParse(step.ToString(), out Keystroke read) || read != step)
+                    {
+                        wrong.Add($"{modifiers} {key} '{character}': {step}");
+                    }
+                }
+            }
+        }
+
+        Assert.Empty(wrong);
+        Assert.Equal([(Key.None, '\0'), (Key.None, 'a'), (Key.None, '\u00A0')], ignored.Order());
+        Assert.True(sent > 400, $"{sent} presses sent.");
     }
 
     // A shortcut input beside a focusable box, in a headless window.

@@ -143,15 +143,23 @@ public static partial class Primitive
         private static bool IsModifierKey(Key key) =>
             key is Key.LeftShift or Key.RightShift or Key.LeftCtrl or Key.RightCtrl or Key.LeftAlt or Key.RightAlt or Key.LWin or Key.RWin;
 
-        // The step of a key that went down: the key itself when a keymap's text has a name for it or it is on the number pad, and the
-        // character the keymap compares it with otherwise, since a symbol sits on different keys in different layouts (design §7,
-        // "Shortcuts and actions"). A key that types none stays a key.
-        private static Keystroke StepOf(in KeyEvent e)
+        // The step of a key that went down: the character the keymap compares a symbol's key with, since a symbol sits on different keys
+        // in different layouts (design §7, "Shortcuts and actions"), and the key itself otherwise. False for a key the OS did not name
+        // that types nothing: a step is recorded only when Keystroke.Parse reads its text back.
+        private static bool TryStepOf(in KeyEvent e, out Keystroke step)
         {
-            var step = new Keystroke(e.Key, e.Modifiers);
-            bool named = e.Key is >= Key.NumPad0 and <= Key.Divide || (Keystroke.TryParse(step.ToString(), out Keystroke read) && read == step);
-            return named || e.BindingChar.Value == 0 ? step : new Keystroke(e.BindingChar, e.Modifiers);
+            bool symbol = e.Key is Key.None or (>= Key.OemSemicolon and <= Key.OemBackslash);
+            step = new Keystroke(e.BindingChar, e.Modifiers);
+            if (symbol && ReadsBack(step))
+            {
+                return true;
+            }
+
+            step = new Keystroke(e.Key, e.Modifiers);
+            return ReadsBack(step);
         }
+
+        private static bool ReadsBack(Keystroke step) => Keystroke.TryParse(step.ToString(), out Keystroke read) && read == step;
 
         private Element RecordingText() => Elements.Text(() => _strings.Get().ShortcutInputRecording);
 
@@ -242,6 +250,12 @@ public static partial class Primitive
             }
 
             _held.Set(NoModifiers);
+            if (!TryStepOf(e, out Keystroke step))
+            {
+                _beforeEscapes = null;
+                return;
+            }
+
             if (e.Key == Key.Escape && e.Modifiers == NoModifiers)
             {
                 // A full field keeps its steps: this Esc is likely the first of the three that end the recording.
@@ -256,7 +270,7 @@ public static partial class Primitive
                 _beforeEscapes = null;
             }
 
-            value.Set(full ? [StepOf(e)] : [.. steps, StepOf(e)]);
+            value.Set(full ? [step] : [.. steps, step]);
         }
 
         private void OnEnded(KeyCaptureEnd end)
