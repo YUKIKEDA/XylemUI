@@ -456,9 +456,7 @@ public sealed class TransferTests
             await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
             {
                 Signal<IReadOnlySet<string>> set = options.OneWay ? chosen : target;
-                Exception? made = Record.Exception(() =>
-                    Transfer(items, s => s, set, s => s, l => Box(), (b, p) => Button(Box(), p), options)
-                );
+                Exception? made = Record.Exception(() => Transfer(items, s => s, set, s => s, l => Box(), (b, p) => Button(Box(), p), options));
                 thrown.Add(made is InvalidOperationException);
                 return Box();
             });
@@ -588,9 +586,7 @@ public sealed class TransferTests
             },
         };
         await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
-            Transfer(items, s => s, target, s => s, look => Box().Width(200).Height(20), (b, p) => Button(Box(), p), options)
-                .Width(600)
-                .Height(300)
+            Transfer(items, s => s, target, s => s, look => Box().Width(200).Height(20), (b, p) => Button(Box(), p), options).Width(600).Height(300)
         );
         _ = app.PumpAndSettle();
         string[] sides = [.. thumbs.Select(t => app.CenterOf(new Element(app.Tree, t)).X < 300 ? "source" : "target").Order()];
