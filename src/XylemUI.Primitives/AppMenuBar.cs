@@ -69,7 +69,11 @@ public static partial class Primitive
     private static Element AppMenuActionContent(AppMenuAction action, Computed<KeyBinding?> keys)
     {
         IReadOnlySignal<PrimitiveStrings> strings = PrimitiveStrings.Use();
-        return Row(AccessTextOf(action.MarkedTitle), Elements.Text(() => keys.Get() is { } bound ? bound.ToDisplayString(strings.Get()) : string.Empty)).Gap(16);
+        return Row(
+                AccessTextOf(action.MarkedTitle),
+                Elements.Text(() => keys.Get() is { } bound ? bound.ToDisplayString(strings.Get()) : string.Empty)
+            )
+            .Gap(16);
     }
 
     // What an entry with no callback runs: it is disabled, so it is never chosen.
