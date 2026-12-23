@@ -631,6 +631,14 @@ internal sealed class AccessibilityNode(AccessibilityNodeId id, NodeHandle node)
     }
 
     /// <summary>
+    /// Gets the number of the nodes under this one in an update for the platform (<see cref="SentAt"/>).
+    /// </summary>
+    internal int SentCount =>
+        TextPart == TextRunPart.Container && Parent?.TextRuns is { } runs
+            ? runs.Nodes.Count
+            : Children.Count + Links.Count + SyntheticCount + OutlineCount + (TextRuns is null ? 0 : 1);
+
+    /// <summary>
     /// Gets or sets which part of a field's text runs the node is: its container, or a run of it (<see cref="TextRunIndex"/>).
     /// </summary>
     internal TextRunPart TextPart
@@ -688,6 +696,41 @@ internal sealed class AccessibilityNode(AccessibilityNodeId id, NodeHandle node)
         list.Clear();
         list.AddRange(ids);
         return true;
+    }
+
+    /// <summary>
+    /// Gets a node under this one in an update for the platform: the children, the link nodes, the nodes a draw function adds, a
+    /// virtualized list's items, and a text field's container of runs, in this order; under that container, the runs. The ids a node is
+    /// sent with and the nodes of a whole tree both come from here: AccessKit ends the process at an id whose node it never got.
+    /// </summary>
+    /// <param name="index">The node's index, less than <see cref="SentCount"/>.</param>
+    /// <returns>The node.</returns>
+    internal AccessibilityNode SentAt(int index)
+    {
+        if (TextPart == TextRunPart.Container && Parent?.TextRuns is { } runs)
+        {
+            return runs.Nodes[index];
+        }
+
+        if (index < Children.Count)
+        {
+            return Children[index];
+        }
+
+        index -= Children.Count;
+        if (index < Links.Count)
+        {
+            return Links[index];
+        }
+
+        index -= Links.Count;
+        if (index < SyntheticCount)
+        {
+            return Synthetic[index];
+        }
+
+        index -= SyntheticCount;
+        return index < OutlineCount ? Outline[index] : TextRuns!.Container;
     }
 
     private void SetTextRuns(AccessibilityTextRuns? value)

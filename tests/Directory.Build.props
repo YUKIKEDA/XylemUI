@@ -19,6 +19,13 @@
   <ItemGroup Condition="$(XylemUIUiThreadTests.Contains(';$(MSBuildProjectName);'))">
     <Compile Include="$(MSBuildThisFileDirectory)Shared/UiThreadGroup.cs" Link="UiThreadGroup.cs" />
   </ItemGroup>
+  <!-- The check of each accessibility update of a headless app against AccessKit's rules, for the test projects that read such trees. -->
+  <PropertyGroup>
+    <XylemUIAccessibilityTests>;XylemUI.Desktop.Tests;XylemUI.Primitives.Tests;XylemUI.Theme.Fluent.Tests;</XylemUIAccessibilityTests>
+  </PropertyGroup>
+  <ItemGroup Condition="$(XylemUIAccessibilityTests.Contains(';$(MSBuildProjectName);'))">
+    <Compile Include="$(MSBuildThisFileDirectory)Shared/AccessibilityConsumer.cs" Link="AccessibilityConsumer.cs" />
+  </ItemGroup>
   <!-- The check of the records' text (design §0.1, "record の文字"), which the test project of each shipped assembly calls on its
        assembly. It reads the assemblies by reflection, which a project under src/, IsAotCompatible, may not. -->
   <ItemGroup>

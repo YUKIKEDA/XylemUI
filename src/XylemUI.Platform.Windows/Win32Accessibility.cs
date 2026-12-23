@@ -24,7 +24,7 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
     // from 1).
     private const ulong FallbackRootId = ulong.MaxValue;
 
-    private readonly Win32Window _window;
+    private readonly Win32Window? _window;
     private readonly UiTree _tree;
     private readonly nint _id;
     private readonly List<AccessibilityNodeId> _pending = [];
@@ -57,6 +57,13 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
         _adapter = AccessKit.WindowsAdapterNew((nint)window.Hwnd, focused, &OnAction, (nint)window.Hwnd);
         window.ScaleChanged += OnScaleChanged;
     }
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="Win32Accessibility"/> class with no window and no adapter: it only makes updates
+    /// (<see cref="MakeWholeUpdate"/>, <see cref="MakeUpdateOf"/>), so that a test reads what AccessKit is given and opens no window.
+    /// </summary>
+    /// <param name="tree">The UI tree, whose accessibility tree is started.</param>
+    internal Win32Accessibility(UiTree tree) => _tree = tree;
 
     /// <summary>
     /// Gets the number of nodes the last update after the first handed AccessKit: the nodes that changed.
@@ -137,18 +144,7 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
             return;
         }
 
-        foreach (AccessibilityChange change in changes)
-        {
-            if (change.Kind != AccessibilityChangeKind.Removed)
-            {
-                _pending.Add(change.Id);
-            }
-            else
-            {
-                _ = _expanded.Remove(change.Id.Value);
-            }
-        }
-
+        AddPending(changes);
         Push();
     }
 
@@ -163,7 +159,6 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
         }
 
         _disposed = true;
-        _window.ScaleChanged -= OnScaleChanged;
         if (_tree.HasAccessibilityTree && ReferenceEquals(_tree.Accessibility.Bridge, this))
         {
             _tree.Accessibility.Bridge = null;
@@ -175,8 +170,13 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
             _adapter = 0;
         }
 
-        // The requests posted and not yet delivered are freed: no action comes once the adapter is freed.
-        FreePostedActions(_window.Hwnd);
+        if (_window is not null)
+        {
+            // The requests posted and not yet delivered are freed: no action comes once the adapter is freed.
+            _window.ScaleChanged -= OnScaleChanged;
+            FreePostedActions(_window.Hwnd);
+        }
+
         NativeHandleTable.Release(_id);
     }
 
@@ -386,6 +386,40 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
         return MakeWholeTree(StartTree());
     }
 
+    /// <summary>
+    /// Makes the update that gives AccessKit the whole tree. The caller owns the update.
+    /// </summary>
+    /// <returns>The update.</returns>
+    internal nint MakeWholeUpdate() => MakeWholeTree(_tree.Accessibility.Root!);
+
+    /// <summary>
+    /// Makes the update that gives AccessKit the nodes that changed. The caller owns the update.
+    /// </summary>
+    /// <param name="changes">The nodes and what became of each.</param>
+    /// <returns>The update.</returns>
+    internal nint MakeUpdateOf(ReadOnlySpan<AccessibilityChange> changes)
+    {
+        AddPending(changes);
+        nint update = MakeUpdate();
+        _pending.Clear();
+        return update;
+    }
+
+    private void AddPending(ReadOnlySpan<AccessibilityChange> changes)
+    {
+        foreach (AccessibilityChange change in changes)
+        {
+            if (change.Kind != AccessibilityChangeKind.Removed)
+            {
+                _pending.Add(change.Id);
+            }
+            else
+            {
+                _ = _expanded.Remove(change.Id.Value);
+            }
+        }
+    }
+
     private AccessibilityNode StartTree()
     {
         AccessibilityTree accessibility = _tree.Accessibility;
@@ -510,30 +544,10 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
     private void PushTree(nint update, AccessibilityNode node)
     {
         AccessKit.TreeUpdatePushNode(update, node.Id.Value, MakeSentNode(node));
-        foreach (AccessibilityNode child in node.Children)
+        int count = node.SentCount;
+        for (int i = 0; i < count; i++)
         {
-            PushTree(update, child);
-        }
-
-        foreach (AccessibilityNode link in node.Links)
-        {
-            PushTree(update, link);
-        }
-
-        if (node.SyntheticCount > 0)
-        {
-            foreach (AccessibilityNode drawn in node.Synthetic)
-            {
-                PushTree(update, drawn);
-            }
-        }
-
-        if (node.OutlineCount > 0)
-        {
-            foreach (AccessibilityNode item in node.Outline)
-            {
-                PushTree(update, item);
-            }
+            PushTree(update, node.SentAt(i));
         }
     }
 
@@ -937,7 +951,7 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
 
         // The window's clock, which the pointer's and the keys' input carries: a click of assistive technology after a pointer's
         // click measures the interval on one clock.
-        TimeSpan now = _window.Now();
+        TimeSpan now = _window!.Now();
         switch (request->Action)
         {
             case AccessKit.ActionClick when node.LinkIndex >= 0:
@@ -1133,7 +1147,7 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
         Rect bounds = node.Bounds;
         if (node.Parent is null)
         {
-            double scale = _window.ScaleFactor;
+            double scale = _window?.ScaleFactor ?? 1;
             AccessKit.NodeSetTransform(made, new AccessKit.Affine(scale, 0, 0, scale, 0, 0));
             AccessKit.NodeSetBounds(made, new AccessKit.Rect(0, 0, bounds.Width, bounds.Height));
             return;
@@ -1146,17 +1160,7 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
 
     private void SetChildren(nint made, AccessibilityNode node)
     {
-        // A field's container of runs is its child, after the others; the container's children are the runs.
-        if (node.TextPart == TextRunPart.Container && node.Parent?.TextRuns is { } runs)
-        {
-            SetRunChildren(made, runs.Nodes);
-            return;
-        }
-
-        int drawn = node.SyntheticCount;
-        int nested = node.OutlineCount;
-        int container = node.TextRuns is null ? 0 : 1;
-        int count = node.Children.Count + node.Links.Count + drawn + nested + container;
+        int count = node.SentCount;
         if (count == 0)
         {
             return;
@@ -1167,52 +1171,12 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
             _children = new ulong[Math.Max(count, _children.Length * 2)];
         }
 
-        for (int i = 0; i < node.Children.Count; i++)
+        for (int i = 0; i < count; i++)
         {
-            _children[i] = node.Children[i].Id.Value;
-        }
-
-        for (int i = 0; i < node.Links.Count; i++)
-        {
-            _children[node.Children.Count + i] = node.Links[i].Id.Value;
-        }
-
-        for (int i = 0; i < drawn; i++)
-        {
-            _children[node.Children.Count + node.Links.Count + i] = node.Synthetic[i].Id.Value;
-        }
-
-        // A virtualized list's items nested under the node (design §4.4.1, "A flattened tree") come last.
-        for (int i = 0; i < nested; i++)
-        {
-            _children[node.Children.Count + node.Links.Count + drawn + i] = node.Outline[i].Id.Value;
-        }
-
-        if (node.TextRuns is { } held)
-        {
-            _children[count - 1] = held.Container.Id.Value;
+            _children[i] = node.SentAt(i).Id.Value;
         }
 
         // AccessKit copies the ids before it returns; the array is pinned for the call.
-        fixed (ulong* ids = _children)
-        {
-            AccessKit.NodeSetChildren(made, (nuint)count, ids);
-        }
-    }
-
-    private void SetRunChildren(nint made, List<AccessibilityNode> runs)
-    {
-        int count = runs.Count;
-        if (_children.Length < count)
-        {
-            _children = new ulong[Math.Max(count, _children.Length * 2)];
-        }
-
-        for (int i = 0; i < count; i++)
-        {
-            _children[i] = runs[i].Id.Value;
-        }
-
         fixed (ulong* ids = _children)
         {
             AccessKit.NodeSetChildren(made, (nuint)count, ids);
