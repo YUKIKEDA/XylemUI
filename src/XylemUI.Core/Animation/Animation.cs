@@ -130,11 +130,20 @@ public sealed class Animation
     /// </summary>
     /// <param name="velocity">The speed, in units of the value a second, such as a finger's on release.</param>
     /// <param name="spring">The spring; <see cref="Spring.Default"/> when <see langword="null"/>.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="velocity"/> is not finite, or <paramref name="spring"/> cannot
+    /// settle (<see cref="Spring"/>).</exception>
     [UiThreadOnly]
     public void Fling(float velocity, Spring? spring = null)
     {
+        if (!float.IsFinite(velocity))
+        {
+            throw new ArgumentOutOfRangeException(nameof(velocity), velocity, "The speed is a finite number.");
+        }
+
+        Spring given = spring ?? Spring.Default;
+        given.Verify(nameof(spring));
         _velocity = velocity;
-        StartSpring(velocity >= 0 ? 1 : 0, spring ?? Spring.Default);
+        StartSpring(velocity >= 0 ? 1 : 0, given);
     }
 
     /// <summary>
@@ -142,8 +151,20 @@ public sealed class Animation
     /// </summary>
     /// <param name="target">The target.</param>
     /// <param name="spring">The spring; <see cref="Spring.Default"/> when <see langword="null"/>.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="target"/> is not finite, or <paramref name="spring"/> cannot
+    /// settle (<see cref="Spring"/>).</exception>
     [UiThreadOnly]
-    public void SpringTo(float target, Spring? spring = null) => StartSpring(target, spring ?? Spring.Default);
+    public void SpringTo(float target, Spring? spring = null)
+    {
+        if (!float.IsFinite(target))
+        {
+            throw new ArgumentOutOfRangeException(nameof(target), target, "The target is a finite number.");
+        }
+
+        Spring given = spring ?? Spring.Default;
+        given.Verify(nameof(spring));
+        StartSpring(target, given);
+    }
 
     /// <summary>
     /// Stops the move where the value is.

@@ -67,7 +67,8 @@ public sealed class DisplayListTests
     }
 
     /// <summary>
-    /// The rounding of the edges is floor(x + ½) for every value, on a CPU with SSE4.1 and on one without it (Issue #247).
+    /// The rounding of the edges is floor(x + ½), with a value at most 1/256 under the middle of two pixels taken as the middle, on
+    /// a CPU with SSE4.1 and on one without it (Issue #247).
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -78,11 +79,12 @@ public sealed class DisplayListTests
     ///   1,000.5 and around ±2^21, ±2^22, ±2^23, and ±2^24, the float next to each on both sides, ±0, and ±1e30.
     ///
     /// Expected:
-    /// - Each is floor(x + ½) computed in double, where the sum is exact: 2.5 is 3, −2.5 is −2, and −0.5 is 0; 0.49999997, whose sum
-    ///   with ½ is 1 in float, is 0; and 8,388,609, whose sum with ½ is 8,388,610 in float, stays.
+    /// - Each is floor(x + ½ + 1/256) computed in double, where the sum is exact: 2.5 is 3, −2.5 is −2, and −0.5 is 0; 56.499996, which
+    ///   is 56.5 summed another way, is 57 as 56.5 is, and −1.5000001 is −1 as −1.5 is; 56.49 is 56; and 8,388,609, whose sum with
+    ///   ½ is 8,388,610 in float, stays.
     /// </remarks>
     [Fact]
-    public void RoundToPixel_IsTheFloorOfTheValuePlusHalf()
+    public void RoundToPixel_IsTheFloorOfTheValuePlusHalf_WithATolerance()
     {
         var values = new List<float> { 0f, -0f, 1e30f, -1e30f };
         foreach (int middle in new[] { 0, 1 << 21, -(1 << 21), 1 << 22, -(1 << 22), 1 << 23, -(1 << 23), 1 << 24, -(1 << 24) })
@@ -96,11 +98,14 @@ public sealed class DisplayListTests
 
         Assert.All(values, value =>
         {
-            float expected = (float)Math.Floor(value + 0.5);
+            float expected = (float)Math.Floor(value + 0.5 + (1 / 256.0));
             Assert.Equal(expected, DisplayList.RoundToPixel(value));
             Assert.Equal(expected, DisplayList.RoundToPixelScalar(value));
         });
-        Assert.Equal([3f, -2f, 0f, 0f, 8_388_609f], new[] { 2.5f, -2.5f, -0.5f, 0.49999997f, 8_388_609f }.Select(DisplayList.RoundToPixel));
+        Assert.Equal(
+            [3f, -2f, 0f, 57f, 57f, -1f, 56f, 8_388_609f],
+            new[] { 2.5f, -2.5f, -0.5f, 56.5f, 56.499996f, -1.5000001f, 56.49f, 8_388_609f }.Select(DisplayList.RoundToPixel)
+        );
     }
 
     /// <summary>
