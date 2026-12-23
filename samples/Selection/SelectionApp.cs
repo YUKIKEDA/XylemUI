@@ -113,6 +113,7 @@ public static class SelectionApp
                     )
                     .Width(512)
                     .Height(240),
+                Fluent
                     .TreeMultiSelect(
                         Signal.Create<IReadOnlyList<Folder>>(Folders),
                         static f => f.Name,
