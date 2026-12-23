@@ -2004,7 +2004,17 @@ public static Element PropertyGrid<TKey>(ListSignal<PropertyItem, TKey> items, P
 public sealed record PropertyGridOptions
 {
     public bool Search { get; init; } = true;   // 検索の欄（2 巡目の 13）
+    // 以下の 6 つは見た目の口（実装の 13f。提案（オーナーの確認待ち））。null は今の形
+    public Func<PropertyRowLook, Element>? Row { get; init; }                       // 項目の行の形。部品が作った部分を受けて並べる
+    public Func<Element, Element>? ResetButton { get; init; }                       // 「既定に戻す」ボタンの見た目。部品が作り、名前と Tooltip と押した時の動きを付けたボタン（中身は空の箱）を受け、大きさ・中身・状態の見た目・フォーカスの輪を付けて返す
+    public Func<string, Element>? CategoryHeader { get; init; }                     // 分類の見出しの中身（ListBox の groupHeader と同じ形）
+    public Func<Signal<string>, SearchFieldOptions, Element>? SearchField { get; init; }   // 検索の欄。部品が名前を付ける options を渡す
+    public Func<Element, Element>? NoResults { get; init; }                         // 合う項目が無い時の文を包む
+    public ScrollBarOptions? ScrollBars { get; init; }                              // 一覧の棒（ListBoxOptions.ScrollBars と同じ）
 }
+
+public readonly record struct PropertyRowLook(IReadOnlySignal<PropertyItem> Item, Element Name, Element Reset,
+    Element Description, Element? Message, Element Editor);   // 名前・説明・編集の部品の名付けは部品が付けたまま（提案（オーナーの確認待ち））
 
 // 設定の行（Theme.Fluent だけ。実装の 11 番目。名前は PR #1496 の問い 9 でオーナーが決定）
 public static Element Fluent.SettingsCard(Element header, Func<Element>? content = null, SettingsCardOptions? options = null);
@@ -2258,6 +2268,22 @@ public sealed record CheckRowOptions
   | ハイコントラスト | 行は普段 Window の地に WindowText、ホバー・押下・選んだ行は Highlight の地に HighlightText、棒は HighlightText、使えない行の棒は GrayText（LR 80〜155 行目）。タイルは塗りが無く、ホバーと押下で Highlight の線、選んだタイルは Highlight の枠と HighlightText の内側の線、チェックの地は ButtonFace（IR 20〜34 行目）。ドラッグ中の行は、選んだ行と同じく Highlight の地に HighlightText の文字である。行のチェックは ListViewItem の値で、選んでいない時は ButtonFace、選んだ時は Window の地に ButtonText の枠と WindowText の印、使えない時の印は GrayText（LR 98〜99・137〜149 行目）。タイルのチェックは CheckBox の平常の値で（タイルのポインタは箱に届かない）、選んでいない時は ButtonFace の地に ButtonText の枠、選んだ時は Highlight の地と枠に HighlightText の印、使えない時は Window の地に GrayText の枠、選んだ時は GrayText の地に Window の印（`CheckBox_themeresources.xaml` 129〜160 行目） |
 
   - アプリが options で渡した値（スクロールバー、`MoveTransition`、`RubberBandLook`）は、テーマの既定より優先する
+- **PropertyGrid の値（実装の 13f。WinUI にも Fluent v9 にもこの部品は無い。決定（[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7983177074)）: 項目の行は、設定の行（`Fluent.SettingsCard`、上の「設定の行」の 1〜4）と同じ形にする。Toolkit は `CommunityToolkit/Windows` の `73f08346`。SP は `components/SettingsControls/samples/SettingsPageExample.xaml`）:**
+
+  | 値 | 値の中身 |
+  | --- | --- |
+  | 項目の行 | 設定の行の値をそのまま使う: 余白 16、高さ 68 以上、枠 1、角 4、地と枠と文字の色、説明は Caption1、476 未満で編集の部品を題の下へ折り返す（上の「設定の行」の 2〜4）。行は押せない（`OnClick` の無い設定の行と同じ）。名前の直後に「既定に戻す」ボタンを置く（実装の 11 番目の 6） |
+  | 行の間 | 4（SP 14〜15 行目の `SettingsCardSpacing`、Toolkit が Windows 11 の設定の画面の値として示す）。提案（オーナーの確認待ち）: 一覧の行の間は、行の下の余白 4 で作る |
+  | 分類の見出し | 13a の一覧のグループの見出しと同じ（上の「ListBox と GridView の値」の「グループの見出し」）。見出しを上に残す形も一覧と同じ。提案（オーナーの確認待ち）: Toolkit の設定の画面の例の節の見出し（SP 18〜24 行目の BodyStrong、上 30・下 6）は採らない。PropertyGrid の分類は ListBox のグループで、一覧のグループの見出しとそろえる |
+  | 「既定に戻す」ボタン | 提案（オーナーの確認待ち）: Fluent の Button の Subtle・Small・アイコンだけの形（XylemUI の `ButtonAppearance.Subtle`・`ButtonSize.Small`）に、`ArrowReset20Regular` を描く。置き場所は名前の直後（実装の 11 番目の 6）。名前と Tooltip は部品が付けた `resetToDefaultLabel` のまま |
+  | 検索の欄 | 提案（オーナーの確認待ち）: `Fluent.SearchField` を、一覧の上に置く。欄と一覧の間は `spacingVerticalM`（12）。欄の名前は部品が付ける（実装の 11 番目の 2） |
+  | 合う項目が無い時の文 | 提案（オーナーの確認待ち）: 文字 body1、色 `colorNeutralForeground3`、余白 `spacingVerticalM`・`spacingHorizontalM`（コマンドパレットの「合う動作が無い時」と同じ。そちらの表が「PropertyGrid の同じ文と同じ色」としている） |
+  | 一覧の棒 | 提案（オーナーの確認待ち）: Fluent のスクロールバー（`Fluent.ScrollBarOptions()`）。13a の一覧とツリーと同じである |
+  | ハイコントラスト | 行は設定の行のハイコントラストの値、見出しは一覧の見出しの値、ボタンと検索の欄はそれぞれの部品の値。合う項目が無い時の文は WindowText |
+
+  - 見た目の口（提案（オーナーの確認待ち））: Primitives の `PropertyGridOptions` に、`Row`・`ResetButton`・`CategoryHeader`・`SearchField`・`NoResults`・`ScrollBars` の 6 つを足す（上の API）。今の口は項目の `Editor` だけで、行・見出し・ボタン・検索の欄・文・一覧の棒の見た目をテーマが付けられない。`ResetButton` は、中身だけでなくボタンそのものを受けるので、テーマがボタンの大きさとフォーカスの輪を付けられる。`Row` は、部品が作った名前・ボタン・説明・検証の文・編集の部品を受けて並べるだけで、名前と説明の名付け（labelled-by・described-by）とフォーカスの形（実装の 11 番目の 1）は部品が持ったままにする。どれも `null` が既定で、その時は今と同じ木を作る
+  - Fluent の関数（提案（オーナーの確認待ち））: `Fluent.PropertyGrid` の 2 つは、Primitives の `PropertyGrid` と同じ引数を取り、上の 6 つの口にテーマの値を渡す。アプリが options で渡した値は、テーマの既定より優先する
+
 - **ツリーの値（実装の 13b。WinUI は `3f2cbed9f833c9ab660bb24172e98db9bf0f97d3`。TR は `controls/dev/TreeView/TreeView_themeresources.xaml`、TX は `controls/dev/TreeView/TreeViewItem.xaml`、TC は `controls/dev/TreeView/TreeViewItem.cpp`、TI は `controls/dev/TreeView/TreeView.idl`。色は上の「WinUI から写す部品の色」の対応で Fluent 2 のトークンに写す）:**
 
   | 値 | 値の中身 |
