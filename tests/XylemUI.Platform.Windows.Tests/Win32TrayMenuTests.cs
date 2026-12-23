@@ -23,7 +23,7 @@ public sealed class Win32TrayMenuTests(UiThreadFixture ui)
     ///   whose entries throw. Read each position's state and text, the submenu's, and the entries of IDs 0 to 5.
     ///
     /// Expected:
-    /// - The states are: enabled; grayed; enabled and checked; grayed; a separator; a popup; a grayed popup.
+    /// - The states are: enabled; grayed; enabled and checked; grayed; a separator (which Windows also reports grayed and disabled); a popup; a grayed popup.
     /// - The texts are "&amp;Save &amp;&amp; Exit", "Second", "Checked", "State", "", "&amp;More", "Off".
     /// - The submenu holds the first action, enabled; the disabled submenu holds nothing.
     /// - IDs 1 to 5 are the entries in order of appearance, and 0 and 6 are none.
@@ -64,8 +64,11 @@ public sealed class Win32TrayMenuTests(UiThreadFixture ui)
         HMENU off = GetSubMenu(menu.Menu, 6);
 
         uint grayed = MF.MF_GRAYED;
+
+        // Windows reports a separator as grayed and disabled as well (read on Windows 11 26300).
+        uint separator = (uint)(MF.MF_SEPARATOR | MF.MF_GRAYED | MF.MF_DISABLED);
         uint popup = MF.MF_POPUP;
-        Assert.Equal([0u, grayed, (uint)MF.MF_CHECKED, grayed, (uint)MF.MF_SEPARATOR, popup, popup | grayed], states);
+        Assert.Equal([0u, grayed, (uint)MF.MF_CHECKED, grayed, separator, popup, popup | grayed], states);
         Assert.Equal(["&Save && Exit", "Second", "Checked", "State", string.Empty, "&More", "Off"], texts);
         Assert.Equal(1, GetMenuItemCount(more));
         Assert.Equal(("Inner", 0u), (Text(more, 0), State(more, 0)));
