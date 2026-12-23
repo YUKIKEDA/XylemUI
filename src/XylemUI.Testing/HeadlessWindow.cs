@@ -321,6 +321,7 @@ public sealed class HeadlessWindow
             node.PositionInSet + 1,
             Math.Max(node.SizeOfSet, 0),
             node.Current,
+            node.Popup,
             ElementsOf(accessibility, node.LabelledBy),
             ElementsOf(accessibility, node.DescribedBy),
             ElementsOf(accessibility, node.Controls),

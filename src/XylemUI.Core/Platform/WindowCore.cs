@@ -428,6 +428,7 @@ internal sealed class WindowCore : IDisposable
     public void DisposeRoot()
     {
         Tree.FrameNeeded = null;
+        Input?.StopTimers();
 
         // The settings are the app's and outlive the window: a change after it closed reaches no tree of it.
         _settings.Changed -= _onSettingsChanged;
