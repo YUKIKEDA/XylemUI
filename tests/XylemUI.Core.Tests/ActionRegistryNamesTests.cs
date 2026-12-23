@@ -42,7 +42,7 @@ public sealed class ActionRegistryNamesTests
             IsBackground = true,
         };
         holder.Start();
-        Assert.True(holding.Wait(Patience));
+        Assert.True(holding.Wait(Patience, TestContext.Current.CancellationToken));
 
         IReadOnlyList<string> read = ActionRegistry.Names;
         bool heldAfterRead = Volatile.Read(ref held);
@@ -89,7 +89,7 @@ public sealed class ActionRegistryNamesTests
             IsBackground = true,
         };
         fighter.Start();
-        Assert.True(started.Wait(Patience));
+        Assert.True(started.Wait(Patience, TestContext.Current.CancellationToken));
 
         _ = PerformanceAssert.DoesNotAllocate(1_000, static run => _ = ActionRegistry.Names);
         Volatile.Write(ref stop, true);
