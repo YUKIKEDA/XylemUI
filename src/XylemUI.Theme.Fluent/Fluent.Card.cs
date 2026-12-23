@@ -77,20 +77,17 @@ public static partial class Fluent
             parts[i] = PartOf(children[i]);
         }
 
-        // A horizontal card's last header or footer grows (useCardStyles.styles.ts lines 127 to 130): a grid whose tracks are the
-        // children's own sizes, the last one the room left. No public method makes a flex item grow, so the grid's layout code is
-        // kept in every app that makes a card, a vertical one too. Row L18 adds that method and makes this card a row.
+        // A horizontal card's last header or footer grows (useCardStyles.styles.ts lines 127 to 130): a row whose children keep their
+        // own widths, the last one taking the room left (design §13.1, "Card"; row L18).
         Element inner;
         if (horizontal)
         {
-            var tracks = new GridTrack[children.Length];
-            for (int i = 0; i < tracks.Length; i++)
+            if (parts.Length > 0 && parts[^1] is CardPart.Header or CardPart.Footer)
             {
-                bool grows = i == tracks.Length - 1 && parts[i] is CardPart.Header or CardPart.Footer;
-                tracks[i] = grows ? Track.Fr(1) : Track.Auto;
+                _ = nodes[^1].FlexGrow(1);
             }
 
-            inner = Elements.Grid(tracks, [Track.Auto], children).AlignItems(AlignItems.Center).JustifyContent(JustifyContent.Start);
+            inner = Elements.Row(children).AlignItems(AlignItems.Center);
         }
         else
         {
@@ -323,7 +320,23 @@ public static partial class Fluent
             return RecordText.End(text, PrintMembers(text));
         }
 
+        // The looks made for each theme, 4 appearances by whether the card can be selected and whether it is, so that a change of
+        // the theme allocates nothing once each theme's looks are made (design §13.2, the setter; Issue #1559).
+        private static readonly ConditionalWeakTable<FluentTheme, Made> _made = [];
+
         public static CardLooks Of(FluentTheme theme, CardAppearance appearance, bool selectable, bool selected)
+        {
+            if (!_made.TryGetValue(theme, out Made? made))
+            {
+                made = new Made();
+                _made.AddOrUpdate(theme, made);
+            }
+
+            int at = ((int)appearance * 4) + (selectable ? 2 : 0) + (selected ? 1 : 0);
+            return made.Looks[at] ??= Make(theme, appearance, selectable, selected);
+        }
+
+        private static CardLooks Make(FluentTheme theme, CardAppearance appearance, bool selectable, bool selected)
         {
             FluentColors c = theme.Colors;
             (Color background, Color hover, Color press, Color chosen) = appearance switch
@@ -398,6 +411,14 @@ public static partial class Fluent
             return selected
                 ? new(chosen, c.ColorNeutralStroke1Selected, foreground, disabled, hovered, pressed)
                 : new(background, border, foreground, disabled, hovered, pressed);
+        }
+
+        // One theme's looks. A value of a ConditionalWeakTable is a class of our own whose constructor is not public, as CardParts.
+        private sealed class Made
+        {
+            internal Made() { }
+
+            internal CardLooks?[] Looks { get; } = new CardLooks?[16];
         }
     }
 }

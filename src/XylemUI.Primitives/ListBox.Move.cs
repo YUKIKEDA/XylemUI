@@ -16,12 +16,19 @@ public static partial class Primitive
         public object Owner { get; } = owner;
     }
 
-    private partial class ListBoxState<T, TKey>
+    private partial class ListBoxState<T, TKey> : INodeWatcher
     {
         // The keys of the rows a move takes, in the order of the items, and whether they are the selected rows.
         private readonly List<TKey> _moving = [];
         private readonly List<int> _movingIndices = [];
         private bool _movingSelected;
+
+        // The pointer's last position over the list in the drag, in the window's logical pixels (a change of the items may move the
+        // box itself), and whether the items changed during the drag: the layout after the change shows the place again from that
+        // position, with no move of the pointer (design §13.1, "Reordering"; the owner's answer in PR #1567's comment 7949797167,
+        // Issue #1568). A drag that ends before that layout leaves the flag to the next drag, whose own position is the one read.
+        private Vector2 _dragAt;
+        private bool _placeAgain;
 
         // The focused row a key's move asked for, which the list brings into view when the app writes the items inside the call.
         private TKey _reveal = default!;
@@ -169,19 +176,78 @@ public static partial class Primitive
             );
         }
 
-        // The list's box takes its own rows' drags, and no other's (question 33).
-        private void AcceptMoves(Element box) =>
+        // The list's box takes its own rows' drags, and no other's (question 33), and watches its layout for the place a change of the
+        // items moves (AfterLayout).
+        private void AcceptMoves(Element box)
+        {
             _ = box.DropTarget(
                 new DropTargetOptions<ListMoveDrag>
                 {
                     CanDrop = drag => drag.Owner == this,
                     Accepts = DragEffects.Move,
-                    Enter = DragOver,
-                    Over = DragOver,
+                    Enter = Over,
+                    Over = Over,
                     Leave = DragLeft,
                     Drop = Dropped,
                 }
             );
+            _tree.SetNodeWatcher(_box, this);
+            _ = Effect.Create(ScrolledInDrag);
+        }
+
+        private void Over(in DragEvent<ListMoveDrag> e)
+        {
+            _dragAt = e.Position + BoxOrigin();
+            DragOver(e);
+        }
+
+        // The items changed: during a drag, the next layout shows the place again (AfterLayout).
+        private void NotePlaceAgain() => _placeAgain = _dragging;
+
+        // After the layout of the changed items, the place under the pointer's last position, and every made row's shift for it: the
+        // rows that stayed have new indices. With the pointer over no place of the list, every row is at its own already.
+        void INodeWatcher.AfterLayout()
+        {
+            if (!_placeAgain)
+            {
+                return;
+            }
+
+            _placeAgain = false;
+            if (_dragging && _gap >= 0)
+            {
+                _gap = PlaceAt(_dragAt - BoxOrigin());
+                ShowGap();
+            }
+        }
+
+        // A scroll during the drag moves the rows under the pointer's last position: the place again (the owner's decision in PR
+        // #1577's comment 7956320705). The watcher above runs before the layout's scroll position is written, so a list that keeps
+        // its anchor in view (an item put in before it) moves the place here, in the same frame.
+        private void ScrolledInDrag()
+        {
+            _ = _list.Scroll.Offset.Get();
+            if (!_dragging || _gap < 0)
+            {
+                return;
+            }
+
+            int place = PlaceAt(_dragAt - BoxOrigin());
+            if (place != _gap)
+            {
+                _gap = place;
+                ShowGap();
+            }
+        }
+
+        void INodeWatcher.DisabledChanged() { }
+
+        // The top left of the box's border box in the window's logical pixels, the corner the drag's events measure from.
+        private Vector2 BoxOrigin()
+        {
+            Rect box = _tree.WindowBoxOf(_box);
+            return new Vector2(box.X, box.Y);
+        }
 
         private ListMoveDrag BeginDrag(TKey k)
         {

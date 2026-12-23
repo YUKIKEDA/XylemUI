@@ -377,28 +377,50 @@ public sealed class FluentDateTimeTests
     }
 
     /// <summary>
-    /// The theme adds no allocation to a frame that moves the focus between the segments: its per-segment effect, its walk from the
-    /// focus up to the box, and the empty marks allocate nothing over the primitive's field (whose own allocation is Issue #1537).
+    /// A frame that moves the focus between the segments allocates nothing, in the primitive's field and in the Fluent field: the
+    /// accessibility tree reads each segment's text again for the two segments' nodes, and gets the string it had (Issue #1537).
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - For each of the primitive's field and the Fluent field, a wrapped app, light, in "en", of a date and time field of
-    ///   2000-01-10 10:30 with its month focused; 200 runs of warm-up.
+    /// - A wrapped app, light, in "en", of a date and time field of 2000-01-10 10:30, the primitive's or the Fluent one, with its
+    ///   month focused and the accessibility tree made.
     ///
     /// Steps:
-    /// - 1,000 times, press Right or Left in turn and settle; count the bytes the thread allocated.
+    /// - 1,000 runs in the windows of <c>PerformanceAssert.DoesNotAllocate</c>, after 200 to warm up: press Right or Left in turn
+    ///   and settle.
     ///
     /// Expected:
-    /// - The Fluent field allocates as many bytes as the primitive's.
+    /// - No allocation.
     /// </remarks>
+    /// <param name="themed">Whether the field is the Fluent one.</param>
     /// <returns>A task that completes when the test ends.</returns>
-    [UiFact]
-    public async Task FocusMoves_AllocateNoMoreThanThePrimitives()
+    [UiTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task FocusMoves_AllocateNothing(bool themed)
     {
-        long primitive = await BytesOfFocusMovesAsync(value => Primitive.DateTimeField(value));
-        long fluent = await BytesOfFocusMovesAsync(value => Fluent.DateTimeField(value));
+        Signal<DateTime?> value = Signal.Create<DateTime?>(new DateTime(2000, 1, 10, 10, 30, 0, DateTimeKind.Unspecified));
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () => Column(themed ? Fluent.DateTimeField(value) : Primitive.DateTimeField(value)),
+            English(Light)
+        );
+        _ = app.PumpAndSettle();
+        _ = app.Focus(app.FindByRole(SemanticsRole.SpinButton)[0]);
+        _ = app.AccessibilityTree();
+        Key[] keys = [Key.Right, Key.Left];
 
-        Assert.Equal(primitive, fluent);
+        void Move(int i)
+        {
+            _ = app.Keyboard.Press(keys[i & 1]);
+            _ = app.PumpAndSettle();
+        }
+
+        for (int i = 0; i < 200; i++)
+        {
+            Move(i);
+        }
+
+        _ = PerformanceAssert.DoesNotAllocate(1_000, Move);
     }
 
     /// <summary>
@@ -526,36 +548,6 @@ public sealed class FluentDateTimeTests
         }
 
         return false;
-    }
-
-    // The bytes 1,000 frames allocate that move the focus between the segments of a field, after 200 of warm-up.
-    private static async Task<long> BytesOfFocusMovesAsync(Func<Signal<DateTime?>, Element> make)
-    {
-        Signal<DateTime?> value = Signal.Create<DateTime?>(new DateTime(2000, 1, 10, 10, 30, 0, DateTimeKind.Unspecified));
-        await using HeadlessApp app = await HeadlessApp.StartAsync(() => Column(make(value)), English(Light));
-        _ = app.PumpAndSettle();
-        _ = app.Focus(app.FindByRole(SemanticsRole.SpinButton)[0]);
-        _ = app.AccessibilityTree();
-        Key[] keys = [Key.Right, Key.Left];
-
-        void Move(int i)
-        {
-            _ = app.Keyboard.Press(keys[i & 1]);
-            _ = app.PumpAndSettle();
-        }
-
-        for (int i = 0; i < 200; i++)
-        {
-            Move(i);
-        }
-
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 1_000; i++)
-        {
-            Move(i);
-        }
-
-        return GC.GetAllocatedBytesForCurrentThread() - before;
     }
 
     private static HeadlessOptions English(SystemAppearance appearance) => Options(appearance) with { SupportedLocales = [CldrLocales.En] };

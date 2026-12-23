@@ -769,42 +769,11 @@ internal sealed partial class WindowFrames
     }
 
     /// <summary>
-    /// Returns a node's border box in the window's logical pixels, as the frame draws it (its drawn size included, row R14):
-    /// its position in each parent, the scroll positions of the scroll containers above it, and the transforms of its own and
-    /// its ancestors' looks, up to its render root. A transformed box is the rectangle around its corners.
+    /// Returns a node's border box in the window's logical pixels, as the frame draws it (<see cref="UiTree.WindowBoxOf"/>).
     /// </summary>
     /// <param name="node">A live node.</param>
     /// <returns>The box.</returns>
-    internal Rect WindowBox(NodeHandle node)
-    {
-        Rect rect = _tree.DrawnRectOf(node);
-        Span<Vector2> corners = [new(0, 0), new(rect.Width, 0), new(0, rect.Height), new(rect.Width, rect.Height)];
-        for (NodeHandle at = node; !at.IsNone; at = _tree.Nodes.GetRef(at).Parent)
-        {
-            ref UiNode n = ref _tree.Nodes.GetRef(at);
-            Rect box = _tree.DrawnRectOf(at);
-            var origin = new Vector2(box.X, box.Y) + _tree.StuckShiftOf(at);
-            Matrix3x2? transform = n.Visual?.Transform;
-            var center = new Vector2(box.X + (box.Width * 0.5f), box.Y + (box.Height * 0.5f));
-            NodeHandle parent = n.Parent;
-            Vector2 scroll =
-                !parent.IsNone && _tree.Nodes.GetRef(parent).Layout.Style.IsScrollContainer ? _tree.ScrollOffsetOf(parent) : Vector2.Zero;
-            for (int c = 0; c < corners.Length; c++)
-            {
-                Vector2 p = corners[c] + origin;
-                if (transform is { } matrix)
-                {
-                    p = Vector2.Transform(p - center, matrix) + center;
-                }
-
-                corners[c] = p - scroll;
-            }
-        }
-
-        Vector2 min = Vector2.Min(Vector2.Min(corners[0], corners[1]), Vector2.Min(corners[2], corners[3]));
-        Vector2 max = Vector2.Max(Vector2.Max(corners[0], corners[1]), Vector2.Max(corners[2], corners[3]));
-        return new Rect(min.X, min.Y, max.X - min.X, max.Y - min.Y);
-    }
+    internal Rect WindowBox(NodeHandle node) => _tree.WindowBoxOf(node);
 
     // A new way of drawing text marks the root to be drawn again, so the next frame draws the whole tree with it.
     private void SetTextRendering(TextRenderingParameters value)

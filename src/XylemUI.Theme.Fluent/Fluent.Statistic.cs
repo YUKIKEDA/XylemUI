@@ -103,6 +103,9 @@ public static partial class Fluent
         IReadOnlySignal<FluentTheme> theme = FluentTheme.UseForControl();
         Element labelText = Elements.Text(label);
         Element root = Elements.Column(labelText, valueText).AlignItems(AlignItems.FlexStart);
+
+        // Compared with the values the part wrote last, not with the node's: the root is the element the app receives, so a gap the
+        // app chained on it stays at a light and dark switch (PR #1573's review).
         (float Gap, FluentTextStyle Label, FluentTextStyle Value) last = (-1, default, default);
         _ = Effect.Create(() =>
         {
