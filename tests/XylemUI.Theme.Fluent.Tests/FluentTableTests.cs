@@ -516,6 +516,39 @@ public sealed class FluentTableTests
     }
 
     /// <summary>
+    /// With the Fluent look, banded, a change of the selected row in steady state allocates nothing: a row's effect only sets the
+    /// colors, which are made once for each theme.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The table, light, banded, warmed by 20 changes of the selection between r1 and r2.
+    ///
+    /// Steps:
+    /// - Select r1 and r2 by turns 1,000 times, settling each time.
+    ///
+    /// Expected:
+    /// - No byte is allocated.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task SteadyState_SelectAnotherRow_AllocatesNothing()
+    {
+        await using Scene scene = await Scene.StartAsync(ThemeVariant.Light, style: new TableStyle { Banded = true });
+        void Select(int i)
+        {
+            scene.Selection.Select(i % 2 == 0 ? "r1" : "r2");
+            _ = scene.App.PumpAndSettle();
+        }
+
+        for (int i = 0; i < 20; i++)
+        {
+            Select(i);
+        }
+
+        _ = PerformanceAssert.DoesNotAllocate(1_000, Select);
+    }
+
+    /// <summary>
     /// The rows' and the headers' text is body1: 14, Regular, with the line height 20.
     /// </summary>
     /// <remarks>
@@ -767,6 +800,8 @@ public sealed class FluentTableTests
 
         public Signal<IReadOnlyList<string>> Items { get; private set; } = null!;
 
+        public SelectionModel<string> Selection { get; private set; } = null!;
+
         public Dictionary<(string Item, int Column), NodeHandle> Contents => _contents.ToDictionary(p => p.Key, p => p.Value.Node);
 
         public Dictionary<int, NodeHandle> HeaderContents => _headers.ToDictionary(p => p.Key, p => p.Value.Node);
@@ -786,6 +821,7 @@ public sealed class FluentTableTests
         {
             var scene = new Scene();
             var selection = new SelectionModel<string>(SelectionMode.Single);
+            scene.Selection = selection;
             if (select is not null)
             {
                 selection.Select(select);

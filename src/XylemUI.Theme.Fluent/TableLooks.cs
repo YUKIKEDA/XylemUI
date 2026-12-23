@@ -7,7 +7,8 @@ namespace XylemUI.Theme.Fluent;
 /// comment 7977088267): WinUI's TableView brushes (microsoft-ui-xaml 3f2cbed9,
 /// <c>controls/dev/TableView/TableView_themeresources.xaml</c> lines 10 to 173) put into Fluent 2's tokens by the design's table, and in
 /// high contrast WinUI's system colors read from the tokens that hold the OS's colors, as <see cref="ListLooks"/> reads them. They are
-/// made once for each theme, so that a row's effect allocates nothing when the theme or the selection changes.
+/// made once for each theme object, so that a row's effect allocates nothing when the selection changes; a switch of the OS's
+/// appearance makes a new theme (<c>FluentRoot</c>), for which they are made once again.
 /// </summary>
 internal sealed class TableLooks
 {
