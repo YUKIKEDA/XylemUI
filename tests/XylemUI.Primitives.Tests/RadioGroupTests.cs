@@ -669,7 +669,8 @@ public sealed class RadioGroupTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - Radios "a" to "d" in a row, the accessibility tree made; warmed up with the iterations.
+    /// - Radios "a" to "d" in a row; warmed up with the iterations. Nothing has read the accessibility tree: once something has, a radio
+    ///   that shows again is a new node of that tree, which allocates.
     ///
     /// Steps:
     /// - 1,000 iterations in the windows of <c>PerformanceAssert.DoesNotAllocate</c>: hide or show "b" by the iteration's number, take
@@ -691,7 +692,6 @@ public sealed class RadioGroupTests
                 return row = Row(radios);
             }));
         _ = app.PumpAndSettle();
-        _ = app.AccessibilityTree();
 
         void Step(int i)
         {
