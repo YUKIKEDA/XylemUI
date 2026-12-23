@@ -504,6 +504,68 @@ public sealed class SelectTests
         Assert.Equal("apple", value.Get());
     }
 
+    /// <summary>
+    /// A list with no option that can be chosen takes the keys all the same: none goes on to the nodes behind it, Esc and Tab close
+    /// it, and the value stays (Issue #1191).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A select, focused, with no options, then with five that are all not enabled, in a node that counts the downs of keys that
+    ///   come to it; a focusable box after the select.
+    ///
+    /// Steps:
+    /// - Enter, which opens the list. Down, Up, Home, End, PageDown, PageUp, Enter, Space; settle; read the count, the popups, and the
+    ///   value. Esc; read the popups and the focus. Enter, then Tab; read the popups and the focus.
+    ///
+    /// Expected:
+    /// - No down came to the node behind while the list was open; one popup; the value kept. After Esc, no popup and the select
+    ///   focused. After Tab, no popup and the box after it focused.
+    /// </remarks>
+    /// <param name="count">How many options there are, none enabled.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(0)]
+    [InlineData(5)]
+    public async Task List_WithNothingToChoose_KeepsTheKeys(int count)
+    {
+        var value = Signal.Create("fig");
+        int behind = 0;
+        Element select = default;
+        Element after = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Column(
+                    select = Select(value, Fruits[..count], _ => Box().Width(60).Height(20), new SelectOptions<string> { Enabled = _ => false })
+                        .Width(150),
+                    after = Box().Width(300).Height(30).Focusable()
+                )
+                .On(KeyEventKind.Down, EventPhase.Bubble, (in KeyEvent _) => behind++)
+        );
+        _ = app.PumpAndSettle();
+        Assert.True(app.Focus(select));
+
+        _ = app.Keyboard.Press(Key.Enter);
+        _ = app.PumpAndSettle();
+        behind = 0;
+        foreach (Key key in new[] { Key.Down, Key.Up, Key.Home, Key.End, Key.PageDown, Key.PageUp, Key.Enter, Key.Space })
+        {
+            _ = app.Keyboard.Press(key);
+            _ = app.PumpAndSettle();
+        }
+
+        (int Behind, int Popups, string Value) opened = (behind, app.Popups.Count, value.Peek());
+        _ = app.Keyboard.Press(Key.Escape);
+        _ = app.PumpAndSettle();
+        (int Popups, NodeHandle Focused) escaped = (app.Popups.Count, app.Tree.Focus.Focused);
+        _ = app.Keyboard.Press(Key.Enter);
+        _ = app.PumpAndSettle();
+        _ = app.Keyboard.Press(Key.Tab);
+        _ = app.PumpAndSettle();
+
+        Assert.Equal((0, 1, "fig"), opened);
+        Assert.Equal((0, select.Node), escaped);
+        Assert.Equal((0, after.Node), (app.Popups.Count, app.Tree.Focus.Focused));
+    }
+
     // The index of the focused row in the open list of the first popup, or -1.
     private static int FocusedRowOf(HeadlessApp app)
     {
