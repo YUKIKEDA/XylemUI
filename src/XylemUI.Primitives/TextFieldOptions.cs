@@ -95,6 +95,12 @@ public sealed record TextFieldOptions
     internal Action? UserEdited { get; init; }
 
     /// <summary>
+    /// Gets the field's name when the app gives none and no label names it: a color field's channel or "Hex". It is read again when
+    /// a signal it reads changes (the window locale's strings).
+    /// </summary>
+    internal Func<string>? DefaultName { get; init; }
+
+    /// <summary>
     /// Gets what a theme runs to give the field its look; <see langword="null"/> for none. With one, the field is always in its frame
     /// row, which the theme draws as the field's box.
     /// </summary>
