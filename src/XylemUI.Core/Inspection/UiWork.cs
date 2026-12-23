@@ -72,7 +72,13 @@ internal sealed class UiWork
     /// <summary>
     /// Ends the run that <see cref="Begin"/> began.
     /// </summary>
-    public static void End() => _current?.Close(null);
+    public static void End()
+    {
+        if (DevToolsSupport.IsSupported)
+        {
+            _current?.Close(null);
+        }
+    }
 
     /// <summary>
     /// Ends the run that goes on while the UI thread waits for the OS (a drag, a menu), whose calls begin runs of their own.
