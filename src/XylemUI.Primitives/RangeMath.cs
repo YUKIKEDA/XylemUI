@@ -49,6 +49,13 @@ internal static class RangeMath
     }
 
     /// <summary>
+    /// Gets ten steps, the large step of a part whose options give none. Assistive technology reads it, so it is a finite number.
+    /// </summary>
+    /// <param name="step">The step, above 0.</param>
+    /// <returns>Ten times the step, or the largest double when that is above it.</returns>
+    public static double TenOf(double step) => Math.Min(step * 10, double.MaxValue);
+
+    /// <summary>
     /// Brings a value to the nearest step from the start of a range; a value halfway between two goes away from the start.
     /// </summary>
     /// <param name="value">The value.</param>

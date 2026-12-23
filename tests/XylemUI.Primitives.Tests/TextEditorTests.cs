@@ -196,7 +196,7 @@ public sealed class TextEditorTests
         TextEditor composed = Holding("ab", 1);
         TextSelection before = composed.Selection;
         composed.Compose(1, 1, "x\ny", 4);
-        _ = composed.EndComposition("ab", before, Start);
+        _ = composed.EndComposition("ab", before, 1, 4, Start);
         TextEditor alone = Holding("ab", 1);
         _ = alone.Type("\n", Start);
         TextEditor apps = Holding("a\nb", 3);
