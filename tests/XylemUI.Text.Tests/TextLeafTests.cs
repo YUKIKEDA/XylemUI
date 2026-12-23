@@ -636,5 +636,7 @@ public sealed class TextLeafTests(UiThreadFixture ui) : IDisposable
 
             return new FontMatch(none ? null : font, end - start, 1);
         }
+
+        public IReadOnlyList<FontFamilyName> FontFamilies(TextLanguage language) => [];
     }
 }
