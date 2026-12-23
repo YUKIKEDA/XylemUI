@@ -236,17 +236,15 @@ public sealed unsafe partial class Win32Window
     private static ReadOnlySpan<int> ModifierKeys =>
         [VK.VK_CONTROL, VK.VK_LCONTROL, VK.VK_RCONTROL, VK.VK_MENU, VK.VK_LMENU, VK.VK_RMENU, VK.VK_LWIN, VK.VK_RWIN];
 
-    // The character a key types with the keyboard's state, whether it prefers to type it (PrefersCharacter), and, when it types none
-    // while Control, Alt, or Windows is held, the character it types without them (KeyInput.CharWithoutModifiers); a dead key's is the
-    // accent alone, which ToUnicodeEx writes with its negative count: with Control it composes with no letter. Both calls of
+    // The character a key types with the keyboard's state, and whether it prefers to type it (PrefersCharacter). Both calls of
     // ToUnicodeEx keep the keyboard's state: one that changed it would break a dead key's composition (GPUI's events.rs calls
     // ToUnicode with the same flag both times, lines 1613 to 1688).
-    private static (Rune KeyChar, bool PrefersCharacter, Rune CharWithoutModifiers) ReadTypedCharacter(uint virtualKey, uint scanCode)
+    private static (Rune KeyChar, bool PrefersCharacter) ReadTypedCharacter(uint virtualKey, uint scanCode)
     {
         byte* state = stackalloc byte[256];
         if (GetKeyboardState(state) == BOOL.FALSE)
         {
-            return (default, false, default);
+            return (default, false);
         }
 
         HKL layout = GetKeyboardLayout(0);
@@ -259,7 +257,7 @@ public sealed unsafe partial class Win32Window
             || (state[VK.VK_RWIN] & 0x80) != 0;
         int writtenWithout = 0;
         char* bufferWithout = stackalloc char[8];
-        if (held && written >= 0)
+        if (held && written > 0)
         {
             foreach (int key in ModifierKeys)
             {
@@ -270,13 +268,7 @@ public sealed unsafe partial class Win32Window
         }
 
         var typed = new ReadOnlySpan<char>(buffer, 8);
-        var without = new ReadOnlySpan<char>(bufferWithout, 8);
-        Rune keyChar = TypedCharacter(written, typed);
-        return (
-            keyChar,
-            PrefersCharacter(written, typed, writtenWithout, without, held),
-            keyChar.Value == 0 ? TypedCharacter(Math.Abs(writtenWithout), without) : default
-        );
+        return (TypedCharacter(written, typed), PrefersCharacter(written, typed, writtenWithout, new ReadOnlySpan<char>(bufferWithout, 8), held));
     }
 
     // A key message's lParam with a scan code: one that has none (a key SendInput gave by its virtual-key code alone) takes the scan
@@ -354,8 +346,8 @@ public sealed unsafe partial class Win32Window
 
                 if (input.Kind == KeyEventKind.Down)
                 {
-                    (Rune keyChar, bool prefers, Rune without) = ReadTypedCharacter((uint)(nuint)wParam & 0xFFFF, ((uint)(nint)lParam >> 16) & 0xFF);
-                    input = input with { KeyChar = keyChar, PrefersCharacter = prefers, CharWithoutModifiers = without };
+                    (Rune keyChar, bool prefers) = ReadTypedCharacter((uint)(nuint)wParam & 0xFFFF, ((uint)(nint)lParam >> 16) & 0xFF);
+                    input = input with { KeyChar = keyChar, PrefersCharacter = prefers };
                 }
 
                 // A key a handler stopped returns 0, "if an application processes this message" (WM_KEYDOWN's documentation); the

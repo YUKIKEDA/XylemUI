@@ -531,48 +531,6 @@ public sealed class KeymapTests
         Assert.Equal(runs * 2, saves);
     }
 
-    /// <summary>
-    /// A binding of Control and a symbol acts on the key that types the symbol without Control, with Shift as the symbol needs it, also
-    /// as a later step; the key handlers read no character with Control.
-    /// </summary>
-    /// <remarks>
-    /// Preconditions:
-    /// - A focused leaf whose key-down logs its character; the parent handles <c>Pick</c> and records its number. Rows for <c>ctrl-/</c>,
-    ///   <c>ctrl-?</c>, <c>ctrl--</c>, and <c>ctrl-k ctrl-[</c>.
-    ///
-    /// Steps:
-    /// - Press Control and the "/" key, with Shift too, Control and "-", and Control+K then Control and "[". Press Control, Alt, and "/".
-    ///
-    /// Expected:
-    /// - 1, 2, 3, 4. The last key reaches the handler alone, with no character.
-    /// </remarks>
-    /// <returns>A task that completes when the test ends.</returns>
-    [UiFact]
-    public async Task ControlAndASymbol_ActsOnTheKeyThatTypesIt()
-    {
-        var picked = new List<int>();
-        var characters = new List<int>();
-        await using HeadlessApp app = await Start([], (leaf, parent) =>
-        {
-            _ = leaf.On(KeyEventKind.Down, EventPhase.Bubble, (in KeyEvent e) => characters.Add(e.KeyChar.Value));
-            _ = parent.OnAction((in ActionEvent<Pick> e) => picked.Add(e.Action.Number));
-        });
-        _ = app.Keymap.Bind("ctrl-/", new Pick(1));
-        _ = app.Keymap.Bind("ctrl-?", new Pick(2));
-        _ = app.Keymap.Bind("ctrl--", new Pick(3));
-        _ = app.Keymap.Bind("ctrl-k ctrl-[", new Pick(4));
-
-        _ = app.Keyboard.Press(Key.OemQuestion, KeyModifiers.Control);
-        _ = app.Keyboard.Press(Key.OemQuestion, KeyModifiers.Control | KeyModifiers.Shift);
-        _ = app.Keyboard.Press(Key.OemMinus, KeyModifiers.Control);
-        _ = app.Keyboard.Press(Key.K, KeyModifiers.Control);
-        _ = app.Keyboard.Press(Key.OemOpenBrackets, KeyModifiers.Control);
-        _ = app.Keyboard.Press(Key.OemQuestion, KeyModifiers.Control | KeyModifiers.Alt);
-
-        Assert.Equal([1, 2, 3, 4], picked);
-        Assert.Equal([0], characters);
-    }
-
     // An app of a focusable leaf under a parent under a root; the leaf logs its keys and its text, and `setup` adds to the leaf
     // and the parent.
     private static async Task<HeadlessApp> Start(List<string> log, Action<Element, Element> setup)
