@@ -4246,7 +4246,7 @@ Rejected:
 
 ## 使わない部品の動作の登録（Issue #1604）
 
-Decision（2026-12-23 にオーナーが決定。形は [Issue #1604 の記録](https://github.com/YUKIKEDA/XylemUI/issues/1604#issuecomment-7973612270)、アプリに見える細部の 4 点は [2 つ目の記録](https://github.com/YUKIKEDA/XylemUI/issues/1604#issuecomment-7973895244)）:
+Decision（2026-12-23 にオーナーが決定。形は [Issue #1604 の記録](https://github.com/YUKIKEDA/XylemUI/issues/1604#issuecomment-7973612270)、アプリに見える細部の 4 点は [2 つ目の記録](https://github.com/YUKIKEDA/XylemUI/issues/1604#issuecomment-7973895244)、アプリが受ける部品の動作と `TryCreate` は [3 つ目の記録](https://github.com/YUKIKEDA/XylemUI/issues/1604#issuecomment-7974822379)）:
   部品の動作の作る関数・引数・既定のキーは、その部品を初めて作る時に登録する。名前の表は全部持つので、設定ファイルの打ち間違いは今と同じく誤りになり、まだ出ていない部品の行は、その部品が出た時に効く。既定の行の順位はビルドの時に決め、部品を作る順に依らない。動作の表は、型ごとの総称の関数を使わない形にする（§7「使わない部品の動作を exe に入れない」）。
 
 Reason:
@@ -4260,3 +4260,6 @@ Rejected:
   - `KeyBinding.ActionName` を足さず、`Action` の null だけで済ませる。キーの設定の画面が、まだ出ていない部品の行の名前を出せない
   - 既定の行を、部品が出る前から名前だけで `Keymap.Bindings` に並べる。名前の表が大きくなり、既定のキーを部品を初めて作る時に登録する決定とも合わない
   - 外のライブラリにも、部品を初めて作る時に登録する仕組みを公開する
+  - アプリが自分のノードで受ける部品の動作の組を、アプリが呼び出しで登録する。呼び忘れても誤りにならない（[#1617 のレビューの後の記録](https://github.com/YUKIKEDA/XylemUI/issues/1604#issuecomment-7974822379)）
+  - `text` の組だけを、モジュール初期化子で全部の時と同じく登録する。どのアプリにも入り、ほかの組には同じ問題が残る
+  - まだ作っていない部品の動作を `TryCreate` で作ろうとした時に、例外を投げる。パレットが開くたびに、まだ作っていない部品の名前の数だけ例外を受ける
