@@ -1,5 +1,4 @@
 using System.Runtime.CompilerServices;
-using System.Text;
 using XylemUI.RecordTextSwitches.Primitives;
 using static XylemUI.Elements;
 using NodeHandle = XylemUI.Handle<XylemUI.UiNode>;
@@ -41,6 +40,41 @@ public static partial class Primitive
             Scope.OnCleanup(() => registry.Texts.Remove(node));
         }
 
+        return element;
+    }
+
+    /// <summary>
+    /// Makes a text with an access key that <paramref name="text"/> writes again whenever a signal it read changes (design §13.1,
+    /// "The app's menu as data"): the key is read as <see cref="AccessText(string)"/> reads it, again with each change. The function
+    /// runs in an effect of the current scope, so it may read a context, such as a dictionary's <c>Use()</c>.
+    /// </summary>
+    /// <param name="text">The text, with <c>_</c> before its key.</param>
+    /// <returns>The text.</returns>
+    /// <exception cref="InvalidOperationException">No window's root function is running, or there is no current scope.</exception>
+    internal static Element AccessTextOf(Func<string> text)
+    {
+        UiTree tree = UiTree.Current ?? throw new InvalidOperationException("AccessText is made while a window's root function runs.");
+
+        // The text is read in an effect, not in a computed value: a title reads a dictionary (AppStrings.Use(), or the action's
+        // title in ActionRegistry), and a context is not read while a computed value computes (Scope.FindContext).
+        Signal<string> source = Signal.Create(string.Empty);
+        _ = Effect.Create(() => source.Set(text()));
+        var access = new AccessTextState(tree, source);
+        Element element = Elements.Text(access.Write);
+        AccessKeyRegistry registry = RegistryOf(tree);
+        NodeHandle node = element.Node;
+        _ = Effect.Create(() =>
+        {
+            if (access.KeyNow() is { } key)
+            {
+                registry.Texts[node] = key;
+            }
+            else
+            {
+                _ = registry.Texts.Remove(node);
+            }
+        });
+        Scope.OnCleanup(() => registry.Texts.Remove(node));
         return element;
     }
 
@@ -423,35 +457,41 @@ public static partial class Primitive
     private sealed class AccessTextState
     {
         private readonly UiTree _tree;
-        private readonly string _shown;
-        private readonly int _at = -1;
+        private readonly IReadOnlySignal<string>? _source;
+        private string? _text;
+        private string _shown = string.Empty;
+        private int _at = -1;
 
         public AccessTextState(UiTree tree, string text)
         {
             _tree = tree;
-            var shown = new StringBuilder(text.Length);
-            for (int i = 0; i < text.Length; i++)
-            {
-                if (text[i] == '_' && i + 1 < text.Length)
-                {
-                    i++;
-                    if (text[i] != '_' && _at < 0)
-                    {
-                        _at = shown.Length;
-                    }
-                }
+            Read(text);
+        }
 
-                _ = shown.Append(text[i]);
-            }
-
-            _shown = shown.ToString();
+        public AccessTextState(UiTree tree, IReadOnlySignal<string> source)
+        {
+            _tree = tree;
+            _source = source;
         }
 
         public char? Key => _at >= 0 ? _shown[_at] : null;
 
-        // The text, the key underlined while the window shows the access keys; the cues' signal makes it written again.
+        // The key of the text the source reads now.
+        public char? KeyNow()
+        {
+            Read(_source!.Get());
+            return Key;
+        }
+
+        // The text, the key underlined while the window shows the access keys; the cues' signal makes it written again, and so
+        // does the source's.
         public void Write(ref NodeTextWriter text)
         {
+            if (_source is not null)
+            {
+                Read(_source.Get());
+            }
+
             if (_at < 0 || !_tree.AccessKeyCues.Get())
             {
                 text.Write(_shown);
@@ -465,6 +505,15 @@ public static partial class Primitive
             }
 
             text.Write(_shown.AsSpan(_at + 1));
+        }
+
+        private void Read(string text)
+        {
+            if (!ReferenceEquals(text, _text))
+            {
+                _text = text;
+                _shown = AccessKeyMark.Read(text, out _at);
+            }
         }
     }
 }

@@ -107,13 +107,13 @@ public static partial class Primitive
         public string? Name => null;
 
         // The change of an arrow: the step, or a hundredth of the range for a dial that takes any value.
-        private double SmallStep => _options.Step > 0 ? _options.Step : (_options.Maximum - _options.Minimum) / 100;
+        private double SmallStep => _options.Step > 0 ? _options.Step : RangeMath.PartOf(_options.Minimum, _options.Maximum, 100);
 
         // The change of Page Up and Page Down: the large step, else ten steps, else a tenth of the range.
         private double LargeStep =>
             _options.LargeStep > 0 ? _options.LargeStep
-            : _options.Step > 0 ? _options.Step * 10
-            : (_options.Maximum - _options.Minimum) / 10;
+            : _options.Step > 0 ? RangeMath.TenOf(_options.Step)
+            : RangeMath.PartOf(_options.Minimum, _options.Maximum, 10);
 
         /// <inheritdoc/>
         public void AfterLayout() { }
@@ -139,11 +139,7 @@ public static partial class Primitive
         }
 
         // The value's place in the range, from 0 at the minimum to 1 at the maximum.
-        private double PositionOf(double value)
-        {
-            double span = _options.Maximum - _options.Minimum;
-            return span > 0 ? (value - _options.Minimum) / span : 0;
-        }
+        private double PositionOf(double value) => RangeMath.FractionOf(value, _options.Minimum, _options.Maximum);
 
         // Writes the user's value: to the nearest step (a value halfway between two goes away from the minimum), into the range.
         private void Set(double value)
@@ -151,7 +147,7 @@ public static partial class Primitive
             double step = _options.Step;
             if (step > 0)
             {
-                value = _options.Minimum + (Math.Round((value - _options.Minimum) / step, MidpointRounding.AwayFromZero) * step);
+                value = RangeMath.ToStep(value, _options.Minimum, step);
             }
 
             value = Math.Clamp(value, _options.Minimum, _options.Maximum);
@@ -258,7 +254,7 @@ public static partial class Primitive
             double at = PositionAt(point);
             if (!double.IsNaN(at))
             {
-                Set(_options.Minimum + (at * (_options.Maximum - _options.Minimum)));
+                Set(RangeMath.ValueAt(at, _options.Minimum, _options.Maximum));
             }
         }
 

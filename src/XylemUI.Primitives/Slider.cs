@@ -161,13 +161,13 @@ public static partial class Primitive
         public bool Vertical => _vertical;
 
         // The change of an arrow: the step, or a hundredth of the range for a slider that takes any value.
-        public double SmallStep => _options.Step > 0 ? _options.Step : (_options.Maximum - _options.Minimum) / 100;
+        public double SmallStep => _options.Step > 0 ? _options.Step : RangeMath.PartOf(_options.Minimum, _options.Maximum, 100);
 
         // The change of Page Up and Page Down: the large step, else ten steps, else a tenth of the range.
         public double LargeStep =>
             _options.LargeStep > 0 ? _options.LargeStep
-            : _options.Step > 0 ? _options.Step * 10
-            : (_options.Maximum - _options.Minimum) / 10;
+            : _options.Step > 0 ? RangeMath.TenOf(_options.Step)
+            : RangeMath.PartOf(_options.Minimum, _options.Maximum, 10);
 
         // The value shown: the app's, brought into the range; a range slider's start no further than its end.
         public SliderRange Shown(bool track)
@@ -211,7 +211,7 @@ public static partial class Primitive
             double step = _options.Step;
             if (step > 0)
             {
-                value = _options.Minimum + (Math.Round((value - _options.Minimum) / step, MidpointRounding.AwayFromZero) * step);
+                value = RangeMath.ToStep(value, _options.Minimum, step);
             }
 
             value = Math.Clamp(value, low, high);
@@ -305,11 +305,7 @@ public static partial class Primitive
         }
 
         // The fraction of the track a value is at, from the start of the axis the value grows from.
-        private double FractionOf(double value)
-        {
-            double span = _options.Maximum - _options.Minimum;
-            return span > 0 ? (value - _options.Minimum) / span : 0;
-        }
+        private double FractionOf(double value) => RangeMath.FractionOf(value, _options.Minimum, _options.Maximum);
 
         // The thumbs' transforms from the value and the last layout: along the axis by the fraction of the room the thumb can move
         // in, and centered across it.
@@ -381,7 +377,7 @@ public static partial class Primitive
             Rect box = _tree.Nodes.GetRef(thumb.Node).Layout.Rect;
             float room = Room(thumb.Node);
             double fraction = room > 0 ? Math.Clamp((along - ((_vertical ? box.Height : box.Width) / 2)) / room, 0, 1) : 0;
-            return _options.Minimum + (Forward(fraction) * (_options.Maximum - _options.Minimum));
+            return RangeMath.ValueAt(Forward(fraction), _options.Minimum, _options.Maximum);
         }
 
         // A press: on a thumb, it drags from where it is held; on the track, it moves the nearer thumb there and drags on. Two
@@ -451,7 +447,9 @@ public static partial class Primitive
 
             double value = ValueAt(_thumbs[0], along);
             SliderRange shown = Shown(track: false);
-            return value > (shown.Start + shown.End) / 2 || (shown.Start == shown.End && value > shown.Start) ? _thumbs[1] : _thumbs[0];
+            return value > RangeMath.ValueAt(0.5, shown.Start, shown.End) || (shown.Start == shown.End && value > shown.Start)
+                ? _thumbs[1]
+                : _thumbs[0];
         }
 
         private void Move(in PointerEvent e)
@@ -583,6 +581,7 @@ public static partial class Primitive
         private PopupOptions[]? _tipOptions;
         private ITimer? _timer;
         private bool _hiding;
+        private TimeSpan _hideAt;
 
         public SliderThumbState(SliderState slider, SliderThumb kind, Element element)
         {
@@ -722,6 +721,7 @@ public static partial class Primitive
             }
 
             _hiding = true;
+            _hideAt = _slider.Tree.Time.GetElapsedTime(0) + delay;
             if (_ui is null)
             {
                 Elapsed();
@@ -773,6 +773,13 @@ public static partial class Primitive
         {
             if (!_hiding)
             {
+                return;
+            }
+
+            // A callback posted before this wait started finds time left, and waits for it.
+            if (_ui is not null && _hideAt - _slider.Tree.Time.GetElapsedTime(0) is { Ticks: > 0 } left)
+            {
+                HideTipAfter(left);
                 return;
             }
 
