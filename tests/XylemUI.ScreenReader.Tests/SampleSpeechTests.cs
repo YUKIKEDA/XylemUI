@@ -671,7 +671,7 @@ public sealed class SampleSpeechTests
         var keys = new KeySteps();
         _ = keys.Add("tab");
         int box = keys.Add("tab");
-        int open = keys.Add("downArrow");
+        int open = keys.Add("down");
         int closed = keys.Add("escape");
 
         SpeechLog log = NvdaRun.Run("Columns", locale, keys.Text);
