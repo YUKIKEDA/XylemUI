@@ -7,8 +7,9 @@ namespace XylemUI.Tests;
 
 // The current item of a set (row B5; design §4.4.1, "Row exceptions", and §13.1, "The navigation group"): each value of
 // SemanticsCurrent reaches the node of the accessibility tree, the app's over the part's, a part's information taken away leaves the
-// node as if the part had given none, and a node that stops giving one goes back to none. A value of none of the names of
-// SemanticsCurrent, SemanticsLive, or SemanticsOrientation throws.
+// node as if the part had given none, and a node that stops giving one goes back to none. The kind of popup a node opens (row B2b,
+// Issue #1595's decision 12) reaches the node the same way. A value of none of the names of SemanticsCurrent, SemanticsPopup,
+// SemanticsLive, or SemanticsOrientation throws.
 [Collection(UiThreadGroup.Name)]
 public sealed class AccessibilityCurrentTests(UiThreadFixture ui)
 {
@@ -107,6 +108,58 @@ public sealed class AccessibilityCurrentTests(UiThreadFixture ui)
                 (SemanticsCurrent.Page, SemanticsCurrent.Step),
                 (accessibility.Find(over.Node)!.Current, accessibility.Find(kept.Node)!.Current)
             );
+        });
+
+    /// <summary>
+    /// Each kind of popup reaches the node, the app's over the part's, and None writes nothing; a node that stops giving one goes back
+    /// to None and is reported as updated.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A combo box for each of the six values of <see cref="SemanticsPopup"/>; a combo box whose part gives Tree and whose app gives
+    ///   Menu; and a combo box whose information is a signal giving Tree. The tree made.
+    ///
+    /// Steps:
+    /// - Read each node's kind. Set the signal to information with none; update the tree; read the last node.
+    ///
+    /// Expected:
+    /// - Each node holds its value, the node of None has no side object; Menu over the part's Tree; then None, updated.
+    /// </remarks>
+    [Fact]
+    public void Popup_ReachesTheNode_TheAppsOverThePart_AndGoesBackToNone() =>
+        ui.Invoke(() =>
+        {
+            SemanticsPopup[] values = Enum.GetValues<SemanticsPopup>();
+            Assert.Equal(6, values.Length);
+            var items = new Element[values.Length];
+            Element over = default;
+            Element changing = default;
+            var given = new AccessibilityInfo { Role = SemanticsRole.ComboBox, Name = "box" };
+            var info = Signal.Create(given with { Popup = SemanticsPopup.Tree });
+            using var scene = new Scene();
+            scene.Mount(() =>
+            {
+                for (int i = 0; i < values.Length; i++)
+                {
+                    items[i] = Box().Width(20).Height(5).Accessible(new AccessibilityInfo { Role = SemanticsRole.ComboBox, Popup = values[i] });
+                }
+
+                over = Box().Width(20).Height(5).Accessible(new AccessibilityInfo { Popup = SemanticsPopup.Menu });
+                UiTree.Current!.SetPartAccessibility(over.Node, new AccessibilityInfo { Role = SemanticsRole.ComboBox, Popup = SemanticsPopup.Tree });
+                changing = Box().Width(20).Height(5).Accessible(info);
+                return Column([.. items, over, changing]);
+            });
+
+            AccessibilityTree accessibility = scene.Start();
+            AccessibilityNode node = accessibility.Find(changing.Node)!;
+            SemanticsPopup first = node.Popup;
+            info.Set(given);
+            bool updated = scene.UpdateChanges(node);
+
+            Assert.Equal(values, items.Select(item => accessibility.Find(item.Node)!.Popup));
+            Assert.Null(accessibility.Find(items[0].Node)!.More);
+            Assert.Equal(SemanticsPopup.Menu, accessibility.Find(over.Node)!.Popup);
+            Assert.Equal((SemanticsPopup.Tree, SemanticsPopup.None, true), (first, node.Popup, updated));
         });
 
     /// <summary>
@@ -272,7 +325,7 @@ public sealed class AccessibilityCurrentTests(UiThreadFixture ui)
         });
 
     /// <summary>
-    /// A value of none of the names of <see cref="SemanticsCurrent"/>, <see cref="SemanticsLive"/>, or
+    /// A value of none of the names of <see cref="SemanticsCurrent"/>, <see cref="SemanticsPopup"/>, <see cref="SemanticsLive"/>, or
     /// <see cref="SemanticsOrientation"/> throws, in an object initializer and in a with expression; every named value is taken.
     /// </summary>
     /// <remarks>
@@ -280,7 +333,7 @@ public sealed class AccessibilityCurrentTests(UiThreadFixture ui)
     /// - None.
     ///
     /// Steps:
-    /// - Make information with each named value of the three enumerations. Make information with the value one past the last name of
+    /// - Make information with each named value of the four enumerations. Make information with the value one past the last name of
     ///   each, and with 255, by an object initializer and by a with expression.
     ///
     /// Expected:
@@ -309,6 +362,19 @@ public sealed class AccessibilityCurrentTests(UiThreadFixture ui)
             Assert.Equal(
                 nameof(AccessibilityInfo.Current),
                 Assert.Throws<ArgumentOutOfRangeException>(() => plain with { Current = (SemanticsCurrent)past }).ParamName
+            );
+        }
+
+        Assert.Equal(Enum.GetValues<SemanticsPopup>(), Enum.GetValues<SemanticsPopup>().Select(value => (plain with { Popup = value }).Popup));
+        foreach (byte past in new byte[] { 6, 255 })
+        {
+            Assert.Equal(
+                nameof(AccessibilityInfo.Popup),
+                Assert.Throws<ArgumentOutOfRangeException>(() => new AccessibilityInfo { Popup = (SemanticsPopup)past }).ParamName
+            );
+            Assert.Equal(
+                nameof(AccessibilityInfo.Popup),
+                Assert.Throws<ArgumentOutOfRangeException>(() => plain with { Popup = (SemanticsPopup)past }).ParamName
             );
         }
 

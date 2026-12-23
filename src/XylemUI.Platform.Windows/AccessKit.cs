@@ -293,6 +293,11 @@ internal static unsafe partial class AccessKit
     /// </summary>
     public const byte AriaCurrentTrue = 1;
 
+    /// <summary>
+    /// <c>ACCESSKIT_HAS_POPUP_MENU</c> (accesskit.h line 187); <c>LISTBOX</c>, <c>TREE</c>, <c>GRID</c>, and <c>DIALOG</c> follow.
+    /// </summary>
+    public const byte HasPopupMenu = 0;
+
     /// <summary><c>ACCESSKIT_TOGGLED_FALSE</c> (accesskit.h line 593).</summary>
     public const byte ToggledFalse = 0;
 
@@ -475,6 +480,15 @@ internal static unsafe partial class AccessKit
     /// <param name="value"><see cref="AriaCurrentTrue"/>, or one of the values that follow it.</param>
     [LibraryImport(Library, EntryPoint = "accesskit_node_set_aria_current")]
     public static partial void NodeSetAriaCurrent(nint node, byte value);
+
+    /// <summary>
+    /// Sets what kind of popup a node opens (<c>accesskit_node_set_has_popup</c>, accesskit.h line 2209); the Windows adapter gives it
+    /// as the <c>haspopup</c> of UIA's AriaProperties.
+    /// </summary>
+    /// <param name="node">The node.</param>
+    /// <param name="value"><see cref="HasPopupMenu"/>, or one of the values that follow it.</param>
+    [LibraryImport(Library, EntryPoint = "accesskit_node_set_has_popup")]
+    public static partial void NodeSetHasPopup(nint node, byte value);
 
     /// <summary>Sets a row's place in its table, from 0 (<c>accesskit_node_set_row_index</c>).</summary>
     /// <param name="node">The node.</param>
@@ -842,6 +856,12 @@ internal static unsafe partial class AccessKit
     /// <returns>The value, if set.</returns>
     [LibraryImport(Library, EntryPoint = "accesskit_node_aria_current")]
     public static partial OptionalByte NodeAriaCurrent(nint node);
+
+    /// <summary>Reads what kind of popup a node opens (<c>accesskit_node_has_popup</c>).</summary>
+    /// <param name="node">The node.</param>
+    /// <returns>The value, if set.</returns>
+    [LibraryImport(Library, EntryPoint = "accesskit_node_has_popup")]
+    public static partial OptionalByte NodeHasPopup(nint node);
 
     /// <summary>Reads a node's small step (<c>accesskit_node_numeric_value_step</c>).</summary>
     /// <param name="node">The node.</param>

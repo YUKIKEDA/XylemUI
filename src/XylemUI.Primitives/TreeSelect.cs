@@ -14,9 +14,12 @@ public static partial class Primitive
     /// nodes below it. Enter, Space, F4, Alt+Down, and the arrows open it, and Alt+Up and F4 close it again; in the open tree the keys
     /// are the tree's (<see cref="Tree{T, TKey}"/>), and Enter, Space, or a press on a row choose its node, close the tree, and give the
     /// focus back to the box. Esc and a press outside close it with the value kept. A value that no node has shows an empty box, and
-    /// the signal is not written; to find the value's node, the box reads the children of every node. The search field, when the options ask for one, keeps the nodes whose text holds
-    /// it, ignoring case, with their ancestors and descendants, and opens them all while it has text; emptying it opens the nodes that
-    /// were open before. Assistive technology reads a combo box, whose list is a tree. The tree select has no look of its own.
+    /// the signal is not written; to find the value's node, the box reads the children of every node. The tree opens with the focus on
+    /// the value's row, its ancestors opened. With <see cref="TreeSelectOptions{T, TKey}.Search"/>, the text of the search is typed
+    /// in the box, which holds the focus while the tree is open: the arrows move the tree's active row, the left and the right ones
+    /// close and open its node, and Enter chooses it. The search keeps the nodes whose text holds it, ignoring case, with their
+    /// ancestors and descendants, and opens them all while it has text; emptying it opens the nodes that were open before, and closing
+    /// the tree empties it. Assistive technology reads a combo box that opens a tree. The tree select has no look of its own.
     /// </summary>
     /// <typeparam name="T">The type of an item.</typeparam>
     /// <typeparam name="TKey">The type of an item's key, which tells the nodes apart in the whole tree.</typeparam>
@@ -27,7 +30,7 @@ public static partial class Primitive
     /// <param name="value">The key of the node chosen, written both ways.</param>
     /// <param name="textOf">The text of an item, which the box shows, the search finds, and typing finds.</param>
     /// <param name="row">Makes the look of a row of the open tree; its <see cref="TreeRowLook{T}.IsSelected"/> is whether the row's
-    /// node is the value's.</param>
+    /// node is the value's, or, while the box takes the search, whether the row is the active one.</param>
     /// <param name="options">Whether the select searches, which nodes can be chosen, and the list's look and height; the defaults when
     /// <see langword="null"/>.</param>
     /// <returns>The box.</returns>
@@ -55,8 +58,8 @@ public static partial class Primitive
     /// <c>TreeSelect</c> with <c>treeCheckable</c>), as <see cref="TreeSelect{T, TKey}"/> does otherwise: the open tree has the checks
     /// of <see cref="TreeOptions{T, TKey}.Checked"/>, linked, and Enter, Space, or a press on a row toggle its node's check and keep the
     /// tree open. The box shows a tag for each checked node that <see cref="TreeSelectOptions{T, TKey}.Shown"/> chooses, in the tree's
-    /// order, up to <see cref="TreeSelectOptions{T, TKey}.MaxTags"/>, and then the count of the rest. The open list has a search field
-    /// unless the options say otherwise.
+    /// order, in a row, up to <see cref="TreeSelectOptions{T, TKey}.MaxTags"/>, and then the count of the rest. The checks link over
+    /// the whole tree, the nodes a search hides included. The box takes the search after the tags unless the options say otherwise.
     /// </summary>
     /// <typeparam name="T">The type of an item.</typeparam>
     /// <typeparam name="TKey">The type of an item's key.</typeparam>
@@ -66,7 +69,8 @@ public static partial class Primitive
     /// <param name="hasChildren">Whether a node has children before they are read.</param>
     /// <param name="checkedKeys">The keys of the checked nodes, written both ways.</param>
     /// <param name="textOf">The text of an item, which the search finds and typing finds.</param>
-    /// <param name="row">Makes the look of a row of the open tree.</param>
+    /// <param name="row">Makes the look of a row of the open tree; while the box takes the search, its
+    /// <see cref="TreeRowLook{T}.IsSelected"/> is whether the row is the active one.</param>
     /// <param name="tag">Makes the look of a checked node's tag in the box.</param>
     /// <param name="options">Which checked nodes show, whether the select searches, which nodes can be chosen, and the list's look and
     /// height; the defaults when <see langword="null"/>.</param>
@@ -138,13 +142,23 @@ public static partial class Primitive
         private readonly Dictionary<TKey, IReadOnlySignal<IReadOnlyList<T>>> _source = [];
         private readonly Dictionary<TKey, IReadOnlySignal<IReadOnlyList<T>>> _shownChildren = [];
         private readonly List<T> _tags = [];
+
+        // The rows made, by key, and the active row and its key, while the box takes the search.
+        private readonly Dictionary<TKey, Element> _rows = [];
+        private readonly Signal<Element> _active = Signal.Create(default(Element));
+        private readonly Signal<(bool Has, TKey Key)> _activeKey = Signal.Create((false, default(TKey)!));
         private Computed<Kept?> _kept = null!;
+        private Computed<Dictionary<TKey, CheckState>> _checks = null!;
         private IReadOnlySet<TKey> _openBefore = new HashSet<TKey>();
         private bool _searching;
         private UiTree _tree = null!;
         private NodeHandle _box;
         private PopupBlock _block = null!;
         private NodeHandle _list;
+        private NodeHandle _field;
+        private KeyContext? _plain;
+        private KeyContext? _flagged;
+        private TreeState<T, TKey>? _state;
 
         // The key chosen, for a select of one; the keys checked and the look of a tag, for one of many.
         public Signal<TKey>? Value { get; init; }
@@ -155,9 +169,16 @@ public static partial class Primitive
 
         private bool Many => Checked is not null;
 
+        private bool Searches => settings.Search ?? Many;
+
         public Element Build()
         {
             _kept = Computed.Create(Keep);
+            if (Many)
+            {
+                _checks = Computed.Create(WholeChecks);
+            }
+
             Computed<IReadOnlyList<T>> shownRoots = Computed.Create(() => _kept.Get() is { } kept ? kept.Roots : roots.Get());
             _ = Effect.Create(() => FollowSearch(_kept.Get()));
             Element box = Many ? ManyBox() : OneBox();
@@ -165,20 +186,67 @@ public static partial class Primitive
             _box = box.Node;
             _block = PopupBlock.Create(
                 _tree,
-                _box,
+                Searches ? _field : _box,
                 _open,
                 () => List(shownRoots),
-                new PopupOptions { Placement = PopupPlacement.Below, ConsumeOutsidePress = true },
-                _ => _tree.Focus.FocusFirstIn(_list)
+                new PopupOptions
+                {
+                    Placement = PopupPlacement.Below,
+                    ConsumeOutsidePress = true,
+                    PlacementTarget = Searches ? _box : default,
+                },
+                Opened
             );
-            _tree.SetPartAccessibility(_box, Roles.ComboBox);
-            return box.Focusable().PartKeyContext(PrimitiveKeyBindings.SelectContext).OnClick(Toggle).OnActionsOf<SelectAction>(BoxAction);
+            _block.Closed = Closed;
+            if (!Searches)
+            {
+                _tree.SetPartAccessibility(_box, Roles.ComboBox with { Popup = SemanticsPopup.Tree });
+                return box.Focusable().PartKeyContext(PrimitiveKeyBindings.SelectContext).OnClick(Toggle).OnActionsOf<SelectAction>(BoxAction);
+            }
+
+            // A box that takes the search is a combo box the user types in (design §13.1, "文字の入力の組", "候補の一覧を付けた欄の役"):
+            // the field holds the focus and the tree's active row, and the field's name and placeholder stay its own.
+            AccessibilityInfo own = _tree.PartAccessibilityOf(_field) ?? Roles.Edit;
+            _tree.SetPartAccessibility(
+                _field,
+                own with
+                {
+                    Role = SemanticsRole.ComboBox,
+                    PartStates = own.PartStates | AccessibilityStates.Editable,
+                    Popup = SemanticsPopup.Tree,
+                }
+            );
+            _plain = _tree.Nodes.GetRef(_field).Input?.PartKeyContext;
+            _flagged = _plain?.WithName(PrimitiveKeyBindings.TreeSelectOpenContext);
+            _ = new Element(_tree, _field)
+                .OnActionsOf<ListAction>(FieldListAction)
+                .OnActionsOf<TreeAction>(FieldTreeAction)
+                .OnActionsOf<SelectAction>(BoxAction)
+                .OnAction<CandidatesActions.Close>(CloseAction)
+                .ActiveDescendant(_active);
+            return box.OnClick(PressBox);
         }
 
-        // The box of a select of one: the text of the value's node, or nothing.
-        private Element OneBox() => Box(Elements.Text(() => Find(Value!.Get()) is (true, T item) ? textOf(item) : string.Empty));
+        // The box of a select of one: what shows the value's node, or nothing, and the field of the search when there is one. The value
+        // does not show while the search has text (rc-select v14.16.8's SingleSelector.tsx lines 61 and 119).
+        private Element OneBox()
+        {
+            Computed<IReadOnlyList<T>> chosen = Computed.Create<IReadOnlyList<T>>(() => Find(Value!.Get()) is (true, T item) ? [item] : []);
+            Func<T, Element>? label = settings.Label;
+            Func<Element> shown = label is null
+                ? () => Elements.Text(() => chosen.Get() is [T item] ? textOf(item) : string.Empty)
+                : () => Row().For(chosen, key, item => label(item.Get()));
+            if (!Searches)
+            {
+                return Row(shown());
+            }
 
-        // The box of a select of many: the tags of the checked nodes shown, and the count of the rest past the most tags.
+            Computed<bool> idle = Computed.Create(() => _search.Get().Length == 0);
+            return Row(Show(idle, shown), SearchBox());
+        }
+
+        // The box of a select of many: the tags of the checked nodes shown in a row, the count of the rest past the most tags, and the
+        // field of the search when there is one (rc-select's Overflow: the items, the rest, and then the input).
         private Element ManyBox()
         {
             IReadOnlySignal<PrimitiveStrings> strings = PrimitiveStrings.Use();
@@ -195,13 +263,30 @@ public static partial class Primitive
                 int count = _tags.Count - tags.Get().Count;
                 return count > 0 ? strings.Get().TreeSelectMoreTagsLabel(count) : string.Empty;
             });
-            return Row(Box().For(tags, key, item => Tag!(item.Get())), rest);
+            Element chips = Row().For(tags, key, item => Tag!(item.Get()));
+            return Searches ? Row(chips, rest, SearchBox()) : Row(chips, rest);
         }
 
-        // The open list: the search field, when there is one, above the tree, which is at least as wide as the box.
+        // The field of the search, which fills the rest of the box; a user's edit opens the tree.
+        private Element SearchBox()
+        {
+            Element field = TextField(
+                _search,
+                new TextFieldOptions
+                {
+                    KeyContext = PrimitiveKeyBindings.TreeSelectSearchContext,
+                    UserEdited = SearchEdited,
+                    FieldMade = made => _field = made.Node,
+                }
+            );
+            return field.FlexGrow(1);
+        }
+
+        // The open list: the tree, at least as wide as the box, and the text of no result while a search keeps nothing.
         private Element List(IReadOnlySignal<IReadOnlyList<T>> shownRoots)
         {
-            Element tree = Tree(
+            _rows.Clear();
+            var state = new TreeState<T, TKey>(
                 shownRoots,
                 key,
                 ShownChildren,
@@ -209,15 +294,22 @@ public static partial class Primitive
                 _expanded,
                 new SelectionModel<TKey>(SelectionMode.None),
                 textOf,
-                Many ? row : look => row(look with { IsSelected = Computed.Create(() => Keys.Equals(key(look.Item.Get()), Value!.Get())) }),
+                Look,
                 new TreeOptions<T, TKey>
                 {
                     Checked = Checked,
+                    LinkChecks = false,
+                    CheckOf = Many ? k => _checks.Get().TryGetValue(k, out CheckState s) ? s : CheckState.Unchecked : null,
+                    ToggleCheck = Many ? ToggleCheck : null,
                     IsEnabled = settings.IsEnabled,
                     OnInvoke = Many ? null : Choose,
                     InvokeToggles = Many,
+                    KeysOutside = Searches,
+                    StopChanged = Searches ? ActiveMoved : null,
                 }
             );
+            _state = state;
+            Element tree = state.BuildTree();
             _list = tree.Node;
             float width = _tree.Nodes.GetRef(_box).Layout.Rect.Width;
             _tree.SetStyle(
@@ -228,11 +320,182 @@ public static partial class Primitive
                     MaxHeight = Length.Px(settings.MaxDropDownHeight),
                 }
             );
-            Element content = settings.Search ?? Many ? Column(SearchField(_search), tree) : tree;
+            Element content = tree;
+            if (Searches)
+            {
+                // A press in the open list leaves the focus in the field. The search's first match is the active row, else the value's
+                // or the first row, at the start and at each change of the search (rc-tree-select v5.27.0's OptionList.tsx lines 247
+                // to 266); the tree has taken the nodes the search keeps before this effect runs.
+                _ = tree.KeepsFocusOnPress();
+                _ = Effect.Create(() =>
+                {
+                    _ = _kept.Get();
+                    Untracked(MoveToStart);
+                });
+                IReadOnlySignal<PrimitiveStrings> strings = PrimitiveStrings.Use();
+                Computed<bool> none = Computed.Create(() => _kept.Get() is { Roots.Count: 0 });
+                content = Column(tree, Show(none, () => Elements.Text(() => strings.Get().NoResultsFound)));
+            }
+
             return settings.Panel?.Invoke(content) ?? content;
         }
 
+        // A row's look: in a box that takes the search, the active row is the one shown selected, as APG's tree popup selects the row
+        // it moves to (combobox-pattern.html, "Tree Popup Keyboard Interaction"); else, in a select of one, the value's row.
+        private Element Look(TreeRowLook<T> look)
+        {
+            TKey k = default!;
+            Untracked(() => k = key(look.Item.Get()));
+            IReadOnlySignal<bool> selected =
+                Searches ? Computed.Create(() => _activeKey.Get() is (true, TKey at) && Keys.Equals(at, k))
+                : Many ? look.IsSelected
+                : Computed.Create(() => Keys.Equals(k, Value!.Get()));
+            Element made = row(look with { IsSelected = selected });
+            if (Searches)
+            {
+                _rows[k] = made;
+                if (_activeKey.Peek() is (true, TKey at) && Keys.Equals(at, k))
+                {
+                    _active.Set(made);
+                }
+
+                Scope.OnCleanup(() =>
+                {
+                    if (_rows.TryGetValue(k, out Element kept) && kept == made)
+                    {
+                        _ = _rows.Remove(k);
+                        if (_active.Peek() == made)
+                        {
+                            _active.Set(default);
+                        }
+                    }
+                });
+            }
+
+            return made;
+        }
+
+        // The tree's active row moved: the field's active descendant follows it, while its row is made.
+        private void ActiveMoved()
+        {
+            if (_state is { } state && state.TryStop(out TKey k))
+            {
+                _activeKey.Set((true, k));
+                _active.Set(_rows.TryGetValue(k, out Element made) ? made : default);
+            }
+            else
+            {
+                _activeKey.Set((false, default!));
+                _active.Set(default);
+            }
+        }
+
+        // The row the open tree starts at: the search's first match that can be chosen; with no search, the value's node in a select of
+        // one; else the first row (rc-tree-select v5.27.0's OptionList.tsx lines 251 to 265).
+        private void MoveToStart()
+        {
+            if (_state is not { } state)
+            {
+                return;
+            }
+
+            string search = _search.Peek();
+            if (search.Length > 0)
+            {
+                if (FirstMatch(roots.Get(), search) is (true, TKey match))
+                {
+                    _ = state.MoveToKey(match);
+                }
+            }
+            else if (!Many && Find(Value!.Peek()) is (true, T item))
+            {
+                _ = state.MoveToKey(key(item));
+            }
+        }
+
+        // The first node, in the tree's order, whose text holds the search and that can be chosen.
+        private (bool Found, TKey Key) FirstMatch(IReadOnlyList<T> nodes, string search)
+        {
+            foreach (T node in nodes)
+            {
+                if (Enabled(node) && TreeSelectFilter.Matches(textOf(node), search))
+                {
+                    return (true, key(node));
+                }
+
+                if (ReadChildren(node) is { } below && FirstMatch(below, search) is (true, TKey found))
+                {
+                    return (true, found);
+                }
+            }
+
+            return (false, default!);
+        }
+
+        // The popup opened: with a search, the field controls the tree and sends it the keys; without one, the focus goes to the value's
+        // row in a select of one, else to the first row (rc-tree-select's OptionList.tsx lines 99 to 103 scroll to the value's).
+        private void Opened(NodeHandle root)
+        {
+            if (Searches)
+            {
+                _tree.SetPartKeyContext(_field, _flagged);
+                _tree.AddAccessibilityRelation(_field, AccessibilityRelation.Controls, _list);
+                return;
+            }
+
+            if (Many || Find(Value!.Peek()) is not (true, T item) || !_state!.MoveToKey(key(item)))
+            {
+                _ = _tree.Focus.FocusFirstIn(_list);
+            }
+        }
+
+        // The popup closed: the field takes its own keys again, and the search empties (rc-select clears it when it closes).
+        private void Closed()
+        {
+            if (Searches)
+            {
+                _tree.SetPartKeyContext(_field, _plain);
+                _tree.RemoveAccessibilityRelation(_field, AccessibilityRelation.Controls, _list);
+                _search.Set(string.Empty);
+            }
+
+            _state = null;
+            _activeKey.Set((false, default!));
+            _active.Set(default);
+        }
+
         private bool IsOpen => _block.Popup is { Closing: false };
+
+        // Opens the tree, with the value's node's ancestors open, so that its row shows.
+        private void Open()
+        {
+            if (!Many && PathOf(Value!.Peek()) is { Count: > 0 } ancestors)
+            {
+                IReadOnlySet<TKey> open = _expanded.Peek();
+                PersistentSet<TKey>.Builder? next = null;
+                foreach (TKey k in ancestors)
+                {
+                    if (!open.Contains(k))
+                    {
+                        (next ??= PersistentSet<TKey>.Of(open).ToBuilder(remember: true)).Add(k);
+                    }
+                }
+
+                if (next is not null)
+                {
+                    _expanded.Set(next.ToSet());
+                }
+            }
+
+            _open.Set(true);
+        }
+
+        // The keys of the ancestors of a key's node; null when no node has the key.
+        private HashSet<TKey>? PathOf(TKey k)
+        {
+            var ancestors = new HashSet<TKey>();
+            return PathTo(roots.Get(), k, ancestors, out _) ? ancestors : null;
+        }
 
         private void Toggle()
         {
@@ -242,7 +505,27 @@ public static partial class Primitive
             }
             else
             {
-                _open.Set(true);
+                Open();
+            }
+        }
+
+        // A press on a box that takes the search focuses the field and opens the tree; it does not close it (rc-select keeps a
+        // searching select open at a press on its box).
+        private void PressBox()
+        {
+            _ = _tree.Focus.Focus(_field);
+            if (!IsOpen)
+            {
+                Open();
+            }
+        }
+
+        // A user's edit of the search opens the tree while the field holds the focus.
+        private void SearchEdited()
+        {
+            if (!IsOpen && _tree.Focus.Focused == _field)
+            {
+                Open();
             }
         }
 
@@ -255,9 +538,46 @@ public static partial class Primitive
             {
                 Toggle();
             }
-            else if (!IsOpen && e.TargetNode == _box && step is SelectStep.Open or SelectStep.Previous or SelectStep.Next)
+            else if (!IsOpen && e.TargetNode == (Searches ? _field : _box) && step is SelectStep.Open or SelectStep.Previous or SelectStep.Next)
             {
-                _open.Set(true);
+                Open();
+            }
+            else
+            {
+                e.Propagate();
+            }
+        }
+
+        // The keys the field sends the open tree.
+        private void FieldListAction(in ActionEvent<ListAction> e)
+        {
+            if (IsOpen && _state is { } state)
+            {
+                state.ActOutside(e.Action);
+            }
+            else
+            {
+                e.Propagate();
+            }
+        }
+
+        private void FieldTreeAction(in ActionEvent<TreeAction> e)
+        {
+            if (IsOpen && _state is { } state)
+            {
+                state.ActOutside(e.Action.Step);
+            }
+            else
+            {
+                e.Propagate();
+            }
+        }
+
+        private void CloseAction(in ActionEvent<CandidatesActions.Close> e)
+        {
+            if (IsOpen)
+            {
+                _block.Dismiss();
             }
             else
             {
@@ -331,6 +651,121 @@ public static partial class Primitive
 
                 return (false, default!);
             }
+        }
+
+        // The check of every node of the whole tree, for the set checked: a node with children is checked when all of them are,
+        // unchecked when none is and none is mixed, and mixed otherwise. The checks link over the whole tree, not over the nodes a
+        // search shows (rc-tree-select v5.27.0 conducts its checks over the entities of its whole data: useCheckedKeys.ts lines 23 to 27). It reads
+        // every node's children, as the box does, and is worked out again only when the set or a list of children changes.
+        private Dictionary<TKey, CheckState> WholeChecks()
+        {
+            IReadOnlySet<TKey> set = Checked!.Get();
+            var states = new Dictionary<TKey, CheckState>();
+            foreach (T node in roots.Get())
+            {
+                _ = StateIn(node, set, states, path: null);
+            }
+
+            return states;
+        }
+
+        // A node's check, its descendants' first; the check of each node of the path, the ancestors of a node toggled, is written to
+        // the builder, so that the ancestor's key is in the set while it is checked.
+        private CheckState StateIn(
+            T node,
+            IReadOnlySet<TKey> set,
+            Dictionary<TKey, CheckState> states,
+            (HashSet<TKey> Keys, PersistentSet<TKey>.Builder Set)? path
+        )
+        {
+            TKey k = key(node);
+            CheckState state;
+            if (ReadChildren(node) is not { Count: > 0 } below)
+            {
+                state = set.Contains(k) ? CheckState.Checked : CheckState.Unchecked;
+            }
+            else
+            {
+                bool any = false;
+                bool all = true;
+                foreach (T child in below)
+                {
+                    CheckState s = StateIn(child, set, states, path);
+                    any |= s != CheckState.Unchecked;
+                    all &= s == CheckState.Checked;
+                }
+
+                state =
+                    all ? CheckState.Checked
+                    : any ? CheckState.Mixed
+                    : CheckState.Unchecked;
+                if (path is { } on && on.Keys.Contains(k))
+                {
+                    _ = state == CheckState.Checked ? on.Set.Add(k) : on.Set.Remove(k);
+                }
+            }
+
+            states[k] = state;
+            return state;
+        }
+
+        // Toggles a node's check over the whole tree: the node and every node below it, and then each ancestor by its children
+        // (TreeOptions.LinkChecks's rule). A node the search hides is checked with the rest.
+        private void ToggleCheck(TKey k)
+        {
+            var ancestors = new HashSet<TKey>();
+            if (!PathTo(roots.Get(), k, ancestors, out T item))
+            {
+                return;
+            }
+
+            PersistentSet<TKey> set = PersistentSet<TKey>.Of(Checked!.Peek());
+            bool on = true;
+            Untracked(() => on = !(_checks.Get().TryGetValue(k, out CheckState now) && now == CheckState.Checked));
+            PersistentSet<TKey>.Builder builder = set.ToBuilder(remember: false);
+            Mark(item, builder, on);
+            set = builder.ToSet();
+            foreach (T node in roots.Get())
+            {
+                _ = StateIn(node, set, [], (ancestors, builder));
+            }
+
+            Checked.Set(builder.ToSet());
+
+            void Mark(T node, PersistentSet<TKey>.Builder into, bool check)
+            {
+                _ = check ? into.Add(key(node)) : into.Remove(key(node));
+                if (ReadChildren(node) is { } below)
+                {
+                    foreach (T child in below)
+                    {
+                        Mark(child, into, check);
+                    }
+                }
+            }
+        }
+
+        // Finds the node of a key, with the keys of its ancestors.
+        private bool PathTo(IReadOnlyList<T> nodes, TKey k, HashSet<TKey> ancestors, out T found)
+        {
+            foreach (T node in nodes)
+            {
+                TKey at = key(node);
+                if (Keys.Equals(at, k))
+                {
+                    found = node;
+                    return true;
+                }
+
+                if (ReadChildren(node) is { } below && PathTo(below, k, ancestors, out found))
+                {
+                    _ = ancestors.Add(at);
+                    return true;
+                }
+            }
+
+            found = default!;
+            return false;
         }
 
         // The nodes the search keeps (rc-tree-select v5.27.0's useFilterTreeData.ts lines 31 to 45): a node whose text holds the

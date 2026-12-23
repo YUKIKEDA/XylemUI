@@ -30,10 +30,18 @@ public sealed record TreeSelectOptions<T, TKey>
     public TreeSelectShown Shown { get; init; }
 
     /// <summary>
-    /// Gets a value indicating whether the open list has a search field above the tree; <see langword="null"/>, the default, for one
-    /// in a tree select that chooses many and none in one that chooses one (Ant Design's <c>showSearch</c>).
+    /// Gets a value indicating whether the box takes the text of a search, in itself: after the tags in a tree select that chooses
+    /// many (Issue #1595's decision 14); <see langword="null"/>, the default, for a search in a tree select that chooses many and none
+    /// in one that chooses one (Ant Design's <c>showSearch</c>).
     /// </summary>
     public bool? Search { get; init; }
+
+    /// <summary>
+    /// Gets what the box of a tree select that chooses one shows of the value's node; <see langword="null"/>, the default, shows its
+    /// text (Issue #1595's decision 13; Ant Design's Select's <c>labelRender</c>, <c>select/index.en-US.md</c> line 132, which its TreeSelect
+    /// does not have).
+    /// </summary>
+    public Func<T, Element>? Label { get; init; }
 
     /// <summary>
     /// Gets the most tags a tree select that chooses many shows in its box, past which it shows the count of the rest;
