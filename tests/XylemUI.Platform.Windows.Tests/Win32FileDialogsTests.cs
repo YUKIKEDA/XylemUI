@@ -252,6 +252,66 @@ public sealed class Win32FileDialogsTests(UiThreadFixture ui)
             }
         });
 
+    /// <summary>
+    /// The owner can not be used while its dialog is open, and can be used again once the task has completed (design §6.0.3).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A Windows host and a shown window on the UI thread; the watchdog stops the loop after 5 s.
+    ///
+    /// Steps:
+    /// - Open a file dialog owned by the window with a token. Once the dialog's window shows, read whether the owner is enabled and
+    ///   cancel the token. Run the loop until the task completes; read it again.
+    ///
+    /// Expected:
+    /// - The owner was enabled before, disabled while the dialog showed, and enabled after the task completed.
+    /// </remarks>
+    [Fact]
+    [Trait("Category", "OsTiming")]
+    public void Owner_IsDisabledWhileTheDialogShows_AndEnabledAfter() =>
+        ui.Invoke(() =>
+        {
+            using var app = new Win32PlatformApp();
+            using var window = new Win32Window("owner", 200, 100);
+            window.Show();
+            uint dialogThread = 0;
+            using var started = new ManualResetEventSlim();
+            var dialogs = new Win32FileDialogs(window)
+            {
+                DialogThreadStarted = () =>
+                {
+                    dialogThread = GetCurrentThreadId();
+                    started.Set();
+                },
+            };
+            using var close = new CancellationTokenSource();
+            Task<string[]?>? shown = null;
+            bool enabledBefore = IsWindowEnabled(window.Hwnd) != BOOL.FALSE;
+            bool? enabledWhileShown = null;
+            using var watchdog = new LoopWatchdog();
+            using var ticker = new WakeTicker(TimeSpan.FromMilliseconds(20));
+            LoopTestHelpers.RunLoop(
+                watchdog,
+                () =>
+                {
+                    if (started.IsSet && enabledWhileShown is null && VisibleWindows(dialogThread).Count > 0)
+                    {
+                        enabledWhileShown = IsWindowEnabled(window.Hwnd) != BOOL.FALSE;
+                        close.Cancel();
+                    }
+
+                    return shown is { IsCompleted: true };
+                },
+                () => shown = dialogs.ShowAsync(new FileDialogRequest(FileDialogKind.OpenFile, new OpenFileOptions()), close.Token)
+            );
+
+            Assert.False(watchdog.Expired);
+            Assert.True(enabledBefore);
+            Assert.False(enabledWhileShown);
+            Assert.True(shown!.IsCompletedSuccessfully);
+            Assert.True(IsWindowEnabled(window.Hwnd) != BOOL.FALSE);
+        });
+
     // The visible top-level windows of a thread.
     private static unsafe List<HWND> VisibleWindows(uint thread)
     {
