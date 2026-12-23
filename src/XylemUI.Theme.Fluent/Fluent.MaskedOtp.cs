@@ -60,7 +60,8 @@ public static partial class Fluent
     /// in <see cref="FluentColors.ColorNeutralForeground1"/>, or the placeholder's in <see cref="FluentColors.ColorNeutralForeground4"/>.
     /// The active slot takes the border of <see cref="FluentColors.ColorCompoundBrandStroke"/>, the focus's line of the field, and an
     /// empty active slot shows a caret of the thin stroke's width and the font's size, which blinks as a text field's caret does
-    /// (shadcn/ui's InputOTPSlot, input-otp.tsx lines 53 and 59 to 63).
+    /// (shadcn/ui's InputOTPSlot, input-otp.tsx lines 53 and 59 to 63). While disabled, the slot takes the disabled text field's
+    /// background, border, and text color.
     /// </summary>
     /// <param name="slot">The slot's state.</param>
     /// <param name="size">The size.</param>
@@ -109,7 +110,15 @@ public static partial class Fluent
                 .FontSize(style.FontSize)
                 .LineHeight(style.LineHeight)
                 .FontWeight(style.Weight)
-                .Foreground(slot.Char is null ? c.ColorNeutralForeground4 : c.ColorNeutralForeground1);
+                .Foreground(slot.Char is null ? c.ColorNeutralForeground4 : c.ColorNeutralForeground1)
+                .Disabled(
+                    new PaintStyle
+                    {
+                        Background = c.ColorTransparentBackground,
+                        BorderPaint = c.ColorNeutralStrokeDisabled,
+                        Foreground = c.ColorNeutralForegroundDisabled,
+                    }
+                );
             if (!caret.IsNone)
             {
                 // Over the middle of the slot, as shadcn/ui's caret is (input-otp.tsx line 60), on whole pixels: a line of 1 at a half

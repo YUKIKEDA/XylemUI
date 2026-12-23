@@ -4517,3 +4517,14 @@ Reason:
 
 Rejected:
   - 実際に見える範囲の行だけを作り、箱の長さを、作った行の終わりに残りの数 × 見積もりを足した値にする（Avalonia 12.1.4 の `VirtualizingStackPanel.cs` 781 行目と 1389 行目）。行を作る数は抑えられるが、箱の長さが見積もりのままで、行の高さが見積もりと違うと、一覧の下の物の位置が、スクロールするたびに動く
+
+---
+
+## アナライザー XYLEM120 の `await using`
+
+Decision（Issue #1186、PR #1694 でオーナーが決定: https://github.com/YUKIKEDA/XylemUI/pull/1694#issuecomment-7986779292 ）:
+  `await using` を、資源の終わりで `DisposeAsync` を await するものとして数える。文の後と、宣言を含むブロックが閉じた後に書いた呼び出しを知らせる（設計書 §2.2「アナライザー」）。
+Reason:
+  `await using (Open()) { } _ = Box();` の `Box()` は、`DisposeAsync` を await した後の継続で走る。継続には今のスコープが無いので、要素の生成は `InvalidOperationException` を投げる。数えないと、この誤りがビルドで見つからない。
+Rejected:
+  - `await using` を数えない（A1 の実装の Grill、Issue #850 の形。「破棄はスコープの終わりに走る」としていたが、スコープの終わりは `await` で、その後に書いた呼び出しは継続で走る）

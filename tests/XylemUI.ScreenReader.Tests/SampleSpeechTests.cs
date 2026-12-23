@@ -977,13 +977,14 @@ public sealed class SampleSpeechTests
     }
 
     /// <summary>
-    /// Row B4's table reads each row the focus moves to by its cells' text, joined by the locale's separator (the ideographic comma
-    /// in ja, ", " in en), the empty cell left out, and no nameless data item for the header row (design §13.1, "Table", Issue
-    /// #1460 and the owner's decision on PR #1475).
+    /// Row B4's table, in the Fluent look (13c), reads each row the focus moves to by its cells' text, joined by the locale's
+    /// separator (the ideographic comma in ja, ", " in en), the empty cell left out, and no nameless data item for the header row
+    /// (design §13.1, "Table", Issue #1460 and the owner's decision on PR #1475): the theme's looks of the rows, the cells, and the
+    /// headers keep the names, the roles, and the positions.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - samples/Table: four files with the columns Name, Kind, and Size; the folder Reports has no size.
+    /// - samples/Table: a Fluent table of four files with the columns Name, Kind, and Size; the folder Reports has no size.
     /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
     ///
     /// Steps:
