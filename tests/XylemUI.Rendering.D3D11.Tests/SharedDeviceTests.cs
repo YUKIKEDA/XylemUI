@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using TerraFX.Interop.DirectX;
 using TerraFX.Interop.Windows;
 using XylemUI.Platform.Windows;
@@ -184,6 +185,53 @@ public sealed unsafe class SharedDeviceTests(UiThreadFixture ui)
 
             Assert.Equal(once, References(shared));
         });
+
+    /// <summary>
+    /// The Windows host makes one device for its windows: the second window it opens draws on the first one's, and compiles nothing.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A Windows host whose windows draw on WARP, with one hidden window; the threads that compile shaders ended.
+    ///
+    /// Steps:
+    /// - Open a second hidden window, and draw a rectangle in each.
+    ///
+    /// Expected:
+    /// - The two renderers hold the same device, and <c>D3DCompile</c> ran no more times than before the second. Each drew.
+    /// </remarks>
+    [Fact]
+    public void WindowsOfAHost_DrawOnOneDevice() =>
+        ui.Invoke(() =>
+        {
+            using var app = new Win32PlatformApp { UseWarp = true };
+            using var firstCore = new WindowCore(null, app.Settings, app.Clipboard, null, null, null);
+            using IPlatformWindow first = app.OpenWindow(firstCore, Hidden("first"));
+            D3D11Renderer firstRenderer = ((Win32PlatformWindow)first).Renderer;
+            Assert.True(SpinWait.SpinUntil(static () => StatedShaders.Compiling == 0, TimeSpan.FromSeconds(30)), "A thread still compiles a shader.");
+            int compiles = ShaderCompiler.Compiles;
+
+            using var secondCore = new WindowCore(null, app.Settings, app.Clipboard, null, null, null);
+            using IPlatformWindow second = app.OpenWindow(secondCore, Hidden("second"));
+            D3D11Renderer secondRenderer = ((Win32PlatformWindow)second).Renderer;
+            Draw(firstRenderer, Red, x: 0);
+            Draw(secondRenderer, Blue, x: 0);
+
+            Assert.True(compiles > 0);
+            Assert.Equal(compiles, ShaderCompiler.Compiles);
+            Assert.NotSame(firstRenderer, secondRenderer);
+            Assert.Equal((nint)DeviceOf(firstRenderer), (nint)DeviceOf(secondRenderer));
+
+            static WindowSpec Hidden(string title) =>
+                new()
+                {
+                    Title = title,
+                    Width = 200,
+                    Height = 100,
+                };
+        });
+
+    [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_device")]
+    private static extern ref ID3D11Device* DeviceOf(D3D11Renderer renderer);
 
     /// <summary>
     /// A renderer that cannot be made on a device others use throws, is not made on WARP in place of the device, and leaves no object
