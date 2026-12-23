@@ -314,7 +314,7 @@ public sealed unsafe class DirectWriteFontProvider : IFontProvider, IRetiringFon
 
     // The system collection's expiration event, which it owns: the wait handle made around it does not close it (dwrite_3.h,
     // IDWriteFontCollection3::GetExpirationEvent). Null when the collection has no such interface.
-    private WaitHandle? ExpirationEvent()
+    private EventWaitHandle? ExpirationEvent()
     {
         IDWriteFontCollection3* collection3;
         Guid iid = IID.IID_IDWriteFontCollection3;

@@ -38,7 +38,7 @@ public sealed class SystemFontChangeTests(UiThreadFixture ui) : IDisposable
             using var scene = new TextScene(_font, new GlyphAtlas(rasterizer), fonts);
             scene.Text.FontChanges.Attach(scene.Window);
             Element text = default;
-            scene.Mount(() => text = Text("nn"));
+            scene.Mount(() => text = Elements.Text("nn"));
             using Font retired = TestFont.Open();
             fonts.Retired.Add(retired);
             int builds = scene.Window.MainBuilds;
@@ -80,7 +80,7 @@ public sealed class SystemFontChangeTests(UiThreadFixture ui) : IDisposable
             using var fonts = new ChangingFonts(_font);
             using var scene = new TextScene(_font, fonts: fonts);
             scene.Text.FontChanges.Attach(scene.Window);
-            scene.Mount(() => Text("nn"));
+            scene.Mount(() => Elements.Text("nn"));
             scene.Window.SetVisible(false);
             using Font retired = TestFont.Open();
             fonts.Retired.Add(retired);
@@ -119,7 +119,7 @@ public sealed class SystemFontChangeTests(UiThreadFixture ui) : IDisposable
             using GlyphAtlas secondAtlas = new(new TestRasterizer());
             WindowFrames second = SecondWindow(first, secondAtlas);
             first.Text.FontChanges.Attach(second);
-            first.Mount(() => Text("nn"));
+            first.Mount(() => Elements.Text("nn"));
             using Font retired = TestFont.Open();
             fonts.Retired.Add(retired);
 
