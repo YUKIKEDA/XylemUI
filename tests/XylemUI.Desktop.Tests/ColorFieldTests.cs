@@ -201,6 +201,46 @@ public sealed class ColorFieldTests
         _ = scene.App.PumpAndSettle();
     }
 
+    /// <summary>
+    /// The hex field and each number field are named by what they edit, in the window locale's strings, when the app gives no name;
+    /// the app's name wins.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A hex field, a number field of each of the seven numbers, and a red field the app names "Custom", in the "en" locale.
+    ///
+    /// Steps:
+    /// - Read the fields' names.
+    ///
+    /// Expected:
+    /// - "Hex"; "Red", "Green", "Blue", "Hue", "Saturation", "Value", "Opacity", and "Custom".
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Fields_AreNamedByWhatTheyEdit()
+    {
+        var color = Signal.Create(new HsvColor(0, 1, 1));
+        await using Scene scene = await Scene.StartAsync(() =>
+            Column(
+                ColorHexField(color),
+                ColorNumberField(color, ColorComponent.Red),
+                ColorNumberField(color, ColorComponent.Green),
+                ColorNumberField(color, ColorComponent.Blue),
+                ColorNumberField(color, ColorComponent.Hue),
+                ColorNumberField(color, ColorComponent.Saturation),
+                ColorNumberField(color, ColorComponent.Value),
+                ColorNumberField(color, ColorComponent.Alpha),
+                ColorNumberField(color, ColorComponent.Red).Accessible(new AccessibilityInfo { Name = "Custom" })
+            )
+        );
+
+        string? hex = scene.App.AccessibilityOf(scene.Field(SemanticsRole.Edit)).Name;
+        IEnumerable<string?> numbers = scene.App.FindByRole(SemanticsRole.SpinButton).Select(e => scene.App.AccessibilityOf(e).Name);
+
+        Assert.Equal("Hex", hex);
+        Assert.Equal(["Red", "Green", "Blue", "Hue", "Saturation", "Value", "Opacity", "Custom"], numbers);
+    }
+
     private sealed class Scene : IAsyncDisposable
     {
         private Scene(HeadlessApp app) => App = app;

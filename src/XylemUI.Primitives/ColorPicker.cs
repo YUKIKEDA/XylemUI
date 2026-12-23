@@ -123,6 +123,7 @@ public static partial class Primitive
         RequireScope(nameof(ColorNumberField));
         Signal<double?> number = Signal.Create<double?>(ComponentOf(color.Peek(), component));
         Bind(color, number, c => ComponentOf(c, component), (c, n) => n is { } value ? WithComponent(c, component, value) : c);
+        IReadOnlySignal<PrimitiveStrings> strings = PrimitiveStrings.Use();
         return NumberBox(
             number,
             new NumberBoxOptions
@@ -137,6 +138,17 @@ public static partial class Primitive
                 Step = 1,
                 Wrap = component == ColorComponent.Hue,
                 SpinButtons = false,
+                DefaultName = () =>
+                    component switch
+                    {
+                        ColorComponent.Red => strings.Get().ColorChannelRedLabel,
+                        ColorComponent.Green => strings.Get().ColorChannelGreenLabel,
+                        ColorComponent.Blue => strings.Get().ColorChannelBlueLabel,
+                        ColorComponent.Hue => strings.Get().ColorChannelHueLabel,
+                        ColorComponent.Saturation => strings.Get().ColorChannelSaturationLabel,
+                        ColorComponent.Value => strings.Get().ColorChannelValueLabel,
+                        _ => strings.Get().ColorChannelAlphaLabel,
+                    },
             }
         );
     }
@@ -174,11 +186,12 @@ public static partial class Primitive
         });
     }
 
-    // A channel as a slider shows it: degrees, or whole percent.
+    // A channel as a slider shows it: degrees, or whole percent. A hue from 359.5 rounds to 360, which is 0 on the circle and past the
+    // slider's maximum of 359, as the number field shows it.
     private static double ChannelOf(HsvColor color, ColorChannel channel) =>
         channel switch
         {
-            ColorChannel.Hue => Math.Round(color.Hue),
+            ColorChannel.Hue => Math.Round(color.Hue) % 360,
             ColorChannel.Saturation => Math.Round(color.Saturation * 100),
             ColorChannel.Value => Math.Round(color.Value * 100),
             _ => Math.Round(color.Alpha * 100),
@@ -417,7 +430,9 @@ public static partial class Primitive
             }
         }
 
-        // The three layers of the default look, which fill the area; the hue's layer follows the color's hue.
+        // The three layers of the default look, which fill the area; the hue's layer follows the color's hue. The layers are placed
+        // over the look and give it no size, so the look is at least 300 by 300, Fluent v9's minimum (useColorAreaStyles.styles.ts
+        // lines 33 and 34), and grows to the size the app gives the area.
         private static Element DefaultLook(Signal<HsvColor> color)
         {
             Computed<Paint> hue = Computed.Create<Paint>(() => new HsvColor(color.Get().Hue, 1, 1).ToColor());
@@ -425,6 +440,9 @@ public static partial class Primitive
                     Box().Absolute(0, 0, 0, 0).Background(ColorDefaults.AreaWhite),
                     Box().Absolute(0, 0, 0, 0).Background(ColorDefaults.AreaBlack)
                 )
+                .MinWidth(300)
+                .MinHeight(300)
+                .FlexGrow(1)
                 .Background(hue);
         }
 
@@ -557,8 +575,14 @@ public static partial class Primitive
             (_color, _alpha) = (color, options.IncludeAlpha);
             _shown = color.Peek().ToColor();
             _text = Signal.Create(HexOf(_shown, _alpha));
-            Element = TextField(_text, new TextFieldOptions { OnSubmit = _ => Read(), MaxLength = 9 })
-                .On(FocusEventKind.FocusOut, EventPhase.Bubble, (in FocusEvent _) => Read());
+            IReadOnlySignal<PrimitiveStrings> strings = PrimitiveStrings.Use();
+            var settings = new TextFieldOptions
+            {
+                OnSubmit = _ => Read(),
+                MaxLength = 9,
+                DefaultName = () => strings.Get().ColorHexLabel,
+            };
+            Element = TextField(_text, settings).On(FocusEventKind.FocusOut, EventPhase.Bubble, (in FocusEvent _) => Read());
 
             // The text is written again only when the color's 8-bit channels change, so a drag in the area allocates no text.
             _ = Effect.Create(() =>

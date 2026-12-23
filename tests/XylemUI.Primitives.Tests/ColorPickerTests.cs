@@ -297,6 +297,62 @@ public sealed class ColorPickerTests
     }
 
     /// <summary>
+    /// The area's default look is at least 300 by 300, as Fluent v9's, and fills the size the app gives the area.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An area with the default look, and an area with the default look that the app makes 400 by 350.
+    ///
+    /// Steps:
+    /// - Read the areas' bounds.
+    ///
+    /// Expected:
+    /// - 300 by 300; 400 by 350.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task AreaDefaultLook_IsAtLeast300Square_AndFillsTheArea()
+    {
+        var color = Signal.Create(new HsvColor(0, 1, 1));
+        Element small = default;
+        Element large = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () => Column(Row(small = ColorArea(color)), Row(large = ColorArea(color).Width(400).Height(350))),
+            new HeadlessOptions { Width = 800, Height = 800 }
+        );
+        _ = app.PumpAndSettle();
+
+        Rect first = app.AccessibilityOf(small).Bounds;
+        Rect second = app.AccessibilityOf(large).Bounds;
+
+        Assert.Equal((300f, 300f), (first.Width, first.Height));
+        Assert.Equal((400f, 350f), (second.Width, second.Height));
+    }
+
+    /// <summary>
+    /// A hue that rounds to 360 is 0 on the hue slider, inside its range of 0 to 359.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A hue slider of the hue 359.7, the hue of #FF0001.
+    ///
+    /// Steps:
+    /// - Read the slider's value.
+    ///
+    /// Expected:
+    /// - 0.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task HueSlider_ShowsAHueThatRoundsTo360AsZero()
+    {
+        var color = Signal.Create(new HsvColor(359.7f, 1, 1));
+        await using Scene scene = await Scene.StartAsync(color);
+
+        Assert.Equal(0.0, scene.App.AccessibilityOf(scene.SliderThumb).Range!.Value.Value);
+    }
+
+    /// <summary>
     /// A channel that is no value of the enumeration is refused.
     /// </summary>
     /// <remarks>
