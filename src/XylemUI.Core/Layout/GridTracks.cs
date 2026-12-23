@@ -92,8 +92,9 @@ public enum Repeat : byte
 }
 
 /// <summary>
-/// One entry of a grid's track list (design §3.3, CSS Grid §7.2): a track, the names of the line between two tracks, or a
-/// track list repeated a number of times (<c>repeat()</c>). A <see cref="TrackSize"/> converts to one.
+/// One entry of a grid's track list (design §3.3, CSS Grid §7.2): a track, the names of the line between two tracks, a
+/// track list repeated a number of times (<c>repeat()</c>), or the mark of a subgrid (<see cref="Track.Subgrid"/>). A
+/// <see cref="TrackSize"/> converts to one.
 /// </summary>
 public readonly record struct GridTrack
 {
@@ -115,9 +116,11 @@ public readonly record struct GridTrack
         int count,
         Repeat? auto,
         ImmutableArray<int> lineNames = default,
-        ImmutableArray<ImmutableArray<int>> repeatedNames = default
+        ImmutableArray<ImmutableArray<int>> repeatedNames = default,
+        ImmutableArray<GridTrack> subgridNames = default
     )
     {
+        SubgridNames = subgridNames;
         Single = single;
         Repeated = repeated;
         Count = count;
@@ -141,6 +144,23 @@ public readonly record struct GridTrack
     /// Gets a value indicating whether the entry names a line rather than giving tracks.
     /// </summary>
     internal bool IsLine => !LineNames.IsDefault;
+
+    /// <summary>
+    /// Gets the line names of a subgrid's entry: <see cref="Track.Line"/> entries, one line each, and repetitions of them; default
+    /// for an entry that is not one.
+    /// </summary>
+    internal ImmutableArray<GridTrack> SubgridNames { get; }
+
+    /// <summary>
+    /// Gets a value indicating whether the entry makes its axis use the parent grid's tracks (<see cref="Track.Subgrid"/>).
+    /// </summary>
+    internal bool IsSubgrid => !SubgridNames.IsDefault;
+
+    /// <summary>
+    /// Gets a value indicating whether the entry repeats line names alone (<c>&lt;name-repeat&gt;</c>, CSS Grid 2 §7.2.3.1), which
+    /// only a subgrid's line names take: <see cref="RepeatedNames"/> holds one list for each line of a repetition.
+    /// </summary>
+    internal bool IsNameRepeat => IsRepeat && Repeated.IsEmpty;
 
     /// <summary>
     /// Gets the track of an entry that is not a repetition.
@@ -194,25 +214,39 @@ public readonly record struct GridTrack
     internal static GridTrack Line(ImmutableArray<int> names) => new(default, default, 0, null, names);
 
     /// <summary>
-    /// Returns a repetition of <paramref name="items"/>: tracks, and the names of the lines between and around them.
+    /// Returns the entry of a subgrid with its line names.
+    /// </summary>
+    /// <param name="names">The line entries and the repetitions of line entries.</param>
+    /// <returns>The entry.</returns>
+    internal static GridTrack Subgrid(ImmutableArray<GridTrack> names) => new(default, default, 0, null, default, default, names);
+
+    /// <summary>
+    /// Returns a repetition of <paramref name="items"/>: tracks, and the names of the lines between and around them; or, with
+    /// line entries alone, a repetition of line names (<see cref="IsNameRepeat"/>), each entry one line.
     /// </summary>
     /// <param name="count">The number of repetitions, or 0 for an automatic one.</param>
     /// <param name="auto">How an automatic repetition repeats; <see langword="null"/> for a count.</param>
-    /// <param name="items">The tracks and lines, at least one track and no repetition.</param>
+    /// <param name="items">The tracks and lines, at least one, and no repetition.</param>
     /// <param name="parameter">The name of the parameter that holds the items.</param>
     /// <returns>The entry.</returns>
-    /// <exception cref="ArgumentException"><paramref name="items"/> has no track (nothing, or line entries alone), or a repetition.</exception>
+    /// <exception cref="ArgumentException"><paramref name="items"/> is empty, holds a repetition or a subgrid, or holds line
+    /// entries alone in an <c>auto-fit</c> repetition.</exception>
     internal static GridTrack Repeat(int count, Repeat? auto, ReadOnlySpan<GridTrack> items, string parameter)
     {
+        if (items.IsEmpty)
+        {
+            throw new ArgumentException("A repetition repeats at least one track or line.", parameter);
+        }
+
         var tracks = ImmutableArray.CreateBuilder<TrackSize>();
         var names = ImmutableArray.CreateBuilder<ImmutableArray<int>>();
         var pending = ImmutableArray.CreateBuilder<int>();
         bool anyName = false;
         foreach (GridTrack item in items)
         {
-            if (item.IsRepeat)
+            if (item.IsRepeat || item.IsSubgrid)
             {
-                throw new ArgumentException("A repetition repeats tracks and lines, not another repetition.", parameter);
+                throw new ArgumentException("A repetition repeats tracks and lines, not another repetition or a subgrid.", parameter);
             }
 
             if (item.IsLine)
@@ -229,7 +263,19 @@ public readonly record struct GridTrack
 
         if (tracks.Count == 0)
         {
-            throw new ArgumentException("A repetition repeats at least one track.", parameter);
+            // Line names alone: each entry names one line of its own (CSS Grid 2 §7.2.3.1), and only a subgrid takes them.
+            if (auto == XylemUI.Repeat.AutoFit)
+            {
+                throw new ArgumentException("A repetition of line names alone repeats a count of times or AutoFill.", parameter);
+            }
+
+            var lines = ImmutableArray.CreateBuilder<ImmutableArray<int>>(items.Length);
+            foreach (GridTrack item in items)
+            {
+                lines.Add(item.LineNames);
+            }
+
+            return new GridTrack(default, [], count, auto, default, lines.MoveToImmutable());
         }
 
         names.Add(pending.ToImmutable());
@@ -329,13 +375,15 @@ public static class Track
     /// Returns an entry of a track list that repeats <paramref name="tracks"/> <paramref name="count"/> times
     /// (<c>repeat()</c>, CSS Grid §7.2.3). <see cref="Line"/> entries among the tracks name their lines in each repetition
     /// (<c>repeat(2, [a] 40px [b])</c>); the names after the last track and before the first fall on the same line between two
-    /// repetitions.
+    /// repetitions. With <see cref="Line"/> entries alone, it repeats line names, each entry one line, and only the line names
+    /// of <see cref="Subgrid"/> take it (<c>repeat(2, [a] [b])</c>, CSS Grid 2 §7.2.3.1): <see cref="Elements.Grid"/> throws
+    /// for one in a track list.
     /// </summary>
     /// <param name="count">The number of repetitions, from 1 to 10,000.</param>
-    /// <param name="tracks">The tracks to repeat, at least one, and <see cref="Line"/> entries between and around them.</param>
+    /// <param name="tracks">The tracks to repeat and <see cref="Line"/> entries between and around them; at least one entry.</param>
     /// <returns>The entry.</returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="count"/> is below 1 or above 10,000.</exception>
-    /// <exception cref="ArgumentException"><paramref name="tracks"/> has no track (nothing, or <see cref="Line"/> entries alone), or a repetition.</exception>
+    /// <exception cref="ArgumentException"><paramref name="tracks"/> is empty, or holds a repetition or a subgrid.</exception>
     public static GridTrack Repeat(int count, params ReadOnlySpan<GridTrack> tracks) =>
         count is < 1 or > MaxTracks
             ? throw new ArgumentOutOfRangeException(nameof(count), count, "A repetition repeats its tracks from 1 to 10,000 times.")
@@ -346,17 +394,52 @@ public static class Track
     /// (<c>repeat(auto-fill)</c> and <c>repeat(auto-fit)</c>, CSS Grid §7.2.3.2): its size, else its maximum size, else its
     /// minimum size. A track list takes one such entry, and each of its tracks then needs a length or a percentage as its
     /// minimum or its maximum; a track list that breaks either is ignored, as CSS ignores it. <see cref="Line"/> entries among
-    /// the tracks name their lines in each repetition (<c>repeat(auto-fill, [col] 40px [col-end])</c>).
+    /// the tracks name their lines in each repetition (<c>repeat(auto-fill, [col] 40px [col-end])</c>). With
+    /// <see cref="Line"/> entries alone and <see cref="XylemUI.Repeat.AutoFill"/>, it repeats line names until they fill a
+    /// subgrid's lines, and only the line names of <see cref="Subgrid"/> take it (CSS Grid 2 §7.2.3.2).
     /// </summary>
     /// <param name="repeat">How it repeats.</param>
-    /// <param name="tracks">The tracks to repeat, at least one, and <see cref="Line"/> entries between and around them.</param>
+    /// <param name="tracks">The tracks to repeat and <see cref="Line"/> entries between and around them; at least one entry.</param>
     /// <returns>The entry.</returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="repeat"/> is not a value of <see cref="XylemUI.Repeat"/>.</exception>
-    /// <exception cref="ArgumentException"><paramref name="tracks"/> has no track (nothing, or <see cref="Line"/> entries alone), or a repetition.</exception>
+    /// <exception cref="ArgumentException"><paramref name="tracks"/> is empty, holds a repetition or a subgrid, or holds
+    /// <see cref="Line"/> entries alone with <see cref="XylemUI.Repeat.AutoFit"/>.</exception>
     public static GridTrack Repeat(Repeat repeat, params ReadOnlySpan<GridTrack> tracks) =>
         repeat is not (XylemUI.Repeat.AutoFill or XylemUI.Repeat.AutoFit)
             ? throw new ArgumentOutOfRangeException(nameof(repeat), repeat, "An automatic repetition is AutoFill or AutoFit.")
             : GridTrack.Repeat(0, repeat, tracks, nameof(tracks));
+
+    /// <summary>
+    /// Returns the track list entry that makes an axis of a grid use the tracks it spans in its parent grid (<c>subgrid</c>,
+    /// CSS Grid 2 §9, design §3.3): sibling subgrids then line up, as the keys of a list of keys and values do. It is the only
+    /// entry of its track list. Its items size the parent's tracks with the subgrid's margin, border, and padding at its edges
+    /// added to theirs, and a gap it does not set is the parent's. Where the parent is not a grid or the subgrid is absolutely
+    /// positioned, the axis has no explicit tracks.
+    /// </summary>
+    /// <param name="lineNames">The names of the subgrid's lines, from its first: <see cref="Line"/> entries, one line each, and
+    /// repetitions of them (<see cref="Repeat(int, ReadOnlySpan{GridTrack})"/>, and one <see cref="Repeat(XylemUI.Repeat,
+    /// ReadOnlySpan{GridTrack})"/> with <see cref="XylemUI.Repeat.AutoFill"/>). Names past the subgrid's last line are dropped.
+    /// The lines also take the names the parent gives them.</param>
+    /// <returns>The entry.</returns>
+    /// <exception cref="ArgumentException"><paramref name="lineNames"/> holds a track, a repetition of tracks, a subgrid, or more
+    /// than one automatic repetition.</exception>
+    public static GridTrack Subgrid(params ReadOnlySpan<GridTrack> lineNames)
+    {
+        int automatic = 0;
+        foreach (GridTrack entry in lineNames)
+        {
+            if (!entry.IsLine && !entry.IsNameRepeat)
+            {
+                throw new ArgumentException("A subgrid's line names are Line entries and repetitions of them.", nameof(lineNames));
+            }
+
+            automatic += entry.IsAutoRepeat ? 1 : 0;
+        }
+
+        return automatic > 1
+            ? throw new ArgumentException("A subgrid's line names take one automatic repetition at most.", nameof(lineNames))
+            : GridTrack.Subgrid([.. lineNames]);
+    }
 
     /// <summary>
     /// Returns an entry of a track list that names the line between the tracks before and after it (<c>[name]</c>, CSS Grid

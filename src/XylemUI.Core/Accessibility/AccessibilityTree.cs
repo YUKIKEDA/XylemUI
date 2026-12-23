@@ -1744,8 +1744,9 @@ internal sealed class AccessibilityTree(UiTree tree)
         // The app's place and count win over a virtualized list's (design §4.4.1, "Level, place, and count"). A list that nests its
         // rows counts them in their sets: the list's functions give a row's place and the count a row's or the list's node holds.
         // The lists are looked up only when the information leaves a value out.
-        int position = info is { PositionInSet: > 0 } ? info.PositionInSet - 1 : -1;
-        int size = info is { SizeOfSet: > 0 } ? info.SizeOfSet : -1;
+        (int place, int count) = tree.AccessibilityPlaceOf(handle);
+        int position = (info is { PositionInSet: > 0 } ? info.PositionInSet : place) - 1;
+        int size = CountOrNone(info is { SizeOfSet: > 0 } ? info.SizeOfSet : count);
         (bool placeFromList, bool countFromList) = (false, false);
         if (position < 0 || size < 0)
         {
