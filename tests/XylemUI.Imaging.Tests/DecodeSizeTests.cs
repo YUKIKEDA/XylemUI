@@ -1,3 +1,7 @@
+using System.Buffers.Binary;
+using System.IO.Compression;
+using System.Text;
+
 namespace XylemUI.Imaging.Tests;
 
 // Decoding to a size (design §5.0.4, "Decoding size", IM1's Grill, Q16 to Q19): the size taken from the one or two sides asked for,
@@ -251,6 +255,33 @@ public sealed class DecodeSizeTests
     }
 
     /// <summary>
+    /// An ICO that holds only a PNG of 256 × 256, the entry icon files store as a PNG, is shrunk to the size asked for (Issue #1179).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An ICO made here of one entry, a 256 × 256 PNG of one opaque blue.
+    ///
+    /// Steps:
+    /// - Read it at 64 × 64 with sides up to 1,024; then with sides up to 128.
+    ///
+    /// Expected:
+    /// - 64 × 64 of that blue. The entry over the limit is refused.
+    /// </remarks>
+    [Fact]
+    public void TryDecodeTo_IcoOfOnePng_ShrinksIt()
+    {
+        byte[] png = BluePng(256);
+        byte[] ico = [0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 1, 0, 32, 0, .. BitConverter.GetBytes(png.Length), .. BitConverter.GetBytes(22), .. png];
+        var decoder = new ImageDecoder();
+
+        Assert.True(decoder.TryDecodeTo(ico, 64, 64, 1024, out byte[]? pixels, out int width, out int height));
+
+        Assert.Equal((64, 64, 64 * 64 * 4), (width, height, pixels!.Length));
+        Assert.All(Enumerable.Range(0, 64 * 64), i => Assert.Equal(0xFF0000FF, BitConverter.ToUInt32(pixels, i * 4)));
+        Assert.False(decoder.TryDecodeTo(ico, 64, 64, 128, out _, out _, out _));
+    }
+
+    /// <summary>
     /// A bitmap entry of an ICO whose header says a size past the entry's bytes is refused without throwing (Issue #1179): the size
     /// is any 32-bit number, read as an unsigned one.
     /// </summary>
@@ -278,6 +309,49 @@ public sealed class DecodeSizeTests
 
         Assert.False(decoder.TryDecodeTo(ico, 16, 16, 1024, out _, out _, out _));
         Assert.False(decoder.TryDecode(ico, 1024, out _, out _));
+    }
+
+    // A square PNG of 8-bit RGBA, all of one opaque blue.
+    private static byte[] BluePng(int side)
+    {
+        byte[] header = new byte[13];
+        BinaryPrimitives.WriteInt32BigEndian(header, side);
+        BinaryPrimitives.WriteInt32BigEndian(header.AsSpan(4), side);
+        header[8] = 8;
+        header[9] = 6;
+
+        // Each row starts with its filter, 0 for none.
+        byte[] row = [0, .. Enumerable.Repeat<byte[]>([0, 0, 255, 255], side).SelectMany(static pixel => pixel)];
+        using var data = new MemoryStream();
+        using (var zlib = new ZLibStream(data, CompressionLevel.Optimal, leaveOpen: true))
+        {
+            for (int y = 0; y < side; y++)
+            {
+                zlib.Write(row);
+            }
+        }
+
+        return [0x89, .. "PNG\r\n"u8, 0x1A, 0x0A, .. Chunk("IHDR", header), .. Chunk("IDAT", data.ToArray()), .. Chunk("IEND", [])];
+    }
+
+    // A chunk of a PNG: its length, type, data, and the CRC-32 of the type and the data.
+    private static byte[] Chunk(string type, byte[] data)
+    {
+        byte[] checkedBytes = [.. Encoding.ASCII.GetBytes(type), .. data];
+        uint crc = uint.MaxValue;
+        foreach (byte value in checkedBytes)
+        {
+            crc ^= value;
+            for (int bit = 0; bit < 8; bit++)
+            {
+                crc = (crc & 1) != 0 ? (crc >> 1) ^ 0xEDB88320 : crc >> 1;
+            }
+        }
+
+        byte[] ends = new byte[8];
+        BinaryPrimitives.WriteInt32BigEndian(ends, data.Length);
+        BinaryPrimitives.WriteUInt32BigEndian(ends.AsSpan(4), ~crc);
+        return [.. ends[..4], .. checkedBytes, .. ends[4..]];
     }
 
     // An ICO of square 32-bit bitmap entries, each of one color (0xAARRGGBB), with an AND mask of zeros.
