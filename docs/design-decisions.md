@@ -4545,6 +4545,73 @@ Rejected:
   - 不透明度を出さない時に、16 進の欄で打った色を不透明にする（WinUI の形。`ColorPicker.cpp` 990 行目で 6 桁として読み、1001 行目で透明度を 1 にする）。テーマから Primitive の欄に internal の設定を渡して切り替える案も、この形と一緒に退けた
   - 色の面と、RGB と HSV を切り替える欄を、読み上げで「色」/ Color と「色の表し方」/ Color format と呼ぶ。WinUI の ColorPicker と違う言葉になる。「カラー ピッカー」/ Color picker と「カラー モデル」/ Color model をオーナーが選んだ（[2026-12-23 の決定](https://github.com/YUKIKEDA/XylemUI/pull/1632#issuecomment-7979978462)）
 
+## 色の選択・TreeSelect・Transfer・ShortcutInput・表の細部（行 B2b と行 B4、2026-12-23）
+
+Decision（オーナーが推奨の案を選んで決定。記録は [Issue #1595 のコメント 7994891644](https://github.com/YUKIKEDA/XylemUI/issues/1595#issuecomment-7994891644)、[Issue #1595 のコメント 7994938836](https://github.com/YUKIKEDA/XylemUI/issues/1595#issuecomment-7994938836)、[Issue #1595 のコメント 7995314811](https://github.com/YUKIKEDA/XylemUI/issues/1595#issuecomment-7995314811)、[Issue #1095 のコメント 7995362930](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7995362930)、[PR #1576 のコメント 7996899752](https://github.com/YUKIKEDA/XylemUI/pull/1576#issuecomment-7996899752)、[PR #1679 のコメント 7996960133](https://github.com/YUKIKEDA/XylemUI/pull/1679#issuecomment-7996960133)）:
+  - 色の面の既定の大きさは 300 × 300 で、単体で置く `Fluent.ColorArea` は、アプリがそれより小さくできる。`Fluent.ColorPicker` の中では 300 が下限のまま。
+  - TreeSelect で検索の間に親をチェックすると、検索で隠れた子孫にもチェックを付ける。
+  - 不透明度の欄は数だけを書き、「%」を付けない。
+  - ShortcutInput は、指定が無ければ、続けて押すキーを 3 つまで記録する。
+  - TreeSelect を開いた時、値が閉じた節の下にあれば、祖先を開いて値の行を見せる。
+  - 色の名前は、彩度 15% 未満の色を、明度の 15・40・65・85% で黒・暗い灰色・灰色・明るい灰色・白に分ける。
+  - Transfer で、見えている項目に使えるものが無い一覧では、「すべて」のチェックを押せなくする。
+  - 表の列の幅のつまみをドラッグしている間の線は、Fluent 2 の太い線の `colorNeutralStrokeAccessible` で描く。
+  - 「…」で切る時は、「…」の幅を空けて、入るだけ多くの文字を残す。
+  - ShortcutInput の Fluent の見た目は、検索の欄と同じ箱で、右端にボタンを 1 つ出す今の形にする。
+  - 使えない色の部品は、つまみだけを灰色にし、色の面とレールの色は残す（[Issue #1595 のコメント 7995415039](https://github.com/YUKIKEDA/XylemUI/issues/1595#issuecomment-7995415039)）。
+  - 開いているメニューバーの項目にポインタが乗っても、地は開いている時の色のままにする（[Issue #1324 のコメント 7995413524](https://github.com/YUKIKEDA/XylemUI/issues/1324#issuecomment-7995413524)）。
+  - 「…」で切った文字では、「…」を、隠れた範囲の全体として選べる 1 つの文字として扱う（[PR #1576 のコメント 7995415737](https://github.com/YUKIKEDA/XylemUI/pull/1576#issuecomment-7995415737)）。
+
+Reason:
+  - Ant Design の TreeSelect は、絞る前の木の全体でチェックをつなぐ（rc-tree-select v5.27.0 の `TreeSelect.tsx` 228 行目）。
+  - Fluent v9 の 300 は最小の大きさで（`useColorAreaStyles.styles.ts` 33〜34 行目）、狭い場所に置けない。
+  - 不透明度は 0〜100 の数で、「%」を欄の文字に入れると、打つ時の決まりが NumberBox の規則から外れる。
+  - zed のキーを記録する欄も 3 つまでである（`keystroke_input.rs` 71 行目）。
+  - 祖先を開かないと、値の行が見えない。
+  - 灰色の区切りは、どの上流にも無い。
+  - 「すべて」を押して働く相手は、見えている項目だけである。
+  - WinUI のつまみの線は `ControlStrongStrokeColorDefault`（`ResizeGripper_themeresources.xaml` 15 行目）で、Fluent 2 の太い線に当たる。
+  - 「…」の幅を空ける形: 最後に見える文字が「…」に隠れない。Avalonia の `TextEllipsisHelper.cs` 24・38 行目も、記号の幅を先に引いて文字を測る。
+  - ShortcutInput: Fluent v9 と WinUI にこの部品は無く、オーナーはライトとハイコントラストの golden を見て決めた。
+  - 使えない色の部品: Fluent v9 には使えない時の見た目が無く、WinUI はつまみを `ControlStrongFillColorDisabled` で塗る（`ColorPicker_themeresources.xaml` 8 行目）。`Fluent.Slider` の使えない時と同じ形になる。
+  - 開いているメニューバーの項目: §2.13 の疑似状態を重ねる順に従い、メニューのアンカーや選択の箱の Open とそろえる。WinUI の `MenuBarItem.cpp` は、押下とホバーを開いているより先に見る。
+  - 「…」で切った文字: コピーで隠れた部分も含めることは決定済みで、選ぶ範囲もそれにそろう。
+
+Rejected:
+  - 色の面の 300 を最小にする（Fluent v9）。
+  - 検索で見えている子だけにチェックを付ける。
+  - 不透明度の欄に「%」を付ける（WinUI の `ColorPicker.cpp` 624 行目）。
+  - ShortcutInput の既定を、2 つまでか 1 つだけにする。
+  - TreeSelect を開いた時に祖先を開かず、最初の行に置く（rc-tree-select の `OptionList.tsx` 97〜102 行目）。
+  - 灰色の区切りを 15・38・62・85% にする。
+  - Transfer の「すべて」を、隠れた項目も数えて押せるままにする（Ant 5.29.3 の `transfer/list.tsx` 265 行目）。
+  - つまみの線を、ふつうの線の `colorNeutralStroke1` にする。
+  - 「…」を、箱の幅いっぱいに残した文字の末尾に重ねる。
+  - ShortcutInput を zed に近い形にする（箱の中に記録中の印といくつかのボタン。`keystroke_input.rs` 478・530〜532 行目）。
+  - 使えない色の部品の全体を薄くする。
+  - 開いているメニューバーの項目にポインタが乗ったら、乗っている時の色に変える（WinUI）。
+  - 「…」を選べない場所にする。
+
+## 色のスライダー・トレイ・通知・開発者の道具の名前（2026-12-23）
+
+Decision（オーナーが推奨の案を選んで決定。記録は [Issue #1595 のコメント 7996461398](https://github.com/YUKIKEDA/XylemUI/issues/1595#issuecomment-7996461398)、[Issue #164 のコメント 7996495756](https://github.com/YUKIKEDA/XylemUI/issues/164#issuecomment-7996495756)、[Issue #164 のコメント 7996496481](https://github.com/YUKIKEDA/XylemUI/issues/164#issuecomment-7996496481)、[Issue #171 のコメント 7996498192](https://github.com/YUKIKEDA/XylemUI/issues/171#issuecomment-7996498192)）:
+  - 色のスライダーが動かすもの（色相・彩度・明度・不透明度）の型は `HsvChannel` にする。
+  - トレイのアイコンは、関数 `SetIcon(icon, highContrastIcon)` と `SetToolTip` で変える。
+  - 通知の型の名前は `AppNotification` と `NotificationActivation` にする。
+  - 開発者の道具の設定の 2 つの項目は `OpenKey` と `AllowConnections` にする。
+
+Reason:
+  - `ColorChannel` は 4 つ、`ColorComponent` は赤・緑・青も含む 7 つで、名前だけでは見分けられない。WinUI はスライダーの側を `ColorPickerHsvChannel` と呼ぶ（`ColorPickerSlider.idl` 11 行目）。
+  - `SetIcon` は、ふつうの絵とハイコントラストの絵を一度に受け取る。
+  - Windows App SDK も `AppNotification` と `AppNotificationActivatedEventArgs` である（`AppNotifications.idl` 13・83 行目）。XylemUI の受け口の名前は `NotificationActivated` である。
+  - F12 のキーを、Avalonia の `Gesture` の語ではなく、何をするキーかで呼ぶ。
+
+Rejected:
+  - スライダーで動かすものの型を `ColorChannel` のままにする。
+  - トレイのアイコンをプロパティ `Icon` と `ToolTip` で変える（Avalonia の `TrayIcon.cs` の `Icon` と `ToolTipText`）。
+  - 通知の 2 つの型の両方に App を付ける。
+  - 開いて閉じるキーの項目を `Gesture` にする（Avalonia 11.3.0 の `DevToolsOptions.cs` 15 行目）。
+
 ## OS の統合（行 D6）
 
 Decision（2026-12-23 にオーナーが決定。問い 1〜8 は [Issue #164 のコメント 7975442041](https://github.com/YUKIKEDA/XylemUI/issues/164#issuecomment-7975442041)、問い 9〜12 は [コメント 7975609777](https://github.com/YUKIKEDA/XylemUI/issues/164#issuecomment-7975609777)）:
