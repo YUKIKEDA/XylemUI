@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <script src="../../scripts/gentest/test_helper.js"></script>
+  <link rel="stylesheet" type="text/css" href="../../scripts/gentest/test_base_style.css">
+  <title>
+    A hypothetical item spans every empty auto track up to the edge
+  </title>
+</head>
+<body>
+
+<div id="test-root" style="display: grid; grid-template-columns: auto auto auto auto auto; grid-auto-rows: 20px;">
+  <div style="display: grid; grid-column: 1 / span 5; grid-template-columns: subgrid; padding-left: 25px; padding-right: 9px;">
+    <div style="grid-column: 3; width: 20px;"></div>
+  </div>
+</div>
+
+</body>
+</html>

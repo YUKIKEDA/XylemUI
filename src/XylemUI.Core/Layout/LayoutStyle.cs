@@ -310,7 +310,14 @@ internal readonly record struct LayoutStyle
         && OverflowX == Overflow.Visible
         && OverflowY == Overflow.Visible
         && Position == Position.Relative
-        && !Hidden;
+        && !Hidden
+        && !IsSubgrid;
+
+    /// <summary>
+    /// Gets a value indicating whether the node is a grid with an axis that uses its parent grid's tracks
+    /// (<see cref="Track.Subgrid"/>, P02f2).
+    /// </summary>
+    public bool IsSubgrid => Algorithm is LayoutAlgorithm.Grid { Props: var props } && (props.SubgridColumns || props.SubgridRows);
 
     /// <summary>
     /// Gets a value indicating whether the box has no size, limit, aspect ratio, margin, padding, or border of its own: every

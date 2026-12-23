@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <script src="../../scripts/gentest/test_helper.js"></script>
+  <link rel="stylesheet" type="text/css" href="../../scripts/gentest/test_base_style.css">
+  <title>
+    An absolutely positioned child of a subgrid takes the area its lines give
+  </title>
+</head>
+<body>
+
+<div id="test-root" style="display: grid; grid-template-columns: 30px 40px 50px; grid-auto-rows: 20px;">
+  <div style="display: grid; grid-column: 2 / span 2; grid-template-columns: subgrid; padding-left: 5px;">
+    <div style="position: absolute; grid-column: 2; top: 0; bottom: 0; left: 0; right: 0;"></div>
+  </div>
+</div>
+
+</body>
+</html>
