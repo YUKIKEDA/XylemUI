@@ -102,9 +102,10 @@ public sealed partial class DisplayList
         ReadOnlySpan<HitTestEntry> entries = HitEntries;
         for (int i = entries.Length - 1; i >= 0; i--)
         {
-            if (Holds(entries[i], physicalPoint))
+            ref readonly HitTestEntry entry = ref entries[i];
+            if (Holds(entry, physicalPoint))
             {
-                return entries[i].Node;
+                return entry.Node;
             }
         }
 
@@ -142,30 +143,56 @@ public sealed partial class DisplayList
         : !float.IsFinite(height) || height < 0 ? nameof(height)
         : null;
 
+    // The rectangle is tried first: a point outside it misses whatever the region's corners and clips are, so a point of a window reads
+    // the radii and the clips of only the few regions whose rectangle holds it (row HT1).
     private bool Holds(in HitTestEntry entry, Vector2 point)
     {
-        Vector2 local = point;
-        if (entry.State >= 0)
+        if (entry.State < 0)
         {
-            StateRecord state = _scopes!.States[entry.State];
-            if (!InClips(state, point))
+            return !IsOutsideRectangle(entry, point) && HoldsInside(entry, point, point);
+        }
+
+        // A transform that flattens the plane has no inverse, and nothing inside it is seen (row R4d).
+        Vector2 local = point;
+        ref readonly Matrix3x2 transform = ref _scopes!.States[entry.State].Transform;
+        if (!transform.IsIdentity)
+        {
+            if (!Matrix3x2.Invert(transform, out Matrix3x2 inverse))
             {
                 return false;
             }
 
-            // A transform that flattens the plane has no inverse, and nothing inside it is seen (row R4d).
-            if (!state.Transform.IsIdentity)
-            {
-                if (!Matrix3x2.Invert(state.Transform, out Matrix3x2 inverse))
-                {
-                    return false;
-                }
-
-                local = Vector2.Transform(point, inverse);
-            }
+            local = Vector2.Transform(point, inverse);
         }
 
-        if (RoundedRectDistance(local, entry.Left, entry.Top, entry.Right - entry.Left, entry.Bottom - entry.Top, entry.Radii) > 0)
+        return !IsOutsideRectangle(entry, local) && HoldsInside(entry, point, local);
+    }
+
+    // The part of RoundedRectDistance that is the same for every radius, with the same steps in the same order, so that a point on an
+    // edge, or one that is not a number, falls on the same side: the corners' arcs only make the distance greater. MathF.Max gives a
+    // value that is not a number when either is, which is not outside, as with the whole distance.
+    private static bool IsOutsideRectangle(in HitTestEntry entry, Vector2 point)
+    {
+        float halfWidth = (entry.Right - entry.Left) * 0.5f;
+        float halfHeight = (entry.Bottom - entry.Top) * 0.5f;
+        float pastX = MathF.Abs(point.X - (entry.Left + halfWidth)) - halfWidth;
+        float pastY = MathF.Abs(point.Y - (entry.Top + halfHeight)) - halfHeight;
+        return MathF.Max(pastX, pastY) > 0;
+    }
+
+    // The rest of the test of a region whose rectangle holds the point: its corners' arcs, its state's clips, and those of the clips'
+    // layers around it.
+    private bool HoldsInside(in HitTestEntry entry, Vector2 point, Vector2 local)
+    {
+        if (
+            entry.Radii != default
+            && RoundedRectDistance(local, entry.Left, entry.Top, entry.Right - entry.Left, entry.Bottom - entry.Top, entry.Radii) > 0
+        )
+        {
+            return false;
+        }
+
+        if (entry.State >= 0 && !InClips(_scopes!.States[entry.State], point))
         {
             return false;
         }

@@ -6,8 +6,8 @@ namespace XylemUI.E2E;
 
 // The cost of hit regions (row R4e, design §5.0, "Hit regions and DrawingContext"): writing one, the way fill-rect times a
 // rectangle, and testing a point against 1,000, in the worst case where no region holds it and every one is tried. Each is timed
-// with the regions outside every scope and inside a rotation and a rounded clip, where the test inverts the state's transform and
-// takes each clip's distance.
+// with the regions outside every scope, with round corners and square ones (row HT1), and inside a rotation and a rounded clip,
+// where the test inverts the state's transform.
 internal static class HitCost
 {
     private const int Regions = 1_000;
@@ -16,13 +16,12 @@ internal static class HitCost
     {
         using var report = new Report("hit-region");
         var list = new DisplayList();
-        foreach (bool scoped in new[] { false, true })
+        foreach ((string name, float radius, bool scoped) in new[] { ("plain", 4f, false), ("square", 0f, false), ("in_clip", 4f, true) })
         {
-            string name = scoped ? "in_clip" : "plain";
-            report.Number($"ns_per_region_{name}_p50", Median(21, () => TimeFrames(list, scoped, 1_000) / (1_000.0 * Regions)));
+            report.Number($"ns_per_region_{name}_p50", Median(21, () => TimeFrames(list, radius, scoped, 1_000) / (1_000.0 * Regions)));
 
             // One frame of regions, then the test of a point none holds.
-            Write(list, scoped, 0);
+            Write(list, radius, scoped, 0);
             NodeHandle hit = default;
             report.Number($"us_per_test_of_{Regions}_{name}_p50", Median(21, () =>
                 {
@@ -44,24 +43,24 @@ internal static class HitCost
     }
 
     // The nanoseconds of `frames` frames of regions, after as many unmeasured.
-    private static double TimeFrames(DisplayList list, bool scoped, int frames)
+    private static double TimeFrames(DisplayList list, float radius, bool scoped, int frames)
     {
         for (int i = 0; i < frames; i++)
         {
-            Write(list, scoped, i);
+            Write(list, radius, scoped, i);
         }
 
         long start = Stopwatch.GetTimestamp();
         for (int i = 0; i < frames; i++)
         {
-            Write(list, scoped, i);
+            Write(list, radius, scoped, i);
         }
 
         return Stopwatch.GetElapsedTime(start).TotalNanoseconds;
     }
 
-    // 1,000 regions of 16 logical pixels with corners of radius 4, spread as fill-rect spreads its rectangles.
-    private static void Write(DisplayList list, bool scoped, int frame)
+    // 1,000 regions of 16 logical pixels with corners of the radius, spread as fill-rect spreads its rectangles.
+    private static void Write(DisplayList list, float radius, bool scoped, int frame)
     {
         list.Reset(1.25f);
         if (scoped)
@@ -74,7 +73,7 @@ internal static class HitCost
         {
             float x = ((i * 37) + (frame * 3)) % 780;
             float y = 50 + ((i * 11) % 530);
-            list.HitRegion(new NodeHandle(i + 1, 1), x, y, 16, 16, new CornerRadii(4));
+            list.HitRegion(new NodeHandle(i + 1, 1), x, y, 16, 16, new CornerRadii(radius));
         }
 
         if (scoped)
