@@ -191,6 +191,9 @@ public static partial class Primitive
                 () => List(shownRoots),
                 new PopupOptions
                 {
+                    // A box that takes the search keeps the focus in its field, as the candidate list's field does, and the tree opens
+                    // under the whole box, which only an attached popup's target gives.
+                    ShowMode = Searches ? PopupShowMode.Attached : PopupShowMode.Standard,
                     Placement = PopupPlacement.Below,
                     ConsumeOutsidePress = true,
                     PlacementTarget = Searches ? _box : default,

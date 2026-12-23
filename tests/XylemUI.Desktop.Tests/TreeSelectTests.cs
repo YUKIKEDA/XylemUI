@@ -672,6 +672,72 @@ public sealed class TreeSelectTests
     }
 
     /// <summary>
+    /// In a box that takes the search, the tree opens under the whole box, not under the field after the value or the tags, and the
+    /// focus stays in the field.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A select of one with a search whose value is "a1" shown in a box 30 wide, and a select of many with a1x checked, each with
+    ///   its field focused and its tree in a panel 150 wide.
+    ///
+    /// Steps:
+    /// - Press Down; read the place of the popup's content, the box's, the field's, and the focus.
+    ///
+    /// Expected:
+    /// - In both, the popup's content's start at the box's start, past which the field starts, and its top at the box's bottom; the focus on
+    ///   the field.
+    /// </remarks>
+    /// <param name="many">Whether the select chooses many.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Search_TheTreeOpensUnderTheBox(bool many)
+    {
+        await using Scene scene = await Scene.StartAsync(s =>
+            many
+                ? TreeMultiSelect(
+                    s.Roots,
+                    k => k,
+                    s.ChildrenOf,
+                    s.HasChildren,
+                    Signal.Create<IReadOnlySet<string>>(new HashSet<string> { "a1x" }),
+                    k => k,
+                    s.Row,
+                    k => Box().Width(30).Height(20),
+                    new TreeSelectOptions<string, string> { Panel = Narrow }
+                )
+                : TreeSelect(
+                    s.Roots,
+                    k => k,
+                    s.ChildrenOf,
+                    s.HasChildren,
+                    Signal.Create("a1"),
+                    k => k,
+                    s.Row,
+                    new TreeSelectOptions<string, string>
+                    {
+                        Search = true,
+                        Label = _ => Box().Width(30).Height(20),
+                        Panel = Narrow,
+                    }
+                )
+        );
+        Element field = scene.App.FindByRole(SemanticsRole.ComboBox)[0];
+        _ = scene.App.Focus(field);
+        scene.Press(Key.Down);
+        Rect popup = scene.App.Tree.GetRect(scene.App.Tree.Nodes.GetRef(scene.App.Popups[^1].Node).FirstChild);
+        Rect box = scene.App.Tree.GetRect(scene.Box.Node);
+
+        Assert.True(scene.App.Tree.GetRect(field.Node).X > box.X);
+        Assert.Equal((box.X, box.Y + box.Height), (popup.X, popup.Y));
+        Assert.Equal(field.Node, scene.App.Tree.Focus.Focused);
+
+        // A panel narrower than the window, so that the window does not move the popup back to its start.
+        static Element Narrow(Element list) => Box(list).Width(150);
+    }
+
+    /// <summary>
     /// Moving in the open tree allocates nothing in the steady state, while no assistive technology reads the window: the focus among
     /// the rows of a select with no search, and the active row of one that takes the search in its box.
     /// </summary>
