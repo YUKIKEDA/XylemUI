@@ -128,6 +128,7 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
 
             // The frames are paced by the swap chain, and each starts late (design §2.11, "Frames that start late").
             _frames = Win32MessageLoop.AddFrameScheduler();
+            Window.Frames = _frames;
             _frames.SetFrameClock((HANDLE)Renderer.FrameLatencyWaitableObject, Renderer.TryReadLastRefresh, Renderer.RefreshRate);
 
             // The OS's input method through TSF (design §4.7); without it, the fields take WM_CHAR's committed text (§4.9).

@@ -797,7 +797,7 @@ public sealed unsafe partial class Win32Window : IDisposable
             || HandleTitleBarMessage(hwnd, message, wParam, lParam, ref result)
             || HandlePointerMessage(hwnd, message, wParam, lParam, ref result)
             || HandleKeyMessage(message, wParam, lParam, ref result)
-            || HandlePlacementMessage(hwnd, message)
+            || HandlePlacementMessage(hwnd, message, wParam)
         )
         {
             return true;

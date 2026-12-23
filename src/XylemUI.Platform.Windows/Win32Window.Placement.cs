@@ -19,7 +19,17 @@ public sealed unsafe partial class Win32Window
 
     private const uint WmEnterSizeMove = WM.WM_ENTERSIZEMOVE;
     private const uint WmExitSizeMove = WM.WM_EXITSIZEMOVE;
+    private const uint WmEnterMenuLoop = WM.WM_ENTERMENULOOP;
+    private const uint WmExitMenuLoop = WM.WM_EXITMENULOOP;
     private const uint WmDisplayChange = WM.WM_DISPLAYCHANGE;
+
+    // The timer that runs the other windows' frames while the OS runs its own loop for this window (design §2.11.1): the message
+    // loop, which waits for their clocks, stands still. The id is the window's own.
+    private const nuint OtherFramesTimer = 0xD7A7;
+    private const uint OtherFramesMilliseconds = 16;
+
+    // The OS loops of the window that run now: the size and move loop, the menu loop.
+    private int _osLoops;
 
     // The state the window opens with, until Show.
     private WindowState _openState;
@@ -336,16 +346,47 @@ public sealed unsafe partial class Win32Window
 
     private void RaisePlacementChanged() => SynchronousRenderGuard.RunOrDefer(_raisePlacementChanged ??= () => PlacementChanged?.Invoke());
 
+    /// <summary>
+    /// Gets or sets the scheduler of the window's frames, which stay with the window's own synchronous path while the OS runs a loop
+    /// for it.
+    /// </summary>
+    internal Win32FrameScheduler? Frames { get; set; }
+
+    // A window that is alone starts no timer: its size and move loop is as it was before an app had several windows.
+    private void EnterOSLoop()
+    {
+        if (_osLoops++ == 0 && Win32MessageLoop.Clocks.Count > 1)
+        {
+            _ = SetTimer(_hwnd, OtherFramesTimer, OtherFramesMilliseconds, null);
+        }
+    }
+
+    private void LeaveOSLoop()
+    {
+        if (_osLoops > 0 && --_osLoops == 0)
+        {
+            _ = KillTimer(_hwnd, OtherFramesTimer);
+        }
+    }
+
     // Returns whether the message was handled.
-    private bool HandlePlacementMessage(HWND hwnd, uint message)
+    private bool HandlePlacementMessage(HWND hwnd, uint message, nuint wParam)
     {
         switch (message)
         {
+            case WmEnterMenuLoop:
+                EnterOSLoop();
+                return false;
+            case WmExitMenuLoop:
+                LeaveOSLoop();
+                return false;
             case WmEnterSizeMove:
+                EnterOSLoop();
                 _sizeMoving = true;
                 _sizeMoveStart = Placement;
                 return false;
             case WmExitSizeMove:
+                LeaveOSLoop();
                 _sizeMoving = false;
                 _toldState = State;
 
@@ -356,6 +397,9 @@ public sealed unsafe partial class Win32Window
                 }
 
                 return false;
+            case WmTimer when wParam == OtherFramesTimer:
+                Win32MessageLoop.RunPendingFrames(except: Frames);
+                return true;
             case WmDisplayChange when _fullScreen && IsIconic(hwnd) == BOOL.FALSE:
                 // The monitor has another size, or the window is on another one.
                 CoverMonitor(MonitorFromWindow(hwnd, MONITOR.MONITOR_DEFAULTTONEAREST));
