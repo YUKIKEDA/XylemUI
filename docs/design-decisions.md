@@ -3607,6 +3607,20 @@ Rejected:
   - 描く時にアプリのコールバックを呼んでテクスチャを受け取る（案 a。Flutter の Windows の GPU サーフェスは、描く時に望む大きさを渡してアプリのコールバックを呼ぶ（`engine/src/flutter/shell/platform/common/public/flutter_texture_registrar.h` 120〜127 行目））（XylemUI では描くのは UI スレッドなので、アプリのコールバックの時間と割り当てが UI のフレームに入り、XylemUI が測れない。コールバックが待つと「UI のフレームはアプリを待たない」（設計書 §5.0.5）と食い違う。Grill の 13 巡目、Issue #931）
   - 完了の知らせを更新ごとの `Task` で返す（Avalonia の形）（毎フレーム割り当てる（`perf.mdc`）。プールしたコールバックか世代の数にする。同じ Grill）
 
+Decision（行 XS1 の公開の形、Issue #1754 の[オーナーの決定 6 件](https://github.com/YUKIKEDA/XylemUI/issues/1754#issuecomment-7992584463)）:
+  持ち主の型は `ExternalSurface`、要素は `ExternalSurfaceView`。使い終わりは、「更新」が返す番号と、読むだけの番号で伝える。取り込み（`Import`）は、どのスレッドからでも呼べる 3 つ目の例外にする。GPU の喪失は、作り直しの後に UI スレッドで `Lost` の関数を 1 回呼んで伝え、その前に来た「更新」は捨てる。フレームに合わせて呼ぶ口は、1 つの型 `FrameCallback`（`Start`・`Stop`・`RequestNext`）にする。`FrameCallback` は動きを減らす設定で止めず、設定をアプリが読めるようにする。
+
+Reason:
+  アプリのコードの時間を XylemUI の仕事に入れず、フレームごとの割り当てを 0 にし、アプリの間違いでない出来事を例外にしない（設計書 §5.0.5「公開の形」）。
+
+Rejected:
+  - 要素を `Texture`、持ち主を `TextureSource` にする（Flutter の部品の名前。アプリの描画エンジンが持つ `Texture` という型と、名前がぶつかりやすい）
+  - 使い終わるたびに、アプリの関数を呼ぶ（Flutter の画素のバッファの形、`engine/src/flutter/shell/platform/common/public/flutter_texture_registrar.h` 63〜66 行目。XylemUI のスレッドの上でアプリのコードが動き、その間、次の仕事が止まる）
+  - 取り込みを UI スレッドだけにする（大きさが変わるたびに、アプリが UI スレッドへ仕事を回して待つ。その間、引き伸ばした古い絵が長く出る）
+  - 喪失を `IsLost` の状態と、「更新」の例外で伝える（Avalonia 12.1.4 の `CompositionExternalMemory.cs` 57 行目と `Server/ServerCompositionDrawingSurface.cs` 28〜32 行目。受け忘れたアプリが、描くスレッドの例外で落ちる）
+  - フレームに合わせて呼ぶ口を、ずっと呼ぶ `Ticker` と 1 回だけの `RequestFrame(関数)` の 2 つに分ける（Flutter と Avalonia の形。関数をその場で書くと、呼ぶたびに割り当てる）
+  - 動きを減らす設定で、ずっと呼ぶ形を止める（3D の操作や動画まで止まる）
+
 ---
 
 ## ローカライズ
