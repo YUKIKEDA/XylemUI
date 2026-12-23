@@ -79,10 +79,11 @@ internal static class FontPickerCost
         report.Number("managed_mb", managedAfter - managedBefore);
 
         // Back to the start and to the end once more, so that what the lists grow to is there; then the frames counted.
-        do
+        scene.Press(Key.Up);
+        while (scene.Moved)
         {
             scene.Press(Key.Up);
-        } while (scene.Moved);
+        }
 
         scene.Press(Key.End);
         var back = new List<double>();
