@@ -60,7 +60,7 @@ internal sealed unsafe class ImageDecoder
         ShrinkKeptBuffers();
         if (Ico.Is(data))
         {
-            return TryDecodeIco(data, maxSide, out width, out height);
+            return TryDecodeIco(data, maxSide, maxSide, out width, out height);
         }
 
         if (!TryDecodeWithShim(data, maxSide, out int w, out int h, out ImageFormat format))
@@ -89,7 +89,8 @@ internal sealed unsafe class ImageDecoder
     /// <summary>
     /// Reads an image for the image element (design §5.0.4, "Decoding size"): at the size <see cref="TargetSize"/> gives, a JPEG at
     /// the smallest of libjpeg-turbo's scales (eighths) that is not smaller, then shrunk to the size by the mean over each pixel's
-    /// area (<see cref="BoxResize"/>). An ICO's entry is the one nearest the size's longer side.
+    /// area (<see cref="BoxResize"/>). An ICO's entry is the one nearest the size's longer side, shrunk too when it is larger; one with
+    /// a side over <paramref name="maxSide"/> is not read.
     /// </summary>
     /// <param name="data">The image's bytes.</param>
     /// <param name="targetWidth">The width asked for, in pixels; 0 for none.</param>
@@ -121,7 +122,7 @@ internal sealed unsafe class ImageDecoder
         if (Ico.Is(data))
         {
             int side = Math.Max(targetWidth, targetHeight);
-            if (!TryDecodeIco(data, side > 0 ? side : 256, out w, out h, colored: true))
+            if (!TryDecodeIco(data, side > 0 ? side : 256, maxSide, out w, out h, colored: true))
             {
                 return false;
             }
@@ -320,11 +321,12 @@ internal sealed unsafe class ImageDecoder
         return true;
     }
 
-    private bool TryDecodeIco(ReadOnlySpan<byte> data, int maxSide, out int width, out int height, bool colored = false)
+    // Reads the entry nearest to `side`, which may be larger: the caller shrinks it. One with a side over `maxSide` is refused.
+    private bool TryDecodeIco(ReadOnlySpan<byte> data, int side, int maxSide, out int width, out int height, bool colored = false)
     {
         width = 0;
         height = 0;
-        if (!Ico.TryPick(data, maxSide, out ReadOnlySpan<byte> entry))
+        if (!Ico.TryPick(data, side, out ReadOnlySpan<byte> entry))
         {
             return false;
         }
