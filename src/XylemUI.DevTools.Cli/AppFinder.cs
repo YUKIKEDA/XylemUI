@@ -40,33 +40,26 @@ internal sealed class AppFinder(TimeProvider time, string prefix = AppFinder.Pip
 
         bool any = string.IsNullOrEmpty(wanted);
         bool byProcess = !any && wanted!.All(char.IsAsciiDigit);
-        AppInfo[] fitting =
-        [
-            .. apps.Where(app =>
-                any
-                || (
-                    byProcess
-                        ? app.Process.ToString(CultureInfo.InvariantCulture) == wanted
-                        : app.Name.Equals(wanted, StringComparison.OrdinalIgnoreCase)
-                )
-            ),
-        ];
+        AppInfo[] fitting = [.. apps.Where(Fits)];
         if (fitting.Length == 1)
         {
             return fitting[0];
         }
 
-        throw fitting.Length == 0
-            ? new ToolException(ExitCode.NoApp, "no_app", "No running app is \"" + wanted + "\".", apps)
-            : new ToolException(
-                ExitCode.NoApp,
-                "many_apps",
-                any
-                    ? "More than one app is running; choose one with --app and its process number or name, or with the environment variable "
-                        + AppVariable
-                        + "."
-                    : "More than one running app is \"" + wanted + "\"; choose one by its process number.",
-                fitting
+        if (fitting.Length == 0)
+        {
+            throw new ToolException(ExitCode.NoApp, "no_app", "No running app is \"" + wanted + "\".", apps);
+        }
+
+        string message = any
+            ? "More than one app is running; choose one with --app and its process number or name, or with the variable " + AppVariable + "."
+            : "More than one running app is \"" + wanted + "\"; choose one by its process number.";
+        throw new ToolException(ExitCode.NoApp, "many_apps", message, fitting);
+
+        bool Fits(AppInfo app) =>
+            any
+            || (
+                byProcess ? app.Process.ToString(CultureInfo.InvariantCulture) == wanted : app.Name.Equals(wanted, StringComparison.OrdinalIgnoreCase)
             );
     }
 
