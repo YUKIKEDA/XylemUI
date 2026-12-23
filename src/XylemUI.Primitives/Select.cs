@@ -11,6 +11,8 @@ namespace XylemUI.Primitives;
 /// <typeparam name="T">The type of an option.</typeparam>
 public sealed record SelectOptions<T>
 {
+    private readonly float _maxDropDownHeight = 200;
+
     /// <inheritdoc/>
     public override string ToString()
     {
@@ -37,7 +39,17 @@ public sealed record SelectOptions<T>
     /// <summary>
     /// Gets the most height of the open list, in logical pixels, past which it scrolls; 200 by default.
     /// </summary>
-    public float MaxDropDownHeight { get; init; } = 200;
+    public float MaxDropDownHeight
+    {
+        get => _maxDropDownHeight;
+        init => (_maxDropDownHeight, HasMaxDropDownHeight) = (value, true);
+    }
+
+    /// <summary>
+    /// Gets the text the box shows, at half the opacity, in place of the value's look while the value is <see langword="null"/> and
+    /// <see langword="null"/> is none of the options; <see langword="null"/>, the default, for none.
+    /// </summary>
+    public string? Placeholder { get; init; }
 
     /// <summary>
     /// Gets the look of the open list: given the list, it returns a node that holds it, or the list itself with a look (a background,
@@ -56,6 +68,33 @@ public sealed record SelectOptions<T>
     /// list with <see cref="Primitive.ScrollBars"/>; a theme passes its own, such as Fluent's.
     /// </summary>
     public ScrollBarOptions? ScrollBars { get; init; }
+
+    /// <summary>
+    /// Gets a value indicating whether the app gave <see cref="MaxDropDownHeight"/>: a theme gives its own height to a list that has
+    /// none.
+    /// </summary>
+    internal bool HasMaxDropDownHeight { get; private init; }
+
+    /// <summary>
+    /// Gets where the list opens against the box: below it, which a theme moves off the box.
+    /// </summary>
+    internal PopupPlacement Placement { get; init; } = PopupPlacement.Below;
+
+    /// <summary>
+    /// Gets what a theme runs to give the box its look; <see langword="null"/> for none.
+    /// </summary>
+    internal SelectDress? Dress { get; init; }
+
+    /// <summary>
+    /// Gets what makes the part of the box after the value, a theme's chevron; read only with <see cref="Dress"/>, and
+    /// <see langword="null"/> without one.
+    /// </summary>
+    internal Func<Element>? Trailing { get; init; }
+
+    /// <summary>
+    /// Gets what a theme runs to make each row of the list; <see langword="null"/> for the option's look itself.
+    /// </summary>
+    internal SelectRowDress? Row { get; init; }
 }
 
 /// <content>
@@ -133,6 +172,7 @@ public static partial class Primitive
         private UiTree _tree = null!;
         private NodeHandle _box;
         private PopupBlock _block = null!;
+        private NodeHandle _list;
         private NodeHandle[] _rows = [];
         private long _typedAt;
 
@@ -145,8 +185,26 @@ public static partial class Primitive
         public Element Build()
         {
             // The box's one row is keyed by the value: a new value makes the look again, and the same value keeps it.
-            IReadOnlySignal<IReadOnlyList<T>> shown = Computed.Create<IReadOnlyList<T>>(() => [value.Get()]);
+            // While the placeholder shows, there is no row.
+            IReadOnlySignal<IReadOnlyList<T>> shown = Computed.Create<IReadOnlyList<T>>(() => ShowsPlaceholder() ? [] : [value.Get()]);
             Element box = Box().For(shown, v => (object?)v ?? NullValue, v => item(v.Get()));
+            Element hint = default;
+            if (settings.Placeholder is { } placeholder)
+            {
+                hint = Elements.Text(placeholder).Opacity(0.5f);
+                Element shownHint = hint;
+                _ = Effect.Create(() => _ = ThemeLayout.Show(shownHint, ShowsPlaceholder()));
+                box = Column(box, hint);
+            }
+
+            if (settings.Dress is { } dress)
+            {
+                // The value's part takes the width the trailing part leaves.
+                Element content = ThemeLayout.Grow(Row(ThemeLayout.Grow(box)));
+                box = settings.Trailing is { } trailing ? Row(content, trailing()) : Row(content);
+                dress(box, content, hint, _open);
+            }
+
             _tree = box.Tree!;
             _box = box.Node;
 
@@ -159,7 +217,7 @@ public static partial class Primitive
                 List,
                 new PopupOptions
                 {
-                    Placement = PopupPlacement.Below,
+                    Placement = settings.Placement,
                     ConsumeOutsidePress = true,
                     Motion = settings.Motion,
                 },
@@ -173,6 +231,23 @@ public static partial class Primitive
                 .OnTextInput(EventPhase.Bubble, Typed);
         }
 
+        // Whether the box shows the placeholder: there is one, and the value is null and none of the options. A computation that reads
+        // it follows the value, and the options while the value is null.
+        private bool ShowsPlaceholder() => settings.Placeholder is not null && value.Get() is null && !HasNull(source.Get());
+
+        private static bool HasNull(IReadOnlyList<T> options)
+        {
+            for (int i = 0; i < options.Count; i++)
+            {
+                if (options[i] is null)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         // The list: a row for each option, the option's own look, in a column that scrolls past the most height, at least as wide as
         // the box, in the app's panel.
         private Element List()
@@ -183,17 +258,18 @@ public static partial class Primitive
             for (int i = 0; i < rows.Length; i++)
             {
                 int index = i;
-                Element row = item(_listed[i]).Focusable().Disabled(!Enabled(i));
+                bool chosen = EqualityComparer<T>.Default.Equals(_listed[i], value.Peek());
+                bool enabled = Enabled(i);
+                Element look = item(_listed[i]);
+                Element row = (settings.Row?.Invoke(look, chosen, enabled) ?? look).Focusable().Disabled(!enabled);
                 row = row.OnClick(() => Choose(index)).On(PointerEventKind.Enter, EventPhase.Bubble, RowEnter);
                 _rows[i] = row.Node;
                 rows[i] = row;
-                _tree.SetPartAccessibility(
-                    row.Node,
-                    EqualityComparer<T>.Default.Equals(_listed[i], value.Peek()) ? Roles.SelectedListBoxItem : Roles.ListBoxItem
-                );
+                _tree.SetPartAccessibility(row.Node, chosen ? Roles.SelectedListBoxItem : Roles.ListBoxItem);
             }
 
             Element list = ScrollView(Column(rows)).ScrollBars(settings.ScrollBars);
+            _list = list.Node;
             _tree.SetPartAccessibility(list.Node, Roles.ListBox);
             float width = _tree.Nodes.GetRef(_box).Layout.Rect.Width;
             _tree.SetStyle(
@@ -417,7 +493,7 @@ public static partial class Primitive
             }
 
             float row = Math.Max(1, _tree.Nodes.GetRef(_rows[at]).Layout.Rect.Height);
-            int perPage = Math.Max(1, (int)(settings.MaxDropDownHeight / row));
+            int perPage = Math.Max(1, (int)(_tree.Nodes.GetRef(_list).Layout.Rect.Height / row));
             int target = Math.Clamp(at + (step * perPage), 0, Options.Count - 1);
             if (Enabled(target))
             {

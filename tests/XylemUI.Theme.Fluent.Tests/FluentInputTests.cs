@@ -823,8 +823,8 @@ public sealed class FluentInputTests
         (edges.Left.ResolveOrZero(0), edges.Top.ResolveOrZero(0), edges.Right.ResolveOrZero(0), edges.Bottom.ResolveOrZero(0));
 
     // What a text field's box draws over its border: each rectangle in the box's own space, its color, and the horizontal scale of
-    // the transform it is under.
-    private static List<Drawn> DrawBox(HeadlessApp app, NodeHandle box)
+    // the transform it is under. The select's tests read its box with it too.
+    internal static List<Drawn> DrawBox(HeadlessApp app, NodeHandle box)
     {
         Rect rect = app.Tree.GetRect(box);
         var list = new DisplayList();
@@ -863,5 +863,5 @@ public sealed class FluentInputTests
     }
 
     // A rectangle a draw function filled, with its color and the horizontal scale it is under.
-    private readonly record struct Drawn(float X, float Y, float Width, float Height, Color Color, float Scale);
+    internal readonly record struct Drawn(float X, float Y, float Width, float Height, Color Color, float Scale);
 }
