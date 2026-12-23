@@ -724,7 +724,7 @@ MaterializationChanged
   → 仮想化した箱（`.VirtualFor` を付けた箱）を LayoutRequest に載せ、箱が持つ AvailableSpace を使う（§3.4）。
     同じフレームで Materialization と layout を繰り返すとき（§3.4「P02e で入れる形」の「フレームの中の段」）も、
     2 回目以降は同じ箱をこの理由で載せ直すだけで、作った行ごとには載せない。
-    自分の長さを持たない箱の長さが、行を測った後の内容の長さと違う時（同じ「フレームの中の段」、Issue #1188 の項目 5a）は、
+    pass が箱の大きさに使った内容の長さが、行を測った後の内容の長さと違う時（同じ「フレームの中の段」、Issue #1188 の項目 5a）は、
     箱の大きさが変わるので、IntrinsicSizeChanged として親へ伝え、親の layout の境界から載せ直す。
 ```
 
