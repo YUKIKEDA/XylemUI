@@ -58,6 +58,115 @@ public sealed class LayoutSizingKeywordTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// An auto-sized item's keyword limits bound its content contributions to the tracks it spans (Issue #1188): a maximum width of
+    /// min-content keeps an auto column, and two auto columns it spans, at the item's min-content width, and a minimum width of
+    /// max-content raises a min-content column to the item's max-content width.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A column of 300 x 100 holding a grid 300 wide packed at the start (so that no auto column stretches); its first item has no
+    ///   width of its own and holds a leaf whose min-content width is 30 and whose max-content width is 60; a leaf of 10 x 10 follows
+    ///   in the last column.
+    /// - Three runs: columns auto and 10 with the item's maximum width min-content; columns auto, auto and 10 with the item spanning
+    ///   the two auto columns and the same maximum; columns min-content and 10 with the item's minimum width max-content.
+    ///
+    /// Steps:
+    /// - Lay each out; read the item's width and the last leaf's x.
+    ///
+    /// Expected:
+    /// - (30, 30), (30, 30), and (60, 60). Without the limits in the content contributions, the columns are 60, 60, and 30 wide.
+    /// </remarks>
+    [Fact]
+    public void GridItem_AutoWidth_KeywordLimitsBoundItsContributions() =>
+        ui.Invoke(() =>
+        {
+            (TrackSize[] Columns, LayoutStyle Item, float Expected)[] runs =
+            [
+                ([Track.Auto, Track.Px(10)], new LayoutStyle { MaxWidth = Length.MinContent }, 30),
+                (
+                    [Track.Auto, Track.Auto, Track.Px(10)],
+                    new LayoutStyle { MaxWidth = Length.MinContent, GridColumn = new GridPlacement(GridLine.At(1), GridLine.Span(2)) },
+                    30
+                ),
+                ([Track.MinContent, Track.Px(10)], new LayoutStyle { MinWidth = Length.MaxContent }, 60),
+            ];
+            foreach ((TrackSize[] columns, LayoutStyle itemStyle, float expected) in runs)
+            {
+                var tree = new UiTree();
+                NodeHandle root = tree.CreateNode(Column());
+                NodeHandle grid = Box(
+                    tree,
+                    root,
+                    new LayoutStyle
+                    {
+                        Width = Length.Px(300),
+                        Algorithm = new LayoutAlgorithm.Grid(
+                            new GridProps
+                            {
+                                Columns = [.. columns.Select(GridTrack.FromTrackSize)],
+                                JustifyContent = new ContentAlignment(AlignContentKeyword.Start),
+                            }
+                        ),
+                    }
+                );
+                NodeHandle item = Box(tree, grid, itemStyle);
+                _ = WrappingLeaf(tree, item);
+                NodeHandle next = Leaf(
+                    tree,
+                    grid,
+                    10,
+                    10,
+                    new LayoutStyle { GridColumn = new GridPlacement(GridLine.At(columns.Length), GridLine.Auto) }
+                );
+
+                LayOut(tree, root, 300, 100);
+
+                Assert.Equal((expected, expected), (tree.GetRect(item).Width, tree.GetRect(next).X));
+            }
+        });
+
+    /// <summary>
+    /// An auto-sized item's keyword limit of a width sets the width its height is measured at when the rows are sized (Issue #1188):
+    /// an item capped at its min-content width in a column of 100 wraps, and its auto row takes the wrapped height.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A column of 300 x 100 holding a grid with one column of 100 and auto rows, packed at the start; its first item has no size of
+    ///   its own, a maximum width of min-content, and holds a leaf whose content widths are 30 and 60 and which is 20 high below 60
+    ///   wide and 10 high otherwise; a leaf of 10 x 10 in the second row.
+    ///
+    /// Steps:
+    /// - Lay it out; read the item's size and the second leaf's y.
+    ///
+    /// Expected:
+    /// - The item is 30 x 20, and the second row starts at 20. Without the limit when the row is sized, the row is 10 high.
+    /// </remarks>
+    [Fact]
+    public void GridItem_AutoWidth_KeywordLimitSetsTheHeightOfItsRow() =>
+        ui.Invoke(() =>
+        {
+            var tree = new UiTree();
+            NodeHandle root = tree.CreateNode(Column());
+            NodeHandle grid = Box(
+                tree,
+                root,
+                new LayoutStyle
+                {
+                    Algorithm = new LayoutAlgorithm.Grid(
+                        new GridProps { Columns = [Track.Px(100)], AlignContent = new ContentAlignment(AlignContentKeyword.Start) }
+                    ),
+                }
+            );
+            NodeHandle item = Box(tree, grid, new LayoutStyle { MaxWidth = Length.MinContent });
+            _ = WrappingLeaf(tree, item);
+            NodeHandle next = Leaf(tree, grid, 10, 10);
+
+            LayOut(tree, root, 300, 100);
+
+            Assert.Equal((30f, 20f, 20f), (tree.GetRect(item).Width, tree.GetRect(item).Height, tree.GetRect(next).Y));
+        });
+
+    /// <summary>
     /// A grid item takes its keyword limits, as an item of a column or a row does (Issue #1188): a minimum width of max-content
     /// overflows its track, and a maximum width of min-content caps its width.
     /// </summary>
@@ -161,4 +270,28 @@ public sealed class LayoutSizingKeywordTests(UiThreadFixture ui)
 
             Assert.Equal(60, tree.GetRect(box).Width);
         });
+
+    // A leaf whose min-content width is 30 and max-content width 60, 20 high below 60 wide and 10 high otherwise.
+    private static NodeHandle WrappingLeaf(UiTree tree, NodeHandle parent)
+    {
+        NodeHandle leaf = tree.CreateNode(
+            new LayoutStyle(),
+            static (known, available) =>
+            {
+                float width = Maybe.Or(
+                    known.Width,
+                    available.Width.Kind switch
+                    {
+                        AvailableSpaceKind.MinContent => 30,
+                        AvailableSpaceKind.Definite => Math.Clamp(available.Width.Value, 30, 60),
+                        _ => 60,
+                    }
+                );
+                return MeasureResult.Of(width, width < 60 ? 20 : 10);
+            },
+            static _ => new IntrinsicWidths(30, 60, DependsOnHeight: false)
+        );
+        tree.AppendChild(parent, leaf);
+        return leaf;
+    }
 }

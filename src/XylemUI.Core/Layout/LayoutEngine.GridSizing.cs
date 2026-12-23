@@ -1410,7 +1410,16 @@ internal static partial class LayoutEngine
             float.IsNaN(space.Height) ? unknown : AvailableSpace.Definite(space.Height)
         );
         measureSpace = KeywordAdjustedSpace(tree, in item, area, measureSpace);
-        return MeasureChild(tree, item.Node, known, area, measureSpace, SizingMode.InherentSize, inline);
+        float measured = MeasureChild(tree, item.Node, known, area, measureSpace, SizingMode.InherentSize, inline);
+        if (!tree.Nodes.GetRef(item.Node).Layout.HasKeywordLimits)
+        {
+            return measured;
+        }
+
+        // An item without a size of its own in the axis takes its keyword limits there (Issue #1188), the maximum first and the
+        // minimum over it, as its size does at its alignment.
+        (OptionalSize min, OptionalSize max) = ItemKeywordLimits(tree, in item, area, known);
+        return Maybe.Max(Maybe.Min(measured, Get(max, inline)), Get(min, inline));
     }
 
     private static OptionalSize KnownDimensionsCached(UiTree tree, ref GridItemState item, OptionalSize area)
