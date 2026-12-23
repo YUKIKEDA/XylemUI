@@ -408,6 +408,7 @@ return SceneErrors.Finish(
         "startup-check" => Startup.Check(Number(1, 5)),
         "frames" => RunFrames(wmSize: false),
         "wm-size" => RunFrames(wmSize: true),
+        "file-dialog-open" => StaThread.Run(() => FileDialogOpenCost.Run(Number(1, 10))),
         "image-upload" => ImageUpload.Run(Number(1, 20)),
         "image-decode" => ImageCost.Decode(args[1], Number(2, 20)),
         "image-tree" => ImageCost.Tree(Number(1, 600)),

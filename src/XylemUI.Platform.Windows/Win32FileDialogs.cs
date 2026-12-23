@@ -1,4 +1,3 @@
-using System.ComponentModel;
 using System.Runtime.InteropServices;
 using TerraFX.Interop.Windows;
 using static TerraFX.Interop.Windows.Windows;
@@ -178,10 +177,11 @@ internal sealed unsafe class Win32FileDialog
     private static void OnTimer(HWND window, uint message, nuint id, uint time)
     {
         Win32FileDialog? dialog = _current;
+
+        // A Close that failed left the dialog open, so it is asked again at the next tick; one that succeeded is not repeated.
         if (dialog is { _closeRequested: true, _closed: false } && dialog._dialog is not null)
         {
-            dialog._closed = true;
-            _ = dialog._dialog->Close(Cancelled);
+            dialog._closed = dialog._dialog->Close(Cancelled).SUCCEEDED;
         }
     }
 
@@ -216,7 +216,7 @@ internal sealed unsafe class Win32FileDialog
     private static string PathOf(IShellItem* item)
     {
         char* name = null;
-        ThrowIfFailed(item->GetDisplayName(SIGDN.SIGDN_FILESYSPATH, &name), "IShellItem::GetDisplayName");
+        Com.ThrowIfFailed(item->GetDisplayName(SIGDN.SIGDN_FILESYSPATH, &name), "IShellItem::GetDisplayName");
         try
         {
             return new string(name);
@@ -227,14 +227,6 @@ internal sealed unsafe class Win32FileDialog
         }
     }
 
-    private static void ThrowIfFailed(HRESULT result, string call)
-    {
-        if (result.FAILED)
-        {
-            throw new Win32Exception(result, $"{call} failed with 0x{(uint)result.Value:X8}.");
-        }
-    }
-
     // Makes the dialog, sets it from the request, shows it owned by the window, and reads what the user chose.
     private string[]? Show()
     {
@@ -242,7 +234,7 @@ internal sealed unsafe class Win32FileDialog
         Guid clsid = save ? __uuidof<FileSaveDialog>() : __uuidof<FileOpenDialog>();
         Guid iid = save ? __uuidof<IFileSaveDialog>() : __uuidof<IFileOpenDialog>();
         IFileDialog* dialog = null;
-        ThrowIfFailed(CoCreateInstance(&clsid, null, (uint)CLSCTX.CLSCTX_INPROC_SERVER, &iid, (void**)&dialog), "CoCreateInstance");
+        Com.ThrowIfFailed(CoCreateInstance(&clsid, null, (uint)CLSCTX.CLSCTX_INPROC_SERVER, &iid, (void**)&dialog), "CoCreateInstance");
         nuint timer = 0;
         try
         {
@@ -263,7 +255,7 @@ internal sealed unsafe class Win32FileDialog
                 return null;
             }
 
-            ThrowIfFailed(shown, "IFileDialog::Show");
+            Com.ThrowIfFailed(shown, "IFileDialog::Show");
             return _request.Multiple ? Results((IFileOpenDialog*)dialog) : [Result(dialog)];
         }
         finally
@@ -282,7 +274,7 @@ internal sealed unsafe class Win32FileDialog
     private void Set(IFileDialog* dialog)
     {
         uint options;
-        ThrowIfFailed(dialog->GetOptions(&options), "IFileDialog::GetOptions");
+        Com.ThrowIfFailed(dialog->GetOptions(&options), "IFileDialog::GetOptions");
 
         // Every result has a path: an item outside the file system, as on a phone, cannot be picked (design §6.0.3, "結果").
         options |= (uint)FILEOPENDIALOGOPTIONS.FOS_FORCEFILESYSTEM;
@@ -301,12 +293,12 @@ internal sealed unsafe class Win32FileDialog
             options &= ~(uint)FILEOPENDIALOGOPTIONS.FOS_OVERWRITEPROMPT;
         }
 
-        ThrowIfFailed(dialog->SetOptions(options), "IFileDialog::SetOptions");
+        Com.ThrowIfFailed(dialog->SetOptions(options), "IFileDialog::SetOptions");
         fixed (char* title = _request.Title)
         {
             if (title is not null)
             {
-                ThrowIfFailed(dialog->SetTitle(title), "IFileDialog::SetTitle");
+                Com.ThrowIfFailed(dialog->SetTitle(title), "IFileDialog::SetTitle");
             }
         }
 
@@ -314,7 +306,7 @@ internal sealed unsafe class Win32FileDialog
         {
             if (commit is not null)
             {
-                ThrowIfFailed(dialog->SetOkButtonLabel(commit), "IFileDialog::SetOkButtonLabel");
+                Com.ThrowIfFailed(dialog->SetOkButtonLabel(commit), "IFileDialog::SetOkButtonLabel");
             }
         }
 
@@ -322,7 +314,7 @@ internal sealed unsafe class Win32FileDialog
         {
             if (name is not null)
             {
-                ThrowIfFailed(dialog->SetFileName(name), "IFileDialog::SetFileName");
+                Com.ThrowIfFailed(dialog->SetFileName(name), "IFileDialog::SetFileName");
             }
         }
 
@@ -331,7 +323,7 @@ internal sealed unsafe class Win32FileDialog
         {
             if (extension is not null)
             {
-                ThrowIfFailed(dialog->SetDefaultExtension(extension), "IFileDialog::SetDefaultExtension");
+                Com.ThrowIfFailed(dialog->SetDefaultExtension(extension), "IFileDialog::SetDefaultExtension");
             }
         }
 
@@ -340,7 +332,7 @@ internal sealed unsafe class Win32FileDialog
         {
             try
             {
-                ThrowIfFailed(dialog->SetDefaultFolder(startItem), "IFileDialog::SetDefaultFolder");
+                Com.ThrowIfFailed(dialog->SetDefaultFolder(startItem), "IFileDialog::SetDefaultFolder");
             }
             finally
             {
@@ -352,7 +344,7 @@ internal sealed unsafe class Win32FileDialog
         {
             try
             {
-                ThrowIfFailed(dialog->SetFolder(folderItem), "IFileDialog::SetFolder");
+                Com.ThrowIfFailed(dialog->SetFolder(folderItem), "IFileDialog::SetFolder");
             }
             finally
             {
@@ -364,7 +356,7 @@ internal sealed unsafe class Win32FileDialog
         {
             // The app's distinct text, then the name, as the Windows App SDK's pickers hash them (PickerCommon.cpp lines 680 to 691).
             Guid client = ClientGuid((Environment.ProcessPath ?? string.Empty) + "|" + settings);
-            ThrowIfFailed(dialog->SetClientGuid(&client), "IFileDialog::SetClientGuid");
+            Com.ThrowIfFailed(dialog->SetClientGuid(&client), "IFileDialog::SetClientGuid");
         }
     }
 
@@ -391,11 +383,11 @@ internal sealed unsafe class Win32FileDialog
 
             fixed (COMDLG_FILTERSPEC* first = specs)
             {
-                ThrowIfFailed(dialog->SetFileTypes((uint)specs.Length, first), "IFileDialog::SetFileTypes");
+                Com.ThrowIfFailed(dialog->SetFileTypes((uint)specs.Length, first), "IFileDialog::SetFileTypes");
             }
 
             // The index is 1-based (Microsoft Learn's SetFileTypeIndex).
-            ThrowIfFailed(dialog->SetFileTypeIndex((uint)_request.InitialFileTypeIndex + 1), "IFileDialog::SetFileTypeIndex");
+            Com.ThrowIfFailed(dialog->SetFileTypeIndex((uint)_request.InitialFileTypeIndex + 1), "IFileDialog::SetFileTypeIndex");
         }
         finally
         {
@@ -412,7 +404,7 @@ internal sealed unsafe class Win32FileDialog
     private static string Result(IFileDialog* dialog)
     {
         IShellItem* item = null;
-        ThrowIfFailed(dialog->GetResult(&item), "IFileDialog::GetResult");
+        Com.ThrowIfFailed(dialog->GetResult(&item), "IFileDialog::GetResult");
         try
         {
             return PathOf(item);
@@ -426,16 +418,16 @@ internal sealed unsafe class Win32FileDialog
     private static string[] Results(IFileOpenDialog* dialog)
     {
         IShellItemArray* items = null;
-        ThrowIfFailed(dialog->GetResults(&items), "IFileOpenDialog::GetResults");
+        Com.ThrowIfFailed(dialog->GetResults(&items), "IFileOpenDialog::GetResults");
         try
         {
             uint count;
-            ThrowIfFailed(items->GetCount(&count), "IShellItemArray::GetCount");
+            Com.ThrowIfFailed(items->GetCount(&count), "IShellItemArray::GetCount");
             var paths = new string[count];
             for (uint i = 0; i < count; i++)
             {
                 IShellItem* item = null;
-                ThrowIfFailed(items->GetItemAt(i, &item), "IShellItemArray::GetItemAt");
+                Com.ThrowIfFailed(items->GetItemAt(i, &item), "IShellItemArray::GetItemAt");
                 try
                 {
                     paths[i] = PathOf(item);

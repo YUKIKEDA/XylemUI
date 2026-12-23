@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using TerraFX.Interop.Windows;
 using static TerraFX.Interop.Windows.Windows;
 
@@ -163,4 +164,119 @@ public sealed class Win32FileDialogsTests(UiThreadFixture ui)
             Assert.Null(shown.Result);
             Assert.False(IsWindow(hwnd) != BOOL.FALSE);
         });
+
+    /// <summary>
+    /// A token cancelled while the save dialog's question whether to replace a file is open closes the dialog and the question: the
+    /// task completes without a choice, and the dialog's thread has no window left (design §6.0.3, "取り消し": whether
+    /// <c>IFileDialog::Close</c> also closes a window the dialog opened is read by this test).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A Windows host and a hidden window on the UI thread; a folder of the test's own under the temporary folder, with one file in
+    ///   it; the watchdog stops the loop after 5 s.
+    ///
+    /// Steps:
+    /// - Open a save dialog owned by the window in that folder, with the file's name and the question on. Once the dialog's window
+    ///   shows, press its Save button (<c>WM_COMMAND</c> with <c>IDOK</c>); once a second window shows on the dialog's thread,
+    ///   cancel the token. Run the loop until the task completes.
+    ///
+    /// Expected:
+    /// - The second window showed.
+    /// - The task completed before the watchdog with null, and no window of the dialog's thread is left.
+    /// - The file is unchanged and the folder is removed at the end.
+    /// </remarks>
+    [Fact]
+    [Trait("Category", "OsTiming")]
+    public void TokenCancelledWhileTheReplaceQuestionIsOpen_ClosesBoth() =>
+        ui.Invoke(() =>
+        {
+            string folder = Path.Combine(Path.GetTempPath(), "XylemUI.Tests", Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(folder);
+            string file = Path.Combine(folder, "existing.txt");
+            File.WriteAllText(file, "kept");
+            try
+            {
+                using var app = new Win32PlatformApp();
+                using var window = new Win32Window("owner", 200, 100);
+                uint dialogThread = 0;
+                using var started = new ManualResetEventSlim();
+                var dialogs = new Win32FileDialogs(window)
+                {
+                    DialogThreadStarted = () =>
+                    {
+                        dialogThread = GetCurrentThreadId();
+                        started.Set();
+                    },
+                };
+                var options = new SaveFileOptions { SuggestedFolder = folder, SuggestedFileName = "existing.txt" };
+                using var close = new CancellationTokenSource();
+                Task<string[]?>? shown = null;
+                bool pressed = false;
+                bool questionShown = false;
+                using var watchdog = new LoopWatchdog();
+                using var ticker = new WakeTicker(TimeSpan.FromMilliseconds(20));
+                LoopTestHelpers.RunLoop(
+                    watchdog,
+                    () =>
+                    {
+                        if (started.IsSet && !close.IsCancellationRequested)
+                        {
+                            List<HWND> shownWindows = VisibleWindows(dialogThread);
+                            if (!pressed && shownWindows.Count == 1)
+                            {
+                                pressed = true;
+                                _ = PostMessageW(shownWindows[0], WM.WM_COMMAND, IDOK, 0);
+                            }
+                            else if (pressed && shownWindows.Count >= 2)
+                            {
+                                questionShown = true;
+                                close.Cancel();
+                            }
+                        }
+
+                        return shown is { IsCompleted: true };
+                    },
+                    () => shown = dialogs.ShowAsync(new FileDialogRequest(FileDialogKind.SaveFile, options), close.Token)
+                );
+
+                Assert.True(questionShown);
+                Assert.False(watchdog.Expired);
+                Assert.True(shown!.IsCompletedSuccessfully);
+                Assert.Null(shown.Result);
+                Assert.Empty(VisibleWindows(dialogThread));
+                Assert.Equal("kept", File.ReadAllText(file));
+            }
+            finally
+            {
+                Directory.Delete(folder, recursive: true);
+            }
+        });
+
+    // The visible top-level windows of a thread.
+    private static unsafe List<HWND> VisibleWindows(uint thread)
+    {
+        var found = new List<HWND>();
+        GCHandle handle = GCHandle.Alloc(found);
+        try
+        {
+            _ = EnumThreadWindows(thread, &AddVisible, GCHandle.ToIntPtr(handle));
+        }
+        finally
+        {
+            handle.Free();
+        }
+
+        return found;
+    }
+
+    [UnmanagedCallersOnly]
+    private static BOOL AddVisible(HWND window, LPARAM list)
+    {
+        if (IsWindowVisible(window) != BOOL.FALSE)
+        {
+            ((List<HWND>)GCHandle.FromIntPtr(list).Target!).Add(window);
+        }
+
+        return BOOL.TRUE;
+    }
 }
