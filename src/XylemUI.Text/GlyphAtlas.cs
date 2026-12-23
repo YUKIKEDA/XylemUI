@@ -176,6 +176,28 @@ public sealed class GlyphAtlas : IDisposable
     public int RefusedCount { get; private set; }
 
     /// <summary>
+    /// The most glyphs with no plot (no ink, or a key that stands for a color glyph) the atlas keeps from one frame to the next.
+    /// </summary>
+    internal const int PlotlessLimit = 4096;
+
+    /// <summary>
+    /// Gets the number of glyphs cached with no plot: tests check that they are bounded.
+    /// </summary>
+    internal int PlotlessCount
+    {
+        get
+        {
+            int count = 0;
+            foreach ((AtlasGlyph _, int plot) in _glyphs.Values)
+            {
+                count += plot < 0 ? 1 : 0;
+            }
+
+            return count;
+        }
+    }
+
+    /// <summary>
     /// Returns the bytes of one pixel of a kind's pages: 1 for <see cref="GlyphCoverage.Gray"/>, 4 for
     /// <see cref="GlyphCoverage.Rgb"/> and <see cref="GlyphCoverage.Color"/>.
     /// </summary>

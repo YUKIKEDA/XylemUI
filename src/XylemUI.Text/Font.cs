@@ -168,6 +168,11 @@ public sealed unsafe class Font : IDisposable
     }
 
     /// <summary>
+    /// Gets the pinned copy of the bytes a font made from bytes in memory holds: tests check that it goes with the font.
+    /// </summary>
+    internal byte[]? PinnedBytes => _data;
+
+    /// <summary>
     /// Gets the font's units per em; shaped advances and offsets are in these units.
     /// </summary>
     public int UnitsPerEm { get; private set; }
