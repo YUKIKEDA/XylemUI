@@ -4448,7 +4448,6 @@ Decision（オーナーが推奨の案を選んで決定。記録は [Issue #159
   - ShortcutInput は、指定が無ければ、続けて押すキーを 3 つまで記録する。
   - TreeSelect を開いた時、値が閉じた節の下にあれば、祖先を開いて値の行を見せる。
   - 色の名前は、彩度 15% 未満の色を、明度の 15・40・65・85% で黒・暗い灰色・灰色・明るい灰色・白に分ける。
-  - TreeSelect の検索の欄の Home と End は、欄の文字の先頭と末尾へ動かす。
   - Transfer で、見えている項目に使えるものが無い一覧では、「すべて」のチェックを押せなくする。
   - 表の列の幅のつまみをドラッグしている間の線は、Fluent 2 の太い線の `colorNeutralStrokeAccessible` で描く。
 
@@ -4459,7 +4458,6 @@ Reason:
   - zed のキーを記録する欄も 3 つまでである（`keystroke_input.rs` 71 行目）。
   - 祖先を開かないと、値の行が見えない。
   - 灰色の区切りは、どの上流にも無い。
-  - rc-tree-select v5.27.0 は、Home と End をツリーに渡さない（`OptionList.tsx` 274〜300 行目）。
   - 「すべて」を押して働く相手は、見えている項目だけである。
   - WinUI のつまみの線は `ControlStrongStrokeColorDefault`（`ResizeGripper_themeresources.xaml` 15 行目）で、Fluent 2 の太い線に当たる。
 
@@ -4470,7 +4468,6 @@ Rejected:
   - ShortcutInput の既定を、2 つまでか 1 つだけにする。
   - TreeSelect を開いた時に祖先を開かず、最初の行に置く（rc-tree-select の `OptionList.tsx` 97〜102 行目）。
   - 灰色の区切りを 15・38・62・85% にする。
-  - TreeSelect の検索中の Home と End を、ツリーの最初と最後の行へ渡す。
   - Transfer の「すべて」を、隠れた項目も数えて押せるままにする（Ant 5.29.3 の `transfer/list.tsx` 265 行目）。
   - つまみの線を、ふつうの線の `colorNeutralStroke1` にする。
 
