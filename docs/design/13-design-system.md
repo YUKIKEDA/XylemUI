@@ -4069,6 +4069,76 @@ public static Element MenuBar(IReadOnlyList<AppSubmenu> menus);     // 提案（
   | チェックとラジオの項目 | Fluent v9 の値 | `MenuItemCheckbox`・`MenuItemRadio` の styles（行は実装の 2 つ目の前にこの表へ書く） |
   | パレット、ショートカットの入力、絵文字の格子 | Fluent v9 に部品が無い | Fluent 2 のトークン（面、線、余白、文字の大きさ）から組み、どのトークンから作ったかを書く |
 
+**メニューバーの見た目（Issue #1324。値と名前は提案（オーナーの確認待ち））**
+
+窓の中のメニューバーに Theme.Fluent の見た目を付ける。対象は、§13.1「窓全体のアクセスキー・Label・メニューバー」の `MenuBar` と `MenuBarItem`、上の「アプリのメニューのデータ」の `MenuBar(IReadOnlyList<AppSubmenu>)` である。今の main の Theme.Fluent には、メニューバーの見た目が無い。Fluent v9 には MenuBar が無いので、バーと上の段の項目は WinUI の `controls/dev/MenuBar` から写す（行 B1〜B3 の規則、行 B5 の Q22）。開いたメニューは、上の表の Theme.Fluent のメニュー（`MenuList` と項目）を使う。
+
+WinUI は上と同じコミット `3f2cbed9` で読んだ。ファイルの略は次のとおりである。
+
+- `MB`: `controls/dev/MenuBar/MenuBar.xaml`
+- `MBI`: `controls/dev/MenuBar/MenuBarItem.xaml`
+- `MBT`: `controls/dev/MenuBar/MenuBar_themeresources.xaml`。暗は `Default` の辞書（4〜16 行目）、明は `Light`（17〜29 行目）、ハイコントラストは `HighContrast`（30〜42 行目）である
+- `MBC`: `controls/dev/MenuBar/MenuBarItem.cpp`
+- `BT`: `controls/dev/CommonStyles/Button_themeresources.xaml`。上の段の項目の文字は、項目の中の `Button`（MBI 56 行目）が描くので、文字の色は Button の資源から来る。暗は 34〜37 行目、ハイコントラストは 82〜85 行目、明は 132〜135 行目である
+- `G`: `dxaml/xcp/dxaml/themes/generic.xaml`。ハイコントラストの System の色（2021〜2099 行目）
+- `MI`: Fluent v9（`1f59fc2`）の `react-menu/library/src/components/MenuItem/useMenuItemStyles.styles.ts`
+
+寸法と文字:
+
+| 値 | 値の中身 | 元 |
+| --- | --- | --- |
+| バーの高さ | 40 以上 | MB 7 行目、MBT 44 行目 |
+| バーの地 | `colorSubtleBackground`（透明）。ハイコントラストも透明 | MB 5 行目、MBT 5・18・31 行目 |
+| 項目の並び | 左から横に並べる | MB 13〜17 行目 |
+| 項目の外の余白 | 四方に 4。バーの左の端から最初の項目まで 4、項目の間は 8 になる。項目の高さは、バーの 40 から上下の 4 を引いた 32 | MBI 8 行目、MBT 46 行目 |
+| 項目の中の余白 | 左右 10、上下 4。文字は上下の中央に置く | MBI 56 行目、MBT 45 行目 |
+| 項目の角丸 | `borderRadiusMedium`（4。WinUI の `ControlCornerRadius`） | MBI 9 行目 |
+| 文字 | Body1（14、Regular） | BT 163〜165 行目（`ControlContentThemeFontSize` の 14、`Normal`） |
+| 項目の枠 | 明と暗は無い。ハイコントラストは太さ 2 | MBT 11・24・37 行目 |
+| フォーカスの輪 | Fluent のボタンと同じ輪（`strokeWidthThick` の `colorStrokeFocus2` を項目の内側に描く）。WinUI は既定のフォーカスの輪を項目の外側 3 に描く（MBI 13〜14 行目）が、行 B3 の Expander の見出しと同じく、Fluent の輪にそろえる | 上の「Expander の色」の「見出しのフォーカスの輪」（行 B3） |
+
+色（明と暗の列の左は WinUI の資源で、右がそれを写した Fluent 2 のトークン）:
+
+| 状態 | 明と暗 | ハイコントラスト | 元 |
+| --- | --- | --- | --- |
+| 平常 | 地 `SubtleFillColorTransparent` → `colorSubtleBackground`。文字 `TextFillColorPrimary` → `colorNeutralForeground1` | 地は透明。文字は `ButtonText`。太さ 2 の枠も `ButtonText` | MBT 6〜7・12、19〜20・25、32〜33・38 行目。BT 34・82・132 行目。G 2043 行目 |
+| ホバー | 地 `SubtleFillColorSecondary` → `colorSubtleBackgroundHover`。文字 `TextFillColorPrimary` → `colorNeutralForeground1` | 地 `ButtonFace`。枠と文字 `Highlight` | MBT 8・13、21・26、34・39 行目。BT 35・83・133 行目。G 2021・2069・2071 行目 |
+| 押下 | 地 `SubtleFillColorTertiary` → `colorSubtleBackgroundPressed`。文字 `TextFillColorSecondary` → `colorNeutralForeground2` | 地 `ButtonFace`。枠と文字 `Highlight` | MBT 9・14、22・27、35・40 行目。BT 36・84・134 行目。G 2022・2069・2073 行目 |
+| 開いている（WinUI の `Selected`） | 地 `SubtleFillColorTertiary` → `colorSubtleBackgroundPressed`。文字は平常のまま | 地 `ButtonFace`。枠 `Highlight`。文字は平常のまま `ButtonText` | MBT 10・15、23・28、36・41 行目。G 2022・2073 行目。MBC 427〜430 行目 |
+| 使えない | 地は平常のまま。文字 `TextFillColorDisabled` → `colorNeutralForegroundDisabled` | 文字 `GrayText`。地と枠は平常のまま | BT 37・85・135 行目。G 2026 行目 |
+
+- **状態の重なり（提案（オーナーの確認待ち））:** XylemUI の疑似状態は、平常、ホバー、押下、開いている、の順に重なる（§2.13「親の状態に従う子の見た目」の重ねる順）。WinUI は押下とホバーを、開いているより強くする（MBC 417〜433 行目）。そのため、メニューの開いている項目にポインタが乗ると、WinUI はホバーの地になり、XylemUI は開いている地のままになる。違いは地の色の段 1 つ（明で #F5F5F5 と #E0E0E0）だけである。メニューのアンカーや選択の箱など、ほかの部品の Open とそろえるため、§2.13 の順に従う。開いている見た目（§7.3 の `.Open(PaintStyle)`）は地と枠だけを書き、文字の色は書かない。文字の色は、ホバーと押下の見た目のものがそのまま残る
+- **使えない項目:** WinUI の `MenuBarItem` は自分の Disabled の状態を持たない（MBI 33〜53 行目の `CommonStates` は 4 つだけ）。中の Button の Disabled（BT 211〜225 行目）が文字の色だけを変えるので、ハイコントラストの枠は平常の `ButtonText` のまま残る
+- **Alt か F10 で選んだ状態:** 選んだ項目にはフォーカスがある（§13.1「窓全体のアクセスキー・Label・メニューバー」の「選んだ状態」）ので、平常の見た目にフォーカスの輪を描く。WinUI の `Selected` はメニューの開いている間だけで（MBC 427〜430 行目）、選んだ状態の見た目を別に持たない
+- **トークンへの写し方:** 明と暗は、行 B5 の Q10 の対応表（`SubtleFillColor*` と `TextFillColor*`）をそのまま使う。ハイコントラストは、行 B3 の Expander と同じく、OS の色を持つトークンから読む。`ButtonFace` は `colorBrandBackground`、`ButtonText` は `colorNeutralForegroundOnBrand`、`Highlight` は `colorBrandBackgroundHover`、`GrayText` は `colorNeutralForegroundDisabled` である（`FluentColors.HighContrast`）
+- **アクセスキーの下線:** 下線は文字の範囲の色で描く（§4.8 の `TextDecoration` の `Color` が null）。そのため、どのテーマでも文字と同じ色になる。ハイコントラストでは、平常と開いている時は `ButtonText`、ホバーと押下では `Highlight`、使えない時は `GrayText` である。太さはフォントの下線の太さのまま（`Thickness` が 1）にする。WinUI はアクセスキーを下線ではなく、キーの印（KeyTips）で見せるので、写す元は無い
+- **開いたメニューの項目（Fluent v9 の MenuItem）:** 上の表の Theme.Fluent の項目に、データの形が使う 2 つの項目を足す。どちらも Fluent v9 の値である
+  - 動作の項目: 動作のキーを、行の右の端に caption1 の `colorNeutralForeground3` で出す（MI 96〜108 行目の `secondaryContent`。コマンドパレットのキーの表記と同じ）
+  - サブメニューの項目: 右の端に 20 の箱で `ChevronRight20Regular` を出し、ホバーの間は `ChevronRight20Filled` に替える（MI 121〜129 行目と 47〜52 行目、`useMenuItem.tsx` 16・27〜28 行目）。サブメニューの開いている間は、ホバーと同じ見た目にする（MI 156〜183 行目の `submenuOpen`）
+
+```csharp
+// XylemUI.Theme.Fluent の Fluent に足す（提案（オーナーの確認待ち））
+public static Element MenuBar(IReadOnlyList<AppSubmenu> menus);              // データから作る。開いたメニューは MenuList と Fluent の項目
+public static Element MenuBar(params ReadOnlySpan<Element> items);            // 手で並べる。items は下の MenuBarItem で作る
+public static Element MenuBarItem(Element content, Func<Element> panel);      // panel は MenuList で作る
+public static Element MenuItem(IAction action, Func<Computed<KeyBinding?>, Element> content);  // 動作の項目
+public static Element SubmenuItem(Element content, Func<Element> panel, bool enabled = true);
+```
+
+- **退けた案: 上の段の項目を Fluent v9 の MenuItem の値にする形。** Fluent v9 の Menu は開いたメニューの項目で、バーの項目の部品ではない。Fluent v9 に無い部品は WinUI から写す規則（行 B1〜B3、行 B5 の Q22）によって、バーは WinUI の値にする。Fluent v9 の MenuItem の値は次のとおりである
+  - 文字: 平常は `colorNeutralForeground2`（明 #424242、暗 #D6D6D6）。ホバーと押下は `colorNeutralForeground2Hover` と `colorNeutralForeground2Pressed`（明 #242424、暗 #FFFFFF）（MI 27・45・64 行目）
+  - 地: `colorNeutralBackground1`。ホバーと押下は `colorNeutralBackground1Hover` と `colorNeutralBackground1Pressed`（MI 28・44・63 行目）
+  - 左右の余白: 項目の 6 と中身の 2 を足した 8（MI 29〜30・90〜91 行目）
+  - ハイコントラスト: 枠は無い。ホバーで地が `Highlight`、文字が `HighlightText` になる（MI 72〜83 行目）
+- **下に開くメニューとの見た目の違い:** バーは WinUI の値、開いたメニューは Fluent v9 の値なので、次の 2 つが目に見えて違う
+  - 暗のホバー: バーの項目は `colorSubtleBackgroundHover`（#383838）、メニューの項目は `colorNeutralBackground1Hover`（#3D3D3D）。明では同じ #F5F5F5 である
+  - ハイコントラスト: バーの項目は太さ 2 の枠を持ち、ホバーで `ButtonFace` の地と `Highlight` の枠と文字になる。メニューの項目は枠が無く、ホバーで `Highlight` の地と `HighlightText` の文字になる
+- **データから作る形:** Primitives の `MenuBar(IReadOnlyList<AppSubmenu>)` と同じ作り方を使い、写しは作らない。Primitives の内部の作り方が項目を作る関数の組を受け取り、Theme.Fluent は Fluent の項目を作る組を渡す（提案）。項目の種類の選び方（動作・チェック・コマンド・サブメニュー・区切り）、`CanDispatch`、アクセスキーの印は、どちらの形でも同じ道を通る
+- **確かめ方（提案）:**
+  - golden: バーの平常、メニューの開いている項目、選んだ状態（フォーカスの輪とアクセスキーの下線）、使えない項目を、明・暗・ハイコントラストで撮る
+  - NVDA: データから作った Fluent のメニューバーで、バーと項目の役と名前（アクセスキーの印を取り除いた題名）を読み上げる
+  - 大きさ: Fluent のメニューバーを使う見本の exe を NativeAOT で出し、使う前との差を書く
+
 **確かめ方（提案）**
 
 - `XylemUI.Primitives.Tests`: CommandBar のキーの各行（端、Tab の入る所、隠した項目と使えない項目を飛ばすこと）、隠した項目がメニューに帯の順で出ること、区切りの扱い、動作の項目が `CanDispatch` で使えなくなること、トグルの値。CommandBarFlyout の帯が収まらない主の項目を一覧の先頭に出すこと、一覧へ移った主の項目を選ぶと Flyout が閉じること（PR #1497 の問い）、`Transient` の Flyout が一覧を開くと `Standard` に変わること（PR #1489 の問い 1・3）。切り替えの Core の口は、`XylemUI.Desktop.Tests` の `PopupTests` で、フォーカスが外にある時（積む）と中にある時（種類 1 のスコープが標準になり、閉じるとフォーカスを元へ戻し、種類 1 のスコープの数が残らない）の両方を確かめる。この 2 つのテストは「その他」を支援技術の Expand で開き、ポインタを「その他」に残さない。残すと Tooltip の文字が出て、HarfBuzz の無い Linux の CI で落ちる。メニューのチェックとラジオの値と閉じ方、区切りと見出しを上下キーが飛ばすこと。パレットの絞り込み、題名、選んだ後の閉じる順とフォーカス、最近使った項目。ショートカットの入力の終わり方の 3 つ（止める動作、フォーカスが離れた時、300 ms で途中の並びを忘れること）
