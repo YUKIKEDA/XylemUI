@@ -409,6 +409,51 @@ public sealed class FluentSelectionTests
     }
 
     /// <summary>
+    /// A slider and a dial with far more tick marks than fit draw only those that are far enough apart, whatever their number, and
+    /// draw a range wider than a double can hold (Issue #1181).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app, light, of sliders 220 wide with tick marks below: 0 to 1e10 every 1; -1e308 to 1e308 at 0, every 1e308; the
+    ///   same range every 1e-300. A dial from 0 to 1e10 every 1.
+    ///
+    /// Steps:
+    /// - Pump; draw each slider's track.
+    ///
+    /// Expected:
+    /// - The frame ends. The first slider's marks are 20 px or a little more apart, from x 10; the second's at x 10, 110, and 210,
+    ///   with the progress 100 long; the third has the one at the minimum.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Ticks_OfAVeryLargeRange_AreDrawnApart()
+    {
+        var wide = new SliderOptions { Minimum = -1e308, Maximum = 1e308 };
+        var many = new SliderOptions { Maximum = 1e10 };
+        var sliders = new Element[3];
+        Element Track(int at, SliderOptions options, double tickFrequency) =>
+            sliders[at] = Fluent
+                .Slider(Signal.Create(0d), options, tickFrequency: tickFrequency, tickPlacement: TickPlacement.BottomRight)
+                .Width(220);
+        Element Content()
+        {
+            Element dial = Fluent.Dial(Signal.Create(0d), new DialOptions { Maximum = 1e10 }, tickFrequency: 1);
+            return Column(Track(0, many, 1), Track(1, wide, 1e308), Track(2, wide, 1e-300), dial).AlignItems(AlignItems.FlexStart);
+        }
+
+        await using HeadlessApp app = await HeadlessApp.StartAsync(Content, Options(Light));
+        _ = app.PumpAndSettle();
+        float[][] ticks = Array.ConvertAll(sliders, s => DrawTrack(app, s).Where(r => r.Width == 1).Select(r => r.X).ToArray());
+
+        Assert.Equal(10f, ticks[0][0]);
+        Assert.InRange(ticks[0].Length, 10, 11);
+        Assert.All(ticks[0].Zip(ticks[0].Skip(1), (a, b) => b - a), gap => Assert.InRange(gap, 19, 22));
+        Assert.Equal([10f, 110f, 210f], ticks[1]);
+        Assert.Contains(DrawTrack(app, sliders[1]), r => r is { X: 10, Width: 100, Height: 4 });
+        Assert.Equal([10f], ticks[2]);
+    }
+
+    /// <summary>
     /// The track's progress takes the hovered and the pressed brand color while the pointer is over the track and presses it
     /// (PR #1143's question 9).
     /// </summary>
