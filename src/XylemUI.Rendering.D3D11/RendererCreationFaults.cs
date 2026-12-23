@@ -3,7 +3,7 @@ using TerraFX.Interop.Windows;
 namespace XylemUI.Rendering.D3D11;
 
 /// <summary>
-/// The test hook that makes the next renderers fail after their device was made (design §5.0.2, "確かめ方"): a test asks for
+/// The test hook that makes the next renderers fail after all their objects were made (design §5.0.2, "確かめ方"): a test asks for
 /// failures on the hardware's device, on WARP's, or on both, and sees the renderer fall back to WARP or throw. The counts belong
 /// to the thread that makes the renderers, so a test on another thread does not see them.
 /// </summary>
@@ -16,7 +16,7 @@ internal static class RendererCreationFaults
     private static int _warp;
 
     /// <summary>
-    /// Makes the next renderers made on this thread fail after their device was made.
+    /// Makes the next renderers made on this thread fail after all their objects were made, the window's swap chain included.
     /// </summary>
     /// <param name="hardware">How many of the next renderers on a hardware device fail.</param>
     /// <param name="warp">How many of the next renderers on a WARP device fail.</param>

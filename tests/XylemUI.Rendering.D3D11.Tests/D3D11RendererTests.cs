@@ -413,33 +413,43 @@ public sealed unsafe class D3D11RendererTests(UiThreadFixture ui)
         });
 
     /// <summary>
-    /// A renderer whose device was made on the hardware but whose other objects could not be is made again on WARP, and draws
-    /// (design §5.0.2, "作る時の WARP への切り替え").
+    /// A renderer whose objects were all made on the hardware's device, and which then failed, is made again on WARP for the same
+    /// window, an opaque one or a Mica one with a composition swap chain, and draws (design §5.0.2, "作る時の WARP への切り替え").
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A hidden window. The creation hook makes the next renderer on a hardware device fail after its device was made.
+    /// - A hidden window, opaque or Mica (the Mica case on Windows 11 build 22621 or later). The creation hook makes the next
+    ///   renderer on a hardware device fail after all its objects were made: its swap chain, or its composition, and its shaders.
     ///
     /// Steps:
-    /// - Create a renderer without asking for WARP; draw one red rectangle; read a pixel inside and one outside.
+    /// - Create a renderer without asking for WARP, composed for the Mica window; draw one red rectangle; read a pixel inside and
+    ///   one outside.
     ///
     /// Expected:
-    /// - When the machine has a hardware device, the hook's failure was used. The renderer is WARP's, red inside and the clear
-    ///   color outside.
+    /// - When the machine has a hardware device, the hook's failure was used. The renderer is WARP's, composed for the Mica window
+    ///   and not for the opaque one, red inside and the clear color outside.
     /// </remarks>
-    [Fact]
-    public void Create_WhenTheRendererFailsOnTheHardware_MakesItOnWarp()
+    /// <param name="composed">Whether the window is a Mica window with a composition swap chain.</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Create_WhenTheRendererFailsOnTheHardware_MakesItOnWarp(bool composed)
     {
+        if (composed && !OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22621))
+        {
+            Assert.Skip("Windows draws the system backdrop from build 22621 on.");
+        }
+
         ITestOutputHelper? output = TestContext.Current.TestOutputHelper;
         ui.Invoke(() =>
         {
-            using var window = new Win32Window("fallback", 200, 100);
+            using var window = new Win32Window("fallback", 200, 100, TitleBarKind.System, mica: composed);
             (int width, int height) = window.ClientSize;
             bool hasHardware = HasHardwareDevice();
             RendererCreationFaults.Fail(hardware: 1, warp: 0);
             try
             {
-                using var renderer = D3D11Renderer.Create(window.Handle, width, height);
+                using var renderer = D3D11Renderer.Create(window.Handle, width, height, useWarp: false, composed);
                 var list = new DisplayList();
                 list.FillRect(0, 0, 20, 20, Red);
 
@@ -448,6 +458,7 @@ public sealed unsafe class D3D11RendererTests(UiThreadFixture ui)
                 output?.WriteLine($"hardware={hasHardware}");
                 Assert.Equal(hasHardware ? 0 : 1, RendererCreationFaults.Remaining(isWarp: false));
                 Assert.True(renderer.IsWarp);
+                Assert.Equal(composed, renderer.IsComposed);
                 Assert.Equal(Red, renderer.ReadPixel(5, 5));
                 Assert.Equal(Clear, renderer.ReadPixel(30, 30));
                 renderer.Present();

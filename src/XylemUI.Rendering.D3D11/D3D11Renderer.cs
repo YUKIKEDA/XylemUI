@@ -195,7 +195,6 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         // that the device is not leaked and the window can get a swap chain again.
         try
         {
-            RendererCreationFaults.ThrowIfAsked(isWarp);
             if (window == HWND.NULL)
             {
                 _offscreen = CreateOffscreenTexture(device, width, height);
@@ -254,6 +253,10 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
             _shapeRows = RowBuffer.Create(device, 64);
             _brushRows = RowBuffer.Create(device, 64);
             _stateRows = RowBuffer.Create(device, StateRows * 8);
+
+            // The test hook fails here, after every object was made, so that a test sees all of them released, the window's swap
+            // chain or composition included (design §5.0.2, "確かめ方").
+            RendererCreationFaults.ThrowIfAsked(isWarp);
         }
         catch
         {
@@ -1602,10 +1605,14 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
                 D3D11_INPUT_ELEMENT_DESC* elements = stackalloc D3D11_INPUT_ELEMENT_DESC[5];
                 InstanceElements(elements, names);
                 ID3D11InputLayout* layout;
-                HResults.ThrowIfFailed(
-                    device->CreateInputLayout(elements, 5, code->GetBufferPointer(), code->GetBufferSize(), &layout),
-                    "ID3D11Device::CreateInputLayout"
-                );
+                HRESULT made = device->CreateInputLayout(elements, 5, code->GetBufferPointer(), code->GetBufferSize(), &layout);
+                if (made < 0)
+                {
+                    // The shader is not stored in the renderer yet, so its Dispose would not release it.
+                    _ = shader->Release();
+                    HResults.ThrowIfFailed(made, "ID3D11Device::CreateInputLayout");
+                }
+
                 inputLayout = layout;
                 return shader;
             }
