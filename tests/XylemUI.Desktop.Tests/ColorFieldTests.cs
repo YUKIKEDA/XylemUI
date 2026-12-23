@@ -77,23 +77,24 @@ public sealed class ColorFieldTests
     }
 
     /// <summary>
-    /// A field that writes no alpha reads no alpha's digits: 8 and 4 digits go back to the color's text and leave the color, and 6
-    /// digits keep the color's alpha (design §13.1, "色の選択のテーマ").
+    /// A field that writes no alpha reads 8 and 4 digits as their color alone, keeping the color's alpha, as 6 digits do (design
+    /// §13.1, "色の選択のテーマ"; Issue #1595's decision of 2026-12-23).
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - A hex field that writes no alpha, of red at the alpha 0.5.
     ///
     /// Steps:
-    /// - Type "#11223344" and press Enter; read the color and the text; type "#1234" and press Enter; read them; type "#00FF00" and
+    /// - Type "#11223344" and press Enter; read the color and the text; type "#4567" and press Enter; read them; type "#00FF00" and
     ///   press Enter.
     ///
     /// Expected:
-    /// - Red at the alpha 128 and "#FF0000" twice; then green at the alpha 128 and "#00FF00".
+    /// - (0x11, 0x22, 0x33) at the alpha 128 and "#112233"; then (0x44, 0x55, 0x66) at the alpha 128 and "#445566"; then green at
+    ///   the alpha 128 and "#00FF00".
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
-    public async Task Hex_WithoutTheAlpha_RefusesTheAlphasDigits()
+    public async Task Hex_WithoutTheAlpha_ReadsTheColorOfTheAlphasDigits()
     {
         var color = Signal.Create(new HsvColor(0, 1, 1, 0.5f));
         await using Scene scene = await Scene.StartAsync(() => ColorHexField(color));
@@ -106,8 +107,8 @@ public sealed class ColorFieldTests
             return (color.Peek().ToColor(), scene.Text(SemanticsRole.Edit));
         }
 
-        Assert.Equal((new Color(255, 0, 0, 128), "#FF0000"), Enter("#11223344"));
-        Assert.Equal((new Color(255, 0, 0, 128), "#FF0000"), Enter("#1234"));
+        Assert.Equal((new Color(0x11, 0x22, 0x33, 128), "#112233"), Enter("#11223344"));
+        Assert.Equal((new Color(0x44, 0x55, 0x66, 128), "#445566"), Enter("#4567"));
         Assert.Equal((new Color(0, 255, 0, 128), "#00FF00"), Enter("#00FF00"));
     }
 
