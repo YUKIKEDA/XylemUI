@@ -11,6 +11,8 @@ namespace XylemUI.E2E;
 // EVENT_OBJECT_SHOW. Each open closes itself through its token once it is visible, so no one answers it. The first open, which
 // loads the shell's code, is reported apart from the others. It shows windows on the screen: run it only in the owner's window
 // time. It reads no user file: the dialogs open in a folder of the scene's own under the temporary folder, removed at the end.
+// Each opening writes a line when it is called, shown, cancelled, and ended, before the report's line: a run that hangs (the night
+// run of 2026-12-23 at 3c4df31d gave no result in 60 s) says which opening it hung in and at which step.
 internal static unsafe class FileDialogOpenCost
 {
     private static long _shownAt;
@@ -60,6 +62,7 @@ internal static unsafe class FileDialogOpenCost
                 close = new CancellationTokenSource();
                 _shownAt = 0;
                 calledAt = Stopwatch.GetTimestamp();
+                Step("called");
                 shown = dialogs.ShowAsync(
                     new FileDialogRequest(FileDialogKind.OpenFile, new OpenFileOptions { SuggestedFolder = folder }),
                     close.Token
@@ -67,6 +70,10 @@ internal static unsafe class FileDialogOpenCost
             }
 
             int done = 0;
+
+            // One line of the opening's step, with the time since its call.
+            void Step(string what) =>
+                Console.Out.WriteLine($"open {done + 1}: {what} at {Stopwatch.GetElapsedTime(calledAt).TotalMilliseconds:F0} ms");
             Win32MessageLoop.IterationHook = () =>
             {
                 if (_shownAt != 0 && !close!.IsCancellationRequested)
@@ -81,12 +88,15 @@ internal static unsafe class FileDialogOpenCost
                         times.Add(ms);
                     }
 
+                    Step($"shown after {ms:F1} ms");
                     close.Cancel();
+                    Step("token cancelled");
                 }
 
                 if (shown is { IsCompleted: true })
                 {
                     failures += shown.IsFaulted ? 1 : 0;
+                    Step("ended " + shown.Status);
                     close!.Dispose();
                     shown = null;
                     if (++done == opens)
