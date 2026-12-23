@@ -272,6 +272,73 @@ public sealed class FluentCascaderTests
         await scene.App.MatchesGoldenAsync(golden);
     }
 
+    /// <summary>
+    /// The box draws its chevron in colorNeutralStrokeAccessible while it is enabled, and its path and its chevron in
+    /// colorNeutralForegroundDisabled while it is disabled, by its own mark or by an ancestor's, as the select's does (Issue #1658).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app of the variant, of three cascaders whose value is Kanto, Tokyo: one enabled, one disabled, and one in a
+    ///   disabled column; the WARP renderer.
+    ///
+    /// Steps:
+    /// - Settle; read the color of the glyphs the frame drew in each box's path and chevron.
+    ///
+    /// Expected:
+    /// - The enabled chevron in colorNeutralStrokeAccessible and its path in colorNeutralForeground1; both others' path and chevron
+    ///   in colorNeutralForegroundDisabled, in light, dark, and high contrast.
+    /// </remarks>
+    /// <param name="variant">The variant of the OS's appearance.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(ThemeVariant.Light)]
+    [InlineData(ThemeVariant.Dark)]
+    [InlineData(ThemeVariant.HighContrast)]
+    public async Task Disabled_ThePathAndTheChevron_DrawInTheDisabledColor(ThemeVariant variant)
+    {
+        FluentColors c = FluentTheme.Create(variant, Density.Standard, null, variant == ThemeVariant.HighContrast ? Black : null).Colors;
+        Element enabled = default;
+        Element own = default;
+        Element below = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+                Column(enabled = Box(), own = Box().Disabled(true), Column(below = Box()).Disabled(true))
+                    .Gap(8)
+                    .Padding(4)
+                    .AlignItems(AlignItems.Start),
+            Options(Appearance(variant)) with
+            {
+                SupportedLocales = [CldrLocales.En],
+                Renderer = () => new WarpRenderer(),
+            }
+        );
+        _ = app.PumpAndSettle();
+
+        Assert.Equal(
+            (c.ColorNeutralForeground1, c.ColorNeutralStrokeAccessible),
+            (FluentStateGroupTests.GlyphIn(app, Child(enabled, first: true)), FluentStateGroupTests.GlyphIn(app, Child(enabled, first: false)))
+        );
+        Assert.All([own, below], box =>
+            Assert.Equal(
+                (c.ColorNeutralForegroundDisabled, c.ColorNeutralForegroundDisabled),
+                (FluentStateGroupTests.GlyphIn(app, Child(box, first: true)), FluentStateGroupTests.GlyphIn(app, Child(box, first: false)))
+            )
+        );
+
+        NodeHandle Child(Element box, bool first) => first ? app.Tree.Nodes.GetRef(box.Node).FirstChild : app.Tree.Nodes.GetRef(box.Node).LastChild;
+
+        static Element Box() =>
+            Fluent.Cascader(
+                Signal.Create<IReadOnlyList<string>>(["Kanto"]),
+                s => s,
+                s => Signal.Create<IReadOnlyList<string>>(s == "Kanto" ? ["Tokyo"] : []),
+                s => s == "Kanto",
+                Signal.Create<IReadOnlyList<string>>(["Kanto", "Tokyo"]),
+                s => s,
+                look => Elements.Text(() => look.Item.Get())
+            );
+    }
+
     private static SystemAppearance Appearance(ThemeVariant variant) =>
         variant switch
         {

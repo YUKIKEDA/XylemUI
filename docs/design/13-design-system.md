@@ -1176,7 +1176,7 @@ Fluent v9 にも WinUI にも、多段の Select はない。そこで、開く�
 
 | 部分 | 値 | 出典 |
 | --- | --- | --- |
-| 箱 | Fluent の Select の箱（最小の幅 250、ChevronDown、開いている間もフォーカスの線） | `Fluent.Select`（設計の「Fluent の Select」） |
+| 箱 | Fluent の Select の箱（最小の幅 250、ChevronDown、開いている間もフォーカスの線。使えない間は、道筋の文字と ChevronDown を colorNeutralForegroundDisabled で描く。ChevronDown は色を子に渡す箱に入れる（Issue #1658）） | `Fluent.Select`（設計の「Fluent の Select」） |
 | 一覧の面 | Select の一覧の面（Listbox の面）。箱より狭くしない | 同上 |
 | 検索の欄 | `Fluent.SearchField` | 同上 |
 | 列の行 | Select の一覧の項目（Option）の形 | `Fluent.Select` の `SelectRow` |
