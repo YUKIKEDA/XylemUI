@@ -378,7 +378,8 @@ internal static partial class LayoutEngine
             return size;
         }
 
-        // A grid or a block does not find its baseline in a measuring run yet: it is laid out, as before Issue #1161.
+        // A subgrid, or a grid with a subgrid item, does not find its baseline in a measuring run: it is laid out, as before Issue
+        // #1161. Every other algorithm gives one when asked.
         size = LayoutChild(tree, handle, in input, commit: true);
         baseline = ReadBaseline(tree, handle);
         return size;
@@ -638,14 +639,14 @@ internal static partial class LayoutEngine
         }
         else if (style.Algorithm is LayoutAlgorithm.Grid grid)
         {
-            size = ComputeGrid(tree, in style, grid.Props, firstChild, in input, commit, out baselineChild);
-            baseline = commit ? float.NaN : BaselineNotMeasured;
+            size = ComputeGrid(tree, in style, grid.Props, firstChild, in input, commit, wantsBaseline, out baselineChild, out float gridBaseline);
+            baseline = commit ? float.NaN : gridBaseline;
         }
         else if (style.Algorithm is LayoutAlgorithm.Block blockLayout)
         {
-            size = ComputeBlock(tree, in style, blockLayout.Props, firstChild, in input, commit);
+            size = ComputeBlock(tree, in style, blockLayout.Props, firstChild, in input, commit, wantsBaseline, out float blockBaseline);
             baselineChild = firstChild;
-            baseline = commit ? float.NaN : BaselineNotMeasured;
+            baseline = commit ? float.NaN : blockBaseline;
         }
         else if (style.Algorithm is LayoutAlgorithm.Cells cells)
         {

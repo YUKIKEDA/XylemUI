@@ -108,6 +108,72 @@ public sealed class LayoutMeasureBaselineTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// Measuring a row whose item is a block or a grid takes the item's baseline from its own measuring run, and leaves the item's
+    /// child as it was (Issue #1161: a block and a grid found no baseline in a measuring run, and were laid out for it).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A column 200 wide holding a row that aligns its items by their baselines: the case's container, with a padding of 5 at
+    ///   its top, holding an item 10 wide at its content's size, 20 high, with a baseline at 8; and such an item. The case: (0) a
+    ///   block; (1) a grid of one 1fr column; (2) a grid whose item has a margin of 3 at its top. Laid out. Then the inner item
+    ///   is marked dirty.
+    ///
+    /// Steps:
+    /// - Measure the row under a max-content width; read the inner item. Lay the tree out again.
+    ///
+    /// Expected:
+    /// - After the measurement the inner item's rectangle is the same and it is still dirty. The container's baseline is 5 + 8 =
+    ///   13 (16 with the margin of 3), the item's 8, so the row's measured height is the laid-out height: 25 (28), and after the
+    ///   layout the second item is at y 5 (8).
+    /// </remarks>
+    /// <param name="form">The case above.</param>
+    /// <param name="height">The row's height, measured and laid out.</param>
+    /// <param name="secondY">The second item's top after the layout.</param>
+    [Theory]
+    [InlineData(0, 25, 5)]
+    [InlineData(1, 25, 5)]
+    [InlineData(2, 28, 8)]
+    public void MeasuringARowOfABlockOrAGrid_ReadsItsBaseline_AndLeavesItsItem(int form, float height, float secondY) =>
+        ui.Invoke(() =>
+        {
+            var tree = new UiTree();
+            NodeHandle root = tree.CreateNode(Column());
+            NodeHandle row = Box(tree, root, BaselineRow with { AlignSelf = new ItemAlignment(AlignItemsKeyword.FlexStart) });
+            var padding = new EdgeInsets<LengthPercentage>(default, LengthPercentage.Px(5), default, default);
+            LayoutStyle container =
+                form == 0
+                    ? new LayoutStyle { Algorithm = LayoutAlgorithm.Block.Instance, Padding = padding }
+                    : new LayoutStyle { Algorithm = new LayoutAlgorithm.Grid(new GridProps { Columns = [Track.Fr(1)] }), Padding = padding };
+            NodeHandle box = Box(tree, row, container);
+            LayoutStyle innerStyle =
+                form == 2
+                    ? new LayoutStyle
+                    {
+                        Margin = new EdgeInsets<LengthPercentageAuto>(
+                            LengthPercentageAuto.Px(0),
+                            LengthPercentageAuto.Px(3),
+                            LengthPercentageAuto.Px(0),
+                            LengthPercentageAuto.Px(0)
+                        ),
+                    }
+                    : new LayoutStyle();
+            NodeHandle inner = Item(tree, box, innerStyle);
+            NodeHandle second = Item(tree, row, new LayoutStyle());
+            LayOut(tree, root, 200, 100);
+            Rect before = tree.GetRect(inner);
+            Invalidation.Invalidate(tree, inner, ChangeKind.TextContent);
+
+            Size measured = LayoutEngine.LayoutChild(tree, row, in Measuring, commit: false);
+            (Rect, bool) innerAfter = (tree.GetRect(inner), IsLayoutClean(tree, inner));
+            LayOut(tree, root, 200, 100);
+
+            Assert.Equal(
+                (before, false, height, secondY, height),
+                (innerAfter.Item1, innerAfter.Item2, measured.Height, tree.GetRect(second).Y, tree.GetRect(row).Height)
+            );
+        });
+
+    /// <summary>
     /// A leaf whose content changes its baseline, not its size, still moves the items aligned with it (Issue #1161): the check of a
     /// content change compares the measured baselines too.
     /// </summary>
