@@ -218,8 +218,8 @@ public sealed class SampleSpeechTests
     ///   field to the left list; Space; Tab to the button that moves right.
     ///
     /// Expected:
-    /// - The check box is read as "Select all", not checked; the list's row as "Apple"; the button as "Move selected right" (in
-    ///   Japanese "すべて選択" and "選んだ項目を右へ移す").
+    /// - The check box is read as "Select all", not checked; the list's row as "Apple", not selected, 1 of 4 (Date is in the right
+    ///   list); the button as "Move selected right" (in Japanese "すべて選択", "選択なし 1の4", and "選んだ項目を右へ移す").
     /// </remarks>
     /// <param name="locale">The locale's name.</param>
     [Theory]
@@ -238,7 +238,7 @@ public sealed class SampleSpeechTests
         SpeechLog log = NvdaRun.Run("Selection", locale, keys.Text);
 
         log.AssertSaid(all, "すべて選択 チェックボックス チェックなし", "Select all check box not checked");
-        log.AssertSaid(apple, "Apple");
+        log.AssertSaid(apple, "Apple 選択なし 1の4", "Apple not selected 1 of 4");
         log.AssertSaid(right, "選んだ項目を右へ移す ボタン", "Move selected right button");
     }
 
