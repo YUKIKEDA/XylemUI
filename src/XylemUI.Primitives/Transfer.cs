@@ -72,7 +72,7 @@ public static partial class Primitive
         Func<ListRowLook<T>, Element> row,
         Func<TransferButtonLook, Element> button,
         TransferOptions<T> options
-    )
+    ) : INodeWatcher
         where TKey : notnull
     {
         private static readonly EqualityComparer<TKey> Keys = EqualityComparer<TKey>.Default;
@@ -81,14 +81,34 @@ public static partial class Primitive
         private Side _source = null!;
         private Side _target = null!;
 
+        // The list that takes the focus after the next layout, or null: a move or a removal takes away the row the list would give
+        // the focus to now, and the list's rows are made again in that layout.
+        private Side? _refocus;
+
         public Element Build()
         {
             _source = MakeSide(TransferSide.Source);
             _target = MakeSide(TransferSide.Target);
             Element toTarget = MoveButton(_source, TransferMove.ToTarget);
             Element buttons = options.OneWay ? Column(toTarget) : Column(toTarget, MoveButton(_target, TransferMove.ToSource));
-            return Row(_source.Panel, buttons, _target.Panel);
+            Element transfer = Row(_source.Panel, buttons, _target.Panel);
+            tree.SetNodeWatcher(transfer.Node, this);
+            return transfer;
         }
+
+        // The focus that a move or a removal took goes to the list chosen then, once its rows are made again.
+        void INodeWatcher.AfterLayout()
+        {
+            if (_refocus is not { } side)
+            {
+                return;
+            }
+
+            _refocus = null;
+            _ = tree.Focus.Focus(side.List);
+        }
+
+        void INodeWatcher.DisabledChanged() { }
 
         // Reads a signal without making the running computation depend on it.
         private static TValue Untracked<TValue>(IReadOnlySignal<TValue> signal)
@@ -112,7 +132,7 @@ public static partial class Primitive
         {
             bool checks = which == TransferSide.Source || !options.OneWay;
             Signal<string>? query = options.Search ? Signal.Create(string.Empty) : null;
-            Computed<IReadOnlyList<T>> shown = Computed.Create(() => Shown(which, query));
+            Computed<IReadOnlyList<T>> shown = Computed.Create<IReadOnlyList<T>>(() => Shown(which, query));
             var side = new Side(which, shown, new SelectionModel<TKey>(checks ? SelectionMode.Multiple : SelectionMode.Single));
             side.CheckedCount = Computed.Create(() => CountChecked(side));
             side.All = Computed.Create(() => AllOf(side));
@@ -160,7 +180,7 @@ public static partial class Primitive
 
         // The items a list shows: those of its side, and of them, while a search has text, those whose text contains it in either
         // case, in the order of the items.
-        private IReadOnlyList<T> Shown(TransferSide which, Signal<string>? query)
+        private List<T> Shown(TransferSide which, Signal<string>? query)
         {
             IReadOnlyList<T> all = items.Get();
             IReadOnlySet<TKey> chosen = target.Get();
@@ -201,7 +221,7 @@ public static partial class Primitive
             return count;
         }
 
-        private bool? AllOf(Side side)
+        private int EnabledCount(Side side)
         {
             IReadOnlyList<T> shown = side.Shown.Get();
             int enabled = 0;
@@ -213,6 +233,12 @@ public static partial class Primitive
                 }
             }
 
+            return enabled;
+        }
+
+        private bool? AllOf(Side side)
+        {
+            int enabled = EnabledCount(side);
             int count = side.CheckedCount.Get();
             return count == 0 ? false
                 : count == enabled ? true
@@ -274,10 +300,16 @@ public static partial class Primitive
                 {
                     side.Checks.Clear();
                 }
+
+                // A press that changed no check (a list whose items are all disabled) shows the checks again.
+                box.Set(Untracked(side.All));
             });
             var look = new TransferHeaderLook(side.Which, side.All, side.CheckedCount, Computed.Create(() => side.Shown.Get().Count));
             IReadOnlySignal<PrimitiveStrings> strings = _strings;
+
+            // A list with no item that can be chosen has its check box disabled, as Ant Design's (list.tsx line 265).
             Element check = Checkbox(options.Header?.Invoke(look) ?? Box(), box)
+                .Disabled(Computed.Create(() => EnabledCount(side) == 0))
                 .Accessible(Computed.Create(() => new AccessibilityInfo { Name = strings.Get().TransferSelectAllLabel }));
             return title.IsNone ? Row(check) : Row(check, title);
         }
@@ -335,8 +367,7 @@ public static partial class Primitive
             if (focused)
             {
                 Side other = from == _source ? _target : _source;
-                Side to = Untracked(from.Shown).Count > 0 ? from : other;
-                _ = tree.Focus.Focus(to.List);
+                _refocus = Untracked(from.Shown).Count > 0 ? from : other;
             }
         }
 
@@ -367,10 +398,33 @@ public static partial class Primitive
             }
 
             var next = new HashSet<TKey>(target.Peek());
-            if (next.Remove(k))
+            if (!next.Remove(k))
             {
-                target.Set(next);
+                return;
             }
+
+            // Enter on a row removes it from under the focus, which goes to the row's list, or to the source list when the target
+            // list is empty (decision (16) of Issue #1595, as after a move).
+            bool focused = InList(_target);
+            ReactiveRuntime.Batch(() => target.Set(next));
+            if (focused)
+            {
+                _refocus = Untracked(_target.Shown).Count > 0 ? _target : _source;
+            }
+        }
+
+        // Whether the focus is on a node of a list: a row, or a node inside one.
+        private bool InList(Side side)
+        {
+            for (NodeHandle at = tree.Focus.Focused; !at.IsNone; at = tree.Nodes.GetRef(at).Parent)
+            {
+                if (at == side.List)
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         // One of the two lists.

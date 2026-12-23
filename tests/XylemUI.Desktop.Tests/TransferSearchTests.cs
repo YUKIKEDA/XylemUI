@@ -16,18 +16,20 @@ public sealed class TransferSearchTests
 
     /// <summary>
     /// The search field of a list shows only the items whose text contains what is typed, in either case, in the order of the items;
-    /// the "all" check box checks only the items shown, and the move moves only them.
+    /// a check of an item the search hides goes away; the "all" check box checks only the items shown, and the move moves only
+    /// them.
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - A transfer with search of the five fruits, nothing chosen.
     ///
     /// Steps:
-    /// - Focus the source list's search field and type "AP"; read the source rows. Press the source's "all" check box and the button
-    ///   that moves right; read the target. Empty the field; read the source rows.
+    /// - Press the row of Banana to check it. Focus the source list's search field and type "AP"; read the source rows. Press the
+    ///   source's "all" check box and the button that moves right; read the target. Empty the field; read the source rows and
+    ///   whether Banana is checked.
     ///
     /// Expected:
-    /// - Apple apricot Grape; target {Apple Grape apricot}; Banana cherry.
+    /// - Apple apricot Grape; target {Apple Grape apricot}; Banana cherry, Banana not checked.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -36,6 +38,7 @@ public sealed class TransferSearchTests
         var items = Signal.Create<IReadOnlyList<string>>(Fruits);
         var target = Signal.Create<IReadOnlySet<string>>(new HashSet<string>());
         var shown = new Dictionary<string, Handle<UiNode>>();
+        var isChecked = new Dictionary<string, IReadOnlySignal<bool>>();
         Element all = default;
         HeadlessApp app = await HeadlessApp.StartAsync(
             () =>
@@ -48,6 +51,7 @@ public sealed class TransferSearchTests
                         {
                             Element row = Box().Width(200).Height(20);
                             shown[look.Item.Get()] = row.Node;
+                            isChecked[look.Item.Get()] = look.IsSelected;
                             return row;
                         },
                         look => Box().Width(40).Height(20),
@@ -76,11 +80,28 @@ public sealed class TransferSearchTests
                 CaretBlink = false,
             }
         );
-        await using HeadlessApp _ = app;
+        await using HeadlessApp running = app;
         _ = app.PumpAndSettle();
 
-        string Source() =>
-            string.Join(' ', Fruits.Where(f => !target.Get().Contains(f) && shown.TryGetValue(f, out var n) && app.Tree.Nodes.IsAlive(n)));
+        // The source rows in the order of their places.
+        string Source()
+        {
+            Element list = app.FindByRole(SemanticsRole.ListBox)[0];
+            var rows = new List<(float Y, string Item)>();
+            for (Handle<UiNode> child = app.Tree.Nodes.GetRef(list.Node).FirstChild; !child.IsNone; child = app.Tree.Nodes.GetRef(child).NextSibling)
+            {
+                string? item = shown.FirstOrDefault(r => r.Value == child).Key;
+                if (item is not null)
+                {
+                    rows.Add((app.Tree.Nodes.GetRef(child).Layout.Rect.Y, item));
+                }
+            }
+
+            return string.Join(' ', rows.OrderBy(r => r.Y).Select(r => r.Item));
+        }
+
+        app.Pointer.Click(new Element(app.Tree, shown["Banana"]));
+        _ = app.PumpAndSettle();
 
         _ = app.Focus(app.FindByRole(SemanticsRole.SearchBox)[0]);
         _ = app.Keyboard.Type("AP");
@@ -101,5 +122,6 @@ public sealed class TransferSearchTests
         Assert.Equal("Apple apricot Grape", matches);
         Assert.Equal("{Apple Grape apricot}", moved);
         Assert.Equal("Banana cherry", Source());
+        Assert.False(isChecked["Banana"].Get());
     }
 }

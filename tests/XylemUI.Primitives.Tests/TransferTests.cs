@@ -2,7 +2,6 @@ using XylemUI.Testing;
 using XylemUI.Testing.XUnit;
 using static XylemUI.Elements;
 using static XylemUI.Primitives.Primitive;
-using NodeHandle = XylemUI.Handle<XylemUI.UiNode>;
 
 namespace XylemUI.Primitives.Tests;
 
@@ -116,10 +115,11 @@ public sealed class TransferTests
     ///
     /// Steps:
     /// - Read whether the button that moves left and the target's check box exist. Press the remove button of i1's row; read the
-    ///   target. Focus the row of i2 and press Enter; read. Press the remove button of i3's row; read, and whether it is disabled.
+    ///   target. Focus the row of i2 and press Enter; read, and the list the focus is in. Press the remove button of i3's row;
+    ///   read, and whether it is disabled. Choose i4 and double click its row; read.
     ///
     /// Expected:
-    /// - Neither exists; {i2 i3}; {i3}; {i3}, disabled.
+    /// - Neither exists; {i2 i3}; {i3} with the focus in the target list; {i3}, disabled; {i3}.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -135,18 +135,24 @@ public sealed class TransferTests
         scene.App.Pointer.Click(scene.Remove("i1"));
         _ = scene.App.PumpAndSettle();
         string first = scene.Target();
-        _ = scene.App.Focus(scene.Row("i2"));
+        _ = scene.App.Focus(scene.ListRow("i2"));
         scene.Press(Key.Enter);
         string second = scene.Target();
+        string focusedAfterEnter = scene.FocusedList();
         scene.App.Pointer.Click(scene.Remove("i3"));
         _ = scene.App.PumpAndSettle();
+        string third = scene.Target();
+        scene.Chosen.Set(new HashSet<string> { "i3", "i4" });
+        _ = scene.App.PumpAndSettle();
+        scene.DoubleClick("i4");
 
         Assert.True(noLeft);
         Assert.True(noTargetAll);
         Assert.Equal("{i2 i3}", first);
-        Assert.Equal("{i3}", second);
-        Assert.Equal("{i3}", scene.Target());
+        Assert.Equal(("{i3}", "target"), (second, focusedAfterEnter));
+        Assert.Equal("{i3}", third);
         Assert.True(scene.IsDisabled(scene.Remove("i3")));
+        Assert.Equal("{i3}", scene.Target());
     }
 
     /// <summary>
@@ -221,6 +227,64 @@ public sealed class TransferTests
     }
 
     /// <summary>
+    /// A move that empties the list it moved from gives the focus to the other list.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A transfer of two ways with nothing chosen.
+    ///
+    /// Steps:
+    /// - Focus the row of i0, press Control+A, focus the button that moves right and press Space; read the lists and the list the
+    ///   focus is in.
+    ///
+    /// Expected:
+    /// - The source list is empty, the target list has i0 to i9 in order, and the focus is in the target list.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Move_ThatEmptiesTheList_GivesTheFocusToTheOther()
+    {
+        await using Scene scene = await Scene.StartAsync();
+        _ = scene.App.Focus(scene.Row("i0"));
+        _ = scene.App.Keyboard.Press(Key.A, KeyModifiers.Control);
+        _ = scene.App.PumpAndSettle();
+        _ = scene.App.Focus(scene.MoveRight);
+        scene.Press(Key.Space);
+
+        Assert.Equal("target {i0 i1 i2 i3 i4 i5 i6 i7 i8 i9} | source  [] | target i0 i1 i2 i3 i4 i5 i6 i7 i8 i9 []", scene.State());
+        Assert.Equal("target", scene.FocusedList());
+    }
+
+    /// <summary>
+    /// A list whose items all cannot be chosen has its "all" check box disabled, and a press on it checks nothing and leaves it
+    /// unchecked.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A transfer of two ways whose items i0 to i8 cannot be chosen, with i9 chosen: the source list has no item that can be
+    ///   chosen.
+    ///
+    /// Steps:
+    /// - Read whether the source's check box is disabled; press it; read its value, the source's checks, and its checked state.
+    ///
+    /// Expected:
+    /// - Disabled; false 0, no check, and not checked.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task AllCheckBox_OfAListWithNothingToChoose_IsDisabled_AndStaysUnchecked()
+    {
+        await using Scene scene = await Scene.StartAsync(new TransferOptions<string> { IsEnabled = s => s == "i9" }, chosen: ["i9"]);
+        bool disabled = scene.IsDisabled(scene.SourceAll);
+        scene.App.Pointer.Click(scene.SourceAll);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.True(disabled);
+        Assert.Equal(("false 0", "[]"), (scene.SourceHeader(), scene.Checks(TransferSide.Source)));
+        Assert.False(scene.App.AccessibilityOf(scene.SourceAll).States.HasFlag(SemanticsStates.Checked));
+    }
+
+    /// <summary>
     /// The steady frames of moving in a list and of checking a row allocate nothing (design §13.1, "選ぶ組の残り", "確かめ方").
     /// </summary>
     /// <remarks>
@@ -272,13 +336,13 @@ public sealed class TransferTests
     /// Expected:
     /// - ArgumentNullException, then InvalidOperationException.
     /// </remarks>
-    [Fact]
+    [UiFact]
     public void Transfer_RefusesNullArguments_AndNeedsAScope()
     {
         var items = Signal.Create<IReadOnlyList<string>>(["a"]);
         var target = Signal.Create<IReadOnlySet<string>>(new HashSet<string>());
 
-        _ = Assert.Throws<ArgumentNullException>(() => Transfer(null!, s => s, target, s => s, l => Box(), b => Box()));
+        _ = Assert.Throws<ArgumentNullException>(() => Transfer<string, string>(null!, s => s, target, s => s, l => Box(), b => Box()));
         _ = Assert.Throws<ArgumentNullException>(() => Transfer<string, string>(items, s => s, null!, s => s, l => Box(), b => Box()));
         _ = Assert.Throws<InvalidOperationException>(() => Transfer(items, s => s, target, s => s, l => Box(), b => Box()));
     }
@@ -292,6 +356,7 @@ public sealed class TransferTests
         private readonly Dictionary<TransferSide, NodeHandle> _headers = [];
         private readonly Dictionary<TransferSide, IReadOnlySignal<bool?>> _all = [];
         private readonly Dictionary<TransferSide, IReadOnlySignal<int>> _count = [];
+        private bool _oneWay;
 
         private Scene(Signal<IReadOnlySet<string>> target) => Chosen = target;
 
@@ -318,7 +383,7 @@ public sealed class TransferTests
         public static async Task<Scene> StartAsync(TransferOptions<string>? options = null, string[]? chosen = null, bool titles = false)
         {
             var target = Signal.Create<IReadOnlySet<string>>(new HashSet<string>(chosen ?? []));
-            var scene = new Scene(target);
+            var scene = new Scene(target) { _oneWay = options?.OneWay == true };
             var items = Signal.Create<IReadOnlyList<string>>(scene._items);
             options ??= new TransferOptions<string>();
             scene.App = await HeadlessApp.StartAsync(() =>
@@ -327,7 +392,10 @@ public sealed class TransferTests
                 TransferOptions<string> made = options with { Header = scene.MakeHeader };
                 if (titles)
                 {
-                    scene.SourceTitle = Box().Width(100).Height(20);
+                    scene.SourceTitle = Box()
+                        .Width(100)
+                        .Height(20)
+                        .Accessible(new AccessibilityInfo { Role = SemanticsRole.Text, Name = "Available" });
                     made = made with { SourceTitle = scene.SourceTitle, TargetTitle = Box().Width(100).Height(20) };
                 }
 
@@ -338,7 +406,10 @@ public sealed class TransferTests
             return scene;
         }
 
-        public NodeHandle Row(string item) => _rows[item];
+        public Element Row(string item) => new(App.Tree, _rows[item]);
+
+        // The row the list made for an item: a one-way target row is the parent of the row's look and its remove button.
+        public Element ListRow(string item) => _oneWay && Chosen.Get().Contains(item) ? ParentOf(_rows[item]) : Row(item);
 
         // The remove button of a one-way target row: the sibling after the row's look.
         public Element Remove(string item) => new(App.Tree, App.Tree.Nodes.GetRef(_rows[item]).NextSibling);
@@ -366,14 +437,29 @@ public sealed class TransferTests
 
         public string Checks(TransferSide side) => "[" + string.Join(' ', Shown(side).Where(i => _checked[i].Get())) + "]";
 
-        // The list the focused row is in.
+        // The list the focus is in: the source list is the left half of the transfer, the target list the right half, between the
+        // boxes before and after it.
         public string FocusedList()
         {
             NodeHandle focused = App.Tree.Focus.Focused;
-            string? item = _rows.FirstOrDefault(r => r.Value == focused).Key;
-            return item is null ? "none"
-                : Chosen.Get().Contains(item) ? "target"
-                : "source";
+            if (focused.IsNone || focused == MoveRight.Node || focused == MoveLeft.Node)
+            {
+                return "none";
+            }
+
+            (int x, int y) = App.CenterOf(new Element(App.Tree, focused));
+            return y is <= 20 or >= 320 ? "none" : SideOf(x).ToString().ToLowerInvariant();
+        }
+
+        public void DoubleClick(string item)
+        {
+            (int x, int y) = App.CenterOf(Row(item));
+            App.Pointer.Move(x, y);
+            App.Pointer.Down();
+            App.Pointer.Up();
+            App.Pointer.Down(clickCount: 2);
+            App.Pointer.Up();
+            _ = App.PumpAndSettle();
         }
 
         public string FocusedName()
@@ -392,7 +478,16 @@ public sealed class TransferTests
 
         private Element ParentOf(NodeHandle node) => node.IsNone ? default : new Element(App.Tree, App.Tree.Nodes.GetRef(node).Parent);
 
-        private IEnumerable<string> Shown(TransferSide side) => _items.Where(i => Chosen.Get().Contains(i) == (side == TransferSide.Target));
+        // The items a list shows, from the rows alive in it in the order of their places.
+        private IEnumerable<string> Shown(TransferSide side) =>
+            _rows
+                .Where(r => App.Tree.Nodes.IsAlive(r.Value))
+                .Select(r => (Item: r.Key, Center: App.CenterOf(new Element(App.Tree, r.Value))))
+                .Where(r => SideOf(r.Center.X) == side)
+                .OrderBy(r => r.Center.Y)
+                .Select(r => r.Item);
+
+        private static TransferSide SideOf(int x) => x < 300 ? TransferSide.Source : TransferSide.Target;
 
         private Element MakeRow(ListRowLook<string> look)
         {
