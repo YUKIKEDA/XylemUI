@@ -209,7 +209,7 @@ public sealed partial class AnimationTests
             {
                 Paint? before = Background(transitions, target, i * 8);
                 Vector4[] shown = before?.Gradient?.Mix is null ? [] : Colors(Assert.Single(Layers(before)));
-                target = GradientBrush.Linear(90, [new(0, Red), new(0.05f + (i * 37 % 90 / 100f), Gray), new(1, Blue)]);
+                target = GradientBrush.Linear(90, [new(0, Red), new(0.05f + (((i * 37) % 90) / 100f), Gray), new(1, Blue)]);
                 GradientLayer layer = Assert.Single(Layers(Background(transitions, target, i * 8)));
                 most = Math.Max(most, layer.Rows.Length);
                 Vector4[] changed = Colors(layer);

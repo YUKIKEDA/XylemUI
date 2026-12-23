@@ -12,7 +12,8 @@
 //   startup-check [runs]       in one run, the desktop image with the marker against the frame statistics (the outside check)
 //   frames [frames] [--warp]   CPU stages, GPU time, present latency, intervals, missed frames of the scene
 //                              (--gray draws its text in grayscale instead of the window's ClearType, row T2; --shapes draws each
-//                              rectangle rounded, with a gradient, a border, and a shadow, row R4a; --curves draws each as a
+//                              rectangle rounded, with a gradient, a border, and a shadow, row R4a, and with --cross-fade
+//                              a gradient halfway to one of another kind, row AN2; --curves draws each as a
 //                              dashed line, an ellipse, and an arc, and 1,000 glyphs with a gradient, row R4b; --groups puts
 //                              them in 100 groups of opacity 0.8, 50 of them layers or as many as --layers N, row R4c;
 //                              --scopes cards|rect|rounded|rotated|nested|nested-heavy|zoom|zoom-still puts them in clips
@@ -367,6 +368,7 @@ int RunFrames(bool wmSize)
             warp: args.Contains("--warp"),
             gray: args.Contains("--gray"),
             shapes: args.Contains("--shapes"),
+            crossFade: args.Contains("--cross-fade"),
             curves: args.Contains("--curves"),
             groups: args.Contains("--groups"),
             layers: Option("--layers", 50),
