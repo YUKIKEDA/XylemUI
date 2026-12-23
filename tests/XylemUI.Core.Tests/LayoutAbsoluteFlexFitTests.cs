@@ -169,6 +169,53 @@ public sealed class LayoutAbsoluteFlexFitTests(UiThreadFixture ui)
             Assert.Equal(expectedStartOfC, row ? item.X : item.Y);
         });
 
+    /// <summary>
+    /// Inside an absolute box whose height comes from its content, a percentage height has no definite basis and is automatic; with
+    /// both vertical insets the height is definite and the percentage resolves against it (CSS Sizing 3 §4.1).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - root: row, window 800 x 600. Its child F: absolute at the origin, a column, or a block for the case that says so; with
+    ///   "insets", top 0 and bottom 400. F holds a box 10 x 100 and a box 10 wide with a height of 50%.
+    ///
+    /// Steps:
+    /// - Lay the tree out.
+    ///
+    /// Expected (Chrome):
+    /// - Column and block with an automatic height: F is 100 high and the 50% box is 0 high.
+    /// - Column with the insets: F is 200 high and the 50% box is 100 high.
+    /// </remarks>
+    [Theory]
+    [InlineData("column", 100, 0)]
+    [InlineData("block", 100, 0)]
+    [InlineData("column insets", 200, 100)]
+    public void PercentHeight_InAnAbsoluteBoxSizedByItsContent_IsAutomatic(string scene, float expectedHeight, float expectedPercentHeight) =>
+        ui.Invoke(() =>
+        {
+            var tree = new UiTree();
+            NodeHandle root = tree.CreateNode(Row());
+            NodeHandle f = Box(
+                tree,
+                root,
+                new LayoutStyle
+                {
+                    Algorithm = scene == "block" ? LayoutAlgorithm.Block.Instance : LayoutAlgorithm.Flex.Column,
+                    Position = Position.Absolute,
+                    Inset =
+                        scene == "column insets"
+                            ? new(LengthPercentageAuto.Auto, LengthPercentageAuto.Px(0), LengthPercentageAuto.Auto, LengthPercentageAuto.Px(400))
+                            : default,
+                }
+            );
+            Box(tree, f, Fixed(10, 100));
+            NodeHandle percent = Box(tree, f, new LayoutStyle { Width = Length.Px(10), Height = Length.Percent(0.5f) });
+
+            LayOut(tree, root, 800, 600);
+
+            Assert.Equal(expectedHeight, tree.GetRect(f).Height);
+            Assert.Equal(expectedPercentHeight, tree.GetRect(percent).Height);
+        });
+
     // A box `length` long along the main axis with a start margin.
     private static LayoutStyle Long(bool row, float length, float start) =>
         row
