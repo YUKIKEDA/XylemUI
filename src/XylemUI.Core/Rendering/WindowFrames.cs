@@ -1443,6 +1443,7 @@ internal sealed partial class WindowFrames
 
         LineBreakEntry entry = cache[cache.Committed];
         LineLayoutResult layout = entry.Layout;
+
         // Only a trimmed leaf reads the range its lines hid (design §4.13).
         TrimmedText trim = cache.IsTrimmed ? entry.Trim : default;
         ReadOnlySpan<LaidGlyph> glyphs = layout.Glyphs;

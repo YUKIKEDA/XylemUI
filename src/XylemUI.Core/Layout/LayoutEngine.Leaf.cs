@@ -261,6 +261,7 @@ internal static partial class LayoutEngine
             }
 
             MeasureResult result = MeasureText(tree.Text!, text, known, available, commit);
+
             // A leaf that neither trims nor was trimmed skips the walk to its committed lines, which the layout of every text leaf
             // would pay otherwise (PR #1576's profile).
             if (commit && (text.Trimming != TextTrimming.None || text.IsTrimmed) && CommittedTrimmed(text) != text.IsTrimmed)
