@@ -4466,7 +4466,7 @@ Rejected:
 
 ## 色の選択・TreeSelect・Transfer・ShortcutInput・表の細部（行 B2b と行 B4、2026-12-23）
 
-Decision（オーナーが推奨の案を選んで決定。記録は [Issue #1595 のコメント 7994891644](https://github.com/YUKIKEDA/XylemUI/issues/1595#issuecomment-7994891644)、[Issue #1595 のコメント 7994938836](https://github.com/YUKIKEDA/XylemUI/issues/1595#issuecomment-7994938836)、[Issue #1595 のコメント 7995314811](https://github.com/YUKIKEDA/XylemUI/issues/1595#issuecomment-7995314811)、[Issue #1095 のコメント 7995362930](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7995362930)）:
+Decision（オーナーが推奨の案を選んで決定。記録は [Issue #1595 のコメント 7994891644](https://github.com/YUKIKEDA/XylemUI/issues/1595#issuecomment-7994891644)、[Issue #1595 のコメント 7994938836](https://github.com/YUKIKEDA/XylemUI/issues/1595#issuecomment-7994938836)、[Issue #1595 のコメント 7995314811](https://github.com/YUKIKEDA/XylemUI/issues/1595#issuecomment-7995314811)、[Issue #1095 のコメント 7995362930](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7995362930)、[Issue #1595 のコメント 7996898052](https://github.com/YUKIKEDA/XylemUI/issues/1595#issuecomment-7996898052)、[PR #1576 のコメント 7996899752](https://github.com/YUKIKEDA/XylemUI/pull/1576#issuecomment-7996899752)、[PR #1679 のコメント 7996960133](https://github.com/YUKIKEDA/XylemUI/pull/1679#issuecomment-7996960133)）:
   - 色の面の既定の大きさは 300 × 300 で、単体で置く `Fluent.ColorArea` は、アプリがそれより小さくできる。`Fluent.ColorPicker` の中では 300 が下限のまま。
   - TreeSelect で検索の間に親をチェックすると、検索で隠れた子孫にもチェックを付ける。
   - 不透明度の欄は数だけを書き、「%」を付けない。
@@ -4475,6 +4475,9 @@ Decision（オーナーが推奨の案を選んで決定。記録は [Issue #159
   - 色の名前は、彩度 15% 未満の色を、明度の 15・40・65・85% で黒・暗い灰色・灰色・明るい灰色・白に分ける。
   - Transfer で、見えている項目に使えるものが無い一覧では、「すべて」のチェックを押せなくする。
   - 表の列の幅のつまみをドラッグしている間の線は、Fluent 2 の太い線の `colorNeutralStrokeAccessible` で描く。
+  - 色の面の Home と End は、彩度を左右の端（0 と 100）まで動かす。
+  - 「…」で切る時は、「…」の幅を空けて、入るだけ多くの文字を残す。
+  - ShortcutInput の Fluent の見た目は、検索の欄と同じ箱で、右端にボタンを 1 つ出す今の形にする。
   - 使えない色の部品は、つまみだけを灰色にし、色の面とレールの色は残す（[Issue #1595 のコメント 7995415039](https://github.com/YUKIKEDA/XylemUI/issues/1595#issuecomment-7995415039)）。
   - 開いているメニューバーの項目にポインタが乗っても、地は開いている時の色のままにする（[Issue #1324 のコメント 7995413524](https://github.com/YUKIKEDA/XylemUI/issues/1324#issuecomment-7995413524)）。
   - 「…」で切った文字では、「…」を、隠れた範囲の全体として選べる 1 つの文字として扱う（[PR #1576 のコメント 7995415737](https://github.com/YUKIKEDA/XylemUI/pull/1576#issuecomment-7995415737)）。
@@ -4488,6 +4491,9 @@ Reason:
   - 灰色の区切りは、どの上流にも無い。
   - 「すべて」を押して働く相手は、見えている項目だけである。
   - WinUI のつまみの線は `ControlStrongStrokeColorDefault`（`ResizeGripper_themeresources.xaml` 15 行目）で、Fluent 2 の太い線に当たる。
+  - 色の面の Home と End: 行 B2a の Slider の両端と同じく、端まで動く。
+  - 「…」の幅を空ける形: 最後に見える文字が「…」に隠れない。Avalonia の `TextEllipsisHelper.cs` 24・38 行目も、記号の幅を先に引いて文字を測る。
+  - ShortcutInput: Fluent v9 と WinUI にこの部品は無く、オーナーはライトとハイコントラストの golden を見て決めた。
   - 使えない色の部品: Fluent v9 には使えない時の見た目が無く、WinUI はつまみを `ControlStrongFillColorDisabled` で塗る（`ColorPicker_themeresources.xaml` 8 行目）。`Fluent.Slider` の使えない時と同じ形になる。
   - 開いているメニューバーの項目: §2.13 の疑似状態を重ねる順に従い、メニューのアンカーや選択の箱の Open とそろえる。WinUI の `MenuBarItem.cpp` は、押下とホバーを開いているより先に見る。
   - 「…」で切った文字: コピーで隠れた部分も含めることは決定済みで、選ぶ範囲もそれにそろう。
@@ -4501,6 +4507,9 @@ Rejected:
   - 灰色の区切りを 15・38・62・85% にする。
   - Transfer の「すべて」を、隠れた項目も数えて押せるままにする（Ant 5.29.3 の `transfer/list.tsx` 265 行目）。
   - つまみの線を、ふつうの線の `colorNeutralStroke1` にする。
+  - 色の面の Home と End を、大きな 1 刻みだけ動かす（React Aria の `useColorArea.ts` 143〜160 行目の `xChannelPageStep`）。または受けない（WinUI と Fluent v9 は矢印だけ）。
+  - 「…」を、箱の幅いっぱいに残した文字の末尾に重ねる。
+  - ShortcutInput を zed に近い形にする（箱の中に記録中の印といくつかのボタン。`keystroke_input.rs` 478・530〜532 行目）。
   - 使えない色の部品の全体を薄くする。
   - 開いているメニューバーの項目にポインタが乗ったら、乗っている時の色に変える（WinUI）。
   - 「…」を選べない場所にする。
