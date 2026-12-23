@@ -1,3 +1,5 @@
+using XylemUI.RecordTextSwitches.Core;
+
 namespace XylemUI;
 
 /// <summary>
@@ -344,10 +346,36 @@ internal static class HotReloadKeys
     }
 
     // The signal recorded at a key, and the scope that made it.
-    private readonly record struct Kept(object Signal, ScopeRef Owner);
+    private readonly record struct Kept(object Signal, ScopeRef Owner)
+    {
+        /// <inheritdoc/>
+        public override string ToString()
+        {
+            if (!RecordText.IsEnabled)
+            {
+                return "Kept";
+            }
+
+            var text = RecordText.Begin("Kept");
+            return RecordText.End(text, PrintMembers(text));
+        }
+    }
 
     // A mark a maker gives the next scope; a null kind is none.
-    private readonly record struct Mark(string? Kind, int Number, object? Item);
+    private readonly record struct Mark(string? Kind, int Number, object? Item)
+    {
+        /// <inheritdoc/>
+        public override string ToString()
+        {
+            if (!RecordText.IsEnabled)
+            {
+                return "Mark";
+            }
+
+            var text = RecordText.Begin("Mark");
+            return RecordText.End(text, PrintMembers(text));
+        }
+    }
 
     // A keyed scope: its key, the keyed scope above and the kind it holds an ordinal of there, the number of the signals of each
     // call name it made, the keys it recorded, and the ordinals its keyed scopes below hold, by kind.
