@@ -62,6 +62,11 @@ internal unsafe struct TsfTextStore
 
     private static int QueryInterfaceThis(TsfTextStore* self, Guid* iid, void** result)
     {
+        if (iid is null || result is null)
+        {
+            return E.E_POINTER;
+        }
+
         if (*iid == IID.IID_IUnknown || *iid == __uuidof<ITextStoreACP2>())
         {
             *result = self;
@@ -293,6 +298,11 @@ internal unsafe struct TsfTextStore
     [UnmanagedCallersOnly]
     private static int QueryInsertEmbedded(TsfTextStore* self, Guid* service, void* format, int* insertable)
     {
+        if (insertable is null)
+        {
+            return E.E_INVALIDARG;
+        }
+
         *insertable = 0;
         return S.S_OK;
     }
@@ -462,6 +472,11 @@ internal unsafe struct TsfTextStore
     [UnmanagedCallersOnly]
     private static int OnStartComposition(void* face, ITfCompositionView* view, BOOL* accept)
     {
+        if (accept is null)
+        {
+            return E.E_INVALIDARG;
+        }
+
         try
         {
             *accept = Document(FromComposition(face))?.StartComposition(view) == true;
@@ -553,6 +568,11 @@ internal unsafe struct TsfEditSink
     [UnmanagedCallersOnly]
     private static int QueryInterface(TsfEditSink* self, Guid* iid, void** result)
     {
+        if (iid is null || result is null)
+        {
+            return E.E_POINTER;
+        }
+
         if (*iid == IID.IID_IUnknown || *iid == __uuidof<ITfTextEditSink>())
         {
             *result = self;
