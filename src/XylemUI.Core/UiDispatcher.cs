@@ -214,6 +214,11 @@ public sealed class UiDispatcher : IUiDispatcher
     }
 
     /// <summary>
+    /// Gets a value indicating whether the queue is closed (<see cref="Close"/>).
+    /// </summary>
+    internal bool IsClosed => _closed;
+
+    /// <summary>
     /// Tells the queue that a host drains it again after <see cref="Close"/>. A queue is open when it is made, before its host's loop
     /// runs: what is sent to it then waits for the loop.
     /// </summary>
