@@ -108,6 +108,79 @@ public sealed class ActionTableGeneratorTests
     }
 
     /// <summary>
+    /// A package that registers its actions by groups (design §7, "使わない部品の動作を exe に入れない") gets a <c>Register</c> that
+    /// declares the names and the shapes of the arguments alone, and a method for each class that holds actions, which registers
+    /// them as a table without groups does.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A library <c>XylemUI.Primitives</c> (a name Core shows its internals to) with <c>[assembly: XylemUI.ActionGroups]</c>, the
+    ///   actions <c>a::One</c> and <c>a::Two</c> in a class <c>AActions</c>, and <c>b::Go</c> in <c>BActions</c> with an
+    ///   <c>int</c> argument <c>Count</c> and an enum argument <c>Side</c> of the members <c>Left</c> and <c>Right</c>.
+    ///
+    /// Steps:
+    /// - Run the generator; compile the result.
+    ///
+    /// Expected:
+    /// - No diagnostic and no compiler error. <c>Register</c> declares the three names and the shapes <c>null</c>, <c>null</c>, and
+    ///   <c>Count:int,Side:enum=Left|Right</c>, and names no type. <c>RegisterAActions</c> registers <c>a::One</c> and
+    ///   <c>a::Two</c>, and <c>RegisterBActions</c> registers <c>b::Go</c> with its setter.
+    /// </remarks>
+    [Fact]
+    public void Package_WithGroups_DeclaresTheNames_AndRegistersEachClassOfActionsInItsOwnMethod()
+    {
+        const string Grouped = """
+            using XylemUI;
+
+            [assembly: XylemUI.ActionGroups]
+
+            namespace Demo;
+
+            public enum Side { Left, Right }
+
+            public static class AActions
+            {
+                [Action("a::One")]
+                public sealed class One : IAction;
+
+                [Action("a::Two")]
+                public sealed class Two : IAction;
+            }
+
+            public static class BActions
+            {
+                [Action("b::Go")]
+                public sealed class Go : IAction
+                {
+                    public int Count { get; set; }
+
+                    public Side Side { get; set; }
+                }
+            }
+            """;
+        Result result = Run("XylemUI.Primitives", OutputKind.DynamicallyLinkedLibrary, Grouped);
+
+        Assert.Empty(result.GeneratorDiagnostics);
+        Assert.Empty(result.CompilerErrors);
+        string source = Assert.Single(result.Sources);
+        int register = source.IndexOf("public static void Register()", StringComparison.Ordinal);
+        int first = source.IndexOf("internal static void RegisterAActions()", StringComparison.Ordinal);
+        int second = source.IndexOf("internal static void RegisterBActions()", StringComparison.Ordinal);
+        Assert.True(register > 0 && first > register && second > first, source);
+        string declared = source[register..first];
+        Assert.Contains("new string[] { \"a::One\", \"a::Two\", \"b::Go\" }", declared, StringComparison.Ordinal);
+        Assert.Contains("new string?[] { null, null, \"Count:int,Side:enum=Left|Right\" }", declared, StringComparison.Ordinal);
+        Assert.DoesNotContain("typeof(", declared, StringComparison.Ordinal);
+        Assert.Contains("Register(\"a::One\", typeof(global::Demo.AActions.One)", source[first..second], StringComparison.Ordinal);
+        Assert.Contains("Register(\"a::Two\", typeof(global::Demo.AActions.Two)", source[first..second], StringComparison.Ordinal);
+        Assert.Contains(
+            "Register(\"b::Go\", typeof(global::Demo.BActions.Go), static () => new global::Demo.BActions.Go(), Set2);",
+            source[second..],
+            StringComparison.Ordinal
+        );
+    }
+
+    /// <summary>
     /// An app's table has a module initializer that calls the table of each library it references and then its own, and an app
     /// with no action of its own still calls the libraries'.
     /// </summary>

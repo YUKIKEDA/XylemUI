@@ -17,8 +17,7 @@ namespace XylemUI.Primitives;
 /// </remarks>
 internal static class PrimitiveGroups
 {
-    private static readonly Lock Gate = new();
-
+    // The numbers of the parts' rows, in the order they had before the groups.
     private const int SearchFieldRows = 1;
     private const int EditableLabelRows = 2;
     private const int TextFieldRows = 3;
@@ -57,6 +56,8 @@ internal static class PrimitiveGroups
     private const int FlipViewRows = 36;
     private const int TabOverviewRows = 37;
 
+    private static readonly Lock Gate = new();
+
     private static bool _text;
     private static bool _candidates;
     private static bool _menu;
@@ -68,6 +69,7 @@ internal static class PrimitiveGroups
     private static bool _tokenField;
     private static bool _numberBox;
     private static bool _slider;
+    private static bool _colorArea;
     private static bool _radioGroup;
     private static bool _swatchPicker;
     private static bool _dropDownButton;
@@ -96,6 +98,7 @@ internal static class PrimitiveGroups
     private static bool _calendarActions;
     private static bool _candidatesActions;
     private static bool _columnViewActions;
+    private static bool _colorAreaActions;
     private static bool _commandBarActions;
     private static bool _commandBarFlyoutActions;
     private static bool _dialogActions;
@@ -144,6 +147,7 @@ internal static class PrimitiveGroups
         TokenField();
         NumberBox();
         Slider();
+        ColorArea();
         RadioGroup();
         SwatchPicker();
         DropDownButton();
@@ -228,6 +232,9 @@ internal static class PrimitiveGroups
         }
     }
 
+    /// <summary>
+    /// Registers the group of the actions of <c>Text</c> once a process.
+    /// </summary>
     internal static void Text()
     {
         if (!Volatile.Read(ref _text))
@@ -246,6 +253,9 @@ internal static class PrimitiveGroups
         }
     }
 
+    /// <summary>
+    /// Registers the group of the actions of <c>Candidates</c> once a process.
+    /// </summary>
     internal static void Candidates()
     {
         if (!Volatile.Read(ref _candidates))
@@ -257,6 +267,9 @@ internal static class PrimitiveGroups
         }
     }
 
+    /// <summary>
+    /// Registers the group of the actions of <c>Menu</c> once a process.
+    /// </summary>
     internal static void Menu()
     {
         if (!Volatile.Read(ref _menu))
@@ -269,6 +282,9 @@ internal static class PrimitiveGroups
         }
     }
 
+    /// <summary>
+    /// Registers the group of the actions of <c>Select</c> once a process.
+    /// </summary>
     internal static void Select()
     {
         if (!Volatile.Read(ref _select))
@@ -286,6 +302,9 @@ internal static class PrimitiveGroups
         }
     }
 
+    /// <summary>
+    /// Registers the group of the actions of <c>MenuBar</c> once a process.
+    /// </summary>
     internal static void MenuBar()
     {
         if (!Volatile.Read(ref _menuBar))
@@ -298,6 +317,9 @@ internal static class PrimitiveGroups
         }
     }
 
+    /// <summary>
+    /// Registers the group of the actions of <c>SearchField</c> once a process.
+    /// </summary>
     internal static void SearchField()
     {
         if (!Volatile.Read(ref _searchField))
@@ -310,6 +332,9 @@ internal static class PrimitiveGroups
         }
     }
 
+    /// <summary>
+    /// Registers the group of the actions of <c>EditableLabel</c> once a process.
+    /// </summary>
     internal static void EditableLabel()
     {
         if (!Volatile.Read(ref _editableLabel))
@@ -322,6 +347,9 @@ internal static class PrimitiveGroups
         }
     }
 
+    /// <summary>
+    /// Registers the group of the actions of <c>PasswordField</c> once a process.
+    /// </summary>
     internal static void PasswordField()
     {
         if (!Volatile.Read(ref _passwordField))
@@ -334,6 +362,9 @@ internal static class PrimitiveGroups
         }
     }
 
+    /// <summary>
+    /// Registers the group of the actions of <c>TokenField</c> once a process.
+    /// </summary>
     internal static void TokenField()
     {
         if (!Volatile.Read(ref _tokenField))
@@ -346,6 +377,9 @@ internal static class PrimitiveGroups
         }
     }
 
+    /// <summary>
+    /// Registers the group of the actions of <c>NumberBox</c> once a process.
+    /// </summary>
     internal static void NumberBox()
     {
         if (!Volatile.Read(ref _numberBox))
@@ -359,6 +393,9 @@ internal static class PrimitiveGroups
         }
     }
 
+    /// <summary>
+    /// Registers the group of the actions of <c>Slider</c> once a process.
+    /// </summary>
     internal static void Slider()
     {
         if (!Volatile.Read(ref _slider))
@@ -366,12 +403,32 @@ internal static class PrimitiveGroups
             Register(ref _slider, static () =>
             {
                 SliderActions();
+                ColorAreaActions();
                 Rows(SliderRows, PrimitiveKeyBindings.AddSlider);
                 Rows(RatingRows, PrimitiveKeyBindings.AddRating);
             });
         }
     }
 
+    /// <summary>
+    /// Registers the group of the actions of <c>ColorArea</c> once a process: the rows of a color area are among a slider's.
+    /// </summary>
+    internal static void ColorArea()
+    {
+        if (!Volatile.Read(ref _colorArea))
+        {
+            Register(ref _colorArea, static () =>
+            {
+                SliderActions();
+                ColorAreaActions();
+                Rows(SliderRows, PrimitiveKeyBindings.AddSlider);
+            });
+        }
+    }
+
+    /// <summary>
+    /// Registers the group of the actions of <c>RadioGroup</c> once a process.
+    /// </summary>
     internal static void RadioGroup()
     {
         if (!Volatile.Read(ref _radioGroup))
@@ -384,6 +441,9 @@ internal static class PrimitiveGroups
         }
     }
 
+    /// <summary>
+    /// Registers the group of the actions of <c>SwatchPicker</c> once a process.
+    /// </summary>
     internal static void SwatchPicker()
     {
         if (!Volatile.Read(ref _swatchPicker))
@@ -397,6 +457,9 @@ internal static class PrimitiveGroups
         }
     }
 
+    /// <summary>
+    /// Registers the group of the actions of <c>DropDownButton</c> once a process.
+    /// </summary>
     internal static void DropDownButton()
     {
         if (!Volatile.Read(ref _dropDownButton))
@@ -409,6 +472,9 @@ internal static class PrimitiveGroups
         }
     }
 
+    /// <summary>
+    /// Registers the group of the actions of <c>SplitButton</c> once a process.
+    /// </summary>
     internal static void SplitButton()
     {
         if (!Volatile.Read(ref _splitButton))
@@ -421,6 +487,9 @@ internal static class PrimitiveGroups
         }
     }
 
+    /// <summary>
+    /// Registers the group of the actions of <c>SegmentedButton</c> once a process.
+    /// </summary>
     internal static void SegmentedButton()
     {
         if (!Volatile.Read(ref _segmentedButton))
@@ -433,6 +502,9 @@ internal static class PrimitiveGroups
         }
     }
 
+    /// <summary>
+    /// Registers the group of the actions of <c>CommandBar</c> once a process.
+    /// </summary>
     internal static void CommandBar()
     {
         if (!Volatile.Read(ref _commandBar))
@@ -445,6 +517,9 @@ internal static class PrimitiveGroups
         }
     }
 
+    /// <summary>
+    /// Registers the group of the actions of <c>CommandBarFlyout</c> once a process.
+    /// </summary>
     internal static void CommandBarFlyout()
     {
         if (!Volatile.Read(ref _commandBarFlyout))
@@ -457,6 +532,9 @@ internal static class PrimitiveGroups
         }
     }
 
+    /// <summary>
+    /// Registers the group of the actions of <c>Dialog</c> once a process.
+    /// </summary>
     internal static void Dialog()
     {
         if (!Volatile.Read(ref _dialog))
@@ -469,6 +547,9 @@ internal static class PrimitiveGroups
         }
     }
 
+    /// <summary>
+    /// Registers the group of the actions of <c>Calendar</c> once a process.
+    /// </summary>
     internal static void Calendar()
     {
         if (!Volatile.Read(ref _calendar))
@@ -481,6 +562,9 @@ internal static class PrimitiveGroups
         }
     }
 
+    /// <summary>
+    /// Registers the group of the actions of <c>List</c> once a process.
+    /// </summary>
     internal static void List()
     {
         if (!Volatile.Read(ref _list))
@@ -496,6 +580,9 @@ internal static class PrimitiveGroups
         }
     }
 
+    /// <summary>
+    /// Registers the group of the actions of <c>Tree</c> once a process.
+    /// </summary>
     internal static void Tree()
     {
         if (!Volatile.Read(ref _tree))
@@ -510,6 +597,9 @@ internal static class PrimitiveGroups
         }
     }
 
+    /// <summary>
+    /// Registers the group of the actions of <c>ColumnView</c> once a process.
+    /// </summary>
     internal static void ColumnView()
     {
         if (!Volatile.Read(ref _columnView))
@@ -524,6 +614,9 @@ internal static class PrimitiveGroups
         }
     }
 
+    /// <summary>
+    /// Registers the group of the actions of <c>Table</c> once a process.
+    /// </summary>
     internal static void Table()
     {
         if (!Volatile.Read(ref _table))
@@ -536,6 +629,9 @@ internal static class PrimitiveGroups
         }
     }
 
+    /// <summary>
+    /// Registers the group of the actions of <c>TabStrip</c> once a process.
+    /// </summary>
     internal static void TabStrip()
     {
         if (!Volatile.Read(ref _tabStrip))
@@ -549,6 +645,9 @@ internal static class PrimitiveGroups
         }
     }
 
+    /// <summary>
+    /// Registers the group of the actions of <c>Tabs</c> once a process.
+    /// </summary>
     internal static void Tabs()
     {
         if (!Volatile.Read(ref _tabs))
@@ -562,6 +661,9 @@ internal static class PrimitiveGroups
         }
     }
 
+    /// <summary>
+    /// Registers the group of the actions of <c>Splitter</c> once a process.
+    /// </summary>
     internal static void Splitter()
     {
         if (!Volatile.Read(ref _splitter))
@@ -574,6 +676,9 @@ internal static class PrimitiveGroups
         }
     }
 
+    /// <summary>
+    /// Registers the group of the actions of <c>PageStack</c> once a process.
+    /// </summary>
     internal static void PageStack()
     {
         if (!Volatile.Read(ref _pageStack))
@@ -586,6 +691,9 @@ internal static class PrimitiveGroups
         }
     }
 
+    /// <summary>
+    /// Registers the group of the actions of <c>NavigationView</c> once a process.
+    /// </summary>
     internal static void NavigationView()
     {
         if (!Volatile.Read(ref _navigationView))
@@ -598,6 +706,9 @@ internal static class PrimitiveGroups
         }
     }
 
+    /// <summary>
+    /// Registers the group of the actions of <c>OverflowList</c> once a process.
+    /// </summary>
     internal static void OverflowList()
     {
         if (!Volatile.Read(ref _overflowList))
@@ -610,6 +721,9 @@ internal static class PrimitiveGroups
         }
     }
 
+    /// <summary>
+    /// Registers the group of the actions of <c>BreadcrumbBar</c> once a process.
+    /// </summary>
     internal static void BreadcrumbBar()
     {
         if (!Volatile.Read(ref _breadcrumbBar))
@@ -622,6 +736,9 @@ internal static class PrimitiveGroups
         }
     }
 
+    /// <summary>
+    /// Registers the group of the actions of <c>Pager</c> once a process.
+    /// </summary>
     internal static void Pager()
     {
         if (!Volatile.Read(ref _pager))
@@ -634,6 +751,9 @@ internal static class PrimitiveGroups
         }
     }
 
+    /// <summary>
+    /// Registers the group of the actions of <c>FlipView</c> once a process.
+    /// </summary>
     internal static void FlipView()
     {
         if (!Volatile.Read(ref _flipView))
@@ -646,6 +766,9 @@ internal static class PrimitiveGroups
         }
     }
 
+    /// <summary>
+    /// Registers the group of the actions of <c>TabOverview</c> once a process.
+    /// </summary>
     internal static void TabOverview()
     {
         if (!Volatile.Read(ref _tabOverview))
@@ -694,6 +817,8 @@ internal static class PrimitiveGroups
     private static void CandidatesActions() => Table(ref _candidatesActions, XylemUI_PrimitivesActions.RegisterCandidatesActions);
 
     private static void ColumnViewActions() => Table(ref _columnViewActions, XylemUI_PrimitivesActions.RegisterColumnViewActions);
+
+    private static void ColorAreaActions() => Table(ref _colorAreaActions, XylemUI_PrimitivesActions.RegisterColorAreaActions);
 
     private static void CommandBarActions() => Table(ref _commandBarActions, XylemUI_PrimitivesActions.RegisterCommandBarActions);
 

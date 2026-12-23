@@ -62,10 +62,10 @@ public sealed class KeyBinding
     public string? ActionName => _actionName ?? (Action is { } action && ActionRegistry.TryGetName(action.GetType(), out string? name) ? name : null);
 
     /// <summary>
-    /// Gets a value indicating whether the row waits for its action: it was added by a name whose part was not made yet. It is tried as a row whose
-    /// action nobody handles, not as one that takes the keys' binding away.
+    /// Gets a value indicating whether the row was added by a name whose part was not made yet: until the part is, it has no
+    /// action, and it is tried as a row whose action nobody handles, never as one that takes the keys' binding away.
     /// </summary>
-    internal bool IsWaiting => _arguments is not null && Volatile.Read(ref _action) is null;
+    internal bool Waited => _arguments is not null;
 
     /// <summary>
     /// Gets the arguments a waiting row's action is made with.
@@ -334,7 +334,7 @@ public sealed class Keymap
                 return false;
             }
 
-            if (binding.IsWaiting)
+            if (binding.Waited)
             {
                 ActionRegistry.StopWaiting(binding);
             }

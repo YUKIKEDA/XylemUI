@@ -1313,6 +1313,9 @@ public static class TokenFieldActions
 /// </summary>
 public abstract class ColorAreaAction : IAction
 {
+    /// <inheritdoc/>
+    static void IAction.RegisterGroup() => PrimitiveGroups.ColorArea();
+
     /// <summary>
     /// Initializes a new instance of the <see cref="ColorAreaAction"/> class.
     /// </summary>
