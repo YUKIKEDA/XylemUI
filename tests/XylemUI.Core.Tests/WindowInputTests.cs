@@ -244,6 +244,85 @@ public sealed class WindowInputTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// A node that captures the mouse with no button down takes the window's capture too, as Avalonia's <c>Pointer.Capture</c> does; it
+    /// is given back when the node gives the capture up, or at the release of the next press.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A box (10, 10, 50 x 50) whose move handler captures the mouse, or gives the capture up while a flag is set.
+    ///
+    /// Steps:
+    /// - Move to (20, 20); read the capture and the platform's captures and releases. Set the flag and move; read them. Clear the
+    ///   flag and move; press and release the left button; read them.
+    ///
+    /// Expected:
+    /// - The box, 1 and 0; no node, 1 and 1; no node, 2 and 2.
+    /// </remarks>
+    [Fact]
+    public void Capture_WithNoButtonDown_TakesTheWindowsCapture() =>
+        ui.Invoke(() =>
+        {
+            var scene = new Scene();
+            NodeHandle box = scene.Place(scene.Root, 10, 10, 50, 50);
+            bool give = false;
+            scene.Tree.AddPointerHandler(box, PointerEventKind.Move, EventPhase.Bubble, (in PointerEvent e) =>
+                e.Capture(give ? null : new Element(scene.Tree, box))
+            );
+            scene.Draw();
+
+            scene.Move(20, 20);
+            Assert.Equal((box, 1, 0), State());
+            give = true;
+            scene.Move(21, 20);
+            Assert.Equal((default, 1, 1), State());
+            give = false;
+            scene.Move(22, 20);
+            scene.Press(22, 20);
+            scene.Release(22, 20);
+            Assert.Equal((default, 2, 2), State());
+
+            (NodeHandle, int, int) State() => (scene.Input.Capture, scene.Platform.Captures, scene.Platform.Releases);
+        });
+
+    /// <summary>
+    /// The hover and the cursor follow the explicit capture at once, as they follow its end at the release.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Two boxes side by side, (10, 10, 50 x 50) and (100, 10, 50 x 50) with the hand cursor; the first's move handler gives the
+    ///   capture up once the mouse is past x = 90.
+    ///
+    /// Steps:
+    /// - Press at (20, 20); move to (120, 20) with the button down, and read the second box's hover and the cursor.
+    ///
+    /// Expected:
+    /// - The second box is hovered, and the cursor is the hand.
+    /// </remarks>
+    [Fact]
+    public void Capture_GivenUpOverAnotherNode_HoversItAtOnce() =>
+        ui.Invoke(() =>
+        {
+            var scene = new Scene();
+            NodeHandle first = scene.Place(scene.Root, 10, 10, 50, 50);
+            NodeHandle second = scene.Place(scene.Root, 100, 10, 50, 50);
+            scene.Tree.SetCursor(second, CursorKind.Hand);
+            scene.Tree.AddPointerHandler(first, PointerEventKind.Move, EventPhase.Bubble, (in PointerEvent e) =>
+            {
+                if (e.Position.X > 90)
+                {
+                    e.Capture(null);
+                }
+            });
+            scene.Draw();
+
+            scene.Press(20, 20);
+            scene.Move(120, 20, PointerButtons.Left);
+
+            Assert.True(scene.Has(second, PseudoState.Hovered));
+            Assert.Equal(CursorKind.Hand, scene.Input.Cursor);
+        });
+
+    /// <summary>
     /// The window's capture of the mouse is taken once: a second button pressed after the node gave the capture up, while the window
     /// still holds it, does not take it again, and the release of every button gives it back once (design §7).
     /// </summary>

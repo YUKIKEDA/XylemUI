@@ -211,7 +211,8 @@ public readonly struct PointerEvent
     /// <summary>
     /// Moves the pointer's capture to a node, or releases it with <see langword="null"/> (design §7, "Drag and drop", "The explicit
     /// capture", Avalonia's <c>Pointer.Capture</c>): the pointer's moves, presses, and releases then route from that node, whatever
-    /// they hit, and the node that had the capture gets a cancel along its route. The capture ends when every button is up.
+    /// they hit, and the node that had the capture gets a cancel along its route. The capture ends when every button is up; one
+    /// taken with no button down ends at the release of the next press, or when it is released here.
     /// </summary>
     /// <param name="element">A node of the same tree, or <see langword="null"/>.</param>
     /// <exception cref="ArgumentException"><paramref name="element"/> is of another tree.</exception>

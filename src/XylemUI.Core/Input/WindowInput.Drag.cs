@@ -265,7 +265,7 @@ internal sealed partial class WindowInput
 
         NodeHandle holder = default;
         ScrollDrag? dragged = null;
-        for (NodeHandle node = pointer.Hit; !node.IsNone; node = _tree.Nodes.GetRef(node).Parent)
+        for (NodeHandle node = LiveHit(pointer); !node.IsNone; node = _tree.Nodes.GetRef(node).Parent)
         {
             if (FindDrag(node) is not { } drag)
             {
@@ -410,6 +410,12 @@ internal sealed partial class WindowInput
             {
                 Route(PointerEventKind.Cancel, pressed, input, bubbleOnly: false);
             }
+
+            // A handler of the cancel removed the container.
+            if (!_tree.Nodes.IsAlive(node))
+            {
+                return false;
+            }
         }
 
         pointer.Capture = node;
@@ -440,6 +446,11 @@ internal sealed partial class WindowInput
             Route(PointerEventKind.Cancel, pressed, input, bubbleOnly: false);
         }
 
+        if (!_tree.Nodes.IsAlive(node))
+        {
+            return false;
+        }
+
         pointer.Capture = node;
         ScrollDrag drag = _spareDrags.Count > 0 ? _spareDrags.Pop() : new ScrollDrag();
         drag.Begin(node, horizontal: true, vertical: false, input.PointerId);
@@ -464,6 +475,14 @@ internal sealed partial class WindowInput
                 drag.Active = drag.First;
             }
 
+            return;
+        }
+
+        if (!_tree.Nodes.IsAlive(drag.Container))
+        {
+            ISwipeHost? removed = drag.Swipe;
+            Release(drag);
+            removed?.SwipeSettled();
             return;
         }
 
