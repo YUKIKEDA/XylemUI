@@ -359,6 +359,9 @@ internal sealed class OverlayPopupHost(UiTree tree) : IPopupHost
         tree.Actions.PopupsChanged();
         tree.SetInert(popup.Root, inert: true);
         tree.Focus.PopScope(popup.Root);
+
+        // A popup with no scope, a tooltip's, can hold the focus too (Issue #1167).
+        tree.Focus.Lose(popup.Root);
         if (popup.Options.MarksAnchor && tree.Nodes.IsAlive(popup.Anchor) && !OpenAgainst(popup.Anchor))
         {
             tree.SetPseudoState(popup.Anchor, PseudoState.Open, on: false);

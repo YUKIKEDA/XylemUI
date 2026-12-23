@@ -957,6 +957,9 @@ Decision（PR #1061 の 2 回目の問い 1・2、オーナーが決定。https:
 Decision（Issue #1450、PR #1454 のオーナーの決定、https://github.com/YUKIKEDA/XylemUI/pull/1454#issuecomment-7868348619 ）:
   ToggleSplitButton では、フォーカスを持つ親の節も中の主の部分も、トグルの状態を持つ（Fluent v8 の形、fluentui `f9720c35` の `packages/react/src/components/Button/BaseButton.tsx` 251・633 行目）。親は Toggle と ExpandCollapse の両方を出す（設計書 §13.1「SplitButton と ToggleSplitButton の a11y」）。
 
+Decision（Issue #1707、PR #1721 のオーナーの決定、https://github.com/YUKIKEDA/XylemUI/pull/1721#issuecomment-7988471219 ）:
+  同じボタンを Space とポインタで重ねて押した時は、先に押した方だけが効く。Button のほか、RepeatButton と HoldButton も同じである。WinUI `3f2cbed9` も、ポインタを捕まえている間の Space を無視し（`ButtonBaseKeyProcess.h` の `KeyDown`）、Space が押されている間のポインタの離しで Click を起こさない（`ButtonBase_Partial.cpp` 757 行目）。
+
 Reason:
   動作を今受けられるかを、Flutter（`Action.isEnabled`、3.47.8 の `packages/flutter/lib/src/widgets/actions.dart` 267 行目）と Avalonia（`ICommand.CanExecute`、12.1.4 の `src/Avalonia.Controls/Button.cs` 205・371 行目が読む）は、どのパッケージの部品にも公開する。B1 の部品だけが内部の口を使うと、ほかのパッケージの部品は同じ部品を同じ費用で作れない。
   ToggleSplitButton の親にもトグルの状態を持たせるのは、スクリーンリーダーがフォーカスのある親を読むからである。子だけが状態を持っていた時、NVDA 2026.3.2 は Space で変わった状態を読まなかった（Issue #1450）。WinUI の `ToggleSplitButtonAutomationPeer` も、フォーカスを持つ 1 つの節に Toggle と ExpandCollapse を出す（microsoft-ui-xaml `3f2cbed9` の `controls/dev/SplitButton/ToggleSplitButtonAutomationPeer.cpp` 19〜28 行目）。
@@ -1009,6 +1012,7 @@ Rejected:
   - フレームの時計で動く RepeatButton を、時機を過ぎた最初のフレームで呼ぶ（早めの許しを置かない。WinUI と Avalonia の「早く呼ばない」形）（フレームの時刻は vblank の揺れで時機のわずか手前に来ることがあり、60 Hz で 33 ms の間隔が 3 フレーム後の 50 ms に揺れる。オーナーが引っかかりとして見た揺れが戻る。WinUI と Avalonia はタイマーで数えるので、この揺れを持たない。PR #1122 の問 15、2026-12-07 にオーナーが (a) に決めた。[PR #1122 のコメント 7468163567](https://github.com/YUKIKEDA/XylemUI/pull/1122#issuecomment-7468163567)）
   - 同じく、次の時機を前の時機に間隔を足して決める（`_due += interval`）（平均の速さは間隔どおりになるが、フレームが落ちた後に遅れを取り戻そうとして続けて呼ぶ。WinUI は刻みの後に SetTimer を掛け直し（microsoft-ui-xaml `63a885f` の `dxaml/xcp/dxaml/lib/TimelineTimer.cpp` 86〜107 行目）、Avalonia は `DueTimeInMs = Now + interval` とする（`src/Avalonia.Base/Threading/DispatcherTimer.cs` 288〜312 行目）。どちらも遅れを取り戻さない。同じ問 15）
   - ToggleSplitButton を、WinUI と同じく中の主の部分を読み上げの対象から外し、1 つの節にする（WinUI の `SplitButton.xaml` 227 行目の `AccessibilityView="Raw"`）。外すと、名前を主の部分から `LabelledBy` で取る今の仕組みと、SplitButton との組み立ての対称が変わる。Fluent v8 は外側と中の両方に `aria-pressed` を付けるので、今の 2 つの節のまま親にも状態を持たせれば足りる。Issue #1450、PR #1454 のオーナーの決定、https://github.com/YUKIKEDA/XylemUI/pull/1454#issuecomment-7868348619 ）
+  - Space とポインタで重ねて押した時、それぞれの押下を 1 回と数える（Avalonia 12.1.4 の `src/Avalonia.Controls/Button.cs` 333〜347 行目と 439〜454 行目。`OnKeyUp` は `IsPressed` を見ずに `OnClick` を呼ぶので、2 回になり得る）（送信や削除のボタンが、重ね押しで 2 回動く。Issue #1707、PR #1721 のオーナーの決定、https://github.com/YUKIKEDA/XylemUI/pull/1721#issuecomment-7988471219 ）
 
 ---
 
@@ -4527,3 +4531,14 @@ Rejected:
   - 線を、行の下端に重ねた絶対位置の子で描く。作る行のたびにノードが 1 つ増え、スクロールの道で作る
   - 枠線を足したまま、間隔を 33 にする。WinUI より 1 だけ広い
   - 文字のセルの余白（上 5・下 7）を使う。セルが文字かどうかを表が知る口が要り、公開の API が増える
+
+---
+
+## アナライザー XYLEM120 の `await using`
+
+Decision（Issue #1186、PR #1694 でオーナーが決定: https://github.com/YUKIKEDA/XylemUI/pull/1694#issuecomment-7986779292 ）:
+  `await using` を、資源の終わりで `DisposeAsync` を await するものとして数える。文の後と、宣言を含むブロックが閉じた後に書いた呼び出しを知らせる（設計書 §2.2「アナライザー」）。
+Reason:
+  `await using (Open()) { } _ = Box();` の `Box()` は、`DisposeAsync` を await した後の継続で走る。継続には今のスコープが無いので、要素の生成は `InvalidOperationException` を投げる。数えないと、この誤りがビルドで見つからない。
+Rejected:
+  - `await using` を数えない（A1 の実装の Grill、Issue #850 の形。「破棄はスコープの終わりに走る」としていたが、スコープの終わりは `await` で、その後に書いた呼び出しは継続で走る）

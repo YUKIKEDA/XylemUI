@@ -292,6 +292,44 @@ public sealed class SampleSpeechTests
     }
 
     /// <summary>
+    /// Row B6's progress with no value is read with the word for it before its name and with no percentage (design §13.1,
+    /// "進み具合", question 12; WinUI's ProgressBarAutomationPeer puts the word there).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/Status.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Tab to Indeterminate and press Enter; Shift+Tab to +10%, and read the object before it (NVDA+Shift+Left).
+    ///
+    /// Expected:
+    /// - "不定 Copying files" in ja and "Busy Copying files" in en, as a progress bar, with no percentage. NVDA's speech is written
+    ///   to the test's output.
+    /// </remarks>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void Status_IndeterminateProgress_IsReadAsBusyWithNoPercentage(string locale)
+    {
+        var keys = new KeySteps();
+        _ = keys.Add("tab", 2);
+        _ = keys.Add("enter");
+        _ = keys.Add("wait:400");
+        _ = keys.Add("shift+tab");
+        int progress = keys.Add("nvda+shift+left");
+
+        SpeechLog log = NvdaRun.Run("Status", locale, keys.Text);
+        TestContext.Current.TestOutputHelper?.WriteLine(log.ToString());
+
+        log.AssertSaid(progress, "不定 Copying files プログレスバー", "Busy Copying files progress bar");
+        if (log[progress].Any(static said => said.Contains('%', StringComparison.Ordinal)))
+        {
+            log.Fail("The progress with no value is read with a percentage.");
+        }
+    }
+
+    /// <summary>
     /// Row B6's progress dialog (the check of PR #1492) is read with its title, its message, and Cancel when it opens, and with a
     /// percentage after the work's first report; Cancel stops the work, and the dialog closes at once.
     /// </summary>
@@ -1023,13 +1061,14 @@ public sealed class SampleSpeechTests
     }
 
     /// <summary>
-    /// Row B4's table reads each row the focus moves to by its cells' text, joined by the locale's separator (the ideographic comma
-    /// in ja, ", " in en), the empty cell left out, and no nameless data item for the header row (design §13.1, "Table", Issue
-    /// #1460 and the owner's decision on PR #1475).
+    /// Row B4's table, in the Fluent look (13c), reads each row the focus moves to by its cells' text, joined by the locale's
+    /// separator (the ideographic comma in ja, ", " in en), the empty cell left out, and no nameless data item for the header row
+    /// (design §13.1, "Table", Issue #1460 and the owner's decision on PR #1475): the theme's looks of the rows, the cells, and the
+    /// headers keep the names, the roles, and the positions.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - samples/Table: four files with the columns Name, Kind, and Size; the folder Reports has no size.
+    /// - samples/Table: a Fluent table of four files with the columns Name, Kind, and Size; the folder Reports has no size.
     /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
     ///
     /// Steps:
