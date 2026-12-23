@@ -171,7 +171,7 @@ internal abstract record LayoutAlgorithm
 
         /// <inheritdoc/>
         internal override LayoutAlgorithm WithGap(LengthPercentage gap) =>
-            Props.RowGap.Equals(gap) && Props.ColumnGap.Equals(gap) ? this : new Grid(Props with { RowGap = gap, ColumnGap = gap });
+            Props.RowGap == gap && Props.ColumnGap == gap ? this : new Grid(Props with { RowGap = gap, ColumnGap = gap });
 
         /// <inheritdoc/>
         internal override LayoutAlgorithm WithContainerAlignment(in ContainerAlignment alignment)
@@ -409,14 +409,52 @@ internal readonly record struct GridProps
     public ContentAlignment AlignContent { get; init; }
 
     /// <summary>
-    /// Gets the space between columns.
+    /// Gets the space between columns; <see langword="null"/> for <c>normal</c>, which is the parent's gap in an axis that is a
+    /// subgrid and 0 otherwise (design §3.3, "The shape of P02f2").
     /// </summary>
-    public LengthPercentage ColumnGap { get; init; }
+    public LengthPercentage? ColumnGap
+    {
+        get => GapOf(_columnGapKind, _columnGap);
+        init => (_columnGapKind, _columnGap) = KindOf(value);
+    }
 
     /// <summary>
-    /// Gets the space between rows.
+    /// Gets the space between rows; <see langword="null"/> for <c>normal</c>, as <see cref="ColumnGap"/>.
     /// </summary>
-    public LengthPercentage RowGap { get; init; }
+    public LengthPercentage? RowGap
+    {
+        get => GapOf(_rowGapKind, _rowGap);
+        init => (_rowGapKind, _rowGap) = KindOf(value);
+    }
+
+    // The gaps as a value and a kind (0 for normal, 1 for a length, 2 for a percentage), not as LengthPercentage?: those made the
+    // struct 72 bytes instead of 64, and every copy of it a call to a copying helper (docs/benchmarks/p02f2.md).
+    private readonly float _columnGap;
+    private readonly float _rowGap;
+    private readonly byte _columnGapKind;
+    private readonly byte _rowGapKind;
+
+    /// <summary>
+    /// Gets a value indicating whether the columns use the parent grid's tracks (<see cref="Track.Subgrid"/>).
+    /// </summary>
+    public bool SubgridColumns => IsSubgrid(Columns);
+
+    /// <summary>
+    /// Gets a value indicating whether the rows use the parent grid's tracks (<see cref="Track.Subgrid"/>).
+    /// </summary>
+    public bool SubgridRows => IsSubgrid(Rows);
+
+    /// <summary>
+    /// Returns a value indicating whether a track list is a subgrid's.
+    /// </summary>
+    /// <param name="template">The track list.</param>
+    /// <returns><see langword="true"/> if its only entry is <see cref="Track.Subgrid"/>; otherwise, <see langword="false"/>.</returns>
+    public static bool IsSubgrid(ImmutableArray<GridTrack> template) => !template.IsDefault && template.Length == 1 && template[0].IsSubgrid;
+
+    private static LengthPercentage? GapOf(byte kind, float value) => kind == 0 ? null : new LengthPercentage(kind == 2, value);
+
+    private static (byte Kind, float Value) KindOf(LengthPercentage? gap) =>
+        gap is { } value ? ((byte)(value.IsPercent ? 2 : 1), value.Value) : ((byte)0, 0);
 }
 
 /// <summary>

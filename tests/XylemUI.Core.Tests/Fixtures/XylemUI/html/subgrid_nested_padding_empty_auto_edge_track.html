@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <script src="../../scripts/gentest/test_helper.js"></script>
+  <link rel="stylesheet" type="text/css" href="../../scripts/gentest/test_base_style.css">
+  <title>
+    Nested subgrids' padding accumulates over empty auto edge tracks
+  </title>
+</head>
+<body>
+
+<div id="test-root" style="display: grid; grid-template-columns: auto auto auto auto auto; grid-auto-rows: 20px;">
+  <div style="display: grid; grid-column: 1 / span 5; grid-template-columns: subgrid; padding-left: 10px;">
+    <div style="display: grid; grid-column: 2 / span 3; grid-template-columns: subgrid; padding-left: 7px; padding-right: 6px;">
+      <div style="grid-column: 2; width: 20px;"></div>
+    </div>
+  </div>
+</div>
+
+</body>
+</html>
