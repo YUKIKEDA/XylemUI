@@ -2168,6 +2168,15 @@ Rejected:
   - 確定と取り消しを文字の Fluent のボタンにする（同じ決定の問い 4）
   - WinUI の acrylic と角 8（`OverlayCornerRadius`）の面（CalendarDatePicker の面と分かれる。同じ決定の問い 5）
 
+Decision（ハイコントラストの今日の日。2026-12-23、オーナーが推奨のとおりに決定。https://github.com/YUKIKEDA/XylemUI/pull/1605#issuecomment-7973367777 ）:
+  ハイコントラストのカレンダーでは、今日の日の円を `WindowText` で塗り、数字を `Window` にする（設計書 §13.1「日付と時刻の組」）。
+
+Reason:
+  Fluent v9 の今日の印と同じ見た目である（`useCalendarDayGridStyles.styles.ts` の `useDayTodayMarkerStyles`）。
+
+Rejected:
+  - 今日の日を線の円で囲む（同じ決定の選択肢。Fluent v9 の見た目と違う）
+
 Decision（PR #1544 の直し方。オーナーが推奨の案 A を選んだ。https://github.com/YUKIKEDA/XylemUI/pull/1544#issuecomment-7912458058 ）:
   区切られた欄の区切りの間の文字は、葉に置く時だけ空白（U+0020）を U+00A0 に替える。Core の §4.1「折り返し」（行末の空白は幅に入れずぶら下げる）は変えない（設計書 §13.1「区切られた欄」の「形」）。
 
@@ -3349,9 +3358,14 @@ Rejected:
   - subgrid の gap をいつも無視する、または既定を 0 のままにする（Chrome と結果が違う。問い 4）
   - span が自動の subgrid を親の残りのトラックすべてにまたがらせる（CSS に無い既定。問い 5）
   - subgrid の余白をトラックの計算に入れない（辺のトラックが足りず中身がはみ出す。問い 6）
+  - 辺の子に余白を足すだけで、空の辺のトラックに仮の子を足さない（問い 6 の (b)。2026-12-21 に「Chrome は足さない」として一度選んだが、根拠の fixture は辺のトラックが固定の 5px で見分けられなかった。辺を `auto` にすると Chrome 159 は仮の子を足すので、2026-12-22 に (a) に戻した。https://github.com/YUKIKEDA/XylemUI/pull/1532#issuecomment-7933379913 ）
+  - 仮の子を、仕様の文のとおり、辺にいちばん近い子のあるトラックの子を span の数ごとに写し、span を辺まで伸ばして作る（Chrome 159 と結果が違う。辺のトラックが固定の 5px の fixture `subgrid_padding_empty_edge_track` で、親が Chrome の 70 でなく 90 になる）
+  - 中身が空の subgrid は辺の余白をトラックに入れない（CSS Grid 2 §9 の文は「空でない subgrid」にだけ仮の子を足す。Chrome 159 は空でも入れるので、オーナーが Chrome に合わせた。https://github.com/YUKIKEDA/XylemUI/pull/1543#issuecomment-7934862154 ）
   - subgrid の中だけで baseline を揃える（隣の組と baseline がずれる。問い 7）
   - subgrid になれない時に例外を投げる（CSS で正しい木が例外になる。問い 8）
   - 親のトラックの世代を鍵にして subgrid の結果をキャッシュに持つ（subgrid ごとに鍵が増える。実装の PR で 1 か所の変更を測り、差が大きければ問い直す。問い 9）
+  - subgrid の最小と最大の寄与を 1 回の layout で出し、測る回数を減らす（入れ子の深さで倍になることは止まらない。PR #1543 の決定の選択肢 2）
+  - subgrid の測定を親の 1 回の走りの中だけで使い回す今の形を保ち、文書に書く（入れ子が 1 段深くなるごとに計算がほぼ 2 倍になる。5 段の 250 組で 1 か所の変更が 40.7 ms。PR #1543 の決定の選択肢 3）
   - subgrid の fixture を別のファイルに分け、今の 60 件を Chrome 157 のまま残す（Chrome の版が 2 つになる。問い 10）
   - main との比較だけを測る（subgrid の速さと Avalonia との差が分からない。問い 11）
 
@@ -4217,6 +4231,17 @@ Rejected:
   - A: 文字の葉が、文字列から書かれた時にその文字列を持ち、名前が葉 1 つだけの時はその文字列を名前にする（Avalonia の `TextBlockAutomationPeer.GetNameCore` が部品の文字列を返す形、29 行目）。文字列の signal で書いた行は 0 B になったが、TextBuilder で書いた行は 461 B のままだった。`Text(Func<string>)` の説明は、よく変わる文字に TextBuilder を勧めている（`Elements.cs` 104〜105 行目）。葉が 2 つ以上の名前、labelled-by の名前、つないだ名前にも効かない。`TextLeaf` が 144 B から 152 B になり、アプリが手放した最後の文字列も生き続ける
   - C: コードを変えず、名前が変わった時の割り当てを §11.3 の例外として書く（a11y の木がある間、スクロールのたびに数百 B を割り当て、フレームの経路で割り当て 0 の規則に例外ができる）
   - 名前を聞かれた時に作る（WinUI の形）。AccessKit は、更新する節の値を全部載せて先に渡す形で、名前だけを後から渡す口が無い（`accesskit/src/lib.rs` 3209〜3214 行目）
+
+## 候補の一覧の位置と数（Issue #1611）
+
+Decision（作り手の案。内部の作りで、公開 API は変わらない）:
+  候補の一覧と Select の一覧の行の位置と、一覧の数は、部品が Core の内部の口に int で渡す（設計書 §4.4.1「深さ・位置・数」）。
+
+Reason:
+  候補の一覧は、見える分の行を使い回す。スクロールで 1 行進むたびに、すべての行の位置が変わる。
+
+Rejected（作り手が退けた案）:
+  - 行ごとに `AccessibilityInfo` を作り直して渡す。変えられない型なので、スクロールのたびに見えている行の数だけ割り当て、フレームの経路で割り当て 0 の規則に反する
 
 ## デバイスの喪失からの復帰（行 R1）
 
