@@ -825,6 +825,61 @@ public sealed class TextFieldTests
     }
 
     /// <summary>
+    /// A key shows the caret for a whole interval, also when a blink's callback waits for the window's thread as the key comes
+    /// (Issue #1191).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A blinking headless app with a field of one line holding "ab" with the focus, the caret at the end and just shown.
+    ///
+    /// Steps:
+    /// - Count the rectangles of the frame; pump 530 ms, count them; pump 530 ms. The timer rings on another thread at 530 ms;
+    ///   before the window's thread runs what it posted, press Left. Give the thread back, pump 529 ms, count; pump 1 ms, count.
+    ///
+    /// Expected:
+    /// - One less at the first blink (the caret); as many as at first after 529 ms; one less 1 ms later.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task CaretBlink_TimerPostedBeforeAKey_DoesNotHideTheCaret()
+    {
+        await using Field field = await Field.StartAsync(Signal.Create("ab"), blink: true);
+        TimeSpan blink = TimeSpan.FromMilliseconds(530);
+        _ = field.App.Keyboard.Press(Key.End);
+        field.App.Pump(TimeSpan.Zero);
+        int shown = field.Fills().Count;
+        field.App.Pump(blink);
+        int hidden = field.Fills().Count;
+        field.App.Pump(blink);
+
+        RingOnAnotherThread(field.App, blink);
+        _ = field.App.Keyboard.Press(Key.Left);
+        await Task.Yield();
+        field.App.Pump(TimeSpan.FromMilliseconds(529));
+        int before = field.Fills().Count;
+        field.App.Pump(TimeSpan.FromMilliseconds(1));
+        int after = field.Fills().Count;
+
+        Assert.Equal((shown - 1, shown, shown - 1), (hidden, before, after));
+    }
+
+    // Moves the clock as the system's timer does, on a thread that is not the window's: what is due posts itself to the window's
+    // thread, and runs there when the test gives the thread back.
+    private static void RingOnAnotherThread(HeadlessApp app, TimeSpan by)
+    {
+        SynchronizationContext? context = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(null);
+        try
+        {
+            app.Time.Advance(by);
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(context);
+        }
+    }
+
+    /// <summary>
     /// The frames that only draw a focused field allocate nothing: a blink of the caret, with the selection unchanged (design §11.3).
     /// </summary>
     /// <remarks>

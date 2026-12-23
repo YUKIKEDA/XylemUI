@@ -459,6 +459,13 @@ internal sealed class TextEditor(bool multiline)
     /// <returns>The first line.</returns>
     internal static string FirstLine(string text)
     {
+        int line = LineBreakIn(text);
+        return line < 0 ? text : text[..line];
+    }
+
+    // The offset of the first hard line break, or -1.
+    private static int LineBreakIn(ReadOnlySpan<char> text)
+    {
         for (int i = 0; i < text.Length; i++)
         {
             if (
@@ -469,11 +476,11 @@ internal sealed class TextEditor(bool multiline)
                     or LineBreakClass.NL
             )
             {
-                return text[..i];
+                return i;
             }
         }
 
-        return text;
+        return -1;
     }
 
     private void SetMaxLength(int? value)
@@ -556,7 +563,7 @@ internal sealed class TextEditor(bool multiline)
     {
         var before = new TextEdit(Text, Selection);
         _forget = false;
-        TextEdit after = format ? Format(in before, raw) : raw;
+        TextEdit after = format ? Format(in before, multiline ? raw : InOneLine(in before, raw, start, end)) : raw;
         bool changed = Record(raw, after, start, end, now, joins, added, text);
         if (_forget)
         {
@@ -565,6 +572,28 @@ internal sealed class TextEditor(bool multiline)
         }
 
         return changed;
+    }
+
+    // A single-line field's edit with the text before the first line break of what it puts in, as a paste keeps: typing and an input
+    // method can carry one too (Issue #1191). An edit whose text starts with a break is refused, and keeps what it would replace. A
+    // break the app wrote, around the edit, stays.
+    private static TextEdit InOneLine(in TextEdit before, TextEdit raw, int start, int end)
+    {
+        int length = raw.Text.Length - (before.Text.Length - (end - start));
+        int line = LineBreakIn(raw.Text.AsSpan(start, length));
+        if (line < 0)
+        {
+            return raw;
+        }
+
+        if (line == 0)
+        {
+            return before;
+        }
+
+        int cut = start + line;
+        string text = string.Concat(raw.Text.AsSpan(0, cut), raw.Text.AsSpan(start + length));
+        return new TextEdit(text, new TextSelection(Math.Min(raw.Selection.Anchor, cut), Math.Min(raw.Selection.Caret, cut)));
     }
 
     // Writes an edit the formatters made and records it for undo; an edit they refused moves at most the selection.

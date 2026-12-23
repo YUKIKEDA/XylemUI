@@ -123,22 +123,25 @@ public sealed unsafe partial class Win32Window
         {
             try
             {
-                var drop = (HDROP)(void*)medium.hGlobal;
-                uint count = DragQueryFileW(drop, uint.MaxValue, null, 0);
-                var paths = new string[count];
-                for (uint i = 0; i < count; i++)
+                if (HoldsMemory(medium))
                 {
-                    uint length = DragQueryFileW(drop, i, null, 0);
-                    var path = new char[length + 1];
-                    fixed (char* buffer = path)
+                    var drop = (HDROP)(void*)medium.hGlobal;
+                    uint count = DragQueryFileW(drop, uint.MaxValue, null, 0);
+                    var paths = new string[count];
+                    for (uint i = 0; i < count; i++)
                     {
-                        _ = DragQueryFileW(drop, i, buffer, length + 1);
+                        uint length = DragQueryFileW(drop, i, null, 0);
+                        var path = new char[length + 1];
+                        fixed (char* buffer = path)
+                        {
+                            _ = DragQueryFileW(drop, i, buffer, length + 1);
+                        }
+
+                        paths[i] = new string(path, 0, (int)length);
                     }
 
-                    paths[i] = new string(path, 0, (int)length);
+                    return new DroppedFiles(paths);
                 }
-
-                return new DroppedFiles(paths);
             }
             finally
             {
@@ -151,20 +154,7 @@ public sealed unsafe partial class Win32Window
         {
             try
             {
-                var text = (char*)GlobalLock(medium.hGlobal);
-                if (text is null)
-                {
-                    return null;
-                }
-
-                try
-                {
-                    return new DroppedText(new string(text));
-                }
-                finally
-                {
-                    _ = GlobalUnlock(medium.hGlobal);
-                }
+                return HoldsMemory(medium) && Win32Clipboard.ReadText(medium.hGlobal) is { } text ? new DroppedText(text) : null;
             }
             finally
             {
@@ -174,6 +164,9 @@ public sealed unsafe partial class Win32Window
 
         return null;
     }
+
+    // Whether a medium is the global memory that was asked for: another process fills it, and may give another kind or no block.
+    private static bool HoldsMemory(in STGMEDIUM medium) => medium.tymed == (uint)TYMED.TYMED_HGLOBAL && medium.hGlobal != HGLOBAL.NULL;
 
     /// <summary>
     /// Returns the bytes of a <c>CF_HDROP</c>: a <c>DROPFILES</c> of wide paths, each ended by a null, and a null after the last.

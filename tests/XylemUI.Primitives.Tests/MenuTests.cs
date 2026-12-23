@@ -182,6 +182,64 @@ public sealed class MenuTests
     }
 
     /// <summary>
+    /// A menu with no item that can be chosen takes the keys all the same: none acts on its anchor or goes on to the nodes behind,
+    /// and Esc closes it and gives the focus back (Issue #1191).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A focusable 100 × 30 anchor whose clicks count, focused, in a node that counts the downs of keys that come to it; its menu
+    ///   holds two items that are not enabled, or none.
+    ///
+    /// Steps:
+    /// - Open the menu. Down, Up, Home, End, Enter, Space; settle; read the counts and the popups. Esc; read the popups and the focus.
+    ///
+    /// Expected:
+    /// - No click and no down behind; one popup. After Esc, no popup and the anchor focused.
+    /// </remarks>
+    /// <param name="items">How many items there are, none enabled.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(0)]
+    [InlineData(2)]
+    public async Task Menu_WithNothingToChoose_KeepsTheKeys(int items)
+    {
+        var open = Signal.Create(false);
+        Element anchor = default;
+        int clicks = 0;
+        int behind = 0;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Column(
+                    anchor = Box()
+                        .Width(100)
+                        .Height(30)
+                        .Focusable()
+                        .OnClick(() => clicks++)
+                        .Menu(open, () =>
+                            Column([.. Enumerable.Range(0, items).Select(_ => MenuItem(Box().Width(200).Height(30), () => clicks++, enabled: false))])
+                        )
+                )
+                .On(KeyEventKind.Down, EventPhase.Bubble, (in KeyEvent _) => behind++)
+        );
+        _ = app.PumpAndSettle();
+        Assert.True(app.Focus(anchor));
+        open.Set(true);
+        _ = app.PumpAndSettle();
+
+        foreach (Key key in new[] { Key.Down, Key.Up, Key.Home, Key.End, Key.Enter, Key.Space })
+        {
+            _ = app.Keyboard.Press(key);
+            _ = app.PumpAndSettle();
+        }
+
+        (int Clicks, int Behind, int Popups) opened = (clicks, behind, app.Popups.Count);
+        _ = app.Keyboard.Press(Key.Escape);
+        _ = app.PumpAndSettle();
+
+        Assert.Equal((0, 0, 1), opened);
+        Assert.Equal((0, anchor.Node), (app.Popups.Count, app.Tree.Focus.Focused));
+    }
+
+    /// <summary>
     /// The keys of a submenu: Right opens it to the right of its item and focuses its first item; Left closes it and gives the focus
     /// back to the item; Enter opens it again, and Esc closes the submenu alone.
     /// </summary>
