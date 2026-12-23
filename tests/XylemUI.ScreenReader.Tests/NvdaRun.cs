@@ -23,10 +23,11 @@ namespace XylemUI.ScreenReader.Tests;
 /// </remarks>
 internal static partial class NvdaRun
 {
-    // The wait after the window is read at the start, and after each key: NVDA speaks a focus change in about 20 ms on this machine;
-    // the margin covers a slow runner.
+    // The wait after the window is read at the start. After each key, the next goes when NVDA has finished the step (StepWatch).
     private const int StartupSettleMs = 2500;
-    private const int SettleMs = 600;
+
+    // How often a step reads what NVDA's log gained.
+    private const int PollMs = 10;
 
     // The runs a test makes when another window takes the foreground.
     private const int Attempts = 3;
@@ -151,9 +152,11 @@ internal static partial class NvdaRun
                 log,
                 out List<(DateTime Time, int Step)> marks,
                 out (int Sample, int Reader) process,
+                out Dictionary<int, string> unsettled,
                 out lost
             );
-            SpeechLog speech = SpeechLog.Read(sample, locale, parsed, log, kept, marks, process.Sample, process.Reader);
+            SpeechLog speech = SpeechLog.Read(sample, locale, parsed, log, kept, marks, process.Sample, process.Reader, unsettled);
+            speech.WriteSummary(test, Environment.GetEnvironmentVariable("GITHUB_STEP_SUMMARY"));
             if (failed is not null)
             {
                 speech.Fail(failed.Message);
@@ -179,12 +182,15 @@ internal static partial class NvdaRun
         string log,
         out List<(DateTime Time, int Step)> marks,
         out (int Sample, int Reader) process,
+        out Dictionary<int, string> unsettled,
         out string? lost
     )
     {
         lost = null;
         marks = [];
+        unsettled = [];
         process = (0, 0);
+        StreamReader? tail = null;
         Exception? failed = null;
         Process? app = null;
         Process? reader = null;
@@ -213,6 +219,9 @@ internal static partial class NvdaRun
             process.Reader = reader.Id;
             WaitForLog(reader, log, "NVDA initialized");
             Thread.Sleep(StartupSettleMs);
+            tail = new StreamReader(new FileStream(log, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete), Encoding.UTF8);
+            var step = new StepWatch();
+            var clock = Stopwatch.StartNew();
 
             for (int i = 0; i < parsed.Length; i++)
             {
@@ -229,8 +238,24 @@ internal static partial class NvdaRun
                     continue;
                 }
 
+                step.Feed(tail.ReadToEnd(), clock.Elapsed);
+                step.Start(clock.Elapsed);
                 SendChord(ToChord(parsed[i]));
-                Thread.Sleep(SettleMs);
+                while (true)
+                {
+                    Thread.Sleep(PollMs);
+                    step.Feed(tail.ReadToEnd(), clock.Elapsed);
+                    if (step.IsDone(clock.Elapsed))
+                    {
+                        break;
+                    }
+
+                    if (step.IsOver(clock.Elapsed))
+                    {
+                        unsettled[i + 1] = step.Waiting;
+                        break;
+                    }
+                }
             }
 
             if (lost is null && ForegroundProcess() != (uint)app.Id)
@@ -245,6 +270,7 @@ internal static partial class NvdaRun
         }
         finally
         {
+            tail?.Dispose();
             if (marks.Count > 0)
             {
                 if (lost is not null || app is null || ForegroundProcess() != (uint)app.Id)
