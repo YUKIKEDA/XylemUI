@@ -448,7 +448,7 @@ public sealed class ImagePlaybackTests(UiThreadFixture ui)
     /// - Draw and step once; draw.
     ///
     /// Expected:
-    /// - One exception reported; no image drawn; each element has its error part as a child, the second's hidden.
+    /// - One exception reported, from an effect; no image drawn; the first and the third element have their error part, the second none.
     /// </remarks>
     [Fact]
     public void AnimationWithABrokenFrame_AnErrorPartThatThrows_KeepsTheOthers() =>
@@ -472,13 +472,10 @@ public sealed class ImagePlaybackTests(UiThreadFixture ui)
                     ErrorReport[] reports = [.. HeadlessSession.TakeExceptions()];
 
                     Assert.Null(error);
-                    _ = Assert.Single(reports);
+                    Assert.Equal(ExceptionSource.Effect, Assert.Single(reports).Source);
                     Assert.Empty(scene.Draw());
-                    bool[] hidden =
-                    [
-                        .. shown.Select(one => scene.Tree.Nodes.GetRef(scene.Tree.Nodes.GetRef(one.Element.Node).FirstChild).Layout.Style.Hidden),
-                    ];
-                    Assert.Equal([false, true, false], hidden);
+                    bool[] parts = [.. shown.Select(one => !scene.Tree.Nodes.GetRef(one.Element.Node).FirstChild.IsNone)];
+                    Assert.Equal([true, false, true], parts);
                 },
                 posts,
                 (_, _, _) => frames.First()

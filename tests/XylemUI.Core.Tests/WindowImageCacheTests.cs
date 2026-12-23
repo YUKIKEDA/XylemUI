@@ -1001,7 +1001,7 @@ public sealed class WindowImageCacheTests(UiThreadFixture ui)
 
     /// <summary>
     /// A part's function that throws, or that returns no node, is reported, and the elements after it are told of the decode too
-    /// (Issue #1168; design §2.2.2, "Where an unhandled exception goes").
+    /// (Issue #1168; design §2.2.2, "Where an unhandled exception goes", question E9).
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -1012,7 +1012,7 @@ public sealed class WindowImageCacheTests(UiThreadFixture ui)
     /// - Run the decode's post.
     ///
     /// Expected:
-    /// - One exception reported, from building; each element has one child, the second's hidden.
+    /// - One exception reported, from an effect, as an image's own; the first and the third element have a child, the second none.
     /// </remarks>
     /// <param name="throws">Whether the second part throws.</param>
     [Theory]
@@ -1034,12 +1034,9 @@ public sealed class WindowImageCacheTests(UiThreadFixture ui)
                     ErrorReport[] reports = [.. HeadlessSession.TakeExceptions()];
 
                     Assert.Null(error);
-                    Assert.Equal(ExceptionSource.Build, Assert.Single(reports).Source);
-                    bool[] hidden =
-                    [
-                        .. shown.Select(one => scene.Tree.Nodes.GetRef(scene.Tree.Nodes.GetRef(one.Element.Node).FirstChild).Layout.Style.Hidden),
-                    ];
-                    Assert.Equal([false, true, false], hidden);
+                    Assert.Equal(ExceptionSource.Effect, Assert.Single(reports).Source);
+                    bool[] parts = [.. shown.Select(one => !scene.Tree.Nodes.GetRef(one.Element.Node).FirstChild.IsNone)];
+                    Assert.Equal([true, false, true], parts);
                 },
                 posts
             );
