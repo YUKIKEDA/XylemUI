@@ -146,7 +146,8 @@ public sealed class FluentTreeSelectTests
 
     /// <summary>
     /// The button of a parent's tag, whose children link to it and one of which cannot be chosen, unchecks what Enter on the parent's
-    /// row in the open tree unchecks.
+    /// row in the open tree unchecks: the parent and the child that can be chosen, and the child that cannot keeps its check and shows
+    /// its tag, with no button (design §13.1, "選べない節のチェック").
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -154,11 +155,11 @@ public sealed class FluentTreeSelectTests
     ///   enabled.
     ///
     /// Steps:
-    /// - In the first, press the button of a's tag; read the checked keys. In the second, focus the field, press Down (the active
-    ///   row a) and Enter; read the checked keys.
+    /// - In the first, press the button of a's tag; read the checked keys, the tags, and whether a2's chip has the button. In the
+    ///   second, focus the field, press Down (the active row a) and Enter; read the checked keys.
     ///
     /// Expected:
-    /// - The same keys in both.
+    /// - a2 alone in both; the tag a2, with no button.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -171,6 +172,8 @@ public sealed class FluentTreeSelectTests
             _ = app.PumpAndSettle();
             app.Pointer.Click(new Element(app.Tree, app.Tree.Nodes.GetRef(Chip(app, "a")).LastChild));
             _ = app.PumpAndSettle();
+            Assert.Equal(["a2"], Tags(app));
+            Assert.False(HasIcon(app, app.Tree.Nodes.GetRef(Chip(app, "a2")).LastChild));
         }
 
         var toggled = Signal.Create<IReadOnlySet<string>>(new HashSet<string> { "a", "a1", "a2" });
@@ -182,7 +185,8 @@ public sealed class FluentTreeSelectTests
         _ = keys.Keyboard.Press(Key.Enter);
         _ = keys.PumpAndSettle();
 
-        Assert.Equal(toggled.Peek().Order(), pressed.Peek().Order());
+        Assert.Equal(["a2"], pressed.Peek());
+        Assert.Equal(["a2"], toggled.Peek());
     }
 
     /// <summary>
