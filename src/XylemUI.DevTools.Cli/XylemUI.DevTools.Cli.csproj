@@ -12,8 +12,7 @@
   </ItemGroup>
   <ItemGroup>
     <!-- The package of a tool carries the assemblies it runs with, and so their licences and notices. -->
-    <None Include="LICENSE-ModelContextProtocol.txt" Pack="true" PackagePath="\" />
-    <None Include="NOTICES-ModelContextProtocol.txt" Pack="true" PackagePath="\" />
+    <None Include="LICENSE-*.txt;NOTICES-*.txt" Pack="true" PackagePath="\" />
   </ItemGroup>
   <ItemGroup>
     <!-- The server of the command "mcp". This project alone may have it: no app and no package of an app takes it in (design §0,
