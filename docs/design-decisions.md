@@ -2186,7 +2186,7 @@ Reason:
 Rejected:
   - 案 B: Core で、1 行の葉の行末の空白を幅に数える（Avalonia 12 の `TextBlock.MeasureOverride` が `WidthIncludingTrailingWhitespace` を返すのと同じ形、`src/Avalonia.Controls/TextBlock.cs` 855 行目）（§4.1 を変えることになり、ほかのすべての文字の葉の幅にも影響する。同じ決定）
 
-Decision（行 B14。a11y の木に載せる行は、2026-12-23 にオーナーが推奨のとおりに決定、https://github.com/YUKIKEDA/XylemUI/issues/1662 。`Item` の行の使い回し、列の幅、押している間に項目が替わった時の 3 点は、同じ日にオーナーが推奨のとおりに決定、https://github.com/YUKIKEDA/XylemUI/pull/1713#issuecomment-7987552455 。前後の行の数、使い回す列の範囲、跳んだ後の行は、内部の選択で、オーナーに聞いた決定ではない）:
+Decision（行 B14。a11y の木に載せる行は、2026-12-23 にオーナーが推奨のとおりに決定、https://github.com/YUKIKEDA/XylemUI/issues/1662 。`Item` の行の使い回し、列の幅、押している間に項目が替わった時の 3 点は、同じ日にオーナーが推奨のとおりに決定、https://github.com/YUKIKEDA/XylemUI/pull/1713#issuecomment-7987552455 。前後の行の数も、同じ日にオーナーが推奨のとおりに決定、https://github.com/YUKIKEDA/XylemUI/pull/1713#issuecomment-7995414292 。使い回す列の範囲と跳んだ後の行は、内部の選択で、オーナーに聞いた決定ではない）:
   DatePicker と TimePicker の回る列は、見える行と前後の 1 行ずつだけを作り、項目の Signal を書き直して使い回す。a11y の木に載せるのは、作った行だけにし、項目の数と 1 周の中の位置は今と同じに出す。`Item` が作った行も使い回す。列の幅は回しても変えない。押している間に行の項目が替わったら、何も選ばない（設計書 §3.4「行を使い回す列」）。
 
 Reason:
