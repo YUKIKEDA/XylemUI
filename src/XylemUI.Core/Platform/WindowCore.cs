@@ -18,6 +18,9 @@ namespace XylemUI;
 /// </remarks>
 internal sealed class WindowCore : IDisposable
 {
+    [ThreadStatic]
+    private static int _activations;
+
     private readonly IPlatformSettings _settings;
     private readonly Action<PlatformSettingsChanges> _onSettingsChanged;
     private readonly IReadOnlyList<LocaleData>? _supportedLocales;
@@ -105,6 +108,12 @@ internal sealed class WindowCore : IDisposable
     /// Gets the node the root function's node is appended to, which takes the window's size.
     /// </summary>
     public NodeHandle RootNode { get; }
+
+    /// <summary>
+    /// Gets when the window last became active, counted over the UI thread's windows; 0 for a window that never was. The tray's menu
+    /// sends its actions through the window that was active last (design §6.0.3, "トレイ", "メニュー").
+    /// </summary>
+    public int ActivatedAt { get; private set; }
 
     /// <summary>
     /// Gets the window's frames; made by <see cref="Connect"/>.
@@ -375,6 +384,11 @@ internal sealed class WindowCore : IDisposable
     /// <param name="active">Whether the window is active.</param>
     public void SetActive(bool active)
     {
+        if (active)
+        {
+            ActivatedAt = ++_activations;
+        }
+
         // The window's value is written even when the input's part throws (a FocusOut handler can): IsActive follows the OS, as
         // the other state of the window does.
         try

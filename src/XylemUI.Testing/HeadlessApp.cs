@@ -25,6 +25,7 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
     private readonly TestFontProvider _fonts = new();
     private readonly UiDispatcher _dispatcher;
     private readonly AppCore _app;
+    private readonly List<HeadlessTrayIcon> _trayIcons = [];
     private readonly bool _trackerWasEnabled;
 
     // Every window opened, whose renderers go with the app; those that are open, in the order they opened; and the open ones in the
@@ -174,6 +175,11 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
     public IReadOnlyList<HeadlessWindow> Windows => _windows;
 
     /// <summary>
+    /// Gets the app's tray icons, in the order it added them (<c>XylemApp.AddTrayIcon</c>), until each is removed or the app ends.
+    /// </summary>
+    public IReadOnlyList<HeadlessTrayIcon> TrayIcons => _trayIcons;
+
+    /// <summary>
     /// Gets the code the app ended with, which <c>XylemApp.Run</c> would return; <see langword="null"/> while it runs. An app ends when
     /// its last window closed (<see cref="HeadlessOptions.QuitMode"/>), or with <c>XylemApp.Quit</c>.
     /// </summary>
@@ -287,6 +293,20 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
     /// Nothing: a headless app has no loop (<see cref="ExitCode"/>).
     /// </remarks>
     void IAppHost.Quit(int exitCode) { }
+
+    /// <inheritdoc/>
+    IPlatformTrayIcon IAppHost.AddTrayIcon(TrayIcon icon)
+    {
+        var shown = new HeadlessTrayIcon(this, icon);
+        _trayIcons.Add(shown);
+        return shown;
+    }
+
+    /// <summary>
+    /// Forgets a tray icon that was removed.
+    /// </summary>
+    /// <param name="icon">The icon.</param>
+    internal void RemoveTrayIcon(HeadlessTrayIcon icon) => _trayIcons.Remove(icon);
 
     /// <inheritdoc/>
     void IAppHost.Post(Action callback) => Post(callback);
