@@ -16,6 +16,11 @@ public static partial class Fluent
     // 19): a space of body1, about a quarter of its size.
     private const float MessageBarTitleSpace = 4;
 
+    // The spaces of Fluent v9's message bar: spacingHorizontalM at the start; and while it is wrapped, spacingVerticalMNudge above it and
+    // above the actions, and spacingVerticalS below, which its bottomReflowSpacer keeps with no actions (useMessageBarStyles.styles.ts
+    // lines 20, 38 to 41, and 44 to 60; useMessageBarActionsStyles.styles.ts lines 28 to 35).
+    private static readonly ThemeLayout.BarWrapSpacing MessageBarSpacing = new(Start: 12, Top: 10, AboveActions: 10, Bottom: 8);
+
     /// <summary>
     /// Makes an info bar (<see cref="Primitive.InfoBar"/>) drawn as Fluent v9's MessageBar (design §13.1, "Theme"): a box with a
     /// border of 1 and the corners borderRadiusMedium, at least 36 high, on colorNeutralBackground3 with colorNeutralStroke1 for an
@@ -42,7 +47,8 @@ public static partial class Fluent
         return Primitive.InfoBar(isOpen, content, new InfoBarOptions { Panel = parts => MessageBarPanel(theme, parts) });
     }
 
-    // The message bar's panel: the icon, the text and the action in a row that wraps, and the close button.
+    // The message bar's panel: the icon, the title and the message in a row that wraps, the action, and the close button; on one line
+    // while they fit, and with the action below when they do not (Fluent v9's singleline and multiline layouts).
     private static Element MessageBarPanel(IReadOnlySignal<FluentTheme> theme, InfoBarParts parts)
     {
         Element icon = Elements.Box(Primitive.Icon(SeverityIcon(parts.Severity), MessageBarIconSize)).Padding(0, 0, 8, 0);
@@ -51,23 +57,32 @@ public static partial class Fluent
         // The space after the title is a character in Fluent v9 (useMessageBarTitleStyles.styles.ts line 18), so there is none between
         // the lines when the message goes below the title.
         _ = ThemeLayout.WrapRow(ThemeLayout.ColumnGap(body, MessageBarTitleSpace)).Padding(0, 0, 12, 0);
-        Element text = ThemeLayout.Grow(body);
-        Element inner;
-        if (parts.Action is { } action)
+        Element? actions = parts.Action is { } action ? Elements.Row(action).JustifyContent(JustifyContent.FlexEnd).Padding(0, 0, 12, 0) : null;
+        Element? end = parts.CloseButton is { } close ? Elements.Box(DressCloseButton(theme, close)).Padding(0, 0, 12, 0) : null;
+        Element row = (actions, end) switch
         {
-            Element actions = ThemeLayout.Grow(Elements.Row(action).JustifyContent(JustifyContent.FlexEnd).Padding(0, 0, 12, 0));
-            inner = Elements.Row(text, actions).AlignItems(AlignItems.Center);
-            _ = ThemeLayout.WrapRow(inner);
-        }
-        else
-        {
-            inner = Elements.Row(text).AlignItems(AlignItems.Center);
-        }
+            ({ } a, { } e) => Elements.Row(icon, body, a, e),
+            ({ } a, null) => Elements.Row(icon, body, a),
+            (null, { } e) => Elements.Row(icon, body, e),
+            _ => Elements.Row(icon, body),
+        };
+        _ = row.MinHeight(MessageBarMinHeight);
 
-        Element row = parts.CloseButton is { } close
-            ? Elements.Row(icon, ThemeLayout.Grow(inner), Elements.Box(DressCloseButton(theme, close)).Padding(0, 0, 12, 0))
-            : Elements.Row(icon, ThemeLayout.Grow(inner));
-        _ = row.AlignItems(AlignItems.Center).MinHeight(MessageBarMinHeight).Padding(12, 0, 0, 0);
+        // The bar's width and the action's size are what can change whether one line holds the parts. The size is read from the action's
+        // row, not from the action, which may have a size state of the app's.
+        var wrap = new ThemeLayout.BarWrap(row, icon, body, actions, end, MessageBarSpacing);
+        var size = new LayoutSizeState();
+        var actionSize = new LayoutSizeState();
+        _ = row.LayoutSize(size);
+        _ = actions?.LayoutSize(actionSize);
+        _ = Effect.Create(() =>
+        {
+            _ = actionSize.Size.Get();
+            if (size.Size.Get().Width is > 0 and float width)
+            {
+                wrap.Fit(width);
+            }
+        });
         Element title = parts.Title;
 
         _ = Effect.Create(() =>

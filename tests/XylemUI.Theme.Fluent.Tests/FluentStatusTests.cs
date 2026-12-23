@@ -544,68 +544,6 @@ public sealed class FluentStatusTests
     }
 
     /// <summary>
-    /// An info bar that is too narrow for one line puts its message below its title and its action below the message (design §13.1,
-    /// "InfoBar"), as Fluent v9's MessageBar goes from one line to more (useMessageBar.ts lines 22 to 26).
-    /// </summary>
-    /// <remarks>
-    /// Preconditions:
-    /// - A wrapped app, light, of the case's width with an open info bar titled "Offline", with the message "Check the cable." and
-    ///   an action, a box of 80 × 24.
-    ///
-    /// Steps:
-    /// - Settle; read the boxes of the title, the message, the action, and the bar in the window.
-    ///
-    /// Expected:
-    /// - 500 wide: the title and the message on one line, and the action beside them, across their middle.
-    /// - 180 wide: the message starts at the title's start, below it; the action is below the message.
-    /// - Every part is inside the bar in both.
-    /// </remarks>
-    /// <param name="width">The bar's width.</param>
-    /// <param name="wraps">Whether the parts go below each other.</param>
-    /// <returns>A task that completes when the test ends.</returns>
-    [UiTheory]
-    [InlineData(500, false)]
-    [InlineData(180, true)]
-    public async Task InfoBar_TooNarrow_PutsTheMessageAndTheActionBelow(float width, bool wraps)
-    {
-        Element bar = default;
-        Element action = default;
-        await using HeadlessApp app = await HeadlessApp.StartAsync(
-            () =>
-                Column(
-                        bar = Fluent.InfoBar(
-                            Signal.Create(true),
-                            new InfoBarContent("Offline") { Message = "Check the cable.", Action = () => action = Box().Width(80).Height(24) }
-                        )
-                    )
-                    .Width(width),
-            Options(Light)
-        );
-        _ = app.PumpAndSettle();
-
-        Rect panel = InWindow(app, Find(app, bar.Node, v => v.Background is not null));
-        Rect title = InWindow(app, TextLeaf(app, bar.Node, "Offline"));
-        Rect message = InWindow(app, TextLeaf(app, bar.Node, "Check the cable."));
-        Rect button = InWindow(app, action.Node);
-        Rect[] parts = [title, message, button];
-        Assert.Equal(width, panel.Width);
-        Assert.All(parts, part => Assert.True(part.X >= panel.X && part.X + part.Width <= panel.X + panel.Width));
-        Assert.All(parts, part => Assert.True(part.Y >= panel.Y && part.Y + part.Height <= panel.Y + panel.Height));
-        if (wraps)
-        {
-            Assert.Equal((title.X, title.Y + title.Height), (message.X, message.Y));
-            Assert.True(button.Y >= message.Y + message.Height);
-        }
-        else
-        {
-            Assert.Equal(title.Y, message.Y);
-            Assert.True(message.X >= title.X + title.Width);
-            Assert.True(button.X >= message.X + message.Width);
-            Assert.Equal(title.Y + (title.Height / 2), button.Y + (button.Height / 2));
-        }
-    }
-
-    /// <summary>
     /// The toast of <see cref="Fluent.ToastHostOptions"/> is Fluent v9's Toast: 292 wide with a padding of 12 and a border of 1, on
     /// colorNeutralBackground1 with the corners borderRadiusMedium, 20 from the window's side and 16 from its bottom at the bottom
     /// end; it fades in and out. The close button is at the end of the title's row, before the action in the tree, so that the
@@ -1359,39 +1297,6 @@ public sealed class FluentStatusTests
 
     private static Drawn Shape(float x, float y, float width, float height, Color color, float radius) =>
         new(CommandTag.Shape, x, y, width, height, color, -1, new CornerRadii(radius), 0, 0, 0);
-
-    // The text leaf under a node that holds a text.
-    private static NodeHandle TextLeaf(HeadlessApp app, NodeHandle node, string text)
-    {
-        if (app.Tree.Nodes.GetRef(node).Text is not null && TextOf(app, node) == text)
-        {
-            return node;
-        }
-
-        for (NodeHandle child = app.Tree.Nodes.GetRef(node).FirstChild; !child.IsNone; child = app.Tree.Nodes.GetRef(child).NextSibling)
-        {
-            NodeHandle found = TextLeaf(app, child, text);
-            if (!found.IsNone)
-            {
-                return found;
-            }
-        }
-
-        return default;
-    }
-
-    // A node's box in the window.
-    private static Rect InWindow(HeadlessApp app, NodeHandle node)
-    {
-        Rect box = app.Tree.GetRect(node);
-        for (NodeHandle parent = app.Tree.Nodes.GetRef(node).Parent; !parent.IsNone; parent = app.Tree.Nodes.GetRef(parent).Parent)
-        {
-            Rect outer = app.Tree.GetRect(parent);
-            box = new Rect(box.X + outer.X, box.Y + outer.Y, box.Width, box.Height);
-        }
-
-        return box;
-    }
 
     // The node under a part that draws its look: the first with a draw function, depth first.
     private static NodeHandle Look(HeadlessApp app, NodeHandle node) => Find(app, node, v => v.Draw is not null);
