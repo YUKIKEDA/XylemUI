@@ -64,6 +64,7 @@ public static partial class Primitive
         private ITimer? _timer;
         private SynchronizationContext? _ui;
         private bool _caretShown = true;
+        private TimeSpan _shownAt;
         private bool _textShown;
 
         // The caret's box the field last scrolled to show, in the content's coordinates; null while no caret is drawn.
@@ -817,15 +818,8 @@ public static partial class Primitive
             {
                 if (!ReferenceEquals(now, _known) && now != _known)
                 {
-                    int prefix = now.AsSpan().CommonPrefixLength(_known);
-                    int rest = Math.Min(now.Length, _known.Length) - prefix;
-                    int suffix = 0;
-                    while (suffix < rest && now[^(suffix + 1)] == _known[^(suffix + 1)])
-                    {
-                        suffix++;
-                    }
-
-                    platform.TextChanged(prefix, _known.Length - suffix, now.Length - suffix);
+                    EditSpan change = EditSpan.Of(_known, now, int.MaxValue, int.MaxValue);
+                    platform.TextChanged(change.Start, change.BeforeEnd, change.AfterEnd);
                 }
 
                 if (selection != _knownSelection)
@@ -1651,14 +1645,14 @@ public static partial class Primitive
 
         void ITextInputClient.EndComposition()
         {
-            if (_composition is null)
+            if (_composition is not { } composition)
             {
                 return;
             }
 
             _composition = null;
             _clauseCount = 0;
-            bool reshaped = _editor.EndComposition(_composeBase, _composeBaseSelection, Now());
+            bool reshaped = _editor.EndComposition(_composeBase, _composeBaseSelection, composition.Start, composition.End, Now());
             _composeBase = string.Empty;
 
             // A commit the formatters changed (MaxLength among them) is told back: the input method's copy holds what it composed
@@ -1693,6 +1687,7 @@ public static partial class Primitive
         private void RestartBlink()
         {
             _caretShown = true;
+            _shownAt = Now();
             Invalidation.Invalidate(_tree, _caret, ChangeKind.Color);
             if (!Focused || _tree.TextEditing.CaretBlink is not { } interval)
             {
@@ -1741,6 +1736,13 @@ public static partial class Primitive
         private void Blink()
         {
             if (_timer is null || !_tree.Nodes.IsAlive(_caret))
+            {
+                return;
+            }
+
+            // A tick posted before the caret was shown again is no tick of this blink. The system's timer counts on a coarser clock
+            // than the timestamp and can tick a little early, so half of the interval tells the two apart.
+            if (_tree.TextEditing.CaretBlink is { } interval && Now() - _shownAt < interval / 2)
             {
                 return;
             }

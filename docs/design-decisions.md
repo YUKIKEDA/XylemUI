@@ -1762,6 +1762,19 @@ Rejected（GridView）:
 
 ---
 
+## FlipView の地の色（行 B4 の実装の 13e）
+
+Decision（提案（オーナーの確認待ち）。2026-12-23 にコーディネーターが、オーナーの規則 Q10「WinUI の色は役の同じ Fluent 2 のトークンに写す」から決めた。設計書 §13.1「FlipView の値」と「WinUI から写す部品の色」の表）:
+  WinUI の `SolidBackgroundFillColorBase`（FlipView の地）は、`colorNeutralBackground1` に写す。
+
+Reason:
+  `SolidBackgroundFillColorBase` は、WinUI の窓の土台の層の色である。XylemUI のテーマは、窓の土台（`FluentRoot` の根の箱と、Mica を使えない時の単色）をすでに `colorNeutralBackground1` で塗る（Fluent v9 の `FluentProvider` と同じ）。同じ役の色を別のトークンにすると、FlipView の地が窓の地と食い違う。
+
+Rejected:
+  - `colorNeutralBackground3`（Light #F5F5F5、Dark #141414）。Fluent の層の名前からは近いが、窓の地と違う色になる。暗は WinUI（#202020）より暗い
+  - `colorNeutralBackground2`（Light #FAFAFA、Dark #1F1F1F）。暗は WinUI に近いが、窓の地と違う色になる
+  - WinUI の値（Light #F3F3F3、Dark #202020）をそのまま描く。ブランドの色とトークンの上書きが効かない
+
 ## 揃えた段のタイル（行 P02e4）
 
 Decision（行 P02e4 の Grill、Issue #1554。2026-12-22 にオーナーが問い 1〜8 をすべて推奨のとおりに決定。答えは [Issue #1554 の本文](https://github.com/YUKIKEDA/XylemUI/issues/1554)）:
@@ -2185,6 +2198,24 @@ Reason:
 
 Rejected:
   - 案 B: Core で、1 行の葉の行末の空白を幅に数える（Avalonia 12 の `TextBlock.MeasureOverride` が `WidthIncludingTrailingWhitespace` を返すのと同じ形、`src/Avalonia.Controls/TextBlock.cs` 855 行目）（§4.1 を変えることになり、ほかのすべての文字の葉の幅にも影響する。同じ決定）
+
+Decision（行 B14。a11y の木に載せる行は、2026-12-23 にオーナーが推奨のとおりに決定、https://github.com/YUKIKEDA/XylemUI/issues/1662 。ほかは提案（オーナーの確認待ち））:
+  DatePicker と TimePicker の回る列は、見える行と前後の 1 行ずつだけを作り、項目の Signal を書き直して使い回す。a11y の木に載せるのは、作った行だけにし、項目の数と 1 周の中の位置は今と同じに出す。列の幅は回しても変えない（設計書 §3.4「行を使い回す列」）。
+
+Reason:
+  DatePicker を開くフレームの約 3 ms と約 1 MB の大半は、見えない行を作って並べる分である（`docs/benchmarks/b12-pickers.md`）。ほかの長い一覧（`VirtualFor`）も、見えている行だけを木に載せ、数と位置を伝える（§3.4.2）。
+
+Rejected:
+  - 2026-12-12 の決定 P1 のまま、列のすべての行を並べて木に残す（年の列だけで 201 行を作る）
+  - 見える行だけを作り、見えない行も木に載せる（WinUI の形。3f2cbed9 の `LoopingSelectorAutomationPeer_Partial.cpp` 135〜180 行目。見えない行も支援技術から直接探せるが、201 行ぶんの情報を作る。Issue #1662 の選択肢）
+  - 範囲の外の行を、作ったまま layout と a11y の木から外す（1 歩が 16 µs から 66 µs に延び、木ありで 1,024 B を割り当て、開く時間も縮まなかった。P1 の時の測定）
+  - 範囲を出た行を捨てて作り直す（1 歩に、木ありで 3,312 B。スパイク S2）
+  - WinUI のように、見える長さの半分ずつを前後に持つ（作る行が約 2 倍になる。位置が動いたフレームの中で行を書き直すので、先に作っておく必要が無い）
+  - アプリの `VirtualOptions.Loop` の一覧でも行を使い回す（アプリの行が中に持つ状態が、別の項目に残る）
+  - 輪の長さを項目の数の倍数にそろえる（31 日の列では 31 行を作ることになる）
+  - 列の幅を、見えている行に合わせて変える（回すたびに列と隣の列が動く）
+  - 列の幅を、見た行の中で一番広いものまで広げるだけにする（初めて広い文字が出た時に、列が動く）
+  - 列の幅を、一番長い文字の項目だけを測って決める（字ごとに幅が違うので、一番広い項目とは限らず、回すと文字が列からはみ出すことがある）
 
 ---
 
@@ -2666,6 +2697,17 @@ Reason:
 
 Rejected:
   - 今 `Layout` を足し、値を上に置く形だけにして既定もそれにする（後の PR で既定が変わり、値の 1 つしか無い enum を出す。(b)）
+
+Decision（DescriptionList の横の形の 3 つの問い。2026-12-23 にオーナーがすべて推奨のとおりに決定、https://github.com/YUKIKEDA/XylemUI/issues/1302#issuecomment-7976285435 ）:
+  名前の列の幅に、アプリが `DescriptionListOptions.MaxKeyWidth` で上限を付けられる。既定は上限なしで、上限より長い名前は折り返す。幅が狭くても、上に置く形へ自動では替えない。名前と値は、1 行目の文字の下端（baseline）をそろえる
+
+Reason:
+  とても長い名前が 1 つあると、値の列が狭くなる。Ant Design も既定の幅を持たず、アプリが名前のスタイルで決める。Ant Design と Fluent v9 の Field は、どちらも幅で形を替えない。下端をそろえると、値がボタンでも名前がボタンの文字と並ぶ（Fluent v9 の Field も、ラベルを入力欄の文字に合わせる）
+
+Rejected:
+  - 上限を指定できない（長い名前があるアプリは、名前を短くするか、上に置く形を使うしかない）
+  - 決めた幅より狭ければ、上に置く形へ自動で替える（境の幅が上流に無い）
+  - 上端をそろえる（Ant Design の枠なしの形。値がボタンの時、名前がボタンの文字より上にずれる）
 ---
 
 ## タッチとペン
@@ -4088,6 +4130,19 @@ Rejected:
   - `TableOptions.TextOf` を黙って無視する（渡した関数が使われないことに気づけない。問い 4）
   - 行の箱の役を None にする（箱が a11y の木から外れ、根の行の入れ子と根の数が切れる。試して確かめた。問い 5）
 
+## 列で階層を見せる一覧の見た目（行 B4 の実装の 13d）
+
+Decision（2026-12-23 にオーナーが決定、[Issue #1323 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1323#issuecomment-7982251128)。設計書 §13.1「列で階層を見せる一覧の値」）:
+  Fluent の見た目は、WinUI で作られた Files アプリの列の表示に合わせる。列の幅は 200、列の右に太さ 1 の線、列の中の左右の余白は 8、子を持つ行の右端に 12 の山形の印。道筋の最後の節の行（今の行）は地と左の短い棒、途中の行は地だけにする。行そのものを 13a の一覧の行にすることと、途中の行のホバーと押下の地は、提案（オーナーの確認待ち）である。
+
+Reason:
+  WinUI にも Fluent v9 にもこの部品は無い。Files は WinUI の `ListViewItem` で列を作るので、行の見た目が 13a とそろう（`ColumnsLayoutPage.xaml` 17〜23 行目、`ColumnLayoutPage.xaml` 196・350〜358 行目）。途中の行の見せ方も Files と同じである（`ColumnLayoutPage.xaml` 150〜152 行目の `PathTracedRowStyle`）。
+
+Rejected:
+  - 手本を置かず、今の一覧を並べる（幅は前の提案の 220、線と印の値は提案で決める）。値の出所が無い
+  - Qt の `QColumnView`。描き方を OS のスタイルに任せ、Fluent の値を持たない
+  - 道筋の行をすべて同じ選んだ見た目にする。公開の API は増えないが、どの行が今の行かが見えない
+
 ## PropertyGrid と設定の行の形（行 B4 の実装の 11）
 
 Decision（実装の 11 番目の PR #1496 の問い 1〜13。2026-12-21 にオーナーがすべて推奨の案を選んで決定。記録は [PR #1496 のコメント 7897228475](https://github.com/YUKIKEDA/XylemUI/pull/1496#issuecomment-7897228475)）:
@@ -4105,6 +4160,18 @@ Rejected:
   - 「既定に戻す」ボタンを編集の部品の後に置く（問い 6）
   - 項目が変わるたびに編集の部品を作り直す（入力の途中のフォーカスと状態が消える。問い 7）
   - `Reset` を持たない項目でもボタンを作って隠しておく（`Reset` を持たない項目の 1 行に 4,616 B。問い 13）
+
+## PropertyGrid の行の見た目（行 B4 の実装の 13f）
+
+Decision（2026-12-23 にオーナーが決定、[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7983177074)。設計書 §13.1「PropertyGrid の値」）:
+  PropertyGrid の項目の行は、設定の行（`Fluent.SettingsCard`）と同じ形にする。分類の見出しは 13a の一覧の見出しにそろえる（コーディネーターの指示。提案）。
+
+Reason:
+  WinUI にも Fluent v9 にも PropertyGrid は無い。PropertyGrid の機能は zed の設定の画面を手本にしており（設計書 §13.1「PropertyGrid」）、同じテーマの中の設定の行と見た目がそろう。
+
+Rejected:
+  - 区切り線のある平らな 2 列の行（WinForms の PropertyGrid の形）。Fluent にも WinUI にも値の出所が無い
+  - 分類の見出しを、Toolkit の設定の画面の例の節の見出し（BodyStrong、上 30・下 6。`SettingsPageExample.xaml` 18〜24 行目）にする。PropertyGrid の分類は ListBox のグループで、一覧の見出しとそろわなくなる
 
 ## 親の状態に従う子の見た目（行 P02d5）
 
@@ -4331,6 +4398,18 @@ Rejected:
   - run の id を行の番号から作る（作り手が退けた案。問い 7）。Enter の時間は鍵の id と同じ桁だったが、下の run のすべての文字が変わったことになり、adapter が TextChanged を出す
   - スクロールのたびに run の変形を全部書き直す（作り手が退けた案。問い 8）。1 万行の欄で、1 行のスクロールが 6〜12 ms かかった。入れ物の節を置くと 9〜28 µs になった（spike `spike/p02g2-textruns`、設計書 §4.4.1「run の形」）
 
+## 色の選択のテーマ（行 B2b）
+
+Decision（2026-12-23。見本の箱と不透明度の既定は、オーナーが決定（17）で決めた。[Issue #1595 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1595#issuecomment-7974525929)）:
+  `Fluent.ColorPicker` は、既定で見本の箱を出し、不透明度のスライダーと欄は出さない。不透明度を出さない時も、値の透明度はそのまま残す。16 進の欄で打った 3 桁と 6 桁は、今の透明度を残す。
+
+Reason:
+  スライダーと色の面は、値の透明度を変えない（WinUI も値の透明度を持ち続ける。`ColorPicker.cpp` 319 行目）。16 進の欄だけが透明度を 1 にすると、アプリの透明度が、利用者が打った時だけ消え、引いた時には消えない。
+
+Rejected:
+  - 不透明度を出さない時に、16 進の欄で打った色を不透明にする（WinUI の形。`ColorPicker.cpp` 990 行目で 6 桁として読み、1001 行目で透明度を 1 にする）。テーマから Primitive の欄に internal の設定を渡して切り替える案も、この形と一緒に退けた
+  - 色の面と、RGB と HSV を切り替える欄を、読み上げで「色」/ Color と「色の表し方」/ Color format と呼ぶ。WinUI の ColorPicker と違う言葉になる。「カラー ピッカー」/ Color picker と「カラー モデル」/ Color model をオーナーが選んだ（[2026-12-23 の決定](https://github.com/YUKIKEDA/XylemUI/pull/1632#issuecomment-7979978462)）
+
 ## OS の統合（行 D6）
 
 Decision（2026-12-23 にオーナーが決定。問い 1〜8 は [Issue #164 のコメント 7975442041](https://github.com/YUKIKEDA/XylemUI/issues/164#issuecomment-7975442041)、問い 9〜12 は [コメント 7975609777](https://github.com/YUKIKEDA/XylemUI/issues/164#issuecomment-7975609777)）:
@@ -4427,3 +4506,14 @@ Rejected:
   - 線を、行の下端に重ねた絶対位置の子で描く。作る行のたびにノードが 1 つ増え、スクロールの道で作る
   - 枠線を足したまま、間隔を 33 にする。WinUI より 1 だけ広い
   - 文字のセルの余白（上 5・下 7）を使う。セルが文字かどうかを表が知る口が要り、公開の API が増える
+
+---
+
+## アナライザー XYLEM120 の `await using`
+
+Decision（Issue #1186、PR #1694 でオーナーが決定: https://github.com/YUKIKEDA/XylemUI/pull/1694#issuecomment-7986779292 ）:
+  `await using` を、資源の終わりで `DisposeAsync` を await するものとして数える。文の後と、宣言を含むブロックが閉じた後に書いた呼び出しを知らせる（設計書 §2.2「アナライザー」）。
+Reason:
+  `await using (Open()) { } _ = Box();` の `Box()` は、`DisposeAsync` を await した後の継続で走る。継続には今のスコープが無いので、要素の生成は `InvalidOperationException` を投げる。数えないと、この誤りがビルドで見つからない。
+Rejected:
+  - `await using` を数えない（A1 の実装の Grill、Issue #850 の形。「破棄はスコープの終わりに走る」としていたが、スコープの終わりは `await` で、その後に書いた呼び出しは継続で走る）

@@ -9,7 +9,8 @@ namespace XylemUI.Analyzers.Tests;
 // The dictionary is written here as the generator writes it: the base marked GeneratedCode("XylemUI.Generators", "1"), a message
 // without placeholders as a property, a message with them as a string form and a writer form, one with an element placeholder
 // whose string form takes a string where the writer form takes the Element (design §4.11, "要素の差し込み"), and a locale's class
-// that overrides them all.
+// that overrides them all. The base is partial, as the generator writes it, and the app's own part adds virtual methods that are
+// no message: one with no parameter, one that returns a string, and one named as a message with two numbers.
 public sealed class HalfOverrideAnalyzerTests
 {
     private const string Dictionary = """
@@ -18,7 +19,7 @@ public sealed class HalfOverrideAnalyzerTests
         namespace Lib;
 
         [System.CodeDom.Compiler.GeneratedCode("XylemUI.Generators", "1")]
-        public abstract class AppStrings
+        public abstract partial class AppStrings
         {
             public virtual string Title => "Settings";
 
@@ -33,6 +34,15 @@ public sealed class HalfOverrideAnalyzerTests
             public virtual string PageOf(string page, long count) => "Page " + page + " of " + count;
 
             public virtual void PageOf(ref NodeTextWriter writer, Element page, long count) { }
+        }
+
+        public abstract partial class AppStrings
+        {
+            public virtual void OnRefresh() { }
+
+            public virtual string Describe(int n) => n.ToString();
+
+            public virtual void Greeting(int first, int second) { }
         }
 
         public class AppStringsJa : AppStrings
@@ -64,7 +74,8 @@ public sealed class HalfOverrideAnalyzerTests
     /// - The dictionary above in the same source. Cases: the string form of Greeting in a class of AppStrings; the writer form of
     ///   Greeting; the string form of Count; the string form of Greeting in a class of AppStringsJa; the writer form of Count in a
     ///   class of an app's class that overrides both forms of Count; the string form and the writer form of PageOf, whose element
-    ///   placeholder is a string in one and an Element in the other.
+    ///   placeholder is a string in one and an Element in the other; the string form of Greeting with an override of the app's
+    ///   Greeting(int, int), which has the writer form's number of parameters and is no writer form.
     ///
     /// Steps:
     /// - Run the analyzer.
@@ -85,6 +96,13 @@ public sealed class HalfOverrideAnalyzerTests
     [InlineData("AppStringsJa", "public override string Greeting(string name) => name;", "Greeting", "string form", "writer form")]
     [InlineData("Both", "public override void Count(ref NodeTextWriter writer, int n, string unit) { }", "Count", "writer form", "string form")]
     [InlineData("AppStrings", "public override string PageOf(string page, long count) => page;", "PageOf", "string form", "writer form")]
+    [InlineData(
+        "AppStrings",
+        "public override string Greeting(string name) => name; public override void Greeting(int first, int second) { }",
+        "Greeting",
+        "string form",
+        "writer form"
+    )]
     [InlineData(
         "AppStringsJa",
         "public override void PageOf(ref NodeTextWriter writer, Element page, long count) { }",
@@ -193,15 +211,17 @@ public sealed class HalfOverrideAnalyzerTests
 
     /// <summary>
     /// What is not one form of a message of a generated dictionary is not reported: both forms, a message without placeholders, an
-    /// override of object's ToString, a class that overrides nothing of a class that overrides both, and the same shape in a class
-    /// the generator did not mark or marked with another tool's name.
+    /// override of object's ToString, a class that overrides nothing of a class that overrides both, the same shape in a class
+    /// the generator did not mark or marked with another tool's name, and a virtual method the app added to the dictionary's
+    /// partial class.
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - Cases: both forms of Greeting in a class of AppStrings, and in one of AppStringsJa; both forms of PageOf, whose element
     ///   placeholder is a string in one and an Element in the other, in a class of AppStrings and in one of AppStringsJa; Title alone; ToString alone; a class of
     ///   the app's class that overrides both forms of Count, with no member; the string form of Greeting in a class of a copy of
-    ///   AppStrings without the attribute, and in one of a copy whose attribute names another tool.
+    ///   AppStrings without the attribute, and in one of a copy whose attribute names another tool; each of the app's own virtual
+    ///   methods of the dictionary's partial class (OnRefresh, Describe, Greeting(int, int)) alone.
     ///
     /// Steps:
     /// - Run the analyzer.
@@ -233,6 +253,9 @@ public sealed class HalfOverrideAnalyzerTests
     [InlineData("Both", "")]
     [InlineData("Unmarked", "public override string Greeting(string name) => name;")]
     [InlineData("OtherTool", "public override string Greeting(string name) => name;")]
+    [InlineData("AppStrings", "public override void OnRefresh() { }")]
+    [InlineData("AppStrings", "public override string Describe(int n) => \"x\";")]
+    [InlineData("AppStrings", "public override void Greeting(int first, int second) { }")]
     public async Task NotOneFormOfADictionary_IsNotReported(string parent, string members)
     {
         Assert.Empty(await Harness.DiagnoseAsync(new HalfOverrideAnalyzer(), Dictionary + Override(parent, members)));

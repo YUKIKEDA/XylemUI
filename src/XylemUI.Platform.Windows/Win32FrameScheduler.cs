@@ -96,10 +96,10 @@ internal sealed unsafe class Win32FrameScheduler : IFrameScheduler, IDisposable
     private const double ShortestPeriodMilliseconds = 4;
     private const double LongestPeriodMilliseconds = 50;
 
-    private readonly HANDLE _timer;
+    private HANDLE _timer;
 
     // The one-shot timer that a frame which starts late waits on.
-    private readonly HANDLE _lateTimer;
+    private HANDLE _lateTimer;
     private HANDLE _swapChainClock;
     private Action? _pending;
     private bool _timerRunning;
@@ -328,14 +328,22 @@ internal sealed unsafe class Win32FrameScheduler : IFrameScheduler, IDisposable
     }
 
     /// <summary>
-    /// Stops the clock and closes the timer.
+    /// Stops the clock and closes the timers; the second time does nothing.
     /// </summary>
     public void Dispose()
     {
+        if (_timer == HANDLE.NULL)
+        {
+            return;
+        }
+
         StopTimer();
         StopLateStart();
         _ = CloseHandle(_timer);
         _ = CloseHandle(_lateTimer);
+
+        // The values may be another object's from here on.
+        (_timer, _lateTimer) = (HANDLE.NULL, HANDLE.NULL);
     }
 
     /// <summary>

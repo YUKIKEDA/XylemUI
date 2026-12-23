@@ -3,10 +3,23 @@ namespace XylemUI.Primitives;
 /// <summary>
 /// The layouts a theme's parts set that the elements' methods do not (design §13.1, "Theme"): a surface as wide as the room up to a
 /// width, a drawer's surface, a button row that stacks, a row whose end wraps below its start, an element that grows along its row,
-/// and an element taken out of the layout.
+/// a grid with a gap of its own on each axis, an element taken out of the layout, and the color of a part's text.
 /// </summary>
 internal static class ThemeLayout
 {
+    /// <summary>
+    /// Sets the color of a text a part made, under the looks of its states: <c>Foreground</c> writes a text leaf's own color, which
+    /// goes over the look of <c>Disabled</c> too (design §5.0, "The color of text"; Issue #1676).
+    /// </summary>
+    /// <param name="text">The text.</param>
+    /// <param name="color">The color.</param>
+    /// <returns>The same element.</returns>
+    public static Element Ink(Element text, Color color)
+    {
+        text.Tree!.SetForeground(text.Node, color);
+        return text;
+    }
+
     /// <summary>
     /// Makes an element a column as wide as the room up to a width, whose height may go below its content's: Fluent v9's dialog
     /// surface, a fixed box with an inset of 0, a margin of auto, and a largest width.
@@ -171,6 +184,48 @@ internal static class ThemeLayout
         FlexProps props = style.Algorithm is LayoutAlgorithm.Flex flex ? flex.Props : new FlexProps { Direction = FlexDirection.Row };
         tree.SetStyle(element.Node, style with { Algorithm = new LayoutAlgorithm.Flex(props with { ColumnGap = column, RowGap = row }) });
         return element;
+    }
+
+    /// <summary>
+    /// Sets the gap between the columns of a grid and the gap between its rows, each its own (CSS's <c>column-gap</c> and
+    /// <c>row-gap</c>): a Fluent description list, whose values are nearer to their keys than its items to each other.
+    /// </summary>
+    /// <param name="element">The grid.</param>
+    /// <param name="column">The gap between the columns, in logical pixels.</param>
+    /// <param name="row">The gap between the rows, in logical pixels.</param>
+    /// <returns>The same grid.</returns>
+    /// <exception cref="InvalidOperationException">The element is not a grid.</exception>
+    public static Element GridGaps(Element element, float column, float row)
+    {
+        UiTree tree = element.Tree!;
+        LayoutStyle style = tree.Nodes.GetRef(element.Node).Layout.Style;
+        if (style.Algorithm is not LayoutAlgorithm.Grid grid)
+        {
+            throw new InvalidOperationException("Only a grid has gaps between columns and rows of their own.");
+        }
+
+        GridProps props = grid.Props with { ColumnGap = LengthPercentage.Px(column), RowGap = LengthPercentage.Px(row) };
+        if (props != grid.Props)
+        {
+            tree.SetStyle(element.Node, style with { Algorithm = new LayoutAlgorithm.Grid(props) });
+        }
+
+        return element;
+    }
+
+    /// <summary>
+    /// Puts a node at the end of the children of a node a part made and handed to the theme: the line that a table's header grip
+    /// shows while it is dragged (<see cref="TableHeaderLook.Grip"/>), which the grip's pressed state shows.
+    /// </summary>
+    /// <param name="parent">The node the part made.</param>
+    /// <param name="child">The node to put in it, of the same tree with no parent.</param>
+    /// <returns>The parent.</returns>
+    public static Element Append(Element parent, Element child)
+    {
+        UiTree tree = parent.Tree!;
+        ErrorNode.Verify(tree, child, "The node a theme puts in a part's node must be a node of the same tree with no parent.");
+        tree.AppendChild(parent.Node, child.Node);
+        return parent;
     }
 
     /// <summary>
