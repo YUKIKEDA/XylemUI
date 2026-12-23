@@ -466,18 +466,26 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
         {
             if (!_whole && FocusMovesAsOneOpens())
             {
+                nint moved;
                 _holdExpanded = true;
                 try
                 {
-                    Raise(HandUpdate());
+                    moved = HandUpdate();
                 }
                 finally
                 {
                     _holdExpanded = false;
                 }
+
+                Raise(moved);
             }
 
-            Raise(HandUpdate());
+            // Another Push can come in while events are raised (Raise). The nodes held back above are still pending, so it hands them
+            // on with its own; the ones handed here are not, so its own are the only ones left for it.
+            nint events = HandUpdate();
+            _pending.Clear();
+            Raise(events);
+            return;
         }
 
         _pending.Clear();
