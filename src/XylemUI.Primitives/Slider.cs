@@ -777,11 +777,7 @@ public static partial class Primitive
             }
 
             // A callback posted before this wait started finds time left, and waits for it.
-<<<<<<< HEAD
             if (_ui is not null && TimerWait.Left(_hideAt, _slider.Tree.Time.GetElapsedTime(0)) is { } left)
-=======
-            if (_ui is not null && _hideAt - _slider.Tree.Time.GetElapsedTime(0) is { Ticks: > 0 } left)
->>>>>>> origin/main
             {
                 HideTipAfter(left);
                 return;

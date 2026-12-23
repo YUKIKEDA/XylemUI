@@ -522,11 +522,7 @@ internal sealed partial class WindowInput : IExternalDropTarget
         }
 
         // A callback posted before this press finds time left, and waits for it.
-<<<<<<< HEAD
         if (TimerWait.Left(_arm.DueAt, _tree.Time.GetElapsedTime(0)) is { } left)
-=======
-        if (_arm.DueAt - _tree.Time.GetElapsedTime(0) is { Ticks: > 0 } left)
->>>>>>> origin/main
         {
             _ = _arm.Timer?.Change(left, Timeout.InfiniteTimeSpan);
             return;
