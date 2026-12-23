@@ -62,6 +62,29 @@ public static partial class Primitive
     }
 
     /// <summary>
+    /// Makes a menu's check item that runs a callback (design §13.1, "The app's menu as data"): it is chosen as
+    /// <see cref="MenuItem(Element, Action, bool)"/> is, and the app's signal says whether it is checked; the callback, not the
+    /// item, changes what the signal reads.
+    /// </summary>
+    /// <param name="isChecked">Whether the item shows as checked.</param>
+    /// <param name="content">The content: a node of the current tree with no parent.</param>
+    /// <param name="onSelect">What choosing the item runs, after the menus closed.</param>
+    /// <param name="enabled">Whether the item can be chosen.</param>
+    /// <returns>The item.</returns>
+    /// <exception cref="InvalidOperationException">No window's root function is running, or there is no current scope.</exception>
+    internal static Element MenuCheckItem(IReadOnlySignal<bool> isChecked, Element content, Action onSelect, bool enabled)
+    {
+        Element item = Box(content).Focusable().Disabled(!enabled);
+        UiTree tree = item.Tree!;
+        RequireScope(nameof(MenuCheckItem));
+        var state = new MenuItemState(tree, item.Node, onSelect, submenu: null);
+        item = state.Attach(item, Roles.MenuItemCheckBox);
+        var check = new CheckMark(tree, item.Node, isChecked, keys: null, Roles.MenuItemCheckBox, Roles.CheckedMenuItemCheckBox);
+        _ = Effect.Create(check.Show);
+        return item;
+    }
+
+    /// <summary>
     /// Makes a menu's item that chooses one value of a group (design §13.1, "The kinds of menu items"): choosing it closes the
     /// menus it is in and then writes its value to the group's signal. The item has the checked pseudo-state while the group's
     /// value equals its own (<see cref="EqualityComparer{T}.Default"/>), and assistive technology reads it as a radio item of a menu.
