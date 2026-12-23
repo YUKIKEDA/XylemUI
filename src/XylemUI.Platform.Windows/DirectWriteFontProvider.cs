@@ -127,7 +127,7 @@ public sealed unsafe class DirectWriteFontProvider : IFontProvider, IDisposable
     }
 
     // The font of a run of emoji: the emoji font of Windows when it has every character of them, as DirectWrite answers with it as the
-    // first family, without asking DirectWrite again; the characters' own lookup is most of what showing many emoji takes.
+    // first family, without asking DirectWrite again for each.
     private FontMatch MatchEmoji(ReadOnlySpan<char> text, int start, int end, TextLanguage language, in FontRequest request)
     {
         if (_emoji is not null && HasAll(_emoji, text[start..end]))
