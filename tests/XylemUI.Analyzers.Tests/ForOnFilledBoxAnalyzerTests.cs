@@ -14,7 +14,10 @@ public sealed class ForOnFilledBoxAnalyzerTests
     /// Preconditions:
     /// - Cases: <c>Column(header).For(...)</c>; <c>Box(header).For(...)</c>; <c>Column(header).Width(50).For(...)</c> (through an
     ///   extension method); <c>(Column(header)).For(...)</c> (in parentheses); <c>Column(header).VirtualFor(...)</c>;
-    ///   <c>Column().For(...).For(...)</c>; <c>Column().For(...).Width(50).VirtualFor(...)</c>.
+    ///   <c>Column().For(...).For(...)</c>; <c>Column().For(...).Width(50).VirtualFor(...)</c>; the same mistakes with the
+    ///   extension methods called as static methods: <c>ElementExtensions.For(Column(header), ...)</c>,
+    ///   <c>ElementExtensions.VirtualFor(ElementExtensions.Width(Column(header), 50), ...)</c>, and
+    ///   <c>ElementExtensions.For(Column().For(...), ...)</c>.
     ///
     /// Steps:
     /// - Run the analyzer on a method whose body is the case.
@@ -30,6 +33,9 @@ public sealed class ForOnFilledBoxAnalyzerTests
     [InlineData("_ = Column(header).VirtualFor(items, i => i, Row);", "VirtualFor", "children")]
     [InlineData("_ = Column().For(items, i => i, Row).For(items, i => i, Row);", "For", "already calls 'For'")]
     [InlineData("_ = Column().For(items, i => i, Row).Width(50).VirtualFor(items, i => i, Row);", "VirtualFor", "already calls 'For'")]
+    [InlineData("_ = ElementExtensions.For(Column(header), items, i => i, Row);", "For", "children")]
+    [InlineData("_ = ElementExtensions.VirtualFor(ElementExtensions.Width(Column(header), 50), items, i => i, Row);", "VirtualFor", "children")]
+    [InlineData("_ = ElementExtensions.For(Column().For(items, i => i, Row), items, i => i, Row);", "For", "already calls 'For'")]
     public async Task For_OnAFilledBox_IsReported(string body, string name, string kind)
     {
         ImmutableArray<Diagnostic> diagnostics = await Harness.DiagnoseAsync(new ForOnFilledBoxAnalyzer(), Code(body));

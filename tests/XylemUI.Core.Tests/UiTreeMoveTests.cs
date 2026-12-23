@@ -107,6 +107,82 @@ public sealed class UiTreeMoveTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// A subtree taken out keeps its attachment, so that a move walks no subtree: a change inside it while it is out harms no layout
+    /// pass, and shows when the subtree is put back (Issue #1167).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - root → box → a, moved → bounded (of a fixed size, a layout boundary) → leaf of 10 x 10, laid out at 400 x 300.
+    ///
+    /// Steps:
+    /// - Take the moved node out; make the leaf 30 x 30, and the moved node 60 wide; lay out. Put the moved node back; lay out.
+    ///
+    /// Expected:
+    /// - After the first layout, no layout root is left. After the second, the leaf is 30 x 30, the moved node 60 wide, and the tree
+    ///   is clean.
+    /// </remarks>
+    [Fact]
+    public void DetachedSubtree_ChangedWhileItIsOut_IsLaidOutWhenItIsBack() =>
+        ui.Invoke(() =>
+        {
+            var tree = new UiTree();
+            NodeHandle root = tree.CreateNode(new LayoutStyle());
+            NodeHandle box = Box(tree, root, Column());
+            NodeHandle a = Leaf(tree, box, 10, 10);
+            NodeHandle moved = Box(tree, box, Column());
+            NodeHandle bounded = Box(tree, moved, Fixed(100, 100));
+            NodeHandle leaf = Leaf(tree, bounded, 10, 10);
+            LayOut(tree, root, 400, 300);
+
+            tree.DetachAfter(box, a, moved);
+            tree.SetStyle(leaf, tree.Nodes.GetRef(leaf).Layout.Style with { Width = Length.Px(30), Height = Length.Px(30) });
+            tree.SetStyle(moved, tree.Nodes.GetRef(moved).Layout.Style with { Width = Length.Px(60) });
+            LayoutEngine.RunLayoutPass(tree);
+            int left = tree.LayoutRoots.Count;
+            tree.InsertAfter(box, a, moved);
+            LayoutEngine.RunLayoutPass(tree);
+
+            Rect inner = tree.Nodes.GetRef(leaf).Layout.Rect;
+            Assert.Equal(0, left);
+            Assert.Equal((30f, 30f, 60f), (inner.Width, inner.Height, tree.Nodes.GetRef(moved).Layout.Rect.Width));
+            Assert.True(IsLayoutClean(tree, root));
+        });
+
+    /// <summary>
+    /// A node put under itself, or under a node of its own subtree, is a broken invariant, and not a walk with no end (Issue #1167).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A debug build. A node with no parent → child → grandchild.
+    ///
+    /// Steps:
+    /// - Append the node to itself and to the grandchild; insert it in the grandchild.
+    ///
+    /// Expected:
+    /// - Each throws <see cref="InvariantViolationException"/>, and the links are as before.
+    /// </remarks>
+    [Fact]
+    public void Append_UnderItsOwnSubtree_FailsTheInvariant() =>
+        ui.Invoke(() =>
+        {
+#if !DEBUG
+            Assert.Skip("Invariant.Fail ends the process in release builds; this check runs in the Debug configuration.");
+#endif
+            var tree = new UiTree();
+            NodeHandle node = tree.CreateNode(new LayoutStyle());
+            NodeHandle child = Box(tree, node, new LayoutStyle());
+            NodeHandle grandchild = Box(tree, child, new LayoutStyle());
+
+            _ = Assert.Throws<InvariantViolationException>(() => tree.AppendChild(node, node));
+            _ = Assert.Throws<InvariantViolationException>(() => tree.AppendChild(grandchild, node));
+            _ = Assert.Throws<InvariantViolationException>(() => tree.InsertAfter(grandchild, default, node));
+
+            Assert.True(tree.Nodes.GetRef(node).Parent.IsNone);
+            Assert.Equal([child], Children(tree, node));
+            Assert.Empty(Children(tree, grandchild));
+        });
+
+    /// <summary>
     /// <see cref="UiTree.ReplaceChild"/> puts a node in another's place, and the other stays alive with no parent.
     /// </summary>
     /// <remarks>

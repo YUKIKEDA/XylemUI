@@ -848,6 +848,19 @@ Rejected:
 
 ---
 
+## 止まれないバネ（Issue #1162）
+
+Decision（PR #1720 のレビューの B1 でオーナーが決定）:
+  剛性・減衰・質量のどれかが 0 以下か、有限でない値のバネを `Fling` と `SpringTo` に渡すと、`ArgumentOutOfRangeException` を投げ、何も始めない。減衰が 0 のバネも、これに当たる（設計書 §2.14「バネの進め方」）。
+
+Reason:
+  減衰が 0 のバネは止まらずに揺れ続け、目標で静止しない。アニメーションは時計の一覧に残り、フレームを予約し続け、`PumpAndSettle` も終わらない。
+
+Rejected:
+  - 減衰が 0 のバネを受け付ける（Flutter 3.47.8 の形。`SpringDescription` の作り方は値を確かめず（`packages/flutter/lib/src/physics/spring_simulation.dart` 27 行目）、減衰が 0 なら `_UnderdampedSolution` の減り方 `r` が 0 になり、揺れが減らない（同 362〜369 行目）。GPUI は減衰を有限で 0 以上と決める（zed v1.25.3 の `crates/gpui/src/spring.rs` 10〜11 行目））（止まらない動きで、上の理由のとおりフレームを予約し続ける）
+
+---
+
 ## 入力
 
 Decision:
@@ -957,6 +970,9 @@ Decision（PR #1061 の 2 回目の問い 1・2、オーナーが決定。https:
 Decision（Issue #1450、PR #1454 のオーナーの決定、https://github.com/YUKIKEDA/XylemUI/pull/1454#issuecomment-7868348619 ）:
   ToggleSplitButton では、フォーカスを持つ親の節も中の主の部分も、トグルの状態を持つ（Fluent v8 の形、fluentui `f9720c35` の `packages/react/src/components/Button/BaseButton.tsx` 251・633 行目）。親は Toggle と ExpandCollapse の両方を出す（設計書 §13.1「SplitButton と ToggleSplitButton の a11y」）。
 
+Decision（Issue #1707、PR #1721 のオーナーの決定、https://github.com/YUKIKEDA/XylemUI/pull/1721#issuecomment-7988471219 ）:
+  同じボタンを Space とポインタで重ねて押した時は、先に押した方だけが効く。Button のほか、RepeatButton と HoldButton も同じである。WinUI `3f2cbed9` も、ポインタを捕まえている間の Space を無視し（`ButtonBaseKeyProcess.h` の `KeyDown`）、Space が押されている間のポインタの離しで Click を起こさない（`ButtonBase_Partial.cpp` 757 行目）。
+
 Reason:
   動作を今受けられるかを、Flutter（`Action.isEnabled`、3.47.8 の `packages/flutter/lib/src/widgets/actions.dart` 267 行目）と Avalonia（`ICommand.CanExecute`、12.1.4 の `src/Avalonia.Controls/Button.cs` 205・371 行目が読む）は、どのパッケージの部品にも公開する。B1 の部品だけが内部の口を使うと、ほかのパッケージの部品は同じ部品を同じ費用で作れない。
   ToggleSplitButton の親にもトグルの状態を持たせるのは、スクリーンリーダーがフォーカスのある親を読むからである。子だけが状態を持っていた時、NVDA 2026.3.2 は Space で変わった状態を読まなかった（Issue #1450）。WinUI の `ToggleSplitButtonAutomationPeer` も、フォーカスを持つ 1 つの節に Toggle と ExpandCollapse を出す（microsoft-ui-xaml `3f2cbed9` の `controls/dev/SplitButton/ToggleSplitButtonAutomationPeer.cpp` 19〜28 行目）。
@@ -1009,6 +1025,7 @@ Rejected:
   - フレームの時計で動く RepeatButton を、時機を過ぎた最初のフレームで呼ぶ（早めの許しを置かない。WinUI と Avalonia の「早く呼ばない」形）（フレームの時刻は vblank の揺れで時機のわずか手前に来ることがあり、60 Hz で 33 ms の間隔が 3 フレーム後の 50 ms に揺れる。オーナーが引っかかりとして見た揺れが戻る。WinUI と Avalonia はタイマーで数えるので、この揺れを持たない。PR #1122 の問 15、2026-12-07 にオーナーが (a) に決めた。[PR #1122 のコメント 7468163567](https://github.com/YUKIKEDA/XylemUI/pull/1122#issuecomment-7468163567)）
   - 同じく、次の時機を前の時機に間隔を足して決める（`_due += interval`）（平均の速さは間隔どおりになるが、フレームが落ちた後に遅れを取り戻そうとして続けて呼ぶ。WinUI は刻みの後に SetTimer を掛け直し（microsoft-ui-xaml `63a885f` の `dxaml/xcp/dxaml/lib/TimelineTimer.cpp` 86〜107 行目）、Avalonia は `DueTimeInMs = Now + interval` とする（`src/Avalonia.Base/Threading/DispatcherTimer.cs` 288〜312 行目）。どちらも遅れを取り戻さない。同じ問 15）
   - ToggleSplitButton を、WinUI と同じく中の主の部分を読み上げの対象から外し、1 つの節にする（WinUI の `SplitButton.xaml` 227 行目の `AccessibilityView="Raw"`）。外すと、名前を主の部分から `LabelledBy` で取る今の仕組みと、SplitButton との組み立ての対称が変わる。Fluent v8 は外側と中の両方に `aria-pressed` を付けるので、今の 2 つの節のまま親にも状態を持たせれば足りる。Issue #1450、PR #1454 のオーナーの決定、https://github.com/YUKIKEDA/XylemUI/pull/1454#issuecomment-7868348619 ）
+  - Space とポインタで重ねて押した時、それぞれの押下を 1 回と数える（Avalonia 12.1.4 の `src/Avalonia.Controls/Button.cs` 333〜347 行目と 439〜454 行目。`OnKeyUp` は `IsPressed` を見ずに `OnClick` を呼ぶので、2 回になり得る）（送信や削除のボタンが、重ね押しで 2 回動く。Issue #1707、PR #1721 のオーナーの決定、https://github.com/YUKIKEDA/XylemUI/pull/1721#issuecomment-7988471219 ）
 
 ---
 
@@ -2968,6 +2985,31 @@ Rejected:
 
 ---
 
+## 動いているアプリを調べる道具（行 D8）
+
+Decision（2026-12-23 にオーナーが推奨の案を選んで決定。記録は [Issue #171](https://github.com/YUKIKEDA/XylemUI/issues/171)）:
+  アプリの中の画面と外からの口を、1 つの調べる層の上に作る。開発中と、頼んだ発行だけで動く。パッケージ `XylemUI.DevTools` と `DevTools.Enable()` の 1 行で入れる。見ることと入力を送ることができる。設計書 §12.6。
+
+Rejected:
+  - アプリの中の画面だけ: AI のループ（§0）が使えない
+  - 外からの口と、別のアプリの画面: 配る物が増える
+  - 開発中の実行だけ: 配る物に近い NativeAOT で時間を測れない
+  - いつも入れておく: 普通の発行に、入力を受ける口と大きさが残る
+  - 何も書かずに入る: 使わないアプリに通信と画面のコードが入る
+  - PC 内のポートと合い言葉: 合い言葉を渡す手順が増え、OS の権限で守れない
+  - 記録をすべて頼んだ時だけにする: カクついた後に開いても、何も残っていない
+  - 記録をすべていつもする: 調べていない時も遅くなる
+  - 描き直した理由を部品と種類だけにする: 直す行が分からない
+  - 描き直した理由に、状態に付けた名前を出す: アプリが状態に名前を書く手間が要る
+  - 部品の場所を、はじめからビルドの時に埋め込む: 開発中の記録で足りるかを先に測る。遅すぎれば比べ直す
+  - 道具の画面をアプリの窓の右側に出す: アプリの大きさと配置が変わる
+  - 道具の画面をアプリの上に重ねる: アプリの一部が見えない
+  - 命令の名前を、ほかの開発者ツールにそろえる: 試した手順をテストに写す時に、名前を直す
+  - `click` を足さず、フォーカスを移して Enter を送る: ポインタで押した時の動きを試せない
+  - 端末の出力をいつも JSON にする: 人が読みにくい
+  - アプリが 2 つ以上なら、最後に使ったアプリを相手にする: 違うアプリに入力を送ることがある
+  - 外からの口を、アプリが頼むまで閉じておく: `DevTools.Enable()` の 1 行だけでは、端末と AI から使えない
+
 ## デザインシステム / Gallery
 
 Decision:
@@ -4506,3 +4548,14 @@ Rejected:
   - 線を、行の下端に重ねた絶対位置の子で描く。作る行のたびにノードが 1 つ増え、スクロールの道で作る
   - 枠線を足したまま、間隔を 33 にする。WinUI より 1 だけ広い
   - 文字のセルの余白（上 5・下 7）を使う。セルが文字かどうかを表が知る口が要り、公開の API が増える
+
+---
+
+## アナライザー XYLEM120 の `await using`
+
+Decision（Issue #1186、PR #1694 でオーナーが決定: https://github.com/YUKIKEDA/XylemUI/pull/1694#issuecomment-7986779292 ）:
+  `await using` を、資源の終わりで `DisposeAsync` を await するものとして数える。文の後と、宣言を含むブロックが閉じた後に書いた呼び出しを知らせる（設計書 §2.2「アナライザー」）。
+Reason:
+  `await using (Open()) { } _ = Box();` の `Box()` は、`DisposeAsync` を await した後の継続で走る。継続には今のスコープが無いので、要素の生成は `InvalidOperationException` を投げる。数えないと、この誤りがビルドで見つからない。
+Rejected:
+  - `await using` を数えない（A1 の実装の Grill、Issue #850 の形。「破棄はスコープの終わりに走る」としていたが、スコープの終わりは `await` で、その後に書いた呼び出しは継続で走る）
