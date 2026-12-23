@@ -86,8 +86,8 @@ public static partial class Fluent
         // content at least 20 high (TR line 43); each level indented by 16 (TC lines 534 to 544), the check box and the chevron
         // included (TX line 131); the chevron of 8 in a box of 12, 14 on each side of it (TI lines 201 to 206, TX lines 143 to 145),
         // its place kept on a node with no children (TC lines 342 to 344); with a check box, Fluent's 16 centered where WinUI's 20 is
-        // (32 wide, 10 from the start, TX line 138), and 14 no longer before the chevron (TX lines 103 to 118); the bar of 3 by 16 at
-        // the ground's start, centered (TX line 130).
+        // (32 wide, 10 from the start, TX line 138), and 14 no longer before the chevron, and no padding on the ground, whose height the
+        // box's 28 gives (TX lines 103 to 118, TR line 42); the bar of 3 by 16 at the ground's start, centered (TX line 130).
         private Element Row(TreeRowLook<T> look, Element content)
         {
             RowCheck? check = _checks || SelectionBox ? new RowCheck(RowGroup) : null;
@@ -118,7 +118,15 @@ public static partial class Fluent
             _ = ThemeLayout.Grow(lineUp);
             Element bar = Elements.Box().Width(3).Height(16).CornerRadius(2).Opacity(0);
             Element place = Elements.Column(bar).Absolute(0, 0, null, 0).JustifyContent(JustifyContent.Center).HitTestVisible(false);
-            Element ground = Elements.Row(lineUp, place).AlignItems(AlignItems.Stretch).CornerRadius(4).Padding(0, 3, 0, 5);
+
+            // With a check box the ground has no padding, and the box's height of 28 sets the row's (TX lines 107 and 116, TR line 42).
+            Element ground = Elements.Row(lineUp, place).AlignItems(AlignItems.Stretch).CornerRadius(4);
+            _ = check is null ? ground.Padding(0, 3, 0, 5) : ground.Padding(0);
+            if (check is not null)
+            {
+                _ = lineUp.MinHeight(28);
+            }
+
             _ = ThemeLayout.Grow(ground);
             Element root = Elements.Row(ground).MinHeight(28).Padding(4, 2, 4, 2).StateGroup(RowGroup);
             Computed<bool>? disabled = _isEnabled is { } isEnabled ? Computed.Create(() => !isEnabled(look.Item.Get())) : null;

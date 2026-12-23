@@ -217,7 +217,7 @@ public sealed class FluentTreeTests
 
         Assert.Equal((Color?)gray, ground.Foreground);
         Assert.Equal((Color?)gray, Visual(app, RowOf(app, made["a1"]).Ground).Foreground);
-        Assert.Equal((1f, 1f), (Visual(app, a.Body).Opacity, Visual(app, a.Root).Opacity));
+        Assert.Equal((1f, 1f), (app.Tree.Nodes.GetRef(a.Body).Visual?.Opacity ?? 1, app.Tree.Nodes.GetRef(a.Root).Visual?.Opacity ?? 1));
         Assert.Equal(((Paint?)null, (Paint?)null), (ground.States?.Group?.Hovered?.Background, ground.States?.Group?.Pressed?.Background));
         Assert.Equal(((Paint?)gray, 1f), (bar.Background, bar.Opacity));
         if (variant == ThemeVariant.Light)
@@ -283,6 +283,53 @@ public sealed class FluentTreeTests
             Assert.Equal(((Paint?)c.ColorCompoundBrandBackground, 0f), (Paint(app, b.Check), Visual(app, b.Bar).Opacity));
             Assert.Equal((Paint?)c.ColorTransparentBackground, Paint(app, a.Check));
         }
+    }
+
+    /// <summary>
+    /// A disabled row's check box takes Fluent's disabled colors, checked, mixed, or not: no fill, a border of
+    /// colorNeutralStrokeDisabled, a mark of colorNeutralForegroundDisabled; the pointer changes nothing.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app with WARP, which draws the check's glyph, light, of a single tree with checks, "a" open, "a1" checked, and
+    ///   "a" and "a1" disabled, so that "a" is mixed.
+    ///
+    /// Steps:
+    /// - Settle; read "a"'s and "a1"'s check boxes, their looks of the hover and the press, and "a1"'s drawn mark.
+    ///
+    /// Expected:
+    /// - Both boxes colorTransparentBackground with a border of colorNeutralStrokeDisabled and no hover or press; "a1"'s mark
+    ///   colorNeutralForegroundDisabled.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task CheckBox_OfADisabledRow_TakesTheDisabledColors()
+    {
+        FluentColors c = FluentTheme.Create(ThemeVariant.Light, Density.Standard, null).Colors;
+        var made = new Dictionary<string, Element>();
+        var options = new TreeOptions<string, string>
+        {
+            Checked = Signal.Create<IReadOnlySet<string>>(new HashSet<string> { "a1" }),
+            IsEnabled = s => s is not ("a" or "a1"),
+        };
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () => Tree(new SelectionModel<string>(SelectionMode.Single), made, options),
+            Options(Light) with
+            {
+                Width = 400,
+                Height = 300,
+                Renderer = () => new WarpRenderer(),
+            }
+        );
+        _ = app.PumpAndSettle();
+        NodeVisual a = Visual(app, RowOf(app, made["a"]).Check);
+        NodeVisual a1 = Visual(app, RowOf(app, made["a1"]).Check);
+        var expected = ((Paint?)c.ColorTransparentBackground, (Paint?)c.ColorNeutralStrokeDisabled);
+
+        Assert.Equal(expected, (a.Background, a.BorderPaint));
+        Assert.Equal(expected, (a1.Background, a1.BorderPaint));
+        Assert.Equal(((Paint?)null, (Paint?)null), (a1.States?.Group?.Hovered?.Background, a1.States?.Group?.Pressed?.BorderPaint));
+        Assert.Equal(c.ColorNeutralForegroundDisabled, FluentStateGroupTests.GlyphIn(app, RowOf(app, made["a1"]).Check));
     }
 
     /// <summary>

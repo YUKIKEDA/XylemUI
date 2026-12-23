@@ -1901,7 +1901,7 @@ public sealed record CheckRowOptions
   | 値 | 値の中身 |
   | --- | --- |
   | 行の高さ | 28 以上（TR 41 行目、TX 9 行目） |
-  | 行の地 | 行の端から横 4・縦 2 の内側（TR 38 行目、TX 15 行目）、角 4（`ControlCornerRadius`、TX 10 行目）。地の中は上 3・下 5（TR 39 行目）、中身の高さは 20 以上（TR 43 行目、TX 147 行目） |
+  | 行の地 | 行の端から横 4・縦 2 の内側（TR 38 行目、TX 15 行目）、角 4（`ControlCornerRadius`、TX 10 行目）。地の中は上 3・下 5（TR 39 行目）、中身の高さは 20 以上（TR 43 行目、TX 147 行目）。チェックの箱がある行は、地の中の上下の余白を 0 にし、高さ 28 の CheckBox が地の高さを決める（TX 107・116 行目、TR 42 行目）。箱は地の中で縦の中央に来る |
   | 字下げ | 深さ 1 つにつき 16（TC 534〜544 行目。13a の問い 3 と同じ）。開け閉めの印とチェックも、字下げの後に置く（TX 131 行目の `Indentation` は、チェックと印と中身を含む格子の内側の余白） |
   | 開け閉めの印 | 閉じた節は `ChevronRight12Regular`、開いた節は `ChevronDown12Regular` を 8 画素で描く（WinUI は Segoe の E76C と E70D を 8 で描く。TI 201〜206 行目。Expander が E70D を `ChevronDown12Regular` に写したのと同じ対応）。印は 12 の箱の中に余白 2 で置き、箱の左右に 14（TX 143〜145 行目）。子の無い節も同じ幅を空けて印を描かない（`GlyphOpacity` 0、TC 342〜344 行目）。開け閉めは、回さずに 2 つの印を入れ替える（TX 144〜145 行目）。色は中身の文字と同じ（TX の各状態の `ExpandedGlyph.Foreground` と `CollapsedGlyph.Foreground`） |
   | 行の地の色 | 普段 `colorSubtleBackground`、ホバー `colorSubtleBackgroundHover`、押下 `colorSubtleBackgroundPressed`。選んだ行は `colorSubtleBackgroundHover`、そのホバーは `colorSubtleBackgroundPressed`、その押下は `colorSubtleBackgroundHover`（TR 5〜12 行目） |
