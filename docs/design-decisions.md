@@ -2168,6 +2168,15 @@ Rejected:
   - 確定と取り消しを文字の Fluent のボタンにする（同じ決定の問い 4）
   - WinUI の acrylic と角 8（`OverlayCornerRadius`）の面（CalendarDatePicker の面と分かれる。同じ決定の問い 5）
 
+Decision（ハイコントラストの今日の日。2026-12-23、オーナーが推奨のとおりに決定。https://github.com/YUKIKEDA/XylemUI/pull/1605#issuecomment-7973367777 ）:
+  ハイコントラストのカレンダーでは、今日の日の円を `WindowText` で塗り、数字を `Window` にする（設計書 §13.1「日付と時刻の組」）。
+
+Reason:
+  Fluent v9 の今日の印と同じ見た目である（`useCalendarDayGridStyles.styles.ts` の `useDayTodayMarkerStyles`）。
+
+Rejected:
+  - 今日の日を線の円で囲む（同じ決定の選択肢。Fluent v9 の見た目と違う）
+
 Decision（PR #1544 の直し方。オーナーが推奨の案 A を選んだ。https://github.com/YUKIKEDA/XylemUI/pull/1544#issuecomment-7912458058 ）:
   区切られた欄の区切りの間の文字は、葉に置く時だけ空白（U+0020）を U+00A0 に替える。Core の §4.1「折り返し」（行末の空白は幅に入れずぶら下げる）は変えない（設計書 §13.1「区切られた欄」の「形」）。
 
@@ -4217,6 +4226,17 @@ Rejected:
   - A: 文字の葉が、文字列から書かれた時にその文字列を持ち、名前が葉 1 つだけの時はその文字列を名前にする（Avalonia の `TextBlockAutomationPeer.GetNameCore` が部品の文字列を返す形、29 行目）。文字列の signal で書いた行は 0 B になったが、TextBuilder で書いた行は 461 B のままだった。`Text(Func<string>)` の説明は、よく変わる文字に TextBuilder を勧めている（`Elements.cs` 104〜105 行目）。葉が 2 つ以上の名前、labelled-by の名前、つないだ名前にも効かない。`TextLeaf` が 144 B から 152 B になり、アプリが手放した最後の文字列も生き続ける
   - C: コードを変えず、名前が変わった時の割り当てを §11.3 の例外として書く（a11y の木がある間、スクロールのたびに数百 B を割り当て、フレームの経路で割り当て 0 の規則に例外ができる）
   - 名前を聞かれた時に作る（WinUI の形）。AccessKit は、更新する節の値を全部載せて先に渡す形で、名前だけを後から渡す口が無い（`accesskit/src/lib.rs` 3209〜3214 行目）
+
+## 候補の一覧の位置と数（Issue #1611）
+
+Decision（作り手の案。内部の作りで、公開 API は変わらない）:
+  候補の一覧と Select の一覧の行の位置と、一覧の数は、部品が Core の内部の口に int で渡す（設計書 §4.4.1「深さ・位置・数」）。
+
+Reason:
+  候補の一覧は、見える分の行を使い回す。スクロールで 1 行進むたびに、すべての行の位置が変わる。
+
+Rejected（作り手が退けた案）:
+  - 行ごとに `AccessibilityInfo` を作り直して渡す。変えられない型なので、スクロールのたびに見えている行の数だけ割り当て、フレームの経路で割り当て 0 の規則に反する
 
 ## 文字の範囲（行 P02g2）
 
