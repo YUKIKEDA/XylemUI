@@ -24,6 +24,17 @@ namespace XylemUI.ScreenReader.Tests;
 /// </remarks>
 internal sealed partial class SpeechLog
 {
+    /// <summary>
+    /// The time from NVDA's question whether an element of the sample has the focus to its answer above which a step is marked.
+    /// Of the 630 such checks in the logs that CI kept from 2026-12-20 to 2026-12-22, 629 were answered within 1 ms, and the other
+    /// in 1,325 ms (Issue #1585); 100 ms is also the delay that a person still takes as at once.
+    /// </summary>
+    public const double SlowCheckMs = 100;
+
+    private const string SummaryTitle = "### NVDA's focus checks";
+
+    private const string FocusHandler = "UIAHandler.UIAHandler.IUIAutomationFocusChangedEventHandler_HandleFocusChangedEvent";
+
     private readonly string _sample;
     private readonly string _locale;
     private readonly string[] _steps;
@@ -38,6 +49,20 @@ internal sealed partial class SpeechLog
     // Whether NVDA logged the key of each step as its input ("Input: kb(laptop):tab"): a key that NVDA's keyboard hook did not
     // take in time goes to the window without it.
     private readonly bool[] _received;
+
+    // Whether each step was sent with its mark: a run that stops early (another window took the foreground, or a failure) sends
+    // none of the steps after it, and a step whose mark turned to -1 has its lines dropped; neither is a key NVDA missed.
+    private readonly bool[] _sent;
+
+    // NVDA's checks whether an element of the sample has the focus, each with the time to the answer and whether NVDA dropped the
+    // focus event for it (StepWatch has the handler's entries).
+    private readonly List<(int Step, string Element, double Ms, bool Dropped)> _checks = [];
+
+    // The focus handler open on each of NVDA's threads: the element, its step, whether it is the sample's, and when NVDA asked.
+    private readonly Dictionary<string, (string Element, int Step, bool Sample, DateTime? Asked)> _checking = new(StringComparer.Ordinal);
+
+    // The steps that did not finish in StepWatch.Limit, with what they waited for.
+    private readonly Dictionary<int, string> _unsettled;
     private readonly string _kept;
     private readonly StringBuilder _lines = new();
     private readonly int _process;
@@ -46,8 +71,9 @@ internal sealed partial class SpeechLog
     // Whether the last event that NVDA logged was the sample's; null before the first.
     private bool? _sampleEvent;
 
-    private SpeechLog(string sample, string locale, string[] steps, string kept, int process, int reader)
+    private SpeechLog(string sample, string locale, string[] steps, string kept, int process, int reader, Dictionary<int, string> unsettled)
     {
+        _unsettled = unsettled;
         _sample = sample;
         _locale = locale;
         _steps = steps;
@@ -58,6 +84,7 @@ internal sealed partial class SpeechLog
         _shown = new List<string>[steps.Length + 1];
         _froze = new double[steps.Length + 1];
         _received = new bool[steps.Length + 1];
+        _sent = new bool[steps.Length + 1];
         for (int i = 0; i < _speech.Length; i++)
         {
             _speech[i] = [];
@@ -120,7 +147,7 @@ internal sealed partial class SpeechLog
     {
         if (!_speech[step].Contains(utterance))
         {
-            Fail($"After step {step} ({StepName(step)}) of {_sample}, NVDA did not say \"{utterance}\".");
+            Fail($"After step {step} ({StepName(step)}) of {_sample}, NVDA did not say \"{utterance}\".{DroppedIn(step, step)}");
         }
     }
 
@@ -141,7 +168,7 @@ internal sealed partial class SpeechLog
             }
         }
 
-        Fail($"After steps {first} to {last} of {_sample}, NVDA did not say \"{utterance}\".");
+        Fail($"After steps {first} to {last} of {_sample}, NVDA did not say \"{utterance}\".{DroppedIn(first, last)}");
     }
 
     /// <summary>
@@ -200,9 +227,28 @@ internal sealed partial class SpeechLog
                 _ = text.Append(CultureInfo.InvariantCulture, $" (NVDA froze {_froze[i]:0.0} s)");
             }
 
-            if (i > 0 && !_received[i] && !_steps[i - 1].StartsWith("wait:", StringComparison.Ordinal))
+            if (i > 0 && _sent[i] && !_received[i] && !_steps[i - 1].StartsWith("wait:", StringComparison.Ordinal))
             {
                 _ = text.Append(" (NVDA did not receive the key)");
+            }
+
+            foreach ((int step, string element, double ms, bool dropped) in _checks)
+            {
+                if (step == i && (dropped || ms > SlowCheckMs))
+                {
+                    string mark = dropped
+                        ? $" (NVDA dropped the focus event of \"{element}\": its check of the focus answered no after {ms:0} ms)"
+                        : $" (NVDA's check of the focus of \"{element}\" took {ms:0} ms)";
+                    _ = text.Append(mark);
+                }
+            }
+
+            if (_unsettled.TryGetValue(i, out string? waiting))
+            {
+                _ = text.Append(
+                    CultureInfo.InvariantCulture,
+                    $" (the step did not finish in {StepWatch.Limit.TotalSeconds:0} s: it waited for {waiting})"
+                );
             }
 
             if (others > 0)
@@ -234,6 +280,7 @@ internal sealed partial class SpeechLog
     /// </param>
     /// <param name="process">The sample's process id.</param>
     /// <param name="reader">NVDA's process id: its own windows' events say nothing of whose the speech after them is.</param>
+    /// <param name="unsettled">The steps that did not finish in <see cref="StepWatch.Limit"/>, with what each waited for.</param>
     /// <returns>The speech, by step.</returns>
     public static SpeechLog Read(
         string sample,
@@ -243,10 +290,19 @@ internal sealed partial class SpeechLog
         string kept,
         List<(DateTime Time, int Step)> marks,
         int process,
-        int reader
+        int reader,
+        Dictionary<int, string>? unsettled = null
     )
     {
-        var read = new SpeechLog(sample, locale, steps, kept, process, reader);
+        var read = new SpeechLog(sample, locale, steps, kept, process, reader, unsettled ?? []);
+        foreach ((_, int step) in marks)
+        {
+            if (step > 0)
+            {
+                read._sent[step] = true;
+            }
+        }
+
         if (marks.Count == 0 || !File.Exists(log))
         {
             return read;
@@ -255,6 +311,7 @@ internal sealed partial class SpeechLog
         DateTime day = marks[0].Time.Date;
         string? header = null;
         string? source = null;
+        string? thread = null;
         string? entry = null;
         DateTime time = default;
         foreach (string line in NvdaRun.ReadShared(log).Split('\n'))
@@ -262,9 +319,10 @@ internal sealed partial class SpeechLog
             Match match = Header().Match(line);
             if (match.Success)
             {
-                read.Add(header, source, entry, time, marks);
+                read.Add(header, source, thread, entry, time, marks);
                 header = line.TrimEnd('\r');
                 source = match.Groups["source"].Value;
+                thread = match.Groups["thread"].Value;
                 entry = string.Empty;
                 time = day + TimeSpan.Parse(match.Groups["time"].Value, CultureInfo.InvariantCulture);
             }
@@ -274,13 +332,13 @@ internal sealed partial class SpeechLog
             }
         }
 
-        read.Add(header, source, entry, time, marks);
+        read.Add(header, source, thread, entry, time, marks);
         return read;
     }
 
     // An entry logged before the first mark or in a time that a mark of -1 starts is dropped whole. Of the others, an entry after
     // another process's event keeps its speech, for the assertions alone, and none of its lines.
-    private void Add(string? header, string? source, string? entry, DateTime time, List<(DateTime Time, int Step)> marks)
+    private void Add(string? header, string? source, string? thread, string? entry, DateTime time, List<(DateTime Time, int Step)> marks)
     {
         if (header is null || entry is null)
         {
@@ -313,6 +371,11 @@ internal sealed partial class SpeechLog
         if (step < 0)
         {
             return;
+        }
+
+        if (source == FocusHandler && thread is not null)
+        {
+            Check(thread, entry, time, step);
         }
 
         // NVDA's watchdog logs a stall of its core of more than 0.5 s, and the stacks of its threads when it starts to recover (its
@@ -379,6 +442,98 @@ internal sealed partial class SpeechLog
         }
     }
 
+    /// <summary>
+    /// Adds the run's line to the summary of the CI job (<c>GITHUB_STEP_SUMMARY</c>): its count of NVDA's checks of the focus, the
+    /// longest, and the steps whose check took more than <see cref="SlowCheckMs"/> or whose focus event NVDA dropped.
+    /// </summary>
+    /// <param name="test">The test's name.</param>
+    /// <param name="summary">The summary's file; nothing is written when it is null or empty, outside CI.</param>
+    public void WriteSummary(string test, string? summary)
+    {
+        if (string.IsNullOrEmpty(summary))
+        {
+            return;
+        }
+
+        var text = new StringBuilder();
+        if (!File.Exists(summary) || !File.ReadAllText(summary).Contains(SummaryTitle, StringComparison.Ordinal))
+        {
+            _ = text.Append(
+                CultureInfo.InvariantCulture,
+                $"\n{SummaryTitle}\n\nThe time from NVDA's question whether the focused element has the focus to the sample's answer (Issue #1585); a step over {SlowCheckMs:0} ms, or whose focus event NVDA dropped, is listed.\n\n| Test | Locale | Checks | Longest | Marked steps |\n| --- | --- | ---: | ---: | --- |\n"
+            );
+        }
+
+        double longest = 0;
+        var marked = new List<string>();
+        foreach ((int step, string element, double ms, bool dropped) in _checks)
+        {
+            longest = Math.Max(longest, ms);
+            if (dropped || ms > SlowCheckMs)
+            {
+                marked.Add(string.Create(CultureInfo.InvariantCulture, $"{step} ({element}, {ms:0} ms{(dropped ? ", dropped" : string.Empty)})"));
+            }
+        }
+
+        _ = text.Append(
+            CultureInfo.InvariantCulture,
+            $"| {test} | {_locale} | {_checks.Count} | {longest:0} ms | {(marked.Count == 0 ? "-" : string.Join("; ", marked))} |\n"
+        );
+        File.AppendAllText(summary, text.ToString());
+    }
+
+    // NVDA's focus handler: "called with element" opens it, "Created object" comes just before its question whether the element has
+    // the focus (currentHasKeyboardFocus), and the queuing of gainFocus or "chose to ignore event" is the answer; its other returns
+    // end it before the question.
+    private void Check(string thread, string entry, DateTime time, int step)
+    {
+        Match called = FocusCalled().Match(entry);
+        if (called.Success)
+        {
+            _checking[thread] = (called.Groups[1].Value, step, called.Groups[2].Value == "XylemUI", null);
+        }
+        else if (!_checking.TryGetValue(thread, out var open))
+        {
+            return;
+        }
+        else if (entry.StartsWith("Created object ", StringComparison.Ordinal))
+        {
+            _checking[thread] = open with { Asked = time };
+        }
+        else
+        {
+            bool queued = entry.StartsWith("handleFocusChangedEvent: Queuing NVDA gainFocus event", StringComparison.Ordinal);
+            bool dropped = entry.StartsWith("HandleFocusChangedEvent: NVDAObject chose to ignore event", StringComparison.Ordinal);
+            if ((queued || dropped) && open is { Sample: true, Asked: { } asked })
+            {
+                _checks.Add((open.Step, open.Element, (time - asked).TotalMilliseconds, dropped));
+            }
+
+            if (queued || StepWatch.EndsFocusHandler(entry))
+            {
+                _ = _checking.Remove(thread);
+            }
+        }
+    }
+
+    // The reason a lost utterance of the steps may have: a focus event of the sample that NVDA took and dropped.
+    private string DroppedIn(int first, int last)
+    {
+        var text = new StringBuilder();
+        foreach ((int step, string element, double ms, bool dropped) in _checks)
+        {
+            if (dropped && step >= first && step <= last)
+            {
+                _ = text.Append(
+                    CultureInfo.InvariantCulture,
+                    $" NVDA took the focus event of \"{element}\" after step {step} and dropped it: its check whether the element had the focus answered no after {ms:0} ms."
+                );
+            }
+        }
+
+        return text.ToString();
+    }
+
     // The step whose mark came last at the time; -1 before the first mark and in a time that a mark of -1 starts.
     private static int StepAt(List<(DateTime Time, int Step)> marks, DateTime time)
     {
@@ -401,8 +556,12 @@ internal sealed partial class SpeechLog
     private string StepName(int step) => step == 0 ? "start" : _steps[step - 1];
 
     // "IO - speech.speech.speak (20:14:28.564) - MainThread (88892):"
-    [GeneratedRegex(@"^[A-Z][A-Z ]*? - (?<source>\S+) \((?<time>\d\d:\d\d:\d\d\.\d+)\) - ")]
+    [GeneratedRegex(@"^[A-Z][A-Z ]*? - (?<source>\S+) \((?<time>\d\d:\d\d:\d\d\.\d+)\) - (?:.*\((?<thread>\d+)\):)?")]
     private static partial Regex Header();
+
+    // "handleFocusChangedEvent called with element Paste button with automationID [None], className [None] and frameworkID XylemUI".
+    [GeneratedRegex(@"^handleFocusChangedEvent called with element (.*?) with automationID .*\band frameworkID (\S+)\s*$", RegexOptions.Singleline)]
+    private static partial Regex FocusCalled();
 
     // "Creating NVDA event from winEvent: winEvent: ..., window ..., process 1234 (Buttons.exe)" ([debugLog] MSAA).
     [GeneratedRegex(@"Creating NVDA event from winEvent: .*?, process (\d+) \(")]

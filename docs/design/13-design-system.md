@@ -113,6 +113,7 @@ public sealed record SelectOptions<T>
     public Func<T, bool>? Enabled { get; init; }       // null はすべて使える
     public Func<T, string>? TextOf { get; init; }      // 文字で探すときの文字。null は探さない
     public float MaxDropDownHeight { get; init; } = 200;
+    public string? Placeholder { get; init; }          // 値が null で、選択肢にも null が無い間に箱に出す文字（下の「Fluent の Select」）
     public Func<Element, Element>? Panel { get; init; }   // 一覧の見た目。一覧を受け取り、それを含む要素を返す。null は見た目なし
     public ShowMotion? Motion { get; init; }
 }
@@ -155,6 +156,50 @@ public sealed record SelectOptions<T>
   - `XylemUI.Primitives.Tests`: Tooltip の出るまでの時間・続けて移ったとき・隠れる 6 つの場合・置き場所・同時に 1 つ・スコープを積まないこと・長押し。Select の閉じているときと開いているときのキーの表の各行・使えない選択肢・値が無いとき・決めると取り消し・文字で探す。アクセスキーの `_` と `__`・下線を見せる 3 つの場合・1 つと複数の文字。アクセスキーのテストは、`AccessText` が文字の葉を作り HarfBuzz が要るので、Windows の `XylemUI.Desktop.Tests` に置く（P02d2 の 3 つ目の PR）
   - golden: Tooltip と、開いた Select の 2 枚（`HeadlessPixelTests`）
   - 費用（`XylemUI.E2E`）: Tooltip を出すフレームと、開いた Select の中でキーとポインタで移るフレーム。後の 2 つは割り当て 0
+
+**Fluent の Select（[Issue #1570](https://github.com/YUKIKEDA/XylemUI/issues/1570)）:** 上の Select に、Fluent UI React v9 の Dropdown の見た目を被せる。単独の部品として、ページ送りの見た目より先に作ることは決定（[Issue #1258 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1258#issuecomment-7950336670)）。動作・キー・a11y は上の Select のまま変えない
+
+```csharp
+// XylemUI.Theme.Fluent の Fluent。選択肢をシグナルで渡す多重定義も同じ形
+public static Element Select<T>(Signal<T> value, IReadOnlyList<T> options, Func<T, Element> item, SelectOptions<T>? selectOptions = null,
+    InputAppearance appearance = InputAppearance.Outline, InputSize? size = null);
+```
+
+- 値は microsoft/fluentui の `f9720c35` から写す。D は `react-combobox/library/src/components/Dropdown/useDropdownStyles.styles.ts`、L は `Listbox/useListboxStyles.styles.ts`、O は `Option/useOptionStyles.styles.ts`、P は `utils/useComboboxPositioning.ts` である
+
+  | 部分 | 値 | 元 |
+  | --- | --- | --- |
+  | 箱の高さ | Small 24・Medium 32・Large 40。値の上下の余白は 3・5・7 で、値が 1 行より高ければ箱が伸びる。文字は caption1・body1・body2 | D 125〜143 行目 |
+  | 箱の横の余白 | 値の前は 8・12・18、山形の後は 6・10・12、値と山形の間は 4・4・12 | D 106・125〜143・225〜236 行目 |
+  | 箱の最小の幅 | 250。後から `.MinWidth` を付けると、そちらを使う | D 26 行目 |
+  | outline の箱 | 背景 `colorNeutralBackground1`、枠 `colorNeutralStroke1`、下の縁 `colorNeutralStrokeAccessible`、角 `borderRadiusMedium`。ホバー・押下・フォーカスで、それぞれの色に変わる | D 23・146〜166 行目 |
+  | underline の箱 | 背景なし、下の枠だけ `colorNeutralStrokeAccessible`、角 0。ホバーでも変わらない | D 167〜171・273 行目 |
+  | filled の箱 | 背景 `colorNeutralBackground3`（darker）・`colorNeutralBackground1`（lighter）、枠 `colorTransparentStroke`。ホバーでも変わらない | D 172〜179・273 行目 |
+  | フォーカスの線 | 文字の欄と同じ、2 px の `colorCompoundBrandStroke`。一覧が開いている間も出す。Fluent v9 のフォーカスは、一覧が開いている間も箱に残るためである | D 38〜74 行目、`useDropdown.tsx` 38〜44 行目 |
+  | 誤りの箱 | フォーカスが無く、一覧も閉じている間、枠を `colorPaletteRedBorder2` にする。誤りは囲む `Field` から読む | D 180〜189 行目 |
+  | 使えない箱 | 背景なし、枠 `colorNeutralStrokeDisabled`、値と山形は `colorNeutralForegroundDisabled` | D 190〜202・238〜240 行目 |
+  | 置き文字 | `colorNeutralForeground4` | D 120〜122 行目 |
+  | 山形 | ChevronDown の 16・20・24、`colorNeutralStrokeAccessible` | D 210〜236 行目、`internalTokens.ts`、`useDropdown.tsx` 175 行目 |
+  | 一覧の面 | 候補の一覧と同じ（背景 `colorNeutralBackground1`、余白 4、枠 `colorTransparentStroke`、角 `borderRadiusMedium`、影 `shadow16`、最小の幅 160、行の間 2） | L 16〜26 行目、D 83〜88 行目 |
+  | 箱と一覧の間 | 2。上に開く時も同じ | P 23 行目 |
+  | 一覧の幅 | 面の外側の幅を箱の幅にする。中身が広ければ広がる（上の「開く場所と幅」） | P 25 行目 |
+  | 一覧の高さ | 面の外側で窓の高さの 80% まで。アプリが `MaxDropDownHeight` を渡せばその値で、窓からはみ出さない | D 87 行目、P 26 行目 |
+  | 項目 | 候補の一覧の行と同じ（文字 body1、余白 6 と 8、角 `borderRadiusMedium`、ホバー `colorNeutralBackground1Hover`、押下 `colorNeutralBackground1Pressed`） | O 18〜44 行目 |
+  | 選んだ印 | 値の項目の前に、16 の Checkmark を文字の色で出す。ほかの項目も、同じ幅の場所を空ける。印の前は 2 詰め、後ろは 2 足す（項目の間隔 4 と合わせて、文字まで 6） | O 22・74〜90 行目、`useOption.tsx` 48 行目 |
+  | キーで動かしている項目 | 2 px の `colorStrokeFocus2` の輪。最後の入力がキーボードの間だけ出す | O 46〜61 行目 |
+  | 使えない項目 | 文字も印も `colorNeutralForegroundDisabled` で、ホバーと押下の背景は無い。カーソルは矢印 | O 63〜70・114〜120・134 行目 |
+
+- **分け合う部品:** 箱は、文字の欄・NumberBox・AutoComplete と同じ `InputDress`、一覧の面と項目は、候補の一覧と同じ `CandidateLook` で描く。Compact の箱は、ほかの欄と同じく高さ 24 で、余白は Small の値である（問い 63）
+- **一覧の高さが候補の一覧と違う理由:** 候補の一覧は、窓の高さに比べる値を持たないので 374 にした（問い 60）。Select は、窓の高さのシグナル（`FluentRoot`）を読んで Fluent v9 の 80vh をそのまま使う。WinUI の ComboBox は 504 である（microsoft-ui-xaml の `3f2cbed9`、`controls/dev/ComboBox/ComboBox_themeresources.xaml` 361 行目）
+- **PageUp・PageDown:** 移る量は、`MaxDropDownHeight` でなく、一覧の実際の高さから決める。窓に合わせて低くなった一覧で、見えている分より多く移らないためである
+- **決定（[PR #1580 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1580#issuecomment-7955015337)）:**
+  - `Placeholder` は `SelectOptions<T>` に置き、値が `null` で、選択肢にも `null` が無い間に出す。Fluent v9 は、選んだ項目の文字が空の間に出す（`useDropdown.tsx` 120 行目）。`null` でない値が選択肢に無い時は、上の「Select の箱」のとおり、その値を見せる。値型は `int?` のようにして使う
+  - 一覧が開いている間に窓の高さが変わったら、一覧の最大の高さも同じフレームで変える。窓を低くすると縮み、高くすると元の高さまで戻る。Fluent v9 も、窓の大きさが変わるたびに位置と高さを計算し直す（`react-positioning` の `createPositionManager.ts` 199 行目、P 26 行目の `autoSize`）
+- **Fluent v9 と違う所:**
+  - 項目の輪は、行の外 2 px でなく、行の縁に描く（候補の一覧の「実装で決めた形」の (2) と同じ）
+  - 使えない箱のカーソルは、`not-allowed`（D 191 行目）にしない。Theme.Fluent のほかの部品と同じである
+  - 値を消すボタン（`clearable`）、複数の選択（`multiselect`）、組の見出し（`OptionGroup`）は無い。上の Select がどれも持たないためである
+- **確かめ方:** `XylemUI.Theme.Fluent.Tests` の `FluentSelectTests`（箱の値と状態、置き文字、一覧、割り当て 0、明・暗・ハイコントラストの golden）
 
 **窓全体のアクセスキー・Label・メニューバー（行 P02d3、P02d3 の Grill、Issue #573）:** P02d2 のアクセスキー（上の節）の上に作る。比べた版は Flutter 3.47.8、Avalonia 12.1.4、zed v1.25.3。Flutter と GPUI には、メニューの外のアクセスキーも、Alt で選ぶメニューバーも無い（Flutter の `MenuBar` は Alt を押している間に下線を見せるだけ）。
 
@@ -460,7 +505,7 @@ public static class Fluent
   - golden: 見た目の種類 5 つと大きさ 3 つと、ToggleButton の Checked、SplitButton、SegmentedButton を、明・暗・ハイコントラストで（WARP）
   - 費用（`XylemUI.E2E`）: 上の「測ること」
 
-**選ぶ組（行 B2a。Grill は B1・B2 の 1 巡目（Issue #860）と、行 B2a の Grill の 1 巡目と 2 巡目（Issue #1043））:** §13.1「出す部品の範囲」の組 B2 のうち、Checkbox、RadioGroup、Slider、範囲のスライダー、評価（Rating）、見本から選ぶ（SwatchPicker）、つまみ（Dial）の 7 つである。Select は実装済みで、ほかの 6 つ（ツリーから選ぶ Select、Cascader、Transfer、フォントの選択、ColorPicker）は行 B2b にある。決まった項には、決めた巡と問いの番号を書く。1 巡目の 13 の問いと 2 巡目の 19 の問いは、2026-12-05 にオーナーがすべて推奨のとおりに決めた（Issue #1043 の本文と、2 巡目のコメント https://github.com/YUKIKEDA/XylemUI/issues/1043#issuecomment-7431523384 ）。「1 巡目の N」「2 巡目の N」はその問いを指す。この節を書いた設計の PR #1047 の問い 1〜12 と、その本文の「この PR で私が決めたこと」の 8 つも、2026-12-05 にオーナーがすべて推奨のとおりに決めた（https://github.com/YUKIKEDA/XylemUI/issues/1043#issuecomment-7432050934 ）。下では、その項に「決定（PR #1047 の問い N）」か「PR #1047 で決定」と書く。オーナーの決定として書くのは、Issue #1043 の本文と 2 つのコメントに書かれたことだけである。PR #1047 の問い 4・5 は 2 巡目の 8・9 の一部を改め、2 巡目の 15 は評価の 3 つの文言だけを決めた（UIA の種類の名前は問い 7 で決まった）。PR #1047 のレビューの後に足した問い 13〜16 も、2026-12-05 にオーナーが推奨のとおりに決めた（https://github.com/YUKIKEDA/XylemUI/pull/1047#issuecomment-7432234351 ）。
+**選ぶ組（行 B2a。Grill は B1・B2 の 1 巡目（Issue #860）と、行 B2a の Grill の 1 巡目と 2 巡目（Issue #1043））:** §13.1「出す部品の範囲」の組 B2 のうち、Checkbox、RadioGroup、Slider、範囲のスライダー、評価（Rating）、見本から選ぶ（SwatchPicker）、つまみ（Dial）の 7 つである。Select は実装済みで、ほかの 5 つ（ツリーから選ぶ Select、Cascader、Transfer、フォントの選択、ColorPicker）は行 B2b にある（下の「選ぶ組の残り」）。決まった項には、決めた巡と問いの番号を書く。1 巡目の 13 の問いと 2 巡目の 19 の問いは、2026-12-05 にオーナーがすべて推奨のとおりに決めた（Issue #1043 の本文と、2 巡目のコメント https://github.com/YUKIKEDA/XylemUI/issues/1043#issuecomment-7431523384 ）。「1 巡目の N」「2 巡目の N」はその問いを指す。この節を書いた設計の PR #1047 の問い 1〜12 と、その本文の「この PR で私が決めたこと」の 8 つも、2026-12-05 にオーナーがすべて推奨のとおりに決めた（https://github.com/YUKIKEDA/XylemUI/issues/1043#issuecomment-7432050934 ）。下では、その項に「決定（PR #1047 の問い N）」か「PR #1047 で決定」と書く。オーナーの決定として書くのは、Issue #1043 の本文と 2 つのコメントに書かれたことだけである。PR #1047 の問い 4・5 は 2 巡目の 8・9 の一部を改め、2 巡目の 15 は評価の 3 つの文言だけを決めた（UIA の種類の名前は問い 7 で決まった）。PR #1047 のレビューの後に足した問い 13〜16 も、2026-12-05 にオーナーが推奨のとおりに決めた（https://github.com/YUKIKEDA/XylemUI/pull/1047#issuecomment-7432234351 ）。
 
 比べた版と読み方は次のとおりである。Flutter 3.47.8、Avalonia 12.1.4、zed v1.25.3 は手元の `.repos/` の tag で、AccessKit は `.repos/accesskit` の tag `accesskit_windows-v0.35.1`（`adapters/windows/src/node.rs`）で、Fluent v9 は `.repos/fluentui` のコミット `1f59fc2`（`git show`、`packages/react-components/` の下）で読んだ。WinUI は microsoft-ui-xaml のコミット `63a885f3d6`、gpui-component は longbridge/gpui-component のコミット `e7b13434`（`crates/base/src` と `crates/component/src`）、Qt は qtdeclarative v6.10.1、WPF は dotnet/wpf のコミット `bddc4298` を、raw.githubusercontent.com から固定した版で取って、この節を書いた PR で行を読み直した。Microsoft Learn の頁は原文を引く。APG の頁（slider-multithumb、radio-rating の例）は 2 巡目の下調べが 2026-12-05 に読んだもので、設計の PR では読み直していない（下の「残っていること」の R1）。
 
@@ -848,6 +893,305 @@ public sealed record CandidateListOptions<T>(TextEditing Editing)   // Editing �
 - **選んでいる候補（決定（[行 PP1 の 2 巡目の問い 14](https://github.com/YUKIKEDA/XylemUI/issues/1094#issuecomment-7454795344)）:** 開いた時と絞り直した時は、先頭の候補を選ぶ。上下キーで移り、端で止まる（§13.1 の Select の一覧と同じ）。Flutter の `RawAutocomplete` も先頭の番号 0 から始め（`widgets/autocomplete.dart` 392 行目）、端で止め（542 行目）、Enter でその候補を選ぶ（517 行目）
 - **スレッドと引数:** 部品の関数は UI スレッドで呼ぶ（§2.12）。null の関数・シグナル・options は `ArgumentNullException`。`MaxDropDownHeight` が正でなければ、init アクセサーで `ArgumentOutOfRangeException`
 - **options の record の `ToString`:** `CandidateListOptions<T>` と §4.7 の `TextEditingValue` は、§0.1「record の文字」の形の `ToString` を書く（行 TH3）
+
+**選ぶ組の残り（行 B2b。Grill は Issue #1595 の 1 巡目）:** §13.1「出す部品の範囲」の組 B2 のうち、行 B2a に入らなかった 5 つである。色の選択（ColorPicker）、ツリーから選ぶ Select（TreeSelect）、多段の Select（Cascader）、2 つの一覧の間で移す部品（Transfer）、フォントの選択（FontPicker）を扱う。オーナーの答えは、Issue #1595 の 11 のコメントにある（[決定（1）](https://github.com/YUKIKEDA/XylemUI/issues/1595#issuecomment-7958314515)、[決定（2）](https://github.com/YUKIKEDA/XylemUI/issues/1595#issuecomment-7958354237)、[決定（3）](https://github.com/YUKIKEDA/XylemUI/issues/1595#issuecomment-7958399030)、[決定（4）](https://github.com/YUKIKEDA/XylemUI/issues/1595#issuecomment-7958443894)、[決定（5）](https://github.com/YUKIKEDA/XylemUI/issues/1595#issuecomment-7958702893)、[決定（6）](https://github.com/YUKIKEDA/XylemUI/issues/1595#issuecomment-7959159835)、[決定（7）](https://github.com/YUKIKEDA/XylemUI/issues/1595#issuecomment-7959244084)、[決定（8）](https://github.com/YUKIKEDA/XylemUI/issues/1595#issuecomment-7959369261)、[決定（9）](https://github.com/YUKIKEDA/XylemUI/issues/1595#issuecomment-7959626112)）。下の「問い N で決定」は、その問いの番号を指す。
+
+決定（4）の最後の問いは、10・11・12・14・15・16・17 の 7 つの細部を 1 つの答えで聞いた。`consent` の規則は、これを決定として数えない。この 7 つは 1 つずつ聞き直し、決定（6）で決まった。下の「問い N で決定」は、決定（6）の答えを指す。オーナーに聞いていない作り手の案は「提案（オーナーの確認待ち）」と書く。
+
+- **順番（問い 1 で決定）:** 5 つとも、行 G1（Gallery）の前に作る。
+- **スレッド:** 5 つの部品と `HsvColor` の変換は、どれも UI スレッドで作り、UI スレッドで使う。部品の関数は、ほかの Primitive と同じく、作る時に `VerifyAccess` で確かめる。`IFontProvider.FontFamilies` は、FontPicker が UI スレッドから呼ぶ（§4.5）。
+- **前に要る行:** 行 B4（Tree、ColumnView、ListBox、三つの状態のチェック）、行 B9（SearchField、TokenField、NumberBox）、行 B2a（Slider）、行 PP1（ポップアップ）、行 LC4（部品の文言）は済んでいる。色の面の絵は、Core の `GradientBrush`（線形と円錐、sRGB と Oklab）だけで描ける。テーマの TreeSelect と FontPicker の箱は、`Fluent.Select`（PR #1580）の見た目を使う。
+
+**色の選択（ColorPicker）**
+
+- **形（問い 2 で決定）:** 部分に分けて出し、テーマが既定の並びも出す。Primitive は、色の面 `ColorArea`、1 つの値を動かすスライダー `ColorSlider`、16 進の欄 `ColorHexField`、数値の欄 `ColorNumberField` の 4 つである。どれも同じ `Signal<HsvColor>` を受けるので、アプリは好きに並べられる。テーマの `Fluent.ColorPicker` は、この 4 つを WinUI と同じ順に並べる。Fluent v9 も、部分を別々に出す（`microsoft/fluentui` `f9720c35ba` の `react-color-picker` の `renderColorPicker.tsx` 19〜23 行目は、文脈と子だけを描く）。WinUI（`microsoft-ui-xaml` `63a885f3d6`）は、1 つの部品の中で `Is*Visible` の 9 つの設定（`ColorPicker.idl` 15〜30 行目）を使い、要らない部分を隠す。
+- **値（問い 3 で決定）:** 値は HSV で持つ。RGB との変換も出す。RGB で持つと、灰色の色相が消える。WinUI は値を RGB で持ち、色が変わるたびに HSV を作り直す（`ColorPicker.cpp` 310〜321 行目）。そのとき、灰色の色相は 0 になる（`ColorConversion.cpp` 74〜78 行目）。Fluent v9 の値は `HsvColor`（`types/color.ts` 1〜6 行目）である。Avalonia 12.1.4 は 2 つの値を交互に同期させる（`ColorView.cs` 113〜139 行目）。
+- **色の面（問い 4 で決定）:** 四角だけを作る。横が彩度、縦が明度で、色相は別のスライダーで動かす。Fluent v9 も同じ軸である（`useColorArea.ts` 61〜65 行目）。輪の形と、軸の組み合わせを選ぶ設定（WinUI の `ColorSpectrumShape`・`ColorSpectrumComponents`、`ColorPicker.idl` 43〜46 行目）は作らない。
+- **キー（問い 7 で決定し、決定（5）で大きな刻みを決め直した）:** 矢印で 1 ずつ動く。単位は、彩度と明度が 1%、色相が 1 度である。Ctrl と矢印では、決まった量だけ動く。彩度と明度は 10、色相は 30 である。WinUI は、色の名前が変わる所まで飛ぶ（`ColorHelpers.cpp` 89〜90 行目と 106 行目からの `FindNextNamedColor`）。Avalonia 12.1.4 も、画面の言語が英語の時だけ名前の変わる所まで飛ぶ。ほかの言語では、XylemUI と同じ 30 と 10 の決まった量で動く（`ColorPickerHelpers.cs` 334 行目と 349〜385 行目、`ColorHelper.cs` 53〜56 行目）。XylemUI は、言語で動きを変えない。端を越えて反対の端へ回るのは色相だけで、彩度と明度は端で止まる（決定（10）（Issue #1595 のコメント 7960052540））。WinUI の色の面は 3 つとも回る（`ColorSpectrum.cpp` 204 行目）が、彩度と明度は輪ではないので、回ると白から黒へ飛ぶ。Fluent v9 は 1% ずつ動くだけで、端で止まる（`useColorArea.ts` 108〜152 行目）。Home と End で端へ行くのは、行 B2a の Slider と同じにする（提案（オーナーの確認待ち））。
+- **16 進の欄（問い 5 と 6b で決定。桁の数は決定（7）の 6a で、確定の時は決定（9）で決定。`#` と大文字小文字は提案（オーナーの確認待ち））:** 透明度は後ろに書く（`#RRGGBBAA`）。読む時も、後ろの 2 桁を透明度として読む。行 B2a の SwatchPicker と同じ書き方である。WinUI は透明度を前に書く（`ColorConversion.cpp` 295〜307 行目の `#%08X`）。Avalonia の既定も、WinUI に合わせて前に書く（`ColorView.Properties.cs` 51 行目）。読める桁の数は、3・4・6・8 の 4 通りである（6a）。3 桁と 4 桁は、1 桁ずつ 2 倍に広げて読む。`#` の有無と、大文字か小文字かは問わない。値は、Enter を押した時と、フォーカスが離れた時に決まる（決定（9））。WinUI は 1 文字打つたびに読める値を色にする（`ColorPicker.cpp` 963〜1003 行目の `OnHexTextChanging`）が、3 桁を読むので、「#123456」を打つ途中の「#123」で色が飛ぶ。読めない文字は、今の色の文字に戻す。3 桁と 6 桁の時は、今の透明度を残す。Avalonia も、この 4 通りを読み（`ColorToHexConverter.cs` 157〜240 行目）、読めない時は戻す（`ColorView.cs` 37〜51 行目、245〜260 行目）。
+- **数値の欄（問い 5 で決定）:** 赤・緑・青（0〜255）、色相（0〜359）、彩度・明度（0〜100）、不透明度（0〜100%）の欄を、行 B9 の NumberBox の上に作る。どの欄を出すかは、アプリが決める。テーマの既定の並びは、WinUI と同じく、16 進の欄と数値の欄をどちらも出す（WinUI の既定は `ColorPicker.idl` 26〜30 行目。決定（9）で決定）。RGB の欄を書き換えた結果が灰色になる時は、今の色相を残す。
+- **読み上げ（問い 8 で決定）:** 色の面は、色の名前と、色相・彩度・明度の数値を読ませる。WinUI は役を Slider にして「2D slider」と伝え、値を「名前, Hue H, Saturation S, Value V」の 1 つの文にする（`ColorSpectrumAutomationPeer.cpp` 30〜59 行目、109〜129 行目、`Resources.resw` の `ValueStringColorSpectrumWithColorName`）。XylemUI も、役を Slider にして、同じ形の文を値に入れる。文の形は、行 LC4 の差し込みのある 1 つのメッセージにする（提案（オーナーの確認待ち））。スライダーは、行 B2a の Slider の範囲の値を使い、名前を「色相」「彩度」「明度」「不透明度」（英語は Hue、Saturation、Value、Opacity）にする。値の 100 が不透明なので、「透明度」ではなく「不透明度」とする（決定（11）（Issue #1595 のコメント 7960148475））。アプリが名前を付けた時は、アプリの名前を使う。
+- **色の名前（決定（5）で決定。名前の数 29 は決定（9）で決定。区切りの値は提案（オーナーの確認待ち））:** 色の名前の表は、XylemUI が持つ。Windows の `ColorHelper.ToDisplayName` は使わない。Avalonia 12.1.4 も自分の表を持ち、CSS の名前付きの色のうち最も近いものの名前を返すが、英語だけである（`ColorHelper.cs` 53〜56 行目、63 行目から）。名前は英語と日本語だけを持ち、ほかの言語は英語に落とす（決定（8）で決定）。§4.11「部品の文言」の、Flutter に対応する文が無いメッセージの決まりと同じである。決定（5）の「すべての言語に訳す」は、Flutter に色の名前が無いことを示さずに聞いたので、決定（8）で聞き直した。名前は次の 29 である（決定（9））。Avalonia の約 140 の名前（CSS の名前付きの色）にしない。
+  - 色みのある 8 つ: 赤（色相 345〜15 度）、橙（15〜45）、黄（45〜70）、緑（70〜165）、青緑（165〜195）、青（195〜255）、紫（255〜290）、桃（290〜345）。
+  - それぞれに「明るい」と「暗い」の 2 つを足して、24 になる。明度 80% 以上で彩度 50% 未満を「明るい」、明度 45% 未満を「暗い」とする。
+  - 色みの無い 5 つ: 黒、暗い灰色、灰色、明るい灰色、白。彩度が 15% 未満の時は、明度で 5 つに分ける（15% 未満が黒、40% 未満が暗い灰色、65% 未満が灰色、85% 未満が明るい灰色、85% 以上が白。区切りは提案（オーナーの確認待ち）。別の案は、15% から 85% までを 3 つの灰色に等しく分ける形（38%・62%）で、その時は暗い灰色が少し狭くなる）。色みのある色でも、明度が 15% 未満なら黒とする。
+  - **形容詞の変わる言語:** 「明るい」と「緑」を差し込みで組み合わせない。29 の名前は、それぞれ 1 つのメッセージにする。ロシア語の「светло-зелёный」や、ドイツ語・ポーランド語の性による語尾の変化は、訳す人が 1 つの語句として書く。組み合わせの数が少ないので、メッセージを分けても数は増えすぎない。
+- **文言（行 LC4。英語と日本語だけ。決定（8）で決定。色の名前の区切りは上の提案のとおり）:** 38 の鍵を足す。ほかの言語は英語に落とす（§4.11「Flutter に対応する文が無いメッセージ」）。
+
+  | 鍵 | 英語 | 日本語 | 使う所 |
+  | --- | --- | --- | --- |
+  | `colorNameRed` | "Red" | 「赤」 | 色の面の値の文の {name} |
+  | `colorNameLightRed` | "Light red" | 「明るい赤」 | 色の面の値の文の {name} |
+  | `colorNameDarkRed` | "Dark red" | 「暗い赤」 | 色の面の値の文の {name} |
+  | `colorNameOrange` | "Orange" | 「橙」 | 色の面の値の文の {name} |
+  | `colorNameLightOrange` | "Light orange" | 「明るい橙」 | 色の面の値の文の {name} |
+  | `colorNameDarkOrange` | "Dark orange" | 「暗い橙」 | 色の面の値の文の {name} |
+  | `colorNameYellow` | "Yellow" | 「黄」 | 色の面の値の文の {name} |
+  | `colorNameLightYellow` | "Light yellow" | 「明るい黄」 | 色の面の値の文の {name} |
+  | `colorNameDarkYellow` | "Dark yellow" | 「暗い黄」 | 色の面の値の文の {name} |
+  | `colorNameGreen` | "Green" | 「緑」 | 色の面の値の文の {name} |
+  | `colorNameLightGreen` | "Light green" | 「明るい緑」 | 色の面の値の文の {name} |
+  | `colorNameDarkGreen` | "Dark green" | 「暗い緑」 | 色の面の値の文の {name} |
+  | `colorNameCyan` | "Cyan" | 「青緑」 | 色の面の値の文の {name} |
+  | `colorNameLightCyan` | "Light cyan" | 「明るい青緑」 | 色の面の値の文の {name} |
+  | `colorNameDarkCyan` | "Dark cyan" | 「暗い青緑」 | 色の面の値の文の {name} |
+  | `colorNameBlue` | "Blue" | 「青」 | 色の面の値の文の {name} |
+  | `colorNameLightBlue` | "Light blue" | 「明るい青」 | 色の面の値の文の {name} |
+  | `colorNameDarkBlue` | "Dark blue" | 「暗い青」 | 色の面の値の文の {name} |
+  | `colorNamePurple` | "Purple" | 「紫」 | 色の面の値の文の {name} |
+  | `colorNameLightPurple` | "Light purple" | 「明るい紫」 | 色の面の値の文の {name} |
+  | `colorNameDarkPurple` | "Dark purple" | 「暗い紫」 | 色の面の値の文の {name} |
+  | `colorNamePink` | "Pink" | 「桃」 | 色の面の値の文の {name} |
+  | `colorNameLightPink` | "Light pink" | 「明るい桃」 | 色の面の値の文の {name} |
+  | `colorNameDarkPink` | "Dark pink" | 「暗い桃」 | 色の面の値の文の {name} |
+  | `colorNameBlack` | "Black" | 「黒」 | 色の面の値の文の {name} |
+  | `colorNameDarkGray` | "Dark gray" | 「暗い灰色」 | 色の面の値の文の {name} |
+  | `colorNameGray` | "Gray" | 「灰色」 | 色の面の値の文の {name} |
+  | `colorNameLightGray` | "Light gray" | 「明るい灰色」 | 色の面の値の文の {name} |
+  | `colorNameWhite` | "White" | 「白」 | 色の面の値の文の {name} |
+  | `colorAreaValueLabel` | "{name}, Hue {hue}, Saturation {saturation}, Value {value}" | 「{name}、色相 {hue}、彩度 {saturation}、明度 {value}」 | 色の面の値（読み上げ） |
+  | `colorChannelHueLabel` | "Hue" | 「色相」 | スライダーと数値の欄の既定の名前 |
+  | `colorChannelSaturationLabel` | "Saturation" | 「彩度」 | スライダーと数値の欄の既定の名前 |
+  | `colorChannelValueLabel` | "Value" | 「明度」 | スライダーと数値の欄の既定の名前 |
+  | `colorChannelAlphaLabel` | "Opacity" | 「不透明度」 | スライダーと数値の欄の既定の名前 |
+  | `colorChannelRedLabel` | "Red" | 「赤」 | スライダーと数値の欄の既定の名前 |
+  | `colorChannelGreenLabel` | "Green" | 「緑」 | スライダーと数値の欄の既定の名前 |
+  | `colorChannelBlueLabel` | "Blue" | 「青」 | スライダーと数値の欄の既定の名前 |
+  | `colorHexLabel` | "Hex" | 「16 進数」 | 16 進の欄の既定の名前 |
+
+- **描き方（測った。spike の枝 `spike/b2b-font-color` の commit `e2eaeb7035` の `tests/XylemUI.Rendering.D3D11.Tests/ColorGradientSpike.cs`。merge しない枝）:** 色の面は 3 つの層で描く。純色の色相、左から右へ白（透明度 1 → 0）、上から下へ黒（透明度 0 → 1）である。D3D11 の後ろのバッファーは B8G8R8A8_UNORM なので、重ねは sRGB の符号化された値の上で行われる。この 3 つの層は、その空間で V·((1−S)+S·H) と同じになり、正しい HSV である。WARP で、200×120 の面を正しい HSV（8 ビットに丸めた値）と比べた（spike の枝 `spike/b2b-font-color` の `ColorGradientSpike`。マージしない）。
+  - 色の面（色相 0・17・120・200・299 の 5 つ）: 1 つのチャンネルの差は最大 2、平均 0.24〜0.43 である。差が 1 を超えた画素は、24000 画素のうち最大 198 だった。2 を超えた画素は無かった。
+  - 色相のスライダー（7 つの点の線形）と色相の輪（7 つの点の円錐）: 最大 1、平均 0.42。
+  - 彩度と明度のスライダー: 最大 1〜2。
+  - Oklab で描いた色の面は、sRGB と同じ結果だった。どの層も 1 つの色の透明度だけを変えるので、色の空間で結果は変わらない。いくつもの色の点を持つスライダーでは色の空間で結果が変わるが、Oklab のスライダーは測っていない。スライダーは sRGB で描く。
+
+```csharp
+namespace XylemUI;
+
+public readonly record struct HsvColor
+{
+    public HsvColor(float hue, float saturation, float value, float alpha = 1);
+    public float Hue { get; }        // 0 以上 360 未満の度
+    public float Saturation { get; } // 0〜1
+    public float Value { get; }      // 0〜1
+    public float Alpha { get; }      // 0〜1
+    public static HsvColor FromColor(Color color);                  // 灰色の色相は 0
+    public static HsvColor FromColor(Color color, float hueAtGray); // 灰色の時は hueAtGray を残す
+    public Color ToColor();
+}
+
+namespace XylemUI.Primitives;
+
+public enum ColorChannel : byte { Hue, Saturation, Value, Alpha }
+public enum ColorComponent : byte { Red, Green, Blue, Hue, Saturation, Value, Alpha }
+
+public readonly record struct ColorAreaLook(IReadOnlySignal<HsvColor> Color);
+public readonly record struct ColorSliderLook(IReadOnlySignal<HsvColor> Color, ColorChannel Channel, SemanticsOrientation Orientation);
+
+public sealed record ColorAreaOptions
+{
+    public Func<ColorAreaLook, Element>? Look { get; init; } // null は上の 3 つの層
+    public Func<Element>? Thumb { get; init; }
+}
+
+public sealed record ColorSliderOptions
+{
+    public SemanticsOrientation Orientation { get; init; } = SemanticsOrientation.Horizontal;
+    public Func<ColorSliderLook, Element>? Track { get; init; }
+    public Func<Element>? Thumb { get; init; }
+}
+
+public sealed record ColorHexFieldOptions
+{
+    public bool IncludeAlpha { get; init; } // true で #RRGGBBAA を書く
+}
+
+public static partial class Primitive
+{
+    public static Element ColorArea(Signal<HsvColor> color, ColorAreaOptions? options = null);
+    public static Element ColorSlider(Signal<HsvColor> color, ColorChannel channel, ColorSliderOptions? options = null);
+    public static Element ColorHexField(Signal<HsvColor> color, ColorHexFieldOptions? options = null);
+    public static Element ColorNumberField(Signal<HsvColor> color, ColorComponent component);
+}
+
+// 色の面のキー（§7「既定のキーと動作」）。Large は Ctrl の 10% の刻み
+public abstract class ColorAreaAction : IAction { public bool Large { get; set; } }
+public static class ColorAreaActions { /* Left, Right, Up, Down */ }
+
+public static partial class PrimitiveKeyBindings
+{
+    public const string ColorSliderContext = "ColorSlider"; // Slider のキーに、Ctrl と矢印の大きな刻みを足す
+    public const string ColorAreaContext = "ColorArea";
+}
+```
+
+`ColorArea`、`ColorHexField`、`ColorNumberField` の名前と、スライダーで動かすもの（`ColorChannel`）と数値の欄で編むもの（`ColorComponent`）を別の型にすることは、決定（11）（Issue #1595 のコメント 7960148475）で決めた。`ColorSlider`、`HsvColor`、`ColorChannel`、`ColorComponent` という名前そのものは、提案（オーナーの確認待ち）である。別の案は、`ColorChannelSlider`（スライダー）、`ColorHsv`（値）、`ColorSliderChannel`（スライダーで動かすもの）、`ColorNumberChannel`（数値の欄で編むもの）である。`ColorArea`・`ColorSlider` は Fluent v9 と、`HsvColor` は Avalonia と同じ名前である。
+
+**ツリーから選ぶ Select（TreeSelect）**
+
+- **複数を選んだ時に箱に出すもの（問い 9 で決定）:** 3 通りから選べ、既定は下の項目だけを出す。Ant Design 5.29.3 の `showCheckedStrategy` と同じで、既定は `SHOW_CHILD` である（`tree-select/index.en-US.md` 69 行目、rc-tree-select v5.27.0 の `strategyUtil.ts` 5〜7 行目）。複数を選ぶ形は、行 B4 のツリーの三つの状態のチェック（`TreeOptions.Checked` と `LinkChecks`）を使う。箱の中は、行 B9 の TokenField のトークンで出す。
+- **読み上げ（問い 10 で決定）:** 箱は ComboBox で、開く一覧はツリーである。APG（`w3c/aria-practices` `cd214bd34a`）は、一覧がツリーの時に `aria-haspopup="tree"` にすると書く（`combobox-pattern.html` 410〜411 行目）。Ant は、箱を listbox の一覧を持つ combobox として伝える（rc-select v14.16.8 の `Input.tsx` 74〜76 行目）。その一覧の役は tree である（rc-tree v5.13.1 の `NodeList.tsx` 332 行目）。XylemUI は、APG のとおり、一覧がツリーであることを伝える。キーは、APG の「Tree Popup Keyboard Interaction」（同じファイル 312 行目から）に従う。
+- **検索（問い 11 の 2 つと決定（10）（Issue #1595 のコメント 7960052540）で決定。大文字と小文字の扱いは提案（オーナーの確認待ち））:** 合った項目の祖先を残し、合った項目の子孫もすべて残す（問い 11）。検索の間はすべてを開き、検索を消すと前の開き方に戻る（決定（10）（Issue #1595 のコメント 7960052540））。検索は部分一致で、大文字と小文字を区別しない（提案。別の案は区別する形で、その時は「tokyo」で「Tokyo」が見つからない）。Ant の形である（rc-tree-select の `useFilterTreeData.ts` 25〜42 行目、`OptionList.tsx` 155〜158 行目）。検索の欄は、1 つを選ぶ時は既定で出さず、複数を選ぶ時は出す（Ant の `tree-select/index.en-US.md` 70 行目）。欄は行 B9 の SearchField を使う。
+
+```csharp
+namespace XylemUI.Primitives;
+
+public enum TreeSelectShown : byte { Children, Parents, All } // 既定は Children（問い 9）
+
+public sealed record TreeSelectOptions<T, TKey> where TKey : notnull
+{
+    public TreeSelectShown Shown { get; init; }
+    public bool? Search { get; init; }        // null は「複数の時だけ出す」
+    public int? MaxTags { get; init; }
+    public Func<T, bool>? IsEnabled { get; init; }
+    public Func<Element, Element>? Panel { get; init; }
+    public float MaxDropDownHeight { get; init; } = 360;
+}
+
+public static partial class Primitive
+{
+    public static Element TreeSelect<T, TKey>(
+        IReadOnlySignal<IReadOnlyList<T>> roots, Func<T, TKey> key,
+        Func<T, IReadOnlySignal<IReadOnlyList<T>>> children, Func<T, bool> hasChildren,
+        Signal<TKey> value, Func<T, string> textOf, Func<TreeRowLook<T>, Element> row,
+        TreeSelectOptions<T, TKey>? options = null) where TKey : notnull;
+
+    public static Element TreeMultiSelect<T, TKey>(
+        IReadOnlySignal<IReadOnlyList<T>> roots, Func<T, TKey> key,
+        Func<T, IReadOnlySignal<IReadOnlyList<T>>> children, Func<T, bool> hasChildren,
+        Signal<IReadOnlySet<TKey>> checkedKeys, Func<T, string> textOf, Func<TreeRowLook<T>, Element> row,
+        Func<T, Element> tag, TreeSelectOptions<T, TKey>? options = null) where TKey : notnull;
+}
+```
+
+引数の順は、行 B4 の `Tree` と `ColumnView` に合わせた。1 つを選ぶ形では、行 B1 の Select と同じく、値に合う項目が無い時は何も選んでいない形で出し、シグナルを書き換えない。名前と形は提案（オーナーの確認待ち）である。
+
+**多段の Select（Cascader）**
+
+- **途中の段を選べるか（問い 13 で決定）:** 既定では、一番下の項目まで進んだ時だけ値が決まる。設定で、途中の段でも決められる。Ant の `changeOnSelect`（`cascader/index.en-US.md` 56 行目、既定は false）である。rc-cascader v3.34.0 は、葉の時か、`changeOnSelect` の時か、複数を選ぶ時に選べる（`List.tsx` 126〜134 行目）。
+- **一覧の形（問い 12 で決定）:** 開く一覧は、行 B4 の ColumnView（`Signal<IReadOnlyList<TKey>> path`）を使う。値は道筋で、根から選んだ項目までのキーの並びである。rc-cascader の値も道筋である（`Cascader.tsx` 171〜172 行目）。
+- **次の段の開き方（問い 14 で決定）:** 既定はクリックで開き、設定でホバーでも開く。Ant の `expandTrigger` で、既定は click である（`cascader/index.en-US.md` 69 行目、rc-cascader の `Column.tsx` 177〜181 行目）。
+- **検索と箱の文字（問い 15 で決定。件数は決定（9）で決定。箱の文字は提案（オーナーの確認待ち））:** 検索の結果は、道筋を「A / B / C」とつないだ 1 行ずつで 1 列に出す（rc-cascader の `useSearchOptions.ts` 9〜10 行目）。件数に上限を置かない（決定（9））。結果の一覧は見える行だけを作るので、件数が多くても作る行は増えない。Ant は最大 50 件にする（`useSearchOptions.ts` 87〜89 行目、`useSearchConfig.ts` 12〜15 行目）。箱の中も、同じつなぎの文字で道筋を出す（Ant の `cascader/index.tsx` 96〜99 行目）。
+- **読み上げ（一覧が ColumnView であることは問い 12 で決定。箱の伝え方は提案（オーナーの確認待ち））:** rc-cascader は、列を menu、項目を menuitemcheckbox として伝える（`Column.tsx` 105 行目、159〜161 行目）。ColumnView は、ツリーとして伝える（`src/XylemUI.Primitives/ColumnView.cs` 205 行目）。提案は、箱を TreeSelect と同じく、ツリーが開く ComboBox として伝える形である（APG の `combobox-pattern.html` 410〜411 行目）。別の案は、箱を普通の一覧が開く ComboBox として伝える形で、その時は開く一覧の役（ツリー）と箱の伝え方が合わない。
+- **複数を選ぶ形（決定（8）で決定）:** 作らない。Ant の Cascader には複数を選ぶ形もある（`cascader/index.en-US.md` 27 行目の Multiple）。ツリーから複数を選ぶ場面は、TreeMultiSelect が受け持つ。
+
+```csharp
+namespace XylemUI.Primitives;
+
+public sealed record CascaderOptions<T>
+{
+    public bool ChooseAnyLevel { get; init; }  // 問い 13。既定は一番下だけ
+    public bool OpenOnHover { get; init; }
+    public string Separator { get; init; } = " / ";
+    public bool Search { get; init; }
+    public Func<T, bool>? IsEnabled { get; init; }
+    public Func<Element, Element>? Panel { get; init; }
+}
+
+public static partial class Primitive
+{
+    public static Element Cascader<T, TKey>(
+        IReadOnlySignal<IReadOnlyList<T>> roots, Func<T, TKey> key,
+        Func<T, IReadOnlySignal<IReadOnlyList<T>>> children, Func<T, bool> hasChildren,
+        Signal<IReadOnlyList<TKey>> path, Func<T, string> textOf, Func<TreeRowLook<T>, Element> row,
+        CascaderOptions<T>? options = null) where TKey : notnull;
+}
+```
+
+Cascader の型・引数・選択肢の名前と形は、提案（オーナーの確認待ち）である。
+
+**2 つの一覧の間で移す部品（Transfer）**
+
+- **向き（問い 16 で決定）:** 既定は両方向に移せる。設定で片方向にでき、その時は戻すボタンが無くなり、右の一覧の項目に消すボタンが付く。Ant の `oneWay`（`transfer/index.en-US.md` 49 行目、既定は false。`operation.tsx` 38〜57 行目、`ListItem.tsx` 51〜62 行目）である。
+- **一覧（問い 17 で決定。「すべて」のチェックは決定（9）で決定）:** 2 つの一覧は、行 B4 の仮想化した ListBox に、行のチェックを付けたものである。見出しに、三つの状態の「すべて」のチェックを置き、使える項目だけを選ぶ（Ant の `list.tsx` 263〜274 行目）。Ant の一覧は仮想化せず、ページ送りで分ける（`ListBody.tsx` は `Pagination` だけを読み込む）。XylemUI は ListBox の仮想化を使うので、ページ送りは作らない。
+- **読み上げ（提案（オーナーの確認待ち））:** Ant の一覧には、一覧の役が付いていない。MUI v7.3.11 の見本は、list と listitem の役を付け、4 つのボタンに名前を付ける（`TransferList.tsx` 64・71 行目、107〜137 行目）。XylemUI は、2 つの ListBox の役（List）と、移すボタンの名前（行 LC4 の文言）を出す。
+
+```csharp
+namespace XylemUI.Primitives;
+
+public enum TransferMove : byte { ToTarget, ToSource }
+public readonly record struct TransferButtonLook(TransferMove Move, IReadOnlySignal<bool> IsEnabled);
+
+public sealed record TransferOptions<T>
+{
+    public bool OneWay { get; init; }
+    public bool Search { get; init; }
+    public Func<T, bool>? IsEnabled { get; init; }
+    public Element SourceTitle { get; init; }
+    public Element TargetTitle { get; init; }
+}
+
+public static partial class Primitive
+{
+    public static Element Transfer<T, TKey>(
+        IReadOnlySignal<IReadOnlyList<T>> items, Func<T, TKey> key, Signal<IReadOnlySet<TKey>> target,
+        Func<T, string> textOf, Func<ListRowLook<T>, Element> row, Func<TransferButtonLook, Element> button,
+        TransferOptions<T>? options = null) where TKey : notnull;
+}
+```
+
+Transfer の型・引数・選択肢の名前と形は、提案（オーナーの確認待ち）である。
+
+- **キー（提案（オーナーの確認待ち））:** Tab は、左の一覧、移すボタン、右の一覧の順に進む。一覧の中は、行 B4 の ListBox のキー（矢印、Home、End、文字で探す）で動き、Space で行のチェックを切り替える。Ctrl+A は、その一覧の使える項目をすべてチェックする（見出しの「すべて」のチェックと同じ）。移すボタンは Enter と Space で押す。移した後のフォーカスは、移した側の一覧に残す。Ant の Transfer は一覧に独自のキーを持たず、行のチェックボックスが Tab で 1 つずつ止まる。別の案はこの Ant の形で、項目が多いと Tab の回数が増える。
+
+**フォントの選択（FontPicker）**
+
+- **形（問い 18 で決定）:** 押すと一覧が開く Select の形にする。Qt の `QFontComboBox` の形である。GTK の、検索・一覧・大きさ・見本を 1 つにまとめた大きな面の形にはしない。
+- **名前の描き方（問い 19 で決定）:** Qt の形にする。ラテン文字を持つフォントだけ、名前をそのフォントで描く。持たないフォントは、普通の文字で名前を描き、そのフォントの見本を添える（Qt 6.10.1 の `qfontcombobox.cpp` 196〜211 行目で、ラテン文字を持つ時だけそのフォントを使い、249 行目で名前を描く）。
+- **名前の言語（問い 21 で決定）:** 出す名前は画面の言語にし、値は英語の名前にする。DirectWrite のファミリーの名前は、言語ごとに持てる（「メイリオ」と「Meiryo」）。
+- **絞り込み（問い 22 で決定）:** アプリが条件の関数（`Func<FontFamilyName, bool>`）を渡す。Qt は、等幅や文字体系の絞り込みを部品の設定として持つ（同じファイルの 294〜318 行目）。
+- **一覧を読む口（問い 20 で決定）:** `IFontProvider` に、必須のメンバー `FontFamilies` を足す（§4.5）。Skia（`3a09006c2b`）は同じ口を純粋仮想として必ず実装させる（`include/core/SkFontMgr.h` 152〜153 行目）。Avalonia 12.1.4 の `IFontManagerImpl` でも必須である（`src/Avalonia.Base/Platform/IFontManagerImpl.cs` 10〜22 行目の `GetInstalledFontFamilyNames`）。
+- **一覧に入れるフォント（決定（9）で決定）:** OS に入っているフォントだけである。アプリが登録したフォント（§4.5 の `AppFonts`）は入れない。Avalonia 12.1.4 の一覧も OS のものだけである（`IFontManagerImpl.cs` 19〜22 行目の「Get all installed fonts in the system」）。
+- **測ること（Issue #1595 の受け入れ条件）:** 一覧を最後まで流した後のメモリと、行が初めて出るフレームの時間である。
+- **spike で測った数字（2026-12-23、spike の枝 `spike/b2b-font-color` の commit `e2eaeb7035` の `tests/XylemUI.Rendering.D3D11.Tests/FontListSpike.cs`。merge しない枝）:** この機械（Windows 11、190 のファミリー）で、Release の build を xUnit v3 の in-process runner で実行した（JIT。NativeAOT ではない）。占有のゲートの中で、ほかの計測とは重ならない。ファミリーを高さ 32 の行で高さ 640 の一覧に出し、WARP の隠れた窓で、1 フレームに 1 行ずつ最後まで流した。どの行も、名前をそのファミリーのフォントで描く。Qt の形（ラテン文字を持つフォントだけを、そのフォントで描く）より重い側の上限である。
+  - ファミリーの一覧を読む時間: 1.11 ms（2 回目は 0.17 ms）。フォントの提供元を作る時間は 28.62 ms。
+  - 最初の 20 行: 分割（フォールバックがフォントを開く）59.89 ms、整形 13.41 ms、一覧とラスタ化 53.07 ms、描画 15.19 ms。
+  - 新しい行が 1 つ出るフレーム（170 回）の中央値・p95・最大: 分割 4.045・10.056・18.949 ms、整形 0.050・0.258・1.027 ms、一覧とラスタ化 1.207・3.171・6.682 ms、描画 10.763・15.650・24.235 ms。
+  - 最後まで流した後のメモリ: private bytes が +37.1 MB、working set が +93.9 MB、managed が 4.3 MB（GC の総量）。開いたままのフォントは 182 である。基準は、フォントの提供元と隠れた窓（WARP のデバイスとグリフのアトラス）を作る前に取った。なので、この差には、フォントの一覧そのものの分のほかに、提供元・窓・WARP の分が入っている。一覧だけの分は、実装の PR で、窓と提供元を作った後を基準にして測る。
+  - 20 行を一度に作るページ送り: 分割と整形で約 87.58 ms。GTK のように 1 フレームに 10 行ずつ作ると、1 フレームあたり約 43.79 ms。
+  - 読み方: 1 行ずつ流す時、分割と描画の中央値を足すだけで 14.8 ms になる。描画の最大は、それだけで 24.235 ms になり、16.7 ms（60 Hz の 1 フレーム）を超える。ページ送りは、何フレームかに分けても 1 フレームに収まらない。実装の PR（4 つ目）は、本物の部品で同じ場面を測り直す。そのうえで、行をフォント自身で描くのを Qt の形に限った時の数字と、フォントを開いたままにする数の上限を、この節に書く。
+
+```csharp
+namespace XylemUI.Text;
+
+public readonly record struct FontFamilyName(string Name, string DisplayName, bool IsMonospace);
+
+namespace XylemUI.Primitives;
+
+public sealed record FontPickerOptions
+{
+    public Func<FontFamilyName, bool>? Filter { get; init; }
+    public Func<Element, Element>? Panel { get; init; }
+    public float MaxDropDownHeight { get; init; } = 360;
+}
+
+public static partial class Primitive
+{
+    public static Element FontPicker(Signal<string?> family, Func<FontFamilyName, Element> row, FontPickerOptions? options = null);
+}
+```
+
+`FontFamilyName.Name` は英語の名前（値）、`DisplayName` は画面の言語の名前である。名前は提案（オーナーの確認待ち）である。
+
+**文言（行 LC4 に足すもの。提案（オーナーの確認待ち））:** 色の部品の 38 の文言は、「色の選択」の「文言」の表にある。ほかに足すのは、TreeSelect と Cascader の「結果がありません」、Transfer の 2 つの移すボタンと消すボタンの名前、FontPicker の見本の文字である。キーは、`transferMove*` のように、部品の名前で始める。
+
+**確かめ方:**
+
+- **0 B のフレーム（Issue #1595 の終了条件）:** 5 つの部品のそれぞれで、何も変わらないフレームの割り当てが 0 B であることを `PerformanceAssert.DoesNotAllocate` で確かめる。色の面のドラッグとキー、スライダーのキー、一覧のスクロールも、アプリが値を変えない間は 0 B にする。
+- **キーと読み上げ:** 上に書いたキーと、読み上げソフトに伝える役・名前・値を、headless の窓で確かめる（`XylemUI.Primitives.Tests`。文字の欄は `XylemUI.Desktop.Tests`）。テーマの PR ごとに NVDA で、名前と値が読まれることを確かめる。
+- **golden:** テーマの PR で、WARP の golden を明るい色・暗い色・ハイコントラストの 3 つで撮る。色の面の golden は、上で測った誤差（1 つのチャンネルで最大 2）を許して比べる。
+- **フォントの一覧:** 一覧を最後まで流した後のメモリと、行が初めて出るフレームの時間を、実装の PR（4 つ目）の本物の部品で測って、この節に書く。spike の数字は「フォントの選択」に書いた。
+- **NativeAOT:** 公開の部品を足す PR ごとに、発行の警告と実行ファイルの大きさを main と比べる。
+
+**実装の PR（この設計の PR とは別に数える）:**
+
+1. **実装の 1 つ目（すぐ始められる）:** ColorPicker の Primitive（`HsvColor`、`ColorArea`、`ColorSlider`、`ColorHexField`、`ColorNumberField`）と、色の名前の表と文言である。要るもの（Slider、NumberBox、TextField、`GradientBrush`、行 LC4）は、すべて main にある。
+2. **実装の 2 つ目:** テーマの `Fluent.ColorPicker`（既定の並びと、ハイコントラストの見た目）。1 つ目の後に作る。
+3. **実装の 3 つ目（すぐ始められる）:** `IFontProvider.FontFamilies` と、Windows（DirectWrite）の実装、`TestFontProvider` の実装である。main にはまだ macOS と Linux の provider が無いので、行 P06（Core Text）と行 P04（fontconfig）が、それぞれの provider と一緒にこの必須のメンバーを実装する。1 つ目と触るファイルが重ならない。
+4. **実装の 4 つ目:** `FontPicker` と `Fluent.FontPicker`、メモリと時間の測定。3 つ目と、`Fluent.Select`（PR #1580）の後に作る。
+5. **実装の 5 つ目:** `TreeSelect`・`TreeMultiSelect` と見た目。
+6. **実装の 6 つ目:** `Cascader` と見た目。
+7. **実装の 7 つ目:** `Transfer` と見た目。
 
 **入れ物の組（行 B3。Grill は 3・6・8・9 巡目（Issue #863・#910・#914・#916）と、行 B3 の Grill の 1 巡目と 2 巡目（Issue #1089））:** §13.1「出す部品の範囲」の組 B3 の部品である。1 巡目の 15 の問いと 2 巡目の 11 の問いは、2026-12-06 にオーナーがすべて推奨のとおりに決めた（オーナーの答えは「推奨案で進めてください」。1 巡目は [Issue #1089 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1089#issuecomment-7453152839)、2 巡目は [Issue #1089 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1089#issuecomment-7453367514)）。下では、その項に「1 巡目の N で決定」「2 巡目の N で決定」と書く。Grill の 3・6・8・9 巡目で決まったことは、ロードマップの行 B3 と `docs/design-decisions.md`「タブの中身とキー（行 B3）」「入れ物の組の前半、行 B3」にあり、ここでは「9 巡目」のように書く。3 巡目の 3 つの問い（Expander の高さの動き、区切りの読み取り専用、区切りのドラッグの layout の予算）と、設計の PR（#1091）の本文の問い 2・3 も、2026-12-06 にオーナーがすべて推奨のとおりに決めた（オーナーの答えは「推奨案で進めてください」。[Issue #1089 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1089#issuecomment-7454382981)）。下では「3 巡目の N で決定」「決定（PR #1091 の問い N）」と書く。同じコメントの問い 1（API の形）は、代わりの案を示していなかったので、オーナーの決定として扱わない（PR #1091 のレビューの必須 B1）。問い 1 がまとめていた形は、Issue #1089 の 4 巡目で 6 つの問いに分け、PR #1091 のレビューの O1・O5 から出た 2 つと合わせて、選択肢を付けて聞き直した。2026-12-06 に、オーナーが 8 つ（8 は 8-1〜8-4）をすべて推奨のとおりに決めた（オーナーの答えは「推奨案で進めてください」。[Issue #1089 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1089#issuecomment-7454617437)）。その項に「4 巡目の N で決定」と書く。
 
@@ -1689,7 +2033,7 @@ public sealed record CheckRowOptions
   - **キー（実装の 5 つ目の問い 34 で決定、[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7642646852)）:** 役が CheckBox の行は `Primitive.Checkbox` と同じキーで、Enter は祖先へ渡し、+・=・- でチェックと外しをする。`IsSwitch` の行は `Primitive.Switch` と同じキーで、Enter でも切り替え、役の説明は「Toggle Switch」である。Flutter の `CheckboxListTile` は Enter でも切り替え（`material/checkbox_list_tile.dart` 614 行目の onTap と、`widgets/app.dart` 1265〜1267 行目の `ActivateIntent`）、WinUI の ToggleSwitch は Space だけである（`ToggleSwitch_Partial.cpp` 1007〜1008 行目）。同じ役の部品が同じキーで動くことを選んだ
 - **ツリー（10 巡目、1 巡目の 12・13 で決定）:** 子を返す関数と「子を持つか」の述語で受け、見えている節を 1 つの `VirtualFor` に平らにする。開いている節はアプリが持つキーの集合である
   - **閉じた時（1 巡目の 12）:** フォーカスが閉じた節の子孫にあれば、閉じた節へ移す。子孫の選択は残す（項目から消えたわけではないため。上の「消えたキー」）。フォーカスは zed（`project_panel.rs` 1557〜1563 行目）と Avalonia（`TreeViewItem.cs` 295〜312 行目）と同じく閉じた節へ移り、選択は WinUI の TreeView と同じく残る（`controls/dev/TreeView/ViewModel.cpp` 1066〜1105 行目）
-  - **三つの状態のチェック（1 巡目の 13）:** ツリーの設定で、チェックの集合（アプリが持つキーの集合）と、親子をつなぐかの印を持つ。つなぐ時は、親のチェックで子孫を全部切り替え、子の変化で祖先を「チェック・一部・なし」にする。a11y は CheckBox の `Toggled` の Mixed である。祖先の状態は、子を全部作らなくても、チェックの集合から数えて決める。WinUI の TreeView の形である（`ViewModel.cpp` 1096〜1105 行目）。作っていない子の数え方の費用は、実装の 6 つ目が子が 1 万個の節で測る（2 巡目の 16 の 5）。行 B2b の「ツリーから選ぶ Select」も、この形で複数を選ぶ
+  - **三つの状態のチェック（1 巡目の 13）:** ツリーの設定で、チェックの集合（アプリが持つキーの集合）と、親子をつなぐかの印を持つ。つなぐ時は、親のチェックで子孫を全部切り替え、子の変化で祖先を「チェック・一部・なし」にする。a11y は CheckBox の `Toggled` の Mixed である。祖先の状態は、子を全部作らなくても、チェックの集合から数えて決める。WinUI の TreeView の形である（`ViewModel.cpp` 1096〜1105 行目）。作っていない子の数え方の費用は、実装の 6 つ目が子が 1 万個の節で測る（2 巡目の 16 の 5）。行 B2b の「ツリーから選ぶ Select」も、この形で複数を選ぶ（§13.1「選ぶ組の残り」の TreeSelect）
   - **祖先を上に残す（2 巡目の 10）:** `StickyAncestors` を持ち、既定は切る。入れると、一番上に見えている行の祖先を深さの順に上に重ねる。重ねた行を押すと、その節へスクロールしてフォーカスする。重ねた行は a11y の木に足さない（元の行と二重になるため）。zed は既定で入れている（`assets/settings/default.json` 944〜945 行目）が、部品としてのツリーを持つ WinUI・Avalonia・Flutter は持たない
   - **平らにしたツリーの a11y（2 巡目の 11）:** a11y の木の中で、TreeItem を親の TreeItem の下に入れ子にする。Active の行の祖先の行が作られていない時は、その祖先の節を、行のノードなしで、キーと名前（`textOf`）から書く。位置と数は兄弟の組で数え、数は親の節（入れ物）に書き（§4.4.1「数は入れ物に」）、`Level` も書く。WinUI の TreeView は平らな ListView の行から節の木をたどって位置と数と深さを出す（`controls/dev/TreeView/TreeViewItemAutomationPeer.cpp` 110〜128・131〜146・149〜161 行目）。§3.4.2「平らに並べたツリー」に Core の側を書いた
   - 打って探すのは、開いている節だけである（APG。10 巡目）
@@ -3602,7 +3946,7 @@ Flutter のパスは `packages/flutter/lib/src/` から、Avalonia は `src/Aval
 
 - **部品:** TextField、パスワードの欄、NumberBox、MaskedTextBox、AutoComplete（打てる ComboBox を含む）、検索の欄、トークンの欄、OTP の欄、`@` で候補を出す欄、内容で伸びる複数行の欄、欄の前後の付属物、その場で編集できるラベル、フォームの枠（`Field`・`Form`・検証の手助け）、情報ボタン付きのラベル。どれも振る舞いを持つので、Primitives とテーマの両方に置く。リッチテキストの欄と表示は行 RT1 に分けた（Grill の 3 巡目、Issue #863）。見た目の無い候補の一覧は行 PP1 に移した（§13.1「候補の一覧」）
 - **前に要る行:** IME（行 P02c）、a11y の関係と状態（行 AX1）、キーマップ（行 KM1〜KM3）、数値の解析（行 LC2）、部品の文言（行 LC4）、テーマの土台（行 TH1〜TH3）は済んでいる。行 PP1 の候補の一覧（実装の 2 つ目）、行 B1 の RepeatButton（NumberBox の増減のボタン）、行 B7 の Flyout（情報ボタン付きのラベル）は、下の「実装の PR の分け方」のとおり、それぞれを使う PR の前に入る
-- **後の行が待つもの:** 行 B7 の実装の 5 つ目（`PromptAsync`）と行 B12 の欄は、下の実装の 1 つ目（フォームの枠）を待つ。行 B2b は検索の欄を部品として使う（問い 4）
+- **後の行が待つもの:** 行 B7 の実装の 5 つ目（`PromptAsync`）と行 B12 の欄は、下の実装の 1 つ目（フォームの枠）を待つ。行 B2b は検索の欄を部品として使う（問い 4）。TreeSelect と Transfer の検索の欄である（§13.1「選ぶ組の残り」）
 
 ```csharp
 // XylemUI.Primitives の Primitive に足す
@@ -4110,7 +4454,7 @@ public readonly record struct NumberBoxRange   // NaN の端と、Min が Max �
 **スクロールの組（行 B10。Grill の 12 巡目（Issue #927）と Issue #1310）:** §13.1「出す部品の範囲」の組 B10 の部品、ScrollBar と目盛り付きの ScrollBar である。比べた版は、WinUI 3 が `.repos/microsoft-ui-xaml` のコミット `3f2cbed9`、Avalonia が 12.1.4（テーマの XAML は作業木に無いので tag `12.1.4` のオブジェクトで読んだ）、Flutter が 3.47.8、zed が v1.25.3 である。WinUI のパスは `dxaml/xcp/dxaml/lib/` か `controls/dev/` から、Avalonia は `src/` から、Flutter は `packages/flutter/lib/src/` から、zed は `crates/` から書く。12 巡目で決まったことには「12 巡目」と書く。そのほかの項は、この設計が推奨した形を、設計の PR #1311 の問い 1〜16 でオーナーが選んで決めた。記録は Issue #1310 のコメント（https://github.com/YUKIKEDA/XylemUI/issues/1310#issuecomment-7656151990 ）を正とし、オーナーはその内容を PR #1311 のコメントで確かめた（https://github.com/YUKIKEDA/XylemUI/pull/1311#issuecomment-7665329915 ）。決めた問いの番号を項ごとに書く。問い 1〜16 に無かった細部（A1〜A6）、実装の 2 つ目（PR #1317）の 9 点（B1〜B9）、3 つ目（PR #1329）の 11 点（C1〜C11）と、`.Pinned()` を公開にすること（D）は、2026-12-13 にオーナーがすべて推奨の (a) を選んで決めた（[Issue #1310 のコメント 7667342287](https://github.com/YUKIKEDA/XylemUI/issues/1310#issuecomment-7667342287)）。項ごとにその番号を書く。
 
 - **決まったこと（12 巡目）:** 見えるスクロールバーはこの行の Primitives の部品で、Core のスクロールする箱（§3.4.1）は棒を描かない。部品は箱の `ScrollState` を読み書きする。Core には、中身と一緒に動かない重ねる場所と、「スクロールした」の知らせを足す。棒は既定で OS の設定に従い（Windows の `UISettings.AutoHideScrollBars` が真なら中身に重ねて隠れ、偽なら常に見せる）、アプリが棒ごとに選べる（zed の `ShowScrollbar::System`、`ui/src/components/scrollbar.rs` 43〜54・327〜337 行目）。棒は Tab で止まらず、キーでのスクロールは箱が持つ（§7「キーボードでのスクロール」）。a11y では役 ScrollBar の節を出し、RangeValue は読み取りだけである（§4.4.1 の表の ScrollBar の行。子の節は持たない）
-- **重ねる場所（問い 1 で決定）:** スクロールする箱の子に印 `.Pinned()` を付けると、その子は中身と一緒に動かない。印の子は絶対位置の子として layout し、置く元の箱は、枠線の内側の箱（padding の箱に、`ScrollbarWidth` の溝を足した箱）である。スクロールできる範囲（§3.4.1）には数えない。描く段では、ほかの子を −offset 平行移動した後に、平行移動せずに描く。ヒットは中身より上で、ホイールは今と同じく bubble で箱に届く。棒の上でホイールを回しても中身が動く（Avalonia の `ScrollBar` は、受けたホイールを箱の presenter に送り直す。`Avalonia.Controls/Primitives/ScrollBar.cs` 265〜283 行目）。棒のほかに、一覧の上に浮かぶ「末尾へ」のボタンも同じ印で置ける。比べた 4 つは、棒を箱の外の兄弟か、箱を包む親に置く。WinUI の `ScrollView` は、presenter を格子の 2 行 2 列に広げ、棒を右と下のセルに置く（`controls/dev/ScrollView/ScrollView.xaml` 162〜168 行目）。Avalonia は、テンプレートの `Grid` に presenter と 2 本の棒を並べる（`Avalonia.Themes.Fluent/Controls/ScrollViewer.xaml` 26〜51 行目）。Flutter は、子を包む `CustomPaint` の `foregroundPainter` で描く（`widgets/scrollbar.dart` 2268〜2271 行目）。zed は、棒をスクロールする要素の子に置き（`ui/src/components/scrollbar.rs` 268 行目）、一覧の飾りでは位置を `-scroll_offset` で打ち消す（同 282〜285 行目）。XylemUI では、12 巡目が場所を Core に置くと決めたので、包む親でなく箱の子にする。別の口（`.ScrollOverlay(...)`）で子と別の並びに持つ形は、問い 1 の代わりの案である
+- **重ねる場所（問い 1 で決定）:** スクロールする箱の子に印 `.Pinned()` を付けると、その子は中身と一緒に動かない。後で `.Absolute()` を呼ぶと印は外れ、ふつうの絶対位置の子に戻る（`.Pinned()` と `.Absolute()` は後に呼んだ方が勝つ。Issue #1574。オーナーが [PR #1591 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1591#issuecomment-7959378142) で決定）。印の子は絶対位置の子として layout し、置く元の箱は、枠線の内側の箱（padding の箱に、`ScrollbarWidth` の溝を足した箱）である。スクロールできる範囲（§3.4.1）には数えない。描く段では、ほかの子を −offset 平行移動した後に、平行移動せずに描く。ヒットは中身より上で、ホイールは今と同じく bubble で箱に届く。棒の上でホイールを回しても中身が動く（Avalonia の `ScrollBar` は、受けたホイールを箱の presenter に送り直す。`Avalonia.Controls/Primitives/ScrollBar.cs` 265〜283 行目）。棒のほかに、一覧の上に浮かぶ「末尾へ」のボタンも同じ印で置ける。比べた 4 つは、棒を箱の外の兄弟か、箱を包む親に置く。WinUI の `ScrollView` は、presenter を格子の 2 行 2 列に広げ、棒を右と下のセルに置く（`controls/dev/ScrollView/ScrollView.xaml` 162〜168 行目）。Avalonia は、テンプレートの `Grid` に presenter と 2 本の棒を並べる（`Avalonia.Themes.Fluent/Controls/ScrollViewer.xaml` 26〜51 行目）。Flutter は、子を包む `CustomPaint` の `foregroundPainter` で描く（`widgets/scrollbar.dart` 2268〜2271 行目）。zed は、棒をスクロールする要素の子に置き（`ui/src/components/scrollbar.rs` 268 行目）、一覧の飾りでは位置を `-scroll_offset` で打ち消す（同 282〜285 行目）。XylemUI では、12 巡目が場所を Core に置くと決めたので、包む親でなく箱の子にする。別の口（`.ScrollOverlay(...)`）で子と別の並びに持つ形は、問い 1 の代わりの案である
 - **「スクロールした」の知らせ（問い 2 で決定）:** `ScrollState` に、位置を変えた入力の種類を渡す知らせ `Scrolled`（`ScrollSource`: ホイール、タッチとタッチパッドのパン、キー、棒、見える所まで動かすこと、アプリの `ScrollTo`）を足す。位置の Signal（`Offset`）だけでは、何が動かしたかが分からない。WinUI は、タッチのパンでは細い印（TouchIndicator）を、マウスでは棒（MouseIndicator）を出し分ける（`dxaml/xcp/dxaml/lib/ScrollViewer_Partial.cpp` 2723〜2728・14662〜14680 行目）。知らせは位置が実際に変わった時だけ出し、配る時に割り当てない
 - **実装の 2 つ目で決めたこと（B1〜B9 で決定。番号は B の番号）:** 問い 1・2 が決めていない次の 9 点。PR #1317 が実装する。8 と 9 は挙動を変える（前の head と、印の無い絶対位置の子との違い）。「代わりの案」は退けた案である
   1. ドラッグ＆ドロップの間の端の自動スクロールは `App` で知らせる。Flutter の `EdgeDraggingAutoScroller` も、アプリの口と同じ `position.animateTo` で動かす（`widgets/scrollable_helpers.dart` 156・313 行目）。代わりの案は、種類（`DragDrop`）を足すこと
@@ -4422,7 +4766,7 @@ public sealed record OverflowListOptions
 
 **Card（問い 13・14 で決定。形は提案）**
 
-- **形:** 見た目は filled（既定）・filled-alternative・outline・subtle、向きは縦（既定）・横、大きさは small・medium（既定）・large（Fluent v9 の `react-card` の `Card.types.ts` 54〜136 行目）。中の並びとして `CardHeader`（画像、題、説明、操作）・`CardPreview`・`CardFooter` を持つ。横向きの Card は、子を `Row` に並べ、最後の `CardHeader` か `CardFooter` に `.FlexGrow(1)` を書いて残りの幅を取らせる（Fluent v9 の `useCardStyles.styles.ts` 127〜130 行目の `flexGrow: 1`。行 L18、§2.13「伸び縮み」）。行 L18 の実装までは、Grid の残りの幅の列で並べている
+- **形:** 見た目は filled（既定）・filled-alternative・outline・subtle、向きは縦（既定）・横、大きさは small・medium（既定）・large（Fluent v9 の `react-card` の `Card.types.ts` 54〜136 行目）。中の並びとして `CardHeader`（画像、題、説明、操作）・`CardPreview`・`CardFooter` を持つ。横向きの Card は、子を `Row` に並べ、最後の `CardHeader` か `CardFooter` に `.FlexGrow(1)` を書いて残りの幅を取らせる（Fluent v9 の `useCardStyles.styles.ts` 127〜130 行目の `flexGrow: 1`。行 L18、§2.13「伸び縮み」）
 - **押せるカード:** 行 B1 の Button に被せる見た目である（13 巡目）
 - **選べるカード（問い 13 で決定）:** Fluent v9 は、`selected`・`onSelectionChange` を渡すと、選択を持つ checkbox の input を作り、カードの押下と Enter で選択を切り替える（`useCardSelectable.ts` 53・82〜90・92〜119 行目）。その input は見えない（`useCardStyles.styles.ts` 395〜403 行目の `hiddenCheckbox`、496 行目で付ける）。右上の場所（同 388〜393 行目の `select`、489 行目）は、アプリが渡す `floatingAction` を置く所である。決定は、行 B2a の Checkbox に被せる見た目にすること（役 CheckBox）で、13 巡目の「押せるカードは Button に被せる」と同じ考え方である。行 B4 の格子の一覧の選択だけで作る形と、持たない形は採らない
   - **チェックボックスの箱（PR #1326 の問い Q1 で決定）:** 箱を描かない。選ばれていることは、カードの選択の背景と枠の色で見せる（Fluent の `hiddenCheckbox` と同じ）。右上に箱を描く形は採らない。決定の記録は https://github.com/YUKIKEDA/XylemUI/pull/1326#issuecomment-7665552104 と https://github.com/YUKIKEDA/XylemUI/issues/1309#issuecomment-7665553285

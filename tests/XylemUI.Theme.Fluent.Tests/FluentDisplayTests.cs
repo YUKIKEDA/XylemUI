@@ -299,11 +299,13 @@ public sealed class FluentDisplayTests
     ///   a horizontal card 300 wide of a preview of a box 40 by 40, then a header of the text "Title".
     ///
     /// Steps:
-    /// - Pump; read the previews' and headers' rectangles in the cards' surfaces.
+    /// - Pump; read the previews' and headers' rectangles in the cards' surfaces; read the horizontal card's container's layout and
+    ///   its header's grow.
     ///
     /// Expected:
     /// - The vertical card's preview at (1, 1) in the surface, 198 wide, its header 12 below it; the horizontal card's preview at
-    ///   x 1 and its header 12 after it, reaching 12 from the surface's right edge.
+    ///   x 1 and its header 12 after it, reaching 12 from the surface's right edge. The horizontal card's container is a row, not a
+    ///   grid (row L18), and its header grows by 1.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -341,6 +343,53 @@ public sealed class FluentDisplayTests
         Assert.Equal(1f, widePreview.X);
         Assert.Equal(widePreview.X + widePreview.Width + 12, wideHeader.X);
         Assert.Equal(300f - 12, wideHeader.X + wideHeader.Width);
+        NodeHandle row = First(app, First(app, wide.Node));
+        Assert.True(app.Tree.Nodes.GetRef(row).Layout.Style.Algorithm is LayoutAlgorithm.Flex { Props.Direction: FlexDirection.Row });
+        Assert.Equal(1f, app.Tree.Nodes.GetRef(Children(app, row)[1]).Layout.Style.FlexGrow);
+    }
+
+    /// <summary>
+    /// A horizontal card's header whose text is longer than the card wraps in the room the preview leaves: the preview keeps its
+    /// width beside it, and both stay inside the card.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app, light, of a horizontal card 300 wide of a preview of a box 40 by 40, then a header of a text of about 900
+    ///   characters.
+    ///
+    /// Steps:
+    /// - Pump; read the preview's and the header's rectangles in the card's surface.
+    ///
+    /// Expected:
+    /// - The preview at x 1 and 40 wide; the header 12 after it, reaching 12 from the surface's right edge, and higher than one
+    ///   line of 20.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Card_Horizontal_LongHeader_WrapsBesideThePreview()
+    {
+        string title = string.Concat(Enumerable.Repeat("A long title of a card. ", 40));
+        Element card = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+            {
+                var across = new CardOptions { Orientation = CardOrientation.Horizontal };
+                card = Fluent.Card(across, Fluent.CardPreview(Box().Width(40).Height(40)), Fluent.CardHeader(Elements.Text(title)));
+                return Column(card.Width(300)).AlignItems(AlignItems.FlexStart);
+            },
+            Options(Light)
+        );
+        _ = app.PumpAndSettle();
+
+        NodeHandle inner = First(app, First(app, card.Node));
+        Rect at = app.Tree.GetRect(inner);
+        NodeHandle[] children = Children(app, inner);
+        Rect preview = app.Tree.GetRect(children[0]);
+        Rect header = app.Tree.GetRect(children[1]);
+        Assert.Equal((1f, 40f), (at.X + preview.X, preview.Width));
+        Assert.Equal(at.X + preview.X + preview.Width + 12, at.X + header.X);
+        Assert.Equal(300f - 12, at.X + header.X + header.Width);
+        Assert.True(header.Height > 20, $"The header is {header.Height} high.");
     }
 
     /// <summary>
