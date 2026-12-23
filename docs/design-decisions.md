@@ -3492,6 +3492,12 @@ Decision（K2 の Grill、Issue #805）:
 Decision（行 K3、Grill の 12 巡目、Issue #927）:
   ショートカットの入力のために、フォーカスしたノードがキーを生で受ける「捕まえる」モードを Core に足す。モードの間は、キーマップ、アクセスキー、Alt のメニューバーを飛ばす。
 
+Decision（行 K3 の設計、[Issue #1637 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1637#issuecomment-7977866013)）:
+  Esc を続けて 3 回押すと、時間の制限なしにモードを抜ける。Tab、Alt+F4、Alt+Space は記録する。ほかの窓へ移ると終わる。
+
+Decision（修飾キーだけの押下、[Issue #1637 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1637#issuecomment-7978025528)）:
+  Alt や Shift だけの押下は記録しない。押している間だけ見せ、離すと消す。12 巡目の「Alt だけの押下も記録する」という目的を、この決定で替えた。
+
 Reason:
   名前があると、利用者が書き換えられるキーマップと、メニューやツールチップへのキーの表示を、同じ表から出せる（GPUI）。
   既定のキーを表に置くと、アプリが差し替えられる（Flutter）。
@@ -3510,7 +3516,17 @@ Rejected:
   - メニューのキーの表示と有効・無効を、アプリが項目ごとに渡す（表示と割り当てが食い違う。項目は動作を指す。KM2 の Grill）
   - 文字の欄が、Space と Enter を止める割り当てを自分で持つ（Flutter。利用者が素の文字のキーを割り当てると、欄ごとに止める行が要る。文字を受ける欄では文字になるキーを先に文字の入力へ送る規則にした。KM1b の Grill）
   - 引数のある動作を、アプリが起動時に 1 つずつ登録する関数で作る（書き忘れが実行時まで見つからない。Source Generator がプロパティごとの設定を生成する。KM1b の Grill）
-  - ショートカットの入力の部品が、自分の文脈の行で全部のキーを記録の動作に割り当てる（Alt だけの押下とアクセスキーを記録できない。Grill の問いはこれを zed の形としたが、zed v1.25.3 の `KeystrokeInput` は、動作を配る前に呼ばれる横取りの口 `intercept_keystrokes`（`crates/gpui/src/app.rs` 2579〜2583 行目）を中の要素にフォーカスがある間だけ付けて記録し（`crates/keymap_editor/src/ui_components/keystroke_input.rs` 343〜350 行目）、文脈の行（`assets/keymaps/default-windows.json` 1456〜1461 行目）は記録を始める・止める・消す動作にだけ使う。捕まえるモードは、この横取りの口と同じ役をする。Grill の 12 巡目、Issue #927）
+  - ショートカットの入力の部品が、自分の文脈の行で全部のキーを記録の動作に割り当てる（キーと修飾キーの組を 1 つずつ行に書くことになる。修飾キーだけの押下はどの行にも当たらないので、押している修飾キーも見せられない。Grill の問いはこれを zed の形としたが、zed v1.25.3 の `KeystrokeInput` は、動作を配る前に呼ばれる横取りの口 `intercept_keystrokes`（`crates/gpui/src/app.rs` 2579〜2583 行目）を中の要素にフォーカスがある間だけ付けて記録し（`crates/keymap_editor/src/ui_components/keystroke_input.rs` 343〜350 行目）、文脈の行（`assets/keymaps/default-windows.json` 1456〜1461 行目）は記録を始める・止める・消す動作にだけ使う。捕まえるモードは、この横取りの口と同じ役をする。Grill の 12 巡目、Issue #927）
+  - 記録の間、Tab と Shift+Tab は記録せず、いつもどおり次の欄へ移って抜ける（PowerToys v0.103.3551 の `src/settings-ui/Settings.UI/SettingsXAML/Controls/ShortcutControl/ShortcutControl.xaml.cs` 500〜526 行目の形。既定のキーマップにもある `tab` と `shift-tab` を、画面で設定し直せない。行 K3 の設計、Issue #1637）
+  - 記録の間の Alt+F4 で、いつもどおり窓を閉じる（Flutter は `WM_SYS*` を必ず OS に渡す。利用者が Alt+F4 を割り当てられず、設定の途中で窓が閉じる。行 K3 の設計、Issue #1637）
+  - 修飾キーだけの押下を記録し、割り当てられないことをアプリに伝える（利用者は、記録できたのに使えないと言われる。行 K3 の設計、Issue #1637）
+  - キーマップに、修飾キーだけの割り当てを足す（GPUI の形。zed v1.25.3 の `crates/gpui/src/platform/keystroke.rs` 191〜209 行目が `shift` だけの文字を読み、`crates/gpui/src/window.rs` 6019〜6048・6100〜6104 行目が、離した時にキーマップで引く。オーナーが選ばなかった。行 K3 の設計、Issue #1637）
+  - キーを生で受ける口を、窓やアプリの全体に付ける（GPUI の `intercept_keystrokes`、Flutter の `addEarlyKeyEventHandler`。消し忘れると、キーを止め続ける。フォーカスしたノードに付ければ、フォーカスが離れた時に必ず終わる。行 K3 の提案、Issue #1637）
+  - 記録を止めるキーを、欄の文脈の既定の行にする（モードの間はキーマップを引かない。引いても、利用者やアプリが行を外すと、キーボードだけでは抜けにくくなる。行 K3 の提案、Issue #1637）
+  - 低いレベルのキーボードのフック（`WH_KEYBOARD_LL`）で、Windows キーを含む組も受ける（OS が予約する組である。GPUI・Flutter・Avalonia の Windows の層にもフックは無い。行 K3 の提案、Issue #1637）
+  - ショートカットの入力で、4 つ目のキーを無視する（打ち直すのに、消すか止めるかが要る。行 K3 の提案、Issue #1637）
+  - ショートカットの入力で、4 つ目のキーを最後のキーと入れ替える（押したキーが 1 つ目になるのか最後になるのか、利用者に見分けにくい。調べた VS Code・PowerToys・zed に、この形は無い。行 K3 の提案、Issue #1637）
+  - ショートカットの入力で、4 つ目のキーで空にし、そのキーは記録しない（zed。押したキーが出ない。オーナーが選ばなかった。行 K3 の設計、Issue #1637）
 
 ---
 
@@ -4371,6 +4387,46 @@ Rejected:
   - アプリが自分のノードで受ける部品の動作の組を、アプリが呼び出しで登録する。呼び忘れても誤りにならない（[#1617 のレビューの後の記録](https://github.com/YUKIKEDA/XylemUI/issues/1604#issuecomment-7974822379)）
   - `text` の組だけを、モジュール初期化子で全部の時と同じく登録する。どのアプリにも入り、ほかの組には同じ問題が残る
   - まだ作っていない部品の動作を `TryCreate` で作ろうとした時に、例外を投げる。パレットが開くたびに、まだ作っていない部品の名前の数だけ例外を受ける
+
+## アプリのメニューのデータ（行 B8 の実装の 6 つ目、Issue #1324）
+
+Decision（提案（オーナーの確認待ち）、PR #1645。設計書 §13.1「アプリのメニューのデータ」）:
+  アプリのメニューを、項目の record（`AppMenuAction`・`AppMenuCommand`・`AppSubmenu`・`AppMenuSeparator`）で書く。窓の中のメニューバー、トレイのメニュー、macOS のメニューバーは同じデータから作る。
+  動作のある項目は、メニューを開いた時の `CanDispatch` だけで使えるかを決める。動作の無い項目とサブメニューは `Enabled`（既定 true）で決める。
+  トレイは、アプリの段の `XylemApp.OnAction` の受け手に聞く。アプリが書いた題名は `_` の印でアクセスキーを持ち、動作から取った題名は印を持たない。
+
+Reason:
+  今の `MenuItem(IAction, …)` と `SubmenuItem(…, enabled)` と同じ決まりにすれば、動作のある項目が「使えない」を言う道は `OnAction` の `can` だけになる（Issue #818 の決定）。
+  トレイのメニューを出す時、アプリの窓にはフォーカスが無く、窓が 1 つも無いこともある。
+
+Rejected:
+  - データの `Enabled` と動作の `CanDispatch` を両方使い、両方が true の時だけ使える形（Avalonia 12.1.4 の `NativeMenuItem.cs` 140〜148・166〜172 行目、WinUI の `MenuFlyoutItem_Partial.cpp` 652〜666 行目）。動作のある項目が「使えない」を言う道が 2 つになり、`OnAction` の `can` と食い違う
+  - 呼ぶ物があれば使える形（Flutter 3.47.8 の `platform_menu_bar.dart` 400・718・821 行目）。受け手の無い動作の項目が、使える見た目のまま何もしない
+  - データにキーを書く形。キーマップと食い違った時に、どちらも正しく見える
+  - トレイの `CanDispatch` を、最後に使った窓のフォーカスから聞く形。同じ項目が、どの窓を最後に使ったかで使えたり使えなかったりする
+  - 小文字の引数の positional record（`record AppMenuAction(IAction action)`）。引数も公開の property になる。`CommandBarItem` と同じく、コンストラクターを書く形にした（PR #1645 のレビュー）
+
+## 表の選んだ行の見た目（行 B4 の実装の 13c）
+
+Decision（2026-12-23 にオーナーが推奨の案を選んで決定。記録は [Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7977088267)）:
+  表と列のあるツリーの選んだ行は、行の地（横 3・縦 2 の内側、角 4）を薄い色にし、同じ所に太さ 1、角 4 のブランド色の枠を 83 ms で出す。一覧とツリーは、前の決定（[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7947455628)の問い 1）のまま、薄い地と左の短い棒である（設計書 §13.1「表と列のあるツリーの値」）。
+
+Reason:
+  手本に決めた WinUI の TableView（`3f2cbed9`、まだ試験提供の部品）は、選んだ行を左の棒ではなく、行を囲む細い枠で示す（`controls/dev/TableView/TableView.xaml` 382〜401・561〜568 行目）。前の決定の問いでは、この違いを伝えていなかったので、もう一度聞いた。
+
+Rejected:
+  - 薄い地と左の短い棒（一覧とツリーと同じ形。前の決定の問い 1 の形を表にもそのまま使う）。表の手本の TableView に棒は無い
+
+Decision（行の高さの中の線。2026-12-23 にコーディネーターが決めた内部の選択で、行の間隔は WinUI と同じ。設計書では提案（オーナーの確認待ち）として書く）:
+  行と見出しの行の下の線は、行の高さの中に入れ、その 1 を下の余白から引く（6 + 20 + 5 + 1 = 32）。横の線が無い時は下の余白も 6 のままにする。
+
+Reason:
+  WinUI の行の MinHeight 32 は下の枠線を含み（`TableView.xaml` 289〜290 行目）、文字のセルは 5 + 19 + 7 + 1 = 32 になる。XylemUI の body1 は行の高さが 20 で、枠線を足すだけだと間隔が 33 になる。
+
+Rejected:
+  - 線を、行の下端に重ねた絶対位置の子で描く。作る行のたびにノードが 1 つ増え、スクロールの道で作る
+  - 枠線を足したまま、間隔を 33 にする。WinUI より 1 だけ広い
+  - 文字のセルの余白（上 5・下 7）を使う。セルが文字かどうかを表が知る口が要り、公開の API が増える
 
 ## 多段の Select の Fluent の見た目（行 B2b）
 

@@ -91,6 +91,69 @@ public sealed class FluentCommandBarTests
     }
 
     /// <summary>
+    /// An icon smaller than Fluent's slot of 20 lies in the middle of one, so that the button keeps its size and the labels their
+    /// place (Issue #1640).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app, light, 800 wide, of three bars with the labels at the right, at the bottom, and collapsed, each of a button
+    ///   "Cut" with an icon of 12, 16, or 20; the first has a secondary button "Paste" with the same icon.
+    ///
+    /// Steps:
+    /// - Pump; read each "Cut". Click "More" in the first bar; pump; read the menu's item.
+    ///
+    /// Expected:
+    /// - At the right: 32 high. Collapsed: 32 × 32. At the bottom: the label starts 20 under the icon's slot. In the menu: the label
+    ///   starts 24 from the slot's left, 20 and the gap of 4. The icon is in the middle of its slot in the collapsed button.
+    /// </remarks>
+    /// <param name="size">The icon's size.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(12)]
+    [InlineData(16)]
+    [InlineData(20)]
+    public async Task SmallIcon_KeepsTheButtonsSize_AndTheLabelsPlace(int size)
+    {
+        var bars = new Element[3];
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+                Column(
+                    bars[0] = Fluent.CommandBar([Item("Cut")], [Item("Paste")]),
+                    bars[1] = Fluent.CommandBar([Item("Cut")], labelPosition: CommandBarLabelPosition.Bottom),
+                    bars[2] = Fluent.CommandBar([Item("Cut")], labelPosition: CommandBarLabelPosition.Collapsed)
+                ),
+            Options(Light) with
+            {
+                Width = 800,
+            }
+        );
+        _ = app.PumpAndSettle();
+        NodeHandle[] cuts = [.. bars.Select(bar => First(app, bar.Node))];
+        Rect[] boxes = [.. cuts.Select(cut => app.Tree.GetRect(cut))];
+        NodeHandle[] bottom = Parts(app, cuts[1]);
+        NodeHandle slot = cuts[2];
+        while (!First(app, slot).IsNone)
+        {
+            slot = First(app, slot);
+        }
+
+        Rect icon = app.Frames.WindowBox(slot);
+        Rect button = app.Frames.WindowBox(cuts[2]);
+
+        app.Pointer.Click(new Element(app.Tree, Children(app, bars[0].Node)[^1]));
+        _ = app.PumpAndSettle();
+        NodeHandle[] menu = Parts(app, app.FindByRole(SemanticsRole.MenuItem)[0].Node);
+
+        Assert.Equal(32f, boxes[0].Height);
+        Assert.Equal((32f, 32f), (boxes[2].Width, boxes[2].Height));
+        Assert.Equal(20f, app.Frames.WindowBox(bottom[1]).Y - app.Frames.WindowBox(bottom[0]).Y);
+        Assert.Equal(24f, app.Frames.WindowBox(menu[1]).X - app.Frames.WindowBox(menu[0]).X);
+        Assert.Equal((button.X + 16, button.Y + 16), (icon.X + (icon.Width / 2), icon.Y + (icon.Height / 2)));
+
+        CommandBarButton Item(string label) => new(() => label, () => { }, () => Primitive.Icon(FluentIcons.Cut20Regular, size));
+    }
+
+    /// <summary>
     /// A Fluent command bar whose items do not all fit, with its "More" menu open, matches its golden in light, dark, and high
     /// contrast (WARP).
     /// </summary>
@@ -174,6 +237,18 @@ public sealed class FluentCommandBarTests
         }
 
         return [.. children];
+    }
+
+    // The icon's node and the label's: the children of the first node down from the item that has two.
+    private static NodeHandle[] Parts(HeadlessApp app, NodeHandle item)
+    {
+        NodeHandle[] children = Children(app, item);
+        while (children.Length == 1)
+        {
+            children = Children(app, children[0]);
+        }
+
+        return children;
     }
 
     private static NodeHandle First(HeadlessApp app, NodeHandle node) => app.Tree.Nodes.GetRef(node).FirstChild;
