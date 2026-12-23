@@ -110,6 +110,20 @@ internal interface IVirtualHost : IVirtualizedFocusHost
     float ContentLength();
 
     /// <summary>
+    /// Gets or sets a value indicating whether a run of the layout pass took the box's own length along the axis that scrolls from
+    /// its content length (design §3.4, "フレームの中の段", Issue #1188's item 5a). The materialization stage clears it before each
+    /// pass.
+    /// </summary>
+    bool SizedByContent { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the box's layout, in a pass that sized the box by its content, found its content
+    /// length changed by the rows it measured: the box's own length is then stale, and the next round of the materialization stage
+    /// lays it out again from its parent.
+    /// </summary>
+    bool LengthChanged { get; set; }
+
+    /// <summary>
     /// Returns the end of the box's scrollable overflow along the axis that scrolls, from its padding box's start: the padding
     /// before, the rows, and the padding after.
     /// </summary>

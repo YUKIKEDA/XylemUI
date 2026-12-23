@@ -110,6 +110,11 @@ internal sealed class AccessibilityTree(UiTree tree)
     private readonly Dictionary<NodeHandle, Owned> _owned = [];
     private readonly Dictionary<NodeHandle, List<NodeHandle>> _ownedBy = [];
     private readonly HashSet<NodeHandle> _ownersChanged = [];
+
+    // The nodes an update took from one node's children and that may go under another's, with no parent until then: a node that changes
+    // its owner keeps its id, whichever owner the update reaches first.
+    private readonly List<AccessibilityNode> _moving = [];
+
     private Action<NodeHandle>? _ownerChanged;
 
     // Whether a part taken again met a node owned, which makes its owner whole (RefreshPart).
@@ -736,6 +741,16 @@ internal sealed class AccessibilityTree(UiTree tree)
             }
         }
 
+        // A node taken from a node's children that no other node took leaves the tree.
+        foreach (AccessibilityNode node in _moving)
+        {
+            if (node.Parent is null && _byId.ContainsKey(node.Id.Value))
+            {
+                RemoveTree(node);
+            }
+        }
+
+        _moving.Clear();
         foreach (AccessibilityNode node in _work)
         {
             node.QueuedWhole = false;
@@ -990,7 +1005,17 @@ internal sealed class AccessibilityTree(UiTree tree)
 
                 foreach (AccessibilityNode old in CollectionsMarshal.AsSpan(node.Children))
                 {
-                    if (!_keep.Contains(old.Node))
+                    if (_keep.Contains(old.Node))
+                    {
+                        continue;
+                    }
+
+                    if (_owned.Count > 0 && MayMove(old.Node))
+                    {
+                        old.Parent = null;
+                        _moving.Add(old);
+                    }
+                    else
                     {
                         RemoveTree(old);
                     }
@@ -1647,6 +1672,16 @@ internal sealed class AccessibilityTree(UiTree tree)
             StopWatch(_childWatches, node.Node);
             StopWatch(_descendantWatches, node.Node);
             QueueHolders(node.Node);
+        }
+
+        // A node written for an item gives its number back to the list, and is not found for the item again.
+        if (
+            node is { InOutline: true, ChildKey: int id }
+            && _outlineItems.TryGetValue(node.Node, out Dictionary<int, AccessibilityNode>? items)
+            && items.Remove(id)
+        )
+        {
+            tree.VirtualHostOf(node.Node)?.ReleaseOutlineId(id);
         }
 
         _ = _byId.Remove(node.Id.Value);
@@ -2643,12 +2678,15 @@ internal sealed class AccessibilityTree(UiTree tree)
     }
 
     // An owner may have moved: the nodes it holds stay where they are in the window, so their boxes in its coordinates change, and so
-    // on below.
+    // on below. A child whose node of the UI tree is gone has no box: the owner's own turn in this update takes it out.
     private void MoveOwned(AccessibilityNode owner)
     {
         foreach (AccessibilityNode child in owner.Children)
         {
-            SetBounds(child);
+            if (tree.Nodes.IsAlive(child.Node))
+            {
+                SetBounds(child);
+            }
         }
     }
 
@@ -2736,6 +2774,7 @@ internal sealed class AccessibilityTree(UiTree tree)
             }
 
             list.Outline.Clear();
+            _ = _outlineItems.Remove(list.Node);
             return true;
         }
 
@@ -3070,10 +3109,11 @@ internal sealed class AccessibilityTree(UiTree tree)
     // The node that owns a node of the UI tree in the accessibility tree now (AccessibleOwner), or none, when the node stays under the
     // node above it: no owner, an owner gone or of another tree, the node itself, one inside it or that a chain of owners leads back
     // to it from, one whose role is none or holds no children, and one that is not in the tree (hidden, left out, or a row its list
-    // does not hold there). A node owned that is hidden or left out, or below one, is in no node's children.
+    // does not hold there). A node owned that is hidden or left out, or below one, is in no node's children. A row of a list that nests
+    // its rows has none: the list places it (SyncOutline), with the rows of the items below its own.
     private NodeHandle OwnerOf(NodeHandle node)
     {
-        if (!_owned.TryGetValue(node, out Owned? owned) || owned.Read == node || !tree.Nodes.IsAlive(owned.Read))
+        if (!_owned.TryGetValue(node, out Owned? owned) || owned.Read == node || !tree.Nodes.IsAlive(owned.Read) || IsNestedRow(node))
         {
             return default;
         }
@@ -3087,6 +3127,24 @@ internal sealed class AccessibilityTree(UiTree tree)
         }
 
         return Shown(owner, node, follow: true) ? owner : default;
+    }
+
+    // Whether a node taken from a node's children still has a node of its own, wherever it goes. A node with no role now gives its
+    // children to the node above, and so leaves the tree at once: its own update would take them back. A text that a role above folds
+    // into its name does the same, so a text goes on only when nothing is below it.
+    private bool MayMove(NodeHandle node) =>
+        tree.Nodes.IsAlive(node)
+        && (
+            RoleOf(node, folding: true) != SemanticsRole.None
+            || (tree.Nodes.GetRef(node).FirstChild.IsNone && RoleOf(node, folding: false) != SemanticsRole.None)
+        )
+        && Shown(node, node, follow: false);
+
+    // Whether a node is a row of a list that nests its rows (VirtualOptions.AccessibleParent).
+    private bool IsNestedRow(NodeHandle node)
+    {
+        ref readonly UiNode n = ref tree.Nodes.GetRef(node);
+        return !n.Parent.IsNone && !n.Layout.Style.Pinned && tree.VirtualHostOf(n.Parent) is { HasOutline: true };
     }
 
     // Whether a node and the nodes above it are in the tree, and none of them is the node owned; with follow, the walk goes on from the
@@ -3113,7 +3171,7 @@ internal sealed class AccessibilityTree(UiTree tree)
                 return false;
             }
 
-            if (follow && jumps < _owned.Count && _owned.TryGetValue(at, out Owned? next) && tree.Nodes.IsAlive(next.Read))
+            if (follow && jumps < _owned.Count && _owned.TryGetValue(at, out Owned? next) && tree.Nodes.IsAlive(next.Read) && !IsNestedRow(at))
             {
                 jumps++;
                 at = next.Read;
