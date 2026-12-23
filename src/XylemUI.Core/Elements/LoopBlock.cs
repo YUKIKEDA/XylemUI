@@ -649,6 +649,12 @@ internal sealed class LoopBlock : IVirtualHost
     // The block goes away: the focus inside its rows is lost, the rows leave the box in one pass, and the box is no list any more.
     private void Teardown()
     {
+        // The state can outlive the list, and can be another list's already (Issue #1168).
+        if (ReferenceEquals(_state.Host, this))
+        {
+            _state.Host = null;
+        }
+
         if (!_tree.Nodes.IsAlive(_box))
         {
             return;

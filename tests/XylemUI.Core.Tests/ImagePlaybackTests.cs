@@ -436,6 +436,56 @@ public sealed class ImagePlaybackTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// An animation whose next frame cannot be decoded, in elements of which one's error part throws: the exception is reported, and
+    /// every element lets the image go (Issue #1168).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An animation of 3 frames of 100 ms whose first call for a frame gives a broken one; three elements of its source, the second
+    ///   with an error part that throws, the others with a box.
+    ///
+    /// Steps:
+    /// - Draw and step once; draw.
+    ///
+    /// Expected:
+    /// - One exception reported; no image drawn; each element has its error part as a child, the second's hidden.
+    /// </remarks>
+    [Fact]
+    public void AnimationWithABrokenFrame_AnErrorPartThatThrows_KeepsTheOthers() =>
+        ui.Invoke(() =>
+        {
+            var posts = new KeepingContext();
+            var frames = new FakeFrames(0, 100, 100, 100) { BreakAt = 1 };
+            WithDecode(
+                () =>
+                {
+                    using var scene = new ImageScene();
+                    scene.Target.TakesUploads = true;
+                    ImageSource source = Sized(2, 2);
+                    var fine = new ImageOptions { Error = () => Box().Width(5).Height(5) };
+                    var bad = new ImageOptions { Error = static () => throw new InvalidOperationException("part") };
+                    Shown[] shown = [scene.Show(source, fine), scene.Show(source, bad), scene.Show(source, fine)];
+                    posts.Settle();
+                    Assert.Equal(3, scene.Draw().Count);
+
+                    Exception? error = Record.Exception(() => Step(scene, posts, 100));
+                    ErrorReport[] reports = [.. HeadlessSession.TakeExceptions()];
+
+                    Assert.Null(error);
+                    _ = Assert.Single(reports);
+                    Assert.Empty(scene.Draw());
+                    bool[] hidden =
+                    [
+                        .. shown.Select(one => scene.Tree.Nodes.GetRef(scene.Tree.Nodes.GetRef(one.Element.Node).FirstChild).Layout.Style.Hidden),
+                    ];
+                    Assert.Equal([false, true, false], hidden);
+                },
+                posts,
+                (_, _, _) => frames.First()
+            );
+        });
+
+    /// <summary>
     /// The decoder goes when its entry does: an animation no element shows that is evicted, one the tree lets go, and one whose
     /// decode result arrives after its entry went; a worker that is in the decoder ends first ("The decoder's owner and life").
     /// </summary>

@@ -24,6 +24,9 @@ internal sealed class ImageBlock
     private readonly ImageOptions _options;
     private readonly SynchronizationContext? _context;
     private readonly ScopeRef _owner;
+
+    // The name of the scope that made the image, which the report of a part that failed carries.
+    private readonly string? _maker;
     private ImageSource? _source;
     private ImageEntry? _entry;
     private ImageHandle _image;
@@ -33,12 +36,13 @@ internal sealed class ImageBlock
     private NodeHandle _partNode;
     private bool _ratioSet;
 
-    private ImageBlock(UiTree tree, NodeHandle node, ImageOptions options, ScopeRef owner)
+    private ImageBlock(UiTree tree, NodeHandle node, ImageOptions options, ScopeRef owner, string? maker)
     {
         _tree = tree;
         Node = node;
         _options = options;
         _owner = owner;
+        _maker = maker;
         _context = SynchronizationContext.Current;
     }
 
@@ -74,12 +78,13 @@ internal sealed class ImageBlock
     public static Element Create(UiTree tree, Func<ImageSource> source, ImageOptions options)
     {
         ImageBlock? block = null;
+        string? maker = Scope.NameOf(Scope.CurrentRef);
         _ = Scope.Create(
             () =>
             {
                 ImageBlock made = null!;
                 NodeHandle node = tree.CreateNode(new LayoutStyle(), (_, _) => made.Measure());
-                made = new ImageBlock(tree, node, options, Scope.CurrentRef);
+                made = new ImageBlock(tree, node, options, Scope.CurrentRef, maker);
                 block = made;
                 Scope.OnCleanup(() =>
                 {
@@ -269,7 +274,8 @@ internal sealed class ImageBlock
         Scope.Dispose(old);
     }
 
-    // Makes `part` the node's child in place of the one there: nothing for null.
+    // Makes `part` the node's child in place of the one there: nothing for null. A part that throws, or that returns a node that
+    // cannot be put there, is reported, and the error node takes its place (design §2.2.2, question 5).
     private void ShowPart(Func<Element>? part)
     {
         RemovePart();
@@ -290,20 +296,27 @@ internal sealed class ImageBlock
         ReactiveRuntime.Current = null;
         try
         {
-            _part = Scope.Create(() => element = part(), "Image part");
+            _part = Scope.Create(
+                () =>
+                {
+                    try
+                    {
+                        element = part();
+                        ErrorNode.Verify(_tree, element, "A part of Image must return a node of the same tree with no parent.");
+                    }
+                    catch (Exception exception) when (exception is not InvariantViolationException)
+                    {
+                        element = ErrorNode.Create(_tree, exception, _maker);
+                    }
+                },
+                "Image part"
+            );
         }
         finally
         {
             ReactiveRuntime.Current = running;
             UiTree.Current = previousTree;
             Scope.Exit(previousScope);
-        }
-
-        if (element.IsNone || !ReferenceEquals(element.Tree, _tree) || !_tree.Nodes.GetRef(element.Node).Parent.IsNone)
-        {
-            Scope.Dispose(_part);
-            _part = default;
-            throw new InvalidOperationException("A part of Image returns a node of the same tree with no parent.");
         }
 
         _partNode = element.Node;

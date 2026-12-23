@@ -3,7 +3,7 @@ namespace XylemUI;
 /// <summary>
 /// The node that stands in for a part whose function threw, or returned a node that cannot be put in its place (design §2.2.2,
 /// "未処理の例外の行き先", question 5): the content and the fallback of <c>Show</c>, a row of <c>For</c> or <c>VirtualFor</c>, a
-/// popup's content, and a window's root content. Flutter puts its <c>ErrorWidget</c> there.
+/// part of <c>Image</c>, a popup's content, and a window's root content. Flutter puts its <c>ErrorWidget</c> there.
 /// </summary>
 /// <remarks>
 /// With <see cref="ErrorReporting.DebugMode"/> on, it is a red box with the exception's type and message, which the accessibility
