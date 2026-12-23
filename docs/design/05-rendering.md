@@ -1141,7 +1141,7 @@ public readonly record struct GlyphBox(int Left, int Top, int Width, int Height,
 - **フレームの受け渡し:** 最新の 1 枚だけを出す。アプリの描画が遅くても、UI のフレームは待たない。
 - **リサイズ:** 新しい大きさのフレームが来るまで、古いフレームを矩形に拡縮して出す。同期リサイズ（§2.11.1）の中で、アプリを待たない。
 - **入力:** サーフェスは普通のノードとしてヒット領域に載る。イベントは UI スレッドで、サーフェスの中の座標で渡す。描画のスレッドへの転送は、アプリが書く。上に重ねた UI が先に当たる。
-- **フレームの駆動:** アプリのスレッドが自分の間隔で描き、「新しいフレームがある」と知らせると、UI スレッドがフレームを 1 つ頼む。この知らせは、どのスレッドからでも呼べ、UI スレッドを起こすだけである。ほかの公開 API は UI スレッドの外から呼ぶと `InvalidOperationException` を投げるので（§2.12）、その例外になる。フレームごとに取り込んだテクスチャを渡す「更新」も、どのスレッドからでも呼べる 2 つ目の例外になる（Grill の 13 巡目でオーナーが決定、Issue #931）。テクスチャの「取り込み」は 3 つ目の例外である（下の「公開の形」）。何も来なければ、UI スレッドは起きない（§11.3「変化の無いウィンドウ」）。
+- **フレームの駆動:** アプリのスレッドが自分の間隔で描き、「新しいフレームがある」と知らせると、UI スレッドがフレームを 1 つ頼む。この知らせは、どのスレッドからでも呼べ、UI スレッドを起こすだけである。ほかの公開 API は UI スレッドの外から呼ぶと `InvalidOperationException` を投げるので（§2.12）、その例外になる。公開の形では、フレームごとに絵を渡す「更新」がこの知らせを兼ねる。「更新」もどのスレッドからでも呼べる（Grill の 13 巡目でオーナーが決定、Issue #931）。テクスチャの「取り込み」と、取り込んだ物の解放も、同じ例外である（下の「公開の形」）。何も来なければ、UI スレッドは起きない（§11.3「変化の無いウィンドウ」）。
 - **形式とアルファ:** 8 ビットの RGBA と BGRA、プリマルチプライド、sRGB。画像（§5.0.4）と同じ扱いにする。
 - **描く形:** サーフェスは 1 枚の矩形として描く。切り抜き・変形・不透明度・重ね描きは、画像と同じに効く。
 - **子ウィンドウを埋める形:** この契約に入れない。行 D12（WebView などのネイティブ部品）で決める。
@@ -1159,8 +1159,17 @@ public readonly record struct GlyphBox(int Left, int Top, int Width, int Height,
 
 - **名前:** 絵を渡す持ち主の型は `ExternalSurface`、出す要素は `ExternalSurfaceView` である。CPU の画素も渡せるので、GPU の言葉に限らない。アプリの描画エンジンが持つ `Texture` という型とも、名前がぶつからない。
 - **使い終わりの知らせ:** 「更新」が番号を返し、アプリは「どこまで使い終えたか」の番号を読む。番号 N まで進んだら、N までの「更新」で渡した絵を、XylemUI はもう使わない。アプリがテクスチャを捨てる時に使う。次の絵を描いてよいかは、鍵（キー付きミューテックス）で分かる。番号は、どのスレッドからでも読め、割り当ては 0 である。アプリの関数を呼ばないので、アプリのコードの時間は XylemUI の仕事に入らない。
-- **取り込み:** テクスチャの取り込み（下のコードの `Import`）は、どのスレッドからでも呼べる（§2.12 の決まりの 3 つ目の例外）。窓の大きさが変わると、アプリは自分の描くスレッドで新しいテクスチャを作る。その場で取り込めば、忙しい UI スレッドの順番を待たずに次の絵を出せる。Flutter の登録も、どのスレッドからでも呼べる（`engine/src/flutter/shell/platform/common/public/flutter_texture_registrar.h` 159〜163 行目）。
+- **取り込み:** テクスチャの取り込み（下のコードの `Import`）は、どのスレッドからでも呼べる（§2.12 の決まりの例外）。窓の大きさが変わると、アプリは自分の描くスレッドで新しいテクスチャを作る。その場で取り込めば、忙しい UI スレッドの順番を待たずに次の絵を出せる。Flutter の登録も、どのスレッドからでも呼べる（`engine/src/flutter/shell/platform/common/public/flutter_texture_registrar.h` 159〜163 行目）。
+- **取り込んだ物の解放（[2026-12-23 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1754#issuecomment-8000148799)）:** `ExternalImage` は `IDisposable` で、アプリが要らなくなったら `Dispose` を呼ぶ。どのスレッドからでも呼べる。大きさが変わるたびに、アプリは新しいテクスチャを取り込み、前の物を放す。すでに渡した「更新」が残っていれば、XylemUI は使い終えてから中の資源を放すので、アプリは待たずに呼べる。（提案）放した物を「更新」に渡すと `ObjectDisposedException` になる。Avalonia 12.1.4 の取り込んだ物も `IAsyncDisposable` で、描画スレッドの仕事として放す（`CompositionExternalMemory.cs` 95 行目、`CompositionInterop.cs` 92〜96 行目）。放し忘れても、サーフェスを閉じると、残っている物もすべて放す（同じ決定）。GPU が失われた時も、残っている物の中の資源をすべて放す（内部の選択）。
+- **ハンドルの持ち主（内部の選択）:** `Import` は、呼ばれたスレッドでハンドルを開き終えてから戻る。そのため、アプリは戻った後にすぐ、自分のハンドルを閉じてよい。XylemUI は、渡されたハンドルを閉じない。
 - **GPU の喪失:** デバイスの作り直しが済んだ後に、UI スレッドで `Lost` の関数を 1 回呼ぶ。アプリはその場でテクスチャを作り直して取り込める。引数は無い。`AdapterLuid` は、呼ぶ前に新しい値に替わっているので、作り直す時も、最初に作る時と同じ所を読む（[2026-12-23 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1754#issuecomment-7998165609)。Avalonia 12.1.4 の `OnOpenGlLost()` も引数を持たない、`src/Avalonia.OpenGL/Controls/OpenGlControlBase.cs` 294 行目）。失われてから取り込み直すまでに来た「更新」は、例外にせず捨てる。喪失はアプリの間違いではなく、例外にすると、受け忘れたアプリが描くスレッドで落ちるためである。
+- **喪失の間の取り込み（[2026-12-23 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1754#issuecomment-8000150515)）:** 失われてから、作り直した後の最初の取り込みが成功するまで、`Import` は、開けなくても例外を投げない。使えない `ExternalImage` を返し、その `IsLost` は true になる。その物の「更新」は捨て、使い終えた番号には数える。アプリは `Lost` を受けて取り込み直す。
+  - この間、アプリの描くスレッドは、喪失をまだ知らずに、前のアダプターの上のテクスチャを取り込むことがある。開く呼び出しの失敗からは、喪失と行き違ったのか、アプリがアダプターを間違えたのかを見分けられない。そこで、期間で分ける。喪失の無い時と、作り直した後に 1 度成功してからは、開けない物を理由付きの例外にする（下の「違うアダプター」）。
+  - `AdapterLuid` は、作り直しが済んだ時に、`Lost` を呼ぶ前に替わる。失われている間は、前の値のままである。
+  - 喪失の前に取り込んだ物も、`IsLost` は true になる。作り直しの後、`Lost` が呼ばれる前に取り込めた物は、そのまま使える。
+  - 取り込みに失敗し続けると、サーフェスは何も描かない。理由を見つけられるように、失敗を Trace に書く（内部の選択）。
+  - Avalonia 12.1.4 は、取り込んだ物を返した後、`ImportCompleted` を `PlatformGraphicsContextLostException` で終わらせ（`CompositionInterop.cs` 118 行目）、`IsLost` も持つ（`CompositionExternalMemory.cs` 107 行目）。WinUI の `SurfaceImageSource` は、失われた後の `BeginDraw` に `E_SURFACE_CONTENTS_LOST` を返す（microsoft-ui-xaml の `winui3/release/2.7.2` の `src/dxaml/xcp/core/core/elements/SurfaceImageSource.cpp` 447〜452 行目）。
+- **「新しいフレーム」の知らせ（[2026-12-23 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1754#issuecomment-8000152528)）:** 別の関数は持たない。`Update` と `UpdatePixels` が、最新の 1 枚を置き、UI のフレームを 1 つ頼むところまで行う。取り込んだ絵を渡さずに知らせだけを送る使い方が、この形には無いためである。続けて呼んでも、UI のフレームは 1 つにまとまる。Avalonia も、更新の中で変化を知らせる（`Server/ServerCompositionDrawingSurface.cs` 59 行目）。Flutter は、知らせだけの関数 `FlutterDesktopTextureRegistrarMarkExternalTextureFrameAvailable` を持つ（`flutter_texture_registrar.h` 175〜181 行目）。Flutter では、描く時にエンジンがアプリから絵を取りに行くためである。下の「テクスチャ 1 枚だけの簡単な形」を足すことになれば、知らせだけの関数はその形に付ける。
 - **渡す関数の名前:** テクスチャを渡す「更新」は `Update`、CPU の画素を渡す方は `UpdatePixels` である（[2026-12-23 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1754#issuecomment-7998167835)）。DirectX の `Present` は描いた絵を画面に出す命令だが、ここでは最新の 1 枚だけを出し、途中の絵は飛ばす。
 - **描くスレッドが読む値:** UI スレッドのシグナル `IsShown`・`Size` とは別に、どのスレッドからでも読める `IsShownNow`・`SizeNow` を持つ（[2026-12-23 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1754#issuecomment-7998169389)）。
 - **フレームに合わせて呼ぶ口:** 1 つの型 `FrameCallback` が、登録の間ずっと呼ぶ形（`Start`・`Stop`）と、次の 1 回だけ呼ぶ形（`RequestNext`）の両方を持つ。関数は作る時に 1 回だけ渡すので、フレームごとの割り当ては 0 である。引数はフレームの時刻で、隠した窓では呼ばない（Issue #931 の決定）。
@@ -1182,6 +1191,12 @@ public sealed class ExternalSurface : IDisposable
     public long UpdatePixels(ReadOnlySpan<byte> pixels, int width, int height, int rowBytes, ExternalImageFormat format);   // CPU の画素の「更新」
     public long CompletedFrame { get; }                          // 使い終えた最後の番号。どのスレッドからでも
     public event Action? Lost;                                   // UI スレッド
+}
+
+public sealed class ExternalImage : IDisposable                  // どのスレッドからでも
+{
+    public bool IsLost { get; }                                  // GPU の喪失で使えなくなったか
+    public void Dispose();
 }
 
 public readonly struct ExternalImageHandle                       // 種別つき。後の行で macOS と Linux の種類を足す
@@ -1213,7 +1228,7 @@ public sealed class FrameCallback : IDisposable                  // UI スレッ
 - **持ち主を閉じた後（[2026-12-23 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1754#issuecomment-7998033253)）:** `Dispose` の後に来た「更新」は、例外にせず捨てる。窓は UI スレッドで閉じ、絵は別のスレッドから来るので、正しく書いたアプリでも、閉じた直後に 1 枚届くことがある。Avalonia 12.1.4 も捨てる（`Server/ServerCompositionDrawingSurface.cs` 43〜55 行目）。（提案）捨てた絵の鍵は返らないので、アプリは描くのを止めてから閉じる。
 - **大きさ（[2026-12-23 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1754#issuecomment-7998032378)）:** 部品の大きさは、指定が無ければ 0 である。アプリは「出す大きさ」を読んで、その大きさで絵を作る。部品の側も絵の大きさを待つと、互いに待つ形になる。（提案）絵の合わせ方の既定は、矩形いっぱいに伸ばす `ImageFit.Fill` にする。リサイズ中に古い絵を拡縮する決定に合い、Flutter の `Texture` とも同じである。
 - **2 つの場所（[2026-12-23 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1754#issuecomment-7998035079)）:** 1 つの `ExternalSurface` を、2 つ以上の `ExternalSurfaceView` に同時に出せる。別の窓でもよい。アプリが読む「出す大きさ」は、一番大きい場所の大きさである。写しと鍵のやり取りは、場所の数によらず 1 回で済む。（提案）`IsShown` は、見えている窓が 1 つでもあれば true になる。
-- **違うアダプター（[2026-12-23 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1754#issuecomment-7998034011)）:** XylemUI と違うアダプターの上で作ったテクスチャは、取り込みの時に、理由を書いた例外にする。待っても出るようにならず、使うアダプターはアプリが先に読めるためである。spike では、ハードウェアのデバイスで作ったテクスチャを WARP のデバイスで開くと `E_INVALIDARG` になった。
+- **違うアダプター（[2026-12-23 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1754#issuecomment-7998034011)）:** XylemUI と違うアダプターの上で作ったテクスチャは、取り込みの時に、理由を書いた例外にする（喪失の直後だけは別で、上の「喪失の間の取り込み」）。待っても出るようにならず、使うアダプターはアプリが先に読めるためである。spike では、ハードウェアのデバイスで作ったテクスチャを WARP のデバイスで開くと `E_INVALIDARG` になった。
 - **アプリが鍵を持ったまま終わった時（提案）:** `AcquireSync` が `WAIT_ABANDONED` を返したら、最後の絵を出し続け、そのテクスチャの「更新」は捨てる。
 - **`FrameCallback` の細部（提案）:** 今の Scope の窓のフレームに合わせ、Scope の終わりに自分で止まる。`Start` を重ねて呼んでも 1 回と同じである。`Start` の間の `RequestNext` は、呼ぶ回数を増やさない。関数の中で呼んだ `RequestNext` は、次のフレームに効く。
 - **ヘッドレス（提案）:** WARP で描くテストでは、共有ハンドルも本物と同じに扱う。2 つの WARP のデバイスの間で共有とミューテックスが動くことは、spike で確かめた。描かないテストでは、ハンドルを開かず、「更新」をすぐ使い終えたことにする。

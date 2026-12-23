@@ -1604,7 +1604,7 @@ OS側のコールバック（`WndProc`、各種イベントハンドラ等）は
 1. **型の公開範囲**: Core の型は `internal` とし、アプリやワーカーから触れる公開 API は `Signal` / `Element` / `IUiDispatcher` に限る。
 2. **実行時チェック**: 公開 API の入口（`Signal.Set`、`Element` の変更操作等）で `Environment.CurrentManagedThreadId` を UI スレッドの ID と比較し、違えば全ビルドで `InvalidOperationException` を投げる（WPF の `Dispatcher.VerifyAccess` と同じ）。比較は整数1回なので release でも残す。内部のホットパスでは `[Conditional("DEBUG")]` の assert に留める。
 
-アプリの描くスレッドが使う外部サーフェス（§5.0.5）には、この決まりの例外が 3 つある。「新しいフレーム」の知らせ、「更新」、テクスチャの「取り込み」（`ExternalSurface.Import`、[行 XS1 の決定](https://github.com/YUKIKEDA/XylemUI/issues/1754#issuecomment-7992584463)）で、どのスレッドからでも呼べる。どれも UI の木とシグナルには触らない。共有する状態は、持ち主の 1 つのロックで守る（§5.0.5「公開の形」の「スレッドの安全」）。描くスレッドが読む値（使い終えた番号、窓が見えているか、大きさ）も、どのスレッドからでも読める。
+アプリの描くスレッドが使う外部サーフェス（§5.0.5）には、この決まりの例外が 3 つある。「更新」（「新しいフレーム」の知らせを兼ねる）、取り込んだ物の解放（`ExternalImage.Dispose`）、テクスチャの「取り込み」（`ExternalSurface.Import`、[行 XS1 の決定](https://github.com/YUKIKEDA/XylemUI/issues/1754#issuecomment-7992584463)）で、どのスレッドからでも呼べる。どれも UI の木とシグナルには触らない。共有する状態は、持ち主の 1 つのロックで守る（§5.0.5「公開の形」の「スレッドの安全」）。描くスレッドが読む値（使い終えた番号、窓が見えているか、大きさ）も、どのスレッドからでも読める。
 
 入口で `UiThread.VerifyAccess` を呼ぶ公開 API には、属性 `[UiThreadOnly]` も付ける。ワーカーのラムダからその API を呼ぶ所は、コンパイルの時にアナライザーの XYLEM100 が知らせる（§2.2「アナライザー」、行 A1）。
 
