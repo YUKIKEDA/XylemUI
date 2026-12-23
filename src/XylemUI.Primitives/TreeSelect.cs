@@ -720,9 +720,11 @@ public static partial class Primitive
             }
         }
 
-        // The check of every node of the whole tree, for the set checked: a node with children is checked when all of them are,
-        // unchecked when none is and none is mixed, and mixed otherwise. The checks link over the whole tree, not over the nodes a
-        // search shows (rc-tree-select v5.27.0 conducts its checks over the entities of its whole data: useCheckedKeys.ts lines 23 to 27). It reads
+        // The check of every node of the whole tree, for the set checked: a node that can be chosen and has children that can is
+        // checked when all of those are, unchecked when none is and none is mixed, and mixed otherwise; a node that cannot be chosen,
+        // or whose children all cannot, has its key's check (rc-tree v5.13.1's conductUtil.ts, lines 58 to 89, which rc-tree-select
+        // v5.27.0 conducts with: a disabled node, and a node under a disabled parent, leave the parent's check as it is, and a
+        // parent counts its enabled children only). The checks link over the whole tree, not over the nodes a search shows (rc-tree-select v5.27.0 conducts its checks over the entities of its whole data: useCheckedKeys.ts lines 23 to 27). It reads
         // every node's children, as the box does, and is worked out again only when the set or a list of children changes.
         private Dictionary<TKey, CheckState> WholeChecks()
         {
@@ -746,22 +748,31 @@ public static partial class Primitive
         )
         {
             TKey k = key(node);
+            bool any = false;
+            bool all = true;
+            bool counted = false;
+            bool enabled = Enabled(node);
+            if (ReadChildren(node) is { Count: > 0 } below)
+            {
+                foreach (T child in below)
+                {
+                    CheckState s = StateIn(child, set, states, path);
+                    if (enabled && Enabled(child))
+                    {
+                        counted = true;
+                        any |= s != CheckState.Unchecked;
+                        all &= s == CheckState.Checked;
+                    }
+                }
+            }
+
             CheckState state;
-            if (ReadChildren(node) is not { Count: > 0 } below)
+            if (!counted)
             {
                 state = set.Contains(k) ? CheckState.Checked : CheckState.Unchecked;
             }
             else
             {
-                bool any = false;
-                bool all = true;
-                foreach (T child in below)
-                {
-                    CheckState s = StateIn(child, set, states, path);
-                    any |= s != CheckState.Unchecked;
-                    all &= s == CheckState.Checked;
-                }
-
                 state =
                     all ? CheckState.Checked
                     : any ? CheckState.Mixed
@@ -776,8 +787,9 @@ public static partial class Primitive
             return state;
         }
 
-        // Toggles a node's check over the whole tree: the node and every node below it, and then each ancestor by its children
-        // (TreeOptions.LinkChecks's rule). A node the search hides is checked with the rest.
+        // Toggles a node's check over the whole tree: the node and every node below it that can be chosen, through nodes that can, and
+        // then each ancestor by its children (rc-tree's conductUtil.ts, lines 47 to 53 and 119 to 131: a disabled child keeps its check,
+        // and the nodes under it too). A node the search hides is checked with the rest.
         private void ToggleCheck(TKey k)
         {
             var ancestors = new HashSet<TKey>();
@@ -806,7 +818,10 @@ public static partial class Primitive
                 {
                     foreach (T child in below)
                     {
-                        Mark(child, into, check);
+                        if (Enabled(child))
+                        {
+                            Mark(child, into, check);
+                        }
                     }
                 }
             }

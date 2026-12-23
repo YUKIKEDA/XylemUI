@@ -212,6 +212,62 @@ public sealed class TreeSelectTests
     }
 
     /// <summary>
+    /// The linked checks skip the nodes that cannot be chosen, as Ant Design's tree select (rc-tree v5.13.1's conductUtil.ts): a toggle
+    /// sets and clears only the descendants that can be chosen, through nodes that can, and a parent counts only its children that can
+    /// be chosen; a node that cannot, or whose children all cannot, has its own key's check, and a checked node that cannot be chosen
+    /// keeps its check, and its tag, when its parent is cleared.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Selects of many with no search, over a (a1 (a1x, a1y), a2) and b (b1), the tags of the default way: one with a1 not enabled
+    ///   and nothing checked; one with a1 and a2 not enabled and nothing checked; one with a2 not enabled and a, a1, a1x, a1y, and a2
+    ///   checked.
+    ///
+    /// Steps:
+    /// - In each, focus the box, press Down (the focus on a's row), and Space; read the checked keys, a's check, and the tags.
+    ///
+    /// Expected:
+    /// - a and a2, a checked, the tag a2 (a1's children kept, as a1 is); a alone, a checked, the tag a; a2 alone, a unchecked, the
+    ///   tag a2.
+    /// </remarks>
+    /// <param name="disabled">The nodes that cannot be chosen.</param>
+    /// <param name="before">The keys checked at the start.</param>
+    /// <param name="after">The keys checked after the toggle of a.</param>
+    /// <param name="parent">a's check after the toggle.</param>
+    /// <param name="tags">The tags after the toggle.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData("a1", "", "a a2", CheckState.Checked, "a2")]
+    [InlineData("a1 a2", "", "a", CheckState.Checked, "a")]
+    [InlineData("a2", "a a1 a1x a1y a2", "a2", CheckState.Unchecked, "a2")]
+    public async Task Many_LinkedChecks_SkipTheNodesThatCannotBeChosen(string disabled, string before, string after, CheckState parent, string tags)
+    {
+        HashSet<string> off = [.. disabled.Split(' ', StringSplitOptions.RemoveEmptyEntries)];
+        var checkedKeys = Signal.Create<IReadOnlySet<string>>(new HashSet<string>(before.Split(' ', StringSplitOptions.RemoveEmptyEntries)));
+        await using Scene scene = await Scene.StartAsync(s =>
+            TreeMultiSelect(
+                s.Roots,
+                k => k,
+                s.ChildrenOf,
+                s.HasChildren,
+                checkedKeys,
+                k => k,
+                s.Row,
+                k => Box().Width(30).Height(20).Accessible(new AccessibilityInfo { Role = SemanticsRole.Button, Name = k }),
+                new TreeSelectOptions<string, string> { Search = false, IsEnabled = k => !off.Contains(k) }
+            )
+        );
+
+        _ = scene.App.Focus(scene.Box);
+        scene.Press(Key.Down);
+        scene.Press(Key.Space);
+
+        Assert.Equal(after.Split(' '), checkedKeys.Peek().Order(StringComparer.Ordinal));
+        Assert.Equal(parent, scene.Check("a"));
+        Assert.Equal(tags.Split(' '), scene.Tags());
+    }
+
+    /// <summary>
     /// A box that takes the search keeps the focus in its field while the tree is open: the field is a combo box the user types in
     /// that opens a tree, and its active descendant is the tree's active row, which the row's look shows selected. The search keeps the
     /// nodes whose text holds it with their ancestors and descendants, opens them all, and makes its first match the active row; the
