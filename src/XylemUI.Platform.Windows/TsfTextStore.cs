@@ -209,6 +209,11 @@ internal unsafe struct TsfTextStore
     [UnmanagedCallersOnly]
     private static int QueryInsert(TsfTextStore* self, int start, int end, uint length, int* resultStart, int* resultEnd)
     {
+        if (resultStart is null || resultEnd is null)
+        {
+            return E.E_INVALIDARG;
+        }
+
         *resultStart = start;
         *resultEnd = end;
         return S.S_OK;
@@ -365,6 +370,11 @@ internal unsafe struct TsfTextStore
         int* offset
     )
     {
+        if (next is null || found is null || offset is null)
+        {
+            return E.E_INVALIDARG;
+        }
+
         *next = halt;
         *found = 0;
         *offset = 0;
@@ -400,6 +410,11 @@ internal unsafe struct TsfTextStore
     [UnmanagedCallersOnly]
     private static int GetActiveView(TsfTextStore* self, uint* view)
     {
+        if (view is null)
+        {
+            return E.E_INVALIDARG;
+        }
+
         *view = TsfDocument.View;
         return S.S_OK;
     }
