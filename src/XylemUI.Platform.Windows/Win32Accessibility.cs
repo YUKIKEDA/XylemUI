@@ -24,7 +24,9 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
     // from 1).
     private const ulong FallbackRootId = ulong.MaxValue;
 
-    private readonly Win32Window _window;
+    // The window, or null for the tests with none, whose updates _taken gets in AccessKit's place.
+    private readonly Win32Window? _window;
+    private readonly Action<nint>? _taken;
     private readonly UiTree _tree;
     private readonly nint _id;
     private readonly List<AccessibilityNodeId> _pending = [];
@@ -56,6 +58,19 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
         byte focused = GetFocus() == window.Hwnd ? (byte)1 : (byte)0;
         _adapter = AccessKit.WindowsAdapterNew((nint)window.Hwnd, focused, &OnAction, (nint)window.Hwnd);
         window.ScaleChanged += OnScaleChanged;
+    }
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="Win32Accessibility"/> class with no window and no adapter, for the tests: the
+    /// next <see cref="StartIfAsked"/> makes the trees.
+    /// </summary>
+    /// <param name="tree">The tree.</param>
+    /// <param name="taken">What takes each update and frees it, at the moment the adapter's events of the update are raised.</param>
+    internal Win32Accessibility(UiTree tree, Action<nint> taken)
+    {
+        _tree = tree;
+        _taken = taken;
+        _asked = true;
     }
 
     /// <summary>
@@ -107,7 +122,7 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
     /// </summary>
     public void StartIfAsked()
     {
-        if (_asked && _adapter != 0 && !_tree.Root.IsNone)
+        if (_asked && HasTaker && !_tree.Root.IsNone)
         {
             _asked = false;
             _ = StartTree();
@@ -163,7 +178,7 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
         }
 
         _disposed = true;
-        _window.ScaleChanged -= OnScaleChanged;
+        _window?.ScaleChanged -= OnScaleChanged;
         if (_tree.HasAccessibilityTree && ReferenceEquals(_tree.Accessibility.Bridge, this))
         {
             _tree.Accessibility.Bridge = null;
@@ -176,8 +191,11 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
         }
 
         // The requests posted and not yet delivered are freed: no action comes once the adapter is freed.
-        FreePostedActions(_window.Hwnd);
-        NativeHandleTable.Release(_id);
+        if (_window is not null)
+        {
+            FreePostedActions(_window.Hwnd);
+            NativeHandleTable.Release(_id);
+        }
     }
 
     /// <summary>
@@ -278,6 +296,13 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
     }
 
     /// <summary>
+    /// Returns whether AccessKit was last handed a node as expanded, for the tests.
+    /// </summary>
+    /// <param name="id">The node's id.</param>
+    /// <returns><see langword="true"/> when it was.</returns>
+    internal bool SentExpanded(AccessibilityNodeId id) => _expanded.Contains(id.Value);
+
+    /// <summary>
     /// Returns AccessKit's role of a node (design §4.4.1, the table of roles); <see cref="AccessKit.RoleUnknown"/> for a role with no
     /// mapping, which only <see cref="SemanticsRole.None"/> is.
     /// </summary>
@@ -356,9 +381,21 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
             _ => AccessKit.RoleUnknown,
         };
 
-    private static void Raise(nint events)
+    // Whether something takes the updates: the adapter, or a test.
+    private bool HasTaker => _adapter != 0 || _taken is not null;
+
+    // Hands the adapter the update, when it is active, and returns the events to raise for it.
+    private nint HandUpdate() => _taken is null ? AccessKit.WindowsAdapterUpdateIfActive(_adapter, &OnUpdate, _id) : MakeUpdate();
+
+    // Raises the events of an update. Clients may answer them before this returns: the window may get WM_GETOBJECT, or another message,
+    // that comes back to Push.
+    private void Raise(nint events)
     {
-        if (events != 0)
+        if (_taken is { } taken)
+        {
+            taken(events);
+        }
+        else if (events != 0)
         {
             AccessKit.WindowsQueuedEventsRaise(events);
         }
@@ -425,14 +462,14 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
     // §13.1, "SplitButton and ToggleSplitButton's a11y").
     private void Push()
     {
-        if (_adapter != 0)
+        if (HasTaker)
         {
             if (!_whole && FocusMovesAsOneOpens())
             {
                 _holdExpanded = true;
                 try
                 {
-                    Raise(AccessKit.WindowsAdapterUpdateIfActive(_adapter, &OnUpdate, _id));
+                    Raise(HandUpdate());
                 }
                 finally
                 {
@@ -440,7 +477,7 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
                 }
             }
 
-            Raise(AccessKit.WindowsAdapterUpdateIfActive(_adapter, &OnUpdate, _id));
+            Raise(HandUpdate());
         }
 
         _pending.Clear();
@@ -859,7 +896,7 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
 
         // The window's clock, which the pointer's and the keys' input carries: a click of assistive technology after a pointer's
         // click measures the interval on one clock.
-        TimeSpan now = _window.Now();
+        TimeSpan now = _window!.Now();
         switch (request->Action)
         {
             case AccessKit.ActionClick when node.LinkIndex >= 0:
@@ -1045,7 +1082,7 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
         Rect bounds = node.Bounds;
         if (node.Parent is null)
         {
-            double scale = _window.ScaleFactor;
+            double scale = _window?.ScaleFactor ?? 1;
             AccessKit.NodeSetTransform(made, new AccessKit.Affine(scale, 0, 0, scale, 0, 0));
             AccessKit.NodeSetBounds(made, new AccessKit.Rect(0, 0, bounds.Width, bounds.Height));
             return;
