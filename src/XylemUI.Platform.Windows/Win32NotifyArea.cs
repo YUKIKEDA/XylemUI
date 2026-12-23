@@ -133,6 +133,22 @@ internal sealed unsafe class Win32NotifyArea(HWND window, uint callbackMessage) 
         }
     }
 
+    /// <summary>
+    /// Gives the focus back to the notification area at the icon, as a menu that the keyboard opened and that closed without a
+    /// choice does (Microsoft Learn, <c>Shell_NotifyIconW</c>, <c>NIM_SETFOCUS</c>).
+    /// </summary>
+    /// <param name="id">The icon's <c>uID</c>.</param>
+    public void SetFocus(ushort id)
+    {
+        var data = new NOTIFYICONDATAW
+        {
+            cbSize = (uint)sizeof(NOTIFYICONDATAW),
+            hWnd = window,
+            uID = id,
+        };
+        _ = Shell_NotifyIconW(NIM_SETFOCUS, &data);
+    }
+
     private NOTIFYICONDATAW Data(ushort id, HICON icon, string toolTip)
     {
         ArgumentNullException.ThrowIfNull(toolTip);
