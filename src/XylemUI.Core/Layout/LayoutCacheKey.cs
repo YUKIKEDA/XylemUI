@@ -12,7 +12,7 @@ namespace XylemUI;
 /// <param name="KnownHeightIsDefinite">The same, for the height.</param>
 /// <param name="KnownHeightIsContentSize">
 /// Whether the known height came from the node's own content; <see langword="false"/> when the height is not known. Next to the
-/// other flags, in their padding: after the versions it made the key 72 bytes instead of 64.
+/// other flags, in their padding, so that the key and the measurement cache keep their sizes.
 /// </param>
 /// <param name="Parent">The parent size, on the axes where the node's own style uses a percentage of it; NaN elsewhere.</param>
 /// <param name="Available">The available space, on the axes whose size is not known; a fixed value elsewhere.</param>
