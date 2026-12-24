@@ -598,6 +598,8 @@ internal static class EmojiPickerCost
             return match;
         }
 
+        public IReadOnlyList<FontFamilyName> FontFamilies(TextLanguage language) => _fonts.FontFamilies(language);
+
         public void Dispose() => _fonts.Dispose();
     }
 
