@@ -60,6 +60,8 @@
 //                              resizes, the draw stage, and a change of the alignment (row T18, TextAlignCost.cs)
 //   text-align-body [start|justify] [font]  no window: one screen of Japanese body text: the layout, the first frame, and the glyph
 //                              images it puts in the atlas (row T19, TextAlignCost.cs)
+//   text-trim [none|end|end2|start|middle]  no window: resize-text's tree with the root column's trimming: the first layout, the
+//                              resizes, the draw stage, and a row moved with trimmed states on the rows (row T17, TextTrimCost.cs)
 //   text-style [passes]        no window: a size, then a weight, set on the root column of resize-text's 10,000 text leaves,
 //                              against the same value set on each leaf: the setters' time, the layout pass after them, the
 //                              leaves marked and resolved, and the setters' bytes (row TS1, TextStyleCost.cs)
@@ -546,6 +548,7 @@ return SceneErrors.Finish(
         "text-style" => TextStyleCost.Run(Number(1, 21)),
         "text-align" => TextAlignCost.Run(args.Length > 1 ? args[1] : null),
         "text-align-body" => TextAlignCost.Body(args.Length > 1 ? args[1] : null, args.Length > 2 ? args[2] : null),
+        "text-trim" => TextTrimCost.Run(args.Length > 1 ? args[1] : null),
         "text-style-buttons" => TextStyleCost.Buttons(Number(1, 1_000), Number(2, 21)),
         "layout" => LayoutCost.Run(Number(1, 15)),
         "input-loop" => InputLoop.Run(args.Length > 1 ? args[1] : "wheel", Number(2, 10_000)),

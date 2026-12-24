@@ -359,6 +359,55 @@ public sealed class TextJustifyTests(UiThreadFixture ui) : IDisposable
         });
 
     /// <summary>
+    /// A line cut with an ellipsis is not widened, while the wrapped lines before it are, and a trimmed text justified no longer gets
+    /// its first lines back, the ellipsis with them.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A trimmed text "nn nn nnnn nn" 50 px wide, of Start: with two lines, "nn nn " and a cut one; with one line, a cut one, at its
+    ///   end, start, or middle.
+    ///
+    /// Steps:
+    /// - Keep its lines and glyphs. Justify it and read them. Set Start again and read them.
+    ///
+    /// Expected:
+    /// - Justified, the lines before the last are 50 px wide, and the last line and its glyphs' advances are the first ones.
+    /// - Of Start again, all glyphs are the first ones. The text is trimmed throughout.
+    /// </remarks>
+    /// <param name="trimming">Where the text is trimmed.</param>
+    /// <param name="lines">The most lines shown.</param>
+    [Theory]
+    [InlineData(TextTrimming.End, 2)]
+    [InlineData(TextTrimming.End, 1)]
+    [InlineData(TextTrimming.Start, 1)]
+    [InlineData(TextTrimming.Middle, 1)]
+    public void CutLine_IsNotWidened(TextTrimming trimming, int lines) =>
+        ui.Invoke(() =>
+        {
+            using var scene = new TextScene(_font);
+            Element text = default;
+            scene.Mount(() => text = Elements.Text("nn nn nnnn nn").Width(50).TextTrimming(trimming, lines));
+            TextLeaf leaf = scene.Leaf(text);
+            LaidGlyph[] start = Glyphs(leaf);
+            LaidLine last = Lines(leaf)[^1];
+            Assert.Equal(lines, Lines(leaf).Length);
+            Assert.True(leaf.IsTrimmed);
+            Assert.True(last.Width < 50);
+
+            _ = text.TextAlignment(TextAlignment.Justify);
+            scene.Draw();
+            Assert.All(Lines(leaf)[..^1], line => Assert.Equal(50f, line.Width));
+            Assert.Equal(last, Lines(leaf)[^1]);
+            Assert.Equal(start[last.GlyphStart..], Glyphs(leaf)[last.GlyphStart..]);
+            Assert.True(leaf.IsTrimmed);
+
+            _ = text.TextAlignment(TextAlignment.Start);
+            scene.Draw();
+            Assert.Equal(start, Glyphs(leaf));
+            Assert.True(leaf.IsTrimmed);
+        });
+
+    /// <summary>
     /// A draw function's text is filled in the box LayoutText returned, also when it is justified after it was laid out.
     /// </summary>
     /// <remarks>
