@@ -481,7 +481,7 @@ public sealed unsafe class Win32MessageLoopTests(UiThreadFixture ui)
         long cpuAtWake = 0;
         long wakeCalledAt = 0;
         long wokeAt = 0;
-        Thread? waker = null;
+        TestThread? waker = null;
 
         using var watchdog = new LoopWatchdog();
         uint thread = GetCurrentThreadId();
@@ -497,7 +497,7 @@ public sealed unsafe class Win32MessageLoopTests(UiThreadFixture ui)
                 _wakeMessages = 0;
                 _wakeWindow = Win32MessageLoop.WakeWindow;
                 cpuAtWait = CurrentThreadCpuTime100ns();
-                waker = new Thread(() =>
+                waker = TestThread.Start(() =>
                 {
                     if (whileWaiting is null)
                     {
@@ -513,7 +513,6 @@ public sealed unsafe class Win32MessageLoopTests(UiThreadFixture ui)
                     Volatile.Write(ref wakeCalledAt, Stopwatch.GetTimestamp());
                     Win32MessageLoop.Wake();
                 });
-                waker.Start();
             }
             else if (Volatile.Read(ref wakeCalledAt) == 0)
             {

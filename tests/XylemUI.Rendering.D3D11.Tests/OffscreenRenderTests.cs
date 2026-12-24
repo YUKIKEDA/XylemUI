@@ -161,6 +161,143 @@ public sealed class OffscreenRenderTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// After a resize that failed, another resize makes the render target again, to the size before the failure too.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An offscreen renderer of 64 x 32; no device makes a texture of the largest size an int gives.
+    ///
+    /// Steps:
+    /// - Resize to <see cref="int.MaxValue"/> each way, which fails; resize to the size given; draw a frame with only the clear color; read it back.
+    ///
+    /// Expected:
+    /// - The first resize throws; the second does not, and every pixel is the clear color.
+    /// </remarks>
+    /// <param name="width">The second resize's width.</param>
+    [Theory]
+    [InlineData(64)]
+    [InlineData(100)]
+    public void Offscreen_ResizeAfterAFailedOne_MakesTheTextureAgain(int width) =>
+        ui.Invoke(() =>
+        {
+            using D3D11Renderer renderer = D3D11Renderer.CreateOffscreen(64, 32);
+            _ = Assert.Throws<InvalidOperationException>(() => renderer.Resize(int.MaxValue, int.MaxValue));
+
+            renderer.Resize(width, 32);
+            renderer.Draw(new DisplayList(), Clear, null);
+            Color[] frame = renderer.CaptureFrame();
+
+            Assert.Equal((width, 32), (renderer.Width, renderer.Height));
+            Assert.Equal(width * 32, frame.Length);
+            Assert.All(frame, color => Assert.Equal(Clear, color));
+        });
+
+    /// <summary>
+    /// A measured renderer with no window has no present latency, as it presents nothing.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An offscreen renderer that measures frames.
+    ///
+    /// Steps:
+    /// - Draw and present a frame; read the present latency.
+    ///
+    /// Expected:
+    /// - There is none, and nothing throws.
+    /// </remarks>
+    [Fact]
+    public void Offscreen_Measured_HasNoPresentLatency() =>
+        ui.Invoke(() =>
+        {
+            using D3D11Renderer renderer = D3D11Renderer.CreateOffscreen(64, 32);
+            renderer.StartMeasuringFrames();
+            renderer.Draw(new DisplayList(), Clear, null);
+            renderer.Present();
+
+            Assert.False(renderer.TryReadPresentLatency(out _, out _));
+        });
+
+    /// <summary>
+    /// A rectangle or an image with no width or no height draws nothing, whatever it is painted with, turned by a transform too.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An offscreen renderer of 100 x 100.
+    ///
+    /// Steps:
+    /// - Draw at (50, 50) a rectangle or an image of 0 x 40, 40 x 0, and 0 x 0, as it is or turned by 30 degrees about (50, 50), at an opacity of 1 or 0.5; read the frame back after each.
+    ///
+    /// Expected:
+    /// - Every pixel is the clear color each time.
+    /// </remarks>
+    /// <param name="paint">What fills it.</param>
+    [Theory]
+    [InlineData("solid")]
+    [InlineData("rounded")]
+    [InlineData("border")]
+    [InlineData("linear")]
+    [InlineData("radial")]
+    [InlineData("conic")]
+    [InlineData("image")]
+    public void ZeroSize_DrawsNothing(string paint) =>
+        ui.Invoke(() =>
+        {
+            using D3D11Renderer renderer = D3D11Renderer.CreateOffscreen(100, 100);
+            var cache = new TextureCache();
+            ImageHandle image = cache.Add(2, 2, [.. Enumerable.Repeat((byte)255, 16)]);
+            GradientStop[] stops = [new(0, Accent), new(1, Light)];
+            Paint fill = paint switch
+            {
+                "linear" => GradientBrush.Linear(1, stops),
+                "radial" => GradientBrush.Radial(new Vector2(0.5f, 0.5f), 0.5f, stops),
+                "conic" => GradientBrush.Conic(new Vector2(0.5f, 0.5f), 0, stops),
+                _ => Accent,
+            };
+            var wrong = new List<string>();
+            foreach (Vector2 size in (Vector2[])[new(0, 40), new(40, 0), new(0, 0)])
+            {
+                foreach (bool turned in (bool[])[false, true])
+                {
+                    foreach (float opacity in (float[])[1, 0.5f])
+                    {
+                        var list = new DisplayList();
+                        list.PushOpacity(opacity);
+                        if (turned)
+                        {
+                            list.PushTransform(Matrix3x2.CreateRotation(MathF.PI / 6, new Vector2(50, 50)));
+                        }
+
+                        if (paint == "image")
+                        {
+                            list.DrawImage(50, 50, size.X, size.Y, image, new Vector4(0, 0, 2, 2));
+                        }
+                        else
+                        {
+                            Border? border = paint == "border" ? new Border(new BorderWidths(2, 2, 2, 2), new Paint(Light)) : null;
+                            list.FillRect(50, 50, size.X, size.Y, fill, new CornerRadii(paint == "rounded" ? 4 : 0), border);
+                        }
+
+                        if (turned)
+                        {
+                            list.Pop();
+                        }
+
+                        list.Pop();
+                        renderer.Draw([list], Clear, null, cache);
+                        Color[] frame = renderer.CaptureFrame();
+                        int changed = frame.Count(color => color != Clear);
+                        if (changed > 0)
+                        {
+                            wrong.Add($"{size} turned {turned} opacity {opacity}: {changed} pixels, first {frame.First(color => color != Clear)}");
+                        }
+                    }
+                }
+            }
+
+            Assert.True(wrong.Count == 0, string.Join("; ", wrong));
+        });
+
+    /// <summary>
     /// The read-back is not public API (design §12.3): the renderer's tests read pixels through internal members, and an app's tests
     /// through a headless app's renderer.
     /// </summary>

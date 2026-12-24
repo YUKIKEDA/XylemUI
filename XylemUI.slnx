@@ -21,6 +21,7 @@
     <Project Path="samples/People/People.csproj" />
     <Project Path="samples/Commands/Commands.csproj" />
     <Project Path="samples/Columns/Columns.csproj" />
+    <Project Path="samples/FlipView/FlipView.csproj" />
     <Project Path="samples/Navigation/Navigation.csproj" />
     <Project Path="samples/TabOverview/TabOverview.csproj" />
     <Project Path="samples/Dialogs/Dialogs.csproj" />
@@ -58,6 +59,7 @@
   <Folder Name="/tests/">
     <Project Path="tests/Fixtures/XylemUI.Fixtures.MessageTranslations/XylemUI.Fixtures.MessageTranslations.csproj" />
     <Project Path="tests/Fixtures/XylemUI.Fixtures.Messages/XylemUI.Fixtures.Messages.csproj" />
+    <Project Path="tests/Fixtures/XylemUI.Fixtures.PartGroups/XylemUI.Fixtures.PartGroups.csproj" />
     <Project Path="tests/XylemUI.Analyzers.Tests/XylemUI.Analyzers.Tests.csproj" />
     <Project Path="tests/XylemUI.Core.Tests/XylemUI.Core.Tests.csproj" />
     <Project Path="tests/XylemUI.Desktop.Tests/XylemUI.Desktop.Tests.csproj" />

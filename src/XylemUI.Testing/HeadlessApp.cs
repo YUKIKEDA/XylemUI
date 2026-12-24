@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Numerics;
 using System.Text;
 using XylemUI.Text;
 
@@ -18,7 +17,7 @@ namespace XylemUI.Testing;
 public sealed class HeadlessApp : IAsyncDisposable
 {
     // What the apps give for the keys' characters, made once so that each app sets the same function.
-    private static readonly Func<Key, Rune> UsKeys = static key => HeadlessKeyCharacters.Of(key);
+    private static readonly Func<Key, Rune> UsKeys = static key => UsKeyboard.UnnamedCharOf(key);
 
     private readonly HeadlessOptions _options;
     private readonly TestFontProvider _fonts = new();
@@ -345,23 +344,12 @@ public sealed class HeadlessApp : IAsyncDisposable
     {
         ArgumentNullException.ThrowIfNull(key);
         VerifyRunning();
-        var found = new List<Element>();
-        if (Tree.TestIdCount > 0)
-        {
-            CollectAll(key, byText: false, found);
-        }
-
-        if (found.Count == 0)
-        {
-            CollectAll(key, byText: true, found);
-        }
-
-        return found;
+        return TreeSearch.FindAll(Tree, _core.RootNode, key);
     }
 
     /// <summary>
     /// Finds the nodes of the accessibility tree that have a role, and a name when one is given, in the tree's preorder (design
-    /// §12.5): the window's tree first, then each open popup's, back to front. The accessibility tree is made at the first call, as
+    /// §12.5): the window's tree first, then each open popup's, back to front. What a modal popup hides is left out. The accessibility tree is made at the first call, as
     /// when assistive technology first asks for it, and brought up to date with the frame drawn last.
     /// </summary>
     /// <param name="role">The role.</param>
@@ -371,10 +359,8 @@ public sealed class HeadlessApp : IAsyncDisposable
     public IReadOnlyList<Element> FindByRole(SemanticsRole role, string? name = null)
     {
         VerifyRunning();
-        AccessibilityTree accessibility = AccessibilityTree();
-        var found = new List<Element>();
-        CollectByRole(accessibility.Root!, role, name, found);
-        return found;
+        _ = AccessibilityTree();
+        return TreeSearch.FindByRole(Tree, role, name);
     }
 
     /// <summary>
@@ -384,14 +370,20 @@ public sealed class HeadlessApp : IAsyncDisposable
     /// </summary>
     /// <param name="element">The node.</param>
     /// <returns>What the accessibility tree holds of it.</returns>
-    /// <exception cref="InvalidOperationException">The node is not in the accessibility tree: it has no role, or is in a hidden
-    /// subtree.</exception>
+    /// <exception cref="InvalidOperationException">The node is not in the accessibility tree: it has no role, is in a hidden
+    /// subtree, or is hidden by a modal popup in front of it.</exception>
     [UiThreadOnly]
     public AccessibilityNodeInfo AccessibilityOf(Element element)
     {
         VerifyRunning();
-        AccessibilityNode node = AccessibilityTree().Find(element.Node)
-            ?? throw new InvalidOperationException("The node is not in the accessibility tree: it has no role, or is in a hidden subtree.");
+        AccessibilityTree accessibility = AccessibilityTree();
+        if (accessibility.Find(element.Node) is not { } node || accessibility.IsHidden(node))
+        {
+            throw new InvalidOperationException(
+                "The node is not in the accessibility tree: it has no role, is in a hidden subtree, or is hidden by a modal popup in front of it."
+            );
+        }
+
         System.Numerics.Vector2 origin = new(node.Bounds.X, node.Bounds.Y);
         for (AccessibilityNode? parent = node.Parent; parent is not null; parent = parent.Parent)
         {
@@ -399,7 +391,6 @@ public sealed class HeadlessApp : IAsyncDisposable
         }
 
         AccessibilityStates states = node.States;
-        AccessibilityTree accessibility = Tree.Accessibility;
         return new AccessibilityNodeInfo(
             node.Role,
             node.Name,
@@ -503,40 +494,7 @@ public sealed class HeadlessApp : IAsyncDisposable
 
     // The element of a node of the tree; none for no node, and for a node a draw function added, which has no element of its own.
     private Element ElementOf(AccessibilityTree accessibility, AccessibilityNodeId id) =>
-        id.Value != 0 && accessibility.Find(id) is { ChildKey: null } node ? new Element(Tree, node.Node) : default;
-
-    private void CollectByRole(AccessibilityNode node, SemanticsRole role, string? name, List<Element> found)
-    {
-        // A node written for a virtualized list's item with no row has no element of its own (design §4.4.1, "A flattened tree").
-        if (node.Role == role && (name is null || node.Name == name) && node.ChildKey is null)
-        {
-            found.Add(new Element(Tree, node.Node));
-        }
-
-        foreach (AccessibilityNode child in node.Children)
-        {
-            CollectByRole(child, role, name, found);
-        }
-
-        if (node.OutlineCount > 0)
-        {
-            foreach (AccessibilityNode item in node.Outline)
-            {
-                CollectByRole(item, role, name, found);
-            }
-        }
-    }
-
-    // The window's tree, then each open popup's, back to front (Popups).
-    private void CollectAll(string key, bool byText, List<Element> found)
-    {
-        Collect(_core.RootNode, key, byText, found);
-        IReadOnlyList<PopupHandle> open = Tree.Popups.Opened;
-        for (int i = 0; i < open.Count; i++)
-        {
-            Collect(open[i].Root, key, byText, found);
-        }
-    }
+        id.Value != 0 && accessibility.Find(id) is { ChildKey: null } node && !accessibility.IsHidden(node) ? new Element(Tree, node.Node) : default;
 
     /// <summary>
     /// Writes the frame drawn last to a PNG file (design §12.3): what an agent looks at to judge the UI.
@@ -555,7 +513,7 @@ public sealed class HeadlessApp : IAsyncDisposable
             _ = Directory.CreateDirectory(folder);
         }
 
-        await File.WriteAllBytesAsync(path, Png.Encode(pixels, width, height)).ConfigureAwait(true);
+        await File.WriteAllBytesAsync(path, PngWriter.Encode(pixels, width, height)).ConfigureAwait(true);
     }
 
     /// <summary>
@@ -962,10 +920,7 @@ public sealed class HeadlessApp : IAsyncDisposable
     }
 
     /// <summary>
-    /// Returns the center of a node's box in the window's physical pixels: its drawn box (its layout box with the drawn size of
-    /// design §5.0 put on it, as a scroll bar's thumb has), moved by the scroll positions of the scroll containers it is in,
-    /// except the container of a pinned child, which stays in place, and by the shift of a row that stays at a virtualized list's
-    /// start, as the frame draws them. Transforms are not applied.
+    /// Returns the center of a node's box in the window's physical pixels (<see cref="TreeSearch.CenterOf"/>).
     /// </summary>
     /// <param name="element">The node.</param>
     /// <returns>The point.</returns>
@@ -978,17 +933,7 @@ public sealed class HeadlessApp : IAsyncDisposable
             throw new ArgumentException("The node is not in this app's tree.", nameof(element));
         }
 
-        Rect rect = tree.DrawnRectOf(element.Node);
-        var point = new Vector2(rect.X + (rect.Width / 2), rect.Y + (rect.Height / 2)) + tree.StuckShiftOf(element.Node);
-        for (NodeHandle parent = tree.Nodes.GetRef(element.Node).Parent; !parent.IsNone; parent = tree.Nodes.GetRef(parent).Parent)
-        {
-            Rect box = tree.Nodes.GetRef(parent).Layout.Rect;
-            point -= tree.ScrollOffsetOf(parent);
-            point += new Vector2(box.X, box.Y) + tree.StuckShiftOf(parent);
-        }
-
-        float scale = _options.Scale;
-        return ((int)MathF.Round(point.X * scale), (int)MathF.Round(point.Y * scale));
+        return TreeSearch.CenterOf(tree, element.Node, _options.Scale);
     }
 
     /// <summary>
@@ -1028,22 +973,6 @@ public sealed class HeadlessApp : IAsyncDisposable
             (false, true) => "work on the UI queue",
             _ => "a timer",
         };
-
-    // The nodes under a node, in preorder, whose test ID (byText false) or text (byText true) is the key.
-    private void Collect(NodeHandle node, string key, bool byText, List<Element> found)
-    {
-        ref UiNode n = ref Tree.Nodes.GetRef(node);
-        bool match = byText ? n.Text is { } leaf && leaf.Text.SequenceEqual(key) : Tree.TestIdOf(node) == key;
-        if (match)
-        {
-            found.Add(new Element(Tree, node));
-        }
-
-        for (NodeHandle child = n.FirstChild; !child.IsNone; child = Tree.Nodes.GetRef(child).NextSibling)
-        {
-            Collect(child, key, byText, found);
-        }
-    }
 
     // Frees what the app holds and gives the tracker back the state it had; the app is disposed after it.
     private void Free()
