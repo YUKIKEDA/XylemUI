@@ -182,7 +182,7 @@ internal sealed class WindowInput
   - WARP: ホバーと押下の絵と、変換・不透明度の絵を CPU の基準と比べる（§5.0）
   - 費用: `benchmarks/XylemUI.E2E` にホバーの出入りの場面を足し、イベント 1 つの配送の µs、深さ 50 の経路の配送、ホバーで変わるフレームの段ごとの時間を測る。どれも割り当て 0
 
-**タッチとペン（I1 の Grill でオーナーが決定、Issue #384）:** Flutter 3.47.8・Avalonia 12.1.4・GPUI（zed v1.25.3）を読んで決めた。Flutter の Windows の組み込みは `engine/src/flutter/shell/platform/windows/` から、Flutter の枠組みは `packages/flutter/lib/src/` から、Avalonia の Win32 の層は `src/Windows/Avalonia.Win32/` から、Avalonia の入力は `src/Avalonia.Base/Input/` から、GPUI の Windows の層は `crates/gpui_windows/src/` から書く。実装は 3 つに分け、この順に入れる。I1a は `WM_POINTER`・複数のポインタ・ペンの値・タッチのタップ、I1b はタッチのドラッグでのスクロールと慣性、I1c は DirectManipulation で受けるタッチパッドのパンと慣性である。複数の指のジェスチャー（ピンチ・長押し・DirectManipulation の拡大）は、この統一したポインタの上に、行 I2 で組む（§8.10）。
+**タッチとペン（I1 の Grill でオーナーが決定、Issue #384）:** Flutter 3.47.8・Avalonia 12.1.4・GPUI（zed v1.25.3）を読んで決めた。Flutter の Windows の組み込みは `engine/src/flutter/shell/platform/windows/` から、Flutter の枠組みは `packages/flutter/lib/src/` から、Avalonia の Win32 の層は `src/Windows/Avalonia.Win32/` から、Avalonia の入力は `src/Avalonia.Base/Input/` から、GPUI の Windows の層は `crates/gpui_windows/src/` から書く。実装は 3 つに分け、この順に入れる。I1a は `WM_POINTER`・複数のポインタ・ペンの値・タッチのタップ、I1b はタッチのドラッグでのスクロールと慣性、I1c は DirectManipulation で受けるタッチパッドのパンと慣性である。複数の指のジェスチャー（ピンチ・長押し・DirectManipulation の拡大）は、この統一したポインタの上に、行 I2 で組む（§8.10。形は下の「ジェスチャー」）。
 
 ```csharp
 // PointerInput に足す（上の「ポインタの入力」の形に続けて）
@@ -287,7 +287,7 @@ bool UpdateGestures(TimeSpan frameTime);
     - INERTIA の間の変換は捨てる
     - INERTIA から離れたら、`GetViewportRect` の矩形へ `ZoomToRect(…, animate: false)` で中身を元に戻し、それが起こす状態の変化は、READY になるまで捨てる。戻し終えたのは、READY の通知が来たときか、フレームの `UpdateGestures` で中身の平行移動が (0, 0) に戻ったと読めたときである。通知だけを待つと、来なかったときにフレームが回り続ける（I1c の実装、Issue #404）
     - 始まり（PanStart）の無い更新と終わりは配らない
-    - 構成に `SCALING` を入れないので、拡大は来ない。拡大は行 I2 で足す。`RAILS_X`・`RAILS_Y`（GPUI と Chromium は付ける）は付けない。両方の軸の箱は、I1b と同じくベクトルで動かすためである
+    - 構成に `SCALING` を入れないので、拡大は来ない。拡大は行 I2 で足す（下の「ジェスチャー」の「タッチパッドのピンチ」）。`RAILS_X`・`RAILS_Y`（GPUI と Chromium は付ける）は付けない。両方の軸の箱は、I1b と同じくベクトルで動かすためである
   - **パンの入力の値:** PanStart・PanUpdate・PanEnd の `PointerInput` は、次の値を持つ
     - `PointerType` は `Touchpad`。位置は、PanStart の時のカーソルの位置（`GetCursorPos` を `ScreenToClient` で直した物理画素）を、そのパンの間ずっと使う（Flutter の `flutter_windows_view.cc` 553〜593 行目）
     - `Timestamp` は、その `UpdateGestures` のフレームの時刻である
@@ -322,6 +322,103 @@ bool UpdateGestures(TimeSpan frameTime);
 - **確かめ方:**
   - Core: `PointerInput` を直接入れる（§12.4 の注入の入口）。複数のポインタのキャプチャ・ホバー・primary、ペンの値、タッチの Enter と Leave が無いこと、タップの Click と `ClickCount`、ドラッグがスクロールに変わるときの Cancel、慣性のフレーム。I1b は、スクロールに変わる閾値を軸ごとに（横の箱の中の縦の動き）、越えた点から動くこと、中のハンドラが Move を止めたらスクロールしないこと、複数の指、決まった点の列から求めた速さ（Flutter の `velocity_tracker_test.dart` と同じ点の列で同じ値）、流す条件の境、偽の時計で進めたフレームごとの式の位置と終わり、流れている間の押下とホイールを確かめる。途中の点は、`PointerInput.HistoryCount` と、履歴を返す偽の `IPointerPlatform` を入れて、古い順に並ぶこと、最後が自身の点であること、配送の後に呼ぶと投げること、マウスが 1 点だけであることを確かめる。I1c は、PanStart から PanEnd を入れて、閾値を軸ごとに、PanStart で決めた箱へ配ること、中のハンドラが PanUpdate を止めたらスクロールしないこと、流れること、流れている間にマウスのクリックが中に届いて流れが止まらないこと、タッチの押下と新しい PanStart で止まることを確かめる。`UpdateGestures` が true を返す間フレームを頼み続けることは、偽の `IPointerPlatform` で確かめる
   - Platform: ポインタの情報を読む所（`GetPointerType`・`GetPointerInfo`・`GetPointerPenInfo`・`GetPointerTouchInfo`・履歴）を差し替えられる形にし、テストは偽の情報を入れて `WM_POINTER*` を `SendMessage` で送る。Flutter の `MockWindowsProcTable` と同じ形である（`flutter_window_unittests.cc` 86・291〜333 行目）。3 つとも `InjectSyntheticPointerInput` は使わない。DirectManipulation は、viewport と中身の呼び出しを差し替えられる形にし、偽物で確かめる。Flutter の `direct_manipulation_unittests.cc` と `window_unittests.cc` と同じ場面を持つ: `DM_POINTERHITTEST` で `PT_TOUCHPAD` なら 1 回 `SetContact` し、ほかの種類と `GetPointerType` の失敗ではしない。`SetContact` だけではフレームを頼まず、`INTERACTION_BEGIN` で頼み、`INTERACTION_END` の後（元に戻し終えた後）は `UpdateGestures` が false を返す。状態と変換の列から PanStart・PanUpdate・PanEnd が出て、量が `ScaleFactor` で割られる。INERTIA の間の変換は捨て、INERTIA から READY で `ZoomToRect` を 1 回呼び、それが起こす状態の変化を捨てる。始まりの変換が 0 でないときは差だけを渡す。作るのに失敗したウィンドウは、ホイールでスクロールする。本物の DirectManipulation の物は、STA のテストのスレッドで作れて、壊せることだけを確かめる。`XylemApp.Run` は MTA のスレッドで `InvalidOperationException` を投げる。スケジューラは、Present しなかったフレームの次がタイマーを待ち、Present したフレームの次がスワップチェーンの待機オブジェクトを待つことを確かめる。Present しなかったフレームが次を頼まずに終わり、その後にコールバックの外から頼んだフレームも、タイマーを待つことを確かめる
+
+**ジェスチャー（I2 の Grill でオーナーが決定、Issue #1803）:** Flutter 3.47.8、Avalonia 12.1.4（`.repos/avalonia12`）、GTK 4.18.6、WinUI（`.repos/microsoft-ui-xaml`）を読んで決めた。Flutter は `packages/flutter/lib/src/` と `engine/src/flutter/shell/platform/windows/` から引く。Avalonia は `src/Avalonia.Base/Input/` と `src/Avalonia.Controls/` から、GTK は `gtk/` から引く。WinUI は `dxaml/xcp/` と `controls/dev/` から引く。長押し、2 本の指のピンチ（回す角度を含む）、タッチパッドのピンチ（DirectManipulation の拡大）を、上の「タッチとペン」の統一したポインタの上に組み、スクロールする箱の拡大に使う。オーナーが決めたのは次の 17 個である（Issue #1803 と PR #1817 の答え。2026-12-23 と 2026-12-24）。この段落で、決定と書かずに「提案（オーナーの確認待ち）」と書いたものは、オーナーに聞いていない。
+
+1. 2 本の指で触った時は、スクロールと拡大のうち、閾値を先に超えた方にする
+2. 拡大は、スクロールする箱の設定にする。既定は切である
+3. 長押しはタッチとペンだけで、マウスでは出さない
+4. タッチパッドのピンチと画面のピンチは、同じイベントで届ける。どちらかは `PointerType` で分かる
+5. タッチやペンの長押しで、右クリックのメニュー（`ContextMenu`）を開く
+6. 拡大できる箱の上のホイールは、Ctrl を押している時だけ拡大し、ほかはスクロールする
+7. 長押しが成立した後に指が動いたら、離すまで動きを知らせ続ける
+8. ピンチのイベントは、回した角度も持つ。スクロールする箱は回らない
+9. アプリは、拡大を箱に `.Zoom(下限, 上限)` で付ける。倍率は箱の状態（`ScrollState`）から読み、変える
+10. 拡大は、キーボード（Ctrl+プラス・Ctrl+マイナス・Ctrl+0）でも操作できるようにする
+11. 読み上げソフトから直接拡大する操作（UIA の Zoom）は、上流の AccessKit に拡大が入るのを待つ。XylemUI で AccessKit を直して同梱しない。キーの操作は I2 で入れる
+12. 拡大できる箱をスクロールしている途中で 2 本目の指が下りたら、ピンチを始め、移動と拡大を一緒に行う。ピンチの間、中身は指の中心に付いて動く。決定 1 の「先に超えた方」は、操作の始まりだけに使う
+13. ドラッグもメニューもある物を長押しした時は、500 ms でドラッグを始め、動かないままさらに 500 ms たったらメニューを開く
+14. 指を離した後も、拡大は勢いで少し続く
+15. Ctrl+プラスと Ctrl+マイナスは、決まった段の表で倍率を上げ下げする
+16. 右クリックのメニューと Tooltip の両方が付いた物を指で長押しした時は、メニューだけを開く（[#1817 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1817#issuecomment-8014252686)、2026-12-23）
+17. HoldButton が、右クリックのメニューの付いた領域の中にある時、指で押し続けたらボタンを優先する（[#1817 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1817#issuecomment-8014253274)、2026-12-23）
+
+```csharp
+// PointerEventKind に足す（公開）
+LongPress,      // タッチかペンの押下が、18 論理画素を超えて動かずに 500 ms 続いた。Position は押した点
+LongPressMove,  // 長押しの後の動き。LongPressOffset は押した点からのずれ
+LongPressEnd,   // 長押しの後に離した。LongPressOffset は離した点のずれ
+PinchStart,     // 2 本の指かタッチパッドのピンチが閾値を超えた。Position は指の中心
+PinchUpdate,    // PinchScale と PinchRotation は PinchStart からの累計
+PinchEnd,       // 指が 1 本以下になったか、タッチパッドから離れた
+
+// PointerEvent に足す（公開）。どれも今の Delta の欄を読む（下の「欄を足さない」）
+public Vector2 LongPressOffset { get; }   // LongPressMove・LongPressEnd のときだけ。ほかは 0
+public float PinchScale { get; }          // PinchStart・PinchUpdate・PinchEnd のときだけ。ほかは 1
+public float PinchRotation { get; }       // 度。時計回りが正。ピンチのときだけ。ほかは 0
+
+// Element の修飾子（公開）。スクロールする箱に付ける
+public static Element Zoom(this Element element, float minimum, float maximum);
+
+// ScrollState に足す（公開）
+public IReadOnlySignal<float> ZoomFactor { get; }          // 今の倍率。Zoom の無い箱では 1
+public void ZoomTo(float factor, Vector2? center = null);  // 下限と上限に切る。center は箱の中の論理画素。null なら箱の中心
+
+// PointerInputKind に足す（internal）。タッチパッドのピンチだけが使う。画面のピンチは Core が指の入力から認める
+PinchStart, PinchUpdate, PinchEnd,
+```
+
+- **名前:** 上のイベント・欄・修飾子・命令の名前は、提案（オーナーの確認待ち）である。`.Zoom(下限, 上限)` の形と、倍率を `ScrollState` が持つことは決定 9 である
+- **長押し（決定 3・5・7）:** 認め方は、DD1 のドラッグ元の長押しと同じ数にする（`WindowInput.DragDrop.cs` 16〜17 行目の 500 ms）
+  - タッチかペンで押し、18 論理画素（I1b の閾値）を超えて動かずに 500 ms たったら、押したノードへ LongPress を capture と bubble で配る。Flutter の `kLongPressTimeout` は 500 ms である（`gestures/constants.dart` 29 行目）。マウスでは出さない。Avalonia の `IsHoldWithMouseEnabled` の既定は false である（`InputElement.Gestures.cs` 20 行目）
+  - 長押しを待つのは、押したノードかその祖先に、LongPress・LongPressMove・LongPressEnd のどれかのハンドラがある時だけである（`ContextMenu` も LongPress のハンドラを付ける）。どれも無い押下は長押しにならず、500 ms より長く押してから離しても、今のとおり Click を出す。Flutter のタップの認識器は、押している時間に上限を持たない（`gestures/tap.dart` 212 行目の `kPressTimeout` は TapDown を送るまでの時間で、Up は 378〜385 行目で、アリーナに勝っていれば時間によらず送る）。タップが負けるのは、長押しの認識器が期限で勝った時だけである（`gestures/long_press.dart` 641〜646 行目）。長押しの認識器は、`onLongPress` などを渡したウィジェットだけがアリーナに入れる
+  - 長押しが成立した押下は、Click を出さない。18 を超えて動いた押下は長押しにならず、I1b のとおりスクロールする箱がドラッグを取りうる
+  - 成立した後の動きは、指を離すまで LongPressMove で配る。動ける距離に上限は付けない。配る先は、LongPress を受けたノードである。Flutter は、成立の後の動きを `onLongPressMoveUpdate` で送り（`gestures/long_press.dart` 682〜684・783〜795 行目）、既定では動ける距離に上限が無い（268〜272 行目）。Avalonia は、Holding の後に 4 px を超えて動くと Canceled を出す（`Gestures.cs` 160〜182 行目）。GTK は、ドラッグの閾値を超えると長押しを終える（`gtkgesturelongpress.c` 167〜177 行目）
+  - 離したら LongPressEnd を配る。capture を失ったら、今の Cancel を配る
+  - 提案（オーナーの確認待ち）: 長押しの後の動きは、ふつうの Move としても配る。今の Move のハンドラ（ドラッグ元の動きなど）が、そのまま動くためである
+- **長押しで開くメニュー（決定 5・13）:** `ContextMenu` を付けたノードは、タッチかペンの LongPress で、押した点にメニューを開く。今は、右ボタンの Up と、Shift+F10 とアプリケーションキーで開く（`Menu.cs` 155〜174 行目）
+  - WinUI は、Holding の Started で `ContextRequested` を出す（`InputServices.cpp` 2431〜2459 行目）。ドラッグできる物とパンできる物の上では、500 ms のタイマーの後に出す（`ContextMenuProcessor.cpp` 21・78〜111 行目）。右タップで出すのはマウスとペンだけである（`InputServices.cpp` 2473〜2479 行目）。Avalonia の `Control` は、マウスの右ボタンの Up とキーでだけ開く（`Control.cs` 467〜478 行目）
+  - ドラッグ元（DD1）の上では、500 ms でドラッグが始まる今の動きを変えない。ドラッグ元に `ContextMenu` も付いている時は、ドラッグを始めた後、指が 18 を超えて動かずにさらに 500 ms たったら、ドラッグを取り消してメニューを開く（決定 13）。WinUI の待ち方に合わせる
+  - **今ある押し続けの部品との関係:** Tooltip（§13.1、タッチとペンの 500 ms で出す）と HoldButton（§13.1、既定 3000 ms）は、自分のタイマーで数え、LongPress は使わない。Tooltip は、HoldButton の上の押下では待たない（`Tooltip.cs` 252 行目）
+    - Tooltip だけのノードでは、今のまま、500 ms で Tooltip が出て、離すと Click も出す（ほかに LongPress のハンドラが無いので、上のとおり長押しにならない）
+    - Tooltip と `ContextMenu` の両方がかかる押下では（[#1817 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1817#issuecomment-8014252686) でオーナーが決定）、500 ms でメニューを開き、Tooltip は出さない。メニューは窓のキャプチャを取り、押下を受けていたノードに Cancel が届く。Tooltip は Cancel で隠れる（§13.1「フォーカスとタッチ」）。WinUI も、持ち主の PointerCaptureLost と PointerCanceled で Tooltip を閉じる（`ToolTipService_Partial.cpp` 186〜201 行目）。Flutter では、長押しの認識器どうしがアリーナで競い、先に期限が来た 1 つだけが勝つ（`long_press.dart` 641〜646 行目、`material/tooltip.dart` の `RawTooltip` は `widgets/raw_tooltip.dart` 643〜650 行目で自分の認識器を入れる）
+    - HoldButton は（[#1817 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1817#issuecomment-8014253274) でオーナーが決定）、LongPress を bubble で止める（`StopPropagation`）。HoldButton を中に持つノードに `ContextMenu` があっても、HoldButton の上の押下では 500 ms でメニューを開かず、3000 ms まで押し続けを数える。HoldButton は押し続けること自体が操作なので、途中でメニューが開くと働かせられない。Flutter のアリーナでも、内側のウィジェットの認識器が先に入り、先に期限が来て勝つ。押下は、ヒットテストの経路の順に配られ（`gestures/binding.dart` 506〜508 行目）、経路の最初は最も内側である（`gestures/hit_test.dart` 144 行目）
+  - 提案（オーナーの確認待ち）: メニューを開いた長押しは、その後の LongPressMove と LongPressEnd を配らない。指はメニューの上に移り、離した時にメニューの項目を押さない（開いた時の指の Up は、項目の Click にしない）
+- **ピンチと、スクロールとの取り合い（決定 1・4・8・12）:** 画面のピンチは、Core がタッチの入力から認める。Flutter のスケールの認識器と同じ量を使う
+  - 指の中心は、押しているタッチの位置の平均である。広がりは、各指の中心からの距離の平均である。Flutter は、広がりの変化が `kScaleSlop`（18、`constants.dart` 80 行目）を超えたか、中心の動きが閾値を超えたか、倍率が 1.05 を超えたかで決める（`scale.dart` 743〜749 行目）
+  - 2 本目の指が下りた時、どちらの閾値もまだ超えていなければ、先に超えた方にする（決定 1。操作の始まりだけに使う）。広がりの変化が 18 を超えたか、倍率が 1.05 を超えたら、ピンチにする。中心が 18（I1b の閾値）を超えて動いたら、今のスクロールにする
+  - 1 本の指でスクロールが始まった後に 2 本目の指が下りたら、拡大できる箱ではピンチを始める（決定 12）。それまでのスクロールの位置は、そのまま引き継ぐ。拡大できない箱では、I1b の「複数の指」のとおり、スクロールに加わる。Flutter の認識器は、指が増えると始まりの中心と広がりを今の値にし（`scale.dart` 557〜562・591〜592・677〜680 行目）、操作を終えて同じイベントで始め直す（695 行目から、755〜758 行目）。`InteractiveViewer` は、最初はパンと見た操作も、後で拡大に見直す（`interactive_viewer.dart` 733〜737 行目）。Chromium は、続いているスクロールの中でピンチを始め、スクロールの更新も続ける（main の c0255adc の `ui/events/gesture_detection/gesture_provider.cc` 278〜284 行目。ScrollEnd はピンチも終える、265〜272 行目）。WinUI の `ScrollPresenter` は、1 つの `VisualInteractionSource` に位置と拡大を両方入れる（`ScrollPresenter.cpp` 2350〜2358・2709〜2739 行目）
+  - 提案（オーナーの確認待ち）: 指が増えたり減ったりしたら、Flutter と同じく、始まりの中心・広がり・線を今の値にして倍率と角度を数え直す。PinchEnd と PinchStart は配り直さず、PinchScale と PinchRotation は前の累計に続けて積む。指が 1 本になったらピンチを終え、残った指でスクロールを続ける
+  - 提案（オーナーの確認待ち）: ピンチを配る先は、両方の指のヒットテストの結果に共通する、いちばん深い祖先である。ピンチが始まったら、その指の押下を受けていたノードに Cancel を配る（I1b のドラッグがスクロールに変わる時と同じ）
+  - 倍率は、PinchStart の時の広がりに対する今の広がりの比である。角度は、最初に下りた 2 本の指を結ぶ線の、PinchStart の時からの回転である（Flutter の `scale.dart` 487〜510 行目）。提案（オーナーの確認待ち）: 角度は度で、時計回りを正にする（ペンの傾きとひねりも度である）。Avalonia の `PinchEventArgs` も角度とその差を持つ（`PinchGestureRecognizer.cs` 43〜46 行目）。GTK には `GtkGestureRotate` がある（`gtkgesturerotate.c` 22〜27 行目）
+  - スクロールする箱は、角度を使わない（決定 8）。Flutter の `InteractiveViewer` も回さない
+- **タッチパッドのピンチ（決定 4・12）:** I1c の DirectManipulation の構成に `SCALING` を足す。Flutter は構成に入れる（`direct_manipulation.cc` 188〜193 行目）
+  - 倍率は、中身の変換の 1 番目の値を、RUNNING になった時の値で割ったものにする（Flutter の 145 行目）。Windows のタッチパッドに回す角度は無く、角度は 0 である。Flutter も 0 を渡す（153〜154 行目）
+  - 始まりは、画面のピンチと同じ規則で決める（決定 1）。倍率が 1.05 を超えたら PinchStart を配る。パンの累計が先に 18 を超えて箱がパンを取った後でも、拡大できる箱の上なら、倍率が 1.05 を超えた時にピンチを始める（決定 12）
+  - ピンチの間は、パンを PanUpdate として配らず、PinchUpdate の位置を動かす。位置は、PinchStart の時のカーソルの位置に、そこからのパンの累計を足したもの（物理画素）である。中身は、画面のピンチと同じく、この位置に付いて動く。Flutter の組み込みも、パンと倍率を 1 回の更新で一緒に送る（`direct_manipulation.cc` 145〜154 行目）。`PointerId` はパンと同じく取って返す
+  - DirectManipulation の無い窓は、OS が送る Ctrl 付きのホイールとして受け、決定 6 の Ctrl のホイールになる
+- **欄を足さない:** `PointerInput` と `PointerEvent` に欄を足さない。タッチパッドのピンチの累計の倍率と角度は、`PointerInput.Delta`（X が倍率、Y が角度）に入れる。1 つの入力は Wheel・PanUpdate・PinchUpdate のどれか 1 つなので、量が同時に要ることはない（I1c の Q13 と同じ理由。欄を足すと 72 バイトになり、NativeAOT のコピーが Memmove の呼び出しになる。`docs/benchmarks/i1a-touch-pen.md`）。DirectManipulation の 1 回の更新が倍率と平行移動を両方変えても、ピンチの間は平行移動を PinchUpdate の位置（`X`・`Y`）に入れるので、1 つの入力で足りる。`PointerEvent` も、`LongPressOffset`・`PinchScale`・`PinchRotation` を、今の `PanDelta` と同じく `Delta` の 1 つの欄から種類で読み分ける。画面のピンチは Core が指の入力から作るので、Platform の入力の形は変わらない
+- **箱の拡大（決定 2・9・12・14）:** `.Zoom(minimum, maximum)` を付けたスクロールする箱だけが拡大する。付けない箱は、今のまま拡大しない。WinUI の `ScrollView` は `ZoomMode`・`MinZoomFactor`・`MaxZoomFactor` を持ち（`ScrollView.idl` 64〜73 行目）、既定は Disabled・0.1・10 である（`ScrollView.h` 40・44・45 行目）。命令は `ZoomTo` と `ZoomBy` である（`ScrollView.cpp` 295〜346 行目）
+  - 提案（オーナーの確認待ち）: `minimum` が 0 以下、どちらかが有限の数でない、`minimum` が `maximum` より大きい時は `ArgumentOutOfRangeException` を投げる。倍率の始まりは 1 を範囲に切った値である
+  - 提案（オーナーの確認待ち）: 中身の layout は倍率 1 のまま変えない。箱は中身に倍率の変換（今の `Transform` の修飾子と同じ描き方）を掛け、スクロールの範囲は中身の大きさに倍率を掛けた大きさにする。スクロールの位置は、拡大した後の論理画素で持つ。WinUI も、拡大した後の大きさで位置を数える（`ScrollPresenterAutomationPeer.cpp` 294 行目の `GetZoomedExtentWidth`）。ヒットテストは変換を逆にたどる
+  - ピンチの間は、PinchStart の時に指の中心の下にあった中身の点が、今の指の中心（`Position`）の下に来るように、倍率とスクロールの位置を変える。指の中心が動けば、中身もそれに付いて動く（決定 12）。Flutter の `InteractiveViewer` と同じである（`interactive_viewer.dart` 757〜771 行目）。倍率は下限と上限に切り、位置は範囲に切る。端に着いたら、その時の中心の下の点を新しい基準にする（771 行目までと同じ）。端を越えて跳ね返らない（I1b の流れと同じ）
+  - 指を離した後は、倍率を勢いで少し続ける（決定 14）。Flutter の `InteractiveViewer` は、離した時の倍率の速さが 0.1 以上なら、摩擦の式（係数は `_kDrag` の 0.0000135 に `scaleFactor` の 200 を掛けた値、速さは 1/10）で倍率を流し、最後の指の中心を基準にする（`interactive_viewer.dart` 392・855〜876・1003〜1006・1209〜1211 行目）
+  - 提案（オーナーの確認待ち）: 倍率の流し方は、この Flutter の数と式を写す。摩擦の式（`FrictionSimulation`）は、実装の PR で `physics/friction_simulation.dart` を読んで写す。ピンチを離した後のスクロールの位置は流さない（Flutter の拡大の終わりも、位置を流さない）
+  - 中の文字は、変換の拡大率の大きさでアトラスに描き直すので、ぼけない（§5.0 の「変換の中のグリフ」）。拡大率が毎フレーム変わる間は、フレームごとに新しいグリフを描く。その費用は下の「測ること」で測る
+- **Ctrl のホイール（決定 6）:** 拡大できる箱の上で、Ctrl を押しながらのホイールは、ポインタの下の点を中心に拡大する。ほかのホイールは、今のままスクロールする。WinUI は、ホイールで拡大するかを `ZoomMode` に従わせる（`ScrollPresenter.cpp` 2773 行目。Ctrl を見るのは OS の `InteractionTracker` の中で、ソースは読めない）。Flutter の `InteractiveViewer` は、Ctrl が無くてもホイールの縦の量をそのまま拡大に使う（`interactive_viewer.dart` 930〜936 行目）
+  - 提案（オーナーの確認待ち）: 倍率の変化は、Flutter と同じ $e^{-\Delta y / 200}$ にする（$\Delta y$ はホイールの縦の量、論理画素。200 は `kDefaultMouseScrollToScaleFactor`、`scale.dart` 24 行目）
+  - 提案（オーナーの確認待ち）: Ctrl のホイールは、経路でいちばん内側の、拡大できる箱が取る。拡大できる箱が経路に無ければ、今のホイールとしてスクロールする
+- **キーボード（決定 10・15）:** フォーカスが拡大できる箱の中にある時、Ctrl+プラスで拡大し、Ctrl+マイナスで縮小し、Ctrl+0 で倍率 1 に戻す。中心は箱の中心である。WinUI の `ScrollView` のキーはスクロールだけを扱い（`ScrollView.cpp` 2285〜2386 行目）、Flutter の `InteractiveViewer` にもキーの扱いは無い。キーは KM2 の既定のキーと動作の表の行にし、アプリが置き換えられるようにする
+  - 1 回ごとに、決まった段の表で次の段へ上げ下げする（決定 15）。表は Chromium と同じ 0.25・1/3・0.5・2/3・0.75・0.8・0.9・1・1.1・1.25・1.5・1.75・2・2.5・3・4・5 である（`third_party/blink/common/page/page_zoom.cc` 13〜15 行目）。箱の下限と上限の外の段は使わない
+  - 提案（オーナーの確認待ち）: 今の倍率が段と段の間にある時（ピンチの後など）は、上げる時はすぐ上の段へ、下げる時はすぐ下の段へ動かす。いちばん上の段より上で上げる時と、いちばん下の段より下で下げる時は、上限か下限へ動かす
+  - 提案（オーナーの確認待ち）: 動作の名前は `ScrollActions.ZoomIn`・`ZoomOut`・`ZoomReset` にし、文脈は箱の文脈にする。欄の中の Ctrl+プラスなど、ほかの行が先に取るキーは取らない
+- **読み上げソフト（決定 11）:** UIA の Zoom（Transform のパターン）は、上流の AccessKit に拡大が入った時に出す。行 AX2 の上流待ちの一覧に足し、スクロールの操作と同じ扱いにする（§4「AX4 で足す形」、Issue #912）。同梱の AccessKit の操作の列挙（`accesskit/src/lib.rs` 289 行目から）に拡大は無く、`accesskit_windows` の `adapters/windows/src/node.rs` が出す UIA のパターンにも Transform は無い。キーは読み上げソフトを使う人も使えるので、それまでは決定 10 のキーで代わりにする
+- **認識器の費用:** 長押しのタイマーは、DD1 のドラッグ元の長押しと同じく、ポインタの状態の中の 1 つを使い回す。ピンチの認識は、押しているタッチの位置を今のポインタの表から読み、割り当てない。認識器はノードごとに持たず、窓の入力（`WindowInput`）に 1 組だけ持つ
+- **測ること:**
+  - ポインタの入力 1 回の時間と割り当て: `benchmarks/XylemUI.E2E` の `input` の場面で、マウス・タッチ・ペンの配送を main と交互に測り、時間が変わらず、割り当てが 0 のままであることを示す（Issue #1803 の終わりの条件）
+  - ピンチの間のフレーム: 文字の多い箱を拡大率を変えながら描く場面を足し、表示リストの段の時間を示す。§5.0 の `frames --scopes zoom` では、拡大率を変えない場面より約 310 µs 長かった。目標（§11）を超えたら、ピンチの間だけグリフの拡大率を段に丸める案を、数字を付けて Grill にかける
+  - `PointerInput` が 64 バイトのままであることを、今の大きさのテストで確かめる
+- **確かめ方:** Core は `PointerInput` を直接入れる（§12.4 の注入の入口）。時刻は偽の時計で進める。長押しの成立と取り消し（500 ms の前に 18 を超える、前に離す）、成立の後の動きと離した時、マウスで出ないこと、メニューが開くこと、ドラッグ元の上の待ち方を確かめる。ピンチは、先に超えた方が勝つこと、倍率と角度の累計、共通の祖先へ配ること、指の Cancel を確かめる。箱は、倍率の範囲、指の中心が留まること、Ctrl のホイール、3 つのキーを確かめる。Platform は、I1c の偽の viewport に倍率を返させ、PinchStart・PinchUpdate・PinchEnd の入力を確かめる。実機のタッチパッドとタッチの画面は、オーナーの機械に無いので、I1c と同じく行 G1 で確かめる
 
 **ドラッグ＆ドロップ（DD1 の Grill でオーナーが決定、Issue #594）:** Flutter 3.47.8・Avalonia 12.1.4・GPUI（zed v1.25.3）を読んで決めた。パスの書き方は上の「ポインタの入力」と同じである。Win32 は Microsoft の文書（`RegisterDragDrop`・`IDropTarget`・`DoDragDrop`・`IDropSource`・`SHCreateDataObject`・`GetSystemMetrics` の頁）を読んだ。実装は 2 つの PR に分ける。1 つ目は明示のキャプチャ、アプリ内の D&D、端の自動スクロール、2 つ目は OS からのドロップと OS への持ち出しである。
 
@@ -546,9 +643,10 @@ internal sealed class FocusManager
   - **名前（Issue #1058 の Grill の問い 3・12 でオーナーが決定）:** Flutter にメッセージのあるキー（Ctrl、Alt、Shift、Win、Esc、Space、Backspace、Delete、Insert、Home、End、PageUp、PageDown）は、Flutter の鍵（`keyboardKeyControl`、Win は `keyboardKeyMetaWindows` など）と英語（"PgUp"、"Space"、"Del" など。`material_en.arb`）にする。Flutter にメッセージの無いキー（Enter、Tab、4 つの矢印、アプリケーションキー）は英語と日本語のメッセージにし、英語は WinUI の語にする（`dxaml/xcp/dxaml/dllsrv/winrt/Microsoft.UI.Xaml.Common.rc` の "Enter" 282 行目、"Tab" 415 行目、"Left" 353 行目、"Right" 401 行目、"Up" 417 行目、"Down" 279 行目、"Application" 266 行目）。ARB の鍵は、Flutter の `LogicalKeyboardKey` の名前（`packages/flutter/lib/src/services/keyboard_key.g.dart` 705・710・790・895 行目の `tab`・`enter`・`arrowLeft`・`contextMenu`）に `keyboardKey` を付けた `keyboardKeyEnter`・`keyboardKeyTab`・`keyboardKeyArrowLeft`・`keyboardKeyArrowRight`・`keyboardKeyArrowUp`・`keyboardKeyArrowDown`・`keyboardKeyContextMenu` にする（決定（[PR #1059 の問い 4](https://github.com/YUKIKEDA/XylemUI/pull/1059#issuecomment-7434755894)））。日本語は、Enter と Tab を英字のまま（"Enter"・"Tab"）、矢印を「左」「右」「上」「下」の語、アプリケーションキーを「アプリケーション」にする（決定（[PR #1059 の問い 5](https://github.com/YUKIKEDA/XylemUI/pull/1059#issuecomment-7434755894)））。矢印を記号にしないのは、Enter と矢印を記号でなくメッセージにした理由（Issue #1058 の問い 12。下の文のとおり、WinUI は名前のあるキーをすべて訳す語の資源にしている）と同じである。Flutter の `ja` も、ほかのキーを刻印の英字のまま持つ（`keyboardKeySpace` は "Space"、`keyboardKeyPageUp` は "PageUp"）。WinUI の日本語の資源は、リポジトリに無く読めていない。Flutter は Enter と矢印を記号（↵ ← → ↑ ↓）にする（`menu_anchor.dart` 2489〜2496 行目）が、WinUI は名前のあるキーをすべて訳す資源にしている（`KeyboardAccelerator_Partial.cpp` 196〜378 行目）。文字・数字・F キーはメッセージにせず、そのまま出す。WinUI も、これらの資源を `{Locked}`（訳さない）にしている（"A" 263 行目、"F1" 286 行目）。テンキーの数字と演算子も、名前のあるキーにする（決定（[PR #1063 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1063#issuecomment-7438875171) の問い 1、2026-12-05 にオーナーが決定））。鍵は Flutter の `keyboardKeyNumpad0`〜`keyboardKeyNumpad9`、`keyboardKeyNumpadAdd`・`keyboardKeyNumpadSubtract`・`keyboardKeyNumpadMultiply`・`keyboardKeyNumpadDivide`・`keyboardKeyNumpadDecimal` で、英語は Flutter の "Num 1"、"Num +" などである（`material_en.arb`）。Flutter の material は、これらを名前の表で引く（`menu_anchor.dart` 2629〜2648 行目）。WinUI も、テンキーの数字に "Num 0"〜"Num 9" の資源を持つ（`KeyboardAccelerator_Partial.cpp` 327〜336 行目、`Microsoft.UI.Xaml.Common.rc` 382〜391 行目）。演算子は、WinUI が "+"・"-"・"*"・"/"・"." の資源にして上の段と同じに見せるが、ここは Flutter の鍵と訳に合わせる。Flutter にメッセージの無い `Key.Separator` は、下の「名前の無いキー」のとおり文字で出す。
   - **名前の無いキー（決定（[PR #1059 の問い 7](https://github.com/YUKIKEDA/XylemUI/pull/1059#issuecomment-7435407551)））:** 上の名前のどれにも当たらない `Key`（`OemComma` などの OEM キー、テンキーの `Separator`、メディアのキー）は、今の `Keystroke` では `Key.ToString()`（`OemComma` のような列挙の名前）に落ちる（`src/XylemUI.Core/Input/Keystroke.cs` 315 行目）。文字の形の `ctrl-,` は文字のキーストロークになり（同じファイルの 164〜187 行目）、文字のまま出るので、ここに来るのは `Key` を指定して作ったキーストロークだけである。OEM キーは、今のキーボードの配列でそのキーが打つ文字を出す。WinUI は、資源の無いキーを `MapVirtualKeyW(MAPVK_VK_TO_CHAR)` で文字にする（`KeyboardAccelerator_Partial.cpp` 138〜160 行目）。Flutter も、論理キーの `keyLabel`（配列で決まった文字）を出す。文字はホストが OS から読む（Windows は WinUI と同じ `MapVirtualKeyW`）。§6.0 の契約に置く口は、下の「文字を読む口」に書く。OS が文字を返さないキー（メディアのキーなど）は、今のとおり英語の名前のまま訳さない。Flutter も、メッセージの無いキーは英語の `keyLabel` に落とす。足すのは行 LC4 の実装の 1 つ目である。
     - **文字を読む口（決定（[PR #1059 の問い 8](https://github.com/YUKIKEDA/XylemUI/pull/1059#issuecomment-7436324240)））:** アプリの段の契約 `IPlatformApp` に `Rune KeyCharacter(Key key)` を足す。打つ文字が無いキーは `default` を返す。`IPlatformSettings` には置かない。そこは、OS が変えた時に印を付けて知らせる値（§6.0「OS の設定」）の置き場で、これは表示を組み立てる時に引く問い合わせだからである。WinUI も、表示の文字列を求める時に `MapVirtualKeyW` を呼ぶ（`KeyboardAccelerator_Partial.cpp` 138〜160 行目）。そのため、配列を切り替えても、表示は次に組み立て直す時（キーマップの行、フォーカス、文脈が変わった時。上の「組み立てる所」）まで前の文字のままである。ヘッドレスのホスト（§12）は US 配列の文字を返す。Primitives は、Core の内部の口から引く（Primitives は今も `InternalsVisibleTo` で Core の内部を見る。行 C0 まで）。
-      - **実装の 1 つ目が置いた形（Issue #1058）:** Core の内部の口は静的なクラス `KeyCharacters` で、文字を返す関数を 1 つ持つ。`XylemApp.Run` は、ホストを作ってからループを抜けるまで、ホストの `KeyCharacter` を置く。ヘッドレスのアプリ（`HeadlessApp`）は、作ってから捨てるまで US 配列の表（`HeadlessKeyCharacters`）を置く。表が持つのは、メニューが文字を読むキー（名前が無く、文字・上の段の数字・ファンクションキーでもないキー。OEM キーなど）だけである。どちらも、終わる時に前の関数を戻す（`UiDispatcher.Current` と同じ形）。どちらも置いていない間は、どのキーも文字を持たず、名前の無いキーは英語の名前で出る。Windows のホストは、`Win32Keys.FromVirtualKey` の逆の表で `Key` を仮想キーのコードに戻し、WinUI と同じく `MapVirtualKeyW(MAPVK_VK_TO_CHAR)` の下位の語を、空白以上の文字の時だけ取る。テンキーの数字と演算子は、名前のあるキーとして先に名前で出るので、ここには来ない。`MapVirtualKeyW` は `VK_NUMPAD1` に `1` を返し（Windows 11 26300）、文字で出すと上の段の数字と区別できない。デッドキー（ドイツ語の配列の `^` など）は、`MapVirtualKeyW` が最上位のビットを立てて返すが、下位の語の文字をそのまま出す。WinUI も、同じく下位の語だけを見る（`KeyboardAccelerator_Partial.cpp` 149〜158 行目。最上位のビットがデッドキーの印だとコメントに書いたうえで、印を見ない）。修飾キーそのものを 1 歩のキーにした時（`Key.LeftShift`、`Key.LWin` など）は、OS が文字を返さないので英語の名前（`LeftShift`）で出る。既定の `Keystroke` は `None`、`Key` に無い値は数（`999`）で出る。
+      - **実装の 1 つ目が置いた形（Issue #1058）:** Core の内部の口は静的なクラス `KeyCharacters` で、文字を返す関数を 1 つ持つ。`XylemApp.Run` は、ホストを作ってからループを抜けるまで、ホストの `KeyCharacter` を置く。ヘッドレスのアプリ（`HeadlessApp`）は、作ってから捨てるまで US 配列の表（Core の `UsKeyboard`。開発者の道具も同じ表で打つ、§12.6）を置く。表が持つのは、メニューが文字を読むキー（名前が無く、文字・上の段の数字・ファンクションキーでもないキー。OEM キーなど）だけである。どちらも、終わる時に前の関数を戻す（`UiDispatcher.Current` と同じ形）。どちらも置いていない間は、どのキーも文字を持たず、名前の無いキーは英語の名前で出る。Windows のホストは、`Win32Keys.FromVirtualKey` の逆の表で `Key` を仮想キーのコードに戻し、WinUI と同じく `MapVirtualKeyW(MAPVK_VK_TO_CHAR)` の下位の語を、空白以上の文字の時だけ取る。テンキーの数字と演算子は、名前のあるキーとして先に名前で出るので、ここには来ない。`MapVirtualKeyW` は `VK_NUMPAD1` に `1` を返し（Windows 11 26300）、文字で出すと上の段の数字と区別できない。デッドキー（ドイツ語の配列の `^` など）は、`MapVirtualKeyW` が最上位のビットを立てて返すが、下位の語の文字をそのまま出す。WinUI も、同じく下位の語だけを見る（`KeyboardAccelerator_Partial.cpp` 149〜158 行目。最上位のビットがデッドキーの印だとコメントに書いたうえで、印を見ない）。修飾キーそのものを 1 歩のキーにした時（`Key.LeftShift`、`Key.LWin` など）は、OS が文字を返さないので英語の名前（`LeftShift`）で出る。既定の `Keystroke` は `None`、`Key` に無い値は数（`999`）で出る。
       - **文字を読む口が空の時（決定（[PR #1063 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1063#issuecomment-7438875171) の問い 2、2026-12-05 にオーナーが決定））:** ホストもヘッドレスのアプリも口に関数を置いていない間（`XylemApp.Run` の外でキーの表示を作った時など）は、名前の無いキーを `Key` の英語の名前（`OemComma` など）で出す。Flutter も、名前の表に無く文字も生まないキーは、英語の `keyLabel` に落とす（`packages/flutter/lib/src/material/menu_anchor.dart` 2578 行目）。WinUI は、名前も文字も無いキーを表示から省く（`KeyboardAccelerator_Partial.cpp` 161〜167 行目）が、省くと修飾キーだけが残り、どのキーで動くのかが読めない。
 - **アクセスキーとの順:** キーマップを、ウィンドウのアクセスキー（Alt+文字）とメニューバーのキー（上の「Alt とメニューのキー」）より先に試す。`alt-f` を割り当てたら、そちらが勝つ。Avalonia も、`KeyBindings` を KeyDown の配送より前に試す。下の「キーを生で受けるモード」（行 K3）は、キーマップより先に受ける。
+- **WebView にフォーカスがある時（§5.0.6 の決定 5、2026-12-23 にオーナーが決定、[Issue #172 の記録](https://github.com/YUKIKEDA/XylemUI/issues/172#issuecomment-7993550979)）:** キーは WebView2 自身の窓に入り、XylemUI の窓のメッセージには来ない。WebView2 が `AcceleratorKeyPressed` で知らせるキー（Ctrl か Alt の組み合わせ、文字にならないキー、Esc）をキーマップに通し、割り当てがあれば頁に渡さずに動作を行う。無ければ頁が使う。窓の既定の動作は頁に渡し、メニューバーに入る Alt と F10 は XylemUI が受ける（提案（オーナーの確認待ち））。
 - **実行できるかの読み取り:** 「今のフォーカスから、その動作のハンドラが見つかるか」を、リアクティブな読み取りにする。フォーカスが移るか、ハンドラが増減したときにだけ、読んだ所が再実行される。
 - **受け入れ:** 割り当てに合うキーを押して動作が届くまでの割り当てが 0（Zero-Alloc のテスト、§11.3）。キーの配送の時間を、今の値（`docs/benchmarks/k1a-keys-focus.md`）と同じ回の中で比べる。
 - **PR:** 2 つに分ける。KM1a は、`XylemUI.Generators`、動作、ハンドラ、配送、`Dispatch`、実行できるかの読み取り。KM1b は、キーマップ、照合、続けて押す形、キーの並びの文字列。公開の型の名前は、それぞれの PR で出す。
@@ -648,20 +746,21 @@ internal sealed class FocusManager
 
 - **今の形と量:** アプリのモジュール初期化子が、Primitives の動作 178 個のすべてを登録し（上の「登録」と「既定の行を足す所」）、既定の行を足すメソッドが動作の型を `new` する。そのため、アプリが使わない部品の動作も exe に残る。見本 Buttons の NativeAOT の map（コミット dd4b01fd、`-p:IlcGenerateMapFile=true` が書く map.xml のノードを名前で数えた）で、動作の型の節が 78,812 B、生成した表が 45,858 B、`PrimitiveKeyBindings` が 15,324 B、合わせて約 140 KB で、exe（6,376,448 B）の約 2 % である。Buttons が使う動作は 12 個（`dropdownbutton` 1、`splitbutton` 1、`segmentedbutton` 2、`menu` 8）で、その節は 5,860 B である。
 - **名前の表:** 生成器は、Primitives の動作の名前だけの表（文字列の並び）を、今と同じくモジュール初期化子で登録する。表は型を名指さないので、表があっても使わない部品の型は exe に残らない。`ActionRegistry.Names` はこの表から作り、モジュール初期化子の後は変わらない。
-- **部品を初めて作る時の登録:** 部品の関数（`Primitive.TextField` など）は、プロセスで初めて呼ばれた時に、その部品の組を登録する。組は、部品がノードに付ける文脈の既定の行（上の表の行）と、その行と部品のハンドラが使う動作の、作る関数・引数を設定するコード・題名・比べるコードである。たとえば Select の組は、文脈 `Select` と `SelectList` の行と、`select::` と行が使う `menu::` の動作を持つ。ほかの部品の中で使われる部品（Select の中の文字の欄など）は、中の部品の関数が自分の組を登録する。登録はプロセスに 1 回で、取り消さない。2 回目からは、部品の関数は静的な真偽値を 1 つ読むだけである。使わない部品の関数は呼ばれないので、その組は NativeAOT の切り詰めで exe から落ちる。
+- **部品を初めて作る時の登録:** 部品は、プロセスで初めて自分の動作の受け手を付けた時に、その部品の組を登録する（PR #1644。時は下の「登録する時」）。組は、部品がノードに付ける文脈の既定の行（上の表の行）と、その行と部品のハンドラが使う動作の、作る関数・引数を設定するコード・題名・比べるコードである。たとえば Select の組は、文脈 `Select` と `SelectList` の行と、`select::` と行が使う `menu::` の動作を持つ。ほかの部品の中で使われる部品（Select の中の文字の欄など）は、中の部品の関数が自分の組を登録する。登録はプロセスに 1 回で、取り消さない。2 回目からは、部品の関数は静的な真偽値を 1 つ読むだけである。使わない部品の関数は呼ばれないので、その組は NativeAOT の切り詰めで exe から落ちる。
+  - **登録する時（PR #1644。内部の選択（アプリから見える違いは無い）。オーナーに聞いた決定ではない）:** 理由: 部品の関数の中で登録しても、受け手を付ける時に登録しても、部品の関数が呼ばれてから受け手が付くまでの間にキーの検索やパレットの一覧は走らない（下の文）ので、アプリが見るキーマップと動作の表は同じである。 部品の関数ごとに登録の呼び出しを書かず、部品が `OnAction<TAction>`・`OnActionsOf<TAction>` で受け手を付ける時（`UiTree.AddActionHandler<TAction>`、下の「登録する口」）に登録する。Primitives のキーを持つ部品は、どれも自分の動作の基底の型で受け手を付けるので（PR #1644 で `OnAction`・`OnActionsOf` の呼び出しを全部数えた）、部品の関数に書くのと同じ時に登録される。`OnAction` は、部品の関数の中で、その場で受け手を付ける（`ElementExtensions.OnAction` が `UiTree.AddActionHandler` を直に呼ぶ）。そのため、部品の関数が呼ばれてから受け手が付くまでの間に、キーの検索やパレットの一覧が走ることはない。キーとパレットは UI スレッドのメッセージの処理から走り、部品の関数の途中には入らないからである。一覧の項目のように後から作る中身も、文脈と受け手を同じ時に付ける（Select の一覧、ページ送りの `PagerRow.Attach`）。ダイアログのボタンの列（`DialogButtons`）は、受け手を付けずに文脈 `Dialog` だけを付けるが、その文脈の行の動作は、ダイアログとフライアウトの面が付けた受け手（`OnActionsOf<DialogAction>`）が受けるので、その時に組がある。受け手の無い面では、行の動作を受けるノードが無いので、組が無くても動きは同じである。部品の関数ごとに書く形は退けた。書き忘れた部品の行が黙って効かず、受け手で登録する形なら、書き忘れが起きないからである。
 - **Core とアプリの動作:** Core の動作（`focus::`・`popup::`・`scroll::` など 12 個）は、木が受けるので、今のままモジュール初期化子で全部を登録する。アプリのアセンブリの `[Action]` も、今のままモジュール初期化子で全部を登録する。アプリの動作はアプリのコードが使うものなので、切り詰めて減るものがない。
 - **既定のキーの順位は、部品を作る順に依らない:** 既定の行の順位は、ビルドの時に決まる。パッケージの依存の順（上の「KM2a の形」）、パッケージの中での部品の組の順、組の中での行の順の 3 つで、今の `AddDefaults` が足す順と同じになる。行がキーマップに入った時刻は使わない。GPUI は、同じ深さでは後から足した行が勝つ（zed 8dd255c3 の `crates/gpui/src/keymap.rs` 137・216〜217 行目）ので、足した時刻で順位を決めると、後で作った部品の行が先に作った部品の行に勝ってしまう。既定の行は、いつ入っても、アプリと利用者の行より下である（上の「既定の行を足す所」の、後から足した行が勝つ規則は、アプリと利用者の行の間だけに残る）。
 - **前から有るキーマップ:** 部品の組を登録すると、その組の既定の行は、それより前に作ったキーマップ（`Keymap.Default` と `new Keymap()`）にも、上の順位の位置に入る。後で作るキーマップは、登録済みの組の行から始まる。
 - **部品の前に押したキー:** 部品がまだ無ければ、その部品の文脈のノードも無いので、その部品の既定の行は合わない。キーは今と同じく次の行へ進み、最後はキーのハンドラへ行く。アプリと利用者が名前で足した行（`BindByName`）は、名前が表にあれば、部品がまだ無くても誤りにしない。その行は部品が出た時に効く。部品が出る前にその行のキーが押されたら、受け手のいない動作の行として扱い、次の行を試す。受けるのが部品だけなら、今も、まだ無い部品の動作は作れても受けるノードが無いので、同じ動きになる。ただし `OnAction<TAction>` と Primitives の動作の型は公開なので、アプリが自分のノードで部品の動作を受けることがある（自前のエディタが `text::Copy` を受けるなど）。その時は、`OnAction<TAction>` が受け手を付けた時にその動作の組を登録するので、名前で足した行は今と同じく効く（下の「アプリが受ける部品の動作」）。
 - **設定ファイルの打ち間違い:** 表に無い名前は、今と同じく `BindByName` が `FormatException` を投げる。
 - **コマンドパレット:** パレットは、今と同じく `ActionRegistry.Names` の名前ごとに動作を作り、`CanDispatch` で絞る（§13.1「コマンドパレット」の「並べる動作」）。一度も作っていない部品の動作は作れないので並ばない。受けるのが部品だけなら、その部品のハンドラは経路のどこにも無いので、今も並ばない。アプリが自分のノードで部品の動作を受けている時は、`OnAction<TAction>` がその組を登録するので、今と同じく並ぶ（下の「アプリが受ける部品の動作」）。部品の名前空間を既定で隠す形（PR #1582 の決定。`text` だけは出す）も変わらない。`text::` の動作が並ぶのは文字の欄にフォーカスがあった時だけで、その時には文字の欄の組が登録されている。
-- **フレームの中の登録:** 部品の関数はフレームの組み立ての中で呼ばれるので、登録もフレームの中で起きる。割り当てるのは、部品の種類ごとにプロセスで初めて作る時だけである。2 回目からは割り当てない。登録は `ActionRegistry` の lock の中で行う。
+- **フレームの中の登録:** 部品はフレームの組み立ての中で受け手を付けるので（上の「登録する時」）、登録もフレームの中で起きる。割り当てるのは、部品の組ごとに、プロセスで初めて受け手を付けた時だけである。2 回目からは割り当てない。登録は `ActionRegistry` の lock の中で行う。
 - **作る関数の形（実装に含める、PR #1624）:** 動作の表は、動作の型ごとの総称の関数（`Register<TAction>`）を使わず、`Func<IAction>` と型ごとの値を総称でない形で持つ。今は動作 1 個につき、`Func<TAction>` の型と、`Register<TAction>` が作るクロージャの型が exe に入る。動作の動きは変わらないが、生成器が書く表の呼ぶ公開の口の署名が変わる。`ActionRegistry.Register<TAction>(string, Func<TAction>, ActionArgumentSetter<TAction>?)` は `Register(string, Type, Func<IAction>, ActionArgumentSetter?)` に、`Title<TAction>(Func<string>)` は `Title(Type, Func<string>)` に、`Compare<TAction>(Func<TAction, TAction, bool>)` は `Compare(Type, Func<IAction, IAction, bool>)` になり、`ActionArgumentSetter<TAction>` は総称でない `ActionArgumentSetter`（`ref IAction` を受ける）になる。3 つとも、アプリではなく生成器が書く表が呼ぶ口である（それぞれの XML docs）。Buttons で exe が 68,096 B 減った（PR #1624 の計測）。
-- **減る量:** 見積もりで、総称でない形にすることで Buttons が約 52.7 KB、部品を初めて作る時の登録で合わせて約 120 KB 減る（名前の表に残る文字列が約 10.9 KB）。どちらも上の map の節の大きさからの見積もりで、実装の PR で Buttons を publish して測った量に置き換える。
+- **減る量（測った値、PR #1644）:** Buttons の NativeAOT の exe は、1 つ目の層（PR #1633、e6023d58）の 6,325,760 B から、2 つ目の層（PR #1644、259c0696）で 6,227,968 B になり、97,792 B 減った。map では 91,268 B 減り、内訳は PR #1644 の本文に書いた。設計の時の見積もり（総称でない形で約 52.7 KB、合わせて約 120 KB）は、上の map の節の大きさから掛け算で出した値で、測った値ではない。総称でない形（PR #1624）の分は main に入っていて、この差には含まない
 - **アプリが受ける部品の動作（決定、[#1617 のレビューの後の記録](https://github.com/YUKIKEDA/XylemUI/issues/1604#issuecomment-7974822379)）:** `OnAction<TAction>` で受け手を付けると、その動作の組も登録する。アプリは何も書き足さない。部品の動作を受けないアプリの exe には、何も増えない。アプリが自分のノードで部品の動作を受ける（自前のエディタが `text::Copy` を受けるなど）と、部品を作らなくても、名前で足した行とパレットの行が今と同じく効く。GPUI は、リンクしたすべての動作を最初から登録するので、この問題が無い（`crates/gpui/src/action.rs` 282〜291 行目）。退けた案: アプリが組を登録する呼び出しを書く（呼び忘れても誤りにならず、行が黙って効かない）。`text` の組だけを、今のままモジュール初期化子で登録する（どのアプリにも入り、ほかの組には同じ問題が残る）。
   - **登録する口（PR #1617 の再レビュー）:** 受け手を付ける公開の口のすべてが、`TAction` の組を登録する。`Element.OnAction<TAction>`、`Element.OnActionsOf<TAction>`（基底の型で受ける形。`TextAction` で受ければ text の組）、`UiTree.AddActionHandler<TAction>`、`XylemApp.OnAction<TAction>`（アプリの動作、§6「キーとフォーカス」の「アプリの動作」）の 4 つである。前の 2 つは `UiTree.AddActionHandler` を通るので、登録はそこと `XylemApp.OnAction` の 2 か所で行う。型で問い合わせる口（`KeyBindingFor<TAction>`・`CanDispatch<TAction>`・`ActionDispatch.IsAvailable<TAction>`）は、受け手を付けないので登録しない。受け手が無ければ `CanDispatch` は今も false で、まだ待っている名前の行のキーは出ない。動作の実体を渡す口（`Dispatch(IAction)`・`Keymap.Bind(string, IAction, …)`・`KeyBindingFor(IAction)`・`CanDispatch(IAction)`）は、型を持たないので登録しない。実体で足した行は、今と同じく組を待たずに効く。型を名指さない受け手（`ActionDispatch.Fallback`）は Core の動作を木が受けるための口で、部品の動作の組は登録しない。
   - **受け手より前に名前で足した行:** 部品の行と同じく、組が登録されるまで待つ。受け手を付けた時に効き始める。
-  - **組を見つける形（提案）:** 公開の `IAction` に、既定の実装が何もしない static virtual のメソッドを 1 つ足す。Primitives の動作の基底の型（`TextAction`・`MenuAction` など）がそれを実装し、自分の組を登録する。`OnAction<TAction>` は、受け手を付ける時に `TAction` のそのメソッドを呼ぶ。派生の型（`TextActions.Copy` など）は、基底の型の実装を受け継ぐ。リフレクションは使わない。アプリの動作の型は何も実装しなくてよい。名前は `RegisterGroup` を提案する（アプリの型からも見えるが、呼ぶのは `OnAction` だけ）。NativeAOT で、派生の型ごとに基底の型の実装が見つかることと、受けない組が切り詰めで落ちることは、実装の前に小さな見本の publish で確かめる。
+  - **組を見つける形（PR #1644。内部の選択（アプリから見える違いは無い）。オーナーに聞いた決定ではない）:** 理由: `RegisterGroup` は internal で、アプリからは見えず、呼べず、実装もできない。アプリの動作の型は何も書かない。 公開の `IAction` に、既定の実装が何もしない `internal static virtual void RegisterGroup()` を 1 つ足す。内部のメンバーなので、アプリからは見えず、公開の API は増えない。呼ぶのは Core の `UiTree.AddActionHandler<TAction>` と `XylemApp.OnAction<TAction>` だけで、実装するのは Core の内部を見られる Primitives の動作の基底の型（`TextAction`・`MenuAction` など。明示的な実装 `static void IAction.RegisterGroup()`）だけである。派生の型（`TextActions.Copy` など）は、基底の型の実装を受け継ぐ。アプリの動作の型は何も実装せず、空の既定の実装になる。リフレクションは使わない。NativeAOT で、派生の型が基底の型の実装を見つけることは、PR #1644 のプローブを publish して確かめた（PR #1644 の本文）。公開にしない理由は `docs/design-decisions.md` に書いた
 - **引数の打ち間違い（決定、[細部の記録](https://github.com/YUKIKEDA/XylemUI/issues/1604#issuecomment-7973895244)）:** 名前の表は、引数を持つ動作の引数の名前と種類（整数、小数、真偽、文字列、列挙）も持つ。まだ作っていない部品の動作の行でも、`BindByName` が行を読んだ時に、今と同じく引数の打ち間違いを `FormatException` にする。GPUI も、キーマップを読んだ時に引数から動作を作り、失敗は `BuildError` になる（zed 8dd255c3 の `crates/gpui/src/action.rs` 363〜368 行目）。
 - **`KeyBinding.ActionName`（決定、同じ記録）:** 行は、動作の名前を返す公開のプロパティ `ActionName` を持つ。キーの設定の画面が、まだ出ていない部品の行も名前で出せるようにするためである。名前で足した行の `Action` は、部品が出るまで null を返す。その間も、動作を外す行（`Action` を null にして足した行）としては扱わない。GPUI の `KeyBinding` は、いつも作った動作を持つ（`crates/gpui/src/keymap/binding.rs` 11・48〜50 行目）。
 - **`Keymap.Bindings`（決定、同じ記録）:** 部品の既定の行は、その部品を初めて作った時に `Bindings` に現れる。それより前は並ばないので、アプリは既定の行を `Remove` で外せない。外したい既定の行は、動作を null にした行で外す。null の行は、いつ足しても効く。GPUI でも、行は `bind_keys` で足した時に現れる（`crates/gpui/src/app.rs` 2606 行目）。
@@ -812,6 +911,7 @@ public enum KeyCaptureEnd : byte
 - 求め方は、木を §2.6 の走査器で 1 回たどり、(TabIndex, 前順の番号) が今のノードの組より大きいものの最小（Shift+Tab は小さいものの最大）を覚えるだけにする。並べた一覧を作らず、割り当てない。費用は木のノードの数に比例し、10,101 ノードでの 1 回を `input` で測る（Tab は 1 回のキーで 1 回）
 - `.TabStop(false)`（行 B1）のノードは、Tab と Shift+Tab では止まらないが、今のノードとしては順の中の位置を持つ。そのノードから押した Tab は、順の続きへ進む。走査は Disabled の部分木へ降りない。`.FocusableWhenDisabled()` を付けた Disabled のノードは止まる先になるが、その下の Disabled の部分木へは降りない。その部分木の子の上の押下は、印の付いたノードにフォーカスを渡す（行 B1 の実装でオーナーが決定、Issue #996 のコメント 7432082885）
 - 仮想化のコンテナの境界（§3.4.2 の `IVirtualizedFocusHost`）は、仮想化を入れる行 P02e で、この走査に足す。走査が仮想化した箱を出ようとして、作った範囲の先にまだ項目があるときは、箱に次の行を作らせてから走査を続ける（§3.4「P02e で入れる形」の「キーボードでの移動」）
+- WebView（§5.0.6）は 1 つのフォーカスできるノードとして順に入る。Tab で入る時は、WebView2 の `MoveFocus` に向き（NEXT か PREVIOUS）を渡して頁の最初か最後の要素に入れ、頁から Tab で出る時は `MoveFocusRequested` を受けて、このノードの次か前へ移す（WinUI 3 と同じ形。microsoft-ui-xaml@316f5db7 の `controls/dev/WebView2/WebView2.cpp` 632〜694 行目。提案（オーナーの確認待ち））
 
 ### 7.2 FocusManager
 
@@ -850,6 +950,7 @@ XylemUI の規則:
 - **`IsModal`:** モーダルのスコープが積まれている間は、その外のノードへのフォーカスの移動（`Focus()`、押下、Tab）を断る。外のノードの `Focus()` は false を返す。外のノードにあったフォーカスは、開いた時に外す（上の「戻す先」のとおり、閉じた時に戻す）。フォーカスできる物が無いモーダルや、窓が非アクティブの間に開いたモーダルでも、キーと IME が後ろの欄に届かないようにするためである（Issue #1160）。ポインタは、モーダルの根が窓全体のヒット領域を書いて遮る（§7.3「閉じ方」）
 - **ダイアログ（行 B7）:** ダイアログを開いた時の最初のフォーカスは、本文の最初のフォーカスできるノード、既定のボタン、並びの最初のボタンの順で、壊す確認は一番害の少ないボタンである（§13.1「ダイアログとフライアウトの組」の「最初のフォーカス」、行 B7 の Grill の 1 巡目の 7）。ダイアログの上にダイアログを重ねると、モーダルのスコープが 2 つ積まれ、Tab と `IsModal` の断りは一番上のスコープで決まる。閉じると、上の「戻す先」のとおり 1 つ下のダイアログの `RestoreTo` へ戻る（1 巡目の 6）
 - **キーの経路:** キーは、スコープの境界でも止めない（§7.3「イベントの経路」）
+- **モーダルの後ろと支援技術（Issue #1747）:** 支援技術の操作（クリック、値の書き込みなど）も、モーダルの後ろのノードには届かない。支援技術が後ろに何を見るかは、§4.4.1「モーダルの後ろ」にある
 - **閉じる動き:** 閉じる動きの間（§7.3「動き」）は、スコープの中のノードがフォーカスできない。スコープは、閉じ始めたときに外す
 
 ### 7.3 ポップアップ（メニュー・フライアウト・ツールチップ・ドロップダウン）
@@ -863,7 +964,9 @@ XylemUI の規則:
 | `OverlayPopupHost`  | メインウィンドウと同じスワップチェーンに重ねて描く。ウィンドウ外へははみ出せない         | v0.2 / G1                                     |
 | `WindowedPopupHost` | 枠なしの別 OS ウィンドウ（Windows ではアクティブにならないポップアップウィンドウ）に描く | v1.0 までに 3 つの OS。デスクトップの既定にする |
 
-ポップアップごとに出す先を指定できる（Avalonia の `OverlayPopups` 相当）。別ウィンドウを作れない環境では自動的にオーバーレイへフォールバックする（§11.2）。
+ポップアップごとに出す先を指定できる（Avalonia の `OverlayPopups` 相当）。
+
+**WebView の上（§5.0.6 の決定 2、2026-12-23 にオーナーが決定、[Issue #172 の記録](https://github.com/YUKIKEDA/XylemUI/issues/172#issuecomment-7993550979)）:** WebView のある窓では、窓の中に描くポップアップ（`OverlayPopupHost`）の根を、WebView の visual の上に置く 2 枚目の透明のスワップチェーンに描く。主の木の中で WebView より後に描く兄弟は、WebView の下になる。別ウィンドウのポップアップは、もともと上に出る。別ウィンドウを作れない環境では自動的にオーバーレイへフォールバックする（§11.2）。
 
 **3 つの OS とも v1.0 で別ウィンドウ（D3 の Grill、Issue #441）:** Windows で別ウィンドウを既定にした理由（メニューがウィンドウの端で切れる）は、どの OS にも当てはまる。Avalonia は 4 つのバックエンドすべてで別ウィンドウのポップアップを持つ（Win32 の `WindowImpl.cs` 654 行目、X11 の `X11Window.cs` 1431〜1432 行目、macOS の `native/.../OSX/PopupImpl.mm`、Wayland の `src/Avalonia.Wayland/PopupImpl.cs`）。Flutter 3.47.8 も、実験として 3 つのデスクトップに同時に入れた（`widgets/_window.dart` 779・921 行目）。GPUI は Wayland だけで、ほかは「まだ入れていない」として窓の中に描く（`crates/gpui_windows/src/window.rs` 443〜446 行目）。macOS は行 P06、Linux（Wayland の xdg_popup、X11）は行 P04 と P05 で、それぞれの OS の窓の扱いと一緒に入れる。行 P10 で既定にする。
 

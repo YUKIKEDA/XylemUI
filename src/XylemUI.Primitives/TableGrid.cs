@@ -67,6 +67,15 @@ public static partial class Primitive
         private bool _hasBottom;
         private TKey _bottomKey = default!;
 
+        // The role of the cells: a table's are cells, a data grid's are a grid's cells (design §13.1, "編集できる表", "a11y").
+        public SemanticsRole CellRole { get; init; } = SemanticsRole.Cell;
+
+        // Whether the cells read which column is the last (IsLast) though the options give no look of a cell: a data grid's look of a
+        // cell is its own (DataGridState).
+        public bool MarksLast { get; init; }
+
+        private static readonly AccessibilityInfo NoColumnGridCell = new() { Role = SemanticsRole.GridCell };
+
         // The tree and the list state of the rows' box.
         private UiTree Tree => _rows.Tree;
 
@@ -83,7 +92,7 @@ public static partial class Primitive
             _cells = new VirtualColumns(rows.List);
             _strings = PrimitiveStrings.Use();
             _ = Effect.Create(() => _columnList = _columns.Get());
-            if (_options.Cell is not null || _options.HeaderCell is not null)
+            if (_options.Cell is not null || _options.HeaderCell is not null || MarksLast)
             {
                 _last = Computed.Create(LastColumn);
                 _meetsEnd = Computed.Create(EndMeetsBox);
@@ -112,7 +121,18 @@ public static partial class Primitive
         // A row of the table: the cells of the columns' range, which it tells apart by the columns' keys, in the row the options' look
         // makes around them (LookRow), with its name (NameRow).
         public Element MakeRow(TKey k, IReadOnlySignal<T> item, IReadOnlySignal<bool> isSelected) =>
-            NameRow(LookRow(Box().VirtualCells(_cells, _columns, ColumnKey, column => MakeCell(column, item)), k, item, isSelected), k, item);
+            MakeRow(k, item, isSelected, column => MakeCell(column, item));
+
+        // A row whose cells a function makes: a data grid's, whose cells it marks as its own (DataGridState).
+        public Element MakeRow(
+            TKey k,
+            IReadOnlySignal<T> item,
+            IReadOnlySignal<bool> isSelected,
+            Func<IReadOnlySignal<TableColumn<T, TColumnKey>>, Element> cell
+        ) => NameRow(LookRow(Box().VirtualCells(_cells, _columns, ColumnKey, cell), k, item, isSelected), k, item);
+
+        // The columns read last, for the handlers, which read no signal.
+        public IReadOnlyList<TableColumn<T, TColumnKey>> ColumnList => _columnList;
 
         // The row TableOptions.Row makes around a row's cells, which is the row (design §13.1, "Table", "The table's looks"); the
         // cells themselves when the options give no look.
@@ -277,6 +297,9 @@ public static partial class Primitive
             return MathF.Abs(RowsStart() + total - offset - viewport) <= EdgeTolerance;
         }
 
+        // Whether the last column's end meets the box's, for a data grid's cells; made with _last.
+        public Computed<bool> MeetsEnd => _meetsEnd!;
+
         // Whether a column is the last, from the one key of the last column that the table keeps.
         public Computed<bool> IsLast(TColumnKey columnKey)
         {
@@ -302,7 +325,7 @@ public static partial class Primitive
         public Element MarkCell(Element cell, TColumnKey columnKey)
         {
             NodeHandle node = cell.Node;
-            _ = Effect.Create(() => Tree.SetPartAccessibility(node, InfoOf(_cellInfo, SemanticsRole.Cell, IndexOfColumn(columnKey, _columns.Get()))));
+            _ = Effect.Create(() => Tree.SetPartAccessibility(node, InfoOf(_cellInfo, CellRole, IndexOfColumn(columnKey, _columns.Get()))));
             return cell;
         }
 
@@ -311,7 +334,12 @@ public static partial class Primitive
         {
             if (index < 0)
             {
-                return role == SemanticsRole.Cell ? Roles.Cell : Roles.ColumnHeader;
+                return role switch
+                {
+                    SemanticsRole.Cell => Roles.Cell,
+                    SemanticsRole.GridCell => NoColumnGridCell,
+                    _ => Roles.ColumnHeader,
+                };
             }
 
             while (made.Count <= index)

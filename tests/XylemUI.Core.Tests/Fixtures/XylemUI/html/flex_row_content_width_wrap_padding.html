@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <script src="../../scripts/gentest/test_helper.js"></script>
+  <link rel="stylesheet" type="text/css" href="../../scripts/gentest/test_base_style.css">
+  <title>
+    A content-sized wrapping row with padding takes the space it wrapped in
+  </title>
+</head>
+<body>
+
+<div id="test-root" style="display: flex; flex-direction: column; align-items: flex-start; width: 200px;">
+  <div style="display: flex; flex-wrap: wrap; padding: 20px;">
+    <div style="width: 100px; height: 10px;"></div>
+    <div style="width: 100px; height: 10px;"></div>
+    <div style="width: 100px; height: 10px;"></div>
+  </div>
+</div>
+
+</body>
+</html>

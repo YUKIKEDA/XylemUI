@@ -136,6 +136,13 @@ internal sealed partial class UiTree
     }
 
     /// <summary>
+    /// Gets or sets the window's own root, which every route of a key or an action ends at, known before the root function runs, when
+    /// <see cref="Root"/> is not set yet; none for a tree without a window. A part of the whole window handles its action there
+    /// wherever the focus is: the command palette's <c>palette::Toggle</c> (design §13.1, "The command palette").
+    /// </summary>
+    internal NodeHandle WindowRoot { get; set; }
+
+    /// <summary>
     /// Gets the animations of the tree's window that are running (design §2.14, "The frame clock").
     /// </summary>
     internal AnimationClock Animations { get; }
@@ -384,8 +391,9 @@ internal sealed partial class UiTree
     internal void SetAccessibility(NodeHandle node, AccessibilityInfo info)
     {
         _a11y.Info[node] = info;
-        Note(_a11y.ExcludedByApp, node, info.Excluded);
+        bool changed = Note(_a11y.ExcludedByApp, node, info.Excluded);
         MarkAccessibility(node);
+        TellExcluded(node, changed);
     }
 
     /// <summary>
@@ -396,8 +404,9 @@ internal sealed partial class UiTree
     internal void SetPartAccessibility(NodeHandle node, AccessibilityInfo info)
     {
         _a11y.Part[node] = info;
-        Note(_a11y.ExcludedByPart, node, info.Excluded);
+        bool changed = Note(_a11y.ExcludedByPart, node, info.Excluded);
         MarkAccessibility(node);
+        TellExcluded(node, changed);
     }
 
     /// <summary>
@@ -422,8 +431,19 @@ internal sealed partial class UiTree
     {
         if (_a11y.Part.Remove(node))
         {
-            _ = _a11y.ExcludedByPart.Remove(node);
+            bool changed = _a11y.ExcludedByPart.Remove(node);
             MarkAccessibility(node);
+            TellExcluded(node, changed);
+        }
+    }
+
+    // A node left out of the accessibility tree, or put back, is an item less or more of its set (a menu's, a radio group's). One that
+    // is in no tree yet is told when it is put in.
+    private void TellExcluded(NodeHandle node, bool changed)
+    {
+        if (changed)
+        {
+            ItemsChanged(Nodes.GetRef(node).Parent);
         }
     }
 
@@ -838,9 +858,9 @@ internal sealed partial class UiTree
 
         if (open)
         {
-            block.Expand();
+            block.OpenAt(node);
         }
-        else
+        else if (block.Anchor == node)
         {
             block.Dismiss();
         }
@@ -1155,7 +1175,7 @@ internal sealed partial class UiTree
     /// </summary>
     internal void PublishLayoutValues()
     {
-        if (_scrollStates.Count == 0 && _layoutSizeStates.Count == 0 && _columns.Count == 0)
+        if (_scrollStates.Count == 0 && _layoutSizeStates.Count == 0 && _columns.Count == 0 && !TrimmedToPublish)
         {
             return;
         }
@@ -1190,6 +1210,11 @@ internal sealed partial class UiTree
                 {
                     PublishLayoutSize(pair.Key, pair.Value);
                 }
+            }
+
+            if (TrimmedToPublish)
+            {
+                PublishTrimmed();
             }
 
             foreach (KeyValuePair<NodeHandle, IVirtualHost> pair in _virtualHosts)
@@ -1416,6 +1441,18 @@ internal sealed partial class UiTree
     /// input, which a virtualized list asks before it takes a row out (design §3.4, "The rows that leave the range").
     /// </summary>
     internal Func<NodeHandle, bool>? HoldsPointer { get; set; }
+
+    /// <summary>
+    /// Gets or sets what takes back the press on a node or one of its descendants, so that its release makes no click: the window's
+    /// input, which a row that takes another item asks (design §3.4, "行を使い回す列").
+    /// </summary>
+    internal Action<NodeHandle>? ForgetPress { get; set; }
+
+    /// <summary>
+    /// Gets the number of times the app's fonts changed (<see cref="MeasureTextAgain"/>): widths of text measured before a change are
+    /// not those after it.
+    /// </summary>
+    internal int FontChanges { get; private set; }
 
     /// <summary>
     /// Returns the virtualized list whose box a node is, or <see langword="null"/>.
@@ -1742,6 +1779,7 @@ internal sealed partial class UiTree
     /// </summary>
     internal void MeasureTextAgain()
     {
+        FontChanges++;
         MeasureTextAgainCore();
     }
 
@@ -2344,8 +2382,50 @@ internal sealed partial class UiTree
         if (input.WindowControl != area)
         {
             input.WindowControl = area;
+            if (input.IsWindowButton)
+            {
+                NoteWindowButton(node);
+            }
+
             Invalidation.Invalidate(this, node, ChangeKind.Color);
         }
+    }
+
+    /// <summary>
+    /// Gets the nodes marked as the window's minimize, maximize, and close buttons, in the order they were marked; some may be gone or
+    /// marked otherwise since. <see langword="null"/> for a tree that never had one.
+    /// </summary>
+    internal List<NodeHandle>? WindowButtons { get; private set; }
+
+    // Notes a button of the window, and lets go of those that are gone: a title bar made again and again keeps no more than its own.
+    private void NoteWindowButton(NodeHandle node)
+    {
+        WindowButtons ??= [];
+        for (int i = WindowButtons.Count - 1; i >= 0; i--)
+        {
+            if (!Nodes.IsAlive(WindowButtons[i]) || WindowButtons[i] == node)
+            {
+                WindowButtons.RemoveAt(i);
+            }
+        }
+
+        WindowButtons.Add(node);
+    }
+
+    /// <summary>
+    /// Returns the top node above a node, or the node itself: the window's root, a popup's root, or the top of what is in no window.
+    /// </summary>
+    /// <param name="node">The node, which is alive.</param>
+    /// <returns>The top node.</returns>
+    internal NodeHandle TopOf(NodeHandle node)
+    {
+        NodeHandle top = node;
+        for (NodeHandle at = node; !at.IsNone; at = Nodes.GetRef(at).Parent)
+        {
+            top = at;
+        }
+
+        return top;
     }
 
     /// <summary>
@@ -2491,7 +2571,8 @@ internal sealed partial class UiTree
     }
 
     /// <summary>
-    /// Adds a handler of an action to a node (design §7, "Shortcuts and actions"). The node writes no hit region for it.
+    /// Adds a handler of an action to a node (design §7, "Shortcuts and actions"). The node writes no hit region for it. The
+    /// action's group of default rows and actions is registered with it (<see cref="IAction.RegisterGroup"/>).
     /// </summary>
     /// <typeparam name="TAction">The type of the action.</typeparam>
     /// <param name="node">The node.</param>
@@ -2509,6 +2590,10 @@ internal sealed partial class UiTree
         where TAction : class, IAction
     {
         ArgumentNullException.ThrowIfNull(handler);
+
+        // A handler of a part's action brings the part's group, its actions and default rows, the first time (design §7, "アプリが受ける
+        // 部品の動作"); later it reads one static field.
+        TAction.RegisterGroup();
         InputOf(node).Add(new ActionHandlerEntry<TAction>(phase, handler, Scope.CurrentRef, derived, can));
         Actions.RouteChanged(node);
     }
@@ -3085,6 +3170,7 @@ internal sealed partial class UiTree
         // (row KM3). The readers are told last, when the links are whole: one that runs in the middle walks a tree whose
         // parent does not list the child yet. So in InsertAfter, DetachChildren, and Detach.
         Actions.LinkChanged(child);
+        ItemsChanged(parent);
         NoteAttached(child);
         GroupSubtreeJoined(child);
     }
@@ -3156,6 +3242,7 @@ internal sealed partial class UiTree
         TextStyleAttached(parent, child);
         Invalidation.MarkChildrenChanged(this, parent);
         Actions.LinkChanged(child);
+        ItemsChanged(parent);
         NoteAttached(child);
         GroupSubtreeJoined(child);
     }
@@ -3260,6 +3347,7 @@ internal sealed partial class UiTree
         if (!told.IsNone)
         {
             Actions.LinkChanged(told);
+            ItemsChanged(parent);
         }
     }
 
@@ -3390,6 +3478,11 @@ internal sealed partial class UiTree
         ref UiNode changed = ref Nodes.GetRef(node);
         bool hides = style.Hidden && !changed.Layout.Style.Hidden;
         bool orderChanges = style.Hidden != changed.Layout.Style.Hidden;
+        if (orderChanges)
+        {
+            NoteTrimmedSubtreeChanged();
+        }
+
         changed.Layout.Style = style;
         changed.Layout.UsesPercentOfParentWidth = style.UsesPercentOfParentWidth;
         changed.Layout.UsesPercentOfParentHeight = style.UsesPercentOfParentHeight;
@@ -3422,6 +3515,7 @@ internal sealed partial class UiTree
         if (orderChanges)
         {
             Actions.OrderChanged();
+            ItemsChanged(parent);
         }
     }
 
@@ -3697,6 +3791,7 @@ internal sealed partial class UiTree
         input.Invisible = invisible;
         Invalidation.Invalidate(this, node, ChangeKind.Color);
         Actions.OrderChanged();
+        ItemsChanged(Nodes.GetRef(node).Parent);
 
         // The focus goes where it goes from a removed node: nowhere, so the keys go to the root and the next Tab starts from the first
         // node (design §7, "Removed, hidden, or disabled").
@@ -3835,6 +3930,7 @@ internal sealed partial class UiTree
 
         n.OverflowHidden = false;
         Actions.LinkChanged(node);
+        ItemsChanged(parent);
     }
 
     // Frees a node and its subtree, children first. The links are read before each slot is freed (design §2.5).
@@ -3867,6 +3963,8 @@ internal sealed partial class UiTree
         {
             sizeState.Detach();
         }
+
+        FreeTrimmed(node, Nodes.GetRef(node).Text);
 
         FreeOverflow(node);
         if (_focusSignals.Count > 0)
@@ -3919,6 +4017,11 @@ internal sealed partial class UiTree
         if (_a11y.Places.Count > 0)
         {
             _ = _a11y.Places.Remove(node);
+        }
+
+        if (_itemSets is { Count: > 0 })
+        {
+            _ = _itemSets.Remove(node);
         }
 
         if (_watchers.Map.Count > 0)
@@ -4083,17 +4186,8 @@ internal sealed partial class UiTree
 
     // The accessibility information of the tree's nodes and the tree made from it (design §4.4.1).
     // Adds a node to a set of the excluded nodes, or takes it out.
-    private static void Note(HashSet<NodeHandle> excluded, NodeHandle node, bool isExcluded)
-    {
-        if (isExcluded)
-        {
-            _ = excluded.Add(node);
-        }
-        else if (excluded.Count > 0)
-        {
-            _ = excluded.Remove(node);
-        }
-    }
+    private static bool Note(HashSet<NodeHandle> excluded, NodeHandle node, bool isExcluded) =>
+        isExcluded ? excluded.Add(node) : excluded.Count > 0 && excluded.Remove(node);
 
     // The watchers of the nodes, and the lists they are read into before they run.
     private sealed class NodeWatchers
