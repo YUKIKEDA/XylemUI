@@ -3781,6 +3781,37 @@ Rejected:
   - 描く時にアプリのコールバックを呼んでテクスチャを受け取る（案 a。Flutter の Windows の GPU サーフェスは、描く時に望む大きさを渡してアプリのコールバックを呼ぶ（`engine/src/flutter/shell/platform/common/public/flutter_texture_registrar.h` 120〜127 行目））（XylemUI では描くのは UI スレッドなので、アプリのコールバックの時間と割り当てが UI のフレームに入り、XylemUI が測れない。コールバックが待つと「UI のフレームはアプリを待たない」（設計書 §5.0.5）と食い違う。Grill の 13 巡目、Issue #931）
   - 完了の知らせを更新ごとの `Task` で返す（Avalonia の形）（毎フレーム割り当てる（`perf.mdc`）。プールしたコールバックか世代の数にする。同じ Grill）
 
+Decision（行 XS1 の公開の形、Issue #1754 の[オーナーの決定 6 件](https://github.com/YUKIKEDA/XylemUI/issues/1754#issuecomment-7992584463)）:
+  持ち主の型は `ExternalSurface`、要素は `ExternalSurfaceView`。使い終わりは、「更新」が返す番号と、読むだけの番号で伝える。取り込み（`Import`）は、どのスレッドからでも呼べる 3 つ目の例外にする。GPU の喪失は、作り直しの後に UI スレッドで `Lost` の関数を 1 回呼んで伝え、その前に来た「更新」は捨てる。フレームに合わせて呼ぶ口は、1 つの型 `FrameCallback`（`Start`・`Stop`・`RequestNext`）にする。`FrameCallback` は動きを減らす設定で止めず、設定をアプリが読めるようにする。
+
+Reason:
+  アプリのコードの時間を XylemUI の仕事に入れず、フレームごとの割り当てを 0 にし、アプリの間違いでない出来事を例外にしない（設計書 §5.0.5「公開の形」）。
+
+Rejected:
+  - 要素を `Texture`、持ち主を `TextureSource` にする（Flutter の部品の名前。アプリの描画エンジンが持つ `Texture` という型と、名前がぶつかりやすい）
+  - 使い終わるたびに、アプリの関数を呼ぶ（Flutter の画素のバッファの形、`engine/src/flutter/shell/platform/common/public/flutter_texture_registrar.h` 63〜66 行目。XylemUI のスレッドの上でアプリのコードが動き、その間、次の仕事が止まる）
+  - 取り込みを UI スレッドだけにする（大きさが変わるたびに、アプリが UI スレッドへ仕事を回して待つ。その間、引き伸ばした古い絵が長く出る）
+  - 喪失を `IsLost` の状態と、「更新」の例外で伝える（Avalonia 12.1.4 の `CompositionExternalMemory.cs` 57 行目と `Server/ServerCompositionDrawingSurface.cs` 28〜32 行目。受け忘れたアプリが、描くスレッドの例外で落ちる）
+  - フレームに合わせて呼ぶ口を、ずっと呼ぶ `Ticker` と 1 回だけの `RequestFrame(関数)` の 2 つに分ける（Flutter と Avalonia の形。関数をその場で書くと、呼ぶたびに割り当てる）
+  - 動きを減らす設定で、ずっと呼ぶ形を止める（3D の操作や動画まで止まる）
+  - 大きさの指定が無い部品を、最初に届いた絵の大きさにする（アプリは部品の大きさを読んで絵を作るので、互いに待つ。https://github.com/YUKIKEDA/XylemUI/issues/1754#issuecomment-7998032378 ）
+  - 閉じた後に来た「更新」を例外にする（閉じる順番が少しずれただけで、アプリの描くスレッドが落ちる。https://github.com/YUKIKEDA/XylemUI/issues/1754#issuecomment-7998033253 ）
+  - 違うアダプターのテクスチャを、例外にせず何も出さない（絵が出ない理由が、ログを見ないと分からない。https://github.com/YUKIKEDA/XylemUI/issues/1754#issuecomment-7998034011 ）
+  - 1 つの `ExternalSurface` を 1 か所だけに出す（写しと鍵のやり取りが、場所の数だけ増える。https://github.com/YUKIKEDA/XylemUI/issues/1754#issuecomment-7998035079 ）
+  - 動きを減らす設定を `SystemAppearance` に足す（テーマが色を選ぶために読む値なので、動きの設定の変化が色を読む側にも伝わる。https://github.com/YUKIKEDA/XylemUI/issues/1754#issuecomment-7998163725 ）
+  - `Lost` に新しいアダプターの LUID を付ける（`AdapterLuid` と、同じ番号を読む所が 2 つになる。https://github.com/YUKIKEDA/XylemUI/issues/1754#issuecomment-7998165609 ）
+  - 絵を渡す関数の名前を `Present` にする（DirectX の `Present` は描いた絵を画面に出す。ここでは途中の絵を飛ばす。https://github.com/YUKIKEDA/XylemUI/issues/1754#issuecomment-7998167835 ）
+  - 描くスレッドが読む値を、1 つの関数でまとめて返す（見えているかと大きさは、別々に使う。少し古い組み合わせを読んでも、次のフレームで直る。https://github.com/YUKIKEDA/XylemUI/issues/1754#issuecomment-7998169389 ）
+  - 新しい組を取り込んだ時に、前の組を自動で手放す（使う物をいつもまとめて渡すことになり、1 枚ずつ増やしたり減らしたりできない。https://github.com/YUKIKEDA/XylemUI/issues/1754#issuecomment-8000148799 ）
+  - 喪失の直後の取り込みを、専用の例外にする（WinUI の `SurfaceImageSource` は `E_SURFACE_CONTENTS_LOST` を返す。正しいアプリでも起きることなので、取り込みのたびに例外を受けるコードが要る。https://github.com/YUKIKEDA/XylemUI/issues/1754#issuecomment-8000150515 ）
+  - 「新しいフレーム」の知らせを、「更新」とは別の関数にする（絵を渡さずに知らせだけを送る場面が無く、知らせを忘れると絵が出ない。https://github.com/YUKIKEDA/XylemUI/issues/1754#issuecomment-8000152528 ）
+  - フレームを描く間、鍵を持ってアプリのテクスチャを直に読む（休まず描く重いアプリで、UI のフレームが 402〜425 ms 遅れた。`docs/benchmarks/xs1-external-surface.md`）
+  - UI のフレームの始めに写し、GPU の描画の終わりはアプリが待つ（Avalonia に近い形。GPU のメモリーは絵 1 枚分で済み、遅れも小さい。待ち忘れたアプリでは、UI のフレームが 20〜21 ms になる。https://github.com/YUKIKEDA/XylemUI/pull/1792#issuecomment-8013755154 ）
+  - 1 枚だけを渡し、後は「描いた」と知らせるだけの形を別に足す（Flutter の形。使い方が 2 通りになる。https://github.com/YUKIKEDA/XylemUI/pull/1792#issuecomment-8013755616 ）
+  - 放した物を「更新」に渡した時、何もせずに捨てる（絵が更新されないだけなので、作者が間違いに気づきにくい。https://github.com/YUKIKEDA/XylemUI/pull/1792#issuecomment-8013756036 ）
+  - 画面の倍率を、窓の倍率を読む別の口で渡す（Avalonia の `TopLevel.RenderScaling`、Flutter の `devicePixelRatio`。絵の大きさと倍率が別々に届き、描くスレッドが読む口も別に要る。https://github.com/YUKIKEDA/XylemUI/issues/1754#issuecomment-8014649243 ）
+  - 描くテストで、写しの終わりをテストのコードが待つ（待つコードが各テストに要り、忘れると、絵が出るかどうかが回によって変わる。https://github.com/YUKIKEDA/XylemUI/issues/1754#issuecomment-8014651253 ）
+
 ---
 
 ## ローカライズ

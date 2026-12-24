@@ -37,6 +37,8 @@
 
 **1 回の反復（P02a の Grill、Issue #456）:** UI キューを空にする。予約したフレームがあれば、時計を 1 フレーム分（`HeadlessOptions.FrameInterval`、既定 1/60 秒）進めて 1 フレーム回す。無ければ、次のタイマーの時刻まで時計を飛ばしてそのタイマーを動かす（GPUI の `advance_clock_to_next_timer` と同じ。zed v1.25.3 の `crates/scheduler/src/test_scheduler.rs` 442〜449 行目）。どちらも無く UI キューも空なら静止とする。上限を超えたら `InvalidOperationException` を投げ、残っている待ちの種類を書く。時間を決めて進める `Pump(TimeSpan)` も出す（Flutter の `pump(duration)`、`flutter_test` 3.47.8 の `lib/src/binding.dart` 2249〜2265 行目）。
 
+**`FrameCallback`（行 XS1、§5.0.5。提案、オーナーの確認待ち）:** `Start` した `FrameCallback` は、`Stop` まで次のフレームを予約し続ける。そのため `PumpAndSettle` は静止にならず、反復の上限で失敗する。無限アニメーションと同じ扱いで、テストは `Pump(TimeSpan)` を使う。Flutter の `pumpAndSettle` も、終わらない時計があると例外になる（3.47.8 の `packages/flutter_test/lib/src/widget_tester.dart` 717 行目）。
+
 **終わりの検査:** `DisposeAsync` のとき、予約したフレームかタイマーが残っていればテストを失敗させる（Flutter の「A Timer is still pending」と同じ。`lib/src/binding.dart` 2543 行目）。止め忘れたタイマーは、別のテストの時計を動かすためである。点滅するキャレットはタイマーを持ち続けるので、`HeadlessApp` の既定では点滅させない（`HeadlessOptions.CaretBlink`、§4.9）。無限に繰り返すアニメーションの画像もタイマーを持ち続けるので、既定では再生せず、最初のフレームを出す（`HeadlessOptions.ImageAnimation`、既定は false、§5.0.4「アニメーション」の「ヘッドレス」、行 IM1 の 3c）。
 
 **隠した窓（行 IM1 の 3b、§2.11「隠した窓と最小化した窓のフレーム」）:** `SetVisible(false)`（§12.4）の後は、フレームを頼んでも予約されない。隠す前に予約されていたフレームは、次の反復で回り、何もせずに戻る。遷移の途中で隠すと、アニメーションの一覧（上の 2 つ目）は空にならない。`PumpAndSettle` は、一覧を、それが予約するフレームを通して見ているので、隠した窓では一覧が残っていても静止とする。予約したフレームもタイマーも残らないので、終わりの検査も通る。`SetVisible(true)` で、覚えていたフレームが予約され、次の `PumpAndSettle` が一覧を空になるまで回す。
