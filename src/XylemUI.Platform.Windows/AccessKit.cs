@@ -34,6 +34,9 @@ internal static unsafe partial class AccessKit
     /// <summary><c>ACCESSKIT_ROLE_MENU_ITEM</c>.</summary>
     public const byte RoleMenuItem = 11;
 
+    /// <summary><c>ACCESSKIT_ROLE_GENERIC_CONTAINER</c>: left out of what assistive technology sees, its children are not.</summary>
+    public const byte RoleGenericContainer = 14;
+
     /// <summary><c>ACCESSKIT_ROLE_CHECK_BOX</c>.</summary>
     public const byte RoleCheckBox = 15;
 
@@ -455,6 +458,11 @@ internal static unsafe partial class AccessKit
     [LibraryImport(Library, EntryPoint = "accesskit_node_set_busy")]
     public static partial void NodeSetBusy(nint node);
 
+    /// <summary>Leaves a node out with its subtree (<c>accesskit_node_set_hidden</c>).</summary>
+    /// <param name="node">The node.</param>
+    [LibraryImport(Library, EntryPoint = "accesskit_node_set_hidden")]
+    public static partial void NodeSetHidden(nint node);
+
     /// <summary>Marks a dialog modal (<c>accesskit_node_set_modal</c>).</summary>
     /// <param name="node">The node.</param>
     [LibraryImport(Library, EntryPoint = "accesskit_node_set_modal")]
@@ -682,6 +690,11 @@ internal static unsafe partial class AccessKit
     /// <returns>The update, which the adapter then owns.</returns>
     [LibraryImport(Library, EntryPoint = "accesskit_tree_update_with_capacity_and_focus")]
     public static partial nint TreeUpdateWithCapacityAndFocus(nuint capacity, ulong focus);
+
+    /// <summary>Frees a tree update that no adapter took, as the tests' (<c>accesskit_tree_update_free</c>).</summary>
+    /// <param name="update">The update.</param>
+    [LibraryImport(Library, EntryPoint = "accesskit_tree_update_free")]
+    public static partial void TreeUpdateFree(nint update);
 
     /// <summary>Puts a node into a tree update, which then owns it (<c>accesskit_tree_update_push_node</c>).</summary>
     /// <param name="update">The update.</param>
