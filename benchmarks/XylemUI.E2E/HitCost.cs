@@ -8,9 +8,18 @@ namespace XylemUI.E2E;
 // rectangle, and testing a point against 1,000, in the worst case where no region holds it and every one is tried. Each is timed
 // with the regions outside every scope, with round corners and square ones (row HT1), and inside a rotation and a rounded clip,
 // where the test inverts the state's transform.
+//
+// Last, where the time of a test goes: the 10,000 boxes of the nchittest scene, without its window, and a point of the bar above
+// them, which none holds.
+//   walk     the entries read from the last to the first, one field of each
+//   edges    the walk with the point compared with each entry's four edges, the trial of row TB1 (PR #1077), whose answers on an edge
+//            are not the renderer's
+//   product  DisplayList.HitTest
 internal static class HitCost
 {
     private const int Regions = 1_000;
+    private const int Columns = 100;
+    private const int Rows = 100;
 
     public static int Run()
     {
@@ -39,7 +48,69 @@ internal static class HitCost
             }
         }
 
+        WriteGrid(list);
+        var point = new Vector2(10.5f, 16.5f);
+        int found = 0;
+        report.Number("us_grid_walk_p50", Median(21, () => TimeTests(() => found += Walk(list.HitEntries))));
+        report.Number("us_grid_edges_p50", Median(21, () => TimeTests(() => found += InEdges(list.HitEntries, point))));
+        report.Number("us_grid_product_p50", Median(21, () => TimeTests(() => found += list.HitTest(10, 16) == default ? 0 : 1)));
+        if (found != 0)
+        {
+            throw new InvalidOperationException("A point above every box hit one, or a box is in a scope.");
+        }
+
         return 0;
+    }
+
+    // The microseconds of one of 100 tests, each long enough that the call of the delegate does not count.
+    private static double TimeTests(Action test)
+    {
+        long start = Stopwatch.GetTimestamp();
+        for (int i = 0; i < 100; i++)
+        {
+            test();
+        }
+
+        return Stopwatch.GetElapsedTime(start).TotalMicroseconds / 100;
+    }
+
+    // The entries inside a scope: none, so the loop reads each one and does nothing else.
+    private static int Walk(ReadOnlySpan<HitTestEntry> entries)
+    {
+        int scoped = 0;
+        for (int i = entries.Length - 1; i >= 0; i--)
+        {
+            if (entries[i].State >= 0)
+            {
+                scoped++;
+            }
+        }
+
+        return scoped;
+    }
+
+    private static int InEdges(ReadOnlySpan<HitTestEntry> entries, Vector2 point)
+    {
+        for (int i = entries.Length - 1; i >= 0; i--)
+        {
+            ref readonly HitTestEntry entry = ref entries[i];
+            if (entry.State >= 0 || !(point.X < entry.Left || point.X >= entry.Right || point.Y < entry.Top || point.Y >= entry.Bottom))
+            {
+                return 1;
+            }
+        }
+
+        return 0;
+    }
+
+    // The boxes of the nchittest scene (NcHitTestCost), below its bar.
+    private static void WriteGrid(DisplayList list)
+    {
+        list.Reset(1);
+        for (int i = 0; i < Rows * Columns; i++)
+        {
+            list.HitRegion(new NodeHandle(i + 1, 1), i % Columns * 8, 32 + (i / Columns * 5), 7, 4, default);
+        }
     }
 
     // The nanoseconds of `frames` frames of regions, after as many unmeasured.
