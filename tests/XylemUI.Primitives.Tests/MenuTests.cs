@@ -526,7 +526,7 @@ public sealed class MenuTests
     /// - Touch it at (50, 25); advance 500 ms; read whether a drag runs; advance 500 ms; settle; read whether a drag runs and the
     ///   menus; lift the touch; Esc; settle.
     /// - Touch it at (50, 25); advance 500 ms; move the touch to (100, 25); advance 600 ms; settle; read whether a drag runs and the
-    ///   menus; lift the touch.
+    ///   menus; lift the touch; settle.
     ///
     /// Expected:
     /// - A drag at 500 ms; at 1,000 ms no drag and one menu. Then a drag after the move and still one menu.
@@ -566,6 +566,7 @@ public sealed class MenuTests
         _ = app.PumpAndSettle();
         (bool Drag, int Menus) moved = (app.Input.Dragging, opened);
         Touch(app, PointerInputKind.Up, 100, 25);
+        _ = app.PumpAndSettle();
 
         Assert.Equal((true, (false, 1), (true, 1)), (dragAtHalf, atOne, moved));
     }
