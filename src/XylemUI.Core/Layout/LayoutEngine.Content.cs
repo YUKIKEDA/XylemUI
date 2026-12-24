@@ -74,7 +74,8 @@ internal static partial class LayoutEngine
                 key.Parent,
                 key.Available,
                 key.SizingMode,
-                axis
+                axis,
+                key.KnownHeightIsContentSize
             );
             Size now = Compute(tree, handle, in input, commit: false);
             bool width = axis == RequestedAxis.Vertical || now.Width == size.Width;

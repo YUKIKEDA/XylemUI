@@ -36,6 +36,9 @@ internal enum TabOverviewStep
 /// </summary>
 public abstract class TabOverviewAction : IAction
 {
+    /// <inheritdoc/>
+    static void IAction.RegisterGroup() => PrimitiveGroups.TabOverview();
+
     /// <summary>
     /// Initializes a new instance of the <see cref="TabOverviewAction"/> class.
     /// </summary>

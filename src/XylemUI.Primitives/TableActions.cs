@@ -7,6 +7,9 @@ namespace XylemUI.Primitives;
 /// </summary>
 public abstract class TableAction : IAction
 {
+    /// <inheritdoc/>
+    static void IAction.RegisterGroup() => PrimitiveGroups.Table();
+
     /// <summary>
     /// Initializes a new instance of the <see cref="TableAction"/> class.
     /// </summary>

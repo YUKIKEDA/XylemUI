@@ -69,7 +69,9 @@ internal static partial class LayoutEngine
         }
 
         Span<long> written = pairs[..count];
-        written.Sort();
+
+        // The comparison is given, since under NativeAOT a Sort without one makes a delegate at each call.
+        written.Sort(static (a, b) => a.CompareTo(b));
         int unique = 0;
         for (int i = 0; i < written.Length; i++)
         {
