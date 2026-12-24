@@ -922,11 +922,11 @@ public sealed partial class AccessibilityTests
     /// - A group "owner", ten buttons it owns in a box, and a text of a fixed size after them; the tree made.
     ///
     /// Steps:
-    /// - Change the text, and settle, three times; count the updates that read the owners. Hide the box; settle; count again. Compare the
+    /// - Change the text, and settle, twice; count the updates that read the owners. Hide the box; settle; count again. Compare the
     ///   tree with one made from scratch each time.
     ///
     /// Expected:
-    /// - None for the third change of the text (the first two follow the making of the tree, which has the owners read again); one more
+    /// - None for the second change of the text (the first follows the making of the tree, which has the owners read again); one more
     ///   for the box. The trees are the same. Before the fix, each update read them all.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
@@ -945,12 +945,11 @@ public sealed partial class AccessibilityTests
         _ = app.PumpAndSettle();
         AccessibilityTree tree = app.AccessibilityTree();
 
-        // The first change finds the nodes around those owned, and the second reads the owners once more, by the states the first wrote.
+        // The first change finds the nodes around those owned.
         Set("b");
-        Set("c");
 
         int before = tree.OwnersRead;
-        Set("d");
+        Set("c");
         Assert.Equal(before, tree.OwnersRead);
 
         LayoutStyle style = app.Tree.Nodes.GetRef(box.Node).Layout.Style;
@@ -1023,6 +1022,111 @@ public sealed partial class AccessibilityTests
         _ = app.PumpAndSettle();
         AssertSameAsATreeMadeFromScratch(app);
         Assert.Same(tree.Root, tree.Find(x.Node)!.Parent);
+    }
+
+    /// <summary>
+    /// A box that holds an owner takes the nodes owned back when it is put under another parent, and lets them go when that parent is
+    /// hidden: the nodes around the owner are those it has now, not those it had.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Boxes "a" and "b"; in a, a box that holds a group "owner"; a button "x" the group owns; a text after them; the tree made.
+    ///
+    /// Steps:
+    /// - Take the box out of a; settle; change the text; settle. Put the box into b; settle; read x's parent. Hide b; settle; read it
+    ///   again. Compare the tree with one made from scratch each time.
+    ///
+    /// Expected:
+    /// - x under the owner, then under the window; the trees the same.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task OwnerPutUnderAnotherParent_TakesTheNodeAndFollowsThatParent()
+    {
+        Signal<string> text = Signal.Create("one");
+        Element a = default;
+        Element b = default;
+        Element box = default;
+        Element owner = default;
+        Element x = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+        {
+            owner = Named("owner", SemanticsRole.Group);
+            box = Box(owner);
+            a = Box(box);
+            b = Box();
+            x = Named("x", SemanticsRole.Button).AccessibleOwner(Signal.Create(owner));
+            return Column(a, b, x, Box(Elements.Text(() => text.Get()).Width(50).Height(20)));
+        });
+        _ = app.PumpAndSettle();
+        AccessibilityTree tree = app.AccessibilityTree();
+
+        app.Tree.DetachChildren(a.Node);
+        Settle();
+        text.Set("two");
+        Settle();
+
+        app.Tree.AppendChild(b.Node, box.Node);
+        Settle();
+        Assert.Same(tree.Find(owner.Node), tree.Find(x.Node)!.Parent);
+
+        LayoutStyle style = app.Tree.Nodes.GetRef(b.Node).Layout.Style;
+        app.Tree.SetStyle(b.Node, style with { Hidden = true });
+        Settle();
+        Assert.Same(tree.Root, tree.Find(x.Node)!.Parent);
+
+        void Settle()
+        {
+            _ = app.PumpAndSettle();
+            AssertSameAsATreeMadeFromScratch(app);
+        }
+    }
+
+    /// <summary>
+    /// An owner that becomes a combo box the user types in, whose node holds no others, lets the node it owns go in the same update, and
+    /// takes it again when it is one no more.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A combo box "owner" that a part makes, and a button "x" it owns; the tree made.
+    ///
+    /// Steps:
+    /// - Give the part's information the state Editable; settle; read x's parent. Take the state away; settle; read it again. Compare the
+    ///   tree with one made from scratch each time.
+    ///
+    /// Expected:
+    /// - x under the window, then under the owner; the trees the same.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task OwnerThatBecomesEditable_LetsTheNodeGoAtOnce()
+    {
+        Element owner = default;
+        Element x = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+        {
+            owner = Box().Width(50).Height(20);
+            Make(AccessibilityStates.None);
+            x = Named("x", SemanticsRole.Button);
+            return Column(owner, x.AccessibleOwner(Signal.Create(owner)));
+        });
+        _ = app.PumpAndSettle();
+        AccessibilityTree tree = app.AccessibilityTree();
+
+        foreach (AccessibilityStates states in new[] { AccessibilityStates.Editable, AccessibilityStates.None })
+        {
+            Make(states);
+            _ = app.PumpAndSettle();
+
+            AssertSameAsATreeMadeFromScratch(app);
+            Assert.Same(states == AccessibilityStates.None ? tree.Find(owner.Node) : tree.Root, tree.Find(x.Node)!.Parent);
+        }
+
+        void Make(AccessibilityStates states) =>
+            owner.Tree!.SetPartAccessibility(
+                owner.Node,
+                new AccessibilityInfo { Role = SemanticsRole.ComboBox, Name = "owner", PartStates = states }
+            );
     }
 
     /// <summary>
