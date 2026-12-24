@@ -590,6 +590,13 @@ public static class Scope
             Scopes.GetRef(scope).TrackerId = ScopeTracker.Add(owner, effect is not null, !parent.IsNone);
         }
 
+        // The key a hot reload finds the scope's signals by (design §2.13); an effect's scope has none. A NativeAOT publish leaves
+        // this out (KeptSignals.IsActive is false there).
+        if (KeptSignals.IsActive && effect is null)
+        {
+            HotReloadKeys.Made(scope, parent, owner);
+        }
+
         return scope;
     }
 
@@ -628,6 +635,11 @@ public static class Scope
         if (final.TrackerId != 0)
         {
             ScopeTracker.Remove(final.TrackerId);
+        }
+
+        if (KeptSignals.IsActive)
+        {
+            HotReloadKeys.Freed(scope);
         }
 
         Scopes.Free(scope);

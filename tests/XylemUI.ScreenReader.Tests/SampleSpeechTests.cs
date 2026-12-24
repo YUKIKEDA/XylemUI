@@ -795,11 +795,11 @@ public sealed class SampleSpeechTests
     ///   twice.
     ///
     /// Expected:
-    /// - F10 reads "File" collapsed; its parent is the menu bar. The open "File" reads New, then Open; Escape back on the bar reads
-    ///   "File" collapsed; Right reads "表示(V)" collapsed; its menu reads 折り返し(W) as a check box not checked, then 太字(B) as one
-    ///   checked. A Japanese title keeps the "(V)" it draws, as Win32's menus read it; an item that opens a menu is collapsed while
-    ///   its menu is closed, as WinUI's MenuBarItem, which offers ExpandCollapse, and as every popup's anchor (design §4.4.1,
-    ///   "Expandable anchors").
+    /// - F10 reads "File" collapsed; its parent is the menu bar. The open "File" reads New, then Open, each with its place among the 4
+    ///   items (the separator does not count); Escape back on the bar reads "File" collapsed; Right reads "表示(V)" collapsed; its menu
+    ///   reads 折り返し(W) as a check box not checked, 1 of 2, then 太字(B) as one checked, 2 of 2. A Japanese title keeps the "(V)" it
+    ///   draws, as Win32's menus read it; an item that opens a menu is collapsed while its menu is closed, as WinUI's MenuBarItem, which
+    ///   offers ExpandCollapse, and as every popup's anchor (design §4.4.1, "Expandable anchors").
     ///
     /// NVDA says nothing of a menu bar the focus enters, in any app: NVDAObject.event_focusEntered cancels the speech and returns
     /// for the roles menu bar, popup menu and menu item (nvaccess/nvda@41a081d3, release-2026.3.2,
@@ -829,12 +829,12 @@ public sealed class SampleSpeechTests
 
         log.AssertSaid(chosen, "File 折りたたみ", "File collapsed");
         log.AssertSaid(bar, "メニューバー", "menu bar");
-        log.AssertSaid(opened, "New");
-        log.AssertSaid(open, "Open");
+        log.AssertSaid(opened, "New 1の4", "New 1 of 4");
+        log.AssertSaid(open, "Open 2の4", "Open 2 of 4");
         log.AssertSaid(back, "File 折りたたみ", "File collapsed");
         log.AssertSaid(view, "表示(V) 折りたたみ", "表示(V) collapsed");
-        log.AssertSaid(wrap, "折り返し(W) チェックボックス チェックなし", "折り返し(W) check box not checked");
-        log.AssertSaid(bold, "太字(B) チェックボックス チェック", "太字(B) check box checked");
+        log.AssertSaid(wrap, "折り返し(W) チェックボックス チェックなし 1の2", "折り返し(W) check box not checked 1 of 2");
+        log.AssertSaid(bold, "太字(B) チェックボックス チェック 2の2", "太字(B) check box checked 2 of 2");
     }
 
     /// <summary>
@@ -929,6 +929,47 @@ public sealed class SampleSpeechTests
         string barStart = log.InLocale("水平 スクロールバー", "Horizontal scroll bar");
         Assert.True(log[bar].Any(said => said.StartsWith(barStart, StringComparison.Ordinal)), $"The scroll bar is not read after the roots.\n{log}");
         log.AssertSaid(end, "次のオブジェクトがありません", "No next");
+    }
+
+    /// <summary>
+    /// Row B2b's Fluent cascader is a combo box named by the path chosen; Down opens its columns, a tree whose items are read with
+    /// their level and place, and Esc closes them with the value kept and the focus back on the box.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/Columns, whose cascader after the column view has the value Music / Albums.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Tab past the column view to the cascader; press Down; press Escape.
+    ///
+    /// Expected:
+    /// - The box: a collapsed combo box named "Music / Albums".
+    /// - Down: the item Albums, level 2, 1 of 2, in a tree view.
+    /// - Escape: the collapsed combo box "Music / Albums" again.
+    ///
+    /// Albums is the selected row of its column, since the columns open on the path chosen; NVDA says nothing of the state of a
+    /// focused selected tree item and "not selected" for one that is not, as the column view's case reads its path rows, so the
+    /// expected words have neither. ColumnsSampleTests checks the state itself.
+    /// </remarks>
+    /// <param name="locale">The run's locale.</param>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void Cascader_OpenedWithTheKeys_ReadsTheBoxAndTheItems(string locale)
+    {
+        var keys = new KeySteps();
+        _ = keys.Add("tab");
+        int box = keys.Add("tab");
+        int open = keys.Add("down");
+        int closed = keys.Add("escape");
+
+        SpeechLog log = NvdaRun.Run("Columns", locale, keys.Text);
+
+        log.AssertSaid(box, "Music / Albums コンボボックス 折りたたみ", "Music / Albums combo box collapsed");
+        log.AssertSaid(open, "ツリービュー", "tree view");
+        log.AssertSaid(open, "レベル2 Albums 1の2", "level 2 Albums 1 of 2");
+        log.AssertSaid(closed, "Music / Albums コンボボックス 折りたたみ", "Music / Albums combo box collapsed");
     }
 
     /// <summary>
@@ -1572,13 +1613,14 @@ public sealed class SampleSpeechTests
     ///
     /// Steps:
     /// - Press Shift+Tab twice, to the time picker's last segment, and once more, to the date picker's field.
-    /// - Press Enter, which opens the popup at its first column; press Down, then Right to the next column; press Escape.
+    /// - Press Enter, which opens the popup at its first column; press Down, then Right to the next column; press End, which jumps past
+    ///   every row made; press Escape.
     ///
     /// Expected:
     /// - The group Time and its minutes, a spin button at 05; the button Date with "2000年 1月 5日" ("January 5 2000").
     /// - The dialog "日付の選択" ("Select date") and its first column, a list: 年 in ja, Month in en, with its value, 2000年 or
     ///   January; Down reads the row reached, 2001年 or February; Right reads the next column's list, 月 or Day, with its value, 1月 or
-    ///   5; Escape reads the button with its value, which has not changed.
+    ///   5; End reads the column's last row, 12月 or 31; Escape reads the button with its value, which has not changed.
     /// - Each row is read with its place in one cycle of its column and the count of the cycle: 12 months, 31 days, and the 201 years
     ///   from 100 before today's to 100 after.
     /// </remarks>
@@ -1595,6 +1637,7 @@ public sealed class SampleSpeechTests
         _ = keys.Add("wait:400");
         int down = keys.Add("down");
         int next = keys.Add("right");
+        int last = keys.Add("end");
         int closed = keys.Add("escape");
 
         SpeechLog log = NvdaRun.Run("Calendar", locale, keys.Text);
@@ -1608,6 +1651,7 @@ public sealed class SampleSpeechTests
         log.AssertSaid(down, $"2001年 {years + 1}の201", "February 2 of 12");
         log.AssertSaid(next, "月 リスト", "Day list");
         log.AssertSaid(next, "1月 1の12", "5 5 of 31");
+        log.AssertSaid(last, "12月 12の12", "31 31 of 31");
         log.AssertSaid(closed, "Date ボタン 2000年 1月 5日 折りたたみ", "Date button January 5 2000 collapsed");
     }
 
