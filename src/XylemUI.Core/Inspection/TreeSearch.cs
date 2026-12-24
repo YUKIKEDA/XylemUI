@@ -1,5 +1,3 @@
-using System.Numerics;
-
 namespace XylemUI;
 
 /// <summary>
@@ -48,10 +46,8 @@ internal static class TreeSearch
     }
 
     /// <summary>
-    /// Returns the center of a node's box in the window's physical pixels: its drawn box (its layout box with the drawn size of
-    /// design §5.0 put on it, as a scroll bar's thumb has), moved by the scroll positions of the scroll containers it is in,
-    /// except the container of a pinned child, which stays in place, and by the shift of a row that stays at a virtualized list's
-    /// start, as the frame draws them. Transforms are not applied.
+    /// Returns the center of a node's box as the frame draws it, in the window's physical pixels: <see cref="UiTree.WindowBoxOf"/>'s,
+    /// with the scroll positions and the transforms of the nodes it is in. The rectangle around a transformed box has the box's center.
     /// </summary>
     /// <param name="tree">The tree.</param>
     /// <param name="node">The node.</param>
@@ -59,16 +55,8 @@ internal static class TreeSearch
     /// <returns>The point.</returns>
     public static (int X, int Y) CenterOf(UiTree tree, NodeHandle node, float scale)
     {
-        Rect rect = tree.DrawnRectOf(node);
-        var point = new Vector2(rect.X + (rect.Width / 2), rect.Y + (rect.Height / 2)) + tree.StuckShiftOf(node);
-        for (NodeHandle parent = tree.Nodes.GetRef(node).Parent; !parent.IsNone; parent = tree.Nodes.GetRef(parent).Parent)
-        {
-            Rect box = tree.Nodes.GetRef(parent).Layout.Rect;
-            point -= tree.ScrollOffsetOf(parent);
-            point += new Vector2(box.X, box.Y) + tree.StuckShiftOf(parent);
-        }
-
-        return ((int)MathF.Round(point.X * scale), (int)MathF.Round(point.Y * scale));
+        Rect box = tree.WindowBoxOf(node);
+        return ((int)MathF.Round((box.X + (box.Width / 2)) * scale), (int)MathF.Round((box.Y + (box.Height / 2)) * scale));
     }
 
     // The window's tree, then each open popup's, back to front (Popups).
