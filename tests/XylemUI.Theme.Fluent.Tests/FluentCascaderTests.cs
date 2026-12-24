@@ -238,6 +238,41 @@ public sealed class FluentCascaderTests
     }
 
     /// <summary>
+    /// A row's text wider than its column of 300 ends with an ellipsis, the reader reads it whole, and a short text is not cut; the
+    /// open columns match their golden.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app of 800 by 300 with WARP in light, of the cascader of the value Kanto, Tokyo, Chiyoda, whose fourth root is 80
+    ///   characters long.
+    ///
+    /// Steps:
+    /// - Tab to the box and press Down, which opens the columns; settle; read the long root's and Kanto's text leaves and the names
+    ///   of the tree items; compare the frame with the golden.
+    ///
+    /// Expected:
+    /// - The long root's text is trimmed, Kanto's is not; a tree item is named with the long root's whole text; the frame matches
+    ///   the golden.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task LongText_EndsWithAnEllipsis_AndIsReadWhole()
+    {
+        string wide = new('W', 80);
+        await using Scene scene = await Scene.StartAsync(Light, ["Kanto", "Tokyo", "Chiyoda"], longRoot: true, height: 300, warp: true);
+        scene.Press(Key.Tab);
+        scene.Press(Key.Down);
+        bool trimmed = scene.App.Tree.Nodes.GetRef(scene.Item(wide).Node).Text!.IsTrimmed;
+        bool kanto = scene.App.Tree.Nodes.GetRef(scene.Item("Kanto").Node).Text!.IsTrimmed;
+        string?[] names = [.. scene.App.FindByRole(SemanticsRole.TreeItem).Select(i => scene.App.AccessibilityOf(i).Name)];
+
+        Assert.True(trimmed);
+        Assert.False(kanto);
+        Assert.Contains(wide, names);
+        await scene.App.MatchesGoldenAsync("fluent-cascader-long-light.png");
+    }
+
+    /// <summary>
     /// The open cascader in each variant matches its golden: the path Kanto, Tokyo, Chiyoda shown with the bar, Kansai under the
     /// pointer, and the focus on Chiyoda after the keys.
     /// </summary>

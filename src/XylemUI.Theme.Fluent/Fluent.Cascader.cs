@@ -193,13 +193,20 @@ public static partial class Fluent
             return (2 * s.SpacingHorizontalS) + (2 * s.SpacingHorizontalXS) + CascaderCheck + CascaderChevron + t.Sizes.StrokeWidths.StrokeWidthThin;
         }
 
-        // A row: the select's option (SelectRow) with the check mark before the value's last node, the content cut at its room, and
-        // the chevron after a node with children; a node of the path shown takes the tree's selected ground and bar (Fluent.Tree.cs).
+        // A row: the select's option (SelectRow) with the check mark before the value's last node, the content cut at its room, its
+        // texts with an ellipsis at their end (the reader still reads them whole, design §4.13), and the chevron after a node with
+        // children; a node of the path shown takes the tree's selected ground and bar (Fluent.Tree.cs).
         private Element Row(TreeRowLook<T> look, Element content)
         {
             int depth = look.Level - 1;
             Element mark = Checkmark();
-            Element body = Elements.Row(content).AlignItems(AlignItems.Center).FlexGrow(1).MinWidth(0).Overflow(Overflow.Clip, Overflow.Visible);
+            Element body = Elements
+                .Row(content)
+                .AlignItems(AlignItems.Center)
+                .FlexGrow(1)
+                .MinWidth(0)
+                .Overflow(Overflow.Clip, Overflow.Visible)
+                .TextTrimming(TextTrimming.End);
             Element next = Primitive.Icon(FluentIcons.ChevronRight20Regular, CascaderChevron);
             Element back = Primitive.Icon(FluentIcons.ChevronLeft20Regular, CascaderChevron);
             Element chevron = Elements.Row(next, back).Width(CascaderChevron).Height(CascaderChevron).AlignItems(AlignItems.Center);
@@ -245,11 +252,11 @@ public static partial class Fluent
         }
 
         // A result: the select's option with the joined texts, the part of each node's text the search matched in semibold (the
-        // command palette's matches), cut at its room.
+        // command palette's matches), cut at its room with an ellipsis at its end.
         private Element Result(CascaderResultLook<T> look)
         {
             Element text = Elements.Text((ref NodeTextWriter writer) => WriteResult(ref writer, look));
-            Element body = Elements.Row(text).FlexGrow(1).MinWidth(0).Overflow(Overflow.Clip, Overflow.Visible);
+            Element body = Elements.Row(text).FlexGrow(1).MinWidth(0).Overflow(Overflow.Clip, Overflow.Visible).TextTrimming(TextTrimming.End);
             Element option = Elements.Row(body).AlignItems(AlignItems.Center).Cursor(look.IsEnabled ? CursorKind.Hand : CursorKind.Arrow);
             Element row = CandidateLook.RowOf(option).StateGroup(RowGroup);
             _ = Effect.Create(() =>
