@@ -1443,6 +1443,18 @@ internal sealed partial class UiTree
     internal Func<NodeHandle, bool>? HoldsPointer { get; set; }
 
     /// <summary>
+    /// Gets or sets what takes back the press on a node or one of its descendants, so that its release makes no click: the window's
+    /// input, which a row that takes another item asks (design §3.4, "行を使い回す列").
+    /// </summary>
+    internal Action<NodeHandle>? ForgetPress { get; set; }
+
+    /// <summary>
+    /// Gets the number of times the app's fonts changed (<see cref="MeasureTextAgain"/>): widths of text measured before a change are
+    /// not those after it.
+    /// </summary>
+    internal int FontChanges { get; private set; }
+
+    /// <summary>
     /// Returns the virtualized list whose box a node is, or <see langword="null"/>.
     /// </summary>
     /// <param name="node">The node.</param>
@@ -1767,6 +1779,7 @@ internal sealed partial class UiTree
     /// </summary>
     internal void MeasureTextAgain()
     {
+        FontChanges++;
         MeasureTextAgainCore();
     }
 
