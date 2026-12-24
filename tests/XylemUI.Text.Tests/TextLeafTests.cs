@@ -554,6 +554,176 @@ public sealed class TextLeafTests(UiThreadFixture ui) : IDisposable
             Assert.Equal(presents + runs, target.Presents);
         });
 
+    /// <summary>
+    /// A character typed in a leaf asks for the fonts of its paragraph alone; a change of the font or of the language, a call of
+    /// <c>MeasureTextAgain</c>, and a new app font ask for those of the whole text, also when the text changes in the same frame.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The fixture's leaf with a text of 100 lines "nn", laid out. The provider counts the times it is asked.
+    ///
+    /// Steps:
+    /// - Type "n" in line 50 and lay out. Empty the text and lay out; write the text back with one more "n" and lay out.
+    /// - Type "n" there and, before the layout, change the language; the font; call <c>MeasureTextAgain</c>; register an app font
+    ///   (<c>AppFonts.Add</c>). Lay out after each. Type "n" once more.
+    ///
+    /// Expected:
+    /// - The provider is asked once for the typed character, once for the empty text (the font of its line), and once for the text
+    ///   written back; 100 times, one for each line, for each of the four changes; and once for the last character.
+    /// </remarks>
+    [Fact]
+    public void TypedCharacter_AsksForTheFontsOfItsParagraph() =>
+        ui.Invoke(() =>
+        {
+            const int Lines = 100;
+            var provider = new TestFontProvider(_font);
+            using var context = new TextContext(provider);
+            string text = string.Join('\n', Enumerable.Repeat("nn", Lines));
+            (UiTree tree, NodeHandle leaf) = Build(context, text, 400);
+            int AskedAfter(Action change)
+            {
+                int before = provider.Asked;
+                change();
+                LayoutEngine.RunLayoutPass(tree);
+                return provider.Asked - before;
+            }
+
+            void Type() => tree.SetText(leaf, text = text.Insert(3 * 49, "n"));
+
+            Assert.Equal(1, AskedAfter(Type));
+            Assert.Equal(1, AskedAfter(() => tree.SetText(leaf, string.Empty)));
+            Assert.Equal(1, AskedAfter(Type));
+
+            byte[] appFont = File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Fonts", "XylemUITestApp-Regular.ttf"));
+            TextStyle chinese = Style() with { Language = TextLanguage.FromTag("zh-Hans") };
+            TextStyle another = chinese with { Font = FontRequest.Default with { Family = "Another" } };
+            Action[] changes =
+            [
+                () => tree.SetTextStyle(leaf, chinese),
+                () => tree.SetTextStyle(leaf, another),
+                tree.MeasureTextAgain,
+                () => AppFonts.Add(appFont),
+            ];
+            foreach (Action change in changes)
+            {
+                Assert.Equal(Lines, AskedAfter(change + Type));
+            }
+
+            Assert.Equal(1, AskedAfter(Type));
+        });
+
+    /// <summary>
+    /// A text with a range of another language asks for the fonts of the whole text at each edit, and so does the edit that takes the
+    /// range away: the fonts chosen for the range's language are not kept for the text without it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A written text of 100 lines "nn", with lines 21 to 30 in a range of Simplified Chinese, laid out. The provider counts the
+    ///   times it is asked, and answers a whole range of the layout at once.
+    ///
+    /// Steps:
+    /// - Type "n" in line 50 and lay out, two times. Take the range away and type "n" in the same write, and lay out. Type "n" once
+    ///   more and lay out.
+    ///
+    /// Expected:
+    /// - The provider is asked 3 times for each of the first two, once for each part of the text (before, in, and after the range);
+    ///   100 times, one for each line, when the range goes away; and once for the last character.
+    /// </remarks>
+    [Fact]
+    public void RangeOfAnotherLanguage_AsksForTheFontsOfTheWholeText() =>
+        ui.Invoke(() =>
+        {
+            const int Lines = 100;
+            const int Start = 3 * 20;
+            const int End = 3 * 30;
+            var provider = new TestFontProvider(_font);
+            using var context = new TextContext(provider);
+            var chinese = new SpanStyle(Language: TextLanguage.FromTag("zh-Hans"));
+            string value = string.Join('\n', Enumerable.Repeat("nn", Lines));
+            Signal<(string Value, bool Ranged)> content = Signal.Create((value, true));
+            var tree = new UiTree(context);
+            NodeHandle root = tree.CreateNode(new LayoutStyle { Algorithm = LayoutAlgorithm.Flex.Column });
+            void Write(ref NodeTextWriter w)
+            {
+                (string text, bool ranged) = content.Get();
+                if (!ranged)
+                {
+                    w.Write(text.AsSpan());
+                    return;
+                }
+
+                w.Write(text.AsSpan(0, Start));
+                using (w.Style(chinese))
+                {
+                    w.Write(text.AsSpan(Start, End - Start));
+                }
+
+                w.Write(text.AsSpan(End));
+            }
+
+            UiTree.Current = tree;
+            ScopeHandle scope;
+            try
+            {
+                scope = Scope.Create(() => tree.AppendChild(root, Elements.Text(Write).Node));
+            }
+            finally
+            {
+                UiTree.Current = null;
+            }
+
+            LayOut(tree, root, 400);
+            int AskedAfterTyping(bool ranged)
+            {
+                int before = provider.Asked;
+                content.Set((value = value.Insert(3 * 49, "n"), ranged));
+                LayoutEngine.RunLayoutPass(tree);
+                return provider.Asked - before;
+            }
+
+            Assert.Equal(3, AskedAfterTyping(ranged: true));
+            Assert.Equal(3, AskedAfterTyping(ranged: true));
+            Assert.Equal(Lines, AskedAfterTyping(ranged: false));
+            Assert.Equal(1, AskedAfterTyping(ranged: false));
+            Scope.Dispose(scope);
+        });
+
+    /// <summary>
+    /// A character typed in a text of many paragraphs, and taken out again, allocates nothing.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The fixture's leaf with a text of 100 lines "n#", where "#" takes the bundled font, so that the text has 200 font runs. Both
+    ///   texts laid out 20 times.
+    ///
+    /// Steps:
+    /// - 200 times: write the text with one more "n" in line 50, or without it, in turn, and lay out.
+    ///
+    /// Expected:
+    /// - No allocation.
+    /// </remarks>
+    [Fact]
+    public void TypedCharacter_AllocatesNothing() =>
+        ui.Invoke(() =>
+        {
+            using var context = new TextContext(new TestFontProvider(_font, noFont: "#"));
+            string text = string.Join('\n', Enumerable.Repeat("n#", 100));
+            string typed = text.Insert(3 * 49, "n");
+            (UiTree tree, NodeHandle leaf) = Build(context, text, 400);
+            void Iteration(int index)
+            {
+                tree.SetText(leaf, index % 2 == 0 ? typed : text);
+                LayoutEngine.RunLayoutPass(tree);
+            }
+
+            for (int i = 0; i < 40; i++)
+            {
+                Iteration(i);
+            }
+
+            PerformanceAssert.DoesNotAllocate(200, Iteration);
+        });
+
     private static TextStyle Style(float lineHeight = float.NaN) => new(FontRequest.Default, Size, TestFont.Japanese, lineHeight);
 
     // A column as wide as the window, holding a row that holds the leaf: the leaf takes its max-content width, shrunk to the
@@ -626,8 +796,11 @@ public sealed class TextLeafTests(UiThreadFixture ui) : IDisposable
     // them).
     private sealed class TestFontProvider(Font font, string noFont = "") : IFontProvider
     {
+        public int Asked { get; private set; }
+
         public FontMatch ResolveFont(ReadOnlySpan<char> text, int start, TextLanguage language, in FontRequest request)
         {
+            Asked++;
             ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual((uint)start, (uint)text.Length, nameof(start));
             bool none = noFont.Contains(text[start], StringComparison.Ordinal);
             int end = start + 1;

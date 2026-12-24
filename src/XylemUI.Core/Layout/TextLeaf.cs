@@ -264,7 +264,7 @@ internal sealed class TextLeaf
         text.CopyTo(Buffer);
         Length = text.Length;
         Ranges = null;
-        DropCaches();
+        DropLayout();
         return true;
     }
 
@@ -289,7 +289,7 @@ internal sealed class TextLeaf
         released = Buffer;
         Buffer = written;
         Length = length;
-        DropCaches();
+        DropLayout();
         return true;
     }
 
@@ -340,7 +340,7 @@ internal sealed class TextLeaf
 
         if (layout)
         {
-            DropCaches();
+            DropLayout();
         }
 
         return true;
@@ -416,14 +416,22 @@ internal sealed class TextLeaf
 
         MinLines = min;
         MaxLines = max;
-        DropCaches();
+        DropLayout();
         return true;
     }
 
     /// <summary>
-    /// Forgets the results of both caches; they keep their arrays for the next measurement.
+    /// Forgets the results of both caches; they keep their arrays for the next measurement. The fonts are asked for again.
     /// </summary>
     public void DropCaches()
+    {
+        Shaped?.ForgetFonts();
+        DropLayout();
+    }
+
+    // Forgets the results of both caches for a change that gives no character another font: of the text, its ranges, or the line
+    // limits. The font runs of the paragraphs that stay are taken again.
+    private void DropLayout()
     {
         Shaped?.Drop();
         LineBreaks?.Drop();
@@ -447,6 +455,13 @@ internal sealed class ShapedTextCache
     /// leaf, so that the leaf stays 144 bytes (design §3.2, "Memory").
     /// </summary>
     public int FontGeneration { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the runs of the text shaped last are those that its whole text has in the leaf's style,
+    /// from the fonts there are now: the next text takes the runs of the paragraphs it has in common with it
+    /// (<see cref="XylemUI.Text.FontFallback.SplitEdited"/>). It is so for an empty text's too, whose result is the text before it.
+    /// </summary>
+    public bool FontsKnown { get; set; }
 
     // The result a text is shaped into, kept with its arrays while the text is empty, so that a text typed again reuses them.
     private ShapingResult? _result;
@@ -520,6 +535,11 @@ internal sealed class ShapedTextCache
     /// Forgets the results, keeping the arrays.
     /// </summary>
     public void Drop() => Valid = false;
+
+    /// <summary>
+    /// Forgets the fonts of the text shaped last: the leaf's font or language changed, or a font was registered.
+    /// </summary>
+    public void ForgetFonts() => FontsKnown = false;
 }
 
 /// <summary>

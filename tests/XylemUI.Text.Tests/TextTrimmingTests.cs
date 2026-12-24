@@ -145,10 +145,7 @@ public sealed class TextTrimmingTests(UiThreadFixture ui) : IDisposable
             Element one = default;
             Element two = default;
             scene.Mount(() =>
-                Column(
-                    one = Elements.Text("nnn\n").TextTrimming(TextTrimming.End),
-                    two = Elements.Text("nnn\n").TextTrimming(TextTrimming.End, 2)
-                )
+                Column(one = Elements.Text("nnn\n").TextTrimming(TextTrimming.End), two = Elements.Text("nnn\n").TextTrimming(TextTrimming.End, 2))
             );
             scene.Draw();
             TextLeaf leaf = scene.Leaf(one);

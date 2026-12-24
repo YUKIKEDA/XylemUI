@@ -11,7 +11,10 @@ namespace XylemUI;
 /// </remarks>
 public static class ActionRegistry
 {
-    private static readonly Lock Gate = new();
+    /// <summary>
+    /// The lock of the tables; internal for the tests that hold it while another thread reads the names (Issue #1781).
+    /// </summary>
+    internal static readonly Lock Gate = new();
     private static readonly Dictionary<string, Func<IAction>> ByName = new(StringComparer.Ordinal);
     private static readonly Dictionary<Type, string> ByType = [];
     private static readonly Dictionary<string, ActionArgumentSetter> Setters = new(StringComparer.Ordinal);
@@ -31,23 +34,28 @@ public static class ActionRegistry
     /// <remarks>
     /// The list is made again only after a registration adds a name; reading it again returns the same list and allocates nothing.
     /// A list read before a registration keeps the names it had. The names of the parts' actions are in it from the module
-    /// initializer on, before the parts are made (<see cref="TryCreate(string, out IAction?)"/>).
+    /// initializer on, before the parts are made (<see cref="TryCreate(string, out IAction?)"/>). A read of the made list takes no
+    /// lock, so that another thread in the registry does not make it wait: the first wait on a lock makes the lock's wait event,
+    /// which a CI run counted as 280 bytes in one read (Issue #1781).
     /// </remarks>
-    public static IReadOnlyList<string> Names
-    {
-        get
-        {
-            lock (Gate)
-            {
-                if (_names is null)
-                {
-                    string[] names = [.. Declared.Keys, .. ByName.Keys.Where(static name => !Declared.ContainsKey(name))];
-                    Array.Sort(names, StringComparer.Ordinal);
-                    _names = Array.AsReadOnly(names);
-                }
+    public static IReadOnlyList<string> Names => Volatile.Read(ref _names) ?? MakeNames();
 
-                return _names;
+    // Makes the list under the lock; a registration that adds a name sets it to null under the same lock, and a list made after
+    // that registration holds its name.
+    private static System.Collections.ObjectModel.ReadOnlyCollection<string> MakeNames()
+    {
+        lock (Gate)
+        {
+            System.Collections.ObjectModel.ReadOnlyCollection<string>? made = _names;
+            if (made is null)
+            {
+                string[] names = [.. Declared.Keys, .. ByName.Keys.Where(static name => !Declared.ContainsKey(name))];
+                Array.Sort(names, StringComparer.Ordinal);
+                made = Array.AsReadOnly(names);
+                Volatile.Write(ref _names, made);
             }
+
+            return made;
         }
     }
 
@@ -101,7 +109,7 @@ public static class ActionRegistry
             ByType.Add(actionType, name);
             if (!Declared.ContainsKey(name))
             {
-                _names = null;
+                Volatile.Write(ref _names, null);
             }
 
             if (set is not null)
@@ -141,7 +149,7 @@ public static class ActionRegistry
                 Declared[names[i]] = shapes[i];
             }
 
-            _names = null;
+            Volatile.Write(ref _names, null);
         }
     }
 

@@ -586,6 +586,75 @@ public sealed class MenuTests
         _ = PerformanceAssert.DoesNotAllocate(1_000, Step);
     }
 
+    /// <summary>
+    /// Each item of a menu tells assistive technology its place among the items that show, and the menu their number: a separator and
+    /// a hidden item are not counted, a disabled one is, and the places follow the items (design §4.4.1, "Level, place, and count";
+    /// Issue #1623).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An open menu of an item, a separator, a check item that a signal hides, a disabled item, a radio item, an item with a
+    ///   submenu, and an item that a signal puts in, which is out at first.
+    ///
+    /// Steps:
+    /// - Read the menu's count and the items' places; hide the check item, settle, and read them; put the last item in, settle, and
+    ///   read them; show the check item, settle, and read them.
+    ///
+    /// Expected:
+    /// - 5 and 1 to 5; 4 and 1 to 4; 5 and 1 to 5; 6 and 1 to 6. The separator has no place.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Accessibility_TheItemsPlaces_AreAmongTheItemsThatShow()
+    {
+        var shown = Signal.Create(Visibility.Visible);
+        var last = Signal.Create(false);
+        Element menu = default;
+        Element separator = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Box()
+                .Width(100)
+                .Height(30)
+                .Menu(Signal.Create(true), () =>
+                    menu = Column(
+                        MenuItem(Look(), static () => { }),
+                        separator = MenuSeparator(),
+                        MenuCheckboxItem(Signal.Create(true), Look()).Visibility(shown),
+                        MenuItem(Look(), static () => { }, enabled: false),
+                        MenuRadioItem(Signal.Create(1), 1, Look()),
+                        SubmenuItem(Look(), () => Column(MenuItem(Look(), static () => { }))),
+                        Show(last, () => MenuItem(Look(), static () => { }))
+                    )
+                )
+        );
+        _ = app.PumpAndSettle();
+
+        (int Count, int[] Places) Read()
+        {
+            _ = app.PumpAndSettle();
+            SemanticsRole[] roles = [SemanticsRole.MenuItem, SemanticsRole.MenuItemCheckBox, SemanticsRole.MenuItemRadio];
+            int[] places = [.. roles.SelectMany(role => app.FindByRole(role)).Select(item => app.AccessibilityOf(item).PositionInSet).Order()];
+            return (app.AccessibilityOf(menu).SizeOfSet, places);
+        }
+
+        (int Count, int[] Places) all = Read();
+        shown.Set(Visibility.Hidden);
+        (int Count, int[] Places) without = Read();
+        last.Set(true);
+        (int Count, int[] Places) added = Read();
+        shown.Set(Visibility.Visible);
+        (int Count, int[] Places) back = Read();
+
+        Assert.Equal([5, 4, 5, 6], new[] { all.Count, without.Count, added.Count, back.Count });
+        Assert.Equal([1, 2, 3, 4, 5], all.Places);
+        Assert.Equal([1, 2, 3, 4], without.Places);
+        Assert.Equal([1, 2, 3, 4, 5], added.Places);
+        Assert.Equal([1, 2, 3, 4, 5, 6], back.Places);
+        Assert.Equal(0, app.AccessibilityOf(separator).PositionInSet);
+    }
+
+    private static Element Look() => Box().Width(200).Height(30);
+
     // A column of menu items of 200 × 30, the one at disabled not enabled; with looks, each has a hovered and a focused background.
     internal static Element Panel(Element[] items, int disabled, bool looks = false)
     {

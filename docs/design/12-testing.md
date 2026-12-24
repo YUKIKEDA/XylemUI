@@ -37,6 +37,8 @@
 
 **1 回の反復（P02a の Grill、Issue #456）:** UI キューを空にする。予約したフレームがあれば、時計を 1 フレーム分（`HeadlessOptions.FrameInterval`、既定 1/60 秒）進めて 1 フレーム回す。無ければ、次のタイマーの時刻まで時計を飛ばしてそのタイマーを動かす（GPUI の `advance_clock_to_next_timer` と同じ。zed v1.25.3 の `crates/scheduler/src/test_scheduler.rs` 442〜449 行目）。どちらも無く UI キューも空なら静止とする。上限を超えたら `InvalidOperationException` を投げ、残っている待ちの種類を書く。時間を決めて進める `Pump(TimeSpan)` も出す（Flutter の `pump(duration)`、`flutter_test` 3.47.8 の `lib/src/binding.dart` 2249〜2265 行目）。
 
+**`FrameCallback`（行 XS1、§5.0.5。提案、オーナーの確認待ち）:** `Start` した `FrameCallback` は、`Stop` まで次のフレームを予約し続ける。そのため `PumpAndSettle` は静止にならず、反復の上限で失敗する。無限アニメーションと同じ扱いで、テストは `Pump(TimeSpan)` を使う。Flutter の `pumpAndSettle` も、終わらない時計があると例外になる（3.47.8 の `packages/flutter_test/lib/src/widget_tester.dart` 717 行目）。
+
 **終わりの検査:** `DisposeAsync` のとき、予約したフレームかタイマーが残っていればテストを失敗させる（Flutter の「A Timer is still pending」と同じ。`lib/src/binding.dart` 2543 行目）。止め忘れたタイマーは、別のテストの時計を動かすためである。点滅するキャレットはタイマーを持ち続けるので、`HeadlessApp` の既定では点滅させない（`HeadlessOptions.CaretBlink`、§4.9）。無限に繰り返すアニメーションの画像もタイマーを持ち続けるので、既定では再生せず、最初のフレームを出す（`HeadlessOptions.ImageAnimation`、既定は false、§5.0.4「アニメーション」の「ヘッドレス」、行 IM1 の 3c）。
 
 **隠した窓（行 IM1 の 3b、§2.11「隠した窓と最小化した窓のフレーム」）:** `SetVisible(false)`（§12.4）の後は、フレームを頼んでも予約されない。隠す前に予約されていたフレームは、次の反復で回り、何もせずに戻る。遷移の途中で隠すと、アニメーションの一覧（上の 2 つ目）は空にならない。`PumpAndSettle` は、一覧を、それが予約するフレームを通して見ているので、隠した窓では一覧が残っていても静止とする。予約したフレームもタイマーも残らないので、終わりの検査も通る。`SetVisible(true)` で、覚えていたフレームが予約され、次の `PumpAndSettle` が一覧を空になるまで回す。
@@ -69,7 +71,7 @@ await app.SaveScreenshotAsync("counter.png");   // AI エージェントはこ�
 
 ### 12.4 入力と IME のシミュレーション
 
-入力は OS のウィンドウサーバーやマウスカーソルを使わず、§7 の統一イベント層（`PointerEvent` / `KeyEvent` / `TextInputEvent`）へ直接注入する。ヒットテスト・capture/bubble・ポインタキャプチャ・モーダル境界の規約（§7）は本番と同じ経路を通る。ドラッグ中にポインタがウィンドウ外へ出るケースも、座標を注入するだけで再現できる。注入の入口は、Platform が OS のメッセージを直した値を渡すのと同じ `WindowInput.Handle(in PointerInput)`（V1c。タッチパッドのパンの PanStart・PanUpdate・PanEnd も、I1c でここから入れる）、`Handle(in KeyInput)` とウィンドウの活性化の `SetActive(bool)`（K1、§7「キーの入力とフォーカス」）である。窓を隠した・最小化したという知らせは、Platform が渡すのと同じ `WindowFrames.SetVisible(bool)` から入れる（行 IM1 の 3b、§2.11「隠した窓と最小化した窓のフレーム」）。キーボードの注入（`app.Keyboard`）とフォーカス（下の `app.Focus`、`Element.Focus()` を包む）は、`XylemUI.Testing` を作る行 P02a で、この入口の薄い包みとして入れる。
+入力は OS のウィンドウサーバーやマウスカーソルを使わず、§7 の統一イベント層（`PointerEvent` / `KeyEvent` / `TextInputEvent`）へ直接注入する。ヒットテスト・capture/bubble・ポインタキャプチャ・モーダル境界の規約（§7）は本番と同じ経路を通る。ドラッグ中にポインタがウィンドウ外へ出るケースも、座標を注入するだけで再現できる。注入の入口は、Platform が OS のメッセージを直した値を渡すのと同じ `WindowInput.Handle(in PointerInput)`（V1c。タッチパッドのパンの PanStart・PanUpdate・PanEnd も、I1c でここから入れる）、`Handle(in KeyInput)` とウィンドウの活性化の `SetActive(bool)`（K1、§7「キーの入力とフォーカス」）である。窓を隠した・最小化したという知らせは、Platform が渡すのと同じ `WindowFrames.SetVisible(bool)` から入れる（行 IM1 の 3b、§2.11「隠した窓と最小化した窓のフレーム」）。キーボードの注入（`app.Keyboard`）とフォーカス（下の `app.Focus`、`Element.Focus()` を包む）は、`XylemUI.Testing` を作る行 P02a で、この入口の薄い包みとして入れる。 `Pointer.Click(部品)` が押すのは、描かれた箱の中心である。親のスクロールの位置と、部品と親の変形（`Transform`）も入れて求める（`TreeSearch.CenterOf`、Issue #1835）。
 
 **土台（P02a の Grill、Issue #456）:** `HeadlessApp` は OS のウィンドウもスワップチェーンも作らない。テスト用の `IPointerPlatform`（カーソルの形とキャプチャを覚えるだけ）、テスト用の `IFrameScheduler`（予約を 1 つ持ち、`PumpAndSettle` が回す）、`TestTime` で組む。Avalonia 12.1.4 の `Avalonia.Headless`（`src/Headless/Avalonia.Headless/HeadlessWindowImpl.cs`）と GPUI の `TestWindow`（zed v1.25.3 の `crates/gpui/src/platform/test/window.rs`）も、OS のウィンドウを作らない。`app.Pointer` は `Click(Element)`（矩形の中央）と、座標を取る `Down` / `Move` / `Up`、`app.Keyboard` は `Press(Key, KeyModifiers)` と `Down` / `Up`、`app.Focus(Element)` と `app.SetActive(bool)` を持つ。P02b で、`app.Keyboard.Type(string)`（`TextInputEvent` を注入する）、メモリに持つクリップボード `app.Clipboard`、`app.Pointer.Down` のクリックの回数（`clickCount`、ダブルクリックとトリプルクリック）を足す（§4.9）。P02d で、開いているポップアップの根の一覧 `app.Popups`（奥から手前の順、§7.3）と、ボタンを指定する `app.Pointer.Click(Element, PointerButton)`・座標を指定する `app.Pointer.Click(int x, int y, PointerButton)`（右クリックと、外の押下）を足す。`Find` と `FindAll` は、主の木の後に、開いているポップアップの根を奥から順に探す（P02d の 2 つ目の PR。1 つ目の PR は主の木だけを探していた）。行 IM1 の 3b で、`app.SetVisible(bool)` を足した。`SetActive` と同じ形で、`WindowFrames.SetVisible` を呼ぶ。`false` は窓を隠したか最小化したとき、`true` は戻したときに当たる。走っていない `HeadlessApp` で呼ぶと、ほかの口と同じく `InvalidOperationException` を投げる。どれも注入の後に UI キューを空にする。P02d2 で、`app.Keyboard.Press` の文字と数字のキーに、US 配列の文字（`KeyChar`、Shift で大文字、Control では無し）を付けた。Windows のキーのメッセージと同じで、メニューのアクセスキーはこの文字で比べる。行 B2a の実装の 1 つ目で、`OemPlus`（`=`、Shift で `+`）・`OemMinus`（`-`、Shift で `_`）とテンキーの `Add`（`+`）・`Subtract`（`-`）にも US 配列の文字を付けた。Checkbox は + と - を打った文字で受ける（§13.1「選ぶ組」の「キー」）。行 MW1 で、窓の一覧 `app.Windows`（`HeadlessWindow`）、コードから開く `app.OpenWindow`、窓ごとの `Close` と `SetActive`（窓の間のフォーカスの移動）、終わった時の `app.ExitCode` を足す。今の口は `StartAsync` が開いた窓に効く（§6.0.1「ヘッドレス」）。アプリの層のテスト（Counter と Todo）は、本物のウィンドウを使わずに `HeadlessApp` で書く。本物のウィンドウとメッセージループを確かめるテストは、Platform の層（`XylemUI.Platform.Windows.Tests`）に残す。
 
@@ -151,7 +153,31 @@ public sealed record DevToolsOptions
 
 Core の中に、フレームの段と無効化の道から呼ぶ口を 1 つ置く。道具を入れない開発中の実行では、口は null で、段の境ごとに null かどうかを見るだけである。
 
-- **いつも記録する物（道具を入れた時）:** 窓ごとに、フレームの合計。1 フレームに 1 つの struct で、番号、始まりの時刻、§2.10 の段ごとの時間（materialization と layout、layout の後の書き込み、a11y の木、表示リスト、グリフ、GPU への発行、Present）、UI スレッドの割り当てのバイト数、layout の回数、描いたかを持つ。長さを固定した輪の配列に置き、フレームの間は割り当てない。残す長さは 600 フレーム（**提案、オーナーの確認待ち**）。カクついた後に開いても、直前の 10 秒（60 Hz）が残る
+- **いつも記録する物（道具を入れた時）:** 窓ごとに、フレームの合計。1 フレームに 1 つの struct で、番号、始まりの時刻、§2.10 の段ごとの時間（materialization と layout、layout の後の書き込み、a11y の木、表示リスト、グリフ、GPU への発行、Present）、UI スレッドの割り当てのバイト数、layout の回数、描いたかを持つ。長さを固定した輪の配列に置き、フレームの間は割り当てない。残す長さは 600 フレーム（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1771#issuecomment-7999130195)）。カクついた後に開いても、直前の 10 秒（60 Hz。144 Hz なら約 4 秒）が残る
+  - **画面の更新間隔:** 窓が今ある画面の間隔も、フレームごとに持つ。窓を別の画面へ動かすと変わるからである。公開の型 `IFrameScheduler` に、読むだけのプロパティ `RefreshInterval`（`TimeSpan?`、既定は `null`）を足し、Windows では `Win32FrameScheduler` が持つ値を返す（**提案、オーナーの確認待ち**）。`FramePresented` と同じく既定の実装を持つので、今ある実装は書き換えずに動く。`null` の時は「遅い」の印を付けない
+- **フレームの外で画面を止めた時間（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1771#issuecomment-7998927014)）:** UI スレッドがフレームの外で走らせたアプリの処理も記録する。クリックの処理が 200 ms かかると、画面は 200 ms 止まるが、フレームの段には何も出ないからである
+  - **測る場所:** OS とループが XylemUI を呼ぶ入口である。1 回の呼び出しを 1 つの単位とし、その中で走る handler、Effect、`SynchronousRenderGuard` が後へ回した callback をすべて含む。単位の中でもう 1 つの入口に入った時は、外側の 1 つだけを数え、フレームの中で入った時は数えない。アプリの handler を 1 つずつ測らないのは、handler を足した時に測り忘れるからである。入口は次の表がすべてで、Windows の `UnmanagedCallersOnly` の関数と、ループが直に呼ぶ関数を数え上げた
+
+    | 入口 | ここを通って走るアプリのコード | 種類の名前（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1802#issuecomment-8014214962)） |
+    | --- | --- | --- |
+    | 窓のメッセージ（`Win32Window.HandleMessage`） | ポインタ、タッチパッド、キー、`WM_CHAR` の文字 | `pointer`、`key`、`text` |
+    | 同じ | UIA の操作（`WmAccessKitAction`）と、木を初めて渡す時（`WM_GETOBJECT`） | `accessibility` |
+    | 同じ | 大きさ、倍率、アクティブ、OS の設定、タイトルバーのボタン、閉じる時の callback | `window` |
+    | 翻訳の前に渡すキー（`Win32Window.DeliverKeyBeforeTranslate`） | キーとショートカット。窓の関数を通らない | `key` |
+    | OLE の callback（`OleDropTarget` の 4 つ） | OS のファイルや、ほかの アプリからの drop | `drop` |
+    | TSF の callback（`TsfTextStore`、`TsfEditSink`） | IME の文字と、選択の変化 | `text` |
+    | DirectManipulation の callback | タッチパッドの状態の変化 | `pointer` |
+    | UI スレッドの待ち行列の仕事 1 つ（`UiDispatcher.Drain`） | `await` の続き、タイマー、`UiMessage` の受け手、別のスレッドで受けた OS の知らせ（スクロールバーを隠す設定など） | `work` |
+
+  - **単位にしない物:** フレームの中で走る物（動き、慣性のスクロール、端でのスクロール、描いた後の hover の見直し、layout の値を読む Effect）は、フレームの時間に入っている。最初の窓を開く前の処理は、止まる画面がまだ無いので測らない。フォントを読む callback（`FontDataOwner`、`TextAnalysisSource`、`GlyphIntercepts`）、ドラッグを続けるかを OS に答える `QueryContinueDrag`、COM の `AddRef` などは、アプリのコードを呼ばず、ほかの単位かフレームの中で走る
+  - **引く時間:** 単位の中でフレームが走った時は、フレームの前と後を別の単位にし、フレームの時間はどちらにも入れない。入れると、同じ時間を 2 回数える。前の単位はそのフレームの、後の単位は次のフレームの「外」になる。単位の中から OS を待つ 3 か所（`DoDragDrop`、`TrackPopupMenu`、大きさを変えた後の `DwmFlush`）では時計を止める。その間に来た呼び出しは、別の単位として測る。大きさを変える OS の輪は `DefWindowProcW` の中で回り、`HandleMessage` の外なので、待つ時間は入らない
+  - **道具の命令を分ける:** 道具の命令も `UiDispatcher` を通る。`DevToolsServer` は自分の仕事に印を付けて渡し、`Drain` は印のある仕事を単位にしない。道具の `await` の続きは UI スレッドの外で走るので、印が要るのは渡す仕事だけである。`tree` の a11y の木を作る時間も、答えを書く時間も入らない（作り手の選択）。道具が無ければ起きない時間で、入れると、調べるたびにアプリが遅く見えるからである
+    - `click`・`type`・`press` が `WindowInput` に渡す入力は、アプリの handler を走らせるので、`DevToolsInput` が、人の入力と同じ種類の単位を開く。道具で押してから `frames` で遅さを見る、という使い方のためである（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1802#issuecomment-8000767883)）
+    - `screenshot` が頼んだフレームは、画素を読み戻す分だけ遅いので、印を付けてまとめに入れない（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1802#issuecomment-8001257865)）。除いた枚数を書く
+  - 前のフレームが終わってから次のフレームが始まるまでの、合計と、一番長い 1 つの長さと種類を、次のフレームの記録に入れる。割り当てない。処理が終わった時に、窓がフレームを頼んでいなければ、その窓の次のフレームには入れない（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1802#issuecomment-8014214086)）。何秒も前の、画面を変えない処理のせいで、後の速いフレームに「遅い」の印が付くからである
+  - フレームを頼まない処理は、次のフレームが来るまで記録に出ない。そこで、更新間隔を超えた処理だけを、別の輪の配列に 100 件まで残す（作り手の選択）。1 秒に 1 回止まるアプリでも 1 分以上前まで残り、1 件 32 バイトまでなので 4 KiB に収まるからである
+  - OS やほかの部品が UI スレッドを使った時間は入らない。XylemUI の入口の内側だけを測るからで、`frames` の説明にもそう書く
+- **「遅い」の印（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1771#issuecomment-7998931399)）:** 画面の更新間隔を超えたフレームに付ける。60 Hz なら 16.7 ms、144 Hz なら 6.9 ms である。比べる時間は、フレームの時間に、その前の一番長い処理 1 つを足した物である（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1802#issuecomment-8000764939)）。押してから画面が変わるまで、利用者が続けて待つ時間だからである。合計は使わない。小さい仕事が何秒もかけて積もった時に、待っていないのに遅いと出るからである。GPU の時間は足さず、別の欄に示す（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1802#issuecomment-8001255556)）。CPU と GPU は並んで進むからである
 - **頼まれた間だけ記録する物:** ノードごとの layout と描画の時間、描き直した理由、GPU の時間。頼みが終わると止め、記録を捨てる。GPU の時間は、D3D11 では今ある `GpuFrameTimer`（timestamp の query。結果を待って止まらない）を使い、数フレーム後に埋まる。測れなかったフレームは「無し」と出し、0 にしない
 - **描き直した理由:** 無効化（§2.4）を 1 つ 1 件で、フレーム、ノード、変化の種類、書き換えたコードの場所を残す。長さを固定した輪の配列に置き、残す数は 4,096 件（**提案、オーナーの確認待ち**）で、あふれたら古い物から捨て、捨てた数を出す
   - 書き換えた場所は、`Signal.Set` の呼び出しのスタックである。無効化は、ふつう Effect の中で起き、Effect は batch の終わりに走る（§2.2.1）ので、無効化の所のスタックには書いた行が無い。そこで、`Set` が読み手に印を付ける間（Computed を通っても同じ呼び出しの中で届く）、待ち行列に入った Effect と、その `Set` の番号を結び、Effect が走る間に起きた無効化に、その番号を付ける。1 つの Effect を 2 つの `Set` が起こしたら、両方を残す
@@ -162,7 +188,15 @@ Core の中に、フレームの段と無効化の道から呼ぶ口を 1 つ置
 - **選んだ部品の覚え方:** ノードの番号と世代のほかに、作った場所と、同じ場所で作られた兄弟の中の順を持つ。作り直した木（行 H1 のホットリロード、`Show` の作り直し）で、同じ部品を選び直せる
 - **数えない物:** 道具の画面の窓、窓に重ねる枠とグラフは、木、検索、フレームの合計、記録に入れない。重ねる物を描く時間は、別の段「道具」として出す
 
-比べたもの: Flutter はフレームの時間をいつもアプリに渡す（3.47.8 の `scheduler/binding.dart` 273〜283 行目）。Avalonia は、段の時間と数を `System.Diagnostics.Metrics` に出す（12.1.4 の `src/Avalonia.Base/Diagnostics/Diagnostic.Metrics.cs` 22〜56 行目）。GPUI は、部品を作った場所を部品ごとに持つ（`crates/gpui/src/element.rs` 69〜70 行目）。
+フレームの時間で比べたもの:
+
+| | 残す量 | 「遅い」の線 | フレームの外の処理 |
+| --- | --- | --- | --- |
+| Flutter の DevTools（6c6d9a55、`packages/devtools_app/lib/src/screens/performance/panes/flutter_frames/`） | 決まった上限は見つからない（`flutter_frames_controller.dart`） | 画面の更新間隔。ビルドとラスターを別々に比べる（`flutter_frame_model.dart` 117〜138 行目） | フレームの記録（`FrameTiming`）には入らない |
+| Avalonia 12.1.4 | グラフは 360 フレーム（`Rendering/Composition/Server/CompositionTargetOverlays.cs` 65 行目） | 1000/60 ms に固定（同じ行） | 入力の時間を計器に出す（`Diagnostics/Diagnostic.Consts.cs` 21 行目の `avalonia.ui.input.time`） |
+| GPUI（zed v1.25.3、feature `profiler`、`crates/gpui/src/profiler.rs`） | 仕事の記録を 16 MiB まで（403〜408 行目） | 無い。長かった 5 件を出す（427・434 行目の `longest_poll_times`） | 仕事 1 つずつの時間と、コードの場所 |
+
+ほかに比べたもの: Flutter はフレームの時間をいつもアプリに渡す（3.47.8 の `scheduler/binding.dart` 273〜283 行目）。Avalonia は、段の時間と数を `System.Diagnostics.Metrics` に出す（12.1.4 の `src/Avalonia.Base/Diagnostics/Diagnostic.Metrics.cs` 22〜56 行目）。GPUI は、部品を作った場所を部品ごとに持つ（`crates/gpui/src/element.rs` 69〜70 行目）。
 
 #### 外からの口
 
@@ -172,11 +206,11 @@ Core の中に、フレームの段と無効化の道から呼ぶ口を 1 つ置
   - 名前は `xylemui-devtools-<プロセスの番号>`。`apps` は、この名前の口を探し、答えた物だけを並べる。落ちたアプリが残した口は、つながらないので出ない
 - **話し方:** 1 行に 1 つの JSON（UTF-8）で、頼みと答えを番号で結ぶ。書くのは `Utf8JsonWriter`、読むのは `Utf8JsonReader` で、リフレクションを使わない（作り手の選択。§0 の NativeAOT）
   - つなぐと、アプリが先に、話し方の版、XylemUI の版、アプリの名前、窓の一覧、使える命令の一覧を送る
-  - 知らない命令、壊れた JSON、1 MiB を超える 1 行には、誤りの答えを返す。長すぎる行の後は、口を閉じる
+  - 知らない命令、壊れた JSON、1 MiB を超える 1 行には、誤りの答えを返す。長すぎる行の後は、口を閉じる。1 MiB は**提案（オーナーの確認待ち）** で、長い文字を打つ頼みには足り、壊れた相手がメモリを使い切る前に止まる大きさとして選んだ
   - 命令は後から足せる。頼みに答える形のほかに、アプリから知らせる形（例: 作り直しが終わった）の場所を空けておく。行 H1 と DT5 が使う
 - **走る所:** 読み書きは口のスレッドで行い、命令は UI スレッドのキュー（§2.12）に入れて、フレームとフレームの間に走らせる。1 つの命令は 1 つのバッチである。フレームの途中の木は見えない
 
-命令の名前は `XylemUI.Testing` にそろえる。AI が試した手順を、そのままテストに写せる。
+検索（`TreeSearch`）と、キーと文字の入力を作る所（`UsKeyboard`）は Core の `Inspection` に置き、`XylemUI.Testing` と道具が同じコードを使う。命令の名前も `XylemUI.Testing` にそろえる。AI が試した手順を、そのままテストに写せる。
 
 | 命令 | `XylemUI.Testing` | すること |
 | --- | --- | --- |
@@ -188,15 +222,15 @@ Core の中に、フレームの段と無効化の道から呼ぶ口を 1 つ置
 | `press` | `Keyboard.Press` | キーを押して離す |
 | `type` | `Keyboard.Type` | 文字を打つ |
 | `screenshot` | `SaveScreenshotAsync` | 窓の PNG |
-| `frames` | — | フレームの合計。頼めば、ノードごとの時間と GPU の時間も |
+| `frames` | `last`、または `details` と `seconds` | 既定はまとめと遅い 5 枚。`last` で 1 枚ずつの表。`details` は、頼んだ秒数だけノードごとの時間と GPU の時間を記録して返す |
 | `invalidations` | — | 描き直した理由。記録の始めと終わりを頼む |
 
 - 入力は、窓の核の `WindowInput` に渡す。`XylemUI.Testing` と同じ入口で、当たり判定、モーダルの遮り、フォーカスの規則も同じである。OS の入力は作らないので、ほかのアプリには届かず、窓が前に無くても動く。非活性の窓では、窓が覚えているフォーカスのノードにキーを配る
 - `click` は、ノードの真ん中に別の物が重なっている時、押さずに、重なっている物を答える
 - `find_by_role` は支援技術と同じ木（§4.4.1）を読む。支援技術が動いていない窓では、最初の 1 回がその木を作り、後のフレームに a11y の段の時間が加わる。フレームの時間を測る時は、先に使わない
-- 入力の命令は、起きたフレームが終わり、次のフレームの頼みが無くなるか 1 秒たつまで待ってから答える。続けて `find` を呼んでも、前の木を見ない
+- 入力の命令は、起きたフレームが終わり、次のフレームの頼みが無くなるか 1 秒（**提案、オーナーの確認待ち**）たつまで待ってから答える。続けて `find` を呼んでも、前の木を見ない
 - **`click`（[使い方の 4 件](https://github.com/YUKIKEDA/XylemUI/issues/171#issuecomment-7993426224) でオーナーが決定）:** 2 巡目で選んだ名前の一覧には無かったが、足す。テストの `Press` はキーを押す命令なので、ボタンをポインタで押す命令が要る。名前は、テストの `Pointer.Click` にそろえた
-- `screenshot` は、最後に描いたフレームを写す。PNG の書き手は、今 `XylemUI.Testing` にある物を、両方が使える所に移す。描かない窓（隠れている窓）では、誤りを返す
+- `screenshot` は、最後に描いたフレームを写す。PNG の書き手（`PngWriter`）は、Core の `Inspection` にあり、`XylemUI.Testing` と同じ物を使う。描かない窓（隠れている窓）では、誤りを返す
 - **`apps` も提案（オーナーの確認待ち）である。** アプリが 2 つ以上動く時に、相手を選ぶために要る
 
 #### 端末と AI から使うコマンド
@@ -216,7 +250,8 @@ xylemui-devtools click <番号 | テスト ID か文字> | --at <x>,<y>
 xylemui-devtools press <キー>                      # 例: Ctrl+S
 xylemui-devtools type <文字>
 xylemui-devtools screenshot [--out <ファイル>]
-xylemui-devtools frames [--last <数>] [--details]
+xylemui-devtools frames [--last <数>]
+xylemui-devtools frames --details --for <秒> [--top <数>]
 xylemui-devtools invalidations --for <秒>
 xylemui-devtools mcp
 
@@ -227,6 +262,13 @@ xylemui-devtools mcp
 - **出力:** 既定は人が読む文字（決定）で、木は字下げで、一覧は表で出す。`--json` を付けると、答えを 1 つの JSON で標準出力に出す。失敗も JSON で出す。文字の形は変わることがあるので、スクリプトは `--json` を使う。`--json` の無い時の誤りの文は、標準エラーに出す
 - **終わりの番号:** 0 は成功、1 は命令の失敗（見つからない、2 つ以上見つかった、押す所に別の物が重なっている）、2 は書き方の誤り、3 はつなぐ相手が決まらない（動いていない、2 つ以上ある、つながらない）
 - **1 回ごとにつなぐ:** 副命令は、つないで、1 つ頼み、終わる。ノードの番号は世代を含むので、次の回でも使え、消えたノードなら失敗になる。記録は口がつながっている間だけなので、端末の `invalidations` は、`--for` の秒だけ記録して結果を出す。MCP はつないだままなので、始めと終わりを別に頼める
+- **`frames` の中身（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1771#issuecomment-7998929391)）:** 何も指定しない時は、まとめと、遅かった 5 枚を出す。まとめは、段ごと、フレームの合計、フレームの外の処理の、中央の値・95 % の値・最大と、割り当ての最大、更新間隔を超えた枚数である。5 枚は、「遅い」の印と同じ時間で、長い順に並べる。全部の表は `--last <数>` で出し、新しい物を後に置く
+  - 描かなかったフレーム（layout だけで終わったもの）も記録には残すが、まとめの値には入れない（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1802#issuecomment-8000770465)）。すぐ終わる物が多く混ざると、中央の値が下がり、描く時の遅さが見えなくなるからである。除いた枚数を書く
+  - 更新間隔を超えたフレームの外の処理は、始まりの時刻、種類、長さを、長い順に 5 件まで出す（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1802#issuecomment-8000772737)）
+- **`frames` の答えの形:** 項目の名前は短い物にする（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1802#issuecomment-8014298394)）。 時間はミリ秒の数で、名前に単位を付けない（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1802#issuecomment-8001261168)）。単位は説明に書く。無い値は欄ごと書かない。`window`、`interval`（画面の更新間隔）、`summary`（段の名前ごとの `p50`・`p95`・`max`、`frames`、`slow`、`notDrawn`、`detailed`、`captured`）、`frames`（1 枚ごとの `number`、`start`、`total`、段の名前ごとの時間、`outside` の `total`・`longest`・`kind`、`allocated`、`layouts`、`gpu`、`slow`）、`work`（フレームの外の長い処理の `start`・`kind`・`duration`）を持つ。`details` では `nodes`（ノードの番号、テスト ID、`self`、`total`、`count`、`max`、`share`）が加わる
+- **ノードごとの時間:** `--for` の秒だけ記録し（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1771#issuecomment-7999128781)）、自分だけの時間が長い順に 20 個を出す（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1771#issuecomment-7999131608)）。`--top <数>` で変えられる。端末は 1 回ごとに口を閉じるので、始めと終わりを別の命令に分けると、記録を止める物が無くなる
+  - 自分だけの時間は、そのノードの layout と描画の時間から、子の分を引いた物である。1 つのノードに、測った間の合計、回数、最大の 1 回を出し、全体に占める割合も付ける
+  - 記録の間は、ノードごとに時計を読むので、フレームが遅くなる。その間のフレームには印を付け、まとめに入れない（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1802#issuecomment-8001257865)）。`--for` は 60 秒まで（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1802#issuecomment-8001258683)）で、1 秒からの整数だけを受け、ほかは断る（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1802#issuecomment-8014297832)）
 - `screenshot` は、`--out` が無ければ、今のフォルダーに時刻の付いた名前で書き、その名前を出す
 - MCP の口を手で書くか、パッケージを使うかは、行 DT1 で `dependencies` の規則に照らして決める
 
@@ -271,6 +313,8 @@ xylemui-devtools mcp
 | DT1 | `XylemUIDevToolsSupport` を true にした発行の大きさの差 | 数を書く |
 | DT1・DT2・DT3 | 道具を入れない開発中の実行の、1 フレームの時間と割り当て（`XylemUI.E2E` の `frames`、前と後） | 時間の差は測る誤差の中、割り当て 0 |
 | DT2 | 道具を入れて何も頼まない時の、1 フレームの時間と割り当て | 1 フレームに 5 µs まで、割り当て 0 |
+| DT2 | 道具を入れて何も頼まない時の、入口の呼び出し 1 回に足される時間 | 1 つに 1 µs まで、割り当て 0 |
+| DT2 | 普通の NativeAOT の発行の大きさを、この PR の前と比べる。ILC の map に、記録のコードが無いこと | 差は 4 KiB まで。map に 0 件 |
 | DT2 | ノードごとの時間を頼んだ時の、10,000 個の場面の 1 フレームの時間 | 数を書く |
 | DT3 | 10,000 個のノードを作る時間と、場所の表のメモリ。記録ありと無し | 上の「部品と、作ったコードの行」の線 |
 | DT3 | 理由の記録の間の、`Signal.Set` 1 回の時間 | 数を書く |
@@ -282,7 +326,7 @@ xylemui-devtools mcp
 - **口（DT1）:** 自分の利用者でつながる。知らない命令、壊れた JSON、1 MiB を超える行に、誤りが返り、アプリは動き続ける。ほかの機械の名前を返す偽の口で、閉じることを確かめる。つないだまま相手が落ちても、アプリは動き続け、次の相手がつながる。落ちたアプリの口は `apps` に出ない。別の利用者を断ることは、CI で 2 人目の利用者を作れるかを DT1 で確かめ、作れなければ `CurrentUserOnly` の印が付いていることを確かめる
 - **命令（DT1）:** 1 つの木に、`XylemUI.Testing` の口と道具の命令を並べて当て、同じ結果になる（`find`・`find_all`・`find_by_role`・`click`・`press`・`type`）。モーダルの後ろのボタンは `click` で押せない。重なった物がある時の `click` は、押さずにその物を答える。`click` の後の `find` が新しい木を見る。フレームの途中に命令が走らない
 - **端末（DT1）:** 副命令ごとに、文字と `--json` の出力、終わりの番号（0〜3 のそれぞれ）を確かめる。アプリが 0、1、2 つの時と、同じ名前が 2 つの時に、相手の決まり方を確かめる。環境変数と `--app` の両方がある時は `--app` が勝つ。消えたノードの番号は 1 で終わる。`mcp` の答えが `--json` と同じ中身になる
-- **フレーム（DT2）:** 段の時間の和が、フレームの時間を超えない。600 を超えると古い物から消える。動くフレーム 1,000 回で、道具を入れても割り当てが 0 バイト。GPU の時間が無いフレームは「無し」と出る。頼みを終えると、記録が止まる
+- **フレーム（DT2）:** 段の時間の和が、フレームの時間を超えない。600 を超えると古い物から消える。動くフレーム 1,000 回で、道具を入れても割り当てが 0 バイト。GPU の時間が無いフレームは「無し」と出る。頼みを終えると、記録が止まる。30 ms かかるクリックの処理が、次のフレームの「外」に種類付きで出て、60 Hz では「遅い」になる。フレームを頼まない 30 ms の仕事も、長い処理の一覧に出る。小さい仕事が合計で更新間隔を超えても、1 つずつが短ければ「遅い」にならない。処理の中で走ったフレームの時間は、外の時間に入らない。道具の `tree` と `find` を 30 ms かかる木で呼んでも、外の処理に出ない。道具の `click` が走らせた 30 ms の handler は `pointer` で出る。`screenshot` のフレームは、まとめに入らない。UIA の操作、OS からの drop、窓を閉じる時の callback が、それぞれの種類で出る。`DoDragDrop` を待つ時間は出ず、その間の drop の handler は出る。Windows の `UnmanagedCallersOnly` の関数は、単位を開くか、開かない物の一覧にあるかのどちらかで、どちらでもない関数があるとテストが落ちる。更新間隔が 6.9 ms の画面では、10 ms のフレームに印が付き、60 Hz では付かない。間隔を知らない時は印が無い。既定の答えは 5 枚まで、`--last 3` は 3 枚、`--top 1` は 1 個を出す。自分だけの時間に、子の時間が入らない
 - **理由（DT3）:** `Set` の行が出る。Computed を 1 つ挟んでも、batch の中の 2 つの `Set` でも出る。アニメーションとスクロールは種類が出る。4,096 件を超えると捨てた数が出る。頼まない間はスタックを取らない（取った回数が 0）
 - **場所（DT3）:** 部品を作った行が出る。アプリの関数を 1 つ挟んだ時は、その関数の中の行が出る。消したノードの番号を別のノードが使っても、前の場所が出ない。作り直した木で、同じ部品を選び直せる
 - **画面（DT4）:** F12 で開いて閉じる。変えたキーで開く。道具の窓のノードが、木、検索、フレームの数に入らない。枠とグラフがポインタを受けない。止まっているアプリで、グラフを出したままフレームの数が増えない。最後のアプリの窓を閉じると、アプリが終わる
