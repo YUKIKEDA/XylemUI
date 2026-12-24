@@ -26,6 +26,7 @@
     <ProjectReference Include="..\..\samples\Table\Table.csproj" ReferenceOutputAssembly="false" Private="false" />
     <ProjectReference Include="..\..\samples\PropertyGrid\PropertyGrid.csproj" ReferenceOutputAssembly="false" Private="false" />
     <ProjectReference Include="..\..\samples\TextInput\TextInput.csproj" ReferenceOutputAssembly="false" Private="false" />
+    <ProjectReference Include="..\..\samples\TitleBar\TitleBar.csproj" ReferenceOutputAssembly="false" Private="false" />
   </ItemGroup>
   <ItemGroup>
     <!-- NVDA's settings for a run: the silent synthesizer, no dialog, no update check; NvdaRun adds the language of the run. -->

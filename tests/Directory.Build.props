@@ -19,6 +19,13 @@
   <ItemGroup Condition="$(XylemUIUiThreadTests.Contains(';$(MSBuildProjectName);'))">
     <Compile Include="$(MSBuildThisFileDirectory)Shared/UiThreadGroup.cs" Link="UiThreadGroup.cs" />
   </ItemGroup>
+  <!-- The check of each accessibility update of a headless app against AccessKit's rules, for the test projects that read such trees. -->
+  <PropertyGroup>
+    <XylemUIAccessibilityTests>;XylemUI.Desktop.Tests;XylemUI.Primitives.Tests;XylemUI.Theme.Fluent.Tests;</XylemUIAccessibilityTests>
+  </PropertyGroup>
+  <ItemGroup Condition="$(XylemUIAccessibilityTests.Contains(';$(MSBuildProjectName);'))">
+    <Compile Include="$(MSBuildThisFileDirectory)Shared/AccessibilityConsumer.cs" Link="AccessibilityConsumer.cs" />
+  </ItemGroup>
   <!-- The thread a test starts, whose exception reaches the test (Issue #1737). -->
   <ItemGroup>
     <Compile Include="$(MSBuildThisFileDirectory)Shared/TestThread.cs" Link="TestThread.cs" />
