@@ -58,6 +58,9 @@ namespace XylemUI.E2E;
 // none a current item, whose information is made once before the run; the function also reads a signal, and a frame that sets it
 // runs the function again, which writes every drawn node again with the same values: it times the stage after it
 // ("drawn_stage_us") and the bytes it allocates ("drawn_stage_bytes").
+// With --owned N (Issue #1749), a group after the buttons owns the first N of them (AccessibleOwner), as a column of a column view is
+// owned by the item chosen before it: each update with a mark reads the owner of each, and places it from the window again. The button
+// whose text changes is owned by none, so that "stage_us" holds what the owned ones add; "owned_held" counts the nodes the group's holds.
 internal static class A11yCost
 {
     private const int Samples = 101;
@@ -77,9 +80,16 @@ internal static class A11yCost
         bool accessText = false,
         bool tableRows = false,
         int focusableBox = 0,
-        int drawn = 0
+        int drawn = 0,
+        int owned = 0
     )
     {
+        if (owned > buttonCount / 2)
+        {
+            Console.Error.WriteLine("a11y --owned N: N is at most half the buttons, so that the button whose text changes is owned by none.");
+            return 1;
+        }
+
         if (targetsInRows && (!scroll || relations == 0 || relations + outsideTargets > buttonCount))
         {
             Console.Error.WriteLine("a11y --targets-in-rows: needs --scroll and --relations N, with N plus --outside-targets at most the buttons.");
@@ -162,6 +172,7 @@ internal static class A11yCost
         NodeHandle first = default;
         NodeHandle listBox = default;
         NodeHandle boxNode = default;
+        NodeHandle holder = default;
         var rowTargets = new HashSet<NodeHandle>();
         try
         {
@@ -231,6 +242,19 @@ internal static class A11yCost
 
                     Element group = Elements.Column(boxes).Focusable().Accessible(boxInfo);
                     boxNode = group.Node;
+                    column = Elements.Column(column, group);
+                }
+
+                if (owned > 0)
+                {
+                    Element group = Elements.Box().Width(10).Height(10).Accessible(new AccessibilityInfo { Role = SemanticsRole.Group });
+                    Signal<Element> owner = Signal.Create(group);
+                    for (int i = 0; i < owned; i++)
+                    {
+                        _ = buttons[i].AccessibleOwner(owner);
+                    }
+
+                    holder = group.Node;
                     column = Elements.Column(column, group);
                 }
 
@@ -338,6 +362,17 @@ internal static class A11yCost
 
         report.Number("start_us", Stopwatch.GetElapsedTime(started).TotalMicroseconds);
         report.Number("nodes", CountNodes(tree.Accessibility.Root!));
+        if (owned > 0)
+        {
+            int held = tree.Accessibility.Find(holder)?.Children.Count ?? 0;
+            report.Number("owned_held", held);
+            if (held != owned)
+            {
+                Console.Error.WriteLine($"a11y --owned: the group holds {held} of the {owned} buttons.");
+                Scope.Dispose(scope);
+                return 1;
+            }
+        }
 
         var change = new double[Samples];
         var layout = new double[Samples];
