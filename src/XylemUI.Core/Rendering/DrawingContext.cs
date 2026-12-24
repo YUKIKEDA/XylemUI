@@ -110,6 +110,31 @@ public readonly ref struct DrawingContext
     /// </exception>
     public void HitRegion(float x, float y, float width, float height, in CornerRadii radii) => _list.HitRegion(_node, x, y, width, height, radii);
 
+    /// <inheritdoc cref="DisplayList.FillPath(PathGeometry, in Paint)"/>
+    public void FillPath(PathGeometry path, in Paint fill) => _list.FillPath(path, fill);
+
+    /// <inheritdoc cref="DisplayList.DrawPath(PathGeometry, in Stroke)"/>
+    public void DrawPath(PathGeometry path, in Stroke stroke) => _list.DrawPath(path, stroke);
+
+    /// <summary>
+    /// Writes a hit region of the node: the inside of a path, given in logical pixels, in the clips and the transform open now. A point on
+    /// an edge hits, and one in a hole of the path does not.
+    /// </summary>
+    /// <param name="path">The path. One that is written again is hit as it is now.</param>
+    public void HitRegion(PathGeometry path) => _list.HitRegion(_node, path);
+
+    /// <summary>
+    /// Writes a hit region of the node: a line along a path, given in logical pixels, in the clips and the transform open now. The spaces
+    /// between its dashes do not hit.
+    /// </summary>
+    /// <param name="path">The path. One that is written again is hit as it is now.</param>
+    /// <param name="stroke">The line. For a thin line that is easy to press, pass a wider one than is drawn.</param>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// The width is negative or not a finite number, or the miter limit is less than 1 or not a finite number.
+    /// </exception>
+    /// <exception cref="ArgumentException">A length of the dashes is negative or not a finite number, or all are 0.</exception>
+    public void HitRegion(PathGeometry path, in Stroke stroke) => _list.HitRegion(_node, path, stroke);
+
     /// <inheritdoc cref="DisplayList.PushOpacity(float)"/>
     /// <returns>The scope, whose <see cref="DrawingScope.Dispose"/> ends the group.</returns>
     public DrawingScope PushOpacity(float alpha)

@@ -22,7 +22,7 @@ public sealed partial class DisplayList
     internal int Build { get; set; }
 
     /// <summary>
-    /// Gets or sets a value indicating whether <see cref="HitRegion"/> writes nothing: a draw function inside a subtree that takes
+    /// Gets or sets a value indicating whether no hit region is written: a draw function inside a subtree that takes
     /// no pointer (design §7.3, "Passing the pointer").
     /// </summary>
     internal bool HitsSuppressed { get; set; }
@@ -166,6 +166,11 @@ public sealed partial class DisplayList
         }
 
         if (RoundedRectDistance(local, entry.Left, entry.Top, entry.Right - entry.Left, entry.Bottom - entry.Top, entry.Radii) > 0)
+        {
+            return false;
+        }
+
+        if (entry.Path >= 0 && !HoldsPath(entry.Path, local))
         {
             return false;
         }

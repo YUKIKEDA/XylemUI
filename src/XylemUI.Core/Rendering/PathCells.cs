@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.CompilerServices;
 
 namespace XylemUI;
 
@@ -58,6 +59,26 @@ internal sealed class PathCells
     /// Gets how many units one logical pixel of the path is.
     /// </summary>
     internal float Scale { get; private set; }
+
+    /// <summary>
+    /// Gets the number of bytes of the arrays, whether full or not.
+    /// </summary>
+    internal long Bytes =>
+        ((long)_edges.Length * Unsafe.SizeOf<Vector4>())
+        + ((long)_cells.Length * Unsafe.SizeOf<PathCell>())
+        + ((long)_pieces.Length * Unsafe.SizeOf<Piece>())
+        + (((long)_counts.Length + _turns.Length) * sizeof(int));
+
+    /// <summary>
+    /// Gets or sets the number of the upload that these edges were last part of, so that a path drawn many times in a list is uploaded
+    /// once.
+    /// </summary>
+    internal long Upload { get; set; }
+
+    /// <summary>
+    /// Gets or sets the row of the first edge in the renderer's buffer.
+    /// </summary>
+    internal int UploadStart { get; set; }
 
     /// <summary>
     /// Sorts the edges of an outline.

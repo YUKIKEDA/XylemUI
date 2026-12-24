@@ -1,0 +1,226 @@
+using System.Numerics;
+
+namespace XylemUI.Core.Tests;
+
+/// <summary>
+/// When the cells of paths are made, kept, and dropped (row R5, design §5.0, "How a path is drawn").
+/// </summary>
+public class PathCellBuilderTests
+{
+    private const string Star = "M120 10L162 140L52 60H188L78 140Z";
+
+    /// <summary>
+    /// A frame whose paths did not change computes and allocates nothing, also after a path moved and its scale changed a little.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A builder that has prepared a list with a filled and a stroked star.
+    ///
+    /// Steps:
+    /// - Write the same list again and prepare it; then with the star moved by (0.4, 7.3) at 1.2 times the scale; then at 3 times.
+    ///
+    /// Expected:
+    /// - The first two make no cells and allocate 0 bytes; the third makes both again.
+    /// </remarks>
+    [Fact]
+    public void Prepare_NothingChanged_ComputesAndAllocatesNothing()
+    {
+        PathGeometry path = PathGeometry.Parse(Star);
+        var builder = new PathCellBuilder();
+        var list = new DisplayList();
+        Frame(Matrix3x2.Identity);
+        Frame(Matrix3x2.CreateScale(1.2f) * Matrix3x2.CreateTranslation(0.4f, 7.3f));
+        Assert.Equal(2, builder.BuildCount);
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        Frame(Matrix3x2.Identity);
+        Frame(Matrix3x2.CreateScale(1.2f) * Matrix3x2.CreateTranslation(0.4f, 7.3f));
+        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        Assert.Equal(2, builder.BuildCount);
+
+        Frame(Matrix3x2.CreateScale(3));
+        Assert.Equal(4, builder.BuildCount);
+
+        void Frame(Matrix3x2 transform)
+        {
+            list.Reset(1);
+            list.PushTransform(transform);
+            list.FillPath(path, Color.FromRgb(0));
+            list.DrawPath(path, new Stroke(Color.FromRgb(0), 3));
+            list.Pop();
+            builder.BeginFrame();
+            builder.Prepare(list);
+            Assert.True(builder.CellCount > 0 && builder.EdgeCount > 0);
+        }
+    }
+
+    /// <summary>
+    /// A shape written again in each frame writes over its own cells: once they have grown, a frame allocates nothing.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A shape written with <see cref="PathBuilder.BuildInto"/> and drawn as a line in 40 frames, with a point that moves.
+    ///
+    /// Steps:
+    /// - Write and draw it in 40 more frames, with the same places of the point.
+    ///
+    /// Expected:
+    /// - Each frame makes the cells once, 0 bytes are allocated, and the bytes kept do not grow.
+    /// </remarks>
+    [Fact]
+    public void Prepare_ShapeWrittenEachFrame_WritesOverItsCells()
+    {
+        var path = new PathGeometry();
+        var shape = new PathBuilder();
+        var builder = new PathCellBuilder();
+        var list = new DisplayList();
+        Run();
+        Run();
+        long kept = builder.Bytes;
+        int made = builder.BuildCount;
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        Run();
+        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        Assert.Equal(40, builder.BuildCount - made);
+        Assert.Equal(kept, builder.Bytes);
+
+        void Run()
+        {
+            for (int i = 0; i < 40; i++)
+            {
+                shape.Reset();
+                shape.MoveTo(0, 0).LineTo(100, 5 * i).LineTo(200, 0).BuildInto(path);
+                list.Reset(1);
+                list.DrawPath(path, new Stroke(Color.FromRgb(0), 3));
+                builder.BeginFrame();
+                builder.Prepare(list);
+            }
+        }
+    }
+
+    /// <summary>
+    /// A shape that does not change but whose line's width does keeps the cells of four widths, and a shape drawn at two scales by turns
+    /// keeps both.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A builder and a star.
+    ///
+    /// Steps:
+    /// - Draw it in 20 frames, each with a wider line, and note the bytes after 8.
+    /// - Fill it at scale 1 and at scale 3 by turns, 10 times each.
+    ///
+    /// Expected:
+    /// - The bytes after 20 frames are at most twice those after 8, for wider lines have larger arrays.
+    /// - The fills make 2 cells in all.
+    /// </remarks>
+    [Fact]
+    public void Prepare_WidthsAndScales_KeepAFewCells()
+    {
+        PathGeometry path = PathGeometry.Parse(Star);
+        var builder = new PathCellBuilder();
+        var list = new DisplayList();
+        long early = 0;
+        for (int i = 0; i < 20; i++)
+        {
+            list.Reset(1);
+            list.DrawPath(path, new Stroke(Color.FromRgb(0), 1 + (i * 0.1f)));
+            builder.BeginFrame();
+            builder.Prepare(list);
+            early = i == 7 ? builder.Bytes : early;
+        }
+
+        Assert.InRange(builder.Bytes, early, early * 2);
+        int made = builder.BuildCount;
+        for (int i = 0; i < 20; i++)
+        {
+            list.Reset(1 + (i % 2 * 2));
+            list.FillPath(path, Color.FromRgb(0));
+            builder.BeginFrame();
+            builder.Prepare(list);
+        }
+
+        Assert.Equal(2, builder.BuildCount - made);
+    }
+
+    /// <summary>
+    /// Past the limit, the cells not drawn for longest are dropped first, and those of a shape drawn again are made again.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A builder that has drawn ten stars, one in each draw; the limit is then set to the bytes they take less 1.
+    ///
+    /// Steps:
+    /// - Start a draw; prepare the last star, then the first.
+    ///
+    /// Expected:
+    /// - At most three quarters of the limit are kept.
+    /// - The last star's cells are the ones made before, and the first star's are made again.
+    /// </remarks>
+    [Fact]
+    public void BeginFrame_PastTheLimit_DropsTheOldest()
+    {
+        PathGeometry[] paths = [.. Enumerable.Range(0, 10).Select(_ => PathGeometry.Parse(Star))];
+        var builder = new PathCellBuilder();
+        var list = new DisplayList();
+        foreach (PathGeometry path in paths)
+        {
+            builder.BeginFrame();
+            Draw(path);
+        }
+
+        long limit = builder.Bytes - 1;
+        builder.BeginFrame(limit);
+        Assert.InRange(builder.Bytes, 1, limit * 3 / 4);
+        Draw(paths[9]);
+        Assert.Equal(10, builder.BuildCount);
+        Draw(paths[0]);
+        Assert.Equal(11, builder.BuildCount);
+
+        void Draw(PathGeometry path)
+        {
+            list.Reset(1);
+            list.FillPath(path, Color.FromRgb(0));
+            builder.Prepare(list);
+        }
+    }
+
+    /// <summary>
+    /// A shape written again between two commands of one list keeps the cells of both, and a very large shape has a bounded number of cells.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A shape that is written again; a triangle of 3 million by 3 million logical pixels.
+    ///
+    /// Steps:
+    /// - Fill the shape small, write it again larger, and fill it in the same list; then fill the triangle in a list of its own.
+    ///
+    /// Expected:
+    /// - The two records have different cells, the second with more of them.
+    /// - The triangle has cells, at most 513 by 513.
+    /// </remarks>
+    [Fact]
+    public void Prepare_WrittenAgainAndVeryLarge_HaveTheirCells()
+    {
+        var path = new PathGeometry();
+        var builder = new PathCellBuilder();
+        var list = new DisplayList();
+        new PathBuilder().MoveTo(0, 0).LineTo(20, 0).LineTo(0, 20).BuildInto(path);
+        list.FillPath(path, Color.FromRgb(0));
+        new PathBuilder().MoveTo(0, 0).LineTo(200, 0).LineTo(0, 200).BuildInto(path);
+        list.FillPath(path, Color.FromRgb(0));
+        builder.BeginFrame();
+        builder.Prepare(list);
+        PathCells first = list.PathsToPrepare[0].Cells!;
+        PathCells second = list.PathsToPrepare[1].Cells!;
+        Assert.NotSame(first, second);
+        Assert.True(first.Cells.Length < second.Cells.Length);
+
+        list.Reset(1);
+        list.FillPath(PathGeometry.Parse("M0 0H3000000L0 3000000Z"), Color.FromRgb(0));
+        builder.BeginFrame();
+        builder.Prepare(list);
+        Assert.InRange(builder.CellCount, 1, 513 * 513);
+    }
+}

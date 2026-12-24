@@ -14,8 +14,6 @@ internal sealed class PathLines
     private PathContour[] _contours = [];
     private int _count;
     private int _contourCount;
-    private Vector2 _low;
-    private Vector2 _high;
 
     /// <summary>
     /// Gets the version of the path these lines were cut from.
@@ -36,6 +34,16 @@ internal sealed class PathLines
     /// Gets the contours, in the order of the path.
     /// </summary>
     internal ReadOnlySpan<PathContour> Contours => _contours.AsSpan(0, _contourCount);
+
+    /// <summary>
+    /// Gets the top left of the box around the contours; it is right of <see cref="High"/> when there are none.
+    /// </summary>
+    internal Vector2 Low { get; private set; }
+
+    /// <summary>
+    /// Gets the bottom right of the box around the contours.
+    /// </summary>
+    internal Vector2 High { get; private set; }
 
     /// <summary>
     /// Gets how far a line may lie from its curve.
@@ -104,7 +112,7 @@ internal sealed class PathLines
     internal bool FillContains(Vector2 point, FillRule fillRule)
     {
         // Written so that NaN fails.
-        if (_count == 0 || !(point.X >= _low.X && point.X <= _high.X && point.Y >= _low.Y && point.Y <= _high.Y))
+        if (_count == 0 || !(point.X >= Low.X && point.X <= High.X && point.Y >= Low.Y && point.Y <= High.Y))
         {
             return false;
         }
@@ -125,7 +133,7 @@ internal sealed class PathLines
     /// <param name="margin">How far the box is grown.</param>
     /// <returns><see langword="false"/> when no stroke that reaches as far as the margin holds the point.</returns>
     internal bool IsNear(Vector2 point, float margin) =>
-        point.X >= _low.X - margin && point.X <= _high.X + margin && point.Y >= _low.Y - margin && point.Y <= _high.Y + margin;
+        point.X >= Low.X - margin && point.X <= High.X + margin && point.Y >= Low.Y - margin && point.Y <= High.Y + margin;
 
     /// <summary>
     /// Finds the line at a distance along the path: at the end of a line, the line after it.
@@ -282,18 +290,18 @@ internal sealed class PathLines
     // The contours are closed for the fill, so the starts of the lines are all the points, but for a contour of a single point.
     private void SetBounds()
     {
-        _low = new Vector2(float.PositiveInfinity);
-        _high = new Vector2(float.NegativeInfinity);
+        Low = new Vector2(float.PositiveInfinity);
+        High = new Vector2(float.NegativeInfinity);
         foreach (ref readonly PathLine line in Items)
         {
-            _low = Vector2.Min(_low, line.From);
-            _high = Vector2.Max(_high, line.From);
+            Low = Vector2.Min(Low, line.From);
+            High = Vector2.Max(High, line.From);
         }
 
         foreach (ref readonly PathContour contour in Contours)
         {
-            _low = Vector2.Min(_low, contour.Start);
-            _high = Vector2.Max(_high, contour.Start);
+            Low = Vector2.Min(Low, contour.Start);
+            High = Vector2.Max(High, contour.Start);
         }
     }
 }

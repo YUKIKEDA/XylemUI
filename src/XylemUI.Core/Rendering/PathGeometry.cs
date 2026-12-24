@@ -14,7 +14,6 @@ namespace XylemUI;
 /// </remarks>
 public sealed class PathGeometry
 {
-    private readonly bool _isRewritable;
     private PathVerb[] _verbs;
     private Vector2[] _points;
     private int _verbCount;
@@ -27,7 +26,7 @@ public sealed class PathGeometry
     /// </summary>
     public PathGeometry()
     {
-        _isRewritable = true;
+        IsRewritable = true;
         _verbs = [];
         _points = [];
     }
@@ -62,6 +61,16 @@ public sealed class PathGeometry
     /// again only then.
     /// </summary>
     internal int Version { get; private set; }
+
+    /// <summary>
+    /// Gets a value indicating whether <see cref="PathBuilder.BuildInto"/> may write the shape again.
+    /// </summary>
+    internal bool IsRewritable { get; }
+
+    /// <summary>
+    /// Gets the cells the shape is drawn with. Only a renderer, on the UI thread, uses them.
+    /// </summary>
+    internal PathCellSet CellSet => field ??= new PathCellSet();
 
     /// <summary>
     /// Gets the commands. Each contour starts with <see cref="PathVerb.Move"/>.
@@ -182,6 +191,20 @@ public sealed class PathGeometry
     }
 
     /// <summary>
+    /// Returns the box around the shape's lines and curves.
+    /// </summary>
+    /// <param name="low">The top left.</param>
+    /// <param name="high">The bottom right.</param>
+    /// <returns><see langword="false"/> when the shape is empty.</returns>
+    internal bool TryGetBounds(out Vector2 low, out Vector2 high)
+    {
+        PathLines lines = Lines();
+        low = lines.Low;
+        high = lines.High;
+        return low.X <= high.X;
+    }
+
+    /// <summary>
     /// Replaces the contents of a shape made with the constructor, in the arrays of the last call when they are large enough.
     /// </summary>
     /// <param name="verbs">The commands, copied.</param>
@@ -190,7 +213,7 @@ public sealed class PathGeometry
     /// <exception cref="InvalidOperationException">The shape does not change.</exception>
     internal void Set(ReadOnlySpan<PathVerb> verbs, ReadOnlySpan<Vector2> points, FillRule fillRule)
     {
-        if (!_isRewritable)
+        if (!IsRewritable)
         {
             ThrowHelper.ThrowPathDoesNotChange();
         }
@@ -203,19 +226,15 @@ public sealed class PathGeometry
         Version++;
     }
 
-    private static void Copy<T>(ReadOnlySpan<T> from, ref T[] to)
-    {
-        if (to.Length < from.Length)
-        {
-            to = new T[Math.Max(from.Length, to.Length * 2)];
-        }
-
-        from.CopyTo(to);
-    }
-
-    // Two threads that both read a shape for the first time each cut it, and one result stays: the lines of a shape that does not
-    // change are not written after another thread can see them.
-    private PathLines Lines()
+    /// <summary>
+    /// Returns the lines the shape is cut into, cut again when the shape was written.
+    /// </summary>
+    /// <returns>The lines, valid until the shape is written again.</returns>
+    /// <remarks>
+    /// Two threads that both read a shape for the first time each cut it, and one result stays: the lines of a shape that does not
+    /// change are not written after another thread can see them.
+    /// </remarks>
+    internal PathLines Lines()
     {
         PathLines? lines = Volatile.Read(ref _lines);
         if (lines is not null && lines.Version == Version)
@@ -227,5 +246,15 @@ public sealed class PathGeometry
         lines.Set(Verbs, Points, Version);
         Volatile.Write(ref _lines, lines);
         return lines;
+    }
+
+    private static void Copy<T>(ReadOnlySpan<T> from, ref T[] to)
+    {
+        if (to.Length < from.Length)
+        {
+            to = new T[Math.Max(from.Length, to.Length * 2)];
+        }
+
+        from.CopyTo(to);
     }
 }

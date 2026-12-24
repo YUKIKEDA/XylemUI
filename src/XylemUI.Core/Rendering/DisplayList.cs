@@ -139,7 +139,7 @@ public sealed partial class DisplayList
     /// (row R4): shapes, shadows, lines, ellipses, arcs, sectors, glyph runs with a gradient, and images (row IM1). A renderer sizes
     /// its buffers by it.
     /// </summary>
-    public int ShapeCount => _usedShapes + _usedCurves + _brushedRuns + _usedImages;
+    public int ShapeCount => _usedShapes + _usedCurves + _brushedRuns + _usedImages + _usedPaths;
 
     /// <summary>
     /// Gets the number of opacity groups written since the last <see cref="Reset"/> (row R4c); a renderer writes a list without
@@ -193,6 +193,10 @@ public sealed partial class DisplayList
         _brushRows = 0;
         _usedCurves = 0;
         _usedImages = 0;
+        _usedPaths = 0;
+        _usedHitPaths = 0;
+        _usedVerbs = 0;
+        _usedPoints = 0;
         _textPaintCount = 0;
         _brushedRuns = 0;
         _groupDepth = 0;
@@ -576,6 +580,13 @@ public sealed partial class DisplayList
             return;
         }
 
+        if (dash.Pattern is not null)
+        {
+            BeginCurvePath().MoveTo(x1, y1).LineTo(x2, y2);
+            EndCurvePath(stroke, new Vector2(MathF.Min(x1, x2), MathF.Min(y1, y2)), new Vector2(MathF.Max(x1, x2), MathF.Max(y1, y2)));
+            return;
+        }
+
         float ax = TScope.In ? (x1 * scale) + _shift.X : x1 * scale;
         float ay = TScope.In ? (y1 * scale) + _shift.Y : y1 * scale;
         float bx = TScope.In ? (x2 * scale) + _shift.X : x2 * scale;
@@ -638,9 +649,8 @@ public sealed partial class DisplayList
     }
 
     /// <summary>
-    /// Appends the outline of an ellipse given by its center and radii in logical pixels. A dashed outline needs equal radii (a
-    /// circle), whose dashes start at the top and run clockwise; the dashes of an ellipse come with roadmap row R5. A radius or a
-    /// width of 0 draws nothing.
+    /// Appends the outline of an ellipse given by its center and radii in logical pixels. Its dashes start at the top
+    /// and run clockwise. A radius or a width of 0 draws nothing.
     /// </summary>
     /// <param name="centerX">The center's x, in logical pixels.</param>
     /// <param name="centerY">The center's y.</param>
@@ -648,7 +658,7 @@ public sealed partial class DisplayList
     /// <param name="radiusY">The radius along y.</param>
     /// <param name="stroke">How the outline is drawn; a gradient's fractions are of the ellipse's box grown by half the width.</param>
     /// <exception cref="ArgumentOutOfRangeException">A radius or the stroke's width is negative or not a number.</exception>
-    /// <exception cref="ArgumentException">The dash pattern is not valid, or the ellipse with a dash pattern is not a circle.</exception>
+    /// <exception cref="ArgumentException">The dash pattern is not valid.</exception>
     public void DrawEllipse(float centerX, float centerY, float radiusX, float radiusY, in Stroke stroke)
     {
         if (_mode != 0)
@@ -672,13 +682,14 @@ public sealed partial class DisplayList
         CheckRadius(radiusY, nameof(radiusY));
         float scale = Scale;
         float width = StrokeWidth(stroke, scale, out Dash dash, out bool dashed);
-        if (dashed && radiusX != radiusY)
-        {
-            throw new ArgumentException("A dashed outline is that of a circle: the dashes of an ellipse come with row R5.", nameof(stroke));
-        }
-
         if (width == 0 || radiusX == 0 || radiusY == 0)
         {
+            return;
+        }
+
+        if (dashed && (radiusX != radiusY || dash.Pattern is not null))
+        {
+            DrawArcPath(centerX, centerY, radiusX, radiusY, 0, 360, stroke);
             return;
         }
 
@@ -724,6 +735,12 @@ public sealed partial class DisplayList
         float width = StrokeWidth(stroke, Scale, out Dash dash, out bool dashed);
         if (width == 0 || radius == 0 || (sweepAngle == 0 && stroke.Cap == LineCap.Flat))
         {
+            return;
+        }
+
+        if (dash.Pattern is not null)
+        {
+            DrawArcPath(centerX, centerY, radius, radius, startAngle, sweepAngle, stroke);
             return;
         }
 
@@ -1388,7 +1405,7 @@ public sealed partial class DisplayList
         dash = default;
         if (stroke.Dash is { } pattern)
         {
-            dash = new Dash(pattern.On * scale, pattern.Off * scale, pattern.Offset * scale);
+            dash = pattern.Pattern is null ? new Dash(pattern.On * scale, pattern.Off * scale, pattern.Offset * scale) : pattern;
         }
 
         return stroke.Width * scale;

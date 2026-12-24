@@ -630,7 +630,7 @@ public sealed unsafe partial class TsfTests(UiThreadFixture ui)
         });
 
     /// <summary>
-    /// A display attribute becomes the run it asks for: the shape of its line (a squiggle solid until row R5, none for no line), its
+    /// A display attribute becomes the run it asks for: the shape of its line (a squiggle is wavy, none for no line), its
     /// bold line as thick, and its colors from a COLORREF (design §4.7).
     /// </summary>
     /// <remarks>
@@ -641,7 +641,7 @@ public sealed unsafe partial class TsfTests(UiThreadFixture ui)
     /// - Turn each into a run over 1 to 3.
     ///
     /// Expected:
-    /// - Dotted, thin; solid, thick, line color 11 22 33; solid; no line. Colors of type none are null.
+    /// - Dotted, thin; solid, thick, line color 11 22 33; wavy; no line. Colors of type none are null.
     /// </remarks>
     [Fact]
     public void DisplayAttribute_BecomesTheRunItAsksFor()
@@ -655,7 +655,7 @@ public sealed unsafe partial class TsfTests(UiThreadFixture ui)
 
         Assert.Equal(new ImeAttributeRun(1, 3, DecorationStyle.Dotted, false), TsfAttributes.RunOf(dotted, 1, 3));
         Assert.Equal(new ImeAttributeRun(1, 3, DecorationStyle.Solid, true, Color.FromRgb(0x112233)), TsfAttributes.RunOf(bold, 1, 3));
-        Assert.Equal(DecorationStyle.Solid, TsfAttributes.RunOf(squiggle, 1, 3).Line);
+        Assert.Equal(DecorationStyle.Wavy, TsfAttributes.RunOf(squiggle, 1, 3).Line);
         Assert.Null(TsfAttributes.RunOf(none, 1, 3).Line);
     }
 

@@ -1,3 +1,4 @@
+using System.Numerics;
 using XylemUI.Text;
 using XylemUI.Text.LineBreak;
 
@@ -303,8 +304,10 @@ internal sealed partial class WindowFrames
             return;
         }
 
-        float top = (center - (thickness / 2)) / size;
-        float bottom = (center + (thickness / 2)) / size;
+        // A wave reaches as far as the line is thick, half of it by its curve.
+        float reach = style == DecorationStyle.Wavy ? thickness : thickness / 2;
+        float top = (center - reach) / size;
+        float bottom = (center + reach) / size;
         float last = left;
         float pen = left;
         foreach (LaidGlyph glyph in glyphs)
@@ -336,7 +339,7 @@ internal sealed partial class WindowFrames
     // A piece of a decoration's line, a line with flat ends: the rectangle SkParagraph fills (draw_line_as_rect, src/Decorations.cpp lines 11 to 19),
     // at its thickness. A FillRect would put its edges on pixels, and the 0.7 px underline of a 14 px text would be 0 or 1 px. A
     // dotted or dashed one keeps the pattern of the whole line, which starts at `origin` (SkParagraph's intervals: a dot of a
-    // fourteenth of the size and a gap of 1.5 dots; a dash of four and a gap of two).
+    // fourteenth of the size and a gap of 1.5 dots; a dash of four and a gap of two), and a wavy one its wave.
     private void DrawDecorationPiece(
         DecorationStyle style,
         float size,
@@ -348,6 +351,18 @@ internal sealed partial class WindowFrames
         Color color
     )
     {
+        if (style == DecorationStyle.Wavy)
+        {
+            if (thickness > 0 && to > from)
+            {
+                _building.PushTransform(Matrix3x2.CreateTranslation(from, center));
+                _building.DrawPath(_waves.Get(thickness, from - origin, to - from), new Stroke(new Paint(color), thickness));
+                _building.Pop();
+            }
+
+            return;
+        }
+
         float unit = size / 14;
         Dash? dash = style switch
         {

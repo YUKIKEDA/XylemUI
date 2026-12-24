@@ -285,6 +285,68 @@ public sealed class TextRangeDrawTests(UiThreadFixture ui) : IDisposable
             Assert.All(dashes, l => Assert.Equal(l.A, l.Dash!.Value.Offset, 3));
         });
 
+    /// <summary>
+    /// A wavy underline is a path as wide as the text and as thick as the line, and its pieces beside glyphs are parts of one wave. A
+    /// frame that draws it again uses the same shape.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Two texts "nn" with a wavy line: a line through, and an underline 12 times as thick as the font's, with letter spacing 30.
+    ///
+    /// Steps:
+    /// - Mount and draw; make the window 1 px wider, which draws again.
+    ///
+    /// Expected:
+    /// - The line through is one path from 0 to 17.08 of the font's strikeout thickness.
+    /// - The underline has 2 pieces or more. Each starts at the height of the wave there, by <see cref="Wave"/>.
+    /// - The second frame draws the same objects.
+    /// </remarks>
+    [Fact]
+    public void Draw_Wavy_IsOneWave() =>
+        ui.Invoke(() =>
+        {
+            using var scene = new TextScene(_font);
+            var thick = new TextDecoration(DecorationLines.Underline, DecorationStyle.Wavy, Thickness: 12);
+            scene.Mount(() => Elements.Column(Through(DecorationStyle.Wavy), Elements.Box().Height(50), Spaced(thick, 30)));
+
+            float units = Size / _font.UnitsPerEm;
+            TextScene.Drawn[] waves = [.. scene.Commands().Where(c => c.Tag == CommandTag.Path)];
+            TextScene.Drawn through = Assert.Single(waves, w => w.B < 50);
+            Assert.Equal(0, through.A, 3);
+            Assert.Equal(2 * N, through.C, 3);
+            Assert.Equal(_font.Decorations.StrikeoutSize!.Value * units, through.Width, 3);
+
+            TextScene.Drawn[] pieces = [.. waves.Where(w => w.B > 50)];
+            Assert.True(pieces.Length >= 2);
+            float width = pieces[0].Width;
+            float middle = pieces[0].B - Wave(pieces[0].A, width);
+            Assert.All(pieces, piece => Assert.Equal(middle + Wave(piece.A, width), piece.B, 2));
+            Assert.All(pieces, piece => Assert.Equal(middle + Wave(piece.C, width), piece.D, 2));
+
+            PathGeometry[] first = Shapes(scene);
+            scene.Window.Resize(new Size(401, 300), 1);
+            Assert.Equal(first, Shapes(scene));
+        });
+
+    // The height of a wave of design §5.0 at a distance from its start: half waves twice the thickness long, by turns up and down.
+    private static float Wave(float x, float thickness)
+    {
+        float t = x / (2 * thickness);
+        float part = t - MathF.Floor(t);
+        return ((int)MathF.Floor(t) % 2 == 0 ? -2 : 2) * thickness * part * (1 - part);
+    }
+
+    private static PathGeometry[] Shapes(TextScene scene)
+    {
+        var shapes = new List<PathGeometry>();
+        foreach (ref readonly PathRecord record in scene.Window.List.Paths)
+        {
+            shapes.Add(record.Path);
+        }
+
+        return [.. shapes];
+    }
+
     private static Element Spaced(TextDecoration decoration, float spacing) =>
         Elements.Text(
             (ref w) =>

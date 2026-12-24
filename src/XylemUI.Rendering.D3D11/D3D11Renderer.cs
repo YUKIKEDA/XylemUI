@@ -81,6 +81,9 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     // The number of kinds of pixel shader (PixelKind).
     private const int PixelKinds = 10;
 
+    // The register of the edges of the paths (QuadShaders' Edges).
+    private const uint EdgesRegister = 8;
+
     // The register of an image's texture, after the state buffer's (QuadShaders' Image).
     private const uint ImageRegister = 7;
 
@@ -91,6 +94,9 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     private const DXGI_FORMAT BackBufferFormat = DXGI_FORMAT.DXGI_FORMAT_B8G8R8A8_UNORM;
 
     private static readonly Color Opaque = Color.FromRgb(0xFFFFFF);
+
+    // The number of the last upload of the edges of paths, over all the renderers: a path's cells are drawn by any of them.
+    private static long _pathUploads;
 
     // The place the captures' drops are reported at, apart from the draws': a capture that keeps failing while the frames fit is
     // reported once, and a fitting capture clears its own record only.
@@ -184,6 +190,10 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     private float[] _savedTextScales = new float[8];
     private RowBuffer _shapeRows;
     private RowBuffer _brushRows;
+
+    // The paths (row R5): the edges of a list's cells, and the shaders, made with the first path.
+    private RowBuffer _pathEdges;
+    private PathShaders? _pathShaders;
     private int[] _brushStarts = new int[16];
     private GpuFrameTimer? _gpuTimer;
 
@@ -248,7 +258,7 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
             }
 
             CreateRenderTarget();
-            _vertexShader = CreateVertexShader(device, out _inputLayout);
+            _vertexShader = CreateVertexShader(device, QuadShaders.VertexEntry, out _inputLayout);
 
             // The device creates shaders on any thread (ID3D11Device is free-threaded).
             _statedShaders = StatedShaders.Start(device);
@@ -568,10 +578,11 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     /// <param name="width">The width, in physical pixels.</param>
     /// <param name="height">The height, in physical pixels.</param>
     /// <param name="useWarp">Whether the device is WARP, not the hardware's.</param>
+    /// <param name="adapter">The GPU of a benchmark that measures one of several, or null for the system's choice.</param>
     /// <returns>The renderer.</returns>
     /// <exception cref="InvalidOperationException">The calling thread is not the UI thread, or Direct3D could not create the device,
     /// the texture, or the shaders.</exception>
-    internal static D3D11Renderer CreateOffscreen(int width, int height, bool useWarp = true)
+    internal static D3D11Renderer CreateOffscreen(int width, int height, bool useWarp = true, IDXGIAdapter* adapter = null)
     {
         UiThread.VerifyAccess();
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(width);
@@ -581,7 +592,8 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
                 useWarp ? D3D_DRIVER_TYPE_WARP : D3D_DRIVER_TYPE_HARDWARE,
                 featureLevel10: false,
                 out ID3D11Device* device,
-                out ID3D11DeviceContext* context
+                out ID3D11DeviceContext* context,
+                adapter
             ),
             useWarp ? "D3D11CreateDevice (WARP)" : "D3D11CreateDevice (hardware)"
         );
@@ -717,6 +729,8 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         _shapeRows.Dispose();
         _stateRows.Dispose();
         _brushRows.Dispose();
+        _pathEdges.Dispose();
+        _pathShaders?.Dispose();
         Release((IUnknown*)_clearTypeBlend);
         Release((IUnknown*)_blend);
         Release((IUnknown*)_targetConstants);
@@ -972,6 +986,7 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
             _layers.BeginFrame();
         }
 
+        PathCellBuilder.Shared.BeginFrame();
         if (atlas is not null)
         {
             _grayAtlas.Upload(_device, _context, atlas);
@@ -1008,6 +1023,13 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     {
         // The buffers were grown for the list before the target was cleared (Reserve).
         int bound = list.CommandCount + list.GlyphCount;
+        bool paths = list.Paths.Length > 0;
+        if (paths)
+        {
+            bound += PathCellsOf(list, out int edges);
+            WritePathEdges(list, edges);
+        }
+
         int draws = bound > 0 ? WriteInstances(list, bound) : 0;
         int drawCalls = 0;
         foreach (DrawRange range in _draws.AsSpan(0, draws))
@@ -1046,6 +1068,15 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
             _context->PSSetSamplers(0, 1, &sampler);
         }
 
+        if (paths)
+        {
+            // The vertex shader of paths places the cells by their path's rows.
+            ID3D11ShaderResourceView* rows = _shapeRows.View;
+            ID3D11ShaderResourceView* edges = _pathEdges.View;
+            _context->VSSetShaderResources(3, 1, &rows);
+            _context->PSSetShaderResources(EdgesRegister, 1, &edges);
+        }
+
         if (list.StateCount > 0)
         {
             // The states, for both stages, and the state stream beside the instances (row R4d).
@@ -1058,6 +1089,7 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         }
 
         bool statedBound = false;
+        bool pathBound = false;
         int targets = 0;
         float* transparent = stackalloc float[4];
         foreach (DrawRange draw in _draws.AsSpan(0, draws))
@@ -1090,8 +1122,20 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
                 continue;
             }
 
-            if (draw.Stated != statedBound)
+            if (draw.Pixel == PixelKind.Path)
             {
+                // A vertex shader of its own, so the next draw of another kind sets its own again.
+                _pathShaders ??= new PathShaders();
+                _pathShaders.Set(_device, _context, draw.Stated);
+                _context->OMSetBlendState(_blend, null, uint.MaxValue);
+                _context->DrawInstanced(4, (uint)draw.Count, 0, (uint)draw.Start);
+                pathBound = true;
+                continue;
+            }
+
+            if (draw.Stated != statedBound || pathBound)
+            {
+                pathBound = false;
                 statedBound = draw.Stated;
                 StatedShaders? stated = statedBound ? Stated() : null;
                 _context->IASetInputLayout(statedBound ? stated!.Layout : _inputLayout);
@@ -1418,7 +1462,13 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         return colors;
     }
 
-    private static HRESULT TryCreateDevice(D3D_DRIVER_TYPE driver, bool featureLevel10, out ID3D11Device* device, out ID3D11DeviceContext* context)
+    private static HRESULT TryCreateDevice(
+        D3D_DRIVER_TYPE driver,
+        bool featureLevel10,
+        out ID3D11Device* device,
+        out ID3D11DeviceContext* context,
+        IDXGIAdapter* adapter = null
+    )
     {
         D3D_FEATURE_LEVEL* levels = stackalloc D3D_FEATURE_LEVEL[] { D3D_FEATURE_LEVEL_11_0, D3D_FEATURE_LEVEL_10_1, D3D_FEATURE_LEVEL_10_0 };
         uint levelCount = 3;
@@ -1432,8 +1482,8 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         ID3D11Device* createdDevice;
         ID3D11DeviceContext* createdContext;
         HRESULT result = D3D11CreateDevice(
-            null,
-            driver,
+            adapter,
+            adapter is null ? driver : D3D_DRIVER_TYPE_UNKNOWN,
             HMODULE.NULL,
             flags,
             levels,
@@ -1618,12 +1668,13 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
 
     // Compiles an entry point of QuadShaders; `faded` defines FADED, for the variants of the groups that give their opacity to their
     // children (row R4c), and `stated` defines STATED and the rows of a state, for the commands inside a clip or a transform (R4d).
-    private static ID3DBlob* Compile(ReadOnlySpan<byte> entry, ReadOnlySpan<byte> target, bool faded = false, bool stated = false)
+    private static ID3DBlob* Compile(ReadOnlySpan<byte> entry, ReadOnlySpan<byte> target, bool faded = false, bool stated = false, bool path = false)
     {
         ReadOnlySpan<byte> source = QuadShaders.Source;
         ReadOnlySpan<byte> fadedName = "FADED\0"u8;
         ReadOnlySpan<byte> statedName = "STATED\0"u8;
         ReadOnlySpan<byte> rowsName = "STATE_ROWS\0"u8;
+        ReadOnlySpan<byte> pathName = "PATH\0"u8;
         ReadOnlySpan<byte> value = "1\0"u8;
         Span<byte> rows = stackalloc byte[8];
         _ = StateRows.TryFormat(rows, out int digits, default, System.Globalization.CultureInfo.InvariantCulture);
@@ -1631,13 +1682,14 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         ID3DBlob* code;
         ID3DBlob* errors = null;
         HRESULT result;
-        D3D_SHADER_MACRO* macros = stackalloc D3D_SHADER_MACRO[4];
+        D3D_SHADER_MACRO* macros = stackalloc D3D_SHADER_MACRO[5];
         fixed (byte* sourcePointer = source)
         {
             fixed (
                 byte* fadedPointer = fadedName,
                     statedPointer = statedName,
                     rowsPointer = rowsName,
+                    pathPointer = pathName,
                     valuePointer = value,
                     rowsValue = rows,
                     entryPointer = entry,
@@ -1654,6 +1706,11 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
                 {
                     macros[count++] = new D3D_SHADER_MACRO { Name = (sbyte*)statedPointer, Definition = (sbyte*)valuePointer };
                     macros[count++] = new D3D_SHADER_MACRO { Name = (sbyte*)rowsPointer, Definition = (sbyte*)rowsValue };
+                }
+
+                if (path)
+                {
+                    macros[count++] = new D3D_SHADER_MACRO { Name = (sbyte*)pathPointer, Definition = (sbyte*)valuePointer };
                 }
 
                 macros[count] = default;
@@ -1692,9 +1749,9 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         return code;
     }
 
-    private static ID3D11VertexShader* CreateVertexShader(ID3D11Device* device, out ID3D11InputLayout* inputLayout)
+    private static ID3D11VertexShader* CreateVertexShader(ID3D11Device* device, ReadOnlySpan<byte> entry, out ID3D11InputLayout* inputLayout)
     {
-        ID3DBlob* code = Compile(QuadShaders.VertexEntry, QuadShaders.VertexTarget);
+        ID3DBlob* code = Compile(entry, QuadShaders.VertexTarget);
         try
         {
             ID3D11VertexShader* shader;
@@ -1760,9 +1817,13 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     /// <param name="inputLayout">The input layout made with it.</param>
     /// <returns>The shader.</returns>
     /// <exception cref="InvalidOperationException">The shader or its input layout could not be made; nothing made is kept.</exception>
-    internal static ID3D11VertexShader* CreateStatedVertexShader(ID3D11Device* device, out ID3D11InputLayout* inputLayout)
+    internal static ID3D11VertexShader* CreateStatedVertexShader(ID3D11Device* device, out ID3D11InputLayout* inputLayout) =>
+        CreateStatedVertexShader(device, QuadShaders.StatedVertexEntry, out inputLayout);
+
+    // As above, of the entry point of a shader that takes the same elements.
+    private static ID3D11VertexShader* CreateStatedVertexShader(ID3D11Device* device, ReadOnlySpan<byte> entry, out ID3D11InputLayout* inputLayout)
     {
-        ID3DBlob* code = Compile(QuadShaders.StatedVertexEntry, QuadShaders.VertexTarget, stated: true);
+        ID3DBlob* code = Compile(entry, QuadShaders.VertexTarget, stated: true);
         try
         {
             ID3D11VertexShader* shader;
@@ -1846,9 +1907,15 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
 
     private static bool IsFaded(PixelKind kind) => kind is PixelKind.Faded or PixelKind.CurveFaded or PixelKind.TextFaded;
 
-    private static ID3D11PixelShader* CreatePixelShader(ID3D11Device* device, ReadOnlySpan<byte> entry, bool faded = false, bool stated = false)
+    private static ID3D11PixelShader* CreatePixelShader(
+        ID3D11Device* device,
+        ReadOnlySpan<byte> entry,
+        bool faded = false,
+        bool stated = false,
+        bool path = false
+    )
     {
-        ID3DBlob* code = Compile(entry, QuadShaders.PixelTarget, faded, stated);
+        ID3DBlob* code = Compile(entry, QuadShaders.PixelTarget, faded, stated, path);
         try
         {
             ID3D11PixelShader* shader;
@@ -2134,7 +2201,7 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
                     );
                     continue;
                 }
-                else if (TMode.Scoped ? tag <= CommandTag.Sector : tag != CommandTag.Image)
+                else if (TMode.Scoped ? tag <= CommandTag.Sector : tag < CommandTag.Image)
                 {
                     // Without groups every tag left but an image is a curve, so a curve is compared once more than before images,
                     // and the command goes straight to WriteCurve: a local copy of it cost a Memmove per curve (R4c profile of the
@@ -2159,6 +2226,12 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
                 {
                     draws = WriteImage<TMode>(ref reader, destination, i, shapes, shape, draws, alpha, at, stream, state);
                     shape += ShapeRows;
+                }
+                else if (tag == CommandTag.Path)
+                {
+                    i = WritePath<TMode>(ref reader, destination, i, shapes, shape, ref draws, alpha, at, stream, state);
+                    shape += ShapeRows;
+                    continue;
                 }
                 else if (TMode.Scoped && tag == CommandTag.PushOpacity)
                 {
@@ -2636,6 +2709,9 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
             case CommandTag.Image:
                 _ = reader.ReadImage();
                 break;
+            case CommandTag.Path:
+                _ = reader.ReadPath();
+                break;
             default:
                 _ = reader.ReadCurve();
                 break;
@@ -3078,6 +3154,11 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     private void Reserve(DisplayList list)
     {
         int bound = list.CommandCount + list.GlyphCount;
+        if (list.Paths.Length > 0)
+        {
+            bound += ReservePaths(list);
+        }
+
         if (bound > _instanceCapacity)
         {
             GrowInstances(bound);
@@ -3097,6 +3178,98 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         {
             _brushRows.Reserve(_device, list.BrushRowCount, BufferLimit, "brush");
         }
+    }
+
+    // Gives the paths of a list their cells and returns the number of them, an instance each.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private int ReservePaths(DisplayList list)
+    {
+        PathCellBuilder builder = PathCellBuilder.Shared;
+        builder.Prepare(list);
+        _pathEdges.Reserve(_device, Math.Max(builder.EdgeCount, 64), BufferLimit, "path");
+        return builder.CellCount;
+    }
+
+    // The number of cells of a list's paths, each an instance; ReservePaths gave them.
+    private static int PathCellsOf(DisplayList list, out int edges)
+    {
+        int count = 0;
+        edges = 0;
+        foreach (ref readonly PathRecord record in list.Paths)
+        {
+            count += record.Cells is null ? 0 : record.Cells.Cells.Length;
+            edges += record.Cells is null ? 0 : record.Cells.Edges.Length;
+        }
+
+        return count;
+    }
+
+    // Writes the edges of a list's paths, those of a path drawn many times once.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void WritePathEdges(DisplayList list, int bound)
+    {
+        long upload = ++_pathUploads;
+        Span<Vector4> rows = _pathEdges.Map(_context, bound);
+        int used = 0;
+        foreach (ref readonly PathRecord record in list.Paths)
+        {
+            if (record.Cells is { } cells && cells.Upload != upload)
+            {
+                cells.Upload = upload;
+                cells.UploadStart = used;
+                cells.Edges.CopyTo(rows[used..]);
+                used += cells.Edges.Length;
+            }
+        }
+
+        _pathEdges.Unmap(_context);
+    }
+
+    // The instances of a path, one a cell, and its three rows, as QuadShaders' VSPath and PSPath read them. Returns the next instance.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private int WritePath<TMode>(
+        ref DisplayListReader reader,
+        Span<QuadInstance> destination,
+        int i,
+        Span<Vector4> rows,
+        int row,
+        ref int draws,
+        float alpha,
+        Vector4 move,
+        Span<StateRef> stream,
+        int state
+    )
+        where TMode : struct, IListMode
+    {
+        PathCommand command = reader.ReadPath();
+        ref readonly PathRecord record = ref command.Record;
+        if (record.Cells is not { } cells || cells.Cells.IsEmpty)
+        {
+            return i;
+        }
+
+        draws = TMode.States && state >= 0 ? AddToStated(draws, i, PixelKind.Path, stream) : AddToDraw(draws, i, PixelKind.Path);
+        float unit = command.Scale / cells.Scale;
+        Vector2 origin = record.Offset + (cells.Origin * unit) - new Vector2(move.X, move.Y);
+        int rule = (record.FillRule == FillRule.EvenOdd && !record.IsStroke ? 1 : 0) + (record.IsAliased ? 2 : 0);
+        rows[row] = new Vector4(origin, unit, rule);
+        rows[row + 1] = new Vector4(BrushRow(record.Brush), 0, 0, 0);
+        rows[row + 2] = record.Box - new Vector4(move.X, move.Y, 0, 0);
+        uint color = Faded<TMode>(record.Brush >= 0 ? Opaque : command.Color, alpha);
+        foreach (ref readonly PathCell cell in cells.Cells)
+        {
+            Stated<TMode>(stream, i, state, 1);
+            destination[i++] = new QuadInstance
+            {
+                Rect = new Vector4(cell.Column, cell.Row, cell.Columns, cell.Backdrop),
+                Color = color,
+                AtlasOrigin = (uint)(cells.UploadStart + cell.Start),
+                Page = (uint)cell.Count,
+                Shape = (uint)row,
+            };
+        }
+
+        return i;
     }
 
     // A state's rows, and those of a copy of it for each layer that starts in it, and the empty state after them.
@@ -3119,6 +3292,7 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         CurveFaded,
         TextFaded,
         Image,
+        Path,
     }
 
     // A range of the instance buffer drawn with one pixel shader and one blend state; or the start of a layer, which makes the
@@ -3366,6 +3540,59 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
             Release((IUnknown*)_vertex);
             _layout = null;
             _vertex = null;
+        }
+    }
+
+    // The shaders of paths (row R5), those outside states and those in one, each pair compiled when the first path needs it: an app
+    // without paths starts and draws as before.
+    private sealed class PathShaders : IDisposable
+    {
+        private Pair _plain;
+        private Pair _stated;
+
+        public void Set(ID3D11Device* device, ID3D11DeviceContext* context, bool stated)
+        {
+            ref Pair pair = ref stated ? ref _stated : ref _plain;
+            if (pair.Pixel is null)
+            {
+                pair.Vertex = stated
+                    ? CreateStatedVertexShader(device, QuadShaders.PathVertexEntry, out pair.Layout)
+                    : CreateVertexShader(device, QuadShaders.PathVertexEntry, out pair.Layout);
+                try
+                {
+                    pair.Pixel = CreatePixelShader(device, QuadShaders.PathPixelEntry, stated: stated, path: true);
+                }
+                catch
+                {
+                    Release(ref pair);
+                    throw;
+                }
+            }
+
+            context->IASetInputLayout(pair.Layout);
+            context->VSSetShader(pair.Vertex, null, 0);
+            context->PSSetShader(pair.Pixel, null, 0);
+        }
+
+        public void Dispose()
+        {
+            Release(ref _plain);
+            Release(ref _stated);
+        }
+
+        private static void Release(ref Pair pair)
+        {
+            D3D11Renderer.Release((IUnknown*)pair.Pixel);
+            D3D11Renderer.Release((IUnknown*)pair.Layout);
+            D3D11Renderer.Release((IUnknown*)pair.Vertex);
+            pair = default;
+        }
+
+        private struct Pair
+        {
+            public ID3D11VertexShader* Vertex;
+            public ID3D11InputLayout* Layout;
+            public ID3D11PixelShader* Pixel;
         }
     }
 

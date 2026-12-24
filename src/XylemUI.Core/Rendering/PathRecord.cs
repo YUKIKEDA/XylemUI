@@ -1,0 +1,61 @@
+using System.Numerics;
+
+namespace XylemUI;
+
+/// <summary>
+/// A path in a <see cref="DisplayList"/>: of a command, or of a hit region (design §5.0, "The API of paths"). A path that is written
+/// again keeps the points it had when the command was written, in the list's own arrays.
+/// </summary>
+internal struct PathRecord
+{
+    /// <summary>The path, and the key of what is computed from it.</summary>
+    public PathGeometry Path;
+
+    /// <summary>The path's version when the record was written.</summary>
+    public int Version;
+
+    /// <summary>The first of the copied commands, or -1 for a path that does not change, which has no copy.</summary>
+    public int VerbStart;
+
+    /// <summary>The number of the copied commands.</summary>
+    public int VerbCount;
+
+    /// <summary>The first of the copied points.</summary>
+    public int PointStart;
+
+    /// <summary>The number of the copied points.</summary>
+    public int PointCount;
+
+    /// <summary>Which points are inside a fill.</summary>
+    public FillRule FillRule;
+
+    /// <summary>Whether <see cref="Stroke"/> is drawn, and not the fill.</summary>
+    public bool IsStroke;
+
+    /// <summary>The stroke, in logical pixels.</summary>
+    public Stroke Stroke;
+
+    /// <summary>The gradient, as an index into the list's brushes, or -1.</summary>
+    public int Brush;
+
+    /// <summary>The box the gradient's fractions are of, in physical pixels: left, top, width, and height.</summary>
+    public Vector4 Box;
+
+    /// <summary>The top left of what is drawn, in logical pixels of the path.</summary>
+    public Vector2 Low;
+
+    /// <summary>The bottom right of what is drawn.</summary>
+    public Vector2 High;
+
+    /// <summary>Where the path's origin is, in the commands' physical pixels.</summary>
+    public Vector2 Offset;
+
+    /// <summary>Whether a pixel is painted whole when its center is inside, and not at all when it is not.</summary>
+    public bool IsAliased;
+
+    /// <summary>How many device pixels one of the commands' pixels is, by the area the transform gives it.</summary>
+    public float Span;
+
+    /// <summary>The cells the renderer draws, once <see cref="PathCellBuilder.Prepare"/> gave them, or null for a path that shows nothing.</summary>
+    public PathCells? Cells;
+}

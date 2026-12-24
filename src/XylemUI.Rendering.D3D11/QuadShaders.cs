@@ -71,6 +71,7 @@ internal static class QuadShaders
             Texture2D<float4> Layer : register(t5);
             Buffer<float4> States : register(t6);
             Texture2D<float4> Image : register(t7);
+            Buffer<float4> Edges : register(t8);
             SamplerState Trilinear : register(s0);
             // A shader compiled with FADED (D3D11Renderer's faded variants) takes the opacity of a group that gave it to its children
             // (row R4c): a shape multiplies its color by the opacity in its sixth row, and a gradient on a line or text by the instance
@@ -630,6 +631,186 @@ internal static class QuadShaders
             #endif
                 return Image.Sample(Trilinear, lerp(part.xy, part.zw, at)) * alpha CLIPPED;
             }
+            // A path (row R5): one quad for each of its cells of 16 by 16 units, or for a run of cells it covers whole. Three rows from the
+            // instance's shape row, as D3D11Renderer.WritePath writes them: the origin of the grid, the size of a unit, and the fill rule
+            // plus 2 for a fill without smooth edges; the gradient's row; the gradient's box. The instance has the cell's column, its row, the number of columns, and the turns around
+            // the corner its sums start from; the first of its edges, and their number.
+            struct PathVertexOut
+            {
+                float4 position : SV_Position; nointerpolation float4 color : COLOR; float2 local : LOCAL; nointerpolation int4 cell : CELL;
+                nointerpolation uint shape : SHAPE; nointerpolation uint state : STATE;
+            };
+            // The corners are computed from whole numbers of cells, so that cells side by side share their corners to the bit and no pixel
+            // on their common side is drawn twice or left out. The cells reach a unit past the path, so the quads are not grown.
+            #ifdef STATED
+            PathVertexOut VSPath(VertexIn input, uint state : STATE, float texelScale : TEXELSCALE)
+            #else
+            PathVertexOut VSPath(VertexIn input)
+            #endif
+            {
+                float4 place = Shapes.Load(input.shape);
+                float2 corner = float2(input.vertexId & 1, input.vertexId >> 1);
+                float2 cell = input.rect.xy + corner * float2(input.rect.z, 1);
+                PathVertexOut output;
+                output.local = place.xy + cell * 16 * place.z;
+            #ifdef STATED
+                float4 axes = States.Load(state * StateRows);
+                float4 move = States.Load(state * StateRows + 1);
+                float2 target = float2(dot(output.local, axes.xz) + move.x, dot(output.local, axes.yw) + move.y) - TargetOrigin;
+                output.state = state;
+            #else
+                float2 target = output.local;
+                output.state = 0;
+            #endif
+                output.position = float4(target.x * InverseSize.x * 2 - 1, 1 - target.y * InverseSize.y * 2, 0, 1);
+                uint c = input.color;
+                output.color = float4(c & 0xFF, (c >> 8) & 0xFF, (c >> 16) & 0xFF, c >> 24) / 255.0;
+                output.cell = int4(int(input.rect.x), int(input.atlasOrigin), int(input.page), int(input.rect.w));
+                output.shape = input.shape;
+                return output;
+            }
+            #ifdef PATH
+            // The integral of clamp(v, 0, 1) from 0 to u.
+            float PathStep(float u) { return u <= 0 ? 0 : (u < 1 ? u * u * 0.5 : u - 0.5); }
+            // One point in each of 32 rows and columns of a pixel: the rows in order, the columns in the order of reversed bits.
+            static const float4 PathColumns[8] =
+            {
+                float4(0, 8, 4, 12), float4(2, 10, 6, 14), float4(1, 9, 5, 13), float4(3, 11, 7, 15),
+                float4(0.5, 8.5, 4.5, 12.5), float4(2.5, 10.5, 6.5, 14.5), float4(1.5, 9.5, 5.5, 13.5), float4(3.5, 11.5, 7.5, 15.5),
+            };
+            // An edge of the cell in the pixel's coordinates, and whether it starts or ends on the left side the cell's turns are counted
+            // from: PathCells cuts edges exactly there.
+            void PathEdge(uint at, float2 corner, float unit, float left, out float2 a, out float2 b, out bool enters, out bool leaves)
+            {
+                float4 edge = Edges.Load(int(at));
+                enters = edge.x == left && edge.z > left;
+                leaves = edge.z == left && edge.x > left;
+                a = (edge.xy - corner) / unit;
+                b = (edge.zw - corner) / unit;
+            }
+            // What an edge adds to the turns around four points: the way to a point goes down the cell's left side and then right.
+            int4 PathTurns(float2 a, float2 b, float slope, bool enters, bool leaves, float4 x, float4 y)
+            {
+                int4 crossed = ((a.y <= y) != (b.y <= y)) && (a.x + (y - a.y) * slope < x);
+                int4 turns = (b.y > a.y ? 1 : -1) * crossed;
+                if (enters) { turns -= int4(y >= a.y); }
+                if (leaves) { turns += int4(y >= b.y); }
+                return turns;
+            }
+            // How many of the pixel's 32 rows of points are above a height.
+            uint PathRows(float y) { return uint(clamp(ceil(y * 32 - 0.5), 0, 32)); }
+            uint PathMask(uint rows) { return rows >= 32 ? 0xFFFFFFFF : (1u << rows) - 1; }
+            // The share of a pixel inside the path, from the edges of its cell. The mean of the turns around the points of the pixel is a sum
+            // of areas, exact for straight edges, and is the share while the turns stay in 0 and 1, or in 0 and -1. That is so when no row
+            // of the pixel crosses two edges and the turns around its corners are such; other pixels count 32 points, and use the count
+            // when the turns around these are not (design, "How a path is drawn").
+            float PathCoverage(float2 corner, float unit, float left, uint start, uint count, int turns, bool evenOdd, bool aliased)
+            {
+                float sum = turns;
+                int4 corners = turns;
+                int middle = turns;
+                uint once = 0;
+                uint twice = 0;
+                float2 a;
+                float2 b;
+                bool enters;
+                bool leaves;
+                uint n;
+                [loop]
+                for (n = 0; n < count; n++)
+                {
+                    PathEdge(start + n, corner, unit, left, a, b, enters, leaves);
+                    float slope = a.y != b.y ? (b.x - a.x) / (b.y - a.y) : 0;
+                    middle += PathTurns(a, b, slope, enters, leaves, 0.5, 0.5).x;
+                    if (enters) { sum -= saturate(1 - a.y); }
+                    if (leaves) { sum += saturate(1 - b.y); }
+                    float y0 = saturate(a.y);
+                    float y1 = saturate(b.y);
+                    if (y0 != y1)
+                    {
+                        float x0 = a.x + (y0 - a.y) * slope;
+                        float x1 = a.x + (y1 - a.y) * slope;
+                        float low = min(x0, x1);
+                        float high = max(x0, x1);
+                        float share = high - low > 0.001 ? (PathStep(1 - low) - PathStep(1 - high)) / (high - low) : saturate(1 - (low + high) * 0.5);
+                        sum += (y1 - y0) * share;
+                        if (high > 0 && low < 1)
+                        {
+                            uint rows = PathMask(PathRows(max(a.y, b.y))) & ~PathMask(PathRows(min(a.y, b.y)));
+                            twice |= once & rows;
+                            once |= rows;
+                        }
+                    }
+                    corners += PathTurns(a, b, slope, enters, leaves, float4(0, 1, 0, 1), float4(0, 0, 1, 1));
+                }
+                if (aliased) { return (evenOdd ? (middle & 1) : middle) != 0 ? 1 : 0; }
+                int least = min(min(corners.x, corners.y), min(corners.z, corners.w));
+                int most = max(max(corners.x, corners.y), max(corners.z, corners.w));
+                float share = min(abs(sum), 1);
+                [branch]
+                if (twice != 0 || least < -1 || most > 1 || most - least > 1)
+                {
+                    int4 around[8];
+                    uint k;
+                    [unroll] for (k = 0; k < 8; k++) { around[k] = turns; }
+                    [loop]
+                    for (n = 0; n < count; n++)
+                    {
+                        PathEdge(start + n, corner, unit, left, a, b, enters, leaves);
+                        float slope = a.y != b.y ? (b.x - a.x) / (b.y - a.y) : 0;
+                        [branch]
+                        if (enters || leaves || (min(a.y, b.y) < 1 && max(a.y, b.y) > 0))
+                        {
+                            [unroll]
+                            for (k = 0; k < 8; k++)
+                            {
+                                around[k] += PathTurns(
+                                    a, b, slope, enters, leaves, (PathColumns[k] + 0.25) / 16, (float4(0, 1, 2, 3) + 4 * k + 0.5) / 32);
+                            }
+                        }
+                    }
+                    int4 lowest = 0;
+                    int4 highest = 0;
+                    float inside = 0;
+                    [unroll]
+                    for (k = 0; k < 8; k++)
+                    {
+                        lowest = min(lowest, around[k]);
+                        highest = max(highest, around[k]);
+                        inside += dot(float4(evenOdd ? (around[k] & 1) != 0 : around[k] != 0), 1);
+                    }
+                    least = min(min(lowest.x, lowest.y), min(lowest.z, lowest.w));
+                    most = max(max(highest.x, highest.y), max(highest.z, highest.w));
+                    if (most - least > 1) { share = inside / 32; }
+                }
+                return share;
+            }
+            float4 PSPath(PathVertexOut input) : SV_Target
+            {
+            #ifdef STATED
+                StatedOut stated = (StatedOut)0;
+                stated.position = input.position;
+                stated.state = input.state;
+                float clip = BeginState(stated);
+                float2 p = input.local;
+            #else
+                float2 p = input.position.xy;
+            #endif
+                float4 place = Shapes.Load(input.shape);
+                float gradient = Shapes.Load(input.shape + 1).x;
+                float coverage = 1;
+                [branch]
+                if (input.cell.z > 0)
+                {
+                    float unit = 1 / AA(place.z);
+                    float2 corner = (p - place.xy) / place.z - 0.5 * unit;
+                    coverage = PathCoverage(corner, unit, input.cell.x * 16 - 1, uint(input.cell.y), uint(input.cell.z), input.cell.w, (int(place.w) & 1) != 0,
+                        place.w >= 2);
+                }
+                float4 color = gradient >= 0 ? GradientColor(int(gradient), p, Shapes.Load(input.shape + 2)) * input.color.a : Premultiply(input.color);
+                return color * coverage CLIPPED;
+            }
+            #endif
             #ifdef STATED
             // The quad of a command in a state: its corners, grown by a physical pixel for the antialiasing of edges the transform
             // turns, through the state's transform. A layer's composite (texelScale 0) is in physical pixels already.
@@ -703,6 +884,17 @@ internal static class QuadShaders
     /// Gets the entry point of the pixel shader of images (row IM1), NUL-terminated.
     /// </summary>
     public static ReadOnlySpan<byte> ImagePixelEntry => "PSImage\0"u8;
+
+    /// <summary>
+    /// Gets the entry point of the vertex shader of paths (row R5), NUL-terminated; compiled with <c>STATED</c>, it is that of paths inside
+    /// a clip or a transform.
+    /// </summary>
+    public static ReadOnlySpan<byte> PathVertexEntry => "VSPath\0"u8;
+
+    /// <summary>
+    /// Gets the entry point of the pixel shader of paths, NUL-terminated; it is in the source compiled with <c>PATH</c>.
+    /// </summary>
+    public static ReadOnlySpan<byte> PathPixelEntry => "PSPath\0"u8;
 
     /// <summary>
     /// Gets the entry point of the vertex shader of the commands inside a clip or a transform (row R4d), NUL-terminated; it is in

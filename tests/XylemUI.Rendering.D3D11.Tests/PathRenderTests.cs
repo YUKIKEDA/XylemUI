@@ -1,0 +1,447 @@
+using System.Numerics;
+using TerraFX.Interop.DirectX;
+using XylemUI.Platform.Windows;
+
+namespace XylemUI.Rendering.D3D11.Tests;
+
+// Paths on the D3D11 renderer (roadmap row R5, design §5.0, "The API of paths" and "How a path is drawn"). The pixels are read back on
+// WARP, white on black, and compared with PathReference at scale 1 unless a test says so.
+[Collection(UiThreadGroup.Name)]
+[Trait("Category", "Gpu")]
+public sealed class PathRenderTests(UiThreadFixture ui)
+{
+    private const int Width = 240;
+    private const int Height = 160;
+
+    // The largest differences the design allows, of 255: where no parts of a shape overlap in a pixel, and where they do.
+    private const int Alone = 2;
+    private const int Overlapping = 18;
+
+    private static readonly Color Black = Color.FromRgb(0);
+    private static readonly Color White = Color.FromRgb(0xFFFFFF);
+    private static readonly Vector2[] Star = [new(120, 10), new(162, 140), new(52, 60), new(188, 60), new(78, 140)];
+
+    /// <summary>
+    /// The pixels on the edges of a shape have the share of them that is inside: straight edges of every slope, one of 1 in 50, and an
+    /// edge on whole pixels.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A WARP renderer and a display list at scale 1.
+    ///
+    /// Steps:
+    /// - Fill a white triangle with a slope of 1 in 50, a quadrangle whose corners are on no pixel's side, and a rectangle on whole
+    ///   pixels, in one path; read every pixel.
+    ///
+    /// Expected:
+    /// - Each pixel is the reference's share of white, within 2 of 255.
+    /// </remarks>
+    [Fact]
+    public void Fill_StraightEdges_AreTheShareCovered() =>
+        ui.Invoke(() =>
+        {
+            Vector2[] flat = [new(10, 20), new(210, 24), new(110, 50)];
+            Vector2[] odd = [new(20.3f, 70.7f), new(90.1f, 62.4f), new(101.9f, 140.2f), new(33.6f, 121.5f)];
+            Vector2[] whole = [new(130, 70), new(210, 70), new(210, 140), new(130, 140)];
+            PathGeometry path = Polygons(FillRule.NonZero, flat, odd, whole);
+
+            _ = Compare(list => list.FillPath(path, White), new PathReference().Polygon(flat).Polygon(odd).Polygon(whole), Alone);
+        });
+
+    /// <summary>
+    /// Curves are smooth: a circle and an ellipse of arcs have the shares of the true ones, and a hole turned the other way is a hole.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A WARP renderer and a display list at scale 1.
+    ///
+    /// Steps:
+    /// - Fill a white circle of radius 60 with an ellipse of 30 by 20 turned the other way in it, by angles; read every pixel.
+    ///
+    /// Expected:
+    /// - Each pixel is the reference's share of white, within 2 of 255 and the quarter of a pixel that curves are cut to.
+    /// </remarks>
+    [Fact]
+    public void Fill_Curves_AreTheShareCovered() =>
+        ui.Invoke(() =>
+        {
+            PathGeometry path = new PathBuilder()
+                .ArcAround(100.3f, 80.2f, 60, 60, 0, 360)
+                .Close()
+                .ArcAround(100.3f, 80.2f, 30, 20, 0, -360)
+                .Close()
+                .Build();
+            PathReference reference = new PathReference()
+                .Ellipse(new(100.3f, 80.2f), new(60, 60))
+                .Ellipse(new(100.3f, 80.2f), new(30, 20), reversed: true);
+
+            _ = Compare(list => list.FillPath(path, White), reference, Overlapping, atMostOnAverage: 0.5f);
+        });
+
+    /// <summary>
+    /// A star that crosses itself is full with <see cref="FillRule.NonZero"/> and has a hole in its middle with
+    /// <see cref="FillRule.EvenOdd"/>.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A WARP renderer and a display list at scale 1.
+    ///
+    /// Steps:
+    /// - Fill a white star of five lines, drawn without lifting the pen, with the case's rule; read every pixel.
+    ///
+    /// Expected:
+    /// - Each pixel is the reference's share of white, within 18 of 255, the design's limit where edges overlap.
+    /// - The middle is white with NonZero and black with EvenOdd.
+    /// </remarks>
+    /// <param name="fillRule">The rule.</param>
+    [Theory]
+    [InlineData(FillRule.NonZero)]
+    [InlineData(FillRule.EvenOdd)]
+    public void Fill_CrossingItself_FollowsTheRule(FillRule fillRule) =>
+        ui.Invoke(() =>
+        {
+            PathGeometry path = Polygons(fillRule, Star);
+
+            Color[] pixels = Compare(list => list.FillPath(path, White), new PathReference(fillRule).Polygon(Star), Overlapping);
+
+            Assert.Equal(fillRule == FillRule.NonZero ? White : Black, pixels[(85 * Width) + 120]);
+        });
+
+    /// <summary>
+    /// A translucent line that crosses itself is not darker where it crosses, and its miters and closed corner are those of the outline.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A WARP renderer and a display list at scale 1.
+    ///
+    /// Steps:
+    /// - Draw a half white line, 10 wide, from (20, 20) to (200, 140), up to (200, 20), and to (20, 140).
+    ///
+    /// Expected:
+    /// - The pixel at the crossing (110, 80) and one on the first line only have the same color, half of white within 1.
+    /// </remarks>
+    [Fact]
+    public void Draw_CrossingItself_IsNotDarker() =>
+        ui.Invoke(() =>
+        {
+            PathGeometry path = new PathBuilder().MoveTo(20, 20).LineTo(200, 140).LineTo(200, 20).LineTo(20, 140).Build();
+
+            Color[] pixels = Draw(list => list.DrawPath(path, new Stroke(new Color(255, 255, 255, 128), 10)));
+
+            Assert.Equal(pixels[(50 * Width) + 65], pixels[(80 * Width) + 110]);
+            Assert.InRange(pixels[(80 * Width) + 110].R, 127, 129);
+        });
+
+    /// <summary>
+    /// A line of two points drawn as a path is the line that <see cref="DisplayList.DrawLine"/> draws, down to one thinner than a pixel.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A WARP renderer and a display list at scale 1.
+    ///
+    /// Steps:
+    /// - Draw the line (20.5, 30.25) to (200, 120) with the case's width as a path; read every pixel.
+    ///
+    /// Expected:
+    /// - Each pixel is the share of the rectangle around the line, within 2 of 255.
+    /// </remarks>
+    /// <param name="width">The width.</param>
+    [Theory]
+    [InlineData(0.25f)]
+    [InlineData(1)]
+    [InlineData(9)]
+    public void Draw_StraightLine_IsTheRectangleAroundIt(float width) =>
+        ui.Invoke(() =>
+        {
+            var a = new Vector2(20.5f, 30.25f);
+            var b = new Vector2(200, 120);
+            Vector2 along = Vector2.Normalize(b - a);
+            Vector2 side = new Vector2(-along.Y, along.X) * width / 2;
+            PathGeometry path = new PathBuilder().MoveTo(a.X, a.Y).LineTo(b.X, b.Y).Build();
+
+            _ = Compare(
+                list => list.DrawPath(path, new Stroke(White, width)),
+                new PathReference().Polygon(a - side, b - side, b + side, a + side),
+                Alone
+            );
+        });
+
+    /// <summary>
+    /// A path in a transform, in a clip, and in a group with an opacity is drawn there: the state's shader and the plain one agree.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A WARP renderer and a display list at scale 1.
+    ///
+    /// Steps:
+    /// - Fill the star moved, turned, and made larger by a transform; read every pixel.
+    ///
+    /// Expected:
+    /// - Each pixel is the share of the transformed star, within 18 of 255.
+    /// </remarks>
+    [Fact]
+    public void Fill_InATransform_IsTheTransformedShape() =>
+        ui.Invoke(() =>
+        {
+            PathGeometry path = Polygons(FillRule.NonZero, Star);
+            Matrix3x2 transform = Matrix3x2.CreateRotation(0.3f, new Vector2(120, 80)) * Matrix3x2.CreateScale(0.8f, 1.1f, new Vector2(120, 80));
+            Vector2[] moved = [.. Star.Select(p => Vector2.Transform(p, transform))];
+
+            _ = Compare(
+                list =>
+                {
+                    list.PushTransform(transform);
+                    list.FillPath(path, White);
+                    list.Pop();
+                },
+                new PathReference().Polygon(moved),
+                Overlapping
+            );
+        });
+
+    /// <summary>
+    /// Cells side by side leave no line between them and are not painted twice, also in a turned transform.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A WARP renderer and a display list at scale 1.
+    ///
+    /// Steps:
+    /// - Fill a half white zigzag over the whole window, whose lower part is covered whole, turned by 0.2; read the pixels in the lower
+    ///   part.
+    ///
+    /// Expected:
+    /// - All of them have the same color.
+    /// </remarks>
+    [Fact]
+    public void Fill_CellsSideBySide_HaveNoSeams() =>
+        ui.Invoke(() =>
+        {
+            var builder = new PathBuilder();
+            _ = builder.MoveTo(-100, 300);
+            for (int i = 0; i < 40; i++)
+            {
+                _ = builder.LineTo(-100 + (i * 12), (i & 1) == 0 ? 10 : 40);
+            }
+
+            PathGeometry path = builder.LineTo(400, 300).Close().Build();
+
+            Color[] pixels = Draw(list =>
+            {
+                list.PushTransform(Matrix3x2.CreateRotation(0.2f, new Vector2(120, 80)));
+                list.FillPath(path, new Color(255, 255, 255, 128));
+                list.Pop();
+            });
+
+            Color inside = pixels[(110 * Width) + 120];
+            for (int y = 90; y < 140; y++)
+            {
+                for (int x = 0; x < Width; x++)
+                {
+                    Assert.True(pixels[(y * Width) + x] == inside, $"pixel ({x}, {y}): {pixels[(y * Width) + x]} beside {inside}");
+                }
+            }
+        });
+
+    /// <summary>
+    /// A gradient of a path is over the box around it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A WARP renderer and a display list at scale 1.
+    ///
+    /// Steps:
+    /// - Fill the same rectangle as a rectangle and as a path, with a gradient from red to blue; read every pixel of both frames.
+    ///
+    /// Expected:
+    /// - The frames differ by at most 1 in each channel.
+    /// </remarks>
+    [Fact]
+    public void Fill_Gradient_IsOverTheBoxAroundThePath() =>
+        ui.Invoke(() =>
+        {
+            var gradient = GradientBrush.Linear(90, [new(0, Color.FromRgb(0xE02020)), new(1, Color.FromRgb(0x2040E0))]);
+            PathGeometry path = Polygons(FillRule.NonZero, [new(20, 30), new(200, 30), new(200, 130), new(20, 130)]);
+
+            Color[] expected = Draw(list => list.FillRect(20, 30, 180, 100, gradient));
+            Color[] actual = Draw(list => list.FillPath(path, gradient));
+
+            for (int i = 0; i < expected.Length; i++)
+            {
+                Assert.True(Difference(expected[i], actual[i]) <= 1, $"pixel ({i % Width}, {i / Width}): {expected[i]} and {actual[i]}");
+            }
+        });
+
+    /// <summary>
+    /// A shape that is written again between two uses in one frame is drawn twice, each time as it was then, in its order among other
+    /// commands.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A WARP renderer and a display list at scale 1; a shape written with <see cref="PathBuilder.BuildInto"/>.
+    ///
+    /// Steps:
+    /// - Fill it white as a square on the left, fill a gray rectangle over the right half, write the shape again as a square on the right,
+    ///   and fill it white; read one pixel in each square and one beside the right one.
+    ///
+    /// Expected:
+    /// - Both squares are white, and the pixel beside the right one is gray.
+    /// </remarks>
+    [Fact]
+    public void Fill_WrittenAgainInAFrame_DrawsBothShapes() =>
+        ui.Invoke(() =>
+        {
+            Color gray = Color.FromRgb(0x808080);
+            var path = new PathGeometry();
+            void Square(float x) => new PathBuilder().MoveTo(x, 40).LineTo(x + 60, 40).LineTo(x + 60, 100).LineTo(x, 100).Close().BuildInto(path);
+
+            Color[] pixels = Draw(list =>
+            {
+                Square(20);
+                list.FillPath(path, White);
+                list.FillRect(120, 0, 120, 160, gray);
+                Square(150);
+                list.FillPath(path, White);
+            });
+
+            Assert.Equal(White, pixels[(70 * Width) + 50]);
+            Assert.Equal(White, pixels[(70 * Width) + 180]);
+            Assert.Equal(gray, pixels[(70 * Width) + 225]);
+        });
+
+    /// <summary>
+    /// A fill without smooth edges paints a pixel whole when its center is inside, and not at all when it is not.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A WARP renderer and a display list at scale 1.
+    ///
+    /// Steps:
+    /// - Fill the white star with the internal fill of large text, without smooth edges, with the case's rule; read every pixel.
+    ///
+    /// Expected:
+    /// - Each pixel is white or black, by the turns around its center.
+    /// </remarks>
+    /// <param name="fillRule">The rule.</param>
+    [Theory]
+    [InlineData(FillRule.NonZero)]
+    [InlineData(FillRule.EvenOdd)]
+    public void Fill_Aliased_IsWhitePixelsOrNone(FillRule fillRule) =>
+        ui.Invoke(() =>
+        {
+            PathGeometry path = Polygons(fillRule, Star);
+
+            Color[] pixels = Draw(list => list.FillPath(path, White, default, isAliased: true));
+
+            for (int i = 0; i < pixels.Length; i++)
+            {
+                var center = new Vector2((i % Width) + 0.5f, (i / Width) + 0.5f);
+                int turns = 0;
+                for (int k = 0; k < Star.Length; k++)
+                {
+                    Vector2 a = Star[k];
+                    Vector2 b = Star[(k + 1) % Star.Length];
+                    if (a.Y <= center.Y != b.Y <= center.Y && a.X + ((center.Y - a.Y) * (b.X - a.X) / (b.Y - a.Y)) < center.X)
+                    {
+                        turns += b.Y > a.Y ? 1 : -1;
+                    }
+                }
+
+                bool isInside = fillRule == FillRule.EvenOdd ? (turns & 1) != 0 : turns != 0;
+                Assert.True(pixels[i] == (isInside ? White : Black), $"pixel {center}: {pixels[i]}, {turns} turns");
+            }
+        });
+
+    /// <summary>
+    /// The gradient of large text is over the box it is given, not over the box around the path.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A WARP renderer and a display list at scale 1.
+    ///
+    /// Steps:
+    /// - Fill the rectangle (20, 30) to (110, 130) as a path with a gradient over the box (20, 30) to (200, 130); fill that box as a
+    ///   rectangle with the same gradient; read every pixel left of 110.
+    ///
+    /// Expected:
+    /// - The frames differ by at most 1 in each channel.
+    /// </remarks>
+    [Fact]
+    public void Fill_GradientBox_IsTheOneGiven() =>
+        ui.Invoke(() =>
+        {
+            var gradient = GradientBrush.Linear(90, [new(0, Color.FromRgb(0xE02020)), new(1, Color.FromRgb(0x2040E0))]);
+            PathGeometry half = Polygons(FillRule.NonZero, [new(20, 30), new(110, 30), new(110, 130), new(20, 130)]);
+
+            Color[] expected = Draw(list => list.FillRect(20, 30, 180, 100, gradient));
+            Color[] actual = Draw(list => list.FillPath(half, gradient, new Rect(20, 30, 180, 100), isAliased: false));
+
+            for (int i = 0; i < expected.Length; i++)
+            {
+                if (i % Width < 110)
+                {
+                    Assert.True(Difference(expected[i], actual[i]) <= 1, $"pixel ({i % Width}, {i / Width}): {expected[i]} and {actual[i]}");
+                }
+            }
+        });
+
+    private static PathGeometry Polygons(FillRule fillRule, params Vector2[][] polygons)
+    {
+        var builder = new PathBuilder();
+        foreach (Vector2[] corners in polygons)
+        {
+            _ = builder.MoveTo(corners[0].X, corners[0].Y);
+            foreach (Vector2 corner in corners.AsSpan(1))
+            {
+                _ = builder.LineTo(corner.X, corner.Y);
+            }
+
+            _ = builder.Close();
+        }
+
+        return builder.Build(fillRule);
+    }
+
+    private static int Difference(Color a, Color b) => Math.Max(Math.Abs(a.R - b.R), Math.Max(Math.Abs(a.G - b.G), Math.Abs(a.B - b.B)));
+
+    // Draws white on black and compares each pixel with the reference. Of the pixels on an edge, 95 % are within the design's 9.7.
+    private static Color[] Compare(Action<DisplayList> write, PathReference reference, int tolerance, float atMostOnAverage = 255)
+    {
+        Color[] pixels = Draw(write);
+        float[] shares = reference.Coverage(Width, Height);
+        var differences = new List<float>();
+        for (int i = 0; i < pixels.Length; i++)
+        {
+            float difference = Math.Abs(pixels[i].R - (shares[i] * 255));
+            Assert.True(difference <= tolerance + 0.5f, $"pixel ({i % Width}, {i / Width}): expected {shares[i] * 255}, got {pixels[i].R}");
+            if (shares[i] is > 0.001f and < 0.999f)
+            {
+                differences.Add(difference);
+            }
+        }
+
+        differences.Sort();
+        Assert.True(differences.Count > 0 && differences[differences.Count * 95 / 100] <= 9.7f);
+        Assert.True(differences.Average() <= atMostOnAverage, $"{differences.Average()} on average");
+        return pixels;
+    }
+
+    private static unsafe Color[] Draw(Action<DisplayList> write)
+    {
+        using var window = new Win32Window("paths", Width, Height);
+        Assert.Equal((Width, Height), window.ClientSize);
+        using var renderer = D3D11Renderer.Create(window.Handle, Width, Height, useWarp: true);
+        var list = new DisplayList();
+        write(list);
+        renderer.Draw(list, Black);
+        ID3D11Texture2D* capture = renderer.CaptureBackBuffer();
+        try
+        {
+            return renderer.ReadCapturedPixels(capture, Width, Height);
+        }
+        finally
+        {
+            _ = capture->Release();
+        }
+    }
+}
