@@ -133,7 +133,7 @@ public sealed partial class UiaTests
     // samples/Columns/ColumnsApp.cs: the sample is not called, since loading its assembly would run its module initializer, which
     // sets the windows' root wrapper once in a process.
     private static Element ColumnsTree() =>
-        Primitive
+        Fluent
             .ColumnView(
                 Signal.Create<IReadOnlyList<string>>(["Documents", "Music", "Pictures"]),
                 s => s,
@@ -141,8 +141,8 @@ public sealed partial class UiaTests
                 ColumnFolders.ContainsKey,
                 Signal.Create<IReadOnlyList<string>>(["Documents", "Work", "Reports", "2026"]),
                 s => s,
-                look => Box(Elements.Text(() => look.Item.Get())).Height(28).Padding(8, 4),
-                new ColumnViewOptions<string> { ColumnWidth = 200, ScrollBars = Fluent.ScrollBarOptions(ScrollBarVisibility.Always) }
+                look => Elements.Text(() => look.Item.Get()),
+                new ColumnViewOptions<string> { ScrollBars = Fluent.ScrollBarOptions(ScrollBarVisibility.Always) }
             )
             .Width(560)
             .Height(280);

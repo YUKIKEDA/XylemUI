@@ -6,6 +6,9 @@ namespace XylemUI.Primitives;
 /// </summary>
 public abstract class ShortcutInputAction : IAction
 {
+    /// <inheritdoc/>
+    static void IAction.RegisterGroup() => PrimitiveGroups.ShortcutInput();
+
     /// <summary>
     /// Initializes a new instance of the <see cref="ShortcutInputAction"/> class.
     /// </summary>

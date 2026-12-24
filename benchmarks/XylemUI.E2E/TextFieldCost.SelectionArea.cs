@@ -46,7 +46,7 @@ internal static partial class TextFieldCost
         private readonly ScopeHandle _scope;
         private readonly NodeHandle[] _leaves = new NodeHandle[AreaLeaves];
         private readonly MemoryClipboard _clipboard = new();
-        private TimeSpan _now = TimeSpan.FromSeconds(1);
+        private readonly InputClock _clock = new();
         private int _moves;
 
         public AreaScene()
@@ -55,7 +55,7 @@ internal static partial class TextFieldCost
             _context = new TextContext(_fonts);
             Tree = new UiTree(_context) { Clipboard = _clipboard };
             NodeHandle root = Tree.CreateNode(new LayoutStyle());
-            var frames = new WindowFrames(Tree, root, new NoTarget(), _atlas, Scheduler, Color.FromRgb(0xFFFFFF));
+            var frames = new WindowFrames(Tree, root, new NoTarget(), _atlas, Scheduler, Color.FromRgb(0xFFFFFF), time: _clock);
             UiTree.Current = Tree;
             try
             {
@@ -179,7 +179,7 @@ internal static partial class TextFieldCost
         private PointerInput Pointer(PointerInputKind kind, (int X, int Y) at, PointerButton button, PointerButtons buttons) =>
             new(kind, at.X, at.Y, button, buttons, KeyModifiers.None, kind == PointerInputKind.Down ? 1 : 0, Next(), PointerType.Mouse);
 
-        private TimeSpan Next() => _now += TimeSpan.FromSeconds(1);
+        private TimeSpan Next() => _clock.Next();
     }
 
     // The clipboard, in memory.
