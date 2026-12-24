@@ -38,6 +38,16 @@ internal static partial class LayoutEngine
             nodeSize = nodeSize.Or(StyleSize(in style, input.ParentSize));
             min = MinSize(in style, input.ParentSize);
             max = MaxSizeIgnoringAspectRatio(in style, input.ParentSize);
+
+            // A sizing keyword in a limit is resolved by the parent, which clamps the size it gives by the resolved limits: the
+            // style's other limit is not applied to that size again without the keyword (a maximum of 5 below a resolved minimum
+            // of 20, which wins; Issue #1820).
+            if (tree.Nodes.GetRef(handle).Layout.HasKeywordLimits)
+            {
+                OptionalSize given = input.KnownDimensions;
+                min = new OptionalSize(float.IsNaN(given.Width) ? min.Width : float.NaN, float.IsNaN(given.Height) ? min.Height : float.NaN);
+                max = new OptionalSize(float.IsNaN(given.Width) ? max.Width : float.NaN, float.IsNaN(given.Height) ? max.Height : float.NaN);
+            }
         }
 
         if (!commit && nodeSize.IsComplete)

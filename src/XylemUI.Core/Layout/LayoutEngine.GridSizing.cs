@@ -1445,7 +1445,7 @@ internal static partial class LayoutEngine
         var min = new OptionalSize(s.MinWidth.Resolve(area.Width), s.MinHeight.Resolve(area.Height));
         var max = new OptionalSize(s.MaxWidth.Resolve(area.Width), s.MaxHeight.Resolve(area.Height));
         var stretch = new Size(Maybe.Max(area.Width - margins.Width, 0), Maybe.Max(area.Height - margins.Height, 0));
-        ResolveKeywordLimits(tree, item.Node, limits, known, area, stretch, contentHeights: false, ref min, ref max);
+        ResolveKeywordLimits(tree, item.Node, limits, known, area, stretch, heightIsFlexMain: false, ref min, ref max);
         return (min, max);
     }
 

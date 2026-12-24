@@ -306,7 +306,8 @@ function Get-Test([string]$name, $description) {
 $version = ((& $Chrome --version 2>$null | Out-String).Trim() -replace '^[^0-9]*', '')
 $profile = Join-Path $Work 'profile'
 $names = @()
-$frames = foreach ($page in Get-ChildItem (Join-Path $PSScriptRoot 'html') -Filter '*.html' | Where-Object { -not $_.Name.StartsWith('x') } | Sort-Object Name) {
+# In the order of Generate.ps1, which sorts gentest's files by the test's name (the page's name and __border_box_ltr).
+$frames = foreach ($page in Get-ChildItem (Join-Path $PSScriptRoot 'html') -Filter '*.html' | Where-Object { -not $_.Name.StartsWith('x') } | Sort-Object { "$($_.BaseName)__border_box_ltr" }) {
     Copy-Item $page.FullName $pages
     $names += $page.BaseName
     "<iframe data-name=`"$($page.BaseName)`" src=`"$($page.Name)`" width=`"800`" height=`"600`" style=`"border: 0; display: block;`"></iframe>"

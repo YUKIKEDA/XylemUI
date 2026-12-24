@@ -1,4 +1,4 @@
-<tests source="Chrome for Testing 159.0.8154.112, through the gentest of Taffy">
+<tests source="Chrome for Testing 160.0.8195.19, through the getTestData of Taffy's gentest in the headless shell">
   <test name="absolute_aspect_ratio_min_width_max_content__border_box_ltr" use-rounding="true">
     <viewport width="max-content" height="max-content" />
     <input>
@@ -11,6 +11,27 @@
     <expectations>
       <node x="0" y="0" width="200" height="100">
         <node x="0" y="0" width="60" height="30" />
+      </node>
+    </expectations>
+  </test>
+  <test name="absolute_child_min_height_min_content__border_box_ltr" use-rounding="true">
+    <viewport width="max-content" height="max-content" />
+    <input>
+      <div display="block" direction="ltr" position="absolute" width="200px">
+        <div display="block" direction="ltr" position="relative" height="100px">
+          <div display="block" direction="ltr" position="absolute" width="20px" height="10px" min-height="min-content">
+            <div direction="ltr" position="relative" height="30px" />
+          </div>
+        </div>
+      </div>
+    </input>
+    <expectations>
+      <node x="0" y="0" width="200" height="100">
+        <node x="0" y="0" width="200" height="100">
+          <node x="0" y="0" width="20" height="30">
+            <node x="0" y="0" width="20" height="30" />
+          </node>
+        </node>
       </node>
     </expectations>
   </test>
@@ -101,6 +122,23 @@
     <expectations>
       <node x="0" y="0" width="200" height="20">
         <node x="0" y="0" width="40" height="20" />
+      </node>
+    </expectations>
+  </test>
+  <test name="block_child_min_height_min_content__border_box_ltr" use-rounding="true">
+    <viewport width="max-content" height="max-content" />
+    <input>
+      <div display="block" direction="ltr" position="absolute" width="200px">
+        <div display="block" direction="ltr" position="relative" width="20px" height="10px" min-height="min-content">
+          <div direction="ltr" position="relative" height="30px" />
+        </div>
+      </div>
+    </input>
+    <expectations>
+      <node x="0" y="0" width="200" height="30">
+        <node x="0" y="0" width="20" height="30">
+          <node x="0" y="0" width="20" height="30" />
+        </node>
       </node>
     </expectations>
   </test>
@@ -303,6 +341,32 @@
       </node>
     </expectations>
   </test>
+  <test name="block_padding_border_min_height_min_content__border_box_ltr" use-rounding="true">
+    <viewport width="max-content" height="max-content" />
+    <input>
+      <div display="block" direction="ltr" position="absolute" width="200px">
+        <div
+          display="block"
+          direction="ltr"
+          position="relative"
+          width="20px"
+          height="10px"
+          min-height="min-content"
+          padding-top="4px"
+          border-bottom="2px"
+        >
+          <div direction="ltr" position="relative" height="30px" />
+        </div>
+      </div>
+    </input>
+    <expectations>
+      <node x="0" y="0" width="200" height="36">
+        <node x="0" y="0" width="20" height="36">
+          <node x="0" y="4" width="20" height="30" />
+        </node>
+      </node>
+    </expectations>
+  </test>
   <test name="flex_column_max_content_width_stretched_aspect_ratio_child__border_box_ltr" use-rounding="true">
     <viewport width="max-content" height="max-content" />
     <input>
@@ -414,6 +478,40 @@
       </node>
     </expectations>
   </test>
+  <test name="flex_column_text_min_height_min_content__border_box_ltr" use-rounding="true">
+    <viewport width="max-content" height="max-content" />
+    <input>
+      <div display="block" direction="ltr" position="absolute" width="200px">
+        <text display="flex" direction="ltr" position="relative" flex-direction="column" width="20px" height="10px" min-height="min-content">
+        HH​HHHH
+      </text>
+      </div>
+    </input>
+    <expectations>
+      <node x="0" y="0" width="200" height="20">
+        <node x="0" y="0" width="20" height="20" />
+      </node>
+    </expectations>
+  </test>
+  <test name="flex_column_unflexed_min_height_min_content__border_box_ltr" use-rounding="true">
+    <viewport width="max-content" height="max-content" />
+    <input>
+      <div display="block" direction="ltr" position="absolute" width="200px">
+        <div direction="ltr" position="relative" flex-direction="column" width="20px" height="10px" min-height="min-content">
+          <div direction="ltr" position="relative" height="30px" min-height="0px" />
+          <div direction="ltr" position="relative" flex-shrink="0" height="30px" />
+        </div>
+      </div>
+    </input>
+    <expectations>
+      <node x="0" y="0" width="200" height="60">
+        <node x="0" y="0" width="20" height="60">
+          <node x="0" y="0" width="20" height="30" />
+          <node x="0" y="30" width="20" height="30" />
+        </node>
+      </node>
+    </expectations>
+  </test>
   <test name="flex_row_aspect_ratio_min_width_max_content__border_box_ltr" use-rounding="true">
     <viewport width="max-content" height="max-content" />
     <input>
@@ -426,6 +524,27 @@
     <expectations>
       <node x="0" y="0" width="50" height="100">
         <node x="0" y="0" width="60" height="60" />
+      </node>
+    </expectations>
+  </test>
+  <test name="flex_row_item_min_height_min_content__border_box_ltr" use-rounding="true">
+    <viewport width="max-content" height="max-content" />
+    <input>
+      <div display="block" direction="ltr" position="absolute" width="200px">
+        <div direction="ltr" position="relative" align-items="flex-start" width="100px" height="50px">
+          <div direction="ltr" position="relative" width="20px" height="10px" min-height="min-content">
+            <div direction="ltr" position="relative" width="5px" height="30px" />
+          </div>
+        </div>
+      </div>
+    </input>
+    <expectations>
+      <node x="0" y="0" width="200" height="50">
+        <node x="0" y="0" width="100" height="50">
+          <node x="0" y="0" width="20" height="30">
+            <node x="0" y="0" width="5" height="30" />
+          </node>
+        </node>
       </node>
     </expectations>
   </test>
@@ -516,6 +635,36 @@
     <expectations>
       <node x="0" y="0" width="200" height="50">
         <node x="0" y="0" width="200" height="50" />
+      </node>
+    </expectations>
+  </test>
+  <test name="flex_row_text_min_height_min_content__border_box_ltr" use-rounding="true">
+    <viewport width="max-content" height="max-content" />
+    <input>
+      <div display="block" direction="ltr" position="absolute" width="200px">
+        <text display="flex" direction="ltr" position="relative" width="20px" height="10px" min-height="min-content">
+        HH​HHHH
+      </text>
+      </div>
+    </input>
+    <expectations>
+      <node x="0" y="0" width="200" height="10">
+        <node x="0" y="0" width="20" height="10" />
+      </node>
+    </expectations>
+  </test>
+  <test name="flex_text_max_height_min_height_min_content__border_box_ltr" use-rounding="true">
+    <viewport width="max-content" height="max-content" />
+    <input>
+      <div display="block" direction="ltr" position="absolute" width="200px">
+        <text direction="ltr" position="relative" width="20px" min-height="min-content" max-height="5px">
+        HH​HHHH
+      </text>
+      </div>
+    </input>
+    <expectations>
+      <node x="0" y="0" width="200" height="20">
+        <node x="0" y="0" width="20" height="20" />
       </node>
     </expectations>
   </test>
@@ -824,6 +973,27 @@
       </node>
     </expectations>
   </test>
+  <test name="grid_item_max_height_min_content__border_box_ltr" use-rounding="true">
+    <viewport width="max-content" height="max-content" />
+    <input>
+      <div display="block" direction="ltr" position="absolute" width="200px">
+        <div display="grid" direction="ltr" position="relative" width="100px" grid-template-rows="50px">
+          <div direction="ltr" position="relative" max-height="min-content">
+            <div direction="ltr" position="relative" width="5px" height="30px" />
+          </div>
+        </div>
+      </div>
+    </input>
+    <expectations>
+      <node x="0" y="0" width="200" height="50">
+        <node x="0" y="0" width="100" height="50" resolved-rows="50px" resolved-columns="100px">
+          <node x="0" y="0" width="100" height="30">
+            <node x="0" y="0" width="5" height="30" />
+          </node>
+        </node>
+      </node>
+    </expectations>
+  </test>
   <test name="grid_min_content_auto_track_item_min_width_zero__border_box_ltr" use-rounding="true">
     <viewport width="max-content" height="max-content" />
     <input>
@@ -1028,6 +1198,21 @@
           <node x="2" y="12" width="30" height="30" />
         </node>
         <node x="100" y="0" width="100" height="10" />
+      </node>
+    </expectations>
+  </test>
+  <test name="grid_text_min_height_min_content__border_box_ltr" use-rounding="true">
+    <viewport width="max-content" height="max-content" />
+    <input>
+      <div display="block" direction="ltr" position="absolute" width="200px">
+        <text display="grid" direction="ltr" position="relative" width="20px" height="10px" min-height="min-content">
+        HH​HHHH
+      </text>
+      </div>
+    </input>
+    <expectations>
+      <node x="0" y="0" width="200" height="20">
+        <node x="0" y="0" width="20" height="20" resolved-rows="20px" resolved-columns="40px" />
       </node>
     </expectations>
   </test>
