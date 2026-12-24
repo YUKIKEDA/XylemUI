@@ -1154,7 +1154,7 @@ public readonly record struct GlyphBox(int Left, int Top, int Width, int Height,
 
 - **XylemUI のデバイスは貸さない。** 代わりに、レンダラのアダプタの識別子（LUID）を公開する。アプリは、同じアダプタの上に自分のデバイスを作る。Flutter の公開 API と同じ形である。デバイスを貸すと、D3D11 のデバイスという GPU の型がレンダラの外の公開 API に出て（§5.0「DisplayListの原則」は、描画の命令が GPU 概念を持たないと定める。同じ線をアプリとの境界にも引く）、デバイスを作り直すたび（行 R1）にアプリの資源もすべて無効になる。共有ハンドルの経路の費用は行 XS1 の spike で測り、§11.3 の予算に収まらなければ、この点を諮り直す。
 - **同期:** 同期も、ハンドルと同じく種別つきにする。v1.0 の Windows の実装が受ける種別は、キー付きミューテックスだけである（`D3D11_RESOURCE_MISC_SHARED_KEYEDMUTEX`）。同期なしの共有テクスチャは受けない。D3D12 と Vulkan で描くアプリは、キー付きミューテックスを持てない（D3D12 の資源は NT ハンドルで D3D11 と共有できるが、同期は共有のフェンスである。Vulkan は外部メモリとセマフォ）。共有のフェンスの種別は、公開 API を壊さずに後の行で足せる形にしておく。Avalonia も、同期の種類を列挙で持つ（上の 71〜88 行目の `KeyedMutex`・`Semaphores`・`TimelineSemaphores`）。それまで、D3D12 と Vulkan のアプリは、D3D11 のテクスチャへ写すか、CPU の画素バッファで渡す（PR #804 のレビュー）。Windows 8 以降は NT ハンドルとの組み合わせが推奨で、作ったデバイスも開いたデバイスも、描画の命令の前に `AcquireSync` を、後に `ReleaseSync` を呼ぶ（Microsoft Learn の `D3D11_RESOURCE_MISC_FLAG`）。共有できるのは、ミップマップの無い 2D のテクスチャだけである（同）。
-- **写し取るか、直に読むか（未決）:** 行 XS1 の最初の spike で測ってから決める（下の「まだ決めていないこと」）。知らせを受けたときにミューテックスを取って XylemUI のテクスチャへ写す形（Avalonia）と、フレームを描く間ミューテックスを持ってアプリのテクスチャを直に読む形である。測るのは、サーフェス 1 枚を 1280 × 720 と 3840 × 2160 で出したときの GPU の時間と、アプリの側が `AcquireSync` で待つ時間。
+- **写し取るか、直に読むか（[2026-12-24 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1792#issuecomment-8013755154)）:** 写し取る。写すのは UI のフレームの中ではなく、XylemUI の裏のスレッドで、UI には写し終えた絵だけを渡す。アプリの描画が遅くても、UI のフレームは待たない。詳しくは、下の「公開の形」の「UI のフレームを守る写し」に書く。
 - **デバイス消失:** 「取り込んだテクスチャが無効になった」という通知（`Lost`、下の「公開の形」）を持つ。通知は UI スレッドで届き、アプリはハンドルを出し直す。それまでサーフェスは何も描かない。行 XS1 では、通知の型と、出し直しで元に戻ることをテストで確かめる。実際の消失の経路は、行 R1 でつなぐ（§5.0.2「デバイスの喪失からの復帰」の「アプリへの知らせ」）。
 - **UI のフレームに合わせて描く口:** 「次のフレームの始めに UI スレッドで呼ぶ」という登録の口を、公開で足す。登録がある間だけ、フレームの時計が回る。アニメーションの時計（§2.14）の上に置く。サーフェスに限らず、アプリが自分でアニメーションを進める用途にも使う。型は `FrameCallback` である（下の「公開の形」）。
 
@@ -1163,7 +1163,7 @@ public readonly record struct GlyphBox(int Left, int Top, int Width, int Height,
 - **名前:** 絵を渡す持ち主の型は `ExternalSurface`、出す要素は `ExternalSurfaceView` である。CPU の画素も渡せるので、GPU の言葉に限らない。アプリの描画エンジンが持つ `Texture` という型とも、名前がぶつからない。
 - **使い終わりの知らせ:** 「更新」が番号を返し、アプリは「どこまで使い終えたか」の番号を読む。番号 N まで進んだら、N までの「更新」で渡した絵を、XylemUI はもう使わない。アプリがテクスチャを捨てる時に使う。次の絵を描いてよいかは、鍵（キー付きミューテックス）で分かる。番号は、どのスレッドからでも読め、割り当ては 0 である。アプリの関数を呼ばないので、アプリのコードの時間は XylemUI の仕事に入らない。
 - **取り込み:** テクスチャの取り込み（下のコードの `Import`）は、どのスレッドからでも呼べる（§2.12 の決まりの例外）。窓の大きさが変わると、アプリは自分の描くスレッドで新しいテクスチャを作る。その場で取り込めば、忙しい UI スレッドの順番を待たずに次の絵を出せる。Flutter の登録も、どのスレッドからでも呼べる（`engine/src/flutter/shell/platform/common/public/flutter_texture_registrar.h` 159〜163 行目）。
-- **取り込んだ物の解放（[2026-12-23 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1754#issuecomment-8000148799)）:** `ExternalImage` は `IDisposable` で、アプリが要らなくなったら `Dispose` を呼ぶ。どのスレッドからでも呼べる。大きさが変わるたびに、アプリは新しいテクスチャを取り込み、前の物を放す。すでに渡した「更新」が残っていれば、XylemUI は使い終えてから中の資源を放すので、アプリは待たずに呼べる。（提案）放した物を「更新」に渡すと `ObjectDisposedException` になる。Avalonia 12.1.4 の取り込んだ物も `IAsyncDisposable` で、描画スレッドの仕事として放す（`CompositionExternalMemory.cs` 95 行目、`CompositionInterop.cs` 92〜96 行目）。放し忘れても、サーフェスを閉じると、残っている物もすべて放す（同じ決定）。GPU が失われた時も、残っている物の中の資源をすべて放す（内部の選択）。
+- **取り込んだ物の解放（[2026-12-23 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1754#issuecomment-8000148799)）:** `ExternalImage` は `IDisposable` で、アプリが要らなくなったら `Dispose` を呼ぶ。どのスレッドからでも呼べる。大きさが変わるたびに、アプリは新しいテクスチャを取り込み、前の物を放す。すでに渡した「更新」が残っていれば、XylemUI は使い終えてから中の資源を放すので、アプリは待たずに呼べる。放した物を「更新」に渡すと `ObjectDisposedException` になる（[2026-12-24 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1792#issuecomment-8013756036)）。閉じた後や喪失の直後と違い、正しく書いたアプリでは起きない書き方の間違いなので、作者がすぐ気づけるようにする。Avalonia 12.1.4 も、放した物での更新を例外（`PlatformGraphicsContextLostException`）で終わらせる（`Server/ServerCompositionDrawingSurface.cs` 31〜32 行目、`CompositionInterop.cs` 126 行目）。Avalonia 12.1.4 の取り込んだ物も `IAsyncDisposable` で、描画スレッドの仕事として放す（`CompositionExternalMemory.cs` 95 行目、`CompositionInterop.cs` 92〜96 行目）。放し忘れても、サーフェスを閉じると、残っている物もすべて放す（同じ決定）。GPU が失われた時も、残っている物の中の資源をすべて放す（内部の選択）。
 - **ハンドルの持ち主（内部の選択）:** `Import` は、呼ばれたスレッドでハンドルを開き終えてから戻る。そのため、アプリは戻った後にすぐ、自分のハンドルを閉じてよい。XylemUI は、渡されたハンドルを閉じない。
 - **GPU の喪失:** デバイスの作り直しが済んだ後に、UI スレッドで `Lost` の関数を 1 回呼ぶ。アプリはその場でテクスチャを作り直して取り込める。引数は無い。`AdapterLuid` は、呼ぶ前に新しい値に替わっているので、作り直す時も、最初に作る時と同じ所を読む（[2026-12-23 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1754#issuecomment-7998165609)。Avalonia 12.1.4 の `OnOpenGlLost()` も引数を持たない、`src/Avalonia.OpenGL/Controls/OpenGlControlBase.cs` 294 行目）。失われてから取り込み直すまでに来た「更新」は、例外にせず捨てる。喪失はアプリの間違いではなく、例外にすると、受け忘れたアプリが描くスレッドで落ちるためである。
 - **喪失の間の取り込み（[2026-12-23 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1754#issuecomment-8000150515)）:** 失われてから、作り直した後の最初の取り込みが成功するまで、`Import` は、開けなくても例外を投げない。使えない `ExternalImage` を返し、その `IsLost` は true になる。その物の「更新」は捨て、使い終えた番号には数える。アプリは `Lost` を受けて取り込み直す。
@@ -1172,7 +1172,7 @@ public readonly record struct GlyphBox(int Left, int Top, int Width, int Height,
   - 喪失の前に取り込んだ物も、`IsLost` は true になる。作り直しの後、`Lost` が呼ばれる前に取り込めた物は、そのまま使える。
   - 取り込みに失敗し続けると、サーフェスは何も描かない。理由を見つけられるように、失敗を Trace に書く（内部の選択）。
   - Avalonia 12.1.4 は、取り込んだ物を返した後、`ImportCompleted` を `PlatformGraphicsContextLostException` で終わらせ（`CompositionInterop.cs` 118 行目）、`IsLost` も持つ（`CompositionExternalMemory.cs` 107 行目）。WinUI の `SurfaceImageSource` は、失われた後の `BeginDraw` に `E_SURFACE_CONTENTS_LOST` を返す（microsoft-ui-xaml の `winui3/release/2.7.2` の `src/dxaml/xcp/core/core/elements/SurfaceImageSource.cpp` 447〜452 行目）。
-- **「新しいフレーム」の知らせ（[2026-12-23 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1754#issuecomment-8000152528)）:** 別の関数は持たない。`Update` と `UpdatePixels` が、最新の 1 枚を置き、UI のフレームを 1 つ頼むところまで行う。取り込んだ絵を渡さずに知らせだけを送る使い方が、この形には無いためである。続けて呼んでも、UI のフレームは 1 つにまとまる。Avalonia も、更新の中で変化を知らせる（`Server/ServerCompositionDrawingSurface.cs` 59 行目）。Flutter は、知らせだけの関数 `FlutterDesktopTextureRegistrarMarkExternalTextureFrameAvailable` を持つ（`flutter_texture_registrar.h` 175〜181 行目）。Flutter では、描く時にエンジンがアプリから絵を取りに行くためである。下の「テクスチャ 1 枚だけの簡単な形」を足すことになれば、知らせだけの関数はその形に付ける。
+- **「新しいフレーム」の知らせ（[2026-12-23 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1754#issuecomment-8000152528)）:** 別の関数は持たない。`Update` と `UpdatePixels` が、最新の 1 枚を置き、UI のフレームを 1 つ頼むところまで行う。取り込んだ絵を渡さずに知らせだけを送る使い方が、この形には無いためである。続けて呼んでも、UI のフレームは 1 つにまとまる。Avalonia も、更新の中で変化を知らせる（`Server/ServerCompositionDrawingSurface.cs` 59 行目）。Flutter は、知らせだけの関数 `FlutterDesktopTextureRegistrarMarkExternalTextureFrameAvailable` を持つ（`flutter_texture_registrar.h` 175〜181 行目）。Flutter では、描く時にエンジンがアプリから絵を取りに行くためである。1 枚のテクスチャを使い回すアプリにも、知らせだけの関数は足さない（下の「テクスチャの枚数」）。
 - **渡す関数の名前:** テクスチャを渡す「更新」は `Update`、CPU の画素を渡す方は `UpdatePixels` である（[2026-12-23 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1754#issuecomment-7998167835)）。DirectX の `Present` は描いた絵を画面に出す命令だが、ここでは最新の 1 枚だけを出し、途中の絵は飛ばす。
 - **描くスレッドが読む値:** UI スレッドのシグナル `IsShown`・`Size` とは別に、どのスレッドからでも読める `IsShownNow`・`SizeNow` を持つ（[2026-12-23 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1754#issuecomment-7998169389)）。
 - **フレームに合わせて呼ぶ口:** 1 つの型 `FrameCallback` が、登録の間ずっと呼ぶ形（`Start`・`Stop`）と、次の 1 回だけ呼ぶ形（`RequestNext`）の両方を持つ。関数は作る時に 1 回だけ渡すので、フレームごとの割り当ては 0 である。引数はフレームの時刻で、隠した窓では呼ばない（Issue #931 の決定）。
@@ -1227,6 +1227,19 @@ public sealed class FrameCallback : IDisposable                  // UI スレッ
 ```
 
 - **スレッドの安全（内部の選択。オーナーに聞いた決定ではない）:** `Import` は、呼ばれたスレッドでハンドルを開く。「更新」は、`ExternalSurface` が持つ 1 つのロックの中で、受け取った物を置くだけにする。XylemUI の側は、同じロックで最新の 1 枚を受け取る。デバイスを替える時も同じロックを取るので、取り込みの途中でデバイスは替わらない。どちらも、UI の木とシグナルには触らない。番号・見えているか・大きさは、`Volatile` で読む。D3D11 のデバイスは、今のレンダラが作る形（`D3D11_CREATE_DEVICE_SINGLETHREADED` を付けない）なら、資源を開く呼び出しをどのスレッドからでも受ける。即時コンテキストはそうでないので、描くスレッドからは触らない。
+- **UI のフレームを守る写し（[2026-12-24 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1792#issuecomment-8013755154)）:** 「更新」で受け取った絵を、XylemUI が裏のスレッドで自分のテクスチャに写し、GPU の写しが終わった物だけを UI のフレームに渡す。アプリは、描いて「更新」を呼ぶだけでよい。GPU の描画の終わりを待ってから呼ぶ必要は無い。
+  - **理由:** キー付きミューテックスの `AcquireSync` が待つのは、相手が `ReleaseSync` を呼ぶまでである（Microsoft Learn の `IDXGIKeyedMutex::AcquireSync`）。相手の GPU の描画が終わるまで待つ、とは書かれていない。そのため、鍵を取れたことだけでは、UI のフレームが待たない根拠にならない。
+  - **計測（`docs/benchmarks/xs1-external-surface.md`）:** アプリが 1 枚に GPU を約 6 ms 使い、休まず描く場面で、UI のフレームが終わるまでの中央値は、この形が 1.4〜4.6 ms、UI のフレームの始めに写す形が 2.1〜6.2 ms（アプリが GPU の終わりを待つ時）と 20〜21 ms（待ち忘れた時）、直に読む形が 402〜425 ms だった。毎秒 57 枚の時は、どの写し方も 0.5〜1.4 ms である。
+  - **費用、GPU のメモリー:** 1 つの `ExternalSurface` ごとに、絵 3 枚分の写しを持つ。4K（3840 × 2160）で約 95 MiB、720p で約 11 MiB である。アプリが自分で持つテクスチャは、これに含まない。
+  - **費用、遅れ:** 休まず描く重いアプリ（テクスチャ 3 枚）では、絵が画面の絵になるまでの遅れの中央値が 53〜62 ms になる（アプリが GPU の終わりを待ち、UI のフレームで写す形なら 10〜14 ms）。軽い描画でも、休まず描くと 18〜33 ms である（同じ比べ方で 16〜17 ms）。毎秒 57 枚なら 16〜17 ms で、差は無かった。この値は spike の値で、spike は、UI がまだ見ていない写しを新しい絵で上書きしない。実装では上書きして、出る絵を新しくし、同じ場面で測り直す。
+  - **アプリの作者向けの文書:** 実装の PR は、`ExternalSurface` の XML ドキュメントに、上の 2 つの費用（4K で約 95 MiB、休まず描く時の遅れ。spike では 53〜62 ms で、実装で測り直した値を書く）と、遅れを小さくする書き方（`FrameCallback` か自分の間隔で、画面に出る枚数だけ描く）を書く。
+  - **鍵を返す者（内部の選択）:** 「更新」の鍵は、いつも裏のスレッドが受け取って返す。隠した窓の間に来た「更新」も同じで、窓が見えた時に最新の絵を出せるように、写しも行う。描くのを止めるかは、アプリが `IsShownNow` で決める。
+  - **裏のスレッドとデバイス（内部の選択）:** D3D11 のデバイスを、描画のデバイスと同じアダプターに 1 つ足す。UI の即時コンテキストを、裏のスレッドから触らないためである。1 つのサーフェスの鍵が取れない時も、ほかのサーフェスの写しは進める。実装の PR のテストで確かめる。
+  - **CPU の画素:** `UpdatePixels` は、呼ばれた中で画素を CPU のメモリーに写し、GPU へ送るのは裏のスレッドが行う。4K の 1 枚を送る呼び出しは、CPU の中央値で 1.8〜2.1 ms かかる。UI スレッドではこれを使わない。
+- **テクスチャの枚数（[2026-12-24 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1792#issuecomment-8013755616)）:** 渡し方は `Import` と `Update` の 1 通りで、1 枚でも 3 枚でも同じ関数を使う。1 枚だけを渡して後は知らせるだけの形は足さない。使い方が 2 通りになり、同じ 1 枚を使い回す限り、アプリの待ちも減らないと見ているためである（その形は測っていない）。
+  - 毎秒 57 枚なら、1 枚でもアプリが `AcquireSync` で待つ時間は、95 % の値で 0.1 ms 以下だった。休まず描くと、1 枚では中央値 1.5〜13.5 ms、95 % の値 16〜18 ms（ほぼ 1 フレーム）待つ。3 枚では、中央値は 0.1 ms 以下、95 % の値は 15〜25 ms である。
+  - `ExternalSurface` の XML ドキュメントに、休まず描くアプリには 3 枚を勧めると書く。
+  - Flutter 3.47.8 は、知らせるだけの形である（`flutter_texture_registrar.h` 175〜181 行目）。Avalonia 12.1.4 の見本は、2 枚以上を回す。
 - **出さなかった絵の扱い（提案）:** 最新の 1 枚だけを出すので、出さずに飛ばす絵がある。その絵の鍵も、XylemUI が受け取って返す。返さないと、そのテクスチャを次に描くアプリが鍵を待ち続けるためである。飛ばした「更新」も、喪失で捨てた「更新」も、使い終えた番号に数える。
 - **持ち主を閉じた後（[2026-12-23 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1754#issuecomment-7998033253)）:** `Dispose` の後に来た「更新」は、例外にせず捨てる。窓は UI スレッドで閉じ、絵は別のスレッドから来るので、正しく書いたアプリでも、閉じた直後に 1 枚届くことがある。Avalonia 12.1.4 も捨てる（`Server/ServerCompositionDrawingSurface.cs` 43〜55 行目）。（提案）捨てた絵の鍵は返らないので、アプリは描くのを止めてから閉じる。
 - **大きさ（[2026-12-23 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1754#issuecomment-7998032378)）:** 部品の大きさは、指定が無ければ 0 である。アプリは「出す大きさ」を読んで、その大きさで絵を作る。部品の側も絵の大きさを待つと、互いに待つ形になる。（提案）絵の合わせ方の既定は、矩形いっぱいに伸ばす `ImageFit.Fill` にする。リサイズ中に古い絵を拡縮する決定に合い、Flutter の `Texture` とも同じである。
@@ -1238,11 +1251,6 @@ public sealed class FrameCallback : IDisposable                  // UI スレッ
 - **a11y（Grill の 13 巡目でオーナーが決定、Issue #931）:** 既定は役 Image で、ラベルがあれば名前に出し、無ければ飾りにする。Tab では止まらない。アプリが「操作できる」と指定した時だけ、役 Pane でフォーカスを取る。
 - **窓が見えているか（同じ決定）:** UI スレッドで読めるシグナルと、描くスレッドが読めるスレッド安全な値を持つ。隠した窓と最小化した窓ではフレームが回らず（§2.11）、知らせが無いと、アプリが描き続けて GPU を使うためである（要件 9）。
 - **テクスチャの置き場所（内部の選択）:** 取り込んだテクスチャは `TextureCache`（§5.0.4）に載せず、別に持つ。あの表は、元の画素を CPU に持つ画像のためのものである。サーフェスは GPU の側が元で、フレームごとに中身が変わる。
-
-**まだ決めていないこと（spike の計測の後に、オーナーに聞く）:**
-
-- **UI がアプリの GPU の描画を待たないことの守り方:** キー付きミューテックスの `AcquireSync` が待つのは、相手が `ReleaseSync` を呼ぶまでである（Microsoft Learn の `IDXGIKeyedMutex::AcquireSync`）。相手の GPU の描画が終わるまで待つ、とは書かれていない。そのため、鍵を取れたことだけでは、UI のフレームが待たない根拠にならない。候補は、XylemUI が裏のスレッドで写し終えた絵だけを UI に渡す形と、UI のフレームの始めに写す形（アプリが GPU の描画の終わりを待ってから「更新」を呼ぶ）である。隠した窓で「更新」の鍵を誰が返すかも、この選び方で決まる。上の「写し取るか、直に読むか」も、ここで決める。
-- **テクスチャ 1 枚だけの簡単な形:** 最初に 1 枚を渡し、後は「新しいフレームがある」とだけ知らせる形を、別に足すか。1 枚の時にアプリが `AcquireSync` で待つ時間を見て決める。
 
 ### 5.0.6 ネイティブの部品（D12 の Grill、Issue #172）
 
