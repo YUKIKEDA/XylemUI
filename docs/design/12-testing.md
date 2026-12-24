@@ -205,8 +205,8 @@ Core の中に、フレームの段と無効化の道から呼ぶ口を 1 つ置
   - Windows の名前付きパイプは、ほかの機械からもつなげる。.NET の印は利用者だけを見るので、つながった相手の機械を `GetNamedPipeClientComputerName` で確かめ、ほかの機械なら閉じる
   - 名前は `xylemui-devtools-<プロセスの番号>`。`apps` は、この名前の口を探し、答えた物だけを並べる。落ちたアプリが残した口は、つながらないので出ない
 - **話し方:** 1 行に 1 つの JSON（UTF-8）で、頼みと答えを番号で結ぶ。書くのは `Utf8JsonWriter`、読むのは `Utf8JsonReader` で、リフレクションを使わない（作り手の選択。§0 の NativeAOT）
-  - つなぐと、アプリが先に、話し方の版、XylemUI の版、アプリの名前、窓の一覧、使える命令の一覧を送る（**提案、オーナーの確認待ち**）
-  - 知らない命令、壊れた JSON、1 MiB を超える 1 行には、誤りの答えを返す。長すぎる行の後は、口を閉じる。1 MiB は**提案（オーナーの確認待ち）** で、長い文字を打つ頼みには足り、壊れた相手がメモリを使い切る前に止まる大きさとして選んだ
+  - つなぐと、アプリが先に、話し方の版、XylemUI の版、アプリの名前、プロセスの番号、窓の一覧、使える命令の一覧を送る（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1856#issuecomment-8018050810)）
+  - 知らない命令、壊れた JSON、1 MiB を超える 1 行には、誤りの答えを返す。長すぎる行の後は、口を閉じる。1 MiB は[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1856#issuecomment-8018048904)した。長い文字を打つ頼みには足り、壊れた相手がメモリを使い切る前に止まる大きさとして選んだ
   - 頼みは `{"id":1,"command":"find","key":"保存"}`、答えは `{"id":1,"result":…}` か `{"id":1,"error":{"code":"not_found","message":"…"}}` である（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1856#issuecomment-8016084847)）
   - 命令に無い欄は誤りにする（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1856#issuecomment-8016085299)）。書き間違いに、別の答えを返さないためである
   - 誤りの種類は `bad_json`、`bad_request`、`unknown_command`、`line_too_long`、`not_found`、`ambiguous`、`covered`（押す所に別の物が重なっている）、`not_shown`（窓かノードが見えていない）、`failed` の 9 つで、名前で返す（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1856#issuecomment-8017939831)）。つなぐ側のプログラムが、説明の文を読まずに分けて扱えるようにするためである
