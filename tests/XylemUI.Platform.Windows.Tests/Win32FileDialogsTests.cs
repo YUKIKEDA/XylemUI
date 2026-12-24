@@ -258,9 +258,10 @@ public sealed class Win32FileDialogsTests(UiThreadFixture ui)
     ///
     /// Steps:
     /// - Open a save dialog owned by the window in that folder, with the file's name and the question on. Once the dialog has
-    ///   reported its first folder and its Save button (the child with the ID <c>IDOK</c>) shows and is enabled, press the button once,
-    ///   as its own click tells the dialog (<c>WM_COMMAND</c> with <c>BN_CLICKED</c> and the button's window); once a second window
-    ///   shows on the dialog's thread, cancel the token. Run the loop until the task completes.
+    ///   reported its first folder and its Save button (the child with the ID <c>IDOK</c>) shows and is enabled, press the button as
+    ///   its own click tells the dialog (<c>WM_COMMAND</c> with <c>BN_CLICKED</c> and the button's window), again every 250 ms while
+    ///   the dialog is enabled and alone; once a second window shows on the dialog's thread, cancel the token. Run the loop until the
+    ///   task completes.
     ///
     /// Expected:
     /// - The second window showed.
@@ -285,7 +286,7 @@ public sealed class Win32FileDialogsTests(UiThreadFixture ui)
                 var options = new SaveFileOptions { SuggestedFolder = folder, SuggestedFileName = "existing.txt" };
                 using var close = new CancellationTokenSource();
                 Task<string[]?>? shown = null;
-                bool pressed = false;
+                long nextPress = 0;
                 bool questionShown = false;
                 using var watchdog = new LoopWatchdog();
                 using var ticker = new WakeTicker(TimeSpan.FromMilliseconds(20));
@@ -298,12 +299,17 @@ public sealed class Win32FileDialogsTests(UiThreadFixture ui)
                         {
                             // The Save button is pressed as its own click tells the dialog: the button's ID with BN_CLICKED, and
                             // the button's window. A WM_COMMAND of IDOK with no window did nothing: CI run 51276430533 sent it
-                            // five times a second apart from 142 ms, and run 51322441041 once at 149 ms, after the first folder,
-                            // and no question came either time.
-                            HWND save = !pressed && trace.Ready && shownWindows.Count == 1 ? GetDlgItem(shownWindows[0], IDOK) : HWND.NULL;
+                            // five times a second apart from 142 ms, and no question came. A single press 65 ms after the first
+                            // folder came too early: on the runners the dialog leaves a posted command unanswered for about 1 s
+                            // after it shows (CI run 51481087981: the five dialogs of TokenCancelledAnyTime_ClosesTheDialog took
+                            // 1.4 s each with a delay of 100 ms, and 1.3 s each with 1000 ms). So the press is repeated until the
+                            // question shows, and only while the dialog is enabled: a press after the question opened would
+                            // reach the dialog behind it.
+                            bool due = trace.Ready && shownWindows.Count == 1 && Environment.TickCount64 >= nextPress;
+                            HWND save = due && IsWindowEnabled(shownWindows[0]) != BOOL.FALSE ? GetDlgItem(shownWindows[0], IDOK) : HWND.NULL;
                             if (save != HWND.NULL && IsWindowVisible(save) != BOOL.FALSE && IsWindowEnabled(save) != BOOL.FALSE)
                             {
-                                pressed = true;
+                                nextPress = Environment.TickCount64 + 250;
                                 trace.Mark("Save pressed");
                                 _ = PostMessageW(shownWindows[0], WM.WM_COMMAND, IDOK | (BN.BN_CLICKED << 16), (nint)save);
                             }
