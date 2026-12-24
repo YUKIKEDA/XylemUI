@@ -54,9 +54,11 @@ internal static class FluentRowCost
 
     private static readonly IReadOnlySignal<IReadOnlyList<int>> Leaves = Signal.Create<IReadOnlyList<int>>([]);
 
-    private static Element Label(ListRowLook<int> look) => Elements.Text(() => look.Item.Get().ToString(System.Globalization.CultureInfo.InvariantCulture));
+    private static Element Label(ListRowLook<int> look) =>
+        Elements.Text(() => look.Item.Get().ToString(System.Globalization.CultureInfo.InvariantCulture));
 
-    private static Element Label(TreeRowLook<int> look) => Elements.Text(() => look.Item.Get().ToString(System.Globalization.CultureInfo.InvariantCulture));
+    private static Element Label(TreeRowLook<int> look) =>
+        Elements.Text(() => look.Item.Get().ToString(System.Globalization.CultureInfo.InvariantCulture));
 
     private static double Median(double[] values)
     {
