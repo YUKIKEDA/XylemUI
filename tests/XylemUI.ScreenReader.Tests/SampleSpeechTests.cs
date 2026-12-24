@@ -204,6 +204,46 @@ public sealed class SampleSpeechTests
     }
 
     /// <summary>
+    /// Row B2b's Fluent transfer (design §13.1, "選ぶ組の残り", "Transfer") is read by the names of its parts: the "all" check box,
+    /// the rows of the list, and the button that moves the checked items.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/Selection: after the parts of row B2a and the selects Fruit and Drink, a transfer of Apple, Banana, Cherry
+    ///   (disabled), Date, and Elderberry with the search, the titles Available and Chosen, and Date chosen; then the tree select
+    ///   Folders.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Tab eleven times, past the parts of row B2a and the two selects, to the left list's "all" check box; Tab past the search
+    ///   field to the left list; Space; Tab to the button that moves right.
+    ///
+    /// Expected:
+    /// - The check box is read as "Select all", not checked; the list's row as "Apple", not selected, 1 of 4 (Date is in the right
+    ///   list); the button as "Move selected right" (in Japanese "すべて選択", "選択なし 1の4", and "選んだ項目を右へ移す").
+    /// </remarks>
+    /// <param name="locale">The locale's name.</param>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void Selection_Transfer_ReadsTheNamesOfItsParts(string locale)
+    {
+        var keys = new KeySteps();
+        _ = keys.Add("tab", 11);
+        int all = keys.Add("tab");
+        _ = keys.Add("tab");
+        int apple = keys.Add("tab");
+        _ = keys.Add("space");
+        int right = keys.Add("tab");
+
+        SpeechLog log = NvdaRun.Run("Selection", locale, keys.Text);
+
+        log.AssertSaid(all, "すべて選択 チェックボックス チェックなし", "Select all check box not checked");
+        log.AssertSaid(apple, "Apple 選択なし 1の4", "Apple not selected 1 of 4");
+        log.AssertSaid(right, "選んだ項目を右へ移す ボタン", "Move selected right button");
+    }
+
+    /// <summary>
     /// Row B2b's tree select of many (PR #1643, design §13.1, "Fluent のツリーから選ぶ Select") is a combo box that opens a tree,
     /// whose rows hold check boxes read with their states, and whose checks a person changes, and takes the tags off, from the keys.
     /// </summary>
@@ -832,6 +872,43 @@ public sealed class SampleSpeechTests
         string barStart = log.InLocale("水平 スクロールバー", "Horizontal scroll bar");
         Assert.True(log[bar].Any(said => said.StartsWith(barStart, StringComparison.Ordinal)), $"The scroll bar is not read after the roots.\n{log}");
         log.AssertSaid(end, "次のオブジェクトがありません", "No next");
+    }
+
+    /// <summary>
+    /// Row B4's Fluent flip view (13e) is a list whose current page is read with its place, and the keys show the page after.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/FlipView: a horizontal and a vertical flip view of the pages Sunrise, Forest, Harbor, Desert, and Glacier.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Tab to the horizontal flip view and press Right; Tab to the vertical one and press Down.
+    ///
+    /// Expected:
+    /// - Each is a list; its page Sunrise is read 1 of 5, and the key shows Forest, read 2 of 5.
+    /// </remarks>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void FlipView_WalkedWithTheKeys_ReadsThePagesAndTheirPlace(string locale)
+    {
+        var keys = new KeySteps();
+        int across = keys.Add("tab");
+        int acrossNext = keys.Add("right");
+        int down = keys.Add("tab");
+        int downNext = keys.Add("down");
+
+        SpeechLog log = NvdaRun.Run("FlipView", locale, keys.Text);
+
+        foreach (int step in new[] { across, down })
+        {
+            log.AssertSaid(step, "リスト", "list");
+            log.AssertSaid(step, "Sunrise 1の5", "Sunrise 1 of 5");
+        }
+
+        log.AssertSaid(acrossNext, "Forest 2の5", "Forest 2 of 5");
+        log.AssertSaid(downNext, "Forest 2の5", "Forest 2 of 5");
     }
 
     /// <summary>
@@ -1600,7 +1677,7 @@ public sealed class SampleSpeechTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - samples/TextInput: after the token field "Fruits", the empty one-time code field "Code" of 6 slots, the last stop of Tab.
+    /// - samples/TextInput: after the token field "Fruits", the empty one-time code field "Code" of 6 slots.
     /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
     ///
     /// Steps:
@@ -1630,6 +1707,66 @@ public sealed class SampleSpeechTests
         string edit = log.InLocale("Code エディット", "Code edit");
         AssertSaidWith(log, code, edit, log.InLocale("残り 6 文字（半角相当）", "6 characters remaining"));
         AssertSaidWith(log, focus, edit, log.InLocale("残り 4 文字（半角相当）", "4 characters remaining"));
+    }
+
+    /// <summary>
+    /// The text of a search with no match in the two selects of row B2b that search a tree is read when it appears, while the focus
+    /// stays in the search field, and not again while the next letters match nothing either (Issue #1742).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/TextInput: after the one-time code field "Code", the tree select "Home", which takes the search in its box, and the
+    ///   cascader "Trip", whose open list has a search field; no place's name holds z or q.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Tab seven times, to Home; type "z", which opens the tree, and wait; type "q" and wait.
+    /// - Tab, which closes the tree, to Trip; press Enter, which opens its list on the search field; type "z" and wait; type "q" and
+    ///   wait.
+    ///
+    /// Expected:
+    /// - After Home's z, one utterance holds "一致する検索結果はありません" ("No results found" in en), and none after its q; after
+    ///   Trip's z, one holds "結果がありません" ("No results"), and none after its q.
+    /// </remarks>
+    /// <param name="locale">The case's locale.</param>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void TextInput_ASearchThatMatchesNothing_IsReadOnce(string locale)
+    {
+        var keys = new KeySteps();
+        int home = keys.Add("tab", 7);
+        int homeNone = keys.Add("z");
+        _ = keys.Add("wait:2500");
+        int homeStill = keys.Add("q");
+        int homeEnd = keys.Add("wait:2500");
+        int trip = keys.Add("tab");
+        _ = keys.Add("enter");
+        _ = keys.Add("wait:400");
+        int tripNone = keys.Add("z");
+        _ = keys.Add("wait:2500");
+        int tripStill = keys.Add("q");
+        int tripEnd = keys.Add("wait:2500");
+
+        SpeechLog log = NvdaRun.Run("TextInput", locale, keys.Text);
+        TestContext.Current.TestOutputHelper?.WriteLine(log.ToString());
+
+        AssertSaidWith(log, home, "Home", log.InLocale("コンボボックス", "combo box"));
+        AssertSaidWith(log, trip, "Trip", log.InLocale("コンボボックス", "combo box"));
+        int Said(int first, int last, string text) =>
+            Enumerable.Range(first, last - first + 1).Sum(step => log[step].Count(said => said.Contains(text, StringComparison.Ordinal)));
+        string nothing = log.InLocale("一致する検索結果はありません", "No results found");
+        string noPath = log.InLocale("結果がありません", "No results");
+        (int, int, int, int) said = (
+            Said(homeNone, homeStill - 1, nothing),
+            Said(homeStill, homeEnd, nothing),
+            Said(tripNone, tripStill - 1, noPath),
+            Said(tripStill, tripEnd, noPath)
+        );
+        if (said != (1, 0, 1, 0))
+        {
+            log.Fail($"NVDA spoke the text of no match {said} times after Home's z and q and Trip's z and q, not (1, 0, 1, 0).");
+        }
     }
 
     /// <summary>
