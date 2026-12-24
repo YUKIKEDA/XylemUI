@@ -182,13 +182,7 @@ public sealed class PixelThicknessTests
             );
     }
 
-    // Marks a box as a line.
-    private static Element Line(Element box, LineAxis axis = LineAxis.Height)
-    {
-        UiTree tree = UiTree.Current!;
-        tree.SetStyle(box.Node, tree.Nodes.GetRef(box.Node).Layout.Style with { Line = axis });
-        return box;
-    }
+    private static Element Line(Element box, LineAxis axis = LineAxis.Height) => box.PixelThickness(axis);
 
     private static List<FillRectCommand> Fills(DisplayList list) => Read(list).Fills;
 

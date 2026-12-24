@@ -144,7 +144,7 @@ public static partial class Fluent
         public ProgressBarDress(IReadOnlySignal<FluentTheme> theme, ProgressView view, ProgressBarThickness thickness)
         {
             (_one, _other) = (Paint, PaintAgain);
-            Element bar = Elements.Box().Height(BarHeight(thickness)).WidthFraction(1).Draw(_one);
+            Element bar = Elements.Box().Height(BarHeight(thickness)).PixelThickness(LineAxis.Height).WidthFraction(1).Draw(_one);
             Element = bar;
             bool determinate = false;
             _ = Effect.Create(() =>
@@ -342,7 +342,7 @@ public static partial class Fluent
         public MeterDress(IReadOnlySignal<FluentTheme> theme, MeterView view, ProgressBarThickness thickness)
         {
             (_one, _other) = (Paint, PaintAgain);
-            Element bar = Elements.Box().Height(BarHeight(thickness)).WidthFraction(1).Draw(_one);
+            Element bar = Elements.Box().Height(BarHeight(thickness)).PixelThickness(LineAxis.Height).WidthFraction(1).Draw(_one);
             Element = bar;
             _ = Effect.Create(() =>
             {

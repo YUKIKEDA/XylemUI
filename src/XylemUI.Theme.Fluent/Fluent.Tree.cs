@@ -116,7 +116,7 @@ public static partial class Fluent
             Element lineUp = check is { } box ? Elements.Row(box.Box, disclosure, body) : Elements.Row(disclosure, body);
             _ = lineUp.AlignItems(AlignItems.Center).Padding((look.Level - 1) * 16, 0, 0, 0);
             _ = ThemeLayout.Grow(lineUp);
-            Element bar = Elements.Box().Width(3).Height(16).CornerRadius(2).Opacity(0);
+            Element bar = Elements.Box().Width(3).PixelThickness(LineAxis.Width).Height(16).CornerRadius(2).Opacity(0);
             Element place = Elements.Column(bar).Absolute(0, 0, null, 0).JustifyContent(JustifyContent.Center).HitTestVisible(false);
 
             // With a check box the ground has no padding, and the box's height of 28 sets the row's (TX lines 107 and 116, TR line 42).

@@ -168,9 +168,10 @@ public static partial class Fluent
             Element outline = Box().Absolute(0, 0, 0, DocumentTabSizes.Foot + 1).HitTestVisible(false);
             DocumentTabFoot start = FootPart(true);
             DocumentTabFoot end = FootPart(false);
-            Element line = Box().Height(1).HitTestVisible(false);
+            Element line = Box().Height(1).PixelThickness(LineAxis.Height).HitTestVisible(false);
             Element separator = Box()
                 .Width(1)
+                .PixelThickness(LineAxis.Width)
                 .Absolute(null, DocumentTabSizes.SeparatorInset, 0, DocumentTabSizes.SeparatorInset)
                 .HitTestVisible(false);
             Element tab = look.CloseButton is { } close

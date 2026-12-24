@@ -1216,8 +1216,6 @@ internal sealed partial class WindowFrames
         return pushed;
     }
 
-    // The box of a node with its own values, read here so that their copies are not in DrawNode's frame.
-    [MethodImpl(MethodImplOptions.NoInlining)]
     // A line's box with a whole number of pixels of thickness, from its end edge back (row W3, design §6.1.1): a line held at the end of
     // its box has no other edge without a rounding error. The rectangle's own rounding keeps both edges where they are put here.
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -1239,6 +1237,8 @@ internal sealed partial class WindowFrames
         return box with { Y = (DisplayList.RoundToPixel((box.Y + box.Height) * scale) - rows) / scale, Height = rows / scale };
     }
 
+    // The box of a node with its own values, read here so that their copies are not in DrawNode's frame.
+    [MethodImpl(MethodImplOptions.NoInlining)]
     private void DrawBox(NodeVisual visual, Edges border, Rect box) =>
         DrawBox(visual.Shadow, visual.Radii, visual.Background, visual.BorderPaint, border, box);
 

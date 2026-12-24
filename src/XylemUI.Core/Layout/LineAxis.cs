@@ -1,12 +1,11 @@
 namespace XylemUI;
 
 /// <summary>
-/// The side of a box that is the thickness of a straight line (row W3, design §6.1.1): the layout and the draw stage give it a whole
-/// number of physical pixels.
+/// The side of a box that is the thickness of a straight line (<see cref="ElementExtensions.PixelThickness"/>, design §6.1.1).
 /// </summary>
-internal enum LineAxis : byte
+public enum LineAxis : byte
 {
-    /// <summary>The box is no line: its sides stay as written, and only its edges go on pixels.</summary>
+    /// <summary>The box is no line: its size stays as written.</summary>
     None,
 
     /// <summary>The width is the thickness: a vertical line.</summary>

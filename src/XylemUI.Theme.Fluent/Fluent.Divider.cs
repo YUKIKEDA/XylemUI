@@ -50,6 +50,7 @@ public static partial class Fluent
         }
 
         SeparatorOf(root, vertical);
+        _ = line.PixelThickness(vertical ? LineAxis.Width : LineAxis.Height);
         _ = Effect.Create(() =>
         {
             FluentTheme current = theme.Get();
