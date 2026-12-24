@@ -423,7 +423,13 @@ public sealed class HeadlessWindow
     internal AccessibilityTree AccessibilityTree()
     {
         AccessibilityTree accessibility = Tree.Accessibility;
+        bool made = !accessibility.IsActive;
         accessibility.Start();
+        if (made && accessibility.Bridge is null)
+        {
+            accessibility.Bridge = HeadlessApp.MakeBridge?.Invoke(accessibility);
+        }
+
         accessibility.Update();
         return accessibility;
     }

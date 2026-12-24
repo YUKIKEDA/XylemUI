@@ -1237,6 +1237,7 @@ public sealed class SampleSpeechTests
         string button = log.InLocale("ボタン", "button");
         string dialog = log.InLocale("ダイアログ", "dialog");
         string edit = log.InLocale("エディット", "edit");
+        string blank = log.InLocale("ブランク", "blank");
         string cancel = log.InLocale("キャンセル", "Cancel");
         string close = log.InLocale("閉じる", "Close");
         string about = log.InLocale("Dialogs について", "About Dialogs");
@@ -1264,8 +1265,8 @@ public sealed class SampleSpeechTests
             ($"Saved {dialog} The file report.txt is saved.", $"OK {button}", [$"OK {button}"], $"Message {button}"),
             (
                 $"Rename {dialog}",
-                $"The new name of report.txt. {edit}",
-                [$"OK {button}", $"{cancel} {button}", $"The new name of report.txt. {edit}"],
+                $"The new name of report.txt. {edit} {blank}",
+                [$"OK {button}", $"{cancel} {button}", $"The new name of report.txt. {edit} {blank}"],
                 $"Prompt {button}"
             ),
             ($"Settings {dialog} Settings\nThe settings of the sample.", $"Close {button}", [$"Close {button}"], $"Drawer {button}"),
@@ -1716,8 +1717,9 @@ public sealed class SampleSpeechTests
     /// - Tab away from 150 reads its problem "150 は範囲（0〜100）の外です。" ("150 is outside the range 0 to 100."), and back on
     ///   Quantity it is read after the value: the problem is the description. The invalid state gives no word: Windows gets none
     ///   until row AX2 (design §4.4.1, "invalid").
-    /// - Password is a protected edit (保護付き, protected); each typed letter is read as "アスタリスク" ("star" in en), and the
-    ///   password is never read, before or after Alt+F8. Typing shows the toggle button "パスワードを表示" ("Show password"), not
+    /// - Password is a protected edit (保護付き, protected), "ブランク" ("blank") while it is empty, as NVDA reads the first line of an
+    ///   edit that gives its text; each typed letter is read as "アスタリスク" ("star" in en). The focus is then read with the two
+    ///   bullets "●●", and the password is never read, before or after Alt+F8. Typing shows the toggle button "パスワードを表示" ("Show password"), not
     ///   pressed, and pressed after Alt+F8; NVDA says nothing at Alt+F8 itself, since the focus stays in the field.
     /// </remarks>
     [Theory]
@@ -1768,7 +1770,7 @@ public sealed class SampleSpeechTests
             "Quantity スピンボタン 150 150 は範囲（0〜100）の外です。",
             "Quantity spin button 150 150 is outside the range 0 to 100."
         );
-        log.AssertSaid(password, "Password エディット 保護付き", "Password edit protected");
+        log.AssertSaid(password, "Password エディット 保護付き ブランク", "Password edit protected blank");
 
         // NVDA names the asterisk from its symbol table (locale/<language>/symbols.dic). nvda.ini turns off its report of a language
         // the synthesizer does not support, which the silent synthesizer supports none of, so the first letter is not after it.
@@ -1785,7 +1787,45 @@ public sealed class SampleSpeechTests
         }
 
         log.AssertSaid(revealed, "パスワードを表示 トグルボタン 押されています", "Show password toggle button pressed");
-        log.AssertSaid(focus, "Password エディット フォーカス 保護付き", "Password edit focused protected");
+        log.AssertSaid(focus, "Password エディット フォーカス 保護付き ●●", "Password edit focused protected ●●");
+    }
+
+    /// <summary>
+    /// An empty text field is read with its placeholder and then as blank; once it holds a text, the text is read and the placeholder
+    /// is not (design §4.4.1, "What a screen reader says of a field").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/TitleBar: the empty search field with the placeholder "Search", the first stop of Tab.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Tab to the field; type "a" and "b"; read the focus (NVDA+Tab).
+    ///
+    /// Expected:
+    /// - The empty field is read with "Search" and "ブランク" ("blank" in en). After the typing the focus is read with "ab", without
+    ///   "Search" and without "ブランク".
+    /// </remarks>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void TitleBar_TheSearchField_ReadsThePlaceholderOnlyWhileItIsEmpty(string locale)
+    {
+        var keys = new KeySteps();
+        int empty = keys.Add("tab");
+        _ = keys.Add("a");
+        _ = keys.Add("b");
+        _ = keys.Add("wait:400");
+        int filled = keys.Add("nvda+tab");
+
+        SpeechLog log = NvdaRun.Run("TitleBar", locale, keys.Text);
+
+        string edit = log.InLocale("エディット", "edit");
+        string blank = log.InLocale("ブランク", "blank");
+        AssertSaidWith(log, empty, edit, $"Search {blank}");
+        AssertSaidWith(log, filled, edit, "ab");
+        log.AssertNotSaid(filled, "Search");
+        log.AssertNotSaid(filled, blank);
     }
 
     /// <summary>

@@ -408,6 +408,12 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
     public AccessibilityNodeInfo AccessibilityOf(Element element) => _main.AccessibilityOf(element);
 
     /// <summary>
+    /// Gets or sets what makes the bridge of a window's accessibility tree when <see cref="AccessibilityTree"/> starts it and it has none:
+    /// the repository's tests check each update there. <see langword="null"/>, no bridge, in an app's tests.
+    /// </summary>
+    internal static Func<AccessibilityTree, IAccessibilityBridge>? MakeBridge { get; set; }
+
+    /// <summary>
     /// Gets the accessibility tree, made and brought up to date with the frame drawn last.
     /// </summary>
     /// <returns>The tree.</returns>
