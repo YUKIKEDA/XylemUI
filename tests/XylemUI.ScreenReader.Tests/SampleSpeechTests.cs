@@ -126,6 +126,7 @@ public sealed class SampleSpeechTests
     /// - Tab to Volume: Right, Page Up, Home, End. Tab to each thumb of Price; on the first, End.
     /// - Tab to Rating and press Right; Tab to Color and press Right; Tab to Angle and press Right.
     /// - Tab to Fruit and press Down; Tab to Drink and press Down.
+    /// - Tab to Font: Alt+Down opens its list, Down moves to the next family, and Escape closes it.
     ///
     /// Expected:
     /// - Wrap lines is a check box, not checked and then checked; Select all starts partly checked and goes round not checked,
@@ -136,6 +137,7 @@ public sealed class SampleSpeechTests
     ///   and Right checks #FFB900; Angle is a slider at 25, then 26.
     /// - Fruit is a combo box with the value Apple, then Banana; Drink, with nothing chosen, reads its placeholder, then Tea
     ///   (Issue #1660).
+    /// - Font is a combo box at Consolas, collapsed; its list reads Symbol as 3 of 3, without its sample, "AaBbzZ".
     /// </remarks>
     [Theory]
     [InlineData("ja")]
@@ -170,6 +172,10 @@ public sealed class SampleSpeechTests
         int fruitDown = keys.Add("down");
         int drink = keys.Add("tab");
         int drinkDown = keys.Add("down");
+        int font = keys.Add("tab");
+        _ = keys.Add("alt+down");
+        int symbol = keys.Add("down");
+        int fontClosed = keys.Add("escape");
 
         SpeechLog log = NvdaRun.Run("Selection", locale, keys.Text);
 
@@ -201,6 +207,10 @@ public sealed class SampleSpeechTests
         log.AssertSaid(fruitDown, "Banana");
         log.AssertSaid(drink, "Drink コンボボックス Choose a drink 折りたたみ", "Drink combo box Choose a drink collapsed");
         log.AssertSaid(drinkDown, "Tea");
+        log.AssertSaid(font, "Font コンボボックス Consolas 折りたたみ", "Font combo box Consolas collapsed");
+        log.AssertSaid(symbol, "Symbol 選択なし 3の3", "Symbol not selected 3 of 3");
+        log.AssertNotSaid(symbol, "AaBbzZ");
+        log.AssertSaid(fontClosed, "Font コンボボックス Consolas 折りたたみ", "Font combo box Consolas collapsed");
     }
 
     /// <summary>
@@ -209,13 +219,13 @@ public sealed class SampleSpeechTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - samples/Selection: after the parts of row B2a and the selects Fruit and Drink, a transfer of Apple, Banana, Cherry
+    /// - samples/Selection: after the parts of row B2a, the selects Fruit and Drink, and the font picker, a transfer of Apple, Banana, Cherry
     ///   (disabled), Date, and Elderberry with the search, the titles Available and Chosen, and Date chosen; then the tree select
     ///   Folders.
     /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
     ///
     /// Steps:
-    /// - Tab eleven times, past the parts of row B2a and the two selects, to the left list's "all" check box; Tab past the search
+    /// - Tab twelve times, past the parts of row B2a, the two selects, and the font picker, to the left list's "all" check box; Tab past the search
     ///   field to the left list; Space; Tab to the button that moves right.
     ///
     /// Expected:
@@ -229,7 +239,7 @@ public sealed class SampleSpeechTests
     public void Selection_Transfer_ReadsTheNamesOfItsParts(string locale)
     {
         var keys = new KeySteps();
-        _ = keys.Add("tab", 11);
+        _ = keys.Add("tab", 12);
         int all = keys.Add("tab");
         _ = keys.Add("tab");
         int apple = keys.Add("tab");
@@ -932,6 +942,47 @@ public sealed class SampleSpeechTests
     }
 
     /// <summary>
+    /// Row B2b's Fluent cascader is a combo box named by the path chosen; Down opens its columns, a tree whose items are read with
+    /// their level and place, and Esc closes them with the value kept and the focus back on the box.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/Columns, whose cascader after the column view has the value Music / Albums.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Tab past the column view to the cascader; press Down; press Escape.
+    ///
+    /// Expected:
+    /// - The box: a collapsed combo box named "Music / Albums".
+    /// - Down: the item Albums, level 2, 1 of 2, in a tree view.
+    /// - Escape: the collapsed combo box "Music / Albums" again.
+    ///
+    /// Albums is the selected row of its column, since the columns open on the path chosen; NVDA says nothing of the state of a
+    /// focused selected tree item and "not selected" for one that is not, as the column view's case reads its path rows, so the
+    /// expected words have neither. ColumnsSampleTests checks the state itself.
+    /// </remarks>
+    /// <param name="locale">The run's locale.</param>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void Cascader_OpenedWithTheKeys_ReadsTheBoxAndTheItems(string locale)
+    {
+        var keys = new KeySteps();
+        _ = keys.Add("tab");
+        int box = keys.Add("tab");
+        int open = keys.Add("down");
+        int closed = keys.Add("escape");
+
+        SpeechLog log = NvdaRun.Run("Columns", locale, keys.Text);
+
+        log.AssertSaid(box, "Music / Albums コンボボックス 折りたたみ", "Music / Albums combo box collapsed");
+        log.AssertSaid(open, "ツリービュー", "tree view");
+        log.AssertSaid(open, "レベル2 Albums 1の2", "level 2 Albums 1 of 2");
+        log.AssertSaid(closed, "Music / Albums コンボボックス 折りたたみ", "Music / Albums combo box collapsed");
+    }
+
+    /// <summary>
     /// Row B4's Fluent flip view (13e) is a list whose current page is read with its place, and the keys show the page after.
     /// </summary>
     /// <remarks>
@@ -1196,6 +1247,7 @@ public sealed class SampleSpeechTests
         string button = log.InLocale("ボタン", "button");
         string dialog = log.InLocale("ダイアログ", "dialog");
         string edit = log.InLocale("エディット", "edit");
+        string blank = log.InLocale("ブランク", "blank");
         string cancel = log.InLocale("キャンセル", "Cancel");
         string close = log.InLocale("閉じる", "Close");
         string about = log.InLocale("Dialogs について", "About Dialogs");
@@ -1223,8 +1275,8 @@ public sealed class SampleSpeechTests
             ($"Saved {dialog} The file report.txt is saved.", $"OK {button}", [$"OK {button}"], $"Message {button}"),
             (
                 $"Rename {dialog}",
-                $"The new name of report.txt. {edit}",
-                [$"OK {button}", $"{cancel} {button}", $"The new name of report.txt. {edit}"],
+                $"The new name of report.txt. {edit} {blank}",
+                [$"OK {button}", $"{cancel} {button}", $"The new name of report.txt. {edit} {blank}"],
                 $"Prompt {button}"
             ),
             ($"Settings {dialog} Settings\nThe settings of the sample.", $"Close {button}", [$"Close {button}"], $"Drawer {button}"),
@@ -1713,8 +1765,9 @@ public sealed class SampleSpeechTests
     /// - Tab away from 150 reads its problem "150 は範囲（0〜100）の外です。" ("150 is outside the range 0 to 100."), and back on
     ///   Quantity it is read after the value: the problem is the description. The invalid state gives no word: Windows gets none
     ///   until row AX2 (design §4.4.1, "invalid").
-    /// - Password is a protected edit (保護付き, protected); each typed letter is read as "アスタリスク" ("star" in en), and the
-    ///   password is never read, before or after Alt+F8. Typing shows the toggle button "パスワードを表示" ("Show password"), not
+    /// - Password is a protected edit (保護付き, protected), "ブランク" ("blank") while it is empty, as NVDA reads the first line of an
+    ///   edit that gives its text; each typed letter is read as "アスタリスク" ("star" in en). The focus is then read with the two
+    ///   bullets "●●", and the password is never read, before or after Alt+F8. Typing shows the toggle button "パスワードを表示" ("Show password"), not
     ///   pressed, and pressed after Alt+F8; NVDA says nothing at Alt+F8 itself, since the focus stays in the field.
     /// </remarks>
     [Theory]
@@ -1765,7 +1818,7 @@ public sealed class SampleSpeechTests
             "Quantity スピンボタン 150 150 は範囲（0〜100）の外です。",
             "Quantity spin button 150 150 is outside the range 0 to 100."
         );
-        log.AssertSaid(password, "Password エディット 保護付き", "Password edit protected");
+        log.AssertSaid(password, "Password エディット 保護付き ブランク", "Password edit protected blank");
 
         // NVDA names the asterisk from its symbol table (locale/<language>/symbols.dic). nvda.ini turns off its report of a language
         // the synthesizer does not support, which the silent synthesizer supports none of, so the first letter is not after it.
@@ -1782,7 +1835,45 @@ public sealed class SampleSpeechTests
         }
 
         log.AssertSaid(revealed, "パスワードを表示 トグルボタン 押されています", "Show password toggle button pressed");
-        log.AssertSaid(focus, "Password エディット フォーカス 保護付き", "Password edit focused protected");
+        log.AssertSaid(focus, "Password エディット フォーカス 保護付き ●●", "Password edit focused protected ●●");
+    }
+
+    /// <summary>
+    /// An empty text field is read with its placeholder and then as blank; once it holds a text, the text is read and the placeholder
+    /// is not (design §4.4.1, "What a screen reader says of a field").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/TitleBar: the empty search field with the placeholder "Search", the first stop of Tab.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Tab to the field; type "a" and "b"; read the focus (NVDA+Tab).
+    ///
+    /// Expected:
+    /// - The empty field is read with "Search" and "ブランク" ("blank" in en). After the typing the focus is read with "ab", without
+    ///   "Search" and without "ブランク".
+    /// </remarks>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void TitleBar_TheSearchField_ReadsThePlaceholderOnlyWhileItIsEmpty(string locale)
+    {
+        var keys = new KeySteps();
+        int empty = keys.Add("tab");
+        _ = keys.Add("a");
+        _ = keys.Add("b");
+        _ = keys.Add("wait:400");
+        int filled = keys.Add("nvda+tab");
+
+        SpeechLog log = NvdaRun.Run("TitleBar", locale, keys.Text);
+
+        string edit = log.InLocale("エディット", "edit");
+        string blank = log.InLocale("ブランク", "blank");
+        AssertSaidWith(log, empty, edit, $"Search {blank}");
+        AssertSaidWith(log, filled, edit, "ab");
+        log.AssertNotSaid(filled, "Search");
+        log.AssertNotSaid(filled, blank);
     }
 
     /// <summary>
