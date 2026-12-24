@@ -418,14 +418,16 @@ public sealed class MenuTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A column: a 100 px spacer, then a 300 × 50 target at (0, 100) with a context menu of one item that counts its choices.
+    /// - A column: a 100 px spacer, then a 300 × 50 target at (0, 100) with a context menu of one item that counts its choices; the
+    ///   target also counts the ends of its long presses.
     ///
     /// Steps:
     /// - Touch the target at (50, 110); advance 300 ms; lift the touch; settle; count the menus opened.
     /// - Touch it at (50, 110); advance 500 ms; settle; read the item's center; lift the touch over the item; settle.
     ///
     /// Expected:
-    /// - No menu after the short touch. After the long press, one menu, with the item's center at (150, 125), and no choice.
+    /// - No menu after the short touch. After the long press, one menu, with the item's center at (150, 125), no choice, and no end
+    ///   of the long press: the menu took the finger.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -434,12 +436,14 @@ public sealed class MenuTests
         Element item = default;
         int opened = 0;
         int chosen = 0;
+        int ends = 0;
         await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
             Column(
                 Box().Height(100),
                 Box()
                     .Width(300)
                     .Height(50)
+                    .On(PointerEventKind.LongPressEnd, EventPhase.Bubble, (in PointerEvent e) => ends++)
                     .ContextMenu(() =>
                     {
                         opened++;
@@ -462,7 +466,7 @@ public sealed class MenuTests
         Touch(app, PointerInputKind.Up, center.X, center.Y);
         _ = app.PumpAndSettle();
 
-        Assert.Equal((0, 1, (150, 125), 0), (afterShort, opened, center, chosen));
+        Assert.Equal((0, 1, (150, 125), 0, 0), (afterShort, opened, center, chosen, ends));
     }
 
     /// <summary>

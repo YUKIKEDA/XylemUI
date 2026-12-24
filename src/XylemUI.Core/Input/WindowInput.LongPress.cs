@@ -11,7 +11,8 @@ internal sealed partial class WindowInput
     private readonly LongPressArm _longPress = new();
 
     // After the route of a press: a touch's or a pen's press of the left button on a node arms the long press, unless the press
-    // armed a drag.
+    // armed a drag, or neither the node nor an ancestor handles a long press: such a press clicks however long it is held (Flutter's
+    // tap has no time limit; only a long press recognizer that wins takes it, gestures/long_press.dart lines 641 to 646).
     private void ArmLongPress(PointerState pointer, in PointerInput input, NodeHandle target)
     {
         if (
@@ -20,6 +21,7 @@ internal sealed partial class WindowInput
             || target.IsNone
             || _longPress.Active
             || (_arm.Active && _arm.PointerId == input.PointerId)
+            || !HandlesLongPress(target)
         )
         {
             return;
@@ -45,6 +47,26 @@ internal sealed partial class WindowInput
         {
             _ = _longPress.Timer.Change(LongPressDelay, Timeout.InfiniteTimeSpan);
         }
+    }
+
+    // Whether the node or an ancestor has a handler of a long press's events.
+    private bool HandlesLongPress(NodeHandle target)
+    {
+        for (NodeHandle node = target; !node.IsNone; node = _tree.Nodes.GetRef(node).Parent)
+        {
+            if (_tree.Nodes.GetRef(node).Input is { } input)
+            {
+                foreach (HandlerEntry entry in input.Handlers)
+                {
+                    if (entry.Kind is PointerEventKind.LongPress or PointerEventKind.LongPressMove or PointerEventKind.LongPressEnd)
+                    {
+                        return true;
+                    }
+                }
+            }
+        }
+
+        return false;
     }
 
     // A move of the pointer that pressed: past the slop before the 500 ms it ends the long press; after it, it is a LongPressMove.

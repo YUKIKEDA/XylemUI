@@ -156,6 +156,40 @@ public sealed class TouchLongPressTests(UiThreadFixture ui)
             Assert.Equal(["long", "move 30 0", "move 30 15", "end 30 15", "long"], log);
         });
 
+    /// <summary>
+    /// A touch held for longer than 500 ms over a node that neither it nor an ancestor handles a long press of is no long press: its
+    /// release clicks (design §7, "Gestures").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A box at (10, 10, 50 x 50) logs its clicks; nothing handles a long press.
+    ///
+    /// Steps:
+    /// - Touch it at (20, 20); advance 800 ms; lift the touch there. Touch it again, advance 800 ms, and lift a pen's press there.
+    ///
+    /// Expected:
+    /// - "click" twice.
+    /// </remarks>
+    [Fact]
+    public void SlowTap_WithNoLongPressHandler_StillClicks() =>
+        ui.Invoke(() =>
+        {
+            var scene = new Scene();
+            NodeHandle box = scene.Place(10, 10, 50, 50);
+            var log = new List<string>();
+            scene.Tree.AddPointerHandler(box, PointerEventKind.Click, EventPhase.Bubble, (in PointerEvent e) => log.Add("click"));
+            scene.Draw();
+
+            foreach (PointerType type in new[] { PointerType.Touch, PointerType.Pen })
+            {
+                scene.Down(type, 20, 20);
+                scene.Time.Advance(TimeSpan.FromMilliseconds(800));
+                scene.Up(type, 20, 20);
+            }
+
+            Assert.Equal(["click", "click"], log);
+        });
+
     // A window of 200 x 100 logical pixels whose root holds the boxes placed in it, with a clock the test advances.
     private sealed class Scene
     {
