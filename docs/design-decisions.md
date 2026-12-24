@@ -4859,3 +4859,21 @@ Rejected:
   - NuGet の .NET の包み `Microsoft.Web.WebView2.Core` で COM を呼ぶ（2026-12-23 にオーナーが決定、https://github.com/YUKIKEDA/XylemUI/issues/172#issuecomment-7999008541 。行 NV0 で、包みを使う exe は NativeAOT で発行できたが、ILC が包みの中に IL2104・IL3000・IL3002 を出し、走らせると環境を作る最初の呼び出しが「COM Interop requires ComWrapper instance registered for marshalling.」の `NotSupportedException` を投げた。動かすには `ComWrappers.RegisterForMarshalling` の COM ラッパーを書き、包みが型を変える先のインターフェイスをすべて実装し、handler ごとに vtable を作る。包み 1.0.3912.50 には `ICoreWebView2` で始まる名前が 443 個、うち handler が 89 個ある。試作は、関数ポインターと `[UnmanagedCallersOnly]` の handler で自分で宣言し、7 つのインターフェイス、429 行で足りた。Microsoft の公式の NativeAOT の対応は検索で見つからず、WebView2Feedback の issue の一覧は読んでいない。Avalonia も包みを使わず COM を直に呼ぶ。設計書 §5.0.6 の 11）
   - ローダーを C# で書き直す（公式のローダーのソースは無く、書き直した例の jchv/OpenWebView2Loader@fb3a1687 は文書に無い `EmbeddedBrowserWebView.dll` の出口を呼ぶ（`Source/WebView2Loader.cpp` 633〜665 行目）。ランタイムの更新で壊れうる）
   - XylemUI の中で AccessKit の根を包む provider を持つ（根の provider は外に出ない作りで、`accesskit_windows` 0.35.1 の `adapters/windows/src/adapter.rs` 618〜626 行目。`WM_GETOBJECT` の答え方から書き直し、AccessKit を上げるたびに確かめる。同じ問題は macOS にもある、AccessKit の issue #859）
+
+## コードの欄と Markdown の表示の操作（行 DV1、Issue #1841）
+
+Decision（2026-12-23 にオーナーが決定、[Issue #1841 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1841#issuecomment-8014119146) ほか 7 つ。設計書 §13.1「文書とコードの表示」）:
+  色分けは、アプリが 1 行ずつ渡す形で書く。コードの欄の Tab は字下げで、Ctrl+M で切り替える。検索の欄は部品が持つ。文書の Ctrl+C は見えている文字を写す。Markdown は Markdig で読み、よく使う HTML のタグだけを効かせる。20 MB か 30 万行を超えたら色分けをやめる。コピーのボタンは乗せた時だけ出す。
+
+Reason:
+  1 行ずつなら、1 打の後に計算し直すのは、状態が元に戻る行までで済む。検索やコピーを部品が持てば、アプリごとに作り直さない。CommonMark の細かい決まりを自分で追わずに済み、Markdig の型を公開の API に出さないので後で替えられる。
+
+Rejected:
+  - 色分けを全体を 1 度に渡す形（zed の形）。1 打ごとに全体を読む道具が要る。文法の全体を読む口は行 CE1 で別に決める
+  - コードの欄でも Tab で次の部品へ移る。字下げに別のキーが要り、コードを書く人の手が止まる
+  - 検索の欄をアプリに任せる。見つけた所の印と件数を、アプリごとに作ることになる
+  - Ctrl+C で元の Markdown を写す。見えていない記号が貼られる。右クリックの別の命令で写せる
+  - Markdown の読み取りを自分で書く。仕様の例だけで 652 個あり、表などの追加の記法も保守し続ける
+  - HTML のタグを全部、文字のまま見せる。普通の readme が崩れて見える
+  - どの大きさでも色を付ける。末尾の色は、そこまでの全部の行を計算し終えるまで出ない
+  - コピーのボタンをいつも出す。短いコードの右端に重なる

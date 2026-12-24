@@ -5770,6 +5770,187 @@ public static partial class Primitive
 - **文言（決定（実装の PR 3 の問い 1）、2026-12-06、[Issue #995 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/995#issuecomment-7452053075)）:** 「最小化」「最大化」「元に戻す」「閉じる」の 4 つの文言を、行 LC4 の辞書（`src/XylemUI.Primitives/l10n/primitives_en.arb`）に `minimizeButtonLabel`・`maximizeButtonLabel`・`restoreButtonLabel`・`closeButtonLabel` として足した。行 LC4 の規則（§4.11「部品の文言」の「同じ意味のメッセージ」）で Flutter の ARB を見ると、`closeButtonLabel`（`material_en.arb` 180 行目、説明は「閉じるボタンとメニュー項目の名前」）は同じ意味なので、`"x-xylem-flutter": "material"` の印を付けて Flutter の訳（ja は「閉じる」）を取り込む。最小化・最大化・元に戻すは Flutter に同じ意味のキーが無いので、自前のキーとして英語と日本語だけにする（日本語は Windows の OS のボタンの名前と同じ「最小化」「最大化」「元に戻す」）。ほかの言語の窓では英語に戻り、`@@x-xylem-untranslated` に載る。Avalonia はボタンの名前を英語の固定の文字にし（`src/Avalonia.Controls/Chrome/WindowDrawnDecorations.cs` 455〜478 行目）、GPUI（Zed の `crates/platform_title_bar`）は名前を付けない
 - **確かめ方:** §6.0.2「確かめ方」の層 5
 
+**文書とコードの表示（行 DV1、Issue #1841）:** 色分けのある複数行の欄（コードの欄）、コードブロック、文書（Markdown）の表示と、その中の検索・行番号・行へ移動を足す。複数カーソルや折りたたみを持つ本格的なコードエディタは含まない（行 CE1。Issue #868 の決定）。上流は、zed v1.25.3（`crates/` から。GPL なので、見える動きと数だけを使う）、VS Code（microsoft/vscode の main、`src/vs/editor/` から）、Markdig 1.8.0 で読んだ。印の無い文と名前は、すべて提案（オーナーの確認待ち）である。
+
+- **3 つの層（Issue #931 の決定を、型に分けたもの）:**
+  - 大きな文字の入れ物 `TextBuffer`（XylemUI.Text）: rope。コードの欄が受ける
+  - 文書の形 `Document`（XylemUI.Primitives）: ブロックの木。文書の表示が受ける。行 CT1 と RT1 も使う
+  - 作り手 `MarkdownDocument`（新しいパッケージ `XylemUI.Markdown`）: Markdown の文字から `Document` を作る。Markdig を参照するのはこのパッケージだけで、使わないアプリには入らない（WebView2Loader を `XylemUI.WebView` だけが使うのと同じ形）
+
+```csharp
+// XylemUI.Text（行 DV2）
+public sealed class TextBuffer
+{
+    public TextBuffer();
+    public TextBuffer(ReadOnlySpan<char> text);
+    public int Length { get; }                                     // UTF-16 の数
+    public int LineCount { get; }                                  // 空でも 1
+    public int LineStart(int line);
+    public int LineAt(int offset);
+    public void CopyTo(int start, Span<char> destination);
+    public string GetText(int start, int length);
+    public void Replace(int start, int length, ReadOnlySpan<char> text);   // UI スレッドだけ
+    public TextBufferSnapshot Snapshot();                          // 変わらない写し。木を共有するので O(1)。どのスレッドからも読める
+    public event Action<TextBufferChange>? Changed;                // (Start, OldLength, NewLength)
+}
+
+// XylemUI.Primitives（行 DV3）
+public abstract class LineTokenizer
+{
+    // 1 行を、前の行の終わりの状態から読み、この行の終わりの状態を返す。最初の行の前の状態は null
+    public abstract object? Tokenize(ReadOnlySpan<char> line, object? state, ref TokenWriter tokens);
+}
+
+public ref struct TokenWriter { public void Add(int start, int length, TokenKind kind); }
+
+public enum TokenKind : byte
+{
+    Text, Comment, Keyword, String, Escape, Number, Constant, Type, Function, Variable, Property,
+    Operator, Punctuation, Tag, Attribute, Heading, Emphasis, Link, Inserted, Deleted, Invalid,
+}
+
+public static Element CodeField(TextBuffer buffer, CodeFieldOptions? options = null);
+
+public sealed record CodeFieldOptions
+{
+    public LineTokenizer? Tokenizer { get; init; }                 // null は色なし
+    public Func<TokenKind, SpanStyle>? TokenStyle { get; init; }   // null は葉の色。テーマが渡す
+    public bool ReadOnly { get; init; }
+    public bool LineNumbers { get; init; } = true;
+    public bool Wrap { get; init; }
+    public int TabSize { get; init; } = 4;
+    public bool IndentWithSpaces { get; init; } = true;
+    public TokenizeLimit TokenizeLimit { get; init; } = new(20 * 1024 * 1024, 300_000);   // (文字の数, 行の数)
+    public Func<FindBarLook, Element>? FindBar { get; init; }      // null は検索の欄を出さない。テーマが渡す
+}
+
+// XylemUI.Primitives（行 DV4）
+public sealed class Document
+{
+    public IReadOnlyList<Block> Blocks { get; }
+    public IReadOnlySignal<int> Version { get; }                   // 中身が変わるたびに変わる
+}
+
+public abstract class Block { public BlockId Id { get; } }         // 編集を越えて同じ
+public sealed class ParagraphBlock : Block { public InlineText Text { get; } }
+public sealed class HeadingBlock : Block { public int Level { get; } public InlineText Text { get; } }
+public sealed class ListBlock : Block { public int? Start { get; } public IReadOnlyList<ListItemBlock> Items { get; } }   // null は点
+public sealed class ListItemBlock : Block { public bool? Checked { get; } public IReadOnlyList<Block> Blocks { get; } }   // null は四角なし
+public sealed class QuoteBlock : Block { public IReadOnlyList<Block> Blocks { get; } }
+public sealed class CodeBlock : Block { public string Language { get; } public string Text { get; } }
+public sealed class TableBlock : Block { public IReadOnlyList<TextAlignment> Columns { get; } public IReadOnlyList<TableBlockRow> Rows { get; } }
+public sealed class RuleBlock : Block { }
+
+public sealed class InlineText { public string Text { get; } public IReadOnlyList<InlineRun> Runs { get; } }   // 平らで重ならない
+public readonly record struct InlineRun(int Start, int Length, InlineMarks Marks, string? Link, InlineImage? Image);
+[Flags] public enum InlineMarks : byte { None = 0, Strong = 1, Emphasis = 2, Strikethrough = 4, Code = 8, Underline = 16 }
+
+public readonly record struct DocumentPosition(BlockId Block, int Offset);   // 文字を持つブロックか表のセルの中の UTF-16 の位置
+
+public static Element DocumentView(Document document, DocumentViewOptions? options = null);
+
+// XylemUI.Markdown（行 DV5）
+public sealed class MarkdownDocument
+{
+    public MarkdownDocument(string text = "");
+    public Document Document { get; }
+    public string Text { get; set; }
+    public void Append(ReadOnlySpan<char> text);                   // 流れて来る文字を足す
+    public string SourceOf(DocumentPosition start, DocumentPosition end);   // 「Markdown としてコピー」
+}
+```
+
+**大きな文字の入れ物（rope は Issue #931 の決定）:**
+
+- 塊は変わらない配列で、編集は通り道の節と触った塊だけを作り直す。写し（`Snapshot`）は根を持つだけなので、色分けと検索を背景のスレッドで読める。zed の `Chunk` は 128 バイトの塊である（`rope/src/chunk.rs` 9〜14 行目の `u128` のビットの数）。XylemUI の塊の大きさは UTF-16 で 256・512・1,024 を比べ、行 DV2 で測って決める
+- 改行は LF・CR・CRLF を 1 つの行の終わりとして数え、文字は変えずに持つ。塊の境は、サロゲートの組と CRLF を分けない
+- 測ること（Issue #931 の残り）: 1 千・10 万・100 万・1 千万文字で、`string` と rope の 1 打からフレームまでの時間（編集、行の索引、整形、layout、描画に分ける）と、1 MB あたりのメモリ。行 DV2 の PR で測る
+
+**コードの欄:**
+
+- **描く範囲:** 見える行だけを整形して描く。1 打の費用が文字の全体の長さによらない。折り返さない時の行の高さは 1 つなので、範囲の高さは行の数 × 行の高さで決まる。棒には、部品が自分で範囲を渡す（上の「スクロールの組」の「棒が読むもの」）
+- **長い行:** 既定では折り返さず、横にスクロールする（zed の既定の `soft_wrap` も `none`、`assets/settings/default.json` 1678 行目）。`Wrap = true` で折り返す。その時の、まだ整形していない行の高さは見積もりで持ち、見えた時に直す（§3.4.2 と同じ）。1 行が 10,000 文字を超えたら、その先は描かず「…」を出す。選択・コピー・検索はその先も扱う。VS Code も 10,000 文字で描くのをやめる（`common/config/editorOptions.ts` の `stopRenderingLineAfter`）
+- **編集:** 選択・キャレット・元に戻す・クリップボード・IME は、§4.7 と §4.9 の決まりと同じである。IME との口 `ITextInputClient` は、範囲を渡して文字を写す形（`CopyText`）なので、rope でも文字の全体を作らずに答えられる。`TextEditor` は `string` を持つので、元に戻すのまとめ方と命令を、入れ物によらない形に分けて両方で使う（写しは作らない）
+- **行の頭:** Enter は、前の行の頭の空白を次の行に写す
+- **Tab（決定（[1 巡目の 2](https://github.com/YUKIKEDA/XylemUI/issues/1841#issuecomment-8014120576)））:** Tab は字下げで、Shift+Tab は戻す。Ctrl+M で、Tab が次の部品へ移る形と切り替える。今ある文字の欄（`TextField`）は変えない。zed の既定のキーも Tab と Shift+Tab を字下げに割り当てる（`assets/keymaps/default-windows.json` 65〜66 行目）
+  - 選択が 2 行以上にかかる時は、かかる行の全部を字下げする。1 行の中の時は、次の `TabSize` の倍数の桁まで空白を入れる（`IndentWithSpaces = false` ではタブの文字を 1 つ）
+  - Ctrl+M の切り替えは欄ごとに持ち、切り替えた時に「Tab キーで次の部品へ移動します」「Tab キーで字下げします」を行 AX5 の知らせで読み上げる
+  - 読むだけの欄では、Tab はいつも次の部品へ移る
+- **行番号:** 既定で出す。zed の既定も出す（`assets/settings/default.json` 750 行目）。選択とコピーに入らない。幅は、行の数の桁に合わせる
+- **行へ移動:** Ctrl+G で、行の番号を受ける小さな欄を検索の欄と同じ所に出し、Enter でその行の頭へ移る。zed も Ctrl+G である（`default-windows.json` 630 行目）
+
+**色分け:**
+
+- **口（決定（[1 巡目の 1](https://github.com/YUKIKEDA/XylemUI/issues/1841#issuecomment-8014119146)））:** アプリは、1 行の文字と前の行の終わりの状態を受けて、色の種類の並びとこの行の終わりの状態を返す `LineTokenizer` を渡す。文法の全体を読む道具（tree-sitter など）には別の口が要り、行 CE1 で決める
+- **状態:** 変わらない値で、`Equals` で比べる。編集した行から下へ計算し直し、前と同じ状態になった行で止める。状態が変わらない行では、受けた物をそのまま返せば、割り当ては起きない
+- **どこで計算するか:** 編集した行と見える行は、前の行の状態が分かっていれば、そのフレームの中で計算する。残りは背景のスレッドが写しの上で上から計算し、結果を UI スレッドへ渡す。このため `Tokenize` は 2 つのスレッドから同時に呼ばれうる。tokenizer は変わる値を欄に持たない
+- **まだ計算できていない行:** 色なしで先に出し、計算できたら色を付ける。文字の位置と幅は変わらない（種類の `SpanStyle` のうち、色・背景・装飾だけを使い、書体と大きさは使わない）
+- **大きなファイル（決定（[2 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1841#issuecomment-8014299874)））:** 20 MB か 30 万行を超えたら、色分けをしない。境目は `TokenizeLimit` でアプリが変えられる。VS Code も同じ境目である（`common/model/textModel.ts` 189〜190 行目）。20 MB は、VS Code と同じく文字の数（20 × 1024 × 1024）で数える。VS Code は読み込んだ時に 1 度だけ決めるが、XylemUI は編集で境目をまたいだ時にも決め直す
+- **投げる tokenizer:** 例外は `ErrorReporting` に渡し（§2.2.2「未処理の例外の行き先」）、その欄の色分けを止めて、文字は色なしで出し続ける
+
+**検索の欄（決定（[1 巡目の 3](https://github.com/YUKIKEDA/XylemUI/issues/1841#issuecomment-8014121254)））:** 部品が持つ。アプリは、消すことも（`FindBar = null`）、自分の要素に替えることもできる。コードの欄と文書の表示で同じ物を使う。
+
+- Ctrl+F で右上に開き、選んだ文字（1 行の中の時）を検索の語にする。Enter と F3 で次、Shift+Enter と Shift+F3 で前、Esc で閉じて元の欄へフォーカスを戻す。zed も Ctrl+F・F3・Shift+F3 である（`default-windows.json` 137・522・523 行目）
+- 端まで行ったら、反対の端から続ける。件数は「3/12」の形で出し、語を変えた時と移った時に読み上げる
+- 大文字と小文字の区別、単語の単位の 2 つの切り替えを持つ。正規表現と置き換えは行 CE1 で決める
+- 検索は写しの上で背景のスレッドが行う。計算の間も打てる。見つけた所は薄い印、今の所は濃い印にする
+- 文書の表示では、見えている文字（Markdown の記号を除いた文字）を探す
+
+**文書の形（ブロックの木は Issue #931 の決定）:**
+
+- 文字は、ブロックごとに 1 つの `string` と、平らで重ならない印の並びで持つ。§4.8 の描画の範囲にそのまま写せる。画像は 1 文字の空き（U+FFFC）で、§4.8 のインラインオブジェクトになる
+- **位置:** `DocumentPosition` は、ブロックの番号とその中の UTF-16 の位置である。作り手が読み直しても、中身の変わらないブロックは同じ `Id` を保つので、選択と検索の今の所が残る
+- **編集の余地（Issue #931 の決定）:** 型を読み取り専用と名乗らせない。変える口は、行 DV4 では作り手のための `internal` にし、行 RT1 が編集の口として公開する
+
+**文書の表示:**
+
+- いちばん外のブロックを、`Id` を鍵にして `VirtualFor` に並べる。長い文書でも、見える分だけを作る。文字を足した時は、変わったブロックだけを作り直す
+- **選択とコピー（決定（[1 巡目の 4](https://github.com/YUKIKEDA/XylemUI/issues/1841#issuecomment-8014122002)））:** Ctrl+C は見えている文字を写す。元の Markdown は、右クリックのメニューの「Markdown としてコピー」で写す。選択は `DocumentPosition` の 2 つで持つので、スクロールで行が消えても残る（`SelectionArea` は木にある葉だけを集めるので、使わない）
+  - ブロックの間は改行 1 つ、表のセルの間はタブ、一覧の印は見えている形（「• 」「1. 」）で写す
+- **コードブロック:** コードの欄と同じ行の描き方と `LineTokenizer` を使う。言語の名前から tokenizer を引く関数をアプリが `DocumentViewOptions.TokenizerFor` で渡す。折り返さず横にスクロールし、行番号は出さない。高さは中身のとおりで、縦にはスクロールしない
+- **コピーのボタン（決定（[2 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1841#issuecomment-8014300423)））:** コードブロックにポインターを乗せた時と、キーボードでボタンに移った時に、右上に出す。最後の入力がタッチの時は、いつも出す。zed の既定も、乗せた時だけである（`markdown/src/markdown.rs` 1758 行目）。押すとコードの全部を写し、2 秒間チェックの印にして「コピーしました」を読み上げる
+- **リンク:** 押すと `DocumentViewOptions.LinkClicked` を呼ぶ。null なら http・https・mailto だけを §6.0 の「URI を開く口」で開く。文書は外から来るので、ほかの種類は既定では開かない
+- **画像:** アプリが `DocumentViewOptions.ImageFor`（番地から画像を返す関数）を渡す。部品はネットワークもファイルも読まない（§5.0.4 と同じ）。null か、返らない時は、代わりの文字を出す
+- **a11y:** 全体は Document、見出しは Heading と `Level`、一覧は List と ListItem、コードは Code、表は Table・Row・Cell である。仮想化した並びと同じく、木に載るのは作ったブロックだけなので、読み上げの「全文を読む」は、見えている所の少し先で止まる。§4.4.1「長い文章」が欄について決めた「全部の行の run を出す」とは違う。コードの欄も、10 万文字までは全部の行を、超えたら見える行とその前後の 1,000 行ずつを出す。この差を直す形は、行 DV4 で NVDA で確かめてから問う
+
+**Markdown:**
+
+- **読み取り（決定（[2 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1841#issuecomment-8014298927)））:** Markdig 1.8.0（BSD-2-Clause、.NET 10 では依存なし）を使う。CommonMark 0.31.2（例だけで 652 個）と、表・取り消し線・裸の URL のリンク・チェックの付いた一覧を有効にする。Markdig の型は公開の API に出さない。zed も外の pulldown-cmark を使う（`Cargo.toml` 809 行目）
+  - 測った値（Issue #1841。NativeAOT、`win-x64`、Markdig 1.8.0 のほかに何も持たないコンソールの exe。上の 4 つの記法と元の位置を有効。合成の文書に 1 文字ずつ足して全体を読み直す時間の中央値で、31 回を 3 度、普通の負荷の PC で走らせた）: exe は 1,272,832 B から 2,229,248 B に、956,416 B（0.91 MiB）増える。発行の警告は 0 である。XylemUI のアプリでの増え方は、行 DV5 の PR で測る
+
+    | 文書の文字の数 | 節の数 | 全体を読み直す時間 | 1 回の割り当て |
+    | --- | --- | --- | --- |
+    | 1,000 | 176 | 0.056〜0.062 ms | 36 KB |
+    | 10,000 | 1,866 | 0.63〜0.65 ms | 0.38 MB |
+    | 100,000 | 18,447 | 6.3〜10.2 ms | 4.2 MB |
+    | 1,000,000 | 181,413 | 217〜245 ms | 42 MB |
+
+  - 100,000 文字で 1 フレームの半分ほどを使うので、読み取りはいつも背景のスレッドで行う。読んでいる間に足された文字は、終わった後にまとめて 1 度で読む。UI スレッドは、いちばん外のブロックを前の結果と比べ、変わったブロックだけを差し替える。zed も同じく背景で全体を読み直し、間の追記をまとめる（`markdown/src/markdown.rs` 1221〜1230 行目）
+  - 最後のブロックだけを読み直せば 0.01 ms 以下だが、使わない。後から足されたリンクの定義（`[a]: …`）が、前のブロックの読み方を変えるためである
+- **HTML（決定（[2 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1841#issuecomment-8014299410)））:** よく使うタグだけを文書の形に写す。知らないタグは文字のまま出し、スクリプトは動かさない。写すのは、`b`・`strong`・`i`・`em`・`del`・`s`・`u`・`ins`・`code`・`br`・`hr`・`a`（`href`）・`img`（`src`・`alt`・`width`・`height`）・`h1`〜`h6`・`p`・`blockquote`・`ul`・`ol`・`li`・`pre`・`table` の組である。zed の表も近い（`markdown/src/html/html_parser.rs`）
+  - 属性は上の括弧の中だけを読み、`style` と `class` は読まない。`<!-- -->` は出さない。`script` と `style` は、知らないタグと同じく文字のまま出す
+  - 閉じていないタグは、そのブロックの終わりで閉じる
+- **流れて来る文字:** 閉じていない記号（「**太」）は、閉じるまで文字のまま出す（CommonMark の読み方のまま）。閉じていないコードブロックは、CommonMark の決まりで文書の終わりまでがコードになるので、そのまま出す
+
+**Fluent の見た目（`Fluent.CodeField`、`Fluent.DocumentView`）:** Fluent v9 にも WinUI にも、色分けのあるコードの部品は無い。v9 にあるのは、文字の部品の等幅の書体（`react-text` の `Text.types.ts` 33 行目の `monospace`）と、その書体の組 `fontFamilyMonospace`（Consolas、`tokens/src/global/fonts.ts` 41 行目）である。
+
+- 欄の枠・角・フォーカスの線は `Fluent.TextArea` と同じ、書体は `fontFamilyMonospace`、大きさは 14/20 である
+- コードブロックの地は `colorNeutralBackground3`、角は `borderRadiusMedium`、余白は 12 である。行番号は `colorNeutralForeground3` で、キャレットのある行だけ `colorNeutralForeground1` にする
+- 種類ごとの色は、パレットのトークンから選び、地との比を 4.5 以上にする（ライト、ダーク）。ハイコントラストでは色分けをせず、文字の色 1 つで出す。色の組は、行 DV3 の PR で画像を見せて問う
+- 見出しは §13.2 の文字の組（1 から順に `title2`・`title3`・`subtitle1`・`subtitle2`・`body1Strong`・`body1Strong`）である
+
+**文言（行 LC4 の辞書に足すもの）:** 「検索」「次の結果」「前の結果」「閉じる」「大文字と小文字を区別」「単語単位」「{0}/{1}」「見つかりません」「行へ移動」「Markdown としてコピー」「コードをコピー」「コピーしました」と、Tab の切り替えの 2 つ。今ある文言と同じ物は使い回す。
+
+**実装の分け方:** 行 DV2（`TextBuffer` と測定）→ 行 DV3（コードの欄、色分け、行番号、行へ移動、検索の欄）→ 行 DV4（文書の形、文書の表示、コードブロック）→ 行 DV5（`XylemUI.Markdown`）。
+
+**確かめ方:**
+
+- Text: 乱数の編集の列で、`TextBuffer` が `string` の手本と、文字・行の数・行の始まり・位置からの行のすべてで合う。写しは後の編集で変わらない。塊の境のサロゲートの組と CRLF
+- Primitives: 1 行を変えた時に計算し直す行の数が、状態が前と同じになる所で止まる。背景の結果が、後の編集で古くなったら捨てられる。境目を超えると tokenizer が呼ばれない。Tab・Shift+Tab・Ctrl+M。検索の次と前と件数。文書を読み直しても、変わらないブロックの `Id` と選択が残る
+- Markdown: CommonMark の例の見える文字と、有効にした追加の記法、タグの表、知らないタグ、閉じていない記号
+- 測ること: 10 万行の欄での 1 打とスクロールのフレーム、描くだけのフレームの割り当て 0、10 万文字の文書への追記 1 回の UI スレッドの時間
+- 画素とスクリーンリーダー: Fluent の見た目のゴールデン（ライト、ダーク、ハイコントラスト）、NVDA での見出し・コード・検索の件数
+
 ### 13.2 XylemUI.Theme.Fluent
 
 **目標:** Microsoft の **Fluent 2 のデザイントークン**（色・角丸・余白・タイポグラフィ・モーション・エレベーション）に準拠する。モーションのトークンは、8 つの長さ（`durationUltraFast` 50 ms 〜 `durationUltraSlow` 500 ms）と 9 つの 3 次ベジェのカーブ（`curveAccelerate*`・`curveDecelerate*`・`curveEasyEase*`・`curveLinear`）で、Core の `Curve` と `TimeSpan` の定数として持つ（§2.14「カーブ」）。WinUI 3 とピクセル単位で同一の見た目は約束しない。**全OSで同じ見た目**にし、OS ごとにネイティブ風へ切り替えることはしない。トークンは C# の静的な値として持つ。テーマ（ライト・ダーク・ハイコントラスト）の値の形、鍵、切り替え方、部品がテーマに付いていく形は、下の「テーマの土台」に書く。テーマの鍵は既定値を持たない（§2.13「値が無い時」）。この節の前の版は「既定値を持つ」と書き、§2.13 と食い違っていた（行 TH1 で直した。Issue #868）。
