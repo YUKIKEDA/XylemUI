@@ -33,6 +33,29 @@ internal sealed class GradientMix
     public ReadOnlySpan<GradientLayer?> Layers => _layers;
 
     /// <summary>
+    /// Gets the rows of four numbers the renderer writes for the picture: 2 for each gradient drawn and 2 for each of its stops, and
+    /// with none or several drawn, 1 for the picture and 1 for each gradient's place.
+    /// </summary>
+    public int RowCount
+    {
+        get
+        {
+            int rows = 0;
+            int drawn = 0;
+            foreach (GradientLayer? layer in _layers)
+            {
+                if (layer is { Weight: > 0 })
+                {
+                    rows += 2 + (2 * layer.Rows.Length);
+                    drawn++;
+                }
+            }
+
+            return drawn == 1 ? rows : 1 + drawn + rows;
+        }
+    }
+
+    /// <summary>
     /// Starts a move between two paints, one of which is a gradient at least.
     /// </summary>
     /// <param name="from">The paint on the screen: <see cref="Brush"/> when the target changed on the way.</param>

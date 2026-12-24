@@ -97,6 +97,12 @@ public sealed class GradientBrush
     internal GradientMix? Mix { get; }
 
     /// <summary>
+    /// Gets the rows of four numbers the renderer writes for the brush: 2 for the shape and 2 for each stop, or those of the
+    /// transition's picture now (<see cref="GradientMix.RowCount"/>).
+    /// </summary>
+    internal int RowCount => Mix?.RowCount ?? (2 + (2 * _stops.Length));
+
+    /// <summary>
     /// Gets or sets the last display list frame that wrote this brush, and <see cref="ListIndex"/> its place in that frame's
     /// brushes, so that a brush used many times in a frame is sent to the GPU once without a lookup.
     /// </summary>

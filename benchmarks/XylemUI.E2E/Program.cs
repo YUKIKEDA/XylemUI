@@ -59,6 +59,8 @@
 //   resize-long-text [lines] [passes]  no window: one text of N lines (10,000 by default) broken again at a new width at each pass
 //   text-align [start|center|end]  no window: resize-text's tree with the root column's alignment: the first layout, the
 //                              resizes, the draw stage, and a change of the alignment (row T18, TextAlignCost.cs)
+//   text-trim [none|end|end2|start|middle]  no window: resize-text's tree with the root column's trimming: the first layout, the
+//                              resizes, the draw stage, and a row moved with trimmed states on the rows (row T17, TextTrimCost.cs)
 //   text-style [passes]        no window: a size, then a weight, set on the root column of resize-text's 10,000 text leaves,
 //                              against the same value set on each leaf: the setters' time, the layout pass after them, the
 //                              leaves marked and resolved, and the setters' bytes (row TS1, TextStyleCost.cs)
@@ -246,6 +248,9 @@
 //                              that crosses a band, of an effect that changes the tree after every layout, and of an item's first
 //                              selection (row B5, NavigationCost.cs); `navigation nosize-first` runs the fixed form first
 //   navigation --count <n>     n items, each selected for the first time, for a trace that counts their objects (row B5)
+//   navigation-fluent          no window: Fluent.NavigationView of 10 items with icons, in the top and the left form: the input or
+//                              tick, layout, and frame stages and the bytes of a repaint, of a selection, and of the frames of the
+//                              bar's slide and of the mark's fade (row B5, FluentNavigationCost.cs)
 //   overflow                   no window: a toolbar of 20 commands that hides those that do not fit, in the Core mechanism (a) and in
 //                              the trial that writes the first that does not fit to a signal and lays out again (b): the input,
 //                              layout, second layout, and frame stages of resizes that hide and show commands and that keep them,
@@ -529,6 +534,7 @@ return SceneErrors.Finish(
         "navigation" => args.Length > 2 && args[1] == "--count"
             ? NavigationCost.Count(Number(2, 21))
             : NavigationCost.Run(args.Length > 1 && args[1] == "nosize-first"),
+        "navigation-fluent" => FluentNavigationCost.Run(),
         "overflow" => OverflowCost.Run(),
         "breadcrumb" => BreadcrumbCost.Run(),
         "pager" => PagerCost.Run(),
@@ -541,6 +547,7 @@ return SceneErrors.Finish(
         "resize-long-text" => CoreCosts.ResizeLongText(Number(1, 10_000), Number(2, 51)),
         "text-style" => TextStyleCost.Run(Number(1, 21)),
         "text-align" => TextAlignCost.Run(args.Length > 1 ? args[1] : null),
+        "text-trim" => TextTrimCost.Run(args.Length > 1 ? args[1] : null),
         "text-style-buttons" => TextStyleCost.Buttons(Number(1, 1_000), Number(2, 21)),
         "layout" => LayoutCost.Run(Number(1, 15)),
         "input-loop" => InputLoop.Run(args.Length > 1 ? args[1] : "wheel", Number(2, 10_000)),
