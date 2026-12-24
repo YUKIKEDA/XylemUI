@@ -23,6 +23,9 @@ namespace XylemUI.E2E;
 // The marker is drawn with the scene's content, so a framework that presents a blank frame first is measured to its content.
 internal static class External
 {
+    // The title of the measured window of `app`; the one beside it has another (InputLatency).
+    public const string AppTitle = "XylemUI E2E app";
+
     public static int Run(string[] args)
     {
         string presentMon = Option(args, "--presentmon") ?? throw new ArgumentException("--presentmon is required.");
@@ -135,7 +138,7 @@ internal static class External
         // the measured window is the active one, above it.
         using Scene? other = beside ? new Scene("XylemUI E2E beside", hosted: true) : null;
         using Animation? animation = other is null ? null : new Animation(other);
-        using var scene = new Scene("XylemUI E2E app", hosted: tree, backdrop: mica ? WindowBackdrop.Mica : WindowBackdrop.Solid, beside: other);
+        using var scene = new Scene(AppTitle, hosted: tree, backdrop: mica ? WindowBackdrop.Mica : WindowBackdrop.Solid, beside: other);
         if (!tree)
         {
             scene.StartFrameClock();
