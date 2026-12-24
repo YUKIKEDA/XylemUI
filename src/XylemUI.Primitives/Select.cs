@@ -111,6 +111,13 @@ public sealed record SelectOptions<T>
     /// Gets what makes the look of the value in the box; <see langword="null"/> for the look of its option.
     /// </summary>
     internal Func<T, Element>? BoxItem { get; init; }
+
+    /// <summary>
+    /// Gets a value indicating whether an open virtual list takes the options' changes at once, keeping its scroll position and the
+    /// focus on the same option, rather than keeping the options it opened with until it closes: the font picker's, whose families
+    /// change when the OS's fonts do (design §4.5, "OS のフォントの変化").
+    /// </summary>
+    internal bool FollowsOptionsWhileOpen { get; init; }
 }
 
 /// <content>
@@ -196,8 +203,13 @@ public static partial class Primitive
         private Dictionary<NodeHandle, int>? _madeAt;
         private long _typedAt;
 
-        // The options the list opened with, which it keeps until it closes.
+        // The options the list opened with, which it keeps until it closes; or, with FollowsOptionsWhileOpen, the options now.
         private IReadOnlyList<T> _listed = [];
+
+        // The keys of an open virtual list's rows: the index of each option, with the number of the options' changes since it
+        // opened above it, so that a change makes every row again in place (FollowsOptionsWhileOpen).
+        private Signal<IReadOnlyList<long>>? _keys;
+        private long _taken;
 
         // The options now: those of the list while it is open, else the signal's.
         private IReadOnlyList<T> Options => _open.Peek() ? _listed : Untracked(source);
@@ -228,6 +240,10 @@ public static partial class Primitive
 
             _tree = box.Tree!;
             _box = box.Node;
+            if (settings.FollowsOptionsWhileOpen && settings.IsVirtual)
+            {
+                _ = Effect.Create(() => TakeOptions(source.Get()));
+            }
 
             // The list takes an outside press, as Avalonia's ComboBox does, so that a press on the box while the list is open closes
             // it and does not open it again.
@@ -317,25 +333,21 @@ public static partial class Primitive
             return ScrollView(Column(rows));
         }
 
-        // The rows in and around the viewport, by their indices, which stay while the list is open: its options do.
+        // The rows in and around the viewport, by their indices, which stay while the list is open with its options.
         private Element VirtualRows()
         {
-            var indices = new int[_listed.Count];
-            for (int i = 0; i < indices.Length; i++)
-            {
-                indices[i] = i;
-            }
-
             var made = new Dictionary<NodeHandle, int>();
             (_madeAt, _virtual) = (made, new VirtualListState());
+            _taken = 0;
+            _keys = Signal.Create(Keys());
             return Box()
                 .Overflow(XylemUI.Overflow.Visible, XylemUI.Overflow.Scroll)
                 .VirtualFor(
-                    Signal.Create<IReadOnlyList<int>>(indices),
-                    static index => index,
-                    index =>
+                    _keys,
+                    static key => key,
+                    key =>
                     {
-                        int at = index.Get();
+                        int at = (int)(key.Get() & 0xFFFF_FFFF);
                         Element row = MakeRow(at);
                         NodeHandle node = row.Node;
                         made[node] = at;
@@ -344,6 +356,40 @@ public static partial class Primitive
                     },
                     _virtual
                 );
+        }
+
+        // The keys of the rows of _listed, with the number of changes taken above the index.
+        private long[] Keys()
+        {
+            var keys = new long[_listed.Count];
+            for (int i = 0; i < keys.Length; i++)
+            {
+                keys[i] = (_taken << 32) | (uint)i;
+            }
+
+            return keys;
+        }
+
+        // An open virtual list takes the options now: every row is made again in place, the list keeps its scroll position, and the
+        // focus stays on the option it was on, or on the row at the same index when that option is gone (FollowsOptionsWhileOpen).
+        private void TakeOptions(IReadOnlyList<T> options)
+        {
+            if (!_open.Peek() || _keys is not { } keys || _virtual is not { } rows || ReferenceEquals(options, _listed))
+            {
+                return;
+            }
+
+            int focused = FocusedRow();
+            bool had = focused >= 0;
+            T on = had ? _listed[focused] : default!;
+            _listed = options;
+            _taken++;
+            keys.Set(Keys());
+            if (had && options.Count > 0)
+            {
+                int at = IndexOf(on);
+                _ = rows.FocusIndex(at >= 0 ? at : Math.Min(focused, options.Count - 1));
+            }
         }
 
         // The row of an option: its look, which takes the focus and chooses the option at a press.
