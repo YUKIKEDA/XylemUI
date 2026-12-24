@@ -1383,24 +1383,11 @@ public sealed partial class DisplayList
     // The stroke's width in physical pixels, 0 for none, and its dash pattern in physical pixels.
     private static float StrokeWidth(in Stroke stroke, float scale, out Dash dash, out bool dashed)
     {
-        if (!(stroke.Width >= 0) || !float.IsFinite(stroke.Width))
-        {
-            throw new ArgumentOutOfRangeException(nameof(stroke), stroke.Width, "The stroke's width is not a number at or above 0.");
-        }
-
+        StrokeValues.Check(stroke, nameof(stroke));
         dashed = stroke.Dash is not null;
         dash = default;
         if (stroke.Dash is { } pattern)
         {
-            bool numbers = float.IsFinite(pattern.On) && float.IsFinite(pattern.Off) && float.IsFinite(pattern.Offset);
-            if (!numbers || pattern.On < 0 || pattern.Off < 0 || pattern.On + pattern.Off == 0)
-            {
-                throw new ArgumentException(
-                    "A dash pattern's lengths are numbers at or above 0 and not both 0, and its offset is a number.",
-                    nameof(stroke)
-                );
-            }
-
             dash = new Dash(pattern.On * scale, pattern.Off * scale, pattern.Offset * scale);
         }
 

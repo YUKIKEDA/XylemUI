@@ -118,6 +118,25 @@ public sealed class PathGeometry
     public bool FillContains(Vector2 point) => Lines().FillContains(point, FillRule);
 
     /// <summary>
+    /// Returns whether a point is inside a stroke along the shape: its width, its ends, its corners, and its dashes, but not the spaces
+    /// between them. The paint does not matter.
+    /// </summary>
+    /// <param name="point">The point, in the coordinates of the shape.</param>
+    /// <param name="stroke">The stroke. For a thin line that is easy to press, pass a wider one than is drawn.</param>
+    /// <returns><see langword="true"/> when the point is inside.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// The width is negative or not a finite number, or the miter limit is less than 1 or not a finite number.
+    /// </exception>
+    /// <exception cref="ArgumentException">A length of the dashes is negative or not a finite number, or all are 0.</exception>
+    public bool StrokeContains(Vector2 point, in Stroke stroke)
+    {
+        StrokeValues.Check(stroke, nameof(stroke));
+        PathLines lines = Lines();
+        return lines.IsNear(point, StrokeValues.Reach(stroke))
+            && StrokeOutline<PathWinding>.Write(lines, Points, stroke, new PathWinding(point)).Turns != 0;
+    }
+
+    /// <summary>
     /// Finds the point at a distance along the shape, and the way the shape goes there. After the end of a contour comes the start of
     /// the next.
     /// </summary>
@@ -148,34 +167,17 @@ public sealed class PathGeometry
             return true;
         }
 
-        direction = default;
+        direction = PathCurve.Normalize(line.To - line.From);
         if (line.Degree == 1)
         {
             point = Vector2.Lerp(line.From, line.To, (float)part);
-        }
-        else
-        {
-            float t = float.Lerp(line.FromT, line.ToT, (float)part);
-            ReadOnlySpan<Vector2> curve = _points.AsSpan(line.Start, line.Degree + 1);
-            if (line.Degree == 2)
-            {
-                point = PathCurve.QuadAt(curve, t);
-                direction = PathCurve.QuadDirection(curve, t);
-            }
-            else
-            {
-                point = PathCurve.CubicAt(curve, t);
-                direction = PathCurve.CubicDirection(curve, t);
-            }
+            return true;
         }
 
-        // A curve stops where a control point is on its end; the short line there still has a direction.
-        if (direction == default)
-        {
-            direction = line.To - line.From;
-        }
-
-        direction = Normalize(direction);
+        float t = float.Lerp(line.FromT, line.ToT, (float)part);
+        ReadOnlySpan<Vector2> curve = _points.AsSpan(line.Start, line.Degree + 1);
+        point = PathCurve.PointAt(curve, t);
+        direction = PathCurve.DirectionAt(curve, t, direction);
         return true;
     }
 
@@ -209,13 +211,6 @@ public sealed class PathGeometry
         }
 
         from.CopyTo(to);
-    }
-
-    // Vector2.Normalize squares the components in float, which is 0 or infinite for a very small or very large direction.
-    private static Vector2 Normalize(Vector2 direction)
-    {
-        double length = Math.Sqrt(((double)direction.X * direction.X) + ((double)direction.Y * direction.Y));
-        return new Vector2((float)(direction.X / length), (float)(direction.Y / length));
     }
 
     // Two threads that both read a shape for the first time each cut it, and one result stays: the lines of a shape that does not
