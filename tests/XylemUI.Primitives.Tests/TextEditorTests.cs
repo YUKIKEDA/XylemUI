@@ -1,3 +1,5 @@
+using XylemUI.Text.Unicode;
+
 namespace XylemUI.Primitives.Tests;
 
 // The text field's editing model (row P02b, design §4.9): moves by cluster and by word, deletion, the selection's ends, the most
@@ -6,6 +8,60 @@ namespace XylemUI.Primitives.Tests;
 public sealed class TextEditorTests
 {
     private static readonly TimeSpan Start = TimeSpan.FromSeconds(1);
+
+    /// <summary>
+    /// A walk back by cluster over a long run of flags stops at each flag, reads the run once for the whole walk, and reads a new
+    /// text afresh (Issue #1772).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - 10,000 regional indicators (U+1F1EF and U+1F1F5 in turn, 5,000 flags), then the same text with "a" before it.
+    ///
+    /// Steps:
+    /// - From the end, one cluster back, one after another, to 0; then do the same on the new text.
+    ///
+    /// Expected:
+    /// - Each step goes back one flag, 4 code units; the new text stops at 1 and then 0; in a debug build, which counts, the first walk
+    ///   reads at most twice the text's code points looking back (one call a step without the kept runs reads about 25 million).
+    /// </remarks>
+    [Fact]
+    public void Character_BackOverALongRunOfFlags_ReadsTheRunOnce()
+    {
+        var flags = new System.Text.StringBuilder();
+        for (int i = 0; i < 5_000; i++)
+        {
+            _ = flags.Append("\U0001F1EF\U0001F1F5");
+        }
+
+        string text = flags.ToString();
+        var editor = new TextEditor(multiline: false);
+        editor.Reset(text);
+
+#if DEBUG
+        long before = Graphemes.LookedBack;
+#endif
+        var steps = new List<int>();
+        for (int at = text.Length; at > 0; )
+        {
+            int back = editor.Character(at, forward: false);
+            steps.Add(at - back);
+            at = back;
+        }
+
+#if DEBUG
+        long read = Graphemes.LookedBack - before;
+#endif
+        editor.Reset("a" + text);
+        int last = editor.Character(1 + 4, forward: false);
+        int first = editor.Character(1, forward: false);
+
+        Assert.Equal(5_000, steps.Count);
+        Assert.All(steps, step => Assert.Equal(4, step));
+        Assert.Equal((1, 0), (last, first));
+#if DEBUG
+        Assert.InRange(read, 0, text.Length);
+#endif
+    }
 
     /// <summary>
     /// A move by character goes by grapheme cluster: over a surrogate pair and a combining mark as one; a selection's end is moved to

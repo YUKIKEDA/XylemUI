@@ -1278,6 +1278,7 @@ public static Element KeepsFocusOnPress(this Element element, bool keeps = true)
 - 命令にしたキーは止める（§7 の `StopPropagation`）。命令にしないキーは止めないので、Tab のフォーカスの移動（§7.1）とスクロールのキー（§7 の既定の動作）は欄の外へ届く
 - Enter で、フォーカスは欄に残す。Flutter の 1 行の欄は `onSubmitted` を呼んでフォーカスを手放す（`editable_text.dart` 3738〜3763 行目）が、Avalonia は `AcceptsReturn` でなければ Enter を扱わずに親へ送り、zed の 1 行の編集は `menu::Confirm` へ渡す（`assets/keymaps/default-windows.json` 18 行目）。Todo で続けて項目を足すには、フォーカスが残るほうがよい
 - **単語の境界:** UAX #29 の単語の規則を `XylemUI.Text` に足し、`tools/UnicodeTableGen` で表を作る。Flutter は UAX #29 の境界を使う（`painting/text_painter.dart` 164〜186 行目）。Avalonia は文字を空白・英数字・その他の 3 つに分けて歩き、サロゲートを扱わない（`Utils/StringUtils.cs` 237〜250 行目）。単語の移動は、Flutter と同じく、空白と句読点で終わる境界を飛ばす。辞書を持たないので、漢字とひらがなは 1 字ずつ分かれ、続いたカタカナは 1 語になる
+- **クラスタを 1 つずつ戻る時（作り手の選択、Issue #1772）:** 国旗（地域指示子）が続く所で、境目は続きの先頭から数えた偶奇で決まる（UAX #29 の GB12・GB13）。そのため、`Graphemes.PreviousBoundary` を 1 回呼ぶと、続きを先頭まで読む。←キーを押し続けたり、Backspace を繰り返したりして 1 つずつ戻ると、続きの長さの 2 乗の時間がかかる（国旗 5,000 個で、続きを約 2,500 万回読む）。そこで `TextEditor` は、前の呼び出しが見つけた続き（地域指示子と InCB Extend の続き。`Graphemes.Runs`）を、文字が替わるまで持つ。持った続きの中を戻る間は、続きを読み直さない。Chromium も、戻るたびに続きを数える（`backward_grapheme_boundary_state_machine.cc` の `kCountRIS`）。ICU は BreakCache が境界を覚えるので、戻り続ければほぼ線形になる（ソースからの推測）。持つのは欄の中だけで、外からは見えないので、作り手の選択とする
 
 **ポインタ:** 回数は `PointerEvent.ClickCount`（OS のダブルクリックの時間と範囲、§7）で数える。Flutter の Windows の動きにする（`widgets/text_selection.dart` 3055〜3071 行目）。
 

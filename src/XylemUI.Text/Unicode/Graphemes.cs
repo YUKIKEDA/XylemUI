@@ -96,9 +96,24 @@ internal static class Graphemes
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="index"/> is not from 1 to the text's length.</exception>
     public static int PreviousBoundary(ReadOnlySpan<char> text, int index)
     {
+        var runs = default(Runs);
+        return PreviousBoundary(text, index, ref runs);
+    }
+
+    /// <summary>
+    /// Returns the start of the grapheme cluster that ends at a position, with the runs an earlier call on the same text found: a
+    /// walk back that keeps them reads each run of regional indicators or InCB Extend once for the whole walk, not once a step
+    /// (Issue #1772).
+    /// </summary>
+    /// <param name="text">The text, in UTF-16.</param>
+    /// <param name="index">The position, from 1 to the text's length.</param>
+    /// <param name="runs">The runs of the earlier calls on this text, which this call updates; a default for a text not read yet.</param>
+    /// <returns>The last boundary before the position: 0 if there is none other.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="index"/> is not from 1 to the text's length.</exception>
+    internal static int PreviousBoundary(ReadOnlySpan<char> text, int index, ref Runs runs)
+    {
         ArgumentOutOfRangeException.ThrowIfLessThan(index, 1);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(index, text.Length);
-        var runs = default(Runs);
         for (int position = index - 1; position > 0; position--)
         {
             if (IsBoundary(text, position, ref runs))
@@ -210,10 +225,12 @@ internal static class Graphemes
         return IsBreak(previous, next, regional, pictographicZwj, runs.Linker);
     }
 
-    // The runs that end the text before a position, for the rules that look back: regional indicators from RegionalFrom to
-    // RegionalTo, and InCB Extend from ExtendFrom to ExtendTo with whether an InCB linker is just before them. A default holds
-    // only position 0, which IsBoundary answers before it reads them.
-    private struct Runs
+    /// <summary>
+    /// The runs that end a text before a position, for the rules that look back: regional indicators from RegionalFrom to
+    /// RegionalTo, and InCB Extend from ExtendFrom to ExtendTo with whether an InCB linker is just before them. They hold for that
+    /// text alone. A default holds only position 0, which IsBoundary answers before it reads them.
+    /// </summary>
+    internal struct Runs
     {
         public int RegionalFrom;
         public int RegionalTo;

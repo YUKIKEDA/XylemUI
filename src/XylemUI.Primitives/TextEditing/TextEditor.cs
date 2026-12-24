@@ -26,6 +26,8 @@ internal sealed class TextEditor(bool multiline)
     private TimeSpan _lastEdit;
     private int? _maxLength;
     private TextFormatter? _limit;
+    private string? _backText;
+    private Graphemes.Runs _backRuns;
 
     /// <summary>
     /// Gets the text.
@@ -170,7 +172,7 @@ internal sealed class TextEditor(bool multiline)
     public int Character(int offset, bool forward) =>
         forward ? (offset >= Text.Length ? Text.Length : Graphemes.NextBoundary(Text, offset))
         : offset <= 0 ? 0
-        : Graphemes.PreviousBoundary(Text, offset);
+        : PreviousCluster(offset);
 
     /// <summary>
     /// Returns the position one word before or after a position: the next boundary of UAX #29 whose word is not spaces and
@@ -532,6 +534,18 @@ internal sealed class TextEditor(bool multiline)
         }
 
         return -1;
+    }
+
+    // The boundary before a position, with the runs the last call on the same text found: a walk back (Left held down, Backspace
+    // repeated) over a long run of flags reads the run once, not once a step (Issue #1772). A new text forgets them.
+    private int PreviousCluster(int offset)
+    {
+        if (!ReferenceEquals(_backText, Text))
+        {
+            (_backText, _backRuns) = (Text, default);
+        }
+
+        return Graphemes.PreviousBoundary(Text, offset, ref _backRuns);
     }
 
     private void SetMaxLength(int? value)
