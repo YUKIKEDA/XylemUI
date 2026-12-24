@@ -142,6 +142,13 @@ internal sealed partial class UiTree
     }
 
     /// <summary>
+    /// Gets or sets the window's own root, which every route of a key or an action ends at, known before the root function runs, when
+    /// <see cref="Root"/> is not set yet; none for a tree without a window. A part of the whole window handles its action there
+    /// wherever the focus is: the command palette's <c>palette::Toggle</c> (design §13.1, "The command palette").
+    /// </summary>
+    internal NodeHandle WindowRoot { get; set; }
+
+    /// <summary>
     /// Gets the animations of the tree's window that are running (design §2.14, "The frame clock").
     /// </summary>
     internal AnimationClock Animations { get; }
@@ -2539,7 +2546,8 @@ internal sealed partial class UiTree
     }
 
     /// <summary>
-    /// Adds a handler of an action to a node (design §7, "Shortcuts and actions"). The node writes no hit region for it.
+    /// Adds a handler of an action to a node (design §7, "Shortcuts and actions"). The node writes no hit region for it. The
+    /// action's group of default rows and actions is registered with it (<see cref="IAction.RegisterGroup"/>).
     /// </summary>
     /// <typeparam name="TAction">The type of the action.</typeparam>
     /// <param name="node">The node.</param>
@@ -2557,6 +2565,10 @@ internal sealed partial class UiTree
         where TAction : class, IAction
     {
         ArgumentNullException.ThrowIfNull(handler);
+
+        // A handler of a part's action brings the part's group, its actions and default rows, the first time (design §7, "アプリが受ける
+        // 部品の動作"); later it reads one static field.
+        TAction.RegisterGroup();
         InputOf(node).Add(new ActionHandlerEntry<TAction>(phase, handler, Scope.CurrentRef, derived, can));
         Actions.RouteChanged(node);
     }

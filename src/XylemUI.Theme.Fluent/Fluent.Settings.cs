@@ -182,6 +182,9 @@ public static partial class Fluent
     // while the row is narrower than the threshold, and the row's fill, border, and text colors from the looks of its theme.
     private sealed class SettingsDress
     {
+        // A property grid's row: the room between the name and the reset button.
+        private const float ResetGap = 4;
+
         private readonly IReadOnlySignal<FluentTheme> _theme;
         private readonly bool _nested;
         private readonly StateGroup _group = new();
@@ -219,6 +222,22 @@ public static partial class Fluent
             _chevron = Box(Primitive.Icon(FluentIcons.ChevronRight12Regular, SettingsSizes.ActionSize)).Margin(SettingsSizes.ActionBefore, 0, 0, 0);
             _ = ThemeLayout.Grow(body);
             return Row(body, _chevron).AlignItems(AlignItems.Center);
+        }
+
+        // A property grid's row (design §13.1, "PropertyGrid の値"): the parts the grid made and named, laid out as a row that is not
+        // a button, the reset button 4 after the name (the owner's decision in Issue #1095) and the field's message under the
+        // description.
+        public Element PropertyRow(PropertyRowLook parts)
+        {
+            (_header, _description) = (parts.Name, parts.Description);
+
+            // The description in the box that Apply gives its color and its disabled look, as in Body.
+            _descriptionBox = Box(parts.Description);
+            Element title = Row(parts.Name, parts.Reset).AlignItems(AlignItems.Center).Gap(ResetGap);
+            Element text = parts.Message is { } message ? Column(title, _descriptionBox, message) : Column(title, _descriptionBox);
+            Element body = Lay(text, parts.Editor);
+            _ = Effect.Create(() => Apply(_theme.Get()));
+            return body;
         }
 
         // The row's box: its padding, sizes, and corners, and its colors as the theme changes. A row among a settings expander's
