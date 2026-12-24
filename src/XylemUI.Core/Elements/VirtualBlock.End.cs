@@ -71,6 +71,9 @@ internal sealed partial class VirtualBlock<T, TKey>
             Make(index);
             made = true;
             row = _rows[key];
+
+            // Not laid out yet, so that a reveal scrolls to it by its index.
+            row.Live = false;
             Relink();
             Invalidation.MarkMaterialized(_tree, _box);
         }
