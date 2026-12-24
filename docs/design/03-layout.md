@@ -828,10 +828,10 @@ public sealed record MasonryLayout
   - WARP: 縦と横、`FullLine` の見出しの画素
 - **測ること（提案 7）:** `XylemUI.E2E` に場面 `masonry` を足す。窓も GPU も使わない（場面 `tilegrid` と同じ）。100 万項目で、関数の道と測る道の両方について、列の数が変わるリサイズのフレーム、遠くへの `ScrollToIndex`、スクロールのフレームの段ごとの時間と割り当て（行を作らないフレームは 0 B）を測る。関数の道の全部を置き直す時間は、ここで測ってから、1 フレームに収まらなければ設計に戻す。NativeAOT の Release で、`bench` の規則のとおり測り、記録は `docs/benchmarks/p02e5-masonry.md` に書く
 
-**下にそろえる一覧（行 CT1。Grill の 1 巡目で、2026-12-24 にオーナーがすべて推奨のとおりに決定、Issue #1853）:** チャットの画面のように、新しい行が下に増え、使う人がいちばん下を見ている一覧の形である。専用の部品は作らず、`VirtualFor` に欄と口を足す（Grill の 4 巡目、Issue #868）。古いメッセージを上に足しても見えている行が動かないことは、上の「スクロールの基準」のまま行 P02e で入っている（Grill の 13 巡目、Issue #931）。吹き出しはテーマだけの部品で、メッセージの本文は行 DV1 の文書の形（ブロックの木）で持つ（同じ 2 つの決定）。上流は GPUI 0.2.2（zed の `crates/gpui`。Apache-2.0）の `src/elements/list.rs`、Flutter 3.50.4、Avalonia 12、microsoft-ui-xaml の ListView（`ItemsStackPanel`）、AccessKit の Windows の adapter で読んだ。Avalonia には下に付いていく仕組みが無く、`ScrollViewer.ScrollToEnd` だけを持つ（`src/Avalonia.Controls/ScrollViewer.cs` 453 行目）
+**下にそろえる一覧（行 CT1。Grill の 1 巡目で、2026-12-24 にオーナーがすべて推奨のとおりに決定、Issue #1853）:** チャットの画面のように、新しい行が下に増え、使う人がいちばん下を見ている一覧の形である。専用の部品は作らず、`VirtualFor` に欄と口を足す（Grill の 4 巡目、Issue #868）。古いメッセージを上に足しても見えている行が動かないことは、上の「スクロールの基準」のまま行 P02e で入っている（Grill の 13 巡目、Issue #931）。吹き出しはテーマだけの部品で、メッセージの本文は行 DV1 の文書の形（ブロックの木）で持つ（同じ 2 つの決定）。型と欄の名前（`BottomAligned`・`FollowEnd`・`Growing`・`IsFollowing`・`AddedBelow`・`ScrollToEnd`）と既定は、下のコードのとおりに決まった（決定（[コメント 8016692287](https://github.com/YUKIKEDA/XylemUI/issues/1853#issuecomment-8016692287)））。上流は GPUI 0.2.2（zed の `crates/gpui`。Apache-2.0）の `src/elements/list.rs`、Flutter 3.50.4、Avalonia 12、microsoft-ui-xaml の ListView（`ItemsStackPanel`）、AccessKit の Windows の adapter で読んだ。Avalonia には下に付いていく仕組みが無く、`ScrollViewer.ScrollToEnd` だけを持つ（`src/Avalonia.Controls/ScrollViewer.cs` 453 行目）
 
 ```csharp
-// XylemUI.Core に足す。決定に当たる動き（コメントに書いた）のほかの、型と欄の名前と既定は提案（オーナーの確認待ち）
+// XylemUI.Core に足す。型と欄の名前と既定は決定（Issue #1853 のコメント 8016692287）
 public sealed record VirtualOptions
 {
     // …今の欄…
