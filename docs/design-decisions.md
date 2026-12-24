@@ -4633,6 +4633,7 @@ Decision（オーナーが推奨の案を選んで決定。記録は [Issue #159
   - 開いているメニューバーの項目にポインタが乗っても、地は開いている時の色のままにする（[Issue #1324 のコメント 7995413524](https://github.com/YUKIKEDA/XylemUI/issues/1324#issuecomment-7995413524)）。
   - 「…」で切った文字では、「…」を、隠れた範囲の全体として選べる 1 つの文字として扱う（[PR #1576 のコメント 7995415737](https://github.com/YUKIKEDA/XylemUI/pull/1576#issuecomment-7995415737)）。
 
+  - 色の面で Home と End を押すと、彩度を 0 と 100 にし、明度と色相は変えない（[Issue #1595 のコメント 7996898052](https://github.com/YUKIKEDA/XylemUI/issues/1595#issuecomment-7996898052)）。
 Reason:
   - Ant Design の TreeSelect は、絞る前の木の全体でチェックをつなぐ（rc-tree-select v5.27.0 の `TreeSelect.tsx` 228 行目）。
   - Fluent v9 の 300 は最小の大きさで（`useColorAreaStyles.styles.ts` 33〜34 行目）、狭い場所に置けない。
@@ -4648,6 +4649,7 @@ Reason:
   - 開いているメニューバーの項目: §2.13 の疑似状態を重ねる順に従い、メニューのアンカーや選択の箱の Open とそろえる。WinUI の `MenuBarItem.cpp` は、押下とホバーを開いているより先に見る。
   - 「…」で切った文字: コピーで隠れた部分も含めることは決定済みで、選ぶ範囲もそれにそろう。
 
+  - 色の面の Home と End: 横の軸の両端へ動かす形は、行 B2a の Slider の Home と End が最小と最大へ動くのと同じである。
 Rejected:
   - 色の面の 300 を最小にする（Fluent v9）。
   - 検索で見えている子だけにチェックを付ける。
@@ -4662,6 +4664,8 @@ Rejected:
   - 使えない色の部品の全体を薄くする。
   - 開いているメニューバーの項目にポインタが乗ったら、乗っている時の色に変える（WinUI）。
   - 「…」を選べない場所にする。
+  - 色の面の Home と End で、横に大きな刻みの 1 回分だけ動かす（React Aria の `xChannelPageStep`、`adobe/react-spectrum` `5b5b089cd8` の `packages/react-aria/src/color/useColorArea.ts` 143〜164 行目）。
+  - 色の面で Home と End を受けない（WinUI の `ColorSpectrum.cpp` 92〜97 行目と Fluent v9 の `useColorArea.ts` 113〜135 行目は、矢印のほかのキーを受けない）。
 
 ## 色のスライダー・トレイ・通知・開発者の道具の名前（2026-12-23）
 
