@@ -64,6 +64,12 @@ internal static class InputCost
             report.Number("us_per_touch_tap_p50", Median(21, taps.TimeTaps));
         }
 
+        // A press looks up its route for a handler of a long press before it waits for one (row I2): through 50 boxes with none.
+        using (var deepTaps = new Chain(50, scoped: false))
+        {
+            report.Number("us_per_touch_tap_depth_50_p50", Median(21, deepTaps.TimeTaps));
+        }
+
         using (var points = new Chain(1, scoped: false, readPoints: true))
         {
             report.Number("us_per_pen_move_8_points_p50", Median(21, points.TimePoints));
