@@ -589,6 +589,47 @@ public sealed partial class MessagesGeneratorTests
     }
 
     /// <summary>
+    /// XYLEM028: translations whose class of a locale is the class of a dictionary the assembly declares, or of a locale of one
+    /// (Issue #1192): both would be parts of one type, which C# does not take (CS0260 and others).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The library Demo.Lib with LibStrings of en (the template); translations of it into zh_TW and zh in an assembly that declares a
+    ///   dictionary of its own in the namespace Lib.
+    ///
+    /// Steps:
+    /// - Run the generator with the dictionary named LibStringsZh, of en; then with it named LibStrings, of en and zh.
+    ///
+    /// Expected:
+    /// - One error XYLEM028 each time, which names the locale zh and its class, and no compiler error.
+    /// </remarks>
+    /// <param name="name">The name of the assembly's own dictionary.</param>
+    /// <param name="files">The file names of its locales.</param>
+    [Theory]
+    [InlineData("LibStringsZh", "en")]
+    [InlineData("LibStrings", "en,zh")]
+    public void Translations_WithTheClassOfADictionaryOfTheAssembly_IsXYLEM028(string name, string files)
+    {
+        Result library = Library(("lib_en.arb", Text("en", "Library")));
+        (string, string)[] own = [.. files.Split(',').Select(static locale => ("../own/own_" + locale + ".arb", Text(locale, "Own")))];
+
+        Result result = Translations(
+            "[assembly: XylemUI.Messages(\"Lib." + name + "\", Template = \"en\", Directory = \"own\")]\n" + Translated,
+            library,
+            [("tr_en.arb", Text("en", "Library")), ("tr_zh.arb", Text("zh", "库")), ("tr_zh_TW.arb", Text("zh_TW", "庫")), .. own]
+        );
+
+        Diagnostic diagnostic = Assert.Single(result.GeneratorDiagnostics);
+        Assert.Equal("XYLEM028", diagnostic.Id);
+        Assert.Contains(
+            "has the locale 'zh', whose class 'Lib.LibStringsZh' is one of a dictionary the assembly declares",
+            diagnostic.GetMessage(),
+            StringComparison.Ordinal
+        );
+        Assert.Empty(result.CompilerErrors);
+    }
+
+    /// <summary>
     /// Translations are read against the template as a dictionary's own files are: a file of the template's locale is XYLEM014, a
     /// region whose language has no file is XYLEM015, and a message a translation leaves out is XYLEM026.
     /// </summary>

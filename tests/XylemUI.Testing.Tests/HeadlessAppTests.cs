@@ -1,5 +1,6 @@
 using System.Numerics;
 using XylemUI.Testing.XUnit;
+using XylemUI.TestSupport;
 using XylemUI.Text;
 using static XylemUI.Elements;
 
@@ -908,12 +909,11 @@ public sealed class HeadlessAppTests
             })
         )
         {
-            var worker = new Thread(() =>
+            var worker = TestThread.Start(() =>
             {
                 read = UiDispatcher.Current;
                 read.Post(new Ping(number));
             });
-            worker.Start();
             worker.Join();
             _ = app.PumpAndSettle();
         }

@@ -158,9 +158,7 @@ public sealed class CurrentDispatcherTests(UiThreadFixture ui)
             );
             try
             {
-                var worker = new Thread(() => current.Value.Post(new Ping(7)));
-                worker.Start();
-                worker.Join();
+                TestThread.Start(() => current.Value.Post(new Ping(7))).Join();
 
                 Assert.Equal(1, host.Drain());
             }
