@@ -498,14 +498,9 @@ internal static partial class LayoutEngine
         int end = Math.Max(span.End, start + 1);
         ReadOnlySpan<FontRun> runs = result.Runs;
         ReadOnlySpan<RunStyle> styles = result.Styles;
-        for (int r = 0; r < runs.Length; r++)
+        for (int r = result.RunAt(start); r < runs.Length && runs[r].Start < end; r++)
         {
             FontRun run = runs[r];
-            if (run.Start >= end || run.Start + run.Length <= start)
-            {
-                continue;
-            }
-
             LineMetrics metrics = MetricsOf(run.Font, styles[r].Size * run.Scale, styles[r].Size);
             ascent = MathF.Max(ascent, metrics.Ascent);
             descent = MathF.Max(descent, metrics.Descent);
