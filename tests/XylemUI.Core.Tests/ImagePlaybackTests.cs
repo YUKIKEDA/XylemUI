@@ -696,9 +696,12 @@ public sealed class ImagePlaybackTests(UiThreadFixture ui)
     ///   thread allocates while the timer rings (the clock advanced by 100 ms) and the frame is drawn, which shows the next frame
     ///   and asks for the one after it.
     /// - Before each step's measured part, end a background GC in progress (<see cref="PerformanceAssert.EndBackgroundGc"/>).
+    /// - When a step of the 60 allocated, run and measure 60 more.
     ///
     /// Expected:
-    /// - 0 bytes in every step.
+    /// - 0 bytes in every step of the first 60, or in every step of the second: what playing itself allocates comes back in both.
+    ///   A step asks for its decode on the UI thread, and the thread pool then makes a worker thread there when it has none free: 136
+    ///   bytes on .NET 10.0.16, by chance and not for each frame (Issue #1263).
     /// </remarks>
     [Fact]
     public void Playing_AllocatesNothingOnTheUiThread() =>
@@ -719,25 +722,37 @@ public sealed class ImagePlaybackTests(UiThreadFixture ui)
                         Step(scene, posts, 100);
                     }
 
-                    scene.Target.Uploads.Clear();
                     scene.Target.Uploads.Capacity = 128;
-                    long most = 0;
-                    for (int i = 0; i < 60; i++)
+                    long first = MostBytesOfAStep(scene, posts);
+                    if (first != 0)
                     {
-                        posts.Settle();
-                        PerformanceAssert.EndBackgroundGc();
-                        long before = GC.GetAllocatedBytesForCurrentThread();
-                        scene.Time.Advance(TimeSpan.FromMilliseconds(100));
-                        scene.Frames.RunFrame();
-                        most = Math.Max(most, GC.GetAllocatedBytesForCurrentThread() - before);
+                        long second = MostBytesOfAStep(scene, posts);
+                        Assert.True(second == 0, $"A step allocated {first} bytes in the first 60, and {second} in the second.");
                     }
-
-                    Assert.Equal((0L, 60), (most, scene.Target.Uploads.Count));
                 },
                 posts,
                 (_, _, _) => frames.First()
             );
         });
+
+    // The most bytes the UI thread allocates in one of 60 steps, each of which shows a frame.
+    private static long MostBytesOfAStep(ImageScene scene, KeepingContext posts)
+    {
+        scene.Target.Uploads.Clear();
+        long most = 0;
+        for (int i = 0; i < 60; i++)
+        {
+            posts.Settle();
+            PerformanceAssert.EndBackgroundGc();
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            scene.Time.Advance(TimeSpan.FromMilliseconds(100));
+            scene.Frames.RunFrame();
+            most = Math.Max(most, GC.GetAllocatedBytesForCurrentThread() - before);
+        }
+
+        Assert.Equal(60, scene.Target.Uploads.Count);
+        return most;
+    }
 
     // One step of an animation: the decode asked for arrives, the clock advances, and the window draws.
     private static void Step(ImageScene scene, KeepingContext posts, int milliseconds)
