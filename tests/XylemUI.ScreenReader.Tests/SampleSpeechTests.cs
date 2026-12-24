@@ -875,6 +875,43 @@ public sealed class SampleSpeechTests
     }
 
     /// <summary>
+    /// Row B4's Fluent flip view (13e) is a list whose current page is read with its place, and the keys show the page after.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/FlipView: a horizontal and a vertical flip view of the pages Sunrise, Forest, Harbor, Desert, and Glacier.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Tab to the horizontal flip view and press Right; Tab to the vertical one and press Down.
+    ///
+    /// Expected:
+    /// - Each is a list; its page Sunrise is read 1 of 5, and the key shows Forest, read 2 of 5.
+    /// </remarks>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void FlipView_WalkedWithTheKeys_ReadsThePagesAndTheirPlace(string locale)
+    {
+        var keys = new KeySteps();
+        int across = keys.Add("tab");
+        int acrossNext = keys.Add("right");
+        int down = keys.Add("tab");
+        int downNext = keys.Add("down");
+
+        SpeechLog log = NvdaRun.Run("FlipView", locale, keys.Text);
+
+        foreach (int step in new[] { across, down })
+        {
+            log.AssertSaid(step, "リスト", "list");
+            log.AssertSaid(step, "Sunrise 1の5", "Sunrise 1 of 5");
+        }
+
+        log.AssertSaid(acrossNext, "Forest 2の5", "Forest 2 of 5");
+        log.AssertSaid(downNext, "Forest 2の5", "Forest 2 of 5");
+    }
+
+    /// <summary>
     /// Row B4's Fluent property grid (13f) reads an editor by its item's name and description, and the "Reset to default" button
     /// that shows once the value changes by its own name.
     /// </summary>
