@@ -161,7 +161,30 @@ internal static partial class LayoutEngine
         context.Runs.Clear();
         context.RunStyles.Clear();
         ClearRooms(context);
-        if (leaf.Ranges is { } ranges)
+        ShapingResult result = shaped.ResultToFill();
+        bool whole = OneFontRequest(leaf.Ranges);
+        if (whole)
+        {
+            // The ranges, if any, change neither the font nor the language, and the first one's layout is the whole text's: an edit
+            // of a field, with or without the underline of a composition, splits the paragraphs it changed alone.
+            if (shaped.FontsKnown)
+            {
+                FontFallback.SplitEdited(context.Fonts, text, style.Language, style.Font, result.Text, result.Runs, context.Runs);
+            }
+            else
+            {
+                FontFallback.Split(context.Fonts, text, style.Language, style.Font, context.Runs);
+            }
+
+            RunStyle runStyle = leaf.Ranges is { } one
+                ? new RunStyle(one.Layout[0].Size ?? style.Size, style.Language, one.Layout[0].LetterSpacing ?? 0, one.Layout[0].Features)
+                : new RunStyle(style.Size, style.Language, 0, null);
+            while (context.RunStyles.Count < context.Runs.Count)
+            {
+                context.RunStyles.Add(runStyle);
+            }
+        }
+        else if (leaf.Ranges is { } ranges)
         {
             ReadOnlySpan<InlineObject> inlines = ranges.Inlines;
             int room = 0;
@@ -191,12 +214,9 @@ internal static partial class LayoutEngine
 
             FillRooms(context, ranges);
         }
-        else
-        {
-            AddRuns(context, text, 0, text.Length, style.Font, new RunStyle(style.Size, style.Language, 0, null));
-        }
 
-        ShapingResult result = shaped.ResultToFill();
+        // Not known while the result is written, which a font that cannot be shaped with stops.
+        shaped.FontsKnown = false;
         result.Shape(
             text,
             CollectionsMarshal.AsSpan(context.Runs),
@@ -206,6 +226,7 @@ internal static partial class LayoutEngine
             CollectionsMarshal.AsSpan(context.Rooms),
             CollectionsMarshal.AsSpan(context.RoomWidths)
         );
+        shaped.FontsKnown = whole;
         (float min, float max) = result.IntrinsicWidths(context.Shaper);
         shaped.Fill(min, max);
 
@@ -407,6 +428,10 @@ internal static partial class LayoutEngine
         return (above, height - above);
     }
 
+    // Whether the whole text of a leaf asks for the font and the language of the leaf's style, and has no inline object.
+    private static bool OneFontRequest(TextRanges? ranges) =>
+        ranges is null || (!ranges.HasInlines && ranges.Layout is [{ Font: null, Language: null }]);
+
     // The font runs of a part of the text, each with the part's style.
     private static void AddRuns(TextContext context, ReadOnlySpan<char> text, int start, int end, in FontRequest font, in RunStyle style)
     {
@@ -513,14 +538,9 @@ internal static partial class LayoutEngine
         int end = Math.Max(span.End, start + 1);
         ReadOnlySpan<FontRun> runs = result.Runs;
         ReadOnlySpan<RunStyle> styles = result.Styles;
-        for (int r = 0; r < runs.Length; r++)
+        for (int r = result.RunAt(start); r < runs.Length && runs[r].Start < end; r++)
         {
             FontRun run = runs[r];
-            if (run.Start >= end || run.Start + run.Length <= start)
-            {
-                continue;
-            }
-
             LineMetrics metrics = MetricsOf(run.Font, styles[r].Size * run.Scale, styles[r].Size);
             ascent = MathF.Max(ascent, metrics.Ascent);
             descent = MathF.Max(descent, metrics.Descent);

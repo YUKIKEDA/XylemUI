@@ -207,7 +207,7 @@ public sealed class ColorPickerTests
     public async Task Slider_MovesItsChannel_AndFollowsTheColor()
     {
         var color = Signal.Create(new HsvColor(30, 0.2f, 0.6f, 0.4f));
-        await using Scene scene = await Scene.StartAsync(color, ColorChannel.Saturation);
+        await using Scene scene = await Scene.StartAsync(color, HsvChannel.Saturation);
 
         scene.App.Pointer.Click(100, 110);
         _ = scene.App.PumpAndSettle();
@@ -241,7 +241,7 @@ public sealed class ColorPickerTests
     public async Task HueSlider_WrapsAtItsEnds()
     {
         var color = Signal.Create(new HsvColor(350, 1, 1));
-        await using Scene scene = await Scene.StartAsync(color, ColorChannel.Hue);
+        await using Scene scene = await Scene.StartAsync(color, HsvChannel.Hue);
         _ = scene.App.Focus(scene.SliderThumb);
         var read = new List<float>();
 
@@ -281,7 +281,7 @@ public sealed class ColorPickerTests
     public async Task ValueSlider_StopsAtItsEnds()
     {
         var color = Signal.Create(new HsvColor(0, 1, 0.95f));
-        await using Scene scene = await Scene.StartAsync(color, ColorChannel.Value);
+        await using Scene scene = await Scene.StartAsync(color, HsvChannel.Value);
         _ = scene.App.Focus(scene.SliderThumb);
         var read = new List<float>();
 
@@ -320,11 +320,11 @@ public sealed class ColorPickerTests
         var color = Signal.Create(new HsvColor(0, 1, 1));
         await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
             Column(
-                ColorSlider(color, ColorChannel.Hue),
-                ColorSlider(color, ColorChannel.Saturation),
-                ColorSlider(color, ColorChannel.Value),
-                ColorSlider(color, ColorChannel.Alpha),
-                ColorSlider(color, ColorChannel.Alpha).Accessible(new AccessibilityInfo { Name = "Transparency" })
+                ColorSlider(color, HsvChannel.Hue),
+                ColorSlider(color, HsvChannel.Saturation),
+                ColorSlider(color, HsvChannel.Value),
+                ColorSlider(color, HsvChannel.Alpha),
+                ColorSlider(color, HsvChannel.Alpha).Accessible(new AccessibilityInfo { Name = "Transparency" })
             )
         );
         _ = app.PumpAndSettle();
@@ -462,7 +462,7 @@ public sealed class ColorPickerTests
     public async Task Slider_RefusesAChannelOutOfTheEnum()
     {
         var color = Signal.Create(default(HsvColor));
-        await using HeadlessApp app = await HeadlessApp.StartAsync(() => ColorSlider(color, (ColorChannel)9));
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() => ColorSlider(color, (HsvChannel)9));
 
         ErrorReport report = Assert.Single(app.TakeExceptions());
         _ = Assert.IsType<ArgumentOutOfRangeException>(report.Exception);
@@ -573,7 +573,7 @@ public sealed class ColorPickerTests
     public async Task SteadyState_DragAndKeys_AllocateNothing()
     {
         var color = Signal.Create(new HsvColor(0, 0.5f, 0.5f));
-        await using Scene scene = await Scene.StartAsync(color, ColorChannel.Hue);
+        await using Scene scene = await Scene.StartAsync(color, HsvChannel.Hue);
         int changed = 0;
         scene.App.Pointer.Move(20, 20);
         scene.App.Pointer.Down();
@@ -631,7 +631,7 @@ public sealed class ColorPickerTests
 
         public Element SliderThumb { get; }
 
-        public static async Task<Scene> StartAsync(Signal<HsvColor> color, ColorChannel channel = ColorChannel.Hue, string? name = null)
+        public static async Task<Scene> StartAsync(Signal<HsvColor> color, HsvChannel channel = HsvChannel.Hue, string? name = null)
         {
             Element area = default;
             Element areaThumb = default;
