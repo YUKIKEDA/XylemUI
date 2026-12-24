@@ -56,19 +56,18 @@ public sealed class FontFallbackTests
         const int Threads = 16;
         var fonts = new Font[Threads];
         using var barrier = new Barrier(Threads);
-        var threads = new Thread[Threads];
+        var threads = new TestThread[Threads];
         for (int i = 0; i < Threads; i++)
         {
             int index = i;
-            threads[i] = new Thread(() =>
+            threads[i] = TestThread.Start(() =>
             {
                 barrier.SignalAndWait();
                 fonts[index] = FontFallback.Bundled;
             });
-            threads[i].Start();
         }
 
-        foreach (Thread thread in threads)
+        foreach (TestThread thread in threads)
         {
             thread.Join();
         }
