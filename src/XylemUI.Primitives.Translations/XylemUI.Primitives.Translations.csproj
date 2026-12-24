@@ -16,12 +16,18 @@
     <!-- The notice of Flutter's translations (BSD 3-Clause, design §9): the license asks that it appear with every copy, and the
          package is one. The import tool writes it from Flutter's LICENSE. -->
     <None Include="LICENSE-Flutter.txt" Pack="true" PackagePath="\" />
+    <!-- The notice of CLDR's names of the emoji (Unicode License V3), which tools/EmojiTableGen writes from CLDR's LICENSE. -->
+    <None Include="LICENSE-Unicode.txt" Pack="true" PackagePath="\" />
   </ItemGroup>
-  <!-- A pack without the notice would ship Flutter's translations without it, so it fails, as XylemUI.Core's does without CLDR's. -->
+  <!-- A pack without a notice would ship the translations or the names without it, so it fails, as XylemUI.Core's does without CLDR's. -->
   <Target Name="XylemCheckLicenseInPackage" BeforeTargets="GenerateNuspec">
     <Error
       Condition="!Exists('LICENSE-Flutter.txt')"
       Text="LICENSE-Flutter.txt, which tools/FlutterArbImport writes, was not found where XylemUI.Primitives.Translations packs it from."
+    />
+    <Error
+      Condition="!Exists('LICENSE-Unicode.txt')"
+      Text="LICENSE-Unicode.txt, which tools/EmojiTableGen writes, was not found where XylemUI.Primitives.Translations packs it from."
     />
   </Target>
 </Project>

@@ -136,6 +136,9 @@ internal sealed class AccessibilityTree(UiTree tree)
     // The root of the top modal popup when the tree was brought up to date last; none for none.
     private NodeHandle _topModal;
 
+    // Whether a modal popup is open, or was at the update before: a node that moves then may be marked hidden, or no longer.
+    private bool _marksMoved;
+
     /// <summary>
     /// Gets a value indicating whether the tree was made: assistive technology asked for it.
     /// </summary>
@@ -675,6 +678,7 @@ internal sealed class AccessibilityTree(UiTree tree)
             _ = _marked.Add(tree.Root);
         }
 
+        _marksMoved = modalChanged || HidesContent;
         if (_ownersChanged.Count > 0)
         {
             ReadOwners();
@@ -1088,7 +1092,7 @@ internal sealed class AccessibilityTree(UiTree tree)
                             }
 
                             existing.Parent = node;
-                            Changed(existing);
+                            Moved(existing);
                         }
 
                         node.Children.Add(existing);
@@ -1671,6 +1675,17 @@ internal sealed class AccessibilityTree(UiTree tree)
         {
             node.Stamp = _stamp;
             _changes.Add(new AccessibilityChange(node.Id, AccessibilityChangeKind.Updated));
+        }
+    }
+
+    // Records a node put under another (AccessibleOwner), with what is operated below it while a modal popup is open or has just
+    // closed: the popup the node is in now decides whether they are marked hidden (HidesItself).
+    private void Moved(AccessibilityNode node)
+    {
+        Changed(node);
+        if (_marksMoved)
+        {
+            ChangedOperated(node);
         }
     }
 
@@ -3395,7 +3410,7 @@ internal sealed class AccessibilityTree(UiTree tree)
 
         existing.Parent = node;
         existing.Bounds = BoundsOf(existing);
-        Changed(existing);
+        Moved(existing);
         return existing;
     }
 

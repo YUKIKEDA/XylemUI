@@ -159,6 +159,8 @@ public sealed class PrimitiveStringsArbTests
         "pagerPageLabel",
         "maskIncompleteError",
         "infoButtonLabel",
+        "emojiPickerSearchHint",
+        "emojiPickerRecentLabel",
         "tabOverviewSearchLabel",
         "tabOverviewEmptyLabel",
         "tabOverviewNotFoundLabel",
