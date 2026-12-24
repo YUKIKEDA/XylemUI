@@ -15,7 +15,7 @@ public static partial class Fluent
     /// Body1, or Body2 text; the current one is strong and keeps its look while hovered and pressed. An icon in the content made by
     /// <see cref="Primitive.Icon"/> is 12, 16, or 20 wide, 4 before the text. A chevron of the same width lies between the items. The
     /// "…" button is an icon in a button of the bar's size, and its list is the panel of <see cref="MenuList"/> with the look of
-    /// <see cref="MenuItem"/>. The density changes none of the sizes.
+    /// <see cref="MenuItem(Element, Action, bool)"/>. The density changes none of the sizes.
     /// </summary>
     /// <typeparam name="T">The type of an item.</typeparam>
     /// <param name="items">The items, the root first and the current page last.</param>

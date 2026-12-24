@@ -191,6 +191,11 @@ internal static partial class LayoutEngine
             if (crossScrolls)
             {
                 rowCross = Math.Max(rowCross, WantedCross(tree, child, horizontal, rowMain));
+            }
+
+            Limit(tree, child, horizontal, innerCross, ref rowCross, ref rowMain);
+            if (crossScrolls)
+            {
                 widest = Math.Max(widest, rowCross + marginCross);
             }
 
@@ -249,9 +254,10 @@ internal static partial class LayoutEngine
             float marginCross = horizontal ? margin.Vertical : margin.Horizontal;
             float marginMain = horizontal ? margin.Horizontal : margin.Vertical;
             bool full = tiles.FullCount > 0 && tiles.IsFull(index);
-            float cross = full ? innerCross : tiles.TileCross;
+            float cross = Math.Max(0, (full ? innerCross : tiles.TileCross) - marginCross);
             float main = full ? float.NaN : Math.Max(0, tiles.TileMain - marginMain);
-            LayoutInput rowInput = RowInput(horizontal, Math.Max(0, cross - marginCross), main, innerCross);
+            Limit(tree, child, horizontal, innerCross, ref cross, ref main);
+            LayoutInput rowInput = RowInput(horizontal, cross, main, innerCross);
             Size laid = LayoutChild(tree, child, in rowInput, commit: true);
             if (full)
             {
@@ -280,6 +286,38 @@ internal static partial class LayoutEngine
         }
 
         return Math.Max(innerCross, tiles.LineCross);
+    }
+
+    // A row's or a tile's lengths that the list gives it, kept to the row's own minimum and maximum, the minimum winning (design
+    // §3.4, "行の並べ方"; the owner's decision of 2026-12-23): a percent reads the content box across, and is unknown along the axis
+    // that scrolls; a sizing keyword measures the row as a block child's does. A row with none of them keeps the lengths, and
+    // reads no more than its style.
+    private static void Limit(UiTree tree, NodeHandle child, bool horizontal, float innerCross, ref float cross, ref float main)
+    {
+        ref readonly LayoutState layout = ref tree.Nodes.GetRef(child).Layout;
+        ref readonly LayoutStyle style = ref layout.Style;
+        if (!layout.HasKeywordLimits && style.MinWidth.IsAuto && style.MaxWidth.IsAuto && style.MinHeight.IsAuto && style.MaxHeight.IsAuto)
+        {
+            return;
+        }
+
+        OptionalSize parent = horizontal ? new OptionalSize(float.NaN, innerCross) : new OptionalSize(innerCross, float.NaN);
+        OptionalSize min = MinSize(in style, parent);
+        OptionalSize max = MaxSize(in style, parent);
+        if (layout.HasKeywordLimits)
+        {
+            // The limits are copied out of the style first: no ref into the arena is held across the measuring runs (design §2.5).
+            KeywordLimits limits = KeywordLimits.Of(in style);
+            OptionalSize size = StyleSize(in style, parent);
+            Size stretch = horizontal ? new Size(float.NaN, cross) : new Size(cross, float.NaN);
+            ResolveKeywordLimits(tree, child, limits, size, parent, stretch, contentHeights: false, ref min, ref max);
+        }
+
+        cross = Maybe.Clamp(cross, min.Cross(horizontal), max.Cross(horizontal));
+        if (!float.IsNaN(main))
+        {
+            main = Maybe.Clamp(main, min.Main(horizontal), max.Main(horizontal));
+        }
     }
 
     // The node the box holds over its rows (IVirtualHost.Overlay): positioned absolutely in the padding box, its static position at

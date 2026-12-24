@@ -2255,6 +2255,20 @@ Rejected:
   - 値が無い時の増減で何もしない（WinUI の `StepValue`、`NumberBox.cpp` 599〜606 行目。問い 4）
   - 端でもボタンを使えるままにする（問い 5）
 
+Decision（Issue #1776、2026-12-23 にオーナーが決定。https://github.com/YUKIKEDA/XylemUI/issues/1776 の本文とコメント 8014855673・8014856530・8015168936）:
+  AutoComplete で合う候補が 0 件の時は、一覧を隠さず、選べない「一致する検索結果はありません」の行を出し、Polite で 1 回読む。アプリが候補を読み込んでいる間は、0.4 秒待ってから「読み込み中」の行を出し、読み込みが終わるまで「見つかりません」を出さない。2 つの行は候補の行と同じ形で、Fluent v9 の選べない Option の見た目にする（設計書 §13.1「検索の欄・AutoComplete・打てる ComboBox」）。
+
+Reason:
+  何も出さないと、打った文字に合う候補が無いのか、一覧がまだ開いていないのかを、見ても聞いても区別できない。Fluent v9 の Combobox は `useComboboxFilter` で選べない Option を出し、MUI の Autocomplete も `noOptionsText` を出す。読み込み中に「見つかりません」を出すと、誤った知らせになる。
+
+Rejected:
+  - 0 件の時は一覧の中身を隠し、何も出さない（行 PP1 の「0 件の時」のまま。WinUI の AutoSuggestBox と Ant Design の AutoComplete の既定）（上の Reason のとおり、区別できない）
+  - 「見つかりません」を、TreeSelect と PropertyGrid の一覧の外の文と同じ見た目にする（AutoComplete では、行は候補の一覧の中にあり、Fluent v9 の Combobox も候補の行の形で出す。Issue #1776 のコメント 8014856530）
+  - 「読み込み中」の行をすぐ出す（Fluent v9 の Spinner の `delay` の既定の 0）（短い読み込みで行がちらつく。Issue #1776 のコメント 8015168936）
+  - 「読み込み中」の行に、出てからの最短の時間を付ける（届いた候補を見せるのを遅らせる。MUI の Autocomplete と Fluent v9 の Spinner も持たない）
+  - 行が出ている間は、選べる候補が無いので旗 `candidates` を下ろす（Esc が見えている一覧を閉じずに、奥のダイアログの取り消しへ届く。PR #1861 のレビューの B1）
+  - 2 つの行の文字を、Fluent v9 の選べない Option と同じ `colorNeutralForegroundDisabled` にする（地との比がライトで 1.88:1、ダークで 2.18:1 で、知らせの文字が読めない。PR #1861 のコメント 8017207972）
+
 ---
 
 ## 日付と時刻の部品（行 B12）
@@ -4702,6 +4716,16 @@ Rejected:
   - 記号を替えられる（Avalonia と GPUI の形。WinUI と Flutter の `Text` は替えられず、替えたい要件はまだ無い）
   - 「…」の直前の空白を取り除く（GPUI は、末尾で切る時だけ、空白と ASCII の句読点を除く。`line_wrapper.rs` の `truncate_line` の End の枝、337〜340 行目。SkParagraph は残す。英語だけの規則で、ほかの書字では句読点の扱いが分かれる）
 
+Decision（Core と Text の実装の PR の問い 1〜4。2026-12-22 にオーナーが 4 問すべて推奨の案を選んで決定。[Issue #1105 のコメント 7952058990](https://github.com/YUKIKEDA/XylemUI/issues/1105#issuecomment-7952058990)）:
+  右から左の葉でも、行 P03 まで「…」を論理の順に置く（並べ替えは行 P03a）。切って外したインラインオブジェクトは、a11y の木とフォーカスの順に残し、矩形を「…」の矩形にする。`TextLayout.SetTrimming` は向きを受け取らず、向きは `SetAlignment` だけが決める。`TextTrimmedState.IsTrimmed` は、付けたノードの部分木の文字の葉のどれかで決め、状態は別のノードへ移せる。
+
+Rejected:
+  - bidi の無いまま、右から左の葉では「…」を見た目の左に置く（今は右から左の文字も左から右に並ぶので、文字の並びと記号が食い違う。CSS と WinUI も、並べ替えは bidi の段の上で行う。問い 1）
+  - 外したインラインオブジェクトを、隠したノードと同じく a11y とフォーカスからも外す（CSS の `text-overflow` で隠れた子は a11y の木に残り、フォーカスも受ける。ノードの `Hidden` とは別の印が要るが、`UiNode` の `_flags` に空きが無い。問い 2）
+  - 外したインラインオブジェクトの矩形を、前の layout の位置のまま残す（読み上げソフトに、描いていない所の矩形が渡る。問い 2）
+  - `TextLayout.SetTrimming` に向きの引数を残す（`SetAlignment` と同じ値を 2 つの口が書き、後に呼んだ方が勝つ。Flutter の `TextPainter` の `textDirection` は 1 つ。問い 3）
+  - 状態を文字の葉にだけ付けられるようにし、ほかのノードでは例外にする（WinUI の `IsTextTrimmed` は `TextBlock` 1 つの値だが、タイトルバーとタブは文字を箱で包むので、部品は包む箱に付けたい。1 つの葉に付ける形も部分木の形に含まれる。問い 4）
+
 ## a11y の名前のバッファー（Issue #1535）
 
 Decision（2026-12-22 にオーナーが推奨の「B: バッファーに持つ」を選んで決定。記録は [Issue #1535 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1535#issuecomment-7933896695)）:
@@ -5051,6 +5075,17 @@ Rejected:
 
 ---
 
+## 一覧の行の最小と最大（2026-12-23 のオーナーの決定）
+
+Decision（2026-12-23 にオーナーが推奨の案を選んで決定）:
+  見える行だけを作る一覧（VirtualFor）の行とタイルは、自分に書いた最小と最大を、両方の軸で効かせる（設計 §3.4「行の並べ方」「タイルの長さ」）。
+Reason:
+  CSS のブロックの子とグリッドの項目は、伸ばした大きさを自分の min と max に収める。決める前の XylemUI では、行の種類によって効いたり効かなかったりした（Box と縦の Flex は幅を効かせ、横の Flex は効かせなかった）。
+Rejected:
+  - Flutter の形にする。`SliverList` は交差軸を固定した制約（tight）で子を layout し（Flutter 3.47.8 の `rendering/sliver_list.dart` 55 行目の `asBoxConstraints`、`rendering/sliver.dart` 488〜502 行目で、交差軸の最小と最大がどちらも交差軸の長さ）、子は自分の幅を選べない。XylemUI の行は CSS の style を持ち、ほかの所では min と max が効くので、一覧の中だけ効かないと予測しにくい
+
+---
+
 ## ネイティブの部品の置き方（行 D12）
 
 Decision（Issue #172 の Grill。2026-12-23 にオーナーが 8 つとも決定: https://github.com/YUKIKEDA/XylemUI/issues/172#issuecomment-7993550979 ）:
@@ -5069,6 +5104,39 @@ Rejected:
   - NuGet の .NET の包み `Microsoft.Web.WebView2.Core` で COM を呼ぶ（2026-12-23 にオーナーが決定、https://github.com/YUKIKEDA/XylemUI/issues/172#issuecomment-7999008541 。行 NV0 で、包みを使う exe は NativeAOT で発行できたが、ILC が包みの中に IL2104・IL3000・IL3002 を出し、走らせると環境を作る最初の呼び出しが「COM Interop requires ComWrapper instance registered for marshalling.」の `NotSupportedException` を投げた。動かすには `ComWrappers.RegisterForMarshalling` の COM ラッパーを書き、包みが型を変える先のインターフェイスをすべて実装し、handler ごとに vtable を作る。包み 1.0.3912.50 には `ICoreWebView2` で始まる名前が 443 個、うち handler が 89 個ある。試作は、関数ポインターと `[UnmanagedCallersOnly]` の handler で自分で宣言し、7 つのインターフェイス、429 行で足りた。Microsoft の公式の NativeAOT の対応は検索で見つからず、WebView2Feedback の issue の一覧は読んでいない。Avalonia も包みを使わず COM を直に呼ぶ。設計書 §5.0.6 の 11）
   - ローダーを C# で書き直す（公式のローダーのソースは無く、書き直した例の jchv/OpenWebView2Loader@fb3a1687 は文書に無い `EmbeddedBrowserWebView.dll` の出口を呼ぶ（`Source/WebView2Loader.cpp` 633〜665 行目）。ランタイムの更新で壊れうる）
   - XylemUI の中で AccessKit の根を包む provider を持つ（根の provider は外に出ない作りで、`accesskit_windows` 0.35.1 の `adapters/windows/src/adapter.rs` 618〜626 行目。`WM_GETOBJECT` の答え方から書き直し、AccessKit を上げるたびに確かめる。同じ問題は macOS にもある、AccessKit の issue #859）
+
+## XylemUI Gallery の作り（行 G1、Issue #1795）
+
+Decision（2026-12-23 にオーナーが決定、[Issue #1795 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1795#issuecomment-8001030936) ほか。設計書 §13.3「G1 の実装の Grill」）:
+  見本のコードは動いているコードそのものをビルドの時に取り出す。実行ファイルの最初の大きさを記録して守る。一覧の行のボタンはマウスかフォーカスの間だけ見せ、見えない間は押せず支援技術にも出さない。検索の欄はタイトルバーに置き、Ctrl+F で入る。テーマはアプリ全体を設定で、1 つのページの見本だけを見出しのボタンで替える。日本語と英語を再起動せずに替える。アプリ全体の向きを右から左に替えられる。NativeAOT の単一の exe を GitHub の Releases に置き、署名しない（[コメント 8014499899](https://github.com/YUKIKEDA/XylemUI/issues/1795#issuecomment-8014499899)）。フォーカスで見せる行のボタンは、見えない間も Tab の順に残す（[コメント 8014500308](https://github.com/YUKIKEDA/XylemUI/issues/1795#issuecomment-8014500308)）。選んだテーマと言語を覚え、次に開いた時もそれで始める（[コメント 8014805856](https://github.com/YUKIKEDA/XylemUI/issues/1795#issuecomment-8014805856)）。ホームに「最近見た見本」と「お気に入り」を置く（[コメント 8014911975](https://github.com/YUKIKEDA/XylemUI/issues/1795#issuecomment-8014911975)）。
+
+  2 巡目（PR #1821 の提案、[コメント 8016692788](https://github.com/YUKIKEDA/XylemUI/issues/1795#issuecomment-8016692788)〜[8016786072](https://github.com/YUKIKEDA/XylemUI/issues/1795#issuecomment-8016786072)）: 左に組ごとのナビゲーション、右にページを置く。見本のコードは畳んでおく。検索で候補を選ばずに Enter を押すと結果のページを開く。見本だけのテーマは、ページを離れると戻す。右から左は言語と別に切り替える。お気に入りは星のボタンで付け外し、最近見た見本は 8 件まで。行に乗っている間だけ見せるボタンは、状態の見た目の `Visibility?` で書く。設定のファイルが壊れていたら、読めない欄だけを黙って既定にして始める。終わりの条件に、タッチとペンの実機の確認を入れる。
+Reason:
+  見本帳の役は、部品を試すことと、正しい書き方の見本になること（§13.3「役割」）である。手で書き写したコードは動くコードとずれる。タイトルバーの検索は、ナビゲーションを畳んでも使える（WinUI Gallery の `MainWindow.xaml` 24〜62 行目）。見本だけのテーマは、周りと違うテーマで部品を見比べられる（WinUI Gallery の `ItemPage.xaml.cs` 160〜181 行目）。言語と向きの切り替えは、部品の訳と右から左の見た目を 1 か所で確かめられる。
+
+Rejected:
+  - 見本のコードを別に手で書いた文字で持つ。動くコードとずれても気づけない
+  - 大きさをほかの見本帳と比べて目標にする。入っている部品と画像が枠組みごとに違う。比較は中身をそろえた M1a の場面でする
+  - 行のボタンをマウスの間だけ見せる。キーボードで動く人がボタンに届かない
+  - 見えない行のボタンを Tab の順から外す。次の行から Shift+Tab で戻ると、前の行のボタンを飛ばす。Fluent v9 の表の行のボタンも `opacity` で隠すだけで、Tab で届く（`useTableCellActionsStyles.styles.ts` 21・26 行目）
+  - テーマと言語を覚えず、毎回既定で始める。使う人が開くたびに選び直す。WinUI Gallery はテーマを保存する（`Helpers/ThemeHelper.cs` 63・69 行目）
+  - ホームを 12 の組のタイルだけにする（よく試す部品へ毎回ナビゲーションをたどる。WinUI Gallery のホームは両方を持つ、`Pages/HomePage.xaml` 70〜106 行目）
+  - MSIX にして Microsoft Store で配る（WinUI Gallery の形の 1 つ、`WinUIGallery.csproj` 46〜57 行目）。XylemUI の配布の要件は単一のバイナリで、アプリの作り手が受け取る物と同じ形で試せない
+  - 検索の欄を左のナビゲーションの上に置く（Avalonia の ControlCatalog、`MainView.xaml` 170〜182 行目）。ナビゲーションを畳むと見えない
+  - テーマをアプリ全体の 1 つだけにする（flutter/samples の `material_3_demo`、`home.dart` 141〜148 行目）。周りと違うテーマで見本を見比べられない
+  - 言語を OS に従うだけにする（WinUI Gallery の形）。訳とロケールが替わった時の整形し直しを、Gallery で試せない
+  - 右から左の切り替えを持たない（WinUI Gallery の形）。右から左の見た目のずれを、部品ごとに 1 か所で見つけられない
+  - ナビゲーションに部品を 1 つずつ並べる（12 の組の中で部品を探せない。WinUI Gallery も組ごとに畳む）
+  - 見本のコードを最初から開いて見せる（見本がページの下へ押し出され、見比べにくい。WinUI Gallery も「Source code」を畳む）
+  - 検索の Enter で、最初の候補のページを開く（打った文字で何が見つかったかが分からない。WinUI Gallery は結果のページを開く）
+  - 見本だけのテーマを、ページを離れても残す（ほかのページの見本が、使う人の選んだテーマと違って見える）
+  - 右から左を言語から決める（日本語と英語はどちらも左から右で、右から左を試せない）
+  - 最近見た見本の数を決めず、全部を並べる（ホームが長くなり、組のタイルが下へ押し出される）
+  - 行のボタンを見せる専用の口を作る（GPUI の `visible_on_hover` の形。状態の見た目に足せば、グループの見た目と同じ道で書ける）
+  - 設定のファイルが壊れていたら、誤りを出す（使う人には直せず、開くたびに出る）
+  - 終わりの条件から、タッチとペンの実機の確認を外す（画面の外のテストでは、実機の指とペンの動きを確かめられない）
+
+---
 
 ## 編集できる表の操作（行 DG1、Issue #1822）
 
@@ -5164,3 +5232,38 @@ Rejected:
   - 拡大のキーを付けず、アプリがボタンを置く（WinUI の `ScrollView` の形。2 本の指の操作に、1 本やキーの代わりが無くなる。WCAG 2.5.1・2.1.1）
   - XylemUI が AccessKit を直して同梱し、UIA の Zoom を今出す（同梱の AccessKit に拡大の操作も Transform のパターンも無い。直すには Rust のツールチェーンが要り、release の zip から取る今の決定、設計書 §4 の「取り込み方」を変える）
   - タッチパッドのピンチの倍率と角度に `PointerInput` の欄を足す（72 バイトになり、NativeAOT のコピーが Memmove の呼び出しになる。`docs/benchmarks/i1a-touch-pen.md`）
+
+---
+
+## コードの欄と Markdown の表示の操作（行 DV1、Issue #1841）
+
+Decision（2026-12-23 にオーナーが決定、[Issue #1841 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1841#issuecomment-8014119146) ほか 7 つ。設計書 §13.1「文書とコードの表示」）:
+  色分けは、アプリが 1 行ずつ渡す形で書く。コードの欄の Tab は字下げで、Ctrl+M で切り替える。検索の欄は部品が持つ。文書の Ctrl+C は見えている文字を写す。Markdown は Markdig で読み、よく使う HTML のタグだけを効かせる。20 MB か 30 万行を超えたら色分けをやめる。コピーのボタンは乗せた時だけ出す。
+
+Reason:
+  1 行ずつなら、1 打の後に計算し直すのは、状態が元に戻る行までで済む。検索やコピーを部品が持てば、アプリごとに作り直さない。CommonMark の細かい決まりを自分で追わずに済み、Markdig の型を公開の API に出さないので後で替えられる。
+
+Rejected:
+  - 色分けを全体を 1 度に渡す形（zed の形）。1 打ごとに全体を読む道具が要る。文法の全体を読む口は行 CE1 で別に決める
+  - コードの欄でも Tab で次の部品へ移る。字下げに別のキーが要り、コードを書く人の手が止まる
+  - 検索の欄をアプリに任せる。見つけた所の印と件数を、アプリごとに作ることになる
+  - Ctrl+C で元の Markdown を写す。見えていない記号が貼られる。右クリックの別の命令で写せる
+  - Markdown の読み取りを自分で書く。仕様の例だけで 652 個あり、表などの追加の記法も保守し続ける
+  - HTML のタグを全部、文字のまま見せる。普通の readme が崩れて見える
+  - どの大きさでも色を付ける。末尾の色は、そこまでの全部の行を計算し終えるまで出ない
+  - コピーのボタンをいつも出す。短いコードの右端に重なる
+
+Decision（2026-12-24 にオーナーが決定、[PR #1859 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1859#issuecomment-8018335735) ほか 7 つ。設計書 §13.1「文書とコードの表示」）:
+  部品の名前は `CodeField` と `DocumentView`、Markdown を読む機能は別のパッケージ `XylemUI.Markdown` に入れる。長い行は既定で折り返さず横にスクロールし、10,000 文字の先は描かずに「…」を出す。行番号は既定で出す。文書のリンクは、既定では Web とメールだけを開く。段落の間は改行 1 つで写す。画像はアプリが渡す。
+
+Reason:
+  Markdown を使わないアプリに Markdig への依存が付かない。外から来た文書を開いただけでは、外と通信せず、手元のファイルやほかのアプリも開かない。長い行と行番号の既定は zed と同じで、アプリが変えられる。
+
+Rejected:
+  - Markdown を今の XylemUI の中に入れる。使わないアプリにも依存が付く
+  - 長い行を既定で折り返す。zed と VS Code の既定と違う
+  - 10,000 文字を超えた行も全部描く。圧縮した JSON の 1 行で描画が重くなる
+  - リンクを何も開かない、またはすべて開く。前は、普通のリンクにもアプリのコードが要る。後は、文書が手元のファイルやほかのアプリを開ける
+  - 段落の間に空の行を入れて写す。貼った文字に空の行が増える
+  - 部品が画像を自分で読む。文書を開いただけで外と通信する
+  - `CodeEditor` と `MarkdownView` の名前。`CodeEditor` は、行 CE1 の本格的なコードエディタとぶつかる
