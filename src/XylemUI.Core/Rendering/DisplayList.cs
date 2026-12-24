@@ -62,6 +62,7 @@ public sealed partial class DisplayList
     private long _brushFrame;
     private int _usedShapes;
     private int _brushCount;
+    private int _brushRows;
     private int _usedCurves;
 
     // The opacity groups (row R4c): how many are pushed and not popped (alpha 1 included), how many of those are recorded (alpha
@@ -189,6 +190,7 @@ public sealed partial class DisplayList
         _pendingCount = 0;
         _usedShapes = 0;
         _brushCount = 0;
+        _brushRows = 0;
         _usedCurves = 0;
         _usedImages = 0;
         _textPaintCount = 0;
@@ -1136,6 +1138,12 @@ public sealed partial class DisplayList
     /// <summary>Gets the record of each Shape and Shadow command.</summary>
     internal ReadOnlySpan<ShapeRecord> Shapes => _shapeStreams is null ? default : _shapeStreams.Records.AsSpan(0, _usedShapes);
 
+    /// <summary>
+    /// Gets the rows the renderer writes for <see cref="Brushes"/>: 2 for each brush and 2 for each of its stops, counted as the
+    /// brushes are added, so that the renderer grows its buffer without walking them.
+    /// </summary>
+    internal int BrushRowCount => _brushRows;
+
     /// <summary>Gets the gradients of the list, in the order of their first use.</summary>
     internal ReadOnlySpan<GradientBrush> Brushes => _shapeStreams is null ? default : _shapeStreams.Brushes.AsSpan(0, _brushCount);
 
@@ -1587,6 +1595,7 @@ public sealed partial class DisplayList
         brush.ListFrame = _brushFrame;
         brush.ListIndex = _brushCount;
         streams.Brushes[_brushCount] = brush;
+        _brushRows += 2 + (2 * brush.Stops.Length);
         return _brushCount++;
     }
 

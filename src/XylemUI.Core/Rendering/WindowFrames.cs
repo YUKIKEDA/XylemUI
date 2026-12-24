@@ -360,12 +360,17 @@ internal sealed partial class WindowFrames
             return;
         }
 
-        _target.Present();
-        _scheduler.FramePresented();
-        PresentCount++;
+        // A frame the target could not hold (a GPU buffer over its limit) is not presented: the window keeps its last picture, and
+        // its animated images ask for no next frame, which would be dropped too (design §5.0.2, "インスタンスのバッファの上限").
+        if (!_target.DroppedLastDraw)
+        {
+            _target.Present();
+            _scheduler.FramePresented();
+            PresentCount++;
 
-        // The animated images this frame drew ask for their next frames (design §5.0.4, "How it advances").
-        _tree.CachedImages.FrameEnded();
+            // The animated images this frame drew ask for their next frames (design §5.0.4, "How it advances").
+            _tree.CachedImages.FrameEnded();
+        }
 
         // The hit regions changed: a pointer that did not move may be over other nodes now (design §7, "Pointer input").
         Input?.Rehit();
