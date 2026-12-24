@@ -215,13 +215,26 @@ internal static class Invalidation
     internal static void MarkMaterialized(UiTree tree, NodeHandle box)
     {
         MarkChildrenChanged(tree, box);
+
+        // A box with no request of its own (its boundary is an ancestor) has nothing to raise: the list is searched only for a box
+        // whose mark says it holds one, which it holds once (Issue #1558, PR #1571's review).
+        if (!tree.Nodes.GetRef(box).Dirty.LayoutQueued)
+        {
+            return;
+        }
+
         Span<LayoutRequest> roots = CollectionsMarshal.AsSpan(tree.LayoutRoots);
         for (int i = 0; i < roots.Length; i++)
         {
             ref LayoutRequest request = ref roots[i];
-            if (request.Node == box && request.Reason < LayoutReason.MaterializationChanged)
+            if (request.Node == box)
             {
-                request.Reason = LayoutReason.MaterializationChanged;
+                if (request.Reason < LayoutReason.MaterializationChanged)
+                {
+                    request.Reason = LayoutReason.MaterializationChanged;
+                }
+
+                return;
             }
         }
     }
@@ -324,7 +337,11 @@ internal static class Invalidation
     /// <returns><see langword="true"/> if <paramref name="node"/> is a layout boundary for a change inside it; otherwise, <see langword="false"/>.</returns>
     public static bool IsLayoutBoundaryForInvalidation(UiTree tree, in UiNode node) =>
         node.Layout.Style.Hidden
-        || ((node.Layout.Style.IsStructuralBoundary || node.Layout.CachedComputedBoundary) && !ContentReadByParent(tree, in node));
+        || (
+            !node.Layout.IsSubgrid
+            && (node.Layout.Style.IsStructuralBoundary || node.Layout.CachedComputedBoundary)
+            && !ContentReadByParent(tree, in node)
+        );
 
     /// <summary>
     /// Returns a value indicating whether the parent of <paramref name="node"/> read its content (a measuring run or a

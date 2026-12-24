@@ -55,6 +55,14 @@ internal struct LayoutState
     public bool IsPlainGridItem;
 
     /// <summary>
+    /// The node is a grid with an axis that uses its parent grid's tracks (<see cref="LayoutStyle.IsSubgrid"/>, P02f2), kept when
+    /// the style is set. Its results depend on the parent's tracks, not on its input alone: it keeps no layout entry, its
+    /// measurements live only while the shared tracks keep their sizes in one run of the parent, and it is never a layout
+    /// boundary (design §3.3, "The shape of P02f2").
+    /// </summary>
+    public bool IsSubgrid;
+
+    /// <summary>
     /// Whether a leaf's content in its last committed layout is larger than its content box, so that its scrollable overflow
     /// (<see cref="MeasureCache.ContentRight"/>) goes past its box (design §3.4.1). A leaf whose content fits writes nothing there:
     /// writing every leaf's edges made the first layout of row L2's scene about 7 % slower (row V2).

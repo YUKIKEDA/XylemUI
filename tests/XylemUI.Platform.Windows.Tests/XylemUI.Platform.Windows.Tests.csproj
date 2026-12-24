@@ -5,6 +5,8 @@
     <RootNamespace>XylemUI.Platform.Windows.Tests</RootNamespace>
     <!-- Tests call the window procedure through TerraFX's SendMessageW. -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- The allocation tests measure under JIT; tiered compilation adds one-off allocations (.cursor/rules/bench.mdc). -->
+    <TieredCompilation>false</TieredCompilation>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\XylemUI.Platform.Windows\XylemUI.Platform.Windows.csproj" />

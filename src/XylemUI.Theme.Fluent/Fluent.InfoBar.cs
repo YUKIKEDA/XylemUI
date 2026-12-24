@@ -16,6 +16,11 @@ public static partial class Fluent
     // 19): a space of body1, about a quarter of its size.
     private const float MessageBarTitleSpace = 4;
 
+    // The spaces of Fluent v9's message bar: spacingHorizontalM at the start; and while it is wrapped, spacingVerticalMNudge above it and
+    // above the actions, and spacingVerticalS below, which its bottomReflowSpacer keeps with no actions (useMessageBarStyles.styles.ts
+    // lines 20, 38 to 41, and 44 to 60; useMessageBarActionsStyles.styles.ts lines 28 to 35).
+    private static readonly ThemeLayout.BarWrapSpacing MessageBarSpacing = new(Start: 12, Top: 10, AboveActions: 10, Bottom: 8);
+
     /// <summary>
     /// Makes an info bar (<see cref="Primitive.InfoBar"/>) drawn as Fluent v9's MessageBar (design §13.1, "Theme"): a box with a
     /// border of 1 and the corners borderRadiusMedium, at least 36 high, on colorNeutralBackground3 with colorNeutralStroke1 for an
@@ -42,55 +47,63 @@ public static partial class Fluent
         return Primitive.InfoBar(isOpen, content, new InfoBarOptions { Panel = parts => MessageBarPanel(theme, parts) });
     }
 
-    // The message bar's panel: the icon, the text and the action in a row that wraps, and the close button.
+    // The message bar's panel: the icon, the title and the message, the action, and the close button; on one line while they fit, and
+    // with the message below the title and the action below both when they do not (Fluent v9's singleline and multiline layouts; the
+    // message on a line of its own is the owner's decision, design §13.1, and WinUI's InfoBarPanel.cpp lines 93 to 110).
     private static Element MessageBarPanel(IReadOnlySignal<FluentTheme> theme, InfoBarParts parts)
     {
         Element icon = Elements.Box(Primitive.Icon(SeverityIcon(parts.Severity), MessageBarIconSize)).Padding(0, 0, 8, 0);
         Element body = parts.Message is { } message ? Elements.Row(parts.Title, message) : Elements.Row(parts.Title);
-        _ = ThemeLayout.WrapRow(body.Gap(MessageBarTitleSpace)).Padding(0, 0, 12, 0);
-        Element text = ThemeLayout.Grow(body);
-        Element inner;
-        if (parts.Action is { } action)
-        {
-            Element actions = ThemeLayout.Grow(Elements.Row(action).JustifyContent(JustifyContent.FlexEnd).Padding(0, 0, 12, 0));
-            inner = Elements.Row(text, actions).AlignItems(AlignItems.Center);
-            _ = ThemeLayout.WrapRow(inner);
-        }
-        else
-        {
-            inner = Elements.Row(text).AlignItems(AlignItems.Center);
-        }
 
-        Element row = parts.CloseButton is { } close
-            ? Elements.Row(icon, ThemeLayout.Grow(inner), Elements.Box(DressCloseButton(theme, close)).Padding(0, 0, 12, 0))
-            : Elements.Row(icon, ThemeLayout.Grow(inner));
-        _ = row.AlignItems(AlignItems.Center).MinHeight(MessageBarMinHeight).Padding(12, 0, 0, 0);
+        // The space after the title is a character in Fluent v9 (useMessageBarTitleStyles.styles.ts line 18), so there is none between
+        // the lines when the message goes below the title.
+        _ = ThemeLayout.WrapRow(ThemeLayout.ColumnGap(body, MessageBarTitleSpace)).Padding(0, 0, 12, 0);
+        Element? held = parts.Action is { } action ? Elements.Box(action) : null;
+        Element? actions = held is { } box ? Elements.Row(box).JustifyContent(JustifyContent.FlexEnd).Padding(0, 0, 12, 0) : null;
+        Element? end = parts.CloseButton is { } close ? Elements.Box(DressCloseButton(theme, close)).Padding(0, 0, 12, 0) : null;
+        Element row = (actions, end) switch
+        {
+            ({ } a, { } e) => Elements.Row(icon, body, a, e),
+            ({ } a, null) => Elements.Row(icon, body, a),
+            (null, { } e) => Elements.Row(icon, body, e),
+            _ => Elements.Row(icon, body),
+        };
+        _ = row.MinHeight(MessageBarMinHeight);
+
+        // The bar's width and the action's size are what can change whether one line holds the parts. The size is read from a box around
+        // the action: its row is as wide as the bar while it is wrapped, and the action may have a size state of the app's.
+        var wrap = new ThemeLayout.BarWrap(row, icon, body, actions, end, MessageBarSpacing);
+        var size = new LayoutSizeState();
+        var actionSize = new LayoutSizeState();
+        _ = row.LayoutSize(size);
+        _ = held?.LayoutSize(actionSize);
+        _ = Effect.Create(() =>
+        {
+            _ = actionSize.Size.Get();
+            if (size.Size.Get().Width is > 0 and float width)
+            {
+                wrap.Fit(width);
+            }
+        });
         Element title = parts.Title;
 
-        // The border's width is set only when the theme's changes: setting a layout value again, though equal, writes a new style.
-        float borderWidth = -1;
         _ = Effect.Create(() =>
         {
             FluentTheme t = theme.Get();
             FluentColors c = t.Colors;
             FluentTextStyle body1 = t.Typography.Body1;
             FluentTextStyle strong = t.Typography.Body1Strong;
-            (Color back, Color border, Color glyph) = parts.Severity switch
+            (Color back, Color border) = parts.Severity switch
             {
-                InfoSeverity.Success => (c.ColorStatusSuccessBackground1, c.ColorStatusSuccessBorder1, c.ColorStatusSuccessForeground1),
-                InfoSeverity.Warning => (c.ColorStatusWarningBackground1, c.ColorStatusWarningBorder1, c.ColorStatusWarningForeground3),
-                InfoSeverity.Error => (c.ColorStatusDangerBackground1, c.ColorStatusDangerBorder1, c.ColorStatusDangerForeground1),
-                _ => (c.ColorNeutralBackground3, c.ColorNeutralStroke1, c.ColorNeutralForeground3),
+                InfoSeverity.Success => (c.ColorStatusSuccessBackground1, c.ColorStatusSuccessBorder1),
+                InfoSeverity.Warning => (c.ColorStatusWarningBackground1, c.ColorStatusWarningBorder1),
+                InfoSeverity.Error => (c.ColorStatusDangerBackground1, c.ColorStatusDangerBorder1),
+                _ => (c.ColorNeutralBackground3, c.ColorNeutralStroke1),
             };
-            float width = t.Sizes.StrokeWidths.StrokeWidthThin;
-            if (width != borderWidth)
-            {
-                borderWidth = width;
-                _ = row.Border(width, border);
-            }
+            Color glyph = SeverityGlyphColor(c, parts.Severity);
+            _ = row.Border(t.Sizes.StrokeWidths.StrokeWidthThin, border);
 
             _ = row.Background(back)
-                .BorderPaint(border)
                 .CornerRadius(t.Radii.BorderRadiusMedium)
                 .Foreground(c.ColorNeutralForeground1)
                 .FontWeight(body1.Weight)

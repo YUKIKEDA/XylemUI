@@ -120,8 +120,8 @@ public static partial class Fluent
     // The look of a check box or a radio (useCheckboxStyles.styles.ts and useRadioStyles.styles.ts): the box (or ring) in a place
     // with the margin spacingVerticalS and spacingHorizontalS, the label's padding spacingVerticalS and spacingHorizontalS with
     // spacingHorizontalXS on the box's side, less half the label's line beyond the box on the top and the bottom (Fluent's negative
-    // margin), and its text Body1. The colors are written at each run, which allocates nothing; the layout's values only when they
-    // change, as SwitchDress does. The box's hovered and pressed looks follow the whole part's hover and press, the label's too, as
+    // margin), and its text Body1. The colors and the layout's values are written at each run, which allocates nothing: a layout
+    // value equal to the one there changes nothing (design §2.13). The box's hovered and pressed looks follow the whole part's hover and press, the label's too, as
     // Fluent's root :hover and :active write them (useCheckboxStyles.styles.ts lines 39 to 80, useRadioStyles.styles.ts lines 61 to
     // 110): the root is a state group's mark (design §2.13, "親の状態に従う子の見た目"). The mark is drawn by the box's draw function,
     // which reads the root's pseudo-states.
@@ -145,12 +145,6 @@ public static partial class Fluent
 
         // The value drawn: true, false, or null for mixed.
         private bool? _value;
-        private bool _laid;
-        private float _laidX;
-        private float _laidY;
-        private float _laidXs;
-        private float _laidLine;
-        private float _laidStroke;
 
         public CheckDress(Element content, bool large, bool circular, bool radio, CheckStyle? style)
         {
@@ -204,7 +198,6 @@ public static partial class Fluent
             Paint background = appBackground ?? looks.Background;
             Paint border = appBorder ?? looks.Border;
             _ = _box.Background(background)
-                .BorderPaint(border)
                 .CornerRadius(_circular ? theme.Radii.BorderRadiusCircular : theme.Radii.BorderRadiusSmall)
                 .GroupHovered(_group, style?.Hovered ?? Keep(looks.Hovered, appBackground, appBorder))
                 .GroupPressed(_group, style?.Pressed ?? Keep(looks.Pressed, appBackground, appBorder))
@@ -213,21 +206,13 @@ public static partial class Fluent
             float x = spacing.SpacingHorizontalS;
             float y = spacing.SpacingVerticalS;
             float xs = spacing.SpacingHorizontalXS;
-            if (!_laid || _laidX != x || _laidY != y || _laidXs != xs || _laidLine != text.LineHeight)
-            {
-                // The label's line is centered on the box: Fluent's margin of half the box less half the line on each side.
-                float side = _large ? 20 : 16;
-                float down = Math.Max(0, y + ((side - text.LineHeight) / 2));
-                _ = _place.Padding(x, y);
-                _ = _label.Padding(xs, down, x, down);
-            }
 
-            if (!_laid || _laidStroke != stroke)
-            {
-                _ = _box.Border(stroke, border);
-            }
-
-            (_laid, _laidX, _laidY, _laidXs, _laidLine, _laidStroke) = (true, x, y, xs, text.LineHeight, stroke);
+            // The label's line is centered on the box: Fluent's margin of half the box less half the line on each side.
+            float side = _large ? 20 : 16;
+            float down = Math.Max(0, y + ((side - text.LineHeight) / 2));
+            _ = _place.Padding(x, y);
+            _ = _label.Padding(xs, down, x, down);
+            _ = _box.Border(stroke, border);
 
             // The mark: the box is drawn again when its draw function changes.
             if (!ReferenceEquals(theme, _theme) || value != _value)

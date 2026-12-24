@@ -99,11 +99,13 @@ public sealed class FluentCandidatesTests
     ///
     /// Steps:
     /// - Focus the field, press Shift, and type "ap"; read the surface, the list's most height, the rows' and options' looks, and the selected
-    ///   row's ring. Click the field; read the ring. Press Shift and type "r"; read the ring.
+    ///   row's ring. Click the field; read the ring. Press Down, which the keymap takes; read the ring. Click the field again; press
+    ///   Shift and type "r"; read the ring.
     ///
     /// Expected:
     /// - colorNeutralBackground1, corners 4, width 160; 374; each row a border of 1 above and below, each option padding 8, 6, 8, 6,
-    ///   corners 4, 14 of 20, colorNeutralForeground1, the hover and press backgrounds; the ring; none; the ring.
+    ///   corners 4, 14 of 20, colorNeutralForeground1, the hover and press backgrounds; the ring; none; the ring; the
+    ///   ring.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -150,6 +152,11 @@ public sealed class FluentCandidatesTests
         app.Pointer.Click(field);
         _ = app.PumpAndSettle();
         InnerRing? pressed = SelectedRing(app, rows[0]);
+        _ = app.Keyboard.Press(Key.Down);
+        _ = app.PumpAndSettle();
+        InnerRing? moved = SelectedRing(app, rows[0]);
+        app.Pointer.Click(field);
+        _ = app.PumpAndSettle();
         _ = app.Keyboard.Press(Key.LeftShift);
         _ = app.Keyboard.Type("r");
         _ = app.PumpAndSettle();
@@ -171,8 +178,44 @@ public sealed class FluentCandidatesTests
             );
         });
         Assert.True(hovered);
-        Assert.Equal(((InnerRing?)ring, (InnerRing?)null), (typed, pressed));
+        Assert.Equal(((InnerRing?)ring, (InnerRing?)null, (InnerRing?)ring), (typed, pressed, moved));
         Assert.Equal(ring, SelectedRing(app, Shown(app)[0]));
+    }
+
+    /// <summary>
+    /// The border that makes the gap between the rows has no color in high contrast either, where colorTransparentStroke is the
+    /// window's text color and its corners would show as arcs (Issue #1598).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app, in Windows' black high-contrast theme, of a Fluent auto-complete field of four fruits.
+    ///
+    /// Steps:
+    /// - Focus the field and type "a"; read the border's paint of each row, and the surface's.
+    ///
+    /// Expected:
+    /// - Transparent on every row; colorTransparentStroke, the window's text color, on the surface.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task CandidateList_HighContrast_DrawsNoBorderOnTheRows()
+    {
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+                Column(
+                    Fluent.AutoComplete(Signal.Create(string.Empty), Signal.Create<IReadOnlyList<string>>(Fruits), Item, static s => s).Width(200)
+                ),
+            Options(new SystemAppearance(ColorScheme.Dark, true, null, Black))
+        );
+        _ = app.PumpAndSettle();
+        _ = app.Focus(app.FindByRole(SemanticsRole.ComboBox)[0]);
+        _ = app.Keyboard.Type("a");
+        _ = app.PumpAndSettle();
+        Element[] rows = Shown(app);
+
+        Assert.NotEmpty(rows);
+        Assert.All(rows, row => Assert.Equal((Paint?)default(Color), VisualOf(app, row.Node).BorderPaint));
+        Assert.Equal((Paint?)Black.WindowText, VisualOf(app, Surface(app)).BorderPaint);
     }
 
     /// <summary>
@@ -304,6 +347,43 @@ public sealed class FluentCandidatesTests
         Assert.All(buttons, b => Assert.Equal((Color?)c.ColorNeutralStrokeAccessible, VisualOf(app, b).Foreground));
         Assert.Equal([16f, 24f], buttons.Select(b => app.Tree.GetRect(First(app, b)).Width));
         Assert.Equal(buttons[1], app.Find("open").Node);
+    }
+
+    /// <summary>
+    /// A large auto-complete field in Compact is 24 high as the others, though its chevron of 24 is higher than the room inside its
+    /// border.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app, light, in Compact, of a large Fluent auto-complete field with the open button.
+    ///
+    /// Steps:
+    /// - Read the field's height, its chevron's width, and the middles of both.
+    ///
+    /// Expected:
+    /// - 24 and 24, and the same middle.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task AutoComplete_LargeInCompact_KeepsItsHeightAroundTheChevron()
+    {
+        Element field = default;
+        IReadOnlySignal<IReadOnlyList<string>> items = Signal.Create<IReadOnlyList<string>>(Fruits);
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+            {
+                FluentTheme.RequestForWindow(Signal.Create(FluentTheme.Create(ThemeVariant.Light, Density.Compact, null)));
+                var options = new AutoCompleteOptions<string> { DropDownButton = true };
+                return Column(field = Fluent.AutoComplete(Signal.Create(string.Empty), items, Item, static s => s, options, size: InputSize.Large));
+            },
+            Options(Light)
+        );
+        _ = app.PumpAndSettle();
+        NodeHandle button = app.Tree.Nodes.GetRef(field.Node).LastChild;
+        Rect icon = app.Tree.GetRect(First(app, button));
+
+        Assert.Equal((24f, 24f), (app.Tree.GetRect(field.Node).Height, icon.Width));
+        Assert.Equal(app.CenterOf(field).Y, app.CenterOf(new Element(app.Tree, First(app, button))).Y);
     }
 
     /// <summary>

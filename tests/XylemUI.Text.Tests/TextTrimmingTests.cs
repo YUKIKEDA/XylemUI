@@ -123,6 +123,47 @@ public sealed class TextTrimmingTests(UiThreadFixture ui) : IDisposable
         });
 
     /// <summary>
+    /// A text that ends with a hard line break, on one line at End, hides only the line of no characters after the break: it shows
+    /// the first line with no ellipsis and is not trimmed (design §4.1, "Wrapping"). With two lines, both are shown.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A text "nnn\n" with all the room it wants, trimmed at End on 1 line and on 2 lines, in a column.
+    ///
+    /// Steps:
+    /// - Lay them out; read their glyphs, their lines, and whether they are trimmed.
+    ///
+    /// Expected:
+    /// - On 1 line: one line with no ellipsis, nothing hidden, the leaf not trimmed. On 2 lines: two lines, the second of no characters,
+    ///   nothing hidden.
+    /// </remarks>
+    [Fact]
+    public void FinalHardBreak_HidingOnlyTheEmptyLine_IsNotTrimmed() =>
+        ui.Invoke(() =>
+        {
+            using var scene = new TextScene(_font);
+            Element one = default;
+            Element two = default;
+            scene.Mount(() =>
+                Column(
+                    one = Elements.Text("nnn\n").TextTrimming(TextTrimming.End),
+                    two = Elements.Text("nnn\n").TextTrimming(TextTrimming.End, 2)
+                )
+            );
+            scene.Draw();
+            TextLeaf leaf = scene.Leaf(one);
+            LineBreakEntry entry = Committed(leaf);
+            LineBreakEntry both = Committed(scene.Leaf(two));
+
+            Assert.DoesNotContain("…", Shown(leaf, entry), StringComparison.Ordinal);
+            Assert.Equal(1, entry.Layout.Lines.Length);
+            Assert.False(entry.Trim.Trimmed);
+            Assert.False(leaf.IsTrimmed);
+            Assert.Equal(2, both.Layout.Lines.Length);
+            Assert.False(both.Trim.Trimmed);
+        });
+
+    /// <summary>
     /// End with more lines wraps, shows the lines up to the limit, and cuts the last before the ellipsis when lines are hidden
     /// after it; the lines before it stay whole. Lines that fit the limit are not trimmed.
     /// </summary>
@@ -239,7 +280,7 @@ public sealed class TextTrimmingTests(UiThreadFixture ui) : IDisposable
             LineBreakEntry entry = Committed(scene.Leaf(joined));
             ReadOnlySpan<LaidGlyph> glyphs = entry.Layout.Glyphs;
 
-            Assert.Single(entry.Layout.Lines.ToArray());
+            Assert.Equal(1, entry.Layout.Lines.Length);
             Assert.False(entry.Trim.Trimmed);
             Assert.Equal(Round((4 * N) + Space), Round(scene.Tree.GetRect(joined.Node).Width));
             float breaks = 0;

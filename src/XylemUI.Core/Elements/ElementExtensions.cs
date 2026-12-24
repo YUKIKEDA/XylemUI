@@ -18,8 +18,12 @@ public static partial class ElementExtensions
     /// <returns>The same node, for the next call of the chain.</returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="width"/> is negative or not a finite number.</exception>
     [UiThreadOnly]
-    public static Element Width(this Element element, float width) =>
-        Layout(element, style => style with { Width = Length.Px(Check(width, nameof(width))) });
+    public static Element Width(this Element element, float width)
+    {
+        Length value = Length.Px(Check(width, nameof(width)));
+        ref readonly LayoutStyle style = ref StyleOf(element, out UiTree tree);
+        return style.Width.Equals(value) ? element : Write(element, tree, style with { Width = value });
+    }
 
     /// <summary>
     /// Sets the height of the node's border box.
@@ -29,8 +33,12 @@ public static partial class ElementExtensions
     /// <returns>The same node, for the next call of the chain.</returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="height"/> is negative or not a finite number.</exception>
     [UiThreadOnly]
-    public static Element Height(this Element element, float height) =>
-        Layout(element, style => style with { Height = Length.Px(Check(height, nameof(height))) });
+    public static Element Height(this Element element, float height)
+    {
+        Length value = Length.Px(Check(height, nameof(height)));
+        ref readonly LayoutStyle style = ref StyleOf(element, out UiTree tree);
+        return style.Height.Equals(value) ? element : Write(element, tree, style with { Height = value });
+    }
 
     /// <summary>
     /// Sets the width of the node's border box as a fraction of the width of its parent's content box, as a CSS percentage
@@ -43,8 +51,12 @@ public static partial class ElementExtensions
     /// <returns>The same node, for the next call of the chain.</returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="fraction"/> is negative or not a finite number.</exception>
     [UiThreadOnly]
-    public static Element WidthFraction(this Element element, float fraction) =>
-        Layout(element, style => style with { Width = Length.Percent(Check(fraction, nameof(fraction))) });
+    public static Element WidthFraction(this Element element, float fraction)
+    {
+        Length value = Length.Percent(Check(fraction, nameof(fraction)));
+        ref readonly LayoutStyle style = ref StyleOf(element, out UiTree tree);
+        return style.Width.Equals(value) ? element : Write(element, tree, style with { Width = value });
+    }
 
     /// <summary>
     /// Sets the height of the node's border box as a fraction of the height of its parent's content box, as a CSS percentage
@@ -57,8 +69,12 @@ public static partial class ElementExtensions
     /// <returns>The same node, for the next call of the chain.</returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="fraction"/> is negative or not a finite number.</exception>
     [UiThreadOnly]
-    public static Element HeightFraction(this Element element, float fraction) =>
-        Layout(element, style => style with { Height = Length.Percent(Check(fraction, nameof(fraction))) });
+    public static Element HeightFraction(this Element element, float fraction)
+    {
+        Length value = Length.Percent(Check(fraction, nameof(fraction)));
+        ref readonly LayoutStyle style = ref StyleOf(element, out UiTree tree);
+        return style.Height.Equals(value) ? element : Write(element, tree, style with { Height = value });
+    }
 
     /// <summary>
     /// Sets the smallest width of the node's border box, as CSS's <c>min-width</c> does (design §2.13, "The component API"): the
@@ -69,8 +85,12 @@ public static partial class ElementExtensions
     /// <returns>The same node, for the next call of the chain.</returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="width"/> is negative or not a finite number.</exception>
     [UiThreadOnly]
-    public static Element MinWidth(this Element element, float width) =>
-        Layout(element, style => style with { MinWidth = Length.Px(Check(width, nameof(width))) });
+    public static Element MinWidth(this Element element, float width)
+    {
+        Length value = Length.Px(Check(width, nameof(width)));
+        ref readonly LayoutStyle style = ref StyleOf(element, out UiTree tree);
+        return style.MinWidth.Equals(value) ? element : Write(element, tree, style with { MinWidth = value });
+    }
 
     /// <summary>
     /// Sets the smallest height of the node's border box, as CSS's <c>min-height</c> does (design §2.13, "The component API"): the
@@ -81,8 +101,12 @@ public static partial class ElementExtensions
     /// <returns>The same node, for the next call of the chain.</returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="height"/> is negative or not a finite number.</exception>
     [UiThreadOnly]
-    public static Element MinHeight(this Element element, float height) =>
-        Layout(element, style => style with { MinHeight = Length.Px(Check(height, nameof(height))) });
+    public static Element MinHeight(this Element element, float height)
+    {
+        Length value = Length.Px(Check(height, nameof(height)));
+        ref readonly LayoutStyle style = ref StyleOf(element, out UiTree tree);
+        return style.MinHeight.Equals(value) ? element : Write(element, tree, style with { MinHeight = value });
+    }
 
     /// <summary>
     /// Sets the largest width of the node's border box, as CSS's <c>max-width</c> does (design §13.1, "The other parts"): the layout
@@ -98,7 +122,8 @@ public static partial class ElementExtensions
     {
         UiThread.VerifyAccess();
         Length value = Length.Px(Check(width, nameof(width)));
-        return Layout(element, style => style with { MaxWidth = value });
+        ref readonly LayoutStyle style = ref StyleOf(element, out UiTree tree);
+        return style.MaxWidth.Equals(value) ? element : Write(element, tree, style with { MaxWidth = value });
     }
 
     /// <summary>
@@ -116,7 +141,8 @@ public static partial class ElementExtensions
     {
         UiThread.VerifyAccess();
         Length value = Length.Px(Check(height, nameof(height)));
-        return Layout(element, style => style with { MaxHeight = value });
+        ref readonly LayoutStyle style = ref StyleOf(element, out UiTree tree);
+        return style.MaxHeight.Equals(value) ? element : Write(element, tree, style with { MaxHeight = value });
     }
 
     /// <summary>
@@ -148,7 +174,9 @@ public static partial class ElementExtensions
         UiThread.VerifyAccess();
         float h = Check(horizontal, nameof(horizontal));
         float v = Check(vertical, nameof(vertical));
-        return Layout(element, style => style with { Padding = EdgeInsets.Px(h, v, h, v) });
+        var value = EdgeInsets.Px(h, v, h, v);
+        ref readonly LayoutStyle style = ref StyleOf(element, out UiTree tree);
+        return style.Padding.Equals(value) ? element : Write(element, tree, style with { Padding = value });
     }
 
     /// <summary>
@@ -169,7 +197,9 @@ public static partial class ElementExtensions
         float t = Check(top, nameof(top));
         float r = Check(right, nameof(right));
         float b = Check(bottom, nameof(bottom));
-        return Layout(element, style => style with { Padding = EdgeInsets.Px(l, t, r, b) });
+        var value = EdgeInsets.Px(l, t, r, b);
+        ref readonly LayoutStyle style = ref StyleOf(element, out UiTree tree);
+        return style.Padding.Equals(value) ? element : Write(element, tree, style with { Padding = value });
     }
 
     /// <summary>
@@ -186,7 +216,9 @@ public static partial class ElementExtensions
     {
         UiThread.VerifyAccess();
         float a = CheckFinite(all, nameof(all));
-        return Layout(element, style => style with { Margin = EdgeInsets.Margin(a) });
+        var value = EdgeInsets.Margin(a);
+        ref readonly LayoutStyle style = ref StyleOf(element, out UiTree tree);
+        return style.Margin.Equals(value) ? element : Write(element, tree, style with { Margin = value });
     }
 
     /// <summary>
@@ -205,7 +237,9 @@ public static partial class ElementExtensions
         UiThread.VerifyAccess();
         float h = CheckFinite(horizontal, nameof(horizontal));
         float v = CheckFinite(vertical, nameof(vertical));
-        return Layout(element, style => style with { Margin = EdgeInsets.Margin(h, v, h, v) });
+        var value = EdgeInsets.Margin(h, v, h, v);
+        ref readonly LayoutStyle style = ref StyleOf(element, out UiTree tree);
+        return style.Margin.Equals(value) ? element : Write(element, tree, style with { Margin = value });
     }
 
     /// <summary>
@@ -228,7 +262,9 @@ public static partial class ElementExtensions
         float t = CheckFinite(top, nameof(top));
         float r = CheckFinite(right, nameof(right));
         float b = CheckFinite(bottom, nameof(bottom));
-        return Layout(element, style => style with { Margin = EdgeInsets.Margin(l, t, r, b) });
+        var value = EdgeInsets.Margin(l, t, r, b);
+        ref readonly LayoutStyle style = ref StyleOf(element, out UiTree tree);
+        return style.Margin.Equals(value) ? element : Write(element, tree, style with { Margin = value });
     }
 
     /// <summary>
@@ -236,7 +272,8 @@ public static partial class ElementExtensions
     /// <c>left</c>, <c>top</c>, <c>right</c>, and <c>bottom</c> does (design §13.1, "The other parts"). The distances are from the
     /// parent's padding box, always the parent's (design §3.2). A side that is <see langword="null"/> is <c>auto</c>: the size or
     /// the place where the node would be in the parent's layout decides it. Each call sets all four sides, and the sides are
-    /// physical: right-to-left text does not swap left and right.
+    /// physical: right-to-left text does not swap left and right. It takes away a pin that <see cref="Pinned"/> gave: of the two,
+    /// the later call wins (Issue #1574).
     /// </summary>
     /// <param name="element">The node.</param>
     /// <param name="left">The distance of the node's left side from the parent's, a finite number, or <see langword="null"/>.</param>
@@ -258,7 +295,10 @@ public static partial class ElementExtensions
             InsetSide(right, nameof(right)),
             InsetSide(bottom, nameof(bottom))
         );
-        return Layout(element, style => style with { Position = Position.Absolute, Inset = inset });
+        ref readonly LayoutStyle style = ref StyleOf(element, out UiTree tree);
+        return style.Position == Position.Absolute && !style.Pinned && style.Inset.Equals(inset)
+            ? element
+            : Write(element, tree, style with { Position = Position.Absolute, Pinned = false, Inset = inset });
     }
 
     /// <summary>
@@ -274,14 +314,11 @@ public static partial class ElementExtensions
     [UiThreadOnly]
     public static Element Gap(this Element element, float gap)
     {
-        float g = Check(gap, nameof(gap));
-        return Layout(element, style =>
-            style with
-            {
-                Algorithm = style.Algorithm.WithGap(LengthPercentage.Px(g))
-                    ?? throw new InvalidOperationException("Only a column, a row, a grid, or a virtualized list has a gap between its children."),
-            }
-        );
+        var g = LengthPercentage.Px(Check(gap, nameof(gap)));
+        ref readonly LayoutStyle style = ref StyleOf(element, out UiTree tree);
+        LayoutAlgorithm algorithm = style.Algorithm.WithGap(g)
+            ?? throw new InvalidOperationException("Only a column, a row, a grid, or a virtualized list has a gap between its children.");
+        return ReferenceEquals(algorithm, style.Algorithm) ? element : Write(element, tree, style with { Algorithm = algorithm });
     }
 
     /// <summary>
@@ -291,24 +328,24 @@ public static partial class ElementExtensions
     /// </summary>
     /// <param name="element">The column, the row, or the grid.</param>
     /// <param name="value">The distribution.</param>
+    /// <param name="overflow">What happens when the content is larger than the room: <see cref="OverflowAlignment.Safe"/> puts it
+    /// at the start, and goes with <c>Start</c>, <c>End</c>, <c>FlexStart</c>, <c>FlexEnd</c>, and <c>Center</c> only.</param>
     /// <returns>The same node, for the next call of the chain.</returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="value"/> is not a value of
-    /// <see cref="XylemUI.JustifyContent"/>.</exception>
+    /// <see cref="XylemUI.JustifyContent"/>, or <paramref name="overflow"/> not one of <see cref="OverflowAlignment"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="overflow"/> is <see cref="OverflowAlignment.Safe"/> with a value that
+    /// is not a position.</exception>
     /// <exception cref="InvalidOperationException">The calling thread is not the UI thread, or the node is not a column, a row, or a
     /// grid.</exception>
     [UiThreadOnly]
-    public static Element JustifyContent(this Element element, JustifyContent value)
+    public static Element JustifyContent(this Element element, JustifyContent value, OverflowAlignment overflow = OverflowAlignment.Default)
     {
         UiThread.VerifyAccess();
-
-        // A range check, not Enum.IsDefined, which allocated 5,096 B again on its first calls after each blocking collection
-        // (NativeAOT, .NET 10.0.15; docs/benchmarks/ts1-text-style.md, "Enum.IsDefined").
-        if ((uint)value > (uint)global::XylemUI.JustifyContent.SpaceEvenly)
-        {
-            throw new ArgumentOutOfRangeException(nameof(value), value, "The distribution is a value of JustifyContent.");
-        }
-
-        return Align(element, new ContentAlignment((AlignContentKeyword)value), null);
+        return Align(
+            element,
+            new ContainerAlignment(JustifyContent: Content(value, overflow)),
+            "JustifyContent and AlignItems work on a column, a row, or a grid only."
+        );
     }
 
     /// <summary>
@@ -318,24 +355,129 @@ public static partial class ElementExtensions
     /// </summary>
     /// <param name="element">The column, the row, or the grid.</param>
     /// <param name="value">The alignment.</param>
+    /// <param name="overflow">What happens when a child is larger than its room: <see cref="OverflowAlignment.Safe"/> puts it at
+    /// the start, and goes with <c>Start</c>, <c>End</c>, <c>FlexStart</c>, <c>FlexEnd</c>, and <c>Center</c> only.</param>
     /// <returns>The same node, for the next call of the chain.</returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="value"/> is not a value of
-    /// <see cref="XylemUI.AlignItems"/>.</exception>
+    /// <see cref="XylemUI.AlignItems"/>, or <paramref name="overflow"/> not one of <see cref="OverflowAlignment"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="overflow"/> is <see cref="OverflowAlignment.Safe"/> with a value that
+    /// is not a position.</exception>
     /// <exception cref="InvalidOperationException">The calling thread is not the UI thread, or the node is not a column, a row, or a
     /// grid.</exception>
     [UiThreadOnly]
-    public static Element AlignItems(this Element element, AlignItems value)
+    public static Element AlignItems(this Element element, AlignItems value, OverflowAlignment overflow = OverflowAlignment.Default)
     {
         UiThread.VerifyAccess();
+        return Align(
+            element,
+            new ContainerAlignment(AlignItems: Item(value, overflow)),
+            "JustifyContent and AlignItems work on a column, a row, or a grid only."
+        );
+    }
 
-        // A range check, not Enum.IsDefined, which allocated 5,096 B again on its first calls after each blocking collection
-        // (NativeAOT, .NET 10.0.15; docs/benchmarks/ts1-text-style.md, "Enum.IsDefined").
-        if ((uint)value > (uint)global::XylemUI.AlignItems.Stretch)
-        {
-            throw new ArgumentOutOfRangeException(nameof(value), value, "The alignment is a value of AlignItems.");
-        }
+    /// <summary>
+    /// Sets how a container distributes the space across its lines (CSS's <c>align-content</c>, design §2.13, "The alignment of one
+    /// child, the lines, and overflow"): a column's or a row's lines across, a grid's rows along its height, and a block's children
+    /// together along its height. A row or a column of one line, as every one is that does not wrap, gives that line its whole
+    /// cross size (a row's height, a column's width), so the value changes nothing there. The same value again changes nothing.
+    /// </summary>
+    /// <param name="element">The column, the row, the grid, or the block.</param>
+    /// <param name="value">The distribution.</param>
+    /// <param name="overflow">What happens when the content is larger than the room: <see cref="OverflowAlignment.Safe"/> puts it
+    /// at the start, and goes with <c>Start</c>, <c>End</c>, <c>FlexStart</c>, <c>FlexEnd</c>, and <c>Center</c> only.</param>
+    /// <returns>The same node, for the next call of the chain.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="value"/> is not a value of
+    /// <see cref="XylemUI.JustifyContent"/>, or <paramref name="overflow"/> not one of <see cref="OverflowAlignment"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="overflow"/> is <see cref="OverflowAlignment.Safe"/> with a value that
+    /// is not a position.</exception>
+    /// <exception cref="InvalidOperationException">The calling thread is not the UI thread, or the node is not a column, a row, a
+    /// grid, or a block: a virtualized list, a viewbox, a table's row of cells, and a text leaf throw.</exception>
+    [UiThreadOnly]
+    public static Element AlignContent(this Element element, JustifyContent value, OverflowAlignment overflow = OverflowAlignment.Default)
+    {
+        UiThread.VerifyAccess();
+        return Align(
+            element,
+            new ContainerAlignment(AlignContent: Content(value, overflow)),
+            "AlignContent works on a column, a row, a grid, or a block only."
+        );
+    }
 
-        return Align(element, null, new ItemAlignment((AlignItemsKeyword)value));
+    /// <summary>
+    /// Sets where a grid or a block puts its children along the inline axis (CSS's <c>justify-items</c>, design §2.13, "The
+    /// alignment of one child, the lines, and overflow"): a grid's in the width of each cell, a block's in its content box. A child's
+    /// own <see cref="JustifySelf"/> wins. The same value again changes nothing.
+    /// </summary>
+    /// <param name="element">The grid or the block.</param>
+    /// <param name="value">The alignment.</param>
+    /// <param name="overflow">What happens when a child is larger than its room: <see cref="OverflowAlignment.Safe"/> puts it at
+    /// the start, and goes with <c>Start</c>, <c>End</c>, <c>FlexStart</c>, <c>FlexEnd</c>, and <c>Center</c> only.</param>
+    /// <returns>The same node, for the next call of the chain.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="value"/> is not a value of
+    /// <see cref="XylemUI.AlignItems"/>, or <paramref name="overflow"/> not one of <see cref="OverflowAlignment"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="overflow"/> is <see cref="OverflowAlignment.Safe"/> with a value that
+    /// is not a position.</exception>
+    /// <exception cref="InvalidOperationException">The calling thread is not the UI thread, or the node is not a grid or a block: a
+    /// column, a row, a virtualized list, a viewbox, a table's row of cells, and a text leaf throw.</exception>
+    [UiThreadOnly]
+    public static Element JustifyItems(this Element element, AlignItems value, OverflowAlignment overflow = OverflowAlignment.Default)
+    {
+        UiThread.VerifyAccess();
+        return Align(element, new ContainerAlignment(JustifyItems: Item(value, overflow)), "JustifyItems works on a grid or a block only.");
+    }
+
+    /// <summary>
+    /// Sets where the node itself goes across its line or along the height of its cell, in place of its parent's
+    /// <see cref="AlignItems(Element, XylemUI.AlignItems, OverflowAlignment)"/> (CSS's <c>align-self</c>, design §2.13, "The
+    /// alignment of one child, the lines, and overflow"); <see langword="null"/> follows the parent again. Any node takes it, and
+    /// it does nothing where CSS reads none: in a block's flow, in a virtualized list, a viewbox, or a table's row of cells. An
+    /// absolute child with both a top and a bottom inset reads it whatever its parent; with one of them, it does not. The same
+    /// value again changes nothing.
+    /// </summary>
+    /// <param name="element">The node.</param>
+    /// <param name="value">The alignment, or <see langword="null"/> to follow the parent.</param>
+    /// <param name="overflow">What happens when the node is larger than its room: <see cref="OverflowAlignment.Safe"/> puts it at
+    /// the start, and goes with <c>Start</c>, <c>End</c>, <c>FlexStart</c>, <c>FlexEnd</c>, and <c>Center</c> only.</param>
+    /// <returns>The same node, for the next call of the chain.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="value"/> is not a value of
+    /// <see cref="XylemUI.AlignItems"/>, or <paramref name="overflow"/> not one of <see cref="OverflowAlignment"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="overflow"/> is <see cref="OverflowAlignment.Safe"/> with
+    /// <see langword="null"/>, which follows the parent's overflow too, or with a value that is not a position.</exception>
+    /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
+    [UiThreadOnly]
+    public static Element AlignSelf(this Element element, AlignItems? value, OverflowAlignment overflow = OverflowAlignment.Default)
+    {
+        UiThread.VerifyAccess();
+        ItemAlignment? own = Self(value, overflow);
+        ref readonly LayoutStyle style = ref StyleOf(element, out UiTree tree);
+        return style.AlignSelf == own ? element : Write(element, tree, style with { AlignSelf = own });
+    }
+
+    /// <summary>
+    /// Sets where the node itself goes along the inline axis, in place of its parent's
+    /// <see cref="JustifyItems(Element, XylemUI.AlignItems, OverflowAlignment)"/> (CSS's <c>justify-self</c>, design §2.13, "The
+    /// alignment of one child, the lines, and overflow"): in a block's content box, or in the width of its grid cell;
+    /// <see langword="null"/> follows the parent again. Any node takes it, and it does nothing where CSS reads none: in a row's or a
+    /// column's flow, in a virtualized list, a viewbox, or a table's row of cells. An absolute child with both a left and a right
+    /// inset reads it whatever its parent; with one of them, it does not. The same value again changes nothing.
+    /// </summary>
+    /// <param name="element">The node.</param>
+    /// <param name="value">The alignment, or <see langword="null"/> to follow the parent.</param>
+    /// <param name="overflow">What happens when the node is larger than its room: <see cref="OverflowAlignment.Safe"/> puts it at
+    /// the start, and goes with <c>Start</c>, <c>End</c>, <c>FlexStart</c>, <c>FlexEnd</c>, and <c>Center</c> only.</param>
+    /// <returns>The same node, for the next call of the chain.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="value"/> is not a value of
+    /// <see cref="XylemUI.AlignItems"/>, or <paramref name="overflow"/> not one of <see cref="OverflowAlignment"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="overflow"/> is <see cref="OverflowAlignment.Safe"/> with
+    /// <see langword="null"/>, which follows the parent's overflow too, or with a value that is not a position.</exception>
+    /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
+    [UiThreadOnly]
+    public static Element JustifySelf(this Element element, AlignItems? value, OverflowAlignment overflow = OverflowAlignment.Default)
+    {
+        UiThread.VerifyAccess();
+        ItemAlignment? own = Self(value, overflow);
+        ref readonly LayoutStyle style = ref StyleOf(element, out UiTree tree);
+        return style.JustifySelf == own ? element : Write(element, tree, style with { JustifySelf = own });
     }
 
     /// <summary>
@@ -382,8 +524,12 @@ public static partial class ElementExtensions
     /// <param name="end">The end line, a span, or <see cref="GridLine.Auto"/>.</param>
     /// <returns>The same node, for the next call of the chain.</returns>
     [UiThreadOnly]
-    public static Element GridColumn(this Element element, GridLine start, GridLine end) =>
-        Layout(element, style => style with { GridColumn = new GridPlacement(start, end) });
+    public static Element GridColumn(this Element element, GridLine start, GridLine end)
+    {
+        var value = new GridPlacement(start, end);
+        ref readonly LayoutStyle style = ref StyleOf(element, out UiTree tree);
+        return style.GridColumn.Equals(value) ? element : Write(element, tree, style with { GridColumn = value });
+    }
 
     /// <summary>
     /// Places the node in its grid's rows: from line <paramref name="start"/> across <paramref name="span"/> rows (CSS's
@@ -404,8 +550,12 @@ public static partial class ElementExtensions
     /// <param name="end">The end line, a span, or <see cref="GridLine.Auto"/>.</param>
     /// <returns>The same node, for the next call of the chain.</returns>
     [UiThreadOnly]
-    public static Element GridRow(this Element element, GridLine start, GridLine end) =>
-        Layout(element, style => style with { GridRow = new GridPlacement(start, end) });
+    public static Element GridRow(this Element element, GridLine start, GridLine end)
+    {
+        var value = new GridPlacement(start, end);
+        ref readonly LayoutStyle style = ref StyleOf(element, out UiTree tree);
+        return style.GridRow.Equals(value) ? element : Write(element, tree, style with { GridRow = value });
+    }
 
     /// <summary>
     /// Sets the order in which a grid's auto-placement algorithm fills the cells: row by row (the default) or column by column.
@@ -415,7 +565,8 @@ public static partial class ElementExtensions
     /// <returns>The same node, for the next call of the chain.</returns>
     /// <exception cref="InvalidOperationException">The node is not a grid.</exception>
     [UiThreadOnly]
-    public static Element AutoFlow(this Element element, GridAutoFlow flow) => GridProperties(element, props => props with { AutoFlow = flow });
+    public static Element AutoFlow(this Element element, GridAutoFlow flow) =>
+        GridProperties(element, flow, static (props, flow) => props.AutoFlow == flow ? null : props with { AutoFlow = flow });
 
     /// <summary>
     /// Sets the sizes of the columns a grid adds past its explicit columns, in turn (CSS's <c>grid-auto-columns</c>); none sizes
@@ -428,8 +579,9 @@ public static partial class ElementExtensions
     [UiThreadOnly]
     public static Element AutoColumns(this Element element, params ReadOnlySpan<TrackSize> tracks)
     {
-        ImmutableArray<TrackSize> sizes = [.. tracks];
-        return GridProperties(element, props => props with { AutoColumns = sizes });
+        return GridProperties(element, tracks, static (props, tracks) =>
+            props.AutoColumns.AsSpan().SequenceEqual(tracks) ? null : props with { AutoColumns = [.. tracks] }
+        );
     }
 
     /// <summary>
@@ -443,8 +595,9 @@ public static partial class ElementExtensions
     [UiThreadOnly]
     public static Element AutoRows(this Element element, params ReadOnlySpan<TrackSize> tracks)
     {
-        ImmutableArray<TrackSize> sizes = [.. tracks];
-        return GridProperties(element, props => props with { AutoRows = sizes });
+        return GridProperties(element, tracks, static (props, tracks) =>
+            props.AutoRows.AsSpan().SequenceEqual(tracks) ? null : props with { AutoRows = [.. tracks] }
+        );
     }
 
     /// <summary>
@@ -458,9 +611,14 @@ public static partial class ElementExtensions
     [UiThreadOnly]
     public static Element Border(this Element element, float width, Paint paint)
     {
-        float w = Check(width, nameof(width));
-        Layout(element, style => style with { Border = EdgeInsets.All(w) });
-        element.Tree!.SetBorderPaint(element.Node, paint);
+        var edges = EdgeInsets.All(Check(width, nameof(width)));
+        ref readonly LayoutStyle style = ref StyleOf(element, out UiTree tree);
+        if (!style.Border.Equals(edges))
+        {
+            _ = Write(element, tree, style with { Border = edges });
+        }
+
+        tree.SetBorderPaint(element.Node, paint);
         return element;
     }
 
@@ -482,8 +640,13 @@ public static partial class ElementExtensions
             LengthPercentage.Px(Check(widths.Right, nameof(widths))),
             LengthPercentage.Px(Check(widths.Bottom, nameof(widths)))
         );
-        Layout(element, style => style with { Border = edges });
-        element.Tree!.SetBorderPaint(element.Node, paint);
+        ref readonly LayoutStyle style = ref StyleOf(element, out UiTree tree);
+        if (!style.Border.Equals(edges))
+        {
+            _ = Write(element, tree, style with { Border = edges });
+        }
+
+        tree.SetBorderPaint(element.Node, paint);
         return element;
     }
 
@@ -1193,7 +1356,8 @@ public static partial class ElementExtensions
     /// <typeparam name="T">The value's type.</typeparam>
     /// <param name="element">The node.</param>
     /// <param name="property">The value, one of <see cref="NodeProperties"/>' paint values.</param>
-    /// <param name="duration">The duration of a move; 0 stops the value following.</param>
+    /// <param name="duration">The duration of a move; 0 stops the value following (a move under way ends at its target), and a later
+    /// duration follows again from the value drawn last.</param>
     /// <param name="curve">The curve of a move; <see cref="Curve.Linear"/> when <see langword="null"/>.</param>
     /// <returns>The same node, for the next call of the chain.</returns>
     /// <exception cref="ArgumentException">The property is not a paint value.</exception>
@@ -1273,7 +1437,8 @@ public static partial class ElementExtensions
             );
         }
 
-        return Layout(element, style => style with { OverflowX = x, OverflowY = y });
+        ref readonly LayoutStyle style = ref StyleOf(element, out UiTree tree);
+        return style.OverflowX == x && style.OverflowY == y ? element : Write(element, tree, style with { OverflowX = x, OverflowY = y });
     }
 
     /// <summary>
@@ -1298,7 +1463,7 @@ public static partial class ElementExtensions
     /// of <see cref="Absolute"/>: a side that is <see langword="null"/> is <c>auto</c>, and the sides are physical. With both sides
     /// of an axis <c>auto</c>, the node starts at the inner border edge. On a parent that does not scroll the mark does nothing,
     /// and the node is placed as <see cref="Absolute"/> places it. A virtualized list's box lays out its rows alone and takes no
-    /// pinned child.
+    /// pinned child. A later <see cref="Absolute"/> takes the pin away (Issue #1574).
     /// </summary>
     /// <param name="element">The child of a scroll container.</param>
     /// <param name="left">The distance of the node's left side from the container's inner border edge, a finite number, or
@@ -1322,7 +1487,10 @@ public static partial class ElementExtensions
             InsetSide(right, nameof(right)),
             InsetSide(bottom, nameof(bottom))
         );
-        return Layout(element, style => style with { Position = Position.Absolute, Pinned = true, Inset = inset });
+        ref readonly LayoutStyle style = ref StyleOf(element, out UiTree tree);
+        return style.Position == Position.Absolute && style.Pinned && style.Inset.Equals(inset)
+            ? element
+            : Write(element, tree, style with { Position = Position.Absolute, Pinned = true, Inset = inset });
     }
 
     /// <summary>
@@ -1533,6 +1701,48 @@ public static partial class ElementExtensions
     /// focusable, not in the window's tree, or hidden with itself or an ancestor.</returns>
     [UiThreadOnly]
     public static bool Focus(this Element element) => element.TreeOrThrow().Focus.Focus(element.Node);
+
+    /// <summary>
+    /// Has the focused node take the keys as they come (design §7, "Taking the keys as they come"): until the capture ends, each
+    /// key's down, up, and repeat, the modifier keys' own included, goes to <paramref name="onKey"/> alone. The keymap, the other key
+    /// handlers, the access keys, the menu bar, and the OS do not get it: Tab does not move the focus, and Alt+F4 does not close the
+    /// window. A shortcut field records keys so.
+    /// </summary>
+    /// <remarks>
+    /// The capture ends when <see cref="ReleaseKeys"/> is called; when Esc goes down three times with no other key between, however
+    /// slowly (the handler gets the first two, and a field that records takes them back out when the capture ends as
+    /// <see cref="KeyCaptureEnd.Escaped"/>); when the focus leaves the node; and when the window stops being active. As Tab does not
+    /// leave the node, show the user how to leave it, and tell assistive technology too (WCAG 2.2, 2.1.2). Keys that the OS or a screen
+    /// reader takes first (Ctrl+Alt+Del, Alt+Tab) do not come, nor may the up of a modifier held when the window stops being active.
+    /// </remarks>
+    /// <param name="element">The focused node.</param>
+    /// <param name="onKey">The handler of the keys; stopping an event changes nothing. The up of the key that began the capture comes
+    /// with no down.</param>
+    /// <param name="onEnded">Called once when the capture has ended, before the focus-out; not when the scope it was given in is
+    /// disposed. No capture can begin in it.</param>
+    /// <returns>Whether the capture began. It does not, and nothing changes, when the node does not have the focus of an active
+    /// window, takes text, or is disabled, or when a node captures the keys already.</returns>
+    [UiThreadOnly]
+    public static bool CaptureKeys(this Element element, KeyHandler onKey, Action<KeyCaptureEnd>? onEnded = null)
+    {
+        ArgumentNullException.ThrowIfNull(onKey);
+        return element.TreeOrThrow().Focus.BeginKeyCapture(element.Node, onKey, onEnded);
+    }
+
+    /// <summary>
+    /// Ends the node's capture of the keys (<see cref="CaptureKeys"/>); nothing happens when it has none. A key whose handler calls
+    /// this still goes nowhere else.
+    /// </summary>
+    /// <param name="element">The node.</param>
+    [UiThreadOnly]
+    public static void ReleaseKeys(this Element element)
+    {
+        FocusManager focus = element.TreeOrThrow().Focus;
+        if (focus.KeyCapture is { Active: true } capture && capture.Node == element.Node)
+        {
+            focus.EndKeyCapture(KeyCaptureEnd.Released);
+        }
+    }
 
     /// <summary>
     /// Returns a signal of whether the node has the focus: the value of its focused state, <see langword="false"/> while the window is
@@ -1869,7 +2079,8 @@ public static partial class ElementExtensions
     /// source, or its <see cref="KeepAlive"/> signal is true. The rows fill the box's content box across, or, in a box that also
     /// scrolls across, take their content's length across when it is longer; they take their content's length along the axis, and
     /// are apart by the box's gap (<see cref="Gap"/>). The box's scroll position follows the row at the start of its viewport, which
-    /// stays in place when the rows above it are measured.
+    /// stays in place when the rows above it are measured. A box with no length and no maximum along the axis that scrolls, in a
+    /// place that bounds neither, is as long as all its rows and makes every row: give it a length or a maximum there.
     /// </summary>
     /// <typeparam name="T">The type of an item.</typeparam>
     /// <typeparam name="TKey">The type of an item's key; the keys of the items differ.</typeparam>
@@ -2483,39 +2694,117 @@ public static partial class ElementExtensions
         }
     }
 
-    private static Element GridProperties(Element element, Func<GridProps, GridProps> change) =>
-        Layout(element, style =>
-            style.Algorithm is LayoutAlgorithm.Grid grid
-                ? style with
-                {
-                    Algorithm = new LayoutAlgorithm.Grid(change(grid.Props)),
-                }
-                : throw new InvalidOperationException("Only a grid has the properties of a grid.")
-        );
-
-    // Writes a flex or a grid container's justify-content or align-items, unsafe (design §2.13, "The alignment of a container"); a
-    // value equal to the one there marks nothing.
-    private static Element Align(Element element, ContentAlignment? justify, ItemAlignment? align)
+    // Writes a grid container's properties: the change returns the new properties, or null when they would be the same as those
+    // there, which marks nothing. The change is a static lambda with its argument, so that no closure is made (Issue #1559).
+    private static Element GridProperties<T>(Element element, T argument, GridChange<T> change)
+        where T : allows ref struct
     {
-        UiTree tree = element.TreeOrThrow();
-        LayoutStyle style = tree.Nodes.GetRef(element.Node).Layout.Style;
-        LayoutAlgorithm algorithm = style.Algorithm.WithContainerAlignment(justify, align)
-            ?? throw new InvalidOperationException("JustifyContent and AlignItems work on a column, a row, or a grid only.");
-        if (ReferenceEquals(algorithm, style.Algorithm))
+        ref readonly LayoutStyle style = ref StyleOf(element, out UiTree tree);
+        if (style.Algorithm is not LayoutAlgorithm.Grid grid)
         {
-            return element;
+            throw new InvalidOperationException("Only a grid has the properties of a grid.");
         }
 
-        tree.SetStyle(element.Node, style with { Algorithm = algorithm });
+        return change(grid.Props, argument) is { } props ? Write(element, tree, style with { Algorithm = new LayoutAlgorithm.Grid(props) }) : element;
+    }
+
+    // Writes a container's alignments (design §2.13, "The alignment of a container" and "The alignment of one child, the lines, and
+    // overflow"); a value equal to the one there marks nothing. A container that lacks one of them, and a text leaf, whose lines are
+    // no children, throw with the message.
+    private static Element Align(Element element, in ContainerAlignment alignment, string only)
+    {
+        ref readonly LayoutStyle style = ref StyleOf(element, out UiTree tree);
+        LayoutAlgorithm algorithm = (tree.Nodes.GetRef(element.Node).Text is null ? style.Algorithm.WithContainerAlignment(alignment) : null)
+            ?? throw new InvalidOperationException(only);
+        return ReferenceEquals(algorithm, style.Algorithm) ? element : Write(element, tree, style with { Algorithm = algorithm });
+    }
+
+    // A distribution of JustifyContent with its overflow, checked by range: not Enum.IsDefined, which allocated 5,096 B again on its
+    // first calls after each blocking collection (NativeAOT, .NET 10.0.15; docs/benchmarks/ts1-text-style.md, "Enum.IsDefined").
+    private static ContentAlignment Content(JustifyContent value, OverflowAlignment overflow)
+    {
+        if ((uint)value > (uint)global::XylemUI.JustifyContent.SpaceEvenly)
+        {
+            throw new ArgumentOutOfRangeException(nameof(value), value, "The distribution is a value of JustifyContent.");
+        }
+
+        bool safe = IsSafe(overflow);
+        return
+            !safe
+            || value
+                is global::XylemUI.JustifyContent.Start
+                    or global::XylemUI.JustifyContent.End
+                    or global::XylemUI.JustifyContent.FlexStart
+                    or global::XylemUI.JustifyContent.FlexEnd
+                    or global::XylemUI.JustifyContent.Center
+            ? new ContentAlignment((AlignContentKeyword)value, safe)
+            : throw new ArgumentException(NotAPosition, nameof(overflow));
+    }
+
+    // An alignment of AlignItems with its overflow, checked as Content is.
+    private static ItemAlignment Item(AlignItems value, OverflowAlignment overflow)
+    {
+        if ((uint)value > (uint)global::XylemUI.AlignItems.Stretch)
+        {
+            throw new ArgumentOutOfRangeException(nameof(value), value, "The alignment is a value of AlignItems.");
+        }
+
+        bool safe = IsSafe(overflow);
+        return
+            !safe
+            || value
+                is global::XylemUI.AlignItems.Start
+                    or global::XylemUI.AlignItems.End
+                    or global::XylemUI.AlignItems.FlexStart
+                    or global::XylemUI.AlignItems.FlexEnd
+                    or global::XylemUI.AlignItems.Center
+            ? new ItemAlignment((AlignItemsKeyword)value, safe)
+            : throw new ArgumentException(NotAPosition, nameof(overflow));
+    }
+
+    // A child's own alignment, or null to follow its parent's, whose overflow it then follows too: Safe with null throws (design
+    // §2.13, "The alignment of one child, the lines, and overflow").
+    private static ItemAlignment? Self(AlignItems? value, OverflowAlignment overflow)
+    {
+        if (value is { } own)
+        {
+            return Item(own, overflow);
+        }
+
+        return IsSafe(overflow)
+            ? throw new ArgumentException(
+                "Safe has no meaning with null: a child that follows its parent's alignment follows its overflow too.",
+                nameof(overflow)
+            )
+            : null;
+    }
+
+    private static bool IsSafe(OverflowAlignment overflow) =>
+        (uint)overflow <= (uint)OverflowAlignment.Safe
+            ? overflow == OverflowAlignment.Safe
+            : throw new ArgumentOutOfRangeException(nameof(overflow), overflow, "The overflow is a value of OverflowAlignment.");
+
+    private const string NotAPosition = "Safe goes with Start, End, FlexStart, FlexEnd, or Center only, as CSS's safe goes with a position.";
+
+    // The node's layout style, read in place, and its tree. A setter compares the field it writes with the value there and writes
+    // nothing for an equal value: no new style, no mark of the layout, and no allocation, so that a theme's effect may write its
+    // layout values again at each change of the theme (design §2.13, "Writing the same value again"; Issue #1559).
+    private static ref readonly LayoutStyle StyleOf(Element element, out UiTree tree)
+    {
+        tree = element.TreeOrThrow();
+        return ref tree.Nodes.GetRef(element.Node).Layout.Style;
+    }
+
+    // Writes a style that differs from the node's through the tree's one setter, which checks it and marks the layout.
+    private static Element Write(Element element, UiTree tree, in LayoutStyle style)
+    {
+        tree.SetStyle(element.Node, style);
         return element;
     }
 
-    private static Element Layout(Element element, Func<LayoutStyle, LayoutStyle> change)
-    {
-        UiTree tree = element.TreeOrThrow();
-        tree.SetStyle(element.Node, change(tree.Nodes.GetRef(element.Node).Layout.Style));
-        return element;
-    }
+    // A change of a grid's properties with its argument: the new properties, or null when they would be the same.
+    private delegate GridProps? GridChange<T>(GridProps props, T argument)
+        where T : allows ref struct;
 
     // Writes fields of a text style through the tree's one setter, which takes a value and no delegate: the chain allocates nothing
     // (design §2.13, "The text style a container gives").

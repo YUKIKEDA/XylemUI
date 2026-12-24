@@ -321,16 +321,10 @@ public static partial class Fluent
         private bool _on;
         private bool _flip;
 
-        // The layout's values written last, which are written again only when they change.
+        // The icons' gap and count sized last: the walk over the content's icons runs again only when they change. A layout value
+        // is written at each run, as one equal to the one there changes nothing (design §2.13).
         private bool _laid;
-        private bool _laidOn;
-        private float _laidX;
-        private float _laidY;
         private float _laidGap;
-        private float _laidInner;
-        private float _laidStroke;
-        private FluentTextStyle _laidText;
-        private FluentTextStyle _laidStrong;
         private int _laidIcons;
 
         /// <summary>
@@ -370,8 +364,8 @@ public static partial class Fluent
         /// </summary>
         /// <param name="theme">The theme.</param>
         /// <param name="on">Whether the tab is selected.</param>
-        /// <param name="icons">The count of icons made in the tree (<see cref="Primitive.IconsMade"/>): the icons are dressed again when
-        /// it changes, so that one the content makes later takes its size, gap, and color at once.</param>
+        /// <param name="icons">The count that goes up when icons are made under the tab (<see cref="Primitive.IconsMade"/>): the icons
+        /// are dressed again when it changes, so that one the content makes later takes its size, gap, and color at once.</param>
         public void Apply(FluentTheme theme, bool on, int icons)
         {
             TabListAppearance appearance = _strip.Appearance;
@@ -384,10 +378,6 @@ public static partial class Fluent
                 .Disabled(looks.Disabled)
                 .FocusVisible(looks.Focus)
                 .CornerRadius(_strip.Circular ? radii.BorderRadiusCircular : radii.BorderRadiusMedium);
-            if (_strip.Circular)
-            {
-                _ = Box.BorderPaint(looks.Border);
-            }
 
             // The text: body1 and body1Strong, or body2 and subtitle2 when large (T lines 568 to 583); the reserved content is always
             // in the strong one.
@@ -395,25 +385,22 @@ public static partial class Fluent
             bool large = _strip.Size == TabSize.Large;
             FluentTextStyle text = large ? type.Body2 : type.Body1;
             FluentTextStyle strong = large ? type.Subtitle2 : type.Body1Strong;
-            if (!_laid || _laidText != text || _laidStrong != strong)
-            {
-                _ = Box.FontSize(text.FontSize).LineHeight(text.LineHeight);
-                _ = _reservedBox.FontWeight(strong.Weight);
-            }
-
-            if (!_laid || _laidOn != on || _laidText != text || _laidStrong != strong)
-            {
-                _ = _shownBox.FontWeight(on ? strong.Weight : text.Weight);
-            }
+            _ = Box.FontSize(text.FontSize).LineHeight(text.LineHeight);
+            _ = _reservedBox.FontWeight(strong.Weight);
+            _ = _shownBox.FontWeight(on ? strong.Weight : text.Weight);
 
             FluentSpacing spacing = theme.Spacing;
             float stroke = theme.Sizes.StrokeWidths.StrokeWidthThin;
             (float x, float y) = Padding(spacing, stroke);
             float gap = _strip.Size == TabSize.Small ? spacing.SpacingHorizontalXXS : spacing.SpacingHorizontalSNudge;
             float inner = spacing.SpacingHorizontalXXS;
-            if (!_laid || _laidX != x || _laidY != y)
+            _ = Box.Padding(x, y).Gap(gap);
+
+            // The content's padding of spacingHorizontalXXS on each side (T lines 568 to 574).
+            _ = _column.Padding(inner, 0);
+            if (_strip.Circular)
             {
-                _ = Box.Padding(x, y);
+                _ = Box.Border(stroke, looks.Border);
             }
 
             if (!_laid || _laidGap != gap || _laidIcons != icons)
@@ -426,32 +413,9 @@ public static partial class Fluent
                 Primitive.SizeIcons(_reserved, iconSize);
                 Primitive.GapIcons(_shown, gap);
                 Primitive.GapIcons(_reserved, gap);
-                _ = Box.Gap(gap);
             }
 
-            if (!_laid || _laidInner != inner)
-            {
-                // The content's padding of spacingHorizontalXXS on each side (T lines 568 to 574).
-                _ = _column.Padding(inner, 0);
-            }
-
-            if (_strip.Circular && (!_laid || _laidStroke != stroke))
-            {
-                _ = Box.Border(stroke, looks.Border);
-            }
-
-            _laidIcons = icons;
-            (_laid, _laidOn, _laidX, _laidY, _laidGap, _laidInner, _laidStroke, _laidText, _laidStrong) = (
-                true,
-                on,
-                x,
-                y,
-                gap,
-                inner,
-                stroke,
-                text,
-                strong
-            );
+            (_laid, _laidGap, _laidIcons) = (true, gap, icons);
 
             // The selected tab's icon is colorCompoundBrandForeground1, and its Hover and Pressed while the tab is hovered and pressed
             // (T lines 158 to 167); the circular tabs' icon takes the text's color (T lines 184 to 189), as the others' does while not

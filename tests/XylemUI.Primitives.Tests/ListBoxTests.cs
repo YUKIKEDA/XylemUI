@@ -126,6 +126,68 @@ public sealed partial class ListBoxTests
     }
 
     /// <summary>
+    /// PageUp moves by as many rows as PageDown, those that fit whole in the viewport, also when the viewport cuts a row.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A list box of 100 rows of 20 high, or a grid view of 400 tiles in lines of 4, 20 high, in a viewport of the height; i40
+    ///   focused.
+    ///
+    /// Steps:
+    /// - PageDown; read the focused row; PageUp; read it; PageUp; read it; PageDown; read it.
+    ///
+    /// Expected:
+    /// - The row a page below, i40, the row a page above, and i40: a page is 5 rows in 100 and in 110, 1 in 30, and 1 in 10.
+    /// </remarks>
+    /// <param name="height">The viewport's height.</param>
+    /// <param name="page">The rows, or the lines, of a page.</param>
+    /// <param name="grid">Whether the list is a grid view.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(100, 5, false)]
+    [InlineData(110, 5, false)]
+    [InlineData(30, 1, false)]
+    [InlineData(10, 1, false)]
+    [InlineData(100, 5, true)]
+    [InlineData(110, 5, true)]
+    [InlineData(30, 1, true)]
+    [InlineData(10, 1, true)]
+    public async Task PageUp_MovesByAsManyRowsAsPageDown(int height, int page, bool grid)
+    {
+        int line = grid ? 4 : 1;
+        var items = Signal.Create<IReadOnlyList<string>>([.. Enumerable.Range(0, 100 * line).Select(i => $"i{i}")]);
+        var selection = new SelectionModel<string>(SelectionMode.Single);
+        var rows = new Dictionary<string, Element>();
+        Element Make(ListRowLook<string> look) => rows[look.Item.Get()] = Box().Height(20);
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            (
+                grid
+                    ? GridView(items, static s => s, selection, Make, new TileLayout { Columns = 4, TileExtent = 20 })
+                    : ListBox(items, static s => s, selection, Make)
+            )
+                .Width(200)
+                .Height(height)
+        );
+        _ = app.PumpAndSettle();
+        Assert.True(app.Focus(rows["i0"]));
+        for (int i = 0; i < 40 / line; i++)
+        {
+            _ = app.Keyboard.Press(Key.Down);
+            _ = app.PumpAndSettle();
+        }
+
+        var seen = new List<string>();
+        foreach (Key key in new[] { Key.PageDown, Key.PageUp, Key.PageUp, Key.PageDown })
+        {
+            _ = app.Keyboard.Press(key);
+            _ = app.PumpAndSettle();
+            seen.Add(Assert.Single(items.Get(), selection.IsSelected));
+        }
+
+        Assert.Equal([$"i{40 + (page * line)}", "i40", $"i{40 - (page * line)}", "i40"], seen);
+    }
+
+    /// <summary>
     /// The keys pass the rows that cannot be chosen and stop at the ends, in a list that selects and in one that does not; a row
     /// that cannot be chosen is disabled.
     /// </summary>
@@ -875,6 +937,7 @@ public sealed partial class ListBoxTests
         private readonly Dictionary<string, Element> _rows = [];
         private readonly Dictionary<NodeHandle, string> _names = [];
         private readonly Dictionary<string, int> _looks = [];
+        private readonly Dictionary<string, IReadOnlySignal<bool>> _moving = [];
         private bool _horizontal;
         private int _rootKeys;
 
@@ -910,7 +973,8 @@ public sealed partial class ListBoxTests
             float paddingRight = 0,
             bool horizontal = false,
             int groupItems = 10,
-            IEqualityComparer<IReadOnlyList<string>>? itemsComparer = null
+            IEqualityComparer<IReadOnlyList<string>>? itemsComparer = null,
+            HeadlessOptions? app = null
         )
         {
             var list = Signal.Create<IReadOnlyList<string>>(items ?? [.. Enumerable.Range(0, 100).Select(i => $"i{i}")], itemsComparer);
@@ -920,7 +984,7 @@ public sealed partial class ListBoxTests
                 options = (options ?? new ListBoxOptions<string, string>()) with { Orientation = SemanticsOrientation.Horizontal };
             }
 
-            scene.App = await HeadlessApp.StartAsync(() =>
+            Element Root()
             {
                 scene.Before = Box().Width(50).Height(20).Focusable();
                 scene.Box = (
@@ -933,7 +997,9 @@ public sealed partial class ListBoxTests
                     .Padding(0, 0, paddingRight, horizontal ? 20 : 0);
                 scene.After = Box().Width(50).Height(20).Focusable();
                 return Column(scene.Before, scene.Box, scene.After).On(KeyEventKind.Down, EventPhase.Bubble, (in KeyEvent e) => scene._rootKeys++);
-            });
+            }
+
+            scene.App = await HeadlessApp.StartAsync(Root, app);
             if (select is not null)
             {
                 scene.Selection.Select(select);
@@ -1009,6 +1075,13 @@ public sealed partial class ListBoxTests
 
         public bool LastLookSelected { get; private set; }
 
+        // The items of the given ones whose last look's IsMoving is true now.
+        public string MovingOf(string items) =>
+            string.Join(' ', items.Split(' ').Where(i => _moving.TryGetValue(i, out IReadOnlySignal<bool>? m) && m.Get()));
+
+        // The IsMoving of the last look made for an item.
+        public IReadOnlySignal<bool> MovingSignal(string item) => _moving[item];
+
         // The header of a group, "g0" to "g9".
         public Element Header(string group) => _rows["h:" + group];
 
@@ -1049,6 +1122,7 @@ public sealed partial class ListBoxTests
             string name = look.Item.Get();
             _looks[name] = LooksOf(name) + 1;
             LastLookSelected = look.IsSelected.Get();
+            _moving[name] = look.IsMoving;
 
             // No text: a text needs HarfBuzz, which the headless tests on Linux and macOS do not load. A horizontal list's rows are 20
             // wide and as tall as the list less its padding.

@@ -71,6 +71,9 @@ internal sealed class ButtonDress
     // button's icons follow (design §2.13, "親の状態に従う子の見た目"), or null when nothing follows them.
     private readonly Element _secondary;
     private readonly StateGroup? _group;
+
+    // The colors at rest where the button lies on a part whose fill changes, or null; the effect that writes the look reads it.
+    private readonly Func<FluentTheme, PaintStyle?>? _rest;
     private ButtonMetrics? _laid;
     private ButtonJoin _laidJoin;
 
@@ -85,11 +88,12 @@ internal sealed class ButtonDress
         bool checks,
         bool opens,
         ButtonJoin join,
-        Element secondary
+        Element secondary,
+        Func<FluentTheme, PaintStyle?>? rest
     )
     {
         (_node, _text, _appearance, _style, _size, _shape, _kind) = (node, text, appearance, style, size, shape, kind);
-        (_checks, _opens, _secondary) = (checks, opens, secondary);
+        (_checks, _opens, _secondary, _rest) = (checks, opens, secondary, rest);
         _join = Signal.Create(join);
         if (appearance == ButtonAppearance.Subtle || !secondary.IsNone)
         {
@@ -115,6 +119,8 @@ internal sealed class ButtonDress
     /// <param name="joinable">Whether a button group can join the node.</param>
     /// <param name="secondary">A compound button's secondary text, which takes its colors from the button's state; <see
     /// langword="default"/> for none.</param>
+    /// <param name="rest">Returns the background, border, and foreground that take the place of the appearance's at rest, or <see
+    /// langword="null"/> while those stay. The signals it reads write the look again.</param>
     public static void Dress(
         IReadOnlySignal<FluentTheme> theme,
         Element node,
@@ -128,10 +134,11 @@ internal sealed class ButtonDress
         bool opens = false,
         ButtonJoin join = ButtonJoin.None,
         bool joinable = true,
-        Element secondary = default
+        Element secondary = default,
+        Func<FluentTheme, PaintStyle?>? rest = null
     )
     {
-        var dress = new ButtonDress(node, text, appearance, style, size, shape, kind, checks, opens, join, secondary);
+        var dress = new ButtonDress(node, text, appearance, style, size, shape, kind, checks, opens, join, secondary, rest);
         _ = Effect.Create(() => dress.Apply(theme.Get()));
         if (joinable)
         {
@@ -206,11 +213,12 @@ internal sealed class ButtonDress
             _ = _text.FontWeight(text.Weight).FontSize(text.FontSize).LineHeight(text.LineHeight);
         }
 
-        Paint border = style?.Border ?? looks.Border;
+        PaintStyle? rest = _rest?.Invoke(theme);
+        Paint border = style?.Border ?? rest?.BorderPaint ?? looks.Border;
         _ = _node
-            .Background(style?.Background ?? looks.Background)
+            .Background(style?.Background ?? rest?.Background ?? looks.Background)
             .BorderPaint(border)
-            .Foreground(style?.Foreground ?? looks.Foreground)
+            .Foreground(style?.Foreground ?? rest?.Foreground ?? looks.Foreground)
             .CornerRadius(Corners(style?.Radius ?? RadiusOf(theme, _shape), join))
             .Hovered(style?.Hovered ?? looks.Hovered)
             .Pressed(style?.Pressed ?? looks.Pressed)
@@ -245,7 +253,9 @@ internal sealed class ButtonDress
             }
         }
 
-        // The values of the layout are written only when they change, so that a change of the colors lays nothing out again.
+        // The values of the layout are compared with those the part wrote last, not with the node's: the button is the element the
+        // app receives, and ButtonStyle has no size, so a padding or a smallest width the app chained on it stays at a light and dark
+        // switch (PR #1573's review). A change of the density that changes a value writes the theme's.
         if (ReferenceEquals(_laid, metrics) && _laidJoin == join)
         {
             return;

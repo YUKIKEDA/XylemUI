@@ -44,6 +44,11 @@ public sealed unsafe class DirectWriteFontProvider : IFontProvider, IDisposable
     private IDWriteFontCollection* _collection;
     private IDWriteTextAnalysisSource* _sourcePointer;
 
+    // The families of the system collection, by the language of their shown names, made on the first read of each language. Made
+    // on the first read too: a dictionary made in the constructor kept IReadOnlyList<T> for every array type in an app that never
+    // reads the list (+12,288 B in HelloWindow's NativeAOT executable, which used IReadOnlyList<T> nowhere before).
+    private Dictionary<TextLanguage, IReadOnlyList<FontFamilyName>>? _families;
+
     /// <summary>
     /// Initializes a new instance of the <see cref="DirectWriteFontProvider"/> class with the system's font fallback and fonts.
     /// </summary>
@@ -146,6 +151,44 @@ public sealed unsafe class DirectWriteFontProvider : IFontProvider, IDisposable
         return new FontMatch(font, (int)mappedLength, font is null ? 1 : scale);
     }
 
+    /// <inheritdoc />
+    /// <remarks>
+    /// The families of DirectWrite's system font collection, in its order. <see cref="FontFamilyName.Name"/> is the family's
+    /// <c>en-us</c> name (its first name when it has none in English), <see cref="FontFamilyName.DisplayName"/> its name in the
+    /// language's locale (the locale of the tag itself, else the first of the same language, and for Chinese of the same script:
+    /// ja finds ja-jp, zh-Hans zh-cn, zh-Hant zh-tw), and <see cref="FontFamilyName.IsMonospace"/> what <c>IDWriteFont1::IsMonospacedFont</c> says of the face
+    /// that matches the regular weight, slant, and stretch. A family whose names DirectWrite does not give is left out: the list
+    /// always comes. The list of a language is made on its first read, a string or two for each family, and kept. The system
+    /// collection is the one the provider took when it was made (<c>GetSystemFontCollection</c> without checking for updates), so
+    /// a font installed while the app runs is neither listed nor matched by <see cref="ResolveFont"/> until the app starts again:
+    /// the list and the fallback see the same fonts. Avalonia reads its list once too (<c>SystemFontCollection</c> calls
+    /// <c>GetInstalledFontFamilyNames</c> without <c>checkForUpdates</c>, and nothing in it passes <see langword="true"/>).
+    /// </remarks>
+    public IReadOnlyList<FontFamilyName> FontFamilies(TextLanguage language)
+    {
+        ObjectDisposedException.ThrowIf(_collection is null, this);
+        _families ??= [];
+        if (_families.TryGetValue(language, out IReadOnlyList<FontFamilyName>? known))
+        {
+            return known;
+        }
+
+        char[] locale = LocaleOf(language);
+        uint count = _collection->GetFontFamilyCount();
+        var families = new List<FontFamilyName>((int)count);
+        for (uint i = 0; i < count; i++)
+        {
+            if (FamilyAt(i, locale) is { } family)
+            {
+                families.Add(family);
+            }
+        }
+
+        IReadOnlyList<FontFamilyName> list = families.AsReadOnly();
+        _families.Add(language, list);
+        return list;
+    }
+
     /// <summary>
     /// Releases the fonts and the DirectWrite objects.
     /// </summary>
@@ -157,6 +200,7 @@ public sealed unsafe class DirectWriteFontProvider : IFontProvider, IDisposable
         }
 
         _fonts.Clear();
+        _families = null;
         Release(ref _appCollection);
         foreach (nint file in _appFiles)
         {
@@ -196,6 +240,188 @@ public sealed unsafe class DirectWriteFontProvider : IFontProvider, IDisposable
 
         // https://learn.microsoft.com/windows/win32/uxguide/vis-fonts: Segoe UI is the font for user interface text.
         return "Segoe UI";
+    }
+
+    // The family at an index of the system collection, with its names in English and in the locale; null when DirectWrite gives
+    // no family or no name there (interop.mdc: an OS object the code cannot use is absent on a path that must end).
+    private FontFamilyName? FamilyAt(uint index, char[] locale)
+    {
+        IDWriteFontFamily* family = null;
+        IDWriteLocalizedStrings* names = null;
+        try
+        {
+            if (FAILED(_collection->GetFontFamily(index, &family)) || FAILED(family->GetFamilyNames(&names)) || names->GetCount() == 0)
+            {
+                return null;
+            }
+
+            // The pinned, null-terminated locale; a fixed string is null-terminated too (the C# specification for fixed).
+            uint? english;
+            uint? shown;
+            fixed (char* en = "en-us")
+            {
+                english = IndexIn(names, en);
+            }
+
+            fixed (char* tag = locale)
+            {
+                shown = locale.Length > 1 ? IndexIn(names, tag) ?? IndexOfLanguage(names, locale.AsSpan(0, locale.Length - 1)) : null;
+            }
+
+            // The English name is also the shown one when the language has no name of its own, or is English.
+            string? name = NameAt(names, english ?? 0);
+            string? display = shown is { } at && at != (english ?? 0) ? NameAt(names, at) : name;
+            return name is null ? null : new FontFamilyName(name, display ?? name, IsMonospace(family));
+        }
+        finally
+        {
+            Release(ref names);
+            Release(ref family);
+        }
+    }
+
+    // The index of the name in the locale, or null when the strings have none in it.
+    private static uint? IndexIn(IDWriteLocalizedStrings* names, char* locale)
+    {
+        uint index;
+        BOOL exists;
+        return SUCCEEDED(names->FindLocaleName(locale, &index, &exists)) && exists != BOOL.FALSE ? index : null;
+    }
+
+    // The index of the first locale of the strings with the language of the tag, when no locale is the tag itself: DirectWrite
+    // finds a locale only by its whole name, and the names of the system fonts carry a region (ja-jp, zh-cn, zh-tw; Windows 11
+    // 26300 has en-us, ja-jp, zh-cn, zh-sg, zh-tw, zh-hk, ko-kr, and he-il), where a text's language may have none (ja) or a
+    // script (zh-Hans). A Chinese name must also be in the tag's script.
+    private static uint? IndexOfLanguage(IDWriteLocalizedStrings* names, ReadOnlySpan<char> tag)
+    {
+        // LOCALE_NAME_MAX_LENGTH (85) characters, the terminating null included (Microsoft Learn, "Locale Names").
+        char* buffer = stackalloc char[85];
+        uint count = names->GetCount();
+        for (uint i = 0; i < count; i++)
+        {
+            uint length;
+            if (
+                SUCCEEDED(names->GetLocaleNameLength(i, &length))
+                && length < 85
+                && SUCCEEDED(names->GetLocaleName(i, buffer, length + 1))
+                && SameLanguage(new ReadOnlySpan<char>(buffer, (int)length), tag)
+            )
+            {
+                return i;
+            }
+        }
+
+        return null;
+    }
+
+    // Whether a locale has the language of a tag, and for Chinese also its script.
+    private static bool SameLanguage(ReadOnlySpan<char> locale, ReadOnlySpan<char> tag)
+    {
+        ReadOnlySpan<char> language = Subtag(tag, 0);
+        if (!Subtag(locale, 0).Equals(language, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        return !language.Equals("zh", StringComparison.OrdinalIgnoreCase) || IsTraditional(locale) == IsTraditional(tag);
+    }
+
+    // Whether a Chinese tag is in Traditional characters: its script subtag (Hant or Hans) when it has one, else its region (TW,
+    // HK, and MO write Traditional), else Simplified, the script CLDR's likely subtags give zh.
+    private static bool IsTraditional(ReadOnlySpan<char> tag)
+    {
+        for (int index = 1; !Subtag(tag, index).IsEmpty; index++)
+        {
+            ReadOnlySpan<char> subtag = Subtag(tag, index);
+            if (subtag.Length == 4)
+            {
+                return subtag.Equals("Hant", StringComparison.OrdinalIgnoreCase);
+            }
+
+            if (subtag.Length == 2)
+            {
+                return subtag.Equals("TW", StringComparison.OrdinalIgnoreCase)
+                    || subtag.Equals("HK", StringComparison.OrdinalIgnoreCase)
+                    || subtag.Equals("MO", StringComparison.OrdinalIgnoreCase);
+            }
+        }
+
+        return false;
+    }
+
+    // The subtag at an index of a tag split at '-' or '_', or empty past the last.
+    private static ReadOnlySpan<char> Subtag(ReadOnlySpan<char> tag, int index)
+    {
+        for (; index > 0; index--)
+        {
+            int end = tag.IndexOfAny('-', '_');
+            if (end < 0)
+            {
+                return [];
+            }
+
+            tag = tag[(end + 1)..];
+        }
+
+        int last = tag.IndexOfAny('-', '_');
+        return last < 0 ? tag : tag[..last];
+    }
+
+    // The string at an index, or null when DirectWrite does not give it.
+    private static string? NameAt(IDWriteLocalizedStrings* names, uint index)
+    {
+        uint length;
+        if (FAILED(names->GetStringLength(index, &length)))
+        {
+            return null;
+        }
+
+        // GetString writes the name and its terminating null into a buffer of length + 1 characters (Microsoft Learn); a family
+        // name is short (the name table's records are at most 65,535 bytes, a family's a few dozen characters), so it is read on
+        // the stack, and a long one into an array.
+        if (length < 256)
+        {
+            char* stack = stackalloc char[256];
+            return SUCCEEDED(names->GetString(index, stack, length + 1)) ? new string(stack, 0, (int)length) : null;
+        }
+
+        var buffer = new char[length + 1];
+        fixed (char* pointer = buffer)
+        {
+            return SUCCEEDED(names->GetString(index, pointer, length + 1)) ? new string(pointer, 0, (int)length) : null;
+        }
+    }
+
+    // Whether the face of the family that matches the regular weight, slant, and stretch is monospaced; false when DirectWrite
+    // gives no such face.
+    private static bool IsMonospace(IDWriteFontFamily* family)
+    {
+        IDWriteFont* font = null;
+        IDWriteFont1* font1 = null;
+        try
+        {
+            if (
+                FAILED(
+                    family->GetFirstMatchingFont(
+                        DWRITE_FONT_WEIGHT.DWRITE_FONT_WEIGHT_NORMAL,
+                        DWRITE_FONT_STRETCH.DWRITE_FONT_STRETCH_NORMAL,
+                        DWRITE_FONT_STYLE.DWRITE_FONT_STYLE_NORMAL,
+                        &font
+                    )
+                )
+            )
+            {
+                return false;
+            }
+
+            Guid iid = IID.IID_IDWriteFont1;
+            return SUCCEEDED(font->QueryInterface(&iid, (void**)&font1)) && font1->IsMonospacedFont() != BOOL.FALSE;
+        }
+        finally
+        {
+            Release(ref font1);
+            Release(ref font);
+        }
     }
 
     // The locale DirectWrite reads to pick a Han character's font: the language's BCP 47 tag, kept null-terminated and pinned.

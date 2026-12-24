@@ -1,3 +1,4 @@
+using System.Numerics;
 using XylemUI.Primitives;
 using XylemUI.Testing.D3D11;
 using XylemUI.Testing.XUnit;
@@ -14,6 +15,15 @@ public sealed class FluentRollingPickerTests
 {
     private static readonly Color Red = Color.FromRgb(0xFF0000);
     private static readonly Color Green = Color.FromRgb(0x00FF00);
+    private static readonly PseudoState[] LookOrder =
+    [
+        PseudoState.Hovered,
+        PseudoState.Pressed,
+        PseudoState.FocusWithin,
+        PseudoState.Focused,
+        PseudoState.FocusVisible,
+        PseudoState.Disabled,
+    ];
 
     /// <summary>
     /// A date picker's field is the Fluent text field's medium outline box, 296 wide at least, whose day, month, and year share its
@@ -456,6 +466,534 @@ public sealed class FluentRollingPickerTests
     }
 
     /// <summary>
+    /// The three sides of a date picker's box take the focus's color, as Fluent's Input's focus within, over the pointer's and the
+    /// press's look, whether the box or an app's look around it holds the focus, and go back when the focus leaves.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app that asks for a theme from a signal, light, in "en", of a column of a date picker with 2000-01-10 chosen,
+    ///   wrapped by the app's Field in a box where the case says so, and a button. The picker's style sets a red border on a green
+    ///   background under the pointer, and a red border while pressed.
+    ///
+    /// Steps:
+    /// - Pump; read the box's resolved look. Focus the picker; read. Move the pointer over the box; read. Press; read. Move the
+    ///   pointer off and release. Set the dark theme; read. Set the light one, focus the button, and read; move over the box; read.
+    ///
+    /// Expected:
+    /// - At rest colorNeutralStroke1; with the focus colorNeutralStroke1Pressed, also under the pointer, where the background is the
+    ///   app's green, and while pressed; the dark theme's colorNeutralStroke1Pressed after the switch.
+    /// - Without the focus colorNeutralStroke1 again, and the app's red under the pointer.
+    /// </remarks>
+    /// <param name="wrapped">Whether the app's Field wraps the field.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DateField_Focus_ColorsTheSides(bool wrapped)
+    {
+        FluentTheme light = FluentTheme.Create(ThemeVariant.Light, Density.Standard, null);
+        FluentTheme dark = FluentTheme.Create(ThemeVariant.Dark, Density.Standard, null);
+        Signal<FluentTheme> window = Signal.Create(light);
+        var options = new DatePickerOptions { Field = wrapped ? field => Elements.Box(field) : null };
+        var style = new PickerStyle
+        {
+            Hovered = new PaintStyle { Background = Green, BorderPaint = Red },
+            Pressed = new PaintStyle { BorderPaint = Red },
+        };
+        Element picker = default;
+        Element other = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+            {
+                FluentTheme.RequestForWindow(window);
+                return Column(
+                    picker = Fluent.DatePicker(Signal.Create<DateOnly?>(new DateOnly(2000, 1, 10)), options, style),
+                    other = Primitive.Button(Elements.Text("B"), () => { })
+                );
+            },
+            English(Light)
+        );
+        _ = app.PumpAndSettle();
+        NodeHandle box = wrapped ? First(app, picker.Node) : picker.Node;
+        (int x, int y) = app.CenterOf(picker);
+
+        Resolved rest = Resolve(app, box);
+        _ = app.Focus(picker);
+        _ = app.PumpAndSettle();
+        Resolved focused = Resolve(app, box);
+        app.Pointer.Move(x, y);
+        _ = app.PumpAndSettle();
+        Resolved hovered = Resolve(app, box);
+        app.Pointer.Down();
+        _ = app.PumpAndSettle();
+        Resolved pressed = Resolve(app, box);
+        app.Pointer.Move(x, 400);
+        app.Pointer.Up();
+        window.Set(dark);
+        _ = app.PumpAndSettle();
+        Resolved switched = Resolve(app, box);
+        window.Set(light);
+        _ = app.Focus(other);
+        _ = app.PumpAndSettle();
+        Resolved left = Resolve(app, box);
+        app.Pointer.Move(x, y);
+        _ = app.PumpAndSettle();
+        Resolved over = Resolve(app, box);
+
+        Paint within = light.Colors.ColorNeutralStroke1Pressed;
+        Assert.Equal((Paint?)light.Colors.ColorNeutralStroke1, rest.Border);
+        Assert.Equal((Paint?)within, focused.Border);
+        Assert.Equal((PseudoState.Hovered, (Paint?)within, (Paint?)Green), (hovered.State & PseudoState.Hovered, hovered.Border, hovered.Background));
+        Assert.Equal((PseudoState.Pressed, (Paint?)within), (pressed.State & PseudoState.Pressed, pressed.Border));
+        Assert.Equal((Paint?)dark.Colors.ColorNeutralStroke1Pressed, switched.Border);
+        Assert.Equal((Paint?)light.Colors.ColorNeutralStroke1, left.Border);
+        Assert.Equal((Paint?)Red, over.Border);
+    }
+
+    /// <summary>
+    /// The app's Foreground colors the values of the other fields that take a <see cref="PickerStyle"/>, and what they show without
+    /// one keeps the placeholder's color, as a date picker's field does (design §13.1, "PickerStyle").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app, light, in "en", of an empty calendar date picker, time picker, and segmented date and time field, each with the
+    ///   app's red Foreground.
+    ///
+    /// Steps:
+    /// - Pump; read the text color of the calendar date picker's hint, of the time picker's hour, and of the field's month. Choose a
+    ///   value in each; read the text color of the calendar date picker's text and of the two segments.
+    ///
+    /// Expected:
+    /// - colorNeutralForeground4 three times; the app's red three times.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task AppsForeground_ColorsTheValues_NotTheHints()
+    {
+        FluentColors c = FluentTheme.Create(ThemeVariant.Light, Density.Standard, null).Colors;
+        var style = new PickerStyle { Foreground = Red };
+        Signal<DateOnly?> date = Signal.Create<DateOnly?>(null);
+        Signal<TimeOnly?> time = Signal.Create<TimeOnly?>(null);
+        Signal<DateTime?> moment = Signal.Create<DateTime?>(null);
+        Element calendar = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+                Row(
+                    calendar = Fluent.CalendarDatePicker(date, style: style),
+                    Fluent.TimePicker(time, style: style),
+                    Fluent.DateTimeField(moment, style: style)
+                ),
+            English(Light) with
+            {
+                Width = 1200,
+            }
+        );
+        _ = app.PumpAndSettle();
+        IReadOnlyList<Element> segments = app.FindByRole(SemanticsRole.SpinButton);
+        NodeHandle hour = segments[0].Node;
+        NodeHandle month = segments[3].Node;
+        Color? TextColor(string text)
+        {
+            NodeHandle at = Leaves(calendar.Node).Single(n => app.Tree.Nodes.GetRef(n).Text is { } leaf && leaf.Text.ToString() == text);
+            Color? color = app.Tree.Nodes.GetRef(at).Text!.Color ?? app.Tree.Nodes.GetRef(at).Visual?.Foreground;
+            while (color is null)
+            {
+                at = app.Tree.Nodes.GetRef(at).Parent;
+                color = app.Tree.Nodes.GetRef(at).Visual?.Foreground;
+            }
+
+            return color;
+        }
+
+        IEnumerable<NodeHandle> Leaves(NodeHandle node) => Children(app, node) is { Length: > 0 } under ? under.SelectMany(Leaves) : [node];
+
+        (Color?, Color?, Color?) empty = (TextColor("mm/dd/yyyy"), Resolve(app, hour).Foreground, Resolve(app, month).Foreground);
+        date.Set(new DateOnly(2000, 1, 10));
+        time.Set(new TimeOnly(10, 30));
+        moment.Set(new DateTime(2000, 1, 5, 13, 5, 0));
+        _ = app.PumpAndSettle();
+        (Color?, Color?, Color?) chosen = (TextColor("1/10/2000"), Resolve(app, hour).Foreground, Resolve(app, month).Foreground);
+
+        Color hint = c.ColorNeutralForeground4;
+        Assert.Equal(((Color?)hint, (Color?)hint, (Color?)hint), empty);
+        Assert.Equal(((Color?)Red, (Color?)Red, (Color?)Red), chosen);
+    }
+
+    /// <summary>
+    /// The columns' names a date picker's field shows without a value take the Fluent Input's placeholder color, and so do the empty
+    /// segments of a time picker's; a value chosen takes the text's color, or the app's. In high contrast both are the OS's text
+    /// color.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app of the variant (Windows' black high contrast for that one), in "en", of a row of an empty date picker, one
+    ///   with the app's red Foreground, a disabled one, and an empty time picker.
+    ///
+    /// Steps:
+    /// - Pump; read the text color of each date field and of the time's hour. Choose a date and a time in all; read. Clear them; read.
+    ///
+    /// Expected:
+    /// - Empty: colorNeutralForeground4, with the app's Foreground too; colorNeutralForegroundDisabled while disabled.
+    /// - Chosen: colorNeutralForeground1, and the app's red. Cleared: as empty.
+    /// - In high contrast the empty and the chosen color are both 0xFFFFFF (WindowText).
+    /// </remarks>
+    /// <param name="variant">The variant of the OS's appearance.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(ThemeVariant.Light)]
+    [InlineData(ThemeVariant.Dark)]
+    [InlineData(ThemeVariant.HighContrast)]
+    public async Task EmptyField_TakesThePlaceholdersColor(ThemeVariant variant)
+    {
+        SystemAppearance appearance = Appearance(variant);
+        FluentColors c = FluentTheme.Create(variant, Density.Standard, null, appearance.Contrast).Colors;
+        Signal<DateOnly?> date = Signal.Create<DateOnly?>(null);
+        Signal<TimeOnly?> time = Signal.Create<TimeOnly?>(null);
+        Element plain = default;
+        Element styled = default;
+        Element disabled = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+                Row(
+                    plain = Fluent.DatePicker(date),
+                    styled = Fluent.DatePicker(date, null, new PickerStyle { Foreground = Red }),
+                    disabled = Fluent.DatePicker(date).Disabled(true),
+                    Fluent.TimePicker(time)
+                ),
+            English(appearance) with
+            {
+                Width = 1400,
+            }
+        );
+        _ = app.PumpAndSettle();
+        NodeHandle hour = app.FindByRole(SemanticsRole.SpinButton)[0].Node;
+
+        (Color?, Color?, Color?, Color?) Read() =>
+            (
+                Resolve(app, First(app, plain.Node)).Foreground,
+                Resolve(app, First(app, styled.Node)).Foreground,
+                Resolve(app, First(app, disabled.Node)).Foreground,
+                Resolve(app, hour).Foreground
+            );
+
+        (Color?, Color?, Color?, Color?) empty = Read();
+        date.Set(new DateOnly(2000, 1, 10));
+        time.Set(new TimeOnly(10, 30));
+        _ = app.PumpAndSettle();
+        (Color?, Color?, Color?, Color?) chosen = Read();
+        date.Set(null);
+        time.Set(null);
+        _ = app.PumpAndSettle();
+        (Color?, Color?, Color?, Color?) cleared = Read();
+
+        Color hint = c.ColorNeutralForeground4;
+        Color text = c.ColorNeutralForeground1;
+        Assert.Equal((hint, hint, c.ColorNeutralForegroundDisabled, hint), empty);
+        Assert.Equal((text, Red, c.ColorNeutralForegroundDisabled, text), chosen);
+        Assert.Equal(empty, cleared);
+        Assert.Equal(variant == ThemeVariant.HighContrast, hint == text);
+    }
+
+    /// <summary>
+    /// A row of the popup's columns off the band takes the subtle press while the pointer is down on it, and its rest look again after
+    /// the press; the row on the band keeps its look while pressed.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app, light, in "en", of a row of a date picker with 2000-01-10 chosen, its popup open.
+    ///
+    /// Steps:
+    /// - Move the pointer over the row below the band in the month's column and press; read the row's plain look. Move off and
+    ///   release; read. Press the row on the band; read its chosen look.
+    ///
+    /// Expected:
+    /// - Pressed: colorSubtleBackgroundPressed under colorNeutralForeground1Pressed. After: no background and
+    ///   colorNeutralForeground1.
+    /// - The row on the band is pressed, and its look has no background and colorNeutralForegroundOnBrand.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task PopupRow_Pressed_TakesTheSubtlePress()
+    {
+        FluentColors c = FluentTheme.Create(ThemeVariant.Light, Density.Standard, null).Colors;
+        Element picker = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () => Row(picker = Fluent.DatePicker(Signal.Create<DateOnly?>(new DateOnly(2000, 1, 10)))),
+            English(Light) with
+            {
+                Height = 600,
+            }
+        );
+        _ = app.PumpAndSettle();
+        Open(app, picker);
+        Element month = app.FindByRole(SemanticsRole.ListBox)[0];
+        (int x, int y) = app.CenterOf(month);
+        NodeHandle middle = Chosen(app, month);
+        NodeHandle below = Looks(app, Named(app, month, "February")).Plain;
+
+        app.Pointer.Move(x, y + 40);
+        app.Pointer.Down();
+        _ = app.PumpAndSettle();
+        Resolved pressed = Resolve(app, below);
+        app.Pointer.Move(600, y + 40);
+        app.Pointer.Up();
+        _ = app.PumpAndSettle();
+        Resolved after = Resolve(app, below);
+        app.Pointer.Move(x, y);
+        app.Pointer.Down();
+        _ = app.PumpAndSettle();
+        Resolved onBand = Resolve(app, Looks(app, middle).Chosen);
+        PseudoState middleState = app.Tree.Nodes.GetRef(middle).Pseudo & PseudoState.Pressed;
+        app.Pointer.Up();
+        _ = app.PumpAndSettle();
+
+        Assert.Equal(
+            (PseudoState.Pressed, (Paint?)c.ColorSubtleBackgroundPressed, (Color?)c.ColorNeutralForeground1Pressed),
+            (pressed.State & PseudoState.Pressed, pressed.Background, pressed.Foreground)
+        );
+        Assert.Equal(((Paint?)null, (Color?)c.ColorNeutralForeground1), (after.Background, after.Foreground));
+        Assert.Equal(
+            (PseudoState.Pressed, (Paint?)null, (Color?)c.ColorNeutralForegroundOnBrand),
+            (middleState, onBand.Background, onBand.Foreground)
+        );
+    }
+
+    /// <summary>
+    /// The popup's confirm and cancel buttons take the subtle button's hover and press, and the confirm button the disabled text's
+    /// color, with no hover, while the columns make no date.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app, light, in "en", of a row of a date picker with 2000-01-30 chosen, its popup open with the focus on the
+    ///   month.
+    ///
+    /// Steps:
+    /// - For the button named "OK" and the one named "Cancel": read it; move the pointer over it; read; press; read; move off and
+    ///   release.
+    /// - Focus the month and press Down, which makes February 30th; move the pointer over both; read both.
+    ///
+    /// Expected:
+    /// - At rest no background and colorNeutralForeground1; hovered colorSubtleBackgroundHover and colorNeutralForeground1Hover;
+    ///   pressed colorSubtleBackgroundPressed and colorNeutralForeground1Pressed.
+    /// - With no date: OK with no background in colorNeutralForegroundDisabled, Cancel hovered as before.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task PopupButtons_HoverPressAndDisabled()
+    {
+        FluentColors c = FluentTheme.Create(ThemeVariant.Light, Density.Standard, null).Colors;
+        Element picker = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () => Row(picker = Fluent.DatePicker(Signal.Create<DateOnly?>(new DateOnly(2000, 1, 30)))),
+            English(Light) with
+            {
+                Height = 600,
+            }
+        );
+        _ = app.PumpAndSettle();
+        Open(app, picker);
+        Element[] buttons = [app.FindByRole(SemanticsRole.Button, "OK")[0], app.FindByRole(SemanticsRole.Button, "Cancel")[0]];
+
+        Resolved Over(Element button)
+        {
+            (int x, int y) = app.CenterOf(button);
+            app.Pointer.Move(x, y);
+            _ = app.PumpAndSettle();
+            return Resolve(app, button.Node);
+        }
+
+        (Paint?, Color?) hover = (c.ColorSubtleBackgroundHover, c.ColorNeutralForeground1Hover);
+        foreach (Element button in buttons)
+        {
+            Resolved rest = Resolve(app, button.Node);
+            Resolved hovered = Over(button);
+            app.Pointer.Down();
+            _ = app.PumpAndSettle();
+            Resolved pressed = Resolve(app, button.Node);
+            app.Pointer.Move(1, 599);
+            app.Pointer.Up();
+            _ = app.PumpAndSettle();
+
+            Assert.Equal(((Paint?)null, (Color?)c.ColorNeutralForeground1), (rest.Background, rest.Foreground));
+            Assert.Equal(hover, (hovered.Background, hovered.Foreground));
+            Assert.Equal(
+                ((Paint?)c.ColorSubtleBackgroundPressed, (Color?)c.ColorNeutralForeground1Pressed),
+                (pressed.Background, pressed.Foreground)
+            );
+        }
+
+        // The press moved the focus to the button.
+        _ = app.Focus(app.FindByRole(SemanticsRole.ListBox)[0]);
+        _ = app.Keyboard.Press(Key.Down);
+        _ = app.PumpAndSettle();
+        Resolved disabled = Over(buttons[0]);
+        Resolved cancel = Over(buttons[1]);
+
+        Assert.Equal(
+            (PseudoState.Disabled, (Paint?)null, (Color?)c.ColorNeutralForegroundDisabled),
+            (disabled.State & PseudoState.Disabled, disabled.Background, disabled.Foreground)
+        );
+        Assert.Equal(hover, (cancel.Background, cancel.Foreground));
+    }
+
+    /// <summary>
+    /// The columns and the two buttons of the popup show Fluent's focus ring of strokeWidthThick inside them while the keyboard moves
+    /// the focus onto them, and no ring without the focus or once the pointer was the last input.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app of the variant (Windows' black high contrast for that one), in "en", of a row of a date picker with
+    ///   2000-01-10 chosen, its popup open by the keyboard, which focuses the first column.
+    ///
+    /// Steps:
+    /// - Read the rings of the three columns, OK, and Cancel; press Tab and read again, four times. Press Shift+Tab four times, then
+    ///   press the pointer on the second column's chosen row and read.
+    ///
+    /// Expected:
+    /// - Each read shows one ring, on the stop the focus is on, in the order of the columns, OK, and Cancel: colorStrokeFocus2, 2
+    ///   wide; in high contrast the theme's ring of the OS's colors.
+    /// - None after the pointer's press.
+    /// </remarks>
+    /// <param name="variant">The variant of the OS's appearance.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(ThemeVariant.Light)]
+    [InlineData(ThemeVariant.HighContrast)]
+    public async Task PopupStops_ShowTheFocusRing(ThemeVariant variant)
+    {
+        SystemAppearance appearance = Appearance(variant);
+        FluentTheme theme = FluentTheme.Create(variant, Density.Standard, null, appearance.Contrast);
+        InnerRing ring =
+            variant == ThemeVariant.HighContrast
+                ? new InnerRing(Color.FromRgb(0x263B50), 1, Color.FromRgb(0x8EE3F0))
+                : new InnerRing(theme.Colors.ColorStrokeFocus2, 2);
+        Element picker = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () => Row(picker = Fluent.DatePicker(Signal.Create<DateOnly?>(new DateOnly(2000, 1, 10)))),
+            English(appearance) with
+            {
+                Height = 600,
+            }
+        );
+        _ = app.PumpAndSettle();
+        Open(app, picker);
+        IReadOnlyList<Element> columns = app.FindByRole(SemanticsRole.ListBox);
+        NodeHandle[] stops =
+        [
+            .. columns.Select(column => column.Node),
+            app.FindByRole(SemanticsRole.Button, "OK")[0].Node,
+            app.FindByRole(SemanticsRole.Button, "Cancel")[0].Node,
+        ];
+
+        InnerRing?[] Rings() => [.. stops.Select(stop => Resolve(app, stop).Ring)];
+
+        for (int at = 0; at < stops.Length; at++)
+        {
+            var expected = new InnerRing?[stops.Length];
+            expected[at] = ring;
+            Assert.Equal(expected, Rings());
+            _ = at < stops.Length - 1 && app.Keyboard.Press(Key.Tab);
+            _ = app.PumpAndSettle();
+        }
+
+        for (int i = 0; i < 4; i++)
+        {
+            _ = app.Keyboard.Press(Key.Tab, KeyModifiers.Shift);
+        }
+
+        (int x, int y) = app.CenterOf(columns[1]);
+        app.Pointer.Move(x, y);
+        app.Pointer.Down();
+        app.Pointer.Up();
+        _ = app.PumpAndSettle();
+
+        Assert.All(Rings(), one => Assert.Null(one));
+    }
+
+    /// <summary>
+    /// A frame in which a column of the themed popup turns by a row, the chosen look and the confirm button's state following it,
+    /// allocates nothing, by the keyboard and by the wheel with the row under the pointer changing its hover.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app, light, in "en", of a row of a date picker with 2000-01-30 chosen, its popup open with the focus on the month;
+    ///   the pointer over the month's column in the wheel's case; 40 turns of warm-up.
+    ///
+    /// Steps:
+    /// - Under <c>PerformanceAssert.DoesNotAllocate</c>, 1,000 runs that turn the month down on an even index and up on an odd one,
+    ///   by a key or a notch of the wheel, and settle.
+    ///
+    /// Expected:
+    /// - The month is February after a turn down, whose 30th disables the confirm button; 0 bytes in every window.
+    /// </remarks>
+    /// <param name="wheel">Whether the wheel turns the column, else the keys.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ThemedColumn_Turning_AllocatesNothing(bool wheel)
+    {
+        Element picker = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () => Row(picker = Fluent.DatePicker(Signal.Create<DateOnly?>(new DateOnly(2000, 1, 30)))),
+            English(Light) with
+            {
+                Height = 600,
+            }
+        );
+        _ = app.PumpAndSettle();
+        Open(app, picker);
+        Element month = app.FindByRole(SemanticsRole.ListBox)[0];
+        NodeHandle ok = app.FindByRole(SemanticsRole.Button, "OK")[0].Node;
+        (int x, int y) = app.CenterOf(month);
+        if (wheel)
+        {
+            app.Pointer.Move(x, y + 40);
+            _ = app.PumpAndSettle();
+        }
+
+        void Turn(int index)
+        {
+            bool down = (index & 1) == 0;
+            if (wheel)
+            {
+                app.Input.Handle(
+                    new PointerInput(
+                        PointerInputKind.Wheel,
+                        x,
+                        y + 40,
+                        PointerButton.None,
+                        PointerButtons.None,
+                        KeyModifiers.None,
+                        0,
+                        app.Time.Elapsed,
+                        PointerType.Mouse,
+                        new Vector2(0, down ? 100 : -100)
+                    )
+                );
+            }
+            else
+            {
+                _ = app.Keyboard.Press(down ? Key.Down : Key.Up);
+            }
+
+            _ = app.PumpAndSettle();
+        }
+
+        Turn(0);
+        string? turned = app.Tree.PartAccessibilityOf(Chosen(app, month))?.Name;
+        PseudoState confirm = app.Tree.Nodes.GetRef(ok).Pseudo & PseudoState.Disabled;
+        Turn(1);
+        for (int i = 0; i < 40; i++)
+        {
+            Turn(i);
+        }
+
+        Assert.Equal(("February", PseudoState.Disabled), (turned, confirm));
+        _ = PerformanceAssert.DoesNotAllocate(1_000, Turn);
+    }
+
+    /// <summary>
     /// A switch between the light and the dark theme with a date picker's popup open, and a time picker and an empty date picker
     /// beside it, allocates nothing.
     /// </summary>
@@ -732,6 +1270,34 @@ public sealed class FluentRollingPickerTests
         return drawn;
     }
 
+    // The row of a column that an item's name names.
+    private static NodeHandle Named(HeadlessApp app, Element column, string name) =>
+        Children(app, column.Node).First(row => app.Tree.PartAccessibilityOf(row)?.Name == name);
+
+    // A node's look in the states it is in now: its own values with the looks of its states over them, in the order the frame lays
+    // them (WindowFrames' LookOrder).
+    private static Resolved Resolve(HeadlessApp app, NodeHandle node)
+    {
+        NodeVisual visual = VisualOf(app, node);
+        PseudoState state = app.Tree.Nodes.GetRef(node).Pseudo;
+        var look = new Resolved(state, visual.Background, visual.BorderPaint, visual.Foreground, null);
+        foreach (PseudoState one in LookOrder)
+        {
+            if ((state & one) != 0 && visual.States?.Of(one) is { } over)
+            {
+                look = new Resolved(
+                    state,
+                    over.Background ?? look.Background,
+                    over.BorderPaint ?? look.Border,
+                    over.Foreground ?? look.Foreground,
+                    over.InnerRing ?? look.Ring
+                );
+            }
+        }
+
+        return look;
+    }
+
     // A row's two looks: the plain one, then the chosen one.
     private static (NodeHandle Plain, NodeHandle Chosen) Looks(HeadlessApp app, NodeHandle row)
     {
@@ -794,6 +1360,9 @@ public sealed class FluentRollingPickerTests
 
     private static (float Left, float Top, float Right, float Bottom) Four(EdgeInsets<LengthPercentage> edges) =>
         (edges.Left.ResolveOrZero(0), edges.Top.ResolveOrZero(0), edges.Right.ResolveOrZero(0), edges.Bottom.ResolveOrZero(0));
+
+    // A node's states and its look in them.
+    private readonly record struct Resolved(PseudoState State, Paint? Background, Paint? Border, Color? Foreground, InnerRing? Ring);
 
     // A rectangle a draw function filled, with its color and the horizontal scale it is under.
     private readonly record struct Drawn(float X, float Y, float Width, float Height, Color Color, float Scale);

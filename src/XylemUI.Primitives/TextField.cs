@@ -64,11 +64,15 @@ public static partial class Primitive
         private ITimer? _timer;
         private SynchronizationContext? _ui;
         private bool _caretShown = true;
+        private TimeSpan _shownAt;
         private bool _textShown;
 
         // The caret's box the field last scrolled to show, in the content's coordinates; null while no caret is drawn.
         private Rect? _revealed;
         private bool _writing;
+
+        // The version of the text signal after the field's own last write: an effect run that finds it is not an app's write.
+        private ulong? _ownVersion;
         private bool _appWrite;
         private float? _preferredX;
 
@@ -158,16 +162,23 @@ public static partial class Primitive
 
             // The caret at the end of a line has room inside the content, so that scrolling to it shows all of it (Flutter's
             // EditableText adds the caret's width the same way). One line keeps its width and scrolls sideways (design §4.9,
-            // "Scrolling").
+            // "Scrolling"). One line also grows to the content's width, so that a text shorter than the field is aligned in the
+            // field's width and not in its own (design §4.12, "The width").
             float room = Math.Max(1, _tree.TextEditing.CaretWidth);
             _tree.SetStyle(
                 _leaf,
                 _tree.Nodes.GetRef(_leaf).Layout.Style with
                 {
+                    FlexGrow = options.Multiline ? 0 : 1,
                     FlexShrink = options.Multiline ? 1 : 0,
                     Padding = EdgeInsets.Px(0, 0, room, 0),
                 }
             );
+            if (!_placeholder.IsNone)
+            {
+                // The placeholder keeps the same room, so that it is aligned where the text is.
+                _tree.SetStyle(_placeholder, _tree.Nodes.GetRef(_placeholder).Layout.Style with { Padding = EdgeInsets.Px(0, 0, room, 0) });
+            }
 
             _ = field
                 .Focusable()
@@ -219,8 +230,10 @@ public static partial class Primitive
 
             _ = Effect.Create(() =>
             {
+                // While text is being composed, a write of the value the signal has already ends the composition too
+                // (Signal.TellsEqualWrites, set by SetComposition), as any write does.
                 string value = text.Get();
-                if (!_writing && value != _editor.Text)
+                if (!_writing && text.Version != _ownVersion && (_composition is not null || value != _editor.Text))
                 {
                     // An app's write is no user's edit: a candidate list does not open on it (design §13.1, "The candidate list").
                     _appWrite = true;
@@ -312,6 +325,21 @@ public static partial class Primitive
                 });
             }
 
+            if (options.DefaultName is { } named)
+            {
+                // The part's name, under the app's and a label's (design §4.4.1, "Folding on Windows"), written over what the field's
+                // part wrote since; a change of the locale writes it again, a keystroke does not.
+                _ = Effect.Create(() =>
+                {
+                    string name = named();
+                    AccessibilityInfo now = _tree.PartAccessibilityOf(_field) ?? edit;
+                    if (!string.Equals(now.Name, name, StringComparison.Ordinal))
+                    {
+                        _tree.SetPartAccessibility(_field, now with { Name = name });
+                    }
+                });
+            }
+
             // Assistive technology's SetValue is a user's edit of the whole text: it passes the formatters, MaxLength among them, and a
             // field of one line keeps the first line (design §13.1, "編集の通り道"). The provider refuses it for a field that is
             // read-only or disabled (design §4.4.1).
@@ -326,6 +354,7 @@ public static partial class Primitive
             }
 
             Scope.OnCleanup(StopBlink);
+            Scope.OnCleanup(() => text.TellsEqualWrites = false);
             options.FieldMade?.Invoke(field);
             if (options.Leading is null && options.Trailing is null && options.Dress is null)
             {
@@ -403,7 +432,8 @@ public static partial class Primitive
             }
         }
 
-        // The field's box and its content's: a row for one line, which keeps the text's width, or a column for many, which wraps it.
+        // The field's box and its content's: a row for one line, which keeps the text on one line and lets the leaf grow to the
+        // field's width, or a column for many, which wraps it.
         private Element Container(params ReadOnlySpan<Element> children) => options.Multiline ? Column(children) : Row(children);
 
         // An absolute layer over its parent's padding box: the caret's over the field's, the placeholder's over the content's.
@@ -419,7 +449,7 @@ public static partial class Primitive
                 ),
             };
 
-        // The placeholder: over the content's box, where the text starts, at half the opacity, while the text is empty.
+        // The placeholder: over the content's box, aligned as the text is, at half the opacity, while the text is empty.
         private Element PlaceholderOf(Element text)
         {
             Element shown = text.Opacity(0.5f);
@@ -775,6 +805,7 @@ public static partial class Primitive
             try
             {
                 text.Set(_editor.Text);
+                _ownVersion = text.Version;
                 options.Selection?.Set(_editor.Selection);
             }
             finally
@@ -795,15 +826,8 @@ public static partial class Primitive
             {
                 if (!ReferenceEquals(now, _known) && now != _known)
                 {
-                    int prefix = now.AsSpan().CommonPrefixLength(_known);
-                    int rest = Math.Min(now.Length, _known.Length) - prefix;
-                    int suffix = 0;
-                    while (suffix < rest && now[^(suffix + 1)] == _known[^(suffix + 1)])
-                    {
-                        suffix++;
-                    }
-
-                    platform.TextChanged(prefix, _known.Length - suffix, now.Length - suffix);
+                    EditSpan change = EditSpan.Of(_known, now, int.MaxValue, int.MaxValue);
+                    platform.TextChanged(change.Start, change.BeforeEnd, change.AfterEnd);
                 }
 
                 if (selection != _knownSelection)
@@ -814,6 +838,14 @@ public static partial class Primitive
 
             _known = now;
             _knownSelection = selection;
+        }
+
+        // The range of the text being composed. While there is one, the text signal lacks it, so a write of the value the signal has
+        // is a change of what the field shows, and the signal tells of it (design §4.7, "The focus and the app's writes").
+        private void SetComposition((int Start, int End)? range)
+        {
+            _composition = range;
+            text.TellsEqualWrites = range is not null;
         }
 
         // Asks the input method to commit what it composes, before the app or the user changes the text or the selection: the
@@ -862,8 +894,8 @@ public static partial class Primitive
             }
         }
 
-        // The caret's box in the leaf's content, from its lines; an empty text has none, and its caret is at the start of the line
-        // the measurement gave it.
+        // The caret's box in the leaf's content, from its lines; an empty text has none, and its caret is where the line the
+        // measurement gave it starts, aligned like a line of no width (design §4.12).
         private bool CaretRect(out Rect caret)
         {
             TextLeaf leaf = Leaf;
@@ -879,7 +911,7 @@ public static partial class Primitive
                 return false;
             }
 
-            caret = new Rect(0, 0, 0, LayoutEngine.EmptyTextLine(leaf).Height);
+            caret = new Rect(leaf.LineLeft(0), 0, 0, LayoutEngine.EmptyTextLine(leaf).Height);
             return true;
         }
 
@@ -1563,15 +1595,16 @@ public static partial class Primitive
             start = Math.Clamp(start, 0, length);
             end = Math.Clamp(end, start, length);
             string inserted = text.ToString();
+            string? copy = WholePairs(ref start, ref end, inserted);
             if (_composition is { } composition)
             {
                 // Committed text that comes inside a composition is the composition's, recorded when it ends.
                 int from = Math.Min(start, composition.Start);
                 int to = Math.Max(end, composition.End) - (end - start) + inserted.Length;
                 _editor.Compose(start, end, inserted, start + inserted.Length);
-                _composition = (from, Math.Max(from, to));
+                SetComposition((from, Math.Max(from, to)));
                 _clauseCount = 0;
-                FromInputMethod(selectionOnly: false);
+                Written(copy);
                 return;
             }
 
@@ -1582,14 +1615,36 @@ public static partial class Primitive
                 // Text the formatters changed (MaxLength among them), or refused, is told back, as a commit's is: from the text the
                 // input method wrote in its copy.
                 _preferredX = null;
-                _known = string.Concat(before.AsSpan(0, start), inserted, before.AsSpan(end));
+                _known = copy ?? string.Concat(before.AsSpan(0, start), inserted, before.AsSpan(end));
                 Changed(selectionOnly: false);
             }
             else if (changed)
             {
                 _preferredX = null;
-                FromInputMethod(selectionOnly: false);
+                Written(copy);
             }
+        }
+
+        // Grows a range that would leave half of a character (TextEditor.KeepPairs). Returns the text the input method then has in
+        // its copy, which differs from the field's, or null when the range stayed.
+        private string? WholePairs(ref int start, ref int end, ReadOnlySpan<char> inserted)
+        {
+            (int from, int to) = (start, end);
+            TextEditor.KeepPairs(_editor.Text, ref start, ref end, inserted);
+            return (from, to) == (start, end) ? null : string.Concat(_editor.Text.AsSpan(0, from), inserted, _editor.Text.AsSpan(to));
+        }
+
+        // After an input method's write: told nothing, as its copy has the text, or told the difference from the copy given.
+        private void Written(string? copy)
+        {
+            if (copy is null)
+            {
+                FromInputMethod(selectionOnly: false);
+                return;
+            }
+
+            _known = copy;
+            Changed(selectionOnly: false);
         }
 
         void ITextInputClient.Compose(int start, int end, ReadOnlySpan<char> text, int cursor, ReadOnlySpan<ImeAttributeRun> clauses)
@@ -1608,8 +1663,9 @@ public static partial class Primitive
             int length = _editor.Text.Length;
             start = Math.Clamp(start, 0, length);
             end = Math.Clamp(end, start, length);
+            string? copy = WholePairs(ref start, ref end, text);
             _editor.Compose(start, end, text.ToString(), start + Math.Clamp(cursor, 0, text.Length));
-            _composition = (start, start + text.Length);
+            SetComposition((start, start + text.Length));
             if (_clauses.Length < clauses.Length)
             {
                 _clauses = new ImeAttributeRun[clauses.Length];
@@ -1624,19 +1680,19 @@ public static partial class Primitive
             }
 
             _preferredX = null;
-            FromInputMethod(selectionOnly: false);
+            Written(copy);
         }
 
         void ITextInputClient.EndComposition()
         {
-            if (_composition is null)
+            if (_composition is not { } composition)
             {
                 return;
             }
 
-            _composition = null;
+            SetComposition(null);
             _clauseCount = 0;
-            bool reshaped = _editor.EndComposition(_composeBase, _composeBaseSelection, Now());
+            bool reshaped = _editor.EndComposition(_composeBase, _composeBaseSelection, composition.Start, composition.End, Now());
             _composeBase = string.Empty;
 
             // A commit the formatters changed (MaxLength among them) is told back: the input method's copy holds what it composed
@@ -1671,6 +1727,7 @@ public static partial class Primitive
         private void RestartBlink()
         {
             _caretShown = true;
+            _shownAt = Now();
             Invalidation.Invalidate(_tree, _caret, ChangeKind.Color);
             if (!Focused || _tree.TextEditing.CaretBlink is not { } interval)
             {
@@ -1719,6 +1776,13 @@ public static partial class Primitive
         private void Blink()
         {
             if (_timer is null || !_tree.Nodes.IsAlive(_caret))
+            {
+                return;
+            }
+
+            // A tick posted before the caret was shown again is no tick of this blink. The system's timer counts on a coarser clock
+            // than the timestamp and can tick a little early, so half of the interval tells the two apart.
+            if (_tree.TextEditing.CaretBlink is { } interval && Now() - _shownAt < interval / 2)
             {
                 return;
             }

@@ -2,6 +2,8 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <RootNamespace>XylemUI.Primitives.Tests</RootNamespace>
+    <!-- The allocation tests measure under JIT; tiered compilation adds one-off allocations (.cursor/rules/bench.mdc). -->
+    <TieredCompilation>false</TieredCompilation>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\XylemUI.Primitives\XylemUI.Primitives.csproj" />
@@ -21,6 +23,8 @@
   </ItemGroup>
   <ItemGroup>
     <!-- The template ARB of the primitives' strings, which a test reads to fix its keys and their attributes. -->
+    <!-- The default rows without the groups of Issue #1604 (main's commit f7dc0c88), which the groups are compared with. -->
+    <None Include="DefaultKeyRows.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\src\XylemUI.Primitives\l10n\primitives_en.arb" Link="l10n\primitives_en.arb" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

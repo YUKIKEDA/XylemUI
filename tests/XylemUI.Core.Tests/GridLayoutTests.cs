@@ -117,4 +117,182 @@ public sealed class GridLayoutTests(UiThreadFixture ui)
 
             Assert.Equal(new Rect(0, 0, 50, 10), tree.GetRect(item));
         });
+
+    /// <summary>
+    /// Nesting a subgrid one level deeper adds a fixed number of layout runs to a relayout, not a multiple of them: a subgrid's
+    /// export and measurements are reused within one layout pass for the same frame (design §3.3, question 9).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - For each depth d from 1 to 6: a grid of an auto and a 1fr column, window 400 x 400, with 4 rows; each row is d nested
+    ///   subgrids of the columns, the innermost holding two leaves of 10 x 10. The first row's first leaf is w wide (10).
+    ///   Laid out. A hook counts the runs.
+    ///
+    /// Steps:
+    /// - Set w to 20, invalidate that leaf, and run the pass; count the runs.
+    ///
+    /// Expected:
+    /// - From depth 4 on, the runs added by one more level are no more than those added from depth 2 to 3 (51, 75, 103, 131,
+    ///   159, 187 runs: 28 a level; without the reuse they doubled, 51, 91, 171, 323, 611, 1,163).
+    /// </remarks>
+    [Fact]
+    public void NestedSubgrids_AddRunsLinearlyWithTheDepth() =>
+        ui.Invoke(() =>
+        {
+            int[] runs = new int[7];
+            for (int depth = 1; depth <= 6; depth++)
+            {
+                runs[depth] = RelayoutRuns(depth);
+            }
+
+            int step = runs[3] - runs[2];
+            for (int depth = 4; depth <= 6; depth++)
+            {
+                Assert.True(runs[depth] - runs[depth - 1] <= step, $"runs by depth: {string.Join(", ", runs[1..])}");
+            }
+        });
+
+    private static int RelayoutRuns(int depth)
+    {
+        var tree = new UiTree();
+        NodeHandle root = tree.CreateNode(
+            new LayoutStyle { Algorithm = new LayoutAlgorithm.Grid(new GridProps { Columns = [Track.Auto, Track.Fr(1)] }) }
+        );
+        var pair = new LayoutStyle
+        {
+            Algorithm = new LayoutAlgorithm.Grid(new GridProps { Columns = [Track.Subgrid()] }),
+            GridColumn = new GridPlacement(GridLine.At(1), GridLine.Span(2)),
+        };
+        float width = 10;
+        NodeHandle target = default;
+        for (int r = 0; r < 4; r++)
+        {
+            NodeHandle parent = root;
+            for (int d = 0; d < depth; d++)
+            {
+                parent = Box(tree, parent, pair);
+            }
+
+            for (int c = 0; c < 2; c++)
+            {
+                NodeHandle leaf =
+                    r == 0 && c == 0
+                        ? tree.CreateNode(new LayoutStyle(), (_, _) => MeasureResult.Of(width, 10))
+                        : tree.CreateNode(new LayoutStyle(), static (_, _) => MeasureResult.Of(10, 10));
+                tree.AppendChild(parent, leaf);
+                target = r == 0 && c == 0 ? leaf : target;
+            }
+        }
+
+        LayOut(tree, root, 400, 400);
+        int count = 0;
+        tree.LayoutRunHook = _ => count++;
+        width = 20;
+        Invalidation.Invalidate(tree, target, ChangeKind.TextContent);
+        LayoutEngine.RunLayoutPass(tree);
+        return count;
+    }
+
+    /// <summary>
+    /// A subgrid's export and measurements kept in one layout request do not answer the next pass: a style change, a content
+    /// change, and a child added in a nested subgrid each give the new key column (design §3.3, question 9).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A grid of an auto and a 1fr column, window 200 x 200, with 2 rows; each row is a subgrid of both columns holding a
+    ///   subgrid of both columns, which holds a key and a value. Row 0's key is 10 x 10 by its style; row 1's key measures w x 10
+    ///   (w = 10); the values are 10 x 10. Laid out.
+    ///
+    /// Steps:
+    /// - Set row 0's key to 30 x 10 by its style; run the pass.
+    /// - Set w to 40, invalidate row 1's key; run the pass.
+    /// - Append a leaf of 50 x 10 to row 0's inner subgrid; run the pass.
+    ///
+    /// Expected:
+    /// - Both values start at x 30, then at x 40, then at x 50.
+    /// </remarks>
+    [Fact]
+    public void KeptSubgridResults_DoNotAnswerTheNextPass() =>
+        ui.Invoke(() =>
+        {
+            var tree = new UiTree();
+            NodeHandle root = tree.CreateNode(KeyValueGrid());
+            float width = 10;
+            NodeHandle inner0 = NestedPair(tree, root);
+            NodeHandle key0 = Box(tree, inner0, Fixed(10, 10));
+            NodeHandle value0 = Box(tree, inner0, Fixed(10, 10));
+            NodeHandle inner1 = NestedPair(tree, root);
+            NodeHandle key1 = tree.CreateNode(new LayoutStyle(), (_, _) => MeasureResult.Of(width, 10));
+            tree.AppendChild(inner1, key1);
+            NodeHandle value1 = Box(tree, inner1, Fixed(10, 10));
+            LayOut(tree, root, 200, 200);
+
+            tree.SetStyle(key0, Fixed(30, 10));
+            LayoutEngine.RunLayoutPass(tree);
+            Assert.Equal((30f, 30f), (tree.GetRect(value0).X, tree.GetRect(value1).X));
+
+            width = 40;
+            Invalidation.Invalidate(tree, key1, ChangeKind.TextContent);
+            LayoutEngine.RunLayoutPass(tree);
+            Assert.Equal((40f, 40f), (tree.GetRect(value0).X, tree.GetRect(value1).X));
+
+            _ = Box(tree, inner0, Fixed(50, 10));
+            LayoutEngine.RunLayoutPass(tree);
+            Assert.Equal((50f, 50f), (tree.GetRect(value0).X, tree.GetRect(value1).X));
+        });
+
+    /// <summary>
+    /// Two layout requests in one pass, a window's root and a popup's, each with nested subgrids, keep apart what each request
+    /// reuses.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Two roots, each a grid of an auto and a 1fr column holding a subgrid of both columns, which holds a subgrid of both
+    ///   columns with a key and a value of 10 x 10. Root A's key is 10 wide, root B's 30. A is the window's root and B a popup's, both 200 x 200.
+    ///
+    /// Steps:
+    /// - Run one pass; set A's key to 20 wide and B's to 40, give both their size again, and run one pass.
+    ///
+    /// Expected:
+    /// - A's value starts at x 10 and B's at x 30; after the second pass at x 20 and x 40.
+    /// </remarks>
+    [Fact]
+    public void TwoRequestsInOnePass_EachHasItsOwnSubgridResults() =>
+        ui.Invoke(() =>
+        {
+            var tree = new UiTree();
+            NodeHandle rootA = tree.CreateNode(KeyValueGrid());
+            NodeHandle innerA = NestedPair(tree, rootA);
+            NodeHandle keyA = Box(tree, innerA, Fixed(10, 10));
+            NodeHandle valueA = Box(tree, innerA, Fixed(10, 10));
+            NodeHandle rootB = tree.CreateNode(KeyValueGrid());
+            NodeHandle innerB = NestedPair(tree, rootB);
+            NodeHandle keyB = Box(tree, innerB, Fixed(30, 10));
+            NodeHandle valueB = Box(tree, innerB, Fixed(10, 10));
+            Invalidation.NotifyWindowResized(tree, rootA, new Size(200, 200));
+            Invalidation.NotifyPopupResized(tree, rootB, new Size(200, 200));
+            LayoutEngine.RunLayoutPass(tree);
+            Assert.Equal((10f, 30f), (tree.GetRect(valueA).X, tree.GetRect(valueB).X));
+
+            tree.SetStyle(keyA, Fixed(20, 10));
+            tree.SetStyle(keyB, Fixed(40, 10));
+            Invalidation.NotifyWindowResized(tree, rootA, new Size(200, 200));
+            Invalidation.NotifyPopupResized(tree, rootB, new Size(200, 200));
+            LayoutEngine.RunLayoutPass(tree);
+            Assert.Equal((20f, 40f), (tree.GetRect(valueA).X, tree.GetRect(valueB).X));
+        });
+
+    private static LayoutStyle KeyValueGrid() =>
+        new() { Algorithm = new LayoutAlgorithm.Grid(new GridProps { Columns = [Track.Auto, Track.Fr(1)] }) };
+
+    // A subgrid of both columns in parent, holding another; returns the inner one.
+    private static NodeHandle NestedPair(UiTree tree, NodeHandle parent)
+    {
+        var pair = new LayoutStyle
+        {
+            Algorithm = new LayoutAlgorithm.Grid(new GridProps { Columns = [Track.Subgrid()] }),
+            GridColumn = new GridPlacement(GridLine.At(1), GridLine.Span(2)),
+        };
+        return Box(tree, Box(tree, parent, pair), pair);
+    }
 }

@@ -219,7 +219,7 @@ internal static class CandidateCost
         private readonly ScrollState _outer = new();
         private readonly Signal<TextSelection?> _range = Signal.Create<TextSelection?>(null);
         private readonly NodeHandle _field;
-        private TimeSpan _now = TimeSpan.FromSeconds(1);
+        private readonly InputClock _clock = new();
         private int _updates;
 
         public CandidateScene(bool list)
@@ -228,7 +228,7 @@ internal static class CandidateCost
             _tree = new UiTree(_context);
             _tree.SetTextEditing(TextEditingSettings.Default with { CaretBlink = null });
             NodeHandle root = _tree.CreateNode(new LayoutStyle());
-            _frames = new WindowFrames(_tree, root, new NoTarget(), _atlas, new NoScheduler(), default);
+            _frames = new WindowFrames(_tree, root, new NoTarget(), _atlas, new NoScheduler(), default, time: _clock);
             _input = new WindowInput(_tree, _frames, new NoPlatform());
             var items = new string[Candidates];
             for (int i = 0; i < Candidates; i++)
@@ -482,7 +482,7 @@ internal static class CandidateCost
         }
 
         // A second between inputs, so that no two edits are one group of the undo.
-        private TimeSpan Next() => _now += TimeSpan.FromSeconds(1);
+        private TimeSpan Next() => _clock.Next();
 
         private ITextInputClient Client() => _ime.Client ?? throw new InvalidOperationException("The field has no input method.");
     }

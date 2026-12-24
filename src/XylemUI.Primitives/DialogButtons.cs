@@ -113,15 +113,7 @@ public static partial class Primitive
             }
         }
 
-        Element made = Row(elements);
-        UiTree tree = made.Tree!;
-        tree.SetStyle(
-            made.Node,
-            tree.Nodes.GetRef(made.Node).Layout.Style with
-            {
-                Algorithm = new LayoutAlgorithm.Flex(new FlexProps { JustifyContent = new ContentAlignment(AlignContentKeyword.FlexEnd) }),
-            }
-        );
+        Element made = Row(elements).JustifyContent(JustifyContent.FlexEnd);
         row.Node = made.Node;
         if (DialogRoot.Key.TryUse(out DialogRoot? root) && root is not null)
         {
@@ -400,25 +392,28 @@ public static partial class Primitive
         public DialogRowButton? Cancel() => Find(static look => look.Kind == DialogButtonKind.Cancel);
 
         /// <summary>
-        /// Returns the button that a dialog which destroys something focuses first (design §13.1, "The first focus"): the cancel
-        /// button, else the first negative one, else the first that destroys nothing; <see langword="null"/> when no button destroys.
+        /// Gets a value indicating whether a button of the row destroys something.
         /// </summary>
+        public bool Destroys => Find(static look => look.IsDestructive) is not null;
+
+        /// <summary>
+        /// Returns the button that a dialog which destroys something focuses first (design §13.1, "The first focus"): the cancel
+        /// button, else the first negative one, else the first that destroys nothing, of those that destroy nothing and take the focus
+        /// now; <see langword="null"/> when there is none.
+        /// </summary>
+        /// <param name="focus">The window's focus.</param>
         /// <returns>The button.</returns>
-        public DialogRowButton? LeastHarmful()
-        {
-            if (Find(static look => look.IsDestructive) is null)
-            {
-                return null;
-            }
+        public DialogRowButton? LeastHarmful(FocusManager focus) =>
+            Find(static look => !look.IsDestructive && look.Kind == DialogButtonKind.Cancel, focus)
+            ?? Find(static look => !look.IsDestructive && look.Kind == DialogButtonKind.Negative, focus)
+            ?? Find(static look => !look.IsDestructive, focus);
 
-            return Cancel() ?? Find(static look => look.Kind == DialogButtonKind.Negative) ?? Find(static look => !look.IsDestructive);
-        }
-
-        private DialogRowButton? Find(Func<DialogButtonLook, bool> match)
+        // The first button that matches, and that takes the focus now when a focus is given.
+        private DialogRowButton? Find(Func<DialogButtonLook, bool> match, FocusManager? focus = null)
         {
             foreach (DialogRowButton button in _buttons)
             {
-                if (match(button.Look))
+                if (match(button.Look) && focus?.CanFocus(button.Node) != false)
                 {
                     return button;
                 }
@@ -606,15 +601,25 @@ public static partial class Primitive
         /// <summary>
         /// Focuses the first node of an open dialog (design §13.1, "The first focus"): with a row, the least harmful button when one
         /// destroys something, else the first focusable node of the body, else the default button, else the first button shown;
-        /// with none, the first focusable node, else no node, or the surface itself for a flyout.
+        /// with none, the first focusable node, else no node, or the surface itself for a flyout. When a button destroys and only
+        /// such a button could take the focus, the surface takes it, and Tab goes on to the button (Issue #1191).
         /// </summary>
         /// <param name="surfaceLast">Whether the surface takes the focus when nothing in it does: a flyout's, so that Esc closes it
         /// and the focus has a place to come back from (design §13.1, "Flyout", PR #1067's question 11).</param>
         public void FocusFirst(bool surfaceLast = false)
         {
-            if (Row is { } row && FirstOfRow(row) is { } first && tree.Focus.Focus(first))
+            if (Row is { } row)
             {
-                return;
+                if (FirstOfRow(row) is { } first && tree.Focus.Focus(first))
+                {
+                    return;
+                }
+
+                if (row.Destroys)
+                {
+                    FocusSurface(tree, _node);
+                    return;
+                }
             }
 
             if (!surfaceLast)
@@ -628,14 +633,13 @@ public static partial class Primitive
                 return;
             }
 
-            // Tab does not stop at the surface, which takes the focus only here.
-            _ = new Element(tree, _node).Focusable().TabStop(false);
-            _ = tree.Focus.Focus(_node);
+            FocusSurface(tree, _node);
         }
 
         private NodeHandle? FirstOfRow(DialogRow row)
         {
-            if (row.LeastHarmful() is { } safe)
+            bool destroys = row.Destroys;
+            if (destroys && row.LeastHarmful(tree.Focus) is { } safe)
             {
                 return safe.Node;
             }
@@ -644,6 +648,11 @@ public static partial class Primitive
             if (!body.IsNone)
             {
                 return body;
+            }
+
+            if (destroys)
+            {
+                return null;
             }
 
             if (row.Default() is { } preferred && tree.Focus.CanFocus(preferred.Node))

@@ -10,7 +10,8 @@ namespace Status;
 /// PR: a progress bar, a meter, and buttons that change the progress's value and state and the meter's value, with a line of text
 /// that says each; then an informational info bar and one with an error, each with a button that opens it; then buttons that show
 /// toasts, a button that opens a progress dialog, and a button with a teaching tip, so that what a screen reader reads can be
-/// compared; last, an indeterminate progress ring, an info badge, and a skeleton, which hold no stop of the keyboard.
+/// compared; then an indeterminate progress ring, an info badge, and a skeleton, which hold no stop of the keyboard; and, beside
+/// them, the empty state of the seventh PR with an action, whose group NVDA reads when the action takes the focus.
 /// </summary>
 public static class StatusApp
 {
@@ -18,9 +19,11 @@ public static class StatusApp
     /// Makes the root: the line of the values, the progress and its buttons (a row for the value, a row for the state), the meter and
     /// its buttons, the info bars and the buttons that open them, the buttons that show toasts at the window's bottom right, the
     /// button that opens the progress dialog, a button that opens and closes its teaching tip, then the row of the ring, the badge, and
-    /// the skeleton. The five buttons of the progress in one row would be wider than the window of 560.
+    /// the skeleton, in a column; beside it, the empty state "No results" with the action "Clear search" and, below it, the button that
+    /// opens the dialog "Files", whose button shows a toast behind it. The five buttons of the
+    /// progress in one row would be wider than the column.
     /// </summary>
-    /// <returns>The column.</returns>
+    /// <returns>The row of the two columns.</returns>
     public static Element Root()
     {
         var progress = Signal.Create<double?>(0.3);
@@ -32,7 +35,7 @@ public static class StatusApp
         ToastHost toasts = Toasts.Use(Fluent.ToastHostOptions());
         DialogHost dialogs = Dialogs.Use();
 
-        return Column(
+        Element walked = Column(
                 Text(
                     (ref text) =>
                     {
@@ -114,6 +117,30 @@ public static class StatusApp
             .Padding(24)
             .Gap(12)
             .AlignItems(AlignItems.FlexStart);
+
+        // Row B6's seventh PR: the empty state, after every stop above so that the counts of Tab in the speech tests stay; its
+        // action is the next stop after Show tip.
+        Element empty = Fluent
+            .EmptyState(
+                new EmptyStateOptions("No results") { Description = "Try a shorter search.", Icon = FluentIcons.Search24Regular },
+                Fluent.Button(Text("Clear search"), static () => { })
+            )
+            .Width(300)
+            .Height(300);
+
+        // Issue #1747: a modal dialog that shows a toast behind it, after every stop above for the same reason. The dialog stays open.
+        var files = Signal.Create(false);
+        Element behind = Fluent.Dialog(files, () =>
+            Column(
+                    Primitive.DialogTitle(Text("Files")),
+                    Fluent.Button(Text("Move files"), () =>
+                        toasts.Show(new ToastRequest("Moved") { Message = "3 files were moved.", Action = new ToastAction("Undo", static () => { }) })
+                    )
+                )
+                .Gap(8)
+        );
+        Element more = Column(empty, Fluent.Button(Text("Show files"), () => files.Set(true)), behind).AlignItems(AlignItems.FlexStart);
+        return Row(walked, more).AlignItems(AlignItems.FlexStart);
     }
 
     // The progress dialog of row B6's fifth PR: indeterminate for a second, then ten steps of 400 ms; its cancel button stops the

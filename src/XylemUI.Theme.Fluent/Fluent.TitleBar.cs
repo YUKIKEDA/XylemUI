@@ -6,19 +6,22 @@ namespace XylemUI.Theme.Fluent;
 // The Fluent title bar.
 public static partial class Fluent
 {
-    // The bar's height and the buttons' width in logical pixels (design §13.2, "タイトルバーの見た目", decided in PR #1012's
-    // question 19): the spike's values, which the density does not change.
-    private const float TitleBarHeight = 32;
+    // The bar's heights and the buttons' width in logical pixels (design §13.2, "タイトルバーの見た目", decided in PR #1012's
+    // question 19 and in Issue #995): the spike's 32, WinUI's expanded 48 (TitleBar_themeresources.xaml line 78), and the spike's 46,
+    // which the density does not change.
+    private const float TitleBarCompactHeight = 32;
+    private const float TitleBarExpandedHeight = 48;
     private const float TitleBarButtonWidth = 46;
 
     // The size the buttons' glyphs are drawn at: the 16 px glyphs of the four, so that their strokes match.
     private const float TitleBarGlyphSize = 10;
 
     /// <summary>
-    /// Makes the title bar of a window whose tree draws its own (<see cref="Primitive.TitleBar"/>), drawn as Fluent's: a row 32 high
-    /// across its parent that holds the content on the left, in the theme's <see cref="FluentTypography.Caption1"/> where the content
-    /// sets no text style of its own, and the minimize, maximize, and close buttons (<see cref="Primitive.TitleBarButton"/>), 46 wide
-    /// and as high as the bar, on the right; in a narrow window the content is clipped at the buttons' left edge and the buttons stay. The maximize button shows
+    /// Makes the title bar of a window whose tree draws its own (<see cref="Primitive.TitleBar"/>), drawn as Fluent's: a row 32 high,
+    /// or 48 with <see cref="TitleBarHeight.Expanded"/> in <see cref="TitleBarStyle.Height"/>, across its parent that holds the
+    /// content on the left, in the theme's <see cref="FluentTypography.Caption1"/> where the content sets no text style of its own,
+    /// and the minimize, maximize, and close buttons (<see cref="Primitive.TitleBarButton"/>), 46 wide and as high as the bar, on the
+    /// right; in a narrow window the content is clipped at the buttons' left edge and the buttons stay. The maximize button shows
     /// the restore glyph while the window is maximized. The title and the glyphs take the theme's foreground, and its disabled
     /// foreground while the window is inactive; the bar paints no background, so the root box or Mica shows behind it. In a window
     /// with the OS's title bar the buttons take no room and the OS's show.
@@ -39,7 +42,7 @@ public static partial class Fluent
         // Its minimum width is 0, below its content's smallest width, so the buttons stay in a narrow window, and it clips what
         // overflows sideways (design §13.2, "大きさ"; GPUI's title bar, whose content is overflow_x_hidden and w_full, keeps its window
         // controls in the same way). It clips only across: a Hidden axis would make it a scroll container, which clips both axes and
-        // would cut a focus ring or a shadow that reaches above or below the 32-px bar.
+        // would cut a focus ring or a shadow that reaches above or below the bar.
         Element title = Elements
             .Row(content)
             .AlignItems(AlignItems.Center)
@@ -57,7 +60,8 @@ public static partial class Fluent
             )
         );
         Element close = TitleBarButton(WindowControlArea.Close, Primitive.Icon(FluentIcons.Dismiss16Regular, TitleBarGlyphSize));
-        Element row = Elements.Row(title, minimize, maximize, close).WidthFraction(1).Height(TitleBarHeight);
+        float height = style?.Height == TitleBarHeight.Expanded ? TitleBarExpandedHeight : TitleBarCompactHeight;
+        Element row = Elements.Row(title, minimize, maximize, close).WidthFraction(1).Height(height);
         Element bar = Primitive.TitleBar(row);
         if (style?.Background is { } background)
         {

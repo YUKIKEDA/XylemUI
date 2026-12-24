@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <script src="../../scripts/gentest/test_helper.js"></script>
+  <link rel="stylesheet" type="text/css" href="../../scripts/gentest/test_base_style.css">
+  <title>
+    A rows-only subgrid inside a subgrid of both axes measures its wrapping text in its own column
+  </title>
+</head>
+<body>
+
+<div id="test-root" style="display: grid; grid-template-columns: 60px; grid-template-rows: auto;">
+  <div style="display: grid; grid-template-columns: subgrid; grid-template-rows: subgrid;">
+    <div style="display: grid; grid-template-rows: subgrid; grid-template-columns: 20px;">
+      <div>HH&#8203;HH</div>
+    </div>
+  </div>
+</div>
+
+</body>
+</html>
