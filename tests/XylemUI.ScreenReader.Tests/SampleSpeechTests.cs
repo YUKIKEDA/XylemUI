@@ -1503,6 +1503,52 @@ public sealed class SampleSpeechTests
     }
 
     /// <summary>
+    /// Row B12's date and time pickers are read with their names and values (design §13.1, spike S4, "DatePicker と TimePicker"): the date
+    /// picker's field, a button, with its date after the role; its popup as a dialog whose columns are lists named by their parts; and
+    /// the time picker's field as a group of spin buttons.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/Calendar: a date picker of 2000-01-05 in a form field named Date, a time picker of 13:05 in 24 hours in one named
+    ///   Time, and a segmented field, the last three stops of Tab. Tab has stopped nowhere yet.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Press Shift+Tab twice, to the time picker's last segment, and once more, to the date picker's field.
+    /// - Press Enter, which opens the popup at its first column; press Down, then Right to the next column; press Escape.
+    ///
+    /// Expected:
+    /// - The group Time and its minutes, a spin button at 05; the button Date with "2000年 1月 5日" ("January 5 2000").
+    /// - The dialog "日付の選択" ("Select date") and its first column, a list: 年 in ja, Month in en; Right reads the next column's
+    ///   list, 月 or Day; Escape reads the button with its value, which has not changed. What Down reads is not checked: NVDA says
+    ///   nothing of the row reached (design §13.1, spike S4).
+    /// </remarks>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void Calendar_Pickers_ReadTheirNamesAndValues(string locale)
+    {
+        var keys = new KeySteps();
+        int time = keys.Add("shift+tab", 2);
+        int date = keys.Add("shift+tab");
+        int open = keys.Add("enter");
+        _ = keys.Add("wait:400");
+        _ = keys.Add("down");
+        int next = keys.Add("right");
+        int closed = keys.Add("escape");
+
+        SpeechLog log = NvdaRun.Run("Calendar", locale, keys.Text);
+
+        log.AssertSaid(time, "Time グループ 折りたたみ", "Time grouping collapsed");
+        log.AssertSaid(time, "分 スピンボタン 05", "Minute spin button 05");
+        log.AssertSaid(date, "Date ボタン 2000年 1月 5日 折りたたみ", "Date button January 5 2000 collapsed");
+        log.AssertSaid(open, "日付の選択 ダイアログ", "Select date dialog");
+        log.AssertSaid(open, "年 リスト", "Month list");
+        log.AssertSaid(next, "月 リスト", "Day list");
+        log.AssertSaid(closed, "Date ボタン 2000年 1月 5日 折りたたみ", "Date button January 5 2000 collapsed");
+    }
+
+    /// <summary>
     /// Row B9's number boxes and password field (PR #1403's checklist) are read with their values, their problem, and the button
     /// that shows the password, whose state Alt+F8 turns, and the password itself is never read.
     /// </summary>
