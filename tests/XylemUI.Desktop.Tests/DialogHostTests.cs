@@ -398,8 +398,8 @@ public sealed class DialogHostTests
     /// - A presenter whose options paint a backdrop, provided around the part that takes the host; a token source.
     ///
     /// Steps:
-    /// - Confirm "First" with the token; confirm "Second" with options that paint and close on a backdrop press; settle; read which
-    ///   backdrops paint. Cancel the token, settle; read the second's backdrop. Click the backdrop at (5, 5), settle.
+    /// - Confirm "First" with the token; confirm "Second" with options that paint and close on a backdrop press; settle after each;
+    ///   read which backdrops paint. Cancel the token, settle; read the second's backdrop. Click the backdrop at (5, 5), settle.
     ///
     /// Expected:
     /// - First painted, Second not; then Second painted; the click ends Second with false; no popup; both tasks false.
@@ -418,23 +418,27 @@ public sealed class DialogHostTests
             }));
         using var source = new CancellationTokenSource();
         Task<bool> first = host!.ConfirmAsync("First", "One.", cancellationToken: source.Token);
+        _ = app.PumpAndSettle();
+
+        // The second hides the first from the accessibility tree.
+        Element firstSurface = Assert.Single(app.FindByRole(SemanticsRole.AlertDialog, "First"));
         var own = new ConfirmOptions
         {
             Dialog = new DialogOptions { Backdrop = paint, DismissOnBackdropPress = true },
         };
         Task<bool> second = host.ConfirmAsync("Second", "Two.", own);
         _ = app.PumpAndSettle();
-        bool Painted(string title)
+        Element secondSurface = Assert.Single(app.FindByRole(SemanticsRole.AlertDialog));
+        bool Painted(Element surface)
         {
-            Element surface = Assert.Single(app.FindByRole(SemanticsRole.AlertDialog, title));
             NodeHandle backdrop = app.Tree.Nodes.GetRef(surface.Node).Parent;
             return app.Tree.Nodes.GetRef(backdrop).Visual?.Background is not null;
         }
 
-        (bool First, bool Second) stacked = (Painted("First"), Painted("Second"));
+        (bool First, bool Second) stacked = (Painted(firstSurface), Painted(secondSurface));
         source.Cancel();
         _ = app.PumpAndSettle();
-        bool secondAlone = Painted("Second");
+        bool secondAlone = Painted(secondSurface);
         app.Pointer.Click(5, 5);
         _ = app.PumpAndSettle();
 

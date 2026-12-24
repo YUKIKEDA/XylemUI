@@ -24,6 +24,9 @@ internal enum FlipViewStep
 /// </summary>
 public abstract class FlipViewAction : IAction
 {
+    /// <inheritdoc/>
+    static void IAction.RegisterGroup() => PrimitiveGroups.FlipView();
+
     /// <summary>
     /// Initializes a new instance of the <see cref="FlipViewAction"/> class.
     /// </summary>

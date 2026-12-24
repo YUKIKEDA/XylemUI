@@ -79,6 +79,61 @@ public sealed record TreeSelectOptions<T, TKey>
     /// </summary>
     internal bool HasMaxDropDownHeight { get; private init; }
 
+    /// <summary>
+    /// Gets where the tree opens against the box: below it, which a theme moves off the box.
+    /// </summary>
+    internal PopupPlacement Placement { get; init; } = PopupPlacement.Below;
+
+    /// <summary>
+    /// Gets what a theme runs to give the box its look, as a select's (<see cref="SelectDress"/>, with no placeholder);
+    /// <see langword="null"/> for none.
+    /// </summary>
+    internal SelectDress? Dress { get; init; }
+
+    /// <summary>
+    /// Gets what makes the part of the box after the value, the tags, and the search, a theme's chevron; read only with
+    /// <see cref="Dress"/>.
+    /// </summary>
+    internal Func<Element>? Trailing { get; init; }
+
+    /// <summary>
+    /// Gets what a theme runs on the open tree after the select gave it its least width and most height, to give it its own; the
+    /// open tree's scroll bars are <see cref="ScrollBars"/>.
+    /// </summary>
+    internal Action<Element>? TreeDress { get; init; }
+
+    /// <summary>
+    /// Gets the open tree's scroll bars; <see langword="null"/> for the tree's own default.
+    /// </summary>
+    internal ScrollBarOptions? ScrollBars { get; init; }
+
+    /// <summary>
+    /// Gets what a theme runs on each row of a tree select of many's box: the row of the tags, and the row that holds it, the count of
+    /// the rest, and the search.
+    /// </summary>
+    internal Action<Element>? ChipsDress { get; init; }
+
+    /// <summary>
+    /// Gets what makes a tag of a tree select of many from its node, the look the app's tag function made, and the button that
+    /// unchecks the node, which is <c>default</c> for a node that cannot be chosen; <see langword="null"/> shows the app's look alone.
+    /// </summary>
+    internal Func<T, Element, Element, Element>? Chip { get; init; }
+
+    /// <summary>
+    /// Gets what makes the content of a tag's button that unchecks its node; read only with <see cref="Chip"/>.
+    /// </summary>
+    internal Func<Element>? RemoveContent { get; init; }
+
+    /// <summary>
+    /// Gets what a theme makes of the text of the count of the rest of the tags; <see langword="null"/> shows the text.
+    /// </summary>
+    internal Func<Element, Element>? Rest { get; init; }
+
+    /// <summary>
+    /// Gets what a theme runs on the text the open list shows while the search keeps no node.
+    /// </summary>
+    internal Action<Element>? EmptyDress { get; init; }
+
     // The most height, when it is a positive, finite number.
     private static float Positive(float value) =>
         value > 0 && !float.IsPositiveInfinity(value)
