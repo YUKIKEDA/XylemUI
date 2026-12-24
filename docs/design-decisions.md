@@ -5000,6 +5000,7 @@ Decision（2026-12-24 にオーナーが決定、[Issue #1822 のコメント](h
   3 巡目と 4 巡目（[コメント 8014899102](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8014899102)〜[8015036026](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8015036026)）: 編集できる表は読み上げにデータグリッドとして見せる。確定した行は今の並べ替えと絞り込みで置き直す。Enter は下へ、Tab は次の編集できるセルへ動く。編集の部品は値の型で選ぶ。見出しは昇順と降順を交互にし、Shift で並べ替えの列を足す。固定の列が表より広い時は固定を一時外す。グループの見出しに行の数を出す。
   5 巡目（[コメント 8015293529](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8015293529)〜[8015294467](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8015294467)）: 編集できる表は `Table` と別の部品 `DataGrid` にする。Home と End は行の中の端へ、Ctrl+Home と Ctrl+End は最初と最後の行へ動く。アプリは今のセルを読み書きでき、書くとそこへスクロールする。
   6 巡目（[コメント 8016203920](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8016203920)）: 編集の途中に並べ替えか絞り込みをすると、先に確定する。確定できなければ何もせず、値はセルに残る。スクロールで出た行は、打った値を残す。
+  7 巡目（[コメント 8016568816](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8016568816)〜[8016646000](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8016646000)）: 絞り込みの値の一覧の上に探す欄を置く。ほかのセルを押すと確定して動く（誤った値なら動かない）。チェックボックスは 1 回で切り替えて確定する。絞り込みで消えた行の今のセルは次の行の同じ列へ、無ければ前の行へ動く。行の端の左右は動かない。並べ替えはグループの中だけで行う。
 Reason:
   WinUI の表（Windows Community Toolkit の DataGrid、TableView）を使う人が知っている形で、矢印で動く途中のキーや日本語の入力の最初の字が値を消さない。誤った値を前の値に戻すと、打った文字が消える。絞り込みの操作を表が持てば、アプリが作らなくても使う人が絞れる。
 
